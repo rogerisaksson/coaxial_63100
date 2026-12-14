@@ -241,16 +241,15 @@ static inline void lanes_laid(lanes_t *s, const double *restrict x0, const doubl
   }
 }
 
-/* Each lane's air this step at its speed, attitude and spin under its controls: the force and the moment its
-   propeller, wing and side, airframe and surfaces in the slipstream give it, its weight in the force; its spin in
-   the world, the floor's twist on it laid to none. */
-static inline void lanes_forced(lanes_t *s, const plane_t *pk)
+/* Each lane's propeller, wing, side and drag forces this step into `s->Fx..Fz`, storing `along`, `uz`, `uxb` and
+   `share` for `lanes_moments`. */
+static inline void lanes_forces(lanes_t *s, const plane_t *pk, double out_along[MPPI_LANES],
+                                double out_uz[MPPI_LANES], double out_uxb[MPPI_LANES], double out_share[MPPI_LANES])
 {
   for (int l = 0; l < MPPI_LANES; l++)
   {
     const double el = s->ut1[l];
     const double ai = s->ut2[l];
-    const double ru = s->ut3[l];
     const double ax = s->vx[l] - pk->wind_x;
     const double ay = s->vy[l] - pk->wind_y;
     const double az = s->vz[l] - pk->wind_z;
@@ -295,6 +294,31 @@ static inline void lanes_forced(lanes_t *s, const plane_t *pk)
     const double slip = pk->neg_rho_side * air * uxb;
     const double cle = pk->k_cle * wbc_hypot(el, ai);
     const double dn = 0.5 * pk->rho * (pk->cda + (pk->area_a * (pk->cd0 + (pk->cdi * cle * cle)))) * air;
+
+    s->Fx[l] = (lift * nx) + (q_dyn * cl * lx) - (q_dyn * cd * dx) + (slip * sx) - (dn * ax);
+    s->Fy[l] = (lift * ny) + (q_dyn * cl * ly) - (q_dyn * cd * dy) + (slip * sy) - (dn * ay) - pk->mg;
+    s->Fz[l] = (lift * nz) + (q_dyn * cl * lz) - (q_dyn * cd * dz) + (slip * sz) - (dn * az);
+    out_along[l] = along;
+    out_uz[l] = uz;
+    out_uxb[l] = uxb;
+    out_share[l] = share;
+  }
+}
+
+/* Each lane's moments, world spin and zeroed floor twist from `lanes_forces`'s intermediates. */
+static inline void lanes_moments(lanes_t *s, const plane_t *pk, const double along_v[MPPI_LANES],
+                                 const double uz_v[MPPI_LANES], const double uxb_v[MPPI_LANES],
+                                 const double share_v[MPPI_LANES])
+{
+  for (int l = 0; l < MPPI_LANES; l++)
+  {
+    const double el = s->ut1[l];
+    const double ai = s->ut2[l];
+    const double ru = s->ut3[l];
+    const double along = along_v[l];
+    const double uy = mmax_c(0.0, along);
+    const double share = share_v[l];
+    const double lift = pk->k_thr_wp2 * share;
     const double qw = pk->wq * along;
     const double qd = pk->wq * fabs(along);
     const double qs = (0.5 * pk->rho * uy * uy) + (mmax_c(0.0, lift) / pk->a_disc);
@@ -304,19 +328,28 @@ static inline void lanes_forced(lanes_t *s, const plane_t *pk)
     const double w1 = s->wy_s[l];
     const double w2 = s->wz_s[l];
 
-    s->Fx[l] = (lift * nx) + (q_dyn * cl * lx) - (q_dyn * cd * dx) + (slip * sx) - (dn * ax);
-    s->Fy[l] = (lift * ny) + (q_dyn * cl * ly) - (q_dyn * cd * dy) + (slip * sy) - (dn * ay) - pk->mg;
-    s->Fz[l] = (lift * nz) + (q_dyn * cl * lz) - (q_dyn * cd * dz) + (slip * sz) - (dn * az);
-    s->Tx[l] = (pk->k_pitch * qs * el) + (pk->arm * pk->stab * ((qw * uz) - (qd * pk->arm * w0)));
+    s->Tx[l] = (pk->k_pitch * qs * el) + (pk->arm * pk->stab * ((qw * uz_v[l]) - (qd * pk->arm * w0)));
     s->Ty[l] = (pk->k_roll * qs * ai) - prop - (qd * pk->area * pk->span2 * w1);
-    s->Tz[l] = (pk->k_yaw * qs * ru) - (pk->arm * pk->fin * ((qw * uxb) + (qd * pk->arm * w2)));
-    s->wwx[l] = (sx * w0) + (nx * w1) + (bx * w2);
-    s->wwy[l] = (sy * w0) + (ny * w1) + (by * w2);
-    s->wwz[l] = (sz * w0) + (nz * w1) + (bz * w2);
+    s->Tz[l] = (pk->k_yaw * qs * ru) - (pk->arm * pk->fin * ((qw * uxb_v[l]) + (qd * pk->arm * w2)));
+    s->wwx[l] = (s->R[0][l] * w0) + (s->R[1][l] * w1) + (s->R[2][l] * w2);
+    s->wwy[l] = (s->R[3][l] * w0) + (s->R[4][l] * w1) + (s->R[5][l] * w2);
+    s->wwz[l] = (s->R[6][l] * w0) + (s->R[7][l] * w1) + (s->R[8][l] * w2);
     s->twx[l] = 0.0;
     s->twy[l] = 0.0;
     s->twz[l] = 0.0;
   }
+}
+
+/* Each lane's air this step: force, moment, world spin and zeroed floor twist. */
+static inline void lanes_forced(lanes_t *s, const plane_t *pk)
+{
+  _Alignas(64) double along[MPPI_LANES];
+  _Alignas(64) double uz[MPPI_LANES];
+  _Alignas(64) double uxb[MPPI_LANES];
+  _Alignas(64) double share[MPPI_LANES];
+
+  lanes_forces(s, pk, along, uz, uxb, share);
+  lanes_moments(s, pk, along, uz, uxb, share);
 }
 
 /* The floor under each lane's `nc` contact points `c` (five numbers a point): a spring and a damper up, friction
@@ -357,41 +390,14 @@ static inline void lanes_touched(lanes_t *s, const plane_t *pk, const double *re
   }
 }
 
-/* Each lane a step `dt` on by semi-implicit Euler, its attitude by the exponential map, its steps past the far angle
-   counted; the step's cost against the reference `rf` added to its cost, its controls held last, its lowest skimmed
-   point laid anew. */
-static inline void lanes_stepped(lanes_t *s, const plane_t *pk, const double *restrict rf, double dt)
+/* Each lane's velocity, spin and place advanced `dt` by semi-implicit Euler. */
+static inline void lanes_vel_spin(lanes_t *s, const plane_t *pk, double dt)
 {
-  const double rp0 = rf[MR_PLACE];
-  const double rp1 = rf[MR_PLACE + 1];
-  const double rp2 = rf[MR_PLACE + 2];
-  const double rwh = rf[MR_W_HEIGHT];
-  const double rs0 = rf[MR_SPEED];
-  const double rs1 = rf[MR_SPEED + 1];
-  const double rs2 = rf[MR_SPEED + 2];
-  const double rwb = rf[MR_W_BELLY];
-  const double rb0 = rf[MR_BELLY];
-  const double rb1 = rf[MR_BELLY + 1];
-  const double rb2 = rf[MR_BELLY + 2];
-  const double rwn = rf[MR_W_NOSE];
-  const double rn0 = rf[MR_NOSE];
-  const double rn1 = rf[MR_NOSE + 1];
-  const double rn2 = rf[MR_NOSE + 2];
-
   for (int l = 0; l < MPPI_LANES; l++)
   {
-    const double r0 = s->R[0][l];
-    const double r1 = s->R[1][l];
-    const double r2 = s->R[2][l];
-    const double r3 = s->R[3][l];
-    const double r4 = s->R[4][l];
-    const double r5 = s->R[5][l];
-    const double r6 = s->R[6][l];
-    const double r7 = s->R[7][l];
-    const double r8 = s->R[8][l];
-    const double t0 = s->Tx[l] + ((r0 * s->twx[l]) + (r3 * s->twy[l]) + (r6 * s->twz[l]));
-    const double t1 = s->Ty[l] + ((r1 * s->twx[l]) + (r4 * s->twy[l]) + (r7 * s->twz[l]));
-    const double t2 = s->Tz[l] + ((r2 * s->twx[l]) + (r5 * s->twy[l]) + (r8 * s->twz[l]));
+    const double t0 = s->Tx[l] + ((s->R[0][l] * s->twx[l]) + (s->R[3][l] * s->twy[l]) + (s->R[6][l] * s->twz[l]));
+    const double t1 = s->Ty[l] + ((s->R[1][l] * s->twx[l]) + (s->R[4][l] * s->twy[l]) + (s->R[7][l] * s->twz[l]));
+    const double t2 = s->Tz[l] + ((s->R[2][l] * s->twx[l]) + (s->R[5][l] * s->twy[l]) + (s->R[8][l] * s->twz[l]));
     const double w0_was = s->wx_s[l];
     const double w1_was = s->wy_s[l];
     const double w2_was = s->wz_s[l];
@@ -407,9 +413,36 @@ static inline void lanes_stepped(lanes_t *s, const plane_t *pk, const double *re
     const double w0 = w0_was + (dt * (t0 - cr0) / pk->ix);
     const double w1 = w1_was + (dt * (t1 - cr1) / pk->iy);
     const double w2 = w2_was + (dt * (t2 - cr2) / pk->iz);
-    const double p0 = s->px[l] + (dt * v0);
-    const double p1 = s->py[l] + (dt * v1);
-    const double p2 = s->pz[l] + (dt * v2);
+
+    s->vx[l] = v0;
+    s->vy[l] = v1;
+    s->vz[l] = v2;
+    s->wx_s[l] = w0;
+    s->wy_s[l] = w1;
+    s->wz_s[l] = w2;
+    s->px[l] += dt * v0;
+    s->py[l] += dt * v1;
+    s->pz[l] += dt * v2;
+  }
+}
+
+/* Each lane's attitude updated by the exponential map and steps past the far angle counted. */
+static inline void lanes_attitude(lanes_t *s, double dt)
+{
+  for (int l = 0; l < MPPI_LANES; l++)
+  {
+    const double r0 = s->R[0][l];
+    const double r1 = s->R[1][l];
+    const double r2 = s->R[2][l];
+    const double r3 = s->R[3][l];
+    const double r4 = s->R[4][l];
+    const double r5 = s->R[5][l];
+    const double r6 = s->R[6][l];
+    const double r7 = s->R[7][l];
+    const double r8 = s->R[8][l];
+    const double w0 = s->wx_s[l];
+    const double w1 = s->wy_s[l];
+    const double w2 = s->wz_s[l];
     const double tt = sqrt((w0 * w0) + (w1 * w1) + (w2 * w2)) * dt;
     const double tt_ok = lm_sel(tt < LM_FAR, tt, 0.0);
     double       tlo;
@@ -430,45 +463,55 @@ static inline void lanes_stepped(lanes_t *s, const plane_t *pk, const double *re
     const double inc6 = (-s1 * e1) + (c1 * (e2 * e0));
     const double inc7 = (s1 * e0) + (c1 * (e2 * e1));
     const double inc8 = 1.0 + (c1 * ((-e1 * e1) - (e0 * e0)));
-    const double rn0_m = (r0 * inc0) + (r1 * inc3) + (r2 * inc6);
-    const double rn1_m = (r0 * inc1) + (r1 * inc4) + (r2 * inc7);
-    const double rn2_m = (r0 * inc2) + (r1 * inc5) + (r2 * inc8);
-    const double rn3_m = (r3 * inc0) + (r4 * inc3) + (r5 * inc6);
-    const double rn4_m = (r3 * inc1) + (r4 * inc4) + (r5 * inc7);
-    const double rn5_m = (r3 * inc2) + (r4 * inc5) + (r5 * inc8);
-    const double rn6_m = (r6 * inc0) + (r7 * inc3) + (r8 * inc6);
-    const double rn7_m = (r6 * inc1) + (r7 * inc4) + (r8 * inc7);
-    const double rn8_m = (r6 * inc2) + (r7 * inc5) + (r8 * inc8);
+
+    s->R[0][l] = (r0 * inc0) + (r1 * inc3) + (r2 * inc6);
+    s->R[1][l] = (r0 * inc1) + (r1 * inc4) + (r2 * inc7);
+    s->R[2][l] = (r0 * inc2) + (r1 * inc5) + (r2 * inc8);
+    s->R[3][l] = (r3 * inc0) + (r4 * inc3) + (r5 * inc6);
+    s->R[4][l] = (r3 * inc1) + (r4 * inc4) + (r5 * inc7);
+    s->R[5][l] = (r3 * inc2) + (r4 * inc5) + (r5 * inc8);
+    s->R[6][l] = (r6 * inc0) + (r7 * inc3) + (r8 * inc6);
+    s->R[7][l] = (r6 * inc1) + (r7 * inc4) + (r8 * inc7);
+    s->R[8][l] = (r6 * inc2) + (r7 * inc5) + (r8 * inc8);
+    s->far_acc[l] += lm_sel(!(tt < LM_FAR), 1.0, 0.0);
+  }
+}
+
+/* Each lane's step cost against the reference `rf`, its controls held last, its lowest skimmed point reset. */
+static inline void lanes_stepped(lanes_t *s, const plane_t *pk, const double *restrict rf, double dt)
+{
+  const double rp0 = rf[MR_PLACE];
+  const double rp1 = rf[MR_PLACE + 1];
+  const double rp2 = rf[MR_PLACE + 2];
+  const double rwh = rf[MR_W_HEIGHT];
+  const double rs0 = rf[MR_SPEED];
+  const double rs1 = rf[MR_SPEED + 1];
+  const double rs2 = rf[MR_SPEED + 2];
+  const double rwb = rf[MR_W_BELLY];
+  const double rb0 = rf[MR_BELLY];
+  const double rb1 = rf[MR_BELLY + 1];
+  const double rb2 = rf[MR_BELLY + 2];
+  const double rwn = rf[MR_W_NOSE];
+  const double rn0 = rf[MR_NOSE];
+  const double rn1 = rf[MR_NOSE + 1];
+  const double rn2 = rf[MR_NOSE + 2];
+
+  lanes_vel_spin(s, pk, dt);
+  lanes_attitude(s, dt);
+  for (int l = 0; l < MPPI_LANES; l++)
+  {
     const double u0_t = s->ut0[l];
     const double u1_t = s->ut1[l];
     const double u2_t = s->ut2[l];
     const double u3_t = s->ut3[l];
     double       step_c = s->acc[l];
 
-    s->vx[l] = v0;
-    s->vy[l] = v1;
-    s->vz[l] = v2;
-    s->wx_s[l] = w0;
-    s->wy_s[l] = w1;
-    s->wz_s[l] = w2;
-    s->px[l] = p0;
-    s->py[l] = p1;
-    s->pz[l] = p2;
-    s->R[0][l] = rn0_m;
-    s->R[1][l] = rn1_m;
-    s->R[2][l] = rn2_m;
-    s->R[3][l] = rn3_m;
-    s->R[4][l] = rn4_m;
-    s->R[5][l] = rn5_m;
-    s->R[6][l] = rn6_m;
-    s->R[7][l] = rn7_m;
-    s->R[8][l] = rn8_m;
-    s->far_acc[l] += lm_sel(!(tt < LM_FAR), 1.0, 0.0);
-    step_c += (pk->wx_w * SQ(p0 - rp0)) + (pk->wz_w * SQ(p2 - rp2)) + (pk->wy_w * rwh * SQ(p1 - rp1));
-    step_c += pk->wsp_w * (SQ(v0 - rs0) + SQ(v1 - rs1) + SQ(v2 - rs2));
-    step_c += pk->wb_w * rwb * (1.0 - ((rn2_m * rb0) + (rn5_m * rb1) + (rn8_m * rb2)));
-    step_c += pk->wn_w * rwn * (1.0 - ((rn1_m * rn0) + (rn4_m * rn1) + (rn7_m * rn2)));
-    step_c += pk->wspin_w * ((w0 * w0) + (w1 * w1) + (w2 * w2));
+    step_c += (pk->wx_w * SQ(s->px[l] - rp0)) + (pk->wz_w * SQ(s->pz[l] - rp2))
+              + (pk->wy_w * rwh * SQ(s->py[l] - rp1));
+    step_c += pk->wsp_w * (SQ(s->vx[l] - rs0) + SQ(s->vy[l] - rs1) + SQ(s->vz[l] - rs2));
+    step_c += pk->wb_w * rwb * (1.0 - ((s->R[2][l] * rb0) + (s->R[5][l] * rb1) + (s->R[8][l] * rb2)));
+    step_c += pk->wn_w * rwn * (1.0 - ((s->R[1][l] * rn0) + (s->R[4][l] * rn1) + (s->R[7][l] * rn2)));
+    step_c += pk->wspin_w * ((s->wx_s[l] * s->wx_s[l]) + (s->wy_s[l] * s->wy_s[l]) + (s->wz_s[l] * s->wz_s[l]));
     step_c += pk->wres_w * (SQ(mmax_c(0.0, fabs(u1_t) - pk->reserve_lim))
                             + SQ(mmax_c(0.0, fabs(u2_t) - pk->reserve_lim))
                             + SQ(mmax_c(0.0, fabs(u3_t) - pk->reserve_lim)));

@@ -66,6 +66,15 @@ typedef struct
 
 typedef struct
 {
+  PyObject  *container;
+  PyObject  *body;
+  Py_ssize_t idx;
+  Py_ssize_t n;
+  int        kind;
+} frame_t;
+
+typedef struct
+{
   PyObject  *bound;
   PyObject  *body;
   PyObject  *consts;
@@ -85,6 +94,7 @@ typedef struct
   PyObject  *last_name;
   PyObject **made;                                  /* a call's leaves, each made once (glue.maker's l<k>) */
   leaf_t    *leaves;
+  frame_t   *frames;
   void      *fn;
   void      *fixed[6];
   void      *block_at[2];
@@ -92,6 +102,8 @@ typedef struct
   Py_ssize_t body_at;
   Py_ssize_t total;
   Py_ssize_t nleaves;
+  Py_ssize_t nframes;
+  Py_ssize_t cap_frames;
   int        returns;
   int        busy;
 } run_t;

@@ -641,7 +641,62 @@ static PyObject *tty_segment(PyTypeObject *type, PyObject *text, PyObject *style
   return seg;
 }
 
-/* runs' rows (quick_tty_runs's `args`, `type` its segment's), their `m` runs read off `off`, `at`, `end` and `key`. */
+/* One row `line` of `tty_runs` into segments over `[lo, hi)`. */
+static PyObject *tty_row_segs(PyObject *const *args, PyTypeObject *type, PyObject *line, Py_ssize_t lo,
+                              Py_ssize_t hi, const tty_ints_t *at, const tty_ints_t *end, const tty_ints_t *key)
+{
+  PyObject *segs = PyList_New((lo == hi) ? 1 : (hi - lo));
+
+  for (Py_ssize_t i = lo; (segs != NULL) && (i < hi); i++)
+  {
+    const Py_ssize_t k = tty_at(key, i);
+    PyObject        *style = (PyErr_Occurred() != NULL) ? NULL : Py_None;
+    PyObject        *kept = NULL;
+
+    if ((style != NULL) && (k >= 0))
+    {
+      PyObject *name = PyLong_FromSsize_t(k);
+
+      kept = (name != NULL) ? PyDict_GetItemWithError(args[6], name) : NULL;
+      Py_XINCREF(kept);
+      if ((kept == NULL) && (name != NULL) && (PyErr_Occurred() == NULL))
+      {
+        kept = PyObject_CallOneArg(args[7], name);
+      }
+      Py_XDECREF(name);
+      style = kept;
+    }
+    PyObject *text = (style != NULL) ? PyUnicode_Substring(line, tty_at(at, i), tty_at(end, i)) : NULL;
+    PyObject *seg = (text != NULL) ? tty_segment(type, text, style) : NULL;
+
+    Py_XDECREF(kept);
+    if (seg != NULL)
+    {
+      PyList_SET_ITEM(segs, i - lo, seg);
+    }
+    else
+    {
+      Py_CLEAR(segs);
+    }
+  }
+  if ((segs != NULL) && (lo == hi))
+  {
+    Py_INCREF(line);
+    PyObject *seg = tty_segment(type, line, Py_None);
+
+    if (seg != NULL)
+    {
+      PyList_SET_ITEM(segs, 0, seg);
+    }
+    else
+    {
+      Py_CLEAR(segs);
+    }
+  }
+  return segs;
+}
+
+/* runs' rows (`args`, `type` its segment's), their `m` runs read off `off`, `at`, `end` and `key`. */
 static PyObject *tty_lines(PyObject *const *args, PyTypeObject *type, Py_ssize_t m, const tty_ints_t *off,
                            const tty_ints_t *at, const tty_ints_t *end, const tty_ints_t *key)
 {
@@ -653,59 +708,9 @@ static PyObject *tty_lines(PyObject *const *args, PyTypeObject *type, Py_ssize_t
     PyObject        *line = PyList_GET_ITEM(args[0], r);
     const Py_ssize_t lo = tty_at(off, r);
     const Py_ssize_t hi = tty_at(off, r + 1);
-    /* a row's runs inside the run arrays (0 <= lo <= hi <= m): offsets that fall or leave them lay no row */
-    PyObject *segs = ((PyErr_Occurred() == NULL) && PyUnicode_Check(line) && (lo >= 0) && (lo <= hi) && (hi <= m))
-                       ? PyList_New((lo == hi) ? 1 : (hi - lo))
-                       : NULL;
+    const bool ok = (PyErr_Occurred() == NULL) && PyUnicode_Check(line) && (lo >= 0) && (lo <= hi) && (hi <= m);
+    PyObject  *segs = ok ? tty_row_segs(args, type, line, lo, hi, at, end, key) : NULL;
 
-    for (Py_ssize_t i = lo; (segs != NULL) && (i < hi); i++)
-    {
-      const Py_ssize_t k = tty_at(key, i);
-      const Py_ssize_t from = tty_at(at, i);
-      const Py_ssize_t to = tty_at(end, i);
-      PyObject        *style = (PyErr_Occurred() != NULL) ? NULL : Py_None;
-      PyObject        *kept = NULL;
-
-      if ((style != NULL) && (k >= 0))
-      {
-        PyObject *name = PyLong_FromSsize_t(k);
-
-        kept = (name != NULL) ? PyDict_GetItemWithError(args[6], name) : NULL;
-        Py_XINCREF(kept);
-        if ((kept == NULL) && (name != NULL) && (PyErr_Occurred() == NULL))
-        {
-          kept = PyObject_CallOneArg(args[7], name);
-        }
-        Py_XDECREF(name);
-        style = kept;
-      }
-      PyObject *text = (style != NULL) ? PyUnicode_Substring(line, from, to) : NULL;
-      PyObject *seg = (text != NULL) ? tty_segment(type, text, style) : NULL;
-
-      Py_XDECREF(kept);
-      if (seg != NULL)
-      {
-        PyList_SET_ITEM(segs, i - lo, seg);
-      }
-      else
-      {
-        Py_CLEAR(segs);
-      }
-    }
-    if ((segs != NULL) && (lo == hi))
-    {
-      Py_INCREF(line);
-      PyObject *seg = tty_segment(type, line, Py_None);
-
-      if (seg != NULL)
-      {
-        PyList_SET_ITEM(segs, 0, seg);
-      }
-      else
-      {
-        Py_CLEAR(segs);
-      }
-    }
     if (segs != NULL)
     {
       PyList_SET_ITEM(lines, r, segs);

@@ -194,68 +194,77 @@ static PyObject *context(PyObject *self, PyObject *const *args, Py_ssize_t n)
   return capsule;
 }
 
-/* Leaf `row`'s flat `n` own doubles at its own block (`Bound.own`), a list of floats or a 1-d bool or integer array
- * cast in as numpy's `own[...] = a` casts it; 0 where it has none or `a` is not one of them. */
-static int owned(const walk_t *w, const int64_t *row, PyObject *a)
+/* `a` as a list of `n` floats into `own`: 1 where laid, 0 else. */
+static int owned_list(double *own, Py_ssize_t n, PyObject *a)
 {
-  double                     *own = (double *)(uintptr_t)w->own_at[row[PLACE]];
+  int  laid_in = 0;
+  bool floats = PyList_GET_SIZE(a) == n;
+
+  for (Py_ssize_t i = 0; floats && (i < n); i++)
+  {
+    floats = PyFloat_Check(PyList_GET_ITEM(a, i)) != 0;
+  }
+  if (floats)
+  {
+    for (Py_ssize_t i = 0; i < n; i++)
+    {
+      own[i] = PyFloat_AS_DOUBLE(PyList_GET_ITEM(a, i));
+    }
+    laid_in = 1;
+  }
+  return laid_in;
+}
+
+/* `a` as a 1-d bool or integer ndarray of `n` into `own`: 1 where laid, 0 else. */
+static int owned_array(double *own, npy_intp n, PyObject *a)
+{
   const PyArrayObject_fields *f = (const PyArrayObject_fields *)a;
   int                         laid_in = 0;
 
-  if ((own == NULL) || (row[ND] != 1))
+  if ((Py_TYPE(a) != ndarray) || (f->nd != 1) || (f->dimensions[0] != n)
+      || ((f->flags & NPY_ARRAY_C_CONTIGUOUS) == 0) || ((f->flags & NPY_ARRAY_ALIGNED) == 0)
+      || !PyArray_ISNBO(f->descr->byteorder))
   {
-    /* none of its own */
+    return 0; /* misra-deviation(15.5): gcc leaves conversion loops scalar without this early exit */
   }
-  else if (PyList_CheckExact(a) != 0)
+  switch (f->descr->type_num)
   {
-    bool floats = PyList_GET_SIZE(a) == row[DIMS];
-    for (Py_ssize_t i = 0; floats && (i < row[DIMS]); i++)
-    {
-      floats = PyFloat_Check(PyList_GET_ITEM(a, i)) != 0;
-    }
-    if (floats)
-    {
-      for (Py_ssize_t i = 0; i < row[DIMS]; i++)
+    case NPY_BOOL:
+      for (npy_intp i = 0; i < n; i++)
       {
-        own[i] = PyFloat_AS_DOUBLE(PyList_GET_ITEM(a, i));
+        own[i] = (((const npy_bool *)f->data)[i] != 0U) ? 1.0 : 0.0;
       }
       laid_in = 1;
-    }
+      break;
+    case NPY_INT64:
+      for (npy_intp i = 0; i < n; i++)
+      {
+        own[i] = (double)((const npy_int64 *)f->data)[i];
+      }
+      laid_in = 1;
+      break;
+    case NPY_INT32:
+      for (npy_intp i = 0; i < n; i++)
+      {
+        own[i] = (double)((const npy_int32 *)f->data)[i];
+      }
+      laid_in = 1;
+      break;
+    default:
+      break;
   }
-  else if ((Py_TYPE(a) != ndarray) || (f->nd != 1) || (f->dimensions[0] != row[DIMS])
-           || ((f->flags & NPY_ARRAY_C_CONTIGUOUS) == 0) || ((f->flags & NPY_ARRAY_ALIGNED) == 0)
-           || !PyArray_ISNBO(f->descr->byteorder))
+  return laid_in;
+}
+
+/* Leaf `row`'s flat `n` own doubles at `Bound.own`, a list of floats or 1-d bool/int array: 1 laid, 0 else. */
+static int owned(const walk_t *w, const int64_t *row, PyObject *a)
+{
+  double *own = (double *)(uintptr_t)w->own_at[row[PLACE]];
+  int     laid_in = 0;
+
+  if ((own != NULL) && (row[ND] == 1))
   {
-    return 0; /* an early exit: gcc's predictor holds the casts below hot, their loops vectorised, behind one */
-  }
-  else
-  {
-    switch (f->descr->type_num)
-    {
-      case NPY_BOOL:
-        for (npy_intp i = 0; i < row[DIMS]; i++)
-        {
-          own[i] = (((const npy_bool *)f->data)[i] != 0U) ? 1.0 : 0.0;
-        }
-        laid_in = 1;
-        break;
-      case NPY_INT64:
-        for (npy_intp i = 0; i < row[DIMS]; i++)
-        {
-          own[i] = (double)((const npy_int64 *)f->data)[i];
-        }
-        laid_in = 1;
-        break;
-      case NPY_INT32:
-        for (npy_intp i = 0; i < row[DIMS]; i++)
-        {
-          own[i] = (double)((const npy_int32 *)f->data)[i];
-        }
-        laid_in = 1;
-        break;
-      default:
-        break;
-    }
+    laid_in = (PyList_CheckExact(a) != 0) ? owned_list(own, row[DIMS], a) : owned_array(own, row[DIMS], a);
   }
   return laid_in;
 }
@@ -354,6 +363,82 @@ static Py_ssize_t why_missed(void)
   return missing ? -1 : -2;
 }
 
+/* Walk `row`'s `DEPTH` keys on `start`, returning leaf object (`*owned_a` holds new ref if any), NULL on stop (`*why`). */
+static PyObject *walk_step(const walk_t *w, const int64_t *row, PyObject *start, PyObject **owned_a, Py_ssize_t *why)
+{
+  PyObject *a = start;
+
+  for (int64_t p = 0; p < row[DEPTH]; p++)
+  {
+    PyObject *key = PyTuple_GET_ITEM(w->keys, row[KEY] + p);
+    PyObject *x = NULL;
+
+    if (PyDict_CheckExact(a) != 0)
+    {
+      x = PyDict_GetItemWithError(a, key);
+      if (x == NULL)
+      {
+        const bool err = PyErr_Occurred() != NULL;
+
+        Py_XDECREF(*owned_a);
+        *owned_a = NULL;
+        *why = err ? why_missed() : -1;
+      }
+    }
+    else
+    {
+      x = PyObject_GetItem(a, key);
+      Py_XDECREF(*owned_a);
+      *owned_a = x;
+      *why = (x == NULL) ? why_missed() : 0;
+    }
+    if (x == NULL)
+    {
+      a = NULL;
+      break;
+    }
+    a = x;
+  }
+  return a;
+}
+
+/* Lay leaf `r`: true to continue, false to stop with `*out` (-1 miss, -2 error, `r` Python's leaf). */
+static bool walk_row(const walk_t *w, Py_ssize_t r, PyObject *given, int listed, Py_ssize_t *out)
+{
+  const int64_t   *row = &w->rows[r * WIDTH];
+  const Py_ssize_t size = (listed != 0) ? PyList_GET_SIZE(given) : PyTuple_GET_SIZE(given);
+  bool             keep = false;
+
+  if ((row[ARG] >= 0) && (row[ARG] < size))
+  {
+    PyObject  *a = (listed != 0) ? PyList_GET_ITEM(given, row[ARG]) : PyTuple_GET_ITEM(given, row[ARG]);
+    PyObject  *owned_a = NULL;
+    Py_ssize_t why = 0;
+
+    a = walk_step(w, row, a, &owned_a, &why);
+    if ((a != NULL) && (why == 0))
+    {
+      const int done = laid_leaf(w, row, a);
+
+      if ((done != 0) && (owned_a != NULL) && (w->held != NULL))
+      {
+        Py_XSETREF(w->held[r], owned_a);
+      }
+      else
+      {
+        Py_XDECREF(owned_a);
+      }
+      keep = done != 0;
+      *out = (done == 0) ? r : *out;
+    }
+    else
+    {
+      *out = why;
+    }
+  }
+  return keep;
+}
+
 Py_ssize_t quick_walked(const walk_t *w, PyObject *given, Py_ssize_t start)
 {
   const int  listed = PyList_Check(given);
@@ -362,68 +447,7 @@ Py_ssize_t quick_walked(const walk_t *w, PyObject *given, Py_ssize_t start)
 
   for (Py_ssize_t r = start; walking && (r < w->n); r++)
   {
-    const int64_t   *row = &w->rows[r * WIDTH];
-    const Py_ssize_t size = (listed != 0) ? PyList_GET_SIZE(given) : PyTuple_GET_SIZE(given);
-    if ((row[ARG] >= 0) && (row[ARG] < size))
-    {
-      PyObject  *a = (listed != 0) ? PyList_GET_ITEM(given, row[ARG]) : PyTuple_GET_ITEM(given, row[ARG]);
-      PyObject  *owned_a = NULL;
-      Py_ssize_t why = 0;
-      for (int64_t p = 0; p < row[DEPTH]; p++)
-      {
-        PyObject *key = PyTuple_GET_ITEM(w->keys, row[KEY] + p);
-        PyObject *x = NULL;
-        if (PyDict_CheckExact(a) != 0)
-        {
-          x = PyDict_GetItemWithError(a, key);
-          if (x == NULL)
-          {
-            const bool err = PyErr_Occurred() != NULL;
-            Py_XDECREF(owned_a);
-            owned_a = NULL;
-            why = err ? why_missed() : -1;
-          }
-        }
-        else
-        {
-          x = PyObject_GetItem(a, key);
-          Py_XDECREF(owned_a);
-          owned_a = x;
-          why = (x == NULL) ? why_missed() : 0;
-        }
-        if (x == NULL)
-        {
-          break;
-        }
-        a = x;
-      }
-      if (why == 0)
-      {
-        const int done = laid_leaf(w, row, a);
-        if ((done != 0) && (owned_a != NULL) && (w->held != NULL))
-        {
-          Py_XSETREF(w->held[r], owned_a);
-        }
-        else
-        {
-          Py_XDECREF(owned_a);
-        }
-        if (done == 0)
-        {
-          out = r;
-          walking = false;
-        }
-      }
-      else
-      {
-        out = why;
-        walking = false;
-      }
-    }
-    else
-    {
-      walking = false;
-    }
+    walking = walk_row(w, r, given, listed, &out);
   }
   if (walking)
   {
@@ -601,89 +625,104 @@ static PyObject *row_put(PyObject *self, PyObject *const *args, Py_ssize_t n)
   return out;
 }
 
+#define QF(f) ((PyCFunction)(void (*)(void))(f))
+
+static void core_methods(PyMethodDef *dst)
+{
+  static const PyMethodDef m[] = {
+    {"laid", QF(laid), METH_FASTCALL, "laid(numpy.ndarray, its float64): what a leaf is."},
+    {"laid_pointer", QF(laid_pointer), METH_FASTCALL,
+     "laid_pointer(fallback, float64, int32, bool_): register fast pointer types and error fallback."},
+    {"pointer", QF(fast_pointer), METH_FASTCALL,
+     "pointer(a[, dtype]): native C-ordered ndarray address, raising ValueError via fallback otherwise."},
+    {"data", data, METH_O, "data(a): an ndarray's first element's address."},
+    {"pointed", QF(pointed), METH_FASTCALL,
+     "pointed(a, type_num): its address where it is a native C-ordered ndarray of that type, else None."},
+    {"row_put", QF(row_put), METH_FASTCALL,
+     "row_put(rows, idx, y, tau, ny, ntau): copy y and tau into rows[idx] where C-contiguous float64."},
+    {"context", QF(context), METH_FASTCALL,
+     "context(rows, n, keys, words, scalars, own_at, nwords, nscalars, nplaces): a walk laid once."},
+    {"walk", QF(walk), METH_FASTCALL,
+     "walk(args, context, start): n laid, -1 path missing, -2 error, else Python's leaf."},
+    {"call", QF(call), METH_FASTCALL,
+     "call(fn, solves, eight pointers): fn's int - 0 where none -, the interpreter let go."},
+    {"runner", QF(quick_runner), METH_FASTCALL,
+     "runner(...): a part's call laid once - its head, walk, C and result (quick_run.c)."},
+    {"run", QF(quick_run), METH_FASTCALL,
+     "run(runner, args): the part's result, or its miss or slow where args are not as traced."},
+    {"stepper", QF(quick_stepper), METH_FASTCALL,
+     "stepper(k, step, offsets, most, pointed, npointed, mu, keys, miss, singular): a step laid once."},
+    {"step", QF(quick_step), METH_FASTCALL,
+     "step(stepper, k, b, s, ask): the step's answer (quick_step.c), or its miss."},
+    {"missing", QF(quick_missing), METH_FASTCALL,
+     "missing(miss, slow): what a runner gives back on a miss, held for Part's calls (quick_part.c)."},
+    {"given_ctx", QF(quick_given_ctx), METH_FASTCALL,
+     "given_ctx(offsets, reclined_rad, miss): modal.given layout laid once."},
+    {"given", QF(quick_given), METH_FASTCALL, "given(ctx, ...): modal.given in CPython C-API."},
+    {"shielded", QF(quick_shielded), METH_FASTCALL,
+     "shielded(...): schema.shielded fast path in CPython C-API."},
+    {"beside_fill", QF(quick_beside_fill), METH_FASTCALL,
+     "beside_fill(...): observer beside + _sense_mid gather in C."},
+    {"held", QF(quick_held), METH_FASTCALL, "held(...): emancipation.held fast path in C."},
+  };
+  (void)memcpy(dst, m, sizeof(m));
+}
+
+static void law_methods(PyMethodDef *dst)
+{
+  static const PyMethodDef m[] = {
+    {"drives", QF(quick_drives), METH_FASTCALL,
+     "drives(...): motion.drives direct C call + dict sync."},
+    {"told", QF(quick_told), METH_FASTCALL, "told(...): motion._told array copies in C."},
+    {"seat_f", QF(quick_seat_f), METH_FASTCALL,
+     "seat_f(contacts, borne, out): sum seat corner forces into out in C."},
+    {"post", QF(quick_post), METH_FASTCALL,
+     "post(...): worker 1 kHz paired + averaged + drawn in one C call."},
+    {"stalest", QF(quick_stalest), METH_FASTCALL,
+     "stalest(fn_ptr, passes): edge.held SIL bus stalest check in C."},
+    {"field_due", QF(quick_field_due), METH_FASTCALL,
+     "field_due(tab, c_col, a_col, lo, hi, miss): field.due scan in C."},
+    {"twist_step", QF(quick_twist_step), METH_FASTCALL,
+     "twist_step(...): se2.step_physical_twist + wbh_twist_step in C."},
+    {"touch_step", QF(quick_touch_step), METH_FASTCALL,
+     "touch_step(...): touch.step + wbh_touch_step in C."},
+    {"waits_backs", QF(quick_waits_backs), METH_FASTCALL,
+     "waits_backs(...): waits.backs + wbh_wait_backs in C."},
+    {"surety", QF(quick_surety), METH_FASTCALL,
+     "surety(...): motion.surety + wbh_imp_surety in C."},
+    {"em_step", QF(quick_em_step), METH_FASTCALL,
+     "em_step(...): emancipation.step in CPython C-API."},
+    {"em_opened", QF(quick_em_opened), METH_FASTCALL,
+     "em_opened(...): emancipation.opened in CPython C-API."},
+    {"somatic_asked", QF(quick_somatic_asked), METH_FASTCALL,
+     "somatic_asked(...): somatic.asked in CPython C-API."},
+    {"unpack_overlay", QF(quick_unpack_overlay), METH_FASTCALL,
+     "unpack_overlay(dict, ov_r, ov_c, ov_ch, ov_k): unpack overlay dict into SoA buffers."},
+    {"tty_lay", QF(quick_tty_lay), METH_FASTCALL,
+     "tty_lay(rows, width, bands, bounds, slots, sids, styles, spinner, glyph, key, ok, mark): frame cells."},
+    {"tty_row", quick_tty_row, METH_O,
+     "tty_row(line): a rendered line's (segments, text, backgrounds); None where not."},
+    {"tty_runs", QF(quick_tty_runs), METH_FASTCALL,
+     "tty_runs(rows, row_off, r_at, r_end, r_key, segment, key_styles, style_for_key): drawing runs."},
+    {"crt_scan", QF(quick_crt_scan), METH_FASTCALL,
+     "crt_scan(rows, free, stride, prof, nxt, max_trail, want_halo, width, cache, helps): CRT scan."},
+    {NULL, NULL, 0, NULL}
+  };
+  (void)memcpy(dst, m, sizeof(m));
+}
+
 PyMODINIT_FUNC PyInit__quick(void);
 
 PyMODINIT_FUNC PyInit__quick(void)
 {
-  static PyMethodDef methods[] = {
-    {"laid", (PyCFunction)(void (*)(void))laid, METH_FASTCALL, "laid(numpy.ndarray, its float64): what a leaf is."},
-    {"laid_pointer", (PyCFunction)(void (*)(void))laid_pointer, METH_FASTCALL,
-     "laid_pointer(fallback, float64, int32, bool_): register fast pointer types and error fallback."},
-    {"pointer", (PyCFunction)(void (*)(void))fast_pointer, METH_FASTCALL,
-     "pointer(a[, dtype]): native C-ordered ndarray address, raising ValueError via fallback otherwise."},
-    {"data", data, METH_O, "data(a): an ndarray's first element's address."},
-    {"pointed", (PyCFunction)(void (*)(void))pointed, METH_FASTCALL,
-     "pointed(a, type_num): its address where it is a native C-ordered ndarray of that type, else None."},
-    {"row_put", (PyCFunction)(void (*)(void))row_put, METH_FASTCALL,
-     "row_put(rows, idx, y, tau, ny, ntau): copy y and tau into rows[idx] where all three are C-contiguous float64."},
-    {"context", (PyCFunction)(void (*)(void))context, METH_FASTCALL,
-     "context(rows, n, keys, words, scalars, own_at, nwords, nscalars, nplaces): a walk laid once, its rows held."},
-    {"walk", (PyCFunction)(void (*)(void))walk, METH_FASTCALL,
-     "walk(args, context, start): n all laid, -1 a path not there, -2 another error, else the leaf Python lays."},
-    {"call", (PyCFunction)(void (*)(void))call, METH_FASTCALL,
-     "call(fn, solves, eight pointers): fn's int - 0 where it returns none -, the interpreter let go."},
-    {"runner", (PyCFunction)(void (*)(void))quick_runner, METH_FASTCALL,
-     "runner(...): a part's call laid once - its head, walk, C and result (quick_run.c)."},
-    {"run", (PyCFunction)(void (*)(void))quick_run, METH_FASTCALL,
-     "run(runner, args): the part's result, or its miss or slow where args are not as traced."},
-    {"stepper", (PyCFunction)(void (*)(void))quick_stepper, METH_FASTCALL,
-     "stepper(k, step, offsets, most, pointed, npointed, mu, keys, miss, singular): a step's call laid once."},
-    {"step", (PyCFunction)(void (*)(void))quick_step, METH_FASTCALL,
-     "step(stepper, k, b, s, ask): the step's answer (quick_step.c), or its miss."},
-    {"missing", (PyCFunction)(void (*)(void))quick_missing, METH_FASTCALL,
-     "missing(miss, slow): what a part's runner gives back where it misses, held for Part's calls (quick_part.c)."},
-    {"given_ctx", (PyCFunction)(void (*)(void))quick_given_ctx, METH_FASTCALL,
-     "given_ctx(offsets, reclined_rad, miss): modal.given layout laid once."},
-    {"given", (PyCFunction)(void (*)(void))quick_given, METH_FASTCALL,
-     "given(ctx, ...): modal.given in CPython C-API."},
-    {"shielded", (PyCFunction)(void (*)(void))quick_shielded, METH_FASTCALL,
-     "shielded(...): schema.shielded fast path in CPython C-API."},
-    {"beside_fill", (PyCFunction)(void (*)(void))quick_beside_fill, METH_FASTCALL,
-     "beside_fill(...): observer beside + _sense_mid gather in C."},
-    {"held", (PyCFunction)(void (*)(void))quick_held, METH_FASTCALL,
-     "held(...): emancipation.held fast path in C."},
-    {"drives", (PyCFunction)(void (*)(void))quick_drives, METH_FASTCALL,
-     "drives(...): motion.drives direct C call + dict sync."},
-    {"told", (PyCFunction)(void (*)(void))quick_told, METH_FASTCALL,
-     "told(...): motion._told array copies in C."},
-    {"seat_f", (PyCFunction)(void (*)(void))quick_seat_f, METH_FASTCALL,
-     "seat_f(contacts, borne, out): sum seat corner forces into out in C."},
-    {"post", (PyCFunction)(void (*)(void))quick_post, METH_FASTCALL,
-     "post(...): worker 1 kHz paired + averaged + drawn in one C call."},
-    {"stalest", (PyCFunction)(void (*)(void))quick_stalest, METH_FASTCALL,
-     "stalest(fn_ptr, passes): edge.held SIL bus stalest check in C."},
-    {"field_due", (PyCFunction)(void (*)(void))quick_field_due, METH_FASTCALL,
-     "field_due(tab, c_col, a_col, lo, hi, miss): field.due scan in C."},
-    {"twist_step", (PyCFunction)(void (*)(void))quick_twist_step, METH_FASTCALL,
-     "twist_step(...): se2.step_physical_twist + wbh_twist_step in C."},
-    {"touch_step", (PyCFunction)(void (*)(void))quick_touch_step, METH_FASTCALL,
-     "touch_step(...): touch.step + wbh_touch_step in C."},
-    {"waits_backs", (PyCFunction)(void (*)(void))quick_waits_backs, METH_FASTCALL,
-     "waits_backs(...): waits.backs + wbh_wait_backs in C."},
-    {"surety", (PyCFunction)(void (*)(void))quick_surety, METH_FASTCALL,
-     "surety(...): motion.surety + wbh_imp_surety in C."},
-    {"em_step", (PyCFunction)(void (*)(void))quick_em_step, METH_FASTCALL,
-     "em_step(...): emancipation.step in CPython C-API."},
-    {"em_opened", (PyCFunction)(void (*)(void))quick_em_opened, METH_FASTCALL,
-     "em_opened(...): emancipation.opened in CPython C-API."},
-    {"somatic_asked", (PyCFunction)(void (*)(void))quick_somatic_asked, METH_FASTCALL,
-     "somatic_asked(...): somatic.asked in CPython C-API."},
-    {"unpack_overlay", (PyCFunction)(void (*)(void))quick_unpack_overlay, METH_FASTCALL,
-     "unpack_overlay(dict, ov_r, ov_c, ov_ch, ov_k): unpack overlay dict straight into SoA buffers."},
-    {"tty_lay", (PyCFunction)(void (*)(void))quick_tty_lay, METH_FASTCALL,
-     "tty_lay(rows, width, bands, bounds, slots, sids, styles, spinner, glyph, key, ok, mark): a frame's cells."},
-    {"tty_row", quick_tty_row, METH_O,
-     "tty_row(line): a rendered line's (segments, text, backgrounds), its cells one each; None where it is not."},
-    {"tty_runs", (PyCFunction)(void (*)(void))quick_tty_runs, METH_FASTCALL,
-     "tty_runs(rows, row_off, r_at, r_end, r_key, segment, key_styles, style_for_key): a laid drawing's segments."},
-    {"crt_scan", (PyCFunction)(void (*)(void))quick_crt_scan, METH_FASTCALL,
-     "crt_scan(rows, free, stride, prof, nxt, max_trail, want_halo, width, cache, helps): a frame's trail and halo."},
-    {NULL, NULL, 0, NULL}};
+  static PyMethodDef        methods[38];
   static struct PyModuleDef quick = {PyModuleDef_HEAD_INIT, "_quick",
                                      "The robot's compiled parts' glue (tools.cores.quick).", -1,
                                      methods, NULL, NULL, NULL, NULL};
   PyObject                 *m = NULL;
 
+  core_methods(methods);
+  law_methods(&methods[19]);
   import_array();
   m = PyModule_Create(&quick);
   if ((m != NULL)

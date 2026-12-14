@@ -51,6 +51,37 @@ static bool picked(PyArrayObject *act_a, npy_intp na, const double *sv, npy_intp
   return ok;
 }
 
+/* Read and validate the 6 joint indices `idx` and 4 body indices `bids` for `quick_beside_fill`. */
+static bool beside_indices(PyObject *t3, PyObject *t9, npy_intp nxp, npy_intp nsq, npy_intp nxm,
+                           Py_ssize_t idx[6], Py_ssize_t bids[4])
+{
+  bool ok = false;
+
+  for (int i = 0; i < 6; i++)
+  {
+    idx[i] = PyLong_AsSsize_t(PyTuple_GET_ITEM(t3, i));
+  }
+  for (int i = 0; i < 4; i++)
+  {
+    bids[i] = PyLong_AsSsize_t(PyTuple_GET_ITEM(t9, i));
+  }
+  if (__builtin_expect((PyErr_Occurred() == NULL) && (idx[0] >= 0) && (idx[1] >= 0) && (idx[0] <= ((nxp - 3) / 3))
+                           && (idx[1] <= ((nxp - 3) / 3)) && (nxp >= 3) && (idx[2] >= 0) && (idx[3] >= 0)
+                           && (idx[4] >= 0) && (idx[5] >= 0) && (idx[2] < nsq) && (idx[3] < nsq) && (idx[4] < nsq)
+                           && (idx[5] < nsq) && (bids[0] >= 0) && (bids[1] >= 0) && (bids[2] >= 0) && (bids[3] >= 0)
+                           && (nxm >= 9) && (bids[0] <= ((nxm - 9) / 9)) && (bids[1] <= ((nxm - 9) / 9))
+                           && (bids[2] <= ((nxm - 9) / 9)) && (bids[3] <= ((nxm - 9) / 9)),
+                       1))
+  {
+    ok = true;
+  }
+  else
+  {
+    PyErr_Clear();
+  }
+  return ok;
+}
+
 PyObject *quick_beside_fill(PyObject *self, PyObject *const *args, Py_ssize_t n)
 {
   PyObject *done = Py_False;
@@ -77,55 +108,32 @@ PyObject *quick_beside_fill(PyObject *self, PyObject *const *args, Py_ssize_t n)
                              && PyTuple_Check(args[9]) && (PyTuple_GET_SIZE(args[9]) == 4) && PyArray_Check(args[12]),
                          1))
     {
-      const Py_ssize_t h0 = PyLong_AsSsize_t(PyTuple_GET_ITEM(args[3], 0));
-      const Py_ssize_t h1 = PyLong_AsSsize_t(PyTuple_GET_ITEM(args[3], 1));
-      const Py_ssize_t s0 = PyLong_AsSsize_t(PyTuple_GET_ITEM(args[3], 2));
-      const Py_ssize_t s1 = PyLong_AsSsize_t(PyTuple_GET_ITEM(args[3], 3));
-      const Py_ssize_t e0 = PyLong_AsSsize_t(PyTuple_GET_ITEM(args[3], 4));
-      const Py_ssize_t e1 = PyLong_AsSsize_t(PyTuple_GET_ITEM(args[3], 5));
-      const npy_intp   nxp = PyArray_SIZE((PyArrayObject *)args[0]);
-      const npy_intp   nsq = PyArray_SIZE((PyArrayObject *)args[1]);
-      const npy_intp   nxm = PyArray_SIZE((PyArrayObject *)args[8]);
-      const npy_intp   nsv = PyArray_SIZE((PyArrayObject *)args[11]);
-      Py_ssize_t       bids[4];
+      const npy_intp nxp = PyArray_SIZE((PyArrayObject *)args[0]);
+      const npy_intp nsq = PyArray_SIZE((PyArrayObject *)args[1]);
+      const npy_intp nxm = PyArray_SIZE((PyArrayObject *)args[8]);
+      const npy_intp nsv = PyArray_SIZE((PyArrayObject *)args[11]);
+      Py_ssize_t     idx[6];
+      Py_ssize_t     bids[4];
+      PyArrayObject *act_a = (PyArrayObject *)args[12];
+      const npy_intp na = PyArray_SIZE(act_a);
 
-      for (int i = 0; i < 4; i++)
-      {
-        bids[i] = PyLong_AsSsize_t(PyTuple_GET_ITEM(args[9], i));
-      }
-      if (__builtin_expect((PyErr_Occurred() == NULL) && (h0 >= 0) && (h1 >= 0) && (h0 <= ((nxp - 3) / 3))
-                               && (h1 <= ((nxp - 3) / 3)) && (nxp >= 3) && (s0 >= 0) && (s1 >= 0) && (e0 >= 0)
-                               && (e1 >= 0) && (s0 < nsq) && (s1 < nsq) && (e0 < nsq) && (e1 < nsq) && (bids[0] >= 0)
-                               && (bids[1] >= 0) && (bids[2] >= 0) && (bids[3] >= 0) && (nxm >= 9)
-                               && (bids[0] <= ((nxm - 9) / 9))
-                               && (bids[1] <= ((nxm - 9) / 9)) && (bids[2] <= ((nxm - 9) / 9))
-                               && (bids[3] <= ((nxm - 9) / 9)),
+      if (__builtin_expect(beside_indices(args[3], args[9], nxp, nsq, nxm, idx, bids)
+                               && PyArray_IS_C_CONTIGUOUS(act_a) && (PyArray_SIZE((PyArrayObject *)args[13]) == na)
+                               && picked(act_a, na, sv, nsv, vbuf),
                            1))
       {
-        PyArrayObject *act_a = (PyArrayObject *)args[12];
-        const npy_intp na = PyArray_SIZE(act_a);
-
-        if (__builtin_expect(PyArray_IS_C_CONTIGUOUS(act_a) && (PyArray_SIZE((PyArrayObject *)args[13]) == na)
-                                 && picked(act_a, na, sv, nsv, vbuf),
-                             1))
+        (void)memcpy(hips, &xpos[3 * idx[0]], 3U * sizeof(double));
+        (void)memcpy(&hips[3], &xpos[3 * idx[1]], 3U * sizeof(double));
+        arms[0] = sq[idx[2]];
+        arms[1] = sq[idx[3]];
+        elbows[0] = sq[idx[4]];
+        elbows[1] = sq[idx[5]];
+        (void)memcpy(qp, qpos, (size_t)nq * sizeof(double));
+        for (int i = 0; i < 4; i++)
         {
-          (void)memcpy(hips, &xpos[3 * h0], 3U * sizeof(double));
-          (void)memcpy(&hips[3], &xpos[3 * h1], 3U * sizeof(double));
-          arms[0] = sq[s0];
-          arms[1] = sq[s1];
-          elbows[0] = sq[e0];
-          elbows[1] = sq[e1];
-          (void)memcpy(qp, qpos, (size_t)nq * sizeof(double));
-          for (int i = 0; i < 4; i++)
-          {
-            (void)memcpy(&gbuf[9 * i], &xmat[9 * bids[i]], 9U * sizeof(double));
-          }
-          done = Py_True;
+          (void)memcpy(&gbuf[9 * i], &xmat[9 * bids[i]], 9U * sizeof(double));
         }
-      }
-      else
-      {
-        PyErr_Clear();
+        done = Py_True;
       }
     }
   }

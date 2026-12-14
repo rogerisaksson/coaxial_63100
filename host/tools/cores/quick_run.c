@@ -8,120 +8,6 @@
 
 #include <string.h>
 
-/* Each object field of `r`, in one table: visited, cleared and let go alike. */
-static void fields(run_t *r, PyObject **at[FIELDS])
-{
-  PyObject **all[FIELDS] = {&r->bound, &r->body, &r->consts, &r->pins, &r->checks, &r->array_equal, &r->walk,
-                            &r->seen, &r->leaf, &r->places, &r->shape, &r->turns, &r->blocks[0], &r->blocks[1],
-                            &r->singular, &r->miss, &r->slow, &r->last_name};
-
-  (void)memcpy(at, all, sizeof(all));
-}
-
-static int traversed(PyObject *self, visitproc visit, void *arg)
-{
-  run_t *r = ((runner_t *)self)->r;
-
-  if (r != NULL)
-  {
-    PyObject **at[FIELDS];
-
-    fields(r, at);
-    for (int k = 0; k < FIELDS; k++)
-    {
-      Py_VISIT(*at[k]);
-    }
-    for (Py_ssize_t k = 0; (r->leaves != NULL) && (k < r->nleaves); k++)
-    {
-      Py_VISIT(r->leaves[k].path);
-    }
-    for (Py_ssize_t k = 0; (r->made != NULL) && (k < r->nleaves); k++)
-    {
-      Py_VISIT(r->made[k]);
-    }
-  }
-  return 0;
-}
-
-static int cleared(PyObject *self)
-{
-  run_t *r = ((runner_t *)self)->r;
-
-  if (r != NULL)
-  {
-    PyObject **at[FIELDS];
-
-    fields(r, at);
-    for (int k = 0; k < FIELDS; k++)
-    {
-      Py_CLEAR(*at[k]);
-    }
-    for (Py_ssize_t k = 0; (r->leaves != NULL) && (k < r->nleaves); k++)
-    {
-      Py_CLEAR(r->leaves[k].path);
-    }
-    for (Py_ssize_t k = 0; (r->made != NULL) && (k < r->nleaves); k++)
-    {
-      Py_CLEAR(r->made[k]);
-    }
-  }
-  return 0;
-}
-
-static void dropped(PyObject *self)
-{
-  run_t *r = ((runner_t *)self)->r;
-
-  PyObject_GC_UnTrack(self);
-  (void)cleared(self);
-  if (r != NULL)
-  {
-    PyMem_Free(r->leaves);
-    PyMem_Free(r->made);
-    PyMem_Free(r);
-  }
-  Py_TYPE(self)->tp_free(self);
-}
-
-static PyObject *runner_call(PyObject *self, PyObject *args, PyObject *kwargs)
-{
-  PyObject *got = NULL;
-
-  if (((kwargs == NULL) || (PyDict_GET_SIZE(kwargs) == 0)) && (PyTuple_GET_SIZE(args) == 1)
-      && PyTuple_Check(PyTuple_GET_ITEM(args, 0)))
-  {
-    got = quick_run_direct(self, PyTuple_GET_ITEM(args, 0));
-  }
-  else
-  {
-    PyErr_SetString(PyExc_TypeError, "Runner(args - a tuple -)");
-  }
-  return got;
-}
-
-static PyTypeObject runner_type = {
-  PyVarObject_HEAD_INIT(NULL, 0)
-  .tp_name = "_quick.Runner",
-  .tp_basicsize = sizeof(runner_t),
-  .tp_dealloc = dropped,
-  .tp_call = runner_call,
-  .tp_flags = Py_TPFLAGS_DEFAULT | Py_TPFLAGS_HAVE_GC,
-  .tp_doc = "A part's call laid once (runner): what the runner holds walked by the collector.",
-  .tp_traverse = traversed,
-  .tp_clear = cleared,
-  .tp_free = PyObject_GC_Del,
-};
-
-int quick_is_runner(PyObject *obj)
-{
-  return Py_IS_TYPE(obj, &runner_type);
-}
-
-int quick_run_ready(void)
-{
-  return PyType_Ready(&runner_type);
-}
-
 /* Whether the exception set is one glue.head's try takes as not traced (KeyError, IndexError, TypeError): cleared. */
 static bool caught(void)
 {
@@ -536,13 +422,39 @@ static PyObject *leaf_of(const run_t *r, Py_ssize_t k, PyObject *flat, PyObject 
   return Py_XNewRef(r->made[k]);
 }
 
-/* The result's tree at `node` (glue.maker's `code`): a new reference. */
-static PyObject *built(const run_t *r, PyObject *node, PyObject *flat, PyObject *args)
+/* Ensure room for one more open container frame on `r`'s stack: false on OOM (error set). */
+static bool frame_room(run_t *r)
+{
+  bool ok = r->nframes < r->cap_frames;
+
+  if (!ok)
+  {
+    const Py_ssize_t next = (r->cap_frames > 0) ? (2 * r->cap_frames) : 16;
+    frame_t         *grown = (frame_t *)PyMem_Realloc(r->frames, (size_t)next * sizeof(*grown));
+
+    if (grown != NULL)
+    {
+      r->frames = grown;
+      r->cap_frames = next;
+      ok = true;
+    }
+    else
+    {
+      (void)PyErr_NoMemory();
+    }
+  }
+  return ok;
+}
+
+/* Push one non-empty container `node` onto `r`'s build stack (`*pushed` true), or return a finished leaf/const/empty
+ * container (`*pushed` false, NULL on error). */
+static PyObject *built_push(run_t *r, PyObject *node, PyObject *flat, PyObject *args, bool *pushed)
 {
   const long kind = PyLong_AsLong(PyTuple_GET_ITEM(node, 0));
   PyObject  *body = PyTuple_GET_ITEM(node, 1);
-  PyObject  *got;
+  PyObject  *got = NULL;
 
+  *pushed = false;
   if (kind == LEAF)
   {
     got = leaf_of(r, PyLong_AsSsize_t(body), flat, args);
@@ -554,196 +466,100 @@ static PyObject *built(const run_t *r, PyObject *node, PyObject *flat, PyObject 
   else
   {
     const Py_ssize_t n = PyTuple_GET_SIZE(body);
+    PyObject        *box = (kind == DICT) ? PyDict_New() : ((kind == LIST) ? PyList_New(n) : PyTuple_New(n));
 
-    got = (kind == DICT) ? PyDict_New() : ((kind == LIST) ? PyList_New(n) : PyTuple_New(n));
-    for (Py_ssize_t i = 0; (got != NULL) && (i < n); i++)
+    if ((box != NULL) && (n == 0))
     {
-      PyObject *item = PyTuple_GET_ITEM(body, i);
-      PyObject *v = built(r, (kind == DICT) ? PyTuple_GET_ITEM(item, 1) : item, flat, args);
-
-      if ((v == NULL) || ((kind == DICT) && (PyDict_SetItem(got, PyTuple_GET_ITEM(item, 0), v) < 0)))
-      {
-        Py_XDECREF(v);
-        Py_DECREF(got);
-        got = NULL;
-      }
-      else if (kind == DICT)
-      {
-        Py_DECREF(v);
-      }
-      else if (kind == LIST)
-      {
-        PyList_SET_ITEM(got, i, v);
-      }
-      else
-      {
-        PyTuple_SET_ITEM(got, i, v);
-      }
+      got = box;
+    }
+    else if ((box != NULL) && frame_room(r))
+    {
+      r->frames[r->nframes].container = box;
+      r->frames[r->nframes].body = body;
+      r->frames[r->nframes].idx = 0;
+      r->frames[r->nframes].n = n;
+      r->frames[r->nframes].kind = (int)kind;
+      r->nframes += 1;
+      *pushed = true;
+    }
+    else
+    {
+      Py_XDECREF(box);
     }
   }
   return got;
 }
 
-static void *pointer(PyObject *x)
-{
-  return (x == Py_None) ? NULL : PyLong_AsVoidPtr(x);
-}
-
-/* The runner's two output blocks, writeable C-contiguous float64 of `total` doubles: false, an error set, where not. */
-static bool blocked(run_t *r, PyObject *blocks)
+/* Attach completed child `val` (reference taken) into `top`'s container and advance its index; false on error. */
+static bool built_attach(frame_t *top, PyObject *val)
 {
   bool ok = true;
 
-  for (int k = 0; ok && (k < 2) && (k < PyTuple_GET_SIZE(blocks)); k++)
+  if (top->kind == DICT)
   {
-    PyObject      *blk = PyTuple_GET_ITEM(blocks, k);
-    PyArrayObject *a = (PyArrayObject *)blk;
+    PyObject *item = PyTuple_GET_ITEM(top->body, top->idx);
 
-    ok = PyArray_Check(blk) && PyArray_IS_C_CONTIGUOUS(a) && PyArray_ISWRITEABLE(a) && (PyArray_TYPE(a) == (int)NPY_DOUBLE);
-    if (ok)
-    {
-      r->blocks[k] = Py_NewRef(blk);
-      r->block_at[k] = PyArray_DATA(a);
-    }
-    else
-    {
-      PyErr_SetString(PyExc_TypeError, "runner: blocks must be writeable C-contiguous float64 ndarrays");
-    }
+    ok = PyDict_SetItem(top->container, PyTuple_GET_ITEM(item, 0), val) >= 0;
+    Py_DECREF(val);
   }
-  if (ok && ((r->total < 0) || ((r->total > 0) && ((r->blocks[0] == NULL) || (r->blocks[1] == NULL)
-                                                    || (PyArray_SIZE((PyArrayObject *)r->blocks[0]) < r->total)
-                                                    || (PyArray_SIZE((PyArrayObject *)r->blocks[1]) < r->total)))))
+  else if (top->kind == LIST)
   {
-    PyErr_SetString(PyExc_ValueError, "runner: block smaller than its total doubles");
-    ok = false;
+    PyList_SET_ITEM(top->container, top->idx, val);
   }
+  else
+  {
+    PyTuple_SET_ITEM(top->container, top->idx, val);
+  }
+  top->idx += 1;
   return ok;
 }
 
-/* The runner's leaves laid from their specs: 1, 0 with an error set, -1 out of memory (told once it is let go). */
-static int leaved(run_t *r, PyObject *leaves)
+/* The result's tree at `node` (glue.maker's `code`), built iteratively on `r->frames`: a new reference, NULL on
+ * error. */
+static PyObject *built(run_t *r, PyObject *node, PyObject *flat, PyObject *args)
 {
-  int laid = 0;
+  bool      pushed = false;
+  PyObject *val = built_push(r, node, flat, args, &pushed);
+  bool      fail = !pushed && (val == NULL);
 
-  r->nleaves = PyTuple_GET_SIZE(leaves);
-  r->leaves = PyMem_Calloc((size_t)((r->nleaves > 0) ? r->nleaves : 1), sizeof(*r->leaves));
-  r->made = PyMem_Calloc((size_t)((r->nleaves > 0) ? r->nleaves : 1), sizeof(*r->made));
-  if ((r->leaves == NULL) || (r->made == NULL))
+  while (!fail && (r->nframes > 0))
   {
-    laid = -1;
-  }
-  else if ((r->last_name != NULL) && (PyErr_Occurred() == NULL))
-  {
-    laid = 1;
-    for (Py_ssize_t k = 0; (laid == 1) && (k < r->nleaves); k++)
+    frame_t *top = &r->frames[r->nframes - 1];
+
+    if (val != NULL)
     {
-      PyObject *spec = PyTuple_GET_ITEM(leaves, k);
-      PyObject *dims = PyTuple_GET_ITEM(spec, 3);
-      leaf_t   *l = &r->leaves[k];
-      npy_intp  span = 1; /* the leaf's doubles on the block, -1 where a length is negative */
-
-      l->kind = (int)PyLong_AsLong(PyTuple_GET_ITEM(spec, 0));
-      l->a = PyLong_AsSsize_t(PyTuple_GET_ITEM(spec, 1));
-      l->k = PyLong_AsSsize_t(PyTuple_GET_ITEM(spec, 2));
-      l->nd = (int)PyTuple_GET_SIZE(dims);
-      l->path = Py_NewRef(PyTuple_GET_ITEM(spec, 4));
-      if (l->nd > MAXD)
-      {
-        PyErr_SetString(PyExc_ValueError, "runner: a leaf of more dimensions than MAXD");
-        laid = 0;
-      }
-      for (int d = 0; (laid == 1) && (d < l->nd); d++)
-      {
-        l->dims[d] = (npy_intp)PyLong_AsSsize_t(PyTuple_GET_ITEM(dims, d));
-        span = ((span < 0) || (l->dims[d] < 0)) ? -1 : (span * l->dims[d]);
-      }
-      if ((laid == 1) && (l->kind != GIVEN) && ((l->a < 0) || (span < 0) || (span > (r->total - l->a))))
-      {
-        PyErr_SetString(PyExc_ValueError, "runner: a leaf past its output block");
-        laid = 0;
-      }
+      fail = !built_attach(top, val);
+      val = NULL;
     }
-    laid = ((laid == 1) && (PyErr_Occurred() == NULL)) ? 1 : 0;
-  }
-  else
-  {
-    /* an argument's error is set */
-  }
-  return laid;
-}
-
-PyObject *quick_runner(PyObject *self, PyObject *const *args, Py_ssize_t n)
-{
-  PyArrayObject *turns = (n == ARGS) ? (PyArrayObject *)args[TURNS] : NULL;
-  PyObject      *runner = NULL;
-
-  (void)self;
-  if ((n == ARGS) && PyTuple_Check(args[FIXED]) && (PyTuple_GET_SIZE(args[FIXED]) == 6) && PyTuple_Check(args[BLOCKS])
-      && PyTuple_Check(args[LEAVES]) && PyArray_Check(args[TURNS]) && (PyArray_TYPE(turns) == (int)NPY_INT64)
-      && PyArray_IS_C_CONTIGUOUS(turns) && PyArray_ISWRITEABLE(turns) && (PyArray_SIZE(turns) >= 1))
-  {
-    run_t *r = PyMem_Calloc(1, sizeof(*r));
-
-    if (r == NULL)
+    if (!fail && (top->idx < top->n))
     {
-      runner = PyErr_NoMemory();
+      PyObject *item = PyTuple_GET_ITEM(top->body, top->idx);
+      PyObject *child = (top->kind == DICT) ? PyTuple_GET_ITEM(item, 1) : item;
+
+      val = built_push(r, child, flat, args, &pushed);
+      fail = !pushed && (val == NULL);
+    }
+    else if (!fail)
+    {
+      val = top->container;
+      r->nframes -= 1;
     }
     else
     {
-      runner_t *laid = PyObject_GC_New(runner_t, &runner_type);
-
-      if (laid != NULL)
-      {
-        int whole;
-
-        laid->r = r;
-        runner = (PyObject *)laid;
-        PyObject_GC_Track(runner);
-        r->bound = Py_NewRef(args[BOUND]);
-        r->body = Py_NewRef(args[BODY]);
-        r->consts = Py_NewRef(args[CONSTS]);
-        r->pins = Py_NewRef(args[PINS]);
-        r->checks = Py_NewRef(args[CHECKS]);
-        r->array_equal = Py_NewRef(args[ARRAY_EQUAL]);
-        r->walk = Py_NewRef(args[WALK]);
-        r->seen = Py_NewRef(args[SEEN]);
-        r->leaf = Py_NewRef(args[LEAF_FN]);
-        r->places = Py_NewRef(args[PLACES]);
-        r->shape = Py_NewRef(args[SHAPE]);
-        r->turns = Py_NewRef(args[TURNS]);
-        r->singular = Py_NewRef(args[SINGULAR]);
-        r->miss = Py_NewRef(args[MISS]);
-        r->slow = Py_NewRef(args[SLOW]);
-        r->last_name = PyUnicode_InternFromString("last");
-        r->body_at = PyLong_AsSsize_t(args[BODY_AT]);
-        r->fn = PyLong_AsVoidPtr(args[FN]);
-        r->returns = PyObject_IsTrue(args[RETURNS]);
-        r->total = PyLong_AsSsize_t(args[TOTAL]);
-        r->turn = (int64_t *)PyArray_DATA(turns);
-        for (int k = 0; k < 6; k++)
-        {
-          r->fixed[k] = pointer(PyTuple_GET_ITEM(args[FIXED], k));
-        }
-        whole = blocked(r, args[BLOCKS]) ? leaved(r, args[LEAVES]) : 0;
-        if (whole != 1)
-        {
-          Py_DECREF(runner);
-          runner = (whole < 0) ? PyErr_NoMemory() : NULL;
-        }
-      }
-      else
-      {
-        PyMem_Free(r);
-      }
+      /* error path unwinds open frames below */
     }
   }
-  else
+  if (fail)
   {
-    PyErr_SetString(PyExc_TypeError, "runner(bound, body, body_at, consts, pins, checks, array_equal, walk, seen, "
-                                     "leaf, places, fn, returns, fixed, blocks, turns, total, leaves, shape, singular, "
-                                     "miss, slow)");
+    Py_XDECREF(val);
+    val = NULL;
+    while (r->nframes > 0)
+    {
+      r->nframes -= 1;
+      Py_DECREF(r->frames[r->nframes].container);
+    }
   }
-  return runner;
+  return val;
 }
 
 /* The part's C called on its block, its result made, its Bound's `last` set: the result, or NULL with an error. */
@@ -858,7 +674,7 @@ PyObject *quick_run(PyObject *self, PyObject *const *args, Py_ssize_t n)
   PyObject *got = NULL;
 
   (void)self;
-  if ((n == 2) && Py_IS_TYPE(args[0], &runner_type) && PyTuple_Check(args[1]))
+  if ((n == 2) && (quick_is_runner(args[0]) != 0) && PyTuple_Check(args[1]))
   {
     got = quick_run_direct(args[0], args[1]);
   }

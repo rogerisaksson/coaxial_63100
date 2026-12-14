@@ -232,6 +232,44 @@ PyObject *quick_twist_step(PyObject *self, PyObject *const *args, Py_ssize_t n)
 
 typedef void (*touch_fn_t)(void *, void *, const void *, void *, double, double, double, const void *);
 
+/* Read velocity, asked, twist, active flag, and heading from `g` for `quick_touch_step`. */
+static bool touch_read(PyObject *g, const double **vel, double asked[3], double twist[3], double *tw_on,
+                       double *heading)
+{
+  PyObject *est = PyDict_GetItemWithError(g, quick_lk[LK_EST]);
+  PyObject *vel_o = ((PyErr_Occurred() == NULL) && (est != NULL) && (PyDict_Check(est) != 0))
+                      ? PyDict_GetItemWithError(est, quick_lk[LK_VEL])
+                      : NULL;
+  bool      laid;
+
+  *vel = quick_cf64(vel_o, 3);
+  laid = (PyErr_Occurred() == NULL) && (*vel != NULL);
+  if (laid)
+  {
+    PyObject *ask_o = PyDict_GetItemWithError(g, quick_lk[LK_GOVERNED]);
+    int       ok = 1;
+    PyObject *ta;
+    int       ta_b;
+
+    if ((ask_o == NULL) && (PyErr_Occurred() == NULL))
+    {
+      ask_o = PyDict_GetItemWithError(g, quick_lk[LK_ASKED]);
+    }
+    if ((PyErr_Occurred() != NULL) || (read3(ask_o, asked) == 0)
+        || (read3((PyErr_Occurred() == NULL) ? PyDict_GetItemWithError(g, quick_lk[LK_TWIST]) : NULL, twist) == 0))
+    {
+      ok = 0;
+    }
+    ta = (PyErr_Occurred() == NULL) ? PyDict_GetItemWithError(g, quick_lk[LK_TWIST_ACTIVE]) : NULL;
+    ta_b = (ta != NULL) ? PyObject_IsTrue(ta) : 0;
+    *tw_on = (ta_b > 0) ? 1.0 : 0.0;
+    ok = (ta_b < 0) ? 0 : ok;
+    *heading = dict_f64(g, quick_lk[LK_HEADING], 0.0, &ok);
+    laid = (ok != 0) && (PyErr_Occurred() == NULL);
+  }
+  return laid;
+}
+
 PyObject *quick_touch_step(PyObject *self, PyObject *const *args, Py_ssize_t n)
 {
   PyObject *out = Py_False;
@@ -245,67 +283,26 @@ PyObject *quick_touch_step(PyObject *self, PyObject *const *args, Py_ssize_t n)
     PyObject        *g = args[3];
     const double     dt = PyFloat_AsDouble(args[4]);
     const double    *vel = NULL;
-    bool             laid = (PyErr_Occurred() == NULL) && (fn != NULL) && (at != NULL) && (tp != NULL);
-    if (laid)
+    double           asked[3];
+    double           twist[3];
+    double           tw_on = 0.0;
+    double           heading = 0.0;
+
+    if ((PyErr_Occurred() == NULL) && (fn != NULL) && (at != NULL) && (tp != NULL)
+        && touch_read(g, &vel, asked, twist, &tw_on, &heading))
     {
-      PyObject *est = PyDict_GetItemWithError(g, quick_lk[LK_EST]);
-      PyObject *vel_o = ((PyErr_Occurred() == NULL) && (est != NULL) && (PyDict_Check(est) != 0))
-                          ? PyDict_GetItemWithError(est, quick_lk[LK_VEL])
-                          : NULL;
-      vel = quick_cf64(vel_o, 3);
-      laid = (PyErr_Occurred() == NULL) && (vel != NULL);
-    }
-    if (laid)
-    {
-      PyObject *ask_o = PyDict_GetItemWithError(g, quick_lk[LK_GOVERNED]);
-      double    asked[3];
-      double    twist[3];
-      int       ok = 1;
-      if ((ask_o == NULL) && (PyErr_Occurred() == NULL))
+      PyObject *got;
+
+      fn(at, tp, asked, twist, tw_on, heading, dt, vel);
+      got = quick_tuple3_f64(twist[0], twist[1], twist[2]);
+      out = NULL;
+      if (got != NULL)
       {
-        ask_o = PyDict_GetItemWithError(g, quick_lk[LK_ASKED]);
-      }
-      if (PyErr_Occurred() != NULL)
-      {
-        ok = 0;
-      }
-      else if (read3(ask_o, asked) == 0)
-      {
-        ok = 0;
-      }
-      else if (read3((PyErr_Occurred() == NULL) ? PyDict_GetItemWithError(g, quick_lk[LK_TWIST]) : NULL, twist) == 0)
-      {
-        ok = 0;
-      }
-      else
-      {
-        /* both read */
-      }
-      PyObject    *ta = (PyErr_Occurred() == NULL) ? PyDict_GetItemWithError(g, quick_lk[LK_TWIST_ACTIVE]) : NULL;
-      const int    ta_b = (ta != NULL) ? PyObject_IsTrue(ta) : 0;
-      const double tw_on = (ta_b > 0) ? 1.0 : 0.0;
-      if (ta_b < 0)
-      {
-        ok = 0;
-      }
-      const double heading = dict_f64(g, quick_lk[LK_HEADING], 0.0, &ok);
-      if ((ok != 0) && (PyErr_Occurred() == NULL))
-      {
-        fn(at, tp, asked, twist, tw_on, heading, dt, vel);
-        PyObject *got = quick_tuple3_f64(twist[0], twist[1], twist[2]);
-        out = NULL;
-        if (got != NULL)
-        {
-          out = (PyDict_SetItem(g, quick_lk[LK_TWIST], got) >= 0) ? Py_True : NULL;
-          Py_DECREF(got);
-        }
-      }
-      else
-      {
-        laid = false;
+        out = (PyDict_SetItem(g, quick_lk[LK_TWIST], got) >= 0) ? Py_True : NULL;
+        Py_DECREF(got);
       }
     }
-    if (!laid)
+    else
     {
       PyErr_Clear();
     }

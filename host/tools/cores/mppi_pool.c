@@ -188,26 +188,41 @@ static void prior_held(const mppi_job_t *j, double *u_out, double *ns_out)
   }
 }
 
+/* Draw one AR(1) rollout sample from white noise `wh` around `j->nom`, clamped into `u_out` and `ns_out`. */
+static void prepare_sample(const mppi_job_t *j, const double *wh, double *u_out, double *ns_out)
+{
+  const double  ar = j->ar;
+  const double  ar_s = j->ar_scale;
+  const double *nom = j->nom;
+  double        w[4] = {wh[0], wh[1], wh[2], wh[3]};
+
+  for (int k = 0; k < 4; k++)
+  {
+    const double uk = clamp_d(nom[k] + (w[k] * j->sigma[k]), j->lo[k], j->hi[k]);
+
+    u_out[k] = uk;
+    ns_out[k] = uk - nom[k];
+  }
+  for (int step = 1; step < j->h; step++)
+  {
+    const size_t o = (size_t)step * 4U;
+
+    for (int k = 0; k < 4; k++)
+    {
+      w[k] = (ar * w[k]) + (ar_s * wh[o + (size_t)k]);
+      const double uk = clamp_d(nom[o + (size_t)k] + (w[k] * j->sigma[k]), j->lo[k], j->hi[k]);
+
+      u_out[o + (size_t)k] = uk;
+      ns_out[o + (size_t)k] = uk - nom[o + (size_t)k];
+    }
+  }
+}
+
 static void prepare_chunk(const mppi_job_t *j, int base, int stop)
 {
   if ((j->h > 0) && (base < stop))
   {
-    const size_t  stride = (size_t)j->h * 4U;
-    const double  ar = j->ar;
-    const double  ar_s = j->ar_scale;
-    const double  s0 = j->sigma[0];
-    const double  s1 = j->sigma[1];
-    const double  s2 = j->sigma[2];
-    const double  s3 = j->sigma[3];
-    const double  lo0 = j->lo[0];
-    const double  lo1 = j->lo[1];
-    const double  lo2 = j->lo[2];
-    const double  lo3 = j->lo[3];
-    const double  hi0 = j->hi[0];
-    const double  hi1 = j->hi[1];
-    const double  hi2 = j->hi[2];
-    const double  hi3 = j->hi[3];
-    const double *nom = j->nom;
+    const size_t stride = (size_t)j->h * 4U;
 
     for (int i = base; i < stop; i++)
     {
@@ -219,45 +234,10 @@ static void prepare_chunk(const mppi_job_t *j, int base, int stop)
       if ((i == 0) && (j->prior != NULL))
       {
         prior_held(j, u_out, ns_out);
-        continue;
       }
-      double w0 = wh[0];
-      double w1 = wh[1];
-      double w2 = wh[2];
-      double w3 = wh[3];
-      double u0 = clamp_d(nom[0] + (w0 * s0), lo0, hi0);
-      double u1 = clamp_d(nom[1] + (w1 * s1), lo1, hi1);
-      double u2 = clamp_d(nom[2] + (w2 * s2), lo2, hi2);
-      double u3 = clamp_d(nom[3] + (w3 * s3), lo3, hi3);
-
-      u_out[0] = u0;
-      u_out[1] = u1;
-      u_out[2] = u2;
-      u_out[3] = u3;
-      ns_out[0] = u0 - nom[0];
-      ns_out[1] = u1 - nom[1];
-      ns_out[2] = u2 - nom[2];
-      ns_out[3] = u3 - nom[3];
-      for (int step = 1; step < j->h; step++)
+      else
       {
-        const size_t o = (size_t)step * 4U;
-
-        w0 = (ar * w0) + (ar_s * wh[o + 0U]);
-        w1 = (ar * w1) + (ar_s * wh[o + 1U]);
-        w2 = (ar * w2) + (ar_s * wh[o + 2U]);
-        w3 = (ar * w3) + (ar_s * wh[o + 3U]);
-        u0 = clamp_d(nom[o + 0U] + (w0 * s0), lo0, hi0);
-        u1 = clamp_d(nom[o + 1U] + (w1 * s1), lo1, hi1);
-        u2 = clamp_d(nom[o + 2U] + (w2 * s2), lo2, hi2);
-        u3 = clamp_d(nom[o + 3U] + (w3 * s3), lo3, hi3);
-        u_out[o + 0U] = u0;
-        u_out[o + 1U] = u1;
-        u_out[o + 2U] = u2;
-        u_out[o + 3U] = u3;
-        ns_out[o + 0U] = u0 - nom[o + 0U];
-        ns_out[o + 1U] = u1 - nom[o + 1U];
-        ns_out[o + 2U] = u2 - nom[o + 2U];
-        ns_out[o + 3U] = u3 - nom[o + 3U];
+        prepare_sample(j, wh, u_out, ns_out);
       }
     }
   }
