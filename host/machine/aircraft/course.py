@@ -25,7 +25,7 @@ from machine.aircraft import aerokin, course_line as _cl, grounds, quad
 #: climb of 3.5 m in 12.5 was an S of 10 m/s^2 up and down at 10 m/s. The places across and
 #: up are laid by flight: each moved by what the frame crossed its gate off the searched
 #: line's own crossing, till it was 0.01 m rms.
-TENSION, DS, LAPS, SLOPE = 1.098, 0.25, 2, 1.067
+TENSION, DS, LAPS, SLOPE = 0.942, 0.25, 2, 1.085
 WAYS, HELI_WAYS, ORNI_WAYS = _cl.WAYS, _cl.HELI_WAYS, _cl.ORNI_WAYS
 
 #: The plan (raw - a dive pushed inverted, no level flight kept): a sphere about gravity, PULL of
@@ -52,7 +52,9 @@ WAYS, HELI_WAYS, ORNI_WAYS = _cl.WAYS, _cl.HELI_WAYS, _cl.ORNI_WAYS
 #: headroom less differential attitude-torque authority at the tilt clamp, weather drag, and outer
 #: position/altitude tracking reserve (scale-invariant under `quad.sized`).
 PULL = _cl.quad_pull_share()
-BRAKE, GO, EASE_S, STOP, FLOOR, AHEAD_M, SPHERE_QUANT_M_S2 = 0.735, 0.708, 2.0, 0.45, 1.1, 40.0, 0.02
+#: BRAKE, STOP, SLACK, TENSION and SLOPE searched again on the 140 KV winding (`quad_race.py --search`,
+#: 50.60 of 52.26): on the old ones its faster spool braked into the finish 1.7 m past it.
+BRAKE, GO, EASE_S, STOP, FLOOR, AHEAD_M, SPHERE_QUANT_M_S2 = 0.755, 0.708, 2.0, 0.469, 1.1, 40.0, 0.02
 
 #: The frame's place on the line is looked for REACH_M on from the last; the law's spot is kept on
 #: the line, SLACK_M from that place along it at most; a bend's pull is asked ahead of it by what
@@ -73,7 +75,7 @@ AIM_K, TURN_RAD_S, STAND_M, STAND_M_S = 5.0, math.tau, 0.6, 0.5
 #: this much of the pull it is planned on. The quad's discs point down as far as its line asks - the
 #: drag's part in it - and SLACK of gravity past that: free, 0.4 m over a rise in a bend the
 #: frame turned over to 125 degrees, and fell 1.5 m into the floor righting itself.
-RACE, LEAN_OVER, SLACK = dict(HOVER, pace=100.0, nose=0.0), 1.5, 0.264
+RACE, LEAN_OVER, SLACK = dict(HOVER, pace=100.0, nose=0.0), 1.5, 0.284
 #: On the grid: the quad over its spot in the first gate.
 GRID = dict(HOVER, height=grounds.GATES[0][1])
 

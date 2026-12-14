@@ -10,7 +10,7 @@ from machine.aircraft import aerokin, airfield, so3_pack as P
 from machine.aircraft.aerobat.airframe import (A_DISC, ATT_KD, ATT_KP, GRAVITY, IDLE_RAD_S, INERTIA,
                                                K_PITCH_Q, K_ROLL_Q, K_THRUST, K_YAW_Q, LISP_PATH, MASS_KG, RHO,
                                                ROLL_KD, ROLL_KP, ROTATE_M_S, ROTOR, RUNWAY_M,
-                                               W_TOP, WATERFALL_HZ, WATERFALL_RAD,
+                                               SETTLE_KD, W_TOP, WATERFALL_HZ, WATERFALL_RAD,
                                                WING, YAW_KD, YAW_KP, _AB_CFG)
 from machine.aircraft.aerobat.step_obs import (FAST0, FAST_SPAN, cda_np, flare_step_np, flies_np,
                                                inflow_np, observe_np, path_pole_np, prop_drag_np, prop_speed_np,
@@ -51,10 +51,10 @@ def _plan_np(mem, inp, vel, at, h, v, wind, margin_v, spin_s, wingborne, airborn
     roll_on = (np.abs(inp[P.I_ROLL]) > 1e-6) & (inp[P.I_SPEED] > _AB_CFG['fast_speed_m_s'])
     ka = np.maximum(np.abs(libm.sin(0.5 * math.pi * (inp[P.I_KNIFE] + mem[P.M_ROLL]))),
                     np.minimum(1.0, np.abs(inp[P.I_ROLL]) * _WB['plane_roll_kh_x']))
-    kd_wing = np.minimum(aerokin.KD, _AB_CFG['wing_kd_scale'] * 2.0 * path_pole_np(np.sqrt(v2)))
-    kd_knife = min(aerokin.KD, _AB_CFG['knife_kd_share'] * ROLL_KP / ROLL_KD)
-    kd_hi = np.where(roll_on, _AB_CFG['roll_kd_share'] * aerokin.KD, kd_knife)
-    kd = aerokin.KD + wingborne * (kd_wing + ka * (kd_hi - kd_wing) - aerokin.KD)
+    kd_wing = np.minimum(SETTLE_KD, _AB_CFG['wing_kd_scale'] * 2.0 * path_pole_np(np.sqrt(v2)))
+    kd_knife = min(SETTLE_KD, _AB_CFG['knife_kd_share'] * ROLL_KP / ROLL_KD)
+    kd_hi = np.where(roll_on, _AB_CFG['roll_kd_share'] * SETTLE_KD, kd_knife)
+    kd = SETTLE_KD + wingborne * (kd_wing + ka * (kd_hi - kd_wing) - SETTLE_KD)
     sp_t0, sp_t1 = spooled_np(inp[P.I_OUT_SP0], np.sqrt(reach * MASS_KG / K_THRUST), IDLE_RAD_S, ROTOR)
     up_p, doing_p = climb_np(h_climb, inp[P.I_PACE], inp[P.I_CLIMB], inp[P.I_PUSH], h, v,
                              reach - GRAVITY, sp_t0, sp_t1, dt, kd)

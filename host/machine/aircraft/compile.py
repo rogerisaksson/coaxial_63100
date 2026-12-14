@@ -45,6 +45,18 @@ def _rotor(mot, inv, mat):
 
 
 ROTOR_CAN_J, ROTOR_MAX_NM = _rotor(_MOT, _INV, _mat)
+
+
+def motor_of(craft):
+    """The motor `craft` turns its rotors on, by its name: its own `motor` in `crafts.toml`, else the shared one."""
+    return _CRAFTS[craft].get('motor', MOTOR)
+
+
+def motor_rotor(name):
+    """(ohm, H across its magnets, V s, pole pairs, its can's kg m^2, N m s) of motor `name` (`motors.toml`)."""
+    mot = _LIB['motors'][name]
+    return (float(mot['ohm']), float(mot['lq_h']), float(mot['flux_vs']), float(mot['pole_pairs']),
+            _rotor(mot, _INV, _mat)[0], float(mot['viscous_nms']))
 MAX_SYS_K = round(_d.MAX_SYS_K_PWM_SHARE * float(_INV['pwm_hz']), 1)
 #: The share of the force vector's turn rate a craft's frame is fed while the vector is pushed down in a
 #: descent (`aerokin.FORCE_SHARE`): the flight law's own, a quarter.
@@ -116,6 +128,8 @@ def _control_and_traj_blocks(crafts, inv, ar, hover, amb, aero_blk, body_blk, pu
               'hover_height': ar['ae_hover_m'], 'high_height': ar['ae_high_m'], 'top_height': ar['ae_top_m']}
     vert_blk = {'climb_speed': float(ar['climb_m_s']), 'descent_speed': float(ar['descent_m_s']),
                 'wake_floor': 2.0 * float(ar['climb_m_s']), 'settle_kp': settle_kp, 'settle_kd': 2.0 * settle_kp}
+    ae_kd = float(ae.get('settle_kd', vert_blk['settle_kd']))
+    ae_vert = {**vert_blk, 'settle_kp': round(0.5 * ae_kd, 2), 'settle_kd': ae_kd}
     horiz_blk = {'orbit_radius': orb_r, 'orbit_speed': orb_v, 'lap_duration': math.tau * orb_r / orb_v,
                  'spot_kp': spot_kp, 'spot_kd': round(2.0 * math.sqrt(spot_kp) / vf, 2)}
     hold_blk = {'height_tol': float(ar['height_tol_m']), 'speed_tol': float(ar['speed_tol_m_s']),
@@ -175,6 +189,7 @@ def _control_and_traj_blocks(crafts, inv, ar, hover, amb, aero_blk, body_blk, pu
         'standard_arena_envelope': ('envelope', std_env),
         'aerobat_envelope': ('envelope', ae_env),
         'vertical_climb_brake': ('vertical', vert_blk),
+        'aerobat_vertical': ('vertical', ae_vert),
         'orbit_circle': ('horizontal', horiz_blk),
         'base_tictoc_oscillator': ('oscillator', osc_base),
         'heli_tictoc_oscillator': ('oscillator', osc_heli),

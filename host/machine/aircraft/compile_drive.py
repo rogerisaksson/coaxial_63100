@@ -30,5 +30,5 @@ def _pull_cfg(qc, mot, inv, fp, can_j, prop_j, w_hover):
             'lam': float(mot['flux_vs']), 'pairs': float(mot['pole_pairs']), 'b': float(mot['viscous_nms']),
             'i_max': float(inv['flight_amps']), 'i_wep': float(inv['wep_amps']), 'v_frac': vf,
             'volts': (float(v_min), float(v_max), _d.PULL_V_STEP_V), 'charges': _d.PULL_CHARGES,
-            'over_rad_s': float(round(w_nl, -3)), 'halvings': _d.PULL_HALVINGS,
+            'over_rad_s': float(round(w_nl, -3)), 'over_x': _d.PULL_OVERSPEED_X, 'halvings': _d.PULL_HALVINGS,
             'w_slew_rad_s': float(round(math.sqrt(2.0) * w_hover, -2))}

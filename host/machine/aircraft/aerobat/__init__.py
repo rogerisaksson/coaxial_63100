@@ -13,7 +13,7 @@ from machine.aircraft.aerobat.airframe import (A_DISC, BLADE_PITCH, BODY_CDA, CA
                                       INFLOW_FLOOR, INFLOW_J0, K_DRAG, K_PITCH, K_PITCH_Q, K_ROLL, K_ROLL_Q,
                                       K_THRUST, K_YAW, K_YAW_Q, LISP_PATH, MANIFEST, MASS_KG, PROP_BASE,
                                       PROP_LOAD, PROP_R, PROP_SURF, PROP_Z, PROPWASH_SHARE, PULL_MAX,
-                                      RHO, ROLL_MU, ROTOR, RUNWAY_M, RUNWAY_RAD, SKID_M, SKID_X, STAB_SPAN,
+                                      RHO, ROLL_MU, ROTOR, RUNWAY_M, RUNWAY_RAD, SETTLE_KD, SKID_M, SKID_X, STAB_SPAN,
                                       STREAMS, STRUT_Z, STUNTS, TAIL_ARM, TAIL_MU, TAIL_PIN_M, TOUCH_M, W_TOP,
                                       WAKE_FLOOR_M_S, WING, WING_AREA, WING_CHORD, _aero_cda, _aero_inflow,
                                       _prop_drag, drive_loads, mjcf, prop_speed, row_from_payload,

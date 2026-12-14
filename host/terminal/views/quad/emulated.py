@@ -18,11 +18,11 @@ from terminal.views.quad import flight as qflight
 MIRROR_JOIN_S = 5.0
 
 
-def arm_emulated(rig, clock=1, warm_s=100.0, room='bench', rotor_m=None, go=None, stood=None):
-    """Arm an emulated STM32H753 board (`emulator://`) for flight and pair it with a local C
-    stand-in slot for 1 kHz inner substeps; its rotor and its stand-in's spun up once `go` returns
-    (`quad.flight.arm`). The board's STO armed (+5), its bus's pilot `stood`'s - the SIL's, once for every
-    board of the bus once each has armed its own -, else its own."""
+def arm_emulated(rig, clock=1, warm_s=100.0, room='bench', rotor_m=None, go=None, stood=None, profile=None):
+    """Arm an emulated STM32H753 board (`emulator://`) for flight and pair a local C stand-in slot
+    for 1 kHz inner substeps; the rotor and stand-in spun up once `go` returns (`quad.flight.arm`).
+    The board's STO armed (+5), its bus's pilot `stood`'s - the SIL's, once for every board of the
+    bus once each has armed its own -, else its own; drive configured to `profile` or `qflight.PROFILE`."""
     from coaxial.comm.hostclock import clock_of
     from coaxial.control.commission import Commissioning
     from coaxial.control.motion import started
@@ -31,6 +31,7 @@ def arm_emulated(rig, clock=1, warm_s=100.0, room='bench', rotor_m=None, go=None
     from machine.rig.controller import Feedback
     from machine.rig.parts import Gain, Slew, SpeedPI
     rotor_m = rotor_m or pull.ROTOR
+    profile = profile or qflight.PROFILE
     board, drive = rig.board, rig.board.drive
     board.thermal.configure(application=qflight.APPLICATION, clock=clock, margin_floor=1.0)
     board.thermal.situation(room or 'bench')
@@ -40,7 +41,7 @@ def arm_emulated(rig, clock=1, warm_s=100.0, room='bench', rotor_m=None, go=None
     else:
         stood()
     rig.gates.on()
-    drive.configure(profile=qflight.PROFILE)
+    drive.configure(profile=profile)
     drive.configure(drv_i_max=pull.I_WEP, drv_i_trip=qflight.I_TRIP)
     drive.model.configure(j=rotor_m.j, b=rotor_m.b, load=0.0, vdc=flightpack.open_volts(1.0))
     drive.configure(source='model')
@@ -63,7 +64,8 @@ def arm_emulated(rig, clock=1, warm_s=100.0, room='bench', rotor_m=None, go=None
         board.ctrl.on()
     sim = Coaxial63100(execution_mode=SIMULATED).open()
     try:
-        rotor = qflight.arm(sim, clock=clock, warm_s=warm_s, room=room, rotor_m=rotor_m, go=spun_up)
+        rotor = qflight.arm(sim, clock=clock, warm_s=warm_s, room=room, rotor_m=rotor_m, go=spun_up,
+                            profile=profile)
     except BaseException:
         with suppress(Exception):
             sim.close()

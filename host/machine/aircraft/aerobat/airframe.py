@@ -60,16 +60,16 @@ ROLL_KP, ROLL_KD = _IMP['stiffness']['attitude_roll'], _IMP['damping']['attitude
 YAW_KP, YAW_KD = _IMP['stiffness']['attitude_yaw'], _IMP['damping']['attitude_yaw']
 WO_TURN, WO_PULL, WO_WIND = _OBS['turn_bandwidth'], _OBS['pull_bandwidth'], _OBS['wind_bandwidth']
 WIND_REG, MIN_AIR_M_S = _OBS['wind_regularization'], _OBS['min_air_speed']
-FLOOR_M, HOVER_M, WAKE_FLOOR_M_S = (
+FLOOR_M, HOVER_M, WAKE_FLOOR_M_S, SETTLE_KD = (
     KINEMATICS['envelope']['floor_height'], KINEMATICS['envelope']['hover_height'],
-    KINEMATICS['vertical']['wake_floor'])
+    KINEMATICS['vertical']['wake_floor'], KINEMATICS['vertical']['settle_kd'])
 WATERFALL_HZ, WATERFALL_RAD = (KINEMATICS['oscillator'][k] for k in (
     'tictoc_frequency', 'tictoc_amplitude'))
 _AB_CFG = aircraft_compile.part('aerobat')
 DIVE_M_S = _AB_CFG['dive_m_s']
 #: The aerobat's board turns its 17x8 propeller on the 63100's can; the propeller's top on the flight's
 #: clamp and a full pack's volts, as the page's drive has it.
-ROTOR, W_TOP = pull.drive(_AS['prop_inertia'], K_DRAG)
+ROTOR, W_TOP = pull.drive(_AS['prop_inertia'], K_DRAG, aircraft_compile.motor_of('aerobat'))
 #: The aerobat's one drive, a 63100, by name: its tractor propeller.
 DRIVES = (('PROP', ROTOR),)
 #: Which drive turns each of the law's speed slots, each one's drag a unit of that drive's model's: the

@@ -14,7 +14,7 @@
   (use aerobat_3d_impedance)
   (use eso_3d_observers)
   (use aerobat_envelope)
-  (use vertical_climb_brake)
+  (use aerobat_vertical)
   (use orbit_circle)
   (use aerobat_harrier_oscillator)
   (use hold_tolerances))

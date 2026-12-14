@@ -17,6 +17,7 @@ import math
 from typing import NamedTuple
 
 from machine.aircraft import compile as aircraft_compile, flightpack, quad
+from machine.solver import drivetrain
 
 
 class Rotor(NamedTuple):
@@ -61,7 +62,7 @@ V_FRAC = _PULL['v_frac']
 VOLTS, CHARGES = _PULL['volts'], _PULL['charges']
 
 #: A top is sought under this, rad/s, the span halved this often.
-OVER_RAD_S, HALVINGS = _PULL['over_rad_s'], _PULL['halvings']
+OVER_RAD_S, OVER_X, HALVINGS = _PULL['over_rad_s'], _PULL['over_x'], _PULL['halvings']
 
 
 def torque(w, rotor=ROTOR):
@@ -92,11 +93,17 @@ def held(amps, rotor=ROTOR):
         2.0 * rotor.drag)
 
 
+def over(rotor=ROTOR):
+    """The fastest a link's top is sought at for `rotor`, rad/s: OVER_X of its own motor's no-load speed on
+    the table's highest volts, to the thousand - another motor's bound shifted its table's bits."""
+    return float(round(OVER_X * drivetrain.noload_rad_s(VOLTS[1], rotor.pairs, rotor.lam), -3))
+
+
 def linked(volts, rotors=0, rotor=ROTOR):
     """A rotor's steady top on its link, rad/s: the fastest it turns on a current the link's
     volts leave it - `volts` held or, `rotors` drawing alike through the pack's ohms, its open
     ones (`flightpack.sagged`)."""
-    low, high = 0.0, OVER_RAD_S
+    low, high = 0.0, over(rotor)
     for _ in range(HALVINGS):
         w = 0.5 * (low + high)
         need = torque(w, rotor) / rotor.kt
@@ -129,9 +136,11 @@ def links(rotor):
                  for k in range(int(round((VOLTS[1] - VOLTS[0]) / VOLTS[2])) + 1))
 
 
-def drive(inertia, drag):
-    """`(Rotor, steady top on a full pack at I_MAX)` for reflected blade `inertia` and `drag`."""
-    r = Rotor(*ROTOR[:4], CAN_J + inertia, ROTOR.b, drag)
+def drive(inertia, drag, motor=aircraft_compile.MOTOR):
+    """`(Rotor, steady top on a full pack at I_MAX)` for reflected blade `inertia` and `drag`, on `motor`
+    (`motors.toml`'s name; the crafts' shared one by default)."""
+    ohm, lq, lam, pairs, can_j, b = aircraft_compile.motor_rotor(motor)
+    r = Rotor(ohm, lq, lam, pairs, can_j + inertia, b, drag)
     return r, ceiling(FULL_VOLTS, I_MAX, r)
 
 

@@ -9,7 +9,7 @@
 the aerobat's one 63100 drive (`PROP`, driving the single tractor propeller) and its thermal observer
 warmed on it, then its airfield's gate course (`machine.aircraft.airfield`).
 """
-from machine.aircraft import aerobat, airfield
+from machine.aircraft import aerobat, airfield, compile as aircraft_compile
 from terminal.views.helicopter import flight as hflight
 from terminal.views.quad import flight as qflight
 from terminal.views.quad.flight import observers, reset, struck
@@ -27,7 +27,7 @@ def arm(rig, **kw):
     """A stand-in board armed (`quad.flight.arm`) under the tractor propeller's load: its inertia
     and its drag on the drive's model and its speed's loop."""
     rotor_m = kw.pop('rotor_m', aerobat.ROTOR)
-    return qflight.arm(rig, rotor_m=rotor_m, **kw)
+    return qflight.arm(rig, rotor_m=rotor_m, profile=aircraft_compile.motor_of('aerobat'), **kw)
 
 
 def fresh():

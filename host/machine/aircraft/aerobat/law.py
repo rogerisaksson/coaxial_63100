@@ -5,7 +5,7 @@ from machine.aircraft import aerokin, airfield, se3mpc, so3_pack as P
 from machine.aircraft.aerobatics import ease
 from machine.aircraft.aerobat.airframe import (ATT_KD, ATT_KP, FLOOR_M, GRAVITY, IDLE_RAD_S, K_THRUST,
                                                MASS_KG, RHO, ROLL_KD, ROLL_KP, ROTATE_M_S, ROTOR, RUNWAY_M,
-                                               RUNWAY_RAD, WATERFALL_HZ, WATERFALL_RAD, WING,
+                                               RUNWAY_RAD, SETTLE_KD, WATERFALL_HZ, WATERFALL_RAD, WING,
                                                _AB_CFG as _AB, _aero_cda)
 from machine.aircraft.aerobat.alloc import se3_allocate
 from machine.aircraft.aerobat.observer import (flare_step, observe, spin_along, spin_lift_eff, spin_margin,
@@ -202,11 +202,11 @@ class Core:
         roll_on = abs(row.get('roll', 0.0)) > 1e-6 and row.get('speed', 0.0) > _AB['fast_speed_m_s']
         ka = max(abs(math.sin(0.5 * math.pi * (row.get('knife', 0.0) + self.roll_ang))),
                  min(1.0, abs(row.get('roll', 0.0)) * _WB['plane_roll_kh_x']))
-        kd_wing = min(aerokin.KD, _AB['wing_kd_scale'] * 2.0 * path_pole(math.sqrt(v2)))
-        kd_knife = min(aerokin.KD, _AB['knife_kd_share'] * ROLL_KP / ROLL_KD)
-        kd_roll = _AB['roll_kd_share'] * aerokin.KD
+        kd_wing = min(SETTLE_KD, _AB['wing_kd_scale'] * 2.0 * path_pole(math.sqrt(v2)))
+        kd_knife = min(SETTLE_KD, _AB['knife_kd_share'] * ROLL_KP / ROLL_KD)
+        kd_roll = _AB['roll_kd_share'] * SETTLE_KD
         kd_hi = kd_roll if roll_on else kd_knife
-        kd = aerokin.KD + self.wingborne * (kd_wing + ka * (kd_hi - kd_wing) - aerokin.KD)
+        kd = SETTLE_KD + self.wingborne * (kd_wing + ka * (kd_hi - kd_wing) - SETTLE_KD)
         self.up_pull, law['doing'] = aerokin.climb(
             r_climb, state['h'], state['v'], reach - GRAVITY,
             aerokin.spooled(self.out.speeds[0], math.sqrt(reach * MASS_KG / K_THRUST), IDLE_RAD_S, ROTOR), dt, kd)

@@ -77,6 +77,11 @@ strut_aft_m = -0.09
 strut_fore_m = 0.14
 
 [aerobat]
+# The aerobat on the 190 KV winding still: on the 140 KV its slow rolling harrier swung its hang 7 deg a
+# roll past the 6 it holds, the whole flight a twentieth of a second off its 190 KV time.
+motor = "outrunner_63100_14p"
+# Height-loop damping decoupled from the quad's 140 KV spin (0.06 s -> 16.66): main's 190 KV spin (0.08 s -> 12.5).
+settle_kd = 12.5
 # The aerobat's elevator, aileron and rudder servos: the fastest a gram, its hinge moments well inside them.
 surface_servo = "HBL880"
 heavy_kg = 2.3
@@ -88,9 +93,7 @@ stab_area_m2 = 0.046
 fin_area_m2 = 0.035
 cd0 = 0.035
 flap_share = 0.50
-aileron_share = 0.28
-# The aerobat as conventionally built: one propeller, no thrust vectoring, its surfaces on servos.
-vector_deg = 0.0
+# Conventional non-vectored monoplane (`vector_deg` defaults to 0.0, `aileron_share` from `aerobat_form.AILERON`).
 elevator_deg = 45.0
 aileron_deg = 38.0
 rudder_deg = 48.0

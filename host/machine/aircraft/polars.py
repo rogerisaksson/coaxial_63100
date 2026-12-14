@@ -2,7 +2,7 @@
 import math
 
 from machine import libm
-from machine.aircraft import design as _d, servoed
+from machine.aircraft import aerobat_form as _aerobat_form, design as _d, servoed
 from machine.body import mechatronics
 from machine.solver import aero as solver_aero
 
@@ -63,16 +63,15 @@ def prop_inertia(cfg, mat, lib=None, key='propeller', d_key='diameter_m'):
 
 def aerobat_geometry(ae):
     """Resolve `(wing_span, wing_chord, wing_area, tail_arm)` for an aerobat from `aerobat_form` unless overridden."""
-    from machine.aircraft import aerobat_form as form
     span = float(ae['wing_span_m'])
-    k = span / (2.0 * form.HALF)
+    k = span / (2.0 * _aerobat_form.HALF)
     if 'wing_chord_m' in ae:
         chord = float(ae['wing_chord_m'])
         area = round(span * chord, 6)
     else:
-        area = round(form.wing_area(k), 6)
+        area = round(_aerobat_form.wing_area(k), 6)
         chord = area / span
-    arm = float(ae['tail_arm_m']) if 'tail_arm_m' in ae else round(form.tail_arm(k), 6)
+    arm = float(ae['tail_arm_m']) if 'tail_arm_m' in ae else round(_aerobat_form.tail_arm(k), 6)
     return span, chord, area, arm
 
 
@@ -259,8 +258,8 @@ def aero_blocks(crafts, mat, inv, rho, g=None, lib=None):
         a_mw = _d.GOV_3G_QUANTUM * round(w_hover * math.sqrt(3.0) / _d.GOV_3G_QUANTUM)
         a_kp, a_kr, a_ky = solver_aero.control_moments(
             a_span, a_chord, a_stab, a_fin, a_arm, a_pd, ae['prop_z_m'], el_lim, ai_lim, ru_lim,
-            a_pw, ae['flap_share'], ae['aileron_share'],
-            math.radians(float(ae['vector_deg'])), float(ae['mass_kg']) * g, a_mw, a_mw)
+            a_pw, ae['flap_share'], float(ae.get('aileron_share', _aerobat_form.AILERON)),
+            math.radians(float(ae.get('vector_deg', 0.0))), float(ae['mass_kg']) * g, a_mw, a_mw)
     return {
         'standard_airframe': ('airframe', {'air_density': rho, 'parasite_cda': float(sh['parasite_cda'])}),
         'monoplane_airframe': ('airframe', {'air_density': rho, 'parasite_cda': float(ae['parasite_cda'])}),
