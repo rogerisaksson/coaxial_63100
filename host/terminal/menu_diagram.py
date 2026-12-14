@@ -18,19 +18,13 @@ _BR: str = '\u2518'       # box bottom-right
 _D: str = '\u2550'        # double horizontal bus wire
 _R_TL: str = '\u256d'     # rounded top-left
 _R_TR: str = '\u256e'     # rounded top-right
-_R_BR: str = '\u256f'     # rounded bottom-right
-_R_BL: str = '\u2570'     # rounded bottom-left
-_BLK: str = '\u2588'      # full block torso fill
 _SL: str = '\u2571'       # diagonal up-right
 _BS: str = '\u2572'       # diagonal down-right
 _X: str = '\u2573'        # diagonal cross
 _TEE_L: str = '\u251c'    # tee right
-_TEE_R: str = '\u2524'    # tee left
 _TEE_D: str = '\u252c'    # tee down
 _TEE_U: str = '\u2534'    # tee up
 _CROSS: str = '\u253c'    # four-way cross
-_D_TEE_D: str = '\u2564'  # double-bar tee down
-_D_CROSS: str = '\u256a'  # double-bar cross
 _ROTOR: str = '\u2836'    # 4-dot Braille rotor disc
 _PULSE: str = '\u2836'    # centre-aligned Braille packet pulse on the bus wire
 
@@ -184,7 +178,7 @@ def _engine_box(plan: Plan, inner: int) -> list[list[tuple[str, str]]]:
 
 
 def _humanoid_art(plan: Plan) -> list[list[tuple[str, str]]]:
-    """4-row symbolic humanoid figure colouring each limb bus individually (EMU cyan vs SIM amber)."""
+    """Minimalist 4-row symbolic humanoid icon colouring each limb bus (EMU cyan vs SIM amber)."""
     on_emu = frozenset(plan.buses)
 
     def sty(bus: str) -> str:
@@ -196,62 +190,65 @@ def _humanoid_art(plan: Plan) -> list[list[tuple[str, str]]]:
             bus_row.append((' ', ''))
         bus_row.append((bus, sty(bus)))
     return [
-        [('   ', ''), (_R_TL + _H + _R_TR, sty('AX')), ('    ', ''), ('20x STM32H753', 'name')],
-        [('  ', ''), (_R_TL, sty('LA')), (_TEE_R + _BLK + _TEE_L, sty('AX')), (_R_TR, sty('RA')),
-         ('   ', ''), ('5x10M RS485', 'label')],
-        [('   ', ''), (_V + _BLK + _V, sty('AX')), ('    ', ''), ('20x BLDC SERVOS', 'value')],
+        [('    ', ''), ('o', sty('AX')), ('     ', ''), ('20x STM32H753', 'name')],
+        [('   ', ''), (_SL, sty('LA')), (_CROSS, sty('AX')), (_BS, sty('RA')),
+         ('    ', ''), ('5x10M RS485', 'label')],
+        [('    ', ''), (_V, sty('AX')), ('     ', ''), ('20x BLDC SERVOS', 'value')],
         [('   ', ''), (_SL, sty('LL')), (' ', ''), (_BS, sty('RL')), ('    ', '')] + bus_row,
     ]
 
 
 def _device_art(plan: Plan) -> list[list[tuple[str, str]]]:
-    """4-row symbolic silhouette and actuator summary for the selected menu page."""
+    """Minimalist 4-row symbolic icon and actuator summary for the selected menu page."""
     main, dim, _pulse, _badge = _tier_palette(plan)
     if plan.name == 'humanoid':
         return _humanoid_art(plan)
     if plan.name == 'quad':
         return [
-            [(' ', ''), (_ROTOR, main), (_H + _BS + ' ' + _SL + _H, dim), (_ROTOR, main),
-             ('  ', ''), ('4x STM32H753', 'name')],
+            [('  ', ''), (_ROTOR, main), (_BS + ' ' + _SL, dim), (_ROTOR, main),
+             ('   ', ''), ('4x STM32H753', 'name')],
             [('    ', ''), (_X, main), ('     ', ''), ('4x 63100 BLDC', 'value')],
-            [(' ', ''), (_ROTOR, main), (_H + _SL + ' ' + _BS + _H, dim), (_ROTOR, main),
-             ('  ', ''), ('4x 16x14 PROP', 'label')],
-            [(' QUAD X4  ', dim), ('63V PACK ESC', 'label')],
+            [('  ', ''), (_ROTOR, main), (_SL + ' ' + _BS, dim), (_ROTOR, main),
+             ('   ', ''), ('4x 16x14 PROP', 'label')],
+            [('          ', ''), ('63V PACK ESC', 'label')],
         ]
     if plan.name == 'helicopter':
         return [
-            [(' ', ''), (_D * 3 + _D_TEE_D + _D * 3, main), ('   ', ''), ('1x STM32H753', 'name')],
-            [(' ', ''), (_R_TL + _H * 2 + _TEE_U + _H * 2 + _R_TR, dim), (_D + _D_CROSS, main),
+            [(' ', ''), (_H * 3 + _TEE_D + _H * 3, main), ('  ', ''), ('1x STM32H753', 'name')],
+            [('   ', ''), (_R_TL + _TEE_U + _R_TR + _H * 2, dim), (_CROSS, main),
              (' ', ''), ('MAIN 63100', 'value')],
-            [(' ', ''), (_R_BL + _H * 2 + _TEE_D + _H * 2 + _R_BR, dim), ('   ', ''), ('SWASH + TAIL', 'label')],
-            [(' HELI 3D   ', dim), ('COLLECTIVE', 'label')],
+            [('   ', ''), (_H + _TEE_U + _H, dim), ('    ', ''), ('SWASH + TAIL', 'label')],
+            [('          ', ''), ('COLLECTIVE', 'label')],
         ]
     if plan.name == 'ornithopter':
         return [
-            [(' ', ''), (_BS * 2 + ' ' + _V + ' ' + _SL * 2, main), ('  ', ''), ('2x STM32H753', 'name')],
-            [('  ', ''), (_H * 2 + _BLK + _H * 2, dim), ('   ', ''), ('FORE + AFT', 'value')],
-            [(' ', ''), (_SL * 2 + ' ' + _V + ' ' + _BS * 2, main), ('  ', ''), ('FLAP SERVOS', 'label')],
-            [(' ORNI 2X  ', dim), ('63100 DRIVE', 'label')],
+            [('  ', ''), (_BS, main), (' ', ''), (_V, dim), (' ', ''), (_SL, main),
+             ('   ', ''), ('2x STM32H753', 'name')],
+            [('   ', ''), (_H, main), (_CROSS, dim), (_H, main), ('    ', ''), ('FORE + AFT', 'value')],
+            [('  ', ''), (_SL, main), (' ', ''), (_V, dim), (' ', ''), (_BS, main),
+             ('   ', ''), ('FLAP SERVOS', 'label')],
+            [('          ', ''), ('63100 DRIVE', 'label')],
         ]
     if plan.name == 'aerobat':
         return [
-            [('   ', ''), (_SL + _V + _BS, main), ('    ', ''), ('1x STM32H753', 'name')],
-            [(' ', ''), (_D * 3 + _D_CROSS + _D * 3, main), ('  ', ''), ('PROP 63100', 'value')],
-            [('   ', ''), (_H + _TEE_U + _H, dim), ('    ', ''), ('AIL/ELV/RUD', 'label')],
-            [(' XE AERO  ', dim), ('FIXED WING', 'label')],
+            [('    ', ''), ('^', main), ('     ', ''), ('1x STM32H753', 'name')],
+            [(' ', ''), (_H * 3 + _CROSS + _H * 3, main), ('  ', ''), ('PROP 63100', 'value')],
+            [('    ', ''), (_V, dim), ('     ', ''), ('AIL/ELV/RUD', 'label')],
+            [('   ', ''), (_H + _TEE_U + _H, dim), ('    ', ''), ('FIXED WING', 'label')],
         ]
     if plan.total == 0:
         return [
-            [(' ', ''), (_TL + _H + 'DAG' + _H + _TR, 'frame.hud'), ('  ', ''), ('HOST TOPOLOGY', 'name')],
-            [(' ', ''), (_V + ' MAP ' + _V, 'label'), ('  ', ''), ('0 MCU BOARDS', 'label')],
-            [(' ', ''), (_BL + _H + 'DOC' + _H + _BR, 'frame.hud'), ('  ', ''), ('DOCS + CORES', 'label')],
-            [(' ATLAS    ', 'label'), ('LOCAL ONLY', 'label')],
+            [('    ', ''), ('o', 'name'), ('     ', ''), ('HOST TOPOLOGY', 'name')],
+            [('   ', ''), (_SL + ' ' + _BS, 'frame.hud'), ('    ', ''), ('0 MCU BOARDS', 'label')],
+            [('  ', ''), ('o', 'label'), ('   ', ''), ('o', 'label'), ('   ', ''), ('DOCS + CORES', 'label')],
+            [('          ', ''), ('LOCAL ONLY', 'label')],
         ]
     return [
-        [(' ', ''), (_TL + _H + 'H7' + _H + _TR, dim), ('    ', ''), ('1x STM32H753', 'name')],
-        [(' ', ''), (_V + '3PH ' + _TEE_L, main), (_H + '>', dim), (_ROTOR, 'value'), (' ', ''), ('3-PH FET + STO', 'label')],
-        [(' ', ''), (_BL + _H + 'FOC' + _BR, dim), ('    ', ''), ('63100 BLDC', 'value')],
-        [(' BENCH 1  ', dim), ('IMU+ENC+ADC', 'label')],
+        [('  ', ''), (_TL + _H * 2 + _TR, dim), ('    ', ''), ('1x STM32H753', 'name')],
+        [('  ', ''), (_V, dim), ('H7', main), (_TEE_L + _H + '>', dim), (_ROTOR, 'value'),
+         (' ', ''), ('3-PH FET + STO', 'label')],
+        [('  ', ''), (_BL + _H * 2 + _BR, dim), ('    ', ''), ('63100 BLDC', 'value')],
+        [('          ', ''), ('IMU+ENC+ADC', 'label')],
     ]
 
 
