@@ -268,7 +268,6 @@ def seat_f_laid(orig_g):
 def post_laid(s, k_avg):
     """Bind `worker.stepped` post-step (fallen + averaged + drawn) to `_quick.post` (quick_loop.c)."""
     from machine.body import heat
-    from machine.law import modal
     from machine.world import referee
     from tools.cores import world as c_world
     q = quick.module()
@@ -289,8 +288,7 @@ def post_laid(s, k_avg):
     pass_at = ctypes.addressof(world.passing)
     d0, d1, d2, d3 = world._drawn_of
     hk, sw = float(heat.HOUSEKEEPING_W), float(heat.SWITCHING_W)
-    knee_h, floor_idx = float(referee._KNEE_H), modal.FLOOR
-    run, fallen_py, model = q.post, referee.fallen, world.model
+    run, fallen_py, below_of, model = q.post, referee.fallen, referee.below, world.model
 
     def post():
         sprung = world.sprung
@@ -306,7 +304,7 @@ def post_laid(s, k_avg):
                     and g.get('active_entry') is st[8] and w_steps is not None):
                 check_fall = True
                 steps_at, a_at, b_at = w_steps[0], st[2], st[3]
-                below = float(g['fr'][floor_idx]) + knee_h
+                below = below_of(g, world)
             elif fallen_py(g, world):
                 s['fallen_at'] = g['t']
         fallen, watts = run(check_fall, p_fn_ptr, steps_at, a_at, b_at, below,

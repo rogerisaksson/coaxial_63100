@@ -8,17 +8,24 @@ import functools
 from machine.world import floor, steps
 from machine.senses import edge
 from machine.body import figure
-from machine.law import modal
 from machine.senses import observer
 
 
-_KNEE_H = figure.ANKLE_H + figure.SHANK
+def below(g, world):
+    """m, the world's height a part of the robot's above its shins on its ground is fallen under: its knees' over
+    the floor it stands on, its lower ankle's (the world's) a shank up - standing, its floor's 0.455 m. The robot's
+    estimate climbs as it walks, its floor (`modal.FLOOR`) with it (0.150 m up after 20 s of a flat walk): read off
+    it, the line rose over a thigh that brushed the loft by the chair at 0.603 m, the standing robot let go and fell
+    limp onto the loft's edge, face first. The robot's ankles' bodies are `fallen`'s laying (`g['_ref_st']`)."""
+    left, right = g['_ref_st'][14]
+    at = world.data.xpos
+    return min(float(at[left, 1]), float(at[right, 1])) + figure.SHANK
 
 
 def fallen(g, world):
     """Fallen, the referee's: a part of the robot's above its shins - thighs, pelvis, trunk, head,
     arms, hands - touches its ground (`floor.grounds`) under its knees' height over the
-    robot's floor (`modal.FLOOR`), unless its text tells it bears the robot (`observer.parts`): by the
+    floor it stands on (`below`), unless its text tells it bears the robot (`observer.parts`): by the
     robot's doing's name it was fallen sat on its hands; a tilt past 45 deg on a bed was a
     fall, thrown back onto it the robot was down at 3.7 s; touched at any height, its hand on the loft
     by the chair, 0.75 m up, felled 25 of 33 errands."""
@@ -30,7 +37,8 @@ def fallen(g, world):
         down = {m.body(n).id for n in edge.SKIN if not n.endswith(('_shank', '_foot', '_toes'))}
         masks = (np.isin(m.geom_bodyid, list(down)), np.isin(m.geom_bodyid, list(floor.grounds(m))))
         st = g['_ref_st'] = [m, masks, address(masks[0]), address(masks[1]), down, observer.parts(m),
-                             None, None, None, object(), None, None, None, None]
+                             None, None, None, object(), None, None, None, None,
+                             (m.body('left_foot').id, m.body('right_foot').id)]
         g['_falls_by'] = (m, masks, (st[2], st[3]))
     raw_told = g['told']
     entry = g.get('active_entry')
@@ -43,8 +51,7 @@ def fallen(g, world):
                 st[13] = raw_bytes
                 st[7] = observer.said(raw_told)
             elif entry is st[8]:
-                below = float(g['fr'][modal.FLOOR]) + _KNEE_H
-                return steps.paired(world, st[2], st[3], below)
+                return steps.paired(world, st[2], st[3], below(g, world))
         told = st[7]
         st[8] = entry
         st[10] = world._np.maximum(told, st[10]) if st[9] is entry else told
@@ -56,8 +63,7 @@ def fallen(g, world):
             st[12] = on
             st[1][0][:] = world._np.isin(m.geom_bodyid, unborne)
     # MuJoCo's contacts read off its data in C (`steps.paired`): its contacts' views made a pass were 4 us of 12
-    below = float(g['fr'][modal.FLOOR]) + _KNEE_H
-    return steps.paired(world, st[2], st[3], below)
+    return steps.paired(world, st[2], st[3], below(g, world))
 
 
 @functools.cache

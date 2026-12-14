@@ -369,7 +369,12 @@ def step_walk(g, e, ctx, phase: str, gx: float, gz: float, pyaw: float, s_par: f
         pre_dir = float(e['_pre_dir'])
         if pre_dir != 0.0:
             u_pre = min(1.0, max(0.0, 1.0 - (gap - stride_m) / max(se2.STOP_M - stride_m, 1e-3)))
-            bend = bend + _PRE_PIVOT_BEND * u_pre * pre_dir
+            # the robot's pre-pivot the share of its turn past a quarter, none at the quarter: told whole past it, a
+            # stage walked onto side-on (the lodge chair's from the start, 1.57-1.67 rad off) switched 0.32/m on and
+            # off at each crossing, the robot's yaw flipped from +0.09 to -0.07 rad/s and back and its gait walk,
+            # turn left, turn right six times in 1.2 s
+            w_pre = (abs(err_yaw) - 0.5 * math.pi) / (0.5 * math.pi)
+            bend = bend + _PRE_PIVOT_BEND * u_pre * w_pre * pre_dir
     else:
         e.pop('_pre_dir', None)
     lat_gate = max(e['lat_tol'], 0.5 * stride_m)
