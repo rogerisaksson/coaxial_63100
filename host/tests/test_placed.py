@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""The robot's processes placed by its host's topology (`machine.process.placed`), on hosts of other shapes than this one.
+"""The robot's processes placed (`machine.process.placed`) on hosts of other shapes than this one.
 
 The placement policy is of masks alone: asked here of a host of one cache for all its cores, of a cache a core, of
 fast and slow cores each cluster its own cache, of two memory nodes of two caches each; Linux's sysfs read off a tree
@@ -313,12 +313,15 @@ def test_a_job_is_sent_its_emulator_s_cores(report):
     (mine, sent), (_plain, none) = [(int(mask, 16), int(rest, 16)) for mask, rest in said]
     held = len(whole(mine)) == 1 or mine == placed.now()
     along = sent == 0 or (len(whole(sent)) == 2 and not sent & mine)
-    itself = (with_none[1] == 2 and len(whole(with_none[0])) == 2) or (with_none[1] == 0 and with_none[0] == sum(cores))
+    # Short of claims, every processor but the system's (processor 0's core): the operating system keeps one.
+    spare = sum(core for core in cores if not core & 1) or sum(cores)
+    itself = (with_none[1] == 2 and len(whole(with_none[0])) == 2) or (with_none[1] == 0 and with_none[0] == spare)
     listed = [line for line in with_none[4] if line.startswith('emulator renode-2 (process %d, ' % os.getpid())
               and line.endswith('): 2 cores, 0.0 GB')]
     report.check('a job of three cores held to one, sent two apart from it where they are free and booked as three '
                  'with them; a job of one sent none; a Renode bound to the cores sent it, unbooked; with none sent to '
-                 'two it takes itself or to any given, booked while it runs, counted by its cores alone and listed '
+                 'two it takes itself or any given but the system\'s, booked while it runs, counted by its cores '
+                 'alone and listed '
                  'with the process that started it',
                  held and along and none == 0 and booked == [3 if sent else 0, 0]
                  and with_sent == (pair, 0, False, 0, []) and itself and with_none[2] and with_none[3] >= 1

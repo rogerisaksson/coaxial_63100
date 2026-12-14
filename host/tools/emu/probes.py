@@ -86,7 +86,8 @@ class Cored:
     and the host shared that core's processors and the boards answered late: a limb of three a one-byte NoReply,
     one board at full pace a CrcError. Renode's cores are those the relay sent along with a job whose suite
     asked (`focus.SENT`, or `sent`, a mask). With none sent - a page's, a flight's, a tool's - Renode takes so
-    many where they are free (`placed.claim`), else any of the processors given, and books them in the
+    many where they are free (`placed.claim`), else any of the processors given but the system's (processor 0's
+    core: the operating system keeps one), and books them in the
     machine's ledger (or `ledger`) while it runs: the relays count them."""
 
     def __init__(self, pid, machines, port, sent=None, ledger=None):
