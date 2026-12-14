@@ -324,7 +324,7 @@ static int given_reclined(const given_t *c, double borne, PyObject *y_obj, PyObj
         }
         else
         {
-          *out = (pd[1] < -c->reclined_rad) ? borne : 0.0;
+          *out = borne * ((pd[1] < -c->reclined_rad) ? 1.0 : 0.0);
         }
         Py_DECREF(p);
       }

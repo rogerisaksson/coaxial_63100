@@ -106,7 +106,7 @@ static int somatic_tail_read(PyObject *g, PyObject *s, PyObject *had, PyObject *
     {
       const double *f = *ff;
 
-      *keeps = (f[3] != 0.0) || (f[10] != 0.0) || (f[4] != 0.0) || (f[11] != 0.0);
+      *keeps = *keeps || (f[3] != 0.0) || (f[10] != 0.0) || (f[4] != 0.0) || (f[11] != 0.0);
       rc = 0;
     }
   }
