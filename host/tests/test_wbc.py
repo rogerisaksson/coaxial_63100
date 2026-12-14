@@ -1,6 +1,7 @@
-"""The robot's whole body as one stack of QPs a step (`machine.stack.wbc`): the solver against its
-optimality, the robot's stand still on the stack, a nudge held - in a world without buses
-(`tools/sim/wbc.py`)."""
+"""The robot's whole body as one stack of QPs a step (`machine.stack.wbc`).
+
+The solver against its optimality, the robot's stand still on the stack, a nudge held, a fist said
+to a point of the room - in a world without buses (`tools/sim/wbc.py`)."""
 import os
 import sys
 
@@ -11,6 +12,12 @@ from gynoid_kit import Report
 
 #: Random problems the solver meets KKT on, and its worst residual allowed.
 PROBLEMS, KKT = 200, 1e-8
+#: A fist asked REACH_M ahead of where the fist rests and RISE_M up, on the shoulder's swing arc, the robot standing on
+#: `machine.stack.wrench`: within NEAR_M of the point REACH_S on, the robot's pelvis tilted under TILT_DEG as
+#: test_wrench's stand; wbc_step.c beside the python at every EVERY-th pass of the reach. Level with the fist the
+#: point stood 0.628 m from the shoulder, past the straight arm's 0.597 m, met only as the stand settled the robot 3 cm
+#: forward (21 mm off at 1.5 s); on the arc the fist came 14 mm off.
+REACH_M, RISE_M, NEAR_M, REACH_S, TILT_DEG, EVERY = 0.15, 0.04, 0.03, 1.5, 2.0, 10
 
 
 def test_the_solver_meets_its_optimality(report):
@@ -84,6 +91,72 @@ def test_nudged_aside_the_robot_holds(report):
                      out['stood'], 'tilt %.1f deg' % out['tilt'])
 
 
+def test_a_fist_said_to_a_point_gets_there(report):
+    """`ask['hands']` on the robot's stand (`tools.sim.wbc.stand` on `machine.stack.wrench`, the capture point's law
+    asked): the robot's right fist asked REACH_M ahead of where the fist rests is within NEAR_M of the point REACH_S
+    on, the robot up and tilted as the stand, wbc_step.c's answer the python's on the way; asked no hand - the key
+    absent, or an empty dict - the stand the same, bit for bit."""
+    import numpy as np
+    from machine.stack import wrench
+    from tools.cores.build import find_cc
+    from tools.sim import wbc as sim
+    kept = ('stood', 'failed', 'tilt', 'drift_mm', 'creep_mm_s', 'guarded', 'top', 'slack', 't', 'wep_s', 'down')
+    fields, tally, laid_c = ('tau', 'qacc', 'bears', 'borne', 'scale', 'rows_free'), [0, 0, 0], {}
+
+    def law(ahead):
+        """(the stand's law, the right fist asked `ahead` m along the robot's way - None no key, 0 an empty dict -;
+        each pass's (the time s, the robot's centre of mass and posture, the fist's distance to the point m))."""
+        laid, seen = {}, []
+
+        def asked(st, s, _loads, now, _bears, body):
+            if not laid:
+                laid['mid'] = (s['feet'][0]['sole'][[0, 2]] + s['feet'][1]['sole'][[0, 2]]) / 2.0
+                laid['at'] = (s['hands'][1]['p'] + (ahead or 0.0) * body.d.xmat[body.pelvis].reshape(3, 3)[:, 2]
+                              + float(bool(ahead)) * RISE_M * np.array([0.0, 1.0, 0.0]))
+            seen.append((now, np.concatenate([s['com'], s['q']]), float(np.linalg.norm(s['hands'][1]['p'] - laid['at']))))
+            ask = dict(sim.law(s, st, laid['mid']), **({} if ahead is None else {'hands': {1: laid['at']} if ahead else {}}))
+            if ahead and laid_c and len(seen) % EVERY == 0:
+                if 'solve' not in laid_c:
+                    laid_c['solve'] = laid_c['lay'](body)
+                got, want = laid_c['solve'](body, s, ask), wrench.step(body, s, ask)
+                pairs = [(np.asarray(got[f], float), np.asarray(want[f], float)) for f in fields]
+                tally[0] += 1
+                tally[1] += any(not np.array_equal(x, y) for x, y in pairs)
+                tally[2] += any(not np.allclose(x, y, rtol=1e-9, atol=1e-12) for x, y in pairs)
+            return ask
+        return asked, seen
+    plain = sim.stand(seconds=REACH_S, wrench=True)
+    (absent, unsaid), (empty, none) = law(None), law(0.0)
+    absent_out, empty_out = (sim.stand(seconds=REACH_S, wrench=True, asked=a) for a in (absent, empty))
+    same = (all(plain[k] == absent_out[k] == empty_out[k] for k in kept) and len(unsaid) == len(none)
+            and all(np.array_equal(x[1], y[1]) for x, y in zip(unsaid, none)))
+    report.check('asked no hand - the key absent or an empty dict - the robot stands as the stand, bit for bit over %d '
+                 'passes: tilt %.1f deg, drift %.1f mm' % (len(none), plain['tilt'], plain['drift_mm']), same,
+                 'stand %s, absent %s, empty %s' % tuple({k: o[k] for k in ('tilt', 'drift_mm', 'top')}
+                                                        for o in (plain, absent_out, empty_out)))
+    if find_cc() is not None:
+        from tools.cores import motion, step
+        exact = motion.exact_host()
+        laid_c.update(lay=step.wrench_laid, exact=exact)
+    reach, path = law(REACH_M)
+    out = sim.stand(seconds=REACH_S, wrench=True, asked=reach)
+    off = {at: next(e for t, _x, e in path if t >= at - 1e-9) for at in (0.25, 0.5, 1.0)}
+    last = path[-1][2]
+    report.check('the robot\'s right fist asked %.2f m ahead and %.2f up is %.1f mm off the point at %.1f s (%.0f mm at '
+                 '0.25 s, %.0f at 0.5, %.0f at 1), the robot up, tilted %.1f deg as the stand\'s %.1f'
+                 % (REACH_M, RISE_M, 1e3 * last, path[-1][0], 1e3 * off[0.25], 1e3 * off[0.5], 1e3 * off[1.0], out['tilt'],
+                    plain['tilt']),
+                 out['stood'] and last < NEAR_M and out['tilt'] < TILT_DEG,
+                 'drift %.1f mm, the most a clamp %.2f' % (out['drift_mm'], out['top']))
+    if not laid_c:
+        report.check('and wbc_step.c on the way, where a host compiler builds it', True, 'no compiler here')
+        return
+    report.check('and wbc_step.c pulls the fist as the python does, %s at %d of the reach\'s passes'
+                 % ('bit for bit' if laid_c['exact'] else 'within the last bits', tally[0]),
+                 tally[0] > 0 and not tally[1 if laid_c['exact'] else 2],
+                 '%d not bit for bit, %d past 1e-9' % (tally[1], tally[2]))
+
+
 def test_sole_friction_is_heading_invariant(report):
     """Under saturated sole friction (`mu = 0.15`), `wrench.step` (`within`, `taken`), `clipped.step` and
     `wbc._held` produce identical joint torques and cone rows across arbitrary world yaw headings."""
@@ -122,7 +195,7 @@ def test_sole_friction_is_heading_invariant(report):
 
 ROSTER = (test_the_solver_meets_its_optimality, test_a_level_keeps_what_those_above_it_won,
           test_the_robot_stands_still_on_the_stack, test_nudged_aside_the_robot_holds,
-          test_sole_friction_is_heading_invariant)
+          test_a_fist_said_to_a_point_gets_there, test_sole_friction_is_heading_invariant)
 
 
 def main(argv=None):

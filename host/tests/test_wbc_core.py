@@ -304,7 +304,8 @@ def test_the_step_in_c_strides_as_the_steps(report, c, b, rows):
 
 
 def test_the_robots_law_in_c_is_its_python_s(report, c, b, rows):
-    """Compiled latent.step, support.couple, impedance.ask and wbc_step.c beside Python over play_moves, chair and knobbed walk."""
+    """Compiled latent.step, support.couple, impedance.ask and wbc_step.c beside Python over play_moves, chair and knobbed walk;
+    every tenth upright step asked again with a fist, then both, pulled to a point (`ask['hands']`)."""
     import numpy as np
     from cores_kit import wrap_law_hooks
     from machine.law import latent, modal, motion as law_motion
@@ -326,6 +327,12 @@ def test_the_robots_law_in_c_is_its_python_s(report, c, b, rows):
         wrap_law_hooks(g, check)
 
     def solved(k, fn, v, b, s, ask):
+        # every tenth upright step asked again, the robot's right fist and then both pulled 0.1 m off along each axis
+        for hands in ((), ({1: s['hands'][1]['p'] + 0.1}, {0: s['hands'][0]['p'] - 0.1, 1: s['hands'][1]['p'] + 0.1}))[
+                fn is not chained and tally.get('whole-body step', (0,))[0] % 10 == 0]:
+            reach, fields = dict(ask, hands=hands), ('tau', 'qacc', 'bears', 'borne', 'scale', 'rows_free')
+            check('whole-body step reaching', [np.asarray(kept[1](k, fn, v, b, s, reach)[f], float) for f in fields],
+                  [np.asarray(wrench.step(b, s, reach)[f], float) for f in fields])
         want = chain.step(b, s, ask, step.regime()) if fn is chained else wrench.step(b, s, ask)
         load = b.load.copy()
         got = kept[1](k, fn, v, b, s, ask)
@@ -352,14 +359,15 @@ def test_the_robots_law_in_c_is_its_python_s(report, c, b, rows):
     features = getattr(getattr(getattr(np, '_core', None), '_multiarray_umath', None), '__cpu_features__', {})
     host = 'numpy %s %s' % (np.__version__, ','.join(sorted(k for k, on in features.items()
                                                           if on and k.startswith(('AVX512', 'X86_V')))))
-    for name in ('latent step', 'coupling', 'ask', 'whole-body step'):
+    for name in ('latent step', 'coupling', 'ask', 'whole-body step', 'whole-body step reaching'):
         n, bad, apart = tally.get(name, (0, 0, 0))
+        least = 500 if name.endswith('reaching') else 5000
         if exact:
-            report.check("the robot's %s in C is its python's bit for bit" % name, n > 5000 and not bad,
+            report.check("the robot's %s in C is its python's bit for bit" % name, n > least and not bad,
                          '%d of %d differ, %d past 1e-9 (%s)' % (bad, n, apart, host))
         else:
             report.check("the robot's %s in C is its python's within its last bits where numpy dispatches elsewhere" % name,
-                         n > 5000 and apart <= 0.01 * n, '%d of %d past 1e-9, %d not bit for bit (%s)' % (apart, n, bad, host))
+                         n > least and apart <= 0.01 * n, '%d of %d past 1e-9, %d not bit for bit (%s)' % (apart, n, bad, host))
 
 
 def test_the_loop_stands_as_the_python_stack(report, c, b, rows):

@@ -7,7 +7,8 @@ upper body's nine accelerations; three a contact (`machine.senses.borne`): the f
 it, its point held still, kinetic friction where it is felt sliding as its text allows (`ask['slide']`), under
 `ask['fz_cap']` and a slider's `ask['slid_cap']`; one surface's segments a patch, split as felt. Every joint
 follows: a leg through its sole, the pelvis by the six base rows. One weighted least squares - the robot's
-centre of mass, the turns, a swing, the posture, its standing knees, its height, its angular momentum -
+centre of mass, the turns, a swing, the posture, its standing knees, its height, its angular momentum, a fist
+pulled to a point of the room where `ask['hands']` names the hand -
 within each sole's push, pyramid and centre of pressure, each contact's push and friction and the robot's
 height's band, by the stack's dual active set (`within`); striding, what the floor cannot give goes to the
 robot's inertia (`rounds.taken`). A drive the ask takes past its clamp shrinks the ask (`shrunk`). wbc_step.c is
@@ -24,7 +25,8 @@ from machine.stack.pressed import W_STILL, patches
 from machine.stack.rounds import DRIVEN, KNEES, LEGS, MOMENT, NU, ROOM, UPPER
 from machine.stack.shrunk import box, overloaded, paired, paired_limit, paired_shrunk
 from machine.stack.within import W_KEEP, within
-from machine.stack.wbc import CONTACT_K, HEIGHT_BAND, HELD_K, LOOP, MOMENTUM_K, MU, POSTURE_KD, SWING_KD, TURN_KD, G, turn_error
+from machine.stack.wbc import (CONTACT_K, HAND_KD, HEIGHT_BAND, HELD_K, LOOP, MOMENTUM_K, MU, POSTURE_KD, SWING_KD,
+                               TURN_KD, G, turn_error)
 
 
 #: A leg's solve's damping (`[gait.loop]`): at 1e-3 a swung leg straight at the knee was asked 17 000 rad/s^2, at 0.05
@@ -38,9 +40,12 @@ DAMP = LOOP['damp']
 W_COM, W_TURN, W_SWING, W_KNEE, W_POSTURE, W_HEIGHT, W_MOMENT = (
     LOOP[k] for k in ('w_com', 'w_turn', 'w_swing', 'w_knee', 'w_posture', 'w_height', 'w_moment'))
 W_FOLD, W_STOP, W_PART, W_AIR, W_PIN = (LOOP[k] for k in ('w_fold', 'w_stop', 'w_part', 'w_air', 'w_pin'))
+#: A fist pulled to a point (`ask['hands']`), m/s^2: above the posture, under the turns and the balance.
+W_HAND = LOOP['w_hand']
 #: The robot's rows' groups in the order they are laid: what `got['rows_free']` tells each one's weighted
-#: residual by.
-GROUPS = ('com', 'height', 'turns', 'posture', 'swing', 'knee', 'fold', 'stop', 'momentum', 'spare')
+#: residual by. The hands' rows laid last, past the spare: every group before them keeps the rows' places, and
+#: no hand's row is laid where no hand is asked.
+GROUPS = ('com', 'height', 'turns', 'posture', 'swing', 'knee', 'fold', 'stop', 'momentum', 'spare', 'hands')
 
 
 _EYE3, _EYE6, _EYE_NU, _UP = np.eye(3), np.eye(6), np.eye(NU), np.array([0.0, 1.0, 0.0])
@@ -241,9 +246,10 @@ def _residual(R0, rhs, first, grouped):
 def step(b, s, ask, solve=None):
     """{tau, qacc, bears, cop, over, slack, held, scale, soles_free, soles, rows_free}: `ask` as `wbc.step`
     takes it; `strides` how far the robot strides (0 none), its balance then its landings',
-    not its rows'; `scale` what its drives carry of it; each sole's six unknowns in the first
-    answer, the floor unbounded, and in the last; each GROUPS' residual. `solve` the answer's (`within`; the board's
-    rounds `clipped.solve`)."""
+    not its rows'; `hands` {side: the point the side's fist is pulled to, world m}, the robot's left 0 and the
+    robot's right 1, a hand's three rows laid only where named; `scale` what its drives carry of it; each sole's six
+    unknowns in the first answer, the floor unbounded, and in the last; each GROUPS' residual. `solve` the
+    answer's (`within`; the board's rounds `clipped.solve`)."""
     solve = solve or within
     contacts = s.get('contacts', ())
     stance = np.array([float(bool(k)) for k in ask['stance']])
@@ -316,6 +322,11 @@ def step(b, s, ask, solve=None):
     part[:12], part[NU:] = (inv_mgr, inv_mgr, inv_mgr, inv_mg, inv_mg, inv_mg) * 2, inv_mg
     spare = W_PART * np.concatenate([each, np.zeros(NU - 12), np.ones(k3)]) * part + W_AIR * np.concatenate([1.0 - each, np.zeros(nu - 12)])
     lay(np.diag(spare), np.zeros(nu), 1.0, group=9)
+    for side, point in sorted(ask.get('hands', {}).items()):
+        f = s['hands'][side]
+        left = -f['dJv'] - f['J'] @ full0
+        lay(f['J'] @ full, HAND_KD[0] * (np.asarray(point, float) - f['p']) - HAND_KD[1] * f['v'] + left, W_HAND, left,
+            group=10)
     R0, up = np.vstack(rows), sumf[1] / mass
     H0 = R0.T @ R0 + 1e-12 * (_EYE_NU, np.eye(nu))[bool(k3)]
     frames, moment = [f['R'] for f in feet], (MOMENT, np.concatenate([MOMENT, np.zeros(k3)]))[bool(k3)]

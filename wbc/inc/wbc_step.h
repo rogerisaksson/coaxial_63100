@@ -8,12 +8,14 @@
 #include "wbc_blas.h"
 #include "wbc_qp.h"
 
-/** The most dofs, driven joints, contacts bearing the robot; unknowns and rows. */
+/** The most dofs, driven joints, contacts bearing the robot; unknowns and rows. The rows at most: a swing's and the
+    spare's, U each; two stops a drive; the posture's, the drives but the legs' twelve; the centre of mass's 2, the
+    height's 1, the turns' 6, the knees' 1, the folds' 2, the angular momentum's 3 and the hands' 6. */
 #define WBC_STEP_N 48
 #define WBC_STEP_D 32
 #define WBC_STEP_C 12
 #define WBC_STEP_U (WBC_STEP_D + 3 * WBC_STEP_C)
-#define WBC_STEP_R (2 * WBC_STEP_U + 2 * WBC_STEP_D + 40)
+#define WBC_STEP_R (2 * WBC_STEP_U + 2 * WBC_STEP_D + (WBC_STEP_D - 12) + 21)
 /** The workspace's doubles: the upright step's, and the closed chains' QP's (wbc_chain_qp.c) with its maps and rows. */
 #define WBC_STEP_WORK (8 * WBC_STEP_N * WBC_STEP_U + 14 * WBC_STEP_U * WBC_STEP_U + 2 * WBC_STEP_R * WBC_STEP_U \
                        + WBC_STEP_U * WBC_STEP_C + 2 * WBC_STEP_C + 2 * WBC_STEP_D * WBC_STEP_U + 2 * WBC_STEP_U    \
@@ -24,7 +26,7 @@
     robot (machine.stack.wbc.sense) and what is asked (machine.stack.wbc.step's ask) pointed at or
     copied each call; what it answers. */
 /** The robot's rows' groups, in the order they are laid (machine.stack.wrench.GROUPS). */
-#define WBC_STEP_GROUPS 10
+#define WBC_STEP_GROUPS 11
 
 typedef struct
 {
@@ -44,17 +46,27 @@ typedef struct
   double        w_com, w_turn, w_swing, w_knee, w_posture, w_height, w_moment, w_fold, w_stop, w_part, w_air;
   double        w_pin, w_keep, w_still, grow_n, ridge, contact_k, height_band, held_k, momentum_k, mu, g, slide_m_s;
   double        posture_kd[2], swing_kd[2], turn_kd[2];
+  double        hand_kd[2]; /**< a fist's pulled to a point, kp 1/s^2 and kd 1/s (machine.stack.wbc.HAND_KD) */
+  double        w_hand;     /**< the hands' rows' weight (machine.stack.wrench.W_HAND) */
   wbc_blas_t    blas;
   /* sensed: M, h, v, q (driven), com, k; each foot's R, quat, J6 (6, n), dJv, sole; the pelvis's
-     and the trunk's quat, Jr (3, n), dJr, w; each contact's J (3, n), p, dJv, f */
+     and the trunk's quat, Jr (3, n), dJr, w; each hand's fist's J (3, n), J' v, point and velocity, the
+     robot's left first; each contact's J (3, n), p, dJv, f */
   const double *M, *h, *v, *q, *com, *k;
   const double *R[2], *quat[2], *J6[2], *dJv[2], *sole[2];
   const double *tquat[2], *Jr[2], *dJr[2], *tw[2];
+  const double *hJ[2];
+  const double *hdJv[2];
+  const double *hp[2];
+  const double *hv[2];
   int           nc;
   const double *cJ[WBC_STEP_C], *cp[WBC_STEP_C], *cdJv[WBC_STEP_C], *cf[WBC_STEP_C];
   int           cpatch[WBC_STEP_C]; /**< each contact's patch, the segments one surface bears (machine.senses.borne) */
   /* asked */
   int           stance[2], nturns, kdot_given, swing[2], fold[2], wep, let_go[2];
+  int           nhands;    /**< the hands pulled to points (machine.stack.wrench's ask['hands']), by side */
+  int           hside[2];  /**< each one's side, the robot's left 0 */
+  double        hat[2][3]; /**< each one's point, world m */
   double        com_acc[3], turn[2][4], kdot[3], settle[2][6], edge[2], strides, borne, hold, sat, mus[2], rests[2];
   double        slide[3], fz_cap, slid_cap, hand_cap; /**< the slide the robot's contacts may take, world m/s; what bears it
                                                           off its soles' cap, N; a sliding contact's, the slide's

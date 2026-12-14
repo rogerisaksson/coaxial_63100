@@ -146,6 +146,67 @@ static int lay(double *restrict R0, double *restrict rhs, double *restrict rhs0,
   return at + rows;
 }
 
+/** The bounded solve's geometry and stride state laid from `p` and the step's matrices. */
+static void set_geo(const wbc_step_t *p, wbc_geo_t *geo, int nu, int k3, double grounded, double strides,
+                    const double *about, const double *sumf, const double *moment, const double *part,
+                    const double *row, const double *stance, const double *full, const double *swung,
+                    const double *spare, double *kin, double *FM, const double *caps, const double *slips)
+{
+  geo->nu = nu;
+  geo->k3 = k3;
+  geo->inner = (int)((stance[0] > 0.0) && (stance[1] > 0.0));
+  geo->about = about;
+  geo->sumf = sumf;
+  geo->moment = moment;
+  geo->part = part;
+  geo->up = row;
+  geo->lift = &sumf[nu];
+  geo->stance = stance;
+  geo->full = full;
+  geo->swung = swung;
+  geo->spare = spare;
+  geo->kinetic = kin;
+  geo->fm = FM;
+  geo->kin_ready = 0;
+  geo->caps = caps;
+  geo->slips = slips;
+  geo->frames[0] = p->R[0];
+  geo->frames[1] = p->R[1];
+  geo->mass = p->mass;
+  geo->grounded = grounded;
+  geo->give = 1.0;
+  geo->strides = strides;
+  geo->edges[0] = p->edge[0];
+  geo->edges[1] = p->edge[1];
+  geo->mu[0] = p->mus[0];
+  geo->mu[1] = p->mus[1];
+}
+
+/** Each hand asked: the fist's three rows pulled to the point, laid as a turn's are. */
+static int lay_hands(const wbc_step_t *p, int n, int nu, const double *full, const double *full0, double *R0,
+                     double *rhs, double *rhs0, double *row, int at)
+{
+  const wbc_blas_t *l = &p->blas;
+  int               out = at;
+
+  for (int t = 0; t < p->nhands; t++)
+  {
+    const int side = p->hside[t];
+    double    left[3];
+    double    c[3];
+
+    wbc_matmul(l, VIEW(p->hJ[side], n, 1), VIEW(full0, 1, 0), left, 1, 0, 3, n, 1);
+    wbc_matmul(l, VIEW(p->hJ[side], n, 1), VIEW(full, nu, 1), row, nu, 1, 3, n, nu);
+    for (int i = 0; i < 3; i++)
+    {
+      left[i] = (-p->hdJv[side][i]) - left[i];
+      c[i] = ((p->hand_kd[0] * (p->hat[t][i] - p->hp[side][i])) - (p->hand_kd[1] * p->hv[side][i])) + left[i];
+    }
+    out = lay(R0, rhs, rhs0, out, nu, VIEW(row, nu, 1), 3, c, p->w_hand, left);
+  }
+  return out;
+}
+
 /** The step on `p`'s laid, sensed and asked (wbc_step). */
 static int stepped(wbc_step_t *p)
 {
@@ -412,6 +473,8 @@ static int stepped(wbc_step_t *p)
   }
   at += nu;
   mark[10] = at;
+  at = lay_hands(p, n, nu, full, full0, R0, rhs, rhs0, row, at);
+  mark[11] = at;
   wbc_matmul(l, VIEW(R0, 1, nu), VIEW(R0, nu, 1), H0, nu, 1, nu, at, nu);
   for (int i = 0; i < nu; i++)
   {
@@ -420,34 +483,8 @@ static int stepped(wbc_step_t *p)
       H0[i * nu + j] = H0[i * nu + j] + 1e-12 * (double)(i == j);
     }
   }
-  geo.nu = nu;
-  geo.k3 = k3;
-  geo.inner = (int)((stance[0] > 0.0) && (stance[1] > 0.0));
-  geo.about = about;
-  geo.sumf = sumf;
-  geo.moment = moment;
-  geo.part = part;
-  geo.up = row;
-  geo.lift = sumf + nu;
-  geo.stance = stance;
-  geo.full = full;
-  geo.swung = swung;
-  geo.spare = spare;
-  geo.kinetic = kin;
-  geo.fm = FM;
-  geo.kin_ready = 0;
-  geo.caps = caps;
-  geo.slips = slips;
-  geo.frames[0] = p->R[0];
-  geo.frames[1] = p->R[1];
-  geo.mass = mass;
-  geo.grounded = grounded;
-  geo.give = 1.0;
-  geo.strides = strides;
-  geo.edges[0] = p->edge[0];
-  geo.edges[1] = p->edge[1];
-  geo.mu[0] = p->mus[0];
-  geo.mu[1] = p->mus[1];
+  set_geo(p, &geo, nu, k3, grounded, strides, about, sumf, moment, part, row, stance, full, swung, spare, kin, FM,
+          caps, slips);
   for (int j = 0; j < nu; j++)
   {
     row[j] = sumf[nu + j] / mass;

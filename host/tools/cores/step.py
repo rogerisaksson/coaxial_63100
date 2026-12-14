@@ -21,6 +21,7 @@ from tools.cores.motion import Blas, numpy_blas
 @functools.lru_cache(maxsize=None)
 def _step_typed():
     """wbc_step_t's mirror laid by the C's own sizes, its bytes the C's, and the step typed on it."""
+    from machine.stack.wrench import GROUPS
     lib = wbc.library()
     sizes = (ctypes.c_int * 8)()
     lib.wbh_step_sizes(sizes)
@@ -34,11 +35,13 @@ def _step_typed():
     fields += [(name, f) for name in ('yaw_m damp2 w_com w_turn w_swing w_knee w_posture w_height w_moment '
                                       'w_fold w_stop w_part w_air w_pin w_keep w_still grow_n ridge contact_k '
                                       'height_band held_k momentum_k mu g slide_m_s').split()]
-    fields += [('posture_kd', f * 2), ('swing_kd', f * 2), ('turn_kd', f * 2), ('blas', Blas)]
+    fields += [('posture_kd', f * 2), ('swing_kd', f * 2), ('turn_kd', f * 2), ('hand_kd', f * 2), ('w_hand', f),
+               ('blas', Blas)]
     fields += [(name, p) for name in 'M h v q com k'.split()]
-    fields += [(name, p * 2) for name in 'R quat J6 dJv sole tquat Jr dJr tw'.split()]
+    fields += [(name, p * 2) for name in 'R quat J6 dJv sole tquat Jr dJr tw hJ hdJv hp hv'.split()]
     fields += [('nc', i)] + [(name, p * c) for name in 'cJ cp cdJv cf'.split()] + [('cpatch', i * c)]
     fields += [('stance', i * 2), ('nturns', i), ('kdot_given', i), ('swing', i * 2), ('fold', i * 2), ('wep', i), ('let_go', i * 2),
+               ('nhands', i), ('hside', i * 2), ('hat', (f * 3) * 2),
                ('com_acc', f * 3), ('turn', (f * 4) * 2), ('kdot', f * 3), ('settle', (f * 6) * 2), ('edge', f * 2),
                ('strides', f), ('borne', f), ('hold', f), ('sat', f), ('mus', f * 2), ('rests', f * 2), ('slide', f * 3), ('fz_cap', f),
                ('slid_cap', f), ('hand_cap', f), ('residual', f), ('let_cap', f * 2), ('let_hold', f * 2), ('freed', f * 2), ('open_kp', f), ('open_kd', f), ('swing_at', (f * 3) * 2),
@@ -55,7 +58,8 @@ def _step_typed():
                ('chain_vx', f), ('chain_free', i * 2), ('cgive', f * c), ('hang', f * 2),
                ('hang_rate', f), ('cn', p * c), ('chain_held', (i * QP_ROWS) * 2), ('chain_nheld', i * 2),
                ('chain_let', (i * 3) * c), ('chain_nlet', i), ('chain_let_pad', i),
-               ('chain_slide_m_s', f), ('chain_w_pin', f), ('chain_tilt', f), ('rows_free', f * 10), ('soles_free', (f * 6) * 2), ('soles', (f * 6) * 2),
+               ('chain_slide_m_s', f), ('chain_w_pin', f), ('chain_tilt', f), ('rows_free', f * len(GROUPS)),
+               ('soles_free', (f * 6) * 2), ('soles', (f * 6) * 2),
                ('lean', f), ('kt', f * d)]
     Step = type('Step', (ctypes.Structure,), {'_fields_': fields})
     if ctypes.sizeof(Step) != size:
@@ -99,9 +103,9 @@ def _laid(b, sensed):
     k.kt[:len(b.kt)] = b.kt.tolist()
     k.moment[:rounds.NU] = rounds.MOMENT.tolist()
     k.room[:] = rounds.ROOM.tolist()
-    for name in 'COM TURN SWING KNEE POSTURE HEIGHT MOMENT FOLD STOP PART AIR PIN KEEP STILL'.split():
+    for name in 'COM TURN SWING KNEE POSTURE HEIGHT MOMENT FOLD STOP PART AIR PIN KEEP STILL HAND'.split():
         setattr(k, 'w_' + name.lower(), getattr(wrench, 'W_' + name))
-    k.posture_kd[:], k.swing_kd[:], k.turn_kd[:] = law.POSTURE_KD, law.SWING_KD, law.TURN_KD
+    k.posture_kd[:], k.swing_kd[:], k.turn_kd[:], k.hand_kd[:] = law.POSTURE_KD, law.SWING_KD, law.TURN_KD, law.HAND_KD
     k.blas = numpy_blas()
     views = {name: wbc.plain(np.ctypeslib.as_array(getattr(k, name))) for name in VIEWED}
     first = getattr(Step, POINTED[0][0]).offset
@@ -177,19 +181,21 @@ def chain_laid(b, sensed=None, twin=False):
 POINTED = ([(name, 0, (name,)) for name in ('M', 'h', 'v', 'q', 'com', 'k')]
            + [(name, side, ('feet', side, name)) for name in ('R', 'quat', 'J6', 'dJv', 'sole') for side in (0, 1)]
            + [(field, t, ('turns', t, name)) for field, name in (('tquat', 'quat'), ('Jr', 'Jr'), ('dJr', 'dJr'),
-                                                                ('tw', 'w')) for t in (0, 1)])
+                                                                ('tw', 'w')) for t in (0, 1)]
+           + [(field, side, ('hands', side, name)) for field, name in (('hJ', 'J'), ('hdJv', 'dJv'), ('hp', 'p'),
+                                                                      ('hv', 'v')) for side in (0, 1)])
 
 
 #: What of the robot's sensing the pointed write takes as its compiled sensing's: the same objects, M apart.
-SENSED = ('h', 'v', 'q', 'com', 'k', 'feet', 'turns')
+SENSED = ('h', 'v', 'q', 'com', 'k', 'feet', 'turns', 'hands')
 #: The struct's fields `_stepped` writes and reads in C, their offsets laid in this order (quick_step.c's enum).
 FIELDS = ('n nd nc M cJ cp cdJv cf cpatch cbody cgive stance let_go com_acc nturns turn kdot_given kdot settle edge mus '
           'rests slide fz_cap slid_cap hand_cap let_cap let_hold open_kp open_kd freed strides borne hold sat chain_vx '
           'chain_free swing swing_at swing_speed swing_acc swing_quat fold fold_knee fold_rate fold_acc knee_rate wep '
           'posture derate clamp wep_nm mass lo hi tau qacc bears cop cop_n cop_none over forces load scale '
-          'residual hang hang_rate cn rows_free soles_free soles lean').split()
+          'residual hang hang_rate cn rows_free soles_free soles lean nhands hside hat').split()
 #: The step's fields read and written through numpy views of the struct's own memory.
-VIEWED = ('stance', 'let_go', 'com_acc', 'turn', 'kdot', 'settle', 'edge', 'mus', 'rests', 'slide', 'let_cap', 'let_hold', 'freed', 'hang', 'swing', 'fold', 'swing_at', 'swing_speed',
+VIEWED = ('stance', 'let_go', 'com_acc', 'turn', 'hat', 'kdot', 'settle', 'edge', 'mus', 'rests', 'slide', 'let_cap', 'let_hold', 'freed', 'hang', 'swing', 'fold', 'swing_at', 'swing_speed',
           'swing_acc', 'swing_quat', 'fold_knee', 'fold_rate', 'fold_acc', 'knee_rate', 'tau', 'qacc',
           'bears', 'cop',
           'forces',
@@ -233,6 +239,15 @@ def _stepped(k, step, v, b, s, ask):
                                                                                ('R', 'quat', 'J6', 'dJv', 'sole'))
         for t, turn in enumerate(s['turns']):
             k.tquat[t], k.Jr[t], k.dJr[t], k.tw[t] = (at(turn[name]) for name in ('quat', 'Jr', 'dJr', 'w'))
+        for side, hand in enumerate(s.get('hands', ())):
+            k.hJ[side], k.hdJv[side], k.hp[side], k.hv[side] = (at(hand[name]) for name in ('J', 'dJv', 'p', 'v'))
+    hands = sorted(ask.get('hands', {}).items())
+    if not {side for side, _point in hands} <= set(range(len(s.get('hands', ())))):
+        raise ValueError('wbc_step.c pulls a sensed hand, the robot\'s left 0 or right 1: %s asked'
+                         % [side for side, _point in hands])
+    k.nhands = len(hands)
+    for t, (side, point) in enumerate(hands):
+        k.hside[t], v['hat'][t] = int(side), point
     contacts = s.get('contacts', ())
     if len(contacts) > len(k.cJ):
         raise ValueError('wbc_step.c lays %d contacts at most, %d bear it' % (len(k.cJ), len(contacts)))

@@ -28,7 +28,7 @@ from machine.body import drives, gait, linkage, peripherals
 from machine.body.compile import G_M_S2 as G
 from machine.stack import qp
 from machine.body.drives import kind
-from machine.body.figure import ANKLE_H, BALL, HEEL, JOINTS, SOLE_HALF
+from machine.body.figure import ANKLE_H, BALL, FIST_AT, HEEL, JOINTS, SOLE_HALF
 
 #: The robot's loop's numbers, its build's (`[gait.loop]`: each with what it was found at,
 #: `machine.body.gait`).
@@ -61,9 +61,9 @@ CONTACT_K, HELD_K = _G['contact_1_s'], _G['held_1_s']
 #: for the drives that bore more than NEAR of their clamps the step before.
 CLAMP_SHARE, NEAR = _G['clamp_share'], _G['near']
 
-#: (kp 1/s^2, kd 1/s): the turns', the posture's and a swinging sole's; the angular momentum bled
-#: at MOMENTUM_K 1/s.
-TURN_KD, POSTURE_KD, SWING_KD = ((_G[k + '_1_s2'], _G[k + '_1_s']) for k in ('turn', 'posture', 'swing'))
+#: (kp 1/s^2, kd 1/s): the turns', the posture's, a swinging sole's and a fist's pulled to a point
+#: (`wrench.step`'s `ask['hands']`); the angular momentum bled at MOMENTUM_K 1/s.
+TURN_KD, POSTURE_KD, SWING_KD, HAND_KD = ((_G[k + '_1_s2'], _G[k + '_1_s']) for k in ('turn', 'posture', 'swing', 'hand'))
 MOMENTUM_K = _G['momentum_1_s']
 #: The robot's centre of mass's height held by (kp 1/s^2, kd 1/s).
 HEIGHT_KD = (_G['height_1_s2'], _G['height_1_s'])
@@ -238,6 +238,10 @@ class Body:
         #: rows of its step: without the neck's and head's its chair's sit fell at 6.44 s.
         self.buffers = supervisor.buffers(names, dict(stops))
         self.feet = (m.body('left_foot').id, m.body('right_foot').id)
+        #: The robot's hands, left and right, and the fist's point in a hand's frame: where a hand is pulled to a
+        #: point (`sense`'s hands, `wrench.step`'s `ask['hands']`).
+        self.hands = (m.body('left_hand').id, m.body('right_hand').id)
+        self.fist = np.array(FIST_AT)
         self.insoles = [m.body(n).id for n in ('left_foot', 'left_toes', 'right_foot', 'right_toes')]
         self.corners = CORNERS
         self.sole = np.array((0.0, -ANKLE_H, (BALL - HEEL) / 2.0))
@@ -252,7 +256,8 @@ class Body:
 def sense(b, qpos, qvel):
     """What the law reads of the robot at (qpos, qvel): {M, h (bias less passive), v, q, com, vcom,
     k (angular momentum about the centre of mass), feet [{R, quat, pts, Jc, J6, dJv, sole}],
-    turns [{quat, Jr, dJr, w}] (pelvis, trunk), head {pos, v, quat, w}}, world frame."""
+    turns [{quat, Jr, dJr, w}] (pelvis, trunk), hands [{p, J, dJv, v}] (left, right: a fist's point, the
+    point's Jacobian (3, n), J' v and velocity), head {pos, v, quat, w}}, world frame."""
     m, d, mj, n = b.m, b.d, b.mj, b.n
     # the robot's world's coordinates as far as its body's go: its room's loose things past them, welded in its own
     # (`mjcf`)
@@ -286,12 +291,20 @@ def sense(b, qpos, qvel):
         Jr = jr[:, :n].copy()
         mj.mj_jacDot(m, d, None, jr, at, body)
         turns.append({'quat': d.xquat[body].copy(), 'Jr': Jr, 'dJr': jr[:, :n] @ v, 'w': Jr @ v})
+    hands = []
+    for hand in b.hands:
+        R, o = d.xmat[hand].reshape(3, 3).copy(), d.xpos[hand].copy()
+        fist = o + R @ b.fist
+        mj.mj_jac(m, d, jp, None, fist, hand)
+        J = jp[:, :n].copy()
+        mj.mj_jacDot(m, d, jp, None, fist, hand)
+        hands.append({'p': fist, 'J': J, 'dJv': jp[:, :n] @ v, 'v': J @ v})
     at_h = d.xpos[b.head].copy()
     mj.mj_jac(m, d, jp, jr, at_h, b.head)
     head = {'pos': at_h, 'v': jp[:, :n] @ v, 'quat': d.xquat[b.head].copy(), 'w': jr[:, :n] @ v}
     return {'M': b._M[:n, :n].copy(), 'h': d.qfrc_bias[:n] - d.qfrc_passive[:n], 'v': v,
             'q': d.qpos[b.qact].copy(), 'com': d.subtree_com[b.pelvis].copy(), 'vcom': vcom,
-            'k': b._am[:, :n] @ v, 'feet': feet, 'turns': turns, 'head': head}
+            'k': b._am[:, :n] @ v, 'feet': feet, 'turns': turns, 'hands': hands, 'head': head}
 
 
 def _relaxed_qp(E, e, Gh, hh, nx, levels):

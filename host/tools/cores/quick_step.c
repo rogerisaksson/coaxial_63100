@@ -25,6 +25,16 @@ static inline double *fd(const step_t *t, int f)
   return (double *)&t->k[t->off[f]];
 }
 
+int *quick_step_fi(const step_t *t, int f)
+{
+  return fi(t, f);
+}
+
+double *quick_step_fd(const step_t *t, int f)
+{
+  return fd(t, f);
+}
+
 static inline void **fp(const step_t *t, int f)
 {
   return (void **)&t->k[t->off[f]];
@@ -129,26 +139,14 @@ static bool fill(PyObject *o, double *d, Py_ssize_t n, Py_ssize_t cols)
   return done;
 }
 
-/* [bool(x) for x in o] into two ints, `o` a tuple or list of two; else false. */
-static bool truths(PyObject *o, int *d)
+bool quick_step_real(PyObject *o, double *x)
 {
-  bool done = (o != NULL) && (PyTuple_Check(o) || PyList_Check(o)) && (PySequence_Fast_GET_SIZE(o) == 2);
+  return real(o, x);
+}
 
-  for (Py_ssize_t i = 0; done && (i < 2); i++)
-  {
-    const int b = PyObject_IsTrue(PySequence_Fast_GET_ITEM(o, i));
-
-    if (b >= 0)
-    {
-      d[i] = b;
-    }
-    else
-    {
-      PyErr_Clear();
-      done = false;
-    }
-  }
-  return done;
+bool quick_step_fill(PyObject *o, double *d, Py_ssize_t n, Py_ssize_t cols)
+{
+  return fill(o, d, n, cols);
 }
 
 /* An integer as int() takes it (Python's or numpy's): true; else false, no error set. */
@@ -186,43 +184,9 @@ static PyObject *got(PyObject *d, int k, bool *bad)
   return v;
 }
 
-/* `ask`'s `k` into n doubles (`fill`), `none` everywhere where it has none. */
-static bool filled(PyObject *ask, int k, double *d, Py_ssize_t n, Py_ssize_t cols, double none, bool *bad)
+PyObject *quick_step_got(PyObject *d, int k, bool *bad)
 {
-  PyObject *o = got(ask, k, bad);
-  bool      done;
-
-  if (o != NULL)
-  {
-    done = fill(o, d, n, cols);
-  }
-  else
-  {
-    for (Py_ssize_t i = 0; i < n; i++)
-    {
-      d[i] = none;
-    }
-    done = !*bad;
-  }
-  return done;
-}
-
-/* `ask`'s `k` as float() reads it, `none` where it has none. */
-static bool number(PyObject *ask, int k, double *x, double none, bool *bad)
-{
-  PyObject *o = got(ask, k, bad);
-  bool      done;
-
-  if (o != NULL)
-  {
-    done = real(o, x);
-  }
-  else
-  {
-    *x = none;
-    done = !*bad;
-  }
-  return done;
+  return got(d, k, bad);
 }
 
 /* A derate, lo or hi (`_spread`): an ndarray of nd float64 pointed at, a number broadcast into `buf`; else NULL. */
@@ -355,132 +319,6 @@ static bool touched(step_t *t, PyObject *s)
   return ok;
 }
 
-/* The ask's swings and folds (`swing`, `fold`: {side: ...}): false where one is not as laid. */
-static bool sides(step_t *t, PyObject *ask)
-{
-  bool      bad = false;
-  PyObject *swing = got(ask, K_SWING, &bad);
-  PyObject *fold = got(ask, K_FOLD, &bad);
-  bool      ok = !bad && ((swing == NULL) || PyDict_Check(swing)) && ((fold == NULL) || PyDict_Check(fold));
-
-  for (long side = 0; ok && (side < 2); side++)
-  {
-    PyObject *key = PyLong_FromLong(side);
-    PyObject *sw = ((key != NULL) && (swing != NULL)) ? PyDict_GetItemWithError(swing, key) : NULL;
-    PyObject *fo = ((key != NULL) && (fold != NULL)) ? PyDict_GetItemWithError(fold, key) : NULL;
-    double    v[3];
-
-    ok = (key != NULL) && (PyErr_Occurred() == NULL);
-    Py_XDECREF(key);
-    fi(t, F_SWING)[side] = (sw != NULL) ? 1 : 0;
-    fi(t, F_FOLD)[side] = (fo != NULL) ? 1 : 0;
-    ok = ok && ((sw == NULL) || (PyTuple_Check(sw) && (PyTuple_GET_SIZE(sw) == 4)
-                                 && fill(PyTuple_GET_ITEM(sw, 0), &fd(t, F_SWING_AT)[3 * side], 3, 0)
-                                 && fill(PyTuple_GET_ITEM(sw, 1), &fd(t, F_SWING_SPEED)[3 * side], 3, 0)
-                                 && fill(PyTuple_GET_ITEM(sw, 2), &fd(t, F_SWING_ACC)[3 * side], 3, 0)
-                                 && fill(PyTuple_GET_ITEM(sw, 3), &fd(t, F_SWING_QUAT)[4 * side], 4, 0)));
-    ok = ok && ((fo == NULL) || (PyTuple_Check(fo) && (PyTuple_GET_SIZE(fo) == 3) && real(PyTuple_GET_ITEM(fo, 0), &v[0])
-                                 && real(PyTuple_GET_ITEM(fo, 1), &v[1]) && real(PyTuple_GET_ITEM(fo, 2), &v[2])));
-    if (ok && (fo != NULL))
-    {
-      fd(t, F_FOLD_KNEE)[side] = v[0];
-      fd(t, F_FOLD_RATE)[side] = v[1];
-      fd(t, F_FOLD_ACC)[side] = v[2];
-    }
-  }
-  PyErr_Clear();
-  return ok;
-}
-
-/* Two flags of the ask (`truths`), zeros where it has none: `ok` held on where they are as laid. */
-static bool paired(PyObject *o, int *d, bool ok)
-{
-  if (o == NULL)
-  {
-    d[1] = 0;
-    d[0] = 0;
-  }
-  return ok && ((o == NULL) || truths(o, d));
-}
-
-/* The ask's WEP flag where `ok`: whether it is read. */
-static bool weighed(step_t *t, PyObject *wep, bool ok)
-{
-  bool read = ok;
-
-  if (ok)
-  {
-    const int on = (wep == NULL) ? 0 : PyObject_IsTrue(wep);
-
-    read = on >= 0;
-    *fi(t, F_WEP) = (on > 0) ? 1 : 0;
-  }
-  return read;
-}
-
-/* The ask's flags, numbers and small arrays, `_stepped`'s defaults where it has none: false where one is not as laid. */
-static bool asked(step_t *t, PyObject *ask)
-{
-  bool       bad = false;
-  PyObject  *turns = got(ask, K_TURNS, &bad);
-  PyObject  *kdot = got(ask, K_KDOT, &bad);
-  PyObject  *let_go = got(ask, K_LET_GO, &bad);
-  PyObject  *open = got(ask, K_OPEN, &bad);
-  PyObject  *twist = got(ask, K_TWIST, &bad);
-  PyObject  *free_ = got(ask, K_FREE, &bad);
-  PyObject  *wep = got(ask, K_WEP, &bad);
-  Py_ssize_t nturns = 0;
-  bool       ok = !bad && truths(got(ask, K_STANCE, &bad), fi(t, F_STANCE))
-            && fill(got(ask, K_COM_ACC, &bad), fd(t, F_COM_ACC), 3, 0);
-  ok = ok && ((turns == NULL) || PyTuple_Check(turns) || PyList_Check(turns));
-  if (ok && (turns != NULL))
-  {
-    nturns = PySequence_Fast_GET_SIZE(turns);
-    ok = nturns <= 2;
-  }
-  for (Py_ssize_t i = 0; ok && (i < nturns); i++)
-  {
-    ok = fill(PySequence_Fast_GET_ITEM(turns, i), &fd(t, F_TURN)[4 * i], 4, 0);
-  }
-  *fi(t, F_NTURNS) = (int)nturns;
-  *fi(t, F_KDOT_GIVEN) = ((kdot != NULL) && (kdot != Py_None)) ? 1 : 0;
-  ok = ok && ((kdot == NULL) || (kdot == Py_None) || fill(kdot, fd(t, F_KDOT), 3, 0));
-  ok = paired(let_go, fi(t, F_LET_GO), ok);
-  ok = ok && filled(ask, K_SETTLE, fd(t, F_SETTLE), 12, 6, 0.0, &bad) && filled(ask, K_EDGE, fd(t, F_EDGE), 2, 0, 0.0, &bad)
-       && filled(ask, K_MU, fd(t, F_MUS), 2, 0, t->mu, &bad) && filled(ask, K_RESTS, fd(t, F_RESTS), 2, 0, 0.0, &bad)
-       && filled(ask, K_SLIDE, fd(t, F_SLIDE), 3, 0, 0.0, &bad)
-       && number(ask, K_FZ_CAP, fd(t, F_FZ_CAP), INFINITY, &bad) && number(ask, K_SLID_CAP, fd(t, F_SLID_CAP), INFINITY, &bad)
-       && number(ask, K_HAND_CAP, fd(t, F_HAND_CAP), 0.0, &bad)
-       && filled(ask, K_LET_CAP, fd(t, F_LET_CAP), 2, 0, INFINITY, &bad)
-       && filled(ask, K_LET_HOLD, fd(t, F_LET_HOLD), 2, 0, 0.0, &bad);
-  if (open == NULL)
-  {
-    fd(t, F_FREED)[1] = 0.0;
-    fd(t, F_FREED)[0] = 0.0;
-    *fd(t, F_OPEN_KD) = 0.0;
-    *fd(t, F_OPEN_KP) = 0.0;
-  }
-  ok = ok && ((open == NULL) || ((PyTuple_Check(open) || PyList_Check(open)) && (PySequence_Fast_GET_SIZE(open) == 3)
-                                 && real(PySequence_Fast_GET_ITEM(open, 0), fd(t, F_OPEN_KP))
-                                 && real(PySequence_Fast_GET_ITEM(open, 1), fd(t, F_OPEN_KD))
-                                 && fill(PySequence_Fast_GET_ITEM(open, 2), fd(t, F_FREED), 2, 0)));
-  ok = ok && number(ask, K_STRIDES, fd(t, F_STRIDES), 0.0, &bad) && number(ask, K_BORNE, fd(t, F_BORNE), 0.0, &bad)
-       && number(ask, K_HOLD, fd(t, F_HOLD), 1.0, &bad) && number(ask, K_SAT, fd(t, F_SAT), 0.0, &bad)
-       && number(ask, K_LEAN, fd(t, F_LEAN), 0.0, &bad);
-  if (twist == NULL)
-  {
-    *fd(t, F_CHAIN_VX) = 0.0;
-  }
-  ok = ok && ((twist == NULL) || ((PyTuple_Check(twist) || PyList_Check(twist)) && (PySequence_Fast_GET_SIZE(twist) > 0)
-                                  && real(PySequence_Fast_GET_ITEM(twist, 0), fd(t, F_CHAIN_VX))));
-  ok = paired(free_, fi(t, F_CHAIN_FREE), ok);
-  ok = ok && filled(ask, K_KNEE_RATE, fd(t, F_KNEE_RATE), 2, 0, 0.0, &bad);
-  ok = ok && filled(ask, K_HANG, fd(t, F_HANG), 2, 0, 0.0, &bad) && number(ask, K_HANG_RATE, fd(t, F_HANG_RATE), 0.0, &bad);
-  ok = weighed(t, wep, ok);
-  PyErr_Clear();
-  return ok && !bad;
-}
-
 /* `at` laid into pointer field `f`: whether it is one. */
 static bool put(step_t *t, int f, double *at)
 {
@@ -545,6 +383,12 @@ static PyObject *copied(const double *d, int nd, npy_intp rows, npy_intp cols)
   return out;
 }
 
+/* The groups: rows_free's doubles, up to soles_free (wbc_step.h). */
+static npy_intp groups_n(const step_t *t)
+{
+  return (npy_intp)((t->off[F_SOLES_FREE] - t->off[F_ROWS_FREE]) / (Py_ssize_t)sizeof(double));
+}
+
 /* The step's answer as `_stepped` makes it, `b.load` set. */
 static PyObject *answer(step_t *t, PyObject *b)
 {
@@ -584,7 +428,7 @@ static PyObject *answer(step_t *t, PyObject *b)
                           PyList_New(0), PyTuple_New(0), copied(fd(t, F_FORCES), 2, nc, 3),
                           PyFloat_FromDouble(*fd(t, F_SCALE)), PyFloat_FromDouble(*fd(t, F_RESIDUAL)),
                           copied(fd(t, F_SOLES_FREE), 2, 2, 6), copied(fd(t, F_SOLES), 2, 2, 6),
-                          copied(fd(t, F_ROWS_FREE), 1, 10, 0)};
+                          copied(fd(t, F_ROWS_FREE), 1, groups_n(t), 0)};
     static const int keys[] = {K_TAU,   K_QACC,     K_BEARS, K_COP,   K_OVER,       K_SLACK, K_HELD,
                                K_BORNE, K_SCALE,    K_RESIDUAL, K_SOLES_FREE, K_SOLES, K_ROWS_FREE};
     out = PyDict_New();
@@ -722,8 +566,9 @@ static PyObject *stepped(step_t *t, PyObject *const *args)
     t->busy = 1;
     /* Laid is the hot path: gcc's call heuristic takes each guarded call of the chain for cold. */
     if (__builtin_expect(PyDict_Check(s) && PyDict_Check(ask) && pointed(t, kobj, s)
-                             && put(t, F_M, f64(got(s, K_M, &bad), nn * nn)) && !bad && touched(t, s) && asked(t, ask)
-                             && sides(t, ask) && arrays(t, b, ask, held_refs),
+                             && put(t, F_M, f64(got(s, K_M, &bad), nn * nn)) && !bad && touched(t, s)
+                             && quick_step_asked(t, ask) && quick_step_sides(t, ask) && quick_step_handed(t, ask)
+                             && arrays(t, b, ask, held_refs),
                          1))
     {
       int r;

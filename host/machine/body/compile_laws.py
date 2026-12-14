@@ -20,6 +20,9 @@ def wrench_loop(st, s_l):
         'w_swing': 30.0,
         'w_knee': 3.0,
         'w_posture': 1.0,
+        # a hand's point between the posture's 1 and the turns' 30: the arm leaves the posture for the point, the
+        # trunk's turn and the balance (w_com) held over the reach
+        'w_hand': 10.0,
         'w_height': 1.0,
         'w_moment': 0.3,
         'w_fold': 3.0,
