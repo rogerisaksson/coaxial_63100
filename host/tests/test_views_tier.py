@@ -203,13 +203,13 @@ def test_the_front_page_node_plan_and_graphics(report):
 
 
 def test_the_signal_path_diagram_and_threadripper_full_emu(report):
-    """Centred symbolic schematic (`terminal.menu_diagram`) inside its dedicated topology panel stays
-    on the single-cell fast path for every device and tier, and a 32-core Threadripper runs full 20/20 EMU."""
+    """Centred 3D-object signal-path schematic (`terminal.menu_diagram`, `terminal.menu_thumbs`) inside
+    its topology panel stays single-cell fast-path across all 7 models, and a 32-core Threadripper runs 20/20 EMU."""
     from machine.process import placed
-    from terminal import boards, menu, menu_diagram, menu_nodes
+    from terminal import boards, menu, menu_diagram, menu_nodes, menu_thumbs
     from terminal.ui.marquee import HAS_WIDE
 
-    # Every device silhouette and tier mode stays strictly single-cell (`HAS_WIDE is None`) and 6 rows tall.
+    # Every device fallback and tier mode stays strictly single-cell (`HAS_WIDE is None`) and 6/5 rows tall at art_h=4.
     cases = (
         ('humanoid', 'emulator://', 29, 'emulated'),
         ('humanoid', 'emulator://', 5, 'emulated'),
@@ -227,25 +227,36 @@ def test_the_signal_path_diagram_and_threadripper_full_emu(report):
     for name, port, free, board in cases:
         plan = menu_nodes.plan_of(name, port, board=board, free=free, has_renode=True)
         for width in (88, 58):
-            rows = menu_diagram.diagram_lines(plan, width, now=1.25)
-            rows_nh = menu_diagram.diagram_lines(plan, width, now=1.25, include_header=False)
+            rows = menu_diagram.diagram_lines(plan, width, now=1.25, allow_3d=False)
+            rows_nh = menu_diagram.diagram_lines(plan, width, now=1.25, include_header=False, allow_3d=False)
             if len(rows) != 6 or len(rows_nh) != 5 or any(HAS_WIDE(r.plain) is not None for r in rows):
                 fast_ok = False
         if HAS_WIDE(menu_diagram.compact_line(plan, 58, now=1.25).plain) is not None:
             fast_ok = False
+
+    # Miniature 3D Braille renders of all 7 real models fit exact (20x7), carry Braille dots, and stay single-cell.
+    thumbs_ok = True
+    for kind in ('board', 'quad', 'helicopter', 'ornithopter', 'aerobat', 'humanoid', 'atlas'):
+        frame = menu_thumbs.warm_sync(kind, 20, 7)
+        dots = sum(1 for row in frame for ch in row.plain if 0x2801 <= ord(ch) <= 0x28FF)
+        if (len(frame) != 7 or any(len(r.plain) != 20 for r in frame)
+                or any(HAS_WIDE(r.plain) is not None for r in frame) or dots < 8):
+            thumbs_ok = False
+
     hum_tr = menu_nodes.plan_of('humanoid', 'emulator://', free=21, has_renode=True)
     hum_desk = menu_nodes.plan_of('humanoid', 'emulator://', free=5, has_renode=True)
-    tr_rows = menu_diagram.diagram_lines(hum_tr, 88, now=0.0)
-    desk_rows = menu_diagram.diagram_lines(hum_desk, 88, now=0.0)
-    tr_all_emu = ('RENODE ARM M7' in tr_rows[0].plain and 'node.sim' not in [s.style for s in tr_rows[4].spans])
-    desk_hybrid = ('HYBRID BUS' in desk_rows[0].plain
-                   and 'node.emu' in [s.style for s in desk_rows[4].spans]
-                   and 'node.sim' in [s.style for s in desk_rows[4].spans])
-    panel = menu._topology_panel(hum_tr, 'HUMANOID', 88, 14, 0.0)
+    tr_rows = menu_diagram.diagram_lines(hum_tr, 88, now=0.0, art_h=7, allow_3d=True)
+    desk_rows = menu_diagram.diagram_lines(hum_desk, 88, now=0.0, art_h=7, allow_3d=True)
+    tr_all_emu = (len(tr_rows) == 9 and 'RENODE ARM M7' in tr_rows[0].plain
+                  and 'node.sim' not in [s.style for s in tr_rows[5].spans])
+    desk_hybrid = (len(desk_rows) == 9 and 'HYBRID BUS' in desk_rows[0].plain
+                   and 'node.emu' in [s.style for s in desk_rows[5].spans]
+                   and 'node.sim' in [s.style for s in desk_rows[5].spans])
+    panel = menu._topology_panel(hum_tr, 'HUMANOID', 88, 17, 0.0)
     panel_ok = panel.title is not None and 'NODE TOPOLOGY' in str(panel.title)
-    report.check('signal-path schematic stays single-cell fast-path in its dedicated panel and colours limbs by tier',
-                 fast_ok and tr_all_emu and desk_hybrid and panel_ok,
-                 (fast_ok, tr_all_emu, desk_hybrid, panel_ok, tr_rows[0].plain, desk_rows[0].plain))
+    report.check('3D-object signal-path schematic stays single-cell fast-path across all 7 models and colours limbs',
+                 fast_ok and thumbs_ok and tr_all_emu and desk_hybrid and panel_ok,
+                 (fast_ok, thumbs_ok, tr_all_emu, desk_hybrid, panel_ok, tr_rows[0].plain, desk_rows[0].plain))
 
     # 32-core Threadripper (both 4x8 CCD and 8x4 CCX) with body LLC + UI core + Ahead core leaves >=20 free cores.
     tr_full = []

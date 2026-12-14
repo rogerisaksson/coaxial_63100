@@ -33,6 +33,7 @@ from terminal import menu_diagram
 from terminal import menu_hover
 from terminal import menu_link
 from terminal import menu_nodes
+from terminal import menu_thumbs
 from terminal import readout
 from terminal import stand
 from terminal import tier
@@ -143,16 +144,14 @@ def roster(picked, port=PORT, simulated=False, inner_w=80, inner_h=30):
 
 
 def _topology_panel(plan, headline, inner_w, panel_h, now):
-    """Dedicated rounded panel centring the unified Braille node matrix and symbolic signal path."""
+    """Dedicated rounded panel centring the Braille node matrix and 3D-object signal path."""
     inner_h = max(3, panel_h - 2)
     lines: list[Text] = list(menu_nodes.allocation_lines(plan, inner_w, headline=headline))
-    if inner_h >= 11:
-        lines.append(Text(''))
-        lines.extend(menu_diagram.diagram_lines(plan, inner_w, now=now, include_header=True))
-    elif inner_h >= 9:
-        lines.extend(menu_diagram.diagram_lines(plan, inner_w, now=now, include_header=True))
-    elif inner_h >= 8:
-        lines.extend(menu_diagram.diagram_lines(plan, inner_w, now=now, include_header=False))
+    art_h, use_hdr, gap = menu_diagram.panel_fit(inner_h)
+    if art_h > 0:
+        if gap:
+            lines.append(Text(''))
+        lines.extend(menu_diagram.diagram_lines(plan, inner_w, now=now, include_header=use_hdr, art_h=art_h))
     elif inner_h >= 5:
         lines.append(Text(''))
         lines.append(menu_diagram.compact_line(plan, inner_w, now=now))
@@ -355,6 +354,20 @@ def _menu_loop(page, live, keys, args, nav, view, last, console, warmer):
         stand.grab(view, keys, moved, time.monotonic())
 
 
+def _warm_initial_thumb(page, picked):
+    """Pre-bake the initial picked entry's 3D thumbnail before frame 0 in `--frames` runs."""
+    if not isinstance(picked, int):
+        return
+    sz = page.size
+    tall_w = max(8, sz.height - 4)
+    wide_w = min(BOX, max(26, sz.width // 2))
+    list_w = max(24, sz.width - (wide_w if bindings.UX['column'] else RAIL) - 4)
+    topo_h = min(readout_rows(tall_w), max(0, tall_w - (len(LISTED) * 2 + 2)))
+    if topo_h >= 5:
+        p0 = PAGE_NAMES[picked] if 0 <= picked < len(PAGE_NAMES) else ''
+        menu_diagram.warm_for(p0, 0 if p0 in menu_nodes.NO_BOARD_PAGES else 1, list_w, max(3, topo_h - 2))
+
+
 def main(argv=None, preload=None, warmup_tasks=None, on_warmed=None, retier=None):
     """The page until a choice: its code - 0 to quit, 101 + the entry -
     returned to the loader that runs this page in its own process, or the
@@ -428,6 +441,7 @@ def main(argv=None, preload=None, warmup_tasks=None, on_warmed=None, retier=None
 
     def _start_watchers():
         nonlocal broker_thr, warm
+        menu_thumbs.reset_stop()
         broker_thr = threading.Thread(target=menu_link.watch_broker, args=(stop,), daemon=True)
         broker_thr.start()
         _link_up()
@@ -442,6 +456,7 @@ def main(argv=None, preload=None, warmup_tasks=None, on_warmed=None, retier=None
     if args.frames:
         if warm is not None:
             warm.join()  # the smoke test draws the board, not the wait
+        _warm_initial_thumb(page, nav['picked'])
         if learn is not None:
             learn.join()     # and the readout with something to print
         else:
@@ -469,6 +484,7 @@ def main(argv=None, preload=None, warmup_tasks=None, on_warmed=None, retier=None
         stop.set()
         linked.set()
         warmer.cancel()
+        menu_thumbs.stop()
         deadline = time.monotonic() + 0.15
         for thr in (link, broker_thr, learn, warm):
             if thr is not None and thr.is_alive():

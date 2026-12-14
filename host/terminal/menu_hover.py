@@ -108,8 +108,8 @@ def asking(sub, entries, sub_map):
 
 def readout_rows(tall):
     """Rows of the right column the readout takes, frame included: a third of the body, never under
-    a status row and five lines, never over twelve lines - the model keeps the rest."""
-    return max(8, min(14, tall // 3 + 2))
+    a status row and five lines, never over seventeen lines - the model keeps the rest."""
+    return max(8, min(17, tall // 3 + 2))
 
 
 def typed_choice(line, entries, sub_map):

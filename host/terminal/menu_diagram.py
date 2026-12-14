@@ -5,7 +5,7 @@ and RS485 bus to the selected device's STM32H753 nodes, servos, and motors using
 """
 from rich.text import Text
 
-from terminal import menu_nodes
+from terminal import menu_nodes, menu_thumbs
 from terminal.menu_nodes import Plan
 
 #: Box-drawing and fast-path glyphs (all single-cell, HAS_WIDE=False).
@@ -177,79 +177,132 @@ def _engine_box(plan: Plan, inner: int) -> list[list[tuple[str, str]]]:
     ]
 
 
-def _humanoid_art(plan: Plan) -> list[list[tuple[str, str]]]:
-    """Minimalist 4-row symbolic humanoid icon colouring each limb bus (EMU cyan vs SIM amber)."""
-    on_emu = frozenset(plan.buses)
+def _device_specs(plan: Plan) -> list[list[tuple[str, str]]]:
+    """4-row right-hand actuator and bus summary for the selected menu page."""
+    if plan.name == 'humanoid':
+        on_emu = frozenset(plan.buses)
+        bus_row: list[tuple[str, str]] = []
+        for idx, bus in enumerate(_ROBOT_BUSES):
+            if idx:
+                bus_row.append((' ', ''))
+            bus_row.append((bus, 'node.emu' if bus in on_emu else 'node.sim'))
+        return [
+            [('20x STM32H753', 'name')],
+            [('5x10M RS485', 'label')],
+            [('20x BLDC SERVOS', 'value')],
+            bus_row,
+        ]
+    if plan.name == 'quad':
+        return [[('4x STM32H753', 'name')], [('4x 63100 BLDC', 'value')],
+                [('4x 16x14 PROP', 'label')], [('63V PACK ESC', 'label')]]
+    if plan.name == 'helicopter':
+        return [[('1x STM32H753', 'name')], [('MAIN 63100', 'value')],
+                [('SWASH + TAIL', 'label')], [('COLLECTIVE', 'label')]]
+    if plan.name == 'ornithopter':
+        return [[('2x STM32H753', 'name')], [('FORE + AFT', 'value')],
+                [('FLAP SERVOS', 'label')], [('63100 DRIVE', 'label')]]
+    if plan.name == 'aerobat':
+        return [[('1x STM32H753', 'name')], [('PROP 63100', 'value')],
+                [('AIL/ELV/RUD', 'label')], [('FIXED WING', 'label')]]
+    if plan.total == 0:
+        return [[('HOST TOPOLOGY', 'name')], [('0 MCU BOARDS', 'label')],
+                [('DOCS + CORES', 'label')], [('LOCAL ONLY', 'label')]]
+    return [[('1x STM32H753', 'name')], [('3-PH FET + STO', 'label')],
+            [('63100 BLDC', 'value')], [('IMU+ENC+ADC', 'label')]]
 
-    def sty(bus: str) -> str:
-        return 'node.emu' if bus in on_emu else 'node.sim'
 
-    bus_row: list[tuple[str, str]] = []
-    for idx, bus in enumerate(_ROBOT_BUSES):
-        if idx:
-            bus_row.append((' ', ''))
-        bus_row.append((bus, sty(bus)))
-    return [
-        [('    ', ''), ('o', sty('AX')), ('     ', ''), ('20x STM32H753', 'name')],
-        [('   ', ''), (_SL, sty('LA')), (_CROSS, sty('AX')), (_BS, sty('RA')),
-         ('    ', ''), ('5x10M RS485', 'label')],
-        [('    ', ''), (_V, sty('AX')), ('     ', ''), ('20x BLDC SERVOS', 'value')],
-        [('   ', ''), (_SL, sty('LL')), (' ', ''), (_BS, sty('RL')), ('    ', '')] + bus_row,
-    ]
-
-
-def _device_art(plan: Plan) -> list[list[tuple[str, str]]]:
-    """Minimalist 4-row symbolic icon and actuator summary for the selected menu page."""
+def _fallback_icon(plan: Plan) -> list[list[tuple[str, str]]]:
+    """Minimalist 4-row 10-cell hairline icon shown instantly while the 3D thumbnail warms."""
     main, dim, _pulse, _badge = _tier_palette(plan)
     if plan.name == 'humanoid':
-        return _humanoid_art(plan)
+        on_emu = frozenset(plan.buses)
+        sty = lambda bus: 'node.emu' if bus in on_emu else 'node.sim'
+        return [
+            [('    ', ''), ('o', sty('AX')), ('     ', '')],
+            [('   ', ''), (_SL, sty('LA')), (_CROSS, sty('AX')), (_BS, sty('RA')), ('    ', '')],
+            [('    ', ''), (_V, sty('AX')), ('     ', '')],
+            [('   ', ''), (_SL, sty('LL')), (' ', ''), (_BS, sty('RL')), ('    ', '')],
+        ]
     if plan.name == 'quad':
         return [
-            [('  ', ''), (_ROTOR, main), (_BS + ' ' + _SL, dim), (_ROTOR, main),
-             ('   ', ''), ('4x STM32H753', 'name')],
-            [('    ', ''), (_X, main), ('     ', ''), ('4x 63100 BLDC', 'value')],
-            [('  ', ''), (_ROTOR, main), (_SL + ' ' + _BS, dim), (_ROTOR, main),
-             ('   ', ''), ('4x 16x14 PROP', 'label')],
-            [('          ', ''), ('63V PACK ESC', 'label')],
+            [('  ', ''), (_ROTOR, main), (_BS + ' ' + _SL, dim), (_ROTOR, main), ('   ', '')],
+            [('    ', ''), (_X, main), ('     ', '')],
+            [('  ', ''), (_ROTOR, main), (_SL + ' ' + _BS, dim), (_ROTOR, main), ('   ', '')],
+            [('          ', '')],
         ]
     if plan.name == 'helicopter':
         return [
-            [(' ', ''), (_H * 3 + _TEE_D + _H * 3, main), ('  ', ''), ('1x STM32H753', 'name')],
-            [('   ', ''), (_R_TL + _TEE_U + _R_TR + _H * 2, dim), (_CROSS, main),
-             (' ', ''), ('MAIN 63100', 'value')],
-            [('   ', ''), (_H + _TEE_U + _H, dim), ('    ', ''), ('SWASH + TAIL', 'label')],
-            [('          ', ''), ('COLLECTIVE', 'label')],
+            [(' ', ''), (_H * 3 + _TEE_D + _H * 3, main), ('  ', '')],
+            [('   ', ''), (_R_TL + _TEE_U + _R_TR + _H * 2, dim), (_CROSS, main), (' ', '')],
+            [('   ', ''), (_H + _TEE_U + _H, dim), ('    ', '')],
+            [('          ', '')],
         ]
     if plan.name == 'ornithopter':
         return [
-            [('  ', ''), (_BS, main), (' ', ''), (_V, dim), (' ', ''), (_SL, main),
-             ('   ', ''), ('2x STM32H753', 'name')],
-            [('   ', ''), (_H, main), (_CROSS, dim), (_H, main), ('    ', ''), ('FORE + AFT', 'value')],
-            [('  ', ''), (_SL, main), (' ', ''), (_V, dim), (' ', ''), (_BS, main),
-             ('   ', ''), ('FLAP SERVOS', 'label')],
-            [('          ', ''), ('63100 DRIVE', 'label')],
+            [('  ', ''), (_BS, main), (' ', ''), (_V, dim), (' ', ''), (_SL, main), ('   ', '')],
+            [('   ', ''), (_H, main), (_CROSS, dim), (_H, main), ('    ', '')],
+            [('  ', ''), (_SL, main), (' ', ''), (_V, dim), (' ', ''), (_BS, main), ('   ', '')],
+            [('          ', '')],
         ]
     if plan.name == 'aerobat':
         return [
-            [('    ', ''), ('^', main), ('     ', ''), ('1x STM32H753', 'name')],
-            [(' ', ''), (_H * 3 + _CROSS + _H * 3, main), ('  ', ''), ('PROP 63100', 'value')],
-            [('    ', ''), (_V, dim), ('     ', ''), ('AIL/ELV/RUD', 'label')],
-            [('   ', ''), (_H + _TEE_U + _H, dim), ('    ', ''), ('FIXED WING', 'label')],
+            [('    ', ''), ('^', main), ('     ', '')],
+            [(' ', ''), (_H * 3 + _CROSS + _H * 3, main), ('  ', '')],
+            [('    ', ''), (_V, dim), ('     ', '')],
+            [('   ', ''), (_H + _TEE_U + _H, dim), ('    ', '')],
         ]
     if plan.total == 0:
         return [
-            [('    ', ''), ('o', 'name'), ('     ', ''), ('HOST TOPOLOGY', 'name')],
-            [('   ', ''), (_SL + ' ' + _BS, 'frame.hud'), ('    ', ''), ('0 MCU BOARDS', 'label')],
-            [('  ', ''), ('o', 'label'), ('   ', ''), ('o', 'label'), ('   ', ''), ('DOCS + CORES', 'label')],
-            [('          ', ''), ('LOCAL ONLY', 'label')],
+            [('    ', ''), ('o', 'name'), ('     ', '')],
+            [('   ', ''), (_SL + ' ' + _BS, 'frame.hud'), ('    ', '')],
+            [('  ', ''), ('o', 'label'), ('   ', ''), ('o', 'label'), ('   ', '')],
+            [('          ', '')],
         ]
     return [
-        [('  ', ''), (_TL + _H * 2 + _TR, dim), ('    ', ''), ('1x STM32H753', 'name')],
-        [('  ', ''), (_V, dim), ('H7', main), (_TEE_L + _H + '>', dim), (_ROTOR, 'value'),
-         (' ', ''), ('3-PH FET + STO', 'label')],
-        [('  ', ''), (_BL + _H * 2 + _BR, dim), ('    ', ''), ('63100 BLDC', 'value')],
-        [('          ', ''), ('IMU+ENC+ADC', 'label')],
+        [('  ', ''), (_TL + _H * 2 + _TR, dim), ('    ', '')],
+        [('  ', ''), (_V, dim), ('H7', main), (_TEE_L + _H + '>', dim), (_ROTOR, 'value'), (' ', '')],
+        [('  ', ''), (_BL + _H * 2 + _BR, dim), ('    ', '')],
+        [('          ', '')],
     ]
+
+
+def panel_fit(inner_h: int) -> tuple[int, bool, bool]:
+    """`(art_h, include_header, blank_gap)` fitting the topology diagram inside `inner_h` rows."""
+    if inner_h >= 16:
+        return 8, True, True
+    if inner_h >= 14:
+        return 7, True, True
+    if inner_h >= 12:
+        return 6, True, True
+    if inner_h >= 11:
+        return 6, True, False
+    if inner_h >= 10:
+        return 5, True, False
+    if inner_h >= 9:
+        return 5, False, False
+    if inner_h >= 8:
+        return 4, False, False
+    return 0, False, False
+
+
+def _stage_dims(box_w: int, art_h: int = 7) -> tuple[int, int, int, int, int]:
+    """`(host_inner, eng_inner, w1_len, w2_len, thumb_w)` scaled to `box_w` and `art_h`."""
+    cap = max(12, art_h * 3 + 2)
+    if box_w >= 82:
+        return 15, 15, 5, 7, min(20, cap)
+    if box_w >= 70:
+        return 13, 15, 4, 6, min(16, cap)
+    return 11, 13, 3, 4, min(12, cap)
+
+
+def warm_for(page_name: str, total: int, inner_w: int, inner_h: int) -> None:
+    """Synchronously warm the 3D thumbnail matching `(inner_w, inner_h)` for smoke/frame renders."""
+    art_h, _hdr, _gap = panel_fit(inner_h)
+    if art_h <= 0:
+        return
+    box_w = min(max(24, int(inner_w)), 88)
+    thumb_w = _stage_dims(box_w, art_h)[4]
+    menu_thumbs.warm_sync(menu_thumbs.kind_of(page_name, total), thumb_w, art_h)
 
 
 def _chain_caption(plan: Plan, box_w: int = 0) -> Text:
@@ -290,13 +343,15 @@ def _chain_caption(plan: Plan, box_w: int = 0) -> Text:
 def compact_line(plan: Plan, width: int, now: float = 0.0) -> Text:
     """One-line fallback signal path when terminal height cannot fit the full schematic."""
     _ = now
-    return _chain_caption(plan, min(max(24, int(width)), 82))
+    return _chain_caption(plan, min(max(24, int(width)), 88))
 
 
-def diagram_lines(plan: Plan, width: int, now: float = 0.0, include_header: bool = True) -> list[Text]:
-    """Centred symbolic device and NAT/EMU/SIM signal-path schematic for the topology panel."""
+def diagram_lines(plan: Plan, width: int, now: float = 0.0, include_header: bool = True,
+                  art_h: int = 4, allow_3d: bool = True) -> list[Text]:
+    """Centred signal-path schematic pairing host/bus boxes with a scaled-down 3D Braille model."""
     room = max(24, int(width))
-    box_w = min(room, 82)
+    box_w = min(room, 88)
+    h_rows = max(4, int(art_h))
     main, dim, pulse, badge = _tier_palette(plan)
     active = plan.total > 0
 
@@ -310,28 +365,24 @@ def diagram_lines(plan: Plan, width: int, now: float = 0.0, include_header: bool
         hdr.append(' ' + _H * tail, style='frame.hud')
         rows.append(hdr)
 
-    # Adaptive box widths: full 3-box schematic >= 74 cols, tighter boxes at 54..73 cols.
-    wide = box_w >= 74
-    host_inner = 15 if wide else 11
-    eng_inner = 15 if wide else 13
-    w1_len = 5 if wide else 3
-    w2_len = 7 if wide else 4
+    host_inner, eng_inner, w1_len, w2_len, thumb_w = _stage_dims(box_w, h_rows)
+    wide_title = host_inner >= 15
 
     h1, h2 = _host_lines(plan)
     host_box = [
-        _box_top('HOST PC/GPU' if wide else 'PC/GPU', host_inner, 'frame.hud', 'name'),
+        _box_top('HOST PC/GPU' if wide_title else 'PC/GPU', host_inner, 'frame.hud', 'name'),
         _box_row([(' ' + h1[:host_inner - 1], 'label')], host_inner, 'frame.hud'),
         _box_row([(' ' + h2[:host_inner - 1], 'value')], host_inner, 'frame.hud'),
         _box_bot(host_inner, 'frame.hud'),
     ]
     eng_box = _engine_box(plan, eng_inner)
-    art = _device_art(plan)
+    specs = _device_specs(plan)
     bus_top, bus_bot = _bus_labels(plan)
 
     w1_rows: list[list[tuple[str, str]]] = [
         [(' ' * w1_len, '')],
         _wire(w1_len, now, dim, pulse, active=active, offset=0),
-        [((' IPC' if wide else 'IPC').center(w1_len), 'label')],
+        [((' IPC' if wide_title else 'IPC').center(w1_len), 'label')],
         [(' ' * w1_len, '')],
     ]
     w2_rows: list[list[tuple[str, str]]] = [
@@ -341,13 +392,37 @@ def diagram_lines(plan: Plan, width: int, now: float = 0.0, include_header: bool
         [(' ' * w2_len, '')],
     ]
 
+    kind = menu_thumbs.kind_of(plan.name, plan.total)
+    thumb_rows = (menu_thumbs.frame(kind, thumb_w, h_rows, now=now, request_warm=True)
+                  if allow_3d else None)
+    icon_rows = None if thumb_rows is not None else _fallback_icon(plan)
+
+    left_w = (host_inner + 2) + w1_len + (eng_inner + 2) + w2_len
+    pad_top = (h_rows - 4) // 2
     raw_rows: list[Text] = []
-    for k in range(4):
+    for k in range(h_rows):
         line = Text(no_wrap=True, overflow='ellipsis')
-        for seg_group in (host_box[k], w1_rows[k], eng_box[k], w2_rows[k], art[k]):
-            for text, sty in seg_group:
+        bi = k - pad_top
+        if 0 <= bi < 4:
+            for seg_group in (host_box[bi], w1_rows[bi], eng_box[bi], w2_rows[bi]):
+                for text, sty in seg_group:
+                    line.append(text, style=sty)
+        else:
+            line.append(' ' * left_w)
+        if thumb_rows is not None:
+            line.append(' ')
+            line.append_text(thumb_rows[k])
+            line.append('  ')
+        elif icon_rows is not None and 0 <= bi < 4:
+            for text, sty in icon_rows[bi]:
+                line.append(text, style=sty)
+        else:
+            line.append('          ')
+        if 0 <= bi < 4:
+            for text, sty in specs[bi]:
                 line.append(text, style=sty)
         raw_rows.append(line)
+
     art_w = max((len(r.plain) for r in raw_rows), default=0)
     art_pad = max(0, (box_w - art_w) // 2)
     for r in raw_rows:

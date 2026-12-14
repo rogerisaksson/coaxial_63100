@@ -227,7 +227,7 @@ def _status_tag(plan: Plan) -> tuple[str, str]:
 def allocation_lines(plan: Plan, width: int, headline: str = '') -> list[Text]:
     """Three-line host capacity and selected-page unified Braille node matrix for the topology panel."""
     room = max(24, int(width))
-    box_w = min(room, 82)
+    box_w = min(room, 88)
 
     # Line 1: centred hairline separator with unified Braille tier colour key.
     key_parts: list[tuple[str, str]] = [
