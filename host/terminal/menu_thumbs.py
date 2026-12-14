@@ -99,7 +99,7 @@ def _render_atlas(width: int, height: int, yaw_deg: float) -> tuple[Text, ...]:
     pw, ph = max(2, width * 2), max(4, height * 4)
     cy, sy = math.cos(math.radians(yaw_deg)), math.sin(math.radians(yaw_deg))
     cp, sp = math.cos(math.radians(18.0)), math.sin(math.radians(18.0))
-    scale = min(pw * 0.44, ph * 0.44)
+    scale = min(pw * 0.38, ph * 0.38)
     ox, oy = pw * 0.5, ph * 0.5
 
     pts: list[tuple[int, int]] = []
@@ -138,7 +138,7 @@ def _render_atlas(width: int, height: int, yaw_deg: float) -> tuple[Text, ...]:
             for dy in (0, 1):
                 plot(px + dx, py + dy, role)
 
-    palette = ('', 'frame.hud', 'name', 'value')
+    palette = ('', 'frame.hud', 'name', 'node.emu')
     out: list[Text] = []
     for r in range(height):
         row = Text(no_wrap=True, overflow='ellipsis')
@@ -179,21 +179,21 @@ def _render_humanoid(width: int, height: int, yaw_deg: float) -> tuple[Text, ...
 
     pos_c, nrm, mat, uv, reach = _robot_posed()
     m = shapes.view(yaw_deg, 8.0)
-    fine = engine.fine(engine.camera(width, height, reach * 1.04, distance=3.0, zoom=0.92))
+    fine = engine.fine(engine.camera(width, height, reach * 1.12, distance=3.0, zoom=0.88))
     depth, rgba = lit.splat((pos_c, nrm, mat, uv), m, fine, np.zeros(3, dtype=np.float32))
     raw = lit.braille(depth, rgba, np.zeros_like(depth), width, height, colour=True)
     return _normalize_ansi(list(raw), width, height)
 
 
 def _render_frame(kind: str, width: int, height: int, yaw_deg: float) -> tuple[Text, ...]:
-    """Render one miniature 3D Braille frame for `kind` at `yaw_deg`."""
+    """Render one miniature 3D Braille frame for `kind` at `yaw_deg` with 360-deg margin."""
     if kind == 'atlas':
         return _render_atlas(width, height, yaw_deg)
     if kind == 'humanoid':
         return _render_humanoid(width, height, yaw_deg)
     if kind == 'board':
         from coaxial.graphics import wireframe
-        art = wireframe.render(_board_quat(yaw_deg), width, height, zoom=1.18,
+        art = wireframe.render(_board_quat(yaw_deg), width, height, zoom=0.90,
                                colour=True, horizon=False, tip=0.0, lift=0.5)
         return _normalize_ansi(art.splitlines(), width, height)
     from machine.body import figure
@@ -201,23 +201,23 @@ def _render_frame(kind: str, width: int, height: int, yaw_deg: float) -> tuple[T
     if kind == 'quad':
         from coaxial.graphics import quadcopter
         raw = quadcopter.render(pose0, [(0.0, 50.0, 48.0, 40.0)] * 4, width, height,
-                                yaw=yaw_deg, pitch=28.0, reach=0.42, world=False, colour=True)
+                                yaw=yaw_deg, pitch=30.0, reach=0.68, world=False, colour=True)
         return _normalize_ansi(list(raw), width, height)
     if kind == 'helicopter':
         from coaxial.graphics import helicopter
         raw = helicopter.render(pose0, [(0.0, 50.0, 48.0, 40.0)] * 2, width, height,
-                                yaw=yaw_deg, pitch=20.0, reach=0.52, world=False, colour=True)
+                                yaw=yaw_deg, pitch=20.0, reach=1.04, world=False, colour=True)
         return _normalize_ansi(list(raw), width, height)
     if kind == 'ornithopter':
         from coaxial.graphics import ornithopter
         flap = 0.25 + 0.30 * math.sin(math.radians(yaw_deg * 2.0))
         raw = ornithopter.render(pose0, [(flap, 8.0, 48.0, 40.0)] * 2, width, height,
-                                 yaw=yaw_deg, pitch=24.0, reach=0.40, world=False, colour=True)
+                                 yaw=yaw_deg, pitch=24.0, reach=0.74, world=False, colour=True)
         return _normalize_ansi(list(raw), width, height)
     from coaxial.graphics import aerobat
     pose_aero: dict[str, Any] = {'turn': figure.IDENT, 'at': (0.0, 0.0, 0.0), 'controls': (0.0, 0.0, 0.0, 0.0)}
     raw = aerobat.render(pose_aero, [(0.0, 50.0, 48.0, 40.0)] * 2, width, height,
-                         yaw=yaw_deg, pitch=24.0, reach=0.58, world=False, colour=True)
+                         yaw=yaw_deg, pitch=24.0, reach=0.96, world=False, colour=True)
     return _normalize_ansi(list(raw), width, height)
 
 

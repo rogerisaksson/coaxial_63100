@@ -291,3 +291,136 @@ def allocation_lines(plan: Plan, width: int, headline: str = '') -> list[Text]:
     page_row.append(status_txt, style=status_sty)
 
     return [hdr, cap_row, page_row]
+
+
+def _host_bar(plan: Plan) -> Text:
+    """Host Renode core capacity bar shared by the matrix and unified topology header."""
+    if plan.mode == 'EMU' and plan.has_renode and plan.free > 0:
+        used = min(plan.emu, plan.free)
+        idle = max(0, plan.free - used)
+        return meter_runs([('node.emu', used), ('node.cap', idle)], gap=True)
+    if plan.free > 0:
+        return meter_runs([('node.cap', plan.free)], gap=False)
+    return Text(IDLE_GLYPH, style='label')
+
+
+def _tier_chip(plan: Plan) -> list[tuple[str, str]]:
+    """Main-page masthead chip (`chip.emu` / `chip.sim` / `chip.nat` / `chip.tree`) + short bus note."""
+    if plan.total == 0:
+        return [(' TREE ', 'chip.tree'), (' LOCAL', 'label')]
+    if plan.mode == 'EMU':
+        if plan.emu and plan.sim:
+            return [(' EMU ', 'chip.emu'), (' HYBRID RS485', 'label')]
+        if plan.emu:
+            return [(' EMU ', 'chip.emu'), (' RENODE M7', 'label')]
+        return [(' SIM ', 'chip.sim'), (' FALLBACK', 'label')]
+    if plan.mode == 'NAT':
+        if plan.nat:
+            return [(' NAT ', 'chip.nat'), (' ', ''), (' LIVE ', 'chip.live')]
+        return [(' SIM ', 'chip.sim'), (' NO HW', 'label')]
+    return [(' SIM ', 'chip.sim'), (' NATIVE SIL', 'label')]
+
+
+def header_lines(plan: Plan, width: int, headline: str = '') -> list[Text]:
+    """Unified two-row telemetry bar and hairline matching the front page's masthead chips and palette."""
+    room = max(24, int(width))
+    box_w = min(room, 96)
+    short = (headline or plan.name or 'PAGE').split()[0][:10].upper()
+    pbar = (Text(IDLE_GLYPH, style='label') if plan.total == 0
+            else meter_runs([('node.emu', plan.emu), ('node.nat', plan.nat), ('node.sim', plan.sim)], gap=True))
+    hbar = _host_bar(plan)
+
+    left = Text(no_wrap=True, overflow='ellipsis')
+    left.append(short + ' ', style='name')
+    left.append_text(pbar)
+    left.append('  \u2502  ', style='frame.hud')
+    left.append('HOST ', style='label')
+    left.append_text(hbar)
+
+    right = Text(no_wrap=True, overflow='ellipsis')
+    for text, sty in _tier_chip(plan):
+        right.append(text, style=sty)
+
+    key_wide: list[tuple[str, str]] = [
+        (METER_FULL, 'node.emu'), (' RENODE  ', 'label'),
+        (METER_FULL, 'node.sim'), (' SW  ', 'label'),
+        (METER_FULL, 'node.nat'), (' HW  ', 'label'),
+        (METER_ONE, 'node.cap'), (' CAP', 'label'),
+    ]
+    key_tight: list[tuple[str, str]] = [
+        (METER_FULL, 'node.emu'), (' RENODE ', 'label'),
+        (METER_FULL, 'node.sim'), (' SW ', 'label'),
+        (METER_FULL, 'node.nat'), (' HW', 'label'),
+    ]
+    key_parts = key_wide if len(left.plain) + len(right.plain) + 31 <= box_w else key_tight
+    mid = Text(no_wrap=True, overflow='ellipsis')
+    for text, sty in key_parts:
+        mid.append(text, style=sty)
+
+    row = Text(no_wrap=True, overflow='ellipsis')
+    spare = box_w - len(left.plain) - len(mid.plain) - len(right.plain)
+    if spare >= 4:
+        g1 = spare // 2
+        g2 = spare - g1
+        row.append_text(left)
+        row.append(' ' * g1)
+        row.append_text(mid)
+        row.append(' ' * g2)
+        row.append_text(right)
+    else:
+        # Narrow tty fallback: page + host on left, tier chip flush right.
+        gap = max(2, box_w - len(left.plain) - len(right.plain))
+        row.append_text(left)
+        row.append(' ' * gap)
+        row.append_text(right)
+
+    rule = Text(RULE_GLYPH * box_w, style='frame.hud', no_wrap=True, overflow='ellipsis')
+    return [row, rule]
+
+
+def bezel_title(plan: Plan, width: int, headline: str = '') -> Text:
+    """Single-line telemetry title embedded directly into the NODE TOPOLOGY panel's top border."""
+    room = max(24, int(width))
+    short = (headline or plan.name or 'PAGE').split()[0][:11].upper()
+    pbar = (Text(IDLE_GLYPH, style='label') if plan.total == 0
+            else meter_runs([('node.emu', plan.emu), ('node.nat', plan.nat), ('node.sim', plan.sim)], gap=True))
+    hbar = _host_bar(plan)
+
+    out = Text(no_wrap=True, overflow='ellipsis')
+    out.append(' NODE TOPOLOGY ', style='name')
+    out.append(RULE_GLYPH + ' ', style='frame.hud')
+    out.append(short + ' ', style='name')
+    out.append_text(pbar)
+    out.append(' \u2502 ', style='frame.hud')
+    out.append('HOST ', style='label')
+    out.append_text(hbar)
+
+    chip = _tier_chip(plan)[0]
+    live_part = _tier_chip(plan)[2] if len(_tier_chip(plan)) >= 3 else None
+    key_full: list[tuple[str, str]] = [
+        (' \u2502 ', 'frame.hud'),
+        (METER_FULL, 'node.emu'), (' RENODE ', 'label'),
+        (METER_FULL, 'node.sim'), (' SW ', 'label'),
+        (METER_FULL, 'node.nat'), (' HW ', 'label'),
+        (METER_ONE, 'node.cap'), (' CAP', 'label'),
+    ]
+    key_short: list[tuple[str, str]] = [
+        (' \u2502 ', 'frame.hud'),
+        (METER_FULL, 'node.emu'), (' RENODE ', 'label'),
+        (METER_FULL, 'node.sim'), (' SW ', 'label'),
+        (METER_FULL, 'node.nat'), (' HW', 'label'),
+    ]
+    chip_len = len(chip[0]) + (len(live_part[0]) + 1 if live_part else 0) + 3
+    if len(out.plain) + sum(len(t) for t, _s in key_full) + chip_len <= room:
+        for text, sty in key_full:
+            out.append(text, style=sty)
+    elif len(out.plain) + sum(len(t) for t, _s in key_short) + chip_len <= room:
+        for text, sty in key_short:
+            out.append(text, style=sty)
+    out.append('  ')
+    out.append(chip[0], style=chip[1])
+    if live_part is not None:
+        out.append(' ')
+        out.append(live_part[0], style=live_part[1])
+    out.append(' ')
+    return out

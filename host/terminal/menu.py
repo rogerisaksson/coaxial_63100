@@ -148,20 +148,18 @@ def roster(picked, port=PORT, simulated=False, inner_w=80, inner_h=30):
 
 
 def _topology_panel(plan, headline, inner_w, panel_h, now):
-    """Dedicated rounded panel centring the Braille node matrix and 3D-object signal path."""
+    """Dedicated rounded panel framing the 3D per-node diagram with top and bottom bezel telemetry."""
     inner_h = max(3, panel_h - 2)
-    lines: list[Text] = list(menu_nodes.allocation_lines(plan, inner_w, headline=headline))
-    art_h, use_hdr, gap = menu_diagram.panel_fit(inner_h)
+    art_h = menu_diagram.panel_fit(inner_h)
     if art_h > 0:
-        if gap:
-            lines.append(Text(''))
-        lines.extend(menu_diagram.diagram_lines(plan, inner_w, now=now, include_header=use_hdr, art_h=art_h))
-    elif inner_h >= 5:
-        lines.append(Text(''))
-        lines.append(menu_diagram.compact_line(plan, inner_w, now=now))
-    return Panel(Align.center(Group(*lines), vertical='middle'),
-                 box=box.ROUNDED, title=Text(' NODE TOPOLOGY ', style='name'),
-                 title_align='left', border_style='frame.hud', padding=(0, 1), expand=True)
+        body_lines = menu_diagram.diagram_lines(plan, inner_w, now=now, include_header=False,
+                                                art_h=art_h, include_caption=False)
+    else:
+        body_lines = [menu_diagram.compact_line(plan, inner_w, now=now)]
+    return Panel(Align.center(Group(*body_lines), vertical='middle'),
+                 box=box.ROUNDED, title=menu_nodes.bezel_title(plan, inner_w, headline=headline),
+                 title_align='left', subtitle=menu_diagram.bezel_subtitle(plan), subtitle_align='center',
+                 border_style='frame.hud', padding=(0, 1), expand=True)
 
 
 def asking(sub):
