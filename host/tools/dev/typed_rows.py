@@ -475,7 +475,7 @@ ROWS = {
     'host/tools/render/trunk_rods.py': {'reportArgumentType': 6, 'reportCallIssue': 1, 'reportIndexIssue': 7, 'reportOperatorIssue': 1, 'reportOptionalSubscript': 1, 'reportPrivateUsage': 14},
     'host/tools/render/trunk_room.py': {'reportPrivateUsage': 5},
     'host/tools/render/trunk_shaped.py': {'reportAttributeAccessIssue': 2, 'reportIndexIssue': 6, 'reportPrivateUsage': 1},
-    'host/tools/render/trunk_worn.py': {'reportPrivateUsage': 4, 'reportUnusedVariable': 1},
+    'host/tools/render/trunk_worn.py': {'reportPrivateUsage': 3, 'reportUnusedVariable': 1},
     'host/tools/render/trunk_yokes.py': {'reportArgumentType': 1, 'reportAttributeAccessIssue': 1, 'reportGeneralTypeIssues': 4, 'reportIndexIssue': 2, 'reportOperatorIssue': 1, 'reportOptionalSubscript': 1, 'reportPrivateUsage': 2},
     'host/tools/render/weighed.py': {'reportArgumentType': 3, 'reportAssignmentType': 1, 'reportCallIssue': 3, 'reportOperatorIssue': 1, 'reportPrivateUsage': 4},
     'host/tools/sim/ail.py': {'reportArgumentType': 34, 'reportAttributeAccessIssue': 32, 'reportCallIssue': 16, 'reportFunctionMemberAccess': 3, 'reportGeneralTypeIssues': 4, 'reportIndexIssue': 78, 'reportOperatorIssue': 1, 'reportOptionalMemberAccess': 3, 'reportOptionalSubscript': 15},

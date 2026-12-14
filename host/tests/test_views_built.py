@@ -143,10 +143,9 @@ def test_the_trunk_reaches_its_travel_and_prints_standing(report):
     reaches every pose of the build's own travel - its roll's ends with its pitch's - with no rod pulling nearer
     its crank's dead centre than the layout holds; a rod's crosses, forks and swivel (`trunk_rods`) hold the most
     a rod is asked, and the chest's carbon yokes (`trunk_yokes`) the most the cross pushes them with; each of its
-    solid printed parts stands on its bed with nothing hung over it, and all its prints fit a plate; each leg's
-    trunk is held clear of what moves; and its guards - the page's cups, sternum, belly slats and back
-    (`trunk_worn`) - are laid and cross nothing the chest carries: with no likeness beside the tree there is no
-    figure to lay them on."""
+    solid printed parts stands on its bed with nothing hung over it, and all its prints fit a plate; the legs' trunks
+    keep clear; and its guards - the page's cups, sternum, belly slats and back (`trunk_worn`) - are laid, cross
+    nothing the chest carries and keep clear: with no likeness beside the tree there is no figure to lay them on."""
     told: Any = _told('from tools.render import prints as p, solids as s, trunk_laid as t, trunk_rods as r, '
                       'trunk_yokes as y; got = list(t.reached().values()); '
                       'print(json.dumps({"reached": [v is not None for v in got], "least": t.LEVER, '
@@ -165,8 +164,8 @@ def test_the_trunk_reaches_its_travel_and_prints_standing(report):
                  max(hung.values()) <= told.get('noise', 0.0), hung)
     fit: Any = told.get('fit') or {'over': ['none told']}
     report.check("the trunk's prints fit a plate", fit['over'] == [] and fit.get('pieces', 0) > 0, fit)
-    bus: Any = _told('from tools.render import trunk_worn as w; print(json.dumps(w.bused()))')
-    report.check("each leg's trunk is held clear of what moves", bus.get('held') is True, bus.get('failed') or bus)
+    bus: Any = _told('from tools.render import trunk_worn as w; print(json.dumps(w.cleared()))')
+    report.check("the legs' trunks and the guards keep clear", bus.get('held') is True, bus.get('failed') or bus)
     from coaxial.graphics import likeness
     if not likeness.FOUND:                               # the guards are laid on the figure's body beside the tree
         report.skip("the trunk's guards are laid and cross nothing the chest carries", 'no likeness beside the tree')

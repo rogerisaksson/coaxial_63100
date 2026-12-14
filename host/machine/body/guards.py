@@ -27,7 +27,8 @@ _SPEC = mechatronics.robot()['guards']
 #: A guard's face with its rim and its rivets, kg a square metre; its foam's thickness and a strut's radius, m.
 KG_M2, THICK_M, STRUT_R = float(_SPEC['kg_m2']), float(_SPEC['thick_m']), float(_SPEC['strut_r_m'])
 #: The guards a part wears (`[guards]`), (from, to, its middle, its half width, deg) each: a limb's down
-#: the limb, shares of its length, the torso's up the torso, m.
+#: the limb, shares of its length, the torso's up the torso, m; an empty row one the build leaves off, its place
+#: in the row's order kept (`coaxial.graphics.guards` names them by it).
 LAYOUT = {part: tuple(tuple(float(v) for v in row) for row in rows)
           for part, rows in _SPEC.items() if isinstance(rows, list)}
 #: A guard's outline past its four numbers (a row's fifth to seventh, where told): its superellipse's power - POWER
@@ -289,7 +290,7 @@ def _lay(seg):
     if part not in LAYOUT:
         return [], []
     rows = []
-    for r in LAYOUT[part]:
+    for r in (r for r in LAYOUT[part] if r):
         top, foot = (-r[0] * LONG[part], -r[1] * LONG[part]) if part in LONG else (r[1], r[0])
         rows.append((top, foot, r[2], r[3], shape(r)))
     skin = [(a, b, r) for r, a, b in skin_of(seg)]

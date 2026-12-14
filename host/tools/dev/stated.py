@@ -46,7 +46,8 @@ CEILING = {
     # they follow the figure, the elbow's round cap and its hoop (`[guards]`): new construction, no value the solver
     # could derive; 179: the elbow turned, its board and its hose's fittings in toward the body (`[mounts]` elbow);
     # 184: each shoulder pitch drive's inverter off the shoulder on the upper torso (`[boards]` shoulder);
-    # 182: horizontal belly slats, 64 mm human stereo baseline, full round chest cups and two dorsal/belly hoops
+    # 182: horizontal belly slats, 64 mm human stereo baseline, full round chest cups and two dorsal/belly hoops;
+    # 175: belly slats and front lower hoop removed so the bowed trunk keeps clear of the hips' yaw drives
     # 39: a study of the coaxial build on drives as bought - which joints take which unit, the pieces printed
     # solid, its hips' roll's pair and its ankles' balls laid for its units: construction, none of it the
     # solver's to derive; 40: how high its hips' yaw units stand, over its folded thighs; 41: the reserve its
@@ -62,7 +63,7 @@ CEILING = {
     # brick of cells is laid - end to end, up, deep: how a pack is built is construction; 85: how thick its guards
     # are printed, pads that take a blow
     'machine/humanoids/gynoid_mesomorph_medium_bought.toml': 85,
-    'machine/humanoids/gynoid_mesomorph_medium_coax.toml': 188,
+    'machine/humanoids/gynoid_mesomorph_medium_coax.toml': 175,
     'machine/humanoids/gynoid_mesomorph_medium_packs.toml': 2,
     'machine/humanoids/gynoid_mesomorph_medium_performance.toml': 9,
     'machine/humanoids/gynoid_mesomorph_medium_r80.toml': 3,

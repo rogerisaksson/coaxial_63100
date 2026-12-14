@@ -58,7 +58,7 @@ BAND_M, BAND, HEADER_M, RIVET_R, CORNER = THICK_M, 0.2, max(2.5 * THICK_M, CAP_M
 #: none: a rider's shoulder cup and elbow guard, a pad on a thigh's outside, a knee cup and a
 #: shin guard, slats under them.
 LIMB = {limb: tuple((name, float(at[0]), float(at[1]), float(at[2]), float(at[3]), kind, shape(at))
-                    for (name, kind), at in zip(named, LAYOUT[limb]))
+                    for (name, kind), at in zip(named, LAYOUT[limb]) if at)
         for limb, named in (('upper_arm', (('cap', 'cap'), ('guard', 'pad'))), ('forearm', (('guard', 'pad'), ('slat', 'slat'))),
                             ('thigh', (('guard', 'pad'), ('slat', 'slat'), ('slat', 'slat'))),
                             ('shank', (('knee', 'cap'), ('guard', 'pad'), ('slat', 'slat'))))}
@@ -70,7 +70,7 @@ LIMB = {limb: tuple((name, float(at[0]), float(at[1]), float(at[2]), float(at[3]
 #: thigh at its most bent and turned sweeps the pelvis's front and sides with its guard.
 TRUNK = tuple((name, float(at[0]), float(at[1]), float(at[2]), float(at[3]), kind, shape(at)) for (name, kind), at in zip(
     (('left_cup', 'cap'), ('right_cup', 'cap'), ('sternum', 'cap'), ('belly', 'slat'), ('belly', 'slat'),
-     ('back', 'cap'), ('spine', 'plate')), LAYOUT['torso']))
+     ('back', 'cap'), ('spine', 'plate')), LAYOUT['torso']) if at)
 _FAN = ((0, 1, 2), (0, 2, 3), (0, 3, 5), (3, 4, 5))
 
 
