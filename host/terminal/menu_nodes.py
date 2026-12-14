@@ -225,20 +225,26 @@ def _status_tag(plan: Plan) -> tuple[str, str]:
 
 
 def allocation_lines(plan: Plan, width: int, headline: str = '') -> list[Text]:
-    """Three-line host capacity and selected-page unified Braille node matrix for the menu footer."""
+    """Three-line centred host capacity and selected-page unified Braille node matrix."""
     room = max(24, int(width))
-    # Line 1: hairline separator with unified Braille tier colour key.
-    hdr = Text(no_wrap=True, overflow='ellipsis')
-    hdr.append('   ' + RULE_GLYPH * 2 + ' NODE MATRIX ' + RULE_GLYPH * 2 + ' ', style='frame.hud')
-    hdr.append(METER_FULL, style='node.emu')
-    hdr.append(' EMU  ', style='label')
-    hdr.append(METER_FULL, style='node.sim')
-    hdr.append(' SIM  ', style='label')
-    hdr.append(METER_FULL, style='node.nat')
-    hdr.append(' NAT  ', style='label')
-    hdr.append(METER_ONE, style='node.cap')
-    hdr.append(' CAP ', style='label')
-    tail = max(0, room - len(hdr.plain) - 1)
+    box_w = min(room - 2, 92)
+    pad = max(0, (room - box_w) // 2)
+    lead = ' ' * pad
+
+    # Line 1: centred hairline separator with unified Braille tier colour key.
+    key_parts: list[tuple[str, str]] = [
+        (' NODE MATRIX  ', 'frame.hud'),
+        (METER_FULL, 'node.emu'), (' EMU  ', 'label'),
+        (METER_FULL, 'node.sim'), (' SIM  ', 'label'),
+        (METER_FULL, 'node.nat'), (' NAT  ', 'label'),
+        (METER_ONE, 'node.cap'), (' CAP ', 'label'),
+    ]
+    key_len = sum(len(t) for t, _s in key_parts)
+    side = max(1, (box_w - key_len) // 2)
+    hdr = Text(lead + RULE_GLYPH * side, style='frame.hud', no_wrap=True, overflow='ellipsis')
+    for text, sty in key_parts:
+        hdr.append(text, style=sty)
+    tail = max(0, box_w - side - key_len)
     if tail:
         hdr.append(RULE_GLYPH * tail, style='frame.hud')
 
@@ -255,11 +261,11 @@ def allocation_lines(plan: Plan, width: int, headline: str = '') -> list[Text]:
         cap_tag = plan.mode + ' TIER'
         cap_sty = 'node.sim'
     tag_w = max(len(status_txt), len(cap_tag)) + 2
-    bar_room = max(8, room - 3 - lbl_w - 2 - tag_w)
+    bar_room = max(8, box_w - lbl_w - 2 - tag_w)
 
     # Line 2: Host Renode core capacity in the unified Braille meter.
     cap_row = Text(no_wrap=True, overflow='ellipsis')
-    cap_row.append('   ' + 'HOST CAP'.ljust(lbl_w) + '  ', style='label')
+    cap_row.append(lead + 'HOST CAP'.ljust(lbl_w) + '  ', style='label')
     if plan.mode == 'EMU' and plan.has_renode and plan.free > 0:
         used = min(plan.emu, plan.free)
         idle = max(0, plan.free - used)
@@ -276,7 +282,7 @@ def allocation_lines(plan: Plan, width: int, headline: str = '') -> list[Text]:
     # Line 3: Selected page's board array in the exact same Braille meter scale.
     short = (headline or plan.name or 'PAGE').split()[0][:lbl_w].upper()
     page_row = Text(no_wrap=True, overflow='ellipsis')
-    page_row.append('   ' + short.ljust(lbl_w) + '  ', style='name')
+    page_row.append(lead + short.ljust(lbl_w) + '  ', style='name')
     if plan.total == 0:
         pbar = Text(IDLE_GLYPH, style='label')
     else:

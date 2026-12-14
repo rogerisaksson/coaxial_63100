@@ -86,12 +86,14 @@ def spun(at, now):
     """Entry `at`'s spinner at `now` (time.monotonic)."""
     return SPIN[(int(now * SPIN_HZ) + at) % len(SPIN)]
 
-def roster(picked, port=PORT, simulated=False, inner_w=80, inner_h=30):
-    """The access list, each row wearing its planned node LED rack and the matrix footer when tall enough."""
-    # Every row is one line, picked or not: a framed highlight changed the
-    # list's height and the page jumped on each keypress.
+#: Page names that open a new visual section in the front-page access directory.
+_SECTION_BREAKS = frozenset(('humanoid', 'chat'))
+
+
+def _roster_rows(picked, port=PORT, simulated=False, now=None):
+    """Build the compact sectioned menu rows (`list[Text]`) and the active page's `Plan`."""
     lines, wide = [Text('')], max(18, *(len(name) + 1 for _key, name, _what in LISTED))
-    now = time.monotonic()
+    now = time.monotonic() if now is None else now
     if _PICK_STATE['at'] == -1:
         _PICK_STATE['at'], _PICK_STATE['t'] = picked, now - 1.0
     elif _PICK_STATE['at'] != picked:
@@ -104,11 +106,13 @@ def roster(picked, port=PORT, simulated=False, inner_w=80, inner_h=30):
     board = menu_link.BROKER['board']
     active_plan = None
     for i, (key, name, what) in enumerate(LISTED):
+        page_name = PAGE_NAMES[i] if i < len(PAGE_NAMES) else ''
+        if page_name in _SECTION_BREAKS:
+            lines.append(Text(''))
         kana_raw = pages[name][0] if name in pages else ''
         kana = hud_locale.pad_cells(kana_raw, 12)
         busy = _compiling(i, now)
         beam_d = scan_row - i
-        page_name = PAGE_NAMES[i] if i < len(PAGE_NAMES) else ''
         plan = menu_nodes.plan_of(page_name, port, simulated, board=board, free=free, has_renode=has_renode)
         if i == picked:
             active_plan = plan
@@ -133,23 +137,32 @@ def roster(picked, port=PORT, simulated=False, inner_w=80, inner_h=30):
         # list's height and the page scrolled.
         row.no_wrap, row.overflow = True, 'ellipsis'
         lines.append(row)
-        if i + 1 < len(LISTED):
-            lines.append(Text(''))
-    extra = inner_h - len(lines)
+    return lines, active_plan, now
+
+
+def roster(picked, port=PORT, simulated=False, inner_w=80, inner_h=30):
+    """The access list, each row wearing its unified Braille node meter."""
+    lines, _active_plan, _now = _roster_rows(picked, port, simulated)
+    return Group(*lines)
+
+
+def _left_body(picked, port, simulated, list_w, list_h):
+    """Centred menu directory, unified Braille node matrix, and bold 3D hardware topology viewport."""
+    rows, active_plan, now = _roster_rows(picked, port, simulated)
+    parts: list = [Align.center(Group(*rows))]
+    extra = list_h - len(rows)
     if active_plan is not None and extra >= 4:
         headline = LISTED[picked][1]
-        if extra >= 10:
-            lines.append(Text(''))
-        if extra >= 9:
-            lines.extend(menu_nodes.allocation_lines(active_plan, inner_w, headline=headline))
-            lines.extend(menu_diagram.diagram_lines(active_plan, inner_w, now=now))
-        elif extra >= 5:
-            lines.append(Text(''))
-            lines.extend(menu_nodes.allocation_lines(active_plan, inner_w, headline=headline))
-            lines.append(menu_diagram.compact_line(active_plan, inner_w, now=now))
-        else:
-            lines.extend(menu_nodes.allocation_lines(active_plan, inner_w, headline=headline))
-    return Group(*lines)
+        parts.append(Text(''))
+        parts.extend(menu_nodes.allocation_lines(active_plan, list_w, headline=headline))
+        rem = extra - 4
+        if rem >= 9:
+            parts.append(Text(''))
+            parts.extend(menu_diagram.diagram_lines(active_plan, list_w, now=now, height=rem - 1))
+        elif rem >= 2:
+            parts.append(Text(''))
+            parts.append(menu_diagram.compact_line(active_plan, list_w, now=now))
+    return Group(*parts)
 
 
 def asking(sub):
@@ -203,7 +216,8 @@ def compose(port, picked, view, size=None, who=None, rate='', simulated=False):
     picked_name = PAGE_NAMES[picked] if 0 <= picked < len(PAGE_NAMES) else None
     body = Laid()
     body.split_row(
-        Laid(Panel(Chrome(asking(who) if who is not None else roster(picked, port, simulated, list_w, list_h),
+        Laid(Panel(Chrome(Align.center(asking(who)) if who is not None
+                            else _left_body(picked, port, simulated, list_w, list_h),
                             'COAXIAL 63100', lock=False),
                      box=box.ROUNDED,
                      title=Text(' MAIN TERMINAL ACCESS ', style='name'),
