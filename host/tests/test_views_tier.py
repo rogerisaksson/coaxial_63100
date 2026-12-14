@@ -203,13 +203,13 @@ def test_the_front_page_node_plan_and_graphics(report):
 
 
 def test_the_signal_path_diagram_and_threadripper_full_emu(report):
-    """Centred 3D Braille topology showcase (`terminal.menu_diagram`, `terminal.menu_scene3d`) stays on
-    the single-cell fast path for every device and tier, and a 32-core Threadripper runs full 20/20 EMU."""
+    """Centred symbolic schematic (`terminal.menu_diagram`) inside its dedicated topology panel stays
+    on the single-cell fast path for every device and tier, and a 32-core Threadripper runs full 20/20 EMU."""
     from machine.process import placed
-    from terminal import boards, menu_diagram, menu_nodes
+    from terminal import boards, menu, menu_diagram, menu_nodes
     from terminal.ui.marquee import HAS_WIDE
 
-    # Every 3D device silhouette and tier stays strictly single-cell (`HAS_WIDE is None`) with Braille dots.
+    # Every device silhouette and tier mode stays strictly single-cell (`HAS_WIDE is None`) and 6 rows tall.
     cases = (
         ('humanoid', 'emulator://', 29, 'emulated'),
         ('humanoid', 'emulator://', 5, 'emulated'),
@@ -224,28 +224,28 @@ def test_the_signal_path_diagram_and_threadripper_full_emu(report):
         ('atlas', 'emulator://', 5, 'emulated'),
     )
     fast_ok = True
-    has_braille = True
     for name, port, free, board in cases:
         plan = menu_nodes.plan_of(name, port, board=board, free=free, has_renode=True)
-        for width, height in ((126, 15), (84, 13), (58, 10)):
-            rows = menu_diagram.diagram_lines(plan, width, now=1.25, height=height)
-            if len(rows) != height or any(HAS_WIDE(r.plain) is not None for r in rows):
+        for width in (88, 58):
+            rows = menu_diagram.diagram_lines(plan, width, now=1.25)
+            rows_nh = menu_diagram.diagram_lines(plan, width, now=1.25, include_header=False)
+            if len(rows) != 6 or len(rows_nh) != 5 or any(HAS_WIDE(r.plain) is not None for r in rows):
                 fast_ok = False
-            if not any(0x2801 <= ord(ch) <= 0x28FF for r in rows for ch in r.plain):
-                has_braille = False
         if HAS_WIDE(menu_diagram.compact_line(plan, 58, now=1.25).plain) is not None:
             fast_ok = False
     hum_tr = menu_nodes.plan_of('humanoid', 'emulator://', free=21, has_renode=True)
     hum_desk = menu_nodes.plan_of('humanoid', 'emulator://', free=5, has_renode=True)
-    tr_rows = menu_diagram.diagram_lines(hum_tr, 120, now=0.0, height=15)
-    desk_rows = menu_diagram.diagram_lines(hum_desk, 120, now=0.0, height=15)
-    tr_styles = {s.style for r in tr_rows[1:-1] for s in r.spans}
-    desk_styles = {s.style for r in desk_rows[1:-1] for s in r.spans}
-    tr_all_emu = ('RENODE ARM M7' in tr_rows[0].plain and 'node.emu' in tr_styles and 'node.sim' not in tr_styles)
-    desk_hybrid = ('HYBRID BUS' in desk_rows[0].plain and 'node.emu' in desk_styles and 'node.sim' in desk_styles)
-    report.check('3D Braille topology stays single-cell fast-path across all devices and colours limbs by tier',
-                 fast_ok and has_braille and tr_all_emu and desk_hybrid,
-                 (fast_ok, has_braille, tr_all_emu, desk_hybrid, tr_rows[0].plain, desk_rows[0].plain))
+    tr_rows = menu_diagram.diagram_lines(hum_tr, 88, now=0.0)
+    desk_rows = menu_diagram.diagram_lines(hum_desk, 88, now=0.0)
+    tr_all_emu = ('RENODE ARM M7' in tr_rows[0].plain and 'node.sim' not in [s.style for s in tr_rows[4].spans])
+    desk_hybrid = ('HYBRID BUS' in desk_rows[0].plain
+                   and 'node.emu' in [s.style for s in desk_rows[4].spans]
+                   and 'node.sim' in [s.style for s in desk_rows[4].spans])
+    panel = menu._topology_panel(hum_tr, 'HUMANOID', 88, 14, 0.0)
+    panel_ok = panel.title is not None and 'NODE TOPOLOGY' in str(panel.title)
+    report.check('signal-path schematic stays single-cell fast-path in its dedicated panel and colours limbs by tier',
+                 fast_ok and tr_all_emu and desk_hybrid and panel_ok,
+                 (fast_ok, tr_all_emu, desk_hybrid, panel_ok, tr_rows[0].plain, desk_rows[0].plain))
 
     # 32-core Threadripper (both 4x8 CCD and 8x4 CCX) with body LLC + UI core + Ahead core leaves >=20 free cores.
     tr_full = []

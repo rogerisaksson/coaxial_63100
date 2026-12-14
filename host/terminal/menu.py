@@ -142,26 +142,23 @@ def roster(picked, port=PORT, simulated=False, inner_w=80, inner_h=30):
     return Group(*lines)
 
 
-def _left_body(picked, port, simulated, list_w, list_h):
-    """Classic left-aligned menu directory above the centred Braille node matrix and 3D topology panel."""
-    rows, active_plan, now = _roster_rows(picked, port, simulated)
-    parts: list = list(rows)
-    extra = list_h - len(rows)
-    if active_plan is not None and extra >= 4:
-        headline = LISTED[picked][1]
-        if extra >= 12:
-            parts.append(Text(''))
-            extra -= 1
-        parts.extend(menu_nodes.allocation_lines(active_plan, list_w, headline=headline))
-        rem = extra - 3
-        if rem >= 7:
-            if rem >= 11:
-                parts.append(Text(''))
-                rem -= 1
-            parts.extend(menu_diagram.diagram_lines(active_plan, list_w, now=now, height=rem))
-        elif rem >= 1:
-            parts.append(menu_diagram.compact_line(active_plan, list_w, now=now))
-    return Group(*parts)
+def _topology_panel(plan, headline, inner_w, panel_h, now):
+    """Dedicated rounded panel centring the unified Braille node matrix and symbolic signal path."""
+    inner_h = max(3, panel_h - 2)
+    lines: list[Text] = list(menu_nodes.allocation_lines(plan, inner_w, headline=headline))
+    if inner_h >= 11:
+        lines.append(Text(''))
+        lines.extend(menu_diagram.diagram_lines(plan, inner_w, now=now, include_header=True))
+    elif inner_h >= 9:
+        lines.extend(menu_diagram.diagram_lines(plan, inner_w, now=now, include_header=True))
+    elif inner_h >= 8:
+        lines.extend(menu_diagram.diagram_lines(plan, inner_w, now=now, include_header=False))
+    elif inner_h >= 5:
+        lines.append(Text(''))
+        lines.append(menu_diagram.compact_line(plan, inner_w, now=now))
+    return Panel(Align.center(Group(*lines), vertical='middle'),
+                 box=box.ROUNDED, title=Text(' NODE TOPOLOGY ', style='name'),
+                 title_align='left', border_style='frame.hud', padding=(0, 1), expand=True)
 
 
 def asking(sub):
@@ -209,20 +206,25 @@ def compose(port, picked, view, size=None, who=None, rate='', simulated=False):
                          padding=(0, 1), expand=True), name='readout',
                    size=below))
     full_w = size.width if size else 100
-    full_h = size.height if size else 24
     list_w = max(24, full_w - (wide if shown else RAIL) - 4)
-    list_h = max(8, full_h - 6)
     picked_name = PAGE_NAMES[picked] if 0 <= picked < len(PAGE_NAMES) else None
+    rows, active_plan, now_m = _roster_rows(picked, port, simulated)
+    menu_panel = Panel(Chrome(asking(who) if who is not None else Group(*rows), 'COAXIAL 63100', lock=False),
+                       box=box.ROUNDED, title=Text(' MAIN TERMINAL ACCESS ', style='name'),
+                       title_align='left', border_style='frame.hud', padding=(0, 1), expand=True)
+    menu_min = len(rows) + 2
+    if active_plan is not None and tall >= menu_min + 5:
+        topo_h = min(below, tall - menu_min)
+        left_col = Laid()
+        left_col.split_column(
+            Laid(menu_panel, name='access'),
+            Laid(_topology_panel(active_plan, LISTED[picked][1], list_w, topo_h, now_m),
+                 name='topology', size=topo_h))
+    else:
+        left_col = menu_panel
     body = Laid()
     body.split_row(
-        Laid(Panel(Chrome(asking(who) if who is not None
-                            else _left_body(picked, port, simulated, list_w, list_h),
-                            'COAXIAL 63100', lock=False),
-                     box=box.ROUNDED,
-                     title=Text(' MAIN TERMINAL ACCESS ', style='name'),
-                     title_align='left', border_style='frame.hud',
-                     padding=(0, 1), expand=True),
-               name='list'),
+        Laid(left_col, name='list'),
         Laid(column if shown else rail(), name='board', size=wide if shown else RAIL))
 
     now_f = time.monotonic()
