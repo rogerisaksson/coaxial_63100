@@ -107,9 +107,9 @@ def asking(sub, entries, sub_map):
 
 
 def readout_rows(tall):
-    """Rows of the right column the readout takes, frame included: a third of the body, never under
-    a status row and five lines, never over seventeen lines - the model keeps the rest."""
-    return max(8, min(17, tall // 3 + 2))
+    """Rows of the right column the readout takes, frame included: leaves generous room for the
+    bottom topology panel (18 rows on 150x44, 20 rows on 180x54) while keeping the turntable tall."""
+    return max(8, min(20, (tall * 9) // 20))
 
 
 def typed_choice(line, entries, sub_map):

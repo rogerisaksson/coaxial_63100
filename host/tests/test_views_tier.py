@@ -209,7 +209,7 @@ def test_the_signal_path_diagram_and_threadripper_full_emu(report):
     from terminal import boards, menu, menu_diagram, menu_nodes, menu_thumbs
     from terminal.ui.marquee import HAS_WIDE
 
-    # Every device fallback and tier mode stays strictly single-cell (`HAS_WIDE is None`) and 6/5 rows tall at art_h=4.
+    # Every device fallback and tier mode stays strictly single-cell (`HAS_WIDE is None`) at default art_h=9 and 4.
     cases = (
         ('humanoid', 'emulator://', 29, 'emulated'),
         ('humanoid', 'emulator://', 5, 'emulated'),
@@ -226,37 +226,50 @@ def test_the_signal_path_diagram_and_threadripper_full_emu(report):
     fast_ok = True
     for name, port, free, board in cases:
         plan = menu_nodes.plan_of(name, port, board=board, free=free, has_renode=True)
-        for width in (88, 58):
-            rows = menu_diagram.diagram_lines(plan, width, now=1.25, allow_3d=False)
-            rows_nh = menu_diagram.diagram_lines(plan, width, now=1.25, include_header=False, allow_3d=False)
-            if len(rows) != 6 or len(rows_nh) != 5 or any(HAS_WIDE(r.plain) is not None for r in rows):
+        for width in (92, 58):
+            rows = menu_diagram.diagram_lines(plan, width, now=1.25, art_h=9, allow_3d=False)
+            rows_nh = menu_diagram.diagram_lines(plan, width, now=1.25, include_header=False, art_h=4, allow_3d=False)
+            if len(rows) != 11 or len(rows_nh) != 5 or any(HAS_WIDE(r.plain) is not None for r in rows):
                 fast_ok = False
         if HAS_WIDE(menu_diagram.compact_line(plan, 58, now=1.25).plain) is not None:
             fast_ok = False
 
-    # Miniature 3D Braille renders of all 7 real models fit exact (20x7), carry Braille dots, and stay single-cell.
+    # Miniature 3D Braille renders of all 7 real models fit exact (20x8), carry Braille dots, and stay single-cell.
     thumbs_ok = True
     for kind in ('board', 'quad', 'helicopter', 'ornithopter', 'aerobat', 'humanoid', 'atlas'):
-        frame = menu_thumbs.warm_sync(kind, 20, 7)
+        frame = menu_thumbs.warm_sync(kind, 20, 8)
         dots = sum(1 for row in frame for ch in row.plain if 0x2801 <= ord(ch) <= 0x28FF)
-        if (len(frame) != 7 or any(len(r.plain) != 20 for r in frame)
+        if (len(frame) != 8 or any(len(r.plain) != 20 for r in frame)
                 or any(HAS_WIDE(r.plain) is not None for r in frame) or dots < 8):
             thumbs_ok = False
 
     hum_tr = menu_nodes.plan_of('humanoid', 'emulator://', free=21, has_renode=True)
     hum_desk = menu_nodes.plan_of('humanoid', 'emulator://', free=5, has_renode=True)
-    tr_rows = menu_diagram.diagram_lines(hum_tr, 88, now=0.0, art_h=7, allow_3d=True)
-    desk_rows = menu_diagram.diagram_lines(hum_desk, 88, now=0.0, art_h=7, allow_3d=True)
-    tr_all_emu = (len(tr_rows) == 9 and 'RENODE ARM M7' in tr_rows[0].plain
-                  and 'node.sim' not in [s.style for s in tr_rows[5].spans])
-    desk_hybrid = (len(desk_rows) == 9 and 'HYBRID BUS' in desk_rows[0].plain
-                   and 'node.emu' in [s.style for s in desk_rows[5].spans]
-                   and 'node.sim' in [s.style for s in desk_rows[5].spans])
-    panel = menu._topology_panel(hum_tr, 'HUMANOID', 88, 17, 0.0)
+    quad_emu = menu_nodes.plan_of('quad', 'emulator://', free=5, has_renode=True)
+    sess_hw = menu_nodes.plan_of('session', 'COM4', board=True, free=5, has_renode=True)
+    tr_rows = menu_diagram.diagram_lines(hum_tr, 92, now=0.0, art_h=9, allow_3d=True)
+    desk_rows = menu_diagram.diagram_lines(hum_desk, 92, now=0.0, art_h=9, allow_3d=True)
+    quad_rows = menu_diagram.diagram_lines(quad_emu, 92, now=0.0, art_h=9, allow_3d=True)
+    hw_rows = menu_diagram.diagram_lines(sess_hw, 92, now=0.0, art_h=9, allow_3d=True)
+    tr_txt = '\n'.join(r.plain for r in tr_rows)
+    desk_txt = '\n'.join(r.plain for r in desk_rows)
+    quad_txt = '\n'.join(r.plain for r in quad_rows)
+    hw_txt = '\n'.join(r.plain for r in hw_rows)
+    tr_all_emu = ('HOST NODE' in tr_txt and '5x ARM C-M7' in tr_txt
+                  and all(b in tr_txt for b in ('LA', 'LL', 'RL', 'RA', 'AX'))
+                  and ' SW' not in '\n'.join(r.plain for r in tr_rows[1:10]))
+    desk_hybrid = ('HYBRID RS485' in desk_rows[0].plain and 'LA' in desk_rows[1].plain
+                   and 'RENODE' in desk_rows[1].plain and 'SW' in desk_rows[3].plain
+                   and any(s.style == 'node.emu' for s in desk_rows[1].spans)
+                   and any(s.style == 'node.sim' for s in desk_rows[3].spans))
+    quad_ok = ('4x ARM C-M7' in quad_txt and all(n in quad_txt for n in ('FL', 'FR', 'RR', 'RL')))
+    hw_ok = ('USB-RS485' in hw_txt and 'HW' in hw_txt
+             and any(s.style == 'node.nat' for r in hw_rows for s in r.spans))
+    panel = menu._topology_panel(hum_tr, 'HUMANOID', 92, 20, 0.0)
     panel_ok = panel.title is not None and 'NODE TOPOLOGY' in str(panel.title)
-    report.check('3D-object signal-path schematic stays single-cell fast-path across all 7 models and colours limbs',
-                 fast_ok and thumbs_ok and tr_all_emu and desk_hybrid and panel_ok,
-                 (fast_ok, thumbs_ok, tr_all_emu, desk_hybrid, panel_ok, tr_rows[0].plain, desk_rows[0].plain))
+    report.check('per-node RS485 fan-out and 3D thumbnails stay single-cell fast-path across RENODE, SW, and HW',
+                 fast_ok and thumbs_ok and tr_all_emu and desk_hybrid and quad_ok and hw_ok and panel_ok,
+                 (fast_ok, thumbs_ok, tr_all_emu, desk_hybrid, quad_ok, hw_ok, panel_ok))
 
     # 32-core Threadripper (both 4x8 CCD and 8x4 CCX) with body LLC + UI core + Ahead core leaves >=20 free cores.
     tr_full = []

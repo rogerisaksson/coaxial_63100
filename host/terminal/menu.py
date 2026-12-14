@@ -87,7 +87,11 @@ def spun(at, now):
     """Entry `at`'s spinner at `now` (time.monotonic)."""
     return SPIN[(int(now * SPIN_HZ) + at) % len(SPIN)]
 
-def _roster_rows(picked, port=PORT, simulated=False, now=None):
+#: Compact menu group separators (after bench tools, humanoid+aircraft, system tools) on shorter terminals.
+_GROUP_GAPS = frozenset((5, 10, 12))
+
+
+def _roster_rows(picked, port=PORT, simulated=False, now=None, compact=False):
     """Build the classic left-aligned menu rows (`list[Text]`) and the active page's `Plan`."""
     lines, wide = [Text('')], max(18, *(len(name) + 1 for _key, name, _what in LISTED))
     now = time.monotonic() if now is None else now
@@ -132,7 +136,7 @@ def _roster_rows(picked, port=PORT, simulated=False, now=None):
         # list's height and the page scrolled.
         row.no_wrap, row.overflow = True, 'ellipsis'
         lines.append(row)
-        if i + 1 < len(LISTED):
+        if i + 1 < len(LISTED) and (not compact or i in _GROUP_GAPS):
             lines.append(Text(''))
     return lines, active_plan, now
 
@@ -205,13 +209,14 @@ def compose(port, picked, view, size=None, who=None, rate='', simulated=False):
                          padding=(0, 1), expand=True), name='readout',
                    size=below))
     full_w = size.width if size else 100
-    list_w = max(24, full_w - (wide if shown else RAIL) - 4)
+    list_w = max(24, full_w - (wide if shown else RAIL) - 6)
     picked_name = PAGE_NAMES[picked] if 0 <= picked < len(PAGE_NAMES) else None
-    rows, active_plan, now_m = _roster_rows(picked, port, simulated)
+    compact = tall < 48
+    rows, active_plan, now_m = _roster_rows(picked, port, simulated, compact=compact)
     menu_panel = Panel(Chrome(asking(who) if who is not None else Group(*rows), 'COAXIAL 63100', lock=False),
                        box=box.ROUNDED, title=Text(' MAIN TERMINAL ACCESS ', style='name'),
                        title_align='left', border_style='frame.hud', padding=(0, 1), expand=True)
-    menu_min = len(rows) + 2
+    menu_min = len(rows) + (4 if compact else 2)
     if active_plan is not None and tall >= menu_min + 5:
         topo_h = min(below, tall - menu_min)
         left_col = Laid()
@@ -361,8 +366,10 @@ def _warm_initial_thumb(page, picked):
     sz = page.size
     tall_w = max(8, sz.height - 4)
     wide_w = min(BOX, max(26, sz.width // 2))
-    list_w = max(24, sz.width - (wide_w if bindings.UX['column'] else RAIL) - 4)
-    topo_h = min(readout_rows(tall_w), max(0, tall_w - (len(LISTED) * 2 + 2)))
+    list_w = max(24, sz.width - (wide_w if bindings.UX['column'] else RAIL) - 6)
+    compact = tall_w < 48
+    menu_min = (len(LISTED) + len(_GROUP_GAPS) + 5) if compact else (len(LISTED) * 2 + 2)
+    topo_h = min(readout_rows(tall_w), max(0, tall_w - menu_min))
     if topo_h >= 5:
         p0 = PAGE_NAMES[picked] if 0 <= picked < len(PAGE_NAMES) else ''
         menu_diagram.warm_for(p0, 0 if p0 in menu_nodes.NO_BOARD_PAGES else 1, list_w, max(3, topo_h - 2))
