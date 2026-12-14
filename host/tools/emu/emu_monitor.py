@@ -93,13 +93,14 @@ def limb_script(limb):
     board = [line for line in lines if not line.startswith('include ')]
     out = (['$elf=@%s' % limb.elf.replace(os.sep, '/')]
            + [line for line in lines if line.startswith('include ')])
-    for unit, port in enumerate(limb.consoles, 1):
-        flags = FLAG_TERMINATE if unit == limb.nodes else 0
+    for node, port in enumerate(limb.consoles, 1):
+        unit = limb.first + node - 1
+        flags = FLAG_TERMINATE if node == limb.nodes else 0
         vtor = '0x%08X' % (BOOT_VTOR if limb.boot else IMAGE_VTOR)
-        out += [line.replace('$name', '"node%d"' % unit).replace('$port', str(port))
-                .replace('$console', '"node%d-console"' % unit).replace('$vtor', vtor)
+        out += [line.replace('$name', '"node%d"' % node).replace('$port', str(port))
+                .replace('$console', '"node%d-console"' % node).replace('$vtor', vtor)
                 for line in board]
-        out += limb.planted(unit - 1) + limb.guarded() + limb.paced()
+        out += limb.planted(node - 1) + limb.guarded() + limb.paced()
         if not limb.boot:
             # As a bootloader leaves it; a node in boot mode is blank, the host assigns it.
             out += ['sysbus WriteDoubleWord 0x%08X 0x%08X' % (HAND_AT, HAND_MAGIC),
@@ -109,8 +110,8 @@ def limb_script(limb):
                 # Each board within the tolerances: the front end's errors drawn from
                 # its UID.
                 '%s NoiseSeed %d' % (worlds.AFE, 0x63100000 | unit)]
-    for unit in range(1, limb.nodes + 1):
-        out += ['mach set "node%d"' % unit, 'sysbus.gpioPortA.transceiverA Bus "limb"']
+    for node in range(1, limb.nodes + 1):
+        out += ['mach set "node%d"' % node, 'sysbus.gpioPortA.transceiverA Bus "limb"']
     out += ['emulation SetGlobalQuantum "%s"' % QUANTUM,
             'mach set "node1"', 'machine LoadPlatformDescription @%s' % LIMB_REPL,
             'sysbus.gpioPortK.adapterBus Bus "limb"']

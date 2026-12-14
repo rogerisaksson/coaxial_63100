@@ -15,6 +15,7 @@ import json
 import math
 import os
 import sys
+import threading
 import tomllib
 
 from coaxial.model.thermal import BOARD_CAL_RISE_K
@@ -114,10 +115,10 @@ def crafted(world) -> dict:
 def library():
     """The world core built for this host, once a process under a name of its own: a Renode
     holding one build's library keeps it locked, and a body's limbs load the one."""
-    if _BUILT:
-        return _BUILT[0]
-    sweep()
-    _BUILT.append(build(find_cc(), SOURCES, INCLUDES, 'world_emu_%d' % os.getpid())[0])
+    with _BUILDING:
+        if not _BUILT:
+            sweep()
+            _BUILT.append(build(find_cc(), SOURCES, INCLUDES, 'world_emu_%d' % os.getpid())[0])
     return _BUILT[0]
 
 
@@ -157,6 +158,9 @@ def _running(pid):
 
 
 _BUILT = []
+#: One build a process: a quad's four Renodes laid side by side (`protocol_emulator.started`) built it four at
+#: once, under one name.
+_BUILDING = threading.Lock()
 
 
 def _decimal(value):

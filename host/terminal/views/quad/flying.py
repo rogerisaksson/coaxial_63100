@@ -202,9 +202,12 @@ def _armed(flown, rigs, models, side_by_side, told):
     outcomes = []
     if side_by_side:
         count, lock, armed = len(rigs), threading.Lock(), [0]
-        # Every board's STO armed, then the bus's pilot once from the SIL (the barrier's action); every board
-        # armed, then all started.
-        piloted = threading.Barrier(count, action=lambda: rigs[0].pilot(PILOT_VOLTS))
+        # Every board's STO armed, then each bus's pilot once from the SIL (the barrier's action) - a board a
+        # Renode, a bus a board; every board armed, then all started.
+        def pilot():
+            for rig in {rig.port: rig for rig in rigs}.values():
+                rig.pilot(PILOT_VOLTS)
+        piloted = threading.Barrier(count, action=pilot)
         start = threading.Barrier(count)
 
         def go():
@@ -247,15 +250,23 @@ class Flight:
         told = told or (lambda _share, _words: None)
         self.flown, self.rotors, self.mirror = flown, [], None
         emu = str(port or '').startswith('emulator://')
-        bus = 'emulator://?nodes=%d' % count if port == 'emulator://' else str(port)
-        self.bus, opened = bus if emu else None, []
+        # Each board a Renode of its own on a core of its own, its unit its rotor's (`first=`), every one laid in
+        # reset and all released at once (`protocol_emulator.started`); a URL told, its limb as it names.
+        # Four boards in one Renode waited on each other every quantum.
+        buses = ((['emulator://?nodes=1&first=%d' % u for u in range(1, count + 1)] if port == 'emulator://'
+                  else [str(port)] * count) if emu else [])
+        self.buses, opened = sorted(set(buses)), []
         try:
             models = ([model for _name, model in craft.DRIVES] if hasattr(craft, 'DRIVES')
                       else (getattr(craft, 'ROTOR', pull.ROTOR),) * count)
             # Shares as a Renode quad's 40.7 s went: 20 to Renode's start, 2 to the buses, 17 to the arming.
-            told(0.02, 'STARTING RENODE: %d STM32H753' % count if emu else '%d STAND-IN BOARDS' % count)
+            told(0.02, 'STARTING %d RENODE: %d STM32H753' % (len(self.buses), count) if emu
+                 else '%d STAND-IN BOARDS' % count)
+            if emu:
+                from tools.emu import protocol_emulator
+                protocol_emulator.started(self.buses)
             for u in range(1, count + 1):
-                opened.append(Coaxial63100(port=bus, unit=u, execution_mode=EMULATED).open()
+                opened.append(Coaxial63100(port=buses[u - 1], unit=u, execution_mode=EMULATED).open()
                               if emu else Coaxial63100(execution_mode=SIMULATED).open())
                 told(0.50 + 0.06 * u / count, 'BOARD %d OF %d ON THE BUS' % (u, count))
             self.rotors, failed = _armed(flown, opened, models, emu,
@@ -335,9 +346,10 @@ class Flight:
                         rig.gates.off()
                     rig.close()
             told(0.05 + 0.9 * k / n, 'BOARD %d OF %d: DRIVE OFF, GATES OFF, CLOSED' % (k, n))
-        if self.bus is not None:
+        if self.buses:
             from tools.emu import protocol_emulator
-            protocol_emulator.release(self.bus)
+            for bus in self.buses:
+                protocol_emulator.release(bus)
 
 
 def run(commands, states, shown, craft, flown, count, setup=None, port=None):

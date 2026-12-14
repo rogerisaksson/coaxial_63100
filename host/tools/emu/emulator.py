@@ -295,14 +295,17 @@ class Limb(Emulator):
 
     def __init__(self, nodes, elf=ELF, log=None, monitor=None, world=None,
                  mips: int | None = FAITHFUL_MIPS,
-                 baud=None, boot=False, idle_mips: int | None = IDLE_MIPS, mpu=False):
+                 baud=None, boot=False, idle_mips: int | None = IDLE_MIPS, mpu=False, first=1):
         """`baud`: the bus's rate, bits a second - the app starts at the record's, 115 200, the
         bootloader (`boot`, each node blank until the host loads it) at BOOT_BAUD."""
         super().__init__(elf, log=log, monitor=monitor, world=world, mips=mips, boot=boot,
                          idle_mips=idle_mips, mpu=mpu)
         self.baud = baud or (BOOT_BAUD if boot else None)
         self.nodes = nodes
-        self.units = () if boot else tuple(range(1, nodes + 1))
+        #: The unit its first node answers as, the rest after it: a craft's board a Renode of its own is unit
+        #: `first` alone (`protocol_emulator`, `first=`).
+        self.first = first
+        self.units = () if boot else tuple(range(first, first + nodes))
         self.consoles = [free_port() for _ in range(nodes)]
 
     def script(self):
@@ -320,8 +323,9 @@ class Limb(Emulator):
         self._on_machines(range(1, self.nodes + 1), text)
 
     def _on_unit(self, unit, text):
-        """Monitor commands, `;` between them, on `unit`'s machine, node1 the machine after."""
-        self._on_machines((unit,), text)
+        """Monitor commands, `;` between them, on `unit`'s machine (node `unit - first + 1`), node1 the machine
+        after."""
+        self._on_machines((unit - self.first + 1,), text)
 
     def _on_machines(self, units, text):
         """`text`'s commands, `;` between them, on each of `units`' machines, node1 the machine after: the

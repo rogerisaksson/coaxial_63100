@@ -73,8 +73,8 @@ def watch_broker(stop=None):
 
 def watch_link(port, stop=None):
     """Whether a board answers anywhere, on its own slow clock; where none does, whether the
-    pages open the emulator (coaxial.comm.session.emulator_here). A board on an emulated URL is
-    this process's own and never goes: asked once. Asked on, its session shared the line with
+    pages open the emulator (coaxial.comm.session.emulator_here). An emulated URL is asked nothing:
+    its boards are the pages' own. Asked on, its session shared the line with
     the page's - a hand-off into binary between a page's request and its reply - and the
     attitude page stood still 5 s at a time."""
     from coaxial.comm.session import board_answers, emulator_here, url_kind
@@ -95,8 +95,12 @@ def watch_link(port, stop=None):
                     compiling.done('board')
             if stop is not None and stop.is_set():
                 return
+        # An emulated URL's boards are the pages' own, laid as a page opens and stopped as it ends: the front
+        # page asks none of them - asked, it started a Renode of its own that stood beside every page and was
+        # left on the front page after them till the terminal ended. The front page's readout the stand-in's.
+        emulated = url_kind(str(port)) == 'emulator'
         try:
-            answered = board_answers(port)
+            answered = False if emulated else board_answers(port)
         except LINK_FAULTS:
             answered = False
         board = answered or ('emulated' if emulator_here() else False)
@@ -107,9 +111,9 @@ def watch_link(port, stop=None):
         # The readout follows the link: the board's own identity once one
         # answers, the stand-in's until then, and again if it moves.
         known = BROKER.get('identity')
-        if known is None or known['real'] != bool(board):
-            learn(port, not board, stop)
-        if url_kind(str(port)) == 'emulator':
+        if known is None or known['real'] != bool(board and not emulated):
+            learn(port, not board or emulated, stop)
+        if emulated:
             return
         if stop is not None:
             if stop.wait(PROBE_EVERY):

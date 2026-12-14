@@ -2,6 +2,7 @@
 
     Coaxial63100(port='emulator://').open()                  # one board, its console
     Coaxial63100(port='emulator://?nodes=4', unit=3).open()  # a limb: the bus, a unit on it
+    Coaxial63100(port='emulator://?nodes=1&first=3', unit=3).open()  # unit 3, a Renode of its own
     Coaxial63100(port='emulator://?world=quad&nodes=4').open()  # on the quad's rotors
     Coaxial63100(port='emulator://?mips=475').open()         # the part's speed throughout
     Coaxial63100(port='emulator://?mpu=1').open()            # the image's MPU on, a 7th the speed
@@ -80,6 +81,16 @@ def running(url):
         return key in _RUNNING
 
 
+def release_all():
+    """Every emulator this process runs stopped: a page's, as the page ends (`terminal.loader.run_page`) - a board
+    page's Renode outlived the page, on the front page till the terminal ended."""
+    with _RUNNING_LOCK:
+        running = list(_RUNNING.values())
+        _RUNNING.clear()
+    for emu in running:
+        emu.stop()
+
+
 def release(url):
     """The URL's emulator stopped, if one runs."""
     with _RUNNING_LOCK:
@@ -100,7 +111,9 @@ def _made(url):
     pace = {'mips': fixed or FAITHFUL_MIPS, 'idle_mips': None if fixed else IDLE_MIPS}
     baud = int(query['baud'][0]) if 'baud' in query else None
     boot = query.get('boot', ['0'])[0] not in ('0', '')
-    return (Limb(nodes, world=world, baud=baud, boot=boot, mpu=_mpu(query), **pace) if nodes
+    # The unit the limb's first node answers as: a craft's board a Renode of its own, its own unit.
+    first = int(query.get('first', ['1'])[0])
+    return (Limb(nodes, world=world, baud=baud, boot=boot, mpu=_mpu(query), first=first, **pace) if nodes
             else Emulator(world=world, boot=boot, mpu=_mpu(query), **pace))
 
 
@@ -123,10 +136,12 @@ def started(urls):
     till each answers: their parts from one instant, not each as its own Renode came up. Those running already
     left as they run; one that would not come up stops the rest it laid and is raised."""
     from concurrent.futures import ThreadPoolExecutor
+    from tools.emu import world as worlds
     with _RUNNING_LOCK:
         made = {url: _made(url) for url in dict.fromkeys(urls) if url not in _RUNNING}
         if not made:
             return [_RUNNING[url] for url in urls]
+        worlds.library()   # the world core built once before they lay, as a body's limbs (`Body.start`)
         try:
             with ThreadPoolExecutor(max_workers=len(made)) as pool:
                 for future in [pool.submit(emu.laid) for emu in made.values()]:
