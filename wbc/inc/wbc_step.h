@@ -14,13 +14,13 @@
 #define WBC_STEP_N 48
 #define WBC_STEP_D 32
 #define WBC_STEP_C 12
-#define WBC_STEP_U (WBC_STEP_D + 3 * WBC_STEP_C)
-#define WBC_STEP_R (2 * WBC_STEP_U + 2 * WBC_STEP_D + (WBC_STEP_D - 12) + 21)
+#define WBC_STEP_U (WBC_STEP_D + (3 * WBC_STEP_C))
+#define WBC_STEP_R ((2 * WBC_STEP_U) + (2 * WBC_STEP_D) + (WBC_STEP_D - 12) + 21)
 /** The workspace's doubles: the upright step's, and the closed chains' QP's (wbc_chain_qp.c) with its maps and rows. */
-#define WBC_STEP_WORK (8 * WBC_STEP_N * WBC_STEP_U + 14 * WBC_STEP_U * WBC_STEP_U + 2 * WBC_STEP_R * WBC_STEP_U \
-                       + WBC_STEP_U * WBC_STEP_C + 2 * WBC_STEP_C + 2 * WBC_STEP_D * WBC_STEP_U + 2 * WBC_STEP_U    \
-                       + 3 * WBC_STEP_D + WBC_STEP_N + WBC_QP_WORK(WBC_STEP_U, WBC_QP_M)                             \
-                       + 24 * WBC_STEP_U * WBC_STEP_U + 3 * WBC_QP_M * WBC_STEP_U)
+#define WBC_STEP_WORK ((8 * WBC_STEP_N * WBC_STEP_U) + (14 * WBC_STEP_U * WBC_STEP_U) + (2 * WBC_STEP_R * WBC_STEP_U)    \
+                       + (WBC_STEP_U * WBC_STEP_C) + (2 * WBC_STEP_C) + (2 * WBC_STEP_D * WBC_STEP_U) + (2 * WBC_STEP_U) \
+                       + (3 * WBC_STEP_D) + WBC_STEP_N + WBC_QP_WORK(WBC_STEP_U, WBC_QP_M)                               \
+                       + (24 * WBC_STEP_U * WBC_STEP_U) + (3 * WBC_QP_M * WBC_STEP_U))
 
 /** The step: the robot's body and machine.stack.wrench's constants laid once; what is sensed of the
     robot (machine.stack.wbc.sense) and what is asked (machine.stack.wbc.step's ask) pointed at or
@@ -35,82 +35,206 @@ typedef struct
      passive and the active, the parallel pairs; the master insert's buffers (machine.stack.wbc.Body's
      buffers): each one's driven joint, stop rad and side, 1 a low end; their width rad,
      stiffness 1/s^2, damping 1/s and reach s */
-  int           n, nd, nu0, nupper, nheld, npass, nact, npairs, nbuffers;
-  int           act[WBC_STEP_D], legs[2][6], knees[2], upper[WBC_STEP_D];
-  int           held[WBC_STEP_N], passive[WBC_STEP_N], active[WBC_STEP_N], pairs[WBC_STEP_D][2];
-  int           rounds, rounds_pad, buffer_at[2 * WBC_STEP_D]; /**< a stride's faces' rounds; padded explicit */
-  int           sides[WBC_STEP_D], carpal; /**< each upper drive's side (machine.stack.wrench.SIDES); the robot's hands' first patch
+  int           n;
+  int           nd;
+  int           nu0;
+  int           nupper;
+  int           nheld;
+  int           npass;
+  int           nact;
+  int           npairs;
+  int           nbuffers;
+  int           act[WBC_STEP_D];
+  int           legs[2][6];
+  int           knees[2];
+  int           upper[WBC_STEP_D];
+  int           held[WBC_STEP_N];
+  int           passive[WBC_STEP_N];
+  int           active[WBC_STEP_N];
+  int           pairs[WBC_STEP_D][2];
+  int           rounds;            /**< a stride's faces' rounds; padded explicit */
+  int           rounds_pad;
+  int           buffer_at[2 * WBC_STEP_D];
+  int           sides[WBC_STEP_D]; /**< each upper drive's side (machine.stack.wrench.SIDES); the robot's hands' first patch
                                                 (machine.senses.borne.CARPAL), a side's CARPAL on */
-  double        buffer_stop[2 * WBC_STEP_D], buffer_side[2 * WBC_STEP_D], buffer[4];
-  double        mass, moment[WBC_STEP_U], room[2], arms[WBC_STEP_D], yaw_m, damp2;
-  double        w_com, w_turn, w_swing, w_knee, w_posture, w_height, w_moment, w_fold, w_stop, w_part, w_air;
-  double        w_pin, w_keep, w_still, grow_n, ridge, contact_k, height_band, held_k, momentum_k, mu, g, slide_m_s;
-  double        posture_kd[2], swing_kd[2], turn_kd[2];
+  int           carpal;
+  double        buffer_stop[2 * WBC_STEP_D];
+  double        buffer_side[2 * WBC_STEP_D];
+  double        buffer[4];
+  double        mass;
+  double        moment[WBC_STEP_U];
+  double        room[2];
+  double        arms[WBC_STEP_D];
+  double        yaw_m;
+  double        damp2;
+  double        w_com;
+  double        w_turn;
+  double        w_swing;
+  double        w_knee;
+  double        w_posture;
+  double        w_height;
+  double        w_moment;
+  double        w_fold;
+  double        w_stop;
+  double        w_part;
+  double        w_air;
+  double        w_pin;
+  double        w_keep;
+  double        w_still;
+  double        grow_n;
+  double        ridge;
+  double        contact_k;
+  double        height_band;
+  double        held_k;
+  double        momentum_k;
+  double        mu;
+  double        g;
+  double        slide_m_s;
+  double        posture_kd[2];
+  double        swing_kd[2];
+  double        turn_kd[2];
   double        hand_kd[2]; /**< a fist's pulled to a point, kp 1/s^2 and kd 1/s (machine.stack.wbc.HAND_KD) */
   double        w_hand;     /**< the hands' rows' weight (machine.stack.wrench.W_HAND) */
   wbc_blas_t    blas;
   /* sensed: M, h, v, q (driven), com, k; each foot's R, quat, J6 (6, n), dJv, sole; the pelvis's
      and the trunk's quat, Jr (3, n), dJr, w; each hand's fist's J (3, n), J' v, point and velocity, the
      robot's left first; each contact's J (3, n), p, dJv, f */
-  const double *M, *h, *v, *q, *com, *k;
-  const double *R[2], *quat[2], *J6[2], *dJv[2], *sole[2];
-  const double *tquat[2], *Jr[2], *dJr[2], *tw[2];
+  const double *M;
+  const double *h;
+  const double *v;
+  const double *q;
+  const double *com;
+  const double *k;
+  const double *R[2];
+  const double *quat[2];
+  const double *J6[2];
+  const double *dJv[2];
+  const double *sole[2];
+  const double *tquat[2];
+  const double *Jr[2];
+  const double *dJr[2];
+  const double *tw[2];
   const double *hJ[2];
   const double *hdJv[2];
   const double *hp[2];
   const double *hv[2];
   int           nc;
-  const double *cJ[WBC_STEP_C], *cp[WBC_STEP_C], *cdJv[WBC_STEP_C], *cf[WBC_STEP_C];
+  const double *cJ[WBC_STEP_C];
+  const double *cp[WBC_STEP_C];
+  const double *cdJv[WBC_STEP_C];
+  const double *cf[WBC_STEP_C];
   int           cpatch[WBC_STEP_C]; /**< each contact's patch, the segments one surface bears (machine.senses.borne) */
   /* asked */
-  int           stance[2], nturns, kdot_given, swing[2], fold[2], wep, let_go[2];
+  int           stance[2];
+  int           nturns;
+  int           kdot_given;
+  int           swing[2];
+  int           fold[2];
+  int           wep;
+  int           let_go[2];
   int           nhands;    /**< the hands pulled to points (machine.stack.wrench's ask['hands']), by side */
   int           hside[2];  /**< each one's side, the robot's left 0 */
   double        hat[2][3]; /**< each one's point, world m */
-  double        com_acc[3], turn[2][4], kdot[3], settle[2][6], edge[2], strides, borne, hold, sat, mus[2], rests[2];
-  double        slide[3], fz_cap, slid_cap, hand_cap; /**< the slide the robot's contacts may take, world m/s; what bears it
+  double        com_acc[3];
+  double        turn[2][4];
+  double        kdot[3];
+  double        settle[2][6];
+  double        edge[2];
+  double        strides;
+  double        borne;
+  double        hold;
+  double        sat;
+  double        mus[2];
+  double        rests[2];
+  double        slide[3]; /**< the slide the robot's contacts may take, world m/s; what bears it
                                                           off its soles' cap, N; a sliding contact's, the slide's
                                                           governor's; each of its hands' contacts' */
+  double        fz_cap;
+  double        slid_cap;
+  double        hand_cap;
   double        residual; /**< the closed chains' step's complementarity residual answered (wbc_chain.c) */
   double        let_cap[2]; /**< each let-go foot's push's cap, N, the robot's left's first (machine.moves.emancipation) */
-  double        let_hold[2], freed[2], open_kp, open_kd; /**< each let-go foot held still, each leg's share free on
+  double        let_hold[2]; /**< each let-go foot held still, each leg's share free on
                                                             its open chain's stiffness and damping (ask['open']) */
-  double        swing_at[2][3], swing_speed[2][3], swing_acc[2][3], swing_quat[2][4];
-  double        fold_knee[2], fold_rate[2], fold_acc[2], knee_rate[2];
-  const double *posture, *derate, *clamp, *wep_nm, *lo, *hi; /* lo, hi: each drive's back-EMF bounds */
+  double        freed[2];
+  double        open_kp;
+  double        open_kd;
+  double        swing_at[2][3];
+  double        swing_speed[2][3];
+  double        swing_acc[2][3];
+  double        swing_quat[2][4];
+  double        fold_knee[2];
+  double        fold_rate[2];
+  double        fold_acc[2];
+  double        knee_rate[2];
+  const double *posture;    /* lo, hi: each drive's back-EMF bounds */
+  const double *derate;
+  const double *clamp;
+  const double *wep_nm;
+  const double *lo;
+  const double *hi;
   /* answered: the drives' torques clipped, every acceleration, each sole's load, its centre of
      pressure where it stands (cop_n of them, none where it bears nothing), each contact's force,
      the share of the ask carried, each drive's load of its clamp, which drives were asked past it */
-  double        tau[WBC_STEP_D], qacc[WBC_STEP_N], bears[2], cop[2][2], forces[WBC_STEP_C][3], scale;
+  double        tau[WBC_STEP_D];
+  double        qacc[WBC_STEP_N];
+  double        bears[2];
+  double        cop[2][2];
+  double        forces[WBC_STEP_C][3];
+  double        scale;
   double        load[WBC_STEP_D];
-  int           cop_n, cop_none[2], over[WBC_STEP_D];
+  int           cop_n;
+  int           cop_none[2];
+  int           over[WBC_STEP_D];
   double        work[WBC_STEP_WORK];
   /* the closed chains' step's regime (wbc_chain.c, closed_chain_qp.lisp), after the workspace so its offset keeps
      numpy's alignment: level 2's damping m and level 1's on x, a contact's softness m/s^2 a N, a sticking contact's
      slip bled 1/s, the robot's sled's friction, a patch held from N, an anchor's friction, a held contact's stick
      rows' weight, the forces regularised toward none rad/s^2 a N */
-  double        chain_lam, chain_task_lam, chain_soft, chain_bleed, chain_mu, chain_hold_n;
-  double        chain_anchor_mu, chain_w_stick, chain_reg, chain_nreg;
+  double        chain_lam;
+  double        chain_task_lam;
+  double        chain_soft;
+  double        chain_bleed;
+  double        chain_mu;
+  double        chain_hold_n;
+  double        chain_anchor_mu;
+  double        chain_w_stick;
+  double        chain_reg;
+  double        chain_nreg;
   int           cbody[WBC_STEP_C]; /**< each contact's body of the robot's own (machine.senses.borne) */
-  double        chain_w_turn, chain_w_swing, chain_w_posture; /**< its tasks' weights */
-  double        chain_turn_kp, chain_turn_kd, chain_posture_kp, chain_posture_kd; /**< its own gains */
-  double        chain_w_twist, chain_twist_kd, chain_vx; /**< the twist told the robot: its weight, its gain 1/s, its speed m/s */
+  double        chain_w_turn;      /**< its tasks' weights */
+  double        chain_w_swing;
+  double        chain_w_posture;
+  double        chain_turn_kp; /**< its own gains */
+  double        chain_turn_kd;
+  double        chain_posture_kp;
+  double        chain_posture_kd;
+  double        chain_w_twist; /**< the twist told the robot: its weight, its gain 1/s, its speed m/s */
+  double        chain_twist_kd;
+  double        chain_vx;
   int           chain_free[2]; /**< the robot's feet told free, its heels stepping in turn (machine.law.somatic) */
   double        cgive[WBC_STEP_C]; /**< each contact's give, m/s^2 a N: what bears it as firm as the robot's skin feels it (borne) */
-  double        hang[2], hang_rate; /**< each let-go leg's share hung off a seat - its knee and ankle as gravity
+  double        hang[2];           /**< each let-go leg's share hung off a seat - its knee and ankle as gravity
                                          swings them -, damped at hang_rate 1/s (machine.moves.cascade) */
+  double        hang_rate;
   const double *cn[WBC_STEP_C]; /**< each contact's normal of what bears it, world (machine.senses.borne._normal) */
-  int           chain_held[2][WBC_QP_M], chain_nheld[2]; /**< the rows each level held last pass, warm for the next */
-  int           chain_let[WBC_STEP_C][3], chain_nlet, chain_let_pad; /**< the contacts (body, patch, ordinal) the plan let
+  int           chain_held[2][WBC_QP_M]; /**< the rows each level held last pass, warm for the next */
+  int           chain_nheld[2];
+  int           chain_let[WBC_STEP_C][3]; /**< the contacts (body, patch, ordinal) the plan let
                                                                         go last pass (wbc_chain_qp.c); padded explicit */
-  double        chain_slide_m_s, chain_w_pin, chain_tilt; /**< the robot's sled's slide past this speed (kinetic), the static
+  int           chain_nlet;
+  int           chain_let_pad;
+  double        chain_slide_m_s;            /**< the robot's sled's slide past this speed (kinetic), the static
                                                              sled's soft pin's weight, a slide's normal along the way
                                                              under this (closed-chain-regime) */
+  double        chain_w_pin;
+  double        chain_tilt;
   double        rows_free[WBC_STEP_GROUPS]; /**< each row group's summed squared weighted residual in the first
                                              answer (machine.stack.wrench.GROUPS) */
-  double        soles_free[2][6], soles[2][6]; /**< each sole's six unknowns - its wrench where it stands, its
+  double        soles_free[2][6];           /**< each sole's six unknowns - its wrench where it stands, its
                                                   acceleration where not - in the first answer, the floor
                                                   unbounded, and in the last (machine.stack.wrench.step) */
+  double        soles[2][6];
   double        lean; /**< the robot's rise's centre of mass task's weight where its rise's gate holds its closed chains, 0 else
                            (machine.stack.chain.leaned, closed-chain-regime's com-weight) */
   double        kt[WBC_STEP_D]; /**< each drive's torque constant, N m/A (machine.stack.wbc.Body's kt) */
@@ -140,8 +264,23 @@ int wbc_chain_tasks(const wbc_step_t *p, double *R, double *r, double *want, dou
     its torques t0 + Tx x + Tz zeta - and the sizes they are laid on. */
 typedef struct
 {
-  int     np, nd, nz, k3, m1;
-  double *p0, *Px, *Pz, *a0, *Ax, *Az, *Rx, *Rz, *rr, *t0, *Tx, *Tz;
+  int     np;
+  int     nd;
+  int     nz;
+  int     k3;
+  int     m1;
+  double *p0;
+  double *Px;
+  double *Pz;
+  double *a0;
+  double *Ax;
+  double *Az;
+  double *Rx;
+  double *Rz;
+  double *rr;
+  double *t0;
+  double *Tx;
+  double *Tz;
 } wbc_maps_t;
 
 /** machine.stack.chain_qp.level1 (wbc_chain_rows.c): into H1, g1, G1 (nu x nu, nu), the laws A (m x nu) and b (m),
@@ -188,13 +327,31 @@ int wbc_step_maps(const wbc_step_t *p, const double *want, double *T, double *E,
     (wbc_qp.c), each call its own; geo and stride as machine.stack.wrench lays them. 0 or 1 raised. */
 typedef struct
 {
-  int           nu, k3, inner; /**< inner: both soles stand, their inner wrench kept least */
-  const double *moment, *part, *up, *lift, *stance, *caps, *slips, *frames[2];
-  const double *about, *sumf; /**< the support's moment about the centre of mass and its force, rows (3, nu) */
-  const double *full, *swung, *spare; /**< inputs for lazy kinetic metric (built when taken needs it) */
-  double       *kinetic, *fm;         /**< kinetic metric (nu x nu) and scratch FM (nu x n) */
+  int           nu; /**< inner: both soles stand, their inner wrench kept least */
+  int           k3;
+  int           inner;
+  const double *moment;
+  const double *part;
+  const double *up;
+  const double *lift;
+  const double *stance;
+  const double *caps;
+  const double *slips;
+  const double *frames[2];
+  const double *about;                /**< the support's moment about the centre of mass and its force, rows (3, nu) */
+  const double *sumf;
+  const double *full;                 /**< inputs for lazy kinetic metric (built when taken needs it) */
+  const double *swung;
+  const double *spare;
+  double       *kinetic;              /**< kinetic metric (nu x nu) and scratch FM (nu x n) */
+  double       *fm;
   int           kin_ready;            /**< 1 once kinetic metric is populated for this step */
-  double        mass, grounded, strides, edges[2], mu[2], give; /**< give: the share of a contact's push the robot's own to plan */
+  double        mass;                 /**< give: the share of a contact's push the robot's own to plan */
+  double        grounded;
+  double        strides;
+  double        edges[2];
+  double        mu[2];
+  double        give;
 } wbc_geo_t;
 
 /** machine.stack.wrench._patch: each contact's four rows (S, 4 a contact, r and r0): its point held still, along its

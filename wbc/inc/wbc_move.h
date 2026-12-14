@@ -53,12 +53,31 @@ enum
     shanks' share past the edge, its soles' share and its knees' fold (deg) seated, the strokes at most. */
 typedef struct
 {
-  int    joint[WBC_BEDEXIT_MOVED], part[WBC_BEDEXIT_MOVED], joints, pushed, stretched, seated, done, spare;
-  double length[WBC_BEDEXIT_PHASES], next[WBC_BEDEXIT_PHASES], trunk[WBC_BEDEXIT_PHASES], holds[WBC_BEDEXIT_PHASES];
-  double goal[WBC_BEDEXIT_PHASES][WBC_BEDEXIT_PARTS], how[WBC_BEDEXIT_PHASES][WBC_BEDEXIT_PARTS];
-  double rate[WBC_BEDEXIT_PHASES][WBC_BEDEXIT_PARTS], over[WBC_BEDEXIT_PHASES][WBC_BEDEXIT_PARTS];
-  double how_over[WBC_BEDEXIT_PHASES][WBC_BEDEXIT_PARTS], rate_over[WBC_BEDEXIT_PHASES][WBC_BEDEXIT_PARTS];
-  double trunk_gain, hip_lo, hip_hi, shin_share, sole_share, knee_seat, strokes;
+  int    joint[WBC_BEDEXIT_MOVED];
+  int    part[WBC_BEDEXIT_MOVED];
+  int    joints;
+  int    pushed;
+  int    stretched;
+  int    seated;
+  int    done;
+  int    spare;
+  double length[WBC_BEDEXIT_PHASES];
+  double next[WBC_BEDEXIT_PHASES];
+  double trunk[WBC_BEDEXIT_PHASES];
+  double holds[WBC_BEDEXIT_PHASES];
+  double goal[WBC_BEDEXIT_PHASES][WBC_BEDEXIT_PARTS];
+  double how[WBC_BEDEXIT_PHASES][WBC_BEDEXIT_PARTS];
+  double rate[WBC_BEDEXIT_PHASES][WBC_BEDEXIT_PARTS];
+  double over[WBC_BEDEXIT_PHASES][WBC_BEDEXIT_PARTS];
+  double how_over[WBC_BEDEXIT_PHASES][WBC_BEDEXIT_PARTS];
+  double rate_over[WBC_BEDEXIT_PHASES][WBC_BEDEXIT_PARTS];
+  double trunk_gain;
+  double hip_lo;
+  double hip_hi;
+  double shin_share;
+  double sole_share;
+  double knee_seat;
+  double strokes;
 } wbc_bedexit_t;
 
 /** The move's `state` from the robot's pose `q_deg` (deg, its joints) at `t` s: its first phase,
@@ -122,15 +141,43 @@ enum
     a turn, a heading's error a whole share (deg), the aim's lead turning (deg), the inner side's least share back. */
 typedef struct
 {
-  int    joint[WBC_SCOOT_MOVED], part[WBC_SCOOT_MOVED], sided[WBC_SCOOT_MOVED], partner[WBC_SCOOT_MOVED];
-  int    order[WBC_SCOOT_STEPS], over[WBC_SCOOT_PHASES];
-  int    sitting, setting_down, reaching, pushing, holding;
+  int    joint[WBC_SCOOT_MOVED];
+  int    part[WBC_SCOOT_MOVED];
+  int    sided[WBC_SCOOT_MOVED];
+  int    partner[WBC_SCOOT_MOVED];
+  int    order[WBC_SCOOT_STEPS];
+  int    over[WBC_SCOOT_PHASES];
+  int    sitting;
+  int    setting_down;
+  int    reaching;
+  int    pushing;
+  int    holding;
   double steps[WBC_SCOOT_STEPS][WBC_SCOOT_MOVED];
-  double how[WBC_SCOOT_PHASES][WBC_SCOOT_PARTS], goal[WBC_SCOOT_PHASES][WBC_SCOOT_PARTS];
-  double rate[WBC_SCOOT_PHASES][WBC_SCOOT_PARTS], asked[WBC_SCOOT_PHASES], idle[WBC_SCOOT_PHASES];
-  double masked[WBC_SCOOT_PHASES], cycles[WBC_SCOOT_PHASES], trunked[WBC_SCOOT_PHASES];
-  double fold, stretch, folded, trunk, gain, hip_lo, hip_hi, leant, stroke_rate, bear, skim, ask, tol, turn;
-  double stroke_turn, lead, half;
+  double how[WBC_SCOOT_PHASES][WBC_SCOOT_PARTS];
+  double goal[WBC_SCOOT_PHASES][WBC_SCOOT_PARTS];
+  double rate[WBC_SCOOT_PHASES][WBC_SCOOT_PARTS];
+  double asked[WBC_SCOOT_PHASES];
+  double idle[WBC_SCOOT_PHASES];
+  double masked[WBC_SCOOT_PHASES];
+  double cycles[WBC_SCOOT_PHASES];
+  double trunked[WBC_SCOOT_PHASES];
+  double fold;
+  double stretch;
+  double folded;
+  double trunk;
+  double gain;
+  double hip_lo;
+  double hip_hi;
+  double leant;
+  double stroke_rate;
+  double bear;
+  double skim;
+  double ask;
+  double tol;
+  double turn;
+  double stroke_turn;
+  double lead;
+  double half;
 } wbc_scoot_t;
 
 /** The move's `state` as it begins: bracing, the first step next, no way and no aim yet. */
@@ -171,11 +218,23 @@ enum
     of its table reads 0. */
 typedef struct
 {
-  int    joint[WBC_SENSED_MOVED], part[WBC_SENSED_MOVED], over[WBC_SENSED_PHASES], done;
-  double next[WBC_SENSED_PHASES], again[WBC_SENSED_PHASES], counts[WBC_SENSED_PHASES];
-  double goal[WBC_SENSED_PHASES][WBC_SENSED_PARTS], how[WBC_SENSED_PHASES][WBC_SENSED_PARTS];
+  int    joint[WBC_SENSED_MOVED];
+  int    part[WBC_SENSED_MOVED];
+  int    over[WBC_SENSED_PHASES];
+  int    done;
+  double next[WBC_SENSED_PHASES];
+  double again[WBC_SENSED_PHASES];
+  double counts[WBC_SENSED_PHASES];
+  double goal[WBC_SENSED_PHASES][WBC_SENSED_PARTS];
+  double how[WBC_SENSED_PHASES][WBC_SENSED_PARTS];
   double rate[WBC_SENSED_PHASES][WBC_SENSED_PARTS];
-  double plant, pull_in, still, lain, near, strokes, tol;
+  double plant;
+  double pull_in;
+  double still;
+  double lain;
+  double near;
+  double strokes;
+  double tol;
 } wbc_sensed_t;
 
 /** A move's `state` as it begins: its first phase, no stroke, no side yet. */

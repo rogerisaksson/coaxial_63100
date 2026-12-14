@@ -23,9 +23,18 @@ typedef void (*wbc_borne_jac_t)(const void *m, const void *d, double *jacp, doub
  * beside it. */
 typedef struct
 {
-  int                    skin, above, n, nv;        /* the robot's skin's segments, those above its soles; its dofs, its model's */
-  int                    touch_at, at_at, give_at, nrm_at;  /* the robot's edge's array: TOUCH's, AT's, GIVE's and NORMAL's first */
-  int                    pelvis, carpal, let, role_spare; /* borne.PELVIS, CARPAL, LET; explicit: its ints a whole number of doubles */
+  int                    skin;                      /* the robot's skin's segments, those above its soles; its dofs, its model's */
+  int                    above;
+  int                    n;
+  int                    nv;
+  int                    touch_at;                  /* the robot's edge's array: TOUCH's, AT's, GIVE's and NORMAL's first */
+  int                    at_at;
+  int                    give_at;
+  int                    nrm_at;
+  int                    pelvis;                    /* borne.PELVIS, CARPAL, LET; explicit: its ints a whole number of doubles */
+  int                    carpal;
+  int                    let;
+  int                    role_spare;
   int                    sole[2];                   /* each sole's segment (`touch.SOLES`) */
   int                    ids[WBC_BORNE_SKIN];       /* each segment's body in the robot's model */
   int                    order[WBC_BORNE_SKIN];     /* borne.ABOVE, in its order */
@@ -33,26 +42,48 @@ typedef struct
   int                    right[WBC_BORNE_SKIN];     /* 1 of the robot's right arm's (HANDS past touch.ARMS[0]) */
   int                    caps[WBC_BORNE_SKIN];      /* each one's capsules */
   double                 cap_r[WBC_BORNE_SKIN][WBC_BORNE_CAPS];
-  double                 cap_a[WBC_BORNE_SKIN][WBC_BORNE_CAPS][3], cap_b[WBC_BORNE_SKIN][WBC_BORNE_CAPS][3];
-  double                 bears_n, seat_x;          /* BEARS_N, figure.SEAT_X */
-  const double          *xmat, *xpos;               /* the robot's model's data as its sense posed it */
-  const void            *m, *d;                     /* the robot's model and its data, MuJoCo's */
-  wbc_borne_jac_t        jac, jac_dot;              /* mj_jac, mj_jacDot */
+  double                 cap_a[WBC_BORNE_SKIN][WBC_BORNE_CAPS][3];
+  double                 cap_b[WBC_BORNE_SKIN][WBC_BORNE_CAPS][3];
+  double                 bears_n;                   /* BEARS_N, figure.SEAT_X */
+  double                 seat_x;
+  const double          *xmat;                      /* the robot's model's data as its sense posed it */
+  const double          *xpos;
+  const void            *m;                         /* the robot's model and its data, MuJoCo's */
+  const void            *d;
+  wbc_borne_jac_t        jac;                       /* mj_jac, mj_jacDot */
+  wbc_borne_jac_t        jac_dot;
   const wbc_blas_t      *blas;                      /* numpy's OpenBLAS */
   int                    nc;                        /* a read's contacts */
   int                    spare;                     /* explicit: its ints a whole number of doubles */
-  double                 up, low[3], high[3], palms[2];
-  double                 p[WBC_BORNE_CONTACTS][3], f[WBC_BORNE_CONTACTS][3], dJv[WBC_BORNE_CONTACTS][3];
+  double                 up;
+  double                 low[3];
+  double                 high[3];
+  double                 palms[2];
+  double                 p[WBC_BORNE_CONTACTS][3];
+  double                 f[WBC_BORNE_CONTACTS][3];
+  double                 dJv[WBC_BORNE_CONTACTS][3];
   double                 J[WBC_BORNE_CONTACTS][3][WBC_BORNE_DOF];
-  double                 carpal_of[WBC_BORNE_CONTACTS], room[WBC_BORNE_CONTACTS], give[WBC_BORNE_CONTACTS];
-  int                    side[WBC_BORNE_CONTACTS], patch[WBC_BORNE_CONTACTS], body[WBC_BORNE_CONTACTS];
-  double                 jp[3 * WBC_BORNE_DOF], jr[3 * WBC_BORNE_DOF];
-  int                    seat_skin, seat_body, pelvis_body, seat_spare;  /* the seat's segment (emancipation.SEAT_SEG), its body;
+  double                 carpal_of[WBC_BORNE_CONTACTS];
+  double                 room[WBC_BORNE_CONTACTS];
+  double                 give[WBC_BORNE_CONTACTS];
+  int                    side[WBC_BORNE_CONTACTS];
+  int                    patch[WBC_BORNE_CONTACTS];
+  int                    body[WBC_BORNE_CONTACTS];
+  double                 jp[3 * WBC_BORNE_DOF];
+  double                 jr[3 * WBC_BORNE_DOF];
+  int                    seat_skin;                   /* the seat's segment (emancipation.SEAT_SEG), its body;
                                                                the robot's pelvis's body */
-  double                 seat_dx[2], seat_dz[2];    /* its CoP box's corners along the robot's way and across (SEAT_BOX) */
-  double                 touch_m, reach_m, shed0;   /* leap.TOUCH_M, observer.REACH_M, cascade.SHED[0] */
+  int                    seat_body;
+  int                    pelvis_body;
+  int                    seat_spare;
+  double                 seat_dx[2];                  /* its CoP box's corners along the robot's way and across (SEAT_BOX) */
+  double                 seat_dz[2];
+  double                 touch_m;                     /* leap.TOUCH_M, observer.REACH_M, cascade.SHED[0] */
+  double                 reach_m;
+  double                 shed0;
   int                    corner[WBC_BORNE_CONTACTS];  /* a contact's corner of the seat's cone, -1 none */
-  double                 seat_on, seat_near;        /* emancipation.seated's g['seat_on'], g['seat_near'] */
+  double                 seat_on;                     /* emancipation.seated's g['seat_on'], g['seat_near'] */
+  double                 seat_near;
   double                 nrm[WBC_BORNE_CONTACTS][3]; /* a contact's normal of what bears it, world (borne._normal) */
   double                 wall_y;                    /* borne.WALL_Y: a vertical wall's normal bears nothing */
 } wbc_borne_t;

@@ -8,6 +8,18 @@
 #define API
 #endif
 
+API int wbh_qp_work_len(void);
+API int wbh_qr_work_len(void);
+API int wbh_qp_solve(const wbc_blas_t *l, const double *H, const double *g, const double *A, const double *b, int n,
+                     int m, const int *warm, int nwarm, int most, double *x, int *act, int *nact, double *u,
+                     double *work);
+API int wbh_qr(const wbc_blas_t *l, const double *a, int m, int q, double *Q, double *R, double *work, int nwork);
+API double wbh_npsum(const double *a, int n);
+API void wbh_matmul_view(const double *a, int64_t as0, int64_t as1,
+                         const double *b, int64_t bs0, int64_t bs1,
+                         double *o, int64_t om, int64_t op,
+                         int m, int n, int p, const wbc_blas_t *blas);
+
 API int wbh_qp_work_len(void)
 {
   return WBC_QP_WORK(WBC_QP_N, WBC_QP_M);
@@ -15,7 +27,7 @@ API int wbh_qp_work_len(void)
 
 API int wbh_qr_work_len(void)
 {
-  return WBC_QP_N * WBC_QP_N + 2 * WBC_QP_N;
+  return (WBC_QP_N * WBC_QP_N) + (2 * WBC_QP_N);
 }
 
 API int wbh_qp_solve(const wbc_blas_t *l, const double *H, const double *g, const double *A, const double *b, int n,

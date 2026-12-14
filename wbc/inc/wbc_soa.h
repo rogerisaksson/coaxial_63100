@@ -22,7 +22,9 @@ typedef struct
   float clock_[14];
   float sole_stack; /**< m */
   float plantar_[15];
-  float track, stride, clearance; /**< m */
+  float track;      /**< m */
+  float stride;
+  float clearance;
   float tarsal_[13];
   float free_[16];
   float dc_offset[4 * WBC_SOA_NODES]; /**< rad, a node each */
@@ -32,27 +34,36 @@ typedef struct
   float eta;            /**< the wayfinder's ECBF pullback */
   float shin_clearance; /**< m */
   float wayfinder_[14];
-  float b0[WBC_SOA_NODES], b1[WBC_SOA_NODES], b2[WBC_SOA_NODES], a1[WBC_SOA_NODES], a2[WBC_SOA_NODES];
-  float s1[WBC_SOA_NODES], s2[WBC_SOA_NODES];
+  float b0[WBC_SOA_NODES];
+  float b1[WBC_SOA_NODES];
+  float b2[WBC_SOA_NODES];
+  float a1[WBC_SOA_NODES];
+  float a2[WBC_SOA_NODES];
+  float s1[WBC_SOA_NODES];
+  float s2[WBC_SOA_NODES];
   float weight[WBC_SOA_NODES];                               /**< each manifold's */
-  float p0[3][WBC_SOA_CAPSULES], p1[3][WBC_SOA_CAPSULES];    /**< m, in its segment's frame */
-  float r0[WBC_SOA_CAPSULES], r1[WBC_SOA_CAPSULES];          /**< m */
+  float p0[3][WBC_SOA_CAPSULES];                             /**< m, in its segment's frame */
+  float p1[3][WBC_SOA_CAPSULES];
+  float r0[WBC_SOA_CAPSULES];                                /**< m */
+  float r1[WBC_SOA_CAPSULES];
 } wbc_soa_t;
 
 /* The text's offsets (*abi-field-descriptors*). */
-_Static_assert(offsetof(wbc_soa_t, hz) == 0x0000, "bpm");
-_Static_assert(offsetof(wbc_soa_t, duty) == 0x0004, "stance-duty-pwm");
-_Static_assert(offsetof(wbc_soa_t, sole_stack) == 0x0040, "sole-stack-z-mm");
-_Static_assert(offsetof(wbc_soa_t, track) == 0x0080, "track-width-mm");
-_Static_assert(offsetof(wbc_soa_t, stride) == 0x0084, "stride-length-mm");
-_Static_assert(offsetof(wbc_soa_t, clearance) == 0x0088, "swing-clearance-z-mm");
-_Static_assert(offsetof(wbc_soa_t, dc_offset) == 0x0100, "dc-offset-rad");
-_Static_assert(offsetof(wbc_soa_t, gamma) == 0x0200, "barrier-gamma");
-_Static_assert(offsetof(wbc_soa_t, capture_margin) == 0x0204, "min-capture-margin-mm");
-_Static_assert(offsetof(wbc_soa_t, eta) == 0x0240, "ecbf-pullback-stiffness-eta");
-_Static_assert(offsetof(wbc_soa_t, shin_clearance) == 0x0244, "min-shin-clearance-mm");
-_Static_assert(offsetof(wbc_soa_t, b0) % WBC_SOA_LINE == 0 && offsetof(wbc_soa_t, weight) % WBC_SOA_LINE == 0
-                   && offsetof(wbc_soa_t, p0) % WBC_SOA_LINE == 0 && sizeof(wbc_soa_t) % WBC_SOA_LINE == 0,
+_Static_assert(offsetof(wbc_soa_t, hz) == 0x0000U, "bpm");
+_Static_assert(offsetof(wbc_soa_t, duty) == 0x0004U, "stance-duty-pwm");
+_Static_assert(offsetof(wbc_soa_t, sole_stack) == 0x0040U, "sole-stack-z-mm");
+_Static_assert(offsetof(wbc_soa_t, track) == 0x0080U, "track-width-mm");
+_Static_assert(offsetof(wbc_soa_t, stride) == 0x0084U, "stride-length-mm");
+_Static_assert(offsetof(wbc_soa_t, clearance) == 0x0088U, "swing-clearance-z-mm");
+_Static_assert(offsetof(wbc_soa_t, dc_offset) == 0x0100U, "dc-offset-rad");
+_Static_assert(offsetof(wbc_soa_t, gamma) == 0x0200U, "barrier-gamma");
+_Static_assert(offsetof(wbc_soa_t, capture_margin) == 0x0204U, "min-capture-margin-mm");
+_Static_assert(offsetof(wbc_soa_t, eta) == 0x0240U, "ecbf-pullback-stiffness-eta");
+_Static_assert(offsetof(wbc_soa_t, shin_clearance) == 0x0244U, "min-shin-clearance-mm");
+_Static_assert(((offsetof(wbc_soa_t, b0) % (size_t)WBC_SOA_LINE) == 0U)
+                   && ((offsetof(wbc_soa_t, weight) % (size_t)WBC_SOA_LINE) == 0U)
+                   && ((offsetof(wbc_soa_t, p0) % (size_t)WBC_SOA_LINE) == 0U)
+                   && ((sizeof(wbc_soa_t) % (size_t)WBC_SOA_LINE) == 0U),
                "each column on its own lines");
 
 /** The robot's loop's pass of node `k`'s biquad of bank `b` on `x`, direct form II transposed: its

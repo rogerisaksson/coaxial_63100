@@ -11,11 +11,31 @@
     latent's out, its rest, its ask `a`, what is told `told` and its table's columns; the constants it weighs by. */
 typedef struct
 {
-  int    st_to_pal, st_to_zmp, st_to_gain, st_now_gain, st_to_drive; /* st's TO and NOW rows' entries */
-  int    out_slid, out_held, out_ks[3], rest_k[3];                   /* out's SLID, HELD, KS's arms; rest's K's */
-  int    a_strides, a_borne, told_isch, told_palmar, told_n;         /* a's STRIDES, BORNE; told's seat, palms */
-  int    tab_cols, tab_pal, pelvis, spare;                           /* the table's width, its palms' column */
-  double touch_n, tiny, prop_on, stirs, gain_max, mu, arm_brake;     /* leap.TOUCH_N, observer.TINY, wbc.MU, ... */
+  int    st_to_pal; /* st's TO and NOW rows' entries */
+  int    st_to_zmp;
+  int    st_to_gain;
+  int    st_now_gain;
+  int    st_to_drive;
+  int    out_slid;  /* out's SLID, HELD, KS's arms; rest's K's */
+  int    out_held;
+  int    out_ks[3];
+  int    rest_k[3];
+  int    a_strides; /* a's STRIDES, BORNE; told's seat, palms */
+  int    a_borne;
+  int    told_isch;
+  int    told_palmar;
+  int    told_n;
+  int    tab_cols; /* the table's width, its palms' column */
+  int    tab_pal;
+  int    pelvis;
+  int    spare;
+  double touch_n; /* leap.TOUCH_N, observer.TINY, wbc.MU, ... */
+  double tiny;
+  double prop_on;
+  double stirs;
+  double gain_max;
+  double mu;
+  double arm_brake;
 } wbc_upright_t;
 
 /** control's weighing at a law pass: got[0] its seat's share sat upright (isch_w borne_w upright), got[1] its

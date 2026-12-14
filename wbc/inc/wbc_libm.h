@@ -24,6 +24,7 @@
 #define LM_FAR 0x1p22               /* from here on sin's, cos's and tan's argument is reduced by 2/pi's bits */
 #define WBC_LIBM_LANES 8            /* the arrays' block: two AVX2 vectors, one AVX-512 */
 
+/* misra-deviation(19.2): a double's bits, C11 6.5.2.3; no bit cast keeps every rule (memcpy 21.15, a cast 11.3) */
 typedef union
 {
   double   d;
@@ -32,7 +33,7 @@ typedef union
 
 static inline uint64_t lm_bits(double x)
 {
-  lm_word_t w;
+  lm_word_t w; /* misra-deviation(19.2): lm_word_t's bit cast */
 
   w.d = x;
   return w.u;
@@ -40,7 +41,7 @@ static inline uint64_t lm_bits(double x)
 
 static inline double lm_double(uint64_t u)
 {
-  lm_word_t w;
+  lm_word_t w; /* misra-deviation(19.2): lm_word_t's bit cast */
 
   w.u = u;
   return w.d;
@@ -77,60 +78,71 @@ static inline double lm_copysign(double a, double b)
 /** a b rounded, and *err that rounding's error, exact (Dekker's product over Veltkamp's halves). */
 static inline double lm_two_prod(double a, double b, double *err)
 {
-  double p = a * b, ga = LM_SPLIT * a, gb = LM_SPLIT * b;
-  double ah = ga - (ga - a), bh = gb - (gb - b), al = a - ah, bl = b - bh;
+  double p = a * b;
+  double ga = LM_SPLIT * a;
+  double gb = LM_SPLIT * b;
+  double ah = ga - (ga - a);
+  double bh = gb - (gb - b);
+  double al = a - ah;
+  double bl = b - bh;
 
-  *err = (((ah * bh - p) + ah * bl) + al * bh) + al * bl;
+  *err = ((((ah * bh) - p) + (ah * bl)) + (al * bh)) + (al * bl);
   return p;
 }
 
 /** c[0] + c[1] z + c[2] z^2 + c[3] z^3 by Estrin's pairs; each lm_eN joins its halves by z's powers alike. */
 static inline double lm_e4(const double *c, double z)
 {
-  return (c[0] + c[1] * z) + (z * z) * (c[2] + c[3] * z);
+  return (c[0] + (c[1] * z)) + ((z * z) * (c[2] + (c[3] * z)));
 }
 
 static inline double lm_e6(const double *c, double z)
 {
   double z2 = z * z;
 
-  return ((c[0] + c[1] * z) + z2 * (c[2] + c[3] * z)) + (z2 * z2) * (c[4] + c[5] * z);
+  return ((c[0] + (c[1] * z)) + (z2 * (c[2] + (c[3] * z)))) + ((z2 * z2) * (c[4] + (c[5] * z)));
 }
 
 static inline double lm_e8(const double *c, double z)
 {
   double z2 = z * z;
 
-  return ((c[0] + c[1] * z) + z2 * (c[2] + c[3] * z)) + (z2 * z2) * ((c[4] + c[5] * z) + z2 * (c[6] + c[7] * z));
+  return ((c[0] + (c[1] * z)) + (z2 * (c[2] + (c[3] * z)))) + ((z2 * z2) * ((c[4] + (c[5] * z)) + (z2 * (c[6] + (c[7] * z)))));
 }
 
 static inline double lm_e11(const double *c, double z)
 {
-  double z2 = z * z, z4 = z2 * z2;
+  double z2 = z * z;
+  double z4 = z2 * z2;
 
-  return lm_e8(c, z) + (z4 * z4) * ((c[8] + c[9] * z) + z2 * c[10]);
+  return lm_e8(c, z) + ((z4 * z4) * ((c[8] + (c[9] * z)) + (z2 * c[10])));
 }
 
 static inline double lm_e12(const double *c, double z)
 {
-  double z2 = z * z, z4 = z2 * z2;
+  double z2 = z * z;
+  double z4 = z2 * z2;
 
-  return lm_e8(c, z) + (z4 * z4) * lm_e4(&c[8], z);
+  return lm_e8(c, z) + ((z4 * z4) * lm_e4(&c[8], z));
 }
 
 static inline double lm_e14(const double *c, double z)
 {
-  double z2 = z * z, z4 = z2 * z2;
+  double z2 = z * z;
+  double z4 = z2 * z2;
 
-  return lm_e8(c, z) + (z4 * z4) * lm_e6(&c[8], z);
+  return lm_e8(c, z) + ((z4 * z4) * lm_e6(&c[8], z));
 }
 
 /** sin(x + y) for |x| <= pi/4 and y under x's last place, fdlibm's order: x + x^3 S(x^2) + y (1 - x^2/2); the
     sum rounded, *lo its rounding's error. */
 static inline double lm_ksin(double x, double y, double *lo)
 {
-  double z = x * x, v = z * x;
-  double t = (z * (0.5 * y - v * lm_e6(&lm_sin[1], z)) - y) - v * lm_sin[0], s = x - t;
+  static const double lm_sin[7] = LM_SIN_INIT;
+  double              z = x * x;
+  double              v = z * x;
+  double              t = ((z * ((0.5 * y) - (v * lm_e6(&lm_sin[1], z)))) - y) - (v * lm_sin[0]);
+  double              s = x - t;
 
   *lo = (x - s) - t;
   return s;
@@ -139,8 +151,12 @@ static inline double lm_ksin(double x, double y, double *lo)
 /** cos(x + y) likewise: 1 - x^2/2 + x^4 C(x^2) - x y, 1 - x^2/2's rounding carried. */
 static inline double lm_kcos(double x, double y, double *lo)
 {
-  double z = x * x, hz = 0.5 * z, w = 1.0 - hz;
-  double t = ((1.0 - w) - hz) + (z * (z * lm_e6(lm_cos, z)) - x * y), c = w + t;
+  static const double lm_cos[6] = LM_COS_INIT;
+  double              z = x * x;
+  double              hz = 0.5 * z;
+  double              w = 1.0 - hz;
+  double              t = ((1.0 - w) - hz) + ((z * (z * lm_e6(lm_cos, z))) - (x * y));
+  double              c = w + t;
 
   *lo = (w - c) + t;
   return c;
@@ -150,12 +166,19 @@ static inline double lm_kcos(double x, double y, double *lo)
     3/8), each step exact); pi/2's two high parts times k exact, the second difference's rounding kept (Knuth's). */
 static inline double lm_reduce(double x, double *lo, double *q)
 {
-  double t = x * lm_two_over_pi[0] + LM_MAGIC, k = t - LM_MAGIC, a = x - k * lm_pio2[0];
-  double w = -(k * lm_pio2[1]), b = a + w, bb = b - a;
-  double l = ((a - (b - bb)) + (w - bb)) - k * lm_pio2[2], h = b + l;
+  static const double lm_pio2[3] = LM_PIO2_INIT;
+  static const double lm_two_over_pi[1] = LM_TWO_OVER_PI_INIT;
+  double              t = (x * lm_two_over_pi[0]) + LM_MAGIC;
+  double              k = t - LM_MAGIC;
+  double              a = x - (k * lm_pio2[0]);
+  double              w = -(k * lm_pio2[1]);
+  double              b = a + w;
+  double              bb = b - a;
+  double              l = ((a - (b - bb)) + (w - bb)) - (k * lm_pio2[2]);
+  double              h = b + l;
 
   *lo = l - (h - b);
-  *q = k - 4.0 * (((0.25 * k - 0.375) + LM_MAGIC) - LM_MAGIC);
+  *q = k - (4.0 * ((((0.25 * k) - 0.375) + LM_MAGIC) - LM_MAGIC));
   return h;
 }
 
@@ -179,14 +202,18 @@ static inline double lm_quadrant(double s, double c, double q)
 
 static inline double lm_sin_at(double h, double lo, double q, double x)
 {
-  double sl, cl, v = lm_quadrant(lm_ksin(h, lo, &sl), lm_kcos(h, lo, &cl), q);
+  double sl;
+  double cl;
+  double v = lm_quadrant(lm_ksin(h, lo, &sl), lm_kcos(h, lo, &cl), q);
 
   return lm_sel(x == 0.0, x, v);
 }
 
 static inline double lm_cos_at(double h, double lo, double q)
 {
-  double sl, cl, q1 = q + 1.0;
+  double sl;
+  double cl;
+  double q1 = q + 1.0;
 
   return lm_quadrant(lm_ksin(h, lo, &sl), lm_kcos(h, lo, &cl), q1 - lm_sel(q1 >= 4.0, 4.0, 0.0));
 }
@@ -195,19 +222,28 @@ static inline double lm_cos_at(double h, double lo, double q)
     its residual, exact by Dekker's product. */
 static inline double lm_tan_at(double h, double lo, double q, double x)
 {
-  double sl, cl, pe, s = lm_ksin(h, lo, &sl), c = lm_kcos(h, lo, &cl);
+  double sl;
+  double cl;
+  double pe;
+  double s = lm_ksin(h, lo, &sl);
+  double c = lm_kcos(h, lo, &cl);
   bool   odd = (q - lm_sel(q >= 2.0, 2.0, 0.0)) > 0.5;
-  double n = lm_sel(odd, -c, s), nl = lm_sel(odd, -cl, sl), d = lm_sel(odd, s, c), dl = lm_sel(odd, sl, cl);
+  double n = lm_sel(odd, -c, s);
+  double nl = lm_sel(odd, -cl, sl);
+  double d = lm_sel(odd, s, c);
+  double dl = lm_sel(odd, sl, cl);
   double t = n / d;
   double p = lm_two_prod(t, d, &pe);
 
-  t = t + (((n - p) - pe) + (nl - t * dl)) / d;
+  t = t + ((((n - p) - pe) + (nl - (t * dl))) / d);
   return lm_sel(x == 0.0, x, t);
 }
 
 static inline double lm_sin_near(double x)
 {
-  double lo, h, q;
+  double lo;
+  double h;
+  double q;
 
   h = lm_reduce(x, &lo, &q);
   return lm_sin_at(h, lo, q, x);
@@ -215,7 +251,9 @@ static inline double lm_sin_near(double x)
 
 static inline double lm_cos_near(double x)
 {
-  double lo, h, q;
+  double lo;
+  double h;
+  double q;
 
   h = lm_reduce(x, &lo, &q);
   return lm_cos_at(h, lo, q);
@@ -223,7 +261,9 @@ static inline double lm_cos_near(double x)
 
 static inline double lm_tan_near(double x)
 {
-  double lo, h, q;
+  double lo;
+  double h;
+  double q;
 
   h = lm_reduce(x, &lo, &q);
   return lm_tan_at(h, lo, q, x);
@@ -231,7 +271,9 @@ static inline double lm_tan_near(double x)
 
 static inline double wbc_sin(double x)
 {
-  double lo, h, q;
+  double lo;
+  double h;
+  double q;
 
   h = lm_reduced(x, &lo, &q);
   return lm_sin_at(h, lo, q, x);
@@ -239,7 +281,9 @@ static inline double wbc_sin(double x)
 
 static inline double wbc_cos(double x)
 {
-  double lo, h, q;
+  double lo;
+  double h;
+  double q;
 
   h = lm_reduced(x, &lo, &q);
   return lm_cos_at(h, lo, q);
@@ -247,7 +291,9 @@ static inline double wbc_cos(double x)
 
 static inline double wbc_tan(double x)
 {
-  double lo, h, q;
+  double lo;
+  double h;
+  double q;
 
   h = lm_reduced(x, &lo, &q);
   return lm_tan_at(h, lo, q, x);
@@ -255,7 +301,9 @@ static inline double wbc_tan(double x)
 
 static inline void wbc_sincos(double x, double *s, double *c)
 {
-  double lo, h, q;
+  double lo;
+  double h;
+  double q;
 
   h = lm_reduced(x, &lo, &q);
   *s = lm_sin_at(h, lo, q, x);
@@ -283,13 +331,16 @@ static inline wbc_sc_t wbc_sc(double x)
     (ln 2's high part times k exact, the sum's rounding kept), e^r = 1 + r + *q; k's bits *k, floor(k/2)'s *k1. */
 static inline double lm_exp_core(double xc, double *q, double *rr, uint64_t *k, uint64_t *k1)
 {
-  double   t = xc * lm_inv_ln2[0] + LM_MAGIC, n = t - LM_MAGIC, rh = xc - n * lm_ln2[0], rl = -(n * lm_ln2[1]);
+  double   t = (xc * lm_inv_ln2[0]) + LM_MAGIC;
+  double   n = t - LM_MAGIC;
+  double   rh = xc - (n * lm_ln2[0]);
+  double   rl = -(n * lm_ln2[1]);
   double   r = rh + rl;
 
   *rr = (rh - r) + rl;
   *q = (r * r) * lm_e11(lm_exp, r);
   *k = lm_bits(t);
-  *k1 = lm_bits((0.5 * n - 0.25) + LM_MAGIC);
+  *k1 = lm_bits(((0.5 * n) - 0.25) + LM_MAGIC);
   return r;
 }
 
@@ -304,12 +355,16 @@ static inline double lm_pow2(uint64_t j, uint64_t b)
     held to 746, past exp's range either way (a NaN fails the comparison and stays). No branch, no table. */
 static inline double wbc_exp(double x)
 {
-  double   q, rr, r, s;
-  uint64_t k, k1;
+  double   q;
+  double   rr;
+  double   r;
+  double   s;
+  uint64_t k;
+  uint64_t k1;
 
   r = lm_exp_core(lm_sel(fabs(x) > 746.0, lm_copysign(746.0, x), x), &q, &rr, &k, &k1);
   s = 1.0 + r;
-  s = s + (((1.0 - s) + r) + (q + rr * (1.0 + r)));
+  s = s + (((1.0 - s) + r) + (q + (rr * (1.0 + r))));
   return (s * lm_pow2(k1, 1023U)) * lm_pow2(k - k1, 1023U);
 }
 
@@ -317,8 +372,18 @@ static inline double wbc_exp(double x)
     that no rounding precedes the last but q's; the sign that of x (its zeros); |x| held to 40 below 0, 746 above. */
 static inline double wbc_expm1(double x)
 {
-  double   q, rr, r, f, b, h, bb, lo, ar, s;
-  uint64_t k, k1;
+  double   q;
+  double   rr;
+  double   r;
+  double   f;
+  double   b;
+  double   h;
+  double   bb;
+  double   lo;
+  double   ar;
+  double   s;
+  uint64_t k;
+  uint64_t k1;
 
   r = lm_exp_core(lm_sel(x > 746.0, 746.0, lm_sel(x < -40.0, -40.0, x)), &q, &rr, &k, &k1);
   f = lm_pow2(k1, 1023U);
@@ -329,7 +394,7 @@ static inline double wbc_expm1(double x)
   ar = f * r;
   s = h + ar;
   bb = s - h;
-  s = (s + (((h - (s - bb)) + (ar - bb)) + (lo + f * (q + rr * (1.0 + r))))) * lm_pow2(k - k1, 1023U);
+  s = (s + (((h - (s - bb)) + (ar - bb)) + (lo + (f * (q + (rr * (1.0 + r))))))) * lm_pow2(k - k1, 1023U);
   return lm_copysign(s, x);
 }
 
@@ -338,8 +403,27 @@ static inline double wbc_expm1(double x)
     Dekker's product. |x| held to 22, past which tanh rounds to 1; the sign that of x (its zeros). */
 static inline double wbc_tanh(double x)
 {
-  double   q, rr, r, f, b, h, bb, lo, ar, s, c, nh, nl, g, dh, dl, qh, p, pe;
-  uint64_t k, k1;
+  double   q;
+  double   rr;
+  double   r;
+  double   f;
+  double   b;
+  double   h;
+  double   bb;
+  double   lo;
+  double   ar;
+  double   s;
+  double   c;
+  double   nh;
+  double   nl;
+  double   g;
+  double   dh;
+  double   dl;
+  double   qh;
+  double   p;
+  double   pe;
+  uint64_t k;
+  uint64_t k1;
 
   r = lm_exp_core(2.0 * lm_sel(fabs(x) > 22.0, 22.0, fabs(x)), &q, &rr, &k, &k1);
   f = lm_pow2(k1, 1023U);
@@ -350,7 +434,7 @@ static inline double wbc_tanh(double x)
   ar = f * r;
   s = h + ar;
   bb = s - h;
-  c = ((h - (s - bb)) + (ar - bb)) + (lo + f * (q + rr * (1.0 + r)));
+  c = ((h - (s - bb)) + (ar - bb)) + (lo + (f * (q + (rr * (1.0 + r)))));
   nh = s + c;
   bb = nh - s;
   nl = (s - (nh - bb)) + (c - bb);
@@ -360,7 +444,7 @@ static inline double wbc_tanh(double x)
   dl = ((nh - (dh - bb)) + (g - bb)) + nl;
   qh = nh / dh;
   p = lm_two_prod(qh, dh, &pe);
-  qh = qh + ((((nh - p) - pe) + nl) - qh * dl) / dh;
+  qh = qh + (((((nh - p) - pe) + nl) - (qh * dl)) / dh);
   return lm_sel(lm_nan(x), x, lm_copysign(qh, x));
 }
 
@@ -369,17 +453,23 @@ static inline double wbc_tanh(double x)
     part exact. */
 static inline double wbc_log(double x)
 {
-  bool     sub = x < 0x1p-1022;
-  uint64_t u = lm_bits(lm_sel(sub, x * 0x1p54, x)), hx = (u >> 32) & 0xFFFFFU, i = (hx + 0x95F64U) & 0x100000U;
+  static const double lm_log[7] = LM_LOG_INIT;
+  bool                sub = x < 0x1p-1022;
+  uint64_t u = lm_bits(lm_sel(sub, x * 0x1p54, x));
+  uint64_t hx = (u >> 32) & 0xFFFFFU;
+  uint64_t i = (hx + 0x95F64U) & 0x100000U;
   double   f = lm_double((u & 0x000FFFFFFFFFFFFFU) | ((i ^ 0x3FF00000U) << 32)) - 1.0;
   double   dk = (lm_double(((u >> 52) + (i >> 20)) | 0x4330000000000000U) - 4503599627371519.0) - lm_sel(sub, 54.0, 0.0);
-  double   s = f / (2.0 + f), z = s * s, w = z * z, hf = (0.5 * f) * f;
-  double   r = z * (lm_log[0] + w * (lm_log[2] + w * (lm_log[4] + w * lm_log[6]))) +
-             w * (lm_log[1] + w * (lm_log[3] + w * lm_log[5]));
+  double   s = f / (2.0 + f);
+  double   z = s * s;
+  double   w = z * z;
+  double   hf = (0.5 * f) * f;
+  double   r = (z * (lm_log[0] + (w * (lm_log[2] + (w * (lm_log[4] + (w * lm_log[6]))))))) +
+             (w * (lm_log[1] + (w * (lm_log[3] + (w * lm_log[5])))));
   double   m0 = lm_double((u & 0x000FFFFFFFFFFFFFU) | 0x3FF0000000000000U);
   double   y = lm_sel((m0 >= 0x1.6147Bp0) && (m0 < 0x1.6B851p0),
-                      dk * lm_ln2[0] - ((hf - (s * (hf + r) + dk * lm_ln2[1])) - f),
-                      dk * lm_ln2[0] - ((s * (f - r) - dk * lm_ln2[1]) - f));
+                      (dk * lm_ln2[0]) - ((hf - ((s * (hf + r)) + (dk * lm_ln2[1]))) - f),
+                      (dk * lm_ln2[0]) - (((s * (f - r)) - (dk * lm_ln2[1])) - f));
 
   y = lm_sel(x < 0.0, NAN, y);
   y = lm_sel(x == 0.0, -INFINITY, y);
@@ -391,14 +481,52 @@ static inline double wbc_log(double x)
     low part. */
 static inline double lm_exp_tail(double xc, double tail, double *q, double *rr, uint64_t *k, uint64_t *k1)
 {
-  double t = xc * lm_inv_ln2[0] + LM_MAGIC, n = t - LM_MAGIC, rh = xc - n * lm_ln2[0], rl = tail - n * lm_ln2[1];
+  double t = (xc * lm_inv_ln2[0]) + LM_MAGIC;
+  double n = t - LM_MAGIC;
+  double rh = xc - (n * lm_ln2[0]);
+  double rl = tail - (n * lm_ln2[1]);
   double r = rh + rl;
 
   *rr = (rh - r) + rl;
   *q = (r * r) * lm_e11(lm_exp, r);
   *k = lm_bits(t);
-  *k1 = lm_bits((0.5 * n - 0.25) + LM_MAGIC);
+  *k1 = lm_bits(((0.5 * n) - 0.25) + LM_MAGIC);
   return r;
+}
+
+/** lm_log_sum's series: s = sh + sl's 2 s (1 + s^2/3 + s^4/5 + ...) before its doubling, a sum of two - its value
+    returned, *tl its rest -, s^2 and s^2/3 by Dekker's products, the further terms a polynomial. */
+static inline double lm_log_series(double sh, double sl, double *tl)
+{
+  static const double lm_third[2] = LM_THIRD_INIT;
+  static const double lm_pow_log[9] = LM_POW_LOG_INIT;
+  double              zh;
+  double ze;
+  double zl;
+  double far;
+  double ah;
+  double ae;
+  double al;
+  double wh;
+  double wl;
+  double qh;
+  double qe;
+  double ql;
+  double th;
+
+  zh = lm_two_prod(sh, sh, &ze);
+  zl = ze + ((2.0 * sh) * sl);
+  far = (zh * zh) * (lm_pow_log[0] + (zh * (lm_pow_log[1] + (zh * (lm_pow_log[2] + (zh * (lm_pow_log[3] + (zh * (
+    lm_pow_log[4] + (zh * (lm_pow_log[5] + (zh * (lm_pow_log[6] + (zh * (lm_pow_log[7] + (zh * lm_pow_log[8]))))))))))))))));
+  ah = lm_two_prod(zh, lm_third[0], &ae);
+  al = (ae + ((zh * lm_third[1]) + (zl * lm_third[0]))) + far;
+  wh = ah + al;
+  wl = (ah - wh) + al;
+  qh = lm_two_prod(sh, wh, &qe);
+  ql = qe + ((sh * wl) + (sl * wh));
+  th = sh + qh;
+  *tl = ((sh - th) + qh) + (sl + ql);
+  return th;
 }
 
 /** log of a finite ax > 0 as a sum of two, the value and *lo. ax = 2^n m with m in [1, 2), taken over c = 1 below
@@ -408,12 +536,34 @@ static inline double lm_exp_tail(double xc, double tail, double *q, double *rr, 
     sums. */
 static inline double lm_log_sum(double ax, double *lo)
 {
-  bool     sub = ax < 0x1p-1022, top, mid;
+  static const double lm_ln1_5[2] = LM_LN1_5_INIT;
+  static const double lm_pow_cut[2] = LM_POW_CUT_INIT;
+  bool                sub = ax < 0x1p-1022;
+  bool     top;
+  bool     mid;
   uint64_t u = lm_bits(lm_sel(sub, ax * 0x1p54, ax));
   double   m = lm_double((u & 0x000FFFFFFFFFFFFFU) | 0x3FF0000000000000U);
   double   dk = (lm_double((u >> 52) | 0x4330000000000000U) - 4503599627371519.0) - lm_sel(sub, 54.0, 0.0);
-  double   c, n, v, bb, vl, sh, p, pe, sl, zh, ze, zl, far, ah, ae, al, wh, wl, qh, qe, ql, th, tl, a, b, t2;
-  double   s1, e1, s2, e2, l, lh;
+  double   c;
+  double   n;
+  double   v;
+  double   bb;
+  double   vl;
+  double   sh;
+  double   p;
+  double   pe;
+  double   sl;
+  double   th;
+  double   tl;
+  double   a;
+  double   b;
+  double   t2;
+  double   s1;
+  double   e1;
+  double   s2;
+  double   e2;
+  double   l;
+  double   lh;
 
   top = m >= lm_pow_cut[1];
   mid = (m >= lm_pow_cut[0]) && !top;
@@ -426,19 +576,8 @@ static inline double lm_log_sum(double ax, double *lo)
   vl = (m - (v - bb)) + (c - bb);
   sh = n / v;
   p = lm_two_prod(sh, v, &pe);
-  sl = (((n - p) - pe) - sh * vl) / v;
-  zh = lm_two_prod(sh, sh, &ze);
-  zl = ze + (2.0 * sh) * sl;
-  far = (zh * zh) * (lm_pow_log[0] + zh * (lm_pow_log[1] + zh * (lm_pow_log[2] + zh * (lm_pow_log[3] + zh * (
-    lm_pow_log[4] + zh * (lm_pow_log[5] + zh * (lm_pow_log[6] + zh * (lm_pow_log[7] + zh * lm_pow_log[8]))))))));
-  ah = lm_two_prod(zh, lm_third[0], &ae);
-  al = (ae + (zh * lm_third[1] + zl * lm_third[0])) + far;
-  wh = ah + al;
-  wl = (ah - wh) + al;
-  qh = lm_two_prod(sh, wh, &qe);
-  ql = qe + (sh * wl + sl * wh);
-  th = sh + qh;
-  tl = ((sh - th) + qh) + (sl + ql);
+  sl = (((n - p) - pe) - (sh * vl)) / v;
+  th = lm_log_series(sh, sl, &tl);
   a = dk * lm_ln2[0];
   b = lm_sel(mid, lm_ln1_5[0], 0.0);
   t2 = 2.0 * th;
@@ -448,7 +587,7 @@ static inline double lm_log_sum(double ax, double *lo)
   s2 = s1 + t2;
   bb = s2 - s1;
   e2 = (s1 - (s2 - bb)) + (t2 - bb);
-  l = (e1 + e2) + ((dk * lm_ln2[1] + lm_sel(mid, lm_ln1_5[1], 0.0)) + 2.0 * tl);
+  l = (e1 + e2) + (((dk * lm_ln2[1]) + lm_sel(mid, lm_ln1_5[1], 0.0)) + (2.0 * tl));
   lh = s2 + l;
   *lo = (s2 - lh) + l;
   return lh;
@@ -463,17 +602,34 @@ static inline double lm_log_sum(double ax, double *lo)
     read by two selections keeps gcc's loop out of vector registers. */
 static inline double wbc_power(double x, double y)
 {
-  double   ax = fabs(x), ay = fabs(y), ll, lh = lm_log_sum(ax, &ll), yc, eh, ee, el, q, rr, r, s, w, hw, whole, odd;
-  uint64_t k, k1;
-  bool     far, big;
+  double   ax = fabs(x);
+  double   ay = fabs(y);
+  double   ll;
+  double   lh = lm_log_sum(ax, &ll);
+  double   yc;
+  double   eh;
+  double   ee;
+  double   el;
+  double   q;
+  double   rr;
+  double   r;
+  double   s;
+  double   w;
+  double   hw;
+  double   whole;
+  double   odd;
+  uint64_t k;
+  uint64_t k1;
+  bool     far;
+  bool     big;
 
   yc = lm_sel(ay > 0x1p900, lm_copysign(0x1p900, y), y);
   eh = lm_two_prod(yc, lh, &ee);
-  el = ee + yc * ll;
+  el = ee + (yc * ll);
   far = fabs(eh) > 746.0;
   r = lm_exp_tail(lm_sel(far, lm_copysign(746.0, eh), eh), lm_sel(far, 0.0, el), &q, &rr, &k, &k1);
   s = 1.0 + r;
-  s = s + (((1.0 - s) + r) + (q + rr * (1.0 + r)));
+  s = s + (((1.0 - s) + r) + (q + (rr * (1.0 + r))));
   s = (s * lm_pow2(k1, 1023U)) * lm_pow2(k - k1, 1023U);
   big = ay >= 0x1p53;
   w = lm_sel(ay >= 0x1p52, ay - 0x1p52, ay);

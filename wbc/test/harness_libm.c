@@ -8,6 +8,22 @@
 #define API
 #endif
 
+API void wbh_libm_sin(const double *x, double *y, int32_t n);
+API void wbh_libm_cos(const double *x, double *y, int32_t n);
+API void wbh_libm_tan(const double *x, double *y, int32_t n);
+API void wbh_libm_sincos(const double *x, double *s, double *c, int32_t n);
+API void wbh_libm_exp(const double *x, double *y, int32_t n);
+API void wbh_libm_expm1(const double *x, double *y, int32_t n);
+API void wbh_libm_log(const double *x, double *y, int32_t n);
+API void wbh_libm_arctan(const double *x, double *y, int32_t n);
+API void wbh_libm_arcsin(const double *x, double *y, int32_t n);
+API void wbh_libm_arccos(const double *x, double *y, int32_t n);
+API void wbh_libm_tanh(const double *x, double *y, int32_t n);
+API void wbh_libm_arctan2(const double *y, const double *x, double *out, int32_t n);
+API void wbh_libm_hypot(const double *x, const double *y, double *out, int32_t n);
+API void wbh_libm_power(const double *x, const double *y, double *out, int32_t n);
+API void wbh_libm_scalar(int32_t which, const double *a, const double *b, double *out, int32_t n);
+
 API void wbh_libm_sin(const double *x, double *y, int32_t n)
 {
   wbc_libm_sin(x, y, n);
@@ -83,7 +99,8 @@ API void wbh_libm_power(const double *x, const double *y, double *out, int32_t n
     it. */
 API void wbh_libm_scalar(int32_t which, const double *a, const double *b, double *out, int32_t n)
 {
-  double s, c;
+  double s;
+  double c;
 
   for (int32_t i = 0; i < n; i++)
   {

@@ -8,6 +8,12 @@
 #define API
 #endif
 
+API int wbh_inekf_size(void);
+API void wbh_inekf_laid(const wbc_inekf_t *k, const double *y, const double *shares, int n, double *local,
+                        double *weights, double *sh);
+API double wbh_inekf_rolled(const wbc_inekf_t *k, const double *soles, const double *anchors, const double *sh,
+                            const double *on, double cap, double gyro2dt, double *d);
+
 API int wbh_inekf_size(void)
 {
   return (int)sizeof(wbc_inekf_t);

@@ -23,26 +23,30 @@
    its own costs the whole block's lanes, 40 to 85 ns for one element where a call is 11 to 42. */
 #define LM_FEW (WBC_LIBM_LANES / 2)
 
-/** 2^(32k - 190): the weight of the fraction's word k. */
-static const double lm_far_weight[6] = {0x1p-190, 0x1p-158, 0x1p-126, 0x1p-94, 0x1p-62, 0x1p-30};
-
 /** 2/pi's word i after two words of zeros, so that an exponent down to -30 finds its window's start. */
 static uint32_t lm_g(uint32_t i)
 {
+  static const uint32_t lm_two_over_pi_words[38] = LM_TWO_OVER_PI_WORDS_INIT;
+
   return (i < 2U) ? 0U : lm_two_over_pi_words[i - 2U];
 }
 
-/** x - k pi/2 as the value and *lo for |x| >= 2^22, k's low two bits *q. x = m 2^e with m an integer of 53 bits;
-    the 192 bits of 2/pi from e's place on (above them m 2/pi 2^e is a multiple of 4) times m, held to 192 bits,
-    are k mod 4 (as a double, *q) over a fraction of 190; a fraction past 1/2 is taken less one, k one more; the
-    fraction as a sum of two by Knuth's sums, times pi/2 by Dekker's product. An infinity or a NaN gives a NaN. */
-double lm_reduce_far(double x, double *lo, double *q)
+/** lm_reduce_far's product for x's bits `u`, x = m 2^e with m an integer of 53 bits: the 192 bits of 2/pi from e's
+    place on (above them m 2/pi 2^e is a multiple of 4) times m, held to 192 bits; k mod 4 returned, the fraction of
+    190 below it in `f`'s six words, low first, taken less one where past 1/2 (k one more, *neg told). */
+static uint32_t lm_far_words(uint64_t u, uint32_t f[6], bool *neg)
 {
-  uint64_t u = lm_bits(x), m = (u & 0x000FFFFFFFFFFFFFU) | 0x0010000000000000U, t, c = 0U;
-  uint32_t ue = (uint32_t)(u >> 52) & 0x7FFU, at = (ue > 1013U) ? (ue - 1013U) : 0U, wi = at >> 5, sh = at & 31U;
-  uint32_t r[6], f[6], m0 = (uint32_t)m, m1 = (uint32_t)(m >> 32), qq;
-  double   h = 0.0, l = 0.0, v, s, bb, p, pe;
-  bool     neg, flip;
+  uint64_t m = (u & 0x000FFFFFFFFFFFFFU) | 0x0010000000000000U;
+  uint64_t t;
+  uint64_t c = 0U;
+  uint32_t ue = (uint32_t)(u >> 52) & 0x7FFU;
+  uint32_t at = (ue > 1013U) ? (ue - 1013U) : 0U;
+  uint32_t wi = at >> 5;
+  uint32_t sh = at & 31U;
+  uint32_t r[6];
+  uint32_t m0 = (uint32_t)m;
+  uint32_t m1 = (uint32_t)(m >> 32);
+  uint32_t qq;
   int32_t  k;
 
   for (k = 0; k < 6; k++)
@@ -65,8 +69,8 @@ double lm_reduce_far(double x, double *lo, double *q)
   }
   qq = f[5] >> 30;
   f[5] = f[5] & 0x3FFFFFFFU;
-  neg = (f[5] & 0x20000000U) != 0U;
-  if (neg)
+  *neg = (f[5] & 0x20000000U) != 0U;
+  if (*neg)
   {
     c = 1U;
     for (k = 0; k < 6; k++)
@@ -78,7 +82,30 @@ double lm_reduce_far(double x, double *lo, double *q)
     f[5] = f[5] & 0x3FFFFFFFU;
     qq = qq + 1U;
   }
-  for (k = 6; k > 0; k--)
+  return qq;
+}
+
+/** x - k pi/2 as the value and *lo for |x| >= 2^22, k's low two bits *q: k mod 4 (as a double, *q) over a fraction
+    of 190 by lm_far_words; the fraction as a sum of two by Knuth's sums, times pi/2 by Dekker's product. An infinity
+    or a NaN gives a NaN. */
+double lm_reduce_far(double x, double *lo, double *q)
+{
+  /* 2^(32k - 190): the weight of the fraction's word k. */
+  static const double lm_far_weight[6] = {0x1p-190, 0x1p-158, 0x1p-126, 0x1p-94, 0x1p-62, 0x1p-30};
+  uint32_t            f[6];
+  bool                neg;
+  uint32_t            qq = lm_far_words(lm_bits(x), f, &neg);
+  uint32_t            quad;
+  double              h = 0.0;
+  double              l = 0.0;
+  double              v;
+  double              s;
+  double              bb;
+  double              p;
+  double              pe;
+  bool                flip;
+
+  for (int32_t k = 6; k > 0; k--)
   {
     v = (double)f[k - 1] * lm_far_weight[k - 1];
     s = h + v;
@@ -92,8 +119,9 @@ double lm_reduce_far(double x, double *lo, double *q)
   h = p + pe;
   l = pe - (h - p);
   flip = neg != (x < 0.0);
+  quad = ((x < 0.0) ? (0U - qq) : qq) & 3U;
   *lo = (fabs(x) < INFINITY) ? (flip ? -l : l) : 0.0;
-  *q = (double)(((x < 0.0) ? (0U - qq) : qq) & 3U);
+  *q = (double)quad;
   return (fabs(x) < INFINITY) ? (flip ? -h : h) : (x - x);
 }
 
@@ -109,14 +137,17 @@ typedef void (*lm_run2_t)(const double *restrict a, const double *restrict b, do
     (under LM_FEW) through the run itself. */
 static void lm_drive1(lm_run1_t run, const double *restrict x, double *restrict y, int32_t n)
 {
-  double  xb[WBC_LIBM_LANES] = {0.0}, yb[WBC_LIBM_LANES];
-  int32_t whole = n - (n % WBC_LIBM_LANES), i, j;
+  double  xb[WBC_LIBM_LANES] = {0};
+  double  yb[WBC_LIBM_LANES];
+  int32_t whole = n - (n % WBC_LIBM_LANES);
+  int32_t i;
+  int32_t j;
 
   for (i = 0; i < whole; i += LM_CHUNK)
   {
     run(&x[i], &y[i], ((whole - i) < LM_CHUNK) ? (whole - i) : LM_CHUNK);
   }
-  if ((n - whole) > 0 && (n - whole) < LM_FEW)
+  if (((n - whole) > 0) && ((n - whole) < LM_FEW))
   {
     run(&x[whole], &y[whole], n - whole);
   }
@@ -132,19 +163,27 @@ static void lm_drive1(lm_run1_t run, const double *restrict x, double *restrict 
       y[whole + j] = yb[j];
     }
   }
+  else
+  {
+    /* n whole blocks: no tail */
+  }
 }
 
 /** The same for two inputs. */
 static void lm_drive2(lm_run2_t run, const double *restrict a, const double *restrict b, double *restrict y, int32_t n)
 {
-  double  ab[WBC_LIBM_LANES] = {0.0}, bb[WBC_LIBM_LANES] = {0.0}, yb[WBC_LIBM_LANES];
-  int32_t whole = n - (n % WBC_LIBM_LANES), i, j;
+  double  ab[WBC_LIBM_LANES] = {0};
+  double  bb[WBC_LIBM_LANES] = {0};
+  double  yb[WBC_LIBM_LANES];
+  int32_t whole = n - (n % WBC_LIBM_LANES);
+  int32_t i;
+  int32_t j;
 
   for (i = 0; i < whole; i += LM_CHUNK)
   {
     run(&a[i], &b[i], &y[i], ((whole - i) < LM_CHUNK) ? (whole - i) : LM_CHUNK);
   }
-  if ((n - whole) > 0 && (n - whole) < LM_FEW)
+  if (((n - whole) > 0) && ((n - whole) < LM_FEW))
   {
     run(&a[whole], &b[whole], &y[whole], n - whole);
   }
@@ -160,6 +199,10 @@ static void lm_drive2(lm_run2_t run, const double *restrict a, const double *res
     {
       y[whole + j] = yb[j];
     }
+  }
+  else
+  {
+    /* n whole blocks: no tail */
   }
 }
 
@@ -184,7 +227,8 @@ static void lm_reduce_run(const double *restrict x, double *restrict h, double *
 
 static void lm_run_sin(const double *restrict x, double *restrict y, int32_t n)
 {
-  double lo[LM_CHUNK], q[LM_CHUNK];
+  double lo[LM_CHUNK];
+  double q[LM_CHUNK];
 
   lm_reduce_run(x, y, lo, q, n);
   for (int32_t i = 0; i < n; i++)
@@ -200,7 +244,8 @@ void wbc_libm_sin(const double *restrict x, double *restrict y, int32_t n)
 
 static void lm_run_cos(const double *restrict x, double *restrict y, int32_t n)
 {
-  double lo[LM_CHUNK], q[LM_CHUNK];
+  double lo[LM_CHUNK];
+  double q[LM_CHUNK];
 
   lm_reduce_run(x, y, lo, q, n);
   for (int32_t i = 0; i < n; i++)
@@ -216,7 +261,8 @@ void wbc_libm_cos(const double *restrict x, double *restrict y, int32_t n)
 
 static void lm_run_tan(const double *restrict x, double *restrict y, int32_t n)
 {
-  double lo[LM_CHUNK], q[LM_CHUNK];
+  double lo[LM_CHUNK];
+  double q[LM_CHUNK];
 
   lm_reduce_run(x, y, lo, q, n);
   for (int32_t i = 0; i < n; i++)
@@ -233,7 +279,9 @@ void wbc_libm_tan(const double *restrict x, double *restrict y, int32_t n)
 /** sin and cos of a run from one reduction. */
 static void lm_run_sincos(const double *restrict x, double *restrict s, double *restrict c, int32_t n)
 {
-  double lo[LM_CHUNK], q[LM_CHUNK], h;
+  double lo[LM_CHUNK];
+  double q[LM_CHUNK];
+  double h;
 
   lm_reduce_run(x, s, lo, q, n);
   for (int32_t i = 0; i < n; i++)
@@ -246,14 +294,18 @@ static void lm_run_sincos(const double *restrict x, double *restrict s, double *
 
 void wbc_libm_sincos(const double *restrict x, double *restrict s, double *restrict c, int32_t n)
 {
-  double  xb[WBC_LIBM_LANES] = {0.0}, sb[WBC_LIBM_LANES], cb[WBC_LIBM_LANES];
-  int32_t whole = n - (n % WBC_LIBM_LANES), i, j;
+  double  xb[WBC_LIBM_LANES] = {0};
+  double  sb[WBC_LIBM_LANES];
+  double  cb[WBC_LIBM_LANES];
+  int32_t whole = n - (n % WBC_LIBM_LANES);
+  int32_t i;
+  int32_t j;
 
   for (i = 0; i < whole; i += LM_CHUNK)
   {
     lm_run_sincos(&x[i], &s[i], &c[i], ((whole - i) < LM_CHUNK) ? (whole - i) : LM_CHUNK);
   }
-  if ((n - whole) > 0 && (n - whole) < LM_FEW)
+  if (((n - whole) > 0) && ((n - whole) < LM_FEW))
   {
     lm_run_sincos(&x[whole], &s[whole], &c[whole], n - whole);
   }
@@ -269,6 +321,10 @@ void wbc_libm_sincos(const double *restrict x, double *restrict s, double *restr
       s[whole + j] = sb[j];
       c[whole + j] = cb[j];
     }
+  }
+  else
+  {
+    /* n whole blocks: no tail */
   }
 }
 

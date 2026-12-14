@@ -10,7 +10,7 @@
 #define WBC_QP_N 128
 #define WBC_QP_M 384
 /** The doubles `wbc_qp_solve` carves for n unknowns and m rows, each carve rounded up to eight. */
-#define WBC_QP_WORK(n, m) (3 * (m) * (n) + 16 * (m) + 20 * (n) * (n) + 96 * (n) + 1024)
+#define WBC_QP_WORK(n, m) ((3 * (m) * (n)) + (16 * (m)) + (20 * (n) * (n)) + (96 * (n)) + 1024)
 
 /** machine.stack.qp.solve: x (n) minimising 1/2 x'Hx + g'x under A x <= b, H (n, n) and A (m, n) C-ordered, the
     rows scaled to unit norm; `warm` (nwarm) the rows the last solve ended on, tried first; `most` the dual's steps

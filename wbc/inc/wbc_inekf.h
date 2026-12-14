@@ -9,9 +9,15 @@
     core's two skin segments (pelvis, torso), the touch felt to count its core's share and a sole's release. */
 typedef struct
 {
-  int    touch, cop, press, at;    /* edge.TOUCH, COP, PRESS, AT's starts */
-  int    core[2], insoles, spare;  /* inekf.CORE's segments, edge.INSOLES' count */
-  double touched_n, release;       /* edge.TOUCHED_N, observer.RELEASE */
+  int    touch;     /* edge.TOUCH, COP, PRESS, AT's starts */
+  int    cop;
+  int    press;
+  int    at;
+  int    core[2];   /* inekf.CORE's segments, edge.INSOLES' count */
+  int    insoles;
+  int    spare;
+  double touched_n; /* edge.TOUCHED_N, observer.RELEASE */
+  double release;
 } wbc_inekf_t;
 
 /** A law pass's bearing points laid off the robot's edge's `y`: each insole's and core segment's point in its own

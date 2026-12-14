@@ -54,10 +54,26 @@ typedef struct
   const double        *release;    /**< each drive's share of its clamp: let go to its passive cone */
   const wbc_bus_k     *bus_k;      /**< the master bus insert (machine.law.supervisor): its numbers, its state */
   wbc_bus_t           *bus;
-  double               posture_kd, stop_width, stop_reach;
-  double               knee_under, knee_pull, knee_ramp, knee_ramp_span, knee_stop_k, knee_soft_max, knee_ramp_max;
-  double               passive_damp, passive_j_cap, qacc_max, eso_z_share, eso_j_floor, eso_q_band, ref_v_max;
-  double               hop_neck_lo, hop_neck_hi, hop_head_lim;
+  double               posture_kd;
+  double               stop_width;
+  double               stop_reach;
+  double               knee_under;
+  double               knee_pull;
+  double               knee_ramp;
+  double               knee_ramp_span;
+  double               knee_stop_k;
+  double               knee_soft_max;
+  double               knee_ramp_max;
+  double               passive_damp;
+  double               passive_j_cap;
+  double               qacc_max;
+  double               eso_z_share;
+  double               eso_j_floor;
+  double               eso_q_band;
+  double               ref_v_max;
+  double               hop_neck_lo;
+  double               hop_neck_hi;
+  double               hop_head_lim;
 } wbc_drives_t;
 
 /** The step, `dt` s on: `wo` the observers' bandwidth and `wo3` its cube, `ys` the robot's law's yield as
@@ -248,7 +264,13 @@ typedef struct
   double               trip_margin;/**< a trip trims every ceiling to this of its span, given back this fast */
   double               trip_recover_per_s;
   double               tj_max_c;   /**< the FETs' junction limit */
-  double               substep_s, limb_air_k, limb_air_max, rotor_air_k, lam_air_share, stator_air_share, stator_rotor_share;
+  double               substep_s;
+  double               limb_air_k;
+  double               limb_air_max;
+  double               rotor_air_k;
+  double               lam_air_share;
+  double               stator_air_share;
+  double               stator_rotor_share;
   const double        *kt;         /**< each drive's N m an amp, its board's scale, its rotor's krpm a rad/s */
   const double        *scale;
   const double        *ratio_k;

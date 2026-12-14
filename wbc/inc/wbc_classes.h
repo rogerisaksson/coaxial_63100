@@ -54,14 +54,31 @@ enum
     back on (timber, glass). */
 typedef struct
 {
-  double  flush, step, over, overhead, seat0, seat1, bed0, bed1, brace, lap, lumbar, stance;
+  double  flush;
+  double  step;
+  double  over;
+  double  overhead;
+  double  seat0;
+  double  seat1;
+  double  bed0;
+  double  bed1;
+  double  brace;
+  double  lap;
+  double  lumbar;
+  double  stance;
   double  thin_eps;       /**< THIN + 1e-9 */
-  double  cell, eps;      /**< voxels.CELL_M, 1e-9: added in turn, as numpy adds them */
+  double  cell;           /**< voxels.CELL_M, 1e-9: added in turn, as numpy adds them */
+  double  eps;
   double  brace_half;     /**< BRACE + 0.5 CELL_M */
   double  far_eps;        /**< FAR_M + 1e-9 */
   double  half_thin_eps;  /**< 0.5 THIN + 1e-9 */
   double  cell_eps;       /**< CELL_M + 1e-9 */
-  int32_t lane, timber, timber_flags, glass, glass_flags, spare;
+  int32_t lane;
+  int32_t timber;
+  int32_t timber_flags;
+  int32_t glass;
+  int32_t glass_flags;
+  int32_t spare;
 } wbc_classes_t;
 
 /** classes.houses: the buildings `n` things make - their corners `lo`, `hi` and their middles and halves `mid`,

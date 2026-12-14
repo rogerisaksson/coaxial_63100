@@ -288,6 +288,13 @@ def _rows(items, per):
     return [', '.join(items[i:i + per]) for i in range(0, len(items), per)]
 
 
+#: Tables read by one function in C: emitted as initializer macros so each lives at block scope (MISRA 8.9).
+BLOCK = frozenset({
+    'SIN', 'COS', 'LOG', 'ATAN', 'PIO2', 'TWO_OVER_PI', 'PI_3_4', 'GRID_PI_2', 'ATAN_C', 'LN1_5', 'THIRD',
+    'POW_LOG', 'POW_CUT', 'TWO_OVER_PI_WORDS',
+})
+
+
 def laid(read=True):
     """(the C header's text, the Python module's text, each kernel's worst error where read)."""
     ks, worst = kernels(read)
@@ -302,8 +309,15 @@ def laid(read=True):
         else:
             ci, pi = ['0x%xU' % v for v in values], ['0x%x' % v for v in values]
             head, tail = '%s = (' % name, ')'
-        c.append('static const %s lm_%s[%d] = {' % (ctype, name.lower(), len(values)))
-        c += ['  ' + row + ',' for row in _rows(ci, 4)] + ['};']
+        rows = _rows(ci, 4)
+        if name in BLOCK and len(rows) == 1:
+            c.append('#define LM_%s_INIT {%s}' % (name, rows[0]))
+        elif name in BLOCK:
+            c.append('#define LM_%s_INIT { \\' % name)
+            c += ['  ' + row + ', \\' for row in rows] + ['}']
+        else:
+            c.append('static const %s lm_%s[%d] = {' % (ctype, name.lower(), len(values)))
+            c += ['  ' + row + ',' for row in rows] + ['};']
         py.append(head)
         py += ['    ' + row + ',' for row in _rows(pi, 4)] + [tail]
     c += ['', '#endif', '']

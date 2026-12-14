@@ -11,7 +11,7 @@
     (machine.texts.ortho.SLIDE). */
 #define ORTHO_MODES 13
 #define ORTHO_MANIFOLDS 5
-#define ORTHO_P (5 * 13 + 13)
+#define ORTHO_P ((5 * 13) + 13)
 #define ORTHO_Z 0
 #define ORTHO_K 13
 #define ORTHO_D 26

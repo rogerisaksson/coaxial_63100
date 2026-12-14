@@ -8,6 +8,7 @@
 #include <float.h>
 #include <limits.h>
 #include <math.h>
+#include <stddef.h>
 
 /** The first where it wins, ties too, or is nan: Python's max and min; numpy's but at a tie of
     zeros (npmaximum, npminimum). Pure floating comparisons (a != a in isnan's place: no library
@@ -28,7 +29,7 @@ static inline double npmin(double a, double b)
 static inline double npmaximum(double a, double b)
 {
 #if defined(__aarch64__)
-  return (a != a) ? a : ((a > b) ? a : ((a == 0.0 && b == 0.0) ? (a + b) : b));
+  return (a != a) ? a : ((a > b) ? a : (((a == 0.0) && (b == 0.0)) ? (a + b) : b));
 #else
   return (a != a) ? a : ((a > b) ? a : b);
 #endif
@@ -37,7 +38,7 @@ static inline double npmaximum(double a, double b)
 static inline double npminimum(double a, double b)
 {
 #if defined(__aarch64__)
-  return (a != a) ? a : ((a < b) ? a : ((a == 0.0 && b == 0.0) ? -((-a) + (-b)) : b));
+  return (a != a) ? a : ((a < b) ? a : (((a == 0.0) && (b == 0.0)) ? -((-a) + (-b)) : b));
 #else
   return (a != a) ? a : ((a < b) ? a : b);
 #endif
@@ -62,14 +63,15 @@ static inline double npmod(double a, double b)
 {
   const double m = fmod(a, b);
 
-  return m != 0.0 ? m + b * (double)((b < 0.0) != (m < 0.0)) : copysign(0.0, b);
+  return (m != 0.0) ? (m + (b * (((b < 0.0) != (m < 0.0)) ? 1.0 : 0.0))) : copysign(0.0, b);
 }
 
 /** numpy's power where its loop sees the exponent at stride 0 (DOUBLE_power): 1 / x at -1, 1 at 0,
     sqrt at 0.5, x at 1, x * x at 2, else pow - numpy's npy_pow, the CRT's both. */
 static inline double nppow(double x, double y)
 {
-  return y == -1.0 ? 1.0 / x : y == 0.0 ? 1.0 : y == 0.5 ? sqrt(x) : y == 1.0 ? x : y == 2.0 ? x * x : pow(x, y);
+  return (y == -1.0) ? (1.0 / x)
+                    : ((y == 0.0) ? 1.0 : ((y == 0.5) ? sqrt(x) : ((y == 1.0) ? x : ((y == 2.0) ? (x * x) : pow(x, y)))));
 }
 
 /** numpy's sign: 1, -1, 0 at either zero, nan at nan. */
@@ -82,7 +84,8 @@ static inline double npsign(double x)
     Neumaier's compensation, the compensation added at the end where it is non-zero and finite. */
 typedef struct
 {
-  double sum, c;
+  double sum;
+  double c;
   int    n;
 } pysum_t;
 
@@ -111,17 +114,20 @@ static inline void pysum_add(pysum_t *s, double x)
 
 static inline double pysum_of(const pysum_t *s)
 {
-  return ((s->c != 0.0) && (isfinite(s->c) != 0)) ? s->sum + s->c : s->sum;
+  return ((s->c != 0.0) && (isfinite(s->c) != 0)) ? (s->sum + s->c) : s->sum;
 }
 
 /** The most numpy's pairwise sum adds as one row: eight running sums up to it, halves over it. */
 #define NP_BLOCK 128L
+/** The most halvings a pairwise sum holds open: a long's bits. */
+#define NP_FRAMES ((size_t)CHAR_BIT * sizeof(long))
 
 /** numpy's pairwise sum of a row of n at stride s, n at most NP_BLOCK: in turn under eight, else eight
     running sums, the tail in turn after them. */
 static inline double npblock(const double *a, long n, long s)
 {
-  double r[8], res;
+  double r[8];
+  double res;
   long   i;
 
   if (n < 8)
@@ -131,23 +137,25 @@ static inline double npblock(const double *a, long n, long s)
     {
       res += a[i * s];
     }
-    return res;
   }
-  for (i = 0; i < 8; i++)
+  else
   {
-    r[i] = a[i * s];
-  }
-  for (i = 8; i < n - (n % 8); i += 8)
-  {
-    for (long j = 0; j < 8; j++)
+    for (i = 0; i < 8; i++)
     {
-      r[j] += a[(i + j) * s];
+      r[i] = a[i * s];
     }
-  }
-  res = ((r[0] + r[1]) + (r[2] + r[3])) + ((r[4] + r[5]) + (r[6] + r[7]));
-  for (; i < n; i++)
-  {
-    res += a[i * s];
+    for (i = 8; i < (n - (n % 8)); i += 8)
+    {
+      for (long j = 0; j < 8; j++)
+      {
+        r[j] += a[(i + j) * s];
+      }
+    }
+    res = ((r[0] + r[1]) + (r[2] + r[3])) + ((r[4] + r[5]) + (r[6] + r[7]));
+    for (; i < n; i++)
+    {
+      res += a[i * s];
+    }
   }
   return res;
 }
@@ -159,42 +167,47 @@ static inline double npblock(const double *a, long n, long s)
     halvings stand open at once than a long has bits. */
 static inline double npsum_s(const double *a, long n, long s)
 {
-  double held[CHAR_BIT * sizeof(long)];  /* a frame's left half's sum, once summed */
-  long   rest[CHAR_BIT * sizeof(long)];  /* its right half's length; 0 once that half is begun */
-  long   off = 0;                        /* where the next row begins, in elements */
+  double held[NP_FRAMES];  /* a frame's left half's sum, once summed */
+  long   rest[NP_FRAMES];  /* its right half's length; 0 once that half is begun */
+  long   off = 0;          /* where the next row begins, in elements */
+  long   len = n;          /* the row now begun's length */
   int    top = 0;
   double v;
 
   if (n <= NP_BLOCK)
   {
-    return npblock(a, n, s);
+    v = npblock(a, n, s);
   }
-  for (;;)
+  else
   {
-    while (n > NP_BLOCK)
+    for (;;)
     {
-      long n2 = n / 2;
+      while (len > NP_BLOCK)
+      {
+        long n2 = len / 2;
 
-      n2 -= n2 % 8;
-      rest[top] = n - n2;
-      top++;
-      n = n2;
+        n2 -= n2 % 8;
+        rest[top] = len - n2;
+        top++;
+        len = n2;
+      }
+      v = npblock(&a[off * s], len, s);
+      off += len;
+      while ((top > 0) && (rest[top - 1] == 0))
+      {
+        top--;
+        v = held[top] + v;
+      }
+      if (top == 0)
+      {
+        break;
+      }
+      held[top - 1] = v;
+      len = rest[top - 1];
+      rest[top - 1] = 0;
     }
-    v = npblock(a + off * s, n, s);
-    off += n;
-    while ((top > 0) && (rest[top - 1] == 0))
-    {
-      top--;
-      v = held[top] + v;
-    }
-    if (top == 0)
-    {
-      return v;
-    }
-    held[top - 1] = v;
-    n = rest[top - 1];
-    rest[top - 1] = 0;
   }
+  return v;
 }
 
 /** numpy's sum of a contiguous row, as npsum_s. */
@@ -203,46 +216,24 @@ static inline double npsum(const double *a, int n)
   return npsum_s(a, n, 1);
 }
 
-/** Python's math.hypot of `n` finite, normal coordinates, eight at most (CPython's vector_norm):
-    scaled, squared and summed losslessly, a differential correction. numpy's hypot is C's. */
-static inline double pyhypot(const double *x, int n)
+/** pyhypot's sum of the `m` magnitudes `vec`, `top` the largest and neither 0 nor alone: scaled, squared and summed
+    losslessly, a differential correction. */
+static inline double pyhypot_of(const double *vec, int m, double top)
 {
-  double vec[8], top = 0.0, csum = 1.0, frac1 = 0.0, frac2 = 0.0, s, pr_hi, pr_lo, sm_hi, h, scale;
-  int    top_e, any_nan = 0;
+  double csum = 1.0;
+  double frac1 = 0.0;
+  double frac2 = 0.0;
+  double s;
+  double pr_hi;
+  double pr_lo;
+  double sm_hi;
+  double h;
+  double scale;
+  int    top_e;
 
-  if (n <= 0)
-  {
-    return 0.0;
-  }
-  if (n > 8)
-  {
-    n = 8;
-  }
-  for (int i = 0; i < n; i++)
-  {
-    const double ax = fabs(x[i]);
-    if (isinf(ax))
-    {
-      return INFINITY;
-    }
-    if (isnan(ax))
-    {
-      any_nan = 1;
-    }
-    vec[i] = ax;
-    top = ax > top ? ax : top;
-  }
-  if (any_nan)
-  {
-    return NAN;
-  }
-  if (top == 0.0 || n == 1)
-  {
-    return top;
-  }
-  frexp(top, &top_e);
+  (void)frexp(top, &top_e);
   scale = ldexp(1.0, -top_e);
-  for (int i = 0; i < n; i++)
+  for (int i = 0; i < m; i++)
   {
     s = vec[i] * scale;
     pr_hi = s * s;
@@ -264,10 +255,52 @@ static inline double pyhypot(const double *x, int n)
   return h / scale;
 }
 
+/** Python's math.hypot of `n` finite, normal coordinates, eight at most (CPython's vector_norm): an infinity and a
+    nan answered as CPython answers them, the rest summed by pyhypot_of. numpy's hypot is C's. */
+static inline double pyhypot(const double *x, int n)
+{
+  double    vec[8];
+  double    top = 0.0;
+  double    h;
+  int       any_nan = 0;
+  int       i = 0;
+  const int m = (n > 8) ? 8 : n;
+
+  while ((i < m) && (isinf(fabs(x[i])) == 0))
+  {
+    const double ax = fabs(x[i]);
+
+    if (isnan(ax) != 0)
+    {
+      any_nan = 1;
+    }
+    vec[i] = ax;
+    top = (ax > top) ? ax : top;
+    i++;
+  }
+  if (i < m)
+  {
+    h = INFINITY;
+  }
+  else if (any_nan != 0)
+  {
+    h = NAN;
+  }
+  else if ((top == 0.0) || (m == 1))
+  {
+    h = top;
+  }
+  else
+  {
+    h = pyhypot_of(vec, m, top);
+  }
+  return h;
+}
+
 /** A term of a run, a b, added to `acc` - rounded then added, or fused into its add. */
 static inline double npterm(double a, double b, double acc, int fused)
 {
-  return fused != 0 ? fma(a, b, acc) : acc + a * b;
+  return (fused != 0) ? fma(a, b, acc) : (acc + (a * b));
 }
 
 /** An einsum's run of n terms a[k sa] b[k sb] summed as numpy's sum_of_products sums it here (`order`, an index of
@@ -276,41 +309,43 @@ static inline double npterm(double a, double b, double acc, int fused)
     added, or (an Arm's NEON, from index 3) fused into its add. */
 static inline double npsumof(const double *a, int sa, const double *b, int sb, int n, int order)
 {
-  const int fused = order >= 3 ? 1 : 0;
-  const int v = (order == 1 || order == 4) ? 2 : (order == 2 ? 4 : 1);
+  const int fused = (order >= 3) ? 1 : 0;
+  const int v = ((order == 1) || (order == 4)) ? 2 : ((order == 2) ? 4 : 1);
   const int blocks = n / (4 * v);      /* the runs of four vectors whole */
   double    lanes[4] = {0.0, 0.0, 0.0, 0.0};
+  double    acc = 0.0;
   int       t = 0;
 
   if (v == 1)
   {
-    double acc = 0.0;
-
     for (int k = 0; k < n; k++)
     {
       acc = npterm(a[k * sa], b[k * sb], acc, fused);
     }
-    return acc;
   }
-  for (int block = 0; block < blocks; block++)
+  else
   {
-    for (int k = 0; k < v; k++)
+    for (int block = 0; block < blocks; block++)
     {
-      for (int u = 3; u >= 0; u--)
+      for (int k = 0; k < v; k++)
       {
-        lanes[k] = npterm(a[(t + u * v + k) * sa], b[(t + u * v + k) * sb], lanes[k], fused);
+        for (int u = 3; u >= 0; u--)
+        {
+          lanes[k] = npterm(a[(t + (u * v) + k) * sa], b[(t + (u * v) + k) * sb], lanes[k], fused);
+        }
+      }
+      t += 4 * v;
+    }
+    for (; t < n; t += v)
+    {
+      for (int k = 0; k < v; k++)
+      {
+        lanes[k] = ((t + k) < n) ? npterm(a[(t + k) * sa], b[(t + k) * sb], lanes[k], fused) : (lanes[k] + 0.0);
       }
     }
-    t += 4 * v;
+    acc = 0.0 + ((v == 2) ? (lanes[0] + lanes[1]) : ((lanes[0] + lanes[2]) + (lanes[1] + lanes[3])));
   }
-  for (; t < n; t += v)
-  {
-    for (int k = 0; k < v; k++)
-    {
-      lanes[k] = t + k < n ? npterm(a[(t + k) * sa], b[(t + k) * sb], lanes[k], fused) : lanes[k] + 0.0;
-    }
-  }
-  return 0.0 + (v == 2 ? lanes[0] + lanes[1] : (lanes[0] + lanes[2]) + (lanes[1] + lanes[3]));
+  return acc;
 }
 
 /** einsum 'nia,ia->n' of six, contiguous: one run of six in numpy's `order` here (wbc_blas_t's einsum[0]). */
@@ -322,7 +357,7 @@ static inline double npein6(const double *h, const double *p, int order)
 /** numpy's eye: 1 at mode `m`, else 0. */
 static inline double npeye(int n, int m)
 {
-  return n == m ? 1.0 : 0.0;
+  return (n == m) ? 1.0 : 0.0;
 }
 
 /** einsum 'nia,n->ia' of `h` (n, 2, 3) and `w`: each of its six a run down n in numpy's `order` here (wbc_blas_t's
@@ -331,7 +366,7 @@ static inline void npein(int n, const double *h, const double *w, double got[6],
 {
   for (int i = 0; i < 6; i++)
   {
-    got[i] = npsumof(h + i, 6, w, 1, n, order);
+    got[i] = npsumof(&h[i], 6, w, 1, n, order);
   }
 }
 

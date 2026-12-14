@@ -4,8 +4,7 @@
 #define _GNU_SOURCE
 #endif
 
-#include "wbc_world.h"
-#include "wbc_gmo.h"
+#include "harness_world.h"
 
 #include <math.h>
 #include <string.h>
@@ -13,12 +12,10 @@
 #ifdef _WIN32
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
-#define API __declspec(dllexport)
 #else
 #include <pthread.h>
 #include <sched.h>
 #include <unistd.h>
-#define API
 #endif
 
 #define SPIN_AWAKE 16384
@@ -28,80 +25,78 @@
 static DWORD_PTR nth_core_mask(DWORD_PTR rest, int idx)
 {
   DWORD_PTR rem = rest;
+  DWORD_PTR got = 0U;
+  int       left = idx;
 
-  for (int c = 0; c < (int)(4U * sizeof(DWORD_PTR)); c++)
+  for (int c = 0; (c < ((int)sizeof(DWORD_PTR) * 4)) && (got == 0U); c++)
   {
-    const DWORD_PTR pair = (DWORD_PTR)3U << (unsigned int)(2 * c);
+    const DWORD_PTR pair = (DWORD_PTR)3U << (2U * (unsigned int)c);
     const DWORD_PTR hit = rem & pair;
 
     if (hit != (DWORD_PTR)0U)
     {
-      if (idx == 0)
-      {
-        return hit;
-      }
-      idx--;
+      got = (left == 0) ? hit : (DWORD_PTR)0U;
+      left--;
       rem &= ~hit;
     }
   }
-  return rest;
+  return (got != 0U) ? got : rest;
 }
 
 static DWORD_PTR neighbour_mask(int *narrowed)
 {
-  DWORD_PTR proc_mask = 0U, sys_mask = 0U;
+  DWORD_PTR proc_mask = 0U;
+  DWORD_PTR sys_mask = 0U;
+  DWORD_PTR rest = 0U;
 
   *narrowed = 0;
-  if (GetProcessAffinityMask(GetCurrentProcess(), &proc_mask, &sys_mask) == 0)
+  if (GetProcessAffinityMask(GetCurrentProcess(), &proc_mask, &sys_mask) != 0)
   {
-    return 0U;
-  }
-  *narrowed = (proc_mask != sys_mask);
-  const DWORD     cpu = GetCurrentProcessorNumber();
-  const DWORD_PTR pair = (cpu < (DWORD)(8U * sizeof(DWORD_PTR)))
-                             ? ((DWORD_PTR)3U << (cpu & ~(DWORD)1U))
-                             : (DWORD_PTR)0U;
+    *narrowed = (proc_mask != sys_mask);
+    const DWORD     cpu = GetCurrentProcessorNumber();
+    const DWORD_PTR pair = (cpu < (DWORD)(8U * sizeof(DWORD_PTR)))
+                               ? ((DWORD_PTR)3U << (cpu & ~(DWORD)1U))
+                               : (DWORD_PTR)0U;
 
-  return proc_mask & ~pair;
+    rest = proc_mask & ~pair;
+  }
+  return rest;
 }
 
 static int spin_awake(const int *state, int narrowed)
 {
-  int st = __atomic_load_n(state, __ATOMIC_ACQUIRE);
+  int           st = __atomic_load_n(state, __ATOMIC_ACQUIRE);
+  int           spins = ((st == 1) || (st == 3)) ? 0 : SPIN_AWAKE;
+  LARGE_INTEGER freq;
 
-  if ((st == 1) || (st == 3))
+  if ((spins != 0) && (narrowed != 0))
   {
-    return st;
-  }
-  if (narrowed != 0)
-  {
-    LARGE_INTEGER freq, start, now;
-
     if (QueryPerformanceFrequency(&freq) != 0)
     {
       const LONGLONG limit = freq.QuadPart / 200;
+      LARGE_INTEGER  start;
+      LARGE_INTEGER  now;
+      int            on = 1;
 
+      spins = 0;
       (void)QueryPerformanceCounter(&start);
-      for (;;)
+      while (on != 0)
       {
-        for (int spin = 0; spin < 64; spin++)
+        for (int spin = 0; (spin < 64) && (on != 0); spin++)
         {
           YieldProcessor();
           st = __atomic_load_n(state, __ATOMIC_ACQUIRE);
-          if ((st == 1) || (st == 3))
-          {
-            return st;
-          }
+          on = ((st == 1) || (st == 3)) ? 0 : 1;
         }
-        (void)QueryPerformanceCounter(&now);
-        if ((now.QuadPart - start.QuadPart) >= limit)
+        if (on != 0)
         {
-          return st;
+          (void)QueryPerformanceCounter(&now);
+          on = ((now.QuadPart - start.QuadPart) >= limit) ? 0 : 1;
         }
       }
     }
   }
-  for (int spin = 0; spin < SPIN_AWAKE; spin++)
+  for (int spin = 0; spin < spins; spin++)
   {
     YieldProcessor();
     st = __atomic_load_n(state, __ATOMIC_ACQUIRE);
@@ -117,32 +112,24 @@ static int posix_multi_core(void)
 {
 #if defined(__linux__)
   cpu_set_t set;
+  const int got = sched_getaffinity(0, sizeof(set), &set);
 
-  if (sched_getaffinity(0, sizeof(set), &set) == 0)
-  {
-    return CPU_COUNT(&set) > 1;
-  }
-#endif
+  return ((got == 0) ? CPU_COUNT(&set) : sysconf(_SC_NPROCESSORS_ONLN)) > 1;
+#else
   return sysconf(_SC_NPROCESSORS_ONLN) > 1;
+#endif
 }
 #endif
 
-/** A stage of MuJoCo's step (mj_step1): its model, its data. */
-typedef void (*wbh_stage_t)(const void *model, void *data);
-
-/* the stage asked of the thread beside, what it is asked on, whether one is asked and not yet joined */
-static struct
+typedef struct
 {
-  wbh_stage_t stage;
-  const void *model;
-  void       *data;
-  int         pending;
-  int         gate; /* 1 while a caller asks or joins: one at a time, another waits its turn */
-  int         started;
-  int         multi;
-  int         narrowed;
-  int         parked;
-  int         state;
+  int pending;
+  int gate; /* 1 while a caller asks or joins: one at a time, another waits its turn */
+  int started;
+  int multi;
+  int narrowed;
+  int parked;
+  int state;
 #ifdef _WIN32
   HANDLE asked;
   HANDLE done;
@@ -151,6 +138,15 @@ static struct
   pthread_cond_t  turn;
   pthread_cond_t  done;
 #endif
+} stage_sync_t;
+
+/* the stage asked of the thread beside, what it is asked on, whether one is asked and not yet joined */
+static struct
+{
+  wbh_stage_t  stage;
+  const void  *model;
+  void        *data;
+  stage_sync_t sy;
 } beside;
 
 #ifndef _WIN32
@@ -161,6 +157,7 @@ static int  fork_word; /* the host's fork told of the stages: 0 not asked, 2 ask
 static int thread_made(pthread_mutex_t *lock, pthread_cond_t *turn, pthread_cond_t *done, void *(*loop)(void *))
 {
   pthread_t thread;
+  int       made = -1;
 
   if (pthread_mutex_init(lock, NULL) == 0)
   {
@@ -171,21 +168,31 @@ static int thread_made(pthread_mutex_t *lock, pthread_cond_t *turn, pthread_cond
         if (pthread_create(&thread, NULL, loop, NULL) == 0)
         {
           (void)pthread_detach(thread);
-          return 1;
+          made = 1;
         }
-        (void)pthread_cond_destroy(done);
+        else
+        {
+          (void)pthread_cond_destroy(done);
+        }
       }
-      (void)pthread_cond_destroy(turn);
+      if (made < 0)
+      {
+        (void)pthread_cond_destroy(turn);
+      }
     }
-    (void)pthread_mutex_destroy(lock);
+    if (made < 0)
+    {
+      (void)pthread_mutex_destroy(lock);
+    }
   }
-  return -1;
+  return made;
 }
 #endif
 
 /* A stage's gate taken, its ask and join one caller's at a time: 1, or 0 where a fork cannot be told (`forked`). */
 static int gated(int *gate)
 {
+  int open = 1;
 #ifndef _WIN32
   int was = __atomic_load_n(&fork_word, __ATOMIC_ACQUIRE);
 
@@ -194,41 +201,124 @@ static int gated(int *gate)
     was = (pthread_atfork(NULL, NULL, forked) == 0) ? 1 : -1;
     __atomic_store_n(&fork_word, was, __ATOMIC_RELEASE);
   }
-  if (was != 1)
-  {
-    return 0;
-  }
+  open = (was == 1) ? 1 : 0;
 #endif
-  while (__atomic_exchange_n(gate, 1, __ATOMIC_ACQUIRE) != 0)
+  if (open != 0)
   {
+    while (__atomic_exchange_n(gate, 1, __ATOMIC_ACQUIRE) != 0)
+    {
 #ifdef _WIN32
-    (void)SwitchToThread();
+      (void)SwitchToThread();
 #else
-    (void)sched_yield();
+      (void)sched_yield();
 #endif
+    }
   }
-  return 1;
+  return open;
+}
+
+#ifdef _WIN32
+static void stage_start(stage_sync_t *sy, int need_multi, int core_idx, LPTHREAD_START_ROUTINE worker)
+{
+  int             narrowed = 0;
+  const DWORD_PTR rest = neighbour_mask(&narrowed);
+
+  if ((need_multi != 0) && (rest == 0U))
+  {
+    __atomic_store_n(&sy->started, -1, __ATOMIC_RELEASE);
+  }
+  else
+  {
+    HANDLE thread = NULL;
+
+    sy->multi = (rest != 0U);
+    sy->narrowed = narrowed;
+    sy->parked = 1;
+    sy->state = 0;
+    sy->asked = CreateEventA(NULL, FALSE, FALSE, NULL);
+    sy->done = CreateEventA(NULL, FALSE, FALSE, NULL);
+    if ((sy->asked != NULL) && (sy->done != NULL))
+    {
+      thread = CreateThread(NULL, 0U, worker, NULL, 0U, NULL);
+    }
+    if (thread == NULL)
+    {
+      if (sy->asked != NULL)
+      {
+        (void)CloseHandle(sy->asked);
+        sy->asked = NULL;
+      }
+      if (sy->done != NULL)
+      {
+        (void)CloseHandle(sy->done);
+        sy->done = NULL;
+      }
+      __atomic_store_n(&sy->started, -1, __ATOMIC_RELEASE);
+    }
+    else
+    {
+      /* Where `placed` narrowed this process to a cache complex, hold the stage to a neighbour core. */
+      if (rest != 0U)
+      {
+        (void)SetThreadAffinityMask(thread, narrowed ? nth_core_mask(rest, core_idx) : rest);
+      }
+      (void)CloseHandle(thread);
+      __atomic_store_n(&sy->started, 1, __ATOMIC_RELEASE);
+    }
+  }
+}
+#else
+static void stage_start(stage_sync_t *sy, int need_multi, int core_idx, void *(*worker)(void *))
+{
+  (void)core_idx;
+  sy->multi = posix_multi_core();
+  if ((need_multi != 0) && (sy->multi == 0))
+  {
+    __atomic_store_n(&sy->started, -1, __ATOMIC_RELEASE);
+  }
+  else
+  {
+    __atomic_store_n(&sy->started, thread_made(&sy->lock, &sy->turn, &sy->done, worker), __ATOMIC_RELEASE);
+  }
+}
+#endif
+
+static void stage_wake(stage_sync_t *sy)
+{
+  sy->pending = 1;
+#ifdef _WIN32
+  __atomic_store_n(&sy->state, 1, __ATOMIC_SEQ_CST);
+  if (__atomic_load_n(&sy->parked, __ATOMIC_SEQ_CST) != 0)
+  {
+    (void)SetEvent(sy->asked);
+  }
+#else
+  (void)pthread_mutex_lock(&sy->lock);
+  __atomic_store_n(&sy->state, 1, __ATOMIC_RELEASE);
+  (void)pthread_cond_signal(&sy->turn);
+  (void)pthread_mutex_unlock(&sy->lock);
+#endif
 }
 
 #ifdef _WIN32
 static DWORD WINAPI besides(LPVOID none)
 {
   (void)none;
-  while (__atomic_load_n(&beside.started, __ATOMIC_ACQUIRE) > 0)
+  while (__atomic_load_n(&beside.sy.started, __ATOMIC_ACQUIRE) > 0)
   {
-    int st = (beside.multi != 0) ? spin_awake(&beside.state, beside.narrowed)
-                                 : __atomic_load_n(&beside.state, __ATOMIC_ACQUIRE);
+    int st = (beside.sy.multi != 0) ? spin_awake(&beside.sy.state, beside.sy.narrowed)
+                                    : __atomic_load_n(&beside.sy.state, __ATOMIC_ACQUIRE);
 
     if ((st != 1) && (st != 3))
     {
-      __atomic_store_n(&beside.parked, 1, __ATOMIC_SEQ_CST);
-      st = __atomic_load_n(&beside.state, __ATOMIC_SEQ_CST);
+      __atomic_store_n(&beside.sy.parked, 1, __ATOMIC_SEQ_CST);
+      st = __atomic_load_n(&beside.sy.state, __ATOMIC_SEQ_CST);
       if ((st != 1) && (st != 3))
       {
-        (void)WaitForSingleObject(beside.asked, INFINITE);
+        (void)WaitForSingleObject(beside.sy.asked, INFINITE);
       }
-      __atomic_store_n(&beside.parked, 0, __ATOMIC_RELEASE);
-      st = __atomic_load_n(&beside.state, __ATOMIC_ACQUIRE);
+      __atomic_store_n(&beside.sy.parked, 0, __ATOMIC_RELEASE);
+      st = __atomic_load_n(&beside.sy.state, __ATOMIC_ACQUIRE);
       if ((st != 1) && (st != 3))
       {
         continue;
@@ -238,10 +328,10 @@ static DWORD WINAPI besides(LPVOID none)
     {
       int expected = 1;
 
-      if (!__atomic_compare_exchange_n(&beside.state, &expected, 2, 0, __ATOMIC_RELEASE, __ATOMIC_ACQUIRE))
+      if (!__atomic_compare_exchange_n(&beside.sy.state, &expected, 2, 0, __ATOMIC_RELEASE, __ATOMIC_ACQUIRE))
       {
-        __atomic_store_n(&beside.state, 2, __ATOMIC_RELEASE);
-        (void)SetEvent(beside.done);
+        __atomic_store_n(&beside.sy.state, 2, __ATOMIC_RELEASE);
+        (void)SetEvent(beside.sy.done);
       }
     }
   }
@@ -250,25 +340,25 @@ static DWORD WINAPI besides(LPVOID none)
 #else
 static void *besides(void *none)
 {
-  while (__atomic_load_n(&beside.started, __ATOMIC_ACQUIRE) > 0)
+  while (__atomic_load_n(&beside.sy.started, __ATOMIC_ACQUIRE) > 0)
   {
-    (void)pthread_mutex_lock(&beside.lock);
-    while ((__atomic_load_n(&beside.state, __ATOMIC_ACQUIRE) != 1)
-           && (__atomic_load_n(&beside.state, __ATOMIC_ACQUIRE) != 3))
+    (void)pthread_mutex_lock(&beside.sy.lock);
+    while ((__atomic_load_n(&beside.sy.state, __ATOMIC_ACQUIRE) != 1)
+           && (__atomic_load_n(&beside.sy.state, __ATOMIC_ACQUIRE) != 3))
     {
-      (void)pthread_cond_wait(&beside.turn, &beside.lock);
+      (void)pthread_cond_wait(&beside.sy.turn, &beside.sy.lock);
     }
-    (void)pthread_mutex_unlock(&beside.lock);
+    (void)pthread_mutex_unlock(&beside.sy.lock);
     beside.stage(beside.model, beside.data);
     {
       int expected = 1;
 
-      if (!__atomic_compare_exchange_n(&beside.state, &expected, 2, 0, __ATOMIC_RELEASE, __ATOMIC_ACQUIRE))
+      if (!__atomic_compare_exchange_n(&beside.sy.state, &expected, 2, 0, __ATOMIC_RELEASE, __ATOMIC_ACQUIRE))
       {
-        (void)pthread_mutex_lock(&beside.lock);
-        __atomic_store_n(&beside.state, 2, __ATOMIC_RELEASE);
-        (void)pthread_cond_signal(&beside.done);
-        (void)pthread_mutex_unlock(&beside.lock);
+        (void)pthread_mutex_lock(&beside.sy.lock);
+        __atomic_store_n(&beside.sy.state, 2, __ATOMIC_RELEASE);
+        (void)pthread_cond_signal(&beside.sy.done);
+        (void)pthread_mutex_unlock(&beside.sy.lock);
       }
     }
   }
@@ -276,156 +366,99 @@ static void *besides(void *none)
 }
 #endif
 
-static int beside_joined(void)
+static int stage_joined(stage_sync_t *sy, int posix_spins)
 {
-  const int was = beside.pending;
+  const int was = sy->pending;
 
   if (was != 0)
   {
 #ifdef _WIN32
-    if (__atomic_load_n(&beside.state, __ATOMIC_ACQUIRE) != 2)
+    (void)posix_spins;
+    if (__atomic_load_n(&sy->state, __ATOMIC_ACQUIRE) != 2)
     {
       int expected = 1;
 
-      if (beside.multi != 0)
+      if (sy->multi != 0)
       {
-        for (int spin = 0; (spin < SPIN_JOIN) && (__atomic_load_n(&beside.state, __ATOMIC_ACQUIRE) != 2); spin++)
+        for (int spin = 0; (spin < SPIN_JOIN) && (__atomic_load_n(&sy->state, __ATOMIC_ACQUIRE) != 2); spin++)
         {
           YieldProcessor();
         }
       }
-      if ((__atomic_load_n(&beside.state, __ATOMIC_ACQUIRE) != 2)
-          && __atomic_compare_exchange_n(&beside.state, &expected, 3, 0, __ATOMIC_ACQ_REL, __ATOMIC_ACQUIRE))
+      if ((__atomic_load_n(&sy->state, __ATOMIC_ACQUIRE) != 2)
+          && __atomic_compare_exchange_n(&sy->state, &expected, 3, 0, __ATOMIC_ACQ_REL, __ATOMIC_ACQUIRE))
       {
-        (void)WaitForSingleObject(beside.done, INFINITE);
+        (void)WaitForSingleObject(sy->done, INFINITE);
       }
     }
 #else
-    if (__atomic_load_n(&beside.state, __ATOMIC_ACQUIRE) != 2)
+    if (__atomic_load_n(&sy->state, __ATOMIC_ACQUIRE) != 2)
     {
-      for (int spin = 0; (spin < 128) && (__atomic_load_n(&beside.state, __ATOMIC_ACQUIRE) != 2); spin++)
+      for (int spin = 0; (spin < posix_spins) && (__atomic_load_n(&sy->state, __ATOMIC_ACQUIRE) != 2); spin++)
       {
         (void)sched_yield();
       }
-      if (__atomic_load_n(&beside.state, __ATOMIC_ACQUIRE) != 2)
+      if (__atomic_load_n(&sy->state, __ATOMIC_ACQUIRE) != 2)
       {
         int expected = 1;
 
-        (void)pthread_mutex_lock(&beside.lock);
-        if (__atomic_compare_exchange_n(&beside.state, &expected, 3, 0, __ATOMIC_ACQ_REL, __ATOMIC_ACQUIRE))
+        (void)pthread_mutex_lock(&sy->lock);
+        if (__atomic_compare_exchange_n(&sy->state, &expected, 3, 0, __ATOMIC_ACQ_REL, __ATOMIC_ACQUIRE))
         {
-          while (__atomic_load_n(&beside.state, __ATOMIC_ACQUIRE) != 2)
+          while (__atomic_load_n(&sy->state, __ATOMIC_ACQUIRE) != 2)
           {
-            (void)pthread_cond_wait(&beside.done, &beside.lock);
+            (void)pthread_cond_wait(&sy->done, &sy->lock);
           }
         }
-        (void)pthread_mutex_unlock(&beside.lock);
+        (void)pthread_mutex_unlock(&sy->lock);
       }
     }
 #endif
-    __atomic_store_n(&beside.state, 0, __ATOMIC_RELEASE);
-    beside.pending = 0;
+    __atomic_store_n(&sy->state, 0, __ATOMIC_RELEASE);
+    sy->pending = 0;
   }
   return was;
 }
 
-/** The stage asked last joined: waited for where it still runs; 1 where one was asked, else 0. */
 API int wbh_world_behind(void)
 {
   int was = 0;
 
-  if (gated(&beside.gate))
+  if (gated(&beside.sy.gate) != 0)
   {
-    was = beside_joined();
-    __atomic_store_n(&beside.gate, 0, __ATOMIC_RELEASE);
+    was = stage_joined(&beside.sy, 128);
+    __atomic_store_n(&beside.sy.gate, 0, __ATOMIC_RELEASE);
   }
   return was;
 }
 
 static int beside_begun(wbh_stage_t stage, const void *model, void *data)
 {
-  (void)beside_joined();
   int init_expected = 0;
 
-  if (__atomic_compare_exchange_n(&beside.started, &init_expected, 2, 0, __ATOMIC_ACQ_REL, __ATOMIC_ACQUIRE))
+  (void)stage_joined(&beside.sy, 128);
+  if (__atomic_compare_exchange_n(&beside.sy.started, &init_expected, 2, 0, __ATOMIC_ACQ_REL, __ATOMIC_ACQUIRE))
   {
-#ifdef _WIN32
-    int             narrowed = 0;
-    const DWORD_PTR rest = neighbour_mask(&narrowed);
-    HANDLE          thread = NULL;
-
-    beside.multi = (rest != 0U);
-    beside.narrowed = narrowed;
-    beside.parked = 1;
-    beside.state = 0;
-    beside.asked = CreateEventA(NULL, FALSE, FALSE, NULL);
-    beside.done = CreateEventA(NULL, FALSE, FALSE, NULL);
-    if ((beside.asked != NULL) && (beside.done != NULL))
-    {
-      thread = CreateThread(NULL, 0U, besides, NULL, 0U, NULL);
-    }
-    if (thread == NULL)
-    {
-      if (beside.asked != NULL)
-      {
-        (void)CloseHandle(beside.asked);
-        beside.asked = NULL;
-      }
-      if (beside.done != NULL)
-      {
-        (void)CloseHandle(beside.done);
-        beside.done = NULL;
-      }
-      __atomic_store_n(&beside.started, -1, __ATOMIC_RELEASE);
-    }
-    else
-    {
-      /* Where `placed` narrowed this process to a cache complex, hold the stage to its first neighbour core. */
-      if (rest != 0U)
-      {
-        (void)SetThreadAffinityMask(thread, narrowed ? nth_core_mask(rest, 0) : rest);
-      }
-      (void)CloseHandle(thread);
-      __atomic_store_n(&beside.started, 1, __ATOMIC_RELEASE);
-    }
-#else
-    beside.multi = posix_multi_core();
-    __atomic_store_n(&beside.started, thread_made(&beside.lock, &beside.turn, &beside.done, besides),
-                     __ATOMIC_RELEASE);
-#endif
+    stage_start(&beside.sy, 0, 0, besides);
   }
-  if (__atomic_load_n(&beside.started, __ATOMIC_ACQUIRE) == 1)
+  if (__atomic_load_n(&beside.sy.started, __ATOMIC_ACQUIRE) == 1)
   {
     beside.stage = stage;
     beside.model = model;
     beside.data = data;
-    beside.pending = 1;
-#ifdef _WIN32
-    __atomic_store_n(&beside.state, 1, __ATOMIC_SEQ_CST);
-    if (__atomic_load_n(&beside.parked, __ATOMIC_SEQ_CST) != 0)
-    {
-      (void)SetEvent(beside.asked);
-    }
-#else
-    (void)pthread_mutex_lock(&beside.lock);
-    __atomic_store_n(&beside.state, 1, __ATOMIC_RELEASE);
-    (void)pthread_cond_signal(&beside.turn);
-    (void)pthread_mutex_unlock(&beside.lock);
-#endif
+    stage_wake(&beside.sy);
   }
-  return beside.pending;
+  return beside.sy.pending;
 }
 
-/** `stage` of `model` on `data` begun on the thread beside - started at its first -, one asked before joined first:
-    1, or 0 where the host gives no thread (nothing begun). */
 API int wbh_world_ahead(wbh_stage_t stage, const void *model, void *data)
 {
   int begun = 0;
 
-  if (gated(&beside.gate))
+  if (gated(&beside.sy.gate) != 0)
   {
     begun = beside_begun(stage, model, data);
-    __atomic_store_n(&beside.gate, 0, __ATOMIC_RELEASE);
+    __atomic_store_n(&beside.sy.gate, 0, __ATOMIC_RELEASE);
   }
   return begun;
 }
@@ -483,15 +516,16 @@ API void wbh_world_after(wbc_steps_t *s)
 API int wbh_world_ahead_pelvis(wbc_steps_t *s, wbh_stage_t stage, const void *model, void *data)
 {
   wbc_world_t *w = s->pass;
+  int          begun;
 
-  memcpy(w->pelvis_xmat, w->xmat + 9 * w->pelvis, 9U * sizeof(double));
+  (void)memcpy(w->pelvis_xmat, &w->xmat[9 * w->pelvis], 9U * sizeof(double));
   w->pelvis_saved = 1;
-  if (wbh_world_ahead(stage, model, data) == 0)
+  begun = (wbh_world_ahead(stage, model, data) == 0) ? 0 : 1;
+  if (begun == 0)
   {
     w->pelvis_saved = 0;
-    return 0;
   }
-  return 1;
+  return begun;
 }
 
 API void wbh_world_join_before(wbc_steps_t *s, double since)
@@ -516,43 +550,43 @@ API int wbh_world_advance(wbc_steps_t *s, wbh_stage_t step1, wbh_stage_t step2, 
                           double span, double now, int ahead)
 {
   const double start = wbc_world_time(s);
+  int          on = ahead;
 
-  if (!isfinite(now))
+  if (isfinite(now) != 0)
   {
-    return ahead;
-  }
-  wbc_world_rated(s, span);
-  while (wbc_world_time(s) < now - 1e-9)
-  {
-    const double prev_t = wbc_world_time(s);
-    const double since = prev_t - start;
+    wbc_world_rated(s, span);
+    while (wbc_world_time(s) < (now - 1e-9))
+    {
+      const double prev_t = wbc_world_time(s);
+      const double since = prev_t - start;
 
-    if (ahead != 0)
-    {
-      ahead = 0;
-      wbh_world_join_before(s, since);
-    }
-    else
-    {
-      step1(model, s->d);
-      wbc_world_before(s, since);
-    }
-    step2(model, s->d);
-    if (!(wbc_world_time(s) > prev_t))
-    {
-      wbc_world_after(s);
-      break;
-    }
-    if (wbc_world_time(s) < now - 1e-9)
-    {
-      ahead = wbh_world_split_after(s, step1, model, s->d);
-    }
-    else
-    {
-      wbc_world_after(s);
+      if (on != 0)
+      {
+        on = 0;
+        wbh_world_join_before(s, since);
+      }
+      else
+      {
+        step1(model, s->d);
+        wbc_world_before(s, since);
+      }
+      step2(model, s->d);
+      if (!(wbc_world_time(s) > prev_t))
+      {
+        wbc_world_after(s);
+        break;
+      }
+      if (wbc_world_time(s) < (now - 1e-9))
+      {
+        on = wbh_world_split_after(s, step1, model, s->d);
+      }
+      else
+      {
+        wbc_world_after(s);
+      }
     }
   }
-  return ahead;
+  return on;
 }
 
 API void wbh_world_posed(wbc_kinematics_t kin, const struct mjModel_ *m, struct mjData_ *d, int n, int nq,
@@ -599,34 +633,26 @@ API void wbh_world_slipped(const struct mjData_ *d, wbc_stuck_t *k)
 
 static struct
 {
-  wbc_gmo_t  *o;
-  wbc_frame_t f;
-  double      q[WBC_N - 6];
-  double      u[WBC_N];
-  double      dt;
-  int         pending;
-  int         gate;
-  int         started;
-  int         multi;
-  int         narrowed;
-  int         parked;
-  int         state;
-#ifdef _WIN32
-  HANDLE asked;
-  HANDLE done;
-#else
-  pthread_mutex_t lock;
-  pthread_cond_t  turn;
-  pthread_cond_t  done;
-#endif
+  wbc_gmo_t   *o;
+  wbc_frame_t  f;
+  double       q[WBC_N - 6];
+  double       u[WBC_N];
+  double       dt;
+  stage_sync_t sy;
 } gmo_beside;
 
 #ifndef _WIN32
 /* In a forked child: both stages never started, their gates free - words stored, nothing locked or waited on. */
 static void forked(void)
 {
-  beside.started = beside.state = beside.pending = beside.gate = 0;
-  gmo_beside.started = gmo_beside.state = gmo_beside.pending = gmo_beside.gate = 0;
+  beside.sy.gate = 0;
+  beside.sy.pending = 0;
+  beside.sy.state = 0;
+  beside.sy.started = 0;
+  gmo_beside.sy.gate = 0;
+  gmo_beside.sy.pending = 0;
+  gmo_beside.sy.state = 0;
+  gmo_beside.sy.started = 0;
   fork_word = 1;
 }
 #endif
@@ -635,21 +661,21 @@ static void forked(void)
 static DWORD WINAPI gmo_besides(LPVOID none)
 {
   (void)none;
-  while (__atomic_load_n(&gmo_beside.started, __ATOMIC_ACQUIRE) > 0)
+  while (__atomic_load_n(&gmo_beside.sy.started, __ATOMIC_ACQUIRE) > 0)
   {
-    int st = (gmo_beside.multi != 0) ? spin_awake(&gmo_beside.state, gmo_beside.narrowed)
-                                     : __atomic_load_n(&gmo_beside.state, __ATOMIC_ACQUIRE);
+    int st = (gmo_beside.sy.multi != 0) ? spin_awake(&gmo_beside.sy.state, gmo_beside.sy.narrowed)
+                                        : __atomic_load_n(&gmo_beside.sy.state, __ATOMIC_ACQUIRE);
 
     if ((st != 1) && (st != 3))
     {
-      __atomic_store_n(&gmo_beside.parked, 1, __ATOMIC_SEQ_CST);
-      st = __atomic_load_n(&gmo_beside.state, __ATOMIC_SEQ_CST);
+      __atomic_store_n(&gmo_beside.sy.parked, 1, __ATOMIC_SEQ_CST);
+      st = __atomic_load_n(&gmo_beside.sy.state, __ATOMIC_SEQ_CST);
       if ((st != 1) && (st != 3))
       {
-        (void)WaitForSingleObject(gmo_beside.asked, INFINITE);
+        (void)WaitForSingleObject(gmo_beside.sy.asked, INFINITE);
       }
-      __atomic_store_n(&gmo_beside.parked, 0, __ATOMIC_RELEASE);
-      st = __atomic_load_n(&gmo_beside.state, __ATOMIC_ACQUIRE);
+      __atomic_store_n(&gmo_beside.sy.parked, 0, __ATOMIC_RELEASE);
+      st = __atomic_load_n(&gmo_beside.sy.state, __ATOMIC_ACQUIRE);
       if ((st != 1) && (st != 3))
       {
         continue;
@@ -659,10 +685,10 @@ static DWORD WINAPI gmo_besides(LPVOID none)
     {
       int expected = 1;
 
-      if (!__atomic_compare_exchange_n(&gmo_beside.state, &expected, 2, 0, __ATOMIC_RELEASE, __ATOMIC_ACQUIRE))
+      if (!__atomic_compare_exchange_n(&gmo_beside.sy.state, &expected, 2, 0, __ATOMIC_RELEASE, __ATOMIC_ACQUIRE))
       {
-        __atomic_store_n(&gmo_beside.state, 2, __ATOMIC_RELEASE);
-        (void)SetEvent(gmo_beside.done);
+        __atomic_store_n(&gmo_beside.sy.state, 2, __ATOMIC_RELEASE);
+        (void)SetEvent(gmo_beside.sy.done);
       }
     }
   }
@@ -671,25 +697,25 @@ static DWORD WINAPI gmo_besides(LPVOID none)
 #else
 static void *gmo_besides(void *none)
 {
-  while (__atomic_load_n(&gmo_beside.started, __ATOMIC_ACQUIRE) > 0)
+  while (__atomic_load_n(&gmo_beside.sy.started, __ATOMIC_ACQUIRE) > 0)
   {
-    (void)pthread_mutex_lock(&gmo_beside.lock);
-    while ((__atomic_load_n(&gmo_beside.state, __ATOMIC_ACQUIRE) != 1)
-           && (__atomic_load_n(&gmo_beside.state, __ATOMIC_ACQUIRE) != 3))
+    (void)pthread_mutex_lock(&gmo_beside.sy.lock);
+    while ((__atomic_load_n(&gmo_beside.sy.state, __ATOMIC_ACQUIRE) != 1)
+           && (__atomic_load_n(&gmo_beside.sy.state, __ATOMIC_ACQUIRE) != 3))
     {
-      (void)pthread_cond_wait(&gmo_beside.turn, &gmo_beside.lock);
+      (void)pthread_cond_wait(&gmo_beside.sy.turn, &gmo_beside.sy.lock);
     }
-    (void)pthread_mutex_unlock(&gmo_beside.lock);
+    (void)pthread_mutex_unlock(&gmo_beside.sy.lock);
     wbc_gmo_step(gmo_beside.o, &gmo_beside.f, gmo_beside.q, gmo_beside.u, gmo_beside.dt);
     {
       int expected = 1;
 
-      if (!__atomic_compare_exchange_n(&gmo_beside.state, &expected, 2, 0, __ATOMIC_RELEASE, __ATOMIC_ACQUIRE))
+      if (!__atomic_compare_exchange_n(&gmo_beside.sy.state, &expected, 2, 0, __ATOMIC_RELEASE, __ATOMIC_ACQUIRE))
       {
-        (void)pthread_mutex_lock(&gmo_beside.lock);
-        __atomic_store_n(&gmo_beside.state, 2, __ATOMIC_RELEASE);
-        (void)pthread_cond_signal(&gmo_beside.done);
-        (void)pthread_mutex_unlock(&gmo_beside.lock);
+        (void)pthread_mutex_lock(&gmo_beside.sy.lock);
+        __atomic_store_n(&gmo_beside.sy.state, 2, __ATOMIC_RELEASE);
+        (void)pthread_cond_signal(&gmo_beside.sy.done);
+        (void)pthread_mutex_unlock(&gmo_beside.sy.lock);
       }
     }
   }
@@ -697,196 +723,84 @@ static void *gmo_besides(void *none)
 }
 #endif
 
-static int gmo_joined(void)
-{
-  const int was = gmo_beside.pending;
-
-  if (was != 0)
-  {
-#ifdef _WIN32
-    if (__atomic_load_n(&gmo_beside.state, __ATOMIC_ACQUIRE) != 2)
-    {
-      int expected = 1;
-
-      if (gmo_beside.multi != 0)
-      {
-        for (int spin = 0; (spin < SPIN_JOIN) && (__atomic_load_n(&gmo_beside.state, __ATOMIC_ACQUIRE) != 2); spin++)
-        {
-          YieldProcessor();
-        }
-      }
-      if ((__atomic_load_n(&gmo_beside.state, __ATOMIC_ACQUIRE) != 2)
-          && __atomic_compare_exchange_n(&gmo_beside.state, &expected, 3, 0, __ATOMIC_ACQ_REL, __ATOMIC_ACQUIRE))
-      {
-        (void)WaitForSingleObject(gmo_beside.done, INFINITE);
-      }
-    }
-#else
-    if (__atomic_load_n(&gmo_beside.state, __ATOMIC_ACQUIRE) != 2)
-    {
-      for (int spin = 0; (spin < 256) && (__atomic_load_n(&gmo_beside.state, __ATOMIC_ACQUIRE) != 2); spin++)
-      {
-        (void)sched_yield();
-      }
-      if (__atomic_load_n(&gmo_beside.state, __ATOMIC_ACQUIRE) != 2)
-      {
-        int expected = 1;
-
-        (void)pthread_mutex_lock(&gmo_beside.lock);
-        if (__atomic_compare_exchange_n(&gmo_beside.state, &expected, 3, 0, __ATOMIC_ACQ_REL, __ATOMIC_ACQUIRE))
-        {
-          while (__atomic_load_n(&gmo_beside.state, __ATOMIC_ACQUIRE) != 2)
-          {
-            (void)pthread_cond_wait(&gmo_beside.done, &gmo_beside.lock);
-          }
-        }
-        (void)pthread_mutex_unlock(&gmo_beside.lock);
-      }
-    }
-#endif
-    __atomic_store_n(&gmo_beside.state, 0, __ATOMIC_RELEASE);
-    gmo_beside.pending = 0;
-  }
-  return was;
-}
-
 API int wbh_gmo_behind(void)
 {
   int was = 0;
 
-  if (gated(&gmo_beside.gate))
+  if (gated(&gmo_beside.sy.gate) != 0)
   {
-    was = gmo_joined();
-    __atomic_store_n(&gmo_beside.gate, 0, __ATOMIC_RELEASE);
+    was = stage_joined(&gmo_beside.sy, 256);
+    __atomic_store_n(&gmo_beside.sy.gate, 0, __ATOMIC_RELEASE);
   }
   return was;
 }
 
 static int gmo_begun(wbc_gmo_t *o, const double *base, const double *q, const double *u, double dt)
 {
-  (void)gmo_joined();
   int gmo_expected = 0;
 
-  if (__atomic_compare_exchange_n(&gmo_beside.started, &gmo_expected, 2, 0, __ATOMIC_ACQ_REL, __ATOMIC_ACQUIRE))
+  (void)stage_joined(&gmo_beside.sy, 256);
+  if (__atomic_compare_exchange_n(&gmo_beside.sy.started, &gmo_expected, 2, 0, __ATOMIC_ACQ_REL, __ATOMIC_ACQUIRE))
   {
-#ifdef _WIN32
-    int             narrowed = 0;
-    const DWORD_PTR rest = neighbour_mask(&narrowed);
-
-    if (rest == 0U)
-    {
-      __atomic_store_n(&gmo_beside.started, -1, __ATOMIC_RELEASE);
-    }
-    else
-    {
-      HANDLE thread = NULL;
-
-      gmo_beside.multi = 1;
-      gmo_beside.narrowed = narrowed;
-      gmo_beside.parked = 1;
-      gmo_beside.state = 0;
-      gmo_beside.asked = CreateEventA(NULL, FALSE, FALSE, NULL);
-      gmo_beside.done = CreateEventA(NULL, FALSE, FALSE, NULL);
-      if ((gmo_beside.asked != NULL) && (gmo_beside.done != NULL))
-      {
-        thread = CreateThread(NULL, 0U, gmo_besides, NULL, 0U, NULL);
-      }
-      if (thread == NULL)
-      {
-        if (gmo_beside.asked != NULL)
-        {
-          (void)CloseHandle(gmo_beside.asked);
-          gmo_beside.asked = NULL;
-        }
-        if (gmo_beside.done != NULL)
-        {
-          (void)CloseHandle(gmo_beside.done);
-          gmo_beside.done = NULL;
-        }
-        __atomic_store_n(&gmo_beside.started, -1, __ATOMIC_RELEASE);
-      }
-      else
-      {
-        (void)SetThreadAffinityMask(thread, narrowed ? nth_core_mask(rest, 1) : rest);
-        (void)CloseHandle(thread);
-        __atomic_store_n(&gmo_beside.started, 1, __ATOMIC_RELEASE);
-      }
-    }
-#else
-    if (!posix_multi_core())
-    {
-      __atomic_store_n(&gmo_beside.started, -1, __ATOMIC_RELEASE);
-    }
-    else
-    {
-      gmo_beside.multi = 1;
-      __atomic_store_n(&gmo_beside.started,
-                       thread_made(&gmo_beside.lock, &gmo_beside.turn, &gmo_beside.done, gmo_besides),
-                       __ATOMIC_RELEASE);
-    }
-#endif
+    stage_start(&gmo_beside.sy, 1, 1, gmo_besides);
   }
-  if (__atomic_load_n(&gmo_beside.started, __ATOMIC_ACQUIRE) == 1)
+  if (__atomic_load_n(&gmo_beside.sy.started, __ATOMIC_ACQUIRE) == 1)
   {
     gmo_beside.o = o;
-    memcpy(gmo_beside.f.r, base, 9U * sizeof(double));
-    memcpy(gmo_beside.f.p, base + 9, 3U * sizeof(double));
-    memcpy(gmo_beside.q, q, (size_t)(WBC_N - 6) * sizeof(double));
-    memcpy(gmo_beside.u, u, (size_t)WBC_N * sizeof(double));
+    (void)memcpy(gmo_beside.f.r, base, 9U * sizeof(double));
+    (void)memcpy(gmo_beside.f.p, &base[9], 3U * sizeof(double));
+    (void)memcpy(gmo_beside.q, q, sizeof(gmo_beside.q));
+    (void)memcpy(gmo_beside.u, u, sizeof(gmo_beside.u));
     gmo_beside.dt = dt;
-    gmo_beside.pending = 1;
-#ifdef _WIN32
-    __atomic_store_n(&gmo_beside.state, 1, __ATOMIC_SEQ_CST);
-    if (__atomic_load_n(&gmo_beside.parked, __ATOMIC_SEQ_CST) != 0)
-    {
-      (void)SetEvent(gmo_beside.asked);
-    }
-#else
-    (void)pthread_mutex_lock(&gmo_beside.lock);
-    __atomic_store_n(&gmo_beside.state, 1, __ATOMIC_RELEASE);
-    (void)pthread_cond_signal(&gmo_beside.turn);
-    (void)pthread_mutex_unlock(&gmo_beside.lock);
-#endif
+    stage_wake(&gmo_beside.sy);
   }
-  return gmo_beside.pending;
+  return gmo_beside.sy.pending;
 }
 
 API int wbh_gmo_ahead(wbc_gmo_t *o, const double *base, const double *q, const double *u, double dt)
 {
   int begun = 0;
 
-  if (gated(&gmo_beside.gate))
+  if (gated(&gmo_beside.sy.gate) != 0)
   {
     begun = gmo_begun(o, base, q, u, dt);
-    __atomic_store_n(&gmo_beside.gate, 0, __ATOMIC_RELEASE);
+    __atomic_store_n(&gmo_beside.sy.gate, 0, __ATOMIC_RELEASE);
   }
   return begun;
 }
 
 API void wbh_gmo_prepare(double *base, double *q, double *u, int nu, const double *qpos, const double *v)
 {
-  const double qw = qpos[3], qx = qpos[4], qy = qpos[5], qz = qpos[6];
-  const double xx = qx * qx, yy = qy * qy, zz = qz * qz;
-  const double xy = qx * qy, xz = qx * qz, yz = qy * qz;
-  const double wx = qw * qx, wy = qw * qy, wz = qw * qz;
-  const double r00 = 1.0 - 2.0 * (yy + zz), r01 = 2.0 * (xy - wz), r02 = 2.0 * (xz + wy);
-  const double r10 = 2.0 * (xy + wz), r11 = 1.0 - 2.0 * (xx + zz), r12 = 2.0 * (yz - wx);
-  const double r20 = 2.0 * (xz - wy), r21 = 2.0 * (yz + wx), r22 = 1.0 - 2.0 * (xx + yy);
-  const double vx = v[0], vy = v[1], vz = v[2];
+  const double qw = qpos[3];
+  const double qx = qpos[4];
+  const double qy = qpos[5];
+  const double qz = qpos[6];
+  const double xx = qx * qx;
+  const double yy = qy * qy;
+  const double zz = qz * qz;
+  const double xy = qx * qy;
+  const double xz = qx * qz;
+  const double yz = qy * qz;
+  const double wx = qw * qx;
+  const double wy = qw * qy;
+  const double wz = qw * qz;
+  const double r[9] = {1.0 - (2.0 * (yy + zz)), 2.0 * (xy - wz), 2.0 * (xz + wy),
+                       2.0 * (xy + wz), 1.0 - (2.0 * (xx + zz)), 2.0 * (yz - wx),
+                       2.0 * (xz - wy), 2.0 * (yz + wx), 1.0 - (2.0 * (xx + yy))};
+  const double vx = v[0];
+  const double vy = v[1];
+  const double vz = v[2];
+  const int    n_cap = (nu > WBC_N) ? WBC_N : nu;
 
-  base[0] = r00; base[1] = r01; base[2] = r02;
-  base[3] = r10; base[4] = r11; base[5] = r12;
-  base[6] = r20; base[7] = r21; base[8] = r22;
+  (void)memcpy(base, r, sizeof r);
   base[9] = qpos[0]; base[10] = qpos[1]; base[11] = qpos[2];
   u[0] = v[3]; u[1] = v[4]; u[2] = v[5];
-  u[3] = (r00 * vx + r10 * vy) + r20 * vz;
-  u[4] = (r01 * vx + r11 * vy) + r21 * vz;
-  u[5] = (r02 * vx + r12 * vy) + r22 * vz;
-  const int n_cap = (nu > WBC_N) ? WBC_N : nu;
-
+  u[3] = ((r[0] * vx) + (r[3] * vy)) + (r[6] * vz);
+  u[4] = ((r[1] * vx) + (r[4] * vy)) + (r[7] * vz);
+  u[5] = ((r[2] * vx) + (r[5] * vy)) + (r[8] * vz);
   if (n_cap > 6)
   {
-    memcpy(u + 6, v + 6, (size_t)(n_cap - 6) * sizeof(double));
-    memcpy(q, qpos + 7, (size_t)(n_cap - 6) * sizeof(double));
+    (void)memcpy(&u[6], &v[6], ((size_t)n_cap - 6U) * sizeof(double));
+    (void)memcpy(q, &qpos[7], ((size_t)n_cap - 6U) * sizeof(double));
   }
 }

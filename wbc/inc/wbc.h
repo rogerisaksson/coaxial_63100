@@ -68,7 +68,7 @@ void wbc_body_momentum(const wbc_body_t *b, const double com[3], double k[3]);
 #define WBC_F 12
 /** The slacks: each sole's four centre-of-pressure margins. */
 #define WBC_S 8
-#define WBC_V (WBC_N + 2 * WBC_F + WBC_S)
+#define WBC_V (WBC_N + (2 * WBC_F) + WBC_S)
 /** The levels - the dynamics' undriven rows, the held joints and the standing soles (exact);
     the centre of mass; the turns and a swing; nothing; the form - and the most rows one lays. */
 #define WBC_LEVELS 5

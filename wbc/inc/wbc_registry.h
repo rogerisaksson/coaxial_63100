@@ -16,8 +16,20 @@
     and its scratch laid once. */
 typedef struct
 {
-  double           *on, *centre, *half, *R, *var, *salience, *vel, *last, *seen_at, *swell, *drift, *moving, *shown,
-                   *clear;                     /* registry.Rows' fields: (slots,), (slots, 3) or (slots, 3, 3) */
+  double           *on;                        /* registry.Rows' fields: (slots,), (slots, 3) or (slots, 3, 3) */
+  double           *centre;
+  double           *half;
+  double           *R;
+  double           *var;
+  double           *salience;
+  double           *vel;
+  double           *last;
+  double           *seen_at;
+  double           *swell;
+  double           *drift;
+  double           *moving;
+  double           *shown;
+  double           *clear;
   int64_t          *id;
   int32_t          *kind;
   const wbc_blas_t *blas;                      /* numpy's OpenBLAS */
@@ -25,22 +37,49 @@ typedef struct
   int               lanes[3];                  /* numpy's sum of each einsum, an index of orders.ORDERS: in turn, 2 or 4
                                                   lanes, fused in turn or in 2 lanes - a box's corners, its nearest
                                                   point's turn in and out */
-  double            cell2, gate, hit, miss, prune, kept_s, swell_mps, swell_m, diffuse, moving_chi2;
-  double            near_m, far_m, tan_up, tan_across;
-  double            axis[3], up[3], eyes[3], corners[8][3];
+  double            cell2;
+  double            gate;
+  double            hit;
+  double            miss;
+  double            prune;
+  double            kept_s;
+  double            swell_mps;
+  double            swell_m;
+  double            diffuse;
+  double            moving_chi2;
+  double            near_m;
+  double            far_m;
+  double            tan_up;
+  double            tan_across;
+  double            axis[3];
+  double            up[3];
+  double            eyes[3];
+  double            corners[8][3];
   int               looked[WBC_REGISTRY_BOXES];  /* a look's answer: each thing looked at, */
   int               slot_of[WBC_REGISTRY_BOXES]; /* the slot each looked at took */
   /* a look's scratch */
-  double            fc[WBC_REGISTRY_BOXES][3], fh[WBC_REGISTRY_BOXES][3], fR[WBC_REGISTRY_BOXES][9];
+  double            fc[WBC_REGISTRY_BOXES][3];
+  double            fh[WBC_REGISTRY_BOXES][3];
+  double            fR[WBC_REGISTRY_BOXES][9];
   double            fclear[WBC_REGISTRY_BOXES];
-  int64_t           fid[WBC_REGISTRY_BOXES], fcode[WBC_REGISTRY_BOXES], lid[WBC_REGISTRY_BOXES];
+  int64_t           fid[WBC_REGISTRY_BOXES];
+  int64_t           fcode[WBC_REGISTRY_BOXES];
+  int64_t           lid[WBC_REGISTRY_BOXES];
   int64_t           rest[WBC_REGISTRY_BOXES];
-  double            ahead[WBC_REGISTRY_BOXES][3], scale[WBC_REGISTRY_BOXES];
-  int               matched[WBC_REGISTRY_BOXES], best[WBC_REGISTRY_BOXES], taken[WBC_REGISTRY_BOXES];
-  int               inside[WBC_REGISTRY_BOXES], freed[WBC_REGISTRY_BOXES];
-  double            gc[WBC_REGISTRY_BOXES][3], gh[WBC_REGISTRY_BOXES][3], gR[WBC_REGISTRY_BOXES][9];
-  double            points[10 * WBC_REGISTRY_BOXES][3], v[10 * WBC_REGISTRY_BOXES][3];
-  double            depth[10 * WBC_REGISTRY_BOXES], upv[10 * WBC_REGISTRY_BOXES];
+  double            ahead[WBC_REGISTRY_BOXES][3];
+  double            scale[WBC_REGISTRY_BOXES];
+  int               matched[WBC_REGISTRY_BOXES];
+  int               best[WBC_REGISTRY_BOXES];
+  int               taken[WBC_REGISTRY_BOXES];
+  int               inside[WBC_REGISTRY_BOXES];
+  int               freed[WBC_REGISTRY_BOXES];
+  double            gc[WBC_REGISTRY_BOXES][3];
+  double            gh[WBC_REGISTRY_BOXES][3];
+  double            gR[WBC_REGISTRY_BOXES][9];
+  double            points[10 * WBC_REGISTRY_BOXES][3];
+  double            v[10 * WBC_REGISTRY_BOXES][3];
+  double            depth[10 * WBC_REGISTRY_BOXES];
+  double            upv[10 * WBC_REGISTRY_BOXES];
   double            d2[WBC_REGISTRY_BOXES * WBC_REGISTRY_BOXES];
 } wbc_registry_t;
 

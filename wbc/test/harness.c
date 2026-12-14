@@ -1,32 +1,17 @@
 /** harness.c - A flat C API over wbc/, so test_wbc_core.py can run the real chain on the host
     through ctypes beside MuJoCo. */
-#include "wbc.h"
-#include "wbc_beat.h"
-#include "wbc_registry.h"
-#include "wbc_imp.h"
-#include "wbc_move.h"
+#include "harness.h"
 #include "wbc_np.h"
-#include "wbc_step.h"
-#include "wbc_pass.h"
-#include "wbc_rcu.h"
-#include "wbc_gmo.h"
-#include "wbc_soa.h"
 
 #include <string.h>
-#include <time.h>
-
-#ifdef _WIN32
-#define API __declspec(dllexport)
-#else
-#define API
-#endif
+#include <time.h> /* misra-deviation(21.10): clock() times the chain's steps, the harness's benches; no pass reads it */
 
 static wbc_body_t body;
 
 static void frame_of(const double *flat, wbc_frame_t *f)
 {
-  memcpy(f->r, flat, 9U * sizeof(double));
-  memcpy(f->p, flat + 9, 3U * sizeof(double));
+  (void)memcpy(f->r, flat, 9U * sizeof(double));
+  (void)memcpy(f->p, &flat[9], 3U * sizeof(double));
 }
 
 API int wbh_links(void)
@@ -41,12 +26,12 @@ API int wbh_n(void)
 
 API const char *wbh_name(int link)
 {
-  return (link >= 0 && link < WBC_LINKS) ? wbc_name[link] : "";
+  return ((link >= 0) && (link < WBC_LINKS)) ? wbc_name[link] : "";
 }
 
 API int wbh_parent(int link)
 {
-  return (link >= 0 && link < WBC_LINKS) ? wbc_parent[link] : -1;
+  return ((link >= 0) && (link < WBC_LINKS)) ? wbc_parent[link] : -1;
 }
 
 /** Every link's frame in the world, 12 doubles each, from the pelvis's and the hinges' rad. */
@@ -58,21 +43,21 @@ API void wbh_pose(const double *base, const double *q, double *t)
   wbc_body_pose(&body, &f, q);
   for (int i = 0; i < WBC_LINKS; i++)
   {
-    memcpy(t + 12 * i, body.t[i].r, 9U * sizeof(double));
-    memcpy(t + 12 * i + 9, body.t[i].p, 3U * sizeof(double));
+    (void)memcpy(&t[12 * i], body.t[i].r, 9U * sizeof(double));
+    (void)memcpy(&t[(12 * i) + 9], body.t[i].p, 3U * sizeof(double));
   }
 }
 
 API void wbh_mass(double *m)
 {
   wbc_body_mass(&body);
-  memcpy(m, body.m, sizeof(body.m));
+  (void)memcpy(m, body.m, sizeof(body.m));
 }
 
 API void wbh_bias(const double *u, double *h)
 {
   wbc_body_bias(&body, u);
-  memcpy(h, body.h, sizeof(body.h));
+  (void)memcpy(h, body.h, sizeof(body.h));
 }
 
 API void wbh_point(int link, const double *r, double *out)
@@ -93,22 +78,23 @@ API double wbh_seconds(const double *base, const double *q, const double *u, int
   const double  o[3] = {0.0, 0.0, 0.0};
   wbc_frame_t   f;
   clock_t       t0;
+  double        each = 0.0;
 
-  if (reps <= 0)
+  if (reps > 0)
   {
-    return 0.0;
+    frame_of(base, &f);
+    t0 = clock();
+    for (int k = 0; k < reps; k++)
+    {
+      wbc_body_pose(&body, &f, q);
+      wbc_body_mass(&body);
+      wbc_body_bias(&body, u);
+      wbc_body_jacobian(&body, a, o, j);
+      wbc_body_jacobian(&body, b, o, j);
+    }
+    each = (double)(clock() - t0) / (double)CLOCKS_PER_SEC / (double)reps;
   }
-  frame_of(base, &f);
-  t0 = clock();
-  for (int k = 0; k < reps; k++)
-  {
-    wbc_body_pose(&body, &f, q);
-    wbc_body_mass(&body);
-    wbc_body_bias(&body, u);
-    wbc_body_jacobian(&body, a, o, j);
-    wbc_body_jacobian(&body, b, o, j);
-  }
-  return (double)(clock() - t0) / (double)CLOCKS_PER_SEC / (double)reps;
+  return each;
 }
 
 API void wbh_com(double *com, double *j)
@@ -150,18 +136,19 @@ API double wbh_stack_seconds(const double *base, const double *q, const double *
   wbc_out_t        out;
   wbc_frame_t      f;
   clock_t          t0;
+  double           each = 0.0;
 
-  if (reps <= 0)
+  if (reps > 0)
   {
-    return 0.0;
+    frame_of(base, &f);
+    t0 = clock();
+    for (int k = 0; k < reps; k++)
+    {
+      wbc_stack_step(&body, &stack, &f, q, u, ask, &out);
+    }
+    each = (double)(clock() - t0) / (double)CLOCKS_PER_SEC / (double)reps;
   }
-  frame_of(base, &f);
-  t0 = clock();
-  for (int k = 0; k < reps; k++)
-  {
-    wbc_stack_step(&body, &stack, &f, q, u, ask, &out);
-  }
-  return (double)(clock() - t0) / (double)CLOCKS_PER_SEC / (double)reps;
+  return each;
 }
 
 static wbc_wrench_t wrench;
@@ -188,18 +175,19 @@ API double wbh_wrench_seconds(const double *base, const double *q, const double 
   wbc_out_t        out;
   wbc_frame_t      f;
   clock_t          t0;
+  double           each = 0.0;
 
-  if (reps <= 0)
+  if (reps > 0)
   {
-    return 0.0;
+    frame_of(base, &f);
+    t0 = clock();
+    for (int k = 0; k < reps; k++)
+    {
+      wbc_wrench_step(&body, &wrench, &f, q, u, ask, &out);
+    }
+    each = (double)(clock() - t0) / (double)CLOCKS_PER_SEC / (double)reps;
   }
-  frame_of(base, &f);
-  t0 = clock();
-  for (int k = 0; k < reps; k++)
-  {
-    wbc_wrench_step(&body, &wrench, &f, q, u, ask, &out);
-  }
-  return (double)(clock() - t0) / (double)CLOCKS_PER_SEC / (double)reps;
+  return each;
 }
 
 API int wbh_ortho_row_size(void)
@@ -212,12 +200,12 @@ API void wbh_ortho_row(const void *wire, uint32_t *head, float *p)
 {
   ortho_row_t row;
 
-  memcpy(&row, wire, sizeof(row));
+  (void)memcpy(&row, wire, sizeof(row));
   head[0] = row.id;
   head[1] = row.at;
   head[2] = row.blend;
   head[3] = row.flags;
-  memcpy(p, row.p, sizeof(row.p));
+  (void)memcpy(p, row.p, sizeof(row.p));
 }
 
 API void wbh_pass_drives(wbc_drives_t *p, double dt, double wo, double wo3, double ys, double stood0, double stood1,
@@ -421,7 +409,7 @@ API void wbh_wait_borne(const wbc_imp_t *k, const wbc_wait_t *w, double *tab, in
 API void wbh_wait_backs(const wbc_imp_t *k, const wbc_wait_t *w, double *tab, int n, const double *a, const double *out,
                         const double *y, const double *fr, double *st, double t, double dt, double *got)
 {
-  wbc_wait_backs(k, w, tab, n, a, out, y, fr, st, t, dt, got + 10, got);
+  wbc_wait_backs(k, w, tab, n, a, out, y, fr, st, t, dt, &got[10], got);
 }
 
 API void wbh_wait_played(const wbc_wait_t *w, double *tab, int n, double t, double dt, double *got)
@@ -524,9 +512,14 @@ API void wbh_np_probe(int which, const double *a, const double *b, double *out, 
 {
   for (int k = 0; k < n; k++)
   {
-    const double    *x = a + 9 * k, *y = b + 9 * k;
-    double          *o = out + 9 * k;
-    const wbc_view_t x3 = {x, 3, 1}, x2 = {x, 2, 1}, yv = {y, 1, 1}, yt = {y, 1, 3}, ym = {y, 3, 1};
+    const double    *x = &a[9 * k];
+    const double    *y = &b[9 * k];
+    double          *o = &out[9 * k];
+    const wbc_view_t x3 = {x, 3, 1};
+    const wbc_view_t x2 = {x, 2, 1};
+    const wbc_view_t yv = {y, 1, 1};
+    const wbc_view_t yt = {y, 1, 3};
+    const wbc_view_t ym = {y, 3, 1};
 
     switch (which)
     {
@@ -561,8 +554,8 @@ API void wbh_np_libm(int n, const double *in, double *out)
 {
   for (int k = 0; k < n; k++)
   {
-    const double *x = in + 5 * k;
-    double       *o = out + 10 * k;
+    const double *x = &in[5 * k];
+    double       *o = &out[10 * k];
 
     o[0] = sin(x[0]);
     o[1] = cos(x[0]);
@@ -688,15 +681,17 @@ API int wbh_sil_wire(int bus_id, const unsigned char *frame, int len, unsigned c
 
 API long long wbh_rcu_at(const void *block, int what, int k)
 {
+  long long at = 0;
+
   if (what == 0)
   {
-    return (long long)wbc_rcu_ring_at(k);
+    at = (long long)wbc_rcu_ring_at(k);
   }
-  if (block == NULL || what < 1 || what > 2)
+  if ((block != NULL) && ((what == 1) || (what == 2)))
   {
-    return 0;
+    at = (long long)((what == 1) ? wbc_rcu_slots_at(block, k) : wbc_rcu_bank_at(block, k));
   }
-  return (long long)(what == 1 ? wbc_rcu_slots_at(block, k) : wbc_rcu_bank_at(block, k));
+  return at;
 }
 
 API int wbh_rcu_tap(void *block, int ring, const double *sample, int n)
@@ -736,7 +731,7 @@ API void wbh_gmo_offsets(long long *out)
                        offsetof(wbc_gmo_t, at), offsetof(wbc_gmo_t, touched), offsetof(wbc_gmo_t, stagings),
                        offsetof(wbc_gmo_t, prior), offsetof(wbc_gmo_t, rounds), offsetof(wbc_gmo_t, live),
                        offsetof(wbc_gmo_t, spare), offsetof(wbc_gmo_t, body)};
-  for (size_t i = 0; i < sizeof at / sizeof at[0]; i++)
+  for (size_t i = 0; i < (sizeof(at) / sizeof(at[0])); i++)
   {
     out[i] = (long long)at[i];
   }
@@ -771,7 +766,7 @@ API void wbh_soa_offsets(long long *out)
     offsetof(wbc_soa_t, p1[2]),     offsetof(wbc_soa_t, r0),             offsetof(wbc_soa_t, r1),
     sizeof(wbc_soa_t)};
 
-  for (size_t k = 0; k < sizeof at / sizeof at[0]; k++)
+  for (size_t k = 0; k < (sizeof(at) / sizeof(at[0])); k++)
   {
     out[k] = (long long)at[k];
   }
@@ -779,11 +774,11 @@ API void wbh_soa_offsets(long long *out)
 
 /** `n` passes of node `k`'s biquad on `x` from a bank's words as taken (`words`, copied to a bank on
     its lines): each output into `y`. */
-API void wbh_soa_biquad(const double *words, int k, const float *x, float *y, int n)
+API void wbh_soa_biquad(const void *words, int k, const float *x, float *y, int n)
 {
   wbc_soa_t b;
 
-  memcpy(&b, words, sizeof b);
+  (void)memcpy(&b, words, sizeof b);
   for (int i = 0; i < n; i++)
   {
     y[i] = wbc_soa_biquad(&b, k, x[i]);

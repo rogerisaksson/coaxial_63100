@@ -31,7 +31,8 @@ typedef struct
 typedef struct
 {
   const double *at;
-  ptrdiff_t     s0, s1;
+  ptrdiff_t     s0;
+  ptrdiff_t     s1;
 } wbc_view_t;
 
 /** numpy's `a @ b`, a (m, n) and b (n, p) views, into o (m, p) at o's strides. A vector is a
