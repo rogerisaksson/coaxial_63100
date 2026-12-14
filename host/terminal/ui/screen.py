@@ -235,12 +235,12 @@ def mode_of(args):
     return SIMULATED if args.simulated else HARDWARE
 
 
-def renode_up(port):
-    """The Renode an emulated `port` names laid, released and answering behind a strip of its own, each step
-    told (`protocol_emulator.started`); none on another tier, none where it runs. A page's board on Renode came
+def renode_up(port, simulated=False):
+    """The Renode an emulated `port` (emulator://) names laid, released and answering behind a strip of its own,
+    each step told (`protocol_emulator.started`); none on another tier - native:// is this host's C, an emulated
+    kind with no Renode -, none on the stand-in (`simulated`), none where it runs. A page's board on Renode came
     up behind the page's own linking strip, 20 s and not a word of Renode, and went as the page ended unsaid."""
-    from coaxial.comm.session import url_kind
-    if url_kind(str(port)) != 'emulator':
+    if simulated or not str(port).startswith('emulator://'):
         return
     from tools.emu import protocol_emulator
     if not protocol_emulator.running(str(port)):
@@ -253,7 +253,7 @@ def open_rig(banner, **kwargs):
     said."""
     rig = None
     try:
-        renode_up(kwargs.get('port'))
+        renode_up(kwargs.get('port'), kwargs.get('execution_mode') is SIMULATED)
         with boot(banner):
             rig = Coaxial63100(**kwargs).open()
         sto.watch(rig)

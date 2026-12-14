@@ -54,7 +54,7 @@ def test_the_tier_is_kept_and_stepped(report):
     report.check('the front page\'s L moves the pages, l and L alike', moved == [True, True], str(moved))
     report.check('the masthead lights the pages\' tier: SIM native, EMU Renode, NAT a board\'s port '
                  'answered or not; on the stand-in none, STAND-IN',
-                 lights == [['SIM'], ['EMU'], ['NAT'], ['NAT'], ['STAND-IN']], str(lights))
+                 lights == [['SIM'], ['EMU', 'RENODE 0'], ['NAT'], ['NAT'], ['STAND-IN']], str(lights))
 
 
 def test_the_band_lights_the_tier(report):
@@ -86,7 +86,7 @@ def test_the_band_lights_the_tier(report):
                  and live.console == 'the console', str(chips))
     report.check('and SIM EMU NAT, the page\'s own lit: SIM native, EMU on Renode; none lit and '
                  'STAND-IN on the stand-in',
-                 modes == [(' SIM  EMU  NAT ', ['EMU']), (' SIM  EMU  NAT ', ['SIM']),
+                 modes == [(' SIM  EMU  NAT  RENODE 0 ', ['EMU', 'RENODE 0']), (' SIM  EMU  NAT ', ['SIM']),
                            (' SIM  EMU  NAT  STAND-IN ', ['STAND-IN'])], str(modes))
 
 
