@@ -240,6 +240,51 @@ typedef struct
   double        kt[WBC_STEP_D]; /**< each drive's torque constant, N m/A (machine.stack.wbc.Body's kt) */
 } wbc_step_t;
 
+/** Upright step workspace pointers carved from p->work (wbc_step_rows.c, wbc_step.c). */
+typedef struct
+{
+  double *T;
+  double *E;
+  double *t0;
+  double *a6;
+  double *Gm;
+  double *P;
+  double *full;
+  double *full0;
+  double *ME;
+  double *sumf;
+  double *about;
+  double *R0;
+  double *rhs;
+  double *rhs0;
+  double *H0;
+  double *g0;
+  double *kin;
+  double *FM;
+  double *S;
+  double *r;
+  double *r0;
+  double *part;
+  double *spare;
+  double *swung;
+  double *moment;
+  double *whole;
+  double *stood;
+  double *u;
+  double *tau;
+  double *tau0;
+  double *carried;
+  double *qdd;
+  double *limit;
+  double *row;
+  double *rest;
+} wbc_step_ws_t;
+
+/** Assemble upright step dynamics, patch constraints, and weighted task rows into H0 and R0 (wbc_step_rows.c). */
+int wbc_step_rows(const wbc_step_t *p, const wbc_step_ws_t *ws, const double stance[2], double grounded,
+                  const double *want, double *asked, double *felt, double *slips, double *caps, double *borne,
+                  int mark[WBC_STEP_GROUPS + 1]);
+
 /** The step on `p`'s laid, sensed and asked: 0, or 1 where numpy would raise LinAlgError. */
 int wbc_step(wbc_step_t *p);
 
@@ -370,5 +415,9 @@ void wbc_patch_caps(const wbc_step_t *p, int nc, const double *felt, const doubl
 
 int wbc_within(wbc_step_t *p, wbc_geo_t *geo, const double *H0, const double *g0, const double *S,
                const double *r, const double *bears, double lo, double hi, double *at, double *first, double *work);
+
+/** Striding inertia-metric projection onto cone and height faces (wbc_rounds_taken.c); 0 or 1 raised. */
+int wbc_rounds_taken(const wbc_step_t *p, wbc_geo_t *g, const double *restrict u0, double lo, double hi,
+                     double *restrict at, double *work);
 
 #endif

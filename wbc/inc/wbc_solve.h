@@ -33,4 +33,11 @@ void wbc_level_solve(wbc_stack_t *s, int level, int last);
 void wbc_loads(const double tau[WBC_X], double load[WBC_DRIVEN]);
 void wbc_unload(const double load[WBC_DRIVEN], double tau[WBC_X]);
 
+/** Every bound this tick into `s->ga`, `s->gh`, `s->gkind`, `s->gid`, and `s->ineq`. */
+void wbc_stack_lay_bounds(wbc_body_t *b, wbc_stack_t *s, const double u[WBC_N], const wbc_ask_t *ask);
+
+/** One level's rows this tick, from `ask`, into `s->la`: a solve lays each level it needs. */
+void wbc_stack_lay_level(wbc_body_t *b, wbc_stack_t *s, const double u[WBC_N],
+                         const wbc_ask_t *ask, int level);
+
 #endif

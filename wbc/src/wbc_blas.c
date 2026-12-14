@@ -5,6 +5,7 @@
 #include "wbc_np.h"
 
 #include <math.h>
+#include <stdbool.h>
 #include <stdlib.h>
 
 /** cblas's enums. */
@@ -19,12 +20,12 @@ enum
 
 /** The largest solve laid on the stack, and the element cap for stack matmul copies. */
 #define MOST       128
-#define COPY_STACK 4096
+#define COPY_STACK 4096U
 
 /** numpy's is_blasable2d, element strides: unit inner, outer at least the row. */
-static int blasable(ptrdiff_t s1, ptrdiff_t s2, int d2)
+static bool blasable(ptrdiff_t s1, ptrdiff_t s2, int d2)
 {
-  return s2 == 1 && s1 >= d2;
+  return (s2 == 1) && (s1 >= d2);
 }
 
 /** numpy's matmul_inner_noblas: each entry summed from zero, n in order. */
@@ -34,12 +35,12 @@ static void noblas(wbc_view_t a, wbc_view_t b, double *o, ptrdiff_t o_m, ptrdiff
   {
     for (int j = 0; j < p; j++)
     {
-      double *at = o + i * o_m + j * o_p;
+      double *at = &o[(i * o_m) + (j * o_p)];
 
       *at = 0.0;
       for (int k = 0; k < n; k++)
       {
-        *at += a.at[i * a.s0 + k * a.s1] * b.at[k * b.s0 + j * b.s1];
+        *at += a.at[(i * a.s0) + (k * a.s1)] * b.at[(k * b.s0) + (j * b.s1)];
       }
     }
   }
@@ -63,17 +64,19 @@ static void gemv(const wbc_blas_t *l, const double *a, ptrdiff_t s_m, ptrdiff_t 
 static void matrixmatrix(const wbc_blas_t *l, wbc_view_t a, wbc_view_t b, double *o, ptrdiff_t ldc, int m, int n,
                          int p)
 {
-  const int       ta = blasable(a.s0, a.s1, n) ? NOTRANS : TRANS, tb = blasable(b.s0, b.s1, p) ? NOTRANS : TRANS;
-  const ptrdiff_t lda = ta == NOTRANS ? a.s0 : a.s1, ldb = tb == NOTRANS ? b.s0 : b.s1;
+  const int       ta = blasable(a.s0, a.s1, n) ? NOTRANS : TRANS;
+  const int       tb = blasable(b.s0, b.s1, p) ? NOTRANS : TRANS;
+  const ptrdiff_t lda = (ta == NOTRANS) ? a.s0 : a.s1;
+  const ptrdiff_t ldb = (tb == NOTRANS) ? b.s0 : b.s1;
 
-  if (a.at == b.at && m == p && a.s0 == b.s1 && a.s1 == b.s0 && ta != tb)
+  if ((a.at == b.at) && (m == p) && (a.s0 == b.s1) && (a.s1 == b.s0) && (ta != tb))
   {
-    l->syrk(ROW, UPPER, ta, p, n, 1.0, a.at, ta == NOTRANS ? lda : ldb, 0.0, o, ldc);
+    l->syrk(ROW, UPPER, ta, p, n, 1.0, a.at, (ta == NOTRANS) ? lda : ldb, 0.0, o, ldc);
     for (int i = 0; i < p; i++)
     {
       for (int j = i + 1; j < p; j++)
       {
-        o[j * ldc + i] = o[i * ldc + j];
+        o[(j * ldc) + i] = o[(i * ldc) + j];
       }
     }
   }
@@ -85,14 +88,16 @@ static void matrixmatrix(const wbc_blas_t *l, wbc_view_t a, wbc_view_t b, double
 
 void wbc_mv(const wbc_blas_t *l, const double *m, int r, int c, const double *v, double *o)
 {
-  const wbc_view_t mv = {m, c, 1}, vv = {v, 1, 1};
+  const wbc_view_t mv = {m, c, 1};
+  const wbc_view_t vv = {v, 1, 1};
 
   wbc_matmul(l, mv, vv, o, 1, 1, r, c, 1);
 }
 
 void wbc_mm3(const wbc_blas_t *l, const double *a, int r, const double *b, int bt, double *o)
 {
-  const wbc_view_t av = {a, 3, 1}, bv = {b, bt != 0 ? 1 : 3, bt != 0 ? 3 : 1};
+  const wbc_view_t av = {a, 3, 1};
+  const wbc_view_t bv = {b, (bt != 0) ? 1 : 3, (bt != 0) ? 3 : 1};
 
   wbc_matmul(l, av, bv, o, 3, 1, r, 3, 3);
 }
@@ -101,17 +106,19 @@ double wbc_dot(const wbc_blas_t *l, const double *a, ptrdiff_t sa, const double 
 {
   double sum = 0.0;
 
-  if (sa > 0 && sb > 0)
+  if ((sa > 0) && (sb > 0))
   {
     if (n > 0)
     {
       sum += l->dot(n, a, sa, b, sb);
     }
-    return sum;
   }
-  for (int i = 0; i < n; i++)
+  else
   {
-    sum += a[i * sa] * b[i * sb];
+    for (int i = 0; i < n; i++)
+    {
+      sum += a[i * sa] * b[i * sb];
+    }
   }
   return sum;
 }
@@ -125,7 +132,7 @@ static void pack2d(wbc_view_t v, int r, int c, double *restrict dst)
   {
     for (int j = 0; j < c; j++)
     {
-      dst[i * c + j] = src[i * v.s0 + j * v.s1];
+      dst[(i * c) + j] = src[(i * v.s0) + (j * v.s1)];
     }
   }
 }
@@ -135,98 +142,105 @@ static void pack2d(wbc_view_t v, int r, int c, double *restrict dst)
 static void copied_mm(const wbc_blas_t *l, wbc_view_t a, wbc_view_t b, double *o, ptrdiff_t o_m, ptrdiff_t o_p,
                       int m, int n, int p, int i1, int i2)
 {
-  const int    oc = blasable(o_m, o_p, p), of = blasable(o_p, o_m, m);
-  const size_t na = i1 ? 0U : (size_t)m * (size_t)n;
-  const size_t nb = i2 ? 0U : (size_t)n * (size_t)p;
-  const size_t no = (oc || of) ? 0U : (size_t)m * (size_t)p;
+  const bool   oc = blasable(o_m, o_p, p);
+  const bool   of = blasable(o_p, o_m, m);
+  const size_t na = (i1 != 0) ? 0U : ((size_t)m * (size_t)n);
+  const size_t nb = (i2 != 0) ? 0U : ((size_t)n * (size_t)p);
+  const size_t no = (oc || of) ? 0U : ((size_t)m * (size_t)p);
   const size_t need = na + nb + no;
   double       stack[COPY_STACK];
-  double      *heap = (need > COPY_STACK) ? (double *)malloc(need * sizeof(double)) : NULL;
+  double      *heap = (need > COPY_STACK) ? (double *)malloc(need * sizeof(double)) : NULL; /* misra-deviation(21.3): arbitrary strided matmul buffer beyond COPY_STACK */
   double      *buf = (need > COPY_STACK) ? heap : stack;
+  wbc_view_t   ca = a;
+  wbc_view_t   cb = b;
 
-  if (need > COPY_STACK && heap == NULL)
+  if ((need > COPY_STACK) && (heap == NULL))
   {
     noblas(a, b, o, o_m, o_p, m, n, p);
-    return;
-  }
-  if (!i1)
-  {
-    pack2d(a, m, n, buf);
-    a = (wbc_view_t){buf, n, 1};
-  }
-  if (!i2)
-  {
-    double *bb = buf + na;
-
-    pack2d(b, n, p, bb);
-    b = (wbc_view_t){bb, p, 1};
-  }
-  if (oc)
-  {
-    matrixmatrix(l, a, b, o, o_m, m, n, p);
-  }
-  else if (of)
-  {
-    const wbc_view_t bt = {b.at, b.s1, b.s0}, at = {a.at, a.s1, a.s0};
-
-    matrixmatrix(l, bt, at, o, o_p, p, n, m);
   }
   else
   {
-    double *ob = buf + na + nb;
-
-    matrixmatrix(l, a, b, ob, p, m, n, p);
-    for (int i = 0; i < m; i++)
+    if (i1 == 0)
     {
-      for (int j = 0; j < p; j++)
+      pack2d(a, m, n, buf);
+      ca = (wbc_view_t){buf, n, 1};
+    }
+    if (i2 == 0)
+    {
+      double *bb = &buf[na];
+
+      pack2d(b, n, p, bb);
+      cb = (wbc_view_t){bb, p, 1};
+    }
+    if (oc)
+    {
+      matrixmatrix(l, ca, cb, o, o_m, m, n, p);
+    }
+    else if (of)
+    {
+      const wbc_view_t bt = {cb.at, cb.s1, cb.s0};
+      const wbc_view_t at = {ca.at, ca.s1, ca.s0};
+
+      matrixmatrix(l, bt, at, o, o_p, p, n, m);
+    }
+    else
+    {
+      double *ob = &buf[na + nb];
+
+      matrixmatrix(l, ca, cb, ob, p, m, n, p);
+      for (int i = 0; i < m; i++)
       {
-        o[i * o_m + j * o_p] = ob[i * p + j];
+        for (int j = 0; j < p; j++)
+        {
+          o[(i * o_m) + (j * o_p)] = ob[(i * p) + j];
+        }
       }
     }
   }
-  free(heap);
+  free(heap); /* misra-deviation(21.3): release optional strided matmul heap buffer */
 }
 
 void wbc_matmul(const wbc_blas_t *l, wbc_view_t a, wbc_view_t b, double *o, ptrdiff_t o_m, ptrdiff_t o_p, int m,
                 int n, int p)
 {
-  const int i1 = blasable(a.s0, a.s1, n) || blasable(a.s1, a.s0, m);
-  const int i2 = blasable(b.s0, b.s1, p) || blasable(b.s1, b.s0, n);
+  const int i1 = (blasable(a.s0, a.s1, n) || blasable(a.s1, a.s0, m)) ? 1 : 0;
+  const int i2 = (blasable(b.s0, b.s1, p) || blasable(b.s1, b.s0, n)) ? 1 : 0;
 
-  if (m == 0 || n == 0 || p == 0)
+  if ((m == 0) || (n == 0) || (p == 0))
   {
     noblas(a, b, o, o_m, o_p, m, n, p);
   }
-  else if (m == 1 || n == 1 || p == 1)
+  else if ((m == 1) || (n == 1) || (p == 1))
   {
-    if (m == 1 && p == 1)
+    if ((m == 1) && (p == 1))
     {
       *o = wbc_dot(l, a.at, a.s1, b.at, b.s0, n);
     }
-    else if (n == 1 && (p == 1 || m == 1))
+    else if ((n == 1) && ((p == 1) || (m == 1)))
     {
       noblas(a, b, o, o_m, o_p, m, n, p);
     }
-    else if (m == 1 && i2 && blasable(a.s1, 1, 1) && o_p != 0)
+    else if ((m == 1) && (i2 != 0) && blasable(a.s1, 1, 1) && (o_p != 0))
     {
-      gemv(l, b.at, b.s1, b.s0, a.at, a.s1, o_p > 0 ? o : o + (ptrdiff_t)(p - 1) * o_p, o_p, p, n);
+      gemv(l, b.at, b.s1, b.s0, a.at, a.s1, (o_p > 0) ? o : &o[((ptrdiff_t)p - 1) * o_p], o_p, p, n);
     }
-    else if (p == 1 && i1 && blasable(b.s0, 1, 1) && o_m != 0)
+    else if ((p == 1) && (i1 != 0) && blasable(b.s0, 1, 1) && (o_m != 0))
     {
-      gemv(l, a.at, a.s0, a.s1, b.at, b.s0, o_m > 0 ? o : o + (ptrdiff_t)(m - 1) * o_m, o_m, m, n);
+      gemv(l, a.at, a.s0, a.s1, b.at, b.s0, (o_m > 0) ? o : &o[((ptrdiff_t)m - 1) * o_m], o_m, m, n);
     }
     else
     {
       noblas(a, b, o, o_m, o_p, m, n, p);
     }
   }
-  else if (i1 && i2 && blasable(o_m, o_p, p))
+  else if ((i1 != 0) && (i2 != 0) && blasable(o_m, o_p, p))
   {
     matrixmatrix(l, a, b, o, o_m, m, n, p);
   }
-  else if (i1 && i2 && blasable(o_p, o_m, m))
+  else if ((i1 != 0) && (i2 != 0) && blasable(o_p, o_m, m))
   {
-    const wbc_view_t bt = {b.at, b.s1, b.s0}, at = {a.at, a.s1, a.s0};
+    const wbc_view_t bt = {b.at, b.s1, b.s0};
+    const wbc_view_t at = {a.at, a.s1, a.s0};
 
     matrixmatrix(l, bt, at, o, o_p, p, n, m);
   }
@@ -239,41 +253,49 @@ void wbc_matmul(const wbc_blas_t *l, wbc_view_t a, wbc_view_t b, double *o, ptrd
 /** dgesv on Fortran-ordered copies of a and b, as umath_linalg's linearize lays them. */
 static int gesv(const wbc_blas_t *l, wbc_view_t a, wbc_view_t b, int n, int nrhs, double *restrict x, double *work)
 {
-  if ((n <= 0) || (n > MOST) || (nrhs < 0))
-  {
-    return (n < 0) || (n > MOST) || (nrhs < 0);
-  }
-  double *restrict af = work, *restrict bf = work + n * n;
-  const double *restrict a_at = a.at, *restrict b_at = b.at;
-  int64_t nn = n, nr = nrhs, info = 0, ipiv[MOST];
+  int out = 0;
 
-  if (nrhs == 0)
+  if ((n > 0) && (n <= MOST) && (nrhs > 0))
   {
-    return 0;
-  }
-  for (int j = 0; j < n; j++)
-  {
-    for (int i = 0; i < n; i++)
+    double *restrict       af = work;
+    double *restrict       bf = &work[n * n];
+    const double *restrict a_at = a.at;
+    const double *restrict b_at = b.at;
+    int64_t                nn = n;
+    int64_t                nr = nrhs;
+    int64_t                info = 0;
+    int64_t                ipiv[MOST];
+
+    for (int j = 0; j < n; j++)
     {
-      af[i + j * n] = a_at[i * a.s0 + j * a.s1];
+      for (int i = 0; i < n; i++)
+      {
+        af[i + (j * n)] = a_at[(i * a.s0) + (j * a.s1)];
+      }
     }
-  }
-  for (int j = 0; j < nrhs; j++)
-  {
-    for (int i = 0; i < n; i++)
-    {
-      bf[i + j * n] = b_at == NULL ? (double)(i == j) : b_at[i * b.s0 + j * b.s1];
-    }
-  }
-  l->gesv(&nn, &nr, af, &nn, ipiv, bf, &nn, &info);
-  for (int i = 0; i < n; i++)
-  {
     for (int j = 0; j < nrhs; j++)
     {
-      x[i * nrhs + j] = info == 0 ? bf[i + j * n] : NAN;
+      for (int i = 0; i < n; i++)
+      {
+        bf[i + (j * n)] = (b_at == NULL) ? ((i == j) ? 1.0 : 0.0) : b_at[(i * b.s0) + (j * b.s1)];
+      }
     }
+    l->gesv(&nn, &nr, af, &nn, ipiv, bf, &nn, &info);
+    for (int i = 0; i < n; i++)
+    {
+      for (int j = 0; j < nrhs; j++)
+      {
+        x[(i * nrhs) + j] = (info == 0) ? bf[i + (j * n)] : NAN;
+      }
+    }
+    out = (info != 0) ? 1 : 0;
   }
-  return info != 0;
+  else
+  {
+    /* out of its bounds, 1; no right side, nothing solved and nothing to fail */
+    out = ((n < 0) || (n > MOST) || (nrhs < 0)) ? 1 : 0;
+  }
+  return out;
 }
 
 int wbc_solve(const wbc_blas_t *l, wbc_view_t a, wbc_view_t b, int n, int nrhs, double *x, double *work)
@@ -297,7 +319,7 @@ static void fortran(wbc_view_t a, int m, int q, double *restrict af)
   {
     for (int i = 0; i < m; i++)
     {
-      af[i + j * m] = a_at[i * a.s0 + j * a.s1];
+      af[i + (j * m)] = a_at[(i * a.s0) + (j * a.s1)];
     }
   }
 }
@@ -306,35 +328,58 @@ int wbc_potrf(const wbc_blas_t *l, wbc_view_t a, int n, double *restrict x, doub
 {
   /* umath_linalg's cholesky_lo: dpotrf on the Fortran-ordered copy, its upper triangle zeroed */
   const char uplo = 'L';
-  int64_t    nn = n, info = 0;
+  int64_t    nn = n;
+  int64_t    info = 0;
+  int        out = (n < 0) ? 1 : 0;
 
-  if (n <= 0)
+  if (n > 0)
   {
-    return n < 0;
-  }
-  fortran(a, n, n, work);
-  l->potrf(&uplo, &nn, work, &nn, &info);
-  for (int i = 0; i < n; i++)
-  {
-    for (int j = 0; j < n; j++)
+    fortran(a, n, n, work);
+    l->potrf(&uplo, &nn, work, &nn, &info);
+    for (int i = 0; i < n; i++)
     {
-      x[i * n + j] = info != 0 ? NAN : (j > i ? 0.0 : work[i + j * n]);
+      for (int j = 0; j < n; j++)
+      {
+        x[(i * n) + j] = (info != 0) ? NAN : ((j > i) ? 0.0 : work[i + (j * n)]);
+      }
     }
+    out = (info != 0) ? 1 : 0;
   }
-  return info != 0;
+  return out;
 }
 
 /** The columns a reflector takes at once (`block`). */
 #define BLOCK 8
 
-/** Reflector k of `af` (m, q) on `w` (at most BLOCK) columns of `x` from `j` (m, cols), rows along each column's
-    row: each column's npsum of its products along the reflector op for op - its eight partial sums from 8 rows on,
+/** Apply scaled reflector sum `c` down `len` rows and `w` columns of `xj`. */
+static void block_apply(const double *restrict af, int len, int q, int k, double tau, double *restrict xj, int cols,
+                        int w, double *restrict c)
+{
+  for (int b = 0; b < w; b++)
+  {
+    c[b] = tau * (xj[(k * cols) + b] + c[b]);
+    xj[(k * cols) + b] -= c[b];
+  }
+  for (int i = 0; i < len; i++)
+  {
+    const double  v = af[((k + 1 + i) * q) + k];
+    double       *xr = &xj[(k + 1 + i) * cols];
+
+    for (int b = 0; b < w; b++)
+    {
+      xr[b] -= v * c[b];
+    }
+  }
+}
+
+/** Reflector k of `af` (m, q) on `w` (at most BLOCK) columns of an (m, cols) x from the one `xj` opens, rows along
+    each column's row: each column's npsum of its products along the reflector op for op - its eight partial sums from 8 rows on,
     its first rows' running sum under 8 -, its row k beside it, times tau, taken down the reflector. */
-static void block(const double *restrict af, int len, int q, int k, double tau, double *restrict x, int cols, int j,
-                  int w)
+static void block(const double *restrict af, int len, int q, int k, double tau, double *restrict xj, int cols, int w)
 {
   const int whole = len - (len % 8);
-  double    r[8][BLOCK], c[BLOCK];
+  double    r[8][BLOCK];
+  double    c[BLOCK];
   int       i = 0;
 
   for (int b = 0; b < w; b++)
@@ -345,8 +390,8 @@ static void block(const double *restrict af, int len, int q, int k, double tau, 
   {
     for (int u = 0; u < 8; u++)
     {
-      const double  v  = af[(k + 1 + u) * q + k];
-      const double *xr = x + (k + 1 + u) * cols + j;
+      const double  v  = af[((k + 1 + u) * q) + k];
+      const double *xr = &xj[(k + 1 + u) * cols];
 
       for (int b = 0; b < w; b++)
       {
@@ -357,8 +402,8 @@ static void block(const double *restrict af, int len, int q, int k, double tau, 
     {
       for (int u = 0; u < 8; u++)
       {
-        const double  v  = af[(k + 1 + i + u) * q + k];
-        const double *xr = x + (k + 1 + i + u) * cols + j;
+        const double  v  = af[((k + 1 + i + u) * q) + k];
+        const double *xr = &xj[(k + 1 + i + u) * cols];
 
         for (int b = 0; b < w; b++)
         {
@@ -373,29 +418,15 @@ static void block(const double *restrict af, int len, int q, int k, double tau, 
   }
   for (; i < len; i++)
   {
-    const double  v  = af[(k + 1 + i) * q + k];
-    const double *xr = x + (k + 1 + i) * cols + j;
+    const double  v  = af[((k + 1 + i) * q) + k];
+    const double *xr = &xj[(k + 1 + i) * cols];
 
     for (int b = 0; b < w; b++)
     {
       c[b] += v * xr[b];
     }
   }
-  for (int b = 0; b < w; b++)
-  {
-    c[b] = tau * (x[k * cols + j + b] + c[b]);
-    x[k * cols + j + b] -= c[b];
-  }
-  for (i = 0; i < len; i++)
-  {
-    const double v  = af[(k + 1 + i) * q + k];
-    double      *xr = x + (k + 1 + i) * cols + j;
-
-    for (int b = 0; b < w; b++)
-    {
-      xr[b] -= v * c[b];
-    }
-  }
+  block_apply(af, len, q, k, tau, xj, cols, w, c);
 }
 
 /** Reflector k of `af` (m, q, C-ordered) on columns j0..cols-1 of `x` (m, cols): each column's sum along the
@@ -409,88 +440,47 @@ static void reflected(const double *af, int m, int q, int k, double tau, double 
   {
     int j = j0;
 
-    for (; j + BLOCK <= cols; j += BLOCK)
+    for (; (j + BLOCK) <= cols; j += BLOCK)
     {
-      block(af, len, q, k, tau, x, cols, j, BLOCK);
+      block(af, len, q, k, tau, &x[j], cols, BLOCK);
     }
     if (j < cols)
     {
-      block(af, len, q, k, tau, x, cols, j, cols - j);
+      block(af, len, q, k, tau, &x[j], cols, cols - j);
     }
-    return;
   }
-  for (int j = j0; j < cols; j++)
+  else
   {
-    for (int i = 0; i < len; i++)
+    for (int j = j0; j < cols; j++)
     {
-      t[i] = af[(k + 1 + i) * q + k] * x[(k + 1 + i) * cols + j];
-    }
-    const double c = tau * (x[k * cols + j] + npsum(t, len));
+      for (int i = 0; i < len; i++)
+      {
+        t[i] = af[((k + 1 + i) * q) + k] * x[((k + 1 + i) * cols) + j];
+      }
+      const double c = tau * (x[(k * cols) + j] + npsum(t, len));
 
-    x[k * cols + j] -= c;
-    for (int i = 0; i < len; i++)
-    {
-      x[(k + 1 + i) * cols + j] -= af[(k + 1 + i) * q + k] * c;
+      x[(k * cols) + j] -= c;
+      for (int i = 0; i < len; i++)
+      {
+        x[((k + 1 + i) * cols) + j] -= af[((k + 1 + i) * q) + k] * c;
+      }
     }
   }
 }
 
-int wbc_qr(const wbc_blas_t *l, wbc_view_t a, int m, int q, double *restrict Q, double *restrict R,
-           double *restrict work, int nwork)
+/** Extract upper factor `R` and accumulate orthogonal `Q` from Householder factors `af`, `tau`. */
+static void qr_extract(const double *restrict af, const double *restrict tau, double *restrict Q, double *restrict R,
+                       double *restrict t, int m, int q)
 {
-  /* The robot's own Householder QR in numpy's qr's shapes: LAPACK's dgeqr2 and dorg2r step for step - a reflector as
-     dlarfg lays it, beta -sign(alpha) times the column's norm, tau (beta - alpha) / beta, the reflector the column
-     times 1 / (alpha - beta) - each sum numpy's pairwise (npsum), so that its numpy twin (machine.stack.qp.householder)
-     agrees to the bit; no LAPACK, whose Fortran auxiliaries part dgeqrf's bits between Windows and Linux */
-  const double *restrict a_at = a.at;
-
-  (void)l;
-  if (m <= 0 || q < 0 || q > m || (int64_t)nwork < (int64_t)m * q + m + q)
-  {
-    return (m < 0 || q < 0 || q > m || (int64_t)nwork < (int64_t)m * q + m + q);
-  }
-  double *restrict af = work, *restrict t = af + m * q, *restrict tau = t + m;
   for (int i = 0; i < m; i++)
   {
     for (int j = 0; j < q; j++)
     {
-      af[i * q + j] = a_at[i * a.s0 + j * a.s1];
-    }
-  }
-  for (int k = 0; k < q; k++)
-  {
-    const int    len = m - k - 1;
-    const double alpha = af[k * q + k];
-
-    for (int i = 0; i < len; i++)
-    {
-      t[i] = af[(k + 1 + i) * q + k] * af[(k + 1 + i) * q + k];
-    }
-    const double xnorm2 = npsum(t, len);
-
-    tau[k] = 0.0;
-    if (xnorm2 != 0.0)
-    {
-      const double beta = -copysign(sqrt(alpha * alpha + xnorm2), alpha), s = 1.0 / (alpha - beta);
-
-      tau[k] = (beta - alpha) / beta;
-      af[k * q + k] = beta;
-      for (int i = 0; i < len; i++)
-      {
-        af[(k + 1 + i) * q + k] *= s;
-      }
-      reflected(af, m, q, k, tau[k], af, q, k + 1, t);
-    }
-  }
-  for (int i = 0; i < m; i++)
-  {
-    for (int j = 0; j < q; j++)
-    {
-      R[i * q + j] = j >= i ? af[i * q + j] : 0.0;
+      R[(i * q) + j] = (j >= i) ? af[(i * q) + j] : 0.0;
     }
     for (int j = 0; j < m; j++)
     {
-      Q[i * m + j] = i == j ? 1.0 : 0.0;
+      Q[(i * m) + j] = (i == j) ? 1.0 : 0.0;
     }
   }
   for (int k = q - 1; k >= 0; k--)
@@ -500,5 +490,58 @@ int wbc_qr(const wbc_blas_t *l, wbc_view_t a, int m, int q, double *restrict Q, 
       reflected(af, m, q, k, tau[k], Q, m, k, t);
     }
   }
-  return 0;
+}
+
+/** The robot's own Householder QR in numpy's qr's shapes: LAPACK's dgeqr2 and dorg2r step for step - a reflector as
+    dlarfg lays it, beta -sign(alpha) times the column's norm, tau (beta - alpha) / beta, the reflector the column
+    times 1 / (alpha - beta) - each sum numpy's pairwise (npsum), so that its numpy twin (machine.stack.qp.householder)
+    agrees to the bit; no LAPACK, whose Fortran auxiliaries part dgeqrf's bits between Windows and Linux. */
+int wbc_qr(const wbc_blas_t *l, wbc_view_t a, int m, int q, double *restrict Q, double *restrict R,
+           double *restrict work, int nwork)
+{
+  const double *restrict a_at = a.at;
+  const int              bad = ((m < 0) || (q < 0) || (q > m) || ((int64_t)nwork < (((int64_t)m * q) + m + q))) ? 1 : 0;
+
+  (void)l;
+  if (bad == 0)
+  {
+    double *restrict af = work;
+    double *restrict t = &af[m * q];
+    double *restrict tau = &t[m];
+    for (int i = 0; i < m; i++)
+    {
+      for (int j = 0; j < q; j++)
+      {
+        af[(i * q) + j] = a_at[(i * a.s0) + (j * a.s1)];
+      }
+    }
+    for (int k = 0; k < q; k++)
+    {
+      const int    len = m - k - 1;
+      const double alpha = af[(k * q) + k];
+
+      for (int i = 0; i < len; i++)
+      {
+        t[i] = af[((k + 1 + i) * q) + k] * af[((k + 1 + i) * q) + k];
+      }
+      const double xnorm2 = npsum(t, len);
+
+      tau[k] = 0.0;
+      if (xnorm2 != 0.0)
+      {
+        const double beta = -copysign(sqrt((alpha * alpha) + xnorm2), alpha);
+        const double s = 1.0 / (alpha - beta);
+
+        tau[k] = (beta - alpha) / beta;
+        af[(k * q) + k] = beta;
+        for (int i = 0; i < len; i++)
+        {
+          af[((k + 1 + i) * q) + k] *= s;
+        }
+        reflected(af, m, q, k, tau[k], af, q, k + 1, t);
+      }
+    }
+    qr_extract(af, tau, Q, R, t, m, q);
+  }
+  return bad;
 }

@@ -15,8 +15,8 @@ void wbc_imp_boxes(const wbc_imp_t *k, const double flat[2][2], const double edg
       const double on_edge = edge[b] * k->along_on[j];
       const double mid = flat[b][j] + (on_edge * k->half_m) * wbc_cos(tilt[b]);
 
-      low[b][j] = mid - k->extent[j] * (1.0 - fabs(on_edge));
-      high[b][j] = mid + k->extent[j] * (1.0 - fabs(on_edge));
+      low[b][j] = mid - (k->extent[j] * (1.0 - fabs(on_edge)));
+      high[b][j] = mid + (k->extent[j] * (1.0 - fabs(on_edge)));
     }
   }
 }

@@ -124,11 +124,11 @@ typedef struct
   const double        *qacc;
   const double        *xmat;
   double              *ctrl;
-  const double        *target;     /**< each drive's setpoint, its rate, the torque fed forward, its gains (n, 2) */
+  double              *target;     /**< each drive's setpoint, its rate, the torque fed forward, its gains (n, 2) */
   const double        *rate;
-  const double        *feed;
-  const double        *gains;
-  const double        *limit;      /**< its clamp, its N m an amp, its phases shorted, its gates cut */
+  double              *feed;
+  double              *gains;
+  double              *limit;      /**< its clamp, its N m an amp, its phases shorted, its gates cut */
   const double        *kt;
   const unsigned char *shorted;
   const unsigned char *cut;

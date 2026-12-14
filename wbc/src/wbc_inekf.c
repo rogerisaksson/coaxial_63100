@@ -16,7 +16,7 @@ void wbc_inekf_laid(const wbc_inekf_t *k, const double *y, const double *shares,
 
   for (int c = 0; c < 2; c++)
   {
-    const double *pushed = y + k->touch + (3 * k->core[c]);
+    const double *pushed = &(&y[k->touch])[3 * k->core[c]];
     double        sq[3];
 
     for (int i = 0; i < 3; i++)
@@ -52,7 +52,6 @@ double wbc_inekf_rolled(const wbc_inekf_t *k, const double *soles, const double 
                         const double *on, double cap, double gyro2dt, double *d)
 {
   pysum_t rolled = {0.0, 0.0, 0};
-  double  sum;
 
   for (int c = 0; c < CONTACTS; c++)
   {
@@ -64,7 +63,7 @@ double wbc_inekf_rolled(const wbc_inekf_t *k, const double *soles, const double 
 
     pysum_add(&rolled, (m * ((sh[c] >= k->release) ? 1.0 : 0.0)) * ((on[c] > 0.5) ? 1.0 : 0.0));
   }
-  sum = pysum_of(&rolled);
+  const double sum = pysum_of(&rolled);
   d[0] += gyro2dt;
   d[5] += sum;
   d[10] += sum;

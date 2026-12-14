@@ -80,8 +80,11 @@ target_sources(${CMAKE_PROJECT_NAME} PRIVATE
     # Wbc: the robot's chain on its static model, and the loop over it.
     wbc/src/wbc_body.c
     wbc/src/wbc_stack.c
+    wbc/src/wbc_stack_lay.c
     wbc/src/wbc_solve.c
+    wbc/src/wbc_solve_level.c
     wbc/src/wbc_wrench.c
+    wbc/src/wbc_wrench_maps.c
     wbc/src/wbc_cone.c
     wbc/src/wbc_shrunk.c
     wbc/src/wbc_model.c
@@ -164,7 +167,8 @@ set(COAXIAL_SOURCES
     drive/src/drive.c drive/src/drive_set.c drive/src/drive_math.c drive/src/drive_model.c
     drive/src/drive_observer.c drive/src/drive_thermal.c
     filter/src/filter.c ctrl/src/ctrl.c ctrl/src/ctrl_loop.c
-    wbc/src/wbc_body.c wbc/src/wbc_stack.c wbc/src/wbc_solve.c wbc/src/wbc_wrench.c
+    wbc/src/wbc_body.c wbc/src/wbc_stack.c wbc/src/wbc_stack_lay.c wbc/src/wbc_solve.c wbc/src/wbc_solve_level.c
+    wbc/src/wbc_wrench.c wbc/src/wbc_wrench_maps.c
     wbc/src/wbc_cone.c wbc/src/wbc_shrunk.c wbc/src/wbc_model.c wbc/src/wbc_libm.c
     aero/src/aero.c aero/src/aero_turn.c aero/src/aero_share.c
     board/src/board_adc.c board/src/board_adc_burst.c board/src/board_clock.c board/src/board_selftest.c
@@ -209,7 +213,8 @@ set_source_files_properties(
     drive/src/drive.c drive/src/drive_set.c drive/src/drive_math.c drive/src/drive_model.c
     drive/src/drive_observer.c drive/src/drive_thermal.c
     filter/src/filter.c
-    wbc/src/wbc_body.c wbc/src/wbc_stack.c wbc/src/wbc_solve.c wbc/src/wbc_wrench.c
+    wbc/src/wbc_body.c wbc/src/wbc_stack.c wbc/src/wbc_stack_lay.c wbc/src/wbc_solve.c wbc/src/wbc_solve_level.c
+    wbc/src/wbc_wrench.c wbc/src/wbc_wrench_maps.c
     wbc/src/wbc_cone.c wbc/src/wbc_shrunk.c wbc/src/wbc_model.c wbc/src/wbc_libm.c
     comms/src/cmd_aero.c
     comms/src/wire.c comms/src/cmd.c comms/src/cmd_board.c
@@ -232,7 +237,8 @@ set_source_files_properties(
     daq/src/daq.c
     # ctrl.c ticks inside the drive's sample.
     ctrl/src/ctrl.c ctrl/src/ctrl_loop.c
-    wbc/src/wbc_body.c wbc/src/wbc_stack.c wbc/src/wbc_solve.c wbc/src/wbc_wrench.c
+    wbc/src/wbc_body.c wbc/src/wbc_stack.c wbc/src/wbc_stack_lay.c wbc/src/wbc_solve.c wbc/src/wbc_solve_level.c
+    wbc/src/wbc_wrench.c wbc/src/wbc_wrench_maps.c
     wbc/src/wbc_cone.c wbc/src/wbc_shrunk.c wbc/src/wbc_model.c wbc/src/wbc_libm.c
     PROPERTIES COMPILE_OPTIONS "-O2;-fno-math-errno;-Wextra;-Wshadow;-Wconversion")
 # The frame's core as its host twin computes it, to the bit: no multiply fused into an add.

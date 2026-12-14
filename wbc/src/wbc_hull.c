@@ -31,46 +31,51 @@ static int chained(double chain[WBC_HULL_MOST][2], int n, const double *p)
 
 int wbc_hull(const double *pts, int n, double *ring)
 {
-  double sorted[WBC_HULL_MOST][2], lower[WBC_HULL_MOST][2], upper[WBC_HULL_MOST][2];
-  int    nl = 0, nu = 0, m = 0;
+  int m = -1;
 
-  if (n > WBC_HULL_MOST)
+  if (n <= WBC_HULL_MOST)
   {
-    return -1;
-  }
-  /* an insertion a point at a time, each after those it does not sort before: stable, as Python's sort is */
-  for (int i = 0; i < n; i++)
-  {
-    int j = i;
+    double sorted[WBC_HULL_MOST][2];
+    double lower[WBC_HULL_MOST][2];
+    double upper[WBC_HULL_MOST][2];
+    int    nl = 0;
+    int    nu = 0;
 
-    while ((j > 0) && (before(&pts[2 * i], sorted[j - 1]) != 0))
+    /* an insertion a point at a time, each after those it does not sort before: stable, as Python's sort is */
+    for (int i = 0; i < n; i++)
     {
-      sorted[j][0] = sorted[j - 1][0];
-      sorted[j][1] = sorted[j - 1][1];
-      j--;
+      int j = i;
+
+      while ((j > 0) && (before(&pts[2 * i], sorted[j - 1]) != 0))
+      {
+        sorted[j][0] = sorted[j - 1][0];
+        sorted[j][1] = sorted[j - 1][1];
+        j--;
+      }
+      sorted[j][0] = pts[2 * i];
+      sorted[j][1] = pts[(2 * i) + 1];
     }
-    sorted[j][0] = pts[2 * i];
-    sorted[j][1] = pts[(2 * i) + 1];
-  }
-  for (int i = 0; i < n; i++)
-  {
-    nl = chained(lower, nl, sorted[i]);
-  }
-  for (int i = n - 1; i >= 0; i--)
-  {
-    nu = chained(upper, nu, sorted[i]);
-  }
-  for (int i = 0; i < (nl - 1); i++)
-  {
-    ring[2 * m]       = lower[i][0];
-    ring[(2 * m) + 1] = lower[i][1];
-    m++;
-  }
-  for (int i = 0; i < (nu - 1); i++)
-  {
-    ring[2 * m]       = upper[i][0];
-    ring[(2 * m) + 1] = upper[i][1];
-    m++;
+    for (int i = 0; i < n; i++)
+    {
+      nl = chained(lower, nl, sorted[i]);
+    }
+    for (int i = n - 1; i >= 0; i--)
+    {
+      nu = chained(upper, nu, sorted[i]);
+    }
+    m = 0;
+    for (int i = 0; i < (nl - 1); i++)
+    {
+      ring[2 * m]       = lower[i][0];
+      ring[(2 * m) + 1] = lower[i][1];
+      m++;
+    }
+    for (int i = 0; i < (nu - 1); i++)
+    {
+      ring[2 * m]       = upper[i][0];
+      ring[(2 * m) + 1] = upper[i][1];
+      m++;
+    }
   }
   return m;
 }

@@ -267,6 +267,10 @@ typedef struct
 
 void wbc_wrench_init(wbc_wrench_t *w);
 
+/** Populate Jacobian maps `t`, `e`, `t0`, reach bounds, and swinging sole asks `a6`, `asked`. */
+void wbc_wrench_maps(wbc_body_t *b, wbc_wrench_t *w, const double u[WBC_N], const wbc_ask_t *ask,
+                     const double want[WBC_DRIVEN], double a6[12], double asked[2]);
+
 /** One tick: as wbc_stack_step; of `out` the torques, the accelerations, the soles' wrenches
     and loads, the drives past their clamps and each one's load. */
 void wbc_wrench_step(wbc_body_t *b, wbc_wrench_t *w, const wbc_frame_t *base,

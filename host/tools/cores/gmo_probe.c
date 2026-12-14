@@ -82,6 +82,8 @@ static double probe_hypot(double x, double y)
 #define wbc_hypot         probe_hypot
 /* misra-deviation(20.1): probe wrappers must precede the included observer source unchanged */
 #include "wbc_gmo.c"
+/* misra-deviation(20.1): probe wrappers must precede the included observer touch source unchanged */
+#include "wbc_gmo_touch.c"
 /* misra-deviation(20.1): probe wrappers must precede the included observer factor source unchanged */
 #include "wbc_gmo_factor.c"
 /* The names above stand for their wrappers to the file's end: nothing past the observer's sources calls them. */
@@ -110,13 +112,13 @@ typedef struct
 static const probe_fn_t probe_fns[] = {
     {(void (*)(void))wbc_gmo_step, "wbc_gmo_step"},   {(void (*)(void))probe_pose, "wbc_body_pose"},
     {(void (*)(void))probe_mass, "wbc_body_mass"},    {(void (*)(void))probe_bias, "wbc_body_bias"},
-    {(void (*)(void))accelerations, "accelerations"}, {(void (*)(void))columns, "columns"},
+    {(void (*)(void))accelerations, "accelerations"}, {(void (*)(void))wbc_gmo_columns, "columns"},
     {(void (*)(void))probe_jacobian, "wbc_body_jacobian"}, {(void (*)(void))expect, "expect"},
     {(void (*)(void))touches, "touches"},             {(void (*)(void))stage, "stage"},
     {(void (*)(void))scoped, "scoped"},               {(void (*)(void))split, "split"},
     {(void (*)(void))pushes, "pushes"},               {(void (*)(void))wbc_gmo_joined, "wbc_gmo_joined"},
     {(void (*)(void))wbc_gmo_left, "wbc_gmo_left"},   {(void (*)(void))probe_solve, "wbc_chol_solve"},
-    {(void (*)(void))probe_hypot, "wbc_hypot"},       {(void (*)(void))shared, "shared"},
+    {(void (*)(void))probe_hypot, "wbc_hypot"},       {(void (*)(void))wbc_gmo_shared, "shared"},
     {(void (*)(void))wbc_gmo_felt, "wbc_gmo_felt"},   {(void (*)(void))probe_solve_from, "wbc_chol_solve_from"},
     {(void (*)(void))wbc_gmo_solve, "wbc_gmo_solve"}, {(void (*)(void))joining, "joining"},
     {(void (*)(void))probe_empties, "probe_empties"}, {(void (*)(void))probe_empty, "probe_empty"}};
