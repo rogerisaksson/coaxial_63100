@@ -211,12 +211,12 @@ def compose(port, picked, view, size=None, who=None, rate='', simulated=False):
     full_w = size.width if size else 100
     list_w = max(24, full_w - (wide if shown else RAIL) - 6)
     picked_name = PAGE_NAMES[picked] if 0 <= picked < len(PAGE_NAMES) else None
-    compact = tall < 48
+    compact = tall < 56
     rows, active_plan, now_m = _roster_rows(picked, port, simulated, compact=compact)
     menu_panel = Panel(Chrome(asking(who) if who is not None else Group(*rows), 'COAXIAL 63100', lock=False),
                        box=box.ROUNDED, title=Text(' MAIN TERMINAL ACCESS ', style='name'),
                        title_align='left', border_style='frame.hud', padding=(0, 1), expand=True)
-    menu_min = len(rows) + (4 if compact else 2)
+    menu_min = len(rows) + 2
     if active_plan is not None and tall >= menu_min + 5:
         topo_h = min(below, tall - menu_min)
         left_col = Laid()
@@ -326,9 +326,8 @@ def _menu_loop(page, live, keys, args, nav, view, last, console, warmer):
         frame += 1
         now = time.monotonic()
         t_work = time.perf_counter()
-        # Crisp 22 Hz cadence during the brief 4-column teletype decode, calm 12.5 Hz when settled - each laid on
-        # the screen's refresh, a whole number of its refreshes a frame (terminal.ui.refresh).
-        period = refresh.laid(0.045 if (now - _PICK_STATE['t']) < chrome_row.DECODE_WINDOW_S else 0.08)
+        # Smooth ~22 Hz cadence laid onto monitor refresh so the 90-angle 3D topology model rolls smoothly.
+        period = refresh.laid(0.045)
         stand.idle(view, now, now - last)
         last = now
         if console and not args.frames and nav['picked'] < len(PAGE_NAMES):
@@ -367,8 +366,8 @@ def _warm_initial_thumb(page, picked):
     tall_w = max(8, sz.height - 4)
     wide_w = min(BOX, max(26, sz.width // 2))
     list_w = max(24, sz.width - (wide_w if bindings.UX['column'] else RAIL) - 6)
-    compact = tall_w < 48
-    menu_min = (len(LISTED) + len(_GROUP_GAPS) + 5) if compact else (len(LISTED) * 2 + 2)
+    compact = tall_w < 56
+    menu_min = (len(LISTED) + len(_GROUP_GAPS) + 3) if compact else (len(LISTED) * 2 + 2)
     topo_h = min(readout_rows(tall_w), max(0, tall_w - menu_min))
     if topo_h >= 5:
         p0 = PAGE_NAMES[picked] if 0 <= picked < len(PAGE_NAMES) else ''

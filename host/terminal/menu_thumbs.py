@@ -11,9 +11,11 @@ from typing import Any
 
 from rich.text import Text
 
-#: Pre-baked yaw angles per turntable cycle and playback rate (frames/s -> 5 s per revolution).
-N_FRAMES: int = 12
-SPIN_HZ: float = 2.4
+#: Progressive turntable angles: 15 coarse angles appear first, upgraded to 90 (4 deg/step, 6 s/rev).
+N_COARSE: int = 15
+N_FRAMES: int = 90
+SPIN_PERIOD_S: float = 6.0
+SPIN_HZ: float = N_FRAMES / SPIN_PERIOD_S
 _MAX_CACHE: int = 24
 _CRAFT_KINDS: frozenset[str] = frozenset(('quad', 'helicopter', 'ornithopter', 'aerobat'))
 
@@ -219,15 +221,21 @@ def _render_frame(kind: str, width: int, height: int, yaw_deg: float) -> tuple[T
     return _normalize_ansi(list(raw), width, height)
 
 
-def _bake(key: tuple[str, int, int], stop_check: bool = True) -> tuple[tuple[Text, ...], ...] | None:
-    """Pre-bake `N_FRAMES` turntable angles for `(kind, width, height)`."""
+def _bake(key: tuple[str, int, int], steps: int = N_FRAMES,
+          seed: tuple[tuple[Text, ...], ...] | None = None,
+          stop_check: bool = True) -> tuple[tuple[Text, ...], ...] | None:
+    """Pre-bake `steps` evenly spaced yaw angles for `key`, reusing `seed` coarse angles where aligned."""
     kind, width, height = key
-    step = 360.0 / N_FRAMES
+    step = 360.0 / steps
+    stride = (steps // len(seed)) if (seed and steps % len(seed) == 0) else 0
     frames: list[tuple[Text, ...]] = []
-    for i in range(N_FRAMES):
+    for i in range(steps):
         if stop_check and _STOP.is_set():
             return None
-        frames.append(_render_frame(kind, width, height, 24.0 + i * step))
+        if stride and i % stride == 0 and seed is not None:
+            frames.append(seed[i // stride])
+        else:
+            frames.append(_render_frame(kind, width, height, 24.0 + i * step))
     return tuple(frames)
 
 
@@ -239,7 +247,7 @@ def _store(key: tuple[str, int, int], baked: tuple[tuple[Text, ...], ...]) -> No
 
 
 def _worker_loop() -> None:
-    """Single serialized daemon baker serving the most recently hovered 3D thumbnail first."""
+    """Single serialized daemon baker: instant 15-angle pass 1, then silky 90-angle pass 2."""
     while True:
         with _WAKE:
             while not _QUEUE and not _STOP.is_set():
@@ -250,10 +258,16 @@ def _worker_loop() -> None:
                 return
             key = _QUEUE.pop(0)
         try:
-            if key not in _CACHE:
-                baked = _bake(key, stop_check=True)
-                if baked is not None:
-                    _store(key, baked)
+            existing = _CACHE.get(key)
+            if existing is None:
+                coarse = _bake(key, steps=N_COARSE, stop_check=True)
+                if coarse is not None:
+                    _store(key, coarse)
+                    existing = coarse
+            if existing is not None and len(existing) < N_FRAMES and not _STOP.is_set():
+                fine = _bake(key, steps=N_FRAMES, seed=existing, stop_check=True)
+                if fine is not None:
+                    _store(key, fine)
         except (OSError, RuntimeError, ValueError):
             pass
         finally:
@@ -275,7 +289,8 @@ def frame(kind: str, width: int, height: int, now: float = 0.0,
     key = (kind, max(8, int(width)), max(4, int(height)))
     cached = _CACHE.get(key)
     if cached is not None:
-        return cached[int(now * SPIN_HZ) % len(cached)]
+        phase = (now / SPIN_PERIOD_S) % 1.0
+        return cached[int(phase * len(cached)) % len(cached)]
     if request_warm and not _STOP.is_set():
         with _WAKE:
             if key not in _CACHE and key not in _PENDING:
@@ -286,12 +301,12 @@ def frame(kind: str, width: int, height: int, now: float = 0.0,
     return None
 
 
-def warm_sync(kind: str, width: int, height: int) -> tuple[Text, ...]:
+def warm_sync(kind: str, width: int, height: int, steps: int = N_COARSE) -> tuple[Text, ...]:
     """Synchronously bake `(kind, width, height)` into the cache and return frame 0."""
     key = (kind, max(8, int(width)), max(4, int(height)))
     cached = _CACHE.get(key)
-    if cached is None:
-        baked = _bake(key, stop_check=False)
+    if cached is None or len(cached) < steps:
+        baked = _bake(key, steps=steps, seed=cached, stop_check=False)
         assert baked is not None
         _store(key, baked)
         cached = baked

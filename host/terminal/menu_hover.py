@@ -107,9 +107,9 @@ def asking(sub, entries, sub_map):
 
 
 def readout_rows(tall):
-    """Rows of the right column the readout takes, frame included: leaves generous room for the
-    bottom topology panel (18 rows on 150x44, 20 rows on 180x54) while keeping the turntable tall."""
-    return max(8, min(20, (tall * 9) // 20))
+    """Rows of the right column the readout takes, frame included: generous vertical room for the
+    bottom topology panel (20 rows on 150x44, 25 rows on 180x54, max 26) matched with READOUT."""
+    return max(8, min(26, tall // 2))
 
 
 def typed_choice(line, entries, sub_map):

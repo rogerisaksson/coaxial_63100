@@ -287,7 +287,9 @@ def _fanout_rows(plan: Plan, h_rows: int, mid: int, mid_w: int, wide: bool) -> l
     if plan.name == 'humanoid':
         on_emu = frozenset(plan.buses)
         if h_rows >= 9:
-            slots = (0, 2, 4, 6, 8)
+            slots = ((0, 3, 6, 9, 12) if h_rows >= 13
+                     else (1, 3, 5, 7, 9) if h_rows >= 11
+                     else (0, 2, 4, 6, 8))
             bus_map = {slots[i]: _humanoid_branch(b, ln if wide else sn, on_emu, wide)
                        for i, (b, ln, sn) in enumerate(_HUMANOID_BUSES)}
         elif h_rows >= 5:
@@ -295,21 +297,20 @@ def _fanout_rows(plan: Plan, h_rows: int, mid: int, mid_w: int, wide: bool) -> l
             bus_map = {top + i: _humanoid_branch(b, ln if wide else sn, on_emu, wide)
                        for i, (b, ln, sn) in enumerate(_HUMANOID_BUSES)}
         else:
-            # 4-row fallback: show LA, LL, RL and compact RA+AX summary so all 5 buses stay visible.
             bus_map = {i: _humanoid_branch(b, ln if wide else sn, on_emu, wide)
                        for i, (b, ln, sn) in enumerate(_HUMANOID_BUSES[:3])}
             ra_emu, ax_emu = 'RA' in on_emu, 'AX' in on_emu
-            ra_s = 'node.emu' if ra_emu else 'node.sim'
-            ax_s = 'node.emu' if ax_emu else 'node.sim'
+            ra_s, ax_s = ('node.emu' if ra_emu else 'node.sim'), ('node.emu' if ax_emu else 'node.sim')
             bus_map[3] = ([(_H + ' ', dim), ('RA', ra_s), ('(4) ' + ('EMU' if ra_emu else 'SW') + '  ', ra_s),
                            ('AX', ax_s), ('(4) ' + ('EMU' if ax_emu else 'SW'), ax_s)], dim)
         return _manifold_rows(bus_map, h_rows, mid, mid_w, dim)
     if plan.name == 'quad':
-        slots = (1, 3, 5, 7) if h_rows >= 9 else ((0, 2, 4, 6) if h_rows >= 7 else tuple(range((h_rows - 4) // 2, (h_rows - 4) // 2 + 4)))
+        slots = ((1, 4, 8, 11) if h_rows >= 13 else (2, 4, 6, 8) if h_rows >= 11 else (1, 3, 5, 7) if h_rows >= 9
+                 else (0, 2, 4, 6) if h_rows >= 7 else tuple(range((h_rows - 4) // 2, (h_rows - 4) // 2 + 4)))
         bus_map = {slots[i]: _craft_branch(bid, nm, plan, wide) for i, (bid, nm) in enumerate(_QUAD_NODES)}
         return _manifold_rows(bus_map, h_rows, mid, mid_w, dim)
     if plan.name == 'ornithopter':
-        off = 2 if h_rows >= 7 else 1
+        off = 3 if h_rows >= 13 else (2 if h_rows >= 7 else 1)
         bus_map = {mid - off: _craft_branch(_ORNI_NODES[0][0], _ORNI_NODES[0][1], plan, wide),
                    mid + off: _craft_branch(_ORNI_NODES[1][0], _ORNI_NODES[1][1], plan, wide)}
         return _manifold_rows(bus_map, h_rows, mid, mid_w, dim)
@@ -402,6 +403,10 @@ def _chain_caption(plan: Plan, box_w: int = 0) -> Text:
 
 def panel_fit(inner_h: int) -> tuple[int, bool, bool]:
     """`(art_h, include_header, blank_gap)` fitting the per-node topology inside `inner_h` rows."""
+    if inner_h >= 20:
+        return 13, True, True
+    if inner_h >= 17:
+        return 11, True, True
     if inner_h >= 15:
         return 9, True, True
     if inner_h >= 13:
@@ -423,7 +428,7 @@ def _stage_dims(box_w: int, art_h: int = 9) -> tuple[bool, int, int, int, int, i
     thumb_h = max(4, art_h - 1) if art_h >= 6 else max(4, art_h)
     cap = max(12, thumb_h * 3 + 2)
     if wide:
-        tw = min(20 if box_w >= 84 else 18, cap)
+        tw = min(26 if box_w >= 92 else (22 if box_w >= 87 else 20), cap)
         return True, 13, 7, 39, tw, thumb_h
     return False, 11, 4, 27, min(12, cap), thumb_h
 
@@ -433,7 +438,7 @@ def warm_for(page_name: str, total: int, inner_w: int, inner_h: int) -> None:
     art_h, _hdr, _gap = panel_fit(inner_h)
     if art_h <= 0:
         return
-    box_w = min(max(24, int(inner_w)), 92)
+    box_w = min(max(24, int(inner_w)), 96)
     _wide, _hi, _sw, _mw, thumb_w, thumb_h = _stage_dims(box_w, art_h)
     menu_thumbs.warm_sync(menu_thumbs.kind_of(page_name, total), thumb_w, thumb_h)
 
@@ -441,14 +446,14 @@ def warm_for(page_name: str, total: int, inner_w: int, inner_h: int) -> None:
 def compact_line(plan: Plan, width: int, now: float = 0.0) -> Text:
     """One-line fallback signal path when terminal height cannot fit the full schematic."""
     _ = now
-    return _chain_caption(plan, min(max(24, int(width)), 92))
+    return _chain_caption(plan, min(max(24, int(width)), 96))
 
 
 def diagram_lines(plan: Plan, width: int, now: float = 0.0, include_header: bool = True,
                   art_h: int = 9, allow_3d: bool = True) -> list[Text]:
     """Centred HOST NODE -> RS485 -> per-node (RENODE/SW/HW) diagram beside a scaled 3D model."""
     room = max(24, int(width))
-    box_w = min(room, 92)
+    box_w = min(room, 96)
     h_rows = max(4, int(art_h))
     main, dim, pulse, badge = _tier_palette(plan)
     active = plan.total > 0

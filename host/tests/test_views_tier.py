@@ -234,42 +234,45 @@ def test_the_signal_path_diagram_and_threadripper_full_emu(report):
         if HAS_WIDE(menu_diagram.compact_line(plan, 58, now=1.25).plain) is not None:
             fast_ok = False
 
-    # Miniature 3D Braille renders of all 7 real models fit exact (20x8), carry Braille dots, and stay single-cell.
+    # Miniature 3D Braille renders of all 7 real models fit exact (26x12), carry Braille dots, and stay single-cell.
     thumbs_ok = True
     for kind in ('board', 'quad', 'helicopter', 'ornithopter', 'aerobat', 'humanoid', 'atlas'):
-        frame = menu_thumbs.warm_sync(kind, 20, 8)
+        frame = menu_thumbs.warm_sync(kind, 26, 12)
         dots = sum(1 for row in frame for ch in row.plain if 0x2801 <= ord(ch) <= 0x28FF)
-        if (len(frame) != 8 or any(len(r.plain) != 20 for r in frame)
-                or any(HAS_WIDE(r.plain) is not None for r in frame) or dots < 8):
+        if (len(frame) != 12 or any(len(r.plain) != 26 for r in frame)
+                or any(HAS_WIDE(r.plain) is not None for r in frame) or dots < 12):
             thumbs_ok = False
+    # Progressive 90-angle turntable yields smooth phase-continuous frames (4 deg/step).
+    menu_thumbs.warm_sync('atlas', 26, 12, steps=menu_thumbs.N_FRAMES)
+    smooth_ok = len(menu_thumbs._CACHE[('atlas', 26, 12)]) == menu_thumbs.N_FRAMES
 
     hum_tr = menu_nodes.plan_of('humanoid', 'emulator://', free=21, has_renode=True)
     hum_desk = menu_nodes.plan_of('humanoid', 'emulator://', free=5, has_renode=True)
     quad_emu = menu_nodes.plan_of('quad', 'emulator://', free=5, has_renode=True)
     sess_hw = menu_nodes.plan_of('session', 'COM4', board=True, free=5, has_renode=True)
-    tr_rows = menu_diagram.diagram_lines(hum_tr, 92, now=0.0, art_h=9, allow_3d=True)
-    desk_rows = menu_diagram.diagram_lines(hum_desk, 92, now=0.0, art_h=9, allow_3d=True)
-    quad_rows = menu_diagram.diagram_lines(quad_emu, 92, now=0.0, art_h=9, allow_3d=True)
-    hw_rows = menu_diagram.diagram_lines(sess_hw, 92, now=0.0, art_h=9, allow_3d=True)
+    tr_rows = menu_diagram.diagram_lines(hum_tr, 96, now=0.0, art_h=13, allow_3d=True)
+    desk_rows = menu_diagram.diagram_lines(hum_desk, 96, now=0.0, art_h=13, allow_3d=True)
+    quad_rows = menu_diagram.diagram_lines(quad_emu, 96, now=0.0, art_h=13, allow_3d=True)
+    hw_rows = menu_diagram.diagram_lines(sess_hw, 96, now=0.0, art_h=13, allow_3d=True)
     tr_txt = '\n'.join(r.plain for r in tr_rows)
     desk_txt = '\n'.join(r.plain for r in desk_rows)
     quad_txt = '\n'.join(r.plain for r in quad_rows)
     hw_txt = '\n'.join(r.plain for r in hw_rows)
     tr_all_emu = ('HOST NODE' in tr_txt and '5x ARM C-M7' in tr_txt
                   and all(b in tr_txt for b in ('LA', 'LL', 'RL', 'RA', 'AX'))
-                  and ' SW' not in '\n'.join(r.plain for r in tr_rows[1:10]))
+                  and ' SW' not in '\n'.join(r.plain for r in tr_rows[1:14]))
     desk_hybrid = ('HYBRID RS485' in desk_rows[0].plain and 'LA' in desk_rows[1].plain
-                   and 'RENODE' in desk_rows[1].plain and 'SW' in desk_rows[3].plain
+                   and 'RENODE' in desk_rows[1].plain and 'SW' in desk_rows[4].plain
                    and any(s.style == 'node.emu' for s in desk_rows[1].spans)
-                   and any(s.style == 'node.sim' for s in desk_rows[3].spans))
+                   and any(s.style == 'node.sim' for s in desk_rows[4].spans))
     quad_ok = ('4x ARM C-M7' in quad_txt and all(n in quad_txt for n in ('FL', 'FR', 'RR', 'RL')))
     hw_ok = ('USB-RS485' in hw_txt and 'HW' in hw_txt
              and any(s.style == 'node.nat' for r in hw_rows for s in r.spans))
-    panel = menu._topology_panel(hum_tr, 'HUMANOID', 92, 20, 0.0)
+    panel = menu._topology_panel(hum_tr, 'HUMANOID', 96, 25, 0.0)
     panel_ok = panel.title is not None and 'NODE TOPOLOGY' in str(panel.title)
-    report.check('per-node RS485 fan-out and 3D thumbnails stay single-cell fast-path across RENODE, SW, and HW',
-                 fast_ok and thumbs_ok and tr_all_emu and desk_hybrid and quad_ok and hw_ok and panel_ok,
-                 (fast_ok, thumbs_ok, tr_all_emu, desk_hybrid, quad_ok, hw_ok, panel_ok))
+    report.check('per-node RS485 fan-out and 90-angle 3D thumbnails stay single-cell fast-path across RENODE, SW, HW',
+                 fast_ok and thumbs_ok and smooth_ok and tr_all_emu and desk_hybrid and quad_ok and hw_ok and panel_ok,
+                 (fast_ok, thumbs_ok, smooth_ok, tr_all_emu, desk_hybrid, quad_ok, hw_ok, panel_ok))
 
     # 32-core Threadripper (both 4x8 CCD and 8x4 CCX) with body LLC + UI core + Ahead core leaves >=20 free cores.
     tr_full = []
