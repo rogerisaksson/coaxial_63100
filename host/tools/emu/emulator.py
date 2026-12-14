@@ -284,22 +284,29 @@ class Limb(Emulator):
     def bus_rate(self, baud):
         """The host's adapter at `baud`, bits a second, as its port sets it."""
         if baud and baud != self.baud:
-            self.command('mach set "node1"')
-            self.command('sysbus.gpioPortK.adapterBus BaudRate %d' % baud)
+            self._on_machines((1,), 'sysbus.gpioPortK.adapterBus BaudRate %d' % baud)
             self.baud = baud
 
     def _each_cpu(self, text):
         """A monitor command on every node's CPU, node1 the machine after."""
-        for unit in range(1, self.nodes + 1):
-            self.command('mach set "node%d"' % unit)
-            for part in text.split('; '):
-                self.command(part)
-        self.command('mach set "node1"')
+        self._on_machines(range(1, self.nodes + 1), text)
 
     def _on_unit(self, unit, text):
         """Monitor commands, `;` between them, on `unit`'s machine, node1 the machine after."""
-        for part in ['mach set "node%d"' % unit] + text.split('; ') + ['mach set "node1"']:
-            self.command(part)
+        self._on_machines((unit,), text)
+
+    def _on_machines(self, units, text):
+        """`text`'s commands, `;` between them, on each of `units`' machines, node1 the machine after: the
+        machine set and its commands under the monitor's lock as one. The monitor's machine is the Renode's own,
+        one for every caller: set a command at a time, a quad's four boards armed side by side moved it under
+        each other and a pilot went to another node - 25 rounds of 25 four nodes set at once, each read back,
+        had a node wrong, and a board left with no pilot armed into an nFAULT low."""
+        with self._monitor_lock:
+            for unit in units:
+                self._command('mach set "node%d"' % unit)
+                for part in text.split('; '):
+                    self._command(part)
+            self._command('mach set "node1"')
 
 
 def main():

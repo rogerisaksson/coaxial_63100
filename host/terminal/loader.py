@@ -259,24 +259,34 @@ def kept(args, listed, direct=False):
 
 
 def run_page(page, name, args):
-    """One page in this process: the page's answer."""
+    """One page in this process: the page's answer. The loader's edge: a page that fails on a terminal - whatever
+    the page raised, or a code of the page's own that is neither out (0), the front page's nor a page's (a board
+    not found: 1) - holds the page's lines and the front page comes back (`held`). A failure's code was read as
+    out of the terminal: the page's fail line went with the terminal, a shell's prompt where the front page was."""
     try:
         if not getattr(args, 'frames', 0):
             from terminal.ui import phosphor
             phosphor.sync_lock(name.upper())
-        return page.run(args, name)
+        code = page.run(args, name)
     except KeyboardInterrupt:
         return 0
     except Exception:
-        # The loader's edge: a page that fails, whatever the page raised, prints
-        # the page's traceback and the front page comes back.
         traceback.print_exc()
-        print('\n  %s failed - the traceback\'s last lines above say why' % name)
-        try:
-            input('  Enter for the front page ')
-        except EOFError:
-            pass
-        return TO_MENU
+        return held(name, 'the traceback\'s last lines above say why')
+    if not code or code == TO_MENU or code in listing()[3] or getattr(args, 'frames', 0) or not sys.stdin.isatty():
+        return code
+    return held(name, 'code %s, the lines above say why' % code)
+
+
+def held(name, why):
+    """The front page's answer (TO_MENU) once Enter is typed: page `name`'s failure and `why` said under the
+    page's lines."""
+    print('\n  %s failed - %s' % (name, why))
+    try:
+        input('  Enter for the front page ')
+    except EOFError:
+        pass
+    return TO_MENU
 
 
 def leave(args):
