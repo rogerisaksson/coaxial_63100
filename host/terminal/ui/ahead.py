@@ -68,8 +68,10 @@ def serve(asks, drawn, module, function, lay=False):
     here where `lay` (`marquee.laid`: the page's own reading of them was a quarter of its work) -; its
     prints kept off the page's terminal, a fault said as its trace."""
     from terminal.ui import marquee
-    for each in (asks, drawn):
-        each.cancel_join_thread()
+    # The worker's drawings' queue let go as the worker is told to stop, not before: a fault put as the worker
+    # ended went with the queue's feeder unsent, and the robot's page was told its drawing ended, exit 0, "and
+    # said nothing" (the CAD kernel missing).
+    asks.cancel_join_thread()
     null = os.open(os.devnull, os.O_WRONLY)
     os.dup2(null, 1)
     os.dup2(null, 2)
@@ -97,6 +99,7 @@ def serve(asks, drawn, module, function, lay=False):
                 while True:
                     ask = asks.get()
                     if ask is None:
+                        drawn.cancel_join_thread()   # told to stop: its page may read no more
                         return
                     args, kwargs = ask
                     kwargs = {k: importlib.import_module(v[1]) if isinstance(v, tuple) and v[:1] == (MODULE,)

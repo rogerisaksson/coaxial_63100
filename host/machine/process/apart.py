@@ -177,10 +177,12 @@ def looped(target, *args):
     (`placed.placed(True)`: a cache group of its own, its thread held to it, not throttled) before its target lays
     anything, so every process it starts leaves it that group. The robot's worker and each craft's flight alike -
     placed each by its own target, the robot's crafts' flights were placed as any other process, their pace 2-6 %
-    under. None of its queues' feeders is joined as it ends: a log none drained (the robot's `heard`) held its
-    exit for good, its loop dead and its process alive. The commands' pipe is let go where it writes (`_let_go`)."""
-    for each in args:
-        if hasattr(each, 'cancel_join_thread'):
+    under. None of its queues' feeders is joined as it ends but its states' (`args[1]`), its page's to drain: a log
+    none drained (the robot's `heard`) held its exit for good, its loop dead and its process alive; its states let
+    go, a fault said as it ended went with the feeder unsent - the quad's page told its flight ended "before
+    saying a state" 2 runs of 3. The commands' pipe is let go where it writes (`_let_go`)."""
+    for k, each in enumerate(args):
+        if k != 1 and hasattr(each, 'cancel_join_thread'):
             each.cancel_join_thread()
     _let_go(args[:1])
     placed.placed(True)
