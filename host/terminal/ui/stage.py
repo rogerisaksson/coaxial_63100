@@ -243,12 +243,12 @@ def chip(origin):
 MODES = (('SIM', 'chip.sim'), ('EMU', 'chip.emu'), ('NAT', 'chip.nat'))
 
 
-def modes(lit):
-    """SIM EMU NAT, `lit` in its chip's colours and the others the band's dim; None lights none. EMU lit, the
-    Renodes this terminal runs now beside it (`terminal.ui.renodes`): RENODE 4 on the quad's page, 1 on a board's, 0 on the
-    front page, a braille spinner till counted - EMU told nothing of how many ran."""
+def modes(lit, live=True):
+    """SIM EMU NAT, `lit` in its chip's colours and the others the band's dim; None lights none. EMU lit and `live`,
+    the Renodes this terminal runs now beside it (`terminal.ui.renodes`): RENODE 4 on the quad's page, 1 on a board's,
+    a braille spinner till counted; the front page passes `live=False` and draws its planned node rack instead."""
     out = Text.assemble(*[(' %s ' % name, style if name == lit else 'bar.dim') for name, style in MODES])
-    if lit == 'EMU':
+    if lit == 'EMU' and live:
         out.append(' %s ' % label(), style='chip.emu')
     return out
 

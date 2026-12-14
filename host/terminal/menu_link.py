@@ -9,6 +9,7 @@ import time
 from rich.text import Text
 
 from terminal import compiling
+from terminal import menu_nodes
 from terminal import readout
 from terminal import tier
 from terminal.ui.stage import STAND_IN_CHIP, band_of, live, modes
@@ -126,14 +127,17 @@ def watch_link(port, stop=None):
 NO_BOARD = Text(' NO BOARD ', style='bar.dim')
 
 
-def tag_of(port, simulated=False):
+def tag_of(port, simulated=False, page=None, free=None, has_renode=None):
     """The masthead's right end: SIM EMU NAT with the pages' tier lit (`terminal.tier`) - none and
-    STAND-IN on the stand-in -, and the link after it: PROBING until asked, STAND-IN where nothing
-    answers, NO BOARD on a serial port none answers, LIVE and its sessions where one does."""
+    STAND-IN on the stand-in -, followed by the colour-coded node/capacity rack (`menu_nodes.band_rack`)
+    and link status: PROBING until asked, STAND-IN where nothing answers, NO BOARD on a serial port none
+    answers, LIVE and its sessions where one does."""
     from coaxial.comm.session import url_kind
 
+    plan = menu_nodes.plan_of(page, port, simulated, board=BROKER['board'], free=free, has_renode=has_renode)
+    rack = menu_nodes.band_rack(plan)
     if simulated:
-        return Text.assemble(modes(None), STAND_IN_CHIP)
+        return Text.assemble(modes(None, live=False), STAND_IN_CHIP, rack)
     held, board = BROKER['held'], BROKER['board']
     if board is None or held is None:
         link = Text(' LINK: PROBING ', style='bar.dim')
@@ -145,9 +149,9 @@ def tag_of(port, simulated=False):
         link = NO_BOARD
     else:
         link = live(held) if held else Text('')
-    return Text.assemble(modes(tier.of(port)), link)
+    return Text.assemble(modes(tier.of(port), live=False), rack, link)
 
 
-def masthead(port, simulated=False):
-    """The top strip: the views' band, the pages' port, their tier and link (`tag_of`)."""
-    return band_of('COAXIAL 63100', 'PORT: %s' % (port or 'none listed'), tag_of(port, simulated))
+def masthead(port, simulated=False, page=None):
+    """The top strip: the views' band, the pages' port, their tier, node rack and link (`tag_of`)."""
+    return band_of('COAXIAL 63100', 'PORT: %s' % (port or 'none listed'), tag_of(port, simulated, page=page))

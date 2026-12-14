@@ -13,6 +13,29 @@ RENODES_EVERY_S = 0.25
 _RENODES: list = [None, None]
 
 
+def _walk_renodes(root_pid):
+    """Fallback descendant walk when `psutil.Process.children` hits AccessDenied on one child."""
+    import psutil
+    kids = {}
+    names = {}
+    for proc in psutil.process_iter(['pid', 'ppid', 'name']):
+        try:
+            pid, ppid, name = proc.info['pid'], proc.info['ppid'], proc.info['name'] or ''
+        except psutil.Error:
+            continue
+        kids.setdefault(ppid, []).append(pid)
+        names[pid] = name
+    seen, stack, found = {root_pid}, list(kids.get(root_pid, ())), 0
+    while stack:
+        pid = stack.pop()
+        if pid in seen:
+            continue
+        seen.add(pid)
+        found += names.get(pid, '').lower().startswith('renode')
+        stack.extend(kids.get(pid, ()))
+    return found
+
+
 def _count(me):
     """The Renode processes under process `me` now, or None where its children could not be listed: each child read
     alone - one gone between the list and its name passed over, not the count. Given up whole on any one gone, the
@@ -20,6 +43,8 @@ def _count(me):
     import psutil
     try:
         children = me.children(recursive=True)
+    except psutil.AccessDenied:
+        return _walk_renodes(me.pid)
     except psutil.Error:
         return None
     found = 0

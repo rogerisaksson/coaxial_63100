@@ -200,6 +200,7 @@ def main():
                         'measured off the terminal when not given')
     a = p.parse_args()
 
+    _screen.renode_up(a.port, a.simulated)   # its board on Renode up behind a strip of its own, on EMU
     # power_afe=False: the AFE stays as found.
     with (boot('LINKING OBSERVER') as ready,
           Coaxial63100(port=a.port, execution_mode=mode_of(a), power_afe=False) as rig):

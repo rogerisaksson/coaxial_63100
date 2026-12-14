@@ -53,7 +53,7 @@ def test_the_tier_is_kept_and_stepped(report):
 
     def lit(port, board, simulated=False):
         menu_link.BROKER.update(held=0, board=board)
-        tag = menu_link.tag_of(port, simulated)
+        tag = menu_link.tag_of(port, simulated, page='session', free=6, has_renode=True)
         return [tag.plain[s.start:s.end].strip() for s in tag.spans if s.style != 'bar.dim']
     try:
         lights = [lit('native://', True), lit('emulator://', True), lit('COM4', True),
@@ -62,9 +62,9 @@ def test_the_tier_is_kept_and_stepped(report):
         menu_link.BROKER.clear()
         menu_link.BROKER.update(real)
     report.check('the front page\'s L moves the pages, l and L alike', moved == [True, True], str(moved))
-    report.check('the masthead lights the pages\' tier: SIM native, EMU Renode, NAT a board\'s port '
-                 'answered or not; on the stand-in none, STAND-IN',
-                 lights == [['SIM'], ['EMU', 'RENODE 0'], ['NAT'], ['NAT'], ['STAND-IN']], str(lights))
+    report.check('the masthead lights the pages\' tier and draws the graphic node rack, never RENODE 0',
+                 lights == [['SIM', '\u25a3'], ['EMU', '\u25c6', '\u25c7' * 5], ['NAT', '\u25c6'],
+                            ['NAT', '\u25a3'], ['STAND-IN', '\u25a3']], str(lights))
 
 
 def test_the_band_lights_the_tier(report):
@@ -101,7 +101,105 @@ def test_the_band_lights_the_tier(report):
                            (' SIM  EMU  NAT  STAND-IN ', ['STAND-IN'])], str(modes))
 
 
-ROSTER = (test_the_tier_is_kept_and_stepped, test_the_band_lights_the_tier)
+def test_the_front_page_node_plan_and_graphics(report):
+    """Planned node allocation (`terminal.menu_nodes`) across tiers and core counts: zero Renodes
+    launched on the front page, exact EMU/SIM/NAT conservation, fixed row-rack width, and Braille
+    quad scaling from a 6-core desk to a 32-core Threadripper."""
+    from terminal import loader, menu_nodes
+    from terminal.ui import renodes
+
+    pages = [p.NAME for p in loader.pages()]
+    conserved = True
+    widths_ok = True
+    for name in pages:
+        for port, sim_flag, board in (('native://', False, True), ('emulator://', False, True),
+                                      ('COM4', False, True), ('COM4', False, 'emulated'),
+                                      ('native://', True, False)):
+            for free, has_renode in ((2, True), (6, True), (12, True), (30, True), (6, False)):
+                plan = menu_nodes.plan_of(name, port, sim_flag, board=board, free=free, has_renode=has_renode)
+                if plan.emu + plan.sim + plan.nat != plan.total:
+                    conserved = False
+                for picked in (False, True):
+                    if len(menu_nodes.row_rack(plan, picked=picked).plain) != menu_nodes.ROW_CELLS:
+                        widths_ok = False
+    report.check('every page and tier conserves total boards and keeps fixed 5-cell inline row racks',
+                 conserved and widths_ok, (conserved, widths_ok))
+
+    # Board pages on EMU show 1 Renode (never 0); crafts show their boards; humanoid splits by free cores.
+    sess_emu = menu_nodes.plan_of('session', 'emulator://', free=6, has_renode=True)
+    imu_emu = menu_nodes.plan_of('imu', 'emulator://', free=6, has_renode=True)
+    quad_emu = menu_nodes.plan_of('quad', 'emulator://', free=6, has_renode=True)
+    quad_2c = menu_nodes.plan_of('quad', 'emulator://', free=2, has_renode=True)
+    hum_6c = menu_nodes.plan_of('humanoid', 'emulator://', free=6, has_renode=True)
+    hum_12c = menu_nodes.plan_of('humanoid', 'emulator://', free=12, has_renode=True)
+    hum_30c = menu_nodes.plan_of('humanoid', 'emulator://', free=30, has_renode=True)
+    hum_sim = menu_nodes.plan_of('humanoid', 'native://', free=30, has_renode=True)
+    hum_nor = menu_nodes.plan_of('humanoid', 'emulator://', free=30, has_renode=False)
+    atlas_emu = menu_nodes.plan_of('atlas', 'emulator://', free=6, has_renode=True)
+    report.check('EMU scales Renode vs SIM cover by host free cores; SIM is pure simulated; atlas needs none',
+                 (sess_emu.emu, sess_emu.sim, imu_emu.emu, quad_emu.emu, quad_emu.renodes, quad_2c.renodes)
+                 == (1, 0, 1, 4, 4, 2)
+                 and (hum_6c.emu, hum_6c.sim, hum_12c.emu, hum_12c.sim, hum_30c.emu, hum_30c.sim)
+                 == (4, 16, 12, 8, 20, 0)
+                 and (hum_sim.emu, hum_sim.sim, hum_nor.emu, hum_nor.sim, atlas_emu.total)
+                 == (0, 20, 0, 20, 0),
+                 (sess_emu, hum_6c, hum_12c, hum_30c, hum_sim, hum_nor))
+
+    # Colour separation and Threadripper Braille packing in row, band, and footer allocation matrix.
+    r6 = menu_nodes.row_rack(hum_6c)
+    r30 = menu_nodes.row_rack(hum_30c)
+    rsim = menu_nodes.row_rack(hum_sim)
+    styles6 = [(r6.plain[s.start:s.end], s.style) for s in r6.spans]
+    styles30 = [(r30.plain[s.start:s.end], s.style) for s in r30.spans]
+    styles_sim = [(rsim.plain[s.start:s.end], s.style) for s in rsim.spans]
+    b6 = menu_nodes.band_rack(hum_6c)
+    b30 = menu_nodes.band_rack(hum_30c)
+    lines_narrow = menu_nodes.allocation_lines(hum_30c, 44, 'HUMANOID')
+    lines_wide = menu_nodes.allocation_lines(hum_6c, 84, 'HUMANOID')
+    report.check('row, band, and footer racks colour EMU teal vs SIM yellow and pack cleanly on 30+ cores',
+                 styles6 == [('\u2836', 'node.emu'), ('\u2836' * 4, 'node.sim')]
+                 and styles30 == [('\u2836' * 5, 'node.emu')]
+                 and styles_sim == [('\u2836' * 5, 'node.sim')]
+                 and len(b6.plain) <= 12 and len(b30.plain) <= 12
+                 and len(lines_narrow) == 3 and all(len(ln.plain) <= 44 for ln in lines_narrow)
+                 and len(lines_wide) == 3 and 'RENODE + SIM' in lines_wide[2].plain
+                 and isinstance(renodes._walk_renodes(os.getpid()), int),
+                 (styles6, styles30, b6.plain, b30.plain, [len(ln.plain) for ln in lines_narrow]))
+
+    # HoverWarmer must never start Renode on EMU hover, and moving to a non-world row releases kept worlds.
+    import threading
+    import time
+    import types
+    from terminal import menu_hover
+    from terminal.ui import worlds
+
+    class _World:
+        def __init__(self):
+            self.closed = False
+
+        def alive(self):
+            return not self.closed
+
+        def close(self):
+            self.closed = True
+
+    worlds.let_go()
+    emu_args = types.SimpleNamespace(port='emulator://', simulated=False)
+    menu_hover._flight('quad', emu_args)
+    no_emu_hover = worlds.take('quad', ('machine.aircraft.quad', 'terminal.views.quad.flight', 4, 'emulator://')) is None
+    kept_quad = worlds.keep('quad', 1, _World)
+    warmer = menu_hover.HoverWarmer(threading.Event(), emu_args)
+    warmer.maybe_start(None, 'session')
+    until = time.monotonic() + 2.0
+    while not kept_quad.closed and time.monotonic() < until:
+        time.sleep(0.01)
+    worlds.let_go()
+    report.check('EMU hover starts no Renode flight, and hovering a board row lets any kept world go',
+                 no_emu_hover and kept_quad.closed, (no_emu_hover, kept_quad.closed))
+
+
+ROSTER = (test_the_tier_is_kept_and_stepped, test_the_band_lights_the_tier,
+          test_the_front_page_node_plan_and_graphics)
 
 
 def main(argv=None):

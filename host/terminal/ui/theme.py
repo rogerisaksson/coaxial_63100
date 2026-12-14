@@ -24,6 +24,18 @@ THEME = Theme({
     'menu.scan':  'color(30)',                     # understated CRT raster refresh phosphor line
     'led.warm':   'color(43)',                     # pre-warmed Ahead engine status LED
     'led.cold':   'color(239)',                    # cold / unstarted engine LED
+    'node.emu':       'bold #3cafb9',              # planned Renode MCU node on dark screen
+    'node.sim':       'bold yellow3',              # planned host-simulated (SIL) node on dark screen
+    'node.nat':       'bold #6ea0ff',              # planned hardware board node on dark screen
+    'node.cap':       'color(239)',                # unused host Renode core slot on dark screen
+    'node.emu.pick':  'bold #5ee6f0 on #0d2329',   # planned Renode node on active menu row
+    'node.sim.pick':  'bold yellow1 on #0d2329',   # planned simulated node on active menu row
+    'node.nat.pick':  'bold #8eb8ff on #0d2329',   # planned hardware node on active menu row
+    'node.cap.pick':  'color(66) on #0d2329',      # unused slot on active menu row
+    'node.emu.bar':   'bold color(51) on color(23)',  # planned Renode node on the title band
+    'node.sim.bar':   'bold yellow3 on color(23)',    # planned simulated node on the title band
+    'node.nat.bar':   'bold #6ea0ff on color(23)',    # planned hardware node on the title band
+    'node.cap.bar':   'color(30) on color(23)',       # unused host core slot on the title band
     'chip.live':  'black on green3',
     'chip.sim':   'black on yellow3',
     'chip.emu':   'black on #3cafb9',

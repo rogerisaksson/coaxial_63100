@@ -23,7 +23,7 @@ def _robot_world():
 
 def _flight(name, args):
     """A craft's flight kept for its page (`worlds`), where its page names one (its FLIGHT) and its parts are compiled
-    under their sources: the stand-ins', or Renode's on the EMU tier (`flying.flight_spec`)."""
+    under their sources: stand-in flights alone - EMU Renodes start only when the user opens the page, never on hover."""
     import importlib
     from terminal import loader
     from terminal.views.quad import craft_hud, flying
@@ -37,6 +37,8 @@ def _flight(name, args):
     craft, flown = flight
     count = len(getattr(importlib.import_module(flown), 'ROTORS', None) or craft_hud.ROTORS)
     spec = flying.flight_spec(craft, flown, count, args)
+    if spec[3] is not None:
+        return
     worlds.keep(name, spec, lambda: flying.made_flight(spec))
 
 
@@ -60,8 +62,8 @@ class HoverWarmer:
 
     def maybe_start(self, spec, name=None):
         """Start pre-warming `spec` `(module, function, laid)` and page `name`'s world (WORLDS) once per settled
-        cursor position; another entry's world let go."""
-        if (spec is None and name not in WORLDS) or (spec, name) == self._spec:
+        cursor position; moving onto a non-world row releases any previously kept world."""
+        if (spec, name) == self._spec:
             return
         self._spec = (spec, name)
         self._gen += 1

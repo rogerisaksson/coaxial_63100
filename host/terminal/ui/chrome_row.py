@@ -283,16 +283,22 @@ def _decode_locale(raw: str, width: int, age: float, delay: float, cps: float, t
 
 
 def teletype_pick(bar_glyph: str, key: str, name: str, wide: int,
-                  kana_raw: str, kana_w: int, desc: str, age: float, now: float):
-    """Build the active front-page menu row with Braille sweep bar and 4-column CRT decode (no LED dot)."""
+                  kana_raw: str, kana_w: int, desc: str, age: float, now: float,
+                  rack: Text | None = None):
+    """Build the active front-page menu row with Braille sweep bar, optional node rack, and CRT decode."""
     tick = int(now * 28.0)
     k_txt = _LATCH_GLYPHS[tick % len(_LATCH_GLYPHS)] if age < 0.055 else key
     n_txt = _decode_ascii(name, age, 0.0, 115.0, wide, tick)
     ka_txt = _decode_locale(kana_raw, kana_w, age, 0.035, 48.0, tick)
     d_txt = _decode_ascii(desc, age, 0.065, 165.0, 0, tick)
-    return Text.assemble((bar_glyph, 'menu.pick.name'), (' ', 'menu.pick'),
-                         (k_txt, 'menu.pick'), ('  ', 'menu.pick'), (n_txt, 'menu.pick'),
-                         (ka_txt, 'menu.pick.name'), ('  ' + d_txt + ' ', 'menu.pick.dim'))
+    row = Text.assemble((bar_glyph, 'menu.pick.name'), (' ', 'menu.pick'),
+                        (k_txt, 'menu.pick'), ('  ', 'menu.pick'), (n_txt, 'menu.pick'),
+                        (ka_txt, 'menu.pick.name'))
+    if rack is not None:
+        row.append(' ', style='menu.pick')
+        row.append_text(rack)
+    row.append('  ' + d_txt + ' ', style='menu.pick.dim')
+    return row
 
 
 def sweep_append(row, chunks, beam_dist: float, hi_style: str, wake_style: str):

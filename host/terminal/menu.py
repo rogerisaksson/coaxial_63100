@@ -31,10 +31,11 @@ from terminal.compiling import SPIN, SPIN_HZ
 from terminal import loader
 from terminal import menu_hover
 from terminal import menu_link
+from terminal import menu_nodes
 from terminal import readout
 from terminal import stand
 from terminal import tier
-from terminal.ui import bindings, chrome_row, refresh, screen as _screen, tty_out
+from terminal.ui import bindings, chrome_row, refresh, screen as _screen, tty_out, worlds
 from terminal.ui.laid import Laid
 from terminal.ui.console import Keys
 from terminal.ui.marquee import Marquee
@@ -84,8 +85,8 @@ def spun(at, now):
     """Entry `at`'s spinner at `now` (time.monotonic)."""
     return SPIN[(int(now * SPIN_HZ) + at) % len(SPIN)]
 
-def roster(picked):
-    """The access list."""
+def roster(picked, port=PORT, simulated=False, inner_w=80, inner_h=30):
+    """The access list, each row wearing its planned node LED rack and the matrix footer when tall enough."""
     # Every row is one line, picked or not: a framed highlight changed the
     # list's height and the page jumped on each keypress.
     lines, wide = [Text('')], max(18, *(len(name) + 1 for _key, name, _what in LISTED))
@@ -98,11 +99,18 @@ def roster(picked):
     bar_glyph = SWEEP_BAR[int(now * chrome_row.SWEEP_BAR_HZ) % len(SWEEP_BAR)]
     sweep_u = (now % chrome_row.MENU_SWEEP_S) / chrome_row.MENU_SWEEP_S
     scan_row = (sweep_u / 0.72) * (len(LISTED) + 3.0) - 1.0 if sweep_u < 0.72 else -10.0
+    free, has_renode = menu_nodes.capacity(now)
+    board = menu_link.BROKER['board']
+    active_plan = None
     for i, (key, name, what) in enumerate(LISTED):
         kana_raw = pages[name][0] if name in pages else ''
         kana = hud_locale.pad_cells(kana_raw, 12)
         busy = _compiling(i, now)
         beam_d = scan_row - i
+        page_name = PAGE_NAMES[i] if i < len(PAGE_NAMES) else ''
+        plan = menu_nodes.plan_of(page_name, port, simulated, board=board, free=free, has_renode=has_renode)
+        if i == picked:
+            active_plan = plan
         if busy is not None:
             # Greyed while its machine compiles, a spinner before it, what it does said as how far its compile has come.
             row = Text.assemble(('>' if i == picked else ' ', 'greyed'), (spun(i, now), 'value'), ' ',
@@ -110,17 +118,23 @@ def roster(picked):
                                 (name.ljust(wide), 'greyed'), (kana, 'greyed'), ('  COMPILING ' + busy, 'label'))
         elif i == picked:
             row = chrome_row.teletype_pick(bar_glyph, key, name, wide,
-                                           kana_raw, 12, what.upper(), max(0.0, now - _PICK_STATE['t']), now)
+                                           kana_raw, 12, what.upper(), max(0.0, now - _PICK_STATE['t']), now,
+                                           rack=menu_nodes.row_rack(plan, picked=True))
         else:
             row = Text('   ')
             chrome_row.sweep_append(row, ((key, 'label'), ('  ', ''), (name.ljust(wide), 'label'),
-                                          (kana, 'frame.hud'), ('  ' + what.upper(), 'label')),
+                                          (kana, 'frame.hud')),
                                     beam_d, 'menu.scan', 'frame.hud')
+            row.append(' ')
+            row.append_text(menu_nodes.row_rack(plan, picked=False))
+            row.append('  ' + what.upper(), style='label')
         # Cropped, never wrapped: on a narrow tty a wrapped row doubled the
         # list's height and the page scrolled.
         row.no_wrap, row.overflow = True, 'ellipsis'
         lines.append(row)
         lines.append(Text(''))
+    if active_plan is not None and inner_h >= len(LISTED) * 2 + 4:
+        lines.extend(menu_nodes.allocation_lines(active_plan, inner_w, headline=LISTED[picked][1]))
     return Group(*lines)
 
 
@@ -168,9 +182,14 @@ def compose(port, picked, view, size=None, who=None, rate='', simulated=False):
                          title_align='left', box=box.HEAVY, border_style='frame',
                          padding=(0, 1), expand=True), name='readout',
                    size=below))
+    full_w = size.width if size else 100
+    full_h = size.height if size else 24
+    list_w = max(24, full_w - (wide if shown else RAIL) - 4)
+    list_h = max(8, full_h - 6)
+    picked_name = PAGE_NAMES[picked] if 0 <= picked < len(PAGE_NAMES) else None
     body = Laid()
     body.split_row(
-        Laid(Panel(Chrome(asking(who) if who is not None else roster(picked),
+        Laid(Panel(Chrome(asking(who) if who is not None else roster(picked, port, simulated, list_w, list_h),
                             'COAXIAL 63100', lock=False),
                      box=box.ROUNDED,
                      title=Text(' MAIN TERMINAL ACCESS ', style='name'),
@@ -186,7 +205,7 @@ def compose(port, picked, view, size=None, who=None, rate='', simulated=False):
     chromed = Group(panel, bar) if panel is not None else bar
     whole = Laid()
     whole.split_column(
-        Laid(menu_link.masthead(port, simulated), size=1),
+        Laid(menu_link.masthead(port, simulated, page=picked_name), size=1),
         Laid(body, name='body'),
         Laid(chromed, size=bar.row_count + rows))
     return whole
@@ -345,7 +364,7 @@ def main(argv=None, preload=None, warmup_tasks=None, on_warmed=None, retier=None
         warmup_tasks = warmup.cold_tasks(args.port, args.simulated, state)
 
     stop, linked = threading.Event(), threading.Event()
-    broker_thr = learn = link = warm = None
+    broker_thr = learn = link = warm = warmer = None
 
     def _link_up():
         nonlocal learn, link
@@ -369,6 +388,9 @@ def main(argv=None, preload=None, warmup_tasks=None, on_warmed=None, retier=None
             menu_link.BROKER.update(board=None, identity=None, said=None)
         args.port, args.simulated = port, False
         tier.keep(name, port)
+        if warmer is not None:
+            warmer.cancel()
+        worlds.let_go()
         if retier is not None:
             retier(port)
         _link_up()
