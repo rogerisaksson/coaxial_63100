@@ -11,21 +11,27 @@ from tools.cores import build, raster_drape
 
 SOURCE = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'raster.c')
 CELLS_SOURCE = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'raster_cells.c')
+FOLD_SOURCE = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'raster_fold.c')
 STROKES_SOURCE = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'raster_strokes.c')
+GROUND_SOURCE = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'raster_ground.c')
 BOARD_SOURCE = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'raster_board.c')
+GLOW_SOURCE = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'raster_glow.c')
 DRAW_SOURCE = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'raster_draw.c')
+WIN_SOURCE = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'raster_win.c')
 INST_SOURCE = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'raster_inst.c')
+DIAL_SOURCE = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'raster_dial.c')
 THERMAL_SOURCE = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'raster_thermal.c')
 FSAA_SOURCE = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'raster_fsaa.c')
+FSAA_SHADE_SOURCE = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'raster_fsaa_shade.c')
 RIM_SOURCE = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'raster_rim.c')
 CRT_SOURCE = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'raster_crt.c')
 RETRO_SOURCE = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'raster_retro.c')
 RETRO_SCOPES_SOURCE = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'raster_retro_scopes.c')
 DRAPE_SOURCE = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'raster_drape.c')
 TTY_SOURCE = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'raster_tty.c')
-SOURCES = [SOURCE, CELLS_SOURCE, STROKES_SOURCE, BOARD_SOURCE, DRAW_SOURCE, INST_SOURCE,
-           THERMAL_SOURCE, FSAA_SOURCE, RIM_SOURCE, CRT_SOURCE, RETRO_SOURCE,
-           RETRO_SCOPES_SOURCE, DRAPE_SOURCE, TTY_SOURCE]
+SOURCES = [SOURCE, CELLS_SOURCE, FOLD_SOURCE, STROKES_SOURCE, GROUND_SOURCE, BOARD_SOURCE, GLOW_SOURCE,
+           DRAW_SOURCE, WIN_SOURCE, INST_SOURCE, DIAL_SOURCE, THERMAL_SOURCE, FSAA_SOURCE, FSAA_SHADE_SOURCE,
+           RIM_SOURCE, CRT_SOURCE, RETRO_SOURCE, RETRO_SCOPES_SOURCE, DRAPE_SOURCE, TTY_SOURCE]
 FLAGS = ('-O3', '-ffp-contract=off', '-fno-math-errno', '-fno-trapping-math',
          '-fvect-cost-model=dynamic') + build.native()
 _raster_tls = threading.local()
