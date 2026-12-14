@@ -19,6 +19,7 @@ from machine.body import drives
 from machine.senses import edge
 from machine.rig.modes import EMULATED
 from tools.emu import protocol_emulator
+from tools.emu.probes import free_cores
 from tools.emu.protocol_emulator import BODIES
 
 
@@ -177,22 +178,6 @@ class EmulatedLimb:
 ORDER = ('LA', 'LL', 'RL', 'RA', 'AX')
 
 
-def room(host=None):
-    """The physical cores free for Renode's boards now: as many as `placed.claim` takes, let go at once - a core a
-    board, as `tools.emu.probes.Cored` binds a limb's Renode."""
-    from machine.process import placed
-    held = []
-    try:
-        while True:
-            mask, got = placed.claim(host)
-            if not mask:
-                return len(held)
-            held.append(got)
-    finally:
-        for got in held:
-            placed.free(got)
-
-
 def granted(free, order=ORDER):
     """The buses of `order` whose boards fit `free` cores, a core a board, in order: the first laid where none
     does - a host short of cores ran it so before, its Renode on any processor -, the rest left to the stand-in."""
@@ -208,16 +193,16 @@ def granted(free, order=ORDER):
 
 class EmulatedBody:
 
-    """The robot's buses on Renode, as many as this host's free cores hold (`room`, `granted`), a limb each
+    """The robot's buses on Renode, as many as this host's free cores hold (`probes.free_cores`, `granted`), a limb each
     (`EmulatedLimb`) laid side by side, a Renode each; the rest of its boards the stand-in's (SIL). What the page
     asks of a limb asked of them all; `asked` its boards, `rigs` those on Renode."""
 
     def __init__(self, port='emulator://', told=None, buses=None):
-        """The limbs of `buses` (`granted(room())` unless told) opened and armed side by side, each step `told`
+        """The limbs of `buses` (`granted(free_cores())` unless told) opened and armed side by side, each step `told`
         (share, words) by its bus; one that would not start left to the stand-in (`failed`), all: raised."""
         told = told or (lambda _share, _words: None)
         self.asked = sum(len(nodes) for _limb, nodes in SIMULATED_BUSES.values())
-        buses = list(granted(room()) if buses is None else buses)
+        buses = list(granted(free_cores()) if buses is None else buses)
         shares, lock = dict.fromkeys(buses, 0.0), threading.Lock()
 
         def tell(bus):

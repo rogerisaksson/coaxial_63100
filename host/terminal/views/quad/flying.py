@@ -250,11 +250,17 @@ class Flight:
         told = told or (lambda _share, _words: None)
         self.flown, self.rotors, self.mirror = flown, [], None
         emu = str(port or '').startswith('emulator://')
-        # Each board a Renode of its own on a core of its own, its unit its rotor's (`first=`), every one laid in
-        # reset and all released at once (`protocol_emulator.started`); a URL told, its limb as it names.
-        # Four boards in one Renode waited on each other every quantum.
-        buses = ((['emulator://?nodes=1&first=%d' % u for u in range(1, count + 1)] if port == 'emulator://'
-                  else [str(port)] * count) if emu else [])
+        # Each board a Renode of its own on a core of its own where the host's free cores hold them, else the boards
+        # shared out over as many as they do (`probes.split`), the system's core kept; each Renode's units from
+        # its first (`first=`), every one laid in reset and all released at once (`protocol_emulator.started`); a
+        # URL told, its limb as it names. Four boards in one Renode waited on each other every quantum.
+        buses = []
+        if emu and port == 'emulator://':
+            from tools.emu.probes import free_cores, split
+            for first, nodes in split(count, free_cores()):
+                buses += ['emulator://?nodes=%d&first=%d' % (nodes, first)] * nodes
+        elif emu:
+            buses = [str(port)] * count
         self.buses, opened = sorted(set(buses)), []
         try:
             models = ([model for _name, model in craft.DRIVES] if hasattr(craft, 'DRIVES')

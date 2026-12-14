@@ -104,7 +104,10 @@ class Cored:
         else:
             for _mask, held in claims:
                 placed.free(held)
-        placed.bind(pid, sum(mask for mask, _held in claims) if self.holds else sum(cores))
+        # Short of cores of its own, any but the system's (processor 0's, its interrupts'): the operating
+        # system keeps a core whatever the emulation asks.
+        placed.bind(pid, sum(mask for mask, _held in claims) if self.holds
+                    else sum(core for core in cores if not core & 1) or sum(cores))
         self.booking = os.path.join(ledger or focus.LEDGER, '%d-renode-%d' % (os.getpid(), port))
         # Laid whole (`booked`), outside the ledger's lock: every relay's batons hold it in turn, and a page's
         # emulator would wait seconds behind them.
@@ -121,6 +124,36 @@ class Cored:
             with contextlib.suppress(OSError):
                 os.remove(self.booking)
             self.booking = None
+
+
+def free_cores(host=None):
+    """The physical cores free for Renode's boards now - a core a board, as `Cored` binds them -: as many as
+    `placed.claim` takes, let go at once. None of them the system's (processor 0's, `placed.apart`) nor a loop's
+    cache group: the operating system and the pages keep theirs."""
+    from machine.process import placed
+    held = []
+    try:
+        while True:
+            mask, got = placed.claim(host)
+            if not mask:
+                return len(held)
+            held.append(got)
+    finally:
+        for got in held:
+            placed.free(got)
+
+
+def split(boards, free):
+    """[(first unit, nodes)] - `boards` boards from unit 1 on as many Renodes as `free` cores hold, one at least, a
+    Renode a board where they all fit: best effort, the boards shared out evenly, the first the more."""
+    renodes = max(1, min(boards, free))
+    each, more = divmod(boards, renodes)
+    out, first = [], 1
+    for k in range(renodes):
+        nodes = each + (k < more)
+        out.append((first, nodes))
+        first += nodes
+    return out
 
 
 #: Ephemeral-free TCP range below Linux (32768..60999) and Windows (49152..65535) client pools.
