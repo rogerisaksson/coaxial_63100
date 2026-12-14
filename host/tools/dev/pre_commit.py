@@ -13,7 +13,8 @@ one that breaks the hot loop's rules: a branch, a loop or a dict in the law, a t
 held interpreter, a vectorised loop lost (tools/dev/hot_static.py); and so does a sentence opening on
 It or Its, or an it where the thing is named - a string the terminal shows, the loader's prose
 (tools/dev/named.py, CLAUDE.md rule 8); so does own C past its MISRA C:2012 row, a source cppcheck
-could not read whole or the table's row raised (tools/dev/misra.py, a row lowered staged); setup.ps1 -Check
+could not read whole or the table's row raised (tools/dev/misra.py, a row lowered staged), and own Python past its
+row of pyright strict's errors of a wrong program (tools/dev/typed.py, read beside the rest); setup.ps1 -Check
 runs as staged (STAGED checked out apart) on two new machines at once (machines()): its stderr,
 a traceback, a failed line, an exit past 1 or no summary is a fault. Only a new machine meets
 the paths without host/'s packages: two tracebacks stood there unseen. What the staged tree asks
@@ -42,7 +43,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspa
 
 from machine.process.introspect import RECORDINGS
 from tools import REPO
-from tools.dev import ci, depends, hang_static, hot_static, misra, named, readme, token_budget
+from tools.dev import ci, depends, hang_static, hot_static, misra, named, readme, token_budget, typed
 from tools.dev.host_map import brief
 
 #: How to take a file of each kind under the budget.
@@ -281,20 +282,26 @@ def long_brief(text):
     return bool(doc) and brief(doc).endswith('...')
 
 
-def misra_held():
-    """1 where the staged own C holds more of a MISRA C:2012 rule than its row, a source cppcheck could not read
-    whole, or the table raised a row (tools/dev/misra.py); a row the code lowered is laid and staged."""
-    faults, lowered = misra.staged(_git('diff', '--cached', '--name-status', '-M').splitlines(),
-                                   _git('show', ':' + misra.REL), _git('show', 'HEAD:' + misra.REL))
+def rows_of(tool):
+    """(faults, the table laid anew or None) of the staged changes under a ratchet `tool` - tools/dev/misra.py's
+    rows for own C, typed.py's for own Python: read only, so it runs beside the rest."""
+    return tool.staged(_git('diff', '--cached', '--name-status', '-M').splitlines(), _git('show', ':' + tool.REL),
+                       _git('show', 'HEAD:' + tool.REL))
+
+
+def rows_held(tool, name, told):
+    """1 where the staged files hold more of a `name` rule than their rows (`told`: rows_of), a source not read
+    whole, or the table raised a row; a row the code lowered is laid and staged."""
+    faults, lowered = told
     if faults:
-        print('pre-commit: MISRA C:2012 past a row - fix the code, never the table (tools/dev/misra.py '
-              '--show RULE --path FILE):')
+        print('pre-commit: %s past a row - fix the code, never the table (tools/dev/%s.py --show RULE --path FILE):'
+              % (name, tool.__name__.rsplit('.', 1)[-1]))
         for fault in faults[:30]:
             print('  ' + fault)
         return 1
-    done, why = held(misra.REL, lambda _staged: lowered) if lowered else (False, '')
+    done, why = held(tool.REL, lambda _staged: lowered) if lowered else (False, '')
     if why or done:
-        print('pre-commit: ' + (why or "MISRA C:2012's rows lowered where the code fell, and staged"))
+        print('pre-commit: ' + (why or "%s's rows lowered where the code fell, and staged" % name))
     return 1 if why else 0
 
 
@@ -343,8 +350,11 @@ def main():
         for path, line, what in (opens + [(p, n, '"%s"' % w) for p, n, w in said])[:30]:
             print('  %s:%d %s' % (path, line, what))
         code = 1
-    code = max(code, misra_held())
-    found, seconds, needs, counted, laid, unheld, red = checked()
+    with ThreadPoolExecutor(1) as pool:
+        typing = pool.submit(rows_of, typed)
+        code = max(code, rows_held(misra, 'MISRA C:2012', rows_of(misra)))
+        found, seconds, needs, counted, laid, unheld, red = checked()
+        code = max(code, rows_held(typed, 'pyright strict', typing.result()))
     if found:
         print('pre-commit: setup.ps1 -Check broke - fix it before committing:')
         for fault in found:

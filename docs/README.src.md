@@ -304,7 +304,7 @@ runs every suite whole.
 
 | Hook | What the hook does |
 | --- | --- |
-| `pre-commit` | stops a commit on a file past the token budget, a module brief past 100 characters, text not English, a sentence opening on `It` or `Its` (`host/tools/dev/named.py`), own C past the file's MISRA C:2012 row (`host/tools/dev/misra.py`), `setup.ps1 -Check` faulting on a new machine, a module or a program written nowhere setup reads (`host/tools/dev/depends.py`), a wait with no end or a broken hot-loop rule (`host/tools/dev/hang_static.py`, `host/tools/dev/hot_static.py`); lays and stages this README; puts the suites CI last left red first in line (`host/tools/dev/ci.py`); tells, never stops, where no whole relay ran the tree (`host/tools/dev/verified.py`); once the rest passes, removes the recordings over two days old |
+| `pre-commit` | stops a commit on a file past the token budget, a module brief past 100 characters, text not English, a sentence opening on `It` or `Its` (`host/tools/dev/named.py`), own C past the file's MISRA C:2012 row (`host/tools/dev/misra.py`), own Python past the file's pyright strict row (`host/tools/dev/typed.py`), `setup.ps1 -Check` faulting on a new machine, a module or a program written nowhere setup reads (`host/tools/dev/depends.py`), a wait with no end or a broken hot-loop rule (`host/tools/dev/hang_static.py`, `host/tools/dev/hot_static.py`); lays and stages this README; puts the suites CI last left red first in line (`host/tools/dev/ci.py`); tells, never stops, where no whole relay ran the tree (`host/tools/dev/verified.py`); once the rest passes, removes the recordings over two days old |
 | `commit-msg` | English only in a commit's message |
 | `pre-push` | every `machine` module imported and the robot's first 1.5 s run headless; a fault stops the push |
 | `post-merge`, `post-rewrite`, `post-checkout` | after a pull, a rebase and a commit checked out: the images built where behind their sources, the papers laid where behind theirs; the code a pull or a rebase brought in held to the pre-commit's wait and hot-loop rules, the faults told (`host/tools/dev/incoming.py`) |
@@ -441,6 +441,8 @@ thermal observer within 0.2 K of the thermistor after 120 s blind at 53.8 V;
   magic-constant audit gate
 - [docs/MISRA.md](docs/MISRA.md) - MISRA C for the tree's own C: how each
   build is read, the rows each file is held to, deviations
+- [docs/TYPED.md](docs/TYPED.md) - the tree's own Python under pyright strict's
+  errors of a wrong program, each file held to its row
 - [docs/RESULTS.md](docs/RESULTS.md) - the last measured run, written by
   `host/tools/dev/cover.py`
 - [docs/FINDINGS.md](docs/FINDINGS.md) - what was measured and settled on the

@@ -15,6 +15,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from tools.dev.focus import chosen
 from depends_commit_kit import test_the_ledger_holds_the_machines_commit
 from depends_misra_kit import test_misra_rows
+from depends_typed_kit import test_typed_rows
 from depends_audit_kit import (test_core_audit_leaks_deadlocks_and_regressor,
                                test_round2_audit_c11_bounds_comm_and_cleanup,
                                test_round3_audit_c11_ipc_caches_and_nan)
@@ -326,7 +327,7 @@ ROSTER = (test_a_requirement_is_asked_by_the_name_it_writes, test_the_lock_pins_
           test_round6_glue, test_round6_pools, test_round6_procs, test_round6_raster, test_round7_c,
           test_round7_py, test_the_hot_loops_rules_bite_and_the_tree_stands,
           test_an_it_the_terminal_shows_stops_the_commit, test_the_ledger_holds_the_machines_commit,
-          test_misra_rows)
+          test_misra_rows, test_typed_rows)
 
 
 def main(argv=None):

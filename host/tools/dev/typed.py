@@ -1,0 +1,205 @@
+#!/usr/bin/env python3
+"""Own Python under pyright strict's errors of a wrong program, each file held to its row.
+
+    python -X utf8 tools/dev/typed.py                  # the errors held, by rule
+    python -X utf8 tools/dev/typed.py --show RULE      # ... each line of a rule (--path P: of one file)
+    python -X utf8 tools/dev/typed.py --write          # every file's row laid into tools/dev/typed_rows.py
+    python -X utf8 tools/dev/typed.py --check          # 1 where a file holds more of a rule than its row
+    typed.staged(changes, table, head)                 # the pre-commit's: (faults, the table laid anew or None)
+
+Pyright reads host's own Python, its tests aside, in strict mode, laid out of git - the staged tree at a commit - with
+the tree's import roots. HELD are the rules that name a wrong program: an argument, a call, an attribute, an index, an
+operator, an optional, a name unbound or undefined, an override, an assignment, a return; and the dead: an import, a
+variable, a function or a class unused, a private name read outside its module, a test that cannot fail. Strict
+mode's unknown-type family (reportUnknown*, a parameter or type argument unannotated) is not held yet - most of it is
+the libraries' untyped surface - nor what the machine decides (an import missing here). A file's count of a rule only
+falls: a commit raising one stops, one lowering one lays its row anew, and a new file holds none. A table another
+pyright or Python laid is not held.
+"""
+import argparse
+import ast
+import collections
+import json
+import os
+import subprocess
+import sys
+import tempfile
+
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
+
+from tools import REPO
+from tools.dev import lint
+from tools.dev.misra import counted as counted, rows as rows
+
+#: The rules held: a wrong program's, and the dead's.
+HELD = frozenset((
+    'reportArgumentType', 'reportAssignmentType', 'reportAttributeAccessIssue', 'reportCallIssue',
+    'reportFunctionMemberAccess', 'reportGeneralTypeIssues', 'reportIncompatibleMethodOverride',
+    'reportIncompatibleVariableOverride', 'reportIndexIssue', 'reportOperatorIssue', 'reportOptionalCall',
+    'reportOptionalIterable', 'reportOptionalMemberAccess', 'reportOptionalOperand', 'reportOptionalSubscript',
+    'reportPossiblyUnbound', 'reportRedeclaration', 'reportReturnType', 'reportUndefinedVariable',
+    'reportAbstractUsage', 'reportTypedDictNotRequiredAccess', 'reportConstantRedefinition', 'reportPrivateUsage',
+    'reportUnusedImport', 'reportUnusedVariable', 'reportUnusedFunction', 'reportUnusedClass', 'reportUnusedExpression',
+    'reportUnnecessaryComparison', 'reportUnnecessaryIsInstance', 'reportUnnecessaryContains', 'reportUnnecessaryCast',
+    'reportSelfClsParameterName', 'reportInvalidStringEscapeSequence'))
+#: The table, where git has it, and its first line.
+PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'typed_rows.py')
+REL = 'host/tools/dev/typed_rows.py'
+NOTICE = "Pyright strict's held errors in own Python: written by host/tools/dev/typed.py, not by hand."
+Read = collections.namedtuple('Read', 'lines version files')
+
+
+def own(path):
+    """Whether `path` is the tree's own Python, its tests aside."""
+    return path.startswith('host/') and path.endswith('.py') and '/tests/' not in path
+
+
+def _version():
+    """(pyright's version, Python's) where pyright is laid here, else None."""
+    if not os.path.isfile(os.path.join(lint.PYRIGHT, 'pyright', '__main__.py')):
+        return None
+    said = subprocess.run([sys.executable, '-m', 'pyright', '--version'], capture_output=True, text=True,
+                          env=dict(os.environ, PYTHONPATH=lint.PYRIGHT)).stdout.split()
+    return ('pyright ' + (said[-1] if said else '?'), 'python %d.%d' % sys.version_info[:2])
+
+
+def _laid(top, index):
+    """host's Python laid under `top` (as staged where `index`): the files git lists."""
+    out = subprocess.run(['git', 'ls-files', '-z', '--', 'host/*.py'], cwd=REPO, capture_output=True,
+                         check=True).stdout.decode('utf-8')
+    paths = [p for p in out.split('\0') if p and (index or os.path.isfile(os.path.join(REPO, p)))]
+    if index:
+        subprocess.run(['git', 'checkout-index', '-z', '--stdin', '--prefix=%s/' % top.replace(os.sep, '/')],
+                       cwd=REPO, input='\0'.join(paths).encode(), check=True, capture_output=True)
+    else:
+        _copied(top, paths)
+    return paths
+
+
+def _copied(top, paths):
+    for path in paths:
+        os.makedirs(os.path.dirname(os.path.join(top, path)), exist_ok=True)
+        with open(os.path.join(REPO, path), 'rb') as src, open(os.path.join(top, path), 'wb') as dst:
+            dst.write(src.read())
+
+
+def findings(files=None, index=False):
+    """`Read`: {(path, line, rule): n} of the held rules over `files` (host's own Python where None), as staged where
+    `index`; None where pyright is not laid here."""
+    version = _version()
+    if version is None:
+        return None
+    with tempfile.TemporaryDirectory(prefix='typed_') as top:
+        paths = _laid(top, index)
+        asked = sorted(p for p in (files if files is not None else paths) if own(p) and p in set(paths))
+        with open(os.path.join(top, 'pyrightconfig.json'), 'w', encoding='utf-8') as f:
+            json.dump({'include': asked, 'extraPaths': ['host', 'host/tools', 'host/tests'],
+                       'typeCheckingMode': 'strict'}, f)
+        said = subprocess.run([sys.executable, '-X', 'utf8', '-m', 'pyright', '-p', top, '--outputjson'], cwd=top,
+                              capture_output=True, text=True, encoding='utf-8', errors='replace',
+                              env=dict(os.environ, PYTHONPATH=lint.PYRIGHT)).stdout if asked else '{}'
+        told = json.loads(said or '{}').get('generalDiagnostics', [])
+        lines = collections.Counter()
+        for d in told:
+            path = os.path.relpath(d.get('file', ''), top).replace(os.sep, '/')
+            if d.get('severity') == 'error' and d.get('rule') in HELD and own(path):
+                lines[(path, d['range']['start']['line'] + 1, d['rule'])] += 1
+    return Read(dict(lines), version, frozenset(asked))
+
+
+def laid(text=None):
+    """(what the table was laid by, its rows) of its text `text` (the file's where None); (None, {}) where none."""
+    if text is None and os.path.isfile(PATH):
+        with open(PATH, encoding='utf-8') as f:
+            text = f.read()
+    found = {t.id: ast.literal_eval(n.value) for n in ast.parse(text or '').body if isinstance(n, ast.Assign)
+             for t in n.targets if isinstance(t, ast.Name)}
+    return (tuple(found['VERSION']), found['ROWS']) if 'VERSION' in found else (None, {})
+
+
+def text(version, table):
+    """The table's text: what laid it, then every file's row."""
+    lines = ['"""%s"""' % NOTICE, "# pyright and Python that laid it; each own Python file: its held errors by rule.",
+             'VERSION = %r' % (tuple(version),), 'ROWS = {']
+    lines += ['    %r: {%s},' % (p, ', '.join('%r: %d' % rn for rn in sorted(c.items())))
+              for p, c in sorted(table.items())]
+    return '\n'.join(lines + ['}', ''])
+
+
+def past(found, table, paths):
+    """Lines of each of `paths` holding more of a rule than its row: path, rule, now, its row."""
+    out = []
+    for path in sorted(paths):
+        now = {r: n for (p, r), n in found.items() if p == path}
+        out += ['%s: %s %d past its row %d' % (path, r, n, table.get(path, {}).get(r, 0))
+                for r, n in sorted(now.items()) if n > table.get(path, {}).get(r, 0)]
+    return out
+
+
+def raised(before, after):
+    """Lines of each row table text `after` holds above `before`'s, both laid by one reader."""
+    (was, old), (now, new) = laid(before), laid(after)
+    if was is None or was != now:
+        return []
+    return ['%s: %s %d above its row %d' % (p, r, n, old.get(p, {}).get(r, 0)) for p, c in sorted(new.items())
+            for r, n in sorted(c.items()) if n > old.get(p, {}).get(r, 0)]
+
+
+def staged(changes, table, head=''):
+    """(faults: a file past its row, a row raised; the table laid anew where a row fell or a file went, else None) of
+    the staged `changes` (`git diff --cached --name-status -M` lines), the table's text `table` as staged, `head`
+    as HEAD holds it; ([], None) where they touch no own Python, pyright is not here or another laid the table."""
+    gone, touched = set(), set()
+    for change in changes:
+        parts = change.split('\t')
+        gone |= {parts[1]} if parts[0][:1] in 'RD' else set()
+        touched |= {parts[-1]} if parts[0][:1] != 'D' else set()
+    up = raised(head, table) if REL in touched else []
+    gone, touched = {p for p in gone if own(p)}, {p for p in touched if own(p)}
+    version, rows_now = laid(table)
+    if not gone | touched or version is None:
+        return up, None
+    read = findings(sorted(touched), index=True)
+    if read is None or read.version != tuple(version):
+        return up, None
+    found = counted(read.lines)
+    faults = up + past(found, rows_now, read.files)
+    lowered = {p: r for p, r in rows_now.items() if p not in gone and p not in read.files}
+    lowered.update(rows({k: n for k, n in found.items() if k[0] in read.files}))
+    return faults, (text(version, lowered) if lowered != rows_now and not faults else None)
+
+
+def main(argv=None):
+    p = argparse.ArgumentParser(description=(__doc__ or '').split('\n\n')[0])
+    p.add_argument('--write', action='store_true', help='lay tools/dev/typed_rows.py anew, every file')
+    p.add_argument('--check', action='store_true', help='1 where a file holds more of a rule than its row')
+    p.add_argument('--show', metavar='RULE', help="each line of a rule's errors")
+    p.add_argument('--path', action='append', help='read only these files')
+    args = p.parse_args(argv)
+    read = findings(args.path)
+    if read is None:
+        print('typed: no pyright laid here (tools/dev/lint.py lays it on first use)')
+        return 0
+    if args.show:
+        print('\n'.join('%s:%d %s' % k for k in sorted(read.lines) if k[2] == args.show) or 'typed: none')
+        return 0
+    found = counted(read.lines)
+    if args.write:
+        with open(PATH, 'w', encoding='utf-8', newline='\n') as f:
+            f.write(text(read.version, rows(found)))
+    if args.check:
+        version, table = laid()
+        over = (past(found, table, read.files) if tuple(version or ()) == read.version
+                else ['typed: the table was laid by another'])
+        print('\n'.join(over) or 'typed: no file past its row')
+        return 1 if over else 0
+    by_rule = collections.Counter()
+    for (_path, rule), n in found.items():
+        by_rule[rule] += n
+    print('typed: %d errors held in %d files, %s' % (sum(by_rule.values()), len({k[0] for k in found}),
+                                                     ' '.join('%s %d' % rn for rn in by_rule.most_common())))
+    return 0
+
+
+if __name__ == '__main__':
+    sys.exit(main())
