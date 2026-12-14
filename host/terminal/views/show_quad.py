@@ -229,15 +229,10 @@ def _boot_craft(craft, gfx, flown_mod, labels, args, banner):
             if build is not None:
                 drawn_radius(build)
             said, d_name = apart.first(told=ready), drawing.name
-        except RuntimeError as exc:
-            say('fail', 'rotors', str(exc))
-            try:
-                if apart is not None:
-                    apart.close()
-            finally:
-                drawing.close()
-            return None
         except BaseException:
+            # A flight that never said a state (`flying.Flight.first`) raised on to the loader's edge
+            # (`loader.run_page`): the traceback shown, Enter, the front page back. Answered as 1 instead, the
+            # craft's page left the terminal for the prompt, the fail's line wiped as the terminal closed.
             try:
                 if apart is not None:
                     apart.close()
@@ -324,10 +319,7 @@ def run_craft_view(argv, doc, craft, gfx, flown_mod, compose_fn, thrusts_fn, loo
     if not args.frames:
         _compiled_craft(craft_name)
     board_view = stage()
-    booted = _boot_craft(craft, gfx, flown_mod, labels, args, banner)
-    if booted is None:
-        return 1
-    apart, drawing, said, origin, emu = booted
+    apart, drawing, said, origin, emu = _boot_craft(craft, gfx, flown_mod, labels, args, banner)
     playback, trace = Playback.steady(flying.blend), collections.deque()
     asked = collections.deque(maxlen=ASKED_STATES)
     held = {'epoch': None, 'shown': None, 'arrows': True, 'line': True, 'carried': True,
@@ -422,9 +414,7 @@ def run_craft_view(argv, doc, craft, gfx, flown_mod, compose_fn, thrusts_fn, loo
             leaving = run_view(board_view, terminal, 1.0 / max(args.hz, 0.5), args.frames, draw,
                                on_input=lambda _keys, moved: wheeled(zoomed, moved), pad=craft_keys.PAD, state=held,
                                mouse=True, select=frozenset(), scroll_keys=False)
-    except RuntimeError as exc:
-        say('fail', 'flight', str(exc))
-    finally:
+    finally:     # a flight's fault (`flying.Flight.said`) on to the loader's edge, as at its linking
         try:     # a flight R left recording written as the page ends
             written = recorder.ended(held)
         except OSError as exc:
