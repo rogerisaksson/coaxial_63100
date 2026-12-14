@@ -29,7 +29,16 @@ GLUE = ('PyObject *quick_pair(double a, double b)\n{\n  PyObject *fa = PyFloat_F
         '  return PyTuple_Pack(2, fa, fb);\n}\n')
 HELD_GLUE = ('PyObject *quick_pair(double a, double b)\n{\n  PyObject *fa = PyFloat_FromDouble(a), *fb = (fa != NULL) ? '
              'PyFloat_FromDouble(b) : NULL;\n  PyObject *d = NULL;\n  if (fb == NULL || (d = PyDict_New()) == NULL)\n'
-             '    return NULL;\n  return PyTuple_Pack(2, fa, fb);\n}\n')
+             '    return NULL;\n  return PyTuple_Pack(2, fa, fb);\n}\n'
+             'PyObject *quick_either(int flag, double a, double b)\n{\n  PyObject *out = NULL;\n'
+             '  if (flag) {\n    out = PyFloat_FromDouble(a);\n  } else {\n    out = PyFloat_FromDouble(b);\n  }\n'
+             '  return out;\n}\n'
+             'PyObject *quick_short(int flag, double a, double b)\n{\n  PyObject *out = NULL;\n'
+             '  if (flag)\n    out = PyFloat_FromDouble(a);\n  else\n    out = PyFloat_FromDouble(b);\n'
+             '  return out;\n}\n')
+BRANCH_GLUE = ('PyObject *quick_after(int flag, double a, double b)\n{\n  PyObject *out = NULL;\n'
+               '  if (flag) {\n    out = PyFloat_FromDouble(a);\n  } else {\n    (void)b;\n  }\n'
+               '  PyObject *extra = PyFloat_FromDouble(a);\n  return (extra != NULL) ? out : NULL;\n}\n')
 #: Planted forks, each line a hit, and the spawned forms none.
 FORKS = ('import concurrent.futures, multiprocessing, os, subprocess\nmultiprocessing.Pool(2)\n'
          'concurrent.futures.ProcessPoolExecutor(2)\nmultiprocessing.get_context("fork")\nos.fork()\n'
@@ -47,8 +56,11 @@ def _check_planted(report):
     known = leak_glue.glue([GLUE])
     glued = [h['detail'] for h in leak_glue.scan('host/x.c', GLUE, known)]
     held = leak_glue.scan('host/x.c', HELD_GLUE, known)
-    report.check("LEAK_PYREF bites on C1 and on an initializer of two made; round 7's chained tests stand",
-                 len(glued) == 2 and 'fa made' in glued[0] and 'initializer' in glued[1] and not held, (glued, held))
+    branched = [h['detail'] for h in leak_glue.scan('host/x.c', BRANCH_GLUE, known)]
+    report.check("LEAK_PYREF bites on C1, an initializer of two made and a call past an if/else; chained tests and "
+                 "mutually exclusive branches stand",
+                 len(glued) == 2 and 'fa made' in glued[0] and 'initializer' in glued[1] and not held
+                 and len(branched) == 1 and 'out made' in branched[0], (glued, held, branched))
     lines = sorted(h['line'] for h in hang_static.scan_py('host/x.py', FORKS)[0] if h['rule'] == 'HANG_FORK')
     kept = hang_static.scan_py('host/tests/depends_round6_pools_kit.py', 'import os\ndef _forked():\n    os.fork()\n')[0]
     report.check('HANG_FORK bites on a default context, a fork context, a raw fork, a preexec_fn and a Process '

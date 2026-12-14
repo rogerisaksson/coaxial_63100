@@ -14,7 +14,12 @@ import sys
 import tempfile
 import time
 
-sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+HOST = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, HOST)
+
+
+def _env():
+    return dict(os.environ, PYTHONPATH=HOST)
 
 from tools.dev.focus import chosen
 from gynoid_kit import Report
@@ -141,7 +146,7 @@ def test_a_batch_binds_its_jobs_each_to_a_core(report):
         report.check('a batch binds its jobs each to a core (this host tells none to bind, or none is free)', True,
                      '%x %x' % (first, second))
         return
-    env = dict(os.environ, PYTHONPATH=os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+    env = _env()
     said = []
     try:
         for mask in (first, second):
@@ -227,7 +232,7 @@ def test_two_loops_take_each_a_cache_and_another_process_leaves_both(report):
         report.check('its loops each take a cache of their own (this host tells fewer than three such)', True,
                      '%d caches of two of the robot\'s cores' % len(fits))
         return
-    env = dict(os.environ, PYTHONPATH=os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+    env = _env()
     alive = []
     try:
         for role in ('True', 'True', ''):
@@ -272,7 +277,7 @@ def test_a_job_is_sent_its_emulator_s_cores(report):
         """The cores `mask` holds whole; none where it splits one."""
         return [] if any(core & mask not in (0, core) for core in cores) else [c for c in cores if c & mask]
 
-    env = dict(os.environ, PYTHONPATH=os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+    env = _env()
     probe = [sys.executable, '-X', 'utf8', '-c', 'import os; from machine.process import placed; '
              'print("%%x %%s" %% (placed.now(), os.environ["%s"]))' % focus.SENT]
     waits = [sys.executable, '-X', 'utf8', '-c', 'import sys; from machine.process import placed; '
@@ -321,8 +326,7 @@ def test_a_job_is_sent_its_emulator_s_cores(report):
     report.check('a job of three cores held to one, sent two apart from it where they are free and booked as three '
                  'with them; a job of one sent none; a Renode bound to the cores sent it, unbooked; with none sent to '
                  'two it takes itself or any given but the system\'s, booked while it runs, counted by its cores '
-                 'alone and listed '
-                 'with the process that started it',
+                 'alone and listed with the process that started it',
                  held and along and none == 0 and booked == [3 if sent else 0, 0]
                  and with_sent == (pair, 0, False, 0, []) and itself and with_none[2] and with_none[3] >= 1
                  and len(listed) == 1 and nested_ok,

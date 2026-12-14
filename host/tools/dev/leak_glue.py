@@ -195,11 +195,34 @@ def _tested(toks, k, n):
             or before == '(' and after == ')' and k > 1 and toks[k - 2][1] in ('if', 'while'))
 
 
-def _first_call(toks, s, b, target, calls):
+def _skip_else(toks, mate, k, b):
+    """Advance past any `else` / `else if` sibling branches after `k` (a closing `}` of an enclosing `if`)."""
+    k += 1
+    while k < b and toks[k][1] == 'else':
+        k += 1
+        is_if = k < b and toks[k][1] == 'if'
+        if is_if:
+            k += 1
+            if k < b and toks[k][1] == '(' and k in mate:
+                k = mate[k] + 1
+        if k < b and toks[k][1] == '{' and k in mate:
+            k = mate[k] + 1
+        elif k < b:
+            k = _end(toks, mate, k, b) + 1
+        if not is_if:
+            break
+    return k
+
+
+def _first_call(toks, s, b, target, calls, mate):
     """The index of the first C-API call after s, inside b, before `target` - or a name it is copied to (`y = x;`) -
-    is tested; None where a test comes first."""
+    is tested; None where a test comes first, skipping mutually exclusive `else` chains of enclosing `if` blocks."""
     watched, k = [target], s
     while k < b:
+        if (toks[k][1] == '}' and mate.get(k, s) < s) or (
+                k == s and toks[k][1] == ';' and k + 1 < b and toks[k + 1][1] == 'else'):
+            k = _skip_else(toks, mate, k, b)
+            continue
         seen = next((w for w in watched if tuple(x[1] for x in toks[k:k + len(w)]) == w
                      and toks[k - 1][1] not in ('->', '.')), None)
         if seen is not None:
@@ -256,7 +279,7 @@ def scan(rel, src, known):
             wrapped = t0 and toks[t0 - 1][1] == '(' and mate.get(t0 - 1) == e
             if wrapped and (_tested(toks, t0 - 1, e - t0 + 2) or toks[t0 - 2][1] == '!'):
                 continue
-            k = _first_call(toks, e, b, target, calls)
+            k = _first_call(toks, e, b, target, calls, mate)
             if k is not None:
                 hits.append({'rule': 'LEAK_PYREF', 'path': rel, 'line': toks[i][2],
                              'detail': '%s: %s made, %s called before it is tested against NULL'

@@ -100,7 +100,7 @@ APART = {
     'host/tools/cores/quick_part.c': {'LEAK_PYREF': 1},
     'host/tools/cores/quick_run.c': {'LEAK_PYREF': 1},
     'host/tools/cores/quick_step.c': {'LEAK_PYREF': 9},
-    'host/tools/cores/quick_substep.c': {'LEAK_PYREF': 7},
+    'host/tools/cores/quick_substep.c': {'LEAK_PYREF': 6},
     'host/tools/cores/quick_tty.c': {'LEAK_PYREF': 8},
 }
 
