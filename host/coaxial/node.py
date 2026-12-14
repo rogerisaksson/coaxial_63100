@@ -58,13 +58,29 @@ def _arming(rig, arming):
     return {'bypass_sto': True, 'ignore_interlock': True} if rig.simulated else {}
 
 
-def arm_stage(rig, arming=None):
+def stood(rigs):
+    """Each of `rigs` - boards on one bus - with its STO chain's detector powered (+5, AFE_ON), its parts
+    settled, then the bus's pilot from its master once, this host's (`Rig.pilot`): the SIL's command to every
+    board of the bus at one instant, not each board's own as it is armed. A live bus's master is its own."""
+    rigs = [rig for rig in rigs if standing(rig.origin) != 'live']
+    if not rigs:
+        return
+    cold = [rig for rig in rigs if not rig.board.afe.is_on()]
+    for rig in rigs:
+        rig.board.afe.on()
+    if cold:
+        clock_of(cold[0]).sleep(cold[0].AFE_SETTLE)
+    rigs[0].pilot(PILOT_VOLTS)
+
+
+def arm_stage(rig, arming=None, piloted=False):
     """The stage armed from rest. The schematic's board: +5 for the STO chain's pilot detector
-    and the master's pilot on its bus - an emulated or simulated bus's master is this host -,
-    the drivers' supply after the chain's charge; the unmodified bench board's drivers have
-    theirs with AFE_ON down. The chain is read through the meter, which a sync a past drive left
-    armed holds (its channels locked, MINOR 29): freed, the drive's next mode arms it again."""
-    if standing(rig.origin) != 'live':
+    and the master's pilot on its bus - an emulated or simulated bus's master is this host;
+    `piloted`, its bus's boards stood already (`stood`) -, the drivers' supply after the chain's
+    charge; the unmodified bench board's drivers have theirs with AFE_ON down. The chain is read
+    through the meter, which a sync a past drive left armed holds (its channels locked, MINOR 29):
+    freed, the drive's next mode arms it again."""
+    if not piloted and standing(rig.origin) != 'live':
         was = rig.board.afe.is_on()
         rig.board.afe.on()
         rig.pilot(PILOT_VOLTS)

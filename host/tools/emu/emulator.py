@@ -102,6 +102,13 @@ class Emulator:
         return _mon.planted(self, node)
 
     def start(self):
+        """Laid, released and answering (`laid`, `released`, `answered`): one emulation, none started beside it."""
+        return self.laid().released().answered()
+
+    def laid(self):
+        """Renode up with this emulation built - its machines, their images and worlds loaded, its cores bound -
+        and its parts held in reset: the script ends short of `start`, no instruction run, its virtual time at
+        naught till `released`; its machines read off the monitor (`_mon.built`) before this returns."""
         try:
             renode = find_renode()
             if renode is None:
@@ -131,6 +138,27 @@ class Emulator:
                 env=own_temp(os.path.join(WORK, 'temp_%d' % self.port)))
             self._job = tied(self.process)
             self._cores = Cored(self.process.pid, getattr(self, 'nodes', 1), self.port)
+            _mon.built(self, self.process)
+            return self
+        except BaseException:
+            self.stop()
+            raise
+
+    def released(self):
+        """The emulation's parts out of reset: the monitor's `start`, every machine of it from one virtual instant -
+        the SIL's command, every emulation laid side by side released at once (`protocol_emulator.started`):
+        each started as its own Renode came up, a body's limbs' parts began seconds apart."""
+        try:
+            self.command('start')
+            return self
+        except BaseException:
+            self.stop()
+            raise
+
+    def answered(self):
+        """Waited on till every console answers its help key (`_ready`): each image through main()'s init; its
+        time's scale measured and told the host's clocks (`frames.CLOCKS`)."""
+        try:
             self._ready(self.process)
             self.awake_scale = self.awake()
             frames.CLOCKS[self.url] = {'time_scale_source': self.load,

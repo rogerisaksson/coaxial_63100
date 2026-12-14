@@ -79,19 +79,20 @@ STRUCK = {'tree': 'into a tree', 'house': 'into a house', 'car': 'into a car',
 APPLICATION = 'air_sink'
 
 
-def arm(rig, clock=1, warm_s=100.0, room='bench', rotor_m=pull.ROTOR, go=None):
+def arm(rig, clock=1, warm_s=100.0, room='bench', rotor_m=pull.ROTOR, go=None, stood=None):
     """A stand-in board's stage and drive for flight: its gates on the master's pilot as the board
     reads its chain up (`GateStage.on`), the 63100's model under the propeller's inertia, a flight's
     clamp, its record's gains commissioning's arithmetic on that motor - on the record's placeholders
     the board's law trips at the first torque -, its own loop on the rotor's speed laid - a slew, the
     pole pairs, the speed's PI -, the rotor at its idle (`spun`) once `go` returns: the flight's
-    command, every board of a side-by-side arming armed (`flying._armed`).
+    command, every board of a side-by-side arming armed (`flying._armed`). An emulated board's bus
+    piloted by `stood` - every board's STO armed, then the bus's pilot once -, else its own.
     The thermal observer runs on `clock` thermal seconds a second (1 for the flight's own
     seconds), warmed `warm_s` s at idle on the floor so the observers are out of UNCERTAIN
     before a first flight."""
     if not getattr(rig, 'simulated', True):
         from terminal.views.quad import emulated
-        return emulated.arm_emulated(rig, clock, warm_s, room, rotor_m, go)
+        return emulated.arm_emulated(rig, clock, warm_s, room, rotor_m, go, stood)
     board = rig.board
     # The board's heat on the flight's clock from here: on the wall's until the first pass, four boards
     # armed took a run's own seconds of it, and a flight run again was another.

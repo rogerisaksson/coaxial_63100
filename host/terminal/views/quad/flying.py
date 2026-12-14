@@ -24,6 +24,7 @@ from contextlib import suppress
 
 from coaxial import Coaxial63100
 from coaxial.errors import RigError
+from coaxial.simulated.sto import PILOT_VOLTS
 from machine.process import apart
 from machine.aircraft import aerobatics, aerokin, flightpack, gimbal, grounds, pull, weather
 from machine.rig.modes import EMULATED, SIMULATED
@@ -193,13 +194,17 @@ def start_step(rotors, sky, flight, dt, craft=None):
 def _armed(flown, rigs, models, side_by_side, told):
     """(the rotors `flown.arm` armed of `rigs` under `models`, in their order; the first arming's
     failure, or None): emulated boards `side_by_side` - their arming waits on Renode's clock and its
-    bus, 11 s a board one after another -, each held armed at its rotor's start (`go`) till every one
-    is, then all started at once on that command: started as each was armed, their rotors came up
+    bus, 11 s a board one after another -, each held with its STO armed till every one is and the bus
+    piloted once (`stood`), then each held armed at its rotor's start (`go`) till every one is, then
+    all started at once on that command: started as each was armed, their rotors came up
     a board's arming's jitter apart. The stand-ins one after another, as they compute; `told` (k, n)
     as the k-th of n is armed."""
     outcomes = []
     if side_by_side:
         count, lock, armed = len(rigs), threading.Lock(), [0]
+        # Every board's STO armed, then the bus's pilot once from the SIL (the barrier's action); every board
+        # armed, then all started.
+        piloted = threading.Barrier(count, action=lambda: rigs[0].pilot(PILOT_VOLTS))
         start = threading.Barrier(count)
 
         def go():
@@ -210,9 +215,10 @@ def _armed(flown, rigs, models, side_by_side, told):
 
         def arm(pair):
             try:
-                return flown.arm(pair[0], rotor_m=pair[1], go=go)
+                return flown.arm(pair[0], rotor_m=pair[1], go=go, stood=piloted.wait)
             except BaseException:
-                start.abort()   # the others' start given up: one board short, none flies
+                piloted.abort()   # the others' pilot and start given up: one board short, none flies
+                start.abort()
                 raise
         with ThreadPoolExecutor(max_workers=count) as pool:
             futures = [pool.submit(arm, pair) for pair in zip(rigs, models)]

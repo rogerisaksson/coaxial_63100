@@ -76,16 +76,18 @@ PRIORITY = getattr(subprocess, 'ABOVE_NORMAL_PRIORITY_CLASS', 0)
 
 
 def board_script(emu):
-    """The monitor's commands that build and start a single-board emulation."""
+    """The monitor's commands that build a single-board emulation, its part held in reset - not started
+    (`Emulator.released`)."""
     return (['$port=%d' % emu.port, '$elf=@%s' % emu.elf.replace(os.sep, '/')]
             + (['$vtor=0x%08X' % BOOT_VTOR] if emu.boot else [])
             + ['include @%s' % SCRIPT] + emu.planted(0) + emu.guarded() + emu.paced()
-            + ['emulation SetGlobalQuantum "%s"' % QUANTUM, 'start'])
+            + ['emulation SetGlobalQuantum "%s"' % QUANTUM])
 
 
 def limb_script(limb):
     """The board's script once a node, its name, port and console written in: Renode
-    does not see variables set between two includes of one script."""
+    does not see variables set between two includes of one script. The limb's parts held in reset - not
+    started (`Emulator.released`)."""
     with open(os.path.join(REPO, SCRIPT), encoding='utf-8') as f:
         lines = [line for line in f.read().splitlines() if not line.startswith(('$', ':'))]
     board = [line for line in lines if not line.startswith('include ')]
@@ -113,7 +115,7 @@ def limb_script(limb):
             'mach set "node1"', 'machine LoadPlatformDescription @%s' % LIMB_REPL,
             'sysbus.gpioPortK.adapterBus Bus "limb"']
     out += ['sysbus.gpioPortK.adapterBus BaudRate %d' % limb.baud] if limb.baud else []
-    out += ['sysbus.gpioPortK.adapterHost Listen %d' % limb.port, 'start']
+    out += ['sysbus.gpioPortK.adapterHost Listen %d' % limb.port]
     return out
 
 
@@ -196,6 +198,30 @@ def measure(emu, seconds=SCALE_S):
     raw = (wall2 - wall) / max(virtual2 - virtual, 1e-9)
     emu.time_scale = min(max(1.0, raw), MAX_TIME_SCALE)
     return emu.time_scale
+
+
+def built(emu, process):
+    """Until the monitor names every machine the script builds (`mach`): Renode up, its script run, its parts
+    held in reset - not started (`Emulator.released`)."""
+    nodes = getattr(emu, 'nodes', 0)
+    want = ['node%d' % unit for unit in range(1, nodes + 1)] if nodes else ['coaxial_63100']
+    deadline = time.time() + READY_S
+    while True:
+        if process.poll() is not None:
+            err = emu.said()
+            emu.stop()
+            raise RuntimeError('Renode exited with %d%s' % (process.returncode, err))
+        try:
+            listed = emu.command('mach')
+        except (OSError, socket.timeout):
+            listed = ''
+        if all(name in listed for name in want):
+            return
+        if time.time() > deadline:
+            err = emu.said()
+            emu.stop()
+            raise RuntimeError('Renode built %s of %s in %.0f s%s' % (listed[:80], want, READY_S, err))
+        time.sleep(0.5)
 
 
 def ready(emu, process):

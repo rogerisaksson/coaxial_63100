@@ -13,11 +13,12 @@ from contextlib import suppress
 
 from coaxial import Coaxial63100
 from coaxial.errors import LINK_FAULTS, RigError
-from coaxial.node import arm_stage
+from coaxial.node import arm_stage, stood
 from coaxial.simulated.link import SIMULATED_BUSES
 from machine.body import drives
 from machine.senses import edge
 from machine.rig.modes import EMULATED
+from tools.emu import protocol_emulator
 from tools.emu.protocol_emulator import BODIES
 
 
@@ -29,6 +30,14 @@ def mode_badge(rigs, shutdown):
 def badge(crc_err, write_lost, arm_refused):
     """The BUSES box's refused counts: frames refused by CRC, writes timed out or refused, arm refused."""
     return 'crc %d write %d arm %d' % (crc_err, write_lost, arm_refused)
+
+
+def limb_url(port, bus):
+    """The Renode URL of the robot's bus `bus` (a label of `coaxial.simulated.link`'s fleet): its boards in the
+    body's world for it at the line's error rate, what `port` asks laid over that."""
+    asked = dict(urllib.parse.parse_qsl(urllib.parse.urlsplit(str(port)).query))
+    return 'emulator://?' + urllib.parse.urlencode(
+        {'nodes': len(SIMULATED_BUSES[bus][1]), 'world': BODIES['humanoid'][bus], 'ber': edge.LINE_BER, **asked})
 
 
 class EmulatedLimb:
@@ -44,9 +53,7 @@ class EmulatedLimb:
         self.limb, nodes = SIMULATED_BUSES[bus]
         units = sorted(nodes)
         self.joints = [nodes[unit][2].replace(' ', '_') for unit in units]
-        asked = dict(urllib.parse.parse_qsl(urllib.parse.urlsplit(str(port)).query))
-        url = 'emulator://?' + urllib.parse.urlencode(
-            {'nodes': len(units), 'world': BODIES['humanoid'][bus], 'ber': edge.LINE_BER, **asked})
+        url = limb_url(port, bus)
         self.rigs, self.url, self.unlinked = [], url, None
         try:
             told(0.02, 'STARTING RENODE: %d STM32H753 (%s)' % (len(units), self.limb))
@@ -57,9 +64,10 @@ class EmulatedLimb:
             self.held = [(rig, joint) for rig, joint in zip(self.rigs, self.joints)
                          if drives.passive(joint) is None]
             self.arm_refused, self.write_lost, self.shutdown, self._now = 0, 0, None, {}
+            stood([rig for rig, _joint in self.held])
             for k, (rig, _joint) in enumerate(self.held, 1):
                 try:
-                    arm_stage(rig)
+                    arm_stage(rig, piloted=True)
                     rig.board.drive.configure(source='model')
                     rig.board.drive.hold()
                 except RigError:
@@ -73,6 +81,9 @@ class EmulatedLimb:
                 with suppress(Exception):
                     rig.close()
             self.rigs = []
+            # The limb's Renode stopped with it: left in the process's emulators, a bus that would not arm kept
+            # its Renode and its cores till the terminal ended.
+            protocol_emulator.release(url)
             raise
 
     #: The buses that would not start on Renode - (bus, why) -, run on the stand-in: a limb laid alone, none.
@@ -216,6 +227,10 @@ class EmulatedBody:
                     told(sum(shares.values()) / len(shares), '%s %s' % (bus, words))
             return said
         told(0.0, 'STARTING %d RENODE: %s' % (len(buses), ' '.join(buses)))
+        # Every bus's Renode laid in reset and all released at once, the SIL's command: their parts from one
+        # instant, not each as its own came up (`protocol_emulator.started`).
+        protocol_emulator.started([limb_url(port, bus) for bus in buses])
+        told(0.02, 'RELEASED %d RENODE TOGETHER' % len(buses))
         with ThreadPoolExecutor(max_workers=max(1, len(buses))) as pool:
             laid = [(bus, pool.submit(EmulatedLimb, port, bus, tell(bus))) for bus in buses]
         self.limbs, failed = [], []

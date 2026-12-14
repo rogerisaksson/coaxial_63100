@@ -72,12 +72,36 @@ def _mpu(query):
     return query.get('mpu', ['0'])[0] not in ('0', '')
 
 
+def running(url):
+    """Whether this process runs the emulator `url` names (a body's, its body's): none started, none to sweep."""
+    query = _query(url)
+    key = 'emulator://?body=%s' % query['body'][0] if 'body' in query else url
+    with _RUNNING_LOCK:
+        return key in _RUNNING
+
+
 def release(url):
     """The URL's emulator stopped, if one runs."""
     with _RUNNING_LOCK:
         emu = _RUNNING.pop(url, None)
     if emu is not None:
         emu.stop()
+
+
+def _made(url):
+    """The emulator a (not a body's) URL names, made, not started."""
+    query = _query(url)
+    nodes = int(query.get('nodes', ['0'])[0])
+    # One board turns the bench unless a world is named - `world=none` for none.
+    world = query.get('world', [None if nodes else 'bench'])[0]
+    world = None if world == 'none' else world
+    # A speed named is the core's throughout; else it follows the drive.
+    fixed = int(query['mips'][0]) if 'mips' in query else None
+    pace = {'mips': fixed or FAITHFUL_MIPS, 'idle_mips': None if fixed else IDLE_MIPS}
+    baud = int(query['baud'][0]) if 'baud' in query else None
+    boot = query.get('boot', ['0'])[0] not in ('0', '')
+    return (Limb(nodes, world=world, baud=baud, boot=boot, mpu=_mpu(query), **pace) if nodes
+            else Emulator(world=world, boot=boot, mpu=_mpu(query), **pace))
 
 
 def emulator_for(url):
@@ -87,20 +111,39 @@ def emulator_for(url):
         return _body(url, query)
     with _RUNNING_LOCK:
         if url not in _RUNNING:
-            nodes = int(query.get('nodes', ['0'])[0])
-            # One board turns the bench unless a world is named - `world=none` for none.
-            world = query.get('world', [None if nodes else 'bench'])[0]
-            world = None if world == 'none' else world
-            # A speed named is the core's throughout; else it follows the drive.
-            fixed = int(query['mips'][0]) if 'mips' in query else None
-            pace = {'mips': fixed or FAITHFUL_MIPS, 'idle_mips': None if fixed else IDLE_MIPS}
-            baud = int(query['baud'][0]) if 'baud' in query else None
-            boot = query.get('boot', ['0'])[0] not in ('0', '')
-            emu = (Limb(nodes, world=world, baud=baud, boot=boot, mpu=_mpu(query), **pace) if nodes
-                   else Emulator(world=world, boot=boot, mpu=_mpu(query), **pace)).start()
+            emu = _made(url).start()
             atexit.register(emu.stop)
             _RUNNING[url] = emu
         return _RUNNING[url]
+
+
+def started(urls):
+    """The emulators `urls` name - not a body's - each laid in reset side by side (`Emulator.laid`), then all
+    released at once on this one command (`Emulator.released`, a Renode's `start` after another's) and waited on
+    till each answers: their parts from one instant, not each as its own Renode came up. Those running already
+    left as they run; one that would not come up stops the rest it laid and is raised."""
+    from concurrent.futures import ThreadPoolExecutor
+    with _RUNNING_LOCK:
+        made = {url: _made(url) for url in dict.fromkeys(urls) if url not in _RUNNING}
+        if not made:
+            return [_RUNNING[url] for url in urls]
+        try:
+            with ThreadPoolExecutor(max_workers=len(made)) as pool:
+                for future in [pool.submit(emu.laid) for emu in made.values()]:
+                    future.result()
+            for emu in made.values():
+                emu.released()
+            with ThreadPoolExecutor(max_workers=len(made)) as pool:
+                for future in [pool.submit(emu.answered) for emu in made.values()]:
+                    future.result()
+        except BaseException:
+            for emu in made.values():
+                emu.stop()
+            raise
+        for url, emu in made.items():
+            atexit.register(emu.stop)
+            _RUNNING[url] = emu
+        return [_RUNNING[url] for url in urls]
 
 
 class Serial(SerialBase):

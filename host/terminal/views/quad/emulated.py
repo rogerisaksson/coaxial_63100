@@ -18,10 +18,11 @@ from terminal.views.quad import flight as qflight
 MIRROR_JOIN_S = 5.0
 
 
-def arm_emulated(rig, clock=1, warm_s=100.0, room='bench', rotor_m=None, go=None):
+def arm_emulated(rig, clock=1, warm_s=100.0, room='bench', rotor_m=None, go=None, stood=None):
     """Arm an emulated STM32H753 board (`emulator://`) for flight and pair it with a local C
     stand-in slot for 1 kHz inner substeps; its rotor and its stand-in's spun up once `go` returns
-    (`quad.flight.arm`)."""
+    (`quad.flight.arm`). The board's STO armed (+5), its bus's pilot `stood`'s - the SIL's, once for every
+    board of the bus once each has armed its own -, else its own."""
     from coaxial.comm.hostclock import clock_of
     from coaxial.control.commission import Commissioning
     from coaxial.control.motion import started
@@ -34,7 +35,10 @@ def arm_emulated(rig, clock=1, warm_s=100.0, room='bench', rotor_m=None, go=None
     board.thermal.configure(application=qflight.APPLICATION, clock=clock, margin_floor=1.0)
     board.thermal.situation(room or 'bench')
     board.afe.on()
-    rig.pilot(PILOT_VOLTS)
+    if stood is None:
+        rig.pilot(PILOT_VOLTS)
+    else:
+        stood()
     rig.gates.on()
     drive.configure(profile=qflight.PROFILE)
     drive.configure(drv_i_max=pull.I_WEP, drv_i_trip=qflight.I_TRIP)

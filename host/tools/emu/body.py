@@ -20,24 +20,37 @@ class Body:
         self.urls = {name: limb.url for name, limb in self.limbs.items()}
 
     def start(self):
+        """Every limb laid in reset side by side (`Limb.laid`), all released at once - a Renode's `start` after
+        another's (`Limb.released`) -, then each waited on till it answers (`Limb.answered`): the limbs' parts
+        from one instant, not each as its own Renode came up."""
         worlds.library()
+        try:
+            self._together('laid')
+            for limb in self.limbs.values():
+                limb.released()
+            self._together('answered')
+        except BaseException:
+            self.stop()
+            raise
+        return self
+
+    def _together(self, step):
+        """`step` of every limb, a thread each, all waited on; their failures raised as one."""
         failed = []
 
-        def up(limb):
+        def run(limb):
             try:
-                limb.start()
+                getattr(limb, step)()
             except Exception as exc:
                 failed.append(str(exc))
 
-        threads = [threading.Thread(target=up, args=(limb,)) for limb in self.limbs.values()]
+        threads = [threading.Thread(target=run, args=(limb,)) for limb in self.limbs.values()]
         for thread in threads:
             thread.start()
         for thread in threads:
             thread.join()
         if failed:
-            self.stop()
             raise RuntimeError('; '.join(failed))
-        return self
 
     def stop(self):
         for limb in self.limbs.values():
