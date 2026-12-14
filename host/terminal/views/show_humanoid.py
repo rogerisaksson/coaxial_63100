@@ -276,7 +276,7 @@ def _draw_viewport(state, now, width, height, terminal):
 def _boot_humanoid(_board_view, state):
     """The robot laid, its drawing apart reading its own lines into runs (`Ahead`'s `laid`)."""
     from terminal.ui import worlds
-    return sprung.boot_humanoid(state, boot, say, functools.partial(_ahead.take, laid=True), boards.EmulatedLimb,
+    return sprung.boot_humanoid(state, boot, say, functools.partial(_ahead.take, laid=True), boards.EmulatedBody,
                                 taken=lambda spec: worlds.take('humanoid', spec))
 
 

@@ -84,12 +84,13 @@ def _joint_row(now, joint, label, shown):
     return (label.rjust(10), _ansi('%+5.0f\u00b0 %s %s' % (deg, bar, tail)))
 
 
-def _bus_row(now, name, joints):
-    """A bus's boards, each by its drive's load and heat: the robot's wear's alarms are SERVICE's - red
-    here, a seat's and a fall's misread drift was taken for its buses' errors."""
+def _bus_row(now, name, joints, renode=False):
+    """A bus's boards, each by its drive's load and heat, led by where they run: a diamond on Renode
+    (`renode`), the stand-in's tee else. The robot's wear's alarms are SERVICE's - red here, a seat's and
+    a fall's misread drift was taken for its buses' errors."""
     from machine.body import drives
     get = lambda k, j, d=0.0: float((now.get(k) or {}).get(j, d)) if now else d
-    nodes, pk_share, max_c = ['\x1b[38;5;66m\u251c'], 0.0, 25.0
+    nodes, pk_share, max_c = ['\x1b[38;5;214m\u25c6' if renode else '\x1b[38;5;66m\u251c'], 0.0, 25.0
     for u in range(7):
         if u >= len(joints):
             nodes.append('\x1b[38;5;66m\u2500')
@@ -111,10 +112,10 @@ def _bus_row(now, name, joints):
 
 
 def _tier_row(state, now, emu):
-    """The BUSES box's tier row: where the robot's boards run - its own process's SIL, or a limb on
-    Renode -, its process paced to the wall (rt) or flat out (max), and how many times real time it
-    could run (`headroom`)."""
-    where = 'renode %s' % emu.limb if emu else 'in-process sil'
+    """The BUSES box's tier row: where the robot's boards run - its own process's SIL, or on Renode those
+    of the asked its host had cores for (`terminal.boards.EmulatedBody`), the rest SIL -, its process paced to
+    the wall (rt) or flat out (max), and how many times real time it could run (`headroom`)."""
+    where = 'renode %d/%d' % (len(emu.rigs), emu.asked) if emu else 'in-process sil'
     return '%s  %s %.1fx' % (where, 'max' if state.get('max') else 'rt', float((now or {}).get('headroom', 1.0)))
 
 
@@ -157,7 +158,7 @@ def boxes(state, now, name):
     b_now = (now.get('buses') if now else None) or {}
     crc_err = sum(int(v[1]) for v in b_now.values() if len(v) > 1)
     emu = state.get('emu')
-    out.append(hud('BUSES  10M RS485', [_bus_row(now, b, jnts) for b, jnts in edge.LIMBS] + [
+    out.append(hud('BUSES  10M RS485', [_bus_row(now, b, jnts, emu is not None and b in emu.on_renode) for b, jnts in edge.LIMBS] + [
         ('    modbus', emu.mode_badge() if emu else '5x10M 27/27 sil'),
         ('   refused', emu.badge(crc_err) if emu else ('crc %d write 0 arm 0' % crc_err)),
         ('      tier', _tier_row(state, now, emu))]))

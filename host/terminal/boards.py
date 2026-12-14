@@ -1,12 +1,14 @@
-"""The robot's boards on Renode: one of its buses mirrored onto emulated boards by a thread of its own.
+"""The robot's boards on Renode: as many buses as the host has cores for, the rest the stand-in's.
 
-The page never waits on a UART: `EmulatedLimb.sync` hands it the robot's latest state; the thread writes
-each held joint's angle to its board in turn, at the pace the bus answers, through the line's noise
-(`edge.LINE_BER`). A write lost is the next round's; a whole round lost is no longer sporadic: the
-limb's drives off."""
+Each bus a limb (`EmulatedLimb`), its boards mirrored by a thread of its own; as many limbs as the host has cores
+free for (`EmulatedBody`). The page never waits on a UART: `EmulatedLimb.sync` hands it the robot's latest state;
+the thread writes each held joint's angle to its board in turn, at the pace the bus answers, through the line's
+noise (`edge.LINE_BER`). A write lost is the next round's; a whole round lost is no longer sporadic: the limb's
+drives off."""
 import math
 import threading
 import urllib.parse
+from concurrent.futures import ThreadPoolExecutor
 from contextlib import suppress
 
 from coaxial import Coaxial63100
@@ -17,6 +19,16 @@ from machine.body import drives
 from machine.senses import edge
 from machine.rig.modes import EMULATED
 from tools.emu.protocol_emulator import BODIES
+
+
+def mode_badge(rigs, shutdown):
+    """The BUSES box's modbus line: buses, emulated boards on Renode (`rigs`), SHUTDOWN past a round lost."""
+    return '%dx10M %d emu' % (len(edge.LIMBS), len(rigs)) + ' SHUTDOWN' * bool(shutdown)
+
+
+def badge(crc_err, write_lost, arm_refused):
+    """The BUSES box's refused counts: frames refused by CRC, writes timed out or refused, arm refused."""
+    return 'crc %d write %d arm %d' % (crc_err, write_lost, arm_refused)
 
 
 class EmulatedLimb:
@@ -63,10 +75,23 @@ class EmulatedLimb:
             self.rigs = []
             raise
 
+    #: The buses that would not start on Renode - (bus, why) -, run on the stand-in: a limb laid alone, none.
+    failed = ()
+
     @property
     def faults(self):
         """Total link refusals across arming and cyclic writes."""
         return self.arm_refused + self.write_lost
+
+    @property
+    def asked(self):
+        """The robot's boards asked of Renode: a limb laid alone, its own."""
+        return len(self.rigs)
+
+    @property
+    def on_renode(self):
+        """The limbs on Renode by the names `edge.LIMBS` gives them: this one."""
+        return frozenset((self.limb.replace(' ', '_'),))
 
     def sync(self, now):
         """The frame the page shows: its angles the drives' next."""
@@ -74,13 +99,10 @@ class EmulatedLimb:
         self._shown.set()
 
     def mode_badge(self):
-        """The BUSES box's modbus line: buses, emulated boards on Renode, SHUTDOWN past a round lost."""
-        return ('%dx10M %d emu' % (len(edge.LIMBS), len(self.rigs))
-                + ' SHUTDOWN' * bool(self.shutdown))
+        return mode_badge(self.rigs, self.shutdown)
 
     def badge(self, crc_err):
-        """The BUSES box's refused counts: frames refused by CRC, writes timed out or refused, arm refused."""
-        return 'crc %d write %d arm %d' % (crc_err, self.write_lost, self.arm_refused)
+        return badge(crc_err, self.write_lost, self.arm_refused)
 
     def closed_note(self):
         """The closing's line off its last step (`close`): its own words where it closed whole, where it
@@ -137,3 +159,135 @@ class EmulatedLimb:
             protocol_emulator.release(self.url)
             said(0.95, 'RENODE STOPPED')
             said(1.0, '%d Renode boards (%s) closed, Renode stopped' % (n, self.limb))
+
+
+#: The robot's buses on Renode in the order its page lays them (`granted`): the left arm's first - the one limb an
+#: EMU page laid on every host before -, then the legs', the right arm's and the axis'.
+ORDER = ('LA', 'LL', 'RL', 'RA', 'AX')
+
+
+def room(host=None):
+    """The physical cores free for Renode's boards now: as many as `placed.claim` takes, let go at once - a core a
+    board, as `tools.emu.probes.Cored` binds a limb's Renode."""
+    from machine.process import placed
+    held = []
+    try:
+        while True:
+            mask, got = placed.claim(host)
+            if not mask:
+                return len(held)
+            held.append(got)
+    finally:
+        for got in held:
+            placed.free(got)
+
+
+def granted(free, order=ORDER):
+    """The buses of `order` whose boards fit `free` cores, a core a board, in order: the first laid where none
+    does - a host short of cores ran it so before, its Renode on any processor -, the rest left to the stand-in."""
+    out, left = [], free
+    for bus in order:
+        boards = len(SIMULATED_BUSES[bus][1])
+        if out and boards > left:
+            break
+        out.append(bus)
+        left -= boards
+    return out
+
+
+class EmulatedBody:
+
+    """The robot's buses on Renode, as many as this host's free cores hold (`room`, `granted`), a limb each
+    (`EmulatedLimb`) laid side by side, a Renode each; the rest of its boards the stand-in's (SIL). What the page
+    asks of a limb asked of them all; `asked` its boards, `rigs` those on Renode."""
+
+    def __init__(self, port='emulator://', told=None, buses=None):
+        """The limbs of `buses` (`granted(room())` unless told) opened and armed side by side, each step `told`
+        (share, words) by its bus; one that would not start left to the stand-in (`failed`), all: raised."""
+        told = told or (lambda _share, _words: None)
+        self.asked = sum(len(nodes) for _limb, nodes in SIMULATED_BUSES.values())
+        buses = list(granted(room()) if buses is None else buses)
+        shares, lock = dict.fromkeys(buses, 0.0), threading.Lock()
+
+        def tell(bus):
+            def said(share, words):
+                with lock:
+                    shares[bus] = share
+                    told(sum(shares.values()) / len(shares), '%s %s' % (bus, words))
+            return said
+        told(0.0, 'STARTING %d RENODE: %s' % (len(buses), ' '.join(buses)))
+        with ThreadPoolExecutor(max_workers=max(1, len(buses))) as pool:
+            laid = [(bus, pool.submit(EmulatedLimb, port, bus, tell(bus))) for bus in buses]
+        self.limbs, failed = [], []
+        for bus, future in laid:
+            why = future.exception()
+            if why is None:
+                self.limbs.append(future.result())
+            else:
+                failed.append((bus, why))
+        self.failed = tuple(failed)
+        if not self.limbs:
+            raise failed[0][1]
+        self.rigs = [rig for limb in self.limbs for rig in limb.rigs]
+        self.boards, self.origin = len(self.rigs), self.limbs[0].origin
+        self.limb = ', '.join(limb.limb for limb in self.limbs)
+        self.unlinked = None
+
+    @property
+    def on_renode(self):
+        """The limbs on Renode by the names `edge.LIMBS` gives them."""
+        return frozenset(name for limb in self.limbs for name in limb.on_renode)
+
+    @property
+    def arm_refused(self):
+        return sum(limb.arm_refused for limb in self.limbs)
+
+    @property
+    def write_lost(self):
+        return sum(limb.write_lost for limb in self.limbs)
+
+    @property
+    def shutdown(self):
+        """The first limb's past a round lost, None while every limb holds."""
+        return next((limb.shutdown for limb in self.limbs if limb.shutdown), None)
+
+    @property
+    def faults(self):
+        """Total link refusals across arming and cyclic writes, every limb's."""
+        return self.arm_refused + self.write_lost
+
+    def sync(self, now):
+        """The frame the page shows, every limb's drives' next."""
+        for limb in self.limbs:
+            limb.sync(now)
+
+    def mode_badge(self):
+        return mode_badge(self.rigs, self.shutdown)
+
+    def badge(self, crc_err):
+        return badge(crc_err, self.write_lost, self.arm_refused)
+
+    def closed_note(self):
+        """The closing's line: every limb closed whole in one, else where the first stopped."""
+        torn = next((limb for limb in self.limbs if (limb.unlinked or (0.0,))[0] < 1.0), None)
+        if torn is not None:
+            return torn.closed_note()
+        return '%d Renode boards (%s) closed, %d Renode stopped' % (self.boards, self.limb, len(self.limbs))
+
+    def close(self, told=None):
+        """Every limb closed side by side (`EmulatedLimb.close`), each step `told` (share, words) by its limb's;
+        the last kept (`unlinked`)."""
+        shares, lock = dict.fromkeys(range(len(self.limbs)), 0.0), threading.Lock()
+
+        def tell(k):
+            def said(share, words):
+                with lock:
+                    shares[k] = share
+                    self.unlinked = (sum(shares.values()) / max(1, len(shares)), words)
+                    if told is not None:
+                        told(*self.unlinked)
+            return said
+        with ThreadPoolExecutor(max_workers=max(1, len(self.limbs))) as pool:
+            for future in [pool.submit(limb.close, tell(k)) for k, limb in enumerate(self.limbs)]:
+                future.result()
+        self.rigs = []
