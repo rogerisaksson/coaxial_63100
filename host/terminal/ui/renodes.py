@@ -1,31 +1,60 @@
 """The Renodes this terminal runs, counted for the band beside the lit EMU chip (`stage.modes`).
 
-    renodes.counted()     # the Renode processes under this terminal now, however deep
+    renodes.counted()     # the Renode processes under this terminal now, however deep; None till first counted
+    renodes.label()       # 'RENODE 4', a braille spinner for the count while it is not known
 """
 import threading
 import time
 
-#: How often the Renodes this terminal runs are counted, s: a count a second for the band, off the frame loop.
-RENODES_EVERY_S = 1.0
-#: [the count, its counting thread] (`counted`).
-_RENODES = [0, None]
+#: How often the Renodes this terminal runs are counted, s: the band's count a quarter of a second behind at most,
+#: read off the frame loop.
+RENODES_EVERY_S = 0.25
+#: [the count - None till counted -, its counting thread] (`counted`).
+_RENODES: list = [None, None]
+
+
+def _count(me):
+    """The Renode processes under process `me` now, or None where its children could not be listed: each child read
+    alone - one gone between the list and its name passed over, not the count. Given up whole on any one gone, the
+    count on the robot's page, whose processes come and go, stood at 0."""
+    import psutil
+    try:
+        children = me.children(recursive=True)
+    except psutil.Error:
+        return None
+    found = 0
+    for each in children:
+        try:
+            found += each.name().lower().startswith('renode')
+        except psutil.Error:
+            continue
+    return found
 
 
 def counted():
     """The Renode processes this terminal runs now, under it however deep - a board page's its own, a quad's under
-    its flight's process -, counted every RENODES_EVERY_S by a thread of its own: the process table read off the
-    frame loop."""
+    its flight's process -, None till first counted; counted every RENODES_EVERY_S by a thread of its own, the
+    process table read off the frame loop."""
     if _RENODES[1] is None:
         def count():
             import psutil
             me = psutil.Process()
             while threading.main_thread().is_alive():   # the terminal on its way out: the count with it
-                try:
-                    _RENODES[0] = sum(1 for each in me.children(recursive=True)
-                                      if each.name().lower().startswith('renode'))
-                except psutil.Error:
-                    pass
+                got = _count(me)
+                if got is not None:
+                    _RENODES[0] = got
                 time.sleep(RENODES_EVERY_S)
         _RENODES[1] = threading.Thread(target=count, name='renodes', daemon=True)
         _RENODES[1].start()
     return _RENODES[0]
+
+
+def label(now=None):
+    """'RENODE n', the Renodes under this terminal (`counted`) - a braille spinner for n while not yet known, never
+    a 0 it has not counted."""
+    found = counted()
+    if found is None:
+        from terminal.compiling import SPIN, SPIN_HZ
+        now = time.monotonic() if now is None else now
+        return 'RENODE %s' % SPIN[int(now * SPIN_HZ) % len(SPIN)]
+    return 'RENODE %d' % found

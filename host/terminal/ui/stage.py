@@ -41,7 +41,7 @@ from terminal.ui import bindings, crt_fx, crt_retro, phosphor, tty_out, tty_plan
 from terminal.ui.chrome import Chrome, Crt, clock, hud_pack
 from terminal.ui.laid import Laid
 from terminal.ui.marquee import Marquee, ansi_text
-from terminal.ui.renodes import counted
+from terminal.ui.renodes import label
 from terminal.ui.sto import chip as sto_chip
 from terminal.ui.taskbar import bar_of, column, footer, help_panel, rail
 from terminal.ui.theme import THEME
@@ -246,10 +246,10 @@ MODES = (('SIM', 'chip.sim'), ('EMU', 'chip.emu'), ('NAT', 'chip.nat'))
 def modes(lit):
     """SIM EMU NAT, `lit` in its chip's colours and the others the band's dim; None lights none. EMU lit, the
     Renodes this terminal runs now beside it (`terminal.ui.renodes`): RENODE 4 on the quad's page, 1 on a board's, 0 on the
-    front page - EMU told nothing of how many ran."""
+    front page, a braille spinner till counted - EMU told nothing of how many ran."""
     out = Text.assemble(*[(' %s ' % name, style if name == lit else 'bar.dim') for name, style in MODES])
     if lit == 'EMU':
-        out.append(' RENODE %d ' % counted(), style='chip.emu')
+        out.append(' %s ' % label(), style='chip.emu')
     return out
 
 

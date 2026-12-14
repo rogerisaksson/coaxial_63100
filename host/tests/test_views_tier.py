@@ -10,12 +10,22 @@ from tools.dev.focus import chosen
 from views_kit import Report
 
 
+def _counted():
+    """The band's Renode count known before a band is read (`terminal.ui.renodes`): a braille spinner till then."""
+    import time
+    from terminal.ui import renodes
+    until = time.monotonic() + 5.0
+    while renodes.counted() is None and time.monotonic() < until:
+        time.sleep(0.01)
+
+
 def test_the_tier_is_kept_and_stepped(report):
     """SIM, EMU and NAT (`terminal.tier`): the port each names and back, L's steps through them, a
     first run's SIM, the last run's kept, an unreadable keep SIM's; the front page's L moves the
     pages and the masthead lights where they run."""
     import tempfile
     from terminal import menu, menu_link, tier
+    _counted()
     was = tier.KEPT
     try:
         with tempfile.TemporaryDirectory() as home:
@@ -60,6 +70,7 @@ def test_the_tier_is_kept_and_stepped(report):
 def test_the_band_lights_the_tier(report):
     """A page's band (`terminal.ui.stage.chip`): LIVE and its sessions on a board, NAT lit before it; SIM EMU
     NAT with the page's own lit, none and STAND-IN on the stand-in; a Live passes the rest on."""
+    _counted()
     import types
     from coaxial.comm.session import Origin
     from terminal.ui import stage
