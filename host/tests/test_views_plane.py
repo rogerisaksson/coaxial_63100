@@ -1,5 +1,7 @@
-"""The tube's frames written from flat cell planes in C (`terminal.ui.tty_plane`, `tools.cores.raster_tty`) against
-the Python twin they stand in for (`chrome.graded`, `tty_out.encode_rows`)."""
+"""The tube's frames written from flat cell planes in C against the Python twin.
+
+Checks `terminal.ui.tty_plane` and `tools.cores.raster_tty` against `chrome.graded` and
+`tty_out.encode_rows`."""
 import sys
 
 from tools.dev.focus import chosen
@@ -319,8 +321,9 @@ def test_a_late_frame_names_what_loads_the_machine(report):
     from terminal.ui import frame_trace, stalls
     folder = tempfile.mkdtemp(prefix='stalls_')
     log, traced = os.path.join(folder, 'stalls.log'), os.path.join(folder, 'frames.txt')
-    # a spinning thread's process read busy: a tenth of a core at least, its core shared with a relay's other
-    # batons (0.44 in a Linux container's relay, 0.92 alone); it spins till both readings are taken - a runner's
+    # a spinning thread's process read busy, the machine at least so: a tenth of a core at least, its core shared with
+    # a relay's other batons (0.44 in a Linux container's relay, 0.92 alone; the machine's 0.5 on a runner, where
+    # it was asked past 0.5); it spins till both readings are taken - a runner's
     # took past a fixed 1.5 s and read it at rest
     done, SPUN = threading.Event(), 0.1
     spin = threading.Thread(target=lambda: [None for _ in iter(lambda: not done.is_set(), False)])
@@ -335,7 +338,7 @@ def test_a_late_frame_names_what_loads_the_machine(report):
         kept = json.loads(f.read())
     mine = [r for r in everyone if r[1] == os.getpid()]
     report.check("a late frame reports the threads busy and the heaviest processes, each one's load read",
-                 kept == line and line['kind'] == 'late' and line['by_ms'] == 52.0 and line['busy'] > 0.5
+                 kept == line and line['kind'] == 'late' and line['by_ms'] == 52.0 and line['busy'] >= SPUN
                  and 0 < len(line['top']) <= stalls.TOP and mine and mine[0][3] >= SPUN, (line['busy'], mine))
     was, threads = (stalls._LAST[0], stalls._ON[0]), threading.active_count()
     stalls._ON[0] = False
