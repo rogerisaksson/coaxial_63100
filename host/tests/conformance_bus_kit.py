@@ -8,6 +8,10 @@ import serial
 PORT, BAUD, SLAVE = 'COM4', 115200, 1
 T35 = 0.005          # generous inter-frame gap; spec minimum at this baud is 1.75 ms
 REPLY_TIMEOUT = 0.30
+#: A reply's end: the line quiet this long, s of the board's.
+QUIET_S = 0.02
+#: A board whose time stood still this long, wall s, answers no more (`Bus.raw`): an emulator stalled.
+STALL_S = 5.0
 
 
 def crc16(data: bytes) -> int:
@@ -53,6 +57,12 @@ class Bus:
                     raise
                 time.sleep(0.25)
         self.log = []
+        from coaxial.comm.hostclock import HostClock
+        #: The board's time - the PC's, or an emulated board's virtual seconds (`HostClock`), as the session's
+        #: transport keeps it: a reply waited for REPLY_TIMEOUT of the board's own. Waited on the wall's, an
+        #: emulated board on a runner slower than real time answered FC05 after the window and its reply was read
+        #: as FC03's head ("01 85 03 02 91 01 83 02 c0 f1, crc BAD").
+        self.clock = HostClock(getattr(self.s, 'virtual_seconds', None), getattr(self.s, 'time_scale_source', None))
 
     def _port(self):
         if self.s is None:
@@ -63,25 +73,31 @@ class Bus:
         self._port().close()
 
     def raw(self, frame: bytes, expect_reply=True):
-        """Send an exact frame. Returns the reply bytes, or b'' on silence."""
-        time.sleep(T35)
+        """Send an exact frame. Returns the reply bytes, or b'' on silence: the reply's window and its end's quiet,
+        and the gap before the frame, on the board's time (`clock`); a board whose time stands still STALL_S of
+        the wall's answers no more."""
+        self.clock.sleep(T35)
         self._port().reset_input_buffer()
         self._port().write(frame)
         self._port().flush()
         if not expect_reply:
-            time.sleep(0.05)
+            self.clock.sleep(0.05)
             return self._port().read(256)
         # read until the line goes quiet
-        deadline = time.time() + REPLY_TIMEOUT
-        buf = b''
-        while time.time() < deadline:
+        deadline = self.clock.perf() + REPLY_TIMEOUT
+        buf, moved, moved_at = b'', self.clock.perf(), time.monotonic()
+        while (now := self.clock.perf()) < deadline:
+            if now > moved:
+                moved, moved_at = now, time.monotonic()
+            elif time.monotonic() - moved_at >= STALL_S:
+                break
             chunk = self._port().read(1)
             if not chunk:
                 if buf:
                     break
                 continue
             buf += chunk
-            deadline = time.time() + 0.02       # quiet-time frame end
+            deadline = self.clock.perf() + QUIET_S       # quiet-time frame end
         return buf
 
     def request(self, pdu: bytes, slave=SLAVE, expect_reply=True):
