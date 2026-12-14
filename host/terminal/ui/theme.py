@@ -36,6 +36,12 @@ THEME = Theme({
     'node.sim.bar':   'bold yellow3 on color(23)',    # planned simulated node on the title band
     'node.nat.bar':   'bold #6ea0ff on color(23)',    # planned hardware node on the title band
     'node.cap.bar':   'color(30) on color(23)',       # unused host core slot on the title band
+    'node.emu.dim':   '#1f6f78',                      # EMU signal-path border and bus wire
+    'node.sim.dim':   '#8f7219',                      # SIM signal-path border and bus wire
+    'node.nat.dim':   '#3a5f9e',                      # NAT signal-path border and bus wire
+    'node.emu.pulse': 'bold color(51)',               # EMU bus packet pulse highlight
+    'node.sim.pulse': 'bold yellow1',                 # SIM bus packet pulse highlight
+    'node.nat.pulse': 'bold #a8c8ff',                 # NAT bus packet pulse highlight
     'chip.live':  'black on green3',
     'chip.sim':   'black on yellow3',
     'chip.emu':   'black on #3cafb9',

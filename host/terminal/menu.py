@@ -29,6 +29,7 @@ from rich.text import Text
 from terminal import compiling
 from terminal.compiling import SPIN, SPIN_HZ
 from terminal import loader
+from terminal import menu_diagram
 from terminal import menu_hover
 from terminal import menu_link
 from terminal import menu_nodes
@@ -132,9 +133,22 @@ def roster(picked, port=PORT, simulated=False, inner_w=80, inner_h=30):
         # list's height and the page scrolled.
         row.no_wrap, row.overflow = True, 'ellipsis'
         lines.append(row)
-        lines.append(Text(''))
-    if active_plan is not None and inner_h >= len(LISTED) * 2 + 4:
-        lines.extend(menu_nodes.allocation_lines(active_plan, inner_w, headline=LISTED[picked][1]))
+        if i + 1 < len(LISTED):
+            lines.append(Text(''))
+    extra = inner_h - len(lines)
+    if active_plan is not None and extra >= 4:
+        headline = LISTED[picked][1]
+        if extra >= 10:
+            lines.append(Text(''))
+        if extra >= 9:
+            lines.extend(menu_nodes.allocation_lines(active_plan, inner_w, headline=headline))
+            lines.extend(menu_diagram.diagram_lines(active_plan, inner_w, now=now))
+        elif extra >= 5:
+            lines.append(Text(''))
+            lines.extend(menu_nodes.allocation_lines(active_plan, inner_w, headline=headline))
+            lines.append(menu_diagram.compact_line(active_plan, inner_w, now=now))
+        else:
+            lines.extend(menu_nodes.allocation_lines(active_plan, inner_w, headline=headline))
     return Group(*lines)
 
 
@@ -194,7 +208,7 @@ def compose(port, picked, view, size=None, who=None, rate='', simulated=False):
                      box=box.ROUNDED,
                      title=Text(' MAIN TERMINAL ACCESS ', style='name'),
                      title_align='left', border_style='frame.hud',
-                     padding=(1, 1), expand=True),
+                     padding=(0, 1), expand=True),
                name='list'),
         Laid(column if shown else rail(), name='board', size=wide if shown else RAIL))
 
@@ -391,6 +405,7 @@ def main(argv=None, preload=None, warmup_tasks=None, on_warmed=None, retier=None
         if warmer is not None:
             warmer.cancel()
         worlds.let_go()
+        menu_nodes.invalidate_capacity()
         if retier is not None:
             retier(port)
         _link_up()

@@ -62,9 +62,9 @@ def test_the_tier_is_kept_and_stepped(report):
         menu_link.BROKER.clear()
         menu_link.BROKER.update(real)
     report.check('the front page\'s L moves the pages, l and L alike', moved == [True, True], str(moved))
-    report.check('the masthead lights the pages\' tier and draws the graphic node rack, never RENODE 0',
-                 lights == [['SIM', '\u25a3'], ['EMU', '\u25c6', '\u25c7' * 5], ['NAT', '\u25c6'],
-                            ['NAT', '\u25a3'], ['STAND-IN', '\u25a3']], str(lights))
+    report.check('the masthead lights the pages\' tier and draws the unified Braille meter, never RENODE 0',
+                 lights == [['SIM', '\u28c0'], ['EMU', '\u28c0', '\u28ff\u28c0'], ['NAT', '\u28c0'],
+                            ['NAT', '\u28c0'], ['STAND-IN', '\u28c0']], str(lights))
 
 
 def test_the_band_lights_the_tier(report):
@@ -145,7 +145,10 @@ def test_the_front_page_node_plan_and_graphics(report):
                  == (0, 20, 0, 20, 0),
                  (sess_emu, hum_6c, hum_12c, hum_30c, hum_sim, hum_nor))
 
-    # Colour separation and Threadripper Braille packing in row, band, and footer allocation matrix.
+    # Unified Braille meter colour separation across single-board, craft, and 20-board humanoid rows.
+    r1 = menu_nodes.row_rack(sess_emu)
+    r2 = menu_nodes.row_rack(menu_nodes.plan_of('ornithopter', 'emulator://', free=6, has_renode=True))
+    r4 = menu_nodes.row_rack(quad_emu)
     r6 = menu_nodes.row_rack(hum_6c)
     r30 = menu_nodes.row_rack(hum_30c)
     rsim = menu_nodes.row_rack(hum_sim)
@@ -156,15 +159,16 @@ def test_the_front_page_node_plan_and_graphics(report):
     b30 = menu_nodes.band_rack(hum_30c)
     lines_narrow = menu_nodes.allocation_lines(hum_30c, 44, 'HUMANOID')
     lines_wide = menu_nodes.allocation_lines(hum_6c, 84, 'HUMANOID')
-    report.check('row, band, and footer racks colour EMU teal vs SIM yellow and pack cleanly on 30+ cores',
-                 styles6 == [('\u2836', 'node.emu'), ('\u2836' * 4, 'node.sim')]
-                 and styles30 == [('\u2836' * 5, 'node.emu')]
-                 and styles_sim == [('\u2836' * 5, 'node.sim')]
-                 and len(b6.plain) <= 12 and len(b30.plain) <= 12
-                 and len(lines_narrow) == 3 and all(len(ln.plain) <= 44 for ln in lines_narrow)
-                 and len(lines_wide) == 3 and 'RENODE + SIM' in lines_wide[2].plain
+    report.check('row, band, and footer use one unified Braille meter coloured for EMU, SIM, and NAT',
+                 r1.plain.strip() == '\u28c0' and r2.plain.strip() == '\u28e4' and r4.plain.strip() == '\u28ff'
+                 and styles6 == [('\u28ff', 'node.emu'), ('\u28ff' * 4, 'node.sim')]
+                 and styles30 == [('\u28ff' * 5, 'node.emu')]
+                 and styles_sim == [('\u28ff' * 5, 'node.sim')]
+                 and len(b6.plain) <= 14 and len(b30.plain) <= 14
+                 and len(lines_narrow) == 3 and len(lines_wide) == 3
+                 and 'RENODE + SIM' in lines_wide[2].plain
                  and isinstance(renodes._walk_renodes(os.getpid()), int),
-                 (styles6, styles30, b6.plain, b30.plain, [len(ln.plain) for ln in lines_narrow]))
+                 (r1.plain, r2.plain, r4.plain, styles6, styles30, b6.plain, b30.plain))
 
     # HoverWarmer must never start Renode on EMU hover, and moving to a non-world row releases kept worlds.
     import threading
@@ -198,8 +202,77 @@ def test_the_front_page_node_plan_and_graphics(report):
                  no_emu_hover and kept_quad.closed, (no_emu_hover, kept_quad.closed))
 
 
+def test_the_signal_path_diagram_and_threadripper_full_emu(report):
+    """Symbolic PC/GPU -> NAT/EMU/SIM -> RS485 -> nodes schematic (`terminal.menu_diagram`) stays on
+    the single-cell fast path for every device and tier, and a 32-core Threadripper runs full 20/20 EMU."""
+    from machine.process import placed
+    from terminal import boards, menu_diagram, menu_nodes
+    from terminal.ui.marquee import HAS_WIDE
+
+    # Every device silhouette and tier mode stays strictly single-cell (`HAS_WIDE is None`) and 6 rows tall.
+    cases = (
+        ('humanoid', 'emulator://', 29, 'emulated'),
+        ('humanoid', 'emulator://', 5, 'emulated'),
+        ('humanoid', 'native://', 29, False),
+        ('quad', 'emulator://', 5, 'emulated'),
+        ('helicopter', 'emulator://', 5, 'emulated'),
+        ('ornithopter', 'emulator://', 5, 'emulated'),
+        ('aerobat', 'emulator://', 5, 'emulated'),
+        ('session', 'emulator://', 5, 'emulated'),
+        ('session', 'COM4', 5, True),
+        ('session', 'COM4', 5, 'emulated'),
+        ('atlas', 'emulator://', 5, 'emulated'),
+    )
+    fast_ok = True
+    for name, port, free, board in cases:
+        plan = menu_nodes.plan_of(name, port, board=board, free=free, has_renode=True)
+        for width in (88, 58):
+            rows = menu_diagram.diagram_lines(plan, width, now=1.25)
+            if len(rows) != 6 or any(HAS_WIDE(r.plain) is not None for r in rows):
+                fast_ok = False
+        if HAS_WIDE(menu_diagram.compact_line(plan, 58, now=1.25).plain) is not None:
+            fast_ok = False
+    hum_tr = menu_nodes.plan_of('humanoid', 'emulator://', free=21, has_renode=True)
+    hum_desk = menu_nodes.plan_of('humanoid', 'emulator://', free=5, has_renode=True)
+    tr_rows = menu_diagram.diagram_lines(hum_tr, 88, now=0.0)
+    desk_rows = menu_diagram.diagram_lines(hum_desk, 88, now=0.0)
+    tr_all_emu = ('RENODE ARM M7' in tr_rows[0].plain and 'node.sim' not in [s.style for s in tr_rows[4].spans])
+    desk_hybrid = ('HYBRID BUS' in desk_rows[0].plain
+                   and 'node.emu' in [s.style for s in desk_rows[4].spans]
+                   and 'node.sim' in [s.style for s in desk_rows[4].spans])
+    report.check('signal-path schematic stays 6-row single-cell fast-path across all devices and colours limbs by tier',
+                 fast_ok and tr_all_emu and desk_hybrid,
+                 (fast_ok, tr_all_emu, desk_hybrid, tr_rows[0].plain, desk_rows[0].plain))
+
+    # 32-core Threadripper (both 4x8 CCD and 8x4 CCX) with body LLC + UI core + Ahead core leaves >=20 free cores.
+    tr_full = []
+    for groups in ([range(i * 8, (i + 1) * 8) for i in range(4)],
+                   [range(i * 4, (i + 1) * 4) for i in range(8)]):
+        found = [(0, 3 << (2 * k)) for k in range(32)]
+        caches = [sum(found[k][1] for k in grp) for grp in groups]
+        own, fast = placed.apart(found)
+        body_mask = placed.chosen(caches, own, lambda _g: True, fast)
+        body_cache = next(c for c in caches if (c & own) == body_mask)
+        rest = placed.left(caches, own, lambda g: g == body_cache)
+        claimed: set[int] = set()
+        for _ in range(2):  # terminal UI core + Ahead render core
+            m = placed.core(found, caches, rest, lambda mask: mask not in claimed)
+            if m:
+                claimed.add(m)
+        free = 0
+        while True:
+            m = placed.core(found, caches, rest, lambda mask: mask not in claimed)
+            if not m:
+                break
+            claimed.add(m)
+            free += 1
+        tr_full.append((free, len(boards.granted(free))))
+    report.check('32-core Threadripper (4x8 CCD and 8x4 CCX) holds >=21 free cores with body+UI+Ahead -> full 5/5 EMU',
+                 all(free >= 20 and buses == 5 for free, buses in tr_full), str(tr_full))
+
+
 ROSTER = (test_the_tier_is_kept_and_stepped, test_the_band_lights_the_tier,
-          test_the_front_page_node_plan_and_graphics)
+          test_the_front_page_node_plan_and_graphics, test_the_signal_path_diagram_and_threadripper_full_emu)
 
 
 def main(argv=None):

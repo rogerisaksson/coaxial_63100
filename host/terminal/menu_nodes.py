@@ -1,38 +1,31 @@
-"""Front-page Renode vs simulated node plans and glowing LED rack graphics for the menu.
+"""Front-page Renode vs simulated node plans and unified Braille LED meters for the menu.
 
 Computes each page's board demand and host Renode core capacity without starting any emulator
-process, then renders colour-coded LED racks for menu rows, the title band, and the menu footer.
+process, then renders colour-coded Braille LED meters for menu rows, the title band, and the footer.
 """
 import importlib
-import time
 from typing import NamedTuple
 
 from rich.text import Text
 
-#: Seconds between host free-core probes (`capacity`), keeping menu frames free of file I/O.
-CAPACITY_EVERY_S: float = 2.0
-#: Fixed cell width of each menu entry's inline LED node rack (`row_rack`).
+#: Fixed cell width of each menu entry's inline Braille node meter (`row_rack`).
 ROW_CELLS: int = 5
-#: Nodes per visual group in the allocation matrix (matches one 4-board RS485 limb bus).
+#: Nodes packed per Braille meter cell (matches one 4-board RS485 limb bus).
 GROUP: int = 4
-#: Maximum combined slots drawn as individual pips in the title band before Braille quad packing.
-BAND_PIP_MAX: int = 10
 
-#: Semantic hardware glyphs (all ASCII escapes; colour carries the tier meaning via `theme.py`).
-EMU_GLYPH: str = '\u25c6'      # solid diamond: STM32H753 board on Renode (matches humanoid_column)
-SIM_GLYPH: str = '\u25a3'      # framed square chip: host-simulated (SIL / stand-in) board
-CAP_GLYPH: str = '\u25c7'      # hollow diamond: spare host Renode core slot
-NAT_GLYPH: str = '\u25c6'      # solid diamond (blue): physical board on serial port
-IDLE_GLYPH: str = '\u00b7'     # middle dot: no board needed (SYSTEM ATLAS)
-RULE_GLYPH: str = '\u2500'     # box-drawing hairline for the allocation header
-#: Symmetric 2x2 Braille quad clusters packing 1..4 LEDs into one terminal cell (one dot a node).
-QUAD_CELLS: tuple[str, ...] = ('', '\u2802', '\u2812', '\u2816', '\u2836')
+#: Unified 4-level Braille LED meter (1 horizontal dot-pair per node/core, full cell = 4-node bus).
+METER_CELLS: tuple[str, ...] = ('', '\u28c0', '\u28e4', '\u28f6', '\u28ff')
+#: Full 8-dot Braille block and single-pair dot used in legends, plus idle marker and hairline rule.
+METER_FULL: str = '\u28ff'
+METER_ONE: str = '\u28c0'
+IDLE_GLYPH: str = '-'
+RULE_GLYPH: str = '\u2500'
 
 #: Pages that need no MCU board at all.
 NO_BOARD_PAGES: frozenset[str] = frozenset(('', 'atlas', 'quit'))
 
-#: Cached `(timestamp, free_cores, has_renode)` from `capacity`.
-_CAP_CACHE: list[float] = [-CAPACITY_EVERY_S, 0.0, 0.0]
+#: Cached `(valid, free_cores, has_renode)` from `capacity`, refreshed only on invalidation.
+_CAP_CACHE: list[int] = [0, 0, 0]
 #: Cached `{craft_name: board_count}` read once from `terminal.loader.pages()`.
 _CRAFT_CACHE: dict[str, int] = {}
 #: Cached `((bus_name, board_count), ...)` for the robot's RS485 buses.
@@ -51,6 +44,7 @@ class Plan(NamedTuple):
     free: int
     has_renode: bool
     mode: str
+    buses: tuple[str, ...] = ()
 
 
 def _craft_boards() -> dict[str, int]:
@@ -78,15 +72,20 @@ def _robot_buses() -> tuple[tuple[str, int], ...]:
     return tuple(_ROBOT_CACHE)
 
 
+def invalidate_capacity() -> None:
+    """Clear the cached host capacity so the next menu frame re-probes free cores."""
+    _CAP_CACHE[0] = 0
+
+
 def capacity(now: float | None = None) -> tuple[int, bool]:
-    """`(free_cores, has_renode)` for this host, cached for `CAPACITY_EVERY_S` seconds."""
-    at = time.monotonic() if now is None else now
-    if at - _CAP_CACHE[0] >= CAPACITY_EVERY_S:
+    """`(free_cores, has_renode)` for this host, probed once and reused until invalidated."""
+    _ = now
+    if not _CAP_CACHE[0]:
         from tools.emu import probes
         free = max(0, int(probes.free_cores()))
         has_renode = probes.find_renode() is not None
-        _CAP_CACHE[0], _CAP_CACHE[1], _CAP_CACHE[2] = at, float(free), 1.0 if has_renode else 0.0
-    return int(_CAP_CACHE[1]), bool(_CAP_CACHE[2])
+        _CAP_CACHE[0], _CAP_CACHE[1], _CAP_CACHE[2] = 1, free, 1 if has_renode else 0
+    return _CAP_CACHE[1], bool(_CAP_CACHE[2])
 
 
 def boards_of(name: str | None) -> int:
@@ -124,9 +123,9 @@ def plan_of(name: str | None, port: str | None, simulated: bool = False, *,
         if key == 'humanoid':
             from terminal import boards
             bus_sizes = dict(_robot_buses())
-            chosen = boards.granted(free)
+            chosen = tuple(boards.granted(free))
             emu = min(total, sum(bus_sizes[b] for b in chosen))
-            return Plan(key, total, emu, total - emu, 0, len(chosen), free, has_renode, mode)
+            return Plan(key, total, emu, total - emu, 0, len(chosen), free, has_renode, mode, chosen)
         crafts = _craft_boards()
         if key in crafts:
             from tools.emu import probes
@@ -138,110 +137,74 @@ def plan_of(name: str | None, port: str | None, simulated: bool = False, *,
     return Plan(key, total, 0, total, 0, 0, free, has_renode, mode)
 
 
-def _quads(count: int) -> str:
-    """Pack `count` LEDs into 2x2 Braille quad cells (four dots per cell, remainder in one cell)."""
+def meter(count: int) -> str:
+    """Pack `count` nodes or cores into unified Braille LED meter cells (4 per full cell)."""
     if count <= 0:
         return ''
-    full, rem = divmod(count, 4)
-    return (QUAD_CELLS[4] * full) + QUAD_CELLS[rem]
+    full, rem = divmod(count, GROUP)
+    return (METER_CELLS[GROUP] * full) + METER_CELLS[rem]
 
 
-def _grouped_runs(runs: list[tuple[str, str, int]], group: int = GROUP,
-                  space_style: str = '') -> Text:
-    """Render `(glyph, style, count)` runs as individual glyphs with a space every `group` slots."""
-    out = Text(no_wrap=True)
-    pos = 0
-    for glyph, style, count in runs:
-        for _ in range(count):
-            if pos and pos % group == 0:
-                out.append(' ', style=space_style)
-            out.append(glyph, style=style)
-            pos += 1
-    return out
-
-
-def _quad_runs(runs: list[tuple[str, int]], space_style: str = '') -> Text:
-    """Render `(style, count)` runs as packed 4-LED Braille quads separated between distinct buckets."""
+def meter_runs(runs: list[tuple[str, int]], space_style: str = '', gap: bool = True) -> Text:
+    """Render `(style, count)` runs in the unified Braille meter, optionally spaced between buckets."""
     out = Text(no_wrap=True)
     for style, count in runs:
         if count <= 0:
             continue
-        if out.plain:
+        if gap and out.plain:
             out.append(' ', style=space_style)
-        out.append(_quads(count), style=style)
+        out.append(meter(count), style=style)
     return out
 
 
 def row_rack(plan: Plan, picked: bool = False) -> Text:
-    """Fixed `ROW_CELLS`-wide inline LED rack for one menu row: EMU teal, SIM yellow, NAT blue."""
+    """Fixed `ROW_CELLS`-wide unified Braille LED meter for one menu row: EMU cyan, SIM amber, NAT blue."""
     sfx = '.pick' if picked else ''
     pad_style = 'menu.pick' if picked else ''
     out = Text(no_wrap=True)
     if plan.total == 0:
         out.append(' ' * ROW_CELLS, style=pad_style)
         return out
-    if plan.total <= 4:
-        if plan.emu:
-            out.append(EMU_GLYPH * plan.emu, style='node.emu' + sfx)
-        if plan.nat:
-            out.append(NAT_GLYPH * plan.nat, style='node.nat' + sfx)
-        if plan.sim:
-            out.append(SIM_GLYPH * plan.sim, style='node.sim' + sfx)
-    else:
-        if plan.emu:
-            out.append(_quads(plan.emu), style='node.emu' + sfx)
-        if plan.nat:
-            out.append(_quads(plan.nat), style='node.nat' + sfx)
-        if plan.sim:
-            out.append(_quads(plan.sim), style='node.sim' + sfx)
+    if plan.emu:
+        out.append(meter(plan.emu), style='node.emu' + sfx)
+    if plan.nat:
+        out.append(meter(plan.nat), style='node.nat' + sfx)
+    if plan.sim:
+        out.append(meter(plan.sim), style='node.sim' + sfx)
     left = ROW_CELLS - len(out.plain)
     if left > 0:
         out.append(' ' * left, style=pad_style)
+    elif left < 0:
+        out.truncate(ROW_CELLS)
     return out
 
 
 def band_rack(plan: Plan) -> Text:
-    """Compact colour-coded node and host-capacity graphic for the front page's title band."""
+    """Compact unified Braille meter of planned nodes and host capacity for the title band."""
     out = Text(no_wrap=True)
     if plan.mode == 'EMU':
         if not plan.has_renode or plan.free <= 0:
             if not plan.sim:
                 return out
             out.append(' ', style='bar.dim')
-            glyphs = SIM_GLYPH * plan.sim if plan.sim <= 8 else _quads(plan.sim)
-            out.append(glyphs, style='node.sim.bar')
+            out.append(meter(plan.sim), style='node.sim.bar')
             out.append(' ', style='bar.dim')
             return out
         used = min(plan.emu, plan.free)
         idle = max(0, plan.free - used)
         out.append(' ', style='bar.dim')
-        if plan.free + plan.sim <= BAND_PIP_MAX:
-            if used:
-                out.append(EMU_GLYPH * used, style='node.emu.bar')
-            if idle:
-                out.append(CAP_GLYPH * idle, style='node.cap.bar')
-            if plan.sim:
-                out.append(' ', style='bar.dim')
-                out.append(SIM_GLYPH * plan.sim, style='node.sim.bar')
-        else:
-            if used:
-                out.append(_quads(used), style='node.emu.bar')
-            if idle:
-                out.append(_quads(idle), style='node.cap.bar')
-            if plan.sim:
-                out.append(' ', style='bar.dim')
-                out.append(_quads(plan.sim), style='node.sim.bar')
+        out.append_text(meter_runs([('node.emu.bar', used), ('node.cap.bar', idle),
+                                    ('node.sim.bar', plan.sim)], space_style='bar.dim', gap=True))
         out.append(' ', style='bar.dim')
         return out
     if plan.mode == 'NAT' and plan.nat:
         out.append(' ', style='bar.dim')
-        out.append(NAT_GLYPH * plan.nat, style='node.nat.bar')
+        out.append(meter(plan.nat), style='node.nat.bar')
         out.append(' ', style='bar.dim')
         return out
     if plan.sim:
         out.append(' ', style='bar.dim')
-        glyphs = SIM_GLYPH * plan.sim if plan.sim <= 8 else _quads(plan.sim)
-        out.append(glyphs, style='node.sim.bar')
+        out.append(meter(plan.sim), style='node.sim.bar')
         out.append(' ', style='bar.dim')
     return out
 
@@ -261,71 +224,63 @@ def _status_tag(plan: Plan) -> tuple[str, str]:
     return 'SIM', 'node.sim'
 
 
-def _grouped_width(slots: int) -> int:
-    """Display cells needed by `slots` individual glyphs grouped in `GROUP`s."""
-    return 0 if slots <= 0 else slots + (slots - 1) // GROUP
-
-
 def allocation_lines(plan: Plan, width: int, headline: str = '') -> list[Text]:
-    """Three-line host capacity and selected-page node matrix for the bottom of the menu panel."""
+    """Three-line host capacity and selected-page unified Braille node matrix for the menu footer."""
     room = max(24, int(width))
-    # Line 1: hairline separator with colour-coded hardware key.
+    # Line 1: hairline separator with unified Braille tier colour key.
     hdr = Text(no_wrap=True, overflow='ellipsis')
     hdr.append('   ' + RULE_GLYPH * 2 + ' NODE MATRIX ' + RULE_GLYPH * 2 + ' ', style='frame.hud')
-    hdr.append(EMU_GLYPH, style='node.emu')
+    hdr.append(METER_FULL, style='node.emu')
     hdr.append(' EMU  ', style='label')
-    hdr.append(SIM_GLYPH, style='node.sim')
+    hdr.append(METER_FULL, style='node.sim')
     hdr.append(' SIM  ', style='label')
-    hdr.append(CAP_GLYPH, style='node.cap')
+    hdr.append(METER_FULL, style='node.nat')
+    hdr.append(' NAT  ', style='label')
+    hdr.append(METER_ONE, style='node.cap')
     hdr.append(' CAP ', style='label')
     tail = max(0, room - len(hdr.plain) - 1)
     if tail:
         hdr.append(RULE_GLYPH * tail, style='frame.hud')
 
-    # Label column + right status column leave `bar_room` cells for the aligned node bars.
-    lbl_w = 10
+    # Label column + right status column leave `bar_room` cells for the aligned Braille meters.
+    lbl_w = 11
     status_txt, status_sty = _status_tag(plan)
-    cap_tag = ('EMU CAP' if plan.mode == 'EMU' and plan.has_renode
-               else 'NO RENODE' if plan.mode == 'EMU'
-               else plan.mode + ' TIER')
+    if plan.mode == 'EMU':
+        cap_tag = 'EMU CAP' if plan.has_renode else 'NO RENODE'
+        cap_sty = 'node.emu' if plan.has_renode else 'node.sim'
+    elif plan.mode == 'NAT':
+        cap_tag = 'NAT TIER'
+        cap_sty = 'node.nat'
+    else:
+        cap_tag = plan.mode + ' TIER'
+        cap_sty = 'node.sim'
     tag_w = max(len(status_txt), len(cap_tag)) + 2
     bar_room = max(8, room - 3 - lbl_w - 2 - tag_w)
-    use_quads = (_grouped_width(plan.free) > bar_room or _grouped_width(plan.total) > bar_room)
 
-    # Line 2: Host Renode core capacity bar (lit cores claimed by EMU + spare capacity sockets).
+    # Line 2: Host Renode core capacity in the unified Braille meter.
     cap_row = Text(no_wrap=True, overflow='ellipsis')
     cap_row.append('   ' + 'HOST CAP'.ljust(lbl_w) + '  ', style='label')
     if plan.mode == 'EMU' and plan.has_renode and plan.free > 0:
         used = min(plan.emu, plan.free)
         idle = max(0, plan.free - used)
-        if use_quads:
-            bar = _quad_runs([('node.emu', used), ('node.cap', idle)])
-        else:
-            bar = _grouped_runs([(EMU_GLYPH, 'node.emu', used), (CAP_GLYPH, 'node.cap', idle)])
+        bar = meter_runs([('node.emu', used), ('node.cap', idle)], gap=True)
     elif plan.free > 0:
-        if use_quads:
-            bar = _quad_runs([('node.cap', plan.free)])
-        else:
-            bar = _grouped_runs([(CAP_GLYPH, 'node.cap', plan.free)])
+        bar = meter_runs([('node.cap', plan.free)], gap=False)
     else:
         bar = Text(IDLE_GLYPH, style='label')
     cap_row.append_text(bar)
     gap = max(2, bar_room - len(bar.plain) + 2)
     cap_row.append(' ' * gap)
-    cap_row.append(cap_tag, style='node.emu' if plan.mode == 'EMU' and plan.has_renode else 'label')
+    cap_row.append(cap_tag, style=cap_sty)
 
-    # Line 3: Selected page's full board/node array aligned vertically under HOST CAP.
+    # Line 3: Selected page's board array in the exact same Braille meter scale.
     short = (headline or plan.name or 'PAGE').split()[0][:lbl_w].upper()
     page_row = Text(no_wrap=True, overflow='ellipsis')
     page_row.append('   ' + short.ljust(lbl_w) + '  ', style='name')
     if plan.total == 0:
         pbar = Text(IDLE_GLYPH, style='label')
-    elif use_quads:
-        pbar = _quad_runs([('node.emu', plan.emu), ('node.nat', plan.nat), ('node.sim', plan.sim)])
     else:
-        pbar = _grouped_runs([(EMU_GLYPH, 'node.emu', plan.emu),
-                              (NAT_GLYPH, 'node.nat', plan.nat),
-                              (SIM_GLYPH, 'node.sim', plan.sim)])
+        pbar = meter_runs([('node.emu', plan.emu), ('node.nat', plan.nat), ('node.sim', plan.sim)], gap=True)
     page_row.append_text(pbar)
     pgap = max(2, bar_room - len(pbar.plain) + 2)
     page_row.append(' ' * pgap)

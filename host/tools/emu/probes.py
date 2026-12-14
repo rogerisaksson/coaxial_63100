@@ -5,6 +5,7 @@ this process's life and bound to cores of its own (`Cored`).
 """
 import contextlib
 import ctypes
+import functools
 import glob
 import itertools
 import os
@@ -105,10 +106,12 @@ class Cored:
         else:
             for _mask, held in claims:
                 placed.free(held)
-        # Short of cores of its own, any but the system's (processor 0's, its interrupts'): the operating
-        # system keeps a core whatever the emulation asks.
-        placed.bind(pid, sum(mask for mask, _held in claims) if self.holds
-                    else sum(core for core in cores if not core & 1) or sum(cores))
+        # Short of cores of its own in this processor group, leave unbound when other Windows processor groups
+        # hold idle physical cores so Windows schedules across groups; otherwise bind off processor 0.
+        if self.holds:
+            placed.bind(pid, sum(mask for mask, _held in claims))
+        elif _other_group_cores() == 0:
+            placed.bind(pid, sum(core for core in cores if not core & 1) or sum(cores))
         self.booking = os.path.join(ledger or focus.LEDGER, '%d-renode-%d' % (os.getpid(), port))
         # Laid whole (`booked`), outside the ledger's lock: every relay's batons hold it in turn, and a page's
         # emulator would wait seconds behind them.
@@ -127,17 +130,52 @@ class Cored:
             self.booking = None
 
 
+class _ProcNum(ctypes.Structure):
+    """Windows PROCESSOR_NUMBER struct (`group`, `number`, `reserved`)."""
+    _fields_ = [('group', ctypes.c_ushort), ('number', ctypes.c_ubyte), ('reserved', ctypes.c_ubyte)]
+
+
+@functools.cache
+def _other_group_cores():
+    """Physical cores in Windows processor groups other than this thread's own; 0 on single-group or non-Windows hosts."""
+    if os.name != 'nt':
+        return 0
+    import struct
+    from ctypes import wintypes
+    relation_core = 0
+    kernel = ctypes.WinDLL('kernel32', use_last_error=True)
+    size, here = wintypes.DWORD(0), _ProcNum()
+    try:
+        kernel.GetLogicalProcessorInformationEx(relation_core, None, ctypes.byref(size))
+        raw = ctypes.create_string_buffer(size.value)
+        if not size.value or not kernel.GetLogicalProcessorInformationEx(relation_core, raw, ctypes.byref(size)):
+            return 0
+        kernel.GetCurrentProcessorNumberEx(ctypes.byref(here))
+    except AttributeError:
+        return 0
+    extra, at = 0, 0
+    while at < size.value:
+        relation, length = struct.unpack_from('<II', raw, at)
+        if relation == relation_core and struct.unpack_from('<H', raw, at + 40)[0] != here.group:
+            extra += 1
+        at += length
+    return extra
+
+
 def free_cores(host=None):
     """The physical cores free for Renode's boards now - a core a board, as `Cored` binds them -: as many as
-    `placed.claim` takes, let go at once. None of them the system's (processor 0's, `placed.apart`) nor a loop's
-    cache group: the operating system and the pages keep theirs."""
+    `placed.claim` takes, let go at once, plus physical cores in other Windows processor groups where present.
+    None of them the system's (processor 0's, `placed.apart`) nor a loop's cache group."""
     from machine.process import placed
     held = []
     try:
         while True:
             mask, got = placed.claim(host)
             if not mask:
-                return len(held)
+                other = (_other_group_cores()
+                         if host is None and os.environ.get(placed.FLOAT, '0') == '0' and not placed.told()
+                         else 0)
+                return len(held) + other
             held.append(got)
     finally:
         for got in held:

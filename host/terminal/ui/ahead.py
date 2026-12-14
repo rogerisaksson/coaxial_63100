@@ -78,7 +78,7 @@ def serve(asks, drawn, module, function, lay=False):
     os.close(null)
     with open(os.devnull, 'w', encoding='utf-8') as sink:
         sys.stdout = sys.stderr = sink
-        placed.placed(cache=True)
+        placed.placed()
         held = {}
         try:
             from coaxial.graphics import card

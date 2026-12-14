@@ -83,6 +83,8 @@ class HoverWarmer:
             worlds.let_go_except(name if name in WORLDS else None)
             if name in WORLDS and not self._stop.is_set() and self._gen == gen:
                 WORLDS[name](name, self._args)
+            from terminal import menu_nodes
+            menu_nodes.invalidate_capacity()
 
 
 def asking(sub, entries, sub_map):
