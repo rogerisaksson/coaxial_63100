@@ -16,7 +16,7 @@ robot's skin alone it turned 1.6-4.2 cm off and touched -, and its walk back fro
 the dock, its arms' swing with it, leaves them the robot's skin: a hand met the loft beside the chair; no
 distance of its own: staged a stride past the robot's back's end (0.52 m), it settled 0.3-1.2 m out and
 backed 0.3-1.3 m. Turned, the robot backs the few cm left onto the dock. The robot's stage out to its turn's
-carry, a cell and its stop's spread: where it stops nearest, its aim less that spread, its turn ends it a cell
+carry and spread, a cell and its stop's spread: where it stops nearest, its aim less that spread, its turn ends it a cell
 off the dock - out to its carry and a cell alone, its walk's stop spread 0.06 -> 0.13 m (1.16 m/s) left the
 chair and the bed no stage, 1.8-2.6 cm short 0.47 m out. The faces the robot's stunt's patch docks the robot
 at first (`furniture.first`: a bed's ends, its sides only where no end is the robot's own to reach), the
@@ -202,9 +202,9 @@ def docked(at, things, floor, sc, box, standoff):
     cells = route.blocked(things, floor)
     far = walked(at, cells)
     s_dock = poise.HALF_M + standoff
-    carried = max(footprint.carry(180.0, w)[0] for w in (1.0, -1.0))
+    carried = max(footprint.carry(180.0, w)[0] + footprint.spread(180.0, w) for w in (1.0, -1.0))
     outs = np.array([run_in] if run_in is not None
-                    else s_dock + np.arange(0.0, carried + voxels.CELL_M + se2.STOP_SPREAD_M, 0.25 * voxels.CELL_M))
+                    else s_dock + np.arange(0.0, max(0.0, carried) + voxels.CELL_M + se2.STOP_SPREAD_M, 0.25 * voxels.CELL_M))
     c_fp, _ax_fp, h_fp = affordance.footprint(box)
     pad_m = math.hypot(float(h_fp[0]), float(h_fp[1])) + float(outs.max()) + 2.0 * voxels.CELL_M
     i0, j0 = route._cell(float(c_fp[0]) - pad_m, float(c_fp[1]) - pad_m)

@@ -27,7 +27,7 @@ from machine.body import gait
 from machine.senses import borne
 from machine.law import latent, poise, rocker, stride, swing, treads, vault
 from machine.law.posed import posed
-from machine.law.modal import ANKLE_H, AXIAL, AXIAL_M, BEGUN, BEND, BORNE, CELL, CLEAR_M, COM, COM_ACC, DRIVE, DT, DUCKING, EDGE, FLOOR, G, GOING, GRIP, GROUND, HANDS, DIP, AIM, MEET, STRODE, HEELED, HIP, HIPS_BY, HOT, KNEE, LATERAL, LEAD, LET_GO, LIFT, LOAD, LOWEST, MAP_ALONG, MAP_AT, MAP_N, MAP_RISE, MAP_WAY, MASS, NEED, OUTSIDE, PITCH, PLANTED, PITCH_RAD, PREFOLD, PROP, RAISE, REACH0, REST_AT, REST_ON, RESTS, ROCK, ROT, SAGITTAL, SETTLE, SOLE, SOLE_ACC, SPLIT, STANCE, STRIDES, SWINGS, TILT, TILT_RATE, TIPPED, UNIT, VCOM, VHEAD, VSOLE, W0, WEIGHT, WIDTH, reading, shortened, under
+from machine.law.modal import ANKLE_H, AXIAL, AXIAL_M, BEGUN, BEND, BORNE, CELL, CLEAR_M, COM, COM_ACC, DRIVE, DT, DUCKING, EDGE, FLOOR, FOOTPRINT, G, GOING, GRIP, GROUND, HANDS, DIP, AIM, MEET, STRODE, HEELED, HIP, HIPS_BY, HOT, KNEE, LATERAL, LEAD, LET_GO, LIFT, LOAD, LOWEST, MAP_ALONG, MAP_AT, MAP_N, MAP_RISE, MAP_WAY, MASS, NEED, OUTSIDE, PITCH, PLANTED, PITCH_RAD, PREFOLD, PROP, RAISE, REACH0, REST_AT, REST_ON, RESTS, ROCK, ROT, SAGITTAL, SETTLE, SOLE, SOLE_ACC, SPLIT, STANCE, STRIDES, SWINGS, TILT, TILT_RATE, TIPPED, UNIT, VCOM, VHEAD, VSOLE, W0, WEIGHT, WIDTH, reading, shortened, under
 from machine.law.poise import HALF_M, TINY
 from machine.law.stride import ALONG, LEFT, LIMBS, UP
 from machine.law.swing import BETWEEN, FREE_BY, HOT3
@@ -86,7 +86,7 @@ def ask(out, y, fr, a):
         sway[DRIVE], psi[DRIVE], sway[LATERAL], psi[LATERAL], turns,
         a[SWINGS], a[NEED], a[LEAD], a[SPLIT], begun, stood, phi_w, thrown, lat0)
     a[SWINGS], a[SPLIT] = off, stride.split(a[SPLIT], out[latent.HELD], turns, fr[DT], stride.first(a[NEED], still, out[latent.RATE], a[SWINGS], stood, sway[DRIVE], out[latent.ASKED][DRIVE], lat0, beyond, y[LOAD], phi, phi_w))
-    kp, kd, swung = out[latent.KS] / fr[MASS], out[latent.DS] / fr[MASS], swung / (1.0 - begun)
+    driven, swung, kp, kd = _springs(out, fr[MASS], sway, om, swung, begun)
     # a swing goes ahead of its rhythm as far as lands it before the robot's capture point is a reach across past the
     # soles that stood, its own side of them - along the way too while its rhythm is still, no stride pacing its steps:
     # landed from the run's held leap its capture point ran on at 1.6 m/s, a swing at the still rhythm's pace took
@@ -127,8 +127,7 @@ def ask(out, y, fr, a):
     up = up + thrown * short_h / CLEAR_M
     stance, zmp = poise.stands(poise.ignited(c[:2] + both[:2] / (om * om), xi, flat, om, (sweep, phi, phi_w, turns, stepping), stood, was, a[NEED], stride.ignites(sway[DRIVE], out[latent.ASKED][DRIVE], lat0)), xi, low, high, om, out[latent.HELD], up, swaying,
                                (sweep, off, flying, 1.0 * (tilt - rocker.pitched(fr[GROUND]) >= stride.HEEL_RAD)),
-                               (y[LOAD], y[LOWEST] - floors, y[LOWEST] - fr[FLOOR], y[VCOM][1], y[PROP] * fr[WEIGHT]), stood, prop,
-                               poise.clip(np.abs(sway[DRIVE]) / stride.STIRS, 0.0, 1.0))
+                               (y[LOAD], y[LOWEST] - floors, y[LOWEST] - fr[FLOOR], y[VCOM][1], y[PROP] * fr[WEIGHT]), stood, prop, driven)
     stance = stance * (1.0 - a[LET_GO])
     grounded, aloft, upright = np.maximum(stance.max(), propped), 1.0 - stance, stance.max() * (1.0 - propped)
     flew = swing.flew(thrown, grounded, v, y[LOWEST] - floors, shod)
@@ -184,6 +183,14 @@ def ask(out, y, fr, a):
     a[STANCE], a[COM_ACC], a[STRIDES], a[BORNE], a[BEGUN], a[DIP], a[STRODE] = stance, com @ rot, stepping, propped, stride.begins(begun, was, stood, stance, on, off, phi, phi_w, thrown), reach_h - (hips[:, UP] - floors), strides[:, 0]
     posed(out, y, fr, a, (z, ref, rate, acc, kp, kd), (turn, spun), up, aloft * (1.0 - limbs), still)
     return a
+
+
+def _springs(out, mass, sway, om, swung, begun):
+    """Drive share, freed swing pace, and mode springs per unit mass with held stride unheld."""
+    driven = poise.clip(np.abs(sway[DRIVE]) / stride.STIRS, 0.0, 1.0)
+    unheld = 1.0 * (out[latent.HELD] >= FOOTPRINT) * driven * HOT[SAGITTAL]
+    kp, kd = out[latent.KS] / mass, out[latent.DS] / mass
+    return driven, swung / (1.0 - begun), kp * (1.0 - unheld), np.maximum(kd, unheld * om)
 
 
 def _resting(fr, rot, xi, turns, going, cruise, across):

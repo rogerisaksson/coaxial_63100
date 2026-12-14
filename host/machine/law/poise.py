@@ -71,21 +71,20 @@ def into(zmp, xi, lo, hi, om, share):
 
 
 def ignited(zmp, xi, flat, om, beat, stood, was, need, own):
-    """`zmp` (along, across), its part across put where it brings the robot's capture point `xi`, by the time a
-    standing sole's skipped window ends (`stride.beat`: in it unbegun past EARLY, no step needed - the other's swing
-    comes then), inside that sole toward the other by their width over e^(omega T) + 1, T a swing's: where a swing
-    begins on its orbit. `flat` the soles, `beat` the stride's (sweep, place in its rhythm, a swing's half, its rate,
-    how far it strides), `own` how far the rhythm ignites on its spot (`stride.ignites`). Left as its springs asked
-    it, a spin's first sole lifted with the robot's capture point 1.6 cm toward it - the rhythm's sway asks the centre
-    that way first -, the robot fell to it at 0.4 m/s through the swing, landed it 14 cm wide and its turn of 90 deg
-    carried it 0.26 to 0.53 m."""
+    """`zmp` (along, across) put where it brings the robot's capture point `xi`, by the time a standing sole's
+    skipped window ends (`stride.beat`: in it unbegun past EARLY, no step needed - the other's swing comes then),
+    up to that sole along where it stands ahead of `xi` and inside it toward the other across by their width over
+    e^(omega T) + 1, T a swing's: where a swing begins on its orbit. `flat` the soles, `beat` the stride's (sweep,
+    place in its rhythm, a swing's half, its rate, how far it strides), `own` how far the rhythm ignites on its spot
+    (`stride.ignites`). Left as the robot's springs asked, a spin's first sole lifted with the capture point 1.6 cm
+    toward it across - or 5.5 cm behind a standing sole stopped ahead - and a turn carried the robot 0.18 to 0.53 m."""
     sweep, phi, phi_w, turns, stepping = beat
     held = own * stepping * (phi > phi_w - np.pi) * (phi < phi_w) * (stood > 0.5) * (was <= 0.5) * (need <= TINY) * (sweep > EARLY)
     spin = np.maximum(turns, TINY)
     grown, orbit = libm.exp(om * (phi_w - phi) / spin), libm.exp(om * 2.0 * phi_w / spin)
-    target = flat[:, 1] + (flat[::-1, 1] - flat[:, 1]) / (orbit + 1.0)
-    placed = xi[1] + (xi[1] - target) / np.maximum(grown - 1.0, TINY)
-    return zmp + (1.0 - ON) * (held @ (placed - zmp[1]))
+    target = ON * np.maximum(xi[0], flat[:, 0])[:, None] + (1.0 - ON) * (flat + (flat[::-1] - flat) / (orbit + 1.0))
+    placed = xi + (xi - target) / np.maximum(grown - 1.0, TINY)[:, None]
+    return zmp + held @ (placed - zmp)
 
 
 def _standing(meant, loads, over, rising, borne):

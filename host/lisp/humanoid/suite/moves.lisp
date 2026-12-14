@@ -246,7 +246,7 @@
         square (:hip-roll [:rate 0.0 square-rate] :hip-yaw [:rate 0.0 square-rate] :ankle-roll [:rate 0.0 square-rate]
                 :spine-roll [:rate 0.0 square-rate] :waist [:rate 0.0 square-rate] :spine [:rate 0.0 square-rate])
         even (:hip [:even 0.0 even-rate] :knee [:rate fold even-rate] :ankle [:even 0.0 even-rate])
-        sat (:shoulder [:rate :seat brace-rate] :elbow [:rate locked air-rate])
+        sat (:shoulder [:rate :seat brace-rate] :elbow [:rate locked brace-rate])
         lift (:hip [:start 0.0 lift-rate] :knee [:start 0.0 air-rate])]
     (:constants (:fold fold :folded folded :down down :leant leant :locked locked :trunk trunk :gain gain
                  :hip-lo hip-lo :hip-hi hip-hi :bear bear :skim skim :ask ask :tol tol
