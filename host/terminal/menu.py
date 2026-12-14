@@ -86,12 +86,8 @@ def spun(at, now):
     """Entry `at`'s spinner at `now` (time.monotonic)."""
     return SPIN[(int(now * SPIN_HZ) + at) % len(SPIN)]
 
-#: Page names that open a new visual section in the front-page access directory.
-_SECTION_BREAKS = frozenset(('humanoid', 'chat'))
-
-
 def _roster_rows(picked, port=PORT, simulated=False, now=None):
-    """Build the compact sectioned menu rows (`list[Text]`) and the active page's `Plan`."""
+    """Build the classic left-aligned menu rows (`list[Text]`) and the active page's `Plan`."""
     lines, wide = [Text('')], max(18, *(len(name) + 1 for _key, name, _what in LISTED))
     now = time.monotonic() if now is None else now
     if _PICK_STATE['at'] == -1:
@@ -107,8 +103,6 @@ def _roster_rows(picked, port=PORT, simulated=False, now=None):
     active_plan = None
     for i, (key, name, what) in enumerate(LISTED):
         page_name = PAGE_NAMES[i] if i < len(PAGE_NAMES) else ''
-        if page_name in _SECTION_BREAKS:
-            lines.append(Text(''))
         kana_raw = pages[name][0] if name in pages else ''
         kana = hud_locale.pad_cells(kana_raw, 12)
         busy = _compiling(i, now)
@@ -137,6 +131,8 @@ def _roster_rows(picked, port=PORT, simulated=False, now=None):
         # list's height and the page scrolled.
         row.no_wrap, row.overflow = True, 'ellipsis'
         lines.append(row)
+        if i + 1 < len(LISTED):
+            lines.append(Text(''))
     return lines, active_plan, now
 
 
@@ -147,20 +143,23 @@ def roster(picked, port=PORT, simulated=False, inner_w=80, inner_h=30):
 
 
 def _left_body(picked, port, simulated, list_w, list_h):
-    """Centred menu directory, unified Braille node matrix, and bold 3D hardware topology viewport."""
+    """Classic left-aligned menu directory above the centred Braille node matrix and 3D topology panel."""
     rows, active_plan, now = _roster_rows(picked, port, simulated)
-    parts: list = [Align.center(Group(*rows))]
+    parts: list = list(rows)
     extra = list_h - len(rows)
     if active_plan is not None and extra >= 4:
         headline = LISTED[picked][1]
-        parts.append(Text(''))
+        if extra >= 12:
+            parts.append(Text(''))
+            extra -= 1
         parts.extend(menu_nodes.allocation_lines(active_plan, list_w, headline=headline))
-        rem = extra - 4
-        if rem >= 9:
-            parts.append(Text(''))
-            parts.extend(menu_diagram.diagram_lines(active_plan, list_w, now=now, height=rem - 1))
-        elif rem >= 2:
-            parts.append(Text(''))
+        rem = extra - 3
+        if rem >= 7:
+            if rem >= 11:
+                parts.append(Text(''))
+                rem -= 1
+            parts.extend(menu_diagram.diagram_lines(active_plan, list_w, now=now, height=rem))
+        elif rem >= 1:
             parts.append(menu_diagram.compact_line(active_plan, list_w, now=now))
     return Group(*parts)
 
@@ -216,7 +215,7 @@ def compose(port, picked, view, size=None, who=None, rate='', simulated=False):
     picked_name = PAGE_NAMES[picked] if 0 <= picked < len(PAGE_NAMES) else None
     body = Laid()
     body.split_row(
-        Laid(Panel(Chrome(Align.center(asking(who)) if who is not None
+        Laid(Panel(Chrome(asking(who) if who is not None
                             else _left_body(picked, port, simulated, list_w, list_h),
                             'COAXIAL 63100', lock=False),
                      box=box.ROUNDED,

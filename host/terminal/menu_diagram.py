@@ -106,9 +106,11 @@ def _draw_humanoid_tree(c: s3d.Braille3D, plan: Plan, bridge_out: tuple[float, f
     fan_x = w * 0.68
     node_x0, node_x1 = w * 0.72, w * 0.92
     step_x = (node_x1 - node_x0) / 3.0
-    node_r = max(1.8, min(2.8, step_x * 0.34, h * 0.055))
-    y_top, y_bot = h * 0.14, h * 0.76
+    compact = c.h_cells < 8
+    y_top = h * (0.10 if compact else 0.14)
+    y_bot = h * (0.88 if compact else 0.76)
     step_y = (y_bot - y_top) / 4.0
+    node_r = max(1.4, min(2.8, step_x * 0.34, step_y * 0.36))
 
     for idx, bus in enumerate(s3d.ROBOT_TREE_BUSES):
         on_emu = bus in emu_buses
@@ -127,7 +129,7 @@ def _draw_humanoid_tree(c: s3d.Braille3D, plan: Plan, bridge_out: tuple[float, f
                 c.line(px, ny, nx - node_r - 0.5, ny, b_dim, 3)
             c.coaxial_node(nx, ny, node_r, b_main, b_dim, b_pulse, 6, now, idx=idx * 4 + u)
         lbl_col = min(c.w_cells - 2, int((node_x1 + node_r) / 2.0) + 2)
-        lbl_row = max(0, min(c.h_cells - 2, int(ny / 4.0)))
+        lbl_row = max(0, min(c.h_cells - (1 if compact else 2), int(ny / 4.0)))
         c.stamp(lbl_col, lbl_row, bus, b_main)
 
 
@@ -179,8 +181,9 @@ def _draw_nodes_right(c: s3d.Braille3D, plan: Plan, bridge_out: tuple[float, flo
     c.trace([(bx, by), (w * 0.41, mid_cy), (hx, hy), (node_x - r - 1.5, mid_cy)],
             dim, pulse, 3, now, phase_off=0.25)
     c.coaxial_node(node_x, mid_cy, r, main, dim, pulse, 6, now, idx=0)
-    c.stamp(max(0, int(node_x / 2.0) - 3), max(0, min(c.h_cells - 2, int((mid_cy + r) / 4.0) + 1)),
-            '63100', main)
+    if c.h_cells >= 7:
+        c.stamp(max(0, int(node_x / 2.0) - 3), max(0, min(c.h_cells - 2, int((mid_cy + r) / 4.0) + 1)),
+                '63100', main)
 
 
 def _stage_labels(c: s3d.Braille3D, plan: Plan, main: str) -> None:
@@ -265,11 +268,11 @@ def _draw_tier_bridge(c: s3d.Braille3D, cx: float, cy: float, scale: float, plan
 
 
 def diagram_lines(plan: Plan, width: int, now: float = 0.0, height: int = 15) -> list[Text]:
-    """Centred 3D Braille topology viewport (`height` rows, min 8) for the bottom of the menu."""
+    """Centred 3D Braille topology viewport (`height` rows, min 7) for the bottom of the menu."""
     room = max(40, int(width))
-    total_h = max(8, min(20, int(height)))
+    total_h = max(7, min(20, int(height)))
     canvas_w = min(room - 2, 126)
-    canvas_h = max(6, total_h - 2)
+    canvas_h = max(5, total_h - 2)
     main, dim, pulse, badge = _tier_palette(plan)
 
     # Row 0: centred hairline header naming the 3D topology & active tier.
@@ -285,17 +288,19 @@ def diagram_lines(plan: Plan, width: int, now: float = 0.0, height: int = 15) ->
     c = s3d.Braille3D(canvas_w, canvas_h)
     _draw_holotable(c)
     w, h = float(c.w_px), float(c.h_px)
-    pc_scale = min(w * 0.085, h * 0.30)
-    pc_out = _draw_pc_gpu(c, w * 0.11, h * 0.45, pc_scale, now)
-    br_scale = min(w * 0.080, h * 0.28)
-    br_in, br_out = _draw_tier_bridge(c, w * 0.28, h * 0.45, br_scale, plan, main, dim, pulse, now)
+    cy = h * (0.50 if canvas_h < 8 else 0.45)
+    pc_scale = min(w * 0.085, h * (0.36 if canvas_h < 8 else 0.30))
+    pc_out = _draw_pc_gpu(c, w * 0.11, cy, pc_scale, now)
+    br_scale = min(w * 0.080, h * (0.34 if canvas_h < 8 else 0.28))
+    br_in, br_out = _draw_tier_bridge(c, w * 0.28, cy, br_scale, plan, main, dim, pulse, now)
     c.trace([pc_out, br_in], dim, pulse, 3, now, phase_off=0.0, active=plan.total > 0)
 
     if plan.name == 'humanoid':
         _draw_humanoid_tree(c, plan, br_out, now)
     else:
         _draw_nodes_right(c, plan, br_out, main, dim, pulse, now)
-    _stage_labels(c, plan, main)
+    if canvas_h >= 8:
+        _stage_labels(c, plan, main)
 
     left_pad = max(0, (room - canvas_w) // 2)
     out: list[Text] = [hdr]

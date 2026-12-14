@@ -74,7 +74,7 @@ class Braille3D:
 
     def __init__(self, w_cells: int, h_cells: int):
         self.w_cells = max(16, int(w_cells))
-        self.h_cells = max(6, int(h_cells))
+        self.h_cells = max(5, int(h_cells))
         self.w_px = self.w_cells * DOTS_X
         self.h_px = self.h_cells * DOTS_Y
         n = self.w_cells * self.h_cells
