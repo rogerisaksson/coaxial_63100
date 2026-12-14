@@ -62,9 +62,9 @@ static int em_rested(PyObject *g, PyObject *part)
 {
   int       laid = -1;
   PyObject *name = PyObject_GetAttrString(part, "part");
-  PyObject *zero = PyLong_FromLong(0L);
-  PyObject *w = PyDict_GetItemString(g, "working"); /* borrowed */
-  PyObject *made = (w == NULL) ? PyDict_New() : NULL;
+  PyObject *zero = (name != NULL) ? PyLong_FromLong(0L) : NULL;
+  PyObject *w = (zero != NULL) ? PyDict_GetItemString(g, "working") : NULL; /* borrowed */
+  PyObject *made = ((zero != NULL) && (w == NULL)) ? PyDict_New() : NULL;
 
   if ((made != NULL) && (PyDict_SetItemString(g, "working", made) == 0))
   {

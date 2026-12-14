@@ -236,7 +236,6 @@ static void runner_laid(run_t *r, PyObject *const *args, PyArrayObject *turns)
   r->singular = Py_NewRef(args[SINGULAR]);
   r->miss = Py_NewRef(args[MISS]);
   r->slow = Py_NewRef(args[SLOW]);
-  r->last_name = PyUnicode_InternFromString("last");
   r->body_at = PyLong_AsSsize_t(args[BODY_AT]);
   r->fn = PyLong_AsVoidPtr(args[FN]);
   r->returns = PyObject_IsTrue(args[RETURNS]);
@@ -246,6 +245,7 @@ static void runner_laid(run_t *r, PyObject *const *args, PyArrayObject *turns)
   {
     r->fixed[k] = pointer(PyTuple_GET_ITEM(args[FIXED], k));
   }
+  r->last_name = PyUnicode_InternFromString("last");
 }
 
 PyObject *quick_runner(PyObject *self, PyObject *const *args, Py_ssize_t n)
@@ -276,7 +276,7 @@ PyObject *quick_runner(PyObject *self, PyObject *const *args, Py_ssize_t n)
         runner = (PyObject *)laid;
         PyObject_GC_Track(runner);
         runner_laid(r, args, turns);
-        whole = blocked(r, args[BLOCKS]) ? leaved(r, args[LEAVES]) : 0;
+        whole = ((r->last_name != NULL) && blocked(r, args[BLOCKS])) ? leaved(r, args[LEAVES]) : 0;
         if (whole != 1)
         {
           Py_DECREF(runner);
