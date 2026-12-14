@@ -12,6 +12,12 @@
 *.ioc       text eol=lf
 .mxproject  text eol=lf
 
+# The STM32 extension writes the build preset picked in the editor into these two
+# (build/Debug or build/Release); the preset filter (setup/update.ps1) reads either
+# as build/Release, the repo's, so a pick in the editor is no change to commit.
+.clangd                        filter=preset
+.vscode/c_cpp_properties.json  filter=preset
+
 *.elf binary
 *.bin binary
 *.hex binary
