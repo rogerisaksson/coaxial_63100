@@ -18,9 +18,10 @@ from terminal.views.quad import flight as qflight
 MIRROR_JOIN_S = 5.0
 
 
-def arm_emulated(rig, clock=1, warm_s=100.0, room='bench', rotor_m=None):
+def arm_emulated(rig, clock=1, warm_s=100.0, room='bench', rotor_m=None, go=None):
     """Arm an emulated STM32H753 board (`emulator://`) for flight and pair it with a local C
-    stand-in slot for 1 kHz inner substeps."""
+    stand-in slot for 1 kHz inner substeps; its rotor and its stand-in's spun up once `go` returns
+    (`quad.flight.arm`)."""
     from coaxial.comm.hostclock import clock_of
     from coaxial.control.commission import Commissioning
     from coaxial.control.motion import started
@@ -34,8 +35,6 @@ def arm_emulated(rig, clock=1, warm_s=100.0, room='bench', rotor_m=None):
     board.thermal.situation(room or 'bench')
     board.afe.on()
     rig.pilot(PILOT_VOLTS)
-    clock_of(rig).sleep(qflight.STO_SETTLE_S)
-    board.gate_drivers.clear()
     rig.gates.on()
     drive.configure(profile=qflight.PROFILE)
     drive.configure(drv_i_max=pull.I_WEP, drv_i_trip=qflight.I_TRIP)
@@ -50,12 +49,17 @@ def arm_emulated(rig, clock=1, warm_s=100.0, room='bench', rotor_m=None):
     board.ctrl.wire('omega_hat', 'iq_ref', qflight.LOOP_HZ)
     board.ctrl.off()
     board.ctrl.drop()
-    started(drive, clock_of(rig).sleep, qflight.START_A, quad.IDLE_RAD_S * pairs, qflight.START_S)
-    board.ctrl.rows([(0.0, quad.IDLE_RAD_S)])
-    board.ctrl.on()
+
+    def spun_up():
+        """The flight's command (`go`) heard: this board's rotor started to its idle, its stand-in's next."""
+        if go is not None:
+            go()
+        started(drive, clock_of(rig).sleep, qflight.START_A, quad.IDLE_RAD_S * pairs, qflight.START_S)
+        board.ctrl.rows([(0.0, quad.IDLE_RAD_S)])
+        board.ctrl.on()
     sim = Coaxial63100(execution_mode=SIMULATED).open()
     try:
-        rotor = qflight.arm(sim, clock=clock, warm_s=warm_s, room=room, rotor_m=rotor_m)
+        rotor = qflight.arm(sim, clock=clock, warm_s=warm_s, room=room, rotor_m=rotor_m, go=spun_up)
     except BaseException:
         with suppress(Exception):
             sim.close()

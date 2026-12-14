@@ -184,25 +184,60 @@ class GateStage(Output):
         """The dead time: nanoseconds, skew, and the floor under both."""
         return self.control.dead_time()
 
+    #: The most an arming waits, s of the board's own time, for its chain to read up and its MOE to take: the
+    #: chain charges in 2 ms off the pilot (world_sto.c, a fresh chain at 24 to 58 V) and a frame's reception
+    #: holds its pump 2.3 ms at most; a board not up in a second of its time is not coming up - its pilot, its
+    #: rail or its chain missing.
+    ARM_WITHIN_S = 1.0
+    #: Between two reads of a chain coming up, s of the board's time: a pump's hold and its recovery.
+    ARM_POLL_S = 5e-3
+
     def on(self, bypass_sto=False, ignore_interlock=False):
-        """Set MOE. Nothing switches before this and everything can after. The interlock
-        passed, a break the STO chain latched while it was down is cleared: its reason has
-        gone, and a line still low latches it again at once."""
+        """Set MOE. Nothing switches before this and everything can after. Armed as the board reads
+        its chain (`_armed`), a break the STO chain latched while it was down cleared: its reason has
+        gone, and a line still low latches it again at once; `ignore_interlock`, at once."""
         self.check()
-        if not ignore_interlock:
-            self._require_interlock()
-            self.control.clear()
         if bypass_sto:
             self.control.configure(bypass_break=True)
-        self.control.on()
+        if ignore_interlock:
+            self.control.on()
+        else:
+            self._armed()
         self._armed_here = True
         return self.control.state()
 
-    def _require_interlock(self):
-        """Raise unless every arming condition reads true now."""
-        failed = [row for row in self.interlock() if not row[2]]
-        if failed:
-            raise RigError(
+    def _armed(self):
+        """MOE set once the board reads its chain up - every arming condition (`interlock`) and its nFAULT
+        high (PE15, MINOR 23; older firmware tells none) -, its latched break cleared first. The chain comes up
+        on the board's own time, a pilot's charge and its pump's holds as its bus's traffic comes, and a break
+        latched between the clear and the MOE is read again and armed again: waited a fixed 50 ms from the
+        pilot, a quad's four boards armed side by side on one Renode had 3 of 80 refused, the chain up again at
+        the next read (nFAULT high, Clevel 2.85 V). Not up in ARM_WITHIN_S of the board's time: raised, the
+        interlock's rows or the board's refusal."""
+        from coaxial.comm.hostclock import clock_of
+        clock = clock_of(self._board)
+        until, refused = clock.now() + self.ARM_WITHIN_S, None
+        while True:
+            failed = [row for row in self.interlock() if not row[2]]
+            if not failed and self.control.state().get('nfault') is not False:
+                self.control.clear()
+                try:
+                    self.control.on()
+                    return
+                except RigError as exc:
+                    refused = exc
+            if clock.now() >= until:
+                if failed:
+                    raise self._unlocked(failed)
+                raise refused or RigError('nFAULT stayed low %.1f s of the board\'s time with every arming '
+                                          'condition true: the STO chain\'s FAULTOUT never released'
+                                          % self.ARM_WITHIN_S)
+            clock.sleep(self.ARM_POLL_S)
+
+    @staticmethod
+    def _unlocked(failed):
+        """The refusal of arming conditions `failed` (`interlock`'s rows)."""
+        return RigError(
                 'the arming interlock is not satisfied: %s. The '
                 'schematic wants the charge pump up and the level '
                 'detector tripped before the gate drive is armed. Pass '
