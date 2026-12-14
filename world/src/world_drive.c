@@ -501,72 +501,146 @@ static void *drive_worker_loop(void *arg)
 }
 #endif
 
+static void start_drive_worker(drive_worker_t *w, int idx)
+{
+#ifdef _WIN32
+  int             narrowed = 0;
+  const DWORD_PTR rest = neighbour_mask(&narrowed);
+  const DWORD_PTR target = (rest != 0U) ? nth_core_mask(rest, idx) : (DWORD_PTR)0U;
+
+  if (target == (DWORD_PTR)0U)
+  {
+    w->started = -1;
+  }
+  else
+  {
+    HANDLE thread = NULL;
+
+    w->multi = 1;
+    w->parked = 1;
+    w->state = 0;
+    w->asked = CreateEventA(NULL, FALSE, FALSE, NULL);
+    w->done = CreateEventA(NULL, FALSE, FALSE, NULL);
+    w->started = 1;
+    if ((w->asked != NULL) && (w->done != NULL))
+    {
+      thread = CreateThread(NULL, 0U, drive_worker_loop, w, 0U, NULL);
+    }
+    if (thread == NULL)
+    {
+      if (w->asked != NULL)
+      {
+        (void)CloseHandle(w->asked);
+        w->asked = NULL;
+      }
+      if (w->done != NULL)
+      {
+        (void)CloseHandle(w->done);
+        w->done = NULL;
+      }
+      w->started = -1;
+    }
+    else
+    {
+      (void)SetThreadAffinityMask(thread, (narrowed != 0) ? target : rest);
+      (void)CloseHandle(thread);
+    }
+  }
+#else
+  if ((idx >= posix_extra_cpus()) || !drive_fork_told())
+  {
+    w->started = -1;
+  }
+  else
+  {
+    w->multi = 1;
+    w->started = 1;
+    if (!thread_made(&w->lock, &w->turn, &w->done, drive_worker_loop, w))
+    {
+      w->started = -1;
+    }
+  }
+#endif
+}
+
 static int ensure_drive_worker(int idx)
 {
   drive_worker_t *w = &workers[idx];
 
   if (w->started == 0)
   {
-#ifdef _WIN32
-    int             narrowed = 0;
-    const DWORD_PTR rest = neighbour_mask(&narrowed);
-    const DWORD_PTR target = (rest != 0U) ? nth_core_mask(rest, idx) : (DWORD_PTR)0U;
-
-    if (target == (DWORD_PTR)0U)
-    {
-      w->started = -1;
-    }
-    else
-    {
-      HANDLE thread = NULL;
-
-      w->multi = 1;
-      w->parked = 1;
-      w->state = 0;
-      w->asked = CreateEventA(NULL, FALSE, FALSE, NULL);
-      w->done = CreateEventA(NULL, FALSE, FALSE, NULL);
-      w->started = 1;
-      if ((w->asked != NULL) && (w->done != NULL))
-      {
-        thread = CreateThread(NULL, 0U, drive_worker_loop, w, 0U, NULL);
-      }
-      if (thread == NULL)
-      {
-        if (w->asked != NULL)
-        {
-          (void)CloseHandle(w->asked);
-          w->asked = NULL;
-        }
-        if (w->done != NULL)
-        {
-          (void)CloseHandle(w->done);
-          w->done = NULL;
-        }
-        w->started = -1;
-      }
-      else
-      {
-        (void)SetThreadAffinityMask(thread, narrowed ? target : rest);
-        (void)CloseHandle(thread);
-      }
-    }
-#else
-    if ((idx >= posix_extra_cpus()) || !drive_fork_told())
-    {
-      w->started = -1;
-    }
-    else
-    {
-      w->multi = 1;
-      w->started = 1;
-      if (!thread_made(&w->lock, &w->turn, &w->done, drive_worker_loop, w))
-      {
-        w->started = -1;
-      }
-    }
-#endif
+    start_drive_worker(w, idx);
   }
   return w->started == 1;
+}
+
+static void wake_drive_worker(drive_worker_t *w, int slot, uint32_t periods, bool moe,
+                              bool supplied, float speed, double *out)
+{
+  w->slot = slot;
+  w->periods = periods;
+  w->moe = moe;
+  w->supplied = supplied;
+  w->speed = speed;
+  w->out = out;
+#ifdef _WIN32
+  __atomic_store_n(&w->state, 1, __ATOMIC_SEQ_CST);
+  if (__atomic_load_n(&w->parked, __ATOMIC_SEQ_CST) != 0)
+  {
+    (void)SetEvent(w->asked);
+  }
+#else
+  (void)pthread_mutex_lock(&w->lock);
+  __atomic_store_n(&w->state, 1, __ATOMIC_RELEASE);
+  (void)pthread_cond_signal(&w->turn);
+  (void)pthread_mutex_unlock(&w->lock);
+#endif
+}
+
+static void join_drive_worker(drive_worker_t *w)
+{
+#ifdef _WIN32
+  if (__atomic_load_n(&w->state, __ATOMIC_ACQUIRE) != 2)
+  {
+    int expected = 1;
+
+    if (w->multi != 0)
+    {
+      for (int spin = 0; (spin < DRIVE_SPIN_JOIN) && (__atomic_load_n(&w->state, __ATOMIC_ACQUIRE) != 2); spin++)
+      {
+        YieldProcessor();
+      }
+    }
+    if ((__atomic_load_n(&w->state, __ATOMIC_ACQUIRE) != 2)
+        && __atomic_compare_exchange_n(&w->state, &expected, 3, 0, __ATOMIC_ACQ_REL, __ATOMIC_ACQUIRE))
+    {
+      (void)WaitForSingleObject(w->done, INFINITE);
+    }
+  }
+#else
+  if (__atomic_load_n(&w->state, __ATOMIC_ACQUIRE) != 2)
+  {
+    for (int spin = 0; (spin < 256) && (__atomic_load_n(&w->state, __ATOMIC_ACQUIRE) != 2); spin++)
+    {
+      (void)sched_yield();
+    }
+    if (__atomic_load_n(&w->state, __ATOMIC_ACQUIRE) != 2)
+    {
+      int expected = 1;
+
+      (void)pthread_mutex_lock(&w->lock);
+      if (__atomic_compare_exchange_n(&w->state, &expected, 3, 0, __ATOMIC_ACQ_REL, __ATOMIC_ACQUIRE))
+      {
+        while (__atomic_load_n(&w->state, __ATOMIC_ACQUIRE) != 2)
+        {
+          (void)pthread_cond_wait(&w->done, &w->lock);
+        }
+      }
+      (void)pthread_mutex_unlock(&w->lock);
+    }
+  }
+#endif
+  __atomic_store_n(&w->state, 0, __ATOMIC_RELEASE);
 }
 
 void world_drives_pass(int count, const int *slots, uint32_t periods, const uint8_t *moe,
@@ -591,30 +665,12 @@ void world_drives_pass(int count, const int *slots, uint32_t periods, const uint
     /* Apart slots: each past the first on a worker of its own while one starts; the rest here, in turn. */
     for (int r = 1; distinct && (r < count); r++)
     {
-      drive_worker_t *w = &workers[r - 1];
-
-      if (!ensure_drive_worker(r - 1))
+      if (ensure_drive_worker(r - 1) == 0)
       {
         break;
       }
-      w->slot = slots[r];
-      w->periods = periods;
-      w->moe = moe[r] != 0U;
-      w->supplied = supplied[r] != 0U;
-      w->speed = speeds[r];
-      w->out = (out != NULL) ? &out[5 * r] : NULL;
-#ifdef _WIN32
-      __atomic_store_n(&w->state, 1, __ATOMIC_SEQ_CST);
-      if (__atomic_load_n(&w->parked, __ATOMIC_SEQ_CST) != 0)
-      {
-        (void)SetEvent(w->asked);
-      }
-#else
-      (void)pthread_mutex_lock(&w->lock);
-      __atomic_store_n(&w->state, 1, __ATOMIC_RELEASE);
-      (void)pthread_cond_signal(&w->turn);
-      (void)pthread_mutex_unlock(&w->lock);
-#endif
+      wake_drive_worker(&workers[r - 1], slots[r], periods, moe[r] != 0U, supplied[r] != 0U, speeds[r],
+                        (out != NULL) ? &out[5 * r] : NULL);
       launched++;
     }
     const uint32_t tr0 = world_drive_pass(slots[0], periods, moe[0] != 0U, supplied[0] != 0U,
@@ -638,48 +694,7 @@ void world_drives_pass(int count, const int *slots, uint32_t periods, const uint
     {
       drive_worker_t *w = &workers[idx];
 
-#ifdef _WIN32
-      if (__atomic_load_n(&w->state, __ATOMIC_ACQUIRE) != 2)
-      {
-        int expected = 1;
-
-        if (w->multi != 0)
-        {
-          for (int spin = 0; (spin < DRIVE_SPIN_JOIN) && (__atomic_load_n(&w->state, __ATOMIC_ACQUIRE) != 2); spin++)
-          {
-            YieldProcessor();
-          }
-        }
-        if ((__atomic_load_n(&w->state, __ATOMIC_ACQUIRE) != 2)
-            && __atomic_compare_exchange_n(&w->state, &expected, 3, 0, __ATOMIC_ACQ_REL, __ATOMIC_ACQUIRE))
-        {
-          (void)WaitForSingleObject(w->done, INFINITE);
-        }
-      }
-#else
-      if (__atomic_load_n(&w->state, __ATOMIC_ACQUIRE) != 2)
-      {
-        for (int spin = 0; (spin < 256) && (__atomic_load_n(&w->state, __ATOMIC_ACQUIRE) != 2); spin++)
-        {
-          (void)sched_yield();
-        }
-        if (__atomic_load_n(&w->state, __ATOMIC_ACQUIRE) != 2)
-        {
-          int expected = 1;
-
-          (void)pthread_mutex_lock(&w->lock);
-          if (__atomic_compare_exchange_n(&w->state, &expected, 3, 0, __ATOMIC_ACQ_REL, __ATOMIC_ACQUIRE))
-          {
-            while (__atomic_load_n(&w->state, __ATOMIC_ACQUIRE) != 2)
-            {
-              (void)pthread_cond_wait(&w->done, &w->lock);
-            }
-          }
-          (void)pthread_mutex_unlock(&w->lock);
-        }
-      }
-#endif
-      __atomic_store_n(&w->state, 0, __ATOMIC_RELEASE);
+      join_drive_worker(w);
       if (tripped != NULL)
       {
         tripped[idx + 1] = w->tripped;

@@ -306,6 +306,81 @@ static void read_abort(void)
   }
 }
 
+static bool step_hold(uint32_t *got, bool *in)
+{
+  bool idle = false;
+
+  if (!waited(settle_cycles()))
+  {
+    idle = true;
+  }
+  else
+  {
+    cs(false);
+    if (r.packet == 0U)
+    {
+      r.packet = 1U;            /* the reply comes back on the second */
+      r.at = Board_Cycles();
+      r.step = STEP_GAP;
+    }
+    else
+    {
+      r.step = STEP_IDLE;
+      if (r.stale > 0U)
+      {
+        r.stale--;
+      }
+      else
+      {
+        *got = word_in();
+        *in = true;
+      }
+    }
+  }
+  return idle;
+}
+
+static bool step_xfer(bool *failed)
+{
+  bool idle = false;
+
+  if (!s_done)
+  {
+    if (waited(timeout_cycles()))
+    {
+      read_abort();
+      *failed = true;
+    }
+    idle = true;
+  }
+  else
+  {
+    xfer_close();
+    r.at = Board_Cycles();
+    r.step = STEP_HOLD;
+  }
+  return idle;
+}
+
+static bool step_idle(void)
+{
+  bool idle = false;
+
+  if (!up_a_settle() || !read_due())
+  {
+    idle = true;
+  }
+  else
+  {
+    r.reg = s.poll_reg;
+    r.packet = 0U;
+    cs(true);
+    r.at = Board_Cycles();
+    r.step = STEP_SETUP;
+  }
+  return idle;
+}
+
 /* The read as far as it goes without waiting: true with the reply's 20 bits
    once both packets are in; *failed if a transfer never finished. */
 static bool read_step(uint32_t *got, bool *failed)
@@ -319,18 +394,7 @@ static bool read_step(uint32_t *got, bool *failed)
     switch (r.step)
     {
     case STEP_IDLE:
-      if (!up_a_settle() || !read_due())
-      {
-        idle = true;
-      }
-      else
-      {
-        r.reg = s.poll_reg;
-        r.packet = 0U;
-        cs(true);
-        r.at = Board_Cycles();
-        r.step = STEP_SETUP;
-      }
+      idle = step_idle();
       break;
 
     case STEP_SETUP:
@@ -347,51 +411,11 @@ static bool read_step(uint32_t *got, bool *failed)
       break;
 
     case STEP_XFER:
-      if (!s_done)
-      {
-        if (waited(timeout_cycles()))
-        {
-          read_abort();
-          *failed = true;
-        }
-        idle = true;
-      }
-      else
-      {
-        xfer_close();
-        r.at = Board_Cycles();
-        r.step = STEP_HOLD;
-      }
+      idle = step_xfer(failed);
       break;
 
     case STEP_HOLD:
-      if (!waited(settle_cycles()))
-      {
-        idle = true;
-      }
-      else
-      {
-        cs(false);
-        if (r.packet == 0U)
-        {
-          r.packet = 1U;            /* the reply comes back on the second */
-          r.at = Board_Cycles();
-          r.step = STEP_GAP;
-        }
-        else
-        {
-          r.step = STEP_IDLE;
-          if (r.stale > 0U)
-          {
-            r.stale--;
-          }
-          else
-          {
-            *got = word_in();
-            in = true;
-          }
-        }
-      }
+      idle = step_hold(got, &in);
       break;
 
     case STEP_GAP:

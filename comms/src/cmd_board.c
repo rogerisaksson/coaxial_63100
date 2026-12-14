@@ -28,6 +28,62 @@ static cmd_status_t h_version(rd_t *in, wr_t *out)
   return CMD_OK;
 }
 
+static bool adc_count_fit(uint8_t start, uint8_t total, uint16_t room, uint8_t *count)
+{
+  uint16_t left = room;
+  uint8_t  n = 0U;
+  bool     ok = true;
+  bool     fits = true;
+
+  for (uint8_t i = start; ok && fits && (i < total); i++)
+  {
+    board_chan_t c;
+
+    ok = Board_AdcChan(i, &c);
+    if (ok)
+    {
+      const uint16_t cost = (uint16_t)(18U + (uint16_t)strlen(c.pin) + (uint16_t)strlen(c.signal));
+
+      fits = (cost <= left);
+      if (fits)
+      {
+        left = (uint16_t)(left - cost);
+        n++;
+      }
+    }
+  }
+  *count = n;
+  return ok;
+}
+
+static bool adc_write_rows(wr_t *out, uint8_t start, uint8_t n)
+{
+  bool ok = true;
+
+  for (uint8_t i = start; ok && (i < (uint8_t)(start + n)); i++)
+  {
+    board_chan_t c;
+    int32_t      raw = 0;
+    int32_t      uv = 0;
+    int32_t      scaled = 0;
+
+    ok = Board_AdcChan(i, &c) && Board_AdcRead(i, &raw, &uv, &scaled);
+    if (ok)
+    {
+      wr_u8(out, c.adc_index);
+      wr_u8(out, c.channel);
+      wr_str(out, c.pin);
+      wr_u8(out, c.differential ? 1U : 0U);
+      wr_str(out, c.signal);
+      wr_i32(out, raw);
+      wr_i32(out, uv);
+      wr_u8(out, c.unit);
+      wr_i32(out, scaled);
+    }
+  }
+  return ok;
+}
+
 static cmd_status_t h_adc_table(rd_t *in, wr_t *out)
 {
   /* Optional start index, so the table is not bounded by one reply: a row is
@@ -35,7 +91,7 @@ static cmd_status_t h_adc_table(rd_t *in, wr_t *out)
      197 while nine came to 254. */
   const uint8_t start = (rd_left(in) > 0U) ? rd_u8(in) : 0U;
   const uint8_t total = Board_AdcCount();
-  cmd_status_t st = CMD_OK;
+  cmd_status_t  st = CMD_OK;
 
   if (start >= total)
   {
@@ -47,60 +103,13 @@ static cmd_status_t h_adc_table(rd_t *in, wr_t *out)
     /* Counted first, then written, because the count leads the rows and a
        writer that ran out halfway would have already sent the wrong one. */
     uint8_t n = 0U;
-    uint16_t room = (uint16_t)(wr_room(out) - 2U);
-    bool ok = true;
-    bool fits = true;
-
-    for (uint8_t i = start; ok && fits && (i < total); i++)
-    {
-      board_chan_t c;
-
-      ok = Board_AdcChan(i, &c);
-      if (ok)
-      {
-        const uint16_t cost = (uint16_t)(18U + (uint16_t)strlen(c.pin)
-                                            + (uint16_t)strlen(c.signal));
-
-        fits = (cost <= room);
-        if (fits)
-        {
-          room = (uint16_t)(room - cost);
-          n++;
-        }
-      }
-    }
+    bool    ok = adc_count_fit(start, total, (uint16_t)(wr_room(out) - 2U), &n);
 
     if (ok)
     {
       wr_u8(out, n);
+      ok = adc_write_rows(out, start, n);
     }
-
-    for (uint8_t i = start; ok && (i < (uint8_t)(start + n)); i++)
-    {
-      board_chan_t c;
-      int32_t raw = 0;
-      int32_t uv = 0;
-      int32_t scaled = 0;
-
-      ok = Board_AdcChan(i, &c);
-      if (ok)
-      {
-        ok = Board_AdcRead(i, &raw, &uv, &scaled);
-      }
-      if (ok)
-      {
-        wr_u8(out, c.adc_index);
-        wr_u8(out, c.channel);
-        wr_str(out, c.pin);
-        wr_u8(out, c.differential ? 1U : 0U);
-        wr_str(out, c.signal);
-        wr_i32(out, raw);
-        wr_i32(out, uv);
-        wr_u8(out, c.unit);
-        wr_i32(out, scaled);
-      }
-    }
-
     if (ok)
     {
       /* Appended, so a host that stops at the rows reads what it always did. */
@@ -381,15 +390,9 @@ static cmd_status_t analog_rows(wr_t *out)
   return st;
 }
 
-/** Kinds 1 and 2, paged from an optional `first`. */
-static cmd_status_t pin_page(rd_t *in, wr_t *out, bool want_io)
+static uint8_t pin_matching(uint8_t rows, bool want_io)
 {
-  const uint8_t rows = Board_DigitalCount();
-  const uint8_t first = (rd_left(in) > 0U) ? rd_u8(in) : 0U;
   uint8_t matching = 0U;
-  uint8_t sent = 0U;
-  uint8_t seen = 0U;
-  cmd_status_t st = CMD_ERR_VALUE;
 
   for (uint8_t i = 0U; i < rows; i++)
   {
@@ -400,6 +403,18 @@ static cmd_status_t pin_page(rd_t *in, wr_t *out, bool want_io)
       matching++;
     }
   }
+  return matching;
+}
+
+/** Kinds 1 and 2, paged from an optional `first`. */
+static cmd_status_t pin_page(rd_t *in, wr_t *out, bool want_io)
+{
+  const uint8_t rows = Board_DigitalCount();
+  const uint8_t first = (rd_left(in) > 0U) ? rd_u8(in) : 0U;
+  const uint8_t matching = pin_matching(rows, want_io);
+  uint8_t       sent = 0U;
+  uint8_t       seen = 0U;
+  cmd_status_t  st = CMD_ERR_VALUE;
 
   if (first <= matching)
   {

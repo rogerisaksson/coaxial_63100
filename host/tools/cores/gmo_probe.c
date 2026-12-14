@@ -13,8 +13,6 @@
 
 #if defined(__x86_64__) || defined(__i386__)
 #include <x86intrin.h>
-#else
-#include <time.h>
 #endif
 
 #ifdef _WIN32
@@ -30,11 +28,13 @@ QUIET static uint64_t probe_now(void)
 {
 #if defined(__x86_64__) || defined(__i386__)
   return (uint64_t)__rdtsc();
-#else
-  struct timespec t;
+#elif defined(__aarch64__)
+  uint64_t t = 0U;
 
-  (void)timespec_get(&t, TIME_UTC);
-  return (uint64_t)t.tv_sec * 1000000000ULL + (uint64_t)t.tv_nsec;
+  __asm__ volatile("mrs %0, cntvct_el0" : "=r"(t));
+  return t;
+#else
+  return 0U;
 #endif
 }
 
@@ -80,7 +80,9 @@ static double probe_hypot(double x, double y)
 #define wbc_chol_solve    probe_solve
 #define wbc_chol_solve_from probe_solve_from
 #define wbc_hypot         probe_hypot
+/* misra-deviation(20.1): probe wrappers must precede the included observer source unchanged */
 #include "wbc_gmo.c"
+/* misra-deviation(20.1): probe wrappers must precede the included observer factor source unchanged */
 #include "wbc_gmo_factor.c"
 /* The names above stand for their wrappers to the file's end: nothing past the observer's sources calls them. */
 

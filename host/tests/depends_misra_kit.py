@@ -29,12 +29,23 @@ def _check_lines_are_read(report, misra):
     report.check("7.3 counted on a literal's lowercase l, never on a name of hex letters (accel)",
                  register.held(('a.c', 3, '7.3'), texts, '.') and not register.held(('a.c', 4, '7.3'), texts, '.'))
     marked = {'b.c': ['', '  Py_XDECREF(x);', '  ok = (a > 0) & (b < 1);', '  q = (r > 0) && s;',
-                      '  /* misra-deviation(15.5): the exit keeps the loops vectorised */', '  return z;']}
-    report.check("a CPython macro's expansion and a Boolean & of comparisons held; a marked line's rule deviated, "
+                      '  const bool more = (half != 0U) == skew_up;',
+                      '  void (*const *run_to)(uint64_t us);',
+                      '  /* misra-deviation(15.5): the exit keeps the loops vectorised */', '  return z;'],
+              'c.c': ['', '#define CS_PORT GPIOE', 'static int obj;', 'int *p = &obj;',
+                      'void f(void) { HAL_GPIO_WritePin(CS_PORT, 1U, 0); }',
+                      '/* misra-deviation(11.4): fixed buffer address */',
+                      'void g(void) { CS_PORT->MODER = (uint32_t)p; }']}
+    report.check("a CPython macro's expansion and a Boolean &/== of comparisons held; a marked line's rule deviated, "
                  'counted apart', register.held(('b.c', 1, '11.3'), marked, '.') and register.held(('b.c', 2, '10.4'),
                  marked, '.') and not register.held(('b.c', 3, '10.4'), marked, '.')
-                 and register.marked(('b.c', 5, '15.5'), marked, '.') == ('b.c', 5, 'dev:15.5')
-                 and register.marked(('b.c', 5, '12.1'), marked, '.') == ('b.c', 5, '12.1')
+                 and register.held(('b.c', 4, '10.4'), marked, '.')
+                 and register.held(('b.c', 5, '8.2'), marked, '.')
+                 and register.held(('c.c', 2, '8.9'), marked, '.')
+                 and register.held(('c.c', 4, '11.4'), marked, '.')
+                 and not register.held(('c.c', 6, '11.4'), marked, '.')
+                 and register.marked(('b.c', 7, '15.5'), marked, '.') == ('b.c', 7, 'dev:15.5')
+                 and register.marked(('b.c', 7, '12.1'), marked, '.') == ('b.c', 7, '12.1')
                  and register.deviated('b.c', 'dev:15.5') and register.deviated('host/tools/cores/quick.c', '11.3')
                  and not register.deviated('wbc/src/wbc_qp.c', '11.3'))
 

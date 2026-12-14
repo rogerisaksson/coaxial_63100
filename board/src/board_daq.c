@@ -493,7 +493,6 @@ void Board_DaqPoll(void)
 void Board_DaqOnInjected(const board_sync_sample_t *sample)
 {
   daq_t *d = &s.daq;
-  int32_t values[DAQ_MAX_CHANNELS];
 
   if (d->running && (s.cfg.clock == BOARD_DAQ_CLOCK_TIM1) &&
       (sample != NULL) && powered(d))
@@ -505,11 +504,12 @@ void Board_DaqOnInjected(const board_sync_sample_t *sample)
     for (uint8_t f = 0U; f < d->task.fields; f++)
     {
       const uint8_t index = d->task.order[f];
+      const int32_t v = Board_CalApply(index, Board_AdcInjectedSlot(index, sample));
 
-      values[f] = Board_CalApply(index, Board_AdcInjectedSlot(index, sample));
-      daq_live_insert(d, f, values[f], at, digital);
+      d->pending[f] = v;
+      daq_live_insert(d, f, v, at, digital);
     }
-    daq_feed(d, values, at, digital);
+    daq_feed(d, d->pending, at, digital);
   }
 }
 

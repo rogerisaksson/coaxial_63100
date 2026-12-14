@@ -144,9 +144,10 @@ Rules the addon cannot judge here, held by another means
 | 9.3 partial initialisation | a line with no brace | `T at = *p;` initialises the whole object from one of its own type; the addon reads a brace list. |
 | 10.8 composite cast | a constant macro's cast | MISRA counts no constant expression composite: `(double)INT32_MIN`. |
 | 10.6, 10.7 | a conditional of constants; a shift's count | No composite operand in the first; a shift applies the integer promotions alone, never the usual arithmetic conversions. |
-| 8.2 unnamed parameters | a named function pointer parameter | The pointer's own parameters are named too; the addon reads the declaration as unnamed. |
+| 8.2 unnamed parameters | a named function pointer parameter | The pointer's own parameters are named too (`(*name)(...)`, `(*const *name)(...)`); the addon reads the declaration as unnamed. |
+| 8.9 block scope | a file-scope `static` taken in an initialiser | A file-scope initialiser cannot take a block-scope object's address (`&native_adc1` in `hadc1`), while the addon counts function scopes alone. |
 | 11.8 cast removing const | a line with no cast | The addon reads an element of a const struct's pointer array as pointing to const. |
-| 11.4 integer to pointer | a CMSIS peripheral's macro | The address cast lives in the vendor's device header. |
+| 11.4 integer to pointer | a CMSIS, HAL or LL peripheral's macro | The address cast lives in the vendor's device header (`VREFBUF`, `DMAMUX1_Channel*`, `__HAL_RCC_*`, `TEMPSENSOR_CAL*`, and local `#define` aliases expanding to them). |
 | 21.1 reserved name | `#define _GNU_SOURCE` | A feature-test macro the C library names as its interface. |
 | 7.3 lowercase `l` suffix | no literal with one | The addon's pattern lets hex letters open a literal without `0x`, so a name like `accel` or `fall` reads as one. A line holding no numeric literal with a lowercase `l` holds no finding. |
 

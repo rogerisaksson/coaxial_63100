@@ -510,7 +510,7 @@ bool Board_CalChannel(uint8_t index, int32_t *offset_raw, int32_t *gain_ppm)
 
 int32_t Board_CalApply(uint8_t index, int32_t raw)
 {
-  const uint32_t k = (index < BOARD_CAL_CHANNELS) ? index : BOARD_CAL_CHANNELS;
+  const uint8_t k = (index < BOARD_CAL_CHANNELS) ? index : (uint8_t)BOARD_CAL_CHANNELS;
   const int64_t scaled = ((int64_t)raw - (int64_t)s_laid[k].offset)
                          * ((int64_t)s_laid[k].gain + CAL_ONE_Q);
   /* The answer is the rounded product's bits 28 to 59: an unsigned shift leaves them where an

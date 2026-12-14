@@ -3,6 +3,47 @@
 #include "board.h"
 #include "wire.h"
 
+static void gate_drivers_tails(wr_t *out, const board_pwm_state_t *pwm,
+                               const board_sync_state_t *sync, const board_sto_state_t *sto)
+{
+  /* Appended, not squeezed into the first byte: that one is full, and moving
+     any offset would break every decoder for one bit. */
+  wr_u8(out, pwm->bypassed ? 0x01U : 0x00U);
+  /* What was asked for, beside what the register holds this period. */
+  uint32_t wanted[BOARD_PWM_PHASES];
+  Board_PwmDutyRequested(wanted);
+  for (uint8_t i = 0U; i < BOARD_PWM_PHASES; i++)
+  {
+    wr_u32(out, wanted[i]);
+  }
+
+  /* The six gate signals as one instant, and the counter beside them. */
+  wr_u8(out, pwm->pins);
+  wr_u16(out, pwm->at);
+
+  /* The dead time in nanoseconds beside the raw DTG above, its skew, and the
+     smallest DTG this timer clock allows. */
+  wr_u32(out, Board_PwmDeadTimeNs());
+  wr_i8(out, Board_PwmDeadTimeSkew());
+  wr_u8(out, Board_PwmDeadTimeFloor());
+
+  /* Which legs have their two gate pins on one node - bit 0 U, 1 V, 2 W. */
+  wr_u8(out, Board_PwmGateShorts());
+
+  /* The DC link as the injected sequence read it beside the triple - rank 2
+     on ADC3, raw single-ended - appended at MINOR 2. */
+  wr_u32(out, sync->latest.dcbus);
+  wr_u32(out, sync->latest.ntc);
+
+  /* Periods left of a counted hold - appended at MINOR 8. */
+  wr_u32(out, Board_PwmPeriodsLeft());
+
+  /* PE15, the STO chain's FAULTOUT, and +15V7, the drivers' supply - appended at MINOR 23;
+     INT32_MIN unread, the current loop holding the converters. */
+  wr_u8(out, sto->nfault ? 0x01U : 0x00U);
+  wr_i32(out, sto->supply_ok ? sto->supply_millivolts : INT32_MIN);
+}
+
 /** op 0 - the gate drivers, the triple and the STO chain, one sample. */
 static cmd_status_t h_gate_drivers_state(wr_t *out)
 {
@@ -42,42 +83,7 @@ static cmd_status_t h_gate_drivers_state(wr_t *out)
   wr_i32(out, sto.pilot_microvolts);
   wr_i32(out, sto.level_raw);
   wr_i32(out, sto.level_microvolts);
-  /* Appended, not squeezed into the first byte: that one is full, and moving
-     any offset would break every decoder for one bit. */
-  wr_u8(out, pwm.bypassed ? 0x01U : 0x00U);
-  /* What was asked for, beside what the register holds this period. */
-  uint32_t wanted[BOARD_PWM_PHASES];
-  Board_PwmDutyRequested(wanted);
-  for (uint8_t i = 0U; i < BOARD_PWM_PHASES; i++)
-  {
-    wr_u32(out, wanted[i]);
-  }
-
-  /* The six gate signals as one instant, and the counter beside them. */
-  wr_u8(out, pwm.pins);
-  wr_u16(out, pwm.at);
-
-  /* The dead time in nanoseconds beside the raw DTG above, its skew, and the
-     smallest DTG this timer clock allows. */
-  wr_u32(out, Board_PwmDeadTimeNs());
-  wr_i8(out, Board_PwmDeadTimeSkew());
-  wr_u8(out, Board_PwmDeadTimeFloor());
-
-  /* Which legs have their two gate pins on one node - bit 0 U, 1 V, 2 W. */
-  wr_u8(out, Board_PwmGateShorts());
-
-  /* The DC link as the injected sequence read it beside the triple - rank 2
-     on ADC3, raw single-ended - appended at MINOR 2. */
-  wr_u32(out, sync.latest.dcbus);
-  wr_u32(out, sync.latest.ntc);
-
-  /* Periods left of a counted hold - appended at MINOR 8. */
-  wr_u32(out, Board_PwmPeriodsLeft());
-
-  /* PE15, the STO chain's FAULTOUT, and +15V7, the drivers' supply - appended at MINOR 23;
-     INT32_MIN unread, the current loop holding the converters. */
-  wr_u8(out, sto.nfault ? 0x01U : 0x00U);
-  wr_i32(out, sto.supply_ok ? sto.supply_millivolts : INT32_MIN);
+  gate_drivers_tails(out, &pwm, &sync, &sto);
 
   return wr_ok(out) ? CMD_OK : CMD_ERR_DEVICE;
 }

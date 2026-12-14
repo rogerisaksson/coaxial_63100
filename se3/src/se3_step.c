@@ -77,9 +77,13 @@ static void turn(const se3_real_t h[9], const se3_real_t b[3], se3_real_t spread
   double       y[3];
 
   solved(a, g, y);
-  out[0] = (se3_real_t)(((xx * y[0]) + (xy * y[1])) + (xz * y[2]));
-  out[1] = (se3_real_t)(((xy * y[0]) + (yy * y[1])) + (yz * y[2]));
-  out[2] = (se3_real_t)(((xz * y[0]) + (yz * y[1])) + (zz * y[2]));
+  const double r0 = ((xx * y[0]) + (xy * y[1])) + (xz * y[2]);
+  const double r1 = ((xy * y[0]) + (yy * y[1])) + (yz * y[2]);
+  const double r2 = ((xz * y[0]) + (yz * y[1])) + (zz * y[2]);
+
+  out[0] = (se3_real_t)r0;
+  out[1] = (se3_real_t)r1;
+  out[2] = (se3_real_t)r2;
 }
 
 /** `v` no longer than `cap`: scaled whole, its own bits where it is inside. */

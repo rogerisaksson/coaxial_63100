@@ -381,10 +381,8 @@ static void rotor_observer(drive_t *d, float alpha, float beta, bool injecting,
   }
   else if ((w > 0.0f) && (d->mode != DRIVE_OFF) && (d->mode != DRIVE_POLARITY))
   {
-    /* Past the injection, or a command frame past the back-EMF's speed: the estimate on
-       the back-EMF, its PLL bandwidth scaled smoothly by w across [w_lo, w_hi] with
-       constant damping so barely crossing w_lo does not slam full gain onto a drifted
-       angle. Off or pulsing, nothing is driven to read it by. */
+    /* Past injection, or command frame past back-EMF speed: PLL damping scales by w
+       across [w_lo, w_hi] so crossing w_lo never slams full gain onto a drifted angle. */
     e = e_b;
     g = w;
     have = true;
@@ -414,8 +412,7 @@ static void rotor_observer(drive_t *d, float alpha, float beta, bool injecting,
   }
   else
   {
-    /* A command frame below the back-EMF's speed: nothing to correct on, and the
-       frame the rotor is held in is the estimate. */
+    /* Command frame below back-EMF speed: hold rotor in commanded frame. */
     d->theta_hat = d->theta_cmd;
     d->omega_hat = d->omega_cmd;
   }
@@ -695,11 +692,108 @@ static void dead_time(const drive_t *d, float id, float iq, float c, float s, fl
   }
 }
 
+typedef struct
+{
+  float    alpha;
+  float    beta;
+  float    id_raw;
+  float    iq_raw;
+  float    id;
+  float    iq;
+  float    w;
+  float    amp;
+  uint16_t n;
+  bool     cmd_frame;
+  bool     injecting;
+} drive_step_ctx_t;
+
+static inline void step_sense(drive_t *d, const float *i, float vdc, drive_step_ctx_t *ctx)
+{
+  ctx->cmd_frame = (d->mode == DRIVE_HOLD) || (d->mode == DRIVE_VOLT);
+  (void)drive_thermal_step(d, i, vdc, ctx->cmd_frame ? d->omega_cmd : d->omega_hat);
+  drive_clarke(i, &ctx->alpha, &ctx->beta);
+
+  const float th = ctx->cmd_frame ? d->theta_cmd : d->theta_hat;
+  uint16_t    n = d->p.inj_periods;
+  float       c;
+  float       s;
+
+  ctx->w = bemf_weight(d, ctx->cmd_frame ? d->omega_cmd : rotor_speed(d));
+  n = (n == 0U) ? 1U : ((n > (DRIVE_FB_RING / 2U)) ? (DRIVE_FB_RING / 2U) : n);
+  ctx->n = n;
+  ctx->amp = d->p.inj_volts * (1.0f - ctx->w);
+  ctx->injecting = (ctx->amp > 0.0f) && (d->mode != DRIVE_OFF) && (d->mode != DRIVE_POLARITY);
+  drive_sincos(th, &s, &c);
+  drive_park_cs(ctx->alpha, ctx->beta, c, s, &ctx->id_raw, &ctx->iq_raw);
+
+  const bool cycle_done = ctx->injecting ? demodulate(d, ctx->alpha, ctx->beta, n) : false;
+
+  if (!ctx->injecting)
+  {
+    injection_idle(d);
+  }
+  feedback(d, ctx->id_raw, ctx->iq_raw, ctx->injecting, n, &ctx->id, &ctx->iq);
+  d->id = ctx->id;
+  d->iq = ctx->iq;
+
+  const float was = d->theta_hat;
+
+  rotor_observer(d, ctx->alpha, ctx->beta, ctx->injecting, cycle_done, ctx->w,
+                 ctx->cmd_frame ? NAN : c, ctx->cmd_frame ? NAN : s);
+  count_turns(d, was);
+  command_frame(d);
+}
+
+static inline void step_drive_out(drive_t *d, const drive_step_ctx_t *ctx, float vdc,
+                                  bool stage_enabled, drive_out_t *out)
+{
+  const float th_out = ctx->cmd_frame ? d->theta_cmd : d->theta_hat;
+  const float v_mod = fmaxf(d->th.v_mod_scale, 1.0f);
+  const float vmax = clampf((d->p.v_frac * v_mod * vdc * INV_SQRT3_F) - ctx->amp,
+                            0.0f, DRIVE_VMAX_CAP_V);
+  float       c;
+  float       s;
+  float       vd = 0.0f;
+  float       vq = 0.0f;
+  float       va;
+  float       vb;
+
+  drive_sincos(th_out, &s, &c);
+  fundamental(d, ctx->id, ctx->iq, ctx->id_raw, vmax, ctx->w, &vd, &vq);
+  drive_inv_park_cs(vd, vq, c, s, &va, &vb);
+  if (d->th.gamma_wep > 0.0f)
+  {
+    const float hex_scale = drive_hex_clamp(&va, &vb, vdc, d->p.v_frac);
+
+    vd *= hex_scale;
+    vq *= hex_scale;
+  }
+  d->vd = vd;
+  d->vq = vq;
+  d->va_out = va;
+  d->vb_out = vb;
+  drive_observer_step(&d->obs, &d->p, va, vb, ctx->alpha, ctx->beta, d->ts);
+  dead_time(d, ctx->id, ctx->iq, c, s, &va, &vb);
+  inject(d, ctx->injecting, ctx->amp, ctx->n, th_out, c, s, &va, &vb);
+  if (stage_enabled && (d->mode != DRIVE_OFF))
+  {
+    (void)drive_svm(va, vb, vdc, out->duty);
+    out->driven = true;
+  }
+  else
+  {
+    d->va_out = 0.0f;
+    d->vb_out = 0.0f;
+  }
+  window_add(d, ctx->id, ctx->iq, vd, vq, vdc,
+             sqrtf((ctx->id_raw * ctx->id_raw) + (ctx->iq_raw * ctx->iq_raw)));
+}
+
 bool drive_step(drive_t *d, const drive_sample_t *in, bool stage_enabled,
                 drive_out_t *out)
 {
   float i[DRIVE_PHASES] = {0.0f, 0.0f, 0.0f};
-  bool trip;
+  bool  trip;
 
   d->periods++;
   d->vdc = in->vdc;
@@ -709,116 +803,13 @@ bool drive_step(drive_t *d, const drive_sample_t *in, bool stage_enabled,
     out->duty[k] = 0.0f;
   }
   out->driven = false;
-
   trip = tripped(d, i, stage_enabled);
   if (!trip)
   {
-    const bool cmd_frame = (d->mode == DRIVE_HOLD) || (d->mode == DRIVE_VOLT);
-    const float omega_active = cmd_frame ? d->omega_cmd : d->omega_hat;
-    float alpha;
-    float beta;
-    float id_raw;
-    float iq_raw;
-    float id;
-    float iq;
+    drive_step_ctx_t ctx;
 
-    /* Step the real-time junction thermal observer, dynamic PWM period T_sw = 1/f_sw,
-       and inverse ceiling predictor I_max(Delta_t) before the observers and PI loop. */
-    (void)drive_thermal_step(d, i, in->vdc, omega_active);
-
-    drive_clarke(i, &alpha, &beta);
-
-    const float th = cmd_frame ? d->theta_cmd : d->theta_hat;
-    const float w = bemf_weight(d, cmd_frame ? d->omega_cmd : rotor_speed(d));
-    uint16_t n = d->p.inj_periods;
-
-    n = (n == 0U) ? 1U : ((n > (DRIVE_FB_RING / 2U)) ? (DRIVE_FB_RING / 2U) : n);
-
-    const float amp = d->p.inj_volts * (1.0f - w);
-    const bool injecting = (amp > 0.0f) && (d->mode != DRIVE_OFF)
-                           && (d->mode != DRIVE_POLARITY);
-
-    /* One trig pair for the frame; the rotor observer reuses it when the frame
-       is its own, and every other transform below is built on it. */
-    float c;
-    float s;
-
-    drive_sincos(th, &s, &c);
-    drive_park_cs(alpha, beta, c, s, &id_raw, &iq_raw);
-
-    bool cycle_done = false;
-
-    if (injecting)
-    {
-      cycle_done = demodulate(d, alpha, beta, n);
-    }
-    else
-    {
-      injection_idle(d);
-    }
-    feedback(d, id_raw, iq_raw, injecting, n, &id, &iq);
-    d->id = id;
-    d->iq = iq;
-
-    const float was = d->theta_hat;
-
-    rotor_observer(d, alpha, beta, injecting, cycle_done, w,
-                   cmd_frame ? NAN : c, cmd_frame ? NAN : s);
-    count_turns(d, was);
-    command_frame(d);
-
-    /* The duties wait a period and meet the rotor at the angle the step just
-       advanced to. */
-    const float th_out = cmd_frame ? d->theta_cmd : d->theta_hat;
-
-    drive_sincos(th_out, &s, &c);
-
-    /* the fundamental: WEP overmodulation expands the circular limit from Vdc/sqrt3
-       toward 2*Vdc/sqrt3, while drive_hex_clamp projects onto the hexagon boundary. */
-    const float v_mod = fmaxf(d->th.v_mod_scale, 1.0f);
-    const float vmax = clampf((d->p.v_frac * v_mod * in->vdc * INV_SQRT3_F) - amp,
-                              0.0f, DRIVE_VMAX_CAP_V);
-    float vd = 0.0f;
-    float vq = 0.0f;
-
-    fundamental(d, id, iq, id_raw, vmax, w, &vd, &vq);
-
-    float va;
-    float vb;
-
-    drive_inv_park_cs(vd, vq, c, s, &va, &vb);
-    if (d->th.gamma_wep > 0.0f)
-    {
-      const float hex_scale = drive_hex_clamp(&va, &vb, in->vdc, d->p.v_frac);
-
-      vd *= hex_scale;
-      vq *= hex_scale;
-    }
-    d->vd = vd;
-    d->vq = vq;
-    d->va_out = va;
-    d->vb_out = vb;
-
-    /* The observer chain, on the same samples and steering nothing: the
-       voltage the modulator is about to apply and the current just measured,
-       both in the stationary frame. */
-    drive_observer_step(&d->obs, &d->p, va, vb, alpha, beta, d->ts);
-
-    dead_time(d, id, iq, c, s, &va, &vb);
-    inject(d, injecting, amp, n, th_out, c, s, &va, &vb);
-
-    if (stage_enabled && (d->mode != DRIVE_OFF))
-    {
-      (void)drive_svm(va, vb, in->vdc, out->duty);
-      out->driven = true;
-    }
-    else
-    {
-      d->va_out = 0.0f;
-      d->vb_out = 0.0f;
-    }
-
-    window_add(d, id, iq, vd, vq, in->vdc, sqrtf((id_raw * id_raw) + (iq_raw * iq_raw)));
+    step_sense(d, i, in->vdc, &ctx);
+    step_drive_out(d, &ctx, in->vdc, stage_enabled, out);
   }
   return trip;
 }

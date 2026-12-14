@@ -318,8 +318,9 @@ bool Board_JointTick(float ts, float *iq_amps)
                                            (double)s.config[JOINT_KD] * JOINT_MICRO, s.target, s.seen,
                                            s.rate, s.seen_d, (double)s.bank[JOINT_BANK_FEED] * JOINT_MILLI);
           const double held = (t > limit) ? limit : ((t < -limit) ? -limit : t);
+          const double iq = held / kt;
 
-          s.iq = (float)(held / kt);
+          s.iq = (float)iq;
           s.fresh = false;
         }
         *iq_amps = s.iq;

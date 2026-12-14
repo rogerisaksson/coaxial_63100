@@ -70,6 +70,79 @@ void drive_set_wep(drive_t *d, float gamma_wep)
   d->th.v_mod_scale = 1.0f + g;
 }
 
+static inline void thermal_cauer_step(const drive_thermal_params_t *tp,
+                                      drive_thermal_state_t *th, float dt, float p_loss,
+                                      float g01, float g12, float g2b)
+{
+  /* 4. Unconditionally stable 3x3 tridiagonal backward-Euler step anchored to T_NTC */
+  const float inv_dt = 1.0f / dt;
+  const float k0 = fmaxf(tp->c_th[0], DRIVE_TH_C_TH_FLOOR_JK) * inv_dt;
+  const float k1 = fmaxf(tp->c_th[1], DRIVE_TH_C_TH_FLOOR_JK) * inv_dt;
+  const float k2 = fmaxf(tp->c_th[2], DRIVE_TH_C_TH_FLOOR_JK) * inv_dt;
+
+  const float d0 = k0 + g01;
+  const float d1 = k1 + g01 + g12;
+  const float d2 = k2 + g12 + g2b;
+
+  const float b0 = (k0 * th->t_node[0]) + p_loss;
+  const float b1 = k1 * th->t_node[1];
+  const float b2 = (k2 * th->t_node[2]) + (g2b * th->t_pcb);
+
+  /* Forward elimination */
+  const float inv_d0 = 1.0f / d0;
+  const float m1 = -g01 * inv_d0;
+  const float d1_p = d1 - (m1 * (-g01));
+  const float inv_d1_p = 1.0f / d1_p;
+  const float b1_p = b1 - (m1 * b0);
+
+  const float m2 = -g12 * inv_d1_p;
+  const float d2_p = d2 - (m2 * (-g12));
+  const float b2_p = b2 - (m2 * b1_p);
+
+  /* Back substitution */
+  const float t2_new = b2_p / d2_p;
+  const float t1_new = (b1_p + (g12 * t2_new)) * inv_d1_p;
+  const float t0_new = (b0 + (g01 * t1_new)) * inv_d0;
+
+  th->t_node[0] = t0_new;
+  th->t_node[1] = t1_new;
+  th->t_node[2] = t2_new;
+  th->tj_hat = t0_new;
+}
+
+static inline float thermal_ceil_amps(const drive_thermal_params_t *tp,
+                                      const drive_thermal_state_t *th, float dt,
+                                      float g01, float g12, float g2b,
+                                      float tj_lim, float v_link, float f_sw)
+{
+  /* 5. Inverse ceiling prediction I_max(Delta_t) over horizon_s using Schur complement
+        of the 3-node Cauer network and positive-tempco R_DS(on)(T_{j,limit}) */
+  const float dt_h = fmaxf(tp->horizon_s, dt);
+  const float inv_dt_h = 1.0f / dt_h;
+  const float kh0 = fmaxf(tp->c_th[0], DRIVE_TH_C_TH_FLOOR_JK) * inv_dt_h;
+  const float kh1 = fmaxf(tp->c_th[1], DRIVE_TH_C_TH_FLOOR_JK) * inv_dt_h;
+  const float kh2 = fmaxf(tp->c_th[2], DRIVE_TH_C_TH_FLOOR_JK) * inv_dt_h;
+
+  const float dh2 = kh2 + g12 + g2b;
+  const float inv_dh2 = 1.0f / dh2;
+  const float g12_dh2 = g12 * inv_dh2;
+  const float rh2 = (kh2 * th->t_node[2]) + (g2b * th->t_pcb);
+
+  const float dh1 = kh1 + g01 + g12 - (g12 * g12_dh2);
+  const float inv_dh1 = 1.0f / dh1;
+  const float rh1 = (kh1 * th->t_node[1]) + (g12_dh2 * rh2);
+
+  const float t1_at_lim = (rh1 + (g01 * tj_lim)) * inv_dh1;
+  const float p_max = fmaxf(((kh0 + g01) * tj_lim) - (kh0 * th->t_node[0]) - (g01 * t1_at_lim), 0.0f);
+
+  const float r_lim = fmaxf(tp->r_ds0, DRIVE_TH_R_DS0_FLOOR_OHM)
+                      * fmaxf(1.0f + (tp->alpha_r * (tj_lim - tp->t_ref)), DRIVE_TH_RDSON_MIN_FACTOR);
+  const float b_sw = fmaxf(tp->e_sw, 0.0f) * v_link * f_sw;
+  const float disc = (b_sw * b_sw) + (4.0f * r_lim * p_max);
+
+  return fmaxf((sqrtf(fmaxf(disc, 0.0f)) - b_sw) / (2.0f * r_lim), 0.0f);
+}
+
 float drive_thermal_step(drive_t *d, const float *i_abc, float vdc, float omega_e)
 {
   /* Unconditionally stable 3-node Cauer RC backward-Euler solver (Thomas tridiagonal),
@@ -91,10 +164,7 @@ float drive_thermal_step(drive_t *d, const float *i_abc, float vdc, float omega_
     th->v_mod_scale = 1.0f + g_wep;
 
     /* Worst-case instantaneous phase current magnitude across the 3 legs */
-    const float i0 = fabsf(i_abc[0]);
-    const float i1 = fabsf(i_abc[1]);
-    const float i2 = fabsf(i_abc[2]);
-    const float i_abs = fmaxf(fmaxf(i0, i1), i2);
+    const float i_abs = fmaxf(fmaxf(fabsf(i_abc[0]), fabsf(i_abc[1])), fabsf(i_abc[2]));
     const float v_link = fmaxf(vdc, 0.0f);
 
     /* 2. Dynamic PWM frequency downscaling at low |omega_e| and high load / WEP */
@@ -124,69 +194,12 @@ float drive_thermal_step(drive_t *d, const float *i_abc, float vdc, float omega_
     th->r_dson = r_dson;
     th->p_loss = p_loss;
 
-    /* 4. Unconditionally stable 3x3 tridiagonal backward-Euler step anchored to T_NTC */
-    const float inv_dt = 1.0f / dt;
     const float g01 = 1.0f / fmaxf(tp->r_th[0], DRIVE_TH_R_TH_FLOOR_KW);
     const float g12 = 1.0f / fmaxf(tp->r_th[1], DRIVE_TH_R_TH_FLOOR_KW);
     const float g2b = 1.0f / fmaxf(tp->r_th[2], DRIVE_TH_R_TH_FLOOR_KW);
-    const float k0 = fmaxf(tp->c_th[0], DRIVE_TH_C_TH_FLOOR_JK) * inv_dt;
-    const float k1 = fmaxf(tp->c_th[1], DRIVE_TH_C_TH_FLOOR_JK) * inv_dt;
-    const float k2 = fmaxf(tp->c_th[2], DRIVE_TH_C_TH_FLOOR_JK) * inv_dt;
 
-    const float d0 = k0 + g01;
-    const float d1 = k1 + g01 + g12;
-    const float d2 = k2 + g12 + g2b;
-
-    const float b0 = (k0 * th->t_node[0]) + p_loss;
-    const float b1 = k1 * th->t_node[1];
-    const float b2 = (k2 * th->t_node[2]) + (g2b * th->t_pcb);
-
-    /* Forward elimination */
-    const float inv_d0 = 1.0f / d0;
-    const float m1 = -g01 * inv_d0;
-    const float d1_p = d1 - (m1 * (-g01));
-    const float inv_d1_p = 1.0f / d1_p;
-    const float b1_p = b1 - (m1 * b0);
-
-    const float m2 = -g12 * inv_d1_p;
-    const float d2_p = d2 - (m2 * (-g12));
-    const float b2_p = b2 - (m2 * b1_p);
-
-    /* Back substitution */
-    const float t2_new = b2_p / d2_p;
-    const float t1_new = (b1_p + (g12 * t2_new)) * inv_d1_p;
-    const float t0_new = (b0 + (g01 * t1_new)) * inv_d0;
-
-    th->t_node[0] = t0_new;
-    th->t_node[1] = t1_new;
-    th->t_node[2] = t2_new;
-    th->tj_hat = t0_new;
-
-    /* 5. Inverse ceiling prediction I_max(Delta_t) over horizon_s using Schur complement
-          of the 3-node Cauer network and positive-tempco R_DS(on)(T_{j,limit}) */
-    const float dt_h = fmaxf(tp->horizon_s, dt);
-    const float inv_dt_h = 1.0f / dt_h;
-    const float kh0 = fmaxf(tp->c_th[0], DRIVE_TH_C_TH_FLOOR_JK) * inv_dt_h;
-    const float kh1 = fmaxf(tp->c_th[1], DRIVE_TH_C_TH_FLOOR_JK) * inv_dt_h;
-    const float kh2 = fmaxf(tp->c_th[2], DRIVE_TH_C_TH_FLOOR_JK) * inv_dt_h;
-
-    const float dh2 = kh2 + g12 + g2b;
-    const float inv_dh2 = 1.0f / dh2;
-    const float g12_dh2 = g12 * inv_dh2;
-    const float rh2 = (kh2 * t2_new) + (g2b * th->t_pcb);
-
-    const float dh1 = kh1 + g01 + g12 - (g12 * g12_dh2);
-    const float inv_dh1 = 1.0f / dh1;
-    const float rh1 = (kh1 * t1_new) + (g12_dh2 * rh2);
-
-    const float t1_at_lim = (rh1 + (g01 * tj_lim)) * inv_dh1;
-    const float p_max = fmaxf(((kh0 + g01) * tj_lim) - (kh0 * t0_new) - (g01 * t1_at_lim), 0.0f);
-
-    const float r_lim = fmaxf(tp->r_ds0, DRIVE_TH_R_DS0_FLOOR_OHM)
-                        * fmaxf(1.0f + (tp->alpha_r * (tj_lim - tp->t_ref)), DRIVE_TH_RDSON_MIN_FACTOR);
-    const float b_sw = fmaxf(tp->e_sw, 0.0f) * v_link * f_sw;
-    const float disc = (b_sw * b_sw) + (4.0f * r_lim * p_max);
-    i_max_dyn = fmaxf((sqrtf(fmaxf(disc, 0.0f)) - b_sw) / (2.0f * r_lim), 0.0f);
+    thermal_cauer_step(tp, th, dt, p_loss, g01, g12, g2b);
+    i_max_dyn = thermal_ceil_amps(tp, th, dt, g01, g12, g2b, tj_lim, v_link, f_sw);
   }
   th->i_max_dyn = i_max_dyn;
   return i_max_dyn;

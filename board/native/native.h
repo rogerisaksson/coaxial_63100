@@ -62,6 +62,12 @@ void native_body_status(double *out);
 void native_body_reset(double theta_mech, double omega_mech, double vdc);
 double native_body_tick(uint8_t unit, int32_t iq_ma, double theta_mech, double omega_mech,
                         double vdc, uint64_t target_us, int32_t *err_out);
+void native_body_limb_tick(double (*const *ticks)(uint8_t unit, int32_t iq_ma, double theta_mech,
+                                                  double omega_mech, double vdc, uint64_t target_us,
+                                                  int32_t *err_out),
+                           int count, const uint8_t *units, const int32_t *iq_ma,
+                           const double *theta, const double *omega, double vdc,
+                           uint64_t target_us, double *torques, int32_t *errs);
 
 /* native_host.c: what the host's ctypes binds (tools/cores/native_board.py) - the front end,
    the world and its room, the heat's clock, the pilot, the link, the shaft, the handover slot,
@@ -83,5 +89,7 @@ void native_hand(uint8_t unit, uint8_t position, uint8_t flags);
 void native_open(void);
 void native_run(uint32_t us);
 double native_seconds(void);
+void native_lockstep(void (*const *run_to)(uint64_t us), int boards, uint64_t from, uint64_t to,
+                     uint64_t step);
 
 #endif /* NATIVE_H */

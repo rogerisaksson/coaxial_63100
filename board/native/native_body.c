@@ -196,9 +196,12 @@ void native_body_pose(double theta_mech, double omega_mech, double vdc)
 {
   const double pp = (double)b.motor.p.pole_pairs;
 
+  const double theta_e = theta_mech * pp;
+  const double omega_e = omega_mech * pp;
+
   native_body_set_kinematics(theta_mech, omega_mech, vdc);
-  b.motor.theta = drive_wrap((float)(theta_mech * pp));
-  b.motor.omega = (float)(omega_mech * pp);
+  b.motor.theta = drive_wrap((float)theta_e);
+  b.motor.omega = (float)omega_e;
   b.motor.p.vdc = (float)vdc;
   b.tau_sum = 0.0;
   b.tau_s = 0.0;
@@ -289,14 +292,13 @@ double native_body_tick(uint8_t unit, int32_t iq_ma, double theta_mech, double o
   return native_body_torque();
 }
 
-typedef double (*native_body_tick_t)(uint8_t unit, int32_t iq_ma, double theta_mech,
-                                     double omega_mech, double vdc, uint64_t target_us,
-                                     int32_t *err_out);
-
 /** Step an entire extremity bus's boards in one C call (GIL released for the whole limb). */
-void native_body_limb_tick(const native_body_tick_t *ticks, int count, const uint8_t *units,
-                           const int32_t *iq_ma, const double *theta, const double *omega,
-                           double vdc, uint64_t target_us, double *torques, int32_t *errs)
+void native_body_limb_tick(double (*const *ticks)(uint8_t unit, int32_t iq_ma, double theta_mech,
+                                                  double omega_mech, double vdc, uint64_t target_us,
+                                                  int32_t *err_out),
+                           int count, const uint8_t *units, const int32_t *iq_ma,
+                           const double *theta, const double *omega, double vdc,
+                           uint64_t target_us, double *torques, int32_t *errs)
 {
   for (int k = 0; k < count; k++)
   {

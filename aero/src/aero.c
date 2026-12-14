@@ -105,66 +105,18 @@ static void swing(aero_t *s, const aero_payload_t *p, const aero_in_t *in, aero_
     frame's speed, where a push alone trailed it. Begun on the first reading, and anew each
     pass on the floor: what holds the frame there is the floor's, and a push, a wind or a
     twist held from the air goes with it. */
-static void observe(aero_t *s, const aero_payload_t *p, const aero_in_t *in, aero_out_t *out)
+static void observe_wind(aero_t *s, const float *axis, const float *u, float unit,
+                         float alpha, float gamma, float wp, float dt, float floored)
 {
-  static const float UP[AERO_AXES] = {0.0f, 1.0f, 0.0f};
   /** The axis after an axis, and the one after that. */
   static const uint8_t NEXT[AERO_AXES] = {1U, 2U, 0U};
   static const uint8_t AFTER[AERO_AXES] = {2U, 0U, 1U};
-  const float dt = in->dt;
-  const float wt = s->p.wo_turn;
-  const float wp = s->p.wo_pull;
-  const float *n = s->p.inertia;
-  const float axis[AERO_AXES] = {in->r[1], in->r[4], in->r[7]};
-  const float u[AERO_AXES] = {in->vel[0] - s->wind[0], in->vel[1] - s->wind[1],
-                              in->vel[2] - s->wind[2]};
-  const float fast = sqrtf((u[0] * u[0]) + (u[1] * u[1]) + (u[2] * u[2]));
-  const float unit = 1.0f / most(fast, TINY);
-  const float through = (u[0] * axis[0]) + (u[1] * axis[1]) + (u[2] * axis[2]);
-  const uint32_t live = s->begun & lt(ALOFT, in->height);
-  const float floored = 1.0f - one(lt(ALOFT, in->height));
-  float       lift = 0.0f;
-  float       roots = 0.0f;
-  float       alpha;
-  float       gamma;
-  float       det;
-  float       m[AERO_AXES][AERO_AXES];
-  float       sq[AERO_AXES][AERO_AXES];
-  float       y[AERO_AXES];
-  float       dw[AERO_AXES];
-  float       about[AERO_AXES] = {-(n[2] - n[1]) * in->spin[1] * in->spin[2],
-                                  -(n[0] - n[2]) * in->spin[2] * in->spin[0],
-                                  -(n[1] - n[0]) * in->spin[0] * in->spin[1]};
+  float m[AERO_AXES][AERO_AXES];
+  float sq[AERO_AXES][AERO_AXES];
+  float y[AERO_AXES];
+  float dw[AERO_AXES];
+  float det;
 
-  (void)p;
-  (void)out;
-  for (int i = 0; i < (int)AERO_ROTORS; i++)
-  {
-    lift += in->given[i];
-    roots += sqrtf(most(in->given[i], 0.0f));
-    about[0] -= in->given[i] * s->p.at_z[i];
-    about[1] += in->given[i] * s->p.spin[i] * s->p.kappa;
-    about[2] += in->given[i] * s->p.at_x[i];
-  }
-  alpha = s->p.drag * fast;
-  gamma = s->p.inflow * roots / s->p.mass;
-  for (int a = 0; a < (int)AERO_AXES; a++)
-  {
-    const float spin = pick(live, in->spin[a], s->spin_hat[a]);
-    const float vel = pick(live, in->vel[a], s->vel_hat[a]);
-    const float pred = spin + (dt * ((about[a] / n[a]) + s->turn_hat[a]));
-    const float e = pick(live, 0.0f, in->spin[a] - pred);
-    const float off = in->vel[a] - vel;
-
-    s->spin_hat[a] = pred + (dt * 2.0f * wt * e);
-    s->turn_hat[a] += dt * wt * ((wt * e) - (floored * s->turn_hat[a]));
-    s->vel_hat[a] = vel + (dt * ((lift / s->p.mass * axis[a]) - (UP[a] * s->p.gravity)
-                                 + s->push_hat[a] - (alpha * u[a]) - (gamma * through * axis[a])
-                                 + (2.0f * wp * off)));
-    s->push_hat[a] += dt * wp * ((wp * off) - (floored * s->push_hat[a]));
-    s->air[a] = s->push_hat[a] - (alpha * u[a]);
-    s->flow[a] = u[a];
-  }
   /* the wind that makes the push: M, M push, M M + r I and that by its cofactors */
   for (int a = 0; a < (int)AERO_AXES; a++)
   {
@@ -207,6 +159,61 @@ static void observe(aero_t *s, const aero_payload_t *p, const aero_in_t *in, aer
     s->push_hat[a] -= (m[a][0] * dw[0]) + (m[a][1] * dw[1]) + (m[a][2] * dw[2]);
     s->wind[a] += dw[a] - (dt * wp * floored * s->wind[a]);
   }
+}
+
+static void observe(aero_t *s, const aero_payload_t *p, const aero_in_t *in, aero_out_t *out)
+{
+  static const float UP[AERO_AXES] = {0.0f, 1.0f, 0.0f};
+  const float dt = in->dt;
+  const float wt = s->p.wo_turn;
+  const float wp = s->p.wo_pull;
+  const float *n = s->p.inertia;
+  const float axis[AERO_AXES] = {in->r[1], in->r[4], in->r[7]};
+  const float u[AERO_AXES] = {in->vel[0] - s->wind[0], in->vel[1] - s->wind[1],
+                              in->vel[2] - s->wind[2]};
+  const float fast = sqrtf((u[0] * u[0]) + (u[1] * u[1]) + (u[2] * u[2]));
+  const float unit = 1.0f / most(fast, TINY);
+  const float through = (u[0] * axis[0]) + (u[1] * axis[1]) + (u[2] * axis[2]);
+  const uint32_t live = s->begun & lt(ALOFT, in->height);
+  const float floored = 1.0f - one(lt(ALOFT, in->height));
+  float       lift = 0.0f;
+  float       roots = 0.0f;
+  float       alpha;
+  float       gamma;
+  float       about[AERO_AXES] = {-(n[2] - n[1]) * in->spin[1] * in->spin[2],
+                                  -(n[0] - n[2]) * in->spin[2] * in->spin[0],
+                                  -(n[1] - n[0]) * in->spin[0] * in->spin[1]};
+
+  (void)p;
+  (void)out;
+  for (int i = 0; i < (int)AERO_ROTORS; i++)
+  {
+    lift += in->given[i];
+    roots += sqrtf(most(in->given[i], 0.0f));
+    about[0] -= in->given[i] * s->p.at_z[i];
+    about[1] += in->given[i] * s->p.spin[i] * s->p.kappa;
+    about[2] += in->given[i] * s->p.at_x[i];
+  }
+  alpha = s->p.drag * fast;
+  gamma = s->p.inflow * roots / s->p.mass;
+  for (int a = 0; a < (int)AERO_AXES; a++)
+  {
+    const float spin = pick(live, in->spin[a], s->spin_hat[a]);
+    const float vel = pick(live, in->vel[a], s->vel_hat[a]);
+    const float pred = spin + (dt * ((about[a] / n[a]) + s->turn_hat[a]));
+    const float e = pick(live, 0.0f, in->spin[a] - pred);
+    const float off = in->vel[a] - vel;
+
+    s->spin_hat[a] = pred + (dt * 2.0f * wt * e);
+    s->turn_hat[a] += dt * wt * ((wt * e) - (floored * s->turn_hat[a]));
+    s->vel_hat[a] = vel + (dt * ((lift / s->p.mass * axis[a]) - (UP[a] * s->p.gravity)
+                                 + s->push_hat[a] - (alpha * u[a]) - (gamma * through * axis[a])
+                                 + (2.0f * wp * off)));
+    s->push_hat[a] += dt * wp * ((wp * off) - (floored * s->push_hat[a]));
+    s->air[a] = s->push_hat[a] - (alpha * u[a]);
+    s->flow[a] = u[a];
+  }
+  observe_wind(s, axis, u, unit, alpha, gamma, wp, dt, floored);
   s->lost = gamma;
   s->begun = ~0U;
 }

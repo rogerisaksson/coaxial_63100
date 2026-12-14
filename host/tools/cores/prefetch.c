@@ -146,30 +146,31 @@ static uint64_t pf_sweep_l1_w(const uint64_t *addrs, const uint64_t *lens, int f
 }
 
 #ifdef __linux__
-/* Up to `size` - 1 bytes of the file at `path` into `buf`, ended by a NUL: none where it cannot be read. */
-static void pf_read_text(const char *path, char *buf, size_t size)
+static ssize_t pf_read_sysfs_text(const char *path, char *buf, size_t cap)
 {
   const int fd = open(path, O_RDONLY);
-  ssize_t   got = -1;
+  ssize_t   got = 0;
 
   if (fd >= 0)
   {
-    got = read(fd, buf, size - 1u);
+    got = read(fd, buf, cap - 1u);
     (void)close(fd);
+    if (got > 0)
+    {
+      buf[got] = '\0';
+    }
   }
-  buf[(got > 0) ? (size_t)got : 0u] = '\0';
+  return got;
 }
 
-/* The number a sysfs file at `path` opens on, its K or M suffix applied: 0 where it holds none. */
 static uint64_t pf_read_sysfs_u64(const char *path)
 {
-  char     buf[64];
-  uint64_t val = 0u;
-  uint64_t scale = 1u;
-  bool     digits = true;
+  char          buf[64];
+  uint64_t      val = 0u;
+  const ssize_t n = pf_read_sysfs_text(path, buf, sizeof(buf));
+  bool          parsing = n > 0;
 
-  pf_read_text(path, buf, sizeof(buf));
-  for (size_t i = 0u; digits && (i < sizeof(buf)) && (buf[i] != '\0'); i++)
+  for (size_t i = 0u; parsing && (i < (size_t)n) && (buf[i] != '\0'); i++)
   {
     const char c = buf[i];
 
@@ -177,25 +178,22 @@ static uint64_t pf_read_sysfs_u64(const char *path)
     {
       val = (val * 10u) + ((uint64_t)c - (uint64_t)'0');
     }
+    else if ((c == 'K') || (c == 'k'))
+    {
+      val *= 1024u;
+      parsing = false;
+    }
+    else if ((c == 'M') || (c == 'm'))
+    {
+      val *= 1048576u;
+      parsing = false;
+    }
     else
     {
-      scale = ((c == 'K') || (c == 'k')) ? 1024u : (((c == 'M') || (c == 'm')) ? 1048576u : 1u);
-      digits = false;
+      parsing = false;
     }
   }
-  return val * scale;
-}
-
-/* The sysfs path of the first processor's cache `idx` (0 to 7), its entry `leaf`, into `out`. */
-static void pf_cache_path(char out[96], int idx, const char *leaf)
-{
-  static const char head[] = "/sys/devices/system/cpu/cpu0/cache/index";
-  static const char digit[] = "01234567";
-  const size_t      n = sizeof(head) - 1u;
-
-  (void)memcpy(out, head, n);
-  out[n] = digit[idx];
-  (void)memcpy(&out[n + 1u], leaf, strlen(leaf) + 1u);
+  return val;
 }
 
 typedef struct
@@ -218,95 +216,84 @@ static int pf_dl_walk(struct dl_phdr_info *info, size_t size, void *data)
   for (int i = 0; (hit == 0) && (i < (int)info->dlpi_phnum); i++)
   {
     const ElfW(Phdr) *ph = &info->dlpi_phdr[i];
+
     if ((ph->p_type == PT_LOAD) && (ph->p_memsz > 0u))
     {
       const uintptr_t lo = base + (uintptr_t)ph->p_vaddr;
       const uintptr_t hi = lo + (uintptr_t)ph->p_memsz;
-      hit = ((ctx->sym >= lo) && (ctx->sym < hi)) ? 1 : 0;
+
+      if ((ctx->sym >= lo) && (ctx->sym < hi))
+      {
+        hit = 1;
+      }
     }
   }
-  for (int i = 0; (hit != 0) && (i < (int)info->dlpi_phnum); i++)
+  if (hit != 0)
   {
-    const ElfW(Phdr) *ph = &info->dlpi_phdr[i];
-    if ((ph->p_type == PT_LOAD) && (ph->p_memsz > 0u) && ((ph->p_flags & PF_R) != 0u))
+    for (int i = 0; i < (int)info->dlpi_phnum; i++)
     {
-      const uintptr_t seg_lo = base + (uintptr_t)ph->p_vaddr;
-      const uintptr_t seg_hi = seg_lo + (uintptr_t)ph->p_memsz;
-      const uintptr_t pg_lo = seg_lo & mask;
-      const uintptr_t pg_hi = (seg_hi + ~mask) & mask;
-      if (pg_hi > pg_lo)
+      const ElfW(Phdr) *ph = &info->dlpi_phdr[i];
+
+      if ((ph->p_type == PT_LOAD) && (ph->p_memsz > 0u) && ((ph->p_flags & PF_R) != 0u))
       {
-        (void)posix_madvise((void *)pg_lo, (size_t)(pg_hi - pg_lo), POSIX_MADV_WILLNEED);
-        ctx->pinned = 1;
-      }
-      if (((ph->p_flags & PF_X) != 0u) && ((uint64_t)(seg_hi - seg_lo) > ctx->text_len))
-      {
-        ctx->text_addr = (uint64_t)seg_lo;
-        ctx->text_len = (uint64_t)(seg_hi - seg_lo);
+        const uintptr_t seg_lo = base + (uintptr_t)ph->p_vaddr;
+        const uintptr_t seg_hi = seg_lo + (uintptr_t)ph->p_memsz;
+        const uintptr_t pg_lo = seg_lo & mask;
+        const uintptr_t pg_hi = (seg_hi + ~mask) & mask;
+
+        if (pg_hi > pg_lo)
+        {
+          (void)posix_madvise((void *)pg_lo, (size_t)(pg_hi - pg_lo), POSIX_MADV_WILLNEED);
+          ctx->pinned = 1;
+        }
+        if (((ph->p_flags & PF_X) != 0u) && ((uint64_t)(seg_hi - seg_lo) > ctx->text_len))
+        {
+          ctx->text_addr = (uint64_t)seg_lo;
+          ctx->text_len = (uint64_t)(seg_hi - seg_lo);
+        }
       }
     }
   }
   return hit;
 }
-
-/* The host's caches as sysfs tells them into `got` - line, L1 data, L1 instruction, L2 and L3 bytes - each left
-   where it tells none. */
-static void pf_caches_told(uint64_t got[5])
-{
-  for (int idx = 0; idx < 8; idx++)
-  {
-    char     path[96];
-    char     tp[32];
-    uint64_t lvl;
-    uint64_t sz;
-    uint64_t ln;
-
-    pf_cache_path(path, idx, "/level");
-    lvl = pf_read_sysfs_u64(path);
-    pf_cache_path(path, idx, "/size");
-    sz = pf_read_sysfs_u64(path);
-    pf_cache_path(path, idx, "/coherency_line_size");
-    ln = pf_read_sysfs_u64(path);
-    if ((lvl != 0u) && (sz != 0u))
-    {
-      if ((ln >= 32u) && (ln <= 256u))
-      {
-        got[0] = ln;
-      }
-      pf_cache_path(path, idx, "/type");
-      pf_read_text(path, tp, sizeof(tp));
-      if (lvl == 1u)
-      {
-        if ((tp[0] == 'D') || (tp[0] == 'U'))
-        {
-          got[1] = sz;
-        }
-        if ((tp[0] == 'I') || (tp[0] == 'U'))
-        {
-          got[2] = sz;
-        }
-      }
-      else if (lvl == 2u)
-      {
-        got[3] = sz;
-      }
-      else if ((lvl == 3u) && (sz > got[4]))
-      {
-        got[4] = sz;
-      }
-      else
-      {
-        /* another level, or an L3 no larger than the largest */
-      }
-    }
-  }
-}
 #endif
 
 #ifdef _WIN32
-/* The host's caches as Windows tells them into `got` - line, L1 data, L1 instruction, L2 and L3 bytes - each left
-   where it tells none. */
-static void pf_caches_told(uint64_t got[5])
+static void pf_caches_win_rec(const CACHE_RELATIONSHIP *c, uint64_t *line, uint64_t *l1d, uint64_t *l1i,
+                              uint64_t *l2, uint64_t *l3)
+{
+  const uint64_t sz = (uint64_t)c->CacheSize;
+
+  if ((c->LineSize >= 32u) && (c->LineSize <= 256u))
+  {
+    *line = (uint64_t)c->LineSize;
+  }
+  if (c->Level == 1u)
+  {
+    if ((c->Type == CacheData) || (c->Type == CacheUnified))
+    {
+      *l1d = ((*l1d == 0u) || (sz < *l1d)) ? sz : *l1d;
+    }
+    if ((c->Type == CacheInstruction) || (c->Type == CacheUnified))
+    {
+      *l1i = ((*l1i == 0u) || (sz < *l1i)) ? sz : *l1i;
+    }
+  }
+  else if (c->Level == 2u)
+  {
+    *l2 = ((*l2 == 0u) || (sz < *l2)) ? sz : *l2;
+  }
+  else if ((c->Level == 3u) && (sz > *l3))
+  {
+    *l3 = sz;
+  }
+  else
+  {
+    /* another level, or an L3 no larger than the largest */
+  }
+}
+
+static void pf_caches_win(uint64_t *line, uint64_t *l1d, uint64_t *l1i, uint64_t *l2, uint64_t *l3)
 {
   DWORD need = 0u;
 
@@ -314,54 +301,98 @@ static void pf_caches_told(uint64_t got[5])
   if ((need > 0u) && (need <= 65536u))
   {
     _Alignas(SYSTEM_LOGICAL_PROCESSOR_INFORMATION_EX) unsigned char buf[65536];
-    if (GetLogicalProcessorInformationEx(RelationCache, (PSYSTEM_LOGICAL_PROCESSOR_INFORMATION_EX)(void *)buf, &need))
+
+    if (GetLogicalProcessorInformationEx(RelationCache, (PSYSTEM_LOGICAL_PROCESSOR_INFORMATION_EX)(void *)buf,
+                                         &need) != 0)
     {
       const DWORD min_sz =
         (DWORD)(offsetof(SYSTEM_LOGICAL_PROCESSOR_INFORMATION_EX, Cache) + sizeof(CACHE_RELATIONSHIP));
       DWORD at = 0u;
+
       while ((at + min_sz) <= need)
       {
         const SYSTEM_LOGICAL_PROCESSOR_INFORMATION_EX *rec =
           (const SYSTEM_LOGICAL_PROCESSOR_INFORMATION_EX *)(const void *)(buf + at);
+
         if ((rec->Size < min_sz) || (rec->Size > (need - at)))
         {
           break;
         }
         if (rec->Relationship == RelationCache)
         {
-          const CACHE_RELATIONSHIP *c = &rec->Cache;
-          const uint64_t            sz = (uint64_t)c->CacheSize;
-          if ((c->LineSize >= 32u) && (c->LineSize <= 256u))
-          {
-            got[0] = (uint64_t)c->LineSize;
-          }
-          if (c->Level == 1u)
-          {
-            if ((c->Type == CacheData) || (c->Type == CacheUnified))
-            {
-              got[1] = ((got[1] == 0u) || (sz < got[1])) ? sz : got[1];
-            }
-            if ((c->Type == CacheInstruction) || (c->Type == CacheUnified))
-            {
-              got[2] = ((got[2] == 0u) || (sz < got[2])) ? sz : got[2];
-            }
-          }
-          else if (c->Level == 2u)
-          {
-            got[3] = ((got[3] == 0u) || (sz < got[3])) ? sz : got[3];
-          }
-          else if ((c->Level == 3u) && (sz > got[4]))
-          {
-            got[4] = sz;
-          }
-          else
-          {
-            /* another level, or an L3 no larger than the largest */
-          }
+          pf_caches_win_rec(&rec->Cache, line, l1d, l1i, l2, l3);
         }
         at += rec->Size;
       }
     }
+  }
+}
+#elif defined(__linux__)
+static void pf_sysfs_path(char dst[64], int idx, const char *leaf)
+{
+  static const char HEAD[] = "/sys/devices/system/cpu/cpu0/cache/index0/";
+  const size_t      head_len = sizeof(HEAD) - 1u;
+  const size_t      leaf_len = strlen(leaf);
+  const int         ch = (int)'0' + idx;
+
+  (void)memcpy(dst, HEAD, head_len);
+  dst[head_len - 2u] = (char)ch;
+  (void)memcpy(&dst[head_len], leaf, leaf_len + 1u);
+}
+
+static void pf_caches_linux_idx(int idx, uint64_t *line, uint64_t *l1d, uint64_t *l1i, uint64_t *l2, uint64_t *l3)
+{
+  char path[64];
+  char tp[32];
+
+  pf_sysfs_path(path, idx, "level");
+  const uint64_t lvl = pf_read_sysfs_u64(path);
+  pf_sysfs_path(path, idx, "size");
+  const uint64_t sz = pf_read_sysfs_u64(path);
+
+  if ((lvl != 0u) && (sz != 0u))
+  {
+    pf_sysfs_path(path, idx, "coherency_line_size");
+    const uint64_t ln = pf_read_sysfs_u64(path);
+
+    if ((ln >= 32u) && (ln <= 256u))
+    {
+      *line = ln;
+    }
+    pf_sysfs_path(path, idx, "type");
+    tp[0] = '\0';
+    (void)pf_read_sysfs_text(path, tp, sizeof(tp));
+    if (lvl == 1u)
+    {
+      if ((tp[0] == 'D') || (tp[0] == 'U'))
+      {
+        *l1d = sz;
+      }
+      if ((tp[0] == 'I') || (tp[0] == 'U'))
+      {
+        *l1i = sz;
+      }
+    }
+    else if (lvl == 2u)
+    {
+      *l2 = sz;
+    }
+    else if ((lvl == 3u) && (sz > *l3))
+    {
+      *l3 = sz;
+    }
+    else
+    {
+      /* another cache level or smaller L3 */
+    }
+  }
+}
+
+static void pf_caches_linux(uint64_t *line, uint64_t *l1d, uint64_t *l1i, uint64_t *l2, uint64_t *l3)
+{
+  for (int idx = 0; idx < 8; idx++)
+  {
+    pf_caches_linux_idx(idx, line, l1d, l1i, l2, l3);
   }
 }
 #endif
@@ -369,16 +400,23 @@ static void pf_caches_told(uint64_t got[5])
 /** Query host cache geometry into `out[5] = {line_b, l1d_b, l1i_b, l2_b, l3_b}`. */
 void pf_caches(uint64_t out[5])
 {
-  uint64_t got[5] = {64u, 0u, 0u, 0u, 0u};
+  uint64_t line = 64u;
+  uint64_t l1d = 0u;
+  uint64_t l1i = 0u;
+  uint64_t l2 = 0u;
+  uint64_t l3 = 0u;
 
-#if defined(_WIN32) || defined(__linux__)
-  pf_caches_told(got);
+#ifdef _WIN32
+  pf_caches_win(&line, &l1d, &l1i, &l2, &l3);
+#elif defined(__linux__)
+  pf_caches_linux(&line, &l1d, &l1i, &l2, &l3);
 #endif
-  out[0] = got[0];
-  out[1] = (got[1] != 0u) ? got[1] : 32768u;
-  out[2] = (got[2] != 0u) ? got[2] : 32768u;
-  out[3] = (got[3] != 0u) ? got[3] : 524288u;
-  out[4] = (got[4] != 0u) ? got[4] : 8388608u;
+
+  out[0] = line;
+  out[1] = (l1d != 0u) ? l1d : 32768u;
+  out[2] = (l1i != 0u) ? l1i : 32768u;
+  out[3] = (l2 != 0u) ? l2 : 524288u;
+  out[4] = (l3 != 0u) ? l3 : 8388608u;
 }
 
 #ifdef _WIN32

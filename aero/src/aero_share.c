@@ -149,25 +149,17 @@ static void solve(double h[N][N], const uint64_t open[N], const double r[N], dou
   }
 }
 
-void aero_share(const aero_t *s, const float weigh[AERO_WRENCH],
-                const double want[AERO_WRENCH], const float lo[AERO_ROTORS],
-                const float hi[AERO_ROTORS], double f[AERO_ROTORS], uint32_t *bound)
+static void share_setup(const aero_t *s, const float weigh[AERO_WRENCH],
+                        const double want[AERO_WRENCH], const float lo[AERO_ROTORS],
+                        const float hi[AERO_ROTORS], double h[N][N], double g[N],
+                        double low[N], double high[N], double f[N], double side[N],
+                        uint64_t open[N], double *near)
 {
-  double   a[AERO_WRENCH][N];
-  double   h[N][N];
-  double   g[N];
-  double   side[N];
-  double   r[N];
-  double   p[N];
-  double   reach[N];
-  double   w[AERO_WRENCH];
-  double   q[AERO_WRENCH];
-  double   low[N];
-  double   high[N];
-  double   near = NEAR;
-  uint64_t open[N];
-  uint32_t ends = 0U;
+  double a[AERO_WRENCH][N];
+  double w[AERO_WRENCH];
+  double q[AERO_WRENCH];
 
+  *near = NEAR;
   for (int k = 0; k < (int)AERO_WRENCH; k++)
   {
     w[k] = clean64((double)weigh[k]);
@@ -176,17 +168,11 @@ void aero_share(const aero_t *s, const float weigh[AERO_WRENCH],
   for (int i = 0; i < N; i++)
   {
     a[0][i] = w[0];
-
     const float about_z = -weigh[1] * s->p.at_z[i];
-
     a[1][i] = clean64((double)about_z);
-
     const float about_y = weigh[2] * s->p.spin[i] * s->p.kappa;
-
     a[2][i] = clean64((double)about_y);
-
     const float about_x = weigh[3] * s->p.at_x[i];
-
     a[3][i] = clean64((double)about_x);
   }
   for (int i = 0; i < N; i++)
@@ -209,55 +195,81 @@ void aero_share(const aero_t *s, const float weigh[AERO_WRENCH],
         h[i][j] += a[k][i] * a[k][j];
       }
     }
-    near += NEAR * fabs(g[i]);
+    *near += NEAR * fabs(g[i]);
   }
+}
+
+static void share_pass(double h[N][N], const double g[N], const double low[N],
+                       const double high[N], double near, double f[N], double side[N],
+                       uint64_t open[N])
+{
+  double   r[N];
+  double   p[N];
+  double   reach[N];
+  double   alpha = 1.0;
+  double   worst = near;
+  uint64_t stopped;
+
+  /* to the open rotors' own best, as far along the way as the first end met */
+  slope(h, g, f, r);
+  solve(h, open, r, p);
+  for (int i = 0; i < N; i++)
+  {
+    const uint64_t up = lt(0.0, p[i]);
+    const uint64_t down = lt(p[i], 0.0);
+    const double   room = pick(up, pick(down, 0.0, f[i] - low[i]), high[i] - f[i]);
+
+    /* 1 where it moves neither way as 1 - one(...), not one(~(...)): gcc 13 and 15 for an Arm read the
+       complement off a compare (csetm), the difference of two exact doubles they keep as data */
+    reach[i] = pick(up | down, FAR, room / (fabs(p[i]) + (1.0 - one(up | down))));
+    alpha = least(alpha, reach[i]);
+  }
+  stopped = lt(alpha, 1.0);
+  for (int i = 0; i < N; i++)
+  {
+    const uint64_t up = lt(0.0, p[i]);
+    const uint64_t down = lt(p[i], 0.0);
+    const uint64_t hit = stopped & open[i] & ~lt(alpha, reach[i]);
+
+    f[i] += alpha * p[i];
+    f[i] = pick(hit & up, f[i], high[i]);
+    f[i] = pick(hit & down, f[i], low[i]);
+    side[i] = pick(hit, side[i], one(up) - one(down));
+    open[i] &= ~hit;
+  }
+  /* there, the held rotor whose end the cost pulls inward the most is let go */
+  slope(h, g, f, r);
+  for (int i = 0; i < N; i++)
+  {
+    worst = most(worst, -side[i] * r[i] * one(~open[i]));
+  }
+  for (int i = 0; i < N; i++)
+  {
+    const double   inward = -side[i] * r[i] * one(~open[i]);
+    const uint64_t go = ~stopped & ~lt(inward, worst);
+
+    open[i] |= go;
+    side[i] = pick(go, side[i], 0.0);
+  }
+}
+
+void aero_share(const aero_t *s, const float weigh[AERO_WRENCH],
+                const double want[AERO_WRENCH], const float lo[AERO_ROTORS],
+                const float hi[AERO_ROTORS], double f[AERO_ROTORS], uint32_t *bound)
+{
+  double   h[N][N];
+  double   g[N];
+  double   side[N];
+  double   low[N];
+  double   high[N];
+  double   near;
+  uint64_t open[N];
+  uint32_t ends = 0U;
+
+  share_setup(s, weigh, want, lo, hi, h, g, low, high, f, side, open, &near);
   for (int pass = 0; pass < PASSES; pass++)
   {
-    double   alpha = 1.0;
-    double   worst = near;
-    uint64_t stopped;
-
-    /* to the open rotors' own best, as far along the way as the first end met */
-    slope(h, g, f, r);
-    solve(h, open, r, p);
-    for (int i = 0; i < N; i++)
-    {
-      const uint64_t up = lt(0.0, p[i]);
-      const uint64_t down = lt(p[i], 0.0);
-      const double   room = pick(up, pick(down, 0.0, f[i] - low[i]), high[i] - f[i]);
-
-      /* 1 where it moves neither way as 1 - one(...), not one(~(...)): gcc 13 and 15 for an Arm read the
-         complement off a compare (csetm), the difference of two exact doubles they keep as data */
-      reach[i] = pick(up | down, FAR, room / (fabs(p[i]) + (1.0 - one(up | down))));
-      alpha = least(alpha, reach[i]);
-    }
-    stopped = lt(alpha, 1.0);
-    for (int i = 0; i < N; i++)
-    {
-      const uint64_t up = lt(0.0, p[i]);
-      const uint64_t down = lt(p[i], 0.0);
-      const uint64_t hit = stopped & open[i] & ~lt(alpha, reach[i]);
-
-      f[i] += alpha * p[i];
-      f[i] = pick(hit & up, f[i], high[i]);
-      f[i] = pick(hit & down, f[i], low[i]);
-      side[i] = pick(hit, side[i], one(up) - one(down));
-      open[i] &= ~hit;
-    }
-    /* there, the held rotor whose end the cost pulls inward the most is let go */
-    slope(h, g, f, r);
-    for (int i = 0; i < N; i++)
-    {
-      worst = most(worst, -side[i] * r[i] * one(~open[i]));
-    }
-    for (int i = 0; i < N; i++)
-    {
-      const double   inward = -side[i] * r[i] * one(~open[i]);
-      const uint64_t go = ~stopped & ~lt(inward, worst);
-
-      open[i] |= go;
-      side[i] = pick(go, side[i], 0.0);
-    }
+    share_pass(h, g, low, high, near, f, side, open);
   }
   for (int i = 0; i < N; i++)
   {

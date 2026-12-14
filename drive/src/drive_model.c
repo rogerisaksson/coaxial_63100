@@ -128,6 +128,28 @@ void drive_model_sample(drive_model_t *m, drive_sample_t *out)
   out->vdc = m->p.vdc;
 }
 
+static void model_dead_time(const drive_model_t *m, float c, float s,
+                            float id_f, float iq_f, float *v)
+{
+  if (m->p.v_dt > 0.0f)
+  {
+    /* The fundamental over two periods: at a DC hold it is the sample's, and
+       an fs/2 ripple sits at opposite peaks at the two tops and cancels. */
+    const float ia_f = (id_f * c) - (iq_f * s);
+    const float ib_f = (id_f * s) + (iq_f * c);
+    const float i_f[DRIVE_PHASES] = {
+      ia_f,
+      (-0.5f * ia_f) + (HALF_SQRT3_F * ib_f),
+      (-0.5f * ia_f) - (HALF_SQRT3_F * ib_f),
+    };
+
+    for (uint8_t k = 0U; k < DRIVE_PHASES; k++)
+    {
+      v[k] -= m->p.v_dt * drive_tanh(i_f[k] / m->p.i_knee);
+    }
+  }
+}
+
 void drive_model_advance(drive_model_t *m, const float *duty, float ts)
 {
   /* One period at these duties: the average-voltage inverter with its
@@ -147,23 +169,7 @@ void drive_model_advance(drive_model_t *m, const float *duty, float ts)
 
   m->id_prev = m->id;
   m->iq_prev = m->iq;
-  if (m->p.v_dt > 0.0f)
-  {
-    /* The fundamental over two periods: at a DC hold it is the sample's, and
-       an fs/2 ripple sits at opposite peaks at the two tops and cancels. */
-    const float ia_f = (id_f * c) - (iq_f * s);
-    const float ib_f = (id_f * s) + (iq_f * c);
-    const float i_f[DRIVE_PHASES] = {
-      ia_f,
-      (-0.5f * ia_f) + (HALF_SQRT3_F * ib_f),
-      (-0.5f * ia_f) - (HALF_SQRT3_F * ib_f),
-    };
-
-    for (uint8_t k = 0U; k < DRIVE_PHASES; k++)
-    {
-      v[k] -= m->p.v_dt * drive_tanh(i_f[k] / m->p.i_knee);
-    }
-  }
+  model_dead_time(m, c, s, id_f, iq_f, v);
 
   const float va = ((2.0f * v[0]) - v[1] - v[2]) / 3.0f;
   const float vb = (v[1] - v[2]) * INV_SQRT3_F;

@@ -198,7 +198,9 @@ static void native_heat(void)
     /* Over the seconds the squares cover: a plant step across heat steps gives each its mean. */
     if (native_n.squared_s > 0.0)
     {
-      native_n.mean_sq[leg] = (float)(native_n.squares[leg] / native_n.squared_s);
+      const double mean = native_n.squares[leg] / native_n.squared_s;
+
+      native_n.mean_sq[leg] = (float)mean;
     }
     load.phase_sq[leg] = native_n.mean_sq[leg];
     native_n.squares[leg] = 0.0;

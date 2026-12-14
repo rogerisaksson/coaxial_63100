@@ -606,18 +606,13 @@ static void commit_duties(const drive_out_t *out, bool enabled)
   }
 }
 
-/** A period's triple through the law, the duties committed, the ring fed, the time taken. */
-static void step_sample(const int16_t *phase, uint32_t dcbus_raw)
+static inline void sample_inputs(const int16_t *phase, uint32_t dcbus_raw, drive_sample_t *in)
 {
-  const uint32_t t0 = Board_Cycles();
   int32_t codes[DRIVE_MOMENT_CHANNELS];
-  drive_sample_t in;
-  drive_out_t out;
+  float   joint_iq = 0.0f;
 
   /* The board's loop first: its command is this period's setpoint; the joint's, driven, its q current. */
   Board_CtrlTick(&s.drive);
-  float joint_iq = 0.0f;
-
   if (Board_JointTick(s.drive.ts, &joint_iq))
   {
     s.drive.sp.iq_ref = joint_iq;
@@ -628,14 +623,41 @@ static void step_sample(const int16_t *phase, uint32_t dcbus_raw)
     codes[k] = (int32_t)phase[k];
     const int32_t from_zero = codes[k] - s.i_off[k];
 
-    in.i[k] = (float)from_zero * s.i_k[k];
+    in->i[k] = (float)from_zero * s.i_k[k];
   }
   codes[3] = (int32_t)dcbus_raw;
   const int32_t bus_from_zero = codes[3] - s.v_off;
 
-  in.vdc = (float)bus_from_zero * s.v_k;
+  in->vdc = (float)bus_from_zero * s.v_k;
   drive_moments_feed(&s.drive, codes);
+}
 
+static inline void log_sample(void)
+{
+  /* The ring, when armed for this source: dq current, the rotor observer's
+     angle as a turn in 65536, the innovation in 0.1 mrad. */
+  if ((Board_LogSources() & (1U << BOARD_LOG_SOURCE_DRIVE)) != 0U)
+  {
+    const float   theta_w = isfinite(s.drive.theta_hat) ? drive_wrap(s.drive.theta_hat) : 0.0f;
+    const int16_t logged[4] = {
+      sat_i16_rounded(s.drive.id * CENTI_PER_UNIT),
+      sat_i16_rounded(s.drive.iq * CENTI_PER_UNIT),
+      (int16_t)(uint16_t)rounded(theta_w * (CODES_PER_TURN / TWO_PI_F)),
+      sat_i16_rounded(s.drive.eps * LOG_EPS_SCALE),
+    };
+
+    Board_LogPush(BOARD_LOG_SOURCE_DRIVE, logged, 4U);
+  }
+}
+
+/** A period's triple through the law, the duties committed, the ring fed, the time taken. */
+static void step_sample(const int16_t *phase, uint32_t dcbus_raw)
+{
+  const uint32_t t0 = Board_Cycles();
+  drive_sample_t in;
+  drive_out_t    out;
+
+  sample_inputs(phase, dcbus_raw, &in);
   const bool enabled = Board_PwmIsEnabled();
   /* The model as the source: the law runs on its currents whether or not a
      stage is armed, and the duties below reach the gates only if one is -
@@ -667,21 +689,7 @@ static void step_sample(const int16_t *phase, uint32_t dcbus_raw)
     commit_duties(&out, enabled);
   }
 
-  /* The ring, when armed for this source: dq current, the rotor observer's
-     angle as a turn in 65536, the innovation in 0.1 mrad. */
-  if ((Board_LogSources() & (1U << BOARD_LOG_SOURCE_DRIVE)) != 0U)
-  {
-    const float theta_w = isfinite(s.drive.theta_hat) ? drive_wrap(s.drive.theta_hat) : 0.0f;
-    const int16_t logged[4] = {
-      sat_i16_rounded(s.drive.id * CENTI_PER_UNIT),
-      sat_i16_rounded(s.drive.iq * CENTI_PER_UNIT),
-      (int16_t)(uint16_t)rounded(theta_w * (CODES_PER_TURN / TWO_PI_F)),
-      sat_i16_rounded(s.drive.eps * LOG_EPS_SCALE),
-    };
-
-    Board_LogPush(BOARD_LOG_SOURCE_DRIVE, logged, 4U);
-  }
-
+  log_sample();
   s.cycles_last = Board_Cycles() - t0;
   s.cycles_max = (s.cycles_last > s.cycles_max) ? s.cycles_last : s.cycles_max;
 

@@ -82,6 +82,62 @@ uint16_t cmd_answer_length(const uint8_t *pdu, uint16_t have)
 
 #define DEVICE_HEAD 3U   /* fc, device, op: every 0x6E request starts so */
 
+static uint16_t device_drive_length(uint8_t op)
+{
+  uint16_t len = 0U;
+
+  switch (op)
+  {
+    case DRIVE_OP_STATE:        len = DEVICE_HEAD;      break;
+    case DRIVE_OP_MODE:         len = DEVICE_HEAD + 1U; break;   /* u8 mode */
+    case DRIVE_OP_SETPOINT:     len = DEVICE_HEAD + 5U; break;   /* u8 id, i32 */
+    case DRIVE_OP_SETPOINTS:    len = DEVICE_HEAD;      break;
+    case DRIVE_OP_THETA:        len = DEVICE_HEAD + 4U; break;   /* i32 */
+    case DRIVE_OP_CYCLES_RESET: len = DEVICE_HEAD;      break;
+    case DRIVE_OP_MODEL:        len = DEVICE_HEAD;      break;
+    case DRIVE_OP_MODEL_RESET:  len = DEVICE_HEAD;      break;
+    default:                    break;
+  }
+  return len;
+}
+
+static uint16_t device_ctrl_length(uint8_t op)
+{
+  uint16_t len = 0U;
+
+  switch (op)
+  {
+    case CTRL_OP_STATE: len = DEVICE_HEAD;      break;
+    case CTRL_OP_WIRE:  len = DEVICE_HEAD + 4U; break;   /* u8, u8, u16 hz */
+    case CTRL_OP_CLEAR: len = DEVICE_HEAD;      break;
+    case CTRL_OP_RUN:   len = DEVICE_HEAD + 1U; break;   /* u8 on */
+    default:            break;
+  }
+  return len;
+}
+
+static uint16_t device_daq_length(uint8_t op, uint16_t have)
+{
+  uint16_t len = 0U;
+
+  /* Op 4's `want` is optional: three bytes might be whole, so three
+     proves nothing; the fourth settles it. */
+  if (op == DAQ_OP_READ)
+  {
+    len = (have > DEVICE_HEAD) ? (DEVICE_HEAD + 1U) : 0U;
+  }
+  else if ((op == DAQ_OP_STATE) || (op == DAQ_OP_START) || (op == DAQ_OP_STOP)
+           || (op == DAQ_OP_LAYOUT) || (op == DAQ_OP_LIVE))
+  {
+    len = DEVICE_HEAD;
+  }
+  else
+  {
+    /* A shape the fixed table does not hold. */
+  }
+  return len;
+}
+
 /** The audited fixed shapes behind 0x6E. */
 static uint16_t device_length(const uint8_t *pdu, uint16_t have)
 {
@@ -92,96 +148,45 @@ static uint16_t device_length(const uint8_t *pdu, uint16_t have)
   switch (device)
   {
     case DEVICE_CAL:
-      if (op == CAL_OP_SET_PARAM)        /* u8 id, u32 */
-      {
-        len = DEVICE_HEAD + 5U;
-      }
-      else
-      {
-        len = (op == CAL_OP_GET) ? DEVICE_HEAD : 0U;
-      }
+      len = (op == CAL_OP_SET_PARAM) ? (DEVICE_HEAD + 5U) : ((op == CAL_OP_GET) ? DEVICE_HEAD : 0U);
       break;
-
     case DEVICE_GATE_DRIVERS:
-      /* Op 2 has two shapes since MINOR 8 - u16 x3, or that plus a u32
-         period count. */
-      if (op == GATEDRIVERS_OP_DUTY)
-      {
-        len = (have >= 10U) ? 13U : 0U;
-      }
-      else
-      {
-        len = (op == GATEDRIVERS_OP_STATE) ? DEVICE_HEAD : 0U;
-      }
+      /* Op 2 has two shapes since MINOR 8 - u16 x3, or that plus a u32 period count. */
+      len = (op == GATEDRIVERS_OP_DUTY) ? ((have >= 10U) ? 13U : 0U)
+                                        : ((op == GATEDRIVERS_OP_STATE) ? DEVICE_HEAD : 0U);
       break;
-
     case DEVICE_DAQ:
-      /* Op 4's `want` is optional: three bytes might be whole, so three
-         proves nothing; the fourth settles it. */
-      if (op == DAQ_OP_READ)
-      {
-        len = (have > DEVICE_HEAD) ? (DEVICE_HEAD + 1U) : 0U;
-      }
-      else if ((op == DAQ_OP_STATE) || (op == DAQ_OP_START) || (op == DAQ_OP_STOP)
-               || (op == DAQ_OP_LAYOUT) || (op == DAQ_OP_LIVE))
-      {
-        len = DEVICE_HEAD;
-      }
-      else
-      {
-        /* A shape the fixed table does not hold. */
-      }
+      len = device_daq_length(op, have);
       break;
-
     case DEVICE_TIME:
       len = ((op == TIME_OP_LATCH) || (op == TIME_OP_READ)) ? DEVICE_HEAD : 0U;
       break;
-
     case DEVICE_THERMAL:
       len = ((op == THERMAL_OP_STATE) || (op == THERMAL_OP_BUDGET)) ? DEVICE_HEAD : 0U;
       break;
-
     case DEVICE_POWER:
       len = (op == 0U) ? DEVICE_HEAD : 0U;   /* the rails have one op */
       break;
-
     case DEVICE_DRIVE:
-      switch (op)
-      {
-        case DRIVE_OP_STATE:        len = DEVICE_HEAD;      break;
-        case DRIVE_OP_MODE:         len = DEVICE_HEAD + 1U; break;   /* u8 mode */
-        case DRIVE_OP_SETPOINT:     len = DEVICE_HEAD + 5U; break;   /* u8 id, i32 */
-        case DRIVE_OP_SETPOINTS:    len = DEVICE_HEAD;      break;
-        case DRIVE_OP_THETA:        len = DEVICE_HEAD + 4U; break;   /* i32 */
-        case DRIVE_OP_CYCLES_RESET: len = DEVICE_HEAD;      break;
-        case DRIVE_OP_MODEL:        len = DEVICE_HEAD;      break;
-        case DRIVE_OP_MODEL_RESET:  len = DEVICE_HEAD;      break;
-        default:                    break;
-      }
+      len = device_drive_length(op);
       break;
-
     case DEVICE_CTRL:
-      switch (op)
-      {
-        case CTRL_OP_STATE: len = DEVICE_HEAD;      break;
-        case CTRL_OP_WIRE:  len = DEVICE_HEAD + 4U; break;   /* u8, u8, u16 hz */
-        case CTRL_OP_CLEAR: len = DEVICE_HEAD;      break;
-        case CTRL_OP_RUN:   len = DEVICE_HEAD + 1U; break;   /* u8 on */
-        default:            break;
-      }
+      len = device_ctrl_length(op);
       break;
-
     case DEVICE_AERO:
-      if (op == AERO_OP_LAY)             /* a frame's params */
+      if (op == AERO_OP_LAY)
       {
-        len = DEVICE_HEAD + AERO_LAY_BYTES;
+        len = (uint16_t)DEVICE_HEAD + (uint16_t)AERO_LAY_BYTES;
+      }
+      else if (op == AERO_OP_STEP)
+      {
+        len = (uint16_t)DEVICE_HEAD + (uint16_t)AERO_STEP_BYTES;
       }
       else
       {
-        len = (op == AERO_OP_STEP) ? (DEVICE_HEAD + AERO_STEP_BYTES) : 0U;   /* a reading, a payload */
+        /* Unknown aero op. */
       }
       break;
-
     default:
       break;
   }

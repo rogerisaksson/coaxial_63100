@@ -47,7 +47,7 @@ typedef struct
   float          rth;
 } house_node_t;
 
-void thermal_defaults(thermal_cfg_t *cfg)
+static void defaults_laminate(thermal_cfg_t *cfg)
 {
   static const patch_share_t PATCHES[] =
   {
@@ -56,6 +56,74 @@ void thermal_defaults(thermal_cfg_t *cfg)
     { THERMAL_PATCH_LEFT,   0.126f }, { THERMAL_PATCH_BOTTOM, 0.197f },
     { THERMAL_PATCH_RIGHT,  0.126f },
   };
+  /* In-plane: `G = k_sheet * L / d`, the shared boundary over the centre
+     distance, one sheet conductance for the whole laminate. */
+  static const float PATCH_R[12] =
+  {
+    39.0f,  /* U-V */         39.0f,  /* V-W */
+    62.0f,  /* U-left */      62.0f,  /* W-right */
+    48.0f,  /* left-centre */ 48.0f,  /* centre-right */
+    109.0f, /* left-bottom */ 32.0f,  /* centre-bottom */
+    109.0f, /* right-bottom */ 67.0f, /* V-centre */
+    263.0f, /* U-centre */    263.0f, /* W-centre */
+  };
+  /* The sources into their patches. */
+  static const float SOURCE_R[10] =
+  {
+    12.0f, 12.0f, 12.0f,
+    8.0f,  8.0f,  8.0f,
+    22.5f, 15.0f, 41.5f, 12.0f
+  };
+
+  /* The laminate as seven patches. */
+  for (unsigned i = 0U; i < sizeof(PATCHES) / sizeof(PATCHES[0]); i++)
+  {
+    thermal_node_cfg_t *n = &cfg->node[PATCHES[i].node];
+
+    n->area_share = PATCHES[i].share;
+    n->capacity   = BULK_CAPACITY * PATCHES[i].share;
+    n->to_ambient = BULK_TO_AMBIENT / PATCHES[i].share;
+    /* The rotor's air on the face behind the stator: a third of the
+       stator's gain, an estimate; none on a bench. */
+    n->forced     = PATCH_FORCED_GAIN;
+  }
+  for (int e = 0; e < 12; e++)
+  {
+    cfg->r_edge[10 + e] = PATCH_R[e];
+  }
+  for (int e = 0; e < 10; e++)
+  {
+    cfg->r_edge[e] = SOURCE_R[e];
+  }
+}
+
+static void defaults_motor(thermal_cfg_t *cfg)
+{
+  /* The motor. */
+  cfg->node[THERMAL_WINDING].capacity  = WINDING_CAP_DEFAULT;
+  cfg->r_edge[THERMAL_EDGE_WINDING_STATOR] = WINDING_STATOR_R;
+  cfg->node[THERMAL_STATOR].capacity   = STATOR_CAP_DEFAULT;
+  cfg->node[THERMAL_STATOR].to_ambient = STATOR_TO_AMBIENT;
+  cfg->node[THERMAL_STATOR].forced     = STATOR_FORCED_GAIN;
+  cfg->r_edge[THERMAL_EDGE_STATOR_ROTOR] = STATOR_ROTOR_R;
+  cfg->node[THERMAL_ROTOR].capacity    = ROTOR_CAP_DEFAULT;
+  cfg->node[THERMAL_ROTOR].to_ambient  = ROTOR_TO_AMBIENT;
+  cfg->node[THERMAL_ROTOR].forced      = ROTOR_FORCED_GAIN;
+  /* The mount and the faces: open on the bench, where the board lies in
+     still air and nothing faces it. */
+  for (int m = 0; m < THERMAL_EDGE_MOUNTS; m++)
+  {
+    cfg->r_edge[THERMAL_EDGE_MOUNT_FIRST + m] = 0.0f;
+  }
+  cfg->rad_board_stator = 0.0f;
+
+  /* The thermistor beside the V driver, as two dry runs' cooldowns have it. */
+  cfg->ntc_sees  = NTC_SEES_DEFAULT;
+  cfg->ntc_tau_s = NTC_TAU_DEFAULT_S;
+}
+
+void thermal_defaults(thermal_cfg_t *cfg)
+{
   /* Junction over package per watt for the two reporting a die; the MCU's
      reads its package (46.0 C at the camera's 47). */
   static const house_node_t HOUSE[] =
@@ -76,46 +144,7 @@ void thermal_defaults(thermal_cfg_t *cfg)
     cfg->board_cal_rise_k = CAL_RISE_K;     /* the passive state: 1.2 W, +10 K */
     cfg->board_rad_share  = CAL_RAD_SHARE;  /* docs/papers: 30-40 % at passive */
 
-    /* The laminate as seven patches. */
-    for (unsigned i = 0U; i < sizeof(PATCHES) / sizeof(PATCHES[0]); i++)
-    {
-      thermal_node_cfg_t *n = &cfg->node[PATCHES[i].node];
-
-      n->area_share = PATCHES[i].share;
-      n->capacity   = BULK_CAPACITY * PATCHES[i].share;
-      n->to_ambient = BULK_TO_AMBIENT / PATCHES[i].share;
-      /* The rotor's air on the face behind the stator: a third of the
-         stator's gain, an estimate; none on a bench. */
-      n->forced     = PATCH_FORCED_GAIN;
-    }
-
-    /* In-plane: `G = k_sheet * L / d`, the shared boundary over the centre
-       distance, one sheet conductance for the whole laminate. */
-    static const float PATCH_R[12] =
-    {
-      39.0f,  /* U-V */         39.0f,  /* V-W */
-      62.0f,  /* U-left */      62.0f,  /* W-right */
-      48.0f,  /* left-centre */ 48.0f,  /* centre-right */
-      109.0f, /* left-bottom */ 32.0f,  /* centre-bottom */
-      109.0f, /* right-bottom */ 67.0f, /* V-centre */
-      263.0f, /* U-centre */    263.0f, /* W-centre */
-    };
-    for (int e = 0; e < 12; e++)
-    {
-      cfg->r_edge[10 + e] = PATCH_R[e];
-    }
-
-    /* The sources into their patches. */
-    static const float SOURCE_R[10] =
-    {
-      12.0f, 12.0f, 12.0f,
-      8.0f,  8.0f,  8.0f,
-      22.5f, 15.0f, 41.5f, 12.0f
-    };
-    for (int e = 0; e < 10; e++)
-    {
-      cfg->r_edge[e] = SOURCE_R[e];
-    }
+    defaults_laminate(cfg);
 
     /* Heat capacity and junction-to-case resistances. */
     for (int leg = 0; leg < 3; leg++)
@@ -131,28 +160,7 @@ void thermal_defaults(thermal_cfg_t *cfg)
       cfg->node[HOUSE[i].node].capacity = HOUSE[i].cap;
       cfg->node[HOUSE[i].node].rth_die  = HOUSE[i].rth;
     }
-
-    /* The motor. */
-    cfg->node[THERMAL_WINDING].capacity  = WINDING_CAP_DEFAULT;
-    cfg->r_edge[THERMAL_EDGE_WINDING_STATOR] = WINDING_STATOR_R;
-    cfg->node[THERMAL_STATOR].capacity   = STATOR_CAP_DEFAULT;
-    cfg->node[THERMAL_STATOR].to_ambient = STATOR_TO_AMBIENT;
-    cfg->node[THERMAL_STATOR].forced     = STATOR_FORCED_GAIN;
-    cfg->r_edge[THERMAL_EDGE_STATOR_ROTOR] = STATOR_ROTOR_R;
-    cfg->node[THERMAL_ROTOR].capacity    = ROTOR_CAP_DEFAULT;
-    cfg->node[THERMAL_ROTOR].to_ambient  = ROTOR_TO_AMBIENT;
-    cfg->node[THERMAL_ROTOR].forced      = ROTOR_FORCED_GAIN;
-    /* The mount and the faces: open on the bench, where the board lies in
-       still air and nothing faces it. */
-    for (int m = 0; m < THERMAL_EDGE_MOUNTS; m++)
-    {
-      cfg->r_edge[THERMAL_EDGE_MOUNT_FIRST + m] = 0.0f;
-    }
-    cfg->rad_board_stator = 0.0f;
-
-    /* The thermistor beside the V driver, as two dry runs' cooldowns have it. */
-    cfg->ntc_sees  = NTC_SEES_DEFAULT;
-    cfg->ntc_tau_s = NTC_TAU_DEFAULT_S;
+    defaults_motor(cfg);
   }
 }
 
@@ -257,6 +265,58 @@ static float spend_of(const thermal_t *th, const thermal_power_t *p,
   return part;
 }
 
+static void budget_node(const thermal_t *th, const thermal_power_t *p,
+                        const thermal_soa_t *soa, const float *net, int i,
+                        thermal_budget_t *out, float *spent)
+{
+  const bool bad_soa = !isfinite(soa->limit_c[i]) || !isfinite(soa->trip_c[i]);
+
+  if (bad_soa
+      || ((soa->limit_c[i] > 0.0f)
+          && (!isfinite(th->ambient) || !isfinite(judged(th, p, i)) || !isfinite(net[i]))))
+  {
+    out->used[i] = THERMAL_USED_FULL;
+    out->tripped = true;
+    out->soak_j[i] = 0.0f;
+    if (!soa->undriven[i])
+    {
+      *spent = 1.0f;
+      out->worst = THERMAL_USED_FULL;
+      out->worst_node = (uint8_t)i;
+    }
+  }
+  else
+  {
+    const int used = used_of(th, p, soa, i);
+
+    if (used >= 0)
+    {
+      out->used[i] = (uint8_t)used;
+
+      /* The trip, on the record's own ceiling - any node at it, driven or not. */
+      const float limit = soa->limit_c[i];
+      const float top = (soa->trip_c[i] > 0.0f) ? soa->trip_c[i] : limit;
+      const float at = judged(th, p, i);
+
+      out->tripped = out->tripped || (at >= top);
+
+      /* What is left in it, in joules. */
+      const float left = limit - at;
+
+      out->soak_j[i] = (left > 0.0f) ? (th->cfg.node[i].capacity * left) : 0.0f;
+      if (!soa->undriven[i])
+      {
+        *spent = fmaxf(*spent, spend_of(th, p, net, soa, (thermal_node_t)i));
+        if (out->used[i] >= out->worst)
+        {
+          out->worst = out->used[i];
+          out->worst_node = (uint8_t)i;
+        }
+      }
+    }
+  }
+}
+
 void thermal_budget(const thermal_t *th, const thermal_power_t *p,
                     const thermal_soa_t *soa, thermal_budget_t *out)
 {
@@ -280,53 +340,7 @@ void thermal_budget(const thermal_t *th, const thermal_power_t *p,
     }
     for (int i = 0; i < (int)THERMAL_NODES; i++)
     {
-      const bool bad_soa = !isfinite(soa->limit_c[i]) || !isfinite(soa->trip_c[i]);
-
-      if (bad_soa
-          || ((soa->limit_c[i] > 0.0f)
-              && (!isfinite(th->ambient) || !isfinite(judged(th, p, i)) || !isfinite(net[i]))))
-      {
-        out->used[i] = THERMAL_USED_FULL;
-        out->tripped = true;
-        out->soak_j[i] = 0.0f;
-        if (!soa->undriven[i])
-        {
-          spent = 1.0f;
-          out->worst = THERMAL_USED_FULL;
-          out->worst_node = (uint8_t)i;
-        }
-        continue;
-      }
-      const int used = used_of(th, p, soa, i);
-
-      if (used < 0)
-      {
-        continue;              /* no limit set, or one below ambient */
-      }
-      out->used[i] = (uint8_t)used;
-
-      /* The trip, on the record's own ceiling - any node at it, driven or not. */
-      const float limit = soa->limit_c[i];
-      const float top = (soa->trip_c[i] > 0.0f) ? soa->trip_c[i] : limit;
-      const float at = judged(th, p, i);
-
-      out->tripped = out->tripped || (at >= top);
-
-      /* What is left in it, in joules. */
-      const float left = limit - at;
-
-      out->soak_j[i] = (left > 0.0f) ? (th->cfg.node[i].capacity * left) : 0.0f;
-
-      if (soa->undriven[i])
-      {
-        continue;              /* nothing the clamp does moves this one */
-      }
-      spent = fmaxf(spent, spend_of(th, p, net, soa, (thermal_node_t)i));
-      if (out->used[i] >= out->worst)
-      {
-        out->worst = out->used[i];
-        out->worst_node = (uint8_t)i;
-      }
+      budget_node(th, p, soa, net, i, out, &spent);
     }
     out->derate = derate_of(spent, soa);
     out->throttling = out->derate < 1.0f;

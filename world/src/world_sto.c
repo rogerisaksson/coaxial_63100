@@ -272,15 +272,8 @@ static double tp34(world_sto_t *s, double e, double r, double c, double *g)
   return i11;
 }
 
-/** One substep of the whole chain. */
-static void substep(world_sto_t *s, const world_sto_in_t *in)
+static double sto_pilot(world_sto_t *s, const world_sto_in_t *in, double dt)
 {
-  static const diode_t CLAMP = { 0.8e-9, 1.8 * VT, 21.0 };
-  const double dt = WORLD_STO_DT;
-  const double v5 = in->rail5 ? PILOT_TOP : 0.0;
-  const double u1 = s->u1 ? v5 : 0.0;
-  const double u2 = s->u2 ? v5 : 0.0;
-
   /* The master's amplifier on its coupling caps; the pair's common mode. */
   double drive = PILOT_BIAS;
 
@@ -311,8 +304,12 @@ static void substep(world_sto_t *s, const world_sto_in_t *in)
   const double i_loop = (drive - s->loop - noise) / (LOOP_R + (dt / LOOP_C));
 
   s->loop += dt * i_loop / LOOP_C;
-  const double pair = noise + (FAR_R * i_loop);
+  return noise + (FAR_R * i_loop);
+}
 
+static void sto_tp67(world_sto_t *s, double v5, double u1, double pair, double dt)
+{
+  static const diode_t CLAMP = { 0.8e-9, 1.8 * VT, 21.0 };
   /* The band-pass as TP67 sees it: C99's node through R45, C98's through R41 and C70, each
      capacitor its companion. */
   const double g99 = C99 / dt;
@@ -328,7 +325,6 @@ static void substep(world_sto_t *s, const world_sto_in_t *in)
   const double e_bp = s->c70 + e7;
   const double r_pick = PICK_R + (dt / C75);
   const double e_pick = pair - s->c75;
-
   /* TP67 and its clamp. */
   double lo = lower(lower(e_pick, e_bp), lower(s->n024, 0.0)) - 0.5;
   double hi = upper(upper(e_pick, e_bp), upper(s->n024, 0.0)) + 0.5;
@@ -359,7 +355,11 @@ static void substep(world_sto_t *s, const world_sto_in_t *in)
   s->c70 += i_bp / g70;
   s->n007 = e7 + (i_bp / g7);
   s->n010 = e10 + (((s->n007 - e10) / r45) / g10);
+}
 
+static void sto_cinj_u4(world_sto_t *s, double u1, double u2, double dt,
+                        double *e_reset, double *r_reset)
+{
   /* Cinj with TP34 on one side and D13 through R55 to U16B on the other: Newton on Cinj, each
      side solved at its every guess. */
   const double r_s = R54 + (dt / C101);
@@ -367,9 +367,9 @@ static void substep(world_sto_t *s, const world_sto_in_t *in)
   const double g_c = (C102 / dt) + (1.0 / R96) + (1.0 / R43);
   const double e_c = ((C102 / dt * s->cinj) + (VCC / R43) - ((s->cinj > 0.0) ? U4_A : 0.0)) / g_c;
   double c = s->cinj;
+  double lo = c - 1.0;
+  double hi = c + 1.0;
 
-  lo = c - 1.0;
-  hi = c + 1.0;
   for (int k = 0; k < NEWTON; k++)
   {
     double g11;
@@ -387,7 +387,6 @@ static void substep(world_sto_t *s, const world_sto_in_t *in)
   }
   s->cinj = c;
   s->c101 += dt * ((e_s - s->n025) / r_s) / C101;
-
   /* U4 on it. */
   const double vdd = s->cinj;
 
@@ -412,9 +411,13 @@ static void substep(world_sto_t *s, const world_sto_in_t *in)
   }
   s->ct = s->sensed ? lower(s->ct + (CT_SLOPE * dt), vdd) : 0.0;
   const bool released = s->sensed && (s->ct >= CT_TRIP);
-  const double e_reset = released ? (RESET_HIGH * vdd) : 0.0;
-  const double r_reset = released ? R_UP : R_DOWN;
 
+  *e_reset = released ? (RESET_HIGH * vdd) : 0.0;
+  *r_reset = released ? R_UP : R_DOWN;
+}
+
+static void sto_tp24(world_sto_t *s, double dt, double e_reset, double r_reset)
+{
   /* TP24: the keepalive through R72 and C71, D15 from ground, D14 and R95 into Clevel, D10
      onto RESET; Newton on TP24, each diode's branch solved at its every guess. */
   const double r_src = R72 + (dt / C71);
@@ -425,9 +428,9 @@ static void substep(world_sto_t *s, const world_sto_in_t *in)
   double x = s->n032;
   double i14 = 0.0;
   double i10 = 0.0;
+  double lo = lower(lower(e_src, e_th), lower(e_reset, 0.0)) - 0.1;
+  double hi = upper(upper(e_src, e_th), e_reset) + 0.5;
 
-  lo = lower(lower(e_src, e_th), lower(e_reset, 0.0)) - 0.1;
-  hi = upper(upper(e_src, e_th), e_reset) + 0.5;
   for (int k = 0; k < NEWTON; k++)
   {
     double g15;
@@ -451,6 +454,22 @@ static void substep(world_sto_t *s, const world_sto_in_t *in)
   s->n032 = x;
   s->c71 += dt * ((e_src - x) / r_src) / C71;
   s->clevel = e_th + (i14 / g106);
+}
+
+/** One substep of the whole chain. */
+static void substep(world_sto_t *s, const world_sto_in_t *in)
+{
+  const double dt = WORLD_STO_DT;
+  const double v5 = in->rail5 ? PILOT_TOP : 0.0;
+  const double u1 = s->u1 ? v5 : 0.0;
+  const double u2 = s->u2 ? v5 : 0.0;
+  const double pair = sto_pilot(s, in, dt);
+  double e_reset;
+  double r_reset;
+
+  sto_tp67(s, v5, u1, pair, dt);
+  sto_cinj_u4(s, u1, u2, dt, &e_reset, &r_reset);
+  sto_tp24(s, dt, e_reset, r_reset);
 
   /* Q10A on Clevel; U11 on its drain and PGD; U9 on U11; +15V7 with Q10B's crowbar. */
   if (fabs(s->clevel - s->gate_at) > 1e-3)
@@ -577,6 +596,80 @@ static void adopt(world_sto_t *s, const world_sto_regime_t *now)
   s->regime = *now;
 }
 
+static void sto_disturbed(world_sto_t *s, const world_sto_in_t *in, float dt,
+                          const world_sto_regime_t *now, bool away)
+{
+  run(s, in, dt);
+  if (away)
+  {
+    s->away += dt;
+    s->disturbed = 0.0;
+    (void)memset(s->check, 0, sizeof(s->check));
+    if (s->away > HOLD_AWAY)
+    {
+      adopt(s, now);                       /* it goes on: a change of regime */
+    }
+  }
+  else if (s->disturbed < HOLD_RECOVER)
+  {
+    s->disturbed += dt;                     /* the pump back, Clevel's excursion decaying */
+  }
+  else if (!s->settled)
+  {
+    s->disturbed = -1.0;                    /* the settling goes on, the gap left out */
+  }
+  else
+  {
+    s->check[0] += s->clevel * dt;
+    s->check[1] += s->gate * dt;
+    s->check[2] += dt;
+    if (s->check[2] >= HOLD_CHECK)
+    {
+      if ((fabs((s->check[0] / s->check[2]) - s->means[1]) < HOLD_CHECK_V)
+          && (fabs((s->check[1] / s->check[2]) - s->means[2]) < HOLD_GATE))
+      {
+        s->held = true;
+        s->disturbed = -1.0;
+      }
+      else
+      {
+        adopt(s, now);
+      }
+    }
+  }
+}
+
+static void sto_window(world_sto_t *s, const world_sto_in_t *in, float dt,
+                       const world_sto_regime_t *now, bool kept)
+{
+  run(s, in, dt);
+
+  /* The windows: a regime's outputs averaged over HOLD_WINDOW; two in a row agreeing, held. */
+  if (!kept)
+  {
+    adopt(s, now);
+  }
+  s->sums[0] += s->cinj * dt;
+  s->sums[1] += s->clevel * dt;
+  s->sums[2] += s->gate * dt;
+  s->window += dt;
+  if (s->window >= HOLD_WINDOW)
+  {
+    const double cinj = s->sums[0] / s->window;
+    const double clevel = s->sums[1] / s->window;
+    const double gate = s->sums[2] / s->window;
+
+    s->held = s->settled && holdable(s, now) && (fabs(cinj - s->means[0]) < HOLD_V)
+              && (fabs(clevel - s->means[1]) < HOLD_V) && (fabs(gate - s->means[2]) < HOLD_GATE);
+    s->means[0] = cinj;
+    s->means[1] = clevel;
+    s->means[2] = gate;
+    s->settled = true;
+    (void)memset(s->sums, 0, sizeof(s->sums));
+    s->window = 0.0;
+  }
+}
+
 void world_sto_step(world_sto_t *s, const world_sto_in_t *in, float dt, world_sto_out_t *out)
 {
   const world_sto_regime_t now =
@@ -607,73 +700,11 @@ void world_sto_step(world_sto_t *s, const world_sto_in_t *in, float dt, world_st
   }
   else if (s->disturbed >= 0.0)
   {
-    run(s, in, dt);
-    if (away)
-    {
-      s->away += dt;
-      s->disturbed = 0.0;
-      (void)memset(s->check, 0, sizeof(s->check));
-      if (s->away > HOLD_AWAY)
-      {
-        adopt(s, &now);                       /* it goes on: a change of regime */
-      }
-    }
-    else if (s->disturbed < HOLD_RECOVER)
-    {
-      s->disturbed += dt;                     /* the pump back, Clevel's excursion decaying */
-    }
-    else if (!s->settled)
-    {
-      s->disturbed = -1.0;                    /* the settling goes on, the gap left out */
-    }
-    else
-    {
-      s->check[0] += s->clevel * dt;
-      s->check[1] += s->gate * dt;
-      s->check[2] += dt;
-      if (s->check[2] >= HOLD_CHECK)
-      {
-        if ((fabs((s->check[0] / s->check[2]) - s->means[1]) < HOLD_CHECK_V)
-            && (fabs((s->check[1] / s->check[2]) - s->means[2]) < HOLD_GATE))
-        {
-          s->held = true;
-          s->disturbed = -1.0;
-        }
-        else
-        {
-          adopt(s, &now);
-        }
-      }
-    }
+    sto_disturbed(s, in, dt, &now, away);
   }
   else
   {
-    run(s, in, dt);
-
-    /* The windows: a regime's outputs averaged over HOLD_WINDOW; two in a row agreeing, held. */
-    if (!kept)
-    {
-      adopt(s, &now);
-    }
-    s->sums[0] += s->cinj * dt;
-    s->sums[1] += s->clevel * dt;
-    s->sums[2] += s->gate * dt;
-    s->window += dt;
-    if (s->window >= HOLD_WINDOW)
-    {
-      const double cinj = s->sums[0] / s->window;
-      const double clevel = s->sums[1] / s->window;
-      const double gate = s->sums[2] / s->window;
-
-      s->held = s->settled && holdable(s, &now) && (fabs(cinj - s->means[0]) < HOLD_V)
-                && (fabs(clevel - s->means[1]) < HOLD_V) && (fabs(gate - s->means[2]) < HOLD_GATE);
-      s->means[0] = cinj;
-      s->means[1] = clevel;
-      s->means[2] = gate;
-      s->settled = true;
-      (void)memset(s->sums, 0, sizeof(s->sums));
-      s->window = 0.0;
-    }
+    sto_window(s, in, dt, &now, kept);
   }
   /* Held, the windows' means: the state stands at one instant of the ripple. */
   out->cinj = (float)(s->held ? s->means[0] : s->cinj);

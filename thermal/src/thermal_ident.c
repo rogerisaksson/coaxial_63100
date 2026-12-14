@@ -129,13 +129,34 @@ float thermal_ident_ambient(const thermal_ident_t *id)
   return (id != NULL) ? id->scale[THERMAL_IDENT_AMBIENT] : NAN;
 }
 
-/** One recursive least-squares update on one thermometer's innovation. */
-static bool update(thermal_ident_t *id, const float *h_all, float innovation)
+/** How much of its prior each scale's sigma is floored at while the model is
+    UNCERTAIN - kept free to move, since it is not predicting. */
+static const float FLOOR_SHARE[THERMAL_IDENT_PARAMS] = { 0.5f, 0.25f, 0.25f,
+                                                        0.25f, 0.5f };
+
+static void update_covariance(thermal_ident_t *id, const float *ph, float denom)
 {
   /** The covariance's ceiling on any diagonal: a scale is never less known
       than plus or minus its own size, the room than its prior. */
   static const float VAR_MAX[THERMAL_IDENT_PARAMS] = { 1.0f, 1.0f, 1.0f, 1.0f,
                                                       100.0f };
+
+  for (int k = 0; k < (int)THERMAL_IDENT_PARAMS; k++)
+  {
+    for (int j = 0; j < (int)THERMAL_IDENT_PARAMS; j++)
+    {
+      id->p[k][j] -= ph[k] * ph[j] / denom;
+    }
+    if (id->p[k][k] > VAR_MAX[k])
+    {
+      id->p[k][k] = VAR_MAX[k];
+    }
+  }
+}
+
+/** One recursive least-squares update on one thermometer's innovation. */
+static bool update(thermal_ident_t *id, const float *h_all, float innovation)
+{
   float excitation = 0.0f;
   float h[THERMAL_IDENT_PARAMS];
   bool fed = false;
@@ -181,17 +202,7 @@ static bool update(thermal_ident_t *id, const float *h_all, float innovation)
 
       id->scale[k] += gain * innovation;
     }
-    for (int k = 0; k < (int)THERMAL_IDENT_PARAMS; k++)
-    {
-      for (int j = 0; j < (int)THERMAL_IDENT_PARAMS; j++)
-      {
-        id->p[k][j] -= ph[k] * ph[j] / denom;
-      }
-      if (id->p[k][k] > VAR_MAX[k])
-      {
-        id->p[k][k] = VAR_MAX[k];
-      }
-    }
+    update_covariance(id, ph, denom);
     clamp_scales(id);
     fed = true;
   }
@@ -229,20 +240,51 @@ static void room_reset(thermal_ident_t *id)
   id->p[a][a] = PRIOR_SIGMA[a] * PRIOR_SIGMA[a];
 }
 
-/** The state after a sample: what the covariance and the innovation say the
-    model is worth, and the inflation that lets a model that has just stopped
-    predicting move fast again. */
-static void judge(thermal_ident_t *id)
+static void floor_uncertain_var(thermal_ident_t *id)
+{
+  /* Not predicting, so not sure: while the innovation says the model
+     is wrong the scales are kept free to move, each online variance
+     floored at half its prior. */
+  for (int k = 0; k < (int)THERMAL_IDENT_PARAMS; k++)
+  {
+    const float floor_sigma = FLOOR_SHARE[k] * PRIOR_SIGMA[k];
+    const float floor_var = floor_sigma * floor_sigma;
+
+    if (ONLINE[k] && (id->p[k][k] < floor_var))
+    {
+      id->p[k][k] = floor_var;
+    }
+  }
+}
+
+static void judge_uncertain(thermal_ident_t *id, float ratio)
 {
   /** Below what sigma each is CONVERGING: three tenths of a scale (SIGMA_STABLE says why the
       air path's STABLE is wider than a tenth). */
   static const float SIGMA_CONVERGING[THERMAL_IDENT_PARAMS] = { 0.30f, 0.30f,
                                                                0.30f, 0.30f,
                                                                6.0f };
-  /** How much of its prior each scale's sigma is floored at while the model is
-      UNCERTAIN - kept free to move, since it is not predicting. */
-  static const float FLOOR_SHARE[THERMAL_IDENT_PARAMS] = { 0.5f, 0.25f, 0.25f,
-                                                          0.25f, 0.5f };
+
+  if (known(id, SIGMA_CONVERGING) && (ratio < IDENT_RATIO_UNCERTAIN))
+  {
+    id->state = THERMAL_IDENT_CONVERGING;
+    id->stable_runs = 0U;
+  }
+  else if (ratio >= IDENT_RATIO_UNCERTAIN)
+  {
+    floor_uncertain_var(id);
+  }
+  else
+  {
+    /* Between the two: uncertain still, the scales as they are. */
+  }
+}
+
+/** The state after a sample: what the covariance and the innovation say the
+    model is worth, and the inflation that lets a model that has just stopped
+    predicting move fast again. */
+static void judge(thermal_ident_t *id)
+{
   const float ratio = id->innovation_k / id->noise_k;
 
   switch (id->state)
@@ -286,31 +328,7 @@ static void judge(thermal_ident_t *id)
 
     case THERMAL_IDENT_UNCERTAIN:
     default:
-      if (known(id, SIGMA_CONVERGING) && (ratio < IDENT_RATIO_UNCERTAIN))
-      {
-        id->state = THERMAL_IDENT_CONVERGING;
-        id->stable_runs = 0U;
-      }
-      else if (ratio >= IDENT_RATIO_UNCERTAIN)
-      {
-        /* Not predicting, so not sure: while the innovation says the model
-           is wrong the scales are kept free to move, each online variance
-           floored at half its prior. */
-        for (int k = 0; k < (int)THERMAL_IDENT_PARAMS; k++)
-        {
-          const float floor_sigma = FLOOR_SHARE[k] * PRIOR_SIGMA[k];
-          const float floor_var = floor_sigma * floor_sigma;
-
-          if (ONLINE[k] && (id->p[k][k] < floor_var))
-          {
-            id->p[k][k] = floor_var;
-          }
-        }
-      }
-      else
-      {
-        /* Between the two: uncertain still, the scales as they are. */
-      }
+      judge_uncertain(id, ratio);
       break;
   }
 }
@@ -357,8 +375,7 @@ static void predict(const thermal_ident_t *id, const thermal_power_t *p,
    True when the scales moved. Judged only where the shadow was seated on
    that thermometer's reading, so the innovation is the reading's change
    over the interval against the model's, not the state's error at the seat. */
-static bool learn(thermal_ident_t *id, const thermal_power_t *p,
-                  const thermal_sense_t *seen)
+static void learn_drift(thermal_ident_t *id, bool still, float worst)
 {
   /** The process noise a sample: a random walk of half a percent on a scale -
       a hundred samples without excitation grow a sigma by five percent, no
@@ -367,6 +384,22 @@ static bool learn(thermal_ident_t *id, const thermal_power_t *p,
   static const float DRIFT_VAR[THERMAL_IDENT_PARAMS] = { 2.5e-5f, 2.5e-5f,
                                                         2.5e-5f, 2.5e-5f,
                                                         5.0e-4f };
+
+  id->innovation_k += IDENT_INNOVATION_FOLLOW * (worst - id->innovation_k);
+  /* The scales may drift between samples: the process noise. */
+  for (int k = 0; (k < (int)THERMAL_IDENT_PARAMS) && !still; k++)
+  {
+    if (ONLINE[k])
+    {
+      id->p[k][k] += DRIFT_VAR[k];
+    }
+  }
+  judge(id);
+}
+
+static bool learn(thermal_ident_t *id, const thermal_power_t *p,
+                  const thermal_sense_t *seen)
+{
   const float readings[3] = { seen->ntc_c, seen->mcu_c, seen->afe_c };
   bool moved = false;
   bool judged = false;
@@ -409,21 +442,49 @@ static bool learn(thermal_ident_t *id, const thermal_power_t *p,
 
   if (judged)
   {
-    id->innovation_k += IDENT_INNOVATION_FOLLOW
-                        * (worst - id->innovation_k);
-    /* The scales may drift between samples: the process noise. */
-    for (int k = 0; (k < (int)THERMAL_IDENT_PARAMS) && !still; k++)
-    {
-      if (ONLINE[k])
-      {
-        id->p[k][k] += DRIFT_VAR[k];
-      }
-    }
-    judge(id);
+    learn_drift(id, still, worst);
   }
   if (moved)
   {
     id->updates++;
+  }
+  return moved;
+}
+
+static bool ident_sample_route(thermal_ident_t *id, const thermal_t *th,
+                               const thermal_cfg_t *base, const thermal_power_t *p,
+                               const thermal_sense_t *seen, float speed, bool any, bool blind)
+{
+  bool moved = false;
+
+  if (blind)
+  {
+    /* The sample that ends a blind run seats the shadow and nothing is
+       judged from it: the observer has just been pulled onto the
+       thermometers from a state ten minutes of the wrong scales made, and
+       what it still carries in the nodes they do not reach is the state's
+       error. */
+    thermal_ident_reseat(id, th, base, p, speed, NULL);
+    id->settle_left = IDENT_SETTLE_SAMPLES;
+  }
+  else if (any && (id->settle_left > 0U)
+           && (id->horizon_s >= THERMAL_IDENT_MIN_HORIZON_S))
+  {
+    id->settle_left--;
+    thermal_ident_reseat(id, th, base, p, speed, seen);
+  }
+  else if (any && (id->horizon_s >= THERMAL_IDENT_MIN_HORIZON_S))
+  {
+    moved = learn(id, p, seen);
+    thermal_ident_reseat(id, th, base, p, speed, seen);
+  }
+  else if (id->horizon_s >= THERMAL_IDENT_MAX_HORIZON_S)
+  {
+    thermal_ident_reseat(id, th, base, p, speed, NULL);   /* nothing was read at this seat */
+  }
+  else
+  {
+    /* Inside the horizon with nothing to judge: the shadow runs on. */
   }
   return moved;
 }
@@ -457,36 +518,7 @@ bool thermal_ident_step(thermal_ident_t *id, const thermal_t *th,
       {
         id->since_sample_s = 0.0f;
       }
-
-      if (blind)
-      {
-        /* The sample that ends a blind run seats the shadow and nothing is
-           judged from it: the observer has just been pulled onto the
-           thermometers from a state ten minutes of the wrong scales made, and
-           what it still carries in the nodes they do not reach is the state's
-           error. */
-        thermal_ident_reseat(id, th, base, p, speed, NULL);
-        id->settle_left = IDENT_SETTLE_SAMPLES;
-      }
-      else if (any && (id->settle_left > 0U)
-               && (id->horizon_s >= THERMAL_IDENT_MIN_HORIZON_S))
-      {
-        id->settle_left--;
-        thermal_ident_reseat(id, th, base, p, speed, seen);
-      }
-      else if (any && (id->horizon_s >= THERMAL_IDENT_MIN_HORIZON_S))
-      {
-        moved = learn(id, p, seen);
-        thermal_ident_reseat(id, th, base, p, speed, seen);
-      }
-      else if (id->horizon_s >= THERMAL_IDENT_MAX_HORIZON_S)
-      {
-        thermal_ident_reseat(id, th, base, p, speed, NULL);   /* nothing was read at this seat */
-      }
-      else
-      {
-        /* Inside the horizon with nothing to judge: the shadow runs on. */
-      }
+      moved = ident_sample_route(id, th, base, p, seen, speed, any, blind);
     }
     else
     {

@@ -62,10 +62,8 @@ static void least_turn(const float from[AERO_AXES], const float to[AERO_AXES],
     it, whatever the nose does, and none it cannot make on its edge or its back. A dropped
     mode leaves its axis of the frame free: the other's miss is what its own turn closes of
     the axis's offset across it. */
-void aero_refer(aero_t *s, const aero_payload_t *p, const aero_in_t *in, aero_out_t *out)
+static void refer_trig(float q, float *c_out, float *sc_out)
 {
-  static const float UP[AERO_AXES] = {0.0f, 1.0f, 0.0f};
-  static const float AHEAD[AERO_AXES] = {0.0f, 0.0f, 1.0f};
   /** cos sqrt q and sin sqrt q / sqrt q, their series' terms in q. */
   static const float COS[TERMS] = {
     1.0f, -1.0f / 2.0f, 1.0f / 24.0f, -1.0f / 720.0f, 1.0f / 40320.0f, -1.0f / 3628800.0f,
@@ -77,49 +75,39 @@ void aero_refer(aero_t *s, const aero_payload_t *p, const aero_in_t *in, aero_ou
     1.0f / 6227020800.0f, -1.0f / 1307674368000.0f, 1.0f / 355687428096000.0f,
     -1.0f / 121645100408832000.0f,
   };
-  const float *w = s->now[AERO_WEIGHT];
-  const float  wp = w[AERO_PITCH];
-  const float  wr = w[AERO_ROLL];
-  const float  wc = w[AERO_THRUST];
-  const float  both = wp * wr;
-  const float  dt = most(in->dt, TINY);
-  const float  tx = -least(PI_F, most(-PI_F, s->ask[AERO_PITCH]));
-  const float  tz = -least(PI_F, most(-PI_F, s->ask[AERO_ROLL]));
-  const float  q = (tx * tx) + (tz * tz);
-  const float  half = 0.5f * w[AERO_YAW_RATE] * s->ask[AERO_YAW_RATE] * dt;
-  const float  seen[AERO_AXES] = {in->r[3], in->r[4], in->r[5]};
-  float        c = 0.0f;
-  float        sc = 0.0f;
-  float        level[AERO_AXES];
-  float        want[AERO_AXES];
-  float        turn[AERO_AXES];
-  float        f[AERO_AXES];
-  float        n[AERO_AXES];
-  float        g[AERO_AXES];
-  float        e[AERO_AXES];
-  float        across[AERO_AXES];
-  float        hc;
-  float        hs;
-  float        norm;
-  float        along;
-  float        pushed;
-  float        size;
-  float        lean;
-  float        unit;
-  float        trim;
+  float c = 0.0f;
+  float sc = 0.0f;
 
-  (void)p;
-  (void)out;
   for (int k = TERMS - 1; k >= 0; k--)
   {
     c = COS[k] + (q * c);
     sc = SINC[k] + (q * sc);
   }
+  *c_out = c;
+  *sc_out = sc;
+}
+
+static void refer_want(aero_t *s, const float *r, float tx, float tz, float half,
+                       float want[AERO_AXES])
+{
+  static const float UP[AERO_AXES] = {0.0f, 1.0f, 0.0f};
+  static const float AHEAD[AERO_AXES] = {0.0f, 0.0f, 1.0f};
+  const float        q = (tx * tx) + (tz * tz);
+  const float        seen[AERO_AXES] = {r[3], r[4], r[5]};
+  float              level[AERO_AXES];
+  float              c;
+  float              sc;
+  float              hc;
+  float              hs;
+  float              norm;
+  float              trim;
+
+  refer_trig(q, &c, &sc);
   /* the heading held: the nose's as the frame stands level - at the first reading -, turned
      on by Cayley's map */
   least_turn(UP, seen, AHEAD, level);
-  hs = (in->r[0] * level[0]) + (in->r[1] * level[1]) + (in->r[2] * level[2]);
-  hc = (in->r[6] * level[0]) + (in->r[7] * level[1]) + (in->r[8] * level[2]);
+  hs = (r[0] * level[0]) + (r[1] * level[1]) + (r[2] * level[2]);
+  hc = (r[6] * level[0]) + (r[7] * level[1]) + (r[8] * level[2]);
   norm = most(sqrtf((hc * hc) + (hs * hs)), TINY);
   hc = pick(s->headed, hc / norm, s->head[0]);
   hs = pick(s->headed, hs / norm, s->head[1]);
@@ -144,6 +132,16 @@ void aero_refer(aero_t *s, const aero_payload_t *p, const aero_in_t *in, aero_ou
   {
     want[j] /= norm;
   }
+}
+
+static void refer_stood(aero_t *s, const float *r, const float want[AERO_AXES], float dt,
+                        float wp, float wr)
+{
+  const float both = wp * wr;
+  float       turn[AERO_AXES];
+  float       g[AERO_AXES];
+  float       e[AERO_AXES];
+
   /* the point's own rate about the frame's axes: what turned it from the last pass's, its
      blend and its oscillator; a step at a payload's coming is none, nor has a mode one that
      was dropped either side */
@@ -155,9 +153,9 @@ void aero_refer(aero_t *s, const aero_payload_t *p, const aero_in_t *in, aero_ou
     const uint8_t att = ATTITUDE[j];
 
     s->turns[j] = (1.0f - one(s->came)) * s->from[AERO_WEIGHT][att] * s->to[AERO_WEIGHT][att]
-                  * ((in->r[j] * turn[0]) + (in->r[3 + j] * turn[1]) + (in->r[6 + j] * turn[2]));
+                  * ((r[j] * turn[0]) + (r[3 + j] * turn[1]) + (r[6 + j] * turn[2]));
     s->point[j] = want[j];
-    g[j] = (in->r[j] * want[0]) + (in->r[3 + j] * want[1]) + (in->r[6 + j] * want[2]);
+    g[j] = (r[j] * want[0]) + (r[3 + j] * want[1]) + (r[6 + j] * want[2]);
   }
   /* where the lift acts: the axis asked, a dropped mode's part of it the frame's own */
   e[0] = wr * g[0];
@@ -166,9 +164,52 @@ void aero_refer(aero_t *s, const aero_payload_t *p, const aero_in_t *in, aero_ou
                    (both * g[1]) + 1.0f - both);
   for (int j = 0; j < (int)AERO_AXES; j++)
   {
-    s->stood[j] = (in->r[3 * j] * e[0]) + (in->r[(3 * j) + 1] * e[1])
-                  + (in->r[(3 * j) + 2] * e[2]);
+    s->stood[j] = (r[3 * j] * e[0]) + (r[(3 * j) + 1] * e[1]) + (r[(3 * j) + 2] * e[2]);
   }
+}
+
+static void refer_tilt(aero_t *s, const float g[AERO_AXES], float wp, float wr, float both)
+{
+  /* the tilt that takes the axis there */
+  const float unit = pick(neg(g[1]), 1.0f, 1.0f / most(sqrtf((g[0] * g[0]) + (g[2] * g[2])), TINY));
+
+  s->miss[0] = wp * g[2] * ((wr * unit) + ((1.0f - wr) * g[1]));
+  s->miss[1] = 0.0f;
+  s->miss[2] = -wr * g[0] * ((wp * unit) + ((1.0f - wp) * g[1]));
+  s->aim = (both * most(g[1], 0.0f))
+           + ((1.0f - both) * sqrtf(most(1.0f - (wr * g[0] * g[0]) - (wp * g[2] * g[2]), 0.0f)));
+  for (int j = 0; j < (int)AERO_AXES; j++)
+  {
+    s->axis[j] = g[j];
+  }
+}
+
+void aero_refer(aero_t *s, const aero_payload_t *p, const aero_in_t *in, aero_out_t *out)
+{
+  const float *w = s->now[AERO_WEIGHT];
+  const float  wp = w[AERO_PITCH];
+  const float  wr = w[AERO_ROLL];
+  const float  wc = w[AERO_THRUST];
+  const float  both = wp * wr;
+  const float  dt = most(in->dt, TINY);
+  const float  tx = -least(PI_F, most(-PI_F, s->ask[AERO_PITCH]));
+  const float  tz = -least(PI_F, most(-PI_F, s->ask[AERO_ROLL]));
+  const float  half = 0.5f * w[AERO_YAW_RATE] * s->ask[AERO_YAW_RATE] * dt;
+  float        want[AERO_AXES];
+  float        f[AERO_AXES];
+  float        n[AERO_AXES];
+  float        g[AERO_AXES];
+  float        across[AERO_AXES];
+  float        norm;
+  float        along;
+  float        pushed;
+  float        size;
+  float        lean;
+
+  (void)p;
+  (void)out;
+  refer_want(s, in->r, tx, tz, half, want);
+  refer_stood(s, in->r, want, dt, wp, wr);
   /* the thrust for the collective along it in this air: the air's push taken out, across
      the axis as far as `lean` lets */
   pushed = (s->air[0] * s->stood[0]) + (s->air[1] * s->stood[1]) + (s->air[2] * s->stood[2]);
@@ -192,17 +233,7 @@ void aero_refer(aero_t *s, const aero_payload_t *p, const aero_in_t *in, aero_ou
   {
     g[j] = ((in->r[j] * n[0]) + (in->r[3 + j] * n[1]) + (in->r[6 + j] * n[2])) / norm;
   }
-  /* the tilt that takes the axis there */
-  unit = pick(neg(g[1]), 1.0f, 1.0f / most(sqrtf((g[0] * g[0]) + (g[2] * g[2])), TINY));
-  s->miss[0] = wp * g[2] * ((wr * unit) + ((1.0f - wr) * g[1]));
-  s->miss[1] = 0.0f;
-  s->miss[2] = -wr * g[0] * ((wp * unit) + ((1.0f - wp) * g[1]));
-  s->aim = (both * most(g[1], 0.0f))
-           + ((1.0f - both) * sqrtf(most(1.0f - (wr * g[0] * g[0]) - (wp * g[2] * g[2]), 0.0f)));
-  for (int j = 0; j < (int)AERO_AXES; j++)
-  {
-    s->axis[j] = g[j];
-  }
+  refer_tilt(s, g, wp, wr, both);
 }
 
 /** The torque asked about each axis, the payload's impedance as far as the rotors render it.
