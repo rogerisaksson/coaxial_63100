@@ -47,9 +47,12 @@ def _tier_palette(plan: Plan) -> tuple[str, str, str, str]:
             return 'node.emu', 'node.emu.dim', 'node.emu.pulse', 'EMU / RENODE ARM M7'
         return 'node.sim', 'node.sim.dim', 'node.sim.pulse', 'EMU->SW / FALLBACK'
     if plan.mode == 'NAT':
-        if plan.nat:
-            return 'node.nat', 'node.nat.dim', 'node.nat.pulse', 'HW / USB-RS485 LIVE'
-        return 'node.sim', 'node.sim.dim', 'node.sim.pulse', 'NAT->SW / NO HW PORT'
+        badge = ('HW / USB-RS485 LIVE' if plan.link == 'live'
+                 else 'HW / USB-RS485 (NO BOARD)' if plan.link == 'none'
+                 else 'HW / USB-RS485')
+        return 'node.nat', 'node.nat.dim', 'node.nat.pulse', badge
+    if plan.mode == 'STAND-IN':
+        return 'node.sim', 'node.sim.dim', 'node.sim.pulse', 'STAND-IN / SIMULATED'
     return 'node.sim', 'node.sim.dim', 'node.sim.pulse', 'SW / NATIVE C11 SIL'
 
 
@@ -75,10 +78,12 @@ def _host_subtitle(plan: Plan) -> tuple[str, str, str]:
         return role, '%dxM7 + %dxSW' % (plan.renodes, sw_buses), 'node.emu'
     if plan.mode == 'EMU' and plan.emu:
         return role, '%dx ARM C-M7' % plan.renodes, 'node.emu'
-    if plan.mode == 'NAT' and plan.nat:
-        return role, 'USB-RS485', 'node.nat'
+    if plan.mode == 'EMU':
+        return role, 'SW FALLBACK', 'node.sim'
     if plan.mode == 'NAT':
-        return role, 'NO HW -> SW', 'node.sim'
+        return role, 'USB-RS485', 'node.nat'
+    if plan.mode == 'STAND-IN':
+        return role, 'STAND-IN', 'node.sim'
     return role, 'NATIVE SIL', 'node.sim'
 
 
@@ -181,12 +186,14 @@ def _host_node_box(plan: Plan, inner: int, tall: bool) -> list[list[tuple[str, s
 
 
 def _humanoid_branch(bus: str, nodes: tuple[str, ...], on_emu: frozenset[str],
-                     wide: bool) -> tuple[list[tuple[str, str]], str]:
-    """One RS485 humanoid bus branch showing all 4 STM32H753 nodes and RENODE vs SW runtime."""
-    is_emu = bus in on_emu
-    sty = 'node.emu' if is_emu else 'node.sim'
-    dim_s = 'node.emu.dim' if is_emu else 'node.sim.dim'
-    tag = ('RENODE' if wide else 'EMU') if is_emu else 'SW'
+                     wide: bool, is_hw: bool = False) -> tuple[list[tuple[str, str]], str]:
+    """One RS485 humanoid bus branch showing all 4 STM32H753 nodes and RENODE, HW, or SW runtime."""
+    if is_hw:
+        sty, dim_s, tag = 'node.nat', 'node.nat.dim', 'HW'
+    elif bus in on_emu:
+        sty, dim_s, tag = 'node.emu', 'node.emu.dim', ('RENODE' if wide else 'EMU')
+    else:
+        sty, dim_s, tag = 'node.sim', 'node.sim.dim', 'SW'
     segs: list[tuple[str, str]] = [(_H + ' ', dim_s), (bus, sty), (' ' + _H + ' ' if wide else ' ', dim_s)]
     for idx, node in enumerate(nodes):
         if idx and wide:
@@ -280,25 +287,29 @@ def _fanout_rows(plan: Plan, h_rows: int, mid: int, mid_w: int, wide: bool) -> l
     _main, dim, _pulse, _badge = _tier_palette(plan)
     if plan.name == 'humanoid':
         on_emu = frozenset(plan.buses)
+        is_hw = plan.nat > 0
         if h_rows >= 9:
             slots = ((2, 5, 8, 11, 14) if h_rows >= 17
                      else (1, 4, 7, 10, 13) if h_rows >= 15
                      else (0, 3, 6, 9, 12) if h_rows >= 13
                      else (1, 3, 5, 7, 9) if h_rows >= 11
                      else (0, 2, 4, 6, 8))
-            bus_map = {slots[i]: _humanoid_branch(b, ln if wide else sn, on_emu, wide)
+            bus_map = {slots[i]: _humanoid_branch(b, ln if wide else sn, on_emu, wide, is_hw)
                        for i, (b, ln, sn) in enumerate(_HUMANOID_BUSES)}
         elif h_rows >= 5:
             top = (h_rows - 5) // 2
-            bus_map = {top + i: _humanoid_branch(b, ln if wide else sn, on_emu, wide)
+            bus_map = {top + i: _humanoid_branch(b, ln if wide else sn, on_emu, wide, is_hw)
                        for i, (b, ln, sn) in enumerate(_HUMANOID_BUSES)}
         else:
-            bus_map = {i: _humanoid_branch(b, ln if wide else sn, on_emu, wide)
+            bus_map = {i: _humanoid_branch(b, ln if wide else sn, on_emu, wide, is_hw)
                        for i, (b, ln, sn) in enumerate(_HUMANOID_BUSES[:3])}
             ra_emu, ax_emu = 'RA' in on_emu, 'AX' in on_emu
-            ra_s, ax_s = ('node.emu' if ra_emu else 'node.sim'), ('node.emu' if ax_emu else 'node.sim')
-            bus_map[3] = ([(_H + ' ', dim), ('RA', ra_s), ('(4) ' + ('EMU' if ra_emu else 'SW') + '  ', ra_s),
-                           ('AX', ax_s), ('(4) ' + ('EMU' if ax_emu else 'SW'), ax_s)], dim)
+            ra_s = 'node.nat' if is_hw else ('node.emu' if ra_emu else 'node.sim')
+            ax_s = 'node.nat' if is_hw else ('node.emu' if ax_emu else 'node.sim')
+            ra_t = 'HW' if is_hw else ('EMU' if ra_emu else 'SW')
+            ax_t = 'HW' if is_hw else ('EMU' if ax_emu else 'SW')
+            bus_map[3] = ([(_H + ' ', dim), ('RA', ra_s), ('(4) ' + ra_t + '  ', ra_s),
+                           ('AX', ax_s), ('(4) ' + ax_t, ax_s)], dim)
         return _manifold_rows(bus_map, h_rows, mid, mid_w, dim)
     if plan.name == 'quad':
         slots = ((3, 6, 10, 13) if h_rows >= 17 else (2, 5, 9, 12) if h_rows >= 15 else (1, 4, 8, 11) if h_rows >= 13
@@ -340,10 +351,15 @@ def _chain_caption(plan: Plan, box_w: int = 0) -> Text:
                           (' + ', 'label'), ('%d SW' % plan.sim, 'node.sim')])
         elif plan.mode == 'EMU' and plan.emu:
             parts.append(('%d RENODE' % plan.emu, 'node.emu'))
-        elif plan.mode == 'NAT' and plan.nat:
-            parts.append(('%d HW LIVE' % plan.nat, 'node.nat'))
+        elif plan.mode == 'EMU':
+            parts.append(('%d SW FALLBACK' % plan.sim, 'node.sim'))
         elif plan.mode == 'NAT':
-            parts.append(('NO HW -> %d SW' % plan.sim, 'node.sim'))
+            note = ('%d HW LIVE' % plan.nat if plan.link == 'live'
+                    else '%d HW (NO BOARD)' % plan.nat if plan.link == 'none'
+                    else '%d HW' % plan.nat)
+            parts.append((note, 'node.nat'))
+        elif plan.mode == 'STAND-IN':
+            parts.append(('%d SW (STAND-IN)' % plan.sim, 'node.sim'))
         else:
             parts.append(('%d SW SIL' % plan.sim, 'node.sim'))
         parts.extend([(' -> ', 'frame.hud'), (_actuator_footer(plan), 'label')])

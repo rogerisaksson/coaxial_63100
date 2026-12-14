@@ -45,6 +45,7 @@ class Plan(NamedTuple):
     has_renode: bool
     mode: str
     buses: tuple[str, ...] = ()
+    link: str = ''
 
 
 def _craft_boards() -> dict[str, int]:
@@ -132,8 +133,9 @@ def plan_of(name: str | None, port: str | None, simulated: bool = False, *,
             renodes = len(probes.split(total, free))
             return Plan(key, total, total, 0, 0, renodes, free, has_renode, mode)
         return Plan(key, total, 1, 0, 0, 1, free, has_renode, mode)
-    if mode == 'NAT' and total == 1 and board is True:
-        return Plan(key, 1, 0, 0, 1, 0, free, has_renode, mode)
+    if mode == 'NAT':
+        link = 'live' if board is True else ('none' if board in ('emulated', False) else '')
+        return Plan(key, total, 0, 0, total, 0, free, has_renode, mode, link=link)
     return Plan(key, total, 0, total, 0, 0, free, has_renode, mode)
 
 
@@ -218,10 +220,11 @@ def _status_tag(plan: Plan) -> tuple[str, str]:
     if plan.emu:
         return 'RENODE', 'node.emu'
     if plan.nat:
-        return 'BOARD', 'node.nat'
+        tag = 'BOARD LIVE' if plan.link == 'live' else ('NO BOARD' if plan.link == 'none' else 'HW')
+        return tag, 'node.nat'
     if plan.mode == 'EMU' and not plan.has_renode:
         return 'SIM FALLBACK', 'node.sim'
-    return 'SIM', 'node.sim'
+    return ('STAND-IN' if plan.mode == 'STAND-IN' else 'SIM'), 'node.sim'
 
 
 def allocation_lines(plan: Plan, width: int, headline: str = '') -> list[Text]:
@@ -305,19 +308,23 @@ def _host_bar(plan: Plan) -> Text:
 
 
 def _tier_chip(plan: Plan) -> list[tuple[str, str]]:
-    """Main-page masthead chip (`chip.emu` / `chip.sim` / `chip.nat` / `chip.tree`) + short bus note."""
+    """Main-page masthead chip (`chip.emu` / `chip.sim` / `chip.nat` / `chip.stand` / `chip.tree`) + note."""
     if plan.total == 0:
         return [(' TREE ', 'chip.tree'), (' LOCAL', 'label')]
+    if plan.mode == 'STAND-IN':
+        return [(' STAND-IN ', 'chip.stand'), (' SIMULATED', 'label')]
     if plan.mode == 'EMU':
         if plan.emu and plan.sim:
             return [(' EMU ', 'chip.emu'), (' HYBRID RS485', 'label')]
         if plan.emu:
             return [(' EMU ', 'chip.emu'), (' RENODE M7', 'label')]
-        return [(' SIM ', 'chip.sim'), (' FALLBACK', 'label')]
+        return [(' EMU ', 'chip.emu'), (' SW FALLBACK', 'label')]
     if plan.mode == 'NAT':
-        if plan.nat:
+        if plan.link == 'live':
             return [(' NAT ', 'chip.nat'), (' ', ''), (' LIVE ', 'chip.live')]
-        return [(' SIM ', 'chip.sim'), (' NO HW', 'label')]
+        if plan.link == 'none':
+            return [(' NAT ', 'chip.nat'), (' ', ''), ('NO BOARD', 'label')]
+        return [(' NAT ', 'chip.nat'), (' USB-RS485', 'label')]
     return [(' SIM ', 'chip.sim'), (' NATIVE SIL', 'label')]
 
 
@@ -395,8 +402,9 @@ def bezel_title(plan: Plan, width: int, headline: str = '') -> Text:
     out.append('HOST ', style='label')
     out.append_text(hbar)
 
-    chip = _tier_chip(plan)[0]
-    live_part = _tier_chip(plan)[2] if len(_tier_chip(plan)) >= 3 else None
+    parts = _tier_chip(plan)
+    chip = parts[0]
+    extra = parts[2] if len(parts) >= 3 else None
     key_full: list[tuple[str, str]] = [
         (' \u2502 ', 'frame.hud'),
         (METER_FULL, 'node.emu'), (' RENODE ', 'label'),
@@ -410,7 +418,7 @@ def bezel_title(plan: Plan, width: int, headline: str = '') -> Text:
         (METER_FULL, 'node.sim'), (' SW ', 'label'),
         (METER_FULL, 'node.nat'), (' HW', 'label'),
     ]
-    chip_len = len(chip[0]) + (len(live_part[0]) + 1 if live_part else 0) + 3
+    chip_len = len(chip[0]) + (len(extra[0]) + 1 if extra else 0) + 3
     if len(out.plain) + sum(len(t) for t, _s in key_full) + chip_len <= room:
         for text, sty in key_full:
             out.append(text, style=sty)
@@ -419,8 +427,8 @@ def bezel_title(plan: Plan, width: int, headline: str = '') -> Text:
             out.append(text, style=sty)
     out.append('  ')
     out.append(chip[0], style=chip[1])
-    if live_part is not None:
+    if extra is not None:
         out.append(' ')
-        out.append(live_part[0], style=live_part[1])
+        out.append(extra[0], style=extra[1])
     out.append(' ')
     return out
