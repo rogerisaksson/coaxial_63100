@@ -81,14 +81,23 @@ def running(url):
         return key in _RUNNING
 
 
-def release_all():
-    """Every emulator this process runs stopped: a page's, as the page ends (`terminal.loader.run_page`) - a board
-    page's Renode outlived the page, on the front page till the terminal ended."""
+def running_count():
+    """How many emulators this process runs: a Renode each."""
+    with _RUNNING_LOCK:
+        return len(_RUNNING)
+
+
+def release_all(told=None):
+    """Every emulator this process runs stopped, each step `told` (share, words): a page's, as the page ends
+    (`terminal.loader.run_page`) - a board page's Renode outlived the page, on the front page till the terminal
+    ended."""
     with _RUNNING_LOCK:
         running = list(_RUNNING.values())
         _RUNNING.clear()
-    for emu in running:
+    for k, emu in enumerate(running, 1):
         emu.stop()
+        if told is not None:
+            told(k / len(running), '%d OF %d RENODE STOPPED' % (k, len(running)))
 
 
 def release(url):
@@ -130,17 +139,48 @@ def emulator_for(url):
         return _RUNNING[url]
 
 
-def started(urls):
+def started(urls, told=None):
     """The emulators `urls` name - not a body's - each laid in reset side by side (`Emulator.laid`), then all
     released at once on this one command (`Emulator.released`, a Renode's `start` after another's) and waited on
-    till each answers: their parts from one instant, not each as its own Renode came up. Those running already
-    left as they run; one that would not come up stops the rest it laid and is raised."""
+    till each answers: their parts from one instant, not each as its own Renode came up. Each step `told` (share,
+    words) as it goes. Those running already left as they run; one that would not come up stops the rest it laid
+    and is raised."""
     from concurrent.futures import ThreadPoolExecutor
     from tools.emu import world as worlds
+    told = told or (lambda _share, _words: None)
     with _RUNNING_LOCK:
         made = {url: _made(url) for url in dict.fromkeys(urls) if url not in _RUNNING}
         if not made:
             return [_RUNNING[url] for url in urls]
+        count, lock, done = len(made), threading.Lock(), [0, 0]
+        told(0.02, 'LAYING %d RENODE: %d STM32H753' % (count, sum(getattr(emu, 'nodes', 1) for emu in made.values())))
+        worlds.library()   # the world core built once before they lay, as a body's limbs (`Body.start`)
+
+        def step(emu, call, k, share, words):
+            call()
+            with lock:
+                done[k] += 1
+                told(share + 0.4 * done[k] / count, words % (done[k], count))
+        try:
+            with ThreadPoolExecutor(max_workers=count) as pool:
+                for future in [pool.submit(step, emu, emu.laid, 0, 0.05, '%d OF %d RENODE LAID IN RESET')
+                               for emu in made.values()]:
+                    future.result()
+            for emu in made.values():
+                emu.released()
+            told(0.5, 'RELEASED %d RENODE TOGETHER' % count)
+            with ThreadPoolExecutor(max_workers=count) as pool:
+                for future in [pool.submit(step, emu, emu.answered, 1, 0.55, '%d OF %d RENODE ANSWERING')
+                               for emu in made.values()]:
+                    future.result()
+        except BaseException:
+            for emu in made.values():
+                emu.stop()
+            raise
+        for url, emu in made.items():
+            atexit.register(emu.stop)
+            _RUNNING[url] = emu
+        return [_RUNNING[url] for url in urls]
         worlds.library()   # the world core built once before they lay, as a body's limbs (`Body.start`)
         try:
             with ThreadPoolExecutor(max_workers=len(made)) as pool:

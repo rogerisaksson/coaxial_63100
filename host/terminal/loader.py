@@ -274,9 +274,14 @@ def run_page(page, name, args):
         traceback.print_exc()
         return held(name, 'the traceback\'s last lines above say why')
     finally:
-        # The page's emulators stopped with the page: every Renode the page's own, none the front page's.
+        # The page's emulators stopped with the page, said on a strip of the loader's own: every Renode the
+        # page's own, none the front page's.
         from tools.emu import protocol_emulator
-        protocol_emulator.release_all()
+        count = protocol_emulator.running_count()
+        if count:
+            from terminal.ui.stage import boot
+            with boot('STOPPING %d RENODE' % count) as step:
+                protocol_emulator.release_all(told=step)
     if not code or code == TO_MENU or code in listing()[3] or getattr(args, 'frames', 0) or not sys.stdin.isatty():
         return code
     return held(name, 'code %s, the lines above say why' % code)

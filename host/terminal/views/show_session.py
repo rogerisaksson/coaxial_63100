@@ -78,6 +78,7 @@ def main():
     if a.leave:
         return leave(a.port, a.simulated)
 
+    _screen.renode_up(a.port)   # its board on Renode up behind a strip of its own, on EMU
     # power_afe=False: the session raises the rail itself, conditionally,
     # below.
     with (boot('LINKING SESSION') as ready,

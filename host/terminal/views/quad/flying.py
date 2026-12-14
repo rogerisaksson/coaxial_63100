@@ -336,9 +336,9 @@ class Flight:
 
     def close(self, told=None):
         """The flight's drives off, gates off, its stand-ins and emulated boards closed, each step
-        `told` (share, words): the mirror's thread first, its write in flight done; Renode stopped
-        last (`protocol_emulator.release`), untold - a step said as a process ends is lost with its
-        queue's feeder (`apart.looped`); the page says it, the process and Renode with it gone."""
+        `told` (share, words): the mirror's thread first, its write in flight done; each Renode stopped
+        last (`protocol_emulator.release`), told as the states' queue is flushed as the flight's process
+        ends (`apart.looped`)."""
         told = told or (lambda _share, _words: None)
         if self.mirror is not None:
             self.mirror.close()
@@ -356,6 +356,7 @@ class Flight:
             from tools.emu import protocol_emulator
             for bus in self.buses:
                 protocol_emulator.release(bus)
+            told(0.98, '%d RENODE STOPPED' % len(self.buses))
 
 
 def run(commands, states, shown, craft, flown, count, setup=None, port=None):
