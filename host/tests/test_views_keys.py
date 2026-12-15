@@ -1,6 +1,4 @@
-"""The terminal's one UX (`terminal.ui.bindings`): every page's keys off its rows, the terminal's
-after them - Esc the front page -; a key acts by the mode it finds - the page's own mode, its row -;
-the instruments' column folded to its rail at first."""
+"""The terminal's UX (`terminal.ui.bindings`): page keys, Esc/Tab/Q/I modes, and rail fold."""
 import sys
 
 from tools.dev.focus import chosen
@@ -200,7 +198,7 @@ def test_folded_into_the_page(report):
     lit, dim = (taskbar._rgb(taskbar.breath(con, t)) for t in (0.0, SWEEP_S / 2.0))
     report.check("at first: the band its name alone, the column's edge a line with a tab in its middle - its "
                  "arrow over Tab's keycap, no word -, no boxes; Tab the boxes, no rail",
-                 '\u2261' not in folded and 'TESTBED' in folded and abs(mid - len(side) // 2) <= 2 and side[0] == '\u2502'
+                 '\u2261' not in folded and 'TESTBED' in folded and abs(mid - len(side) // 2) <= 2 and side[0] == '\u2503'
                  and side[mid + 1] == '\u21b9' and not set('TAB') & set(side) and 'BOXED' not in folded
                  and 'BOXED' in out and '\u25c2' not in out, (mid, len(side)))
     report.check("the arrow a key's ink as the sweep starts, BREATH of the way to an edge's half a sweep on",

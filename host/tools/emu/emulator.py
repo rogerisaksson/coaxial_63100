@@ -51,7 +51,7 @@ class Emulator:
 
     def __init__(self, elf=ELF, port=None, log=None, monitor=None, world=None,
                  mips: int | None = FAITHFUL_MIPS, boot=False,
-                 idle_mips: int | None = IDLE_MIPS, mpu=False):
+                 idle_mips: int | None = IDLE_MIPS, mpu=False, cores: int | None = None):
         """`monitor`: a TCP port for Renode's monitor, a free one if None or True;
         `world`: a world's name (board/emu/worlds), its first node this board; `mips`: the
         core's instructions a virtual second, millions, the part's own by default - None for
@@ -61,6 +61,7 @@ class Emulator:
         MPU on, as on the part, at a seventh of the speed (MPU_OFF)."""
         self.boot = boot
         self.mpu = mpu
+        self.cores = cores
         self.elf = os.path.abspath(BOOT_ELF if boot and elf == ELF else elf)
         self.mips = mips
         self.idle_mips = idle_mips
@@ -138,7 +139,7 @@ class Emulator:
                 cwd=REPO, stdout=self._sink, stderr=subprocess.STDOUT, creationflags=PRIORITY,
                 env=own_temp(os.path.join(WORK, 'temp_%d' % self.port)))
             self._job = tied(self.process)
-            self._cores = Cored(self.process.pid, getattr(self, 'nodes', 1), self.port)
+            self._cores = Cored(self.process.pid, self.cores or getattr(self, 'nodes', 1), self.port)
             _mon.built(self, self.process)
             return self
         except BaseException:
@@ -302,11 +303,12 @@ class Limb(Emulator):
 
     def __init__(self, nodes, elf=ELF, log=None, monitor=None, world=None,
                  mips: int | None = FAITHFUL_MIPS,
-                 baud=None, boot=False, idle_mips: int | None = IDLE_MIPS, mpu=False, first=1):
+                 baud=None, boot=False, idle_mips: int | None = IDLE_MIPS, mpu=False, first=1,
+                 cores: int | None = None):
         """`baud`: the bus's rate, bits a second - the app starts at the record's, 115 200, the
         bootloader (`boot`, each node blank until the host loads it) at BOOT_BAUD."""
         super().__init__(elf, log=log, monitor=monitor, world=world, mips=mips, boot=boot,
-                         idle_mips=idle_mips, mpu=mpu)
+                         idle_mips=idle_mips, mpu=mpu, cores=cores)
         self.baud = baud or (BOOT_BAUD if boot else None)
         self.nodes = nodes
         #: The unit its first node answers as, the rest after it: a craft's board a Renode of its own is unit

@@ -11,7 +11,6 @@ from views_kit import Report
 
 
 def _counted():
-    """The band's Renode count known before a band is read (`terminal.ui.renodes`): a braille spinner till then."""
     import time
     from terminal.ui import renodes
     until = time.monotonic() + 5.0
@@ -20,9 +19,7 @@ def _counted():
 
 
 def test_the_tier_is_kept_and_stepped(report):
-    """SIM, EMU and NAT (`terminal.tier`): the port each names and back, L's steps through them, a
-    first run's SIM, the last run's kept, an unreadable keep SIM's; the front page's L moves the
-    pages and the masthead lights where they run."""
+    """SIM, EMU and NAT (`terminal.tier`), L key steps, and masthead lights."""
     import tempfile
     from terminal import menu, menu_link, tier
     _counted()
@@ -91,41 +88,33 @@ def test_the_band_lights_the_tier(report):
                  lit('Simulated', 'simulated', False)]
     finally:
         stage.broker.clients = real_clients
-    report.check('the band: LIVE with the sessions on the port, NAT lit before it on a board, a Live '
-                 'passes the rest on',
+    report.check('the band: LIVE with sessions, NAT before it, Live passes the rest',
                  chips == [' LIVE 1 SESSION ', ' LIVE ', ' SIM  EMU  NAT  LIVE 2 SESSIONS ']
                  and live.console == 'the console', str(chips))
-    report.check('and SIM EMU NAT, the page\'s own lit: SIM native, EMU on Renode; none lit and '
-                 'STAND-IN on the stand-in',
+    report.check('and SIM EMU NAT: SIM native, EMU on Renode, STAND-IN on the stand-in',
                  modes == [(' SIM  EMU  NAT  RENODE 0 ', ['EMU', 'RENODE 0']), (' SIM  EMU  NAT ', ['SIM']),
                            (' SIM  EMU  NAT  STAND-IN ', ['STAND-IN'])], str(modes))
 
 
 def test_the_front_page_node_plan_and_graphics(report):
-    """Planned node allocation (`terminal.menu_nodes`) across tiers and core counts: zero Renodes
-    launched on the front page, exact EMU/SIM/NAT conservation, fixed row-rack width, and Braille
-    quad scaling from a 6-core desk to a 32-core Threadripper."""
-    from terminal import loader, menu_nodes
+    """Planned node allocation (`terminal.menu_nodes`) and Braille scaling across core counts."""
+    from terminal import boards, loader, menu_nodes
     from terminal.ui import renodes
 
     pages = [p.NAME for p in loader.pages()]
-    conserved = True
-    widths_ok = True
+    conserved = widths_ok = True
     for name in pages:
         for port, sim_flag, board in (('native://', False, True), ('emulator://', False, True),
                                       ('COM4', False, True), ('COM4', False, 'emulated'),
                                       ('native://', True, False)):
             for free, has_renode in ((2, True), (6, True), (12, True), (30, True), (6, False)):
                 plan = menu_nodes.plan_of(name, port, sim_flag, board=board, free=free, has_renode=has_renode)
-                if plan.emu + plan.sim + plan.nat != plan.total:
-                    conserved = False
-                for picked in (False, True):
-                    if len(menu_nodes.row_rack(plan, picked=picked).plain) != menu_nodes.ROW_CELLS:
-                        widths_ok = False
+                conserved = conserved and (plan.emu + plan.sim + plan.nat == plan.total)
+                widths_ok = widths_ok and all(
+                    len(menu_nodes.row_rack(plan, picked=p).plain) == menu_nodes.ROW_CELLS for p in (False, True))
     report.check('every page and tier conserves total boards and keeps fixed 5-cell inline row racks',
                  conserved and widths_ok, (conserved, widths_ok))
 
-    # Board pages on EMU show 1 Renode (never 0); crafts show their boards; humanoid splits by free cores.
     sess_emu = menu_nodes.plan_of('session', 'emulator://', free=6, has_renode=True)
     imu_emu = menu_nodes.plan_of('imu', 'emulator://', free=6, has_renode=True)
     quad_emu = menu_nodes.plan_of('quad', 'emulator://', free=6, has_renode=True)
@@ -136,14 +125,23 @@ def test_the_front_page_node_plan_and_graphics(report):
     hum_sim = menu_nodes.plan_of('humanoid', 'native://', free=30, has_renode=True)
     hum_nor = menu_nodes.plan_of('humanoid', 'emulator://', free=30, has_renode=False)
     atlas_emu = menu_nodes.plan_of('atlas', 'emulator://', free=6, has_renode=True)
-    report.check('EMU scales Renode vs SIM cover by host free cores; SIM is pure simulated; atlas needs none',
+    la_u, ra_u = boards.limb_urls('emulator://', 'LA'), boards.limb_urls('emulator://', 'RA')
+    from tools.emu import probes
+    found2, caches2 = [(0, 3 << (2 * k)) for k in range(2)], [0x0f]
+    found4, caches4 = [(0, 3 << (2 * k)) for k in range(4)], [0xff]
+    res2 = probes.renode_cores(host=(found2, caches2), sim_running=False)
+    res4_noloop = probes.renode_cores(host=(found4, caches4), sim_running=False)
+    res4_sim = probes.renode_cores(host=(found4, caches4), sim_running=True)
+    report.check('EMU scales Renode vs SIM cover by free cores while keeping Windows + SIM free',
                  (sess_emu.emu, sess_emu.sim, imu_emu.emu, quad_emu.emu, quad_emu.renodes, quad_2c.renodes)
                  == (1, 0, 1, 4, 4, 2)
                  and (hum_6c.emu, hum_6c.sim, hum_12c.emu, hum_12c.sim, hum_30c.emu, hum_30c.sim)
-                 == (4, 16, 12, 8, 20, 0)
-                 and (hum_sim.emu, hum_sim.sim, hum_nor.emu, hum_nor.sim, atlas_emu.total)
-                 == (0, 20, 0, 20, 0),
-                 (sess_emu, hum_6c, hum_12c, hum_30c, hum_sim, hum_nor))
+                 == (6, 14, 12, 8, 20, 0)
+                 and (hum_6c.renodes, hum_12c.renodes, hum_30c.renodes) == (6, 12, 20)
+                 and (res2, res4_noloop, res4_sim) == (0, 2, 3)
+                 and len(set(la_u)) == 4 and set(la_u).isdisjoint(ra_u)
+                 and (hum_sim.emu, hum_sim.sim, hum_nor.emu, hum_nor.sim, atlas_emu.total) == (0, 20, 0, 20, 0),
+                 (hum_6c.emu, hum_12c.emu, hum_30c.emu, res2, res4_noloop, res4_sim))
 
     # Unified Braille meter colour separation across single-board, craft, and 20-board humanoid rows.
     r1 = menu_nodes.row_rack(sess_emu)
@@ -161,7 +159,7 @@ def test_the_front_page_node_plan_and_graphics(report):
     lines_wide = menu_nodes.allocation_lines(hum_6c, 84, 'HUMANOID')
     report.check('row, band, and footer use one unified Braille meter coloured for EMU, SIM, and NAT',
                  r1.plain.strip() == '\u28c0' and r2.plain.strip() == '\u28e4' and r4.plain.strip() == '\u28ff'
-                 and styles6 == [('\u28ff', 'node.emu'), ('\u28ff' * 4, 'node.sim')]
+                 and styles6 == [('\u28ff\u28e4', 'node.emu'), ('\u28ff' * 3, 'node.sim')]
                  and styles30 == [('\u28ff' * 5, 'node.emu')]
                  and styles_sim == [('\u28ff' * 5, 'node.sim')]
                  and len(b6.plain) <= 14 and len(b30.plain) <= 14
@@ -170,7 +168,7 @@ def test_the_front_page_node_plan_and_graphics(report):
                  and isinstance(renodes._walk_renodes(os.getpid()), int),
                  (r1.plain, r2.plain, r4.plain, styles6, styles30, b6.plain, b30.plain))
 
-    # HoverWarmer must never start Renode on EMU hover, and moving to a non-world row releases kept worlds.
+    # HoverWarmer starts no Renode on EMU hover; non-world rows release kept worlds.
     import threading
     import time
     import types
@@ -203,80 +201,73 @@ def test_the_front_page_node_plan_and_graphics(report):
 
 
 def test_the_signal_path_diagram_and_threadripper_full_emu(report):
-    """Centred 3D-object signal-path schematic (`terminal.menu_diagram`, `terminal.menu_thumbs`) inside
-    its topology panel stays single-cell fast-path across all 7 models, and a 32-core Threadripper runs 20/20 EMU."""
+    """Boxed 3D signal-path schematic (`terminal.menu_diagram`) and Threadripper 20/20 EMU placement."""
     from machine.process import placed
     from terminal import boards, menu, menu_diagram, menu_nodes, menu_thumbs
     from terminal.ui.marquee import HAS_WIDE
 
-    # Every device fallback and tier mode stays strictly single-cell (`HAS_WIDE is None`) at default art_h=9 and 4.
-    cases = (
-        ('humanoid', 'emulator://', 29, 'emulated'),
-        ('humanoid', 'emulator://', 5, 'emulated'),
-        ('humanoid', 'native://', 29, False),
-        ('quad', 'emulator://', 5, 'emulated'),
-        ('helicopter', 'emulator://', 5, 'emulated'),
-        ('ornithopter', 'emulator://', 5, 'emulated'),
-        ('aerobat', 'emulator://', 5, 'emulated'),
-        ('session', 'emulator://', 5, 'emulated'),
-        ('session', 'COM4', 5, True),
-        ('session', 'COM4', 5, 'emulated'),
-        ('atlas', 'emulator://', 5, 'emulated'),
-    )
+    cases = (('humanoid', 'emulator://', 29, 'emulated'), ('humanoid', 'emulator://', 5, 'emulated'),
+             ('humanoid', 'native://', 29, False), ('quad', 'emulator://', 5, 'emulated'),
+             ('helicopter', 'emulator://', 5, 'emulated'), ('ornithopter', 'emulator://', 5, 'emulated'),
+             ('aerobat', 'emulator://', 5, 'emulated'), ('session', 'emulator://', 5, 'emulated'),
+             ('session', 'COM4', 5, True), ('session', 'COM4', 5, 'emulated'), ('atlas', 'emulator://', 5, 'emulated'))
     fast_ok = True
     for name, port, free, board in cases:
         plan = menu_nodes.plan_of(name, port, board=board, free=free, has_renode=True)
         for width in (92, 58):
             rows = menu_diagram.diagram_lines(plan, width, now=1.25, art_h=9, allow_3d=False)
             rows_nh = menu_diagram.diagram_lines(plan, width, now=1.25, include_header=False, art_h=4, allow_3d=False)
-            if len(rows) != 11 or len(rows_nh) != 5 or any(HAS_WIDE(r.plain) is not None for r in rows):
-                fast_ok = False
-        if HAS_WIDE(menu_diagram.compact_line(plan, 58, now=1.25).plain) is not None:
-            fast_ok = False
+            fast_ok = fast_ok and len(rows) == 11 and len(rows_nh) == 5 and all(
+                HAS_WIDE(r.plain) is None for r in rows + rows_nh)
+        fast_ok = fast_ok and HAS_WIDE(menu_diagram.compact_line(plan, 58, now=1.25).plain) is None
 
-    # Miniature 3D Braille renders of all 7 real models fit exact (34x16), stay single-cell, and never clip edges.
     thumbs_ok = True
     for kind in ('board', 'quad', 'helicopter', 'ornithopter', 'aerobat', 'humanoid', 'atlas'):
         frame = menu_thumbs.warm_sync(kind, 34, 16)
         dots = sum(1 for row in frame for ch in row.plain if 0x2801 <= ord(ch) <= 0x28FF)
         clipped = (any(0x2801 <= ord(ch) <= 0x28FF for ch in frame[0].plain + frame[-1].plain)
                    or any(0x2801 <= ord(r.plain[0]) <= 0x28FF or 0x2801 <= ord(r.plain[-1]) <= 0x28FF for r in frame))
-        if (len(frame) != 16 or any(len(r.plain) != 34 for r in frame)
-                or any(HAS_WIDE(r.plain) is not None for r in frame) or dots < 12 or clipped):
-            thumbs_ok = False
-    # Progressive 90-angle turntable yields smooth phase-continuous frames (4 deg/step), and loading shows spinner.
+        thumbs_ok = thumbs_ok and (len(frame) == 16 and all(len(r.plain) == 34 for r in frame)
+                                   and all(HAS_WIDE(r.plain) is None for r in frame) and dots >= 12 and not clipped)
     menu_thumbs.warm_sync('atlas', 34, 16, steps=menu_thumbs.N_FRAMES)
     smooth_ok = len(menu_thumbs._CACHE[('atlas', 34, 16)]) == menu_thumbs.N_FRAMES
-    spin_txt = '\n'.join(r.plain for r in menu_diagram.diagram_lines(
+    spin_ok = 'LOADING 3D' in '\n'.join(r.plain for r in menu_diagram.diagram_lines(
         menu_nodes.plan_of('quad', 'emulator://', free=5, has_renode=True), 108, now=0.5, art_h=17, allow_3d=False))
-    spin_ok = 'LOADING 3D' in spin_txt
 
     hum_tr = menu_nodes.plan_of('humanoid', 'emulator://', free=21, has_renode=True)
     hum_desk = menu_nodes.plan_of('humanoid', 'emulator://', free=5, has_renode=True)
     quad_emu = menu_nodes.plan_of('quad', 'emulator://', free=5, has_renode=True)
     sess_hw = menu_nodes.plan_of('session', 'COM4', board=True, free=5, has_renode=True)
-    tr_rows = menu_diagram.diagram_lines(hum_tr, 108, now=0.0, art_h=17, allow_3d=True)
+    tr_rows = menu_diagram.diagram_lines(hum_tr, 128, now=0.0, art_h=17, allow_3d=True)
     desk_rows = menu_diagram.diagram_lines(hum_desk, 108, now=0.0, art_h=17, allow_3d=True)
-    quad_rows = menu_diagram.diagram_lines(quad_emu, 108, now=0.0, art_h=17, allow_3d=True)
-    hw_rows = menu_diagram.diagram_lines(sess_hw, 108, now=0.0, art_h=17, allow_3d=True)
+    quad_rows = menu_diagram.diagram_lines(quad_emu, 112, now=0.0, art_h=17, allow_3d=True)
+    hw_stack = menu_diagram.diagram_lines(sess_hw, 108, now=0.0, art_h=17, allow_3d=True)
+    hw_wide = menu_diagram.diagram_lines(sess_hw, 136, now=0.0, art_h=17, allow_3d=True)
     tr_txt = '\n'.join(r.plain for r in tr_rows)
+    desk_txt = '\n'.join(r.plain for r in desk_rows)
     quad_txt = '\n'.join(r.plain for r in quad_rows)
-    hw_txt = '\n'.join(r.plain for r in hw_rows)
-    tr_all_emu = ('HOST NODE' in tr_txt and '5x ARM C-M7' in tr_txt
-                  and all(b in tr_txt for b in ('LA', 'LL', 'RL', 'RA', 'AX'))
-                  and tr_txt.count('>\u2502') == 5
+    hw_s_txt = '\n'.join(r.plain for r in hw_stack)
+    hw_w_txt = '\n'.join(r.plain for r in hw_wide)
+    tr_all_emu = ('Terminal (this PC)' in tr_txt and '+ Soft RT FuSta' in tr_txt and 'ISO 25785-1' in tr_txt
+                  and 'Hard RT FuSa' in tr_txt and 'ISO 13849' in tr_txt and '20x ARM C-M7' in tr_txt
+                  and ' EMU ' in tr_txt and all(b in tr_txt for b in ('LA', 'LL', 'RL', 'RA', 'AX'))
+                  and tr_txt.count('>\u2502') == 7
                   and ' SW' not in '\n'.join(r.plain for r in tr_rows[1:18]))
-    desk_hybrid = ('HYBRID RS485' in desk_rows[0].plain and 'LA' in desk_rows[3].plain
-                   and 'RENODE' in desk_rows[3].plain and 'SW' in desk_rows[6].plain
+    desk_hybrid = ('HYBRID RS485' in desk_rows[0].plain and ' EMU / SIM ' in desk_rows[1].plain
+                   and 'LA' in desk_rows[3].plain and 'RENODE' in desk_rows[3].plain
+                   and '1E+3S' in desk_txt and 'SW' in desk_rows[9].plain
                    and any(s.style == 'node.emu' for s in desk_rows[3].spans)
-                   and any(s.style == 'node.sim' for s in desk_rows[6].spans))
-    quad_ok = ('4x ARM C-M7' in quad_txt and quad_txt.count('>\u2502') == 4
-               and all(n in quad_txt for n in ('FL', 'FR', 'RR', 'RL')))
-    hw_ok = ('USB-RS485' in hw_txt and 'HW' in hw_txt and '>\u2502' in hw_txt
-             and any(s.style == 'node.nat' for r in hw_rows for s in r.spans))
+                   and any(s.style == 'node.sim' for s in desk_rows[9].spans))
+    quad_ok = ('1kHz AERO + STO' in quad_txt and '4x ARM C-M7' in quad_txt and ' EMU ' in quad_txt
+               and quad_txt.count('>\u2502') == 6 and all(n in quad_txt for n in ('FL', 'FR', 'RR', 'RL')))
+    hw_ok = all(('Terminal (this PC)' in txt and 'Soft RT FuSta' in txt and 'ISO 25785-1' in txt
+                 and 'Hard RT FuSa' in txt and 'ISO 13849' in txt and 'USB-RS485' in txt
+                 and ' NAT ' in txt and 'HW' in txt and txt.count('>\u2502') == want_a
+                 and any(s.style == 'node.nat' for r in rows for s in r.spans))
+                for txt, rows, want_a in ((hw_s_txt, hw_stack, 2), (hw_w_txt, hw_wide, 4)))
     panel = menu._topology_panel(hum_tr, 'HUMANOID', 108, 25, 0.0)
-    panel_ok = (panel.title is not None and 'NODE TOPOLOGY' in str(panel.title)
-                and panel.subtitle is not None and 'HOST NODE' in str(panel.subtitle))
+    panel_ok = (panel.box is menu.box.HEAVY and panel.title is not None and 'NODE TOPOLOGY' in str(panel.title)
+                and panel.subtitle is not None and 'Terminal' in str(panel.subtitle))
     bz_hyb = menu_nodes.bezel_title(hum_desk, 108, 'HUMANOID')
     bz_hw = menu_nodes.bezel_title(sess_hw, 86, 'SESSION')
     bz_sub = menu_diagram.bezel_subtitle(hum_desk)
@@ -284,12 +275,12 @@ def test_the_signal_path_diagram_and_threadripper_full_emu(report):
               and any(s.style == 'chip.emu' for s in bz_hyb.spans)
               and any(s.style == 'chip.nat' for s in bz_hw.spans)
               and any(s.style == 'chip.live' for s in bz_hw.spans))
-    report.check('bezel-framed per-node RS485 fan-out, spinner fallback, and zero-clip 90-angle 3D thumbs pass',
+    report.check('PC -> Soft RT FuSta -> Hard RT FuSa RS485 fan-out, spinner fallback, and 3D thumbs pass',
                  fast_ok and thumbs_ok and smooth_ok and spin_ok and tr_all_emu and desk_hybrid and quad_ok
                  and hw_ok and panel_ok and hdr_ok,
                  (fast_ok, thumbs_ok, smooth_ok, spin_ok, tr_all_emu, desk_hybrid, quad_ok, hw_ok, panel_ok, hdr_ok))
 
-    # 32-core Threadripper (both 4x8 CCD and 8x4 CCX) with body LLC + UI core + Ahead core leaves >=20 free cores.
+    # 32-core Threadripper (4x8 CCD, 8x4 CCX) keeps >=20 free cores with body+UI+Ahead -> 5/5 EMU.
     tr_full = []
     for groups in ([range(i * 8, (i + 1) * 8) for i in range(4)],
                    [range(i * 4, (i + 1) * 4) for i in range(8)]):
@@ -300,19 +291,19 @@ def test_the_signal_path_diagram_and_threadripper_full_emu(report):
         body_cache = next(c for c in caches if (c & own) == body_mask)
         rest = placed.left(caches, own, lambda g: g == body_cache)
         claimed: set[int] = set()
-        for _ in range(3):  # terminal UI core + Ahead render core + shared Aside helper core
-            m = placed.core(found, caches, rest, lambda mask: mask not in claimed)
-            if m:
-                claimed.add(m)
+        for _ in range(3):
+            mk = placed.core(found, caches, rest, lambda mask: mask not in claimed)
+            if mk:
+                claimed.add(mk)
         free = 0
         while True:
-            m = placed.core(found, caches, rest, lambda mask: mask not in claimed)
-            if not m:
+            mk = placed.core(found, caches, rest, lambda mask: mask not in claimed)
+            if not mk:
                 break
-            claimed.add(m)
+            claimed.add(mk)
             free += 1
         tr_full.append((free, len(boards.granted(free))))
-    report.check('32-core Threadripper (4x8 CCD and 8x4 CCX) holds >=21 free cores with body+UI+Ahead -> full 5/5 EMU',
+    report.check('32-core Threadripper holds >=20 free cores -> 20/20 EMU',
                  all(free >= 20 and buses == 5 for free, buses in tr_full), str(tr_full))
     import subprocess
     import sys as _sys
@@ -321,23 +312,21 @@ def test_the_signal_path_diagram_and_threadripper_full_emu(report):
     env_a, env_b = aside._shared_env(s_a), aside._shared_env(s_b)
     shared = int((env_a or {}).get(placed.ASIDE, '0'), 16)
     try:
-        with subprocess.Popen(
-            [_sys.executable, '-X', 'utf8', '-c',
-             'import sys; from machine.process import aside, placed; ok, alone = aside._place_aside(); '
-             'print("%d %d %x" % (ok, alone, placed.now()), flush=True); sys.stdin.read()'],
-            stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True,
-            env=dict(os.environ, PYTHONPATH=os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
-                     **{placed.ASIDE: '%x' % shared}) if shared else None) as child_s:
-            said_s = child_s.stdout.readline() if child_s.stdout is not None else ''
-            child_s.communicate('')
+        cmd = 'import sys; from machine.process import aside, placed; o, a = aside._place_aside(); print(int(o), int(a), f"{placed.now():x}", flush=True); sys.stdin.read()'
+        env = dict(os.environ, PYTHONPATH=os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
+                   **{placed.ASIDE: '%x' % shared}) if shared else None
+        with subprocess.Popen([_sys.executable, '-X', 'utf8', '-c', cmd],
+                              stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True, env=env) as ch:
+            said_s = ch.stdout.readline() if ch.stdout is not None else ''
+            ch.communicate('')
     finally:
         aside._release_shared(s_a)
         aside._release_shared(s_b)
     ok_s, alone_s, now_s = ([int(x, 16 if i == 2 else 10) for i, x in enumerate(said_s.split())] + [0, 0, 0])[:3]
-    report.check('sibling Aside helpers share one claimed helper core and release cleanly',
+    report.check('sibling Aside helpers share one helper core and release cleanly',
                  not shared or (env_a == env_b and aside._CLAIMED[1] is None and not placed._taken(shared, 'core')
                                 and ok_s and not alone_s and (now_s & shared == now_s) and now_s != 0),
-                 'shared %x aside (%s %s %x) claimed %s' % (shared, ok_s, alone_s, now_s, aside._CLAIMED[1]))
+                 '%x (%s %s %x)' % (shared, ok_s, alone_s, now_s))
 
 
 def test_l_tier_parity_across_nat_sim_and_standin(report):
@@ -390,7 +379,7 @@ def test_l_tier_parity_across_nat_sim_and_standin(report):
     finally:
         compiling.done('board')
     comp_ok = menu_nodes.METER_ONE in comp_rows[1].plain.split('COMPILING')[0]
-    report.check('L -> NAT keeps cobalt HW across masthead, rows, bezels, and all nodes; SIM/STAND-IN stay unified',
+    report.check('L -> NAT keeps cobalt HW across masthead, rows, bezels, and all nodes',
                  nat_ok and bezel_ok and comp_ok, (nat_ok, bezel_ok, comp_ok))
 
 

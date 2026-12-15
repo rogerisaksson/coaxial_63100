@@ -16,6 +16,7 @@ to it, its `time_scale` Renode's load on the open and the Transport's, its `unit
 probes, `console` False on a limb's bus. COAXIAL_ELF picks the image.
 """
 import atexit
+from contextlib import suppress
 import random
 import urllib.parse
 
@@ -66,6 +67,7 @@ def _body(url, query):
             atexit.register(body.stop)
             _RUNNING[key] = body
         body = _RUNNING[key]
+    _note_renodes()
     return body.limbs[query.get('bus', [sorted(body.limbs)[0]])[0]]
 
 
@@ -81,6 +83,20 @@ def running(url):
         return key in _RUNNING
 
 
+def live_pids():
+    """Frozenset of live OS PIDs for Renode processes managed in this process."""
+    with _RUNNING_LOCK:
+        return frozenset(emu.process.pid for emu in _RUNNING.values()
+                         if getattr(emu, 'process', None) is not None and emu.process.poll() is None)
+
+
+def _note_renodes():
+    """Invalidate the UI's cached Renode count when the managed process table changes."""
+    with suppress(ImportError):
+        from terminal.ui import renodes
+        renodes.invalidate()
+
+
 def running_count():
     """How many emulators this process runs: a Renode each."""
     with _RUNNING_LOCK:
@@ -94,6 +110,7 @@ def release_all(told=None):
     with _RUNNING_LOCK:
         running = list(_RUNNING.values())
         _RUNNING.clear()
+    _note_renodes()
     for k, emu in enumerate(running, 1):
         emu.stop()
         if told is not None:
@@ -105,6 +122,7 @@ def release(url):
     with _RUNNING_LOCK:
         emu = _RUNNING.pop(url, None)
     if emu is not None:
+        _note_renodes()
         emu.stop()
 
 
@@ -122,8 +140,9 @@ def _made(url):
     boot = query.get('boot', ['0'])[0] not in ('0', '')
     # The unit the limb's first node answers as: a craft's board a Renode of its own, its own unit.
     first = int(query.get('first', ['1'])[0])
-    return (Limb(nodes, world=world, baud=baud, boot=boot, mpu=_mpu(query), first=first, **pace) if nodes
-            else Emulator(world=world, boot=boot, mpu=_mpu(query), **pace))
+    cores = int(query['cores'][0]) if 'cores' in query else None
+    return (Limb(nodes, world=world, baud=baud, boot=boot, mpu=_mpu(query), first=first, cores=cores, **pace)
+            if nodes else Emulator(world=world, boot=boot, mpu=_mpu(query), cores=cores, **pace))
 
 
 def emulator_for(url):
@@ -136,7 +155,9 @@ def emulator_for(url):
             emu = _made(url).start()
             atexit.register(emu.stop)
             _RUNNING[url] = emu
-        return _RUNNING[url]
+        got = _RUNNING[url]
+    _note_renodes()
+    return got
 
 
 def started(urls, told=None):
@@ -180,24 +201,7 @@ def started(urls, told=None):
         for url, emu in made.items():
             atexit.register(emu.stop)
             _RUNNING[url] = emu
-        return [_RUNNING[url] for url in urls]
-        worlds.library()   # the world core built once before they lay, as a body's limbs (`Body.start`)
-        try:
-            with ThreadPoolExecutor(max_workers=len(made)) as pool:
-                for future in [pool.submit(emu.laid) for emu in made.values()]:
-                    future.result()
-            for emu in made.values():
-                emu.released()
-            with ThreadPoolExecutor(max_workers=len(made)) as pool:
-                for future in [pool.submit(emu.answered) for emu in made.values()]:
-                    future.result()
-        except BaseException:
-            for emu in made.values():
-                emu.stop()
-            raise
-        for url, emu in made.items():
-            atexit.register(emu.stop)
-            _RUNNING[url] = emu
+        _note_renodes()
         return [_RUNNING[url] for url in urls]
 
 

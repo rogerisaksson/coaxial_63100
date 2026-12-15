@@ -68,9 +68,10 @@ def stood(rigs):
     cold = [rig for rig in rigs if not rig.board.afe.is_on()]
     for rig in rigs:
         rig.board.afe.on()
-    if cold:
-        clock_of(cold[0]).sleep(cold[0].AFE_SETTLE)
-    rigs[0].pilot(PILOT_VOLTS)
+    for rig in {rig.port: rig for rig in cold}.values():
+        clock_of(rig).sleep(rig.AFE_SETTLE)
+    for rig in {rig.port: rig for rig in rigs}.values():
+        rig.pilot(PILOT_VOLTS)
 
 
 def arm_stage(rig, arming=None, piloted=False):

@@ -156,7 +156,7 @@ def _topology_panel(plan, headline, inner_w, panel_h, now):
     else:
         body_lines = [menu_diagram.compact_line(plan, inner_w, now=now)]
     return Panel(Align.center(Group(*body_lines), vertical='middle'),
-                 box=box.ROUNDED, title=menu_nodes.bezel_title(plan, inner_w, headline=headline),
+                 box=box.HEAVY, title=menu_nodes.bezel_title(plan, inner_w, headline=headline),
                  title_align='left', subtitle=menu_diagram.bezel_subtitle(plan), subtitle_align='center',
                  border_style='frame.hud', padding=(0, 1), expand=True)
 
@@ -211,7 +211,7 @@ def compose(port, picked, view, size=None, who=None, rate='', simulated=False):
     compact = tall < 56
     rows, active_plan, now_m = _roster_rows(picked, port, simulated, compact=compact)
     menu_panel = Panel(Chrome(asking(who) if who is not None else Group(*rows), 'COAXIAL 63100', lock=False),
-                       box=box.ROUNDED, title=Text(' MAIN TERMINAL ACCESS ', style='name'),
+                       box=box.HEAVY, title=Text(' MAIN TERMINAL ACCESS ', style='name'),
                        title_align='left', border_style='frame.hud', padding=(0, 1), expand=True)
     menu_min = len(rows) + 2
     if active_plan is not None and tall >= menu_min + 5:

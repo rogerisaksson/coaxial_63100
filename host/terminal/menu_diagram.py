@@ -1,63 +1,57 @@
-"""Symbolic HOST NODE -> RS485 -> per-node (RENODE/SW/HW) topology and 3D model schematic.
-
-Draws the live signal path from the host controller through the RS485 bus manifold to every
-individual STM32H753 node (colour-coded by RENODE, SW, or HW runtime) beside a scaled 3D model.
-"""
+"""Terminal -> Soft RT FuSta -> Hard RT FuSa -> RS485 -> 3D schematic."""
 from rich.text import Text
 
 from terminal import menu_thumbs
 from terminal.compiling import SPIN, SPIN_HZ
 from terminal.menu_nodes import Plan
 
-#: Box-drawing and fast-path glyphs (all single-cell, HAS_WIDE=False).
-_H: str = '\u2500'        # light horizontal rule
-_V: str = '\u2502'        # light vertical rule
-_TL: str = '\u250c'       # box top-left
-_TR: str = '\u2510'       # box top-right
-_BL: str = '\u2514'       # box bottom-left
-_BR: str = '\u2518'       # box bottom-right
-_D: str = '\u2550'        # double horizontal bus wire
-_TEE_L: str = '\u251c'    # tee right
-_TEE_R: str = '\u2524'    # tee left
-_CROSS: str = '\u253c'    # four-way cross
-_ROTOR: str = '\u2836'    # 4-dot Braille rotor disc
-_PULSE: str = '\u2836'    # centre-aligned Braille packet pulse on the bus wire
-
-#: Real humanoid RS485 bus manifold (`coaxial.simulated.link.SIMULATED_BUSES` order & joints).
-_HUMANOID_BUSES: tuple[tuple[str, tuple[str, ...], tuple[str, ...]], ...] = (
-    ('LA', ('SHD', 'ELB', 'WRS', 'GRP'), ('SH', 'EL', 'WR', 'GR')),
-    ('LL', ('HIP', 'KNE', 'ANK', 'FOT'), ('HI', 'KN', 'AN', 'FO')),
-    ('RL', ('HIP', 'KNE', 'ANK', 'FOT'), ('HI', 'KN', 'AN', 'FO')),
-    ('RA', ('SHD', 'ELB', 'WRS', 'GRP'), ('SH', 'EL', 'WR', 'GR')),
-    ('AX', ('PLV', 'WST', 'NCK', 'HED'), ('PL', 'WS', 'NK', 'HD')),
-)
-_QUAD_NODES: tuple[tuple[str, str], ...] = (('B1', 'FL'), ('B2', 'FR'), ('B3', 'RR'), ('B4', 'RL'))
-_ORNI_NODES: tuple[tuple[str, str], ...] = (('B1', 'FORE'), ('B2', 'AFT '))
-_CRAFT_PAGES: frozenset[str] = frozenset(('quad', 'helicopter', 'ornithopter', 'aerobat'))
+_H, _V, _TL, _TR, _BL, _BR = '\u2500', '\u2502', '\u250c', '\u2510', '\u2514', '\u2518'
+_D, _TEE_L, _TEE_R, _TEE_D, _TEE_U, _CROSS = '\u2550', '\u251c', '\u2524', '\u252c', '\u2534', '\u253c'
+_ROTOR = _PULSE = '\u2836'
+_SPINE = {(0, 1, 0, 1): _TL, (1, 0, 0, 1): _BL, (1, 1, 0, 1): _TEE_L, (1, 1, 1, 0): _TEE_R, (1, 1, 1, 1): _CROSS,
+          (1, 1, 0, 0): _V, (0, 1, 1, 1): _TEE_D, (1, 0, 1, 1): _TEE_U, (0, 1, 1, 0): _TR, (1, 0, 1, 0): _BR,
+          (0, 0, 1, 1): _H, (0, 0, 1, 0): _H, (0, 0, 0, 1): _H}
+_HUMANOID_BUSES = (('LA', ('SHD', 'ELB', 'WRS', 'GRP'), ('SH', 'EL', 'WR', 'GR')),
+                   ('LL', ('HIP', 'KNE', 'ANK', 'FOT'), ('HI', 'KN', 'AN', 'FO')),
+                   ('RL', ('HIP', 'KNE', 'ANK', 'FOT'), ('HI', 'KN', 'AN', 'FO')),
+                   ('RA', ('SHD', 'ELB', 'WRS', 'GRP'), ('SH', 'EL', 'WR', 'GR')),
+                   ('AX', ('PLV', 'WST', 'NCK', 'HED'), ('PL', 'WS', 'NK', 'HD')))
+_QUAD_NODES = (('B1', 'FL'), ('B2', 'FR'), ('B3', 'RR'), ('B4', 'RL'))
+_ORNI_NODES = (('B1', 'FORE'), ('B2', 'AFT '))
+_H_SLOTS = ((17, (2, 5, 8, 11, 14)), (15, (1, 4, 7, 10, 13)), (13, (1, 3, 6, 9, 11)),
+            (11, (1, 3, 5, 7, 9)), (9, (1, 2, 4, 6, 7)), (7, (1, 2, 3, 4, 5)))
+_Q_SLOTS = ((17, (3, 6, 10, 13)), (15, (2, 5, 9, 12)), (13, (1, 4, 8, 11)),
+            (11, (2, 4, 6, 8)), (9, (1, 3, 5, 7)), (7, (1, 2, 4, 5)))
+_TREE_IN = {'wide_std': 39, 'wide_nat': 34, 'narrow': 26}
+_PALS = {'emu': ('node.emu', 'node.emu.dim', 'node.emu.pulse'),
+         'sim': ('node.sim', 'node.sim.dim', 'node.sim.pulse'),
+         'nat': ('node.nat', 'node.nat.dim', 'node.nat.pulse')}
 
 
-def _tier_palette(plan: Plan) -> tuple[str, str, str, str]:
-    """`(main, dim, pulse, badge)` theme styles and header tag for `plan`'s active tier."""
+def _tier_palette(plan: Plan):
     if plan.total == 0:
         return 'label', 'frame.hud', 'name', 'HOST / LOCAL'
     if plan.mode == 'EMU':
-        if plan.emu and plan.sim:
-            return 'node.emu', 'node.emu.dim', 'node.emu.pulse', 'EMU+SW / HYBRID RS485'
         if plan.emu:
-            return 'node.emu', 'node.emu.dim', 'node.emu.pulse', 'EMU / RENODE ARM M7'
-        return 'node.sim', 'node.sim.dim', 'node.sim.pulse', 'EMU->SW / FALLBACK'
+            return (*_PALS['emu'], 'EMU+SW / HYBRID RS485' if plan.sim else 'EMU / RENODE ARM M7')
+        return (*_PALS['sim'], 'EMU->SW / FALLBACK')
     if plan.mode == 'NAT':
-        badge = ('HW / USB-RS485 LIVE' if plan.link == 'live'
-                 else 'HW / USB-RS485 (NO BOARD)' if plan.link == 'none'
-                 else 'HW / USB-RS485')
-        return 'node.nat', 'node.nat.dim', 'node.nat.pulse', badge
-    if plan.mode == 'STAND-IN':
-        return 'node.sim', 'node.sim.dim', 'node.sim.pulse', 'STAND-IN / SIMULATED'
-    return 'node.sim', 'node.sim.dim', 'node.sim.pulse', 'SW / NATIVE C11 SIL'
+        tag = ' LIVE' if plan.link == 'live' else (' (NO BOARD)' if plan.link == 'none' else '')
+        return (*_PALS['nat'], 'HW / USB-RS485' + tag)
+    return (*_PALS['sim'], 'STAND-IN / SIMULATED' if plan.mode == 'STAND-IN' else 'SW / NATIVE C11 SIL')
 
 
-def _node_runtime(plan: Plan, wide: bool) -> tuple[str, str, str]:
-    """`(label, style, dim_style)` naming whether a non-humanoid node runs RENODE, HW, or SW."""
+def _tier_box_title(plan: Plan):
+    if plan.total == 0:
+        return 'HOST LOCAL', 'frame.hud', 'label'
+    if plan.mode == 'NAT':
+        return 'NAT', 'node.nat.dim', 'node.nat'
+    if plan.mode == 'EMU' and plan.emu:
+        return ('EMU / SIM' if plan.sim else 'EMU'), 'node.emu.dim', 'node.emu'
+    return 'SIM', 'node.sim.dim', 'node.sim'
+
+
+def _node_runtime(plan: Plan, wide: bool):
     if plan.emu > 0:
         return ('RENODE' if wide else 'EMU'), 'node.emu', 'node.emu.dim'
     if plan.nat > 0:
@@ -65,326 +59,322 @@ def _node_runtime(plan: Plan, wide: bool) -> tuple[str, str, str]:
     return 'SW', 'node.sim', 'node.sim.dim'
 
 
-def _host_subtitle(plan: Plan) -> tuple[str, str, str]:
-    """`(role_line, controller_line, controller_style)` shown inside the HOST NODE box."""
-    role = ('WBC+MuJoCo' if plan.name == 'humanoid'
-            else 'AERO+MuJoCo' if plan.name in _CRAFT_PAGES
-            else 'ATLAS+MAPS' if plan.total == 0
-            else 'MODBUS+CLI')
-    if plan.total == 0:
-        return role, 'LOCAL ONLY', 'label'
-    if plan.mode == 'EMU' and plan.emu and plan.sim:
-        sw_buses = max(1, len(_HUMANOID_BUSES) - plan.renodes)
-        return role, '%dxM7 + %dxSW' % (plan.renodes, sw_buses), 'node.emu'
+def _fusa_meta(plan: Plan):
+    law = ('1kHz WBC + STO' if plan.name == 'humanoid'
+           else '1kHz AERO + STO' if plan.name in ('quad', 'helicopter', 'ornithopter', 'aerobat')
+           else 'MODBUS + STO')
     if plan.mode == 'EMU' and plan.emu:
-        return role, '%dx ARM C-M7' % plan.renodes, 'node.emu'
-    if plan.mode == 'EMU':
-        return role, 'SW FALLBACK', 'node.sim'
+        return law, ('%dxM7 + %dxSW' % (plan.renodes, plan.sim) if plan.sim else '%dx ARM C-M7' % plan.renodes), 'node.emu'
     if plan.mode == 'NAT':
-        return role, 'USB-RS485', 'node.nat'
-    if plan.mode == 'STAND-IN':
-        return role, 'STAND-IN', 'node.sim'
-    return role, 'NATIVE SIL', 'node.sim'
+        return law, 'USB-RS485', 'node.nat'
+    tag = 'SW FALLBACK' if plan.mode == 'EMU' else ('STAND-IN' if plan.mode == 'STAND-IN' else 'NATIVE SIL')
+    return law, tag, 'node.sim'
 
 
-def _bus_labels(plan: Plan) -> tuple[str, str]:
-    """`(top_label, bot_label)` drawn above and below the RS485 stem wire."""
+def _bus_labels(plan: Plan):
     if plan.total == 0:
         return 'LOCAL', 'FILES'
-    if plan.name == 'humanoid':
-        return 'RS485', '5x10M'
-    if plan.name == 'quad':
-        return 'RS485', '4xBUS'
-    if plan.name == 'ornithopter':
-        return 'RS485', '2xBUS'
-    if plan.nat:
-        return 'RS485', '10M'
-    return 'RS485', 'MODBUS'
+    if plan.name in ('humanoid', 'quad', 'ornithopter'):
+        return 'RS485', {'humanoid': '5x10M', 'quad': '4xBUS', 'ornithopter': '2xBUS'}[plan.name]
+    return 'RS485', '10M' if plan.nat else 'MODBUS'
 
 
-def _actuator_footer(plan: Plan) -> str:
-    """Short caption centred underneath the right-hand 3D Braille model."""
-    if plan.name == 'humanoid':
-        return '20x BLDC SERVOS'
-    if plan.name == 'quad':
-        return '4x 63100 BLDC'
-    if plan.name == 'helicopter':
-        return 'MAIN + TAIL 63100'
-    if plan.name == 'ornithopter':
-        return '2x FLAP SERVOS'
-    if plan.name == 'aerobat':
-        return 'PROP 63100 + CTRL'
-    if plan.total == 0:
-        return '0 MCU BOARDS'
-    return '3-PH 63100 BLDC'
+def _actuator_footer(plan: Plan):
+    return {'humanoid': '20x BLDC SERVOS', 'quad': '4x 63100 BLDC', 'helicopter': 'MAIN + TAIL 63100',
+            'ornithopter': '2x FLAP SERVOS', 'aerobat': 'PROP 63100 + CTRL'}.get(
+        plan.name, '0 MCU BOARDS' if plan.total == 0 else '3-PH 63100 BLDC')
 
 
-def _box_top(title: str, inner: int, border: str, title_style: str) -> list[tuple[str, str]]:
-    """Top border segments of an `inner + 2` wide box with centred `title`."""
+def _box_top(title, inner, border, title_style):
     tag = ' ' + title[:max(1, inner - 2)] + ' '
     pad = max(0, inner - len(tag))
     left = pad // 2
-    right = pad - left
-    return [(_TL + _H * left, border), (tag, title_style), (_H * right + _TR, border)]
+    return [(_TL + _H * left, border), (tag, title_style), (_H * (pad - left) + _TR, border)]
 
 
-def _box_bot(inner: int, border: str) -> list[tuple[str, str]]:
-    """Bottom border segments of an `inner + 2` wide box."""
-    return [(_BL + _H * inner + _BR, border)]
+def _box_bot(inner, border, port_ch=None):
+    if port_ch is None or inner < 1:
+        return [(_BL + _H * inner + _BR, border)]
+    left = inner // 2
+    return [(_BL + _H * left, border), (port_ch, border), (_H * (inner - left - 1) + _BR, border)]
 
 
-def _box_row(parts: list[tuple[str, str]], inner: int, border: str) -> list[tuple[str, str]]:
-    """Middle row segments padded to `inner` visible cells inside vertical borders."""
-    used = sum(len(text) for text, _sty in parts)
-    pad = max(0, inner - used)
-    out: list[tuple[str, str]] = [(_V, border)]
-    out.extend(parts)
-    if pad:
-        out.append((' ' * pad, ''))
-    out.append((_V, border))
-    return out
+def _box_row(parts, inner, border):
+    used = sum(len(t) for t, _s in parts)
+    return [(_V, border), *parts, *(([(' ' * (inner - used), '')]) if used < inner else ()), (_V, border)]
 
 
-def _pad_segs(segs: list[tuple[str, str]], width: int) -> list[tuple[str, str]]:
-    """Right-pad `segs` with plain spaces to exact `width` visible cells."""
-    used = sum(len(text) for text, _sty in segs)
-    if used < width:
-        return segs + [(' ' * (width - used), '')]
-    return segs
+def _make_box(title, inner, border, title_sty, lines, rows_n=4, port_ch=None):
+    rows = [_box_top(title, inner, border, title_sty)]
+    for i in range(max(1, rows_n - 2)):
+        rows.append(_box_row([(lines[i][0][:inner], lines[i][1])] if i < len(lines) else [], inner, border))
+    return rows + [_box_bot(inner, border, port_ch=port_ch)]
 
 
-def _arrow_pad(segs: list[tuple[str, str]], width: int, wire_sty: str, gap: bool = True) -> list[tuple[str, str]]:
-    """Extend `segs` with a block-diagram arrow flush to column `width`."""
-    rem = width - sum(len(text) for text, _sty in segs)
+def _pad_segs(segs, width, arrow=False, wire_sty=''):
+    rem = width - sum(len(t) for t, _s in segs)
     if rem <= 0:
         return segs
-    if rem == 1:
-        return segs + [('>', wire_sty)]
-    return segs + [((' ' if gap else '') + _H * (rem - (2 if gap else 1)) + '>', wire_sty)]
+    return segs + [(('>' if rem == 1 else _H * (rem - 1) + '>') if arrow else ' ' * rem, wire_sty if arrow else '')]
 
 
-def _wire(length: int, now: float, wire_style: str, pulse_style: str,
-          active: bool = True, offset: int = 0) -> list[tuple[str, str]]:
-    """Animated double-line directional bus `====>` of `length` cells with a travelling Braille pulse."""
-    span = max(1, length - 1)
+def _wire(length, now, wire_s, pulse_s, active=True, offset=0):
+    if length <= 1:
+        return [('>' if length == 1 else '', pulse_s if active else wire_s)]
+    span = length - 1
     if not active:
-        return [(_H * span + '>', wire_style)]
+        return [(_H * span + '>', wire_s)]
     pos = (int(now * 6.0) + offset) % span
-    segs: list[tuple[str, str]] = []
-    if pos > 0:
-        segs.append((_D * pos, wire_style))
-    segs.append((_PULSE, pulse_style))
-    if pos + 1 < span:
-        segs.append((_D * (span - pos - 1), wire_style))
-    segs.append(('>', pulse_style))
-    return segs
+    return [(_D * pos, wire_s)] * bool(pos) + [(_PULSE, pulse_s)] + [(_D * (span - pos - 1), wire_s)] * (pos + 1 < span) + [('>', pulse_s)]
 
 
-def _host_node_box(plan: Plan, inner: int, tall: bool) -> list[list[tuple[str, str]]]:
-    """4- or 5-row HOST NODE box naming the host PC/wGPU and controller engine."""
-    role, ctrl, ctrl_sty = _host_subtitle(plan)
-    title = 'HOST NODE' if inner >= 13 else 'HOST'
-    rows = [
-        _box_top(title, inner, 'frame.hud', 'name'),
-        _box_row([(' PC / wGPU'[:inner], 'label')], inner, 'frame.hud'),
-        _box_row([(' ' + role[:inner - 1], 'label')], inner, 'frame.hud'),
-    ]
-    if tall:
-        rows.append(_box_row([(' ' + ctrl[:inner - 1], ctrl_sty)], inner, 'frame.hud'))
-    rows.append(_box_bot(inner, 'frame.hud'))
-    return rows
+def _left_specs(plan: Plan):
+    """`(title, border, title_style, body_lines)` for PC / FuSta / FuSa left-stage blocks."""
+    if plan.total == 0:
+        return (('Terminal (this PC)', 'frame.hud', 'name',
+                 [(' ATLAS + DOCS', 'label'), (' LOCAL WORKSPACE', 'label'), (' 0 MCU NODES', 'label')]),)
+    law, link_tag, link_sty = _fusa_meta(plan)
+    fusa = ('Hard RT FuSa', 'frame.hud', 'name',
+            [(' ISO 13849 Safety', 'label'), (' ' + law, 'label'), (' ' + link_tag, link_sty)])
+    if plan.mode == 'NAT':
+        role = ('Vision/Gait/Map' if plan.name == 'humanoid'
+                else 'Flight/Nav/Map' if plan.name in ('quad', 'helicopter', 'ornithopter', 'aerobat')
+                else 'Supervisor / CLI')
+        return (('Terminal (this PC)', 'frame.hud', 'name', [(' Operator UX / wGPU', 'label'), (' Telemetry & Cmd', 'label')]),
+                ('Soft RT FuSta', 'node.nat.dim', 'node.nat', [(' ISO 25785-1', 'node.nat'), (' ' + role, 'label')]),
+                fusa)
+    return (('Terminal (this PC)', 'frame.hud', 'name',
+             [(' + Soft RT FuSta', 'node.emu' if plan.mode == 'EMU' else 'node.sim'),
+              (' ISO 25785-1 Host', 'label'), (' MuJoCo + wGPU UX', 'label')]),
+            fusa)
 
 
-def _humanoid_branch(bus: str, nodes: tuple[str, ...], on_emu: frozenset[str],
-                     wide: bool, is_hw: bool = False) -> tuple[list[tuple[str, str]], str]:
-    """One RS485 humanoid bus branch showing all 4 STM32H753 nodes and RENODE, HW, or SW runtime."""
-    if is_hw:
-        sty, dim_s, tag = 'node.nat', 'node.nat.dim', 'HW'
-    elif bus in on_emu:
-        sty, dim_s, tag = 'node.emu', 'node.emu.dim', ('RENODE' if wide else 'EMU')
-    else:
-        sty, dim_s, tag = 'node.sim', 'node.sim.dim', 'SW'
-    segs: list[tuple[str, str]] = [(_H + ' ', dim_s), (bus, sty), (' ' + _H + ' ' if wide else ' ', dim_s)]
+def _left_stage(plan: Plan, box_w, h_rows, now):
+    specs = _left_specs(plan)
+    n, active, is_nat = len(specs), plan.total > 0, plan.mode == 'NAT'
+    _m, dim, pulse, _ = _tier_palette(plan)
+    cap_w = max(17, (h_rows - 2) * 3 + 2)
+    if n == 1:
+        b1_in, stem_w, mid_w = (20, 6, 21) if box_w >= 80 else (15, 4, 19)
+        left_w = b1_in + 2
+        thumb_w = min(34, max(12, box_w - left_w - stem_w - mid_w - 2), cap_w)
+        sp = specs[0]
+        box = _make_box(sp[0], b1_in, sp[1], sp[2], sp[3], min(h_rows, 5 if h_rows >= 5 else 4))
+        top = max(0, (h_rows - len(box)) // 2)
+        out = [[(' ' * left_w, '')] for _ in range(h_rows)]
+        out[top:top + len(box)] = box
+        return out, h_rows // 2, mid_w, True, stem_w, thumb_w
+
+    mid_st = _TREE_IN['wide_nat' if is_nat else 'wide_std'] + (3 if box_w < 114 else 4)
+    if box_w >= (127 if is_nat else 110):
+        widths, stem_w = ((20, 17, 17) if is_nat else (20, 17)), 5
+        left_w = sum(w + 2 for w in widths) + 3 * (n - 1)
+        thumb_w = min(34, max(17, box_w - left_w - stem_w - mid_st - 2), cap_w)
+        mid_r = h_rows // 2
+        boxes = [_make_box(sp[0], w, sp[1], sp[2], sp[3], min(h_rows, 5 if h_rows >= 5 else 4))
+                 for sp, w in zip(specs, widths)]
+        tops = [max(0, min(h_rows - len(b), mid_r - len(b) // 2)) for b in boxes]
+        out = []
+        for r in range(h_rows):
+            row = []
+            for idx, (box, w, top) in enumerate(zip(boxes, widths, tops)):
+                if idx:
+                    row.extend(_wire(3, now, dim, pulse, active, idx) if r == mid_r else [('   ', '')])
+                bi = r - top
+                row.extend(box[bi] if 0 <= bi < len(box) else [(' ' * (w + 2), '')])
+            out.append(row)
+        return out, mid_r, mid_st, True, stem_w, thumb_w
+
+    left_in = 20 if box_w >= 76 else 13
+    left_w, stem_w = left_in + 2, 5 if box_w >= 74 else 4
+    tree_wide = box_w >= left_w + stem_w + _TREE_IN['wide_std'] + 22
+    mid_w = (_TREE_IN['wide_nat' if is_nat else 'wide_std'] + 3) if tree_wide else (_TREE_IN['narrow'] + 4)
+    thumb_w = min(34, max(15, box_w - left_w - stem_w - mid_w - 2), cap_w)
+    if h_rows >= 9:
+        gaps = 1 if h_rows >= (11 if n == 3 else 9) else 0
+        each, rem = divmod(h_rows - gaps * (n - 1), n)
+        heights = [each + (i >= n - rem) for i in range(n)]
+        out, row_idx, in_row, cx = [], 0, h_rows // 2, left_w // 2
+        conn = [(' ' * cx, ''), ('v', pulse if active else dim), (' ' * (left_w - cx - 1), '')]
+        for i, sp in enumerate(specs):
+            nxt = i + 1 < n
+            box = _make_box(sp[0], left_in, sp[1], sp[2], sp[3], heights[i],
+                            'v' if nxt and not gaps else (_TEE_D if nxt else None))
+            if not nxt:
+                in_row = row_idx + heights[i] // 2
+            out.extend(box)
+            row_idx += len(box) + gaps
+            if nxt and gaps:
+                out.append(conn)
+        return out[:h_rows], min(h_rows - 1, in_row), mid_w, tree_wide, stem_w, thumb_w
+
+    lines = ([(' ISO 25785-1 FuSta', 'node.nat'), (' ISO 13849 FuSa', 'label')] if is_nat
+             else [(' +SoftRT ISO25785-1', 'label'), (' ->HardRT ISO13849', 'label')])
+    title = ('PC->FuSta->FuSa' if is_nat else 'PC+FuSta->FuSa') if left_in >= 17 else 'PC>FuSta>FuSa'
+    box = _make_box(title, left_in, 'frame.hud', 'name', lines, min(h_rows, 4 if h_rows >= 5 else 3))
+    top = max(0, (h_rows - len(box)) // 2)
+    out = [[(' ' * left_w, '')] for _ in range(h_rows)]
+    out[top:top + len(box)] = box
+    return out, h_rows // 2, mid_w, tree_wide, stem_w, thumb_w
+
+
+def _humanoid_branch(bus, nodes, n_emu, wide, is_hw=False):
+    ds = 'node.nat.dim' if is_hw else ('node.emu.dim' if n_emu else 'node.sim.dim')
+    bs = 'node.nat' if is_hw else ('node.emu' if n_emu else 'node.sim')
+    tag, ts = (('HW', 'node.nat') if is_hw else
+               (('RENODE' if wide else 'EMU'), 'node.emu') if n_emu >= len(nodes) else
+               ('SW', 'node.sim') if n_emu <= 0 else
+               (('%dE+%dS' % (n_emu, len(nodes) - n_emu) if wide else '%dE' % n_emu), 'node.emu'))
+    segs = [(_H + ' ' if wide else _H, ds), (bus, bs), (' ' + _H if wide else ' ', ds)]
     for idx, node in enumerate(nodes):
         if idx and wide:
-            segs.append((_H, dim_s))
-        segs.extend([('[', dim_s), (node, sty), (']', dim_s)])
-    segs.extend([('  ' if wide else ' ', ''), (tag, sty)])
-    return segs, dim_s
+            segs.append((_H, ds))
+        segs.extend([('[', ds), (node, 'node.nat' if is_hw else ('node.emu' if idx < n_emu else 'node.sim')), (']', ds)])
+    return segs + [(' ', ''), (tag, ts)], ds
 
 
-def _craft_branch(bus_id: str, node_name: str, plan: Plan, wide: bool) -> tuple[list[tuple[str, str]], str]:
-    """One RS485 aircraft motor-node branch showing node chip, rotor disc, and RENODE/SW/HW."""
-    tag, sty, dim_s = _node_runtime(plan, wide)
+def _compact_humanoid(buses, counts, is_hw, dim, wide):
+    st = [('HW', 'node.nat') if is_hw else (('EMU', 'node.emu') if counts.get(b, 0) >= 4
+          else ('HYB', 'node.emu') if counts.get(b, 0) > 0 else ('SW', 'node.sim')) for b in buses]
+    if len(set(st)) == 1:
+        tag, sty = st[0]
+        lbl = ' '.join(b + '(4)' for b in buses) if len(buses) <= 2 else '/'.join(buses) + '(4)'
+        return [(_H + ' ', dim), (lbl, sty), (' ', ''), ('RENODE' if wide and tag == 'EMU' else tag, sty)], dim
+    segs = [(_H + ' ', dim)]
+    for idx, (bus, (tag, sty)) in enumerate(zip(buses, st)):
+        segs.extend(([(' ', '')] if idx else []) + [(f'{bus}:{counts.get(bus, 0)}E' if tag == 'HYB' else f'{bus}:{tag[0]}', sty)])
+    return segs, dim
+
+
+def _craft_branch(bus_id, nm, plan, wide):
+    tag, sty, ds = _node_runtime(plan, wide)
+    s = nm.ljust(4) if wide and len(nm.strip()) > 2 else nm.strip()
     if wide:
-        nm = node_name.ljust(4) if len(node_name.strip()) > 2 else node_name.strip()
-        segs: list[tuple[str, str]] = [
-            (_H + ' ', dim_s), (bus_id, dim_s), (' ' + _H + ' [ ', dim_s),
-            (nm, sty), (' 63100 ] ', dim_s), (_H + ' ', dim_s), (_ROTOR, sty), ('  ', ''), (tag, sty),
-        ]
-    else:
-        segs = [
-            (_H, dim_s), (bus_id, dim_s), (' [', dim_s), (node_name.strip(), sty),
-            ('] ', dim_s), (_ROTOR, sty), (' ', ''), (tag, sty),
-        ]
-    return segs, dim_s
+        return [(_H + ' ', ds), (bus_id, ds), (' ' + _H + ' [ ', ds), (s, sty),
+                (' 63100 ] ' + _H + ' ', ds), (_ROTOR, sty), ('  ', ''), (tag, sty)], ds
+    return [(_H, ds), (bus_id, ds), (' [', ds), (s, sty), ('] ', ds), (_ROTOR, sty), (' ', ''), (tag, sty)], ds
 
 
-def _manifold_rows(bus_map: dict[int, tuple[list[tuple[str, str]], str]],
-                   h_rows: int, mid: int, mid_w: int, spine_sty: str) -> list[list[tuple[str, str]]]:
-    """Join RS485 branches on `bus_map` rows with a vertical manifold spine centred at `mid`."""
-    first_r, last_r = min(bus_map), max(bus_map)
-    out: list[list[tuple[str, str]]] = []
+def _manifold_rows(plan, bus_map, h_rows, in_row, mid_w, wide, spine_sty):
+    top_s, bot_s = min(min(bus_map), in_row), max(max(bus_map), in_row)
+    title, box_b, box_t = _tier_box_title(plan)
+    tree_in = _TREE_IN['wide_nat' if plan.mode == 'NAT' else 'wide_std'] if wide else _TREE_IN['narrow']
+    out = []
     for r in range(h_rows):
+        if r in (0, h_rows - 1):
+            out.append(_pad_segs(_box_top(title, tree_in, box_b, box_t) if r == 0 else _box_bot(tree_in, box_b), mid_w))
+            continue
         entry = bus_map.get(r)
-        if r == mid and entry is not None:
-            glyph = _CROSS
-        elif r == mid:
-            glyph = _TEE_R
-        elif r == first_r:
-            glyph = _TL
-        elif r == last_r:
-            glyph = _BL
-        elif entry is not None:
-            glyph = _TEE_L
-        elif first_r < r < last_r:
-            glyph = _V
-        else:
-            glyph = ' '
+        glyph = (_SPINE.get((top_s < r <= bot_s, top_s <= r < bot_s, r == in_row, entry is not None), ' ')
+                 if top_s <= r <= bot_s else ' ')
+        lead = [(_H if r == in_row else ' ', spine_sty)] if wide else []
         if entry is not None:
-            segs, b_sty = entry
-            out.append(_arrow_pad([(glyph, b_sty)] + segs, mid_w, b_sty))
-        elif glyph != ' ':
-            out.append(_pad_segs([(glyph, spine_sty)], mid_w))
+            out.append(_pad_segs(_box_row(lead + [(glyph, entry[1])] + entry[0], tree_in, box_b), mid_w, True, entry[1]))
         else:
-            out.append([(' ' * mid_w, '')])
+            row = _box_row(lead + ([(glyph, spine_sty)] if glyph != ' ' else []), tree_in, box_b)
+            out.append(_pad_segs(row, mid_w))
     return out
 
 
-def _single_node_rows(plan: Plan, h_rows: int, mid: int, mid_w: int, wide: bool) -> list[list[tuple[str, str]]]:
-    """3-row boxed single-node target (bench 63100, heli, aerobat, or 0-MCU local) centred at `mid`."""
-    out: list[list[tuple[str, str]]] = [[(' ' * mid_w, '')] for _ in range(h_rows)]
-    box_in = 15 if wide else 13
+def _single_node_rows(plan, h_rows, in_row, mid_w, wide):
+    out = [[(' ' * mid_w, '')] for _ in range(h_rows)]
+    title, box_b, box_t = _tier_box_title(plan)
+    box_in, tall = (17 if wide else 15), h_rows >= 5
     if plan.total == 0:
-        box = [
-            _box_top('HOST LOCAL', box_in, 'frame.hud', 'label'),
-            _box_row([(' 0 MCU NODES'[:box_in], 'label')], box_in, 'frame.hud'),
-            _box_bot(box_in, 'frame.hud'),
-        ]
-        wire_s, tail, gap = 'frame.hud', [], False
+        lines = [(' 0 MCU NODES', 'label'), (' LOCAL ONLY', 'label')] + ([(' FILES', 'label')] if tall else [])
+        wire_s = 'frame.hud'
     else:
-        tag, sty, dim_s = _node_runtime(plan, wide)
-        title = ('MAIN 63100' if plan.name == 'helicopter'
-                 else 'PROP 63100' if plan.name == 'aerobat'
-                 else 'COAX 63100')
-        sub = ' STM32H753 #1' if wide else ' H753 #1'
-        box = [
-            _box_top(title, box_in, dim_s, sty),
-            _box_row([(sub[:box_in], sty)], box_in, dim_s),
-            _box_bot(box_in, dim_s),
-        ]
-        wire_s, gap = dim_s, True
-        tail = [(_H * 2 + ' ' if wide else _H + ' ', dim_s), (_ROTOR, sty), ('  ' if wide else ' ', ''), (tag, sty)]
-    top = max(0, min(h_rows - 3, mid - 1))
-    for i in range(3):
-        if i == 1:
-            out[top + i] = _arrow_pad(box[i] + tail, mid_w, wire_s, gap=gap)
-        else:
-            out[top + i] = _pad_segs(box[i], mid_w)
+        tag, sty, wire_s = _node_runtime(plan, wide)
+        part = 'MAIN 63100' if plan.name == 'helicopter' else ('PROP 63100' if plan.name == 'aerobat' else 'COAX 63100')
+        lines = [(' ' + part + ' ' + _ROTOR, sty), (' STM32H753 #1' if wide else ' H753 #1', sty)]
+        if tall:
+            lines.append((' ' + tag, sty))
+    rows = _make_box(title, box_in, box_b, box_t, lines, rows_n=len(lines) + 2)
+    top = max(0, min(h_rows - len(rows), in_row - len(rows) // 2))
+    for i, row in enumerate(rows):
+        r = top + i
+        out[r] = _pad_segs(row, mid_w, arrow=(r == in_row), wire_sty=wire_s)
     return out
 
 
-def _fanout_rows(plan: Plan, h_rows: int, mid: int, mid_w: int, wide: bool) -> list[list[tuple[str, str]]]:
-    """Per-bus / per-node RS485 fan-out rows naming every node and its RENODE / SW / HW runtime."""
+def _fanout_rows(plan, h_rows, in_row, mid_w, wide):
     _main, dim, _pulse, _badge = _tier_palette(plan)
     if plan.name == 'humanoid':
-        on_emu = frozenset(plan.buses)
-        is_hw = plan.nat > 0
-        if h_rows >= 9:
-            slots = ((2, 5, 8, 11, 14) if h_rows >= 17
-                     else (1, 4, 7, 10, 13) if h_rows >= 15
-                     else (1, 3, 6, 9, 11) if h_rows >= 13
-                     else (1, 3, 5, 7, 9) if h_rows >= 11
-                     else (1, 2, 4, 6, 7))
-            bus_map = {slots[i]: _humanoid_branch(b, ln if wide else sn, on_emu, wide, is_hw)
-                       for i, (b, ln, sn) in enumerate(_HUMANOID_BUSES)}
+        counts, is_hw, left = {}, plan.nat > 0, plan.emu
+        for b, ln, _sn in _HUMANOID_BUSES:
+            counts[b] = min(len(ln), max(0, left))
+            left -= counts[b]
+        if h_rows >= 7:
+            slots = next(s for k, s in _H_SLOTS if h_rows >= k)
+            bmap = {slots[i]: _humanoid_branch(b, ln if wide else sn, counts[b], wide, is_hw)
+                    for i, (b, ln, sn) in enumerate(_HUMANOID_BUSES)}
         elif h_rows >= 5:
-            top = (h_rows - 5) // 2
-            bus_map = {top + i: _humanoid_branch(b, ln if wide else sn, on_emu, wide, is_hw)
-                       for i, (b, ln, sn) in enumerate(_HUMANOID_BUSES)}
+            bmap = {1: _humanoid_branch('LA', _HUMANOID_BUSES[0][1 if wide else 2], counts['LA'], wide, is_hw),
+                    2: _compact_humanoid(('LL', 'RL'), counts, is_hw, dim, wide),
+                    3: _compact_humanoid(('RA', 'AX'), counts, is_hw, dim, wide)}
         else:
-            bus_map = {i: _humanoid_branch(b, ln if wide else sn, on_emu, wide, is_hw)
-                       for i, (b, ln, sn) in enumerate(_HUMANOID_BUSES[:3])}
-            ra_emu, ax_emu = 'RA' in on_emu, 'AX' in on_emu
-            ra_s = 'node.nat' if is_hw else ('node.emu' if ra_emu else 'node.sim')
-            ax_s = 'node.nat' if is_hw else ('node.emu' if ax_emu else 'node.sim')
-            ra_t = 'HW' if is_hw else ('EMU' if ra_emu else 'SW')
-            ax_t = 'HW' if is_hw else ('EMU' if ax_emu else 'SW')
-            bus_map[3] = ([(_H + ' ', dim), ('RA', ra_s), ('(4) ' + ra_t + '  ', ra_s),
-                           ('AX', ax_s), ('(4) ' + ax_t, ax_s)], dim)
-        return _manifold_rows(bus_map, h_rows, mid, mid_w, dim)
+            bmap = {1: _compact_humanoid(('LA', 'LL'), counts, is_hw, dim, wide),
+                    2: _compact_humanoid(('RL', 'RA', 'AX'), counts, is_hw, dim, wide)}
+        return _manifold_rows(plan, bmap, h_rows, in_row, mid_w, wide, dim)
     if plan.name == 'quad':
-        slots = ((3, 6, 10, 13) if h_rows >= 17 else (2, 5, 9, 12) if h_rows >= 15 else (1, 4, 8, 11) if h_rows >= 13
-                 else (2, 4, 6, 8) if h_rows >= 11 else (1, 3, 5, 7) if h_rows >= 9 else (1, 2, 4, 5) if h_rows >= 7
-                 else tuple(range((h_rows - 4) // 2, (h_rows - 4) // 2 + 4)))
-        bus_map = {slots[i]: _craft_branch(bid, nm, plan, wide) for i, (bid, nm) in enumerate(_QUAD_NODES)}
-        return _manifold_rows(bus_map, h_rows, mid, mid_w, dim)
+        if h_rows >= 7:
+            slots = next(s for k, s in _Q_SLOTS if h_rows >= k)
+            bmap = {slots[i]: _craft_branch(bid, nm, plan, wide) for i, (bid, nm) in enumerate(_QUAD_NODES)}
+        else:
+            tag, sty, ds = _node_runtime(plan, wide)
+            pairs = ((_QUAD_NODES[0], _QUAD_NODES[1]), (_QUAD_NODES[2], _QUAD_NODES[3]))
+            bmap = {r: ([(_H + ' ', ds), (p[0][0], ds), (' ' + p[0][1], sty), (' ', ''), (_ROTOR, sty),
+                         ('  ', ''), (p[1][0], ds), (' ' + p[1][1], sty), (' ', ''), (_ROTOR, sty),
+                         (' ', ''), (tag, sty)], ds)
+                    for r, p in zip([1, 3] if h_rows >= 5 else [1, 2], pairs)}
+        return _manifold_rows(plan, bmap, h_rows, in_row, mid_w, wide, dim)
     if plan.name == 'ornithopter':
         off = 4 if h_rows >= 17 else (3 if h_rows >= 13 else (2 if h_rows >= 7 else 1))
-        bus_map = {mid - off: _craft_branch(_ORNI_NODES[0][0], _ORNI_NODES[0][1], plan, wide),
-                   mid + off: _craft_branch(_ORNI_NODES[1][0], _ORNI_NODES[1][1], plan, wide)}
-        return _manifold_rows(bus_map, h_rows, mid, mid_w, dim)
-    return _single_node_rows(plan, h_rows, mid, mid_w, wide)
+        lo = max(1, min(h_rows - 2 - 2 * off, in_row - off))
+        bmap = {lo: _craft_branch(_ORNI_NODES[0][0], _ORNI_NODES[0][1], plan, wide),
+                lo + 2 * off: _craft_branch(_ORNI_NODES[1][0], _ORNI_NODES[1][1], plan, wide)}
+        return _manifold_rows(plan, bmap, h_rows, in_row, mid_w, wide, dim)
+    return _single_node_rows(plan, h_rows, in_row, mid_w, wide)
 
 
-def _loading_rows(width: int, height: int, now: float) -> list[list[tuple[str, str]]]:
-    """Centred animated Braille loading spinner shown in the 3D slot while the model bakes."""
-    glyph = SPIN[int(now * SPIN_HZ) % len(SPIN)]
-    mid = height // 2
-    out: list[list[tuple[str, str]]] = [[(' ' * width, '')] for _ in range(height)]
-    msg = ' LOADING 3D' if width >= 14 else ' 3D...'
-    full_len = 1 + len(msg)
-    pad_l = max(0, (width - full_len) // 2)
-    pad_r = max(0, width - pad_l - full_len)
-    out[mid] = [(' ' * pad_l, ''), (glyph, 'name'), (msg[:max(0, width - pad_l - 1)], 'label'), (' ' * pad_r, '')]
+def _loading_rows(width, height, now):
+    glyph, msg = SPIN[int(now * SPIN_HZ) % len(SPIN)], (' LOADING 3D' if width >= 14 else ' 3D...')
+    out = [[(' ' * width, '')] for _ in range(height)]
+    pad_l = max(0, (width - 1 - len(msg)) // 2)
+    out[height // 2] = [(' ' * pad_l, ''), (glyph, 'name'), (msg[:max(0, width - pad_l - 1)], 'label'),
+                        (' ' * max(0, width - pad_l - 1 - len(msg)), '')]
     return out
 
 
 def _chain_caption(plan: Plan, box_w: int = 0) -> Text:
-    """Single-line end-to-end summary naming HOST NODE -> RS485 -> node runtimes -> actuators."""
-    parts: list[tuple[str, str]] = [('HOST NODE', 'name')]
     if plan.total == 0:
-        parts.extend([(' -> ', 'frame.hud'), ('HOST MAP & DOCS (0 MCU NODES)', 'label')])
+        parts: list[tuple[str, str]] = [('Terminal (this PC)', 'name'), (' -> ', 'frame.hud'), ('HOST LOCAL (0 MCU NODES)', 'label')]
     else:
+        head = ([('Terminal (PC)', 'name'), (' -> ', 'frame.hud'), ('Soft RT FuSta', 'node.nat'),
+                 (' -> ', 'frame.hud'), ('Hard RT FuSa', 'name')] if plan.mode == 'NAT'
+                else [('Terminal+FuSta (PC)', 'name'), (' -> ', 'frame.hud'), ('Hard RT FuSa', 'name')])
         bus_top, bus_bot = _bus_labels(plan)
-        parts.extend([(' -> ', 'frame.hud'), (bus_top + ' ' + bus_bot, 'label'), (' -> ', 'frame.hud')])
-        if plan.mode == 'EMU' and plan.emu and plan.sim:
-            parts.extend([('%d RENODE (%s)' % (plan.emu, '+'.join(plan.buses)), 'node.emu'),
-                          (' + ', 'label'), ('%d SW' % plan.sim, 'node.sim')])
-        elif plan.mode == 'EMU' and plan.emu:
+        parts = [*head, (' -> ', 'frame.hud'), (bus_top + ' ' + bus_bot, 'label'), (' -> ', 'frame.hud')]
+        if plan.mode == 'EMU' and plan.emu:
             parts.append(('%d RENODE' % plan.emu, 'node.emu'))
-        elif plan.mode == 'EMU':
-            parts.append(('%d SW FALLBACK' % plan.sim, 'node.sim'))
+            if plan.sim:
+                parts.extend([(' + ', 'label'), ('%d SW' % plan.sim, 'node.sim')])
         elif plan.mode == 'NAT':
-            note = ('%d HW LIVE' % plan.nat if plan.link == 'live'
-                    else '%d HW (NO BOARD)' % plan.nat if plan.link == 'none'
-                    else '%d HW' % plan.nat)
-            parts.append((note, 'node.nat'))
-        elif plan.mode == 'STAND-IN':
-            parts.append(('%d SW (STAND-IN)' % plan.sim, 'node.sim'))
+            note = ' LIVE' if plan.link == 'live' else (' (NO BOARD)' if plan.link == 'none' else '')
+            parts.append(('%d HW%s' % (plan.nat, note), 'node.nat'))
         else:
-            parts.append(('%d SW SIL' % plan.sim, 'node.sim'))
+            suf = 'FALLBACK' if plan.mode == 'EMU' else ('(STAND-IN)' if plan.mode == 'STAND-IN' else 'SIL')
+            parts.append(('%d SW %s' % (plan.sim, suf), 'node.sim'))
         parts.extend([(' -> ', 'frame.hud'), (_actuator_footer(plan), 'label')])
-    plain_len = sum(len(t) for t, _s in parts)
-    pad = max(0, (box_w - plain_len) // 2) if box_w else 0
-    out = Text(' ' * pad, no_wrap=True, overflow='ellipsis')
+    out = Text(' ' * (max(0, (box_w - sum(len(t) for t, _s in parts)) // 2) if box_w else 0),
+               no_wrap=True, overflow='ellipsis')
     for text, sty in parts:
         out.append(text, style=sty)
     return out
 
 
 def bezel_subtitle(plan: Plan) -> Text:
-    """Bottom-border chain summary embedded into the NODE TOPOLOGY panel's lower bezel."""
+    """Bottom-border chain summary for the NODE TOPOLOGY bezel."""
     out = Text(' ', no_wrap=True, overflow='ellipsis')
     out.append_text(_chain_caption(plan, 0))
     out.append(' ')
@@ -392,119 +382,70 @@ def bezel_subtitle(plan: Plan) -> Text:
 
 
 def panel_fit(inner_h: int) -> int:
-    """Diagram row count fitting cleanly inside the pure bezel-framed `inner_h` interior."""
-    if inner_h >= 21:
-        return 17
-    if inner_h >= 17:
-        return 15
-    if inner_h >= 14:
-        return 13
-    if inner_h >= 12:
-        return 11
-    if inner_h >= 10:
-        return 9
-    if inner_h >= 7:
-        return 7
-    if inner_h >= 5:
-        return 5
-    if inner_h >= 4:
-        return 4
-    return 0
-
-
-def _stage_dims(box_w: int, art_h: int = 9) -> tuple[bool, int, int, int, int, int]:
-    """`(wide, host_inner, stem_w, mid_w, thumb_w, inner_h)` scaled to `(box_w, art_h)`."""
-    wide = box_w >= 86
-    inner_h = max(2, art_h - 2)
-    cap = max(10, inner_h * 3 + 2)
-    if wide:
-        avail = max(12, box_w - 15 - 7 - 43 - 2)
-        return True, 13, 7, 43, min(34, avail, cap), inner_h
-    avail = max(8, box_w - 13 - 4 - 29 - 2)
-    return False, 11, 4, 29, min(26, avail, cap), inner_h
+    """Diagram row count fitting inside `inner_h`."""
+    return next((r for lim, r in ((21, 17), (17, 15), (14, 13), (12, 11), (10, 9), (7, 7), (5, 5), (4, 4))
+                 if inner_h >= lim), 0)
 
 
 def warm_for(page_name: str, total: int, inner_w: int, inner_h: int) -> None:
-    """Synchronously warm the 3D thumbnail matching `(inner_w, inner_h)` for smoke/frame renders."""
+    """Warm the 3D thumbnail matching `(inner_w, inner_h)`."""
     art_h = panel_fit(inner_h)
-    if art_h <= 0:
-        return
-    box_w = min(max(24, int(inner_w)), 108)
-    _wide, _hi, _sw, _mw, thumb_w, box_in_h = _stage_dims(box_w, art_h)
-    menu_thumbs.warm_sync(menu_thumbs.kind_of(page_name, total), thumb_w, max(4, box_in_h))
+    if art_h > 0:
+        plan = Plan(page_name, total, 0, total, 0, 0, 0, False, 'SIM')
+        thumb_w = _left_stage(plan, min(max(24, int(inner_w)), 148), art_h, 0.0)[5]
+        menu_thumbs.warm_sync(menu_thumbs.kind_of(page_name, total), thumb_w, max(4, art_h - 2))
 
 
 def compact_line(plan: Plan, width: int, now: float = 0.0) -> Text:
-    """One-line fallback signal path when terminal height cannot fit the full schematic."""
+    """One-line signal path when height cannot fit the full schematic."""
     _ = now
-    return _chain_caption(plan, min(max(24, int(width)), 108))
+    return _chain_caption(plan, min(max(24, int(width)), 148))
 
 
 def diagram_lines(plan: Plan, width: int, now: float = 0.0, include_header: bool = True,
                   art_h: int = 9, allow_3d: bool = True, include_caption: bool = True) -> list[Text]:
-    """Centred HOST NODE -> RS485 -> per-node (RENODE/SW/HW) diagram beside a scaled 3D model."""
-    room = max(24, int(width))
-    box_w = min(room, 108)
-    h_rows = max(4, int(art_h))
+    """Centred PC -> Soft RT FuSta -> Hard RT FuSa -> RS485 -> Stage-2 -> 3D plant schematic."""
+    box_w, h_rows, active = min(max(24, int(width)), 148), max(4, int(art_h)), plan.total > 0
     main, dim, pulse, badge = _tier_palette(plan)
-    active = plan.total > 0
-
     rows: list[Text] = []
     if include_header:
         mid_hdr = ' SIGNAL PATH  ' + badge + ' '
         side = max(1, (box_w - len(mid_hdr)) // 2)
         hdr = Text(_H * side + ' SIGNAL PATH  ', style='frame.hud', no_wrap=True, overflow='ellipsis')
         hdr.append(badge, style=main)
-        tail = max(0, box_w - side - len(mid_hdr))
-        hdr.append(' ' + _H * tail, style='frame.hud')
+        hdr.append(' ' + _H * max(0, box_w - side - len(mid_hdr)), style='frame.hud')
         rows.append(hdr)
 
-    wide, host_inner, stem_w, mid_w, thumb_w, inner_h = _stage_dims(box_w, h_rows)
-    tall_host = h_rows >= 5
-    host_box = _host_node_box(plan, host_inner, tall_host)
-    host_h = len(host_box)
-    host_w = host_inner + 2
-    mid_r = h_rows // 2
-    host_top = max(0, min(h_rows - host_h, mid_r - host_h // 2))
-
+    left_rows, in_row, mid_w, tree_wide, stem_w, thumb_w = _left_stage(plan, box_w, h_rows, now)
     bus_top, bus_bot = _bus_labels(plan)
-    fan_rows = _fanout_rows(plan, h_rows, mid_r, mid_w, wide)
-
-    kind = menu_thumbs.kind_of(plan.name, plan.total)
-    thumb_rows = (menu_thumbs.frame(kind, thumb_w, max(4, inner_h), now=now, request_warm=True)
-                  if allow_3d else None)
+    fan_rows, inner_h = _fanout_rows(plan, h_rows, in_row, mid_w, tree_wide), max(2, h_rows - 2)
+    thumb_rows = menu_thumbs.frame(menu_thumbs.kind_of(plan.name, plan.total), thumb_w, max(4, inner_h),
+                                   now=now, request_warm=True) if allow_3d else None
     if thumb_rows is not None and len(thumb_rows) > inner_h:
         cut = (len(thumb_rows) - inner_h) // 2
         thumb_rows = thumb_rows[cut:cut + inner_h]
     spin_rows = _loading_rows(thumb_w, inner_h, now) if thumb_rows is None else ()
-    plant_top = _box_top(_actuator_footer(plan), thumb_w, 'frame.hud', 'name')
-    plant_bot = _box_bot(thumb_w, 'frame.hud')
+    plant_top, plant_bot = _box_top(_actuator_footer(plan), thumb_w, 'frame.hud', 'name'), _box_bot(thumb_w, 'frame.hud')
+    top_r = max(0, in_row - 1) if in_row < h_rows - 1 else max(0, in_row - 2)
+    bot_r = min(h_rows - 1, in_row + 1) if in_row > 0 else min(h_rows - 1, in_row + 2)
 
     raw_rows: list[Text] = []
     for r in range(h_rows):
         line = Text(no_wrap=True, overflow='ellipsis')
-        hi = r - host_top
-        if 0 <= hi < host_h:
-            for text, sty in host_box[hi]:
+        for text, sty in left_rows[r]:
+            line.append(text, style=sty)
+        if r == in_row:
+            for text, sty in _wire(stem_w, now, dim, pulse, active=active):
                 line.append(text, style=sty)
-        else:
-            line.append(' ' * host_w)
-        if r == mid_r - 1:
-            line.append(bus_top[:stem_w].center(stem_w), style=main)
-        elif r == mid_r:
-            for text, sty in _wire(stem_w, now, dim, pulse, active=active, offset=0):
-                line.append(text, style=sty)
-        elif r == mid_r + 1:
-            line.append(bus_bot[:stem_w].center(stem_w), style='label')
+        elif r in (top_r, bot_r):
+            line.append((bus_top if r == top_r else bus_bot)[:stem_w].center(stem_w),
+                        style=main if r == top_r else 'label')
         else:
             line.append(' ' * stem_w)
         for text, sty in fan_rows[r]:
             line.append(text, style=sty)
-        if r == 0:
-            for text, sty in plant_top:
-                line.append(text, style=sty)
-        elif r == h_rows - 1:
-            for text, sty in plant_bot:
+        if r in (0, h_rows - 1):
+            for text, sty in (plant_top if r == 0 else plant_bot):
                 line.append(text, style=sty)
         else:
             line.append(_V, style='frame.hud')
@@ -516,15 +457,12 @@ def diagram_lines(plan: Plan, width: int, now: float = 0.0, include_header: bool
             line.append(_V, style='frame.hud')
         raw_rows.append(line)
 
-    art_w = max((len(r.plain) for r in raw_rows), default=0)
-    art_pad = max(0, (box_w - art_w) // 2)
+    art_pad = max(0, (box_w - max((len(r.plain) for r in raw_rows), default=0)) // 2)
     for r in raw_rows:
         if art_pad:
-            padded = Text(' ' * art_pad, no_wrap=True, overflow='ellipsis')
-            padded.append_text(r)
-            rows.append(padded)
+            p = Text(' ' * art_pad, no_wrap=True, overflow='ellipsis')
+            p.append_text(r)
+            rows.append(p)
         else:
             rows.append(r)
-    if include_caption:
-        rows.append(_chain_caption(plan, box_w))
-    return rows
+    return rows + ([_chain_caption(plan, box_w)] if include_caption else [])

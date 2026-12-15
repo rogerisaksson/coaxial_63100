@@ -182,6 +182,15 @@ def free_cores(host=None):
             placed.free(got)
 
 
+def renode_cores(host=None, sim_running=False):
+    """Free cores available for Renode after keeping Windows (Core 0 via `placed.apart`) and at least one
+    core for SIM (`sim_running` or an active loop cache group); remaining cores run Renode 1:1."""
+    from machine.process import placed
+    raw = free_cores(host)
+    sim_held = sim_running or placed.loop_active(host)
+    return raw if sim_held else max(0, raw - 1)
+
+
 def split(boards, free):
     """[(first unit, nodes)] - `boards` boards from unit 1 on as many Renodes as `free` cores hold, one at least, a
     Renode a board where they all fit: best effort, the boards shared out evenly, the first the more."""

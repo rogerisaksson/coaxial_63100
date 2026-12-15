@@ -13,7 +13,21 @@ RENODES_EVERY_S = 0.25
 _RENODES: list = [None, None]
 
 
-def _walk_renodes(root_pid):
+def invalidate():
+    """Drop the cached count so the next read uses live managed PIDs or shows a spinner until re-counted."""
+    _RENODES[0] = None
+
+
+def _own_pids():
+    """Live PIDs of Renode instances registered in `protocol_emulator` inside this process."""
+    try:
+        from tools.emu import protocol_emulator
+    except ImportError:
+        return frozenset()
+    return protocol_emulator.live_pids()
+
+
+def _walk_renodes(root_pid, exclude=frozenset()):
     """Fallback descendant walk when `psutil.Process.children` hits AccessDenied on one child."""
     import psutil
     kids = {}
@@ -31,7 +45,7 @@ def _walk_renodes(root_pid):
         if pid in seen:
             continue
         seen.add(pid)
-        found += names.get(pid, '').lower().startswith('renode')
+        found += pid not in exclude and names.get(pid, '').lower().startswith('renode')
         stack.extend(kids.get(pid, ()))
     return found
 
@@ -41,19 +55,20 @@ def _count(me):
     alone - one gone between the list and its name passed over, not the count. Given up whole on any one gone, the
     count on the robot's page, whose processes come and go, stood at 0."""
     import psutil
+    own = _own_pids()
     try:
         children = me.children(recursive=True)
     except psutil.AccessDenied:
-        return _walk_renodes(me.pid)
+        return len(own) + _walk_renodes(me.pid, own)
     except psutil.Error:
-        return None
+        return len(own) or None
     found = 0
     for each in children:
         try:
-            found += each.name().lower().startswith('renode')
+            found += each.pid not in own and each.name().lower().startswith('renode')
         except psutil.Error:
             continue
-    return found
+    return len(own) + found
 
 
 def counted():
@@ -71,7 +86,11 @@ def counted():
                 time.sleep(RENODES_EVERY_S)
         _RENODES[1] = threading.Thread(target=count, name='renodes', daemon=True)
         _RENODES[1].start()
-    return _RENODES[0]
+    own_n = len(_own_pids())
+    cached = _RENODES[0]
+    if cached is None:
+        return own_n if own_n > 0 else None
+    return max(own_n, cached)
 
 
 def label(now=None):

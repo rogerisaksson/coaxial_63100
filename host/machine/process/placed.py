@@ -1,17 +1,10 @@
 """The robot's processes placed by its host's topology: a core apart, its loop's on a cache of its own.
 
-Read off the host at each start: Windows via GetLogicalProcessorInformationEx, Linux via sysfs and cgroup cpusets,
-macOS via QOS_CLASS_USER_INTERACTIVE. Each helper process claims a physical core (`core`) off processor 0 and binds a
-single thread (`apart`) without SMT sibling contention; a terminal UX (`placed(ui=True)`) pins its render thread to a
-claimed core on Windows while keeping its process mask across one thread per non-loop core so background loaders and
-child pools spread cleanly. Each real-time loop (`placed(True)`) claims a last-level cache group (`chosen`), pinning
-its main thread to the group's first fast core while helper C threads run on the group's remaining cores.
-
-    placed.placed()            # helper process: 1 thread on a claimed physical core, off loop caches
-    placed.placed(True)        # real-time loop: dedicated LLC group, main thread on its first fast core
-    placed.placed(cache=True)  # camera / vision: dedicated LLC group, threads free within it
-    placed.placed(ui=True)     # terminal UX: UI thread on a claimed core, process mask 1 thread/core off loop caches
-    placed.free_processors()   # 1 thread per free physical core off processor 0, loop caches, and claimed cores
+    placed.placed()            # helper: 1 thread on a claimed core, off loop caches
+    placed.placed(True)        # RT loop: dedicated LLC group, main thread on first fast core
+    placed.placed(cache=True)  # camera/vision: dedicated LLC group
+    placed.placed(ui=True)     # terminal UX: UI thread on claimed core, pool across non-loop cores
+    placed.free_processors()   # 1 thread per free physical core off core 0, loops, claimed cores
     mask, held = placed.claim()
 """
 import ctypes
@@ -214,6 +207,12 @@ def cores():
 def groups():
     """Each last-level cache's logical processors as a mask - the cores that share it -; [] likewise."""
     return topology()[1]
+
+
+def loop_active(host=None) -> bool:
+    """Whether this process or any real-time loop holds a dedicated LLC group on `host`."""
+    _found, caches = topology() if host is None else host
+    return bool(_MINE) or any(_taken(g, 'loop') for g in caches)
 
 
 def apart(found):

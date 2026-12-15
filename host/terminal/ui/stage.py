@@ -393,7 +393,7 @@ def hud(title, rows):
             value.style = orig_style or 'value'
         body.append_text(value)
     return Panel(body, title=Text(title, style='name'), title_align='left',
-                 box=box.ROUNDED, border_style='frame.hud',
+                 box=box.HEAVY, border_style='frame.hud',
                  padding=(0, 1), expand=True)
 
 

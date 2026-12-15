@@ -164,7 +164,7 @@ def boot_panel(label: str, share: float, elapsed_s: float, now: float, width: in
     head.no_wrap = True
     body = Group(head, Text(''), braille_bar(share, cells))
     card = Panel(body, title=Text(' %s :: BUS INIT ' % phosphor.TICKER_ID, style='label'),
-                 title_align='left', box=box.ROUNDED, border_style='frame.hud',
+                 title_align='left', box=box.HEAVY, border_style='frame.hud',
                  padding=(1, 2), width=cells + 6)
     return Align(card, align='center', vertical='middle')
 
@@ -273,7 +273,7 @@ def compose(port: str, share: float, label: str, detail: str, elapsed: float, si
     foot.no_wrap = True
     body = Group(head, Text(''), braille_bar(share, bar_cells), Text(''), foot)
     card = Panel(body, title=Text(' COMPILING 3D & HOST CORES ', style='name'),
-                 title_align='left', box=box.ROUNDED, border_style='frame.hud',
+                 title_align='left', box=box.HEAVY, border_style='frame.hud',
                  padding=(1, 2), width=bar_cells + 6)
     centred = Chrome(Align(card, align='center', vertical='middle'),
                      'COAXIAL 63100', lock=True, tags=True)

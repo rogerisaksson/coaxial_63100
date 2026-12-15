@@ -118,13 +118,16 @@ def _page_noop(*_args):
 def emulated_limb(state, say, limb_cls, told=None):
     """Attach the robot's buses on Renode to `state` (`terminal.boards.EmulatedBody`: as many as the host has cores
     for), their linking's steps `told` (share, words), and report their nodes via `say`."""
-    emu = limb_cls(state['emu_port'], told=told)
+    try:
+        emu = limb_cls(state['emu_port'], told=told, sim_running=True)
+    except TypeError:
+        emu = limb_cls(state['emu_port'], told=told)
     state['origin'] = emu.origin
-    say('ok', 'boards', '%d of %d STM32H753 nodes on Renode (%s, %s), the rest SIL'
-        % (len(emu.rigs), emu.asked, emu.limb, emu.origin.port))
+    say('ok', 'boards', '%d of %d STM32H753 nodes on %d Renode (%s, %s), the rest SIL'
+        % (len(emu.rigs), emu.asked, getattr(emu, 'renodes', 1), emu.limb, emu.origin.port))
     for bus, why in emu.failed:
         say('warn', 'renode', '%s on the stand-in: %s' % (bus, str(why)[:60]))
-    return emu
+    return emu if emu.rigs else None
 
 
 def _attach_emu(state, step, span, say, limb_cls):

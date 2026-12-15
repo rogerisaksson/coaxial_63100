@@ -1,4 +1,5 @@
 """Renode script builders, speed pacing, readiness checks, and TCP monitor transport."""
+import contextlib
 import math
 import os
 import re
@@ -148,8 +149,9 @@ def planted(emu, node):
     if emu.world is None:
         return chain + ['%s DcBusVolts %s' % (worlds.AFE, worlds._decimal(worlds.LINK_VOLTS)),
                         '%s NtcCelsius %s' % (worlds.AFE, worlds._decimal(worlds.IDLE_NTC_C))]
+    unit = getattr(emu, 'first', 1) + node
     return chain + worlds.commands(emu.world, node, library, first=node == 0,
-                                   count=getattr(emu, 'nodes', 1))
+                                   count=getattr(emu, 'nodes', 1), unit=unit)
 
 
 def virtual_seconds(emu):
@@ -179,10 +181,16 @@ def load(emu):
     return min(max(floor, current), max(floor, ceiling))
 
 
+def _awake_slot(emu):
+    """Acquire `_AWAKE_LOCK` only when `emu` has no dedicated pinned CPU core(s)."""
+    cores = getattr(getattr(emu, '_cores', None), 'holds', None)
+    return contextlib.nullcontext() if cores else _AWAKE_LOCK
+
+
 def awake(emu, seconds=SCALE_S):
     """`time_scale` over `seconds` with every core kept awake: WFI a no-op, taken up once
     the translations holding it are cleared."""
-    with _AWAKE_LOCK:
+    with _awake_slot(emu):
         emu._each_cpu('cpu WfiAsNop true; cpu ClearTranslationCache')
         try:
             time.sleep(seconds)                 # the image translated afresh first

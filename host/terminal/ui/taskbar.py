@@ -174,11 +174,11 @@ def bar_of(keys, now):
 
 #: The folded column's tab, a row each: its top on its edge's line, its arrow, the key that
 #: brings the column out (Tab, its keycap's U+21B9), its bottom on the line again.
-TAB = ('\u256d\u2500\u2534\u2500\u256e', '\u2502 \u25c2 \u2502', '\u2502 \u21b9 \u2502', '\u2570\u2500\u252c\u2500\u256f')
+TAB = ('\u250f\u2501\u253b\u2501\u2513', '\u2503 \u25c2 \u2503', '\u2503 \u21b9 \u2503', '\u2517\u2501\u2533\u2501\u251b')
 #: The instruments' column folded (Tab): a rail its tab's width on the right edge, its edge's
 #: line down the middle.
 RAIL = len(TAB[0])
-EDGE = '\u2502'.center(RAIL)
+EDGE = '\u2503'.center(RAIL)
 #: The rail's arrow breathes with the screen's sweep (`chrome.SWEEP_S`): its ink from a key's
 #: down BREATH of the way to an instrument edge's and back - faint, slow.
 BREATH = 0.3
@@ -246,10 +246,10 @@ class _Rail:
         edge = ([Segment(EDGE, f_sty)], EDGE, _RAIL_BG_EDGE)
         cap0 = ([Segment(TAB[0], tf_sty)], TAB[0], _RAIL_BG_EDGE)
         cap3 = ([Segment(TAB[3], tf_sty)], TAB[3], _RAIL_BG_EDGE)
-        mid1 = ([Segment('\u2502', tf_sty), Segment(' ', k_sty), Segment('\u25c2', b_sty),
-                 Segment(' ', k_sty), Segment('\u2502', tf_sty)], TAB[1], _RAIL_BG_MID)
-        mid2 = ([Segment('\u2502', tf_sty), Segment(' ', k_sty), Segment('\u21b9', kk_sty),
-                 Segment(' ', k_sty), Segment('\u2502', tf_sty)], TAB[2], _RAIL_BG_MID)
+        mid1 = ([Segment('\u2503', tf_sty), Segment(' ', k_sty), Segment('\u25c2', b_sty),
+                 Segment(' ', k_sty), Segment('\u2503', tf_sty)], TAB[1], _RAIL_BG_MID)
+        mid2 = ([Segment('\u2503', tf_sty), Segment(' ', k_sty), Segment('\u21b9', kk_sty),
+                 Segment(' ', k_sty), Segment('\u2503', tf_sty)], TAB[2], _RAIL_BG_MID)
         tab_rows = (cap0, mid1, mid2, cap3)
         top = (rows - len(TAB)) // 2
         return [tab_rows[r - top] if 0 <= r - top < len(TAB) else edge for r in range(rows)]

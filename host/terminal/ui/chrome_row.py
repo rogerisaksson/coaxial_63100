@@ -323,8 +323,12 @@ def hud_panel_rows(console, options, hud_r, width: int, height: int):
         return None
     has_wide = HAS_WIDE
     panels = hud_r.renderables
+    first = panels[0]
+    if not isinstance(first, Panel) or first.box not in (box.HEAVY, box.ROUNDED):
+        return None
+    kind = first.box
     for p in panels:
-        if not (isinstance(p, Panel) and p.box is box.ROUNDED and p.padding == (0, 1) and p.expand
+        if not (isinstance(p, Panel) and p.box is kind and p.padding == (0, 1) and p.expand
                 and p.title_align == 'left' and p.subtitle is None and p.height is None and p.width is None
                 and isinstance(p.renderable, Text) and isinstance(p.title, Text)
                 and p.renderable.no_wrap and p.renderable.overflow == 'ellipsis'
@@ -334,7 +338,7 @@ def hud_panel_rows(console, options, hud_r, width: int, height: int):
         if ('\n' in tp or '\t' in bp or '\r' in bp
                 or has_wide(tp) is not None or has_wide(bp) is not None):
             return None
-    bx = box.ROUNDED.substitute(options)
+    bx = kind.substitute(options)
     inner_w = width - 4
     sc = {}
 

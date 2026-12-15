@@ -79,11 +79,11 @@ def invalidate_capacity() -> None:
 
 
 def capacity(now: float | None = None) -> tuple[int, bool]:
-    """`(free_cores, has_renode)` for this host, probed once and reused until invalidated."""
+    """`(renode_cores, has_renode)` for this host (Windows + SIM reserved), probed once until invalidated."""
     _ = now
     if not _CAP_CACHE[0]:
         from tools.emu import probes
-        free = max(0, int(probes.free_cores()))
+        free = max(0, int(probes.renode_cores()))
         has_renode = probes.find_renode() is not None
         _CAP_CACHE[0], _CAP_CACHE[1], _CAP_CACHE[2] = 1, free, 1 if has_renode else 0
     return _CAP_CACHE[1], bool(_CAP_CACHE[2])
@@ -123,10 +123,9 @@ def plan_of(name: str | None, port: str | None, simulated: bool = False, *,
             return Plan(key, total, 0, total, 0, 0, free, has_renode, mode)
         if key == 'humanoid':
             from terminal import boards
-            bus_sizes = dict(_robot_buses())
-            chosen = tuple(boards.granted(free))
-            emu = min(total, sum(bus_sizes[b] for b in chosen))
-            return Plan(key, total, emu, total - emu, 0, len(chosen), free, has_renode, mode, chosen)
+            chosen, emu, renodes = boards.renodes_of(free)
+            emu = min(total, emu)
+            return Plan(key, total, emu, total - emu, 0, renodes, free, has_renode, mode, chosen)
         crafts = _craft_boards()
         if key in crafts:
             from tools.emu import probes

@@ -228,21 +228,22 @@ def model_params(world, unit):
     return model
 
 
-def commands(world, node, lib, first, count=None):
+def commands(world, node, lib, first, count=None, unit=None):
     """The monitor's lines for the board at `node` (0-based) in `world`: the world itself set
-    up by the `first`; a single-node world repeats its node across `count` boards."""
+    up by the `first`; `unit` (1-based) picks this board's profile in a multi-node world."""
     nodes = world['nodes']
     repeat = len(nodes) == 1 and count and count > 1
-    total = count if repeat else len(nodes)
+    total = count if repeat else (count or len(nodes))
     out = []
     if first:
         body = world.get('body', {})
         out += ['%s World "%s" %d' % (PLANT, lib.replace(os.sep, '/'), total),
                 '%s Body %d %s' % (PLANT, BODIES[body.get('kind', 'ground')],
                                    ' '.join(_decimal(v) for v in _values(body, BODY)))]
-    if node >= total:
+    slot = (unit - 1) if (unit is not None and len(nodes) > 1) else node
+    if node >= total or slot >= len(nodes):
         return out
-    spec = nodes[0] if repeat else nodes[node]
+    spec = nodes[0] if len(nodes) == 1 else nodes[slot]
     load_ = spec.get('load', {})
     out += ['%s Node %d' % (PLANT, node),
             '%s Load %d %s' % (PLANT, LOADS[load_.get('kind', 'free')],

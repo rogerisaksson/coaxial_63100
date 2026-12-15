@@ -246,19 +246,21 @@ class Flight:
     reset -, a command applied, a step of STEP_S, its state `said`. The flight's linking `told`
     (share, words) as it goes: Renode's start, each board on its bus, each armed, its sky, its core."""
 
-    def __init__(self, craft, flown, count, port=None, told=None):
+    def __init__(self, craft, flown, count, port=None, told=None, sim_placed=False):
         told = told or (lambda _share, _words: None)
         self.flown, self.rotors, self.mirror = flown, [], None
         emu = str(port or '').startswith('emulator://')
-        # Each board a Renode of its own on a core of its own where the host's free cores hold them, else the boards
-        # shared out over as many as they do (`probes.split`), the system's core kept; each Renode's units from
-        # its first (`first=`), every one laid in reset and all released at once (`protocol_emulator.started`); a
-        # URL told, its limb as it names. Four boards in one Renode waited on each other every quantum.
+        # Keep Core 0 (Windows) and SIM free; remaining cores run 1 board/Renode or packed (`cores=1`).
         buses = []
         if emu and port == 'emulator://':
-            from tools.emu.probes import free_cores, split
-            for first, nodes in split(count, free_cores()):
-                buses += ['emulator://?nodes=%d&first=%d' % (nodes, first)] * nodes
+            from tools.emu.probes import renode_cores, split
+            free = renode_cores(sim_running=sim_placed)
+            if free <= 0:
+                emu = False
+            else:
+                for first, nodes in split(count, free):
+                    tail = '&cores=1' if nodes > 1 and free < count else ''
+                    buses += ['emulator://?nodes=%d&first=%d%s' % (nodes, first, tail)] * nodes
         elif emu:
             buses = [str(port)] * count
         self.buses, opened = sorted(set(buses)), []
@@ -371,10 +373,12 @@ def run(commands, states, shown, craft, flown, count, setup=None, port=None):
         sys.stdout = sys.stderr = sink
         flight = None
         try:
+            from machine.process import placed
+            sim_placed = placed.placed()
             flown = importlib.import_module(flown)
             if setup is not None:
                 setup[0](flown, *setup[1])
-            flight = Flight(importlib.import_module(craft), flown, count, port=port,
+            flight = Flight(importlib.import_module(craft), flown, count, port=port, sim_placed=sim_placed,
                             told=lambda share, words: apart.put(states, {'linking': (share, words)}))
             apart.paced(flight, commands, states, shown=shown, rest_s=REST_S)
         except Exception:
