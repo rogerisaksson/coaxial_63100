@@ -150,7 +150,15 @@ def remaining_text(share: float) -> str:
     return '%d%% REMAINING' % max(0, min(100, int(round(100.0 * (1.0 - clamped)))))
 
 
-def boot_panel(label: str, share: float, elapsed_s: float, now: float, width: int = 58):
+_TEARDOWN_PREFIXES = ('STOPPING', 'UNLINKING', 'CLOSING')
+
+
+def _is_teardown(label: str) -> bool:
+    """Whether `label` describes a bus/Renode shutdown rather than startup."""
+    return str(label).upper().startswith(_TEARDOWN_PREFIXES)
+
+
+def boot_panel(label: str, share: float, elapsed_s: float, now: float, width: int = 58, phase: str | None = None):
     """Centered MU/TH/UR Braille progress capsule for `stage.boot` page transitions."""
     from terminal.ui import phosphor
     cells = max(24, min(46, width // 3 if width >= 72 else width - 14))
@@ -158,12 +166,13 @@ def boot_panel(label: str, share: float, elapsed_s: float, now: float, width: in
     mins, secs = divmod(max(0, int(elapsed_s)), 60)
     pct = max(0, min(100, int(round(max(0.0, min(1.0, share)) * 100.0))))
     right = '%3d%%  %d:%02d' % (pct, mins, secs)
-    tag = '[%s]' % str(label).upper()
     left_room = max(8, cells - len(right) - 3)
-    head = Text.assemble((spin, 'value'), ' ', (tag[:left_room].ljust(left_room), 'name'), ' ', (right, 'label'))
+    tag = '[%s]' % str(label).upper()[:max(1, left_room - 2)]
+    head = Text.assemble((spin, 'value'), ' ', (tag.ljust(left_room), 'name'), ' ', (right, 'label'))
     head.no_wrap = True
     body = Group(head, Text(''), braille_bar(share, cells))
-    card = Panel(body, title=Text(' %s :: BUS INIT ' % phosphor.TICKER_ID, style='label'),
+    kind = phase or ('BUS TEARDOWN' if _is_teardown(label) else 'BUS INIT')
+    card = Panel(body, title=Text(' %s :: %s ' % (phosphor.TICKER_ID, kind), style='label'),
                  title_align='left', box=box.HEAVY, border_style='frame.hud',
                  padding=(1, 2), width=cells + 6)
     return Align(card, align='center', vertical='middle')
@@ -173,13 +182,14 @@ def boot_panel(label: str, share: float, elapsed_s: float, now: float, width: in
 def run_boot(label: str, court):
     """Drive `boot_panel` inside a transient alternate-screen `Live` capsule with deterministic teardown."""
     began = time.monotonic()
+    phase = 'BUS TEARDOWN' if _is_teardown(label) else 'BUS INIT'
     state = {'share': 0.0, 'label': label, 'ceiling': 0.90, 'closed': False}
     lock = threading.Lock()
     paint_lock = threading.Lock()
     stop = threading.Event()
 
     def _frame(txt, sh, elapsed, now):
-        return Crt(Chrome(boot_panel(txt, sh, elapsed, now, court.size.width),
+        return Crt(Chrome(boot_panel(txt, sh, elapsed, now, court.size.width, phase=phase),
                           'COAXIAL 63100', lock=True, tags=True, now=now))
 
     live_bar = Live(_frame(label, 0.0, 0.0, began),

@@ -397,9 +397,16 @@ def main(argv=None):
             gym.release(state)
         finally:
             try:
-                if state.get('emu') is not None:
-                    with boot('UNLINKING %d STM32H753' % len(state['emu'].rigs)) as step:
-                        state['emu'].close(told=step)
+                emu_obj = state.get('emu')
+                if emu_obj is not None:
+                    renode_n = getattr(emu_obj, 'renodes', 0)
+                    if renode_n > 0:
+                        with boot('STOPPING %d RENODE' % renode_n) as step:
+                            emu_obj.close(told=step)
+                    else:
+                        emu_obj.close()
+                    from terminal.ui import renodes
+                    renodes.invalidate()
             finally:
                 try:
                     body = body or state.get('body')

@@ -289,7 +289,7 @@ ROWS = {
     'host/terminal/views/show_chat.py': {'reportArgumentType': 1, 'reportAttributeAccessIssue': 5, 'reportCallIssue': 1},
     'host/terminal/views/show_desk.py': {'reportOperatorIssue': 1, 'reportPrivateUsage': 1},
     'host/terminal/views/show_helicopter.py': {'reportPrivateUsage': 1},
-    'host/terminal/views/show_humanoid.py': {'reportArgumentType': 8, 'reportAttributeAccessIssue': 145, 'reportCallIssue': 2, 'reportIndexIssue': 5, 'reportOptionalCall': 2, 'reportOptionalMemberAccess': 13, 'reportOptionalSubscript': 1},
+    'host/terminal/views/show_humanoid.py': {'reportArgumentType': 8, 'reportAttributeAccessIssue': 145, 'reportCallIssue': 2, 'reportIndexIssue': 5, 'reportOptionalCall': 2, 'reportOptionalMemberAccess': 11, 'reportOptionalSubscript': 1},
     'host/terminal/views/show_orientation.py': {'reportArgumentType': 6, 'reportAttributeAccessIssue': 1, 'reportCallIssue': 2, 'reportIndexIssue': 8, 'reportOperatorIssue': 2, 'reportUnnecessaryComparison': 1},
     'host/terminal/views/show_ornithopter.py': {'reportPrivateUsage': 1},
     'host/terminal/views/show_quad.py': {'reportArgumentType': 11, 'reportAttributeAccessIssue': 1, 'reportCallIssue': 3, 'reportOperatorIssue': 2, 'reportPrivateUsage': 1, 'reportUnnecessaryComparison': 1},

@@ -285,6 +285,8 @@ def run_page(page, name, args):
             from terminal.ui.stage import boot
             with boot('STOPPING %d RENODE' % count) as step:
                 protocol_emulator.release_all(told=step)
+        from terminal.ui import renodes
+        renodes.invalidate()
     if not code or code == TO_MENU or code in listing()[3] or getattr(args, 'frames', 0) or not sys.stdin.isatty():
         return code
     return held(name, 'code %s, the lines above say why' % code)

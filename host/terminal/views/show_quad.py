@@ -35,7 +35,7 @@ import sys
 from coaxial.graphics import avionics_retro, engine, foc_panel, inset, onboard, quadcopter, rc_tx
 from machine.aircraft import airfield, compile as aircraft_compile, gimbal, grounds, pull, quad
 from terminal.loader import answer
-from terminal.ui import ahead as _ahead, chrome, recorder, worlds as _worlds
+from terminal.ui import ahead as _ahead, chrome, recorder, renodes, worlds as _worlds
 from terminal.ui.console import WHEEL_STEP
 from terminal.ui.marquee import Marquee
 from terminal.views.quad import keys as craft_keys
@@ -291,17 +291,18 @@ def _craft_inset_spec(now, rotors, flight, held, labels, width, chased, craft_na
         bool(held['flir']), volts, peak_c, board_c, worst_soa, tx_on, sticks, *cockpit.drawn(flight, rotors))}
 
 
-def _unlinked(step, count, emu):
-    """The closing's line off the flight's last step heard (`Flying.unlinked`): its `count` boards
-    closed where the last of them said so - Renode's, `emu`, gone with the flight's process -, where
-    it stopped where not, none said where its process ended first."""
+_EMU_STOP_WAIT_S = 10.0
+
+
+def _unlinked(step, count, emu, renodes=0):
+    """Format teardown status from `Flying.unlinked` (last share, text) for EMU Renode or SIM."""
     if step is None:
         return "the flight's process ended before closing the boards"
-    if not step[1].startswith('BOARD %d OF %d' % (count, count)):
+    if step[0] < 1.0:
         return 'stopped at: %s' % step[1].lower()
-    return '%s off, gates off, %s closed%s' % (_named(count, 'drive'), _named(count, 'Renode board' if emu
-                                                                           else 'stand-in'),
-                                               ', Renode stopped with the flight\'s process' if emu else '')
+    tail = ', %d Renode stopped' % (renodes or count) if emu else ''
+    return '%s off, gates off, %s closed%s' % (
+        _named(count, 'drive'), _named(count, 'Renode board' if emu else 'stand-in'), tail)
 
 
 def run_craft_view(argv, doc, craft, gfx, flown_mod, compose_fn, thrusts_fn, look_fn,
@@ -320,6 +321,7 @@ def run_craft_view(argv, doc, craft, gfx, flown_mod, compose_fn, thrusts_fn, loo
         _compiled_craft(craft_name)
     board_view = stage()
     apart, drawing, said, origin, emu = _boot_craft(craft, gfx, flown_mod, labels, args, banner)
+    renode_n = int((said[0].get('renodes') if said else None) or (len(labels) if emu else 0))
     playback, trace = Playback.steady(flying.blend), collections.deque()
     asked = collections.deque(maxlen=ASKED_STATES)
     held = {'epoch': None, 'shown': None, 'arrows': True, 'line': True, 'carried': True,
@@ -420,12 +422,16 @@ def run_craft_view(argv, doc, craft, gfx, flown_mod, compose_fn, thrusts_fn, loo
         except OSError as exc:
             written = 'not written: %s' % exc
         try:
-            with boot('UNLINKING %s' % _named(len(labels), flown_mod.KIND).upper()) as step:
-                apart.close(wait=3.0, told=step)
+            if emu and renode_n > 0:
+                with boot('STOPPING %d RENODE' % renode_n) as step:
+                    apart.close(wait=_EMU_STOP_WAIT_S, told=step)
+                renodes.invalidate()
+            else:
+                apart.close(wait=3.0)
         finally:
             drawing.close()
         sys.stdout.write('\n')
-        closing([('rotors', close_note or _unlinked(apart.unlinked, len(labels), emu))]
+        closing([('rotors', close_note or _unlinked(apart.unlinked, len(labels), emu, renode_n))]
                 + ([('recording', written)] if written else []), terminal, 0)
     return answer(leaving)
 

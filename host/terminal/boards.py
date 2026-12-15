@@ -24,6 +24,7 @@ from tools.emu.protocol_emulator import BODIES
 
 #: Joint names differing between `SIMULATED_BUSES` labels and `figure.JOINTS`.
 _JOINT_NAMES = {'pelvis': 'spine'}
+_CLOSE_BOARD_SHARE = 0.45
 
 
 def mode_badge(rigs, shutdown):
@@ -195,34 +196,43 @@ class EmulatedLimb:
                 rig.board.drive.off()
                 rig.gates.off()
 
-    def close(self, told=None):
-        """The limb's thread stopped, its drives off, gates off, its boards closed and Renode stopped,
-        each step `told` (share, words) and the last kept (`unlinked`); at 1.0 what was done."""
-        def said(share, words):
-            self.unlinked = (share, words)
-            if told is not None:
-                told(share, words)
+    def _close_rigs(self, on_board=None):
+        """Stop bus thread, disarm drives/gates, and close every rig; return `(board_count, urls)`."""
         self._stop.set()
         self._shown.set()
-        n = len(self.rigs)
+        rigs = list(self.rigs)
+        n = len(rigs)
         try:
             if self._thread.is_alive():
                 self._thread.join(timeout=5.0)
-            said(0.1, 'BUS THREAD STOPPED')
             self._off()
-            said(0.4, '%d DRIVES OFF, GATES OFF' % len(self.held))
         finally:
-            rigs, self.rigs = list(self.rigs), []
-            for k, rig in enumerate(rigs, 1):
+            self.rigs = []
+            for rig in rigs:
                 with suppress(Exception):
                     rig.close()
-                said(0.4 + 0.5 * k / n, 'BOARD %d OF %d CLOSED' % (k, n))
-            from tools.emu import protocol_emulator
-            urls = getattr(self, 'urls', (self.url,))
-            for url in urls:
-                protocol_emulator.release(url)
-            said(0.95, 'RENODE STOPPED')
-            said(1.0, '%d Renode boards (%s) closed, %d Renode stopped' % (n, self.limb, len(urls)))
+                if on_board is not None:
+                    on_board()
+        return n, getattr(self, 'urls', (self.url,))
+
+    def close(self, told=None):
+        """Stop bus thread, disarm drives/gates, close boards, and stop Renode processes via `told`."""
+        total = len(self.rigs)
+        closed = [0]
+
+        def on_board():
+            closed[0] += 1
+            share = _CLOSE_BOARD_SHARE * closed[0] / max(1, total)
+            words = 'CLOSING %d OF %d STM32H753' % (closed[0], total)
+            self.unlinked = (share, words)
+            if told is not None:
+                told(share, words)
+
+        n, urls = self._close_rigs(on_board=on_board)
+        protocol_emulator.release_urls(urls, told=told, span=(_CLOSE_BOARD_SHARE, 1.0))
+        note = '%d Renode boards (%s) closed, %d Renode stopped' % (n, self.limb, len(urls))
+        self.unlinked = (1.0, note)
+        return note
 
 
 #: The robot's buses on Renode in the order its page lays them (`granted`): the left arm's first - the one limb an
@@ -352,19 +362,33 @@ class EmulatedBody:
         return '%d Renode boards (%s) closed, %d Renode stopped' % (self.boards, self.limb, self.renodes)
 
     def close(self, told=None):
-        """Every limb closed side by side (`EmulatedLimb.close`), each step `told` (share, words) by its limb's;
-        the last kept (`unlinked`)."""
-        shares, lock = dict.fromkeys(range(len(self.limbs)), 0.0), threading.Lock()
+        """Close every limb's boards in parallel and stop all Renode instances with aggregate progress."""
+        total_b = max(1, len(self.rigs))
+        closed_b, lock = [0], threading.Lock()
 
-        def tell(k):
-            def said(share, words):
-                with lock:
-                    shares[k] = share
-                    self.unlinked = (sum(shares.values()) / max(1, len(shares)), words)
-                    if told is not None:
-                        told(*self.unlinked)
-            return said
+        def on_board():
+            with lock:
+                closed_b[0] += 1
+                share = _CLOSE_BOARD_SHARE * closed_b[0] / total_b
+                words = 'CLOSING %d OF %d STM32H753' % (closed_b[0], total_b)
+                self.unlinked = (share, words)
+                if told is not None:
+                    told(share, words)
+
         with ThreadPoolExecutor(max_workers=max(1, len(self.limbs))) as pool:
-            for future in [pool.submit(limb.close, tell(k)) for k, limb in enumerate(self.limbs)]:
-                future.result()
+            results = [pool.submit(limb._close_rigs, on_board) for limb in self.limbs]
+        closed_limbs = [fut.result() for fut in results]
+        all_urls = tuple(dict.fromkeys(u for _n, urls in closed_limbs for u in urls))
+        for limb, (n_k, urls_k) in zip(self.limbs, closed_limbs):
+            limb.unlinked = (1.0, '%d Renode boards (%s) closed, %d Renode stopped' % (n_k, limb.limb, len(urls_k)))
+
+        def on_renode(share, words):
+            self.unlinked = (share, words)
+            if told is not None:
+                told(share, words)
+
+        if all_urls:
+            protocol_emulator.release_urls(all_urls, told=on_renode, span=(_CLOSE_BOARD_SHARE, 1.0))
+        else:
+            on_renode(1.0, '%d OF %d RENODE STOPPED' % (self.renodes, self.renodes))
         self.rigs = []

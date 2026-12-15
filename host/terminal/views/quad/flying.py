@@ -41,9 +41,9 @@ FLIGHT = ('stage', 'apex', 'share', 'over', 'lap', 'row', 'cells', 'peak', 'cont
           'crashes')
 AIR = ('kind', 'kept', 'for', 'come', 'blows', 'wind', 'steady')
 
-#: The most the page waits for the flight's first state, s: a spawned interpreter, MuJoCo and
-#: the boards' libraries or Renode limbs loaded.
+#: First-state timeout and shutdown share spent closing board links before stopping Renodes.
 FIRST_S = 120.0
+_CLOSE_SHARE = 0.45
 
 
 def _copy(val):
@@ -331,21 +331,20 @@ class Flight:
         air = self.flight.get('air') or {}
         return {'t': self.t, 'epoch': self.epoch, 'frame': self.frame, 'aim': self.aim,
                 'heading': tuple(self.law['heading']), 'lined': qflight.lined(self.route),
-                'origin': self.origin,
+                'origin': self.origin, 'renodes': len(self.buses),
                 'rotors': [_copy({k: r.get(k) for k in ROTOR}) for r in self.rotors],
                 'flight': _copy(dict({k: self.flight.get(k) for k in FLIGHT},
                                      air={k: air.get(k) for k in AIR}))}
 
     def close(self, told=None):
-        """The flight's drives off, gates off, its stand-ins and emulated boards closed, each step
-        `told` (share, words): the mirror's thread first, its write in flight done; each Renode stopped
-        last (`protocol_emulator.release`), told as the states' queue is flushed as the flight's process
-        ends (`apart.looped`)."""
+        """Stop mirror thread, disarm/close rotor boards, and stop Renode processes via `told`."""
         told = told or (lambda _share, _words: None)
         if self.mirror is not None:
             self.mirror.close()
             told(0.05, 'MIRROR STOPPED')
         n = len(self.rotors)
+        end = _CLOSE_SHARE if self.buses else 0.95
+        tag = 'STM32H753' if self.buses else 'BOARDS'
         for k, rotor in enumerate(self.rotors, 1):
             for rig in (rotor.get('emu'), rotor['rig']):
                 if rig is not None:
@@ -353,12 +352,12 @@ class Flight:
                         rig.board.drive.off()
                         rig.gates.off()
                     rig.close()
-            told(0.05 + 0.9 * k / n, 'BOARD %d OF %d: DRIVE OFF, GATES OFF, CLOSED' % (k, n))
+            told(0.05 + (end - 0.05) * k / max(1, n), 'CLOSING %d OF %d %s' % (k, n, tag))
         if self.buses:
             from tools.emu import protocol_emulator
-            for bus in self.buses:
-                protocol_emulator.release(bus)
-            told(0.98, '%d RENODE STOPPED' % len(self.buses))
+            protocol_emulator.release_urls(self.buses, told=told, span=(_CLOSE_SHARE, 1.0))
+        else:
+            told(1.0, '%d OF %d BOARDS CLOSED' % (n, n))
 
 
 def run(commands, states, shown, craft, flown, count, setup=None, port=None):

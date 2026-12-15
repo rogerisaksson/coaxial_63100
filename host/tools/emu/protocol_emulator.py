@@ -83,11 +83,16 @@ def running(url):
         return key in _RUNNING
 
 
+def _emulators_of(entry):
+    """Expand a registered `_RUNNING` entry (`Body` or single `Emulator`) into its underlying Renode emulators."""
+    return tuple(entry.limbs.values()) if isinstance(entry, Body) else (entry,)
+
+
 def live_pids():
     """Frozenset of live OS PIDs for Renode processes managed in this process."""
     with _RUNNING_LOCK:
-        return frozenset(emu.process.pid for emu in _RUNNING.values()
-                         if getattr(emu, 'process', None) is not None and emu.process.poll() is None)
+        return frozenset(proc.pid for entry in _RUNNING.values() for emu in _emulators_of(entry)
+                         if (proc := getattr(emu, 'process', None)) is not None and proc.poll() is None)
 
 
 def _note_renodes():
@@ -98,23 +103,57 @@ def _note_renodes():
 
 
 def running_count():
-    """How many emulators this process runs: a Renode each."""
+    """How many live Renode emulators this process runs (flattening multi-limb Body instances)."""
     with _RUNNING_LOCK:
-        return len(_RUNNING)
+        return sum(1 for entry in _RUNNING.values() for emu in _emulators_of(entry)
+                   if (proc := getattr(emu, 'process', None)) is None or proc.poll() is None)
+
+
+def _stop_emulators(emulators, told=None, span=(0.0, 1.0)):
+    """Stop `emulators` in parallel, emitting monotonic `K OF N RENODE STOPPED` progress across `span`."""
+    total = len(emulators)
+    if not total:
+        return
+    from concurrent.futures import ThreadPoolExecutor
+    lo, hi = span
+    lock, done = threading.Lock(), [0]
+
+    def _halt(emu):
+        try:
+            emu.stop()
+        finally:
+            with lock:
+                done[0] += 1
+                if told is not None:
+                    told(lo + (hi - lo) * done[0] / total, '%d OF %d RENODE STOPPED' % (done[0], total))
+
+    with ThreadPoolExecutor(max_workers=total) as pool:
+        for future in [pool.submit(_halt, emu) for emu in emulators]:
+            future.result()
+    _note_renodes()
+
+
+def release_urls(urls, told=None, span=(0.0, 1.0)):
+    """Stop every emulator running for unique `urls` in parallel, reporting progress across `span`."""
+    unique = tuple(dict.fromkeys(urls))
+    with _RUNNING_LOCK:
+        entries = [emu for url in unique if (emu := _RUNNING.pop(url, None)) is not None]
+    _note_renodes()
+    emulators = [emu for entry in entries for emu in _emulators_of(entry)]
+    if emulators:
+        _stop_emulators(emulators, told=told, span=span)
+    elif unique and told is not None:
+        told(span[1], '%d OF %d RENODE STOPPED' % (len(unique), len(unique)))
 
 
 def release_all(told=None):
-    """Every emulator this process runs stopped, each step `told` (share, words): a page's, as the page ends
-    (`terminal.loader.run_page`) - a board page's Renode outlived the page, on the front page till the terminal
-    ended."""
+    """Every emulator this process runs stopped in parallel, each step `told` (`K OF N RENODE STOPPED`)."""
     with _RUNNING_LOCK:
-        running = list(_RUNNING.values())
+        entries = list(_RUNNING.values())
         _RUNNING.clear()
     _note_renodes()
-    for k, emu in enumerate(running, 1):
-        emu.stop()
-        if told is not None:
-            told(k / len(running), '%d OF %d RENODE STOPPED' % (k, len(running)))
+    emulators = [emu for entry in entries for emu in _emulators_of(entry)]
+    _stop_emulators(emulators, told=told, span=(0.0, 1.0))
 
 
 def release(url):
