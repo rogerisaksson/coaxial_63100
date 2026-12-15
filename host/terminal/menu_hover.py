@@ -11,13 +11,14 @@ HOVER_DELAY_S = 0.35
 _HOVER_LOCK = threading.Lock()
 
 
-def _robot_world():
-    """The robot's world kept for its page (`worlds`) where its parts are compiled under their sources
-    (`warmed.current`): one behind them would trace and build what the terminal's compile is for."""
-    from machine.process import page
+def _robot_world(args=None):
+    """The robot's world kept for local loopback FuSta hover when compiled under sources."""
+    from machine.process import fusta_net, page
     from tools.sim import warmed
+    spec = page.world_spec({'fusta': getattr(args, 'fusta', None)})
+    if not fusta_net.is_local(str(spec['fusta'])):
+        return
     if warmed.current(warmed.ROBOT):
-        spec = page.world_spec({})
         worlds.keep('humanoid', spec, lambda: page.made_world(spec))
 
 
@@ -44,8 +45,8 @@ def _flight(name, args):
 
 #: The pages whose world the hover keeps beside their drawing, by name: the robot's, 5.7 s laid before it says its
 #: first state; each craft's flight (its page's FLIGHT).
-WORLDS = {'humanoid': lambda _name, _args: _robot_world(), 'quad': _flight, 'helicopter': _flight, 'ornithopter': _flight,
-          'aerobat': _flight}
+WORLDS = {'humanoid': lambda _name, args: _robot_world(args), 'quad': _flight, 'helicopter': _flight,
+          'ornithopter': _flight, 'aerobat': _flight}
 
 
 class HoverWarmer:

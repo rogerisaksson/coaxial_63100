@@ -305,6 +305,8 @@ def main(argv=None):
     parser.add_argument('--prompt', default='', help='send an initial natural-language LLM prompt to the robot')
     parser.add_argument('--telemetry', type=int, default=0,
                         help='serve the robot\'s latent, impedance and wrench live on 127.0.0.1:PORT (machine.process.introspect)')
+    parser.add_argument('--fusta', default=None,
+                        help='Soft RT FuSta Ethernet controller host[:port] (default: persisted or localhost)')
     for flag in ('--yaw', '--pitch', '--zoom'):
         parser.add_argument(flag, type=float, default=None)
     parser.add_argument('--pan', type=float, nargs=2, default=None)
@@ -314,12 +316,14 @@ def main(argv=None):
         from machine.process import worker as _worker
         was_tel = (_worker.TELEMETRY, os.environ.get(_worker.TELEMETRY))
         os.environ[_worker.TELEMETRY] = str(args.telemetry)
+    from terminal import fusta_link
+    fusta_target = args.fusta or ('localhost' if args.frames else fusta_link.current())
     terminal, body, leaving, name = board_view.is_terminal, None, None, 'a process apart, dots'
     emu_port = args.port if (not args.simulated and str(args.port).startswith('emulator://')) else None
     state = {'body': None, 'orbit': False, **viewpoint.HOME, 'side': 1.0, 'last_t': None,
              'called': 'strong', 'follow': gynoid.Follow(), 'recording': None, 'recorded': None,
              'playback': Playback.steady(), 'shown': 'torque', 'skin': 'dressed', 'scanner': VisionScanner(),
-             'now': None, 'tour': None, 'pad': pad(), 'max': args.max,
+             'now': None, 'tour': None, 'pad': pad(), 'max': args.max, 'fusta': fusta_target,
              'emu_port': emu_port, 'emu': None, 'origin': ORIGIN,
              'chat_rows': [gym.CHAT_GREETING]}
     for k in ('yaw', 'pitch', 'zoom'):

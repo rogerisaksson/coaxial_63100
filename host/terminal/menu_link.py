@@ -153,6 +153,9 @@ def tag_of(port, simulated=False, page=None, free=None, has_renode=None):
     return Text.assemble(modes(tier.of(port), live=False), rack, link)
 
 
-def masthead(port, simulated=False, page=None):
-    """The top strip: the views' band, the pages' port, their tier, node rack and link (`tag_of`)."""
-    return band_of('COAXIAL 63100', 'PORT: %s' % (port or 'none listed'), tag_of(port, simulated, page=page))
+def masthead(port, simulated=False, page=None, fusta=None):
+    """The top strip: the views' band, the pages' port and FuSta Ethernet host, tier, rack and link."""
+    from terminal import fusta_link
+    target = fusta or fusta_link.current()
+    return band_of('COAXIAL 63100', 'PORT: %s  FUSTA: %s' % (port or 'none listed', target),
+                   tag_of(port, simulated, page=page))

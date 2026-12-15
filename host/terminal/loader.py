@@ -220,6 +220,8 @@ def front_page(args, opened, state, warmup_tasks=None, on_warmed=None):
     """The front page, here: the front page's choice as the code the front page answers with."""
     from terminal import menu
     argv = ['--port', args.port]
+    if getattr(args, 'fusta', None):
+        argv += ['--fusta', args.fusta]
     if args.simulated:
         argv.append('--simulated')
     if opened:
@@ -227,7 +229,8 @@ def front_page(args, opened, state, warmup_tasks=None, on_warmed=None):
     if args.frames:
         argv += ['--frames', str(args.frames)]
     return menu.main(argv, preload=state, warmup_tasks=warmup_tasks, on_warmed=on_warmed,
-                     retier=lambda port: retiered(args, port))
+                     retier=lambda port: retiered(args, port),
+                     refusta=lambda host: setattr(args, 'fusta', host))
 
 
 def retiered(args, port):
@@ -318,6 +321,8 @@ def main(argv=None):
                              'and a run with no terminal on native://')
     parser.add_argument('--simulated', action='store_true',
                         help='no cable: every value invented, and said so')
+    parser.add_argument('--fusta', default=None,
+                        help='Soft RT FuSta Ethernet host[:port]; default kept from last run or localhost')
     parser.add_argument('--frames', type=int, default=0,
                         help='draw this many and exit - the smoke')
     args = parser.parse_args(argv)
@@ -325,6 +330,9 @@ def main(argv=None):
     if args.port is None:
         from terminal import tier
         args.port = tier.kept()[1] if interactive and not args.simulated else PORT
+    if args.fusta is None:
+        from terminal import fusta_link
+        args.fusta = fusta_link.current() if interactive else 'localhost'
     if interactive:
         from machine.process import placed
         from terminal.ui import stalls

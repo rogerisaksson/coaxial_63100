@@ -143,14 +143,18 @@ def _push_first(state, first):
 def world_spec(state):
     """The robot's world's arguments as its page lays it: paced to the wall unless flat out (`max`), held from its
     start at what the page has shown, its bus's error rate - the front page's hover keeps one of the same."""
+    import os
     from machine.senses import edge
-    return {'realtime': not state.get('max', False), 'shown': 0.0, 'ber': edge.LINE_BER}
+    return {'realtime': not state.get('max', False), 'shown': 0.0, 'ber': edge.LINE_BER,
+            'fusta': state.get('fusta') or os.environ.get('COAXIAL_FUSTA') or 'localhost'}
 
 
 def made_world(spec):
-    """The robot's world, its worker process, of `spec` (`world_spec`)."""
-    from machine.process.worker import Running
-    return Running(**spec)
+    """The robot's world, its Soft RT FuSta Ethernet client, of `spec` (`world_spec`)."""
+    from machine.process import fusta_net
+    target = spec.get('fusta') or fusta_net.DEFAULT_HOST
+    kw = {k: v for k, v in spec.items() if k != 'fusta'}
+    return fusta_net.FuStaClient(target, spec=kw)
 
 
 def boot_humanoid(state, boot, say, ahead_cls, limb_cls, taken=None):
@@ -168,8 +172,9 @@ def boot_humanoid(state, boot, say, ahead_cls, limb_cls, taken=None):
         step(st0, 'MUJOCO & LISP')
         spec = world_spec(state)
         body = state['body'] = (taken(spec) if taken is not None else None) or made_world(spec)
-        say('ok', 'body', '%.1f kg, %d drives, MuJoCo at 1 kHz in a process apart%s'
-            % (figure.mass(), drives, (', paced to the wall', ', flat out')[bool(state.get('max'))]))
+        say('ok', 'body', '%.1f kg, %d drives, MuJoCo at 1 kHz via FuSta Ethernet (%s)%s'
+            % (figure.mass(), drives, getattr(body, 'endpoint', 'localhost'),
+               (', paced to the wall', ', flat out')[bool(state.get('max'))]))
         say('ok', 'tier', modes.told(os.cpu_count() or 1, drives))
         (_page_noop, _attach_emu)[bool(state.get('emu_port'))](state, step, (st1, st2), say, limb_cls)
         step(st2, 'SHADER, RASTER & MESHES')

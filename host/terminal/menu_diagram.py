@@ -129,29 +129,28 @@ def _wire(length, now, wire_s, pulse_s, active=True, offset=0):
 
 
 def _left_specs(plan: Plan):
-    """`(title, border, title_style, body_lines)` for PC / FuSta / FuSa left-stage blocks."""
+    from terminal import fusta_link
+    f_host, is_local = fusta_link.active()
     if plan.total == 0:
         return (('Terminal (this PC)', 'frame.hud', 'name',
                  [(' ATLAS + DOCS', 'label'), (' LOCAL WORKSPACE', 'label'), (' 0 MCU NODES', 'label')]),)
     law, link_tag, link_sty = _fusa_meta(plan)
-    fusa = ('Hard RT FuSa', 'frame.hud', 'name',
-            [(' ISO 13849 Safety', 'label'), (' ' + law, 'label'), (' ' + link_tag, link_sty)])
-    if plan.mode == 'NAT':
-        role = ('Vision/Gait/Map' if plan.name == 'humanoid'
-                else 'Flight/Nav/Map' if plan.name in ('quad', 'helicopter', 'ornithopter', 'aerobat')
-                else 'Supervisor / CLI')
-        return (('Terminal (this PC)', 'frame.hud', 'name', [(' Operator UX / wGPU', 'label'), (' Telemetry & Cmd', 'label')]),
-                ('Soft RT FuSta', 'node.nat.dim', 'node.nat', [(' ISO 25785-1', 'node.nat'), (' ' + role, 'label')]),
-                fusa)
+    fusa = ('Hard RT FuSa', 'frame.hud', 'name', [(' ISO 13849 Safety', 'label'), (' ' + law, 'label'), (' ' + link_tag, link_sty)])
+    if plan.mode == 'NAT' or not is_local:
+        main, dim, _p, _b = _tier_palette(plan)
+        role = ('Vision/Gait/Map' if plan.name == 'humanoid' else
+                'Flight/Nav/Map' if plan.name in ('quad', 'helicopter', 'ornithopter', 'aerobat') else 'Supervisor / CLI')
+        return (('Terminal (this PC)', 'frame.hud', 'name', [(' Operator UX / wGPU', 'label'), (' ETH ' + f_host, main)]),
+                ('Soft RT FuSta', dim, main, [(' ISO 25785-1', main), (' ' + role, 'label')]), fusa)
     return (('Terminal (this PC)', 'frame.hud', 'name',
              [(' + Soft RT FuSta', 'node.emu' if plan.mode == 'EMU' else 'node.sim'),
-              (' ISO 25785-1 Host', 'label'), (' MuJoCo + wGPU UX', 'label')]),
-            fusa)
+              (' ISO 25785-1 Host', 'label'), (' ETH ' + f_host, 'label')]), fusa)
 
 
 def _left_stage(plan: Plan, box_w, h_rows, now):
     specs = _left_specs(plan)
     n, active, is_nat = len(specs), plan.total > 0, plan.mode == 'NAT'
+    split_fusta = n == 3
     _m, dim, pulse, _ = _tier_palette(plan)
     cap_w = max(17, (h_rows - 2) * 3 + 2)
     if n == 1:
@@ -166,8 +165,9 @@ def _left_stage(plan: Plan, box_w, h_rows, now):
         return out, h_rows // 2, mid_w, True, stem_w, thumb_w
 
     mid_st = _TREE_IN['wide_nat' if is_nat else 'wide_std'] + (3 if box_w < 114 else 4)
-    if box_w >= (127 if is_nat else 110):
-        widths, stem_w = ((20, 17, 17) if is_nat else (20, 17)), 5
+    min_horiz = (127 if is_nat else 132) if split_fusta else 110
+    if box_w >= min_horiz:
+        widths, stem_w = ((20, 17, 17) if split_fusta else (20, 17)), 5
         left_w = sum(w + 2 for w in widths) + 3 * (n - 1)
         thumb_w = min(34, max(17, box_w - left_w - stem_w - mid_st - 2), cap_w)
         mid_r = h_rows // 2
@@ -208,9 +208,9 @@ def _left_stage(plan: Plan, box_w, h_rows, now):
                 out.append(conn)
         return out[:h_rows], min(h_rows - 1, in_row), mid_w, tree_wide, stem_w, thumb_w
 
-    lines = ([(' ISO 25785-1 FuSta', 'node.nat'), (' ISO 13849 FuSa', 'label')] if is_nat
+    lines = ([(' ISO 25785-1 FuSta', 'node.nat'), (' ISO 13849 FuSa', 'label')] if split_fusta
              else [(' +SoftRT ISO25785-1', 'label'), (' ->HardRT ISO13849', 'label')])
-    title = ('PC->FuSta->FuSa' if is_nat else 'PC+FuSta->FuSa') if left_in >= 17 else 'PC>FuSta>FuSa'
+    title = ('PC->FuSta->FuSa' if split_fusta else 'PC+FuSta->FuSa') if left_in >= 17 else 'PC>FuSta>FuSa'
     box = _make_box(title, left_in, 'frame.hud', 'name', lines, min(h_rows, 4 if h_rows >= 5 else 3))
     top = max(0, (h_rows - len(box)) // 2)
     out = [[(' ' * left_w, '')] for _ in range(h_rows)]
@@ -347,11 +347,13 @@ def _loading_rows(width, height, now):
 
 
 def _chain_caption(plan: Plan, box_w: int = 0) -> Text:
+    from terminal import fusta_link
+    f_host, is_local = fusta_link.active()
     if plan.total == 0:
         parts: list[tuple[str, str]] = [('Terminal (this PC)', 'name'), (' -> ', 'frame.hud'), ('HOST LOCAL (0 MCU NODES)', 'label')]
     else:
-        head = ([('Terminal (PC)', 'name'), (' -> ', 'frame.hud'), ('Soft RT FuSta', 'node.nat'),
-                 (' -> ', 'frame.hud'), ('Hard RT FuSa', 'name')] if plan.mode == 'NAT'
+        head = ([('Terminal (PC)', 'name'), (' -ETH:' + f_host + '-> ', 'frame.hud'), ('Soft RT FuSta', 'node.nat'),
+                 (' -> ', 'frame.hud'), ('Hard RT FuSa', 'name')] if (plan.mode == 'NAT' or not is_local)
                 else [('Terminal+FuSta (PC)', 'name'), (' -> ', 'frame.hud'), ('Hard RT FuSa', 'name')])
         bus_top, bus_bot = _bus_labels(plan)
         parts = [*head, (' -> ', 'frame.hud'), (bus_top + ' ' + bus_bot, 'label'), (' -> ', 'frame.hud')]
@@ -374,7 +376,6 @@ def _chain_caption(plan: Plan, box_w: int = 0) -> Text:
 
 
 def bezel_subtitle(plan: Plan) -> Text:
-    """Bottom-border chain summary for the NODE TOPOLOGY bezel."""
     out = Text(' ', no_wrap=True, overflow='ellipsis')
     out.append_text(_chain_caption(plan, 0))
     out.append(' ')
@@ -382,13 +383,11 @@ def bezel_subtitle(plan: Plan) -> Text:
 
 
 def panel_fit(inner_h: int) -> int:
-    """Diagram row count fitting inside `inner_h`."""
     return next((r for lim, r in ((21, 17), (17, 15), (14, 13), (12, 11), (10, 9), (7, 7), (5, 5), (4, 4))
                  if inner_h >= lim), 0)
 
 
 def warm_for(page_name: str, total: int, inner_w: int, inner_h: int) -> None:
-    """Warm the 3D thumbnail matching `(inner_w, inner_h)`."""
     art_h = panel_fit(inner_h)
     if art_h > 0:
         plan = Plan(page_name, total, 0, total, 0, 0, 0, False, 'SIM')
@@ -397,7 +396,6 @@ def warm_for(page_name: str, total: int, inner_w: int, inner_h: int) -> None:
 
 
 def compact_line(plan: Plan, width: int, now: float = 0.0) -> Text:
-    """One-line signal path when height cannot fit the full schematic."""
     _ = now
     return _chain_caption(plan, min(max(24, int(width)), 148))
 

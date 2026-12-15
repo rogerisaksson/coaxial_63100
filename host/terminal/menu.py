@@ -1,20 +1,5 @@
 #!/usr/bin/env python3
-"""The main terminal page: the chooser, drawn like the reference screens.
-
-A list to the left under `// MAIN TERMINAL ACCESS`, the board itself to the
-right, turning slowly - the toon mesh off the CAD export, so the first thing
-the terminal shows is the hardware it is for - and in turn what it drives, the robot
-and the quad (`terminal.stand`). No session is opened here:
-the page has to be instant, so the only live datum is whether a broker is
-serving, fetched by a background thread: probed inline it cost 2 029 ms a
-frame (tools/render/uibench.py), 0.5 frames/s.
-
-The choice leaves as `main()`'s return - the loader (`terminal.loader`)
-runs this page in its own process and reads it - or as the exit code
-when run as a script; stdout is the drawing's either way:
-    0            quit
-    101 + index  the picked entry, in ENTRIES order
-"""
+"""The main terminal page: the page chooser, 3D hardware readout, and node topology."""
 import argparse
 import sys
 import threading
@@ -28,6 +13,7 @@ from rich.text import Text
 
 from terminal import compiling
 from terminal.compiling import SPIN, SPIN_HZ
+from terminal import fusta_link
 from terminal import loader
 from terminal import menu_diagram
 from terminal import menu_hover
@@ -51,11 +37,7 @@ from terminal.ui.taskbar import RAIL, bar_of, footer, help_panel, hint_tab, rail
 
 _screen.CHATTER = False     # the boot bar replaced the scroll
 
-#: The list, its second questions and the views the page reopens on
-#: come off the pages under terminal/pages/ (`terminal.loader.listing`):
-#: a new page is a file there and nothing here. The answer indexes
-#: ENTRIES from 101; a second question's later options take codes past
-#: the list, and the loader reads every one back.
+#: The list, second questions and open-back targets come off `terminal.loader.listing()`.
 ENTRIES, SUB, OPEN, _PICKS = loader.listing()
 #: The list as drawn: the pages, then QUIT on Q (`bindings`' TERMINAL row).
 LISTED = ENTRIES + (('Q', 'QUIT', 'leave the terminal'),)
@@ -176,7 +158,7 @@ def readout_rows(tall):
     return menu_hover.readout_rows(tall)
 
 
-def compose(port, picked, view, size=None, who=None, rate='', simulated=False):
+def compose(port, picked, view, size=None, who=None, rate='', simulated=False, fusta=None, dlg=None):
 
     tall = max(8, (size.height if size else 24) - 4)
     # The stand never outgrows the menu: at most BOX columns, at most half the
@@ -210,7 +192,9 @@ def compose(port, picked, view, size=None, who=None, rate='', simulated=False):
     picked_name = PAGE_NAMES[picked] if 0 <= picked < len(PAGE_NAMES) else None
     compact = tall < 56
     rows, active_plan, now_m = _roster_rows(picked, port, simulated, compact=compact)
-    menu_panel = Panel(Chrome(asking(who) if who is not None else Group(*rows), 'COAXIAL 63100', lock=False),
+    body_view = (fusta_link.draw_dialog(dlg) if dlg is not None
+                 else (asking(who) if who is not None else Group(*rows)))
+    menu_panel = Panel(Chrome(body_view, 'COAXIAL 63100', lock=False),
                        box=box.HEAVY, title=Text(' MAIN TERMINAL ACCESS ', style='name'),
                        title_align='left', border_style='frame.hud', padding=(0, 1), expand=True)
     menu_min = len(rows) + 2
@@ -229,13 +213,13 @@ def compose(port, picked, view, size=None, who=None, rate='', simulated=False):
         Laid(column if shown else rail(), name='board', size=wide if shown else RAIL))
 
     now_f = time.monotonic()
-    keys, help = bar_of(bindings.shown(FRONT, {'who': who}), now_f)
+    keys, help = bar_of(bindings.shown(FRONT, {'who': who, 'fusta': dlg}), now_f)
     panel, rows = help_panel(*help, width=size.width if size else 150) if help else (None, 0)
     bar = footer(keys, now=now_f)
     chromed = Group(panel, bar) if panel is not None else bar
     whole = Laid()
     whole.split_column(
-        Laid(menu_link.masthead(port, simulated, page=picked_name), size=1),
+        Laid(menu_link.masthead(port, simulated, page=picked_name, fusta=fusta), size=1),
         Laid(body, name='body'),
         Laid(chromed, size=bar.row_count + rows))
     return whole
@@ -264,10 +248,20 @@ def _chosen(nav, at):
     return None if nav['who'] else loader.FIRST + at
 
 
-def _second(nav, key, _now):
-    """A second question open (`nav['who']`), the front page's mode: the cursor, ENTER or an item's
-    letter its answer, ESC out of it; the rest to their rows."""
-    if nav['who'] is None:
+def _open_fusta(nav):
+    """Open the FuSta Ethernet IP chooser dialog from the front page."""
+    if nav.get('who') is None:
+        nav['fusta'] = fusta_link.open_dialog()
+
+
+def _menu_take(nav, key, _now):
+    """Route keys through the FuSta IP dialog or second-question modal before page shortcuts."""
+    dlg = nav.get('fusta')
+    if dlg is not None:
+        if fusta_link.act_dialog(dlg, key, nav.get('set_fusta')):
+            nav['fusta'] = None
+        return None
+    if nav.get('who') is None:
         return bindings.PASS
     entry, at = nav['who']
     options = SUB[entry][1]
@@ -282,27 +276,30 @@ def _second(nav, key, _now):
     return bindings.PASS if pick is None else options[pick][3]
 
 
-#: The front page's keys, rows of the terminal's one table (`terminal.ui.bindings`), on its `nav`
-#: ({'picked', 'who'}): a page by the cursor, its letter or its place; ESC out of a second question,
-#: none over this page, the start menu it is; F lends the mouse to the turntable.
+#: The front page's keys (`terminal.ui.bindings`) on `nav` (`{'picked', 'who', 'fusta'}`).
 ROWS = (
     ('PAGES', 'UP DOWN', 'the cursor up, down', (('UP DOWN', 'NAVIGATE'),),
      dict.fromkeys(_STEPS, lambda nav, key, _now: nav.update(picked=(nav['picked'] + _STEPS[key]) % len(LISTED)))),
     ('PAGES', 'ENTER', 'the page under the cursor', (('ENTER', 'SELECT'),),
      dict.fromkeys(ENTER_KEYS, lambda nav, _key, _now: _chosen(nav, nav['picked']))),
     ('PAGES', 'A LETTER / 1-%d' % len(ENTRIES), 'a page by letter or by place',
-     ((lambda nav: ' '.join(o[0] for o in (SUB[nav['who'][0]][1] if nav['who'] else ENTRIES)), 'DIRECT'),),
+     ((lambda nav: ' '.join(o[0] for o in (SUB[nav['who'][0]][1] if nav['who'] else ENTRIES)),
+       lambda nav: None if nav.get('fusta') else 'DIRECT'),),
      {**{key: lambda nav, key, _now: _chosen(nav, int(key) - 1) for key in '123456789'[:len(ENTRIES)]},
       **{letter: lambda nav, key, _now: _chosen(nav, [e[0].lower() for e in ENTRIES].index(key.lower()))
          for entry in ENTRIES for letter in (entry[0].lower(), entry[0].upper())}}),
-    ('PAGES', 'ESC', 'out of a second question', (('ESC', lambda nav: 'BACK' if nav['who'] else None),),
+    ('PAGES', 'ESC', 'out of a second question', (('ESC', lambda nav: 'BACK' if nav['who'] or nav.get('fusta') else None),),
      {'\x1b': lambda nav, _key, _now: nav.update(who=None)}),
-    ('PAGES', 'F', "the mouse the turntable's, or the terminal's", (('F', lambda nav: None if nav['who'] else 'MOUSE'),), {}),
+    ('PAGES', 'F', "the mouse the turntable's, or the terminal's",
+     (('F', lambda nav: None if nav['who'] or nav.get('fusta') else 'MOUSE'),), {}),
     ('PAGES', 'L', 'the boards the pages run on: SIM, EMU, NAT, kept for the next run',
-     (('L', lambda nav: None if nav['who'] else 'LINK'),),
+     (('L', lambda nav: None if nav.get('who') or nav.get('fusta') else 'LINK'),),
      dict.fromkeys('lL', lambda nav, _key, _now: nav['retier']())),
+    ('PAGES', 'I', 'FuSta controller Ethernet IP (localhost or saved list)',
+     (('I', lambda nav: None if nav.get('who') or nav.get('fusta') else 'FUSTA IP'),),
+     dict.fromkeys('iI', lambda nav, _key, _now: _open_fusta(nav))),
 )
-FRONT = bindings.page(ROWS, take=_second)
+FRONT = bindings.page(ROWS, take=_menu_take)
 
 
 def _typed_choice(line):
@@ -334,7 +331,7 @@ def _menu_loop(page, live, keys, args, nav, view, last, console, warmer):
         # a frame still waiting for the terminal (`tty_out.Writer`): none composed, the keys read
         if not can_hold or live.flushed():
             shown = compose(args.port, nav['picked'], view, page.size, nav['who'], rate_of(page).label(),
-                            args.simulated)
+                            args.simulated, fusta=args.fusta, dlg=nav.get('fusta'))
             if can_hold:
                 live.hold(True, sync=console, diff=console)
                 try:
@@ -371,30 +368,28 @@ def _warm_initial_thumb(page, picked):
         menu_diagram.warm_for(p0, 0 if p0 in menu_nodes.NO_BOARD_PAGES else 1, list_w, max(3, topo_h - 2))
 
 
-def main(argv=None, preload=None, warmup_tasks=None, on_warmed=None, retier=None):
-    """The page until a choice: its code - 0 to quit, 101 + the entry -
-    returned to the loader that runs this page in its own process, or the
-    exit code as a script. L moves the pages to the next tier (`terminal.tier`), kept for
-    the next run, and tells `retier` its port.
-    """
+def _parse_args(argv):
     parser = argparse.ArgumentParser(description=(__doc__ or '').splitlines()[0])
     parser.add_argument('--port', default=PORT)
-    parser.add_argument('--frames', type=int, default=0,
-                        help='draw this many and exit 0 - the smoke test')
-    parser.add_argument('--simulated', action='store_true',
-                        help='say SIMULATED without probing for a board; '
-                             'the page opens no session either way')
-    parser.add_argument('--open', choices=sorted(OPEN), default=None,
-                        help='open on the second question this view was '
-                             'picked from, with the view lit - the way back '
-                             'from ESC in a view under one')
+    parser.add_argument('--fusta', default=None)
+    parser.add_argument('--frames', type=int, default=0, help='draw N frames and exit 0')
+    parser.add_argument('--simulated', action='store_true', help='stand-in mode without probing')
+    parser.add_argument('--open', choices=sorted(OPEN), default=None, help='open on a second question')
     args = parser.parse_args(argv)
+    if args.fusta is None:
+        args.fusta = 'localhost' if args.frames else fusta_link.current()
+    return args
+
+
+def main(argv=None, preload=None, warmup_tasks=None, on_warmed=None, retier=None, refusta=None):
+    """The front page chooser until a selection or Q quit."""
+    args = _parse_args(argv)
 
     page = stage()
     console = page.is_terminal
     began = time.monotonic()
     who = OPEN.get(args.open)
-    nav = {'picked': who[0] if who is not None else 0, 'who': who}
+    nav = {'picked': who[0] if who is not None else 0, 'who': who, 'fusta': None}
     view = stand.fresh(began)
     last = began
 
@@ -441,6 +436,15 @@ def main(argv=None, preload=None, warmup_tasks=None, on_warmed=None, retier=None
             retier(port)
         _link_up()
     nav['retier'] = _retier
+
+    def _set_fusta(host):
+        args.fusta = host
+        if warmer is not None:
+            warmer.cancel()
+        worlds.let_go()
+        if refusta is not None:
+            refusta(host)
+    nav['set_fusta'] = _set_fusta
 
     def _start_watchers():
         nonlocal broker_thr, warm

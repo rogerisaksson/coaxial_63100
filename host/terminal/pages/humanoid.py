@@ -9,4 +9,5 @@ COMPILED = 'robot'
 
 def run(args, name):
     from terminal.views import show_humanoid
-    return call(show_humanoid.main, common(args))
+    extra = ['--fusta', args.fusta] if getattr(args, 'fusta', None) else []
+    return call(show_humanoid.main, common(args) + extra)
