@@ -79,7 +79,7 @@ def _envelope(p, at, modes, body):
     sat = stage == 'preload' and at['seat'] is not None
     pressed = impedance.PROP_ON * body['weight'] / modes['mode_axial_compression'][1]
     told = (at['knee'], at['ankle']) if sat else (joints.get(':tibiofemoral', at['knee']), joints.get(':talocrural', at['ankle']))
-    at['knee'], at['ankle'] = seated.landed(seated.sat(at['seat']) - pressed, at['behind'] - leap.MIDDLE, at['seat'], trunk) if seen else told
+    at['knee'], at['ankle'] = seated.landed(seated.sat(at['seat']) - pressed, at['behind'] - leap.MIDDLE, at['seat'], trunk, at.get('stool')) if seen else told
     at['leaned'] = (p['duration-ms'], _curve(p))
     # the robot's height only where it bends its knee: a preload's asked its seat's modelled 10 mm under where
     # it sat, its legs let go and its soles bore nothing in 20 ms
@@ -88,7 +88,7 @@ def _envelope(p, at, modes, body):
         seated.preloaded(at['knee'], at['ankle'], trunk, at.get('trunk', 0.0), p['duration-ms'], _curve(p), modes, body)
         if sat else (seated.com(at['knee'], at['ankle'], trunk, modes, body), p['duration-ms']))
     reclines = seen and bool(at.get('reclines'))
-    seat = {'mode_arm_swing': 0.0 if reclines else math.copysign(p.get('appendage-counterweight', {}).get('flexion-rad', 0.0), at['aside']),
+    seat = {'mode_arm_swing': 0.0 if reclines or at.get('stool') else math.copysign(p.get('appendage-counterweight', {}).get('flexion-rad', 0.0), at['aside']),
             'mode_pelvis_turn': at['turn']}
     at['swung'] = seat['mode_arm_swing'] if seen else at.get('swung', 0.0)
     targets.update({m: v * seen / modes[m][0] for m, v in seat.items()} if seen or sat else {})
@@ -98,8 +98,7 @@ def _envelope(p, at, modes, body):
                    if reclines else {})
     targets.update(dict.fromkeys(ARMS, 0.0) if sat and at.get('palmed') else {})
     targets.update({'mode_pitch_attitude': trunk / modes['mode_pitch_attitude'][0]} if 'axial-counterweight' in p else {})
-    # held at the robot's rest's springs, as `_paced` paces it: on its stand's sagittal 300 its centre of mass
-    # ended 2.1 cm behind a descent's, its hips 2.8 cm back, a thigh on the seat's edge and not its buttocks
+    # held at the robot's rest's springs (`_paced`): at sagittal 300 its hips ended 2.8 cm back on the edge
     springs = {m: sprung(m, 1.0, 1.0, modes) for m in targets if m != 'mode_arm_swing'}
     return [Phase(stage, p['mode'], ms, ms, targets, springs, None, None, shape=_curve(p),
                   weighs=_weighs(p.get('manifold-pan')), slide=somatic.EGRESS_M_S if sat else None)]

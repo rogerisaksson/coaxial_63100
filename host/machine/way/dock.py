@@ -71,6 +71,8 @@ def standoff(sc, top=None, got=None):
 
 #: Maximum subsampled 3D floor points emitted along an active walking errand trail (`shown`).
 _TRAIL_PTS = 16
+#: Maximum turn-crowding aborts before ending a spin onto a crowded dock (`turn_crowded`).
+_TURN_ABORTS_MAX = 2
 
 
 def shown(er, g=None):
@@ -180,6 +182,35 @@ def level(g, e):
     and sat from that on the low chair the robot perched on the seat's edge and slid off it."""
     a, b = (f['sole'] for f in g['s']['feet'])
     return abs((float(a[0]) - float(b[0])) * e['nx'] + (float(a[2]) - float(b[2])) * e['nz']) <= poise.MARGIN_M
+
+
+def placed(g, e, rest, mid):
+    """Whether both of the robot's soles bear on `rest` (x, z) with capture point `xi` inside dock `e`'s band."""
+    vcom, om = g['y'][modal.VCOM], max(float(g['fr'][modal.OMEGA]), 1e-3)
+    xi0, xi1 = mid[0] + float(vcom[0]) / om, mid[1] + float(vcom[2]) / om
+    lat_b = max(0.5 * e['lat_tol'], e['lat_tol'] - poise.MARGIN_M) - abs(e.get('within', 0.0))
+    xi_b = max(0.5 * lat_b, min(max(lat_b, e['lat_tol']), poise.SOLE_HALF))
+    v_horz = math.hypot(float(vcom[0]), float(vcom[2]))
+    mid_lat = abs((mid[0] - rest[0]) * e['tx'] + (mid[1] - rest[1]) * e['tz'])
+    xi_lat = abs((xi0 - rest[0]) * e['tx'] + (xi1 - rest[1]) * e['tz'])
+    mid_par = abs((mid[0] - rest[0]) * e['nx'] + (mid[1] - rest[1]) * e['nz'])
+    xi_par = abs((xi0 - rest[0]) * e['nx'] + (xi1 - rest[1]) * e['nz'])
+    tau_land = v_horz <= 2.0 * se2.HALT_M_S and xi_lat <= xi_b and xi_par <= 0.5 * poise.MARGIN_M
+    return (float(g['a'][modal.STANCE].min()) > 0.5
+            and min(float(ld) for ld in g['loads']) >= _leap().TOUCH_N
+            and (v_horz <= se2.HALT_M_S or tau_land)
+            and mid_lat <= lat_b and xi_lat <= xi_b and mid_par <= poise.MARGIN_M and level(g, e))
+
+
+def turn_crowded(g, er, c):
+    """Whether the robot's turn in place onto dock `er` is crowded by furniture contact or stance loss."""
+    from machine.law import impedance, motion
+    if abs(c['err_yaw']) <= modal.LIST_RAD or er.get('turn_aborts', 0) >= _TURN_ABORTS_MAX:
+        return False
+    if float(g['y'][modal.PROP]) > impedance.PROP_ON or float(g.get('surety', 1.0)) < motion.BRACE_SURETY:
+        er['turn_aborts'] = er.get('turn_aborts', 0) + 1
+        return True
+    return False
 
 
 def walked(at, cells):

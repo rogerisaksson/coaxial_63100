@@ -125,10 +125,12 @@ def preloaded(knee, ankle, trunk, rest, ms, shape, modes, body):
     let the robot go at 0.54 m/s -, over `ms` or as long as keeps its centre of mass's acceleration along `shape`
     (`curves.BENT`) from moving its ZMP, a / omega^2 of its pendulum as it sits, past its soles' reach
     (`poise.EXTENT`): the user's lean onto the feet till their polygon takes the robot."""
-    to, rest_x, (_x, up) = min(com(knee, ankle, trunk, modes, body), 0.0), com(knee, ankle, rest, modes, body), sagittal(
+    unit = modes['mode_sagittal_shift'][0]
+    to = max((HEELS + poise.MARGIN_M - leap.MIDDLE) / unit, min(com(knee, ankle, trunk, modes, body), 0.0))
+    rest_x, (_x, up) = com(knee, ankle, rest, modes, body), sagittal(
         figure.com(posed(knee, ankle, rest), (0.0, 0.0, 0.0), figure.rx(rest)), knee, ankle, rest)
-    travel = abs(to - rest_x) * modes['mode_sagittal_shift'][0]
-    return to, max(ms, 1e3 * math.sqrt(curves.BENT[shape] * travel * up / (modal.G * float(poise.EXTENT[0]))))
+    return to, max(ms, 1e3 * math.sqrt(curves.BENT[shape] * abs(to - rest_x) * unit * up
+                                       / (modal.G * float(poise.EXTENT[0]))))
 
 
 def clear(knee, ankle, edge, top):
@@ -146,18 +148,20 @@ def clear(knee, ankle, edge, top):
     return min(gaps)
 
 
-def landed(hips, edge, top, trunk):
+def landed(hips, edge, top, trunk, deep=None):
     """(knee, ankle), rad, that land the robot's hip joints `hips` m over the floor as far behind the robot's
     ankles as sets its centre of mass at its soles' back edge (HEELS), its trunk `trunk` rad forward - halved
     for till HALVINGS -: on an over-popliteal seat (`top > POPLITEAL`) letting the robot's thighs rest on the
-    front edge (`thigh-bevel-perch`) where balance places its hips, and on a low seat (`top <= POPLITEAL`,
-    risen from on its feet alone) bounded to a buttock past the edge (`figure.SEAT_Z`)."""
+    front edge (`thigh-bevel-perch`) where balance places its hips, on a narrow stool (`deep` given) over the
+    seat's middle, and on a low seat (`top <= POPLITEAL`) bounded to a buttock past the edge (`figure.SEAT_Z`)."""
     lo, hi = 0.0, figure.THIGH
     for _ in range(HALVINGS):
         mid = 0.5 * (lo + hi)
         knee, ankle = legs(hips, mid)
         lo, hi = (lo, mid) if ahead(knee, ankle, trunk) < HEELS else (mid, hi)
     behind = 0.5 * (lo + hi)
+    if deep is not None:
+        return legs(hips, max(behind, edge + 0.5 * deep))
     return legs(hips, behind if top > POPLITEAL else min(behind, edge - figure.SEAT_Z[0]))
 
 

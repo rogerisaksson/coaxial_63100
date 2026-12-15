@@ -103,7 +103,7 @@ def _on_rows():
     about it (`place`) - on its line where the robot's heels are the stunt's standoff off the edge
     (`maneuver.standoff`), or where it stands along it going through -, then runs out through a door, else the
     stunt (findings/errands.md)."""
-    from machine.law import modal, se2, stride
+    from machine.law import modal, poise, se2, stride
     return {
         'look': (((lambda c, er: c['seen'] is not None and float(c.g['t']) >= er.get('retry_at', 0.0)
                    and _within(er['kind'], c['seen'], c.g, er.get('at')), 'plan', _begun),
@@ -130,11 +130,14 @@ def _on_rows():
                   (lambda c, er: c['stops_in'], 'settle', _arrived),
                   (lambda c, er: 'stops' in (c['answer'] or {}), 'walk', _fixed)), _to_aim),
         'corner': (((lambda c, er: c['idle'] and c['still'], 'plan', _cornered),), _nothing),
-        'turn': (((lambda c, er: abs(c['err_yaw']) <= modal.LIST_RAD and not er['through'] and c['off_dock'],
+        'turn': (((lambda c, er: _parts()[0].turn_crowded(c.g, er, c), 'settle', _stood),
+                  (lambda c, er: abs(c['err_yaw']) <= modal.LIST_RAD and not er['through'] and c['off_dock'],
                    'place', _faced_placing),
                   (lambda c, er: abs(c['err_yaw']) <= modal.LIST_RAD, 'settle', _faced)), _to_face),
         'settle': (((lambda c, er: c['idle'] and c['s_par'] > er['d_stage'] + se2.STOP_M, 'walk', _nothing),
-                   (lambda c, er: c['idle'] and c['off'] and c['turn_ready'] and c['turns'] != 0.0, 'turn', _turning),
+                   (lambda c, er: c['idle'] and c['off'] and c['turn_ready']
+                    and (c['even'] or abs(c['s_perp']) <= er['lat_tol'] + poise.HALF_M) and c['turns'] != 0.0,
+                    'turn', _turning),
                    (lambda c, er: c['idle'] and c['off'] and not (c['still'] and c['even']), 'settle', _nothing),
                    (lambda c, er: c['idle'] and c['off'] and c['turns'] != 0.0, 'turn', _turning),
                    (lambda c, er: c['idle'] and c['off'] and c['away'] and not c['off_dock'], 'done', _stunt),
@@ -142,6 +145,8 @@ def _on_rows():
                     'plan', _rerouted),
                    (lambda c, er: c['idle'] and c['off'] and c['away'], 'place', _placing),
                    (lambda c, er: c['idle'] and c['off'] and c['facing'] and er['retreats'] < 1, 'clear', _retreat),
+                   (lambda c, er: c['idle'] and c['off'] and c['turns'] == 0.0 and er.get('reroutes', 0) < 2,
+                    'plan', _rerouted),
                    (lambda c, er: c['idle'] and c['off'], 'turn', _turning),
                    (lambda c, er: c['idle'] and c['still'] and c['even'] and c['off_dock'], 'place', _placing),
                    (lambda c, er: c['idle'] and c['still'] and c['even'] and er['through'], 'out', _out),
@@ -286,25 +291,9 @@ def _soles_mid(g, gx, gz):
 
 
 def _placed(g, e, gx, gz, modal, poise, se2, dock):
-    """Both soles bearing on `e['rest']` with capture point `xi` inside band."""
+    """Whether both of the robot's soles bear on `e['rest']` with capture point `xi` inside band (`dock.placed`)."""
     rest = _rest(e)
-    if rest is None:
-        return False
-    mid0, mid1 = _soles_mid(g, gx, gz)
-    vcom, om = g['y'][modal.VCOM], max(float(g['fr'][modal.OMEGA]), 1e-3)
-    xi0, xi1 = mid0 + float(vcom[0]) / om, mid1 + float(vcom[2]) / om
-    lat_b = max(0.5 * e['lat_tol'], e['lat_tol'] - poise.MARGIN_M) - abs(e.get('within', 0.0))
-    xi_b = max(0.5 * lat_b, min(lat_b, poise.MARGIN_M))
-    v_horz = math.hypot(float(vcom[0]), float(vcom[2]))
-    mid_lat = abs((mid0 - rest[0]) * e['tx'] + (mid1 - rest[1]) * e['tz'])
-    xi_lat = abs((xi0 - rest[0]) * e['tx'] + (xi1 - rest[1]) * e['tz'])
-    mid_par = abs((mid0 - rest[0]) * e['nx'] + (mid1 - rest[1]) * e['nz'])
-    xi_par = abs((xi0 - rest[0]) * e['nx'] + (xi1 - rest[1]) * e['nz'])
-    tau_land = v_horz <= 2.0 * se2.HALT_M_S and xi_lat <= xi_b and xi_par <= 0.5 * poise.MARGIN_M
-    return (float(g['a'][modal.STANCE].min()) > 0.5
-            and min(float(ld) for ld in g['loads']) >= dock._leap().TOUCH_N
-            and (v_horz <= se2.HALT_M_S or tau_land)
-            and mid_lat <= lat_b and xi_lat <= xi_b and mid_par <= poise.MARGIN_M and dock.level(g, e))
+    return False if rest is None else dock.placed(g, e, rest, _soles_mid(g, gx, gz))
 
 
 def _glide_vy(e, pyaw, err_yaw, s_perp, gap, final_leg, _se2, stride_m):

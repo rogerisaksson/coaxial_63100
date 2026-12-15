@@ -220,7 +220,8 @@ def heard_twist(g, gym, tw, has_say, heard_say_fn):
     decay = (not has_say and not errand and math.hypot(vx, vy) < math.hypot(pvx, pvy) - 1e-4
              and -(BACK_SPEED - m_dec) < vx < WALK_SPEED - m_dec and abs(vy) < STRAFE_SPEED - m_dec and abs(wz) < eps)
     active = max(abs(vx), abs(vy), abs(wz)) > eps and not decay
-    was_on = bool(was_tw or ae_cur in _WASD or cur_d in _WASD)
+    was_on = bool(was_tw or ae_cur in _WASD or cur_d in _WASD
+                  or (not errand and (ae_cur == 'place' or cur_d == 'tread')))
     target = (gait_for_twist(vx, vy, wz) or ('walk_back' if vx < 0.0 else 'walk')) if active else ('stand' if was_on else None)
     ae = ae_cur or (cur_d if cur_d in _SE2 else None)
     out, sw0 = g['out'], latent.SWAY.start

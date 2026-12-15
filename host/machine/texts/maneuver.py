@@ -131,14 +131,17 @@ def _phases(name, seen=None, got=None):
     given, got = got, got if got is not None else dsp.read(dsp.SUITE)
     modes, body = _manifest()
     pressed = impedance.PROP_ON * body['weight'] / modes['mode_axial_compression'][1]
-    no_palms = (PLAYED[name][1] is None and seen is not None and len(seen) > 5 and seen[5] is not None
-                and seated.reaches(seen[0])
-                and 0.5 * seen[5] - abs(seen[2]) - seated.placed(seated.ON - pressed, 0.0)[2] < 0.0)
+    base_verb = PLAYED[name][1] or name
+    aside_fist = seated.placed(seated.ON - pressed, 0.0)[2]
+    no_palms, stool = False, None
+    if base_verb == 'sit_chair' and seen is not None and len(seen) > 5 and seen[5] is not None and seated.reaches(seen[0]):
+        no_palms = 0.5 * seen[5] - abs(seen[2]) - aside_fist < 0.0
+        stool = seen[4] if 0.5 * seen[5] < aside_fist else None
     pop = max(seated.POPLITEAL, seen[0]) if seen is not None and no_palms else seated.POPLITEAL
     g, first = _played(name, got, seen[0] if seen else None, side(seen), pop)
     told = next((info[SEEN] for step, info in g['_trace'] if isinstance(info, dict) and SEEN in info), None)
     at = {'knee': math.radians(body['knee']), 'ankle': 0.5 * math.radians(body['knee']),
-          'seat': None if told is None else 1e-3 * told,
+          'seat': None if told is None else 1e-3 * told, 'stool': stool,
           'behind': seen[1] if seen else standoff(name, given) + 0.5 * (figure.BALL + figure.HEEL),
           'aside': seen[2] if seen else 0.0, 'turn': seen[3] if seen else 0.0, 'deep': seen[4] if seen else None,
           'across': seen[5] if seen and len(seen) > 5 else None,
