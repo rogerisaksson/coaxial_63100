@@ -135,6 +135,11 @@ _APART = apart
 _PREPARED: list = []
 
 
+def walkable_step(thing, floor):
+    """Whether `thing` is a low floor-hugging step or rug below step-over height (`_STEP_MAX_M`)."""
+    return thing[0] in ('step', 'rug') and affordance.top(thing) <= floor + _STEP_MAX_M
+
+
 def _prepared(things, floor):
     """Cached `(m_things, reach, ahead, base_margin, kinds, slots, centres, fp_c, fp_axes, fp_half)` for `(things, floor)`."""
     for entry in _PREPARED:
@@ -142,7 +147,7 @@ def _prepared(things, floor):
             return entry[2]
     raw = boxes(things)
     slp_ids = {id(s[0]) for s in slopes(raw, floor)}
-    b_things = [p for p in raw if id(p) not in slp_ids] if slp_ids else raw
+    b_things = [p for p in raw if id(p) not in slp_ids and not walkable_step(p, floor)]
     meets, toward = footprint.met(b_things, floor, footprint.reach('walk'))
     _d_meets, docked = footprint.met(b_things, floor, footprint.reach('dock'))
     m_things = [p for p, m in zip(b_things, meets) if m]

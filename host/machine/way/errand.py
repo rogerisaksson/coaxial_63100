@@ -286,24 +286,25 @@ def _soles_mid(g, gx, gz):
 
 
 def _placed(g, e, gx, gz, modal, poise, se2, dock):
-    """Whether both soles bear weight on `e['rest']` with capture point `xi` settled inside the landing band."""
+    """Both soles bearing on `e['rest']` with capture point `xi` inside band."""
     rest = _rest(e)
     if rest is None:
         return False
     mid0, mid1 = _soles_mid(g, gx, gz)
     vcom, om = g['y'][modal.VCOM], max(float(g['fr'][modal.OMEGA]), 1e-3)
     xi0, xi1 = mid0 + float(vcom[0]) / om, mid1 + float(vcom[2]) / om
-    lat_band = max(0.5 * e['lat_tol'], e['lat_tol'] - poise.MARGIN_M) - abs(e.get('within', 0.0))
+    lat_b = max(0.5 * e['lat_tol'], e['lat_tol'] - poise.MARGIN_M) - abs(e.get('within', 0.0))
+    xi_b = max(0.5 * lat_b, min(lat_b, poise.MARGIN_M))
     v_horz = math.hypot(float(vcom[0]), float(vcom[2]))
     mid_lat = abs((mid0 - rest[0]) * e['tx'] + (mid1 - rest[1]) * e['tz'])
     xi_lat = abs((xi0 - rest[0]) * e['tx'] + (xi1 - rest[1]) * e['tz'])
     mid_par = abs((mid0 - rest[0]) * e['nx'] + (mid1 - rest[1]) * e['nz'])
     xi_par = abs((xi0 - rest[0]) * e['nx'] + (xi1 - rest[1]) * e['nz'])
-    tau_land = v_horz <= 2.0 * se2.HALT_M_S and xi_lat <= 0.5 * lat_band and xi_par <= 0.5 * poise.MARGIN_M
+    tau_land = v_horz <= 2.0 * se2.HALT_M_S and xi_lat <= xi_b and xi_par <= 0.5 * poise.MARGIN_M
     return (float(g['a'][modal.STANCE].min()) > 0.5
             and min(float(ld) for ld in g['loads']) >= dock._leap().TOUCH_N
             and (v_horz <= se2.HALT_M_S or tau_land)
-            and mid_lat <= lat_band and xi_lat <= 0.5 * lat_band and mid_par <= poise.MARGIN_M and dock.level(g, e))
+            and mid_lat <= lat_b and xi_lat <= xi_b and mid_par <= poise.MARGIN_M and dock.level(g, e))
 
 
 def _glide_vy(e, pyaw, err_yaw, s_perp, gap, final_leg, _se2, stride_m):

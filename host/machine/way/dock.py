@@ -111,12 +111,39 @@ def _gap(things, at, heading, way, deg, floor):
     return footprint.clear([(at[0], at[1], heading)], footprint.swept(deg, way), things, floor)
 
 
+def _dock_obstructions(things, floor, box=None):
+    """Filter `things` for docking clearance: drop walkable low steps/rugs and co-level sub-fragments of `box`."""
+    from machine.way import affordance, obstacles
+    if box is None:
+        return [t for t in things if not obstacles.walkable_step(t, floor)]
+    bot_box = affordance.bottom(box)
+    under_top = max(bot_box + voxels.CELL_M, affordance.top(box) + 0.5 * voxels.CELL_M)
+    out = []
+    for t in things:
+        if t is box:
+            out.append(t)
+            continue
+        if obstacles.walkable_step(t, floor):
+            continue
+        top_t, bot_t = affordance.top(t), affordance.bottom(t)
+        covered = affordance.covered(box, t) > 0.0
+        if covered and (top_t <= bot_box + voxels.CELL_M + 1e-9 or (bot_t < bot_box and top_t <= under_top + 1e-9)):
+            continue
+        if (top_t <= under_top + 1e-9 and bot_t >= bot_box - voxels.CELL_M - 1e-9
+                and max(float(t[2][0]), float(t[2][2])) <= voxels.CELL_M
+                and (covered or affordance.distance(box, (float(t[1][0]), float(t[1][2]))) <= 0.5 * voxels.CELL_M)):
+            continue
+        out.append(t)
+    return out
+
+
 def turns(g, at, heading, to, first):
     """The way (+1 left, -1 right) the robot's turn in place from `at` (x, z) facing `heading` onto `to`
     leaves its things its skin and its own end's spread, its sweep as measured from a walk's
     stop, `first` tried first; 0 where neither does."""
     floor = _floor(g)
-    fits = {w: _gap(g['things'], at, heading, w, d, floor) >= wayfinder.MARGIN + footprint.spread(d, w)
+    obst = _dock_obstructions(g['things'], floor)
+    fits = {w: _gap(obst, at, heading, w, d, floor) >= wayfinder.MARGIN + footprint.spread(d, w)
             for w, d in _ways(heading, to)}
     return next((w for w in (first, -first) if fits.get(w, False)), 0.0)
 
@@ -194,11 +221,7 @@ def docked(at, things, floor, sc, box, standoff):
     if over and not seated.reaches(affordance.top(box)):
         return None
     across = seated.across() if over else across
-    under_top = max(affordance.bottom(box) + voxels.CELL_M, affordance.top(box) + 0.5 * voxels.CELL_M)
-    things = [t for t in things if t is box or not (
-        affordance.covered(box, t) > 0.0 and (
-            affordance.top(t) <= affordance.bottom(box) + voxels.CELL_M + 1e-9
-            or (affordance.bottom(t) < affordance.bottom(box) and affordance.top(t) <= under_top + 1e-9)))]
+    things = _dock_obstructions(things, floor, box)
     cells = route.blocked(things, floor)
     far = walked(at, cells)
     s_dock = poise.HALF_M + standoff
@@ -288,14 +311,10 @@ def staged(laid, prev, yaw, things, floor, cells, sc, box, standoff):
     free cell of `cells` where the robot's walk back and its turn onto the dock from its way's arrival
     from `prev` (within `modal.LIST_RAD` either side) clear its things."""
     import numpy as np
-    from machine.way import affordance, route
+    from machine.way import route
     if not laid or laid.get('d_stage') is None or docks()[sc][1] is not None:
         return laid
-    under_top = max(affordance.bottom(box) + voxels.CELL_M, affordance.top(box) + 0.5 * voxels.CELL_M)
-    things = [t for t in things if t is box or not (
-        affordance.covered(box, t) > 0.0 and (
-            affordance.top(t) <= affordance.bottom(box) + voxels.CELL_M + 1e-9
-            or (affordance.bottom(t) < affordance.bottom(box) and affordance.top(t) <= under_top + 1e-9)))]
+    things = _dock_obstructions(things, floor, box)
     edge, hn, n = np.asarray(laid['edge'], float), float(laid['hn']), np.asarray(laid['face'], float)
     s_dock = poise.HALF_M + standoff
     outs = s_dock + np.arange(0.0, float(laid['d_stage']) - s_dock + 1e-9, 0.25 * voxels.CELL_M)
