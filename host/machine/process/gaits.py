@@ -172,8 +172,9 @@ def _queue_post_jump(g, by, entry):
         sprung.said(g, *post, at=t_res, reset=(name == 'stand'))
 
 
+_STRAFE_GAITS = ('strafe_left', 'strafe_right')
 _SPIN_GAITS = ('spin_left', 'spin_right')
-_LAT_SPIN = ('strafe_left', 'strafe_right') + _SPIN_GAITS
+_LAT_SPIN = _STRAFE_GAITS + _SPIN_GAITS
 
 
 def _finish_brake(g, by, entry, t_base, spd, bf, retarget=False):
@@ -226,13 +227,26 @@ def _brake_and_switch(g, by, entry, t0, spd, back_now):
     return _finish_brake(g, by, entry, t0, spd, bf)
 
 
-def _retarget_brake(g, by, entry, spd):
-    from machine.law import latent
+def _retarget_brake(g, by, entry, spd, t0=None):
+    from machine.law import latent, se2
     bf, name = g.get('_brake_from'), entry[0]
-    g['tab'] = g['tab'][g['tab'][:, latent.AT] <= g['t']]
-    g['labels'] = [(w, n) for w, n in g['labels'] if w <= g['t']]
-    g['_halt_at'], g['_after_halt'], g['active_entry'] = None, None, name
+    t_st = (min((w for w, n in g['labels'] if n == 'stand' and w > g.get('t_law', g['t'])), default=None)
+            if g.get('_halt_at') is None else None)
+    if t0 is not None and t_st is None:
+        sprung._dropped(g)
+        return start_mode(g, by, entry, at=t0)
+    cut = max(t_st, g['t']) + 1e-4 if t_st is not None else g['t']
+    g['tab'] = g['tab'][g['tab'][:, latent.AT] <= cut]
+    g['labels'] = [(w, n) for w, n in g['labels'] if w <= cut]
+    g['_after_halt'], g['active_entry'] = None, name
     _sync_nominal_twist(g, name)
+    if t_st is not None:
+        if name != 'stand':
+            ts, tg = se2.stand_lead(spd)
+            start_mode(g, by, entry, at=max(t_st, g['t']) + max(_SE2['retarget_pad_s'], tg - ts))
+        g['_brake_from'] = bf
+        return None
+    g['_halt_at'] = None
     return _finish_brake(g, by, entry, g['t'], spd, bf, retarget=True)
 
 
@@ -307,9 +321,8 @@ def heard_say(g, gym, entry):
             and (cur_d != 'brake' or sure)
             and (cur_d != 'init_walk' or abs(float(g.get('twist', (0.0,))[0])) >= _SE2['init_twist_min'])):
         return _splice_fwd(g, entry, t_end, cur_d)
-    if cur_d == 'brake' and not same_dir and spd < HALT_M_S and name in se2.INIT_GAITS:
-        sprung._dropped(g)
-        return start_mode(g, by, entry, at=t0)
+    if cur_d == 'brake' and not same_dir and spd < HALT_M_S and name in (se2.INIT_GAITS + _LAT_SPIN):
+        return _retarget_brake(g, by, entry, spd, t0)
     if (cur_d == 'brake' and (not same_dir or not sure) and spd >= HALT_M_S and 'stand' in by
             and name not in ('hop', 'parry_shove', 'controlled_fall')
             and ((not same_dir and (braked in sprung._BACK_GAITS) == back_now) or not sure)):
@@ -321,9 +334,9 @@ def heard_say(g, gym, entry):
     t0 = ((float(g['tab'][-1, latent.AT]) if len(g['tab']) else g['t']) + _SE2['hold_pad_s']) if hold else t0
     off_c = off_c or hold
     ae = g.get('active_entry')
-    strafe_opp = ({name, ae} == {'strafe_left', 'strafe_right'}
-                  or (((name in ('strafe_left', 'strafe_right')) != (ae in ('strafe_left', 'strafe_right')))
-                      and spd > _SE2['strafe_opp_m_s']))
+    strafe_opp = ({name, ae} in (set(_STRAFE_GAITS), set(_SPIN_GAITS))
+                  or ((name in _STRAFE_GAITS) != (ae in _STRAFE_GAITS) and spd > _SE2['strafe_opp_m_s'])
+                  or (name in _SPIN_GAITS and ae not in _SPIN_GAITS and spd > 2.0 * _SE2['strafe_opp_m_s']))
     same = cur_d not in ('brake', 'stand') and not strafe_opp and ((name in sprung._FWD_GAITS and not back_now) or (name in sprung._BACK_GAITS and back_now))
     _sync_nominal_twist(g, name)
     if name in ('parry_shove', 'controlled_fall'):

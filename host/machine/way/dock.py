@@ -73,6 +73,8 @@ def standoff(sc, top=None, got=None):
 _TRAIL_PTS = 16
 #: Maximum turn-crowding aborts before ending a spin onto a crowded dock (`turn_crowded`).
 _TURN_ABORTS_MAX = 2
+#: Maximum tread-crowding aborts back to `'settle'` during `'place'` (`place_crowded`).
+_PLACE_ABORTS_MAX = 2
 
 
 def shown(er, g=None):
@@ -209,6 +211,20 @@ def turn_crowded(g, er, c):
         return False
     if float(g['y'][modal.PROP]) > impedance.PROP_ON or float(g.get('surety', 1.0)) < motion.BRACE_SURETY:
         er['turn_aborts'] = er.get('turn_aborts', 0) + 1
+        return True
+    return False
+
+
+def place_crowded(g, er, c):
+    """Whether the robot's tread onto dock `er` in `'place'` lost heading, dock corridor, or stance."""
+    from machine.law import impedance, motion
+    if se2.doing(g) != 'tread' or er.get('place_aborts', 0) >= _PLACE_ABORTS_MAX:
+        return False
+    if (abs(c['err_yaw']) > 2.0 * modal.LIST_RAD
+            or abs(c['s_perp']) > max(er['lat_tol'], stride.STRIDE_M) + stride.STRIDE_M
+            or float(g['y'][modal.PROP]) > impedance.PROP_ON
+            or float(g.get('surety', 1.0)) < motion.BRACE_SURETY):
+        er['place_aborts'] = er.get('place_aborts', 0) + 1
         return True
     return False
 

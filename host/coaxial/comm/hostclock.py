@@ -59,6 +59,12 @@ class HostClock:
     def perf(self):
         return time.perf_counter() if self._virtual is None else self._perf_at + self._board()
 
+    def synced_perf(self):
+        """`perf()` anchored to a fresh board read when virtual, so a quiet gap never starts from a stale estimate."""
+        if self._virtual is not None:
+            self._sync()
+        return self.perf()
+
     def sleep(self, seconds):
         """`seconds` of the board's: the PC's at the scale; an emulated board's read as it
         goes, its pace between two reads being a guess - CI's runner fell behind the scale

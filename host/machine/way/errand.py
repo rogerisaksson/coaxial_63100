@@ -152,7 +152,8 @@ def _on_rows():
                    (lambda c, er: c['idle'] and c['still'] and c['even'] and er['through'], 'out', _out),
                    (lambda c, er: c['idle'] and c['still'] and c['even'] and not er['through'], 'done', _stunt)), _halted),
         'clear': (((lambda c, er: c['turns'] != 0.0 or c['s_par'] > er['d_stage'] + stride.STRIDE_M, 'settle', _stood),), _nothing),
-        'place': (((lambda c, er: c['placed'] and c['more'], 'place', _backing),
+        'place': (((lambda c, er: _parts()[0].place_crowded(c.g, er, c), 'settle', _stood),
+                   (lambda c, er: c['placed'] and c['more'], 'place', _backing),
                    (lambda c, er: c['placed'], 'done', _rested)), _nothing),
         'done': (((lambda c, er: c['idle'] and c['still'] and c['even'] and (
             abs(c['err_yaw']) > modal.LIST_RAD or c['off_dock']), 'settle', _nothing),

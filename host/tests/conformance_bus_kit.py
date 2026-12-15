@@ -50,7 +50,7 @@ class Bus:
         for attempt in range(20):
             try:
                 self.s = serial.serial_for_url(port, baud, bytesize=8, parity='N',
-                                               stopbits=1, timeout=REPLY_TIMEOUT)
+                                               stopbits=1, timeout=QUIET_S)
                 break
             except serial.SerialException:
                 if attempt == 19:
@@ -74,30 +74,41 @@ class Bus:
 
     def raw(self, frame: bytes, expect_reply=True):
         """Send an exact frame. Returns the reply bytes, or b'' on silence: the reply's window and its end's quiet,
-        and the gap before the frame, on the board's time (`clock`); a board whose time stands still STALL_S of
-        the wall's answers no more."""
+        and the gap before the frame, on the board's time (`clock`) and the wall's; a board whose time stands still
+        STALL_S of the wall's answers no more."""
+        port = self._port()
         self.clock.sleep(T35)
-        self._port().reset_input_buffer()
-        self._port().write(frame)
-        self._port().flush()
+        port.reset_input_buffer()
+        port.write(frame)
+        port.flush()
         if not expect_reply:
             self.clock.sleep(0.05)
-            return self._port().read(256)
-        # read until the line goes quiet
-        deadline = self.clock.perf() + REPLY_TIMEOUT
-        buf, moved, moved_at = b'', self.clock.perf(), time.monotonic()
-        while (now := self.clock.perf()) < deadline:
+            return port.read(256)
+        start_w = moved_at = time.monotonic()
+        moved = self.clock.synced_perf()
+        reply_until = moved + REPLY_TIMEOUT
+        buf, gap_w, quiet_until = b'', start_w, None
+        while True:
+            chunk = port.read(port.in_waiting or 1)
+            now_w = time.monotonic()
+            if chunk:
+                buf += chunk
+                gap_w, moved_at, quiet_until = now_w, now_w, None
+                continue
+            now = self.clock.synced_perf()
             if now > moved:
-                moved, moved_at = now, time.monotonic()
-            elif time.monotonic() - moved_at >= STALL_S:
+                moved, moved_at = now, now_w
+            elif now_w - moved_at >= STALL_S:
                 break
-            chunk = self._port().read(1)
-            if not chunk:
-                if buf:
+            if not buf:
+                if now >= reply_until and now_w - start_w >= REPLY_TIMEOUT:
                     break
                 continue
-            buf += chunk
-            deadline = self.clock.perf() + QUIET_S       # quiet-time frame end
+            if quiet_until is None:
+                quiet_until = now + QUIET_S
+                continue
+            if now >= quiet_until and now_w - gap_w >= QUIET_S:
+                break
         return buf
 
     def request(self, pdu: bytes, slave=SLAVE, expect_reply=True):

@@ -237,8 +237,9 @@ def heard_twist(g, gym, tw, has_say, heard_say_fn):
             g['_jog_until'] = g['t'] + 0.5 * BRAKE_S
         g['twist'] = (vx, vy, wz) if gov == asked else touch.against(g, gov)
         return
+    lat_spin = ('strafe_left', 'strafe_right', 'spin_left', 'spin_right')
     hold_tw = (not has_say and errand is None
-               and ((cur_d == 'brake' and target in ('strafe_left', 'strafe_right', 'spin_left', 'spin_right'))
+               and ((cur_d == 'brake' and target in lat_spin)
                     or cur_d in RISE_OF or (g.get('_jump_until', 0.0) > g['t'] and not g.get('_leap'))))
     g['governed'], g['twist'] = ((0.0, 0.0, 0.0), (0.0, 0.0, 0.0)) if hold_tw else (asked, (vx, vy, wz))
     if target is not None:
@@ -247,9 +248,11 @@ def heard_twist(g, gym, tw, has_say, heard_say_fn):
         by = {e[0]: e for e in gym}
         if target in by:
             heard_say_fn(g, gym, by[target])
-        if (errand is None and target in ('strafe_left', 'strafe_right', 'spin_left', 'spin_right')
-                and (doing(g) == 'brake' or any(n == 'brake' and w > g['t'] for w, n in g['labels']))):
-            g['governed'] = g['twist'] = (0.0, 0.0, 0.0)
+        if ((errand is None and target in lat_spin) or (errand is not None and g.get('active_entry') in lat_spin)):
+            if doing(g) == 'brake' or any(n == 'brake' and w > g['t'] for w, n in g['labels']):
+                g['governed'] = g['twist'] = (0.0, 0.0, 0.0)
+                if errand is not None:
+                    g['_twist_active'] = False
 
 
 _LOOP_G, _MODES_G = gait.table('loop'), gait.table('modes')

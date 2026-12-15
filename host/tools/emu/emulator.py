@@ -77,7 +77,8 @@ class Emulator:
         #: core's load understates - asleep it keeps real time, and replies came after the
         #: host had given up. The least the host waits by.
         self.awake_scale = 1.0
-        self.url = 'frames://127.0.0.1:%d' % self.port
+        self.url = ('frames://127.0.0.1:%d?monitor=%d' % (self.port, self.monitor)
+                    if self.monitor else 'frames://127.0.0.1:%d' % self.port)
         self.consoles = [self.port]
         #: The units its images answer to: the app's 1, none while blank in the bootloader.
         self.units = () if boot else (1,)
@@ -161,6 +162,12 @@ class Emulator:
         try:
             self._ready(self.process)
             self.awake_scale = self.awake()
+            if self.monitor:
+                self.url = 'frames://127.0.0.1:%d?monitor=%d&scale=%.3g' % (
+                    self.port, self.monitor, self.awake_scale)
+            if self.monitor_socket is not None:
+                self.monitor_socket.close()
+                self.monitor_socket = None
             frames.CLOCKS[self.url] = {'time_scale_source': self.load,
                                        'virtual_seconds': self.virtual_seconds}
             return self

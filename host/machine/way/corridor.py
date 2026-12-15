@@ -356,9 +356,11 @@ def step_walk(g, e, ctx, phase: str, gx: float, gz: float, pyaw: float, s_par: f
         door_pace = math.sqrt(libm.sq(_DOOR_PACE_SHARE * se2.WALK_SPEED) + 2.0 * route.BRAKE * max(0.0, s_par - stride_m))
         walk_pace = min(se2.WALK_SPEED, door_pace if door_flow_pace
                         else math.sqrt(CORNER_SPEED * CORNER_SPEED + 2.0 * end_brake * off))
-        aim_pt = f_aim if final_leg else stop
-        way_hd = e['hdd'] if door_push else libm.arctan2(aim_pt[0] - gx, aim_pt[1] - gz)
-        ax, az = (gx + libm.sin(way_hd), gz + libm.cos(way_hd)) if door_push and s_par <= 0.0 else aim_pt
+        door_off = door_push and s_par > -0.5 * stride_m and abs(s_perp) > 0.5 * e['lat_tol']
+        p = min(s_par - se2.STOP_M, -stride_m)
+        aim = (e['x_dock'] + p * e['nx'], e['z_dock'] + p * e['nz']) if door_off else (f_aim if final_leg else stop)
+        way_hd = e['hdd'] if door_push and not door_off else libm.arctan2(aim[0] - gx, aim[1] - gz)
+        ax, az = (gx + libm.sin(way_hd), gz + libm.cos(way_hd)) if door_push and not door_off and s_par <= 0.0 else aim
         along, pace, bend, run_out, rem = way_hd, walk_pace, 0.0, False, dist_stop
     d_out = max(e['d_stage'], e.get('d_most', 0.0))
     if phase == 'walk' and gap > 2.0 * se2.STOP_M and bend == 0.0:

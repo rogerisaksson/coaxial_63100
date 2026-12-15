@@ -121,9 +121,9 @@ def steer(g, gym, heard_fn, err, wz_dir, speed, off, aim_m=1.0, pushing=False, p
         arc_lim = max(depart, corridor_cone) if slack > 0.0 else (route.CONE + 0.5 * modal.LIST_RAD)
         enter = (1.0 - w) * depart + w * arc_lim
         turn = _away(err_h, off_h) > enter or (not pushing and abs(err_h) > max(enter, 0.5 * math.pi))
-    arc = not turn and speed > 0.0 and not pushing
-    g['_steer_spin'], g['_steer_arc'] = turn, arc
     err_f = se2.wrap_angle(pyaw + err - hd)
+    arc = not turn and speed > 0.0 and (not pushing or abs(err_f) > route.CONE)
+    g['_steer_spin'], g['_steer_arc'] = turn, arc
     lat_err = aim_m * libm.sin(err_f)
     sway_m = _SWAY_M + min(_FUZZY_SWAY_CAP_M, _FUZZY_SWAY_GAIN * slack)
     cone_db = route.CONE + min(_FUZZY_CONE_CAP, _FUZZY_CONE_GAIN * slack)
