@@ -11,7 +11,7 @@ from machine.process import apart, gaits, governed, sprung, worker_heard as _wh,
 from machine.world import physics, referee, steps
 from machine.senses import edge
 from machine.way import peek, planner
-from machine.law import modal, se2
+from machine.law import latent, modal, se2
 from machine.eyes import vision
 from machine.identify import wear
 from machine.errors import BusFault, MachineError, noop as _noop
@@ -280,11 +280,13 @@ def _apply_cocoon_retry(s, g, kt, tw_c):
     gaits.twist_with_rise(g, s['gym'], tw_c)
 
 
-def _retry_cocoon_cut(s, g, kt, _can_check):
+def _retry_cocoon_cut(s, g, kt):
     spd = math.hypot(float(g['est']['vel'][0]), float(g['est']['vel'][2]))
     tw_c = _cocoon().refused(g, kt)
     still = ((sprung.doing(g) in ('stand', 'rest')) and (spd < se2.HALT_M_S)
-             and (float(g['a'][modal.STANCE].min()) > STANCE_FLOOR))
+             and (float(g['a'][modal.STANCE].min()) > STANCE_FLOOR)
+             and (float(g['a'][modal.SWINGS].max()) <= 0.0)
+             and (float(g['st'][latent.NOW][latent.GAIN]) <= GAIN_ACTIVE_EPS))
     fire = (not _wh.twist_norm_gt(kt, TINY_TWIST)) or (still and ((tw_c == kt) or (tw_c != g.get('asked'))))
     (_noop, _apply_cocoon_retry)[fire](s, g, kt, tw_c)
 
@@ -294,18 +296,15 @@ def _apply_cocoon_block(s, g, kt):
     gaits.twist_with_rise(g, s['gym'], _cocoon().refused(g, g['asked']))
 
 
-def _check_cocoon_block(s, g, kt, can_check):
-    (_noop, _apply_cocoon_block)[can_check and bool(_cocoon().blocked(g))](s, g, kt)
-
-
-_COCOON_PASS = (_check_cocoon_block, _retry_cocoon_cut)
+_COCOON_PASS = (_noop, _retry_cocoon_cut, _apply_cocoon_block)
 
 
 def _step_cocoon(s, g):
     kt = g.get('_key_twist', ZERO_TWIST)
     can_check = not gaits.in_stunt_transient(g)
-    retry = can_check and bool(g.get('_cocoon_cut')) and (g.get('_errand') is None)
-    _COCOON_PASS[retry](s, g, kt, can_check)
+    blocked = can_check and bool(_cocoon().blocked(g))
+    retry = can_check and (not blocked) and bool(g.get('_cocoon_cut')) and (g.get('_errand') is None)
+    _COCOON_PASS[2 * blocked + retry](s, g, kt)
 
 
 def _shut_worn(s):

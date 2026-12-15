@@ -246,6 +246,9 @@ def heard_twist(g, gym, tw, has_say, heard_say_fn):
         by = {e[0]: e for e in gym}
         if target in by:
             heard_say_fn(g, gym, by[target])
+        if (errand is None and target in ('strafe_left', 'strafe_right', 'spin_left', 'spin_right')
+                and (doing(g) == 'brake' or any(n == 'brake' and w > g['t'] for w, n in g['labels']))):
+            g['governed'] = g['twist'] = (0.0, 0.0, 0.0)
 
 
 _LOOP_G, _MODES_G = gait.table('loop'), gait.table('modes')

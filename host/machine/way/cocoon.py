@@ -152,10 +152,13 @@ def _vel_blocked(g):
 
 
 def _spin_blocked(g, wz, cut=False):
-    """Whether spinning in place toward `wz` carries its pelvis into a thing (`footprint.carry`)."""
+    """Whether spinning in place toward `wz` carries its pelvis or already-encroaching body into a thing."""
     things = _seen(g)
     if not (physics.ROOM or g.get('eyes')) or g.get('_errand') or not _has_hazards(g, things) or _rising(g):
         return False
+    q = furniture.where(g)
+    if _clear(things, (float(q[0]), float(q[2]))) <= (se2.STOP_SPREAD_M if cut else 0.0):
+        return True
     cf, cl = footprint.carry(_SPIN_CARRY_DEG, math.copysign(1.0, wz))
     carry_m = math.hypot(cf, cl)
     if carry_m <= 1e-6:
@@ -200,16 +203,19 @@ def blocked(g):
     longer fits short of its things: never on an errand, already braking or standing, or with none seen."""
     tw = g.get('asked', (0.0, 0.0, 0.0))
     way = _way(g, tw)
+    cur = se2.doing(g)
     if way is None:
-        return (se2.doing(g) not in ('brake', 'stand', 'rest') and abs(float(tw[2])) > 1e-4
+        return (cur not in ('brake', 'stand', 'rest') and abs(float(tw[2])) > 1e-4
                 and (_vel_blocked(g) or _spin_blocked(g, float(tw[2]))))
     vel = g['est']['vel']
     v_along = max(0.0, float(vel[0]) * way[0] + float(vel[2]) * way[1])
-    if se2.doing(g) not in ('brake', 'stand', 'rest') and _other_blocked(g, way, v_along):
+    if cur not in ('brake', 'stand', 'rest') and _other_blocked(g, way, v_along):
         return True
-    side = se2.SIDE_STOP_M if abs(float(tw[1])) > 1e-4 and se2.doing(g) not in ('brake', 'stand', 'rest') else 0.0
-    need = max(_stop(v_along), side)
-    return not _spared(g, need) and need >= _arc_room(g, tw, v_along)
+    v_b = max(math.hypot(tw[0], tw[1]), v_along) if cur not in ('brake', 'stand', 'rest', 'init_walk') else v_along
+    side = se2.SIDE_STOP_M if abs(float(tw[1])) > 1e-4 and cur not in ('brake', 'stand', 'rest') else 0.0
+    need = max(_stop(v_b), side)
+    spin = cur not in ('brake', 'stand', 'rest') and abs(float(tw[2])) > 1e-4 and _spin_blocked(g, float(tw[2]))
+    return spin or (not _spared(g, need) and need >= _arc_room(g, tw, v_b))
 
 
 def refused(g, tw):
@@ -228,9 +234,11 @@ def refused(g, tw):
     v_chk = max(v, v_along)
     side = se2.SIDE_STOP_M if abs(float(tw[1])) > 1e-4 else 0.0
     need = max(_stop(v_chk), side) + (2.0 * se2.STOP_SPREAD_M if g.get('_cocoon_cut') else 0.0)
+    spin_cut = abs(float(tw[2])) > 1e-4 and _spin_blocked(g, float(tw[2]), bool(g.get('_cocoon_cut')))
     if _spared(g, need) or need < _arc_room(g, tw, v_chk):
-        return tw
-    return (0.0, 0.0, 0.0 if _vel_blocked(g) else tw[2])
+        return (tw[0], tw[1], 0.0 if spin_cut else tw[2])
+    cut_wz = _vel_blocked(g) or spin_cut
+    return (0.0, 0.0, 0.0 if cut_wz else tw[2])
 
 
 def _way(g, tw, dh=0.0):

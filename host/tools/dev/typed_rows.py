@@ -193,7 +193,7 @@ ROWS = {
     'host/machine/process/checkpoint.py': {'reportConstantRedefinition': 1, 'reportOptionalSubscript': 2, 'reportUnusedVariable': 1},
     'host/machine/process/checkpoint_world.py': {'reportPrivateUsage': 1},
     'host/machine/process/engrams.py': {'reportPrivateUsage': 3},
-    'host/machine/process/gaits.py': {'reportPrivateUsage': 33},
+    'host/machine/process/gaits.py': {'reportPrivateUsage': 29},
     'host/machine/process/hotswap.py': {'reportArgumentType': 20, 'reportAttributeAccessIssue': 13, 'reportCallIssue': 7, 'reportFunctionMemberAccess': 1, 'reportIndexIssue': 16, 'reportOptionalMemberAccess': 2, 'reportOptionalSubscript': 7, 'reportPrivateUsage': 7},
     'host/machine/process/hotswap_cores.py': {'reportPrivateUsage': 4, 'reportUnusedFunction': 1},
     'host/machine/process/introspect.py': {'reportAttributeAccessIssue': 1, 'reportOptionalMemberAccess': 1, 'reportPrivateUsage': 1},

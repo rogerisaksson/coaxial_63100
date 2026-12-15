@@ -74,7 +74,7 @@ def _clear_heading(g):
 
 
 def _clear_twist(g):
-    g['_twist_active'], g['_twist_stop_until'], g['_halt_at'] = False, 0.0, None
+    g['_twist_active'], g['_twist_stop_until'], g['_halt_at'], g['_after_halt'] = False, 0.0, None, None
     g['twist'] = g['governed'] = g['asked'] = ZERO_TWIST
 
 

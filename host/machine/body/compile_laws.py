@@ -138,15 +138,16 @@ def brace_poses():
     tuck = {
         'spine': 0.45, 'neck': 0.35, 'left_hip_roll': 0.12, 'right_hip_roll': -0.12,
         'left_hip': -1.05, 'right_hip': -1.05, 'left_knee': 1.45, 'right_knee': 1.45,
-        'left_ankle': -0.45, 'right_ankle': -0.45, 'left_shoulder': 0.80, 'right_shoulder': 0.80,
-        'left_elbow': 0.65, 'right_elbow': 0.65,
+        'left_ankle': -0.45, 'right_ankle': -0.45, 'left_shoulder': 0.50, 'right_shoulder': 0.50,
+        'left_elbow': 0.35, 'right_elbow': 0.35,
     }
     ax = {
-        'spine': -0.25, 'neck': -0.20, 'left_shoulder': 0.65, 'right_shoulder': 0.65,
-        'left_elbow': -0.40, 'right_elbow': -0.40,
+        'spine': -0.25, 'neck': -0.30, 'left_shoulder': 0.95, 'right_shoulder': 0.95,
+        'left_elbow': -0.10, 'right_elbow': -0.10,
     }
     lat = {
-        'left_shoulder_roll': 0.45, 'right_shoulder_roll': 0.45, 'left_hip_roll': 0.15, 'right_hip_roll': 0.15,
+        'spine_roll': 0.20, 'left_hip_roll': 0.15, 'right_hip_roll': -0.15,
+        'left_shoulder': -0.08, 'right_shoulder': 0.08, 'left_elbow': -0.10, 'right_elbow': 0.10,
     }
     return tuck, ax, lat
 

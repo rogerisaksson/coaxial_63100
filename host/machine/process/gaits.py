@@ -103,7 +103,7 @@ def ahead(g):
 def start_mode(g, by, entry, at):
     from machine.law import latent, se2
     name = g['active_entry'] = entry[0]
-    g['_brake_from'], g['_halt_at'] = None, None
+    g['_brake_from'], g['_halt_at'], g['_after_halt'] = None, None, None
     _sync_nominal_twist(g, name)
     if name == 'hop':
         return _start_hop(g, by, entry, at)
@@ -172,72 +172,74 @@ def _queue_post_jump(g, by, entry):
         sprung.said(g, *post, at=t_res, reset=(name == 'stand'))
 
 
-def _brake_and_switch(g, by, entry, t0, spd, back_now):
-    import numpy as np
+_SPIN_GAITS = ('spin_left', 'spin_right')
+_LAT_SPIN = ('strafe_left', 'strafe_right') + _SPIN_GAITS
+
+
+def _finish_brake(g, by, entry, t_base, spd, bf, retarget=False):
     from machine.law import latent, se2
-    # the gait the robot brakes from, for a key pressed again in the brake (`heard_say`'s splice)
-    g['_brake_from'], g['_halt_at'] = g.get('active_entry'), None
-    name = g['active_entry'] = entry[0]
-    brake = np.frombuffer(sprung._BRAKE_BACK_WIRE if back_now else sprung._BRAKE_WIRE, latent.WIRE).copy()
-    brake['blend'] = round(1e3 * se2.braked(spd))
-    if g['_brake_from'] in ('strafe_left', 'strafe_right'):
-        from machine.law import modal
-        lead = 0 if g['_brake_from'] == 'strafe_left' else 1
-        wide_open = float(g['a'][modal.SWINGS][lead]) > 0.5 and float(g['a'][modal.STANCE][lead]) < 0.5
-        brake['p'][:, ortho.AMP + modal.LATERAL] = 0.0
-        brake['blend'] = int(_SE2['strafe_wide_ms'] if wide_open else _SE2['strafe_narrow_ms'])
-    sprung.said(g, 'brake', brake.tobytes(), ('brake',), at=t0, reset=True)
-    if name == 'stand' or name not in (sprung._FWD_GAITS + sprung._BACK_GAITS) or name in ('spin_left', 'spin_right'):
+    name = entry[0]
+    if name == 'stand' or name not in (sprung._FWD_GAITS + sprung._BACK_GAITS) or name in _SPIN_GAITS:
         ts, tg = se2.stand_lead(spd)
-        if name == 'stand':
+        t_s = max(t_base + _TICK_S, float(g['st'][latent.T0]) + float(g['st'][latent.BLEND])) if retarget else (t_base + ts)
+        dt_after = max(_SE2['retarget_pad_s'], tg - ts) if retarget else (tg - ts)
+        if name == 'stand' or (name in _SPIN_GAITS and spd >= HALT_M_S):
             # said once the robot has halted (`halted`), the clock its fallback: on the clock the stand took
             # the robot at 0.5-0.9 m/s after a stop re-pressed into, the trailing sole bearing 0-40 N, and the
             # robot went over the leading foot (the stutter's third stop, 5 of 9 starts); the capture point
             # lies past REACH_M above 1.2 m/s, so its brake takes the steps it takes
-            g['_halt_at'] = (t0 + ts, t0 + tg)
+            g['_halt_at'] = (t_s, max(t_s + ts, t_base + tg))
+            g['_after_halt'] = None if name == 'stand' else (entry, dt_after)
+            g['_brake_from'] = bf
             return None
-        sprung.said(g, *by['stand'], at=t0 + ts, reset=True)
-        return start_mode(g, by, entry, at=t0 + tg)
-    g['st'][latent.NOW][latent.GAIN] = max(float(g['st'][latent.NOW][latent.GAIN]), _SE2['brake_gain_floor'])
-    dt_b = se2.brake_lead(spd, float(name in sprung._BACK_GAITS))
-    nxt = ('walk', se2._WALK_ON_WIRE, ('walk',)) if name == 'walk' else entry
-    lat_spin = ('strafe_left', 'strafe_right', 'spin_left', 'spin_right')
-    if (name == 'jog' or (name in se2.INIT_GAITS and g['_brake_from'] in lat_spin)) and 'init_walk' in by:
-        sprung.said(g, 'init_walk', by['init_walk'][1][:ortho.ROW.size], ('init_walk',), at=t0 + dt_b, reset=True)
-        return sprung.said(g, *nxt, at=t0 + dt_b + se2.init_lead(g))
-    return sprung.said(g, *nxt, at=t0 + dt_b, reset=True)
-
-
-def _retarget_brake(g, by, entry, spd):
-    from machine.law import latent, se2
-    bf, name = g.get('_brake_from'), entry[0]
-    g['tab'] = g['tab'][g['tab'][:, latent.AT] <= g['t']]
-    g['labels'] = [(w, n) for w, n in g['labels'] if w <= g['t']]
-    g['_halt_at'], g['active_entry'] = None, name
-    _sync_nominal_twist(g, name)
-    ts, tg = se2.stand_lead(spd)
-    t_s = g['t'] + ts
-    if name == 'stand':
-        g['_halt_at'] = (t_s, g['t'] + tg)
-        return None
-    lat_spin = ('strafe_left', 'strafe_right', 'spin_left', 'spin_right')
-    if name not in (sprung._FWD_GAITS + sprung._BACK_GAITS) or name in ('spin_left', 'spin_right'):
         sprung.said(g, *by['stand'], at=t_s, reset=True)
-        start_mode(g, by, entry, at=max(t_s + _SE2['retarget_pad_s'], g['t'] + tg))
-        g['_brake_from'] = bf
+        start_mode(g, by, entry, at=t_s + dt_after)
+        if retarget:
+            g['_brake_from'] = bf
         return None
-    t_sw = g['t'] + se2.brake_lead(spd, float(name in sprung._BACK_GAITS))
+    if not retarget:
+        g['st'][latent.NOW][latent.GAIN] = max(float(g['st'][latent.NOW][latent.GAIN]), _SE2['brake_gain_floor'])
+    t_sw = t_base + se2.brake_lead(spd, float(name in sprung._BACK_GAITS))
     nxt = ('walk', se2._WALK_ON_WIRE, ('walk',)) if name == 'walk' else entry
-    if (name == 'jog' or (name in se2.INIT_GAITS and bf in lat_spin)) and 'init_walk' in by:
+    if (name == 'jog' or (name in se2.INIT_GAITS and bf in _LAT_SPIN)) and 'init_walk' in by:
         sprung.said(g, 'init_walk', by['init_walk'][1][:ortho.ROW.size], ('init_walk',), at=t_sw, reset=True)
         return sprung.said(g, *nxt, at=t_sw + se2.init_lead(g))
     return sprung.said(g, *nxt, at=t_sw, reset=True)
 
 
+def _brake_and_switch(g, by, entry, t0, spd, back_now):
+    import numpy as np
+    from machine.law import latent, se2
+    # the gait the robot brakes from, for a key pressed again in the brake (`heard_say`'s splice)
+    bf = g['_brake_from'] = g.get('active_entry')
+    g['_halt_at'], g['_after_halt'] = None, None
+    g['active_entry'] = entry[0]
+    brake = np.frombuffer(sprung._BRAKE_BACK_WIRE if back_now else sprung._BRAKE_WIRE, latent.WIRE).copy()
+    brake['blend'] = round(1e3 * se2.braked(spd))
+    if bf in ('strafe_left', 'strafe_right'):
+        from machine.law import modal
+        lead = 0 if bf == 'strafe_left' else 1
+        wide_open = float(g['a'][modal.SWINGS][lead]) > 0.5 and float(g['a'][modal.STANCE][lead]) < 0.5
+        brake['p'][:, ortho.AMP + modal.LATERAL] = 0.0
+        brake['blend'] = int(_SE2['strafe_wide_ms'] if wide_open else _SE2['strafe_narrow_ms'])
+    sprung.said(g, 'brake', brake.tobytes(), ('brake',), at=t0, reset=True)
+    return _finish_brake(g, by, entry, t0, spd, bf)
+
+
+def _retarget_brake(g, by, entry, spd):
+    from machine.law import latent
+    bf, name = g.get('_brake_from'), entry[0]
+    g['tab'] = g['tab'][g['tab'][:, latent.AT] <= g['t']]
+    g['labels'] = [(w, n) for w, n in g['labels'] if w <= g['t']]
+    g['_halt_at'], g['_after_halt'], g['active_entry'] = None, None, name
+    _sync_nominal_twist(g, name)
+    return _finish_brake(g, by, entry, g['t'], spd, bf, retarget=True)
+
+
 def _splice_fwd(g, entry, t_end, cur_d):
     from machine.law import latent, se2
     name = g['active_entry'] = entry[0]
-    g['_brake_from'], g['_halt_at'] = None, None
+    g['_brake_from'], g['_halt_at'], g['_after_halt'] = None, None, None
     # pressed again in a brake the robot walks on from now: spliced at its horizon, a 0.2 s release braked the
     # robot on 0.3-0.7 s with its drive let go, a lone stance running it on over its sole (the
     # stutter stood 4 of 9 starts, 7 so)
@@ -262,13 +264,17 @@ def heard_say(g, gym, entry):
         g.pop('_slowing_to', None)
     if name == g.get('active_entry') and (
             (sprung.doing(g) in ('rest', 'stand', 'brake') or g.get('_halt_at') is not None) if name == 'stand'
-            else (sprung.doing(g) not in ('rest', 'stand') or bool(len(g['tab']) and (g['tab'][:, latent.AT] >= g['t']).any()))):
+            else (sprung.doing(g) not in ('rest', 'stand') or g.get('_halt_at') is not None
+                  or bool(len(g['tab']) and (g['tab'][:, latent.AT] >= g['t']).any()))):
         return
     # the robot's gait's direction is the one it was told, not its sway's phase: a spin's read as a backward
     # walk
-    back_now = g.get('active_entry') in sprung._BACK_GAITS
+    cur_d = sprung.doing(g)
+    braked = g.get('_brake_from') if cur_d == 'brake' else None
+    ae_dir = braked if braked in (sprung._FWD_GAITS + sprung._BACK_GAITS) else g.get('active_entry')
+    back_now = ae_dir in sprung._BACK_GAITS
     spd, ref = math.hypot(float(g['est']['vel'][0]), float(g['est']['vel'][2])), g['out'][latent.REF]
-    t0, cur_d = g['t'] + _TICK_S, sprung.doing(g)
+    t0 = g['t'] + _TICK_S
     swung = float(g['a'][modal.SWINGS].max()) > 0.5
     striding = (swung or not (cur_d == 'stand' and spd < HALT_M_S)) and (
         swung or abs(float(g['out'][latent.SWAY][modal.DRIVE])) > stride.STIRS
@@ -285,8 +291,6 @@ def heard_say(g, gym, entry):
     # (reset) 0.7 s on at 1 m/s - the robot's sway 0.09, then 0.06 after a second stop, 0.20 still 2.3 s later
     # - and the third stop had nothing to brake with: it stood at 1.3 m/s and fell (stutter 2 of 9
     # starts)
-    braked = g.get('_brake_from') if cur_d == 'brake' else None
-    ae_dir = braked if braked in (sprung._FWD_GAITS + sprung._BACK_GAITS) else g.get('active_entry')
     # and the gait queued after the brake (`active_entry` while the robot brakes): a back turn said in a brake laid
     # for the other back turn was braked again - a brake row reset, the turn 0.9 s later - for a splice (brake,
     # brake, turn for brake, turn on the page's WD, SD, SA)
@@ -375,7 +379,7 @@ def heard_say(g, gym, entry):
         return start_mode(g, by, entry, at=t0 + (_SE2['off_down_s'] if cur_d == 'down' else _SE2['off_other_s']))
     if not striding:
         return start_mode(g, by, entry, at=t0)
-    g['active_entry'], g['_brake_from'], g['_halt_at'] = name, None, None
+    g['active_entry'], g['_brake_from'], g['_halt_at'], g['_after_halt'] = name, None, None, None
     _sync_nominal_twist(g, name)
     return sprung.said(g, *entry, at=t0)
 
@@ -407,6 +411,9 @@ def halted(g, gym):
     spd = math.hypot(float(g['est']['vel'][0]), float(g['est']['vel'][2]))
     borne = min(float(g['loads'][0]), float(g['loads'][1])) > leap.TOUCH_N
     if (spd < HALT_M_S and borne) or g['t'] >= at[1]:
+        after = g.pop('_after_halt', None)
         g['_halt_at'] = None
         by = {e[0]: e for e in gym}
         sprung.said(g, *by['stand'], at=g['t'] + _TICK_S, reset=True)
+        if after is not None:
+            start_mode(g, by, after[0], at=g['t'] + _TICK_S + after[1])
