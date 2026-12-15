@@ -311,9 +311,9 @@ def cold_tasks(port: str, simulated: bool, state: dict, include_preload: bool = 
         tasks.append(('raster', '3D ENGINE & BRAILLE C11',
                       lambda step: (step(0.15, 'MESH, TRIANGLES & BRAILLE'),
                                     raster.ensure())))
-    if want_board and not simulated and str(port).startswith('native:'):
-        from tools.cores import native
-        if not native.current():
+    if want_board and not simulated and (target is None or str(port).startswith('native:')):
+        from tools.cores import build, native
+        if build.find_cc() is not None and not native.current():
             tasks.append(('board', 'STM32H753 BOARD & WORLD C11',
                           lambda step: (step(0.1, 'FIRMWARE & WORLD SIL'),
                                         native.ensure())))

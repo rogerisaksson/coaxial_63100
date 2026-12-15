@@ -111,9 +111,10 @@ def watch_link(port, stop=None):
             BROKER['board'] = board
         # The readout follows the link: the board's own identity once one
         # answers, the stand-in's until then, and again if it moves.
+        real_board = bool(answered and not emulated)
         known = BROKER.get('identity')
-        if known is None or known['real'] != bool(board and not emulated):
-            learn(port, not board or emulated, stop)
+        if known is None or known['real'] != real_board:
+            learn(port, not real_board, stop)
         if emulated:
             return
         if stop is not None:

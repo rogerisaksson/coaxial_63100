@@ -116,10 +116,9 @@ def _roster_rows(picked, port=PORT, simulated=False, now=None, compact=False):
         if i == picked:
             active_plan = plan
         if busy is not None:
-            # Greyed while its machine compiles, a spinner before it, what it does said as how far its compile has come.
             row = Text.assemble(('>' if i == picked else ' ', 'greyed'), (spun(i, now), 'value'), ' ',
-                                (key, 'greyed'), ('  ', ''),
-                                (name.ljust(wide), 'greyed'), (kana, 'greyed'), ('  COMPILING ' + busy, 'label'))
+                                (key, 'greyed'), ('  ', ''), (name.ljust(wide), 'greyed'), (kana, 'greyed'),
+                                ' ', menu_nodes.row_rack(plan, picked=False), ('  COMPILING ' + busy, 'label'))
         elif i == picked:
             row = chrome_row.teletype_pick(bar_glyph, key, name, wide,
                                            kana_raw, 12, what.upper(), max(0.0, now - _PICK_STATE['t']), now,

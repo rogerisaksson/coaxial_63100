@@ -326,7 +326,7 @@ def band(*cells):
     """
     bar = Table.grid(expand=True, padding=0)
     bar.add_column(width=BAND_INSET)
-    bar.add_column(style='bar.dim', justify='left', ratio=1)
+    bar.add_column(style='bar.dim', justify='left', no_wrap=True, overflow='ellipsis', ratio=1)
     if len(cells) > 1:
         # Sized to its content: right-justified, rich strips the cell's
         # trailing spaces and the air before the band's end went with them.

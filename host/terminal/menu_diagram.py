@@ -153,6 +153,16 @@ def _pad_segs(segs: list[tuple[str, str]], width: int) -> list[tuple[str, str]]:
     return segs
 
 
+def _arrow_pad(segs: list[tuple[str, str]], width: int, wire_sty: str, gap: bool = True) -> list[tuple[str, str]]:
+    """Extend `segs` with a block-diagram arrow flush to column `width`."""
+    rem = width - sum(len(text) for text, _sty in segs)
+    if rem <= 0:
+        return segs
+    if rem == 1:
+        return segs + [('>', wire_sty)]
+    return segs + [((' ' if gap else '') + _H * (rem - (2 if gap else 1)) + '>', wire_sty)]
+
+
 def _wire(length: int, now: float, wire_style: str, pulse_style: str,
           active: bool = True, offset: int = 0) -> list[tuple[str, str]]:
     """Animated double-line directional bus `====>` of `length` cells with a travelling Braille pulse."""
@@ -210,13 +220,12 @@ def _craft_branch(bus_id: str, node_name: str, plan: Plan, wide: bool) -> tuple[
         nm = node_name.ljust(4) if len(node_name.strip()) > 2 else node_name.strip()
         segs: list[tuple[str, str]] = [
             (_H + ' ', dim_s), (bus_id, dim_s), (' ' + _H + ' [ ', dim_s),
-            (nm, sty), (' 63100 ]', dim_s),
-            (_H * 2 + '> ', dim_s), (_ROTOR, sty), ('  ', ''), (tag, sty),
+            (nm, sty), (' 63100 ] ', dim_s), (_H + ' ', dim_s), (_ROTOR, sty), ('  ', ''), (tag, sty),
         ]
     else:
         segs = [
             (_H, dim_s), (bus_id, dim_s), (' [', dim_s), (node_name.strip(), sty),
-            (']', dim_s), (_H + '>', dim_s), (_ROTOR, sty), (' ', ''), (tag, sty),
+            ('] ', dim_s), (_ROTOR, sty), (' ', ''), (tag, sty),
         ]
     return segs, dim_s
 
@@ -244,7 +253,7 @@ def _manifold_rows(bus_map: dict[int, tuple[list[tuple[str, str]], str]],
             glyph = ' '
         if entry is not None:
             segs, b_sty = entry
-            out.append(_pad_segs([(glyph, b_sty)] + segs, mid_w))
+            out.append(_arrow_pad([(glyph, b_sty)] + segs, mid_w, b_sty))
         elif glyph != ' ':
             out.append(_pad_segs([(glyph, spine_sty)], mid_w))
         else:
@@ -262,7 +271,7 @@ def _single_node_rows(plan: Plan, h_rows: int, mid: int, mid_w: int, wide: bool)
             _box_row([(' 0 MCU NODES'[:box_in], 'label')], box_in, 'frame.hud'),
             _box_bot(box_in, 'frame.hud'),
         ]
-        tail: list[tuple[str, str]] = []
+        wire_s, tail, gap = 'frame.hud', [], False
     else:
         tag, sty, dim_s = _node_runtime(plan, wide)
         title = ('MAIN 63100' if plan.name == 'helicopter'
@@ -274,11 +283,14 @@ def _single_node_rows(plan: Plan, h_rows: int, mid: int, mid_w: int, wide: bool)
             _box_row([(sub[:box_in], sty)], box_in, dim_s),
             _box_bot(box_in, dim_s),
         ]
-        tail = [(_H * 2 + '> ' if wide else _H + '>', dim_s), (_ROTOR, sty), ('  ' if wide else ' ', ''), (tag, sty)]
+        wire_s, gap = dim_s, True
+        tail = [(_H * 2 + ' ' if wide else _H + ' ', dim_s), (_ROTOR, sty), ('  ' if wide else ' ', ''), (tag, sty)]
     top = max(0, min(h_rows - 3, mid - 1))
     for i in range(3):
-        segs = box[i] + (tail if i == 1 else [])
-        out[top + i] = _pad_segs(segs, mid_w)
+        if i == 1:
+            out[top + i] = _arrow_pad(box[i] + tail, mid_w, wire_s, gap=gap)
+        else:
+            out[top + i] = _pad_segs(box[i], mid_w)
     return out
 
 
@@ -291,9 +303,9 @@ def _fanout_rows(plan: Plan, h_rows: int, mid: int, mid_w: int, wide: bool) -> l
         if h_rows >= 9:
             slots = ((2, 5, 8, 11, 14) if h_rows >= 17
                      else (1, 4, 7, 10, 13) if h_rows >= 15
-                     else (0, 3, 6, 9, 12) if h_rows >= 13
+                     else (1, 3, 6, 9, 11) if h_rows >= 13
                      else (1, 3, 5, 7, 9) if h_rows >= 11
-                     else (0, 2, 4, 6, 8))
+                     else (1, 2, 4, 6, 7))
             bus_map = {slots[i]: _humanoid_branch(b, ln if wide else sn, on_emu, wide, is_hw)
                        for i, (b, ln, sn) in enumerate(_HUMANOID_BUSES)}
         elif h_rows >= 5:
@@ -313,7 +325,7 @@ def _fanout_rows(plan: Plan, h_rows: int, mid: int, mid_w: int, wide: bool) -> l
         return _manifold_rows(bus_map, h_rows, mid, mid_w, dim)
     if plan.name == 'quad':
         slots = ((3, 6, 10, 13) if h_rows >= 17 else (2, 5, 9, 12) if h_rows >= 15 else (1, 4, 8, 11) if h_rows >= 13
-                 else (2, 4, 6, 8) if h_rows >= 11 else (1, 3, 5, 7) if h_rows >= 9 else (0, 2, 4, 6) if h_rows >= 7
+                 else (2, 4, 6, 8) if h_rows >= 11 else (1, 3, 5, 7) if h_rows >= 9 else (1, 2, 4, 5) if h_rows >= 7
                  else tuple(range((h_rows - 4) // 2, (h_rows - 4) // 2 + 4)))
         bus_map = {slots[i]: _craft_branch(bid, nm, plan, wide) for i, (bid, nm) in enumerate(_QUAD_NODES)}
         return _manifold_rows(bus_map, h_rows, mid, mid_w, dim)
@@ -400,17 +412,16 @@ def panel_fit(inner_h: int) -> int:
     return 0
 
 
-def _stage_dims(box_w: int, art_h: int = 9) -> tuple[bool, int, int, int, int, int, int]:
-    """`(wide, host_inner, stem_w, mid_w, right_gap, thumb_w, thumb_h)` scaled to `(box_w, art_h)`."""
-    wide = box_w >= 82
-    thumb_h = max(4, art_h - 1) if art_h >= 6 else max(4, art_h)
-    cap = max(12, thumb_h * 3 + 2)
+def _stage_dims(box_w: int, art_h: int = 9) -> tuple[bool, int, int, int, int, int]:
+    """`(wide, host_inner, stem_w, mid_w, thumb_w, inner_h)` scaled to `(box_w, art_h)`."""
+    wide = box_w >= 86
+    inner_h = max(2, art_h - 2)
+    cap = max(10, inner_h * 3 + 2)
     if wide:
-        gap = 4 if box_w >= 100 else (3 if box_w >= 92 else 2)
-        avail = max(20, box_w - 15 - 7 - 39 - gap)
-        tw = min(34, avail, cap)
-        return True, 13, 7, 39, gap, tw, thumb_h
-    return False, 11, 4, 27, 1, min(12, cap), thumb_h
+        avail = max(12, box_w - 15 - 7 - 43 - 2)
+        return True, 13, 7, 43, min(34, avail, cap), inner_h
+    avail = max(8, box_w - 13 - 4 - 29 - 2)
+    return False, 11, 4, 29, min(26, avail, cap), inner_h
 
 
 def warm_for(page_name: str, total: int, inner_w: int, inner_h: int) -> None:
@@ -419,8 +430,8 @@ def warm_for(page_name: str, total: int, inner_w: int, inner_h: int) -> None:
     if art_h <= 0:
         return
     box_w = min(max(24, int(inner_w)), 108)
-    _wide, _hi, _sw, _mw, _gap, thumb_w, thumb_h = _stage_dims(box_w, art_h)
-    menu_thumbs.warm_sync(menu_thumbs.kind_of(page_name, total), thumb_w, thumb_h)
+    _wide, _hi, _sw, _mw, thumb_w, box_in_h = _stage_dims(box_w, art_h)
+    menu_thumbs.warm_sync(menu_thumbs.kind_of(page_name, total), thumb_w, max(4, box_in_h))
 
 
 def compact_line(plan: Plan, width: int, now: float = 0.0) -> Text:
@@ -448,7 +459,7 @@ def diagram_lines(plan: Plan, width: int, now: float = 0.0, include_header: bool
         hdr.append(' ' + _H * tail, style='frame.hud')
         rows.append(hdr)
 
-    wide, host_inner, stem_w, mid_w, gap_w, thumb_w, thumb_h = _stage_dims(box_w, h_rows)
+    wide, host_inner, stem_w, mid_w, thumb_w, inner_h = _stage_dims(box_w, h_rows)
     tall_host = h_rows >= 5
     host_box = _host_node_box(plan, host_inner, tall_host)
     host_h = len(host_box)
@@ -460,11 +471,14 @@ def diagram_lines(plan: Plan, width: int, now: float = 0.0, include_header: bool
     fan_rows = _fanout_rows(plan, h_rows, mid_r, mid_w, wide)
 
     kind = menu_thumbs.kind_of(plan.name, plan.total)
-    thumb_rows = (menu_thumbs.frame(kind, thumb_w, thumb_h, now=now, request_warm=True)
+    thumb_rows = (menu_thumbs.frame(kind, thumb_w, max(4, inner_h), now=now, request_warm=True)
                   if allow_3d else None)
-    spin_rows = None if thumb_rows is not None else _loading_rows(thumb_w, thumb_h, now)
-    footer_lbl = _actuator_footer(plan) if h_rows >= 6 else ''
-    right_gap = ' ' * gap_w
+    if thumb_rows is not None and len(thumb_rows) > inner_h:
+        cut = (len(thumb_rows) - inner_h) // 2
+        thumb_rows = thumb_rows[cut:cut + inner_h]
+    spin_rows = _loading_rows(thumb_w, inner_h, now) if thumb_rows is None else ()
+    plant_top = _box_top(_actuator_footer(plan), thumb_w, 'frame.hud', 'name')
+    plant_bot = _box_bot(thumb_w, 'frame.hud')
 
     raw_rows: list[Text] = []
     for r in range(h_rows):
@@ -486,18 +500,20 @@ def diagram_lines(plan: Plan, width: int, now: float = 0.0, include_header: bool
             line.append(' ' * stem_w)
         for text, sty in fan_rows[r]:
             line.append(text, style=sty)
-        line.append(right_gap)
-        if thumb_rows is not None:
-            if r < thumb_h:
-                line.append_text(thumb_rows[r])
-            elif footer_lbl:
-                line.append(footer_lbl[:thumb_w].center(thumb_w), style='label')
-        elif spin_rows is not None:
-            if r < thumb_h:
-                for text, sty in spin_rows[r]:
+        if r == 0:
+            for text, sty in plant_top:
+                line.append(text, style=sty)
+        elif r == h_rows - 1:
+            for text, sty in plant_bot:
+                line.append(text, style=sty)
+        else:
+            line.append(_V, style='frame.hud')
+            if thumb_rows is not None:
+                line.append_text(thumb_rows[r - 1])
+            else:
+                for text, sty in spin_rows[r - 1]:
                     line.append(text, style=sty)
-            elif footer_lbl:
-                line.append(footer_lbl[:thumb_w].center(thumb_w), style='label')
+            line.append(_V, style='frame.hud')
         raw_rows.append(line)
 
     art_w = max((len(r.plain) for r in raw_rows), default=0)

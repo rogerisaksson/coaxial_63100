@@ -264,13 +264,15 @@ def test_the_signal_path_diagram_and_threadripper_full_emu(report):
     hw_txt = '\n'.join(r.plain for r in hw_rows)
     tr_all_emu = ('HOST NODE' in tr_txt and '5x ARM C-M7' in tr_txt
                   and all(b in tr_txt for b in ('LA', 'LL', 'RL', 'RA', 'AX'))
+                  and tr_txt.count('>\u2502') == 5
                   and ' SW' not in '\n'.join(r.plain for r in tr_rows[1:18]))
     desk_hybrid = ('HYBRID RS485' in desk_rows[0].plain and 'LA' in desk_rows[3].plain
                    and 'RENODE' in desk_rows[3].plain and 'SW' in desk_rows[6].plain
                    and any(s.style == 'node.emu' for s in desk_rows[3].spans)
                    and any(s.style == 'node.sim' for s in desk_rows[6].spans))
-    quad_ok = ('4x ARM C-M7' in quad_txt and all(n in quad_txt for n in ('FL', 'FR', 'RR', 'RL')))
-    hw_ok = ('USB-RS485' in hw_txt and 'HW' in hw_txt
+    quad_ok = ('4x ARM C-M7' in quad_txt and quad_txt.count('>\u2502') == 4
+               and all(n in quad_txt for n in ('FL', 'FR', 'RR', 'RL')))
+    hw_ok = ('USB-RS485' in hw_txt and 'HW' in hw_txt and '>\u2502' in hw_txt
              and any(s.style == 'node.nat' for r in hw_rows for s in r.spans))
     panel = menu._topology_panel(hum_tr, 'HUMANOID', 108, 25, 0.0)
     panel_ok = (panel.title is not None and 'NODE TOPOLOGY' in str(panel.title)
@@ -381,8 +383,15 @@ def test_l_tier_parity_across_nat_sim_and_standin(report):
                 and any(s.style == 'chip.sim' for s in bz_sim.spans)
                 and any(s.style == 'chip.stand' for s in bz_stand.spans)
                 and 'STAND-IN' in sub_stand.plain)
+    from terminal import compiling, menu
+    compiling.note('board', 'X')
+    try:
+        comp_rows, _cp, _cn = menu._roster_rows(0, 'emulator://', now=0.0)
+    finally:
+        compiling.done('board')
+    comp_ok = menu_nodes.METER_ONE in comp_rows[1].plain.split('COMPILING')[0]
     report.check('L -> NAT keeps cobalt HW across masthead, rows, bezels, and all nodes; SIM/STAND-IN stay unified',
-                 nat_ok and bezel_ok, (nat_ok, bezel_ok))
+                 nat_ok and bezel_ok and comp_ok, (nat_ok, bezel_ok, comp_ok))
 
 
 ROSTER = (test_the_tier_is_kept_and_stepped, test_the_band_lights_the_tier,
