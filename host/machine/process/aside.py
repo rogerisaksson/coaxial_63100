@@ -10,6 +10,7 @@ camera's map and its vision run so (`machine.way.planner`, `machine.eyes.camera`
     aside.close()
     serve(answer, ready)                            # the module's own loop: `ready` said first where given
 """
+import atexit
 import os
 import pickle
 import subprocess
@@ -24,6 +25,53 @@ HOST = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)
 #: No answer said before the first ask (`serve`), and EOF reap grace (s).
 SILENT = object()
 _REAP_EOF_WAIT_S = 0.2
+_SHARED_LOCK = threading.Lock()
+_LIVE: set[int] = set()
+_CLAIMED: list = [0, None]
+
+
+def _shared_env(owner):
+    """Claim one shared physical core on first live sibling `Aside` and return an env carrying `placed.ASIDE`."""
+    with _SHARED_LOCK:
+        _LIVE.add(id(owner))
+        try:
+            inherited = int(os.environ.get(placed.ASIDE, '0'), 16)
+        except ValueError:
+            inherited = 0
+        if inherited:
+            return None
+        if _CLAIMED[1] is None:
+            mask, held = placed.claim()
+            if mask and held is not None:
+                _CLAIMED[0], _CLAIMED[1] = mask, held
+        if _CLAIMED[0]:
+            return dict(os.environ, **{placed.ASIDE: '%x' % _CLAIMED[0]})
+    return None
+
+
+def _release_shared(owner):
+    """Release `owner` from live sibling `Aside` processes and free the shared core when none remain."""
+    held = None
+    with _SHARED_LOCK:
+        if owner is not None:
+            _LIVE.discard(id(owner))
+        if (owner is None or not _LIVE) and _CLAIMED[1] is not None:
+            held = _CLAIMED[1]
+            _CLAIMED[0], _CLAIMED[1] = 0, None
+    if held is not None:
+        placed.free(held)
+
+
+atexit.register(_release_shared, None)
+
+
+def _place_aside():
+    """Place a sibling `Aside` process onto `placed.ASIDE` when set; return `(held, alone)`."""
+    try:
+        shared = int(os.environ.get(placed.ASIDE, '0'), 16)
+    except ValueError:
+        shared = 0
+    return placed.placed(aside=True), not shared
 
 
 class Aside:
@@ -37,8 +85,13 @@ class Aside:
 
     def _spawn_unlocked(self):
         if self.process is None:
-            p = subprocess.Popen([sys.executable, '-m', self.module], stdin=subprocess.PIPE,
-                                 stdout=subprocess.PIPE, cwd=HOST)
+            env = _shared_env(self)
+            try:
+                p = subprocess.Popen([sys.executable, '-m', self.module], stdin=subprocess.PIPE,
+                                     stdout=subprocess.PIPE, cwd=HOST, env=env)
+            except BaseException:
+                _release_shared(self)
+                raise
             assert p.stdin is not None and p.stdout is not None
             self.process, self.into, self.out, self._listening = p, p.stdin, p.stdout, False
 
@@ -136,6 +189,8 @@ class Aside:
                 process.wait(timeout=2.0)
             except subprocess.TimeoutExpired:
                 pass
+        finally:
+            _release_shared(self)
 
     def close(self, wait=1.0):
         """The process ended: None sent, stdin closed, `wait` s to exit, then killed and reaped."""
@@ -213,13 +268,14 @@ def serve(answer, ready=SILENT, spin=0.0):
     stderr: its stdout is its answers'. Placed a core apart from the robot's others (`placed`). Up to `spin` s
     after each answer its core kept awake, polling for the next ask (`_spun`): blocked on its pipe that long the core
     slept, and the robot's vision apart took a seated look in 980 us where its own process took 410."""
-    placed.placed()
+    _held, alone = _place_aside()
+    spin_s = spin * float(alone)
     out, inp, sys.stdout = sys.stdout.buffer, sys.stdin.buffer, sys.stderr
     if ready is not SILENT and not _said(out, ready):
         return
     while True:
         try:
-            _spun(inp, spin)
+            _spun(inp, spin_s)
             ask = pickle.load(inp)
         except (EOFError, OSError, pickle.UnpicklingError):
             return

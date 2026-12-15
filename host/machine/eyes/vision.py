@@ -14,7 +14,7 @@ here no more (`Kept`).
 import math
 
 from machine import libm
-from machine.process import aside, placed
+from machine.process import aside
 from machine.senses import inekf
 from machine.eyes import gaze, registry
 from machine.law import composer
@@ -278,7 +278,6 @@ def main():
     passed into it, its boxes kept and restacked where they changed (`registry.seen`), said; its C warmed first
     (`registry.warm`), its ready said then (`Apart.ready`); awake between looks (AWAKE)."""
     import numpy as np
-    alone = placed.placed(cache=True)
     kept: dict = {'looks': []}
     registry.warm()
 
@@ -313,7 +312,7 @@ def main():
         return (ROWS, rows.tolist(), boxes[1][rows], boxes[2][rows], boxes[3][rows], [boxes[5][k] for k in rows],
                 [boxes[6][k] for k in rows], [boxes[7][k] for k in rows])
     from machine.law import schema
-    aside.serve(answered, ready=True, spin=AWAKE * schema.REFRESH_S * float(alone))
+    aside.serve(answered, ready=True, spin=AWAKE * schema.REFRESH_S)
 
 
 if __name__ == '__main__':

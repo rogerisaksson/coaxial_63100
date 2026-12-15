@@ -298,7 +298,7 @@ def test_the_signal_path_diagram_and_threadripper_full_emu(report):
         body_cache = next(c for c in caches if (c & own) == body_mask)
         rest = placed.left(caches, own, lambda g: g == body_cache)
         claimed: set[int] = set()
-        for _ in range(2):  # terminal UI core + Ahead render core
+        for _ in range(3):  # terminal UI core + Ahead render core + shared Aside helper core
             m = placed.core(found, caches, rest, lambda mask: mask not in claimed)
             if m:
                 claimed.add(m)
@@ -312,6 +312,30 @@ def test_the_signal_path_diagram_and_threadripper_full_emu(report):
         tr_full.append((free, len(boards.granted(free))))
     report.check('32-core Threadripper (4x8 CCD and 8x4 CCX) holds >=21 free cores with body+UI+Ahead -> full 5/5 EMU',
                  all(free >= 20 and buses == 5 for free, buses in tr_full), str(tr_full))
+    import subprocess
+    import sys as _sys
+    from machine.process import aside
+    s_a, s_b = object(), object()
+    env_a, env_b = aside._shared_env(s_a), aside._shared_env(s_b)
+    shared = int((env_a or {}).get(placed.ASIDE, '0'), 16)
+    try:
+        with subprocess.Popen(
+            [_sys.executable, '-X', 'utf8', '-c',
+             'import sys; from machine.process import aside, placed; ok, alone = aside._place_aside(); '
+             'print("%d %d %x" % (ok, alone, placed.now()), flush=True); sys.stdin.read()'],
+            stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True,
+            env=dict(os.environ, PYTHONPATH=os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
+                     **{placed.ASIDE: '%x' % shared}) if shared else None) as child_s:
+            said_s = child_s.stdout.readline() if child_s.stdout is not None else ''
+            child_s.communicate('')
+    finally:
+        aside._release_shared(s_a)
+        aside._release_shared(s_b)
+    ok_s, alone_s, now_s = ([int(x, 16 if i == 2 else 10) for i, x in enumerate(said_s.split())] + [0, 0, 0])[:3]
+    report.check('sibling Aside helpers share one claimed helper core and release cleanly',
+                 not shared or (env_a == env_b and aside._CLAIMED[1] is None and not placed._taken(shared, 'core')
+                                and ok_s and not alone_s and (now_s & shared == now_s) and now_s != 0),
+                 'shared %x aside (%s %s %x) claimed %s' % (shared, ok_s, alone_s, now_s, aside._CLAIMED[1]))
 
 
 def test_l_tier_parity_across_nat_sim_and_standin(report):

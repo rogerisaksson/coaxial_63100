@@ -23,7 +23,7 @@ import queue
 import threading
 
 from machine import libm_bound
-from machine.process import aside, placed
+from machine.process import aside
 from machine.eyes import sight
 from machine.errors import MachineError
 
@@ -72,9 +72,7 @@ def main():
     least bit off, the same scene; none without it -, so one drawn here moved the robot's door errand's end. The
     robot's card's start moves no frame and no match - the same to the bit over 40 frames - but its second look is its
     own 0.5 s sooner, and by the wall's time, as by its loop's pace, its eyes' frames tell its errands' ends."""
-    # on a cache group of the robot's eyes' own, its map and frames laid and warm there (`placed`): moved
-    # among every core but its loop's its thread crossed caches 16 times in 40 looks, each look 4.5 % slower
-    placed.placed(cache=True)
+    # placed on the shared `Aside` helper core (`aside.serve`), off active loop caches and Renode buses
     keep, kept = sight.Keep(), {}
 
     def took(ask):

@@ -18,8 +18,9 @@ robot's own (`machine.process.aside`), as its camera's map is.
     planner.close()
 """
 import queue
+from typing import Any
 
-from machine.process import aside, placed
+from machine.process import aside
 from machine.way import obstacles
 from machine.errors import MachineError
 
@@ -32,7 +33,7 @@ LATENCY_S, WATCH_S = _APART['watch-latency-s'], _APART['watch-period-s']
 SAME, ROWS = 'its things as last asked', 'its things as last asked but these rows'
 
 
-def answered(ask):
+def answered(ask: dict[str, Any]):
     """An ask's answer: a dock's {laid, stops, curve, held}, `laid` (`dock.docked`) None alone where no
     face fits the robot - a peek's at its standoff told here (`peek.standoff`); a plan's {stops, curve, held}; a
     watch's that where its way left is barred, else {}."""
@@ -73,9 +74,7 @@ def answered(ask):
 
 def main():
     """The robot's planner apart: each ask answered (`aside.serve`), its things those of the ask before
-    where it tells them SAME (`Planner.ask`). On a cache group of its own (`placed`): the robot's page's peeker in
-    it planned docks 0.83 of a core over six caches, the robot's vision's among them."""
-    placed.placed(cache=True)
+    where it tells them SAME (`Planner.ask`)."""
     from machine.way import dock, route  # noqa: F401 - warm before the first ask
     kept: dict = {}
 

@@ -43,6 +43,7 @@ _IDLE_CLASS, _BELOW_CLASS, _ABOVE_CLASS, _THREAD_ABOVE_NORMAL = 0x0040, 0x4000, 
 GIVEN = 'COAXIAL_GIVEN'
 #: Set (not '0'), processes are left where the system schedules them, none bound: a run's `--float`.
 FLOAT = 'COAXIAL_FLOAT'
+ASIDE = 'COAXIAL_ASIDE'  #: shared `Aside` helper core mask
 #: Windows' rights on another process enough to set its processors and read them back.
 _SET_INFORMATION, _QUERY_LIMITED = 0x0200, 0x1000
 #: The loop's cache group once taken: what holds it while this process lives, its own processors.
@@ -427,7 +428,7 @@ def interactive() -> bool:
     return raised(ui=True)
 
 
-def placed(loop=False, host=None, cache=False, ui=False):
+def placed(loop=False, host=None, cache=False, ui=False, aside=False):
     """Place this process on its host's topology (`loop` for a real-time loop's LLC group, `cache` for camera/vision,
     `ui` for a terminal UX whose Windows render thread takes a dedicated core while child/loader threads span `rest`)."""
     if host is None:
@@ -443,6 +444,13 @@ def placed(loop=False, host=None, cache=False, ui=False):
     if os.environ.get(FLOAT, '0') != '0':
         return False
     own, fast = apart(found)
+    if aside:
+        try:
+            shared = int(os.environ.get(ASIDE, '0'), 16)
+        except ValueError:
+            shared = 0
+        if shared:
+            return _bound((shared & own) or (shared & -shared), 0)
     if (loop or cache) and len(_MINE) < 2:
         mine = chosen(caches, own, lambda group: _group(group, found), fast)
         if mine:
