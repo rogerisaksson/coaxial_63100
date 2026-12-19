@@ -211,7 +211,7 @@ def check_aerobat_speed_bank(report):
 
 
 def check_rotary_overshoot_and_speed(report):
-    """Quad, helicopter and ornithopter exit turns, brake from 10 m/s, and reverse +8/-8 m/s
+    """Quad, helicopter and ornithopter exit turns, stop a turn in the hover, brake from 10 m/s, and reverse +8/-8 m/s
     without overshoot or slowing their 0->8 m/s rise."""
     from machine.aircraft import aerobatics, aerokin, helicopter, ornithopter
     from tools.sim import streams
@@ -240,7 +240,7 @@ def check_rotary_overshoot_and_speed(report):
         sky.step(ans.speeds + ans.controls, dt)
         return st
 
-    te_over, snap_m, rev_over, t90_s = {}, {}, {}, {}
+    te_over, snap_m, rev_over, t90_s, nose_over = {}, {}, {}, {}, {}
     for kind in ('quad', 'heli', 'orni'):
         sky, core, law, pm, dt = hover_start(kind)
         base = dict(aerobatics.HOVER, height=2.5, pace=4.0, speed=8.0, home=0.0, lean=20.0)
@@ -279,6 +279,14 @@ def check_rotary_overshoot_and_speed(report):
         rev_over[kind] = max(max(vf) - 8.0, -8.0 - min(vr))
         t90_s[kind] = next((i * dt for i, v in enumerate(vf) if v >= 7.2), 9.9)
 
+        sky, core, law, pm, dt = hover_start(kind)
+        ns = []
+        for i in range(int(3.0 / dt)):
+            row = dict(aerobatics.HOVER, height=2.5, pace=4.0, home=0.0, lean=20.0, turn=90.0 if i * dt < 0.5 else 0.0)
+            st = tick(kind, sky, core, law, row, dt, pm)
+            ns.append(math.degrees(math.atan2(float(st['turn'][0][2]), float(st['turn'][2][2]))))
+        nose_over[kind] = max(ns) - ns[-1]
+
     report.check('quad, helicopter and ornithopter exit turns, brake and reverse with minimal overshoot and full speed',
                  max(te_over.values()) < 2.0 and max(snap_m.values()) < 0.15
                  and max(rev_over.values()) < 0.15 and max(t90_s.values()) <= 0.62,
@@ -287,6 +295,8 @@ def check_rotary_overshoot_and_speed(report):
                      {k: round(v, 3) for k, v in snap_m.items()},
                      {k: round(v, 2) for k, v in rev_over.items()},
                      {k: round(v, 3) for k, v in t90_s.items()}))
+    report.check("a turn of 45 degrees asked of the quad's hover at 90 deg/s: its nose under 2 degrees past where it ends",
+                 nose_over['quad'] < 2.0, 'past its end %s deg' % {k: round(v, 2) for k, v in nose_over.items()})
 
 
 def check_aerobat_gusty_landings(report):

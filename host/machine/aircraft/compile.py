@@ -209,6 +209,7 @@ def _runtime_configs(env, crafts, mat, lib, inv, ar, aero_blk, pull_cfg, quad_im
     force_a = float(round(_d.AEROKIN_FORCE_A_SHARE * kp_q, -2))
     force_k = float(round(math.sqrt(0.5 * force_a)))
     nose_k = round(yaw_d_q / float(ctl['cascade_factor']), 1)
+    turn_a = round(_d.AEROKIN_FORCE_A_SHARE * yaw_d_q * yaw_d_q * math.radians(float(ctl['excursion_deg'])), 1)
     a_span, a_chord, _a_area, _a_arm = polars.aerobat_geometry(ae)
     ar_wing = a_span / a_chord
     m_ae, orb_v = float(ae['mass_kg']), float(ar['orbit_m_s'])
@@ -241,7 +242,7 @@ def _runtime_configs(env, crafts, mat, lib, inv, ar, aero_blk, pull_cfg, quad_im
         'pack': {'cells': n_s, 'ah': fp_ah, 'ohm': fp_ohm,
                  'reserve': float(fp['reserve']), 'cell_v': tuple((float(a), float(b)) for a, b in fp['cell_v'])},
         'pull': pull_cfg,
-        'aerokin': {'nose_k': nose_k, 'pace_s': _d.AEROKIN_PACE_S, 'home_k': round(orb_v / float(ar['orbit_r_m']), 2),
+        'aerokin': {'nose_k': nose_k, 'turn_a': turn_a, 'pace_s': _d.AEROKIN_PACE_S, 'home_k': round(orb_v / float(ar['orbit_r_m']), 2),
                     'headroom': round(2.0 * vf - 1.0, 2), 'max_tilt_rad': math.pi / 3.0, 'keep': _d.AEROKIN_KEEP,
                     'force_w': float(round(_d.AEROKIN_FORCE_W_X * force_k)), 'force_a': force_a, 'force_k': force_k,
                     'force_share': FORCE_SHARE, **solved.horizontal_lqr(kp_q, ctl), **_d.QUAD_CORE},
