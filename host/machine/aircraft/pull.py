@@ -196,6 +196,13 @@ def slew(amps=I_WEP, w=math.inf, rotor=ROTOR, i_max=I_MAX, w_slew=W_SLEW_RAD_S, 
     return least + frac * (base - least)
 
 
+def caught(w, rotor=ROTOR, least=0.0):
+    """The stepper start's current for a rotor still turning `w` rad/s, A: twice what its vector's well, 2 kt I a
+    pole pair, takes to catch its turning, J w^2 / 2 - `least` at the least, the flight's clamp at the most. Cut,
+    21 pole pairs coasting 13 rad/s under a 20 inch propeller slipped 15 A's vector and tripped the board."""
+    return min(I_MAX, max(least, 2.0 * rotor.pairs * rotor.j * w * w / (4.0 * rotor.kt)))
+
+
 def thrust(w, along=0.0):
     """The rotors' thrust at `w` each, N, the air `along` their discs' axis taking its share
     (`quad.inflow`)."""

@@ -156,7 +156,7 @@ def start_step(rotors, sky, flight, dt, craft=None):
             loop.off()
             loop.drop()
             drive.model.configure(b=rm.b, load=0.0, vdc=cells['volts'])
-            drive.write(id_ref=qflight.START_A, iq_ref=0.0, theta=drive.state()['theta_hat'],
+            drive.write(id_ref=pull.caught(r['w'], rm, qflight.START_A), iq_ref=0.0, theta=drive.state()['theta_hat'],
                         omega_target=idle, accel=idle / (0.75 * ramp_s))
             drive.hold()
             st = 0.0
