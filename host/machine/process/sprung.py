@@ -15,7 +15,7 @@ from machine.senses import edge, estimate, field, grip, inekf, momentum, observe
 from machine.moves import leap
 from machine.texts import ortho
 from machine.law import se2, supervisor
-from machine.law.se2 import WEP_S, _dropped, doing, said
+from machine.law.se2 import WEP_S, dropped, doing, said
 from machine.process import bank, joints, page
 from machine.process.sensed import sensed
 from machine.world import steps
@@ -26,7 +26,7 @@ LEAK_S, STANDING_KP, WEP_HOLD_S, WEP_FILL = se2.LEAK_S, se2.STANDING_KP, se2.WEP
 #: robot's head as its invariant EKF places it LOOK_S apart into the robot's map apart), told a look
 #: later, what its frustum shows.
 KNEE_SOFT, KNEE_NM, STUNT_MODES, STUNT_PHASES = se2.KNEE_SOFT, se2.KNEE_NM, se2.STUNT_MODES, se2.STUNT_PHASES
-_FWD_GAITS, _BACK_GAITS = se2._FWD_GAITS, se2._BACK_GAITS
+FWD_GAITS, BACK_GAITS = se2.FWD_GAITS, se2.BACK_GAITS
 
 _sprung_bus, _W = peripherals.bus(), peripherals.world()
 _SP, AMBIENT_C, LOCKSTEP_S = _W['sprung'], float(_W['ambient_c']), float(_sprung_bus['lockstep_s'])
@@ -54,17 +54,17 @@ BRAKE = (('(stream_inject (sequence_id 200) (blend_duration %dms) (latent_target
           ' (phase_offset mode_lateral_shift mode_sagittal_drive 108deg)'
           ' (phase_offset mode_pelvis_list mode_sagittal_drive 108deg))'
           ' (task_constraints (maintain_zmp (polygon dynamic_footprint))))')
-         % (round(1e3 * se2.BRAKE_S), se2._K_WALK, round(_SP['brake_d_axial_x'] * se2._D_WALK, -1), se2._K_WALK, se2._D_WALK,
-            round(_SP['brake_d_sag_x'] * se2._D_WALK, -1), se2._K_ROCK, se2._D_ROCK))
+         % (round(1e3 * se2.BRAKE_S), se2.K_WALK, round(_SP['brake_d_axial_x'] * se2.D_WALK, -1), se2.K_WALK, se2.D_WALK,
+            round(_SP['brake_d_sag_x'] * se2.D_WALK, -1), se2.K_ROCK, se2.D_ROCK))
 _TOUCH = (('(stream_inject (sequence_id 200) (blend_duration %dms) (latent_targets (mode_axial_compression 0.0)'
            ' (mode_lateral_shift 0.0) (mode_limb_lift 0.0) (mode_pelvis_list 0.0)) (impedance'
            ' (stiffness mode_axial_compression %g) (damping mode_axial_compression %g)'
            ' (stiffness mode_lateral_shift %g) (damping mode_lateral_shift %g)'
            ' (stiffness mode_pelvis_list %g) (damping mode_pelvis_list %g))'
            ' (cpg_config (enable false)) (task_constraints (maintain_zmp (polygon support_polygon))))')
-          % (round(1e3 * se2.STAND_S), 2.0 * se2._K_WALK, round(_SP['brake_d_axial_x'] * se2._D_WALK, -1), 2.0 * se2._K_WALK,
-             se2._D_WALK, 0.5 * se2._K_WALK, 0.5 * se2._D_WALK))
-_BRAKE_WIRE, _BRAKE_BACK_WIRE, _TOUCH_WIRE = ortho.compiled(BRAKE)[0][''], ortho.compiled(BRAKE.replace('108deg', '-108deg'))[0][''], ortho.compiled(_TOUCH)[0]['']
+          % (round(1e3 * se2.STAND_S), 2.0 * se2.K_WALK, round(_SP['brake_d_axial_x'] * se2.D_WALK, -1), 2.0 * se2.K_WALK,
+             se2.D_WALK, 0.5 * se2.K_WALK, 0.5 * se2.D_WALK))
+BRAKE_WIRE, BRAKE_BACK_WIRE, TOUCH_WIRE = ortho.compiled(BRAKE)[0][''], ortho.compiled(BRAKE.replace('108deg', '-108deg'))[0][''], ortho.compiled(_TOUCH)[0]['']
 SERVO_SHARE = _SP['servo_share']
 INNER, ESO_WO, SOLVER = 'eso', _sprung_bus['eso_wo'], 'wrench'
 LEG_KINDS = ('hip_yaw', 'hip_roll', 'hip', 'knee', 'ankle', 'ankle_roll')
@@ -262,7 +262,7 @@ def laid(every=1, inner=None, solver=None, texts=None, suite=None, gym=None,
          'q_lo': rng[:, 0].copy(), 'q_hi': rng[:, 1].copy(),
          't': float(world.data.time), 'n': 0, 'every': every, 's': s, 'loads': [hw, hw], 'ask': {}, 'got': {}, 'wo': ESO_WO * (inner == 'eso'),
          'eso': np.array([q0, np.zeros(len(q0)), np.zeros(len(q0))]), 'jeff': np.diag(s['M'])[body.act].copy(), 'surety': 1.0,
-         '_brake_wire': _BRAKE_WIRE, '_stand_entry': next(filter(lambda e: e[0] == 'stand', gym), None),
+         '_brake_wire': BRAKE_WIRE, '_stand_entry': next(filter(lambda e: e[0] == 'stand', gym), None),
          'gym': gym, 'texts': texts, 'suite': suite,
          'heading': float(fr[modal.HEADING]), 'twist': (0.0, 0.0, 0.0), 'asked': (0.0, 0.0, 0.0), 'governed': (0.0, 0.0, 0.0),
          'heat': heat.Heat.for_joints(JOINTS), 'temp': np.full(len(JOINTS), AMBIENT_C), 'scenario': 'flat',
@@ -287,7 +287,7 @@ def laid(every=1, inner=None, solver=None, texts=None, suite=None, gym=None,
 
 def walked(g):
     by = {e[0]: e for e in g['gym']}
-    _dropped(g)
+    dropped(g)
     for label, at in WALK:
         said(g, *by[label], at=g['t'] + at)
 
@@ -358,7 +358,7 @@ def relaid(g, where=(0.0, 0.0), yaw=0.0):
     supervisor.reset(g['bus'])
     for idx in filter(lambda i: i is not None, (g.get('waist_idx'), g.get('head_idx'))):
         g['posture'][idx] = 0.0
-    _dropped(g)
+    dropped(g)
     g['labels'] = []
     g.pop('_post_stunt', None)
     g.pop('chained', None)
@@ -405,7 +405,7 @@ def _step_temp(g, world, dt_ev):
     g['temp'] = g['heat'].step_joints(world.data.ctrl, world.data.qvel[world.vadr], dt_ev)
 
 
-def _law_pass(g, dt, world, y, ev, motion, schema, felt, step, _both, _kept):
+def law_pass(g, dt, world, y, ev, motion, schema, felt, step, _both, _kept):
     felt(dt)
     edge.contacted(world, y)
     (_noop, _do_look)[g['t'] - g.get('things_at', -math.inf) >= schema.REFRESH_S](g)
@@ -429,7 +429,7 @@ def _idle_pass(_g, _dt, world, _y, _ev, _motion, _schema, _felt, _step, both, ke
     return both
 
 
-_PASS_PHASE = (_law_pass, _idle_pass)
+_PASS_PHASE = (law_pass, _idle_pass)
 
 
 def passed(g, dt=LOCKSTEP_S):
@@ -456,7 +456,7 @@ def passed(g, dt=LOCKSTEP_S):
         steps.behind(world)
 
 
-def _heard(g, gym, command):
+def heard(g, gym, command):
     from machine.process import worker
     return worker.heard(g, gym, command)
 

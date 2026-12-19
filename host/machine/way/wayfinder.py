@@ -111,7 +111,7 @@ def _schema():
     return schema, vision
 
 
-def _side_sign(boxes, at, along, floor):
+def side_sign(boxes, at, along, floor):
     """Sign (`+1` left obstacle closer, `-1` right obstacle closer) turning the nearer shoulder backward."""
     import numpy as np
     centre, half, R = boxes['centre'], boxes['half'], boxes['R']
@@ -139,7 +139,7 @@ def _side_sign(boxes, at, along, floor):
 
 
 @functools.cache
-def _poise_mods():
+def poise_mods():
     """Modules and upper-body skin indices read by `poised`, imported once on first errand pass."""
     from machine.law import latent, modal, se2
     from machine.senses import edge, touch
@@ -220,7 +220,7 @@ def gauged(g, s):
         return 0.0
     sh, ch = libm.sin(g['heading']), libm.cos(g['heading'])
     reach = max(0.0, spd) * AHEAD_S
-    return mag * _side_sign(boxes, (at[0] + reach * sh, at[1] + reach * ch), (sh, ch), floor)
+    return mag * side_sign(boxes, (at[0] + reach * sh, at[1] + reach * ch), (sh, ch), floor)
 
 
 @composer.capability(lambda g, _s, _dt: g.get('_errand') is not None, lambda _g, _s, _dt: (0.0, 0.0, 0.0, 0.0, 0.0))
@@ -231,7 +231,7 @@ def poised(g, s, dt):
     if er is None:
         g.pop('_way_poise', None)
         return 0.0, 0.0, 0.0, 0.0, 0.0
-    edge, latent, modal, se2, upper = _poise_mods()
+    edge, latent, modal, se2, upper = poise_mods()
     st_p = g.get('_way_poise')
     if st_p is None or len(st_p) < 6:
         st_p = g['_way_poise'] = (list(st_p) + [0.0] * 6)[:6] if st_p else [0.0, 0.0, 0.0, 0.0, 0.0, 0.0]
@@ -281,7 +281,7 @@ def ducked(g, s, dt):
     if er is None:
         g.pop('_way_duck', None)
         return 0.0, 0.0
-    _edge, _latent, modal, _se2, _upper = _poise_mods()
+    _edge, _latent, modal, _se2, _upper = poise_mods()
     st_d = g.get('_way_duck')
     if st_d is None:
         st_d = g['_way_duck'] = [0.0, 0.0]

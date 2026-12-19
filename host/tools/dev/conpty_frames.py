@@ -53,9 +53,9 @@ def vscode_conpty():
 def captured(page, frames, size, conpty):
     """`page` run `frames` frames in a pseudoconsole of `size` (the system's, or `conpty`'s): ([(its write's start,
     end, bytes)], [(when a chunk arrived, its bytes)]), both on time.perf_counter."""
-    k, create, close = con._kernel(conpty)
+    k, create, close = con.kernel(conpty)
     in_read, in_write, out_read, out_write = (wintypes.HANDLE() for _ in range(4))
-    console, started = ctypes.c_void_p(), con._ProcessInfo()
+    console, started = ctypes.c_void_p(), con.ProcessInfo()
     attributes, attr_init, drainer, chunks = None, False, None, []
     folder = tempfile.mkdtemp(prefix='conpty_frames_')
     trace = os.path.join(folder, 'writes.txt')
@@ -63,7 +63,7 @@ def captured(page, frames, size, conpty):
         for read, write in ((in_read, in_write), (out_read, out_write)):
             if not k.CreatePipe(ctypes.byref(read), ctypes.byref(write), None, 0):
                 raise OSError('CreatePipe failed')
-        if create(con._Coord(*size), in_read, out_write, 0, ctypes.byref(console)):
+        if create(con.Coord(*size), in_read, out_write, 0, ctypes.byref(console)):
             raise OSError('CreatePseudoConsole failed')
         k.CloseHandle(in_read)
         in_read = wintypes.HANDLE()
@@ -76,7 +76,7 @@ def captured(page, frames, size, conpty):
             raise OSError('InitializeProcThreadAttributeList failed')
         attr_init = True
         k.UpdateProcThreadAttribute(attributes, 0, 0x00020016, console, ctypes.sizeof(ctypes.c_void_p), None, None)
-        info = con._StartupInfoEx()
+        info = con.StartupInfoEx()
         info.StartupInfo.cb, info.lpAttributeList = ctypes.sizeof(info), ctypes.addressof(attributes)
         info.StartupInfo.dwFlags = 0x00000100        # the pseudoconsole's handles, not this process's (conpty_input)
 

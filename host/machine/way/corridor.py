@@ -11,7 +11,7 @@ import math
 from machine import libm
 from machine.eyes import sight, voxels
 from machine.law import modal, se2, stride
-from machine.way.route_curves import CORNER_SPEED, TURN, _aim, _cell, _line
+from machine.way.route_curves import CORNER_SPEED, TURN, _aim, _cell, line
 
 #: Narrowing docking-funnel reach (m), funnel half-angle slope, minimum aim lever (m), and racing horizons (m).
 FUNNEL_M, _FUNNEL_TAN, _MIN_AIM_M = se2.WALK_SPEED / se2.YAW_RATE, 0.50, 0.36
@@ -30,7 +30,7 @@ _GLIDE_YAW_RAD, _GLIDE_GAIN, _GLIDE_MIN_M, _GLIDE_MAX_M, _GLIDE_CAP_SHARE = 0.45
 _TRACK_HOLD_U_M, _TRACK_STOP_PAD_M, _TRACK_YAW_RAD = 0.10, 0.10, 0.36
 _FLOW_PAR_MIN_M, _FLOW_STAGE_LEAD_M, _FLOW_VPERP_MAX, _FLOW_YAW_RAD = 0.40, 0.25, 0.22, 0.26
 #: The robot's arc as it walks: its yaw rate, rad/s, and the lag it comes with, s (`arc_clear`).
-_ARC_RAD_S, _ARC_LAG_S = 0.44, 0.6
+_ARC_RAD_S, ARC_LAG_S = 0.44, 0.6
 
 
 @functools.lru_cache(maxsize=4)
@@ -83,7 +83,7 @@ def clear_line(clear_m, a, b, min_clear: float, allow_lead: bool = False, allow_
     if clear_m is None:
         return False
     nx, nz = clear_m.shape
-    pts = _line(a, b)
+    pts = line(a, b)
     hi = len(pts) - 1 if allow_end else len(pts)
     seen_ok = False
     for k in range(hi):
@@ -108,8 +108,8 @@ def arc_clear(clear_m, at, yaw: float, err: float, speed: float) -> bool:
     if clear_m is None:
         return False
     x, z, turn, dt = float(at[0]), float(at[1]), math.copysign(_ARC_RAD_S, err), 1.0 / 6.0
-    for k in range(int((_ARC_LAG_S + abs(err) / _ARC_RAD_S) / dt) + 1):
-        yaw += turn * dt * float(k * dt >= _ARC_LAG_S)
+    for k in range(int((ARC_LAG_S + abs(err) / _ARC_RAD_S) / dt) + 1):
+        yaw += turn * dt * float(k * dt >= ARC_LAG_S)
         x, z = x + speed * dt * libm.sin(yaw), z + speed * dt * libm.cos(yaw)
         if clear_at(clear_m, x, z) < _PAD_CELLS * voxels.CELL_M:
             return False
@@ -187,7 +187,7 @@ def funnel_aim(at, s_par: float, s_perp: float, er, held, stop):
 def ahead(curve, k: int, at, held=(), er=None, final_leg: bool = False, s_par: float = 0.0, s_perp: float = 0.0):
     """`(k, (ax, az), along, there, pace, bend, slack)` receding-horizon racing sightline inside the fuzzy corridor."""
     from machine.way import route
-    x, z, s, pace, bend = route._columns(curve)
+    x, z, s, pace, bend = route.columns(curve)
     n = len(s)
     hi = bisect.bisect_right(s, s[k] + max(route.AIM_M, 1.5 * route.ARC_M))
     ax_r, az_r = float(at[0]), float(at[1])
@@ -302,7 +302,7 @@ def trail(at, er):
     return ([(gx, gz)] + [tuple(p) for p in way]) if way else []
 
 
-def _glide_vy(e, pyaw: float, err_yaw: float, s_perp: float, gap: float, final_leg: bool, stride_m: float) -> float:
+def glide_vy(e, pyaw: float, err_yaw: float, s_perp: float, gap: float, final_leg: bool, stride_m: float) -> float:
     """Holonomic lateral vernier `vy` (m/s) sliding onto the dock line when arrival heading is already aligned."""
     if not (final_leg and not e['through']) or abs(err_yaw) > _GLIDE_YAW_RAD or not (stride_m < gap <= 1.5 * se2.STOP_M):
         return 0.0
@@ -422,6 +422,6 @@ def step_walk(g, e, ctx, phase: str, gx: float, gz: float, pyaw: float, s_par: f
         err_w=err_w,
         off_w=0.0 if lazy else se2.wrap_angle(along - pyaw),
         aim_m=math.hypot(ax - gx, az - gz), pace=pace, bend=bend, corridor_m=corridor_m,
-        vy=_glide_vy(e, pyaw, err_yaw, s_perp, gap, final_leg, stride_m))
+        vy=glide_vy(e, pyaw, err_yaw, s_perp, gap, final_leg, stride_m))
 
 

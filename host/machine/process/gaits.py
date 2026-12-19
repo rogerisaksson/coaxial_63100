@@ -150,7 +150,7 @@ def _queue_post_jump(g, by, entry):
     from machine.moves import leap
     name = entry[0]
     if name == 'hop':
-        return leap.update_leap_charge(g, by, se2._WALK_ON_WIRE, float(g.get('_hop_charge', 0.0)))
+        return leap.update_leap_charge(g, by, se2.WALK_ON_WIRE, float(g.get('_hop_charge', 0.0)))
     if name == g.get('active_entry') and any(w > g['_jump_until'] for w, _ in g['labels']):
         return
     t_res = g['_jump_until'] + _SE2['post_jump_pad_s']
@@ -165,9 +165,9 @@ def _queue_post_jump(g, by, entry):
                        for w, n in g['labels']]
         sprung.said(g, 'brake', g['_brake_wire'], ('brake',), at=t_res - _SE2['post_jump_brake_off_s'], reset=True)
         return sprung.said(g, *by['stand'], at=t_res + _SE2['post_jump_stand_s'], reset=True)
-    # the run resumed on its own rows: on the walk's (`_WALK_ON_WIRE` labelled jog) a run's leap ran on at the walk's
+    # the run resumed on its own rows: on the walk's (`WALK_ON_WIRE` labelled jog) a run's leap ran on at the walk's
     # cadence and spring (1.15 Hz, axial 0.03 and 3000 for the jog's 1.25, 0.075 and 3200) and its stop fell 9 of 9
-    post = (('walk', se2._WALK_ON_WIRE, ('walk',)) if name == 'walk' else
+    post = (('walk', se2.WALK_ON_WIRE, ('walk',)) if name == 'walk' else
             leap._jog_resume_entry(by) if name == 'jog' and 'jog' in by else by.get(name))
     if post is not None:
         sprung.said(g, *post, at=t_res, reset=(name == 'stand'))
@@ -181,7 +181,7 @@ _LAT_SPIN = _STRAFE_GAITS + _SPIN_GAITS
 def _finish_brake(g, by, entry, t_base, spd, bf, retarget=False):
     from machine.law import latent, se2
     name = entry[0]
-    if name == 'stand' or name not in (sprung._FWD_GAITS + sprung._BACK_GAITS) or name in _SPIN_GAITS:
+    if name == 'stand' or name not in (sprung.FWD_GAITS + sprung.BACK_GAITS) or name in _SPIN_GAITS:
         ts, tg = se2.stand_lead(spd)
         t_s = max(t_base + _TICK_S, float(g['st'][latent.T0]) + float(g['st'][latent.BLEND])) if retarget else (t_base + ts)
         dt_after = max(_SE2['retarget_pad_s'], tg - ts) if retarget else (tg - ts)
@@ -201,8 +201,8 @@ def _finish_brake(g, by, entry, t_base, spd, bf, retarget=False):
         return None
     if not retarget:
         g['st'][latent.NOW][latent.GAIN] = max(float(g['st'][latent.NOW][latent.GAIN]), _SE2['brake_gain_floor'])
-    t_sw = t_base + se2.brake_lead(spd, float(name in sprung._BACK_GAITS))
-    nxt = ('walk', se2._WALK_ON_WIRE, ('walk',)) if name == 'walk' else entry
+    t_sw = t_base + se2.brake_lead(spd, float(name in sprung.BACK_GAITS))
+    nxt = ('walk', se2.WALK_ON_WIRE, ('walk',)) if name == 'walk' else entry
     if (name == 'jog' or (name in se2.INIT_GAITS and bf in _LAT_SPIN)) and 'init_walk' in by:
         sprung.said(g, 'init_walk', by['init_walk'][1][:ortho.ROW.size], ('init_walk',), at=t_sw, reset=True)
         return sprung.said(g, *nxt, at=t_sw + se2.init_lead(g))
@@ -216,7 +216,7 @@ def _brake_and_switch(g, by, entry, t0, spd, back_now):
     bf = g['_brake_from'] = g.get('active_entry')
     g['_halt_at'], g['_after_halt'] = None, None
     g['active_entry'] = entry[0]
-    brake = np.frombuffer(sprung._BRAKE_BACK_WIRE if back_now else sprung._BRAKE_WIRE, latent.WIRE).copy()
+    brake = np.frombuffer(sprung.BRAKE_BACK_WIRE if back_now else sprung.BRAKE_WIRE, latent.WIRE).copy()
     brake['blend'] = round(1e3 * se2.braked(spd))
     if bf in ('strafe_left', 'strafe_right'):
         from machine.law import modal
@@ -234,7 +234,7 @@ def _retarget_brake(g, by, entry, spd, t0=None):
     t_st = (min((w for w, n in g['labels'] if n == 'stand' and w > g.get('t_law', g['t'])), default=None)
             if g.get('_halt_at') is None else None)
     if t0 is not None and t_st is None:
-        sprung._dropped(g)
+        sprung.dropped(g)
         return start_mode(g, by, entry, at=t0)
     cut = max(t_st, g['t']) + 1e-4 if t_st is not None else g['t']
     g['tab'] = g['tab'][g['tab'][:, latent.AT] <= cut]
@@ -264,7 +264,7 @@ def _splice_fwd(g, entry, t_end, cur_d):
     g['tab'] = g['tab'][g['tab'][:, latent.AT] < t_last - 1e-4]
     g['labels'] = [(w, n) for w, n in g['labels'] if w < t_last - 1e-4]
     _sync_nominal_twist(g, name)
-    nxt = ('walk', se2._WALK_ON_WIRE, ('walk',)) if name == 'walk' else entry
+    nxt = ('walk', se2.WALK_ON_WIRE, ('walk',)) if name == 'walk' else entry
     sprung.said(g, *nxt, at=t_last)
 
 
@@ -286,8 +286,8 @@ def heard_say(g, gym, entry):
     # walk
     cur_d = sprung.doing(g)
     braked = g.get('_brake_from') if cur_d == 'brake' else None
-    ae_dir = braked if braked in (sprung._FWD_GAITS + sprung._BACK_GAITS) else g.get('active_entry')
-    back_now = ae_dir in sprung._BACK_GAITS
+    ae_dir = braked if braked in (sprung.FWD_GAITS + sprung.BACK_GAITS) else g.get('active_entry')
+    back_now = ae_dir in sprung.BACK_GAITS
     spd, ref = math.hypot(float(g['est']['vel'][0]), float(g['est']['vel'][2])), g['out'][latent.REF]
     t0 = g['t'] + _TICK_S
     swung = float(g['a'][modal.SWINGS].max()) > 0.5
@@ -311,9 +311,9 @@ def heard_say(g, gym, entry):
     # brake, turn for brake, turn on the page's WD, SD, SA)
     queued = g.get('active_entry') if cur_d == 'brake' else None
     lat_spin = ('strafe_left', 'strafe_right', 'spin_left', 'spin_right')
-    same_dir = any(((d in sprung._FWD_GAITS and name in sprung._FWD_GAITS
+    same_dir = any(((d in sprung.FWD_GAITS and name in sprung.FWD_GAITS
                      and (d in lat_spin) == (name in lat_spin) and (d not in lat_spin or d == name))
-                    or (d in sprung._BACK_GAITS and name in sprung._BACK_GAITS))
+                    or (d in sprung.BACK_GAITS and name in sprung.BACK_GAITS))
                    for d in (ae_dir, queued))
     # the splice's time: the first row ahead, else the pending stand's earliest (`halted`)
     t_end = float(future[0, latent.AT]) if len(future) else (g['_halt_at'][0] if g.get('_halt_at') else None)
@@ -326,30 +326,30 @@ def heard_say(g, gym, entry):
         return _retarget_brake(g, by, entry, spd, t0)
     if (cur_d == 'brake' and (not same_dir or not sure) and spd >= HALT_M_S and 'stand' in by
             and name not in ('hop', 'parry_shove', 'controlled_fall')
-            and ((not same_dir and (braked in sprung._BACK_GAITS) == back_now) or not sure)):
+            and ((not same_dir and (braked in sprung.BACK_GAITS) == back_now) or not sure)):
         return _retarget_brake(g, by, entry, spd)
     hold = cur_d in se2.HOLD_PHASES and len(g['tab']) > 0
     g['tab'] = g['tab'][g['tab'][:, latent.AT] <= g['t'] + _SE2['hold_horizon_s']] if hold else g['tab']
     if not hold:
-        sprung._dropped(g)
+        sprung.dropped(g)
     t0 = ((float(g['tab'][-1, latent.AT]) if len(g['tab']) else g['t']) + _SE2['hold_pad_s']) if hold else t0
     off_c = off_c or hold
     ae = g.get('active_entry')
     strafe_opp = ({name, ae} in (set(_STRAFE_GAITS), set(_SPIN_GAITS))
                   or ((name in _STRAFE_GAITS) != (ae in _STRAFE_GAITS) and spd > _SE2['strafe_opp_m_s'])
                   or (name in _SPIN_GAITS and ae not in _SPIN_GAITS and spd > 2.0 * _SE2['strafe_opp_m_s']))
-    same = cur_d not in ('brake', 'stand') and not strafe_opp and ((name in sprung._FWD_GAITS and not back_now) or (name in sprung._BACK_GAITS and back_now))
+    same = cur_d not in ('brake', 'stand') and not strafe_opp and ((name in sprung.FWD_GAITS and not back_now) or (name in sprung.BACK_GAITS and back_now))
     _sync_nominal_twist(g, name)
     if name in ('parry_shove', 'controlled_fall'):
         g['active_entry'] = name
         return sprung.said(g, *entry, at=t0, reset=True)
     if (striding or g.get('_twist_active')) and name == 'hop' and 'stand' in by:
-        return se2.stride_hop(g, by, t0, spd, back_now, sprung._FWD_GAITS, sprung._BACK_GAITS, sprung.said)
+        return se2.stride_hop(g, by, t0, spd, back_now, sprung.FWD_GAITS, sprung.BACK_GAITS, sprung.said)
     if striding and 'stand' in by and not same:
         return _brake_and_switch(g, by, entry, t0, spd, back_now)
     if striding and same:
         rst = name in ('jog', 'walk') and ae in (('strafe_left', 'strafe_right') + TURN_GAITS)
-        nxt = ('walk', se2._WALK_ON_WIRE, ('walk',)) if name == 'walk' else entry
+        nxt = ('walk', se2.WALK_ON_WIRE, ('walk',)) if name == 'walk' else entry
         if ae != name:
             g['active_entry'] = name
             # a run told to walk keeps its rows till it has slowed to the walk's own speed (`slowed`): laid at once,
@@ -361,14 +361,14 @@ def heard_say(g, gym, entry):
                 return
             sprung.said(g, *nxt, at=t0, reset=rst)
         return
-    if cur_d == 'sway' and name in (('step',) + sprung._FWD_GAITS):
+    if cur_d == 'sway' and name in (('step',) + sprung.FWD_GAITS):
         sprung.said(g, *by['step'], at=t0, reset=True)
         return sprung.said(g, *by[name], at=t0 + _SE2['sway_step_s']) if (name != 'step' and name in by) else None
     if cur_d in ('over', 'touch') and name != 'one_sole':
-        sprung.said(g, 'touch', sprung._TOUCH_WIRE, ('touch',), at=t0)
+        sprung.said(g, 'touch', sprung.TOUCH_WIRE, ('touch',), at=t0)
         sprung.said(g, *by['stand'], at=t0 + _SE2['touch_stand_s'], reset=True)
         return start_mode(g, by, entry, at=t0 + _SE2['touch_start_s']) if name != 'stand' else None
-    if cur_d in se2.RISE_OF and name in (sprung._FWD_GAITS + sprung._BACK_GAITS + ('hop',)) and se2.RISE_OF[cur_d] in by:
+    if cur_d in se2.RISE_OF and name in (sprung.FWD_GAITS + sprung.BACK_GAITS + ('hop',)) and se2.RISE_OF[cur_d] in by:
         from machine.errors import MachineError
         from machine.moves import clocked
         from machine.texts import maneuver

@@ -16,21 +16,21 @@ LEAK_S, STANDING_KP, WEP_HOLD_S, WEP_S, WEP_FILL, KNEE_SOFT, KNEE_NM = (
     _g.LEAK_S, _g.STANDING_KP, _g.WEP_HOLD_S, _g.WEP_S, _g.WEP_FILL, _g.KNEE_SOFT, _g.KNEE_NM)
 STUNT_MODES, STUNT_PHASES, GROUNDED, LIMP, DORSAL = (
     _g.STUNT_MODES, _g.STUNT_PHASES, _g.GROUNDED, _g.LIMP, _g.DORSAL)
-_FWD_GAITS, _BACK_GAITS, _SE2, RESET_MODES, INIT_GAITS = (
+FWD_GAITS, BACK_GAITS, _SE2, RESET_MODES, INIT_GAITS = (
     _g._FWD_GAITS, _g._BACK_GAITS, _g._SE2, _g.RESET_MODES, _g.INIT_GAITS)
 RISE_OF, HOLD_PHASES, GAIT_BOXES = _g.RISE_OF, _g.HOLD_PHASES, _g.GAIT_BOXES
-_K_WALK, _D_WALK, _K_ROCK, _D_ROCK = _g._K_WALK, _g._D_WALK, _g._K_ROCK, _g._D_ROCK
-WALK_ON, _WALK_ON_WIRE = _g.WALK_ON, _g._WALK_ON_WIRE
+K_WALK, D_WALK, K_ROCK, D_ROCK = _g._K_WALK, _g._D_WALK, _g._K_ROCK, _g._D_ROCK
+WALK_ON, WALK_ON_WIRE = _g.WALK_ON, _g._WALK_ON_WIRE
 init_lead, brake_lead, braked, stand_lead, rise_lead = (
     _g.init_lead, _g.brake_lead, _g.braked, _g.stand_lead, _g.rise_lead)
-said, _dropped, doing, limp, closing = _g.said, _g._dropped, _g.doing, _g.limp, _g.closing
+said, dropped, doing, limp, closing = _g.said, _g._dropped, _g.doing, _g.limp, _g.closing
 gait_for_twist, heard_twist = _g.gait_for_twist, _g.heard_twist
 
 
 def stride_hop(g, by, t0, spd, back_now, fwd_gaits, back_gaits, said_fn):
-    """Delegate stride-hop transition using this module's active `_WALK_ON_WIRE`."""
+    """Delegate stride-hop transition using this module's active `WALK_ON_WIRE`."""
     from machine.moves import leap
-    return leap.stride_hop(g, by, t0, spd, back_now, fwd_gaits, back_gaits, said_fn, _WALK_ON_WIRE)
+    return leap.stride_hop(g, by, t0, spd, back_now, fwd_gaits, back_gaits, said_fn, WALK_ON_WIRE)
 
 
 def wrap_angle(angle):

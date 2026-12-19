@@ -52,7 +52,7 @@ def release_model(client=None):
             print('could not release %s: %s' % (tag, exc))
 
 
-def _within_tier(args, live_sections):
+def within_tier(args, live_sections):
     """Hold the model's pick inside the tier's budget."""
     if not args.coverage:
         return live_sections
@@ -105,7 +105,7 @@ def _ask_model(args, live_sections):
              '  live:' + live_sections if live_sections else ''))
     print('   %s' % (plan.why or 'no reason given'))
 
-    return tags, _within_tier(args, live_sections)
+    return tags, within_tier(args, live_sections)
 
 
 def settled(chosen, why):

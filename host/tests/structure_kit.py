@@ -459,9 +459,9 @@ def test_twins_and_errand_rows(r):
                 kept_ok = False
                 break
     r.check('every ctypes core struct retains Python refs to its pointed-at structs', kept_ok)
-    rows = errand._on_rows()
+    rows = errand.on_rows()
     bad_dst = [dst for ph, (rs, _) in rows.items() for _, dst, _ in rs if dst not in rows]
-    fn_rows = _fn_ast('machine/way/errand.py', '_on_rows')
+    fn_rows = _fn_ast('machine/way/errand.py', 'on_rows')
     ret = next(n.value for n in ast.walk(fn_rows) if isinstance(n, ast.Return) and isinstance(n.value, ast.Dict))
     by_ph = {k.value: ast.unparse(v) for k, v in zip(ret.keys, ret.values)
              if isinstance(k, ast.Constant) and isinstance(k.value, str)}

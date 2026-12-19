@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-"""The robot's floor: the plane under its soles, its grip as the robot feels it, the situations that cap the robot's rhythm,
-what it does on it."""
+"""The robot's floor and what the robot does on it. The plane under its soles, its grip as the robot feels it, the
+situations that cap the robot's rhythm."""
 import math
 import os
 import sys
@@ -122,10 +122,10 @@ def test_the_robots_grip_bounds_its_rhythm(report):
         situation.gripped(probe, np.full(2, MU), stance, table['caps'], into_s, *floored, buf, 0.05)
         grades.append((situation.told(table, into_s) == name, probe[latent.REF][modal.AXIAL] > walked[latent.REF][modal.AXIAL],
                        probe[latent.REF][modal.WIDTH] > walked[latent.REF][modal.WIDTH]))
-    dock._standoff_at.cache_clear()
+    dock.standoff_at.cache_clear()
     s0, s1 = dock.standoff('sit_chair', 0.50), dock.standoff('sit_chair', 0.50)
     report.check('uphill, downhill, held and stepping situations raise crouch and track; chair standoff caches cleanly',
-                 all(ok and ax and wd for ok, ax, wd in grades) and s0 == s1 and dock._standoff_at.cache_info().hits == 1,
+                 all(ok and ax and wd for ok, ax, wd in grades) and s0 == s1 and dock.standoff_at.cache_info().hits == 1,
                  '%s, standoff %.4f m' % (grades, s0))
 
 

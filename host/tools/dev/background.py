@@ -53,7 +53,7 @@ LIMIT_PROCESS_MEMORY, SILENT_BREAKAWAY, EXTENDED_LIMITS = 0x100, 0x1000, 9
 _JOB = None
 
 
-class _Limits(ctypes.Structure):
+class Limits(ctypes.Structure):
     """JOBOBJECT_BASIC_LIMIT_INFORMATION."""
     _fields_ = [('user_time', ctypes.c_int64), ('job_time', ctypes.c_int64), ('flags', ctypes.c_uint32),
                 ('min_set', ctypes.c_size_t), ('max_set', ctypes.c_size_t), ('processes', ctypes.c_uint32),
@@ -62,7 +62,7 @@ class _Limits(ctypes.Structure):
 
 class _Extended(ctypes.Structure):
     """JOBOBJECT_EXTENDED_LIMIT_INFORMATION."""
-    _fields_ = [('basic', _Limits), ('io', ctypes.c_uint64 * 6), ('process_memory', ctypes.c_size_t),
+    _fields_ = [('basic', Limits), ('io', ctypes.c_uint64 * 6), ('process_memory', ctypes.c_size_t),
                 ('job_memory', ctypes.c_size_t), ('peak_process', ctypes.c_size_t), ('peak_job', ctypes.c_size_t)]
 
 
@@ -119,7 +119,7 @@ def lower():
         kernel.SetProcessAffinityMask.argtypes = (ctypes.c_void_p, ctypes.c_size_t)
         kernel.SetPriorityClass(kernel.GetCurrentProcess(), BELOW_NORMAL)
         global _JOB
-        limits = _Limits(flags=LIMIT_PRIORITY, priority=BELOW_NORMAL)
+        limits = Limits(flags=LIMIT_PRIORITY, priority=BELOW_NORMAL)
         if _JOB is None:
             _JOB = kernel.CreateJobObjectW(None, None)
         kernel.SetInformationJobObject(_JOB, BASIC_LIMITS, ctypes.byref(limits), ctypes.sizeof(limits))

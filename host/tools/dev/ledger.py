@@ -21,7 +21,7 @@ from contextlib import suppress
 
 from tools.dev import background, census
 from tools.dev.bookings import reserve_gb
-from tools.dev.focus import LEDGER, POLL_S, RESERVE_GB, _Locked, booked, queued, tally, waiting
+from tools.dev.focus import LEDGER, POLL_S, RESERVE_GB, Locked, booked, queued, tally, waiting
 
 
 def short(gb, room):
@@ -51,7 +51,7 @@ class reserved:
         started, since = time.monotonic(), time.time()
         ticket = os.path.join(self.ledger, '.wait-%d-%s' % (os.getpid(), self.name))
         while True:
-            with _Locked():
+            with Locked():
                 width = background.widths()[-1] if self.width is None else self.width
                 used, owed, *_rest = tally(self.ledger)
                 free = census.free_commit_gb() if self.free is None else self.free

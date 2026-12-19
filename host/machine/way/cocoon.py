@@ -316,7 +316,7 @@ def _room(g, way, things=None):
 
 def _spared(g, need, things=None):
     """Whether `need` m fit short of the robot's things along every way by its clearance alone (`_clear`): the room
-    along a way (`_room`) is then no less, and is not asked."""
+    along a way (`room`) is then no less, and is not asked."""
     if _ditch_grid(g) is not None:
         return False
     q = furniture.where(g)

@@ -37,7 +37,7 @@ def ran():
     try:
         while g['t'] < SECONDS:
             if not told and g['t'] >= WALK_S:
-                sprung._heard(g, gym, {'walk': True, 'twist': (0.5, 0.0, 0.0)})
+                sprung.heard(g, gym, {'walk': True, 'twist': (0.5, 0.0, 0.0)})
                 told = True
             sprung.passed(g)
             if sprung.tilt(g) > TILT_DEG:

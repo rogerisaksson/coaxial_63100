@@ -1,4 +1,5 @@
-"""The tree keeps its shape: the target briefs its files, emulation stays transparent, counts are measured, notebooks are papers."""
+"""The tree keeps its shape. The target briefs its files, emulation stays transparent, counts are measured, notebooks
+are papers."""
 import glob
 import io
 import os
@@ -372,8 +373,8 @@ def test_every_suite_runs(r):
 
 def test_a_crash_names_its_test(r):
     """A suite's crash is told with the test it was in, its traceback's top past the tail kept."""
-    from tools.dev.runner import _parse
-    crash = _parse('-- the tour --\n  PASS  x\n\n-- the mount --\n' + 'y' * 2000, 1, 1.0, 300)[4] or ''
+    from tools.dev.runner import parse
+    crash = parse('-- the tour --\n  PASS  x\n\n-- the mount --\n' + 'y' * 2000, 1, 1.0, 300)[4] or ''
     r.check('a crash opens on its test\'s header', crash.splitlines()[0] == '-- the mount --',
             crash[:40])
 

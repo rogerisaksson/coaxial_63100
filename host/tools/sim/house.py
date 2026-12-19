@@ -34,7 +34,7 @@ from tools.sim.house_watch import FURNITURE, Watch, named
 
 #: Each verb's goal, the rise said after it held REST_S, the seconds it may take and its rise may (from the bed's
 #: end the robot stands 18-22 s after it is said; F's errand test gives it 30); the door's out past its line
-#: (`_out`).
+#: (`out`).
 GOALS = {'sit_chair': ('seated', 'rise_chair', 35.0, 12.0), 'lie_bed': ('bed_rest', 'rise_bed', 45.0, 30.0),
          'exit_door': ('out', None, 40.0, 0.0)}
 #: The robot's walk's seconds its joint groups' swings are judged against (`house_watch.GROUPS`).

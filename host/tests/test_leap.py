@@ -1,4 +1,4 @@
-"""Leap on the stack (`machine.moves.leap`): which soles stand told from one pass - each as it bears,
+"""Leap on the stack (`machine.moves.leap`). Which soles stand told from one pass - each as it bears,
 an unloaded one beside one that bears or with the robot at rest; a landing under it within the robot's
 leg's reach; the loop in C meeting an airborne sole's ask as the python stack does; a hop stood on both;
 forward leaps from standing and in-stride scaled by hold charge."""
@@ -151,7 +151,7 @@ def test_forward_leap_scales_with_charge(report):
                      crouch_s, at_crouch[modal.AXIAL], at_crouch[modal.PITCH], off_s, at_off[modal.AXIAL], leaves))
     told = kernel.node('xform-in-stride-unilateral-leap', 'ssc-launch')['phase-1-countermovement']['crouch-depth-m']
     turns = 2.0 * math.pi * float(np.frombuffer(by['jog'][1], latent.WIRE)['p'][0, latent.HZ])
-    now = np.frombuffer(se2._WALK_ON_WIRE, latent.WIRE)['p'][0].astype(float)
+    now = np.frombuffer(se2.WALK_ON_WIRE, latent.WIRE)['p'][0].astype(float)
     z, per = latent.Z.start, modal.AXIAL_M * fr[modal.HIPS_BY]
     r = np.frombuffer(leap.stride_leap(fr, turns, now, 'walk')[0], latent.WIRE)
     dip, drive = float((r['p'][0, z + modal.AXIAL] - now[z + modal.AXIAL]) * per), latent.AMP.start + modal.DRIVE

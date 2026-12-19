@@ -12,7 +12,7 @@ from machine import libm
 from machine.way import obstacles
 from machine.way.route_curves import (
     BRAKE, CENTRIPETAL_SCALING, CORNER_SPEED, DKAPPA, SLOWEST, TURN,
-    _aim, _cell, _clothoid, _free, _line, _room, _widest,
+    _aim, _cell, clothoid, _free, line, room, widest,
 )
 from machine.law import se2, stride
 from machine.eyes import grids, sight, voxels
@@ -49,8 +49,8 @@ def rounded(cells, pts):
     out_sh = [1.0 if i == n - 1 else tans[i - 1] / (tans[i - 1] + tans[i]) for i in range(1, n)]
     for i in range(1, n):
         lin, lout, is_stop = ell[i - 1] * in_sh[i - 1], ell[i] * out_sh[i - 1], i == n - 1
-        r = _room(lin, tans[i - 1], lout, is_stop)
-        r = _widest(cells, p[i], u[i - 1], u[i], tight, r, lin, lout, is_stop)
+        r = room(lin, tans[i - 1], lout, is_stop)
+        r = widest(cells, p[i], u[i - 1], u[i], tight, r, lin, lout, is_stop)
         if r < tight:
             break
         radii.append(r)
@@ -58,23 +58,23 @@ def rounded(cells, pts):
     while radii and last < n:
         i = len(radii)
         lin, lout = ell[i - 1] * in_sh[i - 1], ell[i]
-        r = _room(lin, tans[i - 1], lout, True)
-        radii[-1] = _widest(cells, p[i], u[i - 1], u[i], tight, min(r, radii[-1]), lin, lout, True)
+        r = room(lin, tans[i - 1], lout, True)
+        radii[-1] = widest(cells, p[i], u[i - 1], u[i], tight, min(r, radii[-1]), lin, lout, True)
         if radii[-1] >= tight:
             break
         radii.pop()
         last -= 1
     pieces, at = [], tuple(p[0])
     for i, r in enumerate(radii, start=1):
-        arc, ks = _clothoid(p[i], u[i - 1], u[i], r, DKAPPA)
-        line_pts = _line(at, arc[0])
+        arc, ks = clothoid(p[i], u[i - 1], u[i], r, DKAPPA)
+        line_pts = line(at, arc[0])
         arc_cap = min(se2.WALK_SPEED, TURN * r)
         caps = ([max(arc_cap, min(se2.WALK_SPEED * (1.0 - (1.0 - _BPM_LO) * min(1.0, abs(k) / max(_KAPPA_MAX, 1e-6))),
                                   TURN / max(abs(k), 1e-6))) for k in ks]
                 if CENTRIPETAL_SCALING else [arc_cap] * len(arc))
         pieces += [(line_pts, [se2.WALK_SPEED] * len(line_pts), [0.0] * len(line_pts)), (arc, caps, ks)]
         at = arc[-1]
-    tail_pts = _line(at, tuple(p[last]))
+    tail_pts = line(at, tuple(p[last]))
     pieces.append((tail_pts, [se2.WALK_SPEED] * len(tail_pts), [0.0] * len(tail_pts)))
     rows = []
     for samples, caps, bends in pieces:
@@ -99,19 +99,19 @@ def rounded(cells, pts):
     return np.column_stack([q[:, :2], s, v, q[:, 3]]), last
 
 
-def _centre(i, j):
+def centre(i, j):
     return (voxels.X_M[0] + (i + 0.5) * voxels.CELL_M, voxels.Z_M[0] + (j + 0.5) * voxels.CELL_M)
 
 
 #: Cached `(key, at, (nx, nz), ones)` for `(X_M, Z_M, CELL_M)` (`_grid`).
-_GRID: tuple = (None, None, None, None)
+GRID: tuple = (None, None, None, None)
 
 
 def _grid_full():
     """Immutable `(key, at, (nx, nz), ones)` snapshot for `(X_M, Z_M, CELL_M)`."""
-    global _GRID
+    global GRID
     key = (voxels.X_M, voxels.Z_M, voxels.CELL_M)
-    grid = _GRID
+    grid = GRID
     if grid[0] != key:
         np = sight._np()
         nx = int(round((voxels.X_M[1] - voxels.X_M[0]) / voxels.CELL_M))
@@ -123,7 +123,7 @@ def _grid_full():
         ones = np.ones(len(at), dtype=np.float64)
         ones.setflags(write=False)
         grid = (key, at, (nx, nz), ones)
-        _GRID = grid
+        GRID = grid
     return grid
 
 
@@ -177,7 +177,7 @@ def blocked(things, floor, slot=-1, face=None):
     return sight._np().isinf(costs(things, floor, None, slot, face))
 
 
-def _padded(cells):
+def padded(cells):
     """(nx, nz) free `cells` whose four cardinal neighbours are also free in `cells`."""
     np = sight._np()
     pad = np.zeros_like(cells)
@@ -186,10 +186,10 @@ def _padded(cells):
     return pad
 
 
-def _line_cost(cost, cells, pad, a, b, allow_lead, allow_end):
-    """(integrated cost, interior-padded) along `_line(a, b)`, `(inf, False)` where `cells` bar the leg."""
+def line_cost(cost, cells, pad, a, b, allow_lead, allow_end):
+    """(integrated cost, interior-padded) along `line(a, b)`, `(inf, False)` where `cells` bar the leg."""
     nx, nz = cells.shape
-    pts = _line(a, b)
+    pts = line(a, b)
     n_pts = len(pts)
     seen_free, ok_pad = False, True
     hi_chk = n_pts - 1 if allow_end else n_pts
@@ -222,13 +222,13 @@ def _line_cost(cost, cells, pad, a, b, allow_lead, allow_end):
 
 
 def _racing_cost(cost, cells, pad, a, b, allow_lead, allow_end):
-    """`(raw_cost, race_cost, ok_pad)` along `_line(a, b)`: `race_cost` strips static proximity/thalweg shaping on
+    """`(raw_cost, race_cost, ok_pad)` along `line(a, b)`: `race_cost` strips static proximity/thalweg shaping on
     interior-padded (`ok_pad`) chords while keeping full geometric length and true hazard surcharges."""
-    lc, ok_pad = _line_cost(cost, cells, pad, a, b, allow_lead, allow_end)
+    lc, ok_pad = line_cost(cost, cells, pad, a, b, allow_lead, allow_end)
     if math.isinf(lc) or not ok_pad:
         return lc, lc, ok_pad
     seg_len = math.dist(a, b)
-    pts = _line(a, b)
+    pts = line(a, b)
     nx, nz = cells.shape
     cap = 1.0 + _CLEAR_ALLOW
     grad = _LAST_GRAD[1] if _LAST_GRAD[0] is cost else None
@@ -303,11 +303,11 @@ def way(at, to, cost):
     if not path:
         return [end]
     here = (float(at[0]), float(at[1]))
-    pts = [here] + [_centre(int(i), int(j)) for i, j in path[1:-1]] + [end]
+    pts = [here] + [centre(int(i), int(j)) for i, j in path[1:-1]] + [end]
     n_last = len(pts) - 1
     if n_last <= 1:
         return [end]
-    pad = _padded(cells)
+    pad = padded(cells)
     cum, rcum = [0.0], [0.0]
     for k in range(n_last):
         seg, rseg, _ = _racing_cost(cost, cells, pad, pts[k], pts[k + 1], k == 0, k + 1 == n_last)
@@ -345,7 +345,7 @@ def way(at, to, cost):
         i = chosen
     while len(idx) >= 3 and math.dist(pts[idx[-2]], pts[idx[-1]]) < se2.STOP_M + stride.STRIDE_M:
         i0 = idx[-3]
-        lc, ok_pad = _line_cost(cost, cells, pad, pts[i0], pts[n_last], i0 == 0, True)
+        lc, ok_pad = line_cost(cost, cells, pad, pts[i0], pts[n_last], i0 == 0, True)
         lo_p, hi_p = max(i0 + 1, 2), max(max(i0 + 1, 2), n_last - 2)
         if not math.isinf(lc) and (ok_pad or unpad[hi_p] - unpad[lo_p] > 0):
             idx.pop(-2)
@@ -397,7 +397,7 @@ def planned(at, yaw, still, to, cost, warm=(), passed=0.0, funnel=None):
 
 def ahead(curve, k, at):
     """`(k, (ax, az), along, there, pace, bend)` pure-pursuit sample and signed curvature feedforward along `curve`."""
-    x, z, s, pace, bend = _columns(curve)
+    x, z, s, pace, bend = columns(curve)
     hi = bisect.bisect_right(s, s[k] + AIM_M)
     ax, az = float(at[0]), float(at[1])
     dx0, dz0 = x[k] - ax, z[k] - az
@@ -417,7 +417,7 @@ def ahead(curve, k, at):
     return k, (x[j], z[j]), along, there, pace[k], signed_bend
 
 
-def _columns(curve):
+def columns(curve):
     """Cached list-of-floats column transpose of `curve` avoiding per-pass numpy copies."""
     global _COLUMNS
     held = _COLUMNS
@@ -427,5 +427,5 @@ def _columns(curve):
     return held[1]
 
 
-#: The last curve and its columns (`_columns`).
+#: The last curve and its columns (`columns`).
 _COLUMNS: tuple = (None, None)

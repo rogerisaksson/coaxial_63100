@@ -183,7 +183,7 @@ robot's things is the figure's (`figure.WIDE_HALF`, the hips row of BODY,
 shut the 0.9 m doorway - no way through existed, which is why the door ran
 hand-aimed. The robot looks along the way each look (`errand._looked_along`,
 `sight.LOOK_S`): the rest is replanned where a thing the robot holds blocks the
-way (the walk's `_cornered`, the run out's `_out`), a new way only where the old
+way (the walk's `cornered`, the run out's `out`), a new way only where the old
 stops existing - a stale way from the low chair fell the robot at 37 s; with the
 look the robot stood, replanned and left; the leading blocked run (the robot's
 own cell inside a grown disc docking) and the stage's cell are the robot's to

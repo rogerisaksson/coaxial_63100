@@ -1,4 +1,4 @@
-"""The robot's eyes (`machine.eyes.sight`; its stereo's depth held to the renderer's own in test_gaze): a look
+"""The robot's eyes (`machine.eyes.sight`). The stereo's depth is held to the renderer's own in test_gaze; here a look
 round, posed standing, into its map (`machine.eyes.voxels`), its occupied cells against the
 room's walls and things, the chair, the table and the bed told where they stand by what they afford
 the robot (`machine.way.affordance`), the bed's turn with it; a way to the chair planned round what the robot
@@ -360,7 +360,7 @@ def test_the_robots_way_walked_through(report):
     walled[goal[0] - 2:goal[0] + 3, goal[1] - 2:goal[1] + 3] = False
     edge_ = [(-1.9, -1.0), (1.5, 0.8)]
     same = [(route.planned(p, 0.0, True, to_, c)[:2], route.way(p, to_, c)) for p, to_, c in (
-        (edge_[0], route._centre(*goal), np.where(walled, np.inf, 1.0)), (edge_[1], (-0.35, 1.8), np.where(cells, np.inf, 1.0)))]
+        (edge_[0], route.centre(*goal), np.where(walled, np.inf, 1.0)), (edge_[1], (-0.35, 1.8), np.where(cells, np.inf, 1.0)))]
     (walled_, _w), (grown, way_) = same
     report.check("to a walled-off goal `way`'s corners, no curve; from inside the chair's grown cells the robot's stops the corners"
                  " no arc rounds, its curve out through its own cells", walled_[0] == _w and not len(walled_[1])

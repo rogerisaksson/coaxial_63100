@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Foreseen docks on the lodge page (`machine.way.peek`): the bed's long side and foot on world boxes and stereo eyes."""
+"""Foreseen docks on the lodge page (`machine.way.peek`). The bed's long side and foot, on world boxes and stereo eyes."""
 import os
 import sys
 
@@ -169,7 +169,7 @@ def test_peek_slot_migration_and_steer_spin_hysteresis(report, _c=None):
                     'nx': 0.0, 'nz': 1.0, 'docks': ((0.0, 1.0, 2.0),), 'top': 0.45, 'kind': 'sit_chair', 'slot': 1,
                     'way': [(1.0, 2.0)], 'curve': np.array([[0.0, 0.0, 0.0, 1.0, 0.0], [1.0, 2.0, 2.2, 1.0, 0.0]]), 'k': 0}
     g['twist'], g['a'][modal.RAISE] = (0.8, 0.0, 0.0), 0.0
-    t_seg = wayfinder._poise_mods()[4][0]
+    t_seg = wayfinder.poise_mods()[4][0]
     g['sense'][edge.TOUCH].reshape(-1, 3)[t_seg] = (-3.0 * edge.TOUCHED_N, 0.0, 0.0)
     wayfinder.poised(g, g['s'], 0.02)
     g['sense'][edge.TOUCH].reshape(-1, 3)[t_seg] = (0.0, 0.0, 0.0)
@@ -287,7 +287,7 @@ def test_clothoid_slicing_cascade_and_gaze_choreography(report, _c=None):
     from machine.way import dock, errand, planner, route, steer, wayfinder
     from machine.world import physics
     physics.ROOM, physics.SIGHT = 0.0, 0.0
-    pts, ks = route._clothoid((0.0, 0.0), (0.0, 1.0), (1.0, 0.0), 1.0)
+    pts, ks = route.clothoid((0.0, 0.0), (0.0, 1.0), (1.0, 0.0), 1.0)
     ds = [math.dist(a, b) for a, b in zip(pts, pts[1:])]
     max_dk = max(abs(b - a) / max(d, 1e-9) for a, b, d in zip(ks, ks[1:], ds))
     s = worker.session()
@@ -346,25 +346,25 @@ def test_clothoid_slicing_cascade_and_gaze_choreography(report, _c=None):
     g.pop('_way_poise', None)
     g['twist'] = (se2.WALK_SPEED, 0.0, -se2.YAW_RATE)
     _, _, _, _, bank_r = wayfinder.poised(g, g['s'], 0.18)
-    sgn_l = wayfinder._side_sign({'centre': np.array([[0.22, 1.1, 0.0]]), 'half': np.array([[0.05, 0.2, 0.4]]),
+    sgn_l = wayfinder.side_sign({'centre': np.array([[0.22, 1.1, 0.0]]), 'half': np.array([[0.05, 0.2, 0.4]]),
                                   'R': np.eye(3)[None]}, (0.0, 0.0), (0.0, 1.0), 0.0)
-    sgn_r = wayfinder._side_sign({'centre': np.array([[-0.22, 1.1, 0.0]]), 'half': np.array([[0.05, 0.2, 0.4]]),
+    sgn_r = wayfinder.side_sign({'centre': np.array([[-0.22, 1.1, 0.0]]), 'half': np.array([[0.05, 0.2, 0.4]]),
                                   'R': np.eye(3)[None]}, (0.0, 0.0), (0.0, 1.0), 0.0)
     report.check('poised cascades head ahead of torso, slices nearer shoulder, banks inward on curves, and raises forearms at a door',
                  hy > ty > 0.0 and sgn_l == 1.0 and sgn_r == -1.0 and rr > 0.15 and er_ > 0.20
                  and bank_l < -0.05 and bank_r > 0.05,
                  (round(ty, 4), round(hy, 4), sgn_l, sgn_r, round(rr, 4), round(er_, 4), round(bank_l, 4), round(bank_r, 4)))
     gx, gz = float(p_pos[0]), float(p_pos[2])
-    mid = errand._soles_mid(g, gx, gz)
+    mid = errand.soles_mid(g, gx, gz)
     om, v_lat = float(g['fr'][modal.OMEGA]), 1.2 * se2.HALT_M_S
     g['a'][modal.STANCE][:] = 1.0
     g['loads'] = [dock._leap().TOUCH_N + 20.0, dock._leap().TOUCH_N + 20.0]
     er_p = {'rest': (mid[0] + v_lat / om, mid[1]), 'lat_tol': 0.14, 'nx': 0.0, 'nz': 1.0, 'tx': 1.0, 'tz': 0.0}
     v_save = g['y'][modal.VCOM].copy()
     g['y'][modal.VCOM][:] = (v_lat, 0.0, 0.0)
-    ok_tau = errand._placed(g, er_p, gx, gz, modal, poise, se2, dock)
+    ok_tau = errand.placed(g, er_p, gx, gz, modal, poise, se2, dock)
     g['y'][modal.VCOM][:] = (-v_lat, 0.0, 0.0)
-    no_tau = errand._placed(g, er_p, gx, gz, modal, poise, se2, dock)
+    no_tau = errand.placed(g, er_p, gx, gz, modal, poise, se2, dock)
     g['y'][modal.VCOM][:] = v_save
     g['_errand'] = {'phase': 'walk', 'slot': 99}
     g['things'] = [('table', (0.45, 0.55, 1.1), (0.3, 0.35, 0.3), ident, 7, 1.0, 0.0)]

@@ -112,7 +112,7 @@ def support(box, heading):
     return float(np.abs(axes @ np.array([libm.sin(heading), libm.cos(heading)])) @ h)
 
 
-def _within(box, other, fb=None):
+def within(box, other, fb=None):
     """`other`'s footprint in `box`'s floor frame - `box`'s `fb` where told (`footprint`) -: (its reach either way
     along each of box's axes (2, 2))."""
     c, axes, _h = fb or footprint(box)
@@ -127,7 +127,7 @@ def covered(box, other, fb=None):
     frame) - `box`'s footprint `fb` where told: `clear` lays it once for all, three a pair were the same."""
     fb = fb or footprint(box)
     h = fb[2]
-    reach = _within(box, other, fb)
+    reach = within(box, other, fb)
     sides = np.minimum(reach[:, 1], h) - np.maximum(reach[:, 0], -h)
     return float(np.prod(np.maximum(sides, 0.0)))
 
@@ -137,7 +137,7 @@ def clear(box, things, slab):
     footprint's circle misses `box`'s covers none of it - `covered` reads the rectangle round it in `box`'s frame,
     within ROOT2 of its circle -, 0.0 its sum's same bits unread: 87 of 108 over the robot's lodge's beds, their every
     thing's `covered` 5.1 ms a look as a thing moved renews them (`furniture._afforded`), its seats' 10.2 ms.
-    Boxes with their arrays (`Boxes`) all at once (`_covers`), the same bits: a bed awake under the robot's renewed it
+    Boxes with their arrays (`Boxes`) all at once (`covers`), the same bits: a bed awake under the robot's renewed it
     each look, 14 % of the robot's lying."""
     fb = footprint(box)
     c, _axes, h = fb
@@ -147,7 +147,7 @@ def clear(box, things, slab):
         if core is not None:
             other = np.fromiter(map(operator.is_not, things, itertools.repeat(box)), bool, len(things))
             return core.clear(things.arrays, other, fb, lo, hi, reach, ROOT2)
-        return float(4.0 * h[0] * h[1]) - sum(_covers(box, things, fb, (lo, hi), reach).tolist())
+        return float(4.0 * h[0] * h[1]) - sum(covers(box, things, fb, (lo, hi), reach).tolist())
     over = [t for t in things if t is not box and lo <= bottom(t) <= hi and math.hypot(
         float(t[1][0]) - c[0], float(t[1][2]) - c[1]) <= reach + ROOT2 * math.hypot(t[2][0], t[2][2]) + 1e-9]
     return float(4.0 * h[0] * h[1]) - sum(covered(box, t, fb) for t in over)
@@ -156,7 +156,7 @@ def clear(box, things, slab):
 @functools.cache
 def cored():
     """A look's telling in C (`tools.cores.afford`: `clear` on its arrays, `furniture._near`), None where no host
-    compiler builds it - `_covers` and `furniture.near_twin` then, the same bits: a bed creeping under the robot
+    compiler builds it - `covers` and `furniture.near_twin` then, the same bits: a bed creeping under the robot
     re-told each look in numpy, the robot's lying's 6-7 %."""
     from tools.cores.build import find_cc
     if find_cc() is None:
@@ -171,10 +171,10 @@ def ensure():
     return cored()
 
 
-def _covers(box, things, fb, slab, reach):
+def covers(box, things, fb, slab, reach):
     """(k,) `covered` of `box`'s footprint `fb` (its circle's radius `reach`) under each of `things` (`Boxes`) whose
     bottoms lie in `slab` (lo, hi) and whose circles meet its, in their order, at once: each one's corners by its axes
-    and their reach along `box`'s the same products as `_within`'s, a thing at a time (numpy's stacked matmul), its
+    and their reach along `box`'s the same products as `within`'s, a thing at a time (numpy's stacked matmul), its
     circle's test numpy's - one it misses covers none, 0.0 its sum's bits either way."""
     centre, half, R = things.arrays
     c, axes, h = fb
@@ -219,7 +219,7 @@ def back_of(box, things):
     for t in things:
         if t is box or t[0] != box[0] or not (top(t) >= lumbar and bottom(t) <= top(box) + CELL_M + 1e-9):
             continue
-        reach = _within(box, t)
+        reach = within(box, t)
         gap = math.hypot(*(np.maximum(reach[:, 0] - h, 0.0) + np.maximum(-h - reach[:, 1], 0.0)))
         if gap <= CELL_M + 1e-9 and (best is None or gap < best[0]):
             best = (gap, t)
@@ -245,7 +245,7 @@ def faced(box, things):
     if back is None:
         return None
     _c, axes, h = footprint(box)
-    mid = _within(box, back).mean(axis=1)
+    mid = within(box, back).mean(axis=1)
     k = int(np.argmax(np.abs(mid) / np.maximum(h, 1e-9)))
     s = -math.copysign(1.0, float(mid[k]))
     return libm.arctan2(s * float(axes[k][0]), s * float(axes[k][1]))

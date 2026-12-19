@@ -47,12 +47,12 @@ def test_a_quieted_app_is_lowered_and_set_back(report):
     from tools.dev import foreground as fg
     child = subprocess.Popen([sys.executable, '-c', 'import time; time.sleep(30)'])
     try:
-        k = fg._kernel()
+        k = fg.kernel()
         k.GetProcessInformation.argtypes = [wintypes.HANDLE, ctypes.c_int, ctypes.c_void_p, wintypes.DWORD]
 
         def read():
             handle = k.OpenProcess(fg.QUERY_LIMITED, False, child.pid)
-            state = fg._Throttling(1, 0, 0)
+            state = fg.Throttling(1, 0, 0)
             k.GetProcessInformation(handle, fg.POWER_THROTTLING, ctypes.byref(state), ctypes.sizeof(state))
             k.CloseHandle(handle)
             return int(psutil.Process(child.pid).nice()), state.ControlMask, state.StateMask
@@ -98,7 +98,7 @@ def test_the_compile_builds_on_beside_a_page_at_the_lowest_priority(report):
     if os.name == 'nt':
         import ctypes
         from tools.dev import background
-        held = background._Limits()
+        held = background.Limits()
         if (ctypes.windll.kernel32.QueryInformationJobObject(None, background.BASIC_LIMITS, ctypes.byref(held),
                                                             ctypes.sizeof(held), None)
                 and held.flags & background.LIMIT_PRIORITY):

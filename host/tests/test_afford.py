@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-"""What the robot's things afford it, told anew in C as a look moves them (`tools.cores.afford`, wbc_afford.c),
-beside its numpy twins (`furniture.near_twin`, `affordance._covers`): looks drawn with rows crept, turned, renamed or
+"""What the robot's things afford it, told anew in C as a look moves them, beside its numpy twins. The C is
+`tools.cores.afford` (wbc_afford.c), the twins `furniture.near_twin` and `affordance.covers`: looks drawn with rows crept, turned, renamed or
 left, each row's nearness bit for bit; boxes' tops drawn under things of every height and turn, each top's clear area
 bit for bit, its list's too; the robot's lodge's own things, every box's top on either slab and each thing crept in
 turn; a look's time beside numpy's."""
@@ -81,7 +81,7 @@ def _cleared(box, things, slab):
     lo, hi, reach = affordance.top(box) + slab[0], affordance.top(box) + slab[1], math.hypot(h[0], h[1])
     other = np.array([t is not box for t in things], bool)
     return (afford.clear(things.arrays, other, fb, lo, hi, reach, affordance.ROOT2),
-            float(4.0 * h[0] * h[1]) - sum(affordance._covers(box, things, fb, (lo, hi), reach).tolist()))
+            float(4.0 * h[0] * h[1]) - sum(affordance.covers(box, things, fb, (lo, hi), reach).tolist()))
 
 
 def test_a_tops_clear_area_in_c_as_in_numpy(report, _c):

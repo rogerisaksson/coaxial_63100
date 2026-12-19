@@ -428,7 +428,7 @@ def fix(g, point, way=None, lead=0.0):
 
 
 def rest(g):
-    """The robot's gaze let go: its eyes at rest and held there till it stands somewhere new (`_arrived`)."""
+    """The robot's gaze let go: its eyes at rest and held there till it stands somewhere new (`arrived`)."""
     _over(g, points=[], fix=None)
 
 

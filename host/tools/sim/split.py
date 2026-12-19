@@ -10,7 +10,7 @@ TOOL = 4
 class Split:
 
     """Each of `codes` ({name: a function's code object}) timed call by call while `hot()` holds, apart on the
-    passes `law` starts in (`machine.process.sprung._law_pass`) and the passes it does not, a pass begun by
+    passes `law` starts in (`machine.process.sprung.law_pass`) and the passes it does not, a pass begun by
     `passed` (`sprung.passed`): what a law pass does to a function's time is told, as a mean over all passes hides
     it - the world's step's join waits on its first half's thread where a pass has little to do beside it.
     sys.monitoring's events on these code objects alone: no other function pays for them. Each code object is kept

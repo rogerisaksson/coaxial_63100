@@ -38,7 +38,7 @@ GOES = {'sit_chair': (_sits_chair, affordance.backed, affordance.fronts),
         'leg_bed': (affordance.lies, lambda _b, _t: True, affordance.faces),
         'lie_floor': (affordance.lies, lambda _b, _t: True, affordance.sides),
         'exit_door': (affordance.door, lambda _b, _t: True, affordance.sides)}
-_NONE = (lambda _b, _t: False, lambda _b, _t: False, lambda _b, _t: ())
+NONE = (lambda _b, _t: False, lambda _b, _t: False, lambda _b, _t: ())
 #: A face's kind as a patch names the one it docks the robot at first (`maneuver.face`): a bed's ends, its
 #: sides.
 KINDS = {':short': affordance.ends, ':long': affordance.sides}
@@ -82,7 +82,7 @@ def _afforded(g, verb, things=None):
             laid, boxes = _laid(g, source)
             boxes = boxes if laid == index else _boxes(source, index)
         else:
-            affords, itself, _faces = GOES.get(verb, _NONE)
+            affords, itself, _faces = GOES.get(verb, NONE)
             index, boxes = _laid(g, source)
             near, was = _nearby(g, kept, source, index), dict(kept[3]) if kept is not None else {}
             chosen = [(j, itself(p, boxes) if near is None or near[j] else was[j]) for j, p in enumerate(boxes)
@@ -114,7 +114,7 @@ def _laid(g, source):
 
 
 def _nearby(g, kept, source, index):
-    """`_near` of `kept` and `source` at `index`, told once a pair of looks: each verb told last of the same look
+    """`near` of `kept` and `source` at `index`, told once a pair of looks: each verb told last of the same look
     takes it."""
     if kept is None:
         return None
@@ -185,7 +185,7 @@ def _faced(g, verb, things, box):
     if hit is None or hit[0] is not box:
         if len(told) >= 256:
             told.clear()
-        hit = told[bid] = (box, GOES.get(verb, _NONE)[2](box, boxes))
+        hit = told[bid] = (box, GOES.get(verb, NONE)[2](box, boxes))
     return hit[1]
 
 

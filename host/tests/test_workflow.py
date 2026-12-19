@@ -104,7 +104,7 @@ def test_the_runner_here_is_gate_yml_s(report):
     from tools.dev import focus, linux_pool, run_tests
     presets = [linux_pool.resolved('linux'), linux_pool.resolved('avx512'), linux_pool.resolved('sve2'),
                linux_pool.resolved('sme2'), linux_pool.resolved(isa='sme2')]
-    opts = run_tests._options(['--container', 'sme2', '--bare', '--jobs', '2', '--file', 'test_se3_core.py'])
+    opts = run_tests.options(['--container', 'sme2', '--bare', '--jobs', '2', '--file', 'test_se3_core.py'])
     bare = run_tests._suites(opts)
     seen = []
     ran_pool = list(focus.relay([focus.Job('a', ['a'], lock='alone'), focus.Job('b', ['b']), focus.Job('c', ['c'])],

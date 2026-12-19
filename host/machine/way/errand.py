@@ -3,7 +3,7 @@
     errand.start_errand(g, gym, 'sit_chair', heard, heard_say, at)   # on the robot's things; none, a look, a look round
     errand.step_errand(g, gym, heard, heard_say)                      # a pass: the phase's first true row taken
 
-The phases a table (`_on_rows`): look (still while a glimpse of the kind firms up to the robot's own, turning
+The phases a table (`on_rows`): look (still while a glimpse of the kind firms up to the robot's own, turning
 in place till a thing affords the verb, a full turn at most), plan (its planner's answer awaited),
 scan and check where its eyes see (stood, its eyes on its way's places in turn, then
 the robot's planner told what they showed: a way round what bars it - `machine.eyes.gaze`), walk (the robot's
@@ -19,9 +19,9 @@ import math
 
 from machine import libm
 from machine.way.words import (
-    _arrived, _asked, _at_hand, _begun, _cornered, _ended, _faced, _faced_placing, _fixed, _glimpsed, _halted, _held,
-    _laid, _looking, _near, _nothing, _out, _passed, _placing, _ran, _refreshed, _reported, _rested, _retreat,
-    _retry_look, _scan_points, _scanning, _seen, _stood, _stunt, _to_aim, _to_face, _to_look, _turning, _within,
+    arrived, asked, at_hand, begun, cornered, ended, faced, faced_placing, fixed, glimpsed, halted, _held,
+    _laid, looking, near, nothing, out, _passed, placing, ran, refreshed, reported, rested, retreat,
+    retry_look, scan_points, scanning, _seen, stood, stunt, to_aim, to_face, to_look, turning, within,
 )
 
 
@@ -55,9 +55,9 @@ def start_errand(g, gym, sc, heard_fn, heard_say_fn, at=None):
     if seen is None:
         sprung.looked(g)
         seen = _seen(g, sc, at)
-    if seen is not None and not _within(sc, seen, g, at):
+    if seen is not None and not within(sc, seen, g, at):
         return False
-    laid = _looking(g, sc, at) if seen is None else _laid(g, sc, seen, at)
+    laid = looking(g, sc, at) if seen is None else _laid(g, sc, seen, at)
     g['_steer_spin'] = g['_steer_arc'] = False
     g['st'][latent.THETA] *= float(g['st'][latent.NOW][latent.GAIN] >= 1e-6)
     g['_errand'] = laid
@@ -76,9 +76,9 @@ def _passed_over(g, gym, er, c, heard_fn, _say_fn):
 
 def _rerouted(g, gym, er, c, heard_fn, _say_fn):
     """Stood beside the thing, off the dock's line: the way to the stage asked of the robot's planner anew
-    (`_cornered`), twice an errand at most."""
+    (`cornered`), twice an errand at most."""
     er['reroutes'] = er.get('reroutes', 0) + 1
-    _cornered(g, gym, er, c, heard_fn, _say_fn)
+    cornered(g, gym, er, c, heard_fn, _say_fn)
 
 
 def _backing(g, gym, er, c, heard_fn, _say_fn):
@@ -89,7 +89,7 @@ def _backing(g, gym, er, c, heard_fn, _say_fn):
 
 
 @functools.cache
-def _on_rows():
+def on_rows():
     """The errand's phases, a row each: (on what -> the phase next, told what) in order, the first true row
     taken; and what the robot is told while none is - laid once, its tests and words functions of a pass's
     context, the table of none of it (laid each pass, 6.6 us of the robot's 1 kHz). Read: looking, the robot
@@ -106,59 +106,59 @@ def _on_rows():
     from machine.law import modal, poise, se2, stride
     return {
         'look': (((lambda c, er: c['seen'] is not None and float(c.g['t']) >= er.get('retry_at', 0.0)
-                   and _within(er['kind'], c['seen'], c.g, er.get('at')), 'plan', _begun),
-                  (lambda c, er: c['seen'] is not None and _near(c['seen'], c.g, er['kind'], er.get('at')), 'done', _at_hand),
+                   and within(er['kind'], c['seen'], c.g, er.get('at')), 'plan', begun),
+                  (lambda c, er: c['seen'] is not None and near(c['seen'], c.g, er['kind'], er.get('at')), 'done', at_hand),
                   (lambda c, er: (c['seen'] is not None and float(c.g['t']) >= er.get('retry_at', 0.0))
-                   or er['swept'] >= math.tau, 'done', _ended),
-                  (lambda c, er: bool(c['glimpse']), 'look', _held)), _to_look),
+                   or er['swept'] >= math.tau, 'done', ended),
+                  (lambda c, er: bool(c['glimpse']), 'look', _held)), to_look),
         'plan': (((lambda c, er: c['answer'] is not None and c['answer'].get('laid', True) is None
-                   and c['sees'] and er.get('dock_retries', 0) < 3 and er['swept'] < math.tau, 'look', _retry_look),
+                   and c['sees'] and er.get('dock_retries', 0) < 3 and er['swept'] < math.tau, 'look', retry_look),
                   (lambda c, er: c['other'] is not None, 'plan', _passed_over),
-                  (lambda c, er: c['answer'] is not None and c['answer'].get('laid', True) is None, 'done', _ended),
+                  (lambda c, er: c['answer'] is not None and c['answer'].get('laid', True) is None, 'done', ended),
                   (lambda c, er: c['answer'] is not None and c['sees'] and not er['scanned']
-                   and bool(_scan_points(c.g, c['answer'].get('stops'))),
-                   'scan', _scanning),
-                  (lambda c, er: c['answer'] is not None, 'walk', _fixed)), _nothing),
-        'scan': (((lambda c, er: c['scanned'], 'check', _reported),), _halted),
-        'check': (((lambda c, er: c['answer'] is not None, 'walk', _fixed),), _nothing),
-        'out': (((lambda c, er: c['answer'] is not None, 'door', _ran),), _nothing),
-        'door': (((lambda c, er: c['door_out'], 'door', _ended),
+                   and bool(scan_points(c.g, c['answer'].get('stops'))),
+                   'scan', scanning),
+                  (lambda c, er: c['answer'] is not None, 'walk', fixed)), nothing),
+        'scan': (((lambda c, er: c['scanned'], 'check', reported),), halted),
+        'check': (((lambda c, er: c['answer'] is not None, 'walk', fixed),), nothing),
+        'out': (((lambda c, er: c['answer'] is not None, 'door', ran),), nothing),
+        'door': (((lambda c, er: c['door_out'], 'door', ended),
                   (lambda c, er: c['corner'] and len(er['way']) > 1, 'door', _passed),
-                  (lambda c, er: 'stops' in (c['answer'] or {}), 'door', _ran)), _to_aim),
-        'walk': (((lambda c, er: c['corner'], 'corner', _stood),
-                  (lambda c, er: c.get('door_flow', False), 'out', _out),
-                  (lambda c, er: c['stops_in'], 'settle', _arrived),
-                  (lambda c, er: 'stops' in (c['answer'] or {}), 'walk', _fixed)), _to_aim),
-        'corner': (((lambda c, er: c['idle'] and c['still'], 'plan', _cornered),), _nothing),
-        'turn': (((lambda c, er: _parts()[0].turn_crowded(c.g, er, c), 'settle', _stood),
+                  (lambda c, er: 'stops' in (c['answer'] or {}), 'door', ran)), to_aim),
+        'walk': (((lambda c, er: c['corner'], 'corner', stood),
+                  (lambda c, er: c.get('door_flow', False), 'out', out),
+                  (lambda c, er: c['stops_in'], 'settle', arrived),
+                  (lambda c, er: 'stops' in (c['answer'] or {}), 'walk', fixed)), to_aim),
+        'corner': (((lambda c, er: c['idle'] and c['still'], 'plan', cornered),), nothing),
+        'turn': (((lambda c, er: _parts()[0].turn_crowded(c.g, er, c), 'settle', stood),
                   (lambda c, er: abs(c['err_yaw']) <= modal.LIST_RAD and not er['through'] and c['off_dock'],
-                   'place', _faced_placing),
-                  (lambda c, er: abs(c['err_yaw']) <= modal.LIST_RAD, 'settle', _faced)), _to_face),
-        'settle': (((lambda c, er: c['idle'] and c['s_par'] > er['d_stage'] + se2.STOP_M, 'walk', _nothing),
+                   'place', faced_placing),
+                  (lambda c, er: abs(c['err_yaw']) <= modal.LIST_RAD, 'settle', faced)), to_face),
+        'settle': (((lambda c, er: c['idle'] and c['s_par'] > er['d_stage'] + se2.STOP_M, 'walk', nothing),
                    (lambda c, er: c['idle'] and c['off'] and c['turn_ready']
                     and (c['even'] or abs(c['s_perp']) <= er['lat_tol'] + poise.HALF_M) and c['turns'] != 0.0,
-                    'turn', _turning),
-                   (lambda c, er: c['idle'] and c['off'] and not (c['still'] and c['even']), 'settle', _nothing),
-                   (lambda c, er: c['idle'] and c['off'] and c['turns'] != 0.0, 'turn', _turning),
-                   (lambda c, er: c['idle'] and c['off'] and c['away'] and not c['off_dock'], 'done', _stunt),
+                    'turn', turning),
+                   (lambda c, er: c['idle'] and c['off'] and not (c['still'] and c['even']), 'settle', nothing),
+                   (lambda c, er: c['idle'] and c['off'] and c['turns'] != 0.0, 'turn', turning),
+                   (lambda c, er: c['idle'] and c['off'] and c['away'] and not c['off_dock'], 'done', stunt),
                    (lambda c, er: c['idle'] and c['off'] and c['away'] and c['beside'] and er.get('reroutes', 0) < 2,
                     'plan', _rerouted),
-                   (lambda c, er: c['idle'] and c['off'] and c['away'], 'place', _placing),
-                   (lambda c, er: c['idle'] and c['off'] and c['facing'] and er['retreats'] < 1, 'clear', _retreat),
+                   (lambda c, er: c['idle'] and c['off'] and c['away'], 'place', placing),
+                   (lambda c, er: c['idle'] and c['off'] and c['facing'] and er['retreats'] < 1, 'clear', retreat),
                    (lambda c, er: c['idle'] and c['off'] and c['turns'] == 0.0 and er.get('reroutes', 0) < 2,
                     'plan', _rerouted),
-                   (lambda c, er: c['idle'] and c['off'], 'turn', _turning),
-                   (lambda c, er: c['idle'] and c['still'] and c['even'] and c['off_dock'], 'place', _placing),
-                   (lambda c, er: c['idle'] and c['still'] and c['even'] and er['through'], 'out', _out),
-                   (lambda c, er: c['idle'] and c['still'] and c['even'] and not er['through'], 'done', _stunt)), _halted),
-        'clear': (((lambda c, er: c['turns'] != 0.0 or c['s_par'] > er['d_stage'] + stride.STRIDE_M, 'settle', _stood),), _nothing),
-        'place': (((lambda c, er: _parts()[0].place_crowded(c.g, er, c), 'settle', _stood),
+                   (lambda c, er: c['idle'] and c['off'], 'turn', turning),
+                   (lambda c, er: c['idle'] and c['still'] and c['even'] and c['off_dock'], 'place', placing),
+                   (lambda c, er: c['idle'] and c['still'] and c['even'] and er['through'], 'out', out),
+                   (lambda c, er: c['idle'] and c['still'] and c['even'] and not er['through'], 'done', stunt)), halted),
+        'clear': (((lambda c, er: c['turns'] != 0.0 or c['s_par'] > er['d_stage'] + stride.STRIDE_M, 'settle', stood),), nothing),
+        'place': (((lambda c, er: _parts()[0].place_crowded(c.g, er, c), 'settle', stood),
                    (lambda c, er: c['placed'] and c['more'], 'place', _backing),
-                   (lambda c, er: c['placed'], 'done', _rested)), _nothing),
+                   (lambda c, er: c['placed'], 'done', rested)), nothing),
         'done': (((lambda c, er: c['idle'] and c['still'] and c['even'] and (
-            abs(c['err_yaw']) > modal.LIST_RAD or c['off_dock']), 'settle', _nothing),
-                  (lambda c, er: c['idle'] and c['still'] and c['even'] and er['through'], 'out', _out),
-                  (lambda c, er: c['idle'] and c['still'] and c['even'], 'done', _stunt)), _nothing),
+            abs(c['err_yaw']) > modal.LIST_RAD or c['off_dock']), 'settle', nothing),
+                  (lambda c, er: c['idle'] and c['still'] and c['even'] and er['through'], 'out', out),
+                  (lambda c, er: c['idle'] and c['still'] and c['even'], 'done', stunt)), nothing),
     }
 
 
@@ -186,7 +186,7 @@ def _parts():
 
 
 def _watched(g, e):
-    """The robot's way left watched by its planner (`_asked`) once WATCH_S walking (or immediately on a tactile
+    """The robot's way left watched by its planner (`asked`) once WATCH_S walking (or immediately on a tactile
     crowding bump `crowd_dirty`), none in flight: replanned where things bar it or skin contact crowds it."""
     planner, furniture = _parts()[9], _parts()[11]
     if e['phase'] not in ('walk', 'door') or g['planner'].asked_at is not None:
@@ -198,7 +198,7 @@ def _watched(g, e):
     q = furniture.where(g)
     curve = [tuple(p) for p in e['curve'][e['k']:, :2]] if len(e['curve']) else []
     pts = [(float(q[0]), float(q[2]))] + curve + [tuple(p) for p in e['way'][bool(curve):]]
-    _asked(g, e, 'watch', (e['xd'], e['zd']), way=pts, crowd_dirty=dirty)
+    asked(g, e, 'watch', (e['xd'], e['zd']), way=pts, crowd_dirty=dirty)
 
 
 def settled(y, fr, a, sway):
@@ -285,28 +285,28 @@ def _rest(e):
     return rest and (rest[0] + by * e['tx'], rest[1] + by * e['tz'])
 
 
-def _soles_mid(g, gx, gz):
+def soles_mid(g, gx, gz):
     est, soles = g['est']['pos'], g['s']['feet']
     return (gx + sum(float(f['sole'][0]) - float(est[0]) for f in soles) / len(soles),
             gz + sum(float(f['sole'][2]) - float(est[2]) for f in soles) / len(soles))
 
 
-def _placed(g, e, gx, gz, modal, poise, se2, dock):
+def placed(g, e, gx, gz, modal, poise, se2, dock):
     """Whether both of the robot's soles bear on `e['rest']` with capture point `xi` inside band (`dock.placed`)."""
     rest = _rest(e)
-    return False if rest is None else dock.placed(g, e, rest, _soles_mid(g, gx, gz))
+    return False if rest is None else dock.placed(g, e, rest, soles_mid(g, gx, gz))
 
 
-def _glide_vy(e, pyaw, err_yaw, s_perp, gap, final_leg, _se2, stride_m):
-    """Holonomic lateral vernier `vy` (m/s) sliding onto the dock line (`corridor._glide_vy`)."""
+def glide_vy(e, pyaw, err_yaw, s_perp, gap, final_leg, _se2, stride_m):
+    """Holonomic lateral vernier `vy` (m/s) sliding onto the dock line (`corridor.glide_vy`)."""
     from machine.way import corridor
-    return corridor._glide_vy(e, pyaw, err_yaw, s_perp, gap, final_leg, float(stride_m.STRIDE_M))
+    return corridor.glide_vy(e, pyaw, err_yaw, s_perp, gap, final_leg, float(stride_m.STRIDE_M))
 
 
 def step_errand(g, gym, heard_fn, heard_say_fn):
     """Advance an active room errand (`sit_chair`, `lie_bed`, `exit_door`): the robot's place in the dock's
     frame, its stop, its aim - its curve, its next stop, else its normal line -, the robot's planner's
-    answer, the row (`_on_rows`), its way watched (`_watched`). The robot's floor let it go (`g['relocalize']`,
+    answer, the row (`on_rows`), its way watched (`_watched`). The robot's floor let it go (`g['relocalize']`,
     `machine.eyes.sight.Keep.took`: the robot's light or its room changed under it): the errand begun anew,
     its thing and its dock found from what the robot sees now."""
     er, relocalize = g.get('_errand'), g.pop('relocalize', False)
@@ -318,8 +318,8 @@ def step_errand(g, gym, heard_fn, heard_say_fn):
     dock, route, edge, latent, modal, poise, se2, stride, _voxels, _planner, _gaze, furniture, steer_m, corridor = _parts()
     phase = er['phase']
     if phase in ('settle', 'done'):
-        _refreshed(g, er)
-    rows, meanwhile = _on_rows()[phase]
+        refreshed(g, er)
+    rows, meanwhile = on_rows()[phase]
     q = furniture.where(g)
     gx, gz = float(q[0]), float(q[2])
     raw_yaw = edge.yaw(g['sense'])
@@ -339,7 +339,7 @@ def step_errand(g, gym, heard_fn, heard_say_fn):
         corridor.step_walk(g, e, ctx, phase, gx, gz, pyaw, s_par, s_perp, err_yaw,
                            stride.STRIDE_M, route, steer_m, _turn_way)
     elif phase in ('turn', 'settle', 'done'):
-        mid0, mid1 = _soles_mid(g, gx, gz)
+        mid0, mid1 = soles_mid(g, gx, gz)
         mid_dx, mid_dz = mid0 - e['x_dock'], mid1 - e['z_dock']
         mid_par, mid_perp = mid_dx * e['nx'] + mid_dz * e['nz'], mid_dx * e['tx'] + mid_dz * e['tz']
         # the robot's soles further aside of the dock's line than its tolerance and the way left onto its standoff:
@@ -369,18 +369,18 @@ def step_errand(g, gym, heard_fn, heard_say_fn):
                 lim_n = libm.cos(dock.ARRIVALS[1])
                 ctx['facing'], ctx['away'] = dot_n < -lim_n, dot_n > lim_n
     elif phase == 'place':
-        ctx['placed'] = _placed(g, e, gx, gz, modal, poise, se2, dock)
+        ctx['placed'] = placed(g, e, gx, gz, modal, poise, se2, dock)
         ctx['more'] = not e['through'] and ((e['rest'][0] - e['x_dock']) * e['nx'] + (e['rest'][1] - e['z_dock']) * e['nz']
                                             > poise.HALF_M + e['standoff'] + poise.MARGIN_M)
     elif phase == 'look':
         ctx['seen'] = _seen(g, e['kind'], e.get('at'), e['swept'], e.get('barred', ()))
-        ctx['glimpse'] = _glimpsed(g, e['kind'], e.get('at'), e)
+        ctx['glimpse'] = glimpsed(g, e['kind'], e.get('at'), e)
     elif phase == 'plan':
         # no dock on the thing asked: the next nearest that affords the verb, within the robot's reach
         other = (_seen(g, e['kind'], e.get('at'), e['swept'],
                        e.get('barred', ()) + ((float(e['box_at'][0]), float(e['box_at'][2])),))
                  if answer is not None and answer.get('laid', True) is None and 'box_at' in e else None)
-        ctx['other'] = other if other is not None and _within(e['kind'], other, g, e.get('at')) else None
+        ctx['other'] = other if other is not None and within(e['kind'], other, g, e.get('at')) else None
     elif phase == 'scan':
         ctx['scanned'] = _parts()[10].scanned(g)
     if phase in _TURNS:

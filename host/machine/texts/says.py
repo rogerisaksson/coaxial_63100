@@ -52,7 +52,7 @@ def catalog(texts=None, suite=None):
     rows, said = [], _comments()
     docks = dock.docks()
     for sc in docks:
-        affords, _itself, faces = furniture.GOES.get(sc, furniture._NONE)
+        affords, _itself, faces = furniture.GOES.get(sc, furniture.NONE)
         doc = (affords.__doc__ or '').strip().split('\n')[0]
         rows.append({'op': sc, 'kind': 'errand', 'command': {'say': sc}, 'optional': {'at': 'the (x, z) of the thing meant'},
                      'affords': affords.__name__, 'faces': faces.__name__, 'source': 'dock.docks',

@@ -32,7 +32,7 @@ LEDGER = os.path.join(os.environ.get('LOCALAPPDATA') or os.path.expanduser('~'),
 POLL_S = 1.0
 
 
-class _Locked:
+class Locked:
 
     """The ledger held by this process alone while a relay measures, decides and books."""
 
@@ -96,7 +96,7 @@ def peaked(name, gb, ledger=LEDGER):
     """A job's run measured: `gb`, the most its tree held, kept by `name` with its last KEPT runs', the table
     written under the ledger's lock, NAMES jobs at the most."""
     path = os.path.join(ledger, PEAKS)
-    with _Locked():
+    with Locked():
         table = _peaks(ledger)
         table[name] = (table.pop(name, []) + [round(float(gb), 3)])[-KEPT:]
         for old in list(table)[:max(0, len(table) - NAMES)]:
@@ -232,7 +232,7 @@ def admitted(gb, start, name, busy=None):
     """A process begun outside a relay (`start()`) where the machine's commit holds `gb` over every
     relay's owed and the reserve (`reserve_gb`) and `busy()` is not, booked in the ledger as `name` under its lock
     while it lives: (the process, its booking), or None."""
-    with _Locked():
+    with Locked():
         free = census.free_commit_gb()
         if (busy is not None and busy()) or (free is not None and free - tally()[1] - reserve_gb() < gb):
             return None

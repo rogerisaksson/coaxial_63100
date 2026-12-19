@@ -25,7 +25,7 @@ import time
 from contextlib import suppress
 
 from tools.dev import arithmetic, background, census
-from tools.dev.bookings import (LEDGER, POLL_S, RERUNS, RESERVE_GB, WORKER_GB, _Locked, booked, learned, nested,
+from tools.dev.bookings import (LEDGER, POLL_S, RERUNS, RESERVE_GB, WORKER_GB, Locked, booked, learned, nested,
                                 peaked, queued, reserve_gb, tally, waiting, weighed)
 from tools.dev.suites import ROOT, asked
 
@@ -196,7 +196,7 @@ def run(job, env=None, ledger=None, bench=False, procs=None, aborted=None):
                 if aborted is not None and aborted.is_set():
                     kill_tree(proc.pid)
                 if ledger is not None:
-                    with suppress(OSError), _Locked():
+                    with suppress(OSError), Locked():
                         booked(ledger, job.gb, proc.pid, cores=len(claims) if len(claims) > 1 else 0)
                 out, _ = proc.communicate(timeout=job.timeout)
                 code = proc.returncode
@@ -348,7 +348,7 @@ def relay(jobs, batons=None, bench=False, ledger=LEDGER, runner=None, free=None)
                     turn.wait(timeout=POLL_S)
                     continue
                 if time.monotonic() - held['asked'] >= POLL_S:
-                    with _Locked():
+                    with Locked():
                         free = commit.free()
                         used, owed, running, cores = commit.tallied()
                         room = None if free is None or not (running or cores) else free - owed - commit.reserve()

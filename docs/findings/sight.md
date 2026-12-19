@@ -201,7 +201,7 @@ the map smearing a voxel in 12-20 s, surfaces doubled -; told to sit, the robot
 finds the chair's seat (the nearest seat with a back) and walks toward the seat,
 but the stage is never free: the chair's things grown 0.4 m meet the table's,
 `route.staged` finds no free run along the dock's normal and returns the most,
-inside the grown things, `_cornered` lays the same, and the robot walks between
+inside the grown things, `cornered` lays the same, and the robot walks between
 the nearest free corners 22 s (`stall_probe`). Told with nothing of the kind
 among the things, the robot looks first (`sprung.looked`): without SIGHT the
 stand-in sits as before.

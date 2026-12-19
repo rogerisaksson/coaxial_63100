@@ -55,7 +55,9 @@ with console.Keys(True, mouse=True, select=frozenset(), pan=True) as keys:
 '''
 
 
-class _Coord(ctypes.Structure):
+class Coord(ctypes.Structure):
+    """A console's size in cells: Windows' COORD."""
+
     _fields_ = (('X', ctypes.c_short), ('Y', ctypes.c_short))
 
 
@@ -68,23 +70,27 @@ class _StartupInfo(ctypes.Structure):
                 ('hStdInput', wintypes.HANDLE), ('hStdOutput', wintypes.HANDLE), ('hStdError', wintypes.HANDLE))
 
 
-class _StartupInfoEx(ctypes.Structure):
+class StartupInfoEx(ctypes.Structure):
+    """A new process's start with its attribute list, the pseudoconsole among them: Windows' STARTUPINFOEXW."""
+
     _fields_ = (('StartupInfo', _StartupInfo), ('lpAttributeList', ctypes.c_void_p))
 
 
-class _ProcessInfo(ctypes.Structure):
+class ProcessInfo(ctypes.Structure):
+    """A started process's handles and ids: Windows' PROCESS_INFORMATION."""
+
     _fields_ = (('hProcess', wintypes.HANDLE), ('hThread', wintypes.HANDLE),
                 ('dwProcessId', wintypes.DWORD), ('dwThreadId', wintypes.DWORD))
 
 
-def _kernel(conpty):
+def kernel(conpty):
     """(kernel32, its CreatePseudoConsole, its ClosePseudoConsole) - the two taken from `conpty` when told (a
     conpty.dll, `Conpty` before each)."""
     k = ctypes.WinDLL('kernel32', use_last_error=True)
     maker = ctypes.WinDLL(conpty, use_last_error=True) if conpty else k
     prefix = 'Conpty' if conpty else ''
     create, close = getattr(maker, prefix + 'CreatePseudoConsole'), getattr(maker, prefix + 'ClosePseudoConsole')
-    create.argtypes = (_Coord, wintypes.HANDLE, wintypes.HANDLE, wintypes.DWORD, ctypes.POINTER(ctypes.c_void_p))
+    create.argtypes = (Coord, wintypes.HANDLE, wintypes.HANDLE, wintypes.DWORD, ctypes.POINTER(ctypes.c_void_p))
     create.restype = ctypes.c_long
     close.argtypes = (ctypes.c_void_p,)
     k.InitializeProcThreadAttributeList.argtypes = (ctypes.c_void_p, wintypes.DWORD, wintypes.DWORD,
@@ -100,16 +106,16 @@ def _kernel(conpty):
 def run(steps=STEPS, conpty=None):
     """What the child's keys made of `steps`, written to its pseudoconsole (the system's, or `conpty`'s) a
     PAUSE_S apart: a dict a poll that made anything."""
-    (k, create, close), seconds = _kernel(conpty), 3.0 + PAUSE_S * len(steps)
+    (k, create, close), seconds = kernel(conpty), 3.0 + PAUSE_S * len(steps)
     in_read, in_write, out_read, out_write = (wintypes.HANDLE() for _ in range(4))
     console = ctypes.c_void_p()
-    attributes, attr_init, started, drainer = None, False, _ProcessInfo(), None
+    attributes, attr_init, started, drainer = None, False, ProcessInfo(), None
     try:
         if not k.CreatePipe(ctypes.byref(in_read), ctypes.byref(in_write), None, 0):
             raise OSError('CreatePipe failed')
         if not k.CreatePipe(ctypes.byref(out_read), ctypes.byref(out_write), None, 0):
             raise OSError('CreatePipe failed')
-        if create(_Coord(120, 40), in_read, out_write, 0, ctypes.byref(console)):
+        if create(Coord(120, 40), in_read, out_write, 0, ctypes.byref(console)):
             raise OSError('CreatePseudoConsole failed')
         k.CloseHandle(in_read)
         in_read = wintypes.HANDLE()
@@ -122,7 +128,7 @@ def run(steps=STEPS, conpty=None):
             raise OSError('InitializeProcThreadAttributeList failed')
         attr_init = True
         k.UpdateProcThreadAttribute(attributes, 0, 0x00020016, console, ctypes.sizeof(ctypes.c_void_p), None, None)
-        info = _StartupInfoEx()
+        info = StartupInfoEx()
         info.StartupInfo.cb, info.lpAttributeList = ctypes.sizeof(info), ctypes.addressof(attributes)
         # The pseudoconsole's own handles, not this process's: with its stdio redirected (a pipe, a shell's
         # capture) a child takes those unless told to use none (STARTF_USESTDHANDLES, all null).

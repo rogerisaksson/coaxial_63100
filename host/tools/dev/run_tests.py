@@ -27,7 +27,7 @@ os.environ.setdefault('COAXIAL_FALLBACK', 'simulated')
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 
 from tools.dev import background, counts, linux_pool, machine_detector, verified
-from tools.dev.runner import _results
+from tools.dev.runner import results
 from tools.dev.scope import _plan, hold_model, release_model
 from tools.dev.suites import (ALL_SUITES, ALONE, ARITHMETIC, BENCHMARKS, CONFORMANCE, DEFAULT_SUITES,
                               FULL_EVERY, LIVE, NEEDS_BOARD, ROOT, SHARDED, STRUCTURES, TIERS)
@@ -78,7 +78,7 @@ def _container_options(parser):
                         help='with --linux: runner containers a Python side by side (--part k/n each; 0 fits RAM and cores)')
 
 
-def _options(argv):
+def options(argv):
     """Everything the command line can say. Returns args."""
     parser = argparse.ArgumentParser(description=(__doc__ or '').splitlines()[0])
     parser.add_argument('--all', action='store_true',
@@ -268,7 +268,7 @@ def _run_once(args, suites, tags, live_sections):
     ok = True
     try:
         slices = getattr(args, 'slices', None) or {}
-        for name, result, ran_whole, tested in _results(suites, args, tags, live_sections):
+        for name, result, ran_whole, tested in results(suites, args, tags, live_sections):
             # a suite's slices this part ran, told after its name: a slice's seconds are not the suite's work
             label = name + ''.join(' %d/%d' % s for s in slices.get(name, ()))
             if result is None:
@@ -372,7 +372,7 @@ def main(argv=None):
         reconfigure = getattr(stream, 'reconfigure', None)
         if reconfigure is not None:
             reconfigure(errors='replace')
-    args = _options(argv)
+    args = options(argv)
     from tools.dev import ledger
     for line in ledger.clean():
         print(line, flush=True)

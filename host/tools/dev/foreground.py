@@ -56,11 +56,13 @@ def awake(front, whole_screen, known=None):
         whole_screen and front not in SHELL and bool(front))
 
 
-class _Throttling(ctypes.Structure):
+class Throttling(ctypes.Structure):
+    """A process's power throttling asked or lifted: Windows' PROCESS_POWER_THROTTLING_STATE."""
+
     _fields_ = [('Version', wintypes.ULONG), ('ControlMask', wintypes.ULONG), ('StateMask', wintypes.ULONG)]
 
 
-def _kernel():
+def kernel():
     k = ctypes.WinDLL('kernel32', use_last_error=True)
     k.OpenProcess.restype = wintypes.HANDLE
     k.SetProcessInformation.argtypes = [wintypes.HANDLE, ctypes.c_int, ctypes.c_void_p, wintypes.DWORD]
@@ -72,7 +74,7 @@ def _kernel():
 
 def priority_of(pid):
     """Process `pid`'s priority class, 0 where it cannot be read."""
-    k = _kernel()
+    k = kernel()
     handle = k.OpenProcess(QUERY_LIMITED, False, pid)
     if not handle:
         return 0
@@ -85,13 +87,13 @@ def priority_of(pid):
 def set_state(pid, quiet, priority=NORMAL):
     """Process `pid` quieted - below normal, power-throttled, its timer requests ignored - or woken: `priority` (its
     own before it was quieted), unthrottled, its timer requests kept. Whether it took it."""
-    k = _kernel()
+    k = kernel()
     handle = k.OpenProcess(SET_INFORMATION | QUERY_LIMITED, False, pid)
     if not handle:
         return False
     try:
         mask = EXECUTION_SPEED | IGNORE_TIMER_RESOLUTION
-        state = _Throttling(1, mask, mask if quiet else 0)
+        state = Throttling(1, mask, mask if quiet else 0)
         throttled = k.SetProcessInformation(handle, POWER_THROTTLING, ctypes.byref(state), ctypes.sizeof(state))
         took = k.SetPriorityClass(handle, BELOW_NORMAL if quiet else priority)
         return bool(throttled and took)
@@ -198,7 +200,7 @@ def serve():
     folder whoever started it - a repository's folder its working one was held from removal."""
     os.makedirs(os.path.dirname(LOG), exist_ok=True)
     os.chdir(os.path.dirname(LOG))
-    k, user = _kernel(), ctypes.WinDLL('user32', use_last_error=True)
+    k, user = kernel(), ctypes.WinDLL('user32', use_last_error=True)
     k.CreateMutexW.restype = wintypes.HANDLE
     k.CreateMutexW(None, False, MUTEX)
     if ctypes.get_last_error() == 183:          # ERROR_ALREADY_EXISTS: one runs already

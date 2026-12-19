@@ -384,7 +384,7 @@ def _split(names):
         for part in parts[k:]:
             owner = getattr(owner, part)
         codes[name] = owner.__code__
-    return Split(lambda: hot_now() != COLD[0], codes, sprung.passed.__code__, sprung._law_pass.__code__)
+    return Split(lambda: hot_now() != COLD[0], codes, sprung.passed.__code__, sprung.law_pass.__code__)
 
 
 def _module(parts):

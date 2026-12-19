@@ -1,4 +1,4 @@
-"""The robot's seat bare of its clothes: a black honeycomb net a side over its hip's roll drive, turning with it."""
+"""The robot's seat bare of its clothes. A black honeycomb net a side over its hip's roll drive, turning with it."""
 import sys
 
 from tools.dev.focus import chosen
@@ -116,7 +116,7 @@ def test_duck_arm_tuck_glide_relax_and_active_gaze(report):
                    ('panel', (px + 0.21, fy + 1.25, pz + 0.48), (0.05, 0.25, 0.30), up_r, 15, 1.0, 0.0)]
     _, _, r_arm, e_arm, _ = wayfinder.poised(g, g['s'], 0.20)
     g['things'] = was_things
-    g_vy = errand._glide_vy({'through': False, 'tx': 1.0, 'tz': 0.0}, 0.0, 0.1, 0.18, 0.9 * se2.STOP_M, True, se2, stride)
+    g_vy = errand.glide_vy({'through': False, 'tx': 1.0, 'tz': 0.0}, 0.0, 0.1, 0.18, 0.9 * se2.STOP_M, True, se2, stride)
     tw_g = []
     g['asked'], g['_steer_spin'], g['_steer_arc'], g['st'][latent.NOW][latent.GAIN] = None, False, True, 1.0
     steer.steer(g, s['gym'], lambda _g, _gym, cmd: tw_g.append(cmd['twist']), 0.0, 1.0, 0.8, 0.0, pyaw=0.0, vy=g_vy)

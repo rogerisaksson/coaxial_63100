@@ -1,4 +1,4 @@
-"""The robot's wayfinder and its map (docs/todo/protocol.md): a gap's width across its way, what its looks told it.
+"""The robot's wayfinder and its map (docs/todo/protocol.md). A gap's width across its way, what its looks told it.
 
 The gauge's width through a doorway and the trunk's twist that fits the robot through it; the robot's
 registry's slots by its looks, in and out of its eyes' frustum."""
@@ -340,7 +340,7 @@ def test_the_planner_and_errand_rows_do_not_toggle(report):
                    ('prop', np.array([room.CHAIR_AT[0] + 0.20, 0.62, room.CHAIR_AT[1]]), np.array([0.03, 0.20, 0.22]), eye, 10, 1.0)]
     stale = {'kind': 'sit_chair', 'through': False, 'thing': 3, 'nx': 1.0, 'nz': 0.0, 'tx': 0.0, 'tz': -1.0,
              'x_dock': -2.34, 'z_dock': room.CHAIR_LOW_AT[1]}
-    words._refreshed(g, stale)
+    words.refreshed(g, stale)
     by = {e[0]: e for e in s['gym']}
     maneuver.said(g, by['sit_chair'], room.CHAIR_LOW_AT, thing=3)
     risen = maneuver.said(g, by['rise_chair'])
@@ -350,7 +350,7 @@ def test_the_planner_and_errand_rows_do_not_toggle(report):
     tall = [('platform', np.array([stale['x_dock'], 0.365, stale['z_dock']]), np.array([0.4, 0.365, 0.4]), eye, 17, 1.0)]
     guarded = dict(stale, top=0.36)
     g['things'] = tall
-    words._refreshed(g, guarded)
+    words.refreshed(g, guarded)
     report.check('over-popliteal seat keeps base heel standoff and refresh ignores taller platforms',
                  dock.standoff('sit_chair', 0.47) == dock.standoff('sit_chair', 0.39) == maneuver.standoff('sit_chair')
                  and guarded['top'] == 0.36, (round(dock.standoff('sit_chair', 0.47), 3), guarded['top']))

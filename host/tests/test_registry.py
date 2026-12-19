@@ -243,10 +243,10 @@ def test_c11_vision_and_way_bit_exact_parity(report, _c):
         None, (True, 1.0, 0.5), (False, 0.0), np.array([1.0]), True,
     )
     route._grid()
-    report.check('way.costed broadcasts scalar seen, preserves NaN half-extents, and route._GRID is a tuple',
+    report.check('way.costed broadcasts scalar seen, preserves NaN half-extents, and route.GRID is a tuple',
                  np.array_equal(c_scalar, c_vec) and c_nan is not None and bool(np.isnan(c_nan[0]))
-                 and isinstance(route._GRID, tuple),
-                 'scalar_eq=%s nan=%s grid=%s' % (np.array_equal(c_scalar, c_vec), c_nan, type(route._GRID).__name__))
+                 and isinstance(route.GRID, tuple),
+                 'scalar_eq=%s nan=%s grid=%s' % (np.array_equal(c_scalar, c_vec), c_nan, type(route.GRID).__name__))
     from machine.way import steer, words
     mover = [('chair', (0.0, 0.5, 1.0), (0.20, 0.4, 0.20), up_r, 8, 1.0, 0.0, (0.8, 0.0))]
     c_mov = route.costs(mover, 0.0)
@@ -257,7 +257,7 @@ def test_c11_vision_and_way_bit_exact_parity(report, _c):
     vm = voxels.Map(pal)
     vm.hits[10:20, 1, 10:20] = 3
     vm.looks = 2
-    sg = words._seen_grid({'eyes': 1, 'keep': type('K', (), {'map': vm})()})
+    sg = words.seen_grid({'eyes': 1, 'keep': type('K', (), {'map': vm})()})
     c_seen = route.costs([], 0.0, seen=sg)
     report.check('mover velocity wake penalizes bow cells, stern swirl biases behind movers, and stereo seen grid weights unseen cells',
                  float(c_mov[ia, ja]) > float(c_mov[ib, jb]) + 1.0 and sw_r > 0.02 and sw_l < -0.02
@@ -366,9 +366,9 @@ def test_c11_shaped_ditch_and_slope_parity(report, _c):
                  np.array_equal(c_sh.view(np.uint64), py_sh.view(np.uint64)) and bool(np.isinf(c_sh[5, 5])),
                  'max_ulp=%d' % int(np.max(np.abs(c_sh.view(np.int64) - py_sh.view(np.int64)))))
     c_slp = route.costs([('slope', (0.0, 0.1, 0.0), (1.2, 0.05, 1.2), tilt_r, 9, 1.0, 0.0)], 0.0)
-    cells_s, pad_s = np.isinf(c_slp), route._padded(np.isinf(c_slp))
-    lc_up, _ = route._line_cost(c_slp, cells_s, pad_s, (0.0, -0.5), (0.0, 0.5), True, True)
-    lc_cam, _ = route._line_cost(c_slp, cells_s, pad_s, (-0.5, 0.0), (0.5, 0.0), True, True)
+    cells_s, pad_s = np.isinf(c_slp), route.padded(np.isinf(c_slp))
+    lc_up, _ = route.line_cost(c_slp, cells_s, pad_s, (0.0, -0.5), (0.0, 0.5), True, True)
+    lc_cam, _ = route.line_cost(c_slp, cells_s, pad_s, (-0.5, 0.0), (0.5, 0.0), True, True)
     s = worker.session()
     g = s['g']
     for _ in range(15):

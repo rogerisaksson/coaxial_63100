@@ -117,7 +117,7 @@ def matched(props, told):
             tc = np.array(t[1], float)
             d = math.hypot(tc[0] - c[0], tc[2] - c[2])
             # the prop's centre within the told box, a cell round, before the nearest centre
-            reach = affordance._within(t, (kind, c, (0.0, 0.0, 0.0), R))
+            reach = affordance.within(t, (kind, c, (0.0, 0.0, 0.0), R))
             inside = bool((reach[:, 0] >= -np.array([t[2][0], t[2][2]]) - voxels.CELL_M).all()
                           and (reach[:, 1] <= np.array([t[2][0], t[2][2]]) + voxels.CELL_M).all())
             if best is None or (inside, -d) > (best[2], -best[0]):
@@ -164,7 +164,7 @@ def _dock_why(at, things, floor, sc, box, standoff):
         backed = np.array([bool(ok[b <= s + 1e-9].all()) for s in outs])
         turned = np.all([np.any([gaps(np.column_stack([edge + outs[:, None] * n, np.full(len(outs), hn + math.pi + a)]),
                                       footprint.swept(d, w)) >= wayfinder.MARGIN + footprint.spread(d, w)
-                                 + se2.STOP_SPREAD_M * max(0.0, math.cos(a)) for w, d in dock._ways(hn + math.pi + a, hn)], axis=0)
+                                 + se2.STOP_SPREAD_M * max(0.0, math.cos(a)) for w, d in dock.ways(hn + math.pi + a, hn)], axis=0)
                          for a in dock.ARRIVALS], axis=0)
         fits = backed & turned
         s = float(outs[np.argmax(fits)]) if fits.any() else None
@@ -176,7 +176,7 @@ def _dock_why(at, things, floor, sc, box, standoff):
             far_pose[0, 2] = hn + math.pi + a
             worst.append(max((round(float(gaps(far_pose, footprint.swept(d, w))[0]), 2),
                               round(wayfinder.MARGIN + footprint.spread(d, w) + se2.STOP_SPREAD_M * max(0.0, math.cos(a)), 2))
-                             for w, d in dock._ways(hn + math.pi + a, hn)))
+                             for w, d in dock.ways(hn + math.pi + a, hn)))
         out.append('%+.0f deg: lat %.2f, backed %d of %d, turned %d, fits at %s, its cell %s, walked %s; at %.2f m out (gap, '
                    'asked) by arrival %s' % (
             math.degrees(hn), affordance.support(box, hn + 0.5 * math.pi) - across, backed.sum(), len(outs), turned.sum(),
@@ -221,7 +221,7 @@ def errand(seconds=20.0, still=False):
         cells = route.blocked(g['things'], floor)
         far = dock.walked(here, cells)
         print('%s goes to %s %.2f m off (its edge), within the robot\'s reach %s; its map %.0f %% blocked, %.0f %% walked to from it' % (
-            verb, None if hit[6] is None else hit[6][0], hit[0], words._within(verb, hit), 100.0 * cells.mean(),
+            verb, None if hit[6] is None else hit[6][0], hit[0], words.within(verb, hit), 100.0 * cells.mean(),
             100.0 * np.isfinite(far).mean()))
         widest = sorted(g['things'], key=lambda t: -float(t[2][0]) * float(t[2][2]))[:4]
         nearest = sorted(g['things'], key=lambda t: math.dist((float(t[1][0]), float(t[1][2])), here))[:4]

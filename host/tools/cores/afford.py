@@ -5,7 +5,7 @@
 
 A look's rows as `registry.Things` lays them (centres (n, 3), half sizes (n, 3), rotations (n, 3, 3)), numpy's own
 BLAS for each product (`held.blas`), the robot's hypot; their numpy twins `furniture.near_twin` and
-`affordance._covers`. A bed creeping under the robot re-told each look: its rows' nearness 110 us in numpy, 42 in C;
+`affordance.covers`. A bed creeping under the robot re-told each look: its rows' nearness 110 us in numpy, 42 in C;
 each top's clear 68 us, 25 in C; the bed errand's `furniture.lain` 1.6 % of its wall, 1.0 %.
 """
 import ctypes

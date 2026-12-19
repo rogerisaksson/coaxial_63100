@@ -54,7 +54,7 @@ def _standoff_of(sc, top, got):
 
 
 @functools.lru_cache(maxsize=64)
-def _standoff_at(_robot, _path, sc, top):
+def standoff_at(_robot, _path, sc, top):
     return _standoff_of(sc, top, None)
 
 
@@ -65,7 +65,7 @@ def standoff(sc, top=None, got=None):
     if got is None:
         from machine.body import mechatronics
         from machine.texts import ortho
-        return _standoff_at(mechatronics.ROBOT, ortho._FILE, sc, top)
+        return standoff_at(mechatronics.ROBOT, ortho._FILE, sc, top)
     return _standoff_of(sc, top, got)
 
 
@@ -105,7 +105,7 @@ def _floor(g):
     return furniture.floor(g)
 
 
-def _ways(heading, to):
+def ways(heading, to):
     """[(way, deg)]: the robot's turns in place from `heading` onto `to` a half turn at most, +1 left, -1
     right."""
     return [(w, d) for w in (1.0, -1.0) for d in (math.degrees((w * (to - heading)) % math.tau),) if d <= 180.0 + 1e-6]
@@ -148,7 +148,7 @@ def turns(g, at, heading, to, first):
     floor = _floor(g)
     obst = _dock_obstructions(g['things'], floor)
     fits = {w: _gap(obst, at, heading, w, d, floor) >= wayfinder.MARGIN + footprint.spread(d, w)
-            for w, d in _ways(heading, to)}
+            for w, d in ways(heading, to)}
     return next((w for w in (first, -first) if fits.get(w, False)), 0.0)
 
 
@@ -307,7 +307,7 @@ def docked(at, things, floor, sc, box, standoff):
         poses = np.column_stack([edge + outs[:, None] * n, np.full(len(outs), heading)])
         near = np.column_stack([edge + (outs - stop)[:, None] * n, np.full(len(outs), heading)])
         return np.any([np.minimum(gaps(poses, footprint.swept(d, w)), gaps(near, footprint.swept(d, w)))
-                       >= wayfinder.MARGIN + footprint.spread(d, w) for w, d in _ways(heading, hn)], axis=0)
+                       >= wayfinder.MARGIN + footprint.spread(d, w) for w, d in ways(heading, hn)], axis=0)
 
     def backed(edge, hn, n):
         """(len(outs),) whether the robot's walk back from each stage onto the dock leaves its things its
@@ -380,7 +380,7 @@ def staged(laid, prev, yaw, things, floor, cells, sc, box, standoff):
                                              edge[1] + (s - se2.STOP_SPREAD_M * max(0.0, libm.cos(a))) * n[1],
                                              hn + math.pi + a]]),
                                   footprint.swept(d, w), things, floor).min(initial=math.inf)
-                   >= wayfinder.MARGIN + footprint.spread(d, w) for w, d in _ways(hn + math.pi + a, hn))
+                   >= wayfinder.MARGIN + footprint.spread(d, w) for w, d in ways(hn + math.pi + a, hn))
                for a in (a_arr - modal.LIST_RAD, a_arr, a_arr + modal.LIST_RAD)):
             return dict(laid, d_stage=float(s), stage=(float(stage[0]), float(stage[1])))
     return laid

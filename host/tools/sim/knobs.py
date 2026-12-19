@@ -156,7 +156,7 @@ def arranged(spec: Any = None):
     if 'ax' in spec:
         j, z, _ = literal(se2.WALK_ON, '(mode_axial_compression ')
         se2.WALK_ON = se2.WALK_ON[:j] + str(spec['ax']) + se2.WALK_ON[z:]
-        se2._WALK_ON_WIRE = ortho.compiled(se2.WALK_ON)[0]['']
+        se2.WALK_ON_WIRE = ortho.compiled(se2.WALK_ON)[0]['']
         j, z, _ = literal(postures, '(mode_axial_compression ', postures.find('(defbehavior init_walk'))
         edits[(POSTURES, j, z)] = float(spec['ax'])
     walk = gait.find('(sequence_id 204)')

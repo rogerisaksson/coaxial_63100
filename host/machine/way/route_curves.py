@@ -31,7 +31,7 @@ def _aim(v):
                          voxels.CELL_M * voxels.CELL_M))
 
 
-def _clothoid(p, a, b, r, dkappa=DKAPPA):
+def clothoid(p, a, b, r, dkappa=DKAPPA):
     """(`[(x, z)]`, `[signed_kappa]`): symmetric G2 Euler-spiral--circle--Euler-spiral transition of peak
     radius `r` around corner `p` from incoming unit `a` to outgoing unit `b`, zero curvature at both tangents."""
     if not (r > 0.0 and math.isfinite(r)):
@@ -78,17 +78,17 @@ def _clothoid(p, a, b, r, dkappa=DKAPPA):
 
 def _arc(p, a, b, r):
     """[(x, z)] G2 clothoid-blended corner curve of peak radius `r` around `p` from `a` to `b`."""
-    return _clothoid(p, a, b, r)[0]
+    return clothoid(p, a, b, r)[0]
 
 
-def _line(a, b):
+def line(a, b):
     """[(x, z)] from `a` to `b` a half cell apart, both ends."""
     n = max(1, int(math.ceil(2.0 * math.dist(a, b) / voxels.CELL_M)))
     return [(a[0] + (b[0] - a[0]) * k / n, a[1] + (b[1] - a[1]) * k / n) for k in range(n + 1)]
 
 
 def _setback(p, a, b, r):
-    """Tangent setback distance `tau` along `a` and `b` required by `_clothoid(p, a, b, r)`."""
+    """Tangent setback distance `tau` along `a` and `b` required by `clothoid(p, a, b, r)`."""
     if not (r > 0.0 and math.isfinite(r)):
         return math.inf
     dh = libm.arctan2(b[0] * a[1] - b[1] * a[0], a[0] * b[0] + a[1] * b[1])
@@ -98,7 +98,7 @@ def _setback(p, a, b, r):
     return math.hypot(pts[0][0] - float(p[0]), pts[0][1] - float(p[1]))
 
 
-def _widest(cells, p, a, b, lo, hi, cap_in=math.inf, cap_out=math.inf, stop=False):
+def widest(cells, p, a, b, lo, hi, cap_in=math.inf, cap_out=math.inf, stop=False):
     """The widest peak radius from `lo` to `hi` whose G2 clothoid curve round `p` lies in free `cells` and fits
     within incoming leg `cap_in` and outgoing leg `cap_out` (keeping braking distance before a `stop`), preferring
     a one-cell clearance buffer where `lo` fits one; 0 where none does."""
@@ -139,7 +139,7 @@ def _widest(cells, p, a, b, lo, hi, cap_in=math.inf, cap_out=math.inf, stop=Fals
     return lo_s
 
 
-def _room(ell, tan, out, stop):
+def room(ell, tan, out, stop):
     """The robot's arc's widest radius its legs give a corner turning by 2 atan(`tan`): its leg in `ell`,
     its leg out `out` - to a `stop`, the robot's braking distance from the arc's own speed (`TURN * r`) kept
     before it."""

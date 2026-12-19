@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Which suites a change reaches (`tools.dev.scope`): the path map's rows, what settles without the model, the
+"""Which suites a change reaches (`tools.dev.scope`). The path map's rows, what settles without the model, the
 tiers a budget buys and what the quarter and the three quarters hold."""
 import sys
 
@@ -106,7 +106,7 @@ def test_smart_selection(report):
 
     args = _Args(25, [table.STRUCTURE, 'test_simulated.py',
                       table.CONFORMANCE])
-    left = scope._within_tier(args, 'all')
+    left = scope.within_tier(args, 'all')
     report.check('the 25% tier drops what the model added past it',
                  table.CONFORMANCE not in args.file and left == ''
                  and not args.live, ', '.join(args.file))
@@ -116,14 +116,14 @@ def test_smart_selection(report):
 
     # 75 % is the tier that does buy conformance and the live tool matrix.
     args = _Args(75, [table.STRUCTURE, table.CONFORMANCE])
-    left = scope._within_tier(args, 'tools')
+    left = scope.within_tier(args, 'tools')
     report.check('a tier that does stretch to conformance keeps it',
                  table.CONFORMANCE in args.file and left == 'tools',
                  '%s live:%s' % (', '.join(args.file), left))
 
     args = _Args(None, [table.CONFORMANCE])
     report.check('and with no tier at all nothing is clamped',
-                 scope._within_tier(args, 'all') == 'all'
+                 scope.within_tier(args, 'all') == 'all'
                  and args.file == [table.CONFORMANCE])
 
     # A tier is arithmetic, not a table of three, so any 5 % step can be

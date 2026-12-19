@@ -83,7 +83,7 @@ def run_captured(argv, timeout, cwd=None):
     return Captured(argv, proc.returncode, out, err)
 
 
-def _parse(out, code, elapsed, timeout):
+def parse(out, code, elapsed, timeout):
     """(tally, code, failing, elapsed, crash-or-None, groups-line-or-None) out of a suite's
     output; `code` None is out of time, its last header and tail said with it."""
     lines = (out or '').splitlines()
@@ -279,7 +279,7 @@ def whole(jobs, got):
     return all(job.name in got and got[job.name][0] is not None for job in jobs)
 
 
-def _results(suites, args, tags, live_sections):
+def results(suites, args, tags, live_sections):
     """(suite, its result, whether it ran whole, {test: its seconds} of a sharded suite's tests that told theirs -
     `focus.chosen`) in the order the report lists them, stopping at once on the first failing job: one past the
     batons' even share first, structural checks next, previously failed suites, then longest expected first, a
@@ -323,7 +323,7 @@ def _results(suites, args, tags, live_sections):
     stream = (relay(queue, pool.width, runner=pool) if pool is not None
               else relay(queue, args.jobs, bench=getattr(args, 'bench', False)))
     for job, out, code, took_s in stream:
-        parsed = _parse(out, code, took_s, job.timeout)
+        parsed = parse(out, code, took_s, job.timeout)
         got[job.name] = parsed
         _write_shard_csv(dirs, job, out, parsed)
         suite = job.name.split()[0]
