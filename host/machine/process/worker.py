@@ -7,6 +7,7 @@ import os
 import queue
 import time
 from contextlib import suppress
+from typing import Any
 from machine.process import apart, gaits, governed, sprung, worker_heard as _wh, worn
 from machine.world import physics, referee, steps
 from machine.senses import edge
@@ -44,14 +45,16 @@ def _read_suite(texts):
 _SUITE_OF = (_noop, _read_suite)
 
 
-def session(every=sprung.STACK_EVERY, walks=False, heard=None, texts=None, ber=0.0, tier='in-process'):
+def session(every=sprung.STACK_EVERY, walks=False, heard=None, texts=None, ber=0.0,
+            tier='in-process') -> dict[str, Any]:
     """The robot's run on the loop, paced by nothing, of its texts `texts` ({key: text}: the robot's
     gym's and the suite's) where given, else their files': its world `g`, the gym and what it says,
     the last refusal, when the robot fell, its drives' torque, power and watts, the epoch - a world
     laid anew each - and the passes in it. Each command heard goes to `heard` (a list's append, a queue's put)
     as (epoch, pass, t, command), each epoch's lay first."""
     suite = _SUITE_OF[texts is not None](texts)
-    s = {'every': every, 'walks': walks, 'gym_name': sprung.GYMS[0], 'gym': sprung.entries(texts=texts, suite=suite),
+    s: dict[str, Any] = {
+         'every': every, 'walks': walks, 'gym_name': sprung.GYMS[0], 'gym': sprung.entries(texts=texts, suite=suite),
          'texts': texts, 'suite': suite, 'each': [], 'links': [], 'tier': tier,
          'refused': None, 'epoch': -1, 'ratio': 1.0, 'headroom': 1.0, 'heard': heard or _noop,
          'ber': ber, 'worn': worn.Here(DT)}

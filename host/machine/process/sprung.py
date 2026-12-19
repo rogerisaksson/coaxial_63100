@@ -6,6 +6,7 @@
 import functools
 import math
 import os
+from typing import Any
 from machine import errors, libm
 from machine.body import mechatronics, peripherals
 from machine.way import planner
@@ -213,7 +214,8 @@ def _warm_sensed(g, body, world):
     g['sensed'](body, world.data.qpos[:body.m.nq].copy(), world.data.qvel[:body.m.nv].copy(), paced=False)
 
 
-def laid(every=1, inner=None, solver=None, texts=None, suite=None, gym=None, tier='in-process'):
+def laid(every=1, inner=None, solver=None, texts=None, suite=None, gym=None,
+         tier='in-process') -> dict[str, Any]:
     """The robot stands on the floor on the loop, at rest: one dict of what a run holds; `tier`
     `'native'` wires its 21 joints to `native://` boards."""
     import numpy as np

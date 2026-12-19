@@ -325,7 +325,8 @@ def _apply_manifest_form(form, out, c, base_dir, seen):
     raise SyntaxError(f'unknown or malformed manifest form {h!r}')
 
 
-def compile_manifest(text, symbols=None, base_dir=_BASE_DIR, blocks=None, pull_cfg=None):
+def compile_manifest(text, symbols=None, base_dir=_BASE_DIR, blocks=None,
+                     pull_cfg=None) -> dict[str, Any]:
     """A craft's text compiled: its vehicle, its blocks by kind, its streams, stunts and routines;
     `blocks` what a `use` names, the compiled spec's (`aircraft.compile.blocks`) unless given."""
     c = AeroLispCompiler(symbols)
