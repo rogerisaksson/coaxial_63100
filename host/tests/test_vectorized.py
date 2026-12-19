@@ -157,10 +157,12 @@ UX_VECTOR_REQUIRED = {
 
 #: Hot wayfinding and stereo/grid vision C11 kernels required to vectorise on every target ISA.
 CORE_VECTOR_REQUIRED = {
-    'way.c': ('wy_apart', 'wy_tile_box', 'wy_tile_box_ap', 'wy_costed', 'wy_gaps'),
-    'vision.c': ('vs_grey_u8', 'vs_box_i64', 'vs_census_rows', 'vs_sgm_step_u8',
-                 'vs_horiz_task', 'vs_chain_task', 'vs_select_window_task', 'vs_voxel_add'),
-    'vision_grid.c': ('vs_grid_cc',),
+    'way.c': ('wy_apart', 'wy_tile_box', 'wy_tile_box_ap', 'wy_tile_load', 'wy_tile_cone', 'wy_tile_out',
+              'wy_gap_mine', 'wy_gap_theirs', 'wy_gaps'),
+    'vision.c': ('vs_grey_u8', 'vs_box_i64', 'vs_census_centre', 'vs_census_rows', 'vs_sgm_step_u8',
+                 'vs_horiz_task', 'vs_chain_task', 'vs_window_open', 'vs_window_slide'),
+    'vision_voxel.c': ('vs_vox_tally', 'vs_voxel_add'),
+    'vision_grid.c': ('vs_offs_box', 'vs_grid_cc'),
 }
 
 
@@ -278,7 +280,8 @@ def test_workstation_ux_builds_native_simd(report, _c):
 
 
 def test_way_and_vision_cores_vectorize_across_targets(report, _c):
-    """Wayfinding (`way.c`) and vision (`vision.c`, `vision_grid.c`) hot loops vectorise on every target ISA."""
+    """Wayfinding (`way.c`) and vision (`vision.c`, `vision_voxel.c`, `vision_grid.c`) hot loops vectorise on every
+    target ISA, each kernel's page-sized steps that hold its loops by name."""
     from concurrent.futures import ThreadPoolExecutor
     from tools.cores import build, vectorized, vision, way
     cc = build.find_cc()
@@ -291,6 +294,7 @@ def test_way_and_vision_cores_vectorize_across_targets(report, _c):
 
     specs = [(way.WAY_C, way.WAY_FLAGS, way.WAY_INCLUDES),
              (vision.VISION_C, vision.VISION_FLAGS, ()),
+             (vision.VISION_VOXEL_C, vision.VISION_FLAGS, ()),
              (vision.VISION_GRID_C, vision.VISION_FLAGS, ())]
     jobs = [(isa, path, _core_flags(fl, inc, isa)) for isa in tgts for path, fl, inc in specs]
     with ThreadPoolExecutor(min(vectorized.AT_ONCE, os.cpu_count() or 2)) as pool:

@@ -107,6 +107,14 @@ NASA's Power of 10 rules are held where MISRA C does not hold them already:
 - Rule 9 forbids function pointers. The step tables (ctrl's filters,
   estimators, regulators) are `static const`, read through a checked index, as
   MISRA permits.
+- Rule 4 gives way where a split costs time. A step taken out is timed against
+  the function whole, pinned to one core, its output's bits compared; a split
+  that runs slower is not taken. `vs_grid_join_near` stays 11 lines past the
+  page: every split of its loop nest tried (its inner join, its border join,
+  its row, its two kinds apart) ran 2 to 5 % slower, the compiler's own
+  unswitching the fastest. A lane loop that selects its row is kept whole too:
+  split from its trigonometry it vectorised into gathers and `id_hem_anchor`
+  ran a quarter slower.
 
 ## Deviations
 

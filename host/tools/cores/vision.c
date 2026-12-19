@@ -79,6 +79,20 @@ static inline void vs_census_clamp(const int64_t *restrict rrow, int32_t width, 
   }
 }
 
+/* A tile's `nb` centres' band of `quantum` about each, its darker and brighter bits at rest. */
+static inline void vs_census_centre(const int64_t *grow, int32_t nb, int64_t quantum, int64_t *c_lo, int64_t *c_hi,
+                                    uint64_t *dk, uint64_t *bt)
+{
+  for (int32_t k = 0; k < nb; k++)
+  {
+    const int64_t c = grow[k];
+    c_lo[k] = c - quantum;
+    c_hi[k] = c + quantum;
+    dk[k] = 0U;
+    bt[k] = 0U;
+  }
+}
+
 static void vs_census_rows(const int64_t *restrict g, uint64_t *restrict dark, uint64_t *restrict bright,
                            int32_t height, int32_t width, int32_t ya, int32_t yb, int32_t rx, int32_t ry,
                            int64_t quantum)
@@ -94,15 +108,7 @@ static void vs_census_rows(const int64_t *restrict g, uint64_t *restrict dark, u
     for (int32_t xb = 0; xb < width; xb += VS_CENSUS_TILE)
     {
       const int32_t  nb = ((width - xb) < VS_CENSUS_TILE) ? (width - xb) : VS_CENSUS_TILE;
-      const int64_t *restrict grow = &g[ybase + (size_t)xb];
-      for (int32_t k = 0; k < nb; k++)
-      {
-        const int64_t c = grow[k];
-        c_lo[k] = c - quantum;
-        c_hi[k] = c + quantum;
-        dk[k] = 0U;
-        bt[k] = 0U;
-      }
+      vs_census_centre(&g[ybase + (size_t)xb], nb, quantum, c_lo, c_hi, dk, bt);
       const int32_t ia = (xb < rx) ? (rx - xb) : 0;
       const int32_t ib = ((xb + nb) > (width - rx)) ? (width - rx - xb) : nb;
       for (int32_t dy = -ry; dy <= ry; dy++)
@@ -290,6 +296,26 @@ void vs_horiz_task(void *raw, int32_t tid, int32_t nt)
   }
 }
 
+/* The column `at` of the chains' slice edge `chain` on row step `step`: a diagonal path's chains shift a column a
+ * row, a vertical path's each keep their own. */
+static inline int32_t vs_chain_edge(const vs_sgm_ctx_t *c, int32_t chain, int32_t step)
+{
+  int32_t at = chain;
+  if (c->dx > 0)
+  {
+    at = vs_clamp_i32(chain + step - (c->height - 1), 0, c->width);
+  }
+  else if (c->dx < 0)
+  {
+    at = vs_clamp_i32(chain - step, 0, c->width);
+  }
+  else
+  {
+    /* a vertical path: each chain its own column, the slice as it stands */
+  }
+  return at;
+}
+
 void vs_chain_task(void *raw, int32_t tid, int32_t nt)
 {
   const vs_sgm_ctx_t *c = (const vs_sgm_ctx_t *)raw;
@@ -306,22 +332,8 @@ void vs_chain_task(void *raw, int32_t tid, int32_t nt)
     {
       const int32_t y = (c->dy > 0) ? step : (c->height - 1 - step);
       const size_t  rbase = (size_t)y * (size_t)c->width;
-      int32_t       xa = ca;
-      int32_t       xb = cb;
-      if (c->dx > 0)
-      {
-        xa = vs_clamp_i32(ca + step - (c->height - 1), 0, c->width);
-        xb = vs_clamp_i32(cb + step - (c->height - 1), 0, c->width);
-      }
-      else if (c->dx < 0)
-      {
-        xa = vs_clamp_i32(ca - step, 0, c->width);
-        xb = vs_clamp_i32(cb - step, 0, c->width);
-      }
-      else
-      {
-        /* a vertical path: each chain its own column, the slice as it stands */
-      }
+      const int32_t xa = vs_chain_edge(c, ca, step);
+      const int32_t xb = vs_chain_edge(c, cb, step);
       for (int32_t x = xa; x < xb; x++)
       {
         const int32_t cid = (c->dx == 0) ? x : ((c->dx > 0) ? (x - step + (c->height - 1)) : (x + step));
@@ -354,6 +366,163 @@ void vs_chain_task(void *raw, int32_t tid, int32_t nt)
   }
 }
 
+/* The disparity of the least of a pixel's `d_count` sums, the first NaN's where one is met. */
+static inline int32_t vs_select_best(const float *trow, int32_t d_count)
+{
+  float   least = INFINITY;
+  int32_t b = 0;
+  for (int32_t d = 0; d < d_count; d++)
+  {
+    const float v = trow[d];
+    if (v != v)
+    {
+      b = d;
+      break;
+    }
+    if (v < least)
+    {
+      least = v;
+      b = d;
+    }
+  }
+  return b;
+}
+
+/* The least of a pixel's sums more than two disparities off its best `b`, the first NaN where one is met. */
+static inline float vs_select_second(const float *trow, int32_t d_count, int32_t b)
+{
+  float sec = INFINITY;
+  for (int32_t d = 0; d < d_count; d++)
+  {
+    if (((d - b) > 2) || ((b - d) > 2))
+    {
+      const float v = trow[d];
+      if (v != v)
+      {
+        sec = v;
+        break;
+      }
+      if (v < sec)
+      {
+        sec = v;
+      }
+    }
+  }
+  return sec;
+}
+
+/* The disparity the other picture's pixel at (row `rbase`, x) is best seen at: the least sum down its diagonal. */
+static inline int64_t vs_select_seen(const vs_sgm_ctx_t *c, size_t rbase, int32_t x)
+{
+  float   s_least = INFINITY;
+  int64_t at = 0;
+  for (int32_t d = 0; d < c->d_count; d++)
+  {
+    const int32_t xd = x + d;
+    const float   v = (xd < c->width) ? c->total_hwd[((rbase + (size_t)xd) * (size_t)c->d_stride) + (size_t)d]
+                                      : INFINITY;
+    if (v != v)
+    {
+      at = (int64_t)d;
+      break;
+    }
+    if (v < s_least)
+    {
+      s_least = v;
+      at = (int64_t)d;
+    }
+  }
+  return at;
+}
+
+/* Disparity `d`'s window sums `vsum_buf` over rows ya +- rad, the rows' differences laid in the ring first. */
+static void vs_window_open(const vs_sgm_ctx_t *c, int32_t d, int32_t wd, int32_t ya, int32_t ring_rows,
+                           int64_t *ring_buf, int64_t *vsum_buf)
+{
+  const int32_t init_lo = vs_clamp_i32(ya - c->rad, 0, c->height - 1);
+  const int32_t init_hi = vs_clamp_i32(ya + c->rad, 0, c->height - 1);
+
+  for (int32_t row_y = init_lo; row_y <= init_hi; row_y++)
+  {
+    const int32_t row = row_y % ring_rows;
+
+    vs_diff_hsum_row(&c->gl[((size_t)row_y * (size_t)c->width) + (size_t)d],
+                     &c->gr[(size_t)row_y * (size_t)c->width],
+                     &ring_buf[(size_t)row * (size_t)c->width], wd, c->rad);
+  }
+  for (int32_t u = 0; u < wd; u++)
+  {
+    vsum_buf[u] = 0;
+  }
+  for (int32_t k = -c->rad; k <= c->rad; k++)
+  {
+    const int32_t  ky = vs_clamp_i32(ya + k, 0, c->height - 1);
+    const int32_t  row = ky % ring_rows;
+    const int64_t *rk = &ring_buf[(size_t)row * (size_t)c->width];
+    for (int32_t u = 0; u < wd; u++)
+    {
+      vsum_buf[u] += rk[u];
+    }
+  }
+}
+
+/* Row `rbase`'s window sums at disparity `d` taken by each pixel whose best is `d` or beside it. */
+static void vs_window_take(const vs_sgm_ctx_t *c, int32_t d, int32_t wd, size_t rbase, const int64_t *vsum_buf)
+{
+  for (int32_t u = 0; u < wd; u++)
+  {
+    const int32_t ud = u + d;
+    const size_t  idx = rbase + (size_t)ud;
+    const int64_t b = c->best_out[idx];
+    const int64_t off = ((int64_t)d - b) + 1;
+    if ((uint64_t)off > 2ULL)
+    {
+      continue;
+    }
+    const int64_t b_lo = (b > 0) ? (b - 1) : 0;
+    const int64_t b_hi = ((b + 1) < (int64_t)c->d_count) ? (b + 1) : (int64_t)(c->d_count - 1);
+    const float   val = (float)vsum_buf[u];
+    if ((int64_t)d == b)
+    {
+      c->c0_out[idx] = val;
+    }
+    if ((int64_t)d == b_lo)
+    {
+      c->lo_out[idx] = val;
+    }
+    if ((int64_t)d == b_hi)
+    {
+      c->hi_out[idx] = val;
+    }
+  }
+}
+
+/* The window sums slid from row `y` to the next: its entering row's differences laid in the ring, added, and its
+ * leaving row's taken off. */
+static void vs_window_slide(const vs_sgm_ctx_t *c, int32_t d, int32_t wd, int32_t y, int32_t ring_rows,
+                            int64_t *ring_buf, int64_t *vsum_buf)
+{
+  const int32_t next_ry = y + 1 + c->rad;
+  if (next_ry < c->height)
+  {
+    const int32_t row = next_ry % ring_rows;
+
+    vs_diff_hsum_row(&c->gl[((size_t)next_ry * (size_t)c->width) + (size_t)d],
+                     &c->gr[(size_t)next_ry * (size_t)c->width],
+                     &ring_buf[(size_t)row * (size_t)c->width], wd, c->rad);
+  }
+  const int32_t  add_y = (next_ry < c->height) ? next_ry : (c->height - 1);
+  const int32_t  sub_y = ((y - c->rad) > 0) ? (y - c->rad) : 0;
+  const int32_t  add_row = add_y % ring_rows;
+  const int32_t  sub_row = sub_y % ring_rows;
+  const int64_t *ra = &ring_buf[(size_t)add_row * (size_t)c->width];
+  const int64_t *rs = &ring_buf[(size_t)sub_row * (size_t)c->width];
+  for (int32_t u = 0; u < wd; u++)
+  {
+    vsum_buf[u] += ra[u] - rs[u];
+  }
+}
+
 void vs_select_window_task(void *raw, int32_t tid, int32_t nt)
 {
   const vs_sgm_ctx_t *c = (const vs_sgm_ctx_t *)raw;
@@ -369,81 +538,23 @@ void vs_select_window_task(void *raw, int32_t tid, int32_t nt)
       const size_t rbase = (size_t)y * (size_t)c->width;
       for (int32_t x = 0; x < c->width; x++)
       {
-        const size_t i = rbase + (size_t)x;
-        const float *trow = &c->total_hwd[i * (size_t)c->d_stride];
-        float        least = inf;
-        int32_t      b = 0;
-        for (int32_t d = 0; d < c->d_count; d++)
-        {
-          const float v = trow[d];
-          if (v != v)
-          {
-            b = d;
-            break;
-          }
-          if (v < least)
-          {
-            least = v;
-            b = d;
-          }
-        }
-        if (b < min_b)
-        {
-          min_b = b;
-        }
-        if (b > max_b)
-        {
-          max_b = b;
-        }
+        const size_t  i = rbase + (size_t)x;
+        const float  *trow = &c->total_hwd[i * (size_t)c->d_stride];
+        const int32_t b = vs_select_best(trow, c->d_count);
+        min_b = (b < min_b) ? b : min_b;
+        max_b = (b > max_b) ? b : max_b;
         c->best_out[i] = (int64_t)b;
         c->tbest_out[i] = trow[b];
-        float sec = inf;
-        for (int32_t d = 0; d < c->d_count; d++)
-        {
-          if (((d - b) > 2) || ((b - d) > 2))
-          {
-            const float v = trow[d];
-            if (v != v)
-            {
-              sec = v;
-              break;
-            }
-            if (v < sec)
-            {
-              sec = v;
-            }
-          }
-        }
-        c->second_out[i] = sec;
+        c->second_out[i] = vs_select_second(trow, c->d_count, b);
         c->c0_out[i] = inf;
         c->lo_out[i] = inf;
         c->hi_out[i] = inf;
-        float   s_least = inf;
-        int64_t at = 0;
-        for (int32_t d = 0; d < c->d_count; d++)
-        {
-          const int32_t xd = x + d;
-          const float   v = (xd < c->width) ? c->total_hwd[((rbase + (size_t)xd) * (size_t)c->d_stride) + (size_t)d]
-                                            : inf;
-          if (v != v)
-          {
-            at = (int64_t)d;
-            break;
-          }
-          if (v < s_least)
-          {
-            s_least = v;
-            at = (int64_t)d;
-          }
-        }
-        c->seen_out[i] = at;
+        c->seen_out[i] = vs_select_seen(c, rbase, x);
       }
     }
     const int32_t ring_rows = (2 * c->rad) + 2;
     int64_t      *ring_buf = &c->ring_all[(size_t)tid * (size_t)ring_rows * (size_t)c->width];
     int64_t      *vsum_buf = &c->vsum_all[(size_t)tid * (size_t)c->width];
-    const int32_t init_lo = vs_clamp_i32(ya - c->rad, 0, c->height - 1);
-    const int32_t init_hi = vs_clamp_i32(ya + c->rad, 0, c->height - 1);
     const int32_t d_first = (min_b > 1) ? (min_b - 1) : 0;
     const int32_t d_last = ((max_b + 1) < c->d_count) ? (max_b + 1) : (c->d_count - 1);
     for (int32_t d = d_first; d <= d_last; d++)
@@ -453,223 +564,13 @@ void vs_select_window_task(void *raw, int32_t tid, int32_t nt)
       {
         continue;
       }
-      for (int32_t row_y = init_lo; row_y <= init_hi; row_y++)
-      {
-        const int32_t row = row_y % ring_rows;
-
-        vs_diff_hsum_row(&c->gl[((size_t)row_y * (size_t)c->width) + (size_t)d],
-                         &c->gr[(size_t)row_y * (size_t)c->width],
-                         &ring_buf[(size_t)row * (size_t)c->width], wd, c->rad);
-      }
-      for (int32_t u = 0; u < wd; u++)
-      {
-        vsum_buf[u] = 0;
-      }
-      for (int32_t k = -c->rad; k <= c->rad; k++)
-      {
-        const int32_t  ky = vs_clamp_i32(ya + k, 0, c->height - 1);
-        const int32_t  row = ky % ring_rows;
-        const int64_t *rk = &ring_buf[(size_t)row * (size_t)c->width];
-        for (int32_t u = 0; u < wd; u++)
-        {
-          vsum_buf[u] += rk[u];
-        }
-      }
+      vs_window_open(c, d, wd, ya, ring_rows, ring_buf, vsum_buf);
       for (int32_t y = ya; y < yb; y++)
       {
-        const size_t rbase = (size_t)y * (size_t)c->width;
-        for (int32_t u = 0; u < wd; u++)
-        {
-          const int32_t ud = u + d;
-          const size_t  idx = rbase + (size_t)ud;
-          const int64_t b = c->best_out[idx];
-          const int64_t off = ((int64_t)d - b) + 1;
-          if ((uint64_t)off > 2ULL)
-          {
-            continue;
-          }
-          const int64_t b_lo = (b > 0) ? (b - 1) : 0;
-          const int64_t b_hi = ((b + 1) < (int64_t)c->d_count) ? (b + 1) : (int64_t)(c->d_count - 1);
-          const float   val = (float)vsum_buf[u];
-          if ((int64_t)d == b)
-          {
-            c->c0_out[idx] = val;
-          }
-          if ((int64_t)d == b_lo)
-          {
-            c->lo_out[idx] = val;
-          }
-          if ((int64_t)d == b_hi)
-          {
-            c->hi_out[idx] = val;
-          }
-        }
+        vs_window_take(c, d, wd, (size_t)y * (size_t)c->width, vsum_buf);
         if ((y + 1) < yb)
         {
-          const int32_t next_ry = y + 1 + c->rad;
-          if (next_ry < c->height)
-          {
-            const int32_t row = next_ry % ring_rows;
-
-            vs_diff_hsum_row(&c->gl[((size_t)next_ry * (size_t)c->width) + (size_t)d],
-                             &c->gr[(size_t)next_ry * (size_t)c->width],
-                             &ring_buf[(size_t)row * (size_t)c->width], wd, c->rad);
-          }
-          const int32_t  add_y = (next_ry < c->height) ? next_ry : (c->height - 1);
-          const int32_t  sub_y = ((y - c->rad) > 0) ? (y - c->rad) : 0;
-          const int32_t  add_row = add_y % ring_rows;
-          const int32_t  sub_row = sub_y % ring_rows;
-          const int64_t *ra = &ring_buf[(size_t)add_row * (size_t)c->width];
-          const int64_t *rs = &ring_buf[(size_t)sub_row * (size_t)c->width];
-          for (int32_t u = 0; u < wd; u++)
-          {
-            vsum_buf[u] += ra[u] - rs[u];
-          }
-        }
-      }
-    }
-  }
-}
-
-void vs_voxel_add(const double *restrict xyz, const float *restrict rgb, int32_t n_pts, const double *restrict eye,
-                  int32_t nx, int32_t ny, int32_t nz, double ox, double floor_m, double oz, double voxel,
-                  double ceil_m, double near_m, double far_m, double step_vox, int32_t hits_min, int32_t told_min,
-                  int32_t *restrict hits, int32_t *restrict told, int32_t *restrict free_arr, double *restrict top,
-                  double *restrict moments, float *restrict colour, uint8_t *restrict occ_buf,
-                  int32_t *restrict pass_cnt, int32_t *restrict counts_buf, int64_t *restrict out_flat)
-{
-  if ((n_pts > 0) && (nx > 0) && (ny > 0) && (nz > 0) && (voxel > 0.0) && (step_vox > 0.0))
-  {
-    const size_t nvox = (size_t)nx * (size_t)ny * (size_t)nz;
-    const double ex = eye[0];
-    const double ey = eye[1];
-    const double ez = eye[2];
-    const double step_m = step_vox * voxel;
-    const double fnx = (double)nx;
-    const double fny = (double)ny;
-    const double fnz = (double)nz;
-    if ((step_m > 0.0) && (isfinite(ex + ey + ez + ox + floor_m + oz) != 0))
-    {
-      for (size_t f = 0U; f < nvox; f++)
-      {
-        occ_buf[f] = ((told[f] >= told_min) && (told[f] > free_arr[f])) ? 1U : 0U;
-      }
-      for (int32_t p = 0; p < n_pts; p++)
-      {
-        const double px = xyz[((size_t)p * 3U) + 0U];
-        const double py = xyz[((size_t)p * 3U) + 1U];
-        const double pz = xyz[((size_t)p * 3U) + 2U];
-        const double dx = px - ex;
-        const double dy = py - ey;
-        const double dz = pz - ez;
-        const double away = sqrt(((dx * dx) + (dy * dy)) + (dz * dz));
-        if (!isfinite(away) || !((py > floor_m) && (py < ceil_m) && (away > near_m) && (away < far_m)))
-        {
-          out_flat[p] = -1;
-          continue;
-        }
-        out_flat[p] = 0;
-        const double last = away - voxel;
-        const double reach = (away > 1e-6) ? away : 1e-6;
-        int64_t      prev_f = -1;
-        for (int64_t s = 0; s < 1000000LL; s++)
-        {
-          const double t = (double)s * step_m;
-          bool         stopped = !(t < last);
-          if (!stopped)
-          {
-            const double sc = t / reach;
-            const double ax = ex + (dx * sc);
-            const double ay = ey + (dy * sc);
-            const double az = ez + (dz * sc);
-            const double fx = (ax - ox) / voxel;
-            const double fy = (ay - floor_m) / voxel;
-            const double fz = (az - oz) / voxel;
-            if ((fx >= 0.0) && (fx < fnx) && (fy >= 0.0) && (fy < fny) && (fz >= 0.0) && (fz < fnz))
-            {
-              const size_t f = ((((size_t)fx * (size_t)ny) + (size_t)fy) * (size_t)nz) + (size_t)fz;
-              stopped = occ_buf[f] != 0U;
-              if (!stopped)
-              {
-                const double tp = top[f];
-                if (((int64_t)f != prev_f) && ((ay <= tp) || !isfinite(tp)))
-                {
-                  pass_cnt[f] += 1;
-                }
-                prev_f = (int64_t)f;
-              }
-            }
-            else
-            {
-              prev_f = -1;
-            }
-          }
-          if (stopped)
-          {
-            break;
-          }
-        }
-      }
-      for (int32_t p = 0; p < n_pts; p++)
-      {
-        if (out_flat[p] < 0)
-        {
-          continue;
-        }
-        const double px = xyz[((size_t)p * 3U) + 0U];
-        const double py = xyz[((size_t)p * 3U) + 1U];
-        const double pz = xyz[((size_t)p * 3U) + 2U];
-        const double fx = (px - ox) / voxel;
-        const double fy = (py - floor_m) / voxel;
-        const double fz = (pz - oz) / voxel;
-        const bool   inside = ((fx >= 0.0) && (fx < fnx) && (fy >= 0.0) && (fy < fny) && (fz >= 0.0) && (fz < fnz));
-        if (inside)
-        {
-          const size_t f = ((((size_t)fx * (size_t)ny) + (size_t)fy) * (size_t)nz) + (size_t)fz;
-          out_flat[p] = (int64_t)f;
-          hits[f] += 1;
-          counts_buf[f] += 1;
-          if (py > top[f])
-          {
-            top[f] = py;
-          }
-          double *m = &moments[f * 7U];
-          m[0] += 1.0;
-          m[1] += px;
-          m[2] += px * px;
-          m[3] += pz;
-          m[4] += pz * pz;
-          m[5] += py;
-          m[6] += py * py;
-          float *col = &colour[f * 3U];
-          col[0] += rgb[((size_t)p * 3U) + 0U];
-          col[1] += rgb[((size_t)p * 3U) + 1U];
-          col[2] += rgb[((size_t)p * 3U) + 2U];
-        }
-        else
-        {
-          out_flat[p] = -1;
-        }
-      }
-      for (size_t f = 0U; f < nvox; f++)
-      {
-        const int32_t pc = pass_cnt[f];
-        const int32_t hc = counts_buf[f];
-        if (pc != 0)
-        {
-          if (pc >= hc)
-          {
-            free_arr[f] += 1;
-          }
-          pass_cnt[f] = 0;
-        }
-        if (hc != 0)
-        {
-          if (hc >= hits_min)
-          {
-            told[f] += 1;
-          }
-          counts_buf[f] = 0;
+          vs_window_slide(c, d, wd, y, ring_rows, ring_buf, vsum_buf);
         }
       }
     }

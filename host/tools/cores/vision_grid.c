@@ -40,12 +40,9 @@ static inline double vs_cross_xy(const double *o, const double *a, const double 
   return ((a[0] - o[0]) * (b[1] - o[1])) - ((a[1] - o[1]) * (b[0] - o[0]));
 }
 
-/* The hull of `n_pts` finite points laid in `work_xy`: sorted there, its repeats dropped, its corners counter-clockwise
-   into `out_xy`; how many (all of them where under three are left). */
-static int32_t vs_hull_xy(int32_t n_pts, double *restrict work_xy, double *restrict out_xy)
+/* `n_pts` points sorted in place by the heap, their repeats dropped: how many are left. */
+static int32_t vs_sorted_xy(int32_t n_pts, double *work_xy)
 {
-  int32_t kept;
-
   for (int32_t start = (n_pts - 2) / 2; start >= 0; start--)
   {
     vs_sift_xy(work_xy, start, n_pts);
@@ -70,6 +67,16 @@ static int32_t vs_hull_xy(int32_t n_pts, double *restrict work_xy, double *restr
       u++;
     }
   }
+  return u;
+}
+
+/* The hull of `n_pts` finite points laid in `work_xy`: sorted there, its repeats dropped, its corners counter-clockwise
+   into `out_xy`; how many (all of them where under three are left). */
+static int32_t vs_hull_xy(int32_t n_pts, double *restrict work_xy, double *restrict out_xy)
+{
+  int32_t       kept;
+  const int32_t u = vs_sorted_xy(n_pts, work_xy);
+
   if (u < 3)
   {
     for (int32_t i = 0; i < (2 * u); i++)
@@ -197,6 +204,37 @@ static inline void vs_uf_union(int32_t *restrict parent_buf, int32_t p, int32_t 
   }
 }
 
+/* Whether each of the offsets but the cell itself has its opposite among them. */
+static bool vs_offs_sym(const int32_t *offs3, int32_t n_off)
+{
+  bool sym = true;
+  for (int32_t o = 0; o < n_off; o++)
+  {
+    const int32_t a0 = offs3[3 * o];
+    const int32_t a1 = offs3[(3 * o) + 1];
+    const int32_t a2 = offs3[(3 * o) + 2];
+    if ((a0 == 0) && (a1 == 0) && (a2 == 0))
+    {
+      continue;
+    }
+    bool found = false;
+    for (int32_t j = 0; j < n_off; j++)
+    {
+      if ((offs3[3 * j] == -a0) && (offs3[(3 * j) + 1] == -a1) && (offs3[(3 * j) + 2] == -a2))
+      {
+        found = true;
+        break;
+      }
+    }
+    if (!found)
+    {
+      sym = false;
+      break;
+    }
+  }
+  return sym;
+}
+
 static int32_t vs_pack_offs(const int32_t *restrict offs3, int32_t n_off, int32_t d1, int32_t d2,
                             int32_t *restrict ko0, int32_t *restrict ko1, int32_t *restrict ko2,
                             ptrdiff_t *restrict kdf)
@@ -205,31 +243,7 @@ static int32_t vs_pack_offs(const int32_t *restrict offs3, int32_t n_off, int32_
 
   if ((n_off > 0) && (n_off <= 32))
   {
-    bool sym = true;
-    for (int32_t o = 0; o < n_off; o++)
-    {
-      const int32_t a0 = offs3[3 * o];
-      const int32_t a1 = offs3[(3 * o) + 1];
-      const int32_t a2 = offs3[(3 * o) + 2];
-      if ((a0 == 0) && (a1 == 0) && (a2 == 0))
-      {
-        continue;
-      }
-      bool found = false;
-      for (int32_t j = 0; j < n_off; j++)
-      {
-        if ((offs3[3 * j] == -a0) && (offs3[(3 * j) + 1] == -a1) && (offs3[(3 * j) + 2] == -a2))
-        {
-          found = true;
-          break;
-        }
-      }
-      if (!found)
-      {
-        sym = false;
-        break;
-      }
-    }
+    const bool sym = vs_offs_sym(offs3, n_off);
     int32_t k = 0;
     for (int32_t o = 0; o < n_off; o++)
     {
@@ -503,6 +517,51 @@ static int32_t vs_grid_components(int32_t ndim, int32_t d0, int32_t d1, int32_t 
   return n_comp;
 }
 
+/* The cells the packed offsets' reach keeps inside the grid: each axis's first and past-last into `box`. */
+static void vs_offs_box(const int32_t *ko0, const int32_t *ko1, const int32_t *ko2, int32_t k_off, int32_t d0,
+                        int32_t d1, int32_t d2, int32_t box[6])
+{
+  int32_t min0 = 0;
+  int32_t max0 = 0;
+  int32_t min1 = 0;
+  int32_t max1 = 0;
+  int32_t min2 = 0;
+  int32_t max2 = 0;
+  for (int32_t o = 0; o < k_off; o++)
+  {
+    if (ko0[o] < min0)
+    {
+      min0 = ko0[o];
+    }
+    if (ko0[o] > max0)
+    {
+      max0 = ko0[o];
+    }
+    if (ko1[o] < min1)
+    {
+      min1 = ko1[o];
+    }
+    if (ko1[o] > max1)
+    {
+      max1 = ko1[o];
+    }
+    if (ko2[o] < min2)
+    {
+      min2 = ko2[o];
+    }
+    if (ko2[o] > max2)
+    {
+      max2 = ko2[o];
+    }
+  }
+  box[0] = -min0;
+  box[1] = d0 - max0;
+  box[2] = -min1;
+  box[3] = d1 - max1;
+  box[4] = -min2;
+  box[5] = d2 - max2;
+}
+
 int32_t vs_grid_cc(const uint8_t *restrict on_u8, const int64_t *restrict codes, int32_t ndim, int32_t d0, int32_t d1,
                    int32_t d2, const int32_t *restrict offs3, int32_t n_off, int32_t *restrict pos_buf,
                    int32_t *restrict parent_buf, int32_t *restrict aux_buf, int64_t *restrict coords_out,
@@ -532,40 +591,9 @@ int32_t vs_grid_cc(const uint8_t *restrict on_u8, const int64_t *restrict codes,
       const int32_t k_off = vs_pack_offs(offs3, n_off, d1, d2, ko0, ko1, ko2, kdf);
       if (k_off > 0)
       {
-        int32_t min0 = 0;
-        int32_t max0 = 0;
-        int32_t min1 = 0;
-        int32_t max1 = 0;
-        int32_t min2 = 0;
-        int32_t max2 = 0;
-        for (int32_t o = 0; o < k_off; o++)
-        {
-          if (ko0[o] < min0)
-          {
-            min0 = ko0[o];
-          }
-          if (ko0[o] > max0)
-          {
-            max0 = ko0[o];
-          }
-          if (ko1[o] < min1)
-          {
-            min1 = ko1[o];
-          }
-          if (ko1[o] > max1)
-          {
-            max1 = ko1[o];
-          }
-          if (ko2[o] < min2)
-          {
-            min2 = ko2[o];
-          }
-          if (ko2[o] > max2)
-          {
-            max2 = ko2[o];
-          }
-        }
-        const int32_t box[6] = { -min0, d0 - max0, -min1, d1 - max1, -min2, d2 - max2 };
+        int32_t box[6];
+
+        vs_offs_box(ko0, ko1, ko2, k_off, d0, d1, d2, box);
         vs_grid_join_near(codes, d0, d1, d2, ko0, ko1, ko2, kdf, k_off, box, pos_buf, parent_buf);
       }
       else if (k_off < 0)
