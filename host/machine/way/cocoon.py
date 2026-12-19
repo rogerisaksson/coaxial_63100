@@ -42,6 +42,13 @@ def _gaits():
     return gaits
 
 
+@functools.cache
+def _latent():
+    """`machine.law.latent` imported once on first use (numpy stays off this module's import)."""
+    from machine.law import latent
+    return latent
+
+
 #: Reusable (at, way) buffers for `ahead` so every 333 Hz check avoids allocating two arrays.
 _AHEAD_BUF: list = []
 
@@ -94,6 +101,20 @@ def _rising(g):
         g.get('active_entry') in se2.RISE_OF.values() and (cur == 'init_walk' or _gaits().in_stunt_transient(g)))
 
 
+def _leaving(g, things):
+    """Whether the robot stands risen off a thing (`RISE_OF`'s entry still its own, `gaits.twist_with_rise`) and yet
+    within that thing's grown box or a stop's spread of it: the thing is the robot's own to leave. A way deeper
+    into it finds no room (`ahead`); the robot's sway as it starts its walk and its turn in place there are not a
+    run into it - risen off a chair, a table 0.69 m ahead, every key was refused (its spin for the chair's box it
+    stood 4 cm inside, its carry 3 cm back) and it stood; off a bed its walk's first step swayed 0.26-0.46 m/s
+    aside along the bed's end, read as a run into the bed's box 3 cm about it and then 5 cm beside it, was let go
+    on one sole and the robot fell."""
+    if g.get('active_entry') not in se2.RISE_OF.values():
+        return False
+    q = furniture.where(g)
+    return _clear(things, (float(q[0]), float(q[2]))) <= se2.STOP_SPREAD_M
+
+
 def _deeper(o, d, half, off, pad=None):
     """Whether `d` at `o` inside `half` (or `half + pad`) steps closer to the unexpanded box or its nearer face."""
     np = _np()
@@ -140,7 +161,7 @@ def _has_hazards(g, things=None):
 def _vel_blocked(g):
     """Whether the robot's current horizontal velocity carries it into a thing before it can stop."""
     things = _seen(g)
-    if not (physics.ROOM or g.get('eyes')) or g.get('_errand') or not _has_hazards(g, things) or _rising(g):
+    if not (physics.ROOM or g.get('eyes')) or g.get('_errand') or not _has_hazards(g, things) or _rising(g) or _leaving(g, things):
         return False
     vel = g['est']['vel']
     vx, vz = float(vel[0]), float(vel[2])
@@ -157,12 +178,17 @@ def _spin_blocked(g, wz, cut=False):
     if not (physics.ROOM or g.get('eyes')) or g.get('_errand') or not _has_hazards(g, things) or _rising(g):
         return False
     q = furniture.where(g)
-    if _clear(things, (float(q[0]), float(q[2]))) <= (se2.STOP_SPREAD_M if cut else 0.0):
+    free, own = _clear(things, (float(q[0]), float(q[2]))), _leaving(g, things)
+    if not own and free <= (se2.STOP_SPREAD_M if cut else 0.0):
         return True
     cf, cl = footprint.carry(_SPIN_CARRY_DEG, math.copysign(1.0, wz))
     carry_m = math.hypot(cf, cl)
     if carry_m <= 1e-6:
         return False
+    if own:
+        # leaving its own thing, its carry against what is left to that thing's own face short of its heels: turned
+        # on at a bed's end it drifted 8 cm back in 2.8 s, onto the bed
+        return figure.WIDE_HALF + free - carry_m < figure.HEEL + wayfinder.MARGIN
     h = float(g['heading'])
     way = ((cf * libm.sin(h) + cl * libm.cos(h)) / carry_m, (cf * libm.cos(h) - cl * libm.sin(h)) / carry_m)
     need = carry_m + (2.0 * se2.STOP_SPREAD_M if cut else 0.0)
@@ -188,11 +214,16 @@ def hop_blocked(g):
 
 
 def _other_blocked(g, way, v_along):
-    """Whether horizontal momentum off `way` (`> HALT_M_S`, e.g. a key switched mid-stride) runs into a thing."""
+    """Whether horizontal momentum off `way` (`> HALT_M_S`, e.g. a key switched mid-stride) runs into a thing: not
+    the robot's sway as its rhythm wakes (its gain under the one told it) - a walk's first step from a stand carries
+    the robot 0.18 m aside at up to 0.38 m/s and comes back; read as a run into a chair 0.6 m beside it, its key
+    was let go on one sole and it fell."""
     vel = g['est']['vel']
     ux, uz = float(vel[0]) - v_along * way[0], float(vel[2]) - v_along * way[1]
     uh = math.hypot(ux, uz)
-    if uh <= se2.HALT_M_S:
+    latent = _latent()
+    waking = float(g['st'][latent.NOW][latent.GAIN]) < float(g['st'][latent.TO][latent.GAIN])
+    if uh <= se2.HALT_M_S or waking or _leaving(g, _seen(g)):
         return False
     need = _stop(uh) + (2.0 * se2.STOP_SPREAD_M if g.get('_cocoon_cut') else 0.0)
     return not _spared(g, need) and need >= _room(g, (ux / uh, uz / uh))

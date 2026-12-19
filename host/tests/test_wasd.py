@@ -311,9 +311,39 @@ def test_the_robots_neck_stays_level_when_reversing(report):
                  '%.2f deg, %.1f deg/s, %.0f deg/s^2, sh %.0f deg/s, fell=%s' % (iq, iv, ia, ish, ifell))
 
 
+def test_the_keys_drive_the_robot_risen_off_a_thing(report):
+    """Risen off a bed or a chair the robot is its keys' again: the legs' melt let go whole though the share told
+    fell in one pass, a gait's own rest not read as the rise's end, the thing risen from the robot's own to leave."""
+    from types import SimpleNamespace as SN
+    import numpy as np
+    from machine.law import melt, se2
+    from machine.process import gaits
+    from machine.way import cocoon
+    from machine.law import latent
+    held = {'melt': 1.0, 'melt_was': 1.0, 'observer': {'gate': (0.0,)}, 'st': np.zeros(latent.THETA + 1)}
+    held['st'][latent.BLEND], out, none = 0.4, np.ones(latent.OUT), np.zeros(5)
+    for _ in range(int(round(5.0 * 0.4 / 3e-3))):
+        melt.step(held, out, none, none, 3e-3)
+    report.check("a melt whose share is told no more is let go whole over its row's blend, one held on its share stays",
+                 held['melt'] < 0.05 and melt.melted(0.6, 0.6, 0.6, 3e-3)[1] == 0.6, 'kept %.3f' % held['melt'])
+    spun = {'active_entry': 'rise_chair', 't': 3.0, 'labels': [(1.0, 'rest'), (2.0, 'turn'), (62.0, 'rest')]}
+    rising = {'active_entry': 'rise_chair', 't': 2.5, 'labels': [(1.0, 'thrust'), (2.0, 'stand'), (3.0, 'rest')]}
+    report.check("a spin's own rest is not the rise's end; the rise's stand waits for its rest",
+                 gaits.rise_until(spun) == 0.0 and gaits.rise_until(rising) == 3.0,
+                 '%s, %s' % (gaits.rise_until(spun), gaits.rise_until(rising)))
+    chair = [('chair', (0.0, 0.3, 0.5), (0.3, 0.3, 0.2), ((1.0, 0.0, 0.0), (0.0, 1.0, 0.0), (0.0, 0.0, 1.0)))]
+    at = lambda z, entry: {'active_entry': entry, 'world': SN(data=SN(qpos=np.array([0.0, 0.9, z])))}
+    edge = 0.5 - 0.2 - cocoon.figure.WIDE_HALF
+    own = [cocoon._leaving(at(z, e), chair) for z, e in ((edge + 0.04, 'rise_chair'), (edge - 0.5 * se2.STOP_SPREAD_M, 'rise_chair'),
+                                                         (edge - 2.0 * se2.STOP_SPREAD_M, 'rise_chair'), (edge + 0.04, 'walk'))]
+    report.check("risen off a chair it is the robot's own within its grown box and a stop's spread of it, no other's",
+                 own == [True, True, False, False], str(own))
+
+
 ROSTER = [test_the_keys_that_move_the_robots_are_one_twist, test_the_pages_keys_drive_the_robot,
           test_a_sidestep_lifts_its_leading_sole_and_closes_neutral,
-          test_the_robots_neck_stays_level_when_reversing] + [_play(name) for name in player.PLAYS]
+          test_the_robots_neck_stays_level_when_reversing,
+          test_the_keys_drive_the_robot_risen_off_a_thing] + [_play(name) for name in player.PLAYS]
 
 
 def main(argv=None):

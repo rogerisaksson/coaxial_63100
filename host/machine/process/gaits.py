@@ -49,11 +49,12 @@ _STUNT_PREFIX = tuple(p if p.endswith('_') else p + '_' for p in STUNT_TRANSIENT
 
 
 def rise_until(g):
-    """The shifted end time (`'rest'` row) of an active rise stunt on `g['labels']`, 0.0 with none."""
-    ae = g.get('active_entry')
-    if ae is None or ae not in _mods()[0].RISE_OF.values():
+    """An active rise stunt's end (its `'rest'` row), 0.0 with none: the rest next after a row of the rise's own (a
+    spin after it ends on a rest 60 s on)."""
+    ae, rises, cur = g.get('active_entry'), _mods()[0].RISE_OF, sprung.doing(g)
+    if ae not in rises.values() or not (cur == 'stand' or cur in rises or cur in _STUNT_EXACT or cur.startswith(_STUNT_PREFIX)):
         return 0.0
-    return max((w for w, n in g.get('labels', ()) if n == 'rest'), default=0.0)
+    return min((w for w, n in g.get('labels', ()) if n == 'rest' and w > g['t']), default=0.0)
 
 
 def in_stunt_transient(g):

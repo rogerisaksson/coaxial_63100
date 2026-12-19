@@ -67,7 +67,15 @@ def step(g, out, told, weighed, dt):
     rests = (float(0.0 < told[0] <= 2.0 * RESTS * said) * float(g.get('seat', math.inf) <= POPLITEAL)
              * float(g['observer']['gate'][0]) * float(weighed[1:].sum()))
     free, rested = float(g.get('played') is None) * float(told[1:].sum() > 0.0), g.get('rested', 0.0)
-    gain, g['melt'] = melted(g.get('melt', 0.0), share, g.get('melt_was', 0.0), dt)
+    was = g.get('melt_was', 0.0)
+    kept = melted(g.get('melt', 0.0), share, was, dt)[1]
+    # told nothing off its soles any more, a melt kept is let go whole over its text's row's blend: the bed's lie's
+    # share fell to none in one pass as its sit-up began, its melt fell that pass to 0.8 and was held - risen, the
+    # robot stood on legs at 0.076 of their springs and walked from there 0.5 m aside in 1.5 s into a chair. Let go
+    # while its rise still tells its seat a share, the chair behind it was not risen from (its soles bore 0.79); let
+    # go within MELT_S, its legs' springs back 13-fold in 15 ms, its soles bore 0.67-0.72 of it as its rise ended
+    kept *= 1.0 - float(told[1:].sum() <= 0.0 and was <= 0.0) * min(1.0, dt / max(float(g['st'][latent.BLEND]), MELT_S))
+    gain, g['melt'] = libm.power(10.0, MELT_DB * kept / 20.0), kept
     g['rested'] = (free * melted(rested, rests, g.get('rested_was', 0.0), dt)[1]
                    + (1.0 - free) * rested * (1.0 - min(1.0, dt / MELT_S)))
     g['melt_was'], g['rested_was'] = share, rests
