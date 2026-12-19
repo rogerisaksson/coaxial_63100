@@ -237,13 +237,13 @@ def _check_forked_observers(report):
     from coaxial.simulated.acquire.daq import SimulatedDaq
     from coaxial.simulated.thermal.observer import SimulatedThermal
     observer, daq, own = SimulatedThermal(), SimulatedDaq(), slots.freed_on_fork(threading.RLock())
-    theirs, mine, markers = 'round7_theirs.building', 'round7_mine.building', c_build._ACTIVE_MARKERS
+    theirs, mine, markers = 'round7_theirs.building', 'round7_mine.building', c_build.ACTIVE_MARKERS
     taken, let = threading.Event(), threading.Event()
-    with c_build._ACTIVE_LOCK:
+    with c_build.ACTIVE_LOCK:
         markers[mine] = threading.get_ident()
 
     def _hold():
-        with observer._lock, daq._lock, c_build._ACTIVE_LOCK:
+        with observer._lock, daq._lock, c_build.ACTIVE_LOCK:
             markers[theirs] = threading.get_ident()
             taken.set()
             let.wait(WAIT_S)
@@ -254,11 +254,11 @@ def _check_forked_observers(report):
     taken.wait(WAIT_S)
     with own:
         child = _forked(lambda: all([lock.acquire(timeout=HELD_S) for lock in
-                                     (observer._lock, daq._lock, c_build._ACTIVE_LOCK)])
+                                     (observer._lock, daq._lock, c_build.ACTIVE_LOCK)])
                         and own._is_owned() and mine in markers and theirs not in markers)
     let.set()
     holder.join(WAIT_S)
-    with c_build._ACTIVE_LOCK:
+    with c_build.ACTIVE_LOCK:
         markers.pop(mine, None)
     report.check(name, child and not holder.is_alive(), 'child %s' % child)
 

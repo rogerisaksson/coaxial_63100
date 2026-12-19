@@ -231,7 +231,7 @@ def _set_charge(g, command):
 
 
 def _update_leap(g, by, leap, se2_m):
-    leap.update_leap_charge(g, by, se2_m._WALK_ON_WIRE, g['_hop_charge'])
+    leap.update_leap_charge(g, by, se2_m.WALK_ON_WIRE, g['_hop_charge'])
 
 
 def _start_walk_entry(g, by):
