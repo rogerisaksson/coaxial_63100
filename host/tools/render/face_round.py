@@ -115,6 +115,10 @@ def report(res, out, earlier=None):
         lines.append('  - repainted through each camera, its own picture painting first (pixels off %%: head, neck; master %s, %s %% of the points '
                      'carved to its silhouette, %s of its pixels lifted): %s' % (cast.get('master'), cast.get('carved_pct'), cast.get('lifted'), ', '.join(
                          '%s %.3f, %.3f' % (v, r['head']['off_pct'], r['neck']['off_pct']) for v, r in cast.get('off', {}).items())))
+        if cast.get('warp'):
+            lines.append("  - points moved to the pictures' outlines in %d rounds (outlines apart %%, before -> after): %s; parts moved over 4 mm "
+                         '(median, ninth decile mm): %s' % (cast['warp']['rounds'], ', '.join('%s %.2f -> %.2f' % (v, a, b) for v, (a, b) in cast['warp']['misfit'].items()),
+                                                            json.dumps({k: m for k, m in cast['warp']['moved_mm'].items() if m[1] > 4.0})))
         lines += ['  - %s: %s' % (n, ', '.join('%s dz %+.1f mm, alike %.3f -> %.3f (lift %.3f)' % (pair, r['dz_mm'], r['agree'], r['best'], r['lift'])
                                               for pair, r in rows.items()) or 'no two classes seen') for n, rows in cast['plates'].items()]
     lines += ['', '## Pictures', '']

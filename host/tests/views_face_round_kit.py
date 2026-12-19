@@ -152,3 +152,22 @@ def test_the_face_round_reads_what_it_is_shown(report):
     was_dark, was_light = (pic[..., :3].max(2) < 40) & (pic[..., 3] > 0), pic[..., :3].min(2) > 200
     report.check('the dark shade set to blue: the picture\'s dark pixels turn blue, its light ones stay as painted',
                  bool((blue[was_dark][:, 2] > blue[was_dark][:, 0]).all()) and bool((blue[was_light] == pic[..., :3][was_light]).all()), tone)
+    from tools.render import face_warp as fwp
+    four = {v: fpt.camera(c) for v, c in (('FRONT', 'front'), ('SIDE', 'profile90'), ('PERSP', 'threeQuarter'), ('BACK', 'rear'))}
+
+    def ball(sx, sy, sz):
+        th, ph = np.meshgrid(np.linspace(0.0, np.pi, 25), np.linspace(0.0, 2.0 * np.pi, 49), indexing='ij')
+        g = np.stack([30.0 * sx * np.sin(th) * np.cos(ph), 130.0 + 35.0 * sy * np.cos(th), 30.0 * sz * np.sin(th) * np.sin(ph)], -1)
+        a, b, c, d = g[:-1, :-1], g[1:, :-1], g[1:, 1:], g[:-1, 1:]
+        tris = np.concatenate([np.stack([a, b, c], -2).reshape(-1, 3, 3), np.stack([a, c, d], -2).reshape(-1, 3, 3)])
+        return fpt.sampled(tris, np.zeros(len(tris), int), ['ball'], 15.0)
+    true, round_ball = ball(1.08, 0.94, 1.06), ball(1.0, 1.0, 1.0)
+    seen4 = {v: (c, np.dstack([np.zeros((c['h'], c['w'], 3), np.uint8), np.where(fwp.outline(c, true['pts'])[0], 255, 0).astype(np.uint8)])) for v, c in four.items()}
+    got, told = fwp.fitted(round_ball, seen4)
+
+    def astray(s):
+        q = (s['pts'].astype(float) - [0.0, 130.0, 0.0]) / [30.0 * 1.08, 35.0 * 0.94, 30.0 * 1.06]
+        return float(np.median(np.abs(np.linalg.norm(q, axis=1) - 1.0))) * 32.0
+    report.check('a ball pictured as an ellipsoid from four sides: its points pulled by the outlines alone come to lie on the ellipsoid '
+                 '(median miss a fifth of what it was) and every outline closes to under a tenth of its misfit',
+                 astray(got) < 0.2 * astray(round_ball) and all(b < 0.1 * a for a, b in told['misfit'].values()), (astray(round_ball), astray(got), told))

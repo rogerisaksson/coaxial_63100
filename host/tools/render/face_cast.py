@@ -159,11 +159,13 @@ def filled(surf, vis, cam, rgba):
     return cam['pos'] + rays(cam, bare) * depth[bare][:, None], np.asarray(rgba)[..., :3].reshape(-1, 3)[bare]
 
 
-def measure(ref_dir, out, master=MASTER, colours=None, unseen=UNSEEN) -> dict[str, Any]:
+def measure(ref_dir, out, master=MASTER, colours=None, unseen=UNSEEN, fit=True) -> dict[str, Any]:
     """cast_<view>.png (robot_face_1 | the head painted with its four pictures, through that picture's camera, the
     picture itself painting first, then `master`) and cast_mirror.png (the painted head through the 3/4 camera
     mirrored, a view no picture was taken from, `master` painting first) in `out`, the shades of `colours` (COLOURS
-    without) shown in their colours and points no picture shows in `unseen` (None: not drawn). The head is carved
+    without) shown in their colours and points no picture shows in `unseen` (None: not drawn). With `fit` the head's
+    points are first moved to the pictures' outlines, `master` holding what it shows (face_warp.fitted, told under
+    'warp'). The head is carved
     to `master`'s silhouette (carved) and `master`'s head pixels no point falls on are lifted to points (filled),
     drawn through `master`'s own camera alone: their depth is their neighbours', not seen.
     {'points', 'master', 'off': {view: {'head', 'neck': off() over those rows}} before any tint, 'carved_pct': the
@@ -179,7 +181,10 @@ def measure(ref_dir, out, master=MASTER, colours=None, unseen=UNSEEN) -> dict[st
         with Image.open(ref_dir / fn) as im:
             shots[view] = (camera(preset), np.asarray(im.convert('RGBA')))
     cams = {v: c for v, (c, _p) in shots.items()}
-    surf = surface(list(cams.values()))
+    surf, warp = surface(list(cams.values())), None
+    if fit:
+        from tools.render import face_warp
+        surf, warp = face_warp.fitted(surf, shots, master)
     strewn = len(surf['pts'])
     if master in shots:
         surf = carved(surf, *shots[master])
@@ -209,7 +214,7 @@ def measure(ref_dir, out, master=MASTER, colours=None, unseen=UNSEEN) -> dict[st
     face = plates(surf['names'])
     swept = {'%s|%s' % (a, b): sweep(surf, casts, cams, a, b, face) for a, b in PAIRS}
     return {'points': int(len(shown)), 'unseen_pct': round(100.0 * float((any_seen & ~shown).sum()) / max(1, int(any_seen.sum())), 3),
-            'master': master, 'off': offs, 'carved_pct': round(100.0 * (1.0 - len(shown) / strewn), 3), 'lifted': int(len(more)),
+            'master': master, 'off': offs, 'warp': warp, 'carved_pct': round(100.0 * (1.0 - len(shown) / strewn), 3), 'lifted': int(len(more)),
             'mirrored_pct': round(100.0 * float((twin & ~shown).mean()), 3),
             'apart': {'%s|%s' % (a, b): round(100.0 * apart(casts, a, b), 3) for a, b in PAIRS},
             'plates': {n: {pair: rows[n] for pair, rows in swept.items() if n in rows} for n in face}, 'files': files}
@@ -229,11 +234,15 @@ def main(argv=None):
     ap.add_argument('--colour', action='append', default=[], metavar='SHADE=RRGGBB',
                     help='show a shade of the paint (%s) in this colour, the shading kept; once a shade' % ', '.join(SHADES))
     ap.add_argument('--unseen', default='%02x%02x%02x' % UNSEEN, metavar='RRGGBB', help="the colour of points no picture shows; 'none' leaves them out")
+    ap.add_argument('--as-built', action='store_true', help="leave the head's points where the model has them (no face_warp)")
     args = ap.parse_args(argv)
     colours = {k.strip().lower(): _colour(v.strip().lstrip('#')) for k, v in (c.split('=', 1) for c in args.colour)} or None
-    rep = measure(args.ref_dir, args.out, args.master, colours, None if args.unseen.lower() == 'none' else _colour(args.unseen.lstrip('#')))
+    rep = measure(args.ref_dir, args.out, args.master, colours, None if args.unseen.lower() == 'none' else _colour(args.unseen.lstrip('#')), not args.as_built)
     (pathlib.Path(args.out) / 'cast.json').write_text(json.dumps(rep, indent=1), encoding='utf-8')
     print('%d points, %.2f %% seen by a camera but on no picture\'s head; classed differently: %s' % (rep['points'], rep['unseen_pct'], rep['apart']))
+    if rep['warp']:
+        print('moved to the outlines in %d rounds; outlines apart %%: %s' % (rep['warp']['rounds'], ', '.join(
+            '%s %.2f -> %.2f' % (v, a, b) for v, (a, b) in rep['warp']['misfit'].items())))
     for view, rows in rep['off'].items():
         print('%-6s pixels off: head %6.3f %%, neck %6.3f %%' % (view, rows['head']['off_pct'], rows['neck']['off_pct']))
     print('%-22s %s' % ('plate', '   '.join('%-34s' % p for p in ('%s|%s' % ab for ab in PAIRS))))
