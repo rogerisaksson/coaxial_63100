@@ -28,7 +28,7 @@ import serial
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 
 from coaxial.simulated.sto import PILOT_HZ
-from tools.emu import emu_monitor as _mon, protocol_frames as frames, warm, world as worlds
+from tools.emu import emu_monitor as _mon, models, protocol_frames as frames, warm, world as worlds
 from tools.emu.probes import Cored, free_port, swept, untied
 
 # frames://, the URL every emulator here hands out.
@@ -72,6 +72,10 @@ class Emulator:
                         else monitor)
         self.monitor_socket = None
         self._monitor_lock = threading.Lock()
+        #: The port its virtual time is served on (`_mon.clocked`), the connection kept to it and the lock a
+        #: read holds: with a monitor of its own alone, as a URL carries both.
+        self.clock = free_port() if self.monitor else None
+        self.clock_socket, self.clock_lock = None, threading.Lock()
         #: Wall seconds a virtual second, as last measured: the host's waits are stretched by
         #: it (coaxial.comm.transport). The image sets it - at 475 MIPS the app 5, 18-22
         #: under the drive, its bootloader 9.
@@ -80,7 +84,7 @@ class Emulator:
         #: core's load understates - asleep it keeps real time, and replies came after the
         #: host had given up. The least the host waits by.
         self.awake_scale = 1.0
-        self.url = ('frames://127.0.0.1:%d?monitor=%d' % (self.port, self.monitor)
+        self.url = ('frames://127.0.0.1:%d?monitor=%d&clock=%d' % (self.port, self.monitor, self.clock)
                     if self.monitor else 'frames://127.0.0.1:%d' % self.port)
         self.consoles = [self.port]
         #: The port its spare built a first node's console on: a limb's first console, and swept with the rest.
@@ -126,7 +130,7 @@ class Emulator:
             os.makedirs(WORK, exist_ok=True)
             lines = self.script()
             spare, self._spare = self._spare, None
-            if spare is not None and not spare.ready(_mon.source_of(lines)):
+            if spare is not None and not spare.ready(models.source_of(lines)):
                 spare.end()
                 spare = None
             # What the spare ran ahead is the script's head, and the rest is run there; a spare ahead on another
@@ -136,7 +140,7 @@ class Emulator:
                 # The console the spare's node listens on is not free again once that node is cleared.
                 self.consoles[self.consoles.index(spare.console)] = free_port()
                 lines = self.script()
-            rest = lines if spare is None else lines[len(spare.lines):] if whole else _mon.unmodelled(lines)
+            rest = lines if spare is None else lines[len(spare.lines):] if whole else models.unmodelled(lines)
             composed = os.path.join(WORK, 'run_%d.resc' % self.port)
             with open(composed, 'w', encoding='utf-8') as f:
                 f.write('\n'.join(rest) + '\n')
@@ -154,7 +158,7 @@ class Emulator:
                 self.command('include @%s' % composed.replace(os.sep, '/'))
             self._cores = Cored(self.process.pid, self.cores or getattr(self, 'nodes', 1), self.port)
             _mon.built(self, self.process)
-            _mon.kept(self.port, lines)
+            models.kept(self.port, lines)
             return self
         except BaseException:
             self.stop()
@@ -178,8 +182,8 @@ class Emulator:
             self._ready(self.process)
             self.awake_scale = self.awake()
             if self.monitor:
-                self.url = 'frames://127.0.0.1:%d?monitor=%d&scale=%.3g' % (
-                    self.port, self.monitor, self.awake_scale)
+                self.url = 'frames://127.0.0.1:%d?monitor=%d&clock=%d&scale=%.3g' % (
+                    self.port, self.monitor, self.clock or 0, self.awake_scale)
             if self.monitor_socket is not None:
                 self.monitor_socket.close()
                 self.monitor_socket = None
@@ -289,6 +293,7 @@ class Emulator:
         if spare is not None:
             spare.end()
         frames.CLOCKS.pop(self.url, None)
+        _mon.unclocked(self)
         if self.monitor_socket is not None:
             self.monitor_socket.close()
             self.monitor_socket = None
@@ -304,7 +309,7 @@ class Emulator:
             self._sink.close()
             self._sink = None
         swept(WORK, self.port, self.log if getattr(self, '_own', False) else None,
-              (self.monitor, *self.consoles, *getattr(self, '_ahead', ())))
+              (self.monitor, self.clock, *self.consoles, *getattr(self, '_ahead', ())))
 
     def __enter__(self):
         return self.start()

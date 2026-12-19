@@ -23,7 +23,7 @@ import threading
 import time
 
 from tools import REPO
-from tools.emu import emu_monitor as _mon
+from tools.emu import emu_monitor as _mon, models
 from tools.emu.probes import find_renode, free_port, own_temp, swept, tied, untied
 
 #: The variable a Renode started here carries: its owner's process id.
@@ -135,7 +135,7 @@ def spawned(port, monitor, log, composed=None):
 
 class Spare:
     """One Renode ahead of its emulator: its ports claimed, its monitor answering once `up` is set and `ok`, and by
-    then the head of a limb's script run - `lines`: the models loaded (`source`, `emu_monitor.source_of`) and,
+    then the head of a limb's script run - `lines`: the models loaded (`source`, `models.source_of`) and,
     where this host has the image, a first node's board built in reset, its console on `console` (`machine`)."""
 
     def __init__(self):
@@ -173,9 +173,9 @@ class Spare:
             with open(ahead, 'w', encoding='utf-8') as f:
                 f.write('\n'.join(lines) + '\n')
             _mon.send_command(self, 'include @%s' % ahead.replace(os.sep, '/'))
-            _mon.kept(self.port, lines)
+            models.kept(self.port, lines)
             self.machine = len(lines) > len(head)
-            self.lines, self.source = lines, _mon.source_of(lines)
+            self.lines, self.source = lines, models.source_of(lines)
             self.ok = not self.machine or 'node1' in _mon.send_command(self, 'mach')
         except (OSError, RuntimeError):
             self.ok = False

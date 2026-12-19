@@ -136,16 +136,16 @@ def test_spares_are_taken_whole_and_none_left_behind(report):
     import os
     import tempfile
 
-    from tools.emu import emu_monitor, warm
+    from tools.emu import emu_monitor, models, warm
     from tools.emu.emulator import ELF, Emulator, find_renode
 
     # 1. A script's models, compiled or read in, are told apart from its rest: a spare holds them already.
     script = emu_monitor.board_script(types.SimpleNamespace(
         port=1, elf=ELF, boot=False, planted=lambda node: [], guarded=lambda: [], paced=lambda: []))
-    source = emu_monitor.source_of(script)
-    rest = emu_monitor.unmodelled(script)
-    told_apart = (source is not None and os.path.exists(source) and emu_monitor.source_of(rest) is None
-                  and len(script) - len(rest) == len(emu_monitor.loading(source))
+    source = models.source_of(script)
+    rest = models.unmodelled(script)
+    told_apart = (source is not None and os.path.exists(source) and models.source_of(rest) is None
+                  and len(script) - len(rest) == len(models.loading(source))
                   and all(line in script for line in rest))
     report.check('a script without its models is the script less their loading alone', told_apart,
                  (source, len(script), len(rest)))
@@ -177,11 +177,16 @@ def test_spares_are_taken_whole_and_none_left_behind(report):
     # 3. A spare taken is the emulator's own Renode: its machine laid there, answering, ended with the emulator.
     before = renodes()
     warm.start(2)
-    ports = [port for spare in warm._SPARES for port in (spare.port, spare.monitor)]
+    ports = [port for spare in warm._SPARES for port in (spare.port, spare.monitor, spare.console)]
     emu = Emulator()
     spare = emu._spare
     try:
         emu.start()
+        # The board's time off the emulation's clock port is the monitor's own, read between two of the monitor's.
+        clock = type('Monitor', (), {'command': emu.command})()
+        before_s, told, after_s = (emu_monitor.virtual_seconds(clock), emu.virtual_seconds(),
+                                   emu_monitor.virtual_seconds(clock))
+        timed = emu.clock is not None and before_s <= told <= after_s
         taken = (spare is not None and emu.process is spare.process and emu.port == spare.port
                  and emu.process is not None and emu.process.poll() is None and warm.waiting() == 1)
     finally:
@@ -191,6 +196,8 @@ def test_spares_are_taken_whole_and_none_left_behind(report):
     work = [name for name in os.listdir(emu_monitor.WORK) if any(str(port) in name for port in ports)]
     report.check('an emulator lays its machine on the Renode it took, and that one answers', taken,
                  (spare is not None, warm.waiting()))
+    report.check('the emulation tells the board\'s time on a port of its own, as its monitor does', timed,
+                 (before_s, told, after_s))
     report.check('the emulator stopped and the spares ended, no Renode and no work is left',
                  stopped == 1 and renodes() == before and not warm.waiting() and not work,
                  (stopped, renodes() - before, work))

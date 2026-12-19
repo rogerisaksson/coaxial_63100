@@ -84,7 +84,7 @@ emulated image, peripherals and CI: [emulation](emulation.md).
 - Renode compiled each included model an assembly of its own, against all
   loaded: the board's 15 took 5.9 s of a Renode's 15.4 to its machine and left
   517-1 166 MB private, 1 472 at the peak. One source of the 15, composed as a
-  Renode is laid (`emu_monitor.one_source`): 6.8 s, 355 MB, 480. A CPU's
+  Renode is laid (`models.one_source`): 6.8 s, 355 MB, 480. A CPU's
   translation cache from 8 MB (`min-tb-size`): 286 MB a board, a limb of four
   838-1 218 -> 477. Two boards holding their drives, a Renode each, alternated
   on a loaded host: up 19-24 -> 14.5 s, 512-757 -> 300-411 MB each, 5.4-5.8
@@ -99,7 +99,7 @@ emulated image, peripherals and CI: [emulation](emulation.md).
     clock behind and with the models' hooks off. The DWT's rate kept between
     RCC writes left the counter exact and the pace where it was.
 - The models' assembly as a Renode compiled it, kept beside their source and
-  read in by the next (`TypeManager.ScanFile`, `emu_monitor.loading`): no
+  read in by the next (`TypeManager.ScanFile`, `models.loading`): no
   compiler loaded, a board laid in 4.6-5.0 s against 7.8, 266-302 MB against
   413, 338-369 at the peak against 522; an assembly Renode will not read falls
   back on the source. A Renode up ahead of its machine (`tools.emu.warm`, the
@@ -108,7 +108,7 @@ emulated image, peripherals and CI: [emulation](emulation.md).
   the emulator that takes one runs its script's rest, a limb of one laid in
   0.2 s against 5.4, a limb of three in 1.0, a board alone or a bootloader's
   on a spare cleared of its node in 0.7-2.0. Three boards up and armed: 15.6
-  s with the assembly kept, 5.9-6.0 on spares.
+  s with the assembly kept, 4.9-5.0 on spares.
   + `Save` of a laid machine stops on the models' pointers and sockets
     ("Pointer or ThreadLocal or SpinLock encountered during serialization"):
     no machine copied from another's image. `include` reads no assembly.
@@ -126,3 +126,10 @@ emulated image, peripherals and CI: [emulation](emulation.md).
 - A board's close waited 1.0 s of its 1.5 on a broker's port: none serves a
   URL's board, and the rig asks none there. The boards of one Renode close in
   turn, the Renodes side by side: three boards 4.6 -> 0.8 s.
+- The host read the board's time over the monitor, whose answer Renode writes
+  a character at a time: 7-11 ms a read at the median, 23 at the mean, one in
+  ten past 35-44, a read or two in every request. The emulation's time on a
+  port of its own (`emu_monitor.clocked`), a byte asked and eight told: 0.09-
+  0.12 ms a read, the same seconds as the monitor's; a request 13 ms at the
+  median on either, 22-28 -> 12.5-13.6 at the mean, one in ten past 35-88 ->
+  14-16.

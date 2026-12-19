@@ -29,10 +29,12 @@ _LOAD_CACHE_S = 0.05
 class _MonitorClock:
     """Renode monitor clock client for a child process opening `frames://host:port?monitor=M`."""
 
-    def __init__(self, monitor: int, scale: float = 1.0):
+    def __init__(self, monitor: int, scale: float = 1.0, clock: int = 0):
         self.monitor = monitor
         self.monitor_socket = None
         self._lock = threading.Lock()
+        #: The emulation's clock port, where the URL names one (`emu_monitor.ticked`).
+        self.clock, self.clock_socket, self.clock_lock = clock or None, None, threading.Lock()
         self.time_scale = self.awake_scale = max(1.0, float(scale))
         self._load_val = self.awake_scale
         self._load_at = -1.0
@@ -55,6 +57,9 @@ class _MonitorClock:
         return self._load_val
 
     def close(self) -> None:
+        from tools.emu import emu_monitor as mon
+        with self.clock_lock:
+            mon.unclocked(self)
         with self._lock:
             sock, self.monitor_socket = self.monitor_socket, None
             if sock is not None:
@@ -92,7 +97,7 @@ class Serial(protocol_socket.Serial):
         mon = query.get('monitor')
         if mon:
             scale = float(query.get('scale', ['1.0'])[0])
-            self._monitor_clock = _MonitorClock(int(mon[0]), scale)
+            self._monitor_clock = _MonitorClock(int(mon[0]), scale, int(query.get('clock', ['0'])[0]))
             self.time_scale_source = self._monitor_clock.load
             self.virtual_seconds = self._monitor_clock.virtual_seconds
 

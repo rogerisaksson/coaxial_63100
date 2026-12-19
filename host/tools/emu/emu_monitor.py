@@ -1,11 +1,10 @@
 """Renode script builders, speed pacing, readiness checks, and TCP monitor transport."""
 import contextlib
-import glob
-import hashlib
 import math
 import os
 import re
 import socket
+import struct
 import subprocess
 import threading
 import time
@@ -13,12 +12,11 @@ import time
 from coaxial.devices.boot import BOOT_BAUD, HAND_AT, HAND_MAGIC
 from tools import REPO
 from tools.emu import world as worlds
+from tools.emu.models import WORK, one_source
 from tools.emu.probes import ANSI, answers, boot_answers, find_renode, heard_quiet, heard_until
 
 SCRIPT = 'board/emu/coaxial_63100.resc'
 LIMB_REPL = 'board/emu/coaxial_63100_limb.repl'
-#: Where a composed script is written: a limb's outgrows a command line.
-WORK = os.path.join(REPO, 'build', 'emu')
 #: The image: COAXIAL_ELF, else the Debug build; the bootloader beside it.
 ELF = os.environ.get('COAXIAL_ELF') or os.path.join(REPO, 'build', 'Debug', 'coaxial_63100.elf')
 BOOT_ELF = os.path.join(os.path.dirname(ELF), 'coaxial_63100_boot.elf')
@@ -68,15 +66,13 @@ MPU_OFF = 'sysbus SetHookBeforePeripheralWrite sysbus.nvic "value = value & ~1" 
 #: drive's 5.4-5.8 wall s a virtual s against 5.3-5.9 alternated; the cache grows from here where an image fills it.
 MIN_TB_SIZE = 8 << 20
 
-#: A model's `using` lines, and where its namespace opens: `one_source` moves the first inside the second.
-_USING = re.compile(r'^using [^;(]+;[ \t]*\n', re.M)
-_NAMESPACE = re.compile(r'^namespace [\w.]+\s*\{[ \t]*\n', re.M)
-
 #: Wall s the emulation's speed is taken over once up, and the share of them a first look takes (`awake`).
 SCALE_S = 1.0
 GLANCE = 0.25
 #: How often a start asks Renode how far it has come, s.
 POLL_S = 0.05
+#: How long a clock port is given to take a connection, s: one that takes none is asked no more (`ticked`).
+CLOCK_S = 0.5
 #: Upper multiplier on `awake_scale` and hard cap for Renode's instantaneous `Current load`:
 #: a single-quantum host preemption or GC pause spikes `Current load` into hundreds or
 #: Infinity, stretching silent replies past the watchdog even once virtual time has elapsed;
@@ -98,100 +94,6 @@ def settings(port):
             % (os.path.join(WORK, 'history_%d' % port), MIN_TB_SIZE))
 
 
-def one_source(lines):
-    """`lines` with its models' includes (`include @x.cs`) as one loading of them all (`loading`), where the
-    first stood. Renode compiles each included model an assembly of its own, against all it has loaded: the
-    board's 15 took 5.9 s of a Renode's 15.4 to its machine and left it 517-1 166 MB private, 1 472 at its
-    peak; one source 6.8 s, 355 MB, 480. Each model's `using` lines go inside its namespace, where they name
-    what they did; the source lies in WORK under its text's hash, written once, whole, for every Renode laid
-    beside - one a change of a model, and they are small."""
-    models = [line for line in lines if line.startswith('include @') and line.endswith('.cs')]
-    if not models:
-        return lines
-    parts = []
-    for line in models:
-        with open(os.path.join(REPO, line[len('include @'):]), encoding='utf-8') as f:
-            text = f.read()
-        body = _USING.sub('', text)
-        opened = _NAMESPACE.search(body)
-        if opened is None:
-            raise RuntimeError('%s opens no namespace block to keep its using lines in' % line)
-        parts.append(body[:opened.end()] + ''.join(_USING.findall(text)) + body[opened.end():])
-    source = '\n'.join(parts)
-    path = os.path.join(WORK, 'models_%s.cs' % hashlib.sha256(source.encode()).hexdigest()[:16])
-    if not os.path.exists(path):
-        _whole(path, source.encode())
-    at = lines.index(models[0])
-    return ([line for line in lines[:at] if line not in models] + loading(path)
-            + [line for line in lines[at + 1:] if line not in models])
-
-
-def _whole(path, data):
-    """`data` at `path` whole or not at all: written beside it, then moved over; left where another holds the file."""
-    os.makedirs(os.path.dirname(path), exist_ok=True)
-    part = '%s.%d.%d' % (path, os.getpid(), threading.get_ident())
-    with open(part, 'wb') as f:
-        f.write(data)
-    try:
-        os.replace(part, path)
-    except OSError:
-        os.remove(part)
-
-
-def assembly(source):
-    """Where the models' source `source` is kept compiled, for the Renode this host runs: beside it, under the
-    source's hash and the Renode's place."""
-    return '%s.%s.dll' % (source[:-len('.cs')], hashlib.sha256(str(find_renode()).encode()).hexdigest()[:8])
-
-
-def _compiling(source):
-    """The monitor's line that compiles the models' source `source`."""
-    return 'include @%s' % source.replace(os.sep, '/')
-
-
-def loading(source):
-    """The monitor's lines that load the models of `source`: their assembly as a Renode compiled it (`kept`), read
-    in with no compiler - one board laid in 4.6 s against 7.8, 302 MB private against 413, 369 at its peak against
-    522 -, the source compiled where no assembly is kept or Renode will not read the one kept. Renode's own
-    cache of compiled models (`compiler-cache-enabled`) loads none back: it looks a cached assembly up by the
-    name of a run gone."""
-    kept_at = assembly(source).replace(os.sep, '/')
-    if not os.path.exists(kept_at) or "'" in kept_at + source:
-        return [_compiling(source)]
-    return ['python', '"""', 'from Antmicro.Renode.Utilities import TypeManager', 'try:',
-            "    TypeManager.Instance.ScanFile(r'%s')" % kept_at, 'except Exception:',
-            "    monitor.Parse('%s')" % _compiling(source), '"""']
-
-
-def source_of(lines):
-    """The models' one source a script's `lines` load, None where they load none."""
-    named = re.search(r'@(\S*models_[0-9a-f]{16}\.cs)', '\n'.join(lines))
-    return os.path.normpath(named.group(1)) if named else None
-
-
-def unmodelled(lines):
-    """`lines` without their models' loading, compiled or read in: a Renode that holds the models already
-    (`tools.emu.warm`) runs the rest."""
-    source = source_of(lines)
-    if source is None:
-        return lines
-    for block in (loading(source), [_compiling(source)]):
-        for at in range(len(lines) - len(block) + 1):
-            if lines[at:at + len(block)] == block:
-                return lines[:at] + lines[at + len(block):]
-    return lines
-
-
-def kept(port, lines):
-    """The assembly the Renode on `port` compiled of the models `lines` load, kept for the next (`assembly`):
-    Renode leaves the one it compiled in its temp, and a Renode that read the kept one in compiled none."""
-    source = source_of(lines)
-    built = glob.glob(os.path.join(WORK, 'temp_%d' % port, 'renode-*', '*.dll'))
-    if source is not None and len(built) == 1:
-        with open(built[0], 'rb') as f:
-            _whole(assembly(source), f.read())
-
-
 def board_script(emu):
     """The monitor's commands that build a single-board emulation, its part held in reset - not started
     (`Emulator.released`): the board's script, its models one source (`one_source`), after its port and image."""
@@ -200,7 +102,7 @@ def board_script(emu):
     return (['$port=%d' % emu.port, '$elf=@%s' % emu.elf.replace(os.sep, '/')]
             + (['$vtor=0x%08X' % BOOT_VTOR] if emu.boot else [])
             + one_source(board) + emu.planted(0) + emu.guarded() + emu.paced()
-            + ['emulation SetGlobalQuantum "%s"' % QUANTUM])
+            + ['emulation SetGlobalQuantum "%s"' % QUANTUM] + _clock(emu))
 
 
 def _board():
@@ -251,7 +153,13 @@ def limb_script(limb):
             'sysbus.gpioPortK.adapterBus Bus "limb"']
     out += ['sysbus.gpioPortK.adapterBus BaudRate %d' % limb.baud] if limb.baud else []
     out += ['sysbus.gpioPortK.adapterHost Listen %d' % limb.port]
-    return out
+    return out + _clock(limb)
+
+
+def _clock(emu):
+    """The lines that serve `emu`'s virtual time on its clock port, where it has one."""
+    port = getattr(emu, 'clock', None)
+    return clocked(port) if port else []
 
 
 def guarded(emu):
@@ -287,8 +195,72 @@ def planted(emu, node):
                                    count=getattr(emu, 'nodes', 1), unit=unit)
 
 
+def clocked(port):
+    """The monitor's lines that serve the emulation's virtual time on `port`: a byte asks, eight answer - its
+    elapsed seconds, a double. The monitor writes an answer a character at a time, 7 ms at its median and 23 at
+    its mean a read with one in ten past 35; the port answers in 0.09 ms, and a request, a read or two of the
+    board's clock in each, came from 22-28 ms at its mean to 13, one in ten past 14-16 against 35-88. Whatever
+    fails here is left: a host the port does not answer asks the monitor (`virtual_seconds`)."""
+    return ['python', '"""', 'try:', '    import System, clr',
+            '    clr.AddReference("System.Net.Sockets")', '    clr.AddReference("System.Net.Primitives")',
+            '    from System.Net import IPAddress', '    from System.Net.Sockets import TcpListener',
+            '    from System.Threading import Thread, ThreadStart',
+            '    _clock_port = TcpListener(IPAddress.Loopback, %d)' % port, '    _clock_port.Start()',
+            '    def _clock_told(client):', '        try:', '            client.NoDelay = True',
+            '            stream, asked = client.GetStream(), System.Array.CreateInstance(System.Byte, 1)',
+            '            while stream.Read(asked, 0, 1) == 1:',
+            '                now = emulationManager.Instance.CurrentEmulation.MasterTimeSource.ElapsedVirtualTime',
+            '                stream.Write(System.BitConverter.GetBytes(now.TotalSeconds), 0, 8)',
+            '        except Exception:', '            pass',
+            '    def _clock_heard(port=_clock_port):', '        while True:',
+            '            client = port.AcceptTcpClient()',
+            '            reader = Thread(ThreadStart(lambda client=client: _clock_told(client)))',
+            '            reader.IsBackground = True', '            reader.Start()',
+            '    _clock_thread = Thread(ThreadStart(_clock_heard))', '    _clock_thread.IsBackground = True',
+            '    _clock_thread.Start()', 'except Exception:', '    pass', '"""']
+
+
+def ticked(holder):
+    """The emulation's virtual seconds off its clock port (`clocked`), `holder`'s `clock`, on a connection kept
+    (`clock_socket`); None where it has no port or the port does not answer, and then asked no more."""
+    port = getattr(holder, 'clock', None)
+    if not port:
+        return None
+    try:
+        if holder.clock_socket is None:
+            holder.clock_socket = socket.create_connection(('127.0.0.1', port), timeout=CLOCK_S)
+            holder.clock_socket.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
+        holder.clock_socket.sendall(b'\x00')
+        told = b''
+        while len(told) < 8:
+            more = holder.clock_socket.recv(8 - len(told))
+            if not more:
+                raise OSError('the clock port closed')
+            told += more
+        return struct.unpack('<d', told)[0]
+    except OSError:
+        unclocked(holder)
+        holder.clock = None
+        return None
+
+
+def unclocked(holder):
+    """`holder`'s connection to its clock port closed."""
+    sock, holder.clock_socket = getattr(holder, 'clock_socket', None), None
+    if sock is not None:
+        with contextlib.suppress(OSError):
+            sock.close()
+
+
 def virtual_seconds(emu):
-    """The emulation's elapsed virtual time, s: the board's clock on the host."""
+    """The emulation's elapsed virtual time, s: the board's clock on the host, off its clock port where it
+    has one (`ticked`), else the monitor's answer."""
+    lock = getattr(emu, 'clock_lock', None)
+    if lock is not None:
+        with lock:
+            told = ticked(emu)
+        if told is not None:
+            return told
     info = emu.command('emulation GetTimeSourceInfo')
     said_m = re.search(r'Elapsed Virtual Time: (\S+)', info)
     if said_m is None:
