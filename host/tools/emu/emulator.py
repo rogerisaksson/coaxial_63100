@@ -122,12 +122,9 @@ class Emulator:
             composed = os.path.join(WORK, 'run_%d.resc' % self.port)
             with open(composed, 'w', encoding='utf-8') as f:
                 f.write('\n'.join(self.script()) + '\n')
-            # A limb's own config and monitor history: Renode rewrites the history after every command,
-            # and a body's limbs sharing %APPDATA%'s collided - an IOException, the limb gone.
             config = os.path.join(WORK, 'renode_%d.config' % self.port)
             with open(config, 'w', encoding='utf-8') as f:
-                f.write('[general]\nhistory-path = %s\n'
-                        % os.path.join(WORK, 'history_%d' % self.port))
+                f.write(_mon.settings(self.port))
             # The log beside them, what Renode said as it went (CI's Release runs); the last run's
             # alone kept (`probes.swept`)
             own = os.path.join(WORK, 'renode_%d.log' % self.port)

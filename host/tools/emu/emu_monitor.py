@@ -1,5 +1,6 @@
 """Renode script builders, speed pacing, readiness checks, and TCP monitor transport."""
 import contextlib
+import hashlib
 import math
 import os
 import re
@@ -61,6 +62,15 @@ LOOP_SLICE_US = 0.5
 #: The suites run it on (`mpu`).
 MPU_OFF = 'sysbus SetHookBeforePeripheralWrite sysbus.nvic "value = value & ~1" <0xD94, 0xD97>'
 
+#: A CPU's translation cache at its least, bytes, in a Renode's own config (`settings`): at Renode's own least
+#: a board held ~50 MB more - one board 357 -> 286 MB private, a limb of four 674 -> 477 - at one pace, a held
+#: drive's 5.4-5.8 wall s a virtual s against 5.3-5.9 alternated; the cache grows from here where an image fills it.
+MIN_TB_SIZE = 8 << 20
+
+#: A model's `using` lines, and where its namespace opens: `one_source` moves the first inside the second.
+_USING = re.compile(r'^using [^;(]+;[ \t]*\n', re.M)
+_NAMESPACE = re.compile(r'^namespace [\w.]+\s*\{[ \t]*\n', re.M)
+
 #: Wall s the emulation's speed is taken over once up.
 SCALE_S = 1.0
 #: Upper multiplier on `awake_scale` and hard cap for Renode's instantaneous `Current load`:
@@ -76,12 +86,55 @@ _AWAKE_LOCK = threading.Lock()
 PRIORITY = getattr(subprocess, 'ABOVE_NORMAL_PRIORITY_CLASS', 0)
 
 
+def settings(port):
+    """A Renode's own config, the one on `port`: its monitor history - Renode rewrites the history after every
+    command, and a body's limbs sharing %APPDATA%'s collided, an IOException, the limb gone - and its CPUs'
+    translation cache from MIN_TB_SIZE."""
+    return ('[general]\nhistory-path = %s\n[translation]\nmin-tb-size = %d\n'
+            % (os.path.join(WORK, 'history_%d' % port), MIN_TB_SIZE))
+
+
+def one_source(lines):
+    """`lines` with its models' includes (`include @x.cs`) as one include of them all in one source, where the
+    first stood. Renode compiles each included model an assembly of its own, against all it has loaded: the
+    board's 15 took 5.9 s of a Renode's 15.4 to its machine and left it 517-1 166 MB private, 1 472 at its
+    peak; one source 6.8 s, 355 MB, 480. Each model's `using` lines go inside its namespace, where they name
+    what they did; the source lies in WORK under its text's hash, written once, whole, for every Renode laid
+    beside - one a change of a model, and they are small. Renode's own cache of compiled models
+    (`compiler-cache-enabled`) loads none back: it looks a cached assembly up by the name of a run gone."""
+    models = [line for line in lines if line.startswith('include @') and line.endswith('.cs')]
+    if not models:
+        return lines
+    parts = []
+    for line in models:
+        with open(os.path.join(REPO, line[len('include @'):]), encoding='utf-8') as f:
+            text = f.read()
+        body = _USING.sub('', text)
+        opened = _NAMESPACE.search(body)
+        if opened is None:
+            raise RuntimeError('%s opens no namespace block to keep its using lines in' % line)
+        parts.append(body[:opened.end()] + ''.join(_USING.findall(text)) + body[opened.end():])
+    source = '\n'.join(parts)
+    path = os.path.join(WORK, 'models_%s.cs' % hashlib.sha256(source.encode()).hexdigest()[:16])
+    if not os.path.exists(path):
+        os.makedirs(WORK, exist_ok=True)
+        part = '%s.%d.%d' % (path, os.getpid(), threading.get_ident())
+        with open(part, 'w', encoding='utf-8', newline='\n') as f:
+            f.write(source)
+        os.replace(part, path)
+    at = lines.index(models[0])
+    return ([line for line in lines[:at] if line not in models] + ['include @%s' % path.replace(os.sep, '/')]
+            + [line for line in lines[at + 1:] if line not in models])
+
+
 def board_script(emu):
     """The monitor's commands that build a single-board emulation, its part held in reset - not started
-    (`Emulator.released`)."""
+    (`Emulator.released`): the board's script, its models one source (`one_source`), after its port and image."""
+    with open(os.path.join(REPO, SCRIPT), encoding='utf-8') as f:
+        board = [line for line in f.read().splitlines() if not line.startswith(':')]
     return (['$port=%d' % emu.port, '$elf=@%s' % emu.elf.replace(os.sep, '/')]
             + (['$vtor=0x%08X' % BOOT_VTOR] if emu.boot else [])
-            + ['include @%s' % SCRIPT] + emu.planted(0) + emu.guarded() + emu.paced()
+            + one_source(board) + emu.planted(0) + emu.guarded() + emu.paced()
             + ['emulation SetGlobalQuantum "%s"' % QUANTUM])
 
 
@@ -93,7 +146,7 @@ def limb_script(limb):
         lines = [line for line in f.read().splitlines() if not line.startswith(('$', ':'))]
     board = [line for line in lines if not line.startswith('include ')]
     out = (['$elf=@%s' % limb.elf.replace(os.sep, '/')]
-           + [line for line in lines if line.startswith('include ')])
+           + one_source([line for line in lines if line.startswith('include ')]))
     for node, port in enumerate(limb.consoles, 1):
         unit = limb.first + node - 1
         flags = FLAG_TERMINATE if node == limb.nodes else 0

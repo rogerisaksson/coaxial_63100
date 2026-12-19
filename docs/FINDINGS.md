@@ -304,7 +304,8 @@ Six firmware defects, no hardware fault:
 | The aerobat: the wing, the propeller, the routine, the field | [findings/aerobat.md](findings/aerobat.md) |
 | The envelope in flight: a climb, a hover, what a board may carry | [findings/envelope.md](findings/envelope.md) |
 | Flown from compiled streams: the core, the rotors' reach, upsets, the power loop | [findings/streams.md](findings/streams.md) |
-| Renode, native:// and CI: the emulated image, peripherals, speed | [findings/emulation.md](findings/emulation.md) |
+| Renode, native:// and CI: the emulated image, peripherals | [findings/emulation.md](findings/emulation.md) |
+| Renode's speed: the pace under the image, a Renode's start and memory | [findings/emulation_speed.md](findings/emulation_speed.md) |
 | Host pages, tooling, suites, the local model's runner | [findings/host.md](findings/host.md) |
 | The terminal's pages and what they draw | [findings/pages.md](findings/pages.md) |
 | The robot's law compiled from numpy: numpy's orders, the parts, their time and memory | [findings/compiler.md](findings/compiler.md) |
