@@ -357,6 +357,17 @@ def built(paths):
     return [compiled() if os.path.normcase(p) == model else p for p in paths]
 
 
+def named(base, sources):
+    """A core's name for `sources` (`built`): `base` where their wbc_model.c is the committed one, else `base` and
+    the build's id. Another build's process lays its model on a world that loads the core first, on the committed
+    model (`compiled`): named for that build, those same bytes were built again for each build - test_mirrors' seven
+    builds, cold on the one core a relay's job holds, took 316 s for seven copies of one core beside their own, 174 s
+    with the committed model's core shared."""
+    from machine.body import mechatronics
+    model = os.path.normcase(SOURCE)
+    return base if any(os.path.normcase(p) == model for p in sources) else base + '_' + mechatronics.cache_id()
+
+
 if __name__ == '__main__':
     if '--write' not in sys.argv[1:]:
         sys.exit(__doc__)

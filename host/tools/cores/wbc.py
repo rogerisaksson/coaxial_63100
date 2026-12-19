@@ -10,7 +10,7 @@ import numpy as np
 from tools.cores.build import cached, is_built
 from machine.texts import ortho
 from machine.stack.wbc import MU
-from tools.cores.model import built, rotation
+from tools.cores.model import built, named, rotation
 from tools.cores import quick
 from tools.cores.wbc_sources import FLAGS, INCLUDES, SOURCES
 from tools.cores import wbc_types as _types
@@ -187,9 +187,8 @@ def current() -> bool:
     """Whether the `wbc` C11 shared library is already loaded or compiled on disk."""
     if library.cache_info().currsize > 0:
         return True
-    from machine.body import mechatronics
-    name = 'wbc' if mechatronics.ROBOT == mechatronics.STOCK else 'wbc_' + mechatronics.cache_id()
-    return is_built(built(SOURCES), INCLUDES, name, FLAGS)
+    sources = built(SOURCES)
+    return is_built(sources, INCLUDES, named('wbc', sources), FLAGS)
 
 
 def ensure():
@@ -200,9 +199,8 @@ def ensure():
 @functools.lru_cache(maxsize=None)
 def library():
     """The core built once a process for its sources' bytes, its model the robot's build's (`model.built`)."""
-    from machine.body import mechatronics
-    name = 'wbc' if mechatronics.ROBOT == mechatronics.STOCK else 'wbc_' + mechatronics.cache_id()
-    return typed(ctypes.CDLL(cached(built(SOURCES), INCLUDES, name, FLAGS)[0]))
+    sources = built(SOURCES)
+    return typed(ctypes.CDLL(cached(sources, INCLUDES, named('wbc', sources), FLAGS)[0]))
 
 
 def _arr(a):
