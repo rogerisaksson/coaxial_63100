@@ -16,8 +16,10 @@ PROBLEMS, KKT = 200, 1e-8
 #: `machine.stack.wrench`: within NEAR_M of the point REACH_S on, the robot's pelvis tilted under TILT_DEG as
 #: test_wrench's stand; wbc_step.c beside the python at every EVERY-th pass of the reach. Level with the fist the
 #: point stood 0.628 m from the shoulder, past the straight arm's 0.597 m, met only as the stand settled the robot 3 cm
-#: forward (21 mm off at 1.5 s); on the arc the fist came 14 mm off.
-REACH_M, RISE_M, NEAR_M, REACH_S, TILT_DEG, EVERY = 0.15, 0.04, 0.03, 1.5, 2.0, 10
+#: forward (21 mm off at 1.5 s); on the arc the fist came 14.2 mm off, 13.3 with the asked arm's posture spring let go
+#: (`wrench._reaching`): the arm near straight, the fist's leverage toward the shoulder 0.046 m a rad/s^2 under
+#: W_HAND, the posture's damping took the rest. NEAR_M twice that.
+REACH_M, RISE_M, NEAR_M, REACH_S, TILT_DEG, EVERY = 0.15, 0.04, 0.027, 1.5, 2.0, 10
 
 
 def test_the_solver_meets_its_optimality(report):

@@ -71,6 +71,12 @@ def _loose(contacts):
     return ARMED * (1.0 - np.isin(SIDES, [int(c['side']) for c in filter(lambda c: c.get('carpal'), contacts)]))
 
 
+def _reaching(ask):
+    """ARMED where `ask['hands']` pulls the side's fist: the posture's damping kept, not its spring - sprung, the
+    posture's rows' residual on test_wbc's reach was 334 (rad/s^2)^2, the arm pulled back to rest; let go, 9."""
+    return ARMED * np.isin(SIDES, [int(side) for side in ask.get('hands', {})])
+
+
 def _inv(A, damp2):
     """A's damped inverse, `damp2` lambda^2."""
     return np.linalg.solve(A.T @ A + damp2 * _EYE6, A.T)
@@ -258,7 +264,8 @@ def step(b, s, ask, solve=None):
     each, grounded = np.repeat(stance, 6), max(float(stance.max()), float(k3 > 0))
     turns, a = ask.get('turns', ()), np.asarray(ask['com_acc'], float)
     turned, kdot = float(len(turns) > 0), ask.get('kdot')
-    want = POSTURE_KD[0] * (np.asarray(ask['posture']) - s['q']) - POSTURE_KD[1] * v[act]
+    spring, damped = POSTURE_KD[0] * (np.asarray(ask['posture']) - s['q']), POSTURE_KD[1] * v[act]
+    want = spring - damped
     T, E, t0, a6, asked = _maps(b, s, ask, want)
     E, a6 = np.hstack([E, np.zeros((n, k3))]), np.concatenate([a6, np.zeros(k3)])
     # the base's rows of the robot's dynamics: A base = Gm u - M_b E u - d
@@ -297,7 +304,7 @@ def step(b, s, ask, solve=None):
     for t, turn in zip(s['turns'], turns):
         left = -t['dJr'] - t['Jr'] @ full0
         lay(t['Jr'] @ full, TURN_KD[0] * turn_error(turn, t['quat']) - TURN_KD[1] * t['w'] + left, W_TURN * turned, left, group=2)
-    lay((_UPPER_ROWS, np.eye(nu)[12:NU])[bool(k3)], want[UPPER],
+    lay((_UPPER_ROWS, np.eye(nu)[12:NU])[bool(k3)], spring[UPPER] * (1.0 - _reaching(ask)) - damped[UPPER],
         W_POSTURE * (1.0 + (ask.get('hold', 1.0) - 1.0) * _loose(contacts)), group=3)
     edges, mu, strides = ask.get('edge', (0.0, 0.0)), ask.get('mu', (MU, MU)), float(ask.get('strides', 0.0))
     swung = np.concatenate([np.repeat(asked, 6), np.zeros(nu - 12)])

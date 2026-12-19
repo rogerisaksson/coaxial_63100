@@ -255,23 +255,33 @@ static int lay_com_turns(const wbc_step_t *p, const wbc_step_ws_t *ws, double gr
   return at;
 }
 
-/** Lay upper-body posture and swing/rest rows (groups 3..4). */
-static int lay_upper_swing(const wbc_step_t *p, const wbc_step_ws_t *ws, int nu, const double *want,
-                           const double *asked, const double borne[3], int mark[WBC_STEP_GROUPS + 1], int at)
+/** Lay upper-body posture and swing/rest rows (groups 3..4); an arm whose fist is pulled to a point (`hside`)
+    keeps the posture's damping, not its spring (machine.stack.wrench._reaching). */
+static int lay_upper_swing(const wbc_step_t *p, const wbc_step_ws_t *ws, int nu, const double *asked,
+                           const double borne[3], int mark[WBC_STEP_GROUPS + 1], int at)
 {
-  int cur = at;
+  double reaching[2] = {0.0, 0.0};
+  int    cur = at;
 
+  for (int t = 0; t < p->nhands; t++)
+  {
+    reaching[p->hside[t]] = 1.0;
+  }
   mark[3] = cur;
   for (int i = 0; i < p->nupper; i++)
   {
+    const int    u = p->upper[i];
     const double held = (p->sides[i] < 0) ? 0.0 : borne[p->sides[i]];
+    const double reach = (p->sides[i] < 0) ? 0.0 : reaching[p->sides[i]];
     const double w = p->w_posture * (1.0 + ((p->hold - 1.0) * (p->arms[i] * (1.0 - held))));
+    const double c = ((p->posture_kd[0] * (p->posture[u] - p->q[u])) * (1.0 - (p->arms[i] * reach))) -
+                     (p->posture_kd[1] * p->v[p->act[u]]);
 
     for (int j = 0; j < nu; j++)
     {
       ws->R0[((cur + i) * nu) + j] = w * ((j == (12 + i)) ? 1.0 : 0.0);
     }
-    ws->rhs[cur + i] = w * want[p->upper[i]];
+    ws->rhs[cur + i] = w * c;
     ws->rhs0[cur + i] = 0.0;
   }
   cur += p->nupper;
@@ -394,7 +404,7 @@ int wbc_step_rows(const wbc_step_t *p, const wbc_step_ws_t *ws, const double sta
     wbc_patch_rows(p, p->n, nu, p->nc, ws->full, ws->full0, ws->S, ws->r, ws->r0, along, slips);
     wbc_patch_caps(p, p->nc, along, slips, caps, borne);
     at = lay_com_turns(p, ws, grounded, nu, mark);
-    at = lay_upper_swing(p, ws, nu, want, asked, borne, mark, at);
+    at = lay_upper_swing(p, ws, nu, asked, borne, mark, at);
     at = lay_knees_fold(p, ws, stance, grounded, nu, want, mark, at);
     (void)lay_tail_hessian(p, ws, stance, grounded, nu, mark, at);
   }

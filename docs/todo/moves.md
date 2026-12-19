@@ -41,17 +41,21 @@ are drives (the WBC device benchmarks the step on a model's stand).
 | 0x1E | counterweight squat | `crouch`, `lie_floor`'s kneel; `specialize-with-deep-squat-suspension` (text) | a lift from the floor, on items 1 and 3 |
 | 0x1F | saddle dock, charge | - (nearest: the bed's sleep at 0 W) | hardware out of the texts: 150 A through seat plates against a 63 V, 100 A board |
 
-1. **A hand's task frame in the robot's step**: `wrench.step` and wbc_step.c
-   lay a fist's point rows where `ask['hands']` names the hand (`wbc.sense`'s
-   `hands` at `figure.FIST_AT`, `W_HAND`, the task's gains), bit for bit; on
-   the stand the fist meets a point on the shoulder's arc to 14 mm in 1.5 s
-   (test_wbc). Left: nothing on the loop says a hand (no ask word in
-   `machine.law`); an asked arm still answers the arm's posture rows, a
-   shoulder's and an elbow's pitch alone; the walk with a hand asked; the
-   closed chains' step (`chain.tasks`) lays no hand; the kernel's grasp, shove,
-   sweep and brace on the frame. DOD: a hand said to a point of the room gets
-   there within the robot's reach, balance held and walk as solved; the
-   forearm's `couple-non-prehensile-shove` on the frame (Test 2's chair).
+1. **A hand's task frame in the robot's step**: `wrench.step` and wbc_step.c lay
+   a fist's point rows where `ask['hands']` names the hand (`wbc.sense`'s
+   `hands` at `figure.FIST_AT`, `W_HAND`, the task's gains), bit for bit; an
+   asked arm's posture rows keep their damping, not their spring
+   (`wrench._reaching`); on the stand the fist meets a point on the shoulder's
+   arc to 13.3 mm in 1.5 s (test_wbc), the arm near straight. The walk with a
+   fist asked 0.15 m ahead of rest in the pelvis's frame walks (0.635 m/s, 0.641
+   none), the fist 158 mm behind: the point's own velocity is not in the ask,
+   the hand's damping pulls against the walk's 0.79 m/s. Left: the point's
+   velocity in `ask['hands']`; nothing on the loop says a hand (no ask word in
+   `machine.law`); an arm is a shoulder's and an elbow's pitch alone; the closed
+   chains' step (`chain.tasks`) lays no hand; the kernel's grasp, shove, sweep
+   and brace on the frame. DOD: a hand said to a point of the room gets there
+   within the robot's reach, balance held and walk as solved; the forearm's
+   `couple-non-prehensile-shove` on the frame (Test 2's chair).
 2. **The door's arc, a drawer's glide, a handle's lever**: on item 1, the
    hinge or axis from the thing's quadric in the robot's registry, the arm's
    radial stiffness 0 about the axis, force along the tangent alone; a handle
