@@ -47,6 +47,13 @@ def ref_classes(rgba):
     return np.where(mixed | ((a >= 12) & (a <= 244)), -1, cls)
 
 
+def colour_classes(rgb):
+    """The class of every colour of `rgb` (..., 3), none left undecided: amber by hue, light from midway between
+    `REF_DARK` and `REF_LIGHT`, else dark."""
+    r, g, b = (np.asarray(rgb)[..., k].astype(float) for k in range(3))
+    return np.where(_amber(r, g, b), AMBER, np.where(0.299 * r + 0.587 * g + 0.114 * b >= 0.5 * (REF_LIGHT + REF_DARK), LIGHT, DARK))
+
+
 def material_class(cols):
     """Class of each base colour: amber hue, light from `OUR_LIGHT` luminance, else dark."""
     c = np.asarray(cols, float)

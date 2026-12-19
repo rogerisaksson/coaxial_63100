@@ -108,12 +108,12 @@ def test_the_face_round_reads_what_it_is_shown(report):
     report.check("a frame's amber filled is read as its polygon, a corner where two straight sides meet, and its bolts go "
                  'with it: an outline moved is mapped by the move', len(found) == 6 and near < 1.5
                  and float(np.abs(a - np.eye(2)).max()) < 1e-6 and float(np.abs(b - (5.0, -3.0)).max()) < 1e-6, (len(found), near, b))
-    from tools.render import face_cast as fcs
-    cams = {'FRONT': fcs.camera('front'), 'PERSP': fcs.camera('threeQuarter')}
+    from tools.render import face_cast as fcs, face_points as fpt, face_sweep as fsw
+    cams = {'FRONT': fpt.camera('front'), 'PERSP': fpt.camera('threeQuarter')}
 
     def laid(z):
         q = np.array([[-30.0, 100.0, z], [30.0, 100.0, z], [30.0, 160.0, z], [-30.0, 160.0, z]])
-        return fcs.sampled(np.array([[q[0], q[1], q[2]], [q[0], q[2], q[3]]]), [0, 0], ['plate'], 40.0)
+        return fpt.sampled(np.array([[q[0], q[1], q[2]], [q[0], q[2], q[3]]]), [0, 0], ['plate'], 40.0)
     shown = laid(65.0)
     x, y = shown['pts'][:, 0], shown['pts'][:, 1]
     dark = (np.abs(x) > 26.0) | (np.abs(y - 130.0) > 26.0) | ((x + 12.0) ** 2 + (y - 118.0) ** 2 < 9.0) | ((x - 9.0) ** 2 + (y - 146.0) ** 2 < 9.0)
@@ -121,16 +121,34 @@ def test_the_face_round_reads_what_it_is_shown(report):
     depths = {}
     for z in (60.0, 65.0, 68.0):
         ours = laid(z)
-        depths[z] = fcs.sweep(ours, fcs.cast(ours, shots), cams, 'FRONT', 'PERSP')['plate']
+        depths[z] = fsw.sweep(ours, fpt.cast(ours, shots), cams, 'FRONT', 'PERSP')['plate']
     report.check('a plate pictured 65 mm deep in front and in 3/4: laid 5 mm behind, on, and 3 mm before, the sweep of its lifted front '
                  'pixels finds the pictures\' plate +5, 0 and -3 mm off, the two pictures there wholly alike',
                  [depths[z]['dz_mm'] for z in (60.0, 65.0, 68.0)] == [5.0, 0.0, -3.0] and min(d['best'] for d in depths.values()) > 0.99
                  and depths[65.0]['agree'] > 0.99 and max(depths[60.0]['agree'], depths[68.0]['agree']) < 0.8, depths)
     ours = laid(65.0)
-    casts = fcs.cast(ours, shots)
+    casts = fpt.cast(ours, shots)
     back = fcs.shot(cams['PERSP'], ours['pts'], *fcs.paint(casts))
     on = shots['PERSP'][1][..., 3] > 0
     off = float((np.abs(back[..., :3].astype(int) - shots['PERSP'][1][..., :3]).max(2)[on] > 60).mean())
     report.check('the plate painted with its two pictures shows the 3/4 picture again through the 3/4 camera (pixels off under 3 %), '
                  'and the two pictures class no point of it differently',
-                 off < 0.03 and fcs.apart(casts, 'FRONT', 'PERSP') < 0.01, (off, fcs.apart(casts, 'FRONT', 'PERSP')))
+                 off < 0.03 and fsw.apart(casts, 'FRONT', 'PERSP') < 0.01, (off, fsw.apart(casts, 'FRONT', 'PERSP')))
+    behind, (cam, pic) = laid(60.0), shots['PERSP']
+    behind = fcs.carved(behind, cam, pic)
+    casts = fpt.cast(behind, shots)
+    col, drawn = fcs.paint(casts, ('PERSP',))
+    more, more_col = fcs.filled(behind, casts['PERSP']['vis'], cam, pic)
+    pts = np.concatenate([behind['pts'], more.astype(np.float32)])
+    own = np.arange(len(pts)) >= len(behind['pts'])
+    back = fcs.shot(cam, pts, np.concatenate([col, more_col]), np.concatenate([drawn, np.ones(len(more), bool)]), sure=own)
+    exact, blent = fcs.off(pic, back, slice(None)), fcs.off(pic, fcs.shot(cam, behind['pts'], *fcs.paint(casts)), slice(None))
+    report.check('the plate laid 5 mm behind, carved to the 3/4 picture, painted by it first and its bare pixels lifted, shows that '
+                 'picture again pixel for pixel through the 3/4 camera; painted by both pictures alike it does not',
+                 exact['off_pct'] == 0.0 and exact['bare_pct'] == 0.0 and exact['spill_pct'] < 0.5 and len(more) > 0 and blent['off_pct'] > 2.0,
+                 (exact, blent, len(more)))
+    tone = fcs.tones(pic[..., :3][pic[..., 3] > 0])
+    blue = fcs.tinted(pic[..., :3], {'dark': (0, 0, 255)}, tone)
+    was_dark, was_light = (pic[..., :3].max(2) < 40) & (pic[..., 3] > 0), pic[..., :3].min(2) > 200
+    report.check('the dark shade set to blue: the picture\'s dark pixels turn blue, its light ones stay as painted',
+                 bool((blue[was_dark][:, 2] > blue[was_dark][:, 0]).all()) and bool((blue[was_light] == pic[..., :3][was_light]).all()), tone)

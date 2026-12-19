@@ -112,6 +112,9 @@ def report(res, out, earlier=None):
         cast = res['cast']
         lines.append("- **cast (robot_face_1's pictures laid back on the head; points no picture's head covers %%, painted from the "
                      'twin %%, classed differently by two pictures %%)**: `%s`' % json.dumps({k: cast.get(k) for k in ('unseen_pct', 'mirrored_pct', 'apart')}))
+        lines.append('  - repainted through each camera, its own picture painting first (pixels off %%: head, neck; master %s, %s %% of the points '
+                     'carved to its silhouette, %s of its pixels lifted): %s' % (cast.get('master'), cast.get('carved_pct'), cast.get('lifted'), ', '.join(
+                         '%s %.3f, %.3f' % (v, r['head']['off_pct'], r['neck']['off_pct']) for v, r in cast.get('off', {}).items())))
         lines += ['  - %s: %s' % (n, ', '.join('%s dz %+.1f mm, alike %.3f -> %.3f (lift %.3f)' % (pair, r['dz_mm'], r['agree'], r['best'], r['lift'])
                                               for pair, r in rows.items()) or 'no two classes seen') for n, rows in cast['plates'].items()]
     lines += ['', '## Pictures', '']

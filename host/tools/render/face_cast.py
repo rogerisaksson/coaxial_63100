@@ -5,13 +5,12 @@ surface is strewn with points, each point finds its pixel in every camera that s
 themselves tells which), and takes that pixel's colour and class. Three readings come of it. The head painted with
 robot_face_1 (paint), seen again through the four cameras and through one no picture was taken from (the 3/4 camera
 mirrored; a point no picture shows takes its twin's paint across the midplane): where the head's shape is robot_face_1's the paint lies as in the pictures, where it is not the paint
-smears. How far two pictures disagree on the same surface point (apart). And how deep each plate would have to stand
-for two pictures to agree on it (sweep): a plate's points carry the front picture's classes along the front rays, and
+smears. How far two pictures disagree on the same surface point (face_sweep.apart). And how deep each plate would have to stand
+for two pictures to agree on it (face_sweep.sweep): a plate's points carry the front picture's classes along the front rays, and
 the depth at which the second picture shows the same classes there (the plate's pixels and the gap round it, lifted) is the depth robot_face_1's plate stands at.
 `python -m tools.render.face_cast --ref-dir DIR --out DIR` writes the pictures and prints the plates' depths.
 """
 import argparse
-import importlib
 import json
 import pathlib
 from typing import Any
@@ -20,241 +19,160 @@ import numpy as np
 from PIL import Image
 from scipy import ndimage
 
-#: Surface points strewn per pixel of the closest camera.
-PER_PX = 1.5
-#: How far behind the nearest point of its pixel's neighbourhood a point still counts as seen (mm).
-SLACK_MM = 1.5
-#: The depths a plate is swept over along the first camera's rays, either way, and their step (mm).
-SWEEP_MM, STEP_MM = 16.0, 0.5
-#: The pairs of pictures read against each other: the master pair (front, 3/4) and the witness (front, side).
-PAIRS = (('FRONT', 'PERSP'), ('FRONT', 'SIDE'))
-#: The plate groups that hold a left and a right plate.
-SIDED = ('face-brows', 'face-inner-cheeks', 'face-outer-cheeks')
-#: The band of a picture about a plate that is lifted with the plate: the gap round it, its neighbours' edges (px).
-BAND_PX = 10.0
-#: The fewest points of one class a sweep reads a depth from.
-FEW = 200
+from tools.render.face_points import cast, camera, cells, rays, seen, surface, visible
+from tools.render.face_sweep import PAIRS, apart, plates, sweep
+
+#: The colours the painted head is shown in, by the shade of its paint (SHADES): a shade named here is shown in
+#: that colour, its shading kept; a shade left out is shown as painted.
+COLOURS: dict[str, tuple[int, int, int]] = {}
+#: The master picture: where its camera sees a point, no other picture paints it.
+MASTER = 'PERSP'
+#: How far a channel of a repainted pixel may lie off the picture's before the pixel counts as off (of 255).
+TOL = 16
 #: The colour of a point no picture shows.
 UNSEEN = (255, 0, 255)
-_R2 = (0.7548776662466927, 0.5698402909980532)
 
 
-def camera(preset):
-    """face_ray's camera `preset` in true mm (canonical, x at the head's own scale): pos, right, up, fwd, focal_px,
-    cx, cy, w, h and reach, how far the camera stands from where the lens points."""
-    from tools.render import face_ray as fr
-    importlib.import_module('tools.render.face_cranium')  # face_cranium sets the presets' deltas
-    o, _t, fwd, right, up, d, th, _a, w, h, dcx, dcy = fr.camera_basis(preset)
-    return {'pos': np.array(o, float), 'right': np.array(right, float), 'up': np.array(up, float), 'fwd': np.array(fwd, float),
-            'focal_px': 0.5 * h / th, 'cx': 0.5 * w - 0.5 + dcx, 'cy': 0.5 * h - 0.5 + dcy, 'w': int(w), 'h': int(h), 'reach': float(d)}
-
-
-def seen(cam, pts):
-    """(column px, row px, depth mm) of true-mm points `pts` through `cam`."""
-    q = np.asarray(pts, np.float64) - cam['pos']
-    z = q @ cam['fwd']
-    k = cam['focal_px'] / np.where(np.abs(z) > 1e-9, z, 1e-9)
-    return cam['cx'] + k * (q @ cam['right']), cam['cy'] - k * (q @ cam['up']), z
-
-
-def sampled(tris, label, names, per_mm2):
-    """A surface: {'pts': points strewn evenly over triangles `tris` (m, 3, 3 true mm), `per_mm2` of them a square
-    mm and one a triangle at the least; 'nrm': each point's unit normal; 'label': each point's index into `names`
-    (its triangle's `label`); 'names'}."""
-    tris = np.asarray(tris, np.float64)
-    e1, e2 = tris[:, 1] - tris[:, 0], tris[:, 2] - tris[:, 0]
-    n = np.cross(e1, e2)
-    area = 0.5 * np.linalg.norm(n, axis=1)
-    of = np.repeat(np.arange(len(tris)), np.maximum(1, np.ceil(area * per_mm2)).astype(np.int64))
-    k = np.arange(len(of), dtype=np.float64)
-    a, b = np.modf(0.5 + k * _R2[0])[0], np.modf(0.5 + k * _R2[1])[0]
-    fold = a + b > 1.0
-    a, b = np.where(fold, 1.0 - a, a), np.where(fold, 1.0 - b, b)
-    pts = tris[of, 0] + a[:, None] * e1[of] + b[:, None] * e2[of]
-    unit = n / np.maximum(2.0 * area, 1e-12)[:, None]
-    return {'pts': pts.astype(np.float32), 'nrm': unit[of].astype(np.float32), 'label': np.asarray(label, np.int16)[of], 'names': list(names)}
-
-
-def surface(cams):
-    """The head as built (face_delta's part groups), strewn PER_PX to the pixel of the closest of `cams`; a face
-    plate's dark bores and rims labelled as the frame, the plates of SIDED split into _L (x > 0) and _R."""
-    from tools.render import face_delta as fd, face_laid as fl, face_ray as fr
-    off = np.asarray(fr.ORIGIN_HEAD_M, float) + np.asarray(fl.anchors()[2], float)
-    frame = fd.PART_IDS['frame-liner-xtruss']
-    rim = (frame[0] << 16) | (frame[1] << 8) | frame[2]
-    names, tris, label = [], [], []
-    for pid, (pos, mat) in fd.build_id_groups_stl().items():
-        if not len(pos):
-            continue
-        t = ((np.asarray(pos, np.float64) - off) / fr.SCALE_M).reshape(-1, 3, 3)
-        dark = (np.asarray(mat[::3], np.uint32) & np.uint32(0xFFFFFF)) == rim
-        left = t[:, :, 0].mean(1) > 0.0
-        for name, own in (((pid + '_L', left), (pid + '_R', ~left)) if pid in SIDED else ((pid, np.ones(len(t), bool)),)):
-            for nm, sel in ((name, own & ~dark), ('frame-liner-xtruss', own & dark)):
-                if sel.any():
-                    if nm not in names:
-                        names.append(nm)
-                    tris.append(t[sel])
-                    label.append(np.full(int(sel.sum()), names.index(nm)))
-    px_mm = max(c['focal_px'] / c['reach'] for c in cams)
-    return sampled(np.concatenate(tris), np.concatenate(label), names, PER_PX * px_mm * px_mm)
-
-
-def _cells(cam, u, v, z):
-    """(which points fall in `cam`'s picture before the lens, their pixel's flat index)."""
-    ui, vi = np.rint(u).astype(np.int64), np.rint(v).astype(np.int64)
-    inside = (z > 0.0) & (ui >= 0) & (ui < cam['w']) & (vi >= 0) & (vi < cam['h'])
-    return inside, np.where(inside, vi * cam['w'] + ui, 0)
-
-
-def visible(cam, pts):
-    """(column px, row px, which of `pts` `cam` sees): a point is seen while no point of its pixel's 3 x 3
-    neighbourhood stands more than SLACK_MM before it."""
-    u, v, z = seen(cam, pts)
-    inside, cell = _cells(cam, u, v, z)
-    near = np.full(cam['w'] * cam['h'], np.inf)
-    np.minimum.at(near, cell[inside], z[inside])
-    near = ndimage.minimum_filter(near.reshape(cam['h'], cam['w']), 3).ravel()
-    return u, v, inside & (z <= near[cell] + SLACK_MM)
-
-
-def classes(rgba):
-    """face_pixels' class of every pixel of picture `rgba` (-1 undecided)."""
-    from tools.render import face_pixels as fp
-    return fp.ref_classes(np.asarray(rgba))
-
-
-def cast(surf, shots):
-    """{view: {'vis': the points the view's picture shows (seen by its camera, on the picture's head), 'rgb': their
-    colour there, 'cls': their class there (-1 undecided or unseen), 'w': how squarely the camera sees each, 'map':
-    the picture's class map}} of `shots` {view: (camera, rgba picture)} over surface `surf`."""
-    out = {}
-    for view, (cam, rgba) in shots.items():
-        rgba = np.asarray(rgba)
-        u, v, vis = visible(cam, surf['pts'])
-        cell = _cells(cam, u, v, np.ones(len(u)))[1]
-        vis &= rgba[..., 3].ravel()[cell] > 127
-        ray = surf['pts'].astype(np.float64) - cam['pos']
-        ray /= np.linalg.norm(ray, axis=1, keepdims=True)
-        cmap = classes(rgba)
-        out[view] = {'vis': vis, 'rgb': np.where(vis[:, None], rgba[..., :3].reshape(-1, 3)[cell], 0).astype(np.uint8),
-                     'cls': np.where(vis, cmap.ravel()[cell], -1).astype(np.int8),
-                     'w': np.where(vis, np.abs((surf['nrm'] * ray).sum(1)), 0.0).astype(np.float32), 'map': cmap}
-    return out
-
-
-def paint(casts):
-    """(each point's colour: its pictures' colours, each weighed by how squarely its camera sees the point, squared;
-    which points any picture shows)."""
+def paint(casts, first=()):
+    """(each point's colour: that of the first picture of `first` showing the point, else its other pictures'
+    colours, each weighed by how squarely its camera sees the point, squared; which points any picture shows)."""
     n = len(next(iter(casts.values()))['w'])
     num, den = np.zeros((n, 3)), np.zeros(n)
-    for c in casts.values():
-        w = c['w'].astype(np.float64) ** 2
-        num, den = num + w[:, None] * c['rgb'], den + w
-    return np.rint(num / np.maximum(den, 1e-12)[:, None]).astype(np.uint8), den > 0.0
+    for view, c in casts.items():
+        if view not in first:
+            w = c['w'].astype(np.float64) ** 2
+            num, den = num + w[:, None] * c['rgb'], den + w
+    rgb, shown = np.rint(num / np.maximum(den, 1e-12)[:, None]).astype(np.uint8), den > 0.0
+    for view in [v for v in first if v in casts][::-1]:
+        rgb, shown = np.where(casts[view]['vis'][:, None], casts[view]['rgb'], rgb), shown | casts[view]['vis']
+    return rgb, shown
 
 
-def shot(cam, pts, rgb, painted=None):
-    """The rgba picture `cam` takes of points `pts` coloured `rgb` (UNSEEN where `painted` is False): the points the
-    camera sees, each over the 2 x 2 pixels about its place, the nearest on top."""
-    u, v, vis = visible(cam, pts)
-    col = np.asarray(rgb, np.uint8) if painted is None else np.where(np.asarray(painted)[:, None], rgb, np.array(UNSEEN, np.uint8))
+#: The classes of the paint a colour may be set for: the face's white, the armour's grey, the dark, the amber.
+SHADES = ('white', 'grey', 'dark', 'amber')
+_LUM = np.array([0.299, 0.587, 0.114])
+
+
+def shades(rgb, split):
+    """The index into SHADES of every colour of `rgb` (..., 3): face_pixels' amber and dark, the light parted at
+    luminance `split` into the armour's grey below and the face's white from there."""
+    from tools.render import face_pixels as fp
+    cls = fp.colour_classes(rgb)
+    return np.where(cls == fp.AMBER, 3, np.where(cls == fp.DARK, 2, np.where(np.asarray(rgb, float) @ _LUM >= split, 0, 1)))
+
+
+def tones(rgb):
+    """{'split': the luminance that parts the light colours of `rgb` (n, 3) into the two groups standing furthest
+    apart for their spread (Otsu's), grey below and white above; shade name: the luminance the brightest tenth of
+    that shade starts at, the tone its shading is read against (tinted)}."""
+    from tools.render import face_pixels as fp
+    lum = np.asarray(rgb, float) @ _LUM
+    hist = np.bincount(np.rint(lum[fp.colour_classes(rgb) == fp.LIGHT]).astype(np.int64), minlength=256).astype(float)
+    below, level = np.cumsum(hist), np.cumsum(hist * np.arange(256))
+    above = below[-1] - below
+    between = np.where((below > 0) & (above > 0), (level[-1] * below - level * below[-1]) ** 2 / np.maximum(below * above, 1.0), 0.0)
+    out = {'split': float(np.argmax(between)) + 0.5}
+    which = shades(rgb, out['split'])
+    out.update({name: float(np.percentile(lum[which == k], 90.0)) for k, name in enumerate(SHADES) if (which == k).any()})
+    return out
+
+
+def tinted(rgb, colours, tone):
+    """Colours `rgb` (..., 3) with every shade named in `colours` ({name of SHADES: (r, g, b)}) shown in that
+    colour, as bright against it as the paint stands against the shade's own tone in `tone` (tones)."""
+    out = np.asarray(rgb, float).copy()
+    which, lum = shades(out, tone['split']), out @ _LUM
+    for name, colour in colours.items():
+        sel = which == SHADES.index(name)
+        out[sel] = np.asarray(colour, float) * (lum[sel] / max(tone.get(name, 1.0), 1.0))[:, None]
+    return np.clip(np.rint(out), 0, 255).astype(np.uint8)
+
+
+def off(rgba, mine, rows):
+    """How far the repainted picture `mine` lies off picture `rgba` over the picture's head pixels of row slice
+    `rows`: {'off_pct': the share a channel of which lies more than TOL off or that are not covered, 'mae': the
+    mean channel distance (of 255), 'bare_pct': the share not covered, 'spill_pct': pixels covered outside the
+    picture's head, as a share of its head's}."""
+    ref, own = np.asarray(rgba)[rows], np.asarray(mine)[rows]
+    head, covered = ref[..., 3] > 127, own[..., 3] > 0
+    n = max(1, int(head.sum()))
+    d = np.abs(ref[..., :3].astype(np.int32) - own[..., :3])[head]
+    return {'off_pct': round(100.0 * float(((d.max(1) > TOL) | ~covered[head]).sum()) / n, 3), 'mae': round(float(d.mean()), 3),
+            'bare_pct': round(100.0 * float((~covered[head]).sum()) / n, 3), 'spill_pct': round(100.0 * float((covered & ~head).sum()) / n, 3)}
+
+
+def _laid(cam, u, v, z, col):
+    """The rgba picture of colours `col` at pixels (`u`, `v`), the nearest (least `z`) on top."""
+    ok = (u >= 0) & (u < cam['w']) & (v >= 0) & (v < cam['h'])
+    order = np.argsort(-z[ok], kind='stable')
+    out = np.zeros((cam['h'], cam['w'], 4), np.uint8)
+    out[v[ok][order], u[ok][order]] = np.c_[col[ok][order], np.full(int(ok.sum()), 255, np.uint8)]
+    return out
+
+
+def shot(cam, pts, rgb, painted=None, unseen=UNSEEN, sure=None):
+    """The rgba picture `cam` takes of points `pts` coloured `rgb` (`unseen` where `painted` is False; not drawn
+    with `unseen` None): each point the camera sees at its own pixel, the nearest on top (the points of `sure`
+    are seen whatever stands about them and hide no other: pixels lifted from this camera's own picture); a pixel
+    no point falls
+    on that lies between pixels points do fall on (a gap of the strewing up to four pixels wide, closed; the head's
+    rim is left as it stands) takes the nearest of the points falling within a pixel of it."""
+    if sure is None:
+        u, v, vis = visible(cam, pts)
+    else:
+        u, v, z = seen(cam, pts)
+        vis = cells(cam, u, v, z)[0]
+        vis[~sure] = visible(cam, pts[~sure])[2]
+    col = np.asarray(rgb, np.uint8)
+    if painted is not None:
+        col = col if unseen is None else np.where(np.asarray(painted)[:, None], col, np.array(unseen, np.uint8))
+        vis = vis & np.asarray(painted) if unseen is None else vis
     u, v, z, col = u[vis], v[vis], seen(cam, pts)[2][vis], col[vis]
+    own = _laid(cam, np.rint(u).astype(np.int64), np.rint(v).astype(np.int64), z, col)
     us = np.concatenate([np.floor(u) + du for du in (0, 1) for _dv in (0, 1)]).astype(np.int64)
     vs = np.concatenate([np.floor(v) + dv for _du in (0, 1) for dv in (0, 1)]).astype(np.int64)
-    zs, cs = np.tile(z, 4), np.tile(col, (4, 1))
-    ok = (us >= 0) & (us < cam['w']) & (vs >= 0) & (vs < cam['h'])
-    order = np.argsort(-zs[ok], kind='stable')
-    out = np.zeros((cam['h'], cam['w'], 4), np.uint8)
-    out[vs[ok][order], us[ok][order]] = np.c_[cs[ok][order], np.full(int(ok.sum()), 255, np.uint8)]
-    return out
+    about = _laid(cam, us, vs, np.tile(z, 4), np.tile(col, (4, 1)))
+    hole = (own[..., 3] == 0) & ndimage.binary_closing(own[..., 3] > 0, np.ones((5, 5), bool))
+    return np.where(hole[..., None], about, own)
 
 
-def alike(ca, cb):
-    """How alike classes `ca` and `cb` are where `cb` is decided: the share of every class of `ca` that `cb` holds
-    too, the classes weighed evenly (a plate's few dark points, its screws and edges, as much as its light field)."""
-    ok = cb >= 0
-    return float(np.mean([(cb[ok & (ca == c)] == c).mean() if (ok & (ca == c)).any() else 0.0 for c in np.unique(ca)]))
+def carved(surf, cam, rgba):
+    """Surface `surf` without the points that fall on picture `rgba`'s background through `cam`: the picture shows
+    nothing along those rays, so nothing of the head stands there (points outside the picture's frame are kept)."""
+    u, v, z = seen(cam, surf['pts'])
+    inside, cell = cells(cam, u, v, z)
+    keep = ~(inside & (np.asarray(rgba)[..., 3].ravel()[cell] <= 127))
+    return dict(surf, pts=surf['pts'][keep], nrm=surf['nrm'][keep], label=surf['label'][keep])
 
 
-def apart(casts, a, b):
-    """The share of the points both pictures `a` and `b` show with a decided class that the two class differently
-    (0 where they share no point)."""
-    ca, cb = casts[a]['cls'], casts[b]['cls']
-    both = (ca >= 0) & (cb >= 0)
-    return float((ca[both] != cb[both]).mean()) if both.any() else 0.0
-
-
-def rays(cam, cell):
-    """The rays of `cam` through pixels `cell` (flat indices): directions a unit deep along the lens' axis."""
-    u, v = (cell % cam['w']).astype(np.float64), (cell // cam['w']).astype(np.float64)
-    return cam['fwd'] + np.outer((u - cam['cx']) / cam['focal_px'], cam['right']) - np.outer((v - cam['cy']) / cam['focal_px'], cam['up'])
-
-
-def lifted(surf, casts, cam, a, b, k):
-    """Picture `a`'s pixels about plate `k`, lifted to where they lie in space: (their flat indices, their points
-    true mm, their unit rays). The plate's own pixels stand at the depth its points do in camera `a`, the pixels
-    within BAND_PX of them (the gap round the plate, its neighbours' edges) at the nearest of those depths; only
-    pixels whose plate points picture `b` shows too are kept."""
-    mine = np.nonzero((surf['label'] == k) & casts[a]['vis'])[0]
-    if not len(mine):
-        return np.zeros(0, np.int64), np.zeros((0, 3)), np.zeros((0, 3))
-    u, v, z = seen(cam, surf['pts'][mine])
-    cell, size = _cells(cam, u, v, z)[1], cam['w'] * cam['h']
-    count = np.bincount(cell, minlength=size)
-    depth = np.bincount(cell, z, size) / np.maximum(count, 1)
-    both = np.bincount(cell, casts[b]['vis'][mine], size) > 0.5 * count
+def filled(surf, vis, cam, rgba):
+    """(points true mm, their colours) of picture `rgba`'s head pixels no point of `surf` that `cam` sees (`vis`)
+    falls on: each lifted along its ray to the depth of the nearest pixel a seen point falls on (the
+    nearest point there). Through `cam` no other point shows at such a pixel: shot draws them `sure`."""
+    u, v, z = seen(cam, surf['pts'][vis])
+    cell, size = cells(cam, u, v, z)[1], cam['w'] * cam['h']
+    count, depth = np.bincount(cell, minlength=size), np.full(size, np.inf)
+    np.minimum.at(depth, cell, z)
     at = np.asarray(ndimage.distance_transform_edt(count.reshape(cam['h'], cam['w']) == 0, return_distances=False, return_indices=True))
-    rows, cols = np.mgrid[:cam['h'], :cam['w']]
-    far, near = np.hypot(at[0] - rows, at[1] - cols).ravel(), (at[0] * cam['w'] + at[1]).ravel()
-    keep = np.nonzero((far <= BAND_PX) & both[near])[0]
-    ray = rays(cam, keep)
-    return keep, cam['pos'] + ray * depth[near[keep]][:, None], ray / np.linalg.norm(ray, axis=1, keepdims=True)
+    depth = depth[(at[0] * cam['w'] + at[1]).ravel()]
+    bare = np.nonzero((np.asarray(rgba)[..., 3].ravel() > 127) & (count == 0))[0]
+    return cam['pos'] + rays(cam, bare) * depth[bare][:, None], np.asarray(rgba)[..., :3].reshape(-1, 3)[bare]
 
 
-def sweep(surf, casts, cams, a, b, only=None):
-    """{plate: {'n': pixels followed, 'agree': how alike (alike) pictures `a` and `b` class them where the plate
-    stands, 'best': the most alike over the sweep, 'dz_mm': the depth it is reached at (+ = toward camera `a`: the
-    plate of the pictures stands that far before ours), 'lift': 'best' over the sweep's median}} of the plates named
-    in `only` (all without) whose lifted pixels (lifted) show two classes of FEW pixels each in picture `a`: each
-    pixel carries picture `a`'s class along its ray, and picture `b` is read where the pixel then falls."""
-    out, map_a, map_b, cam_b = {}, casts[a]['map'].ravel(), casts[b]['map'].ravel(), cams[b]
-    steps = np.arange(-SWEEP_MM, SWEEP_MM + 0.5 * STEP_MM, STEP_MM)
-    for k, name in enumerate(surf['names']):
-        if only is not None and name not in only:
-            continue
-        cell, p, ray = lifted(surf, casts, cams[a], a, b, k)
-        ok = map_a[cell] >= 0
-        p, ray, ca = p[ok], ray[ok], map_a[cell][ok]
-        if not len(ca) or int((np.bincount(ca) >= FEW).sum()) < 2:
-            continue
-        curve = []
-        for dz in steps:
-            u, v, z = seen(cam_b, p - dz * ray)
-            inside, at = _cells(cam_b, u, v, z)
-            curve.append(alike(ca, np.where(inside, map_b[at], -1)))
-        curve = np.array(curve)
-        best = int(np.argmax(curve))
-        out[name] = {'n': int(len(ca)), 'agree': round(float(curve[len(steps) // 2]), 4), 'best': round(float(curve[best]), 4),
-                     'dz_mm': round(float(steps[best]), 2), 'lift': round(float(curve[best] - np.median(curve)), 4)}
-    return out
-
-
-def plates(names):
-    """The face's plates among a surface's `names`."""
-    from tools.render import face_delta as fd
-    return [n for n in names if n in fd.FRONT_FACE_PARTS or n[:-2] in fd.FRONT_FACE_PARTS]
-
-
-def measure(ref_dir, out) -> dict[str, Any]:
-    """cast_<view>.png (robot_face_1 | the head painted with its four pictures, through that picture's camera) and
-    cast_mirror.png (the painted head through the 3/4 camera mirrored, a view no picture was taken from) in `out`;
-    {'points', 'unseen_pct': the share of the points the four cameras see that no picture's head covers,
-    'mirrored_pct': the share of all points painted from their twin across the head's midplane alone (no picture
-    shows the head's left side from the side), 'apart': {pair: share classed differently %}, 'plates': {plate:
-    {pair: its sweep}}, 'files'}."""
-    from tools.render import face_delta as fd
-    ref_dir, out = pathlib.Path(ref_dir), pathlib.Path(out)
+def measure(ref_dir, out, master=MASTER, colours=None, unseen=UNSEEN) -> dict[str, Any]:
+    """cast_<view>.png (robot_face_1 | the head painted with its four pictures, through that picture's camera, the
+    picture itself painting first, then `master`) and cast_mirror.png (the painted head through the 3/4 camera
+    mirrored, a view no picture was taken from, `master` painting first) in `out`, the shades of `colours` (COLOURS
+    without) shown in their colours and points no picture shows in `unseen` (None: not drawn). The head is carved
+    to `master`'s silhouette (carved) and `master`'s head pixels no point falls on are lifted to points (filled),
+    drawn through `master`'s own camera alone: their depth is their neighbours', not seen.
+    {'points', 'master', 'off': {view: {'head', 'neck': off() over those rows}} before any tint, 'carved_pct': the
+    share of the strewn points carved away, 'lifted': points lifted, 'unseen_pct': the share of the points the four
+    cameras see that no picture's head covers, 'mirrored_pct': the share of all points painted from their twin
+    across the head's midplane alone (no picture shows the head's left side from the side), 'apart': {pair: share
+    classed differently %}, 'plates': {plate: {pair: its sweep}}, 'files'}."""
+    from tools.render import face_delta as fd, face_pixels as fp
+    ref_dir, out, colours = pathlib.Path(ref_dir), pathlib.Path(out), COLOURS if colours is None else colours
     out.mkdir(parents=True, exist_ok=True)
     shots = {}
     for view, preset, fn in fd.VIEWS:
@@ -262,26 +180,44 @@ def measure(ref_dir, out) -> dict[str, Any]:
             shots[view] = (camera(preset), np.asarray(im.convert('RGBA')))
     cams = {v: c for v, (c, _p) in shots.items()}
     surf = surface(list(cams.values()))
+    strewn = len(surf['pts'])
+    if master in shots:
+        surf = carved(surf, *shots[master])
     casts = cast(surf, shots)
-    rgb, shown = paint(casts)
     side = np.array([-1.0, 1.0, 1.0], np.float32)
-    twin_rgb, twin = paint(cast(dict(surf, pts=surf['pts'] * side, nrm=surf['nrm'] * side), shots))
-    rgb, painted = np.where(shown[:, None], rgb, twin_rgb), shown | twin
-    files, any_seen = [], np.zeros(len(painted), bool)
+    twin_rgb, twin = paint(cast(dict(surf, pts=surf['pts'] * side, nrm=surf['nrm'] * side), shots), (master,))
+    more, more_rgb = filled(surf, casts[master]['vis'], *shots[master]) if master in shots else (np.zeros((0, 3)), np.zeros((0, 3), np.uint8))
+    n, pts = len(surf['pts']), np.concatenate([surf['pts'], more.astype(np.float32)])
+    own = np.arange(len(pts)) >= n
+
+    def laid(first):
+        rgb, shown = paint(casts, first)
+        return np.concatenate([np.where(shown[:, None], rgb, twin_rgb), more_rgb]), np.concatenate([shown | twin, np.ones(len(more), bool)]), shown
+    rgb, painted, shown = laid((master,))
+    tone = tones(rgb[painted])
+    files, offs, any_seen = [], {}, np.zeros(len(surf['pts']), bool)
     for view, (cam, rgba) in shots.items():
-        mine = shot(cam, surf['pts'], rgb, painted)
-        both = np.concatenate([rgba[..., :3], mine[..., :3]], axis=1)
-        Image.fromarray(both).save(out / f'cast_{view.lower()}.png')
+        col, drawn, _shown = laid((view, master))
+        mine = shot(cam, pts, col, drawn, unseen, own) if view == master else shot(cam, pts[:n], col[:n], drawn[:n], unseen)
+        cut = int(round(fp.HEAD_ROWS * cam['h']))
+        offs[view] = {'head': off(rgba, mine, slice(0, cut)), 'neck': off(rgba, mine, slice(cut, None))}
+        Image.fromarray(np.concatenate([rgba[..., :3], tinted(mine[..., :3], colours, tone)], axis=1)).save(out / f'cast_{view.lower()}.png')
         files.append(f'cast_{view.lower()}.png')
         any_seen |= visible(cam, surf['pts'])[2]
-    Image.fromarray(shot(cams['PERSP'], surf['pts'] * side, rgb, painted)[:, ::-1, :3]).save(out / 'cast_mirror.png')
+    Image.fromarray(tinted(shot(cams['PERSP'], pts[:n] * side, rgb[:n], painted[:n], unseen)[:, ::-1, :3], colours, tone)).save(out / 'cast_mirror.png')
     files.append('cast_mirror.png')
     face = plates(surf['names'])
     swept = {'%s|%s' % (a, b): sweep(surf, casts, cams, a, b, face) for a, b in PAIRS}
-    return {'points': int(len(painted)), 'unseen_pct': round(100.0 * float((any_seen & ~shown).sum()) / max(1, int(any_seen.sum())), 3),
+    return {'points': int(len(shown)), 'unseen_pct': round(100.0 * float((any_seen & ~shown).sum()) / max(1, int(any_seen.sum())), 3),
+            'master': master, 'off': offs, 'carved_pct': round(100.0 * (1.0 - len(shown) / strewn), 3), 'lifted': int(len(more)),
             'mirrored_pct': round(100.0 * float((twin & ~shown).mean()), 3),
             'apart': {'%s|%s' % (a, b): round(100.0 * apart(casts, a, b), 3) for a, b in PAIRS},
             'plates': {n: {pair: rows[n] for pair, rows in swept.items() if n in rows} for n in face}, 'files': files}
+
+
+def _colour(text):
+    """(r, g, b) of 'RRGGBB'."""
+    return tuple(int(text[k:k + 2], 16) for k in (0, 2, 4))
 
 
 def main(argv=None):
@@ -289,10 +225,17 @@ def main(argv=None):
     ap = argparse.ArgumentParser(description=(__doc__ or '').splitlines()[0])
     ap.add_argument('--ref-dir', required=True, help="robot_face_1's reference pictures")
     ap.add_argument('--out', required=True, help='where the pictures and cast.json are written')
+    ap.add_argument('--master', default=MASTER, help='the picture that paints first (FRONT, SIDE, PERSP, BACK)')
+    ap.add_argument('--colour', action='append', default=[], metavar='SHADE=RRGGBB',
+                    help='show a shade of the paint (%s) in this colour, the shading kept; once a shade' % ', '.join(SHADES))
+    ap.add_argument('--unseen', default='%02x%02x%02x' % UNSEEN, metavar='RRGGBB', help="the colour of points no picture shows; 'none' leaves them out")
     args = ap.parse_args(argv)
-    rep = measure(args.ref_dir, args.out)
+    colours = {k.strip().lower(): _colour(v.strip().lstrip('#')) for k, v in (c.split('=', 1) for c in args.colour)} or None
+    rep = measure(args.ref_dir, args.out, args.master, colours, None if args.unseen.lower() == 'none' else _colour(args.unseen.lstrip('#')))
     (pathlib.Path(args.out) / 'cast.json').write_text(json.dumps(rep, indent=1), encoding='utf-8')
     print('%d points, %.2f %% seen by a camera but on no picture\'s head; classed differently: %s' % (rep['points'], rep['unseen_pct'], rep['apart']))
+    for view, rows in rep['off'].items():
+        print('%-6s pixels off: head %6.3f %%, neck %6.3f %%' % (view, rows['head']['off_pct'], rows['neck']['off_pct']))
     print('%-22s %s' % ('plate', '   '.join('%-34s' % p for p in ('%s|%s' % ab for ab in PAIRS))))
     depths: dict[str, dict[str, dict[str, float]]] = rep['plates']
     for name, rows in depths.items():
