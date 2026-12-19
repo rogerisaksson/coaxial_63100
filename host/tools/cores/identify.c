@@ -79,13 +79,85 @@ static inline void id_quat_rot(double qw, double qx, double qy, double qz, doubl
   r[8] = 1.0 - (2.0 * (xx + yy));
 }
 
-static void id_pose_block(int m, int stride, int quat_at, int q_at, const double *restrict ys,
-                          int nb, const int32_t *restrict parent, const double *restrict b_pos,
-                          const double *restrict b_rot, const int32_t *restrict j_span,
-                          int nj_tot, const int32_t *restrict j_idx, const double *restrict j_ax,
-                          const double *restrict j_pos, const uint8_t *restrict j_has_pos,
-                          double xpos[ID_MAX_BODIES][3][ID_LANES],
-                          double xmat[ID_MAX_BODIES][9][ID_LANES])
+/* `out` = the lanes' rotations `R` each by the vector `v`. */
+static inline void id_rot_vec(const double R[9][ID_LANES], const double v[3], double out[3][ID_LANES])
+{
+  for (int i = 0; i < 3; i++)
+  {
+    for (int l = 0; l < ID_LANES; l++)
+    {
+      out[i][l] = ((R[3 * i][l] * v[0]) + (R[(3 * i) + 1][l] * v[1])) + (R[(3 * i) + 2][l] * v[2]);
+    }
+  }
+}
+
+/* `out` = the lanes' rotations `R` each by the one rotation `br`. */
+static inline void id_rot_mul(const double R[9][ID_LANES], const double br[9], double out[9][ID_LANES])
+{
+  for (int i = 0; i < 3; i++)
+  {
+    for (int j = 0; j < 3; j++)
+    {
+      const double b0 = br[j];
+      const double b1 = br[3 + j];
+      const double b2 = br[6 + j];
+      for (int l = 0; l < ID_LANES; l++)
+      {
+        out[(3 * i) + j][l] = ((R[3 * i][l] * b0) + (R[(3 * i) + 1][l] * b1)) + (R[(3 * i) + 2][l] * b2);
+      }
+    }
+  }
+}
+
+/* `out` = the lanes' rotations `R` each by its lane's turn `dr`. */
+static inline void id_rot_turn(const double R[9][ID_LANES], const double dr[9][ID_LANES], double out[9][ID_LANES])
+{
+  for (int i = 0; i < 3; i++)
+  {
+    for (int j = 0; j < 3; j++)
+    {
+      for (int l = 0; l < ID_LANES; l++)
+      {
+        out[(3 * i) + j][l] = ((R[3 * i][l] * dr[j][l]) + (R[(3 * i) + 1][l] * dr[3 + j][l]))
+                              + (R[(3 * i) + 2][l] * dr[6 + j][l]);
+      }
+    }
+  }
+}
+
+static inline void id_rot_copy(const double from[9][ID_LANES], double to[9][ID_LANES])
+{
+  for (int d = 0; d < 9; d++)
+  {
+    for (int l = 0; l < ID_LANES; l++)
+    {
+      to[d][l] = from[d][l];
+    }
+  }
+}
+
+/* Each lane's turn `dr` about `ax` by its row's joint angle, column `q_ji`; a lane past `m` reads row 0. */
+static void id_joint_turn(int m, int stride, int q_ji, const double *ys, const double ax[3], double dr[9][ID_LANES])
+{
+  for (int l = 0; l < ID_LANES; l++)
+  {
+    const int    row = (l < m) ? l : 0;
+    const double hq = 0.5 * ys[((size_t)row * (size_t)stride) + (size_t)q_ji];
+    const double cq = (fabs(hq) < LM_FAR) ? lm_cos_near(hq) : wbc_cos(hq);
+    const double sq = (fabs(hq) < LM_FAR) ? lm_sin_near(hq) : wbc_sin(hq);
+    double       d_one[9];
+
+    id_quat_rot(cq, sq * ax[0], sq * ax[1], sq * ax[2], d_one);
+    for (int d = 0; d < 9; d++)
+    {
+      dr[d][l] = d_one[d];
+    }
+  }
+}
+
+/* The root body's pose in each lane: at the origin, turned by its row's quaternion. */
+static void id_pose_root(int m, int stride, int quat_at, const double *ys, double xpos[3][ID_LANES],
+                         double xmat[9][ID_LANES])
 {
   for (int l = 0; l < ID_LANES; l++)
   {
@@ -94,15 +166,51 @@ static void id_pose_block(int m, int stride, int quat_at, int q_at, const double
     double        r0[9];
 
     id_quat_rot(q[0], q[1], q[2], q[3], r0);
-    xpos[0][0][l] = 0.0;
-    xpos[0][1][l] = 0.0;
-    xpos[0][2][l] = 0.0;
+    xpos[0][l] = 0.0;
+    xpos[1][l] = 0.0;
+    xpos[2][l] = 0.0;
     for (int d = 0; d < 9; d++)
     {
-      xmat[0][d][l] = r0[d];
+      xmat[d][l] = r0[d];
     }
   }
+}
 
+/* A body's pose turned by a joint about `ax`, column `q_ji` its angle: about its place `jp` where `has_jp`. */
+static void id_pose_joint(int m, int stride, int q_ji, const double *ys, const double ax[3], const double jp[3],
+                          uint8_t has_jp, double xpos[3][ID_LANES], double xmat[9][ID_LANES])
+{
+  double dr[9][ID_LANES];
+  double rn[9][ID_LANES];
+
+  id_joint_turn(m, stride, q_ji, ys, ax, dr);
+  id_rot_turn(xmat, dr, rn);
+  if (has_jp != 0u)
+  {
+    for (int i = 0; i < 3; i++)
+    {
+      for (int l = 0; l < ID_LANES; l++)
+      {
+        const double r_jp = ((xmat[3 * i][l] * jp[0]) + (xmat[(3 * i) + 1][l] * jp[1]))
+                            + (xmat[(3 * i) + 2][l] * jp[2]);
+        const double rn_jp = ((rn[3 * i][l] * jp[0]) + (rn[(3 * i) + 1][l] * jp[1]))
+                             + (rn[(3 * i) + 2][l] * jp[2]);
+        xpos[i][l] = (xpos[i][l] + r_jp) - rn_jp;
+      }
+    }
+  }
+  id_rot_copy(rn, xmat);
+}
+
+static void id_pose_block(int m, int stride, int quat_at, int q_at, const double *restrict ys,
+                          int nb, const int32_t *restrict parent, const double *restrict b_pos,
+                          const double *restrict b_rot, const int32_t *restrict j_span,
+                          int nj_tot, const int32_t *restrict j_idx, const double *restrict j_ax,
+                          const double *restrict j_pos, const uint8_t *restrict j_has_pos,
+                          double xpos[ID_MAX_BODIES][3][ID_LANES],
+                          double xmat[ID_MAX_BODIES][9][ID_LANES])
+{
+  id_pose_root(m, stride, quat_at, ys, xpos[0], xmat[0]);
   for (int k = 1; k < nb; k++)
   {
     const int     pk = (int)parent[k];
@@ -111,7 +219,6 @@ static void id_pose_block(int m, int stride, int quat_at, int q_at, const double
       continue;
     }
     const double *bp = &b_pos[3 * k];
-    const double *br = &b_rot[9 * k];
     const int     j0 = (int)j_span[2 * k];
     const int     j1 = (int)j_span[(2 * k) + 1];
 
@@ -123,86 +230,20 @@ static void id_pose_block(int m, int stride, int quat_at, int q_at, const double
                         + (((xmat[pk][3 * i][l] * bp[0]) + (xmat[pk][(3 * i) + 1][l] * bp[1]))
                            + (xmat[pk][(3 * i) + 2][l] * bp[2]));
       }
-      for (int j = 0; j < 3; j++)
-      {
-        const double b0 = br[j];
-        const double b1 = br[3 + j];
-        const double b2 = br[6 + j];
-        for (int l = 0; l < ID_LANES; l++)
-        {
-          xmat[k][(3 * i) + j][l] = ((xmat[pk][3 * i][l] * b0) + (xmat[pk][(3 * i) + 1][l] * b1))
-                                  + (xmat[pk][(3 * i) + 2][l] * b2);
-        }
-      }
     }
-
+    id_rot_mul(xmat[pk], &b_rot[9 * k], xmat[k]);
     for (int jn = j0; jn < j1; jn++)
     {
       if ((jn < 0) || (jn >= nj_tot) || (jn >= ID_MAX_JOINTS))
       {
         break;
       }
-      const int     ji = (int)j_idx[jn];
+      const int ji = (int)j_idx[jn];
       if ((ji < 0) || ((q_at + ji) < 0) || ((q_at + ji) >= stride))
       {
         continue;
       }
-      const double *ax = &j_ax[3 * jn];
-      const double *jp = &j_pos[3 * jn];
-      const uint8_t has_jp = j_has_pos[jn];
-      double        dr[9][ID_LANES];
-      double        rn[9][ID_LANES];
-
-      for (int l = 0; l < ID_LANES; l++)
-      {
-        const int    row = (l < m) ? l : 0;
-        const int    q_ji = q_at + ji;
-        const double hq = 0.5 * ys[((size_t)row * (size_t)stride) + (size_t)q_ji];
-        const double cq = (fabs(hq) < LM_FAR) ? lm_cos_near(hq) : wbc_cos(hq);
-        const double sq = (fabs(hq) < LM_FAR) ? lm_sin_near(hq) : wbc_sin(hq);
-        double       d_one[9];
-
-        id_quat_rot(cq, sq * ax[0], sq * ax[1], sq * ax[2], d_one);
-        for (int d = 0; d < 9; d++)
-        {
-          dr[d][l] = d_one[d];
-        }
-      }
-
-      for (int i = 0; i < 3; i++)
-      {
-        for (int j = 0; j < 3; j++)
-        {
-          for (int l = 0; l < ID_LANES; l++)
-          {
-            rn[(3 * i) + j][l] = ((xmat[k][3 * i][l] * dr[j][l]) + (xmat[k][(3 * i) + 1][l] * dr[3 + j][l]))
-                               + (xmat[k][(3 * i) + 2][l] * dr[6 + j][l]);
-          }
-        }
-      }
-
-      if (has_jp != 0u)
-      {
-        for (int i = 0; i < 3; i++)
-        {
-          for (int l = 0; l < ID_LANES; l++)
-          {
-            const double r_jp = ((xmat[k][3 * i][l] * jp[0]) + (xmat[k][(3 * i) + 1][l] * jp[1]))
-                                + (xmat[k][(3 * i) + 2][l] * jp[2]);
-            const double rn_jp = ((rn[3 * i][l] * jp[0]) + (rn[(3 * i) + 1][l] * jp[1]))
-                                 + (rn[(3 * i) + 2][l] * jp[2]);
-            xpos[k][i][l] = (xpos[k][i][l] + r_jp) - rn_jp;
-          }
-        }
-      }
-
-      for (int d = 0; d < 9; d++)
-      {
-        for (int l = 0; l < ID_LANES; l++)
-        {
-          xmat[k][d][l] = rn[d][l];
-        }
-      }
+      id_pose_joint(m, stride, q_at + ji, ys, &j_ax[3 * jn], &j_pos[3 * jn], j_has_pos[jn], xpos[k], xmat[k]);
     }
   }
 }
@@ -281,6 +322,74 @@ static int id_segment_over(double p1x, double p1y, double p1z, double q1x, doubl
 }
 
 /** Evaluate capsule-pair self-overlaps across `n` edge rows and project onto `ndrv` driven joints. */
+/* Each lane's squared distance `dm2` between two capsules' mids: whether any of the block's `m` rows is within
+ * `rsq`. */
+static bool id_pair_near(int m, const double ma[3][ID_LANES], const double mb[3][ID_LANES], double rsq,
+                         double dm2[ID_LANES])
+{
+  unsigned int any_near = 0U;
+
+  for (int l = 0; l < ID_LANES; l++)
+  {
+    const double mx = ma[0][l] - mb[0][l];
+    const double my = ma[1][l] - mb[1][l];
+    const double mz = ma[2][l] - mb[2][l];
+    dm2[l] = ((mx * mx) + (my * my)) + (mz * mz);
+  }
+  for (int l = 0; l < m; l++)
+  {
+    any_near |= (dm2[l] < rsq) ? 1U : 0U;
+  }
+  return any_near != 0U;
+}
+
+/* Pair `p`'s drives marked in each row where its capsules overlap: in the row's mask up to 64 drives, else in
+ * its bytes. */
+static void id_pair_mark(int m, const double dm2[ID_LANES], double rsq, double csq, const double pa_a[3][ID_LANES],
+                         const double pb_a[3][ID_LANES], const double pa_b[3][ID_LANES],
+                         const double pb_b[3][ID_LANES], int ndrv, int p, const uint8_t *pdrv,
+                         const uint64_t *pdrv_mask, uint64_t masks[ID_LANES], uint8_t *out_blk)
+{
+  for (int l = 0; l < m; l++)
+  {
+    if ((dm2[l] < rsq)
+        && id_segment_over(pa_a[0][l], pa_a[1][l], pa_a[2][l], pb_a[0][l], pb_a[1][l], pb_a[2][l],
+                           pa_b[0][l], pa_b[1][l], pa_b[2][l], pb_b[0][l], pb_b[1][l], pb_b[2][l], csq))
+    {
+      if (ndrv <= 64)
+      {
+        masks[l] |= pdrv_mask[p];
+      }
+      else
+      {
+        uint8_t       *dst = &out_blk[(size_t)l * (size_t)ndrv];
+        const uint8_t *src = &pdrv[(size_t)p * (size_t)ndrv];
+        for (int d = 0; d < ndrv; d++)
+        {
+          dst[d] |= src[d];
+        }
+      }
+    }
+  }
+}
+
+/* The rows' masks of up to 64 drives laid out as bytes, a row with none left as it is. */
+static void id_masks_out(int m, int ndrv, const uint64_t masks[ID_LANES], uint8_t *out_blk)
+{
+  for (int l = 0; l < m; l++)
+  {
+    const uint64_t mk = masks[l];
+    if (mk != 0u)
+    {
+      uint8_t *dst = &out_blk[(size_t)l * (size_t)ndrv];
+      for (int d = 0; d < ndrv; d++)
+      {
+        dst[d] = (uint8_t)((mk >> (uint32_t)d) & 1u);
+      }
+    }
+  }
+}
+
 int id_self_hit(int n, int stride, int quat_at, int q_at, const double *restrict ys,
                 int nb, const int32_t *restrict parent, const double *restrict b_pos,
                 const double *restrict b_rot, const int32_t *restrict j_span,
@@ -318,6 +427,7 @@ int id_self_hit(int n, int stride, int quat_at, int q_at, const double *restrict
     {
       const int     m = ((n - base_t) < ID_LANES) ? (n - base_t) : ID_LANES;
       const double *ys_blk = &ys[(size_t)base_t * (size_t)stride];
+      uint8_t      *out_blk = &out[(size_t)base_t * (size_t)ndrv];
       uint64_t      masks[ID_LANES] = {0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u};
 
       id_pose_block(m, stride, quat_at, q_at, ys_blk, nb, parent, b_pos, b_rot, j_span,
@@ -326,73 +436,22 @@ int id_self_hit(int n, int stride, int quat_at, int q_at, const double *restrict
 
       for (int p = 0; p < npairs; p++)
       {
-        const int    ia = (int)pair_a[p];
-        const int    ib = (int)pair_b[p];
+        const int ia = (int)pair_a[p];
+        const int ib = (int)pair_b[p];
+        double    dm2[ID_LANES];
         if ((ia < 0) || (ia >= ncaps) || (ib < 0) || (ib >= ncaps))
         {
           continue;
         }
-        const double rsq = reach_sq[p];
-        double       dm2[ID_LANES];
-        unsigned int any_near = 0U;
-
-        for (int l = 0; l < ID_LANES; l++)
+        if (id_pair_near(m, mid[ia], mid[ib], reach_sq[p], dm2))
         {
-          const double mx = mid[ia][0][l] - mid[ib][0][l];
-          const double my = mid[ia][1][l] - mid[ib][1][l];
-          const double mz = mid[ia][2][l] - mid[ib][2][l];
-          dm2[l] = ((mx * mx) + (my * my)) + (mz * mz);
-        }
-        for (int l = 0; l < m; l++)
-        {
-          any_near |= (dm2[l] < rsq) ? 1U : 0U;
-        }
-        if (any_near == 0U)
-        {
-          continue;
-        }
-        const double csq = rad_sq[p];
-        for (int l = 0; l < m; l++)
-        {
-          if ((dm2[l] < rsq)
-              && id_segment_over(pa[ia][0][l], pa[ia][1][l], pa[ia][2][l],
-                                 pb[ia][0][l], pb[ia][1][l], pb[ia][2][l],
-                                 pa[ib][0][l], pa[ib][1][l], pa[ib][2][l],
-                                 pb[ib][0][l], pb[ib][1][l], pb[ib][2][l], csq))
-          {
-            if (ndrv <= 64)
-            {
-              masks[l] |= pdrv_mask[p];
-            }
-            else
-            {
-              const int      at = base_t + l;
-              uint8_t       *dst = &out[(size_t)at * (size_t)ndrv];
-              const uint8_t *src = &pdrv[(size_t)p * (size_t)ndrv];
-              for (int d = 0; d < ndrv; d++)
-              {
-                dst[d] |= src[d];
-              }
-            }
-          }
+          id_pair_mark(m, dm2, reach_sq[p], rad_sq[p], pa[ia], pb[ia], pa[ib], pb[ib], ndrv, p, pdrv, pdrv_mask,
+                       masks, out_blk);
         }
       }
-
       if (ndrv <= 64)
       {
-        for (int l = 0; l < m; l++)
-        {
-          const uint64_t mk = masks[l];
-          if (mk != 0u)
-          {
-            const int at = base_t + l;
-            uint8_t  *dst = &out[(size_t)at * (size_t)ndrv];
-            for (int d = 0; d < ndrv; d++)
-            {
-              dst[d] = (uint8_t)((mk >> (uint32_t)d) & 1u);
-            }
-          }
-        }
+        id_masks_out(m, ndrv, masks, out_blk);
       }
     }
   }
@@ -447,25 +506,17 @@ static void id_hem_init_block(int m, int stride, int quat_at, int gyro_at, int a
   }
 }
 
-static void id_hem_link_step(int m, int stride, int q_at, int qd_at, double dt,
-                             const double *restrict ys, const double bp[3], const double br[9],
-                             int j0, int j1, int nj_tot, const int32_t *restrict j_idx,
-                             const double *restrict j_ax, double R[9][ID_LANES],
-                             double wv[3][ID_LANES], double al[3][ID_LANES], double a[3][ID_LANES])
+/* `out` = a link's acceleration `a` carried out along `v` in the lanes' frames `R`: with the angular
+ * acceleration's and the centripetal terms of the offset. */
+static inline void id_hem_reach(const double R[9][ID_LANES], const double wv[3][ID_LANES], const double al[3][ID_LANES],
+                         const double a[3][ID_LANES], const double v[3], double out[3][ID_LANES])
 {
   double dp[3][ID_LANES];
   double wdp[3][ID_LANES];
   double wwdp[3][ID_LANES];
   double aldp[3][ID_LANES];
-  double rn[9][ID_LANES];
 
-  for (int i = 0; i < 3; i++)
-  {
-    for (int l = 0; l < ID_LANES; l++)
-    {
-      dp[i][l] = ((R[3 * i][l] * bp[0]) + (R[(3 * i) + 1][l] * bp[1])) + (R[(3 * i) + 2][l] * bp[2]);
-    }
-  }
+  id_rot_vec(R, v, dp);
   id_cross_lanes(al, dp, aldp);
   id_cross_lanes(wv, dp, wdp);
   id_cross_lanes(wv, wdp, wwdp);
@@ -473,26 +524,22 @@ static void id_hem_link_step(int m, int stride, int q_at, int qd_at, double dt,
   {
     for (int l = 0; l < ID_LANES; l++)
     {
-      a[i][l] = (a[i][l] + aldp[i][l]) + wwdp[i][l];
-    }
-    for (int j = 0; j < 3; j++)
-    {
-      const double b0 = br[j];
-      const double b1 = br[3 + j];
-      const double b2 = br[6 + j];
-      for (int l = 0; l < ID_LANES; l++)
-      {
-        rn[(3 * i) + j][l] = ((R[3 * i][l] * b0) + (R[(3 * i) + 1][l] * b1)) + (R[(3 * i) + 2][l] * b2);
-      }
+      out[i][l] = (a[i][l] + aldp[i][l]) + wwdp[i][l];
     }
   }
-  for (int d = 0; d < 9; d++)
-  {
-    for (int l = 0; l < ID_LANES; l++)
-    {
-      R[d][l] = rn[d][l];
-    }
-  }
+}
+
+static void id_hem_link_step(int m, int stride, int q_at, int qd_at, double dt,
+                             const double *restrict ys, const double bp[3], const double br[9],
+                             int j0, int j1, int nj_tot, const int32_t *restrict j_idx,
+                             const double *restrict j_ax, double R[9][ID_LANES],
+                             double wv[3][ID_LANES], double al[3][ID_LANES], double a[3][ID_LANES])
+{
+  double rn[9][ID_LANES];
+
+  id_hem_reach(R, wv, al, a, bp, a);
+  id_rot_mul(R, br, rn);
+  id_rot_copy(rn, R);
   for (int jn = j0; jn < j1; jn++)
   {
     if ((jn < 0) || (jn >= nj_tot) || (jn >= ID_MAX_JOINTS))
@@ -511,13 +558,7 @@ static void id_hem_link_step(int m, int stride, int q_at, int qd_at, double dt,
     double        qd_v[ID_LANES];
     double        qdd_v[ID_LANES];
 
-    for (int i = 0; i < 3; i++)
-    {
-      for (int l = 0; l < ID_LANES; l++)
-      {
-        sw[i][l] = ((R[3 * i][l] * ax[0]) + (R[(3 * i) + 1][l] * ax[1])) + (R[(3 * i) + 2][l] * ax[2]);
-      }
-    }
+    id_rot_vec(R, ax, sw);
     id_cross_lanes(wv, sw, wsw);
     for (int l = 0; l < ID_LANES; l++)
     {
@@ -546,22 +587,9 @@ static void id_hem_link_step(int m, int stride, int q_at, int qd_at, double dt,
         al[i][l] = (al[i][l] + (sw[i][l] * qdd_v[l])) + (wsw[i][l] * qd_v[l]);
         wv[i][l] = wv[i][l] + (sw[i][l] * qd_v[l]);
       }
-      for (int j = 0; j < 3; j++)
-      {
-        for (int l = 0; l < ID_LANES; l++)
-        {
-          rn[(3 * i) + j][l] = ((R[3 * i][l] * dr[j][l]) + (R[(3 * i) + 1][l] * dr[3 + j][l]))
-                             + (R[(3 * i) + 2][l] * dr[6 + j][l]);
-        }
-      }
     }
-    for (int d = 0; d < 9; d++)
-    {
-      for (int l = 0; l < ID_LANES; l++)
-      {
-        R[d][l] = rn[d][l];
-      }
-    }
+    id_rot_turn(R, dr, rn);
+    id_rot_copy(rn, R);
   }
 }
 
@@ -585,10 +613,6 @@ int id_hem_anchor(int n, int stride, int quat_at, int gyro_at, int accel_at, int
     _Alignas(64) double wv[3][ID_LANES];
     _Alignas(64) double al[3][ID_LANES];
     _Alignas(64) double a[3][ID_LANES];
-    _Alignas(64) double dp[3][ID_LANES];
-    _Alignas(64) double wdp[3][ID_LANES];
-    _Alignas(64) double wwdp[3][ID_LANES];
-    _Alignas(64) double aldp[3][ID_LANES];
     _Alignas(64) double atot[3][ID_LANES];
 
     for (int base_t = 0; base_t < n; base_t += ID_LANES)
@@ -602,24 +626,7 @@ int id_hem_anchor(int n, int stride, int quat_at, int gyro_at, int accel_at, int
         id_hem_link_step(m, stride, q_at, qd_at, dt, ys_blk, &link_pos[3 * lk], &link_rot[9 * lk],
                          (int)j_span[2 * lk], (int)j_span[(2 * lk) + 1], nj_tot, j_idx, j_ax, R, wv, al, a);
       }
-      for (int i = 0; i < 3; i++)
-      {
-        for (int l = 0; l < ID_LANES; l++)
-        {
-          dp[i][l] = ((R[3 * i][l] * end_pos[0]) + (R[(3 * i) + 1][l] * end_pos[1]))
-                     + (R[(3 * i) + 2][l] * end_pos[2]);
-        }
-      }
-      id_cross_lanes(al, dp, aldp);
-      id_cross_lanes(wv, dp, wdp);
-      id_cross_lanes(wv, wdp, wwdp);
-      for (int i = 0; i < 3; i++)
-      {
-        for (int l = 0; l < ID_LANES; l++)
-        {
-          atot[i][l] = (a[i][l] + aldp[i][l]) + wwdp[i][l];
-        }
-      }
+      id_hem_reach(R, wv, al, a, end_pos, atot);
       for (int l = 0; l < m; l++)
       {
         const int at = base_t + l;
