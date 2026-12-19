@@ -39,14 +39,14 @@ from tools.render import trunk_laid as tl  # noqa: E402
 #: seat's face stands - leant 36 deg in toward the middle and bowed back, the lower fork, washer and block pass over
 #: the bar's end, the leaves' width's edge a line beside the rod: 21 mm in they came within 1 mm - and how deep the
 #: pin is bonded into the bar's end; m.
-PIN_R, LEAN_M, SEAT_M = (0.008, 0.011), 0.026, 0.030
+PIN_R, LEAN_M, SEAT_LEAST = (0.008, 0.011), 0.026, 0.030
 #: A cross: its collar's radius round each end's pin - a 1 mm polymer bushing and 4 mm of steel -, its half length
 #: along the pin, its stubs' radius; m.
 COLLAR_R, COLLAR_X, STUB_R = (0.013, 0.016), 0.007, 0.005
 #: A fork: its cheeks' thickness and play off the collar, their round about the stubs and the polymer bushings' in
 #: them, its base's thickness and how far up the rod from its cross's middle the base stands - at the pelvis, at the
 #: crank: leant 36 and 25 deg the collars' corners reach 14.6 and 17.5 mm up toward it -; m.
-CHEEK_M, PLAY_M, FORK_R, BUSH_R = 0.004, 0.0005, 0.013, 0.007
+CHEEK_LEAST, PLAY_M, FORK_R, BUSH_R = 0.004, 0.0005, 0.013, 0.007
 BASE_M, BASE_UP = 0.008, (0.018, 0.020)
 #: The swivel: its stem's radius and its thread's pitch - a steel M8 -, its polymer thrust washer's radius and
 #: thickness, the pocket for the stem's nut in the lower block; m.
@@ -56,7 +56,7 @@ STEM_R, STEM_P, WASHER_R, WASHER_M, NUT_M = 0.004, 0.00125, 0.008, 0.0015, 0.006
 #: middle, m - leant 25 deg the upper fork's cheeks come to 75.7 mm -, how far in from the gable the band's outer
 #: face stands, still on the output ring - leant 35 deg and bowed back near dead centre the leaves' inner edge sweeps
 #: the gable's plane 0.7 mm off, 35 to 38 mm round -, and how far off the gearbox's still housing the band's bed, m.
-SPREAD, EYE_M, EYE_X, BAND_IN, HOUSE_AIR = 80.0, 0.008, 0.073, 0.002, 0.002
+SPREAD_LEAST, EYE_M, EYE_X, BAND_IN, HOUSE_AIR = 80.0, 0.008, 0.073, 0.002, 0.002
 #: The cartridge's width - the calf's leaves narrowed: there a 15 mm cartridge passes the drive's output ring's
 #: face 1.5 mm off -, m, and a leaf's bow as a share of its length.
 WIDE_M, BOW = 0.0135, 0.095
@@ -202,13 +202,14 @@ def worst():
     return structural.MARGIN * max(v['pull'] for v in tl.reached().values() if v)
 
 
-def _arm(load):
+def _arm(load, spread=None):
     """The most stress in a lever's arm where it leaves the band, Pa, the rod's pull `load` N on the pin at any way
     across it: bent in the arm's plane and out of it - the pull reaches out along the pin past the arm's middle -,
-    pulled along it and twisted (a solid rectangle's twist, as `sized.neck`'s), von Mises."""
+    pulled along it and twisted (a solid rectangle's twist, as `sized.neck`'s), von Mises; its root `spread` deg
+    round the band, else as drawn."""
     import numpy as np
     lay = _laid()
-    w, t = 2.0 * lay['rim'] * math.sin(math.radians(0.5 * SPREAD)), EYE_X - lay['x0']
+    w, t = 2.0 * lay['rim'] * math.sin(math.radians(0.5 * (spread or SPREAD))), EYE_X - lay['x0']
     reach, out = tl.HUB[0] - 0.5 * (EYE_X + lay['x0']), tl.CRANK[0] - lay['rim']
     lo, hi = sorted((w, t))
     worst_pa = 0.0
@@ -218,6 +219,28 @@ def _arm(load):
         twist = across * reach * (3.0 * hi + 1.8 * lo) / (hi * hi * lo * lo)
         worst_pa = max(worst_pa, math.hypot(bent, math.sqrt(3.0) * twist))
     return worst_pa
+
+
+def _seated(load, moment, r, deep):
+    """A bonded pin's most pressure on its bore, Pa: its pull `load` N and its `moment` N m on a bore `r` m round
+    and `deep` m long."""
+    return 6.0 * moment / (2.0 * r * deep * deep) + load / (2.0 * r * deep)
+
+
+def _grown():
+    """(SEAT_M, CHEEK_M, SPREAD) as a build's own pull asks: the least - the stock's -, each grown by its step
+    until it carries the most a rod is asked (`worst`) - the pelvis's pin's seat a millimetre at a time, the forks'
+    cheeks half a one, a lever's arm's root 5 deg round its band."""
+    from machine.body import structural
+    load, solid = worst(), 1e6 * structural.PAHT_CF[2]
+    seat, cheek, spread = SEAT_LEAST, CHEEK_LEAST, SPREAD_LEAST
+    while _seated(load, load * LEAN_M, PIN_R[0], seat) > solid:
+        seat = round(seat + 0.001, 6)
+    while load > solid * 2.0 * 2.0 * min(BUSH_R, FORK_R - BUSH_R) * cheek:
+        cheek = round(cheek + 0.0005, 6)
+    while _arm(load, spread) > solid:
+        spread += 5.0
+    return seat, cheek, spread
 
 
 def held():
@@ -236,14 +259,12 @@ def held():
     crank, eye_l = load * (tl.HUB[0] - EYE_X), EYE_X - lay['x0']
     pelvis = load * LEAN_M
 
-    def seated(moment, r, deep):                         # a bonded pin's most pressure on its bore, Pa
-        return 6.0 * moment / (2.0 * r * deep * deep) + load / (2.0 * r * deep)
     return {'band': ks.hooped(ks.torque('ankle'), 1e3 * lay['ring'], 1e3 * lay['grip'], 1e3 * lay['wall']),
             'lever arm': solid / _arm(load),
-            'lever eye': solid / seated(crank, PIN_R[1], eye_l),
+            'lever eye': solid / _seated(load, crank, PIN_R[1], eye_l),
             'crank pin': rod / (32.0 * crank / (math.pi * (2.0 * PIN_R[1]) ** 3)),
             'pelvis pin': rod / (32.0 * pelvis / (math.pi * (2.0 * PIN_R[0]) ** 3)),
-            'pelvis seat': solid / seated(pelvis, PIN_R[0], SEAT_M),
+            'pelvis seat': solid / _seated(load, pelvis, PIN_R[0], SEAT_M),
             'stubs': steel / math.hypot(bent, math.sqrt(3.0) * sheared),
             'collar bushings': bushing * 2.0 * PIN_R[0] * 2.0 * COLLAR_X / load,
             'cheek bushings': bushing * 2.0 * 2.0 * STUB_R * CHEEK_M / load,
@@ -251,6 +272,10 @@ def held():
             'cheeks across': solid * 2.0 * 2.0 * (FORK_R - BUSH_R) * CHEEK_M / load,
             'stem': steel * 0.25 * math.pi * (2.0 * STEM_R - 0.9382 * STEM_P) ** 2 / load,
             'washer': solid * math.pi * (WASHER_R ** 2 - STEM_R ** 2) / load}
+
+
+#: The seat, the cheeks and the arm's root as this build's rods' pull asks: the stock's where they carry it.
+SEAT_M, CHEEK_M, SPREAD = _grown()
 
 
 def main():

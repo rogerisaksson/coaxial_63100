@@ -74,7 +74,9 @@ lay = [3, 5, 2]
 # radius and rest, the pelvis's pin, as `tools/render/trunk_laid.py` has them. The pelvis's yoke a frame of flat
 # plates, each the room through its thickness that the hips, their sweep and the chest's travel leave
 # (`tools/render/trunk_room.py`) - the web between the yaw drives bore the trunk's bow as a twist, 66 MPa where
-# its print bears 29, and behind the bands the hips' links sweep: nothing stands on their rear.
+# its print bears 29, and behind the bands the hips' links sweep: nothing stands on their rear. A lever's eye
+# does not carry yet, 0.50 of its rod's pull: the lever is drawn on a turning ring as the stock's, where this
+# build's unit turns a flange.
 [trunk]
 over_m = 0.0775
 hub = [0.093, 0.0910, 0.0001]
