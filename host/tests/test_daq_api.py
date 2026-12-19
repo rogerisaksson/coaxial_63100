@@ -1,6 +1,5 @@
 #!/usr/bin/env python3
 """The acquisition front door: picking channels, reading them, shaping them."""
-import contextlib
 import sys
 
 from tools.dev.focus import chosen
@@ -10,34 +9,11 @@ import time
 from coaxial import Coaxial63100
 from coaxial.acquire import bessel
 from coaxial.acquire.fanout import Fanout
+from coaxial.comm.hostclock import Told
 from coaxial.errors import RigError
 from machine.rig.modes import SIMULATED
-
-
-class Report:
-    def __init__(self):
-        self.passed = self.failed = self.skipped = 0
-
-    def check(self, name, ok, detail=''):
-        self.passed += bool(ok)
-        self.failed += (not ok)
-        print('  %s  %-58s %s' % ('PASS' if ok else 'FAIL', name, detail))
-
-    def skip(self, name, why):
-        self.skipped += 1
-        print('  SKIP  %-58s %s' % (name, why))
-
-
-@contextlib.contextmanager
-def opened(**kw):
-    """A stand-in session with the front end up, closed on the way out."""
-    device = Coaxial63100(execution_mode=SIMULATED, **kw).open()
-    try:
-        device.set_time_from_pc()
-        device.daq.enable()
-        yield device
-    finally:
-        device.close()
+from daq_kit import opened
+from gynoid_kit import Report
 
 
 # -- naming ------------------------------------------------------------------
@@ -160,6 +136,9 @@ def test_sweep_rate_on_every_acquisition(report):
 def test_configure_takes_a_designed_chain(report):
     with opened() as device:
         d, q = device.drive, device.daq
+        if device.simulated:
+            # In the stand-in's own seconds: on the wall's a loaded runner cut a collect short.
+            told = device.board.host_clock = Told(device.board.drive.paced)
         chain = bessel.design(20000.0, 200.0)
         q.configure('NTC', chain=chain)
         report.check('configure(chain=) sums by its boxcar',
@@ -167,38 +146,42 @@ def test_configure_takes_a_designed_chain(report):
         report.check('and loads its sections and decimation',
                      device.board.daq._shape == (len(chain['sections']), chain['decimate']),
                      device.board.daq._shape)
-        spans = []
+        spans, missing = [], []
         for hz in (20, 5000):
             device.board.daq.tone(hz=hz, rate_hz=20000, amplitude=10000, offset=32768)
-            vals = [r.value('NTC') for r in q.collect(40, timeout=5.0).records[10:]]
+            run = q.collect(40, timeout=5.0).records
+            missing.append(40 - len(run))
+            vals = [r.value('NTC') for r in run[10:]] or [0.0]    # none: `missing` fails it
             spans.append(max(vals) - min(vals))
         device.board.daq.tone(hz=0)
-        phase_ok, pspans = True, []
+        phase_ok, pspans, pfaults = True, [], []
         if device.simulated:
             pchain = bessel.design(50000.0, 500.0)
             device.afe.on()
             device.gates.on()
-            pfaults = []
             try:
                 for hz in (20.0, 1050.0):
-                    w = 6.283185307179586 * hz
-                    d.write(id_ref=0.0, iq_ref=5.0, omega_target=w, accel=5e5)
+                    w, accel = 6.283185307179586 * hz, 5e5
+                    d.write(id_ref=0.0, iq_ref=5.0, omega_target=w, accel=accel)
                     d.on('hold')
-                    end = time.monotonic() + 1.0
-                    while abs(d.state()['omega_cmd']) < 0.99 * w and time.monotonic() < end:
-                        time.sleep(0.002)
+                    # The ramp's seconds, and the period the law runs whole ones of.
+                    told.sleep(w / accel + d.state()['ts'])
+                    got = abs(d.state()['omega_cmd'])
                     q.configure('Phase U', clock='tim1', chain=pchain)
-                    vals = [r.value('Phase U') for r in q.collect(80, timeout=5.0).records[15:]]
+                    run = q.collect(80, timeout=5.0).records
+                    missing.append(80 - len(run))
+                    vals = [r.value('Phase U') for r in run[15:]] or [0.0]
                     pspans.append(max(vals) - min(vals))
-                    pfaults.append(d.state()['fault'])
+                    pfaults.append((got < 0.99 * w and 'at %.0f of %.0f rad/s' % (got, w))
+                                   or d.state()['fault'])
                     d.off()
             finally:
                 device.gates.off()
                 device.afe.off()
             phase_ok = pspans[0] > 1400 and pspans[1] < 100 and not any(pfaults)
         report.check('the C filter core passes 20 Hz and attenuates 5 kHz',
-                     spans[0] > 15000 and spans[1] < 200 and phase_ok,
-                     '%s phase=%s' % (spans, pspans))
+                     spans[0] > 15000 and spans[1] < 200 and phase_ok and not any(missing),
+                     '%s phase=%s %s missing=%s' % (spans, pspans, pfaults, missing))
 
 
 def test_read_of_a_finite_run(report):

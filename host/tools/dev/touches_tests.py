@@ -1,6 +1,6 @@
 """What a change to host/tests/'s shared kit modules reaches: each kit, its owning suites."""
 from tools.dev.suites import (
-    AERO_CORE, BEDSIDE, COMPILED, CONFORMANCE, CONTROLLER, CORE, EMULATOR,
+    AERO_CORE, BEDSIDE, COMPILED, CONFORMANCE, CONTROLLER, CORE, DAQ_API, EMULATOR,
     GROUNDWORK, RENDER, SENSORLESS, THERMAL, WBC_CORE, WIRE,
 )
 
@@ -8,6 +8,7 @@ from tools.dev.suites import (
 TESTS = (
     ('host/tests/aero_kit.py',                 (AERO_CORE, WIRE, EMULATOR)),
     ('host/tests/cores_kit.py',                (WBC_CORE, COMPILED)),
+    ('host/tests/daq_kit.py',                  (DAQ_API,)),
     ('host/tests/emulator_kit.py',             (EMULATOR,)),
     ('host/tests/ground_kit.py',               (GROUNDWORK, BEDSIDE)),
     ('host/tests/atlas_kit.py',                ('test_views_atlas.py',)),
