@@ -99,5 +99,6 @@ CORES = (
     ('host/tools/cores/way.py',                (STRUCTURE, REGISTRY, WAYFINDER, REACH, DOCKS, SIGHT)),
     ('host/tools/cores/way.c',                 (STRUCTURE, REGISTRY, WAYFINDER, REACH, DOCKS, SIGHT)),
     ('host/tools/cores/way_shaped.c',          (STRUCTURE, REGISTRY, WAYFINDER, REACH, DOCKS, SIGHT)),
+    ('host/tools/cores/way_search.c',          (STRUCTURE, REGISTRY, WAYFINDER, REACH, DOCKS, SIGHT)),
     ('host/tools/cores/aero.py',               QUADS + (AERO_CORE, STREAMS)),
 )

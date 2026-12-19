@@ -59,6 +59,25 @@ void wy_apart(int32_t n_pts, const double *restrict pts, int32_t m_things, const
   }
 }
 
+/* A tile point's corner distance to a box against its margin `mj`: blocked within, else the least margin kept. */
+static inline void wy_corner(double r0, double r1, double mj, double *min_m, uint8_t *blk)
+{
+  const double d0 = lm_sel(r0 <= 0.0, 0.0, r0);
+  const double d1 = lm_sel(r1 <= 0.0, 0.0, r1);
+  const double dj = wbc_hypot(d0, d1);
+  if (dj <= mj)
+  {
+    *blk = 1U;
+  }
+  else
+  {
+    const double diff = dj - mj;
+    const double cur = *min_m;
+    const bool   take = (!lm_nan(cur)) & ((diff < cur) | lm_nan(diff));
+    *min_m = lm_sel(take, diff, cur);
+  }
+}
+
 static void wy_tile_box(int32_t nb, const double *restrict px, const double *restrict pz, double cx, double cz,
                         double a00, double a01, double a10, double a11, double h0, double h1, double mj,
                         double *restrict min_m, uint8_t *restrict blk)
@@ -102,22 +121,7 @@ static void wy_tile_box(int32_t nb, const double *restrict px, const double *res
       {
         continue;
       }
-      const double r0 = r0_a[b];
-      const double r1 = r1_a[b];
-      const double d0 = lm_sel(r0 <= 0.0, 0.0, r0);
-      const double d1 = lm_sel(r1 <= 0.0, 0.0, r1);
-      const double dj = wbc_hypot(d0, d1);
-      if (dj <= mj)
-      {
-        blk[b] = 1U;
-      }
-      else
-      {
-        const double diff = dj - mj;
-        const double cur = min_m[b];
-        const bool   take = (!lm_nan(cur)) & ((diff < cur) | lm_nan(diff));
-        min_m[b] = lm_sel(take, diff, cur);
-      }
+      wy_corner(r0_a[b], r1_a[b], mj, &min_m[b], &blk[b]);
     }
   }
 }
@@ -169,23 +173,103 @@ static void wy_tile_box_ap(int32_t nb, const double *restrict px, const double *
       {
         continue;
       }
-      const double r0 = r0_a[b];
-      const double r1 = r1_a[b];
-      const double mj = mj_a[b];
-      const double d0 = lm_sel(r0 <= 0.0, 0.0, r0);
-      const double d1 = lm_sel(r1 <= 0.0, 0.0, r1);
-      const double dj = wbc_hypot(d0, d1);
-      if (dj <= mj)
-      {
-        blk[b] = 1U;
-      }
-      else
-      {
-        const double diff = dj - mj;
-        const double cur = min_m[b];
-        const bool   take = (!lm_nan(cur)) & ((diff < cur) | lm_nan(diff));
-        min_m[b] = lm_sel(take, diff, cur);
-      }
+      wy_corner(r0_a[b], r1_a[b], mj_a[b], &min_m[b], &blk[b]);
+    }
+  }
+}
+
+/* A tile's `nb` points read from `pts`, their least margin and blocked flag at rest. */
+static void wy_tile_load(int32_t nb, const double *pts, double *px, double *pz, double *min_m, uint8_t *blk)
+{
+  for (int32_t b = 0; b < nb; b++)
+  {
+    const size_t i = (size_t)b;
+    px[b] = pts[(i * 2U) + 0U];
+    pz[b] = pts[(i * 2U) + 1U];
+    min_m[b] = INFINITY;
+    blk[b] = 0U;
+  }
+}
+
+/* Whether any of a tile's points is still open, and then each point's share `s_arr` of the cone ahead of (tx, tz)
+ * along (fx, fz), `om_s` its rest. */
+static bool wy_tile_cone(int32_t nb, const double *px, const double *pz, const uint8_t *blk, double tx, double tz,
+                         double fx, double fz, double cone_exp, double *s_arr, double *om_s)
+{
+  uint8_t any_open = 0U;
+  for (int32_t b = 0; b < nb; b++)
+  {
+    any_open = (uint8_t)(any_open | ((blk[b] == 0U) ? 1U : 0U));
+  }
+  if (any_open != 0U)
+  {
+    for (int32_t b = 0; b < nb; b++)
+    {
+      const double ox = px[b] - tx;
+      const double oz = pz[b] - tz;
+      const double oh = wbc_hypot(ox, oz);
+      const double denom = lm_sel(oh >= 1e-9, oh, 1e-9);
+      const double cos_t = ((0.0 + (ox * fx)) + (oz * fz)) / denom;
+      const double sv = wbc_power(0.5 * (1.0 + cos_t), cone_exp);
+      s_arr[b] = sv;
+      om_s[b] = 1.0 - sv;
+    }
+  }
+  return any_open != 0U;
+}
+
+/* A tile's costs into `ob`: 1 with its clearance term of the least margins and its unknown term of the tile's
+ * `seen` from `base`, summed clearance first where `clear_first`, infinite where blocked. */
+static void wy_tile_out(int32_t nb, const double *min_m, const uint8_t *blk, int32_t has_clear, double w_clear,
+                        double decay_m, int32_t has_unk, double w_unk, const double *seen, int32_t base,
+                        int32_t clear_first, double *ob)
+{
+  double cl_arr[WY_TILE];
+  double uk_arr[WY_TILE];
+
+  if (has_clear != 0)
+  {
+    for (int32_t b = 0; b < nb; b++)
+    {
+      const double mm = min_m[b];
+      const double pos_m = lm_sel(lm_nan(mm), mm, lm_sel(mm > 0.0, mm, 0.0));
+      cl_arr[b] = w_clear * wbc_exp(-pos_m / decay_m);
+    }
+  }
+  else
+  {
+    for (int32_t b = 0; b < nb; b++)
+    {
+      cl_arr[b] = 0.0;
+    }
+  }
+  if (has_unk != 0)
+  {
+    const double *sb = &seen[(size_t)base];
+    for (int32_t b = 0; b < nb; b++)
+    {
+      uk_arr[b] = w_unk * (1.0 - sb[b]);
+    }
+  }
+  else
+  {
+    for (int32_t b = 0; b < nb; b++)
+    {
+      uk_arr[b] = 0.0;
+    }
+  }
+  if (clear_first != 0)
+  {
+    for (int32_t b = 0; b < nb; b++)
+    {
+      ob[b] = lm_sel(blk[b] != 0U, INFINITY, (1.0 + cl_arr[b]) + uk_arr[b]);
+    }
+  }
+  else
+  {
+    for (int32_t b = 0; b < nb; b++)
+    {
+      ob[b] = lm_sel(blk[b] != 0U, INFINITY, (1.0 + uk_arr[b]) + cl_arr[b]);
     }
   }
 }
@@ -202,22 +286,12 @@ void wy_costed(int32_t n_pts, const double *restrict pts, int32_t m_things, cons
   double  min_m[WY_TILE];
   double  s_arr[WY_TILE];
   double  om_s[WY_TILE];
-  double  cl_arr[WY_TILE];
-  double  uk_arr[WY_TILE];
   uint8_t blk[WY_TILE];
 
   for (int32_t base = 0; base < n_pts; base += WY_TILE)
   {
     const int32_t nb = ((n_pts - base) < WY_TILE) ? (n_pts - base) : WY_TILE;
-    for (int32_t b = 0; b < nb; b++)
-    {
-      const int32_t at = base + b;
-      const size_t  i = (size_t)at;
-      px[b] = pts[(i * 2U) + 0U];
-      pz[b] = pts[(i * 2U) + 1U];
-      min_m[b] = INFINITY;
-      blk[b] = 0U;
-    }
+    wy_tile_load(nb, &pts[(size_t)base * 2U], px, pz, min_m, blk);
     for (int32_t j = 0; j < m_things; j++)
     {
       if ((aperture_on != 0) && (hit[j] != 0U))
@@ -229,87 +303,140 @@ void wy_costed(int32_t n_pts, const double *restrict pts, int32_t m_things, cons
                   axes[(jj * 4U) + 0U], axes[(jj * 4U) + 1U], axes[(jj * 4U) + 2U], axes[(jj * 4U) + 3U],
                   half[(jj * 2U) + 0U], half[(jj * 2U) + 1U], margin0[jj], min_m, blk);
     }
-    if (aperture_on != 0)
+    if ((aperture_on != 0) && wy_tile_cone(nb, px, pz, blk, tx, tz, fx, fz, cone_exp, s_arr, om_s))
     {
-      uint8_t any_open = 0U;
-      for (int32_t b = 0; b < nb; b++)
+      for (int32_t j = 0; j < m_things; j++)
       {
-        any_open = (uint8_t)(any_open | ((blk[b] == 0U) ? 1U : 0U));
-      }
-      if (any_open != 0U)
-      {
-        for (int32_t b = 0; b < nb; b++)
+        if (hit[j] == 0U)
         {
-          const double ox = px[b] - tx;
-          const double oz = pz[b] - tz;
-          const double oh = wbc_hypot(ox, oz);
-          const double denom = lm_sel(oh >= 1e-9, oh, 1e-9);
-          const double cos_t = ((0.0 + (ox * fx)) + (oz * fz)) / denom;
-          const double sv = wbc_power(0.5 * (1.0 + cos_t), cone_exp);
-          s_arr[b] = sv;
-          om_s[b] = 1.0 - sv;
+          continue;
         }
-        for (int32_t j = 0; j < m_things; j++)
-        {
-          if (hit[j] == 0U)
-          {
-            continue;
-          }
-          const size_t jj = (size_t)j;
-          wy_tile_box_ap(nb, px, pz, centres[(jj * 2U) + 0U], centres[(jj * 2U) + 1U],
-                         axes[(jj * 4U) + 0U], axes[(jj * 4U) + 1U], axes[(jj * 4U) + 2U], axes[(jj * 4U) + 3U],
-                         half[(jj * 2U) + 0U], half[(jj * 2U) + 1U], margin0[jj], ahead_h[jj],
-                         om_s, s_arr, min_m, blk);
-        }
+        const size_t jj = (size_t)j;
+        wy_tile_box_ap(nb, px, pz, centres[(jj * 2U) + 0U], centres[(jj * 2U) + 1U],
+                       axes[(jj * 4U) + 0U], axes[(jj * 4U) + 1U], axes[(jj * 4U) + 2U], axes[(jj * 4U) + 3U],
+                       half[(jj * 2U) + 0U], half[(jj * 2U) + 1U], margin0[jj], ahead_h[jj],
+                       om_s, s_arr, min_m, blk);
       }
     }
-    if (has_clear != 0)
+    wy_tile_out(nb, min_m, blk, has_clear, w_clear, decay_m, has_unk, w_unk, seen, base, clear_first,
+                &out_cost[(size_t)base]);
+  }
+}
+
+/* A footprint box: its centre, its two axes' rows and its half extents. */
+typedef struct
+{
+  double c0;
+  double c1;
+  double a00;
+  double a01;
+  double a10;
+  double a11;
+  double h0;
+  double h1;
+} wy_box_t;
+
+/* A pose: its place, its heading's unit vector and the one to its left. */
+typedef struct
+{
+  double at0;
+  double at1;
+  double ah0;
+  double ah1;
+  double lf0;
+  double lf1;
+} wy_pose_t;
+
+/* The gap along the footprint's own `k_dirs` directions: the greatest of the box's least support less the pose's
+ * and the footprint's reach `tw`, a NaN kept. */
+static double wy_gap_mine(const wy_box_t *box, const double *nd0, const double *nd1, const double *at_dot_d,
+                          const double *tw, int32_t k_dirs)
+{
+  double vbuf[WY_MAX_K];
+
+  for (int32_t k = 0; k < k_dirs; k++)
+  {
+    const double d0 = nd0[k];
+    const double d1 = nd1[k];
+    const double sp0 = fabs((0.0 + (box->a00 * d0)) + (box->a01 * d1));
+    const double sp1 = fabs((0.0 + (box->a10 * d0)) + (box->a11 * d1));
+    const double least = ((0.0 + (box->c0 * d0)) + (box->c1 * d1)) - ((0.0 + (sp0 * box->h0)) + (sp1 * box->h1));
+    vbuf[k] = (least - at_dot_d[k]) - tw[k];
+  }
+  double mine = vbuf[0];
+  for (int32_t k = 1; k < k_dirs; k++)
+  {
+    const double v = vbuf[k];
+    const bool   take = (!lm_nan(mine)) & ((v > mine) | lm_nan(v));
+    mine = lm_sel(take, v, mine);
+  }
+  return mine;
+}
+
+/* The footprint's direction bin an angle in 0 .. two pi falls in, `step_rad` a bin's width; 0 where none is told. */
+static int32_t wy_bin(double ang, double step_rad, int32_t k_dirs)
+{
+  const bool    told = (step_rad > 0.0) && (isfinite(ang / step_rad) != 0);
+  const double  q_ang = (step_rad > 0.0) ? floor((told ? ang : 0.0) / step_rad) : 0.0;
+  int32_t       bin0 = ((isfinite(q_ang) != 0) && (q_ang >= -2147483648.0) && (q_ang <= 2147483647.0))
+                           ? (((int32_t)q_ang) % k_dirs)
+                           : 0;
+  if (bin0 < 0)
+  {
+    bin0 += k_dirs;
+  }
+  return bin0;
+}
+
+/* The gap along the box's four face normals: the greatest of its face's distance less the footprint's reach
+ * bounded over the two bins the normal falls between, a NaN angle kept. */
+static double wy_gap_theirs(const wy_box_t *box, const wy_pose_t *pose, const double *tw, int32_t k_dirs,
+                            double two_pi, double step_rad, double cos_pi_k)
+{
+  const double ax0_4[4] = {box->a00, box->a10, -box->a00, -box->a10};
+  const double ax1_4[4] = {box->a01, box->a11, -box->a01, -box->a11};
+  const double hb_4[4] = {box->h0, box->h1, box->h0, box->h1};
+  double       ang_4[4];
+  for (int32_t a = 0; a < 4; a++)
+  {
+    const double y_val = (0.0 + (ax0_4[a] * pose->lf0)) + (ax1_4[a] * pose->lf1);
+    const double x_val = (0.0 + (ax0_4[a] * pose->ah0)) + (ax1_4[a] * pose->ah1);
+    ang_4[a] = wbc_arctan2(y_val, x_val);
+  }
+  double theirs = -INFINITY;
+  for (int32_t a = 0; a < 4; a++)
+  {
+    const double raw = ang_4[a];
+    double       ang = (fabs(raw) < two_pi) ? raw : fmod(raw, two_pi);
+    if (lm_nan(ang))
     {
-      for (int32_t b = 0; b < nb; b++)
+      theirs = ang;
+      break;
+    }
+    if (ang != 0.0)
+    {
+      if (ang < 0.0)
       {
-        const double mm = min_m[b];
-        const double pos_m = lm_sel(lm_nan(mm), mm, lm_sel(mm > 0.0, mm, 0.0));
-        cl_arr[b] = w_clear * wbc_exp(-pos_m / decay_m);
+        ang += two_pi;
       }
     }
     else
     {
-      for (int32_t b = 0; b < nb; b++)
-      {
-        cl_arr[b] = 0.0;
-      }
+      ang = 0.0;
     }
-    if (has_unk != 0)
+    const int32_t bin0 = wy_bin(ang, step_rad, k_dirs);
+    const int32_t bin1 = (bin0 + 1) % k_dirs;
+    const double  tw_max = (tw[bin0] >= tw[bin1]) ? tw[bin0] : tw[bin1];
+    const double  bound = tw_max / cos_pi_k;
+    const double  c_ax = (0.0 + (box->c0 * ax0_4[a])) + (box->c1 * ax1_4[a]);
+    const double  at_ax = (0.0 + (pose->at0 * ax0_4[a])) + (pose->at1 * ax1_4[a]);
+    const double  v = ((c_ax - hb_4[a]) - at_ax) - bound;
+    if ((a == 0) || (v > theirs) || lm_nan(v))
     {
-      const double *restrict sb = &seen[(size_t)base];
-      for (int32_t b = 0; b < nb; b++)
-      {
-        uk_arr[b] = w_unk * (1.0 - sb[b]);
-      }
-    }
-    else
-    {
-      for (int32_t b = 0; b < nb; b++)
-      {
-        uk_arr[b] = 0.0;
-      }
-    }
-    double *restrict ob = &out_cost[(size_t)base];
-    if (clear_first != 0)
-    {
-      for (int32_t b = 0; b < nb; b++)
-      {
-        ob[b] = lm_sel(blk[b] != 0U, INFINITY, (1.0 + cl_arr[b]) + uk_arr[b]);
-      }
-    }
-    else
-    {
-      for (int32_t b = 0; b < nb; b++)
-      {
-        ob[b] = lm_sel(blk[b] != 0U, INFINITY, (1.0 + uk_arr[b]) + cl_arr[b]);
-      }
+      theirs = lm_nan(theirs) ? theirs : v;
     }
   }
+  return theirs;
 }
 
 int32_t wy_gaps(int32_t n_poses, const double *restrict poses, const double *restrict sy, const double *restrict cy,
@@ -328,21 +455,17 @@ int32_t wy_gaps(int32_t n_poses, const double *restrict poses, const double *res
   {
     for (int32_t n = 0; n < n_poses; n++)
     {
-      const double  at0 = poses[((size_t)n * 3U) + 0U];
-      const double  at1 = poses[((size_t)n * 3U) + 1U];
-      const double  ah0 = sy[n];
-      const double  ah1 = cy[n];
-      const double  lf0 = cy[n];
-      const double  lf1 = -sy[n];
-      double       *orow = &out[(size_t)n * (size_t)m_things];
+      const wy_pose_t pose = {poses[((size_t)n * 3U) + 0U], poses[((size_t)n * 3U) + 1U], sy[n], cy[n], cy[n],
+                              -sy[n]};
+      double         *orow = &out[(size_t)n * (size_t)m_things];
 
       for (int32_t k = 0; k < k_dirs; k++)
       {
-        const double d0 = (cos_phi[k] * ah0) + (sin_phi[k] * lf0);
-        const double d1 = (cos_phi[k] * ah1) + (sin_phi[k] * lf1);
+        const double d0 = (cos_phi[k] * pose.ah0) + (sin_phi[k] * pose.lf0);
+        const double d1 = (cos_phi[k] * pose.ah1) + (sin_phi[k] * pose.lf1);
         nd0[k] = d0;
         nd1[k] = d1;
-        at_dot_d[k] = (0.0 + (at0 * d0)) + (at1 * d1);
+        at_dot_d[k] = (0.0 + (pose.at0 * d0)) + (pose.at1 * d1);
       }
       for (int32_t m = 0; m < m_things; m++)
       {
@@ -351,384 +474,17 @@ int32_t wy_gaps(int32_t n_poses, const double *restrict poses, const double *res
           orow[m] = INFINITY;
           continue;
         }
-        const double  c0 = centres[((size_t)m * 2U) + 0U];
-        const double  c1 = centres[((size_t)m * 2U) + 1U];
-        const size_t  ao = (size_t)m * 4U;
-        const double  a00 = axes[ao + 0U];
-        const double  a01 = axes[ao + 1U];
-        const double  a10 = axes[ao + 2U];
-        const double  a11 = axes[ao + 3U];
-        const double  h0 = half[((size_t)m * 2U) + 0U];
-        const double  h1 = half[((size_t)m * 2U) + 1U];
-        const double *restrict tw = &toward[(size_t)m * (size_t)k_dirs];
-        double        vbuf[WY_MAX_K];
-
-        for (int32_t k = 0; k < k_dirs; k++)
-        {
-          const double d0 = nd0[k];
-          const double d1 = nd1[k];
-          const double sp0 = fabs((0.0 + (a00 * d0)) + (a01 * d1));
-          const double sp1 = fabs((0.0 + (a10 * d0)) + (a11 * d1));
-          const double least = ((0.0 + (c0 * d0)) + (c1 * d1)) - ((0.0 + (sp0 * h0)) + (sp1 * h1));
-          vbuf[k] = (least - at_dot_d[k]) - tw[k];
-        }
-        double mine = vbuf[0];
-        for (int32_t k = 1; k < k_dirs; k++)
-        {
-          const double v = vbuf[k];
-          const bool   take = (!lm_nan(mine)) & ((v > mine) | lm_nan(v));
-          mine = lm_sel(take, v, mine);
-        }
-        const double ax0_4[4] = {a00, a10, -a00, -a10};
-        const double ax1_4[4] = {a01, a11, -a01, -a11};
-        const double hb_4[4] = {h0, h1, h0, h1};
-        double       ang_4[4];
-        for (int32_t a = 0; a < 4; a++)
-        {
-          const double y_val = (0.0 + (ax0_4[a] * lf0)) + (ax1_4[a] * lf1);
-          const double x_val = (0.0 + (ax0_4[a] * ah0)) + (ax1_4[a] * ah1);
-          ang_4[a] = wbc_arctan2(y_val, x_val);
-        }
-        double theirs = -INFINITY;
-        for (int32_t a = 0; a < 4; a++)
-        {
-          const double raw = ang_4[a];
-          double       ang = (fabs(raw) < two_pi) ? raw : fmod(raw, two_pi);
-          if (lm_nan(ang))
-          {
-            theirs = ang;
-            break;
-          }
-          if (ang != 0.0)
-          {
-            if (ang < 0.0)
-            {
-              ang += two_pi;
-            }
-          }
-          else
-          {
-            ang = 0.0;
-          }
-          if (!(step_rad > 0.0) || (isfinite(ang / step_rad) == 0))
-          {
-            ang = 0.0;
-          }
-          const double  q_ang = (step_rad > 0.0) ? floor(ang / step_rad) : 0.0;
-          int32_t       bin0 = ((isfinite(q_ang) != 0) && (q_ang >= -2147483648.0) && (q_ang <= 2147483647.0))
-                                   ? (((int32_t)q_ang) % k_dirs)
-                                   : 0;
-          if (bin0 < 0)
-          {
-            bin0 += k_dirs;
-          }
-          const int32_t bin1 = (bin0 + 1) % k_dirs;
-          const double  tw_max = (tw[bin0] >= tw[bin1]) ? tw[bin0] : tw[bin1];
-          const double  bound = tw_max / cos_pi_k;
-          const double  c_ax = (0.0 + (c0 * ax0_4[a])) + (c1 * ax1_4[a]);
-          const double  at_ax = (0.0 + (at0 * ax0_4[a])) + (at1 * ax1_4[a]);
-          const double  v = ((c_ax - hb_4[a]) - at_ax) - bound;
-          if ((a == 0) || (v > theirs) || lm_nan(v))
-          {
-            theirs = lm_nan(theirs) ? theirs : v;
-          }
-        }
+        const size_t    ao = (size_t)m * 4U;
+        const wy_box_t  box = {centres[((size_t)m * 2U) + 0U], centres[((size_t)m * 2U) + 1U],
+                               axes[ao + 0U], axes[ao + 1U], axes[ao + 2U], axes[ao + 3U],
+                               half[((size_t)m * 2U) + 0U], half[((size_t)m * 2U) + 1U]};
+        const double   *tw = &toward[(size_t)m * (size_t)k_dirs];
+        const double    mine = wy_gap_mine(&box, nd0, nd1, at_dot_d, tw, k_dirs);
+        const double    theirs = wy_gap_theirs(&box, &pose, tw, k_dirs, two_pi, step_rad, cos_pi_k);
         orow[m] = lm_nan(mine) ? mine : (lm_nan(theirs) ? theirs : ((mine >= theirs) ? mine : theirs));
       }
     }
     done = 0;
   }
   return done;
-}
-
-static inline bool wy_heap_less(double fa, int32_t na, double fb, int32_t nb)
-{
-  return (fa < fb) || ((fa == fb) && (na < nb));
-}
-
-/* The heap's root taken off: its last entry, at `hlen`, sifted down from the root. */
-static inline void wy_heap_down(double *restrict heap_f, int32_t *restrict heap_n, int32_t hlen)
-{
-  const double  lf = heap_f[hlen];
-  const int32_t ln = heap_n[hlen];
-  int32_t       idx = 0;
-  bool          sifting = true;
-
-  while (sifting)
-  {
-    const int32_t left_c = (2 * idx) + 1;
-    sifting = false;
-    if (left_c < hlen)
-    {
-      int32_t       best_c = left_c;
-      const int32_t right_c = left_c + 1;
-      if ((right_c < hlen) && wy_heap_less(heap_f[right_c], heap_n[right_c], heap_f[left_c], heap_n[left_c]))
-      {
-        best_c = right_c;
-      }
-      if (wy_heap_less(heap_f[best_c], heap_n[best_c], lf, ln))
-      {
-        heap_f[idx] = heap_f[best_c];
-        heap_n[idx] = heap_n[best_c];
-        idx = best_c;
-        sifting = true;
-      }
-    }
-  }
-  heap_f[idx] = lf;
-  heap_n[idx] = ln;
-}
-
-/* (`nf`, `nxt`) laid as the heap's new entry `at`, its last, and sifted up. */
-static inline void wy_heap_up(double *restrict heap_f, int32_t *restrict heap_n, int32_t at, double nf, int32_t nxt)
-{
-  int32_t idx = at;
-
-  while (idx > 0)
-  {
-    const int32_t par = (idx - 1) / 2;
-    if (!wy_heap_less(nf, nxt, heap_f[par], heap_n[par]))
-    {
-      break;
-    }
-    heap_f[idx] = heap_f[par];
-    heap_n[idx] = heap_n[par];
-    idx = par;
-  }
-  heap_f[idx] = nf;
-  heap_n[idx] = nxt;
-}
-
-/* The path to `goal_n` read back along `came` into `out_path`, each cell's i and j, the start's first: its cells, -1
- * where it runs past `ncells` (a loop). */
-static int32_t wy_path(const int32_t *restrict came, int32_t goal_n, int32_t ncells, int32_t nz,
-                       int32_t *restrict out_path)
-{
-  int32_t len = 0;
-  int32_t found = -1;
-
-  for (int32_t cur = goal_n; (cur >= 0) && (len <= ncells); cur = came[cur])
-  {
-    len++;
-  }
-  if (len <= ncells)
-  {
-    int32_t pos = len - 1;
-    for (int32_t cur = goal_n; (cur >= 0) && (pos >= 0); cur = came[cur])
-    {
-      out_path[((size_t)pos * 2U) + 0U] = cur / nz;
-      out_path[((size_t)pos * 2U) + 1U] = cur % nz;
-      pos--;
-    }
-    found = len;
-  }
-  return found;
-}
-
-int32_t wy_astar(const double *restrict cost, int32_t nx, int32_t nz, int32_t si, int32_t sj, int32_t gi, int32_t gj,
-                 double *restrict spent, int32_t *restrict came, double *restrict heap_f, int32_t *restrict heap_n,
-                 int32_t heap_cap, int32_t *restrict out_path)
-{
-  static const int32_t di[8] = {1, -1, 0, 0, 1, 1, -1, -1};
-  static const int32_t dj[8] = {0, 0, 1, -1, 1, -1, 1, -1};
-  const double         root2 = sqrt(2.0);
-  const double         step_w[8] = {1.0, 1.0, 1.0, 1.0, root2, root2, root2, root2};
-  const bool           bad = (nx <= 0) || (nz <= 0) || (((int64_t)nx * (int64_t)nz) > INT32_MAX) || (heap_cap < 1);
-  int32_t              found = bad ? -1 : 0;
-
-  if ((!bad) && (si >= 0) && (si < nx) && (sj >= 0) && (sj < nz) && (gi >= 0) && (gi < nx) && (gj >= 0)
-      && (gj < nz))
-  {
-    const int32_t ncells = nx * nz;
-    for (int32_t k = 0; k < ncells; k++)
-    {
-      spent[k] = INFINITY;
-      came[k] = -1;
-    }
-    const int32_t start_n = (si * nz) + sj;
-    const int32_t goal_n = (gi * nz) + gj;
-    const int32_t off_i = si - gi;
-    const int32_t off_j = sj - gj;
-    int32_t       hlen = 1;
-    bool          searching = true;
-    bool          reached = false;
-
-    spent[start_n] = 0.0;
-    heap_f[0] = wbc_hypot((double)off_i, (double)off_j);
-    heap_n[0] = start_n;
-    while (searching && (hlen > 0))
-    {
-      const int32_t here = heap_n[0];
-      hlen--;
-      if (hlen > 0)
-      {
-        wy_heap_down(heap_f, heap_n, hlen);
-      }
-      if (here == goal_n)
-      {
-        reached = true;
-        break;
-      }
-      const int32_t hi = here / nz;
-      const int32_t hj = here % nz;
-      const double  chere = cost[here];
-      if (!(chere >= 0.0) || (isinf(chere) != 0))
-      {
-        continue;
-      }
-      const double shere = spent[here];
-      for (int32_t dir = 0; dir < 8; dir++)
-      {
-        const int32_t ni = hi + di[dir];
-        const int32_t nj = hj + dj[dir];
-        if ((ni < 0) || (ni >= nx) || (nj < 0) || (nj >= nz))
-        {
-          continue;
-        }
-        const int32_t nxt = (ni * nz) + nj;
-        const double  cnxt = cost[nxt];
-        if (!(cnxt >= 0.0) || (isinf(cnxt) != 0))
-        {
-          continue;
-        }
-        if ((dir >= 4)
-            && ((isinf(cost[((hi + di[dir]) * nz) + hj]) != 0) || (isinf(cost[(hi * nz) + (hj + dj[dir])]) != 0)))
-        {
-          continue;
-        }
-        const double cand = shere + (step_w[dir] * 0.5 * (chere + cnxt));
-        if (cand < spent[nxt])
-        {
-          if (hlen < heap_cap)
-          {
-            const int32_t to_i = ni - gi;
-            const int32_t to_j = nj - gj;
-            spent[nxt] = cand;
-            came[nxt] = here;
-            wy_heap_up(heap_f, heap_n, hlen, cand + wbc_hypot((double)to_i, (double)to_j), nxt);
-            hlen++;
-          }
-          else
-          {
-            found = -1;
-            searching = false;
-            break;
-          }
-        }
-      }
-    }
-    if (reached)
-    {
-      found = wy_path(came, goal_n, ncells, nz, out_path);
-    }
-  }
-  return found;
-}
-
-void wy_nearest_free(const uint8_t *restrict blocked, int32_t nx, int32_t nz, int32_t ci, int32_t cj,
-                     int32_t *restrict out_ij)
-{
-  int32_t best_i = ci;
-  int32_t best_j = cj;
-  int64_t best_d2 = INT64_MAX;
-
-  for (int32_t i = 0; i < nx; i++)
-  {
-    const int64_t di = (int64_t)i - (int64_t)ci;
-    const int64_t di2 = di * di;
-    const size_t  row_o = (size_t)i * (size_t)nz;
-    if (di2 >= best_d2)
-    {
-      continue;
-    }
-    for (int32_t j = 0; j < nz; j++)
-    {
-      if (blocked[row_o + (size_t)j] == 0U)
-      {
-        const int64_t dj = (int64_t)j - (int64_t)cj;
-        const int64_t d2 = di2 + (dj * dj);
-        if (d2 < best_d2)
-        {
-          best_d2 = d2;
-          best_i = i;
-          best_j = j;
-        }
-      }
-    }
-  }
-  out_ij[0] = best_i;
-  out_ij[1] = best_j;
-}
-
-int32_t wy_walked(const uint8_t *restrict blocked, int32_t nx, int32_t nz, int32_t si, int32_t sj, double d0,
-                  double w_card, double w_diag, double *restrict out, double *restrict heap_f, int32_t *restrict heap_n,
-                  int32_t heap_cap)
-{
-  static const int32_t di[8] = {-1, -1, -1, 0, 0, 1, 1, 1};
-  static const int32_t dj[8] = {-1, 0, 1, -1, 1, -1, 0, 1};
-  const double         step_w[8] = {w_diag, w_card, w_diag, w_card, w_card, w_diag, w_card, w_diag};
-  int32_t              walked = -1;
-
-  if ((nx > 0) && (nz > 0) && (((int64_t)nx * (int64_t)nz) <= INT32_MAX) && (si >= 0) && (si < nx) && (sj >= 0)
-      && (sj < nz) && (heap_cap >= 1))
-  {
-    const int32_t ncells = nx * nz;
-    for (int32_t k = 0; k < ncells; k++)
-    {
-      out[k] = INFINITY;
-    }
-    const int32_t start_n = (si * nz) + sj;
-    int32_t       hlen = 1;
-    bool          room = true;
-
-    out[start_n] = d0;
-    heap_f[0] = d0;
-    heap_n[0] = start_n;
-    while (room && (hlen > 0))
-    {
-      const double  shere = heap_f[0];
-      const int32_t here = heap_n[0];
-      hlen--;
-      if (hlen > 0)
-      {
-        wy_heap_down(heap_f, heap_n, hlen);
-      }
-      if (shere > out[here])
-      {
-        continue;
-      }
-      const int32_t hi = here / nz;
-      const int32_t hj = here % nz;
-      for (int32_t dir = 0; (dir < 8) && room; dir++)
-      {
-        const int32_t ni = hi + di[dir];
-        const int32_t nj = hj + dj[dir];
-        if ((ni < 0) || (ni >= nx) || (nj < 0) || (nj >= nz))
-        {
-          continue;
-        }
-        const int32_t nxt = (ni * nz) + nj;
-        if (blocked[nxt] != 0U)
-        {
-          continue;
-        }
-        const double cand = shere + step_w[dir];
-        if (cand < out[nxt])
-        {
-          if (hlen < heap_cap)
-          {
-            out[nxt] = cand;
-            wy_heap_up(heap_f, heap_n, hlen, cand, nxt);
-            hlen++;
-          }
-          else
-          {
-            room = false;
-          }
-        }
-      }
-    }
-    walked = room ? 0 : -1;
-  }
-  return walked;
 }

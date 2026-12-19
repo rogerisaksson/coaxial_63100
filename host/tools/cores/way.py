@@ -13,7 +13,8 @@ from tools.cores import build
 _HERE = os.path.dirname(os.path.abspath(__file__))
 WAY_C = os.path.join(_HERE, 'way.c')
 WAY_SHAPED_C = os.path.join(_HERE, 'way_shaped.c')
-WAY_SOURCES = [WAY_C, WAY_SHAPED_C, os.path.join(REPO, 'wbc', 'src', 'wbc_libm.c')]
+WAY_SEARCH_C = os.path.join(_HERE, 'way_search.c')
+WAY_SOURCES = [WAY_C, WAY_SHAPED_C, WAY_SEARCH_C, os.path.join(REPO, 'wbc', 'src', 'wbc_libm.c')]
 WAY_INCLUDES = [os.path.join(REPO, 'wbc', 'inc')]
 WAY_FLAGS = ('-O3', '-ffp-contract=off', '-fno-math-errno', '-fno-trapping-math',
              '-fvect-cost-model=dynamic') + build.native()

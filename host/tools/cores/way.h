@@ -1,4 +1,4 @@
-/** way.h - the wayfinder's kernels as tools.cores.way calls them (way.c, way_shaped.c): their one declaration. */
+/** way.h - the wayfinder's kernels as tools.cores.way calls them (way.c and its way_*.c): their one declaration. */
 #ifndef WAY_H
 #define WAY_H
 
