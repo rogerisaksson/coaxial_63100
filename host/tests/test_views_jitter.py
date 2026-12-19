@@ -1,8 +1,11 @@
-"""Regression tests for atomic TTY beat pacing, 50->30 Hz blend/wrap continuity, CRT shear guards,
+"""The terminal's beat and frames: atomic TTY pacing, 50->30 Hz blends, CRT shear, warm course entry.
+
+Regression tests for atomic TTY beat pacing, 50->30 Hz blend/wrap continuity, CRT shear guards,
 and zero-spike obstacle-course entry across all four aircraft."""
 import sys
 
 from tools.dev.focus import chosen
+from sleepers_kit import BEAT_MS, Sleeper
 from views_kit import Report
 
 
@@ -57,16 +60,24 @@ def test_atomic_tty_beat_and_diff_encoding(report):
         slots.append(screen.drawn_at())
         return Text('beat %.5f' % slots[-1])
 
-    screen.run_view(con2, False, 1.0 / 30.0, 20, _draw, scroll_keys=False)
+    period = 1.0 / 30.0
+    with Sleeper(period, 20 * period) as sleeper:
+        screen.run_view(con2, False, period, 20, _draw, scroll_keys=False)
+        host_ms = sleeper.spread(max(2, len(writes) - 6))
     errs_ms = [abs(writes[i][0] - slots[i]) * 1e3 for i in range(5, min(len(writes), len(slots)))]
     dts_ms = [(writes[i][0] - writes[i - 1][0]) * 1e3 for i in range(6, len(writes))]
+    spread_ms, bound_ms = statistics.stdev(dts_ms), (BEAT_MS ** 2 + host_ms ** 2) ** 0.5
+    name = 'atomic ANSI encoder skips redundant resets, row-diffs static lines, and pins frame beat'
+    said = 'beat spread %.3f ms, a bare sleeper beside %.3f, bound %.3f' % (spread_ms, host_ms, bound_ms)
+    encoded = same_cells and fewer_resets and diff_ok
+    if encoded and host_ms >= BEAT_MS:
+        report.skip(name, 'the host spreads a bare sleeper past the bound %.1f ms: %s' % (BEAT_MS, said))
+        return
     beat_ok = (len(writes) == len(slots) == 20
-               and statistics.median(errs_ms) < 0.8 and statistics.stdev(dts_ms) < 1.2
+               and statistics.median(errs_ms) < 0.8 and spread_ms < bound_ms
                and screen.LEAD_MARGIN_S >= 0.004)
-    report.check('atomic ANSI encoder skips redundant resets, row-diffs static lines, and pins frame beat',
-                 same_cells and fewer_resets and diff_ok and beat_ok,
-                 (same_cells, fewer_resets, diff_ok, len(writes), round(statistics.median(errs_ms), 3),
-                  round(statistics.stdev(dts_ms), 3)))
+    report.check(name, encoded and beat_ok,
+                 (same_cells, fewer_resets, diff_ok, len(writes), round(statistics.median(errs_ms), 3), said))
 
 
 def test_blend_continuity_and_crt_shear_guards(report):

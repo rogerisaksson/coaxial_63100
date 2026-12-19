@@ -12,6 +12,7 @@ TESTS = (
     ('host/tests/emulator_kit.py',             (EMULATOR,)),
     ('host/tests/ground_kit.py',               (GROUNDWORK, BEDSIDE)),
     ('host/tests/atlas_kit.py',                ('test_views_atlas.py',)),
+    ('host/tests/sleepers_kit.py',             ('test_views_jitter.py', 'test_views_flying.py')),
     ('host/tests/views_face_round_kit.py',     ('test_views_face.py',)),
     ('host/tests/controller_kit.py',           (CONTROLLER,)),
     ('host/tests/controller_machine_kit.py',   (CONTROLLER,)),

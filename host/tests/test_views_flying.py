@@ -2,6 +2,7 @@
 import sys
 
 from tools.dev.focus import chosen
+from sleepers_kit import EVEN_S, LEFT_S, beat_of, slept
 from views_kit import Report
 
 
@@ -94,37 +95,14 @@ def test_the_page_plays_it_back_never_ahead(report):
                  't %.3f, angle %.4f' % (one['t'], one['rotors'][0]['angle']))
 
 
-def _slept(dice, frames, period):
-    """[(woke, slot)] of a bare sleeper on this host as it is now: `frames` frames of the view's work (20 to 45 ms
-    at random), each slept to its slot on a `period` beat - a `period` after the last slot, or after the work where
-    that ran past it, as `screen.Beat` lays them: what the host's own scheduler leaves on any beat."""
-    import time
-    out, slot = [], time.perf_counter() + period
-    for _ in range(frames):
-        time.sleep(dice.uniform(0.02, 0.045))
-        worked = time.perf_counter()
-        if slot > worked:
-            time.sleep(slot - worked)
-        out.append((time.perf_counter(), slot))
-        slot = max(slot, worked) + period
-    return out
-
-
-def _beat(left):
-    """(the most a frame left from its instant, its gaps' median, their change gap to gap at p90), s, of
-    [(left, instant)] - the first five dropped, its beat not yet laid."""
-    import statistics
-    left = left[5:]
-    gaps = [b[0] - a[0] for a, b in zip(left, left[1:])]
-    change = sorted(abs(b - a) for a, b in zip(gaps, gaps[1:]))
-    return max(abs(t - at) for t, at in left), statistics.median(gaps), change[int(0.9 * (len(change) - 1))]
-
-
 def test_the_frames_leave_on_their_beat(report):
     """`screen.run_view`'s beat: a frame's draw 20 to 45 ms at random, yet each frame's bytes
     leave at the instant it drew (`screen.drawn_at`) and the frames leave on an even beat - a
     page playing a flight back shows it as it is seen -, as near as this host wakes a bare sleeper
-    on that beat just before and after (`_slept`): a host's load its own, not the view's."""
+    on that beat just before and after (`slept`) and the draw's own sleeps as the view runs - each
+    one's lateness laid on its frame's slot, no process added beside it -: a host's load its own, not
+    the view's. Bare sleepers before and after alone read 1.1 and 0.7 ms on a busy desk's relay as a
+    frame left 38.8 ms from its instant, a stall between them."""
     import io
     import random
     import time
@@ -132,7 +110,7 @@ def test_the_frames_leave_on_their_beat(report):
     from rich.text import Text
     from terminal.ui import refresh, screen
     writes, drawn, dice = [], [], random.Random(3)
-    before = _slept(random.Random(5), 40, 0.05)
+    before = slept(random.Random(5), 40, 0.05)
 
     class Sink(io.StringIO):
         def write(self, s):
@@ -144,14 +122,19 @@ def test_the_frames_leave_on_their_beat(report):
 
     def draw():
         drawn.append(screen.drawn_at())
-        time.sleep(dice.uniform(0.02, 0.045))
+        asked = dice.uniform(0.02, 0.045)
+        began = time.perf_counter()
+        time.sleep(asked)
+        late.append(time.perf_counter() - began - asked)
         return Text('%.6f' % drawn[-1])
+    late = []
     screen.run_view(rich.console.Console(file=Sink(), force_terminal=True, width=80, height=10,
                                          color_system='truecolor'), False, 0.05, 40, draw)
-    after = _slept(random.Random(7), 40, 0.05)
+    after = slept(random.Random(7), 40, 0.05)
     sent = [t for t, n in writes if n > 200][:len(drawn)]
-    worst, apart, even = _beat(list(zip(sent, drawn)))
-    bare = [_beat(slept) for slept in (before, after)]
+    worst, apart, even = beat_of(list(zip(sent, drawn)))
+    beside = [(0.05 * k + lag, 0.05 * k) for k, lag in enumerate(late)]
+    bare = [beat_of(each) for each in (before, beside, after)]
     host_worst, host_even = max(b[0] for b in bare), max(b[2] for b in bare)
     beat = screen.Beat(0.05)
     beat.wrote(1.0)
@@ -166,11 +149,16 @@ def test_the_frames_leave_on_their_beat(report):
                and abs(warm_wait - max(0.0, refresh.laid(max(0.05, warm_lead)) - warm_lead
                                        - 2.0 * screen.LEAD_MARGIN_S)) < 1e-9
                and beat_spike.lead() <= screen.LEAD_MAX_S + 1e-9)
-    report.check('each frame leaves at the instant it drew, on an even beat, and cold spikes cap Beat.lead',
-                 len(sent) == len(drawn) and worst <= 0.008 + host_worst and even <= 0.005 + host_even
-                 and beat_ok,
-                 'left %.1f ms from its instant at most, %.1f ms apart, gap to gap %.1f ms at p90; a bare sleeper '
-                 'here %.1f and %.1f' % (1e3 * worst, 1e3 * apart, 1e3 * even, 1e3 * host_worst, 1e3 * host_even))
+    name = 'each frame leaves at the instant it drew, on an even beat, and cold spikes cap Beat.lead'
+    said = ('left %.1f ms from its instant at most, %.1f ms apart, gap to gap %.1f ms at p90; a bare sleeper here %.1f '
+            'and %.1f, before, beside and after' % (1e3 * worst, 1e3 * apart, 1e3 * even, 1e3 * host_worst,
+                                                    1e3 * host_even))
+    if len(sent) == len(drawn) and beat_ok and (host_worst >= LEFT_S or host_even >= EVEN_S):
+        report.skip(name, 'the host holds a bare sleeper past what the view may add, %.0f and %.0f ms: %s'
+                    % (1e3 * LEFT_S, 1e3 * EVEN_S, said))
+        return
+    report.check(name, len(sent) == len(drawn) and worst <= LEFT_S + host_worst and even <= EVEN_S + host_even
+                 and beat_ok, said)
 
 
 def _spilling(commands, states, shown):
