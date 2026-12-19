@@ -10,8 +10,9 @@ or one of its HEAVY grown past its cap, is named with the way to split it; a sta
 text that waits with no end - a bare `.acquire()`, a lock-order cycle, a pipe never read, a loop
 with no exit (tools/dev/hang_static.py's rules on the staged texts) - stops it too, and so does
 one that breaks the hot loop's rules: a branch, a loop or a dict in the law, a thread beside it, a
-held interpreter, a vectorised loop lost, a search or a wait in its functions (tools/dev/hot_static.py); and so
-does one that lets a handle, a process, a folder or a thread go, leaves a queue of long-running code unbounded,
+held interpreter, a vectorised loop lost, a search or a wait in its functions (tools/dev/hot_static.py); so does a
+commit that adds numpy the interpreter runs in a loop, where C should (tools/dev/hot_numpy.py), or a number, a file's
+name or an address no spec and no named constant states (tools/dev/magic_static.py); and so does one that lets a handle, a process, a folder or a thread go, leaves a queue of long-running code unbounded,
 or makes a glue reference over another's pending error, past its file's row (tools/dev/leak_static.py, the forks
 with hang_static); and so does a sentence opening on
 It or Its, or an it where the thing is named - a string the terminal shows, the loader's prose
@@ -46,7 +47,8 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspa
 
 from machine.process.introspect import RECORDINGS
 from tools import REPO
-from tools.dev import ci, depends, hang_static, hot_static, leak_static, misra, named, readme, token_budget, typed
+from tools.dev import (blobs, ci, depends, hang_static, hot_numpy, hot_static, leak_static, magic_static, misra, named,
+                       readme, token_budget, typed)
 from tools.dev.host_map import brief
 
 #: How to take a file of each kind under the budget.
@@ -195,18 +197,9 @@ def faults(name, must, run):
 def staged_texts():
     """[(path, text)] of every python file and notebook as staged, read off git's index in one pass (0.3 s),
     no file laid: a tree just checked out is read at half the pace (9.3 s against 4.5)."""
-    listed = subprocess.run(['git', 'ls-files', '-s', '-z', '--', '*.py', '*.ipynb'], cwd=REPO,
-                            capture_output=True, check=True).stdout.decode('utf-8')
-    rows = [row.split(None, 3) for row in listed.split(chr(0)) if row]           # mode, blob, stage, path
-    held = subprocess.run(['git', 'cat-file', '--batch'], cwd=REPO, capture_output=True, check=True,
-                          input=''.join(row[1] + '\n' for row in rows).encode('ascii')).stdout
-    found, at = [], 0
-    for _mode, _blob, _stage, path in rows:
-        end = held.index(b'\n', at)                                               # '<blob> blob <size>'
-        size = int(held[at:end].split()[2])
-        found.append((path, held[end + 1:end + 1 + size].decode('utf-8')))
-        at = end + size + 2
-    return found
+    listed = blobs.listed(None, ('.py', '.ipynb'), '.')
+    held = blobs.texts(listed.values())
+    return [(path, held[blob]) for path, blob in listed.items()]
 
 
 def checked():
@@ -308,6 +301,21 @@ def rows_held(tool, name, told):
     return 1 if why else 0
 
 
+#: The hits a rule prints at most: a screen's worth, the first of them enough to find the rest by.
+TOLD = 30
+
+
+def told(hits, why):
+    """1 where there are `hits`, each printed with its place under `why`."""
+    if hits:
+        print('pre-commit: %s:' % why)
+    for hit in hits[:TOLD]:
+        print('  [%s] %s:%d %s' % (hit['rule'], hit['path'], hit['line'], hit['detail']))
+    if len(hits) > TOLD:
+        print('  ... and %d more' % (len(hits) - TOLD))
+    return int(bool(hits))
+
+
 def main():
     code = 0
     staged_items = list(staged())
@@ -332,28 +340,17 @@ def main():
             print('  %s  %.1f k tokens of %.1f k: %s' % (path, tokens / 1e3, cap / 1e3, how(path)))
         code = 1
     hung = hang_static.staged_hits((p, txt) for p, _t, txt in staged_items)
-    if hung:
-        print('pre-commit: a wait that can last for ever - bound it, or hold it by with or try/finally '
-              '(tools/dev/hang_audit.py static-py, static-c):')
-        for hit in hung[:30]:
-            print('  [%s] %s:%d %s' % (hit['rule'], hit['path'], hit['line'], hit['detail']))
-        code = 1
+    code = max(code, told(hung, 'a wait that can last for ever - bound it, or hold it by with or try/finally '
+                                '(tools/dev/hang_audit.py static-py, static-c)'))
     hot = (hot_static.staged_hits((p, txt) for p, _t, txt in staged_items)
            + hot_static.simd([p for p, _t, _txt in staged_items]))
-    if hot:
-        print("pre-commit: the hot loop's rules broken - no branch, loop or dict in the law, no thread beside it, "
-              'no held interpreter, no SIMD loop lost (tools/dev/hot_static.py):')
-        for hit in hot[:30]:
-            print('  [%s] %s:%d %s' % (hit['rule'], hit['path'], hit['line'], hit['detail']))
-        code = 1
+    code = max(code, told(hot, "the hot loop's rules broken - no branch, loop or dict in the law, no thread beside it, "
+                               'no held interpreter, no SIMD loop lost (tools/dev/hot_static.py)'))
     leaked, apart = leak_static.past(leak_static.staged_hits((p, txt) for p, _t, txt in staged_items))
-    if leaked:
-        print('pre-commit: a handle, process, folder or thread let go, a queue unbounded or a glue reference made '
-              'over an error - hold it by with or try/finally, bound it (tools/dev/leak_static.py):')
-        for hit in leaked[:30]:
-            print('  [%s] %s:%d %s' % (hit['rule'], hit['path'], hit['line'], hit['detail']))
-        code = 1
-    elif apart:
+    code = max(code, told(leaked, 'a handle, process, folder or thread let go, a queue unbounded or a glue reference '
+                                  'made over an error - hold it by with or try/finally, bound it '
+                                  '(tools/dev/leak_static.py)'))
+    if apart and not leaked:
         print("pre-commit: %d leak hits within their files' rows (leak_static.APART), told" % len(apart))
     opens, said = named.finds((p, txt) for p, _t, txt in staged_items)
     if opens or said:
@@ -362,11 +359,18 @@ def main():
         for path, line, what in (opens + [(p, n, '"%s"' % w) for p, n, w in said])[:30]:
             print('  %s:%d %s' % (path, line, what))
         code = 1
-    with ThreadPoolExecutor(1) as pool:
-        typing = pool.submit(rows_of, typed)
+    with ThreadPoolExecutor(3) as pool:
+        typing, arrays = pool.submit(rows_of, typed), pool.submit(hot_numpy.staged_hits)
+        magic = pool.submit(magic_static.staged_hits)
         code = max(code, rows_held(misra, 'MISRA C:2012', rows_of(misra)))
         found, seconds, needs, counted, laid, unheld, red = checked()
         code = max(code, rows_held(typed, 'pyright strict', typing.result()))
+        code = max(code, told(arrays.result(), 'numpy the interpreter runs in a loop - write it in its C core, or have '
+                                               'it compiled by tools.cores.bodied (tools/dev/hot_numpy.py)'))
+        code = max(code, told(magic.result(), "a value no definition states - a spec's (.toml) or the meta-compiler's "
+                                              'where hardware or a build says it, else a constant named at the '
+                                              "module's top, its unit and reason in a comment (docs/CONSTANTS.md, "
+                                              'tools/dev/magic_static.py)'))
     if found:
         print('pre-commit: setup.ps1 -Check broke - fix it before committing:')
         for fault in found:

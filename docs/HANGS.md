@@ -114,3 +114,12 @@ context, a `ProcessPoolExecutor` with no `mp_context` and a `preexec_fn`;
 `pthread_atfork`. `hot_static.py` adds `HOT_SEARCH` (no path or import search)
 and `HOT_IO` (no file, print, log or sleep) to the functions of the loop's
 modules. The pre-commit and `incoming.py` run them; the tree stands at none.
+
+`hot_numpy.py` stops a commit that adds numpy the interpreter runs in a loop
+(`HOT_NUMPY`): numpy, scipy or cupy under any name, and `@`. A function is left
+out where its C is proven to run instead (`tools.cores.bodied`, `held`), where
+the function runs once (`laid`, `__init__`, a cached one) or where tools alone
+call the function. A hand-written C's numpy twin grows only in a commit that
+changes the C too (`HOT_TWIN`). The index is judged against `HEAD` over the whole
+tree, so a function moved between files passes; `hot_numpy.py --path P` lists
+what stands.

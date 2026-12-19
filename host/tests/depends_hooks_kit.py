@@ -80,6 +80,84 @@ def _check_planted(report):
                  and not hot_static.scan_py('host/terminal/x.py', law), hot)
 
 
+#: Planted modules: a pass's function, the same compiled, laid once, handed on by a late import, a C's twin.
+NUMPY = {'host/machine/law/x.py': 'import functools\nimport numpy as np\nfrom tools.cores import bodied\n'
+                                  '@functools.cache\ndef _late():\n    from machine.way import y\n    return y\n'
+                                  'def traced(a):\n    return inner(a) @ a\ndef inner(a):\n    return np.sin(a)\n'
+                                  'def laid(g):\n    g["k"] = np.zeros(3)\n    g["f"] = bodied.on_args(traced, "t", (0,))\n'
+                                  'def control(g, world):\n    _late().near(g)\n    world._np.tanh(g)\n'
+                                  '    return np.asarray(g)\ndef run(g):\n    g["c"] = control\n',
+         'host/machine/way/y.py': 'import numpy as np\ndef near(g):\n    return np.abs(g)\n'
+                                  'def far_twin(g):\n    """`far` in numpy, wbc_far.c\'s bits."""\n    return g @ g\n',
+         'host/tools/sim/z.py': 'import numpy as np\ndef told(a):\n    return np.mean(a)\n'}
+
+
+def _check_numpy(report):
+    """`tools.dev.hot_numpy`: what a loop runs is told from what is compiled, laid once or a tool's; growth stops the
+    commit, a move or a swap does not, a twin grows with its C alone; the tree's own law reads so too."""
+    from tools.dev import hot_numpy, hot_static
+
+    def read(texts):
+        return hot_numpy.judged({path: hot_numpy.read(path, text) for path, text in texts.items()})
+    was = read(NUMPY)
+    report.check("numpy the interpreter runs in a loop is told: by a world's own name, through a late import; none "
+                 "compiled, laid once, handed to C or a tool's",
+                 {name: [what for _line, what in row[1]] for name, row in was.items()}
+                 == {'machine.law.x.control': ['world._np.tanh'], 'machine.way.y.near': ['np.abs'],
+                     'machine.way.y.far_twin': ['@']}, was)
+    law, way = NUMPY['host/machine/law/x.py'], NUMPY['host/machine/way/y.py']
+    more = read(dict(NUMPY, **{'host/machine/way/y.py': way.replace('np.abs(g)', 'np.abs(np.sign(g))')}))
+    moved = read(dict(NUMPY, **{'host/machine/way/y.py': way.replace('np.abs(g)', 'g'),
+                                'host/machine/law/x.py': law.replace('np.asarray(g)', 'np.hypot(g, g)')}))
+    twin = read(dict(NUMPY, **{'host/machine/way/y.py': way.replace('g @ g', 'g @ g @ g')}))
+    got = [[(h['rule'], h['path'][-4:], h['line']) for h in hot_numpy.grown(now, [was], c)] for now, c in (
+        (more, []), (moved, []), (twin, []), (twin, ['wbc/src/wbc_far_rows.c']), (was, []))]
+    report.check('a commit that adds one stops; one moved and one swapped pass; a twin grows with its C alone',
+                 got == [[('HOT_NUMPY', 'y.py', 3)], [], [('HOT_TWIN', 'y.py', 6)], [], []], got)
+    texts = {}
+    for path in hot_static.listed(('host/machine/', 'host/tools/cores/'), ('.py',)):
+        with open(os.path.join(HOST, path[5:]), encoding='utf-8') as f:
+            texts[path] = f.read()
+    hot = read(texts)
+    known = {'machine.law.motion.control': True, 'machine.way.cocoon._clear': True, 'machine.world.referee.fallen': True,
+             'machine.law.latent.step': False, 'machine.senses.grip.felt': False, 'machine.stack.wbc.sense': False}
+    report.check("the law's own pass reads as the loop's, its compiled parts as C's",
+                 {name: name in hot for name in known} == known and len(hot) > 100, [n for n in known if n in hot])
+
+
+#: Planted constants: a spec, a module that copies it, says no reason and holds values inline, and its honest forms.
+MAGIC = {'host/machine/library/x.toml': '[arm]\nmass_kg = 1.234\n',
+         'host/terminal/x.py': 'import argparse\nARM_MASS = 1.234     # kg\nBARE = 0.37\n#: Why, s.\nWAIT_S = 0.43\nTOP = 2\n'
+                               'def f(p):\n    """Read log.txt."""\n    open("log.txt")\n    g("10.0.0.7:80", ".txt", "*.txt")\n'
+                               '    p.add_argument("--x", default=0.71, help="log.txt")\n    return 0.39 * p[17] + 0.5\n',
+         'wbc/src/x.c': '#define A_M 0.37f\n#define B_M 0.37f /* m, why */\nfloat f(float a)\n{\n    return a * 0.39f;\n}\n'}
+
+
+def _check_magic(report):
+    """`tools.dev.magic_static`: a value no definition states is told by its rule, its honest forms are not; what a
+    commit adds stops it, a value moved or swapped does not, but none is added under the audit's roots."""
+    from tools.dev import magic_static
+
+    def judged(texts):
+        return magic_static.judged({path: magic_static.read(path, text) for path, text in texts.items()})
+    was = judged(MAGIC)
+    got = sorted((rule[6:], path[-4:], line) for rule, path, line, _what in was)
+    report.check("a number, a file's name and an address inside a function, a spec's value copied and a constant with "
+                 'no reason are told; a named one, an argument, an index and an ending are not',
+                 got == [('COPY', 'x.py', 2), ('NAME', 'x.py', 9), ('NAME', 'x.py', 10), ('NUMBER', '/x.c', 5),
+                         ('NUMBER', 'x.py', 12), ('UNSAID', '/x.c', 1), ('UNSAID', 'x.py', 3)], got)
+    page, core = MAGIC['host/terminal/x.py'], MAGIC['wbc/src/x.c']
+    law = {'host/machine/law/x.py': 'def f(a):\n    return a * 0.39\n', 'host/terminal/x.py': page.replace('0.39 * ', '')}
+    grew = [[(h['rule'], h['path'][-4:], h['line']) for h in magic_static.grown(judged(dict(MAGIC, **now)), [was])]
+            for now in ({'host/terminal/x.py': page.replace('0.39 *', '0.39 * 0.41 *')},
+                        {'host/terminal/x.py': page.replace('0.39 *', '0.41 *')},
+                        {'host/terminal/x.py': page.replace('0.39 * ', ''), 'host/terminal/y.py': 'def f(a):\n    return 0.39\n'},
+                        law, {'wbc/src/x.c': core.replace('0.39f', '0.39f * 0.41f')}, {})]
+    report.check("a commit that adds a value stops; one swapped and one moved pass, not into the law's own",
+                 grew == [[('MAGIC_NUMBER', 'x.py', 12)], [], [], [('MAGIC_NUMBER', 'x.py', 2)],
+                          [('MAGIC_NUMBER', '/x.c', 5)], []], grew)
+
+
 def _check_tree(report):
     from tools.dev import hang_forks, incoming, leak_static
     hits, texts = leak_static.tree_hits()
@@ -118,8 +196,10 @@ def _forks_in(path, fn):
 
 def test_hooks_rules(report):
     """The leak rules (tools.dev.leak_static, its glue's C in leak_glue), the forks (hang_forks' HANG_FORK and
-    HANG_ATFORK, read by hang_static) and the hot loop's searches and waits (hot_static HOT_SEARCH, HOT_IO): each
-    bites on a planted fault and lets its held forms be; the tree stands, its held-apart rows exact, every allowance
-    still needed."""
+    HANG_ATFORK, read by hang_static), the hot loop's searches and waits (hot_static HOT_SEARCH, HOT_IO) and its
+    numpy (hot_numpy), the values no definition states (magic_static): each bites on a planted fault and lets its held
+    forms be; the tree stands, its held-apart rows exact, every allowance still needed."""
     _check_planted(report)
+    _check_numpy(report)
+    _check_magic(report)
     _check_tree(report)

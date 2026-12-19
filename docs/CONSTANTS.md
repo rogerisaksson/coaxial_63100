@@ -60,6 +60,23 @@ says "not by hand"), and eight files by name: `EXEMPT_PY` (aircraft
 `EXEMPT_C` (`aero_turn.c`, `drive_math.c`, `wbc_blas.c`, `wbc_libm.c`:
 polynomial and Rodrigues approximations, CBLAS enums).
 
+## At Every Commit
+
+The pre-commit and `incoming.py` run `host/tools/dev/magic_static.py` over all
+own Python and C, tests aside, and stop a commit that adds:
+
+| Rule | What the commit adds |
+| --- | --- |
+| `MAGIC_NUMBER` | a number inside a function that the audit does not allow; a command line's `add_argument` states its own |
+| `MAGIC_NAME` | a file's name, an absolute path, an address or a port inside a function |
+| `MAGIC_COPY` | a named constant that a spec or another module already states: one word of the name and the value the same |
+| `MAGIC_UNSAID` | a named number with no comment on the line or over the block |
+
+Under `PY_ROOTS` and `C_ROOTS` one inline number stops the commit. Elsewhere the
+index is judged against `HEAD` over the whole tree: a commit stops where a rule's
+hits grow, so a value moved or swapped passes and the hits that stand
+(`magic_static.py`, `--path P` for each line) only fall.
+
 ## Running `magic_audit.py`
 
 ```powershell

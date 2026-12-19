@@ -76,6 +76,9 @@ TRIVIAL_FLOATS = frozenset({
     1e-300, 1e300,
 })
 
+#: Python that states no law: a package's own page, a table a tool writes.
+UNREAD = ('__init__.py', '_rows.py')
+
 _C_NUM_RE = re.compile(
     r'(?<![A-Za-z0-9_])(0[xX][0-9a-fA-F]+|\d+\.\d*(?:[eE][-+]?\d+)?|\d+[eE][-+]?\d+|\d+)[uUlLfF]*\b'
 )
@@ -159,10 +162,25 @@ def _strip_c(text):
     return ''.join(out)
 
 
-def _scan_py(rel):
-    path = os.path.join(REPO, *rel.split('/'))
-    with open(path, encoding='utf-8') as f:
-        text = f.read()
+def _text(rel):
+    with open(os.path.join(REPO, *rel.split('/')), encoding='utf-8') as f:
+        return f.read()
+
+
+def held(rel):
+    """Whether `rel` is under a root held at no breach at all: PY_ROOTS' Python, C_ROOTS' C, none of those exempt."""
+    if rel.endswith('.py'):
+        return rel.startswith(tuple(root + '/' for root in PY_ROOTS)) and rel not in EXEMPT_PY and not rel.endswith(UNREAD)
+    return rel.lower().startswith(tuple(root + '/' for root in C_ROOTS)) and rel.lower() not in EXEMPT_C
+
+
+def trivial(v):
+    """Whether the number `v` needs no name: a count, a unit's factor, a power."""
+    return _is_trivial_num(v)
+
+
+def scan_py(rel, text):
+    """[(rel, line, scope, value)] of the unnamed numbers in the functions of `rel`'s Python `text`."""
     lines = text.splitlines()
     if lines and token_budget.GENERATED in lines[0]:
         return []
@@ -194,7 +212,7 @@ def _scan_py(rel):
                     continue
                 if isinstance(val, int) and in_subscript(child):
                     continue
-                seg = ast.get_source_segment(text, child) or ''
+                seg = ast.get_source_segment(text, child) or '' if isinstance(val, int) else ''
                 if isinstance(val, int) and seg.strip().lower().startswith(('0x', '-0x', '+0x')):
                     continue
                 line = lines[child.lineno - 1] if 0 < child.lineno <= len(lines) else ''
@@ -212,10 +230,8 @@ def _scan_py(rel):
     return hits
 
 
-def _scan_c(rel):
-    path = os.path.join(REPO, *rel.split('/'))
-    with open(path, encoding='utf-8') as f:
-        raw = f.read()
+def scan_c(rel, raw):
+    """[(rel, line, scope, value)] of the unnamed numbers in the functions of `rel`'s C `raw`."""
     first = raw.splitlines()[0] if raw else ''
     if token_budget.GENERATED in first:
         return []
@@ -266,12 +282,12 @@ def breaches():
         full_root = os.path.join(REPO, *root.split('/'))
         for top, _dirs, names in os.walk(full_root):
             for name in sorted(names):
-                if not name.endswith('.py') or name == '__init__.py' or name.endswith('_rows.py'):
+                if not name.endswith('.py') or name.endswith(UNREAD):
                     continue
                 rel = os.path.relpath(os.path.join(top, name), REPO).replace(os.sep, '/')
                 if rel in EXEMPT_PY:
                     continue
-                found.extend(_scan_py(rel))
+                found.extend(scan_py(rel, _text(rel)))
     exempt_c_low = {p.lower() for p in EXEMPT_C}
     for root in C_ROOTS:
         parts = root.split('/')
@@ -287,7 +303,7 @@ def breaches():
                 rel = os.path.relpath(os.path.join(top, name), REPO).replace(os.sep, '/')
                 if rel.lower() in exempt_c_low:
                     continue
-                found.extend(_scan_c(rel))
+                found.extend(scan_c(rel, _text(rel)))
     return sorted(found)
 
 

@@ -1,0 +1,216 @@
+#!/usr/bin/env python3
+"""No commit adds a number or a file's name that no definition states: specs, named constants, reasons.
+
+    from tools.dev import magic_static
+    hits = magic_static.staged_hits()                        # what the index adds to HEAD: the pre-commit's
+    hits = magic_static.between('ORIG_HEAD', 'HEAD')         # what a pull or a rebase brought in: incoming.py's
+    python -X utf8 host/tools/dev/magic_static.py            # what stands in the tree, by rule and folder
+    python -X utf8 host/tools/dev/magic_static.py --path P   # ... each line of it in the files P names
+
+docs/CONSTANTS.md says who owns a value: a spec (.toml) what the hardware and a build are, the meta-compiler what
+follows from them, a named constant the rest, its unit and reason said. Own Python and C are read, tests aside:
+
+- MAGIC_NUMBER: a number inside a function that is no count, unit's factor or power (tools/dev/magic_audit.py), a
+  command line's argument aside;
+- MAGIC_NAME: a file's name, an absolute path, an address or a port inside a function (NAMES);
+- MAGIC_COPY: a named constant a spec or another module states already, by a word of its name and its value;
+- MAGIC_UNSAID: a named number with no comment on its line or over its block.
+
+Under the roots magic_audit holds at none, one number stops the commit. Elsewhere and by the other rules a commit is
+stopped where it adds more than it takes away, tree-wide: what is moved or swapped for another passes.
+"""
+import argparse
+import ast
+import collections
+import os
+import re
+import sys
+import tomllib
+
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
+
+from tools.dev import blobs, magic_audit, misra, token_budget
+
+ENDS = ('.py', '.c', '.h', '.toml')
+#: A string that is a file's name, an absolute path, an address or a port, whole; an ending or a glob alone is none.
+NAMES = re.compile(r'(?:[^\s*?]*[\w%})]\.(?:toml|json|lisp|csv|png|jpg|svg|gif|np[yz]|bin|log|txt|md|[ch]|py|js|html|css|dll'
+                   r'|so|exe|fbx|step|stl|obj|glb|xml|ya?ml|pkl|db|elf|hex|resc?|repl|ps1|sh|lock|cfg|ini)'
+                   r'|(?:[A-Za-z]:[\\/]|~/|/(?:tmp|usr|etc|var|home|dev|opt|mnt|proc|sys)/)\S*|\w+://\S+'
+                   r'|\d{1,3}(?:\.\d{1,3}){3}(?::\d+)?|localhost(?::\d+)?|COM\d+)')
+#: Digits a value must carry to be taken for a copy of another: fewer meet by chance; and the words that tie none.
+DIGITS, WORD = 3, 3
+#: What marks a comment in Python and in C, its line's beginning or its end.
+SAID_PY, SAID_C = ('#',), ('/*', '//', '*/')
+#: A C constant: its name, its number.
+DEFINED = re.compile(r'^\s*(?:#\s*define\s+(\w+)\s+|static\s+const\s+\w+\s+(\w+)\s*=\s*)\(?(-?(?:\d+\.\d*|\.\d+|\d+)(?:[eE][-+]?\d+)?)[fFuUlL]*\)?')
+#: What is a definition where it stands, its meaning beside it: a command line's argument and help; and a C struct's
+#: layout, its sizes the C's.
+ARGUMENT, LAYOUT = 'add_argument', '_fields_'
+
+
+def owned(path):
+    """Whether `path` is read: own Python and C, no test's, and the specs."""
+    if path.endswith('.toml'):
+        return path.startswith('host/machine/')
+    if '/tests/' in path or '/test/' in path or path.endswith(magic_audit.UNREAD) or '/notebook' in path:
+        return False
+    return path.startswith('host/') if path.endswith('.py') else misra.own(path)
+
+
+def digits(value):
+    """The significant digits of `value` as written."""
+    return len(repr(abs(float(value))).split('e')[0].replace('.', '').strip('0'))
+
+
+def _words(name):
+    return {w for w in re.split(r'[_\W]+', name.lower()) if len(w) >= WORD and not w.isdigit()}
+
+
+def _stated(table, at=()):
+    """[key, value] of a spec's every number, the key its last two names."""
+    if isinstance(table, (dict, list)):
+        pairs = table.items() if isinstance(table, dict) else [(None, v) for v in table]
+        return [row for k, v in pairs for row in _stated(v, at + (k,) if k is not None else at)]
+    return [['.'.join(at[-2:]), abs(float(table))]] if type(table) in (int, float) else []
+
+
+def _said(lines, first, last, marks):
+    """Whether lines `first` to `last` (from 1) carry a comment, one of `marks`, or the block they stand in opens on
+    one."""
+    if any(mark in line for line in lines[first - 1:last] for mark in marks):
+        return True
+    for line in reversed(lines[:first - 1]):
+        told = line.strip()
+        if not told or told.startswith(('def ', 'class ', 'import ', 'from ')):
+            return False
+        if told.startswith(marks) or told.endswith(marks):
+            return True
+    return False
+
+
+def _python(path, text):
+    tree, lines = ast.parse(text), text.splitlines()
+    stated = [n for n in ast.walk(tree) if isinstance(n, ast.Call) and getattr(n.func, 'attr', '') == ARGUMENT]
+    lined = set() if magic_audit.held(path) else {at for n in stated for at in range(n.lineno, (n.end_lineno or n.lineno) + 1)}
+    stated = {id(n) for call in stated for n in ast.walk(call)}
+    hits = [['MAGIC_NUMBER', line, '%r in %s' % (value, scope)]
+            for _p, line, scope, value in magic_audit.scan_py(path, text) if line not in lined]
+    named = []
+    for fn in [n for n in ast.walk(tree) if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef))]:
+        told = stated | {id(s.value) for s in ast.walk(fn) if isinstance(s, ast.Expr)}          # docstrings
+        hits += [['MAGIC_NAME', n.lineno, '%r in %s' % (n.value, fn.name)] for n in ast.walk(fn)
+                 if isinstance(n, ast.Constant) and isinstance(n.value, str) and id(n) not in told
+                 and NAMES.fullmatch(n.value)]
+    for level in [tree] + [n for n in tree.body if isinstance(n, ast.ClassDef)]:
+        for s in level.body:
+            if not isinstance(s, (ast.Assign, ast.AnnAssign)) or s.value is None:
+                continue
+            name = ast.unparse(s.targets[0] if isinstance(s, ast.Assign) else s.target)
+            values = [abs(float(n.value)) for n in ast.walk(s.value) if isinstance(n, ast.Constant)
+                      and isinstance(n.value, (int, float)) and not magic_audit.trivial(n.value)]
+            if values and name != LAYOUT and not _said(lines, s.lineno, s.end_lineno, SAID_PY):
+                hits.append(['MAGIC_UNSAID', s.lineno, name])
+            if len(values) == 1 and isinstance(s.value, (ast.Constant, ast.UnaryOp)):
+                named.append([name, values[0], s.lineno])
+    return hits, named
+
+
+def _c(path, text):
+    hits = [['MAGIC_NUMBER', line, '%r' % value] for _p, line, _scope, value in magic_audit.scan_c(path, text)]
+    lines, named = text.splitlines(), []
+    for at, line in enumerate(lines, 1):
+        got = DEFINED.match(line)
+        if not got:
+            continue
+        name, value = got[1] or got[2], float(got[3])
+        if magic_audit.trivial(int(value) if value.is_integer() else value):
+            continue
+        named.append([name, abs(value), at])
+        if not _said(lines, at, at, SAID_C):
+            hits.append(['MAGIC_UNSAID', at, name])
+    return hits, named
+
+
+def read(path, text):
+    """(its hits [rule, line, what], its named numbers [name, value, line], a spec's [key, value]) of `path`'s `text`."""
+    if token_budget.GENERATED in text.split('\n', 1)[0]:
+        return [], [], []
+    try:
+        if path.endswith('.toml'):
+            return [], [], _stated(tomllib.loads(text))
+        hits, named = (_python if path.endswith('.py') else _c)(path, text)
+    except (SyntaxError, tomllib.TOMLDecodeError):
+        return [], [], []
+    return hits, [row for row in named if digits(row[1]) >= DIGITS], []
+
+
+def judged(reads):
+    """[(rule, path, line, what)] of `reads` {path: `read`}: each file's own, and the constants stated twice."""
+    hits = [(rule, path, line, what) for path, (own, _named, _spec) in reads.items() for rule, line, what in own]
+    spec, held = collections.defaultdict(list), collections.defaultdict(list)
+    for path, (_own, named, stated) in sorted(reads.items()):
+        for key, value in stated:
+            spec[value].append((os.path.basename(path), key))
+        for name, value, line in named:
+            held[name.lstrip('_'), value].append((path, line))
+    for (name, value), rows in held.items():
+        of = [(f, key) for f, key in spec.get(value, ()) if _words(name) & _words(key)]
+        if of:
+            hits += [('MAGIC_COPY', path, line, '%s = %g, %s of %s' % ((name, value) + of[0][::-1])) for path, line in rows]
+        elif len(rows) > 1:
+            hits += [('MAGIC_COPY', path, line, '%s = %g, also in %s' % (name, value, rows[0][0])) for path, line in rows[1:]]
+    return hits
+
+
+def grown(now, before):
+    """What `now` (`judged`) adds to each of `before`, its parents': the hits, each rule's apart and the roots
+    magic_audit holds at none apart from the rest."""
+    hits = []
+    trees = [collections.defaultdict(collections.Counter) for _ in [now] + before]
+    for tree, rows in zip(trees, [now] + before):
+        for rule, path, _line, what in rows:
+            tree[rule, magic_audit.held(path)][path, what] += 1
+    for group, counts in trees[0].items():
+        more = blobs.grown(counts, [tree[group] for tree in trees[1:]])
+        for rule, path, line, what in sorted(now, reverse=True):
+            if rule == group[0] and more.get((path, what), 0) > 0:
+                more[path, what] -= 1
+                hits.append({'rule': rule, 'path': path, 'line': line, 'detail': what})
+    return sorted(hits, key=lambda h: (h['path'], h['line'], h['rule']))
+
+
+def _judged(refs):
+    trees = [{p: b for p, b in blobs.listed(ref, ENDS, '.').items() if owned(p)} for ref in refs]
+    return [judged(reads) for reads in blobs.read('magic_static', [__file__, magic_audit.__file__], read, trees)]
+
+
+def staged_hits():
+    """What the index adds to the commit it will stand on, or to both a merge joins."""
+    if not any(owned(p) for p in blobs.git('diff', '--cached', '--name-only').splitlines() if p.endswith(ENDS)):
+        return []
+    now, *before = _judged([None] + blobs.parents())
+    return grown(now, before)
+
+
+def between(a, b):
+    """What the way from commit `a` to commit `b` added."""
+    was, now = _judged([a, b])
+    return grown(now, [was])
+
+
+def main(argv=None):
+    p = argparse.ArgumentParser(description=(__doc__ or '').split('\n\n')[0])
+    p.add_argument('--path', action='append', default=[], help='each line of the files whose path holds this')
+    args = p.parse_args(argv)
+    by = collections.defaultdict(collections.Counter)
+    for rule, path, line, what in sorted(_judged([None])[0], key=lambda h: h[1:3]):
+        by[rule]['/'.join(path.split('/')[:3])] += 1
+        if any(q in path for q in args.path):
+            print('%s:%d [%s] %s' % (path, line, rule, what))
+    for rule, folders in sorted(by.items()):
+        print('%6d %s: %s' % (sum(folders.values()), rule, ', '.join('%s %d' % f for f in folders.most_common(6))))
+    return 0
+
+
+if __name__ == '__main__':
+    sys.exit(main())
