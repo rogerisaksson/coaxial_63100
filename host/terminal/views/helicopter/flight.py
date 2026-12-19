@@ -93,7 +93,7 @@ def step(rotors, sky, route, law, flight, clock, dt, craft=helicopter):
         if name == 'idle' and all(r['cut'] and r['w'] <= 0.0 for r in rotors):
             from terminal.views.quad import flying
             flying.parked(rotors, sky, flight, dt, craft)
-        elif name == 'spool' and any(r['cut'] for r in rotors):
+        elif name == 'spool':       # started, a rotor idles its spool out: the law's row asks none, and cut it again
             from terminal.views.quad import flying
             flying.start_step(rotors, sky, flight, dt, craft)
         else:

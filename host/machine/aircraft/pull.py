@@ -196,11 +196,14 @@ def slew(amps=I_WEP, w=math.inf, rotor=ROTOR, i_max=I_MAX, w_slew=W_SLEW_RAD_S, 
     return least + frac * (base - least)
 
 
-def caught(w, rotor=ROTOR, least=0.0):
-    """The stepper start's current for a rotor still turning `w` rad/s, A: twice what its vector's well, 2 kt I a
-    pole pair, takes to catch its turning, J w^2 / 2 - `least` at the least, the flight's clamp at the most. Cut,
-    21 pole pairs coasting 13 rad/s under a 20 inch propeller slipped 15 A's vector and tripped the board."""
-    return min(I_MAX, max(least, 2.0 * rotor.pairs * rotor.j * w * w / (4.0 * rotor.kt)))
+def caught(w, rotor=ROTOR, least=0.0, bemf=math.inf):
+    """The stepper start's current for a rotor still turning `w` rad/s, A: `least` where it stands or turns past
+    its board's back-EMF speed, `bemf` electrical rad/s - the board's frame starts on it there -; under that,
+    twice what the vector's well, 2 kt I a pole pair, takes to catch its turning, J w^2 / 2. Past the flight's
+    clamp the rotor is left to run down first. Cut, 21 pole pairs coasting 13 rad/s under a 20 inch propeller
+    slipped 15 A's vector and tripped the board; at 27 rad/s no current the clamp allows caught it."""
+    under = float(abs(w) * rotor.pairs < bemf)
+    return max(least, under * 2.0 * rotor.pairs * rotor.j * w * w / (4.0 * rotor.kt))
 
 
 def thrust(w, along=0.0):

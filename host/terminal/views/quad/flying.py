@@ -145,7 +145,8 @@ def start_step(rotors, sky, flight, dt, craft=None):
         board = r['rig'].board
         drive, loop = board.drive, board.ctrl
         rm = r.get('rotor', pull.ROTOR)
-        if not r['cut']:
+        amps = pull.caught(r['w'], rm, qflight.START_A, drive.params()['drv_w_hi'])
+        if not r['cut'] or (r.get('spin_t') is None and amps > pull.I_MAX):
             qflight.turned(r, dt)
             watts += qflight.stated(r)
             drive.model.configure(b=rm.b, vdc=cells['volts'], load=rm.drag * r['w'] * abs(r['w']))
@@ -156,7 +157,7 @@ def start_step(rotors, sky, flight, dt, craft=None):
             loop.off()
             loop.drop()
             drive.model.configure(b=rm.b, load=0.0, vdc=cells['volts'])
-            drive.write(id_ref=pull.caught(r['w'], rm, qflight.START_A), iq_ref=0.0, theta=drive.state()['theta_hat'],
+            drive.write(id_ref=amps, iq_ref=0.0, theta=drive.state()['theta_hat'],
                         omega_target=idle, accel=idle / (0.75 * ramp_s))
             drive.hold()
             st = 0.0
