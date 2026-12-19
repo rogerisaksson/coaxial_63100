@@ -68,6 +68,12 @@ def _cam_basis(spec, cam_delta=None, preset_id=None):
                           float(spec['w']), float(spec['h']), _norm_delta(cam_delta, preset_id or _SPEC_TO_PRESET.get(id(spec))))
 
 
+def camera_basis(preset_id):
+    """Camera `preset_id` as laid, its active delta in: (pos, target, fwd, right, up, distance, tan of half the
+    field, aspect, w, h, centre shift x, y), true mm."""
+    return _cam_basis(CANONICAL_CAMERAS[preset_id], None, preset_id)
+
+
 def gpu_camera_for(preset_id, head_torso, mult=1.0, cam_delta=None):
     np, fm = fh.np_mod(), float(mult)
     _o, tc, fwd, right, up, dc, th, _a, w0, h0, dcx, dcy = _cam_basis(CANONICAL_CAMERAS[preset_id], cam_delta, preset_id)

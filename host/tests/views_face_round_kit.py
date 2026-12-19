@@ -108,3 +108,29 @@ def test_the_face_round_reads_what_it_is_shown(report):
     report.check("a frame's amber filled is read as its polygon, a corner where two straight sides meet, and its bolts go "
                  'with it: an outline moved is mapped by the move', len(found) == 6 and near < 1.5
                  and float(np.abs(a - np.eye(2)).max()) < 1e-6 and float(np.abs(b - (5.0, -3.0)).max()) < 1e-6, (len(found), near, b))
+    from tools.render import face_cast as fcs
+    cams = {'FRONT': fcs.camera('front'), 'PERSP': fcs.camera('threeQuarter')}
+
+    def laid(z):
+        q = np.array([[-30.0, 100.0, z], [30.0, 100.0, z], [30.0, 160.0, z], [-30.0, 160.0, z]])
+        return fcs.sampled(np.array([[q[0], q[1], q[2]], [q[0], q[2], q[3]]]), [0, 0], ['plate'], 40.0)
+    shown = laid(65.0)
+    x, y = shown['pts'][:, 0], shown['pts'][:, 1]
+    dark = (np.abs(x) > 26.0) | (np.abs(y - 130.0) > 26.0) | ((x + 12.0) ** 2 + (y - 118.0) ** 2 < 9.0) | ((x - 9.0) ** 2 + (y - 146.0) ** 2 < 9.0)
+    shots = {v: (c, fcs.shot(c, shown['pts'], np.where(dark[:, None], 20, 230).astype(np.uint8) * np.ones((1, 3), np.uint8))) for v, c in cams.items()}
+    depths = {}
+    for z in (60.0, 65.0, 68.0):
+        ours = laid(z)
+        depths[z] = fcs.sweep(ours, fcs.cast(ours, shots), cams, 'FRONT', 'PERSP')['plate']
+    report.check('a plate pictured 65 mm deep in front and in 3/4: laid 5 mm behind, on, and 3 mm before, the sweep of its lifted front '
+                 'pixels finds the pictures\' plate +5, 0 and -3 mm off, the two pictures there wholly alike',
+                 [depths[z]['dz_mm'] for z in (60.0, 65.0, 68.0)] == [5.0, 0.0, -3.0] and min(d['best'] for d in depths.values()) > 0.99
+                 and depths[65.0]['agree'] > 0.99 and max(depths[60.0]['agree'], depths[68.0]['agree']) < 0.8, depths)
+    ours = laid(65.0)
+    casts = fcs.cast(ours, shots)
+    back = fcs.shot(cams['PERSP'], ours['pts'], *fcs.paint(casts))
+    on = shots['PERSP'][1][..., 3] > 0
+    off = float((np.abs(back[..., :3].astype(int) - shots['PERSP'][1][..., :3]).max(2)[on] > 60).mean())
+    report.check('the plate painted with its two pictures shows the 3/4 picture again through the 3/4 camera (pixels off under 3 %), '
+                 'and the two pictures class no point of it differently',
+                 off < 0.03 and fcs.apart(casts, 'FRONT', 'PERSP') < 0.01, (off, fcs.apart(casts, 'FRONT', 'PERSP')))
