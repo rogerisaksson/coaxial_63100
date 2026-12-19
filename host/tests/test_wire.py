@@ -11,6 +11,8 @@ conformance suite runs over the same fake.
 import os
 import subprocess
 import sys
+import threading
+import time
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
@@ -19,8 +21,51 @@ from tools.cores import fakeboard
 from tools.cores.build import find_cc
 
 CONFORMANCE = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'test_conformance.py')
-#: 18 s measured on the laptop, the harness's settle sleeps.
+#: The suite's budget, s of the board's: today's 120 wall s at the PC's pace, which a run takes 17-24 of unloaded,
+#: the emulated MCU's too (Renode at the wall's pace while the image idles) - the same cap on a host at pace 1.
 CONFORMANCE_S = 120
+
+
+def conformance(port):
+    """test_conformance against `port` in a process of its own: (exit code, stdout, stderr less its beats).
+    Stopped once CONFORMANCE_S of the board's are gone: the wall's at the pace the suite's own bus reads off the
+    board's clock (`conformance_bus_kit.BEAT`, the monitor's on an emulated MCU, which serves one client), no more
+    than Transport.STALL_X times them, and 1 before the first frame; a process heard no more stopped at the pace
+    last heard. Waited on the wall's alone, 12.8 wall s a virtual s took a passing run 208 s."""
+    from conformance_bus_kit import BEAT
+    from coaxial.comm.transport import Transport
+
+    argv = [sys.executable, '-X', 'utf8', CONFORMANCE, '--port', port, '--beat']
+    pace, said = [1.0], []
+    with subprocess.Popen(argv, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
+                          encoding='utf-8', errors='replace') as proc:
+        stdout, stderr, out = proc.stdout, proc.stderr, []
+        if stdout is None or stderr is None:
+            raise RuntimeError('the suite\'s pipes never opened')
+        readers = [threading.Thread(target=lambda: out.append(stdout.read()), daemon=True)]
+
+        def heard():
+            for line in stderr:
+                if not line.startswith(BEAT):
+                    said.append(line)
+                    continue
+                board, wall = (float(x) for x in line[len(BEAT):].split())
+                if board > 0.0:
+                    pace[0] = min(max(1.0, wall / board), Transport.STALL_X)
+
+        readers.append(threading.Thread(target=heard, daemon=True))
+        for reader in readers:
+            reader.start()
+        start = time.monotonic()
+        while proc.poll() is None:
+            if time.monotonic() - start > CONFORMANCE_S * pace[0]:
+                proc.kill()
+                proc.wait()
+                raise subprocess.TimeoutExpired(argv, CONFORMANCE_S * pace[0])
+            time.sleep(0.25)
+        for reader in readers:
+            reader.join()
+    return proc.returncode, ''.join(out), ''.join(said)
 
 
 class Report:
@@ -326,13 +371,11 @@ def test_the_frames_core_answers(report, rig):
 def test_the_bench_conformance_holds(report, rig):
     """Every check the bench's conformance suite makes of a board, in a process of its own:
     one fake board a process."""
-    done = subprocess.run([sys.executable, '-X', 'utf8', CONFORMANCE, '--port', 'fakeboard://'],
-                          capture_output=True, text=True, encoding='utf-8',
-                          timeout=CONFORMANCE_S)
-    lines = done.stdout.strip().splitlines() or ['no output: ' + done.stderr.strip()[-200:]]
+    code, out, err = conformance('fakeboard://')
+    lines = out.strip().splitlines() or ['no output: ' + err.strip()[-200:]]
     failed = [line.strip() for line in lines if line.strip().startswith('FAIL')]
     report.check('the bench conformance suite holds over fakeboard://',
-                 done.returncode == 0, '; '.join([lines[-1]] + failed[:3]))
+                 code == 0, '; '.join([lines[-1]] + failed[:3]))
 
 
 def test_commissioning_span_and_flywheel(report, _rig):

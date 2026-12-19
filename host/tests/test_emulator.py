@@ -42,13 +42,11 @@ IMU = 'sysbus.spi2.imu'
 
 
 def test_the_bench_conformance_holds(report, emu):
-    done = subprocess.run([sys.executable, '-X', 'utf8', wire.CONFORMANCE, '--port', emu.url],
-                          capture_output=True, text=True, encoding='utf-8',
-                          timeout=wire.CONFORMANCE_S)
-    lines = done.stdout.strip().splitlines() or ['no output: ' + done.stderr.strip()[-200:]]
+    code, out, err = wire.conformance(emu.url)
+    lines = out.strip().splitlines() or ['no output: ' + err.strip()[-200:]]
     failed = [line.strip() for line in lines if line.strip().startswith('FAIL')]
     report.check('the bench conformance suite holds on the emulated MCU',
-                 done.returncode == 0, '; '.join([lines[-1]] + failed[:3]))
+                 code == 0, '; '.join([lines[-1]] + failed[:3]))
 
 
 def test_the_image_proves_itself(report, rig, emu):

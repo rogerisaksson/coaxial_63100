@@ -1,6 +1,5 @@
 """Channel map, RS485, calibration record and register-map checks for test_conformance."""
 import struct
-import time
 
 from conformance_bus_kit import (
     adc_channels, answered, coils_from, crc16, enter_modbus, leave_modbus,
@@ -254,7 +253,7 @@ def map_tests(run):
                   + settle_ms.to_bytes(4, 'big'))
 
     sampling(0, 0)
-    time.sleep(0.6)                      # let any borrow in flight finish
+    b.clock.sleep(0.6)                   # let any borrow in flight finish
 
     def read_bit(table):
         """One bit, retried."""
@@ -262,7 +261,7 @@ def map_tests(run):
             got = parse(b.request(pdu_read(table, 0x0000, 1)))
             if got and got[3]:
                 return coils_from(got[2], 1)[0]
-            time.sleep(0.2)
+            b.clock.sleep(0.2)
         return None
 
     def ntc_raw():
@@ -271,16 +270,16 @@ def map_tests(run):
             got = parse(b.request(pdu_read(0x04, 0x0004, 1)))
             if got and got[3]:
                 return regs_from(got[2])[0]
-            time.sleep(0.2)
+            b.clock.sleep(0.2)
         return None
 
     b.request(pdu_w_single_coil(0x0000, False))
-    time.sleep(0.2)
+    b.clock.sleep(0.2)
     off_codes = [ntc_raw() for _ in range(4)]
     off_coil = read_bit(0x01)
 
     b.request(pdu_w_single_coil(0x0000, True))
-    time.sleep(0.4)
+    b.clock.sleep(0.4)
     on_codes = [ntc_raw() for _ in range(4)]
     on_coil = read_bit(0x01)
 
@@ -371,11 +370,11 @@ def map_tests(run):
 
     print('\n-- broadcast is executed but never answered --')
     b.request(pdu_w_single_coil(0x0000, False))
-    time.sleep(0.2)
+    b.clock.sleep(0.2)
     f = bytes([0x00]) + pdu_w_single_coil(0x0000, True)
     f += struct.pack('<H', crc16(f))
     run.expect_silence('broadcast coil write -> silence', f)
-    time.sleep(0.3)
+    b.clock.sleep(0.3)
     p = parse(b.request(pdu_read(0x01, 0x0000, 1)))
     run.check('broadcast write took effect',
               answered(p) and coils_from(p[2], 1)[0] is True,

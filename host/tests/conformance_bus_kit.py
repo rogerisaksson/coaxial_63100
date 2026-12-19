@@ -1,5 +1,6 @@
 """Independent Modbus RTU bus transport, PDU builders and runner for test_conformance."""
 import struct
+import sys
 import time
 from typing import TypeGuard
 
@@ -12,6 +13,9 @@ REPLY_TIMEOUT = 0.30
 QUIET_S = 0.02
 #: A board whose time stood still this long, wall s, answers no more (`Bus.raw`): an emulator stalled.
 STALL_S = 5.0
+#: A beat's head on stderr after each frame (`Bus(beat=True)`): the board's seconds and the wall's since the bus
+#: opened, the pace the suite's runner caps the suite by (test_wire.conformance).
+BEAT = 'beat '
 
 
 def crc16(data: bytes) -> int:
@@ -35,7 +39,7 @@ class Bus:
 
     """The port, raw."""
 
-    def __init__(self, port=PORT, baud=BAUD):
+    def __init__(self, port=PORT, baud=BAUD, beat=False):
         from coaxial.comm import broker
 
         # This port's broker; a URL has none.
@@ -63,6 +67,8 @@ class Bus:
         #: emulated board on a runner slower than real time answered FC05 after the window and its reply was read
         #: as FC03's head ("01 85 03 02 91 01 83 02 c0 f1, crc BAD").
         self.clock = HostClock(getattr(self.s, 'virtual_seconds', None), getattr(self.s, 'time_scale_source', None))
+        self.beat = beat
+        self._opened = (self.clock.perf(), time.monotonic())
 
     def _port(self):
         if self.s is None:
@@ -75,7 +81,15 @@ class Bus:
     def raw(self, frame: bytes, expect_reply=True):
         """Send an exact frame. Returns the reply bytes, or b'' on silence: the reply's window and its end's quiet,
         and the gap before the frame, on the board's time (`clock`) and the wall's; a board whose time stands still
-        STALL_S of the wall's answers no more."""
+        STALL_S of the wall's answers no more; a beat after it (`BEAT`) where asked."""
+        reply = self._said(frame, expect_reply)
+        if self.beat:
+            print('%s%.3f %.3f' % (BEAT, self.clock.perf() - self._opened[0], time.monotonic() - self._opened[1]),
+                  file=sys.stderr, flush=True)
+        return reply
+
+    def _said(self, frame: bytes, expect_reply):
+        """The frame sent and its reply heard (`raw`)."""
         port = self._port()
         self.clock.sleep(T35)
         port.reset_input_buffer()
@@ -212,15 +226,16 @@ def s16(v):
 
 
 def enter_modbus(bus):
-    """The board boots into the ASCII console; 'm' hands USART3 to Modbus."""
+    """The board boots into the ASCII console; 'm' hands USART3 to Modbus, the console's answer
+    let in for 0.5 s of the board's (`Bus.clock`) and dropped."""
     bus.s.reset_input_buffer()
     bus.s.write(b'm')
     bus.s.flush()
-    time.sleep(0.5)
+    bus.clock.sleep(0.5)
     bus.s.reset_input_buffer()
 
 
 def leave_modbus(bus):
     """Holding register 0x0001 = 1 returns the line to the console."""
     bus.request(pdu_w_single_reg(0x0001, 0x0001))
-    time.sleep(0.3)
+    bus.clock.sleep(0.3)

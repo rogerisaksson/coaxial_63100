@@ -100,7 +100,8 @@ if __name__ == '__main__':
         # A tally either way: run_tests.py reads a suite without one as crashed.
         print(chr(10) + '1 passed, 0 failed')
         sys.exit(0)
-    bus = Bus(PORT)
+    # --beat: the board's time on stderr after each frame, for a runner pacing its cap (test_wire.conformance).
+    bus = Bus(PORT, beat='--beat' in sys.argv)
     run = Runner(bus)
     try:
         enter_modbus(bus)
