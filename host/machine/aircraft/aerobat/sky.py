@@ -38,6 +38,11 @@ class Sky(hsky.Sky):
         super().reset()
         self._rest_pose()
 
+    def turning(self, speeds):
+        """The propeller's speed as its board reads it now, and the static thrust that speed gives."""
+        super().turning(speeds)
+        self.lift = K_THRUST * self.speeds[0] * self.speeds[0]
+
     def step(self, command, dt, air=None, driven=False):
         """Step `dt` s under `command` `(w_prop, w_prop, throttle, elev, ail, rud)`: the aerobat's propeller's
         pitch fixed, its thrust its speed's through its inflow, its surfaces in its slipstream - the

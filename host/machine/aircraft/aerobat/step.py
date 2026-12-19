@@ -15,7 +15,7 @@ from machine.aircraft.aerobat.airframe import (A_DISC, ATT_KD, ATT_KP, GRAVITY, 
 from machine.aircraft.aerobat.step_obs import (FAST0, FAST_SPAN, cda_np, flare_step_np, flies_np,
                                                inflow_np, observe_np, path_pole_np, prop_drag_np, prop_speed_np,
                                                slipstream_np, spin_lift_eff_np, spin_margin_np, spin_share_np,
-                                               tail_air_share_np, tail_cushion_np, tail_floor_np, tail_kinematics_np,
+                                               gear_clear_np, nose_held_np, tail_air_share_np, tail_cushion_np, tail_floor_np, tail_kinematics_np,
                                                yawed_np)
 from machine.aircraft.helicopter.kit import SO3
 from machine.aircraft.so3_step import (climb_np, dot3, ease_np, held_flag_np, lean_np, mat_mul, norm3,
@@ -201,7 +201,7 @@ def step_arrays(mem, inp, out):
     vel_hat, push_hat, wind, spin_hat, turn_hat, wing_air, wingborne = observe_np(
         mem, turn, spin, vel, h, lift_in, sp0, pctrl, dt)
     d_tail, v_tail, d_wing = tail_kinematics_np(h, turn, vel, spin)
-    tail_air = tail_air_share_np(d_tail)
+    tail_air = tail_air_share_np(np.minimum(d_tail, gear_clear_np(h, turn)), v_tail, dt) * nose_held_np(spin)
     a_slow, a_rms, a_push = (
         np.minimum(1.0, dt / _GUST_SLOW_S), tail_air * np.minimum(1.0, dt / _GUST_RMS_S), np.minimum(1.0, dt / _PUSH_S))
     ws = mem[P.M_WSLOW:P.M_WSLOW + 3] + a_slow * (wind - mem[P.M_WSLOW:P.M_WSLOW + 3])

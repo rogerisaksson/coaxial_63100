@@ -8,7 +8,7 @@ from machine.aircraft.aerobat.airframe import (ATT_KD, ATT_KP, FLOOR_M, GRAVITY,
                                                RUNWAY_RAD, SETTLE_KD, WATERFALL_HZ, WATERFALL_RAD, WING,
                                                AB_CFG as _AB, aero_cda)
 from machine.aircraft.aerobat.alloc import se3_allocate
-from machine.aircraft.aerobat.observer import (flare_step, observe, spin_along, spin_lift_eff, spin_margin,
+from machine.aircraft.aerobat.observer import (flare_step, gear_clear, nose_held, observe, spin_along, spin_lift_eff, spin_margin,
                                                spin_share, tail_air_share, tail_cushion, tail_floor, tail_kinematics)
 from machine.aircraft.aerobat.step import AERO_TAG, step_arrays
 from machine.aircraft.aerobat.step_obs import blend_mppi
@@ -296,8 +296,8 @@ class Core:
         turn = [[float(x) for x in r] for r in state['turn']]
         spin, vel, at = ([float(x) for x in state[k]] for k in ('spin', 'vel', 'at'))
         observe(self, state, dt, turn, vel, spin)
-        d_tail, _v_tail, _d_wing = tail_kinematics(float(state['h']), turn, vel, spin)
-        tail_air = tail_air_share(d_tail)
+        d_tail, v_tail, _d_wing = tail_kinematics(float(state['h']), turn, vel, spin)
+        tail_air = tail_air_share(min(d_tail, gear_clear(float(state['h']), turn)), v_tail, dt) * nose_held(spin)
         a_slow, a_rms, a_push = min(1.0, dt / GUST_SLOW_S), tail_air * min(1.0, dt / GUST_RMS_S), min(1.0, dt / PUSH_S)
         ws, wd = self.wind_slow, self.wind
         self.wind_slow = [ws[a] + a_slow * (wd[a] - ws[a]) for a in (0, 1, 2)]

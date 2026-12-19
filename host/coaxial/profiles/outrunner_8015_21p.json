@@ -1,0 +1,36 @@
+{
+  "name": "outrunner 8015 21p - 150 KV, its makers' sheets rewound",
+  "note": "An 80 mm class disc outrunner, 36 slots and 42 poles: its makers' sheets' 100 KV winding (0.07 ohm a phase) at two thirds the turns, 150 KV - 0.0311 ohm, its flux its KV's; 22 uH a phase estimated, no sheet stating one; d-axis 0.8 of q as the other profiles have it. `tools/bench/commission.py` and `observer.autodetect` write a real motor over the record; a profile is how one is kept and put back.",
+  "slots": 36,
+  "drive": {
+    "motor_r": 0.0311,
+    "motor_ld": 1.776e-05,
+    "motor_lq": 2.22e-05,
+    "motor_lambda": 0.00175,
+    "motor_pole_pairs": 21,
+    "drv_i_max": 5.0,
+    "drv_i_trip": 20.0,
+    "drv_v_frac": 0.95,
+    "drv_sign": 1,
+    "drv_w_lo": 150.0,
+    "drv_w_hi": 300.0
+  },
+  "model": {
+    "r": 0.0311,
+    "ld": 1.776e-05,
+    "lq": 2.22e-05,
+    "lambda": 0.00175,
+    "pole_pairs": 21,
+    "sat": 0.3,
+    "i_sat": 5.0,
+    "j": 0.00012,
+    "b": 0.00095,
+    "load": 0.0,
+    "v_dt": 0.0,
+    "i_knee": 0.3,
+    "vdc": 24.0,
+    "noise": 0.0,
+    "theta0": 0.0,
+    "sub": 4.0
+  }
+}

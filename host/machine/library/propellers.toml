@@ -16,6 +16,11 @@ extends = "APC_16x14E"
 diameter_m = 0.4318
 pitch_m = 0.2032
 
+[electric_20x8]
+extends = "APC_16x14E"
+diameter_m = 0.5080
+pitch_m = 0.2032
+
 [rotor_550]
 diameter_m = 1.250
 chord_m = 0.0568

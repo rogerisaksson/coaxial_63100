@@ -44,6 +44,11 @@ class Sky(quad.Sky):
         out['controls'] = self.controls
         return out
 
+    def turning(self, speeds):
+        """The drives' speeds as their boards read them now, the state's from here: a law told the last
+        step's flew a pass on thrust 20 ms old - a rotor spooling 2 700 rad/s^2 read as 1.5 m/s of wind."""
+        self.speeds = tuple(float(w) for w in speeds)
+
     def _unpack_and_wind(self, command, dt, air, driven=False):
         """Unpack 6-element `command` into `controls` and rotor `speeds` (each drive stepped through its
         own inertia under the loads of the rotors it turns (`_turns`), via `pull.spin`, unless already

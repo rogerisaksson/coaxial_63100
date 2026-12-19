@@ -5,10 +5,11 @@ from machine import libm
 from machine.aircraft import se3mpc, so3_pack as P
 from machine.aircraft.aerobatics import ease
 from machine.aircraft.aerobat.airframe import (A_DISC, ATT_KD, ATT_KP, BLADE_PITCH, BODY_CDA, CD0, CD_INDUCED,
-                                               CL_ALPHA, DIVE_M_S, FLOOR_M, FOOT_M, FORM, GRAVITY, INERTIA,
+                                               CL_ALPHA, DIVE_M_S, FLOOR_M, FOOT_M, FORM, GEAR_MAIN_Z, GEAR_TAIL_Z, GRAVITY,
+                                               INERTIA,
                                                INFLOW_FLOOR, INFLOW_J0, K_DRAG, K_PITCH_Q, K_ROLL_Q, K_THRUST, K_YAW_Q,
                                                MASS_KG, MIN_AIR_M_S, PROP_BASE, PROP_LOAD, PROP_R, PROP_SURF,
-                                               PROPWASH_SHARE, RHO, ROTATE_M_S, RUNWAY_RAD, SKID_M, TAIL_PIN_M,
+                                               PROPWASH_SHARE, RHO, ROTATE_M_S, RUNWAY_RAD, SKID_M, SKID_X, STRUT_Z, TAIL_PIN_M,
                                                WAKE_FLOOR_M_S, WIND_REG, WING, WING_AREA, WO_PULL, WO_TURN, WO_WIND,
                                                AB_CFG)
 from machine.aircraft.helicopter.kit import SO3, Answer
@@ -28,6 +29,8 @@ REST_H_M = SKID_M + FOOT_M
 FIN_C, FIN_H = FORM['fin']
 STAB_C, STAB_H = FORM['stab']
 WING_C, WING_H = FORM['wing']
+#: The wheels' middles on the body, (|x|, y, z) m: the tail's pair and the main pair (`airframe.mjcf`).
+WHEELS = ((AB_CFG['tailwheel_x_share'] * SKID_X, STRUT_Z[0], GEAR_TAIL_Z), (SKID_X, STRUT_Z[1], GEAR_MAIN_Z))
 TAIL_FLOOR_M = TAIL_PIN_M - REST_H_M
 _LINED0, _LINED1 = AB_CFG['lined_m'][0], AB_CFG['lined_m'][1]
 _LINED_SPAN, _LINED_RAD_S, _LINED_M_S = _LINED1 - _LINED0, AB_CFG['lined_rad_s'], AB_CFG['lined_m_s']
@@ -48,9 +51,23 @@ def tail_kinematics_np(h, turn, vel, spin):
     return np.minimum(y_fin, y_stab), vel[1] + TAIL_PIN_M * (r0 * spin[2] - r2 * spin[0]), y_wing
 
 
-def tail_air_share_np(d_tail):
+def nose_held_np(spin):
+    """The share of a pass's wind the observer takes, matching `aerobat.observer.nose_held`."""
+    return 1.0 / (1.0 + (spin[0] * spin[0] + spin[2] * spin[2]) / (_AERO_OBS_P[1] * _AERO_OBS_P[1]))
+
+
+def gear_clear_np(h, turn):
+    """The lowest wheel's clearance over the asphalt, m, matching `aerobat.observer.gear_clear`."""
+    import numpy as np
+    r0, r1, r2 = turn[1][0], turn[1][1], turn[1][2]
+    low = [h + REST_H_M + y * r1 + z * r2 - x * np.abs(r0) - FOOT_M for x, y, z in WHEELS]
+    return np.minimum(low[0], low[1])
+
+
+def tail_air_share_np(d_tail, v_tail=0.0, dt=0.0):
     """Smooth `[0, 1]` tail-free-air factor matching `aerobat.observer.tail_air_share`."""
-    return ease_np((d_tail - AB_CFG['tail_guard_lo_m']) / AB_CFG['tail_guard_span_m'])
+    import numpy as np
+    return ease_np((d_tail - np.maximum(0.0, v_tail) * dt - AB_CFG['tail_guard_lo_m']) / AB_CFG['tail_guard_span_m'])
 
 
 def tail_cushion_np(d_tail, v_tail, d_wing, vy, r11, airborne, row_height, knife):
@@ -237,8 +254,10 @@ def observe_np(mem, turn, spin, vel, h, lift_in, sp0, pctrl, dt):
         mem[P.M_WIND:P.M_WIND + 3], push_a0, mem[P.M_SPIN:P.M_SPIN + 3], mem[P.M_TURN:P.M_TURN + 3],
         u0, fast0, alpha0, gamma0, up, spin, tau0, np.array(INERTIA, dtype=float), dt,
         0.0, span, wj0, _AERO_OBS_P, fin_k, _FIN_GAIN, _FIN_REG)
-    d_tail, _v_tail, _d_wing = tail_kinematics_np(h, turn, vel, spin)
-    tail_air = tail_air_share_np(d_tail)
+    d_tail, v_tail, _d_wing = tail_kinematics_np(h, turn, vel, spin)
+    tail_air, held = tail_air_share_np(np.minimum(d_tail, gear_clear_np(h, turn)), v_tail, dt), nose_held_np(spin)
+    wind_a = mem[P.M_WIND:P.M_WIND + 3] + held * (wind_a - mem[P.M_WIND:P.M_WIND + 3])
+    push_a = mem[P.M_PUSH:P.M_PUSH + 3] + held * (push_a - mem[P.M_PUSH:P.M_PUSH + 3])
     bleed = np.maximum(0.0, 1.0 - (1.0 - tail_air) * AB_CFG['tail_push_bleed'] * dt)
     vel_g = vel + tail_air * (vel_a - vel)
     spin_g = spin + tail_air * (spin_a - spin)

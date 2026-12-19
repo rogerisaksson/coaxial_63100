@@ -8,7 +8,7 @@ from machine.aircraft.aerobat import airframe as _aero_af
 from machine.aircraft.aerobat.airframe import (DIVE_M_S, FLOOR_M, GRAVITY, INERTIA, K_PITCH_Q, K_ROLL_Q, K_YAW_Q,
                                                MASS_KG, PROP_R, RHO, ROTATE_M_S, TAIL_PIN_M, WING, WO_PULL, WO_TURN,
                                                AB_CFG, aero_cda, aero_inflow, prop_drag, slipstream)
-from machine.aircraft.aerobat.step_obs import (C45, FIN_C, FIN_H, REST_H_M, RW_C, RW_S, STAB_C, STAB_H,
+from machine.aircraft.aerobat.step_obs import (C45, FIN_C, FIN_H, FOOT_M, REST_H_M, RW_C, RW_S, STAB_C, STAB_H, WHEELS,
                                                TAIL_FLOOR_M, WING_C, WING_H)
 from machine.aircraft.helicopter.kit import SO3, observe_wind_spin, observer_params
 from machine.aircraft.wingborne import WB, flare
@@ -33,9 +33,25 @@ def tail_kinematics(h, turn, vel, spin):
     return min(y_fin, y_stab), vel[1] + TAIL_PIN_M * (r0 * spin[2] - r2 * spin[0]), y_wing
 
 
-def tail_air_share(d_tail):
-    """Smooth `[0, 1]` tail-free-air factor: `0` when scraping asphalt, `1` clear of ground contact."""
-    return ease((d_tail - AB_CFG['tail_guard_lo_m']) / AB_CFG['tail_guard_span_m'])
+def gear_clear(h, turn):
+    """The lowest wheel's clearance over the asphalt, m: the tail's pair sits under the fin, and its touch in
+    the low harrier - a wheel's grip, no air's - was read as 2.7 m/s of crosswind."""
+    r0, r1, r2 = turn[1][0], turn[1][1], turn[1][2]
+    return min(h + REST_H_M + y * r1 + z * r2 - x * abs(r0) - FOOT_M for x, y, z in WHEELS)
+
+
+def tail_air_share(d_tail, v_tail=0.0, dt=0.0):
+    """Smooth `[0, 1]` tail-free-air factor: `0` when scraping asphalt, `1` clear of ground contact - over the
+    pass of `dt` s behind it, where a tail rising at `v_tail` m/s was: a tail kicked off the asphalt stood 2 cm
+    clear a pass on, and its kick, 3 g, was read as 2 m/s of wind."""
+    return ease((d_tail - max(0.0, v_tail) * dt - AB_CFG['tail_guard_lo_m']) / AB_CFG['tail_guard_span_m'])
+
+
+def nose_held(spin):
+    """The share of a pass's wind the observer takes, `[0, 1]`: all with the nose held, less the faster the nose
+    itself turns - `spin`'s part across it, rad/s - beside the wind observer's own bandwidth. Flared from its
+    harrier onto its propeller the aerobat's nose swung 5-10 rad/s and its wind was read 2-3 m/s off."""
+    return 1.0 / (1.0 + (spin[0] * spin[0] + spin[2] * spin[2]) / (_AER_OBS[1] * _AER_OBS[1]))
 
 
 def tail_cushion(d_tail, v_tail, d_wing, vy, r11, airborne, row_height, knife):
@@ -120,7 +136,11 @@ def observe(core, state, dt, turn=None, vel=None, spin=None):
     fin_k = (WING.arm * WING.fin * WING.q * along / INERTIA[2]) if along > _FIN_ALONG else 0.0
     observe_wind_spin(core, u, fast, alpha, gamma, up, spin, tau, INERTIA, dt, 0.0,
                        (t0[0], t1[0], t2[0]), WING.jacobian(u, turn), _AER_OBS, fin_k, _FIN_GAIN, _FIN_REG)
-    tail_air = tail_air_share(tail_kinematics(h, turn, vel, spin)[0])
+    d_tail, v_tail, _d_wing = tail_kinematics(h, turn, vel, spin)
+    tail_air, held = tail_air_share(min(d_tail, gear_clear(h, turn)), v_tail, dt), nose_held(spin)
+    for a in (0, 1, 2):
+        core.wind[a] = w_pre[a] + held * (core.wind[a] - w_pre[a])
+        core.push_hat[a] = p_pre[a] + held * (core.push_hat[a] - p_pre[a])
     if tail_air < 1.0:
         bleed = max(0.0, 1.0 - (1.0 - tail_air) * AB_CFG['tail_push_bleed'] * dt)
         for a in (0, 1, 2):

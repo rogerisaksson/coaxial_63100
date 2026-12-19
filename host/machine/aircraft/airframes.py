@@ -139,7 +139,7 @@ def body_and_cooling_blocks(crafts, mat, mot, inv, env, g, lib=None):
 
     def pod(kind, cfg, frame='mass_kg'):
         """A craft's body on its frame, or on its heavy one (`heavy_kg`): its radii of gyration kept."""
-        base_i = _craft_inertia(kind, cfg, mat, mot, lb)
+        base_i = _craft_inertia(kind, cfg, mat, lb['motors'][cfg['motor']] if 'motor' in cfg else mot, lb)
         scale = 1.0 if frame == 'mass_kg' else float(cfg[frame]) / float(cfg['mass_kg'])
         ix, iy, iz = (x if frame == 'mass_kg' else round(x * scale, 6) for x in base_i)
         return {**base_rb, 'mass': float(cfg[frame]), 'inertia_xx': ix, 'inertia_yy': iy, 'inertia_zz': iz,

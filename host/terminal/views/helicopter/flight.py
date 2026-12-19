@@ -169,6 +169,7 @@ def flown(rotors, sky, core, law, row, flight, dt, craft=helicopter):
                       min(top, r['ask'] + min(pull.slew(clamp, r['w_hat'], rm),
                                               pull.reach(r['w_hat'], volts, hold, rm)) * TICK_S))
                   for r, rm, top, hold in zip(rotors, drive_rotors, tops, holds)]
+        sky.turning(rotors[d]['w'] for d in sky._turns)
         out = core.step(law, row, sky.state(False), TICK_S, flight['pull'], [limits[d] for d in sky._turns], along)
         for rotor, speed in zip(rotors, out.speeds):
             throttled(rotor, speed)

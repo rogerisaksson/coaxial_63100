@@ -102,8 +102,8 @@ CEILING = {
     'machine/library/materials.toml': 118,
     # 82: the three bought units' motors (G8115, G8108, G4310), six figures each off their maker's table, and
     # the two's rotor's share of their mass, which their maker's stated inertia gives
-    'machine/library/motors.toml': 90,
-    'machine/library/propellers.toml': 15,
+    'machine/library/motors.toml': 98,
+    'machine/library/propellers.toml': 18,
     # 55: five bought model servos (HBL880, BLS272SV, BLS276SV, BLS177SV, BLS173SV), eleven figures each off
     # their makers' sheets - two bus voltages, a 60-degree time and a stall torque at each, neutral, frame, dead
     # band, mass and travel
