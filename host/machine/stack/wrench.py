@@ -252,8 +252,8 @@ def _residual(R0, rhs, first, grouped):
 def step(b, s, ask, solve=None):
     """{tau, qacc, bears, cop, over, slack, held, scale, soles_free, soles, rows_free}: `ask` as `wbc.step`
     takes it; `strides` how far the robot strides (0 none), its balance then its landings',
-    not its rows'; `hands` {side: the point the side's fist is pulled to, world m}, the robot's left 0 and the
-    robot's right 1, a hand's three rows laid only where named; `scale` what its drives carry of it; each sole's six
+    not its rows'; `hands` {side: (the point the side's fist is pulled to, the point's velocity, the point's
+    acceleration), world m, m/s, m/s^2}, the robot's left 0 and right 1, a hand's three rows laid only where named; `scale` what its drives carry of it; each sole's six
     unknowns in the first answer, the floor unbounded, and in the last; each GROUPS' residual. `solve` the
     answer's (`within`; the board's rounds `clipped.solve`)."""
     solve = solve or within
@@ -329,11 +329,11 @@ def step(b, s, ask, solve=None):
     part[:12], part[NU:] = (inv_mgr, inv_mgr, inv_mgr, inv_mg, inv_mg, inv_mg) * 2, inv_mg
     spare = W_PART * np.concatenate([each, np.zeros(NU - 12), np.ones(k3)]) * part + W_AIR * np.concatenate([1.0 - each, np.zeros(nu - 12)])
     lay(np.diag(spare), np.zeros(nu), 1.0, group=9)
-    for side, point in sorted(ask.get('hands', {}).items()):
+    for side, (point, speed, acc) in sorted(ask.get('hands', {}).items()):
         f = s['hands'][side]
         left = -f['dJv'] - f['J'] @ full0
-        lay(f['J'] @ full, HAND_KD[0] * (np.asarray(point, float) - f['p']) - HAND_KD[1] * f['v'] + left, W_HAND, left,
-            group=10)
+        pull = HAND_KD[0] * (np.asarray(point, float) - f['p']) + HAND_KD[1] * (np.asarray(speed, float) - f['v'])
+        lay(f['J'] @ full, pull + np.asarray(acc, float) + left, W_HAND, left, group=10)
     R0, up = np.vstack(rows), sumf[1] / mass
     H0 = R0.T @ R0 + 1e-12 * (_EYE_NU, np.eye(nu))[bool(k3)]
     frames, moment = [f['R'] for f in feet], (MOMENT, np.concatenate([MOMENT, np.zeros(k3)]))[bool(k3)]

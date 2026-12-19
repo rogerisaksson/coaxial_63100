@@ -327,8 +327,10 @@ def test_the_robots_law_in_c_is_its_python_s(report, c, b, rows):
         wrap_law_hooks(g, check)
 
     def solved(k, fn, v, b, s, ask):
-        # every tenth upright step asked again, the robot's right fist and then both pulled 0.1 m off along each axis
-        for hands in ((), ({1: s['hands'][1]['p'] + 0.1}, {0: s['hands'][0]['p'] - 0.1, 1: s['hands'][1]['p'] + 0.1}))[
+        # every tenth upright step asked again, the robot's right fist and then both pulled 0.1 m off along each axis,
+        # the left's point still and the right's moving 0.3 m/s and speeding up 2 m/s^2 along each
+        moving, still = (s['hands'][1]['p'] + 0.1, np.full(3, 0.3), np.full(3, 2.0)), np.zeros(3)
+        for hands in ((), ({1: moving}, {0: (s['hands'][0]['p'] - 0.1, still, still), 1: moving}))[
                 fn is not chained and tally.get('whole-body step', (0,))[0] % 10 == 0]:
             reach, fields = dict(ask, hands=hands), ('tau', 'qacc', 'bears', 'borne', 'scale', 'rows_free')
             check('whole-body step reaching', [np.asarray(kept[1](k, fn, v, b, s, reach)[f], float) for f in fields],

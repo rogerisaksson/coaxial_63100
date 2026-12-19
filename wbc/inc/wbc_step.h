@@ -135,6 +135,8 @@ typedef struct
   int           nhands;    /**< the hands pulled to points (machine.stack.wrench's ask['hands']), by side */
   int           hside[2];  /**< each one's side, the robot's left 0 */
   double        hat[2][3]; /**< each one's point, world m */
+  double        hspeed[2][3]; /**< each one's point's velocity, world m/s */
+  double        hacc[2][3];   /**< each one's point's acceleration, world m/s^2 */
   double        com_acc[3];
   double        turn[2][4];
   double        kdot[3];

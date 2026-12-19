@@ -41,7 +41,7 @@ def _step_typed():
     fields += [(name, p * 2) for name in 'R quat J6 dJv sole tquat Jr dJr tw hJ hdJv hp hv'.split()]
     fields += [('nc', i)] + [(name, p * c) for name in 'cJ cp cdJv cf'.split()] + [('cpatch', i * c)]
     fields += [('stance', i * 2), ('nturns', i), ('kdot_given', i), ('swing', i * 2), ('fold', i * 2), ('wep', i), ('let_go', i * 2),
-               ('nhands', i), ('hside', i * 2), ('hat', (f * 3) * 2),
+               ('nhands', i), ('hside', i * 2), ('hat', (f * 3) * 2), ('hspeed', (f * 3) * 2), ('hacc', (f * 3) * 2),
                ('com_acc', f * 3), ('turn', (f * 4) * 2), ('kdot', f * 3), ('settle', (f * 6) * 2), ('edge', f * 2),
                ('strides', f), ('borne', f), ('hold', f), ('sat', f), ('mus', f * 2), ('rests', f * 2), ('slide', f * 3), ('fz_cap', f),
                ('slid_cap', f), ('hand_cap', f), ('residual', f), ('let_cap', f * 2), ('let_hold', f * 2), ('freed', f * 2), ('open_kp', f), ('open_kd', f), ('swing_at', (f * 3) * 2),
@@ -193,9 +193,9 @@ FIELDS = ('n nd nc M cJ cp cdJv cf cpatch cbody cgive stance let_go com_acc ntur
           'rests slide fz_cap slid_cap hand_cap let_cap let_hold open_kp open_kd freed strides borne hold sat chain_vx '
           'chain_free swing swing_at swing_speed swing_acc swing_quat fold fold_knee fold_rate fold_acc knee_rate wep '
           'posture derate clamp wep_nm mass lo hi tau qacc bears cop cop_n cop_none over forces load scale '
-          'residual hang hang_rate cn rows_free soles_free soles lean nhands hside hat').split()
+          'residual hang hang_rate cn rows_free soles_free soles lean nhands hside hat hspeed hacc').split()
 #: The step's fields read and written through numpy views of the struct's own memory.
-VIEWED = ('stance', 'let_go', 'com_acc', 'turn', 'hat', 'kdot', 'settle', 'edge', 'mus', 'rests', 'slide', 'let_cap', 'let_hold', 'freed', 'hang', 'swing', 'fold', 'swing_at', 'swing_speed',
+VIEWED = ('stance', 'let_go', 'com_acc', 'turn', 'hat', 'hspeed', 'hacc', 'kdot', 'settle', 'edge', 'mus', 'rests', 'slide', 'let_cap', 'let_hold', 'freed', 'hang', 'swing', 'fold', 'swing_at', 'swing_speed',
           'swing_acc', 'swing_quat', 'fold_knee', 'fold_rate', 'fold_acc', 'knee_rate', 'tau', 'qacc',
           'bears', 'cop',
           'forces',
@@ -246,8 +246,8 @@ def _stepped(k, step, v, b, s, ask):
         raise ValueError('wbc_step.c pulls a sensed hand, the robot\'s left 0 or right 1: %s asked'
                          % [side for side, _point in hands])
     k.nhands = len(hands)
-    for t, (side, point) in enumerate(hands):
-        k.hside[t], v['hat'][t] = int(side), point
+    for t, (side, (point, speed, acc)) in enumerate(hands):
+        k.hside[t], v['hat'][t], v['hspeed'][t], v['hacc'][t] = int(side), point, speed, acc
     contacts = s.get('contacts', ())
     if len(contacts) > len(k.cJ):
         raise ValueError('wbc_step.c lays %d contacts at most, %d bear it' % (len(k.cJ), len(contacts)))

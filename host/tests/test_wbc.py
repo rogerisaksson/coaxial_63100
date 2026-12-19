@@ -20,6 +20,11 @@ PROBLEMS, KKT = 200, 1e-8
 #: (`wrench._reaching`): the arm near straight, the fist's leverage toward the shoulder 0.046 m a rad/s^2 under
 #: W_HAND, the posture's damping took the rest. NEAR_M twice that.
 REACH_M, RISE_M, NEAR_M, REACH_S, TILT_DEG, EVERY = 0.15, 0.04, 0.027, 1.5, 2.0, 10
+#: The robot's walk (`tools.sim.pace.WALK`) WALK_S s with the right fist asked REACH_M ahead and RISE_M up of where
+#: the fist rests, the point held in the pelvis's frame and asked with the point's velocity: from SETTLED_S on the fist
+#: kept 19.8 mm off on average, the walk 0.641 m/s as without the hand; asked the point alone, still, the fist trailed
+#: 158 mm, HAND_KD[1] / HAND_KD[0] of the walk's speed, the walk 0.635 m/s. CARRIED_M twice the 19.8.
+WALK_S, SETTLED_S, CARRIED_M = 8.0, 4.0, 0.040
 
 
 def test_the_solver_meets_its_optimality(report):
@@ -104,6 +109,7 @@ def test_a_fist_said_to_a_point_gets_there(report):
     from tools.sim import wbc as sim
     kept = ('stood', 'failed', 'tilt', 'drift_mm', 'creep_mm_s', 'guarded', 'top', 'slack', 't', 'wep_s', 'down')
     fields, tally, laid_c = ('tau', 'qacc', 'bears', 'borne', 'scale', 'rows_free'), [0, 0, 0], {}
+    still = np.zeros(3)
 
     def law(ahead):
         """(the stand's law, the right fist asked `ahead` m along the robot's way - None no key, 0 an empty dict -;
@@ -116,7 +122,8 @@ def test_a_fist_said_to_a_point_gets_there(report):
                 laid['at'] = (s['hands'][1]['p'] + (ahead or 0.0) * body.d.xmat[body.pelvis].reshape(3, 3)[:, 2]
                               + float(bool(ahead)) * RISE_M * np.array([0.0, 1.0, 0.0]))
             seen.append((now, np.concatenate([s['com'], s['q']]), float(np.linalg.norm(s['hands'][1]['p'] - laid['at']))))
-            ask = dict(sim.law(s, st, laid['mid']), **({} if ahead is None else {'hands': {1: laid['at']} if ahead else {}}))
+            hands = {1: (laid['at'], still, still)} if ahead else {}
+            ask = dict(sim.law(s, st, laid['mid']), **({} if ahead is None else {'hands': hands}))
             if ahead and laid_c and len(seen) % EVERY == 0:
                 if 'solve' not in laid_c:
                     laid_c['solve'] = laid_c['lay'](body)
@@ -159,6 +166,43 @@ def test_a_fist_said_to_a_point_gets_there(report):
                  '%d not bit for bit, %d past 1e-9' % (tally[1], tally[2]))
 
 
+def test_a_fist_carried_with_the_walk_keeps_the_point(report):
+    """`ask['hands']` with the point's velocity on the robot's walk (`machine.process.worker`, each upright step asked
+    again): the right fist asked to a point carried with the pelvis is within CARRIED_M of the point on average from
+    SETTLED_S on, the robot walking WALK_S s unfallen."""
+    import numpy as np
+    from machine.process import worker
+    from tools.cores import step
+    from tools.sim import pace
+    kept, chained, laid, off = step._stepped, step._step_typed()[1][1], {'t': 0.0}, []
+
+    def solved(k, fn, v, b, s, ask):
+        m, d, mj, n = b.m, b.d, b.mj, b.n
+        R, pelvis = d.xmat[b.pelvis].reshape(3, 3).copy(), d.xpos[b.pelvis].copy()
+        laid.setdefault('at', R.T @ (s['hands'][1]['p'] + REACH_M * R[:, 2] + (0.0, RISE_M, 0.0) - pelvis))
+        point, jp = pelvis + R @ laid['at'], np.zeros((3, m.nv))
+        mj.mj_jac(m, d, jp, None, point, b.pelvis)
+        off.append((laid['t'], float(np.linalg.norm(s['hands'][1]['p'] - point))))
+        hands = ({}, {'hands': {1: (point, jp[:, :n] @ s['v'], np.zeros(3))}})[fn is not chained]
+        return kept(k, fn, v, b, s, dict(ask, **hands))
+    step._stepped = solved
+    try:
+        s = worker.session()
+        worker.apply(s, {'twist': pace.WALK})
+        start = s['g']['world'].data.qpos[[0, 2]].copy()
+        while s['g']['t'] < WALK_S and s['fallen_at'] is None:
+            laid['t'] = s['g']['t']
+            worker.stepped(s)
+    finally:
+        step._stepped = kept
+    speed = float(np.linalg.norm(s['g']['world'].data.qpos[[0, 2]] - start)) / s['g']['t']
+    mean = float(np.mean([e for t, e in off if t >= SETTLED_S]))
+    report.check('the robot\'s right fist asked %.2f m ahead and %.2f up, carried with the pelvis and asked the '
+                 'point\'s velocity, keeps %.1f mm off on average from %.0f s on, the robot walking %.3f m/s for %.1f s'
+                 % (REACH_M, RISE_M, 1e3 * mean, SETTLED_S, speed, s['g']['t']),
+                 s['fallen_at'] is None and mean < CARRIED_M, 'fell at %s' % s['fallen_at'])
+
+
 def test_sole_friction_is_heading_invariant(report):
     """Under saturated sole friction (`mu = 0.15`), `wrench.step` (`within`, `taken`), `clipped.step` and
     `wbc._held` produce identical joint torques and cone rows across arbitrary world yaw headings."""
@@ -197,7 +241,8 @@ def test_sole_friction_is_heading_invariant(report):
 
 ROSTER = (test_the_solver_meets_its_optimality, test_a_level_keeps_what_those_above_it_won,
           test_the_robot_stands_still_on_the_stack, test_nudged_aside_the_robot_holds,
-          test_a_fist_said_to_a_point_gets_there, test_sole_friction_is_heading_invariant)
+          test_a_fist_said_to_a_point_gets_there, test_a_fist_carried_with_the_walk_keeps_the_point,
+          test_sole_friction_is_heading_invariant)
 
 
 def main(argv=None):

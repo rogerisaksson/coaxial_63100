@@ -53,7 +53,9 @@ static int lay_hands(const wbc_step_t *p, int n, int nu, const double *full, con
     for (int i = 0; i < 3; i++)
     {
       left[i] = (-p->hdJv[side][i]) - left[i];
-      c[i] = ((p->hand_kd[0] * (p->hat[t][i] - p->hp[side][i])) - (p->hand_kd[1] * p->hv[side][i])) + left[i];
+      c[i] = (((p->hand_kd[0] * (p->hat[t][i] - p->hp[side][i])) + (p->hand_kd[1] * (p->hspeed[t][i] - p->hv[side][i])))
+              + p->hacc[t][i])
+             + left[i];
     }
     out = lay(R0, rhs, rhs0, out, nu, VIEW(row, nu, 1), 3, c, p->w_hand, left);
   }

@@ -131,13 +131,16 @@ bool quick_step_sides(step_t *t, PyObject *ask)
   return ok;
 }
 
-/* The ask's hands ({side: the fist's point, world m}) by side, as `_stepped` sorts them: false where one is not as laid. */
+/* The ask's hands ({side: (the fist's point, the point's velocity, the point's acceleration), world}) by side, as
+ * `_stepped` sorts them: false where one is not as laid. */
 bool quick_step_handed(step_t *t, PyObject *ask)
 {
   bool      bad = false;
   int       nh = 0;
   int      *hside = quick_step_fi(t, F_HSIDE);
   double   *hat = quick_step_fd(t, F_HAT);
+  double   *hspeed = quick_step_fd(t, F_HSPEED);
+  double   *hacc = quick_step_fd(t, F_HACC);
   PyObject *hands = quick_step_got(ask, K_HANDS, &bad);
   bool      ok = !bad && ((hands == NULL) || (PyDict_Check(hands) != 0));
 
@@ -151,7 +154,9 @@ bool quick_step_handed(step_t *t, PyObject *ask)
     if (ok && (at != NULL))
     {
       hside[nh] = (int)side;
-      ok = quick_step_fill(at, &hat[3 * nh], 3, 0);
+      ok = PyTuple_Check(at) && (PyTuple_GET_SIZE(at) == 3) && quick_step_fill(PyTuple_GET_ITEM(at, 0), &hat[3 * nh], 3, 0)
+           && quick_step_fill(PyTuple_GET_ITEM(at, 1), &hspeed[3 * nh], 3, 0)
+           && quick_step_fill(PyTuple_GET_ITEM(at, 2), &hacc[3 * nh], 3, 0);
       nh += 1;
     }
   }
