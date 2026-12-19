@@ -221,6 +221,12 @@ rotor's pages and their demos. The board's findings: [FINDINGS](../FINDINGS.md).
   travel: 20.80 for 21 (the rotor pulling in from the rest angle), past the 0.25
   limit on a busy CI runner (red 834519a). Now the command's and the shaft's
   travels, sampled together, after the first quarter: 21.00 with six cores busy.
+- Not together: the host unwrapped theta_cmd from its reads, and a gap past
+  pi / 40 rad/s (78.5 ms) dropped a turn: 13.33 for 14, not measured (gate
+  50529587158), 20.00 for 21 and measured. The ends' two reads 60 ms apart:
+  14.26, 21.39. Now the board's counted turns and two held ends: 14.000 and
+  21.002 under stalls to 1.5 s. After autodetect's electrical steps the rotor
+  rests 1.5-5.5 counts off the hold (0.002 pairs), not within one.
 - Fitment by ring test, stand-in: a 2 A hold stepped 20 deg electrical onto a
   phase's axis rings at 21.2 Hz (hip, J 3.2e-5) to 30.9 Hz (head, 1.2e-5), a
   limb's neighbours 6.7 % apart or more, a board's reads within 0.5 %; J

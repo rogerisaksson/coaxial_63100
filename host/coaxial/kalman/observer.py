@@ -8,17 +8,56 @@ from coaxial.errors import RigError
 from motor.pmsm import Parameters
 
 #: How far the rotor is walked to count pole pairs, in electrical turns.
-#: Enough that one shaft reading's error is small against the travel: the
-#: A1335 resolves to about a tenth of a degree, and fourteen pole pairs
-#: put fourteen electrical turns in one of the shaft's.
+#: Both ends are read on a held command, so a read's timing skews neither;
+#: a rotor resting d electrical radians off the hold at an end moves the
+#: count by p d / (2 pi TURNS), and HOLD's capture keeps d under pi/2 an
+#: end: p under TURNS rounds true, 21 pole pairs err 0.19 at the worst end.
 TURNS = 28.0
 #: How fast it is walked, electrical radians a second. Slow enough that
 #: the rotor follows the commanded angle rather than lagging it - HOLD is
 #: a stepper and a stepper that is asked for more than it has slips.
 WALK_RAD_S = 40.0
-#: The share of the walk the rotor gets to pull in to the command before
-#: the travels are counted.
+#: The share of the walk's time the rotor gets to come to rest on the
+#: held command, before the walk and again after it.
 PULL_IN = 0.25
+#: drive.h's `turns` is a uint32: its count runs modulo 2^32.
+TURN_COUNT = 1 << 32
+
+
+def _standing(drive):
+    """The drive's state with the command standing in its own frame, or a raise."""
+    got = drive.state()
+    if got.get('turns') is None:
+        raise RigError(
+            'the board counts no turns (protocol MINOR 24 and on), so the '
+            'command\'s travel would rest on the host\'s reads keeping up '
+            'with its wraps - update the firmware')
+    if got['omega_cmd'] != 0.0 or got['theta_hat'] != got['theta_cmd']:
+        raise RigError(
+            'the hold did not stand: omega_cmd %.3g rad/s, theta_hat %.4f '
+            'against theta_cmd %.4f - the walk needs HOLD under the '
+            'back-EMF\'s speed, where the angle is the command'
+            % (got['omega_cmd'], got['theta_hat'], got['theta_cmd']))
+    return got
+
+
+def _travel(first, now):
+    """The command frame's radians from `first` to `now`, two drive states:
+    theta_hat run on through the wraps the board counted between them."""
+    count = (now['turns'] - first['turns']) % TURN_COUNT
+    if count >= TURN_COUNT // 2:
+        count -= TURN_COUNT
+    return now['theta_hat'] - first['theta_hat'] + 2.0 * math.pi * count
+
+
+def _turned(step, gap, moved, walked):
+    """`step`, a wrapped difference of two shaft reads, on its turn: the one
+    nearest what the command's `gap` predicts at the ratio `moved` over
+    `walked` so far once the walk is no shorter than the gap (the ratio's
+    error over the gap is then under the rotor's lag behind the hold, a
+    quarter turn of the field), else the one nearest no travel."""
+    predicted = gap * moved / walked if walked and abs(walked) >= abs(gap) else 0.0
+    return step + 2.0 * math.pi * round((predicted - step) / (2.0 * math.pi))
 
 
 class Identified(Parameters):
@@ -53,14 +92,15 @@ class Observer(Subsystem):
                 'the shaft sensor is not reporting an angle, so there is '
                 'nothing to count pole pairs against - the A1335 needs its '
                 'magnet in front of it and AFE_ON up before it reads')
-        travel = turns * 2.0 * math.pi
+        seconds = turns * 2.0 * math.pi / omega
         drive.write(id_ref=amps if amps is not None
                     else drive.params()['drv_i_max'] * 0.5,
-                    iq_ref=0.0, theta=0.0, omega_target=omega,
+                    iq_ref=0.0, theta=0.0, omega_target=0.0,
                     accel=omega * 4.0)
         try:
             drive.hold()
-            walked, commanded = self._walk(angle, drive, travel / omega)
+            walked, commanded = self._walk(angle, drive, omega, seconds,
+                                           PULL_IN * seconds)
         finally:
             drive.write(omega_target=0.0)
             drive.off()
@@ -78,24 +118,33 @@ class Observer(Subsystem):
                 'measured': abs(exact - pairs) < 0.25}
 
     @staticmethod
-    def _walk(angle, drive, seconds):
-        """(shaft, command) radians travelled, sampled together and unwrapped:
-        their ratio is the pole count whatever the loop's timing."""
-        def step(was, now):
-            return (now - was + math.pi) % (2.0 * math.pi) - math.pi
+    def _walk(angle, drive, omega, seconds, settle):
+        """(shaft, command) radians travelled between two held ends.
 
-        shaft, cmd = math.radians(angle.state()['degrees']), drive.state()['theta_cmd']
-        moved = walked = 0.0
-        start = time.monotonic()
-        counting = start + PULL_IN * seconds     # the rotor pulls in first
-        while time.monotonic() < start + seconds:
-            now_s = math.radians(angle.state()['degrees'])
-            now_c = drive.state()['theta_cmd']
-            if time.monotonic() >= counting:
-                moved += step(shaft, now_s)
-                walked += step(cmd, now_c)
-            shaft, cmd = now_s, now_c
-        return abs(moved), abs(walked)
+        Each end is read with the command standing and the rotor at rest on
+        it, so the two reads' timing skews neither. The command runs on the
+        turns the board counts every step, which no read gap can drop; each
+        shaft step is the turn nearest what the command's travel over the
+        same gap predicts at the ratio walked so far."""
+        def shaft():
+            return math.radians(angle.state()['degrees'])
+
+        time.sleep(settle)                       # the rotor pulls in to the hold
+        first = _standing(drive)
+        was_s, was_c = shaft(), 0.0
+        moved = 0.0
+        drive.write(omega_target=omega)
+        stop = time.monotonic() + seconds
+        while time.monotonic() < stop:
+            now_c = _travel(first, drive.state())
+            now_s = shaft()
+            moved += _turned(now_s - was_s, now_c - was_c, moved, was_c)
+            was_s, was_c = now_s, now_c
+        drive.write(omega_target=0.0)
+        time.sleep(settle)                       # the command stops, the rotor rests
+        last = _travel(first, _standing(drive))
+        moved += _turned(shaft() - was_s, last - was_c, moved, was_c)
+        return abs(moved), abs(last)
 
     def autodetect(self, arm=None, slots=None, name='autodetected',
                    log=None, electrical=True):
