@@ -14,6 +14,7 @@ from machine.aircraft.helicopter.kit import (SO3, Answer, course_rate, dive_vert
                                              so3_error, so3_torques, step_hold, stunt_step, turn_heading)
 from machine.aircraft.helicopter.observer import observe
 from machine.aircraft.helicopter.step import HELI_TAG, step_arrays
+from machine.aircraft.so3_step import course_bound
 from tools.cores import bodied
 
 
@@ -80,8 +81,10 @@ class Core:
         d_c, d_s = c_al * c0 + s_al * s0, s_al * c0 - c_al * s0
         lsp0, lsp1 = law['speed']
         law['speed'] = (lsp0 * d_c + lsp1 * d_s, -lsp0 * d_s + lsp1 * d_c)
-        law['heading'] = turn_heading((c_al, s_al), course_rate((c0, s0), row), dt)
         reach = max(aerokin.LEAST * GRAVITY, pull_max)
+        beside = math.sqrt(max(reach * reach - GRAVITY * GRAVITY, 0.0))
+        law['heading'] = turn_heading((c_al, s_al), course_bound(
+            course_rate((c0, s0), row), row, state['vel'], min(row['lean'], beside)), dt)
         self.up_pull, law['doing'] = aerokin.climb(
             row, state['h'], state['v'], reach - GRAVITY,
             (aerokin.spooled(self.out.speeds[0], math.sqrt(reach * MASS_KG / K_THRUST), IDLE_RAD_S, ROTOR)[0], 0.0), dt)
@@ -89,7 +92,7 @@ class Core:
         inv_p = 1.0 if SO3['nose_tictoc'] < nose_p <= SO3['nose_inv'] else 0.0
         clear = GRAVITY * clear_tan(float(state['h']), float(state['v']), inv_p)
         along = aerokin.lean(law, row, state['at'], state['vel'], dt,
-                             min(row['lean'], math.sqrt(max(reach * reach - GRAVITY * GRAVITY, 0.0)), clear))
+                             min(row['lean'], beside, clear))
         law['heading'] = (c0, s0)
         return plan_hold(self, along, dt)
 
@@ -100,7 +103,9 @@ class Core:
         air_acc = (self.push_hat[0] - drag * u[0], self.push_hat[1] - drag * u[1], self.push_hat[2] - drag * u[2])
         along = self.plan(law, row, state, dt, pull_max) if along is None else step_hold(self, along, dt)
         r_al = aerokin.free_align_rate(law['heading'], row, state['vel'], dt)
-        rate = course_rate(law['heading'], row)
+        reach = max(aerokin.LEAST * GRAVITY, pull_max)
+        rate = course_bound(course_rate(law['heading'], row), row, state['vel'],
+                            min(row['lean'], math.sqrt(max(reach * reach - GRAVITY * GRAVITY, 0.0))))
         law['heading'] = c, s = turn_heading(law['heading'], rate + r_al, dt)
         yaw = math.atan2(s, c)
         if row['height'] < 0.0:

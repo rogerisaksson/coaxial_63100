@@ -14,7 +14,7 @@ from machine.aircraft.helicopter.airframe import (ATT_KD, ATT_KP, BODY_CDA, DISC
                                                   CLEAR_MARGIN_M, DISC_TIP_M, FIN_INV_M, FIN_REACH_M, FIN_UP_M,
                                                   PITCH_PER_RAD, TIP_R)
 from machine.aircraft.helicopter.kit import SO3
-from machine.aircraft.so3_step import (climb_np, course_rate, dive_vertical_np, dot3, flip_sense_np,
+from machine.aircraft.so3_step import (climb_np, course_bound_np, course_rate, dive_vertical_np, dot3, flip_sense_np,
                                        free_align_rate_np, gov_speed_np, ground_np, held_flag_np, lean_np, mat_mul,
                                        norm3, observe_wind_spin_np, rot_x, sensed_error, smooth_target_np, so3_error,
                                        so3_torques_np, spooled_np, step_hold_np, stunt_step_np, turn_heading)
@@ -105,13 +105,15 @@ def step_arrays(mem, inp, out):
     d_c, d_s = c_al * c0 + s_al * s0, s_al * c0 - c_al * s0
     sp_rot = np.stack([mem[P.M_SPEED] * d_c + mem[P.M_SPEED + 1] * d_s,
                        -mem[P.M_SPEED] * d_s + mem[P.M_SPEED + 1] * d_c])
-    rate = course_rate(c0, s0, inp[P.I_HEIGHT], inp[P.I_TURN], inp[P.I_SLIDE], inp[P.I_NOSE])
+    beside = np.sqrt(np.maximum(reach * reach - GRAVITY * GRAVITY, 0.0))
+    rate = course_bound_np(course_rate(c0, s0, inp[P.I_HEIGHT], inp[P.I_TURN], inp[P.I_SLIDE], inp[P.I_NOSE]),
+                           inp[P.I_HOME], inp[P.I_SPEED], inp[P.I_SLIDE], inp[P.I_ROLL], inp[P.I_FLIP], vel,
+                           np.minimum(inp[P.I_LEAN], beside))
     cp, sp_h = turn_heading(c_al, s_al, rate, dt)
     c, s = turn_heading(c0, s0, rate + r_al, dt)
     sp_t0, _sp_t1 = spooled_np(inp[P.I_OUT_SP0], np.sqrt(reach * MASS_KG / K_THRUST), IDLE_RAD_S, ROTOR)
     up_p, doing_p = climb_np(inp[P.I_HEIGHT], inp[P.I_PACE], inp[P.I_CLIMB], inp[P.I_PUSH], h, v,
                              reach - GRAVITY, sp_t0, 0.0, dt, aerokin.KD)
-    beside = np.sqrt(np.maximum(reach * reach - GRAVITY * GRAVITY, 0.0))
     flips, rolls, nose_val = inp[P.I_FLIP], inp[P.I_ROLL], inp[P.I_NOSE]
     inv = np.where((nose_val > SO3['nose_tictoc']) & (nose_val <= SO3['nose_inv']), 1.0, 0.0)
     clear_tan = _clear_tan_np(h, v, inv)

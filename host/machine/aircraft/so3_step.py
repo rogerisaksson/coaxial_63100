@@ -210,6 +210,23 @@ def climb_np(height, pace, climb_r, push_r, h, v, room, sp0, sp1, dt, kd):
     return p_val, far * (1.0 + np.where(quad.GRAVITY + p_val <= _IDLE_G, 1.0, 0.0))
 
 
+def course_bound(rate, row, vel, most):
+    """`rate`, rad/s, on a straight free cruise (`aerokin.lined`) no faster than the pull `most` turns the course."""
+    course = most / max(libm.hypot(float(vel[0]), float(vel[2])), 1e-9)
+    return rate + aerokin.lined(row, vel) * (max(-course, min(course, rate)) - rate)
+
+
+def course_bound_np(rate, home_r, speed_r, slide_r, roll_r, flip_r, vel, most):
+    """Branchless `course_bound` on arrays."""
+    import numpy as np
+    vh = libm.hypot(vel[0], vel[2])
+    lined = ((1.0 - home_r) * np.where(np.abs(slide_r) < 1e-6, 1.0, 0.0)
+             * np.where(speed_r > aerokin.FREE_ALIGN_V_MIN, 1.0, 0.0) * np.where(vh > aerokin.FREE_ALIGN_V_MIN, 1.0, 0.0)
+             * np.where(roll_r == 0.0, 1.0, 0.0) * np.where(flip_r == 0.0, 1.0, 0.0))
+    course = most / np.maximum(vh, 1e-9)
+    return rate + lined * (np.clip(rate, -course, course) - rate)
+
+
 def free_align_rate_np(c0, s0, home_r, speed_r, slide_r, turn_deg, roll_r, flip_r, vel, dt):
     """Branchless coordinated heading alignment rate matching `aerokin.free_align_rate`."""
     import numpy as np
