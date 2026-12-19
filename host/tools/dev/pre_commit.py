@@ -48,7 +48,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspa
 from machine.process.introspect import RECORDINGS
 from tools import REPO
 from tools.dev import (blobs, ci, depends, hang_static, hot_numpy, hot_static, leak_static, magic_static, misra, named,
-                       readme, token_budget, typed)
+                       readme, stacked, token_budget, typed)
 from tools.dev.host_map import brief
 
 #: How to take a file of each kind under the budget.
@@ -316,6 +316,25 @@ def told(hits, why):
     return int(bool(hits))
 
 
+def stack_held(paths):
+    """1 where the staged change touches the firmware (`paths`) and an image's stack bound is past its row or its
+    stack (tools/dev/stacked.py, the working tree's sources compiled); a bound that fell is laid and staged."""
+    if not any(p.endswith(stacked.FIRMWARE) and not p.startswith('host/') for p in paths):
+        return 0
+    rows = stacked.measured()
+    faults = [] if rows is None else stacked.past(rows, stacked.laid())
+    if faults:
+        print('pre-commit: the firmware\'s stack past its bound - shorten the chain, never the row '
+              '(tools/dev/stacked.py):')
+        for fault in faults:
+            print('  ' + fault)
+        return 1
+    done, why = (False, '') if rows is None else held(stacked.REL, lambda _staged: stacked.text(rows))
+    if why or done:
+        print('pre-commit: ' + (why or "the firmware's stack rows laid as measured, and staged"))
+    return 1 if why else 0
+
+
 def main():
     code = 0
     staged_items = list(staged())
@@ -371,6 +390,7 @@ def main():
                                               'where hardware or a build says it, else a constant named at the '
                                               "module's top, its unit and reason in a comment (docs/CONSTANTS.md, "
                                               'tools/dev/magic_static.py)'))
+    code = max(code, stack_held(_git('diff', '--cached', '--name-only').splitlines()))
     if found:
         print('pre-commit: setup.ps1 -Check broke - fix it before committing:')
         for fault in found:

@@ -58,6 +58,38 @@ def _check_a_function_holds_a_page(report):
             'static const int t[] = {1, 2};\nvoid g(void) { /* { */ }\n')
     report.check("a function's lines past the page are its row's, a table's and a comment's braces none",
                  power10.pages(text) == {('f', 2): 13}, power10.pages(text))
+    knot = ('int h(int a)\n{\n#if X\n#endif\n' + '  if ((a > 1) && (a < 9)) { a++; }\n' * 11
+            + '  return (a > 0) ? a : 0; /* if ? */\n}\nint k(int a) { return (a > 0) ? a : 0; }\n')
+    report.check("a function's paths past 20 are its row's: a branch, an operand and a conditional one each, a "
+                 "directive's and a comment's none", power10.knots(knot) == {('h', 2): 4}, power10.knots(knot))
+
+
+def _check_the_stack_bound_adds_up(report):
+    """An image's stack bound is `main`'s deepest chain and each handler's beside it on the processor's entry frame;
+    a call through a pointer and a callee with no frame are counted, a cycle and a bound past its row are faults."""
+    from tools.dev import stacked
+
+    def node(name, size):
+        return 'node: { title: "%s" label: "%s\\nfile.c:1:1\\n%d bytes (static)" }\n' % (name, name, size)
+
+    def edge(a, b):
+        return 'edge: { sourcename: "%s" targetname: "%s" label: "file.c:2:2" }\n' % (a, b)
+    text = (node('main', 100) + node('a.c:deep', 40) + node('leaf', 8) + node('Tick_Handler', 24) + node('spare', 900)
+            + edge('main', 'a.c:deep') + edge('a.c:deep', 'leaf') + edge('main', 'memset')
+            + edge('Tick_Handler', 'leaf') + edge('leaf', stacked.INDIRECT))
+    row = stacked.bound(stacked.graphed([text]), frozenset({'Tick_Handler', 'Reset_Handler'}))
+    looped = stacked.bound(stacked.graphed([node('main', 8) + node('x', 8) + edge('main', 'x') + edge('x', 'main')]),
+                           frozenset())
+    grown = stacked.past({'app': dict(row, room=4096, refused=0, bound=row['bound'] + 4)},
+                         {'app': dict(row, room=4096, refused=0)})
+    tight = stacked.past({'app': dict(row, room=64, refused=0)}, {})
+    report.check("a bound is main's chain and each handler's on its entry frame, an unused function's none; a "
+                 'pointer call and a frameless callee counted, a cycle, a grown bound and a short stack faults',
+                 row['bound'] == 148 + 32 + stacked.ENTRY and row['main_chain'] == ['main', 'deep', 'leaf']
+                 and row['through_pointers'] == 1 and row['unmeasured_callees'] == 1 and looped['cycles']
+                 and len(grown) == 1 and len(tight) == 1 and stacked.laid() == stacked.laid()
+                 and all(r['bound'] <= r['room'] for r in stacked.laid().values()),
+                 (row, looped['cycles'], grown, tight))
 
 
 def _check_a_row_only_falls(report, misra):
@@ -119,5 +151,6 @@ def test_misra_rows(report):
     _check_lines_are_read(report, misra)
     _check_a_row_only_falls(report, misra)
     _check_a_function_holds_a_page(report)
+    _check_the_stack_bound_adds_up(report)
     _check_the_builds_are_the_trees(report)
     _check_a_source_reads_as_its_row(report, misra)

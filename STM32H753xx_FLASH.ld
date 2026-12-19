@@ -25,7 +25,9 @@ _estack = ORIGIN(DTCMRAM) + LENGTH(DTCMRAM) - _Boot_Hand_Size;
 _sstack = _estack - _Min_Stack_Size;
 /* Generate a link error if heap and stack don't fit into RAM */
 _Min_Heap_Size = 0x200;      /* required amount of heap  */
-_Min_Stack_Size = 0x400; /* required amount of stack */
+/* The stack: twice the bound host/tools/dev/stacked.py measures (main's deepest chain and every
+   handler nested once), the calls through pointers and the C library's frames in the rest. */
+_Min_Stack_Size = 0x2000; /* required amount of stack */
 
 /* Define output sections */
 SECTIONS

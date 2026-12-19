@@ -2,10 +2,13 @@
 
     from tools.dev import power10
     power10.pages(text)        # {(name, first line): lines past PAGE} of each function a C text defines
+    power10.knots(text)        # {(name, first line): paths past KNOTS}, its cyclomatic complexity's
 
 Rule 4: a function fits on a page, PAGE lines from its opening brace to its closing one. tools/dev/misra.py lays
 each own file's functions' lines past it as rule 'p10.4' in misra_rows.py: a file's row only falls, so no function
-grows past the page and none is added past it. The other rules are MISRA C's or the hooks' (docs/MISRA.md).
+grows past the page and none is added past it. A function's paths past KNOTS are rule 'p10.cc', held the same way:
+Power of 10's rule 1 asks simple control flow, JSF AV rule 3 no more than 20 paths. The other rules are MISRA C's
+or the hooks' (docs/MISRA.md).
 """
 import re
 
@@ -13,6 +16,12 @@ import re
 PAGE = 60
 #: A comment, a string or a character literal: blanked, its newlines kept, before braces are counted.
 BLANKED = re.compile(r'/\*.*?\*/|//[^\n]*|"(?:\\.|[^"\\\n])*"|\'(?:\\.|[^\'\\\n])*\'', re.S)
+#: The most paths through a function: its cyclomatic complexity (JSF AV rule 3, NASA's guideline).
+KNOTS = 20
+#: A decision: a branch, a loop, a case, a short-circuit operand or a conditional.
+DECIDED = re.compile(r'\b(?:if|for|while|case)\b|&&|\|\||\?')
+#: A preprocessor directive's line: its `if` decides what is compiled, not a path.
+DIRECTIVE = re.compile(r'^[ \t]*#[^\n]*', re.M)
 #: A function's name before its parameter list's opening parenthesis.
 NAMED = re.compile(r'(\w+)\s*\($')
 
@@ -21,23 +30,41 @@ def _blank(text):
     return BLANKED.sub(lambda m: re.sub(r'[^\n]', ' ', m.group(0)), text)
 
 
-def pages(text):
-    """{(name, the line its body opens on): its lines past PAGE} of each function `text` defines - a brace block at
-    file scope whose head closes a parameter list - that runs past the page."""
-    code, out = _blank(text), {}
-    depth, opened, line, name = 0, 0, 1, ''
+def bodies(text):
+    """(name, the line its body opens on, the line it closes on, its body's code) of each function `text` defines -
+    a brace block at file scope whose head closes a parameter list -, comments and strings blanked."""
+    code, out = _blank(text), []
+    depth, opened, line, name, start = 0, 0, 1, '', 0
     for at, ch in enumerate(code):
         if ch == '\n':
             line += 1
         elif ch == '{':
             if depth == 0:
                 head = code[max(0, code.rfind(';', 0, at), code.rfind('}', 0, at)) + 1:at].rstrip()
-                opened, name = (line, _name(head)) if head.endswith(')') else (0, '')
+                opened, name, start = (line, _name(head), at) if head.endswith(')') else (0, '', at)
             depth += 1
         elif ch == '}' and depth > 0:
             depth -= 1
-            if depth == 0 and opened and line - opened + 1 > PAGE:
-                out[(name, opened)] = line - opened + 1 - PAGE
+            if depth == 0 and opened:
+                out.append((name, opened, line, code[start:at + 1]))
+    return out
+
+
+def pages(text):
+    """{(name, the line its body opens on): its lines past PAGE} of each function `text` defines that runs past the
+    page."""
+    return {(name, opened): closed - opened + 1 - PAGE
+            for name, opened, closed, _body in bodies(text) if closed - opened + 1 > PAGE}
+
+
+def knots(text):
+    """{(name, the line its body opens on): its paths past KNOTS} of each function `text` defines whose cyclomatic
+    complexity - one, and one a decision (DECIDED), a directive's none - runs past KNOTS."""
+    out = {}
+    for name, opened, _closed, body in bodies(text):
+        paths = 1 + len(DECIDED.findall(DIRECTIVE.sub('', body)))
+        if paths > KNOTS:
+            out[(name, opened)] = paths - KNOTS
     return out
 
 

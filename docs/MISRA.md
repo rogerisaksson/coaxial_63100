@@ -91,7 +91,7 @@ NASA's Power of 10 rules are held where MISRA C does not hold them already:
 
 | Rule | Held by |
 | --- | --- |
-| 1 simple control flow | MISRA 15.1 (goto), 17.2 (recursion), 21.4 (setjmp) |
+| 1 simple control flow | MISRA 15.1 (goto), 17.2 (recursion), 21.4 (setjmp); `tools/dev/power10.py`: a function's paths past 20 (its cyclomatic complexity, JSF AV rule 3) are rule `p10.cc` in the rows |
 | 2 bounded loops | `tools/dev/hang_static.py`: a loop with no exit stops the commit |
 | 3 no heap after start | MISRA 21.3, deviated in test harnesses alone |
 | 4 a function on a page | `tools/dev/power10.py`: a function's lines past 60 are rule `p10.4` in the rows |
@@ -115,6 +115,27 @@ NASA's Power of 10 rules are held where MISRA C does not hold them already:
   unswitching the fastest. A lane loop that selects its row is kept whole too:
   split from its trigonometry it vectorised into gathers and `id_hem_anchor`
   ran a quarter slower.
+
+## Stack
+
+`tools/dev/stacked.py` compiles every source of each firmware image, the
+vendor's drivers too, with the compiler's frame sizes and call graph
+(`-fstack-usage`, `-fcallgraph-info`), and lays each image's bound in
+`stacked_rows.py`:
+
+- A function's depth is its frame and its deepest callee's. A call cycle or a
+  frame the compiler cannot bound is a fault.
+- An image's bound is `main`'s depth and, beside it, the depth of every handler
+  its vector table names, each on the 108 bytes the processor pushes entering
+  it. The image cannot run past that whatever priorities its interrupts take.
+- A call through a pointer and a callee with no source here (the C library's,
+  the compiler's) are counted and told, not followed.
+- The bound is held to the linker script's `_Min_Stack_Size` and to its row. A
+  commit that touches the firmware measures it again; a bound past either stops
+  the commit.
+
+The application measured 3920 bytes against a script that asked 1024; the
+script now asks 8192, twice the bound, the calls not followed in the rest.
 
 ## Deviations
 

@@ -96,14 +96,14 @@ def test_generated_files_name_their_tools(r):
     every tracked file saying so is one of theirs: the generators' outputs and the notices, one set."""
     from machine.body import mechatronics
     from tools.cores import defaults, footprint, libm, manifest, model, reach, terms, vectorized
-    from tools.dev import cover, misra, misra_builds, pinned, token_budget, typed
+    from tools.dev import cover, misra, misra_builds, pinned, stacked, token_budget, typed
     from tools.render import hosed, weighed
     from tools.sim import bom, dimensions, legload
     host = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
     outputs = {footprint.PATH: footprint, reach.PATH: reach, terms.PATH: terms, model.HEADER: model,
                model.SOURCE: model, dimensions.PAGE: dimensions, bom.PAGE: bom, str(pinned.LOCK): pinned, cover.PAGE: cover,
                vectorized.PATH: vectorized, libm.C_PATH: libm, libm.PY_PATH: libm, misra.PATH: misra,
-               misra_builds.PREDEFINED: misra_builds, typed.PATH: typed,
+               misra_builds.PREDEFINED: misra_builds, typed.PATH: typed, stacked.PATH: stacked,
                defaults.DRIVE_HEADER: defaults, defaults.MPPI_HEADER: defaults}
     outputs.update((manifest.path(robot), manifest) for robot in mechatronics.robots())
     outputs.update(dict.fromkeys(hosed.outputs(), hosed))

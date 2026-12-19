@@ -50,7 +50,7 @@ static int vs_fork; /* the host's fork told of the pool: 0 not asked, 2 asking, 
    stored - no lock taken, nothing waited on. */
 static void vs_forked(void)
 {
-  for (int32_t i = 0; i < VS_MAX_THREADS - 1; i++)
+  for (int32_t i = 0; i < (VS_MAX_THREADS - 1); i++)
   {
     vs_workers[i].started = 0;
     vs_workers[i].state = 0;
@@ -78,24 +78,34 @@ static bool vs_thread_made(pthread_mutex_t *lock, pthread_cond_t *turn, pthread_
                            void *arg)
 {
   pthread_t th;
+  bool      made = false;
   if (pthread_mutex_init(lock, NULL) == 0)
   {
     if (pthread_cond_init(turn, NULL) == 0)
     {
       if (pthread_cond_init(done, NULL) == 0)
       {
-        if (pthread_create(&th, NULL, loop, arg) == 0)
+        made = (pthread_create(&th, NULL, loop, arg) == 0);
+        if (made)
         {
           (void)pthread_detach(th);
-          return true;
         }
-        (void)pthread_cond_destroy(done);
+        else
+        {
+          (void)pthread_cond_destroy(done);
+        }
       }
-      (void)pthread_cond_destroy(turn);
+      if (!made)
+      {
+        (void)pthread_cond_destroy(turn);
+      }
     }
-    (void)pthread_mutex_destroy(lock);
+    if (!made)
+    {
+      (void)pthread_mutex_destroy(lock);
+    }
   }
-  return false;
+  return made;
 }
 #endif
 
@@ -112,16 +122,21 @@ static int32_t vs_avail_cpus(void)
   }
   return avail;
 #else
+  int32_t avail = 0;
 #if defined(__linux__)
   cpu_set_t set;
   if (sched_getaffinity(0, sizeof(set), &set) == 0)
   {
     const int n = CPU_COUNT(&set);
-    return (n > 1) ? ((n < VS_MAX_THREADS) ? (int32_t)n : VS_MAX_THREADS) : 1;
+    avail = (n > 1) ? ((n < VS_MAX_THREADS) ? (int32_t)n : VS_MAX_THREADS) : 1;
   }
 #endif
-  const long n = sysconf(_SC_NPROCESSORS_ONLN);
-  return (n > 1L) ? ((n < (long)VS_MAX_THREADS) ? (int32_t)n : VS_MAX_THREADS) : 1;
+  if (avail == 0)
+  {
+    const long n = sysconf(_SC_NPROCESSORS_ONLN);
+    avail = (n > 1L) ? ((n < (long)VS_MAX_THREADS) ? (int32_t)n : VS_MAX_THREADS) : 1;
+  }
+  return avail;
 #endif
 }
 

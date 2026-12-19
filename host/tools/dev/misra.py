@@ -235,7 +235,7 @@ def findings(sources=None, headers=(), index=False, jobs=None):
         return None
     paths = listed(index)
     mine = {p for p in paths if own(p)}
-    work, done, keys, asked = [], [], [version, 'power10 page %d' % power10.PAGE], mine
+    work, done, keys, asked = [], [], [version, 'power10 page %d knots %d' % (power10.PAGE, power10.KNOTS)], mine
     with tempfile.TemporaryDirectory(prefix='misra_') as top:
         tree = os.path.join(top, 'tree')
         _laid(tree, paths, index)
@@ -243,7 +243,9 @@ def findings(sources=None, headers=(), index=False, jobs=None):
         pages = {}
         for path in mine:
             with open(os.path.join(tree, path), encoding='utf-8', errors='replace') as f:
-                pages.update(((path, line, 'p10.4'), n) for (_name, line), n in power10.pages(f.read()).items())
+                text = f.read()
+            pages.update(((path, line, 'p10.4'), n) for (_name, line), n in power10.pages(text).items())
+            pages.update(((path, line, 'p10.cc'), n) for (_name, line), n in power10.knots(text).items())
         if sources or headers:
             asked = set(sources or ()) | set(includers(tree, paths, headers))
         for b, built in reads(builds(), mine):
@@ -369,10 +371,12 @@ def summary(read):
         by_rule[rule] += n
         by_dir['/'.join(path.split('/')[:3 if path.startswith('host/') else 2])] += n
     paged = [n for k, n in read.lines.items() if k[2] == 'p10.4']
+    knotted = [n for k, n in read.lines.items() if k[2] == 'p10.cc']
     out = ['misra: %d findings in %d rules, %d deviated, %d held elsewhere (HELD), %d sources read, %d not whole'
            % (sum(by_rule.values()), len(by_rule), dev, sum(read.held.values()), len(read.sources), len(read.unread)),
            'power10: %d functions past the page of %d lines, %d lines past it' % (len(paged), power10.PAGE,
-                                                                                    sum(paged))]
+                                                                                    sum(paged)),
+           'power10: %d functions past %d paths, %d paths past it' % (len(knotted), power10.KNOTS, sum(knotted))]
     out += ['  rule %-24s %6d' % rn for rn in sorted(by_rule.items(), key=lambda kv: -kv[1])]
     out += ['  %-29s %6d' % dn for dn in by_dir.most_common()]
     return out + ['  not whole: ' + u for u in read.unread]
