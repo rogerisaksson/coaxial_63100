@@ -171,3 +171,17 @@ def test_the_face_round_reads_what_it_is_shown(report):
     report.check('a ball pictured as an ellipsoid from four sides: its points pulled by the outlines alone come to lie on the ellipsoid '
                  '(median miss a fifth of what it was) and every outline closes to under a tenth of its misfit',
                  astray(got) < 0.2 * astray(round_ball) and all(b < 0.1 * a for a, b in told['misfit'].values()), (astray(round_ball), astray(got), told))
+
+    def sheet(x0, x1, z):
+        q = np.array([[x0, 110.0, z], [x1, 110.0, z], [x1, 150.0, z], [x0, 150.0, z]])
+        return np.array([[q[0], q[1], q[2]], [q[0], q[2], q[3]]])
+    step = fpt.sampled(np.concatenate([sheet(-20.0, 0.0, 60.0), sheet(-20.0, 20.0, 55.0)]), [0, 0, 1, 1], ['near', 'far'], 60.0)
+    front = fpt.camera('front')
+    px_mm = front['reach'] / front['focal_px']
+    sx, sees = step['pts'][:, 0], fpt.visible(front, step['pts'])[2]
+    far = step['label'] == 1
+    past, under = far & (sx > 1.2 * px_mm) & (sx < 3.0 * px_mm), far & (sx < -2.0 * px_mm)
+    report.check('a sheet standing 5 mm before another: the far sheet is seen from a pixel past the near one\'s edge on (no rim of it '
+                 'hidden beside the step), and under the near sheet not (under 0.5 % of its points through gaps of the strewing)',
+                 int(past.sum()) > 100 and bool(sees[past].all()) and float(sees[under].mean()) < 0.005 and bool(sees[~far].all()),
+                 (int(past.sum()), float(sees[past].mean()), float(sees[under].mean())))

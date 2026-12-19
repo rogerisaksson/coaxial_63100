@@ -7,11 +7,10 @@ face_sweep reads the plates' depths off them.
 import importlib
 
 import numpy as np
-from scipy import ndimage
 
 #: Surface points strewn per pixel of the closest camera.
 PER_PX = 1.5
-#: How far behind the nearest point of its pixel's neighbourhood a point still counts as seen (mm).
+#: How far behind the nearest point of its pixel a point still counts as seen (mm).
 SLACK_MM = 1.5
 #: The plate groups that hold a left and a right plate.
 SIDED = ('face-brows', 'face-inner-cheeks', 'face-outer-cheeks')
@@ -87,13 +86,19 @@ def cells(cam, u, v, z):
 
 
 def visible(cam, pts):
-    """(column px, row px, which of `pts` `cam` sees): a point is seen while no point of its pixel's 3 x 3
-    neighbourhood stands more than SLACK_MM before it."""
+    """(column px, row px, which of `pts` `cam` sees): a point is seen while no point of its own pixel stands more
+    than SLACK_MM before it. A pixel with a nearer point on both sides of it, along a row, a column or a diagonal,
+    is a gap of the strewing in a surface that runs across it, and reads the farther of the two; a step in depth
+    (nearer on one side alone), a gap two pixels wide and a hole stay as deep as they are."""
     u, v, z = seen(cam, pts)
     inside, cell = cells(cam, u, v, z)
     near = np.full(cam['w'] * cam['h'], np.inf)
     np.minimum.at(near, cell[inside], z[inside])
-    near = ndimage.minimum_filter(near.reshape(cam['h'], cam['w']), 3).ravel()
+    h, w = cam['h'], cam['w']
+    own = np.pad(near.reshape(h, w), 1, constant_values=np.inf)
+    across = [np.maximum(own[1 + dy:1 + dy + h, 1 + dx:1 + dx + w], own[1 - dy:1 - dy + h, 1 - dx:1 - dx + w])
+              for dy, dx in ((0, 1), (1, 0), (1, 1), (1, -1))]
+    near = np.minimum(own[1:-1, 1:-1], np.minimum.reduce(across)).ravel()
     return u, v, inside & (z <= near[cell] + SLACK_MM)
 
 
