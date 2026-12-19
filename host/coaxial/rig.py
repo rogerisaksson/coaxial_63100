@@ -371,8 +371,10 @@ class Coaxial63100(Task, TaskStream, Acquisition):
             % (name, ', '.join(sorted(_subsystem_names()))))
 
     def _others_here(self):
-        """Whether another session is on this board. False if unknowable."""
-        if self.simulated:
+        """Whether another session is on this board. False if unknowable, and on a URL's board: this
+        process's own, no broker serves one (`session.open_session`) - asked all the same, a board's close
+        waited a second on a broker's port nothing listens on."""
+        if self.simulated or '://' in str(getattr(self._origin, 'port', '')):
             return False
         try:
             count = broker.clients()          # None: nobody is serving

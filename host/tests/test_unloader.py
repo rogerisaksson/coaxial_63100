@@ -177,6 +177,7 @@ def test_spares_are_taken_whole_and_none_left_behind(report):
     # 3. A spare taken is the emulator's own Renode: its machine laid there, answering, ended with the emulator.
     before = renodes()
     warm.start(2)
+    ports = [port for spare in warm._SPARES for port in (spare.port, spare.monitor)]
     emu = Emulator()
     spare = emu._spare
     try:
@@ -186,7 +187,8 @@ def test_spares_are_taken_whole_and_none_left_behind(report):
     finally:
         emu.stop()
     stopped = warm.stop()
-    work = [name for name in os.listdir(emu_monitor.WORK) if not name.startswith(('models_', 'renode_last'))]
+    # Theirs alone: the suites beside this one lay their own Renodes' work in the same place.
+    work = [name for name in os.listdir(emu_monitor.WORK) if any(str(port) in name for port in ports)]
     report.check('an emulator lays its machine on the Renode it took, and that one answers', taken,
                  (spare is not None, warm.waiting()))
     report.check('the emulator stopped and the spares ended, no Renode and no work is left',

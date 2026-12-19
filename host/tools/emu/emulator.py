@@ -83,6 +83,8 @@ class Emulator:
         self.url = ('frames://127.0.0.1:%d?monitor=%d' % (self.port, self.monitor)
                     if self.monitor else 'frames://127.0.0.1:%d' % self.port)
         self.consoles = [self.port]
+        #: The port its spare built a first node's console on: a limb's first console, and swept with the rest.
+        self._ahead = (self._spare.console,) if self._spare else ()
         #: The units its images answer to: the app's 1, none while blank in the bootloader.
         self.units = () if boot else (1,)
         self.log = log
@@ -127,9 +129,17 @@ class Emulator:
             if spare is not None and not spare.ready(_mon.source_of(lines)):
                 spare.end()
                 spare = None
+            # What the spare ran ahead is the script's head, and the rest is run there; a spare ahead on another
+            # script - a board alone, a bootloader's - is cleared of its machine and keeps the models.
+            whole = spare is not None and lines[:len(spare.lines)] == spare.lines
+            if spare is not None and not whole and spare.console in self.consoles:
+                # The console the spare's node listens on is not free again once that node is cleared.
+                self.consoles[self.consoles.index(spare.console)] = free_port()
+                lines = self.script()
+            rest = lines if spare is None else lines[len(spare.lines):] if whole else _mon.unmodelled(lines)
             composed = os.path.join(WORK, 'run_%d.resc' % self.port)
             with open(composed, 'w', encoding='utf-8') as f:
-                f.write('\n'.join(lines if spare is None else _mon.unmodelled(lines)) + '\n')
+                f.write('\n'.join(rest) + '\n')
             # The log beside them, what Renode said as it went (CI's Release runs); the last run's
             # alone kept (`probes.swept`)
             own = os.path.join(WORK, 'renode_%d.log' % self.port)
@@ -139,6 +149,8 @@ class Emulator:
             else:
                 self.process, self._sink, self._job = spare.process, spare.sink, spare.job
                 self.monitor_socket = spare.monitor_socket
+                if spare.machine and not whole:
+                    self.command('Clear')
                 self.command('include @%s' % composed.replace(os.sep, '/'))
             self._cores = Cored(self.process.pid, self.cores or getattr(self, 'nodes', 1), self.port)
             _mon.built(self, self.process)
@@ -292,7 +304,7 @@ class Emulator:
             self._sink.close()
             self._sink = None
         swept(WORK, self.port, self.log if getattr(self, '_own', False) else None,
-              (self.monitor, *self.consoles))
+              (self.monitor, *self.consoles, *getattr(self, '_ahead', ())))
 
     def __enter__(self):
         return self.start()
@@ -320,7 +332,7 @@ class Limb(Emulator):
         #: `first` alone (`protocol_emulator`, `first=`).
         self.first = first
         self.units = () if boot else tuple(range(first, first + nodes))
-        self.consoles = [free_port() for _ in range(nodes)]
+        self.consoles = [*self._ahead, *(free_port() for _ in range(nodes - len(self._ahead)))]
 
     def script(self):
         """The board's script once a node, its name, port and console written in."""

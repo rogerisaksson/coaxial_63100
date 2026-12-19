@@ -1,8 +1,9 @@
 """Renodes up ahead of their machines: spares with the board's models, taken by the next emulators.
 
-A Renode is 3.7-4.2 s to its monitor before it reads a line of a script; a spare has spent them, and its models'
-loading, before a page asks: an emulator that takes one (`Emulator.__init__`) lays its machine in 2.1 s against
-4.6-6.5 from nothing. A spare holds 213 MB private while none takes it, a Renode with a board 270-300.
+A Renode is 3.7-4.2 s to its monitor before it reads a line of a script; a spare has spent them, its models'
+loading and a first node's board (`emu_monitor.node_board`) before a page asks: an emulator that takes one
+(`Emulator.__init__`) runs its script's rest there. A spare holds as a Renode with a board does, 270-300 MB
+private, while none takes it.
 
     warm.start(4)        # spares brought to four, each coming up on a thread of its own
     warm.take()          # one of them, the furthest along, or None: the caller's from here on
@@ -133,11 +134,13 @@ def spawned(port, monitor, log, composed=None):
 
 
 class Spare:
-    """One Renode with no machine: its ports claimed, its monitor answering and the board's models loaded once `up`
-    is set and `ok`; `source` the models it holds (`emu_monitor.source_of`)."""
+    """One Renode ahead of its emulator: its ports claimed, its monitor answering once `up` is set and `ok`, and by
+    then the head of a limb's script run - `lines`: the models loaded (`source`, `emu_monitor.source_of`) and,
+    where this host has the image, a first node's board built in reset, its console on `console` (`machine`)."""
 
     def __init__(self):
-        self.port, self.monitor = free_port(), free_port()
+        self.port, self.monitor, self.console = free_port(), free_port(), free_port()
+        self.lines, self.machine = [], False
         self.log = os.path.join(_mon.WORK, 'renode_%d.log' % self.port)
         self.monitor_socket = None
         self.process = self.sink = self.job = self.source = None
@@ -155,6 +158,7 @@ class Spare:
                 self.end()
                 return
             deadline = time.monotonic() + _mon.READY_S
+            _mon.listening(self.log, self.process, time.time() + _mon.READY_S)
             while True:
                 try:
                     _mon.send_command(self, 'version')
@@ -162,15 +166,17 @@ class Spare:
                 except OSError:
                     if self.process.poll() is not None or time.monotonic() > deadline:
                         return
-                    time.sleep(0.1)
-            with open(os.path.join(REPO, _mon.SCRIPT), encoding='utf-8') as f:
-                lines = _mon.one_source([line for line in f.read().splitlines() if line.startswith('include ')])
-            models = os.path.join(_mon.WORK, 'warm_%d.resc' % self.port)
-            with open(models, 'w', encoding='utf-8') as f:
+                    time.sleep(_mon.POLL_S)
+            head = _mon.limb_head(_mon.ELF)
+            lines = head + (_mon.node_board(1, self.console) if os.path.exists(_mon.ELF) else [])
+            ahead = os.path.join(_mon.WORK, 'warm_%d.resc' % self.port)
+            with open(ahead, 'w', encoding='utf-8') as f:
                 f.write('\n'.join(lines) + '\n')
-            _mon.send_command(self, 'include @%s' % models.replace(os.sep, '/'))
+            _mon.send_command(self, 'include @%s' % ahead.replace(os.sep, '/'))
             _mon.kept(self.port, lines)
-            self.source, self.ok = _mon.source_of(lines), True
+            self.machine = len(lines) > len(head)
+            self.lines, self.source = lines, _mon.source_of(lines)
+            self.ok = not self.machine or 'node1' in _mon.send_command(self, 'mach')
         except (OSError, RuntimeError):
             self.ok = False
         finally:
@@ -201,7 +207,7 @@ class Spare:
     def stop(self):
         """Ended, and what it left in WORK swept with its ports' claims."""
         self.end()
-        swept(_mon.WORK, self.port, None, (self.monitor,))
+        swept(_mon.WORK, self.port, None, (self.monitor, self.console))
         with contextlib.suppress(OSError):
             os.remove(self.log)
 

@@ -291,7 +291,7 @@ def answers(port):
             s.settimeout(0.5)
             for _ in range(10):
                 s.sendall(frame(b'?'))
-                if b'commands:' in heard(s, 0.5):
+                if b'commands:' in heard(s, 0.5, lambda got: b'commands:' in got):
                     return True
     except OSError:
         pass
@@ -307,7 +307,7 @@ def boot_answers(port):
         with socket.create_connection(('127.0.0.1', port), timeout=1.0) as s:
             s.settimeout(0.5)
             s.sendall(frame(body + crc16(body).to_bytes(2, 'little')))
-            return heard(s, 2.0)[:2] == body[:2]
+            return heard(s, 2.0, lambda got: len(got) >= 2)[:2] == body[:2]
     except OSError:
         return False
 
@@ -344,11 +344,11 @@ def heard_quiet(s, quiet, seconds):
     return got
 
 
-def heard(s, seconds):
-    """Bytes for `seconds`, or until the socket closes."""
+def heard(s, seconds, enough=None):
+    """Bytes for `seconds`, until the socket closes, or until `enough` (of them, a test) holds."""
     got = b''
     end = time.time() + seconds
-    while time.time() < end:
+    while time.time() < end and not (enough is not None and enough(got)):
         try:
             chunk = s.recv(4096)
         except socket.timeout:

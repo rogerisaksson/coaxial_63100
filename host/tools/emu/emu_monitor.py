@@ -72,8 +72,11 @@ MIN_TB_SIZE = 8 << 20
 _USING = re.compile(r'^using [^;(]+;[ \t]*\n', re.M)
 _NAMESPACE = re.compile(r'^namespace [\w.]+\s*\{[ \t]*\n', re.M)
 
-#: Wall s the emulation's speed is taken over once up.
+#: Wall s the emulation's speed is taken over once up, and the share of them a first look takes (`awake`).
 SCALE_S = 1.0
+GLANCE = 0.25
+#: How often a start asks Renode how far it has come, s.
+POLL_S = 0.05
 #: Upper multiplier on `awake_scale` and hard cap for Renode's instantaneous `Current load`:
 #: a single-quantum host preemption or GC pause spikes `Current load` into hundreds or
 #: Infinity, stretching silent replies past the watchdog even once virtual time has elapsed;
@@ -200,22 +203,37 @@ def board_script(emu):
             + ['emulation SetGlobalQuantum "%s"' % QUANTUM])
 
 
+def _board():
+    """The board's script less its variables and its name: (its models' includes, the lines that build a board)."""
+    with open(os.path.join(REPO, SCRIPT), encoding='utf-8') as f:
+        lines = [line for line in f.read().splitlines() if not line.startswith(('$', ':'))]
+    return ([line for line in lines if line.startswith('include ')],
+            [line for line in lines if not line.startswith('include ')])
+
+
+def limb_head(elf):
+    """A limb's script before its first node: the image named, the models loaded."""
+    return ['$elf=@%s' % elf.replace(os.sep, '/')] + one_source(_board()[0])
+
+
+def node_board(node, port, vtor=IMAGE_VTOR):
+    """The lines that build a limb's node `node`, its console on `port`, its image run from `vtor`: the board as
+    its script builds it, in reset - before the node's world, pace and place on the limb. A Renode up ahead of
+    its machine runs a first node's so (`tools.emu.warm`), the script's rest left to the emulator that takes it."""
+    return [line.replace('$name', '"node%d"' % node).replace('$port', str(port))
+            .replace('$console', '"node%d-console"' % node).replace('$vtor', '0x%08X' % vtor)
+            for line in _board()[1]]
+
+
 def limb_script(limb):
     """The board's script once a node, its name, port and console written in: Renode
     does not see variables set between two includes of one script. The limb's parts held in reset - not
     started (`Emulator.released`)."""
-    with open(os.path.join(REPO, SCRIPT), encoding='utf-8') as f:
-        lines = [line for line in f.read().splitlines() if not line.startswith(('$', ':'))]
-    board = [line for line in lines if not line.startswith('include ')]
-    out = (['$elf=@%s' % limb.elf.replace(os.sep, '/')]
-           + one_source([line for line in lines if line.startswith('include ')]))
+    out = limb_head(limb.elf)
     for node, port in enumerate(limb.consoles, 1):
         unit = limb.first + node - 1
         flags = FLAG_TERMINATE if node == limb.nodes else 0
-        vtor = '0x%08X' % (BOOT_VTOR if limb.boot else IMAGE_VTOR)
-        out += [line.replace('$name', '"node%d"' % node).replace('$port', str(port))
-                .replace('$console', '"node%d-console"' % node).replace('$vtor', vtor)
-                for line in board]
+        out += node_board(node, port, BOOT_VTOR if limb.boot else IMAGE_VTOR)
         out += limb.planted(node - 1) + limb.guarded() + limb.paced()
         if not limb.boot:
             # As a bootloader leaves it; a node in boot mode is blank, the host assigns it.
@@ -308,7 +326,12 @@ def awake(emu, seconds=SCALE_S):
     with _awake_slot(emu):
         emu._each_cpu('cpu WfiAsNop true; cpu ClearTranslationCache')
         try:
-            time.sleep(seconds)                 # the image translated afresh first
+            # A glance first: a core that keeps real time awake reads 1.00 over any window - the app's at
+            # 1.0, 0.5, 0.25 and 0.1 s alike - and the whole measure, 2.5 s of every start, is the slow core's.
+            time.sleep(seconds * GLANCE)        # the image translated afresh first
+            if emu.measure(seconds * GLANCE) <= 1.0:
+                return emu.time_scale
+            time.sleep(seconds)
             return emu.measure(seconds)
         finally:
             emu._each_cpu('cpu WfiAsNop false; cpu ClearTranslationCache')
@@ -324,12 +347,28 @@ def measure(emu, seconds=SCALE_S):
     return emu.time_scale
 
 
+def listening(log, process, deadline):
+    """Until Renode's log `log` says its monitor listens, `process` ends or `deadline` (a wall time) passes;
+    whether it listens. A connect to a port nothing listens on yet is refused only at its timeout here, 2.0 s
+    a try: asked for by connecting, a start learned of its Renode in steps of two seconds."""
+    while process.poll() is None and time.time() < deadline:
+        try:
+            with open(log, encoding='utf-8', errors='replace') as f:
+                if 'Monitor available' in f.read(4096):
+                    return True
+        except OSError:
+            pass
+        time.sleep(POLL_S)
+    return False
+
+
 def built(emu, process):
     """Until the monitor names every machine the script builds (`mach`): Renode up, its script run, its parts
     held in reset - not started (`Emulator.released`)."""
     nodes = getattr(emu, 'nodes', 0)
     want = ['node%d' % unit for unit in range(1, nodes + 1)] if nodes else ['coaxial_63100']
     deadline = time.time() + READY_S
+    listening(emu.log, process, deadline)
     while True:
         if process.poll() is not None:
             err = emu.said()
@@ -345,7 +384,7 @@ def built(emu, process):
             err = emu.said()
             emu.stop()
             raise RuntimeError('Renode built %s of %s in %.0f s%s' % (listed[:80], want, READY_S, err))
-        time.sleep(0.5)
+        time.sleep(POLL_S)
 
 
 def ready(emu, process):
@@ -362,7 +401,7 @@ def ready(emu, process):
                 err = emu.said()
                 emu.stop()
                 raise RuntimeError('the emulated board on %d did not answer%s' % (port, err))
-            time.sleep(0.5)
+            time.sleep(POLL_S)
 
 
 def said(emu):
