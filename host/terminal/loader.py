@@ -236,6 +236,24 @@ def front_page(args, opened, state, warmup_tasks=None, on_warmed=None):
 def retiered(args, port):
     """The front page's L: the pages after the L on `port`, no longer the stand-in."""
     args.port, args.simulated = port, False
+    spared(args)
+
+
+def spared(args):
+    """The Renodes the robot's page would lay, up ahead of the page (`tools.emu.warm`) while the pages' tier is
+    EMU on a terminal - a page's emulators then lay their machines on Renodes that are up -, brought there on a
+    separate thread; on another tier those waiting ended."""
+    def lay():
+        from terminal import tier
+        from tools.emu import warm
+        if args.simulated or args.frames or not sys.stdin.isatty() or tier.of(args.port) != 'EMU':
+            warm.stop()
+            return
+        from terminal.boards import renodes_of
+        from tools.emu.probes import renode_cores
+        warm.start(renodes_of(renode_cores(sim_running=True))[2])
+
+    threading.Thread(target=lay, name='renode-spares', daemon=True).start()
 
 
 def page_ahead(page, name=None):
@@ -392,6 +410,7 @@ def main(argv=None):
                     if sys.stdin.isatty():
                         from terminal import compiling
                         compiling.start([getattr(p, 'COMPILED', None) for p in pages()])
+                    spared(args)
 
                 if not boot_tasks:
                     _start_machines()
@@ -429,6 +448,8 @@ def main(argv=None):
         ahead.let_go()
         worlds.let_go()
         compiling.stop()
+        from tools.emu import warm
+        warm.stop()
         stand.close()
         leave(args)
     return code

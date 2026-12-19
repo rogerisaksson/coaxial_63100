@@ -262,7 +262,7 @@ def swept(work, port, log=None, ports=()):
     own log `log` kept as the latest run's alone (LAST_LOG): every run's kept, Renode's work came to 15 GB over
     725 runs, five of their logs past 1 GB."""
     from tools.dev import focus
-    for name in ('run_%d.resc', 'renode_%d.config', 'renode_%d.config.lock', 'history_%d'):
+    for name in ('run_%d.resc', 'warm_%d.resc', 'renode_%d.config', 'renode_%d.config.lock', 'history_%d'):
         with contextlib.suppress(OSError):
             os.remove(os.path.join(work, name % port))
     shutil.rmtree(os.path.join(work, 'temp_%d' % port), ignore_errors=True)
@@ -276,12 +276,12 @@ def swept(work, port, log=None, ports=()):
 
 
 def own_temp(path):
-    """`path` made an empty directory: a Renode's temp, TMP and TEMP for it. Compiling its first
-    plugin Renode sweeps the temp's renode-<pid> of runs gone, asking whether each pid lives - one
-    since a protected process's refused it, and Renode died."""
+    """`path` made an empty directory: a Renode's temp, TMP and TEMP for it, TMPDIR where the system reads that.
+    Compiling its first plugin Renode sweeps the temp's renode-<pid> of runs gone, asking whether each pid lives -
+    one since a protected process's refused it, and Renode died."""
     shutil.rmtree(path, ignore_errors=True)
     os.makedirs(path)
-    return dict(os.environ, TMP=path, TEMP=path)
+    return dict(os.environ, TMP=path, TEMP=path, TMPDIR=path)
 
 
 def answers(port):

@@ -20,7 +20,6 @@ Renode: $RENODE, `renode` on PATH, or the newest portable build under
 """
 import argparse
 import os
-import subprocess
 import sys
 import threading
 
@@ -28,10 +27,9 @@ import serial
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 
-from tools import REPO
 from coaxial.simulated.sto import PILOT_HZ
-from tools.emu import emu_monitor as _mon, protocol_frames as frames, world as worlds
-from tools.emu.probes import Cored, free_port, own_temp, swept, tied, untied
+from tools.emu import emu_monitor as _mon, protocol_frames as frames, warm, world as worlds
+from tools.emu.probes import Cored, free_port, swept, untied
 
 # frames://, the URL every emulator here hands out.
 if 'tools.emu' not in serial.protocol_handler_packages:
@@ -66,8 +64,12 @@ class Emulator:
         self.mips = mips
         self.idle_mips = idle_mips
         self.world = worlds.load(world) if world else None
-        self.port = port or free_port()
-        self.monitor = free_port() if monitor in (None, True) else monitor
+        #: A Renode up ahead of this emulation (`warm.take`), its ports this one's: taken where the caller named
+        #: no port, monitor or log of its own, None where none waits.
+        self._spare = warm.take() if port is None and log is None and monitor in (None, True) else None
+        self.port = port or (self._spare.port if self._spare else free_port())
+        self.monitor = ((self._spare.monitor if self._spare else free_port()) if monitor in (None, True)
+                        else monitor)
         self.monitor_socket = None
         self._monitor_lock = threading.Lock()
         #: Wall seconds a virtual second, as last measured: the host's waits are stretched by
@@ -110,34 +112,37 @@ class Emulator:
     def laid(self):
         """Renode up with this emulation built - its machines, their images and worlds loaded, its cores bound -
         and its parts held in reset: the script ends short of `start`, no instruction run, its virtual time at
-        naught till `released`; its machines read off the monitor (`_mon.built`) before this returns."""
+        naught till `released`; its machines read off the monitor (`_mon.built`) before this returns. On the
+        Renode up ahead of it where it took one that holds its models (`warm.Spare.ready`): the script's rest
+        sent over that one's monitor."""
         try:
-            renode = find_renode()
-            if renode is None:
+            if find_renode() is None:
                 raise RuntimeError('no Renode: set RENODE, put renode on PATH, or unpack the '
                                    'portable build under %LOCALAPPDATA%/renode')
             if not os.path.exists(self.elf):
                 raise RuntimeError('no image at %s - build it first' % self.elf)
             os.makedirs(WORK, exist_ok=True)
+            lines = self.script()
+            spare, self._spare = self._spare, None
+            if spare is not None and not spare.ready(_mon.source_of(lines)):
+                spare.end()
+                spare = None
             composed = os.path.join(WORK, 'run_%d.resc' % self.port)
             with open(composed, 'w', encoding='utf-8') as f:
-                f.write('\n'.join(self.script()) + '\n')
-            config = os.path.join(WORK, 'renode_%d.config' % self.port)
-            with open(config, 'w', encoding='utf-8') as f:
-                f.write(_mon.settings(self.port))
+                f.write('\n'.join(lines if spare is None else _mon.unmodelled(lines)) + '\n')
             # The log beside them, what Renode said as it went (CI's Release runs); the last run's
             # alone kept (`probes.swept`)
             own = os.path.join(WORK, 'renode_%d.log' % self.port)
             self._own, self.log = self.log in (None, own), self.log or own
-            self._sink = open(self.log, 'w', encoding='utf-8')
-            self.process = subprocess.Popen(
-                [renode, '--disable-gui', '--plain', '--config', config, '-P', str(self.monitor),
-                 '-e', 'include @%s' % composed.replace(os.sep, '/')],
-                cwd=REPO, stdout=self._sink, stderr=subprocess.STDOUT, creationflags=PRIORITY,
-                env=own_temp(os.path.join(WORK, 'temp_%d' % self.port)))
-            self._job = tied(self.process)
+            if spare is None:
+                self.process, self._sink, self._job = warm.spawned(self.port, self.monitor, self.log, composed)
+            else:
+                self.process, self._sink, self._job = spare.process, spare.sink, spare.job
+                self.monitor_socket = spare.monitor_socket
+                self.command('include @%s' % composed.replace(os.sep, '/'))
             self._cores = Cored(self.process.pid, self.cores or getattr(self, 'nodes', 1), self.port)
             _mon.built(self, self.process)
+            _mon.kept(self.port, lines)
             return self
         except BaseException:
             self.stop()
@@ -268,6 +273,9 @@ class Emulator:
             self.process.wait()
 
     def stop(self):
+        spare, self._spare = getattr(self, '_spare', None), None
+        if spare is not None:
+            spare.end()
         frames.CLOCKS.pop(self.url, None)
         if self.monitor_socket is not None:
             self.monitor_socket.close()

@@ -78,7 +78,7 @@ def test_unloader_renode_teardown_counts_and_messages(report):
         limb.urls = tuple('emulator://?limb=%s&u=%d' % (limb_name, u) for u in range(n_urls))
         limb.url = limb.urls[0]
         limb._stop, limb._shown = threading.Event(), threading.Event()
-        limb._thread = types.SimpleNamespace(is_alive=lambda: False, join=lambda timeout=None: None)
+        setattr(limb, '_thread', types.SimpleNamespace(is_alive=lambda: False, join=lambda timeout=None: None))
         limb.unlinked = None
         return limb
 
@@ -129,7 +129,72 @@ def test_unloader_renode_teardown_counts_and_messages(report):
                  (panel_ok, proto_ok, body_ok, craft_ok, note_emu, note_sim))
 
 
-ROSTER = (test_unloader_renode_teardown_counts_and_messages,)
+def test_spares_are_taken_whole_and_none_left_behind(report):
+    """A Renode up ahead of its machine (`tools.emu.warm`): an emulator takes it and lays its machine there, a
+    script's models are loaded once, and neither a spare none took nor a run whose host is gone leaves a Renode or
+    its work behind."""
+    import os
+    import tempfile
+
+    from tools.emu import emu_monitor, warm
+    from tools.emu.emulator import ELF, Emulator, find_renode
+
+    # 1. A script's models, compiled or read in, are told apart from its rest: a spare holds them already.
+    script = emu_monitor.board_script(types.SimpleNamespace(
+        port=1, elf=ELF, boot=False, planted=lambda node: [], guarded=lambda: [], paced=lambda: []))
+    source = emu_monitor.source_of(script)
+    rest = emu_monitor.unmodelled(script)
+    told_apart = (source is not None and os.path.exists(source) and emu_monitor.source_of(rest) is None
+                  and len(script) - len(rest) == len(emu_monitor.loading(source))
+                  and all(line in script for line in rest))
+    report.check('a script without its models is the script less their loading alone', told_apart,
+                 (source, len(script), len(rest)))
+
+    # 2. The work of a run gone is swept, a run's that lives and the models kept are not.
+    with tempfile.TemporaryDirectory() as work:
+        for name in ('renode_29998.config', 'history_29998', 'run_29998.resc', 'renode_29998.log',
+                     'renode_29997.log', 'renode_last.log', 'models_0123456789abcdef.cs'):
+            with open(os.path.join(work, name), 'w', encoding='utf-8') as f:
+                f.write('left')
+            os.utime(os.path.join(work, name), (0, 0))
+        os.makedirs(os.path.join(work, 'temp_29998'))
+        fresh = os.path.join(work, 'renode_29996.config')
+        with open(fresh, 'w', encoding='utf-8') as f:
+            f.write('being written')
+        warm._ONCE['reaped'] = False
+        _ended, runs = warm.reaped(work)
+        left = sorted(os.listdir(work))
+    report.check('a run gone leaves no work, one starting and the models kept stand', runs == 2 and left == [
+        'models_0123456789abcdef.cs', 'renode_29996.config', 'renode_last.log'], (runs, left))
+
+    if find_renode() is None or not os.path.exists(ELF):
+        return
+    import psutil
+
+    def renodes():
+        return {p.pid for p in psutil.Process().children(recursive=True) if 'renode' in p.name().lower()}
+
+    # 3. A spare taken is the emulator's own Renode: its machine laid there, answering, ended with the emulator.
+    before = renodes()
+    warm.start(2)
+    emu = Emulator()
+    spare = emu._spare
+    try:
+        emu.start()
+        taken = (spare is not None and emu.process is spare.process and emu.port == spare.port
+                 and emu.process is not None and emu.process.poll() is None and warm.waiting() == 1)
+    finally:
+        emu.stop()
+    stopped = warm.stop()
+    work = [name for name in os.listdir(emu_monitor.WORK) if not name.startswith(('models_', 'renode_last'))]
+    report.check('an emulator lays its machine on the Renode it took, and that one answers', taken,
+                 (spare is not None, warm.waiting()))
+    report.check('the emulator stopped and the spares ended, no Renode and no work is left',
+                 stopped == 1 and renodes() == before and not warm.waiting() and not work,
+                 (stopped, renodes() - before, work))
+
+
+ROSTER = (test_unloader_renode_teardown_counts_and_messages, test_spares_are_taken_whole_and_none_left_behind)
 
 
 def main(argv=None):

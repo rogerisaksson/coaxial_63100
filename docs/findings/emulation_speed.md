@@ -89,6 +89,22 @@ emulated image, peripherals and CI: [emulation](emulation.md).
   838-1 218 -> 477. Two boards holding their drives, a Renode each, alternated
   on a loaded host: up 19-24 -> 14.5 s, 512-757 -> 300-411 MB each, 5.4-5.8
   against 5.3-5.9 wall s a virtual s.
+- The models' assembly as a Renode compiled it, kept beside their source and
+  read in by the next (`TypeManager.ScanFile`, `emu_monitor.loading`): no
+  compiler loaded, a board laid in 4.6-5.0 s against 7.8, 266-302 MB against
+  413, 338-369 at the peak against 522; an assembly Renode will not read falls
+  back on the source. A Renode up ahead of its machine (`tools.emu.warm`, the
+  terminal's while its tier is EMU): 3.7-4.2 s to its monitor and 213 MB
+  while none takes it, its machine then laid in 2.1-2.7 s, a limb of four in
+  4.3 against 8.3. Two boards up and armed: 19-24 s as it stood, 11.6-12.3
+  with the assembly kept, 8.0-9.2 on spares, 266 MB a Renode.
+  + `Save` of a laid machine stops on the models' pointers and sockets
+    ("Pointer or ThreadLocal or SpinLock encountered during serialization"):
+    no machine copied from another's image. `include` reads no assembly.
+  + A host killed left its Renodes where no job ties them and its work in
+    every case; each Renode names its owner in its environment, and the next
+    process to start one ends those whose owner is gone and sweeps their work
+    (`warm.reaped`).
   + Nothing from Renode's `compiler-cache-enabled` (a cached model is looked up
     by the assembly name of a run gone, and Renode exits), the collector's
     switches (concurrent off, conserve, gen0's size), the five 256 MB regions

@@ -1,0 +1,248 @@
+"""Renodes up ahead of their machines: spares with the board's models, taken by the next emulators.
+
+A Renode is 3.7-4.2 s to its monitor before it reads a line of a script; a spare has spent them, and its models'
+loading, before a page asks: an emulator that takes one (`Emulator.__init__`) lays its machine in 2.1 s against
+4.6-6.5 from nothing. A spare holds 213 MB private while none takes it, a Renode with a board 270-300.
+
+    warm.start(4)        # spares brought to four, each coming up on a thread of its own
+    warm.take()          # one of them, the furthest along, or None: the caller's from here on
+    warm.stop()          # those none took ended, their work swept
+
+Every Renode started here names the process that owns it in its environment (OWNER), is tied to that process
+where the system ties one (`probes.tied`), and those left by an owner gone are ended by the next process that
+starts one (`reaped`): none idles on behind a terminal closed or killed.
+"""
+import atexit
+import contextlib
+import glob
+import os
+import re
+import subprocess
+import threading
+import time
+
+from tools import REPO
+from tools.emu import emu_monitor as _mon
+from tools.emu.probes import find_renode, free_port, own_temp, swept, tied, untied
+
+#: The variable a Renode started here carries: its owner's process id.
+OWNER = 'COAXIAL_RENODE_OWNER'
+#: The names a Renode's process goes by: its own launcher's, or the runtime's under it.
+RUNTIMES = ('renode', 'dotnet', 'mono')
+#: A Renode's own config in WORK (`emu_monitor.settings`), on its command line: the port its work is named by.
+_CONFIG = re.compile(r'renode_(\d+)\.config')
+#: A run's config or log in WORK: its port.
+_NAMED = re.compile(r'renode_(\d+)\.(?:config|log)$')
+
+_SPARES: list = []
+_LOCK = threading.Lock()
+#: Whether this process has ended the Renodes of owners gone, and whether it ends its spares on its way out.
+_ONCE = {'reaped': False, 'atexit': False}
+
+
+def owned():
+    """[(a Renode started here that runs, whether its owner (OWNER) lives, the port its work is named by)]."""
+    import psutil
+    from tools.dev import census
+    found = []
+    for process in psutil.process_iter(['name']):
+        if not any(name in (process.info['name'] or '').lower() for name in RUNTIMES):
+            continue
+        try:
+            owner = process.environ().get(OWNER)
+            named = _CONFIG.search(' '.join(process.cmdline()))
+        except (psutil.Error, OSError):
+            continue
+        if owner and owner.isdigit():
+            found.append((process, census.alive(int(owner)), int(named.group(1)) if named else None))
+    return found
+
+
+def _left(port, path):
+    """Whether the run on `port` that wrote `path` is over: the process that claimed the port (`probes.free_port`)
+    lives no more, or none claimed it and no start could still be writing there (READY_S old)."""
+    from tools.dev import census, focus
+    try:
+        with open(os.path.join(focus.LEDGER, '.port-%d' % port), encoding='ascii') as f:
+            return not census.alive(int(f.read().strip()))
+    except (OSError, ValueError):
+        return time.time() - os.path.getmtime(path) > _mon.READY_S
+
+
+def orphans():
+    """The Renodes whose owner lives no more: a terminal's or a script's killed outright, where no job ended
+    them with it."""
+    return [process for process, lives, _port in owned() if not lives]
+
+
+def reaped(work=None):
+    """The orphans ended, and the work in `work` (WORK) of Renodes gone swept - a host killed sweeps nothing, and
+    left a config, a history, a script, a log and a temp a run -, what no running Renode names and whose run is
+    over (`_left`); counted (Renodes ended, runs swept). Once a process, before its first Renode."""
+    import psutil
+    with _LOCK:
+        if _ONCE['reaped']:
+            return 0, 0
+        _ONCE['reaped'] = True
+    work = work or _mon.WORK
+    ended, running = 0, set()
+    for process, lives, port in owned():
+        if lives:
+            running.add(port)
+            continue
+        with contextlib.suppress(psutil.Error, OSError):
+            process.kill()
+            ended += 1
+    gone = set()
+    for path in glob.glob(os.path.join(work, 'renode_*.config')) + glob.glob(os.path.join(work, 'renode_*.log')):
+        named = _NAMED.search(path)                         # the last run's log is no run's work
+        with contextlib.suppress(OSError):
+            if named is not None and int(named.group(1)) not in running and _left(int(named.group(1)), path):
+                gone.add(int(named.group(1)))
+    for port in gone:
+        swept(work, port)
+        with contextlib.suppress(OSError):
+            os.remove(os.path.join(work, 'renode_%d.log' % port))
+    return ended, len(gone)
+
+
+def spawned(port, monitor, log, composed=None):
+    """A Renode started on `monitor`, its work under `port`'s names in WORK (`probes.swept` takes them back), its
+    output into `log`; `composed` the script it runs from its start, none for a spare's. (process, the log's
+    file, the job that ties it to this process)."""
+    renode = find_renode()
+    if renode is None:
+        raise RuntimeError('no Renode: set RENODE, put renode on PATH, or unpack the portable build under '
+                           '%LOCALAPPDATA%/renode')
+    reaped()
+    os.makedirs(_mon.WORK, exist_ok=True)
+    config = os.path.join(_mon.WORK, 'renode_%d.config' % port)
+    with open(config, 'w', encoding='utf-8') as f:
+        f.write(_mon.settings(port))
+    sink = open(log, 'w', encoding='utf-8')
+    script = ['-e', 'include @%s' % composed.replace(os.sep, '/')] if composed else []
+    try:
+        process = subprocess.Popen(
+            [renode, '--disable-gui', '--plain', '--config', config, '-P', str(monitor), *script],
+            cwd=REPO, stdout=sink, stderr=subprocess.STDOUT, creationflags=_mon.PRIORITY,
+            env=dict(own_temp(os.path.join(_mon.WORK, 'temp_%d' % port)), **{OWNER: str(os.getpid())}))
+    except BaseException:
+        sink.close()
+        raise
+    return process, sink, tied(process)
+
+
+class Spare:
+    """One Renode with no machine: its ports claimed, its monitor answering and the board's models loaded once `up`
+    is set and `ok`; `source` the models it holds (`emu_monitor.source_of`)."""
+
+    def __init__(self):
+        self.port, self.monitor = free_port(), free_port()
+        self.log = os.path.join(_mon.WORK, 'renode_%d.log' % self.port)
+        self.monitor_socket = None
+        self.process = self.sink = self.job = self.source = None
+        self.up, self.ok, self.gone = threading.Event(), False, False
+        self._lock = threading.Lock()
+
+    def warm(self):
+        """Started, waited on till its monitor answers, the models loaded and their assembly kept."""
+        try:
+            started = spawned(self.port, self.monitor, self.log)
+            with self._lock:
+                self.process, self.sink, self.job = started
+                gone = self.gone
+            if gone:
+                self.end()
+                return
+            deadline = time.monotonic() + _mon.READY_S
+            while True:
+                try:
+                    _mon.send_command(self, 'version')
+                    break
+                except OSError:
+                    if self.process.poll() is not None or time.monotonic() > deadline:
+                        return
+                    time.sleep(0.1)
+            with open(os.path.join(REPO, _mon.SCRIPT), encoding='utf-8') as f:
+                lines = _mon.one_source([line for line in f.read().splitlines() if line.startswith('include ')])
+            models = os.path.join(_mon.WORK, 'warm_%d.resc' % self.port)
+            with open(models, 'w', encoding='utf-8') as f:
+                f.write('\n'.join(lines) + '\n')
+            _mon.send_command(self, 'include @%s' % models.replace(os.sep, '/'))
+            _mon.kept(self.port, lines)
+            self.source, self.ok = _mon.source_of(lines), True
+        except (OSError, RuntimeError):
+            self.ok = False
+        finally:
+            self.up.set()
+
+    def ready(self, source):
+        """Whether the spare came up whole, lives, and holds the models of `source`: waited on till it is up."""
+        return (self.up.wait(_mon.READY_S) and self.ok and self.source == source
+                and self.process is not None and self.process.poll() is None)
+
+    def end(self):
+        """The spare's Renode ended, the ports and the work kept: the emulator that took the spare starts a Renode there."""
+        with self._lock:
+            self.gone = True
+            process, sink, job = self.process, self.sink, self.job
+            self.process = self.sink = self.job = None
+            sock, self.monitor_socket = self.monitor_socket, None
+        if sock is not None:
+            with contextlib.suppress(OSError):
+                sock.close()
+        if process is not None and process.poll() is None:
+            process.kill()
+            process.wait()
+        untied(job)
+        if sink is not None:
+            sink.close()
+
+    def stop(self):
+        """Ended, and what it left in WORK swept with its ports' claims."""
+        self.end()
+        swept(_mon.WORK, self.port, None, (self.monitor,))
+        with contextlib.suppress(OSError):
+            os.remove(self.log)
+
+
+def start(count):
+    """The spares brought to `count`, each new one coming up on a thread of its own; how many it started. None
+    where no Renode is on this host."""
+    if find_renode() is None:
+        return 0
+    with _LOCK:
+        fresh = [Spare() for _ in range(max(0, int(count) - len(_SPARES)))]
+        _SPARES.extend(fresh)
+        if fresh and not _ONCE['atexit']:
+            # No job ties a child everywhere, and a terminal that returns leaves through here.
+            atexit.register(stop)
+            _ONCE['atexit'] = True
+    for spare in fresh:
+        threading.Thread(target=spare.warm, name='renode-spare', daemon=True).start()
+    return len(fresh)
+
+
+def take():
+    """A spare, one that is up before one still coming, or None: no longer the pool's, its taker ends it."""
+    with _LOCK:
+        if not _SPARES:
+            return None
+        spare = next((s for s in _SPARES if s.up.is_set() and s.ok), _SPARES[0])
+        _SPARES.remove(spare)
+        return spare
+
+
+def waiting():
+    """How many spares none has taken."""
+    with _LOCK:
+        return len(_SPARES)
+
+
+def stop():
+    """Every spare none took ended and swept, counted."""
+    with _LOCK:
+        spares, _SPARES[:] = list(_SPARES), []
+    for spare in spares:
+        spare.stop()
+    return len(spares)
