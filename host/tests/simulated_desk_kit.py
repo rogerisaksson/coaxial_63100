@@ -167,7 +167,7 @@ def test_desk(report):
     report.check('and it lands on the window\'s extreme within a few seconds '
                  'of updates rather than approaching it for ever',
                  abs(gate_drivers._held[0][1]
-                     - desk._at(quiet[0], quiet[0]['max_raw'])) < 1e-9,
+                     - desk.at(quiet[0], quiet[0]['max_raw'])) < 1e-9,
                  '%.4f' % gate_drivers._held[0][1])
     gate_drivers.update(loud)
     report.check('and it jumps back the instant the level does',
@@ -179,14 +179,14 @@ def test_tumble(report):
     """The stand-in's attitude, which is the only thing that moves in a
     view running without a board."""
     from coaxial.draw import orientation as o
-    from coaxial.simulated import _tumble
+    from coaxial.simulated import tumble
     from coaxial.simulated.values import TUMBLE_S
 
     def angles(step):
-        return o.euler_degrees(tuple(c / 16384.0 for c in _tumble(step * TUMBLE_S / 256.0,
+        return o.euler_degrees(tuple(c / 16384.0 for c in tumble(step * TUMBLE_S / 256.0,
                                                                    16384)))
 
-    unit = [abs(sum((c / 16384.0) ** 2 for c in _tumble(t, 16384)) - 1.0)
+    unit = [abs(sum((c / 16384.0) ** 2 for c in tumble(t, 16384)) - 1.0)
             for t in (TUMBLE_S * k / 32.0 for k in range(32))]
     report.check('every attitude it invents is a unit quaternion',
                  max(unit) < 1e-3, '%.2e worst' % max(unit))

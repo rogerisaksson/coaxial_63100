@@ -41,7 +41,7 @@ def objective(refs):
     """Mean light + a quarter silhouette, minus a hard penalty when any cube
     fixture's light drops under 0.85.
     """
-    shading._SHADOWS.clear()
+    shading.SHADOWS.clear()
     sil = lgt = 0.0
     worst_cube = 1.0
     for q, ref_sil, ref_shade, solid in refs:

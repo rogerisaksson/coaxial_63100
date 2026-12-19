@@ -10,9 +10,9 @@ from machine.aircraft.helicopter.airframe import (ATT_KD, ATT_KP, BODY_CDA, DISC
                                                   RHO, ROLL_KD, ROLL_KP, ROTOR, ROTOR_R, SKID_M,
                                                   STUNT_BOOST, STUNT_YAW_RAD_S, TAIL_M,
                                                   TICTOC_HZ, TICTOC_RAD, W_TOP, WAKE_FLOOR_M_S, WIND_REG,
-                                                  WO_PULL, WO_TURN, WO_WIND, YAW_KD, YAW_KP, _CLEAR_LOOK_S,
-                                                  _CLEAR_MARGIN_M, _DISC_TIP_M, _FIN_INV_M, _FIN_REACH_M, _FIN_UP_M,
-                                                  _PITCH_PER_RAD, _TIP_R)
+                                                  WO_PULL, WO_TURN, WO_WIND, YAW_KD, YAW_KP, CLEAR_LOOK_S,
+                                                  CLEAR_MARGIN_M, DISC_TIP_M, FIN_INV_M, FIN_REACH_M, FIN_UP_M,
+                                                  PITCH_PER_RAD, TIP_R)
 from machine.aircraft.helicopter.kit import SO3
 from machine.aircraft.so3_step import (climb_np, course_rate, dive_vertical_np, dot3, flip_sense_np,
                                        free_align_rate_np, gov_speed_np, ground_np, held_flag_np, lean_np, mat_mul,
@@ -25,21 +25,21 @@ HELI_TAG = P.tag_of(LISP_PATH)
 
 def _v0_np(w_m):
     import numpy as np
-    return INFLOW_J0 * np.maximum(1.0, _PITCH_PER_RAD * np.abs(w_m))
+    return INFLOW_J0 * np.maximum(1.0, PITCH_PER_RAD * np.abs(w_m))
 
 
 def _edge_np(vh, w_m):
     import numpy as np
-    return 1.0 + (1.0 - INFLOW_FLOOR) * np.minimum(INFLOW_FLOOR, vh / np.maximum(np.abs(w_m) * _TIP_R, WAKE_FLOOR_M_S))
+    return 1.0 + (1.0 - INFLOW_FLOOR) * np.minimum(INFLOW_FLOOR, vh / np.maximum(np.abs(w_m) * TIP_R, WAKE_FLOOR_M_S))
 
 
 def _clear_tan_np(h, v, inv):
     import numpy as np
-    y_cg = np.maximum(0.0, h + np.minimum(0.0, v) * _CLEAR_LOOK_S) + SKID_M + FOOT_M
-    disc_drop = np.where(inv >= 0.5, _DISC_TIP_M, -_DISC_TIP_M)
-    fin_drop = np.where(inv >= 0.5, _FIN_INV_M, _FIN_UP_M)
-    sin_disc = np.clip((y_cg - disc_drop - _CLEAR_MARGIN_M) / ROTOR_R, 0.0, 1.0)
-    sin_fin = np.clip((y_cg - fin_drop - _CLEAR_MARGIN_M) / _FIN_REACH_M, 0.0, 1.0)
+    y_cg = np.maximum(0.0, h + np.minimum(0.0, v) * CLEAR_LOOK_S) + SKID_M + FOOT_M
+    disc_drop = np.where(inv >= 0.5, DISC_TIP_M, -DISC_TIP_M)
+    fin_drop = np.where(inv >= 0.5, FIN_INV_M, FIN_UP_M)
+    sin_disc = np.clip((y_cg - disc_drop - CLEAR_MARGIN_M) / ROTOR_R, 0.0, 1.0)
+    sin_fin = np.clip((y_cg - fin_drop - CLEAR_MARGIN_M) / FIN_REACH_M, 0.0, 1.0)
     sin_c = np.minimum(sin_disc, sin_fin)
     return sin_c / np.sqrt(np.maximum(1.0 - sin_c * sin_c, 1e-12))
 

@@ -232,7 +232,7 @@ def inside_profile_poly(y_mm, z_mm, loop_pts):
     if _PROF_P_CACHE[0] != (loop_pts, cd) or _PROF_P_CACHE[1] is None:
         arr = fh.np_mod().asarray(loop_pts, float)
         poly = (arr.mean(0) + 1.03 * (arr - arr.mean(0))).tolist()
-        (ox, oy, oz), _t, fwd, right, up, _d, tan_h, _a, w, h, dcx, dcy = fr._cam_basis(fr.CANONICAL_CAMERAS['profile90'], cd, 'profile90')
+        (ox, oy, oz), _t, fwd, right, up, _d, tan_h, _a, w, h, dcx, dcy = fr.cam_basis(fr.CANONICAL_CAMERAS['profile90'], cd, 'profile90')
         _PROF_P_CACHE[0], _PROF_P_CACHE[1] = (loop_pts, cd), (poly, ox, oy, oz, fwd, right, up, 0.5 * w - 0.5 + dcx, 0.5 * h - 0.5 + dcy, 0.5 * h / tan_h)
     poly, ox, oy, oz, fwd, right, up, cx_p, cy_p, sc = _PROF_P_CACHE[1]
     vx, vy, vz = 62.0 - ox, float(y_mm) - oy, float(z_mm) - oz
@@ -252,7 +252,7 @@ def ray_front_x_bounds(y_mm, z_mm):
     hs = hull_state()
     cd, pts = hs['cam_deltas']['front'], hs['front_outer_x']
     if _RAY_F_CACHE[0] != cd or _RAY_F_CACHE[1] is None:
-        (ox, oy, oz), _t, fwd, _r, up, _d, tan_h, _a, _w, h, _dcx, dcy = fr._cam_basis(fr.CANONICAL_CAMERAS['front'], cd, 'front')
+        (ox, oy, oz), _t, fwd, _r, up, _d, tan_h, _a, _w, h, _dcx, dcy = fr.cam_basis(fr.CANONICAL_CAMERAS['front'], cd, 'front')
         _RAY_F_CACHE[0], _RAY_F_CACHE[1] = cd, (ox, oy, oz, fwd[1], fwd[2], up[1], up[2], 0.5 * h - 0.5 + dcy, 0.5 * h / tan_h, tan_h / (0.5 * h))
     _ox, oy, oz, fy, fz, uy, uz, cy_p, sc, k_mm = _RAY_F_CACHE[1]
     vy, vz = float(y_mm) - oy, float(z_mm) - oz

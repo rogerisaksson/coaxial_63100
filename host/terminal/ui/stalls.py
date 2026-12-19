@@ -25,15 +25,15 @@ STALLS = os.path.join(REPO, 'build', 'stalls.log')
 REPORT_S, WINDOW_S, TOP, SAID, UNKNOWN_HZ = 10.0, 0.5, 8, 120, 60.0
 #: Windows' BELOW_NORMAL_PRIORITY_CLASS and CREATE_NO_WINDOW: the sampling's process under the page, unseen.
 BELOW_NORMAL, NO_WINDOW = 0x4000, 0x08000000
-_LAST = [-REPORT_S]
-_ON = [False]
+LAST = [-REPORT_S]
+ON = [False]
 _LOCK = threading.Lock()
 
 
 def enable():
     """Stalls reported from here on: the terminal's own run (`terminal.loader`) - a test's page or the render's
     harness reports none."""
-    _ON[0] = True
+    ON[0] = True
 
 
 def late_s():
@@ -47,13 +47,13 @@ def missed(kind, by):
     """A frame missed its slot (`kind` 'late': `by` s past it): the machine's load reported to STALLS, REPORT_S apart
     at most, where reports are on (`enable`) - sampled in a process of its own below normal (`sampled`): the page's
     interpreter shares its lock with none of it, its frame's thread waits on none of it."""
-    if not _ON[0]:
+    if not ON[0]:
         return
     now = time.monotonic()
     with _LOCK:
-        if now - _LAST[0] < REPORT_S:
+        if now - LAST[0] < REPORT_S:
             return
-        _LAST[0] = now
+        LAST[0] = now
     threading.Thread(target=sampled, args=(kind, by), name='stalls', daemon=True).start()
 
 

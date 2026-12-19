@@ -104,7 +104,7 @@ def speed_alt_tapes(pose, width, height, gate=None, taken=()):
     return out
 
 
-def _g_load(pose) -> float:
+def g_load(pose) -> float:
     """True proper G-load (specific force `||a_world - g_world|| / g0`), clean 1.0 G when parked on skids."""
     h = pose.get('h')
     vel = pose.get('vel')
@@ -121,7 +121,7 @@ def g_load_bar(pose, width, height, clock=0.0, taken=()):
     """Peripheral vertical Braille G-load meter lighting up during hard banks, dives, and WEP."""
     if width < 56 or height < 16:
         return {}
-    g = _g_load(pose)
+    g = g_load(pose)
     if g < G_SHOW_MIN:
         return {}
     share = max(0.0, min(1.0, (g - 1.0) / (G_FULL - 1.0)))
@@ -173,7 +173,7 @@ def radar_range(gates) -> float:
 _PYLON_CACHE: dict = {}
 
 
-def _pylon_dirs(field) -> dict:
+def pylon_dirs(field) -> dict:
     """`{gate_idx: (ux, uz)}` world-xz unit vector from each narrow slalom pylon toward its pass side."""
     fid = id(field)
     hit = _PYLON_CACHE.get(fid)
@@ -292,7 +292,7 @@ def gate_radar(at, yaw_deg, width, height, gate, field=grounds, clock=0.0, taken
     if any((r, c) in taken for r in range(top, top + box_h) for c in range(left, left + box_w)):
         return {}
     range_m = radar_range(gates)
-    p_dirs = _pylon_dirs(f)
+    p_dirs = pylon_dirs(f)
     w_px, h_px = RADAR_W * DOTS_X, RADAR_H * DOTS_Y
     cx, cy = w_px * 0.5, h_px * 0.5
     rx_m, ry_m = cx - 2.0, cy - 2.0

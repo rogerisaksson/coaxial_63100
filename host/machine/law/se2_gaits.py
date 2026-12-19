@@ -24,7 +24,7 @@ BRAKE_S = 1.0 / WALK_HZ
 WASD_GAITS = ('walk', 'walk_back', 'jog', 'strafe_left', 'strafe_right',
               'turn_left', 'turn_right', 'turn_back_left', 'turn_back_right', 'spin_left', 'spin_right', 'init_walk')
 SE2_GAITS = ('walk', 'jog', 'turn_left', 'turn_right', 'spin_left', 'spin_right')
-_WASD, _SE2, _SE2_ER = frozenset(WASD_GAITS), frozenset(SE2_GAITS), frozenset(SE2_GAITS[:4])
+_WASD, SE2, _SE2_ER = frozenset(WASD_GAITS), frozenset(SE2_GAITS), frozenset(SE2_GAITS[:4])
 
 NOMINAL_TWIST = {
     'walk': (WALK_SPEED, 0.0, 0.0), 'init_walk': (WALK_SPEED, 0.0, 0.0), 'trip': (WALK_SPEED, 0.0, 0.0),
@@ -54,9 +54,9 @@ LIMP = frozenset({'floor_rest'})
 #: The robot's back among what bears it (`ortho.MANIFOLDS`): lain on it, its row blended, it rests limp
 #: (`limp`).
 DORSAL = ortho.MANIFOLDS.index('dorsal')
-_FWD_GAITS = ('walk', 'trip', 'jog', 'ballistic_walk', 'stairs_walk', 'stairs_down', 'ice_walk', 'slope_walk',
+FWD_GAITS = ('walk', 'trip', 'jog', 'ballistic_walk', 'stairs_walk', 'stairs_down', 'ice_walk', 'slope_walk',
               'strafe_left', 'strafe_right', 'turn_left', 'turn_right', 'spin_left', 'spin_right', 'circle_walk')
-_BACK_GAITS = ('walk_back', 'turn_back_left', 'turn_back_right')
+BACK_GAITS = ('walk_back', 'turn_back_left', 'turn_back_right')
 RESET_MODES = ('ballistic_walk', 'jog', 'stand')
 INIT_GAITS = ('walk', 'trip', 'stairs_walk', 'stairs_down', 'ice_walk', 'slope_walk',
               'turn_left', 'turn_right', 'circle_walk')
@@ -115,7 +115,7 @@ def said(g, label, wire, names=(), at=None, reset=False):
     g['labels'] = kept + [(float(w), names[i] if i < len(names) else label) for i, w in enumerate(new[:, latent.AT])]
 
 
-def _dropped(g):
+def dropped(g):
     g['tab'], g['labels'], g['_jump_until'], g['_held_s'] = (
         g['tab'][:0], [(w, n) for w, n in g['labels'] if w <= g['t']], 0.0, 0.0)
     g['_jump_t0'], g['_jump_throw'], g['_leap'], g['_jog_until'] = 0.0, 0.0, False, 0.0
@@ -223,12 +223,12 @@ def heard_twist(g, gym, tw, has_say, heard_say_fn):
     was_on = bool(was_tw or ae_cur in _WASD or cur_d in _WASD
                   or (not errand and (ae_cur == 'place' or cur_d == 'tread')))
     target = (gait_for_twist(vx, vy, wz) or ('walk_back' if vx < 0.0 else 'walk')) if active else ('stand' if was_on else None)
-    ae = ae_cur or (cur_d if cur_d in _SE2 else None)
+    ae = ae_cur or (cur_d if cur_d in SE2 else None)
     out, sw0 = g['out'], latent.SWAY.start
     striding = (abs(float(out[sw0 + modal.DRIVE])) > stride.STIRS
                 or abs(float(out[sw0 + modal.LATERAL])) > _SE2_G['striding_lat']
                 or float(g['st'][latent.NOW.start + latent.GAIN]) > _SE2_G['striding_gain'])
-    se2_ok = _SE2_ER if errand else _SE2
+    se2_ok = _SE2_ER if errand else SE2
     if (active and not has_say and striding and cur_d not in ('brake', 'stand', 'init_walk')
             and g.get('_jump_until', 0.0) <= g['t'] and ae in se2_ok and target in se2_ok):
         gov = g['governed'] = g['governed'] if was_tw else NOMINAL_TWIST.get(str(ae), asked)
@@ -256,10 +256,10 @@ def heard_twist(g, gym, tw, has_say, heard_say_fn):
 
 
 _LOOP_G, _MODES_G = gait.table('loop'), gait.table('modes')
-_M_TOT = float(gait._G['mass_kg']) * gait.MASSY
-_M_LEG = float(gait._G['leg_kg']) * gait.MASSY
-_K_WALK, _D_WALK = round(_LOOP_G['height_1_s2'] * _M_TOT, -2), round(_LOOP_G['height_1_s'] * _M_TOT, -1)
-_K_ROCK, _D_ROCK = round(_MODES_G['limb_1_s2'] * _M_LEG, -2), round(_MODES_G['limb_1_s'] * _M_LEG, -1)
+_M_TOT = float(gait.G['mass_kg']) * gait.MASSY
+_M_LEG = float(gait.G['leg_kg']) * gait.MASSY
+K_WALK, D_WALK = round(_LOOP_G['height_1_s2'] * _M_TOT, -2), round(_LOOP_G['height_1_s'] * _M_TOT, -1)
+K_ROCK, D_ROCK = round(_MODES_G['limb_1_s2'] * _M_LEG, -2), round(_MODES_G['limb_1_s'] * _M_LEG, -1)
 WALK_ON = (
     '(stream_inject (sequence_id 204) (blend_duration %dms) (latent_targets %s) (impedance %s)'
     ' (cpg_config (enable true) (frequency %.4gHz) %s %s)'
@@ -269,8 +269,8 @@ WALK_ON = (
             ('axial_compression', 0.03), ('pitch_attitude', 0.01), ('sagittal_shift', 0),
             ('lateral_shift', 0), ('pelvis_turn', 0), ('stance_width', 0))),
         ' '.join('(stiffness mode_%s %g) (damping mode_%s %g)' % (m, k, m, d) for m, k, d in (
-            ('axial_compression', _K_WALK, _D_WALK), ('lateral_shift', _K_WALK, 0.5 * _D_WALK),
-            ('sagittal_shift', 0, round(0.4 * _D_WALK, -1)), ('foot_rock', _K_ROCK, _D_ROCK))),
+            ('axial_compression', K_WALK, D_WALK), ('lateral_shift', K_WALK, 0.5 * D_WALK),
+            ('sagittal_shift', 0, round(0.4 * D_WALK, -1)), ('foot_rock', K_ROCK, D_ROCK))),
         WALK_HZ,
         ' '.join('(amplitude mode_%s %g)' % kv for kv in (
             ('lateral_shift', 0.28), ('sagittal_drive', 0.85), ('limb_lift', 1.05), ('foot_rock', 0.6),
@@ -278,4 +278,4 @@ WALK_ON = (
         ' '.join('(phase_offset mode_%s mode_sagittal_drive %ddeg)' % kv for kv in (
             ('lateral_shift', 108), ('pelvis_list', 108), ('pelvis_turn', 0),
             ('arm_swing', 0), ('foot_rock', 0)))))
-_WALK_ON_WIRE = ortho.compiled(WALK_ON)[0]['']
+WALK_ON_WIRE = ortho.compiled(WALK_ON)[0]['']

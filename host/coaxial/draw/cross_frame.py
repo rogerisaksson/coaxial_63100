@@ -161,7 +161,7 @@ def phase_ink(drive):
     return ink
 
 
-class _Radii:
+class Radii:
 
     """The radii for one drawing, in dots, from the box it fits in."""
 
@@ -190,7 +190,7 @@ def layout(width, height, n_left=0, n_right=0, rows=None, stretch=1.0):
     trail = (n_right + BAR_GAP) if n_right else 0
     room = max(1, width - lead - trail)
     # The can is sized against its own band, not the whole box.
-    r = _Radii(room, rows if rows else height, stretch)
+    r = Radii(room, rows if rows else height, stretch)
     cx = (lead + room / 2.0) * DOTS_X - 0.5
     left = [c for c in (lead - BAR_GAP - 1 - i for i in range(n_left))
             if 0 <= c < width]
@@ -211,7 +211,7 @@ def span(width, height, n_left=0, n_right=0, rows=None):
             int(math.floor((cx + r.can) / DOTS_X)))
 
 
-def _gauge(dots, owner, width, height, row, share, cls,
+def gauge(dots, owner, width, height, row, share, cls,
            n_left=0, n_right=0, part=None, peak=None):
     """One horizontal level across the motor's width, from the left; a held `peak` its tick."""
     if row < 0 or row >= height:
@@ -225,12 +225,12 @@ def _gauge(dots, owner, width, height, row, share, cls,
                        int(first + (index + 1) * step) - 1)
     lo, hi = max(0, first) * DOTS_X, min(width - 1, last) * DOTS_X + DOTS_X
     filled = int(max(0.0, min(1.0, share)) * (hi - lo) + 0.5)
-    _level(dots, owner, row, lo, hi, lo, lo + filled, cls)
+    level(dots, owner, row, lo, hi, lo, lo + filled, cls)
     if peak is not None:
-        _mark(dots, owner, row, lo + int(max(0.0, min(1.0, peak)) * (hi - lo - 1) + 0.5), MARK)
+        mark(dots, owner, row, lo + int(max(0.0, min(1.0, peak)) * (hi - lo - 1) + 0.5), MARK)
 
 
-def _level(dots, owner, row, lo, hi, start, end, cls):
+def level(dots, owner, row, lo, hi, start, end, cls):
     """A horizontal level on `row`, in dot columns: the scale runs `lo` to
     `hi` (exclusive) and the level fills `start` to `end` in `cls`; the
     rest of the scale is track.
@@ -251,7 +251,7 @@ def _level(dots, owner, row, lo, hi, start, end, cls):
             owner[row][col] = max(owner[row][col], TRACK)
 
 
-def _mark(dots, owner, row, x, cls, ys=GAUGE_Y):
+def mark(dots, owner, row, x, cls, ys=GAUGE_Y):
     """A tick at dot column `x`, on dot rows `ys`."""
     col = x // DOTS_X
     if 0 <= row < len(dots) and 0 <= col < len(dots[row]):
@@ -280,11 +280,11 @@ def _bars(dots, owner, width, height, left, right, r, floors=1, reserve=0,
                 # that measure different things.
                 continue
             share, cls = entry
-            _tube(dots, owner, columns[index], top_row * DOTS_Y, tall,
+            tube(dots, owner, columns[index], top_row * DOTS_Y, tall,
                   share, cls)
 
 
-def _tube(dots, owner, col, top, tall, share, cls):
+def tube(dots, owner, col, top, tall, share, cls):
     """One thermometer in cell column `col`: a tube `tall` dots high from
     dot row `top`, the mercury `share` of it from the bottom in `cls`,
     the rest track.
@@ -308,7 +308,7 @@ def _tube(dots, owner, col, top, tall, share, cls):
             owner[row][col] = max(owner[row][col], TRACK)
 
 
-def _overlay(dots, text, width, height, labels, leaders, rules):
+def overlay(dots, text, width, height, labels, leaders, rules):
     """Leaders in dots and names in text, over cells no drawing reached."""
     # The leaders, in dots, falling.
     lit = []

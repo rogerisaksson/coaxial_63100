@@ -113,7 +113,7 @@ def _upper():
      (_face, end, outside), over, (first, _rot), swing) = em._laid()
     fit, top, low = em._fitted(), over + em.ARM_SADDLE_M, over + em.ROTOR_AIR
     turn = cv.turned(fit[4])
-    stator_b, stator_s = em._stator(motor, back, x1, band, end, outside, over, top, _rot, narrow, reach, swing)
+    stator_b, stator_s = em.stator(motor, back, x1, band, end, outside, over, top, _rot, narrow, reach, swing)
     wall_r, waist_r = 1e-3 * sized.band(swing, 1e3 * ring, 1e3 * (g1 - first)), 1e-3 * sized.neck(1e3 * (reach + g1), 'elbow')
     rotor_c = em._band(ring, ring + wall_r, first, g1, em.SLIT)
     for a, b, r_in in [(first, g1, ring + wall_r - 0.001), (-reach, first, low)]:
@@ -121,9 +121,9 @@ def _upper():
                                a, b, em.FRAME, axis=0, r=0.002)
     lay_r, st_r, pec = sr.laid(), sr.stack(), sr.pectoral()
     s_still, s_turn = sm.still(), sm.turning()
-    sock, bridge = sr._clevis_parts(lay_r)
+    sock, bridge = sr.clevis_parts(lay_r)
     can_p, ring_p, r_bp = st_r['motor'][0], st_r['gear'][0], st_r['board'][0]
-    p_drv = hc._drive({'board': pec['board'] + (r_bp,), 'motor': pec['motor'] + (can_p,),
+    p_drv = hc.drive({'board': pec['board'] + (r_bp,), 'motor': pec['motor'] + (can_p,),
                        'gear': (pec['house'][0], pec['ring'][1], ring_p)},
                       pec['band'][2] - can_p, 0.5 * math.pi, leave=0.5 * math.pi)
     rot_z = np.array([[0.0, 0.0, 1.0], [0.0, 1.0, 0.0], [-1.0, 0.0, 0.0]])
@@ -132,7 +132,7 @@ def _upper():
     th, c_pin, _h_pin, _u_rod = sr.crank_at(0.0)
     c_band = [((t @ rot_z) + (cx, cy, 0.0), col)
               for t, col in cl.turned([(z0_c, ring_p + 3e-4, out_c), (z1_c, ring_p + 3e-4, out_c)], th + 0.5 * math.pi)]
-    c_arm = sr._crank_arm(cx, cy, c_pin, th, z0_c, z1_c, out_c)
+    c_arm = sr.crank_arm(cx, cy, c_pin, th, z0_c, z1_c, out_c)
     p_mount = ss.drawn() or ss.sketched()
     lay_n, n_still, n_nod = nl.laid(), nm.still(), nm.nodding()
     return {'elbow stator band': stator_b, 'elbow stator saddle': stator_s, 'elbow rotor clamp': rotor_c,
@@ -149,13 +149,13 @@ def _upper():
             'pectoral cover': [((t @ rot_z), col) for t, col in p_drv['guard']],
             'pectoral lid': [((t @ rot_z), col) for t, col in p_drv['lid']],
             'pectoral crank': c_band + c_arm,
-            'torso block': nm._crossbar_block(lay_n), 'neck band': nm._neck_clamp(lay_n),
+            'torso block': nm.crossbar_block(lay_n), 'neck band': nm.neck_clamp(lay_n),
             'spine foot': n_still['spine'], 'bay puck': n_still['bay'], 'bay clamp': n_still['bay clamp'],
             'bay guard': n_still['bay guard'], 'bay lid': n_still['bay lid'],
             'shoulder bay guard': [(t, cv.BLACK) for t, _c in cl.turned(
                 [(0.0, r_bp + 0.0005, r_bp + cv.WALL_M + 0.0005),
                  (st_r['board'][1], r_bp + 0.0005, r_bp + cv.WALL_M + 0.0005)], None)],
-            'shoulder bay lid': em._drum(r_bp + cv.WALL_M + 0.0005, 0.0, cv.WALL_M, cv.BLACK),
+            'shoulder bay lid': em.drum(r_bp + cv.WALL_M + 0.0005, 0.0, cv.WALL_M, cv.BLACK),
             'neck cheek': n_nod['cheek'], 'neck crown': n_nod['crown'], 'neck shoe': n_nod['shoe']}
 
 

@@ -65,7 +65,7 @@ POINT_CELLS = _slot_cells(_POINT_DOTS)
 SYNC_W, SYNC_H, SYNC_HIST = 10, 3, 20
 _SYNC_L = collections.deque(maxlen=SYNC_HIST)
 _SYNC_R = collections.deque(maxlen=SYNC_HIST)
-_SYNC_STYLES = (
+SYNC_STYLES = (
     Style(color=Color.from_rgb(38, 76, 80)),    # 0: unused
     Style(color=Color.from_rgb(36, 82, 86)),    # 1: baseline
     Style(color=Color.from_rgb(76, 224, 186)),  # 2: left phase wave
@@ -144,7 +144,7 @@ def _vu_plot(bits, kind, w_cells, h_cells, ix, iy, k):
             kind[idx] = k
 
 
-def _vu_py(w_cells: int, h_cells: int, frac: float, redline: float):
+def vu_py(w_cells: int, h_cells: int, frac: float, redline: float):
     """Pure-Python fallback matching `rs_vu_needle`."""
     n = w_cells * h_cells
     bits, kind = [0] * n, [0] * n
@@ -167,7 +167,7 @@ def _vu_py(w_cells: int, h_cells: int, frac: float, redline: float):
     return bits, kind
 
 
-def _held_peak(channel: str, pos: float, clock: float) -> float:
+def held_peak(channel: str, pos: float, clock: float) -> float:
     """The drag pointer of `channel`'s needle at `pos`: pushed up by it, held VU_PEAK_HOLD_S at its highest, then
     let down VU_PEAK_FALL of the scale a second, never under the needle; a clock run back starts it anew."""
     t = float(clock)
@@ -200,9 +200,9 @@ def vu_meter(target_frac: float, width: int, height: int, clock: float = 0.0,
         return {}
     pos = _step_vu(channel, target_frac, clock)
     got = c_retro.vu_needle(VU_W, VU_H, pos, redline)
-    bits, kind = _vu_py(VU_W, VU_H, pos, redline) if got is None else got
+    bits, kind = vu_py(VU_W, VU_H, pos, redline) if got is None else got
     bits, kind = list(bits), list(kind)
-    peak = _held_peak(channel, pos, clock)
+    peak = held_peak(channel, pos, clock)
     w_px, h_px = VU_W * DOTS_X, VU_H * DOTS_Y
     for s in range(VU_H * DOTS_Y):
         reach = VU_PEAK_SPAN[0] + (VU_PEAK_SPAN[1] - VU_PEAK_SPAN[0]) * s / (VU_H * DOTS_Y - 1.0)
@@ -319,7 +319,7 @@ def vertical_speed(ms: float, width: int, height: int, above=None, taken=()) -> 
     return _readout(top, 'VERT SPD', 'M/S', told, slots)
 
 
-def _sync_py(w_cells: int, h_cells: int, left_w, right_w, warn_thr: float):
+def sync_py(w_cells: int, h_cells: int, left_w, right_w, warn_thr: float):
     """Pure-Python fallback matching `rs_sync_waves`."""
     n = w_cells * h_cells
     bits, kind = [0] * n, [0] * n
@@ -377,7 +377,7 @@ def sync_scope(now, bal: float, stb: float, tag: str = 'NOMINAL') -> list:
     mean_err = sum(abs(a - b) for a, b in zip(lw, rw)) / float(max(1, len(lw)))
     sync_pct = max(0.0, min(99.9, 100.0 * (1.0 - 0.55 * mean_err) * (0.55 + 0.45 * min(bal, stb))))
     got = c_retro.sync_waves(SYNC_W, SYNC_H, lw, rw, 0.34)
-    bits, kind = _sync_py(SYNC_W, SYNC_H, lw, rw, 0.34) if got is None else got
+    bits, kind = sync_py(SYNC_W, SYNC_H, lw, rw, 0.34) if got is None else got
     if tag == 'CRITICAL' or sync_pct < 55.0:
         s_sty, status = _SYNC_LABEL_CRIT, 'DESYNC!'
     elif tag == 'ALERT' or sync_pct < 80.0:
@@ -394,7 +394,7 @@ def sync_scope(now, bal: float, stb: float, tag: str = 'NOMINAL') -> list:
         line, base = Text(), r * SYNC_W
         for c in range(SYNC_W):
             b, k = bits[base + c], kind[base + c]
-            line.append(chr(BRAILLE + b) if b else ' ', style=_SYNC_STYLES[k] if b else None)
+            line.append(chr(BRAILLE + b) if b else ' ', style=SYNC_STYLES[k] if b else None)
         line.append(meta[r][0], style=meta[r][1])
         rows.append(line)
     return rows

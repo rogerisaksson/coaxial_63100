@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""The robot's body identified of its edge alone (`machine.identify.sysid`, `machine.identify.identified`): the regressor against MuJoCo's inverse
+"""The robot's body identified of its edge alone (`machine.identify.sysid`, `identified`). The regressor against MuJoCo's inverse
 dynamics; a campaign on the stand reading its drives' friction and armature and its links; a
 payload in its hand found; its corrections laid over the robot's law's model and judged on a fresh
 campaign; a world built 15 % off the figure read back; its rotors and its gearboxes' wind-up
@@ -137,7 +137,7 @@ def test_the_regressor_in_c_is_its_numpy_s(report, c):
         got = regressor.in_c(lay, b, qpos, qvel, qacc, a0, given, wait=True)
         want = regressor.regressor(lay, b, qpos, qvel, qacc, a0, given)
         same = np.array_equal(got.view(np.int64), want.view(np.int64))
-        built = [run for at, run, *_rest in regressor._BUILT.values() if at is lay and run is not None]
+        built = [run for at, run, *_rest in regressor.BUILT.values() if at is lay and run is not None]
         report.check('the regressor in C is built here, %s' % (
             "a motor's acceleration given" if given is not None else "its joint's own"),
             len(built) == (1 if given is None else 2) or not motion.exact_host(), '%d built' % len(built))

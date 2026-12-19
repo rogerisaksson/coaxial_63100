@@ -103,7 +103,7 @@ def tag(origin, unit=None, where=None):
     return '%s, %s' % (origin.label, _node(unit, where))
 
 
-def _answers(served, unit=1):
+def answers(served, unit=1):
     """Whether the board behind the broker answers, not just the broker."""
     # Long enough for the broker's own answer: it gives the board a second and
     # retries once across a console handover before saying no.
@@ -135,7 +135,7 @@ def board_answers(port=None, baud=115200, unit=1):
         finally:
             session.close()
     served = broker.serving()
-    if served and _answers(served, unit):
+    if served and answers(served, unit):
         return True
 
     found, _kind = ports.discover(port, baud, unit)
@@ -156,7 +156,7 @@ def open_session(port=None, baud=115200, unit=1, simulated=None, only=None):
 
     # A broker is the board.
     served = broker.serving() if only is None else None
-    if served and simulated is not True and not _answers(served, unit):
+    if served and simulated is not True and not answers(served, unit):
         served = None
 
     if served and simulated is not True:

@@ -73,7 +73,7 @@ def spun(at, now):
 _GROUP_GAPS = frozenset((5, 10, 12))
 
 
-def _roster_rows(picked, port=PORT, simulated=False, now=None, compact=False):
+def roster_rows(picked, port=PORT, simulated=False, now=None, compact=False):
     """Build the classic left-aligned menu rows (`list[Text]`) and the active page's `Plan`."""
     lines, wide = [Text('')], max(18, *(len(name) + 1 for _key, name, _what in LISTED))
     now = time.monotonic() if now is None else now
@@ -124,11 +124,11 @@ def _roster_rows(picked, port=PORT, simulated=False, now=None, compact=False):
 
 def roster(picked, port=PORT, simulated=False, inner_w=80, inner_h=30):
     """The access list, each row wearing its unified Braille node meter."""
-    lines, _active_plan, _now = _roster_rows(picked, port, simulated)
+    lines, _active_plan, _now = roster_rows(picked, port, simulated)
     return Group(*lines)
 
 
-def _topology_panel(plan, headline, inner_w, panel_h, now):
+def topology_panel(plan, headline, inner_w, panel_h, now):
     """Dedicated rounded panel framing the 3D per-node diagram with top and bottom bezel telemetry."""
     inner_h = max(3, panel_h - 2)
     art_h = menu_diagram.panel_fit(inner_h)
@@ -191,7 +191,7 @@ def compose(port, picked, view, size=None, who=None, rate='', simulated=False, f
     list_w = max(24, full_w - (wide if shown else RAIL) - 6)
     picked_name = PAGE_NAMES[picked] if 0 <= picked < len(PAGE_NAMES) else None
     compact = tall < 56
-    rows, active_plan, now_m = _roster_rows(picked, port, simulated, compact=compact)
+    rows, active_plan, now_m = roster_rows(picked, port, simulated, compact=compact)
     body_view = (fusta_link.draw_dialog(dlg) if dlg is not None
                  else (asking(who) if who is not None else Group(*rows)))
     menu_panel = Panel(Chrome(body_view, 'COAXIAL 63100', lock=False),
@@ -203,7 +203,7 @@ def compose(port, picked, view, size=None, who=None, rate='', simulated=False, f
         left_col = Laid()
         left_col.split_column(
             Laid(menu_panel, name='access'),
-            Laid(_topology_panel(active_plan, LISTED[picked][1], list_w, topo_h, now_m),
+            Laid(topology_panel(active_plan, LISTED[picked][1], list_w, topo_h, now_m),
                  name='topology', size=topo_h))
     else:
         left_col = menu_panel

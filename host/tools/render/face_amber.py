@@ -62,7 +62,7 @@ def _even(loop, step=SAMPLE_PX):
     return np.asarray(out, float)
 
 
-def _affine(was, now):
+def affine(was, now):
     """(A, b): the affine map laying closed polygon `was` onto `now` best (px), matched by nearest points."""
     src, tree = _even(was), KDTree(_even(now))
     a, b = np.eye(2), np.zeros(2)
@@ -105,7 +105,7 @@ def seated(part, loop_px, bolts_px, eval_abs_x):
     area = lambda p: float(np.sum(p[:, 0] * np.roll(p[:, 1], -1) - np.roll(p[:, 0], -1) * p[:, 1]))
     if area(loop) * area(np.asarray(loop_px, float)) < 0.0:
         loop = loop[::-1]
-    a, b = _affine(_px(was, 'threeQuarter'), np.asarray(seen['corners'], float))
+    a, b = affine(_px(was, 'threeQuarter'), np.asarray(seen['corners'], float))
     bolts = []
     for u, v, s in bolts_px:
         on = _hit([(u, v)], 'profile90', eval_abs_x)
@@ -125,7 +125,7 @@ def outline(own):
     c = np.roll(c, -int(np.argmax(np.hypot(*(c - c.mean(0)).T))), axis=0)
     ring = np.vstack([c, c[:1]])
     far = int(np.argmax(np.hypot(*(ring - ring[0]).T)))
-    idx = fo._corners(ring[:far + 1], CORNER_PX)[:-1] + [far + i for i in fo._corners(ring[far:], CORNER_PX)]
+    idx = fo.corners(ring[:far + 1], CORNER_PX)[:-1] + [far + i for i in fo.corners(ring[far:], CORNER_PX)]
     while len(idx) > 4:
         side = [float(np.hypot(*(ring[j] - ring[i]))) for i, j in zip(idx[:-1], idx[1:])]
         k = int(np.argmin(side))
@@ -135,8 +135,8 @@ def outline(own):
     lines = []
     for i, j in zip(idx[:-1], idx[1:]):
         mid = [p for p in ring[i:j + 1] if min(np.hypot(*(p - ring[i])), np.hypot(*(p - ring[j]))) >= ARC_PX]
-        lines.append(fo._line(np.asarray(mid if len(mid) >= 2 else [ring[i], ring[j]], float)))
-    return np.asarray([fo._meet(lines[k - 1], lines[k]) for k in range(len(lines))], float)
+        lines.append(fo.line(np.asarray(mid if len(mid) >= 2 else [ring[i], ring[j]], float)))
+    return np.asarray([fo.meet(lines[k - 1], lines[k]) for k in range(len(lines))], float)
 
 
 def read(ref_dir, round_dir):
@@ -147,7 +147,7 @@ def read(ref_dir, round_dir):
 
     from tools.render import face_delta as fd, face_pixels as fpx, face_seams as fse
     rgb = nd.gaussian_filter(np.asarray(Image.open(pathlib.Path(ref_dir) / 'robot 1_perspective.png').convert('RGB'), float), (0.8, 0.8, 0))
-    amber = np.asarray(fpx._amber(rgb[..., 0], rgb[..., 1], rgb[..., 2]), bool)
+    amber = np.asarray(fpx.amber(rgb[..., 0], rgb[..., 1], rgb[..., 2]), bool)
     labelled: Any = nd.label(amber)
     lab = np.asarray(labelled[0], int)
     with Image.open(pathlib.Path(round_dir) / 'ids_persp.png') as im:

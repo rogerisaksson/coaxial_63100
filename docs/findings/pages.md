@@ -43,7 +43,7 @@ The terminal's pages and what they draw. The host's other findings:
 - A helicopter frame was 52 ms: the 3D 23 (the rotors' rings 7, 192 lines of a
   few numpy calls each), rich 20 (the CRT 18: every cell of the screen a list,
   twice, for the few dozen the CRT puts), compose 4. The chrome keeps rich's
-  segments and splits the segments where the chrome puts (`chrome._Row`, the
+  segments and splits the segments where the chrome puts (`chrome.Row`, the
   same cells on eight pages at seven instants), a ring's chords one call
   (`callouts.lines`, `line`'s dots): 35 ms, frames to 30 a second (`FPS_CAP`; a
   board read 20, `FEED_HZ`) - the helicopter 28.7, the quad 27.8 where 16.4 and

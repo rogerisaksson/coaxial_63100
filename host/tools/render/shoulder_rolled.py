@@ -86,7 +86,7 @@ def _pectoral_drive_cached(robot):
     pec, st = pectoral(), stack()
     cx, cy = pec['xy']
     can, ring, r_b = st['motor'][0], st['gear'][0], st['board'][0]
-    drv = hc._drive({'board': pec['board'] + (r_b,), 'motor': pec['motor'] + (can,),
+    drv = hc.drive({'board': pec['board'] + (r_b,), 'motor': pec['motor'] + (can,),
                      'gear': (pec['house'][0], pec['ring'][1], ring)},
                     pec['band'][2] - can, 0.5 * math.pi, leave=0.5 * math.pi)
     rot_z = np.array([[0.0, 0.0, 1.0], [0.0, 1.0, 0.0], [-1.0, 0.0, 0.0]])
@@ -110,13 +110,13 @@ def _pectoral_still_cached(robot):
     return tuple(tris + mount)
 
 
-def _pectoral_still():
+def pectoral_still():
     """[(tri, col)] of the stationary left pectoral drive, guard, lid and mount."""
     from machine.body import mechatronics
     return list(_pectoral_still_cached(mechatronics.ROBOT))
 
 
-def _crank_arm(cx, cy, c_pin, th, z0, z1, out_r):
+def crank_arm(cx, cy, c_pin, th, z0, z1, out_r):
     """Printable PAHT-CF crank arm and raised clevis boss (`over = 0.0`)."""
     import numpy as np
     root = [(cx + (out_r - 0.001) * math.cos(th + a), cy + (out_r - 0.001) * math.sin(th + a))
@@ -128,7 +128,7 @@ def _crank_arm(cx, cy, c_pin, th, z0, z1, out_r):
             + em._rounded(boss_2d, z0 + 0.001, Z_CRANK - 0.0056, em.FRAME, axis=2, r=0.001, steps=1))
 
 
-def _crank_parts(roll=0.0):
+def crank_parts(roll=0.0):
     """{'ring', 'band', 'arm', 'pin', 'rod', 'ends': tris} of the rotating crank and pushrod."""
     pec = pectoral()
     drv, rot_z, cx, cy, _can, ring = _pectoral_drive()
@@ -137,9 +137,9 @@ def _crank_parts(roll=0.0):
     ring_tris = [((t @ rot_z) + (cx, cy, 0.0), c) for t, c in drv['ring']]
     band = [((t @ rot_z) + (cx, cy, 0.0), col)
             for t, col in cl.turned([(z0, ring + 3e-4, out_r), (z1, ring + 3e-4, out_r)], th + 0.5 * math.pi)]
-    arm = _crank_arm(cx, cy, c_pin, th, z0, z1, out_r)
-    pin = km._rod((c_pin[0], c_pin[1], z0 + 0.0005), (c_pin[0], c_pin[1], Z_CRANK + 0.0058), PIN_R, hf.STEEL)
-    rod = km._rod(c_pin + 0.013 * u_rod, h_pin - 0.013 * u_rod, ROD_R, em.CARBON)
+    arm = crank_arm(cx, cy, c_pin, th, z0, z1, out_r)
+    pin = km.rod((c_pin[0], c_pin[1], z0 + 0.0005), (c_pin[0], c_pin[1], Z_CRANK + 0.0058), PIN_R, hf.STEEL)
+    rod = km.rod(c_pin + 0.013 * u_rod, h_pin - 0.013 * u_rod, ROD_R, em.CARBON)
     ends = []
     for pt, ax_z in ((c_pin, 1.0), (h_pin, -1.0)):
         at, zp = (float(pt[0]), float(pt[1])), float(pt[2])
@@ -148,7 +148,7 @@ def _crank_parts(roll=0.0):
         if ax_z < 0.0:
             ends += _ann(PIN_R + 0.0004, PIN_R + 0.0018, zp - 0.0086, zp - 0.0055, hf.STEEL, at)
             ends += _ann(PIN_R + 0.0004, PIN_R + 0.0018, zp + 0.0055, zp + 0.0086, hf.STEEL, at)
-        ends += km._rod(pt + ax_z * (PIN_R + 0.0036) * u_rod, pt + ax_z * 0.014 * u_rod, ROD_R, em.FRAME)
+        ends += km.rod(pt + ax_z * (PIN_R + 0.0036) * u_rod, pt + ax_z * 0.014 * u_rod, ROD_R, em.FRAME)
     return {'ring': ring_tris, 'band': band, 'arm': arm, 'pin': pin, 'rod': rod, 'ends': ends}
 
 
@@ -156,7 +156,7 @@ def _crank_parts(roll=0.0):
 def _crank_and_rod_cached(robot, roll):
     """Cached tuple of `(tri, col)` for the rotating output ring, clamped crank and pushrod."""
     _ = robot
-    return tuple(t for v in _crank_parts(roll).values() for t in v)
+    return tuple(t for v in crank_parts(roll).values() for t in v)
 
 
 def _crank_and_rod(roll=0.0):
@@ -167,19 +167,19 @@ def _crank_and_rod(roll=0.0):
 
 def chest(roll=0.0, right=False):
     """{name: tris} of one side's pectoral drive, mount, crank and pushrod."""
-    tris = _pectoral_still() + _crank_and_rod(roll)
+    tris = pectoral_still() + _crank_and_rod(roll)
     if right:
         tris = [((t * (-1.0, 1.0, 1.0))[::-1], col) for t, col in tris]
     return {'pectoral': tris}
 
 
-def _clevis_parts(lay):
+def clevis_parts(lay):
     """(sock, bridge): thick PAHT-CF crossbar socket and gimbal bridge shared with `prints`."""
     from tools.render import foot
     c1, (f0, f1), (bx0, bx1), root = lay['cheek'][1], lay['fork'], lay['bridge'], lay['root']
     web_xz = cl.filleted([(0.094, f0), (0.098, f1), (root + 0.003, 0.022),
                           (root + 0.003, -0.022), (root + 0.003, -f1), (root, -f0), (root, 0.020)], r=0.0015)
-    sock = [(t[:, (1, 0, 2)][::-1], col) for t, col in foot._slab(web_xz, -0.017, 0.017, em.FRAME)]
+    sock = [(t[:, (1, 0, 2)][::-1], col) for t, col in foot.slab(web_xz, -0.017, 0.017, em.FRAME)]
     bridge = em._rounded(_rect(-0.018, 0.018, -c1 - 0.001, c1 + 0.001),
                          bx0, bx1, em.FRAME, axis=0, r=0.002)
     return sock, bridge
@@ -197,7 +197,7 @@ def _parts_cached(robot):
                         bore_f, f0, f1)
                  + _plate(cl.filleted(leaves.hull(leaves.ring((X_ABD, 0.0), HUB_R) + _rect(root, root + 0.003, -0.017, 0.017))),
                           bore_f, -f1, -f0))
-    sock, bridge = _clevis_parts(lay)
+    sock, bridge = clevis_parts(lay)
     stops = []
     for deg, way in ((TRAVEL[0], -1.0), (TRAVEL[1], 1.0)):
         b = math.radians(deg) + way * (math.atan2(0.5 * STOP_M, HUB_R) + 0.24)
@@ -219,13 +219,13 @@ def _parts_cached(robot):
         (_hull((p_a, 0.007), (p_u, 0.0055), ((hx0, hy0), 0.0085)), hz + 0.0092, hz + 0.0165),
         (leaves.ring(p_u, 0.005), hz - 0.0145, hz + 0.0105),
         (_hull((p_u, 0.005), ((hx0, hy0), 0.0080)), hz - 0.0145, hz - 0.0092),
-    ) for t in em._rounded(p2, za, zb, em.FRAME, axis=2, r=0.001)] + km._rod(
+    ) for t in em._rounded(p2, za, zb, em.FRAME, axis=2, r=0.001)] + km.rod(
         (hx0, hy0, hz - 0.015), (hx0, hy0, hz + 0.017), PIN_R, hf.STEEL)
-    lz0, lz1 = _lever_z()
+    lz0, lz1 = lever_z()
     pins = []
     for sgn, z_out in ((1.0, lz1), (-1.0, -f1 - 0.0015)):
         z_a, z_b = min(sgn * (c0 - 0.001), z_out), max(sgn * (c0 - 0.001), z_out)
-        pins += [(t[:, (1, 2, 0)] + (X_ABD, 0.0, 0.0), col) for t, col in em._drum(lay['pin'], z_a, z_b, em.BOLT)]
+        pins += [(t[:, (1, 2, 0)] + (X_ABD, 0.0, 0.0), col) for t, col in em.drum(lay['pin'], z_a, z_b, em.BOLT)]
         bz0, bz1 = min(sgn * f0, sgn * f1), max(sgn * f0, sgn * f1)
         pins += _ann(lay['pin'] + 0.0002, lay['pin'] + BUSH_M, bz0 + 0.0002, bz1 - 0.0002, POLYMER, (X_ABD, 0.0))
     lever = em._rounded(_rect(X_ABD - 0.008, X_ABD + 0.008, -REACH_M - 0.006, 0.008), lz0, lz1, em.FRAME, axis=2, r=0.0018)
@@ -239,7 +239,7 @@ def parts():
     return {k: list(v) for k, v in _parts_cached(mechatronics.ROBOT).items()}
 
 
-def _lever_z():
+def lever_z():
     """(From, to) along +z (behind) of the bus span's lever on the rear clevis pin, m."""
     f1 = laid()['fork'][1]
     return f1 + 0.0025, f1 + 0.0100
@@ -261,7 +261,7 @@ BACK = ((0.0, 0.0, -1.0), (0.0, 1.0, 0.0), (1.0, 0.0, 0.0))
 @functools.lru_cache(maxsize=None)
 def span():
     """Bus hose across Stage 1's rear clevis pin (`hung`), facing across `(X_ABD, 0)` at mid-travel."""
-    lay, (l0, l1) = laid(), _lever_z()
+    lay, (l0, l1) = laid(), lever_z()
     x, near = l1 + tees.FITTING[0], lay['pin'] + 0.005
     a = math.radians(0.5 * (TRAVEL[0] + TRAVEL[1]))
     return {'name': 'abduction', 'kind': 'bus', 'travel': (-TRAVEL[1], -TRAVEL[0]),

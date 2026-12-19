@@ -10,7 +10,7 @@ def test_scroll(report):
     the camera - lower on the screen - and the backdrop differs."""
     cam = engine.camera(60, 20, 1.5, distance=3.2, zoom=1.0,
                         tip=wireframe.CAMERA_TIP)
-    static = ground._ground_static(60, 20, 3.2, cam['view'])
+    static = ground.ground_static(60, 20, 3.2, cam['view'])
     before = ground._rungs(static, 0.0)
     after = ground._rungs(static, 0.25)
     report.check('scroll: a quarter spacing on, every rung is nearer',
@@ -18,8 +18,8 @@ def test_scroll(report):
                  and all(b[0] < a[0] for b, a in zip(before, after)),
                  '%d rungs' % len(before))
     report.check('scroll: the backdrop differs between the two phases',
-                 ground._backdrop(60, 20, 3.2, cam['view'], 0.0)
-                 != ground._backdrop(60, 20, 3.2, cam['view'], 0.25),
+                 ground.backdrop(60, 20, 3.2, cam['view'], 0.0)
+                 != ground.backdrop(60, 20, 3.2, cam['view'], 0.25),
                  'the same')
     # A step is under half a dot row for every rung on screen: measured 0.105
     # rows at 108x44 and 150x44, 0.048 at 60x20 - a rung slides
@@ -37,15 +37,15 @@ def test_approach(report):
     the bank; the HUD reading the flight - its heading, its clock."""
     from coaxial.graphics import approach, craft
     cam = engine.camera(60, 20, 1.5, distance=3.2, zoom=1.0, tip=wireframe.CAMERA_TIP)
-    static = ground._ground_static(60, 20, 3.2, cam['view'])
-    gates = [approach.corridor(static, 60, 20, travel, 0.03, None, ground._segment)
+    static = ground.ground_static(60, 20, 3.2, cam['view'])
+    gates = [approach.corridor(static, 60, 20, travel, 0.03, None, ground.segment)
              for travel in (0.0, 0.5)]
     inks = {rgb for _mask, rgb in gates[0].values()}
     report.check('approach: the gates are amber, the one about to pass green; they move',
                  gates[0] and gates[0] != gates[1]
                  and all(r >= b or g > r for r, g, b in inks), '%d cells' % len(gates[0]))
     passing = approach.corridor(static, 60, 20, approach.GATE_EVERY - 0.2, 0.0, None,
-                                ground._segment)
+                                ground.segment)
     report.check('approach: the gate about to be passed is cleared green',
                  any(g > r and g > b for _mask, (r, g, b) in passing.values()))
     passes = [t / 4.0 for t in range(4 * 600) if craft.craft(60, 20, t / 4.0)]
@@ -76,9 +76,9 @@ def test_approach(report):
                                     sum(1 for d in by if d), len(by), len(near)))
     sides = {now[2] for now in map(craft.under_way, passes) if now}
     report.check('approach: its passes come from both sides', sides == {1.0, -1.0}, sides)
-    straight = approach.corridor(static, 60, 20, 0.0, 0.0, None, ground._segment)
+    straight = approach.corridor(static, 60, 20, 0.0, 0.0, None, ground.segment)
     report.check('approach: the curvature bends the corridor', straight != gates[0])
-    left, right = (approach.corridor(static, 60, 20, 0.0, 0.0, None, ground._segment,
+    left, right = (approach.corridor(static, 60, 20, 0.0, 0.0, None, ground.segment,
                                      search=(way, 0.0)) for way in (-1.0, 1.0))
     look = approach.LOOK
     held = [approach.flight(look + approach.SLIDE[1] + f * (look - approach.SLIDE[1]) * 0.9)
@@ -197,7 +197,7 @@ def test_fan_lines(report):
         lit.add((int(fx * 2.0), int(fy * 4.0)))
     # from dot (0, 0) to dot (6, 7), crossing six columns and seven rows, none
     # at a corner: 1 + 6 + 7 dots
-    ground._segment(dot, (0.3, 0.1, 1.0), 3.2, 1.9, 2.0, 0)
+    ground.segment(dot, (0.3, 0.1, 1.0), 3.2, 1.9, 2.0, 0)
     report.check('fan: a segment lights every dot it crosses',
                  len(lit) == 14, '%d dots' % len(lit))
     report.check('fan: no dot off the line',
@@ -209,7 +209,7 @@ def test_fan_lines(report):
     report.check('fan: every dot touches another along or across',
                  chained, str(sorted(lit)))
     lit.clear()
-    ground._segment(dot, (0.3, 0.1, 1.0), 0.3, 0.1, 1.0, 0)
+    ground.segment(dot, (0.3, 0.1, 1.0), 0.3, 0.1, 1.0, 0)
     report.check('fan: a segment of no length is one dot',
                  lit == {(0, 0)}, str(sorted(lit)))
 
@@ -222,15 +222,15 @@ def test_backdrop_cache(report):
                         tip=wireframe.CAMERA_TIP)
     kept = ground.BACKDROPS_KEPT
     ground.BACKDROPS_KEPT = 4
-    ground._BACKDROP.clear()
+    ground.BACKDROP.clear()
     try:
         for s in range(4):
-            ground._backdrop(60, 20, 3.2, cam['view'],
+            ground.backdrop(60, 20, 3.2, cam['view'],
                              s / ground.RUNG_STEPS)
-        full = len(ground._BACKDROP)
-        ground._backdrop(60, 20, 3.2, cam['view'],
+        full = len(ground.BACKDROP)
+        ground.backdrop(60, 20, 3.2, cam['view'],
                          4.0 / ground.RUNG_STEPS)
-        after = len(ground._BACKDROP)
+        after = len(ground.BACKDROP)
     finally:
         ground.BACKDROPS_KEPT = kept
     report.check('backdrop: the cache fills to the cap', full == 4,
@@ -254,16 +254,16 @@ def test_ladder(report):
                  all(all(bin(ord(c) - raster.BRAILLE).count('1') == rung
                          for c in row) for rung, row in enumerate(rows)))
     report.check('each rung is ordered smoothest first',
-                 raster._spread(ord(rows[4][0]) - raster.BRAILLE)
-                 < raster._spread(ord(rows[4][-1]) - raster.BRAILLE),
+                 raster.spread(ord(rows[4][0]) - raster.BRAILLE)
+                 < raster.spread(ord(rows[4][-1]) - raster.BRAILLE),
                  '%s then %s' % (rows[4][0], rows[4][-1]))
     report.check('a drawn cell is never blank, however dark',
-                 shading._pattern(0, 0.0) != rows[0][0]
-                 and shading._pattern(-3, 0.9) != rows[0][0])
+                 shading.pattern(0, 0.0) != rows[0][0]
+                 and shading.pattern(-3, 0.9) != rows[0][0])
     report.check('and never past the top',
-                 shading._pattern(99, 0.0) == rows[8][0])
+                 shading.pattern(99, 0.0) == rows[8][0])
 
-    phases = {shading._pattern(6, i / 32.0) for i in range(32)}
+    phases = {shading.pattern(6, i / 32.0) for i in range(32)}
     report.check('a rung is one pattern whatever the phase',
                  phases == {rows[6][0]}, ''.join(sorted(phases)))
 
@@ -271,7 +271,7 @@ def test_ladder(report):
     # order: his ' ', '.' and ':' rank the same way, only further apart,
     # because one rung between the two glyphs a picture is made of is the
     # carpet this replaces.
-    dots = [bin(ord(shading._mono(float(c))) - raster.BRAILLE).count('1')
+    dots = [bin(ord(shading.mono(float(c))) - raster.BRAILLE).count('1')
             for c in (0, 1, 2)]
     # Two and four, near the exporter's own luma; six read as a slab.
     report.check('mono keeps the exporter\'s ordering at his weight',

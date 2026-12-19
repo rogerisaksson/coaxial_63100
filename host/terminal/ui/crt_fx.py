@@ -45,7 +45,7 @@ STRESS_FLOOR = 0.15
 FRAME_BASE_RGB, FRAME_WARN_RGB, FRAME_ALARM_RGB = (0, 95, 95), (176, 118, 28), (196, 52, 42)
 LOCK_BASE_RGB, LOCK_WARN_RGB, LOCK_ALARM_RGB = (255, 175, 0), (255, 206, 72), (248, 86, 60)
 
-_FX = {
+FX = {
     'degauss_t': -10.0,
     'sync_t': -10.0,
     'burn_t': -10.0,
@@ -59,42 +59,42 @@ _FX = {
 
 def trigger_degauss(now=None):
     """Launch a decaying magnetic de-gauss coil wave across the CRT."""
-    _FX['degauss_t'] = time.monotonic() if now is None else float(now)
+    FX['degauss_t'] = time.monotonic() if now is None else float(now)
 
 
 def trigger_sync(now=None, burn: bool = True, hsync: bool = True):
     """Launch a brief vertical/horizontal-sync settle and optionally arm previous-page contour burn-in."""
     from terminal.ui import crt_coil
     t = time.monotonic() if now is None else float(now)
-    _FX['sync_t'] = t
+    FX['sync_t'] = t
     if hsync:
         crt_coil.trigger_hsync(t)
-    if burn and _FX['burn_snap'] is not None:
-        _FX['burn_ghost'] = _FX['burn_snap']
+    if burn and FX['burn_snap'] is not None:
+        FX['burn_ghost'] = FX['burn_snap']
         # Arm with `None` in live runtime so decay starts on frame 1 of the destination page, not pre-teardown.
-        _FX['burn_t'] = None if now is None else t
+        FX['burn_t'] = None if now is None else t
 
 
 def set_stress(level: float, alarm: bool = False, now=None):
     """Feed live telemetry stress (`0..1`) and alarm state into reactive console chrome."""
     t = time.monotonic() if now is None else float(now)
     val = max(0.0, min(1.0, float(level)))
-    _FX['stress'] = val
-    _FX['stress_alarm'] = bool(alarm) and val > 0.0
-    _FX['stress_t'] = t
+    FX['stress'] = val
+    FX['stress_alarm'] = bool(alarm) and val > 0.0
+    FX['stress_t'] = t
 
 
 def reset_fx():
     """Clear active de-gauss, sync-roll, burn-in ghost, HV brownout, and telemetry stress transients."""
     from terminal.ui import crt_coil
-    _FX['degauss_t'] = -10.0
-    _FX['sync_t'] = -10.0
-    _FX['burn_t'] = -10.0
-    _FX['burn_snap'] = None
-    _FX['burn_ghost'] = None
-    _FX['stress'] = 0.0
-    _FX['stress_alarm'] = False
-    _FX['stress_t'] = -10.0
+    FX['degauss_t'] = -10.0
+    FX['sync_t'] = -10.0
+    FX['burn_t'] = -10.0
+    FX['burn_snap'] = None
+    FX['burn_ghost'] = None
+    FX['stress'] = 0.0
+    FX['stress_alarm'] = False
+    FX['stress_t'] = -10.0
     crt_coil.reset_coil()
 
 
@@ -116,7 +116,7 @@ def bus_meter(now=None) -> str:
 @functools.lru_cache(maxsize=64)
 def _burn_style(bucket: int, prof: str):
     gain = BURN_GAIN * (bucket / 8.0)
-    tr, tg, tb = _profile_tint(_BURN_BASE_RGB, prof)
+    tr, tg, tb = profile_tint(_BURN_BASE_RGB, prof)
     return Style(color=Color.from_rgb(max(8, int(tr * gain)), max(8, int(tg * gain)), max(8, int(tb * gain))))
 
 
@@ -139,27 +139,27 @@ def snapshot_contours(rows):
                 if (0x2500 <= oc <= 0x257F) or (0x2801 <= oc <= 0x28FF) or (0x21 <= oc <= 0x7E):
                     pts.append((r, c, ch))
                     if len(pts) >= MAX_BURN:
-                        _FX['burn_snap'] = (height, width, tuple(pts))
+                        FX['burn_snap'] = (height, width, tuple(pts))
                         return
-    _FX['burn_snap'] = (height, width, tuple(pts))
+    FX['burn_snap'] = (height, width, tuple(pts))
 
 
 def apply_burn_in(rows, t: float, clear_fn, free: bytearray, stride: int, prof: str) -> int:
     """Fade frozen previous-page contours into clear blank cells over `BURN_IN_S`."""
-    ghost = _FX['burn_ghost']
+    ghost = FX['burn_ghost']
     if ghost is None:
         return 0
-    bt = _FX['burn_t']
+    bt = FX['burn_t']
     if bt is None:
-        _FX['burn_t'] = bt = t
+        FX['burn_t'] = bt = t
     age = t - bt
     if age < 0.0 or age >= BURN_IN_S:
-        _FX['burn_ghost'] = None
+        FX['burn_ghost'] = None
         return 0
     gh, gw, pts = ghost
     height = len(rows)
     if height != gh or not height or len(rows[0].text) != gw:
-        _FX['burn_ghost'] = None
+        FX['burn_ghost'] = None
         return 0
     u = age / BURN_IN_S
     fade = (1.0 - u) * math.exp(-1.5 * u)
@@ -177,7 +177,7 @@ def apply_burn_in(rows, t: float, clear_fn, free: bytearray, stride: int, prof: 
 def degauss_level(now=None) -> tuple:
     """`(progress_u, envelope)` in `0..1` for any active de-gauss sweep, or `(0.0, 0.0)`."""
     t = time.monotonic() if now is None else float(now)
-    age = t - _FX['degauss_t']
+    age = t - FX['degauss_t']
     if age < 0.0 or age >= DEGAUSS_S:
         return 0.0, 0.0
     u = age / DEGAUSS_S
@@ -188,7 +188,7 @@ def degauss_level(now=None) -> tuple:
 def sync_roll_level(now=None) -> float:
     """Decaying vertical-sync channel-switch lock-in envelope in `0..1`, or `0.0`."""
     t = time.monotonic() if now is None else float(now)
-    age = t - _FX['sync_t']
+    age = t - FX['sync_t']
     if age < 0.0 or age >= SYNC_ROLL_S:
         return 0.0
     return max(0.0, 1.0 - age / SYNC_ROLL_S)
@@ -197,13 +197,13 @@ def sync_roll_level(now=None) -> float:
 def stress_level(now=None) -> tuple:
     """`(level, is_alarm)` in `0..1` of active telemetry stress, auto-fading over `STRESS_TTL_S`."""
     t = time.monotonic() if now is None else float(now)
-    age = t - _FX['stress_t']
-    raw = _FX['stress']
+    age = t - FX['stress_t']
+    raw = FX['stress']
     if raw <= 0.0 or age < 0.0 or age >= STRESS_TTL_S:
         return 0.0, False
     fade = 1.0 if age <= 0.18 else max(0.0, 1.0 - (age - 0.18) / (STRESS_TTL_S - 0.18))
     val = raw * fade
-    return (val, _FX['stress_alarm']) if val > 0.02 else (0.0, False)
+    return (val, FX['stress_alarm']) if val > 0.02 else (0.0, False)
 
 
 def _mix_rgb(a: tuple, b: tuple, u: float) -> tuple:
@@ -213,7 +213,7 @@ def _mix_rgb(a: tuple, b: tuple, u: float) -> tuple:
             int(a[2] + (b[2] - a[2]) * k))
 
 
-def _profile_tint(rgb: tuple, prof: str) -> tuple:
+def profile_tint(rgb: tuple, prof: str) -> tuple:
     r, g, b = rgb
     if prof == 'spinner':
         return r, g, b
@@ -234,7 +234,7 @@ def _rgb_style(rq: int, gq: int, bq: int):
 
 @functools.lru_cache(maxsize=512)
 def _halo_style(qrgb: tuple, prof: str):
-    tr, tg, tb = _profile_tint(qrgb, prof)
+    tr, tg, tb = profile_tint(qrgb, prof)
     return Style(color=Color.from_rgb(
         max(10, int(tr * HALO_GAIN)),
         max(10, int(tg * HALO_GAIN)),
@@ -251,7 +251,7 @@ def _reactive_style(kind: str, bucket: int, alarm: bool, prof: str):
     else:
         target = LOCK_ALARM_RGB if alarm else LOCK_WARN_RGB
         rgb = _mix_rgb(LOCK_BASE_RGB, target, u)
-    tr, tg, tb = _profile_tint(rgb, prof)
+    tr, tg, tb = profile_tint(rgb, prof)
     return Style(color=Color.from_rgb(tr, tg, tb))
 
 
@@ -476,8 +476,8 @@ def apply_jolt_fringe(rows, r: int, c0: int, span: int, amp: float, rng, clear_f
     if amp <= FRINGE_AMP_MIN:
         return
     width = len(rows[0].text)
-    cy = _profile_tint(FRINGE_CY, prof)
-    rd = _profile_tint(FRINGE_RD, prof)
+    cy = profile_tint(FRINGE_CY, prof)
+    rd = profile_tint(FRINGE_RD, prof)
     cy_sty = _rgb_style(int(cy[0] * amp) & 0xF8, int(cy[1] * amp) & 0xF8, int(cy[2] * amp) & 0xF8)
     rd_sty = _rgb_style(int(rd[0] * amp) & 0xF8, int(rd[1] * amp) & 0xF8, int(rd[2] * amp) & 0xF8)
     for col, dot, sty in ((c0 - 1, HUG_LEFT_DOT, cy_sty), (c0 + span, HUG_RIGHT_DOT, rd_sty)):
@@ -497,4 +497,4 @@ def apply_degauss(rows, t: float, rng, clear_fn, free: bytearray, stride: int, p
     from terminal.ui import crt_coil
     u, env = degauss_level(t)
     return crt_coil.apply_coil_and_brownout(
-        rows, t, rng, clear_fn, free, stride, prof, pal, u, env, sync_roll_level(t), _profile_tint)
+        rows, t, rng, clear_fn, free, stride, prof, pal, u, env, sync_roll_level(t), profile_tint)

@@ -160,7 +160,7 @@ def _guard(at, x, top, foot, mid, half, kind, form=(POWER, 0.0, 0.0), clip=None)
     def latticed(cy, ca, tall, wide):
         """The open honeycomb's bars about cells (`cy`, `ca`) on the guard's face: each a hexagonal ring from its opening
         (`tall`, `wide`) out to where its neighbours' meet, black, nothing behind - the seat's net. A net, no depth: a
-        dark wall or a back ring seen aside took the rim light's blue (`lit._light`), a ninth and then a twenty-fifth
+        dark wall or a back ring seen aside took the rim light's blue (`lit.light`), a ninth and then a twenty-fifth
         of the robot in blue."""
         turn = np.arange(6) * (math.pi / 3.0)
         rings = [place((cy[:, None] + s * tall * np.cos(turn)).ravel(), (ca[:, None] + s * wide / radius * np.sin(turn)).ravel(),

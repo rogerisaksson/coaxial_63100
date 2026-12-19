@@ -26,7 +26,7 @@ def lay():
 
 
 def row():
-    """quick's `tty_row` (terminal.ui.chrome_row._Row's reading of a line), or None as `lay`."""
+    """quick's `tty_row` (terminal.ui.chrome_row.Row's reading of a line), or None as `lay`."""
     return _quick('tty_row', _ROW)
 
 
@@ -47,8 +47,8 @@ def _quick(name, held):
         return fn or None
     from tools.cores import quick
     if not quick.current():
-        with raster._DEFER_LOCK:
-            if raster._DEFER[0] > 0:
+        with raster.DEFER_LOCK:
+            if raster.DEFER[0] > 0:
                 return None
     mod = quick.module()
     fn = getattr(mod, name, None) if mod is not None else None

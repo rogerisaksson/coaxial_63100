@@ -72,7 +72,7 @@ aspect_of, demo_defaults, demo_stage = _setup.aspect_of, _setup.demo_defaults, _
 eps_gain, parameters, preflight = _setup.eps_gain, _setup.parameters, _setup.preflight
 rearm_after_trip, sane = _setup.rearm_after_trip, _setup.sane
 _console_for, _link, _restore_view, _sized = (
-    _setup._console_for, _setup._link, _setup._restore_view, _setup._sized)
+    _setup.console_for, _setup.link, _setup.restore_view, _setup.sized)
 
 
 def parse_args(argv):

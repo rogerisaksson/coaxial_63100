@@ -51,7 +51,7 @@ REPEATABLE = {'analog_read', 'run_python', 'run_command'}
 AFE_STATE = re.compile(r'^on=(\d)')
 
 
-def _afe_noise(name, args, raw):
+def afe_noise(name, args, raw):
     """Whether this afe_power result is worth a line on screen."""
     if name != 'afe_power':
         return False
@@ -64,7 +64,7 @@ def _afe_noise(name, args, raw):
     return bool(got) and (got.group(1) == '1') == (wanted == 'on')
 
 
-def _wrapped(line):
+def wrapped(line):
     """One traced row as the lines it takes on screen, indented."""
     body = '  %s' % line.rstrip()
     if len(body) <= TRACE_WIDTH:
@@ -82,7 +82,7 @@ def _wrapped(line):
     return parts
 
 
-def _printable(stream):
+def printable(stream):
     """Make a console survive an alphabet that is not its codepage."""
     with suppress(AttributeError, OSError, ValueError):
         if stream.isatty():
@@ -452,7 +452,7 @@ class ChatTurn:
             turn.table = text
         if name in ('board_info', 'digital_read') and not failed:
             turn.remember_map(text)
-        if not _afe_noise(name, args, raw):
+        if not afe_noise(name, args, raw):
             self._trace(result)
         self.io_log.call(name, args, result)         # always - see IOLog
         self.history.append({'role': 'tool', 'tool_name': name, 'name': name,
@@ -523,7 +523,7 @@ class ChatTurn:
             if lead:
                 print(file=self.out, flush=True)
             for line in lines[:TRACE_ROWS]:
-                for part in _wrapped(line):
+                for part in wrapped(line):
                     print(part, file=self.out, flush=True)
             if len(lines) > TRACE_ROWS:
                 print('  ... [%d more rows]' % (len(lines) - TRACE_ROWS),

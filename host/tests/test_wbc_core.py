@@ -179,7 +179,7 @@ def test_a_step_on_this_host(report, c, b, rows):
     report.check('a step on this host', us < 1000.0, '%.1f us' % us)
 
 
-def _standing(b):
+def standing(b):
     """The stand's state in `b` and the ask that keeps it: both soles, no acceleration, the
     turns and the posture as they are."""
     import numpy as np
@@ -207,7 +207,7 @@ def test_the_ortho_row_is_the_wires(report, c, b, rows):
     report.check('sizeof(ortho_row_t) is ortho.ROW.size (%d bytes)' % ortho.ROW.size,
                  sz == ortho.ROW.size == ctypes.sizeof(core.OrthoRow) == latent.WIRE.itemsize,
                  'C %d, ROW %d, ctypes %d, WIRE %d' % (sz, ortho.ROW.size, ctypes.sizeof(core.OrthoRow), latent.WIRE.itemsize))
-    with open(ortho._FILE, encoding='utf-8') as f:
+    with open(ortho.FILE, encoding='utf-8') as f:
         tables, _ = ortho.compiled(f.read())
     checked, mismatch = 0, ''
     for wire in tables.values():
@@ -314,7 +314,7 @@ def test_the_robots_law_in_c_is_its_python_s(report, c, b, rows):
     from tools.cores import motion, step
     from tools.sim import scenarios
     from machine.stack import chain, wrench
-    kept, tally, chained = (law_motion.laid, step._stepped), {}, step._step_typed()[1][1]
+    kept, tally, chained = (law_motion.laid, step.stepped), {}, step.step_typed()[1][1]
 
     def check(name, got, want):
         n, bad, apart = tally.get(name, (0, 0, 0))
@@ -344,7 +344,7 @@ def test_the_robots_law_in_c_is_its_python_s(report, c, b, rows):
         check('whole-body step', [np.asarray(got[f], float) for f in fields] + [b.load, nones[0]] + [x for x, _y in cops],
               [np.asarray(want[f], float) for f in fields] + [load, nones[1]] + [y for _x, y in cops])
         return got
-    law_motion.laid, step._stepped = wrap_laid, solved
+    law_motion.laid, step.stepped = wrap_laid, solved
     try:
         for name in ('play_moves', 'chair'):
             scenarios.ran(name)
@@ -355,7 +355,7 @@ def test_the_robots_law_in_c_is_its_python_s(report, c, b, rows):
         while s['g']['t'] < WALK_S:
             worker.stepped(s)
     finally:
-        law_motion.laid, step._stepped = kept
+        law_motion.laid, step.stepped = kept
     report.check('the knobs bite', s['g']['a'][modal.DUCKING][1] > 0 > s['g']['out'][latent.REF][modal.WIDTH])
     exact = motion.exact_host()
     features = getattr(getattr(getattr(np, '_core', None), '_multiarray_umath', None), '__cpu_features__', {})
@@ -377,7 +377,7 @@ def test_the_loop_stands_as_the_python_stack(report, c, b, rows):
     inequalities all sleep there; its clip untouched; a tick's time."""
     import numpy as np
     from machine.stack import wbc
-    s, ask = _standing(b)
+    s, ask = standing(b)
     theirs = wbc.step(b, s, ask)
     ours = core.stack_step(b, s, ask, c)
     apart = float(np.abs(ours['tau'] - theirs['tau']).max())

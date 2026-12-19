@@ -71,7 +71,7 @@ def _along(u, v, z0):
 def _model_z(loop):
     """A front pixel's depth on the model's plate `loop`: where the search starts."""
     from tools.render import face_partition as fpart, face_ray as fr
-    surf, cam = fpart._surfaces()[loop], fr.CANONICAL_CAMERAS['front']
+    surf, cam = fpart.surfaces()[loop], fr.CANONICAL_CAMERAS['front']
     return lambda u, v: float(fr.project_ray_z(float(u), float(v), cam, surf)[0][2])
 
 
@@ -134,7 +134,7 @@ def read(ref_dir):
     """{plate: {'screws': [...], 'edge': [...], 'off': the edge's depth off the model's (p10, p50, p90 mm)}}."""
     from tools.render import face_partition as fpart
     lf, mf, lp, light = pictures(ref_dir)
-    out, surf, there = {}, fpart._surfaces(), _holes(lp, light)
+    out, surf, there = {}, fpart.surfaces(), _holes(lp, light)
     for plate, loop in PLATES.items():
         if loop not in mf:
             continue
@@ -169,9 +169,9 @@ def tones(ref_dir):
 
         for plate in fcr.FACETS:
             pl, ol = fcr.planes(tok, plate), np.asarray(fcr.outline(tok, plate))
-            on = shown(ol, np.array([float(np.dot(pl[fcr._facet(plate, x, y)], (x, y, 1.0))) for x, y in ol]))
+            on = shown(ol, np.array([float(np.dot(pl[fcr.facet(plate, x, y)], (x, y, 1.0))) for x, y in ol]))
             for facet, poly in fcr.FACETS[plate].items():
-                q, (a, b, c) = np.array([fcr._xy(k) for k in poly]), pl[facet]
+                q, (a, b, c) = np.array([fcr.xy(k) for k in poly]), pl[facet]
                 m = shown(q, a * q[:, 0] + b * q[:, 1] + c) & on & clean
                 tone = round(float(np.median(lum[m])), 1) if m.sum() >= TONE_PX else None
                 out.setdefault(plate, {}).setdefault(facet, [None, None])[col] = tone

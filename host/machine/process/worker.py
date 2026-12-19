@@ -479,7 +479,7 @@ def _close_session_world(g):
         g['world'].close()
 
 
-def _close_session(s):
+def close_session(s):
     (_noop, _stop_recording)[s.get('recording') is not None](s)
     for link in s.get('links', ()):
         with suppress(Exception):
@@ -513,7 +513,7 @@ def run(commands, states, shown, heard=None, every=sprung.STACK_EVERY, walks=Fal
                     rest_s=sprung.SAY_S / PACE_REST_DIV, slice_s=sprung.SLICE_S)
     finally:
         (_noop, _close_server)[server is not None](server)
-        (_noop, _close_session)[s is not None](s)
+        (_noop, close_session)[s is not None](s)
         for part in booting:
             with suppress(Exception):
                 part.close()

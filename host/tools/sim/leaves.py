@@ -238,7 +238,7 @@ def probe_one(name, trace=None):
 
     if name == 'lodge':
         import test_chair_seated as tcs
-        got = tcs._run_trial('lodge', True, room.CHAIR_AT, 'seat', wobble=0.0)
+        got = tcs.run_trial('lodge', True, room.CHAIR_AT, 'seat', wobble=0.0)
         extra['judge'] = tcs.judge_seated(got)
         extra['seat'] = {k: round(float(got[k]), 4) for k in (
             'pel_front_min_m', 'pel_lat_max_m', 'pel_drift_max_m', 'chair_tilt_max_deg',

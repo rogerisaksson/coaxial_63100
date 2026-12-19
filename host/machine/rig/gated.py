@@ -93,11 +93,11 @@ def written(path, meta, taken, trailer):
     order = list(taken)
     keys = sorted((t, o, i) for o, name in enumerate(order) for i, t in enumerate(taken[name][0]))
     with open(path, 'a', encoding='utf-8') as f:
-        f.write(json.dumps({'gate': introspect._plain(meta)}) + '\n')
+        f.write(json.dumps({'gate': introspect.plain(meta)}) + '\n')
         for t, o, i in keys:
             v = taken[order[o]][1][i]
             f.write(json.dumps({'t': t, 's': order[o],
-                                'v': v.tolist() if hasattr(v, 'tolist') else introspect._plain(v)}) + '\n')
+                                'v': v.tolist() if hasattr(v, 'tolist') else introspect.plain(v)}) + '\n')
         f.write(json.dumps({'gated': dict(trailer, records={n: len(taken[n][0]) for n in order})}) + '\n')
     return len(keys)
 

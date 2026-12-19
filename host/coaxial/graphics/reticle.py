@@ -291,7 +291,7 @@ def ground_effect(at, m, cam, centre, clock=0.0):
     return out
 
 
-def _compass_mid(width: int, taken, rows_chk: tuple):
+def compass_mid(width: int, taken, rows_chk: tuple):
     """Shared viewport-center horizontal anchor for the sliding compass tape, yielding only on collision."""
     half = COMPASS_SPAN // 2
     right_lim = min((c for r, c in taken if r in rows_chk and c >= 20), default=width) - 2
@@ -309,7 +309,7 @@ def compass_tape(at, m, width, height, gate=None, field=None, taken=(), row: int
     if math.hypot(fx, fz) < 1e-6:
         return {}
     half = COMPASS_SPAN // 2
-    mid = _compass_mid(width, taken, (row, row + 1))
+    mid = compass_mid(width, taken, (row, row + 1))
     if mid is None:
         return {}
     c0 = mid - half
@@ -475,7 +475,7 @@ def overlays(pose, m, cam, centre, width, height, reach, gate=None, field=None, 
     back_props = (horizon_band(m, cam)
                   + ground_effect(at, m, cam, centre, clock=clock)
                   + wind_streaks(wind, clock, centre, reach, m, cam, vel=flow_vel, course=course))
-    c_mid = _compass_mid(width, taken, (1, 2))
+    c_mid = compass_mid(width, taken, (1, 2))
     c_row = 1 if (c_mid is not None and any((0, c) in taken for c in range(c_mid - 4, c_mid + 5))) else 0
     c_over = compass_tape(at, m, width, height, gate=gate, field=field, taken=taken, row=c_row)
     taken |= set(c_over)

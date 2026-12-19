@@ -124,7 +124,7 @@ def mesh_and_seam_audit():
     br_sag = z_md - (z_hi + (tz - z_hi) * (132.5 - 121.5) / max(1.0, 132.5 - ty))
     nhs = [h for h in ff_mod.sculpt_nose_holes(fcon.active_holes('NOSE_LOOP'), fc_mod.cfg().get('nose_wx', 1.0)) if not h[5]]
     rn, ln = min(nhs, key=lambda h: h[0]), max(nhs, key=lambda h: h[0])
-    n_fn = min(len(lp) for lp in fcap._hole_loops_uv(nhs)[0])
+    n_fn = min(len(lp) for lp in fcap.hole_loops_uv(nhs)[0])
     jp_p = fl.lower_jaw_and_oled_panels()
     jf_c = np.array([fr.head_to_canon(p) for p in np.vstack([t for t, _ in jp_p['jaw_amber_front_L']])])
     ch_c = np.array([fr.head_to_canon(p) for p in np.vstack([t for t, _ in jp_p['chin_amber_bridge']])])
@@ -202,9 +202,9 @@ def audit_discrepancies(vname, preset_id, rgba, ref_rgb, ref_fg, cad_rgb, cad_fg
         crown_fused = int(cf_m.sum())
         intr_m |= cf_m
 
-    seam_steps = ([abs(fl._eval_wing_z(ax, 176.0) - fl._eval_brow_z(ax, 174.0)) for ax in (18.0, 34.0, 48.0, 58.0)]
-                  + [abs(fl._eval_brow_z(ax, 150.0) - fl._eval_ocheek_z(ax, 148.0)) for ax in (38.0, 48.0, 58.0)]
-                  + [abs(fl._eval_icheek_z(34.0, y) - fl._eval_ocheek_z(34.5, y)) for y in (116.0, 130.0, 142.0)])
+    seam_steps = ([abs(fl.eval_wing_z(ax, 176.0) - fl.eval_brow_z(ax, 174.0)) for ax in (18.0, 34.0, 48.0, 58.0)]
+                  + [abs(fl.eval_brow_z(ax, 150.0) - fl.eval_ocheek_z(ax, 148.0)) for ax in (38.0, 48.0, 58.0)]
+                  + [abs(fl.eval_icheek_z(34.0, y) - fl.eval_ocheek_z(34.5, y)) for y in (116.0, 130.0, 142.0)])
     from tools.render import face_cranium as fc_mod
     tx_mid = fc_mod.eval_temple_abs_x(166.5, -17.5)
     tx_conv = min(tx_mid - fc_mod.eval_temple_abs_x(191.5, -17.5), tx_mid - fc_mod.eval_temple_abs_x(166.5, -50.5))
@@ -254,7 +254,7 @@ _HIDDEN_HEAD = frozenset({
 })
 
 
-def _term_cache_path(tag, extra):
+def term_cache_path(tag, extra):
     import hashlib
     from tools.render import face_cranium as fc_m, face_laid as fl_m
     sig = f'{_TERM_VER}|{tag}|{fc_m.cache_key()}|{extra}|{os.path.getmtime(fl_m.__file__):.3f}|{os.path.getmtime(fc_m.__file__):.3f}'
@@ -263,7 +263,7 @@ def _term_cache_path(tag, extra):
     return os.path.join(root, '.cache', 'compiled', f'face_{tag}_{h}.npz')
 
 
-def _weld_part_mesh(parts_dict, shift, voxel_m=0.0038):
+def weld_part_mesh(parts_dict, shift, voxel_m=0.0038):
     """Weld and optionally voxel-decimate `(pos, material)` per part for real-time `terminal-ux`."""
     from coaxial.graphics import lit
     from tools.render import face_honeycomb as fh
@@ -299,7 +299,7 @@ def terminal_parts(torso_at, neck_at, head_at):
     sh_c = tuple(np.round(np.asarray(neck_at, float) - np.asarray(torso_at, float), 6))
     key = ('parts', fc_mod.cache_key(), sh_c)
     if key not in _TERM_CACHE:
-        z0, path, loaded = (0.0, 0.0, 0.0), _term_cache_path('term', sh_c), None
+        z0, path, loaded = (0.0, 0.0, 0.0), term_cache_path('term', sh_c), None
         names = (('mecha_head', 'head'), ('mecha_neck', 'neck'), ('mecha_collar', 'torso'))
         if os.path.isfile(path):
             try:
@@ -311,9 +311,9 @@ def terminal_parts(torso_at, neck_at, head_at):
             hp = {k: v for k, v in fb.head_parts(**fb.PRESETS['neutral'], plates=True).items() if k not in _HIDDEN_HEAD}
             np_all, ck = fc_mod.neck_armor_panels(), {'neck_clavicle_L', 'neck_clavicle_R', 'neck_trapezius_L', 'neck_trapezius_R'}
             loaded = [
-                ('mecha_head', 'head', (), z0, 0.0, _weld_part_mesh(hp, z0, 0.0038)),
-                ('mecha_neck', 'neck', (), z0, 0.0, _weld_part_mesh({k: v for k, v in np_all.items() if k not in ck}, z0, 0.0042)),
-                ('mecha_collar', 'torso', (), z0, 0.0, _weld_part_mesh({k: v for k, v in np_all.items() if k in ck}, sh_c, 0.0045)),
+                ('mecha_head', 'head', (), z0, 0.0, weld_part_mesh(hp, z0, 0.0038)),
+                ('mecha_neck', 'neck', (), z0, 0.0, weld_part_mesh({k: v for k, v in np_all.items() if k not in ck}, z0, 0.0042)),
+                ('mecha_collar', 'torso', (), z0, 0.0, weld_part_mesh({k: v for k, v in np_all.items() if k in ck}, sh_c, 0.0045)),
             ]
             try:
                 os.makedirs(os.path.dirname(path), exist_ok=True)
@@ -335,7 +335,7 @@ def render_terminal_head(pose, width, height, zoom=1.0, colour=True, lit_r=None)
     from tools.render import face_built as fb, face_cranium as fc_mod
     ck = ('head_lit', fc_mod.cache_key())
     if ck not in _TERM_CACHE:
-        path, got = _term_cache_path('head', 'v14'), None
+        path, got = term_cache_path('head', 'v14'), None
         if os.path.isfile(path):
             try:
                 with np.load(path) as z:
@@ -344,7 +344,7 @@ def render_terminal_head(pose, width, height, zoom=1.0, colour=True, lit_r=None)
                 got = None
         if got is None:
             pts = {k: v for k, v in fb.posed('neutral', plates=True, include_neck=True).items() if k not in _HIDDEN_HEAD}
-            pos, idx, uv, mat = _weld_part_mesh(pts, (0.0, 0.0, 0.0), 0.0014)
+            pos, idx, uv, mat = weld_part_mesh(pts, (0.0, 0.0, 0.0), 0.0014)
             pos_c = (pos - np.array([0.0, 0.515, 0.005])).astype(np.float32)
             nrm, reach = smooth(pos_c, idx).astype(np.float32), float(np.linalg.norm(pos_c, axis=1).max())
             got = (pos_c, nrm, uv.astype(np.float32), mat.astype(np.uint32), idx.astype(np.uint32), reach)

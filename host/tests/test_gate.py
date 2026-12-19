@@ -1,4 +1,4 @@
-"""The robot's streams gated (`machine.rig.gate`) as its passes made them: each gated section the same, sample for
+"""The robot's streams gated (`machine.rig.gate`) as its passes made them. Each gated section the same, sample for
 sample and to the bit, as a harness recording each subsystem where it runs; the robot's triggers held off and
 re-armed; the gate armed by a client of its telemetry."""
 import json
@@ -87,7 +87,7 @@ def _harnessed(s):
 
 def _plain(v):
     from machine.process import introspect
-    return json.dumps(introspect._plain(v), sort_keys=True)
+    return json.dumps(introspect.plain(v), sort_keys=True)
 
 
 def _expected(stream, meta, sample):

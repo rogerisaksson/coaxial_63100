@@ -65,8 +65,8 @@ def test_runner_crash_retry(report):
                         'unexpectedly stopped, this may be due to resource '
                         'limitations or an internal error"}')
     report.check('a crashed runner is told apart from a refused request',
-                 clientmod._runner_crashed(crash)
-                 and not clientmod._runner_crashed(
+                 clientmod.runner_crashed(crash)
+                 and not clientmod.runner_crashed(
                      OllamaError('/api/chat 400: invalid tool schema')))
 
     # No real sleeping in a test suite that runs on every change.
@@ -140,13 +140,13 @@ def test_out_of_memory(report):
                         'unexpectedly stopped, this may be due to resource '
                         'limitations"}')
     report.check('running out of memory is told apart from a runner crash',
-                 clientmod._out_of_memory(oom)
-                 and not clientmod._out_of_memory(crash)
-                 and not clientmod._out_of_memory(
+                 clientmod.out_of_memory(oom)
+                 and not clientmod.out_of_memory(crash)
+                 and not clientmod.out_of_memory(
                      OllamaError('/api/chat 400: invalid tool schema')))
     report.check('llama.cpp\'s own wording counts too',
-                 clientmod._out_of_memory(OllamaError('std::bad_alloc'))
-                 and clientmod._out_of_memory(
+                 clientmod.out_of_memory(OllamaError('std::bad_alloc'))
+                 and clientmod.out_of_memory(
                      OllamaError('failed to allocate buffer')))
 
     slept, real_sleep = [], clientmod.time.sleep

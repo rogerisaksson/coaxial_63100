@@ -2,7 +2,7 @@
 
     stage, row = aerobatics.fly(route, now)              # `opening`, `rolling_harrier`, `torque_roll` give rows
 
-Laid on the airfield's lines (`airfield._laid`) and followed as its lap is (`airfield._followed`): up the
+Laid on the airfield's lines (`airfield.laid`) and followed as its lap is (`airfield.followed`): up the
 runway, round onto the far side beyond the slalom's pylons, down the runway in knife-edge, a teardrop, and back
 up it in a slow rolling harrier hung on the tail; the full-runway torque-roll walked in its hover.
 """
@@ -10,11 +10,11 @@ import math
 
 from machine import libm
 from machine.aircraft.aerobatics import HOVER, ease
-from machine.aircraft.airfield import (CRUISE, GUST_S, HIGH_M, LEAD_S, PYLON_GAP_M, RUNWAY_ALONG, SLOW_M_S2, _AB_TRACK,
-                                       _LAP, _RB, _ROLL_MIN, _ROLL_RAMP_M, _STARTS, _STUNTS, _at, _followed, _laid, _on,
-                                       _ramp, _smooth_bend, placed)
+from machine.aircraft.airfield import (CRUISE, GUST_S, HIGH_M, LEAD_S, PYLON_GAP_M, RUNWAY_ALONG, SLOW_M_S2, AB_TRACK,
+                                       LAP, RB, ROLL_MIN, ROLL_RAMP_M, STARTS, STUNTS, _at, followed, laid, on,
+                                       ramp, smooth_bend, placed)
 
-KNIFE_PASS, ROLLING_HARRIER = _STUNTS['knife_pass'], _STUNTS['rolling_harrier']
+KNIFE_PASS, ROLLING_HARRIER = STUNTS['knife_pass'], STUNTS['rolling_harrier']
 #: The routine's opening off the runway, a line as the lap is: from LIFT_M up its line RUN_M
 #: to OPEN_M_S, sharp right a quarter turn straight into a sharp left three quarters round on
 #: OPENING_M turns - onto the runway's line again 2 OPENING_M on -, then PASS_M down it, down
@@ -28,7 +28,7 @@ KNIFE_PASS, ROLLING_HARRIER = _STUNTS['knife_pass'], _STUNTS['rolling_harrier']
 LIFT_M, RUN_M, OPENING_M, OPEN_M_S = 20.0, 8.0, 11.0, 18.0
 #: The opening's turns onto the far side and back, m: its leg there laid beyond the slalom's pylons by half
 #: their gap, never among them - on 12 m turns it ran down their row 1.6 m off it, G7 on its wrong side.
-_TRANSIT_R = 0.5 * (_LAP[_STARTS[4]][1] + 0.5 * PYLON_GAP_M)
+_TRANSIT_R = 0.5 * (LAP[STARTS[4]][1] + 0.5 * PYLON_GAP_M)
 _TRANSIT_M, _KNIFE_IN_M = 76.0, 12.0
 PASS_M, PASS_M_S, KNIFE_M, DESCENT_M, PULL_M = 114.0, KNIFE_PASS['speed'], KNIFE_PASS['height'], 12.0, 15.0
 HARRIER_M, HARRIER_H, HARRIER_M_S, HARRIER_ROLL = (
@@ -48,15 +48,15 @@ _TURNS = (RUN_M, (180.0, _TRANSIT_R), _TRANSIT_M, (180.0, _TRANSIT_R), PASS_M, (
 #: The run-in up the runway's line to the prop-hang's spot at its near threshold (`PROP_HANG_AT`), m: the
 #: harrier flared onto it, the line's last point there and not a metre short (`_laid` lays a point at the
 #: start of each metre).
-RUN_IN_M = _laid((LIFT_M, 0.0), _TURNS + (1.0,))[0][-1][0] - RUNWAY_ALONG[0] + 1.0
-_OPEN_RAW, _OPEN_AT = _laid((LIFT_M, 0.0), _TURNS + (RUN_IN_M,))
-_OPEN = _smooth_bend(_OPEN_RAW)
+RUN_IN_M = laid((LIFT_M, 0.0), _TURNS + (1.0,))[0][-1][0] - RUNWAY_ALONG[0] + 1.0
+_OPEN_RAW, _OPEN_AT = laid((LIFT_M, 0.0), _TURNS + (RUN_IN_M,))
+_OPEN = smooth_bend(_OPEN_RAW)
 PROP_HANG_AT = placed(RUNWAY_ALONG[0], 0.0)
 POISE_AT = placed(RUNWAY_ALONG[1], 0.0)
-_TR_ROW = dict(_STUNTS['torque_roll'], wing=0.0, lean=15.0)
-_DROP = tuple(_ramp((s - (_OPEN_AT[4] + _KNIFE_IN_M) + 2.0 * DESCENT_M) / (2.0 * DESCENT_M))
-              - _ramp((s - _OPEN_AT[5] + PULL_M) / PULL_M) for s in range(len(_OPEN)))
-_SIDE = tuple(_ramp((s - (_OPEN_AT[4] + _KNIFE_IN_M)) / DESCENT_M) - _ramp((s - _OPEN_AT[5] + PULL_M) / PULL_M)
+_TR_ROW = dict(STUNTS['torque_roll'], wing=0.0, lean=15.0)
+_DROP = tuple(ramp((s - (_OPEN_AT[4] + _KNIFE_IN_M) + 2.0 * DESCENT_M) / (2.0 * DESCENT_M))
+              - ramp((s - _OPEN_AT[5] + PULL_M) / PULL_M) for s in range(len(_OPEN)))
+_SIDE = tuple(ramp((s - (_OPEN_AT[4] + _KNIFE_IN_M)) / DESCENT_M) - ramp((s - _OPEN_AT[5] + PULL_M) / PULL_M)
               for s in range(len(_OPEN)))
 #: The harrier's flare into its prop-hang, m/s^2: half the hover's lean (`aerobatics.HOVER`), its speed bled
 #: onto the spot - asked its pace to the line's end, it came onto the spot at 7.5 m/s and the hover stopped it in
@@ -67,28 +67,28 @@ _HARR_S0 = _OPEN_AT[8] + 44.0
 #: drag's) down to the harrier's pace as its roll begins - asked it over 36 m, up to 8 m/s^2 between, it pulled
 #: its nose up to bleed what its drag would not, ballooned to 4.7 m and rolled still at 8.3 m/s.
 _HARR_SLOW_S0 = _HARR_S0 - (OPEN_M_S * OPEN_M_S - HARRIER_M_S * HARRIER_M_S) / (2.0 * SLOW_M_S2)
-_HARR = tuple(_ramp((s - (_OPEN_AT[8] + 32.0)) / 32.0) for s in range(len(_OPEN)))
+_HARR = tuple(ramp((s - (_OPEN_AT[8] + 32.0)) / 32.0) for s in range(len(_OPEN)))
 OPENING = tuple(p + (HIGH_M - (HIGH_M - KNIFE_M) * d - (HIGH_M - HARRIER_H) * h, k)
                 for p, d, k, h in zip(_OPEN, _DROP, _SIDE, _HARR))
 
 #: The opening's lean the aerobat's carbon airframe's 15 g; what a turn takes short of it is its
 #: wing's, short of the stall (`aerobat.law`). On 15 g the course's laps left the aerobat into the
 #: floor on its final, 36 m on.
-G15_M_S2 = 15.0 * _RB['gravity']
+G15_M_S2 = 15.0 * RB['gravity']
 
 
 def _open_step(route, start, end, hold):
     fresh = {'began': route['at'], 'k': start}
     run = route.get('open', fresh)
     run = route['open'] = (run, fresh)[int(run['began'] != route['at'])]
-    wn = _AB_TRACK['roll_track_wn'] if _HARR_S0 <= run['k'] <= _HARR_S0 + HARRIER_M else None
-    k, s, rate = _followed(OPENING, run['k'], route.get('seen', {}), False, wn)
+    wn = AB_TRACK['roll_track_wn'] if _HARR_S0 <= run['k'] <= _HARR_S0 + HARRIER_M else None
+    k, s, rate = followed(OPENING, run['k'], route.get('seen', {}), False, wn)
     run['k'] = k
     route['holds'] = (route.get('holds', ()), (hold,))[int(k >= end)]
     knife = _at(OPENING, s + LEAD_S[1] * PASS_M_S, False)[5]
-    roll_env = (_ramp((s - _HARR_S0) / _ROLL_RAMP_M)
-                * (1.0 - _ramp((s - (_HARR_S0 + HARRIER_M - _ROLL_RAMP_M)) / _ROLL_RAMP_M)))
-    roll = HARRIER_ROLL * (roll_env if roll_env >= _ROLL_MIN else 0.0)
+    roll_env = (ramp((s - _HARR_S0) / ROLL_RAMP_M)
+                * (1.0 - ramp((s - (_HARR_S0 + HARRIER_M - ROLL_RAMP_M)) / ROLL_RAMP_M)))
+    roll = HARRIER_ROLL * (roll_env if roll_env >= ROLL_MIN else 0.0)
     pace = math.sqrt(max(HARRIER_M_S * HARRIER_M_S,
                          OPEN_M_S * OPEN_M_S - 2.0 * SLOW_M_S2 * max(0.0, s - _HARR_SLOW_S0)))
     lead_h = LEAD_S[0] * pace
@@ -96,7 +96,7 @@ def _open_step(route, start, end, hold):
     # page's tours sank it onto its tip 15 times in 47 crashes.
     lift = GUST_S * route.get('seen', {}).get('gust', 0.0)
     flare = math.sqrt(2.0 * FLARE_M_S2 * max(0.0, len(OPENING) - 1 - s))
-    return dict(CRUISE, turn=math.degrees(rate), **_on(OPENING, s),
+    return dict(CRUISE, turn=math.degrees(rate), **on(OPENING, s),
                 height=_at(OPENING, s + lead_h, False)[4] + lift,
                 knife=knife, roll=roll, speed=min(flare, pace + (PASS_M_S - OPEN_M_S) * abs(knife)),
                 light=0.1, lined=0.0, lean=G15_M_S2)

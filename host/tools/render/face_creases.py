@@ -87,7 +87,7 @@ STEP_MM = 1.5
 #: Each plate's traced loop (the robot's left).
 LOOPS = {'brow': 'BROW_L_LOOP', 'ocheek': 'OCHEEK_L_LOOP', 'icheek': 'ICHEEK_L_LOOP'}
 
-def _xy(k):
+def xy(k):
     return POINTS[k] if isinstance(k, str) else k
 
 
@@ -95,7 +95,7 @@ def _xy(k):
 def _path(poly):
     """The polygon `poly` (sketch points and corners) as a path, laid once."""
     from matplotlib.path import Path
-    return Path([_xy(k) for k in poly])
+    return Path([xy(k) for k in poly])
 
 
 def _inside(poly, x, y):
@@ -105,11 +105,11 @@ def _inside(poly, x, y):
 @functools.lru_cache(maxsize=8)
 def _facets(plate):
     """`plate`'s facets as (name, path, centre): what _facet asks of every point, laid once."""
-    return tuple((f, _path(tuple(c if isinstance(c, str) else tuple(map(float, c)) for c in poly)), np.mean([_xy(c) for c in poly], axis=0))
+    return tuple((f, _path(tuple(c if isinstance(c, str) else tuple(map(float, c)) for c in poly)), np.mean([xy(c) for c in poly], axis=0))
                  for f, poly in FACETS[plate].items())
 
 
-def _facet(plate, x, y):
+def facet(plate, x, y):
     """The facet of `plate` (x, y) lies on: the first whose polygon holds it, else the one whose centre lies nearest."""
     at = (float(x), float(y))
     found = next((f for f, path, _c in _facets(plate) if path.contains_point(at)), None)
@@ -129,7 +129,7 @@ def _laid(plate, cache_tok):
     return lambda x, y: ff.eval_faceted_z('ocheek', x, y, base, cache_tok, laid=True)
 
 
-def _seam_px(cache_tok, own, other, step=2.0):
+def seam_px(cache_tok, own, other, step=2.0):
     """Front-picture points on the seam of plates `own` and `other` as face_partition cuts the seam."""
     from tools.render import face_flush as fflush, face_partition as fpart
     lp = fpart.input_loops(cache_tok)
@@ -139,7 +139,7 @@ def _seam_px(cache_tok, own, other, step=2.0):
     return 0.5 * (a[m] + b[j[m]])
 
 
-def _lift(cache_tok, plate, px):
+def lift(cache_tok, plate, px):
     """Front-picture points `px` on `plate` as laid, (|x|, y)."""
     from tools.render import face_ray as fr
     cam, laid = fr.CANONICAL_CAMERAS['front'], _laid(plate, cache_tok)
@@ -150,7 +150,7 @@ def _lift(cache_tok, plate, px):
 def outline(cache_tok, plate):
     """`plate`'s outline as the partition takes the outline, on the plate as laid (|x|, y)."""
     from tools.render import face_partition as fpart
-    return _lift(cache_tok, plate, fpart.input_loops(cache_tok)[LOOPS[plate]])
+    return lift(cache_tok, plate, fpart.input_loops(cache_tok)[LOOPS[plate]])
 
 
 @functools.lru_cache(maxsize=4)
@@ -158,7 +158,7 @@ def screws(cache_tok, plate):
     """`plate`'s screws where robot_face_1 shows them, (|x|, y, z): each of face_camera's near-side screws at one of the
     plate's holes, as deep as its 3/4 picture's ray passes its front picture's."""
     from tools.render import face_camera as fcam, face_contours as fcon
-    holes = _lift(cache_tok, plate, [h[:2] for h in fcon.active_holes(LOOPS[plate])])
+    holes = lift(cache_tok, plate, [h[:2] for h in fcon.active_holes(LOOPS[plate])])
     return tuple((-x, y, z) for x, y, z, miss in fcam.seen().values()
                  if x < 0.0 and abs(miss) <= SCREW_MISS_PX and any(np.hypot(-x - hx, y - hy) < SCREW_MM for hx, hy in holes))
 
@@ -190,36 +190,36 @@ def _solve(cache_tok) -> dict[str, dict[str, tuple[float, ...]]]:
             for k in (k for k in poly if isinstance(k, str) and k in SEEN):
                 put((((p, f), *SEEN[k][:2], 1.0),), SEEN[k][2], SEEN_W)
         for xi, yi, zi in screws(cache_tok, p):
-            put((((p, _facet(p, xi, yi)), xi, yi, 1.0),), zi, SEEN_W)
+            put((((p, facet(p, xi, yi)), xi, yi, 1.0),), zi, SEEN_W)
         for xi, yi, zi, wi in fseen.table().get(p, {}).get('edge', ()):
             soft.append(len(rows))
-            put((((p, _facet(p, xi, yi)), xi, yi, 1.0),), zi, EDGE_W * wi)
+            put((((p, facet(p, xi, yi)), xi, yi, 1.0),), zi, EDGE_W * wi)
     for pa, pb in (('brow', 'ocheek'), ('icheek', 'ocheek')):
-        for xi, yi in _lift(cache_tok, pb, _seam_px(cache_tok, LOOPS[pb], LOOPS[pa])):
-            put((((pa, _facet(pa, xi, yi)), xi, yi, 1.0), ((pb, _facet(pb, xi, yi)), xi, yi, -1.0)), 0.0, CHEEK_SEAM_W if pa == 'icheek' else SEAM_W)
+        for xi, yi in lift(cache_tok, pb, seam_px(cache_tok, LOOPS[pb], LOOPS[pa])):
+            put((((pa, facet(pa, xi, yi)), xi, yi, 1.0), ((pb, facet(pb, xi, yi)), xi, yi, -1.0)), 0.0, CHEEK_SEAM_W if pa == 'icheek' else SEAM_W)
     tiara_fn = _tiara_seen()
-    for xi, yi in _lift(cache_tok, 'brow', _seam_px(cache_tok, 'BROW_L_LOOP', 'TIARA_LOOP')):
-        put(((('brow', _facet('brow', xi, yi)), xi, yi, 1.0),), float(tiara_fn(xi, yi)), TIARA_W)
+    for xi, yi in lift(cache_tok, 'brow', seam_px(cache_tok, 'BROW_L_LOOP', 'TIARA_LOOP')):
+        put(((('brow', facet('brow', xi, yi)), xi, yi, 1.0),), float(tiara_fn(xi, yi)), TIARA_W)
     br_laid, ic_laid, nose_fn = _laid('brow', cache_tok), _laid('icheek', cache_tok), fnose.nose_surface(False)[0]
     outer = (('brow', 'DIAMOND_LOOP', fs.plate_z('forehead-diamond'), KEYSTONE_W),
              ('brow', 'NOSE_LOOP', lambda x, y: 0.65 * float(br_laid(x, y)) + 0.35 * float(nose_fn(x, y)), ROOT_W),
              ('icheek', 'MOUTH_LOOP', ic_laid, MOUTH_W))
     lack = fjaw.lip_lack()
     for p, nb, fn, w in outer:
-        for xi, yi in _lift(cache_tok, p, _seam_px(cache_tok, LOOPS[p], nb)):
+        for xi, yi in lift(cache_tok, p, seam_px(cache_tok, LOOPS[p], nb)):
             if nb != 'MOUTH_LOOP':
-                put((((p, _facet(p, xi, yi)), xi, yi, 1.0),), float(fn(xi, yi)), w)
-            elif _facet(p, xi, yi) == 'P':
+                put((((p, facet(p, xi, yi)), xi, yi, 1.0),), float(fn(xi, yi)), w)
+            elif facet(p, xi, yi) == 'P':
                 put((((p, 'P'), xi, yi, 1.0),), float(fn(xi, yi)) + lack, w, wrap=-(0.1 * xi) ** 2)
     for p, lines in CREASES.items():
         for fa, fb, ea, eb in lines:
             for e in (ea, eb):
                 put((((p, fa), *POINTS[e], 1.0), ((p, fb), *POINTS[e], -1.0)), 0.0, into=(eqs, eq_rhs))
     under, (line, (y_lo, y_hi)) = [], fnose.bridge_line()
-    for xi, yi in _lift(cache_tok, 'icheek', _seam_px(cache_tok, LOOPS['icheek'], 'NOSE_LOOP')):
+    for xi, yi in lift(cache_tok, 'icheek', seam_px(cache_tok, LOOPS['icheek'], 'NOSE_LOOP')):
         if y_lo <= yi <= y_hi:                       # held only while the cheek would stand over the line (below)
             under.append(len(rows))
-            put(((('icheek', _facet('icheek', xi, yi)), xi, yi, 1.0),), line(yi), ROOT_W)
+            put(((('icheek', facet('icheek', xi, yi)), xi, yi, 1.0),), line(yi), ROOT_W)
     shade, seen, sx = [], fseen.table(), fr.HEAD_SX
     for p in FACETS:
         for f, tn in seen.get('tones', {}).get(p, {}).items():
@@ -248,9 +248,9 @@ def mouth_follow(cache_tok):
     curve through what the whole seam's points leave of it: the display, set under that edge as laid, comes with it
     (face_jaw)."""
     pl, laid = planes(cache_tok, 'icheek'), _laid('icheek', cache_tok)
-    q = np.array(_lift(cache_tok, 'icheek', _seam_px(cache_tok, 'ICHEEK_L_LOOP', 'MOUTH_LOOP')))
-    up = np.array([float(np.dot(pl[_facet('icheek', x, y)], (x, y, 1.0))) - float(laid(x, y)) for x, y in q])
-    a = float(up[[_facet('icheek', x, y) == 'P' for x, y in q]].mean())
+    q = np.array(lift(cache_tok, 'icheek', seam_px(cache_tok, 'ICHEEK_L_LOOP', 'MOUTH_LOOP')))
+    up = np.array([float(np.dot(pl[facet('icheek', x, y)], (x, y, 1.0))) - float(laid(x, y)) for x, y in q])
+    a = float(up[[facet('icheek', x, y) == 'P' for x, y in q]].mean())
     return a, float((up - a) @ q[:, 0] ** 2 / (q[:, 0] ** 4).sum())
 
 
@@ -272,7 +272,7 @@ def network(cache_tok, plate):
         a, b, c = pl[name]
         idx = []
         for k in poly:
-            x, y = _xy(k)
+            x, y = xy(k)
             key = (round(x, 4), round(y, 4))
             if key not in ix:
                 ix[key] = len(pts)

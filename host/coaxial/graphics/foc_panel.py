@@ -54,7 +54,7 @@ _PHASE_AXES = tuple((math.cos(math.radians(a)), math.sin(math.radians(a))) for a
 
 
 @functools.lru_cache(maxsize=256)
-def _cell_style(fg: tuple, bg: tuple):
+def cell_style(fg: tuple, bg: tuple):
     return Style(color=Color.from_rgb(*fg), bgcolor=Color.from_rgb(*bg))
 
 
@@ -420,17 +420,17 @@ def _render_rotor_wave(wave_rows: int, i_max: float):
     return bits, inks
 
 
-def _append_panel_spans(line: Text, spans, bg: tuple):
+def append_panel_spans(line: Text, spans, bg: tuple):
     """Append `(text, fg_rgb)` spans padded strictly to `PANEL_W` (21) cells on `bg`."""
     rem = PANEL_W
     for txt, fg in spans:
         if rem <= 0:
             break
         chunk = txt[:rem]
-        line.append(chunk, style=_cell_style(fg, bg))
+        line.append(chunk, style=cell_style(fg, bg))
         rem -= len(chunk)
     if rem > 0:
-        line.append(' ' * rem, style=_cell_style(DIM_INK, bg))
+        line.append(' ' * rem, style=cell_style(DIM_INK, bg))
 
 
 def rotor_rows(id_a: float, iq_a: float, theta: float, omega: float, amps, i_max: float,
@@ -454,22 +454,22 @@ def rotor_rows(id_a: float, iq_a: float, theta: float, omega: float, amps, i_max
     amp = math.hypot(float(id_a), float(iq_a))
     iq_ink = CRIT_INK if amp > 0.96 * scale else (WARN_INK if amp > 0.78 * scale else VEC_INK)
     ia, ib, ic = (float(amps[0]), float(amps[1]), float(amps[2])) if len(amps) >= 3 else (0.0, 0.0, 0.0)
-    div_sty = _cell_style(DIV_INK, SCOPE_BG)
-    pad_sty = _cell_style(DIM_INK, SCOPE_BG)
+    div_sty = cell_style(DIV_INK, SCOPE_BG)
+    pad_sty = cell_style(DIM_INK, SCOPE_BG)
     rows = []
     for r in range(inner_h):
         line = Text()
         for c in range(TUBE_W):
             b = t_bits[r][c]
-            line.append(chr(BRAILLE + b) if b else ' ', style=_cell_style(t_inks[r][c], SCOPE_BG))
+            line.append(chr(BRAILLE + b) if b else ' ', style=cell_style(t_inks[r][c], SCOPE_BG))
         line.append('\u2502', style=div_sty)
         if r == 0:
-            _append_panel_spans(line, (
+            append_panel_spans(line, (
                 (' Id', LABEL_INK), ('%+6.1f' % max(-99.9, min(99.9, float(id_a))), WAVE_B_INK),
                 ('  Iq', LABEL_INK), ('%+6.1fA' % max(-99.9, min(99.9, float(iq_a))), iq_ink),
             ), PANEL_BG)
         elif r == 1:
-            _append_panel_spans(line, (
+            append_panel_spans(line, (
                 (' A', LABEL_INK), ('%+5.1f' % max(-99.9, min(99.9, ia)), VAL_INK),
                 (' B', LABEL_INK), ('%+5.1f' % max(-99.9, min(99.9, ib)), VAL_INK),
                 (' C', LABEL_INK), ('%+5.1f' % max(-99.9, min(99.9, ic)), VAL_INK),
@@ -479,7 +479,7 @@ def rotor_rows(id_a: float, iq_a: float, theta: float, omega: float, amps, i_max
             line.append(' ', style=pad_sty)
             for wc in range(WAVE_W):
                 b = w_bits[wr][wc]
-                line.append(chr(BRAILLE + b) if b else ' ', style=_cell_style(w_inks[wr][wc], SCOPE_BG))
+                line.append(chr(BRAILLE + b) if b else ' ', style=cell_style(w_inks[wr][wc], SCOPE_BG))
             line.append(' ', style=pad_sty)
         rows.append(line)
     return rows

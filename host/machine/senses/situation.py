@@ -43,7 +43,7 @@ def _given_text(raw):
 
 
 def _default_text(_raw):
-    return ortho.source(ortho._FILE)
+    return ortho.source(ortho.FILE)
 
 
 _RAW_TEXT = (_given_text, _default_text)
@@ -52,14 +52,14 @@ _RAW_TEXT = (_given_text, _default_text)
 def text(text=None, here=None):
     """{names (S,), lo (S, R), hi (S, R), caps (S, N), grips (S,), floors (S, N), period} of each
     (defsituation NAME (READING below|above X) .. (blend_duration T) (latent_targets (MODE N) ..)
-    (cpg_config (amplitude MODE N) ..)) in `text` (or the robot's text and its includes, `ortho._FILE`): its
+    (cpg_config (amplitude MODE N) ..)) in `text` (or the robot's text and its includes, `ortho.FILE`): its
     bounds and its caps on the robot's rhythm's amplitudes, NaN where unsaid; its bound on the robot's grip, 0
     with none; its floors under the robot's modes, -inf where unsaid; the longest blend a floor is said
     with, s (0 with none)."""
-    here = here or os.path.dirname(ortho._FILE)
+    here = here or os.path.dirname(ortho.FILE)
     raw = _RAW_TEXT[text is None](text)
     names, lo, hi, caps, floors, blends = [], [], [], [], [], []
-    forms = filter(lambda f: isinstance(f, list) and bool(f) and f[0] == 'defsituation', ortho._forms(raw, here))
+    forms = filter(lambda f: isinstance(f, list) and bool(f) and f[0] == 'defsituation', ortho.forms(raw, here))
     for form in forms:
         bounds = list(filter(lambda c: isinstance(c, list) and bool(c) and c[0] in READINGS, form[2:]))
         errors.require(len(form) >= 3 and isinstance(form[1], str) and bool(bounds),
@@ -72,13 +72,13 @@ def text(text=None, here=None):
                            and math.isfinite(c[2]),
                            '%s: (%s below|above X), X a number and not 0' % (ortho.said(c), c[0]), SyntaxError)
             bound_dst[c[1]][READINGS.index(c[0])] = c[2]
-        r = ortho._row(list(filter(lambda c: not any(c is b for b in bounds), form[2:])), ortho._PAYLOAD)
+        r = ortho.row(list(filter(lambda c: not any(c is b for b in bounds), form[2:])), ortho.PAYLOAD)
         names.append(form[1])
         lo.append(low)
         hi.append(high)
-        caps.append(r[ortho._HEAD + ortho.AMP:ortho._HEAD + ortho.AMP + ortho.N])
-        floors.append(r[ortho._HEAD + ortho.Z:ortho._HEAD + ortho.Z + ortho.N])
-        blends.append(1e-3 * r[ortho._BLEND] * float(not np.isnan(floors[-1]).all()))
+        caps.append(r[ortho.HEAD + ortho.AMP:ortho.HEAD + ortho.AMP + ortho.N])
+        floors.append(r[ortho.HEAD + ortho.Z:ortho.HEAD + ortho.Z + ortho.N])
+        blends.append(1e-3 * r[ortho.BLEND] * float(not np.isnan(floors[-1]).all()))
     lo, hi = np.array(lo, float).reshape(-1, len(READINGS)), np.array(hi, float).reshape(-1, len(READINGS))
     floors = np.array(floors, float).reshape(-1, ortho.N)
     return {'names': tuple(names), 'lo': lo, 'hi': hi, 'caps': np.array(caps, float).reshape(-1, ortho.N),

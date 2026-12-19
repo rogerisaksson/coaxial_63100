@@ -153,7 +153,7 @@ def test_orientation(report):
     # Positions come off the owner grid, not off the glyphs.
     def owners(deg, kind, field=380):
         weak = field < dial.WEAK_GAUSS
-        _, owner, _, geom, _ = dial._raster(deg, 64, 23, weak, 2.0)
+        _, owner, _, geom, _ = dial.raster(deg, 64, 23, weak, 2.0)
         return ([row for row in range(23)
                  if any(owner[row][col] == kind for col in range(64))], geom)
 
@@ -193,7 +193,7 @@ def test_orientation(report):
 
     # The trace is the last SWEEP_FADE of the reading: more angle, more trace, to that.
     def swept(deg):
-        _, owner, _, _, _ = dial._raster(deg, 64, 23, False, 2.0)
+        _, owner, _, _, _ = dial.raster(deg, 64, 23, False, 2.0)
         return sum(cls in dial.SWEEP for row in owner for cls in row)
 
     little, most = swept(20.0), swept(340.0)
@@ -208,7 +208,7 @@ def test_orientation(report):
                  abs(far - near) <= 0.15 * near, '%d cells at 340 deg, %d at 100' % (far, near))
 
     # Dials in the dial: the field above the hub, the die below.
-    _, owner, text, geom, inks = dial._raster(40.0, 88, 39, False, 2.0, 380, 298.15)
+    _, owner, text, geom, inks = dial.raster(40.0, 88, 39, False, 2.0, 380, 298.15)
     said = [''.join(ch or ' ' for ch in row) for row in text]
     at = {what: next((r for r, line in enumerate(said) if what in line), -1)
           for what in ('380 G', '25.0 C')}
@@ -223,7 +223,7 @@ def test_orientation(report):
                  and set(inks.values()) == {dial.field_ink(380), dial.die_ink(25.0),
                                             dial.NAME_INK},
                  '%s, axis row %d' % (at, axis))
-    _, owner, _, geom, _ = dial._raster(90.0, 88, 39, False, 2.0, 380, 298.15)
+    _, owner, _, geom, _ = dial.raster(90.0, 88, 39, False, 2.0, 380, 298.15)
     middle = dial.cell((geom.cy - geom.subs[0][0] / 1.0) / dial.DOTS_Y - 0.5)
     report.check('the needle passes under the sub-dial it points through',
                  dial.NEEDLE in {c for row in owner for c in row}

@@ -222,7 +222,7 @@ def _fit_parts(lay, body, Y, tau, ridge):
     return d_base, d_ten
 
 
-def _fit(lay, body, Y, tau, ridge):
+def fit(lay, body, Y, tau, ridge):
     """theta less the build's of the correction fitted to `Y` and `tau` (`correction`), (P,)."""
     d_base, d_ten = _fit_parts(lay, body, Y, tau, ridge)
     return d_base + d_ten

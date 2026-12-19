@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""The robot's situation read from its sensors (`machine.senses.situation`): its text's bounds and caps, the readings
+"""The robot's situation read from its sensors (`machine.senses.situation`). The situation text's bounds and caps, the readings
 off what it senses, each situation entered unannounced on the world told within a second."""
 import math
 import os
@@ -116,7 +116,7 @@ def _entered(name, wobble):
     q, c, sn = d.qpos[3:7].copy(), math.cos(wobble / 2.0), math.sin(wobble / 2.0)
     d.qpos[3:7] = (q[0] * c - q[2] * sn, q[1] * c + q[3] * sn, q[2] * c + q[0] * sn, q[3] * c - q[1] * sn)
     world._mj.mj_forward(m, d)
-    robot_own = np.array([edge._rooted(m, b, world.pelvis) for b in range(m.nbody)], int)
+    robot_own = np.array([edge.rooted(m, b, world.pelvis) for b in range(m.nbody)], int)
     kinds, force, weight = {m.body(body).id: body}, np.zeros(6), float(s['g']['fr'][modal.WEIGHT])
     entered = told = None
     k, plan = 0, sorted(plan, key=lambda cmd: cmd[0])

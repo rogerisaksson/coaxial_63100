@@ -22,7 +22,7 @@ _NECK_DROP = frozenset(('neck drive', 'neck ring', 'neck plate', 'cheek', 'shoe'
 _NECK_LIM = frozenset(('block', 'pipes', 'head hose'))
 
 
-def _sig():
+def sig():
     """Return content digest over coaxial CAD mount modules and this adapter."""
     rdir = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))), 'tools', 'render')
     h = hashlib.sha256()
@@ -125,7 +125,7 @@ def _build_trunk_and_torso():
     nod_all, turn_all = nm.nodding(), nm.turning()
     n_off, h_off = seg_at['neck'], seg_at['neck'] + seg_at['head']
     sm_p, turn_ua, ua_off = sm.posed(0.0, 0.0), turn_about('z', 6.0), seg_at['left_upper_arm']
-    clevis = rb._clip_x_min([((t * (-1.0, 1.0, -1.0)) @ turn_ua.T + ua_off, c)
+    clevis = rb.clip_x_min([((t * (-1.0, 1.0, -1.0)) @ turn_ua.T + ua_off, c)
                              for k in ('crossbar', 'clevis', 'span') for t, c in sm_p[k]], 0.0415)
     pec_l = sr.chest(0.0, False)['pectoral'] + clevis
     st1_yoke = [(t * (-1.0, 1.0, -1.0), c) for k in ('yoke', 'arbor', 'crossbar foot', 'studs', 'hub plate',
@@ -161,7 +161,7 @@ def _build_arm_and_leg():
     face_t = over + em.ARM_SADDLE_M + em.ARM_SEAT_M
     face_s = -(over + em.ROTOR_AIR + em.ROTOR_M + em.ARM_SEAT_M) - em.ARM_FLANGE_M
     at_x = float(shift_p[0] * turn_p[0, 0])
-    ua_tube = m._prism(m._circle(arm_in, 32, (at_x, 0.0)), face_t + em.ARM_FLANGE_M - UPPER_ARM,
+    ua_tube = m.prism(m.circle(arm_in, 32, (at_x, 0.0)), face_t + em.ARM_FLANGE_M - UPPER_ARM,
                        -sr.laid()['down'] - em.ARM_FLANGE_M, em.CARBON)
     sh_drv = [(t * (-1.0, 1.0, -1.0), c) for t, c in sm_turn['drive']]
     sh_rest = [(t * (-1.0, 1.0, -1.0), c) for k, v in sm_turn.items() if k != 'drive' for t, c in v] + ua_tube
@@ -177,9 +177,9 @@ def _build_arm_and_leg():
     x_fa = np.cross(u_fa, (0.0, 0.0, 1.0))
     x_fa /= np.linalg.norm(x_fa)
     rot_fa = np.column_stack([x_fa, u_fa, np.cross(x_fa, u_fa)])
-    tube_fa = [(t @ rot_fa.T + p_bot, c) for t, c in m._prism(
-        m._circle(arm_out, 32), 0.0, float(np.linalg.norm(p_top - p_bot)), em.CARBON)]
-    tube_fa += m._prism(m._circle(arm_out + 0.0022, 32), -FOREARM + 0.002, -FOREARM + 0.014, em.CARBON)
+    tube_fa = [(t @ rot_fa.T + p_bot, c) for t, c in m.prism(
+        m.circle(arm_out, 32), 0.0, float(np.linalg.norm(p_top - p_bot)), em.CARBON)]
+    tube_fa += m.prism(m.circle(arm_out + 0.0022, 32), -FOREARM + 0.002, -FOREARM + 0.014, em.CARBON)
     links_h, (_kp, _kc_cab, kc_still, kc_turn), sh_all = hc.links(), kc.bodies(flex=0.0, ahead=kl.stated()), lc.shank()
     foot_keys = {'foot', 'plate', 'soles', 'heel bar'}
     shank_fixed = ([t for k, v in kc_turn.items() if k not in ('pitch drive', 'roll drive') for t in v]
@@ -190,17 +190,17 @@ def _build_arm_and_leg():
     foot_bare = [(t + (0.0, SHANK, 0.0), c) for k in ('foot', 'plate', 'soles') for t, c in sh_all[k]]
     heel_tris = [(t + (0.0, SHANK, 0.0), c) for t, c in sh_all.get('heel bar', ())]
     if not heel_tris:
-        balls = [skeleton._rod('left_', k)[4] for k in leaves.KINDS]
+        balls = [skeleton.rod('left_', k)[4] for k in leaves.KINDS]
         (_bx, yh, zh), far = balls[0], lc.ARM_X - lc.AIR
         from tools.render import clamped as cl, foot as ft_mod, knee_mount as km
         horn = leaves.hull(leaves.ring((yh, zh), lc.HORN_M) + [(-SHANK + s * lc.BOSS_M, z) for s in (1.0, -1.0)
                                                                for z in (-skeleton.CROSS[2], ft_mod.PILLAR_M - skeleton.CROSS[2])])
         heel_raw = (em._rounded(cl.filleted(horn), -lc.HORN_X, lc.HORN_X, lc.STEEL, axis=0, r=0.001, steps=1)
-                    + km._rod((-far, yh, zh), (far, yh, zh), leaves.SHAFT_M, lc.STEEL))
+                    + km.rod((-far, yh, zh), (far, yh, zh), leaves.SHAFT_M, lc.STEEL))
         heel_tris = [(t + (0.0, SHANK, 0.0), c) for t, c in heel_raw]
-    leaf_a = _rod_local(sh_all['leaf ankle'], skeleton._rod('left_', 'ankle')[4], skeleton._rod('left_', 'ankle')[2])
-    leaf_r = _rod_local(sh_all['leaf ankle_roll'], skeleton._rod('left_', 'ankle_roll')[4],
-                        skeleton._rod('left_', 'ankle_roll')[2])
+    leaf_a = _rod_local(sh_all['leaf ankle'], skeleton.rod('left_', 'ankle')[4], skeleton.rod('left_', 'ankle')[2])
+    leaf_r = _rod_local(sh_all['leaf ankle_roll'], skeleton.rod('left_', 'ankle_roll')[4],
+                        skeleton.rod('left_', 'ankle_roll')[2])
     return {
         'drive_shoulder_l': _cluster(sh_drv, force_ink=SERVO),
         'shoulder_l': _cluster(sh_rest),
@@ -232,13 +232,13 @@ def _build_arm_and_leg():
 def meshes():
     """Return `{key: (corners, triangles, uv, materials)}` for all Robot 2.0 CAD links, cached on disk."""
     from coaxial.model.blocks import numpy as np
-    path = os.path.join(head_coax._CACHE_DIR, 'mecha_coax_%s.npz' % _sig())
+    path = os.path.join(head_coax.CACHE_DIR, 'mecha_coax_%s.npz' % sig())
     if os.path.isfile(path):
         with np.load(path, allow_pickle=False) as data:
             return {k[:-2]: (data[k], data[k[:-2] + '_t'], data[k[:-2] + '_u'], data[k[:-2] + '_m'])
                     for k in data.files if k.endswith('_c')}
     got = {**_build_trunk_and_torso(), **_build_arm_and_leg()}
-    os.makedirs(head_coax._CACHE_DIR, exist_ok=True)
+    os.makedirs(head_coax.CACHE_DIR, exist_ok=True)
     arrays: dict[str, Any] = {k + suf: arr for k, vals in got.items() for suf, arr in zip(('_c', '_t', '_u', '_m'), vals)}
     tmp = '%s.%d.%d.npz' % (path, os.getpid(), threading.get_ident())
     try:

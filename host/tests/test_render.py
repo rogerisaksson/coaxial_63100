@@ -3,7 +3,7 @@ import math
 import sys
 
 from coaxial.draw import orientation
-from coaxial.draw.orientation import _qmul
+from coaxial.draw.orientation import qmul
 from coaxial.graphics import engine, raster, shading
 from tools.render.oracle import DISTANCE, cube, oracle
 
@@ -55,7 +55,7 @@ def quat_pose(rx, ry, rz, order='xyz'):
              'z': turn((0, 0, 1), rz)}
     q = (0.0, 0.0, 0.0, 1.0)
     for name in order:
-        q = _qmul(q, parts[name])
+        q = qmul(q, parts[name])
     return orientation.matrix(q)
 
 
@@ -321,12 +321,12 @@ def test_round2_raster_tls_bounds_and_ui_guards(report):
     with concurrent.futures.ThreadPoolExecutor(max_workers=4) as pool:
         tls_ok = all(pool.map(worker, range(4)))
 
-    # 2. Direct `rs_triangles` OOB vertex index & `NaN` vertex safety, plus `approach._leg(inf)` & `ground._static` keying.
+    # 2. Direct `rs_triangles` OOB vertex index & `NaN` vertex safety, plus `approach.leg(inf)` & `ground._static` keying.
     bad_solid = (np.array([[0.0, 0.0, 0.0], [np.nan, 0.5, 0.0], [0.5, 0.0, 0.0]]),
                  np.array([[0, 1, 2], [-3, 99, 0]], dtype=np.int32),
                  np.array([[0.0, 0.0, 1.0], [0.0, 0.0, 1.0]]))
     tri_res = c_raster.triangles(bad_solid, m, cam)
-    leg_inf = approach._leg(float('inf'))
+    leg_inf = approach.leg(float('inf'))
     st_a = ground._static(40, 20, 4.0, (1, 0, 0, 0, 1, 0, 0, 0, 1))
     st_b = ground._static(40, 20, 8.0, (1, 0, 0, 0, 1, 0, 0, 0, 1))
     report.check('raster TLS isolation, OOB/NaN triangle guards, ground cache key, and approach inf guard hold',

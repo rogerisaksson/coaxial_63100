@@ -112,7 +112,7 @@ LOOK_DEG, REACH_M, CAN_C, BOARD_C = 32.0, 0.62, 55.0, 45.0
 
 
 _UNSET = object()
-_TLS = threading.local()
+TLS = threading.local()
 
 
 def turntable(view, width=52, height=18):
@@ -120,17 +120,17 @@ def turntable(view, width=52, height=18):
     lights it: camera straight down the axis, no horizon - and in turn the robot, standing, and the
     quad, hovering.
     """
-    with _LOCK:
-        if not _STAGE['ready']:
+    with LOCK:
+        if not STAGE['ready']:
             return ''
-        lit_ref = _STAGE.get('lit')
-        crew_ref = _STAGE.get('crew')
-    _TLS.refs = (lit_ref, crew_ref)
+        lit_ref = STAGE.get('lit')
+        crew_ref = STAGE.get('crew')
+    TLS.refs = (lit_ref, crew_ref)
     try:
         elapsed = time.monotonic() - view['opened']
-        acts, half = ((BOARD_S, _draw), (ROBOT_S, _robot), (QUAD_S, _quad)), TORN_S / 2.0
+        acts, half = ((BOARD_S, draw), (ROBOT_S, robot), (QUAD_S, _quad)), TORN_S / 2.0
         if lit_ref is None or elapsed < half:
-            return _draw(view, width, height)
+            return draw(view, width, height)
         into, act = elapsed % sum(seconds for seconds, _draws in acts), 0
         while into >= acts[act][0]:
             into, act = into - acts[act][0], act + 1
@@ -143,15 +143,15 @@ def turntable(view, width=52, height=18):
         return '\n'.join(glitch.torn(old(view, width, height).split('\n'),
                                      new(view, width, height).split('\n'), k, int(elapsed * 30)))
     finally:
-        _TLS.refs = None
+        TLS.refs = None
 
 
-def _robot(view, width, height, lit=_UNSET):
+def robot(view, width, height, lit=_UNSET):
     """The robot's standing on the stand, turning as the board turns."""
     from coaxial.graphics import gynoid, likeness
     from machine.body import figure
-    refs = getattr(_TLS, 'refs', None)
-    use_lit = (refs[0] if refs is not None else _STAGE.get('lit')) if lit is _UNSET else lit
+    refs = getattr(TLS, 'refs', None)
+    use_lit = (refs[0] if refs is not None else STAGE.get('lit')) if lit is _UNSET else lit
     return '\n'.join(gynoid.render(figure.stand(), width, height,
                                     yaw=(view['spun'] * TURN_DPS) % 360.0, lit=use_lit,
                                     like=likeness.FOUND, own_head=True, built=True,
@@ -164,8 +164,8 @@ def _quad(view, width, height, lit=_UNSET):
     from coaxial.graphics import quadcopter
     from machine.aircraft import aerobatics, quad
     from machine.body.figure import mul, rx, rz
-    refs = getattr(_TLS, 'refs', None)
-    use_lit = (refs[0] if refs is not None else _STAGE.get('lit')) if lit is _UNSET else lit
+    refs = getattr(TLS, 'refs', None)
+    use_lit = (refs[0] if refs is not None else STAGE.get('lit')) if lit is _UNSET else lit
     t = time.monotonic() - view['opened']
     into = t % (BOARD_S + ROBOT_S + QUAD_S) - BOARD_S - ROBOT_S
     lean, round_ = math.radians(LEAN_DEG), math.tau * t / LEAN_S
@@ -178,35 +178,35 @@ def _quad(view, width, height, lit=_UNSET):
         lit=use_lit, world=False))
 
 
-def _draw(view, width, height, crew=_UNSET):
+def draw(view, width, height, crew=_UNSET):
     from coaxial.graphics import wireframe
 
-    refs = getattr(_TLS, 'refs', None)
-    use_crew = (refs[1] if refs is not None else _STAGE.get('crew')) if crew is _UNSET else crew
+    refs = getattr(TLS, 'refs', None)
+    use_crew = (refs[1] if refs is not None else STAGE.get('crew')) if crew is _UNSET else crew
     return wireframe.render(view['pose'], width, height, zoom=view['zoom'],
                             horizon=False, tip=0.0, lift=0.5,
                             least=wireframe.CREW_LEAST, crew=use_crew)
 
 
-_STAND_ACTS = (_draw, _robot, _quad)
+_STAND_ACTS = (draw, robot, _quad)
 
 
 #: The turntable's solids build off the frame loop: the page is up in the
 #: import's 0.3 s and the board arrives when the parse and two decimations
 #: are done; drawn inline, the first frame waited 2.0 s, the parse twice.
-_STAGE: dict = {'ready': False}
-_LOCK = threading.RLock()
+STAGE: dict = {'ready': False}
+LOCK = threading.RLock()
 
 
 def _stopped():
-    with _LOCK:
-        ev = _STAGE.get('stop')
+    with LOCK:
+        ev = STAGE.get('stop')
     return ev is not None and ev.is_set()
 
 
 def _wait_stop(seconds: float) -> bool:
-    with _LOCK:
-        ev = _STAGE.get('stop')
+    with LOCK:
+        ev = STAGE.get('stop')
     if ev is None:
         return False
     return bool(ev.wait(seconds))
@@ -214,32 +214,32 @@ def _wait_stop(seconds: float) -> bool:
 
 def warm(stop=None):
     """The stand's solids built, then robot and quad warmed unless `stop` signals leaving the menu."""
-    with _LOCK:
-        _STAGE['stop'] = stop
-        if (_STAGE['ready'] and _STAGE.get('acts_ready')) or _STAGE.get('warming'):
+    with LOCK:
+        STAGE['stop'] = stop
+        if (STAGE['ready'] and STAGE.get('acts_ready')) or STAGE.get('warming'):
             return
-        _STAGE['warming'] = True
-        gen = _STAGE.get('gen', 0)
-        board_done = _STAGE['ready']
+        STAGE['warming'] = True
+        gen = STAGE.get('gen', 0)
+        board_done = STAGE['ready']
     crew = lit = None
     try:
         if not board_done:
             if _stopped():
                 return
-            _draw({'pose': (0.0, 0.0, 0.0, 1.0), 'zoom': SWELL_FROM}, 8, 4, crew=None)
+            draw({'pose': (0.0, 0.0, 0.0, 1.0), 'zoom': SWELL_FROM}, 8, 4, crew=None)
             if _stopped():
                 return
             # On the card where one answers: 64 ms a frame at 52x18 on the CPU.
             from coaxial.graphics import card, gpu, shading
             crew = gpu.card_crew(art=shading._face())
             stale_c = None
-            with _LOCK:
-                if _STAGE.get('gen', 0) != gen:
+            with LOCK:
+                if STAGE.get('gen', 0) != gen:
                     stale_c = crew
                 else:
-                    old_c = _STAGE.get('crew')
-                    _STAGE['crew'] = crew
-                    _STAGE['ready'] = True
+                    old_c = STAGE.get('crew')
+                    STAGE['crew'] = crew
+                    STAGE['ready'] = True
                     stale_c = old_c if old_c is not crew else None
                 crew = None
             if stale_c is not None:
@@ -251,8 +251,8 @@ def warm(stop=None):
         for _ in range(60):
             if not compiling.STATE:
                 break
-            with _LOCK:
-                has_ev = _STAGE.get('stop') is not None
+            with LOCK:
+                has_ev = STAGE.get('stop') is not None
             if has_ev:
                 if _wait_stop(0.5):
                     return
@@ -270,20 +270,20 @@ def warm(stop=None):
                 lit.close()
                 lit = None
                 return
-            _robot({'opened': time.monotonic(), 'spun': 0.0}, 8, 4, lit=lit)
+            robot({'opened': time.monotonic(), 'spun': 0.0}, 8, 4, lit=lit)
             if _stopped():
                 lit.close()
                 lit = None
                 return
             _quad({'opened': time.monotonic(), 'spun': 0.0}, 8, 4, lit=lit)
         stale_l = None
-        with _LOCK:
-            if _STAGE.get('gen', 0) != gen:
+        with LOCK:
+            if STAGE.get('gen', 0) != gen:
                 stale_l = lit
             else:
-                old_l = _STAGE.get('lit')
-                _STAGE['lit'] = lit
-                _STAGE['acts_ready'] = True
+                old_l = STAGE.get('lit')
+                STAGE['lit'] = lit
+                STAGE['acts_ready'] = True
                 stale_l = old_l if old_l is not lit else None
             lit = None
         if stale_l is not None:
@@ -292,31 +292,31 @@ def warm(stop=None):
         for item in (crew, lit):
             if item is not None:
                 item.close()
-        with _LOCK:
-            if _STAGE.get('gen', 0) == gen:
-                _STAGE['ready'] = True
+        with LOCK:
+            if STAGE.get('gen', 0) == gen:
+                STAGE['ready'] = True
         raise
     finally:
-        with _LOCK:
-            _STAGE['warming'] = False
+        with LOCK:
+            STAGE['warming'] = False
 
 
 def release_lit():
     """Release the stand's 16x FSAA `LitRaster` when entering a page while keeping the board `crew` instant."""
-    with _LOCK:
-        _STAGE['acts_ready'] = False
-        lit = _STAGE.pop('lit', None)
+    with LOCK:
+        STAGE['acts_ready'] = False
+        lit = STAGE.pop('lit', None)
     if lit is not None:
         lit.close()
 
 
 def close():
     """Release GPU resources cached on the front page stand."""
-    with _LOCK:
-        _STAGE['gen'] = _STAGE.get('gen', 0) + 1
-        _STAGE['ready'] = False
-        _STAGE['acts_ready'] = False
-        items = [_STAGE.pop(key, None) for key in ('crew', 'lit')]
+    with LOCK:
+        STAGE['gen'] = STAGE.get('gen', 0) + 1
+        STAGE['ready'] = False
+        STAGE['acts_ready'] = False
+        items = [STAGE.pop(key, None) for key in ('crew', 'lit')]
     for item in items:
         if item is not None:
             item.close()

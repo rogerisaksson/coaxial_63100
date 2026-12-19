@@ -32,11 +32,11 @@ def paint(rgb, woven=False, twill=False, hard=False):
 PALETTE = ((0.58, 0.64, 0.72), (0.96, 0.79, 0.69), (0.80, 0.83, 0.88), (0.35, 0.85, 1.0))
 KEY, FILL = (-0.45, 0.62, 0.64), (0.7, 0.1, 0.7)
 
-_CACHED = {}
+CACHED = {}
 
 
-def _const():
-    got = _CACHED.get('c')
+def const():
+    got = CACHED.get('c')
     if got is None:
         from coaxial.model.blocks import numpy as np      # behind the OpenBLAS cap
         key = np.asarray(KEY) / np.linalg.norm(KEY)
@@ -45,16 +45,16 @@ def _const():
         pal = np.asarray(PALETTE)
         bits = np.array([[BRAILLE_BITS[lane][y] for lane in range(DOTS_X)]
                          for y in range(DOTS_Y)])[None, :, None, :]
-        got = _CACHED['c'] = (np, key, fill, half, pal, bits,
+        got = CACHED['c'] = (np, key, fill, half, pal, bits,
                               np.asarray(FLOOR_INK), np.asarray(LEADER_INK, float))
     return got
 
 
-def _light(normals, materials, uv):
+def light(normals, materials, uv):
     """`gpu.LIT_WGSL`'s light on corners in view space: (n, 4), RGB 0..255 and the screen a dot
     of it is drawn through - 255 the blue noise, 224 none (a hard shell's), a twill's under 192,
     either hand by the side its surface faces (`braille`)."""
-    np, key, fill, half, pal, *_ = _const()
+    np, key, fill, half, pal, *_ = const()
     n = normals / np.maximum(np.linalg.norm(normals, axis=1, keepdims=True), 1e-9)
     n = np.where(n[:, 2:3] < 0.0, -n, n)
     lam = np.clip(n @ key, 0.0, None)
@@ -83,7 +83,7 @@ def _light(normals, materials, uv):
 
 def project_py(points, m, cam, centre):
     """`project` in pure NumPy, kept as fallback and parity oracle."""
-    np = _const()[0]
+    np = const()[0]
     m9 = np.asarray(m, float).ravel()
     pts = np.asarray(points, float)
     c0, c1, c2 = (float(v) for v in np.asarray(centre, float).ravel())
@@ -114,8 +114,8 @@ def project(points, m, cam, centre):
     return project_py(points, m, cam, centre) if got is None else got
 
 
-def _splat_bins_py(positions, materials, m, cam, centre):
-    np = _const()[0]
+def splat_bins_py(positions, materials, m, cam, centre):
+    np = const()[0]
     height, width = int(cam['height']), int(cam['width'])
     sx, sy, w = project_py(positions, m, cam, centre)
     ix = np.rint(np.clip(sx, -2.0, width)).astype(np.int32)
@@ -141,22 +141,22 @@ def _splat_bins_py(positions, materials, m, cam, centre):
 def splat(arrays, m, cam, centre):
     """(depth, colour) without a card: every corner of (positions, normals, materials, uv) a
     2x2 dot splat, the nearest winning - one UNDER a garment as LAYER_M further; the colour
-    `_light`'s four a dot."""
+    `light`'s four a dot."""
     from tools.cores import raster_draw
     c_got = raster_draw.splat_lit(arrays, m, cam, centre, UNDER, LAYER_M)
     if c_got is not None:
         return c_got
-    np = _const()[0]
+    np = const()[0]
     from tools.cores import raster as c_raster
     positions, normals, materials, uv = arrays
     height, width = int(cam['height']), int(cam['width'])
     bins = c_raster.splat_bins(positions, materials, m, cam, centre, UNDER, LAYER_M)
-    depth, win = _splat_bins_py(positions, materials, m, cam, centre) if bins is None else bins
+    depth, win = splat_bins_py(positions, materials, m, cam, centre) if bins is None else bins
     rgb = np.zeros((height, width, 4), np.uint8)
     hit = win >= 0
     if hit.any():
         pts = win[hit]
-        rgb[hit] = _light(normals[pts] @ np.asarray(m).reshape(3, 3).T, materials[pts], uv[pts])
+        rgb[hit] = light(normals[pts] @ np.asarray(m).reshape(3, 3).T, materials[pts], uv[pts])
     return depth, rgb
 
 
@@ -170,7 +170,7 @@ FLOOR_INK = (40, 130, 140)
 def grid(m, cam, centre, travel=(0.0, 0.0), pitch=FLOOR_PITCH, half=FLOOR_HALF):
     """The floor's grid points, `pitch` apart to `half` out and scrolled `travel` (x, z) m on, as
     a (height, width) brightness: 0 none, far dimmer."""
-    np = _const()[0]
+    np = const()[0]
     ticks = np.arange(-half, half + 1e-9, pitch)
     gx, gz = np.meshgrid(ticks - (travel[0] % pitch), ticks - (travel[1] % pitch))
     points = np.stack([gx.ravel(), np.zeros(gx.size), gz.ravel()], 1)
@@ -183,30 +183,30 @@ def grid(m, cam, centre, travel=(0.0, 0.0), pitch=FLOOR_PITCH, half=FLOOR_HALF):
     return out
 
 
-def _noise64():
-    got = _CACHED.get('noise64')
+def noise64():
+    got = CACHED.get('noise64')
     if got is None:
-        np = _const()[0]
-        got = _CACHED['noise64'] = np.ascontiguousarray(np.asarray(NOISE, float) / 4096.0)
+        np = const()[0]
+        got = CACHED['noise64'] = np.ascontiguousarray(np.asarray(NOISE, float) / 4096.0)
     return got
 
 
-def _put_sized(key, value):
-    """Store size-keyed raster mask `value` in `_CACHED`, evicting oldest sized keys past 16."""
-    sized = [k for k in _CACHED if isinstance(k, tuple)]
+def put_sized(key, value):
+    """Store size-keyed raster mask `value` in `CACHED`, evicting oldest sized keys past 16."""
+    sized = [k for k in CACHED if isinstance(k, tuple)]
     while len(sized) >= 16:
-        _CACHED.pop(sized.pop(0), None)
-    _CACHED[key] = value
+        CACHED.pop(sized.pop(0), None)
+    CACHED[key] = value
     return value
 
 
 def _mask(height, width):
-    got = _CACHED.get((height, width))
+    got = CACHED.get((height, width))
     if got is None:
-        np = _const()[0]
-        noise = _noise64()
+        np = const()[0]
+        noise = noise64()
         reps = (height // len(noise) + 1, width // len(noise[0]) + 1)
-        got = _put_sized((height, width), np.tile(noise, reps)[:height, :width])
+        got = put_sized((height, width), np.tile(noise, reps)[:height, :width])
     return got
 
 
@@ -216,14 +216,14 @@ RIB, HARDS = 4, 0.75
 
 def _screened(mask, hand):
     """Apply twill/hard-shell dot screens to blue-noise `mask` according to per-dot `hand`."""
-    np = _const()[0]
+    np = const()[0]
     if not (hand < 240).any():
         return mask
-    got = _CACHED.get(('twill',) + mask.shape)
+    got = CACHED.get(('twill',) + mask.shape)
     if got is None:
         y, x = np.mgrid[:mask.shape[0], :mask.shape[1]]
         ribs = [((x + way * y) % RIB + 0.5) / RIB for way in (1, -1)]
-        got = _put_sized(('twill',) + mask.shape, [ribs[0], np.where(ribs[0] > HARDS, ribs[0], 0.0),
+        got = put_sized(('twill',) + mask.shape, [ribs[0], np.where(ribs[0] > HARDS, ribs[0], 0.0),
                                                    ribs[1], np.where(ribs[1] > HARDS, ribs[1], 0.0), 0.0])
     kind, out = np.digitize(hand, (32, 96, 160, 208, 240)), mask.copy()
     for k, screen in enumerate(got):
@@ -237,19 +237,19 @@ TOW, WEFT = 2, 0.6
 
 def _towed(hand, covered, hits, height, width):
     """Cell-scale carbon-weave ink multiplier from per-dot `hand` and `covered` counts."""
-    np = _const()[0]
+    np = const()[0]
     cells = np.where(covered, hand, 255).reshape(height, DOTS_Y, width, DOTS_X)
     right, left = (cells < 96).sum(axis=(1, 3)), ((cells >= 96) & (cells < 208)).sum(axis=(1, 3))
-    got = _CACHED.get(('tow', height, width))
+    got = CACHED.get(('tow', height, width))
     if got is None:
         y, x = np.mgrid[:height, :width]
-        got = _put_sized(('tow', height, width), [(x + way * y) % (2 * TOW) < TOW for way in (1, -1)])
+        got = put_sized(('tow', height, width), [(x + way * y) % (2 * TOW) < TOW for way in (1, -1)])
     return 1.0 - WEFT * np.where(right >= left, got[0], got[1]) * (right + left) / np.maximum(hits, 1)
 
 
 def _shoulder_py(rgb):
     """Hue-preserving C1 highlight roll-off above 140 mapping [140, 324] -> [140, 255]."""
-    np = _const()[0]
+    np = const()[0]
     peak = rgb.max(axis=-1)
     over = peak > 140.0
     t = np.where(over, (peak - 140.0) / 184.0, 0.0)
@@ -257,9 +257,9 @@ def _shoulder_py(rgb):
     return rgb * np.where(over, mapped / np.where(over, peak, 1.0), 1.0)[..., None]
 
 
-def _braille_cells_py(depth, rgb, floor, over, alone, leaders, floor_ink, leader_ink, width, height):
+def braille_cells_py(depth, rgb, floor, over, alone, leaders, floor_ink, leader_ink, width, height):
     """Pure-NumPy `(cells, hits, ink)` fold for `braille`, kept as fallback and parity oracle."""
-    np, *_, bits, _, _ = _const()
+    np, *_, bits, _, _ = const()
     h_d, w_d = depth.shape
     cell = lambda a: a.reshape(height, DOTS_Y, width, DOTS_X)
     up = lambda a: np.repeat(np.repeat(a, DOTS_Y, 0), DOTS_X, 1)
@@ -366,7 +366,7 @@ class _LaidLines(list):
             for idx in range(lo, hi):
                 k = r_key[idx]
                 if k >= 0:
-                    out.append(_escape(k))
+                    out.append(escape(k))
                     if bg and k < 1 << 24:
                         out.append(NO_GROUND)
                     bg = k >= 1 << 24
@@ -389,7 +389,7 @@ def braille(depth, rgb, floor, width, height, colour=True, overlay=None, leaders
     silhouettes and depth steps, floor, `leaders`, `props` [(dots, ink[, over|ALONE|TINT])], and
     `overlay` {(row, col): (codepoint, key)} (`callouts`)."""
     from tools.cores import raster as c_raster, raster_braille as c_braille
-    np, _k, _f, _h, _p, _bits, floor_ink, leader_ink = _const()
+    np, _k, _f, _h, _p, _bits, floor_ink, leader_ink = const()
     over = alone = None
     had_leaders = leaders is not None
     if had_leaders:
@@ -404,10 +404,10 @@ def braille(depth, rgb, floor, width, height, colour=True, overlay=None, leaders
                 alone = dots.copy() if alone is None else alone.__ior__(dots)
         else:
             leaders = dots.copy() if leaders is None else leaders.__ior__(dots)
-    l_ink = leader_ink if had_leaders else _CACHED.setdefault('z', np.zeros(3))
-    folded = c_raster.braille_cells(depth, rgb, floor, _noise64(), over, alone, leaders,
+    l_ink = leader_ink if had_leaders else CACHED.setdefault('z', np.zeros(3))
+    folded = c_raster.braille_cells(depth, rgb, floor, noise64(), over, alone, leaders,
                                     floor_ink, l_ink, width, height)
-    cells, hits, ink = (_braille_cells_py(depth, rgb, floor, over, alone, leaders,
+    cells, hits, ink = (braille_cells_py(depth, rgb, floor, over, alone, leaders,
                                           floor_ink, l_ink, width, height)
                         if folded is None else folded)
     packed_ov = c_braille.unpack_overlay(overlay) if overlay else None
@@ -416,9 +416,9 @@ def braille(depth, rgb, floor, width, height, colour=True, overlay=None, leaders
         raw_bytes, single = stamped
         s = raw_bytes.decode('utf-32-le')
     else:
-        lut = _CACHED.get('b_u32')
+        lut = CACHED.get('b_u32')
         if lut is None:
-            lut = _CACHED['b_u32'] = np.array([32] + [BRAILLE + i for i in range(1, 256)], np.uint32)
+            lut = CACHED['b_u32'] = np.array([32] + [BRAILLE + i for i in range(1, 256)], np.uint32)
         raw = lut[cells]
         for (r, c), (ch, _ink) in (overlay or {}).items():
             raw[r, c] = ch
@@ -443,25 +443,25 @@ def braille(depth, rgb, floor, width, height, colour=True, overlay=None, leaders
 INK_STEP = 1
 
 #: Escapes by packed ink.
-_ESCAPES = {}
+ESCAPES = {}
 
 
 #: The terminal's own ground again.
 NO_GROUND = '\033[49m'
 
 
-def _escape(packed):
-    got = _ESCAPES.get(packed)
+def escape(packed):
+    got = ESCAPES.get(packed)
     if got is None:
         fg = packed & 0xFFFFFF
         got = ansi.code((fg >> 16, (fg >> 8) & 255, fg & 255))
         if packed >= 1 << 24:
             bg = (packed >> 24) - 1
             got += ansi.back((bg >> 16, (bg >> 8) & 255, bg & 255))
-        if len(_ESCAPES) >= 1024:
+        if len(ESCAPES) >= 1024:
             try:
-                _ESCAPES.pop(next(iter(_ESCAPES)), None)
+                ESCAPES.pop(next(iter(ESCAPES)), None)
             except (StopIteration, RuntimeError, KeyError):
                 pass
-        _ESCAPES[packed] = got
+        ESCAPES[packed] = got
     return got

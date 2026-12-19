@@ -163,14 +163,14 @@ _BUILT = []
 _BUILDING = threading.Lock()
 
 
-def _decimal(value):
+def decimal(value):
     """A number as the monitor reads one: no exponent - `2e-05` overflowed its
     integer tokenizer and Renode exited."""
     text = ('%.12f' % value).rstrip('0')
     return text + '0' if text.endswith('.') else text
 
 
-def _values(given, table):
+def values(given, table):
     out = []
     for key, default in table:
         value = float(given.get(key, default))
@@ -239,7 +239,7 @@ def commands(world, node, lib, first, count=None, unit=None):
         body = world.get('body', {})
         out += ['%s World "%s" %d' % (PLANT, lib.replace(os.sep, '/'), total),
                 '%s Body %d %s' % (PLANT, BODIES[body.get('kind', 'ground')],
-                                   ' '.join(_decimal(v) for v in _values(body, BODY)))]
+                                   ' '.join(decimal(v) for v in values(body, BODY)))]
     slot = (unit - 1) if (unit is not None and len(nodes) > 1) else node
     if node >= total or slot >= len(nodes):
         return out
@@ -247,11 +247,11 @@ def commands(world, node, lib, first, count=None, unit=None):
     load_ = spec.get('load', {})
     out += ['%s Node %d' % (PLANT, node),
             '%s Load %d %s' % (PLANT, LOADS[load_.get('kind', 'free')],
-                               ' '.join(_decimal(v) for v in _values(load_, LOAD))),
-            '%s Motor %s' % (PLANT, ' '.join(_decimal(v) for v in _motor(
+                               ' '.join(decimal(v) for v in values(load_, LOAD))),
+            '%s Motor %s' % (PLANT, ' '.join(decimal(v) for v in _motor(
                 spec['motor'], world.get('link'))))]
     if 'link' in world:
-        out.append('%s DcBusVolts %s' % (AFE, _decimal(world['link'])))
+        out.append('%s DcBusVolts %s' % (AFE, decimal(world['link'])))
     if 'application' in world:
         from coaxial.model.thermal_app import APPLICATIONS
         out.append('%s Application %d' % (PLANT, APPLICATIONS.index(world['application'])))

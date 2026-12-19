@@ -103,7 +103,7 @@ def turn(roll=0.0, pitch=0.0):
     return about_x, about_x @ np.array([[cr, -sr, 0.0], [sr, cr, 0.0], [0.0, 0.0, 1.0]])
 
 
-def _spoke(bearing):
+def spoke(bearing):
     """A crank's way from its hub at `bearing`, rad from straight back toward up: a unit (x, y, z)."""
     import numpy as np
     return np.array((0.0, math.sin(bearing), -math.cos(bearing)))
@@ -118,7 +118,7 @@ def cranked(roll=0.0, pitch=0.0):
     out = []
     for side in (1.0, -1.0):
         hub, ball = np.array(HUB) * (side, 1.0, 1.0), np.array(BALL) * (side, 1.0, 1.0)
-        long = float(np.linalg.norm(hub + r * _spoke(rest) - ball))
+        long = float(np.linalg.norm(hub + r * spoke(rest) - ball))
         was, now = ball - hub, chest.T @ ball - hub                  # the pelvis's pin seen from the chest
         way = math.copysign(1.0, math.remainder(rest - math.atan2(was[1], -was[2]), math.tau))
         reach = math.hypot(now[1], now[2])
@@ -126,7 +126,7 @@ def cranked(roll=0.0, pitch=0.0):
         if abs(share) > 1.0:
             return None
         bearing = math.atan2(now[1], -now[2]) + way * math.acos(share)
-        out.append((bearing, chest @ (hub + r * _spoke(bearing)), ball))
+        out.append((bearing, chest @ (hub + r * spoke(bearing)), ball))
     return out
 
 

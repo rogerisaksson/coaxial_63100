@@ -352,7 +352,7 @@ def _discs(pose, rotors, m, cam, centre):
     return swept_rings(pose, specs, m, cam, centre)
 
 
-def _arrows(pose, thrusts, m, cam, centre):
+def arrows(pose, thrusts, m, cam, centre):
     """[(dots, ink, over)]: each rotor's thrust, `thrusts` N, an arrow up its axis from its
     hub, over whatever covers it."""
     from coaxial.model.blocks import numpy as np
@@ -385,7 +385,7 @@ def render(pose, rotors, width, height, yaw=30.0, pitch=18.0, reach=REACH, centr
     """Render quadcopter at `pose` on `rotors` in `width` x `height` cells (`render_craft`)."""
     return render_craft(pose, rotors, width, height, yaw, pitch, reach, SIGHT, REACH, centre,
                         colour, lit, world, gate, thrusts, line_, inset, see, lens,
-                        _posed, _discs, _arrows, field, wind=wind, clock=clock)
+                        _posed, _discs, arrows, field, wind=wind, clock=clock)
 
 
 def warm(lit=None):

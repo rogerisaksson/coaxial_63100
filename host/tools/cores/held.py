@@ -43,7 +43,7 @@ BLAS_C = os.path.join(REPO, 'wbc', 'src', 'wbc_blas.c')
 LIBM_C, FAR, FAR_ONLY = os.path.join(REPO, 'wbc', 'src', 'wbc_libm.c'), ('wbc_sin(', 'wbc_cos(', 'wbc_tan('), '-DWBC_LIBM_FAR_ONLY'
 _count = itertools.count()
 #: The builds of this process by their source's digest, WIDTH threads building them in turn.
-_BUILDING = {}
+BUILDING = {}
 _LOCK = threading.Lock()
 _QUEUE: list = []
 #: The threads building now; at most WIDTH: one beside the robot's loop, a warm's as many as it is given (`widened`).
@@ -73,7 +73,7 @@ def _include_bytes():
     return build.headers(INCLUDES)
 
 
-def _cached_path(source, name, matmul):
+def cached_path(source, name, matmul):
     """Existing built library path for `(source, name, matmul)` if already on disk, else `None`."""
     folder = os.path.join(build.OUT, 'gen')
     key = hashlib.sha1(source.encode()).hexdigest()[:12]
@@ -173,11 +173,11 @@ def building(source, name, matmul, solves=False):
     or 'why'}: cached libraries on disk load across `_LOADERS`, while new sources compile on `WIDTH` threads."""
     key = hashlib.sha1(source.encode()).hexdigest()
     with _LOCK:
-        job = _BUILDING.get(key)
+        job = BUILDING.get(key)
         if job is not None:
             return job
-        job = _BUILDING[key] = {'done': threading.Event(), 'cached': False}
-        ready = _cached_path(source, name, matmul)
+        job = BUILDING[key] = {'done': threading.Event(), 'cached': False}
+        ready = cached_path(source, name, matmul)
         if ready is None:
             _QUEUE.append((job, source, name, matmul, solves))
             _started()
@@ -210,7 +210,7 @@ def building(source, name, matmul, solves=False):
 def settled_cached(wait_s=2.0):
     """Wait for already-built cached libraries queued so far without blocking on fresh GCC builds."""
     with _LOCK:
-        jobs = [job for job in _BUILDING.values() if job.get('cached') and not job['done'].is_set()]
+        jobs = [job for job in BUILDING.values() if job.get('cached') and not job['done'].is_set()]
     deadline = time.monotonic() + wait_s
     for job in jobs:
         if not job['done'].wait(max(0.0, deadline - time.monotonic())):
@@ -220,7 +220,7 @@ def settled_cached(wait_s=2.0):
 
 def settled(wait_s=None):
     """Every build queued in this process so far waited for, `wait_s` s each at most: whether all are done."""
-    return all(job['done'].wait(wait_s) for job in list(_BUILDING.values()))
+    return all(job['done'].wait(wait_s) for job in list(BUILDING.values()))
 
 
 def widened(width):
@@ -252,7 +252,7 @@ def _started():
 def unbuilt():
     """This process's builds asked and not yet done: each's {'done': ...} to wait on."""
     with _LOCK:
-        return [job for job in _BUILDING.values() if not job['done'].is_set()]
+        return [job for job in BUILDING.values() if not job['done'].is_set()]
 
 
 def _builds():

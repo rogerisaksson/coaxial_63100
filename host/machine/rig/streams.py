@@ -63,7 +63,7 @@ def _wear(s, c):
     return id(s['wear_told']), c['t1']
 
 
-def _pushed(s, c):
+def pushed(s, c):
     return None
 
 
@@ -72,14 +72,14 @@ def _pass(s):
     return worker.DT
 
 
-def _law(s):
+def law(s):
     return _pass(s) * int(s['g']['every'])
 
 
 def _refresh(s):
     """The robot's things' period: the first law pass `schema.REFRESH_S` after the last (`sprung.passed`)."""
     from machine.law import schema
-    return _law(s) * math.ceil(schema.REFRESH_S / _law(s))
+    return law(s) * math.ceil(schema.REFRESH_S / law(s))
 
 
 def _fields(name, size, end=None, base=0, prefix=''):
@@ -232,20 +232,20 @@ def _world_take(s, lay, row):
 
 
 STREAMS = (
-    Stream('heard', 'machine.process.worker:apply', _pushed, None, None, None),
+    Stream('heard', 'machine.process.worker:apply', pushed, None, None, None),
     Stream('felt', 'machine.senses.edge:felt', _at('felt'), _edge('felt'), _sensed, _pass),
-    Stream('read', 'machine.senses.edge:contacted', _at('law'), _edge('contacted'), _sensed, _law),
+    Stream('read', 'machine.senses.edge:contacted', _at('law'), _edge('contacted'), _sensed, law),
     Stream('things', 'machine.eyes.registry:boxes', _things, None, lambda s, lay, row: list(s['g']['things']), _refresh),
-    Stream('grip', 'machine.senses.grip:felt', _at('law'), _grip, _grip_take, _law),
-    Stream('modal', 'machine.law.modal:sensed', _at('law'), _modal, _modal_take, _law),
-    Stream('frame', 'machine.law.se2:twisted', _at('law'), _frame, _frame_take, _law),
-    Stream('latent', 'machine.law.latent:step', _at('law'), _latent, _latent_take, _law),
-    Stream('impedance', 'machine.law.impedance:ask', _at('law'), _impedance, _impedance_take, _law),
-    Stream('wrench', 'machine.stack.wrench:step', _at('law'), None, _wrench_take, _law),
-    Stream('surety', 'machine.law.motion:surety', _at('law'), None, _surety_take, _law),
+    Stream('grip', 'machine.senses.grip:felt', _at('law'), _grip, _grip_take, law),
+    Stream('modal', 'machine.law.modal:sensed', _at('law'), _modal, _modal_take, law),
+    Stream('frame', 'machine.law.se2:twisted', _at('law'), _frame, _frame_take, law),
+    Stream('latent', 'machine.law.latent:step', _at('law'), _latent, _latent_take, law),
+    Stream('impedance', 'machine.law.impedance:ask', _at('law'), _impedance, _impedance_take, law),
+    Stream('wrench', 'machine.stack.wrench:step', _at('law'), None, _wrench_take, law),
+    Stream('surety', 'machine.law.motion:surety', _at('law'), None, _surety_take, law),
     Stream('drives', 'machine.law.motion:drives', _at('passed'), _drives, _drives_take, _pass),
     Stream('world', 'machine.world.physics:World.advance', _at('moved', end=True), _world, _world_take, _pass),
     Stream('wear', 'machine.identify.wear:told', _wear, None, lambda s, lay, row: s['wear_told'], None),
-    Stream('events', 'machine.process.watch:Watch.step', _pushed, None, None, None),
+    Stream('events', 'machine.process.watch:Watch.step', pushed, None, None, None),
 )
 NAMES = tuple(r.name for r in STREAMS)

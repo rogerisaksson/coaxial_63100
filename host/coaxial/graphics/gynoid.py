@@ -400,7 +400,7 @@ def _wired(who, frames, root, m, fine, centre):
     return gynoid_layers.wired(who, frames, root, m, fine, centre, _np())
 
 
-def _looked(width, height, yaw, pitch, zoom, pan):
+def looked(width, height, yaw, pitch, zoom, pan):
     """The view's attitude, its camera at dot resolution and the point it looks at."""
     np, m = _np(), view(yaw, pitch)
     fine = engine.fine(engine.camera(width, height, REACH, distance=DISTANCE, zoom=zoom))
@@ -412,7 +412,7 @@ def cells(points, width, height, yaw=30.0, pitch=8.0, zoom=1.0, travel=(0.0, 0.0
     if not len(points):
         return []
     sx, sy, w = project(_np().asarray(points, float) - (travel[0], 0.0, travel[1]),
-                        *_looked(width, height, yaw, pitch, zoom, pan))
+                        *looked(width, height, yaw, pitch, zoom, pan))
     return [(int(y // DOTS_Y), int(x // DOTS_X)) if k > 0.0 else None
             for x, y, k in zip(sx.tolist(), sy.tolist(), w.tolist())]
 
@@ -423,7 +423,7 @@ def render(angles, width, height, yaw=30.0, pitch=8.0, zoom=1.0, colour=True, tr
            like=None, hosed=None, own_head=False, built=False, clock=None):
     """Render the robot at `angles` into `width` x `height` braille lines."""
     who = body(dressed, see, like if not see else None, not dressed and not see, own_head=own_head, built=built)
-    m, fine, centre = v = _looked(width, height, yaw, pitch, zoom, pan)
+    m, fine, centre = v = looked(width, height, yaw, pitch, zoom, pan)
     mats = _heated(who, heat)
     frames, wired, laid = who._frames(angles, root), [], None
     if see == 'actuators':
@@ -456,5 +456,5 @@ def render(angles, width, height, yaw=30.0, pitch=8.0, zoom=1.0, colour=True, tr
                    + hoses.layers(who, frames, hosed, travel, *v, depth)
                    + marks.layers(who, laid or (lambda: who.pose(angles, root=root, _frames=frames)), *v, depth)
                    + [(d, ink) for segs, ink in (horizon or ())
-                      for d in (_arrows._rasterize(segs, *v, travel),) if d is not None])
+                      for d in (_arrows.rasterize(segs, *v, travel),) if d is not None])
 

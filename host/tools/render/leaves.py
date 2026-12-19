@@ -67,7 +67,7 @@ def sizes():
     width and thickness, their bow and their length, m - and its print's modulus and allowable stress, Pa."""
     from machine.body import mechatronics, structural
     leaf = mechatronics.robot()['leaf']
-    solid = structural._SOLIDS[leaf['material']]
+    solid = structural.SOLIDS[leaf['material']]
     return {'n': int(leaf['leaves']), 'w': float(leaf['width_m']), 't': float(leaf['thick_m']),
             'a': float(leaf['arch_m']), 'l': float(leaf['length_m']), 'e': 1e9 * float(solid[0]),
             'allow': 1e6 * float(solid[2])}
@@ -125,18 +125,18 @@ def held():
 def _lean():
     """How far a rod's line comes in toward the leg's middle a metre down it, at rest."""
     from machine.body import skeleton
-    _seg, _hub, pin, _bend, ball = skeleton._rod('left_', 'ankle')
+    _seg, _hub, pin, _bend, ball = skeleton.rod('left_', 'ankle')
     return (abs(pin[0]) - abs(ball[0])) / math.dist(pin, ball)
 
 
 def ends(kind, pitch=0.0, roll=0.0):
     """(pin, bend, ball, turn) of a rod, m in the knee's frame and rad, the ankle at `pitch` and `roll`, deg: its
     ball as the foot carries it (`linkage.ball`), its lever's pin where the lever, turned `turn` from its rest, keeps
-    the length the rod is drawn with at rest (`skeleton._rod`), its bend where its ends then put it."""
+    the length the rod is drawn with at rest (`skeleton.rod`), its bend where its ends then put it."""
     from machine.body import linkage, skeleton
-    seg, hub, pin, _bend, ball = skeleton._rod('left_', kind)
+    seg, hub, pin, _bend, ball = skeleton.rod('left_', kind)
     r, t0 = linkage.RODS[kind][0][2:4]
-    t = linkage._root(kind, math.dist(pin, ball), math.radians(pitch), math.radians(roll), linkage._laid(kind)[1])
+    t = linkage.root(kind, math.dist(pin, ball), math.radians(pitch), math.radians(roll), linkage.laid(kind)[1])
     at = (pin[0], hub[1] - r * math.cos(t), hub[2] + r * math.sin(t))
     to = tuple(o + v for o, v in zip(seg[3], linkage.ball(kind, math.radians(pitch), math.radians(roll))))
     return at, linkage.bent(kind, at, to, (1.0, 0.0, 0.0), 1.0), to, math.remainder(t - t0, math.tau)
@@ -154,7 +154,7 @@ def frame(kind, pitch=0.0, roll=0.0):
     return at, np.array([out * np.cross(along, side), along, side]), span
 
 
-def _bump(u):
+def bump(u):
     """A leaf's bow a share `u` of the way up it, its most 1: flat into both its roots."""
     return math.sin(math.pi * u) ** 2
 
@@ -174,7 +174,7 @@ def laid(kind, pitch=0.0, roll=0.0, lug=None, bow=None):
 
     def slab(outline, h0, h1, colour=em.FRAME):
         """A profile [(up the rod, out)] from `h0` to `h1` back from the rod's line."""
-        return [(tri @ axes + at, c) for tri, c in foot._slab(outline, h0, h1, colour)]
+        return [(tri @ axes + at, c) for tri, c in foot.slab(outline, h0, h1, colour)]
     half, pitch_m = n // 2, t + AIR_M
     wide = ROOT_M + (half - 1) * pitch_m + 0.5 * t + 0.002           # a block's half width
     base, top = LOW_M + BLOCK_M, LOW_M + BLOCK_M + long
@@ -184,14 +184,14 @@ def laid(kind, pitch=0.0, roll=0.0, lug=None, bow=None):
     us = np.linspace(0.0, 1.0, 33)
     for way in (1.0, -1.0):
         for j in range(half):
-            mid = [way * (ROOT_M + j * pitch_m + a0 * _bump(u)) for u in us]
+            mid = [way * (ROOT_M + j * pitch_m + a0 * bump(u)) for u in us]
             fat = [0.5 * t + ROUND_M - math.sqrt(ROUND_M ** 2 - (ROUND_M - d) ** 2)
                    for d in (min(u * long, (1.0 - u) * long, ROUND_M) for u in us)]    # round into both roots
             leaf += slab([(base + u * long, m + f) for u, m, f in zip(us, mid, fat)]
                          + [(base + u * long, m - f) for u, m, f in zip(us, mid, fat)][::-1], face, deep)
     pull, push = stops()['pull'][0], stops()['push'][1]
     ups = np.linspace(0.0, 1.0 - push / long, 25)
-    flank = [ROOT_M + pull * _bump(u) - 0.5 * t - PAD_M for u in ups]
+    flank = [ROOT_M + pull * bump(u) - 0.5 * t - PAD_M for u in ups]
     leaf += slab([(base + u * long, f) for u, f in zip(ups, flank)]
                  + [(base + u * long, -f) for u, f in zip(ups, flank)][::-1], face, deep)
     end = base + ups[-1] * long
@@ -200,7 +200,7 @@ def laid(kind, pitch=0.0, roll=0.0, lug=None, bow=None):
     # The lower end, a print of its own laid on its side: an eye square to the shaft and a stem as wide, up the
     # rod's line into the lower block.
     low = slab([(0.6 * EYE_M, -EYE_X), (0.6 * EYE_M, EYE_X), (LOW_M, EYE_X), (LOW_M, -EYE_X)], -STEM_H, STEM_H)
-    low += km._rod(tuple(at - EYE_X * axes[2]), tuple(at + EYE_X * axes[2]), EYE_M, em.FRAME)
+    low += km.rod(tuple(at - EYE_X * axes[2]), tuple(at + EYE_X * axes[2]), EYE_M, em.FRAME)
     low += sphere(ball, BALL_M, STEEL)
     # The head, a print of its own: the neck beside the drive, set back, in over the cartridge; the fork on it.
     inner, outer = lug or (pin[0] - out * (GAP_X - PLAY_M), pin[0] + out * (GAP_X - PLAY_M))
@@ -222,10 +222,10 @@ def laid(kind, pitch=0.0, roll=0.0, lug=None, bow=None):
     for face_x, way in ((inner, -out), (outer, out)):
         x0, x1 = sorted((face_x + way * PLAY_M, face_x + way * (PLAY_M + CHEEK_M)))
         up += em._rounded(cheek, x0, x1, em.FRAME, axis=0, r=0.001, steps=1)
-        up += km._rod((x0, pin[1], pin[2]), (x1, pin[1], pin[2]), BUSH_R, STEEL)
-    up += km._rod((inner - out * (PLAY_M + CHEEK_M), pin[1], pin[2]), (pin[0] + out * (reach + 0.0015), pin[1], pin[2]),
+        up += km.rod((x0, pin[1], pin[2]), (x1, pin[1], pin[2]), BUSH_R, STEEL)
+    up += km.rod((inner - out * (PLAY_M + CHEEK_M), pin[1], pin[2]), (pin[0] + out * (reach + 0.0015), pin[1], pin[2]),
                   SHAFT_M, STEEL)
-    up += km._rod((pin[0] + out * reach, pin[1], pin[2]), (pin[0] + out * (reach + 0.0015), pin[1], pin[2]),
+    up += km.rod((pin[0] + out * reach, pin[1], pin[2]), (pin[0] + out * (reach + 0.0015), pin[1], pin[2]),
                   1.6 * SHAFT_M, STEEL)
     return leaf, low, up
 

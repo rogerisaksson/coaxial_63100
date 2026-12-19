@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-"""The robot's body on the floor (`machine.world.groundwork`; the kernel's floor_groundwork_core.lisp,
-ground_rolling_and_transitions.lisp, floor_lifecycle_patches.lisp): the texts read whole, the roll's ring and girdles,
+"""The robot's body on the floor (`machine.world.groundwork`). The kernel's floor_groundwork_core.lisp,
+ground_rolling_and_transitions.lisp and floor_lifecycle_patches.lisp: the texts read whole, the roll's ring and girdles,
 its roll on a hard floor and out of a mattress's trough, the six ground postures laid on its figure."""
 import math
 import os
@@ -50,7 +50,7 @@ def _pitched(deg):
     return phi, gap, groundwork.rest(points, radii, centre, up), margin, touching, np.array([part(s) for s in of])
 
 
-def _bearing(deg, parts):
+def bearing(deg, parts):
     """The robot's figure posed `deg` at its rest, pitched about the robot's x axis, where `parts` bear best: (pitch
     rad, the worst of them and its float m, the robot's centre's margin m, what touches, every rest's margin)."""
     import numpy as np
@@ -162,7 +162,7 @@ def _rolled(deg, side):
     return groundwork.rest(points, radii, centre, up), groundwork.clear(points, radii, up), of, theta
 
 
-def _roll_postures():
+def roll_postures():
     """The robot's supine origin; the roll's right arm overhead (its slot); the slot and the left limbs across
     (its cantilever, the robot's shoulder's only axis its flexion)."""
     from machine.texts import kernel
@@ -189,7 +189,7 @@ def test_the_robots_roll_on_a_hard_floor(report):
     from machine.body import figure
     from machine.world import groundwork
     rng = np.random.default_rng(0)
-    deg = _roll_postures()[1]
+    deg = roll_postures()[1]
     points, radii, _of, centre = skin(deg)
     worst = 0.0
     for q in rng.normal(size=(16, 4)):
@@ -201,7 +201,7 @@ def test_the_robots_roll_on_a_hard_floor(report):
     weight = figure.mass() * 9.81
     side = TURN // 4
     climbs, held = [], []
-    for name, posed in zip(('the robot\'s arms at its sides', 'the slot', 'the slot and the cantilever'), _roll_postures()):
+    for name, posed in zip(('the robot\'s arms at its sides', 'the slot', 'the slot and the cantilever'), roll_postures()):
         h, gap, of, theta = _rolled(posed, -1.0)
         top = int(np.argmax(h[:side + 1]))
         torque = weight * np.gradient(h, theta)[:top + 1].max(initial=0.0)
@@ -241,7 +241,7 @@ def test_out_of_a_mattress_trough(report):
                  and np.array_equal(soft, (k < below).astype(float)))
     weight = figure.mass() * 9.81
     sink = groundwork.sinkage(weight, np.array([below, above]))
-    sides, _slotted, across = _roll_postures()
+    sides, _slotted, across = roll_postures()
     trough = groundwork.escape(weight, _rolled(sides, -1.0)[0][0], sink[0], 0.0)
     report.check('the robot\'s %.1f N sinks %.2f mm at %.0f N/mm, %.2f at %.0f; the trough holds it with %.2f N m' % (
         weight, 1e3 * sink[0], below / 1e3, 1e3 * sink[1], above / 1e3, trough),
@@ -287,7 +287,7 @@ def test_the_postures_on_the_robots_figure(report):
     rests, by_name = [], {}
     for name, p in atlas.items():
         coupled = p['coupled-manifold'] if isinstance(p['coupled-manifold'], tuple) else (p['coupled-manifold'],)
-        by_name[name] = _bearing(laid(p['origin-q0']), _parts(coupled))
+        by_name[name] = bearing(laid(p['origin-q0']), _parts(coupled))
         phi, part, worst, margin, touching, every = by_name[name]
         rests += every
         report.check('%s: best at %+.0f deg on %s, its %s %.0f mm up, the robot\'s centre %.0f mm inside' % (
@@ -302,7 +302,7 @@ def test_the_postures_on_the_robots_figure(report):
     steps = []
     for a in [0.05 * n for n in range(21)]:
         origin = dict(kneel['origin-q0'], **{j: kneel['origin-q0'][j] + a * v for j, v in column.items()})
-        phi, _shank, worst, margin, _touching, _every = _bearing(laid(origin), ['shank'])
+        phi, _shank, worst, margin, _touching, _every = bearing(laid(origin), ['shank'])
         steps.append((a, origin['tibiofemoral'], phi, worst, margin))
     found = next((s for s in steps if s[3] < TOUCH), None)
     past, on = _placed(laid(kneel['origin-q0']), 'shank')

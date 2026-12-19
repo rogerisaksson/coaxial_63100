@@ -29,7 +29,7 @@ def _room():
     return body, world
 
 
-def _stood(world, heading=0.0):
+def stood(world, heading=0.0):
     """The robot's posed standing in the room's middle, headed `heading` rad: nothing walks it."""
     from machine.body import figure
     world.reset(figure.stand(), where=(0.0, figure.standing(), 0.0),
@@ -46,11 +46,11 @@ def _looked_round(world, eyes, keep):
     """The robot's heading posed once about, a look each of LOOKS from its head's pose, matched by its
     stereo."""
     for k in range(LOOKS):
-        _stood(world, math.tau * k / LOOKS)
+        stood(world, math.tau * k / LOOKS)
         keep.took(*eyes.stereo(world, _head(world)))
 
 
-def _nearest(things, affords, at):
+def nearest(things, affords, at):
     """(its distance from `at`, the thing) of the thing affording `affords` (seat, bed, chair) nearest `at`."""
     from machine.way import affordance
     by = {'seat': affordance.sits, 'bed': affordance.lies,
@@ -59,7 +59,7 @@ def _nearest(things, affords, at):
     return min(near, default=None, key=lambda n: n[0])
 
 
-def _told_as(things, at):
+def told_as(things, at):
     """What the robot's map told where a thing stands, nearest first - its distance, height, half sizes, a seat,
     backed -: a chair not told a chair on CI's runner (Mesa's renderer) said no more than that, never seen
     here."""
@@ -133,7 +133,7 @@ def test_the_robots_map_is_the_room(report):
         bed.pos[:], bed.quat[:] = (moved[0], room.BED[1], moved[1]), (math.cos(yaw / 2.0), 0.0, math.sin(yaw / 2.0), 0.0)
         keep.forget()
         _looked_round(world, eyes, keep)
-        found = _nearest(sight.told(keep), 'bed', moved)
+        found = nearest(sight.told(keep), 'bed', moved)
         turn = None if found is None else abs(math.remainder(axis(found[1][2], found[1][3]) - axis((room.BED[0], 0.0, room.BED[2]), _turned(yaw)), math.pi))
         report.check('the bed moved and turned 0.5 rad is told within 0.3 m of its new place, its size and its turn',
                      found is not None and found[0] < 0.3 and turn is not None and turn < 0.15
@@ -177,7 +177,7 @@ def test_the_robots_kinds_from_their_boxes(report):
                 want.append((name, affords, to, np.array([size * seat[2][0], seat[2][1], size * seat[2][2]]),
                              None if faces is None else faces + yaw))
             for name, affords, to, half, faces in want:
-                found = _nearest(laid, affords, to)
+                found = nearest(laid, affords, to)
                 if found is None:
                     continue
                 box = found[1]
@@ -268,7 +268,7 @@ def test_the_robots_map_from_painted_furniture(report):
                 at = (world.model.body('bed').pos[0], world.model.body('bed').pos[2]) if name == 'bed' else at
                 laid = min((b for b in props if b[0] in ('wood', 'bed')), key=lambda b: math.dist((b[1][0], b[1][2]), at)
                            + 10.0 * (b[0] != ('bed' if name == 'bed' else 'wood')))
-                found = _nearest(things, affords, (laid[1][0], laid[1][2]))
+                found = nearest(things, affords, (laid[1][0], laid[1][2]))
                 whole = lambda b, among: [b] + ([affordance.back_of(b, among)] if affords == 'chair' else [])
                 told = None if found is None else _hull(whole(found[1], things))
                 truth = _hull(whole(laid, props))
@@ -378,12 +378,12 @@ def test_the_robots_things_fill_its_registry(report):
     try:
         slots = registry.laid()
         for k in range(LOOKS):
-            _stood(world, math.tau * k / LOOKS)
+            stood(world, math.tau * k / LOOKS)
             registry.seen(slots, world.props(), _head(world), k * sight.LOOK_S)
         boxes = registry.boxes(slots)
         kinds = sorted({b[0] for b in boxes})
         for name, affords, at in (('chair', 'chair', room.CHAIR_AT), ('table', 'seat', room.TABLE_AT), ('bed', 'bed', room.BED_AT)):
-            found = _nearest(boxes, affords, at)
+            found = nearest(boxes, affords, at)
             report.check('the %s holds a slot the robot\'s buses take within 0.3 m of where it stands, a %s' % (name, affords),
                          found is not None and found[0] < 0.3,
                          '%s of %d slots, %s' % ('%.2f' % found[0] if found else 'none', len(boxes), kinds))

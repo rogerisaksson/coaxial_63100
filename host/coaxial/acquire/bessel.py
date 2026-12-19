@@ -143,7 +143,7 @@ def boxcar_gain(f, length, fs):
     return abs(math.sin(length * x) / (length * math.sin(x)))
 
 
-def _fold(f, rate):
+def fold(f, rate):
     """Where `f` lands after sampling at `rate`, in [0, rate/2]."""
     folded = math.fmod(abs(f), rate)
     return rate - folded if folded > rate / 2.0 else folded
@@ -153,7 +153,7 @@ def chain_gain(chain, f):
     """|H| from the converter's input to the record, at input frequency `f`."""
     fs, mid = chain['fs'], chain['mid_rate']
     gain = boxcar_gain(f, chain['boxcar'], fs)
-    return gain * abs(response(chain['sections'], _fold(f, mid), mid))
+    return gain * abs(response(chain['sections'], fold(f, mid), mid))
 
 
 def worst_alias_db(chain, harmonics=64, steps=41):

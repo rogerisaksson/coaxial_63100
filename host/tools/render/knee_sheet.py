@@ -52,24 +52,24 @@ def main(argv=None):
     args = parser.parse_args(argv)
     from tools.render import leg_clamped
     lead = leg_clamped.stated() if args.ahead is None else args.ahead
-    limit, why = knee_stop._stopped(round(1e3 * lead))
+    limit, why = knee_stop.stopped(round(1e3 * lead))
     lay = kc.laid()
     px, views = 700, []
     parts, cables, _s, turning = kc.bodies(ahead=lead)
-    centre, half = kc._framed(parts)
+    centre, half = kc.framed(parts)
     views.append(('together', m.draw(parts + cables, px=px, half=half, centre=centre)))
     views.append(('from behind', m.draw(parts + cables, yaw=-50.0, pitch=18.0, px=px, half=half, centre=centre)))
     near = [t for k in ('cage', 'pitch drive', 'roll drive', 'collar', 'collar screws', 'pitch band')
             for t in turning[k]]
-    centre, half = kc._framed(near, pad=1.2)
+    centre, half = kc.framed(near, pad=1.2)
     views.append(('the cage round the inverters, its phase slots', m.draw(near, yaw=15.0, pitch=10.0, px=px, half=half,
                                                                            centre=centre)))
     parts, cables, _s, _t = kc.bodies(flex=limit, ahead=lead)
-    centre, half = kc._framed(parts)
+    centre, half = kc.framed(parts)
     views.append(('bent to its stop %.0f deg (travel %.0f)' % (limit, drives.TRAVEL['knee'][1]),
                   m.draw(parts + cables, yaw=-70.0, pitch=18.0, px=px, half=half, centre=centre)))
     parts, _c, _s, _t = kc.bodies(True, ahead=lead)
-    centre, half = kc._framed(parts)
+    centre, half = kc.framed(parts)
     views.append(('apart: the pitch drive in through the cage, the roll drive in on its collar, screwed on',
                   m.draw(parts, yaw=60.0, pitch=22.0, px=px, half=half, centre=centre)))
     for piece, name in enumerate(('stator clamp as printed, front face on the bed',
@@ -77,7 +77,7 @@ def main(argv=None):
                                   'collar as printed, its flange down', "the board's guard as printed, its face down",
                                   "the guard's lid as printed, flat")):
         parts = printed(piece, lead)
-        centre, half = kc._framed(parts)
+        centre, half = kc.framed(parts)
         views.append((name, m.draw(parts, yaw=30.0, pitch=32.0, px=px, half=half, centre=centre)))
     sheet = Image.new('RGB', (px * 4, 3 * (px + 30) + 30), (18, 18, 18))
     pen = ImageDraw.Draw(sheet)
@@ -91,7 +91,7 @@ def main(argv=None):
         pen.text((x + 12, y + 10), name, fill=(200, 200, 200))
     sheet.save(args.out)
     print(args.out, 'ahead %.0f mm, stop %.1f deg, set by %s' % (1e3 * lead, limit, why))
-    print('looked at:', ', '.join('%d mm %.1f deg' % (k, v[0]) for k, v in sorted(knee_stop._STOPS.items())))
+    print('looked at:', ', '.join('%d mm %.1f deg' % (k, v[0]) for k, v in sorted(knee_stop.STOPS.items())))
     print('drives moved down %.1f mm, bone x %.1f mm, beds x %s mm' % (
         1e3 * lay['drop'], 1e3 * lay['bone'], ' / '.join('%.1f' % (1e3 * b) for b in lay['bed'])))
     print('band walls mm:', ', '.join('%s %.1f' % (k, 1e3 * v) for k, v in lay['walls'].items()))

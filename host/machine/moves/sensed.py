@@ -55,7 +55,7 @@ REACHED, FEET, PULLED, LYING, STILLED, MIDDLE, OVER = range(7)
 READS = ((), ('plant',), ('pull-in', 'still'), ('lain',), ('still',), (), ())
 HELD, RATE, LEAST = anatomy.HELD, anatomy.RATE, anatomy.LEAST
 #: How the lisp says a phase ends.
-_ENDED = {':reached': REACHED, ':feet': FEET, ':pulled': PULLED, ':lying': LYING, ':stilled': STILLED,
+ENDED = {':reached': REACHED, ':feet': FEET, ':pulled': PULLED, ':lying': LYING, ':stilled': STILLED,
           ':middle': MIDDLE, ':over': OVER}
 #: A move's numbers as its lisp names them: the robot's feet's share planted; its pelvis pulled in (m); still
 #: under its speed (m/s); lying past its pitch (deg); a stroke again while this short of the middle
@@ -70,7 +70,7 @@ Tables = collections.namedtuple('Tables', 'names over next again counts goal rat
 PHASE, COUNT, WAY, WAS = 0, 1, 2, 3
 
 
-def _goals_of(p):
+def goals_of(p):
     """A phase's {part: (deg, deg/s[, how])}: its shared goals (`:with`) then its own, the lisp's hyphens underscores."""
     goals = {part: goal for shared in p.get('with', ()) for part, goal in shared.items()} | p.get('goals', {})
     return {part.replace('-', '_'): tuple(LEAST if v == ':least' else v for v in goal) for part, goal in goals.items()}
@@ -81,8 +81,8 @@ def tables(name):
     """Move `name`'s Tables as the suite's lisp says them (`defmove`, moves.lisp): a phase's next while a stroke is due
     its next where it says none; refused where an end of it reads a number it does not say."""
     told = anatomy.move(name)
-    phases = [(p['name'].lstrip(':'), _ENDED[p['ends']], p['next'].lstrip(':'), p.get('again', p['next']).lstrip(':'),
-               float(bool(p.get('counts', False))), _goals_of(p)) for p in told['phases']]
+    phases = [(p['name'].lstrip(':'), ENDED[p['ends']], p['next'].lstrip(':'), p.get('again', p['next']).lstrip(':'),
+               float(bool(p.get('counts', False))), goals_of(p)) for p in told['phases']]
     names, ends, nexts, agains, counts, goals = zip(*phases)
     said = told.get('constants', {})
     stroked = agains != nexts or any(counts)

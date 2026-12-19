@@ -38,7 +38,7 @@ class Classes(ctypes.Structure):
 
 
 @functools.lru_cache(maxsize=None)
-def _typed():
+def typed():
     """The library, its classes' entries typed, wbc_classes_t's size the C's."""
     lib = wbc.library()
     lib.wbh_classes_size.restype = ctypes.c_int
@@ -58,7 +58,7 @@ def _typed():
 def laid(**fields):
     """`of` on the C laid with wbc_classes_t's `fields` (DOUBLES, INTS): told(centre, half, R, clear, code, flags) ->
     (cls, of, whole), int32 each, as `machine.eyes.classes.of` reads them; its scratch grown to the largest look."""
-    lib, s = _typed(), Classes(**fields)
+    lib, s = typed(), Classes(**fields)
     fn, at, tls = lib.wbh_classes_of, ctypes.byref(s), threading.local()
 
     def told(centre, half, R, clear, code, flags):

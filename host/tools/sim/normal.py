@@ -109,7 +109,7 @@ LOOP_S, LOOP_LEG = 4.0, 0.06
 SIDES, LIMB = ('Left', 'Right'), ('UpLeg', 'Leg', 'Foot', 'ToeBase', 'Arm', 'ForeArm', 'Hand')
 
 
-def _mean(a, n):
+def mean(a, n):
     """`a`'s running mean over n samples, the ends held."""
     pad = np.pad(a, [(n // 2, n - 1 - n // 2)] + [(0, 0)] * (a.ndim - 1), mode='edge')
     if a.ndim == 1:
@@ -124,7 +124,7 @@ def _angle(a, b):
     return np.degrees(np.arccos(np.clip(dot, -1.0, 1.0)))
 
 
-def _peaks(x, w):
+def peaks(x, w):
     """The samples `x` is its greatest within `w` either side, the ends left out."""
     return [i for i in range(w, len(x) - w) if x[i] == x[i - w:i + w + 1].max() and x[i] > x[i - 1]]
 
@@ -152,7 +152,7 @@ def signals(times, joints):
     hips, mid = j['LeftUpLeg'] - j['RightUpLeg'], (j['LeftUpLeg'] + j['RightUpLeg']) / 2.0
     flat = hips * [1.0, 0.0, 1.0]
     flat /= np.maximum(1e-9, np.linalg.norm(flat, axis=1))[:, None]
-    side = _mean(flat, 2 * max(1, int(0.6 * rate)) + 1)      # to the robot's left, its path's
+    side = mean(flat, 2 * max(1, int(0.6 * rate)) + 1)      # to the robot's left, its path's
     side /= np.maximum(1e-9, np.linalg.norm(side, axis=1))[:, None]
     ahead = np.cross(side, up)
     if ((j['LeftToeBase'] - j['LeftFoot']) * ahead).sum() < 0.0:
@@ -199,9 +199,9 @@ def measured(times, joints):
     if not period:
         return {'leg': leg, 'strides': 0, 'loop': looped}
     w, soft = max(2, int(0.3 * period)), 2 * int(rate / 40.0) + 1
-    lands = {s: _peaks(_mean(sig['ankle' + s], soft), w) for s in SIDES}
-    lifts = {s: _peaks(-_mean(sig['toe' + s], soft), w) for s in SIDES}
-    path = _mean(sig['mid'], period | 1)
+    lands = {s: peaks(mean(sig['ankle' + s], soft), w) for s in SIDES}
+    lifts = {s: peaks(-mean(sig['toe' + s], soft), w) for s in SIDES}
+    path = mean(sig['mid'], period | 1)
     sway = ((sig['mid'] - path) * sig['side']).sum(1)
     flat = {}
     for s in SIDES:                               # the foot flat: its pitch midway through stance

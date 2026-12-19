@@ -17,10 +17,10 @@ def warm(state):
     """The page's model looked up and loaded off the page's thread (`gynoid.warm`), its name in
     `state['model']`; none here, nothing."""
     state['_chat_closed'] = False
-    threading.Thread(target=_warmed, args=(state,), daemon=True).start()
+    threading.Thread(target=warmed, args=(state,), daemon=True).start()
 
 
-def _warmed(state):
+def warmed(state):
     from coaxial_ollama import gynoid
     from coaxial_ollama.client import OllamaError
     if state.get('_chat_closed'):
@@ -83,14 +83,14 @@ def submit_prompt(state, text=None):
     name = state['model'] = state.get('model') or gynoid.model()
     if name:
         state['chat_rows'] = (rows + [('label', '  thinking (%s) ...' % name)])[-24:]
-        state['asking'] = threading.Thread(target=_asked, args=(state, q, name, gen), daemon=True)
+        state['asking'] = threading.Thread(target=asked, args=(state, q, name, gen), daemon=True)
         state['asking'].start()
         return None
     state['chat_rows'] = rows[-24:]
-    return _dispatch(state, tour.compile_prompt(q, state.get('now')))
+    return dispatch(state, tour.compile_prompt(q, state.get('now')))
 
 
-def _asked(state, q, name, gen=None):
+def asked(state, q, name, gen=None):
     """The model's plan of `q` into `state['plan_ready']`; the model failing, the keyword rules'."""
     from coaxial_ollama import gynoid
     from coaxial_ollama.client import OllamaError
@@ -109,10 +109,10 @@ def _asked(state, q, name, gen=None):
 def drain_plan(state):
     """A plan the model has landed, dispatched on the page's thread; None with none."""
     plan = state.pop('plan_ready', None)
-    return None if plan is None else _dispatch(state, plan)
+    return None if plan is None else dispatch(state, plan)
 
 
-def _dispatch(state, plan):
+def dispatch(state, plan):
     """A plan into the robot's body and the chat: the tour begun, else each command sent."""
     from terminal.views import gym
     rows: list = list(state.get('chat_rows') or ())

@@ -38,14 +38,14 @@ _STYLE_SGR: dict = {}
 WRITING = threading.Lock()
 _STOP = object()
 #: What `written` was asked to write while a frame was being written: written right after that frame.
-_LATER: list = []
+LATER: list = []
 
 
 def written(text):
     """`text` written to the terminal now, or right after the frame being written (`Writer`) where one is - never
     waited for, never inside a frame's bytes: a terminal that stops reading holds the writer alone."""
     if not WRITING.acquire(blocking=False):
-        _LATER.append(text)
+        LATER.append(text)
         return
     try:
         _later(text)
@@ -56,8 +56,8 @@ def written(text):
 def _later(text=''):
     """`text` and what waited for a frame written past any buffer, `WRITING` held."""
     out = sys.__stdout__ or sys.stdout
-    while _LATER:
-        out.write(_LATER.pop(0))
+    while LATER:
+        out.write(LATER.pop(0))
     if text:
         out.write(text)
     out.flush()
@@ -96,7 +96,7 @@ def sleep_until(deadline: float) -> None:
         time.sleep(0)
 
 
-def _style_table(color_system):
+def style_table(color_system):
     tbl = _STYLE_SGR.get(color_system)
     if tbl is None:
         tbl = _STYLE_SGR[color_system] = {}
@@ -105,7 +105,7 @@ def _style_table(color_system):
     return tbl
 
 
-def _sgr_of(style, color_system, tbl):
+def sgr_of(style, color_system, tbl):
     """`(open_seq, plain_fg)` for a Rich `Style`, cached by object identity."""
     sid = id(style)
     hit = tbl.get(sid)
@@ -126,7 +126,7 @@ def _sgr_of(style, color_system, tbl):
     return open_seq, plain_fg
 
 
-def _encode_row(console, row, color_system, tbl) -> str:
+def encode_row(console, row, color_system, tbl) -> str:
     """Render one row of Rich `Segment`s into minimal SGR ANSI (zero redundant resets between fg runs)."""
     parts = []
     append, tbl_get, id_ = parts.append, tbl.get, id
@@ -152,7 +152,7 @@ def _encode_row(console, row, color_system, tbl) -> str:
         if hit is not None and hit[0] is style:
             open_seq, plain_fg = hit[1], hit[2]
         else:
-            open_seq, plain_fg = _sgr_of(style, color_system, tbl)
+            open_seq, plain_fg = sgr_of(style, color_system, tbl)
         if not open_seq:
             if cur_style is not None:
                 append(SGR_RESET)
@@ -195,7 +195,7 @@ def _common_suffix(a: str, b: str, most: int) -> int:
     return lo
 
 
-def _span(row: int, was: str, now: str) -> str:
+def span(row: int, was: str, now: str) -> str:
     """Row `row` (from 0) as it changed from `was` to `now`, both one encoded row: a cursor to the first cell that
     differs and the row from there to the last, its ends left as the terminal shows them. The span starts at the
     escape that set the style there - each of the encoder's sets a whole style, a reset or an open - and ends before
@@ -216,15 +216,15 @@ def _span(row: int, was: str, now: str) -> str:
 
 def encode_rows(console, rows, prev_rows=None, diff: bool = False):
     """`(payload, row_strs)` for `rows`, `diff` against `prev_rows`: each changed row's changed span alone
-    (`_span`) - the robot's page re-sent 56-82 % of a changed row's characters as the row before had them."""
+    (`span`) - the robot's page re-sent 56-82 % of a changed row's characters as the row before had them."""
     color_system = console._color_system
     if color_system is None:
         row_strs = [''.join(seg.text for seg in row if not seg.control) for row in rows]
     else:
-        tbl = _style_table(color_system)
-        row_strs = [_encode_row(console, row, color_system, tbl) for row in rows]
+        tbl = style_table(color_system)
+        row_strs = [encode_row(console, row, color_system, tbl) for row in rows]
     if diff and prev_rows is not None and len(prev_rows) == len(row_strs):
-        return ''.join(_span(k, a, b) for k, (a, b) in enumerate(zip(prev_rows, row_strs)) if a != b), row_strs
+        return ''.join(span(k, a, b) for k, (a, b) in enumerate(zip(prev_rows, row_strs)) if a != b), row_strs
     return CURSOR_HOME + '\n'.join(row_strs), row_strs
 
 

@@ -243,16 +243,16 @@ def test_detail(report):
     from coaxial_mcp import docs as docsmod
     nl = chr(10)
     made_up = '## Long' + nl + nl + 'x' * (docsmod.CLIP + 500) + nl
-    was_read = docsmod._read
-    docsmod._read = lambda path: made_up
+    was_read = docsmod.read
+    docsmod.read = lambda path: made_up
     try:
         whole = docsmod.section('FINDINGS', 'Long', detail.FULL)
         short = docsmod.section('FINDINGS', 'Long', detail.TERSE)
-        docsmod._read = lambda path: ('## Short' + nl + nl
+        docsmod.read = lambda path: ('## Short' + nl + nl
                                       + 'under the limit.' + nl)
         intact = docsmod.section('FINDINGS', 'Short', detail.TERSE)
     finally:
-        docsmod._read = was_read
+        docsmod.read = was_read
     report.check('a section is clipped for the reader, not the document',
                  len(short) < len(whole),
                  '%d chars against %d' % (len(short), len(whole)))
@@ -292,9 +292,9 @@ def test_coerce(report):
 
     # And the whole path, not just the key: the resolver has to turn every
     # spelling into the same channel index against a real channel table.
-    from coaxial_mcp.names import _resolve
+    from coaxial_mcp.names import resolve
     session = SimulatedSession()
-    wanted = [_resolve(session, [spelling])
+    wanted = [resolve(session, [spelling])
               for spelling in ('dc_bus', 'DC bus', 'DCbus', 'dcbus')]
     report.check('every spelling of the DC link resolves to one channel',
                  len({tuple(w) for w in wanted}) == 1, str(wanted[0]))
@@ -309,20 +309,20 @@ def test_coerce(report):
 
     board = ThreePhase()
     report.check('A, B and C are U, V and W',
-                 _resolve(board, ['phase_a', 'phase_b', 'phase_c'])
-                 == _resolve(board, ['phaseu', 'phasev', 'phasew'])
+                 resolve(board, ['phase_a', 'phase_b', 'phase_c'])
+                 == resolve(board, ['phaseu', 'phasev', 'phasew'])
                  == [0, 1, 2])
     report.check('and so are the bare letters, in either convention',
-                 _resolve(board, ['A', 'B', 'C']) == _resolve(board, ['u', 'v', 'w'])
+                 resolve(board, ['A', 'B', 'C']) == resolve(board, ['u', 'v', 'w'])
                  == [0, 1, 2])
     report.check('the call that failed now resolves whole',
-                 _resolve(board, ['ntc', 'dc_bus', 'phase_a', 'phase_b', 'phase_c'])
+                 resolve(board, ['ntc', 'dc_bus', 'phase_a', 'phase_b', 'phase_c'])
                  == [4, 5, 0, 1, 2])
 
     # The alias must never invent a channel: a board without a Phase W has no
     # Phase C either, and saying otherwise would return somebody else's data.
     try:
-        _resolve(session, ['phase_c'])       # the fixture has U and V only
+        resolve(session, ['phase_c'])       # the fixture has U and V only
         report.check('an alias cannot point at a channel that is absent', False)
     except ValueError as exc:
         report.check('an alias cannot point at a channel that is absent',
@@ -331,12 +331,12 @@ def test_coerce(report):
     # A near miss that can only mean one channel reads it, rather than refusing
     # with the name it meant printed in the refusal.
     report.check('a name that can only mean one channel reads that one',
-                 _resolve(board, ['dcbusvoltage']) == _resolve(board, ['bus'])
-                 == _resolve(board, ['dcbus']))
+                 resolve(board, ['dcbusvoltage']) == resolve(board, ['bus'])
+                 == resolve(board, ['dcbus']))
     report.check('and a word for what it measures resolves too',
-                 _resolve(board, ['temp']) == _resolve(board, ['ntc']))
+                 resolve(board, ['temp']) == resolve(board, ['ntc']))
     try:
-        _resolve(board, ['phas'])
+        resolve(board, ['phas'])
         report.check('a name that could mean several names them', False)
     except ValueError as exc:
         report.check('a name that could mean several names them',
@@ -344,10 +344,10 @@ def test_coerce(report):
                      str(exc)[:70])
 
     report.check('a mixed list still resolves in order',
-                 _resolve(session, ['phase_u', 'NTC', 'dc-bus'])
-                 == _resolve(session, ['phaseu', 'ntc', 'dcbus']))
+                 resolve(session, ['phase_u', 'NTC', 'dc-bus'])
+                 == resolve(session, ['phaseu', 'ntc', 'dcbus']))
     try:
-        _resolve(session, ['not_a_channel'])
+        resolve(session, ['not_a_channel'])
         report.check('a name that is not a separator away is still refused', False)
     except ValueError as exc:
         report.check('a name that is not a separator away is still refused',

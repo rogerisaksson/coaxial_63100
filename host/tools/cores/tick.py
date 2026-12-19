@@ -26,7 +26,7 @@ class Tick(ctypes.Structure):
 
 
 @functools.lru_cache(maxsize=None)
-def _typed():
+def typed():
     """The pass typed, wbc_tick_t's size the C's."""
     lib = wbc.library()
     lib.wbh_tick_size.restype = ctypes.c_int
@@ -49,5 +49,5 @@ def laid(g, hop_k, wep_s, wep_fill):
     wbc.held('wbc_tick_t', wbc.library().wbh_pass_tick_laid, wbc.PASS_LAID['tick'], ctypes.addressof(t), st.size,
              out.size, a.size)
     t._kept = (p, kept, g['surety_field'], g['rng'], g['cmd']['limit'])
-    return ctypes.addressof(t), _typed(), t, np.ctypeslib.as_array(t.vec)
+    return ctypes.addressof(t), typed(), t, np.ctypeslib.as_array(t.vec)
 

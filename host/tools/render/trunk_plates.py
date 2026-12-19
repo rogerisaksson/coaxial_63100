@@ -96,7 +96,7 @@ def _box():
     from tools.render import trunk_laid as tl, trunk_room as tm
     hip = tl.joint()[1]
     reach = max(r1 for name, (_r0, r1, _b0, _b1, _y0, _y1) in told() if name in ('yaw guard', 'yaw still')) + REACH_M
-    return 0.0, float(hip[0] + reach), float(np.asarray(tm._box()[0])[2]), float(hip[2] + reach)
+    return 0.0, float(hip[0] + reach), float(np.asarray(tm.box()[0])[2]), float(hip[2] + reach)
 
 
 @functools.lru_cache(maxsize=None)

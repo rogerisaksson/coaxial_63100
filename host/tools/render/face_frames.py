@@ -55,7 +55,7 @@ def shifts(round_dir):
         with Image.open(pathlib.Path(round_dir) / f'ids_{view}.png') as im:
             ids = np.asarray(im.convert('RGB'), int)
         w = comp.shape[1] // 2
-        ref, ours = (np.asarray(fp._amber(c[..., 0], c[..., 1], c[..., 2]), bool) for c in (comp[:, :w], comp[:, w:]))
+        ref, ours = (np.asarray(fp.amber(c[..., 0], c[..., 1], c[..., 2]), bool) for c in (comp[:, :w], comp[:, w:]))
         near = np.arange(w)[None, :] < (fse.LEFT_FROM[view] if view in FAR_HIDDEN else w)
         for part in FRAMES:
             res: Any = nd.label(np.all(np.abs(ids - np.array(fd.PART_IDS[part])) < 6, axis=2) & near)

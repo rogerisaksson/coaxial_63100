@@ -126,7 +126,7 @@ def test_duck_arm_tuck_glide_relax_and_active_gaze(report):
     g['_errand'] = {'phase': 'walk', 'slot': 99, '_glanced': {7}}
     g['things'] = [('table', (px + 0.35, 0.55, pz + 1.2), (0.2, 0.35, 0.2), up_r, 7, 1.0, 0.06)]
     gaze.fix(g, (px, 0.5, pz + 3.0))
-    gl_sw = gaze._cruise_glance(g, gaze._laid(g))
+    gl_sw = gaze.cruise_glance(g, gaze.laid(g))
     g['_errand'] = None
     report.check('low beams open via ducking, slicing tucks arms, aligned final leg glides vy, way relaxes off grid, and gaze re-checks swell',
                  bool(np.isinf(c_beam_plain[ib_m, jb_m])) and not bool(np.isinf(c_beam_sq[ib_m, jb_m]))

@@ -31,7 +31,7 @@ _PROCS_GEN: list = [0]
 _PROCS_LOCK = threading.Lock()
 
 
-def _close_proc(proc):
+def close_proc(proc):
     """Terminate process tree if running, close stdout pipe, and reap `proc` within `PROC_REAP_S`."""
     if proc.poll() is None:
         from tools.dev import focus
@@ -81,7 +81,7 @@ def _warm_robot_meshes(step):
             aborted = False
             _PROCS.append(proc)
     if aborted:
-        _close_proc(proc)
+        close_proc(proc)
         return
     try:
         for raw in proc.stdout or ():
@@ -96,7 +96,7 @@ def _warm_robot_meshes(step):
         except subprocess.TimeoutExpired:
             pass
     finally:
-        _close_proc(proc)
+        close_proc(proc)
         with _PROCS_LOCK:
             if proc in _PROCS:
                 _PROCS.remove(proc)
@@ -108,7 +108,7 @@ def _stop_procs():
         _PROCS_GEN[0] += 1
         procs = list(_PROCS)
     for proc in procs:
-        _close_proc(proc)
+        close_proc(proc)
 
 
 def braille_bar(share: float, cells: int) -> Text:

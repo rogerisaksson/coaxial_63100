@@ -20,7 +20,7 @@ def _vote(held, now, grid, tone, width, height):
             out_t[px] = c0[px] if agreed else c1[px]
 
 
-def _steady(grid, tone, width, height, persist):
+def steady(grid, tone, width, height, persist):
     """THREE FRAMES VOTE, per cell: what shows is the PREVIOUS frame's glyph
     and tone, unless the frames before and after it agree on something
     else - then that.

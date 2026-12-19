@@ -126,7 +126,7 @@ def unit(h, way=1):
     return form.assemble(one).toarray()[np.ix_(local, local)]
 
 
-def _strains(basis, mesh, h, moved):
+def strains(basis, mesh, h, moved):
     """[(n, 3, 3)]: each voxel's strain at its middle under each of `moved`, as `knee_topo.stresses` reads it."""
     import numpy as np
     dofs = basis.nodal_dofs
@@ -158,7 +158,7 @@ def walls(strain, young, way=1):
     return most, lift
 
 
-def _solids(strain, young, ways: Any = 1):
+def solids(strain, young, ways: Any = 1):
     """(the most principal stress, the most stress up the layers), MPa, a solid voxel under `strain` either way,
     its layers up `ways` - one axis, or each voxel's."""
     import numpy as np
@@ -182,7 +182,7 @@ def graded(c, log=None, reserve=1.0):
     import numpy as np
     from scipy import ndimage
     from machine.body import structural
-    mesh, basis, cells, fixed, loads = topo._meshed(c)
+    mesh, basis, cells, fixed, loads = topo.meshed(c)
     shape, h, young, allow = c['room'].shape, c['h'], 1e3 * structural.PAHT_CF[0], structural.PAHT_CF[2]
     free = np.setdiff1d(np.arange(basis.N), fixed)
     own, mounted = topo._own(c, cells)
@@ -220,8 +220,8 @@ def graded(c, log=None, reserve=1.0):
         moved = topo_solve.moved(basis, k_solid, dense, loads, free, starts,
                                  also=[(k_open[w], np.where(ways == w, sparse, 0.0)) for w in stood])
         asked = np.zeros(len(cells))
-        for strain in _strains(basis, mesh, h, moved):
-            most, lift = _solids(strain, young, ways)
+        for strain in strains(basis, mesh, h, moved):
+            most, lift = solids(strain, young, ways)
             for w in stood:
                 open_most, open_lift = walls(strain, young, w)
                 open_ = ~solid & ~skin & (ways == w)

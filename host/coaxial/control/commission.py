@@ -10,7 +10,7 @@ from coaxial.devices.drive import DT_ROWS
 from motor.pmsm import TWO_PI
 
 GRID_STEPS, REFINE, PHASES, GATE_UVLO_V = _cf.GRID_STEPS, _cf.REFINE, _cf.PHASES, _cf.GATE_UVLO_V
-_fit_deadtime, _harmonics = _cf._fit_deadtime, _cf._harmonics
+fit_deadtime, harmonics = _cf.fit_deadtime, _cf.harmonics
 
 
 class Commissioning:
@@ -298,7 +298,7 @@ class Commissioning:
                    'why': 'no current flowed - the stage is unpowered'}
             self.results['deadtime'] = out
             return out
-        r, v_dt, i_knee, residual = _fit_deadtime(points)
+        r, v_dt, i_knee, residual = fit_deadtime(points)
         step = max(currents) / float(_cf.DT_TABLE_LEN - 1)
         table = [v_dt * math.tanh(k * step / i_knee) for k in range(_cf.DT_TABLE_LEN)]
         params = {'motor_r': r, 'drv_dt_step': step}
@@ -337,7 +337,7 @@ class Commissioning:
             if any(math.isnan(x) for x in ls):
                 rows[bias] = {'measured': False, 'l': ls}
                 continue
-            h = _harmonics(ls, angles)
+            h = harmonics(ls, angles)
             rows[bias] = {'measured': True, 'l': ls, 'mean': h['mean'],
                           'dl': h['h2'], 'dl_over_l': h['h2'] / h['mean'],
                           'h4_over_l': h['h4'] / h['mean'],

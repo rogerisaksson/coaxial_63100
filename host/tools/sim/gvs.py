@@ -31,7 +31,7 @@ compute_gvs, extract_take_rotations = _so3.compute_gvs, _so3.extract_take_rotati
 geodesic_distance_so3, hof_scaling = _so3.geodesic_distance_so3, _so3.hof_scaling
 sample_rotations_at_phase = _so3.sample_rotations_at_phase
 _frame_from_y, _norm, _robot_phase, _stride_pairs = (
-    _so3._frame_from_y, _so3._norm, _so3._robot_phase, _so3._stride_pairs)
+    _so3.frame_from_y, _so3.norm, _so3.robot_phase, _so3.stride_pairs)
 
 
 def _first_step_star(times, joints_places, xi_star):
@@ -57,7 +57,7 @@ def _first_step_star(times, joints_places, xi_star):
     w = max(2, int(0.25 * rate))
     candidates = []
     for s, o in (('Left', 'Right'), ('Right', 'Left')):
-        for idx in normal._peaks(normal._mean(sig['ankle' + s], soft), w):
+        for idx in normal.peaks(normal.mean(sig['ankle' + s], soft), w):
             if idx < len(xi_star) and (xi_star[idx] - xi_star[0]) >= 0.12 and sig['ankle' + s][idx] > 0.01 * leg:
                 step_val = float((sig['ankle' + s][idx] - sig['ankle' + o][idx]) / leg)
                 candidates.append((idx, step_val))
@@ -140,7 +140,7 @@ def capture_gates(times, com_along, joints_places=None, leg=L0_DEFAULT, gps_rad=
     return metrics, violations
 
 
-def _sim_joints(frames_list):
+def sim_joints(frames_list):
     """Convert a sequence of `figure.frames` dicts into HumanIK `{joint: (N, 3)}` arrays."""
     out = {}
     for seg_name, *_rest in figure.SEGMENTS:
@@ -194,7 +194,7 @@ def evaluate_simulation(ref_path, duration=15.0, joints=EVAL_JOINTS, tolerance=M
         sys.stderr.write("ERROR: Simulation did not generate enough walking frames!\n")
         return 1
 
-    rob_joints = _sim_joints(frames_list)
+    rob_joints = sim_joints(frames_list)
     robot_com, _v, robot_rots, leg = anatomical_frames(robot_times, rob_joints)
     gvs, gps = compute_gvs(ref_times, ref_com, ref_rots,
                            robot_times, robot_com, robot_rots,
@@ -221,7 +221,7 @@ def evaluate_recording(record_path, ref_path, joints=EVAL_JOINTS, tolerance=MAX_
         for i in range(len(robot_times))
     ]
 
-    rob_joints = _sim_joints(frames_list)
+    rob_joints = sim_joints(frames_list)
     robot_com, _v, robot_rots, leg = anatomical_frames(robot_times, rob_joints)
     gvs, gps = compute_gvs(ref_times, ref_com, ref_rots,
                            robot_times, robot_com, robot_rots,

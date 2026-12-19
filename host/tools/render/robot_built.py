@@ -94,7 +94,7 @@ def _pose_arm_local(tris, turn=0.0, roll=0.0):
     _p, shoulder, _w = aw.laid(False, ())
     out = tris
     if turn:
-        rx = km._rx(-turn)
+        rx = km.rx(-turn)
         out = [((t - shoulder) @ rx.T + shoulder, col) for t, col in out]
     if roll:
         piv_a = shoulder + np.array([-sr.X_ABD, 0.0, 0.0])
@@ -115,7 +115,7 @@ def _left_hand_local(flex=0.0, turn=0.0, roll=0.0):
     turn_p, shift_p, bend_p = aw.placing()
     off = np.array([float(shift_p[0] * turn_p[0, 0]), 0.010, 0.0])
     coax = [((t - spot_fa) @ turn_fa + off, col) for t, col in raw]
-    bent = km._turn(coax, bend_p * flex) if flex else coax
+    bent = km.turn(coax, bend_p * flex) if flex else coax
     return _pose_arm_local(bent, turn, roll)
 
 
@@ -126,7 +126,7 @@ def _head_and_hands(roll=0.0, turn=0.0, flex=0.0):
     return {'head': rw.symbolic_head(), 'hands': left_hand + _mirrored(left_hand)}
 
 
-def _clip_x_min(tris, x_min):
+def clip_x_min(tris, x_min):
     """Clip `tris` [(tri, colour)] cleanly against half-space `x >= x_min`."""
     import numpy as np
     out = []
@@ -155,11 +155,11 @@ def _posed_arm_cad(flex, turn, roll, bare_guards=True):
     """[(tri, rgb)] of the left arm CAD in `arm_worn` elbow frame, posed at `(flex, turn, roll)`."""
     from tools.render import arm_worn as aw, knee_mount as km
     turn_p, _s, bend_p = aw.placing()
-    arm_d, gd = aw.arm(flex, roll, turn), aw._guarded()
+    arm_d, gd = aw.arm(flex, roll, turn), aw.guarded()
     if bare_guards:
-        gf = km._turn(gd['left_forearm'], bend_p * flex) if flex else gd['left_forearm']
+        gf = km.turn(gd['left_forearm'], bend_p * flex) if flex else gd['left_forearm']
         ga = _pose_arm_local(gd['left_upper_arm'] + gf, turn, roll)
-        clevis = _clip_x_min(_put(arm_d['shoulder clevis'] + arm_d['shoulder crossbar'],
+        clevis = clip_x_min(_put(arm_d['shoulder clevis'] + arm_d['shoulder crossbar'],
                                   'left_upper_arm', 'left_forearm'), 0.0415)
         rest = _put([t for k, part in arm_d.items() if k not in ('shoulder clevis', 'shoulder crossbar')
                      for t in part] + ga, 'left_upper_arm', 'left_forearm')
@@ -167,7 +167,7 @@ def _posed_arm_cad(flex, turn, roll, bare_guards=True):
     low = [t for k in ('elbow', 'hose', 'forearm tube') for t in arm_d[k]]
     low += [(t, c) for t, c in arm_d['upper arm tube'] if t[:, 1].min() < 0.165]
     gu_low = [(t, c) for t, c in gd['left_upper_arm'] if t[:, 1].min() < 0.125]
-    gf = km._turn(gd['left_forearm'], bend_p * flex) if flex else gd['left_forearm']
+    gf = km.turn(gd['left_forearm'], bend_p * flex) if flex else gd['left_forearm']
     return low + _pose_arm_local(gu_low + gf, turn, roll), [t for part in arm_d.values() for t in part] + _pose_arm_local(
         gd['left_upper_arm'] + gf, turn, roll)
 
@@ -277,9 +277,9 @@ def clasped():
     over = em._laid()[12]
     face_t, face_s = over + em.ARM_SADDLE_M + em.ARM_SEAT_M, -(over + em.ROTOR_AIR + em.ROTOR_M + em.ARM_SEAT_M)
     top, spot_x = float(shoulder[1]) - sr.laid()['down'] - em.ARM_FLANGE_M, (float(shift_p[0] * turn_p[0, 0]), 0.0)
-    ua = m._prism(m._circle(arm_in, 32, spot_x), face_t + em.ARM_FLANGE_M, top, em.CARBON)
-    fa = m._prism(m._circle(arm_out + 0.0022, 32, spot_x), float(wrist[1]) + 0.002, face_s - em.ARM_FLANGE_M, em.CARBON)
-    eb = [((t + shift_p) @ turn_p, c) for t, c in em._drum(over + 0.004, face_s, face_t, em.SERVO)]
+    ua = m.prism(m.circle(arm_in, 32, spot_x), face_t + em.ARM_FLANGE_M, top, em.CARBON)
+    fa = m.prism(m.circle(arm_out + 0.0022, 32, spot_x), float(wrist[1]) + 0.002, face_s - em.ARM_FLANGE_M, em.CARBON)
+    eb = [((t + shift_p) @ turn_p, c) for t, c in em.drum(over + 0.004, face_s, face_t, em.SERVO)]
     turn_ua, _spot_ua = frames[names.index('left_upper_arm')]
     turn_fa, spot_fa = frames[names.index('left_forearm')]
     gua = [((t - spot_fa) @ turn_ua, c) for t, c in _extract(body, names, pos, ('guard_left_upper_arm',))]
@@ -288,7 +288,7 @@ def clasped():
     lo_t, hi_t = sl.travel()
     lo_r, hi_r = sr.TRAVEL
     lo_e, hi_e = drives.TRAVEL['elbow']
-    pec_still = _put(sr._pectoral_still() + _mirrored(sr._pectoral_still()), 'torso', 'torso')
+    pec_still = _put(sr.pectoral_still() + _mirrored(sr.pectoral_still()), 'torso', 'torso')
     out = {'in_travel': True, 'crossing': 0}
     for tag, (turn, roll, flex) in (('front', CLASP_FRONT), ('back', CLASP_BACK)):
         out['in_travel'] &= (lo_t <= turn <= hi_t and lo_r <= roll <= hi_r and lo_e <= flex <= hi_e)
@@ -299,7 +299,7 @@ def clasped():
         out[tag + '_gap'] = round(max(0.0, 2e3 * x_min), 2)
         out[tag + '_lap'] = round(max(0.0, -2e3 * x_min), 2)
         out[tag + '_z'] = (round(float(zs.min()), 3), round(float(zs.max()), 3))
-        distal = km._turn(fa + gfa, bend_p * flex) if flex else (fa + gfa)
+        distal = km.turn(fa + gfa, bend_p * flex) if flex else (fa + gfa)
         sm_p = sm.posed(turn, roll)
         sh_stage2 = [(t * (-1.0, 1.0, -1.0) + shoulder, c) for k, v in sm_p.items()
                      if k not in ('crossbar', 'clevis', 'span', 'pectoral', 'yoke') for t, c in v]

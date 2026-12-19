@@ -35,17 +35,17 @@ def test_core_audit_leaks_deadlocks_and_regressor(report):
     p2 = bodied.on_args(_guard_fn, 'audit_guard', (0,))
     try:
         c1 = p1.wait(np.array([2.0, 5.0]), g1)
-        bucket = kept._HELD.get(kept._key(p1), [])
+        bucket = kept.HELD.get(kept._key(p1), [])
         n_before = len(bucket)
         c2 = p2.wait(np.array([2.0, 5.0]), g2)
-        n_after = len(kept._HELD.get(kept._key(p1), []))
+        n_after = len(kept.HELD.get(kept._key(p1), []))
         no_vals = all(st.value is None for st in c1.prog.statements)
         same_out = np.array_equal(p1(np.array([2.0, 5.0]), g1), p2(np.array([2.0, 5.0]), g2))
         rebound_ok = (n_before == 1 and n_after == 1 and c1.cfn is c2.cfn and no_vals and same_out)
         report.check('kept.taken rebinds equal-content array guards without duplicating _HELD or keeping st.value',
                      rebound_ok, (n_before, n_after, no_vals, same_out))
     finally:
-        kept._HELD.pop(kept._key(p1), None)
+        kept.HELD.pop(kept._key(p1), None)
 
     # 2. orders.grouped handles 0-size contracted arrays without ValueError.
     z_a = np.zeros((4, 0, 10, 3), dtype=np.float64)
@@ -64,27 +64,27 @@ def test_core_audit_leaks_deadlocks_and_regressor(report):
         got_claim = build._claimed(fake_lib)
         elapsed = time.monotonic() - t0
         try:
-            with build._ACTIVE_LOCK:
-                in_active = marker in build._ACTIVE_MARKERS
+            with build.ACTIVE_LOCK:
+                in_active = marker in build.ACTIVE_MARKERS
         finally:
-            build._unmarked(marker)
-            with build._ACTIVE_LOCK:
-                build._ACTIVE_MARKERS.pop(marker, None)
+            build.unmarked(marker)
+            with build.ACTIVE_LOCK:
+                build.ACTIVE_MARKERS.pop(marker, None)
     report.check('build._claimed clears stale same-PID marker without self-deadlock',
                  got_claim and in_active and elapsed < 2.0, (got_claim, in_active, round(elapsed, 3)))
 
-    # 4. warmup._close_proc and early _stop_procs close stdout pipe without ResourceWarning; compiling.stop is safe.
+    # 4. warmup.close_proc and early _stop_procs close stdout pipe without ResourceWarning; compiling.stop is safe.
     with warnings.catch_warnings(record=True) as caught:
         warnings.simplefilter('always', ResourceWarning)
         proc = subprocess.Popen([sys.executable, '-X', 'utf8', '-c', 'print("0.5|TEST")'],
                                 stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True)
-        warmup._close_proc(proc)
+        warmup.close_proc(proc)
         closed_pipe = proc.stdout is None or proc.stdout.closed
         del proc
         gc.collect()
     res_warns = [w for w in caught if issubclass(w.category, ResourceWarning)]
     compiling.stop()
-    report.check('warmup._close_proc closes subprocess pipes cleanly with 0 ResourceWarnings',
+    report.check('warmup.close_proc closes subprocess pipes cleanly with 0 ResourceWarnings',
                  closed_pipe and not res_warns, (closed_pipe, len(res_warns)))
 
 
@@ -163,8 +163,8 @@ def test_round2_audit_c11_bounds_comm_and_cleanup(report):
     still_kept = True
     while time.monotonic() < deadline:
         warm_res = ahead.is_warm(bad_pair)
-        with ahead._KEPT_LOCK:
-            still_kept = bad_pair in ahead._KEPT
+        with ahead.KEPT_LOCK:
+            still_kept = bad_pair in ahead.KEPT
         if not still_kept:
             break
         time.sleep(0.05)

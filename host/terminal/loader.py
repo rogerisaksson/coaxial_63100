@@ -204,10 +204,10 @@ def preload(state, model=None, interactive=False, on_step=None):
                 say('written: %.1f mb' % (pickled.build(path, progress=say) / 2**20))
             else:
                 say(why)
-        say('decimates: %d in memory' % len(wireframe._lods()))
-        say('outline: %d loops' % len(creases._outline_source()[1]))
-        say('primitives: %d' % len(stereotype._stereotypes()))
-        shading._shadowmap((1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0))
+        say('decimates: %d in memory' % len(wireframe.lods()))
+        say('outline: %d loops' % len(creases.outline_source()[1]))
+        say('primitives: %d' % len(stereotype.stereotypes()))
+        shading.shadowmap((1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0))
         say('shadow casters')
         state['status'] = 'resident: %s, %.1f s' % (resident(),
                                                     time.perf_counter() - began)

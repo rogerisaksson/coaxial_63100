@@ -36,7 +36,7 @@ class _SurfCache(list):
     """Pre-filtered walkable/hole surface planes `(kind, cx, cy, cz, hx, hy, hz, r_bound, inv_ny, r00..r22)`."""
 
 
-def _compile_surfaces(props, include_furniture=False):
+def compile_surfaces(props, include_furniture=False):
     """Pre-filter `props` once into compact float tuples for fast O(k) `surface_at` queries."""
     if isinstance(props, _SurfCache):
         return props
@@ -69,7 +69,7 @@ def surface_at(x, z, props=(), include_furniture=False):
     best_y, best_n = 0.0, (0.0, 1.0, 0.0)
     if not props:
         return best_y + 0.004, best_n
-    table = props if isinstance(props, _SurfCache) else _compile_surfaces(props, include_furniture)
+    table = props if isinstance(props, _SurfCache) else compile_surfaces(props, include_furniture)
     for (kind, cx, cy, cz, hx, hy, hz, r_bound, inv_ny,
          r00, nx, r02, r10, ny, r12, r20, nz, r22) in table:
         dx, dz = x - cx, z - cz
@@ -152,7 +152,7 @@ def _surface_path_arrow(origin, heading, vx_set, vy_set, wz_set, fill, props, le
     return frame_segs, fill_segs
 
 
-def _ring_segments(cx, cz, r, props, n=8, include_furniture=False, cross=True):
+def ring_segments(cx, cz, r, props, n=8, include_furniture=False, cross=True):
     pt = lambda x, z: (x, surface_at(x, z, props, include_furniture)[0], z)
     pts = [pt(cx + r * math.cos(math.tau * k / n), cz + r * math.sin(math.tau * k / n)) for k in range(n)]
     segs = [(pts[k], pts[(k + 1) % n]) for k in range(n)]
@@ -175,7 +175,7 @@ def _vertical_arrow(origin, h_set, fill, direction=1.0, fwd=0.0, heading=0.0, pr
         cx, cz = ox + u * fwd * sh, oz + u * fwd * ch
         return (cx + w * ax, fy, cz + w * az), (cx - w * ax, fy, cz - w * az)
 
-    frame_segs = _ring_segments(ox, oz, 0.12, props, 8, False, False)
+    frame_segs = ring_segments(ox, oz, 0.12, props, 8, False, False)
     stations = [(k / 12, width_at(k / 12)) for k in range(9)] + [(8 / 12, 0.115)] + [(k / 12, width_at(k / 12)) for k in range(9, 13)]
     for ax, az in ((ch, -sh), (sh, ch)):
         pts = [span(u, w, ax, az) for u, w in stations]
@@ -198,20 +198,20 @@ def _spec(kind, origin=None, normal=None, setpoint=(0.0, 0.0, 0.0), actual=(0.0,
 
 
 def _jump_arrow(doing, _now, origin, normal, heading, sh, ch, spd_phys, props, tw_ord):
-    surf = _compile_surfaces(props, True)
+    surf = compile_surfaces(props, True)
     spd_f = max(tw_ord[0], spd_phys)
     fwd = 0.45 if doing in _JUMP_UP else (0.38 if doing in _JUMP_DN else (min(0.55, spd_f * 0.55) if spd_f > 0.08 else 0.0))
     vy_j = 2.2 if doing in (_JUMP_UP | {'throw'}) - {'crouch_load', 'seat_land'} else (1.2 if doing in ('load', 'crouch_load') else 1.6)
     fill, l_pt = max(0.25, min(1.0, vy_j / 2.2)), (origin[0] + fwd * sh, origin[1], origin[2] + fwd * ch)
     has_fwd = abs(fwd) > 0.05
     l_pt = (l_pt[0], surface_at(l_pt[0], l_pt[2], surf, True)[0], l_pt[2]) if has_fwd else l_pt
-    t_segs = _ring_segments(l_pt[0], l_pt[2], 0.16, surf, 8, True) if has_fwd else []
+    t_segs = ring_segments(l_pt[0], l_pt[2], 0.16, surf, 8, True) if has_fwd else []
     return _spec('jump', origin, normal, (fwd, 0.85, 0.0), (tw_ord[0], vy_j, tw_ord[2]), fill, l_pt,
                  *_vertical_arrow(origin, 0.85, fill, 1.0, fwd, heading, surf), t_segs, heading=heading, pelvis_yaw=heading)
 
 
 def _fall_arrow(doing, now, origin, _normal, heading, sh, ch, _spd_phys, props, tw_ord):
-    surf = _compile_surfaces(props, True)
+    surf = compile_surfaces(props, True)
     where, vel_xz = now.get('where', (0.0, 0.90, 0.0)), now.get('velocity', (0.0, 0.0))
     ty = 0.45 if doing in _SEAT_BED else (0.22 if (doing in _FLOOR or now.get('fallen')) else 0.58)
     tf = math.sqrt(2.0 * max(0.04, float(where[1]) - ty) / G)
@@ -221,7 +221,7 @@ def _fall_arrow(doing, now, origin, _normal, heading, sh, ch, _spd_phys, props, 
     l_pt, fill = (lx, ly, lz), max(0.25, min(1.0, (0.90 - float(where[1])) / max(0.12, 0.90 - ty)))
     f_segs, fl_segs = _surface_path_arrow(
         origin, heading, (lx - origin[0]) * sh + (lz - origin[2]) * ch, (lx - origin[0]) * ch - (lz - origin[2]) * sh, 0.0, fill, surf)
-    rings = _ring_segments(lx, lz, 0.20, surf, 8, True, True) + _ring_segments(lx, lz, 0.10, surf, 8, True, False)
+    rings = ring_segments(lx, lz, 0.20, surf, 8, True, True) + ring_segments(lx, lz, 0.10, surf, 8, True, False)
     return _spec('fall', origin, l_norm, l_pt, tw_ord, fill, l_pt, [*f_segs, (tuple(map(float, where)), l_pt)], fl_segs,
                  rings, heading=heading, pelvis_yaw=heading)
 
@@ -254,7 +254,7 @@ def _describe_special(doing, now, origin, normal, heading, sh, ch, spd_phys, pro
     return fn(doing, now, origin, normal, heading, sh, ch, spd_phys, props, tw_ord) if fn else None
 
 
-def _actual_twist(now, se2_st, sh, ch, doing, any_key):
+def actual_twist(now, se2_st, sh, ch, doing, any_key):
     """Resolve body-frame actual twist `(vx, vy, wz)` from physics telemetry or SE(2) state."""
     vel_xz, tw_now, spd_now = now.get('velocity', (0.0, 0.0)), now.get('twist_actual'), float(now.get('speed', 0.0))
     has_vel = 'velocity' in now or 'speed' in now
@@ -298,7 +298,7 @@ def describe(now, se2_st=None, props=None):
         return _spec('idle')
     props_raw = now.get('props') if 'props' in now else props
     props_raw = props_raw or ()
-    props = _compile_surfaces(props_raw, False)
+    props = compile_surfaces(props_raw, False)
     origin = feet_origin(now, props)
     _, normal = surface_at(origin[0], origin[2], props)
     raw_hd, doing, vel_xz = float(now.get('heading', 0.0)), str(now.get('doing', 'rest')), now.get('velocity', (0.0, 0.0))
@@ -309,7 +309,7 @@ def describe(now, se2_st=None, props=None):
     sh, ch, spd_phys = math.sin(pyaw), math.cos(pyaw), math.hypot(float(vel_xz[0]), float(vel_xz[1]))
     keys = (se2_st or {}).get('keys') or {}
     any_key = any(keys.get(k, False) for k in ('w', 's', 'a', 'd', 'q', 'e'))
-    tw_act = _actual_twist(now, se2_st, sh, ch, intent, any_key)
+    tw_act = actual_twist(now, se2_st, sh, ch, intent, any_key)
     vx_act, vy_act, wz_act = tw_act
     act_mag = math.hypot(vx_act, vy_act)
     special = _describe_special(intent, now, origin, normal, pyaw, sh, ch, spd_phys, props_raw, tw_act)
@@ -320,7 +320,7 @@ def describe(now, se2_st=None, props=None):
         fill, sgn = max(0.15, min(1.0, 1.0 - act_mag / se2.WALK_SPEED)), (1.0 if vx_dir >= 0 else -1.0)
         sx, sz = origin[0] + stop_dist * sh * sgn, origin[2] + stop_dist * ch * sgn
         sy, lx_v, lz_v = surface_at(sx, sz, props)[0], ch * 0.22, -sh * 0.22
-        t_segs = [((sx - lx_v, sy + dy, sz - lz_v), (sx + lx_v, sy + dy, sz + lz_v)) for dy in (0.0, 0.02)] + _ring_segments(sx, sz, 0.12, props, 8, False, False)
+        t_segs = [((sx - lx_v, sy + dy, sz - lz_v), (sx + lx_v, sy + dy, sz + lz_v)) for dy in (0.0, 0.02)] + ring_segments(sx, sz, 0.12, props, 8, False, False)
         return _spec('stop', origin, normal, (0.0, 0.0, 0.0), tw_act, fill, (sx, sy, sz),
                      *_surface_path_arrow(origin, pyaw, vx_dir, vy_act, 0.0, fill, props, 0.75), t_segs,
                      heading=pyaw, pelvis_yaw=pyaw)
@@ -344,7 +344,7 @@ def describe(now, se2_st=None, props=None):
     return _spec('idle', origin, normal, heading=pyaw, pelvis_yaw=pyaw)
 
 
-def _rasterize(segments, m, cam, centre, travel):
+def rasterize(segments, m, cam, centre, travel):
     from coaxial.model.blocks import numpy as np
     if not segments:
         return None
@@ -369,7 +369,7 @@ def layers(arrows_in, m, cam, centre, travel=(0.0, 0.0), props=None):
     kind = spec.get('kind', 'idle')
     out = []
     for key, ink in (('frame_segments', FRAME_INK), ('target_segments', LAND_INK), ('fill_segments', FILL_INK)):
-        dots = _rasterize(spec.get(key), m, cam, centre, travel)
+        dots = rasterize(spec.get(key), m, cam, centre, travel)
         if dots is not None:
             out.append((dots, STOP_INK if kind == 'stop' else ink))
     return out

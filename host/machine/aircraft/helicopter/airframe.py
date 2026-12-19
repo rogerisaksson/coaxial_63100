@@ -47,8 +47,8 @@ DRIVES = (('MAIN', ROTOR),)
 DRIVE_ROTORS = tuple(model for _name, model in DRIVES)
 #: Which drive turns each rotor (main, tail), and each rotor's drag a unit of that drive's model's.
 ROTOR_TURNS, ROTOR_DRAGS = (0, 0), (1.0, TAIL_DRAG / K_DRAG)
-_PITCH_PER_RAD = BLADE_PITCH / (MAIN_GEAR * math.tau)
-_TIP_R = ROTOR_R / MAIN_GEAR
+PITCH_PER_RAD = BLADE_PITCH / (MAIN_GEAR * math.tau)
+TIP_R = ROTOR_R / MAIN_GEAR
 ATT_KP, ATT_KD = _IMP['stiffness']['attitude_pitch'], _IMP['damping']['attitude_pitch']
 ROLL_KP, ROLL_KD = _IMP['stiffness']['attitude_roll'], _IMP['damping']['attitude_roll']
 YAW_KP, YAW_KD = _IMP['stiffness']['attitude_yaw'], _IMP['damping']['attitude_yaw']
@@ -80,12 +80,12 @@ _MJ = aircraft_compile.part('mujoco')
 _ROTOR_HALF_M, _HELI_MJ = _MJ['rotor_half_m'], _MJ['helicopter']
 #: Floor-clearance tilt geometry (m, s): tail fin aft reach, upright/inverted fin drops, disc tip drop,
 #: safety margin above the floor, and downward-velocity lookahead for low-altitude tilt capping.
-_FIN_REACH_M = TAIL_M + _HELI_MJ['fin_size'][2] * ROTOR_R
-_FIN_UP_M = (_HELI_MJ['fin_size'][1] - _HELI_MJ['fin_y']) * ROTOR_R
-_FIN_INV_M = (_HELI_MJ['fin_size'][1] + _HELI_MJ['fin_y']) * ROTOR_R
-_DISC_TIP_M = DISC_M + _ROTOR_HALF_M
-_CLEAR_MARGIN_M = 0.025
-_CLEAR_LOOK_S = 0.15
+FIN_REACH_M = TAIL_M + _HELI_MJ['fin_size'][2] * ROTOR_R
+FIN_UP_M = (_HELI_MJ['fin_size'][1] - _HELI_MJ['fin_y']) * ROTOR_R
+FIN_INV_M = (_HELI_MJ['fin_size'][1] + _HELI_MJ['fin_y']) * ROTOR_R
+DISC_TIP_M = DISC_M + _ROTOR_HALF_M
+CLEAR_MARGIN_M = 0.025
+CLEAR_LOOK_S = 0.15
 
 
 def mjcf(things=()):
@@ -107,24 +107,24 @@ def mjcf(things=()):
     return quad.mjcf(things, m, (0.0, SKID_M + FOOT_M, 0.0), MASS_KG, INERTIA)
 
 
-def _rotor_drag(coll, cyc_p, cyc_r, w):
+def rotor_drag(coll, cyc_p, cyc_r, w):
     """The main rotor's torque on the frame, N m, on `controls` at motor speed `w`: its drive's load
     (`drive_loads`), what the motor turns it against, through the gear (`K_MAST`)."""
     return min(LOAD_CEIL, LOAD_BASE + LOAD_COLL * (
         coll * coll + LOAD_CYC * (cyc_p * cyc_p + cyc_r * cyc_r))) * K_MAST * w * w
 
 
-def _inflow_v0(w_m):
+def inflow_v0(w_m):
     """Zero-thrust axial climb speed at full collective (`coll = 1`), m/s."""
-    return INFLOW_J0 * max(1.0, _PITCH_PER_RAD * abs(w_m))
+    return INFLOW_J0 * max(1.0, PITCH_PER_RAD * abs(w_m))
 
 
-def _rotor_edge(v_horiz, w_m):
+def rotor_edge(v_horiz, w_m):
     """Translational edgewise lift factor at horizontal airspeed `v_horiz`."""
-    return 1.0 + (1.0 - INFLOW_FLOOR) * min(INFLOW_FLOOR, v_horiz / max(abs(w_m) * _TIP_R, WAKE_FLOOR_M_S))
+    return 1.0 + (1.0 - INFLOW_FLOOR) * min(INFLOW_FLOOR, v_horiz / max(abs(w_m) * TIP_R, WAKE_FLOOR_M_S))
 
 
-def _rotor_thrust(coll, along, v_horiz, w_m):
+def rotor_thrust(coll, along, v_horiz, w_m):
     """Main-rotor axial thrust, N, for collective `coll`, axial airspeed `along` and edgewise `v_horiz`."""
-    c_eff = max(-1.0, min(1.0, coll - along / _inflow_v0(w_m)))
-    return K_THRUST * w_m * w_m * c_eff * _rotor_edge(v_horiz, w_m)
+    c_eff = max(-1.0, min(1.0, coll - along / inflow_v0(w_m)))
+    return K_THRUST * w_m * w_m * c_eff * rotor_edge(v_horiz, w_m)

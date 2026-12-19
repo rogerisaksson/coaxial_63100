@@ -27,13 +27,13 @@ from typing import Any
 #: The least corners a regular polygon has to be taken for the circle it stands in for.
 CIRCLE = 12
 #: How many told primitives a process keeps at hand; the environment's word naming a file a survey writes each
-#: refusal to (`_kept`).
+#: refusal to (`kept`).
 SEEN, SURVEY = 512, 'COAXIAL_CAD_SURVEY'
 _SEEN: OrderedDict = OrderedDict()
 _SOURCE: list = []
 
 
-def _kept(name, make, *key):
+def kept(name, make, *key):
     """(n, 3, 3) m: `make()`'s solid told (`cad.told`), kept a build by the digest of `name` and `key`; where the
     kernel refuses it a MachineError names the primitive, who asked for it and the kernel's fault - or, a survey
     asked (SURVEY names a file), that is written there and nothing laid in its place, to list every refusal of a
@@ -42,7 +42,7 @@ def _kept(name, make, *key):
     import os
     from tools.render import cad, roomed
     if not _SOURCE:                                      # what builds and tells them: a change builds them anew
-        _SOURCE.extend(inspect.getsource(f) for f in (cad.told, _lay, _round, _face, _prism, _x_plane, _wire))
+        _SOURCE.extend(inspect.getsource(f) for f in (cad.told, _lay, _round, _face, _prism, x_plane, wire))
         _SOURCE.extend((cad.FINE, cad.ANGLE, cad.DIGITS, CIRCLE))
     digest = roomed.digest(name, *_SOURCE, inspect.getsource(make), *key)
     if digest in _SEEN:
@@ -136,7 +136,7 @@ def prism(outline, a, b, axis=1):
     if abs(b - a) < 1e-9:
         return np.zeros((0, 3, 3))
     flat, tall, shift = _home(outline, a, b, axis)
-    tris = _kept('prism', lambda: _prism(flat, 0.0, tall, axis), flat.tobytes(), tall, axis)
+    tris = kept('prism', lambda: _prism(flat, 0.0, tall, axis), flat.tobytes(), tall, axis)
     return tris + shift
 
 
@@ -163,11 +163,11 @@ def rounded(outline, a, b, axis=1, r=0.002):
                 return body.chamfer(1e3 * r, None, rims)
             except Exception:
                 return body
-    tris = _kept('rounded', make, flat.tobytes(), tall, axis, r)
+    tris = kept('rounded', make, flat.tobytes(), tall, axis, r)
     return tris + shift
 
 
-def _x_plane(x0, start):
+def x_plane(x0, start):
     """A CadQuery plane through the x axis at `x0` m, mm: its u along +x, its v out at bearing `start` rad from +y
     toward +z."""
     import cadquery as cq
@@ -195,15 +195,15 @@ def turned(profile, start=0.0, span=2.0 * math.pi):
 
     def make():
         import cadquery as cq
-        work = cq.Workplane(_x_plane(0.0, start)).polyline([(1e3 * x, 1e3 * r) for x, r in outline]).close()
+        work = cq.Workplane(x_plane(0.0, start)).polyline([(1e3 * x, 1e3 * r) for x, r in outline]).close()
         return work.revolve(min(math.degrees(span), 360.0), (0.0, 0.0, 0.0), (1.0, 0.0, 0.0)).val()
     if span <= 1e-9 or not rows:
         return np.zeros((0, 3, 3))
-    tris = _kept('turned', make, repr(rows), round(start, 9), round(span, 9))
+    tris = kept('turned', make, repr(rows), round(start, 9), round(span, 9))
     return tris + np.array((x0, 0.0, 0.0))
 
 
-def _wire(points):
+def wire(points):
     """A closed CadQuery wire through the corners `points` (k, 3) m, in mm: a circle's where they are a regular
     polygon of CIRCLE corners or more in a plane."""
     import cadquery as cq
@@ -250,7 +250,7 @@ def extruded(outer, holes=(), a=0.0, b=1.0, axis=1, chamfer_lo=0.0, chamfer_hi=0
         return body
     if hi - lo < 1e-9:
         return np.zeros((0, 3, 3))
-    return _kept('extruded', make, b''.join(r.tobytes() for r in rings), round(lo, 9), round(hi, 9), axis,
+    return kept('extruded', make, b''.join(r.tobytes() for r in rings), round(lo, 9), round(hi, 9), axis,
                  round(chamfer_lo, 9), round(chamfer_hi, 9))
 
 
@@ -263,11 +263,11 @@ def lofted(rings, holes=()):
                                                                   for hole in holes]
 
     def make():
-        body = cq.Solid.makeLoft([_wire(r) for r in runs[0]], True)
+        body = cq.Solid.makeLoft([wire(r) for r in runs[0]], True)
         for hole in runs[1:]:
-            body = body.cut(cq.Solid.makeLoft([_wire(r) for r in hole], True))
+            body = body.cut(cq.Solid.makeLoft([wire(r) for r in hole], True))
         return body
-    return _kept('lofted', make, b''.join(r.tobytes() for run in runs for r in run))
+    return kept('lofted', make, b''.join(r.tobytes() for run in runs for r in run))
 
 
 def shaped(outer, holes=(), a=0.0, b=1.0, axis=1, chamfer_lo=0.0, chamfer_hi=0.0, slope=1.30):
@@ -285,13 +285,13 @@ def shaped(outer, holes=(), a=0.0, b=1.0, axis=1, chamfer_lo=0.0, chamfer_hi=0.0
         stops.append((hi - slope * c_hi, 0.0))
     stops.append((hi, c_hi))
     out_, holes_ = csg.oriented(outer, ccw=True), [csg.oriented(h, ccw=False) for h in holes]
-    return lofted([csg._lay2d(csg.inset2d(out_, c, True), z, axis) for z, c in stops],
-                  [[csg._lay2d(csg.inset2d(h, c, False), z, axis) for z, c in stops] for h in holes_])
+    return lofted([csg.lay2d(csg.inset2d(out_, c, True), z, axis) for z, c in stops],
+                  [[csg.lay2d(csg.inset2d(h, c, False), z, axis) for z, c in stops] for h in holes_])
 
 
 def revolved(profile_rz, angle=2.0 * math.pi, start=0.0, axis=2, at=(0.0, 0.0), chamfer=0.0, rounded=0.0):
     """(n, 3, 3) m: the closed outline `profile_rz` [(r, z)] m turned round the line along `axis` through `at` (its
-    two other coordinates, as `csg._lay2d` lays them) from `start` through `angle` rad - the way from the first of
+    two other coordinates, as `csg.lay2d` lays them) from `start` through `angle` rad - the way from the first of
     those coordinates toward the second -, the outline's corners rounded `rounded` (true arcs) and the edges of its
     end faces chamfered `chamfer`."""
     import numpy as np
@@ -317,10 +317,10 @@ def revolved(profile_rz, angle=2.0 * math.pi, start=0.0, axis=2, at=(0.0, 0.0), 
             except Exception:                            # too tight to chamfer: left square
                 pass
         return body
-    tris = _kept('revolved', make, repr(rz), round(start, 9), round(angle, 9), round(chamfer, 9), rounded)
-    from tools.render import csg                         # the turn about z laid as `csg._lay2d` lays `axis`: a turn
+    tris = kept('revolved', make, repr(rz), round(start, 9), round(angle, 9), round(chamfer, 9), rounded)
+    from tools.render import csg                         # the turn about z laid as `csg.lay2d` lays `axis`: a turn
     order = [(2, 0, 1), (1, 2, 0), (0, 1, 2)][axis]
-    return tris[:, :, order] + csg._lay2d(np.array([[at[0], at[1]]]), 0.0, axis)[0]
+    return tris[:, :, order] + csg.lay2d(np.array([[at[0], at[1]]]), 0.0, axis)[0]
 
 
 def ball(centre, r):
@@ -330,7 +330,7 @@ def ball(centre, r):
     def make():
         import cadquery as cq
         return cq.Solid.makeSphere(1e3 * r, cq.Vector(0.0, 0.0, 0.0), angleDegrees1=-90.0, angleDegrees2=90.0)
-    tris = _kept('ball', make, round(r, 9))
+    tris = kept('ball', make, round(r, 9))
     return tris + np.asarray(centre, float)
 
 
@@ -344,9 +344,9 @@ def raised(corners, way, deep):
 
     def make():
         import cadquery as cq
-        face = cq.Face.makeFromWires(_wire(home))
+        face = cq.Face.makeFromWires(wire(home))
         return cq.Solid.extrudeLinear(face, cq.Vector(*(1e3 * step)))
-    tris = _kept('raised', make, home.tobytes(), step.tobytes())
+    tris = kept('raised', make, home.tobytes(), step.tobytes())
     return tris + mid
 
 
@@ -362,7 +362,7 @@ def rod(a, b, r):
     def make():
         import cadquery as cq
         return cq.Solid.makeCylinder(1e3 * r, 1e3, cq.Vector(0.0, 0.0, 0.0), cq.Vector(0.0, 0.0, 1.0))
-    unit = _kept('rod', make, round(r, 9))
+    unit = kept('rod', make, round(r, 9))
     d = (b - a) / length
     e = np.cross(d, [0.0, 0.0, 1.0] if abs(d[2]) < 0.9 else [1.0, 0.0, 0.0])
     e /= np.linalg.norm(e)

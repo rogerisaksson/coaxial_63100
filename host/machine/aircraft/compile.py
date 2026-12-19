@@ -314,7 +314,7 @@ def _runtime_configs(env, crafts, mat, lib, inv, ar, aero_blk, pull_cfg, quad_im
     }
 
 
-def _build_aircraft(crafts=None):
+def build_aircraft(crafts=None):
     """Every craft's blocks and parts compiled of the specs, or of `crafts` in the spec's place: a craft
     may also change the shared motor or inverter."""
     env, mat, lib = mechatronics.environment(None), mechatronics.materials(), mechatronics.library()
@@ -339,40 +339,40 @@ def _build_aircraft(crafts=None):
 def compile_spec(spec: str | os.PathLike[str] | dict):
     """Compile an external `crafts.toml` path or resolved craft dict, caching file paths by content hash."""
     if isinstance(spec, dict):
-        return _build_aircraft(spec)
+        return build_aircraft(spec)
     p = os.path.abspath(spec)
     srcs = mechatronics.craft_sources(p) + (os.path.abspath(__file__), os.path.abspath(airframes.__file__),
                                             os.path.abspath(polars.__file__), os.path.abspath(_d.__file__),
                                             os.path.abspath(_aerobat_form.__file__), os.path.abspath(_drive.__file__),
                                             os.path.abspath(servoed.__file__))
     key = 'aircraft_' + mechatronics.cache_id(p)
-    return mechatronics.compiled(key, srcs, lambda: _build_aircraft(mechatronics.crafts(p)))
+    return mechatronics.compiled(key, srcs, lambda: build_aircraft(mechatronics.crafts(p)))
 
 
-def _compiled():
+def compiled():
     srcs = mechatronics.craft_sources() + (os.path.abspath(__file__), os.path.abspath(airframes.__file__),
                                            os.path.abspath(polars.__file__), os.path.abspath(_d.__file__),
                                            os.path.abspath(_aerobat_form.__file__), os.path.abspath(_drive.__file__),
                                            os.path.abspath(servoed.__file__))
-    return mechatronics.compiled('aircraft', srcs, _build_aircraft)
+    return mechatronics.compiled('aircraft', srcs, build_aircraft)
 
 
 def blocks():
     """Compiled `{block_name: (block_type, dict)}` registry for AeroLisp `defvehicle` / `use`."""
-    return {k: (v[0], dict(v[1])) for k, v in _compiled()['blocks'].items()}
+    return {k: (v[0], dict(v[1])) for k, v in compiled()['blocks'].items()}
 
 
 def part(name: str):
     """Compiled runtime dictionary `name` (`pack`, `pull`, `aerokin`, `wingborne`, `aerobat`,
     `mpc`, `mujoco`, `gimbal`, `instruments`, `servos`)."""
-    return dict(_compiled()[name])
+    return dict(compiled()[name])
 
 
 def weather():
     """Compiled atmospheric boundary-layer wind and gust configuration (`aircraft.weather`)."""
-    return dict(_compiled()['weather'])
+    return dict(compiled()['weather'])
 
 
 def defaults():
     """`(hover_thrust_n, nominal_speed_m_s)` default scaling for `AeroLispCompiler`."""
-    return tuple(_compiled()['defaults'])
+    return tuple(compiled()['defaults'])

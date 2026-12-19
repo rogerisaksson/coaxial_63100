@@ -30,30 +30,30 @@ TERMINAL_PAIRS = frozenset(pair for row in bindings.SHARED for pair in row[3])
 KEY_FLASH_S = 0.22
 HINT_DELAY_S, HINT_BLINKS, HINT_PERIOD_S = 0.55, 4, 0.72
 TUBE_HELP = ('^P', 'CRT phosphor tube (SPN/P39/P3)')
-_HINT = {'at': -10.0}
+HINT = {'at': -10.0}
 
 
 def hint_tab(now=None):
     """Arm a brief 4-blink discovery pulse on the collapsed side-panel TAB button and footer keycap."""
     if bindings.UX.get('column'):
-        _HINT['at'] = -10.0
+        HINT['at'] = -10.0
         return
-    _HINT['at'] = time.monotonic() if now is None else float(now)
+    HINT['at'] = time.monotonic() if now is None else float(now)
 
 
 def tab_hint_lit(now=None) -> bool:
     """True during the active lit half of the main-menu TAB side-panel discovery blinks."""
-    at = _HINT['at']
+    at = HINT['at']
     if at < 0.0 or bindings.UX.get('column'):
         if bindings.UX.get('column'):
-            _HINT['at'] = -10.0
+            HINT['at'] = -10.0
         return False
     t = time.monotonic() if now is None else float(now)
     age = t - at - HINT_DELAY_S
     if age < 0.0:
         return False
     if age >= HINT_BLINKS * HINT_PERIOD_S:
-        _HINT['at'] = -10.0
+        HINT['at'] = -10.0
         return False
     return (age % HINT_PERIOD_S) < (0.48 * HINT_PERIOD_S)
 

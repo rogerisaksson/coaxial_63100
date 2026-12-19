@@ -45,7 +45,7 @@ def capture_point(times, com_along, vcom_along=None, leg=L0_DEFAULT, g=G):
         if len(tau) > 10:
             win = 2 * max(1, int(0.04 / max(float(np.median(np.diff(times))), 1e-4))) + 1
             if win > 3 and len(v_star) > win:
-                v_star = normal._mean(v_star, win)
+                v_star = normal.mean(v_star, win)
     else:
         v_star = np.asarray(vcom_along, float) / s['v0']
     return tau, c_star + v_star
@@ -60,16 +60,16 @@ def geodesic_distance_so3(r1, r2):
     return np.arccos(np.clip((tr - 1.0) / 2.0, -1.0, 1.0))
 
 
-def _norm(v):
+def norm(v):
     """Row-wise unit vectors of (N, 3) array `v`."""
     return v / np.maximum(1e-12, np.linalg.norm(v, axis=1, keepdims=True))
 
 
-def _frame_from_y(x_ref, y_axis):
+def frame_from_y(x_ref, y_axis):
     """Right-handed orthonormal (N, 3, 3) SO(3) matrices from longitudinal `y_axis` and `x_ref`."""
-    y = _norm(y_axis)
-    z = _norm(np.cross(x_ref, y))
-    x = _norm(np.cross(y, z))
+    y = norm(y_axis)
+    z = norm(np.cross(x_ref, y))
+    x = norm(np.cross(y, z))
     return np.stack([x, y, z], axis=-1)
 
 
@@ -82,9 +82,9 @@ def anatomical_frames(times, joints_places):
     l_hip = np.asarray(joints_places['LeftUpLeg'], float)
     r_hip = np.asarray(joints_places['RightUpLeg'], float)
     hips, mid = l_hip - r_hip, 0.5 * (l_hip + r_hip)
-    flat = _norm(hips * np.array([1.0, 0.0, 1.0]))
-    side = _norm(normal._mean(flat, 2 * max(1, int(0.6 * rate)) + 1))
-    ahead = _norm(np.cross(side, up))
+    flat = norm(hips * np.array([1.0, 0.0, 1.0]))
+    side = norm(normal.mean(flat, 2 * max(1, int(0.6 * rate)) + 1))
+    ahead = norm(np.cross(side, up))
     if 'LeftToeBase' in joints_places and 'LeftFoot' in joints_places:
         foot_dir = np.asarray(joints_places['LeftToeBase'], float) - np.asarray(joints_places['LeftFoot'], float)
         if (foot_dir * ahead).sum() < 0.0:
@@ -111,11 +111,11 @@ def anatomical_frames(times, joints_places):
                          + np.linalg.norm(joints_places[s + 'Foot'] - joints_places[s + 'Leg'], axis=1)
                          for s in ('Left', 'Right')]))
 
-    h_local = _norm(in_path(hips))
+    h_local = norm(in_path(hips))
     u_local = np.broadcast_to(np.array([0.0, 1.0, 0.0]), h_local.shape)
-    z_hips = _norm(np.cross(h_local, u_local))
-    y_hips = _norm(np.cross(z_hips, h_local))
-    x_hips = _norm(np.cross(y_hips, z_hips))
+    z_hips = norm(np.cross(h_local, u_local))
+    y_hips = norm(np.cross(z_hips, h_local))
+    x_hips = norm(np.cross(y_hips, z_hips))
     rots = {'Hips': np.stack([x_hips, y_hips, z_hips], axis=-1)}
 
     for s in ('Left', 'Right'):
@@ -123,17 +123,17 @@ def anatomical_frames(times, joints_places):
         knee_p = np.asarray(joints_places[s + 'Leg'], float)
         ankle_p = np.asarray(joints_places[s + 'Foot'], float)
         toe_p = np.asarray(joints_places.get(s + 'ToeBase', ankle_p + ahead * 0.15), float)
-        rots[s + 'UpLeg'] = _frame_from_y(x_hips, in_path(hip_p - knee_p))
-        rots[s + 'Leg'] = _frame_from_y(x_hips, in_path(knee_p - ankle_p))
-        f_vec = _norm(in_path(toe_p - ankle_p))
+        rots[s + 'UpLeg'] = frame_from_y(x_hips, in_path(hip_p - knee_p))
+        rots[s + 'Leg'] = frame_from_y(x_hips, in_path(knee_p - ankle_p))
+        f_vec = norm(in_path(toe_p - ankle_p))
         pitch = np.arcsin(np.clip(f_vec[:, 1], -1.0, 1.0))
         low_mask = ankle_p[:, 1] <= np.percentile(ankle_p[:, 1], 35)
         flat_pitch = float(np.median(pitch[low_mask])) if np.any(low_mask) else float(np.median(pitch))
         flat_yaw = float(np.median(f_vec[low_mask, 0])) if np.any(low_mask) else float(np.median(f_vec[:, 0]))
         dp, dyaw = pitch - flat_pitch, f_vec[:, 0] - flat_yaw
-        z_foot = _norm(np.stack([dyaw, np.sin(dp), np.cos(dp)], axis=1))
-        x_foot = _norm(np.cross(np.broadcast_to(np.array([0.0, 1.0, 0.0]), f_vec.shape), z_foot))
-        y_foot = _norm(np.cross(z_foot, x_foot))
+        z_foot = norm(np.stack([dyaw, np.sin(dp), np.cos(dp)], axis=1))
+        x_foot = norm(np.cross(np.broadcast_to(np.array([0.0, 1.0, 0.0]), f_vec.shape), z_foot))
+        y_foot = norm(np.cross(z_foot, x_foot))
         rots[s + 'Foot'] = np.stack([x_foot, y_foot, z_foot], axis=-1)
     return com_along, v_along, rots, leg
 
@@ -157,7 +157,7 @@ def sample_rotations_at_phase(ref_phases, ref_rotations, target_phases):
     return ref_rotations[indices]
 
 
-def _stride_pairs(times, joints_places, xi_star):
+def stride_pairs(times, joints_places, xi_star):
     """Detect valid steady-state (start, end) LeftFoot heel-strike index pairs."""
     if not joints_places or 'LeftUpLeg' not in joints_places or len(times) < 10:
         return []
@@ -171,8 +171,8 @@ def _stride_pairs(times, joints_places, xi_star):
     if period >= int(1.4 * rate) and (period // 2) in lags and acf(period // 2) >= 0.7 * acf(period):
         period //= 2
     w, soft = max(2, int(0.3 * period)), 2 * int(rate / 40.0) + 1
-    lands_l = [i for i in normal._peaks(normal._mean(sig['ankleLeft'], soft), w) if i < len(xi_star)]
-    lands_r = [i for i in normal._peaks(normal._mean(sig['ankleRight'], soft), w) if i < len(xi_star)]
+    lands_l = [i for i in normal.peaks(normal.mean(sig['ankleLeft'], soft), w) if i < len(xi_star)]
+    lands_r = [i for i in normal.peaks(normal.mean(sig['ankleRight'], soft), w) if i < len(xi_star)]
     pairs = []
     for a, b in zip(lands_l, lands_l[1:]):
         if not (0.65 * period <= (b - a) <= 1.35 * period):
@@ -191,7 +191,7 @@ def canonical_stride(ref_times, ref_com, ref_rots, joints=EVAL_JOINTS, leg=L0_DE
     n = len(ref_times)
     k0, k1 = (143, 213) if n == 355 else (0, n - 1)
     if ref_joints is not None:
-        valid = _stride_pairs(ref_times, ref_joints, xi_star)
+        valid = stride_pairs(ref_times, ref_joints, xi_star)
         if valid:
             med_len = np.median([b - a for a, b in valid])
             k0, k1 = min(valid, key=lambda ab: abs((ab[1] - ab[0]) - med_len))
@@ -221,10 +221,10 @@ def align_initial_phase(phase_canon, canon_rots, xi_rob, rob_rots, d_xi, grid_si
     return best_theta0
 
 
-def _robot_phase(xi_rob, rob_joints, robot_times, phase_canon, canon_rots, rob_rots, d_xi):
+def robot_phase(xi_rob, rob_joints, robot_times, phase_canon, canon_rots, rob_rots, d_xi):
     """Parameterize robot trajectory strictly by Capture Point progression xi* per stride."""
     if rob_joints is not None:
-        valid = _stride_pairs(robot_times, rob_joints, xi_rob)
+        valid = stride_pairs(robot_times, rob_joints, xi_rob)
         if valid:
             phases = np.zeros(len(xi_rob))
             mask = np.zeros(len(xi_rob), dtype=bool)
@@ -248,7 +248,7 @@ def compute_gvs(ref_times, ref_com, ref_rots, robot_times, robot_com, robot_rots
     phase_canon, canon_rots, d_xi = canonical_stride(
         ref_times, ref_com, ref_rots, joints, leg, ref_joints=ref_joints)
     _, xi_rob = capture_point(robot_times, robot_com, leg=leg)
-    phase_rob, mask = _robot_phase(xi_rob, rob_joints, robot_times, phase_canon, canon_rots, robot_rots, d_xi)
+    phase_rob, mask = robot_phase(xi_rob, rob_joints, robot_times, phase_canon, canon_rots, robot_rots, d_xi)
 
     gvs = {}
     for joint in joints:

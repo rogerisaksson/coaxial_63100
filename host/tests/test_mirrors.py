@@ -271,7 +271,7 @@ def test_the_robots_manifest_is_its_build(r):
     build, lib = mechatronics.robot(), mechatronics.library()
     r.check("each stack's motor, gearbox and inverter is the library's", all(
         named in lib[part] for stack in build['stacks'].values() for part, named in zip(mechatronics.PARTS, stack)))
-    motors = mechatronics._toml(os.path.join(mechatronics.ROBOTS, mechatronics.ROBOT + '.toml'))['drives']['motors']
+    motors = mechatronics.toml(os.path.join(mechatronics.ROBOTS, mechatronics.ROBOT + '.toml'))['drives']['motors']
     motors['U9'] = ['knee']
     try:
         mechatronics.robot()

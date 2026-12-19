@@ -74,10 +74,10 @@ def eye_oled_local():
              mk_ring(r_max, False, -0.00022), mk_ring(r_max, True), mk_ring(0.0056, True))
     cols = ((12, 14, 18), (32, 36, 42), (14, 16, 22), (20, 24, 32), (30, 34, 42),
             (10, 12, 16), (76, 82, 90), (48, 54, 62), (36, 40, 48), fh.CHASSIS_CF, fh.CHASSIS_CF)
-    return [t for k in range(len(rings)) for t in fh._stitch_rings(rings[(k + 1) % len(rings)], rings[k], cols[k])]
+    return [t for k in range(len(rings)) for t in fh.stitch_rings(rings[(k + 1) % len(rings)], rings[k], cols[k])]
 
 
-def _eyes_posed(gaze):
+def eyes_posed(gaze):
     """Pose stereo cameras, eye OLEDs, 2-axis gimbals and servos."""
     from machine.eyes import gaze as gm, gimbal, stereo
     np = fl.np_mod()
@@ -112,7 +112,7 @@ def _eyes_posed(gaze):
     return out
 
 
-def _expressions_posed(blink, brow_lift, brow_tilt, smile, jaw_open):
+def expressions_posed(blink, brow_lift, brow_tilt, smile, jaw_open):
     """Pose brows, eyelids, OLED PCB and mouth pixels."""
     np = fl.np_mod()
     bl, blf = max(0.0, min(1.0, float(blink))), max(-1.0, min(1.0, float(brow_lift)))
@@ -140,8 +140,8 @@ def _expressions_posed(blink, brow_lift, brow_tilt, smile, jaw_open):
 
 def head_parts(gaze=(0.0, 0.0, 0.02), blink=0.0, brow_lift=0.0, brow_tilt=0.0, smile=0.0, jaw_open=0.0, plates=True):
     """Return `{name: [(tri, rgb)]}` of the mechanical head in `head` local frame (m)."""
-    out = {'chassis': fl.chassis_static(), 'compute_heatsink': fl.compute_heatsink(), **fl.ear_microphones(), **_eyes_posed(gaze)}
-    expr = _expressions_posed(blink, brow_lift, brow_tilt, smile, jaw_open)
+    out = {'chassis': fl.chassis_static(), 'compute_heatsink': fl.compute_heatsink(), **fl.ear_microphones(), **eyes_posed(gaze)}
+    expr = expressions_posed(blink, brow_lift, brow_tilt, smile, jaw_open)
     return ({**out, 'inner_liner': fl.inner_liner(), **fl.static_plates(), **expr} if plates
             else {**out, **{k: v for k, v in expr.items() if k.endswith(('_servos', '_linkages', '_pcb'))}})
 

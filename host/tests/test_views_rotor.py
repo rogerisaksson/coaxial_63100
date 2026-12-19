@@ -13,7 +13,7 @@ def test_the_instruments_stand_clear_of_the_motor(report):
 
     width, height = layout.BOX.width, layout.BOX.rows
     n_left, n_right = len(layout.SOA_NODES), len(layout.BOARD_NODES)
-    frame, _lit = cross_section._raster(
+    frame, _lit = cross_section.raster(
         6.0, 24, 28, width, height, None, None, None,
         [(0.4, cross_section.SOA_OK)] * n_left, [(0.3, cross_section.SOA_OK)] * n_right,
         [(0.5, cross_section.SOA_OK)],
@@ -313,7 +313,7 @@ def test_the_foot_says_trip_while_the_cap_holds(report):
         ident = {'state': state, 'margin': margin, 'trip_cap': cap}
         if floor is not None:
             ident['margin_floor'] = floor
-        return thermal._policy({'ident': ident})
+        return thermal.policy({'ident': ident})
 
     label, word, ink = foot('STABLE', 0.7204, 0.7212)
     report.check('the trip cap in hand under the floor says TRIP with the '
@@ -340,7 +340,7 @@ def test_the_foot_says_trip_while_the_cap_holds(report):
     label, word, ink = foot('UNCERTAIN', 0.80, 1.0)
     report.check('and a board before MINOR 17 answers no cap and reads as '
                  'before', foot('UNCERTAIN', 0.80, 1.0)[1] == 'UNCR 80%'
-                 and thermal._policy({'ident': {'state': 'UNCERTAIN',
+                 and thermal.policy({'ident': {'state': 'UNCERTAIN',
                                              'margin': 0.8}})[1] == 'UNCR 80%',
                  word)
 

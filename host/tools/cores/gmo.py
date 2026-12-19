@@ -4,12 +4,12 @@ import os
 import re
 
 from tools import REPO
-from tools.cores.wbc import DRIVEN, N, _define
+from tools.cores.wbc import DRIVEN, N, define
 
 _d, _i, _vp = ctypes.c_double, ctypes.c_int, ctypes.c_void_p
 
 
-def _gmo_define(name):
+def gmo_define(name):
     with open(os.path.join(REPO, 'wbc', 'inc', 'wbc_gmo.h'), encoding='utf-8') as f:
         found = re.search(r'#define %s +(\d+)' % name, f.read())
     if not found:
@@ -18,7 +18,7 @@ def _gmo_define(name):
 
 
 #: The observer's sizes, as wbc_gmo.h defines them; the robot's chain's body in doubles (wbc_body_t).
-GMO_P, GMO_E, GMO_PUSH, GMO_C, GMO_PAIRS, GMO_T, GMO_S, GMO_M = (_gmo_define(n) for n in (
+GMO_P, GMO_E, GMO_PUSH, GMO_C, GMO_PAIRS, GMO_T, GMO_S, GMO_M = (gmo_define(n) for n in (
     'WBC_GMO_POINTS', 'WBC_GMO_EDGES', 'WBC_GMO_PUSHES', 'WBC_GMO_CAPSULES', 'WBC_GMO_PAIRS', 'WBC_GMO_TOUCH',
     'WBC_GMO_SHARES', 'WBC_GMO_MANIFOLDS'))
 GMO_F = GMO_PUSH + N - 6 + GMO_T
@@ -28,9 +28,9 @@ def horizon():
     """The robot's pairs' envelope, m (`horizon`): the preload distance of working_envelope_scoper.lisp."""
     from machine.texts import kernel
     return kernel.said('evaluate-operating-point-horizon', 'manifold-preload-distance-mm') * 1e-3
-_LINKS = _define('WBC_LINKS')
-BODY_DOUBLES = (2 * 12 * _LINKS + (N - 6) + 2 * 3 * _LINKS + N + 3 * 6 * _LINKS + 10 * _LINKS + 6 * _LINKS + _LINKS
-                + 3 * _LINKS + N * N + N)
+LINKS = define('WBC_LINKS')
+BODY_DOUBLES = (2 * 12 * LINKS + (N - 6) + 2 * 3 * LINKS + N + 3 * 6 * LINKS + 10 * LINKS + 6 * LINKS + LINKS
+                + 3 * LINKS + N * N + N)
 
 
 #: A row of the split's matrices, padded to whole 64-byte lines (WBC_GMO_LD).

@@ -35,7 +35,7 @@ def linked():
         out[key] = ('torso', over + mid, pin - mid, 'pelvis', joint + ball, float(np.linalg.norm(pin - ball)))
     for side, sign in (('left', 1.0), ('right', -1.0)):
         for kind in ('ankle', 'ankle_roll'):
-            _seg, axle, pin, _bend, ball = skeleton._rod('left_', kind)
+            _seg, axle, pin, _bend, ball = skeleton.rod('left_', kind)
             axle, pin, ball = (np.asarray(v, float) * (sign, 1.0, 1.0) for v in (axle, pin, ball))
             mid = np.array([pin[0], axle[1], axle[2]])
             out['%s_%s' % (side, kind)] = (side + '_shank', mid, pin - mid, side + '_foot', ball + (0.0, SHANK, 0.0),

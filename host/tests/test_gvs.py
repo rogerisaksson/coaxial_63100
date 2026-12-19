@@ -162,7 +162,7 @@ def test_data_oriented_ballistic_wire_and_module_addressing(report):
                  abs(sym_val - raw_val) < 1e-6 and abs(sym_val - 0.85) < 1e-6,
                  'sym = %.3f, raw = %.3f' % (sym_val, raw_val))
 
-    snap = ballistic._snapshot()
+    snap = ballistic.snapshot()
     try:
         mutated = ballistic.put(plan, {
             'wire[3,0,%d]' % col_drive: 0.72,
@@ -181,7 +181,7 @@ def test_data_oriented_ballistic_wire_and_module_addressing(report):
                      and abs(stride.PHI_W - math.pi * 0.38) < 1e-9,
                      'PHI_W = %.4f' % stride.PHI_W)
     finally:
-        ballistic._restore(snap)
+        ballistic.restore(snap)
 
     report.check('_restore() cleanly restores all module constants',
                  abs(stride.AHEAD_M_S - 0.80) < 1e-9 and abs(impedance.GOING_S - 0.28) < 1e-9,
@@ -325,7 +325,7 @@ def test_a_take_is_drawn_a_strip_and_its_poses_a_row(report):
 
 def test_a_house_run_is_parted_and_read_beside_another_tree(report):
     """The house bench's parts of an errand (`house._parts`) and its runs read in pairs with another tree's
-    (`house._paired`), on runs laid by hand."""
+    (`house.paired`), on runs laid by hand."""
     from tools.sim import house
     phases = [(0.4, 'None/rest', 0, 0), (1.0, 'walk/turn', 0, 0), (2.5, 'walk/walk', 0, 0), (4.0, 'place/tread', 0, 0),
               (5.0, 'walk/walk', 0, 0), (6.0, 'None/lower', 0, 0), (7.0, 'None/seated', 0, 0)]
@@ -335,7 +335,7 @@ def test_a_house_run_is_parted_and_read_beside_another_tree(report):
     runs = [['--one', '0.5', '0.2', '0.0', 'sit_chair'], ['--one', '0.5', '0.8', '0.0', 'sit_chair']]
     here = [{'result': 'ok', 'reached': 20.0, 'parts': {'walk/turn': 3.0}}, {'result': 'fell'}]
     there = [{'result': 'ok', 'reached': 21.0, 'parts': {'walk/turn': 4.0}}, {'result': 'ok', 'reached': 19.0}]
-    lines = house._paired(runs, here, there)
+    lines = house.paired(runs, here, there)
     report.check('runs read in pairs: each tree\'s tally, seconds apart, parts apart and the runs flipped',
                  lines[0].startswith('sit_chair: here ok 1 fell 1 short 0 | there ok 2 fell 0 short 0 | paired 1: -1.00 s')
                  and 'walk/turn -1.00' in lines[1] and '(0.5 0.8 0.0) ok->fell' in lines[2], '\n'.join(lines))

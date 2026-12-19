@@ -29,7 +29,7 @@ from terminal.ui.stage import frame_of, stage
 from terminal.ui.taskbar import room
 from terminal.views.desk.boxes import (buffer_box, chain_box, digital_box, legend,
                                        scale)
-from terminal.views.desk.load import (HOST_RING, _clocked, drain, duties_from, plan,
+from terminal.views.desk.load import (HOST_RING, clocked, drain, duties_from, plan,
                                       rows_from, take_link)
 
 _screen.CHATTER = False     # the boot bar replaced the scroll
@@ -135,7 +135,7 @@ def watch(rig, args, layout, chain, params):
         if clock['state'] is None or now - clock['at'] > 0.5:
             # The buffer gauge moves slowly by construction, and this is a
             # whole round trip spent on it.
-            _clocked(clock, rig, now)
+            clocked(clock, rig, now)
         # The level before the drain: after it every queue is empty by
         # construction and the gauge would read nothing on a task that is only
         # just keeping up.

@@ -14,7 +14,7 @@ from machine.errors import MachineError
 from machine.process import checkpoint, engrams
 from machine.process.engram_catalog import Engram
 from machine.process.hotswap_cores import (
-    _CORE_CACHE, _ensure_core_bank, _validate_and_swap_core,
+    CORE_CACHE, ensure_core_bank, validate_and_swap_core,
     compile_batch, compile_unit, normalize_specs,
 )
 
@@ -25,12 +25,12 @@ DEFAULT_STEPS, REMOTE_TIMEOUT_S, SOCK_MIN_TIMEOUT_S = 500, 15.0, 0.05
 def swap(g, unit: Any, keep: str = '', s=None) -> dict[str, Any]:
     """Compile (if needed), dry-run validate, and hot-swap `unit` (core or engram) into live `g`."""
     if isinstance(unit, str) and not unit.strip().startswith(('{', '[')) and not os.path.isfile(unit):
-        if unit in _CORE_CACHE:
-            return _validate_and_swap_core(g, copy.copy(_CORE_CACHE[unit]))
+        if unit in CORE_CACHE:
+            return validate_and_swap_core(g, copy.copy(CORE_CACHE[unit]))
         res = engrams.swap(g, unit, keep=keep, s=s)
         return {'type': 'engram', **res}
     if isinstance(unit, dict) and callable(unit.get('callable')) and unit.get('type') == 'core':
-        return _validate_and_swap_core(g, unit)
+        return validate_and_swap_core(g, unit)
     if isinstance(unit, dict) and isinstance(unit.get('engram'), Engram) and 'payload' in unit:
         res = engrams.swap(g, unit['engram'], keep=keep or unit.get('keep', ''), s=s)
         return {'type': 'engram', **res}
@@ -38,7 +38,7 @@ def swap(g, unit: Any, keep: str = '', s=None) -> dict[str, Any]:
     if rec['type'] == 'engram':
         res = engrams.swap(g, rec['engram'], keep=keep or rec.get('keep', ''), s=s)
         return {'type': 'engram', 'compile_ms': rec['compile_ms'], **res}
-    out = _validate_and_swap_core(g, rec)
+    out = validate_and_swap_core(g, rec)
     out['compile_ms'] = rec['compile_ms']
     return out
 
@@ -46,7 +46,7 @@ def swap(g, unit: Any, keep: str = '', s=None) -> dict[str, Any]:
 def swap_batch(g, specs: Any, s=None) -> list[dict[str, Any]]:
     """Compile and atomically hot-swap a batch of cores and/or engrams; roll back batch on failure."""
     compiled = compile_batch(specs, g=g)
-    bk = _ensure_core_bank(g)
+    bk = ensure_core_bank(g)
     prev_hooks = {r['hook']: (r['hook'] in bk['stock_cores'], bk['stock_cores'].get(r['hook']),
                               bk['active_cores'].get(r['hook']), g.get(r['hook']))
                   for r in compiled if r['type'] == 'core' and r.get('hook') in g}
@@ -84,7 +84,7 @@ def swap_batch(g, specs: Any, s=None) -> list[dict[str, Any]]:
 
 def unload(g, target: str, keep: str = '', s=None):
     """Restore stock core `target` (hook name) and/or stock engram `target` (slot name)."""
-    bk = _ensure_core_bank(g)
+    bk = ensure_core_bank(g)
     if target in bk['stock_cores']:
         g[target] = bk['stock_cores'].pop(target)
         bk['active_cores'].pop(target, None)
@@ -157,12 +157,12 @@ def unpack_state(s, packed: dict[str, Any]):
         np.copyto(m.geom_quat, gquat)
         np.copyto(m.geom_size, gsize)
     world_snap = {k: v for k, v in packed['world'].items() if k != 'model_geom'}
-    bk = engrams._ensure_bank(g)
+    bk = engrams.ensure_bank(g)
     bank_pack = packed['g']['bank']
     slots = {}
     for k, sv in bank_pack['slots'].items():
         if k not in bk['moves']:
-            bk['moves'][k] = bank._build_slot(g, world, k[0], k[1])
+            bk['moves'][k] = bank.build_slot(g, world, k[0], k[1])
         slots[k] = {'ref': bk['moves'][k], 'arrays': sv['arrays'], 'scalars': sv['scalars'], 'gains': sv['gains']}
     g_snap = dict(packed['g'], bank={
         'slots': slots, 'handover': bank_pack['handover'], 'programs': bank_pack['programs'],
@@ -196,7 +196,7 @@ def list_states(s) -> list[str]:
     return sorted((s.get('_checkpoints') or {}).keys())
 
 
-def _quat_mul(a, b):
+def quat_mul(a, b):
     """Hamilton product of `(w, x, y, z)` unit quaternions."""
     import numpy as np
     aw, ax, ay, az = float(a[0]), float(a[1]), float(a[2]), float(a[3])
@@ -241,7 +241,7 @@ def place_robot(s, *, where=None, yaw: float | None = None, yaw_deg: float | Non
     elif yaw is not None:
         dyaw = float(yaw) - h0
         qy = np.array([libm.cos(0.5 * dyaw), 0.0, libm.sin(0.5 * dyaw), 0.0])
-        q_new = _quat_mul(qy, d.qpos[3:7])
+        q_new = quat_mul(qy, d.qpos[3:7])
         d.qpos[3:7] = q_new / max(1e-12, float(np.linalg.norm(q_new)))
         if abs(dyaw) > 1e-12:
             cd, sd = libm.cos(dyaw), libm.sin(dyaw)

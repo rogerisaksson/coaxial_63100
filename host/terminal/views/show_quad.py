@@ -263,7 +263,7 @@ def _craft_w_top(craft_name, craft):
 
 def _reset_view_fx():
     """Clear trail, gimbal blur, FOC scope wave, and Futaba TX stick trails across cuts."""
-    chrome._TRAIL.clear()
+    chrome.TRAIL.clear()
     onboard.reset_blur()
     foc_panel.reset_wave()
     rc_tx.reset_tx()
@@ -294,7 +294,7 @@ def _craft_inset_spec(now, rotors, flight, held, labels, width, chased, craft_na
 _EMU_STOP_WAIT_S = 10.0
 
 
-def _unlinked(step, count, emu, renodes=0):
+def unlinked(step, count, emu, renodes=0):
     """Format teardown status from `Flying.unlinked` (last share, text) for EMU Renode or SIM."""
     if step is None:
         return "the flight's process ended before closing the boards"
@@ -431,7 +431,7 @@ def run_craft_view(argv, doc, craft, gfx, flown_mod, compose_fn, thrusts_fn, loo
         finally:
             drawing.close()
         sys.stdout.write('\n')
-        closing([('rotors', close_note or _unlinked(apart.unlinked, len(labels), emu, renode_n))]
+        closing([('rotors', close_note or unlinked(apart.unlinked, len(labels), emu, renode_n))]
                 + ([('recording', written)] if written else []), terminal, 0)
     return answer(leaving)
 

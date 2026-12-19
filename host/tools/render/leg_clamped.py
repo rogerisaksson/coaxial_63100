@@ -12,7 +12,7 @@ behind a straight hip meets the hip's back before that (`heel`).
 Down the shank: its tube to a printed fork on the ankle's cross, the foot printed in profile, its plate and
 soles (`foot`); each ankle drive's tight clamp on its output ring, its lug out to its rod's pin, the rod - a
 printed cartridge of leaves between a head and an eye (`leaves`) - down to the heel's shaft on its steel horn, as
-`skeleton._rod` lays its ends, a printed cover on each drive's gable (`covers`); all of it turned with the ankle
+`skeleton.rod` lays its ends, a printed cover on each drive's gable (`covers`); all of it turned with the ankle
 by `linked` (`foot_swung` holds its air through the ankle's travel). The cables (`knee_hose`): the knee's into its
 board's cover, the foot's to the soles' box. Drawn from ahead, from the side, from behind and with the knee bent.
 """
@@ -57,7 +57,7 @@ def _lever_cached(robot, kind):
     from machine.body import skeleton
     _ = robot
     drive = kc.laid()['pitch' if kind == 'ankle' else 'roll'][0]
-    _seg, hub, pin, _bend, _ball = skeleton._rod('left_', kind)
+    _seg, hub, pin, _bend, _ball = skeleton.rod('left_', kind)
     (gx0, gx1, ring), (mx0, _mx1, _mr) = drive['gear'], drive['motor']
     face, way = (gx1, 1.0) if gx0 >= mx0 else (gx0, -1.0)
     x0, x1 = sorted((face, face - way * ((1.0 - em.OUTPUT_SHARE) * (gx1 - gx0) - 0.0025)))
@@ -75,7 +75,7 @@ def _lever_cached(robot, kind):
 
 def lever(kind):
     """(band, lug, the lug's faces): the tight clamp on an ankle drive's output ring - a slit band, its screws hid
-    (`sized.band`) - and its lug out to its rod's pin (`skeleton._rod`'s), the knee's frame: a plate between the
+    (`sized.band`) - and its lug out to its rod's pin (`skeleton.rod`'s), the knee's frame: a plate between the
     rod's fork's cheeks (`leaves`), from the band's inner face - the bed the two are printed on, as one - to GAP_X
     past the pin (the faces, x), as wide round the pin as the ball's boss, its root spread SPREAD round the band,
     up the side its rod never hangs."""
@@ -91,7 +91,7 @@ def linked(pitch=0.0, roll=0.0, bow=None):
     from machine.body import skeleton
     out = {'bands': [], 'lugs': []}
     for kind in leaves.KINDS:
-        turn, hub = leaves.ends(kind, pitch, roll)[3], skeleton._rod('left_', kind)[1]
+        turn, hub = leaves.ends(kind, pitch, roll)[3], skeleton.rod('left_', kind)[1]
         band, lug, faces = lever(kind)
         out['bands'] += cl.tilted(band, -turn, (hub[1], hub[2]))
         out['lugs'] += cl.tilted(lug, -turn, (hub[1], hub[2]))
@@ -128,7 +128,7 @@ def _covers_cached(robot):
     _ = robot
     out = []
     for kind in leaves.KINDS:
-        _seg, hub, pin, _bend, _ball = skeleton._rod('left_', kind)
+        _seg, hub, pin, _bend, _ball = skeleton.rod('left_', kind)
         band, _lug, faces = lever(kind)
         way, rim = math.copysign(1.0, pin[0]), max(float(np.hypot(*(tri[:, 1:] - hub[1:]).T).max()) for tri, _c in band)
         spring = max(v[1] for v in leaves.stops().values()) / linkage.RODS[kind][0][2]
@@ -144,7 +144,7 @@ def _covers_cached(robot):
         for bearing in (135.0, 165.0, 195.0):               # under the drive, ahead of its lever and its rod
             y, z = (hub[1] + (rim + 2.5 * COVER_M) * math.cos(math.radians(bearing)),
                     hub[2] + (rim + 2.5 * COVER_M) * math.sin(math.radians(bearing)))
-            out += km._rod((way * (abs(faces[0]) - 0.008), y, z), (x0, y, z), 1.75 * COVER_M, em.FRAME)
+            out += km.rod((way * (abs(faces[0]) - 0.008), y, z), (x0, y, z), 1.75 * COVER_M, em.FRAME)
     return tuple(out)
 
 
@@ -157,7 +157,7 @@ def covers():
     return list(_covers_cached(mechatronics.ROBOT))
 
 
-def _lifted(parts, word=''):
+def lifted(parts, word=''):
     """{word + name: tris}: parts of the hip's sketch (`hip_clamped`, the hip's frame) in the knee's - the hip THIGH
     up the knee's frame, where the thigh's lean lays it."""
     from machine.body.figure import THIGH
@@ -168,7 +168,7 @@ def _lifted(parts, word=''):
 def _thigh_cached(robot):
     """Cached `{name: tuple(tris)}` of the thigh above the knee's clamp."""
     _ = robot
-    return {k: tuple(v) for k, v in _lifted(hc.links()['thigh']).items()}
+    return {k: tuple(v) for k, v in lifted(hc.links()['thigh']).items()}
 
 
 def thigh(ahead):
@@ -189,8 +189,8 @@ def _hip_cached(robot):
     _ = robot
     links, out = hc.links(), {}
     for link, word in (('roll', 'cradle '), ('yaw', 'yaw '), ('pelvis', 'pelvis ')):
-        out.update(_lifted(links[link], word))
-    out.update(_lifted({'hip hoses': hc.slung()}))
+        out.update(lifted(links[link], word))
+    out.update(lifted({'hip hoses': hc.slung()}))
     return {k: tuple(v) for k, v in out.items()}
 
 
@@ -257,24 +257,24 @@ def _shank_cached(robot):
     dress, limb = em._limb(face_f, 1.0, r_s, -e, 'torx', False, foot_ld)
     out['fork flange'] = [(tri + (bone, 0.0, ahead), c) for tri, c in dress + limb]
     _top, low = kc.seats(ahead)
-    out['shank tube'] = m._prism(m._circle(r_s, 40, (bone, ahead)), face_f + em.FLANGE_M,
+    out['shank tube'] = m.prism(m.circle(r_s, 40, (bone, ahead)), face_f + em.FLANGE_M,
                                  low - em.SEAT_M - em.FLANGE_M, em.CARBON)
     _stage, pin_r, half = skeleton.CROSS
     ankle = (0.0, -SHANK, 0.0)
-    out['cross'] = (em._drum(pin_r, -half, half, STEEL, at=(-SHANK, 0.0))
-                    + km._rod((0.0, -SHANK, -half), (0.0, -SHANK, half), pin_r, STEEL))
+    out['cross'] = (em.drum(pin_r, -half, half, STEEL, at=(-SHANK, 0.0))
+                    + km.rod((0.0, -SHANK, -half), (0.0, -SHANK, half), pin_r, STEEL))
     out.update(foot.parts())                             # the printed foot, its plate and soles
     out.update(linked(), **{'crank covers': covers()})
-    balls = [skeleton._rod('left_', k)[4] for k in leaves.KINDS]
+    balls = [skeleton.rod('left_', k)[4] for k in leaves.KINDS]
     (_x, y_h, z_h), far = balls[0], ARM_X - AIR             # the heel's shaft through both balls, between the arms
     horn = leaves.hull(leaves.ring((y_h, z_h), HORN_M) + [(-SHANK + s * BOSS_M, z) for s in (1.0, -1.0)
                                                          for z in (-half, foot.PILLAR_M - half)])
     heel = em._rounded(cl.filleted(horn), -HORN_X, HORN_X, STEEL, axis=0, r=0.001, steps=1)
-    heel += km._rod((-far, y_h, z_h), (far, y_h, z_h), leaves.SHAFT_M, STEEL)
+    heel += km.rod((-far, y_h, z_h), (far, y_h, z_h), leaves.SHAFT_M, STEEL)
     for b in balls:                                         # a cone a side of each eye: the foot's roll its tilt
         inner, outer = sorted((math.copysign(HORN_X, b[0]), b[0] - math.copysign(leaves.EYE_X, b[0])), key=abs)
-        heel += km._rod((inner, y_h, z_h), (outer, y_h, z_h), 1.4 * leaves.SHAFT_M, STEEL)
-        heel += km._rod((b[0] + math.copysign(leaves.EYE_X, b[0]), y_h, z_h), (math.copysign(far, b[0]), y_h, z_h),
+        heel += km.rod((inner, y_h, z_h), (outer, y_h, z_h), 1.4 * leaves.SHAFT_M, STEEL)
+        heel += km.rod((b[0] + math.copysign(leaves.EYE_X, b[0]), y_h, z_h), (math.copysign(far, b[0]), y_h, z_h),
                         1.4 * leaves.SHAFT_M, STEEL)
     out['heel bar'] = heel
     return {k: tuple(v) for k, v in out.items()}
@@ -304,14 +304,14 @@ def stop(ahead, step=2.5, coarse=4):
     turns = np.arange(0.0, drives.TRAVEL['knee'][1] + 0.1, step)
 
     def hit(i):
-        return km._least(near, pts @ km._rx(float(turns[i])).T, h) < em.CLEAR_M
+        return km._least(near, pts @ km.rx(float(turns[i])).T, h) < em.CLEAR_M
     looks = list(range(0, len(turns), coarse)) + ([len(turns) - 1] if (len(turns) - 1) % coarse else [])
     first = next((i for i in looks if hit(i)), None)
     if first is None:
         return float(turns[-1]), None
     for i in range(max(first - coarse + 1, 0), first + 1):
         if i == first or hit(i):
-            return (float(turns[i - 1]) if i else 0.0), knee_stop._culprits(still, moving, float(turns[i]), h)
+            return (float(turns[i - 1]) if i else 0.0), knee_stop.culprits(still, moving, float(turns[i]), h)
     return float(turns[first - 1]), None
 
 
@@ -320,7 +320,7 @@ def _air(still, low, deg):
     turned `deg`, and the part of `still` nearest them - each part told only where it stands by them."""
     import numpy as np
     from scipy.spatial import KDTree
-    at = low @ km._rx(float(deg)).T
+    at = low @ km.rx(float(deg)).T
     tree, lo, hi, gaps = KDTree(at), at.min(axis=0) - 0.006, at.max(axis=0) + 0.006, []
     for name, part in still.items():
         tris = np.array([tri for tri, _c in part])
@@ -364,7 +364,7 @@ def bodies(ahead, flex=0.0):
     up = [t for v in dict(thigh(ahead), **hip(), **knee_hose.knee(flex)).values() for t in v]
     lower = shank()
     down = [t for v in dict(lower, **knee_hose.ankle(under(), lower['fork'])).values() for t in v]
-    return parts + up + km._turn(down, flex)
+    return parts + up + km.turn(down, flex)
 
 
 def main(argv=None):
@@ -375,11 +375,11 @@ def main(argv=None):
     lead = stated()
     px, views = 900, []
     parts = bodies(lead)
-    centre, half = kc._framed(parts)
+    centre, half = kc.framed(parts)
     for name, yaw, pitch in (('from ahead', 35.0, 15.0), ('from the side', 90.0, 8.0), ('from behind', -145.0, 15.0)):
         views.append((name, m.draw(parts, yaw=yaw, pitch=pitch, px=px, half=half, centre=centre)))
     parts = bodies(lead, flex=90.0)
-    centre, half = kc._framed(parts)
+    centre, half = kc.framed(parts)
     views.append(('the knee bent 90 deg', m.draw(parts, yaw=70.0, pitch=15.0, px=px, half=half, centre=centre)))
     sheet = Image.new('RGB', (2 * px, 2 * (px + 30) + 30), (18, 18, 18))
     pen = ImageDraw.Draw(sheet)

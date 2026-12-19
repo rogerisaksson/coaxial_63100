@@ -45,9 +45,9 @@ def aired(step=5.0, ease=3.0):
 def crossed():
     """Triangle crossings across `sr.TRAVEL`: bilateral overlap plus moving crank/rod vs stack/arm."""
     from tools.render import clips, shoulder_mount as sm
-    still, total = sr._pectoral_still(), 0
+    still, total = sr.pectoral_still(), 0
     for roll in (sr.TRAVEL[0], -15.0, 0.0, 45.0, 90.0, sr.TRAVEL[1]):
-        cr = sr._crank_parts(roll)
+        cr = sr.crank_parts(roll)
         mov = [t for k, v in cr.items() if k != 'ring' for t in v]
         left = still + [t for v in cr.values() for t in v]
         sh_p = sm.posed(0.0, roll)

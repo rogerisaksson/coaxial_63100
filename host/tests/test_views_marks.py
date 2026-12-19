@@ -8,6 +8,18 @@ from tools.dev.focus import chosen
 from views_kit import Report
 
 
+def _spans(shown):
+    """A shown text's styled spans, none where what is shown is no text."""
+    return getattr(shown, 'spans', ())
+
+
+def _shade(style):
+    """A style's colour as (red, green, blue); a style that names none is a fault of the suite's."""
+    triplet = style.color.triplet if style.color is not None else None
+    assert triplet is not None, style
+    return (triplet.red, triplet.green, triplet.blue)
+
+
 def _drawn(lines, ink):
     """The dots of each braille cell of `lines` (`gynoid.render`'s) drawn in `ink` as the fold steps it."""
     from coaxial.graphics import lit
@@ -24,10 +36,10 @@ def test_carbon_and_hard_shells_drawn_through_their_screens(report):
     import numpy as np
     from coaxial.graphics import lit, livery, panels, raster
     half = np.array([lit.KEY]) + (0.0, 0.0, float(np.linalg.norm(lit.KEY)))
-    plain, carbon, other, hard = (lit._light(at, np.array([ink]), np.zeros((1, 2)))[0].astype(int) for at, ink in (
+    plain, carbon, other, hard = (lit.light(at, np.array([ink]), np.zeros((1, 2)))[0].astype(int) for at, ink in (
         (half, lit.paint((60, 60, 60))), (half, lit.paint((60, 60, 60), twill=True)),
         (half * (-1.0, 1.0, 1.0), lit.paint((60, 60, 60), twill=True)), (half, lit.paint((60, 60, 60), hard=True))))
-    tube, turned = (lit._light(at, np.array([livery.TUBE]), np.zeros((1, 2)))[0].astype(int) for at in (half, half * (-1.0, 1.0, 1.0)))
+    tube, turned = (lit.light(at, np.array([livery.TUBE]), np.zeros((1, 2)))[0].astype(int) for at in (half, half * (-1.0, 1.0, 1.0)))
     report.check("carbon fibre gleams under its clear coat and tells its twill's hand by the side it faces, a paint the "
                  "blue noise, a hard shell none; the shell under clothes is carbon; the livery's tube carbon as a "
                  "hard shell - its hand a quarter over -, its rims, its foam and its drives hard shells' paints",
@@ -189,7 +201,7 @@ def test_ux_pages_and_cache_poison_guard(report):
         py_src = os.path.join(tmp, 'live_mod.py')
         with open(py_src, 'w', encoding='utf-8') as fh:
             fh.write('X = 1\n')
-        future_ns = mechatronics._START_NS + 5_000_000_000
+        future_ns = mechatronics.START_NS + 5_000_000_000
         os.utime(py_src, ns=(future_ns, future_ns))
         key = '_test_poison_guard_%d' % os.getpid()
         cache_path = os.path.join(mechatronics.CACHE, key + '.json')
@@ -199,7 +211,7 @@ def test_ux_pages_and_cache_poison_guard(report):
                          got == {'stale': True} and not os.path.exists(cache_path),
                          f'exists={os.path.exists(cache_path)}')
         finally:
-            mechatronics._COMPILED.pop(key, None)
+            mechatronics.COMPILED.pop(key, None)
             if os.path.exists(cache_path):
                 os.unlink(cache_path)
 
@@ -267,11 +279,11 @@ def test_console_chrome_feedback_osd_and_sparkline(report):
         bp_row = next((i for i, ln in enumerate(bp_lines) if 'MA/GN/ON' in ln), -1)
         bp_col = bp_lines[bp_row].find('MA/GN/ON') if bp_row >= 0 else -1
         bp_centered = 28 <= bp_col <= 56 and 8 <= bp_row <= 16
-        stage._HUD_PREV.clear()
+        stage.HUD_PREV.clear()
         p0 = stage.hud('TEST_FLASH', [('stage', 'HOVER')])
         p1 = stage.hud('TEST_FLASH', [('stage', 'FULL TILT')])
-        flashed = any(sp.style == 'value.flash' for sp in p1.renderable.spans)
-        calm0 = not any(sp.style == 'value.flash' for sp in p0.renderable.spans)
+        flashed = any(sp.style == 'value.flash' for sp in _spans(p1.renderable))
+        calm0 = not any(sp.style == 'value.flash' for sp in _spans(p0.renderable))
         rows_m = [t for t in menu.roster(0).renderables if isinstance(t, Text) and t.plain.strip()]
         has_pick = (any(sp.style == 'menu.pick' for sp in rows_m[0].spans)
                     and rows_m[0].plain[:2] in menu.SWEEP_BAR)
@@ -286,7 +298,7 @@ def test_console_chrome_feedback_osd_and_sparkline(report):
         bindings.UX.clear()
         bindings.UX.update(was_ux)
         phosphor.reset_transient()
-        stage._HUD_PREV.clear()
+        stage.HUD_PREV.clear()
 
 
 def test_retro_gimmicks_burnin_interlace_and_fast_hud(report):
@@ -302,10 +314,10 @@ def test_retro_gimmicks_burnin_interlace_and_fast_hud(report):
     crt_fx.reset_fx()
     try:
         w, h = 44, 12
-        src = [chrome_row._Row([Segment(('╭' + '─' * 20 + '╮').ljust(w) if r == 3 else ' ' * w)]) for r in range(h)]
+        src = [chrome_row.Row([Segment(('╭' + '─' * 20 + '╮').ljust(w) if r == 3 else ' ' * w)]) for r in range(h)]
         crt_fx.snapshot_contours(src)
         crt_fx.trigger_sync(now=50.0)
-        dst = [chrome_row._Row([Segment(' ' * w)]) for _ in range(h)]
+        dst = [chrome_row.Row([Segment(' ' * w)]) for _ in range(h)]
         stride = w + 2
         free = bytearray(b'\x01' * (stride * (h + 2)))
         placed = crt_fx.apply_burn_in(dst, 50.06, lambda _r, _c: True, free, stride, 'nostromo')
@@ -317,9 +329,9 @@ def test_retro_gimmicks_burnin_interlace_and_fast_hud(report):
         no_e, no_o = phosphor.grade_style(base, 0, 'nostromo', False), phosphor.grade_style(base, 0, 'nostromo', True)
         report.check('burn-in ghost fades cleanly, Tab skips burn-in, and CRT interlace dims odd rows',
                      placed > 0 and expired == 0 and no_tab_burn == 0 and all(len(r.text) == w for r in dst)
-                     and sp_e is base and sp_o.color.triplet.red < base.color.triplet.red
-                     and no_o.color.triplet.green < no_e.color.triplet.green,
-                     (placed, expired, no_tab_burn, sp_o.color.triplet))
+                     and sp_e is base and _shade(sp_o)[0] < _shade(base)[0]
+                     and _shade(no_o)[1] < _shade(no_e)[1],
+                     (placed, expired, no_tab_burn, _shade(sp_o)))
 
         bm = crt_fx.bus_meter(12.34)
         con = Console(file=io.StringIO(), force_terminal=True, width=100, height=24,
@@ -328,10 +340,10 @@ def test_retro_gimmicks_burnin_interlace_and_fast_hud(report):
         r_ref = [''.join(s.text for s in ln)
                  for ln in con.render_lines(taskbar.rail(), opts.update(width=taskbar.RAIL, height=16), pad=True)]
         r_fast = [tx for _s, tx, _b in taskbar.rail().row_specs(con, 16)]
-        stage._HUD_PREV.clear()
+        stage.HUD_PREV.clear()
         grp = Group(stage.hud('FLIGHT', [('stage', Text('FULL TILT', style='alarm')), ('long', 'x' * 44)]),
                     stage.hud('WIND  the way it blows, in the view', ['\x1b[38;5;51m\u283f\x1b[0m  gust']))
-        h_ref = [chrome_row._Row(ln) for ln in con.render_lines(grp, opts.update(width=40, height=12), pad=True)]
+        h_ref = [chrome_row.Row(ln) for ln in con.render_lines(grp, opts.update(width=40, height=12), pad=True)]
         h_fast = chrome_row.hud_panel_rows(con, opts, grp, 40, 12)
         report.check('bus meter and fast _Rail/HUD panel rows match Rich cell-for-cell',
                      len(bm) == 2 and all(0x2800 <= ord(c) <= 0x28FF for c in bm)
@@ -340,7 +352,7 @@ def test_retro_gimmicks_burnin_interlace_and_fast_hud(report):
                      (bm, r_fast == r_ref, h_fast is not None))
     finally:
         crt_fx.reset_fx()
-        stage._HUD_PREV.clear()
+        stage.HUD_PREV.clear()
 
 
 ROSTER = (test_carbon_and_hard_shells_drawn_through_their_screens, test_a_body_beside_the_figure_is_the_guards_surface,

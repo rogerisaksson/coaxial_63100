@@ -1,4 +1,4 @@
-"""The dials and gauges: the SOA legend, each on its own scale, round on this terminal, the sweep behind the needle."""
+"""The dials and gauges. The SOA legend, each on its own scale, round on this terminal, the sweep behind the needle."""
 import math
 import sys
 
@@ -345,12 +345,12 @@ def test_every_frame_corner_on_the_map_is_a_right_angle(report):
     judged, wrong = 0, []
     for cells in (40, 48, 60, 72, 88):
         dx = dy = tm.OUTER_MM / cells
-        rim, _ = tm._mask(cells, cells, ())
+        rim, _ = tm.mask(cells, cells, ())
         for mark in tm.MARKS:
             label, refs, _where, margin = mark
-            (c0, c1, r0, r1), lanes = tm._cell_rect(
+            (c0, c1, r0, r1), lanes = tm.cell_rect(
                 tm.frame(refs, margin), cells, cells, dx, dy)
-            rows, _ = tm._mask(cells, cells, (mark,))
+            rows, _ = tm.mask(cells, cells, (mark,))
             for side, c, lane in (('left', c0, lanes[0]),
                                   ('right', c1, lanes[1])):
                 for edge, r in (('top', r0), ('bottom', r1)):
@@ -370,7 +370,7 @@ def test_every_frame_corner_on_the_map_is_a_right_angle(report):
     # combinations: the lines meet the side and go no further.
     def drawn(lanes):
         rows = [[tm.FIELD] * 24 for _ in range(24)]
-        tm._draw_frame(rows, [2, 8, 1, 4], lanes, 12, 12)
+        tm.draw_frame(rows, [2, 8, 1, 4], lanes, 12, 12)
         return [glyph(rows, r, c) for r, c in ((1, 2), (1, 8), (4, 2), (4, 8))]
     report.check('a side in the outer lanes: ' + ' '.join(drawn([0, 1])),
                  drawn([0, 1]) == ['\u2856', '\u28b2', '\u2827', '\u283c'])

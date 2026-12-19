@@ -1,6 +1,6 @@
 """A page's playback: the states a world run apart said, drawn on a clock of their own.
 
-At an even pace, blended between two: the robot's own (`_blended`), a craft's (`terminal.views.quad.flying`).
+At an even pace, blended between two: the robot's own (`blended`), a craft's (`terminal.views.quad.flying`).
 
     playback = Playback()
     playback.push(said)                       # the states its process said since the last frame
@@ -26,7 +26,7 @@ class Playback:
 
     def __init__(self, blend=None, catch_up=CATCH_UP, most_s=MOST_S, follows=True):
         self.states, self.shown, self.wall, self.pace = [], None, None, 1.0
-        self.blend, self.catch_up, self.most_s, self.follows = blend or _blended, catch_up, most_s, follows
+        self.blend, self.catch_up, self.most_s, self.follows = blend or blended, catch_up, most_s, follows
 
     @classmethod
     def steady(cls, blend=None):
@@ -81,7 +81,7 @@ class Playback:
         return dict(b, t=self.shown, **self.blend(a, b, k))
 
 
-def _blended(a, b, k):
+def blended(a, b, k):
     """The joints, the pelvis's place, shortest-arc turn, heading, velocity and speed k of the way from a to b."""
     if math.dist(a['where'], b['where']) > 0.5:
         out = {'angles': b['angles'], 'where': b['where'], 'turn': b['turn'],

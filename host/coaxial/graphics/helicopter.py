@@ -42,7 +42,7 @@ NEG_ARROW_INK = (96, 224, 255)
 #: A T-REX 700's red canopy, fin and blade tips.
 RED = (186, 28, 36)
 
-_HELI_MESH = {}
+HELI_MESH = {}
 
 
 def at(x, y, z):
@@ -197,10 +197,10 @@ def tail_blades():
 
 def heli_mesh(which, see='shell'):
     """The cached `Mesh` for `'frame'`, `'main'` or `'tail'`."""
-    got = _HELI_MESH.get((which, see))
+    got = HELI_MESH.get((which, see))
     if got is None:
         builders = {'frame': lambda: heli_parts(see), 'main': main_blades, 'tail': tail_blades}
-        got = _HELI_MESH[(which, see)] = Mesh(builders[which]())
+        got = HELI_MESH[(which, see)] = Mesh(builders[which]())
     return got
 
 

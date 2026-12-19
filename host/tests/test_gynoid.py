@@ -320,7 +320,7 @@ def test_the_robots_gait_is_stated_on_it(report):
         tf.write('mass = 2.0\n')
         probe = tf.name
     calls = []
-    chk = lambda: (calls.append(1), mechatronics._toml(probe)['mass'])[1]
+    chk = lambda: (calls.append(1), mechatronics.toml(probe)['mass'])[1]
     try:
         v1 = mechatronics.compiled('_probe_test', (probe,), chk)
         v2 = mechatronics.compiled('_probe_test', (probe,), chk)
@@ -331,7 +331,7 @@ def test_the_robots_gait_is_stated_on_it(report):
         for p in (probe, os.path.join(mechatronics.CACHE, '_probe_test.json')):
             if os.path.exists(p):
                 os.unlink(p)
-        mechatronics._COMPILED.pop('_probe_test', None)
+        mechatronics.COMPILED.pop('_probe_test', None)
     import numpy as np
     from machine.body import compile as body, gearbox, looped
     boxes, ankle = gearbox.Boxes(np), figure.JOINTS.index('left_ankle')

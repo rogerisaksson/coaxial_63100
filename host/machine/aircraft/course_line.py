@@ -90,12 +90,12 @@ def craft_sphere(craft, floor_g, have=None):
         w_top = getattr(craft, 'W_TOP', pull.TOP)
         top = craft.K_THRUST * w_top * w_top / craft.MASS_KG
         have = aerokin.HEADROOM * min(craft.PULL_MAX, top)
-    cda = craft._wing_cda() if hasattr(craft, '_wing_cda') else craft.BODY_CDA
+    cda = craft.wing_cda() if hasattr(craft, 'wing_cda') else craft.BODY_CDA
     reserve = correction_reserve(craft.MASS_KG, cda, craft.RHO)
     return max(floor_g * craft.GRAVITY, have - reserve)
 
 
-def _on(row, s):
+def on(row, s):
     """A row of the line - its points, tangents or bends - `s` samples along it, between
     two."""
     n = len(row)
@@ -115,7 +115,7 @@ def nearest(line_, point, low, high):
         (line_['at'][j % n][0] - point[0]) ** 2 + (line_['at'][j % n][2] - point[2]) ** 2))
     s = float(k)
     for _ in range(2):
-        here, way = _on(line_['at'], s), _on(line_['way'], s)
+        here, way = on(line_['at'], s), on(line_['way'], s)
         past = (point[0] - here[0]) * way[0] + (point[2] - here[2]) * way[2]
         s = max(k - 1.0, min(k + 1.0, s + past / (way[0] * way[0] + way[2] * way[2]) / step))
     return s
@@ -129,7 +129,7 @@ def _across(square, curve, rise):
                          + quad.GRAVITY ** 2 * (1.0 - rise * rise)))
 
 
-def _fastest(curve, rise, sphere):
+def fastest(curve, rise, sphere):
     """v^2 at which a bend `curve`'s pull across fills the `sphere`, m/s^2 (`_across`): over a
     crest gravity bends it the first g, under it the frame's thrust down the rest; any, where
     the line does not bend."""
@@ -140,7 +140,7 @@ def _fastest(curve, rise, sphere):
             math.inf)[int(turn < 1e-12)]
 
 
-def _along(speed, across, sphere, pitch):
+def along(speed, across, sphere, pitch):
     """The pull along its way the `sphere` leaves beside `across`, m/s^2, at `speed`, m/s: the
     air through the discs takes their thrust - none at `pitch`, m/s, along their axis - as much
     as the thrust points along the way, and the pull is most where it points half way there."""

@@ -69,11 +69,11 @@ def lint_md(paths):
     if not paths:
         return []
     _ensure_mdlint()
-    done = subprocess.run([_node(), MDLINT] + [os.path.relpath(p, REPO).replace('\\', '/')
-                                               for p in paths],     # globs: \ escapes
-                          cwd=REPO, capture_output=True, text=True, encoding='utf-8',
-                          errors='replace')
-    out = done.stdout + done.stderr
+    out = ''
+    for share in _shares([os.path.relpath(p, REPO).replace('\\', '/') for p in paths]):     # globs: \ escapes
+        done = subprocess.run([_node(), MDLINT] + share, cwd=REPO, capture_output=True, text=True,
+                              encoding='utf-8', errors='replace')
+        out += done.stdout + done.stderr
     return [line.strip() for line in out.splitlines()
             if re.match(r'\S+\.md:\d+(:\d+)? error MD\d+', line.strip())]
 
@@ -87,6 +87,22 @@ def _cells(path):
         starts.append((len(text) + 1, i + 1))
         text += ''.join(cell['source']).splitlines() + ['']
     return '\n'.join(text) + '\n', starts
+
+
+#: The most characters of paths a command takes at once: Windows refuses a command line past 32 767.
+COMMAND_ROOM = 24000
+
+
+def _shares(files):
+    """`files` in runs whose paths fit one command line (COMMAND_ROOM), in order."""
+    shares, room = [[]], COMMAND_ROOM
+    for path in files:
+        if shares[-1] and len(path) + 1 > room:
+            shares.append([])
+            room = COMMAND_ROOM
+        shares[-1].append(path)
+        room -= len(path) + 1
+    return shares
 
 
 def lint_py(paths):
@@ -110,11 +126,12 @@ def lint_py(paths):
         with open(os.path.join(work, 'pyrightconfig.json'), 'w', encoding='utf-8') as f:
             json.dump({'extraPaths': [HOST, os.path.join(HOST, 'tools'), os.path.join(HOST, 'tests')],
                        'typeCheckingMode': 'basic'}, f)
-        done = subprocess.run([sys.executable, '-m', 'pyright', '-p', work] + files, cwd=work,
-                              env=dict(os.environ, PYTHONPATH=PYRIGHT), capture_output=True,
-                              text=True, encoding='utf-8', errors='replace')
-        found = []
-        lines = done.stdout.splitlines()
+        found, lines = [], []
+        for share in _shares(files):
+            done = subprocess.run([sys.executable, '-m', 'pyright', '-p', work] + share, cwd=work,
+                                  env=dict(os.environ, PYTHONPATH=PYRIGHT), capture_output=True,
+                                  text=True, encoding='utf-8', errors='replace')
+            lines += done.stdout.splitlines()
         for i, line in enumerate(lines):
             m = re.match(r'\s*(.+\.py):(\d+):(\d+) - error: (.*)', line)
             if not m:

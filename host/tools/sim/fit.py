@@ -51,12 +51,12 @@ def rods():
     out = []
     for kind, (rod, (lo, hi)) in linkage.RODS.items():
         up, ahead, r, _t0, b, _beta = rod
-        length, branch = linkage._laid(kind)
+        length, branch = linkage.laid(kind)
         worst_in = worst_out = 90.0
         levers = []
         for d in np.arange(lo, hi + 0.5, 1.0):
             q = math.radians(d)
-            t = linkage._root(kind, length, q, 0.0, branch)
+            t = linkage.root(kind, length, q, 0.0, branch)
             py, pz = up - r * math.cos(t), ahead + r * math.sin(t)
             _x, by, bz = linkage.ball(kind, q)
             wy, wz = by - py, bz - pz
@@ -251,7 +251,7 @@ def _points(part, n=12):
                            for f in (1.0, 0.5)]), 0.0
 
 
-def _gap(points, part):
+def gap(points, part):
     """The least distance of `points` outside `part`, m: under 0 inside."""
     if part[0] == 'tube':
         _k, a, b, r = part
@@ -351,7 +351,7 @@ def clearances(worst=10, csv=None):
                 if b.startswith('rod_'):
                     end = parts_[b][2 if b.endswith('+') else 1]
                     pb = pa[np.linalg.norm(pa - end, axis=1) > END_KEEP_M]
-                g = _gap(pb, parts_[b]) - ra if len(pb) else 1.0
+                g = gap(pb, parts_[b]) - ra if len(pb) else 1.0
                 if (a, b) not in best or g < best[(a, b)][0]:
                     best[(a, b)] = (g, name)
     return sorted((g, a, b, pose) for (a, b), (g, pose) in best.items())[:worst]

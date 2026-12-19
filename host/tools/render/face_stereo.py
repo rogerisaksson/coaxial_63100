@@ -84,12 +84,12 @@ def node_weights(pid, x, y):
         return grid_basis(pid, x, y)
     _abs_x, vspec, tris = FACET_SPECS[FACETED[loop][0]]
     pts = [(vx, vy, 0.0) for vx, vy, _dz in vspec]
-    return sum(w * grid_basis(pid, pts[i][0], pts[i][1]) for i, w in ff._bary(pts, tris, abs(float(x)), float(y)))
+    return sum(w * grid_basis(pid, pts[i][0], pts[i][1]) for i, w in ff.bary(pts, tris, abs(float(x)), float(y)))
 
 
 def project(pts, pid):
     """Pixel column, row and view depth (canonical mm) of canonical points through the GPU camera of `pid`."""
-    m, cam, centre = fr.gpu_camera_for(pid, fl.anchors()[2], mult=1.0, cam_delta=fd._cam_delta_for(pid))
+    m, cam, centre = fr.gpu_camera_for(pid, fl.anchors()[2], mult=1.0, cam_delta=fd.cam_delta_for(pid))
     r = np.asarray(m, float).reshape(3, 3)
     q = np.asarray(fr.canon_to_head(np.asarray(pts, float)), float) + np.asarray(fl.anchors()[2], float) - np.asarray(centre, float)
     zv = cam['distance'] - q @ r[2]
@@ -328,7 +328,7 @@ def wrong_px(refs, rcls, maps_all):
 def face_flow(ref_dir, iters=6, log=print):
     """Fit the fitted plates' panel grids to the side and 3/4 views' plate edges; returns the fitted grids."""
     from coaxial.graphics import gpu
-    refs = fd._get_refs(pathlib.Path(ref_dir))
+    refs = fd.get_refs(pathlib.Path(ref_dir))
     rcls = {v: fp.ref_classes(refs[v]['rgba']) for v, _p, _f in fd.VIEWS}
     for rc in rcls.values():
         rc[int(fp.HEAD_ROWS * rc.shape[0]):] = -1

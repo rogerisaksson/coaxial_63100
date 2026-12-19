@@ -143,10 +143,10 @@ def borne(name):
                                                      np.max(np.array(angles[joint])[:upto, 1], initial=0.0)]),
                                          1).tolist(),
                       'lasted': [round(_lasted(list(zip(t[:upto], v[:, k])), float(top[k])), 4) for k in range(6)],
-                      'mean': np.round(_over(t[:upto][late], v[late], MEAN_S, np.mean), 1).tolist(),
-                      'kept': np.round(_over(t[:upto][late], v[late], KEPT_S, np.min), 1).tolist(),
-                      'crash': np.round(_over(t[crash], np.array(got)[crash].reshape(-1, 6), MEAN_S, np.mean), 1).tolist(),
-                      'pinned': np.round(_over(t[crash], np.array(got)[crash].reshape(-1, 6), KEPT_S, np.min), 1).tolist(),
+                      'mean': np.round(over(t[:upto][late], v[late], MEAN_S, np.mean), 1).tolist(),
+                      'kept': np.round(over(t[:upto][late], v[late], KEPT_S, np.min), 1).tolist(),
+                      'crash': np.round(over(t[crash], np.array(got)[crash].reshape(-1, 6), MEAN_S, np.mean), 1).tolist(),
+                      'pinned': np.round(over(t[crash], np.array(got)[crash].reshape(-1, 6), KEPT_S, np.min), 1).tolist(),
                       'reach': round(reach.get(joint, 0.0), 3)}
     return out
 
@@ -165,7 +165,7 @@ def _reach(m, d, body, joint):
     return far
 
 
-def _over(t, v, span, told):
+def over(t, v, span, told):
     """(6,): the most `told` (a mean, a least) made of each of `v`'s columns (n, 6) over `span` s on end, its
     rows at `t` s."""
     import numpy as np

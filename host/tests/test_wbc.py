@@ -174,7 +174,7 @@ def test_a_fist_carried_with_the_walk_keeps_the_point(report):
     from machine.process import worker
     from tools.cores import step
     from tools.sim import pace
-    kept, chained, laid, off = step._stepped, step._step_typed()[1][1], {'t': 0.0}, []
+    kept, chained, laid, off = step.stepped, step.step_typed()[1][1], {'t': 0.0}, []
 
     def solved(k, fn, v, b, s, ask):
         m, d, mj, n = b.m, b.d, b.mj, b.n
@@ -185,7 +185,7 @@ def test_a_fist_carried_with_the_walk_keeps_the_point(report):
         off.append((laid['t'], float(np.linalg.norm(s['hands'][1]['p'] - point))))
         hands = ({}, {'hands': {1: (point, jp[:, :n] @ s['v'], np.zeros(3))}})[fn is not chained]
         return kept(k, fn, v, b, s, dict(ask, **hands))
-    step._stepped = solved
+    step.stepped = solved
     try:
         s = worker.session()
         worker.apply(s, {'twist': pace.WALK})
@@ -194,7 +194,7 @@ def test_a_fist_carried_with_the_walk_keeps_the_point(report):
             laid['t'] = s['g']['t']
             worker.stepped(s)
     finally:
-        step._stepped = kept
+        step.stepped = kept
     speed = float(np.linalg.norm(s['g']['world'].data.qpos[[0, 2]] - start)) / s['g']['t']
     mean = float(np.mean([e for t, e in off if t >= SETTLED_S]))
     report.check('the robot\'s right fist asked %.2f m ahead and %.2f up, carried with the pelvis and asked the '

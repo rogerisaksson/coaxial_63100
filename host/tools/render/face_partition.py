@@ -64,7 +64,7 @@ def _sdf(m):
     return (np.where(m, -(inside - 0.5), outside - 0.5) / SS).astype(np.float32)
 
 
-def _mirror(lp):
+def mirror(lp):
     return np.c_[2 * MID_PX - lp[:, 0], lp[:, 1]][::-1]
 
 
@@ -72,7 +72,7 @@ def _dense(lp, k=4):
     return np.vstack([lp[i] + (lp[(i + 1) % len(lp)] - lp[i]) * t for i in range(len(lp)) for t in np.linspace(0, 1, k, endpoint=False)])
 
 
-def _surfaces():
+def surfaces():
     """{loop: z(x, y)} of the plates' surfaces as their laws give them (no lids, no cut), canonical mm."""
     from tools.render import face_cranium as fc, face_facets as ff, face_flush as fflush, face_hull as fhull, face_jaw as fj, face_laid as fl, face_rim as frim
     from tools.render import face_nose as fnose, face_ray as fr
@@ -83,7 +83,7 @@ def _surfaces():
     return {'TIARA_LOOP': frim.tiara(ck), 'DIAMOND_LOOP': pz('forehead-diamond'), 'BROW_L_LOOP': fid('brow', 1.0, eb, bs),
             'BROW_R_LOOP': fid('brow', -1.0, eb, bs), 'NOSE_LOOP': fnose.nose_surface()[0], 'ICHEEK_L_LOOP': pz('face-inner-cheeks'),
             'ICHEEK_R_LOOP': pz('face-inner-cheeks'), 'OCHEEK_L_LOOP': fid('ocheek', 1.0, e_oc), 'OCHEEK_R_LOOP': fid('ocheek', -1.0, e_oc),
-            'MOUTH_LOOP': fj._eval_mouth_z, 'CHIN_LOOP': ec}
+            'MOUTH_LOOP': fj.eval_mouth_z, 'CHIN_LOOP': ec}
 
 
 @functools.lru_cache(maxsize=2)
@@ -94,7 +94,7 @@ def input_loops(cache_tok):
     loops = {nm: np.asarray(ff.round_eye_loop(nm, fcon.traced_loop(nm)), float) for nm in PANELS if nm not in MIRROR}
     loops['NOSE_LOOP'], loops['ICHEEK_L_LOOP'] = _narrowed(loops['NOSE_LOOP'], loops['ICHEEK_L_LOOP'])
     loops['MOUTH_LOOP'] = np.asarray(fj.rimmed_mouth_loop(fcon.traced_loop), float)
-    loops.update({r: _mirror(loops[left]) for r, left in MIRROR.items()})
+    loops.update({r: mirror(loops[left]) for r, left in MIRROR.items()})
     return loops
 
 
@@ -105,7 +105,7 @@ def _inputs():
     from tools.render import face_contours as fcon, face_cranium as fc, face_facets as ff, face_jaw as fj, face_ray as fr
     loops = dict(input_loops(fc.cache_key()))
     cup = np.asarray(ff.round_eye_loop('EYE_CUP_L_LOOP', fcon.traced_loop('EYE_CUP_L_LOOP')), float)
-    obst, frames = _raster(cup) | _raster(_mirror(cup)), np.zeros(_grid()[::-1], bool)
+    obst, frames = _raster(cup) | _raster(mirror(cup)), np.zeros(_grid()[::-1], bool)
     for tris in fj.jaw_frames():
         uv = np.c_[fr.project_uv_batch(np.asarray(fr.head_to_canon(np.asarray([t for t, _c in tris], float).reshape(-1, 3)), float), 'front')[:2]]
         w, h = _grid()
@@ -225,8 +225,8 @@ def _gap_px(loops, phi, adj, obst):
     """The gap in front px along every seam (KDTree of the samples, px each): the seam's gap_mm over the front camera's
     mm per px across the seam on the line midway, the two plates' surfaces averaged; smoothed over 7 neighbours."""
     from tools.render import face_ray as fr
-    ez, cam, w = _surfaces(), _cam(), _grid()[0]
-    (ox, oy, oz), _t, (fx, fy, fz), (rx, ry, rz), (ux, uy, uz), _d, th, _a, wc, hc, dcx, dcy = fr._cam_basis(cam)
+    ez, cam, w = surfaces(), _cam(), _grid()[0]
+    (ox, oy, oz), _t, (fx, fy, fz), (rx, ry, rz), (ux, uy, uz), _d, th, _a, wc, hc, dcx, dcy = fr.cam_basis(cam)
     isc, cx, cy, isx, hsx = th / (0.5 * hc), 0.5 * wc - 0.5 + dcx, 0.5 * hc - 0.5 + dcy, 1.0 / fr.HEAD_SX, fr.HEAD_SX
 
     def lift(nm, u, v):
@@ -235,7 +235,7 @@ def _gap_px(loops, phi, adj, obst):
         il = 1.0 / max(math.sqrt(dx * dx + dy * dy + dz_d * dz_d), 1e-12)
         dx, dy, dz_d = dx * il, dy * il, dz_d * il
         ef = ez[nm]
-        tm = fr._secant_t(lambda t: (oz + t * dz_d) - float(ef((ox + t * dx) * isx, oy + t * dy)), 900.0, 1320.0, 200.0, 2200.0)
+        tm = fr.secant_t(lambda t: (oz + t * dz_d) - float(ef((ox + t * dx) * isx, oy + t * dy)), 900.0, 1320.0, 200.0, 2200.0)
         x, y = (ox + tm * dx) * isx, oy + tm * dy
         return np.array([x * hsx, y, float(ef(x, y))], float)
 
@@ -344,7 +344,7 @@ def _cut():
         out[a] = _splice(loops[a], _trace(m), _at(wt, loops[a]) >= 0.999)
         if a in MIDLINE:
             out[a] = _sym_mid(out[a])
-    out.update({r: _mirror(out[left]) for r, left in MIRROR.items()})
+    out.update({r: mirror(out[left]) for r, left in MIRROR.items()})
     return {k: tuple((float(x), float(y)) for x, y in v) for k, v in out.items()}
 
 

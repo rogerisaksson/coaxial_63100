@@ -21,14 +21,14 @@ from machine import libm
 from machine.body import peripherals
 from machine.eyes.voxels import NEAR_M
 
-_EY = peripherals.eyes()
-W, H, FOVY_DEG, BASELINE_M = _EY['w'], _EY['h'], _EY['fovy_deg'], _EY['baseline_m']
+EY = peripherals.eyes()
+W, H, FOVY_DEG, BASELINE_M = EY['w'], EY['h'], EY['fovy_deg'], EY['baseline_m']
 #: Disparity edge threshold scaled with stereo baseline (1.0 px at 0.12 m, 0.533 px on COAX) for invariant depth edges.
 _EDGE_PX = BASELINE_M / 0.12
 DISPARITIES = int(math.ceil((H / 2.0) / libm.tan(math.radians(FOVY_DEG) / 2.0) * BASELINE_M / NEAR_M)) + 2
-WINDOW, TEXTURE, UNIQUE = _EY['window'], _EY['texture'], _EY['unique']
-CENSUS, P1, P2 = _EY['census'], _EY['p1'], _EY['p2']
-QUANTUM = _EY['quantum']
+WINDOW, TEXTURE, UNIQUE = EY['window'], EY['texture'], EY['unique']
+CENSUS, P1, P2 = EY['census'], EY['p1'], EY['p2']
+QUANTUM = EY['quantum']
 #: The paths aggregated, (dx, dy) a pixel each step, in this order on both the card and the CPU.
 PATHS = ((1, 0), (-1, 0), (0, 1), (0, -1), (1, 1), (-1, -1), (1, -1), (-1, 1))
 #: A grey in fixed point: the luma's weights in thousandths, rounded half up.
@@ -91,7 +91,7 @@ extern "C" __global__ void sgm_chains(const float* C, float* S, int H, int W, in
 #: time: 157 ms a match, launch-bound on the robot's card's driver. Integers alike, so the same bits: each pixel's
 #: census (the neighbours in `_census`'s order, a picture's edge held as numpy's 'edge' pad holds it); each
 #: disparity's cost - the bits its census differs in - laid (H, W, D) as the paths read it, and its window's grey
-#: differences summed over that disparity's own overlap, its edges held as `_boxed` holds them; each pixel's best as
+#: differences summed over that disparity's own overlap, its edges held as `boxed` holds them; each pixel's best as
 #: the right eye sees it, numpy's argmin of `back`: its first least, nan first.
 _FUSED = r"""
 extern "C" __global__ void censused(const long long* g, unsigned long long* dark, unsigned long long* bright,
@@ -175,13 +175,13 @@ def indices(xp, dtype: type = int):
     return _GRIDS[key]
 
 
-def _grey(rgb, xp):
+def grey(rgb, xp):
     """(H, W) int64: a picture's grey in fixed point (LUMA), the same integers on the card and the CPU."""
     c = xp.asarray(rgb).astype(xp.int64)
     return (LUMA[0] * c[..., 0] + LUMA[1] * c[..., 1] + LUMA[2] * c[..., 2] + LUMA_SCALE // 2) // LUMA_SCALE
 
 
-def _boxed(a, r, xp=None):
+def boxed(a, r, xp=None):
     """`a` summed over (2r+1)^2 windows, edges clipped."""
     xp = xp or _np()
     if xp.__name__ == 'numpy' and getattr(a, 'dtype', None) == xp.int64 and getattr(a, 'ndim', 0) == 2:
@@ -265,7 +265,7 @@ def _fused(cp, name):
 
 def _card_costed(gl, gr, cp):
     """((H, W, D) the census costs as the paths read them, (D, H, W) the windows' sums) of greys `gl`, `gr` on the
-    card in three launches (`_FUSED`): `_census`'s and the cost loop's in `_array_disparity`, the same bits."""
+    card in three launches (`_FUSED`): `_census`'s and the cost loop's in `array_disparity`, the same bits."""
     n, cells = H * W, DISPARITIES * H * W
     gl, gr = cp.ascontiguousarray(gl, dtype=cp.int64), cp.ascontiguousarray(gr, dtype=cp.int64)
     census = [cp.empty((H, W), dtype=cp.uint64) for _ in range(4)]
@@ -282,7 +282,7 @@ def _card_costed(gl, gr, cp):
 
 
 def _card_backed(total, cp):
-    """(H, W) each pixel's best as the right eye sees it - numpy's argmin over `back` in `_array_disparity` - of the
+    """(H, W) each pixel's best as the right eye sees it - numpy's argmin over `back` in `array_disparity` - of the
     paths' sums `total` (H, W, D), one launch."""
     best = cp.empty((H, W), dtype=cp.int64)
     _fused(cp, 'backed')((((H * W) + _BLOCK - 1) // _BLOCK,), (_BLOCK,),
@@ -290,9 +290,9 @@ def _card_backed(total, cp):
     return best
 
 
-def _array_disparity(left, right, xp, card=False):
+def array_disparity(left, right, xp, card=False):
     """Semi-global matching on array module `xp` (numpy or cupy); its paths on the card's kernel where `card`."""
-    gl, gr = _grey(left, xp), _grey(right, xp)
+    gl, gr = grey(left, xp), grey(right, xp)
     r = WINDOW // 2
     if card:
         laid, block = _card_costed(gl, gr, xp)
@@ -305,7 +305,7 @@ def _array_disparity(left, right, xp, card=False):
         for d in range(DISPARITIES):
             cost[d, :, d:] = (xp.bitwise_count(dl[:, d:] ^ dr[:, :W - d])
                               + xp.bitwise_count(bl[:, d:] ^ br[:, :W - d])).astype(xp.float32)
-            block[d, :, d:] = _boxed(xp.abs(gl[:, d:] - gr[:, :W - d]), r, xp).astype(xp.float32)
+            block[d, :, d:] = boxed(xp.abs(gl[:, d:] - gr[:, :W - d]), r, xp).astype(xp.float32)
         total = _aggregated(cost, xp)
     best = xp.argmin(total, axis=0)
     rows, cols = indices(xp)
@@ -321,8 +321,8 @@ def _array_disparity(left, right, xp, card=False):
     disp = best + xp.clip(sub, -0.5, 0.5)
     apart = xp.abs(xp.arange(DISPARITIES)[:, None, None] - best[None, :, :]) > 2
     second = xp.where(apart, total, xp.inf).min(axis=0)
-    mean = _boxed(gl, r, xp) / (WINDOW * WINDOW)
-    spread = xp.sqrt(xp.maximum(_boxed(gl * gl, r, xp) / (WINDOW * WINDOW) - mean * mean, 0.0))
+    mean = boxed(gl, r, xp) / (WINDOW * WINDOW)
+    spread = xp.sqrt(xp.maximum(boxed(gl * gl, r, xp) / (WINDOW * WINDOW) - mean * mean, 0.0))
     if card:
         seen = _card_backed(paths, xp)
     else:
@@ -337,7 +337,7 @@ def _array_disparity(left, right, xp, card=False):
     jump = xp.zeros((H, W), dtype=xp.int64)
     jump[:, 1:] |= xp.abs(disp[:, 1:] - disp[:, :-1]) > _EDGE_PX
     jump[1:, :] |= xp.abs(disp[1:, :] - disp[:-1, :]) > _EDGE_PX
-    rim = _boxed(jump, r, xp) > 0
+    rim = boxed(jump, r, xp) > 0
     kept = ((spread > TEXTURE) & (second > UNIQUE * xp.maximum(total[best, rows, cols], 1.0)) & (best > 0)
             & (best < DISPARITIES - 1) & xp.isfinite(c0) & agreed & ~rim)
     kept[:, :DISPARITIES] = False
@@ -346,7 +346,7 @@ def _array_disparity(left, right, xp, card=False):
 
 def cpu_disparity_twin(left, right):
     """(disparity px, kept) computed on the CPU in NumPy alone."""
-    return _array_disparity(left, right, _np())
+    return array_disparity(left, right, _np())
 
 
 def cpu_disparity(left, right):
@@ -354,7 +354,7 @@ def cpu_disparity(left, right):
     if getattr(left, 'shape', ())[:2] == (H, W) and getattr(right, 'shape', ())[:2] == (H, W):
         from tools.cores import vision
         got = vision.disparity(left, right, DISPARITIES, CENSUS, QUANTUM, WINDOW, P1, P2,
-                               TEXTURE, UNIQUE, _grey, _EDGE_PX)
+                               TEXTURE, UNIQUE, grey, _EDGE_PX)
         if got is not None:
             return got
     return cpu_disparity_twin(left, right)
@@ -374,7 +374,7 @@ def _gpu_solver():
         import importlib
         cp = importlib.import_module('cupy')
         if cp.cuda.runtime.getDeviceCount() > 0:
-            solver = lambda left, right: tuple(cp.asnumpy(a) for a in _array_disparity(left, right, cp, card=True))
+            solver = lambda left, right: tuple(cp.asnumpy(a) for a in array_disparity(left, right, cp, card=True))
             _SOLVER['cp'] = cp
     except Exception:
         solver = None
@@ -389,7 +389,7 @@ def card():
 
 
 def disparity(left, right):
-    """(disparity px, kept) of the left image against the right (`_array_disparity`), on the card where one
+    """(disparity px, kept) of the left image against the right (`array_disparity`), on the card where one
     answers."""
     solver = _gpu_solver() if left.shape[:2] == (H, W) else None
     if solver is not None:

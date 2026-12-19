@@ -44,7 +44,7 @@ def _arc(inner, outer, x0, x1, low, high, colour, k=12):
     turn = np.linspace(low, high, max(k, int(math.degrees(abs(high - low)) / 5.0) + 2))
     outline = np.r_[np.c_[outer * np.cos(turn), outer * np.sin(turn)],
                     np.c_[inner * np.cos(turn[::-1]), inner * np.sin(turn[::-1])]]
-    return foot._slab(cl.filleted(outline, r=0.0015), x0, x1, colour)
+    return foot.slab(cl.filleted(outline, r=0.0015), x0, x1, colour)
 
 
 def _banjo(at, along, stem=(0.0, 0.0, 0.0), out=0.0):
@@ -54,8 +54,8 @@ def _banjo(at, along, stem=(0.0, 0.0, 0.0), out=0.0):
     back = at - tees.FITTING[0] * along / np.linalg.norm(along)
     off = float(np.hypot(back[1], back[2]))
     reach = np.array([0.0, back[1], back[2]]) * (out - off) / off if out else np.asarray(stem, float)
-    return (km._rod(back, at, tees.FITTING[1], tees.PIPE_INK)
-            + km._rod(back, back + reach, tees.PIPE[1], tees.PIPE_INK))
+    return (km.rod(back, at, tees.FITTING[1], tees.PIPE_INK)
+            + km.rod(back, back + reach, tees.PIPE[1], tees.PIPE_INK))
 
 
 def _horn():
@@ -80,14 +80,14 @@ def still():
     for i in range(sl.STUDS):
         a = (i + 0.5) * 2.0 * math.pi / sl.STUDS
         at = (lay['studs'] * math.cos(a), lay['studs'] * math.sin(a))
-        studs += (em._drum(sl.WASHER_M, f1, f1 + 0.001, em.BOLT, at)
-                  + em._drum(NUT[0], f1, f1 + 0.001 + NUT[1], em.BOLT, at))
+        studs += (em.drum(sl.WASHER_M, f1, f1 + 0.001, em.BOLT, at)
+                  + em.drum(NUT[0], f1, f1 + 0.001 + NUT[1], em.BOLT, at))
     low, high = _horn()
     far = lay['meet'] + 0.5 * sl.RIB_UP
     start = sl.coil(0.0, 9)[0]
     round_, at = float(np.hypot(*start[1:])) + tees.FITTING[1] + PAST_M, math.atan2(start[2], start[1])
     hub = arbor + HUB_M
-    block = (em._drum(hub, side, side + SIDE_M, em.FRAME)
+    block = (em.drum(hub, side, side + SIDE_M, em.FRAME)
              + _arc(hub - 0.002, round_, side, side + SIDE_M, at - ARM, at + ARM, em.FRAME))
     wide = min(sl.HORN_M / far, 0.5 * (high - low))
     for a, b in ((low, low + wide), (high - wide, high)):
@@ -95,11 +95,11 @@ def still():
                   + _arc(far - sl.RIB_UP + sl.AIR_M, far, side - sl.MOUTH_M - sl.HOLD_M, side, a, b, em.FRAME))
     c0_bar = max(sr.laid()['root'] - lay['cant'] + 0.005, 0.025)
     c1_bar = (sl.pivot()[0] - sl.BLOCK_M) / math.cos(math.radians(sl.pivot()[1])) - lay['cant']
-    return {'crossbar': _leant(em._drum(bar, c0_bar, c1_bar, em.CARBON)),
-            'arbor': em._drum(arbor, f0 + 0.002, side + SIDE_M + 0.006, em.CARBON),
-            'crossbar foot': em._drum(disc, f0, f1, em.FRAME) + cl.turned(collar, None),
-            'studs': studs, 'hub plate': em._drum(disc, p0, p1, em.CARBON),
-            'output ring': em._drum(ring, lay['ring'][0], lay['ring'][1], em.OUTPUT), 'block': block}
+    return {'crossbar': _leant(em.drum(bar, c0_bar, c1_bar, em.CARBON)),
+            'arbor': em.drum(arbor, f0 + 0.002, side + SIDE_M + 0.006, em.CARBON),
+            'crossbar foot': em.drum(disc, f0, f1, em.FRAME) + cl.turned(collar, None),
+            'studs': studs, 'hub plate': em.drum(disc, p0, p1, em.CARBON),
+            'output ring': em.drum(ring, lay['ring'][0], lay['ring'][1], em.OUTPUT), 'block': block}
 
 
 def _saddle(lay):
@@ -133,8 +133,8 @@ def _housing(lay, can, ring):
     low, r0 = bore + sl.DRUM_M, cone - sl.RIB_UP - 0.003
     foot_rib = np.array([(r0, -(out - 0.002)), (cone, -(low + sl.RIB_UP)), (mouth, -(low + sl.RIB_UP)),
                          (mouth, -(bore + 0.0005)), (cone, -(bore + 0.0005)), (r0, -(rims + 0.001))])
-    rib_tris = [(tri[:, (1, 2, 0)], col) for tri, col in foot._slab(foot_rib, -0.5 * sl.RIB_M, 0.5 * sl.RIB_M, em.FRAME)]
-    return shell + km._turn(rib_tris, sl.drummed() - 180.0)
+    rib_tris = [(tri[:, (1, 2, 0)], col) for tri, col in foot.slab(foot_rib, -0.5 * sl.RIB_M, 0.5 * sl.RIB_M, em.FRAME)]
+    return shell + km.turn(rib_tris, sl.drummed() - 180.0)
 
 
 @functools.lru_cache(maxsize=None)
@@ -144,19 +144,19 @@ def turning():
     lay, st = sl.laid(), sl.stack()
     can, ring, tube = st['motor'][0], st['gear'][0], lay['tube']
     (m0, m1), (h0, _h1), out = lay['motor'], lay['house'], lay['band'][2]
-    drive = em._drum(can, m0, m1, em.SERVO) + em._drum(ring, h0, lay['ring'][1], em.GEAR)
+    drive = em.drum(can, m0, m1, em.SERVO) + em.drum(ring, h0, lay['ring'][1], em.GEAR)
     g0, g1, g_out = lay['guard']
     within = can + 0.0005
     if 'board' in lay:                                   # the build's board on the motor's back, the guard round it
-        drive += em._drum(st['board'][0], lay['board'][0], lay['board'][1], em.BOARD)
+        drive += em.drum(st['board'][0], lay['board'][0], lay['board'][1], em.BOARD)
         within = g_out - cv.WALL_M
     guard = [(t, cv.BLACK) for t, _c in cl.turned([(g0 + cv.WALL_M, within, g_out),
                                                    (g1, within, g_out)], None)]
-    lid = em._drum(g_out, g0, g0 + cv.WALL_M, cv.BLACK)
+    lid = em.drum(g_out, g0, g0 + cv.WALL_M, cv.BLACK)
     e = tube - 0.0012 - em.BORE_R - 0.003
     arm = kl.loads('shoulder')
     dress, limb = em._limb(-lay['down'], -1.0, tube, -e, 'torx', False, arm, sl.ALONG, em.ARM_FLANGE_M, em.ARM_SPIGOT_SHARE)
-    seat = em._rounded(em._oval(em.flanged(tube, arm, sl.ALONG)[2]), -lay['top'], -lay['down'], em.PLATE, r=0.002) + dress + limb
+    seat = em._rounded(em.oval(em.flanged(tube, arm, sl.ALONG)[2]), -lay['top'], -lay['down'], em.PLATE, r=0.002) + dress + limb
     line = sl.coil(0.0, 400)
     return {'drive': drive, 'leads': [], 'guard': guard, 'lid': lid, 'housing': _housing(lay, can, ring),
             'arm saddle': _saddle(lay), 'arm seat': seat,
@@ -181,8 +181,8 @@ def posed(turn=0.0, roll=0.0, chest=False):
     out['bus'] = sr.rolled(bus['still'], roll)
     # Stage 2 parts turn first by `turn` about x, then by `roll` about z:
     for k, tris in st_turn.items():
-        out[k] = sr.rolled(km._turn(tris, turn), roll)
-    out['bus on the arm'] = sr.rolled(km._turn(bus['yoke'], turn), roll)
+        out[k] = sr.rolled(km.turn(tris, turn), roll)
+    out['bus on the arm'] = sr.rolled(km.turn(bus['yoke'], turn), roll)
     return out
 
 
@@ -198,7 +198,7 @@ def aired(step=10.0, ease=3.0):
                    + sr.parts()['yoke'])
     pts = km._points([t for name in TURNING for t in turning()[name]])
     near = km.tree(a)
-    return min(float(km._least(near, pts @ km._rx(float(deg)).T, h))
+    return min(float(km._least(near, pts @ km.rx(float(deg)).T, h))
                for deg in np.arange(lo + ease, hi - ease + 0.1, step))
 
 

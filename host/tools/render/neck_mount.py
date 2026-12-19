@@ -5,7 +5,7 @@
 `neck_laid` sizes it; here its parts are drawn, the torso's frame. What stays with the torso: the block - its band
 round the crossbar, its band round the neck's motor over that, its saddle down to the seat the spine's tube's foot is
 screwed under -, the neck's motor and its gearbox's housing, the bay on the spine's tube - the two drives' boards, a
-twin under one guard and lid (`hip_clamped._drive`) -, and the two shoulders' mounts as they stand on the crossbar
+twin under one guard and lid (`hip_clamped.drive`) -, and the two shoulders' mounts as they stand on the crossbar
 (`shoulder_mount`, each drum turned its rib up: the worst the yoke passes). What nods with the neck: its output ring,
 the yoke - a carbon plate on the ring's hub, inside the shoulders' drums' mouths, and a printed crown screwed on it:
 a floor on the head's axis, a slit band on that floor round the head's motor, under the floor the shoe that bears
@@ -52,7 +52,7 @@ def _put(tris, at, turn=None):
     return [(tri @ spin + np.asarray(at, float), colour) for tri, colour in tris]
 
 
-def _crossbar_block(lay):
+def crossbar_block(lay):
     """The crossbar's printed block, cupped for the neck's band and necked to the spine's seat, grown along +x."""
     import numpy as np
     (yc, zc, bar), (seat_y, spine_z, tube), (ny, nz) = lay['bar'], lay['seat'], lay['neck']
@@ -88,7 +88,7 @@ def _crossbar_block(lay):
     return out
 
 
-def _neck_clamp(lay):
+def neck_clamp(lay):
     """The neck motor's slit band and its bolting ears onto the crossbar's block, grown along +x from `b0`."""
     (yc, _zc, _bar), (ny, nz) = lay['bar'], lay['neck']
     (_m0, m1, can), (_h0, _h1, ring), (b0, b1, out) = lay['motor'], lay['house'], lay['band']
@@ -109,16 +109,16 @@ def still(socket='torx', low=None):
     (ny, nz), (_seat_y, spine_z, tube) = lay['neck'], lay['seat']
     (m0, m1, can), (h0, h1, ring) = lay['motor'], lay['house']
     seat_y = lay['seat'][0]
-    block = _crossbar_block(lay) + _neck_clamp(lay)
+    block = crossbar_block(lay) + neck_clamp(lay)
     foot = seat_y - nl.SEAT_M
     e = tube - 0.0012 - em.BORE_R - 0.003
     spine_ld = kl.loads('spine')
     dress, limb = em._limb(foot, -1.0, tube, -e, socket, False, spine_ld)
     low = float(_spine()[1]) if low is None else low
-    spine = (_put(em._rounded(em._oval(em.flanged(tube, spine_ld)[2]), seat_y, foot, em.PLATE, r=0.002) + dress + limb,
+    spine = (_put(em._rounded(em.oval(em.flanged(tube, spine_ld)[2]), seat_y, foot, em.PLATE, r=0.002) + dress + limb,
                   (0.0, 0.0, spine_z))
-             + m._prism(m._circle(tube, 40, (0.0, spine_z)), low, foot - em.FLANGE_M, em.CARBON))
-    neck = _put(em._drum(can, m0, m1, em.SERVO) + em._drum(ring, h0, h1, em.GEAR), (0.0, ny, nz))
+             + m.prism(m.circle(tube, 40, (0.0, spine_z)), low, foot - em.FLANGE_M, em.CARBON))
+    neck = _put(em.drum(can, m0, m1, em.SERVO) + em.drum(ring, h0, h1, em.GEAR), (0.0, ny, nz))
     return {'block': block, 'spine': spine, 'neck drive': neck, **_bay(), **_shoulders()}
 
 
@@ -152,14 +152,14 @@ def _bay():
     foot = em.flanged(tube, kl.loads('spine'))[2][1] - tube                 # the spine's foot's flange past its tube
     reach = foot - CLAMP_M[1] - 0.001 + nl.AIR_M                            # the puck's face clear of that flange
     nose = min(ring, lay['seat'][0] - nl.SEAT_M - em.FLANGE_M - nl.AIR_M - at[1])     # flange, its nose under it
-    drive = hc._drive({'board': rear + (r_b,), 'motor': (front[1], -reach, can), 'gear': (-reach, 0.0, nose)}, wall,
+    drive = hc.drive({'board': rear + (r_b,), 'motor': (front[1], -reach, can), 'gear': (-reach, 0.0, nose)}, wall,
                       math.pi, leave=math.pi)
     rim = cl.turned([(front[1], can - 0.001, can + wall), (-reach, can - 0.001, can + wall)], 0.5 * math.pi)
     puck = [(tri, em.FRAME if colour in (em.SERVO, em.GEAR, em.OUTPUT) else colour)
             for tri, colour in drive['still'] + drive['ring']] + rim
     turn = cv.turned((-cv.edge(r_b, can + wall), 0.0))   # the head's board's lugs across from the neck's
     twin = (boards.placed(front[0], front[1], (0.0, 0.0), front[1], turn)
-            or em._drum(r_b, front[0], front[1], em.BOARD))
+            or em.drum(r_b, front[0], front[1], em.BOARD))
     clamp = cl.turned([(-CLAMP_M[0], tube + 1e-3 * kl.BOND, tube + CLAMP_M[1]),
                        (CLAMP_M[0], tube + 1e-3 * kl.BOND, tube + CLAMP_M[1])], 0.5 * math.pi)
     band = _put(clamp, (0.0, at[1], spine_z), ((0.0, 1.0, 0.0), (0.0, 0.0, 1.0), (1.0, 0.0, 0.0)))
@@ -182,9 +182,9 @@ def _shoulder_bay():
         a0, a1 = (sgn * bx - h, sgn * bx + h) if ax == 'x' else (bz - h, bz + h)
         l0, l1 = ((a1, a1 + cv.WALL_M) if sgn > 0 else (a0 - cv.WALL_M, a0)) if ax == 'x' else (a0 - cv.WALL_M, a0)
         mv = (lambda t, s=sgn: t + (0.0, by, bz)) if ax == 'x' else (lambda t, s=sgn: t[:, (1, 2, 0)] + (s * bx, by, 0.0))
-        discs += [(mv(t), c) for t, c in em._drum(r_b, a0, a1, em.BOARD)]
+        discs += [(mv(t), c) for t, c in em.drum(r_b, a0, a1, em.BOARD)]
         wall += [(mv(t), cv.BLACK) for t, _c in cl.turned([(a0, r_b + 5e-4, r_o), (a1, r_b + 5e-4, r_o)], None)]
-        lid += [(mv(t), c) for t, c in em._drum(r_o, l0, l1, cv.BLACK)]
+        lid += [(mv(t), c) for t, c in em.drum(r_o, l0, l1, cv.BLACK)]
     return {'shoulder bay': discs, 'shoulder bay guard': wall, 'shoulder bay lid': lid}
 
 
@@ -195,7 +195,7 @@ def _shoulders():
     at = nl.placed()
     c, s = math.cos(at['lean']), math.sin(at['lean'])
     turn = np.array([[-c, -s, 0.0], [-s, c, 0.0], [0.0, 0.0, -1.0]])    # the shoulder's sketch's axes in the torso's
-    drum = km._turn(sm.turning()['housing'] + sm.turning()['arm saddle'], -sl.drummed())
+    drum = km.turn(sm.turning()['housing'] + sm.turning()['arm saddle'], -sl.drummed())
     left = [(tri @ turn + np.array(at['arm']), colour)
             for tri, colour in sm.still()['crossbar'] + sm.still()['block']
             + sr.parts()['still'] + sr.parts()['yoke'] + drum]
@@ -221,7 +221,7 @@ def _hub(x, way, at=(0.0, 0.0)):
     for k in range(count):
         a = 2.0 * math.pi * (k + 0.5) / count
         spot = (at[0] + 1e-3 * circle * math.cos(a), at[1] + 1e-3 * circle * math.sin(a))
-        tris += em._drum(em.HEAD[0], min(x, x + way * em.HEAD[1]), max(x, x + way * em.HEAD[1]), em.BOLT, spot)
+        tris += em.drum(em.HEAD[0], min(x, x + way * em.HEAD[1]), max(x, x + way * em.HEAD[1]), em.BOLT, spot)
     return tris
 
 
@@ -229,7 +229,7 @@ def _crown_top(lay):
     """The crown's floor and the head motor's band on it, grown up the head's axis (+y) with 45-degree relief."""
     (p0, p1), head, r0 = lay['plate'], lay['head'], lay['round']
     (b0, b1, wall), can, gear, m1 = head['band'], head['can'], head['gear'], head['motor'][1]
-    crown = em._drum(r0, p0, p1, em.FRAME)
+    crown = em.drum(r0, p0, p1, em.FRAME)
     crown += cl.slotted(can, r0, p1 - 0.001, b0 + 0.003, [(math.pi, p1 - 0.001, b0, 0.016)], em.FRAME, k=96)
     crown += cl.turned([(b0, can, r0), (b0 + max(wall - r0, 0.0), can, wall), (m1, can, wall),
                         (m1 + max(can - gear, 0.0), gear, wall), (b1, gear, wall)], math.pi)
@@ -249,13 +249,13 @@ def nodding():
     (low, high), (rear, front) = lay['patch']
     cheek = em._rounded([(low, rear), (low, front), (high, front), (high, rear)], c0, c1, em.FRAME, axis=0, r=0.002)
     for at in ((y, z) for y in (low + nl.EDGE_M, high - nl.EDGE_M) for z in (rear + nl.EDGE_M, front - nl.EDGE_M)):
-        plate += em._drum(em.HEAD[0], web1, web1 + 0.001, em.BOLT, at)
+        plate += em.drum(em.HEAD[0], web1, web1 + 0.001, em.BOLT, at)
     can, gear = head['can'], head['gear']
     shoe = em._rounded(cl.cupped((0.0, 0.0), out + sl.PLAY_M, p0 - ny, (-0.5 * nl.SHOE_M, 0.5 * nl.SHOE_M), below=False),
                        lay['band'][0], lay['band'][1], em.FRAME, axis=0, r=0.0015)
     (m0, m1), (h0, h1) = head['motor'], head['house']
-    drive = em._drum(can, m0, m1, em.SERVO) + em._drum(gear, h0, h1, em.GEAR)
-    return {'neck ring': _put(em._drum(ring, r0, r1, em.OUTPUT), (0.0, ny, nz)),
+    drive = em.drum(can, m0, m1, em.SERVO) + em.drum(gear, h0, h1, em.GEAR)
+    return {'neck ring': _put(em.drum(ring, r0, r1, em.OUTPUT), (0.0, ny, nz)),
             'neck plate': _put(plate, (0.0, ny, nz)), 'cheek': _put(cheek, (0.0, ny, nz)),
             'crown': _crown_top(lay), 'shoe': _put(shoe, (0.0, ny, nz)),
             'head drive': _put(drive, (0.0, 0.0, yaw), UP)}
@@ -268,11 +268,11 @@ def turning():
     lay = nl.laid()
     head, at = lay['head'], (0.0, 0.0, lay['yaw'])
     (r0, r1), (c0, c1), ring = head['ring'], head['carrier'], head['gear']
-    carrier = em._drum(ring, c0, c1, em.CARBON, soft=0.001) + _hub(c1, 1.0)
-    return {'head ring': _put(em._drum(ring, r0, r1, em.OUTPUT), at, UP), 'carrier': _put(carrier, at, UP)}
+    carrier = em.drum(ring, c0, c1, em.CARBON, soft=0.001) + _hub(c1, 1.0)
+    return {'head ring': _put(em.drum(ring, r0, r1, em.OUTPUT), at, UP), 'carrier': _put(carrier, at, UP)}
 
 
-def _spun(tris, deg, about, way):
+def spun(tris, deg, about, way):
     """`tris` turned `deg` about the axis through `about` along `way` ('x' the neck's, 'y' the head's)."""
     import numpy as np
     a = math.radians(deg)
@@ -290,9 +290,9 @@ def posed(nod=0.0, turn=0.0, low=None):
     (ny, nz), yaw = lay['neck'], lay['yaw']
     out = dict(still(low=low))
     for name, tris in nodding().items():
-        out[name] = _spun(tris, nod, (0.0, ny, nz), 'x')
+        out[name] = spun(tris, nod, (0.0, ny, nz), 'x')
     for name, tris in turning().items():
-        out[name] = _spun(_spun(tris, turn, (0.0, 0.0, yaw), 'y'), nod, (0.0, ny, nz), 'x')
+        out[name] = spun(spun(tris, turn, (0.0, 0.0, yaw), 'y'), nod, (0.0, ny, nz), 'x')
     return out
 
 
@@ -308,7 +308,7 @@ def aired(nods=8):
     moved = km._points([t for name in NODS for t in nodding()[name]]
                        + [t for name in TURNS for t in turning()[name]]) - (0.0, ny, nz)
     near = km.tree(fixed)
-    return min(float(km._least(near, moved @ km._rx(float(deg)).T + (0.0, ny, nz), h))
+    return min(float(km._least(near, moved @ km.rx(float(deg)).T + (0.0, ny, nz), h))
                for deg in np.linspace(*drives.TRAVEL['neck'], nods))
 
 

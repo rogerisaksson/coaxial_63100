@@ -29,7 +29,7 @@ from machine.process import apart
 from machine.aircraft import aerobatics, aerokin, flightpack, gimbal, grounds, pull, weather
 from machine.rig.modes import EMULATED, SIMULATED
 from terminal.views.quad import flight as qflight
-from terminal.views.quad.warming import _warm_core, _warm_tracks
+from terminal.views.quad.warming import warm_core, warm_tracks
 from terminal.views.quad.emulated import Mirrored
 
 #: The flight's loop's least turn while it waits, s.
@@ -296,8 +296,8 @@ class Flight:
         self.route, self.law, self.flight = aerobatics.routine(flown.CARD), aerokin.fresh(), flown.fresh()
         self.t, self.epoch, self.aim, self.frame = 0.0, 0, gimbal.REST, self.sky.state()
         self.origin = self.rotors[0].get('origin') or self.rotors[0]['rig'].origin
-        _warm_tracks(flown, self.flight)
-        _warm_core(self.flight['core'], self.sky, self.law, self.flight, self.rotors)
+        warm_tracks(flown, self.flight)
+        warm_core(self.flight['core'], self.sky, self.law, self.flight, self.rotors)
         told(0.99, 'CORE WARMED')
 
     def apply(self, command):

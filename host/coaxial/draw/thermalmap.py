@@ -294,7 +294,7 @@ def _density(celsius):
     return DENSITY_COLD + (DENSITY_HOT - DENSITY_COLD) * f
 
 
-_MASKS = {}
+MASKS = {}
 _FRAMES = {}
 
 #: A frame's dot rows: the top across row 1, the bottom across row 2, the
@@ -303,7 +303,7 @@ _FRAMES = {}
 FRAME_TOP, FRAME_BOTTOM = 1, 2
 
 
-def _cell_rect(box, cells, down, dx, dy):
+def cell_rect(box, cells, down, dx, dy):
     """`[c0, c1, r0, r1]`: the cells a frame's edges land in."""
     cx, cy, hw, hh = box
     wide, high = 2 * cells, 2 * down
@@ -344,7 +344,7 @@ def _share_edges(rects, lanes):
                 lanes[b][0] = lanes[a][1]
 
 
-def _draw_frame(rows, rect, lane, cells, down):
+def draw_frame(rows, rect, lane, cells, down):
     """A frame snapped to the cell grid: drawn as lines through its cells'
     dots - FRAME_TOP and FRAME_BOTTOM across, a lane down each side - so
     every corner is a right angle and every side a straight run.
@@ -374,13 +374,13 @@ def _draw_frame(rows, rect, lane, cells, down):
             mark(r, c1, lane[1], y)
 
 
-def _mask(cells, down, marks):
+def mask(cells, down, marks):
     """What every dot is by geometry alone - off the board, field, or a
     mark: the rim, the bore's edge, a frame's line - and which cells a
     label covers.
     """
     key = (cells, down, marks)
-    got = _MASKS.get(key)
+    got = MASKS.get(key)
     if got is not None:
         return got
     per_cell = 2.0 * OUTER_MM / cells
@@ -400,13 +400,13 @@ def _mask(cells, down, marks):
     rows = np.where(base == OFF, OFF,
                     np.where((rad > OUTER_MM - 2.0 * edge) | (rad < bore + 2.0 * edge),
                              MARK, FIELD)).tolist()
-    placed = [_cell_rect(box, cells, down, dx, dy) for box in boxes]
+    placed = [cell_rect(box, cells, down, dx, dy) for box in boxes]
     rects = [rect for rect, _lanes in placed]
     lanes = [lanes for _rect, lanes in placed]
     _share_edges(rects, lanes)
     for rect, lane in zip(rects, lanes):
-        _draw_frame(rows, rect, lane, cells, down)
-        _draw_frame(frows, rect, lane, cells, down)
+        draw_frame(rows, rect, lane, cells, down)
+        draw_frame(frows, rect, lane, cells, down)
 
     labels = {}
     for (label, _refs, where, _margin), box in zip(marks, boxes):
@@ -416,11 +416,11 @@ def _mask(cells, down, marks):
         for k, ch in enumerate(label):
             labels[(row, col + k)] = ch
     got = (rows, labels)
-    if len(_MASKS) >= 16:
-        old = next(iter(_MASKS))
-        _MASKS.pop(old)
+    if len(MASKS) >= 16:
+        old = next(iter(MASKS))
+        MASKS.pop(old)
         _FRAMES.pop(old, None)
-    _MASKS[key] = got
+    MASKS[key] = got
     _FRAMES[key] = (np.asarray(frows, dtype=np.uint8) == MARK).astype(np.uint8)
     return got
 
@@ -429,7 +429,7 @@ def _braille_rows(grid, marks=MARKS):
     """Colour rows: 16x-FSAA L2-optimal rim and per-dot blue-noise halftone."""
     down, cells = len(grid), len(grid[0])
     key = (cells, down, tuple(marks or ()))
-    _mask_rows, labels = _mask(*key)
+    _mask_rows, labels = mask(*key)
     fmask = _FRAMES[key]
     from coaxial.draw import smooth
     from tools.cores import raster_draw

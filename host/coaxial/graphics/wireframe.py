@@ -9,15 +9,15 @@ from coaxial.graphics.creases import OUTLINE_EXACT
 from coaxial.graphics import approach as _approach
 from coaxial.graphics import craft as _craft
 from coaxial.graphics.ground import (_BACKDROP_STATIC as _geometries, GROUND_SPEED,
-                                     RUNG_SPACING, _ground)
-from coaxial.graphics.lines import _edge, _outline
-from coaxial.graphics.wireframe_wire import _edges, _fast_packed_ansi, _rows, _wire
+                                     RUNG_SPACING, ground)
+from coaxial.graphics.lines import edge, outline
+from coaxial.graphics.wireframe_wire import _edges, fast_packed_ansi, rows, wire
 from machine.rig import ansi
-from coaxial.graphics.shading import (BIAS, FLOOR, LIGHT, PIVOT, SHADOW_DIM, SLOPE, SUN_MIN, _dots,
-                                      _expose, _face, _glow, _rim, _shadowmap)
-from coaxial.graphics.solids import (LODS, MESHES_KEPT, _decimate_missing, _decimated, _parametric,
-                                     _slab_planes)
-from coaxial.graphics.steady import _steady
+from coaxial.graphics.shading import (BIAS, FLOOR, LIGHT, PIVOT, SHADOW_DIM, SLOPE, SUN_MIN, dots,
+                                      expose, _face, glow, rim, shadowmap)
+from coaxial.graphics.solids import (LODS, MESHES_KEPT, decimate_missing, decimated, parametric,
+                                     slab_planes)
+from coaxial.graphics.steady import steady
 from coaxial.graphics.triad import _triad
 
 #: Degrees the camera tips from straight-down toward the horizon. Enough
@@ -26,46 +26,46 @@ from coaxial.graphics.triad import _triad
 CAMERA_TIP = 34.0
 
 
-def _lods(progress=None):
+def lods(progress=None):
     """Every level of detail's solid, coarse to fine - what a crew holds,
     since the zoom picks among them by identity.
     """
     path = orientation.MODEL
     stamp = os.path.getmtime(path)
-    missing = [d for _z, d in LODS if (path, d, stamp) not in solids._MESHES]
+    missing = [d for _z, d in LODS if (path, d, stamp) not in solids.MESHES]
     if missing:
         bundle = preload.load(path)
         if bundle is not None:
-            _adopt(path, bundle)
-            missing = [d for _z, d in LODS if (path, d, stamp) not in solids._MESHES]
+            adopt(path, bundle)
+            missing = [d for _z, d in LODS if (path, d, stamp) not in solids.MESHES]
     if len(missing) > 1:
-        _decimate_missing(path, stamp, missing, progress)
-    return [_decimated(path, divisions) for _z, divisions in LODS]
+        decimate_missing(path, stamp, missing, progress)
+    return [decimated(path, divisions) for _z, divisions in LODS]
 
 
-def _forget():
+def forget():
     """Every cache of the model at once - the solids, the outline's
     loops, the pre-scan's primitives: a re-exported STL changes every
     stamp, and a freed solid's id can come round again on a new one."""
-    solids._forget()
-    creases._OUTLINES.clear()
-    stereotype._STEREO.clear()
+    solids.forget()
+    creases.OUTLINES.clear()
+    stereotype.STEREO.clear()
 
 
-def _adopt(path, bundle):
+def adopt(path, bundle):
     """The preload's decimates, exact index, loops and stereotypes into this
     process's caches, under the keys the builders would have used, so
     every later ask finds them built.
     """
     stamp = os.path.getmtime(path)
-    if len(solids._MESHES) + len(bundle['lods']) + 1 > MESHES_KEPT:
-        _forget()
+    if len(solids.MESHES) + len(bundle['lods']) + 1 > MESHES_KEPT:
+        forget()
     for divisions, solid in bundle['lods'].items():
-        solids._MESHES[(path, divisions, stamp)] = solid
+        solids.MESHES[(path, divisions, stamp)] = solid
     exact, loops = bundle['exact']
-    solids._MESHES[(path, OUTLINE_EXACT, stamp)] = exact
-    creases._OUTLINES[id(exact)] = (exact, loops)
-    stereotype._STEREO[id(loops)] = (loops, bundle['prims'])
+    solids.MESHES[(path, OUTLINE_EXACT, stamp)] = exact
+    creases.OUTLINES[id(exact)] = (exact, loops)
+    stereotype.STEREO[id(loops)] = (loops, bundle['prims'])
     return len(bundle['lods']), len(loops), len(bundle['prims'])
 
 
@@ -91,7 +91,7 @@ CREW_LEAST = 48
 SIZE_LODS = ((30, 12), (45, 16), (60, 24), (80, 32), (110, 48), (None, 64))
 
 
-def _earned(width, height, zoom):
+def earned(width, height, zoom):
     """The least divisions a frame this size earns: the board spans
     about four fifths of the frame's shorter side, in cells, times the
     zoom - a row being two cells tall."""
@@ -99,7 +99,7 @@ def _earned(width, height, zoom):
     return next(d for upto, d in SIZE_LODS if upto is None or cells < upto)
 
 
-def _model(zoom=1.0, least=0):
+def model(zoom=1.0, least=0):
     """(edges, solid) - the solid at the LEVEL OF DETAIL the zoom earns, and
     never coarser than `least` divisions.
     """
@@ -108,13 +108,13 @@ def _model(zoom=1.0, least=0):
     path = orientation.MODEL
     try:
         stamp = os.path.getmtime(path)
-        if (path, divisions, stamp) not in solids._MESHES:
+        if (path, divisions, stamp) not in solids.MESHES:
             bundle = preload.load(path)
             if bundle is not None:
-                _adopt(path, bundle)
-        solid = _decimated(path, divisions)
+                adopt(path, bundle)
+        solid = decimated(path, divisions)
     except (OSError, ValueError):
-        solid = _parametric()
+        solid = parametric()
     return _edges(), solid
 
 
@@ -130,7 +130,7 @@ def _model(zoom=1.0, least=0):
 FACE_SETTLE = 8
 
 
-def _raster(solid, m, cam, crew):
+def raster(solid, m, cam, crew):
     """(depth, top, sun, coverage, reached) at cell resolution: rastered at
     the braille dots - 2x4 subsamples per cell, `engine.fine` - and
     FOLDED, so every cell knows its coverage and which of its dots the
@@ -151,9 +151,9 @@ def _cells(solid, m, cam, crew, face, foreign):
     bare, seed).
     """
     width, height = cam['width'], cam['height']
-    planes = None if foreign else _slab_planes(solid)
+    planes = None if foreign else slab_planes(solid)
     if face and crew is not None and crew.holds(solid):
-        shading = (PIVOT, SLOPE, FLOOR, None if foreign else _shadowmap(m),
+        shading = (PIVOT, SLOPE, FLOOR, None if foreign else shadowmap(m),
                    SHADOW_DIM, BIAS, not foreign, planes)
         return crew.frame(solid, m, cam, LIGHT, SUN_MIN, shading)
     if crew is None or not crew.holds(solid):
@@ -165,13 +165,13 @@ def _cells(solid, m, cam, crew, face, foreign):
                 return buf_c, cov_c, bytearray(reach_c.tobytes()), None, None, None, None
             shaded = raster_board.shade_arrays(
                 buf_c, top_c, sun_c, cam, m, PIVOT, SLOPE, FLOOR,
-                None if foreign else _face(), None if foreign else _shadowmap(m),
+                None if foreign else _face(), None if foreign else shadowmap(m),
                 SHADOW_DIM, BIAS, planes, engine.TONE_DEPTH)
             if shaded is not None:
                 cls_b, levels_c, bare_c, seed_c = shaded
                 return (buf_c, cov_c, bytearray(reach_c.tobytes()),
                         cls_b, levels_c, bare_c, seed_c)
-    buf, topf, sun, coverage, reached = _raster(solid, m, cam, crew)
+    buf, topf, sun, coverage, reached = raster(solid, m, cam, crew)
     if not face:
         return buf, coverage, reached, None, None, None, None
     levels = [0.0] * (width * height)
@@ -180,7 +180,7 @@ def _cells(solid, m, cam, crew, face, foreign):
     classes = engine.shade(
         buf, topf, sun, cam, m, PIVOT, SLOPE, FLOOR,
         art=None if foreign else _face(),
-        shadow=None if foreign else _shadowmap(m),
+        shadow=None if foreign else shadowmap(m),
         shadow_step=SHADOW_DIM, bias=BIAS, levels=levels, bare=bare,
         seed=seed, planes=planes)
     return buf, coverage, reached, classes, levels, bare, seed
@@ -193,17 +193,17 @@ def _paint(grid, tone, cells, cam, m, colour, persist, foreign):
     buf, coverage, reached, classes, levels, bare, seed = cells
     width, height = cam['width'], cam['height']
     heat = [0.0] * (width * height) if colour else None
-    _glow(grid, tone, classes, levels, bare, seed, coverage, width,
+    glow(grid, tone, classes, levels, bare, seed, coverage, width,
           height, colour, cam=cam, buf=buf, heat_out=heat)
     if colour:
-        _dots(grid, heat, classes, coverage, width, height,
-              _expose(heat, classes, persist), reached)
-    _rim(grid, tone, classes, reached, heat, width, height, colour)
+        dots(grid, heat, classes, coverage, width, height,
+              expose(heat, classes, persist), reached)
+    rim(grid, tone, classes, reached, heat, width, height, colour)
     # The outline, last of the ink, over the shading: the parts' edges as a
     # wireframe overlay from the mesh's own creases - see OUTLINE_DEG.
     if not foreign:
-        _outline(grid, tone, buf, cam, m, colour, heat=heat)
-        _edge(grid, tone, cells, cam, colour, heat=heat)
+        outline(grid, tone, buf, cam, m, colour, heat=heat)
+        edge(grid, tone, cells, cam, colour, heat=heat)
 
 
 def _painted(solid, m, cam, cells, colour, persist, foreign):
@@ -260,9 +260,9 @@ def _face_ahead(solid, m, cam, crew, colour, persist, foreign, key):
             crew.collect()
         crew.submit(solid, pose_m, cam, LIGHT, SUN_MIN,
                     (PIVOT, SLOPE, FLOOR,
-                     None if foreign else _shadowmap(pose_m), SHADOW_DIM,
+                     None if foreign else shadowmap(pose_m), SHADOW_DIM,
                      BIAS, not foreign,
-                     None if foreign else _slab_planes(solid)))
+                     None if foreign else slab_planes(solid)))
         persist['flight'] = {'key': pose_key, 'm': pose_m, 'solid': solid_ref}
 
     def paint(pose_key, pose_m, cells, settles):
@@ -344,8 +344,8 @@ def render(q, width, height, zoom=1.0, colour=True,
     # `solid` overrides the board with another mesh - facecheck proves the
     # LIGHT MODEL on the exporter's cube, whose flat faces turn a shading bug
     # into a wrong character instead of a vibe.
-    edges, board_solid = _model(
-        zoom, max(least, _earned(width, height, zoom),
+    edges, board_solid = model(
+        zoom, max(least, earned(width, height, zoom),
                   CREW_LEAST if crew is not None else 0))
     foreign = solid is not None
     if not foreign:
@@ -381,20 +381,20 @@ def render(q, width, height, zoom=1.0, colour=True,
     inks = np.full(width * height, -1, np.int64)
     flown = _approach.flight(scroll or 0.0) if approach else None
     if horizon:
-        _ground(codes, inks, depths, distance, width, height, colour, view, scroll, flown)
+        ground(codes, inks, depths, distance, width, height, colour, view, scroll, flown)
     if layer:
         at, code, ink = layer
         codes[at], inks[at] = code, ink
     if colour and face and not triad and persist is None and not approach:
-        return _fast_packed_ansi(codes, inks, width, height)
-    grid, tone = _rows(codes, inks, width, height)
+        return fast_packed_ansi(codes, inks, width, height)
+    grid, tone = rows(codes, inks, width, height)
     if triad:
         _triad(grid, tone, cam, m, colour)
     if persist is not None:
-        _steady(grid, tone, width, height, persist)
+        steady(grid, tone, width, height, persist)
     if not face:
         # The lit raster IS the picture; the chosen edges only draw in wire mode.
-        _wire(grid, tone, edges, buf, m, cam, colour)
+        wire(grid, tone, edges, buf, m, cam, colour)
 
     if approach:
         lit = np.flatnonzero(depths)

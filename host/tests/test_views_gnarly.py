@@ -86,7 +86,7 @@ def test_p7_radar_gimbal_rf_and_meters(report):
     full_spec = {'_craft_inset': ((0.0, 0.0, 0.0), True, True, True, True,
                                   [(0.1, 450.0, 65.0)] * 2, ('PROP', 'VECT'),
                                   60.0, 90.0, {}, (99, True), True, True, True, 48.0, 78.0)}
-    resolved, is_flir, _pk_c = craft_view._resolve_inset(full_spec, pose_np_hard, 50.0, 16.0, 110, 32, 1, False, grounds, 2.0)
+    resolved, is_flir, _pk_c = craft_view.resolve_inset(full_spec, pose_np_hard, 50.0, 16.0, 110, 32, 1, False, grounds, 2.0)
     pic_clean = onboard.picture((0.0, 2.0, 0.0), (0.0, 0.0, 0.0), 1, False, grounds,
                                 vel=(0.0, 0.0, 0.0), clock=1.0, rf_stress=0.0)
     pic_rf = onboard.picture((0.0, 2.0, 0.0), (0.0, 0.0, 0.0), 1, False, grounds,
@@ -99,13 +99,13 @@ def test_p7_radar_gimbal_rf_and_meters(report):
                  f'p7={p7_cells} rf=({rf_calm:.2f},{rf_hard:.2f}) sp={sp_n} res={len(resolved)}')
 
     retro_meters.reset_meters()
-    vu_par = all(c_retro.vu_needle(14, 4, f, 0.78) == retro_meters._vu_py(14, 4, f, 0.78)
+    vu_par = all(c_retro.vu_needle(14, 4, f, 0.78) == retro_meters.vu_py(14, 4, f, 0.78)
                  for f in (0.0, 0.45, 0.88, 1.0))
     vu_ov = retro_meters.vu_meter(0.95, 110, 32, clock=1.0, taken=rad_t)
     vu_no_hit = bool(vu_ov) and not (set(vu_ov) & set(rad_t))
     lw = [0.6 * (1 if i % 2 else -1) for i in range(16)]
     rw = [-0.5 * (1 if i % 2 else -1) for i in range(16)]
-    sync_par = c_retro.sync_waves(10, 3, lw, rw, 0.34) == retro_meters._sync_py(10, 3, lw, rw, 0.34)
+    sync_par = c_retro.sync_waves(10, 3, lw, rw, 0.34) == retro_meters.sync_py(10, 3, lw, rw, 0.34)
     now_eq = {'torque': {'left_hip_pitch': 12.0, 'left_knee': 12.0, 'left_ankle_pitch': 12.0,
                          'right_hip_pitch': 12.0, 'right_knee': 12.0, 'right_ankle_pitch': 12.0}}
     s_ok = []
@@ -148,13 +148,13 @@ def test_p7_radar_gimbal_rf_and_meters(report):
     from coaxial.graphics import quat_panel
     quat_panel.reset_quat_scope()
     q_par_s = (c_retro.quat_sphere(14, 6, 0.25, -0.15, 0.35, 0.89, [0.1, 0.2], [0.05, 0.12])
-               == quat_panel._sphere_py(14, 6, 0.25, -0.15, 0.35, 0.89, [0.1, 0.2], [0.05, 0.12]))
+               == quat_panel.sphere_py(14, 6, 0.25, -0.15, 0.35, 0.89, [0.1, 0.2], [0.05, 0.12]))
     qi_h = [0.4 * math.sin(k * 0.4) for k in range(16)]
     qj_h = [0.3 * math.cos(k * 0.3) for k in range(16)]
     qk_h = [0.2 * math.sin(k * 0.2 + 1.0) for k in range(16)]
     qw_h = [math.sqrt(max(0.0, 1.0 - a * a - b * b - c * c)) for a, b, c in zip(qi_h, qj_h, qk_h)]
     q_par_w = (c_retro.quat_waves(19, 4, qi_h, qj_h, qk_h, qw_h)
-               == quat_panel._waves_py(19, 4, qi_h, qj_h, qk_h, qw_h))
+               == quat_panel.waves_py(19, 4, qi_h, qj_h, qk_h, qw_h))
     q_rows = []
     ux, uy, uz = 2.0 / 3.0, 1.0 / 3.0, 2.0 / 3.0
     for k in range(8):
@@ -256,7 +256,7 @@ def test_futaba_mode2_transmitter_overlay(report):
         spec = {'_craft_inset': ((0.0, 0.0, 0.0), False, False, False, False,
                                  [(0.1, r[1], 18.0) for r in rots], lbls, 60.0, 90.0, {},
                                  (7, False), False, True, False, 58.0, 40.0, 38.0, 0.0, True, st)}
-        res, _fl, _pk = craft_view._resolve_inset(spec, pose, 50.0, 16.0, 104, 34, None, False, grounds, 1.5)
+        res, _fl, _pk = craft_view.resolve_inset(spec, pose, 50.0, 16.0, 104, 34, None, False, grounds, 1.5)
         plain = '\n'.join(gfx.render(pose, rots, 104, 34, inset=spec, clock=1.5))
         tags_ok.append(bool(res) and 'FUTABA M2' in plain and badge in plain)
     report.check('all four aircraft renderers draw the bottom-center Futaba Mode 2 overlay',
@@ -268,7 +268,7 @@ def test_futaba_mode2_transmitter_overlay(report):
     for k in range(12):
         jit = 0.08 * (1 if k % 2 == 0 else -1)
         rc_tx.docked((jit, 0.25, -jit, jit * 0.8, 'aerobat'), 108, 34, clock=0.05 * k)
-        sm = rc_tx._TRAIL['smooth']
+        sm = rc_tx.TRAIL['smooth']
         if sm is not None and (abs(sm[0]) > 1e-9 or abs(sm[2]) > 1e-9 or abs(sm[3]) > 1e-9):
             neutral_drift.append(sm)
     tx_lefts = set()
@@ -278,7 +278,7 @@ def test_futaba_mode2_transmitter_overlay(report):
         spec_b = {'_craft_inset': ((0.0, 0.0, 0.0), True, True, True, True,
                                    [(0.1, 450.0, 22.0)] * 2, ('PROP', 'VECT'),
                                    60.0, 90.0, {}, (15, True), True, True, False, 56.4, 42.0, 42.0, 0.0, True, aero_s)}
-        res_b, _, _ = craft_view._resolve_inset(spec_b, p_bank, 35.0, 12.0, 108, 34, 1, False, grounds, 2.0)
+        res_b, _, _ = craft_view.resolve_inset(spec_b, p_bank, 35.0, 12.0, 108, 34, 1, False, grounds, 2.0)
         bot_cols = [c for (r, c), (cp, _pk) in res_b.items() if r == 33 and cp == ord('\u2570')]
         if bot_cols:
             tx_lefts.add(bot_cols[0])
@@ -301,10 +301,10 @@ def test_centered_compass_and_dcbus_stack(report):
         spec = {'_craft_inset': ((0.0, 0.0, 0.0), True, True, True, True,
                                  [(0.1, 450.0, 22.0)] * 4, ('FL', 'FR', 'RR', 'RL'),
                                  60.0, 90.0, {}, (w, True), True, True, False, 56.4, 42.0, 42.0, 0.25, True, st)}
-        inset, _fl, _pk = craft_view._resolve_inset(spec, pose, 35.0, 12.0, w, 34, 1, False, grounds, 2.0)
+        inset, _fl, _pk = craft_view.resolve_inset(spec, pose, 35.0, 12.0, w, 34, 1, False, grounds, 2.0)
         gimbal_l = w - 38
         hx_cols = sorted(c for r, c in inset if r == 0 and c < gimbal_l)
-        c_mid = reticle._compass_mid(w, set(inset), (1, 2))
+        c_mid = reticle.compass_mid(w, set(inset), (1, 2))
         c_ov = reticle.compass_tape(pose['at'], m, w, 34, gate=1, field=grounds, taken=set(inset), row=1)
         c1_cols = sorted(c for r, c in c_ov if r == 1)
         c2_cols = sorted(c for r, c in c_ov if r == 2)
@@ -322,7 +322,7 @@ def test_centered_compass_and_dcbus_stack(report):
     spec_off = {'_craft_inset': ((0.0, 0.0, 0.0), True, False, False, False,
                                  [(0.1, 450.0, 22.0)] * 4, ('FL', 'FR', 'RR', 'RL'),
                                  60.0, 90.0, {}, (10, False), False, False, False, 56.4, 42.0, 42.0, 0.0, True, st)}
-    ins_off, _, _ = craft_view._resolve_inset(spec_off, pose, 35.0, 12.0, 124, 34, 1, False, grounds, 2.0)
+    ins_off, _, _ = craft_view.resolve_inset(spec_off, pose, 35.0, 12.0, 124, 34, 1, False, grounds, 2.0)
     fine = engine.fine(engine.camera(124, 34, 2.0, distance=10.0, zoom=1.0))
     _b, _f, merged_off = reticle.overlays(pose, m, fine, pose['at'], 124, 34, 2.0, gate=1, field=grounds, inset=ins_off)
     off_r0 = sorted(c for r, c in (merged_off or {}) if r == 0 and c < 124 - 38)

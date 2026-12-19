@@ -1,4 +1,4 @@
-"""The face painted at once (coaxial.graphics.paint, strokes): cell for cell, glyph and tone, what
+"""The face painted at once (coaxial.graphics.paint, strokes). Cell for cell, glyph and tone, what
 the reference passes (`wireframe._paint`) paint one cell at a time; the shadow it casts, the meshes under it, the easel it is drawn on and kept for its page."""
 import math
 import sys
@@ -41,7 +41,7 @@ POSES = tuple(_turned((0.3, 0.8, 0.52), d) for d in range(0, 360, 45)) + (
 
 def _camera(width, height, zoom):
     """The solid a frame this size earns and the render's camera on it."""
-    _edges, solid = wireframe._model(zoom, wireframe._earned(width, height, zoom))
+    _edges, solid = wireframe.model(zoom, wireframe.earned(width, height, zoom))
     pts = solid[0]
     reach = max(math.sqrt(pts[3 * i] ** 2 + pts[3 * i + 1] ** 2 + pts[3 * i + 2] ** 2)
                 for i in range(len(pts) // 3))
@@ -72,7 +72,7 @@ def test_the_face_is_painted_at_once(report):
 
 
 def _cast(solid, m, light, size, extent):
-    """The shadow map triangle by triangle, as `shading._shadowmap` rastered it before
+    """The shadow map triangle by triangle, as `shading.shadowmap` rastered it before
     `shadow.cast`: the reference."""
     m0, m1, m2, m3, m4, m5, m6, m7, m8 = m
     lx, ly, lz = light
@@ -142,7 +142,7 @@ def test_the_shadow_is_cast_at_once(report):
     """`shadow.cast`, texel for texel, is the triangle-by-triangle raster: the casters at a
     tumble's poses and face down."""
     from coaxial.graphics import shading, shadow, solids
-    casters = solids._casters()
+    casters = solids.casters()
     differ = []
     for k, q in enumerate(POSES):
         m = orientation.matrix(q)
@@ -155,12 +155,12 @@ def test_the_shadow_is_cast_at_once(report):
 
 def test_the_crew_decimates_as_this_process_does(report):
     """A level of detail the crew's processes decimate - the preload missing or stale - is the
-    one `solids._decimated` makes here, the bore kept: without it the bench saw two holes."""
+    one `solids.decimated` makes here, the bore kept: without it the bench saw two holes."""
     from coaxial.graphics import crew, solids
     grid = solids.LODS[0][1]
-    _grid, crewed = crew._decimate((orientation.MODEL, grid, solids._bore_keep))
+    _grid, crewed = crew._decimate((orientation.MODEL, grid, solids.bore_keep))
     report.check("the crew's decimate at grid %d is this process's" % grid,
-                 crewed == solids._decimated(orientation.MODEL, grid), 'differs')
+                 crewed == solids.decimated(orientation.MODEL, grid), 'differs')
 
 
 def _cold_warm(said):
@@ -200,21 +200,21 @@ def test_a_drawing_is_kept_for_its_page(report):
     what is kept (`ahead.let_go`). On json.dumps: the mechanism, not the board's drawing."""
     from terminal.ui import ahead
     ahead.keep('json', 'dumps')
-    first = ahead._KEPT.get(('json', 'dumps'))
+    first = ahead.KEPT.get(('json', 'dumps'))
     ahead.keep('json', 'dumps')
-    again = ahead._KEPT.get(('json', 'dumps'))
+    again = ahead.KEPT.get(('json', 'dumps'))
     taken = ahead.take('json', 'dumps')
     said = taken.drawn([1, 2])
     fresh = ahead.take('json', 'dumps')
     ahead.keep('json', 'loads')
-    kept = ahead._KEPT.get(('json', 'loads'))
+    kept = ahead.KEPT.get(('json', 'loads'))
     ahead.let_go()
     taken.close()
     fresh.close()
     report.check('a drawing kept for its page is the one it takes, and draws',
                  first is again is taken and fresh is not taken and said == '[1, 2]'
-                 and not ahead._KEPT and kept is not None and not kept.alive(),
-                 '%r, kept %d' % (said, len(ahead._KEPT)))
+                 and not ahead.KEPT and kept is not None and not kept.alive(),
+                 '%r, kept %d' % (said, len(ahead.KEPT)))
 
 
 def test_a_named_page_s_drawing_starts_first(report):
@@ -242,16 +242,16 @@ def test_board_c_kernels_match_python(report):
     from tools.cores import raster_board
     report.check('raster_board C11 library is built and loaded', raster_board._lib() is not None)
     solid, cam = _camera(60, 20, 1.0)
-    planes = wireframe._slab_planes(solid)
+    planes = wireframe.slab_planes(solid)
     face = wireframe._face()
     fold_ok = True
     for q in POSES[:4]:
         m = engine.multiply(cam['view'], orientation.matrix(q))
-        smap = wireframe._shadowmap(m)
+        smap = wireframe.shadowmap(m)
         c_fold = raster_board.raster_folded(solid, m, engine.fine(cam), 60, 20,
                                             wireframe.LIGHT, wireframe.SUN_MIN)
         assert c_fold is not None
-        p_buf, p_top, p_sun, p_cov, p_reach = wireframe._raster(solid, m, cam, None)
+        p_buf, p_top, p_sun, p_cov, p_reach = wireframe.raster(solid, m, cam, None)
         c_sh = raster_board.shade_arrays(c_fold[0], c_fold[1], c_fold[2], cam, m,
                                          wireframe.PIVOT, wireframe.SLOPE, wireframe.FLOOR,
                                          face, smap, wireframe.SHADOW_DIM, wireframe.BIAS,
@@ -284,7 +284,7 @@ def test_board_c_kernels_match_python(report):
             c_g = raster_board.ground_runs_shaded(runs, None, 16, 80, 28, near_d, reach, rl)
             laid = ground._laid(runs, 80, 28, rl)
             assert laid is not None
-            greys = ground._shaded(laid, static)
+            greys = ground.shaded(laid, static)
             gnd_ok = gnd_ok and c_g is not None and (
                 c_g[0].tolist(), c_g[1].tolist(), c_g[2].tolist()
             ) == (laid[0].tolist(), laid[1].tolist(), greys.tolist())
@@ -293,7 +293,7 @@ def test_board_c_kernels_match_python(report):
     wide_c = raster_board.ground_runs_shaded(wide_runs, None, 16, 80, 28, near_d, reach, None)
     wide_p = ground._laid(wide_runs, 80, 28, None)
     assert wide_p is not None
-    wide_g = ground._shaded(wide_p, static)
+    wide_g = ground.shaded(wide_p, static)
     gnd_ok = gnd_ok and wide_c is not None and len(wide_c[0]) > 0 and (
         wide_c[0].tolist(), wide_c[1].tolist(), wide_c[2].tolist()
     ) == (wide_p[0].tolist(), wide_p[1].tolist(), wide_g.tolist())

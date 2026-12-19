@@ -4,7 +4,7 @@ import random
 import time
 from typing import Any
 
-from coaxial.simulated.drive.locked import _rotor_locked
+from coaxial.simulated.drive.locked import rotor_locked
 from coaxial.simulated.values import AMPS_PER_CODE, NOMINAL
 
 
@@ -36,7 +36,7 @@ class DriveCapture:
     GAIN = (1.0, 1.01, 0.995)
     EXTREME_SD = 3.5
 
-    @_rotor_locked
+    @rotor_locked
     def _take_window(self):
         """The law's window since the last take (drive_window_take), as cmd_drive.c's op 5
         answers it: each field's count, mean and deviation, the innovation's autocorrelation."""
@@ -65,7 +65,7 @@ class DriveCapture:
         self._mom = (time.time(), int(periods))
         return True
 
-    @_rotor_locked
+    @rotor_locked
     def _read_moments(self):
         if self._mom is None:
             n, want = 0, 0

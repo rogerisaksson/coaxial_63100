@@ -23,7 +23,7 @@ def simplify_closed_rdp(pts, eps):
     return list(pts) if (len(pts) < 6 or eps <= 0.0) else (_rdp_open(pts[:h + 1], eps)[:-1] + _rdp_open(list(pts[h:]) + [pts[0]], eps)[:-1])
 
 
-def _hole_loops_uv(holes_px, fn=20):
+def hole_loops_uv(holes_px, fn=20):
     np = fh.np_mod()
     out, m2_f = [], []
     ang, ang_s = np.linspace(0, 2 * math.pi, fn, endpoint=False), np.linspace(0, 2 * math.pi, 32, endpoint=False)
@@ -56,7 +56,7 @@ def _fillet_sharp_corners(pts, rad=6.8):
     return out
 
 
-def _simple2d(ps):
+def simple2d(ps):
     n = len(ps)
     if n < 3:
         return False
@@ -93,14 +93,14 @@ def _smooth_arcs(pts, passes=2, min_seg=4.4):
     return out
 
 
-def _prepare_panel_poly(raw_uv, h_loops, m2_flags, corner_r_px, bevel_outset_px, inset_fn=None, traced=True):
+def prepare_panel_poly(raw_uv, h_loops, m2_flags, corner_r_px, bevel_outset_px, inset_fn=None, traced=True):
     """The panel's outline as cut: a `traced` one simplified (its pixel steps drawn by straight lines) and eased, one
     already laid in lines (face_cut's) eased by its near neighbours alone (simplified, a straight side's corner was left
     only the side's far ends to be eased with, and was cut 24 px in); both filleted at their sharp corners; the cap
     inset by the fold."""
     np = fh.np_mod()
     ori = lambda ps, e=0.3: csg.oriented(csg.clean2d(ps, eps=e), ccw=True, clean=True)
-    uniq = lambda ps: len({(round(float(p[0]), 4), round(float(p[1]), 4)) for p in ps}) == len(ps) and _simple2d(ps)
+    uniq = lambda ps: len({(round(float(p[0]), 4), round(float(p[1]), 4)) for p in ps}) == len(ps) and simple2d(ps)
     area = lambda ps: 0.5 * sum(ps[i][0] * ps[(i + 1) % len(ps)][1] - ps[(i + 1) % len(ps)][0] * ps[i][1] for i in range(len(ps)))
     rdp_tol = 0.0 if not traced else 0.85 if float(corner_r_px) >= 8 else (0.65 if float(corner_r_px) > 1.2 else 0)
     ins_w = max(0, float(bevel_outset_px))

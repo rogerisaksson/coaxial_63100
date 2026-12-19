@@ -3,7 +3,7 @@ import math
 from typing import Any
 
 from coaxial.devices.drive import MODE_NAMES, MODEL_IDS
-from coaxial.simulated.drive.locked import _rotor_locked
+from coaxial.simulated.drive.locked import rotor_locked
 from motor.pmsm import RAD_S_PER_RPM
 from tools.cores import stand
 
@@ -32,7 +32,7 @@ class DrivePlant:
     _stage: Any
     _switching: Any
 
-    @_rotor_locked
+    @rotor_locked
     def _set_model(self, **values):
         for name in values:
             if name not in MODEL_IDS:
@@ -47,7 +47,7 @@ class DrivePlant:
             self._lib.world_drive_rest(self._slot)
         return dict(values)
 
-    @_rotor_locked
+    @rotor_locked
     def _read_model(self):
         """The rotor the law runs on, and the estimate beside it."""
         law, _row = self._now()
@@ -57,7 +57,7 @@ class DrivePlant:
                 'theta_hat': law['theta_hat'], 'omega_hat': law['omega_hat'],
                 'error': (law['theta_hat'] - motor['theta'] + math.pi) % math.tau - math.pi}
 
-    @_rotor_locked
+    @rotor_locked
     def _reset_model(self):
         """The rotor back to theta0, at rest - the contract `drive.py` states."""
         self._advance()
@@ -66,7 +66,7 @@ class DrivePlant:
 
     # -- what the board's other parts read -------------------------------
 
-    @_rotor_locked
+    @rotor_locked
     def sample(self):
         """What a sampler in the control interrupt sees now: the phases' amps - none on a
         bridge that does not switch, the model source's being its own -, whether it does, the
@@ -86,7 +86,7 @@ class DrivePlant:
         return {'amps': amps, 'switching': bool(on), 'link': self._model['vdc'],
                 'squares': squares, 'link_amps': link}
 
-    @_rotor_locked
+    @rotor_locked
     def _carrying(self):
         """(amps, electrical angle) of the stator's current vector now."""
         row = self._now_row()
@@ -94,7 +94,7 @@ class DrivePlant:
         beta = (row['amps_v'] - row['amps_w']) * INV_SQRT3
         return math.hypot(alpha, beta), math.atan2(beta, alpha) % math.tau
 
-    @_rotor_locked
+    @rotor_locked
     def _duty(self):
         """What the modulator put on the compares last period; none on an open bridge."""
         self._advance()
@@ -103,13 +103,13 @@ class DrivePlant:
             return (0.0, 0.0, 0.0)
         return (rbuf[4], rbuf[5], rbuf[6])
 
-    @_rotor_locked
+    @rotor_locked
     def _dq(self):
         """(id, iq, vd, vq) in the loop's frame, this period."""
         law, _row = self._now()
         return law['id'], law['iq'], law['vd'], law['vq']
 
-    @_rotor_locked
+    @rotor_locked
     def _omega(self):
         """The loop's frame, rad/s electrical: the command's in a command frame, the estimate's
         sensorless, none off."""
@@ -133,7 +133,7 @@ class DrivePlant:
             self._advance()
             return stand.row_raw(self._slot)[10]
 
-    @_rotor_locked
+    @rotor_locked
     def _rpm(self):
         """The rotor, rpm mechanical, as board_thermal.c's speed_now takes it: off the estimate
         the loop runs on, by the record's pole pairs; none while off. By the bench motor's 7 the

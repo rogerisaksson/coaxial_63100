@@ -22,7 +22,7 @@ def test_key_light(report):
         bare = [2.0 + slope * (c - 1) for _r in range(h) for c in range(w)]
         grid = [[' '] * w for _ in range(h)]
         tone: list = [[None] * w for _ in range(h)]
-        shading._glow(grid, tone, classes, levels, bare, seed, coverage,
+        shading.glow(grid, tone, classes, levels, bare, seed, coverage,
                       w, h, True, cam=cam)
         cell = tone[1][1]
         if cell is None:
@@ -57,7 +57,7 @@ def test_the_face_is_a_halftone(report):
         coverage = [1.0] * (width * height)
         heat = [heat_of(x, y) for y in range(height) for x in range(width)]
         grid = [[' '] * width for _ in range(height)]
-        shading._dots(grid, heat, classes, coverage, width, height, (0.0, 1.0))
+        shading.dots(grid, heat, classes, coverage, width, height, (0.0, 1.0))
         return grid
 
     def dots_in(grid, x0, y0, wide, tall):
@@ -119,9 +119,9 @@ def test_the_face_is_a_halftone(report):
     heat_a = [1.0 + 2.0 * i / 99.0 for i in range(100)]
     heat_b = [h + 3.0 for h in heat_a]
     persist = {}
-    lo_a, hi_a = shading._expose(heat_a, classes, persist)
-    lo_b, hi_b = shading._expose(heat_b, classes, persist)
-    raw_lo, raw_hi = shading._expose(heat_b, classes)
+    lo_a, hi_a = shading.expose(heat_a, classes, persist)
+    lo_b, hi_b = shading.expose(heat_b, classes, persist)
+    raw_lo, raw_hi = shading.expose(heat_b, classes)
     report.check('the exposure follows a jump a third of the way a frame',
                  abs((lo_b - lo_a) - shading.EXPOSE_FOLLOW * (raw_lo - lo_a)) < 1e-9
                  and hi_a < hi_b < raw_hi,
@@ -132,7 +132,7 @@ def test_the_face_is_a_halftone(report):
     # on a bench.
     q = (-0.0489, 0.0245, -0.0036, 0.9984)
     width, height, zoom = 78, 30, 0.88
-    _edges, solid = w._model(zoom, 0)
+    _edges, solid = w.model(zoom, 0)
     pts = solid[0]
     reach = max(math.sqrt(pts[3 * i] ** 2 + pts[3 * i + 1] ** 2
                           + pts[3 * i + 2] ** 2)
@@ -147,11 +147,11 @@ def test_the_face_is_a_halftone(report):
     grid = [[' '] * width for _ in range(height)]
     tone: list = [[None] * width for _ in range(height)]
     heat = [0.0] * (width * height)
-    shading._glow(grid, tone, classes, levels, bare, seed, coverage, width,
+    shading.glow(grid, tone, classes, levels, bare, seed, coverage, width,
                   height, True, cam=cam, buf=buf, heat_out=heat)
-    shading._dots(grid, heat, classes, coverage, width, height,
-                  shading._expose(heat, classes), reached)
-    w._rim(grid, tone, classes, reached, heat, width, height, True)
+    shading.dots(grid, heat, classes, coverage, width, height,
+                  shading.expose(heat, classes), reached)
+    w.rim(grid, tone, classes, reached, heat, width, height, True)
     face = [grid[i // width][i % width] for i in range(width * height)
             if classes[i]]
     report.check('no lit cell carries a background: the ink is the '
@@ -326,7 +326,7 @@ def test_the_crew_paints_one_pose_behind(report):
     rest = (0.05, 0.02, 0.0, 0.998)
     turn = [(0.05 + 0.04 * k, 0.02, 0.01 * k, 0.998) for k in range(1, 5)]
     asked = [rest] * 3 + turn + [turn[-1]] * 3
-    pool = crewmod.Crew(wireframe._lods(), art=shading._face(), workers=4)
+    pool = crewmod.Crew(wireframe.lods(), art=shading._face(), workers=4)
     try:
         sync, ahead = {}, {}
         s = [wireframe.render(q, 60, 20, zoom=1.0, colour=True, crew=pool,

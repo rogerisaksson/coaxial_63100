@@ -168,7 +168,7 @@ def _queue_post_jump(g, by, entry):
     # the run resumed on its own rows: on the walk's (`WALK_ON_WIRE` labelled jog) a run's leap ran on at the walk's
     # cadence and spring (1.15 Hz, axial 0.03 and 3000 for the jog's 1.25, 0.075 and 3200) and its stop fell 9 of 9
     post = (('walk', se2.WALK_ON_WIRE, ('walk',)) if name == 'walk' else
-            leap._jog_resume_entry(by) if name == 'jog' and 'jog' in by else by.get(name))
+            leap.jog_resume_entry(by) if name == 'jog' and 'jog' in by else by.get(name))
     if post is not None:
         sprung.said(g, *post, at=t_res, reset=(name == 'stand'))
 

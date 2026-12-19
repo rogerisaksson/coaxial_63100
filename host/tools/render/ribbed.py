@@ -92,7 +92,7 @@ def _meshed(c):
     import numpy as np
     from scipy import ndimage
     from machine.body import structural
-    mesh, basis, cells, fixed, loads = topo._meshed(c)
+    mesh, basis, cells, fixed, loads = topo.meshed(c)
     own, mounted = topo._own(c, cells)
     kept = c['kept'][tuple(cells.T)]
     beside = np.zeros((3, 3, 3), bool)                   # a voxel and its four neighbours across and deep
@@ -116,8 +116,8 @@ def _asked(m, fill, side):
     more = [(k, np.where(m['open'], young * fill[w][column], 0.0)) for w, k in enumerate(m['ways'])]
     moved = topo_solve.moved(m['basis'], m['solid'], dense, m['loads'], m['free'], m['starts'], also=more)
     walls, solid = np.zeros((len(WAYS), len(column))), np.zeros(len(column))
-    for strain in lattice._strains(m['basis'], m['mesh'], m['h'], moved):
-        most, lift = lattice._solids(strain, young)
+    for strain in lattice.strains(m['basis'], m['mesh'], m['h'], moved):
+        most, lift = lattice.solids(strain, young)
         solid = np.maximum(solid, np.maximum(most / allow, lift / (kt.ACROSS_SHARE * allow)))
         for w, (most_w, lift_w) in enumerate(_walls(strain, young)):
             walls[w] = np.maximum(walls[w], np.maximum(most_w / allow, lift_w / (kt.ACROSS_SHARE * allow)))

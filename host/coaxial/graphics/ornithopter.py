@@ -231,7 +231,7 @@ def _arc_phi(phi0: float, phi1: float):
     return got
 
 
-def _stroke_arcs(pose, rotors, m, cam, centre):
+def stroke_arcs(pose, rotors, m, cam, centre):
     """[(dots, ink)]: when flapping above `BLADES_RAD_S`, fore and aft wingtip stroke-envelope
     arcs sweeping through the diurnal dihedral arc on both sides of the carapace."""
     from coaxial.model.blocks import numpy as np
@@ -277,7 +277,7 @@ def render(pose, rotors, width, height, yaw=30.0, pitch=18.0, reach=REACH, centr
     framed about `centre` from SIGHT reaches off through a `lens` that much nearer: lines."""
     return render_craft(pose, rotors, width, height, yaw, pitch, reach, SIGHT, REACH, centre,
                         colour, lit, world, gate, thrusts, line_, inset, see, lens, _posed,
-                        _stroke_arcs, lambda p, t, m, c, ctr: force_arrows(p, t, ARROWS, m, c, ctr), field,
+                        stroke_arcs, lambda p, t, m, c, ctr: force_arrows(p, t, ARROWS, m, c, ctr), field,
                         wind=wind, clock=clock)
 
 

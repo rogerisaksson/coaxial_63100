@@ -12,7 +12,7 @@ from coaxial.devices import angle, imu
 from coaxial.devices.angle import AngleSensor
 from coaxial.devices.imu import CHANNELS, ROTATION_VECTOR, ImuSensor, decode
 from coaxial.devices.scaling import KELVIN_AT_ZERO_C
-from coaxial.simulated.values import _tumble
+from coaxial.simulated.values import tumble
 
 #: The world's gravity, m/s^2: what an accelerometer at rest reads. `machine/library/world.toml` states it
 #: and is read here as the file it is: the stand-in board comes to nothing of the robot's body for it.
@@ -75,7 +75,7 @@ class SimulatedImu(ImuSensor):
 
         if 0x05 in wanted:
             cargo += bytes([0x05, self._seq, 0x03, 0])
-            for value in _tumble(time.monotonic() - self._born, self.UNIT) + (0,):
+            for value in tumble(time.monotonic() - self._born, self.UNIT) + (0,):
                 cargo += int(value).to_bytes(2, 'little', signed=True)
 
         return {'channel': 3, 'channel_name': CHANNELS[3],

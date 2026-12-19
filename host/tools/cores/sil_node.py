@@ -17,9 +17,9 @@ from tools.cores import native, sil_plane
 from tools.cores.native_board import SEED
 
 _BUS = peripherals.bus()
-_SIL = _BUS['native']
+SIL = _BUS['native']
 #: The coaxial outrunners' electrical assumptions on the robot's body (`peripherals.bus()['native']`).
-POLE_PAIRS, INDUCTANCE_H, FOC_BW_HZ = float(_SIL['pole_pairs']), float(_SIL['inductance_h']), float(_SIL['foc_bw_hz'])
+POLE_PAIRS, INDUCTANCE_H, FOC_BW_HZ = float(SIL['pole_pairs']), float(SIL['inductance_h']), float(SIL['foc_bw_hz'])
 #: A character's time on the extremity bus, us (10 bits a character, `bus['baud']`).
 BUS_CHAR_US = int(_BUS['char_us'])
 _D, _U8, _U16, _U32, _U64, _P = (ctypes.c_double, ctypes.c_uint8, ctypes.c_uint16, ctypes.c_uint32,
@@ -56,10 +56,10 @@ def arm(lib, unit, flags, joint_idx, joint, vdc, afe):
     lib.native_link(vdc)
     lib.fake_char_us(BUS_CHAR_US)
     bw = 2.0 * math.pi * FOC_BW_HZ
-    i_max = max(_SIL['i_max_scale'] * float(sz.amps), _SIL['i_max_floor_a'])
+    i_max = max(SIL['i_max_scale'] * float(sz.amps), SIL['i_max_floor_a'])
     return lib.native_body_attach(float(sz.r), INDUCTANCE_H, INDUCTANCE_H, float(sz.kt_motor) / (1.5 * POLE_PAIRS),
                                   POLE_PAIRS, vdc, bw * INDUCTANCE_H, bw * float(sz.r), i_max,
-                                  float(_SIL['ntc_trip_c']))
+                                  float(SIL['ntc_trip_c']))
 
 
 def _round(lib, plane, k, heard, said, imu, status):
@@ -82,7 +82,7 @@ def serve(name, nodes, buses, k, unit, flags, joint_idx, joint, vdc, go, done):
     `done` each - a tick, or laid anew on its shaft (RESET) -, gone at STOP or once its world is
     (`sil_plane.orphaned`)."""
     plane = sil_plane.Plane(nodes, buses, name)
-    board_path, _ = native._libraries()
+    board_path, _ = native.libraries()
     lib = bound(ctypes.CDLL(board_path))
     plane.armed[k] = 1 if arm(lib, unit, flags, joint_idx, joint, vdc, native.afe_values()) == 0 else -1
     plane.clock[k] = lib.native_seconds()

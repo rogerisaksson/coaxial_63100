@@ -236,7 +236,7 @@ def demo_defaults(args, origin):
 DYNO = 'native://?world=dyno'
 
 
-def _link(args):
+def link(args):
     """(rig, params, was_on, step) with the front end where the source needs it;
     None when the board would not open."""
     rig = open_rig('LINKING ROTOR OBSERVER', port=DYNO if args.port == 'native://' else args.port,
@@ -272,7 +272,7 @@ def _link(args):
         raise
 
 
-def _sized(args, board_view):
+def sized(args, board_view):
     """The size the page is fitted to: the one asked for, the terminal's,
     or None piped - the nominal drawing."""
     if args.width and args.height:
@@ -280,7 +280,7 @@ def _sized(args, board_view):
     return board_view.size if board_view.is_terminal else None
 
 
-def _console_for(args):
+def console_for(args):
     """The console the page draws on - and, piped at a size, laid out for
     that terminal rather than for the eighty columns a pipe is assumed to
     be: the frame cropped the foot's WINDING to DING otherwise, measured.
@@ -291,7 +291,7 @@ def _console_for(args):
     return board_view
 
 
-def _restore_view(rig, board, view, was_on, console):
+def restore_view(rig, board, view, was_on, console):
     """Restore motor stage, drive mode, AFE rail and print the closing summary."""
     done = []
     try:

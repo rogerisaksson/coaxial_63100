@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""The rotor observer, on this host, against a motor that exists only here: injection, the
+"""The rotor observer, on this host, against a motor that exists only here. Injection, the
 back-EMF, the handovers between them and the estimate's turns."""
 import math
 import sys
@@ -423,8 +423,8 @@ def test_observer_chain(r, lib):
             x = (1 - g) * math.cos(th_d) + g * math.cos(th_f)
             y = (1 - g) * math.sin(th_d) + g * math.sin(th_f)
             if k > steps // 2:
-                c_err.append(sensorless._wrap(d.obs()['theta'] - s.theta))
-                py_err.append(sensorless._wrap(math.atan2(y, x) - s.theta))
+                c_err.append(sensorless.wrap(d.obs()['theta'] - s.theta))
+                py_err.append(sensorless.wrap(math.atan2(y, x) - s.theta))
         rms = lambda v: math.degrees(math.sqrt(sum(e * e for e in v) / len(v)))
         got, want = rms(c_err), rms(py_err)
         r.check('observer chain at %.0f rad/s: the C matches the Python'
@@ -470,7 +470,7 @@ def test_observer_needs_a_handover(r, lib):
             d.obs_step(s.vd * cs - s.vq * sn, s.vd * sn + s.vq * cs,
                        s.id * cs - s.iq * sn, s.id * sn + s.iq * cs)
             if k > steps // 2:
-                err.append(sensorless._wrap(d.obs()['theta'] - s.theta))
+                err.append(sensorless.wrap(d.obs()['theta'] - s.theta))
         got[name] = math.degrees(math.sqrt(sum(e * e for e in err) / len(err)))
         d.close()
     r.check('the chain handed an estimate holds the rotor',
@@ -510,7 +510,7 @@ def test_spool_follows_rotor(r, lib):
             cs, sn = math.cos(th), math.sin(th)
             d.obs_step(s.vd * cs - s.vq * sn, s.vd * sn + s.vq * cs,
                        s.id * cs - s.iq * sn, s.id * sn + s.iq * cs)
-            errs.append(sensorless._wrap(d.obs()['theta'] - th))
+            errs.append(sensorless.wrap(d.obs()['theta'] - th))
         obs = d.obs()
         rms = math.degrees(math.sqrt(sum(e * e for e in errs[-100:]) / 100))
         r.check('spooled at 81 000 rad/s^2: blend reaches 1.0', obs['blend'] == 1.0, obs['blend'])

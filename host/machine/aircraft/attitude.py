@@ -33,7 +33,7 @@ def rows(crafts=None):
     every text that flies across `pitch`, `roll` and `yaw`; `crafts` a resolved crafts table compiled in
     the stock one's place (`compile.blocks`)."""
     targets, out = mechatronics.control(), []
-    built = craft._compiled() if crafts is None else craft._build_aircraft(crafts)
+    built = craft.compiled() if crafts is None else craft.build_aircraft(crafts)
     blocks = None if crafts is None else {
         k: (kind, {sk: dict(sv) if isinstance(sv, dict) else sv for sk, sv in val.items()})
         for k, (kind, val) in built['blocks'].items()}

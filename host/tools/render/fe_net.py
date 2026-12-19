@@ -42,7 +42,7 @@ def _solved(c):
     import numpy as np
     from machine.body import structural
     from tools.render import knee_topo as kt, topo, topo_solve
-    mesh, basis, cells, fixed, loads = topo._meshed(c)
+    mesh, basis, cells, fixed, loads = topo.meshed(c)
     h, e0 = c['h'], 1e3 * structural.PAHT_CF[0]
     own, stiff = topo._own(c, cells)
     free, k0 = np.setdiff1d(np.arange(basis.N), fixed), kt.unit(h)

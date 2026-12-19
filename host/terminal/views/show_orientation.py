@@ -433,7 +433,7 @@ def main(argv=None):
     view = {'zoom': ZOOM,
             'quaternion': (0.0, 0.0, 0.0, 1.0), 'frame': 0}
     # `persist` holds the two frames before this one, so three can vote per
-    # cell - steady._steady, one frame of latency for no blinks.
+    # cell - steady.steady, one frame of latency for no blinks.
     state = {'tare': None, 'flip': [False, False, False],
              'frame_on': True, 'persist': {}, 't0': time.monotonic(),
              'drawing': None if drawing is None else {'ahead': drawing, 'asked': None,

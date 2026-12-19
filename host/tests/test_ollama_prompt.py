@@ -205,7 +205,7 @@ def test_prompt(report):
         encoding = 'utf-8'
 
     slow_real = SlowReal()
-    tracked = spin._Tracked(slow_real, threading.RLock())
+    tracked = spin.Tracked(slow_real, threading.RLock())
 
     first = threading.Thread(target=lambda: tracked.write('FIRST'))
     first.start()
@@ -269,20 +269,20 @@ def test_prompt(report):
 
     report.check("this bench's own console cannot hold the robot/icons "
                  '- they get ASCII, not a question mark',
-                 not spin._capable(Cp1252()))
+                 not spin.capable(Cp1252()))
     report.check('but it can hold the guillemets on their own - a real '
                  'frame around ASCII bookends, not pipes just because the '
                  'robot cannot render',
-                 spin._brackets_capable(Cp1252()))
+                 spin.brackets_capable(Cp1252()))
 
     class Ascii(Cp1252):
         encoding = 'ascii'
 
     report.check('and the same fallback covers a plain ASCII stream too',
-                 not spin._capable(Ascii())
-                 and not spin._brackets_capable(Ascii()))
+                 not spin.capable(Ascii())
+                 and not spin.brackets_capable(Ascii()))
     report.check('a genuinely Unicode-capable stream is the real thing',
-                 spin._capable(Tty()) and spin._brackets_capable(Tty()))
+                 spin.capable(Tty()) and spin.brackets_capable(Tty()))
 
     cp1252_face = spin.prompt(text, Cp1252(), tick=10)
     report.check('cp1252 gets real guillemets around ASCII bookends, not '

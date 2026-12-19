@@ -52,14 +52,14 @@ def test_a_compiling_machines_entry_waits(report):
     at = menu.MACHINES.index('robot')
     key, name, _what = menu.ENTRIES[at]
     nav = {'picked': 0, 'who': None}
-    with compiling._LOCK:
+    with compiling.LOCK:
         compiling.STATE['robot'] = [0.5, 'STANDING: 3 OF 34 BUILT ON 6 CORES', time.monotonic() - 61.0]
     try:
         row = next(t for t in menu.roster(at).renderables if isinstance(t, Text) and name in t.plain)
         entered = menu._chosen(nav, at)
         typed_in = menu.bindings.act_on(menu.FRONT, [key.lower()], nav)[0]
     finally:
-        with compiling._LOCK:
+        with compiling.LOCK:
             compiling.STATE.pop('robot', None)
     done = menu._chosen({'picked': 0, 'who': None}, at)
     imu_at = next(i for i, p in enumerate(loader.pages()) if p.NAME == 'imu')
@@ -93,11 +93,11 @@ def test_leaving_sweeps_no_board_never_opened(report):
     began = time.perf_counter()
     said = run.leave(url, False)
     took = time.perf_counter() - began
-    native._LIMBS[url] = None
+    native.LIMBS[url] = None
     try:
         laid = native.opened(url)
     finally:
-        native._LIMBS.pop(url, None)
+        native.LIMBS.pop(url, None)
     report.check('none opened: left at once, none laid; one laid is opened',
                  said == 0 and took < 0.5 and not native.opened(url) and laid, '%.3f s' % took)
 
@@ -357,8 +357,8 @@ def test_interactive_ux_priority_guards_batch_and_ci(report):
     from machine.process import placed
     report.check('interactive UX priority allowed at NORMAL, blocked on BELOW_NORMAL, IDLE, and CI=1',
                  placed.interactive_allowed(0x0020, {})
-                 and not placed.interactive_allowed(placed._BELOW_CLASS, {})
-                 and not placed.interactive_allowed(placed._IDLE_CLASS, {})
+                 and not placed.interactive_allowed(placed.BELOW_CLASS, {})
+                 and not placed.interactive_allowed(placed.IDLE_CLASS, {})
                  and not placed.interactive_allowed(0x0020, {'CI': '1'}), '')
 
 
@@ -385,13 +385,13 @@ def test_cold_warmup_covers_sim_cores_and_robot_meshes(report):
     # A craft queued as WAITING behind a compiling humanoid must remain pickable without locking out the view.
     from terminal import loader, menu
     quad_at = menu.MACHINES.index('quad')
-    with compiling._LOCK:
+    with compiling.LOCK:
         compiling.STATE['robot'] = [0.4, 'STANDING: 8 OF 34 BUILT ON 6 CORES', 0.0]
         compiling.STATE['quad'] = [0.0, 'WAITING', 0.0]
     try:
         quad_pick = menu._chosen({'picked': 0, 'who': None}, quad_at)
     finally:
-        with compiling._LOCK:
+        with compiling.LOCK:
             compiling.STATE.pop('robot', None)
             compiling.STATE.pop('quad', None)
 

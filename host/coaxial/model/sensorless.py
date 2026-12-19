@@ -185,7 +185,7 @@ def summary(zero_speed, snr_db, min_speed_pct, iloop_hz, sigma_theta_deg,
 OMEGA_FILTER_RAD_S = 300.0
 
 
-def _wrap(angle):
+def wrap(angle):
     """To (-pi, pi]."""
     return (angle + math.pi) % TWO_PI - math.pi
 
@@ -202,7 +202,7 @@ class _BackEmfObserver:
     def _advance(self, theta, dt):
         """Take the new angle, update the speed, return the angle."""
         if dt > 0.0:
-            raw = _wrap(theta - self.theta) / dt
+            raw = wrap(theta - self.theta) / dt
             alpha = min(1.0, OMEGA_FILTER_RAD_S * dt)
             self.omega += alpha * (raw - self.omega)
         self.theta = theta
@@ -345,7 +345,7 @@ class DualFluxObserver(_BackEmfObserver):
         eps = (rotor_b * math.cos(self.theta)
                - rotor_a * math.sin(self.theta)) / size
         self.omega += self.ki * eps * dt
-        self.theta = _wrap(self.theta + (self.omega + self.kp * eps) * dt)
+        self.theta = wrap(self.theta + (self.omega + self.kp * eps) * dt)
         return self.theta
 
 
@@ -380,5 +380,5 @@ class SlidingModeObserver(_BackEmfObserver):
         theta = math.atan2(-self.e_alpha, self.e_beta)
         # The low-pass is a lag of atan(w / wc) on the back-EMF, so it is a lag
         # of the same on the angle taken out of it.
-        return self._advance(_wrap(theta + math.atan2(self.omega, self.wc)),
+        return self._advance(wrap(theta + math.atan2(self.omega, self.wc)),
                              dt)

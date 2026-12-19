@@ -24,7 +24,7 @@ TABLE_CACHE_MAX = 256
 ENSURED = ('machine.law.schema', 'machine.way.affordance', 'tools.cores.way')
 
 
-def _slots_table(g, wire, reset):
+def slots_table(g, wire, reset):
     """Build and return a cached normalized latent table template (starting at t=0) for `wire`."""
     import numpy as np
     tables = g['bank']['tables']
@@ -50,12 +50,12 @@ def table(g, wire, at, reset):
             out[0, latent.VALS] = np.where(out[0, latent.SAID] > 0.5, out[0, latent.VALS], g['rest'])
             out[0, latent.SAID] = 1.0
         return out
-    out = _slots_table(g, wire, reset).copy()
+    out = slots_table(g, wire, reset).copy()
     out[:, latent.AT] += at
     return out
 
 
-def _build_slot(g, world, name, keep=''):
+def build_slot(g, world, name, keep=''):
     """Pre-import, compile and bind all persistent buffers and C move tables for `(name, keep)`."""
     import numpy as np
     from machine.process import joints
@@ -111,13 +111,13 @@ def laid(g):
     g['bank'] = {'moves': {}, 'tables': {}, 'handover': None}
     world = g['world']
     for name in joints.MOVES:
-        g['bank']['moves'][(name, '')] = _build_slot(g, world, name, '')
+        g['bank']['moves'][(name, '')] = build_slot(g, world, name, '')
     for name, keep in bound().items():
         if keep:
-            g['bank']['moves'][(name, keep)] = _build_slot(g, world, name, keep)
+            g['bank']['moves'][(name, keep)] = build_slot(g, world, name, keep)
     for _lbl, wire, _names in g.get('gym', ()):
-        _slots_table(g, wire, False)
-        _slots_table(g, wire, True)
+        slots_table(g, wire, False)
+        slots_table(g, wire, True)
     from machine.way import errand
     errand.laid(g)
 
@@ -150,7 +150,7 @@ def activate(g, command):
     key = (name, keep)
     slot = bank['moves'].get(key)
     if slot is None:
-        slot = bank['moves'][key] = _build_slot(g, g['world'], name, keep)
+        slot = bank['moves'][key] = build_slot(g, g['world'], name, keep)
     prev = g.get('played')
     start = np.asarray(prev['cmd'], float).copy() if prev is not None and 'cmd' in prev else np.degrees(g['sense'][edge.Q]).copy()
     saved_gains = prev.get('gains') if prev is not None else None

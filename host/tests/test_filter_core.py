@@ -247,7 +247,7 @@ def test_a_tone_that_would_alias_is_stopped(report, lib):
         out = c.run(tone(hz, chain['fs'], 200000))
         # Decimation moves the frequency, not the amplitude: 2 kHz off a 1 kHz
         # output rate arrives as a DC offset rather than a tone.
-        lands = bessel._fold(hz, chain['out_rate'])
+        lands = bessel.fold(hz, chain['out_rate'])
         got = amplitude_at(out, lands, chain['out_rate']) / 10000.0
         want = bessel.chain_gain(chain, hz)
         report.check('%5.0f Hz folds in at the level the design predicted'

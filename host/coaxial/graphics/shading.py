@@ -6,7 +6,7 @@ import os
 
 from coaxial.graphics import shadow
 from coaxial.graphics.raster import BRAILLE, BRAILLE_BITS, NOISE, NOISE_N, RUNGS, SHADE
-from coaxial.graphics.solids import _casters
+from coaxial.graphics.solids import casters
 from machine.rig.ansi import rgb as _rgb
 
 
@@ -80,7 +80,7 @@ DENSITY_CEIL = 0.65
 SCAN_ROWS = (0, 1, 2, 3)
 
 
-#: The dots `_dots` samples, once: offset, bit, lane and row, SCAN_ROWS only.
+#: The dots `dots` samples, once: offset, bit, lane and row, SCAN_ROWS only.
 #: Per-dot int() and membership on all eight were a third of the pass.
 SCAN_DOTS = tuple(
     (ox, oy, bit, 0 if ox < 0.0 else 1, int((oy + 0.5) * 4.0))
@@ -218,21 +218,21 @@ def _face():
 #: leaves its ~9 degree bin: built every frame the map cost 14 ms and
 #: the frame rate fell from 160 to 49, measured. A stepping shadow is
 #: invisible at three glyphs; a 49 fps view is not.
-_SHADOWS = {}
+SHADOWS = {}
 
 
-def _shadowmap(m, size=56, extent=1.3):
+def shadowmap(m, size=56, extent=1.3):
     """The scene from LIGHT: an orthographic depth raster along the
     beam, so any cell can ask whether something sits sunward of it - the
     cast shadow a component throws across the pcb (`shadow.cast`).
     """
     key = tuple(int(v * 6.5) for v in m)
-    got = _SHADOWS.get(key)
+    got = SHADOWS.get(key)
     if got is not None:
         return got
-    if len(_SHADOWS) > 64:
-        _SHADOWS.clear()
-    made = _SHADOWS[key] = shadow.cast(_casters(), m, LIGHT, size, extent)
+    if len(SHADOWS) > 64:
+        SHADOWS.clear()
+    made = SHADOWS[key] = shadow.cast(casters(), m, LIGHT, size, extent)
     return made
 
 
@@ -253,16 +253,16 @@ OUTLINE_LIFT = 3.0
 OUTLINE_BASE = 3.0
 
 
-def _mono(level, phase=0.0):
+def mono(level, phase=0.0):
     """One cell from the class scale alone, for a render with no colour."""
     low = 0 if level < 1.0 else 1
     step = level - low
     step = 0.0 if step < 0.0 else (1.0 if step > 1.0 else step)
     rung = CLASS_RUNG[low] + step * (CLASS_RUNG[low + 1] - CLASS_RUNG[low])
-    return _pattern(int(rung + 0.5), phase)
+    return pattern(int(rung + 0.5), phase)
 
 
-def _pattern(rung, phase):
+def pattern(rung, phase):
     """The glyph for `rung` dots, phased."""
     rung = 1 if rung < 1 else (RUNGS if rung > RUNGS else rung)
     # The rung's smoothest pattern, whatever the phase.
@@ -278,7 +278,7 @@ def _floor(heat):
     return DIMMEST + KNEE * math.exp((heat - DIMMEST - KNEE) / KNEE)
 
 
-def _expose(heat, classes, persist=None):
+def expose(heat, classes, persist=None):
     """The heat window the ladder spans this frame: `(lo, hi)`, lo at rung 0
     and hi at the top rung.
     """
@@ -340,7 +340,7 @@ def _slope(before, here, after):
     return 0.0
 
 
-def _dots(grid, heat, classes, coverage, width, height, window,
+def dots(grid, heat, classes, coverage, width, height, window,
           reached=None):
     """The glyphs, off the heat field: each of a cell's eight dots is lit
     where the density at the dot clears its blue-noise threshold.
@@ -390,7 +390,7 @@ def _dots(grid, heat, classes, coverage, width, height, window,
             grid[py][px] = chr(BRAILLE + (mask or lone))
 
 
-def _edge_tone(base, scale=1.0):
+def edge_tone(base, scale=1.0):
     """The tone an edge takes - a part's outline, the rim - off the heat
     under it, lifted by OUTLINE_LIFT toward the ladder's top rung, which
     HOTTEST keeps from the face: readable ink is what that rung is
@@ -425,7 +425,7 @@ def _edge_glyphs():
 EDGE_GLYPH = _edge_glyphs()
 
 
-def _rim(grid, tone, classes, reached, heat, width, height, colour):
+def rim(grid, tone, classes, reached, heat, width, height, colour):
     """The rim: each part-covered cell's `EDGE_GLYPH` line over its face
     dots, in the edge tone."""
     for py in range(height):
@@ -448,10 +448,10 @@ def _rim(grid, tone, classes, reached, heat, width, height, colour):
             if colour:
                 base = heat[at] if heat is not None and heat[at] else OUTLINE_BASE
                 scale = 0.5 if heat is not None and heat[at] and not (ebits & (ebits - 1)) else 1.0
-                tone[py][px] = _edge_tone(base, scale)
+                tone[py][px] = edge_tone(base, scale)
 
 
-def _keylight(cam, width, height):
+def keylight(cam, width, height):
     """What the key light needs, once per frame, or `key` None with it off."""
     if cam is None or not KEY:
         return None, None, None, None, None, None
@@ -469,7 +469,7 @@ def _keylight(cam, width, height):
             distance, scale)
 
 
-def _glow(grid, tone, classes, levels, bare, seed, coverage, width, height,
+def glow(grid, tone, classes, levels, bare, seed, coverage, width, height,
           colour, cam=None, buf=None, heat_out=None):
     """Classes to glyphs, unrounded levels to the colour ramp."""
     steps = len(GLOW) - 1
@@ -477,7 +477,7 @@ def _glow(grid, tone, classes, levels, bare, seed, coverage, width, height,
     spot_x, spot_y = SPOT_AT
     rr = SPOT_R * SPOT_R
     top_heat = steps + HOTTEST
-    key, lamp, colf, rowf, distance, scale = _keylight(cam, width, height)
+    key, lamp, colf, rowf, distance, scale = keylight(cam, width, height)
     for py in range(height):
         row = py * width
         ny = (py + 0.5) / height - spot_y
@@ -489,7 +489,7 @@ def _glow(grid, tone, classes, levels, bare, seed, coverage, width, height,
             # The glyph carries the level, not the rounded class.
             hashed = seed[at] if seed is not None else 0.0
             level = levels[at] if levels is not None else float(cls)
-            grid[py][px] = _mono(level, hashed)
+            grid[py][px] = mono(level, hashed)
             if not colour:
                 continue
             nx = (px + 0.5) / width - spot_x
@@ -530,5 +530,5 @@ def _glow(grid, tone, classes, levels, bare, seed, coverage, width, height,
             if heat_out is not None:
                 heat_out[at] = heat
             tone[py][px] = _blend(heat)
-            # The glyph comes off the same heat in `_dots`, once the whole
+            # The glyph comes off the same heat in `dots`, once the whole
             # field is known: it samples the neighbours too.

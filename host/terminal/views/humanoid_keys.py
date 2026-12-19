@@ -118,7 +118,7 @@ def rows_of(state, said):
     return out
 
 
-def _recorded(state):
+def recorded(state):
     """R: recording from now, the robot's epoch's commands so far its first row's, the robot's loop recording
     its layers beside it (`watch.recorded`, the same name's .jsonl); again: written to RECORDINGS, its name on
     the page."""
@@ -203,7 +203,7 @@ def twist(keys, look=0.0, heading=0.0):
     return (0.0, strafe * se2.STRAFE_SPEED, 0.0)
 
 
-def _hop_held(state, now, held):
+def hop_held(state, now, held):
     """Space held during the leap's preload window (5 ms to 250 ms): sends progressive `charge` in [0, 1]."""
     hh = state.get('hop_hold')
     if not hh or now - hh['began'] > HOP_HOLD_S:
@@ -230,7 +230,7 @@ def steered(state, now, heading):
     if (state.get('llm_prompt') or {}).get('open'):
         return
     raw_held = keyboard(state)
-    _hop_held(state, now, raw_held)
+    hop_held(state, now, raw_held)
     held = state.setdefault('pad', pad())
     keys = polled((), held, now, raw_held)
     if any(keys[k] for k in 'wsadqe'):
@@ -310,12 +310,12 @@ _HOPPED = bindings.once(_hopped)
 
 
 def _hop(state, key, now):
-    """Space: a hop once a press, its repeats while the robot loads it charging it (`_hop_held`), none said while one
+    """Space: a hop once a press, its repeats while the robot loads it charging it (`hop_held`), none said while one
     is under way (HOPPING): held on, it said one in the robot's flight and its landing and felled it."""
     hh, doing = state.get('hop_hold'), (state.get('now') or {}).get('doing')
     if hh and now - hh['began'] <= HOP_HOLD_S and doing in ('brake', 'stand', 'load', 'push', 'hop'):
         hh['last'], hh['repeats'] = now, hh.get('repeats', 0) + 1
-        return _hop_held(state, now, (' ',))
+        return hop_held(state, now, (' ',))
     if doing in HOPPING:
         return None
     return _HOPPED(state, key, now)
@@ -392,7 +392,7 @@ _ROWS = (
     ('LAB', 'H / /', 'the tour of the scenes / ask LLM prompt', (('H', 'TOUR'), ('/', 'CHAT')),
      {**_cased('h', _did(gym.toggle_tour)), '/': _prompted, ':': _prompted}),
     ('LAB', 'BACKSPACE', 'laid anew', (), dict.fromkeys('\x08\x7f', _did(_restarted))),
-    ('LAB', 'R', 'record / save', (), _cased('r', _did(_recorded))),
+    ('LAB', 'R', 'record / save', (), _cased('r', _did(recorded))),
 )
 #: Keys whose repeats are their own - P's charge it, Space's its hop's -; every other key's act
 #: once a press (`bindings.once`).

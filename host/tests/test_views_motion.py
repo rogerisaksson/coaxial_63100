@@ -1,4 +1,4 @@
-"""GPU 3D per-vertex and world-shutter motion blur across aircraft stunts, obstacle courses, and humanoid limbs."""
+"""GPU 3D motion blur. Per-vertex and world-shutter blur across aircraft stunts, obstacle courses, and humanoid limbs."""
 import math
 import sys
 
@@ -39,7 +39,7 @@ def test_global_3d_per_vertex_motion_blur(report):
                 turn = nose_up @ shapes.turn_about('y', rate_dps * (k * 0.033))
                 pose = {'at': (0.0, 2.0, 0.0), 'vel': (0.0, 0.0, 0.0), 'turn': turn,
                         'controls': (0.5, 0.0, 0.0, 0.0)}
-                pos, nrm, uv, mat, idx = aero_gfx._posed(pose, r2, False)
+                pos, nrm, uv, mat, idx = aero_gfx.posed(pose, r2, False)
                 depth, _ = lr.raster(pos, nrm, uv, mat, idx, m0, fine, (0.0, 2.0, 0.0), 2.5, clock=t)
             out = wb.render_mesh(72, 24, lr, gpu_motion.mask_vacated(depth))
             dots = sum(int(d[0].sum()) for d in out)
@@ -53,7 +53,7 @@ def test_global_3d_per_vertex_motion_blur(report):
         for amp_deg in (0.0, 95.0):
             gpu_motion.reset_motion()
             who = gynoid.body(dressed=True, see=None, like=None, plates=False, own_head=False, built=False)
-            gm, gfine, gcen = gynoid._looked(72, 24, 50.0, 8.0, 1.0, (0.0, 0.0))
+            gm, gfine, gcen = gynoid.looked(72, 24, 50.0, 8.0, 1.0, (0.0, 0.0))
             for k in range(4):
                 tk = k * 0.033
                 ang = dict(figure.stand(), right_shoulder=amp_deg * math.sin(2.0 * math.pi * 2.4 * tk))
@@ -71,7 +71,7 @@ def test_global_3d_per_vertex_motion_blur(report):
         who = gynoid.body(dressed=True, see=None, like=None, plates=False, own_head=False, built=False)
         pos, nrm = who.pose(figure.stand())
         for k in range(4):
-            om, ofine, ocen = gynoid._looked(72, 24, 50.0 + k * 14.0, 8.0 + k * 4.0, 1.0 + k * 0.14, (k * 0.08, 0.0))
+            om, ofine, ocen = gynoid.looked(72, 24, 50.0 + k * 14.0, 8.0 + k * 4.0, 1.0 + k * 0.14, (k * 0.08, 0.0))
             depth, _ = lr.raster(pos, nrm, who.uv, who.materials, who.index, om, ofine, ocen,
                                  gynoid.REACH * 1.4, clock=6.0 + k * 0.033)
         orbit_dots = sum(int(d[0].sum()) for d in gpu_motion.mesh_blur_props(lr, 72, 24, depth))
@@ -99,7 +99,7 @@ def test_ux_motion_blur_hard_accel_safety(report):
         for k, at in enumerate(((0.0, 2.0, 0.0), (0.0, 2.0, 0.0), (0.14, 2.0, 0.45))):
             pose = {'at': at, 'vel': (4.2, 0.0, 13.5), 'turn': ((1, 0, 0), (0, 1, 0), (0, 0, 1)),
                     'controls': (1.0, 0.0, 0.0, 0.0)}
-            pos, nrm, uv, mat, idx = aero_gfx._posed(pose, r2, False)
+            pos, nrm, uv, mat, idx = aero_gfx.posed(pose, r2, False)
             depth, _ = lr.raster(pos, nrm, uv, mat, idx, m0, fine, (0.0, 2.0, 0.0), 3.0, clock=1.0 + k * 0.033)
         out = wb.render_mesh(w, h, lr, gpu_motion.mask_vacated(depth))
         cy, cx = np.nonzero(np.asarray(depth) > 0.0)
@@ -116,7 +116,7 @@ def test_ux_motion_blur_hard_accel_safety(report):
         for k, z in enumerate((0.5, 1.35, 0.2)):
             pose = {'at': (0.0, 2.0, z), 'vel': (0.0, 0.0, -30.0),
                     'turn': ((1, 0, 0), (0, 1, 0), (0, 0, 1)), 'controls': (1.0, 0.0, 0.0, 0.0)}
-            pos, nrm, uv, mat, idx = aero_gfx._posed(pose, r2, False)
+            pos, nrm, uv, mat, idx = aero_gfx.posed(pose, r2, False)
             depth, _ = lr.raster(pos, np.zeros_like(nrm), uv, mat, idx, m0, fine_near,
                                  (0.0, 2.0, 0.0), 3.0, clock=3.0 + k * 0.033)
         near_out = wb.render_mesh(w, h, lr, gpu_motion.mask_vacated(depth))
@@ -177,15 +177,15 @@ def test_obstacle_course_roll_side_pitch_motion_blur(report):
         ('quad_side', quadcopter._posed, r4, fine_q, 4.0,
          lambda k: ((k * 0.35, 2.0, 0.08 * k * k), (10.5, 0.0, 3.0 * k), shapes.turn_about('y', k * 6.0),
                     (k * 0.35, 2.0, 0.0))),
-        ('aero_cruise', aero_gfx._posed, r2, fine_a, 2.4,
+        ('aero_cruise', aero_gfx.posed, r2, fine_a, 2.4,
          lambda k: ((k * 0.50, 3.0, 0.0), (15.0, 0.0, 0.0), level_aero, (k * 0.50, 3.0, 0.0))),
-        ('aero_roll', aero_gfx._posed, r2, fine_a, 2.4,
+        ('aero_roll', aero_gfx.posed, r2, fine_a, 2.4,
          lambda k: ((k * 0.50, 3.0, 0.0), (15.0, 0.0, 0.0), level_aero @ shapes.turn_about('y', k * 8.0),
                     (k * 0.50, 3.0, 0.0))),
-        ('aero_pitch', aero_gfx._posed, r2, fine_a, 2.4,
+        ('aero_pitch', aero_gfx.posed, r2, fine_a, 2.4,
          lambda k: ((k * 0.50, 3.0 + 0.07 * k * k, 0.0), (15.0, 2.5 * k, 0.0),
                     level_aero @ shapes.turn_about('x', k * 7.0), (k * 0.50, 3.0, 0.0))),
-        ('aero_side', aero_gfx._posed, r2, fine_a, 2.4,
+        ('aero_side', aero_gfx.posed, r2, fine_a, 2.4,
          lambda k: ((k * 0.45, 3.0, 0.09 * k * k), (13.5, 0.0, 3.5 * k),
                     level_aero @ shapes.turn_about('z', k * 7.0), (k * 0.45, 3.0, 0.0))),
     )
@@ -216,17 +216,17 @@ def test_obstacle_course_roll_side_pitch_motion_blur(report):
         zoom_dots = _dots([((k * 0.4, 2, 0), (12, 0, 0), level_aero, shapes.view(yk, 18), (k * 0.4, 2, 0),
                             engine.fine(engine.camera(w, h, rk, distance=rk * aero_gfx.SIGHT, zoom=1.0)), rk)
                            for k, (rk, yk) in enumerate(((0.85, 30), (1.35, 38), (1.90, 46)))],
-                          aero_gfx._posed, r2, fine_a, 2.4, 5.0, True)
+                          aero_gfx.posed, r2, fine_a, 2.4, 5.0, True)
         rocket_dots = _dots([((0, y, 0), (0, 12 + 1.8 * k, 0), shapes.turn_about('z', 0),
                               shapes.view(30, -10 - 2 * k), (0, y, 0)) for k, y in enumerate((2.0, 2.40, 2.86))],
                             quadcopter._posed, r4, fine_q, 4.0, 8.0, False)
         steady_aero_dots = _dots([((k * 0.66, 4, 0), (20, 0, 0), level_aero,
                                    shapes.view(30, 12), (k * 0.66, 4, 0)) for k in range(3)],
-                                 aero_gfx._posed, r2, fine_a, 2.4, 9.0, False)
+                                 aero_gfx.posed, r2, fine_a, 2.4, 9.0, False)
         chase_turn = [(shapes.turn_about('y', k * 4.5), k * 4.5) for k in range(3)]
         chase_turn_dots = _dots([((0, 3, 0), (18, 0, 0), r @ level_aero, shapes.view(a, 16),
                                   tuple(r @ (0.96, 0, 0) + (0, 3, 0))) for r, a in chase_turn],
-                                aero_gfx._posed, r2, fine_a, 2.4, 10.0, True)
+                                aero_gfx.posed, r2, fine_a, 2.4, 10.0, True)
     ok = (got['quad_cruise'] == (0, 0) and got['aero_cruise'] == (0, 0) and zoom_dots == 0
           and rocket_dots > 0 and steady_aero_dots == 0 and chase_turn_dots == 0
           and all(got[k][0] > 0 and got[k][1] == 0
@@ -252,7 +252,7 @@ def test_crt_optics_degauss_halation_and_reactive_chrome(report):
         phosphor.set_profile('spinner')
         phosphor.cycle_profile()
         u_now, env_now = crt_fx.degauss_level()
-        _u_end, env_end = crt_fx.degauss_level(crt_fx._FX['degauss_t'] + crt_fx.DEGAUSS_S + 0.05)
+        _u_end, env_end = crt_fx.degauss_level(crt_fx.FX['degauss_t'] + crt_fx.DEGAUSS_S + 0.05)
         report.check('Ctrl+P / cycle_profile triggers a decaying magnetic de-gauss wave',
                      0.0 <= u_now < 1.0 and env_now > 0.2 and env_end == 0.0,
                      f'u={u_now:.3f} env={env_now:.3f} end={env_end:.3f}')
@@ -284,8 +284,8 @@ def test_crt_optics_degauss_halation_and_reactive_chrome(report):
                      not bad, str(bad))
 
         hot = Style(color=Color.from_rgb(250, 230, 180))
-        rows = [chrome._Row([Segment(' ' * 24)]) for _ in range(4)]
-        rows[1] = chrome._Row([Segment('   ', None), Segment('\u28ff\u28ff', hot), Segment(' ' * 19, None)])
+        rows = [chrome.Row([Segment(' ' * 24)]) for _ in range(4)]
+        rows[1] = chrome.Row([Segment('   ', None), Segment('\u28ff\u28ff', hot), Segment(' ' * 19, None)])
         stride = 26
         free = bytearray([1] * (stride * 6))
         free[2 * stride + 4] = 0

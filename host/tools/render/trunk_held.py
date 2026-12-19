@@ -75,7 +75,7 @@ def case():
             & (np.abs(xx) >= 1e3 * (tl.BALL[0] - tr.LEAN_M - tr.SEAT_M)) & frame)
     turn = np.array(((0.0, 0.0, 1.0), (1.0, 0.0, 0.0), (0.0, 1.0, 0.0)))
     bed = lambda a: np.transpose(a, (2, 0, 1))
-    load = ts._loader(turn, turn @ (1e3 * (np.array(LO) - j)))
+    load = ts.loader(turn, turn @ (1e3 * (np.array(LO) - j)))
     sides, pins, none = (bed(boss & (xx > 0)), bed(boss & (xx < 0))), (ball, ball * (-1.0, 1.0, 1.0)), np.zeros(3)
 
     def holding(pose, moment):                           # the rods' pulls on their bosses, back on the eyes
@@ -116,7 +116,7 @@ def read():
     from machine.body import structural
     from tools.render import knee_topo as kt, topo, topo_solve
     c, label = case()
-    mesh, basis, cells, fixed, loads = topo._meshed(c)
+    mesh, basis, cells, fixed, loads = topo.meshed(c)
     e0, allow = 1e3 * structural.PAHT_CF[0], structural.PAHT_CF[2]
     own, stiff = topo._own(c, cells)
     free, k0 = np.setdiff1d(np.arange(basis.N), fixed), kt.unit(c['h'])

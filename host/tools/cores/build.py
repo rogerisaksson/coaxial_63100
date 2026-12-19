@@ -130,7 +130,7 @@ def _process_cpus():
     return os.cpu_count() or 1
 
 
-def _compile_workers(count):
+def compile_workers(count):
     """Bound parallel C compiles to this process's CPU affinity and cgroup quota."""
     cpus = _process_cpus()
     try:
@@ -173,7 +173,7 @@ def build(cc, sources, includes, name, extra=()):
                 return subprocess.run([cc, '-c', '-o', obj, src] + cflags, env=cc_env,
                                       capture_output=True, text=True, encoding='utf-8', errors='replace')
 
-            with ThreadPoolExecutor(max_workers=_compile_workers(len(sources))) as pool:
+            with ThreadPoolExecutor(max_workers=compile_workers(len(sources))) as pool:
                 results = list(pool.map(compile_one, zip(sources, objs)))
             warnings = []
             for done in results:
@@ -247,24 +247,24 @@ def is_built(sources, includes, name, extra=(), heads=None):
         return False
 
 
-#: Guards `_ACTIVE_MARKERS`: the libraries this process's threads build, each marker by the thread building it.
-_ACTIVE_LOCK = threading.RLock()
-_ACTIVE_MARKERS: dict[str, int] = {}
+#: Guards `ACTIVE_MARKERS`: the libraries this process's threads build, each marker by the thread building it.
+ACTIVE_LOCK = threading.RLock()
+ACTIVE_MARKERS: dict[str, int] = {}
 #: The compiler's warnings on each library this process built (`cached`), by its name: a core that drops them
 #: still leaves them here for setup to say.
 WARNED: dict[str, list[str]] = {}
 
 
 def _forked():
-    """In a forked child, whose only thread is the forking one: `_ACTIVE_LOCK` free again unless that thread holds
+    """In a forked child, whose only thread is the forking one: `ACTIVE_LOCK` free again unless that thread holds
     it, and the markers of the parent's other threads forgotten - their builds waited for by their files, as
     another process's are. Kept, a lock a thread of the parent's held at the fork held the child's first build for
     good, and a marker of one waited on a builder that is not there."""
-    if not _ACTIVE_LOCK._is_owned():  # pyright: ignore[reportAttributeAccessIssue]
-        _ACTIVE_LOCK._at_fork_reinit()  # pyright: ignore[reportAttributeAccessIssue]
+    if not ACTIVE_LOCK._is_owned():  # pyright: ignore[reportAttributeAccessIssue]
+        ACTIVE_LOCK._at_fork_reinit()  # pyright: ignore[reportAttributeAccessIssue]
     own = threading.get_ident()
-    for marker in [m for m, builder in _ACTIVE_MARKERS.items() if builder != own]:
-        del _ACTIVE_MARKERS[marker]
+    for marker in [m for m, builder in ACTIVE_MARKERS.items() if builder != own]:
+        del ACTIVE_MARKERS[marker]
 
 
 if sys.platform != 'win32':
@@ -296,9 +296,9 @@ def cached(sources, includes, name, extra=(), heads=None):
         _pruned(lib, name)
         return lib, warnings
     finally:
-        _unmarked(marker)
-        with _ACTIVE_LOCK:
-            _ACTIVE_MARKERS.pop(marker, None)
+        unmarked(marker)
+        with ACTIVE_LOCK:
+            ACTIVE_MARKERS.pop(marker, None)
 
 
 def _pruned(lib, name):
@@ -314,7 +314,7 @@ def _pruned(lib, name):
                 os.remove(other)
 
 
-def _unmarked(marker):
+def unmarked(marker):
     """`marker` gone, or left where a waiting process holds it open to read its pid: Windows
     removes no open file (WinError 32 crashed a suite as its library came). One left beside its
     library is read by none; one left by a failed build goes with its process (`_claimed`)."""
@@ -336,10 +336,10 @@ def _claimed(lib):
     stamp = '%d@%s' % (own_pid, node)
     tmp = '%s.%d.%d' % (marker, own_pid, threading.get_ident())
     while True:
-        with _ACTIVE_LOCK:
-            in_process = marker in _ACTIVE_MARKERS
+        with ACTIVE_LOCK:
+            in_process = marker in ACTIVE_MARKERS
             if not in_process:
-                _ACTIVE_MARKERS[marker] = threading.get_ident()
+                ACTIVE_MARKERS[marker] = threading.get_ident()
         if in_process:
             if os.path.exists(lib):
                 return False
@@ -367,20 +367,20 @@ def _claimed(lib):
         except (FileExistsError, PermissionError):
             pass
         except BaseException:
-            with _ACTIVE_LOCK:
-                _ACTIVE_MARKERS.pop(marker, None)
+            with ACTIVE_LOCK:
+                ACTIVE_MARKERS.pop(marker, None)
             raise
         finally:
-            _unmarked(tmp)
+            unmarked(tmp)
         if claimed:
             if os.path.exists(lib):
-                _unmarked(marker)
-                with _ACTIVE_LOCK:
-                    _ACTIVE_MARKERS.pop(marker, None)
+                unmarked(marker)
+                with ACTIVE_LOCK:
+                    ACTIVE_MARKERS.pop(marker, None)
                 return False
             return True
-        with _ACTIVE_LOCK:
-            _ACTIVE_MARKERS.pop(marker, None)
+        with ACTIVE_LOCK:
+            ACTIVE_MARKERS.pop(marker, None)
         try:
             written = os.path.getmtime(marker)
             with open(marker, encoding='utf-8') as f:
@@ -393,11 +393,11 @@ def _claimed(lib):
         fresh_empty = not pid and written > 0.0 and (time.time() - written) < 2.0
         same_stale = False
         if host == node and pid.isdigit() and int(pid) == own_pid:
-            with _ACTIVE_LOCK:
-                same_stale = marker not in _ACTIVE_MARKERS
+            with ACTIVE_LOCK:
+                same_stale = marker not in ACTIVE_MARKERS
         # its writer, not its pid: a killed builder's pid given again to a later process held its waiters
         if same_stale or (not fresh_empty and (host != node or not pid.isdigit() or not alive_since(int(pid), written))):
-            _unmarked(marker)
+            unmarked(marker)
         time.sleep(0.2)
 
 

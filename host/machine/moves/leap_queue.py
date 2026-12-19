@@ -40,7 +40,7 @@ def update_leap_charge(g, by, walk_on_wire, ch):
     g['_jump_until'], g['_jump_throw'] = new_until, t0 + dt_load_ms * 0.001
 
 
-def _jog_resume_entry(by):
+def jog_resume_entry(by):
     import numpy as np
     from machine.law import latent
     from machine.moves import leap
@@ -61,7 +61,7 @@ def _resume_gait(g, by, prev, in_fwd, t_go, walk_on_wire, said_fn):
         said_fn(g, 'init_walk', iw, ('init_walk',), at=t_go, reset=True)
     t_gait = t_go + (leap._G['init_walk_s'] if iw is not None else 0.0)
     entry = (('walk', walk_on_wire, ('walk',)) if prev == 'walk'
-             else (_jog_resume_entry(by) if (prev == 'jog' and 'jog' in by) else by.get(prev)))
+             else (jog_resume_entry(by) if (prev == 'jog' and 'jog' in by) else by.get(prev)))
     if entry is not None:
         said_fn(g, *entry, at=t_gait)
 

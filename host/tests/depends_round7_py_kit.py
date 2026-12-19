@@ -44,7 +44,7 @@ class _Late:
         try:
             job, raised = held.building(SOURCE, 'round7_late', False), None
         except BaseException as e:
-            job, raised = held._BUILDING.get(key), type(e).__name__
+            job, raised = held.BUILDING.get(key), type(e).__name__
         print(json.dumps({'raised': raised, 'done': bool(job and job['done'].is_set()), 'running': held._RUNNING[0],
                           'why': type((job or {}).get('why')).__name__}), flush=True)
 
@@ -81,7 +81,7 @@ def _forked(work):
 
 def _check_forked_drives(report):
     """A forked child takes the stand-in drive's locks a thread of its parent held at the fork, and runs the drive
-    (`slots.freed_on_fork`, `stand._DRIVES_LOCK`): held there for good, its first use hung."""
+    (`slots.freed_on_fork`, `stand.DRIVES_LOCK`): held there for good, its first use hung."""
     name = "a forked child frees the drives' locks its parent's thread held, and runs a drive"
     if sys.platform == 'win32':
         report.check(name, True, 'POSIX only')
@@ -93,11 +93,11 @@ def _check_forked_drives(report):
     from coaxial.simulated.drive import device
     from tools.cores import stand
     drive = device.SimulatedDrive()
-    locks = (drive._lock, device._DRIVES._lock, stand._DRIVES_LOCK)
+    locks = (drive._lock, device._DRIVES._lock, stand.DRIVES_LOCK)
     taken, let = threading.Event(), threading.Event()
 
     def _hold():
-        with drive._lock, device._DRIVES._lock, stand._DRIVES_LOCK:
+        with drive._lock, device._DRIVES._lock, stand.DRIVES_LOCK:
             taken.set()
             let.wait(WAIT_S)
 

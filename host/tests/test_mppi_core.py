@@ -155,7 +155,7 @@ def test_the_twin_is_the_plant(report):
     alt = types.SimpleNamespace(**{
         **{k: getattr(aerobat, k) for k in dir(aerobat) if not k.startswith('__')},
         'INFLOW_FLOOR': 0.15, 'WAKE_FLOOR_M_S': 12.5, 'TOUCH_M': 0.08,
-        '_aero_inflow': lambda along, vh, wp: (
+        'aero_inflow': lambda along, vh, wp: (
             max(0.0, 1.0 - along / (aerobat.INFLOW_J0 * max(1.0, aerobat.BLADE_PITCH * abs(wp) / (2.0 * np.pi))))
             * (1.0 + 0.04 * aerobat.CL_ALPHA * min(0.15, vh / max(wp * aerobat.PROP_R, 12.5)))),
     })

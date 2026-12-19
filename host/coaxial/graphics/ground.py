@@ -17,7 +17,7 @@ GROUND = -1.3
 #: camera's world, not the board's: it does not turn with the
 #: attitude, so a backdrop is cast once per size and step and each
 #: frame only replays it against the depth buffer.
-_BACKDROP = {}
+BACKDROP = {}
 
 
 #: The backdrop's greys, 24-bit so the haze is continuous: a fan line
@@ -86,7 +86,7 @@ FAN_HALF = 11
 BOW = 0.09
 
 
-def _ground_dot(cells, width, height, fx, fy, depth, line, fade=1.0):
+def ground_dot(cells, width, height, fx, fy, depth, line, fade=1.0):
     """One braille dot into the backdrop's cells: the mask, whether the
     horizon runs through the cell, the sum of its dots' depths, the dot
     count, the lines through it and the brightest line's fade."""
@@ -127,7 +127,7 @@ def _rungs(static, phase):
     return out
 
 
-def _backdrop(width, height, distance, view, phase=0.0):
+def backdrop(width, height, distance, view, phase=0.0):
     """{cell: (braille mask, grey (r, g, b))} for the ground grid at a phase
     of its scroll: the horizon, the fan's dashes and the rungs at the phase's
     step, greys settled per cell.
@@ -135,11 +135,11 @@ def _backdrop(width, height, distance, view, phase=0.0):
     from tools.cores import raster_board
     step = int(phase * RUNG_STEPS + 0.5) % RUNG_STEPS
     key = (width, height, step)
-    got = _BACKDROP.get(key)
+    got = BACKDROP.get(key)
     if got is not None:
         return got
-    if len(_BACKDROP) >= BACKDROPS_KEPT:
-        _BACKDROP.clear()
+    if len(BACKDROP) >= BACKDROPS_KEPT:
+        BACKDROP.clear()
     static = _static(width, height, distance, view)
     c_got = raster_board.ground_step_shaded(static, _rungs(static, step / RUNG_STEPS),
                                             width, height, step, BACKDROPS_KEPT)
@@ -149,20 +149,20 @@ def _backdrop(width, height, distance, view, phase=0.0):
     else:
         laid = _laid(_runs(static, width, height, step), width, height)
         masks = {} if laid is None else {at: (mk, (g, g, g)) for at, mk, g in zip(
-            laid[0].tolist(), laid[1].tolist(), _shaded(laid, static).tolist())}
-    _BACKDROP[key] = masks
+            laid[0].tolist(), laid[1].tolist(), shaded(laid, static).tolist())}
+    BACKDROP[key] = masks
     return masks
 
 
 def _static(width, height, distance, view):
-    """The window size's horizon, camera and fan (`_ground_static`), cast once."""
+    """The window size's horizon, camera and fan (`ground_static`), cast once."""
     key = (width, height)
     pose = (float(distance), tuple(view))
     static = _BACKDROP_STATIC.get(key)
     if static is None or static.get('_pose') != pose:
         while key not in _BACKDROP_STATIC and len(_BACKDROP_STATIC) >= BACKDROPS_KEPT:
             _BACKDROP_STATIC.pop(next(iter(_BACKDROP_STATIC)))
-        static = _ground_static(width, height, distance, view)
+        static = ground_static(width, height, distance, view)
         static['_pose'] = pose
         _BACKDROP_STATIC[key] = static
     return static
@@ -333,7 +333,7 @@ def _laid(runs, width, height, roll=None):
             faded[order], (rank[held // len(labels)], held % len(labels)))
 
 
-def _lay(runs, width, height, roll=None):
+def lay(runs, width, height, roll=None):
     """`_laid`'s cells as _ground_dot keeps them: {cell: [mask, horizon, depth, dots, lines,
     fade]} in landing order, the lines a set."""
     laid = _laid(runs, width, height, roll)
@@ -348,8 +348,8 @@ def _lay(runs, width, height, roll=None):
         fade.tolist())}
 
 
-def _shaded(laid, static):
-    """`_greys` on `_laid`'s arrays: each cell's grey, the haze's power Python's own."""
+def shaded(laid, static):
+    """`greys` on `_laid`'s arrays: each cell's grey, the haze's power Python's own."""
     from coaxial.model.blocks import numpy as np
     _cell, _mask, horizon, depth, dots, lines, fade, _pairs = laid
     near_depth = static['near_depth']
@@ -362,7 +362,7 @@ def _shaded(laid, static):
     return (grey * fade / np.sqrt(lines) + 0.5).astype(np.int64)
 
 
-def _greys(cells, static):
+def greys(cells, static):
     """{cell: (mask, grey (r, g, b))}: the horizon's own grey, or the
     fan's hazed by the cell's mean depth; either divided by the lines
     through the cell, and dimmed by the brightest line's fade."""
@@ -379,7 +379,7 @@ def _greys(cells, static):
     return masks
 
 
-def _ground_static(width, height, distance, view):
+def ground_static(width, height, distance, view):
     """The horizon, the camera and the fan's dots for a window size: own scale,
     own centre, cast once.
     """
@@ -459,7 +459,7 @@ def _fan(static, width, height):
     return lines, near_depth
 
 
-def _ground(codes, inks, buf, distance, width, height, colour, view, scroll=None,
+def ground(codes, inks, buf, distance, width, height, colour, view, scroll=None,
             flown=None):
     """The landscape behind the board at `scroll` seconds (None: at rest) into the frame's
     codepoints and packed tones, where the board's depth buffer `buf` (an array) is empty: the
@@ -469,7 +469,7 @@ def _ground(codes, inks, buf, distance, width, height, colour, view, scroll=None
     from coaxial.model.blocks import numpy as np
     phase = (scroll * GROUND_SPEED) % 1.0 if scroll is not None else 0.0
     if flown is None:
-        masks = _backdrop(width, height, distance, view, phase)
+        masks = backdrop(width, height, distance, view, phase)
         parts = [masks]
     else:
         from tools.cores import raster_board
@@ -485,11 +485,11 @@ def _ground(codes, inks, buf, distance, width, height, colour, view, scroll=None
             laid = _laid(_runs(static, width, height, step), width, height, roll)
             if laid is not None:
                 codes[laid[0]] = BRAILLE + laid[1]
-                inks[laid[0]] = _shaded(laid, static) * 0x010101
+                inks[laid[0]] = shaded(laid, static) * 0x010101
         parts = [approach.stars(static, width, height, scroll or 0.0, roll),
                  approach.corridor(static, width, height,
                                    (scroll or 0.0) * GROUND_SPEED * RUNG_SPACING,
-                                   flown['curve'], roll, _segment,
+                                   flown['curve'], roll, segment,
                                    beacons=int((scroll or 0.0) * 2.0) % 2 == 0,
                                    search=flown['search'])]
     for got in parts:
@@ -503,7 +503,7 @@ def _ground(codes, inks, buf, distance, width, height, colour, view, scroll=None
     inks[board | (not colour)] = -1
 
 
-def _segment(dot, prev, fx, fy, depth, k):
+def segment(dot, prev, fx, fy, depth, k):
     """The ground line from `prev` to here: EVERY dot it passes through, its
     depth interpolated for the buffer.
     """

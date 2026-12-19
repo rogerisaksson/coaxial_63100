@@ -152,7 +152,7 @@ def test_the_front_end_feeds_the_image(report, rig, emu):
     for volts in (12.0, 24.0, 48.0):
         emu.command('%s DcBusVolts %s' % (AFE, volts))
         got.append((volts, b.analog.scan()['dcbus_mv']))
-    emu.command('%s DcBusVolts %s' % (AFE, worlds._decimal(worlds.LINK_VOLTS)))
+    emu.command('%s DcBusVolts %s' % (AFE, worlds.decimal(worlds.LINK_VOLTS)))
     b.afe.off()
     readings = [mv for _, mv in got]
     report.check('the DC link the image reads follows the one fed',
@@ -187,7 +187,7 @@ def test_the_injected_triple_runs(report, rig, emu):
         held = b.analog.burst((1 << index['NTC']) | (1 << index['Cinj']), 2)
     finally:
         b.gate_drivers.configure(sync=False)
-        emu.command('%s DcBusVolts %s' % (AFE, worlds._decimal(worlds.LINK_VOLTS)))
+        emu.command('%s DcBusVolts %s' % (AFE, worlds.decimal(worlds.LINK_VOLTS)))
         b.afe.off()
     first, last = seen
     report.check('the injected triple counts on TRGO2 while the sync is armed',

@@ -6,7 +6,7 @@ or under its bottom, joined into loops and simplified along their chains.
 import math
 
 from coaxial.draw import orientation
-from coaxial.graphics.solids import _decimated, _parametric, _slab_bottom, _slab_top
+from coaxial.graphics.solids import decimated, parametric, slab_bottom, slab_top
 
 
 #: Outline sources kept the same way.
@@ -83,7 +83,7 @@ OUTLINE_EXACT = 200000
 OUTLINE_CHORD = 0.003
 
 
-def _features(solid, min_deg=OUTLINE_DEG, min_rise=None):
+def features(solid, min_deg=OUTLINE_DEG, min_rise=None):
     """[(a, b)] vertex pairs: the creases of `solid`, above `min_rise` when
     one is given.
     """
@@ -209,40 +209,40 @@ def _simplify(chain, pos, tol):
 
 
 #: The outline's loops per source solid, built once per process.
-_OUTLINES = {}
+OUTLINES = {}
 
 
-def _outline_source():
+def outline_source():
     """(solid, loops) the outline draws from: the export indexed exact (see
     OUTLINE_EXACT), or the parametric board where there is none.
     """
     try:
-        solid = _decimated(orientation.MODEL, OUTLINE_EXACT)
+        solid = decimated(orientation.MODEL, OUTLINE_EXACT)
     except (OSError, ValueError):
-        solid = _parametric()
-    got = _OUTLINES.get(id(solid))
+        solid = parametric()
+    got = OUTLINES.get(id(solid))
     if got is not None and got[0] is solid:
         return got
-    if len(_OUTLINES) > OUTLINES_KEPT:
-        _OUTLINES.clear()
-    got = _OUTLINES[id(solid)] = (solid, _outline_loops(solid))
+    if len(OUTLINES) > OUTLINES_KEPT:
+        OUTLINES.clear()
+    got = OUTLINES[id(solid)] = (solid, outline_loops(solid))
     return got
 
 
-def _outline_loops(solid):
+def outline_loops(solid):
     """The loops the outline draws: every part standing OUTLINE_RISE over
     the measured slab, and every part hanging OUTLINE_RISE under its
     bottom face.
     """
     pos = solid[0]
-    top = _slab_top(pos)
-    bottom = _slab_bottom(pos, top)
+    top = slab_top(pos)
+    bottom = slab_bottom(pos, top)
     gate = top + OUTLINE_RISE
     sink = None if bottom is None else bottom - OUTLINE_RISE
 
     # Split by height BEFORE grouping.
     parts, below = [], []
-    for a, b in _features(solid):
+    for a, b in features(solid):
         za, zb = pos[3 * a + 2], pos[3 * b + 2]
         if max(za, zb) > gate:
             parts.append((a, b))

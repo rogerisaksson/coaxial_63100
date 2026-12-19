@@ -236,7 +236,7 @@ def test_arms_out_and_light_on_hard_shells(report):
                  and float(out['guard_left_forearm'][:, 0].min()) > float(left[:, 0].mean()),
                  'x %.2f..%.2f left, %.2f..%.2f right' % (left[:, 0].min(), left[:, 0].max(), right[:, 0].min(), right[:, 0].max()))
     edge = np.array([[0.995, 0.0, 0.1]])               # a surface turned away: its rim's light at the most
-    plain, hard = (lit._light(edge, np.array([lit.paint((40, 40, 40), hard=how)]), np.zeros((1, 2)))[0].astype(int)
+    plain, hard = (lit.light(edge, np.array([lit.paint((40, 40, 40), hard=how)]), np.zeros((1, 2)))[0].astype(int)
                    for how in (False, True))
     report.check("a hard shell's rim is a faint one: at a surface's edge a dark paint is blue, a hard shell's grey",
                  plain[2] > plain[0] + 60 and hard[2] - hard[0] < 0.5 * (plain[2] - plain[0]),
@@ -275,9 +275,9 @@ def test_the_robot_bare_is_held_to_the_pictures(report):
     faults = alike.alike(robot)
     report.check('the robot as built, bare and T-posed, is alike: its palette no further from a picture\'s than the '
                  'pictures lie apart, no hue of its own, their air, edge and girth by half at the least',
-                 not faults and len(alike.PICTURED) > 1, faults or alike._said('the robot', robot).strip())
+                 not faults and len(alike.PICTURED) > 1, faults or alike.said('the robot', robot).strip())
     swapped = alike.alike(alike.measured(rgb[..., [1, 0, 2]], mask, body))
-    solid = alike.alike(alike.measured(rgb, alike._closed(mask, 12), None))
+    solid = alike.alike(alike.measured(rgb, alike.closed(mask, 12), None))
     frame = alike.alike(alike.measured(*alike.drawn(None, 'mechanism')))
     report.check('wrong colours and wrong styling fail: its drives in another hue, a body with no air in it, the '
                  "mechanism in its frames' own paints",

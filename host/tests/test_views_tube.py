@@ -27,7 +27,7 @@ def test_the_tube_switches_on_over_the_shell(report):
     from terminal.ui import tube
     shell = ['PS C:\\> .\\system_terminal.ps1'] + [''] * (HEIGHT - 1)
     lines = ['row %02d' % r for r in range(HEIGHT)]
-    frame = tube._on_frame(shell, lines)
+    frame = tube.on_frame(shell, lines)
     dot, line, unfolding, whole = (frame(u, WIDTH, HEIGHT) for u in (tube.DOT / 2, (tube.DOT + tube.LINE) / 2,
                                                                      (tube.LINE + 1.0) / 2, 1.0))
     report.check('a dot, a line, the frame unfolding over the shell, whole at the end',
@@ -41,7 +41,7 @@ def test_the_tube_switches_off_from_the_last_frame(report):
     main screen, its cursor shown."""
     from terminal.ui import tube
     lines = ['row %02d' % r for r in range(HEIGHT)]
-    frame = tube._off_frame(lines)
+    frame = tube.off_frame(lines)
     first, folded, gone = (frame(u, WIDTH, HEIGHT) for u in (0.0, tube.FOLDED / 2, 1.0))
     real, sys.stdout = sys.stdout, io.StringIO()
     try:
@@ -56,7 +56,7 @@ def test_the_tube_switches_off_from_the_last_frame(report):
 
 
 def test_a_frame_is_written_as_the_crt_lays_it(report):
-    """A curtain's frame (`stage._Tube`): its rows as the CRT lays them, written from the screen's top, a row a
+    """A curtain's frame (`stage.Tube`): its rows as the CRT lays them, written from the screen's top, a row a
     line, the width each - the cells rich's Live drew through its screen, two splits of the frame fewer."""
     import re
     import types
@@ -90,8 +90,8 @@ def test_a_frame_is_written_as_the_crt_lays_it(report):
     lay = stage.frame_of(con_f, orig, 'QUAD ACRO FLYING', Marquee('\n'.join('\u28ff' * 60 for _ in range(18)), centred=True),
                          [stage.hud('TEST', [('k', 'v')])], bindings.BARE, now=t_pin)
     fast, opts = getattr(lay, '_crt_fast', None), con_f.options.update(height=28)
-    f_rows = chrome._compose_fast(con_f, opts, fast, now=t_pin) if fast is not None else None
-    s_rows = [chrome._Row(ln) for ln in con_f.render_lines(lay, opts, pad=True)]
+    f_rows = chrome.compose_fast(con_f, opts, fast, now=t_pin) if fast is not None else None
+    s_rows = [chrome.Row(ln) for ln in con_f.render_lines(lay, opts, pad=True)]
     txt = lambda row: ''.join(s.text for s in row.segments())
     same_text = f_rows is not None and len(f_rows) == len(s_rows) == 28 and all(txt(a) == txt(b) for a, b in zip(f_rows, s_rows))
     report.check('CRT fast viewport compositor matches Rich Layout cell-for-cell', same_text)
@@ -125,8 +125,8 @@ def test_asian_locales_and_wide_hud_alignment(report):
 
     ja_keys = set(hud_locale.pack('ja-JP')['pages'])
     bad_packs = []
-    for lang in ('ja',) + tuple(hud_locale._LEXICONS):
-        p = hud_locale._build_pack(lang)
+    for lang in ('ja',) + tuple(hud_locale.LEXICONS):
+        p = hud_locale.build_pack(lang)
         if set(p['pages']) != ja_keys or not p['locked'] or len(p['sub_names']) != 2:
             bad_packs.append(lang)
     report.check('every Asian pack covers all %d page titles and HUD terms' % len(ja_keys),
@@ -134,8 +134,8 @@ def test_asian_locales_and_wide_hud_alignment(report):
 
     sheared = []
     width_mismatch = []
-    for lang in ('ja',) + tuple(hud_locale._LEXICONS):
-        p = hud_locale._build_pack(lang)
+    for lang in ('ja',) + tuple(hud_locale.LEXICONS):
+        p = hud_locale.build_pack(lang)
         terms = [p['locked'], p['pitch'], p['bank'], p['gate'], p['marked'], *p['sub_names'],
                  *(x for v in p['pages'].values() for x in v)]
         for s in terms:
@@ -192,7 +192,7 @@ def test_retrofuturism_phosphor_crt_suite(report):
 
     try:
         phosphor.reset_transient()
-        chrome._TRAIL.clear()
+        chrome.TRAIL.clear()
         phosphor.set_profile('spinner')
 
         pad = bindings.page(())
@@ -204,7 +204,7 @@ def test_retrofuturism_phosphor_crt_suite(report):
         bad_rows = []
         for prof in phosphor.PROFILES:
             phosphor.reset_transient()
-            chrome._TRAIL.clear()
+            chrome.TRAIL.clear()
             phosphor.set_profile(prof)
             phosphor.jolt(1.0, 'ALERT: AIRFRAME IMPACT // RESET', alarm=True)
             buf = io.StringIO()
@@ -222,14 +222,14 @@ def test_retrofuturism_phosphor_crt_suite(report):
 
         bright = chrome.Style(color=chrome.Color.from_rgb(220, 230, 240))
         trail = phosphor.PhosphorTrail()
-        f1 = [chrome._Row([chrome.Segment('\u28ff' + ' ' * 19, bright)]) for _ in range(4)]
-        f2 = [chrome._Row([chrome.Segment(' ' * 20)]) for _ in range(4)]
+        f1 = [chrome.Row([chrome.Segment('\u28ff' + ' ' * 19, bright)]) for _ in range(4)]
+        f2 = [chrome.Row([chrome.Segment(' ' * 20)]) for _ in range(4)]
         trail.apply(f1, 10.0, bytearray([1] * 132), 22, 'spinner')
         trail.apply(f2, 10.03, bytearray([1] * 132), 22, 'spinner')
         ghosted = 0 in f2[0].put and f2[0].put[0][0] == '\u28ff'
         trail_s = phosphor.PhosphorTrail()
-        s1 = [chrome._Row([chrome.Segment(' ' * 5 + '\u28ff' * 4 + ' ' * 11, bright)]) for _ in range(4)]
-        s2 = [chrome._Row([chrome.Segment(' ' * 6 + '\u28ff' * 4 + ' ' * 10, bright)]) for _ in range(4)]
+        s1 = [chrome.Row([chrome.Segment(' ' * 5 + '\u28ff' * 4 + ' ' * 11, bright)]) for _ in range(4)]
+        s2 = [chrome.Row([chrome.Segment(' ' * 6 + '\u28ff' * 4 + ' ' * 10, bright)]) for _ in range(4)]
         fs2 = bytearray([1] * 132)
         for r in range(4):
             fs2[(r + 1) * 22 + 7:(r + 1) * 22 + 11] = b'\x00' * 4
@@ -256,7 +256,7 @@ def test_retrofuturism_phosphor_crt_suite(report):
 
         # Tube cold-start warm-up ramps ANSI truecolor intensity and settles to exact lines at u=1.0.
         lit_lines = ['\x1b[38;2;200;160;120mrow %02d\x1b[0m' % r for r in range(HEIGHT)]
-        warm_fn = tube._on_frame([''] * HEIGHT, lit_lines)
+        warm_fn = tube.on_frame([''] * HEIGHT, lit_lines)
         mid = warm_fn((tube.LINE + 0.98) * 0.5, WIDTH, HEIGHT)
         done = warm_fn(1.0, WIDTH, HEIGHT)
         report.check('tube warm-up modulates ANSI RGB while unfolding and matches exact lines at u=1.0',
@@ -272,7 +272,7 @@ def test_retrofuturism_phosphor_crt_suite(report):
     finally:
         phosphor.reset_transient()
         phosphor.set_profile('spinner')
-        chrome._TRAIL.clear()
+        chrome.TRAIL.clear()
 
 
 def test_nostromo_3d_reticle_overlays(report):

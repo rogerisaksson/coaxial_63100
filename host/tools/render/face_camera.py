@@ -35,7 +35,7 @@ LENSES, LENS_Z_MM = ((752.0, 371.0), (875.0, 387.5)), 54.0
 PAIRS, ANCHOR = (('pair0R', 'pair0L'), ('pair1R', 'pair1L'), ('lensR', 'lensL')), ('lensR', 'lensL')
 
 
-def _rot(rv):
+def rot(rv):
     th = float(np.linalg.norm(rv))
     if th < 1e-12:
         return np.eye(3)
@@ -54,7 +54,7 @@ def project(cam, pts):
 def preset():
     """face_ray's threeQuarter preset as a camera (true mm: canonical with x at the head's own scale)."""
     from tools.render import face_cranium as _fc, face_ray as fr  # noqa: F401  (face_cranium sets the presets' deltas)
-    o, _t, f, r, u, _d, th, _a, w, h, dcx, dcy = fr._cam_basis(fr.CANONICAL_CAMERAS['threeQuarter'], None, 'threeQuarter')
+    o, _t, f, r, u, _d, th, _a, w, h, dcx, dcy = fr.cam_basis(fr.CANONICAL_CAMERAS['threeQuarter'], None, 'threeQuarter')
     return {'pos': np.asarray(o, float), 'right': np.asarray(r, float), 'up': np.asarray(u, float), 'fwd': np.asarray(f, float),
             'focal_px': 0.5 * h / th, 'cx': 0.5 * w - 0.5 + dcx, 'cy': 0.5 * h - 0.5 + dcy}
 
@@ -94,7 +94,7 @@ def fit(feat, anchor_z):
     pairs = [p for p in PAIRS if p[0] in feat and p[1] in feat]
 
     def cam_of(q):
-        rb = _rot(q[3:]) @ base
+        rb = rot(q[3:]) @ base
         return dict(p0, pos=p0['pos'] + q[:3], right=rb[:, 0], up=rb[:, 1], fwd=rb[:, 2])
 
     def res(q):
@@ -153,14 +153,14 @@ def _screws(rest):
     from scipy.cluster.hierarchy import fcluster, linkage
 
     from tools.render import face_shots as fs
-    return _canon(fs._screws(rest, fcluster(linkage(fs._sockets(rest), 'single'), 0.0025, 'distance')))
+    return _canon(fs.screws(rest, fcluster(linkage(fs.sockets(rest), 'single'), 0.0025, 'distance')))
 
 
 def pin(cam):
     """Hold `cam` as face_ray's threeQuarter preset: its position and aim written there, its roll into the preset's
     stored deltas (face_hull_packed)."""
     from tools.render import face_hull as fhull, face_ray as fr
-    spec, d7 = fr.CANONICAL_CAMERAS['threeQuarter'], list(fr._norm_delta(None, 'threeQuarter'))
+    spec, d7 = fr.CANONICAL_CAMERAS['threeQuarter'], list(fr.norm_delta(None, 'threeQuarter'))
     o, f, r = (np.asarray(cam[k], float) for k in ('pos', 'fwd', 'right'))
     aim = o + f * float(np.linalg.norm(np.asarray(spec['target'], float) + d7[1:4] - np.asarray(spec['pos'], float))) - d7[1:4]
     lvl = np.array([-f[2], 0.0, f[0]]) / math.hypot(f[2], f[0])

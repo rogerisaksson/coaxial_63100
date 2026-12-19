@@ -1,4 +1,4 @@
-"""The robot's gaze and its stereo through it (`machine.eyes.gaze`, `gimbal`, `epipolar`, `squint`): the robot's eyes turned and
+"""The robot's gaze and its stereo through it (`machine.eyes.gaze`, `gimbal`, `epipolar`, `squint`). The robot's eyes turned and
 placed as built - squinted, their pushrods' shares and play, their levers - and as its calibration told the
 robot them; the stereo's depth held to the renderer's own looking ahead and turned across and down; its squint
 told from its pictures look by look as its gaze turns and turns back; its front looked round
@@ -194,7 +194,7 @@ def test_the_robots_gaze_explores_then_holds(report):
     from machine.eyes import gaze, sight
     g = _g()
     head = g['s']['head']
-    reach = {s for s in gaze.SECTORS if gaze._reached(head, gaze._shown(head, s))}
+    reach = {s for s in gaze.SECTORS if gaze.reached(head, gaze.shown(head, s))}
     looks = _looked(g, (len(reach) + 6) * sight.LOOK_S)
     off = [gz for gz, _there in looks if max(abs(v) for v in gz[:2]) > 1e-9]
     report.check('each sector the robot\'s eyes reach looked at once, a look each', g['_gaze']['seen'] >= reach and len(off) == len(reach),
@@ -263,9 +263,9 @@ def gimbal_turn(yaw, pitch):
 
 
 def _quatted(R):
-    """The quaternion of rotation `R` (`gaze._quat`)."""
+    """The quaternion of rotation `R` (`gaze.quat`)."""
     from machine.eyes import gaze
-    return gaze._quat(R)
+    return gaze.quat(R)
 
 
 def test_the_robots_gaze_scans_then_fixes(report):
@@ -378,7 +378,7 @@ def test_the_robots_gaze_follows_its_walk(report):
     x, z, a, n = float(head['pos'][0]), float(head['pos'][2]), gaze._heading(head), 4000
     for _ in range(n):
         x, z, a = x + T / n * math.sin(a + 0.2 * T / n), z + T / n * math.cos(a + 0.2 * T / n), a + 0.4 * T / n
-    arc = gaze._anchored(g)
+    arc = gaze.anchored(g)
     report.check('on a turn\'s arc, the robot\'s anchor where the arc takes it', arc is not None and math.hypot(arc[0] - x, arc[2] - z) < 1e-3,
                  'anchor (%.3f, %.3f), the robot\'s arc (%.3f, %.3f)' % (arc[0], arc[2], x, z) if arc else 'none')
     g['twist'] = (0.0, 0.0, 0.0)

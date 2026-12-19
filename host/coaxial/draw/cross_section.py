@@ -11,7 +11,7 @@ FLOOR_AIR, FLOOR_INSET, GAUGE_INSET = _cf.FLOOR_AIR, _cf.FLOOR_INSET, _cf.GAUGE_
 F_BORE, F_CAN_INNER, F_FIT, F_LINE = _cf.F_BORE, _cf.F_CAN_INNER, _cf.F_FIT, _cf.F_LINE
 F_MAGNET_IN, F_MAGNET_OUT = _cf.F_MAGNET_IN, _cf.F_MAGNET_OUT
 F_TOOTH_IN, F_TOOTH_OUT, LINE_MAX = _cf.F_TOOTH_IN, _cf.F_TOOTH_OUT, _cf.LINE_MAX
-Frame, _Radii = _cf.Frame, _cf._Radii
+Frame, _Radii = _cf.Frame, _cf.Radii
 GAUGE_Y, HOLLOW, INK, LEADER_GREY = _cf.GAUGE_Y, _cf.HOLLOW, _cf.INK, _cf.LEADER_GREY
 LED_PITCH, LINES, MARK, MARKS = _cf.LED_PITCH, _cf.LINES, _cf.MARK, _cf.MARKS
 NORTH, NTC_RAMP, PHASE_CLASS = _cf.NORTH, _cf.NTC_RAMP, _cf.PHASE_CLASS
@@ -24,8 +24,8 @@ TOOTH_U, TOOTH_V, TOOTH_W = _cf.TOOTH_U, _cf.TOOTH_V, _cf.TOOTH_W
 TRACK, TRAIL, TRAIL_STEPS, TRUTH, WATTS, YOKE = (
     _cf.TRACK, _cf.TRAIL, _cf.TRAIL_STEPS, _cf.TRUTH, _cf.WATTS, _cf.YOKE)
 gutters, layout, phase_ink, span = _cf.gutters, _cf.layout, _cf.phase_ink, _cf.span
-_bars, _gauge, _level, _mark, _overlay, _tube = (
-    _cf._bars, _cf._gauge, _cf._level, _cf._mark, _cf._overlay, _cf._tube)
+_bars, _gauge, level, mark, _overlay, tube = (
+    _cf._bars, _cf.gauge, _cf.level, _cf.mark, _cf.overlay, _cf.tube)
 
 
 def _drive(amps, full=None):
@@ -117,7 +117,7 @@ class Seat:
 
 
 #: `_samples` as numpy arrays by the same key: what a frame votes at once.
-_SEAT_ARRAYS = {}
+SEAT_ARRAYS = {}
 
 
 def _seat_arrays(frame, seat):
@@ -126,7 +126,7 @@ def _seat_arrays(frame, seat):
     as `_samples` has them; and each dot's `x` and `y`."""
     r = seat.radii
     key = (frame.width, frame.height, seat.cx, seat.cy, seat.stretch, r.can, r.line)
-    return table(_SEAT_ARRAYS, key, lambda: _seat_arrayed(frame, seat))
+    return table(SEAT_ARRAYS, key, lambda: _seat_arrayed(frame, seat))
 
 
 def _seat_arrayed(frame, seat):
@@ -300,7 +300,7 @@ def motor(rotor_deg, slots=24, poles=28, width=40, height=22, drive=None,
     return frame.lines(phase_ink(drive), colour=colour)
 
 
-def _raster(rotor_deg, slots, poles, width, height, truth_deg, drive,
+def raster(rotor_deg, slots, poles, width, height, truth_deg, drive,
             pointer_deg, left, right, top, bottom, aspect, labels=None,
             leaders=None, rules=None, bead=None, sweep=0.0, blur=0.0):
     """The whole page: the motor, its instruments, and the legend over
@@ -329,7 +329,7 @@ def render(rotor_deg, slots=24, poles=28, width=40, height=22,
     poles = max(2, int(poles) - int(poles) % 2)
     slots = max(3, int(slots))
     drive = _drive(amps, full)
-    frame, lit = _raster(rotor_deg, slots, poles, width, height,
+    frame, lit = raster(rotor_deg, slots, poles, width, height,
                          truth_deg, drive, pointer_deg, left, right,
                          top, bottom, aspect, labels, leaders, rules,
                          bead, sweep, blur)

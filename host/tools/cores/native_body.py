@@ -24,7 +24,7 @@ from machine.body.figure import JOINTS
 from machine.senses import edge
 from tools.cores import native, sil_bus, sil_imu, sil_master, sil_node, sil_plane
 
-_SIL = sil_node._SIL
+_SIL = sil_node.SIL
 #: The robot's attitude's report interval, s: the BNO085's rotation vector and gyroscope at their fastest, 400 Hz
 #: (BNO08X datasheet Figure 6-16).
 IMU_S = 1.0 / 400.0

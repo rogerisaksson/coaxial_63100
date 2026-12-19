@@ -83,7 +83,7 @@ def main(argv=None):
             return real(g, dt)
         g2 = pair[1]
         try:
-            tt._sync_control(g, g2, skip)
+            tt.sync_control(g, g2, skip)
         except IndexError:   # the robot on its python twins too: its chain step's warm rows on its body
             b1, b2 = g['body'], g2['body']
             b2.chain_warm, b2.chain_let, b2.load = b1.chain_warm, set(b1.chain_let), b1.load.copy()

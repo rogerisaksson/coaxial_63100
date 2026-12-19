@@ -243,7 +243,7 @@ def _boolean(value):
 
 def _coercer(kind):
     """How a declared type takes a value; anything else passes as it came."""
-    return {'array': _names, 'boolean': _boolean,
+    return {'array': names, 'boolean': _boolean,
             'integer': lambda value: int(float(value)),
             'number': float}.get(kind, lambda same: same)
 
@@ -257,7 +257,7 @@ def _as(kind, value):
     return _coercer(kind)(value)
 
 
-def _names(wanted):
+def names(wanted):
     """Whatever a model spelled a list as, as a list of names."""
     if isinstance(wanted, str):
         wanted = wanted.strip().strip('[]').split(',')

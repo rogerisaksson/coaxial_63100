@@ -42,7 +42,7 @@ def thrusts(frame, rotors):
     throt, _elev, _ail, rud = frame.get('controls', (0.0, 0.0, 0.0, 0.0))
     w_prop = rotors[0]['w']
     signed_along = along if throt >= 0.0 else -along
-    inf = aerobat._aero_inflow(signed_along, math.hypot(float(vel[0]), float(vel[2])), w_prop)
+    inf = aerobat.aero_inflow(signed_along, math.hypot(float(vel[0]), float(vel[2])), w_prop)
     prop_n = aerobat.K_THRUST * w_prop * w_prop * throt * inf
     rud_n = aerobat.K_YAW_Q * aerobat.slipstream(along, aerobat.K_THRUST * w_prop * w_prop * inf) * rud
     return prop_n, rud_n

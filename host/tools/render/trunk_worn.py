@@ -65,7 +65,7 @@ def _swept():
         for pitch in np.linspace(p0, p1, STEPS[1]):
             chest = tl.turn(float(roll), float(pitch))[1]
             out += [t for (link, _name), tris in tc.posed(float(roll), float(pitch)).items()
-                    if 'crank' in link or 'rod' in link for t in hf._put(tris, chest.T)]
+                    if 'crank' in link or 'rod' in link for t in hf.put(tris, chest.T)]
     return out
 
 

@@ -10,7 +10,7 @@ from machine.texts import ortho
 from tools.cores.model import HEADER
 
 
-def _define(name):
+def define(name):
     with open(HEADER, encoding='utf-8') as f:
         found = re.search(r'#define %s (\d+)' % name, f.read())
     if not found:
@@ -19,7 +19,7 @@ def _define(name):
 
 
 #: The model's sizes, as wbc_model.h defines them.
-N, DRIVEN = _define('WBC_N'), _define('WBC_DRIVEN')
+N, DRIVEN = define('WBC_N'), define('WBC_DRIVEN')
 _d, _i, _vp = ctypes.c_double, ctypes.c_int, ctypes.c_void_p
 
 

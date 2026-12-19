@@ -90,8 +90,8 @@ def drawn():
         out['pack case'] += _box(lay['box'], (x, y, z), em.FRAME)
         out['pack bms'] += _box(BMS_M, (x, y, rear - 0.5 * BMS_M[2]), em.BOARD, r=0.001)
         foot = (x, y - 0.5 * t, rear + tees.PIPE[0])                        # the bus's outlet: down, under the BMS
-        out['pack outlet'] += (km._rod(foot, (x, y - 0.5 * t - tees.PIPE_LEG, foot[2]), tees.PIPE[1], tees.PIPE_INK)
-                               + km._rod((x, y - 0.5 * t - tees.PIPE_LEG, foot[2]),
+        out['pack outlet'] += (km.rod(foot, (x, y - 0.5 * t - tees.PIPE_LEG, foot[2]), tees.PIPE[1], tees.PIPE_INK)
+                               + km.rod((x, y - 0.5 * t - tees.PIPE_LEG, foot[2]),
                                          (x, y - 0.5 * t - tees.PIPE_LEG - tees.FITTING[0], foot[2]),
                                          tees.FITTING[1], tees.PIPE_INK))
     return out

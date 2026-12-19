@@ -187,5 +187,5 @@ def draped_clothes(roll=0.0, turn=0.0, flex=0.0, obs_tris=(), like=None, raw=Fal
             tris, vn, vm = _cloth_normals(v, tris, norm_d[lo:hi], mats)
             mout.append((v, tris, bd.uv[lo:hi], vm, vn))
         else:
-            tout += [(v[t], lw._rgb(mats[t[0]])) for t in tris]
+            tout += [(v[t], lw.rgb(mats[t[0]])) for t in tris]
     return mout if raw else tout

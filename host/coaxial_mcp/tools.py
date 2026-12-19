@@ -17,7 +17,7 @@ ROTATION_VECTOR = 0x05
 from. import render
 from .docs import docs as _docs
 from coaxial_mcp.bus import devices, link
-from coaxial_mcp.names import _resolve, _split_pin
+from coaxial_mcp.names import resolve, split_pin
 from coaxial_mcp.schema import BOARD_INFO_KINDS
 
 #: What asking an older board for something newer raises: a link fault, no
@@ -86,7 +86,7 @@ def analog_read(session, ch=None, samples=64, rate_hz=2000.0,
     # Resolve the arguments BEFORE checking the board's state.
     _, _, channels = session.info()
     notes = []
-    indices = (_resolve(session, ch, notes) if ch
+    indices = (resolve(session, ch, notes) if ch
                else [c['index'] for c in channels])
 
     # Read either way, and say which it was.
@@ -283,7 +283,7 @@ def _settle(session):
 
 def gpio_pin(session, op='read', pin='B2', level=False, mode='input',
              pull='none', **_):
-    port, number = _split_pin(pin)
+    port, number = split_pin(pin)
     gpio = session.board.gpio
 
     if op == 'read':
@@ -303,7 +303,7 @@ def digital_read(session, **_):
     for entry in pins:
         # The map spells them "PB2"; _split_pin takes "B2".
         name = entry['pin']
-        port, number = _split_pin(name[1:] if name[:1] == 'P' else name)
+        port, number = split_pin(name[1:] if name[:1] == 'P' else name)
         rows.append(dict(entry, level=int(bool(gpio.read(port, number)))))
     return render.digital_levels(rows)
 

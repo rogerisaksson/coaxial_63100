@@ -135,7 +135,7 @@ def drawn(like=None, see=None, cells=CELLS, yaw=0.0):
     lines = gynoid.render(t_posed(), cells[0], cells[1], yaw=yaw, pitch=0.0, dressed=False, like=like, see=see)
     who = gynoid.body(False, see, like if not see else None, not see)
     pos, norm = who.pose(t_posed())
-    looked = gynoid._looked(cells[0], cells[1], yaw, 0.0, 1.0, (0.0, 0.0))
+    looked = gynoid.looked(cells[0], cells[1], yaw, 0.0, 1.0, (0.0, 0.0))
     whole = fsaa.raster_mesh(pos, norm, who.uv, who.materials, who.index, *looked, gynoid.REACH * 1.4)[0]
     head_v = np.zeros(len(pos), bool)
     for (name, parent, *_rest), (lo, hi) in zip(who.parts, who.spans):
@@ -163,7 +163,7 @@ def _grown(mask, r):
     return (out[k:, k:] - out[:-k, k:] - out[k:, :-k] + out[:-k, :-k]) > 0
 
 
-def _closed(mask, r):
+def closed(mask, r):
     """`mask` closed `r` rows and columns: grown, and what is no dot's own grown back."""
     return ~_grown(~_grown(mask, r), r)
 
@@ -205,10 +205,10 @@ def measured(rgb, mask, body=None):
     body = mask if body is None else body
     kind, bright = classed(rgb, body)
     palette = {name: float((kind == k).sum()) / max(int(body.sum()), 1) for k, name in enumerate(CLASSES)}
-    whole = _closed(mask, 1)
+    whole = closed(mask, 1)
     rows = np.flatnonzero(whole.any(axis=1))
     tall = int(rows[-1] - rows[0] + 1) if len(rows) else 1
-    shut = _closed(whole, max(1, round(CLOSE * tall)))
+    shut = closed(whole, max(1, round(CLOSE * tall)))
     high, wide = (n - n % BLOCK for n in mask.shape)
 
     def blocks(told):
@@ -217,7 +217,7 @@ def measured(rgb, mask, body=None):
     full = there >= 0.5
     pairs = [(full[:, 1:] & full[:, :-1], np.abs(tone[:, 1:] - tone[:, :-1])), (full[1:] & full[:-1], np.abs(tone[1:] - tone[:-1]))]
     edge = sum(float((gap[both] > STEP).sum()) for both, gap in pairs) / max(sum(int(both.sum()) for both, _gap in pairs), 1)
-    solid = _closed(body, 1)
+    solid = closed(body, 1)
     thick = np.minimum(_runs(solid), _runs(solid.T).T)[solid]
     return {'palette': palette, 'air': float(shut.sum() - whole.sum()) / max(int(shut.sum()), 1), 'edge': edge,
             'girth': float(thick.mean()) / tall if len(thick) else 0.0}
@@ -271,7 +271,7 @@ def alike(robot, told=None):
     return out
 
 
-def _said(name, got):
+def said(name, got):
     shares = ' '.join('%s %.2f' % (key, got['palette'][key]) for key in CLASSES if got['palette'][key] >= 0.005)
     return '  %-12s air %.3f  edge %.3f  girth %.3f  %s' % (name, got['air'], got['edge'], got['girth'], shares)
 
@@ -301,10 +301,10 @@ def main(argv=None):
     shown = [(os.path.basename(path), *cut_out(path)) for path in pictures()]
     told = [measured(rgb, mask) for _name, rgb, mask in shown]
     for (name, _rgb, _mask), got in zip(shown, told):
-        print(_said(name, got))
+        print(said(name, got))
     rgb, mask, body = drawn(likeness.FOUND, args.see)
     robot = measured(rgb, mask, body)
-    print(_said('the robot', robot))
+    print(said('the robot', robot))
     faults = alike(robot, told or None) if told or PICTURED else ['no picture beside the tree, none measured']
     print('  alike' if not faults else '  NOT alike: ' + '; '.join(faults))
     if args.png:

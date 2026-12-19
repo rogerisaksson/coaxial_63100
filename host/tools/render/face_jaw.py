@@ -45,7 +45,7 @@ def lip_lack():
     return sum(fhull.eval_side_midline_z(y) - _eval_mouth_base(0.0, y) for y in ys) / len(ys)
 
 
-def _eval_mouth_z(x, y):
+def eval_mouth_z(x, y):
     """The display's surface: its law come with the inner cheek's edge as solved (face_creases' mouth_follow): its
     upper lip by the edge's level, all of it at the lip's edge (LIP_EDGE_Y), none from LIP_FROM_Y down; its flanks
     wrapped back as little as the edge all the way down, robot_face_1's lower face a broader front than the law's; its
@@ -143,10 +143,10 @@ def lower_jaw_and_oled_panels():
     fcam, al, prh, np = fr.CANONICAL_CAMERAS['front'], fcon.active_loop, fr.profile_ray_honeycomb, np_mod()
     jf = jaw_front()
     lp = al('MOUTH_LOOP')                          # face_partition's cut of the rimmed outline: the even gap, the jaw frames kept clear
-    oled = fr.camera_ray_planar_panel(lp, fcam, _eval_mouth_z, (), 0.70, 0.34, 1.8, MOUTH_SCREEN, FRAME_VOID, corner_r_px=0.0)
+    oled = fr.camera_ray_planar_panel(lp, fcam, eval_mouth_z, (), 0.70, 0.34, 1.8, MOUTH_SCREEN, FRAME_VOID, corner_r_px=0.0)
     bzh = ((18, 730), (66, 736), (138, 748), (124, 800), (60, 842))
     bzl = [(451 - dx, py) for dx, py in reversed(bzh)] + [(451 + dx, py) for dx, py in bzh]
-    bezel = fr.camera_ray_planar_panel(bzl, fcam, lambda x, y: _eval_mouth_z(x, y) - 5.0, (), 0.0, 0.30, 1.8, BAFFLE_DARK, CHASSIS_CF, corner_r_px=0.0)
+    bezel = fr.camera_ray_planar_panel(bzl, fcam, lambda x, y: eval_mouth_z(x, y) - 5.0, (), 0.0, 0.30, 1.8, BAFFLE_DARK, CHASSIS_CF, corner_r_px=0.0)
     subm = fr.canon_tris_to_head(csg.extrude(csg.filleted2d([(61.5, 6.8), (61.5, 34), (66, 35), (86, 31), (86, 6.8)], r=1.0, n=3), a=-12.5, b=12.5, axis=0, colour=FRAME_VOID, chamfer=0.35).tris())
     ec = chin_z()
     kinks = []                                     # the triangulation follows the cap's two kinks, never zigzags across them;

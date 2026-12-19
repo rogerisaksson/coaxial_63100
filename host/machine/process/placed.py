@@ -30,7 +30,7 @@ BENCH = 'COAXIAL_BENCH'
 #: Set by an interactive desk UX (`interactive` / `placed(ui=True)`) so `Ahead` and loop children re-apply
 #: `ABOVE_NORMAL` across Windows `CreateProcess` (which resets `ABOVE_NORMAL` to `NORMAL`).
 INTERACTIVE = 'COAXIAL_INTERACTIVE'
-_IDLE_CLASS, _BELOW_CLASS, _ABOVE_CLASS, _THREAD_ABOVE_NORMAL = 0x0040, 0x4000, 0x8000, 1
+IDLE_CLASS, BELOW_CLASS, _ABOVE_CLASS, _THREAD_ABOVE_NORMAL = 0x0040, 0x4000, 0x8000, 1
 #: Set by who starts the robot's processes (a desk's batch, `tools.dev.background.lower`): the processors they are
 #: given, a hex mask, placed within as a container's cpuset (`given`); unset, all.
 GIVEN = 'COAXIAL_GIVEN'
@@ -390,7 +390,7 @@ def _keen():
 def interactive_allowed(priority_class: int, environ=None) -> bool:
     """Whether a desk UX at `priority_class` may elevate to `ABOVE_NORMAL` (never on CI or batch jobs)."""
     env = os.environ if environ is None else environ
-    return env.get('CI', '').lower() not in ('1', 'true') and priority_class not in (_BELOW_CLASS, _IDLE_CLASS)
+    return env.get('CI', '').lower() not in ('1', 'true') and priority_class not in (BELOW_CLASS, IDLE_CLASS)
 
 
 def raised(ui: bool = False, loop: bool = False) -> bool:

@@ -19,11 +19,11 @@ PLATE_M, TALL_M, CORNER_M, AIR_M = pr.PLATE_M, pr.TALL_M, pr.CORNER_M, pr.AIR_M
 write_3mf = fpo.write_3mf
 
 
-def _bake_tuning_into_source(best):
+def bake_tuning_into_source(best):
     """Persist converged `TUNING` into `face_calibration.json` and update `face_cranium.TUNING`."""
     fcal.update_calibration(tuning=best)
     fc.TUNING.update(best)
-    fc._CFG_CACHE[:] = ['', fc.TUNING]
+    fc.CFG_CACHE[:] = ['', fc.TUNING]
 
 
 def assembled_panels(screw_free=True):
@@ -64,7 +64,7 @@ def assembled_panels(screw_free=True):
         for k, ts in fc.occipital_panels().items():
             out[k] = (to_h(ts), 'graphite_dark')
 
-        expr = face_built._expressions_posed(0.0, 0.0, 0.0, 0.0, 0.0)
+        expr = face_built.expressions_posed(0.0, 0.0, 0.0, 0.0, 0.0)
         for k_o, k_e, grp in (('brow_hood_L', 'left_brow', 'graphite_dark'), ('brow_hood_R', 'right_brow', 'graphite_dark'),
                               ('upper_eyelid_L', 'left_upper_lid', 'graphite_dark'), ('upper_eyelid_R', 'right_upper_lid', 'graphite_dark'),
                               ('lower_eyelid_L', 'left_lower_lid', 'graphite_dark'), ('lower_eyelid_R', 'right_lower_lid', 'graphite_dark')):
@@ -81,7 +81,7 @@ def assembled_panels(screw_free=True):
         ears = fl.ear_microphones()
         _mirror_since(n0, 0.001)
         out['ear_housing_L'], out['ear_housing_R'] = (to_h(ears['left_ear_mic']), 'graphite_dark'), (to_h(ears['right_ear_mic']), 'graphite_dark')
-        eyes = face_built._eyes_posed((0.0, 0.0, 0.02))
+        eyes = face_built.eyes_posed((0.0, 0.0, 0.02))
         for k_o, k_e, grp in (('camera_module_L', 'left_camera', 'carbon_structural'), ('camera_module_R', 'right_camera', 'carbon_structural'),
                               ('eye_oled_display_L', 'left_eye_oled', 'electronic_oled'), ('eye_oled_display_R', 'right_eye_oled', 'electronic_oled'),
                               ('gimbal_ring_L', 'left_gimbal', 'carbon_structural'), ('gimbal_ring_R', 'right_gimbal', 'carbon_structural')):
@@ -228,7 +228,7 @@ def main(argv=None):
     if args.converge and args.ref_dir:
         from tools.render import face_contours as fcon, face_converge, face_hull as fhull
         conv_res, hist = face_converge.converge(args.ref_dir, os.path.join(args.out_dir, 'deltas'), args.rounds, args.jobs)
-        _bake_tuning_into_source(conv_res['tuning'])
+        bake_tuning_into_source(conv_res['tuning'])
         fhull.bake_hull_into_source(conv_res['hull'])
         if conv_res.get('loops'):
             fcon.bake_contours_into_source(conv_res['loops'], conv_res.get('holes'))

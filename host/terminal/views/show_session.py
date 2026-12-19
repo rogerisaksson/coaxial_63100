@@ -31,7 +31,7 @@ from terminal.ui.stage import boot, stage
 from terminal.views.session.blocks import frame, snapshot
 from terminal.views.session.run import PAD, Plan, leave, start_activities, teardown
 from terminal.views.session.state import (ACTIVITIES, DEFAULT_DUTY, Session,
-                                          _start_imu)
+                                          start_imu)
 
 _screen.CHATTER = False     # the boot bar replaced the scroll
 
@@ -105,7 +105,7 @@ def main():
         # With the rail up the IMU box can carry live values - the part only
         # produces once a report is asked for, so the session asks (and puts it
         # back on the way out).
-        imu_started = rail is not None and _start_imu(rig)
+        imu_started = rail is not None and start_imu(rig)
 
         dashboard = stage()
         console = dashboard.is_terminal

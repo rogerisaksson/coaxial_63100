@@ -1,4 +1,4 @@
-"""The autotuner on the robot's texts: its text read, the robot's texts given, every literal walked, its reach, its step.
+"""The autotuner on the robot's texts. The autotuner's text read, the robot's texts given, every literal walked, its reach, its step.
 
 `machine.texts.tune`, `tools/sim/tune.py`, `tools/sim/telemetry.py`, `machine.process.rcu`, `machine.process.tap`: the
 robot's texts given play as its files, every literal is walked where it stands and reaches the robot where a voice
@@ -259,7 +259,7 @@ def test_the_robots_raw_passes_cook_as_mujoco_reads_them(report):
     world = s['g']['world']
     m, d = world.model, world.data
     state, raws, want = tap.fresh(), [], []
-    robot_own = np.array([edge._rooted(m, b, world.pelvis) for b in range(m.nbody)])[m.geom_bodyid]
+    robot_own = np.array([edge.rooted(m, b, world.pelvis) for b in range(m.nbody)])[m.geom_bodyid]
     while s['g']['t'] < 1.3:
         worker.stepped(s)
         raws.append(tap.raw(s, state))

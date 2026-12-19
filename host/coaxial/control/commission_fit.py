@@ -46,7 +46,7 @@ VERIFY_IQ_A, VERIFY_SECONDS, VERIFY_LOCK_S = 0.5, 1.0, 0.3
 IF_START_RATIO, IF_ACCEL_MULT, IF_WAIT_S = 1.5, 2.0, 0.75
 
 
-def _fit_deadtime(points):
+def fit_deadtime(points):
     """(r, v_dt, i_knee, residual) from (amps, volts) pairs."""
     def cost(v_dt, i_knee):
         def f(i):
@@ -75,7 +75,7 @@ def _fit_deadtime(points):
     return r, v_dt, i_knee, math.sqrt(err / len(points))
 
 
-def _harmonics(values, angles):
+def harmonics(values, angles):
     """Mean, and the amplitude and phase of cos(2 phi) and cos(4 phi) over an
     evenly spread set of injection angles.
     """

@@ -45,7 +45,7 @@ _STATIC: list = [None]
 
 def _pack(tris):
     from coaxial.graphics import lit
-    rgb = fp._CLS_RGB[fp.material_class([c for _t, c in tris])]
+    rgb = fp.CLS_RGB[fp.material_class([c for _t, c in tris])]
     mat = np.uint32(lit.PAINTED | lit.WOVEN) | (rgb[:, 0] << np.uint32(16)) | (rgb[:, 1] << np.uint32(8)) | rgb[:, 2]
     return np.array([t for t, _c in tris], np.float32).reshape(-1, 3), np.repeat(mat.astype(np.uint32), 3)
 
@@ -104,7 +104,7 @@ def contour_rows(preset, cls_map, crown_cov, sdf_ref, pts, nrm):
     band = np.asarray(ndimage.binary_dilation(fg & ~np.asarray(ndimage.binary_erosion(fg), bool)), bool) & crown_cov
     gy, gx = np.gradient(_sdf(fg))
     u, v, _w, _h = fr.project_uv_batch(pts, preset)
-    cam = np.asarray(fr._cam_basis(fr.CANONICAL_CAMERAS[preset], None, preset)[0], float)
+    cam = np.asarray(fr.cam_basis(fr.CANONICAL_CAMERAS[preset], None, preset)[0], float)
     ray = np.c_[pts[:, 0] * fr.HEAD_SX, pts[:, 1], pts[:, 2]] - cam
     nv = np.c_[nrm[:, 0] / fr.HEAD_SX, nrm[:, 1], nrm[:, 2]]
     graze = np.abs((ray * nv).sum(1)) / (np.linalg.norm(ray, axis=1) * np.linalg.norm(nv, axis=1))
@@ -153,7 +153,7 @@ def sil_wrong(refs, mp):
 def crown_flow(ref_dir, iters=12, log=print):
     """Fit the dome's radial offset field to the four silhouettes; returns the fitted field (rows over s)."""
     from coaxial.graphics import gpu
-    refs = fd._get_refs(pathlib.Path(ref_dir))
+    refs = fd.get_refs(pathlib.Path(ref_dir))
     sdf = {v: _sdf(refs[v]['fg']) for v, _p, _f in fd.VIEWS}
     nr, nc = len(fv.VAULT_DR), len(fv.VAULT_DR[0])
     grid, lap = np.array(fv.spec()['dr'], float), _smoothing(nr, nc)
@@ -246,8 +246,8 @@ def flush_rows():
     """Rows pulling the crown-tiara join step to 0: basis rows along the join's normal, and the steps to remove."""
     rows, rhs = [], []
     for c, _gap, stp, cn in fj.tiara_crown_join(FLUSH_C):
-        s0 = fc._s_seam(0, c)
-        rad = np.asarray(fc._eval_crown_dome_mm(s0, c), float) - np.array([0.0, fr.HEAD_CENTER_Y + fv.LIFT_Y, fv.LIFT_Z])
+        s0 = fc.s_seam(0, c)
+        rad = np.asarray(fc.eval_crown_dome_mm(s0, c), float) - np.array([0.0, fr.HEAD_CENTER_Y + fv.LIFT_Y, fv.LIFT_Z])
         rows.append(basis([(s0, c)])[0] * float(np.dot(cn, rad / np.linalg.norm(rad))))
         rhs.append(-stp)
     return np.array(rows), np.array(rhs)
@@ -278,7 +278,7 @@ TIARA_GAP = (5.6, 7.2)
 
 
 def _arc(s, c, ds, dc):
-    p1, p0 = fc._eval_crown_dome_mm(s + ds, c + dc), fc._eval_crown_dome_mm(s - ds, c - dc)
+    p1, p0 = fc.eval_crown_dome_mm(s + ds, c + dc), fc.eval_crown_dome_mm(s - ds, c - dc)
     return float(np.linalg.norm(np.subtract(p1, p0))) / (2.0 * (ds + dc))
 
 
@@ -320,7 +320,7 @@ def layout_search(ref_dir, rounds=8, jobs=None, log=print):
     import concurrent.futures as cf
     import multiprocessing
     from coaxial.graphics import gpu
-    refs = fd._get_refs(pathlib.Path(ref_dir))
+    refs = fd.get_refs(pathlib.Path(ref_dir))
     rcs = {v: fp.ref_classes(refs[v]['rgba']) for v, _p, _f in fd.VIEWS}
     for rc in rcs.values():
         rc[int(fp.HEAD_ROWS * rc.shape[0]):] = -1

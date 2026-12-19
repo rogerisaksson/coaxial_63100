@@ -28,7 +28,7 @@ import struct
 from machine.body import gait, mechatronics, peripherals
 from machine.texts.curves import QUINTICS
 
-_FILE = os.path.join(mechatronics.HUMANOID, mechatronics.ROBOT + '.lisp')
+FILE = os.path.join(mechatronics.HUMANOID, mechatronics.ROBOT + '.lisp')
 
 #: The robot's latent coordinates, a row's vectors in `mechatronics.MODES` order.
 MODES = mechatronics.MODES
@@ -79,7 +79,7 @@ _WANTS = {'s': 'ms or s', 'Hz': 'Hz', 'rad': 'deg'}
 _MODE = {'mode_' + m: (i,) for i, m in enumerate(MODES)}
 _SPRUNG = {**_MODE, 'global': tuple(range(N))}
 #: A row as it is compiled: [id, blend ms, its ms as a phase, its flags] and the parameters.
-_ID, _BLEND, _LASTS, _FLAGS, _HEAD = 0, 1, 2, 3, 4
+_ID, BLEND, _LASTS, _FLAGS, HEAD = 0, 1, 2, 3, 4
 _HAS = ('(sequence_id N), (blend_duration 800ms), (duration 400ms) a phase, (latent_targets (MODE N) ..), '
         '(impedance (stiffness MODE|global N|MAX_SYS_K) (damping MODE|global N) ..), (cpg_config (enable '
         'true|false) (frequency 1.1Hz) (amplitude MODE N) (phase_offset MODE OF_MODE 90deg)), (cpg_override '
@@ -157,18 +157,18 @@ def _head(at, unit=None):
 def _mode(base, low=-math.inf, high=math.inf, modes=_MODE):
     def lay(r, mode, v):
         for k in modes[mode]:
-            r[_HEAD + base + k] = _number(v, low, high)
+            r[HEAD + base + k] = _number(v, low, high)
     return lay
 
 
 def _one(slot, low=-math.inf, high=math.inf, unit=None):
     def lay(r, v):
-        r[_HEAD + slot] = _number(_in(v, unit) if unit else v, low, high)
+        r[HEAD + slot] = _number(_in(v, unit) if unit else v, low, high)
     return lay
 
 
 def _halt(r):
-    r[_HEAD + GAIN] = 0.0
+    r[HEAD + GAIN] = 0.0
 
 
 def _latch(r):
@@ -188,9 +188,9 @@ def _waits(r, v, *share):
 
 
 def _offset(r, mode, of, v):
-    lead = r[_HEAD + PHASE + _MODE[of][0]]
+    lead = r[HEAD + PHASE + _MODE[of][0]]
     rad = _in(v, 'rad')
-    r[_HEAD + PHASE + _MODE[mode][0]] = _CLEAR if rad is _CLEAR else (0.0 if math.isnan(lead) else lead) + rad
+    r[HEAD + PHASE + _MODE[mode][0]] = _CLEAR if rad is _CLEAR else (0.0 if math.isnan(lead) else lead) + rad
 
 
 #: How far a mode's target goes, units either way: past 1 is past the robot's soles' own reach (a seat
@@ -198,9 +198,9 @@ def _offset(r, mode, of, v):
 REACH = 6.0
 #: What a clause says, by the names down to it: how it is laid in the row. A latent target's
 #: last name is its mode.
-_PAYLOAD = {
+PAYLOAD = {
     ('sequence_id',): _head(_ID),
-    ('blend_duration',): _head(_BLEND, 's'),
+    ('blend_duration',): _head(BLEND, 's'),
     ('latent_targets', 'MODE'): _mode(Z, -REACH, REACH),
     ('impedance', 'stiffness'): _mode(K, 0.0, modes=_SPRUNG),
     ('impedance', 'damping'): _mode(D, 0.0, modes=_SPRUNG),
@@ -216,7 +216,7 @@ _PAYLOAD = {
     ('sidechain', 'attack'): _one(DUCK.start + 1, 0.0, unit='s'),
     ('sidechain', 'release'): _one(DUCK.start + 2, 0.0, unit='s'),
 }
-_PHASE = {**{path: lay for path, lay in _PAYLOAD.items() if path != ('sequence_id',)},
+_PHASE = {**{path: lay for path, lay in PAYLOAD.items() if path != ('sequence_id',)},
           ('duration',): _head(_LASTS, 's'), ('cpg_override', 'halt_oscillators'): _halt, ('wait',): _waits,
           ('latch',): _latch, ('shape',): _shape}
 
@@ -236,11 +236,11 @@ def _merge(r, src, rules):
     """Lay non-empty fields of prototype row `src` onto row `r`."""
     if src[_LASTS] and ('duration',) not in rules:
         raise SyntaxError('(duration %dms): a stream_inject has no duration' % src[_LASTS])
-    if src[_BLEND]:
-        r[_BLEND] = src[_BLEND]
+    if src[BLEND]:
+        r[BLEND] = src[BLEND]
     if src[_LASTS]:
         r[_LASTS] = src[_LASTS]
-    for k in range(_HEAD, _HEAD + P):
+    for k in range(HEAD, HEAD + P):
         if src[k] is not math.nan:
             r[k] = src[k]
 
@@ -255,7 +255,7 @@ def _use(r, clause, rules, traits):
         _merge(r, traits[name], rules)
 
 
-def _row(clauses, rules, base=None, traits=None, row_traits=()):
+def row(clauses, rules, base=None, traits=None, row_traits=()):
     """A row of a payload's or a phase's `clauses`, by `rules`."""
     r = list(base) if base else [0, 0, 0, 0] + [math.nan] * P
     for tr in row_traits:
@@ -282,7 +282,7 @@ def _row(clauses, rules, base=None, traits=None, row_traits=()):
 
 
 def _packed(r, at, flags=0):
-    return ROW.pack(r[_ID], at, r[_BLEND], r[_FLAGS] | flags, *r[_HEAD:])
+    return ROW.pack(r[_ID], at, r[BLEND], r[_FLAGS] | flags, *r[HEAD:])
 
 
 def _parents(name, spec, raw, traits):
@@ -344,13 +344,13 @@ def _behavior(body, base=(), traits=None, row_traits=()):
     wire, at, names, raw = b'', 0, [], []
     scope = {**(traits or {}), **base_map}
     for p_name, clauses, b_row in plan:
-        r = _row(clauses, _PHASE, b_row, scope, () if b_row is not None else row_traits)
+        r = row(clauses, _PHASE, b_row, scope, () if b_row is not None else row_traits)
         if r[_LASTS] <= 0:
             raise SyntaxError('(phase %s ..): a phase lasts its (duration 400ms)' % p_name)
         wire, at, names = wire + _packed(r, at), at + r[_LASTS], names + [p_name]
         raw.append((p_name, r))
         scope[p_name] = r
-    return wire + ROW.pack(0, at, max([REST_MS] + [r[_BLEND] for _p, r in raw[:1]]), REST,
+    return wire + ROW.pack(0, at, max([REST_MS] + [r[BLEND] for _p, r in raw[:1]]), REST,
                            *[math.nan] * P), tuple(names), raw
 
 
@@ -380,7 +380,7 @@ def _included(form):
     return tuple(name if name.endswith('.lisp') else name + '.lisp' for name in form[1:])
 
 
-def _forms(text, here, seen=(), done=None, texts=None):
+def forms(text, here, seen=(), done=None, texts=None):
     """Top-level forms of `text`, expanding `(include FILE ..)` and `(extends FILE ..)` once, each
     file's text `texts`' where given (`source`)."""
     if done is None:
@@ -396,15 +396,15 @@ def _forms(text, here, seen=(), done=None, texts=None):
             if texts is None and not os.path.isfile(path):
                 raise SyntaxError('(%s %s): no file %s' % (form[0], rel, rel))
             done.add(path)
-            yield from _forms(source(path, texts), os.path.dirname(path), seen + (path,), done, texts)
+            yield from forms(source(path, texts), os.path.dirname(path), seen + (path,), done, texts)
         if not names:
             yield form
 
 
 def sources(path=None):
-    """{key: text} of the robot's gym's file (`_FILE`) or `path`, and every file it includes, as on disk: its
+    """{key: text} of the robot's gym's file (`FILE`) or `path`, and every file it includes, as on disk: its
     texts as its gym's compile reads them."""
-    out, todo = {}, [key(path or _FILE)]
+    out, todo = {}, [key(path or FILE)]
     while todo:
         at = todo.pop()
         with open(at, encoding='utf-8', newline='') as f:
@@ -440,13 +440,13 @@ def rows(wire):
 
 
 def compiled(text=None, here=None, texts=None):
-    """(tables, phases) of `text` (or `_FILE` if None), its includes `texts`' where given
+    """(tables, phases) of `text` (or `FILE` if None), its includes `texts`' where given
     (`source`): tables[''] its (stream_inject ..) payloads' rows in the order said, tables[NAME] each
     (defbehavior NAME ..)'s or (derive NAME BASE ..)'s, as bytes; phases[NAME] its phases' names."""
-    here = here or os.path.dirname(_FILE)
-    seen, text = ((key(_FILE),), source(_FILE, texts)) if text is None else ((), text)
+    here = here or os.path.dirname(FILE)
+    seen, text = ((key(FILE),), source(FILE, texts)) if text is None else ((), text)
     tables, phases, raw, traits, streams = {'': b''}, {}, {}, {}, []
-    for form in _forms(text, here, seen, texts=texts):
+    for form in forms(text, here, seen, texts=texts):
         head = form[0] if isinstance(form, list) and form else None
         if head == 'defrobot':
             robot_form(form)
@@ -454,18 +454,18 @@ def compiled(text=None, here=None, texts=None):
         if head == 'defsituation':
             continue
         if head == 'stream_inject':
-            r = _row(form[1:], _PAYLOAD, traits=traits)
+            r = row(form[1:], PAYLOAD, traits=traits)
             hit = next((i for i, prev in enumerate(streams) if r[_ID] and prev[_ID] == r[_ID]), None)
             if hit is None:
                 streams.append(r)
             else:
-                _merge(streams[hit], r, _PAYLOAD)
+                _merge(streams[hit], r, PAYLOAD)
             continue
         if head == 'deftrait' and len(form) >= 3 and isinstance(form[1], str):
             ext = isinstance(form[2], list) and form[2] and form[2][0] in ('extends', 'use')
             if form[1] in traits and not (ext and form[1] in form[2][1:]):
                 raise SyntaxError('(deftrait %s ..): said twice' % form[1])
-            traits[form[1]] = _row(form[2:], _PHASE, traits=traits)
+            traits[form[1]] = row(form[2:], _PHASE, traits=traits)
             continue
         if head == 'derive' and len(form) >= 3 and isinstance(form[1], str) and isinstance(form[2], str):
             if form[1] in tables and form[1] != form[2]:

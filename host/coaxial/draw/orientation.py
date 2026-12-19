@@ -46,7 +46,7 @@ def rotate(q, v):
             z + w * tz + (i * ty - j * tx))
 
 
-def _qmul(a, b):
+def qmul(a, b):
     """Hamilton product, (i, j, k, w) convention."""
     ai, aj, ak, aw = a
     bi, bj, bk, bw = b
@@ -67,9 +67,9 @@ MOUNTS = (
     ('Rz0', (0.0, 0.0, 0.0, 1.0)),
     ('Rz270', (0.0, 0.0, -_H, _H)),
     ('Rx180', (1.0, 0.0, 0.0, 0.0)),
-    ('Rx180+Rz90', _qmul((1.0, 0.0, 0.0, 0.0), (0.0, 0.0, _H, _H))),
-    ('Rx180+Rz180', _qmul((1.0, 0.0, 0.0, 0.0), (0.0, 0.0, 1.0, 0.0))),
-    ('Rx180+Rz270', _qmul((1.0, 0.0, 0.0, 0.0), (0.0, 0.0, -_H, _H))),
+    ('Rx180+Rz90', qmul((1.0, 0.0, 0.0, 0.0), (0.0, 0.0, _H, _H))),
+    ('Rx180+Rz180', qmul((1.0, 0.0, 0.0, 0.0), (0.0, 0.0, 1.0, 0.0))),
+    ('Rx180+Rz270', qmul((1.0, 0.0, 0.0, 0.0), (0.0, 0.0, -_H, _H))),
 )
 
 #: The default, first in the table.
@@ -96,7 +96,7 @@ def mounted(q, mount=None):
     i, j, k = (-i if MIRROR[0] else i,
                -j if MIRROR[1] else j,
                -k if MIRROR[2] else k)
-    return _qmul((i, j, k, w), _conj(MOUNT if mount is None else mount))
+    return qmul((i, j, k, w), _conj(MOUNT if mount is None else mount))
 
 
 def _conj(q):
@@ -107,8 +107,8 @@ def attitude(q, tare=None):
     """What the display draws: the board's rotation since the tare."""
     if tare is None:
         return mounted(q)
-    body = _qmul(_conj(tare), q)
-    return _qmul(_qmul(MOUNT, body), _conj(MOUNT))
+    body = qmul(_conj(tare), q)
+    return qmul(qmul(MOUNT, body), _conj(MOUNT))
 
 
 def matrix(q):

@@ -214,7 +214,7 @@ def test_mujoco_pose_reload_disk_checkpoint_and_parallel_iterate(report):
             from machine import libm
             q_rot = g['world'].data.qpos.copy()
             qy = np.array([libm.cos(math.radians(15.0)), 0.0, libm.sin(math.radians(15.0)), 0.0])
-            q_rot[3:7] = hotswap._quat_mul(qy, q_rot[3:7])
+            q_rot[3:7] = hotswap.quat_mul(qy, q_rot[3:7])
             qw2, qx2, qy2, qz2 = (float(v) for v in q_rot[3:7])
             want_hd = libm.arctan2(2.0 * (qw2 * qy2 + qx2 * qz2), 1.0 - 2.0 * (qx2 * qx2 + qy2 * qy2))
             hotswap.place_robot(s, qpos=q_rot, qvel=np.array([0.8, 0.0, -0.3]))

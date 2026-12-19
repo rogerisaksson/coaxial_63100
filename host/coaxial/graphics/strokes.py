@@ -1,35 +1,35 @@
 """The outline and the silhouette edge laid at once on arrays.
 
-Dot for dot what `lines._outline` and `lines._edge` lay one dot at a time (test_paint holds
+Dot for dot what `lines.outline` and `lines.edge` lay one dot at a time (test_paint holds
 them to it).
 """
 import functools
 
-from coaxial.graphics.creases import _outline_source
-from coaxial.graphics.lines import (_EDGE, EDGE_HOLE_CELLS, OUTLINE_CELLS, OUTLINE_GRACE,
+from coaxial.graphics.creases import outline_source
+from coaxial.graphics.lines import (EDGE, EDGE_HOLE_CELLS, OUTLINE_CELLS, OUTLINE_GRACE,
                                     OUTLINE_MIN_EDGE, OUTLINE_SLOPE, STEREO_FACING)
 from coaxial.graphics.paint import edge_tone
 from coaxial.graphics.raster import BRAILLE, BRAILLE_BITS
 from coaxial.graphics.shading import OUTLINE_BASE
-from coaxial.graphics.solids import _slab_planes
-from coaxial.graphics.stereotype import _drum_segments, _stereotypes
+from coaxial.graphics.solids import slab_planes
+from coaxial.graphics.stereotype import drum_segments, stereotypes
 
 
 @functools.cache
-def _tables():
+def tables():
     """BRAILLE_BITS by (column, row) and the edge's eight direction tables, as arrays."""
     from coaxial.model.blocks import numpy as np
-    return np.array(BRAILLE_BITS, np.int64), np.array(_EDGE, np.int64)
+    return np.array(BRAILLE_BITS, np.int64), np.array(EDGE, np.int64)
 
 
 def _segments(m, camx, camy, min_extent):
-    """[(x0, y0, z0, x1, y1, z1)] of every primitive `lines._outline` draws at `m`."""
+    """[(x0, y0, z0, x1, y1, z1)] of every primitive `lines.outline` draws at `m`."""
     out = []
-    for kind, extent, data in _stereotypes():
+    for kind, extent, data in stereotypes():
         if extent < min_extent:
             continue
         if kind == 'drum':
-            out += _drum_segments(data, camx, camy)
+            out += drum_segments(data, camx, camy)
         elif kind in ('block', 'ring', 'stroke'):
             out += data
         else:
@@ -40,7 +40,7 @@ def _segments(m, camx, camy, min_extent):
 
 
 def _project(m, cam, x, y, z):
-    """`lines._outline`'s project on arrays: screen x, y and the perspective weight."""
+    """`lines.outline`'s project on arrays: screen x, y and the perspective weight."""
     m0, m1, m2, m3, m4, m5, m6, m7, m8 = m
     scale, cx, cy, distance = cam['scale'], cam['cx'], cam['cy'], cam['distance']
     w = 1.0 / (distance - (m6 * x + m7 * y + m8 * z))
@@ -49,7 +49,7 @@ def _project(m, cam, x, y, z):
 
 
 def _traced(x0, y0, w0, x1, y1, w1, slope):
-    """`lines._trace` over every segment at once: (fx, fy, w, slope) at each crossing of the
+    """`lines.trace` over every segment at once: (fx, fy, w, slope) at each crossing of the
     braille matrix's sub-columns (flatter than its aspect) or sub-rows (steeper)."""
     from coaxial.model.blocks import numpy as np
     dx, dy, dw = x1 - x0, y1 - y0, w1 - w0
@@ -101,12 +101,12 @@ def _ink(glyph, tone, at, mask, colour, heat):
 
 
 def outline(glyph, tone, buf, cam, m, colour, heat):
-    """`lines._outline`: every part wide enough to read in dotted lines, hidden behind the
+    """`lines.outline`: every part wide enough to read in dotted lines, hidden behind the
     solid within the grace, a lone cell no line."""
     from coaxial.model.blocks import numpy as np
     width, height = cam['width'], cam['height']
     distance = cam['distance']
-    top, bottom = _slab_planes(_outline_source()[0])
+    top, bottom = slab_planes(outline_source()[0])
     camz = distance * m[8]
     under = bottom is not None and camz < bottom
     over = bottom is not None and camz > top
@@ -133,7 +133,7 @@ def outline(glyph, tone, buf, cam, m, colour, heat):
     here = 1.0 / np.where(tested, near, 1.0)
     far = 1.0 / np.where(tested, we, 1.0) - here
     shown = ~(tested & (far > OUTLINE_GRACE + _span(buf, width)[at] * slope))
-    bits, _edge_tables = _tables()
+    bits, _edge_tables = tables()
     col = (fx - px >= 0.5).astype(np.int64)
     row = np.minimum(3, ((fy - py) * 4.0).astype(np.int64))
     masks = np.zeros(width * height, np.int64)
@@ -196,7 +196,7 @@ def _regions(reached, width, height):
 
 
 def edge(glyph, tone, reached, cam, colour, heat):
-    """`lines._edge`: the covered dots that border the exterior or a hole, off the fold's
+    """`lines.edge`: the covered dots that border the exterior or a hole, off the fold's
     reached bits, in the edge tone."""
     from coaxial.model.blocks import numpy as np
     width, height = cam['width'], cam['height']
@@ -212,7 +212,7 @@ def edge(glyph, tone, reached, cam, colour, heat):
     r, c = np.divmod(at, width)
     bits = reached[at]
     n = width * height
-    _bits, (left, right, up, down, from_left, from_right, from_up, from_down) = _tables()
+    _bits, (left, right, up, down, from_left, from_right, from_up, from_down) = tables()
     beside = []
     for ok, j in ((c > 0, at - 1), (c < width - 1, at + 1), (r > 0, at - width),
                   (r < height - 1, at + width)):

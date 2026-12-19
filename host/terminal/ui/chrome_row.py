@@ -1,4 +1,4 @@
-"""Cell-indexed rendered terminal row buffer (`_Row`) and wide-glyph helpers for `chrome`."""
+"""Cell-indexed rendered terminal row buffer (`Row`) and wide-glyph helpers for `chrome`."""
 import functools
 
 from rich import box
@@ -20,7 +20,7 @@ WIDE = '\0'
 _ZERO_BG: dict = {}
 
 
-def _zero_bg(n: int) -> bytes:
+def zero_bg(n: int) -> bytes:
     got = _ZERO_BG.get(n)
     if got is None:
         if len(_ZERO_BG) >= 64:
@@ -37,7 +37,7 @@ def _bg_of(segs, n: int):
             has_bg = True
             break
     if not has_bg:
-        return _zero_bg(n)
+        return zero_bg(n)
     bg, at = bytearray(n), 0
     for seg in segs:
         end = at + len(seg.text)
@@ -59,7 +59,7 @@ def _seg_cells(text):
     return sum(w for _g, w in items), tuple(items)
 
 
-class _Row:
+class Row:
 
     """A rendered line as rich gave it - its segments, control codes left out -, its cells' chars
     (`text`, a wide one's second WIDE) and backgrounds (`bg`) for the blank tests, and the cells
@@ -69,7 +69,7 @@ class _Row:
 
     @classmethod
     def from_plain(cls, segs, text, bg):
-        """Construct a known single-cell `_Row` directly without control/wide scans."""
+        """Construct a known single-cell `Row` directly without control/wide scans."""
         row = cls.__new__(cls)
         row.segs, row.text, row.bg, row.put, row.single = list(segs), text, bg, {}, True
         return row
@@ -318,7 +318,7 @@ def sweep_append(row, chunks, beam_dist: float, hi_style: str, wake_style: str):
 
 
 def hud_panel_rows(console, options, hud_r, width: int, height: int):
-    """Fast cell-exact `_Row` builder for a `Group` of `stage.hud` `Panel`s, or `None` to fall back."""
+    """Fast cell-exact `Row` builder for a `Group` of `stage.hud` `Panel`s, or `None` to fall back."""
     if not isinstance(hud_r, Group) or width < 8 or height < 1 or not hud_r.renderables:
         return None
     has_wide = HAS_WIDE
@@ -353,7 +353,7 @@ def hud_panel_rows(console, options, hud_r, width: int, height: int):
         return got
 
     rows, sp1 = [], Segment(' ', None)
-    zero_w = _zero_bg(width)
+    zero_w = zero_bg(width)
     for p in panels:
         if len(rows) >= height:
             break
@@ -366,7 +366,7 @@ def hud_panel_rows(console, options, hud_r, width: int, height: int):
                     + ([Segment(bx.top * rem, b_sty)] if rem else [])
                     + [Segment(bx.top + bx.top_right, b_sty)])
         top_txt = bx.top_left + bx.top + title_txt + (bx.top * rem) + bx.top + bx.top_right
-        rows.append(_Row.from_plain(top_segs, top_txt, _bg_of(top_segs, width)))
+        rows.append(Row.from_plain(top_segs, top_txt, _bg_of(top_segs, width)))
         body = p.renderable
         plain = body.plain
         spans = [(s.start, s.end, resolve(s.style)) for s in body._spans if s.start < s.end]
@@ -379,17 +379,17 @@ def hud_panel_rows(console, options, hud_r, width: int, height: int):
             hi = total_n if nl < 0 else nl
             c_segs, c_vis = _line_segs(plain, pos, hi, spans, inner_w)
             r_segs = [l_seg, sp1, *c_segs, sp1, r_seg]
-            rows.append(_Row.from_plain(r_segs, l_pre + c_vis + r_suf, _bg_of(r_segs, width)))
+            rows.append(Row.from_plain(r_segs, l_pre + c_vis + r_suf, _bg_of(r_segs, width)))
             if nl < 0:
                 break
             pos = nl + 1
         if len(rows) < height:
             bot_txt = bx.bottom_left + (bx.bottom * (width - 2)) + bx.bottom_right
             bot_segs = [Segment(bot_txt, b_sty)]
-            rows.append(_Row.from_plain(bot_segs, bot_txt, _bg_of(bot_segs, width)))
+            rows.append(Row.from_plain(bot_segs, bot_txt, _bg_of(bot_segs, width)))
     if len(rows) < height:
         blank_txt = ' ' * width
         blank_seg = [Segment(blank_txt)]
         while len(rows) < height:
-            rows.append(_Row.from_plain(blank_seg, blank_txt, zero_w))
+            rows.append(Row.from_plain(blank_seg, blank_txt, zero_w))
     return rows

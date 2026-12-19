@@ -95,9 +95,9 @@ def sight(eye, aim):
 
 
 @functools.lru_cache(maxsize=64)
-def _scene_cached(gate, has_line, ways, field):
+def scene_cached(gate, has_line, ways, field):
     from coaxial.model.blocks import numpy as np
-    (floor, pitch), (ends, inks) = scenery.grid(), scenery._edges_cached(gate, has_line, ways, field)
+    (floor, pitch), (ends, inks) = scenery.grid(), scenery.edges_cached(gate, has_line, ways, field)
     palette = np.asarray(list(scenery.INKS.values()) + [FLOOR_INK], float)
     all_inks = np.concatenate([np.full(len(pitch), len(palette) - 1), inks])
     return np.vstack([floor, ends]), pitch, all_inks, palette
@@ -337,8 +337,8 @@ def picture(eye, aim, gate=None, line_: object = False, field=grounds, vel=None,
     roll = aim[2] if len(aim) > 2 else 0.0
     ground = _air_ground_q(int(round(float(aim[1]) * 200.0)), int(round(float(roll) * 200.0)))
     ways = line_ if isinstance(line_, tuple) else getattr(line_, 'ways', None)
-    if (ways is None or isinstance(ways, tuple)) and scenery._hashable((ways, field)):
-        all_ends, pitch, inks, palette = _scene_cached(gate, bool(line_), ways, field)
+    if (ways is None or isinstance(ways, tuple)) and scenery.hashable((ways, field)):
+        all_ends, pitch, inks, palette = scene_cached(gate, bool(line_), ways, field)
     else:
         (floor, pitch), (ends, raw_inks) = scenery.grid(), scenery.edges(gate, line_, field)
         palette = np.asarray(list(scenery.INKS.values()) + [FLOOR_INK], float)

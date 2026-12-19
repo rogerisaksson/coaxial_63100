@@ -60,7 +60,7 @@ def apart(points, things):
     """(N, M) m from each floor point (N, 2) x, z to each of `things`' footprints, 0 within one: each point's offset
     turned into a footprint's axes numpy's einsum's sum written out - its two products added into a zero, the same
     bits (`apart_twin` the einsum) -, its loop 11 ms of a plan's 33."""
-    (_lo, _hi, c, axes, half), _meetings = footprint._laid_things(things)
+    (_lo, _hi, c, axes, half), _meetings = footprint.laid_things(things)
     from tools.cores import way
     got = way.apart(points, c, axes, half)
     if got is not None:
@@ -151,7 +151,7 @@ def _prepared(things, floor):
     meets, toward = footprint.met(b_things, floor, footprint.reach('walk'))
     _d_meets, docked = footprint.met(b_things, floor, footprint.reach('dock'))
     m_things = [p for p, m in zip(b_things, meets) if m]
-    (_lo, _hi, fp_c, fp_axes, fp_half), _meetings = footprint._laid_things(m_things)
+    (_lo, _hi, fp_c, fp_axes, fp_half), _meetings = footprint.laid_things(m_things)
     reach = toward[meets][:, ACROSS].max(axis=1, initial=0.0)
     ahead = docked[meets][:, 0]
     swell = np.array([float(p[6]) if len(p) > 6 else 0.0 for p in m_things], float)

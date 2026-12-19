@@ -213,7 +213,7 @@ class Emulator:
 
     def _set(self, device, **values):
         """A world device's properties on every machine, as the monitor reads numbers."""
-        self._each_cpu('; '.join('%s %s %s' % (device, name, worlds._decimal(value))
+        self._each_cpu('; '.join('%s %s %s' % (device, name, worlds.decimal(value))
                                  for name, value in values.items()))
 
     def heat_clock(self, haste):
@@ -249,7 +249,7 @@ class Emulator:
         world's own back (an inertia of 0, world_emu.c)."""
         given = {name: value for name, value in (('Inertia', j), ('Damping', b),
                                                  ('LoadTorque', load)) if value is not None}
-        self._on_unit(unit, '; '.join('%s %s %s' % (worlds.PLANT, name, worlds._decimal(value))
+        self._on_unit(unit, '; '.join('%s %s %s' % (worlds.PLANT, name, worlds.decimal(value))
                                       for name, value in (given or {'Inertia': 0.0}).items()))
 
     def model_reset(self, unit=1):

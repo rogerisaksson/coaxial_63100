@@ -91,11 +91,11 @@ def build(path, progress=None, where=None):
     say = progress or (lambda label: None)
     lods = {}
     for divisions in levels():
-        lods[divisions] = solids._decimated(path, divisions)
+        lods[divisions] = solids.decimated(path, divisions)
         say('decimate grid %d: %d triangles' % (divisions, len(lods[divisions][1]) // 3))
-    exact, loops = creases._outline_source()
+    exact, loops = creases.outline_source()
     say('outline edges: %d loops' % len(loops))
-    prims = stereotype._stereotypes()
+    prims = stereotype.stereotypes()
     say('stereotypes: %d primitives' % len(prims))
     bundle = {'stamp': stamp(path), 'lods': lods, 'exact': (exact, loops),
               'prims': prims, 'built': time.time()}

@@ -166,7 +166,7 @@ def check_aerobat_speed_bank(report):
         return math.degrees(math.atan2(float(turn[1][0]), -float(turn[1][2])))
 
     step_over, laid_over, gust_bank = [], [], []
-    raw_t, st_t = airfield._laid((0.0, 0.0), (50.0, (180.0, 15.0), 80.0))
+    raw_t, st_t = airfield.laid((0.0, 0.0), (50.0, (180.0, 15.0), 80.0))
     trk_t = tuple(p + (4.0, 0.0) for p in raw_t)
     for sp in (12.0, 16.0, 19.0):
         sky, core, law = spawn(sp, False)
@@ -182,7 +182,7 @@ def check_aerobat_speed_bank(report):
         k_c, tb, eb = 0, [], []
         for _ in range(int(12.5 / dt)):
             st = sky.state()
-            k_c, s_c, rate = airfield._followed(trk_t, k_c, aerokin.seen(law, st, dt, aerobat.PULL_MAX, aerobat.PULL_MAX), False)
+            k_c, s_c, rate = airfield.followed(trk_t, k_c, aerokin.seen(law, st, dt, aerobat.PULL_MAX, aerobat.PULL_MAX), False)
             ans = core.step(law, dict(base, speed=sp, turn=math.degrees(rate)), st, dt, aerobat.PULL_MAX)
             sky.step(ans.speeds + ans.controls, dt)
             if st_t[1] + 5 <= s_c <= st_t[2] - 5:
@@ -190,7 +190,7 @@ def check_aerobat_speed_bank(report):
             elif st_t[2] + 1 < s_c < len(trk_t) - 5:
                 eb.append(bank(st['turn']))
         laid_over.append(max(-(1.0 if sum(tb) >= 0.0 else -1.0) * b for b in eb))
-    trk_s = tuple(p + (4.0, 0.0) for p in airfield._laid((0.0, 0.0), (450.0,))[0])
+    trk_s = tuple(p + (4.0, 0.0) for p in airfield.laid((0.0, 0.0), (450.0,))[0])
     for sp in (16.0, 19.0):
         for sd in (1, 3, 7):
             sky, core, law = spawn(sp, True)
@@ -199,7 +199,7 @@ def check_aerobat_speed_bank(report):
             for i in range(int(16.0 / dt)):
                 weather.blown(air, dt)
                 st = sky.state()
-                k_c, _, rate = airfield._followed(trk_s, k_c, aerokin.seen(law, st, dt, aerobat.PULL_MAX, aerobat.PULL_MAX), False)
+                k_c, _, rate = airfield.followed(trk_s, k_c, aerokin.seen(law, st, dt, aerobat.PULL_MAX, aerobat.PULL_MAX), False)
                 ans = core.step(law, dict(base, speed=sp, turn=math.degrees(rate)), st, dt, aerobat.PULL_MAX)
                 sky.step(ans.speeds + ans.controls, dt, air)
                 if i * dt >= 8.0:

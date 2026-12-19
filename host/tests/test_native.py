@@ -350,7 +350,7 @@ def test_the_body_keeps_the_wall(report):
         report.check('the humanoid\'s twenty boards answer on five buses', len(nodes) == 20,
                      '%d nodes' % len(nodes))
         steps = [turn_motor(n.rig, n.rig.origin) for n in nodes]
-        limbs = native.limb_for(BODY) and native._LIMBS[BODY]
+        limbs = native.limb_for(BODY) and native.LIMBS[BODY]
         try:
             u0 = [n.rig.board.gate_drivers.state()['updates'] for n in nodes]
             v0, w0 = {k: limb.seconds() for k, limb in limbs.items()}, time.monotonic()

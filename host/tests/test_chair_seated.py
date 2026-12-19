@@ -105,7 +105,7 @@ def judge_seated(metrics):
     return {'ok': not reasons, 'reasons': reasons}
 
 
-def _hand_thigh_stats(m, d, figure):
+def hand_thigh_stats(m, d, figure):
     """Per-side contact presence, capsule surface gap, dy above femur, and longitudinal femur fraction."""
     import numpy as np
     out = {}
@@ -180,7 +180,7 @@ def passengers(m):
                                                       for side in ('left_', 'right_') for part in ('shank', 'foot', 'toes'))
 
 
-def _run_trial(scene, room_on, at, geom_name, wobble=0.0):
+def run_trial(scene, room_on, at, geom_name, wobble=0.0):
     """Execute a complete sit -> 5.0 s closed-loop WBC hold -> rise trial and gather world metrics."""
     import numpy as np
     from machine.body import figure
@@ -250,7 +250,7 @@ def _run_trial(scene, room_on, at, geom_name, wobble=0.0):
                     soles_max = max(soles_max, soles_n)
                     seat_up_min = min(seat_up_min, seat_up / wt)
                     hands_ch_max = max(hands_ch_max, hands_ch)
-                    ht = _hand_thigh_stats(m, d, figure)
+                    ht = hand_thigh_stats(m, d, figure)
                     for side in ('left', 'right'):
                         side_hist[side].append(ht[side])
                     t_up = d.xmat[torso_id].reshape(3, 3)[:, 1]
@@ -352,7 +352,7 @@ def test_chair_deep_sit_hands_on_thighs_feet_passengers(report):
     """Fixed `chair_behind` across three wobbles sits deep, holds 5 s closed-loop with hands on thighs and its feet
     passengers, and rises."""
     for wobble in (0.0, 2e-4, -2e-4):
-        got = _run_trial('chair_behind', False, None, 'chair_seat', wobble=wobble)
+        got = run_trial('chair_behind', False, None, 'chair_seat', wobble=wobble)
         res = judge_seated(got)
         report.check('chair_behind wobble=%+.4f passes strict seated judge' % wobble,
                      res['ok'], '; '.join(res['reasons']) or 'ok')
@@ -362,7 +362,7 @@ def test_loose_lodge_chair_deep_sit_no_tipping(report):
     """Free 5 kg wooden chair in the lodge is sat on deeply, held 5 s with zero tipping and its feet passengers, and risen
     from."""
     from machine.world import room
-    got = _run_trial('lodge', True, room.CHAIR_AT, 'seat', wobble=0.0)
+    got = run_trial('lodge', True, room.CHAIR_AT, 'seat', wobble=0.0)
     res = judge_seated(got)
     report.check('free 5 kg lodge_chair passes strict seated judge without tipping',
                  res['ok'], '; '.join(res['reasons']) or 'ok')

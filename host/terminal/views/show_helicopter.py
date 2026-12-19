@@ -44,7 +44,7 @@ def thrusts(frame, rotors):
     along = sum(float(v) * float(turn[k][1]) for k, v in enumerate(vel))
     coll, _cyc_p, _cyc_r, tail_p = frame.get('controls', (0.0, 0.0, 0.0, 0.0))
     w_main, w_tail = (rotors[d]['w'] for d in helicopter.ROTOR_TURNS)      # each rotor's drive's speed
-    main_n = helicopter._rotor_thrust(coll, along, math.hypot(float(vel[0]), float(vel[2])), w_main)
+    main_n = helicopter.rotor_thrust(coll, along, math.hypot(float(vel[0]), float(vel[2])), w_main)
     tail_n = helicopter.K_TAIL * w_tail * w_tail * tail_p
     return main_n, tail_n
 

@@ -6,7 +6,7 @@ from coaxial.devices import scaling
 from coaxial.draw import desk
 from terminal.ui.screen import gauge
 from terminal.ui.stage import hud
-from terminal.views.desk.load import _line_share, wire_rate
+from terminal.views.desk.load import line_share, wire_rate
 
 
 #: The codes a scale is measured between. Not 0 and 65535: the thermistor
@@ -124,7 +124,7 @@ def buffer_box(state, host, link=None):
                      capacity)
     if link is not None and link.get('rate'):
         lines.append('  link %6.1f reads/s%s'
-                     % (link['rate'], _line_share(link)))
+                     % (link['rate'], line_share(link)))
 
     # The rate in the title, as LOW PASS carries its channel count, in a unit
     # that has digits to show.

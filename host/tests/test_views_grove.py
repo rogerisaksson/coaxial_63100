@@ -101,7 +101,7 @@ def test_a_folder_opened_grows_its_subtree(report):
     off, moved = misses(tree, folder), max(math.dist(laid['at'][n], p) for n, p in home.items() if n not in at)
     report.check("a folder opened grows its whole subtree out of it by the tree's rule: forks at every level, each "
                  "bough at its step, the leader straight on, Murray's angles, the golden turns; the tree unmoved",
-                 show_atlas._apping(state) and show_atlas.titled(state, None, 100) == 'APPS' and state['focus'] == folder
+                 show_atlas.apping(state) and show_atlas.titled(state, None, 100) == 'APPS' and state['focus'] == folder
                  and real == set(subtree.under(tree, folder)) - {folder} and forks and max(depth.values()) >= 2
                  and len(nested[folder]) < len(kids[folder]) and all(v < 1e-9 for v in off.values()) and moved < 1e-12,
                  '%s: %d nodes, %d forks, %d deep, %d kids on its shoot of %d children; %s; the tree moved %.0e'
@@ -143,7 +143,7 @@ def test_a_node_opened_in_it_lights_its_way(report):
         climbed.append((state['focus'], state['app']))
     report.check('BKSP down the way back to the folder, out of the subtree to the page, then the branch above',
                  climbed == [(folder, robot), (-1, robot), (-1, apps.clades(tree)['up'][robot])]
-                 and show_atlas._apping(state), str(climbed))
+                 and show_atlas.apping(state), str(climbed))
 
 
 def test_a_subtree_stands_in_the_room_the_panel_leaves(report):
@@ -216,7 +216,7 @@ def test_every_level_of_every_subtree(report):
             while state['focus'] >= 0:
                 bindings.act_on(show_atlas.PAD, ['\x08'], state)
                 climbed.append(state['focus'])
-            ok = {'apps': show_atlas._apping(state) and state['focus'] == -1, 'focus': laid['focus'] == node,
+            ok = {'apps': show_atlas.apping(state) and state['focus'] == -1, 'focus': laid['focus'] == node,
                   'lit': laid['flat']['lit'] == {*way, *mine}, 'rings': laid['rings'] == {node: ring},
                   'keys': inside and all(n in set().union(*laid['groups']) for n in keyed)
                   and (not ring or any(n in ring for n in keyed)),
@@ -288,7 +288,7 @@ def test_the_panel_never_covers_what_is_lit(report):
             show_atlas.opening(state, node)
 
         def keep():
-            return show_atlas._apping(state) and ((state['app'], state['focus']), *show_atlas.frame(state, state['focus']))
+            return show_atlas.apping(state) and ((state['app'], state['focus']), *show_atlas.frame(state, state['focus']))
         aim.eased(state, 0.0, keep)   # the page's first frame: its frame taken as the view faces
         yaw = state['cam']['yaw']
         for pitch in (-30.0, 18.0, 60.0):

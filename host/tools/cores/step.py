@@ -19,7 +19,7 @@ from tools.cores.motion import Blas, numpy_blas
 
 
 @functools.lru_cache(maxsize=None)
-def _step_typed():
+def step_typed():
     """wbc_step_t's mirror laid by the C's own sizes, its bytes the C's, and the step typed on it."""
     from machine.stack.wrench import GROUPS
     lib = wbc.library()
@@ -75,7 +75,7 @@ def _laid(b, sensed):
     move as its wear finds a load. `s` the robot's compiled sensing's last (`sensed`, `bodied.on_body`),
     the step pointed at its block in one write (POINTED)."""
     from machine.stack import rounds, wbc as law, within, wrench
-    Step, _steps, (most_n, most_d, most_c) = _step_typed()
+    Step, _steps, (most_n, most_d, most_c) = step_typed()
     passive, active = np.flatnonzero(b.passive), np.flatnonzero(b.active_dof)
     if b.n > most_n or len(b.act) > most_d or rounds.NU > most_d:
         raise ValueError('wbc_step.c lays %d dofs and %d drives at most' % (most_n, most_d))
@@ -130,12 +130,12 @@ def wrench_laid(b, sensed=None):
     """`machine.stack.wrench.step` in C (wbc_step.c) on the robot's law's body `b`: a solve (b, s, ask) -> its dict,
     `b.load` set (`_laid`)."""
     k, views = _laid(b, sensed)
-    k.quick = _quick(k, _step_typed()[1][0])
-    return functools.partial(_stepped, k, _step_typed()[1][0], views)
+    k.quick = _quick(k, step_typed()[1][0])
+    return functools.partial(stepped, k, step_typed()[1][0], views)
 
 
 def _quick(k, step):
-    """(quick's step, `k`'s stepper, MISS): `_stepped` in one C call (quick_step.c) where the extension is built and
+    """(quick's step, `k`'s stepper, MISS): `stepped` in one C call (quick_step.c) where the extension is built and
     the robot's sensing pointed at - its struct's FIELDS, `step`'s C, the robot's law's friction -; else None."""
     from machine.stack import wbc as law
     from tools.cores import quick
@@ -173,8 +173,8 @@ def chain_laid(b, sensed=None, twin=False):
     k.chain_slide_m_s, k.chain_w_pin, k.chain_tilt = said.slide, said.pin, said.tilt
     k.chain_nheld[0] = k.chain_nheld[1] = 0
     k.chain_nlet = 0
-    k.quick = _quick(k, _step_typed()[1][1])
-    return functools.partial(_stepped, k, _step_typed()[1][1], views)
+    k.quick = _quick(k, step_typed()[1][1])
+    return functools.partial(stepped, k, step_typed()[1][1], views)
 
 
 #: The step's pointers at what the robot's sensing returns, in the struct's order: (field, index, path).
@@ -188,7 +188,7 @@ POINTED = ([(name, 0, (name,)) for name in ('M', 'h', 'v', 'q', 'com', 'k')]
 
 #: What of the robot's sensing the pointed write takes as its compiled sensing's: the same objects, M apart.
 SENSED = ('h', 'v', 'q', 'com', 'k', 'feet', 'turns', 'hands')
-#: The struct's fields `_stepped` writes and reads in C, their offsets laid in this order (quick_step.c's enum).
+#: The struct's fields `stepped` writes and reads in C, their offsets laid in this order (quick_step.c's enum).
 FIELDS = ('n nd nc M cJ cp cdJv cf cpatch cbody cgive stance let_go com_acc nturns turn kdot_given kdot settle edge mus '
           'rests slide fz_cap slid_cap hand_cap let_cap let_hold open_kp open_kd freed strides borne hold sat chain_vx '
           'chain_free swing swing_at swing_speed swing_acc swing_quat fold fold_knee fold_rate fold_acc knee_rate wep '
@@ -209,7 +209,7 @@ def _spread(a, n):
     return a if a.shape == (n,) else np.broadcast_to(a, (n,))
 
 
-def _stepped(k, step, v, b, s, ask):
+def stepped(k, step, v, b, s, ask):
     """wrench.step(b, s, ask) on the laid `k`: what `s` senses pointed at - the robot's compiled sensing's
     last in one write, its M as `s` has it -, what `ask` asks copied through `v`, its fields' views; in one C call
     where `k.quick` is laid and all of it is as laid (quick_step.c: in Python 27 us a law pass about its C)."""

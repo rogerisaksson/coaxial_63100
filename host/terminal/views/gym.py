@@ -368,9 +368,9 @@ def toggle_tour(state):
     state['chat_rows'] = rows[-24:]
 
 
-warm, _warmed, release = _chat.warm, _chat._warmed, _chat.release
-open_prompt, submit_prompt, _asked = _chat.open_prompt, _chat.submit_prompt, _chat._asked
-drain_plan, _dispatch, refused_told = _chat.drain_plan, _chat._dispatch, _chat.refused_told
+warm, _warmed, release = _chat.warm, _chat.warmed, _chat.release
+open_prompt, submit_prompt, _asked = _chat.open_prompt, _chat.submit_prompt, _chat.asked
+drain_plan, _dispatch, refused_told = _chat.drain_plan, _chat.dispatch, _chat.refused_told
 
 
 def status(now):

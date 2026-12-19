@@ -67,7 +67,7 @@ def clicked(state, col, row):
         sa.opening(state, near)
 
 
-def _keyed(state, key, _now):
+def keyed(state, key, _now):
     """F1 to F12, 1 to 9 and 0: the node whose name carries the key opened."""
     from terminal.views import show_atlas as sa
     k = (sa.FKEYS.index(key) if key in sa.FKEYS else sa.DIGITS.index(key))
@@ -76,23 +76,23 @@ def _keyed(state, key, _now):
         sa.opening(state, nodes[k])
 
 
-def _paged(state, key, _now):
+def paged(state, key, _now):
     """PGUP PGDN: the keys on the twelve before or after."""
     state['page'] = max(0, state['page'] + (1 if key == 'pagedown' else -1))
 
 
-def _upped(state, _key, _now):
+def upped(state, _key, _now):
     """BKSP: the node open closed, the one above it open - in the applications up a subtree to the tree, then
     the branch above."""
     from terminal.views import show_atlas as sa
     tree, focus = state['tree'], state['focus']
     if state['find'] is None and focus >= 0:
-        sa.focused(state, -1 if sa._apping(state) and apps.anchor(tree, focus) == focus else tree.up[focus])
-    elif sa._apping(state) and state['app'] is not None and state['find'] is None:
+        sa.focused(state, -1 if sa.apping(state) and apps.anchor(tree, focus) == focus else tree.up[focus])
+    elif sa.apping(state) and state['app'] is not None and state['find'] is None:
         sa.opening(state, apps.clades(tree)['up'][state['app']] or 0)
 
 
-def _middled(state, _key, _now):
+def middled(state, _key, _now):
     """ENTER: the child nearest the viewport opened (`panel.middle`) - in the mirror the node lit."""
     from terminal.views import show_atlas as sa
     v, fell = state['view'], state['fell']
@@ -109,7 +109,7 @@ def _turned(state, key, _now):
            {'up': -1, 'down': 1}.get(key, 0) * sa.KEY_DEG[1] / sa.DRAG_DEG[1])
 
 
-def _homed(state, _key, _now):
+def homed(state, _key, _now):
     """HOME: the view turned back - the mirror's to face it -, the node open framed."""
     from terminal.views import show_atlas as sa
     home = scene.camera(0.0, 0.0) if state['mirror'] else scene.camera()
@@ -117,12 +117,12 @@ def _homed(state, _key, _now):
     state['goal']['target'], state['goal']['distance'] = sa.frame(state, state['focus'])
 
 
-def _finding(state, _key, _now):
+def finding(state, _key, _now):
     """/: a word to find, typed."""
     state['find'], state['typing'], state['page'] = '', True, 0
 
 
-def _web(state, _key, _now):
+def web(state, _key, _now):
     """W: the same atlas as a page (tools/dev/atlas.py --html), opened in the browser."""
     path = atlas.page(state['tree'])
     webbrowser.open('file:///' + path.replace('\\', '/'))
@@ -133,19 +133,19 @@ def rows_for(fkeys, digits, zoom_key, on_flowed, on_mirrored, on_apps):
     """Build `show_atlas.ROWS` keybinding table."""
     return (
         ('ATLAS', 'F1-F12', 'the node whose name carries the key opened, 1 to 9 and 0 the same',
-         (('F1-F12', 'OPEN'),), dict.fromkeys(fkeys + digits, _keyed)),
+         (('F1-F12', 'OPEN'),), dict.fromkeys(fkeys + digits, keyed)),
         ('ATLAS', 'PGUP PGDN', 'the keys on the next twelve or the last', (('PGDN', 'MORE'),),
-         dict.fromkeys(('pageup', 'pagedown'), _paged)),
+         dict.fromkeys(('pageup', 'pagedown'), paged)),
         ('ATLAS', 'BKSP', 'the open node closed, the parent node open', (('BKSP', 'UP'),),
-         dict.fromkeys(('\x08', '\x7f'), _upped)),
+         dict.fromkeys(('\x08', '\x7f'), upped)),
         ('ATLAS', 'ENTER', 'the child nearest the viewport opened, or the node clicked',
-         (('ENTER', 'NEAREST'),), dict.fromkeys(ENTER_KEYS, _middled)),
+         (('ENTER', 'NEAREST'),), dict.fromkeys(ENTER_KEYS, middled)),
         ('ATLAS', 'ARROWS', 'the tree turned and tipped; a left drag the same, a right drag moves the tree, the '
          'wheel brings the tree near', (), dict.fromkeys(('left', 'right', 'up', 'down'), _turned)),
         ('ATLAS', '+ -', 'nearer, farther', (), {'+': lambda s, _k, _n: zoomed(s, zoom_key),
                                                '=': lambda s, _k, _n: zoomed(s, zoom_key),
                                                '-': lambda s, _k, _n: zoomed(s, 1.0 / zoom_key)}),
-        ('ATLAS', 'HOME', 'the view turned back, the node open framed', (), {'home': _homed}),
+        ('ATLAS', 'HOME', 'the view turned back, the node open framed', (), {'home': homed}),
         ('ATLAS', 'O', 'the tree orbits, or stops', (('O', 'ORBIT'),),
          bindings.cased('o', lambda s, _k, _n: s.update(orbit=not s['orbit']))),
         ('ATLAS', 'D', "a system's dataflow - the page or branch chosen, the robot's where none is -, laid out "
@@ -154,6 +154,6 @@ def rows_for(fkeys, digits, zoom_key, on_flowed, on_mirrored, on_apps):
         ('ATLAS', 'A', "the applications' tree at the trunk, a page's folders lit; at the trunk the layers and back",
          (('A', 'APPS'),), bindings.cased('a', on_apps)),
         ('ATLAS', '/', 'a word found in every name, signature, brief and text; the hits on the keys',
-         (('/', 'FIND'),), {'/': _finding}),
-        ('ATLAS', 'W', 'the same atlas as a page, in the browser', (('W', 'WEB'),), bindings.cased('w', _web)),
+         (('/', 'FIND'),), {'/': finding}),
+        ('ATLAS', 'W', 'the same atlas as a page, in the browser', (('W', 'WEB'),), bindings.cased('w', web)),
     )

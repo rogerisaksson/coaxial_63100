@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""The robot's identification on-line, under a load (`machine.identify.wear`): on its walk with its jeans on, a load
+"""The robot's identification on-line, under a load (`machine.identify.wear`). On the robot's walk with its jeans on, a load
 put in its hand read with no alarm and laid into its law, the filter in its worker and on the page;
 a knee's friction doubled, a hip's torque an amp down a fifth and a slipped encoder zero named and
 nothing else, the load still read; on the boxed stand a box's play doubled and a slipped encoder
@@ -53,7 +53,7 @@ def _walked(s, until, walked=True):
         worker.stepped(s)
 
 
-def _changed(world, change):
+def changed(world, change):
     """`change` on the world's model, the robot's state kept."""
     m, d = world.model, world.data
     qpos, qvel = d.qpos.copy(), d.qvel.copy()
@@ -87,7 +87,7 @@ def test_a_load_is_read_and_the_robots_wear_named(report):
                  s['fallen_at'] is None and not built['alarms'] and max(abs(v[0]) for v in built['load'].values()) < WITHIN * LOAD_KG,
                  'alarms %s; load %s; residual %.2f-%.2f N m' % (built['alarms'], {k: round(v[0], 2) for k, v in built['load'].items()},
                                                                  min(built['residual']), max(built['residual'])))
-    _changed(world, lambda m: m.body_mass.__setitem__(hand, m.body_mass[hand] + LOAD_KG))
+    changed(world, lambda m: m.body_mass.__setitem__(hand, m.body_mass[hand] + LOAD_KG))
     _walked(s, NOMINAL_S + LOADED_S)
     now = worker.told(s)
     loaded = now['wear']
@@ -111,7 +111,7 @@ def test_a_load_is_read_and_the_robots_wear_named(report):
     def worn(m):
         m.dof_frictionloss[knee] *= FRICTION_X
         m.actuator_gear[act, 0] *= TORQUE_X
-    _changed(world, worn)
+    changed(world, worn)
     world.boxes.zero[elbow] = ZERO_RAD
     _walked(s, NOMINAL_S + LOADED_S + WORN_S)
     told = worker.told(s)['wear']
@@ -172,7 +172,7 @@ def test_a_load_on_the_robots_back_is_read_off_its_insoles(report):
     torso = m.body('torso').id
     torso0 = float(g['body'].m.body_mass[torso])
     weight0 = float(g['fr'][modal.WEIGHT])
-    _changed(world, lambda m: m.body_mass.__setitem__(torso, m.body_mass[torso] + TORSO_KG))
+    changed(world, lambda m: m.body_mass.__setitem__(torso, m.body_mass[torso] + TORSO_KG))
     worker.apply(s, {'say': 1})
     _walked(s, SWAY_S, walked=False)
     told = worker.told(s)['wear']
@@ -207,7 +207,7 @@ def _carried(apart):
     h, d, landed, was = hashlib.sha1(), world.data, [], s['wear_told']
     while g['t'] < APART_S - 1e-9 and s['fallen_at'] is None:
         if s['passes'] == LOADED_AT:
-            _changed(world, lambda m: m.body_mass.__setitem__(hand, m.body_mass[hand] + LOAD_KG))
+            changed(world, lambda m: m.body_mass.__setitem__(hand, m.body_mass[hand] + LOAD_KG))
         worker.stepped(s)
         for a in (d.qpos, d.qvel, d.ctrl, g['out'], g['y'], s['torque']):
             h.update(a.tobytes())
@@ -277,18 +277,18 @@ def test_the_campaign_kernels_in_c_are_python_s(report):
     report.check('identify.hem_anchor matches Python across %d hems (worst %.2e)' % (len(lay['hems']), hem_err),
                  (not has_cc) or (hem_ok and hem_err < 1e-11), 'worst %.2e' % hem_err)
     if has_cc and lay['hems']:
-        identify._CAPS.clear()
-        identify._HEMS.clear()
+        identify.CAPS.clear()
+        identify.HEMS.clear()
         for _ in range(2):
             b2 = wbc.Body(identified=False)
             lay2 = sysid.laid(b2)
             identify.self_hit(lay2, ys[:4], edge.QUAT.start, edge.Q.start)
             identify.hem_anchor(b2.m, lay2, ys[:4], 0.001, lay2['hems'][0], offsets)
-        no_pin = (len(identify._CAPS) == 1 and len(identify._HEMS) == 1
-                  and all(isinstance(k, bytes) for k in identify._HEMS)
-                  and all(isinstance(v, dict) for v in identify._HEMS.values()))
+        no_pin = (len(identify.CAPS) == 1 and len(identify.HEMS) == 1
+                  and all(isinstance(k, bytes) for k in identify.HEMS)
+                  and all(isinstance(v, dict) for v in identify.HEMS.values()))
         report.check('identify caches key by topology digest without pinning MjModel or duplicating entries',
-                     no_pin, 'caps=%d hems=%d' % (len(identify._CAPS), len(identify._HEMS)))
+                     no_pin, 'caps=%d hems=%d' % (len(identify.CAPS), len(identify.HEMS)))
     from machine.aircraft import weather
     from tools.cores import quick, world as c_world
     rp = quick.row_putter()
@@ -309,10 +309,10 @@ def test_the_campaign_kernels_in_c_are_python_s(report):
                  'q=%s b=%s j=%s' % (bad_q is None, bad_b is None, bad_j is None))
     a_w = weather.air(seed=5)
     weather.blown(a_w, 0.01)
-    d1 = weather._DECAY
+    d1 = weather.DECAY
     weather.blown(a_w, 0.02)
-    d2 = weather._DECAY
-    report.check('weather._DECAY is an immutable tuple snapshot per dt',
+    d2 = weather.DECAY
+    report.check('weather.DECAY is an immutable tuple snapshot per dt',
                  isinstance(d1, tuple) and isinstance(d2, tuple) and d1[0] == 0.01 and d2[0] == 0.02,
                  '%s %s' % (type(d1).__name__, type(d2).__name__))
 

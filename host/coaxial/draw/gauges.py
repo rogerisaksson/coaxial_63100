@@ -47,14 +47,14 @@ def gauge(share, cells, cls=SOA_OK, centre=None, marks=(), colour=True):
     else:
         here, zero = dot(share), dot(centre)
         start, end = (zero, here + 1) if here >= zero else (here, zero + 1)
-    cross_section._level(frame.dots, frame.owner, 0, 0, wide, start, end, cls)
+    cross_section.level(frame.dots, frame.owner, 0, 0, wide, start, end, cls)
     if centre is not None and not start <= dot(centre) < end:
         # THE CENTRE IS MARKED when the level does not cover it: a bipolar
         # gauge at rest still says where zero is.
-        cross_section._mark(frame.dots, frame.owner, 0, dot(centre), TRACK)
+        cross_section.mark(frame.dots, frame.owner, 0, dot(centre), TRACK)
     for mark in marks:
         at, mark_cls = mark[0], mark[1]
-        cross_section._mark(frame.dots, frame.owner, 0, dot(at), mark_cls,
+        cross_section.mark(frame.dots, frame.owner, 0, dot(at), mark_cls,
                       mark[2] if len(mark) > 2 else cross_section.GAUGE_Y)
     return frame.lines(INK, colour=colour)[0]
 
@@ -95,7 +95,7 @@ def bar(share, cells, cls=SOA_OK, tip=MARK, colour=True):
             frame.dots[0][col] |= cross_section.BRAILLE_BITS[x % DOTS_X][y]
         if cls > frame.owner[0][col]:
             frame.owner[0][col] = cls
-    cross_section._mark(frame.dots, frame.owner, 0, at, tip, range(DOTS_Y))
+    cross_section.mark(frame.dots, frame.owner, 0, at, tip, range(DOTS_Y))
     for col in range(at // DOTS_X + 1, cells):
         for y in range(DOTS_Y):
             frame.dots[0][col] |= cross_section.BRAILLE_BITS[0][y]
@@ -147,7 +147,7 @@ def tubes(entries, rows, labels=(), pitch=None, colour=True):
             continue
         share, cls = entry
         col = index * pitch + (pitch - 1) // 2
-        cross_section._tube(frame.dots, frame.owner, col, 0, rows * DOTS_Y,
+        cross_section.tube(frame.dots, frame.owner, col, 0, rows * DOTS_Y,
                       share, cls)
     lines = frame.lines(INK, colour=colour)
     if labels:

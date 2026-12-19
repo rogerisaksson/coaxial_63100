@@ -47,8 +47,8 @@ def _fitting(at, leaves, onto):
     near = km.tree(km._points(list(onto), 0.0005))
     foot = near.data[near.query(mid)[1]]
     way = (foot - mid) / max(float(np.linalg.norm(foot - mid)), 1e-12)
-    return (km._rod(back, at, tees.FITTING[1], tees.PIPE_INK)
-            + km._rod(mid, foot + tees.PIPE[1] * way, tees.PIPE[1], tees.PIPE_INK)), back
+    return (km.rod(back, at, tees.FITTING[1], tees.PIPE_INK)
+            + km.rod(mid, foot + tees.PIPE[1] * way, tees.PIPE[1], tees.PIPE_INK)), back
 
 
 def _elbow(at, leaves, way, face_z):
@@ -62,11 +62,11 @@ def _elbow(at, leaves, way, face_z):
     bend = [centre + rb * (-to_w * math.cos(a) + w * math.sin(a)) for a in np.linspace(0.0, math.acos(w @ v), 9)]
     inlet = bend[0] - tees.PIPE_LEG * w
     mid = bend[4]
-    tris = (km._rod(back, at, tees.FITTING[1], tees.PIPE_INK)
-            + km._rod(inlet - tees.FITTING[0] * w, inlet, tees.FITTING[1], tees.PIPE_INK)
-            + km._rod(inlet, bend[0], r, tees.PIPE_INK)
-            + km._rod(mid, np.array([mid[0], mid[1], face_z]), r, tees.PIPE_INK))
-    return (tris + [t for p, q in zip(bend[:-1], bend[1:]) for t in km._rod(p, q, r, tees.PIPE_INK)],
+    tris = (km.rod(back, at, tees.FITTING[1], tees.PIPE_INK)
+            + km.rod(inlet - tees.FITTING[0] * w, inlet, tees.FITTING[1], tees.PIPE_INK)
+            + km.rod(inlet, bend[0], r, tees.PIPE_INK)
+            + km.rod(mid, np.array([mid[0], mid[1], face_z]), r, tees.PIPE_INK))
+    return (tris + [t for p, q in zip(bend[:-1], bend[1:]) for t in km.rod(p, q, r, tees.PIPE_INK)],
             inlet - tees.FITTING[0] * w)
 
 
@@ -92,7 +92,7 @@ def laid():
     c_dir = c_dir / float(np.linalg.norm(c_dir))
     way_in = np.array([-0.52, -0.35, 0.78])
     way_in /= float(np.linalg.norm(way_in))
-    lever_fit, elbow_in = _elbow(*ends['turning'], way_in, sr._lever_z()[1])
+    lever_fit, elbow_in = _elbow(*ends['turning'], way_in, sr.lever_z()[1])
     up = tees.laid(elbow_in, -way_in, c_in, c_dir)
     # Run 2 (`down`, on Stage 2 rotor): from coil stem (`c_line[-1]`) outside housing into rear-bottom saddle pipe!
     tube = lay_s['tube']
@@ -132,7 +132,7 @@ def aired(step=15.0):
     near = km.tree(fixed_1)
     lo, hi = sl.travel()
     for turn in np.arange(lo, hi + 0.1, step):
-        out = min(out, float(km._least(near, mov_2 @ km._rx(float(turn)).T, h)))
+        out = min(out, float(km._least(near, mov_2 @ km.rx(float(turn)).T, h)))
     fork_pts = km._points(sr.parts()['still'] + got['fork'], 0.002)
     fork = km.tree(fork_pts)
     piv = np.array([sr.X_ABD, 0.0, 0.0])

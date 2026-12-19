@@ -323,7 +323,7 @@ def compiled():
     if robot in _LAID:
         return _LAID[robot]
     from machine.stack import wbc
-    from tools.cores.build import OUT, _claimed, _unmarked
+    from tools.cores.build import OUT, _claimed, unmarked
     _LAID[robot] = None
     try:
         b = wbc.Body()
@@ -346,7 +346,7 @@ def compiled():
                 with suppress(OSError):
                     os.remove(tmp)
         finally:
-            _unmarked(path + '.building')
+            unmarked(path + '.building')
     _LAID[robot] = path
     return path
 

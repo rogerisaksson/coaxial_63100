@@ -15,8 +15,8 @@ from machine.aircraft.aerobat.airframe import (A_DISC, BLADE_PITCH, BODY_CDA, CA
                                       PROP_LOAD, PROP_R, PROP_SURF, PROP_Z, PROPWASH_SHARE, PULL_MAX,
                                       RHO, ROLL_MU, ROTOR, RUNWAY_M, RUNWAY_RAD, SETTLE_KD, SKID_M, SKID_X, STAB_SPAN,
                                       STREAMS, STRUT_Z, STUNTS, TAIL_ARM, TAIL_MU, TAIL_PIN_M, TOUCH_M, W_TOP,
-                                      WAKE_FLOOR_M_S, WING, WING_AREA, WING_CHORD, _aero_cda, _aero_inflow,
-                                      _prop_drag, drive_loads, mjcf, prop_speed, row_from_payload,
+                                      WAKE_FLOOR_M_S, WING, WING_AREA, WING_CHORD, aero_cda, aero_inflow,
+                                      prop_drag, drive_loads, mjcf, prop_speed, row_from_payload,
                                       slipstream, surface_angles)
 from machine.aircraft.aerobat.law import Core
 from machine.aircraft.aerobat.sky import Sky

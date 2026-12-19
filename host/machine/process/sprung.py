@@ -89,7 +89,7 @@ _EXTRA_TEXT = (_empty_extra, _gym_extra)
 
 
 def _source_text(name, texts, suite):
-    return ortho.source(os.path.join(os.path.dirname(ortho._FILE), name + '.lisp'), texts) + _EXTRA_TEXT[name == GYMS[0]](suite)
+    return ortho.source(os.path.join(os.path.dirname(ortho.FILE), name + '.lisp'), texts) + _EXTRA_TEXT[name == GYMS[0]](suite)
 
 
 def _use_text(text, _name, _texts, _suite):

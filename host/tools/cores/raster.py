@@ -35,8 +35,8 @@ SOURCES = [SOURCE, CELLS_SOURCE, FOLD_SOURCE, STROKES_SOURCE, GROUND_SOURCE, BOA
 FLAGS = ('-O3', '-ffp-contract=off', '-fno-math-errno', '-fno-trapping-math',
          '-fvect-cost-model=dynamic') + build.native()
 _raster_tls = threading.local()
-_DEFER_LOCK = threading.Lock()
-_DEFER = [0]
+DEFER_LOCK = threading.Lock()
+DEFER = [0]
 SCRATCH_SLOTS = 8
 #: The cells a kernel counts in an `int` at the most (INT32_MAX): a frame of more is refused here, as its C refuses it.
 CELLS_MAX = 2 ** 31 - 1
@@ -45,21 +45,21 @@ CELLS_MAX = 2 ** 31 - 1
 @contextlib.contextmanager
 def deferred():
     """Let UI fallback callers (`ready()`) skip blocking `gcc` compiles while warmup builds `raster`."""
-    with _DEFER_LOCK:
-        _DEFER[0] += 1
+    with DEFER_LOCK:
+        DEFER[0] += 1
     try:
         yield
     finally:
-        with _DEFER_LOCK:
-            _DEFER[0] = max(0, _DEFER[0] - 1)
+        with DEFER_LOCK:
+            DEFER[0] = max(0, DEFER[0] - 1)
 
 
 def ready():
     """Return loaded `raster` CDLL without blocking the UI thread if warmup is compiling it."""
     if _lib.cache_info().currsize > 0:
         return _lib()
-    with _DEFER_LOCK:
-        deferring = _DEFER[0] > 0
+    with DEFER_LOCK:
+        deferring = DEFER[0] > 0
     if deferring and not build.is_built(SOURCES, [], 'raster', FLAGS):
         return None
     return _lib()
@@ -240,7 +240,7 @@ def splat_bins(positions, materials, m, cam, centre, under_bit: int, layer_m: fl
     return depth, win
 
 
-def _solid_arrays(solid):
+def solid_arrays(solid):
     cache = _tls_dict('solid_cache')
     key = id(solid)
     hit = cache.get(key)
@@ -264,7 +264,7 @@ def triangles(solid, m, cam, beam=None, sun_min=0.0, band=None):
     lib = _lib()
     if lib is None:
         return None
-    pos_c, idx_c, nrm_c, sx, sy, ooz = _solid_arrays(solid)
+    pos_c, idx_c, nrm_c, sx, sy, ooz = solid_arrays(solid)
     width, height = int(cam['width']), int(cam['height'])
     first, last = (int(band[0]), int(band[1])) if band else (0, height)
     rows = max(0, last - first)

@@ -1,4 +1,4 @@
-"""The ortho-DSP suite on the robot's loop (`machine.texts.dsp`, `machine.texts.voicing`): its modules read and evaluated
+"""The ortho-DSP suite on the robot's loop (`machine.texts.dsp`, `machine.texts.voicing`). The suite's modules read and evaluated
 as written, a patch voiced on the robot's walk by its changes, what the robot cannot do refused by name, the
 runway's dialect read alike, a take converted to a modifier it reads (`tools/sim/identify.py`)."""
 import math
@@ -158,7 +158,7 @@ def test_the_insert_is_every_patch_last(report):
         return trace[-2] if trace[-1] == name else trace[-1]
     ends = {n: last(n) for n in got if n.startswith(('patch-', 'clean-'))}
     stream = got['clean-runtime-stream']
-    unnamed = sorted('%s.%s' % k for k in voicing._flat(stream) if k[0] in dsp.GUARDS.values() and not supervisor.named(*k))
+    unnamed = sorted('%s.%s' % k for k in voicing.flat(stream) if k[0] in dsp.GUARDS.values() and not supervisor.named(*k))
     bad = copy.deepcopy(stream)
     bad['zero-crossing']['co-contraction-bias-nm'] = 2.4
     try:
@@ -233,7 +233,7 @@ def test_the_side_lie_reads_and_is_refused_by_name(report):
     from machine.texts import acts, dsp, maneuver
     from machine.body import mechatronics
     from machine.errors import MachineError
-    got, (rest, _body) = suite_read(), maneuver._manifest()
+    got, (rest, _body) = suite_read(), maneuver.manifest()
     g = dsp.value(['patch-bed-side-lie', 'nominal-biped-manifold'], got)
     at = next(e for e in g['_events'] if e[0] == 'on-contact-threshold' and e[2] and e[2][0][0] == 'stage-coupled-pendulum')
     swing = at[2][0][1]

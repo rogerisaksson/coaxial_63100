@@ -11,8 +11,8 @@ from rich.style import Style
 from machine.rig import hud_locale
 from terminal.ui import crt_fx, crt_retro, phosphor_trail
 from terminal.ui.marquee import HAS_WIDE
-from terminal.ui.phosphor_trail import (FREE3, MAX_TRAIL, PhosphorTrail, _decay_style,
-                                        _record_row, bind_state, tint_rgb as _tint_rgb)
+from terminal.ui.phosphor_trail import (FREE3, MAX_TRAIL, PhosphorTrail, decay_style,
+                                        record_row, bind_state, tint_rgb as _tint_rgb)
 
 #: Available CRT phosphor tube profiles, short bezel badges, and human labels.
 PROFILES = ('spinner', 'nostromo', 'amber')
@@ -201,7 +201,7 @@ def reset_transient():
 
 
 _TRUECOLOR = ColorType.TRUECOLOR
-_REEXPORTED = (FREE3, MAX_TRAIL, PhosphorTrail, _decay_style, _record_row, phosphor_trail)
+_REEXPORTED = (FREE3, MAX_TRAIL, PhosphorTrail, decay_style, record_row, phosphor_trail)
 
 
 @functools.lru_cache(maxsize=32)

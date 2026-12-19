@@ -71,7 +71,7 @@ def shadow_cast(solid, m, right, up, light, size: int, extent: float):
     lib = _lib()
     if lib is None:
         return None
-    pos_c, idx_c, _nrm, la, lb, lc = raster._solid_arrays(solid)
+    pos_c, idx_c, _nrm, la, lb, lc = raster.solid_arrays(solid)
     m9 = np.ascontiguousarray(m, dtype=np.float64).ravel()
     r3 = np.ascontiguousarray(right, dtype=np.float64).ravel()
     u3 = np.ascontiguousarray(up, dtype=np.float64).ravel()
@@ -91,7 +91,7 @@ def raster_folded(solid, m, fine_cam, width: int, height: int, beam, sun_min: fl
     lib = _lib()
     if lib is None:
         return None
-    pos_c, idx_c, nrm_c, sx, sy, ooz = raster._solid_arrays(solid)
+    pos_c, idx_c, nrm_c, sx, sy, ooz = raster.solid_arrays(solid)
     m9 = np.ascontiguousarray(m, dtype=np.float64).ravel()
     fine_w, fine_h = width * 2, height * 4      # a cell's 2 x 4 dots, each side and their count an `int` in its C
     if len(m9) < 9 or min(fine_w, fine_h) < 0 or max(fine_w, fine_h, fine_w * fine_h) > raster.CELLS_MAX:
@@ -355,7 +355,7 @@ def ground_step_shaded(static, r_list, width: int, height: int, step: int, cap: 
 
 def ground_shaded(fx, fy, fd, seg_s, seg_line, seg_fade, n_labels: int, horizon_id: int,
                   width: int, height: int, near_depth: float, reach: float):
-    """Compute `(cells, masks, greys)` for `ground._laid` + `ground._shaded` in C, or `None`."""
+    """Compute `(cells, masks, greys)` for `ground._laid` + `ground.shaded` in C, or `None`."""
     lib = _lib()
     if lib is None or n_labels > 64 or width * height > raster.CELLS_MAX:
         return None

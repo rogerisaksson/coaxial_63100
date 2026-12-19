@@ -12,7 +12,7 @@ from machine.aircraft.ornithopter.airframe import (AFT_GOV_RAD_S, AFT_RATIO, AFT
                                                    RHO, ROLL_KD, ROLL_KP, ROTOR, SHOULDER_Y, SKID_M, STUNT_BOOST,
                                                    STUNT_YAW_RAD_S, W_TOP, WAKE_FLOOR_M_S, WIND_REG, WING_CHORD,
                                                    WING_SPAN, WO_PULL, WO_TURN, WO_WIND, YAW_KD, YAW_KP,
-                                                   _PITCH_PER_RAD, _TIP_R)
+                                                   PITCH_PER_RAD, TIP_R)
 from machine.aircraft.quad import STEP_S
 from machine.aircraft.so3_step import (climb_np, course_rate, dive_vertical_np, dot3, flip_sense_np,
                                        free_align_rate_np, gov_speed_np, ground_np, held_flag_np, lean_np, mat_mul,
@@ -30,12 +30,12 @@ def _cda_np(stroke):
 
 def _v0_np(w_eq):
     import numpy as np
-    return INFLOW_J0 * np.maximum(1.0, _PITCH_PER_RAD * np.abs(w_eq))
+    return INFLOW_J0 * np.maximum(1.0, PITCH_PER_RAD * np.abs(w_eq))
 
 
 def _edge_np(vh, w_eq):
     import numpy as np
-    return 1.0 + K_LIFT * np.minimum(INFLOW_FLOOR, vh / np.maximum(np.abs(w_eq) * _TIP_R, WAKE_FLOOR_M_S))
+    return 1.0 + K_LIFT * np.minimum(INFLOW_FLOOR, vh / np.maximum(np.abs(w_eq) * TIP_R, WAKE_FLOOR_M_S))
 
 
 def _drag_np(stroke, pitch_t, roll_d, w_eq):
@@ -171,7 +171,7 @@ def step_arrays(mem, inp, out):
     w_gov = gov_speed_np(GOV_RAD_S, STUNT_BOOST, stunt, inv, rate, STUNT_YAW_RAD_S, along, f_des,
                          MASS_KG * GRAVITY, GRAVITY)
     edge_g = _edge_np(vh_u, w_gov)
-    c_need = np.where(f_des >= 0.0, along_p, -along_p) / (INFLOW_J0 * _PITCH_PER_RAD)
+    c_need = np.where(f_des >= 0.0, along_p, -along_p) / (INFLOW_J0 * PITCH_PER_RAD)
     w_need = 0.5 * (c_need + np.sqrt(c_need * c_need + 4.0 * np.abs(f_des) / (K_THRUST * edge_g)))
     w_f_ask = np.minimum(w_top, np.maximum(w_gov, w_need))
     w_f_cur = np.maximum(IDLE_RAD_S, np.where(sp0 > 1.0, sp0, w_f_ask))

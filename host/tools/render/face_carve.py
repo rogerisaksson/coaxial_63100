@@ -14,12 +14,12 @@ from tools.render import (
 
 def ensure_lr():
     from coaxial.graphics import gpu
-    if not face_delta._LR_CACHE:
+    if not face_delta.LR_CACHE:
         try:
-            face_delta._LR_CACHE.append(gpu.LitRaster())
+            face_delta.LR_CACHE.append(gpu.LitRaster())
         except Exception:
-            face_delta._LR_CACHE.append(None)
-    return face_delta._LR_CACHE[0]
+            face_delta.LR_CACHE.append(None)
+    return face_delta.LR_CACHE[0]
 
 
 def stack_groups(grps):
@@ -33,7 +33,7 @@ def _rebuild_hull_groups(grps, sheath, head=True, neck=True, fixed_liner=None):
         ll, lr_s = fl.cranial_liner_shells()
         ocp, mp, ears = fc.occipital_panels(), fc.mastoid_armor_plates(), fl.ear_microphones()
         if fixed_liner is None:
-            cp, jp, ex = fl.cheek_and_nose_panels(), fl.lower_jaw_and_oled_panels(), face_built._expressions_posed(0.0, 0.0, 0.0, 0.0, 0.0)
+            cp, jp, ex = fl.cheek_and_nose_panels(), fl.lower_jaw_and_oled_panels(), face_built.expressions_posed(0.0, 0.0, 0.0, 0.0, 0.0)
             fixed_liner = cp['orbital_pillar_L'] + cp['orbital_pillar_R'] + ex['left_brow'] + ex['right_brow'] + jp['oled_carrier_bezel'] + fl.chassis_static()
         for k, ts in (('crown-top-plates', fc.cranium_dome_plates()), ('crown-nape-yoke', ocp['occipital_nape_yoke']),
                       ('crown-occipital-plates', ocp['occipital_upper_L'] + ocp['occipital_upper_R'] + ocp['occipital_lower_L'] + ocp['occipital_lower_R'] + mp + fl.mirror_x(mp)),
@@ -49,7 +49,7 @@ def fast_panel_err(grps, refs, pid_focus=None, sil_only=False):
     tot_s, tot_p, pv = 0, 0, {}
     for vn, pid, _fn in face_delta.VIEWS:
         rf, seg = refs[vn]['fg'], refs[vn]['seg']
-        _r, cf, pidx, _i = face_delta._raster_canonical(None, pos_id, mat_id, pid, ht, lr)
+        _r, cf, pidx, _i = face_delta.raster_canonical(None, pos_id, mat_id, pid, ht, lr)
         se = int((rf[:int(0.77 * rf.shape[0])] ^ cf[:int(0.77 * rf.shape[0])]).sum())
         tot_s += se
         pv[vn] = {'_sil': se}
@@ -63,14 +63,14 @@ def fast_panel_err(grps, refs, pid_focus=None, sil_only=False):
     return tot_s, tot_p, pv
 
 
-_inside_4view_360 = _fci._inside_4view_360
-_carve_initial_360_hull = _fci._carve_initial_360_hull
-_sm0 = _fci._sm0
-_scan_lr_edges = _fci._scan_lr_edges
+_inside_4view_360 = _fci.inside_4view_360
+_carve_initial_360_hull = _fci.carve_initial_360_hull
+_sm0 = _fci.sm0
+_scan_lr_edges = _fci.scan_lr_edges
 
 
 def _lock_rear_360(hdr, nxz, grps, sheath, refs, h_ctx, ys_h, phis_h, ys_n, phis_n, pv_b, best_s, best_p, fix_lin, guard_front):
-    lr, ht, b_fg, cd_b = ensure_lr(), fl.anchors()[2], refs['BACK']['fg'], face_delta._cam_delta_for('rear')
+    lr, ht, b_fg, cd_b = ensure_lr(), fl.anchors()[2], refs['BACK']['fg'], face_delta.cam_delta_for('rear')
     best_s, best_p, pv_b = fast_panel_err(grps, refs, pid_focus='temple-hex-bezels')
     pnames = list(face_delta.PART_IDS.keys())
     ti_t, ti_j = pnames.index('temple-hex-bezels') + 1, pnames.index('jaw-rear-hex') + 1
@@ -82,7 +82,7 @@ def _lock_rear_360(hdr, nxz, grps, sheath, refs, h_ctx, ys_h, phis_h, ys_n, phis
     r_h = np.argmin(np.abs(by_ys[:, None] - (fr.HEAD_CENTER_Y + ys_h[None, :])), axis=0)
     r_n = np.argmin(np.abs(by_ys[:, None] - ys_n[None, :]), axis=0)
     for _ in range(6 if guard_front else 8):
-        _r, cf_b, pidx_b, _i = face_delta._raster_canonical(None, *stack_groups(grps), 'rear', ht, lr)
+        _r, cf_b, pidx_b, _i = face_delta.raster_canonical(None, *stack_groups(grps), 'rear', ht, lr)
         dx_bp, dx_bn = _scan_lr_edges(b_cran, cf_b & (pidx_b != ti_t) & (pidx_b != ti_j), 42, 1, lim=12.0)
         dx_np, dx_nn = _scan_lr_edges(b_fg, cf_b, 42, 1, lim=18.0)
         imp_b = False
@@ -108,7 +108,7 @@ def _lock_rear_360(hdr, nxz, grps, sheath, refs, h_ctx, ys_h, phis_h, ys_n, phis
 
 def _lock_side_and_persp(hdr, nxz, grps, sheath, refs, h_ctx, ys_h, phis_h, ys_n, phis_n, pv_b, best_s, best_p, fix_lin, guard_front):
     lr, ht, s_fg, p_fg = ensure_lr(), fl.anchors()[2], refs['SIDE']['fg'], refs['PERSP']['fg']
-    cd_s, cd_p = face_delta._cam_delta_for('profile90'), face_delta._cam_delta_for('threeQuarter')
+    cd_s, cd_p = face_delta.cam_delta_for('profile90'), face_delta.cam_delta_for('threeQuarter')
     w_back, w_front = (np.maximum(0.0, -np.cos(phis_h)) ** 6.5), (np.maximum(0.0, np.cos(phis_h)) ** 4.5)
     w_nb, w_nf, f_sec = (np.maximum(0.0, -np.cos(phis_n)) ** 3.6), (np.maximum(0.0, np.cos(phis_n)) ** 3.2), (np.cos(phis_n) > 0.08)
     u_hb, v_hb, _, _ = fr.project_uv_batch([fc.eval_head_surface_mm(math.pi, min(87.6, float(yl))) for yl in ys_h], 'profile90', cd_s)
@@ -118,7 +118,7 @@ def _lock_side_and_persp(hdr, nxz, grps, sheath, refs, h_ctx, ys_h, phis_h, ys_n
     top_w, s_neck_fg = np.clip((ys_h - 24.0) / 48.0, 0.0, 1.0), s_fg.copy()
     s_neck_fg[:595, 560:] = s_neck_fg[:612, 705:] = False
     for _ in range(5 if guard_front else 7):
-        _r, cf_s, pidx_s, _i = face_delta._raster_canonical(None, *stack_groups(grps), 'profile90', ht, lr)
+        _r, cf_s, pidx_s, _i = face_delta.raster_canonical(None, *stack_groups(grps), 'profile90', ht, lr)
         dz_b, dz_f = _scan_lr_edges(s_fg, cf_s, 36)
         dz_nb, dz_nf = _scan_lr_edges(s_neck_fg, cf_s & (pidx_s >= 18), 520, 1, lim=9.0)
         dy_col = np.zeros(s_fg.shape[1], float)
@@ -159,7 +159,7 @@ def _lock_side_and_persp(hdr, nxz, grps, sheath, refs, h_ctx, ys_h, phis_h, ys_n
     wn_r = (phis_n < -2.20) & (phis_n > -2.92)
     vp_i = np.clip(np.rint(fr.project_uv_batch([fc.eval_head_surface_mm(-2.57, min(87.6, float(yl))) for yl in ys_h], 'threeQuarter', cd_p)[1]).astype(int), 0, p_fg.shape[0] - 2)
     for _ in range(3):
-        _r, cf_p, _p, _i = face_delta._raster_canonical(None, *stack_groups(grps), 'threeQuarter', ht, lr)
+        _r, cf_p, _p, _i = face_delta.raster_canonical(None, *stack_groups(grps), 'threeQuarter', ht, lr)
         dp_l, _dp_r = _scan_lr_edges(p_fg, cf_p, 40, 1, lim=5.0)
         imp_p = False
         for st in (0.60, 0.25):
@@ -200,7 +200,7 @@ def _step_front_neck(c_nxz, ys_n, phis_n, f_fg, cd_f, step_f, dx_pos, dx_neg, wp
 
 
 def _sculpt_front_mode(mode, hdr, nxz, grps, sheath, refs, h_ctx, tuning, ys_h, phis_h, ys_n, phis_n, pv_b, best_s, best_p, fix_lin, rounds):
-    lr, ht, f_fg, cd_f = ensure_lr(), fl.anchors()[2], refs['FRONT']['fg'], face_delta._cam_delta_for('front')
+    lr, ht, f_fg, cd_f = ensure_lr(), fl.anchors()[2], refs['FRONT']['fg'], face_delta.cam_delta_for('front')
     pos_m, neg_m = phis_h >= 0.0, phis_h < 0.0
     wc = ((np.abs(np.sin(phis_h)) ** 2.0) * np.clip((1.90 - np.abs(phis_h)) / 0.24, 0.0, 1.0))[None, :]
     sec_f = np.clip((1.90 - np.abs(phis_n)) / 0.28, 0.0, 1.0) * np.minimum(1.0, np.abs(np.sin(phis_n)) * 1.45)
@@ -209,7 +209,7 @@ def _sculpt_front_mode(mode, hdr, nxz, grps, sheath, refs, h_ctx, tuning, ys_h, 
     ui_top = np.clip(np.rint(fr.project_uv_batch([fc.eval_head_surface_mm(float(ph), tuning['crown_top'] - 4.0) for ph in phis_h], 'front', cd_f)[0]).astype(int), 0, f_fg.shape[1] - 2)
     w_top_y = np.clip((ys_h - 46.0) / 38.0, 0.0, 1.0)[:, None]
     for f_it in range(int(rounds)):
-        _r, cf_f, _p, _i = face_delta._raster_canonical(None, *stack_groups(grps), 'front', ht, lr)
+        _r, cf_f, _p, _i = face_delta.raster_canonical(None, *stack_groups(grps), 'front', ht, lr)
         dx_neg, dx_pos = _scan_lr_edges(f_fg, cf_f, 34, 1, lim=7.5)
         dy_top = np.zeros(f_fg.shape[1], float)
         for px in range(210, 686):
@@ -262,7 +262,7 @@ def carve_and_sculpt_hull(refs, cam_deltas, front_outer_x, tuning, panel_grids, 
     os.environ['FACE_HULL_JSON'] = fhull.dumps_hull({**h_ctx, 'head_dr': hdr.tolist(), 'neck_xz': nxz.tolist()})
     grps = face_delta.build_id_groups_stl()
     best_s, best_p, pv_b = fast_panel_err(grps, refs)
-    cp0, jp0, ex0 = fl.cheek_and_nose_panels(), fl.lower_jaw_and_oled_panels(), face_built._expressions_posed(0.0, 0.0, 0.0, 0.0, 0.0)
+    cp0, jp0, ex0 = fl.cheek_and_nose_panels(), fl.lower_jaw_and_oled_panels(), face_built.expressions_posed(0.0, 0.0, 0.0, 0.0, 0.0)
     fix_lin = cp0['orbital_pillar_L'] + cp0['orbital_pillar_R'] + ex0['left_brow'] + ex0['right_brow'] + jp0['oled_carrier_bezel'] + fl.chassis_static()
     args = (ys_h, phis_h, ys_n, phis_n)
     hdr, nxz, grps, best_s, best_p, pv_b = _lock_side_and_persp(hdr, nxz, grps, sheath, refs, h_ctx, *args, pv_b, best_s, best_p, fix_lin, False)

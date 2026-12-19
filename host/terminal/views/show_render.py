@@ -17,7 +17,7 @@ import sys
 import time
 
 
-from coaxial.draw.orientation import _qmul, matrix, normalise
+from coaxial.draw.orientation import qmul, matrix, normalise
 from coaxial.errors import RigError
 from coaxial.graphics import card, gpu, shading, wireframe
 from coaxial.graphics.crew import Crew
@@ -55,7 +55,7 @@ def turn(view, axis, deg):
     h = math.radians(deg) / 2.0
     s = math.sin(h)
     spin_q = (axis[0] * s, axis[1] * s, axis[2] * s, math.cos(h))
-    view['pose'] = normalise(_qmul(spin_q, view['pose']))
+    view['pose'] = normalise(qmul(spin_q, view['pose']))
     phosphor.hold_trail()
 
 
@@ -130,7 +130,7 @@ def compose(view, size, rate=''):
         override = solid_of('cube') if cube else None
         if cube and override is None:
             raise RigError('no cube to draw')
-        solid = override if override is not None else wireframe._model()[1]
+        solid = override if override is not None else wireframe.model()[1]
         tris = len(solid[1]) // 3
         art = wireframe.render(q, wide, tall, zoom=view['zoom'], colour=True,
                                horizon=False, tip=0.0,
@@ -226,10 +226,10 @@ def main(argv=None):
         if found is not None:
             view['lit'] = gpu.LitRaster(found=found)
         if args.workers > 0:
-            view['crew'] = Crew(wireframe._lods(), art=shading._face(),
+            view['crew'] = Crew(wireframe.lods(), art=shading._face(),
                                 workers=args.workers)
         elif found is not None:
-            view['crew'] = gpu.GpuCrew(wireframe._lods(), art=shading._face(), found=found)
+            view['crew'] = gpu.GpuCrew(wireframe.lods(), art=shading._face(), found=found)
         frame, last = 0, time.monotonic()
         return loop(args, page, view, frame, last)
     finally:

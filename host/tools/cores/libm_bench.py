@@ -59,7 +59,7 @@ def pace(names, sizes):
         for n in sizes:
             a, b = draws(name, n, rng), draws(name, n, rng)
             y = np.empty_like(a)
-            pa, pb, py = libm_c._p(a), libm_c._p(b), libm_c._p(y)
+            pa, pb, py = libm_c.p(a), libm_c.p(b), libm_c.p(y)
             arr = getattr(lib, 'wbh_libm_' + name)
             which = libm_c.SCALAR.index(name)
             ufunc = getattr(np, name)

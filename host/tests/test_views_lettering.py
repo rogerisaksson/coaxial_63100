@@ -79,12 +79,12 @@ def test_lettering_across_a_guards_header_read_up_close(report):
         middle, yaw = at.mean(axis=0), 36.0           # the thigh's label, looked at from where it faces
         view = np.asarray(gynoid.view(yaw, 0.0)).reshape(3, 3)
         pan = tuple(float((middle - np.asarray(gynoid.CENTRE)) @ view[k]) for k in (0, 1))
-        cam = gynoid._looked(110, 50, yaw, 0.0, 1.0, pan)[1]
+        cam = gynoid.looked(110, 50, yaw, 0.0, 1.0, pan)[1]
         fills = min(cam['width'], cam['height']) / (cam['scale'] / cam['distance'] * drives.of('left_hip')[1].diameter)
 
         def lettered(zoom):
             """(glyphs' dots, the most tone a dot of a box tints by): the thigh's label at `zoom`, centred, by `marks.layers`."""
-            m, fine, centre = gynoid._looked(110, 50, yaw, 0.0, zoom, pan if zoom > 1.0 else (0.0, 0.0))
+            m, fine, centre = gynoid.looked(110, 50, yaw, 0.0, zoom, pan if zoom > 1.0 else (0.0, 0.0))
             depth, _rgb = lit.splat((*dense, body.dense[3], body.dense[2]), m, fine, centre)
             got = marks.layers(body, laid, m, fine, centre, depth)
             return (sum(int(dots.sum()) for dots, _hue, how in got if how == lit.ALONE),

@@ -82,7 +82,7 @@ def _sensed_tables(spec):
                          base.done, numbers, holds)
 
 
-def _scale_wire(raw_wire, tempo_scale=1.0, voice_scales=None, voice_offsets=None):
+def scale_wire(raw_wire, tempo_scale=1.0, voice_scales=None, voice_offsets=None):
     """Time-scale and optionally adjust voiced targets on packed `ortho.ROW` bytes."""
     v_scales = {_mode_id(k): float(v) for k, v in (voice_scales or {}).items()}
     v_offsets = {_mode_id(k): float(v) for k, v in (voice_offsets or {}).items()}
@@ -146,7 +146,7 @@ def _pattern_wire(spec):
     for k, delta in spec.get('modifiers', {}).items():
         mods[k] = float(mods.get(k, 0.0)) + float(delta)
     raw = gait.modified(float(spec.get('blend_s', takes.ENTER_S)), **mods)
-    return _scale_wire(raw, spec.get('tempo_scale', 1.0), spec.get('voice_scales'), spec.get('voice_offsets'))
+    return scale_wire(raw, spec.get('tempo_scale', 1.0), spec.get('voice_scales'), spec.get('voice_offsets'))
 
 
 def _compile_wire(engram):
@@ -159,7 +159,7 @@ def _compile_wire(engram):
         wire = _pattern_wire(spec)
         names = tuple(spec.get('names', (engram.slot,)))
     elif 'base_wire' in spec:
-        wire = _scale_wire(spec['base_wire'], spec.get('tempo_scale', 1.0),
+        wire = scale_wire(spec['base_wire'], spec.get('tempo_scale', 1.0),
                            spec.get('voice_scales'), spec.get('voice_offsets'))
         names = tuple(spec.get('names', (engram.slot,)))
     elif 'base_entry' in spec:
@@ -259,7 +259,7 @@ def variant(base_name, name, rng):
                   'Parametric variant of %s' % base.name, spec)
 
 
-def _ensure_bank(g):
+def ensure_bank(g):
     """Ensure `g['bank']` has initialized engram tracking containers."""
     from machine.process import bank
     if g.get('bank') is None:
@@ -313,7 +313,7 @@ def _resolve_wire_entry(g, engram):
     base_entry = next((e for e in g['gym'] if e[0] == base_name), None)
     if base_entry is None:
         raise KeyError('wire engram %s: missing gym base entry %r' % (engram.name, base_name))
-    wire = _scale_wire(base_entry[1], engram.spec.get('tempo_scale', 1.0),
+    wire = scale_wire(base_entry[1], engram.spec.get('tempo_scale', 1.0),
                        engram.spec.get('voice_scales'), engram.spec.get('voice_offsets'))
     names = tuple(engram.spec.get('names', base_entry[2]))
     return (engram.slot, wire, names)
@@ -347,7 +347,7 @@ def load(g, engram, keep=''):
     as the robot's text binds its move (`_kept`)."""
     engram = get(engram)
     keep = _kept(engram.slot, keep)
-    bk = _ensure_bank(g)
+    bk = ensure_bank(g)
     key = (engram.name, str(keep))
     cached = bk['engrams'].get(key)
     if cached is not None and cached[0] == engram:
@@ -359,8 +359,8 @@ def load(g, engram, keep=''):
         from machine.process import bank
         entry = _resolve_wire_entry(g, engram)
         if entry[1] is not None:
-            bank._slots_table(g, entry[1], False)
-            bank._slots_table(g, entry[1], True)
+            bank.slots_table(g, entry[1], False)
+            bank.slots_table(g, entry[1], True)
         built = entry
     elif engram.kind == 'program':
         built = compile_engram(engram)
@@ -433,7 +433,7 @@ def swap(g, engram, keep='', s=None):
     into the slot the robot's text plays its move in (`_kept`)."""
     engram = get(engram)
     keep = _kept(engram.slot, keep)
-    bk = _ensure_bank(g)
+    bk = ensure_bank(g)
     payload = load(g, engram, keep=keep)
     swapped_live = False
     hv = {'pose_jump_deg': 0.0, 'tracking_err_deg': 0.0, 'rate_jump_deg_s': 0.0,
@@ -475,7 +475,7 @@ def swap(g, engram, keep='', s=None):
 def unload(g, slot, keep='', s=None):
     """Restore stock definition for `slot` in `g` (and `s` if provided) with live C0 handover; `keep` unsaid, the slot
     the robot's text plays its move in (`_kept`)."""
-    bk = _ensure_bank(g)
+    bk = ensure_bank(g)
     keep = _kept(slot, keep)
     for kind in ('sensed', 'wire', 'program'):
         skey = (kind, slot, keep)

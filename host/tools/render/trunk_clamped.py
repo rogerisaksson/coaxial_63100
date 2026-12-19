@@ -177,25 +177,25 @@ def _stood():
     bar = [(-boss[1], BAR_Y), (boss[1], BAR_Y), (boss[1], ball[1] + PIN_EYE), (knee, TOP_Y), (-knee, TOP_Y),
            (-boss[1], ball[1] + PIN_EYE)]
     za, zb = mid - (SKIRT_Y - dip), mid + (SKIRT_Y - dip)
-    side = (hf._slab(outline(TOP_Y), ARM_X, edge, em.FRAME, rounded=False)
-            + hf._slab(outline(cut), edge, ARM_X + ARM_M, em.FRAME, rounded=False)
+    side = (hf.slab(outline(TOP_Y), ARM_X, edge, em.FRAME, rounded=False)
+            + hf.slab(outline(cut), edge, ARM_X + ARM_M, em.FRAME, rounded=False)
             + _hulled([(x, y, back) for x, y in tri] + [(x, y, mid - (y - dip)) for x, y in tri], em.FRAME)
             + _hulled([(x, y, mid + (y - dip)) for x, y in tri] + ahead, em.FRAME)
             + [t for z0, z1 in ((back, za), (zb, BASE_Z[1]))
-               for t in hf._slab(np.array(skirt(SKIRT_Y)), z0, z1, em.FRAME, 2, False)]
+               for t in hf.slab(np.array(skirt(SKIRT_Y)), z0, z1, em.FRAME, 2, False)]
             + [t for z0, z1, t0, t1 in ((za, mid, SKIRT_Y, dip), (mid, zb, dip, SKIRT_Y))
                for t in _hulled([(x, y, z0) for x, y in skirt(t0)] + [(x, y, z1) for x, y in skirt(t1)], em.FRAME)])
     roof = [(-BASE_X, roof_y), (BASE_X, roof_y), (BASE_X, BASE_Y - (BASE_X - ARM_X - ARM_M)), (ARM_X + ARM_M, BASE_Y),
             (ARM_X, BASE_Y), (0.0, BASE_Y - ARM_X), (-ARM_X, BASE_Y), (-ARM_X - ARM_M, BASE_Y),
             (-BASE_X, BASE_Y - (BASE_X - ARM_X - ARM_M))]
-    pin = m._cylinder_x(tr.PIN_R[0], boss[0], ball[0] + tr.COLLAR_X + 0.003, em.CARBON, at=(ball[1], ball[2]))
+    pin = m.cylinder_x(tr.PIN_R[0], boss[0], ball[0] + tr.COLLAR_X + 0.003, em.CARBON, at=(ball[1], ball[2]))
     from tools.render import csg
     if tm.stated():                                      # a frame of flat plates out of the room
-        pin = m._cylinder_x(tr.PIN_R[0], tm.reach()[0], ball[0] + tr.COLLAR_X + 0.003, em.CARBON,
+        pin = m.cylinder_x(tr.PIN_R[0], tm.reach()[0], ball[0] + tr.COLLAR_X + 0.003, em.CARBON,
                             at=(ball[1], ball[2]))
         return {**tm.parts(), 'pins': pin + _mirrored(pin)}
-    out = {'web': hf._prism(hf._box((-half, half), (low, high)), WEB_Z[0], WEB_Z[1], em.FRAME, 2),
-            'yoke': (side + _mirrored(side) + hf._slab(np.array(roof), BASE_Z[0], BASE_Z[1], em.FRAME, 2, False)
+    out = {'web': hf.prism(hf.box((-half, half), (low, high)), WEB_Z[0], WEB_Z[1], em.FRAME, 2),
+            'yoke': (side + _mirrored(side) + hf.slab(np.array(roof), BASE_Z[0], BASE_Z[1], em.FRAME, 2, False)
                      + _bar(csg.filleted2d(bar, r=0.002), back, rear)),
             'pins': pin + _mirrored(pin)}
     return out
@@ -214,8 +214,8 @@ def _chest():
         gable, inner = (g1, g0) if side == 'left' else (g0, g1)
         split = inner + math.copysign(em.OUTPUT_SHARE * (g1 - g0), gable)     # the still housing, then the ring
 
-        still += (em._drum(r_b, b0, b1, em.BOARD, at) + em._drum(can, m0, m1, em.SERVO, at)
-                  + em._drum(ring, min(inner, split), max(inner, split), em.GEAR, at))
+        still += (em.drum(r_b, b0, b1, em.BOARD, at) + em.drum(can, m0, m1, em.SERVO, at)
+                  + em.drum(ring, min(inner, split), max(inner, split), em.GEAR, at))
         over = can + 1e-3 * ks.band(ks.torque('left_ankle'), 1e3 * can, 1e3 * (m1 - m0 - 0.004))
         rim, end = (c1, m1 - 0.002) if side == 'left' else (c0, m0 + 0.002)
         cone = rim + math.copysign(outside - over, end)
@@ -224,7 +224,7 @@ def _chest():
     half = math.acos((tl.HUB[1] - floor) / outside)                          # the bearing its edges stand at
     chord = outside * math.sin(half)
     cage = cl.honeycomb(bore, outside, c0, c1, gap=(math.pi - half, math.pi + half))
-    flat = hf._prism(hf._box((c0, c1), (at[1] - chord, at[1] + chord)), floor, floor + FLOOR_M[0], em.FRAME, 1)
+    flat = hf.prism(hf.box((c0, c1), (at[1] - chord, at[1] + chord)), floor, floor + FLOOR_M[0], em.FRAME, 1)
     out = {'pair still': still, 'clamp': _moved(cage, at) + flat + bands['left'], 'collar': bands['right']}
     from tools.render import shoulder_shaped as ss
     face = ss.foot()
@@ -240,12 +240,12 @@ def _chest():
     out.update(ty.drawn())
     _seat, spine_z, tube = nl.laid()['seat']
     half_x, half_z = em.flanged(tube, kl.loads('spine'))[2]   # the spine's foot's flange, as wide as its collar asks
-    oval, top = em._oval((half_x, half_z)) + (0.0, spine_z), _seat_y()
-    out['seat'] = hf._slab(cl.cupped(at, outside + 0.001, top, (spine_z - half_z, spine_z + half_z), below=False),
+    oval, top = em.oval((half_x, half_z)) + (0.0, spine_z), _seat_y()
+    out['seat'] = hf.slab(cl.cupped(at, outside + 0.001, top, (spine_z - half_z, spine_z + half_z), below=False),
                            -half_x, half_x, em.FRAME, rounded=False)
-    out['tube foot'] = (m._prism(oval, top, top + nl.SEAT_M, em.PLATE, axis=1)
-                        + m._prism(oval, top + nl.SEAT_M, top + nl.SEAT_M + em.FLANGE_M, em.FRAME, axis=1))
-    out['tube'] = m._prism(m._circle(tube, 40, (0.0, spine_z)), top + nl.SEAT_M, top + 0.120, em.CARBON, axis=1)
+    out['tube foot'] = (m.prism(oval, top, top + nl.SEAT_M, em.PLATE, axis=1)
+                        + m.prism(oval, top + nl.SEAT_M, top + nl.SEAT_M + em.FLANGE_M, em.FRAME, axis=1))
+    out['tube'] = m.prism(m.circle(tube, 40, (0.0, spine_z)), top + nl.SEAT_M, top + 0.120, em.CARBON, axis=1)
     return out
 
 
@@ -275,10 +275,10 @@ def _moving():
     the joint's frame."""
     crank, reach = tr.lever(), [max(abs(z) for z in ty._sheets(name)[-1][:2]) for name in ty.STACKS]
     return {'chest': _chest(), 'left crank': crank, 'right crank': {name: _mirrored(tris) for name, tris in crank.items()},
-            'cross': {'block': hf._prism(hf._box((-BLOCK_M, BLOCK_M), (-BLOCK_M, BLOCK_M)), -BLOCK_M, BLOCK_M, hf.STEEL, 2),
-                      'pitch pin': m._cylinder_x(PIN_R, -PIN_X, PIN_X, em.CARBON),
-                      'roll journals': hf._put(m._cylinder_x(ty.JOURNAL_R, -reach[1], reach[0], em.CARBON),
-                                               hf._along('roll'))}}
+            'cross': {'block': hf.prism(hf.box((-BLOCK_M, BLOCK_M), (-BLOCK_M, BLOCK_M)), -BLOCK_M, BLOCK_M, hf.STEEL, 2),
+                      'pitch pin': m.cylinder_x(PIN_R, -PIN_X, PIN_X, em.CARBON),
+                      'roll journals': hf.put(m.cylinder_x(ty.JOURNAL_R, -reach[1], reach[0], em.CARBON),
+                                               hf.along('roll'))}}
 
 
 def posed(roll=0.0, pitch=0.0):
@@ -298,12 +298,12 @@ def moved(roll=0.0, pitch=0.0):
     if got is None:
         raise ValueError('the trunk cannot stand at roll %.1f, pitch %.1f deg: a rod does not reach' % (roll, pitch))
     turns = {'cross': cross, 'chest': chest}
-    out = {(link, name): hf._put(tris, turns[link]) for link, parts in _moving().items()
+    out = {(link, name): hf.put(tris, turns[link]) for link, parts in _moving().items()
            for name, tris in parts.items() if 'crank' not in link}
     rest = math.radians(tl.CRANK[1])
     for side, (bearing, _pin, _ball) in zip(('left', 'right'), got):
         for name, tris in _moving()[side + ' crank'].items():
-            out[(side + ' crank', name)] = hf._put(cl.tilted(tris, bearing - rest, tl.HUB[1:]), chest)
+            out[(side + ' crank', name)] = hf.put(cl.tilted(tris, bearing - rest, tl.HUB[1:]), chest)
     out.update(tr.rods(roll, pitch))
     return out
 
@@ -342,7 +342,7 @@ def aired(poses=((-35.0, -30.0), (-35.0, 27.5), (-35.0, 85.0), (0.0, -30.0), (0.
     bay, out = _bay(), {}
     for roll, pitch in poses:
         got, chest = posed(roll, pitch), tl.turn(roll, pitch)[1]
-        got.update({('chest', name): hf._put(tris, chest) for name, tris in bay.items()})
+        got.update({('chest', name): hf.put(tris, chest) for name, tris in bay.items()})
         moving = [(link + ' ' + name, tris) for (link, name), tris in got.items()
                   if link not in ('pelvis', 'hips') and name not in MATED and name not in bay]
         turned = [(name, tris) for name, tris in moving if not name.startswith('chest ')]

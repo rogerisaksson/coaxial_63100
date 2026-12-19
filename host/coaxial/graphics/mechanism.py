@@ -49,7 +49,7 @@ BALL_R, BELT_W = 0.009, 0.012
 
 
 
-def _tube(a, b, radius, material):
+def tube(a, b, radius, material):
     """A tube from `a` to `b` in its segment's frame, its ends rounded."""
     from coaxial.model.blocks import numpy as np
     a, b = np.asarray(a, float), np.asarray(b, float)
@@ -74,7 +74,7 @@ def _gimbal(side, stage):
     """[(offset, mesh)]: the hip's gimbal on `stage` (`skeleton.gimbal`), in its frame."""
     s, steel = (1.0 if side == 'left_' else -1.0), paint(STEEL)
     tubes, rings = gimbal(stage)
-    out = [((0.0, 0.0, 0.0), _tube((s * a[0],) + a[1:], (s * b[0],) + b[1:], r, steel))
+    out = [((0.0, 0.0, 0.0), tube((s * a[0],) + a[1:], (s * b[0],) + b[1:], r, steel))
            for a, b, r in tubes]
     return out + [((s * c[0],) + c[1:], drum(r, 2.0 * half, axis, steel))
                   for c, axis, r, half in rings]
@@ -83,7 +83,7 @@ def _gimbal(side, stage):
 def _hung(side, seg):
     """[mesh]: `seg`'s tubes through HUNG's points and its collars, its frame."""
     s, c = (1.0 if side == 'left_' else -1.0), paint(CARBON)
-    out = [_tube(a, b, r, c) for a, b, r in runs(seg, s)]
+    out = [tube(a, b, r, c) for a, b, r in runs(seg, s)]
     for at, r, half in collars(side, seg):
         corners, t, u, m = drum(r, 2.0 * half, 'x', c)
         out.append((corners + at, t, u, m))
@@ -105,7 +105,7 @@ def _held(side):
         else:
             _kind, a, b, r = shape
             out.append(('held%d_%s' % (k, name), rides, (0.0, 0.0, 0.0),
-                        _tube(a, b, r, paint(CARBON))))
+                        tube(a, b, r, paint(CARBON))))
     return out
 
 
@@ -113,7 +113,7 @@ def _bones():
     """{segment: mesh}: each segment as its carbon tubes and plates, the limbs', the feet's and
     the trunk's as parts (`_hung`, `_held`)."""
     c = paint(CARBON)
-    out = {'pelvis': _join([_tube(a, b, BOOM[0], c) for a, b in zip(BOOM[1], BOOM[1][1:])]),
+    out = {'pelvis': _join([tube(a, b, BOOM[0], c) for a, b in zip(BOOM[1], BOOM[1][1:])]),
            'torso': _nothing(loft([(0.0, 0.02, 0.02), (0.39, 0.02, 0.02)], c,
                                   poles=(-0.005, 0.395))),
            'neck': _nothing(loft([(0.0, 0.013, 0.013), (0.065, 0.013, 0.013)], c,

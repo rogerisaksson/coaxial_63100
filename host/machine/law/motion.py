@@ -44,7 +44,7 @@ def axial_k(st):
     return max(float(st[_AXIAL_K[0]]), float(st[_AXIAL_K[1]]))
 
 
-_OBS_R1, _OBS_R2, _OBS_R3 = int(observer.ROWS[1]), int(observer.ROWS[2]), int(observer.ROWS[3])
+OBS_R1, OBS_R2, OBS_R3 = int(observer.ROWS[1]), int(observer.ROWS[2]), int(observer.ROWS[3])
 
 
 def _sense_mid(g, body, s, dt):
@@ -70,7 +70,7 @@ def seen(g, dt):
     shares = g['_shares']
     shares[0] = float(soles[0]) * float(un[0]) / wt
     shares[1] = float(soles[1]) * float(un[1]) / wt
-    shares[2] = float((nrm[_OBS_R1] + nrm[_OBS_R2]) + nrm[_OBS_R3]) / wt
+    shares[2] = float((nrm[OBS_R1] + nrm[OBS_R2]) + nrm[OBS_R3]) / wt
     inekf.stepped(g['inekf'], body, g['sense'], shares, dt, g['inekf_points'], g['inekf_step'], g['inekf_glue'])
     palmar = g['palmar'] = min(float(g['told'][ortho.PALMAR]), float(g['st'][latent.TO][latent.MANIFOLD.start + ortho.PALMAR]))
     # what bears the robot and, sat, its seat's cone in C on its contacts before any is a dict

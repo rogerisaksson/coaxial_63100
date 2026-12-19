@@ -233,7 +233,7 @@ def aircraft_bus_layout_svg():
     return '\n'.join(head + rows + ['</svg>\n'])
 
 
-def _layer_row_svg(k, title, cards):
+def layer_row_svg(k, title, cards):
     y_line, col = 130 + k * 114, ('#38bdf8', '#a78bfa', '#34d399', '#fbbf24', '#f472b6')[k % 5]
     y_tag, y_card = y_line - 28, y_line + 12
     out = [
@@ -329,6 +329,6 @@ def aircraft_software_layout_svg():
         '<text x="32" y="424" fill="#94a3b8" font-size="9">0 direct qpos/qvel hacks</text>',
         '</g>',
     ]
-    rows = [_layer_row_svg(k, title, cards) for k, (title, cards) in enumerate(layers)]
+    rows = [layer_row_svg(k, title, cards) for k, (title, cards) in enumerate(layers)]
     return '\n'.join(head + rows + ['</svg>\n'])
 

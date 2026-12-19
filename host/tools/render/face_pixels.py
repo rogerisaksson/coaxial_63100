@@ -30,11 +30,11 @@ REF_LIGHT, REF_DARK = 60.0, 42.0
 #: Model base colours: light from `OUR_LIGHT` (white shells, grey crown plates, chamfers), dark below (walls, rims).
 OUR_LIGHT = 80.0
 #: Flat raster colours per class, decoded by their strongest channel.
-_CLS_RGB = np.array([[0, 0, 0], [40, 40, 250], [250, 40, 40], [40, 250, 40]], np.uint32)
+CLS_RGB = np.array([[0, 0, 0], [40, 40, 250], [250, 40, 40], [40, 250, 40]], np.uint32)
 _PACK: list = [None, None]
 
 
-def _amber(r, g, b):
+def amber(r, g, b):
     return (r > 80.0) & (r - b > 36.0) & (g > 34.0) & (r > 1.12 * g)
 
 
@@ -42,7 +42,7 @@ def ref_classes(rgba):
     """Reference class map; -1 where the class is undecided or antialiased."""
     r, g, b, a = (rgba[..., k].astype(float) for k in range(4))
     lum = 0.299 * r + 0.587 * g + 0.114 * b
-    cls = np.where(a <= 127, BG, np.where(_amber(r, g, b), AMBER, np.where(lum >= REF_LIGHT, LIGHT, np.where(lum < REF_DARK, DARK, -1))))
+    cls = np.where(a <= 127, BG, np.where(amber(r, g, b), AMBER, np.where(lum >= REF_LIGHT, LIGHT, np.where(lum < REF_DARK, DARK, -1))))
     mixed = ndimage.maximum_filter(cls, 3) != ndimage.minimum_filter(cls, 3)
     return np.where(mixed | ((a >= 12) & (a <= 244)), -1, cls)
 
@@ -51,7 +51,7 @@ def colour_classes(rgb):
     """The class of every colour of `rgb` (..., 3), none left undecided: amber by hue, light from midway between
     `REF_DARK` and `REF_LIGHT`, else dark."""
     r, g, b = (np.asarray(rgb)[..., k].astype(float) for k in range(3))
-    return np.where(_amber(r, g, b), AMBER, np.where(0.299 * r + 0.587 * g + 0.114 * b >= 0.5 * (REF_LIGHT + REF_DARK), LIGHT, DARK))
+    return np.where(amber(r, g, b), AMBER, np.where(0.299 * r + 0.587 * g + 0.114 * b >= 0.5 * (REF_LIGHT + REF_DARK), LIGHT, DARK))
 
 
 def material_class(cols):
@@ -68,7 +68,7 @@ def class_pack():
     key = fc.cache_key()
     if _PACK[0] != key:
         tris = [tc for k, ts in fb.posed('neutral').items() if not k.startswith('mount_') for tc in ts]
-        rgb = _CLS_RGB[material_class([c for _t, c in tris])]
+        rgb = CLS_RGB[material_class([c for _t, c in tris])]
         mat = np.uint32(lit.PAINTED | lit.WOVEN) | (rgb[:, 0] << np.uint32(16)) | (rgb[:, 1] << np.uint32(8)) | rgb[:, 2]
         _PACK[:] = [key, (np.array([t for t, _c in tris], np.float32).reshape(-1, 3), np.repeat(mat.astype(np.uint32), 3))]
     return _PACK[1]
@@ -82,7 +82,7 @@ def our_classes(preset_id, pack, lr):
 def our_classes_depth(preset_id, pack, lr):
     """Our class map through the reference camera `preset_id`, and the raster's `ooz` depth (0 uncovered)."""
     pos, mat = pack
-    m, cam, centre = fr.gpu_camera_for(preset_id, fl.anchors()[2], mult=1.0, cam_delta=fd._cam_delta_for(preset_id))
+    m, cam, centre = fr.gpu_camera_for(preset_id, fl.anchors()[2], mult=1.0, cam_delta=fd.cam_delta_for(preset_id))
     nrm = np.broadcast_to((np.asarray(m, np.float32).reshape(3, 3).T @ np.array([0.0, 0.0, 1.0], np.float32))[None, :], pos.shape).copy()
     reach = float(np.linalg.norm(pos - np.asarray(centre, np.float32), axis=1).max()) + 0.05
     d, rgba = lr.raster(pos, nrm, np.zeros((len(pos), 2), np.float32), mat, np.arange(len(pos), dtype=np.uint32).reshape(-1, 3),
@@ -118,7 +118,7 @@ def view_error(rgba, oc):
 def measure(ref_dir, out_dir=None):
     """Per-view pixel errors of the active model, and their mean; `out_dir` gets reference | ours | wrong pictures."""
     from coaxial.graphics import gpu
-    refs, pack, views = fd._get_refs(pathlib.Path(ref_dir)), class_pack(), {}
+    refs, pack, views = fd.get_refs(pathlib.Path(ref_dir)), class_pack(), {}
     with gpu.LitRaster() as lr:
         for vname, preset_id, _fn in fd.VIEWS:
             oc = our_classes(preset_id, pack, lr)
@@ -126,7 +126,7 @@ def measure(ref_dir, out_dir=None):
             if out_dir:
                 out = pathlib.Path(out_dir)
                 out.mkdir(parents=True, exist_ok=True)
-                vis = np.asarray(_CLS_RGB[oc], np.uint8)
+                vis = np.asarray(CLS_RGB[oc], np.uint8)
                 bad = np.asarray(refs[vname]['rgb'], np.uint8).copy()
                 bad[wrong] = (255, 40, 200)
                 Image.fromarray(np.concatenate([refs[vname]['rgb'], vis, bad], 1)).save(out / f'pixels_{vname.lower()}.png')

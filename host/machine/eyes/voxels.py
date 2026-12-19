@@ -41,9 +41,9 @@ STAND_M = (figure.ANKLE_H, 2.0 * room.DOOR[1])
 #: The 26 neighbours' offsets in a voxel grid, one of each pair.
 _AROUND = np.array([(i, j, k) for i in (-1, 0, 1) for j in (-1, 0, 1) for k in (-1, 0, 1) if (i, j, k) > (0, 0, 0)])
 #: The four neighbours' offsets in a floor grid, one of each pair.
-_BESIDE = np.array([(1, 0), (0, 1)])
+BESIDE = np.array([(1, 0), (0, 1)])
 #: A cell's own and its eight neighbours' offsets, (i, k).
-_ROUND = np.array([(i, k) for i in (-1, 0, 1) for k in (-1, 0, 1)])
+ROUND = np.array([(i, k) for i in (-1, 0, 1) for k in (-1, 0, 1)])
 #: A part of a structure is its own thing where its pooled colour lies this many standard errors off the
 #: structure's kind's lit line, the error the structure's own pixels' scatter: the three-sigma test.
 SIGMA = 3.0
@@ -243,7 +243,7 @@ class Map:
             top = more
         labels, out, parts = np.full(occ.shape, -1), [], []
         for j in range(self.ny):
-            for i, k in self._once(('layer', top[:, j].tobytes()), lambda: _joined(top[:, j], _BESIDE)):
+            for i, k in self._once(('layer', top[:, j].tobytes()), lambda: _joined(top[:, j], BESIDE)):
                 jj, knd = np.full(len(i), j), self._kind((i, np.full(len(i), j), k))[0]
                 c = self.moments[i, jj, k, 0].sum()
                 y = float(self.moments[i, jj, k, 5].sum() / c) if c > 0 else FLOOR_M + (j + 1) * self.voxel
@@ -316,7 +316,7 @@ class Map:
             _w, v = np.linalg.eigh(ik.T @ ik)
             along, across = ik @ v[:, 1], ik @ v[:, 0]
             cells = np.unique((at[0][n] + 1) * (self.nz + 2) + at[2][n] + 1)
-            near = np.unique((cells[:, None] + (_ROUND[:, 0] * (self.nz + 2) + _ROUND[:, 1])[None, :]).ravel())
+            near = np.unique((cells[:, None] + (ROUND[:, 0] * (self.nz + 2) + ROUND[:, 1])[None, :]).ravel())
             if len(cells) > 1 and (np.ptp(along) + 1.0) * (np.ptp(across) + 1.0) > len(near) + 1e-9:
                 todo += [n[along >= 0.0], n[along < 0.0]]
             else:

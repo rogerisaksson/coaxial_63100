@@ -455,7 +455,7 @@ def splat_lit(arrays, m, cam, centre, under_flag: int, layer_m: float):
     c_lit = _LIT_CONST[0]
     if c_lit is None:
         from coaxial.graphics import lit as lit_mod
-        _np, key3, fill3, half3, pal, *_ = lit_mod._const()
+        _np, key3, fill3, half3, pal, *_ = lit_mod.const()
         c_lit = _LIT_CONST[0] = (
             np.ascontiguousarray(key3, dtype=np.float64),
             np.ascontiguousarray(fill3, dtype=np.float64),
@@ -480,7 +480,7 @@ def _lit_constants():
     c_lit = _LIT_CONST[0]
     if c_lit is None:
         from coaxial.graphics import lit as lit_mod
-        _np, key3, fill3, half3, pal, *_ = lit_mod._const()
+        _np, key3, fill3, half3, pal, *_ = lit_mod.const()
         c_lit = _LIT_CONST[0] = (
             np.ascontiguousarray(key3, dtype=np.float64),
             np.ascontiguousarray(fill3, dtype=np.float64),

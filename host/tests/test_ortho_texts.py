@@ -171,17 +171,17 @@ def test_gym_entries_cache_tracks_compiler_files(report):
             kept.disk = lambda d, tag, k, files, extra, fn, size=8: (
                 seen_files.extend(files), orig_disk(d, tag, k, files, extra, fn, size))[1]
             kept.gym_entries(mechatronics.ROBOT, mechatronics.ROBOT, fake_compile, (dep,))
-            kept._ENTRIES.clear()
+            kept.ENTRIES.clear()
             kept.gym_entries(mechatronics.ROBOT, mechatronics.ROBOT, fake_compile, (dep,))
             with open(dep, 'w', encoding='ascii') as f:
                 f.write('V = 22\n')
             st = os.stat(dep)
             os.utime(dep, ns=(st.st_atime_ns, st.st_mtime_ns + 2_000_000_000))
-            kept._ENTRIES.clear()
+            kept.ENTRIES.clear()
             kept.gym_entries(mechatronics.ROBOT, mechatronics.ROBOT, fake_compile, (dep,))
         finally:
             kept.CACHE, kept.disk = orig_cache, orig_disk
-            kept._ENTRIES.clear()
+            kept.ENTRIES.clear()
     tracked = {os.path.abspath(p) for p in seen_files if p}
     want = {os.path.abspath(p) for p in (dsp.__file__, kernel.__file__, patch.__file__, dep)}
     report.check('gym_entries tracks dsp/kernel/patch and extra_files and invalidates on change',

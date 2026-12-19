@@ -43,12 +43,12 @@ def paths():
     return found
 
 
-def _read(path):
+def read(path):
     with open(path, encoding='utf-8', errors='replace') as handle:
         return handle.read()
 
 
-def _headings(text):
+def headings(text):
     """(depth, title, line index) for every ## or ### heading.
 
     `depth` for the heading; `level` is the detail parameter.
@@ -72,8 +72,8 @@ def index(level=None):
     terse = level == TERSE
     lines = []
     for name, path in sorted(paths().items()):
-        text = _read(path)
-        heads = _headings(text)
+        text = read(path)
+        heads = headings(text)
         if terse:
             lines.append(name)
         else:
@@ -105,13 +105,13 @@ def outline(name, level=None):
     if name not in found:
         raise ValueError('no document %r; have %s'
                          % (name, ', '.join(sorted(found))))
-    text = _read(found[name])
+    text = read(found[name])
     # The instruction goes first, not last.
     lines = ["%s: headings only, %d lines. Titles, not answers - "
              "docs(doc='%s', section=TITLE) for the text, "
              "docs(find=TEXT) to search."
              % (name, text.count('\n') + 1, name)]
-    for depth, title, _ in _headings(text):
+    for depth, title, _ in headings(text):
         lines.append('  %s%s' % ('  ' * (depth - 2), title))
     return '\n'.join(lines)
 
@@ -122,9 +122,9 @@ def section(name, wanted, level=None):
     if name not in found:
         raise ValueError('no document %r; have %s'
                          % (name, ', '.join(sorted(found))))
-    text = _read(found[name])
+    text = read(found[name])
     lines = text.splitlines()
-    heads = _headings(text)
+    heads = headings(text)
     needle = wanted.strip().lower()
 
     hit = None
@@ -163,8 +163,8 @@ def find(needle, level=None):
 
     hits = []
     for name, path in sorted(paths().items()):
-        text = _read(path)
-        heads = _headings(text)
+        text = read(path)
+        heads = headings(text)
         for number, line in enumerate(text.splitlines()):
             if low not in line.lower():
                 continue

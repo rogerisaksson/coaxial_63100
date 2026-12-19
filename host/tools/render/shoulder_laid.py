@@ -254,7 +254,7 @@ def wound():
     bends, far, near = [], [], []
     for turn in np.arange(lo, hi + 0.1, 5.0):
         line = coil(float(turn), 160)
-        bends.append(hung._radius(line))
+        bends.append(hung.radius(line))
         rad = np.hypot(line[:, 1], line[:, 2])
         far.append(float(rad.max()) + tees.HOSE_R)
         near.append(float(rad.min()) - tees.HOSE_R - ARBOR_M)

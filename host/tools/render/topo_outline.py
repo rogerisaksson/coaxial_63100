@@ -65,7 +65,7 @@ def _cad(runs):
                 face = cq.Face.makeFromWires(wire(ring), [wire(q) for q in holes])
                 bodies.append(cq.Solid.extrudeLinear(face, cq.Vector(0.0, z1 - z0, 0.0)))
         return bodies[0].fuse(*bodies[1:]).clean() if len(bodies) > 1 else bodies[0]
-    tris = primitives._kept('outlined', make, *key)
+    tris = primitives.kept('outlined', make, *key)
     return 1e3 * tris
 
 

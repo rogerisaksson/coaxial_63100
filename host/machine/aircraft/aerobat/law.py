@@ -6,15 +6,15 @@ from machine.aircraft.aerobatics import ease
 from machine.aircraft.aerobat.airframe import (ATT_KD, ATT_KP, FLOOR_M, GRAVITY, IDLE_RAD_S, K_THRUST,
                                                MASS_KG, RHO, ROLL_KD, ROLL_KP, ROTATE_M_S, ROTOR, RUNWAY_M,
                                                RUNWAY_RAD, SETTLE_KD, WATERFALL_HZ, WATERFALL_RAD, WING,
-                                               _AB_CFG as _AB, _aero_cda)
+                                               AB_CFG as _AB, aero_cda)
 from machine.aircraft.aerobat.alloc import se3_allocate
 from machine.aircraft.aerobat.observer import (flare_step, observe, spin_along, spin_lift_eff, spin_margin,
                                                spin_share, tail_air_share, tail_cushion, tail_floor, tail_kinematics)
 from machine.aircraft.aerobat.step import AERO_TAG, step_arrays
 from machine.aircraft.aerobat.step_obs import blend_mppi
-from machine.aircraft.helicopter.kit import (SO3, Answer, _mat_mul, _plan_hold, _rot_x, _smooth_target,
-                                             _step_hold, _stunt_step, _turn_heading)
-from machine.aircraft.wingborne import (AIRBORNE_M, STALL_RAD, _WB, align_rate,
+from machine.aircraft.helicopter.kit import (SO3, Answer, mat_mul, plan_hold, rot_x, smooth_target,
+                                             step_hold, stunt_step, turn_heading)
+from machine.aircraft.wingborne import (AIRBORNE_M, STALL_RAD, WB, align_rate,
                                         lined, plane, run, whole, wing_blend)
 from tools.cores import bodied
 
@@ -77,7 +77,7 @@ class Core:
         stunt = abs(flips) > 1e-6 or (abs(rolls) > 1e-6 and not fast_row) or abs(wfall) > 1e-6
         if stunt:
             self.airborne = True
-            r_des, w_ff, f_des = _stunt_step(
+            r_des, w_ff, f_des = stunt_step(
                 self, flips, rolls, nose_val, wfall, WATERFALL_HZ, turn, yaw, rate, acc_des, dt,
                 float(row.get('through', -1.0)), float(row.get('kappa', 1.0)))
             self.r_prev = turn
@@ -104,7 +104,7 @@ class Core:
         prev_flip = self.flip_ang
         self.flip_ang, sign = (math.pi, -1.0) if inv >= 0.5 else (0.0, 1.0)
         if self.r_prev is not None:
-            self.r_prev = _mat_mul(self.r_prev, _rot_x(self.flip_ang - prev_flip))
+            self.r_prev = mat_mul(self.r_prev, rot_x(self.flip_ang - prev_flip))
         rh, pace, h = float(row['height']), float(row.get('pace', 0.0)), float(state['h'])
         c, s = math.cos(yaw), math.sin(yaw)
         v_fwd = s * float(state['vel'][0]) + c * float(state['vel'][2])
@@ -139,7 +139,7 @@ class Core:
         r_wing, want_up = plane(WING, turn, (ax_des, ay_des, az_des), u, w_on, want_up, knife_eff, w_roll)
         r_prev_b, w_ff_b = self.r_prev, self.w_ff
         pace_s = pace + w_ask * (min(pace, _AB['smooth_pace_cap']) - pace)
-        r_des, w_ff = _smooth_target(self, tuple(want_up), sign, yaw, rate, pace_s, dt)
+        r_des, w_ff = smooth_target(self, tuple(want_up), sign, yaw, rate, pace_s, dt)
         r_out, w_out, a_ff = wing_blend(self, r_prev_b, w_ff_b, r_des, w_ff, r_wing,
                                         whole(w_on) * (r_wing is not None), rolls, w_roll, rate, dt, _AB)
         return r_out, w_out, f_des, stunt, inv, a_ff
@@ -189,11 +189,11 @@ class Core:
         on = flies(row, self.wingborne)
         rate_p = self.yawed(law, row, state, vel, at)[0]
         r_al = align_rate((c0, s0), vel, on, row, self.roll_ang, dt, _AB)
-        c_al, s_al = _turn_heading((c0, s0), r_al, dt)
+        c_al, s_al = turn_heading((c0, s0), r_al, dt)
         d_c, d_s = c_al * c0 + s_al * s0, s_al * c0 - c_al * s0
         lsp0, lsp1 = law['speed']
         law['speed'] = (lsp0 * d_c + lsp1 * d_s, -lsp0 * d_s + lsp1 * d_c)
-        law['heading'] = _turn_heading((c_al, s_al), rate_p, dt)
+        law['heading'] = turn_heading((c_al, s_al), rate_p, dt)
         reach = max(aerokin.LEAST * GRAVITY, pull_max)
         self.floor = tail_floor(row)
         r_climb = dict(row, height=max(self.floor, row['height'] + self.margin(row))) if row['height'] >= 0.0 else row
@@ -201,7 +201,7 @@ class Core:
         v2 = sum((vx * vx, vy * vy, vz * vz))
         roll_on = abs(row.get('roll', 0.0)) > 1e-6 and row.get('speed', 0.0) > _AB['fast_speed_m_s']
         ka = max(abs(math.sin(0.5 * math.pi * (row.get('knife', 0.0) + self.roll_ang))),
-                 min(1.0, abs(row.get('roll', 0.0)) * _WB['plane_roll_kh_x']))
+                 min(1.0, abs(row.get('roll', 0.0)) * WB['plane_roll_kh_x']))
         kd_wing = min(SETTLE_KD, _AB['wing_kd_scale'] * 2.0 * path_pole(math.sqrt(v2)))
         kd_knife = min(SETTLE_KD, _AB['knife_kd_share'] * ROLL_KP / ROLL_KD)
         kd_roll = _AB['roll_kd_share'] * SETTLE_KD
@@ -240,20 +240,20 @@ class Core:
             s_spot = law['spot']
             law['spot'] = [s_spot[0] + held * (at[0] - s_spot[0]), s_spot[1] + held * (at[2] - s_spot[1])]
         law['heading'] = (c0, s0)
-        return _plan_hold(self, along, dt, ease((row.get('speed', 0.0) - FAST_M_S[0]) / (FAST_M_S[1] - FAST_M_S[0])))
+        return plan_hold(self, along, dt, ease((row.get('speed', 0.0) - FAST_M_S[0]) / (FAST_M_S[1] - FAST_M_S[0])))
 
     def setpoint(self, law, row, state, turn, vel, at, u, w_lift, dt, pull_max, along=None):
         """Outer guidance and setpoint regulation on SE(3): `(r_des, w_ff, f_des, stunt, inv,
         rh, c, s, target_yaw)` for the inner dynamic SE(3) loop (`se3`)."""
         prev_ctrl = state.get('controls', self.Controls[2:])
-        drag = 0.5 * RHO * _aero_cda(*prev_ctrl[1:3]) / MASS_KG * math.hypot(*u)
+        drag = 0.5 * RHO * aero_cda(*prev_ctrl[1:3]) / MASS_KG * math.hypot(*u)
         w_eff = spin_lift_eff(u, turn, w_lift, row, spin_share(row, self.airborne, self.wingborne))
         air_acc = [(1.0 - self.wing_air) * (self.push_hat[a] + w_eff[a] / MASS_KG)
                    + self.wing_air * self.push_slow[a] - drag * u[a] for a in (0, 1, 2)]
-        along = self.plan(law, row, state, dt, pull_max, vel, at) if along is None else (_step_hold(self, along, dt) or along)
+        along = self.plan(law, row, state, dt, pull_max, vel, at) if along is None else (step_hold(self, along, dt) or along)
         r_al = align_rate(law['heading'], vel, flies(row, self.wingborne), row, self.roll_ang, dt, _AB)
         rate, target_yaw = self.yawed(law, row, state, vel, at)
-        law['heading'] = c, s = _turn_heading(law['heading'], rate + r_al, dt)
+        law['heading'] = c, s = turn_heading(law['heading'], rate + r_al, dt)
         yaw = math.atan2(s, c)
         stop_h = _AB['stop_row_m']
         self.landed = stop_h < row['height'] < 0.0 and (self.landed or (self.airborne and state['h'] <= TOUCH_M))
@@ -308,7 +308,7 @@ class Core:
         u, knife = (vel[0] - wd[0], vel[1] - wd[1], vel[2] - wd[2]), row.get('knife', 0.0)
         # On its side the wing's share is the air's it meets; rolling on, the speed it is asked: the air's, that a
         # crosswind on the rolling side swings 6.2-6.7 m/s a turn, swung a 6 m/s harrier's hang 49-60 deg.
-        k_roll, speed = min(1.0, abs(row.get('roll', 0.0)) * _WB['plane_roll_kh_x']), float(row.get('speed', 0.0))
+        k_roll, speed = min(1.0, abs(row.get('roll', 0.0)) * WB['plane_roll_kh_x']), float(row.get('speed', 0.0))
         k = flies(row, max(self.wingborne, max(abs(knife) * sum(x * x for x in u), k_roll * speed * speed)
                            / (_AB['knife_rotate_share'] * ROTATE_M_S) ** 2))
         self.wingborne, self.wing_air = (row.get('wing', 1.0) * (x + k * (1.0 - x))

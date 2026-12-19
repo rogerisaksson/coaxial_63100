@@ -52,7 +52,7 @@ def _fitting(end, way):
     """The fitting a hose goes on, its end at `end`, the hose leaving along `way`."""
     import numpy as np
     end, way = np.asarray(end, float), np.asarray(way, float)
-    return km._rod(end - tees.FITTING[0] * way, end, tees.FITTING[1], tees.PIPE_INK)
+    return km.rod(end - tees.FITTING[0] * way, end, tees.FITTING[1], tees.PIPE_INK)
 
 
 def _stub(root, way):
@@ -61,8 +61,8 @@ def _stub(root, way):
     import numpy as np
     root, way = np.asarray(root, float), np.asarray(way, float)
     end = root + (tees.STUB_M + tees.PIPE_LEG) * way
-    return (km._rod(root - 0.003 * way, root + 0.0012 * way, tees.COLLAR_R, tees.PIPE_INK)
-            + km._rod(root, end, tees.PIPE[1], tees.PIPE_INK) + _fitting(end, way)), end
+    return (km.rod(root - 0.003 * way, root + 0.0012 * way, tees.COLLAR_R, tees.PIPE_INK)
+            + km.rod(root, end, tees.PIPE[1], tees.PIPE_INK) + _fitting(end, way)), end
 
 
 def _elbow(mouth, up, back):
@@ -75,7 +75,7 @@ def _elbow(mouth, up, back):
     centre = start + rb * back
     path = [mouth] + [centre - rb * (math.cos(t) * back + math.sin(t) * up) for t in np.linspace(0.0, 0.5 * math.pi, 13)]
     end = path[-1] + tees.PIPE_LEG * back
-    tris = km._wire(path + [end], r, tees.PIPE_INK)
+    tris = km.wire(path + [end], r, tees.PIPE_INK)
     return tris + _fitting(mouth, up) + _fitting(end, back), end
 
 
@@ -121,7 +121,7 @@ def span():
     lay, fit = nl.laid(), fitted()
     origin = (0.0, lay['neck'][0], lay['neck'][1])
     lo, hi = drives.TRAVEL['neck']
-    back = km._rx(lo)
+    back = km.rx(lo)
     drums = [(lay['motor'][0], lay['motor'][1], lay['motor'][2]), (lay['band'][0], lay['band'][1], lay['band'][2])]
     return {'name': 'neck', 'kind': 'bus', 'travel': (0.0, hi - lo),
             'from': ('still', tuple(float(v) for v in fit['a'] - origin), (0.0, 1.0, 0.0)),
@@ -163,7 +163,7 @@ def still():
     (ny, nz), back, out = lay['neck'], lay['motor'][0], lay['band'][2]
     on = [t for name in ('block', 'spine', 'bay guard') for t in nm.still()[name]]
     hose = tees.hose(line['hose'])
-    sleeve = km._rod(line['sleeve'][0], line['sleeve'][-1], SLEEVE_M, SLEEVE)
+    sleeve = km.rod(line['sleeve'][0], line['sleeve'][-1], SLEEVE_M, SLEEVE)
     end = line['sleeve'][-1]
     low, high = ny + INTO_M - 0.002, ny + INTO_M - 0.002 + CAP_M[0]
     rear = nz - math.sqrt(out * out - (low - ny) * (low - ny))           # the band's back where the cap begins
@@ -182,7 +182,7 @@ def posed(nod=0.0):
     the hose between hung as the joint has turned it (`hung_at`)."""
     lay = nl.laid()
     out = dict(still())
-    out['floor pipe'] = nm._spun(fitted()['nods'], nod, (0.0, lay['neck'][0], lay['neck'][1]), 'x')
+    out['floor pipe'] = nm.spun(fitted()['nods'], nod, (0.0, lay['neck'][0], lay['neck'][1]), 'x')
     out['neck hose'] = tees.hose(hung_at(nod))
     return out
 
@@ -205,7 +205,7 @@ def aired():
     for nod in (turn + drives.TRAVEL['neck'][0] for turn in hung.turns(span())):
         path = hung_at(nod)
         free = path[np.linalg.norm(path - path[0], axis=1) > tees.FITTING[0]]       # past the elbow's own fitting
-        moved = KDTree(nods @ km._rx(float(nod)).T + origin)
+        moved = KDTree(nods @ km.rx(float(nod)).T + origin)
         least = min(least, float(fixed.query(free)[0].min()), float(moved.query(free)[0].min()))
     return least - tees.HOSE_R
 

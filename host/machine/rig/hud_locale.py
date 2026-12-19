@@ -59,7 +59,7 @@ _JA_PACK = {
 #: Order: (coaxial, session, attitude, angle, meter, capture, gate_drv, rotor, thermal,
 #:         motor, chat, render, humanoid, quad, heli, orni, aero, atlas, quit,
 #:         locked, standby, track, flight, field, temp, marked)
-_LEXICONS = {
+LEXICONS = {
     'ko': (
         '코액셜', '세션', '기판 자세', '축 각도', '계기 브리지', '캡처',
         '게이트', '로터 관측', '열 관측', '모터 제어', '통신', '엔진',
@@ -237,11 +237,11 @@ _REGION_MAP = {
 _PACK_CACHE: dict = {}
 
 
-def _build_pack(lang: str) -> dict:
-    if lang == 'ja' or lang not in _LEXICONS:
+def build_pack(lang: str) -> dict:
+    if lang == 'ja' or lang not in LEXICONS:
         return _JA_PACK
     (coax, sess, att, ang, mtr, cap, gdrv, rot, thm, mot, cht, rnd,
-     hum, qd, hel, orn, aer, atl, qt, lck, stby, trk, flt, fld, tmp, mrk) = _LEXICONS[lang]
+     hum, qd, hel, orn, aer, atl, qt, lck, stby, trk, flt, fld, tmp, mrk) = LEXICONS[lang]
     pages = {
         'COAXIAL 63100': (coax, '>> %s %s' % (coax, stby), '%s 01' % coax),
         'SESSION': (sess, '>> %s' % trk, '%s 6' % sess),
@@ -281,11 +281,11 @@ def _system_locale() -> str:
         val = os.environ.get(var)
         if val and val.upper() not in ('C', 'POSIX', 'C.UTF-8', 'C.UTF8'):
             return val
-    return _os_locale()
+    return os_locale()
 
 
 @functools.cache
-def _os_locale() -> str:
+def os_locale() -> str:
     """The OS's own locale tag, asked once a process: asked each frame (`pack`), its buffer made a ctypes array
     type a frame for the collector to free."""
     if os.name == 'nt':
@@ -336,7 +336,7 @@ def pack(override=None) -> dict:
     lang = resolve_lang(tag)
     got = _PACK_CACHE.get(lang)
     if got is None:
-        got = _PACK_CACHE[lang] = _build_pack(lang)
+        got = _PACK_CACHE[lang] = build_pack(lang)
     return got
 
 

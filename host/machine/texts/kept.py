@@ -154,7 +154,7 @@ def disk(kept, tag: str, key, files, extra, fn, size: int = 8):
     return got
 
 
-_ENTRIES: dict = {}
+ENTRIES: dict = {}
 
 
 def gym_entries(name: str, default_name: str, compile_fn, extra_files=()):
@@ -164,10 +164,10 @@ def gym_entries(name: str, default_name: str, compile_fn, extra_files=()):
     from machine.texts import acts, curves, dsp, kernel, maneuver, ortho, patch
     extras = tuple(extra_files)
     key = (name, mechatronics.ROBOT, figure.SCALE, gait.SIMILAR, extras)
-    hit = _ENTRIES.get(key)
+    hit = ENTRIES.get(key)
     if hit is not None:
         return list(pickle.loads(hit))
-    lisp_path = os.path.join(os.path.dirname(ortho._FILE), name + '.lisp')
+    lisp_path = os.path.join(os.path.dirname(ortho.FILE), name + '.lisp')
     try:
         inc = tuple(ortho.sources(lisp_path))
     except (SyntaxError, OSError):
@@ -178,4 +178,4 @@ def gym_entries(name: str, default_name: str, compile_fn, extra_files=()):
                 maneuver.__file__, acts.__file__, curves.__file__, clocked.__file__)
              if name == default_name else ())
     files = inc + extra + extras + mechatronics.body_sources(mechatronics.ROBOT) + (ortho.__file__,)
-    return list(disk(_ENTRIES, 'entries', key, files, key, lambda k: compile_fn(k[0])))
+    return list(disk(ENTRIES, 'entries', key, files, key, lambda k: compile_fn(k[0])))

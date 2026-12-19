@@ -14,7 +14,7 @@ RIM_INK = (120, 132, 150)
 _WORKER_CUT = [None]
 
 
-def _resolve_inset(spec, pose, yaw, pitch, width, height, gate, line_, field, clock):
+def resolve_inset(spec, pose, yaw, pitch, width, height, gate, line_, field, clock):
     """Expand compact `_craft_inset` worker descriptor off the UI thread, or pass regular dicts through."""
     if not isinstance(spec, dict) or '_craft_inset' not in spec:
         return spec, False, 25.0
@@ -153,7 +153,7 @@ def render_craft(pose, rotors, width, height, yaw, pitch, reach, sight, base_rea
                              clock=clock if world else None, blurred=blurred)
     own = ([] if see == 'bare' else discs_fn(pose, rotors, m, fine, centre)) + (
         arrows_fn(pose, thrusts, m, fine, centre) if thrusts is not None else [])
-    inset, flir_on, peak_c = _resolve_inset(inset, pose, yaw, pitch, width, height, gate, line_, course_mod, clock)
+    inset, flir_on, peak_c = resolve_inset(inset, pose, yaw, pitch, width, height, gate, line_, course_mod, clock)
     if flir_on:
         if peak_c <= 25.0 and rotors:
             peak_c = max((float(v) for r in rotors for v in r[2:5] if v is not None), default=25.0)

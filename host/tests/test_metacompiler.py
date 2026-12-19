@@ -85,7 +85,7 @@ def test_a_build_compiled_anew_is_its_cache(r):
     kept = {'subtrees': body.subtrees(), 'servos': body.servos(), 'gait': body.gait()}
     off = [k for k in fresh if _plain(fresh[k]) != _plain(kept[k])]
     r.check('its body\'s subtrees, servos and gait compiled anew are the cached', not off, off)
-    again, held = craft._build_aircraft(), craft._compiled()
+    again, held = craft.build_aircraft(), craft.compiled()
     off = [k for k in again if _plain(again[k]) != _plain(held[k])]
     r.check('every craft\'s blocks and parts compiled anew are the cached', not off and set(again) == set(held), off)
 
@@ -94,7 +94,7 @@ def test_no_compiled_number_is_not_a_number(r):
     """Every number of its subtrees, servos, gait and of the crafts' blocks and parts is finite."""
     from machine.aircraft import compile as craft
     from machine.body import compile as body
-    whole = {'subtrees': body.subtrees(), 'servos': body.servos(), 'gait': body.gait(), 'craft': craft._compiled()}
+    whole = {'subtrees': body.subtrees(), 'servos': body.servos(), 'gait': body.gait(), 'craft': craft.compiled()}
     numbers = list(_numbers(whole))
     wild = [p for p, v in numbers if not math.isfinite(v)]
     r.check('%d compiled numbers, every one finite' % len(numbers), len(numbers) > 500 and not wild, wild[:8])

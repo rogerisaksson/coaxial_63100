@@ -47,7 +47,7 @@ FEET = ('foot', 'toes')
 
 def both(**deg):
     """A pose's joints, both sides."""
-    return joints._both(**deg)
+    return joints.both(**deg)
 
 
 def side(s, **deg):
@@ -92,7 +92,7 @@ class Scene:
         big = max((k for k in range(m.ngeom) if m.geom_bodyid[k] == self.bed), key=lambda k: m.geom_size[k].max())
         self.centre, self.half = d.geom_xpos[big].copy(), float(m.geom_size[big].max())
         self.ids = {m.body(i).name: i for i in range(m.nbody)}
-        self.robot_own = np.array([edge._rooted(m, b, world.pelvis) for b in range(m.nbody)], int)
+        self.robot_own = np.array([edge.rooted(m, b, world.pelvis) for b in range(m.nbody)], int)
         self.force = np.zeros(6)
 
     def along(self, body):

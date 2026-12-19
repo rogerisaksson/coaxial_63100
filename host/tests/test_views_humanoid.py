@@ -259,7 +259,7 @@ def test_scenario_deck_tour_handoff_and_cybernetic_hud(report):
     report.check('the header: BAL, THM, STB', all(w in show_humanoid.gauges(st).plain for w in ('BAL', 'THM', 'STB')))
     vpb = show_humanoid.badge(80, 24, st)
     r1 = ''.join(chr(c) for (r, _), (c, _) in sorted(vpb.items()) if r == 1)
-    jr = humanoid_column._joint_row({'temp': {'spine': 42.0}}, 'spine', 'spine', 'temp')[1].plain
+    jr = humanoid_column.joint_row({'temp': {'spine': 42.0}}, 'spine', 'spine', 'temp')[1].plain
     buf = io.StringIO()
     c40 = Console(file=buf, width=40, theme=stage.THEME, legacy_windows=False)
     for b in humanoid_column.boxes(st, nom, 'dots'):
@@ -299,11 +299,11 @@ def test_the_robots_clothes_bend_at_the_joints(report):
     frames = body._frames(stride)
     mp_c = c_raster.moved(body.dense[0], body.dense[1], body.dense_spans, frames)
     mp_p = shapes.moved_py(body.dense[0], body.dense[1], body.dense_spans, frames)
-    m, fine, centre = gynoid._looked(120, 40, 30.0, 8.0, 1.0, (0.0, 0.0))
+    m, fine, centre = gynoid.looked(120, 40, 30.0, 8.0, 1.0, (0.0, 0.0))
     pr_c = c_raster.project(bent, m, fine, centre)
     pr_p = lit.project_py(bent, m, fine, centre)
     sp_c = c_raster.splat_bins(bent, body.dense[3], m, fine, centre, lit.UNDER, lit.LAYER_M)
-    sp_p = lit._splat_bins_py(bent, body.dense[3], m, fine, centre)
+    sp_p = lit.splat_bins_py(bent, body.dense[3], m, fine, centre)
     raster_ok = (not has_cc) or (
         mp_c is not None and pr_c is not None and sp_c is not None
         and np.array_equal(mp_c[0], mp_p[0]) and np.array_equal(mp_c[1], mp_p[1])

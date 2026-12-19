@@ -53,7 +53,7 @@ def actual(now, keys):
     if not now:
         return (0.0, 0.0, 0.0)
     hd = arrows.pelvis_yaw(now)
-    return arrows._actual_twist(now, keys, math.sin(hd), math.cos(hd), str(now.get('doing', 'rest')), True)
+    return arrows.actual_twist(now, keys, math.sin(hd), math.cos(hd), str(now.get('doing', 'rest')), True)
 
 
 _ANSI = {}
@@ -68,7 +68,7 @@ def _ansi(raw):
     return got
 
 
-def _joint_row(now, joint, label, shown):
+def joint_row(now, joint, label, shown):
     get = lambda k, d=0.0: float((now.get(k) or {}).get(joint, d)) if now else d
     deg, tau, pwr, deg_c, pk = get('angles'), abs(get('torque')), get('power'), get('temp', 25.0), max(1.0, get('peak', 100.0))
     p_cl = max(-999.0, min(999.0, pwr))
@@ -164,7 +164,7 @@ def boxes(state, now, name):
         ('      tier', _tier_row(state, now, emu))]))
     for sub in TYPES['gynoid'].body:
         out.append(hud(sub.name.replace('_', ' ').upper(), [
-            _joint_row(now, j, j.split('_', 1)[-1] if sub.name != 'axis' else j, shown) for j in sub.actuators]))
+            joint_row(now, j, j.split('_', 1)[-1] if sub.name != 'axis' else j, shown) for j in sub.actuators]))
     ld = w_now.get('load') or {}
     lh = float((ld.get('left_hand') or (0.0,))[0])
     rh = float((ld.get('right_hand') or (0.0,))[0])

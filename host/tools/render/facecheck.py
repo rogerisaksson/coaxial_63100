@@ -16,7 +16,7 @@ import os
 import re
 import sys
 
-from coaxial.draw.orientation import _qmul
+from coaxial.draw.orientation import qmul
 from coaxial.graphics import wireframe
 from tools import HOST
 from tools.render import oracle
@@ -42,7 +42,7 @@ def euler(x, y, z, order):
              'z': turn((0, 0, 1), z)}
     q = (0.0, 0.0, 0.0, 1.0)
     for name in order:
-        q = _qmul(q, parts[name])
+        q = qmul(q, parts[name])
     return q
 
 

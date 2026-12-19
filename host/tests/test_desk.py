@@ -75,11 +75,11 @@ def test_the_compile_builds_on_beside_a_page_at_the_lowest_priority(report):
     from terminal import compiling
     run = subprocess.Popen([sys.executable, '-c', 'import subprocess, sys, time; '
                             'subprocess.Popen([sys.executable, "-c", "import time; time.sleep(30)"]); time.sleep(30)'])
-    was = compiling._RUN[0]
+    was = compiling.RUN[0]
     try:
         compiling.quiet(True)
-        with compiling._LOCK:
-            compiling._RUN[0] = run
+        with compiling.LOCK:
+            compiling.RUN[0] = run
         import time
         time.sleep(0.5)
         compiling.quiet(True)
@@ -88,8 +88,8 @@ def test_the_compile_builds_on_beside_a_page_at_the_lowest_priority(report):
         compiling.quiet(False)
         back = [int(p.nice()) for p in tree]
     finally:
-        with compiling._LOCK:
-            compiling._RUN[0] = was
+        with compiling.LOCK:
+            compiling.RUN[0] = was
         for proc in psutil.Process(run.pid).children(recursive=True) + [psutil.Process(run.pid)]:
             proc.kill()
         run.wait()                                      # killed: reaped at once, never left behind

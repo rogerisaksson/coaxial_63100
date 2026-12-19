@@ -89,7 +89,7 @@ def _glyph(dx, dy):
     return '/' if (dx > 0) != (dy > 0) else '\\'
 
 
-def _fast_packed_ansi(codes, inks, width: int, height: int) -> str:
+def fast_packed_ansi(codes, inks, width: int, height: int) -> str:
     """Encode packed 24-bit `inks` and `codes` directly into ANSI lines without `np.unique`."""
     cs, ks = codes.tolist(), inks.tolist()
     sgr, chr_, reset = _PACKED_SGR, chr, ansi.RESET
@@ -116,7 +116,7 @@ def _fast_packed_ansi(codes, inks, width: int, height: int) -> str:
     return '\n'.join(lines)
 
 
-def _rows(codes, inks, width, height):
+def rows(codes, inks, width, height):
     """The frame's codepoints and packed tones as the writers after the face take them: rows of
     characters, and of (r, g, b) or None."""
     from coaxial.model.blocks import numpy as np
@@ -128,7 +128,7 @@ def _rows(codes, inks, width, height):
             [tones[r * width:(r + 1) * width] for r in range(height)])
 
 
-def _wire(grid, tone, edges, buf, m, cam, colour):
+def wire(grid, tone, edges, buf, m, cam, colour):
     """The chosen edges as strokes, hidden by the solid with a 2 % grace, cued by depth: the
     drawing with no face."""
     width, height = cam['width'], cam['height']

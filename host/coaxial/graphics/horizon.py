@@ -10,7 +10,7 @@ MODES says which are drawn, Z cycles them.
 """
 import math
 
-from coaxial.graphics.arrows import _ring_segments, surface_at
+from coaxial.graphics.arrows import ring_segments, surface_at
 from machine.body import reach
 from machine.body.figure import ANKLE_H, FOREARM, UPPER_ARM, frames, quat
 from machine.body.drives import TRAVEL
@@ -108,7 +108,7 @@ def segments(now, props=(), show='all'):
         for k, side in enumerate((1.0, -1.0)):
             out.append((room((cx, cz), soles[1 - k], side, heading, props),
                         ROOM_INK if seen['stance'][k] > 0.5 else SWING_INK))
-        out.append((_ring_segments(seen['xi'][0], seen['xi'][1], CAPTURE_M, props, 8), CAPTURE_INK))
+        out.append((ring_segments(seen['xi'][0], seen['xi'][1], CAPTURE_M, props, 8), CAPTURE_INK))
     if show in ('arms', 'all'):
         low, high = seen.get('shoulder', (-math.pi, math.pi))
         for side in ('left', 'right'):

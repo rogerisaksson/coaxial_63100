@@ -47,14 +47,14 @@ _NO_ROOM_LEFT = (
     'actually sized for.')
 
 
-def _runner_crashed(exc):
+def runner_crashed(exc):
     """Whether this error is ollama's runner dying, rather than a request
     it refused - the first is worth asking again, the second never is."""
     text = str(exc).lower()
     return any(marker in text for marker in _RUNNER_CRASH)
 
 
-def _out_of_memory(exc):
+def out_of_memory(exc):
     """Whether the host ran out of memory, rather than the runner having
     simply fallen over.
     """
@@ -271,8 +271,8 @@ class Ollama(Model):
         """
         if attempt >= RUNNER_RETRIES:
             return False
-        if not _out_of_memory(exc):
-            return _runner_crashed(exc)
+        if not out_of_memory(exc):
+            return runner_crashed(exc)
         if not self._make_room(attempt):
             raise OllamaError('%s\n%s' % (exc, _NO_ROOM_LEFT))
         payload['options'] = dict(self.options)

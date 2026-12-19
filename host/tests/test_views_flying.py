@@ -237,7 +237,7 @@ def test_a_drawing_whose_worker_ends_is_told_at_once(report):
     closed = []
     dead = type('D', (), {'alive': lambda self: False, 'close': lambda self: closed.append(1)})()
     key = ('builtins', 'dict')
-    ahead_mod._KEPT[key] = dead
+    ahead_mod.KEPT[key] = dead
     ok_keep = False
     try:
         ahead_mod.keep(*key)
@@ -247,23 +247,23 @@ def test_a_drawing_whose_worker_ends_is_told_at_once(report):
         finally:
             got_w.close()
     finally:
-        old = ahead_mod._KEPT.pop(key, None)
+        old = ahead_mod.KEPT.pop(key, None)
         if old is not None and old is not dead:
             old.close()
     report.check('ahead.keep closes a dead worker before replacing', ok_keep, closed)
     from rich.color import Color
     from terminal.ui import marquee
-    was_styles = dict(marquee._STYLES)
+    was_styles = dict(marquee.STYLES)
     try:
-        marquee._STYLES.clear()
+        marquee.STYLES.clear()
         for k in range(marquee.SGR_KEPT + 100):
-            marquee._style_of(Color.from_rgb(k & 255, (k >> 8) & 255, (k >> 16) & 255), None)
-        capped = len(marquee._STYLES) <= marquee.SGR_KEPT
+            marquee.style_of(Color.from_rgb(k & 255, (k >> 8) & 255, (k >> 16) & 255), None)
+        capped = len(marquee.STYLES) <= marquee.SGR_KEPT
     finally:
-        marquee._STYLES.clear()
-        marquee._STYLES.update(was_styles)
-    report.check('marquee._style_of bounds _STYLES at SGR_KEPT across distinct RGB colours',
-                 capped, len(marquee._STYLES))
+        marquee.STYLES.clear()
+        marquee.STYLES.update(was_styles)
+    report.check('marquee.style_of bounds _STYLES at SGR_KEPT across distinct RGB colours',
+                 capped, len(marquee.STYLES))
     from coaxial.graphics import crew as crew_mod
     ev = []
 
@@ -338,7 +338,7 @@ def test_a_wing_flapping_past_a_frame_is_not_smeared(report):
     for k in range(3):
         rotors = [(150.0 * k / 30.0, 150.0, 30.0, 30.0, 30.0)] * 2
         craft_view.render_craft(pose, rotors, 120, 36, 30.0, 18.0, og.REACH, og.SIGHT, og.REACH, None, True, lit, True,
-                                None, None, False, None, 'shell', 1.0, og._posed, og._stroke_arcs,
+                                None, None, False, None, 'shell', 1.0, og._posed, og.stroke_arcs,
                                 lambda *_a: [], clock=k / 30.0)
     held = lit._mesh_hist[-1][4] if lit._mesh_hist else None
     report.check("the blur's history the carapace's indices alone", held == cut, (held, cut))

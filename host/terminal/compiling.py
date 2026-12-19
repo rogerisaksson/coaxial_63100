@@ -18,11 +18,11 @@ import time
 #: {machine: [its compile's share, its last step's text, when the compile began (time.monotonic)]} while its compile
 #: is under way; a machine not here is done or was never behind.
 STATE: dict = {}
-_LOCK = threading.Lock()
+LOCK = threading.Lock()
 #: The compile's process while it runs and the machines it compiles, generation counter, and one-shot atexit
 #: guard plus reap timeout (s).
-_RUN: list = [None]
-_ITS: list = [()]
+RUN: list = [None]
+ITS: list = [()]
 _GEN: list = [0]
 _ATEXIT: list = [False]
 _STOP_WAIT_S = 1.0
@@ -56,7 +56,7 @@ def needs_of(page):
 def note(target, text, share=0.0):
     """Record or update an in-process C11 or mesh compile step for `target` in `STATE`."""
     now = time.monotonic()
-    with _LOCK:
+    with LOCK:
         if target in STATE:
             STATE[target][:2] = [share, text]
         else:
@@ -65,7 +65,7 @@ def note(target, text, share=0.0):
 
 def done(target):
     """Clear `target` from `STATE` once its compile or preload finishes."""
-    with _LOCK:
+    with LOCK:
         STATE.pop(target, None)
 
 
@@ -74,8 +74,8 @@ def start(machines):
     slower robot so aircraft never sit behind humanoid builds, read from a thread into STATE."""
     import atexit
     from tools.sim import warmed
-    with _LOCK:
-        if _RUN[0] is not None:
+    with LOCK:
+        if RUN[0] is not None:
             return []
         gen = _GEN[0]
     behind = warmed.behind(machines)
@@ -83,57 +83,57 @@ def start(machines):
         return []
     ordered = [m for m in behind if m != warmed.ROBOT] + [m for m in behind if m == warmed.ROBOT]
     began = time.monotonic()
-    with _LOCK:
-        if _RUN[0] is not None or _GEN[0] != gen:
+    with LOCK:
+        if RUN[0] is not None or _GEN[0] != gen:
             return []
         STATE.update({m: [0.0, 'WAITING', began] for m in ordered})
-        run = _RUN[0] = warmed.started(ordered)
-        _ITS[0] = tuple(ordered)
+        run = RUN[0] = warmed.started(ordered)
+        ITS[0] = tuple(ordered)
         if not _ATEXIT[0]:
             # Windows ends no child with its parent: a terminal closed mid-compile left it building on.
             atexit.register(stop)
             _ATEXIT[0] = True
-    threading.Thread(target=_read, args=(run, ordered), name='compiling', daemon=True).start()
+    threading.Thread(target=read, args=(run, ordered), name='compiling', daemon=True).start()
     return ordered
 
 
-def _read(run, behind):
+def read(run, behind):
     """`run`'s lines into STATE as they come, each machine let go at its end - its last line's, or the run's -, while
     `run` is the compile's: stopped, its reader read on 0.6-0.9 s and let go the machines a compile begun since had
     put in STATE, their entries chosen while that one compiled them."""
     from tools.sim import warmed
 
     def step(machine, share, text):
-        with _LOCK:
-            if _RUN[0] is not run:
+        with LOCK:
+            if RUN[0] is not run:
                 return
             for m in behind[:behind.index(machine)] if machine in behind else ():
                 STATE.pop(m, None)
             if machine in STATE:
                 STATE[machine][:2] = [share, text]
     def done(machine):
-        with _LOCK:
-            if _RUN[0] is run:
+        with LOCK:
+            if RUN[0] is run:
                 STATE.pop(machine, None)
     try:
         warmed.told(run, step, done)
     finally:
-        with _LOCK:
-            if _RUN[0] is run:
+        with LOCK:
+            if RUN[0] is run:
                 for m in behind:
                     STATE.pop(m, None)
-                _RUN[0], _ITS[0] = None, ()
+                RUN[0], ITS[0] = None, ()
 
 
 def busy(machine):
     """Whether `machine`'s compile is under way."""
-    with _LOCK:
+    with LOCK:
         return machine in STATE
 
 
 def blocking(machine):
     """Whether `machine` is actively compiling right now (not merely queued behind another page)."""
-    with _LOCK:
+    with LOCK:
         got = STATE.get(machine)
     return got is not None and got[1] != 'WAITING'
 
@@ -141,7 +141,7 @@ def blocking(machine):
 def said(machine, now=None):
     """What `machine`'s entry says while its compile is under way - its last step and the time the compile has
     stood -, None when it is done."""
-    with _LOCK:
+    with LOCK:
         got = STATE.get(machine)
     if got is None:
         return None
@@ -155,8 +155,8 @@ def quiet(on):
     stopped to be begun again from its start as the page is left, a pull's restamp every machine's again - and below
     normal back at the front page, the pace it had where the relay's jobs run below normal too. A process it starts
     takes its priority as it starts; on POSIX it only goes lower."""
-    with _LOCK:
-        run = _RUN[0]
+    with LOCK:
+        run = RUN[0]
     if run is None or run.poll() is not None:
         return
     import os
@@ -178,10 +178,10 @@ def quiet(on):
 def stop():
     """The compile ended where it runs: its machines left as they stand, compiled again when next behind - its own
     entries let go, not those a warm-up still building (`note`) holds."""
-    with _LOCK:
+    with LOCK:
         _GEN[0] += 1
-        run, its = _RUN[0], _ITS[0]
-        _RUN[0], _ITS[0] = None, ()
+        run, its = RUN[0], ITS[0]
+        RUN[0], ITS[0] = None, ()
         for m in its:
             STATE.pop(m, None)
     if run is not None:

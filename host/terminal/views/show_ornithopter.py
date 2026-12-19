@@ -43,7 +43,7 @@ def thrusts(frame, rotors):
     w_fore, w_aft = rotors[0]['w'], rotors[1]['w']
     w_sq = w_fore * w_fore + w_aft * w_aft
     w_eq = math.sqrt(0.5 * w_sq)
-    total = ornithopter._flap_thrust(stroke, along, math.hypot(float(vel[0]), float(vel[2])), w_eq)
+    total = ornithopter.flap_thrust(stroke, along, math.hypot(float(vel[0]), float(vel[2])), w_eq)
     share_f = (w_fore * w_fore / w_sq) if w_sq > 0.0 else 0.5
     return total * share_f, total * (1.0 - share_f)
 

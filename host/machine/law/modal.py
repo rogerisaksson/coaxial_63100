@@ -334,8 +334,8 @@ def poses(a, y, fr, posture, bend, arms, reaches, folds, knees, w, clear=0.0):
 RECLINED_RAD = 0.35
 
 
-_ST0, _LG0, _FL0, _FD0 = STANCE.start, LET_GO.start, FOLDS.start, FOLD.start
-_FR0, _SW0, _ED0, _RS0 = FOLD_RATE.start, SWINGS.start, EDGE.start, RESTS.start
+ST0, LG0, FL0, FD0 = STANCE.start, LET_GO.start, FOLDS.start, FOLD.start
+FR0, SW0, ED0, RS0 = FOLD_RATE.start, SWINGS.start, EDGE.start, RESTS.start
 _SWING_SIDES = ((), (0,), (1,), (0, 1))
 
 
@@ -368,21 +368,21 @@ def given(a, y, posed, knees, bend, fr, pitched_=pitched):
     its own: through the knees' summed row and the robot's posture alone it stayed at 30 deg and the robot's
     hip was still extending, 82 deg/s, as its toes left - a woman's flexes there."""
     sw_at, pose, turns, tips = posed
-    st0, st1 = float(a[_ST0]), float(a[_ST0 + 1])
-    lg0, lg1 = float(a[_LG0]), float(a[_LG0 + 1])
+    st0, st1 = float(a[ST0]), float(a[ST0 + 1])
+    lg0, lg1 = float(a[LG0]), float(a[LG0 + 1])
     k0, k1 = knees[0], knees[1]
     f0, f1 = (st0 < 0.5) & (lg0 < 0.5), (st1 < 0.5) & (lg1 < 0.5)
     free = _SWING_SIDES[f0 + 2 * f1]
-    folded = _SWING_SIDES[(f0 & (float(a[_FL0]) > 0.5)) + 2 * (f1 & (float(a[_FL0 + 1]) > 0.5))]
-    pre = _SWING_SIDES[((st0 > 0.5) & (float(a[_SW0]) > 0.5)) + 2 * ((st1 > 0.5) & (float(a[_SW0 + 1]) > 0.5))]
+    folded = _SWING_SIDES[(f0 & (float(a[FL0]) > 0.5)) + 2 * (f1 & (float(a[FL0 + 1]) > 0.5))]
+    pre = _SWING_SIDES[((st0 > 0.5) & (float(a[SW0]) > 0.5)) + 2 * ((st1 > 0.5) & (float(a[SW0 + 1]) > 0.5))]
     speeds, accs = y[VSOLE].reshape(2, 3), a[SOLE_ACC].reshape(2, 3)
     borne, bend_rate = float(a[BORNE]), float(a[BEND_RATE])
     return {'stance': (st0 > 0.5, st1 > 0.5), 'let_go': (lg0 > 0.5, lg1 > 0.5),
             'com_acc': a[COM_ACC].copy(), 'turns': _TURNS_OF[int(a[TURNED]) > 0](turns), 'posture': pose,
             'kdot': a[KDOT].copy(), 'knee_rate': (float(bend[k0] * bend_rate), float(bend[k1] * bend_rate)),
-            'settle': a[SETTLE].reshape(2, 6).copy(), 'edge': (float(a[_ED0]), float(a[_ED0 + 1])),
-            'strides': float(a[STRIDES]), 'borne': borne, 'rests': (float(a[_RS0]), float(a[_RS0 + 1])),
+            'settle': a[SETTLE].reshape(2, 6).copy(), 'edge': (float(a[ED0]), float(a[ED0 + 1])),
+            'strides': float(a[STRIDES]), 'borne': borne, 'rests': (float(a[RS0]), float(a[RS0 + 1])),
             'reclined': _RECLINED[borne != 0.0](borne, y, fr, pitched_),
             'swing': {i: (sw_at[i].copy(), speeds[i].copy(), accs[i].copy(), tips[i]) for i in free},
-            'fold': {**{i: (pose[knees[i]] + float(a[_FD0 + i]), float(a[_FR0 + i]), 0.0) for i in folded},
+            'fold': {**{i: (pose[knees[i]] + float(a[FD0 + i]), float(a[FR0 + i]), 0.0) for i in folded},
                      **{i: (pose[knees[i]], 0.0, 0.0) for i in pre}}}

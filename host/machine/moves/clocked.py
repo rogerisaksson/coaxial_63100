@@ -175,7 +175,7 @@ def text(name):
     g, q0, columns, anchors = _segment(name)
     sled = g['stick-slip']
     _n, _turn, _stroke, metres = turns(name)
-    modes, body = maneuver._manifest()
+    modes, body = maneuver.manifest()
     m = g['modal-pose']['modal-vector-m3']
     way = math.copysign(1.0, g['axial-torus-clock']['desired-se2-twist'][0])
     half = 0.5 * way * rowed(q0, columns, m, metres)

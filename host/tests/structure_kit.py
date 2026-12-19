@@ -162,14 +162,14 @@ _C_TOKENS = re.compile(
 
 #: The command files whose helpers any handler may call. `wr_took(out, ...)`
 #: is the one byte every acknowledging op answers with, read as that byte
-#: (`_c_writes_in`): the refusal's words after a 0 are not the reply.
+#: (`c_writes_in`): the refusal's words after a 0 are not the reply.
 _SHARED = ('comms/src/cmd_device.c', 'comms/src/cmd.c')
 
 
 #: Every file that dispatches ops the way a command file does: `case
 #: PREFIX_OP_NAME: answer = handler(in, out); break;`. The bootloader's core
 #: is one outside comms/, served by a node in its bootloader.
-def _command_files():
+def command_files():
     folder = os.path.join(REPO, 'comms', 'src')
     files = ['comms/src/' + name for name in sorted(os.listdir(folder))
              if name.startswith('cmd_') and name != 'cmd_length.c']
@@ -180,7 +180,7 @@ _HEADERS = ('comms/inc', 'board/inc', 'drive/inc', 'thermal/inc', 'daq/inc', 'bo
             'filter/inc', 'shtp/inc', 'modbus/inc', 'ctrl/inc', 'aero/inc', 'wbc/inc')
 
 
-def _c_defines(extra_text=''):
+def c_defines(extra_text=''):
     """Every `#define NAME <int>` in the tree's headers, and in the text
     given: what a loop bound may be."""
     found = {}
@@ -197,13 +197,13 @@ def _c_defines(extra_text=''):
     return found
 
 
-def _c_function(text, name):
+def c_function(text, name):
     """The braces of `name` in `text`, or None when it is not defined there."""
     m = re.search(r'^(?:static\s+)?\w+\s+%s\s*\(\s*wr_t\s*\*\s*out' % re.escape(name), text, re.M)
     return None if m is None else text[text.index('{', m.end()):]
 
 
-def _c_writes_in(text, body, defines, depth_limit=4):
+def c_writes_in(text, body, defines, depth_limit=4):
     """The widths a body writes, in order. A block that refuses in words and leaves is a
     refusal, not the reply: a data op's own (MINOR 21)."""
     stack = [[[], None, False]]      # [writes, repeat-or-'*'-or-None, ends-in-leave]
@@ -257,13 +257,13 @@ def _c_writes_in(text, body, defines, depth_limit=4):
             stack[-1][0].append(('rest',))
         elif w:
             stack[-1][0].append('u8' if w.group(1) == 'took' else w.group(1))
-        elif depth_limit and _c_function(text, callee) is not None:
-            stack[-1][0].extend(_c_writes_in(text, _c_function(text, callee), defines,
+        elif depth_limit and c_function(text, callee) is not None:
+            stack[-1][0].extend(c_writes_in(text, c_function(text, callee), defines,
                                              depth_limit - 1))
     return stack[0][0]
 
 
-def _c_source(rel):
+def c_source(rel):
     """One command file's text with the shared files' after it, comments
     stripped, so a helper is found whichever file defines it."""
     texts = []
@@ -275,7 +275,7 @@ def _c_source(rel):
     return re.sub(r'/\*.*?\*/', ' ', '\n'.join(texts), flags=re.S)
 
 
-def _shapes_agree(wrote, read, i=0, j=0):
+def shapes_agree(wrote, read, i=0, j=0):
     """Whether the reader's sequence is the writer's."""
     if i == len(wrote) and j == len(read):
         return True, i
@@ -287,14 +287,14 @@ def _shapes_agree(wrote, read, i=0, j=0):
         return True, len(wrote)
     if isinstance(a, tuple) and a[0] == '?':
         if isinstance(b, tuple) and b[0] == '?' and a[1] == b[1]:
-            return _shapes_agree(wrote, read, i + 1, j + 1)
-        taken = _shapes_agree(wrote, read, i + 1, j + 1) if b == a[1] else (False, i)
-        return taken if taken[0] else _shapes_agree(wrote, read, i + 1, j)
+            return shapes_agree(wrote, read, i + 1, j + 1)
+        taken = shapes_agree(wrote, read, i + 1, j + 1) if b == a[1] else (False, i)
+        return taken if taken[0] else shapes_agree(wrote, read, i + 1, j)
     if isinstance(b, tuple) and b[0] == '?':
-        taken = _shapes_agree(wrote, read, i + 1, j + 1) if a == b[1] else (False, i)
-        return taken if taken[0] else _shapes_agree(wrote, read, i, j + 1)
+        taken = shapes_agree(wrote, read, i + 1, j + 1) if a == b[1] else (False, i)
+        return taken if taken[0] else shapes_agree(wrote, read, i, j + 1)
     if isinstance(a, tuple) and isinstance(b, tuple):
-        return _shapes_agree(wrote, read, i + 1, j + 1) if a[1] == b[1] else (False, i)
+        return shapes_agree(wrote, read, i + 1, j + 1) if a[1] == b[1] else (False, i)
     if isinstance(a, tuple) or isinstance(b, tuple):
         # the side with the repeat, and the side laying the run out
         laid, body = ((read, list(a[1])) if isinstance(a, tuple)
@@ -307,14 +307,14 @@ def _shapes_agree(wrote, read, i=0, j=0):
         for k in range(n, 0, -1):
             ni, nj = ((i + 1, j + k * len(body)) if isinstance(a, tuple)
                       else (i + k * len(body), j + 1))
-            ok, reached = _shapes_agree(wrote, read, ni, nj)
+            ok, reached = shapes_agree(wrote, read, ni, nj)
             if ok:
                 return True, reached
             furthest = max(furthest, reached)
         return False, furthest
     if a != b:
         return False, i
-    return _shapes_agree(wrote, read, i + 1, j + 1)
+    return shapes_agree(wrote, read, i + 1, j + 1)
 
 
 #: The requests' side of the same check. Every `case PREFIX_OP_NAME: return
@@ -332,10 +332,10 @@ _RD_TOKENS = re.compile(
     r'|\b(?P<call>\w+)\s*\(\s*in\s*[,)]')
 
 
-_DISPATCH = re.compile(r'case\s+(\w+?)_OP_(\w+)\s*:\s*(?:return\s+|\w+\s*=\s*)(\w+)\s*\(\s*(in|out)')
+DISPATCH = re.compile(r'case\s+(\w+?)_OP_(\w+)\s*:\s*(?:return\s+|\w+\s*=\s*)(\w+)\s*\(\s*(in|out)')
 
 
-def _c_reads(text, name, defines):
+def c_reads(text, name, defines):
     """The widths a handler reads off its request, in order: a field read
     under an `rd_left` guard - a ternary, or a block the guard opens - is
     `('?', width)`, taken when it is there; a loop over a count is its
@@ -390,7 +390,7 @@ def _c_reads(text, name, defines):
             bound = t.group('bound')
             continue
         if t.group('call'):
-            stack[-1][0].extend(_c_reads(text, t.group('call'), defines))
+            stack[-1][0].extend(c_reads(text, t.group('call'), defines))
             continue
         width = t.group('width')
         if width == 'bytes':

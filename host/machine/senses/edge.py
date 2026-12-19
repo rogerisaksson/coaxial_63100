@@ -70,7 +70,7 @@ TOUCHED_N = float(peripherals.world()['touched_n'])
 def laid(world):
     """The robot's array for `world`, read: and the world's ids it reads by, kept on the world."""
     m = world.model
-    robot_own = np.array([_rooted(m, b, world.pelvis) for b in range(m.nbody)])
+    robot_own = np.array([rooted(m, b, world.pelvis) for b in range(m.nbody)])
     world.skin = np.full(m.nbody, -1, int)
     for k, name in enumerate(SKIN):
         world.skin[m.body(name).id] = k
@@ -109,7 +109,7 @@ def laid(world):
     return read(world, np.zeros(SENSED))
 
 
-def _rooted(m, body, pelvis):
+def rooted(m, body, pelvis):
     while body > 0:
         if body == pelvis:
             return True

@@ -12,7 +12,7 @@ the 16-gate course (`machine.aircraft.course`).
 from coaxial.model import inverter
 from machine.aircraft import aerobatics, aerokin, course, flightpack, helicopter, pull, sweep, weather
 from terminal.views.quad import flight as qflight
-from terminal.views.quad.flight import (CRASHED, CRASH_S, TICK_S, _step_bus_and_heat, _step_drives,
+from terminal.views.quad.flight import (CRASHED, CRASH_S, TICK_S, step_bus_and_heat, step_drives,
                                         fallen, lined, observers, reset, spun, struck)
 
 #: The helicopter's 63100 drives by name, as its airframe states them (`helicopter.DRIVES`).
@@ -164,7 +164,7 @@ def flown(rotors, sky, core, law, row, flight, dt, craft=helicopter):
             load=(sc - 2.0) * rm.drag * w * abs(w), vdc=volts)
     periods = int(round(TICK_S * inverter.FSW))
     for _ in range(count):
-        _step_drives(rotors, periods)
+        step_drives(rotors, periods)
         limits = [max(craft.IDLE_RAD_S,
                       min(top, r['ask'] + min(pull.slew(clamp, r['w_hat'], rm),
                                               pull.reach(r['w_hat'], volts, hold, rm)) * TICK_S))
@@ -178,7 +178,7 @@ def flown(rotors, sky, core, law, row, flight, dt, craft=helicopter):
         sky.step(tuple(rotors[d]['w'] for d in sky._turns) + tuple(out.controls), TICK_S, air, driven=True)
     assert out is not None
     flight['controls'] = out.controls
-    _step_bus_and_heat(rotors, sky, flight, dt, craft.COOLING)
+    step_bus_and_heat(rotors, sky, flight, dt, craft.COOLING)
     return out
 
 

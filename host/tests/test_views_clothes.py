@@ -5,7 +5,7 @@ import sys
 import tempfile
 from typing import Any
 
-from test_views_likeness import _figure, _garments
+from test_views_likeness import _figure, garments
 from tools.dev.focus import chosen
 from views_kit import Report
 
@@ -20,7 +20,7 @@ def test_nothing_stands_out_of_its_clothes(report):
     from coaxial.graphics import gynoid, likeness, lit, plated
     from machine.body import figure
     from tools.sim import shown
-    m, fine, centre = gynoid._looked(40, 20, 0.0, 0.0, 1.0, (0.0, 0.0))
+    m, fine, centre = gynoid.looked(40, 20, 0.0, 0.0, 1.0, (0.0, 0.0))
     eye = np.asarray(m).reshape(3, 3)[2]
     inks = np.array([lit.paint((200, 0, 0), True), lit.paint((0, 200, 0)) | lit.UNDER])
 
@@ -51,7 +51,7 @@ def test_nothing_stands_out_of_its_clothes(report):
     with tempfile.TemporaryDirectory() as folder:
         path = os.path.join(folder, 'figure.obj')
         _figure(path)
-        _garments(folder)
+        garments(folder)
         body = gynoid.body(like=path)
     names, starts = [p[0] for p in body.parts], [lo for lo, _hi in body.spans]
 

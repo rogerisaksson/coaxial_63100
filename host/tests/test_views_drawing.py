@@ -36,7 +36,7 @@ def test_the_level_is_drawn_at_the_dot(report):
     ends = []
     for k in range(1, 5):
         share = (k + 0.5) / 60.0
-        frame, _lit = cross_section._raster(
+        frame, _lit = cross_section.raster(
             0.0, 24, 28, 30, 12, None, None, None, None, None, None,
             [(share, cross_section.WATTS)], 2.0)
         row = frame.height - 1
@@ -67,7 +67,7 @@ def test_the_teeth_keep_their_length_and_a_shared_cell_goes_to_the_most(
     mixed = elsewhere = 0
     for aspect in (2.0, 2.3):
         for deg in range(0, 360, 30):
-            frame, _lit = cross_section._raster(
+            frame, _lit = cross_section.raster(
                 6.0, 24, 28, 46, 18, None,
                 cross_section._drive((30.0, -15.0, -15.0)), None,
                 None, None, None, None, aspect)
@@ -95,7 +95,7 @@ def test_a_line_keeps_the_cell_it_shares_with_an_area(report):
     yoke_worst, lost = 1.0, 0
     for aspect in (2.0, 2.3):
         for deg in (0.0, 6.0, 12.0, 18.0):
-            frame, _lit = cross_section._raster(
+            frame, _lit = cross_section.raster(
                 deg, 24, 28, 46, 18, None,
                 cross_section._drive((30.0, -15.0, -15.0)), None,
                 None, None, None, None, aspect)
@@ -144,7 +144,7 @@ def test_a_line_keeps_the_cell_it_shares_with_an_area(report):
     own_min, ring_max = 999, 0
     for aspect in (2.0, 2.3):
         for deg in range(0, 360, 30):
-            frame, _lit = cross_section._raster(
+            frame, _lit = cross_section.raster(
                 6.0, 24, 28, 46, 18, float(deg),
                 cross_section._drive((30.0, -15.0, -15.0)), 41.0,
                 [(0.3, cross_section.SOA_OK)] * 8, [(0.3, cross_section.SOA_OK)] * 8,
@@ -284,7 +284,7 @@ def test_lines_draw_what_line_draws(report):
 
 def test_c11_raster_cells_parity(report):
     """C11 `raster.c` and `raster_cells.c` match `engine.raster_py`, `engine.fold_py`,
-    `drape.bent_py`, and `lit._braille_cells_py`."""
+    `drape.bent_py`, and `lit.braille_cells_py`."""
     import numpy as np
     from coaxial.graphics import drape, engine, gynoid, lit, shading, shapes
     from machine.body import figure
@@ -321,16 +321,16 @@ def test_c11_raster_cells_parity(report):
     cam_b = engine.fine(engine.camera(48, 22, 1.0, distance=3.5))
     depth_b, rgb_b = lit.splat((p_dc, n_dc, body.dense[3], body.dense[2]), view_m, cam_b, (0.0, 0.85, 0.0))
     fl_b = lit.grid(view_m, cam_b, (0.0, 0.85, 0.0))
-    _np, _k, _f, _h, _pl, _bt, fl_ink, ld_ink = lit._const()
+    _np, _k, _f, _h, _pl, _bt, fl_ink, ld_ink = lit.const()
     over = np.zeros_like(depth_b, dtype=bool)
     over[16:24, 20:28] = True
     alone = np.zeros_like(depth_b, dtype=bool)
     alone[28:32, 30:34] = True
     leaders = np.zeros_like(depth_b, dtype=bool)
     leaders[4:12, 4:12] = True
-    bc_c = c_raster.braille_cells(depth_b, rgb_b, fl_b, lit._noise64(), over, alone, leaders,
+    bc_c = c_raster.braille_cells(depth_b, rgb_b, fl_b, lit.noise64(), over, alone, leaders,
                                   fl_ink, ld_ink, 48, 22)
-    bc_p = lit._braille_cells_py(depth_b, rgb_b, fl_b, over, alone, leaders, fl_ink, ld_ink, 48, 22)
+    bc_p = lit.braille_cells_py(depth_b, rgb_b, fl_b, over, alone, leaders, fl_ink, ld_ink, 48, 22)
     ink_err = float(np.max(np.abs(bc_c[2] - bc_p[2]))) if bc_c is not None else math.inf
     report.check('C11 Braille cell fold matches _braille_cells_py',
                  bc_c is not None and np.array_equal(bc_c[0], bc_p[0])
@@ -396,24 +396,24 @@ def test_c11_raster_cells_parity(report):
         m_b = _TempMesh(n_b)
         _, _, uv_b, _, _ = quadcopter.pose_meshes(pose, [], False, m_b, [])
         cache_ok = cache_ok and len(uv_a) == n_a and len(uv_b) == n_b
-    unhash_ok = (not scenery._hashable(([0.0],))
+    unhash_ok = (not scenery.hashable(([0.0],))
                  and len(scenery.edges(None, line_=([0.0],), field=airfield)[0]) > 0)
     from coaxial.graphics import lit
-    was_cached, was_esc = dict(lit._CACHED), dict(lit._ESCAPES)
+    was_cached, was_esc = dict(lit.CACHED), dict(lit.ESCAPES)
     try:
-        lit._CACHED.clear()
-        lit._CACHED['c'] = 'kept'
+        lit.CACHED.clear()
+        lit.CACHED['c'] = 'kept'
         for k in range(25):
-            lit._put_sized((k, k), k)
-        sized_keys = [k for k in lit._CACHED if isinstance(k, tuple)]
+            lit.put_sized((k, k), k)
+        sized_keys = [k for k in lit.CACHED if isinstance(k, tuple)]
         for k in range(4150):
-            lit._escape(k)
-        lit_bound_ok = len(sized_keys) == 16 and lit._CACHED.get('c') == 'kept' and len(lit._ESCAPES) <= 4096
+            lit.escape(k)
+        lit_bound_ok = len(sized_keys) == 16 and lit.CACHED.get('c') == 'kept' and len(lit.ESCAPES) <= 4096
     finally:
-        lit._CACHED.clear()
-        lit._CACHED.update(was_cached)
-        lit._ESCAPES.clear()
-        lit._ESCAPES.update(was_esc)
+        lit.CACHED.clear()
+        lit.CACHED.update(was_cached)
+        lit.ESCAPES.clear()
+        lit.ESCAPES.update(was_esc)
     pic = onboard.picture((0.0, 2.5, -6.0), (0.15, -0.12, 0.08), gate=0, line_=True)
     thumb = rng.integers(0, 256, (32, 48, 3), dtype=np.uint8)
     eyes_box = inset.eyes((thumb, [('chair', (210, 150, 80), [(80, 120), (220, 110), (240, 290), (70, 280)])]), 104, 36)

@@ -155,7 +155,7 @@ the two hundred and fifty before these: [DONE_1-50](DONE_1-50.md),
     predictor-corrector spin ESO, regularized vertical-fin crosswind
     observation, wing-borne ground-track heading alignment, critically damped
     wing roll reference filter with `a_ff`, and curvature-feedforward plus
-    critically damped path tracking (`airfield._followed`). Across 12-19 m/s,
+    critically damped path tracking (`airfield.followed`). Across 12-19 m/s,
     step-turn exit overshoot dropped from 8.49 deg to 0.14-1.45 deg, laid 15 m
     turn exit overshoot from 16.28 deg to 0.12-0.22 deg (74x reduction), and
     straight-in-gusts bank from 24.8 deg (5.1 m) to 3.56-4.18 deg (0.32-0.39 m)

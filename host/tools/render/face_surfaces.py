@@ -25,12 +25,12 @@ CENTRE_DIP_MM, CENTRE_X, CENTRE_FROM_Y, CENTRE_FULL_Y, CENTRE_TOP_Y = 2.25, 12.0
 
 def centre_dip_mm(ax, fy):
     """How far (mm) the forehead's middle lies back at (|x|, y): smooth from the midline out to CENTRE_X."""
-    a, s = min(abs(float(ax)) / CENTRE_X, 1.0), fc._sstep
+    a, s = min(abs(float(ax)) / CENTRE_X, 1.0), fc.sstep
     return CENTRE_DIP_MM * (1.0 - a * a) ** 2 * s(CENTRE_FROM_Y, CENTRE_FULL_Y, fy) * s(CENTRE_TOP_Y, CENTRE_TOP_Y - 15.0, fy)
 
 
 def eval_cranio_z(ax, fy):
-    ax, fy, s = abs(float(ax)), float(fy), fc._sstep
+    ax, fy, s = abs(float(ax)), float(fy), fc.sstep
     z0 = fhull.eval_side_midline_z(min(206.0, max(105.0, fy)))
     rx = 52.0 - 3.2 * s(172.0, 202.0, fy)
     drop = 44.6 + 3.0 * s(166.0, 196.0, fy) + 3.2 * s(156.0, 140.0, fy)
@@ -38,7 +38,7 @@ def eval_cranio_z(ax, fy):
     return z0 - drop * ((ax / rx) ** 2.16) - lat - _recline_mm(fy) - centre_dip_mm(ax, fy)
 
 
-_eval_wing_z = eval_cranio_z
+eval_wing_z = eval_cranio_z
 
 
 def _orbit_dish_mm(ax, fy):
@@ -53,11 +53,11 @@ def _orbit_dish_mm(ax, fy):
 BROW_FLAT_MM, BROW_FLAT_FULL_Y, BROW_FLAT_NONE_Y = 4.6, 160.0, 176.0
 
 
-def _eval_brow_z(x, y):
+def eval_brow_z(x, y):
     ax, fy = abs(float(x)), float(y)
     arch = 2.1 * math.exp(-(((ax - 23.0) / 18.0) ** 2 + ((fy - 158.5) / 8.0) ** 2))
-    rx = 52.0 - 3.2 * fc._sstep(172.0, 202.0, fy)
-    return eval_cranio_z(ax, fy) + arch + BROW_FLAT_MM * ((ax / rx) ** 2.16) * fc._sstep(BROW_FLAT_NONE_Y, BROW_FLAT_FULL_Y, fy)
+    rx = 52.0 - 3.2 * fc.sstep(172.0, 202.0, fy)
+    return eval_cranio_z(ax, fy) + arch + BROW_FLAT_MM * ((ax / rx) ** 2.16) * fc.sstep(BROW_FLAT_NONE_Y, BROW_FLAT_FULL_Y, fy)
 
 
 #: The nasion's saddle in the mask, the '<' drawn on the side view: depth (mm), vertex height, upper and lower arm
@@ -69,15 +69,15 @@ def _eval_midface_z(ax, fy):
     d, yv, wu, wl, wx = NASION
     z0 = (67.00 + 0.05 * (fy - 125.0) - 0.11 * max(0.0, fy - 142.0)
           - d * math.exp(-(((fy - yv) / (wu if fy > yv else wl)) ** 2) - (ax / wx) ** 2))
-    rx = 52.0 + 0.8 * fc._sstep(122.0, 142.0, fy)
+    rx = 52.0 + 0.8 * fc.sstep(122.0, 142.0, fy)
     return z0 - 52.5 * ((ax / rx) ** 2.40) - _orbit_dish_mm(ax, fy)
 
 
-def _eval_icheek_z(x, y):
+def eval_icheek_z(x, y):
     """The midface law, receding beside the nose from the mouth seam up under the eye: 1.0 mm at the mouth seam
     (y 100, where the cheek stands 0.64 mm over the mouth), 1.6 mm under the eye (y 135), gone above the eye by y 165
     and toward the outer cheek's seam by |x| 26."""
-    ax, fy, s = abs(float(x)), float(y), fc._sstep
+    ax, fy, s = abs(float(x)), float(y), fc.sstep
     return _eval_midface_z(ax, fy) - s(26.0, 12.0, ax) * (1.0 + 0.6 * s(100.0, 135.0, fy)) * s(165.0, 148.0, fy)
 
 
@@ -85,15 +85,15 @@ def _brow_tuck_mm(ax, fy):
     """How far the outer cheek tucks under the brow's lower edge above the eye: rising toward the eye's inner corner,
     held to the brow seam (y over 146) so the seam to the inner cheek stays as flat as the midface."""
     u = (min(137.0, float(fy)) - 103.5) / 28.0 - (abs(float(ax)) - 10.5) / 18.5
-    return 10.4 * ((0.5 * (u + math.hypot(u, 0.18))) ** 1.45) * fc._sstep(146.0, 154.0, fy)
+    return 10.4 * ((0.5 * (u + math.hypot(u, 0.18))) ** 1.45) * fc.sstep(146.0, 154.0, fy)
 
 
-def _eval_ocheek_z(x, y):
-    ax, fy, s = abs(float(x)), float(y), fc._sstep
+def eval_ocheek_z(x, y):
+    ax, fy, s = abs(float(x)), float(y), fc.sstep
     wb = s(137.0, 148.0, fy) * s(31.0, 43.0, ax)
     ey = 0.16 * s(138.0, 145.5, fy) * s(150.5, 146.5, fy) * s(34.5, 27.5, ax)
     lat = (1.0 - wb) * 6.0 * s(41.0, 53.5, ax) * s(112.0, 126.0, fy)
-    return (_eval_midface_z(ax, fy) - _brow_tuck_mm(ax, fy)) * (1.0 - wb) + _eval_brow_z(ax, fy) * wb - ey - 1.9 * s(50.0, 59.0, ax) * s(134.0, 152.0, fy) - lat
+    return (_eval_midface_z(ax, fy) - _brow_tuck_mm(ax, fy)) * (1.0 - wb) + eval_brow_z(ax, fy) * wb - ey - 1.9 * s(50.0, 59.0, ax) * s(134.0, 152.0, fy) - lat
 
 
 #: The diamond's keystone: the half-width (mm), centre row and half-height of the rhombus its tent rises over; set in
@@ -141,13 +141,13 @@ GRID_OF = {'forehead-diamond': 'forehead-wings'}
 def plate_z(pid):
     """Surface z(x, y) mm of the plates on panel grid `pid`: their law plus the fitted grid offset; the inner cheek
     flat on its solved planes but for its soft rim (face_rim), clear of the eye."""
-    law = {'face-brows': _eval_brow_z, 'face-inner-cheeks': _eval_icheek_z, 'face-outer-cheeks': _eval_ocheek_z, 'forehead-wings': eval_cranio_z,
+    law = {'face-brows': eval_brow_z, 'face-inner-cheeks': eval_icheek_z, 'face-outer-cheeks': eval_ocheek_z, 'forehead-wings': eval_cranio_z,
            'forehead-diamond': _eval_diamond_z}[pid]
     raw = lambda x, y: law(x, y) + fhull.panel_offset(GRID_OF.get(pid, pid), float(x), float(y))
     if pid == 'face-inner-cheeks':
         from tools.render import face_rim as frim
         cut, ck = icheek_planes(), fc.cache_key()
-        return lambda x, y: max(_icheek_plane(abs(float(x)), float(y), cut) + frim.lift(ck, 'icheek', x, y), eye_floor_z(x, y, ICHEEK_EYE_CLEAR))
+        return lambda x, y: max(icheek_plane(abs(float(x)), float(y), cut) + frim.lift(ck, 'icheek', x, y), eye_floor_z(x, y, ICHEEK_EYE_CLEAR))
     return raw
 
 
@@ -162,7 +162,7 @@ ORBIT_RECESS_MM = 0.85
 
 def _orbit_recess(ax, fy):
     """Medial orbital recess (mm) of the inner cheek between the nostril top and the brow root."""
-    s = fc._sstep
+    s = fc.sstep
     return ORBIT_RECESS_MM * s(122.0, 136.0, fy) * s(151.0, 144.0, fy) * s(20.0, 11.0, ax)
 
 
@@ -183,7 +183,7 @@ def icheek_laid(x, y):
     p, d, u, ((x0, y0), (x1, y1)) = ICHEEK_P, ICHEEK_D, _strip_laid(ICHEEK_P), ICHEEK_EDGE
     upper = ((ax - x0) * (y0 - y1) + (fy - y0) * (x1 - x0)) * ((12.0 - x0) * (y0 - y1) + (120.0 - y0) * (x1 - x0)) > 0.0
     a, b, c = u if fy >= ICHEEK_ARM else (p if upper else d)
-    return min(_eval_icheek_z(ax, fy) + fhull.panel_offset('face-inner-cheeks', ax, fy), a * ax + b * fy + c) - _orbit_recess(ax, fy)
+    return min(eval_icheek_z(ax, fy) + fhull.panel_offset('face-inner-cheeks', ax, fy), a * ax + b * fy + c) - _orbit_recess(ax, fy)
 
 
 #: The inner cheek's kink curves are laid in points this far apart (mm): its triangulation snaps closer ones together.
@@ -198,7 +198,7 @@ def icheek_kinks(step=0.25):
     planes = icheek_planes()
     xs, ys = np.arange(0.0, 42.0, step), np.arange(92.0, 168.0, step)
     gx, gy = np.meshgrid(xs, ys)
-    face = np.vectorize(lambda x, y: _icheek_plane(x, y, planes))(gx, gy)
+    face = np.vectorize(lambda x, y: icheek_plane(x, y, planes))(gx, gy)
     shell = np.vectorize(lambda x, y: eye_floor_z(x, y, ICHEEK_EYE_CLEAR))(gx, gy)
     from tools.render import face_rim as frim
     out = [list(planes[3]), [(x, planes[4]) for x in (4.0, 14.0, 24.0, 34.0)], *(list(ln) for ln in frim.lines(fc.cache_key(), 'icheek'))]
@@ -226,7 +226,7 @@ def icheek_crease_px(side):
     return tuple(segs)
 
 
-def _icheek_plane(x, y, planes):
+def icheek_plane(x, y, planes):
     """The inner cheek's solved facet surface at (|x|, y) of `planes` (P, D, arm, edge, arm_y)."""
     p, d, arm, ((x0, y0), (x1, y1)), arm_y = planes
     upper = ((x - x0) * (y0 - y1) + (y - y0) * (x1 - x0)) * ((12.0 - x0) * (y0 - y1) + (120.0 - y0) * (x1 - x0)) > 0.0

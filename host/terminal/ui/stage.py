@@ -46,11 +46,11 @@ from terminal.ui.sto import chip as sto_chip
 from terminal.ui.taskbar import bar_of, column, footer, help_panel, rail
 from terminal.ui.theme import THEME
 from terminal.ui.rate import Corner, rate_of
-from terminal.ui.scroll import (DOWN, HUD_WIDTH, UP, _fills, _height_of, _rows_of, paged,
+from terminal.ui.scroll import (DOWN, HUD_WIDTH, UP, fills, height_of, rows_of, paged,
                                 scroll_state)
 
 
-def _vt_on():
+def vt_on():
     """Enable VT processing on the Windows stdout console before rich looks
     at it.
     """
@@ -67,7 +67,7 @@ def _vt_on():
 def stage():
     """The console every view draws on. Plain and sequential when piped; on a terminal, the page's process
     placed a core apart from the robot's worker's and its drawing's (`machine.process.placed`)."""
-    _vt_on()
+    vt_on()
     console = Console(highlight=False, theme=THEME)
     if console.is_terminal:
         placed.placed(ui=True)
@@ -92,7 +92,7 @@ def curtain(console):
     with live:
         if console.is_terminal:
             console.clear()
-            tube = _Tube(live)
+            tube = Tube(live)
             try:
                 yield tube
             finally:
@@ -117,7 +117,7 @@ def last_rows(console):
     return cap.get().split('\n')
 
 
-class _Tube:
+class Tube:
     """A Live whose every frame is shown on the CRT."""
 
     def __init__(self, live):
@@ -338,7 +338,7 @@ def band(*cells):
 
 #: Transient phosphor flash hold (s) and bounded cache cap for discrete HUD status shifts.
 HUD_FLASH_S, MAX_HUD_KEYS = 0.20, 64
-_HUD_PREV: dict = {}
+HUD_PREV: dict = {}
 
 
 def _hud_flashed(key: tuple, plain: str, orig_style, now: float) -> bool:
@@ -347,18 +347,18 @@ def _hud_flashed(key: tuple, plain: str, orig_style, now: float) -> bool:
                                             and '.' not in plain and ',' not in plain)
     if not is_status:
         return False
-    prev = _HUD_PREV.get(key)
+    prev = HUD_PREV.get(key)
     if prev is None:
-        if len(_HUD_PREV) >= MAX_HUD_KEYS:
+        if len(HUD_PREV) >= MAX_HUD_KEYS:
             try:
-                _HUD_PREV.pop(next(iter(_HUD_PREV)), None)
+                HUD_PREV.pop(next(iter(HUD_PREV)), None)
             except (StopIteration, RuntimeError, KeyError):
                 pass
-        _HUD_PREV[key] = (plain, -10.0)
+        HUD_PREV[key] = (plain, -10.0)
         return False
     was_txt, flash_t = prev
     if plain != was_txt:
-        _HUD_PREV[key] = (plain, now)
+        HUD_PREV[key] = (plain, now)
         return True
     return 0.0 <= now - flash_t <= HUD_FLASH_S
 
@@ -424,7 +424,7 @@ def frame_of(console, origin, title, art, boxes, keys, art_title=None,
     keys, help = bar_of(keys, t_now)
     panel, rows = help_panel(*help, width=console.width) if help else (None, 0)
     shown = bindings.UX['column']
-    if not _fills(console):
+    if not fills(console):
         return Group(header(title, origin, gauges, now=now),
                      viewport(art_title or title, art, now=now),
                      *([under] if under is not None else []),
@@ -452,7 +452,7 @@ def frame_of(console, origin, title, art, boxes, keys, art_title=None,
         # short terminal instead of the other way round.
         whole['top'].update(drawn)
         whole['under'].update(under)
-        whole['under'].size = under_rows or _rows_of(under) + 2
+        whole['under'].size = under_rows or rows_of(under) + 2
     hud_r = (Group(*boxes) if boxes else Text('')) if shown else rail()
     hud_w = column()
     whole['hud'].update(hud_r)
@@ -496,7 +496,7 @@ def panels_of(console, origin, title, groups, keys):
     """The template for table views: a fixed grid of instruments, no art; `keys` as `frame_of`'s."""
     keys, help = bar_of(keys, time.monotonic())
     panel, rows = help_panel(*help, width=console.width) if help else (None, 0)
-    if not _fills(console):
+    if not fills(console):
         flat = [Columns(row, padding=(0, 1), expand=False)
                 for row in groups]
         return Group(header(title, origin), *flat, footer(keys))
@@ -509,7 +509,7 @@ def panels_of(console, origin, title, groups, keys):
             strip.split_row(*[Laid(cell) for cell in row])
             # As tall as its tallest box where the screen has the rows: split evenly, SESSION's
             # THERMAL showed 17 of its 20 nodes at 150 x 44.
-            strip.minimum_size = max(_height_of(cell) for cell in row)
+            strip.minimum_size = max(height_of(cell) for cell in row)
         else:
             strip.update(row[0])
         # A single-cell row is a strip - the dash - and stays one line.

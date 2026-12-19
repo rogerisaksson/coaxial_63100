@@ -2,7 +2,7 @@
 import functools
 
 
-def _rotor_locked(method):
+def rotor_locked(method):
     """Run a rotor-touching method under `self._lock`."""
     @functools.wraps(method)
     def wrapped(self, *args, **kwargs):

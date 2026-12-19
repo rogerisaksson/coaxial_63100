@@ -204,7 +204,7 @@ class Scope:
         """The rings the robot's gates' streams need, as deep as the longest window and a law pass: those
         laid already kept where deep enough; its commands heard through the scope."""
         from machine.rig import streams
-        span = max(g['spec']['pre_s'] + g['spec']['post_s'] for g in self.gates.values()) + streams._law(s)
+        span = max(g['spec']['pre_s'] + g['spec']['post_s'] for g in self.gates.values()) + streams.law(s)
         wanted = {n for g in self.gates.values() for n in g['streams']}
         old, self.rings = self.rings, {}
         for row in streams.STREAMS:
@@ -219,7 +219,7 @@ class Scope:
             self.was, s['heard'] = s['heard'], lambda entry: self._heard(s, entry)
         self.epoch = s['epoch']
         self.polled = [(row, self.rings[row.name]) for row in streams.STREAMS
-                       if row.name in self.rings and row.due is not streams._pushed]
+                       if row.name in self.rings and row.due is not streams.pushed]
 
     def _heard(self, s, entry):
         """A command heard (epoch, pass, t, command): told on, and into the heard stream at its time."""

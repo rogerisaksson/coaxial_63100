@@ -1,15 +1,15 @@
-"""The 3D helicopter in MuJoCo (`Sky`), and the frame every two-drive craft lays in it (`_init_sky`)."""
+"""The 3D helicopter in MuJoCo (`Sky`), and the frame every two-drive craft lays in it (`init_sky`)."""
 import math
 
 from machine.aircraft import compile as aircraft_compile, pull, quad, servoed
 from machine.aircraft.helicopter.airframe import (BODY_CDA, DISC_M, DRIVE_ROTORS, FOOT_M, K_CYC, K_TAIL, RHO,
-                                                  ROTOR_DRAGS, ROTOR_R, ROTOR_TURNS, SKID_M, TAIL_M, _rotor_drag,
-                                                  _rotor_thrust, drive_loads, mjcf)
+                                                  ROTOR_DRAGS, ROTOR_R, ROTOR_TURNS, SKID_M, TAIL_M, rotor_drag,
+                                                  rotor_thrust, drive_loads, mjcf)
 from machine.aircraft.quad import STEP_S
 from machine.aircraft.weather import wind_at
 
 
-def _init_sky(sky, xml, rest, touch=()):
+def init_sky(sky, xml, rest, touch=()):
     quad.Sky.__init__(sky, xml=xml, rest=rest, touch=touch)
     sky.speeds, sky.controls = (0.0, 0.0), (0.0, 0.0, 0.0, 0.0)
     sky.rack = servoed.Rack(aircraft_compile.part('servos')[sky._kind])
@@ -23,13 +23,13 @@ class Sky(quad.Sky):
     _rotors, _loads = DRIVE_ROTORS, staticmethod(drive_loads)
     #: Which drive turns each rotor (the law's speed slots), and each rotor's drag a unit of its drive's.
     _turns, _drags = ROTOR_TURNS, ROTOR_DRAGS
-    #: The craft whose servos it carries (`compile.part('servos')`), and those servos (`_init_sky`).
+    #: The craft whose servos it carries (`compile.part('servos')`), and those servos (`init_sky`).
     _kind = 'helicopter'
     rack: servoed.Rack
 
     def __init__(self, things=()):
         setattr(self, self._force_key, 0.0)
-        _init_sky(self, mjcf(things), SKID_M + FOOT_M)
+        init_sky(self, mjcf(things), SKID_M + FOOT_M)
 
     def reset(self):
         super().reset()
@@ -88,11 +88,11 @@ class Sky(quad.Sky):
     def step(self, command, dt, air=None, driven=False):
         (w_m, w_t), (coll, cyc_p, cyc_r, tail_p), (wx, wy, wz), along, vh = self._unpack_and_wind(
             command, dt, air, driven)
-        self.lift = _rotor_thrust(coll, along, vh, w_m)
+        self.lift = rotor_thrust(coll, along, vh, w_m)
         lift = self.lift * self.ground(self.lift)
         self.tail = f_t = K_TAIL * w_t * w_t * tail_p
         ab0 = K_CYC * w_m * w_m * cyc_p
-        ab1 = TAIL_M * f_t - _rotor_drag(coll, cyc_p, cyc_r, w_m)
+        ab1 = TAIL_M * f_t - rotor_drag(coll, cyc_p, cyc_r, w_m)
         ab2 = K_CYC * w_m * w_m * cyc_r
         dk = 0.5 * RHO * BODY_CDA
         for _ in range(max(1, int(round(dt / STEP_S)))):

@@ -1,17 +1,17 @@
 """Lines on the braille grid: segments, the stereotype outline and the slab's rim.
 
-`_trace` puts a segment's dots on the matrix's own sub-columns and sub-rows;
-`_outline` draws the stereotype primitives with the hidden-line test against
-the depth buffer; `_edge` draws the slab's rim and holes as the raster's own
+`trace` puts a segment's dots on the matrix's own sub-columns and sub-rows;
+`outline` draws the stereotype primitives with the hidden-line test against
+the depth buffer; `edge` draws the slab's rim and holes as the raster's own
 silhouette, off the fold's reached bits.
 """
 import math
 
-from coaxial.graphics.creases import _outline_source
+from coaxial.graphics.creases import outline_source
 from coaxial.graphics.raster import BRAILLE, BRAILLE_BITS
-from coaxial.graphics.shading import OUTLINE_BASE, _edge_tone
-from coaxial.graphics.solids import _slab_planes
-from coaxial.graphics.stereotype import _drum_segments, _stereotypes
+from coaxial.graphics.shading import OUTLINE_BASE, edge_tone
+from coaxial.graphics.solids import slab_planes
+from coaxial.graphics.stereotype import drum_segments, stereotypes
 
 
 #: An edge shorter than this on screen, in cells, is not drawn: a QFP's
@@ -55,7 +55,7 @@ OUTLINE_CELLS = 2
 STEREO_FACING = 0.25
 
 
-def _trace(x0, y0, w0, x1, y1, w1, dot):
+def trace(x0, y0, w0, x1, y1, w1, dot):
     """`dot(fx, fy, w)` wherever the segment crosses one of the braille
     matrix's own lines: the sub-columns at half-cell pitch when it runs
     flatter than the matrix's aspect, the sub-rows at quarter pitch when
@@ -80,14 +80,14 @@ def _trace(x0, y0, w0, x1, y1, w1, dot):
             dot(x0 + dx * t, fy, w0 + dw * t)
 
 
-def _outline(grid, tone, buf, cam, m, colour, heat=None):
+def outline(grid, tone, buf, cam, m, colour, heat=None):
     """The wireframe overlay: every part wide enough to read, as the
     primitive its loops fit (`_stereotypes` - a block, a drum, an arch),
     in dotted lines on the cells' 2x4 braille matrix, hidden where the
     solid stands in front - the grace keeps an edge from losing to the
     face it borders.
     """
-    prims = _stereotypes()
+    prims = stereotypes()
     width, height = cam['width'], cam['height']
     scale, cx, cy, distance = cam['scale'], cam['cx'], cam['cy'], cam['distance']
     min_extent = OUTLINE_CELLS / (scale / distance)
@@ -97,7 +97,7 @@ def _outline(grid, tone, buf, cam, m, colour, heat=None):
     # An edge on the slab's other face from the camera is behind
     # 1.6 mm of board, and a tilted face's own span (0.04-0.08 a cell, face
     # down) must not lend it grace - the top's parts printed through.
-    top, bottom = _slab_planes(_outline_source()[0])
+    top, bottom = slab_planes(outline_source()[0])
     camz = distance * m8
     under = bottom is not None and camz < bottom
     over = bottom is not None and camz > top
@@ -142,7 +142,7 @@ def _outline(grid, tone, buf, cam, m, colour, heat=None):
         if max(abs(sx1 - sx0), 2.0 * abs(sy1 - sy0)) < OUTLINE_MIN_EDGE:
             return                          # sub-pixel detail, see above
         slope = 0.0 if (under if z0 + z1 > 2.0 * mid else over) else OUTLINE_SLOPE
-        _trace(sx0, sy0, wa, sx1, sy1, wb, dot)
+        trace(sx0, sy0, wa, sx1, sy1, wb, dot)
 
     # The camera in model space, for the drums' silhouettes: the view's z axis
     # is m's third row, and the camera sits `distance` along it.
@@ -151,7 +151,7 @@ def _outline(grid, tone, buf, cam, m, colour, heat=None):
         if extent < min_extent:
             continue
         if kind == 'drum':
-            segs = _drum_segments(data, camx, camy)
+            segs = drum_segments(data, camx, camy)
         elif kind in ('block', 'ring', 'stroke'):
             segs = data
         else:
@@ -191,7 +191,7 @@ def _ink(grid, tone, masks, width, colour, heat):
         if colour:
             base = heat[at] if heat is not None and heat[at] else OUTLINE_BASE
             scale = 0.5 if heat is not None and heat[at] and not (ebits & (ebits - 1)) else 1.0
-            tone[r][c] = _edge_tone(base, scale)
+            tone[r][c] = edge_tone(base, scale)
     return len(masks)
 
 
@@ -235,7 +235,7 @@ def _edge_tables():
     return left, right, up, down, from_left, from_right, from_up, from_down
 
 
-_EDGE = _edge_tables()
+EDGE = _edge_tables()
 
 
 def _regions(reached, width, height):
@@ -273,7 +273,7 @@ def _regions(reached, width, height):
     return region
 
 
-def _edge(grid, tone, cells, cam, colour, heat=None):
+def edge(grid, tone, cells, cam, colour, heat=None):
     """The slab's edge and its holes as the raster's own silhouette: the
     covered dots that border what the fold left empty - the exterior, and
     any hole of EDGE_HOLE_CELLS empty cells or more - at braille dot
@@ -285,7 +285,7 @@ def _edge(grid, tone, cells, cam, colour, heat=None):
         reached = [bits if heat[at] else 0 for at, bits in enumerate(reached)]
     region = _regions(reached, width, height)
     kept = [x == 2 for x in region]
-    left, right, up, down, from_left, from_right, from_up, from_down = _EDGE
+    left, right, up, down, from_left, from_right, from_up, from_down = EDGE
     full = 0xFF
     n = width * height
     masks = {}

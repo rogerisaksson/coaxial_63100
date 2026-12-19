@@ -137,7 +137,7 @@ def test_no_cycles(r):
 def test_reexports(r):
     """Every name debug.py says lives elsewhere does."""
     from coaxial_ollama import debug
-    for name, where in sorted(debug._ELSEWHERE.items()):
+    for name, where in sorted(debug.ELSEWHERE.items()):
         try:
             got = getattr(debug, name)
             module = importlib.import_module('coaxial_ollama.' + where)

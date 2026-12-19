@@ -59,7 +59,7 @@ def judged(speed, later, after, course):
             worker.stepped(s)
     hand = m.body('left_hand').id
     walked(case.NOMINAL_S)
-    case._changed(world, lambda m: m.body_mass.__setitem__(hand, m.body_mass[hand] + case.LOAD_KG))
+    case.changed(world, lambda m: m.body_mass.__setitem__(hand, m.body_mass[hand] + case.LOAD_KG))
     t0 = case.NOMINAL_S + case.LOADED_S + later * wear.WINDOW_S
     walked(t0)
     knee, hip, elbow = world.vadr[JOINTS.index('left_knee')], m.joint('left_hip').id, JOINTS.index('right_elbow')
@@ -68,7 +68,7 @@ def judged(speed, later, after, course):
     def worn(m):
         m.dof_frictionloss[knee] *= case.FRICTION_X
         m.actuator_gear[act, 0] *= case.TORQUE_X
-    case._changed(world, worn)
+    case.changed(world, worn)
     world.boxes.zero[elbow] = case.ZERO_RAD
     band = dict(zip(w['names'], w['band']))
     rows = []

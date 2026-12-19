@@ -37,7 +37,7 @@ def _turn(pitch, roll):
     """The ankle's turn, a matrix: the roll about the cross's own pin, then the pitch (`linkage.ball`), deg."""
     import numpy as np
     c, s = math.cos(math.radians(roll)), math.sin(math.radians(roll))
-    return km._rx(pitch) @ np.array([[c, -s, 0.0], [s, c, 0.0], [0.0, 0.0, 1.0]])
+    return km.rx(pitch) @ np.array([[c, -s, 0.0], [s, c, 0.0], [0.0, 0.0, 1.0]])
 
 
 @functools.lru_cache(maxsize=None)
@@ -54,7 +54,7 @@ def _carried(parts, pitch, roll, moved):
     import numpy as np
     from machine.body.figure import SHANK
     at = np.array((0.0, -SHANK, 0.0))
-    return {name: moved(parts[name], at, turn) for names, turn in ((FOOT, _turn(pitch, roll)), (CROSS, km._rx(pitch)))
+    return {name: moved(parts[name], at, turn) for names, turn in ((FOOT, _turn(pitch, roll)), (CROSS, km.rx(pitch)))
             for name in names}
 
 
@@ -169,7 +169,7 @@ def main(argv=None):
         for name, pitch, r in (('toes up %.0f deg' % -p0, p0, 0.0), ('at rest', 0.0, 0.0),
                                ('toes down %.0f deg' % p1, p1, 0.0), ('toes down, rolled %.0f deg' % roll, p1, roll)):
             parts = still + [t for v in posed(pitch, r).values() for t in v]
-            centre, half = kc._framed([t for v in posed(0.0, 0.0).values() for t in v])
+            centre, half = kc.framed([t for v in posed(0.0, 0.0).values() for t in v])
             for yaw in (90.0, -150.0):
                 views.append((name, m.draw(parts, yaw=yaw, pitch=8.0, px=px, half=1.15 * half, centre=centre)))
         sheet = Image.new('RGB', (4 * px, 2 * (px + 30)), (18, 18, 18))

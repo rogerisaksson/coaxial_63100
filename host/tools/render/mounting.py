@@ -40,7 +40,7 @@ LIFT_M, OFF_M, PULL_M, TUBE_M = 0.03, 0.045, 0.06, 0.07
 NAMES = {'cradle': 'bridge + clamp', 'sleeve': 'sleeve + clamp', 'saddle': 'saddle block + clamp'}
 
 
-def _prism(outline, a, b, colour, axis=1):
+def prism(outline, a, b, colour, axis=1):
     """[(triangle (3, 3), colour)]: the prism of the 2-d `outline` (k, 2) from `a` to `b` along `axis` - a CAD
     solid (`primitives.prism`)."""
     import numpy as np
@@ -49,13 +49,13 @@ def _prism(outline, a, b, colour, axis=1):
     return [(t, colour) for t in solid]
 
 
-def _box(x0, x1, w, y0, y1, colour):
+def box(x0, x1, w, y0, y1, colour):
     """A block over x0..x1, `w` either side of the middle, from height y0 to y1."""
     import numpy as np
-    return _prism(np.array([[x0, -w], [x1, -w], [x1, w], [x0, w]]), y0, y1, colour)
+    return prism(np.array([[x0, -w], [x1, -w], [x1, w], [x0, w]]), y0, y1, colour)
 
 
-def _circle(r, k=32, at=(0.0, 0.0)):
+def circle(r, k=32, at=(0.0, 0.0)):
     import numpy as np
     t = np.arange(k) * 2.0 * math.pi / k
     return np.c_[at[0] + r * np.cos(t), at[1] + r * np.sin(t)]
@@ -73,25 +73,25 @@ def _outline(kind, r, n, offset):
         lobe = np.clip(np.cos(n * (t - offset)), 0.0, None) ** 0.7
         reach = 0.024 + (r + 0.002 - 0.024) * lobe
         return np.c_[reach * np.cos(t), reach * np.sin(t)]
-    return _circle(r, 96)
+    return circle(r, 96)
 
 
 def _socket(kind, r):
     """A screw's socket's outline: a hexagon or a six-lobed star."""
     import numpy as np
     if kind == 'hex':
-        return _circle(r, 6)
+        return circle(r, 6)
     t = np.arange(48) * 2.0 * math.pi / 48
     reach = r * (0.72 + 0.28 * np.cos(6 * t))
     return np.c_[reach * np.cos(t), reach * np.sin(t)]
 
 
-def _cylinder_x(r, x0, x1, colour, k=40, at=(0.0, 0.0)):
+def cylinder_x(r, x0, x1, colour, k=40, at=(0.0, 0.0)):
     """[(triangle, colour)]: a drum along x from `x0` to `x1`, `r` round, its middle at y, z = `at`."""
-    return _prism(_circle(r, k, at), x0, x1, colour, axis=0)
+    return prism(circle(r, k, at), x0, x1, colour, axis=0)
 
 
-def _band_x(inner, outer, x0, x1, colour, k=48, gap=None):
+def band_x(inner, outer, x0, x1, colour, k=48, gap=None):
     """[(triangle, colour)]: a band round the x axis between radii, open over `gap` (rad, rad) where a window is - a
     CAD solid (`primitives.band`)."""
     import numpy as np
@@ -106,27 +106,27 @@ def _holder(holder, can, ring, m0, g0, g1):
     over = can + AIR_M                                     # the holder keeps off the turning can
     top = over + BAND_M
     plate = (m0 - 0.006, m0 - 0.001)                       # on the stator's base, the drive's still end
-    tris = _band_x(0.008, top, plate[0], plate[1], PRINTED)
+    tris = band_x(0.008, top, plate[0], plate[1], PRINTED)
     for t in np.arange(8) * math.pi / 4.0 + math.pi / 8.0:
         at = (0.022 * math.cos(t), 0.022 * math.sin(t))
-        tris += _cylinder_x(HEAD_R, plate[0] - HEAD_H, plate[0], SCREW, k=20, at=at)
-        tris += _prism(_socket('hex', HEAD_R * 0.5) + at, plate[0] - HEAD_H - 0.0002, plate[0] - HEAD_H, DARK, 0)
+        tris += cylinder_x(HEAD_R, plate[0] - HEAD_H, plate[0], SCREW, k=20, at=at)
+        tris += prism(_socket('hex', HEAD_R * 0.5) + at, plate[0] - HEAD_H - 0.0002, plate[0] - HEAD_H, DARK, 0)
     clamp = (g0 + (0.008 if holder == 'sleeve' else 0.003), g1 - 0.002)
-    tris += _band_x(ring, ring + BAND_M, clamp[0], clamp[1], CARBON)
+    tris += band_x(ring, ring + BAND_M, clamp[0], clamp[1], CARBON)
     ear = -(ring + BAND_M + 0.003)
-    tris += _cylinder_x(0.0055, clamp[0], clamp[1], CARBON, at=(ear, 0.0))
+    tris += cylinder_x(0.0055, clamp[0], clamp[1], CARBON, at=(ear, 0.0))
     pinch = (0.5 * (clamp[0] + clamp[1]), ear)             # the clamp's screw across its ear
-    tris += _prism(_circle(HEAD_R, 20, pinch), 0.0055, 0.0055 + HEAD_H, SCREW, axis=2)
-    tris += _prism(_socket('hex', HEAD_R * 0.5) + pinch, 0.0055 + HEAD_H, 0.0055 + HEAD_H + 0.0002, DARK, axis=2)
+    tris += prism(circle(HEAD_R, 20, pinch), 0.0055, 0.0055 + HEAD_H, SCREW, axis=2)
+    tris += prism(_socket('hex', HEAD_R * 0.5) + pinch, 0.0055 + HEAD_H, 0.0055 + HEAD_H + 0.0002, DARK, axis=2)
     if holder == 'cradle':
-        tris += _box(plate[0], clamp[1], 0.024, over, top, PRINTED)
-        tris += _box(clamp[0], clamp[1], 0.024, ring + BAND_M - 0.001, over, PRINTED)
+        tris += box(plate[0], clamp[1], 0.024, over, top, PRINTED)
+        tris += box(clamp[0], clamp[1], 0.024, ring + BAND_M - 0.001, over, PRINTED)
     elif holder == 'sleeve':
-        tris += _band_x(over, top, plate[1], g0 + 0.001, PRINTED, gap=(math.radians(120), math.radians(240)))
-        tris += _band_x(ring + BAND_M - 0.001, top, g0 + 0.001, g0 + 0.005, PRINTED)
-        tris += _box(-0.022, 0.022, 0.022, over - 0.006, top, PRINTED)
+        tris += band_x(over, top, plate[1], g0 + 0.001, PRINTED, gap=(math.radians(120), math.radians(240)))
+        tris += band_x(ring + BAND_M - 0.001, top, g0 + 0.001, g0 + 0.005, PRINTED)
+        tris += box(-0.022, 0.022, 0.022, over - 0.006, top, PRINTED)
     else:
-        tris += _box(plate[0], clamp[1], top, 0.0, top, PRINTED)
+        tris += box(plate[0], clamp[1], top, 0.0, top, PRINTED)
     return tris, top
 
 
@@ -142,44 +142,44 @@ def scene(look, apart):
     mx, gx = way * mx, way * gx
     radii = skeleton.HUNG['thigh'][1]
     tube = float(radii[-1] if isinstance(radii, tuple) else radii)
-    tris = _cylinder_x(can, mx - mh, mx + mh, SERVO) + _cylinder_x(ring, gx - gh, gx + gh, GEAR)
+    tris = cylinder_x(can, mx - mh, mx + mh, SERVO) + cylinder_x(ring, gx - gh, gx + gh, GEAR)
     held, top = _holder(holder, can, ring, mx - mh, gx - gh, gx + gh)
     tris += held
     offset = math.pi / screws
     outline = _outline(flange, REACH_M, screws, offset)
-    tris += _prism(outline, top - 0.002, top + 0.012, PRINTED)            # the boss: flat, no flange of its own
+    tris += prism(outline, top - 0.002, top + 0.012, PRINTED)            # the boss: flat, no flange of its own
     face = top + 0.012
     turns = np.arange(screws) * 2.0 * math.pi / screws + offset
     holes = [CIRCLE_R * np.array([math.cos(t), math.sin(t)]) for t in turns]
     if threads == 'ring':
-        tris += _prism(outline * 0.9, face - 0.0002, face + 0.0002, STEEL)   # the ring, the boss's shape
-        tris += _prism(_circle(RING_R, 64), face + 0.0002, face + 0.0003, PRINTED)
+        tris += prism(outline * 0.9, face - 0.0002, face + 0.0002, STEEL)   # the ring, the boss's shape
+        tris += prism(circle(RING_R, 64), face + 0.0002, face + 0.0003, PRINTED)
     else:
         for at in holes:
-            tris += _prism(_circle(0.003, 16, at), face - 0.0002, face + 0.0002, BRASS)   # an M4 insert, 6 mm
+            tris += prism(circle(0.003, 16, at), face - 0.0002, face + 0.0002, BRASS)   # an M4 insert, 6 mm
     for at in holes:
-        tris += _prism(_circle(0.0021, 16, at), face + 0.0003, face + 0.0004, DARK)
-    tris += _prism(_circle(BORE_R, 32), face + 0.0003, face + 0.0004, DARK)   # the cables' hole
+        tris += prism(circle(0.0021, 16, at), face + 0.0003, face + 0.0004, DARK)
+    tris += prism(circle(BORE_R, 32), face + 0.0003, face + 0.0004, DARK)   # the cables' hole
     base = face + (OFF_M if apart else 0.0)
-    tris += _prism(outline, base, base + FLANGE_M, PRINTED)
+    tris += prism(outline, base, base + FLANGE_M, PRINTED)
     deck = base + FLANGE_M
     for at in holes:
         if sunk:
-            tris += _prism(_circle(HEAD_R * 1.12, 24, at), deck, deck + 0.0002, DARK)
+            tris += prism(circle(HEAD_R * 1.12, 24, at), deck, deck + 0.0002, DARK)
         else:
-            tris += _prism(_circle(SLEEVE_R, 20, at), deck, deck + 0.0002, STEEL)
-            tris += _prism(_circle(0.0022, 16, at), deck + 0.0002, deck + 0.0003, DARK)
-    tris += _prism(_circle(SPIGOT_R, 48), deck, deck + SPIGOT_M - TIP_M, PRINTED)
-    tris += _prism(_circle(SPIGOT_R - 0.0012, 48), deck + SPIGOT_M - TIP_M, deck + SPIGOT_M, PRINTED)
-    tris += _prism(_circle(BORE_R, 32), deck + SPIGOT_M, deck + SPIGOT_M + 0.0002, DARK)
+            tris += prism(circle(SLEEVE_R, 20, at), deck, deck + 0.0002, STEEL)
+            tris += prism(circle(0.0022, 16, at), deck + 0.0002, deck + 0.0003, DARK)
+    tris += prism(circle(SPIGOT_R, 48), deck, deck + SPIGOT_M - TIP_M, PRINTED)
+    tris += prism(circle(SPIGOT_R - 0.0012, 48), deck + SPIGOT_M - TIP_M, deck + SPIGOT_M, PRINTED)
+    tris += prism(circle(BORE_R, 32), deck + SPIGOT_M, deck + SPIGOT_M + 0.0002, DARK)
     pull = deck + (PULL_M if apart else 0.0)
-    tris += _prism(_circle(tube, 48), pull, pull + TUBE_M, CARBON)
-    tris += _prism(_circle(tube - WALL_M, 48), pull + TUBE_M, pull + TUBE_M + 0.0002, DARK)
+    tris += prism(circle(tube, 48), pull, pull + TUBE_M, CARBON)
+    tris += prism(circle(tube - WALL_M, 48), pull + TUBE_M, pull + TUBE_M + 0.0002, DARK)
     head = deck - (HEAD_H if sunk else 0.0) + (LIFT_M if apart else 0.0)
     for at in holes:
-        tris += _prism(_circle(SHANK_R, 16, at), head - SHANK_L, head, SCREW)
-        tris += _prism(_circle(HEAD_R, 24, at), head, head + HEAD_H, SCREW)
-        tris += _prism(_socket(socket, HEAD_R * 0.5) + at, head + HEAD_H, head + HEAD_H + 0.0002, DARK)
+        tris += prism(circle(SHANK_R, 16, at), head - SHANK_L, head, SCREW)
+        tris += prism(circle(HEAD_R, 24, at), head, head + HEAD_H, SCREW)
+        tris += prism(_socket(socket, HEAD_R * 0.5) + at, head + HEAD_H, head + HEAD_H + 0.0002, DARK)
     if way < 0:
         tris = [(t * np.array([-1.0, 1.0, 1.0]), colour) for t, colour in tris]
     return tris

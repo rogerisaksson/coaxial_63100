@@ -3,7 +3,7 @@ import math
 import re
 
 from coaxial.draw import orientation
-from coaxial.draw.orientation import _qmul
+from coaxial.draw.orientation import qmul
 from coaxial.graphics import (
     creases, engine, lines, mesh, paint, raster, solids, stereotype, strokes,
     wireframe,
@@ -42,23 +42,23 @@ def test_outline(report):
     solid = (pos, idx, nrm)
 
     report.check('outline: the slab top is measured, not assumed',
-                 abs(solids._slab_top(pos)) < 1e-9,
-                 '%.4f' % solids._slab_top(pos))
+                 abs(solids.slab_top(pos)) < 1e-9,
+                 '%.4f' % solids.slab_top(pos))
     edges = {tuple(sorted(e))
-             for e in creases._features(solid, min_rise=0.02)}
+             for e in creases.features(solid, min_rise=0.02)}
     want = {tuple(sorted((hi[i], hi[(i + 1) % 4]))) for i in range(4)}
     want |= {tuple(sorted((lo[i], hi[i]))) for i in range(4)}
     report.check('outline: a box on a slab is its lid and its corners',
                  edges == want,
                  'extra %s, missing %s' % (sorted(edges - want),
                                            sorted(want - edges)))
-    loops = creases._outline_loops(solid)
+    loops = creases.outline_loops(solid)
     shape = sorted((round(e, 3), len(m)) for e, m in loops)
     report.check("outline: the box's lid and corners alone - its footprint "
                  "and the slab's rim are the raster's silhouette, not loops",
                  shape == [(0.4, 8)], str(shape))
     report.check('outline: a slab with one face has no bottom',
-                 solids._slab_bottom(pos, solids._slab_top(pos)) is None)
+                 solids.slab_bottom(pos, solids.slab_top(pos)) is None)
     # The same slab given its bottom face, a millimetre and a half down, and a
     # box hanging under it: the bottom is found and the hanging box drawn, its
     # lid and corners like the one on top.
@@ -77,18 +77,18 @@ def test_outline(report):
         j = (i + 1) % 4
         quad(lo2[i], hi2[i], hi2[j], lo2[j])
     two = (pos, idx, nrm)
-    shape = sorted((round(e, 3), len(m)) for e, m in creases._outline_loops(two))
+    shape = sorted((round(e, 3), len(m)) for e, m in creases.outline_loops(two))
     report.check('outline: with a bottom face the top is still the top, the '
                  'bottom is found, and a box under the slab is a loop too',
                  shape == [(0.2, 8), (0.4, 8)]
-                 and abs(solids._slab_top(pos)) < 1e-9
-                 and (bottom := solids._slab_bottom(pos, 0.0)) is not None
+                 and abs(solids.slab_top(pos)) < 1e-9
+                 and (bottom := solids.slab_bottom(pos, 0.0)) is not None
                  and abs(bottom + 0.05) < 1e-9,
                  str(shape))
     del pos[len(both):]
     del idx[len(both_idx):]
     del nrm[len(both_nrm):]
-    loops = creases._outline_loops(solid)
+    loops = creases.outline_loops(solid)
     loops = [l for l in loops if len(l[1]) == 8]         # the box alone below
 
     # The size filter: at a camera where 0.4 units is under OUTLINE_CELLS the
@@ -100,12 +100,12 @@ def test_outline(report):
         tone = [[None] * 40 for _ in range(12)]
         # A depth buffer the lines always pass: nothing in front.
         buf = [0.0] * (40 * 12)
-        real = stereotype._outline_source
-        stereotype._outline_source = lambda: (solid, loops)
+        real = stereotype.outline_source
+        stereotype.outline_source = lambda: (solid, loops)
         try:
-            n = lines._outline(grid, tone, buf, cam, m, False)
+            n = lines.outline(grid, tone, buf, cam, m, False)
         finally:
-            stereotype._outline_source = real
+            stereotype.outline_source = real
         return n, grid
 
     # At zoom 0.6 this camera puts 3.9 cells on a unit, so the 0.4 box is 1.6
@@ -137,7 +137,7 @@ def test_the_edge_is_the_rasters_silhouette(report):
     def drawn():
         grid = [[' '] * width for _ in range(height)]
         tone = [[None] * width for _ in range(height)]
-        n = lines._edge(grid, tone, (None, None, reached), cam, False)
+        n = lines.edge(grid, tone, (None, None, reached), cam, False)
         return n, {(r, c) for r in range(height) for c in range(width)
                    if grid[r][c] != ' '}
     n, cells = drawn()
@@ -182,7 +182,7 @@ def test_the_edge_is_the_rasters_silhouette(report):
     heat[5 * width + 6] = 0.0
     grid = [[' '] * width for _ in range(height)]
     tone = [[None] * width for _ in range(height)]
-    lines._edge(grid, tone, (None, None, reached), cam, False, heat=heat)
+    lines.edge(grid, tone, (None, None, reached), cam, False, heat=heat)
     cells = {(r, c) for r in range(height) for c in range(width)
              if grid[r][c] != ' '}
     lit = {(r, c) for r in range(2, 8) for c in range(3, 14)
@@ -240,14 +240,14 @@ def test_the_art_stops_at_its_disc(report):
     """
     identity = (1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0)
     distance, w, h = 3.2, 106, 54
-    inside = engine._art_hit(identity, 0.90 / distance, 0.0, distance, 0.0,
+    inside = engine.art_hit(identity, 0.90 / distance, 0.0, distance, 0.0,
                              False, w, h)
-    outside = engine._art_hit(identity, 0.98 / distance, 0.0, distance, 0.0,
+    outside = engine.art_hit(identity, 0.98 / distance, 0.0, distance, 0.0,
                               False, w, h)
     report.check('art: a point at 0.90 of the span hits the art, at 0.98 '
                  'it does not', bool(inside[3]) and not outside[3],
                  '%s / %s' % (inside, outside))
-    centre = engine._art_hit(identity, 0.0, 0.0, distance, 0.0, False, w, h)
+    centre = engine.art_hit(identity, 0.0, 0.0, distance, 0.0, False, w, h)
     report.check('art: the origin lands on the middle cell, %d of %d and '
                  '%d of %d' % (w // 2, w, h // 2, h),
                  bool(centre[3]) and (int(centre[0]), int(centre[1])) == (w // 2, h // 2),
@@ -307,7 +307,7 @@ def _diagonal_pose(off_deg):
                         tip=wireframe.CAMERA_TIP, lift=orientation.LIFT)
 
     def scored(a, b):
-        q = _qmul((math.sin(math.radians(a) / 2), 0.0, 0.0, math.cos(math.radians(a) / 2)),
+        q = qmul((math.sin(math.radians(a) / 2), 0.0, 0.0, math.cos(math.radians(a) / 2)),
                   (0.0, math.sin(math.radians(b) / 2), 0.0, math.cos(math.radians(b) / 2)))
         m = engine.multiply(cam['view'], orientation.matrix(q))
         nx, ny, nz = m[2], m[5], m[8]

@@ -19,7 +19,7 @@ SLIDE_CPS = 5.0
 SLIDE_HOLD = 1.2
 
 
-def _slide(extra):
+def slide(extra):
     """Where the window sits over art `extra` cells too wide: a ping-pong on
     the wall clock, held at each end.
     """
@@ -46,7 +46,7 @@ HAS_WIDE = re.compile(r'[^\x00-\x7f\u2500-\u259f\u2800-\u28ff]').search
 #: rich Styles by (foreground, background) Color, made once: a moving
 #: attitude frame carries ~700 runs of ~230 colours, and building a
 #: Style per run was a third of what decoding the art cost.
-_STYLES = {}
+STYLES = {}
 
 
 def _sgr_colour(codes, j):
@@ -83,14 +83,14 @@ def _evict_one(cache: dict) -> None:
         pass
 
 
-def _style_of(fg, bg):
+def style_of(fg, bg):
     if fg is None and bg is None:
         return None
-    got = _STYLES.get((fg, bg))
+    got = STYLES.get((fg, bg))
     if got is None:
-        if len(_STYLES) >= SGR_KEPT:
-            _evict_one(_STYLES)
-        got = _STYLES[(fg, bg)] = Style(color=fg, bgcolor=bg)
+        if len(STYLES) >= SGR_KEPT:
+            _evict_one(STYLES)
+        got = STYLES[(fg, bg)] = Style(color=fg, bgcolor=bg)
     return got
 
 
@@ -160,7 +160,7 @@ def _runs_of(line):
             fg = new_fg
         if new_bg is not KEEP:
             bg = new_bg
-        style = _style_of(fg, bg)
+        style = style_of(fg, bg)
     return runs
 
 
@@ -198,14 +198,14 @@ def _cropped(segments, at, width):
 
 
 _PACKED_COLOR: dict = {}
-_KEY_STYLES: dict = {}
+KEY_STYLES: dict = {}
 _RAW_TAG = '_raw_runs'
 
 
-def _read_runs(rows, row_off, r_at, r_end, r_key):
+def read_runs(rows, row_off, r_at, r_end, r_key):
     """A laid drawing's rows read here as lists of Segments: row r's runs row_off[r] .. row_off[r + 1], each its
     row's text r_at .. r_end on its key's style (none below 0) - quick_tty.c's `tty_runs` the same, bit for bit."""
-    lines, seg_ctor, key_sty, ks_get = [], Segment, _style_for_key, _KEY_STYLES.get
+    lines, seg_ctor, key_sty, ks_get = [], Segment, style_for_key, KEY_STYLES.get
     l_app = lines.append
     for r, line in enumerate(rows):
         lo, hi = row_off[r], row_off[r + 1]
@@ -227,10 +227,10 @@ def _read_runs(rows, row_off, r_at, r_end, r_key):
     return lines
 
 
-def _style_for_key(k: int):
+def style_for_key(k: int):
     if k < 0:
         return None
-    got = _KEY_STYLES.get(k)
+    got = KEY_STYLES.get(k)
     if got is not None:
         return got
     fg = Color.from_rgb((k >> 16) & 255, (k >> 8) & 255, k & 255)
@@ -238,9 +238,9 @@ def _style_for_key(k: int):
     if k >= 1 << 24:
         b = (k >> 24) - 1
         bg = Color.from_rgb((b >> 16) & 255, (b >> 8) & 255, b & 255)
-    if len(_KEY_STYLES) >= SGR_KEPT:
-        _evict_one(_KEY_STYLES)
-    got = _KEY_STYLES[k] = Style(color=fg, bgcolor=bg)
+    if len(KEY_STYLES) >= SGR_KEPT:
+        _evict_one(KEY_STYLES)
+    got = KEY_STYLES[k] = Style(color=fg, bgcolor=bg)
     return got
 
 
@@ -339,11 +339,11 @@ class Marquee:
         if art and art[0] == _RAW_TAG:
             _tag, rows, row_off, r_at, r_end, r_key, widths = art
             laid = raster_tty.runs()
-            lines = (laid(rows, row_off, r_at, r_end, r_key, Segment, _KEY_STYLES, _style_for_key)
+            lines = (laid(rows, row_off, r_at, r_end, r_key, Segment, KEY_STYLES, style_for_key)
                      if laid is not None else None)       # quick_tty.c's reading, its twin's below bit for bit
-            return cls(_read_runs(rows, row_off, r_at, r_end, r_key) if lines is None else lines, centred, widths)
+            return cls(read_runs(rows, row_off, r_at, r_end, r_key) if lines is None else lines, centred, widths)
         palette, runs, widths = art
-        styles = [_style_of(fg, bg) for fg, bg in palette] + [None]
+        styles = [style_of(fg, bg) for fg, bg in palette] + [None]
         lines, wides = [], []
         for line, wide in zip(runs, widths):
             if isinstance(line, str):
@@ -395,7 +395,7 @@ class Marquee:
             return
         width = options.max_width
         extra = self.wide - width
-        at = _slide(extra) if extra > 0 else 0
+        at = slide(extra) if extra > 0 else 0
         newline = Segment.line()
         for line, wide in zip(self.lines, self.widths):
             if isinstance(line, Text):
@@ -414,7 +414,7 @@ class Marquee:
         centred and plain, bypassing redundant Rich `render_lines`/`cell_len` passes in `Chrome`."""
         width = min(self.wide, options.max_width)
         extra = self.wide - width
-        at = _slide(extra) if extra > 0 else 0
+        at = slide(extra) if extra > 0 else 0
         lines = [_cropped(line, at, width) if at or wide > width else line
                  for line, wide in zip(self.lines, self.widths)]
         wides = [wide if line is whole else sum(cell_len(seg.text) for seg in line)

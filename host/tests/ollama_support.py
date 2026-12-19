@@ -193,7 +193,7 @@ class _Held(sessionmod.Session):
     def __init__(self):
         super().__init__('COM_TEST', 115200, 1)
 class _NotATty:
-    """A pipe, for _printable: records what it was reconfigured to."""
+    """A pipe, for `printable`: records what it was reconfigured to."""
     asked = None
 
     def isatty(self):

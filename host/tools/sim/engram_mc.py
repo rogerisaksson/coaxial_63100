@@ -31,7 +31,7 @@ from tools.sim.engram_scenes import (SCENES, apply_wobble, eval_bed, eval_chair,
 arithmetic.hold()
 
 
-def _setup_stunt_checkpoint(stunt_key, sight=False):
+def setup_stunt_checkpoint(stunt_key, sight=False):
     """Place `stunt_key`'s scene, advance up to its final maneuver command, and capture checkpoint."""
     from machine.process import checkpoint, worker
     from machine.world import physics
@@ -56,7 +56,7 @@ def _setup_stunt_checkpoint(stunt_key, sight=False):
             worker.stepped(s)
         return s, (None if sight else checkpoint.capture(s)), split_t
     except BaseException:
-        worker._close_session(s)
+        worker.close_session(s)
         raise
 
 
@@ -81,7 +81,7 @@ def _eval_stunt_trial(s, stunt_key, combo, wobble, split_t):
     ref = stunts.reference()[stunt_key]
     end_t = (staged.PLAYED_S if start is None else start) + ref['seconds'] + scenarios.STILL_S
     active_names = tuple(x for x in combo if x)
-    ordered = sorted(((float(at), stunt_similarity._patched_command(c, active_names, g))
+    ordered = sorted(((float(at), stunt_similarity.patched_command(c, active_names, g))
                       for at, c in plan if float(at) >= split_t - 1e-9), key=lambda x: x[0])
     told_names = [c['say'] for _at, c in plan if 'say' in c]
     refused = sorted(set(told_names) - {e[0] for e in g['gym']})
@@ -120,7 +120,7 @@ def _eval_stunt_trial(s, stunt_key, combo, wobble, split_t):
         rows = [r for r in rows if float(r['t']) <= cut]
     moved = stunts.moved(rows, *scenarios.stunt_window(stunt_key, began or math.inf))
     far_sig = float(stunts.far(moved, ref, sig))
-    far_all = float(stunts.far(moved, ref, stunt_similarity._all_measures()))
+    far_all = float(stunts.far(moved, ref, stunt_similarity.all_measures()))
     stood = fell is None
     jerk_99 = hand_jerk(track)
     score = stunt_similarity.score_stunt(far_sig, far_all, stood, hit, scale_min, jerk_99, None)
@@ -144,7 +144,7 @@ def _dispatch_trial(s, scene_name, task, combo, wobble, split_t):
     return _eval_stunt_trial(s, scene_name, combo, wobble, split_t)
 
 
-def _run_shard(args):
+def run_shard(args):
     """Worker entrypoint: run combos x wobbles from pre-dock checkpoint (or fresh camera if `sight`)."""
     scene_name, combos, wobbles, extras, spec_list, sight = args
     from machine.process import checkpoint, engrams
@@ -166,7 +166,7 @@ def _run_shard(args):
                         s, _ = setup_checkpoint(scene_name, sight=True)
                         split_t = 0.0
                     else:
-                        s, _, split_t = _setup_stunt_checkpoint(scene_name, sight=True)
+                        s, _, split_t = setup_stunt_checkpoint(scene_name, sight=True)
                     try:
                         res = _dispatch_trial(s, scene_name, task, combo, wobble, split_t)
                         out.append({'scene': scene_name, 'combo': [c for c in combo if c] or ['stock'],
@@ -182,7 +182,7 @@ def _run_shard(args):
         s, snap = setup_checkpoint(scene_name, sight=False)
         split_t = 0.0
     else:
-        s, snap, split_t = _setup_stunt_checkpoint(scene_name, sight=False)
+        s, snap, split_t = setup_stunt_checkpoint(scene_name, sight=False)
     try:
         for combo in combos:
             for wobble in wobbles:
@@ -267,12 +267,12 @@ def run_sweep(scenes=None, quick=False, samples=3, seed=7, workers=None, chunk_s
     trials = []
     if n_workers <= 1 or len(tasks) == 1:
         for task in tasks:
-            trials.extend(_run_shard(task))
+            trials.extend(run_shard(task))
     else:
         ctx = multiprocessing.get_context('spawn')
         with concurrent.futures.ProcessPoolExecutor(max_workers=n_workers, mp_context=ctx,
                                                     initializer=worker_init) as pool:
-            for shard_out in pool.map(_run_shard, tasks):
+            for shard_out in pool.map(run_shard, tasks):
                 trials.extend(shard_out)
 
     grouped = {}

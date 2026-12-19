@@ -1,4 +1,4 @@
-"""The front page and the loader: every view two frames, the view loop, the marquee, the preload, the readout."""
+"""The front page and the loader. Every view two frames, the view loop, the marquee, the preload, the readout."""
 import os
 import sys
 import time
@@ -285,7 +285,7 @@ def test_the_marquee_decodes_the_art_itself(report):
         def __rich_console__(self, console, options):
             width = options.max_width
             extra = self.wide - width
-            at = marquee._slide(extra) if extra > 0 else 0
+            at = marquee.slide(extra) if extra > 0 else 0
             for line in self.lines:
                 if at or line.cell_len > width:
                     line = line[at:at + width]
@@ -324,14 +324,14 @@ def test_the_marquee_decodes_the_art_itself(report):
                  [len(l) for l in mine.lines[:4]] == [3, 4, 4, 1],
                  [len(l) for l in mine.lines[:4]])
     wide = ansi.code((1, 2, 3)) + 'x' * 20 + ansi.code(40) + 'y' * 20 + ansi.RESET
-    slide = marquee._slide
-    marquee._slide = lambda extra: 7
+    slide = marquee.slide
+    marquee.slide = lambda extra: 7
     try:
         report.check('cropped and slid, the same cells in the same bytes',
                      drawn(marquee.Marquee(wide), 24) == drawn(ByText(wide), 24),
                      repr(drawn(marquee.Marquee(wide), 24))[:200])
     finally:
-        marquee._slide = slide
+        marquee.slide = slide
 
 
 def test_the_preload_is_the_first_inquiry(report):

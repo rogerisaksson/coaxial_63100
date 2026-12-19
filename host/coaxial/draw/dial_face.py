@@ -120,7 +120,7 @@ FIELD = (FIELD_RANGE, FIELD_BAND, FIELD_TICKS)
 DIE = (DIE_RANGE, DIE_BAND, DIE_TICKS)
 
 
-class _Geometry:
+class Geometry:
 
     """Where everything on one face goes, in dots."""
 
@@ -140,7 +140,7 @@ class _Geometry:
         self.subs: tuple = (((off, r) + FIELD, (-off, r) + DIE) if self.rim >= SUB_RIM else ())
 
 
-def _sweep_span(degrees):
+def sweep_span(degrees):
     """The reading as a span from zero, counter-clockwise, in radians."""
     return math.radians(degrees % 360.0)
 
@@ -153,7 +153,7 @@ _UNDER = object()
 
 #: The face's sample tables by (width, height, aspect) - one per size
 #: a page draws at.
-_FACES = {}
+FACES = {}
 
 
 def _fixed(radius, phi, geom):
@@ -189,7 +189,7 @@ def _fixed(radius, phi, geom):
     return None
 
 
-def _sub_share(value, span):
+def sub_share(value, span):
     return max(0.0, min(1.0, (value - span[0]) / (span[1] - span[0])))
 
 
@@ -206,7 +206,7 @@ def _sub_fixed(sx, sy, r, span, band, which):
         return _UNDER
     if sr > r:
         for value in band:
-            off = math.radians(abs(turned - SUB_ARC * _sub_share(value, span)))
+            off = math.radians(abs(turned - SUB_ARC * sub_share(value, span)))
             if off * sr <= 0.6 and sr >= r + 1.0:
                 return NOTCH_MARK
         return _UNDER
@@ -219,14 +219,14 @@ def _samples(width, height, aspect):
     """Every dot within the face, with its samples in `SUBDOT` order - `(dx,
     dy, radius, angle, what the face alone puts there)`.
     """
-    return table(_FACES, (width, height, aspect),
+    return table(FACES, (width, height, aspect),
                  lambda: _sampled(width, height, aspect))
 
 
 def _sampled(width, height, aspect):
     """The table `_samples` keeps, built by walking every dot's samples
     over the face."""
-    geom = _Geometry(width, height)
+    geom = Geometry(width, height)
     stretch = aspect / DOTS_Y * DOTS_X
     made = []
     for y in range(height * DOTS_Y):
@@ -246,16 +246,16 @@ def _sampled(width, height, aspect):
 
 
 #: `_samples` as numpy arrays by the same key: what a frame classifies at once.
-_ARRAYS = {}
+ARRAYS = {}
 
 
-def _arrays(width, height, aspect):
+def arrays(width, height, aspect):
     """The face's samples as arrays, one entry a sample - `dot` its dot's index,
     `dx dy phi`, `base` what it is past the needle and the sweep (-1 air),
     `needle` whether the needle may take it, `sweep` in the band, `seg` its
     sub-dial segment (which * SEGMENTS + k, else -1) - and one a dot: `cell`
     (-1 off the frame) and `bit`."""
-    return table(_ARRAYS, (width, height, aspect), lambda: _arrayed(width, height, aspect))
+    return table(ARRAYS, (width, height, aspect), lambda: _arrayed(width, height, aspect))
 
 
 def _arrayed(width, height, aspect):

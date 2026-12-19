@@ -11,9 +11,9 @@ from machine.aircraft.helicopter.kit import SO3
 from machine.aircraft.so3_step import dot3, ease_np, mat_mul, norm3, rot_x, rot_y, so3_error, toward_np, unit3, wrap_pi
 from machine.aircraft.wingborne import (ALPHA_MAX, ALPHA_RAD, CD_LIFT, CLIMB_RAD, CLIMB_V, FLARE_S,
                                         HARRIER_RAD, PITCH_REST, RUN_EASE, RUN_G, STALL_BLEND, STALL_RAD,
-                                        TAIL_UP, TOUCH_M_S, WHOLE, _WB)
+                                        TAIL_UP, TOUCH_M_S, WHOLE, WB)
 
-_BISECT_ITERS = int(_WB['plane_bisect_iters'])
+_BISECT_ITERS = int(WB['plane_bisect_iters'])
 _HALF_PI, _C45 = 0.5 * math.pi, math.sqrt(0.5)
 
 
@@ -62,7 +62,7 @@ def wing_moments_np(wing, u, turn, spin):
 def wing_jacobian_np(wing, u, turn):
     """Central-difference Jacobian of `-wing_lift / mass` over `u`, matching `wingborne.Wing.jacobian`."""
     import numpy as np
-    h_fd = _WB['fd_step']
+    h_fd = WB['fd_step']
     denom = (2.0 * h_fd) * wing.mass
     cols = []
     for eb in np.eye(3):
@@ -82,8 +82,8 @@ def run_np(wing, rotated_in, v_fwd, yaw, rate, up):
              - (climb + ALPHA_RAD) * rotated)
     r_des = mat_mul(rot_y(yaw), rot_x(pitch))
     g = wing.gravity
-    f_run = wing.mass * np.clip(_WB['run_kp'] * (CLIMB_V * wing.rotate - v_fwd) + g * libm.sin(_HALF_PI - pitch),
-                                _WB['run_min_g'] * g, RUN_G * g)
+    f_run = wing.mass * np.clip(WB['run_kp'] * (CLIMB_V * wing.rotate - v_fwd) + g * libm.sin(_HALF_PI - pitch),
+                                WB['run_min_g'] * g, RUN_G * g)
     return r_des, np.stack([0.0, rate, 0.0]), f_run, rotated
 
 
@@ -95,22 +95,22 @@ def flare_np(wing, v_fwd, h, v, yaw, rate, r11, lat_err, w_ac=None, landed=None)
     lnd_v = 0.0 if landed is None else landed
     q_fl = wing.q * wing.area * np.maximum(1.0, v_fwd * v_fwd)
     sink = np.maximum(TOUCH_M_S, h / FLARE_S)
-    a_min = -_WB['flare_neg_rad'] * ease_np((h - _WB['flare_neg_h']) / _WB['flare_neg_h_span'])
-    a_fl = np.clip(m * (g - _WB['flare_sink_kp'] * (sink + v)) / q_fl
+    a_min = -WB['flare_neg_rad'] * ease_np((h - WB['flare_neg_h']) / WB['flare_neg_h_span'])
+    a_fl = np.clip(m * (g - WB['flare_sink_kp'] * (sink + v)) / q_fl
                    + libm.arctan2(v, np.maximum(1.0, v_fwd)), a_min, HARRIER_RAD)
-    rolled = PITCH_REST + (_HALF_PI - PITCH_REST) * ease_np((v_fwd / wing.rotate - _WB['flare_tail_up']) / RUN_EASE)
-    on_gnd = lnd_v * ease_np((v + _WB['flare_gnd_v']) / _WB['flare_gnd_v'])
-    air = ((1.0 - on_gnd) * ease_np((h - _WB['flare_air_h']) / _WB['flare_air_h_span'])
-           * ease_np((v_fwd - _WB['flare_air_v']) / _WB['flare_air_v_span']))
-    bmax = _WB['flare_bank_max']
+    rolled = PITCH_REST + (_HALF_PI - PITCH_REST) * ease_np((v_fwd / wing.rotate - WB['flare_tail_up']) / RUN_EASE)
+    on_gnd = lnd_v * ease_np((v + WB['flare_gnd_v']) / WB['flare_gnd_v'])
+    air = ((1.0 - on_gnd) * ease_np((h - WB['flare_air_h']) / WB['flare_air_h_span'])
+           * ease_np((v_fwd - WB['flare_air_v']) / WB['flare_air_v_span']))
+    bmax = WB['flare_bank_max']
     bank_ff = (wing.rho * wing.side * np.maximum(0.0, v_fwd) / (m * g)) * w_ac_v
-    bank = ((1.0 - on_gnd) * np.clip(bank_ff + _WB['flare_bank_kp'] * lat_err, -bmax, bmax)
-            * ease_np((h - _WB['flare_bank_h']) / _WB['flare_bank_h_span'])
-            * ease_np((v_fwd - _WB['flare_bank_v']) / _WB['flare_bank_v_span']))
+    bank = ((1.0 - on_gnd) * np.clip(bank_ff + WB['flare_bank_kp'] * lat_err, -bmax, bmax)
+            * ease_np((h - WB['flare_bank_h']) / WB['flare_bank_h_span'])
+            * ease_np((v_fwd - WB['flare_bank_v']) / WB['flare_bank_v_span']))
     r0 = mat_mul(rot_y(yaw), rot_x(rolled + air * (_HALF_PI - a_fl - rolled)))
     r_des = np.where(bank != 0.0, mat_mul(r0, rot_y(bank)), r0)
-    idle_on = (v_fwd <= _WB['flare_idle_v']) & (r11 > _WB['flare_idle_r11']) & (h > _WB['flare_idle_h'])
-    f_des = np.where(idle_on, m * np.maximum(0.0, g - _WB['flare_idle_kp'] * (_WB['flare_idle_sink'] + v)) * r11, 0.0)
+    idle_on = (v_fwd <= WB['flare_idle_v']) & (r11 > WB['flare_idle_r11']) & (h > WB['flare_idle_h'])
+    f_des = np.where(idle_on, m * np.maximum(0.0, g - WB['flare_idle_kp'] * (WB['flare_idle_sink'] + v)) * r11, 0.0)
     return r_des, np.stack([0.0, rate, 0.0]), f_des
 
 
@@ -132,12 +132,12 @@ def plane_np(wing, turn, acc, u, w, want_up, knife, roll):
     across = perp - up_ask * upp
     across_n = norm3(across)
     under = dot3(perp, back)
-    d_pos = unit3(perp + np.maximum(0.0, _WB['plane_back_boost'] - size) * back)
+    d_pos = unit3(perp + np.maximum(0.0, WB['plane_back_boost'] - size) * back)
     is_under = (under < 0.0) & (up_ask < 0.0)
     d0 = np.where(is_under, back, d_pos)
     sign = np.where(is_under, -1.0, 1.0)
     need = np.where(is_under, -under, size)
-    kh = np.maximum(ka, np.minimum(1.0, np.abs(roll) * _WB['plane_roll_kh_x']))
+    kh = np.maximum(ka, np.minimum(1.0, np.abs(roll) * WB['plane_roll_kh_x']))
     d = unit3((1.0 - kh) * d0 + kh * upp)
     k_w = wing.q * wing.area * fast * fast / wing.mass
     al_pos = np.maximum(0.0, along)
@@ -146,7 +146,7 @@ def plane_np(wing, turn, acc, u, w, want_up, knife, roll):
     k_plate = wing.rho * wing.side * fast * fast / wing.mass
     k_side = k_plate + al_pos
     rolling = np.abs(roll) > 1e-6
-    lo, hi = 0.0, np.where(rolling, _WB['plane_roll_alpha_max'], ALPHA_MAX)
+    lo, hi = 0.0, np.where(rolling, WB['plane_roll_alpha_max'], ALPHA_MAX)
     for _ in range(_BISECT_ITERS):
         mid = 0.5 * (lo + hi)
         flat = np.clip((mid - STALL_RAD) / STALL_BLEND, 0.0, 1.0)
@@ -168,16 +168,16 @@ def plane_np(wing, turn, acc, u, w, want_up, knife, roll):
         hi = np.where(above, hi, mid)
     a_pre = 0.5 * (lo + hi)
     a_post = libm.arctan2(need_w, al_pos + 2.0 * k_w / wing.cl_alpha)
-    s_st = ease_np((need_w / np.maximum(k_w * ALPHA_MAX, 1e-9) - _WB['plane_post_start']) / _WB['plane_post_span'])
+    s_st = ease_np((need_w / np.maximum(k_w * ALPHA_MAX, 1e-9) - WB['plane_post_start']) / WB['plane_post_span'])
     a_pre = np.where((sign_w > 0.0) & (~rolling), a_pre + s_st * np.maximum(0.0, a_post - a_pre), a_pre)
     alpha = sign_w * a_pre
     c_kn = libm.cos(libm.arctan2(up_ask, k_side))
     a_knife = libm.arctan2(up_ask, np.maximum(1e-6, (k_plate * c_kn + al_pos) * c_kn))
     alpha = alpha + np.where(rolling, 0.0, ka) * (a_knife - alpha)
-    k_lat = np.where(rolling, _WB['plane_roll_klat_w'] * k_w + _WB['plane_roll_klat_side'] * k_side, k_w)
-    lat_sc = np.where(rolling, _WB['plane_roll_lat_share'], 1.0)
+    k_lat = np.where(rolling, WB['plane_roll_klat_w'] * k_w + WB['plane_roll_klat_side'] * k_side, k_w)
+    lat_sc = np.where(rolling, WB['plane_roll_lat_share'], 1.0)
     a_cross = lat_sc * np.minimum(ALPHA_MAX, across_n / np.maximum(k_lat, 1e-9)) / np.where(across_n > 0.0, across_n, 1.0)
-    brake_up = ease_np((up_ask / wing.gravity - _WB['plane_brake_up_lo']) / _WB['plane_brake_up_span'])
+    brake_up = ease_np((up_ask / wing.gravity - WB['plane_brake_up_lo']) / WB['plane_brake_up_span'])
     alpha = np.maximum(alpha, (1.0 - kh) * brake_up * ALPHA_MAX * np.clip(-sign_w * along / wing.gravity, 0.0, 1.0))
     sa, ca = libm.sincos(alpha)
     nose = ca * v_hat + sa * d + kh * a_cross * across
@@ -194,10 +194,10 @@ def lined_np(runway, rw_c, rw_s, c0, s0, fast, vel, at, h, rotate):
     way = np.where(fast, np.copysign(1.0, c0 * rw_c + s0 * rw_s), 1.0)
     rc, rs = way * rw_c, way * rw_s
     v_al = rs * vel[0] + rc * vel[2]
-    kp = _WB['lined_pos_kp']
+    kp = WB['lined_pos_kp']
     crab = libm.arctan2(rc * (vel[0] + kp * at[0]) - rs * (vel[2] + kp * at[2]), np.maximum(rotate, v_al))
-    on = np.maximum(np.clip(_WB['lined_h_slope'] * (h - _WB['lined_h']), 0.0, 1.0),
-                    ease_np((v_al - _WB['lined_v']) / _WB['lined_v_span']))
+    on = np.maximum(np.clip(WB['lined_h_slope'] * (h - WB['lined_h']), 0.0, 1.0),
+                    ease_np((v_al - WB['lined_v']) / WB['lined_v_span']))
     return runway + _HALF_PI * (1.0 - way) - crab * on
 
 
@@ -205,7 +205,7 @@ def align_rate_np(c0, s0, vel, on, inp, roll_ang, dt, cfg):
     """Branchless wing-borne heading alignment rate matching `wingborne.align_rate`."""
     import numpy as np
     vh = libm.hypot(vel[0], vel[2])
-    kh = np.maximum(np.abs(inp[P.I_KNIFE]), np.maximum(np.minimum(1.0, np.abs(inp[P.I_ROLL]) * _WB['plane_roll_kh_x']),
+    kh = np.maximum(np.abs(inp[P.I_KNIFE]), np.maximum(np.minimum(1.0, np.abs(inp[P.I_ROLL]) * WB['plane_roll_kh_x']),
                                                        np.minimum(1.0, np.abs(roll_ang))))
     share = (on * (1.0 - inp[P.I_HOME]) * (1.0 - kh) * np.where(np.abs(inp[P.I_SLIDE]) < 1e-6, 1.0, 0.0)
              * (1.0 - inp[P.I_RAIL]))

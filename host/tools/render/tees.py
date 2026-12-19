@@ -62,7 +62,7 @@ def hose(points, r=HOSE_R):
     path = np.c_[[np.interp(np.arange(0.0, seg[-1], PITCH), seg, pts[:, k]) for k in range(3)]].T
     tris = []
     for i, (a, b) in enumerate(zip(path[:-1], path[1:])):
-        tris += km._rod(a, b, r if i % 2 else VALLEY * r, HOSE if i % 2 else HOSE_DEEP)
+        tris += km.rod(a, b, r if i % 2 else VALLEY * r, HOSE if i % 2 else HOSE_DEEP)
     return tris
 
 
@@ -79,10 +79,10 @@ def outlet(at, way, stub=None):
                    for a in np.linspace(0.0, 0.5 * math.pi, 13)]
     end = path[-1] + np.array([0.0, way * PIPE_LEG, 0.0])
     path.append(end)
-    tris = km._rod(at + np.array([0.0012, 0.0, 0.0]), at - np.array([0.0015, 0.0, 0.0]), COLLAR_R, PIPE_INK)
+    tris = km.rod(at + np.array([0.0012, 0.0, 0.0]), at - np.array([0.0015, 0.0, 0.0]), COLLAR_R, PIPE_INK)
     for a, b in zip(path[:-1], path[1:]):
-        tris += km._rod(a, b, r, PIPE_INK) if np.linalg.norm(b - a) > 1e-9 else []    # no straight: a bend at once
-    tris += km._rod(end - np.array([0.0, way * FITTING[0], 0.0]), end, FITTING[1], PIPE_INK)
+        tris += km.rod(a, b, r, PIPE_INK) if np.linalg.norm(b - a) > 1e-9 else []    # no straight: a bend at once
+    tris += km.rod(end - np.array([0.0, way * FITTING[0], 0.0]), end, FITTING[1], PIPE_INK)
     return tris, end
 
 
@@ -92,7 +92,7 @@ def pipe(at, toward, stub=None, mark=None):
     guard's lid is seen from."""
     import numpy as np
     at = np.asarray(at, float)
-    turn = km._rx(math.degrees(math.atan2(toward[1], toward[0])))     # from up (+y) to `toward`
+    turn = km.rx(math.degrees(math.atan2(toward[1], toward[0])))     # from up (+y) to `toward`
     tris, end = outlet(at, 1.0, stub)
     if mark:
         tris = tris + chain.mark(mark, end - (FITTING[1], 0.5 * FITTING[0], 0.0), (-1.0, 0.0, 0.0))
@@ -108,7 +108,7 @@ def body(at, ways, kinds=('out', 'in'), stub=None):
     at = np.asarray(at, float)
     x0 = at[0] - (STUB_M if stub is None else stub)
     back, off = x0 - PIPE[0] - PIPE[1] - chain.PROUD_M, BODY_R - chain.RING_M - 0.001
-    tris = m._cylinder_x(BODY_R, back, x0, PIPE_INK, k=40, at=(at[1], at[2]))
+    tris = m.cylinder_x(BODY_R, back, x0, PIPE_INK, k=40, at=(at[1], at[2]))
     for kind, way in zip(kinds, ways):
         tris += chain.mark(kind, (back, at[1] + off * way[0], at[2] + off * way[1]), (-1.0, 0.0, 0.0),
                            (0.0, way[0], way[1]))
@@ -168,15 +168,15 @@ def bridge(a, b, stub=None):
         sides.append([at] + [centre - rb * (math.cos(t) * to + math.sin(t) * axis)
                              for t in np.linspace(0.0, 0.5 * math.pi, 13)])
     path = sides[0] + sides[1][::-1]
-    tris = [t for at in (a, b) for t in km._rod(at + 0.0012 * axis, at - 0.0015 * axis, COLLAR_R, PIPE_INK)]
+    tris = [t for at in (a, b) for t in km.rod(at + 0.0012 * axis, at - 0.0015 * axis, COLLAR_R, PIPE_INK)]
     return tris + [t for p, q in zip(path[:-1], path[1:]) if np.linalg.norm(q - p) > 1e-9
-                   for t in km._rod(p, q, r, PIPE_INK)]
+                   for t in km.rod(p, q, r, PIPE_INK)]
 
 
 def laid(a, u, b, v):
     """(k, 3): a hose lying still from a fitting's mouth at `a`, leaving it along `u`, to another's at `b`, leaving
     that one along `v` (units): a cubic between them - of the handles tried (HANDLES) the one that bends it the least
-    tightly (`hung._radius`) -, PITCH between its points."""
+    tightly (`hung.radius`) -, PITCH between its points."""
     import numpy as np
     a, u, b, v = (np.asarray(q, float) for q in (a, u, b, v))
     s = np.linspace(0.0, 1.0, 200)[:, None]
@@ -187,7 +187,7 @@ def laid(a, u, b, v):
         at = np.linspace(0.0, along[-1], max(int(round(along[-1] / PITCH)), 2) + 1)
         return np.c_[[np.interp(at, along, pts[:, j]) for j in range(3)]].T
     reach = float(np.linalg.norm(b - a))
-    return max((cut(k) for k in np.linspace(*HANDLES) * reach), key=hung._radius)
+    return max((cut(k) for k in np.linspace(*HANDLES) * reach), key=hung.radius)
 
 
 def run(knots):
@@ -219,9 +219,9 @@ def clip(at, along, base, r=HOSE_R):
     out = out - a * float(out @ a)
     far, out = float(np.linalg.norm(out)), out / np.linalg.norm(out)
     turn, half = np.c_[a, out, np.cross(a, out)], OPEN * math.pi       # the ring's x along the hose, its y the stem's
-    ring = m._band_x(r + air, r + air + wall, -0.5 * width, 0.5 * width, CLIP_INK, gap=(math.pi - half, math.pi + half))
+    ring = m.band_x(r + air, r + air + wall, -0.5 * width, 0.5 * width, CLIP_INK, gap=(math.pi - half, math.pi + half))
     tris = [(tri @ turn.T + at, colour) for tri, colour in ring]
-    return tris + (km._rod(at + out * (r + air + 0.5 * wall), at + out * far, stem, CLIP_INK)
+    return tris + (km.rod(at + out * (r + air + 0.5 * wall), at + out * far, stem, CLIP_INK)
                    if far > r + air + wall else [])
 
 
@@ -256,7 +256,7 @@ def lines(tris):
     rods stand apart."""
     import itertools
     import numpy as np
-    per: dict[tuple, int] = {ink: len(km._rod(np.zeros(3), np.array([PITCH, 0.0, 0.0]), r, ink))
+    per: dict[tuple, int] = {ink: len(km.rod(np.zeros(3), np.array([PITCH, 0.0, 0.0]), r, ink))
                              for ink, r in ((HOSE, HOSE_R), (HOSE_DEEP, VALLEY * HOSE_R))}
     mids = []
     for ink, run in itertools.groupby(tris, key=lambda tri: tuple(tri[1])):
@@ -274,8 +274,8 @@ def lines(tris):
 
 
 def tightest(tris):
-    """The least radius any hose drawn in `tris` bends at (`lines`, `hung._radius`), m; 0 with none drawn."""
-    radii = [hung._radius(line) for line in lines(tris)]
+    """The least radius any hose drawn in `tris` bends at (`lines`, `hung.radius`), m; 0 with none drawn."""
+    radii = [hung.radius(line) for line in lines(tris)]
     return min(radii) if radii else 0.0
 
 

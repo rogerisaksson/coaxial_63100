@@ -26,11 +26,11 @@ class World:
         body = self.spec.get('body', {})
         lib.emu_world_reset(len(nodes))
         lib.emu_world_body(worlds.BODIES[body.get('kind', 'ground')],
-                           *[ctypes.c_float(v) for v in worlds._values(body, worlds.BODY)])
+                           *[ctypes.c_float(v) for v in worlds.values(body, worlds.BODY)])
         for node, spec in enumerate(nodes):
             load = spec.get('load', {})
             lib.emu_world_load(node, worlds.LOADS[load.get('kind', 'free')],
-                               *[ctypes.c_float(v) for v in worlds._values(load, worlds.LOAD)])
+                               *[ctypes.c_float(v) for v in worlds.values(load, worlds.LOAD)])
             lib.emu_plant_attach(node, *[ctypes.c_float(v) for v in worlds._motor(
                 spec['motor'], self.spec.get('link'))])
         self.step = ctypes.cast(lib.emu_plant_step, ctypes.c_void_p).value

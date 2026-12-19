@@ -14,13 +14,13 @@ from tools.render import knee_clamped as kc
 from tools.render import knee_mount as km
 
 
-def _culprits(still, turning, deg, h):
+def culprits(still, turning, deg, h):
     """(still part, turning part, m): the two nearest each other with the shank's side turned `deg`."""
     best = ('', '', float('inf'))
     for s, tris in still.items():
         near = km.tree(km._points(tris))
         for t, moving in turning.items():
-            d = km._least(near, km._points(moving) @ km._rx(deg).T, h)
+            d = km._least(near, km._points(moving) @ km.rx(deg).T, h)
             if d < best[2]:
                 best = (s, t, d)
     return best
@@ -41,25 +41,25 @@ def stop(ahead=0.0, step=2.5, coarse=4):
     turns = np.arange(0.0, drives.TRAVEL['knee'][1] + 0.1, step)
 
     def hit(i):
-        return km._least(near, pts @ km._rx(float(turns[i])).T, h) < em.CLEAR_M
+        return km._least(near, pts @ km.rx(float(turns[i])).T, h) < em.CLEAR_M
     looks = list(range(0, len(turns), coarse)) + ([len(turns) - 1] if (len(turns) - 1) % coarse else [])
     first = next((i for i in looks if hit(i)), None)
     if first is None:
         return float(turns[-1]), None
     for i in range(max(first - coarse + 1, 0), first + 1):
         if i == first or hit(i):
-            return (float(turns[i - 1]) if i else 0.0), _culprits(still, moving, float(turns[i]), h)
+            return (float(turns[i - 1]) if i else 0.0), culprits(still, moving, float(turns[i]), h)
     return float(turns[first - 1]), None
 
 
-_STOPS = {}
+STOPS = {}
 
 
-def _stopped(lead_mm):
+def stopped(lead_mm):
     """`stop` with the bone line `lead_mm` mm ahead, each looked at once."""
-    if lead_mm not in _STOPS:
-        _STOPS[lead_mm] = stop(lead_mm / 1000.0)
-    return _STOPS[lead_mm]
+    if lead_mm not in STOPS:
+        STOPS[lead_mm] = stop(lead_mm / 1000.0)
+    return STOPS[lead_mm]
 
 
 def ahead():
@@ -69,10 +69,10 @@ def ahead():
     from machine.body import drives
     end = drives.TRAVEL['knee'][1]
     lo, hi = 0, int(math.ceil(1e3 * kc.laid()['stator'][-1][2]))
-    if _stopped(lo)[0] >= end or _stopped(hi)[0] < end:
-        lead = lo if _stopped(lo)[0] >= end else hi
-        return lead / 1000.0, _stopped(lead)[0]
+    if stopped(lo)[0] >= end or stopped(hi)[0] < end:
+        lead = lo if stopped(lo)[0] >= end else hi
+        return lead / 1000.0, stopped(lead)[0]
     while hi - lo > 1:
         mid = (lo + hi) // 2
-        lo, hi = (lo, mid) if _stopped(mid)[0] >= end else (mid, hi)
-    return hi / 1000.0, _stopped(hi)[0]
+        lo, hi = (lo, mid) if stopped(mid)[0] >= end else (mid, hi)
+    return hi / 1000.0, stopped(hi)[0]

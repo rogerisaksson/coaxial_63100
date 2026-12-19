@@ -36,7 +36,7 @@ def _in(x):
     return np.ascontiguousarray(x, dtype=np.float64).ravel()
 
 
-def _p(a):
+def p(a):
     return a.ctypes.data_as(_dp)
 
 
@@ -49,9 +49,9 @@ def call(name, a, b=None):
         if b is None:
             raise ValueError('%s takes two arrays' % name)
         b = _in(np.broadcast_to(b, shape))
-        getattr(lib(), 'wbh_libm_' + name)(_p(a), _p(b), _p(y), a.size)
+        getattr(lib(), 'wbh_libm_' + name)(p(a), p(b), p(y), a.size)
     else:
-        getattr(lib(), 'wbh_libm_' + name)(_p(a), _p(y), a.size)
+        getattr(lib(), 'wbh_libm_' + name)(p(a), p(y), a.size)
     return y.reshape(shape)
 
 
@@ -60,7 +60,7 @@ def sincos(x):
     shape = np.shape(x)
     x = _in(x)
     s, c = np.empty_like(x), np.empty_like(x)
-    lib().wbh_libm_sincos(_p(x), _p(s), _p(c), x.size)
+    lib().wbh_libm_sincos(p(x), p(s), p(c), x.size)
     return s.reshape(shape), c.reshape(shape)
 
 
@@ -70,5 +70,5 @@ def scalar(name, a, b=None):
     a = _in(a)
     b = a if b is None else _in(np.broadcast_to(b, shape))
     y = np.empty_like(a)
-    lib().wbh_libm_scalar(SCALAR.index(name), _p(a), _p(b), _p(y), a.size)
+    lib().wbh_libm_scalar(SCALAR.index(name), p(a), p(b), p(y), a.size)
     return y.reshape(shape)

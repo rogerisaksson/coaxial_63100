@@ -84,7 +84,7 @@ def ends(roll=0.0, pitch=0.0):
 
 
 @functools.lru_cache(maxsize=None)
-def _laid():
+def laid():
     """{'at': the hub's (y, z), 'x0': the band's inner face - the lever's bed -, 'x1': its outer, BAND_IN in from
     the gable, 'grip': how long its bore grips the ring, 'gable', 'g0': the gearbox's inner end, 'ring': the output
     ring's radius, 'wall': the band's, 'pin': the crank's pin's (y, z) at rest, 'rim': the band's outside} of the left
@@ -96,7 +96,7 @@ def _laid():
     x0, x1 = g0 + em.OUTPUT_SHARE * (g1 - g0) + HOUSE_AIR, g1 - BAND_IN
     wall, at = 1e-3 * ks.band(ks.torque('ankle'), 1e3 * ring, 1e3 * (x1 - x0)), np.array(tl.HUB[1:])
     return {'at': at, 'x0': x0, 'x1': x1, 'grip': x1 - x0, 'gable': g1, 'g0': g0, 'ring': ring,
-            'wall': wall, 'rim': ring + wall - 0.0005, 'pin': at + tl.CRANK[0] * tl._spoke(math.radians(tl.CRANK[1]))[1:]}
+            'wall': wall, 'rim': ring + wall - 0.0005, 'pin': at + tl.CRANK[0] * tl.spoke(math.radians(tl.CRANK[1]))[1:]}
 
 
 def lever():
@@ -104,7 +104,7 @@ def lever():
     slit band round the ring and its arm out to the eye, one print - and the carbon pin bonded through the eye."""
     import numpy as np
     from tools.render import clamped as cl
-    lay = _laid()
+    lay = laid()
     at, pin, x0, x1, ring = lay['at'], lay['pin'], lay['x0'], lay['x1'], lay['ring']
     bearing = math.atan2(pin[1] - at[1], pin[0] - at[0])
     root = [tuple(at + lay['rim'] * np.array((math.cos(bearing + a), math.sin(bearing + a))))
@@ -113,10 +113,10 @@ def lever():
     out = ring + lay['wall']
     band = cl.turned([(x0, ring, out), (x1, ring, out)], em.SLIT)
     g0, gable = lay['g0'], lay['gable']
-    return {'ring': em._drum(ring, g0 + em.OUTPUT_SHARE * (gable - g0), gable, em.OUTPUT, tuple(at)),
+    return {'ring': em.drum(ring, g0 + em.OUTPUT_SHARE * (gable - g0), gable, em.OUTPUT, tuple(at)),
             'lever': ([(t + (0.0, at[0], at[1]), c) for t, c in band]
                       + em._rounded(arm, x0, EYE_X, em.FRAME, axis=0, r=cl.EDGE_M, steps=1)),
-            'pin': m._cylinder_x(PIN_R[1], x0, tl.HUB[0] + COLLAR_X + 0.003, em.CARBON, at=tuple(pin))}
+            'pin': m.cylinder_x(PIN_R[1], x0, tl.HUB[0] + COLLAR_X + 0.003, em.CARBON, at=tuple(pin))}
 
 
 def _put(tris, at, ways):
@@ -132,9 +132,9 @@ def _cross(at, axis, stubs, r):
     import numpy as np
     a, c = np.asarray(axis, float), np.asarray(stubs, float)
     reach = r + PLAY_M + CHEEK_M + 0.0015
-    tris = m._cylinder_x(r, -COLLAR_X, COLLAR_X, hf.STEEL)
+    tris = m.cylinder_x(r, -COLLAR_X, COLLAR_X, hf.STEEL)
     for way in (1.0, -1.0):
-        tris += km._rod((0.0, 0.0, way * (r - 0.002)), (0.0, 0.0, way * reach), STUB_R, hf.STEEL)
+        tris += km.rod((0.0, 0.0, way * (r - 0.002)), (0.0, 0.0, way * reach), STUB_R, hf.STEEL)
     return _put(tris, at, (a, np.cross(c, a), c))
 
 
@@ -145,10 +145,10 @@ def _fork(at, along, stubs, base, r):
     h, c = np.asarray(along, float), np.asarray(stubs, float)
     inner, wide = r + PLAY_M, 0.5 * WIDE_M
     cheek = leaves.hull(leaves.ring((0.0, 0.0), FORK_R) + [(-wide, base), (wide, base)])
-    tris = hf._slab(hf._box((-wide, wide), (base, base + BASE_M)), -inner - CHEEK_M, inner + CHEEK_M, em.FRAME, 2)
+    tris = hf.slab(hf.box((-wide, wide), (base, base + BASE_M)), -inner - CHEEK_M, inner + CHEEK_M, em.FRAME, 2)
     for c0, c1 in ((inner, inner + CHEEK_M), (-inner - CHEEK_M, -inner)):
-        tris += hf._slab(cheek, c0, c1, em.FRAME, 2, False)
-        tris += km._rod((0.0, 0.0, c0 - 0.0003), (0.0, 0.0, c1 + 0.0003), BUSH_R, POLYMER)
+        tris += hf.slab(cheek, c0, c1, em.FRAME, 2, False)
+        tris += km.rod((0.0, 0.0, c0 - 0.0003), (0.0, 0.0, c1 + 0.0003), BUSH_R, POLYMER)
     return _put(tris, at, (np.cross(h, c), h, c))
 
 
@@ -161,12 +161,12 @@ def _cartridge(ball, up, side, low, top, block):
     half = 0.5 * s['n'] * pitch + 0.003
 
     def slab(outline):
-        return foot._slab(np.array(outline), -0.5 * WIDE_M, 0.5 * WIDE_M, em.FRAME)
+        return foot.slab(np.array(outline), -0.5 * WIDE_M, 0.5 * WIDE_M, em.FRAME)
     tris = slab([(low, -half), (low, half), (low + block, half), (low + block, -half)])
     low, us = low + block, np.linspace(0.0, 1.0, 17)
     for k in range(s['n']):
         mid = (k - 0.5 * (s['n'] - 1)) * pitch
-        edge = [(low + u * (top - low), mid + math.copysign(BOW * (top - low), mid) * leaves._bump(u)) for u in us]
+        edge = [(low + u * (top - low), mid + math.copysign(BOW * (top - low), mid) * leaves.bump(u)) for u in us]
         tris += slab([(h, o + 0.5 * s['t']) for h, o in edge] + [(h, o - 0.5 * s['t']) for h, o in edge][::-1])
     return _put(tris, ball, (np.cross(up, side), up, side))
 
@@ -187,8 +187,8 @@ def rods(roll=0.0, pitch=0.0):
         out[(rod, 'upper cross')] = _cross(pin, own, high, COLLAR_R[1])
         out[(rod, 'lower fork')] = _fork(ball, up, low, BASE_UP[0], COLLAR_R[0])
         out[(rod, 'upper fork')] = _fork(pin, -up, high, BASE_UP[1], COLLAR_R[1])
-        out[(rod, 'swivel')] = (km._rod(over, over + WASHER_M * up, WASHER_R, POLYMER)
-                                + km._rod(over, over + (WASHER_M + block) * up, STEM_R, hf.STEEL))
+        out[(rod, 'swivel')] = (km.rod(over, over + WASHER_M * up, WASHER_R, POLYMER)
+                                + km.rod(over, over + (WASHER_M + block) * up, STEM_R, hf.STEEL))
         out[(rod, 'leaves')] = _cartridge(ball, up, high, BASE_UP[0] + BASE_M + WASHER_M,
                                           long - BASE_UP[1] - BASE_M, block)
     return out
@@ -208,7 +208,7 @@ def _arm(load, spread=None):
     pulled along it and twisted (a solid rectangle's twist, as `sized.neck`'s), von Mises; its root `spread` deg
     round the band, else as drawn."""
     import numpy as np
-    lay = _laid()
+    lay = laid()
     w, t = 2.0 * lay['rim'] * math.sin(math.radians(0.5 * (spread or SPREAD))), EYE_X - lay['x0']
     reach, out = tl.HUB[0] - 0.5 * (EYE_X + lay['x0']), tl.CRANK[0] - lay['rim']
     lo, hi = sorted((w, t))
@@ -253,7 +253,7 @@ def held():
     from machine.body import structural
     from tools.render import sized as ks
     load, steel, solid, rod = worst(), 1e6 * structural.STEEL[2], 1e6 * structural.PAHT_CF[2], 1e6 * structural.ROD[2]
-    lay, bushing = _laid(), 1e6 * BUSHING_MPA
+    lay, bushing = laid(), 1e6 * BUSHING_MPA
     arm, d = PLAY_M + 0.5 * CHEEK_M, 2.0 * STUB_R
     bent, sheared = 32.0 * 0.5 * load * arm / (math.pi * d ** 3), 4.0 / 3.0 * 0.5 * load / (math.pi * STUB_R ** 2)
     crank, eye_l = load * (tl.HUB[0] - EYE_X), EYE_X - lay['x0']

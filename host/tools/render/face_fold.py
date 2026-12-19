@@ -136,7 +136,7 @@ def fold_walls(cap_rim, round_c, wall_top, wall_mid, back_rim, col, ch_c, rim_co
     fold_c, tris = (col if col == fh.AMBER_GOLD else ch_c), []
     if depths is None or col == fh.AMBER_GOLD:
         for ra, rb in zip(rings[1:], rings[:-1]):
-            tris += fh._stitch_rings(ra, rb, fold_c)
+            tris += fh.stitch_rings(ra, rb, fold_c)
     else:
         from tools.render import face_facets as ff
         np, wl = fh.np_mod(), edge_colours(col, rim_col)[1]
@@ -148,7 +148,7 @@ def fold_walls(cap_rim, round_c, wall_top, wall_mid, back_rim, col, ch_c, rim_co
             m = len(ra)
             tris += [t for k in range(m) for kn in ((k + 1) % m,) for c in (tuple(int(round(v)) for v in cols[k]),)
                      for t in ((np.stack((ra[k], ra[kn], rb[kn])), c), (np.stack((ra[k], rb[kn], rb[k])), c))]
-    return tris + fh._stitch_rings(wall_mid, wall_top, ch_c) + fh._stitch_rings(back_rim, wall_mid, rim_col)
+    return tris + fh.stitch_rings(wall_mid, wall_top, ch_c) + fh.stitch_rings(back_rim, wall_mid, rim_col)
 
 
 def bore_ring(hole, centre, axis, cam_spec, eval_plane_z):
@@ -168,11 +168,11 @@ def nostril_vault(front, back, ring, depth, thickness, rim_col):
     from tools.render import face_facets as ff
     np, shm, nh, nb = fh.np_mod(), ff.NOSTRIL_RIM_SHRINK, len(front), len(ff.NOSTRIL_AO_COLS)
     rgs = [front] + [ring(1 - shm * math.sin(a), depth * (1 - math.cos(a))) for a in (0.5 * math.pi * k / nb for k in range(1, nb + 1))]
-    tris = [t for ra, rb, c in zip(rgs[1:], rgs[:-1], ff.NOSTRIL_AO_COLS) for t in fh._stitch_rings(ra, rb, c)]
+    tris = [t for ra, rb, c in zip(rgs[1:], rgs[:-1], ff.NOSTRIL_AO_COLS) for t in fh.stitch_rings(ra, rb, c)]
     r1, b1 = rgs[-1], back
     if depth > thickness - 0.35:
         b2 = ring(1.0, depth + 0.35)
-        tris += fh._stitch_rings(b2, b1, rim_col)
+        tris += fh.stitch_rings(b2, b1, rim_col)
         b1 = b2
     fn, bn = r1.mean(0), b1.mean(0)
     return tris + [(np.stack((fn, r1[(k + 1) % nh], r1[k])), (54, 56, 60)) for k in range(nh)] + [(np.stack((bn, b1[k], b1[(k + 1) % nh])), rim_col) for k in range(nh)]

@@ -39,7 +39,7 @@ def _check_plane_keys(report):
     from rich.style import Style
 
     def line(text, style):
-        return chrome_row._Row([Segment(text, style)])
+        return chrome_row.Row([Segment(text, style)])
 
     console = Console(color_system='truecolor', force_terminal=True, width=4, file=io.StringIO())
     red, green, blue = Style(color='red'), Style(color='green'), Style(color='blue')

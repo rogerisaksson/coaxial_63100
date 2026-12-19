@@ -30,7 +30,7 @@ def _body_stamp(key: tuple) -> str:
     from coaxial.model.blocks import numpy as np
     gfx_dir = os.path.dirname(os.path.abspath(__file__))
     h = hashlib.sha256()
-    h.update(('%r|%s|%s|%s|' % (key, head_coax._fast_mesh_stamp(), sys.version_info[:2], np.__version__)).encode('utf-8'))
+    h.update(('%r|%s|%s|%s|' % (key, head_coax.fast_mesh_stamp(), sys.version_info[:2], np.__version__)).encode('utf-8'))
     paths = [os.path.join(gfx_dir, name) for name in _STAMP_MODS]
     like = key[3]
     if isinstance(like, str) and os.path.isfile(like):
@@ -46,14 +46,14 @@ def _body_stamp(key: tuple) -> str:
 
 
 def _cache_path(stamp: str) -> str:
-    return os.path.join(head_coax._CACHE_DIR, 'gynoid_body_%s.pkl' % stamp)
+    return os.path.join(head_coax.CACHE_DIR, 'gynoid_body_%s.pkl' % stamp)
 
 
 def _prune():
     """Keep only the newest `KEPT_BODIES` body cache snapshots on disk."""
     try:
         entries = sorted(
-            (os.path.join(head_coax._CACHE_DIR, n) for n in os.listdir(head_coax._CACHE_DIR)
+            (os.path.join(head_coax.CACHE_DIR, n) for n in os.listdir(head_coax.CACHE_DIR)
              if n.startswith('gynoid_body_') and n.endswith('.pkl')),
             key=os.path.getmtime, reverse=True)
     except OSError:
@@ -90,7 +90,7 @@ def save_body(body_obj, key: tuple) -> bool:
     fields = {name: getattr(body_obj, name) for name in BODY_FIELDS}
     tmp = '%s.%d.%d.tmp' % (path, os.getpid(), threading.get_ident())
     try:
-        os.makedirs(head_coax._CACHE_DIR, exist_ok=True)
+        os.makedirs(head_coax.CACHE_DIR, exist_ok=True)
         with open(tmp, 'wb') as f:
             pickle.dump({'stamp': stamp, 'fields': fields}, f, protocol=pickle.HIGHEST_PROTOCOL)
         try:

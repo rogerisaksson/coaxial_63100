@@ -20,9 +20,9 @@ def given_laid(orig_g, knees, bend, fr, pitched_fn):
     q = quick.module()
     if q is None:
         return lambda g, a, y, posed: modal.given(a, y, posed, g['body'].knees, g['bend'], g['fr'], g['pitched'])
-    offsets = (modal._ST0, modal._LG0, modal.COM_ACC.start, modal.TURNED, modal.KDOT.start, modal.BEND_RATE,
-               modal.SETTLE.start, modal._ED0, modal.STRIDES, modal.BORNE, modal._RS0, modal._FL0, modal._SW0,
-               modal._FD0, modal._FR0, modal.VSOLE.start, modal.SOLE_ACC.start, modal.ROT.start)
+    offsets = (modal.ST0, modal.LG0, modal.COM_ACC.start, modal.TURNED, modal.KDOT.start, modal.BEND_RATE,
+               modal.SETTLE.start, modal.ED0, modal.STRIDES, modal.BORNE, modal.RS0, modal.FL0, modal.SW0,
+               modal.FD0, modal.FR0, modal.VSOLE.start, modal.SOLE_ACC.start, modal.ROT.start)
     ctx = q.given_ctx(offsets, float(modal.RECLINED_RAD), quick.MISS)
     k0, k1, run, miss = int(knees[0]), int(knees[1]), q.given, quick.MISS
 
@@ -43,7 +43,7 @@ def shielded_laid(orig_g, body, shield_fn):
     q = quick.module()
     if q is None:
         return lambda g, near, s, ask, volts: schema.shielded(g['body'], near, s, ask, volts, g['shield'])
-    act, thresh = body.act, np.ascontiguousarray(schema._THRESH, dtype=np.float64)
+    act, thresh = body.act, np.ascontiguousarray(schema.THRESH, dtype=np.float64)
     run, miss = q.shielded, quick.MISS
 
     def shielded(g, near, s, ask, volts):
@@ -133,7 +133,7 @@ def seen_laid(orig_g):
     from machine.law import latent, modal, motion
     from machine.senses import edge, inekf, observer
     from machine.texts import ortho
-    r1, r2, r3 = motion._OBS_R1, motion._OBS_R2, motion._OBS_R3
+    r1, r2, r3 = motion.OBS_R1, motion.OBS_R2, motion.OBS_R3
     palmar_off = latent.MANIFOLD.start + ortho.PALMAR
     to_sl, ischial, wt_idx, lg_sl = latent.TO, modal.ISCHIAL, modal.WEIGHT, modal.LET_GO
     palmar_idx, orig_glue = ortho.PALMAR, orig_g['inekf_glue']

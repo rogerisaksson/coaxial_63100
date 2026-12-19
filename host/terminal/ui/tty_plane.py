@@ -153,7 +153,7 @@ class Plane:
         as `phosphor.grade_lines` grades it (None: as it is), its SGR interned - a style of a value met before
         takes that one's look -; a link's LINKED. A bare style on ink is a bare `Style()`, as the grade takes it."""
         from coaxial.model.blocks import numpy as np
-        tbl = tty_out._style_table(self.cs)
+        tbl = tty_out.style_table(self.cs)
         for key in np.unique(self.key[look == UNKNOWN]).tolist():
             sid, kind = divmod(key, KINDS)
             style = self.bare if sid == INKED else self.styles[sid]
@@ -168,10 +168,10 @@ class Plane:
             table[key] = found
 
     def _look(self, style, tbl):
-        """`style`'s look: its SGR and whether it sets a foreground alone (`tty_out._sgr_of`), interned by them - 0
+        """`style`'s look: its SGR and whether it sets a foreground alone (`tty_out.sgr_of`), interned by them - 0
         none, as no style -, laid where raster_tty.c reads it: its bytes in `blob`, their start, length, plain."""
         from coaxial.model.blocks import numpy as np
-        opened, plain = tty_out._sgr_of(style, self.cs, tbl)
+        opened, plain = tty_out.sgr_of(style, self.cs, tbl)
         if not opened:
             return 0
         sgr = opened.encode('utf-8')
@@ -196,8 +196,8 @@ class Plane:
         if prof is not None:
             lines = phosphor.grade_lines(lines, len(rows), len(rows[0].text), prof,
                                          singles=[r in picked and chrome_row.single(row) for r, row in enumerate(rows)])
-        tbl = tty_out._style_table(self.cs)
-        made = {r: tty_out._encode_row(console, lines[r], self.cs, tbl) for r in twin}
+        tbl = tty_out.style_table(self.cs)
+        made = {r: tty_out.encode_row(console, lines[r], self.cs, tbl) for r in twin}
         if not diff:
             parts, start = [], len(_HOME)
             for r in range(len(rows)):
@@ -206,7 +206,7 @@ class Plane:
             payload = _HOME + b'\n'.join(parts)
         else:
             spans = [('\x1b[%d;1H%s' % (r + 1, made[r]) if self.sent[r] != TWIN or self.strings[r] is None
-                      else tty_out._span(r, self.strings[r], made[r])) for r in twin
+                      else tty_out.span(r, self.strings[r], made[r])) for r in twin
                      if self.sent[r] != TWIN or self.strings[r] != made[r]]
             payload += ''.join(spans).encode('utf-8')
         for r in twin:

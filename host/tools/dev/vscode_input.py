@@ -39,7 +39,7 @@ sys.path.insert(0, sys.argv[1])
 from terminal.ui import console
 from terminal.ui.stage import _vt_on
 _vt_on()
-was = console._set_console_mode(mouse=True)
+was = console.set_console_mode(mouse=True)
 sys.stdout.write(console.MOUSE_ON + console.PASTE_ON + 'READING\r\n')
 sys.stdout.flush()
 k, Record = ctypes.windll.kernel32, console._RECORD
@@ -67,7 +67,7 @@ while time.monotonic() < end:
     time.sleep(0.005)
 sys.stdout.write(console.MOUSE_OFF + console.PASTE_OFF + 'DONE\r\n')
 sys.stdout.flush()
-console._set_console_mode(was)
+console.set_console_mode(was)
 '''
 #: The window's own view of each mouse, pointer, drag and focus event, caught first (capture), a run of
 #: moves told once: what Chromium dispatched whatever the terminal made of it.

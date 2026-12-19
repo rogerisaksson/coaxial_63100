@@ -2,6 +2,7 @@
 import math
 import threading
 import weakref
+from typing import Any
 
 from coaxial.graphics.lit import FLOOR_INK, KEY, project
 from coaxial.graphics.raster import BRAILLE_BITS, DOTS_X, DOTS_Y
@@ -24,7 +25,7 @@ _TRACKED: weakref.WeakSet = weakref.WeakSet()
 _LOCK = threading.Lock()
 
 
-def _bits_mask():
+def bits_mask():
     global _UNPACK_BITS
     if _UNPACK_BITS is None:
         from coaxial.model.blocks import numpy as np
@@ -42,7 +43,7 @@ def _cell_occ(dots):
     return (u16[:, 0] | u16[:, 1] | u16[:, 2] | u16[:, 3]) != 0
 
 
-def _pack_world_vertices(gate, line_, field):
+def pack_world_vertices(gate, line_, field):
     """Interleaved `(N*2, 7)` float32 `(x, y, z, r, g, b, kind)` for ground grid + scenery edges."""
     from coaxial.graphics import scenery
     from coaxial.model.blocks import numpy as np
@@ -61,7 +62,7 @@ def _pack_world_vertices(gate, line_, field):
     return np.ascontiguousarray(np.vstack([g_v, s_v]), np.float32)
 
 
-def _pad3x4(m3):
+def pad3x4(m3):
     from coaxial.model.blocks import numpy as np
     mf = tuple(np.asarray(m3, np.float32).ravel())
     return np.asarray(mf[0:3] + (0.0,) + mf[3:6] + (0.0,) + mf[6:9] + (0.0,), np.float32)
@@ -102,7 +103,7 @@ def _blend_mat(m_a, m_b, u: float, np):
     return np.vstack((r0, r1, r2)).ravel()
 
 
-def _mesh_spec(lit, w_px: int, h_px: int, object_only: bool = False, chased: bool = False):
+def mesh_spec(lit, w_px: int, h_px: int, object_only: bool = False, chased: bool = False):
     """Validate 2-to-3-frame GPU vertex history on `lit` and pack `UMesh` uniform + vertex bindings.
 
     With `object_only=True` (humanoid / turntable inspection), prior vertices are projected through
@@ -188,7 +189,7 @@ def _mesh_spec(lit, w_px: int, h_px: int, object_only: bool = False, chased: boo
     kv = np.asarray(KEY, np.float32)
     kv = kv / max(float(np.linalg.norm(kv)), 1e-6)
     u_mesh = np.concatenate([
-        _pad3x4(m0), _pad3x4(m1), _pad3x4(m2),
+        pad3x4(m0), pad3x4(m1), pad3x4(m2),
         [c0[0], c0[1], c0[2], 0.0, c1[0], c1[1], c1[2], 0.0, c2[0], c2[1], c2[2], 0.0],
         [cam0[0], cam0[1], cam0[2], cam0[3], cam0[4], cam0[5], cam0[6], dt0],
         [cam1[0], cam1[1], cam1[2], cam1[3], cam1[4], dt1, float(MESH_SLICES), MESH_SPAN_SCALE],
@@ -325,7 +326,7 @@ def warm_craft(render_fn, rotor_count, lit=None, ways=False, field=None):
     raster_braille._lib()
     raster_retro._lib()
     wb = gpu_motion.world_blur_for(lit)
-    course_field = grounds if field is None else field
+    course_field: Any = grounds if field is None else field
     rot_parked = [(0.0, 0.0, 35.0, 32.0, 28.0)] * rotor_count
     rot_fast = [(0.0, 200.0, 35.0, 32.0, 28.0)] * rotor_count
     labels = tuple('M%d' % k for k in range(rotor_count))
@@ -343,7 +344,7 @@ def warm_craft(render_fn, rotor_count, lit=None, ways=False, field=None):
     ways_key = ways if isinstance(ways, tuple) else None
     for g in range(len(course_field.GATES)):
         scenery.edges(g, ways, course_field)
-        onboard._scene_cached(g, bool(ways), ways_key, course_field)
+        onboard.scene_cached(g, bool(ways), ways_key, course_field)
         if wb is not None:
             wb._vb_for(g, ways, course_field)
     # Also pre-warm spectator airfield scenery, WorldBlur VB, and gimbal airfield cache for post-course cuts.

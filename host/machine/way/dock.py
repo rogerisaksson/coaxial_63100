@@ -65,7 +65,7 @@ def standoff(sc, top=None, got=None):
     if got is None:
         from machine.body import mechatronics
         from machine.texts import ortho
-        return standoff_at(mechatronics.ROBOT, ortho._FILE, sc, top)
+        return standoff_at(mechatronics.ROBOT, ortho.FILE, sc, top)
     return _standoff_of(sc, top, got)
 
 

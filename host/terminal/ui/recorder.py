@@ -30,14 +30,14 @@ INK, GROUND = (255, 96, 96), (10, 22, 35)
 DIODE_HZ = 1.0
 DIODE_LO, DIODE_HI = (142, 34, 38), (255, 72, 72)
 TAPE_REELS = ('\u2836\u2836', '\u2827\u2839', '\u281b\u283c', '\u2833\u282e')
-_ACTIVE: list = [None]
+ACTIVE: list = [None]
 #: The console's events that end a page with no `finally` of its own (Windows' SetConsoleCtrlHandler): its window
 #: closed, its user logged off, the machine shut down - CTRL_CLOSE_EVENT, CTRL_LOGOFF_EVENT, CTRL_SHUTDOWN_EVENT.
 CLOSED = (2, 5, 6)
 #: A recording taken to be written by one hand alone: R, the page's end and its console's close at once.
 _ENDING = threading.Lock()
 #: The console handlers held while their pages run: a callback the system holds must live as long.
-_HELD: list = []
+HELD: list = []
 
 
 def ended(holder, key='recording', folder=None, stop=None):
@@ -49,8 +49,8 @@ def ended(holder, key='recording', folder=None, stop=None):
         rec, holder[key] = holder.get(key), None
     if rec is None:
         return None
-    if _ACTIVE[0] is rec:
-        _ACTIVE[0] = None
+    if ACTIVE[0] is rec:
+        ACTIVE[0] = None
     if stop is not None:
         with contextlib.suppress(Exception):
             stop()
@@ -73,13 +73,13 @@ def kept(write):
                 with contextlib.suppress(Exception):
                     write()
             return False
-        _HELD.append(closing)
+        HELD.append(closing)
         ctypes.windll.kernel32.SetConsoleCtrlHandler(closing, True)
         try:
             yield
         finally:
             ctypes.windll.kernel32.SetConsoleCtrlHandler(closing, False)
-            _HELD.remove(closing)
+            HELD.remove(closing)
         return
     if threading.current_thread() is not threading.main_thread():
         yield
@@ -102,18 +102,18 @@ def started(name, header):
     sha = commit.head()
     rec = {'name': name, 'header': list(header), 'rows': [], 'began': time.monotonic(),
            'stamp': time.strftime(name + '_%Y%m%d_%H%M%S') + ('_' + sha[:commit.SHORT] if sha else '')}
-    _ACTIVE[0] = rec
+    ACTIVE[0] = rec
     return rec
 
 
 def active():
     """Currently active recording dict, or `None` when idle."""
-    return _ACTIVE[0]
+    return ACTIVE[0]
 
 
 def tape_label(rec=None, now=None) -> str:
     """Animated dual-spool cassette tape indicator (`◐◑ TAPE 0042`) for the header band."""
-    cur = _ACTIVE[0] if rec is None else rec
+    cur = ACTIVE[0] if rec is None else rec
     if cur is None:
         return ''
     n = len(cur['rows'])
@@ -150,8 +150,8 @@ def corner(rec, width, now=None):
 
 def saved(rec, folder=None):
     """`rec` written to a CSV in `folder` (RECORDINGS): its path."""
-    if _ACTIVE[0] is rec:
-        _ACTIVE[0] = None
+    if ACTIVE[0] is rec:
+        ACTIVE[0] = None
     with _ENDING:
         rows = list(rec['rows'])
     folder = folder or RECORDINGS

@@ -15,7 +15,7 @@ PORT = 8763
 CONNECT_S = 1.0
 
 
-def _line(payload):
+def line(payload):
     return (json.dumps(payload) + '\n').encode('utf-8')
 
 
@@ -70,7 +70,7 @@ class BrokerTransport:
     def _ask(self, message):
         try:
             with self._lock:
-                self._file.write(_line(message))
+                self._file.write(line(message))
                 self._file.flush()
                 raw = self._file.readline()
         except ValueError as exc:

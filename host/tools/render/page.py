@@ -121,7 +121,7 @@ def frame(name, width=150, height=44, frames=12, port=None, keys='', fed=None, l
                        color_system='truecolor', theme=stage_module.THEME, highlight=False,
                        legacy_windows=False)
 
-    update, tubed, view, drew = Live.update, stage_module._Tube.update, screen_module.run_view, [0.0]
+    update, tubed, view, drew = Live.update, stage_module.Tube.update, screen_module.run_view, [0.0]
 
     def kept(self, renderable, *, refresh=False):
         drawn[:] = [renderable]
@@ -151,7 +151,7 @@ def frame(name, width=150, height=44, frames=12, port=None, keys='', fed=None, l
     stand_in, _Fed.FED = (_Fed, list(fed)) if fed else (_Still, [])
     stage_module.stage, keys_module.Keys, screen_module.Keys, Live.update = sized, stand_in, stand_in, kept
     if timed is not None:
-        stage_module._Tube.update = shown
+        stage_module.Tube.update = shown
     shutil.get_terminal_size = lambda *_args, **_kwargs: told
     os.get_terminal_size = lambda *_args, **_kwargs: told
     module = None
@@ -181,7 +181,7 @@ def frame(name, width=150, height=44, frames=12, port=None, keys='', fed=None, l
     finally:
         (stage_module.stage, keys_module.Keys, screen_module.Keys, Live.update, shutil.get_terminal_size,
          os.get_terminal_size) = was
-        stage_module._Tube.update = tubed
+        stage_module.Tube.update = tubed
         _Fed.FED = []
         if module is not None:
             if had_stage:

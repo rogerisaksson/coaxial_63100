@@ -223,15 +223,15 @@ def test_each_craft_turns_its_own_rotor_and_inflow(report):
                  'j = %s' % (tuple(round(x, 6) for x in js),))
 
     hw = helicopter.MANIFEST['dynamics']['governor']['main_speed']
-    h_v0 = heli_af._inflow_v0(hw)
+    h_v0 = heli_af.inflow_v0(hw)
     q_v0 = quad.INFLOW_J0 * quad.PITCH_M * hw / math.tau
-    h_half_zero = helicopter._rotor_thrust(0.5, 0.5 * h_v0, 0.0, hw)
-    h_full_there = helicopter._rotor_thrust(1.0, 0.5 * h_v0, 0.0, hw)
-    h_auto = helicopter._rotor_thrust(0.0, -2.0, 0.0, hw)
+    h_half_zero = helicopter.rotor_thrust(0.5, 0.5 * h_v0, 0.0, hw)
+    h_full_there = helicopter.rotor_thrust(1.0, 0.5 * h_v0, 0.0, hw)
+    h_auto = helicopter.rotor_thrust(0.0, -2.0, 0.0, hw)
     ow = ornithopter.MANIFEST['dynamics']['governor']['main_speed']
-    o_v0 = orni_af._inflow_v0(ow)
-    o_half_zero = ornithopter._flap_thrust(0.5, 0.5 * o_v0, 0.0, ow)
-    o_full_there = ornithopter._flap_thrust(1.0, 0.5 * o_v0, 0.0, ow)
+    o_v0 = orni_af.inflow_v0(ow)
+    o_half_zero = ornithopter.flap_thrust(0.5, 0.5 * o_v0, 0.0, ow)
+    o_full_there = ornithopter.flap_thrust(1.0, 0.5 * o_v0, 0.0, ow)
     report.check('helicopter and ornithopter inflow scale with own blade pitch and collective, not quad 14 in',
                  abs(h_v0 - q_v0) > 5.0 and abs(o_v0 - q_v0) > 5.0
                  and abs(h_half_zero) < 1e-9 and h_full_there > 20.0 and h_auto > 5.0

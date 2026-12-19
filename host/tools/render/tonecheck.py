@@ -192,7 +192,7 @@ def exporter_cells(pose):
 
 def our_cells(pose, width=52, height=34):
     """The same tuple off our colour render."""
-    shading._SHADOWS.clear()
+    shading.SHADOWS.clear()
     art = wireframe.render(facecheck.euler(*rotation(pose), order='xyz'),
                            width, height, colour=True, horizon=False, tip=0.0)
     got = []
@@ -341,7 +341,7 @@ def staged_cells(pose, color_system, width=94, height=36):
     """Our render as the terminal receives it: through a rich Console of the
     given colour depth into a buffer, then parsed back.
     """
-    shading._SHADOWS.clear()
+    shading.SHADOWS.clear()
     art = wireframe.render(facecheck.euler(*rotation(pose), order='xyz'),
                            width, height, colour=True, horizon=False, tip=0.0)
     sink = io.StringIO()

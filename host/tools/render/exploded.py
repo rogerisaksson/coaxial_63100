@@ -75,7 +75,7 @@ def bundles():
     shank = [part for k in SHANK for part in _inked('knee ' + k, turning[k])]
     shank += [part for k, v in low.items() if not k.startswith('leaf ') and k not in CALF for part in _inked(k, v)]
     thigh = [part for k in THIGH for part in _inked('knee ' + k, still[k])]
-    hip = {link: [part for k, v in lc._lifted(parts).items() for part in _inked(k, v)]
+    hip = {link: [part for k, v in lc.lifted(parts).items() for part in _inked(k, v)]
            for link, parts in hc.links().items()}
     out = [('hip yaw', Y, hip['pelvis']), ('hip roll', Z, hip['yaw']), ('hip pitch', X, hip['roll']),
            ('thigh', Y, hip['thigh'] + thigh), ('knee', X, knee), ('calf', X, calf), ('shank', Y, shank)]
@@ -113,7 +113,7 @@ def main(argv=None):
     parser.add_argument('out')
     args = parser.parse_args(argv)
     parts, px, views = apart(), 2200, []
-    centre, half = kc._framed(parts)
+    centre, half = kc.framed(parts)
     for yaw in (40.0, -140.0):                             # from ahead and outside, from behind: each cut to the leg
         view = m.draw(parts, yaw=yaw, pitch=12.0, px=px, half=half, centre=centre)
         box = ImageChops.difference(view, Image.new('RGB', view.size, view.getpixel((0, 0)))).getbbox()

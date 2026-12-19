@@ -6,7 +6,7 @@ from rich.panel import Panel
 from rich.text import Text
 
 
-def _rows_of(panel):
+def rows_of(panel):
     """Content lines in a hud, for sizing its Layout: its Text's. Counted as a grid's rows
     - a hud was one - every box was one line and the column never paged.
     """
@@ -14,7 +14,7 @@ def _rows_of(panel):
     return inner.plain.count('\n') + 1 if isinstance(inner, Text) else 1
 
 
-def _fills(console):
+def fills(console):
     """Whether to build the full-screen layout: only on a live terminal."""
     if isinstance(console, bool):
         raise TypeError('the stage draws on the console, not on the console\'s '
@@ -60,11 +60,11 @@ def scroll_state(console):
     return _SCROLLS[console]
 
 
-def _height_of(box):
+def height_of(box):
     """Rows a box takes in the column: a hud's grid plus its frame, a
     bare line one."""
     if isinstance(box, Panel):
-        return _rows_of(box) + BOX_BORDER
+        return rows_of(box) + BOX_BORDER
     return 1
 
 
@@ -82,14 +82,14 @@ def paged(console, boxes):
     state = scroll_state(console)
     boxes = list(boxes or ())
     try:
-        room = console.size.height - 2 if _fills(console) else 0
+        room = console.size.height - 2 if fills(console) else 0
     except (AttributeError, OSError):
         room = 0
     if room <= 0 or not boxes:
         state['pages'] = (0, len(boxes), len(boxes))
         return boxes
 
-    heights = [_height_of(box) for box in boxes]
+    heights = [height_of(box) for box in boxes]
     # The last page is packed from the end, so scrolling to the bottom shows a
     # full column rather than one box and a lot of air.
     last, used = len(boxes), 0
@@ -135,7 +135,7 @@ def scroll_click(console, column, row):
         width, height = console.size.width, console.size.height
     except (AttributeError, OSError):
         return
-    if not _fills(console) or not width or not height:
+    if not fills(console) or not width or not height:
         return
     state['grip'] = column > width - HUD_WIDTH
     if not state['grip']:

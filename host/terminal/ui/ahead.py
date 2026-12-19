@@ -265,27 +265,27 @@ class Ahead:
 
 
 #: Drawings started before the page that draws with them, by (module, function).
-_KEPT: dict = {}
-_KEPT_LOCK = threading.Lock()
+KEPT: dict = {}
+KEPT_LOCK = threading.Lock()
 
 
 def keep(module, function, laid=False):
     """A drawing of `module.function` started now and kept for the page that takes it; one a
     drawing, the one kept left running."""
     pair, want_laid = (module, function), bool(laid)
-    with _KEPT_LOCK:
-        kept = _KEPT.get(pair)
+    with KEPT_LOCK:
+        kept = KEPT.get(pair)
         if kept is not None and kept.alive() and kept._laid == want_laid:
             return
     fresh = Ahead(module, function, laid=want_laid)
     drop = None
-    with _KEPT_LOCK:
-        cur = _KEPT.get(pair)
+    with KEPT_LOCK:
+        cur = KEPT.get(pair)
         if cur is not None and cur.alive() and cur._laid == want_laid:
             drop = fresh
         else:
             drop = cur
-            _KEPT[pair] = fresh
+            KEPT[pair] = fresh
     if drop is not None:
         drop.close()
 
@@ -293,8 +293,8 @@ def keep(module, function, laid=False):
 def take(module, function, waits=True, laid=False, grace_s=0.0):
     """The kept drawing of `module.function` where it runs, else one started now."""
     want_laid = bool(laid)
-    with _KEPT_LOCK:
-        kept = _KEPT.pop((module, function), None)
+    with KEPT_LOCK:
+        kept = KEPT.pop((module, function), None)
     if kept is not None and kept.alive() and kept._laid == want_laid:
         kept.waits = waits
         kept.grace_s = float(grace_s)
@@ -308,15 +308,15 @@ def is_warm(pair) -> bool:
     """True if `(module, function)` has a live kept background renderer ready to serve."""
     if not pair:
         return False
-    with _KEPT_LOCK:
-        kept = _KEPT.get(pair)
+    with KEPT_LOCK:
+        kept = KEPT.get(pair)
     if kept is None:
         return False
     if not kept.alive():
         dead = None
-        with _KEPT_LOCK:
-            if _KEPT.get(pair) is kept:
-                dead = _KEPT.pop(pair, None)
+        with KEPT_LOCK:
+            if KEPT.get(pair) is kept:
+                dead = KEPT.pop(pair, None)
         if dead is not None:
             dead.close()
         return False
@@ -324,9 +324,9 @@ def is_warm(pair) -> bool:
         return bool(kept.up())
     except (RuntimeError, OSError, ValueError):
         bad = None
-        with _KEPT_LOCK:
-            if _KEPT.get(pair) is kept:
-                bad = _KEPT.pop(pair, None)
+        with KEPT_LOCK:
+            if KEPT.get(pair) is kept:
+                bad = KEPT.pop(pair, None)
         if bad is not None:
             bad.close()
         return False
@@ -339,7 +339,7 @@ def let_go():
 
 def let_go_except(keep_pair=None):
     """Close every kept drawing except `keep_pair` `(module, function)` so idle workers release GPUs."""
-    with _KEPT_LOCK:
-        drop = [v for k, v in list(_KEPT.items()) if k != keep_pair and _KEPT.pop(k, None) is not None]
+    with KEPT_LOCK:
+        drop = [v for k, v in list(KEPT.items()) if k != keep_pair and KEPT.pop(k, None) is not None]
     for each in drop:
         each.close()

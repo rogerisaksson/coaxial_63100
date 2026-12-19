@@ -1,6 +1,6 @@
 """Surface look palettes, class inks, MJCF assets, and ceiling lights for the robot's eyes."""
 from machine.eyes import epipolar, ground
-from machine.eyes.stereo import H, W, _EY
+from machine.eyes.stereo import H, W, EY
 
 #: What the room's things are made to look like, for the eyes (`mjcf`): a kind's colour,
 #: speckled with a darker shade, the speckles a cube's on every face and one scale in space,
@@ -8,7 +8,7 @@ from machine.eyes.stereo import H, W, _EY
 #: door 7 cm apart, 4.5 px at 3.4 m - and block matching matched one to the next: a thing
 #: 1.2 m high stood 1 m before it where nothing is. A lump's look is the kind nearest its
 #: cells' chromaticity (`_chroma`), whatever the light on it.
-SPECKLE_M = float(_EY['speckle_m'])
+SPECKLE_M = float(EY['speckle_m'])
 LOOKS = {'glass': ((0.55, 0.75, 1.0), (0.35, 0.5, 0.7)),
          'wood': ((0.6, 0.38, 0.2), (0.35, 0.2, 0.1)),
          'bed': ((0.3, 0.42, 0.85), (0.15, 0.22, 0.5)),
@@ -34,13 +34,13 @@ def assets():
     """The `<asset>` block, a speckled texture and a material a kind, and the model's extent
     set to the room: the cameras clip nearer than a hundredth of it, and the floor's parked
     patches made it 10 km."""
-    out = ['<statistic extent="%g" center="0 1 1"/>' % _EY['extent_m'],
+    out = ['<statistic extent="%g" center="0 1 1"/>' % EY['extent_m'],
            '<visual><global offwidth="%d" offheight="%d"/></visual>' % (epipolar.FINE * W, epipolar.FINE * H),
            '<asset>']
     for kind, (a, b) in list(LOOKS.items()) + [('floor', ground.LOOK)]:
         out.append('<texture name="%s" type="cube" builtin="flat" rgb1="%g %g %g" mark="random" '
                    'markrgb="%g %g %g" random="%g" width="%d" height="%d"/>'
-                   % ((kind,) + a + b + (_EY['speckle_random'], int(_EY['tex_px']), int(_EY['tex_px']))))
+                   % ((kind,) + a + b + (EY['speckle_random'], int(EY['tex_px']), int(EY['tex_px']))))
         out.append('<material name="%s" texture="%s" texuniform="true" texrepeat="%g %g" '
                    'rgba="1 1 1 %g"/>' % (kind, kind, 1.0 / SPECKLE_M, 1.0 / SPECKLE_M,
                                          ALPHA.get(kind, 1.0)))
@@ -49,6 +49,6 @@ def assets():
 
 def lights():
     """The room lit from its ceiling, for the eyes: the model has no light of its own."""
-    ly = _EY['light_y_m']
+    ly = EY['light_y_m']
     return ['<light pos="%g %g %g" dir="0 -1 0" diffuse="0.9 0.9 0.9" specular="0.2 0.2 0.2"/>'
             % (at[0], ly, at[1]) for at in ((-1.5, 0.0), (1.5, 0.0), (-1.5, 2.5), (1.5, 2.5))]

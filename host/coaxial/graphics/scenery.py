@@ -216,7 +216,7 @@ def _laid(edges):
     return np.asarray(ends, float).reshape(-1, 3), np.asarray(inks, int)
 
 
-def _hashable(value):
+def hashable(value):
     try:
         hash(value)
         return True
@@ -238,7 +238,7 @@ def _asked_ways(field, ways):
 def asked(field=grounds, line_: object = True):
     """(ends, inks) of the line the course asks (`course.track`, or the `field`'s), dashed."""
     ways = line_ if isinstance(line_, tuple) else getattr(line_, 'ways', None)
-    if (ways is None or isinstance(ways, tuple)) and _hashable((ways, field)):
+    if (ways is None or isinstance(ways, tuple)) and hashable((ways, field)):
         return _asked_ways(field, ways)
     from coaxial.model.blocks import numpy as np
     from machine.aircraft import course
@@ -249,7 +249,7 @@ def asked(field=grounds, line_: object = True):
 
 
 @functools.lru_cache(maxsize=64)
-def _edges_cached(gate, has_line, ways, field):
+def edges_cached(gate, has_line, ways, field):
     from coaxial.model.blocks import numpy as np
     parts = [standing(field)]
     if gate is None or field is not grounds:
@@ -266,8 +266,8 @@ def edges(gate=None, line_: object = False, field=grounds):
     course, and on an airfield on it too, the course's gates where `gate` is the one flown to
     next, and the line it asks with `line_`."""
     ways = line_ if isinstance(line_, tuple) else getattr(line_, 'ways', None)
-    if (ways is None or isinstance(ways, tuple)) and _hashable((ways, field)):
-        return _edges_cached(gate, bool(line_), ways, field)
+    if (ways is None or isinstance(ways, tuple)) and hashable((ways, field)):
+        return edges_cached(gate, bool(line_), ways, field)
     from coaxial.model.blocks import numpy as np
     parts = [standing(field)]
     if gate is None or field is not grounds:

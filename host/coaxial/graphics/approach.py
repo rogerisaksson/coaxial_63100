@@ -68,7 +68,7 @@ def _swept(x, d, r):
     return r / 2.0 + d - 2.0 * r + r * (0.5 - lead((d - x) / r))
 
 
-def _leg(t):
+def leg(t):
     """The leg under way at `t`: (start, seconds, peak, heading at start, way)."""
     if not math.isfinite(t) or t < 0.0:
         t = 0.0
@@ -98,7 +98,7 @@ def flight(t):
     """The craft at `t` seconds: curve (1/unit, + to the right), bank (deg, + right wing
     down), bob (deg, + nose up), heading (deg), all smooth in `t`."""
     t = max(0.0, t)
-    start, d, peak, heading, _way = _leg(t)
+    start, d, peak, heading, _way = leg(t)
     x, r = t - start, min(ROLL_IN, d / 3.0)
     if peak:
         share = 1.0 if r <= x <= d - r else ease(min(x, d - x) / r)
@@ -158,7 +158,7 @@ def corridor(static, width, height, travel, curve, roll, segment, beacons=False,
              search=(0.0, 0.0)):
     """{cell: (braille mask, (r, g, b))}: the gates `travel` model units closer, each a
     square at its depth on the path, hazed by it, its corners moved by `roll` and its
-    edges drawn dot by dot by `segment` (ground._segment)."""
+    edges drawn dot by dot by `segment` (ground.segment)."""
     cx, cy = width / 2.0, height / 2.0
     size = NEAR * width * GATE_FIRST                     # half-width x depth, columns
     fall = DIVE * height / GATE_LAST ** 2 * (1.0 + SEARCH_DIP * search[1])

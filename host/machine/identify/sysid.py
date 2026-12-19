@@ -48,7 +48,7 @@ def laid(body):
     qadr, vadr, lo, hi, limb, skin, stick, sprung, hems, hem_limb, caps}."""
     import numpy as np
     m = body.m
-    bodies = np.array([b for b in range(m.nbody) if edge._rooted(m, b, body.pelvis)])
+    bodies = np.array([b for b in range(m.nbody) if edge.rooted(m, b, body.pelvis)])
     place = np.full(m.nbody, -1)
     place[bodies] = np.arange(len(bodies))
     parent = place[m.body_parentid[bodies]]

@@ -1,4 +1,4 @@
-"""The robot's errands on its loop (`worker.session`): a walk and a stop that settles, F to sit and to
+"""The robot's errands on its loop (`worker.session`). A walk and a stop that settles, F to sit and to
 rise, a scene laid anew and a walk at once."""
 import math
 import os
@@ -36,7 +36,7 @@ def _run(s, seconds, until=None, after=0.0):
     return flips, got
 
 
-def _forwarded(s):
+def forwarded(s):
     """The robot's world forwarded after a prop placed between its steps, as `World.scenario` does."""
     world = s['g']['world']
     world._mj.mj_forward(world.model, world.data)
@@ -68,7 +68,7 @@ def test_a_stop_settles_and_f_is_heard(report):
     x, _, z = s['g']['y'][modal.SOLE].reshape(2, 3).mean(axis=0)
     floor.mocap(s['g']['world'], 'chair', (float(x), 0.0, float(z) - leap.MIDDLE + floor.behind('sit_chair', floor.CHAIR_SEAT[2])),
                 math.pi)
-    _forwarded(s)
+    forwarded(s)
     worker.apply(s, {'say': 'sit_chair'})
     _flips, seated = _run(s, 5.0, until='seated')
     worker.apply(s, {'say': 'rise_chair'})
@@ -123,7 +123,7 @@ def test_a_chair_a_hair_off_is_sat_on_and_risen_from(report):
     x, _, z = s['g']['y'][modal.SOLE].reshape(2, 3).mean(axis=0)
     floor.mocap(s['g']['world'], 'chair',
                 (float(x) + 4e-7, 0.0, float(z) - leap.MIDDLE + floor.behind('sit_chair', floor.CHAIR_SEAT[2])), math.pi)
-    _forwarded(s)
+    forwarded(s)
     worker.apply(s, {'say': 'sit_chair'})
     _flips, seated = _run(s, 7.0, until='seated')
     height = float(s['g']['world'].data.qpos[1])

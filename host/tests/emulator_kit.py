@@ -32,10 +32,10 @@ def stock_wbc():
                 'from emulator_kit import stock_wbc; print(json.dumps(stock_wbc()))' % (os.path.dirname(here), here))
         return json.loads(subprocess.check_output([sys.executable, '-X', 'utf8', '-c', code], env=env, text=True))
     from machine.stack import wbc
-    from test_wbc_core import _standing
+    from test_wbc_core import standing
     from tools.cores import wbc as core
     b = wbc.Body()
-    s, ask = _standing(b)
+    s, ask = standing(b)
     base, q, u, _t = core.state_of(b)
     c = core.shared()
     c.reset()

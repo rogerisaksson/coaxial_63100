@@ -71,7 +71,7 @@ def over_planes(built, plates=(('brow', 'forehead_porcelain_L'), ('ocheek', 'che
             continue
         pl = fcr.planes(fc.cache_key(), name)
         for x, y, z in np.unique(np.round(shown_[1][shown_[3]].reshape(-1, 3), 3), axis=0):
-            a, b, c = pl[fcr._facet(name, abs(x), y)]
+            a, b, c = pl[fcr.facet(name, abs(x), y)]
             most = max(most, float(z - a * abs(x) - b * y - c) / float(np.sqrt(a * a + b * b + 1.0)))
     return most
 

@@ -119,7 +119,7 @@ def run(keys, at, python=False, trace=False, say=1.0, module='machine.moves.scoo
             worker.apply(s, {'twist': hk.twist(held)})
             legs.append([told[n], d.xpos[pelvis].copy(), heading()])
         worker.stepped(s)
-        pitch = joints._felt(g)['pitch']
+        pitch = joints.bodily_vals(g)[joints.BODILY.index('pitch')]
         tipped = g['t'] if tipped is None and abs(pitch - law.TRUNK) > TIPPED else tipped
         high = max(high, float(d.xpos[pelvis][1]))
         state = (g.get('played') or {}).get('state')
@@ -136,7 +136,7 @@ def run(keys, at, python=False, trace=False, say=1.0, module='machine.moves.scoo
             due += ROW_S
             rows.append([math.degrees(float(d.qpos[w.qadr[i]])) for i in range(len(JOINTS))])
             if trace and len(rows) % int(round(TRACE_S / ROW_S)) == 0 and state is not None:
-                felt = joints._felt(g)
+                felt = dict(zip(joints.BODILY, joints.bodily_vals(g)))
                 print('%6.2f %-6s %d way %+.2f %+.2f turned %+6.1f pitch %+6.1f fists %.2f feet %.2f %.2f seat %.2f pelvis %.3f hips %+4.0f %+4.0f knees %4.0f %4.0f' % (
                     g['t'], law.NAMED[int(state[law.PHASE])], int(state[getattr(law, 'STEP', law.PHASE)]), state[law.WAY], state[law.WAY + 1],
                     (heading() - h0 + 180.0) % 360.0 - 180.0, felt['pitch'], felt['hands'], felt['left_foot'],

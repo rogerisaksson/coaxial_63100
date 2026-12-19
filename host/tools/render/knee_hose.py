@@ -43,8 +43,8 @@ def knee(flex=0.0):
     """{'knee pipes', 'knee hose', 'calf clips': tris} of the knee's cables, the knee's frame, the shank's side
     turned `flex` deg."""
     span_, pipes, pipe_s, clips = _fitted()
-    return {'knee pipes': pipes + km._turn(pipe_s, flex), 'knee hose': tees.hose(hung.path(span_, flex)),
-            'calf clips': km._turn(clips, flex)}
+    return {'knee pipes': pipes + km.turn(pipe_s, flex), 'knee hose': tees.hose(hung.path(span_, flex)),
+            'calf clips': km.turn(clips, flex)}
 
 
 def span():
@@ -97,7 +97,7 @@ def _fitted():
                      knot(turns[1], 0.5 * (on[0] + seat_x), (seat_x - on[0]) / (turns[2] - turns[0])),
                      knot(turns[2], seat_x, 0.0)])
     pipe_s = pipe_s + tees.hose(line)
-    carry = cl.turned(lay['collar'], em.SLIT) + m._band_x(o_c - 0.001, o_c, lay['cage'][0], lay['cage'][1], em.FRAME)
+    carry = cl.turned(lay['collar'], em.SLIT) + m.band_x(o_c - 0.001, o_c, lay['cage'][0], lay['cage'][1], em.FRAME)
     clips = tees.clipped(line, [(tri + (0.0, cy, cz), c) for tri, c in carry])
     calf = list(lay['pitch'][0].values()) + list(lay['roll'][0].values()) + [(lay['cage'][0], lay['cage'][1], o_c)]
 
@@ -130,8 +130,8 @@ def ankle(under, fork):
     top = np.array([-(arm - AIR_M - tees.PIPE[1]), under, ahead + deep - tees.PIPE[1] - AIR_M])   # under its front
     end = top - (0.0, tees.PIPE_LEG, 0.0)
     ring = tees.PIPE[1] + 0.0016
-    pipe = (km._rod(top + (0.0, 0.002, 0.0), end, tees.PIPE[1], tees.PIPE_INK)
-            + km._rod(end + (0.0, 0.007, 0.0), end, ring, tees.PIPE_INK))
+    pipe = (km.rod(top + (0.0, 0.002, 0.0), end, tees.PIPE[1], tees.PIPE_INK)
+            + km.rod(end + (0.0, 0.007, 0.0), end, ring, tees.PIPE_INK))
     _stage, pin_r, _half = skeleton.CROSS
     keel = foot.parts()['foot']
     beside = -(foot.KEEL_X + AIR_M + ANKLE_R)                         # along the keel's inside, on the plate
@@ -144,7 +144,7 @@ def ankle(under, fork):
                       r=cl.EDGE_M, steps=1)
     back = z - 0.5 * BOX_M[2]
     socket = np.array([x, floor + 0.5 * BOX_M[1], back - 0.007])     # the coupling on its back, toward the ankle
-    box += km._rod(np.array([x, socket[1], back + 0.001]), socket, ring, tees.PIPE_INK)
+    box += km.rod(np.array([x, socket[1], back + 0.001]), socket, ring, tees.PIPE_INK)
     past = np.array([-0.5 * (foot.KEEL_X + arm), -SHANK, pin_r + 2.0 * AIR_M + ANKLE_R])   # between the arm and the
     level = np.array([beside, socket[1], past[2] + past[1] - socket[1]])     # cheek, ahead of the pins; as far ahead
     down, fore = np.array([0.0, -1.0, 0.0]), np.array([0.0, 0.0, 1.0])       # as down, the coupling's level reached

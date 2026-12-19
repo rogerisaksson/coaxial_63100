@@ -51,11 +51,11 @@ def _sources():
     parts += [('%s %s' % key, tris) for key, tris in trunk_clamped.moved().items()]
     drawn = [part for name, tris in sorted(parts, key=lambda row: row[0]) if tris
              for part in (name, np.round(np.array([t for t, _c in tris], float), 6).tobytes())]
-    return [pathlib.Path(inspect.getfile(m)).read_bytes() for m in mods] + [inspect.getsource(f) for f in (_box, _work)] + [
+    return [pathlib.Path(inspect.getfile(m)).read_bytes() for m in mods] + [inspect.getsource(f) for f in (box, _work)] + [
         H_M, AIR_M, ROLLS, PITCHES, PAD_M, mechatronics.cache_id(), repr(mechatronics.robot())] + drawn
 
 
-def _box():
+def box():
     """(lo, hi) of the room's box, the pelvis's frame, m: the rods' pins across, the yaw drives' bands' foot to the
     eyes' top, the pins' seats behind to the web's face ahead."""
     from tools.render import hip_laid as hl, trunk_clamped as tc, trunk_laid as tl, trunk_rods as tr
@@ -73,7 +73,7 @@ def _work():
     import numpy as np
     from tools.render import hip_clamped as hc, hip_laid as hl, knee_mount as km, trunk_clamped as tc
     from tools.render import trunk_laid as tl
-    lo, hi = (np.asarray(v, float) for v in _box())
+    lo, hi = (np.asarray(v, float) for v in box())
     grid = roomed.Grid(lo, hi, H_M)
     pad = H_M * round(PAD_M / H_M)
     j, hip = (np.asarray(v, float) for v in tl.joint())
@@ -182,7 +182,7 @@ def plates():
         loops = []
         for seed in among:
             got_ = roomed.outline(section, (lo[1], lo[2]), h, seed)
-            if got_ is not None and not any(roomed._inside(outer, got_[0].mean(axis=0)) for outer, _h in loops):
+            if got_ is not None and not any(roomed.inside(outer, got_[0].mean(axis=0)) for outer, _h in loops):
                 loops.append(got_)
         return loops
     keel = free[(xs >= 0.0) & (xs <= eye)].all(axis=0)

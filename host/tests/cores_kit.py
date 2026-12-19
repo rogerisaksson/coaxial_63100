@@ -198,7 +198,7 @@ def check_so3_observer_and_smooth(report):
         c = helicopter.Core()
         c.push_hat[:] = (1.8, -0.4, 1.8)
         for _ in range(25):
-            kit._observe_wind_spin(c, (6.0, 0.0, 6.0), math.hypot(6.0, 6.0), 0.14, 0.35, up,
+            kit.observe_wind_spin(c, (6.0, 0.0, 6.0), math.hypot(6.0, 6.0), 0.14, 0.35, up,
                                    (0.3, -0.2, 0.4), (0.05, -0.02, 0.04), (0.04, 0.06, 0.05), 0.002, 0.22, sp, wj)
         return tuple(c.wind), tuple(c.push_hat), tuple(c.spin_hat), tuple(c.turn_hat)
 
@@ -217,10 +217,10 @@ def check_so3_observer_and_smooth(report):
             r_d, w_f = tuple(tuple(float(x) for x in r) for r in out_r), tuple(float(x) for x in out_w)
         else:
             c = helicopter.Core()
-            kit._smooth_target(c, (0.0, 1.0, 0.0), 1.0, 0.0, 0.0, pace, 0.002)
+            kit.smooth_target(c, (0.0, 1.0, 0.0), 1.0, 0.0, 0.0, pace, 0.002)
             for _ in range(100):
-                r_d, w_f = kit._smooth_target(c, want, 1.0, 0.2, 0.4, pace, 0.002)
-        return r_d, w_f, math.hypot(*kit._so3_error(r_d, kit._align_axis((0.0, 1.0, 0.0), want, kit._rot_y(0.2))))
+                r_d, w_f = kit.smooth_target(c, want, 1.0, 0.2, 0.4, pace, 0.002)
+        return r_d, w_f, math.hypot(*kit.so3_error(r_d, kit.align_axis((0.0, 1.0, 0.0), want, kit.rot_y(0.2))))
 
     oc, op, osw = run_obs(True), run_obs(False), run_obs(True, True)
     sc, sp, s2, s1 = run_sm(True, 6.0), run_sm(False, 6.0), run_sm(True, 2.0), run_sm(True, 1.0)

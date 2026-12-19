@@ -35,7 +35,7 @@ _SHIELD = kernel.node('xform-universal-spatial-awareness', 'ecbf-shield')
 KP, KD = _SHIELD['position-gain-kp'], _SHIELD['velocity-gain-kd']
 #: A pair's clearance past its floor under which the shield holds it, m.
 INFLUENCE = RETRACTION['activation-distance-m']
-_THRESH = FLOOR + INFLUENCE
+THRESH = FLOOR + INFLUENCE
 #: A shortfall's weight against the robot's posture's change in its mass's metric, kg: what its evading joints
 #: cannot meet within their peaks is left as the shield's spill.
 SPILL_KG = 1e6
@@ -141,7 +141,7 @@ def shielded(body, near, s, ask, volts, shield_=None):
     act, posture = body.act, ask['posture']
     if type(posture) is not np.ndarray or posture.dtype != np.float64:
         posture = np.asarray(posture, float)
-    which = np.flatnonzero(near['d'] < _THRESH)
+    which = np.flatnonzero(near['d'] < THRESH)
     if not len(which):
         return posture.copy(), {'d': near['d'], 'h': np.empty(0), 'which': which, 'spill': np.zeros(0), 'held': []}
     h, short = (shield if shield_ is None else shield_)(near['d'], near['J'], s['M'], s['v'], s['q'], posture, volts,
@@ -178,7 +178,7 @@ def _shielded(body, near, s, ask, volts, which=None, posture=None, h=None, short
     if posture is None:
         posture = np.asarray(ask['posture'], float)
     if which is None:
-        which = np.flatnonzero(near['d'] < _THRESH)
+        which = np.flatnonzero(near['d'] < THRESH)
     J = near['J'][which]
     if h is None or short is None:
         rate = J @ s['v']

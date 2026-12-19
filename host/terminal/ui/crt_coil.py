@@ -91,7 +91,7 @@ def _clamped(v: float, lo: float, hi: float) -> float:
     return low if low < hi else hi
 
 
-def _grid_py(height: int, width: int, u: float, env: float, brownout: float, hum_phase: float, hsync_u: float):
+def grid_py(height: int, width: int, u: float, env: float, brownout: float, hum_phase: float, hsync_u: float):
     """`rs_crt_degauss_grid`'s twin, bit for bit: its arithmetic in its order, its sine (`_fast_sin`), and its
     rounding - a half added, or taken off a shear under 0, held (`_clamped`) and cut toward 0: half away from 0,
     where Python's `round` takes half to even; a value no number its clamp's floor, where `int` raises."""
@@ -170,7 +170,7 @@ def apply_coil_and_brownout(rows, t: float, rng, clear_fn, free: bytearray, stri
         return 0.0
     hum_phase = t * HUM_RAD_S
     got = c_retro.crt_degauss_grid(height, width, dg_u, dg_env, br_lvl, hum_phase, hs_u)
-    shifts, pinches, chromas = _grid_py(height, width, dg_u, dg_env, br_lvl, hum_phase, hs_u) if got is None else got
+    shifts, pinches, chromas = grid_py(height, width, dg_u, dg_env, br_lvl, hum_phase, hs_u) if got is None else got
 
     # 1. Width-invariant row shear + RGB gun separation for active degauss, brownout hum, or H-sync.
     y_wave = dg_u * (height - 1)

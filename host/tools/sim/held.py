@@ -46,12 +46,12 @@ def held_by(touch=0.001):
         pts = np.concatenate([dense(q) for q in stack])
         mine = [h for h in parts_ if h.startswith('held_' + joint) and h[len('held_' + joint):]
                 .strip('+') == '']
-        reach = [p for p in parts_ if structure(p) and fit._gap(pts, parts_[p]) <= touch]
+        reach = [p for p in parts_ if structure(p) and fit.gap(pts, parts_[p]) <= touch]
         for h in mine:
-            if any(fit._gap(dense(parts_[h]), q) <= touch for q in stack) or any(
-                    fit._gap(dense(parts_[h]), parts_[g]) <= touch for g in mine if g != h):
+            if any(fit.gap(dense(parts_[h]), q) <= touch for q in stack) or any(
+                    fit.gap(dense(parts_[h]), parts_[g]) <= touch for g in mine if g != h):
                 reach += [p for p in parts_ if structure(p)
-                          and fit._gap(dense(parts_[h]), parts_[p]) <= touch]
+                          and fit.gap(dense(parts_[h]), parts_[p]) <= touch]
         out[joint] = sorted({p.rstrip('+') for p in reach})
     return out
 

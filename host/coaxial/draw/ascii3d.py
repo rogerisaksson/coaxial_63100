@@ -151,7 +151,7 @@ def fit(verts, matrix, cols, rows, step=FIT_STEP, zoom=1.0):
     return high, -mid_x, -mid_y
 
 
-def _setup(model, matrix, width, height, distance, zoom, supersample,
+def setup(model, matrix, width, height, distance, zoom, supersample,
            aspect, centre):
     """Everything render() settles before it starts filling pixels."""
     cols, rows, cell_rows = grid(width, height, supersample, aspect)
@@ -343,7 +343,7 @@ def render(model, matrix, width, height, distance=None, ramp=CHARACTERS,
            light=None, aspect=CELL_ASPECT, cull=CULLING, ink=None,
            tints=None, ink_colour=None, shades=None, wire=False):
     """`model` under `matrix`, as `height` lines of `width` characters."""
-    cols, rows, cell_rows, distance, scale, cx, cy = _setup(
+    cols, rows, cell_rows, distance, scale, cx, cy = setup(
         model, matrix, width, height, distance, zoom, supersample, aspect,
         centre)
     lamp = light if light else light_position()

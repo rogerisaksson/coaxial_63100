@@ -34,7 +34,7 @@ class Tables(ctypes.Structure):
 
 
 @functools.lru_cache(maxsize=1)
-def _typed():
+def typed():
     """The library, its moves' laid and step typed, wbc_sensed_t's size the C's."""
     lib = wbc.library()
     lib.wbh_sensed_size.restype = ctypes.c_int
@@ -59,7 +59,7 @@ def _pack_tables(name, t):
                     next=cells(padded(t.next)), again=cells(padded(t.again)), counts=cells(padded(t.counts)),
                     goal=cells(padded(t.goal)), how=cells(padded(t.how)), rate=cells(padded(t.rates)),
                     **dict(zip(('plant', 'pull_in', 'still', 'lain', 'near', 'strokes', 'tol'), t.numbers)))
-    return _typed(), tables
+    return typed(), tables
 
 
 @functools.lru_cache(maxsize=None)

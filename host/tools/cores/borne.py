@@ -82,7 +82,7 @@ def laid(b):
         for c, (r, a, e) in enumerate(caps):
             t.cap_r[k][c], t.cap_a[k][c][:], t.cap_b[k][c][:] = r, a.tolist(), e.tolist()
     t.order[:t.above] = borne.ABOVE.tolist()
-    lib, blas = trace_mj._library(), held.blas()
+    lib, blas = trace_mj.library(), held.blas()
     t.xmat, t.xpos, t.m, t.d = wbc.address(b.d.xmat), wbc.address(b.d.xpos), b.m._address, b.d._address
     t.jac, t.jac_dot = (ctypes.cast(getattr(lib, name), _vp).value for name in ('mj_jac', 'mj_jacDot'))
     t.blas = ctypes.addressof(blas)

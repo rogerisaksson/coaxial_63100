@@ -31,7 +31,7 @@ from terminal.ui.rate import rate_of
 KANA = hud_locale.pack()['pages']
 LOCKED = hud_locale.pack()['locked']
 jolt, log_event, sync_lock = phosphor.jolt, phosphor.log_event, phosphor.sync_lock
-_TRAIL = phosphor.PhosphorTrail()
+TRAIL = phosphor.PhosphorTrail()
 
 
 def hud_pack():
@@ -73,7 +73,7 @@ def clock(now=None):
     return 'T+%02d:%04.1f' % (minutes % 100, seconds)
 
 
-BLANK, WIDE, _Row, _zero_bg = chrome_row.BLANK, chrome_row.WIDE, chrome_row._Row, chrome_row._zero_bg
+BLANK, WIDE, Row, _zero_bg = chrome_row.BLANK, chrome_row.WIDE, chrome_row.Row, chrome_row.zero_bg
 _NONBLANK = re.compile(r'[^ \u2800]+')
 _BG1 = re.compile(rb'\x01+')
 _FTR_CACHE: weakref.WeakKeyDictionary = weakref.WeakKeyDictionary()
@@ -99,7 +99,7 @@ class Chrome:
                 raw_lines = self.inner.rows(options)
             else:
                 raw_lines = console.render_lines(self.inner, options, pad=True)
-            rows = [_Row(line) for line in raw_lines]
+            rows = [Row(line) for line in raw_lines]
             if rows:
                 _dress(rows, self.title if self.tags else None, self.lock, t)
             lines = [row.segments() for row in rows]
@@ -218,8 +218,8 @@ def _dress(rows, title, lock, t):
         crt_retro.apply_menu_bus(rows, t, _put, prof)
 
 
-def _compose_fast(console, options, fast, now=None):
-    """Compose `stage.frame_of` directly into `_Row` objects in a single pass (zero Panel/Layout/Row re-parse): the
+def compose_fast(console, options, fast, now=None):
+    """Compose `stage.frame_of` directly into `Row` objects in a single pass (zero Panel/Layout/Row re-parse): the
     viewport's box over the drawer `under` it (`under_h` rows, none without one) on the left, the HUD on the right."""
     hdr, ftr, ftr_h, hud_r, hud_w, art, art_title, corner, page, under, under_h = fast
     width, height = options.max_width, options.height or console.height
@@ -231,7 +231,7 @@ def _compose_fast(console, options, fast, now=None):
     t_w = cell_len(t_txt)
     if t_w > vp_w - 4:
         return None
-    hdr_rows = [_Row(l) for l in console.render_lines(hdr, options.update(width=width, height=1), pad=True)]
+    hdr_rows = [Row(l) for l in console.render_lines(hdr, options.update(width=width, height=1), pad=True)]
     ftr_key = getattr(ftr, '_fast_key', None)
     if ftr_key is not None:
         by_con = _FTR_CACHE.get(console)
@@ -243,25 +243,25 @@ def _compose_fast(console, options, fast, now=None):
             if len(by_con) >= 16:
                 by_con.clear()
             raw_f = console.render_lines(ftr, options.update(width=width, height=ftr_h), pad=True)
-            cached = tuple((r.segs, r.text, r.bg, r.single) for r in (_Row(l) for l in raw_f))
+            cached = tuple((r.segs, r.text, r.bg, r.single) for r in (Row(l) for l in raw_f))
             by_con[ck] = cached
         ftr_rows = []
         for s_f, t_f, b_f, sg_f in cached:
-            rf = _Row.__new__(_Row)
+            rf = Row.__new__(Row)
             rf.segs, rf.text, rf.bg, rf.put, rf.single = list(s_f), t_f, b_f, {}, sg_f
             ftr_rows.append(rf)
     else:
-        ftr_rows = [_Row(l) for l in console.render_lines(ftr, options.update(width=width, height=ftr_h), pad=True)]
+        ftr_rows = [Row(l) for l in console.render_lines(ftr, options.update(width=width, height=ftr_h), pad=True)]
     t_now = time.monotonic() if now is None else now
     if getattr(hud_r, '_is_rail', False):
-        hud_rows = [_Row.from_plain(s, tx, bg) for s, tx, bg in hud_r.row_specs(console, body_h, t_now)]
+        hud_rows = [Row.from_plain(s, tx, bg) for s, tx, bg in hud_r.row_specs(console, body_h, t_now)]
     else:
         hud_rows = chrome_row.hud_panel_rows(console, options, hud_r, hud_w, body_h)
         if hud_rows is None:
-            hud_rows = [_Row(l) for l in console.render_lines(hud_r, options.update(width=hud_w, height=body_h), pad=True)]
+            hud_rows = [Row(l) for l in console.render_lines(hud_r, options.update(width=hud_w, height=body_h), pad=True)]
     in_w, in_h = vp_w - 4, vp_h - 2
     vp_raw = art.rows(options.update(width=in_w, height=in_h))
-    v_rows = [_Row(line) for line in vp_raw]
+    v_rows = [Row(line) for line in vp_raw]
     if page is not None and v_rows:
         _dress(v_rows, page, True, t_now)
     wide = cell_len(corner) if corner else 0
@@ -273,7 +273,7 @@ def _compose_fast(console, options, fast, now=None):
                 r0.put[ci] = (ch, r_sty)
         else:
             cut = list(Segment.divide(r0.segments(), [wide, in_w]))
-            v_rows[0] = _Row([Segment(corner, r_sty)] + (cut[1] if len(cut) > 1 else []))
+            v_rows[0] = Row([Segment(corner, r_sty)] + (cut[1] if len(cut) > 1 else []))
     b_sty = crt_fx.frame_style(console.get_style('frame'), t_now, phosphor.profile())
     n_sty = console.get_style('name')
     bx = box.HEAVY.substitute(options)
@@ -284,22 +284,22 @@ def _compose_fast(console, options, fast, now=None):
     l_ch, r_ch = bx.mid_left + ' ', ' ' + bx.mid_right
     l_seg, r_seg = Segment(l_ch, b_sty), Segment(r_ch, b_sty)
     pad2 = b'\x00\x00'
-    body = [_Row(top_vp + hud_rows[0].segs)]
+    body = [Row(top_vp + hud_rows[0].segs)]
     for i in range(in_h):
         vr, hr = v_rows[i], hud_rows[i + 1]
-        m = _Row.__new__(_Row)
+        m = Row.__new__(Row)
         m.segs = [l_seg, *vr.segs, r_seg, *hr.segs]
         m.text = l_ch + vr.text + r_ch + hr.text
         m.bg = pad2 + vr.bg + pad2 + hr.bg
         m.put = {c + 2: v for c, v in vr.put.items()} if vr.put else {}
         m.single = vr.single and hr.single
         body.append(m)
-    body.append(_Row(bot_vp + hud_rows[vp_h - 1].segs))
+    body.append(Row(bot_vp + hud_rows[vp_h - 1].segs))
     if under is not None and under_h:
         drawer = console.render_lines(under, options.update(width=vp_w, height=under_h), pad=True)
-        for j, ur in enumerate(_Row(line) for line in drawer):
+        for j, ur in enumerate(Row(line) for line in drawer):
             hr = hud_rows[vp_h + j]
-            m = _Row.__new__(_Row)
+            m = Row.__new__(Row)
             m.segs, m.text, m.bg = [*ur.segs, *hr.segs], ur.text + hr.text, ur.bg + hr.bg
             m.put, m.single = dict(ur.put), ur.single and hr.single
             body.append(m)
@@ -319,15 +319,15 @@ class Crt:
         return graded(*self.laid(console, options))
 
     def laid(self, console, options):
-        """The CRT's `_Row`s, its effects put over them, and the phosphor's profile they are graded in: None where
+        """The CRT's `Row`s, its effects put over them, and the phosphor's profile they are graded in: None where
         the frame's budget leaves the grade out or no row has text (`tty_plane` writes them, `graded` else)."""
         # A screen-mode Live gives no height: the screen's, as a Layout takes it. Passed
         # through on None, there was no CRT at all (42f9432).
         options = options.update(height=options.height or console.height)
         fast = getattr(self.inner, '_crt_fast', None)
-        rows = _compose_fast(console, options, fast) if fast is not None else None
+        rows = compose_fast(console, options, fast) if fast is not None else None
         if rows is None:
-            rows = [_Row(line) for line in console.render_lines(self.inner, options, pad=True)]
+            rows = [Row(line) for line in console.render_lines(self.inner, options, pad=True)]
         prof = phosphor.profile()
         # the effects the frame's budget leaves at this window's size (`rate.Rate.tuned`, EFFECTS): the trail first,
         # the field's animation next, the grade last
@@ -392,12 +392,12 @@ def _crt(rows, t, prof=None, trail=True):
     # 2-frame Braille phosphor persistence and soft 1-cell halation in a single fused scan - left out where the
     # frame's budget asks (`trail` False), the trail let go so it does not come back stale
     if trail:
-        nxt = _TRAIL.paint(rows, t, free, stride, prof)
+        nxt = TRAIL.paint(rows, t, free, stride, prof)
         crt_fx.scan_trail_and_halo(rows, free, stride, prof, nxt, phosphor.MAX_TRAIL)
         if nxt is not None:
-            _TRAIL._cells = nxt
+            TRAIL._cells = nxt
     else:
-        _TRAIL.clear()
+        TRAIL.clear()
     seed_i = int(t * NOISE_HZ)
     rng = random.Random(seed_i)
     pulse = _pulse(t)

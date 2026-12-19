@@ -20,7 +20,7 @@ from machine.body.compile import G_M_S2 as G
 from machine.body.figure import ANKLE_H, BALL, HEEL
 from machine.moves import leap_queue as _queue
 
-_jog_resume_entry = _queue._jog_resume_entry
+jog_resume_entry = _queue.jog_resume_entry
 update_leap_charge, stride_hop = _queue.update_leap_charge, _queue.stride_hop
 
 #: The robot's touch's and its leaps' numbers, its build's (`[gait.leap]`, `machine.body.gait`).
@@ -145,7 +145,7 @@ def bottom(fr, v_off):
     return float(np.interp(v_off * v_off, v2, zs))
 
 
-def _leap_specs():
+def leap_specs():
     from machine.law import latent, modal
     z, k, d, zmp, gain = latent.Z.start, latent.K.start, latent.D.start, latent.ZMP, latent.GAIN
     return (
@@ -219,7 +219,7 @@ def standing_leap(base_wire, fr, ch=0.0):
     n = max(2, int(math.ceil(1e3 * seconds / PUSH_MS)))
     push_ms = int(round(1e3 * seconds / n))
     wire, _names, _dur, _t0 = _build_leap(base_wire, (0, (n + 1) * push_ms, 0), (0, push_ms, 0),
-                                          _leap_specs(), (1.0, ch, 0.0, 0.0))
+                                          leap_specs(), (1.0, ch, 0.0, 0.0))
     rows = np.frombuffer(wire, latent.WIRE).copy()
     z = latent.Z.start
     axial, pitch, sagittal = z + modal.AXIAL, z + modal.PITCH, z + modal.SAGITTAL

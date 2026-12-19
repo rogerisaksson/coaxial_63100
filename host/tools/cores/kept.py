@@ -46,12 +46,12 @@ TORN = (OSError, EOFError, pickle.UnpicklingError, AttributeError, ImportError, 
         IndexError)
 #: The parts held in this process, by function, name, inputs and body: [(program, info, specs, library, function)],
 #: a kept one's library still loading [(program, info, specs, its build's job)].
-_HELD: dict = {}
+HELD: dict = {}
 #: The kinds whose kept file was read in this process.
 _READ: set = set()
 #: In-process content digests keyed by path -> ((size, mtime_ns), sha1_hex) so timestamp-only touches do not restamp.
 _DIGESTS: dict = {}
-_HELD_LOCK = threading.RLock()
+HELD_LOCK = threading.RLock()
 _STAMP_LOCK = threading.Lock()
 _SAVER_LOCK = threading.Lock()
 _SAVER: list = [None]
@@ -65,14 +65,14 @@ LOADING = object()
 _MOD_TAG = '__kept_module__'
 
 
-class _Pickler(pickle.Pickler):
+class Pickler(pickle.Pickler):
     """Pickle programs whose traced constants reference live `types.ModuleType` objects (e.g. `Sky._np`)."""
 
     def persistent_id(self, obj):
         return (_MOD_TAG, obj.__name__) if isinstance(obj, types.ModuleType) else None
 
 
-class _Unpickler(pickle.Unpickler):
+class Unpickler(pickle.Unpickler):
     """Restore pickled `(_MOD_TAG, name)` persistent IDs back to live `types.ModuleType` objects."""
 
     def persistent_load(self, pid):
@@ -142,7 +142,7 @@ def _submit_persist(*args):
         if _SAVER[0] is None:
             _SAVER[0] = ThreadPoolExecutor(max_workers=1, thread_name_prefix='kept-save')
             atexit.register(_close_saver)
-        fut = _SAVER[0].submit(_persist, *args)
+        fut = _SAVER[0].submit(persist, *args)
         _PENDING.append(fut)
     fut.add_done_callback(_drop_pending)
     return fut
@@ -253,17 +253,17 @@ def marked(machine=None):
         raise
 
 
-def _kept(path):
+def kept(path):
     """The programs kept in `path` under this stamp, [] where none or another's."""
     try:
         with open(path, 'rb') as f:
-            got = _Unpickler(f).load()
+            got = Unpickler(f).load()
     except TORN:
         return []
     return list(got['programs']) if isinstance(got, dict) and got.get('stamp') == stamp() else []
 
 
-def _shape_file(at):
+def shape_file(at):
     """The kept shape-index file of a `bodied.Shaped` tuple `at`, None for nested functions."""
     from machine.body import mechatronics
     fn, name, inputs, body = at[0], at[1], at[2], at[3]
@@ -276,7 +276,7 @@ def _shape_file(at):
 
 def shapes(at):
     """Previously kept input shape keys for `bodied.Shaped` tuple `at` under this stamp."""
-    path = _shape_file(at)
+    path = shape_file(at)
     if path is None:
         return ()
     try:
@@ -289,7 +289,7 @@ def shapes(at):
 
 def keep_shape(at, key):
     """Record input shape `key` for `bodied.Shaped` tuple `at` under this stamp."""
-    path = _shape_file(at)
+    path = shape_file(at)
     if path is None:
         return
     known = list(shapes(at))
@@ -310,8 +310,8 @@ def keep_shape(at, key):
 def ready(part):
     """Whether `part` holds at least one kept program whose shared library is already loaded."""
     warm(part)
-    with _HELD_LOCK:
-        held_here = list(_HELD.get(_key(part), ()))
+    with HELD_LOCK:
+        held_here = list(HELD.get(_key(part), ()))
     return bool(held_here) and all(len(entry) != 4 or entry[3]['done'].is_set() for entry in held_here)
 
 
@@ -328,22 +328,22 @@ def warm(part):
     key, path = _key(part), _file(part)
     if path is None:
         return
-    with _HELD_LOCK:
-        if key in _READ or _HELD.get(key):
+    with HELD_LOCK:
+        if key in _READ or HELD.get(key):
             return
         _READ.add(key)
     loaded = [(prog, info, specs, held.building(source, part.name, matmul, info['solves']))
-              for prog, info, specs, source, matmul in _kept(path)]
+              for prog, info, specs, source, matmul in kept(path)]
     if loaded:
-        with _HELD_LOCK:
-            _HELD.setdefault(key, []).extend(loaded)
+        with HELD_LOCK:
+            HELD.setdefault(key, []).extend(loaded)
 
 
-def _persist(path, name, prog, info, specs, source, matmuls):
+def persist(path, name, prog, info, specs, source, matmuls):
     """Write a held program to `path` under the current stamp if its source is not already stored."""
     from tools.cores import emit
     src = emit.c(prog, name)[0] if source is None else source
-    programs = _kept(path)
+    programs = kept(path)
     if any(p[3] == src for p in programs):
         return
     programs.append((prog, info, specs, src, matmuls))
@@ -351,7 +351,7 @@ def _persist(path, name, prog, info, specs, source, matmuls):
     try:
         os.makedirs(KEPT, exist_ok=True)
         with open(whole, 'wb') as f:
-            _Pickler(f, protocol=pickle.HIGHEST_PROTOCOL).dump({'stamp': stamp(), 'programs': programs})
+            Pickler(f, protocol=pickle.HIGHEST_PROTOCOL).dump({'stamp': stamp(), 'programs': programs})
         os.replace(whole, path)
     except (OSError, TypeError, AttributeError, pickle.PicklingError):
         # a constant pickle cannot carry: held in this process alone
@@ -404,8 +404,8 @@ def store(part, prog, info, specs, lib, cfn, async_disk=False, source=None):
     persistence and stamping run on a background thread so a paced loop never stalls."""
     from tools.cores import held
     entry = (prog, info, specs, lib, cfn)
-    with _HELD_LOCK:
-        bucket = _HELD.setdefault(_key(part), [])
+    with HELD_LOCK:
+        bucket = HELD.setdefault(_key(part), [])
         for k, existing in enumerate(bucket):
             if len(existing) == 5 and _same_entry(existing[0], existing[2], prog, specs):
                 bucket[k] = entry
@@ -420,7 +420,7 @@ def store(part, prog, info, specs, lib, cfn, async_disk=False, source=None):
         _submit_persist(path, part.name, prog, info, specs, source, matmuls)
         return
     flush()
-    _persist(path, part.name, prog, info, specs, source, matmuls)
+    persist(path, part.name, prog, info, specs, source, matmuls)
 
 
 def taken(part, args, bound, waited=True):
@@ -429,8 +429,8 @@ def taken(part, args, bound, waited=True):
     library waited for where it still loads, or LOADING where not `waited` -; None where none fits."""
     warm(part)
     key = _key(part)
-    with _HELD_LOCK:
-        held_here = list(_HELD.get(key, ()))
+    with HELD_LOCK:
+        held_here = list(HELD.get(key, ()))
     if not waited and any(len(entry) == 4 and not entry[3]['done'].is_set() for entry in held_here):
         return LOADING
     for k, entry in enumerate(held_here):
@@ -440,8 +440,8 @@ def taken(part, args, bound, waited=True):
             if 'why' in job:
                 continue
             entry = (prog, info, specs) + tuple(job['lib'])
-            with _HELD_LOCK:
-                bucket = _HELD.get(key)
+            with HELD_LOCK:
+                bucket = HELD.get(key)
                 if bucket is not None and k < len(bucket) and len(bucket[k]) == 4 and bucket[k][3] is job:
                     bucket[k] = entry
         prog, info, specs, lib, cfn = entry

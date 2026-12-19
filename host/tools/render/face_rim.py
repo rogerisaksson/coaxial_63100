@@ -55,15 +55,15 @@ def _seams(cache_tok, plate):
     the other plate's planes there, or the still neighbour's surface; only what lies over them falls (lift); which of
     the plate's facets, by its place among them, each point lies on)."""
     from tools.render import face_creases as fcr
-    at = lambda p, x, y: float(np.dot(fcr.planes(cache_tok, p)[fcr._facet(p, x, y)], (x, y, 1.0)))
+    at = lambda p, x, y: float(np.dot(fcr.planes(cache_tok, p)[fcr.facet(p, x, y)], (x, y, 1.0)))
     pts, up, face, names = [], [], [], list(fcr.FACETS[plate])
     for other in MEETS[plate]:
         still = None if other in fcr.FACETS else _still(other, cache_tok)
-        for x, y in fcr._lift(cache_tok, plate, fcr._seam_px(cache_tok, fcr.LOOPS[plate], fcr.LOOPS.get(other, other))):
+        for x, y in fcr.lift(cache_tok, plate, fcr.seam_px(cache_tok, fcr.LOOPS[plate], fcr.LOOPS.get(other, other))):
             own = at(plate, x, y)
             pts.append((x, y))
             up.append((at(other, x, y) if still is None else float(still(x, y))) - own)
-            face.append(names.index(fcr._facet(plate, x, y)))
+            face.append(names.index(fcr.facet(plate, x, y)))
     q = np.array(pts, float).reshape(-1, 2)
     return q, (KDTree(q) if len(q) else None), np.array(up, float), np.array(face, int)
 
@@ -116,9 +116,9 @@ def _tiara_seam(cache_tok) -> tuple[np.ndarray, KDTree, np.ndarray]:
     each, mm, signed)."""
     from tools.render import face_creases as fcr
     still, pl = _still('TIARA_LOOP', cache_tok), fcr.planes(cache_tok, 'brow')
-    q = np.array(fcr._lift(cache_tok, 'brow', fcr._seam_px(cache_tok, fcr.LOOPS['brow'], 'TIARA_LOOP')), float).reshape(-1, 2)
+    q = np.array(fcr.lift(cache_tok, 'brow', fcr.seam_px(cache_tok, fcr.LOOPS['brow'], 'TIARA_LOOP')), float).reshape(-1, 2)
     own = np.array([float(still(x, y)) for x, y in q])
-    return q, KDTree(q), np.array([float(np.dot(pl[fcr._facet('brow', x, y)], (x, y, 1.0))) for x, y in q]) - own
+    return q, KDTree(q), np.array([float(np.dot(pl[fcr.facet('brow', x, y)], (x, y, 1.0))) for x, y in q]) - own
 
 
 def tiara(cache_tok):
@@ -143,7 +143,7 @@ def tiara_line(cache_tok) -> tuple[tuple[float, float], ...]:
     return tuple((float(x), float(y)) for x, y in line + RIM_MM * out * np.sign(out[:, 1:2]))
 
 
-def _opening():
+def opening():
     """The eye's opening in the front picture, points 2 px apart: its cup's outline with what is narrower than twice
     LID_PX opened off, the notches that run up the gaps between the plates and the spikes at the eye's corners."""
     from tools.render import face_contours as fcon, face_facets as ff
@@ -176,17 +176,17 @@ def _eye(cache_tok):
     point's bearing off the middle, and no more than the plates have there: how far their outlines lie off the point
     where they are neither on the opening nor on a seam between two plates of LIDS, across which the roll runs on)."""
     from tools.render import face_creases as fcr, face_flush as fflush, face_partition as fpart
-    rim = _opening()
+    rim = opening()
     loops = {plate: fflush.resample(fpart.input_loops(cache_tok)[fcr.LOOPS[plate]], 2.0) for plate in LIDS}
     near = np.argmin([KDTree(own).query(rim)[0] for own in loops.values()], axis=0)
     q, free = np.zeros((len(rim), 2)), []
     for k, (plate, own) in enumerate(loops.items()):
-        q[near == k] = np.array(fcr._lift(cache_tok, plate, rim[near == k])).reshape(-1, 2)
+        q[near == k] = np.array(fcr.lift(cache_tok, plate, rim[near == k])).reshape(-1, 2)
         off = KDTree(rim).query(own)[0] >= LID_PX
         for other, theirs in loops.items():
             if other != plate:
                 off &= KDTree(fflush.resample(theirs, 0.5)).query(own)[0] >= fpart.ADJ_PX + fpart.BAND_PX
-        free.append(np.array(fcr._lift(cache_tok, plate, own[off])))
+        free.append(np.array(fcr.lift(cache_tok, plate, own[off])))
     mid = q - q.mean(0)
     over = 0.5 * (1.0 + mid[:, 1] / np.maximum(np.hypot(mid[:, 0], mid[:, 1]), 1e-9))
     return q, KDTree(q), np.minimum(LID_MM[1] + (LID_MM[0] - LID_MM[1]) * over, KDTree(np.vstack(free)).query(q)[0])
@@ -229,7 +229,7 @@ def _lift(cache_tok, plate, x, y):
     at, band, eye = (abs(float(x)), float(y)), _near(cache_tok, plate), _near(cache_tok, 'eye')
     rim = 0.0
     if band is not None and band(*at):
-        rim = _band(q, tree, up, x, y, face == list(fcr.FACETS[plate]).index(fcr._facet(plate, *at)))
+        rim = _band(q, tree, up, x, y, face == list(fcr.FACETS[plate]).index(fcr.facet(plate, *at)))
     if plate not in LIDS or eye is None or not eye(*at):
         return rim
     off, wide = _roll(cache_tok, x, y)

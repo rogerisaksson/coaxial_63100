@@ -30,7 +30,7 @@ GUST_M_S = 0.3
 RESET, RIM_INK = '\x1b[0m', '\x1b[38;5;244m'
 #: Subtle phosphor wake dots behind the wind needle showing recent gust direction shifts.
 WAKE_INK, WAKE_MAX = '\x1b[38;2;46;104;114m', 4
-_WAKE = collections.deque(maxlen=WAKE_MAX)
+WAKE = collections.deque(maxlen=WAKE_MAX)
 _WAKE_LOCK = threading.Lock()
 INKS = {'calm': '\x1b[38;5;250m', 'constant': '\x1b[38;5;51m', 'gusty': '\x1b[38;5;214m',
         'changing': '\x1b[38;5;227m', 'turbulent': '\x1b[38;5;207m'}
@@ -99,8 +99,8 @@ def pointer(air, h, yaw):
     share = speed / SPAN_M_S
     rim, needle = dial(to, share)
     with _WAKE_LOCK:
-        past_wake = list(_WAKE)
-        _WAKE.append((to, share))
+        past_wake = list(WAKE)
+        WAKE.append((to, share))
     wake = _wake_grid(past_wake)
     ink = INKS[air['kind']]
     mean, _veer, gust, rough = air['come']

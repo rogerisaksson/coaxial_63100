@@ -16,8 +16,8 @@ INCLUDES = [os.path.join(REPO, 'wbc', 'inc')]
 FLAGS = (('-O3', '-fno-math-errno', '-fno-trapping-math', '-fvect-cost-model=dynamic',
           '-fno-builtin-sin', '-fno-builtin-cos') + build.native())
 KEPT = 8
-_CAPS: dict = {}
-_HEMS: dict = {}
+CAPS: dict = {}
+HEMS: dict = {}
 _CACHE_LOCK = threading.Lock()
 
 
@@ -96,7 +96,7 @@ def _packed_caps(lay):
         return None
     key = _caps_key(lay, caps)
     with _CACHE_LOCK:
-        hit = _CAPS.get(key)
+        hit = CAPS.get(key)
     if hit is not None:
         return hit
     b_pos, b_rot, jnts, ck, _cr, ca, cb, pr, pdrv, reach_sq, rad_sq = caps
@@ -135,9 +135,9 @@ def _packed_caps(lay):
     packed = (nb, parent, b_pos_c, b_rot_c, j_span, nj_tot, j_idx, j_ax, j_pos, j_has,
               len(ck_c), ck_c, ca_c, cb_c, len(pr), pair_a, pair_b, rsq_c, csq_c, ndrv, pdrv_u8, pdrv_mask)
     with _CACHE_LOCK:
-        while len(_CAPS) >= KEPT:
-            del _CAPS[next(iter(_CAPS))]
-        _CAPS[key] = packed
+        while len(CAPS) >= KEPT:
+            del CAPS[next(iter(CAPS))]
+        CAPS[key] = packed
     return packed
 
 
@@ -199,7 +199,7 @@ def _hem_chains(m, lay):
     """Return cached `{k: (b, links, j_span, jnt_ids, j_idx, nj_tot)}` topology for `lay['hems']`."""
     key = _hem_key(m, lay)
     with _CACHE_LOCK:
-        hit = _HEMS.get(key)
+        hit = HEMS.get(key)
     if hit is not None:
         return hit
     chains = {}
@@ -222,9 +222,9 @@ def _hem_chains(m, lay):
             j_span[lk_i, 1] = len(j_idx_l)
         chains[k_i] = (b, links, j_span, jnt_ids, np.array(j_idx_l or [0], dtype=np.int32), len(j_idx_l))
     with _CACHE_LOCK:
-        while len(_HEMS) >= KEPT:
-            del _HEMS[next(iter(_HEMS))]
-        _HEMS[key] = chains
+        while len(HEMS) >= KEPT:
+            del HEMS[next(iter(HEMS))]
+        HEMS[key] = chains
     return chains
 
 

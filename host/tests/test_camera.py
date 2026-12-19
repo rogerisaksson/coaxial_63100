@@ -1,4 +1,4 @@
-"""The robot's fake camera (`machine.eyes.camera`): a look round on its frames - the renderer's parallax (`sight.Eyes.shot`) -
+"""The robot's fake camera (`machine.eyes.camera`). A look round on its frames - the renderer's parallax (`sight.Eyes.shot`) -
 telling the room's furniture where it stands; the robot's map apart telling the things its map here does, a look later;
 on its loop under `physics.SIGHT` its things its map's (`vision.LOOKS`); and what its eyes take things for
 (`machine.eyes.classes`): a house's things by their boxes, its registry's slots keeping it, its picture past its map."""
@@ -9,7 +9,7 @@ import numpy as np
 
 from tools.dev.focus import chosen
 from gynoid_kit import Report
-from test_sight import LOOKS, _head, _nearest, _room, _stood, _told_as
+from test_sight import LOOKS, _head, nearest, _room, stood, told_as
 
 #: A box upright: (kind, centre, half sizes, turn, its slot or the robot's eyes' id, whether seen clear over it).
 UP = ((1, 0, 0), (0, 1, 0), (0, 0, 1))
@@ -30,16 +30,16 @@ def test_the_robots_fake_camera_tells_the_room(report):
     try:
         eyes, keep, cam = sight.Eyes(world), sight.Keep(), camera.Camera(world)
         for k in range(LOOKS + 1):
-            _stood(world, math.tau * min(k, LOOKS - 1) / LOOKS)
+            stood(world, math.tau * min(k, LOOKS - 1) / LOOKS)
             if k < LOOKS:
                 keep.took(*eyes.stereo(world, _head(world)))
             cam.look(world, k * sight.LOOK_S, _head(world))
         here = sight.told(keep)
         for name, affords, at in (('chair', 'chair', room.CHAIR_AT), ('table', 'seat', room.TABLE_AT), ('bed', 'bed', room.BED_AT)):
-            found = _nearest(here, affords, at)
+            found = nearest(here, affords, at)
             report.check('the %s is told a %s within 0.3 m of where it stands' % (name, affords),
                          found is not None and found[0] < 0.3,
-                         '%.2f m off' % found[0] if found else 'not told; ' + _told_as(here, at))
+                         '%.2f m off' % found[0] if found else 'not told; ' + told_as(here, at))
         laid = lambda things: [(t[0], np.round(t[1], 9).tolist(), np.round(t[2], 9).tolist()) for t in things]
         report.check('the robot\'s camera apart tells the things its map here does, a look later',
                      cam.looks == keep.map.looks and laid(cam.told()) == laid(here),
@@ -135,7 +135,7 @@ def test_the_lodge_from_its_deck(report):
         props = world.props()
         eyes, keep, shown = sight.Eyes(world), sight.Keep(), {}
         for k in range(LOOKS):
-            _stood(world, math.tau * k / LOOKS)
+            stood(world, math.tau * k / LOOKS)
             keep.took(*eyes.shot(world, _head(world)))
         for side, heading in (('back', math.pi), ('along', -math.pi / 2), ('back', math.pi)):
             world.reset(figure.stand(), where=(room.STAIR_X, figure.standing(), 5.2),

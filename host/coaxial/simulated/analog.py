@@ -12,7 +12,7 @@ from coaxial.devices.scaling import ADC_CODES, ADC_HALF_CODES, VREF_V
 from coaxial.devices.thermal import THROTTLE_AT
 from coaxial.errors import DeviceStateError
 from coaxial.simulated.system import UNITS
-from coaxial.simulated.values import (AMPS_PER_CODE, CHANNELS, DRIFT, NOMINAL, _spread,
+from coaxial.simulated.values import (AMPS_PER_CODE, CHANNELS, DRIFT, NOMINAL, spread,
                                       phase_codes, quiet_code)
 from machine.rig.roles import Input, Output
 
@@ -125,7 +125,7 @@ class SimulatedAnalog(Input):
                 # input sits at 0 and a single-ended one at mid-scale, as
                 # measured on the board.
                 mean = 0.0 if meta['differential'] else ADC_HALF_CODES
-            chosen[index] = _spread(
+            chosen[index] = spread(
                 meta, mean, self._afe._on, self._random,
                 swing if meta['signal'] in ('Phase U', 'Phase V', 'Phase W')
                 else 0.0)

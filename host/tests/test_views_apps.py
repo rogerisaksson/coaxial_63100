@@ -1,4 +1,4 @@
-"""The atlas by application: pages' systems, their tree grown, keys in view, a dataflow a system, frames."""
+"""The atlas by application. Pages' systems, their tree grown, keys in view, a dataflow a system, frames."""
 import sys
 
 from tools.dev.focus import chosen
@@ -81,7 +81,7 @@ def down_to(state, node):
     from terminal.views.atlas import apps
     held, pressed = apps.clades(state['tree'])['pages'], []
     mine = held.get(node, {node})
-    if not show_atlas._apping(state):
+    if not show_atlas.apping(state):
         bindings.act_on(show_atlas.PAD, ['a'], state)
     while state['app'] is not None:
         bindings.act_on(show_atlas.PAD, ['\x08'], state)
@@ -254,7 +254,7 @@ def test_the_tree_grows_as_a_tree(report):
     bindings.act_on(show_atlas.PAD, ['a'], state)
     report.check('BKSP climbs the branches back to the terminal and stays there; A the layers and their folders, '
                  "and back to the applications' tree, its keys in view", climbed == path[-2::-1] + [None]
-                 and top == (-1, None) and layers and show_atlas._apping(state) and keys_check()[0],
+                 and top == (-1, None) and layers and show_atlas.apping(state) and keys_check()[0],
                  '%s, then %s' % (climbed, top))
 
 
@@ -339,12 +339,12 @@ def test_each_frame_stands_in_the_middle(report):
         eased(state)
         laid, focus = show_atlas.placed(state), state['focus']
         flat, sight = scene.flat(laid), scene.view(state['cam'], *show_atlas.sized(state))
-        framed = drawn_lit(laid) if show_atlas._apping(state) \
+        framed = drawn_lit(laid) if show_atlas.apping(state) \
             else [p for n, p in laid['at'].items() if focus in scene.chain(tree, n)]
         seen = [tuple(sum((p[k] - sight['eye'][k]) * sight[a][k] for k in range(3)) for a in ('r', 'u', 'f'))
                 for p in framed]
         xs, ys = [x / z for x, _y, z in seen], [y / z for _x, y, z in seen]
-        aside = leaves.width(show_atlas.sized(state)[0]) * show_atlas._apping(state)   # half the panel, dots
+        aside = leaves.width(show_atlas.sized(state)[0]) * show_atlas.apping(state)   # half the panel, dots
         off[label] = max(abs(abs(sight['focal'] * (max(xs) + min(xs)) / 2) - aside), sight['focal'] * abs(max(ys) + min(ys)) / 2,
                          sight['focal'] * (max(xs) - min(xs)) - (sight['w'] - 2 * aside))   # dots
     report.check("each node opened framed with its projection's middle on the drawing's middle - a layer, turned "

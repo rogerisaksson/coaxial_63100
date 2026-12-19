@@ -22,22 +22,22 @@ def symmetric(mask):
     return sdf(mask) + sdf(np.roll(mask[:, ::-1], int(2 * MID_PX) - mask.shape[1], axis=1)) < 0.0
 
 
-def _corners(p, eps):
+def corners(p, eps):
     """Indices of the corners of open polyline `p` (Ramer-Douglas-Peucker at `eps` px), its ends included."""
     e = p[-1] - p[0]
     d = np.abs(e[0] * (p[:, 1] - p[0, 1]) - e[1] * (p[:, 0] - p[0, 0])) / max(float(np.hypot(*e)), 1e-9)
     k = int(np.argmax(d))
     if len(p) < 3 or d[k] <= eps:
         return [0, len(p) - 1]
-    return _corners(p[:k + 1], eps)[:-1] + [k + i for i in _corners(p[k:], eps)]
+    return corners(p[:k + 1], eps)[:-1] + [k + i for i in corners(p[k:], eps)]
 
 
-def _line(q):
+def line(q):
     c = q.mean(0)
     return c, np.linalg.svd(q - c)[2][0]
 
 
-def _meet(l1, l2):
+def meet(l1, l2):
     (c1, d1), (c2, d2) = l1, l2
     a = np.array([d1, -d2]).T
     return 0.5 * (c1 + c2) if abs(np.linalg.det(a)) < 1e-6 else c1 + np.linalg.solve(a, c2 - c1)[0] * d1
@@ -67,21 +67,21 @@ def polygon(mask):
     turning as the traced outline turns."""
     lp = np.asarray(fr.trace_exact_crack_polygon(mask, rdp_eps=0.62), float)
     path = _left_half(lp)
-    idx = _corners(path, CORNER_PX)
+    idx = corners(path, CORNER_PX)
     short = lambda j: min(np.hypot(*(path[idx[j]] - path[idx[j - 1]])), np.hypot(*(path[idx[j + 1]] - path[idx[j]]))) < EDGE_PX
     while any(short(j) for j in range(1, len(idx) - 1)):
         idx.pop(next(j for j in range(1, len(idx) - 1) if short(j)))
     away = lambda a, b: [i for i in range(a, b + 1) if min(np.hypot(*(path[i] - path[a])), np.hypot(*(path[i] - path[b]))) >= ARC_PX]
-    lines = [_line(path[away(a, b) or [a, b]]) for a, b in zip(idx[:-1], idx[1:])]
+    lines = [line(path[away(a, b) or [a, b]]) for a, b in zip(idx[:-1], idx[1:])]
     half, k = [], 0
     for j in range(1, len(idx) - 1):
         d1, d2 = lines[j - 1][1], lines[j][1]
         if np.degrees(np.arccos(min(1.0, abs(float(d1 @ d2))))) >= SHARP_DEG:
             arc = [i for i in range(idx[j - 1], idx[j + 1] + 1) if np.hypot(*(path[i] - path[idx[j]])) < ARC_PX]
-            half += list(path[k:min(arc)]) + [_meet(lines[j - 1], lines[j])]
+            half += list(path[k:min(arc)]) + [meet(lines[j - 1], lines[j])]
             k = max(arc) + 1
     half = np.asarray(half + list(path[k:]))
-    half = half[_corners(half, 0.62)]
+    half = half[corners(half, 0.62)]
     out = np.vstack([half, [(2.0 * MID_PX - x, y) for x, y in half[-2:0:-1]]])
     area = lambda p: float(np.sum(p[:, 0] * np.roll(p[:, 1], -1) - np.roll(p[:, 0], -1) * p[:, 1]))
     return [(float(x), float(y)) for x, y in (out if area(out) * area(lp) > 0.0 else out[::-1])]

@@ -14,7 +14,7 @@ from coaxial import errors
 from coaxial.acquire.fanout import Fanout
 from coaxial.comm import ports, protocol
 from coaxial.comm.broker_client import (
-    CONNECT_S, HOST, PORT, BrokerTransport, _line,
+    CONNECT_S, HOST, PORT, BrokerTransport, line,
 )
 from coaxial.comm.transport import Transport, hand_to_binary
 from coaxial.errors import NoReplyError, RigError
@@ -69,7 +69,7 @@ class _Handler(socketserver.StreamRequestHandler):
                 answer = {'error': 'RigError', 'message': 'not a request'}
             else:
                 answer = self._answer(message)
-            self.wfile.write(_line(answer))
+            self.wfile.write(line(answer))
             self.wfile.flush()
 
     def _answer(self, message):
@@ -422,7 +422,7 @@ def _kind(port):
     return None
 
 
-def _detach_daemon(proc):
+def detach_daemon(proc):
     """Release `proc` handle without triggering `Popen.__del__` `ResourceWarning` on exit."""
     if sys.platform == 'win32':
         handle = getattr(proc, '_handle', None)
@@ -454,7 +454,7 @@ def spawn(port, baud=115200, wait=8.0):
                 probe = attach((said.get('host', HOST), said.get('tcp', PORT)), timeout=0.5)
                 if probe is not None:
                     probe.close()
-                    _detach_daemon(proc)
+                    detach_daemon(proc)
                     return True
             if proc.poll() is not None:
                 proc.wait()

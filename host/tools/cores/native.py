@@ -99,9 +99,9 @@ AFE_KEYS = ('PhaseVoltsPerAmp', 'PhaseZeroVolts', 'PhaseGainSigma', 'PhaseZeroSi
 
 _BUILT = {}
 _COPIES = itertools.count()
-_LIMBS = {}
+LIMBS = {}
 _LOCK = threading.RLock()
-track_limbs(_LIMBS)
+track_limbs(LIMBS)
 
 
 def current():
@@ -117,10 +117,10 @@ def current():
 
 def ensure():
     """Ensure the native board and world shared libraries are built."""
-    return _libraries()
+    return libraries()
 
 
-def _libraries():
+def libraries():
     """(the board's library, the world's), built at the first call for these sources."""
     with _LOCK:
         if not _BUILT:
@@ -196,7 +196,7 @@ class Limb:
 
     def __init__(self, nodes, world=None):
         self.console = not nodes
-        board_path, world_path = _libraries()
+        board_path, world_path = libraries()
         self.world = None
         self.boards = []
         self._closed = False
@@ -487,23 +487,23 @@ def limb_for(url):
 
             kind = q['body'][0]
             key = 'native://?body=%s' % kind
-            if key not in _LIMBS:
-                _LIMBS[key] = make_limbs(BODIES[kind].items(),
+            if key not in LIMBS:
+                LIMBS[key] = make_limbs(BODIES[kind].items(),
                                          lambda n, w: Limb(len(bus_nodes(n)), w))
-            limbs = _LIMBS[key]
+            limbs = LIMBS[key]
             return limbs[q.get('bus', [sorted(limbs)[0]])[0]]
-        if url not in _LIMBS:
+        if url not in LIMBS:
             nodes = int(q.get('nodes', ['0'])[0])
             world = q.get('world', [None if nodes else 'bench'])[0]
-            _LIMBS[url] = Limb(nodes, None if world == 'none' else world)
-        return _LIMBS[url]
+            LIMBS[url] = Limb(nodes, None if world == 'none' else world)
+        return LIMBS[url]
 
 
 def opened(url):
     """Whether this process has laid the limb `url` names (`limb_for`), asked without waiting on one being laid -
     its libraries building held the terminal's way out 33 s on a board nothing had opened."""
     q = urllib.parse.parse_qs(urllib.parse.urlsplit(url).query)
-    return ('native://?body=%s' % q['body'][0] if 'body' in q else url) in _LIMBS
+    return ('native://?body=%s' % q['body'][0] if 'body' in q else url) in LIMBS
 
 
 if 'tools.cores' not in serial.protocol_handler_packages:

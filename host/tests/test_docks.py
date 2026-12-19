@@ -369,9 +369,9 @@ def test_clothoid_slicing_cascade_and_gaze_choreography(report, _c=None):
     g['_errand'] = {'phase': 'walk', 'slot': 99}
     g['things'] = [('table', (0.45, 0.55, 1.1), (0.3, 0.35, 0.3), ident, 7, 1.0, 0.0)]
     gaze.fix(g, (0.0, 0.5, 3.0))
-    gl_mid = gaze._cruise_glance(g, gaze._laid(g))
+    gl_mid = gaze.cruise_glance(g, gaze.laid(g))
     gaze.fix(g, (0.0, 0.5, 1.0))
-    gl_near = gaze._cruise_glance(g, gaze._laid(g))
+    gl_near = gaze.cruise_glance(g, gaze.laid(g))
     g['_errand'] = None
     report.check('capture-point tau landing settles centered stride early and errand walk gaze glances then locks on dock',
                  ok_tau and not no_tau and gl_mid == (0.45, 0.9, 1.1) and gl_near is None,

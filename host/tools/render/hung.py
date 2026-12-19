@@ -5,7 +5,7 @@
     least = hung.least(span)           # m: the least radius it bends at through its joint's travel
 
 A sketch's span (`knee_hose.span`, `elbow_mount.span`): 'from' a fitting on the still side, 'to' one on the side turned
-`flex` deg about x (`knee_mount._rx`) - each (side, its mouth, the way the hose leaves it) -, 'solids' cylinders on
+`flex` deg about x (`knee_mount.rx`) - each (side, its mouth, the way the hose leaves it) -, 'solids' cylinders on
 either and 'travel' (from, to) deg, each side's frame the joint's with it straight. The fittings are laid facing each
 other across the joint's axis near the middle of its travel: there the hose is straight and as long as it ever needs to
 be, either way from there it bows - a slack between fittings that face buckles it, so it is cut no longer than `long`.
@@ -22,7 +22,7 @@ import math
 STEP_DEG, MOVED_S, LINKS, SPARE_M = 15.0, 0.1, 3, 0.002
 
 
-def _radius(points):
+def radius(points):
     """The least radius a chain of links through `points` (k, 3) bends at, m: a link's length over its turn."""
     import numpy as np
     seg = np.diff(np.asarray(points, float), axis=0)
@@ -47,7 +47,7 @@ class _Swept:
     def _turned(self, flex):
         import numpy as np
         from tools.render import knee_mount as km
-        self.world.follow({'still': self.rest, 'turning': (km._rx(flex), np.zeros(3))}, MOVED_S)
+        self.world.follow({'still': self.rest, 'turning': (km.rx(flex), np.zeros(3))}, MOVED_S)
         self.world.settle()
 
     def lie(self, flex):
@@ -96,7 +96,7 @@ def reach(span):
     from tools.render import knee_mount as km
     lo, hi = (float(q) for q in span['travel'])
     a, b = np.asarray(span['from'][1], float), np.asarray(span['to'][1], float)
-    return max(float(np.linalg.norm(b @ km._rx(f).T - a)) for f in np.r_[np.arange(lo, hi, 1.0), hi])
+    return max(float(np.linalg.norm(b @ km.rx(f).T - a)) for f in np.r_[np.arange(lo, hi, 1.0), hi])
 
 
 def long(span):
@@ -107,7 +107,7 @@ def long(span):
 def least(span):
     """The least radius the span's hose bends at through its joint's travel (`turns`), m."""
     swept = _swept(_key(span), long(span))
-    return min(_radius(swept.lie(flex)) for flex in turns(span))
+    return min(radius(swept.lie(flex)) for flex in turns(span))
 
 
 def path(span, flex):

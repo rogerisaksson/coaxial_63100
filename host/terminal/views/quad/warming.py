@@ -4,7 +4,7 @@ from machine.aircraft import aerobatics, aerokin, pull, weather
 from terminal.views.quad import flight as qflight
 
 
-def _warm_tracks(flown, flight=None):
+def warm_tracks(flown, flight=None):
     """Pre-build cached `sweep`, `course`/`airfield` splines, and speed profiles during boot."""
     from machine.aircraft import course, sweep
     card = getattr(flown, 'CARD', ())
@@ -36,14 +36,14 @@ def _wait_kept(*objs):
                 continue
             kept.warm(part)
             key = kept._key(part)
-            with kept._HELD_LOCK:
-                entries = list(kept._HELD.get(key, ()))
+            with kept.HELD_LOCK:
+                entries = list(kept.HELD.get(key, ()))
             for entry in entries:
                 if len(entry) == 4 and not entry[3]['done'].is_set():
                     entry[3]['done'].wait()
 
 
-def _warm_core(core, sky, law, flight, rotors=()):
+def warm_core(core, sky, law, flight, rotors=()):
     """Bind compiled `bodied`/`aero`/`stand` C libraries, `pull.links` tables, and cooling imports at boot."""
     from coaxial.model import thermal_app
     from machine.body import heat as mheat

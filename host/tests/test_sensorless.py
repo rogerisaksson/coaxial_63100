@@ -7,7 +7,7 @@ import sys
 
 from tools.dev.focus import chosen
 
-from coaxial.control.commission import _fit_deadtime, _harmonics
+from coaxial.control.commission import fit_deadtime, harmonics
 from coaxial.devices.drive import from_wire, to_wire
 from coaxial.model import sensorless
 from sensorless_commission_kit import (
@@ -227,13 +227,13 @@ def test_fits(r):
     f = lambda i: 0.5 * math.tanh(i / 0.3)
     points = [(i, 0.05 * i + (2.0 / 3.0) * (f(i) + f(i / 2.0)))
               for i in (0.25, 0.5, 1.0, 1.5, 2.0, 3.0, 4.0)]
-    rr, v_dt, i_knee, residual = _fit_deadtime(points)
+    rr, v_dt, i_knee, residual = fit_deadtime(points)
     r.check('the dead-time fit recovers R, V_dt and the knee',
             abs(rr - 0.05) < 0.003 and abs(v_dt - 0.5) < 0.02
             and abs(i_knee - 0.3) < 0.05, (rr, v_dt, i_knee))
     r.check('with a small residual', residual < 0.01, residual)
     angles = [math.pi * k / 8 for k in range(8)]
-    h = _harmonics([25e-6 - 5e-6 * math.cos(2 * a) + 1e-6 * math.cos(4 * a)
+    h = harmonics([25e-6 - 5e-6 * math.cos(2 * a) + 1e-6 * math.cos(4 * a)
                     for a in angles], angles)
     r.check('harmonics: the mean, the second and the fourth',
             abs(h['mean'] - 25e-6) < 1e-12 and abs(h['h2'] - 5e-6) < 1e-12

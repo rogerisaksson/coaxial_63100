@@ -29,14 +29,14 @@ def pair(ref_file, rgb):
     return out
 
 
-def _sockets(parts):
+def sockets(parts):
     from tools.render import face_honeycomb as fh
     return np.array([t for ts in parts.values() for t, c in ts if tuple(c) == tuple(fh.BOLT_SOCK)], float).mean(1)
 
 
-def _screws(parts, labels):
+def screws(parts, labels):
     """The head's screws (their socket triangles' centres, clustered as `labels` groups them)."""
-    s = _sockets(parts)
+    s = sockets(parts)
     return np.array([s[labels == k].mean(0) for k in np.unique(labels)])
 
 
@@ -61,9 +61,9 @@ def shoot(ref_dir, out):
     out.mkdir(parents=True, exist_ok=True)
     written, lr, rest = [], gpu.LitRaster(), head_parts()
     try:
-        lit, ids, ht = fb.lit_mesh(rest), fd._build_id_tris_stl(), fl.anchors()[2]
+        lit, ids, ht = fb.lit_mesh(rest), fd.build_id_tris_stl(), fl.anchors()[2]
         for name, preset, fn in views():
-            rgb, _m, _pi, id_vis = fd._raster_canonical(lit, ids[0], ids[1], preset, ht, lr)
+            rgb, _m, _pi, id_vis = fd.raster_canonical(lit, ids[0], ids[1], preset, ht, lr)
             pair(ref_dir / fn, rgb).save(out / f'ref_ours_{name}.png')
             Image.fromarray(np.asarray(id_vis, np.uint8)).save(out / f'ids_{name}.png')
             written += [f'ref_ours_{name}.png', f'ids_{name}.png']

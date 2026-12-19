@@ -113,7 +113,7 @@ def _scale_ansi(line, gain):
     return _RGB_ESC.sub(repl, line)
 
 
-def _on_frame(shell, lines):
+def on_frame(shell, lines):
     """The tube warming over `shell` into `lines`: a dot, a line drawn out, the picture unfolding
     with a brief phosphor intensity glow-up and gentle warm overshoot before settling."""
     def frame(u, width, height):
@@ -155,7 +155,7 @@ def _line_glow(under, s, width, height, core, halo):
     return rows
 
 
-def _off_frame(lines):
+def off_frame(lines):
     """The tube going dark from `lines`: bright vertical collapse into a hot scanline, drawn inward
     to an incandescent phosphor dot that cools through profile-tinted afterglow into black."""
     glow = _afterglow_rgb()
@@ -199,17 +199,17 @@ def on():
 
 
 def opening(lines):
-    """The tube switched on over the shell into `lines` (`stage._Tube`'s first frame)."""
+    """The tube switched on over the shell into `lines` (`stage.Tube`'s first frame)."""
     shell, OPENING[0] = OPENING[0], None
     if shell is not None:
-        _played(_on_frame(shell, lines), ON_S)
+        _played(on_frame(shell, lines), ON_S)
 
 
 def off(lines):
     """The tube switched off from `lines`, the last frame's ANSI rows; the shell back."""
     sys.stdout.write(ALT + HIDE)
     try:
-        _played(_off_frame(lines), OFF_S)
+        _played(off_frame(lines), OFF_S)
     finally:
         sys.stdout.write(MAIN + SHOW)
         sys.stdout.flush()

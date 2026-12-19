@@ -52,7 +52,7 @@ FREED = CASCADE['kinematic-release-fz-floor']
 #: A leg moves once shed, from the shed window's end.
 FREE = (SHED[1], 1.0)
 #: The robot's leg, m: what its Froude number is over.
-LEG_M = maneuver._manifest()[1]['leg']
+LEG_M = maneuver.manifest()[1]['leg']
 #: The robot's comparator's release share (`observer.RELEASE`): soles told less of what is told are told
 #: nothing.
 TOLD_NOTHING = observer.RELEASE
@@ -68,7 +68,7 @@ LEG_JOINTS = np.array(rounds.LEGS)
 #: mm over the robot's 0.5 m reach.
 DIRECTIONS = 64
 
-_U = np.stack([libm.cos(np.arange(DIRECTIONS) * 2.0 * np.pi / DIRECTIONS),
+U = np.stack([libm.cos(np.arange(DIRECTIONS) * 2.0 * np.pi / DIRECTIONS),
                libm.sin(np.arange(DIRECTIONS) * 2.0 * np.pi / DIRECTIONS)], axis=1)
 #: Supine/aloft leg release retention, vertical drop, pitch rate, and hip-height slew bounds.
 HELD_KEEP, ALOFT_DROP_M, RISE_PITCH_RATE = 0.85, 0.38, 0.05
@@ -88,8 +88,8 @@ def window(gamma, span):
 
 
 def reached(point, pts, room, mask):
-    """(k, DIRECTIONS) each lane's support's reach past `point` along each of `_U`: `margin`'s, of arrays alone."""
-    return np.where(mask[:, None, :] > 0.0, (_U @ pts.T + room)[None], -np.inf).max(axis=2) - (_U @ point)[None]
+    """(k, DIRECTIONS) each lane's support's reach past `point` along each of `U`: `margin`'s, of arrays alone."""
+    return np.where(mask[:, None, :] > 0.0, (U @ pts.T + room)[None], -np.inf).max(axis=2) - (U @ point)[None]
 
 
 def nothing(told):

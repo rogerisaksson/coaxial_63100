@@ -71,7 +71,7 @@ def test_the_band_lights_the_tier(report):
     import types
     from coaxial.comm.session import Origin
     from terminal.ui import stage
-    live = stage._Tube(types.SimpleNamespace(console='the console'))
+    live = stage.Tube(types.SimpleNamespace(console='the console'))
     real_clients = stage.broker.clients
     stage.broker.clients = lambda: 2
     try:
@@ -165,7 +165,7 @@ def test_the_front_page_node_plan_and_graphics(report):
                  and len(b6.plain) <= 14 and len(b30.plain) <= 14
                  and len(lines_narrow) == 3 and len(lines_wide) == 3
                  and 'RENODE + SIM' in lines_wide[2].plain
-                 and isinstance(renodes._walk_renodes(os.getpid()), int),
+                 and isinstance(renodes.walk_renodes(os.getpid()), int),
                  (r1.plain, r2.plain, r4.plain, styles6, styles30, b6.plain, b30.plain))
 
     # HoverWarmer starts no Renode on EMU hover; non-world rows release kept worlds.
@@ -230,7 +230,7 @@ def test_the_signal_path_diagram_and_threadripper_full_emu(report):
         thumbs_ok = thumbs_ok and (len(frame) == 16 and all(len(r.plain) == 34 for r in frame)
                                    and all(HAS_WIDE(r.plain) is None for r in frame) and dots >= 12 and not clipped)
     menu_thumbs.warm_sync('atlas', 34, 16, steps=menu_thumbs.N_FRAMES)
-    smooth_ok = len(menu_thumbs._CACHE[('atlas', 34, 16)]) == menu_thumbs.N_FRAMES
+    smooth_ok = len(menu_thumbs.CACHE[('atlas', 34, 16)]) == menu_thumbs.N_FRAMES
     spin_ok = 'LOADING 3D' in '\n'.join(r.plain for r in menu_diagram.diagram_lines(
         menu_nodes.plan_of('quad', 'emulator://', free=5, has_renode=True), 108, now=0.5, art_h=17, allow_3d=False))
 
@@ -265,7 +265,7 @@ def test_the_signal_path_diagram_and_threadripper_full_emu(report):
                  and ' NAT ' in txt and 'HW' in txt and txt.count('>\u2502') == want_a
                  and any(s.style == 'node.nat' for r in rows for s in r.spans))
                 for txt, rows, want_a in ((hw_s_txt, hw_stack, 2), (hw_w_txt, hw_wide, 4)))
-    panel = menu._topology_panel(hum_tr, 'HUMANOID', 108, 25, 0.0)
+    panel = menu.topology_panel(hum_tr, 'HUMANOID', 108, 25, 0.0)
     panel_ok = (panel.box is menu.box.HEAVY and panel.title is not None and 'NODE TOPOLOGY' in str(panel.title)
                 and panel.subtitle is not None and 'Terminal' in str(panel.subtitle))
     bz_hyb = menu_nodes.bezel_title(hum_desk, 108, 'HUMANOID')
@@ -309,7 +309,7 @@ def test_the_signal_path_diagram_and_threadripper_full_emu(report):
     import sys as _sys
     from machine.process import aside
     s_a, s_b = object(), object()
-    env_a, env_b = aside._shared_env(s_a), aside._shared_env(s_b)
+    env_a, env_b = aside.shared_env(s_a), aside.shared_env(s_b)
     shared = int((env_a or {}).get(placed.ASIDE, '0'), 16)
     try:
         cmd = 'import sys; from machine.process import aside, placed; o, a = aside._place_aside(); print(int(o), int(a), f"{placed.now():x}", flush=True); sys.stdin.read()'
@@ -320,11 +320,11 @@ def test_the_signal_path_diagram_and_threadripper_full_emu(report):
             said_s = ch.stdout.readline() if ch.stdout is not None else ''
             ch.communicate('')
     finally:
-        aside._release_shared(s_a)
-        aside._release_shared(s_b)
+        aside.release_shared(s_a)
+        aside.release_shared(s_b)
     ok_s, alone_s, now_s = ([int(x, 16 if i == 2 else 10) for i, x in enumerate(said_s.split())] + [0, 0, 0])[:3]
     report.check('sibling Aside helpers share one helper core and release cleanly',
-                 not shared or (env_a == env_b and aside._CLAIMED[1] is None and not placed._taken(shared, 'core')
+                 not shared or (env_a == env_b and aside.CLAIMED[1] is None and not placed._taken(shared, 'core')
                                 and ok_s and not alone_s and (now_s & shared == now_s) and now_s != 0),
                  '%x (%s %s %x)' % (shared, ok_s, alone_s, now_s))
 
@@ -375,7 +375,7 @@ def test_l_tier_parity_across_nat_sim_and_standin(report):
     from terminal import compiling, menu
     compiling.note('board', 'X')
     try:
-        comp_rows, _cp, _cn = menu._roster_rows(0, 'emulator://', now=0.0)
+        comp_rows, _cp, _cn = menu.roster_rows(0, 'emulator://', now=0.0)
     finally:
         compiling.done('board')
     comp_ok = menu_nodes.METER_ONE in comp_rows[1].plain.split('COMPILING')[0]

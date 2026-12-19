@@ -71,7 +71,7 @@ def test_screen_language(report):
 
     # Every locale this module can name must have a greeting, or a host set
     # to it opens in English for no reason anyone can see.
-    missing = [name for name in set(language._LOCALE_CODES.values())
+    missing = [name for name in set(language.LOCALE_CODES.values())
                if name not in language.GREETINGS]
     report.check('every locale it recognises has a greeting',
                  not missing, ', '.join(sorted(missing)) or 'all present')

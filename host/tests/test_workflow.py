@@ -267,7 +267,7 @@ def test_the_last_green_commit_is_the_reference(report):
 
 
 def test_c_builds_bound_their_workers_and_claim_one_builder(report):
-    """`build._compile_workers` honours OS CPU affinity on Windows and Linux so pinned relay batons spawn only their
+    """`build.compile_workers` honours OS CPU affinity on Windows and Linux so pinned relay batons spawn only their
     core's C compilers; `build._claimed` publishes its `pid@node` marker atomically so concurrent waiters elect one
     builder without unlinking a live 0-byte marker."""
     import subprocess
@@ -281,7 +281,7 @@ def test_c_builds_bound_their_workers_and_claim_one_builder(report):
             with subprocess.Popen(
                     [sys.executable, '-X', 'utf8', '-c',
                      'import sys; from tools.cores import build; sys.stdin.readline(); '
-                     'print(build._compile_workers(64), flush=True)'],
+                     'print(build.compile_workers(64), flush=True)'],
                     stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True, env=env) as child:
                 bound = placed.bind(child.pid, mask)
                 workers = int(child.communicate('\n')[0].strip() or '0')
@@ -291,7 +291,7 @@ def test_c_builds_bound_their_workers_and_claim_one_builder(report):
         else:
             from tools.cores import build
             report.check('_compile_workers stays positive when no core is free to bind',
-                         1 <= build._compile_workers(64) <= 64)
+                         1 <= build.compile_workers(64) <= 64)
     finally:
         placed.free(held)
     claim_script = (
@@ -302,7 +302,7 @@ def test_c_builds_bound_their_workers_and_claim_one_builder(report):
         '    time.sleep(0.35)\n'
         '    with open(lib, "wb") as f:\n'
         '        f.write(b"ok")\n'
-        '    build._unmarked(lib + ".building")\n'
+        '    build.unmarked(lib + ".building")\n'
         'print("1" if got else "0", flush=True)\n'
     )
     with tempfile.TemporaryDirectory() as tmp:

@@ -312,7 +312,7 @@ def test_the_pages_held_space_lands_the_robot(report):
         if t - frame >= FRAME_S:
             frame = t
             st['now'] = worker.told(s)
-            humanoid_keys._hop_held(st, t, (' ',) if held else ())
+            humanoid_keys.hop_held(st, t, (' ',) if held else ())
         up = max(s['g']['loads']) < 5.0
         airs, air = airs + int(up and not air), up
     report.check('Space held %.1f s on the page: said %s, flew %d times, stood %s' % (HELD_S, said, airs, s['fallen_at'] is None),

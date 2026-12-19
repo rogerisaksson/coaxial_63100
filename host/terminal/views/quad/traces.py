@@ -33,7 +33,7 @@ GRATICULE_STEP, PEAK_TAIL_COLS = 5, 4
 GRATICULE_DOT, PEAK_BAR = 0x02, 0x09
 _LOG_SPAN = math.log10(TOP_M / LINEAR_M)
 _ARR_TAG = object()
-_VEC_MIN = 64
+VEC_MIN = 64
 
 
 def height_y(h):
@@ -202,7 +202,7 @@ def heights(trace, now, width):
     marks = {HEIGHT_ROWS - 1 - min(HEIGHT_ROWS - 1, int(height_y(m) * (HEIGHT_ROWS - 1) + 0.5)):
              '%g' % m for m in MARKS}
     n = len(trace)
-    if n >= _VEC_MIN:
+    if n >= VEC_MIN:
         import numpy as np
         ts = np.fromiter((r[0] for r in trace), np.float64, count=n)
         hs = np.fromiter((r[1] for r in trace), np.float64, count=n)
@@ -231,7 +231,7 @@ def buses(trace, now, width):
     """The bus, V up its left - a mark a row - and the boards' hottest node, C down its
     right, each on the range it had; inked and marked as the height and the power are."""
     n = len(trace)
-    if n >= _VEC_MIN:
+    if n >= VEC_MIN:
         import numpy as np
         ts = np.fromiter((r[0] for r in trace), np.float64, count=n)
         vs = np.fromiter((r[2] for r in trace), np.float64, count=n)

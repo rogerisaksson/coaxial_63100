@@ -41,7 +41,7 @@ def _frame(q):
                         [2.0 * (x * z - w * y), 2.0 * (y * z + w * x), 1.0 - 2.0 * (x * x + y * y)]])
 
 
-def _quat(R):
+def quat(R):
     """The quaternion (w, x, y, z) of rotation `R`, its w not negative."""
     np = _np()
     r00, r01, r02 = float(R[0, 0]), float(R[0, 1]), float(R[0, 2])
@@ -95,7 +95,7 @@ def toward(head, point, told=None):
     return max(-YAW, min(YAW, a)), max(PITCH[0], min(PITCH[1], d)), max(0.0, min(VERGE, v))
 
 
-def _reached(head, point, told=None):
+def reached(head, point, told=None):
     """Whether the robot's eyes reach world `point` from its `head` (`_bearings`, or `told`, in YAW and PITCH)."""
     a, d, _v = told or _bearings(head, point)
     return abs(a) <= YAW and PITCH[0] <= d <= PITCH[1]
@@ -107,7 +107,7 @@ def _heading(head):
     return libm.arctan2(2.0 * (x * z + w * y), 1.0 - 2.0 * (x * x + y * y))
 
 
-def _shown(head, sector):
+def shown(head, sector):
     """(3,) a sector's (`SECTORS`) fixation: FAR_M from the robot's eye along its bearing, its row down past
     its eyes' rest."""
     np = _np()
@@ -128,7 +128,7 @@ def _floor(g):
     return min(float(f['sole'][1]) for f in g['s']['feet']) + off
 
 
-def _laid(g):
+def laid(g):
     """The robot's gaze memory, laid once on first read (avoids per-pass `setdefault` allocation)."""
     st = g.get('_gaze')
     if st is None:
@@ -153,11 +153,11 @@ def _next(g, st):
     """Next reachable unseen sector or unvisited glimpse maximizing information rate, or None."""
     from machine.eyes.sight import LOOK_S
     head, at = _head(g), st['at']
-    open_ = [(_shown(head, s), 1, ('sector', s)) for s in SECTORS if s not in st['seen']]
+    open_ = [(shown(head, s), 1, ('sector', s)) for s in SECTORS if s not in st['seen']]
     open_ += [(c, HELD, ('slot', k)) for k, c in _glimpses(g) if k not in st['visited']]
     best, rate = None, 0.0
     for point, need, key in open_:
-        if not _reached(head, point):
+        if not reached(head, point):
             continue
         aim = toward(head, point)
         r = 1.0 / (saccade(math.hypot(aim[0] - at[0], aim[1] - at[1])) + need * LOOK_S)
@@ -182,7 +182,7 @@ def _aim(g, st, told=(None, None), head=None):
     return REST if point is None else toward(_head(g) if head is None else head, point, told[1] if point is told[0] else None)
 
 
-def _anchored(g):
+def anchored(g):
     """(x, y, z) floor anchor `HELD * LOOK_S` ahead along the robot's twist, clamped to reachable near floor."""
     from machine.eyes.sight import LOOK_S
     head, T = _head(g), HELD * LOOK_S
@@ -194,7 +194,7 @@ def _anchored(g):
     sn, cs = ((libm.cos(a) - libm.cos(b)) / wz, (libm.sin(b) - libm.sin(a)) / wz) if abs(wz) * T > 1e-9 else (libm.sin(a) * T, libm.cos(a) * T)
     p = (float(head['pos'][0]) + vx * sn + vy * cs, _floor(g),
          float(head['pos'][2]) + vx * cs - vy * sn)
-    if _reached(head, p):
+    if reached(head, p):
         return p
     if math.hypot(vx, vy) <= 1e-6:
         return None
@@ -206,7 +206,7 @@ def _anchored(g):
     ray = R @ np.array([libm.sin(a_c) * libm.cos(down), -libm.sin(down), libm.cos(a_c) * libm.cos(down)])
     dist = (float(mid[1]) - _floor(g)) / max(-float(ray[1]), 0.25)
     q = tuple(map(float, mid + min(FAR_M, max(NEAR_M + ANCHOR_NEAR_PAD_M, dist)) * ray))
-    return q if _reached(head, q) else None
+    return q if reached(head, q) else None
 
 
 def _shows(head, gz, point):
@@ -230,7 +230,7 @@ def _ahead(g, st):
     t = np.r_[0.0, np.cumsum(np.diff(s) / np.maximum(0.5 * (v[:-1] + v[1:]), 1e-300))]
     to = float(np.interp(float(np.interp(s[k] + u[k] * (s[k + 1] - s[k]), s, t)) + st['lead'], t, s))
     p = (float(np.interp(to, s, way[:, 0])), _floor(g), float(np.interp(to, s, way[:, 1])))
-    return None if not _reached(head, p) or _shows(head, toward(head, st['fix']), p) else p
+    return None if not reached(head, p) or _shows(head, toward(head, st['fix']), p) else p
 
 
 def _arrived(g, st):
@@ -242,7 +242,7 @@ def _arrived(g, st):
     if walking != st['walking']:
         st.update(walking=walking, anchor=None, jump=True, **({'exploring': False, 'explore': None} if walking else {}))
     if walking and st['anchor'] is None:
-        st['anchor'] = _anchored(g)
+        st['anchor'] = anchored(g)
         st['jump'] = st['jump'] or st['anchor'] is not None
     # exploring or walking neither row below reads the robot's head: its heading told each law pass was 20 us
     # of it
@@ -271,11 +271,11 @@ def saccade(a):
 def moved(g):
     """Return current gaze `(across, down, vergence)` rad: launch or step minimum-jerk saccades (`jump`),
     slew held fixations at `RATE` with `TAU` vergence lag, and mark `on` when settled."""
-    st = _laid(g)
+    st = laid(g)
     _arrived(g, st)
     point, head = (None if st['explore'] is None else st['explore']['point']), _head(g)
     told = (point, None if point is None else _bearings(head, point))
-    if st['explore'] is not None and not _reached(head, point, told[1]):
+    if st['explore'] is not None and not reached(head, point, told[1]):
         st['explore'] = None
     if st['exploring'] and st['explore'] is None and not st['points'] and st['fix'] is None:
         st['explore'] = _next(g, st)
@@ -303,7 +303,7 @@ def settled(g):
     return bool((g.get('_gaze') or {}).get('on', False))
 
 
-def _cruise_glance(g, st):
+def cruise_glance(g, st):
     """Mid-route spatial glance `(x, y, z)` for an active walking errand: route glimpses, swell-weighted
     passing obstacles, unseen corner floor pockets, else travel horizon; `None` within `_FINAL_FIX_M`."""
     er = g.get('_errand')
@@ -326,7 +326,7 @@ def _cruise_glance(g, st):
         if slot not in glanced:
             dx, dz = pt[0] - hx, pt[2] - hz
             along_d, aside_d = dx * sh + dz * ch, abs(dx * ch - dz * sh)
-            if NEAR_M <= along_d < best_d and aside_d <= _PASS_ASIDE_M and _reached(head, pt):
+            if NEAR_M <= along_d < best_d and aside_d <= _PASS_ASIDE_M and reached(head, pt):
                 best, best_d = (slot, pt), along_d
     if best is None:
         for k, t in enumerate(g.get('things') or ()):
@@ -341,7 +341,7 @@ def _cruise_glance(g, st):
             score = along_d - _SWELL_PRIO_GAIN * swell
             if NEAR_M <= along_d < _PASS_GLANCE_M and score < best_d and aside_d <= _PASS_ASIDE_M:
                 pt = (float(t[1][0]), float(t[1][1]) + float(t[2][1]), float(t[1][2]))
-                if _reached(head, pt):
+                if reached(head, pt):
                     best, best_d = (slot, pt), score
     if best is not None:
         glanced.add(best[0])
@@ -360,16 +360,16 @@ def _cruise_glance(g, st):
                 if (0 <= ci < vm.nx and 0 <= cj < vm.nz
                         and not bool((vm.hits[ci, :, cj] > 0).any()) and not bool((vm.free[ci, :, cj] > 0).any())):
                     up = (float(wx), fy, float(wz))
-                    if _reached(head, up) and not _shows(head, fix_gz, up):
+                    if reached(head, up) and not _shows(head, fix_gz, up):
                         return up
     hor = (hx + _HORIZON_M * sh, hy - _HORIZON_DROP_M, hz + _HORIZON_M * ch)
-    return hor if (_reached(head, hor) and not _shows(head, toward(head, st['fix']), hor)) else None
+    return hor if (reached(head, hor) and not _shows(head, toward(head, st['fix']), hor)) else None
 
 
 def asked(g, gz):
     """A look taken at gaze `gz` (`settled`): advance waypoint scans, alternate errand target fixation with
     way-lead or mid-cruise spatial glances, refresh free-walk floor anchors, or step unseen sector exploration."""
-    st = _laid(g)
+    st = laid(g)
     if st['points']:
         st['held'] += 1
         if st['held'] >= HELD:
@@ -381,13 +381,13 @@ def asked(g, gz):
         st['held'] += 1
         if st['held'] >= HELD:
             was, st['held'] = st['ground'], 0
-            st['ground'] = None if was is not None else _cruise_glance(g, st)
+            st['ground'] = None if was is not None else cruise_glance(g, st)
             st['jump'] = was is not None or st['ground'] is not None
     elif st['walking']:
         # the robot's anchor held while a look at it shows the ground it walks onto, else a saccade on to it:
         # a sawtooth
-        head, a, ahead = _head(g), st['anchor'], _anchored(g)
-        if (a is None or ahead is None or not _reached(head, a) or not _shows(head, toward(head, a), ahead)
+        head, a, ahead = _head(g), st['anchor'], anchored(g)
+        if (a is None or ahead is None or not reached(head, a) or not _shows(head, toward(head, a), ahead)
                 or math.dist(a, ahead) > ANCHOR_NEAR_PAD_M and abs(_bearings(head, ahead)[0]) >= ANCHOR_YAW_SHARE * YAW):
             st['anchor'], st['jump'] = ahead, True
     elif st['fix'] is None and st['exploring']:
@@ -402,9 +402,9 @@ def asked(g, gz):
 
 
 def _over(g, **told):
-    """Reset exploration and floor anchor in `_laid(g)` and apply errand gaze fields `told`."""
+    """Reset exploration and floor anchor in `laid(g)` and apply errand gaze fields `told`."""
     head = _head(g)
-    _laid(g).update(dict(held=0, after=None, exploring=False, explore=None, jump=True, way=None, lead=0.0, ground=None,
+    laid(g).update(dict(held=0, after=None, exploring=False, explore=None, jump=True, way=None, lead=0.0, ground=None,
                          walking=False, anchor=None, heading=_heading(head)), **told)
 
 
@@ -450,13 +450,13 @@ def placed(world):
     """Place the robot's eye cameras on `world.gimbals` and refresh `mj_camlight` when a look is due."""
     for side, a in world.gimbals.items():
         i, R = world.model.camera('eye_' + side).id, gimbal.eye(side, a)
-        world.model.cam_quat[i], world.model.cam_pos[i] = _quat(R), gimbal.place(side, a, R=R)
+        world.model.cam_quat[i], world.model.cam_pos[i] = quat(R), gimbal.place(side, a, R=R)
     world._mj.mj_camlight(world.model, world.data)
 
 
 def held(g, gz):
     """{side: (across, down) rad} calibrated gimbal angles after play for gaze `gz` (`sight.Eyes.stereo`)."""
-    st = _laid(g)
+    st = laid(g)
     was = st.get('gimbals') or {s: (0.0, 0.0) for s in ('left', 'right')}
     st['gimbals'] = {s: gimbal.played(was[s], gimbal.angles(s, gz, True), s, True) for s in ('left', 'right')}
     return st['gimbals']
@@ -468,4 +468,4 @@ def gazed(head, gz):
     R = _frame(head['quat'])
     turn = R @ turned(gz[:2])
     eye = np.asarray(head['pos'], float) + R @ np.asarray(EYES, float)
-    return {'pos': eye - turn @ np.asarray(EYES, float), 'quat': _quat(turn)}
+    return {'pos': eye - turn @ np.asarray(EYES, float), 'quat': quat(turn)}

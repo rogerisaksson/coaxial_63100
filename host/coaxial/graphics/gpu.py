@@ -13,7 +13,7 @@ from coaxial.errors import RigError
 from coaxial.graphics.card import adapter, device_of
 from coaxial.graphics import crew as crewmod
 from coaxial.graphics import engine
-from coaxial.graphics.gpu_lit import LIT_WGSL as LIT_WGSL, LitRaster as LitRaster, _destroy, _read
+from coaxial.graphics.gpu_lit import LIT_WGSL as LIT_WGSL, LitRaster as LitRaster, destroy, read
 
 _reexported = (LIT_WGSL, LitRaster)
 
@@ -106,11 +106,11 @@ def _release_gpu_raster(state):
     """Destroy a `GpuRaster`'s textures and buffers once, at close() or GC."""
     with state[0]:
         for old in state[2].values():
-            _destroy(*old)
+            destroy(*old)
         state[2].clear()
         if not state[1]:
             state[1] = True
-            _destroy(*state[3])
+            destroy(*state[3])
             state[3] = ()
 
 
@@ -169,7 +169,7 @@ class GpuRaster:
                                      (wgpu.TextureFormat.depth32float,
                                       wgpu.TextureUsage.RENDER_ATTACHMENT))]
             for old in self._targets.values():
-                _destroy(*old)
+                destroy(*old)
             self._targets.clear()                  # one size at a time: the window's
             got = self._targets[(width, height)] = (
                 made[0], made[1], made[2],
@@ -236,8 +236,8 @@ class GpuRaster:
             rp.draw(self.count)
             rp.end()
             queue.submit([encoder.finish()])
-            depth = _read(queue, depth_t, width, height, np.float32)
-            flags = _read(queue, flag_t, width, height, np.uint32)
+            depth = read(queue, depth_t, width, height, np.float32)
+            flags = read(queue, flag_t, width, height, np.uint32)
         return depth, (flags & 1).astype(np.uint8), ((flags >> 1) & 1).astype(np.uint8)
 
 

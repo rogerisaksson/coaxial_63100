@@ -21,13 +21,13 @@ def test_afe_trace(report):
             ('read', 'on=1 pe15=0', False, 'the state is the answer'),
             ('on', 'ERR ConnectError: cable pulled', False, 'an error'),
             ('on', 'ERR not asked for', True, 'a refusal it recovers from')):
-        got = turn._afe_noise('afe_power', {'action': action}, raw)
+        got = turn.afe_noise('afe_power', {'action': action}, raw)
         report.check('afe_power %s -> %s (%s)'
                      % (action, 'silent' if silent else 'traced', why),
                      got is silent, 'silent' if got else 'traced')
 
     report.check('and no other tool is quietened by this',
-                 not turn._afe_noise('analog_read', {}, 'on=1 pe15=0'))
+                 not turn.afe_noise('analog_read', {}, 'on=1 pe15=0'))
 
     # End to end: the turn shows the answer, and nothing above it.
     screen = io.StringIO()

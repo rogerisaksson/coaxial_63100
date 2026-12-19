@@ -93,9 +93,9 @@ def turned(pad):
 def _arc(inner, outer, x0, x1, at, toward, half, k=180):
     """A band round `at` (y, z) between radii from x0 to x1, open `half` rad either side of the bearing `toward`."""
     import numpy as np
-    turn = km._rx(math.degrees(toward) - 180.0)
+    turn = km.rx(math.degrees(toward) - 180.0)
     return [(tri @ turn.T + np.array([0.0, at[0], at[1]]), colour)
-            for tri, colour in m._band_x(inner, outer, x0, x1, BLACK, k=k, gap=(math.pi - half, math.pi + half))]
+            for tri, colour in m.band_x(inner, outer, x0, x1, BLACK, k=k, gap=(math.pi - half, math.pi + half))]
 
 
 def _face(x0, x1, within, pads, void=None, ink=BLACK):
@@ -129,15 +129,15 @@ def lid(face, board_r, band_r, chain=(), outlet=(0.0, 0.0), turn=None):
     marks = [(kind, np.array(share, float) * bore) for kind, share in chain]
     told = [(at, min(PAD_M, rim - float(np.hypot(*at)))) for _kind, at in marks]
     if outlet is None:
-        about = km._rx(math.degrees(turn or 0.0))[1:, 1:]
+        about = km.rx(math.degrees(turn or 0.0))[1:, 1:]
         pads = told + [
             (at, min(PAD_M, rim - float(np.hypot(*at)))) for at in (about @ np.array(q[:2]) for both in boards.screws()[:3]
                                                                     for q in both)]
-        tris = m._band_x(rim - EDGE_M, rim, x0, x1, BLACK, k=180) + _face(x0, x1, rim - 0.5 * cl.CELL_M / math.sqrt(3.0), pads)
+        tris = m.band_x(rim - EDGE_M, rim, x0, x1, BLACK, k=180) + _face(x0, x1, rim - 0.5 * cl.CELL_M / math.sqrt(3.0), pads)
         return tris + [t for kind, (y, z) in marks for t in ch.mark(kind, (x0, y, z), (-1.0, 0.0, 0.0))]
     toward, void = math.atan2(outlet[1], outlet[0]), PAD_M + GAP_M
     open_, own = _notch(rim - 0.5 * EDGE_M, outlet)
-    lain, hole = km._rx(math.degrees(turned(outlet)))[1:, 1:], np.array(outlet, float)
+    lain, hole = km.rx(math.degrees(turned(outlet)))[1:, 1:], np.array(outlet, float)
     shut = [lain @ np.array(q[:2]) for both in boards.screws()[:3] for q in both]
     pads = told + [
         (at, min(PAD_M, rim - float(np.hypot(*at)), float(np.hypot(*(at - hole))) - void)) for at in shut]
@@ -166,19 +166,19 @@ def cover(face, seat, board_r, band_r, outlet=None, window=None, lidded=False):
         wall = cl.honeycomb(bore, outside, face + WALL_M - 0.0015, seat, BLACK) + cl.turned(stations, None, BLACK)
     else:                                                # laid open about -y, then turned to where the leads are
         mid, half = window
-        turn = km._rx(math.degrees(mid) - 180.0)
+        turn = km.rx(math.degrees(mid) - 180.0)
         wall = [(tri @ turn.T, colour) for tri, colour in cl.honeycomb(
             bore, outside, face + WALL_M - 0.0015, seat, BLACK, (math.pi - half, math.pi + half))
             + cl.turned(stations, math.pi, BLACK, gap=2.0 * half)]
     first = face + FIRST_M                               # its first layers on the bed: the accent's
-    tris = wall + m._band_x(outside - RING_M, outside, first, face + WALL_M, BLACK)
-    tris += m._band_x(outside - RING_M, outside, face, first, ch.ACCENT)
+    tris = wall + m.band_x(outside - RING_M, outside, first, face + WALL_M, BLACK)
+    tris += m.band_x(outside - RING_M, outside, face, first, ch.ACCENT)
     if outlet is None and not lidded:
         return (tris + _face(face, first, outside - 0.5 * RING_M, [], ink=ch.ACCENT)
                 + _face(first, face + WALL_M, outside - 0.5 * RING_M, []))
     if outlet is not None:                               # the hose's holder
-        tris += (m._cylinder_x(PAD_M, face, first, ch.ACCENT, k=24, at=outlet)
-                 + m._cylinder_x(PAD_M, first, face + WALL_M, BLACK, k=24, at=outlet))
+        tris += (m.cylinder_x(PAD_M, face, first, ch.ACCENT, k=24, at=outlet)
+                 + m.cylinder_x(PAD_M, first, face + WALL_M, BLACK, k=24, at=outlet))
     outlet = outlet or (-1.0, 0.0)
     reach, wide = NIB_M
     nib = np.array([(outside - RING_M - reach, -0.5 * wide), (outside - RING_M + reach, -0.5 * wide),
@@ -186,5 +186,5 @@ def cover(face, seat, board_r, band_r, outlet=None, window=None, lidded=False):
     for k in range(NIBS):                                # the lid's nibs, the first across the axis from the holder
         t = math.atan2(outlet[1], outlet[0]) + math.pi + k * 2.0 * math.pi / NIBS
         turn = np.array([[math.cos(t), -math.sin(t)], [math.sin(t), math.cos(t)]])
-        tris += m._prism(nib @ turn.T, face, face + IN_M - 0.25 * GAP_M, ch.ACCENT, axis=0)    # in those layers too
+        tris += m.prism(nib @ turn.T, face, face + IN_M - 0.25 * GAP_M, ch.ACCENT, axis=0)    # in those layers too
     return tris

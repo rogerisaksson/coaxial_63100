@@ -6,7 +6,7 @@ import sys
 import textwrap
 
 from tools.dev.focus import chosen
-from structure_kit import Report, _c_defines, _c_function, _c_source, _c_writes_in, _shapes_agree, depth
+from structure_kit import Report, c_defines, c_function, c_source, c_writes_in, shapes_agree, depth
 
 
 #: A fixed-shape reply written field by field in C and read field by field
@@ -50,10 +50,10 @@ _WIDTH_ARG = ('centi', 'milli', 'micro', 'nano')
 
 
 def _c_writes(rel, name):
-    text = _c_source(rel)
-    body = _c_function(text, name)
+    text = c_source(rel)
+    body = c_function(text, name)
     assert body is not None, '%s has no %s taking out first' % (rel, name)
-    return _c_writes_in(text, body, _c_defines(text))
+    return c_writes_in(text, body, c_defines(text))
 
 
 def _py_reads(module, cls, method):
@@ -150,7 +150,7 @@ def test_wire_shapes_agree(r):
     for rel, func, module, cls, method in WIRE_SHAPES:
         wrote = _c_writes(rel, func)
         read = _py_reads(module, cls, method)
-        same, at = _shapes_agree(wrote, read)
+        same, at = shapes_agree(wrote, read)
         where = ('%d fields both ways' % len(wrote) if same else
                  'from field %d: C %s, Python %s' % (
                      at, ' '.join(str(w) for w in wrote[at:at + 4]) or 'nothing',

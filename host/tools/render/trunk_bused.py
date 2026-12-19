@@ -63,11 +63,11 @@ def _outlet(face, out, toward):
     path = [face, bend] + [bend + rb * (math.sin(a) * out + (1.0 - math.cos(a)) * across)
                            for a in np.linspace(0.0, turn, 9)[1:]]
     end = path[-1] + (tees.PIPE_LEG + tees.FITTING[0]) * toward
-    tris = km._rod(face - COLLAR_M[1] * out, face + COLLAR_M[0] * out, tees.COLLAR_R, tees.PIPE_INK)
+    tris = km.rod(face - COLLAR_M[1] * out, face + COLLAR_M[0] * out, tees.COLLAR_R, tees.PIPE_INK)
     for a, b in zip(path[:-1], path[1:]):
-        tris += km._rod(a, b, r, tees.PIPE_INK)
-    tris += km._rod(path[-1], end - tees.FITTING[0] * toward, r, tees.PIPE_INK)
-    return tris + km._rod(end - tees.FITTING[0] * toward, end, tees.FITTING[1], tees.PIPE_INK), end
+        tris += km.rod(a, b, r, tees.PIPE_INK)
+    tris += km.rod(path[-1], end - tees.FITTING[0] * toward, r, tees.PIPE_INK)
+    return tris + km.rod(end - tees.FITTING[0] * toward, end, tees.FITTING[1], tees.PIPE_INK), end
 
 
 def laid(stood):

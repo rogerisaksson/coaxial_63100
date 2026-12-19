@@ -33,7 +33,7 @@ from machine.senses import observer
 from machine.moves import seated
 
 _FIELD = kernel.node('xform-blind-posterior-settle', 'admittance-field')
-_MODES, _BODY = maneuver._manifest()
+_MODES, _BODY = maneuver.manifest()
 #: The seek, the robot's modes' units a second: down its axial, none its sagittal; the field's rate,
 #: /s; its seek down, m/s.
 SEEK = np.array([-_FIELD['free-air-seek-velocity'][2] / _MODES['mode_axial_compression'][0], 0.0])

@@ -61,13 +61,13 @@ def _decimate(job):
     path, divisions, keep = job
     with open(path, 'rb') as f:
         raw = f.read()
-    return divisions, mesh._clustered(mesh._centred(list(mesh._faces(raw))),
+    return divisions, mesh.clustered(mesh.centred(list(mesh._faces(raw))),
                                       divisions, keep=keep)
 
 
 def decimate(path, grids, progress=None, keep=None):
     """{divisions: solid} for every grid in `grids`, each decimated in its
-    own process, `keep`'s corners their own clusters (solids._bore_keep):
+    own process, `keep`'s corners their own clusters (solids.bore_keep):
     without it a missing preload drew the bore's two holes.
     """
     out = {}

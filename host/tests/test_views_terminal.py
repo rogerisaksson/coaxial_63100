@@ -78,10 +78,10 @@ def test_the_chrome_at_its_edges(report):
     court.print(chrome.Chrome(Text('plain'), 'METER BRIDGE'))
     report.check('with no height there is no region to dress: the drawing as it is',
                  court.export_text().strip() == 'plain')
-    row = chrome._Row([Segment('a'), Segment('', None, [(ControlType.HOME,)]), Segment('\u6f22b')])
+    row = chrome.Row([Segment('a'), Segment('', None, [(ControlType.HOME,)]), Segment('\u6f22b')])
     report.check('a control code takes no cell, a wide character two',
                  row.text == 'a\u6f22' + chrome.WIDE + 'b' and len(row.bg) == 4, repr(row.text))
-    rows = [chrome._Row([Segment(' ' * 6)]) for _ in range(2)]
+    rows = [chrome.Row([Segment(' ' * 6)]) for _ in range(2)]
     rows[0].put[2] = ('x', Style())
     report.check('a piece goes in whole where it fits on blanks, or not at all',
                  not chrome._put(rows, 5, 0, 'ab', None)
@@ -137,10 +137,10 @@ def test_the_console_it_draws_on(report):
     had = getattr(stage.ctypes, 'windll', None)
     try:
         stage.ctypes.windll = Windows()
-        stage._vt_on()
+        stage.vt_on()
         if hasattr(stage.ctypes, 'windll'):
             del stage.ctypes.windll
-        stage._vt_on()
+        stage.vt_on()
     finally:
         if had is not None:
             stage.ctypes.windll = had
@@ -360,7 +360,7 @@ def test_the_stand_shows_its_acts(report):
     alone where no card lights the others. Then the quad as the stand draws it."""
     import time
     from terminal import stand
-    was = dict(stand._STAGE), stand._draw, stand._robot, stand._quad, stand.time
+    was = dict(stand.STAGE), stand.draw, stand.robot, stand._quad, stand.time
     clock = {'now': 1000.0}
 
     class Clock:
@@ -368,7 +368,7 @@ def test_the_stand_shows_its_acts(report):
 
     def picture(letter):
         return lambda _view, width, height: '\n'.join([letter * width] * height)
-    stand._draw, stand._robot, stand._quad = picture('B'), picture('H'), picture('Q')
+    stand.draw, stand.robot, stand._quad = picture('B'), picture('H'), picture('Q')
     stand.time = Clock
     view = {'opened': 1000.0}
     cycle = stand.BOARD_S + stand.ROBOT_S + stand.QUAD_S
@@ -377,7 +377,7 @@ def test_the_stand_shows_its_acts(report):
         clock['now'] = 1000.0 + seconds
         return set(stand.turntable(view, 20, 6)) - set('\n')
     try:
-        stand._STAGE.update(ready=True, lit=object())
+        stand.STAGE.update(ready=True, lit=object())
         got = [at(1.0), at(stand.BOARD_S + 2.0), at(stand.BOARD_S + stand.ROBOT_S + 2.0),
                at(cycle + 2.0)]
         report.check('the stand: the board, the robot, the quad and the board again',
@@ -386,26 +386,26 @@ def test_the_stand_shows_its_acts(report):
         report.check('the stand: each torn into the next about its turn',
                      all(pair <= mix for pair, mix in zip(({'B', 'H'}, {'H', 'Q'}, {'Q', 'B'}),
                                                           torn)), str([sorted(m)[:6] for m in torn]))
-        stand._STAGE.update(lit=None)
+        stand.STAGE.update(lit=None)
         alone = [at(stand.BOARD_S + 2.0), at(stand.BOARD_S + stand.ROBOT_S + 2.0)]
         report.check('the stand: the board alone where no card lights the others',
                      alone == [{'B'}, {'B'}], str(alone))
     finally:
-        stand._draw, stand._robot, stand._quad, stand.time = was[1:]
-        stand._STAGE.clear()
-        stand._STAGE.update(was[0])
+        stand.draw, stand.robot, stand._quad, stand.time = was[1:]
+        stand.STAGE.clear()
+        stand.STAGE.update(was[0])
     # On the CPU where no card answers: its dots, as the QUAD page draws them.
     from coaxial.graphics import card, gpu
     found = card.adapter()
     lr = gpu.LitRaster(found=found) if found is not None else None
-    stand._STAGE['lit'] = lr
+    stand.STAGE['lit'] = lr
     try:
         art = stand._quad({'opened': time.monotonic() - cycle + 1.0, 'spun': 1.0}, 52, 18)
     finally:
         if lr is not None:
             lr.close()
-        stand._STAGE.clear()
-        stand._STAGE.update(was[0])
+        stand.STAGE.clear()
+        stand.STAGE.update(was[0])
     lines = art.split('\n')
     report.check('the stand: the quad drawn alone, 52 x 18 cells of it',
                  len(lines) == 18 and sum(0x2800 < ord(c) <= 0x28FF for c in art) >= 60,

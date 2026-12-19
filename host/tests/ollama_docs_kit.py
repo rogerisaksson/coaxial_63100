@@ -85,8 +85,8 @@ def test_docs(report):
     # A hit without its chapter can say the opposite of what the document says:
     # the phase V entry that matches lives under "Ruled Out", and a model that
     # cannot see that reports a dead end as the explanation.
-    refuted = next(head for _, head, _ in docmod._headings(
-        docmod._read(docmod.paths()['FINDINGS'])) if 'Ruled Out' in head)
+    refuted = next(head for _, head, _ in docmod.headings(
+        docmod.read(docmod.paths()['FINDINGS'])) if 'Ruled Out' in head)
     body = docmod.docs(doc='FINDINGS', section=refuted).splitlines()[2:]
     phrase = next((w.lstrip('*- ') for line in body for w in [line.strip()]
                    if len(w) > 30 and not w.startswith('#')), None)
@@ -102,8 +102,8 @@ def test_docs(report):
                  all(len(docmod.docs(doc=name, section=head)) <=
                      docmod.CLIP + 200
                      for name in docmod.paths()
-                     for _, head, _ in docmod._headings(
-                         docmod._read(docmod.paths()[name]))))
+                     for _, head, _ in docmod.headings(
+                         docmod.read(docmod.paths()[name]))))
 
     for bad, expect in ((dict(doc='NOPE'), 'no document'),
                         (dict(doc='MODELS', section='no such heading'), 'no section'),
@@ -300,7 +300,7 @@ def test_docs(report):
     import io as _io
     raw = _io.BytesIO()
     narrow = _io.TextIOWrapper(raw, encoding='cp1252', newline='')
-    debug._printable(narrow)
+    debug.printable(narrow)
     try:
         narrow.write('resistans 6487 ohm, \u03a9 och \u0142')
         narrow.flush()
@@ -310,7 +310,7 @@ def test_docs(report):
         report.check('an alphabet the console lacks costs a glyph, not the answer',
                      False, str(exc)[:50])
     report.check('and a stream that cannot be reconfigured is left alone',
-                 debug._printable(object()) is not None)
+                 debug.printable(object()) is not None)
 
     # Asked to measure, the model called docs and answered with HARDWARE.md's
     # own channel table instead of a reading.

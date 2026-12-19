@@ -112,7 +112,7 @@ REFUSED = (
 )
 
 
-def _flat(g):
+def flat(g):
     """{(node, param): value} of a gait, a sidechain's params dotted, the derived ones beside."""
     out = {}
     for node, params in g.items():
@@ -151,7 +151,7 @@ def voiced(g, dry, fr, gym=None):
         if test(g.get(node, {}), dry.get(node, {})):
             raise MachineError('refused: ' + why)
     supervisor.checked(g)
-    now, was = _flat(g), _flat(dry)
+    now, was = flat(g), flat(dry)
     changed = {k for k in set(now) | set(was) if now.get(k, UNSAID.get(k)) != was.get(k, UNSAID.get(k))}
     unknown = sorted('%s.%s' % k for k in changed if not _covered(*k))
     if unknown:

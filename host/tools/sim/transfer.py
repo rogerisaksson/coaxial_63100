@@ -134,7 +134,7 @@ def sat(m, d, seat, ahead):
     frame = d.geom_xmat[gid].reshape(3, 3)
     pel = frame.T @ (d.xpos[m.body('pelvis').id] - d.geom_xpos[gid])
     up = d.xmat[m.body('torso').id].reshape(3, 3)[:, 1]
-    hands = judged._hand_thigh_stats(m, d, figure)
+    hands = judged.hand_thigh_stats(m, d, figure)
     return 'seat depth %.3f aside %+.3f tilt %.2f trunk %.2f lean %+.3f hands L %d %.4f R %d %.4f' % (
         pel[2] + m.geom_size[gid][2], pel[0], math.degrees(math.acos(min(1.0, float(frame[1, 1])))),
         math.degrees(math.acos(min(1.0, float(up[1])))), float(up @ ahead), hands['left'][0], hands['left'][1],
@@ -163,7 +163,7 @@ def errand(each):
     x, _, z = s['g']['y'][modal.SOLE].reshape(2, 3).mean(axis=0)
     floor.mocap(s['g']['world'], 'chair', (float(x), 0.0, float(z) - leap.MIDDLE + floor.behind('sit_chair', floor.CHAIR_SEAT[2])),
                 math.pi)
-    errands._forwarded(s)
+    errands.forwarded(s)
     worker.apply(s, {'say': 'sit_chair'})
     run(5.0)
     worker.apply(s, {'say': 'rise_chair'})

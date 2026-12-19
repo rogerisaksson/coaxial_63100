@@ -109,7 +109,7 @@ def hems(c, world, drive):
     true = (qadr, vadr, own[at, 0], own[at, 1], (own[at + 1, 1] - own[at, 1]) / physics.STEP_S)
     Y0, tau0 = sysid.rows(lay, body, ys, taus, physics.STEP_S, case.EVERY)
     read = {}
-    for name, delta in (('whole', identified._fit(lay, body, Y0, tau0, identified.RIDGE)),
+    for name, delta in (('whole', identified.fit(lay, body, Y0, tau0, identified.RIDGE)),
                         ('shared', identified.correction(lay, body, Y0, tau0))):
         delta = dict(zip(lay['names'], delta)) if not isinstance(delta, dict) else delta
         twin = wbc.Body(identified=False)

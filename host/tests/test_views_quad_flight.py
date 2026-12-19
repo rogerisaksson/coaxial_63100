@@ -371,7 +371,7 @@ def test_the_cockpit_reads_the_drives_power_and_the_speeds(report):
                  and cockpit.drawn({}, rotors)[0] == 0.0 and said == ['845W', '1.45KW', 'WEP 9.80KW', 'REGEN 300W'],
                  (round(rated), round(top), said))
     rm.reset_meters()
-    held = [rm._held_peak('t', p, t) for p, t in ((0.8, 0.0), (0.3, 1.0), (0.3, rm.VU_PEAK_HOLD_S + 1.0), (0.9, 9.0))]
+    held = [rm.held_peak('t', p, t) for p, t in ((0.8, 0.0), (0.3, 1.0), (0.3, rm.VU_PEAK_HOLD_S + 1.0), (0.9, 9.0))]
     report.check('the drag pointer holds the peak VU_PEAK_HOLD_S, is let down, pushed up again',
                  held[:2] == [0.8, 0.8] and abs(held[2] - (0.8 - rm.VU_PEAK_FALL)) < 1e-9 and held[3] == 0.9, held)
     ground = [tuple(round(x, 9) for x in rm.over_ground(v, a)) for v, a in (((3, 4), (0.6, 0.8)), ((0, 0), (0, 2)))]
@@ -402,7 +402,7 @@ def test_the_cockpit_reads_the_drives_power_and_the_speeds(report):
     pose = {'vel': (21.5, 2.4, 9.0), 'acc': (1.2, 0.0, 0.4)}
     head = ((0.0, 0.0, 0.0), False, False, False, False, [(0.1, 300.0, 18.0)] * 4, ('M',) * 4,
             pull.I_MAX, pull.I_WEP, {}, (0, False), True, False, False, 58.0, 60.0, 60.0, 0.3, False, None)
-    laid = [craft_view._resolve_inset({'_craft_inset': spec}, pose, 0.0, 0.0, 150, 44, 0, None, None, 0.0)[0]
+    laid = [craft_view.resolve_inset({'_craft_inset': spec}, pose, 0.0, 0.0, 150, 44, 0, None, None, 0.0)[0]
             for spec in (head + (watts, rated, top), head)]
     rows = {}
     for (r, c), (ch, _ink) in sorted(laid[0].items()):

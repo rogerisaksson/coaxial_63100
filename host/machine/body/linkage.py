@@ -140,17 +140,17 @@ BENDS = {k: (tuple(float(v) for v in r['bend']) if 'bend' in r else _mid_bend(k)
 
 
 @functools.lru_cache(None)
-def _laid(kind):
+def laid(kind):
     """(rest length, branch) of a rod: the crank's angle at rest is on `branch`, +1 or -1."""
     up, ahead, r, t0 = RODS[kind][0][:4]
     _x, by, bz = ball(kind)
     length = math.hypot(up - r * math.cos(t0) - by, ahead + r * math.sin(t0) - bz)
-    roots = [_root(kind, length, 0.0, 0.0, s) for s in (1.0, -1.0)]
+    roots = [root(kind, length, 0.0, 0.0, s) for s in (1.0, -1.0)]
     branch = min((1.0, -1.0), key=lambda s: abs(math.remainder(roots[s < 0] - t0, math.tau)))
     return length, branch
 
 
-def _root(kind, length, q, roll, branch):
+def root(kind, length, q, roll, branch):
     """The crank's angle keeping `length` with its ball at `q` and `roll` rad, on `branch`: the
     rod out of the crank's plane as far as its ball rolls."""
     up, ahead, r = RODS[kind][0][:3]
@@ -165,8 +165,8 @@ def crank(joint, deg, roll=0.0):
     """A rod's crank's angle from its rest, rad: its drive's `joint`'s rod, its ball's joint
     (`ROD_AT`) at `deg` and that joint's roll at `roll`."""
     kind = _kind(joint)
-    length, branch = _laid(kind)
-    return math.remainder(_root(kind, length, math.radians(deg), math.radians(roll), branch)
+    length, branch = laid(kind)
+    return math.remainder(root(kind, length, math.radians(deg), math.radians(roll), branch)
                           - RODS[kind][0][3], math.tau)
 
 

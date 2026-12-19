@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-"""The robot's gaits off its feet (`machine.moves.crawl`; the kernel's terrestrial_multimodal_gaits.lisp,
-terrestrial_gait_specializers.lisp, terrestrial_locomotion_patches.lisp): the texts read whole, its hinges sideways,
+"""The robot's gaits off its feet (`machine.moves.crawl`). The kernel's terrestrial_multimodal_gaits.lisp,
+terrestrial_gait_specializers.lisp and terrestrial_locomotion_patches.lisp: the texts read whole, its hinges sideways,
 both crabs holding it, a sled and its anchors, the four origins on its figure, the supine ratchet on its drives; the
 degraded scoot and crawl (degraded_scoot_and_crawl_*.lisp) read whole, on the robot's figure, a dead leg of its own
 and its sleds."""
@@ -14,7 +14,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from tools.dev.focus import chosen
 from gynoid_kit import Report
 from ground_kit import MOVES, TOUCH, laid
-from test_groundwork import _bearing, _parts
+from test_groundwork import bearing, _parts
 
 #: The terrestrial texts, lisp/humanoid/kernel/, and the overlay their patches use that no text defined.
 TEXTS = ('terrestrial_multimodal_gaits.lisp', 'terrestrial_gait_specializers.lisp',
@@ -212,7 +212,7 @@ def test_the_origins_on_the_robots_figure(report):
     rests, bears = [], {}
     for name, p in atlas.items():
         coupled = p['coupled-manifold']
-        phi, part, worst, margin, touching, every = _bearing(laid(p['origin-q0']), _parts(coupled))
+        phi, part, worst, margin, touching, every = bearing(laid(p['origin-q0']), _parts(coupled))
         rests += every
         bears[name] = worst < TOUCH
         report.check('%s: best at %+.0f deg on %s, its %s %.0f mm up' % (

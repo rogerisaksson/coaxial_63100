@@ -22,7 +22,7 @@ _CRAFT_KINDS: frozenset[str] = frozenset(('quad', 'helicopter', 'ornithopter', '
 _LOCK = threading.Lock()
 _WAKE = threading.Condition(_LOCK)
 _STOP = threading.Event()
-_CACHE: dict[tuple[str, int, int], tuple[tuple[Text, ...], ...]] = {}
+CACHE: dict[tuple[str, int, int], tuple[tuple[Text, ...], ...]] = {}
 _PENDING: set[tuple[str, int, int]] = set()
 _QUEUE: list[tuple[str, int, int]] = []
 _WORKER: list[threading.Thread | None] = [None]
@@ -241,9 +241,9 @@ def _bake(key: tuple[str, int, int], steps: int = N_FRAMES,
 
 def _store(key: tuple[str, int, int], baked: tuple[tuple[Text, ...], ...]) -> None:
     with _LOCK:
-        if len(_CACHE) >= _MAX_CACHE and key not in _CACHE:
-            _CACHE.pop(next(iter(_CACHE)), None)
-        _CACHE[key] = baked
+        if len(CACHE) >= _MAX_CACHE and key not in CACHE:
+            CACHE.pop(next(iter(CACHE)), None)
+        CACHE[key] = baked
 
 
 def _worker_loop() -> None:
@@ -258,7 +258,7 @@ def _worker_loop() -> None:
                 return
             key = _QUEUE.pop(0)
         try:
-            existing = _CACHE.get(key)
+            existing = CACHE.get(key)
             if existing is None:
                 coarse = _bake(key, steps=N_COARSE, stop_check=True)
                 if coarse is not None:
@@ -287,13 +287,13 @@ def frame(kind: str, width: int, height: int, now: float = 0.0,
           request_warm: bool = True) -> tuple[Text, ...] | None:
     """Cached miniature 3D Braille rows for `(kind, width, height)` at `now`, or None while warming."""
     key = (kind, max(8, int(width)), max(4, int(height)))
-    cached = _CACHE.get(key)
+    cached = CACHE.get(key)
     if cached is not None:
         phase = (now / SPIN_PERIOD_S) % 1.0
         return cached[int(phase * len(cached)) % len(cached)]
     if request_warm and not _STOP.is_set():
         with _WAKE:
-            if key not in _CACHE and key not in _PENDING:
+            if key not in CACHE and key not in _PENDING:
                 _PENDING.add(key)
                 _QUEUE.insert(0, key)
                 _ensure_worker()
@@ -304,7 +304,7 @@ def frame(kind: str, width: int, height: int, now: float = 0.0,
 def warm_sync(kind: str, width: int, height: int, steps: int = N_COARSE) -> tuple[Text, ...]:
     """Synchronously bake `(kind, width, height)` into the cache and return frame 0."""
     key = (kind, max(8, int(width)), max(4, int(height)))
-    cached = _CACHE.get(key)
+    cached = CACHE.get(key)
     if cached is None or len(cached) < steps:
         baked = _bake(key, steps=steps, seed=cached, stop_check=False)
         assert baked is not None

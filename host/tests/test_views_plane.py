@@ -35,7 +35,7 @@ def test_a_frame_is_written_from_its_cell_planes(report):
             n = min(w - at, rng.randrange(1, 9))
             segs.append(Segment(''.join(rng.choice(' \u2800\u28ff\u2502ab') for _ in range(n)), rng.choice(inks)))
             at += n
-        made = chrome_row._Row([Segment('\u5b57' + 'x' * (w - 2), inks[2])] if odd == 'wide' else
+        made = chrome_row.Row([Segment('\u5b57' + 'x' * (w - 2), inks[2])] if odd == 'wide' else
                                [Segment(segs[0].text, linked)] + segs[1:] if odd == 'link' else segs)
         for _ in range(rng.randrange(4)):
             made.put[rng.randrange(w)] = (chr(0x2800 + rng.randrange(256)), rng.choice(inks))
@@ -131,7 +131,7 @@ def test_a_terminal_that_stops_reading_holds_no_frame_loop(report):
     def keys_write():
         began = time.perf_counter()
         tty_out.written('\x1b[0m')
-        said.update(took=time.perf_counter() - began, waited='\x1b[0m' in tty_out._LATER)
+        said.update(took=time.perf_counter() - began, waited='\x1b[0m' in tty_out.LATER)
     con = Console(file=Stalled(), force_terminal=True, width=80, height=20, color_system='truecolor',
                   theme=stage.THEME, highlight=False, legacy_windows=False)
     drawn = []
@@ -149,7 +149,7 @@ def test_a_terminal_that_stops_reading_holds_no_frame_loop(report):
     report.check('each frame written whole and in order',
                  all(s.count('\n') == 19 for _t, s in frames) and numbers == sorted(set(numbers)), numbers)
     report.check("the keys' write waited for no frame, held till it was written",
-                 said.get('took', 1.0) < 0.05 and said.get('waited') and not tty_out._LATER, said)
+                 said.get('took', 1.0) < 0.05 and said.get('waited') and not tty_out.LATER, said)
 
 
 def test_a_frame_lasts_whole_refreshes_of_the_screen(report):
@@ -180,7 +180,7 @@ def test_a_frame_lasts_whole_refreshes_of_the_screen(report):
 
 
 def test_a_row_is_read_in_c_as_its_twin_reads_it(report):
-    """quick_tty.c's `tty_row` reads a rendered line as chrome_row._Row's own reading (`_read`) does, bit for bit -
+    """quick_tty.c's `tty_row` reads a rendered line as chrome_row.Row's own reading (`_read`) does, bit for bit -
     its segments past its controls, its text, each cell's background and its type -: rows rich renders of a panel,
     a table, kana, Braille and box drawing, and lines hand made at the reading's edges; a line with a character
     that may be wide (a dot, a square, kana beside a control) handed to the row's own reading."""
@@ -210,7 +210,7 @@ def test_a_row_is_read_in_c_as_its_twin_reads_it(report):
     apart, by_c = [], 0
     for line in list(rendered) + made:
         got = row(line)
-        twin = chrome_row._Row.__new__(chrome_row._Row)
+        twin = chrome_row.Row.__new__(chrome_row.Row)
         twin._read(line)
         if got is None:
             continue
@@ -240,12 +240,12 @@ def test_a_laid_drawing_is_read_in_c_as_its_twin_reads_it(report):
     rows = ['\u28ff\u28ff ab \u2840', 'plain row', '', '\u28c0' * 40]
     runs = ([0, 3, 3, 3, 5], [0, 2, 6, 0, 20], [2, 6, 7, 20, 40],
             [0x10ff20, -1, (5 << 24) | 0x0000ff, 0x123456, (9 << 24) | 0xfedcba])
-    marquee._KEY_STYLES.pop(0x123456, None)
-    twin = marquee._read_runs(rows, *runs)
-    read = {'lists': laid(rows, *runs, marquee.Segment, marquee._KEY_STYLES, marquee._style_for_key)}
+    marquee.KEY_STYLES.pop(0x123456, None)
+    twin = marquee.read_runs(rows, *runs)
+    read = {'lists': laid(rows, *runs, marquee.Segment, marquee.KEY_STYLES, marquee.style_for_key)}
     for bits in (np.int32, np.int64):
         read[np.dtype(bits).name] = laid(rows, *[np.array(r, bits) for r in runs], marquee.Segment,
-                                         marquee._KEY_STYLES, marquee._style_for_key)
+                                         marquee.KEY_STYLES, marquee.style_for_key)
     report.check('the runs read in C are the twin\'s Segments, as lists and as numpy',
                  all(got == twin and all(type(s) is marquee.Segment for line in got for s in line)
                      for got in read.values()), {k: v == twin for k, v in read.items()})
@@ -256,7 +256,7 @@ def _scanned(lines, put, prof, nxt, max_trail, scan):
     """`lines` read as chrome's rows (`put` the cells put on them first), their free cells as chrome lays them, and
     `scan` over them: (its dots, the rows' puts, the free cells, the trail)."""
     from terminal.ui import chrome_row
-    rows = [chrome_row._Row(line) for line in lines]
+    rows = [chrome_row.Row(line) for line in lines]
     for (r, c), cell in put.items():
         rows[r].put[c] = cell
     width = len(rows[0].text)
@@ -342,23 +342,23 @@ def test_a_late_frame_names_what_loads_the_machine(report):
         report.check("a late frame reports the threads busy and the heaviest processes, each one's load read",
                      kept == line and line['kind'] == 'late' and line['by_ms'] == 52.0 and line['busy'] >= SPUN
                      and 0 < len(line['top']) <= stalls.TOP and mine and mine[0][3] >= SPUN, (line['busy'], mine))
-        was, threads = (stalls._LAST[0], stalls._ON[0]), threading.active_count()
-        stalls._ON[0] = False
+        was, threads = (stalls.LAST[0], stalls.ON[0]), threading.active_count()
+        stalls.ON[0] = False
         stalls.missed('late', 0.05)
         off = threading.active_count() - threads
-        stalls._ON[0], stalls._LAST[0] = True, time.monotonic()
+        stalls.ON[0], stalls.LAST[0] = True, time.monotonic()
         stalls.missed('late', 0.05)
         report.check('none reported where reports are off; where on, one at most every REPORT_S: one asked within it '
                      'starts none', off == 0 and threading.active_count() == threads,
                      (off, threading.active_count() - threads))
-        stalls._LAST[0], stalls._ON[0] = was
+        stalls.LAST[0], stalls.ON[0] = was
         os.environ[frame_trace.TRACE] = traced
         try:
             frame_trace.told('clock', 1.0, 2.5)
         finally:
             os.environ.pop(frame_trace.TRACE)
         frame_trace.told('drawing', 1)
-        frame_trace._closed()
+        frame_trace.closed()
         with open(traced, encoding='ascii') as f:
             lines = f.read().split('\n')
         report.check('the frame trace a line a call where its variable names a file, none where it names none',

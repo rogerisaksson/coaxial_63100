@@ -7,7 +7,7 @@ from scipy import ndimage
 
 from tools.render import face_contours as fcon, face_ray as fr
 
-_REF_CACHE: dict[str, dict[str, dict[str, Any]]] = {}
+REF_CACHE: dict[str, dict[str, dict[str, Any]]] = {}
 
 
 def segment_reference_panels(rgba, preset_id):
@@ -53,7 +53,7 @@ def segment_reference_panels(rgba, preset_id):
     return {k: v for k, v in out.items() if int(v.sum()) >= 80}
 
 
-def _chamfer_px(m1, m2):
+def chamfer_px(m1, m2):
     b1 = m1 ^ np.asarray(ndimage.binary_erosion(m1), dtype=bool)
     b2 = m2 ^ np.asarray(ndimage.binary_erosion(m2), dtype=bool)
     if not b1.any() or not b2.any():
@@ -63,10 +63,10 @@ def _chamfer_px(m1, m2):
     return float(0.5 * (d2[b1].mean() + d1[b2].mean()))
 
 
-def _get_refs(ref_p):
+def get_refs(ref_p):
     from tools.render import face_delta
     key = str(ref_p.resolve())
-    if key not in _REF_CACHE:
+    if key not in REF_CACHE:
         d = {}
         for vn, pid, fn in face_delta.VIEWS:
             with Image.open(ref_p / fn) as im:
@@ -77,20 +77,20 @@ def _get_refs(ref_p):
             rgb = np.asarray(bg.convert('RGB'), np.uint8)
             fg = rgba[..., 3] > 127
             d[vn] = {'rgb': rgb, 'rgba': rgba, 'fg': fg, 'seg': segment_reference_panels(rgba, pid)}
-        _REF_CACHE[key] = d
-    return _REF_CACHE[key]
+        REF_CACHE[key] = d
+    return REF_CACHE[key]
 
 
-def _save_png(arr, path):
+def save_png(arr, path):
     path.unlink(missing_ok=True)
     with open(path, 'wb') as f:
         Image.fromarray(arr).save(f, format='PNG')
 
 
-def _save_full_res_diffs(out_p, tag, vname, ref_rgb, ref_fg, cad_rgb, cad_fg, part_idx, seg, part_names, masks=None):
+def save_full_res_diffs(out_p, tag, vname, ref_rgb, ref_fg, cad_rgb, cad_fg, part_idx, seg, part_names, masks=None):
     """Write the 1:1 CAD picture and its discrepancy picture (ids, gaps, bezels, intrusions, leaks)."""
     from tools.render import face_delta
-    _save_png(cad_rgb, out_p / f'cad_full_{tag}_{vname}.png')
+    save_png(cad_rgb, out_p / f'cad_full_{tag}_{vname}.png')
     diff_vis = (0.44 * ref_rgb.astype(np.float32) + 0.44 * cad_rgb.astype(np.float32)).astype(np.uint8)
     diff_vis[~(ref_fg | cad_fg)] = (12, 14, 18)
     p_wrong, am_c = np.zeros_like(ref_fg), (cad_rgb[..., 0].astype(int) - cad_rgb[..., 2].astype(int)) > 24
@@ -107,4 +107,4 @@ def _save_full_res_diffs(out_p, tag, vname, ref_rgb, ref_fg, cad_rgb, cad_fg, pa
         diff_vis[intr_m | leak_m] = (255, 28, 44)
     diff_vis[ref_fg & (~cad_fg)] = (255, 132, 24)
     diff_vis[(~ref_fg) & cad_fg] = (24, 218, 255)
-    _save_png(diff_vis, out_p / f'diff_full_{tag}_{vname}.png')
+    save_png(diff_vis, out_p / f'diff_full_{tag}_{vname}.png')

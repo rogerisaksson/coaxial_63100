@@ -69,7 +69,7 @@ def trim_neck(nm_dict, nod=0.0):
     from tools.render import knee_mount as km, neck_mount as nm
     drop = {'neck drive', 'neck ring', 'neck plate', 'cheek', 'shoe', 'neck hose', 'floor pipe',
             'neck leads', 'crown', 'head drive', 'head ring', 'carrier'}
-    (_b, ns, fr, _p), rx = _body_cached(False, None), km._rx(-nod) if nod else None
+    (_b, ns, fr, _p), rx = _body_cached(False, None), km.rx(-nod) if nod else None
     piv = _np().array([0.0, float(fr[ns.index('neck')][1][1] - fr[ns.index('torso')][1][1]), float(fr[ns.index('neck')][1][2])])
     lim = {'block', 'pipes', 'head hose'}
     return [(t, c) for n, ts in nm_dict.items() if not n.endswith(' shoulder') and n not in drop for t, c in ts
@@ -118,7 +118,7 @@ def _shoulder_xform(pts, shoulder, turn, roll):
     from tools.render import knee_mount as km
     np = _np()
     if turn:
-        pts = (pts - shoulder) @ km._rx(-turn).T + shoulder
+        pts = (pts - shoulder) @ km.rx(-turn).T + shoulder
     if roll:
         from tools.render import shoulder_rolled as sr
         pa = shoulder + np.array([-sr.X_ABD, 0.0, 0.0])
@@ -137,8 +137,8 @@ def symbolic_hands(roll=0.0, turn=0.0, flex=0.0, like=None):
     (_b0, n0, f0, _p0), sh = _body_cached(False, None), aw.laid(False, ())[1]
     sput = f0[n0.index('left_forearm')][1]
     pns = ('form_left_hand',) if (like and 'form_left_hand' in nm) else ('left_hand', 'left_fingers')
-    mv = lambda q: _shoulder_xform(((q - sfa) @ tfa + off) @ (km._rx(bp * flex).T if flex else np.eye(3)), sh, turn, roll) @ tua.T + sput
-    col = lw._rgb(livery.TUBE)
+    mv = lambda q: _shoulder_xform(((q - sfa) @ tfa + off) @ (km.rx(bp * flex).T if flex else np.eye(3)), sh, turn, roll) @ tua.T + sput
+    col = lw.rgb(livery.TUBE)
     left = [(tri, col) for c, it, *_ in _extract_root(bd, nm, pos, pns)[1] for tri in mv(c)[it]]
     return left + [((t * (-1.0, 1.0, 1.0))[::-1], col) for t, _c in left]
 
@@ -150,7 +150,7 @@ def _symbolic_shoes_cached(robot, dressed):
     from tools.render import leg_worn as lw
     _ = robot
     np, (_b, nm, fr, _p) = _np(), _body_cached(False, None)
-    out, up = [], lw._rgb(livery.TUBE)
+    out, up = [], lw.rgb(livery.TUBE)
     trim, lace, cnt = (sneaker.GUM, sneaker.LACE, sneaker.COUNTER) if dressed else ((44, 46, 52), (54, 56, 62), (50, 52, 58))
     for s in ('left', 'right'):
         for seg, ms in sneaker.feet(s).items():
@@ -198,8 +198,8 @@ def _seat_nets_cached(robot):
     c_l, t_l, _u, _m = seat.plate(1.0, (drives, yaw_spot), pelvis)
     rc_l, rt_l, _ru, rm = seat.rim(1.0, (drives, yaw_spot), pelvis)
     c_r, t_r, rc_r, rt_r = c_l * (-1.0, 1.0, 1.0), t_l[:, ::-1], rc_l * (-1.0, 1.0, 1.0), rt_l[:, ::-1]
-    ink, pad = lw._rgb(livery.VOID), (234, 238, 244)
-    cols = [lw._rgb(rm[t[0]]) if int(rm[t[0]]) >= PAINTED else pad for t in rt_l]
+    ink, pad = lw.rgb(livery.VOID), (234, 238, 244)
+    cols = [lw.rgb(rm[t[0]]) if int(rm[t[0]]) >= PAINTED else pad for t in rt_l]
     return tuple([(c_l[t], ink) for t in t_l] + [(c_r[t], ink) for t in t_r]
                  + [(rc_l[t], col) for t, col in zip(rt_l, cols)] + [(rc_r[t], col) for t, col in zip(rt_r, cols)])
 
@@ -213,9 +213,9 @@ def seat_nets():
 def arm_parts_dressed(flex=0.0, turn=0.0, roll=0.0):
     """Left arm CAD in elbow frame keeping complete upper-arm and forearm guards."""
     from tools.render import arm_worn as aw, knee_mount as km
-    sh, ad, gd = aw.laid(False, ())[1], aw.arm(flex, roll, turn), aw._guarded()
+    sh, ad, gd = aw.laid(False, ())[1], aw.arm(flex, roll, turn), aw.guarded()
     low = [t for k in ('elbow', 'hose', 'forearm tube') for t in ad[k]] + [(t, c) for t, c in ad['upper arm tube'] if float(t[:, 1].min()) < 0.245]
-    gf = km._turn(gd['left_forearm'], aw.placing()[2] * flex) if flex else gd['left_forearm']
+    gf = km.turn(gd['left_forearm'], aw.placing()[2] * flex) if flex else gd['left_forearm']
     g_all = gd['left_upper_arm'] + gf
     ga = [(_shoulder_xform(t, sh, turn, roll), col) for t, col in g_all] if (turn or roll) else g_all
     return low + ga, [t for p in ad.values() for t in p] + ga

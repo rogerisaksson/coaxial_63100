@@ -13,12 +13,12 @@ import ctypes
 import math
 
 from machine.aircraft.se3mpc_batch import (
-    _MPC, COST_CAP, LOW_INIT, POS_SLOPE, SKIM_M, SP_EPS, V2_EPS,
+    MPC, COST_CAP, LOW_INIT, POS_SLOPE, SKIM_M, SP_EPS, V2_EPS,
     Batch, backend, constants, observed, points,
 )
 from tools.cores import defaults, mppi
 
-K_FLOOR, C_FLOOR, TOUCH_M = _MPC['k_floor'], _MPC['c_floor'], _MPC['touch_m']
+K_FLOOR, C_FLOOR, TOUCH_M = MPC['k_floor'], MPC['c_floor'], MPC['touch_m']
 #: The model's constants and cost weights generated into `mppi.h` (`tools.cores.defaults`).
 CONSTS, WEIGHTS = defaults.CONSTS, defaults.WEIGHTS
 SENTINELS = (POS_SLOPE, V2_EPS, SP_EPS, LOW_INIT, COST_CAP)
@@ -35,14 +35,14 @@ def forces(craft, x, u, w_p, wind=(0.0, 0.0, 0.0)):
     _pitch, elev, ail, rud = (float(k) for k in u)
     air = v - np.asarray(wind, float)
     along = float(air @ r[:, 1])
-    share = craft._aero_inflow(along, math.hypot(air[0], air[2]), w_p)
+    share = craft.aero_inflow(along, math.hypot(air[0], air[2]), w_p)
     lift = craft.K_THRUST * w_p * w_p * share
-    drag = 0.5 * craft.RHO * craft._aero_cda(elev, ail) * float(np.linalg.norm(air))
+    drag = 0.5 * craft.RHO * craft.aero_cda(elev, ail) * float(np.linalg.norm(air))
     force = lift * r[:, 1] + np.array(craft.WING.lift(tuple(air), r), float) - drag * air + np.array(
         [0.0, -craft.MASS_KG * craft.GRAVITY, 0.0])
     q_s = craft.slipstream(along, lift)
     ab = np.array((craft.K_PITCH_Q * q_s * elev,
-                   craft.K_ROLL_Q * q_s * ail - craft._prop_drag(share, elev, ail, w_p),
+                   craft.K_ROLL_Q * q_s * ail - craft.prop_drag(share, elev, ail, w_p),
                    craft.K_YAW_Q * q_s * rud))
     return force, ab + np.array(craft.WING.moments(tuple(air), r, (0.0, 0.0, 0.0) + tuple(w)), float)
 
@@ -57,14 +57,14 @@ class Mppi:
     least thrust that does it."""
 
     #: The cost's weights in mppi.h's order, solved by Bryson's rule (`aircraft.compile.part('mpc')`).
-    W = {n: float(_MPC['weights'][n]) for n in WEIGHTS}
+    W = {n: float(MPC['weights'][n]) for n in WEIGHTS}
 
-    def __init__(self, craft, k=None, h=_MPC['horizon'], dt=None, sigma=_MPC['sigma'],
-                 share=_MPC['share'], ar=_MPC['ar'], xp=None, seed=0):
-        dt = float(_MPC['dt_s']) if dt is None else dt
+    def __init__(self, craft, k=None, h=MPC['horizon'], dt=None, sigma=MPC['sigma'],
+                 share=MPC['share'], ar=MPC['ar'], xp=None, seed=0):
+        dt = float(MPC['dt_s']) if dt is None else dt
         self.xp = xp = backend() if xp is None else xp
         card = xp.__name__ != 'numpy'
-        self.k = k or (_MPC['gpu_rollouts'] if card else _MPC['cpu_rollouts'])
+        self.k = k or (MPC['gpu_rollouts'] if card else MPC['cpu_rollouts'])
         self.h, self.dt, self.share, self.ar = h, dt, share, ar
         self.sigma = xp.asarray(sigma, dtype=xp.float64)
         self.lo, self.hi = xp.asarray([0.0, -1.0, -1.0, -1.0]), xp.asarray([1.0, 1.0, 1.0, 1.0])
@@ -132,7 +132,7 @@ class Mppi:
                 self.dt, w_p, np.asarray(wind, float)]
         if xp is not np:
             cost = xp.zeros(k)
-            blk = int(_MPC['cuda_block'])
+            blk = int(MPC['cuda_block'])
             self.run(((k + blk - 1) // blk,), (blk,), tuple(
                 np.int32(a) if isinstance(a, int) else np.float64(a) if isinstance(a, float)
                 else xp.ascontiguousarray(xp.asarray(a, dtype=xp.float64)) for a in args) + (cost,))
@@ -250,8 +250,8 @@ def reference(mpc, law, row, r_des, rest):
     ref[:, NOSE:NOSE + 3] = [r_des[a][1] for a in range(3)]
     skims = min(1.0, max(0.0, row.get('skim', 0.0)))
     ref[:, W_BELLY], ref[:, W_NOSE], ref[:, SKIM], ref[:, W_SKIM] = (
-        _MPC['ref_w_belly'], _MPC['ref_w_nose_base'] - _MPC['ref_w_nose_skim'] * skims, SKIM_M, skims)
-    ref[:, W_HEIGHT] = 1.0 - _MPC['ref_w_height_skim'] * skims
+        MPC['ref_w_belly'], MPC['ref_w_nose_base'] - MPC['ref_w_nose_skim'] * skims, SKIM_M, skims)
+    ref[:, W_HEIGHT] = 1.0 - MPC['ref_w_height_skim'] * skims
     return ref
 
 

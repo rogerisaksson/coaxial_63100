@@ -49,7 +49,7 @@ def _room(name, h):
     return topo.filled([(tri, c) for tri, c in tc.links()[link][name] if tuple(c) == em.FRAME], way, h, FINE)
 
 
-def _loader(turn, corner):
+def loader(turn, corner):
     """A load in a print's room - its patch, force, moment and the point it acts at, the link's frame, mm - as `topo`
     takes it, in the bed's frame."""
     import numpy as np
@@ -66,7 +66,7 @@ def _yoke(name, h, share):
     import numpy as np
     spine, none = kl.loads('spine'), (0.0, 0.0, 0.0)
     room, turn, corner, (x, y, z) = _room(name, h)
-    load, ball = _loader(turn, corner), 1e3 * np.array(tl.BALL)
+    load, ball = loader(turn, corner), 1e3 * np.array(tl.BALL)
     held = ((y <= y[room].min() + 2.0 * h) & (np.abs(x) <= 1e3 * tc.BASE_X)          # the base's foot on the web
             & (z >= 1e3 * max(tc.BASE_Z[0], tc.WEB_Z[0])) & (z <= 1e3 * min(tc.BASE_Z[1], tc.WEB_Z[1])))
     eyes = (np.hypot(y, z) <= 1e3 * tc.PIN_R + ROUND_MM) & (np.abs(x) >= 1e3 * tc.ARM_X)
@@ -96,7 +96,7 @@ def _lever(name, h, share):
     most pull (`trunk_rods.worst`) on the pin's middle out at the cross, across the arm and along it."""
     import numpy as np
     room, turn, corner, (_x, y, z) = _room(name, h)
-    lay, load = tr._laid(), _loader(turn, corner)
+    lay, load = tr.laid(), loader(turn, corner)
     at, pin = 1e3 * lay['at'], 1e3 * lay['pin']
     hub, round_pin = np.hypot(y - at[0], z - at[1]), np.hypot(y - pin[0], z - pin[1])
     out = (pin - at) / np.linalg.norm(pin - at)

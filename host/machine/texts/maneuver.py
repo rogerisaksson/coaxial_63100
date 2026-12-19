@@ -82,10 +82,10 @@ def _manifest_for(_robot, _path):
     return {m: (v['unit'], v['stiffness'], v['damping'], v['mass']) for m, v in r['modes'].items()}, dict(r['body'])
 
 
-def _manifest():
+def manifest():
     """({mode: (unit, stiffness, damping, mass)}, the robot's body's numbers) of its manifest
     (`defrobot.read`)."""
-    return _manifest_for(defrobot.mechatronics.ROBOT, ortho._FILE)
+    return _manifest_for(defrobot.mechatronics.ROBOT, ortho.FILE)
 
 
 def side(seen):
@@ -129,7 +129,7 @@ def _phases(name, seen=None, got=None):
     releases laid at the descent's start; an act's `:joint-program` on its first phase, the robot's boards' program from
     that tick (`machine.process.joints`)."""
     given, got = got, got if got is not None else dsp.read(dsp.SUITE)
-    modes, body = _manifest()
+    modes, body = manifest()
     pressed = impedance.PROP_ON * body['weight'] / modes['mode_axial_compression'][1]
     base_verb = PLAYED[name][1] or name
     aside_fist = seated.placed(seated.ON - pressed, 0.0)[2]

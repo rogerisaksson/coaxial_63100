@@ -47,14 +47,14 @@ def bands(args, step):
     def landed(done, _total, divisions):
         step(0.15 + 0.45 * done / levels, 'DECIMATING GRID %d' % divisions)
 
-    lods = wireframe._lods(landed)
+    lods = wireframe.lods(landed)
     step(0.62, 'SHADOW CASTERS')
-    shading._shadowmap((1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0))
+    shading.shadowmap((1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0))
     # The outline's exact index and its loops: 0.6 s once, here behind the
     # strip rather than as a hitch on the first frame.
     step(0.66, 'OUTLINE EDGES')
-    creases._outline_source()
-    stereotype._stereotypes()
+    creases.outline_source()
+    stereotype.stereotypes()
     if args.photo or (args.frames and args.frames <= 4):
         return None
     step(0.70, 'THE GPU, OR %d PROCESSES' % crew.MAX_WORKERS)

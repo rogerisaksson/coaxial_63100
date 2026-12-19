@@ -15,13 +15,13 @@ def test_the_floor_is_laid_at_once(report):
         cells = {}
         for line, points, fade in runs:
             def dot(fx, fy, depth, _k, line=line, fade=fade):
-                ground._ground_dot(cells, width, height, fx, fy, depth, line, fade)
+                ground.ground_dot(cells, width, height, fx, fy, depth, line, fade)
             prev = None
             for fx, fy, depth in points:
                 if roll is not None:
                     fx, fy = roll(fx, fy)
                 if prev is not None:
-                    ground._segment(dot, prev, fx, fy, depth, line)
+                    ground.segment(dot, prev, fx, fy, depth, line)
                 prev = (fx, fy, depth)
         return cells
 
@@ -31,18 +31,18 @@ def test_the_floor_is_laid_at_once(report):
 
     for width, height in ((60, 20), (108, 44)):
         cam = engine.camera(width, height, 1.5, distance=3.2, zoom=1.0, tip=wireframe.CAMERA_TIP)
-        static = ground._ground_static(width, height, 3.2, cam['view'])
+        static = ground.ground_static(width, height, 3.2, cam['view'])
         for step, bank, bob in ((0, None, None), (25, 12.0, 0.7), (71, -31.0, -1.2)):
             runs = ground._runs(static, width, height, step)
             roll = (approach.roller({'bank': bank, 'bob': bob}, width, height, static)
                     if bank is not None else None)
-            once, slow = ground._lay(runs, width, height, roll), dot_by_dot(runs, width, height, roll)
+            once, slow = ground.lay(runs, width, height, roll), dot_by_dot(runs, width, height, roll)
             laid = ground._laid(runs, width, height, roll)
             shaded = {} if laid is None else {at: (mk, (g, g, g)) for at, mk, g in zip(
-                laid[0].tolist(), laid[1].tolist(), ground._shaded(laid, static).tolist())}
+                laid[0].tolist(), laid[1].tolist(), ground.shaded(laid, static).tolist())}
             report.check('the floor laid at once is the floor laid dot by dot, %dx%d step %d%s'
                          % (width, height, step, ' rolled' if roll else ''),
-                         same(once, slow) and shaded == ground._greys(slow, static),
+                         same(once, slow) and shaded == ground.greys(slow, static),
                          '%d cells against %d' % (len(once), len(slow)))
 
 
@@ -56,7 +56,7 @@ def test_wave7_c_kernels_match_python(report):
 
     report.check('raster_draw C11 library is built and loaded', raster_draw._lib() is not None)
     cam = engine.camera(80, 28, 1.5, distance=3.2, zoom=1.0, tip=wireframe.CAMERA_TIP)
-    static = ground._ground_static(80, 28, 3.2, cam['view'])
+    static = ground.ground_static(80, 28, 3.2, cam['view'])
     step_ok = True
     for step, bank in ((0, None), (13, 11.0), (47, -24.0), (95, None)):
         rl = approach.roller({'bank': bank, 'bob': 0.5}, 80, 28, static) if bank is not None else None
@@ -65,15 +65,15 @@ def test_wave7_c_kernels_match_python(report):
         laid = ground._laid(ground._runs(static, 80, 28, step), 80, 28, rl)
         assert c_g is not None and laid is not None
         step_ok = step_ok and (c_g[0].tolist(), c_g[1].tolist(), c_g[2].tolist()) == (
-            laid[0].tolist(), laid[1].tolist(), ground._shaded(laid, static).tolist())
+            laid[0].tolist(), laid[1].tolist(), ground.shaded(laid, static).tolist())
     cam_far = engine.camera(80, 28, 1.5, distance=6.0, zoom=1.0, tip=wireframe.CAMERA_TIP)
-    static_far = ground._ground_static(80, 28, 6.0, cam_far['view'])
+    static_far = ground.ground_static(80, 28, 6.0, cam_far['view'])
     c_far = raster_board.ground_step_shaded(static_far, ground._rungs(static_far, 0.0),
                                             80, 28, 0, 16, None)
     laid_far = ground._laid(ground._runs(static_far, 80, 28, 0), 80, 28, None)
     assert c_far is not None and laid_far is not None
     step_ok = step_ok and (c_far[0].tolist(), c_far[1].tolist(), c_far[2].tolist()) == (
-        laid_far[0].tolist(), laid_far[1].tolist(), ground._shaded(laid_far, static_far).tolist())
+        laid_far[0].tolist(), laid_far[1].tolist(), ground.shaded(laid_far, static_far).tolist())
     report.check('rs_ground_step matches _runs + _laid + _shaded across scroll steps', step_ok)
 
     q = (0.18, 0.31, -0.22, 0.908)
@@ -92,10 +92,10 @@ def test_wave7_c_kernels_match_python(report):
     cs_ok = True
     for deg, blur, amps, tdeg in ((17.5, 0.0, (25.0, -12.0, -13.0), 42.0),
                                   (143.0, 0.45, (0.0, 0.0, 0.0), None)):
-        cross_section._SEAT_ARRAYS.clear()
+        cross_section.SEAT_ARRAYS.clear()
         c_cs = cross_section.render(deg, 24, 28, 60, 24, truth_deg=tdeg, amps=amps, full=40.0,
                                     pointer_deg=deg, colour=True, sweep=14.0, blur=blur)
-        cross_section._SEAT_ARRAYS.clear()
+        cross_section.SEAT_ARRAYS.clear()
         raster_draw._lib = lambda: None
         try:
             p_cs = cross_section.render(deg, 24, 28, 60, 24, truth_deg=tdeg, amps=amps, full=40.0,
@@ -115,10 +115,10 @@ def test_wave7_c_kernels_match_python(report):
             if tr_c is not None and tr_p is not None:
                 dial._glow(tr_c, 1.2, 10.0)
                 dial._glow(tr_p, 1.2, 10.0)
-            dial._ARRAYS.clear()
+            dial.ARRAYS.clear()
             c_dl = dial.instrument(128.4, 520.0, 314.15, width=w, height=h, aspect=asp,
                                    colour=True, trail=tr_c)
-            dial._ARRAYS.clear()
+            dial.ARRAYS.clear()
             raster_draw._lib = lambda: None
             try:
                 p_dl = dial.instrument(128.4, 520.0, 314.15, width=w, height=h, aspect=asp,
@@ -131,9 +131,9 @@ def test_wave7_c_kernels_match_python(report):
     report.check('dial C11 sample arrays + frame scatter match Python bit-for-bit', dl_ok)
 
     nodes = {'phase_u': 64.0, 'phase_v': 57.0, 'mcu': 46.0, 'board': 38.0, 'patch_u': 52.0}
-    thermalmap._MASKS.clear()
+    thermalmap.MASKS.clear()
     c_tm = thermalmap.render(nodes, 38.0, cells=64, colour=True, reserve=0, trailing=0)
-    thermalmap._MASKS.clear()
+    thermalmap.MASKS.clear()
     raster_draw._lib = lambda: None
     try:
         p_tm = thermalmap.render(nodes, 38.0, cells=64, colour=True, reserve=0, trailing=0)
@@ -186,10 +186,10 @@ def test_fsaa_braille_and_gpu_cpu_parity(report):
                  '4x=%d vs 1x=%d dots' % (int((d_c4 > 0).sum()), int((d_c1 > 0).sum())))
 
     fl = np.zeros_like(d_c4)
-    _np, _k, _f, _h, _pl, _bt, fl_ink, ld_ink = lit._const()
-    bc_c = c_raster.braille_cells(d_c4, c_c4, fl, lit._noise64(), None, None, None,
+    _np, _k, _f, _h, _pl, _bt, fl_ink, ld_ink = lit.const()
+    bc_c = c_raster.braille_cells(d_c4, c_c4, fl, lit.noise64(), None, None, None,
                                   fl_ink, ld_ink, 80, 28)
-    bc_p = lit._braille_cells_py(d_c4, c_c4, fl, None, None, None, fl_ink, ld_ink, 80, 28)
+    bc_p = lit.braille_cells_py(d_c4, c_c4, fl, None, None, None, fl_ink, ld_ink, 80, 28)
     assert bc_c is not None
     report.check('C11 coverage-aware Braille fold matches _braille_cells_py on 4x FSAA rasters',
                  np.array_equal(bc_c[0], bc_p[0]) and np.array_equal(bc_c[1], bc_p[1])
@@ -198,9 +198,9 @@ def test_fsaa_braille_and_gpu_cpu_parity(report):
     d_h = np.full((8, 4), 0.5, np.float64)
     rgb_h = np.full((8, 4, 4), 200, np.uint8)
     rgb_h[..., 3] = 248
-    bh_c = c_raster.braille_cells(d_h, rgb_h, np.zeros_like(d_h), lit._noise64(), None, None, None,
+    bh_c = c_raster.braille_cells(d_h, rgb_h, np.zeros_like(d_h), lit.noise64(), None, None, None,
                                   fl_ink, ld_ink, 2, 2)
-    bh_p = lit._braille_cells_py(d_h, rgb_h, np.zeros_like(d_h), None, None, None, fl_ink, ld_ink, 2, 2)
+    bh_p = lit.braille_cells_py(d_h, rgb_h, np.zeros_like(d_h), None, None, None, fl_ink, ld_ink, 2, 2)
     assert bh_c is not None
     report.check('Braille coverage clamps hand=248 to positive sub-dot weight in C and Python',
                  np.array_equal(bh_c[2], bh_p[2]) and float(bh_c[2][0, 0, 0]) > 50.0,
@@ -309,10 +309,10 @@ def test_dod_braille_and_swept_rings_parity(report):
     over = rng.random((hd, wd)) < 0.06
     alone = rng.random((hd, wd)) < 0.04
     leaders = rng.random((hd, wd)) < 0.08
-    _, _, _, _, _, _, fl_ink, ld_ink = lit._const()
-    bc = c_raster.braille_cells(depth, rgb, floor, lit._noise64(), over, alone, leaders,
+    _, _, _, _, _, _, fl_ink, ld_ink = lit.const()
+    bc = c_raster.braille_cells(depth, rgb, floor, lit.noise64(), over, alone, leaders,
                                 fl_ink, ld_ink, w, h)
-    bp = lit._braille_cells_py(depth, rgb, floor, over, alone, leaders, fl_ink, ld_ink, w, h)
+    bp = lit.braille_cells_py(depth, rgb, floor, over, alone, leaders, fl_ink, ld_ink, w, h)
     assert bc is not None
     ink_err = float(np.max(np.abs(bc[2] - bp[2])))
     report.check('branchless C11 rs_braille_cell empty+covered fold matches _braille_cells_py',

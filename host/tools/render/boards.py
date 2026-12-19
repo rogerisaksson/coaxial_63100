@@ -196,7 +196,7 @@ def _sink(slot):
             for j0, j1 in zip(np.flatnonzero(row == 1), np.flatnonzero(row == -1)):
                 a, b = u[i, 0] - 0.5 * CELL_M, u[i, 0] + 0.5 * CELL_M
                 s, e = v[i, j0] - 0.5 * CELL_M, v[i, j1 - 1] + 0.5 * CELL_M
-                out.extend(m._prism(np.array([[a, s], [b, s], [b, e], [a, e]]) @ turn.T, x0, x1, ALUMINIUM, axis=0))
+                out.extend(m.prism(np.array([[a, s], [b, s], [b, e], [a, e]]) @ turn.T, x0, x1, ALUMINIUM, axis=0))
     base = top + under
     blocks(kept, base, base + BASE_M)
     fin = (np.arange(u.shape[0]) % round(FIN_PITCH / CELL_M)) < round(FIN_M / CELL_M)
@@ -254,7 +254,7 @@ def _screw(x, at, r=0.5 * HEAD_M[0]):
     """A terminal's screw's head, `r` round, on what it holds at `x` about `at` (y, z): a Torx's, its socket dark."""
     import numpy as np
     low = np.array([x, at[0], at[1]])
-    return (km._rod(low, low + (HEAD_M[1], 0.0, 0.0), r, STEEL) + m._prism(
+    return (km.rod(low, low + (HEAD_M[1], 0.0, 0.0), r, STEEL) + m.prism(
         m._socket('torx', 0.5 * r) + np.asarray(at[:2], float), x + HEAD_M[1], x + HEAD_M[1] + 0.0002, LEAD_INK, axis=0))
 
 
@@ -275,12 +275,12 @@ def _lug(top, at, out, up=False):
         return np.array([x, at[0] + off * out[0], at[1] + off * out[1]])
     nose = [(0.5 * PALM_M * math.cos(a), 0.5 * PALM_M * math.sin(a)) for a in np.linspace(0.5 * math.pi, 1.5 * math.pi, 9)]
     flat = np.array([at + u * out + v * across for u, v in nose + [(neck, -r), (neck, r)]])
-    tris = m._prism(flat, top, top + thick, tin, axis=0)
+    tris = m.prism(flat, top, top + thick, tin, axis=0)
     tris += _screw(top + thick, at)
     line = [put(mid + way * bend * (1.0 - math.cos(a)), neck + bend * math.sin(a))
             for a in np.linspace(0.0, 0.5 * math.pi, 7)]
     end = mid + way * (bend + BARREL_M)
-    tris += km._wire(line + [put(end, REACH_M)], r, tin)
+    tris += km.wire(line + [put(end, REACH_M)], r, tin)
     return tris, (end, REACH_M)
 
 
@@ -314,7 +314,7 @@ def leads(x0, x1, at, back, turn=0.0, band_r=None):
         path = [(mouth + ROOT_M, off + reach), (mouth - ROOT_M, off + reach), (mouth - ROOT_M - over, on),
                 (mouth - ROOT_M - over - RUN_M, on)]
         path += [(path[-1][0], band_r - ROOT_M)] if band_r is not None else []
-        wire = km._wire([np.array([x, q * out[0], q * out[1]]) for x, q in path], 0.5 * PHASE_M, LEAD_INK)
+        wire = km.wire([np.array([x, q * out[0], q * out[1]]) for x, q in path], 0.5 * PHASE_M, LEAD_INK)
         tris += [(laid(tri), colour) for tri, colour in lug + wire]
     return tris if way > 0 else [(tri[::-1], colour) for tri, colour in tris]
 
@@ -355,10 +355,10 @@ def wired(x0, x1, at, back, turn, entry, outlet, lid, tee=False):
         come += [(on, come[-1][1], come[-1][2]), (on, y, z)]
         go = [(on + width, v, w)] + round_(math.atan2(w, v), door, on + width) + drop[::-1]
         for path in ((come,) if tee and (y, z) == (v, w) else (come, go)):
-            tris += km._wire([np.array(q) for q in path], 0.5 * width, ink)
+            tris += km.wire([np.array(q) for q in path], 0.5 * width, ink)
         if (y, z) == (v, w):                             # a screw terminal: its lugs - the chain's two - and screw
             thick = (1.0 if tee else 2.0) * EYE_M[1]
-            tris += km._rod(np.array([top, y, z]), np.array([top + thick, y, z]), EYE_M[0] * width / BUS_M,
+            tris += km.rod(np.array([top, y, z]), np.array([top + thick, y, z]), EYE_M[0] * width / BUS_M,
                             FINISHES[(178, 178, 178)])
             tris += _screw(top + thick, (y, z), 0.5 * HEAD_M[0] * width / BUS_M)
     tris = [(laid(tri), colour) for tri, colour in tris]

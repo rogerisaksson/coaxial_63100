@@ -349,7 +349,7 @@ def test_arm64_arithmetic_and_stunt_sight(report):
     import inspect
     from machine.process import worker
     try:
-        s, snap, split_t = engram_mc._setup_stunt_checkpoint('crouching_down', sight=True)
+        s, snap, split_t = engram_mc.setup_stunt_checkpoint('crouching_down', sight=True)
         try:
             eyes_on = s['g']['eyes'] == 1 and s['g'].get('keep') is not None
             flags_on = physics.CAMERA == 1.0 and physics.SIGHT == 1.0
@@ -361,9 +361,9 @@ def test_arm64_arithmetic_and_stunt_sight(report):
                 s['g']['keep'].close()
     finally:
         physics.ROOM, physics.CAMERA, physics.SIGHT = prev_flags
-    shard_out = engram_mc._run_shard(('crouching_down', (), (0.0,), [], None, True))
+    shard_out = engram_mc.run_shard(('crouching_down', (), (0.0,), [], None, True))
     restored = (physics.ROOM, physics.CAMERA, physics.SIGHT) == prev_flags
-    shard_allows_stunt = 'if sight and is_scene:' not in inspect.getsource(engram_mc._run_shard)
+    shard_allows_stunt = 'if sight and is_scene:' not in inspect.getsource(engram_mc.run_shard)
     sight_ok = eyes_on and flags_on and stepped_ok and shard_out == [] and restored and shard_allows_stunt
     report.check('engram_mc honors --sight on stunt keys and restores world camera flags',
                  sight_ok,

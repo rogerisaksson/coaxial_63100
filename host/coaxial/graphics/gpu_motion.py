@@ -10,9 +10,9 @@ import threading
 from typing import Any
 import weakref
 
-from coaxial.graphics.gpu_lit import _destroy
-from coaxial.graphics.gpu_motion_state import (BLUR_SLICES, MAX_VB_CACHE, MESH_SLICES, _bits_mask,
-                                               _mesh_spec, _pad3x4, mask_vacated, reset_motion,
+from coaxial.graphics.gpu_lit import destroy
+from coaxial.graphics.gpu_motion_state import (BLUR_SLICES, MAX_VB_CACHE, MESH_SLICES, bits_mask,
+                                               mesh_spec, pad3x4, mask_vacated, reset_motion,
                                                step_motion, track_raster, warm_craft, warm_gynoid)
 from coaxial.graphics.gpu_motion_wgsl import MESH_ACCUM_WGSL, MOTION_RESOLVE_WGSL, WORLD_ACCUM_WGSL
 from coaxial.graphics.lit import BLEND
@@ -30,15 +30,15 @@ def _release_blur(state):
         vb_cache = state[4]
         if vb_cache is not None:
             for _f, buf, _n in vb_cache.values():
-                _destroy(buf)
+                destroy(buf)
             vb_cache.clear()
         if state[5] is not None:
-            _destroy(state[5])
+            destroy(state[5])
             state[5] = None
         for old in state[2].values():
-            _destroy(*old)
+            destroy(*old)
         state[2].clear()
-        _destroy(*state[3])
+        destroy(*state[3])
         state[3] = ()
 
 
@@ -118,7 +118,7 @@ class MeshBlur:
         import wgpu
         w_px, h_px = width * DOTS_X, height * DOTS_Y
         for old in self._targets.values():
-            _destroy(*old)
+            destroy(*old)
         self._targets.clear()
         self._res_cache = None
         att_tex = wgpu.TextureUsage.RENDER_ATTACHMENT | wgpu.TextureUsage.TEXTURE_BINDING
@@ -173,9 +173,9 @@ class MeshBlur:
         w_mask, m_mask = np.where(w_blk, 0, raw_m), np.where(m_blk, 0, raw_m)
         out, h_px, w_px = [], height * DOTS_Y, width * DOTS_X
         if w_mask.any():
-            out.append((((w_mask[:, None, :, None] & _bits_mask()) > 0).reshape(h_px, w_px), rgb))
+            out.append((((w_mask[:, None, :, None] & bits_mask()) > 0).reshape(h_px, w_px), rgb))
         if m_mask.any():
-            out.append((((m_mask[:, None, :, None] & _bits_mask()) > 0).reshape(h_px, w_px), rgb, BLEND))
+            out.append((((m_mask[:, None, :, None] & bits_mask()) > 0).reshape(h_px, w_px), rgb, BLEND))
         return out
 
     def _craft_views(self, lit, w_px, h_px, dummy_d, dummy_c, dummy_dv, dummy_cv):
@@ -219,7 +219,7 @@ class MeshBlur:
             with self._lock:
                 if self._closed or self._state[1]:
                     return []
-                spec = _mesh_spec(lit, w_px, h_px, object_only=object_only, chased=chased)
+                spec = mesh_spec(lit, w_px, h_px, object_only=object_only, chased=chased)
                 if spec is None:
                     return []
                 _at, _mt, cell_t, dd, dc, acc_v, m_acc_v, cell_v, ddv, dcv, stage_b, bpr = self._targets_for(width, height)
@@ -269,18 +269,18 @@ class WorldBlur(MeshBlur):
 
     def _vb_for(self, gate, line_, field):
         import wgpu
-        from coaxial.graphics.gpu_motion_state import _pack_world_vertices
+        from coaxial.graphics.gpu_motion_state import pack_world_vertices
         ways = line_ if isinstance(line_, tuple) else getattr(line_, 'ways', None)
         can_cache = ways is None or isinstance(ways, tuple)
         cache_key = (gate, bool(line_), ways if isinstance(ways, tuple) else None, id(field))
         got = self._vb_cache.get(cache_key) if can_cache else None
         if got is not None and got[0] is field:
             return got[1], got[2], False
-        verts = _pack_world_vertices(gate, line_, field)
+        verts = pack_world_vertices(gate, line_, field)
         buf = self.device.create_buffer_with_data(data=verts.tobytes(), usage=wgpu.BufferUsage.VERTEX)
         if can_cache:
             while len(self._vb_cache) >= MAX_VB_CACHE:
-                _destroy(self._vb_cache.pop(next(iter(self._vb_cache)))[1])
+                destroy(self._vb_cache.pop(next(iter(self._vb_cache)))[1])
             self._vb_cache[cache_key] = (field, buf, len(verts))
             return buf, len(verts), False
         return buf, len(verts), True
@@ -310,7 +310,7 @@ class WorldBlur(MeshBlur):
             with self._lock:
                 if self._closed or self._state[1]:
                     return []
-                spec = _mesh_spec(lit, w_px, h_px, chased=gate is not None) if (mesh_blur and lit is not None) else None
+                spec = mesh_spec(lit, w_px, h_px, chased=gate is not None) if (mesh_blur and lit is not None) else None
                 has_mesh = spec is not None
                 if has_mesh:
                     has_vel = False
@@ -328,7 +328,7 @@ class WorldBlur(MeshBlur):
                 try:
                     if has_world:
                         u_data = np.concatenate([
-                            _pad3x4(m), _pad3x4(m_prev), list(centre) + [0.0], list(centre_prev) + [0.0],
+                            pad3x4(m), pad3x4(m_prev), list(centre) + [0.0], list(centre_prev) + [0.0],
                             [cam['cx'], cam['cy'], cam['scale'], cam.get('aspect', 0.5)],
                             [cam['distance'], cam['width'], cam['height'], max(0.0, float(shutter))],
                             [scenery.NEAR_M, scenery.FAR_SIZE, scenery.FAR_INK, float(BLUR_SLICES)],
@@ -366,7 +366,7 @@ class WorldBlur(MeshBlur):
                     return self._finish_read(stage_b, bpr, width, height, blocked_cells, blocked_mesh)
                 finally:
                     if temp_vb and vbuf is not None:
-                        _destroy(vbuf)
+                        destroy(vbuf)
 
 
 def mesh_blur_for(lit):

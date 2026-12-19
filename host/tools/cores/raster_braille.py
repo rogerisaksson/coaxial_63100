@@ -149,8 +149,8 @@ def _quick_unpack():
         return fn or None
     from tools.cores import quick
     if not quick.current():
-        with raster._DEFER_LOCK:
-            if raster._DEFER[0] > 0:
+        with raster.DEFER_LOCK:
+            if raster.DEFER[0] > 0:
                 return None
     mod = quick.module()
     fn = getattr(mod, 'unpack_overlay', None) if mod is not None else None

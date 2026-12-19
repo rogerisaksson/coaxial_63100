@@ -54,8 +54,8 @@ SANDSTORM_DIVE = STUNTS['sandstorm_dive']
 #: sum steady, a pitching moment at the beat.
 GEAR_RATIO, BEAT_PULSE = _FW['gear_ratio'], _FW['beat_pulse']
 PULL_MAX = (GOV_RAD_S * STUNT_BOOST) ** 2 * K_THRUST / MASS_KG
-_PITCH_PER_RAD = BLADE_PITCH / math.tau
-_TIP_R = WING_SPAN * STROKE_RAD / GEAR_RATIO
+PITCH_PER_RAD = BLADE_PITCH / math.tau
+TIP_R = WING_SPAN * STROKE_RAD / GEAR_RATIO
 
 
 _SO3 = aircraft_compile.part('so3')
@@ -110,27 +110,27 @@ def mjcf(things=()):
     return quad.mjcf(things, m, (0.0, SKID_M + FOOT_M, 0.0), MASS_KG, INERTIA)
 
 
-def _wing_drag(stroke, pitch_t, roll_d, w_eq):
+def wing_drag(stroke, pitch_t, roll_d, w_eq):
     return (PROFILE_DRAG + INDUCED_DRAG * (stroke * stroke + CYCLIC_DRAG * (pitch_t * pitch_t + roll_d * roll_d))) * (
         K_DRAG * w_eq * w_eq)
 
 
-def _wing_cda(stroke=0.0):
+def wing_cda(stroke=0.0):
     """Total carapace and articulated 4-wing drag area $C_D A$."""
     return BODY_CDA + 0.5 * K_LIFT * WING_SPAN * WING_CHORD * (1.0 + 0.5 * abs(float(stroke)))
 
 
-def _inflow_v0(w_eq):
+def inflow_v0(w_eq):
     """Zero-thrust axial climb speed at full stroke and wing pitch, m/s."""
-    return INFLOW_J0 * max(1.0, _PITCH_PER_RAD * abs(w_eq))
+    return INFLOW_J0 * max(1.0, PITCH_PER_RAD * abs(w_eq))
 
 
-def _flap_edge(v_horiz, w_eq):
+def flap_edge(v_horiz, w_eq):
     """Translational flapping lift factor (`K_LIFT`) at horizontal airspeed `v_horiz`."""
-    return 1.0 + K_LIFT * min(INFLOW_FLOOR, v_horiz / max(abs(w_eq) * _TIP_R, WAKE_FLOOR_M_S))
+    return 1.0 + K_LIFT * min(INFLOW_FLOOR, v_horiz / max(abs(w_eq) * TIP_R, WAKE_FLOOR_M_S))
 
 
-def _flap_thrust(stroke, along, v_horiz, w_eq):
+def flap_thrust(stroke, along, v_horiz, w_eq):
     """Flapping-wing axial thrust, N, for `stroke`, axial airspeed `along` and edgewise `v_horiz`."""
-    s_eff = max(-1.0, min(1.0, stroke - along / _inflow_v0(w_eq)))
-    return K_THRUST * w_eq * w_eq * s_eff * _flap_edge(v_horiz, w_eq)
+    s_eff = max(-1.0, min(1.0, stroke - along / inflow_v0(w_eq)))
+    return K_THRUST * w_eq * w_eq * s_eff * flap_edge(v_horiz, w_eq)

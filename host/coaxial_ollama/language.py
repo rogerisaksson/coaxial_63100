@@ -156,7 +156,7 @@ _NAME_TO_LANGUAGE = {alias: name for name, aliases in LANGUAGE_NAMES.items()
                      for alias in aliases}
 
 # ISO code -> the name above, for every language this module can name.
-_LOCALE_CODES = {
+LOCALE_CODES = {
     'sv': 'Swedish', 'en': 'English', 'de': 'German', 'da': 'Danish',
     'nb': 'Norwegian', 'nn': 'Norwegian', 'no': 'Norwegian', 'nl': 'Dutch',
     'fr': 'French', 'es': 'Spanish', 'it': 'Italian', 'fi': 'Finnish',
@@ -178,8 +178,8 @@ def system_language(default='English'):
     for text in candidates:
         low = str(text).lower()
         code = re.split(r'[-_]', low)[0]
-        if code in _LOCALE_CODES:
-            return _LOCALE_CODES[code]
+        if code in LOCALE_CODES:
+            return LOCALE_CODES[code]
         for name, aliases in LANGUAGE_NAMES.items():
             if low.startswith(aliases[0]):
                 return name

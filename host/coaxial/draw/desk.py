@@ -62,10 +62,10 @@ UNITS = {'mA': ('A', 1, 1000.0), 'mV': ('V', 1, 1000.0),
 
 def fraction(row):
     """Where the mean sits, -1.0 to +1.0 of the converter's own range."""
-    return _at(row, row['mean_raw'])
+    return at(row, row['mean_raw'])
 
 
-def _at(row, code):
+def at(row, code):
     divisor = ADC_HALF_CODES if row['differential'] else ADC_CODES
     return max(-1.0, min(1.0, code / divisor))
 
@@ -118,8 +118,8 @@ class Desk:
 
         bipolar = row['differential']
         here = fraction(row)
-        least = _at(row, row.get('min_raw', row['mean_raw']))
-        most = _at(row, row.get('max_raw', row['mean_raw']))
+        least = at(row, row.get('min_raw', row['mean_raw']))
+        most = at(row, row.get('max_raw', row['mean_raw']))
         held_low, held_high = self._hold(row['index'], least, most, here)
 
         def share(value):

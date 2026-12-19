@@ -11,10 +11,10 @@ mass its unit's dimensions are (Alexander & Jayes 1983). The robot's law reads t
 from machine.body import compile, figure, mechatronics
 from machine.body.figure import SHANK, THIGH
 
-_G = compile.gait(mechatronics.robot().get('gait'))
+G = compile.gait(mechatronics.robot().get('gait'))
 #: This build's leg and mass as built over those the robot's numbers are stated at: 1 and 1 on it.
-SIMILAR = (THIGH + SHANK) / float(_G['leg_m'])
-MASSY = figure.mass() / float(_G['mass_kg'])
+SIMILAR = (THIGH + SHANK) / float(G['leg_m'])
+MASSY = figure.mass() / float(G['mass_kg'])
 #: A unit's dimension as powers of the leg and the mass, by its name's ending: m/s and s as the leg's root,
 #: rad/s, Hz, 1/s and s/m as its inverse root, 1/s^2 and rad/s^2 as its inverse, m as it, N and kg as the
 #: mass, N m as both; anything else - rad, deg, a share, m/s^2 - as it is.
@@ -32,4 +32,4 @@ def power(name):
 def table(part):
     """`[gait.<part>]` at this build's leg and mass: {name: number}, each the robot's own times `SIMILAR` and
     `MASSY` to its powers."""
-    return {name: float(v) * SIMILAR ** power(name)[0] * MASSY ** power(name)[1] for name, v in _G[part].items()}
+    return {name: float(v) * SIMILAR ** power(name)[0] * MASSY ** power(name)[1] for name, v in G[part].items()}

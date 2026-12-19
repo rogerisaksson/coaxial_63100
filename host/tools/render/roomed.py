@@ -61,7 +61,7 @@ def free(occupied, h, air):
     return ndimage.distance_transform_edt(~occupied) * h >= air + h
 
 
-def _inside(loop, point):
+def inside(loop, point):
     """Whether `point` (2,) lies inside the closed polygon `loop` (k, 2): an even-odd ray to +u."""
     import numpy as np
     (u, v), a, b = point, loop, np.roll(loop, -1, axis=0)
@@ -108,11 +108,11 @@ def outline(mask, origin, h, seed, tol=None):
     def simple(lp):
         far = int(np.argmax(np.hypot(*(lp - lp[0]).T)))
         return np.vstack([_simplified(lp[:far + 1], tol)[:-1], _simplified(np.vstack([lp[far:], lp[:1]]), tol)[:-1]])
-    held = [lp for lp in loops if _inside(lp, seed)]
+    held = [lp for lp in loops if inside(lp, seed)]
     if not held:
         return None
     outer = min(held, key=area)
-    holes = [lp for lp in loops if lp is not outer and not _inside(lp, seed) and _inside(outer, lp[0])
+    holes = [lp for lp in loops if lp is not outer and not inside(lp, seed) and inside(outer, lp[0])
              and len(simple(lp)) >= 3]
     return (csg.inset2d(csg.oriented(simple(outer), ccw=True), tol),
             [csg.inset2d(csg.oriented(simple(lp), ccw=False), tol, outer=False) for lp in holes])

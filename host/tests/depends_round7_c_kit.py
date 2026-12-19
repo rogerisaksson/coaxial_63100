@@ -37,10 +37,10 @@ def _check_glue_balanced(report, q):
     given = quick_law.given_laid({'pitched': pitched}, (1, 2), bend, fr, pitched)
     posed = (np.arange(6.0).reshape(2, 3), np.arange(4.0), np.ones((2, 4)), np.ones((2, 4)))
     a = np.zeros(modal.ASK)
-    a[modal.TURNED], a[modal.BORNE], a[modal._FL0] = 1.0, 0.5, 1.0
+    a[modal.TURNED], a[modal.BORNE], a[modal.FL0] = 1.0, 0.5, 1.0
     f0, f1, obs = np.arange(12.0).reshape(4, 3), np.arange(12.0, 24.0).reshape(4, 3), np.zeros((1, 3))
-    plan, iota, d = np.zeros((0, 4), dtype=np.int32), np.array([0.5, 0.0]), np.zeros(len(schema._THRESH))
-    thresh = np.ascontiguousarray(schema._THRESH, dtype=np.float64)
+    plan, iota, d = np.zeros((0, 4), dtype=np.int32), np.array([0.5, 0.0]), np.zeros(len(schema.THRESH))
+    thresh = np.ascontiguousarray(schema.THRESH, dtype=np.float64)
 
     def shield(dd, *_rest):
         return np.ones(len(dd)), -np.ones(len(dd))
@@ -110,7 +110,7 @@ def _check_degauss_twin(report):
     apart, cases = [], list(itertools.product(*SWEEP))
     for height, u, env, brownout, hum, hsync in cases:
         c_grid = raster_retro.crt_degauss_grid(height, 30, u, env, brownout, hum, hsync)
-        if list(c_grid or ()) != list(crt_coil._grid_py(height, 30, u, env, brownout, hum, hsync)):
+        if list(c_grid or ()) != list(crt_coil.grid_py(height, 30, u, env, brownout, hum, hsync)):
             apart.append((height, u, env, brownout, hum, hsync))
     report.check(name, not apart, '%d of %d grids apart: %s' % (len(apart), len(cases), apart[:3]))
 
@@ -216,7 +216,7 @@ def _check_degauss_halves(report):
     rows = []
     for (env, brownout, hum), shift, chroma in cases:
         c_grid = raster_retro.crt_degauss_grid(8, 20, 0.0, env, brownout, hum, 0.0)
-        py_grid = crt_coil._grid_py(8, 20, 0.0, env, brownout, hum, 0.0)
+        py_grid = crt_coil.grid_py(8, 20, 0.0, env, brownout, hum, 0.0)
         if c_grid is None:
             report.check("the degauss grid's twin rounds a half as its C", True, 'no C compiler')
             return
@@ -300,7 +300,7 @@ def _check_laid(report):
     `wbc.PASS_LAID`); a pass never looks."""
     from machine.law import latent, modal, supervisor
     from tools.cores import gmo, motion as c_motion, surety, tick, wbc
-    lib, links, sound = wbc.library(), gmo._LINKS, gmo.made()
+    lib, links, sound = wbc.library(), gmo.LINKS, gmo.made()
     cases = [('driven_at', (0,), wbc.N, {}), ('driven_joint', (3,), -1, {}), ('link', (2,), links, {}),
              ('edges', (1,), gmo.GMO_E + 1, {}), ('col', (5,), 1, {}), ('pushes', None, gmo.GMO_PUSH + 1, {}),
              ('share_point', (0,), gmo.GMO_P, {}), ('share_manifold', (4,), gmo.GMO_M, {}),
@@ -342,7 +342,7 @@ def _check_laid(report):
              ('frame', lib.wbh_pass_tapped_laid(np.array([0, 1, 11, 13, 16, 17], np.int32).ctypes.data, 19), 3)]
     apart = [(name, code, want) for name, code, want in told if code != want]
     report.check("the observer's and a pass's layouts are told sound once as laid, each field past what it indexes by "
-                 "its own code", not apart and len(gmo.LAID) == gmo._gmo_define('WBC_GMO_LAID'),
+                 "its own code", not apart and len(gmo.LAID) == gmo.gmo_define('WBC_GMO_LAID'),
                  apart or '%d layouts' % len(told))
 
 

@@ -40,10 +40,10 @@ def lag_samples(ref_dir):
 
     Rows count only where the frontmost part of our side view is one of `FRONT`."""
     from coaxial.graphics import gpu
-    refs = fd._get_refs(pathlib.Path(ref_dir))
-    pos, mat = fd._build_id_tris_stl()
+    refs = fd.get_refs(pathlib.Path(ref_dir))
+    pos, mat = fd.build_id_tris_stl()
     with gpu.LitRaster() as lr:
-        fg, part = fd._raster_canonical(None, pos, mat, 'profile90', fl.anchors()[2], lr)[1:3]
+        fg, part = fd.raster_canonical(None, pos, mat, 'profile90', fl.anchors()[2], lr)[1:3]
     names, rf, out = list(fd.PART_IDS.keys()), refs['SIDE']['fg'], []
     for v in range(fg.shape[0]):
         xr, xo = np.nonzero(rf[v])[0], np.nonzero(fg[v])[0]
@@ -80,7 +80,7 @@ def forehead_span():
     for nm in ('OCHEEK_L_LOOP', 'NOSE_LOOP'):
         lp = np.asarray(fcon.active_loop(nm), float)
         near = br[np.sqrt(((br[:, None, :] - lp[None, :, :]) ** 2).sum(2)).min(1) < 16.0]
-        seam_y += [fr.project_ray_z(px, py, cam, fl._eval_brow_z)[0][1] for px, py in near]
+        seam_y += [fr.project_ray_z(px, py, cam, fl.eval_brow_z)[0][1] for px, py in near]
     tl = np.asarray(fcon.active_loop('TIARA_LOOP'), float)
     ends = [abs(fr.project_ray_z(px, py, cam, fsurf.eval_cranio_z)[0][0]) for px, py in tl[[int(np.argmin(tl[:, 0])), int(np.argmax(tl[:, 0]))]]]
     d = fhull.PANEL_BOUNDS['forehead-diamond']
@@ -95,8 +95,8 @@ def shifted_grids(curve):
         a0, a1, v0, v1 = fhull.PANEL_BOUNDS[pid]
         g = grids[pid]
         n, m = len(g), len(g[0])
-        grids[pid] = tuple(tuple(float(x) + curve(v0 + r * (v1 - v0) / (n - 1)) * fc._smoother((v0 + r * (v1 - v0) / (n - 1) - y0) / (y1 - y0))
-                                 * fc._smoother((u1 - (a0 + c * (a1 - a0) / (m - 1))) / (u1 - u0)) for c, x in enumerate(row))
+        grids[pid] = tuple(tuple(float(x) + curve(v0 + r * (v1 - v0) / (n - 1)) * fc.smoother((v0 + r * (v1 - v0) / (n - 1) - y0) / (y1 - y0))
+                                 * fc.smoother((u1 - (a0 + c * (a1 - a0) / (m - 1))) / (u1 - u0)) for c, x in enumerate(row))
                            for r, row in enumerate(g))
     return grids
 

@@ -69,11 +69,11 @@ MODES = ('axial_compression', 'lateral_shift', 'sagittal_drive', 'pitch_attitude
          'limb_lift', 'stance_width', 'pelvis_list', 'pelvis_turn', 'arm_swing', 'foot_rock', 'arm_reach', 'arm_fold')
 
 _READ = {}
-_COMPILED = {}
-_START_NS = time.time_ns()
+COMPILED = {}
+START_NS = time.time_ns()
 
 
-def _toml(path):
+def toml(path):
     st = os.stat(path)
     sig = (st.st_mtime_ns, st.st_size)
     hit = _READ.get(path)
@@ -138,7 +138,7 @@ def robot_sources(name=ROBOT):
     while cur:
         p = _robot_path(cur, near)
         chain.append(p)
-        cur, near = _toml(p).get('extends'), os.path.dirname(p)
+        cur, near = toml(p).get('extends'), os.path.dirname(p)
     return library_sources() + tuple(sorted(chain))
 
 
@@ -159,20 +159,20 @@ _BODY_MODS = ('mechatronics', 'figure', 'linkage', 'skeleton', 'structural', 'gu
 def hose_table(name: str = ROBOT) -> dict[str, Any]:
     """Declarative hose routing spans (`machine/world/hoses/<name>.toml`), `{}` if absent."""
     path = os.path.join(HERE, 'world', 'hoses', name + '.toml')
-    return dict(_toml(path)) if os.path.isfile(path) else {}
+    return dict(toml(path)) if os.path.isfile(path) else {}
 
 
 def print_table(name: str = ROBOT) -> dict[str, Any]:
     """The build's printed frame weighed on its links (`machine/body/prints/<name>.toml`), `{}` if absent."""
     path = os.path.join(HERE, 'body', 'prints', name + '.toml')
-    return dict(_toml(path)) if os.path.isfile(path) else {}
+    return dict(toml(path)) if os.path.isfile(path) else {}
 
 
 def load_table(name: str = ROBOT) -> dict[str, Any]:
     """What the build's joints bore through the scenarios it stood (`machine/body/loads/<name>.toml`, written by
     `tools/sim/legload.py --table --write`), `{}` if it has none measured."""
     path = os.path.join(HERE, 'body', 'loads', name + '.toml')
-    return dict(_toml(path)) if os.path.isfile(path) else {}
+    return dict(toml(path)) if os.path.isfile(path) else {}
 
 
 def body_sources(name=ROBOT):
@@ -192,7 +192,7 @@ def compiled(key: str, paths, builder) -> dict[str, Any]:
     first run or whenever any source file in `paths` changes (by stat signature + SHA-256 digest)."""
     ordered = tuple(sorted({os.path.abspath(p) for p in paths}))
     sig = tuple((st.st_mtime_ns, st.st_size) for st in (os.stat(p) for p in ordered))
-    mem = _COMPILED.get(key)
+    mem = COMPILED.get(key)
     if mem is not None and mem[0] == sig:
         return mem[1]
     h = hashlib.sha256()
@@ -209,13 +209,13 @@ def compiled(key: str, paths, builder) -> dict[str, Any]:
                 saved = json.load(f)
             if isinstance(saved, dict) and saved.get('digest') == digest:
                 payload = _from_json(saved['payload'])
-                _COMPILED[key] = (sig, payload)
+                COMPILED[key] = (sig, payload)
                 return payload
         except (OSError, ValueError, KeyError):
             pass
     payload = builder()
-    if any(p.endswith('.py') and s[0] > _START_NS for p, s in zip(ordered, sig)):
-        _COMPILED[key] = (sig, payload)
+    if any(p.endswith('.py') and s[0] > START_NS for p, s in zip(ordered, sig)):
+        COMPILED[key] = (sig, payload)
         return payload
     os.makedirs(CACHE, exist_ok=True)
     fd, tmp = tempfile.mkstemp(dir=CACHE, prefix=key + '.', suffix='.tmp')
@@ -235,7 +235,7 @@ def compiled(key: str, paths, builder) -> dict[str, Any]:
         if os.path.exists(tmp):
             os.unlink(tmp)
         raise
-    _COMPILED[key] = (sig, payload)
+    COMPILED[key] = (sig, payload)
     return payload
 
 
@@ -285,7 +285,7 @@ def _resolve(raw, part=None):
 
 def library():
     """{part: {name: its data}} of every part in the library."""
-    out = {part: _resolve(_toml(os.path.join(LIBRARY, part + '.toml')), part) for part in LIBRARY_PARTS}
+    out = {part: _resolve(toml(os.path.join(LIBRARY, part + '.toml')), part) for part in LIBRARY_PARTS}
     wep = max(float(v['wep_amps']) for v in out['inverters'].values())
     for m in out['motors'].values():
         if 'kv' not in m and 'pole_pairs' in m and 'flux_vs' in m:
@@ -304,14 +304,14 @@ def primary_inverter(rbt=None, lib=None) -> str:
 
 def materials():
     """Structural laminates, metals, stock carbon tubes and thermal material constants (`materials.toml`)."""
-    return _toml(os.path.join(LIBRARY, 'materials.toml'))
+    return toml(os.path.join(LIBRARY, 'materials.toml'))
 
 
 def control():
     """The control design's targets, stated once for every machine (`control.toml`): a loop's damping ratio,
     the phase its delays may take, its factors over a motion, a fall and an outer loop, its observer's over
     it and the excursion its authority is judged at."""
-    return _toml(os.path.join(LIBRARY, 'control.toml'))
+    return toml(os.path.join(LIBRARY, 'control.toml'))
 
 
 def laminate_j_k(inv, mat) -> float:
@@ -347,7 +347,7 @@ def fan_curve(inv, hs, amb: float) -> tuple[float, float, float]:
 
 def environment(name: str | None = ROBOT):
     """Physical environment, atmosphere, contact solver, flight pack and weather (`world.toml`)."""
-    base = _toml(os.path.join(LIBRARY, 'world.toml'))
+    base = toml(os.path.join(LIBRARY, 'world.toml'))
     over = robot(name).get('world') if name else None
     return _merged(base, over) if isinstance(over, dict) else dict(base)
 
@@ -355,7 +355,7 @@ def environment(name: str | None = ROBOT):
 def crafts(spec: str | None = None):
     """Declarative physical construction of every aircraft and variant (`aircraft/crafts.toml` or `spec`):
     a craft its own laid on `[shared]`, a variant (`extends`) its own on its craft."""
-    raw = _toml(os.path.abspath(spec) if spec else CRAFTS)
+    raw = toml(os.path.abspath(spec) if spec else CRAFTS)
     shared = raw['shared']
     return _resolve({name: cfg if name == 'shared' or 'extends' in cfg else _merged(shared, cfg)
                      for name, cfg in raw.items()})
@@ -464,7 +464,7 @@ def robot(name=ROBOT, near: str | None = None) -> dict:
     `swap` the motors it takes for that one's in every stack it names no motor for. A joint the build's
     `[cloth]` dresses in nothing is bare (BARE), laid after those the table names, in the stacks' order."""
     path = _robot_path(name, near)
-    raw_b, lib = _toml(path), library()
+    raw_b, lib = toml(path), library()
     own, stacks = raw_b.get('drives', {}), {}
     if 'extends' in raw_b:
         base, swap = robot(raw_b['extends'], os.path.dirname(path)), raw_b.get('swap', {})

@@ -279,8 +279,8 @@ def test_balloons_on_what_the_robot_sees(report):
                               ('bed', (200, 140, 80), [(140, 110), (220, 110), (220, 190), (140, 190)])]), 110, 36)
     pip_txt = ''.join(chr(code) for _rc, (code, _k) in sorted(pip.items()))
     held_c: dict = {}
-    c1 = show_humanoid._steady_int(12.48, held_c, ('torque', 'spine'))
-    c2 = show_humanoid._steady_int(12.56, held_c, ('torque', 'spine'))
+    c1 = show_humanoid.steady_int(12.48, held_c, ('torque', 'spine'))
+    c2 = show_humanoid.steady_int(12.56, held_c, ('torque', 'spine'))
     report.check('stereo reclass retires stale verb, chair never downgrades to stool, tenths and callouts hold '
                  'deadband, mid-rise hides room balloons, bare F picks faced offer, clipped rings and PiP stay steady',
                  reclassed == [('F1', 'sit_chair')] and kept_chair == ['chair'] and d_a == d_b and mid_rise == []

@@ -171,7 +171,7 @@ def _check_drives(report):
     # asked highest slot first: the locks are still taken lowest first
     rotors = [{'slot': slot, 'cut': False, 'ask': 0.0, 'pairs': 1.0, 'angle': 0.0,
                'rig': _Named(gates=_Named(off=lambda: None),
-                             board=_Named(drive=_Named(_lock=_Lock(slot, told, stand._DRIVES_LOCK))))}
+                             board=_Named(drive=_Named(_lock=_Lock(slot, told, stand.DRIVES_LOCK))))}
               for slot in reversed(SLOTS)]
     stand.drives_pass(rotors, 1, TS, {})
     low, high = SLOTS

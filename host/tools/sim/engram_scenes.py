@@ -77,7 +77,7 @@ def setup_checkpoint(scene_name, sight=False):
                 worker.stepped(s)
         return s, (None if sight else checkpoint.capture(s))
     except BaseException:
-        worker._close_session(s)
+        worker.close_session(s)
         raise
 
 
@@ -246,7 +246,7 @@ def eval_bed(s, combo, wobble):
     from tools.sim import scenarios
 
     g, w, m, d, hands_id = prep_trial(s, combo, wobble)
-    robot_own = np.array([edge._rooted(m, b, w.pelvis) for b in range(m.nbody)], int)
+    robot_own = np.array([edge.rooted(m, b, w.pelvis) for b in range(m.nbody)], int)
     robot_own[[m.body(n).id for n in edge.INSOLES]] = 2
     kinds = {m.body(n).id: k for n, k in scenarios.BEARS.items()}
     force = np.zeros(6)

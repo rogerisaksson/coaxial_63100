@@ -28,7 +28,7 @@ arithmetic.hold()
 ALL_MEASURES = None
 
 
-def _all_measures():
+def all_measures():
     """Return tuple of all dynamic-similarity measure names in `stunts.MOVES`."""
     global ALL_MEASURES
     if ALL_MEASURES is None:
@@ -87,7 +87,7 @@ def diagnose(moved, ref, signature, stood, head_hit, scale_min, jerk_99, refused
     return tags + [label for _ov, label in gaps[:3]]
 
 
-def _patched_command(cmd, engram_names, g):
+def patched_command(cmd, engram_names, g):
     """Dispatch `cmd` using an active hot-swapped engram entry when matching `take` or `pattern`."""
     from machine.process import engrams
     from tools.sim import stunts
@@ -148,7 +148,7 @@ def evaluate_stunt(stunt_key, engram_names=(), spec_list=None, wobble=0.0):
             w._mj.mj_forward(m, d)
         head_id = m.body('head').id
         hands_id = [m.body('left_hand').id, m.body('right_hand').id]
-        ordered = sorted(((at, _patched_command(c, engram_names, g)) for at, c in plan), key=lambda x: x[0])
+        ordered = sorted(((at, patched_command(c, engram_names, g)) for at, c in plan), key=lambda x: x[0])
         k, began, fell, hit = 0, None, None, None
         rows, track, told_at = [], [], -math.inf
         scale_min = 1.0
@@ -176,7 +176,7 @@ def evaluate_stunt(stunt_key, engram_names=(), spec_list=None, wobble=0.0):
             rows = [r for r in rows if float(r['t']) <= cut]
         moved = stunts.moved(rows, *scenarios.stunt_window(stunt_key, began or math.inf))
         far_sig = float(stunts.far(moved, ref, signature))
-        far_all = float(stunts.far(moved, ref, _all_measures()))
+        far_all = float(stunts.far(moved, ref, all_measures()))
         head_ok = hit is None or hit < scenarios.FALL_M_S
         met = bool(stunts.met(moved, ref, signature) and head_ok)
         stood = fell is None

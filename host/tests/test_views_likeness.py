@@ -38,7 +38,7 @@ def _figure(path):
         out.write('\n'.join(lines) + '\n')
 
 
-def _garments(folder):
+def garments(folder):
     """A tee and trousers as a cloth simulator sews them, on a larger body 50 mm ahead, its arms hung 45 deg,
     thinned (`tools.sim.sewn`) under worn/ in `folder`: a piece a mesh, sewn where 20 corners meet; a thread on
     the tee shares 8. The trousers' seat is closed between their legs, open at their waist."""
@@ -160,7 +160,7 @@ def test_sewn_garments_laid_on_a_figure(report):
     with tempfile.TemporaryDirectory() as folder:
         path = os.path.join(folder, 'figure.obj')
         _figure(path)
-        pieces, made = _garments(folder)
+        pieces, made = garments(folder)
         v, groups, _at = wavefront.read(path)
         sewn = likeness._sewn(path)
     part = {names.split()[0]: v[np.unique(t)] for names, t in groups}
@@ -202,7 +202,7 @@ def test_sewn_garments_laid_on_a_figure(report):
                  valley < ridge - 0.05 and garment.SHADES[0] <= shade.min() and shade.max() <= garment.SHADES[1],
                  'a valley %.2f, a ridge %.2f' % (valley, ridge))
     at = np.array([lit.KEY]) + (0.0, 0.0, float(np.linalg.norm(lit.KEY)))
-    gloss, matt = (lit._light(at, np.array([lit.paint((200, 40, 40), woven)]), np.zeros((1, 2)))[0].astype(int)
+    gloss, matt = (lit.light(at, np.array([lit.paint((200, 40, 40), woven)]), np.zeros((1, 2)))[0].astype(int)
                    for woven in (False, True))
     report.check('cloth is matt: woven, a paint wears no highlight where one gleams',
                  gloss[1] > matt[1] + 40 and matt[1] * 4 < matt[0], '%s gleaming, %s woven' % (gloss.tolist(), matt.tolist()))

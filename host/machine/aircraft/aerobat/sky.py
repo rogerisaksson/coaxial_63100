@@ -3,8 +3,8 @@ import math
 
 from machine.aircraft.aerobat.airframe import (DRIVES, FOOT_M, K_PITCH_Q, K_ROLL_Q, K_THRUST, K_YAW_Q,
                                                PROP_R, PROP_Z, RHO, ROTOR_DRAGS, ROTOR_TURNS, RUNWAY_RAD,
-                                               SKID_M, WING, _aero_cda,
-                                               _aero_inflow, _prop_drag, drive_loads, mjcf, slipstream)
+                                               SKID_M, WING, aero_cda,
+                                               aero_inflow, prop_drag, drive_loads, mjcf, slipstream)
 from machine.aircraft.helicopter import sky as hsky
 from machine.aircraft.quad import STEP_S
 from machine.aircraft.wingborne import PITCH_REST, wing_substep
@@ -22,7 +22,7 @@ class Sky(hsky.Sky):
 
     def __init__(self, things=()):
         self.rudder_force, self.wing = 0.0, WING
-        hsky._init_sky(self, mjcf(things), SKID_M + FOOT_M, ('hstab', 'vfin'))
+        hsky.init_sky(self, mjcf(things), SKID_M + FOOT_M, ('hstab', 'vfin'))
         self._wing_step = bodied.on_body(wing_substep, 'wing_substep', tuple(range(1, 9)))
         self._rest_pose()
 
@@ -45,14 +45,14 @@ class Sky(hsky.Sky):
         (w_p, _w_s), (throt, elev, ail, rud), (wx, wy, wz), along, vh = self._unpack_and_wind(
             command, dt, air, driven)
         signed_along = along if throt >= 0.0 else -along
-        self.lift, self.share = K_THRUST * w_p * w_p, _aero_inflow(signed_along, vh, w_p)
+        self.lift, self.share = K_THRUST * w_p * w_p, aero_inflow(signed_along, vh, w_p)
         lift = self.lift * self.share * self.ground(1.0) * throt
         q_s = slipstream(along, self.lift * self.share)
         self.rudder_force = tau_rud = K_YAW_Q * q_s * rud
         ab0 = K_PITCH_Q * q_s * elev
-        ab1 = K_ROLL_Q * q_s * ail - _prop_drag(self.share, elev, ail, w_p)
+        ab1 = K_ROLL_Q * q_s * ail - prop_drag(self.share, elev, ail, w_p)
         ab2 = tau_rud
-        dk, d = 0.5 * RHO * _aero_cda(elev, ail), self.data
+        dk, d = 0.5 * RHO * aero_cda(elev, ail), self.data
         for _ in range(max(1, int(round(dt / STEP_S)))):
             self._wing_step(self, lift, wx, wy, wz, dk, ab0, ab1, ab2)
             if d.ncon and self.hit is None:

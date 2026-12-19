@@ -105,7 +105,7 @@ def built(what, low, high, jobs, beat=BEAT_S):
         waiting[0]['done'].wait(beat)
 
 
-def _errand(r, twist, seconds):
+def errand(r, twist, seconds):
     from machine.law import barrier
     from machine.way import cocoon
     g = r.s['g']
@@ -117,7 +117,7 @@ def _errand(r, twist, seconds):
     r.go(seconds)
 
 
-def _hold_hulls(r):
+def hold_hulls(r):
     """Hold and persist any `barrier.HULLS` and `cocoon.CAPACITIES` shapes on `r` whose C libraries finished building."""
     if not hasattr(r, 's'):
         return
@@ -153,14 +153,14 @@ def _hold_craft(r):
     if fl is None:
         return
     from terminal.views.quad import flying
-    flying._warm_core(fl.flight['core'], fl.sky, fl.law, fl.flight, fl.rotors)
+    flying.warm_core(fl.flight['core'], fl.sky, fl.law, fl.flight, fl.rotors)
 
 
 def _laid(machine):
     """`machine` laid as its page lays it - the robot blind (`pace.Run`), a craft flown (`pace.Flown`) - and what it
     does while its parts are met, [(what, fn(laid))]."""
     if machine == ROBOT:
-        return pace.Run(blind=True), [(what, functools.partial(_errand, twist=twist, seconds=seconds))
+        return pace.Run(blind=True), [(what, functools.partial(errand, twist=twist, seconds=seconds))
                                       for what, twist, seconds in ERRANDS]
     return pace.Flown(machine, blind=True), [('flying', functools.partial(_flown, seconds=FLOWN_S))]
 
@@ -184,7 +184,7 @@ def compiled(machine=ROBOT, width=None):
             do(r)
             for _ in range(ROUNDS):
                 yield from built(what, share - half, share, held.unbuilt())
-                _hold_hulls(r)
+                hold_hulls(r)
                 r.go(HOLD_S)
                 got, numpy, under = bodied.met(since)
                 yield share + half, '%s: HELD %d OF %d' % (what.upper(), got, got + numpy + under)

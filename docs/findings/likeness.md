@@ -297,7 +297,7 @@ clothes over mechanism and guards (`coaxial.graphics.plated`, `guards`,
   dots along a row lit and a dot aside a row down, the rib rising to the
   right where the surface faces right and to the left where left. The
   screen rides the colour's fourth byte, a card's alpha and
-  `lit._light`'s alike - a hard shell's twill a quarter over the hand -;
+  `lit.light`'s alike - a hard shell's twill a quarter over the hand -;
   the twills are kept whole a raster's size and copied in where due,
   0.44 ms at 150 x 75 cells where told a dot at a time took 2.8.
 - A mark is a row of segments told by corners of the guard, drawn a dot

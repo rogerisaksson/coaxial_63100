@@ -119,7 +119,7 @@ def placed(state):
     upright, app = _memo(state, ('placed', focus), make), state['app']
     if not state['mirror']:
         return apps.facing(_memo(state, ('apps', app, focus), lambda: apps.placed(tree, upright, app, None, focus)),
-                           state['cam']) if _apping(state) else upright
+                           state['cam']) if apping(state) else upright
     width, height = sized(state)
     room_, kin, keys = (width, height, leaves.width(width)), context(state), keyed(state)
     return _memo(state, ('mirror', focus, app, room_, tuple(keys.items())),
@@ -143,7 +143,7 @@ def context(state):
     applications' tree (apps.seen), the layers at the trunk, else the open node's children as laid."""
     if state['find'] is not None:
         return [node for layer in sorted(hits(state)) for node, _named in hits(state)[layer]]
-    if _apping(state):
+    if apping(state):
         return apps.seen(placed(state), state['cam'], *sized(state), PAGE)
     if state['focus'] < 0:
         return list(range(len(LAYERS)))
@@ -166,7 +166,7 @@ def sized(state):
 def frame(state, node):
     """(target, distance) that frames `node` and what it opens - the trunk whole at none -, standing in the
     view's middle (aim.centred); the mirror's world whole, the applications what they light."""
-    if state['mirror'] or _apping(state):
+    if state['mirror'] or apping(state):
         return mirror.framed(placed(state), *sized(state)) if state['mirror'] \
             else apps.framed(placed(state), state['cam'], sized(state))
     if node < 0:
@@ -193,7 +193,7 @@ def _mirrored(state, _key, _now):
         else frame(state, state['focus'])
 
 
-def _apping(state):
+def apping(state):
     """Whether the applications' tree shows (atlas/apps.py): A's, no dataflow, a node open none or anchored."""
     return state['apps'] and not state['mirror'] and (state['focus'] < 0 or apps.anchor(state['tree'], state['focus']) >= 0)
 
@@ -215,7 +215,7 @@ def _flowed(state, key, now):
 def opening(state, node):
     """`node` opened (`focused`): in the applications' tree the terminal, a branch or a page chosen - the page
     chosen opened again, its own subtree grown out of it."""
-    chose = _apping(state) and (node == 0 or node in apps.clades(state['tree'])['up']) \
+    chose = apping(state) and (node == 0 or node in apps.clades(state['tree'])['up']) \
         and not (node == state['app'] and node >= 0)
     if chose:
         state['app'] = None if node == 0 else node
@@ -241,8 +241,8 @@ def listing(state, mid):
 
 turned, moved, zoomed, wheeled = _keys.turned, _keys.moved, _keys.zoomed, _keys.wheeled
 mouse, clicked = _keys.mouse, _keys.clicked
-_keyed, _paged, _upped, _middled = _keys._keyed, _keys._paged, _keys._upped, _keys._middled
-_turned, _homed, _finding, _web = _keys._turned, _keys._homed, _keys._finding, _keys._web
+_keyed, _paged, _upped, _middled = _keys.keyed, _keys.paged, _keys.upped, _keys.middled
+_turned, _homed, _finding, _web = _keys._turned, _keys.homed, _keys.finding, _keys.web
 ROWS = _keys.rows_for(FKEYS, DIGITS, ZOOM_KEY, _flowed, _mirrored, _apps)
 PAD = bindings.page(ROWS, take=panel.typed)
 
@@ -252,7 +252,7 @@ def titled(state, mid, width):
     name and its brief (its kind where it has none), as wide as the frame lets it."""
     tree = state['tree']
     head = ('DATAFLOW ' + apps.named(tree, apps.system(tree, state['app']))) if state['mirror'] else \
-        'APPS' if _apping(state) else 'TREE'
+        'APPS' if apping(state) else 'TREE'
     if mid is None:
         return head
     placing = placed(state)
@@ -276,7 +276,7 @@ def draw_of(view, state, keys=''):
         if turned_over and state.get('art') != (width, height):   # the mirror world framed for this drawing
             state['goal']['target'], state['goal']['distance'] = frame(state, state['focus'])
         aim.eased(state, time.monotonic(),
-                  lambda: _apping(state) and ((state['app'], state['focus']), *frame(state, state['focus'])))
+                  lambda: apping(state) and ((state['app'], state['focus']), *frame(state, state['focus'])))
         placing, marks = placed(state), keyed(state)
         # The child nearest the viewport, whichever page of keys holds it: its panel, its mark, its brief.
         named = {n: marks.get(n, '') for n in context(state)}
@@ -293,7 +293,7 @@ def draw_of(view, state, keys=''):
         state['art'] = (width, height)
         fell = state['fell']
         mid = (mirror.middle(placing, fell, sight, width) if turned_over
-               else _apping(state) and (state['app'] if state['focus'] < 0 else state['focus'])
+               else apping(state) and (state['app'] if state['focus'] < 0 else state['focus'])
                or panel.middle(fell, sight, named))
         boxes = panel.boxes(state, listing(state, mid), mid, marks, hits(state), placing.get('names'))
         return frame_of(view, state['origin'], TITLE, drawing(rows), boxes, bindings.shown(PAD, state),

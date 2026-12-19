@@ -225,7 +225,7 @@ def fold(depth, top, sun, width, height):
 ART_DISC = 0.96
 
 
-def _art_hit(m, u, v, distance, tz, back, art_w, art_h, plane=0.0):
+def art_hit(m, u, v, distance, tz, back, art_w, art_h, plane=0.0):
     """The art cell under each cell's own surface point (numpy arrays), that
     point's rise above the art's plane, and whether it is inside the unit
     disc at all: (ix, iy, rise, inside).
@@ -304,7 +304,7 @@ def shade(depth, top, sun, cam, m, pivot, slope, floor,
             if len(_DENSE) >= 16:
                 _DENSE.clear()
             ink_of = _DENSE[id(dense)] = (dense, np.asarray(dense))
-        aix, aiy, arise, inside = _art_hit(m, u, v, distance, tz, back, art_w, art_h, plane)
+        aix, aiy, arise, inside = art_hit(m, u, v, distance, tz, back, art_w, art_h, plane)
         hit = lid & inside
         ink = np.where(hit, ink_of[1][aiy, aix], -1)
         ix, iy, rise = np.where(hit, aix, px), np.where(hit, aiy, py), np.where(hit, arise, 0.0)

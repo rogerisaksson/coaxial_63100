@@ -261,9 +261,9 @@ def test_a_stale_address_is_not_a_broker(report):
 
         # The hole this closes: `auto` saw the file, committed to a real port,
         # and raised instead of falling back.
-        from coaxial.comm.session import _answers
+        from coaxial.comm.session import answers
         report.check('and the session layer says it does not answer',
-                     _answers({'host': '127.0.0.1', 'tcp': 8792}) is False)
+                     answers({'host': '127.0.0.1', 'tcp': 8792}) is False)
     finally:
         stop()
 
@@ -272,7 +272,7 @@ def test_a_stale_address_is_not_a_broker(report):
     fake = Fake()
     served(fake)
     try:
-        from coaxial.comm.session import _answers as asks
+        from coaxial.comm.session import answers as asks
         report.check('a live broker answers that question',
                      asks({'host': ADDRESS[0], 'tcp': ADDRESS[1]}) is True)
         attached = broker.attach(ADDRESS, timeout=1.0)

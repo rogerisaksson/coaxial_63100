@@ -223,8 +223,8 @@ def parts(meshes, extra, liked: Any = None, own_head=False):
     for s, side in ((1.0, 'left_'), (-1.0, 'right_')):
         if not body:
             break
-        ua = mechanism._tube((0.0, -0.065, 0.0), (-0.014 * s, -0.150, -0.016), 0.0125, paint(mechanism.CARBON))
-        fa = mechanism._tube((0.0, -0.085, 0.0), (0.0, -0.146, -0.015), 0.010, paint(mechanism.CARBON))
+        ua = mechanism.tube((0.0, -0.065, 0.0), (-0.014 * s, -0.150, -0.016), 0.0125, paint(mechanism.CARBON))
+        fa = mechanism.tube((0.0, -0.085, 0.0), (0.0, -0.146, -0.015), 0.010, paint(mechanism.CARBON))
         out.append(('hung_bridge_' + side + 'upper_arm', side + 'upper_arm', (), z0, 0.0,
                     (*ua[:3], np.full(len(ua[0]), TUBE))))
         out.append(('hung_bridge_' + side + 'forearm', side + 'forearm', (), z0, 0.0,

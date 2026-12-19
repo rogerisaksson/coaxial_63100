@@ -188,8 +188,8 @@ def planted(emu, node):
     chain = ['%s Node %d' % (worlds.STO, node),
              '%s Library "%s"' % (worlds.STO, library.replace(os.sep, '/'))]
     if emu.world is None:
-        return chain + ['%s DcBusVolts %s' % (worlds.AFE, worlds._decimal(worlds.LINK_VOLTS)),
-                        '%s NtcCelsius %s' % (worlds.AFE, worlds._decimal(worlds.IDLE_NTC_C))]
+        return chain + ['%s DcBusVolts %s' % (worlds.AFE, worlds.decimal(worlds.LINK_VOLTS)),
+                        '%s NtcCelsius %s' % (worlds.AFE, worlds.decimal(worlds.IDLE_NTC_C))]
     unit = getattr(emu, 'first', 1) + node
     return chain + worlds.commands(emu.world, node, library, first=node == 0,
                                    count=getattr(emu, 'nodes', 1), unit=unit)

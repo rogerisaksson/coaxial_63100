@@ -1,4 +1,4 @@
-"""What a board is mounted in: thermal_app.c's network and air as the C lays them, the
+"""What a board is mounted in. The network and air of thermal_app.c as the C lays them, the
 mirror's the same, each application shedding as its reasons say, the stand-in mounted."""
 import ctypes
 import os
@@ -176,11 +176,11 @@ def test_heterogeneous_inverter_and_gearbox_derivations(report, _lib):
                  and drives.zeta('left_knee') == drives.BOX_ZETA and drives.zeta('left_foot') == 0.0)
     from machine.aircraft import flightpack
     from machine.body import compile as body_compile, gearbox, mjcf, peripherals, structural
-    raw_inv = mechatronics._toml(os.path.join(mechatronics.LIBRARY, 'inverters.toml'))
-    raw_w = mechatronics._toml(os.path.join(mechatronics.LIBRARY, 'world.toml'))
+    raw_inv = mechatronics.toml(os.path.join(mechatronics.LIBRARY, 'inverters.toml'))
+    raw_w = mechatronics.toml(os.path.join(mechatronics.LIBRARY, 'world.toml'))
     report.check('passive armatures, backlash stops and mesh smoothing generalize per stack',
-                 mjcf._passive_j('left_wrist') > 0.0
-                 and mjcf._held_deg('left_gripper') == mjcf.HELD_DEG
+                 mjcf.passive_j('left_wrist') > 0.0
+                 and mjcf.held_deg('left_gripper') == mjcf.HELD_DEG
                  and structural.FLEX_DEG == 0.5 * drives.BACKLASH_DEG
                  and gearbox.MESH_RAD_S > 0.0 and body_compile.ENC_RAD > 0.0
                  and peripherals.identify()['wear']['unit']['kt'] > 0.0)

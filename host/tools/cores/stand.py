@@ -164,9 +164,9 @@ def _biquad_floats(sections):
 #: guards its slot against its second thread) by ascending slot, then this one; nothing is taken under it, and the
 #: workers the pass waits on are C's, taking no lock of Python's. Free in a forked child, as the workers are there
 #: (`drive_forked`): a pass its parent ran at the fork held it there for good, its holder not in the child.
-_DRIVES_LOCK = threading.Lock()
+DRIVES_LOCK = threading.Lock()
 if sys.platform != 'win32':
-    os.register_at_fork(after_in_child=_DRIVES_LOCK._at_fork_reinit)  # pyright: ignore[reportAttributeAccessIssue]
+    os.register_at_fork(after_in_child=DRIVES_LOCK._at_fork_reinit)  # pyright: ignore[reportAttributeAccessIssue]
 
 
 #: Rotor angle wrap period (rad): exact multiple of 2*pi and geared ornithopter crank ratios (6:1).
@@ -208,11 +208,11 @@ def drives_pass(rotors, periods, tick_s, faults):
         speeds[k] = rk['ask']
     held = 0
     try:
-        # each rotor's slot is its own thread's or this pass's, never both (`_DRIVES_LOCK`'s order)
+        # each rotor's slot is its own thread's or this pass's, never both (`DRIVES_LOCK`'s order)
         for lock in locks:
             lock.acquire()
             held += 1
-        with _DRIVES_LOCK:
+        with DRIVES_LOCK:
             fn(n, slots, periods, moe, supplied, speeds, out, tripped)
     finally:
         for lock in locks:

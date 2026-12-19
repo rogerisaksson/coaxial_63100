@@ -297,7 +297,7 @@ def observe_wind_spin_np(wind, push_hat, spin_hat, turn_hat, u, fast, alpha, gam
 
 
 def smooth_target_np(has_r, r_prev, w_ff_in, flip_ang, want_up, sign, yaw, rate, pace, dt):
-    """Rate- and acceleration-bounded SO(3) target filter matching `kit._smooth_target`."""
+    """Rate- and acceleration-bounded SO(3) target filter matching `kit.smooth_target`."""
     import numpy as np
     r0 = align_axis(np.stack([0.0, sign, 0.0]), want_up, mat_mul(rot_y(yaw), rot_x(flip_ang)))
     wt = np.stack([0.0, sign * rate, 0.0])
@@ -330,7 +330,7 @@ def paced_np(x):
 
 def stunt_step_np(flip_ang, roll_ang, piro_ang, tic_phase, flips, rolls, nose_val, osc_amp, osc_hz,
                   turn, yaw, rate, acc_des, dt, through=-1.0, kappa=1.0):
-    """Open-loop stunt trajectory generator matching `kit._stunt_step`."""
+    """Open-loop stunt trajectory generator matching `kit.stunt_step`."""
     import numpy as np
     pace = paced_np(through)
     df, dr = -math.tau * flips * dt * pace, -math.tau * rolls * dt * pace
@@ -395,7 +395,7 @@ def so3_torques_np(turn, r_des, w_ff, spin, turn_hat, inertia, kp, kd, a_ff=None
 
 
 def dive_vertical_np(ay_raw, a_horiz, light_val, falling, gravity):
-    """Banked-dive vertical thrust floor matching `kit._dive_vertical`."""
+    """Banked-dive vertical thrust floor matching `kit.dive_vertical`."""
     import numpy as np
     blend = np.clip((a_horiz - SO3['dive_start_g'] * gravity) / (SO3['dive_span_g'] * gravity), 0.0, 1.0)
     ay_floor = (1.0 - blend) * (light_val * gravity) + blend * np.minimum(
@@ -405,7 +405,7 @@ def dive_vertical_np(ay_raw, a_horiz, light_val, falling, gravity):
 
 
 def gov_speed_np(gov, boost, stunt, inv, rate, rate_thr, along, f_des, weight, gravity):
-    """Governor target speed matching `kit._gov_speed`."""
+    """Governor target speed matching `kit.gov_speed`."""
     import numpy as np
     load = np.maximum(libm.hypot(along[0], along[1]) / gravity, np.abs(f_des) / weight - 1.0)
     share = np.clip((load - SO3['gov_load_start']) / SO3['gov_load_span'], 0.0, 1.0)
@@ -414,7 +414,7 @@ def gov_speed_np(gov, boost, stunt, inv, rate, rate_thr, along, f_des, weight, g
 
 
 def step_hold_np(has_al, al_cur, al_to, up_cur, up_to, wg_cur, wg_to, plan_dt, along_in, up_pull_in, dt):
-    """Interpolate outer plan across inner ticks matching `kit._step_hold`."""
+    """Interpolate outer plan across inner ticks matching `kit.step_hold`."""
     import numpy as np
     s = np.minimum(1.0, dt / np.maximum(plan_dt, 1e-6))
     al_n = al_cur + (al_to - al_cur) * s

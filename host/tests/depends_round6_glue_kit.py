@@ -56,14 +56,14 @@ def _scene(q, kept=None):
         return np.zeros(2), np.zeros(2), 3.0, np.zeros(2)
 
     def released(_was, _iota, eta, _kept, sat, _told, _a, _y, _c, _loads, _fr, _held, out, _dt):
-        held = out[emancipation._REF_LEG] + 1.0     # read off `out`: a pass run twice shows
+        held = out[emancipation.REF_LEG] + 1.0     # read off `out`: a pass run twice shows
         return eta, np.full(2, sat), np.zeros(2), np.ones(2), np.zeros(2), np.zeros(2), held, held + 1.0, held + 2.0
 
     fr = np.zeros(modal.FRAME)
     fr[modal.ROT], fr[modal.WEIGHT] = np.eye(3).ravel(), 300.0
     reach = 0.5 * (somatic.RHO[0] + somatic.RHO[1]) * somatic.LEG_M
     g = {'fr': fr, 'a': np.zeros(modal.ASK), 'y': np.zeros(modal.SENSED), 'loads': [20.0, 30.0], 'sat': 0.0,
-         'seat_on': 0.0, 'seat_near': 1.0, 'held_ref': np.zeros(len(emancipation._REF_LEG)), 't': 0.25,
+         'seat_on': 0.0, 'seat_near': 1.0, 'held_ref': np.zeros(len(emancipation.REF_LEG)), 't': 0.25,
          'twist': (0.0, 0.0, 0.0), 'em_asked': asked, 'em_released': released, 'em_opening': None,
          'capped': somatic.capped, 'leaned': somatic.leaned, 'kept': kept or seated.kept,
          'borne': types.SimpleNamespace(kept=[borne.Borne()]), 'seen': None if q is None else _Seen(q)}
@@ -229,7 +229,7 @@ def _check_given(report, q):
     orders = []
     for stood in (0, 1):                                # the leg that stands, pre-swing; the other folded in its swing
         a = np.zeros(modal.ASK)
-        a[modal._ST0 + stood], a[modal._SW0 + stood], a[modal._FL0 + 1 - stood] = 1.0, 1.0, 1.0
+        a[modal.ST0 + stood], a[modal.SW0 + stood], a[modal.FL0 + 1 - stood] = 1.0, 1.0, 1.0
         fast, slow = pair(a)
         orders.append((fast is not quick.MISS and _same(fast, slow), list(fast['fold']), list(slow['fold'])))
     report.check('modal.given in C lays `fold` in its reference\'s order: the folded legs, then the pre-swing ones',
@@ -273,11 +273,11 @@ def _check_shielded(report, q):
         posture[:] = 9.0
         return np.ones(len(d)), -np.ones(len(d))
 
-    n, act = len(schema._THRESH), np.arange(4)
+    n, act = len(schema.THRESH), np.arange(4)
     near = {'d': np.zeros(n), 'J': np.zeros((n, 4))}
     s = {'M': np.eye(4), 'v': np.zeros(4), 'q': np.zeros(4)}
     fast = q.shielded(near['d'], near['J'], s['M'], s['v'], s['q'], np.arange(6.0), 48.0, act,
-                      np.ascontiguousarray(schema._THRESH, dtype=np.float64), shield, quick.MISS)
+                      np.ascontiguousarray(schema.THRESH, dtype=np.float64), shield, quick.MISS)
     slow = schema.shielded(types.SimpleNamespace(act=act), near, s, {'posture': np.arange(6.0)}, 48.0, shield)
     report.check('schema.shielded in C copies the posture as it lies after the shield\'s part, not as it lay before',
                  fast is not quick.MISS and _same(fast, slow),

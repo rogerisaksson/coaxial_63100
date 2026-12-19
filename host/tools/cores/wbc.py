@@ -15,7 +15,7 @@ from tools.cores import quick
 from tools.cores.wbc_sources import FLAGS, INCLUDES, SOURCES
 from tools.cores import wbc_types as _types
 
-DRIVEN, N, _define = _types.DRIVEN, _types.N, _types._define
+DRIVEN, N, define = _types.DRIVEN, _types.N, _types.define
 Ask, Contacts, Drives, Heat, OrthoRow, Out, World = (
     _types.Ask, _types.Contacts, _types.Drives, _types.Heat, _types.OrthoRow, _types.Out, _types.World)
 

@@ -53,7 +53,7 @@ def cell_key(point, step):
             int(math.floor(point[2] / step)))
 
 
-def _clustered(faces, divisions, keep=None):
+def clustered(faces, divisions, keep=None):
     """(positions, indices, normals) for `faces`, vertices snapped to a
     grid.
     """
@@ -136,7 +136,7 @@ def face_normal(a, b, c, stated):
     return None
 
 
-def _centred(faces):
+def centred(faces):
     """Every face centred on the model and scaled to two units across."""
     xs = [v[0] for corners, _n in faces for v in corners]
     ys = [v[1] for corners, _n in faces for v in corners]
@@ -165,7 +165,7 @@ def loaded(path):
     if got is None:
         _LOADED.clear()
         with open(path, 'rb') as f:
-            got = _centred(list(_faces(f.read())))
+            got = centred(list(_faces(f.read())))
         _LOADED[stamp] = got
     return got
 
@@ -180,5 +180,5 @@ def facets(path, divisions=GRID):
     if got is None:
         if len(_FACETS) >= 16:
             _FACETS.clear()
-        got = _FACETS[stamp] = _clustered(loaded(path), divisions)
+        got = _FACETS[stamp] = clustered(loaded(path), divisions)
     return got

@@ -55,7 +55,7 @@ def oracle(q_m, cam, half, pivot, slope, floor):
 def cube():
     """(solid, half extents): the exporter's cube decimated at 400, once a
     process."""
-    got = solids._decimated(CUBE_STL, 400)
+    got = solids.decimated(CUBE_STL, 400)
     pos = got[0]
     half = tuple(max(abs(pos[3 * i + k]) for i in range(len(pos) // 3))
                  for k in range(3))

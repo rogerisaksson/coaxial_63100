@@ -42,7 +42,7 @@ CHANNELS = {'knee pipes': ('knee board cover', 'knee collar', 'knee saddle', 'kn
             'ankle hose': ('foot box',)}
 
 
-def _rgb(material):
+def rgb(material):
     """A corner's colour: its paint's where `lit.paint` packed one, else its palette's."""
     from coaxial.graphics.lit import PAINTED, PALETTE
     k = int(material)
@@ -50,7 +50,7 @@ def _rgb(material):
 
 
 def _tris(corners, triangles, materials):
-    return [(corners[t], _rgb(materials[t[0]])) for t in triangles]
+    return [(corners[t], rgb(materials[t[0]])) for t in triangles]
 
 
 @functools.lru_cache(maxsize=8)
@@ -83,7 +83,7 @@ def jeans(flex=0.0):
     shin, deg = np.unique(index[owner == names.index(JEANS[1])]), flex
     if flex:                                             # the page's sign for the knee's bend, told by the shin's way
         ahead = posed(flex)[shin, 2].mean() - posed(0.0)[shin, 2].mean()
-        sketch = km._turn([(np.array([[0.0, -0.3, 0.0]] * 3), (0, 0, 0))], flex)[0][0][0, 2]
+        sketch = km.turn([(np.array([[0.0, -0.3, 0.0]] * 3), (0, 0, 0))], flex)[0][0][0, 2]
         deg = flex if (ahead > 0.0) == (sketch > 0.0) else -flex
     at = posed(deg)
     return {n: _tris(at, index[owner == names.index(n)], body.materials) for n in JEANS}
@@ -163,7 +163,7 @@ def _guards_cached(robot, like, ahead, step):
     parts = dict({'knee ' + k: v for k, v in dict(still, **turning).items()}, **lc.thigh(ahead), **lc.hip(), **sh)
     bent = [(knee_hose.knee(float(d)), float(d)) for d in _travel(step)]
     moving = {'left_thigh': [t for c, _d in bent for v in c.values() for t in v],
-              'left_shank': [t for c, d in bent for v in c.values() for t in km._turn(v, -d)] + lc.swept()
+              'left_shank': [t for c, d in bent for v in c.values() for t in km.turn(v, -d)] + lc.swept()
               + [t for v in knee_hose.ankle(lc.under(), sh['fork']).values() for t in v]}
     got = worn(parts, {'left_thigh': np.array([0.0, THIGH, 0.0]), 'left_shank': np.zeros(3)},
                {'left_thigh': 'thigh tube', 'left_shank': 'shank tube'}, moving)
@@ -233,13 +233,13 @@ def dressed(ahead, flex=0.0):
     up, down = _bare(ahead, flex)
     (ups, downs), (on_up, on_down) = ([[t for k, v in d.items() if k.startswith('guards ') == worn for t in v]
                                        for d in (up, down)] for worn in (False, True))
-    cloth, bare = jeans(flex), dict(up, **{k: km._turn(v, flex) for k, v in down.items()})
+    cloth, bare = jeans(flex), dict(up, **{k: km.turn(v, flex) for k, v in down.items()})
     if not flex:                                         # the legs fall straight from the knee's axis down
         return (bare, *draped(cloth[JEANS[0]] + cloth[JEANS[1]], ups + downs, on_up + on_down, 0.0))
-    upper, moved_u = draped(cloth[JEANS[0]], ups + km._turn(downs, flex), on_up + km._turn(on_down, flex))
-    lower, moved_l = draped(km._turn(cloth[JEANS[1]], -flex), km._turn(ups, -flex) + downs,
-                            km._turn(on_up, -flex) + on_down, 0.0)
-    return bare, upper + km._turn(lower, flex), max(moved_u, moved_l)
+    upper, moved_u = draped(cloth[JEANS[0]], ups + km.turn(downs, flex), on_up + km.turn(on_down, flex))
+    lower, moved_l = draped(km.turn(cloth[JEANS[1]], -flex), km.turn(ups, -flex) + downs,
+                            km.turn(on_up, -flex) + on_down, 0.0)
+    return bare, upper + km.turn(lower, flex), max(moved_u, moved_l)
 
 
 @functools.lru_cache(maxsize=8)
@@ -273,7 +273,7 @@ def bent_cables(ahead, step=15.0):
     out = {}
     for d in _travel(step):
         up, down = _bare(ahead, float(d))
-        parts = dict(up, **{k: km._turn(v, float(d)) for k, v in down.items()})
+        parts = dict(up, **{k: km.turn(v, float(d)) for k, v in down.items()})
         for cable in CABLES:
             rest = [t for k, v in parts.items() if k not in CABLES + CHANNELS.get(cable, ()) for t in v]
             out[cable] = out.get(cable, 0) + clips.crossed(parts[cable], rest)
@@ -317,7 +317,7 @@ def sheet(path, title, rows, px=600):
     pen = ImageDraw.Draw(out)
     pen.text((12, 8), title, fill=(235, 235, 235))
     for j, row in enumerate(rows):
-        centre, half = kc._framed([t for _n, tris, _y, _p in row for t in tris])
+        centre, half = kc.framed([t for _n, tris, _y, _p in row for t in tris])
         for i, (name, tris, yaw, pitch) in enumerate(row):
             out.paste(m.draw(tris, yaw=yaw, pitch=pitch, px=px, half=half, centre=centre), (px * i, 60 + (px + 30) * j))
             pen.text((px * i + 12, 40 + (px + 30) * j), name, fill=(200, 200, 200))

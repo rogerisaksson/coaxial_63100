@@ -47,7 +47,7 @@ from machine.senses import edge
 from machine.texts import gcode
 
 
-def _both(**deg):
+def both(**deg):
     """A pose's joints, both sides."""
     return {side + j: v for j, v in deg.items() for side in ('left_', 'right_')}
 
@@ -64,19 +64,19 @@ KEPT = {'legs': tuple(j for j in figure.JOINTS if any(k in j for k in ('hip', 'k
         'trunk': ('spine_roll', 'spine', 'waist', 'neck', 'head')}
 #: The robot's programs: beats of (name, s, {joint: deg}).
 PROGRAMS = {
-    'bed_pull': (('pull', 0.65, _both(shoulder=30.0, elbow=0.0, hip=-75.0, knee=30.0, ankle=0.0)),
-                 ('lie', 1.3, _both(shoulder=0.0, elbow=5.0, hip=-10.0, knee=15.0)),
-                 ('up', 0.6, _both(hip=-75.0, knee=6.0)),
-                 ('fold', 0.5, _both(knee=150.0)),
-                 ('lower', 0.3, _both(hip=-60.0)),
-                 ('shove', 0.6, _both(hip=-35.0, knee=100.0)),
-                 ('stretch', 0.3, {'spine': 0.0, 'waist': 0.0, 'neck': 0.0, **_both(knee=6.0, hip=-3.0)}),
+    'bed_pull': (('pull', 0.65, both(shoulder=30.0, elbow=0.0, hip=-75.0, knee=30.0, ankle=0.0)),
+                 ('lie', 1.3, both(shoulder=0.0, elbow=5.0, hip=-10.0, knee=15.0)),
+                 ('up', 0.6, both(hip=-75.0, knee=6.0)),
+                 ('fold', 0.5, both(knee=150.0)),
+                 ('lower', 0.3, both(hip=-60.0)),
+                 ('shove', 0.6, both(hip=-35.0, knee=100.0)),
+                 ('stretch', 0.3, {'spine': 0.0, 'waist': 0.0, 'neck': 0.0, **both(knee=6.0, hip=-3.0)}),
                  ('still', 1.2, {}),
-                 ('plant', 0.4, _both(hip=-56.0, knee=146.0, hip_roll=0.0, hip_yaw=0.0)),
-                 ('bridge', 0.25, _both(hip=-34.0, knee=134.0)),
-                 ('push', 0.3, _both(hip=-32.0, knee=104.0)),
-                 ('set', 0.2, _both(hip=-46.0, knee=108.0)),
-                 ('straight', 0.4, {'spine': 0.0, 'waist': 0.0, 'neck': 0.0, **_both(knee=6.0, hip=-3.0)})),
+                 ('plant', 0.4, both(hip=-56.0, knee=146.0, hip_roll=0.0, hip_yaw=0.0)),
+                 ('bridge', 0.25, both(hip=-34.0, knee=134.0)),
+                 ('push', 0.3, both(hip=-32.0, knee=104.0)),
+                 ('set', 0.2, both(hip=-46.0, knee=108.0)),
+                 ('straight', 0.4, {'spine': 0.0, 'waist': 0.0, 'neck': 0.0, **both(knee=6.0, hip=-3.0)})),
 }
 #: A program's stroke: the beats from the first named to the last, played over as many times as said (`strokes`).
 STROKES = {'bed_pull': ('plant', 'set')}
@@ -168,7 +168,7 @@ _SENSE_SLOT = {**{n: (0, i) for i, n in enumerate(BODILY)},
                'over': (4, 0)}
 
 
-def _bodily_vals(g):
+def bodily_vals(g):
     """The 6 BODILY senses for `g`, served from `g['_bodily_at']` between law ticks."""
     t_law = g.get('t_law')
     cached = g.get('_bodily_at')
@@ -204,7 +204,7 @@ def _fill_senses(g, plan, out):
     """Populate `out` with the move's senses (`BODILY`, `furniture.lain`, `asked` twist, pelvis heading, the
     robot's centre of mass over its soles - `waits.over`)."""
     _names, verb, mask, items = plan
-    bvals = _bodily_vals(g) if mask & 1 else ()
+    bvals = bodily_vals(g) if mask & 1 else ()
     lvals = _furniture().lain(g, verb) if mask & 2 else ()
     if mask & 4:
         vx, _vy, wz = (float(v) for v in g.get('asked', (0.0, 0.0, 0.0)))

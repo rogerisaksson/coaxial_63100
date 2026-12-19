@@ -1,7 +1,7 @@
 """16x Super-RGSS (4x4 rotated-grid 16-rooks) sub-dot FSAA lit mesh rasterizer on GPU or SIMD C11."""
 import math
 
-from coaxial.graphics.lit import LAYER_M, UNDER, _const, _light
+from coaxial.graphics.lit import LAYER_M, UNDER, const, light
 
 #: Isotropic centro-symmetric 16-rooks rotated 4x4 grid (optimal toroidal packing, 1/16 coverage).
 ROOKS_16 = tuple(
@@ -14,7 +14,7 @@ ROOK_W_16 = tuple(math.exp(-2.0 * (ox * ox + oy * oy)) for ox, oy in ROOKS_16)
 
 def raster_mesh_py(positions, normals, uv, materials, index, m, cam, centre, fsaa=True):
     """Pure-NumPy 16-rooks Gaussian FSAA indexed triangle rasterizer matching `rs_lit_mesh_fsaa`."""
-    np = _const()[0]
+    np = const()[0]
     height, width = int(cam['height']), int(cam['width'])
     pos = np.asarray(positions, float)
     nrm = np.asarray(normals, float)
@@ -73,7 +73,7 @@ def raster_mesh_py(positions, normals, uv, materials, index, m, cam, centre, fsa
             uv_i = bw0[:, None] * uvs[ia] + bw1[:, None] * uvs[jb] + bw2[:, None] * uvs[jc]
             zbuf[s, loy + wy, lox + wx] = zt[wy, wx]
             obuf[s, loy + wy, lox + wx] = (bw0 * w[ia] + bw1 * w[jb] + bw2 * w[jc]).astype(np.float32)
-            cbuf[s, loy + wy, lox + wx] = _light(n_i, np.full(len(wy), mats[ia], np.uint32), uv_i)
+            cbuf[s, loy + wy, lox + wx] = light(n_i, np.full(len(wy), mats[ia], np.uint32), uv_i)
     cov_s = obuf > 0.0
     any_h = cov_s.sum(axis=0)
     best_s = np.argmax(obuf, axis=0)

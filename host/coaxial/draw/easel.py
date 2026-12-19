@@ -19,18 +19,18 @@ def warm():
     detail, the shadow casters, the outline and its stereotypes, the card's crew - a level
     uploaded when first drawn - and a small frame drawn on it. The process is a daemon and has
     no children: the levels no preload holds are decimated here, one after another, where
-    `wireframe._lods` hands two or more to a pool - the bench's cold preload stopped the page's
+    `wireframe.lods` hands two or more to a pool - the bench's cold preload stopped the page's
     start on it - and the bundle is written for the next start where there is room."""
     from coaxial.graphics import creases, gpu, preload, shading, solids, stereotype, wireframe
     path = orientation.MODEL
     held = preload.load(path)
     if held is not None:
-        wireframe._adopt(path, held)
+        wireframe.adopt(path, held)
     for divisions in preload.levels():
-        solids._decimated(path, divisions)
-    shading._shadowmap((1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0))
-    creases._outline_source()
-    stereotype._stereotypes()
+        solids.decimated(path, divisions)
+    shading.shadowmap((1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0))
+    creases.outline_source()
+    stereotype.stereotypes()
     if not preload.whole(held) and preload.refusal() is None:
         preload.build(path)
     crew = gpu.card_crew((), shading._face())

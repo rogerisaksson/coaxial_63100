@@ -46,21 +46,30 @@ def test_unloader_renode_teardown_counts_and_messages(report):
             self.limbs = {'L%d' % k: _DummyEmu(k, stops) for k in range(count)}
 
     stops, events = [], []
-    with protocol_emulator._RUNNING_LOCK:
-        saved_running = dict(protocol_emulator._RUNNING)
-        protocol_emulator._RUNNING.clear()
-        protocol_emulator._RUNNING['emulator://?body=humanoid'] = _DummyBody(5, stops)
+    with protocol_emulator.RUNNING_LOCK:
+        saved_running = dict(protocol_emulator.RUNNING)
+        protocol_emulator.RUNNING.clear()
+        protocol_emulator.RUNNING['emulator://?body=humanoid'] = _DummyBody(5, stops)
     try:
         cnt = protocol_emulator.running_count()
         protocol_emulator.release_all(told=lambda s, w: events.append((s, w)))
     finally:
-        with protocol_emulator._RUNNING_LOCK:
-            protocol_emulator._RUNNING.clear()
-            protocol_emulator._RUNNING.update(saved_running)
+        with protocol_emulator.RUNNING_LOCK:
+            protocol_emulator.RUNNING.clear()
+            protocol_emulator.RUNNING.update(saved_running)
     proto_ok = (cnt == 5 and len(stops) == 5
                 and [w for _s, w in events] == ['%d OF 5 RENODE STOPPED' % k for k in range(1, 6)])
 
     # 3. EmulatedBody.close aggregates across all limbs into 1..20 OF 20 RENODE STOPPED (no limb race).
+    class _Ended(threading.Thread):
+        """A limb's thread that has ended: not alive, joined at once."""
+
+        def is_alive(self):
+            return False
+
+        def join(self, timeout=None):
+            return None
+
     class _StubRig:
         def __init__(self):
             self.closed = False
@@ -78,7 +87,7 @@ def test_unloader_renode_teardown_counts_and_messages(report):
         limb.urls = tuple('emulator://?limb=%s&u=%d' % (limb_name, u) for u in range(n_urls))
         limb.url = limb.urls[0]
         limb._stop, limb._shown = threading.Event(), threading.Event()
-        setattr(limb, '_thread', types.SimpleNamespace(is_alive=lambda: False, join=lambda timeout=None: None))
+        limb._thread = _Ended()
         limb.unlinked = None
         return limb
 
@@ -90,35 +99,35 @@ def test_unloader_renode_teardown_counts_and_messages(report):
     body.unlinked = None
     body_events, body_stops = [], []
     all_urls = [u for lmb in body.limbs for u in lmb.urls]
-    with protocol_emulator._RUNNING_LOCK:
-        saved_running = dict(protocol_emulator._RUNNING)
+    with protocol_emulator.RUNNING_LOCK:
+        saved_running = dict(protocol_emulator.RUNNING)
         for k, u in enumerate(all_urls):
-            protocol_emulator._RUNNING[u] = _DummyEmu(k, body_stops)
+            protocol_emulator.RUNNING[u] = _DummyEmu(k, body_stops)
     try:
         body.close(told=lambda s, w: body_events.append((s, w)))
     finally:
-        with protocol_emulator._RUNNING_LOCK:
-            protocol_emulator._RUNNING.clear()
-            protocol_emulator._RUNNING.update(saved_running)
+        with protocol_emulator.RUNNING_LOCK:
+            protocol_emulator.RUNNING.clear()
+            protocol_emulator.RUNNING.update(saved_running)
     shares = [s for s, _w in body_events]
     body_ok = (len(body_events) == 40 and len(body_stops) == 20
                and shares == sorted(shares) and body_events[-1] == (1.0, '20 OF 20 RENODE STOPPED')
                and all('4 OF 4' not in w and 'Renode stopped' not in w for _s, w in body_events)
                and body.closed_note() == '20 Renode boards (LA, LL, RL, RA, AX) closed, 20 Renode stopped')
 
-    # 4. Craft Flight.close + show_quad._unlinked reports clean completion on both EMU and SIM.
+    # 4. Craft Flight.close + show_quad.unlinked reports clean completion on both EMU and SIM.
     fl_emu = flying.Flight.__new__(flying.Flight)
     fl_emu.mirror, fl_emu.rotors = None, [{'emu': _StubRig(), 'rig': _StubRig()} for _ in range(4)]
     fl_emu.buses = ['emulator://?nodes=1&first=%d' % u for u in range(1, 5)]
     emu_ev = []
     fl_emu.close(told=lambda s, w: emu_ev.append((s, w)))
-    note_emu = show_quad._unlinked(emu_ev[-1], 4, True, 4)
+    note_emu = show_quad.unlinked(emu_ev[-1], 4, True, 4)
 
     fl_sim = flying.Flight.__new__(flying.Flight)
     fl_sim.mirror, fl_sim.rotors, fl_sim.buses = None, [{'emu': None, 'rig': _StubRig()} for _ in range(4)], []
     sim_ev = []
     fl_sim.close(told=lambda s, w: sim_ev.append((s, w)))
-    note_sim = show_quad._unlinked(sim_ev[-1], 4, False, 0)
+    note_sim = show_quad.unlinked(sim_ev[-1], 4, False, 0)
     craft_ok = (emu_ev[-1] == (1.0, '4 OF 4 RENODE STOPPED')
                 and note_emu == '4 drives off, gates off, 4 Renode boards closed, 4 Renode stopped'
                 and sim_ev[-1] == (1.0, '4 OF 4 BOARDS CLOSED')

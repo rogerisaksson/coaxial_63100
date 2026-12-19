@@ -1,4 +1,4 @@
-"""Round-5 regression tests for CI hotfix, UI style caching, RCU 0-ring ABI, C11 bounds, and firmware fail-safes."""
+"""Round-5 regression tests. CI hotfix, UI style caching, RCU 0-ring ABI, C11 bounds, and firmware fail-safes."""
 import ctypes
 import math
 import time
@@ -11,36 +11,36 @@ def _check_stand_and_ui_caches(report):
     from terminal import stand
 
     seen = []
-    orig_draw = stand._draw
-    with stand._LOCK:
-        orig_stage = dict(stand._STAGE)
-        stand._STAGE['ready'] = True
-        stand._STAGE['lit'] = None
-        stand._STAGE['crew'] = 'crew-sentinel'
+    orig_draw = stand.draw
+    with stand.LOCK:
+        orig_stage = dict(stand.STAGE)
+        stand.STAGE['ready'] = True
+        stand.STAGE['lit'] = None
+        stand.STAGE['crew'] = 'crew-sentinel'
     try:
         def _legacy_three_arg(view, width, height):
-            seen.append((width, height, getattr(stand._TLS, 'refs', None)))
+            seen.append((width, height, getattr(stand.TLS, 'refs', None)))
             return 'frame-ok'
 
-        stand._draw = _legacy_three_arg
+        stand.draw = _legacy_three_arg
         frame = stand.turntable(stand.fresh(time.monotonic()), 20, 8)
     finally:
-        stand._draw = orig_draw
-        with stand._LOCK:
-            stand._STAGE.clear()
-            stand._STAGE.update(orig_stage)
+        stand.draw = orig_draw
+        with stand.LOCK:
+            stand.STAGE.clear()
+            stand.STAGE.update(orig_stage)
     report.check('stand.turntable passes crew via thread-local storage cleanly under 3-arg _draw monkeypatch',
                  frame == 'frame-ok' and len(seen) == 1 and seen[0] == (20, 8, (None, 'crew-sentinel')),
                  (frame, seen))
 
-    f_a = foc_panel._cell_style((72, 246, 178), (5, 16, 13))
-    f_b = foc_panel._cell_style((72, 246, 178), (5, 16, 13))
+    f_a = foc_panel.cell_style((72, 246, 178), (5, 16, 13))
+    f_b = foc_panel.cell_style((72, 246, 178), (5, 16, 13))
     q_rows = quat_panel.quat_rows((0.1, 0.2, 0.3, 0.9), 1.0)
     fg_a = ansi.code((11, 22, 33))
     fg_b = ansi.code((11, 22, 33))
     row_a = ansi.run_row(['A', 'B'], [(11, 22, 33), (11, 22, 33)])
     row_b = ansi.run([('A', (11, 22, 33)), ('B', (11, 22, 33))])
-    sync_ok = all(isinstance(s, Style) for s in retro_meters._SYNC_STYLES)
+    sync_ok = all(isinstance(s, Style) for s in retro_meters.SYNC_STYLES)
     report.check('Graphics RGB Style and ANSI escape helpers reuse cached immutable objects across frames',
                  f_a is f_b and fg_a is fg_b and row_a == row_b and len(q_rows) == quat_panel.QUAT_H and sync_ok,
                  (f_a is f_b, fg_a is fg_b, row_a == row_b, len(q_rows), sync_ok))

@@ -53,7 +53,7 @@ def caged(inner, outer, x0, x1, cell, side, strut, edge, gap=None):
                          for r in (outer + 0.001, inner - 0.001)]
                 tools.append(cq_loft(rings))
         return wall.cut(*tools) if tools else wall
-    tris = primitives._kept('caged', make, *key)
+    tris = primitives.kept('caged', make, *key)
     return tris + np.array((min(x0, x1), 0.0, 0.0))
 
 
@@ -63,14 +63,14 @@ def _turned_solid(profile, start, span):
     import cadquery as cq
     outline = [(x, o) for x, _i, o in profile] + [(x, i) for x, i, _o in profile[::-1]]
     outline = [q for k, q in enumerate(outline) if q != outline[k - 1]]   # a doubled corner is an edge of nought
-    return (cq.Workplane(primitives._x_plane(0.0, start)).polyline([(1e3 * x, 1e3 * r) for x, r in outline]).close()
+    return (cq.Workplane(primitives.x_plane(0.0, start)).polyline([(1e3 * x, 1e3 * r) for x, r in outline]).close()
             .revolve(min(math.degrees(span), 360.0), (0.0, 0.0, 0.0), (1.0, 0.0, 0.0)).val())
 
 
 def cq_loft(rings):
     """The CadQuery solid through `rings` [(k, 3) corners, m] by ruled faces, mm."""
     import cadquery as cq
-    return cq.Solid.makeLoft([primitives._wire(r) for r in rings], True)
+    return cq.Solid.makeLoft([primitives.wire(r) for r in rings], True)
 
 
 def netted(x0, x1, within, cell, strut, pads=(), void=None):
@@ -103,5 +103,5 @@ def netted(x0, x1, within, cell, strut, pads=(), void=None):
         body = disc.cut(*holes) if holes else disc
         solids = [primitives._prism(csg.circle2d(r, 96, tuple(at)), 0.0, tall, 0) for at, r in pads]
         return body.fuse(*solids) if solids else body
-    tris = primitives._kept('netted', make, *key)
+    tris = primitives.kept('netted', make, *key)
     return tris + np.array((lo, 0.0, 0.0))

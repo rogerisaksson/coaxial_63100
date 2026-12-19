@@ -74,14 +74,14 @@ def reset_retro():
 @functools.lru_cache(maxsize=64)
 def _corner_style(which: int, prof: str):
     base = CORNER_CY if which == 0 else CORNER_RD
-    tr, tg, tb = crt_fx._profile_tint(base, prof)
+    tr, tg, tb = crt_fx.profile_tint(base, prof)
     return Style(color=Color.from_rgb(max(12, int(tr * 0.44)), max(12, int(tg * 0.44)), max(12, int(tb * 0.44))))
 
 
 @functools.lru_cache(maxsize=32)
 def _bus_style(kind: int, prof: str):
     base = _BUS_SPINE_RGB if kind == 0 else (_BUS_PKT_RGB if kind == 1 else _BUS_HOT_RGB)
-    tr, tg, tb = crt_fx._profile_tint(base, prof)
+    tr, tg, tb = crt_fx.profile_tint(base, prof)
     return Style(color=Color.from_rgb(tr, tg, tb))
 
 

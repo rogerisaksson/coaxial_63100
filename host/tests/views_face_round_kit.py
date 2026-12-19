@@ -37,7 +37,7 @@ def test_the_face_round_reads_what_it_is_shown(report):
                (-50.8, 124.7, 10.4), (-37.6, 99.7, 26.4), (-24.7, 110.6, 53.7), (-6.7, 115.1, 70.1), (-21.0, 66.1, 39.3), (-7.7, 64.3, 49.0)))})
     pts = {k: np.array(v) for k, v in pts.items()}
     known, eye = fcam.preset(), np.array([0.0, 125.0, 1180.0])
-    turn = fcam._rot(np.array([0.06, 0.17, 0.02])) @ np.c_[known['right'], known['up'], known['fwd']]
+    turn = fcam.rot(np.array([0.06, 0.17, 0.02])) @ np.c_[known['right'], known['up'], known['fwd']]
     known.update(pos=known['pos'] + np.array([160.0, -60.0, 140.0]), right=turn[:, 0], up=turn[:, 1], fwd=turn[:, 2])
     got = fcam.fit({k: ((eye, (p - eye) / np.linalg.norm(p - eye)), fcam.project(known, p)[0]) for k, p in pts.items()}, 40.3)
     miss = max(float(np.abs(fcam.project(got, p) - fcam.project(known, p)).max()) for p in pts.values())
@@ -89,11 +89,11 @@ def test_the_face_round_reads_what_it_is_shown(report):
     from tools.render import face_cut as fcut
     run = np.array([(0.0, 0.0), (10.0, 0.4), (20.0, -0.3), (30.0, 0.0), (36.0, 9.0), (42.0, 18.0), (48.0, 27.0)])
     lines = [(0.0, 0.0, 30.0, 0.0), (30.0, 0.0, 48.0, 27.0)]
-    first, second = fcut._line(lines, run[0], run[3]), fcut._line(lines, run[3], run[-1])
+    first, second = fcut.line(lines, run[0], run[3]), fcut.line(lines, run[3], run[-1])
     report.check('a free edge stepped off its lines parts at its corner into two sides, each side is matched to its own '
                  'line, and the two lines meet at the corner',
                  fcut.sides(run) == [(0, 3), (3, 6)] and first is not None and second is not None
-                 and float(np.abs(fcut._meet(first, second) - (30.0, 0.0)).max()) < 1e-9
+                 and float(np.abs(fcut.meet(first, second) - (30.0, 0.0)).max()) < 1e-9
                  and abs(float(first[1] @ (1.0, 0.0))) > 0.99, (fcut.sides(run), first, second))
 
     from PIL import Image, ImageDraw
@@ -104,7 +104,7 @@ def test_the_face_round_reads_what_it_is_shown(report):
     ImageDraw.Draw(im).polygon([tuple(c) for c in hexagon], fill=1)
     found = fam.outline(np.asarray(im, bool))
     near = max(float(np.hypot(*(found - c).T).min()) for c in hexagon)
-    a, b = fam._affine(hexagon, hexagon + (5.0, -3.0))
+    a, b = fam.affine(hexagon, hexagon + (5.0, -3.0))
     report.check("a frame's amber filled is read as its polygon, a corner where two straight sides meet, and its bolts go "
                  'with it: an outline moved is mapped by the move', len(found) == 6 and near < 1.5
                  and float(np.abs(a - np.eye(2)).max()) < 1e-6 and float(np.abs(b - (5.0, -3.0)).max()) < 1e-6, (len(found), near, b))

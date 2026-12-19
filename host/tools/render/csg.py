@@ -168,7 +168,7 @@ def bridge_holes(outer, holes=(), clean=True):
     from tools.render import foot
     poly = oriented(outer, ccw=True, clean=clean)
     if not holes:
-        return poly, foot._ears(poly)
+        return poly, foot.ears(poly)
     cw_holes = sorted((oriented(h, ccw=False, clean=clean) for h in holes), key=lambda h: -float(h[:, 0].max()))
     forbid = set()
     for idx_h, hole in enumerate(cw_holes):
@@ -180,10 +180,10 @@ def bridge_holes(outer, holes=(), clean=True):
         v_pt = poly[v_i]
         poly = np.vstack([poly[:v_i + 1], rolled, [rolled[0], v_pt], poly[v_i + 1:]])
         forbid = set()
-    return poly, foot._ears(poly)
+    return poly, foot.ears(poly)
 
 
-def _lay2d(pts, h, axis):
+def lay2d(pts, h, axis):
     """Map 2D coordinates `pts` onto plane `axis = h` preserving cyclic right-handed orientation `(i0, i1, axis)`."""
     import numpy as np
     p = np.asarray(pts, float)
@@ -324,14 +324,14 @@ def extrude(outer, holes=(), a=0.0, b=1.0, axis=1, colour=DEFAULT_COLOUR,
         if c_hi > 1e-6 and hi - slope * c_hi > stops[-1][0] + 1e-6:
             stops.append((hi - slope * c_hi, 0.0))
         stops.append((hi, c_hi))
-        return loft([_lay2d(inset2d(ccw_out, c, True), z, axis) for z, c in stops],
-                    holes=[[_lay2d(inset2d(h, c, False), z, axis) for z, c in stops] for h in cw_holes], colour=colour)
+        return loft([lay2d(inset2d(ccw_out, c, True), z, axis) for z, c in stops],
+                    holes=[[lay2d(inset2d(h, c, False), z, axis) for z, c in stops] for h in cw_holes], colour=colour)
     poly, ears = bridge_holes(ccw_out, cw_holes)
-    cap_lo, cap_hi = _lay2d(poly, lo, axis), _lay2d(poly, hi, axis)
+    cap_lo, cap_hi = lay2d(poly, lo, axis), lay2d(poly, hi, axis)
     tris = [t for i, j, k in ears for t in (
         (np.array((cap_lo[i], cap_lo[k], cap_lo[j])), colour), (np.array((cap_hi[i], cap_hi[j], cap_hi[k])), colour))]
     for loop in [ccw_out] + cw_holes:
-        tris += _quads(_lay2d(loop, lo, axis), _lay2d(loop, hi, axis), colour)
+        tris += _quads(lay2d(loop, lo, axis), lay2d(loop, hi, axis), colour)
 
     def _scad():
         out_p = 'polygon(%s);' % _scad_pts(ccw_out)
@@ -384,7 +384,7 @@ def loft_profiles(profiles, zs, axis=2, samples=16, chamfer_lo=0.0, chamfer_hi=0
         dz = min(slope * float(chamfer_hi), 0.45 * abs(z_seq[-1] - z_seq[-2]))
         rings.append(inset2d(rings[-1], dz / slope, True))
         z_seq = z_seq[:-1] + [z_seq[-1] - math.copysign(dz, z_seq[-1] - z_seq[0]), z_seq[-1]]
-    return loft([_lay2d(r, z, axis) for r, z in zip(rings, z_seq)], colour=colour)
+    return loft([lay2d(r, z, axis) for r, z in zip(rings, z_seq)], colour=colour)
 
 
 def revolve_profile(profile_rz, angle=2.0 * math.pi, start=0.0, axis=2, at=(0.0, 0.0), fn=48,
@@ -397,14 +397,14 @@ def revolve_profile(profile_rz, angle=2.0 * math.pi, start=0.0, axis=2, at=(0.0,
 
     def ring_at(rz, ang):
         uv = np.c_[at[0] + rz[:, 0] * math.cos(ang), at[1] + rz[:, 0] * math.sin(ang)]
-        return np.array([_lay2d(uv[k:k + 1], float(rz[k, 1]), axis)[0] for k in range(len(rz))])
+        return np.array([lay2d(uv[k:k + 1], float(rz[k, 1]), axis)[0] for k in range(len(rz))])
 
     def _scad():
         re = 'rotate_extrude(angle=%s, $fn=%d) {\n  polygon(%s);\n}' % (
             _scad_num(math.degrees(float(angle))), n_ang, _scad_pts(cw_rz[::-1]))
         if abs(start) > 1e-6:
             re = 'rotate([0, 0, %s]) {\n%s\n}' % (_scad_num(math.degrees(start)), _indent(re))
-        xy = _lay2d(np.array([at]), 0.0, axis)[0]
+        xy = lay2d(np.array([at]), 0.0, axis)[0]
         return 'translate([%s, %s, %s]) {\n%s\n}' % (
             _scad_num(1e3 * xy[0]), _scad_num(1e3 * xy[1]), _scad_num(1e3 * xy[2]), _indent(_axis_turn(re, axis)))
 
@@ -477,7 +477,7 @@ def helix(profile2d, radius, pitch, turns, r_end=None, start=0.0, axis=2, at=(0.
     ts = np.linspace(0.0, 1.0, steps)
     angs, rs, zs = float(start) + 2.0 * math.pi * float(turns) * ts, (1.0 - ts) * r0 + ts * r1, float(pitch) * float(turns) * ts
     uv = np.c_[at[0] + rs * np.cos(angs), at[1] + rs * np.sin(angs)]
-    return sweep(profile2d, np.array([_lay2d(uv[k:k + 1], float(zs[k]), axis)[0] for k in range(steps)]),
+    return sweep(profile2d, np.array([lay2d(uv[k:k + 1], float(zs[k]), axis)[0] for k in range(steps)]),
                  chamfer_ends=chamfer_ends, colour=colour)
 
 

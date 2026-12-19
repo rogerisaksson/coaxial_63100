@@ -2,7 +2,7 @@
 import re
 
 from . import render
-from coaxial_mcp.schema import _names
+from coaxial_mcp.schema import names
 
 
 def _key(text):
@@ -90,9 +90,9 @@ def _note(notes, text, key):
         notes.append('%s read as %s' % (text, key))
 
 
-def _resolve(session, wanted, notes=None):
+def resolve(session, wanted, notes=None):
     """Turn ['4', 'DC bus'] into channel indices."""
-    wanted = _names(wanted)
+    wanted = names(wanted)
     _, _, channels = session.info()
 
     # The schema says "omit for all", so a model that wants everything writes
@@ -119,7 +119,7 @@ def _resolve(session, wanted, notes=None):
     return indices
 
 
-def _split_pin(text):
+def split_pin(text):
     text = str(text).strip().upper()
     if len(text) < 2 or not text[0].isalpha() or not text[1:].isdigit():
         raise ValueError('pin %r should look like B2 or E15' % (text,))

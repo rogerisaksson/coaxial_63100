@@ -119,7 +119,7 @@ def stood():
     for name, _sketch, parts, _way, count in prints.trunk():
         tris, link = prints.piece(name)[0], tc.printed()[0][parts[0]][0]
         if 'crank' in link:                                # on its drive, where its rod holds it (`tc.posed`)
-            tris = hf._put(cl.tilted(tris, held[0][0] - math.radians(tl.CRANK[1]), tl.HUB[1:]), tl.turn(0.0, 0.0)[1])
+            tris = hf.put(cl.tilted(tris, held[0][0] - math.radians(tl.CRANK[1]), tl.HUB[1:]), tl.turn(0.0, 0.0)[1])
         out.append((name, TRUNK[link], count, put([(t + joint, c) for t, c in tris], 'pelvis', 'pelvis')))
     turn, shift, _bend = aw.placing()
     shoulder, (cx, cy) = aw.laid(False, ())[1], sr.pectoral()['xy']

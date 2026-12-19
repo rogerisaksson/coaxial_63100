@@ -6,24 +6,24 @@ from machine.aircraft.helicopter.airframe import (ATT_KD, ATT_KP, BODY_CDA, DISC
                                                   IDLE_RAD_S, INERTIA, K_CYC, K_TAIL, K_THRUST, MASS_KG, RHO,
                                                   ROLL_KD, ROLL_KP, ROTOR, ROTOR_R, SKID_M, STUNT_BOOST,
                                                   STUNT_YAW_RAD_S, TAIL_M, TICTOC_HZ,
-                                                  TICTOC_RAD, W_TOP, YAW_KD, YAW_KP, _CLEAR_LOOK_S,
-                                                  _CLEAR_MARGIN_M, _DISC_TIP_M, _FIN_INV_M, _FIN_REACH_M, _FIN_UP_M,
-                                                  _inflow_v0, _rotor_drag, _rotor_edge, _rotor_thrust)
-from machine.aircraft.helicopter.kit import (SO3, Answer, _course_rate, _dive_vertical, _gov_speed, _mat_mul,
-                                             _flip_sense, _plan_hold, _rot_x, _sensed_error, _smooth_target,
-                                             _so3_error, _so3_torques, _step_hold, _stunt_step, _turn_heading)
+                                                  TICTOC_RAD, W_TOP, YAW_KD, YAW_KP, CLEAR_LOOK_S,
+                                                  CLEAR_MARGIN_M, DISC_TIP_M, FIN_INV_M, FIN_REACH_M, FIN_UP_M,
+                                                  inflow_v0, rotor_drag, rotor_edge, rotor_thrust)
+from machine.aircraft.helicopter.kit import (SO3, Answer, course_rate, dive_vertical, gov_speed, mat_mul,
+                                             flip_sense, plan_hold, rot_x, sensed_error, smooth_target,
+                                             so3_error, so3_torques, step_hold, stunt_step, turn_heading)
 from machine.aircraft.helicopter.observer import observe
 from machine.aircraft.helicopter.step import HELI_TAG, step_arrays
 from tools.cores import bodied
 
 
-def _clear_tan(h, v, inv):
+def clear_tan(h, v, inv):
     """Maximum safe tilt tangent keeping both main rotor disc and tail fin above the floor."""
-    y_cg = max(0.0, h + min(0.0, v) * _CLEAR_LOOK_S) + SKID_M + FOOT_M
-    disc_drop = _DISC_TIP_M if inv >= 0.5 else -_DISC_TIP_M
-    fin_drop = _FIN_INV_M if inv >= 0.5 else _FIN_UP_M
-    sin_disc = max(0.0, min(1.0, (y_cg - disc_drop - _CLEAR_MARGIN_M) / ROTOR_R))
-    sin_fin = max(0.0, min(1.0, (y_cg - fin_drop - _CLEAR_MARGIN_M) / _FIN_REACH_M))
+    y_cg = max(0.0, h + min(0.0, v) * CLEAR_LOOK_S) + SKID_M + FOOT_M
+    disc_drop = DISC_TIP_M if inv >= 0.5 else -DISC_TIP_M
+    fin_drop = FIN_INV_M if inv >= 0.5 else FIN_UP_M
+    sin_disc = max(0.0, min(1.0, (y_cg - disc_drop - CLEAR_MARGIN_M) / ROTOR_R))
+    sin_fin = max(0.0, min(1.0, (y_cg - fin_drop - CLEAR_MARGIN_M) / FIN_REACH_M))
     sin_c = min(sin_disc, sin_fin)
     return sin_c / math.sqrt(max(1.0 - sin_c * sin_c, 1e-12))
 
@@ -53,7 +53,7 @@ class Core:
         ax_des, ay_des, az_des = acc_des
         stunt = abs(flips) > 1e-6 or abs(rolls) > 1e-6 or abs(tictoc) > 1e-6
         if stunt:
-            r_des, w_ff, f_des = _stunt_step(
+            r_des, w_ff, f_des = stunt_step(
                 self, flips, rolls, nose_val, tictoc, TICTOC_HZ, turn, yaw, rate, acc_des, dt,
                 float(row.get('through', -1.0)), float(row.get('kappa', 1.0)))
             self.r_prev = turn
@@ -62,13 +62,13 @@ class Core:
         self.tic_phase = self.roll_ang = self.piro_ang = 0.0
         prev_flip = self.flip_ang
         self.flip_ang, sign = (math.pi, -1.0) if inv >= 0.5 else (0.0, 1.0)
-        self.flip_sense = _flip_sense(self.r_prev is not None, False, self.flip_ang - prev_flip, self.flip_sense)
+        self.flip_sense = flip_sense(self.r_prev is not None, False, self.flip_ang - prev_flip, self.flip_sense)
         if self.r_prev is not None:
-            self.r_prev = _mat_mul(self.r_prev, _rot_x(self.flip_ang - prev_flip))
+            self.r_prev = mat_mul(self.r_prev, rot_x(self.flip_ang - prev_flip))
         a_norm = math.hypot(ax_des, ay_des, az_des) or GRAVITY
         want_up = (sign * ax_des / a_norm, sign * ay_des / a_norm, sign * az_des / a_norm)
         has_r, w_prev = self.r_prev is not None and dt > 1e-6, self.w_ff
-        r_des, w_ff = _smooth_target(self, want_up, sign, yaw, rate, float(row.get('pace', 0.0)), dt)
+        r_des, w_ff = smooth_target(self, want_up, sign, yaw, rate, float(row.get('pace', 0.0)), dt)
         sc = SO3['smooth_aff_scale'] / dt if has_r else 0.0
         a_ff = (sc * (w_ff[0] - w_prev[0]), sc * (w_ff[1] - w_prev[1]), sc * (w_ff[2] - w_prev[2]))
         return r_des, w_ff, MASS_KG * (ax_des * turn[0][1] + ay_use * turn[1][1] + az_des * turn[2][1]), stunt, inv, a_ff
@@ -76,46 +76,46 @@ class Core:
     def plan(self, law, row, state, dt, pull_max):
         c0, s0 = law['heading']
         r_al = aerokin.free_align_rate((c0, s0), row, state['vel'], dt)
-        c_al, s_al = _turn_heading((c0, s0), r_al, dt)
+        c_al, s_al = turn_heading((c0, s0), r_al, dt)
         d_c, d_s = c_al * c0 + s_al * s0, s_al * c0 - c_al * s0
         lsp0, lsp1 = law['speed']
         law['speed'] = (lsp0 * d_c + lsp1 * d_s, -lsp0 * d_s + lsp1 * d_c)
-        law['heading'] = _turn_heading((c_al, s_al), _course_rate((c0, s0), row), dt)
+        law['heading'] = turn_heading((c_al, s_al), course_rate((c0, s0), row), dt)
         reach = max(aerokin.LEAST * GRAVITY, pull_max)
         self.up_pull, law['doing'] = aerokin.climb(
             row, state['h'], state['v'], reach - GRAVITY,
             (aerokin.spooled(self.out.speeds[0], math.sqrt(reach * MASS_KG / K_THRUST), IDLE_RAD_S, ROTOR)[0], 0.0), dt)
         nose_p = float(row.get('nose', 1.0))
         inv_p = 1.0 if SO3['nose_tictoc'] < nose_p <= SO3['nose_inv'] else 0.0
-        clear = GRAVITY * _clear_tan(float(state['h']), float(state['v']), inv_p)
+        clear = GRAVITY * clear_tan(float(state['h']), float(state['v']), inv_p)
         along = aerokin.lean(law, row, state['at'], state['vel'], dt,
                              min(row['lean'], math.sqrt(max(reach * reach - GRAVITY * GRAVITY, 0.0)), clear))
         law['heading'] = (c0, s0)
-        return _plan_hold(self, along, dt)
+        return plan_hold(self, along, dt)
 
     def setpoint(self, law, row, state, turn, u, dt, pull_max, along=None):
         """Outer guidance and setpoint regulation on SE(3): `(r_des, w_ff, f_des, stunt, inv,
         c, s, rate, along, a_ff)` for the inner dynamic SE(3) loop (`se3`)."""
         drag = 0.5 * RHO * BODY_CDA / MASS_KG * math.hypot(*u)
         air_acc = (self.push_hat[0] - drag * u[0], self.push_hat[1] - drag * u[1], self.push_hat[2] - drag * u[2])
-        along = self.plan(law, row, state, dt, pull_max) if along is None else _step_hold(self, along, dt)
+        along = self.plan(law, row, state, dt, pull_max) if along is None else step_hold(self, along, dt)
         r_al = aerokin.free_align_rate(law['heading'], row, state['vel'], dt)
-        rate = _course_rate(law['heading'], row)
-        law['heading'] = c, s = _turn_heading(law['heading'], rate + r_al, dt)
+        rate = course_rate(law['heading'], row)
+        law['heading'] = c, s = turn_heading(law['heading'], rate + r_al, dt)
         yaw = math.atan2(s, c)
         if row['height'] < 0.0:
             return None, None, 0.0, False, 0.0, c, s, rate, along, (0.0, 0.0, 0.0)
         light_val, tail_prev = float(row.get('light', 0.5)), float(state.get('tail', 0.0))
         ax_des = along[0] - air_acc[0] - tail_prev * turn[0][0] / MASS_KG
         az_des = along[1] - air_acc[2] - tail_prev * turn[2][0] / MASS_KG
-        ay_des, ay_use = _dive_vertical(
+        ay_des, ay_use = dive_vertical(
             GRAVITY + self.up_pull - air_acc[1], math.hypot(ax_des, az_des),
             light_val, law.get('doing') == aerokin.FALL, GRAVITY)
         nose_val = float(row.get('nose', 1.0))
         inv_s = 1.0 if SO3['nose_tictoc'] < nose_val <= SO3['nose_inv'] else 0.0
         a_h = math.hypot(ax_des, az_des)
         if ay_des > 0.0 and a_h > 1e-9:
-            h_cap = ay_des * _clear_tan(float(state['h']), float(state['v']), inv_s)
+            h_cap = ay_des * clear_tan(float(state['h']), float(state['v']), inv_s)
             if a_h > h_cap:
                 sc_c = h_cap / a_h
                 ax_des, az_des = ax_des * sc_c, az_des * sc_c
@@ -130,26 +130,26 @@ class Core:
         or its burn (`aerokin.climb`), the head held at its boost for the collective to arrest it."""
         f_limit = MASS_KG * reach
         f_des = max(-f_limit, min(f_limit, f_des))
-        er, self.flip_sense = _sensed_error(_so3_error(turn, r_des), self.flip_sense)
-        tau_x, tau_y, tau_z = _so3_torques(
+        er, self.flip_sense = sensed_error(so3_error(turn, r_des), self.flip_sense)
+        tau_x, tau_y, tau_z = so3_torques(
             self, turn, r_des, w_ff, spin, INERTIA, (ATT_KP, YAW_KP, ROLL_KP), (ATT_KD, YAW_KD, ROLL_KD), a_ff, er)
         w_top = limits[0] if limits else W_TOP
         sp = state.get('speeds', (0.0, 0.0))
-        w_gov = _gov_speed(GOV_RAD_S, STUNT_BOOST, stunt or falling, inv, rate, STUNT_YAW_RAD_S,
+        w_gov = gov_speed(GOV_RAD_S, STUNT_BOOST, stunt or falling, inv, rate, STUNT_YAW_RAD_S,
                            along, f_des, MASS_KG * GRAVITY, GRAVITY)
         w_ask = min(w_top, w_gov)
         w_cur = max(IDLE_RAD_S, float(sp[0]) if sp[0] > 1.0 else w_ask)
         along_u, vh_u = sum(u[a] * turn[a][1] for a in range(3)), math.hypot(u[0], u[2])
-        edge, v0 = _rotor_edge(vh_u, w_cur), _inflow_v0(w_cur)
+        edge, v0 = rotor_edge(vh_u, w_cur), inflow_v0(w_cur)
         gnd = quad.ground_effect(float(state['h']), turn[1][1], f_des, SKID_M + FOOT_M, DISC_M, ROTOR_R)
         coll = max(-1.0, min(1.0, f_des / (K_THRUST * w_cur * w_cur * edge * gnd) + along_u / v0))
         cyc_p, cyc_r = (max(-1.0, min(1.0, t / (K_CYC * w_cur * w_cur))) for t in (tau_x, tau_z))
-        f_tail_des = (tau_y + _rotor_drag(coll, cyc_p, cyc_r, w_cur)) / TAIL_M
+        f_tail_des = (tau_y + rotor_drag(coll, cyc_p, cyc_r, w_cur)) / TAIL_M
         tail_p = max(-1.0, min(1.0, f_tail_des / (K_TAIL * w_cur * w_cur)))   # the tail on the drive's belt
         controls = (coll, cyc_p, cyc_r, tail_p)
         bound = int(abs(coll) >= SO3['sat_bound']) | (int(abs(tail_p) >= SO3['sat_bound']) << 1)
         return ((w_ask, w_ask), controls,
-                (_rotor_thrust(coll, along_u, vh_u, w_cur), K_TAIL * w_cur * w_cur * tail_p), bound)
+                (rotor_thrust(coll, along_u, vh_u, w_cur), K_TAIL * w_cur * w_cur * tail_p), bound)
 
     def step(self, law, row, state, dt, pull_max, limits=None, along=None):
         """One pass of `dt` s on `row` and `state` through compiled `step_arrays`."""

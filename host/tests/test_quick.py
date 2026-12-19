@@ -102,7 +102,7 @@ def test_the_robots_step_asked_in_c_as_by_python(report, c):
     if quick.module() is None:
         report.check('its step asked in C, where the extension is built', True, 'not built here')
         return
-    tally, real = {'calls': 0, 'apart': 0, 'miss': 0, 'contacts': 0}, cs._stepped
+    tally, real = {'calls': 0, 'apart': 0, 'miss': 0, 'contacts': 0}, cs.stepped
 
     def beside(k, step, v, b, s, ask):
         q = k.quick
@@ -124,7 +124,7 @@ def test_the_robots_step_asked_in_c_as_by_python(report, c):
         tally['calls'] += 1
         tally['contacts'] += len(s.get('contacts', ()))
         return mine
-    cs._stepped = beside
+    cs.stepped = beside
     try:
         r = told.Run('bed_behind')
         r.tell(say='lie_bed')
@@ -135,7 +135,7 @@ def test_the_robots_step_asked_in_c_as_by_python(report, c):
         for _ in range(PASSES):
             worker.stepped(s)
     finally:
-        cs._stepped = real
+        cs.stepped = real
     report.check('its step asked in C as by Python, %(calls)d calls over %(contacts)d contacts (%(miss)d missed)' % tally,
                  tally['calls'] > 3000 and tally['contacts'] > 1000 and not tally['apart'], '%(apart)d apart' % tally)
 
@@ -316,7 +316,7 @@ def test_warm_only_and_cache_fallbacks(report, c):
     held.settled(60.0)
     cold_left, cold_part = [11, 12], bodied.on_shapes(_cold_probe, 'cold_probe', (0,))
     barrier.ahead(cold_part, cold_left, warm_only=True)
-    bad_path, orig_replace = kept._shape_file(cold_part.at), os.replace
+    bad_path, orig_replace = kept.shape_file(cold_part.at), os.replace
     stale = '%s.%d' % (bad_path, os.getpid())
     try:
         os.replace = lambda _a, _b: (_ for _ in ()).throw(PermissionError('busy'))
@@ -324,10 +324,10 @@ def test_warm_only_and_cache_fallbacks(report, c):
     finally:
         os.replace = orig_replace
     src, tag = 'void dummy_fallback(void) {}\n', 'dummy_fallback'
-    orig_cached, orig_loaded, orig_built = held._cached_path, held.loaded, held.built
+    orig_cached, orig_loaded, orig_built = held.cached_path, held.loaded, held.built
     rebuilt = []
     try:
-        held._cached_path = lambda s, n, m: 'missing_cached.so' if n == tag else orig_cached(s, n, m)
+        held.cached_path = lambda s, n, m: 'missing_cached.so' if n == tag else orig_cached(s, n, m)
         held.loaded = lambda p, n, batch=False, solves=False: (
             ((_ for _ in ()).throw(OSError('pruned')) if p == 'missing_cached.so'
              else (rebuilt.append(p) or (None, None))) if n == tag
@@ -336,8 +336,8 @@ def test_warm_only_and_cache_fallbacks(report, c):
         job = held.building(src, tag, False)
         job['done'].wait(15.0)
     finally:
-        held._cached_path, held.loaded, held.built = orig_cached, orig_loaded, orig_built
-        held._BUILDING.pop(hashlib.sha1(src.encode()).hexdigest(), None)
+        held.cached_path, held.loaded, held.built = orig_cached, orig_loaded, orig_built
+        held.BUILDING.pop(hashlib.sha1(src.encode()).hexdigest(), None)
     report.check('warm_only leaves cold hulls untraced, keep_shape removes temp on error, held retries on OSError',
                  cold_left == [11, 12] and not cold_part and not os.path.exists(stale)
                  and job['done'].is_set() and 'why' not in job and rebuilt == ['rebuilt.so'],
@@ -345,7 +345,7 @@ def test_warm_only_and_cache_fallbacks(report, c):
 
 
 def test_warmed_errand_hulls_and_content_stamp(report, c):
-    """`warmed._errand` and `_hold_hulls` read `pace.Run.s['g']` without `AttributeError`, `compiling._read` clears a
+    """`warmed.errand` and `_hold_hulls` read `pace.Run.s['g']` without `AttributeError`, `compiling.read` clears a
     machine on its `DONE` line - a stopped run's reader none a newer run put, `stop` none a warm-up holds -, and
     `kept.stamp` stays invariant across timestamp-only touches."""
     import io
@@ -372,8 +372,8 @@ def test_warmed_errand_hulls_and_content_stamp(report, c):
     calls = []
     try:
         barrier.ahead = lambda law, left, warm_only=False, paced=True: (calls.append((list(left), paced)) or left.clear())
-        warmed._errand(fake, (0.5, 0.0, 0.0), 1.0)
-        warmed._hold_hulls(fake)
+        warmed.errand(fake, (0.5, 0.0, 0.0), 1.0)
+        warmed.hold_hulls(fake)
     finally:
         barrier.ahead = orig_ahead
 
@@ -388,7 +388,7 @@ def test_warmed_errand_hulls_and_content_stamp(report, c):
             return 0
 
     done_seen = []
-    with compiling._LOCK:
+    with compiling.LOCK:
         compiling.STATE['robot'] = [0.5, 'WALKING', 0.0]
         compiling.STATE['quad'] = [0.0, 'WAITING', 0.0]
     try:
@@ -397,15 +397,15 @@ def test_warmed_errand_hulls_and_content_stamp(report, c):
         robot_cleared = 'robot' not in compiling.STATE and 'quad' in compiling.STATE
         fault_said = warmed.told(FakeProc('AttributeError: boom\n'))
         newer = FakeProc('')
-        with compiling._LOCK:
-            compiling._RUN[0], compiling._ITS[0] = newer, ('robot',)
+        with compiling.LOCK:
+            compiling.RUN[0], compiling.ITS[0] = newer, ('robot',)
             compiling.STATE.update(robot=[0.0, 'WAITING', 0.0], raster=[0.1, 'MESH', 0.0])
-        compiling._read(FakeProc('step robot 0.5 STANDING\ndone robot 39 0 0 4.2\n'), ['robot'])
-        kept_newer = compiling.STATE['robot'][1] == 'WAITING' and compiling._RUN[0] is newer
+        compiling.read(FakeProc('step robot 0.5 STANDING\ndone robot 39 0 0 4.2\n'), ['robot'])
+        kept_newer = compiling.STATE['robot'][1] == 'WAITING' and compiling.RUN[0] is newer
         compiling.stop()
         stop_own = 'raster' in compiling.STATE and 'robot' not in compiling.STATE
     finally:
-        with compiling._LOCK:
+        with compiling.LOCK:
             for m in ('robot', 'quad', 'raster'):
                 compiling.STATE.pop(m, None)
 
@@ -430,7 +430,7 @@ def test_warmed_errand_hulls_and_content_stamp(report, c):
             kept.SOURCES = orig_sources
             kept.stamp.cache_clear()
 
-    report.check('warmed._errand reads Run.s, _hold_hulls sweeps unheld HULLS, DONE clears machine, content stamp ignores utime',
+    report.check('warmed.errand reads Run.s, _hold_hulls sweeps unheld HULLS, DONE clears machine, content stamp ignores utime',
                  calls[0] == ([4, 11], False) and calls[1][0] == list(barrier.HULLS) and calls[1][1] is False
                  and fake.told == [{'twist': (0.5, 0.0, 0.0)}] and fake.ran == [1.0]
                  and done_seen == ['robot'] and robot_cleared and '39 parts held' in said.get('robot', '')

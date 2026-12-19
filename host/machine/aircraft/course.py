@@ -201,8 +201,8 @@ def swing():
     return _cl.swing_of(aerokin.TILT_K, aerokin.TILT_D)
 
 
-_on, nearest = _cl._on, _cl.nearest
-_across, _fastest = _cl._across, _cl._fastest
+_on, nearest = _cl.on, _cl.nearest
+_across, _fastest = _cl._across, _cl.fastest
 correction_reserve = _cl.correction_reserve
 
 
@@ -243,7 +243,7 @@ def braked(laid, sphere, brake, swing_s, drag=-1.0):
     return local, allowed, gains
 
 
-_along = _cl._along
+_along = _cl.along
 
 
 def line(route, now):
@@ -279,8 +279,8 @@ def craft_card(ways, kp, kd, drag, pitch, smooth_pole=0.0):
 def craft_setup(craft, ways, smooth_pole=0.0):
     """`(COURSE_SPHERE, COURSE_PITCH, COURSE_CARD, course_sphere)` for a decoupled craft
     airframe `craft` on its dedicated crossings `ways` and SO(3) prefilter `smooth_pole`."""
-    cda = getattr(craft, '_wing_cda', lambda: craft.BODY_CDA)()
-    pitch = craft._inflow_v0(craft.GOV_RAD_S * craft.STUNT_BOOST)
+    cda = getattr(craft, 'wing_cda', lambda: craft.BODY_CDA)()
+    pitch = craft.inflow_v0(craft.GOV_RAD_S * craft.STUNT_BOOST)
     card = craft_card(ways, craft.ATT_KP, craft.ATT_KD,
                       0.5 * craft.RHO * cda / craft.MASS_KG, pitch, smooth_pole)
     return craft_sphere(craft), pitch, card, lambda have=None: craft_sphere(craft, have)

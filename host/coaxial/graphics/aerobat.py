@@ -41,7 +41,7 @@ MOTOR_L, MOTOR_Y = 0.040, K * form.COWL_X - 0.004
 #: wheel each side, it read as a quad's skids.
 WHEEL_R, TAIL_WHEEL_R, BOW_N, BOW_R = K * form.WHEEL_R, K * form.TAIL_WHEEL_R, 8, 0.006
 
-_AERO_MESH = {}
+AERO_MESH = {}
 
 
 def _bow(s, carbon, spat):
@@ -174,7 +174,7 @@ def _aileron(s):
     return c - np.asarray(AIL_AT[s > 0]), t, u, m
 
 
-#: Each aileron's hinge, inner end and axis (+x-ward), as `_posed` turns it.
+#: Each aileron's hinge, inner end and axis (+x-ward), as `posed` turns it.
 AIL_AT = tuple(_wing_place(s * AIL_IN, _hinge(AIL_IN), 0.0) for s in (-1.0, 1.0))
 _AIL_OUT_AT = tuple(_wing_place(s * AIL_OUT, _hinge(AIL_OUT), 0.0) for s in (-1.0, 1.0))
 AIL_AXIS = tuple(tuple(s * (o - i) / math.dist(o_, i_) for o, i in zip(o_, i_))
@@ -346,7 +346,7 @@ def _prop_blades(radius):
 
 def aero_mesh(which, see='shell'):
     """The cached `Mesh` for `'frame'`, `'prop'`, `'ail_l'`, `'ail_r'`, `'elev'`, `'rud'`."""
-    got = _AERO_MESH.get((which, see))
+    got = AERO_MESH.get((which, see))
     if got is None:
         builders = {
             'frame': lambda: _aero_parts(see),
@@ -356,11 +356,11 @@ def aero_mesh(which, see='shell'):
             'elev': _elevator_mesh,
             'rud': _rudder_mesh,
         }
-        got = _AERO_MESH[(which, see)] = Mesh(builders[which]())
+        got = AERO_MESH[(which, see)] = Mesh(builders[which]())
     return got
 
 
-def _posed(pose, rotors, dense, see='shell'):
+def posed(pose, rotors, dense, see='shell'):
     """(positions, normals, uv, materials, index) in the world: the aerobat airframe at its true
     physical `pose['turn']`, its slow tractor propeller, and its surfaces turned about their
     hinges."""
@@ -405,7 +405,7 @@ def render(pose, rotors, width, height, yaw=30.0, pitch=18.0, reach=REACH, centr
     """The 3D aerobatic monoplane at `pose` on its `rotors`, `width` x `height` cells, `reach` m
     framed about `centre` from SIGHT reaches off through a `lens` that much nearer: lines."""
     return render_craft(pose, rotors, width, height, yaw, pitch, reach, SIGHT, REACH, centre,
-                        colour, lit, world, gate, thrusts, line_, inset, see, lens, _posed, _discs,
+                        colour, lit, world, gate, thrusts, line_, inset, see, lens, posed, _discs,
                         lambda p, t, m, c, ctr: force_arrows(p, t, ARROWS, m, c, ctr),
                         course_mod=field, wind=wind, clock=clock)
 

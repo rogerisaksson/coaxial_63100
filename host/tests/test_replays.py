@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""The robot's runs recorded and replayed: R's rows and the commands beside them; each kept replay
+"""The robot's runs recorded and replayed. R's rows and the commands beside them; each kept replay
 (`tests/replays`, `tools/sim/replay.py`) every command at the pass it came at, none ending in a
 fall. A fall recorded on the page is kept in `tests/replays/falls` till it stands."""
 import csv
@@ -33,12 +33,12 @@ def test_r_records_and_saves(report):
         try:
             st: dict = {'recording': None, 'recorded': None, 'yaw': 60.0}
             humanoid_keys.heard(st, [(1, 0, 0.0, {'laid': {}}), laid, walk])
-            humanoid_keys._recorded(st)
+            humanoid_keys.recorded(st)
             recorder.added(st['recording'], humanoid_keys.rows_of(st, [now, now]))
             badge = recorder.corner(st['recording'], 80)
             humanoid_keys.heard(st, [turn])
             recorder.added(st['recording'], humanoid_keys.rows_of(st, [now]))
-            humanoid_keys._recorded(st)
+            humanoid_keys.recorded(st)
             path = st['recorded']
             with open(path, newline='', encoding='utf-8') as f:
                 rows = list(csv.reader(f))
@@ -78,7 +78,7 @@ def test_a_recording_left_running_is_written_once(report):
         humanoid_keys.RECORDINGS = tmp
         try:
             st = {'recording': None, 'recorded': None, 'yaw': 60.0, 'body': body}
-            humanoid_keys._recorded(st)
+            humanoid_keys.recorded(st)
             recorder.added(st['recording'], [[0.0] * len(humanoid_keys.HEADER)])
             path, again, none = humanoid_keys.left(st), humanoid_keys.left(st), humanoid_keys.left({'recording': None})
             rows = []
@@ -91,10 +91,10 @@ def test_a_recording_left_running_is_written_once(report):
         finally:
             humanoid_keys.RECORDINGS = was
     if sys.platform == 'win32':
-        before = len(recorder._HELD)
+        before = len(recorder.HELD)
         with recorder.kept(lambda: None):
-            during = len(recorder._HELD)
-        ok, seen = during == before + 1 and len(recorder._HELD) == before, (before, during, len(recorder._HELD))
+            during = len(recorder.HELD)
+        ok, seen = during == before + 1 and len(recorder.HELD) == before, (before, during, len(recorder.HELD))
     else:
         handler = signal.getsignal(signal.SIGTERM)
         with recorder.kept(lambda: None):

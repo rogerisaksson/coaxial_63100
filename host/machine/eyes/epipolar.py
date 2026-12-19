@@ -21,7 +21,7 @@ import math
 import threading
 
 from machine import libm
-from machine.eyes.stereo import BASELINE_M, FOVY_DEG, H, W, WINDOW, _array_disparity, _boxed, _np, card, cpu_disparity, indices
+from machine.eyes.stereo import BASELINE_M, FOVY_DEG, H, W, WINDOW, array_disparity, boxed, _np, card, cpu_disparity, indices
 
 #: The robot's eyes' focal length, px (`sight.focal`).
 F = (H / 2.0) / libm.tan(math.radians(FOVY_DEG) / 2.0)
@@ -206,7 +206,7 @@ class Laid:
         """`kept` on its array module."""
         xp = self.xp
         if self._inner is None:
-            inner = tuple(_boxed((~on).astype(xp.int64), WINDOW // 2, xp) == 0 for on in self._on)
+            inner = tuple(boxed((~on).astype(xp.int64), WINDOW // 2, xp) == 0 for on in self._on)
             if self._key is not None:
                 _freeze_arrays(inner)
                 with _LAID_LOCK:
@@ -251,5 +251,5 @@ def matched(left, right, left_R, right_R, line=None):
     xp = card() or _np()
     laid = Laid(left_R, right_R, line, xp)
     a, b = laid._warped(left, 0), laid._warped(right, 1)
-    disp, kept = cpu_disparity(a, b) if xp is _np() else _array_disparity(a, b, xp, card=True)
+    disp, kept = cpu_disparity(a, b) if xp is _np() else array_disparity(a, b, xp, card=True)
     return host(a), host(b), host(disp), host(kept & laid._kept(disp)), laid

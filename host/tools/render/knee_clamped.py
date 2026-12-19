@@ -243,18 +243,18 @@ def bodies(apart=False, flex=0.0, socket='torx', ahead=0.0):
         out = []
         for part, (x0, x1, r) in stack.items():
             board = part == 'board' and boards.placed(x0, x1, (y, z), x1 if stack['motor'][0] >= x1 - 1e-9 else x0, turn)
-            out += board or moved(em._drum(r, x0, x1, inks[part]), y=y, z=z)
+            out += board or moved(em.drum(r, x0, x1, inks[part]), y=y, z=z)
         return out
 
     e_t = thigh - 0.0012 - em.BORE_R - 0.003             # the bores off the tubes' axis, as the elbow's
     e_s = shank - 0.0012 - em.BORE_R - 0.003
     still, turning = {}, {}
-    still['knee drive'] = em._drum(can, m0, m1, em.SERVO) + em._drum(ring, g0, k_split, em.GEAR)
+    still['knee drive'] = em.drum(can, m0, m1, em.SERVO) + em.drum(ring, g0, k_split, em.GEAR)
     board = knee_board()
     if board:                                            # its bus's terminals beside the hose's holder, its lid off
         fitted: Any = fittings()
         pad, _spot, marks = fitted
-        still['knee drive'] += boards.placed(board[0], board[1], (0.0, 0.0), board[1], cv.turned(pad)) or em._drum(
+        still['knee drive'] += boards.placed(board[0], board[1], (0.0, 0.0), board[1], cv.turned(pad)) or em.drum(
             board[2], board[0], board[1], em.BOARD)
         face, _seat, board_r, band_r = lay['cover']
         laid_at = (board[0], board[1], (0.0, 0.0), board[1], cv.turned(pad))
@@ -278,7 +278,7 @@ def bodies(apart=False, flex=0.0, socket='torx', ahead=0.0):
     lean = tilt(ahead)                                   # the thigh's side drawn upright, then leant to the hip
     for k in ('saddle', 'thigh seat', 'thigh tube'):
         still[k] = cl.tilted(still[k], -lean, (0.0, 0.0))
-    turning['output ring'] = em._drum(ring, k_split, g1, em.OUTPUT)
+    turning['output ring'] = em.drum(ring, k_split, g1, em.OUTPUT)
     turning['output band'] = cl.turned(lay['output'], em.SLIT)
     turning['pitch drive'] = drums(pitch, py, pz)
     turning['roll drive'] = drums(roll, ry, rz, cw.TURNS['roll'])
@@ -292,9 +292,9 @@ def bodies(apart=False, flex=0.0, socket='torx', ahead=0.0):
     for t in np.arange(SCREWS) * 2.0 * math.pi / SCREWS:
         c = (py + bolt * math.cos(t), pz + bolt * math.sin(t))
         x_f = bed_c - COLLAR_M
-        heads += m._cylinder_x(head_r, x_f - head_h, x_f, em.BOLT, k=16, at=c)
-        heads += m._prism(m._socket(socket, head_r * 0.5) + c, x_f - head_h - 0.0002, x_f - head_h, em.VOID, axis=0)
-        heads += m._cylinder_x(0.8 * head_h, bed_c - 0.0001, bed_c + 0.0001, m.BRASS, k=16, at=c)    # its insert
+        heads += m.cylinder_x(head_r, x_f - head_h, x_f, em.BOLT, k=16, at=c)
+        heads += m.prism(m._socket(socket, head_r * 0.5) + c, x_f - head_h - 0.0002, x_f - head_h, em.VOID, axis=0)
+        heads += m.cylinder_x(0.8 * head_h, bed_c - 0.0001, bed_c + 0.0001, m.BRASS, k=16, at=c)    # its insert
     turning['collar screws'] = heads
     depth = 1e-3 * ks.neck(1e3 * (bed_s - first))       # from the knee's output band down to the cage, then the band
     web = []
@@ -320,9 +320,9 @@ def bodies(apart=False, flex=0.0, socket='torx', ahead=0.0):
     dress, limb = em._limb(face_s, -1.0, shank, -e_s, socket, apart, kl.loads('knee'))
     turning['shank tube'] = moved(dress + limb, x=bone, z=ahead_s)
     run = em.FLANGE_M + 0.07
-    cables = cl.tilted(km._wire([(bone - e_t, face_t + run, ahead), (bone - e_t, face_t, ahead)], 0.002, em.CABLE),
+    cables = cl.tilted(km.wire([(bone - e_t, face_t + run, ahead), (bone - e_t, face_t, ahead)], 0.002, em.CABLE),
                        -lean, (0.0, 0.0))
-    cables += km._turn(km._wire([(bone - e_s, face_s, ahead_s), (bone - e_s, face_s - run, ahead_s)], 0.002, em.CABLE),
+    cables += km.turn(km.wire([(bone - e_s, face_s, ahead_s), (bone - e_s, face_s - run, ahead_s)], 0.002, em.CABLE),
                        flex)
     if apart:
         parts = still['knee drive'] + turning['output ring']
@@ -334,11 +334,11 @@ def bodies(apart=False, flex=0.0, socket='torx', ahead=0.0):
         parts += [t for k in ('collar', 'collar screws') for t in moved(turning[k], x=-2.8 * APART_M)]
         parts += moved(turning['roll drive'], x=-3.8 * APART_M)
         return parts, [], still, turning
-    parts = [t for v in still.values() for t in v] + km._turn([t for v in turning.values() for t in v], flex)
+    parts = [t for v in still.values() for t in v] + km.turn([t for v in turning.values() for t in v], flex)
     return parts, cables, still, turning
 
 
-def _framed(parts, pad=1.08):
+def framed(parts, pad=1.08):
     """(centre, half) taking in every part, m."""
     import numpy as np
     pts = np.concatenate([tri for tri, _c in parts])

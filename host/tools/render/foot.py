@@ -50,7 +50,7 @@ def plate(zs):
     return y + np.where(zs > run[-1][0], TOE_UP * ((zs - run[-1][0]) / (tip - run[-1][0])) ** 2, 0.0)
 
 
-def _sole(zs, heel, tip, ball, half):
+def sole(zs, heel, tip, ball, half):
     """A sole's half widths along it, m: a foot's shape - narrow at the heel, widest at the ball, round at both ends."""
     import numpy as np
     base = np.interp(zs, [heel, 0.0, 0.5 * ball, ball, 0.5 * (ball + tip), tip],
@@ -75,7 +75,7 @@ def _loft(zs, width, y_lo, y_hi, colour, round_m=0.0015, k=3):
     return [(t, colour) for t in solid]
 
 
-def _ears(poly):
+def ears(poly):
     """[(i, j, k)]: triangles filling a simple polygon (n, 2), an ear at a time."""
     import numpy as np
     left, out = list(range(len(poly))), []
@@ -99,7 +99,7 @@ def _ears(poly):
     return out + ([tuple(left)] if len(left) == 3 else [])
 
 
-def _slab(outline, x0, x1, colour):
+def slab(outline, x0, x1, colour):
     """[(tri, colour)]: the profile `outline` [(y, z)] - simple, not convex - from x0 to x1 across."""
     import numpy as np
     from tools.render import primitives                  # a CAD prism (`primitives.prism`)
@@ -121,7 +121,7 @@ def depth(zs):
                                 push / tip * np.clip(tip - zs, 0.0, None) * (zs > 0.0),
                                 push / HEEL * np.clip(zs + HEEL, 0.0, None) * (zs < 0.0)])
     b, t, n = 2.0 * KEEL_X, PLATE_T, structural.CARBON[0] / structural.PAHT_CF[0]
-    w = 2.0 * _sole(zs, -HEEL, tip, BALL, SOLE_HALF)
+    w = 2.0 * sole(zs, -HEEL, tip, BALL, SOLE_HALF)
     hs = np.arange(KEEL_M, 0.05, 0.0005)[:, None]       # depths tried, half a millimetre apart
     a1, y1, a2, y2 = b * hs, t + 0.5 * hs, n * w * t, 0.5 * t
     mid = (a1 * y1 + a2 * y2) / (a1 + a2)               # the section's neutral axis, the plate n times as wide
@@ -158,8 +158,8 @@ def parts():
              (bridge, CHEEK_M - half), (y_a + BOSS_M, CHEEK_M - half), (y_a + BOSS_M, -half),
              (sunk[1], -half), (sunk[1], -inner), (bridge - BRIDGE_M, -inner),
              (bridge - BRIDGE_M, inner), (sunk[0], inner)]
-    out = {'foot': _slab(keel, -KEEL_X, KEEL_X, em.FRAME) + _slab(block, -KEEL_X, KEEL_X, em.FRAME)}
-    width = _sole(z_keel, -HEEL, tip, BALL, SOLE_HALF)
+    out = {'foot': slab(keel, -KEEL_X, KEEL_X, em.FRAME) + slab(block, -KEEL_X, KEEL_X, em.FRAME)}
+    width = sole(z_keel, -HEEL, tip, BALL, SOLE_HALF)
     out['plate'] = _loft(z_keel, width, floor - PLATE_T, floor, em.CARBON)
     soles, ground = [], y_a - ANKLE_H
     for z0, z1 in ((-HEEL, run[0][0] + ARCH_IN), (run[-2][0] - ARCH_IN, tip - 0.004)):   # the heel's, the ball's

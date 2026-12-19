@@ -10,7 +10,7 @@ from .iolog import IOLog
 from coaxial_mcp import detail
 from coaxial_ollama.budget import ChatBudget
 from coaxial_ollama.commands import ChatCommands
-from coaxial_ollama.turn import ChatTurn, _printable
+from coaxial_ollama.turn import ChatTurn, printable
 
 
 class Chat(ChatBudget, ChatTurn, ChatCommands):
@@ -47,7 +47,7 @@ class Chat(ChatBudget, ChatTurn, ChatCommands):
         self.keep = keep
         self.budget = budget
         self.quiet = quiet
-        self.out: Any = out or _printable(sys.stdout)
+        self.out: Any = out or printable(sys.stdout)
         # Shared with the REPL's spinner: it repaints on its own thread, and
         # unsynchronised writes to one stream interleave into garbage.
         self.print_lock = threading.RLock()
@@ -93,17 +93,17 @@ if __name__ == '__main__':
 
 # Moved out, re-exported: dbg.py and two suites reach for these by their old
 # names.
-_ELSEWHERE = {
+ELSEWHERE = {
     'IOLog': 'iolog', 'IO_LOG_PATH': 'iolog',
     'main': 'cli', 'parse': 'cli', 'build': 'cli', 'repl': 'cli',
     'attach': 'cli', 'ask_operator': 'cli', 'NoBoard': 'cli',
     'keep_alive_for': 'cli', 'KEEP_ALIVE_REPL': 'cli',
-    'KEEP_ALIVE_ONCE': 'cli', 'INPUT_LIMIT': 'cli', '_printable': 'cli',
+    'KEEP_ALIVE_ONCE': 'cli', 'INPUT_LIMIT': 'cli',
 }
 
 
 def __getattr__(name):
-    where = _ELSEWHERE.get(name)
+    where = ELSEWHERE.get(name)
     if where is None:
         raise AttributeError(name)
     return getattr(import_module('.' + where, __package__), name)

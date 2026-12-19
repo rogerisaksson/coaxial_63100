@@ -26,9 +26,9 @@ SUB_ARC, SUB_NAMES, SUB_OFF, SUB_R, SUB_RIM = _df.SUB_ARC, _df.SUB_NAMES, _df.SU
 SWEEP, SWEEP_FADE, SWEEP_IN, SWEEP_OUT = _df.SWEEP, _df.SWEEP_FADE, _df.SWEEP_IN, _df.SWEEP_OUT
 SWEEP_RAMP, SWEEP_STEPS = _df.SWEEP_RAMP, _df.SWEEP_STEPS
 TRAIL_BINS, TRAIL_HALF_S, WEAK_GAUSS = _df.TRAIL_BINS, _df.TRAIL_HALF_S, _df.WEAK_GAUSS
-_ARRAYS, _FACES = _df._ARRAYS, _df._FACES
-_Geometry, _arrays, _samples = _df._Geometry, _df._arrays, _df._samples
-_sub_share, _sweep_span = _df._sub_share, _df._sweep_span
+ARRAYS, _FACES = _df.ARRAYS, _df.FACES
+_Geometry, _arrays, _samples = _df.Geometry, _df.arrays, _df._samples
+_sub_share, _sweep_span = _df.sub_share, _df.sweep_span
 
 
 def trail():
@@ -160,7 +160,7 @@ def _raster_full(degrees, width, height, weak, aspect, field=None, kelvin=None,
     return dots, owner, text, geom, inks, alpha
 
 
-def _raster(degrees, width, height, weak, aspect, field=None, kelvin=None,
+def raster(degrees, width, height, weak, aspect, field=None, kelvin=None,
             trail=None):
     """Dots, their owners, the label overlay and its inks, one entry per cell."""
     return _raster_full(degrees, width, height, weak, aspect, field, kelvin, trail)[:5]

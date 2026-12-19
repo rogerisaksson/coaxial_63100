@@ -88,7 +88,7 @@ def shell_patch(grid, wall=0.0026, chamfer=0.00055, col=CRANIUM_DARK, ref=(0.0, 
             + [(i, nv - 1) for i in range(nu - 1, 0, -1)] + [(0, j) for j in range(nv - 1, 0, -1)])
     rings = [np.array([m[ij] for ij in bidx]) for m in (outer, co_g, ci_g, inner)]
     for ra, rb in zip(rings[:-1], rings[1:]):
-        tris += _stitch_rings(rb, ra, rcol)
+        tris += stitch_rings(rb, ra, rcol)
     return tris
 
 
@@ -115,7 +115,7 @@ def socket_bolt(pt, nrm, r_out=0.0022, h_out=0.0005, col_rim=BOLT_RIM, col_sock=
         rc0, rc1, rc2, rc3 = ring(r_cb, 0.00005), ring(r_cb, -0.0009), ring(r_cl, -0.0009), ring(r_cl, -0.0018)
         cb_top, cb_bot, tris, m = p0 + 0.00005 * n, p0 - 0.0018 * n, [], len(ang)
         for ra, rb in ((rc0, rc1), (rc1, rc2), (rc2, rc3)):
-            tris += _stitch_rings(rb, ra, col_sock)
+            tris += stitch_rings(rb, ra, col_sock)
         return tris + [t for k in range(m) for kn in ((k + 1) % m,) for t in ((np.stack((cb_top, rc0[kn], rc0[k])), col_sock), (np.stack((cb_bot, rc3[k], rc3[kn])), col_sock))]
     m = max(24, int(fn)) if is_screw else int(fn)
     ang = np.linspace(0.0, 2.0 * math.pi, m, endpoint=False)
@@ -127,20 +127,20 @@ def socket_bolt(pt, nrm, r_out=0.0022, h_out=0.0005, col_rim=BOLT_RIM, col_sock=
     r0, r1, r2, r3, r4 = rg(ro, d0), rg(ro, 0.32 * h_out), rg(0.84 * ro, h_out), rg(star, h_out), rg(0.90 * star, 0.05 * h_out)
     cb, ct, tris = p0 + d0 * n, p0 + 0.02 * h_out * n, []
     for ra, rb, col in ((r0, r1, cc), (r1, r2, cw), (r2, r3, col_rim), (r3, r4, col_sock)):
-        tris += _stitch_rings(ra, rb, col)
+        tris += stitch_rings(ra, rb, col)
     return tris + [t for k in range(m) for kn in ((k + 1) % m,) for t in ((np.stack((ct, r4[k], r4[kn])), col_sock), (np.stack((cb, r0[kn], r0[k])), cc))]
 
 
-def _orient_uv(surf_fn, loop_uv, off):
+def orient_uv(surf_fn, loop_uv, off):
     return np_mod().asarray([surf_fn(float(u), float(v), float(off)) for u, v in loop_uv], float)
 
 
-def _winding_flip(ring_3d, ctr_3d, nrm_3d):
+def winding_flip(ring_3d, ctr_3d, nrm_3d):
     np = np_mod()
     return float(np.dot(sum(np.cross(ring_3d[k] - ctr_3d, ring_3d[(k + 1) % len(ring_3d)] - ctr_3d) for k in range(len(ring_3d))), nrm_3d)) < 0.0
 
 
-def _stitch_rings(ra, rb, col):
+def stitch_rings(ra, rb, col):
     np, m = np_mod(), len(ra)
     return [t for k in range(m) for kn in ((k + 1) % m,) for t in ((np.stack((ra[k], ra[kn], rb[kn])), col), (np.stack((ra[k], rb[kn], rb[k])), col))]
 
@@ -161,7 +161,7 @@ def _subdiv_cap_and_rim(p_out, p_ch, max_edge):
     np = np_mod()
     verts, out_v = [(float(p[0]), float(p[1])) for p in p_ch], [(float(p[0]), float(p[1])) for p in p_out]
     b_chain, lim2 = list(range(len(verts))), float(max_edge) ** 2
-    tris = [(int(t[0]), int(t[1]), int(t[2])) for t in foot._ears(np.asarray(verts, float))]
+    tris = [(int(t[0]), int(t[1]), int(t[2])) for t in foot.ears(np.asarray(verts, float))]
     ek = lambda u, v: (u, v) if u < v else (v, u)
     d2 = lambda a, b: (verts[a][0] - verts[b][0]) ** 2 + (verts[a][1] - verts[b][1]) ** 2
     q2 = lambda a, b, c: ((verts[b][0] - verts[a][0]) * (verts[c][1] - verts[a][1]) - (verts[b][1] - verts[a][1]) * (verts[c][0] - verts[a][0])) / max(d2(a, b) + d2(b, c) + d2(c, a), 1e-18)
@@ -248,20 +248,20 @@ def curved_poly_plate(poly_uv, surf_fn, wall=0.0030, chamfer=0.00085, corner_r=0
     if len(p_ch) != len(p1):
         p_ch = p1.mean(0) + 0.90 * (p1 - p1.mean(0))
     v_uv, cap_t, b_chain, b_out = _subdiv_cap_and_rim(p1, p_ch, max(step, 0.0042))
-    v_top, v_bot = _orient_uv(surf_fn, v_uv, off), _orient_uv(surf_fn, v_uv, off - wall)
-    t_bev, b_bev = _orient_uv(surf_fn, b_out, off - min(chamfer, 0.42 * wall)), _orient_uv(surf_fn, b_out, off - wall)
+    v_top, v_bot = orient_uv(surf_fn, v_uv, off), orient_uv(surf_fn, v_uv, off - wall)
+    t_bev, b_bev = orient_uv(surf_fn, b_out, off - min(chamfer, 0.42 * wall)), orient_uv(surf_fn, b_out, off - wall)
     ctr = b_out.mean(0)
     c_top, c_bot = np.asarray(surf_fn(float(ctr[0]), float(ctr[1]), off), float), np.asarray(surf_fn(float(ctr[0]), float(ctr[1]), off - wall), float)
     r_top0, r_bot0 = v_top[b_chain], v_bot[b_chain]
-    flip = _winding_flip(r_top0, c_top, c_top - c_bot)
+    flip = winding_flip(r_top0, c_top, c_top - c_bot)
     ch_col, wl_col = ((80, 82, 86) if col == CRANIUM_DARK else rim_col), ((36, 38, 42) if col == CRANIUM_DARK else rim_col)
     tris = [t for a, b, c in cap_t for i0, i1, i2 in ((a, c, b) if flip else (a, b, c),)
             for t in ((np.stack((v_top[i0], v_top[i1], v_top[i2])), col), (np.stack((v_bot[i0], v_bot[i2], v_bot[i1])), rim_col))]
     rt, rb, tb, bb = (r_top0[::-1], r_bot0[::-1], t_bev[::-1], b_bev[::-1]) if flip else (r_top0, r_bot0, t_bev, b_bev)
-    return tris + _stitch_rings(rt, tb, ch_col) + _stitch_rings(tb, bb, wl_col) + _stitch_rings(bb, rb, rim_col) + _add_bolts(surf_fn, off, bolts_uv, bolt_r, nrm_fn)
+    return tris + stitch_rings(rt, tb, ch_col) + stitch_rings(tb, bb, wl_col) + stitch_rings(bb, rb, rim_col) + _add_bolts(surf_fn, off, bolts_uv, bolt_r, nrm_fn)
 
 
-def _point_in_poly(xy, poly):
+def point_in_poly(xy, poly):
     np = np_mod()
     x, y, px, py = xy[:, 0], xy[:, 1], poly[:, 0], poly[:, 1]
     qx, qy, inside = np.roll(px, -1), np.roll(py, -1), np.zeros(len(xy), dtype=bool)
@@ -296,7 +296,7 @@ def _smooth_inset_pair(p_out, rim_w, step):
     p_back = ctr0 + max(0.38, 1.0 - 1.9 * rim_w / span) * (p_out - ctr0)
     for cand in (csg.inset2d(p_out, rim_w, outer=True), p_in, 0.5 * p_in + 0.5 * p_back, p_back):
         cl = csg.oriented(csg.clean2d(cand, eps=max(1e-4, 0.05 * step)), ccw=True, clean=True)
-        if len(cl) >= 3 and len(foot._ears(np.asarray(cl, float))) == len(cl) - 2:
+        if len(cl) >= 3 and len(foot.ears(np.asarray(cl, float))) == len(cl) - 2:
             p_back = cl
             break
     return p_back, np.asarray(bo, float), np.asarray(bi, float)
@@ -321,16 +321,16 @@ def curved_honeycomb_bay(
     p_in_clean, b_out, b_in = _smooth_inset_pair(p_out, float(rim_w), float(step))
     ctr = b_out.mean(0)
     c_top, c_bot = np.asarray(surf_fn(float(ctr[0]), float(ctr[1]), off), float), np.asarray(surf_fn(float(ctr[0]), float(ctr[1]), off - wall), float)
-    if _winding_flip(_orient_uv(surf_fn, b_out, off), c_top, c_top - c_bot):
+    if winding_flip(orient_uv(surf_fn, b_out, off), c_top, c_top - c_bot):
         b_out, b_in = b_out[::-1].copy(), b_in[::-1].copy()
     ch = min(chamfer, 0.38 * wall)
     ch_col = (196, 128, 48) if frame_col == AMBER_GOLD else ((76, 78, 84) if frame_col == CRANIUM_DARK else rim_col)
-    r_ft_i, r_ft_o = _orient_uv(surf_fn, b_in + 0.14 * (b_out - b_in), off), _orient_uv(surf_fn, b_out + 0.11 * (b_in - b_out), off)
-    r_ch_o, r_bt_o = _orient_uv(surf_fn, b_out, off - ch), _orient_uv(surf_fn, b_out, off - wall)
-    r_bt_i, r_ch_i = _orient_uv(surf_fn, b_in, off - wall), _orient_uv(surf_fn, b_in, off - ch)
+    r_ft_i, r_ft_o = orient_uv(surf_fn, b_in + 0.14 * (b_out - b_in), off), orient_uv(surf_fn, b_out + 0.11 * (b_in - b_out), off)
+    r_ch_o, r_bt_o = orient_uv(surf_fn, b_out, off - ch), orient_uv(surf_fn, b_out, off - wall)
+    r_bt_i, r_ch_i = orient_uv(surf_fn, b_in, off - wall), orient_uv(surf_fn, b_in, off - ch)
     tris = [t for ra, rb, c in (
         (r_ft_i, r_ft_o, frame_col), (r_ft_o, r_ch_o, ch_col), (r_ch_o, r_bt_o, rim_col),
-        (r_bt_o, r_bt_i, rim_col), (r_bt_i, r_ch_i, rim_col), (r_ch_i, r_ft_i, ch_col)) for t in _stitch_rings(ra, rb, c)]
+        (r_bt_o, r_bt_i, rim_col), (r_bt_i, r_ch_i, rim_col), (r_ch_i, r_ft_i, ch_col)) for t in stitch_rings(ra, rb, c)]
     if add_back:
         tris += curved_poly_plate(p_in_clean, surf_fn, 0.0011 * (wall / 0.0032), 0.00018, 0.0, back_col, back_col, off - 1.16 * wall, step=step * 1.4)
     p_in, p_hl = p_in_clean, b_in + 0.06 * (b_out - b_in)
@@ -341,21 +341,21 @@ def curved_honeycomb_bay(
     ang = np.arange(6) * (math.pi / 3.0) + math.pi / 6.0
     uo = np.stack([np.cos(ang) * (pu / math.sqrt(3.0)), np.sin(ang) * (pv / math.sqrt(3.0))], 1)
     ui, ht, hb = uo * fill, off - max(0.00090, ch + 0.00032), off - wall + 0.00028
-    flip_h = _winding_flip(_orient_uv(surf_fn, np.array([[mu, mv]]) + uo, ht), np.asarray(surf_fn(mu, mv, ht), float), c_top - c_bot)
+    flip_h = winding_flip(orient_uv(surf_fn, np.array([[mu, mv]]) + uo, ht), np.asarray(surf_fn(mu, mv, ht), float), c_top - c_bot)
     for jr in range(-nv_c, nv_c + 1):
         cv, us_off = mv + jr * rise, (0.5 * pu if (jr & 1) else 0.0)
         for ic in range(-nu_c, nu_c + 1):
             cu = mu + ic * pu + us_off
-            if not _point_in_poly(np.array([[cu, cv]]), p_in)[0] or any((cu - lu) ** 2 + (cv - lv) ** 2 < lr * lr for lu, lv, lr in lugs_uv):
+            if not point_in_poly(np.array([[cu, cv]]), p_in)[0] or any((cu - lu) ** 2 + (cv - lv) ** 2 < lr * lr for lu, lv, lr in lugs_uv):
                 continue
             o6, i6 = np.array([cu, cv]) + uo, np.array([cu, cv]) + ui
-            if not _point_in_poly(o6, p_hl).all():
+            if not point_in_poly(o6, p_hl).all():
                 continue
-            ot, ob, it, ib = (_orient_uv(surf_fn, g, h) for g, h in ((o6, ht), (o6, hb), (i6, ht), (i6, hb)))
+            ot, ob, it, ib = (orient_uv(surf_fn, g, h) for g, h in ((o6, ht), (o6, hb), (i6, ht), (i6, hb)))
             if flip_h:
                 ot, ob, it, ib = ot[::-1], ob[::-1], it[::-1], ib[::-1]
             for ra, rb, cc in ((ot, it, hex_col), (ib, ob, hex_col), (ib, it, hole_col), (ot, ob, hole_col)):
-                tris += _stitch_rings(ra, rb, cc)
+                tris += stitch_rings(ra, rb, cc)
     return tris + _add_bolts(surf_fn, off, bolts_uv, bolt_r, nrm_fn)
 
 
@@ -370,7 +370,7 @@ def standard_torx_screw(spec='M2', col_head=None, col_sock=None):
     rg = (cr(0.72 * rs, -ls), cr(rs, -ls + 0.28 * rs), cr(rs, 0), cr(rh, 0), cr(rh, 0.72 * hh), cr(0.88 * rh, hh), cr(st, hh), cr(0.92 * st, 0.28 * hh))
     cb, ct, tris = np.array([0.0, 0.0, -ls]), np.array([0.0, 0.0, 0.22 * hh]), []
     for ra, rb, c in zip(rg[:-1], rg[1:], (ch, ch, ch, ch, ch, ch, cs)):
-        tris += _stitch_rings(ra, rb, c)
+        tris += stitch_rings(ra, rb, c)
     return tris + [t for k in range(36) for kn in ((k + 1) % 36,) for t in ((np.stack((cb, rg[0][kn], rg[0][k])), ch), (np.stack((ct, rg[7][k], rg[7][kn])), cs))]
 
 

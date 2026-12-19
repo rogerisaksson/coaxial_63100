@@ -18,7 +18,7 @@ _FILE: list[IO[str] | None] = [None]
 _LOCK = threading.Lock()
 
 
-def _closed():
+def closed():
     """The trace's file closed, the process ending."""
     with _LOCK:
         if _FILE[0] is not None:
@@ -36,7 +36,7 @@ def told(kind, *values):
         out = _FILE[0]
         if _PATH[0] != path or out is None:
             if out is None:
-                atexit.register(_closed)
+                atexit.register(closed)
             else:
                 out.close()
             out = _FILE[0] = open(path, 'a', encoding='ascii')

@@ -138,7 +138,7 @@ def put(plan, values):
     return [tuple(item) for item in mutated]
 
 
-def _snapshot():
+def snapshot():
     """Snapshot all uppercase constants across `MODULES` for clean restoration."""
     snap = {}
     for m_name, mod in MODULES.items():
@@ -147,7 +147,7 @@ def _snapshot():
     return snap
 
 
-def _restore(snap):
+def restore(snap):
     """Restore uppercase constants across `MODULES` from `snap`."""
     for m_name, attrs in snap.items():
         mod = MODULES[m_name]
@@ -179,7 +179,7 @@ def _swing_back_star(init_times, init_l_foot, init_r_foot, leg):
 def evaluate(base_plan, values, to=15.0, ref_path=gvs.REF_DEFAULT, every=None):
     """Run candidate `values` on `base_plan` for `to` s and evaluate all invariant gates."""
     from terminal.views.humanoid_keys import HEADER, row
-    snap = _snapshot()
+    snap = snapshot()
     try:
         plan = put(base_plan, values)
         g = sprung.laid(every or sprung.STACK_EVERY)
@@ -213,7 +213,7 @@ def evaluate(base_plan, values, to=15.0, ref_path=gvs.REF_DEFAULT, every=None):
                                  lifted=world.lifted(look.LEFT_FOOT), landed=True,
                                  trunk=world.gap(('torso', 'head', 'upper_arm', 'forearm', 'hand'),
                                                  ('thigh', 'shank')),
-                                 ahead=look._ahead(world), down='', laid=None, **look._held(world)))
+                                 ahead=look.ahead(world), down='', laid=None, **look.held(world)))
                 q = d.qpos[3:7]
                 p_quat = figure.quat(float(q[0]), float(q[1]), float(q[2]), float(q[3]))
                 fr = figure.frames(angles, tuple(float(x) for x in d.qpos[0:3]), p_quat)
@@ -225,7 +225,7 @@ def evaluate(base_plan, values, to=15.0, ref_path=gvs.REF_DEFAULT, every=None):
                     rob_times.append(g['t'])
                     frames_list.append(fr)
     finally:
-        _restore(snap)
+        restore(snap)
 
     if not stood or len(rob_times) < 60:
         return {'stood': False, 't': round(g['t'], 3), 'cost': 1000.0 - round(g['t'], 3),
@@ -234,7 +234,7 @@ def evaluate(base_plan, values, to=15.0, ref_path=gvs.REF_DEFAULT, every=None):
     if ref_path not in _REF_CACHE:
         _REF_CACHE[ref_path] = gvs.extract_take_rotations(ref_path)
     ref_times, ref_joints, ref_rots = _REF_CACHE[ref_path]
-    rob_joints = gvs._sim_joints(frames_list)
+    rob_joints = gvs.sim_joints(frames_list)
     rob_com, _v, rob_rots, leg = gvs.anatomical_frames(rob_times, rob_joints)
     gvs_scores, gps_rad = gvs.compute_gvs(
         ref_times, ref_joints['Hips'][:, 2], ref_rots,

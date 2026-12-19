@@ -20,7 +20,7 @@ import math
 
 from machine import libm
 from machine.eyes import epipolar, gimbal
-from machine.eyes.stereo import H, W, WINDOW, _boxed, _grey, _np, indices
+from machine.eyes.stereo import H, W, WINDOW, boxed, grey, _np, indices
 
 #: A point a TILE x TILE of the robot's left eye's laid picture, px; matched REACH rows and SIDE columns either
 #: way of its stereo's match (`stereo.CENSUS`' rows' half), its window the robot's stereo's
@@ -94,11 +94,11 @@ def matches(laid, a, b, disp, kept):
     pictures' blur and texture on `laid`'s array module (the card's where one answers), each tile's match on the
     CPU."""
     np, xp = _np(), laid.xp
-    gl, gr = (_smoothed(_grey(x, xp).astype(float), xp) for x in (a, b))
+    gl, gr = (_smoothed(grey(x, xp).astype(float), xp) for x in (a, b))
     r0 = WINDOW // 2
     gx, gy = xp.zeros_like(gl), xp.zeros_like(gl)
     gx[:, 1:-1], gy[1:-1, :] = (gl[:, 2:] - gl[:, :-2]) / 2.0, (gl[2:, :] - gl[:-2, :]) / 2.0
-    sxx, syy, sxy = (_boxed(g, r0, xp) for g in (gx * gx, gy * gy, gx * gy))
+    sxx, syy, sxy = (boxed(g, r0, xp) for g in (gx * gx, gy * gy, gx * gy))
     least = epipolar.host((sxx + syy) / 2.0 - xp.sqrt(libm.sq((sxx - syy) / 2.0) + sxy * sxy))
     gl, gr = epipolar.host(gl), epipolar.host(gr)
     rows, cols = indices(np)

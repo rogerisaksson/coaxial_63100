@@ -354,13 +354,13 @@ def stated(rotor):
     return pull.watts(rotor['w'], rotor['iq'], rotor['amps'], rotor.get('rotor', pull.ROTOR))
 
 
-def _step_drives(rotors, periods):
+def step_drives(rotors, periods):
     """Advance each stand-in drive by `periods` 50 kHz ticks in C (`world_drives_pass`), a cut
     one's bridge off."""
     stand.drives_pass(rotors, periods, TICK_S, FAULTS)
 
 
-def _step_bus_and_heat(rotors, sky, flight, dt, cooling=quad.COOLING):
+def step_bus_and_heat(rotors, sky, flight, dt, cooling=quad.COOLING):
     """Advance the pack bus, WEP seconds, thermal observers, and heatsink cooling after `dt`."""
     cells, air = flight['cells'], flight.get('air')
     volts = cells['volts']
@@ -401,7 +401,7 @@ def flown(rotors, sky, core, payload, flight, dt):
     eyes = flight.get('eyes')
     read_buf = getattr(core, 'read', None)
     for _ in range(count):
-        _step_drives(rotors, periods)
+        step_drives(rotors, periods)
         most = [pull.reach(r['w_hat'], volts, hold) for r, hold in zip(rotors, holds)]
         slews = [pull.slew(clamp, r['w_hat']) for r in rotors]
         out = core.step(payload, aero.reading(
@@ -413,7 +413,7 @@ def flown(rotors, sky, core, payload, flight, dt):
         if air is not None:
             weather.blown(air, TICK_S)
         sky.step([r['w'] for r in rotors], TICK_S, air)
-    _step_bus_and_heat(rotors, sky, flight, dt, quad.COOLING)
+    step_bus_and_heat(rotors, sky, flight, dt, quad.COOLING)
     return out
 
 

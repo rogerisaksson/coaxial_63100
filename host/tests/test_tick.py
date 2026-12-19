@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""The robot's C pass (`tools.cores.tick`, `beat`, `world`, `played`) compared bit for bit against its
+"""The robot's C pass (`tools.cores.tick`, `beat`, `world`, `played`). The pass is compared bit for bit against its
 Python twins through bed lie, limp rest, rise, and walk."""
 import ctypes
 import os
@@ -320,7 +320,7 @@ CONTROL_SKIP = frozenset({'world', 'body', 'drives', 'bus', 'cmd', 'tick', 'beat
 MODEL = ('body_mass', 'body_ipos', 'body_inertia', 'body_iquat', 'dof_armature', 'dof_damping', 'dof_frictionloss')
 
 
-def _sync_control(g1, g2, skip):
+def sync_control(g1, g2, skip):
     """Copy `motion.control`'s live input state, including the C chain step's warm rows and let-go keys, into `g2`."""
     import copy
     for k, v in g1.items():
@@ -385,7 +385,7 @@ def test_the_robots_motion_control_in_c_is_its_python_twins(report, _c):
             return real(g, dt)
         g2 = pair[1]
         worker.told_rest(g, (told_at or [None])[0])
-        _sync_control(g, g2, skip)
+        sync_control(g, g2, skip)
         real(g, dt)
         real(g2, dt)
         chains.add(int(g.get('chained', 0)) + 2 * bool(told_at))

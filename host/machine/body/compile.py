@@ -13,9 +13,9 @@ from machine.solver import loops
 
 _ENV, _BUILD, _LIB = mechatronics.environment(), mechatronics.robot(), mechatronics.library()
 _OBS_FACTOR = float(mechatronics.control()['observer_factor'])
-G_M_S2, _BUS_HZ, _LAW_DIV = float(_ENV['g_m_s2']), drives.BUS_HZ, float(drives.LAW_DIV)
-_LAW_HZ, ROTOR_FF = _BUS_HZ / _LAW_DIV, looped.ROTOR_FF
-_ESO_WO = loops.observer(_BUS_HZ / (_OBS_FACTOR * _OBS_FACTOR), _OBS_FACTOR, _BUS_HZ / _OBS_FACTOR)
+G_M_S2, BUS_HZ, _LAW_DIV = float(_ENV['g_m_s2']), drives.BUS_HZ, float(drives.LAW_DIV)
+_LAW_HZ, ROTOR_FF = BUS_HZ / _LAW_DIV, looped.ROTOR_FF
+_ESO_WO = loops.observer(BUS_HZ / (_OBS_FACTOR * _OBS_FACTOR), _OBS_FACTOR, BUS_HZ / _OBS_FACTOR)
 ENC_RAD = max(tau / float(_LIB['inverters'][s[2]]['encoder_counts']) for s in _BUILD['stacks'].values())
 _MU_DRY, _KIN_SHARE = float(_ENV['mu_dry']), float(_ENV['kinetic_share'])
 _STRIBECK = float(_ENV['stribeck_m_s'])

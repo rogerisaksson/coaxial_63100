@@ -243,8 +243,8 @@ def posed(ahead=None, flex=0.0):
     lower = lc.shank()
     down = [t for v in dict(lower, **knee_hose.ankle(lc.under(), lower['fork'])).values() for t in v]
     all_still = [t for v in still.values() for t in v]
-    all_turn = km._turn([t for v in turning.values() for t in v], flex)
-    return all_still + all_turn + up + km._turn(down, flex)
+    all_turn = km.turn([t for v in turning.values() for t in v], flex)
+    return all_still + all_turn + up + km.turn(down, flex)
 
 
 def told(log=None):

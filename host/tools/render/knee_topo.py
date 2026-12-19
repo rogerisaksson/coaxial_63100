@@ -233,7 +233,7 @@ def _cone_phi(phi, j0, slope=1.0):
     return out
 
 
-def _sdf(solid, kept, h, fine=2, sigma=1.05, room=None):
+def sdf(solid, kept, h, fine=2, sigma=1.05, room=None):
     """(buttressed solid, smooth SDF `phi0`, cone-clamped SDF `phi1`) on `h / fine`-mm grid."""
     import numpy as np
     from scipy import ndimage
@@ -270,7 +270,7 @@ def arm_case(sz, h):
     +x), the voxels it may fill and those it must, its load cases and where the hub holds it."""
     import numpy as np
     from tools.render import knee_mount as km
-    can, ring, _m0, g0, g1, _thigh, _shank = (v * 1e3 for v in km._stack())
+    can, ring, _m0, g0, g1, _thigh, _shank = (v * 1e3 for v in km.stack())
     off = kl.apart()
     rb = ring + 5.0 + 1.0 + km.CASSETTE[0] * 1e3                     # the cassette's turning ring
     inner = rb + km.CASSETTE[1] * 1e3

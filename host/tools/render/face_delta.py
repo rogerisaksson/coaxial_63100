@@ -50,8 +50,8 @@ RIM_COLOURS = frozenset((
     fh.CRANIUM_RIM, fh.PANEL_RIM, fh.AMBER_DARK, (152, 156, 166), (136, 86, 28), (128, 132, 142),
 ))
 
-_LR_CACHE: list[Any] = []
-_REF_CACHE = _fdr._REF_CACHE
+LR_CACHE: list[Any] = []
+_REF_CACHE = _fdr.REF_CACHE
 segment_reference_panels = _fdr.segment_reference_panels
 
 
@@ -79,8 +79,8 @@ def build_id_groups_stl():
     fp, cp, jp = fl.frontal_panels(), fl.cheek_and_nose_panels(), fl.lower_jaw_and_oled_panels()
     ears, tv_l, tv_r = fl.ear_microphones(), *fc.temporal_amber_vents()
     mp, ocp = fc.mastoid_armor_plates(), fc.occipital_panels()
-    eyes_d = face_built._eyes_posed((0.0, 0.0, 0.02))
-    expr = face_built._expressions_posed(0.0, 0.0, 0.0, 0.0, 0.0)
+    eyes_d = face_built.eyes_posed((0.0, 0.0, 0.02))
+    expr = face_built.expressions_posed(0.0, 0.0, 0.0, 0.0, 0.0)
     lash_l, lash_r = fl.eye_lashes()
     cup_l, cup_r = fl.eye_socket_cups()
     lin_l, lin_r = fl.cranial_liner_shells()
@@ -120,17 +120,17 @@ def build_id_groups_stl():
             | {pid: pack_id_group(pid, ts, nt_v) for pid, ts in neck_g.items()})
 
 
-def _build_id_tris_stl():
+def build_id_tris_stl():
     grps = build_id_groups_stl()
     return np.vstack([v[0] for v in grps.values() if len(v[0])]), np.concatenate([v[1] for v in grps.values() if len(v[1])])
 
 
-_cam_delta_for = fc._active_cam_delta
+cam_delta_for = fc.active_cam_delta
 
 
-def _raster_canonical(lit_pack, pos_id, mat_id, preset_id, ht, lr):
+def raster_canonical(lit_pack, pos_id, mat_id, preset_id, ht, lr):
     from coaxial.graphics import lit
-    cd = _cam_delta_for(preset_id)
+    cd = cam_delta_for(preset_id)
     m1, cam1, centre = fr.gpu_camera_for(preset_id, ht, mult=1.0, cam_delta=cd)
     w, h = cam1['width'], cam1['height']
     idx_id = np.arange(len(pos_id), dtype=np.uint32).reshape(-1, 3)
@@ -168,8 +168,8 @@ def _raster_canonical(lit_pack, pos_id, mat_id, preset_id, ht, lr):
     return cad_rgb, cad_m, part_idx, id_vis
 
 
-_chamfer_px, _get_refs = _fdr._chamfer_px, _fdr._get_refs
-_save_png, _save_full_res_diffs = _fdr._save_png, _fdr._save_full_res_diffs
+_chamfer_px, get_refs = _fdr.chamfer_px, _fdr.get_refs
+_save_png, _save_full_res_diffs = _fdr.save_png, _fdr.save_full_res_diffs
 
 
 def measure(ref_dir, out_dir=None, tag='current', prev_json=None, use_gpu=True, fast_check=False, prebuilt=None):
@@ -177,15 +177,15 @@ def measure(ref_dir, out_dir=None, tag='current', prev_json=None, use_gpu=True, 
     from coaxial.graphics import gpu
     ref_p, lr = pathlib.Path(ref_dir), None
     if use_gpu:
-        if not _LR_CACHE:
+        if not LR_CACHE:
             try:
                 import atexit
                 inst = gpu.LitRaster()
                 atexit.register(inst.close)
-                _LR_CACHE.append(inst)
+                LR_CACHE.append(inst)
             except Exception:
-                _LR_CACHE.append(None)
-        lr = _LR_CACHE[0]
+                LR_CACHE.append(None)
+        lr = LR_CACHE[0]
     ht = fl.anchors()[2]
     if prebuilt is not None:
         lit_pack, (pos_id, mat_id), bounds_ok, chk, (cran_x, face_x, ear_x) = prebuilt
@@ -197,15 +197,15 @@ def measure(ref_dir, out_dir=None, tag='current', prev_json=None, use_gpu=True, 
         chk = {'ok': True, 'crown_mm': crown_mm} if fast_check else face_built.checked()
         bounds_ok = (bool(chk['ok']) and 220.0 <= chk['crown_mm'] <= 229.0
                      and 84.0 <= cran_x <= 89.5 and 74.0 <= face_x <= 82.0 and 86.0 <= ear_x <= 91.5)
-        pos_id, mat_id = _build_id_tris_stl()
+        pos_id, mat_id = build_id_tris_stl()
         lit_pack = None if (fast_check and out_dir is None) else face_built.lit_mesh(
             {k: v for k, v in face_built.posed('neutral').items() if not k.startswith('mount_')})
 
-    refs, part_names, view_metrics, panel_acc = _get_refs(ref_p), list(PART_IDS.keys()), {}, {}
+    refs, part_names, view_metrics, panel_acc = get_refs(ref_p), list(PART_IDS.keys()), {}, {}
     for vname, preset_id, _fn in VIEWS:
         rd = refs[vname]
         ref_rgb, ref_fg, seg = rd['rgb'], rd['fg'], rd['seg']
-        cad_rgb, cad_fg, part_idx, _id_vis = _raster_canonical(lit_pack, pos_id, mat_id, preset_id, ht, lr)
+        cad_rgb, cad_fg, part_idx, _id_vis = raster_canonical(lit_pack, pos_id, mat_id, preset_id, ht, lr)
         h, w = ref_fg.shape
         canvas_n, h_cut = float(h * w), int(0.77 * h)
         sil_iou = float((ref_fg & cad_fg).sum() / max(1, (ref_fg | cad_fg).sum()))

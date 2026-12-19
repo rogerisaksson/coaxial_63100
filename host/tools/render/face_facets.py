@@ -69,7 +69,7 @@ def _tri_d2(qx, qy, x0, y0, x1, y1, x2, y2):
     return d2
 
 
-def _bary(pts3, tris, qx, qy):
+def bary(pts3, tris, qx, qy):
     """Vertex weights of the facet plane holding `(qx, qy)`, else the nearest facet by edge distance."""
     best = None
     for a, b, c in tris:
@@ -96,7 +96,7 @@ def _flush(pts3, tris, abs_x, seams):
     np = fh.np_mod()
     a, b = np.zeros((len(seams), len(pts3))), np.zeros(len(seams))
     for i, ((x, y), zt) in enumerate(seams):
-        for k, w in _bary(pts3, tris, abs(x) if abs_x else x, y):
+        for k, w in bary(pts3, tris, abs(x) if abs_x else x, y):
             a[i, k] += w
         b[i] = zt - float(a[i] @ np.array([p[2] for p in pts3]))
     dh = np.linalg.solve(a.T @ a + FLUSH_REG * np.eye(len(pts3)), a.T @ b)
@@ -107,7 +107,7 @@ def _flush(pts3, tris, abs_x, seams):
 SKETCHED = ('brow', 'ocheek')
 
 
-def _poly_data(pid, base_fn, cache_tok=None, seams=(), laid=False):
+def poly_data(pid, base_fn, cache_tok=None, seams=(), laid=False):
     key = (pid, cache_tok, hash(seams), laid)
     if cache_tok is not None and key in _POLY_CACHE:
         return _POLY_CACHE[key]
@@ -142,7 +142,7 @@ _SKETCHED_ZS: dict = {}
 SKETCHED_ZS = 1 << 19
 
 
-def _facet_only(pid, x, y, base_fn, cache_tok=None, seams=(), laid=False):
+def facet_only(pid, x, y, base_fn, cache_tok=None, seams=(), laid=False):
     """The facets' own z at `(x, y)` without eye-clearance floor; a sketched plate's with its soft rim (face_rim), each
     point's kept (_SKETCHED_ZS: its facets come from face_creases, not `base_fn`)."""
     if pid in SKETCHED and not laid and cache_tok is not None:
@@ -158,7 +158,7 @@ def _facet_only(pid, x, y, base_fn, cache_tok=None, seams=(), laid=False):
 
 
 def _on_facets(pid, x, y, base_fn, cache_tok=None, seams=(), laid=False):
-    abs_x, _pts3, _tris, t_info = _poly_data(pid, base_fn, cache_tok, seams, laid)
+    abs_x, _pts3, _tris, t_info = poly_data(pid, base_fn, cache_tok, seams, laid)
     qx, qy = (abs(float(x)) if abs_x else float(x)), float(y)
     best_d2, z_f = 1e18, 0.0
     for x0, y0, x1, y1, x2, y2, den, pa, pb, pc in t_info:
@@ -176,7 +176,7 @@ def _on_facets(pid, x, y, base_fn, cache_tok=None, seams=(), laid=False):
 
 def eval_faceted_z(pid, x, y, base_fn, cache_tok=None, seams=(), laid=False):
     """Evaluate C0 piecewise-planar `Z(x, y)`, floored on the eye clearance shell when in `EYE_FLOORED`."""
-    z_f = _facet_only(pid, x, y, base_fn, cache_tok, seams, laid)
+    z_f = facet_only(pid, x, y, base_fn, cache_tok, seams, laid)
     if pid in EYE_FLOORED:
         from tools.render import face_surfaces as fsurf
         z_f = max(z_f, fsurf.eye_floor_z(x, y, fsurf.ICHEEK_EYE_CLEAR))
@@ -187,7 +187,7 @@ def eval_faceted_z(pid, x, y, base_fn, cache_tok=None, seams=(), laid=False):
 def crease_segments_px(pid, side, base_fn, project_uv_batch, head_sx, cache_tok=None, seams=()):
     """Return interior 3D crease segments outside the soft periorbital zone."""
     np = fh.np_mod()
-    abs_x, pts3, tris, _t_info = _poly_data(pid, base_fn, cache_tok, seams)
+    abs_x, pts3, tris, _t_info = poly_data(pid, base_fn, cache_tok, seams)
     e_adj: dict[tuple[int, int], list[int]] = {}
     for ti, (a, b, c) in enumerate(tris):
         for u, v in ((a, b), (b, c), (c, a)):

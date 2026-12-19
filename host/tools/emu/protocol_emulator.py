@@ -29,8 +29,8 @@ import threading
 from tools.emu.body import Body
 from tools.emu.emulator import FAITHFUL_MIPS, IDLE_MIPS, Emulator, Limb
 
-_RUNNING = {}
-_RUNNING_LOCK = threading.RLock()
+RUNNING = {}
+RUNNING_LOCK = threading.RLock()
 
 #: A body's buses and the world each limb turns: the stand-in's fleet (coaxial.simulated.link)
 #: emulated, a Renode process a limb.
@@ -59,14 +59,14 @@ def _body(url, query):
 
     kind = query['body'][0]
     key = 'emulator://?body=%s' % kind
-    with _RUNNING_LOCK:
-        if key not in _RUNNING:
+    with RUNNING_LOCK:
+        if key not in RUNNING:
             mips = int(query['mips'][0]) if 'mips' in query else FAITHFUL_MIPS
             body = Body({name: len(bus_nodes(name)) for name in BODIES[kind]}, worlds=BODIES[kind],
                         mips=mips, mpu=_mpu(query)).start()
             atexit.register(body.stop)
-            _RUNNING[key] = body
-        body = _RUNNING[key]
+            RUNNING[key] = body
+        body = RUNNING[key]
     _note_renodes()
     return body.limbs[query.get('bus', [sorted(body.limbs)[0]])[0]]
 
@@ -79,19 +79,19 @@ def running(url):
     """Whether this process runs the emulator `url` names (a body's, its body's): none started, none to sweep."""
     query = _query(url)
     key = 'emulator://?body=%s' % query['body'][0] if 'body' in query else url
-    with _RUNNING_LOCK:
-        return key in _RUNNING
+    with RUNNING_LOCK:
+        return key in RUNNING
 
 
 def _emulators_of(entry):
-    """Expand a registered `_RUNNING` entry (`Body` or single `Emulator`) into its underlying Renode emulators."""
+    """Expand a registered `RUNNING` entry (`Body` or single `Emulator`) into its underlying Renode emulators."""
     return tuple(entry.limbs.values()) if isinstance(entry, Body) else (entry,)
 
 
 def live_pids():
     """Frozenset of live OS PIDs for Renode processes managed in this process."""
-    with _RUNNING_LOCK:
-        return frozenset(proc.pid for entry in _RUNNING.values() for emu in _emulators_of(entry)
+    with RUNNING_LOCK:
+        return frozenset(proc.pid for entry in RUNNING.values() for emu in _emulators_of(entry)
                          if (proc := getattr(emu, 'process', None)) is not None and proc.poll() is None)
 
 
@@ -104,8 +104,8 @@ def _note_renodes():
 
 def running_count():
     """How many live Renode emulators this process runs (flattening multi-limb Body instances)."""
-    with _RUNNING_LOCK:
-        return sum(1 for entry in _RUNNING.values() for emu in _emulators_of(entry)
+    with RUNNING_LOCK:
+        return sum(1 for entry in RUNNING.values() for emu in _emulators_of(entry)
                    if (proc := getattr(emu, 'process', None)) is None or proc.poll() is None)
 
 
@@ -136,8 +136,8 @@ def _stop_emulators(emulators, told=None, span=(0.0, 1.0)):
 def release_urls(urls, told=None, span=(0.0, 1.0)):
     """Stop every emulator running for unique `urls` in parallel, reporting progress across `span`."""
     unique = tuple(dict.fromkeys(urls))
-    with _RUNNING_LOCK:
-        entries = [emu for url in unique if (emu := _RUNNING.pop(url, None)) is not None]
+    with RUNNING_LOCK:
+        entries = [emu for url in unique if (emu := RUNNING.pop(url, None)) is not None]
     _note_renodes()
     emulators = [emu for entry in entries for emu in _emulators_of(entry)]
     if emulators:
@@ -148,9 +148,9 @@ def release_urls(urls, told=None, span=(0.0, 1.0)):
 
 def release_all(told=None):
     """Every emulator this process runs stopped in parallel, each step `told` (`K OF N RENODE STOPPED`)."""
-    with _RUNNING_LOCK:
-        entries = list(_RUNNING.values())
-        _RUNNING.clear()
+    with RUNNING_LOCK:
+        entries = list(RUNNING.values())
+        RUNNING.clear()
     _note_renodes()
     emulators = [emu for entry in entries for emu in _emulators_of(entry)]
     _stop_emulators(emulators, told=told, span=(0.0, 1.0))
@@ -158,8 +158,8 @@ def release_all(told=None):
 
 def release(url):
     """The URL's emulator stopped, if one runs."""
-    with _RUNNING_LOCK:
-        emu = _RUNNING.pop(url, None)
+    with RUNNING_LOCK:
+        emu = RUNNING.pop(url, None)
     if emu is not None:
         _note_renodes()
         emu.stop()
@@ -189,12 +189,12 @@ def emulator_for(url):
     query = _query(url)
     if 'body' in query:
         return _body(url, query)
-    with _RUNNING_LOCK:
-        if url not in _RUNNING:
+    with RUNNING_LOCK:
+        if url not in RUNNING:
             emu = _made(url).start()
             atexit.register(emu.stop)
-            _RUNNING[url] = emu
-        got = _RUNNING[url]
+            RUNNING[url] = emu
+        got = RUNNING[url]
     _note_renodes()
     return got
 
@@ -208,10 +208,10 @@ def started(urls, told=None):
     from concurrent.futures import ThreadPoolExecutor
     from tools.emu import world as worlds
     told = told or (lambda _share, _words: None)
-    with _RUNNING_LOCK:
-        made = {url: _made(url) for url in dict.fromkeys(urls) if url not in _RUNNING}
+    with RUNNING_LOCK:
+        made = {url: _made(url) for url in dict.fromkeys(urls) if url not in RUNNING}
         if not made:
-            return [_RUNNING[url] for url in urls]
+            return [RUNNING[url] for url in urls]
         count, lock, done = len(made), threading.Lock(), [0, 0]
         told(0.02, 'LAYING %d RENODE: %d STM32H753' % (count, sum(getattr(emu, 'nodes', 1) for emu in made.values())))
         worlds.library()   # the world core built once before they lay, as a body's limbs (`Body.start`)
@@ -239,9 +239,9 @@ def started(urls, told=None):
             raise
         for url, emu in made.items():
             atexit.register(emu.stop)
-            _RUNNING[url] = emu
+            RUNNING[url] = emu
         _note_renodes()
-        return [_RUNNING[url] for url in urls]
+        return [RUNNING[url] for url in urls]
 
 
 class Serial(SerialBase):

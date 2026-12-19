@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""At a seat's or a bed's edge (`machine.moves.bedside`; the kernel's bedside_*.lisp): the texts read whole, what meets a
+"""At a seat's or a bed's edge (`machine.moves.bedside`; the kernel's bedside_*.lisp). The texts read whole, what meets a
 fixture behind the robot, a stool without a back, the bed's pendulum on its body, its roll held on the bed's
 line."""
 import math
@@ -319,13 +319,13 @@ def test_the_robots_roll_held_on_the_bed(report):
     from machine.moves import bedside
     from machine.texts import kernel
     from machine.world import room
-    from test_groundwork import _roll_postures
+    from test_groundwork import roll_postures
     theta = np.linspace(0.0, 2.0, 2001)
     worst = np.abs(bedside.drift(np.full_like(theta, 0.2), theta) - 0.2 * theta).max()
     report.check('a cylinder of 0.2 m drifts R theta within %.0e' % worst, worst < 1e-12)
     shots = _shots()
     told, barrier = (shots[1]['bed-roll'][k] for k in ('shrimp-counter-translation', 'mattress-drop-off-barrier'))
-    h, _spans, theta = _rolled(_roll_postures()[2], -1.0)
+    h, _spans, theta = _rolled(roll_postures()[2], -1.0)
     quarter = bedside.drift(h, theta)[TURN // 4]
     report.check('its centre %.3f m up on the robot\'s back, %.3f on its side; it drifts %.3f m the quarter: radius %.3f, the '
                  'text %.3f' % (h[0], h[TURN // 4], quarter, quarter / (0.5 * np.pi), told['effective-torso-radius-m']),

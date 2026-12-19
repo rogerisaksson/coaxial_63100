@@ -9,7 +9,7 @@ from coaxial.graphics.gpu_lit_wgsl import LIT_WGSL as LIT_WGSL, RESOLVE_WGSL
 from coaxial.graphics.lit import FILL, GLOSS, KEY, LAYER_M
 
 
-def _read(queue, texture, width, height, dtype) -> Any:
+def read(queue, texture, width, height, dtype) -> Any:
     """A 4-byte-a-pixel texture back as a `(height, width)` array of `dtype`, raw."""
     from coaxial.model.blocks import numpy as np
     raw = queue.read_texture({'texture': texture},
@@ -19,7 +19,7 @@ def _read(queue, texture, width, height, dtype) -> Any:
     return got.reshape(height, -1) if got.size else got
 
 
-def _destroy(*items):
+def destroy(*items):
     """Release wgpu buffers and textures immediately instead of waiting on GC."""
     for item in items:
         if item is not None and hasattr(item, 'destroy'):
@@ -41,15 +41,15 @@ def _release_lit(state):
                     pass
         extras.clear()
         for old in targets.values():
-            _destroy(*old)
+            destroy(*old)
         targets.clear()
         buffers, indices, _count = mesh
-        _destroy(*buffers, indices, *ring)
+        destroy(*buffers, indices, *ring)
         state[1] = ((), None, 0)
         state[5] = ()
         if uniform is not None:
             state[0] = None
-            _destroy(uniform)
+            destroy(uniform)
 
 
 class LitRaster:
@@ -110,7 +110,7 @@ class LitRaster:
                     {'format': wgpu.TextureFormat.r32float},
                     {'format': wgpu.TextureFormat.rgba8unorm}]})
         except BaseException:
-            _destroy(self.uniform)
+            destroy(self.uniform)
             raise
         self._mesh: tuple = ((), None, 0)
         self._pos_ring: tuple = ()
@@ -162,13 +162,13 @@ class LitRaster:
                     size=index.nbytes, usage=wgpu.BufferUsage.INDEX | wgpu.BufferUsage.COPY_DST)
                 created.append(indices)
             except BaseException:
-                _destroy(*created)
+                destroy(*created)
                 raise
             count = len(index)
             self._pos_ring, self._pos_slot, self._mesh_hist = ring, 0, []
             self._mesh = self._state[1] = (buffers, indices, count)
             self._state[5] = ring[1:]
-            _destroy(*old_buffers[1:], old_indices, *old_ring)
+            destroy(*old_buffers[1:], old_indices, *old_ring)
         else:
             if not reuse_slot:
                 self._pos_slot = (self._pos_slot + 1) % 3
@@ -189,7 +189,7 @@ class LitRaster:
                | wgpu.TextureUsage.TEXTURE_BINDING)
         hi = wgpu.TextureUsage.RENDER_ATTACHMENT | wgpu.TextureUsage.TEXTURE_BINDING
         for old in self._targets.values():
-            _destroy(*old)
+            destroy(*old)
         self._targets.clear()
         self._targets_gen += 1
         self._last_resolved = None
@@ -232,7 +232,7 @@ class LitRaster:
                 got = (depth_t, colour_t, z_hi, depth_hi, colour_hi, res_group, depth_v, colour_v, zh_v, dh_v, ch_v,
                        stage_b, bpr, plane_sz)
         except BaseException:
-            _destroy(*created)
+            destroy(*created)
             raise
         self._targets[key] = got
         return got

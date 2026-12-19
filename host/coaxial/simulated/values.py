@@ -144,7 +144,7 @@ def phase_codes(signal, amps, theta):
     return amps * math.cos(theta - leg * PHASE_STEP) / AMPS_PER_CODE
 
 
-def _spread(meta, mean, powered, rng, extra=0.0):
+def spread(meta, mean, powered, rng, extra=0.0):
     """One burst's mean and its two extremes, as the board reports them, its noise `rng`'s."""
     index = meta['index']
     if not powered:
@@ -180,7 +180,7 @@ PITCH_TURNS = 2.0
 TUMBLE_S = 25.6
 
 
-def _tumble(seconds, unit):
+def tumble(seconds, unit):
     """(i, j, k, real) counts for the stand-in's attitude, `seconds` into its tumble."""
     roll = seconds * ROLL_TURNS * 2.0 * math.pi / TUMBLE_S
     pitch = seconds * PITCH_TURNS * 2.0 * math.pi / TUMBLE_S

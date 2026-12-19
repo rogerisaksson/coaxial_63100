@@ -240,7 +240,7 @@ def _local(v, p):
     return [d0 * v[axis][0] + d1 * v[axis][1] + d2 * v[axis][2] for axis in ('r', 'u', 'f')]
 
 
-segments, discs, cells, _label = _raster.segments, _raster.discs, _raster.cells, _raster._label
+segments, discs, cells, _label = _raster.segments, _raster.discs, _raster.cells, _raster.label
 
 
 def picture(scene, cam, width, height, keyed, found, over=None):

@@ -9,7 +9,7 @@ from coaxial.devices.drive import (DT_ROWS, FAULTS, MODE_NAMES, MODES, PARAMS, S
 from coaxial.errors import RigError
 from coaxial.model import inverter
 from coaxial.simulated.drive.capture import DriveCapture
-from coaxial.simulated.drive.locked import _rotor_locked
+from coaxial.simulated.drive.locked import rotor_locked
 from coaxial.simulated.drive.plant import DrivePlant
 from coaxial.simulated.slots import Slots, freed_on_fork
 from coaxial.simulated.values import DCBUS_V
@@ -154,7 +154,7 @@ class SimulatedDrive(DrivePlant, DriveCapture, DriveControl):
             if self._drop is not None:
                 self._drop()
 
-    @_rotor_locked
+    @rotor_locked
     def _step_window(self, seconds):
         """Step the law across a TIM1 window of `seconds`."""
         self._advance(seconds)
@@ -196,7 +196,7 @@ class SimulatedDrive(DrivePlant, DriveCapture, DriveControl):
         law.update(('dt%d' % k, raw.get(row, 0) / 1e3) for k, row in enumerate(DT_ROWS))
         self._law.params(**law)
 
-    @_rotor_locked
+    @rotor_locked
     def _write_params(self, **values):
         for name in values:
             if name not in PARAMS:
@@ -209,7 +209,7 @@ class SimulatedDrive(DrivePlant, DriveCapture, DriveControl):
         self._load()
         return dict(values)
 
-    @_rotor_locked
+    @rotor_locked
     def reload(self):
         self._advance()
         self._load()
@@ -232,7 +232,7 @@ class SimulatedDrive(DrivePlant, DriveCapture, DriveControl):
 
     # -- modes and setpoints ----------------------------------------------
 
-    @_rotor_locked
+    @rotor_locked
     def state(self):
         law, row = self._now()
         return {
@@ -260,7 +260,7 @@ class SimulatedDrive(DrivePlant, DriveCapture, DriveControl):
             'turns': int(law['turns']),
         }
 
-    @_rotor_locked
+    @rotor_locked
     def _set_mode(self, name):
         if name not in MODES:
             raise ValueError('%r is not a mode; they are %s' % (name, ', '.join(MODES)))
@@ -276,7 +276,7 @@ class SimulatedDrive(DrivePlant, DriveCapture, DriveControl):
             raise RigError('%s (simulated)' % why)
         return True
 
-    @_rotor_locked
+    @rotor_locked
     def _set_setpoints(self, **values):
         for name in values:
             if name not in self._sp:
@@ -289,13 +289,13 @@ class SimulatedDrive(DrivePlant, DriveCapture, DriveControl):
     def setpoints(self):
         return dict(self._sp)
 
-    @_rotor_locked
+    @rotor_locked
     def set_theta(self, radians):
         self._advance()
         self._law.set_theta(radians)
         return True
 
-    @_rotor_locked
+    @rotor_locked
     def _set_source(self, name):
         if name not in SOURCES:
             raise ValueError('%r is not a source; they are %s' % (name, ', '.join(SOURCES)))
@@ -307,7 +307,7 @@ class SimulatedDrive(DrivePlant, DriveCapture, DriveControl):
         self._lib.world_drive_rest(self._slot)
         return True
 
-    @_rotor_locked
+    @rotor_locked
     def _read_observers(self):
         """The chain the firmware runs (drive_observer.c), as the law stepped it."""
         law, _row = self._now()

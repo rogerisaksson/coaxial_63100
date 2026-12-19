@@ -46,7 +46,7 @@ def _oval():
     return np.c_[np.sign(c) * np.abs(c) ** (2 / p) * kl.oval()[0], np.sign(s) * np.abs(s) ** (2 / p) * kl.oval()[1]] / 1e3
 
 
-def _rod(a, b, r, colour, k=12):
+def rod(a, b, r, colour, k=12):
     """A round rod from `a` to `b`, `r` round: a CAD cylinder (`primitives.rod`)."""
     import numpy as np
     from tools.render import primitives
@@ -54,8 +54,8 @@ def _rod(a, b, r, colour, k=12):
     return [(t, colour) for t in solid]
 
 
-def _wire(points, r, colour=CABLE):
-    return [tri for a, b in zip(points[:-1], points[1:]) for tri in _rod(a, b, r, colour)]
+def wire(points, r, colour=CABLE):
+    return [tri for a, b in zip(points[:-1], points[1:]) for tri in rod(a, b, r, colour)]
 
 
 def _ribbon(yz, x0, x1, colour=CABLE):
@@ -70,9 +70,9 @@ def _ribbon(yz, x0, x1, colour=CABLE):
     return [(t, colour) for t in solid]
 
 
-def _ring_y(inner, outer, y0, y1, cx, colour):
+def ring_y(inner, outer, y0, y1, cx, colour):
     import numpy as np
-    return [(t[:, [1, 0, 2]] + (cx, 0.0, 0.0), c) for t, c in m._band_x(inner, outer, y0, y1, colour)
+    return [(t[:, [1, 0, 2]] + (cx, 0.0, 0.0), c) for t, c in m.band_x(inner, outer, y0, y1, colour)
             if np.all(np.isfinite(t))]
 
 
@@ -86,41 +86,41 @@ def _limb(cx, face, way, sz, socket, sunk, tube, dx, apart):
     thick, collar, e = sz['flange'] / 1e3, sz['collar'] / 1e3, way * 0.0002
     size = sz['screws']['flange']
     head_r, head_h, shank_r = kl.SCREWS[size][1] / 1e3, kl.SCREWS[size][2] / 1e3, int(size[1:]) / 2e3
-    dress = m._prism(outline * 0.9 + at0, face - e, face + e, m.STEEL)
-    dress += m._prism(m._circle(m.RING_R, 48, at0), face + e, face + 1.5 * e, m.PRINTED)
+    dress = m.prism(outline * 0.9 + at0, face - e, face + e, m.STEEL)
+    dress += m.prism(m.circle(m.RING_R, 48, at0), face + e, face + 1.5 * e, m.PRINTED)
     for at in holes:
-        dress += m._prism(m._circle(shank_r, 16, at), face + 1.5 * e, face + 2 * e, m.DARK)
-    dress += m._prism(m._circle(rb, 32, bore), face + 1.5 * e, face + 2 * e, m.DARK)
+        dress += m.prism(m.circle(shank_r, 16, at), face + 1.5 * e, face + 2 * e, m.DARK)
+    dress += m.prism(m.circle(rb, 32, bore), face + 1.5 * e, face + 2 * e, m.DARK)
     base = face + way * (m.OFF_M if apart else 0.0)
     deck = base + way * thick
-    limb = m._prism(outline + at0, base, deck, m.PRINTED)
+    limb = m.prism(outline + at0, base, deck, m.PRINTED)
     for at in holes:
         if sunk:
-            limb += m._prism(m._circle(head_r * 1.12, 24, at), deck, deck + e, m.DARK)
+            limb += m.prism(m.circle(head_r * 1.12, 24, at), deck, deck + e, m.DARK)
         else:
-            limb += m._prism(m._circle(head_r, 20, at), deck, deck + e, m.STEEL)
-            limb += m._prism(m._circle(shank_r * 1.1, 16, at), deck + e, deck + 1.5 * e, m.DARK)
+            limb += m.prism(m.circle(head_r, 20, at), deck, deck + e, m.STEEL)
+            limb += m.prism(m.circle(shank_r * 1.1, 16, at), deck + e, deck + 1.5 * e, m.DARK)
     tip = deck + way * (kl.lengths()[0] / 1e3 - m.TIP_M)
-    limb += m._prism(m._circle(rs, 48, at0), deck, tip, m.PRINTED)
-    limb += m._prism(m._circle(rs - 0.0012, 48, at0), tip, deck + way * kl.lengths()[0] / 1e3, m.PRINTED)
-    limb += m._prism(m._circle(rb, 32, bore), tip + way * m.TIP_M, tip + way * m.TIP_M + e, m.DARK)
+    limb += m.prism(m.circle(rs, 48, at0), deck, tip, m.PRINTED)
+    limb += m.prism(m.circle(rs - 0.0012, 48, at0), tip, deck + way * kl.lengths()[0] / 1e3, m.PRINTED)
+    limb += m.prism(m.circle(rb, 32, bore), tip + way * m.TIP_M, tip + way * m.TIP_M + e, m.DARK)
     if collar:
         lo, hi = sorted((deck, deck + way * kl.lengths()[1] / 1e3))
-        limb += _ring_y(tube + kl.BOND / 1e3, tube + kl.BOND / 1e3 + collar, lo, hi, cx, m.PRINTED)
+        limb += ring_y(tube + kl.BOND / 1e3, tube + kl.BOND / 1e3 + collar, lo, hi, cx, m.PRINTED)
     pull = deck + way * (m.PULL_M if apart else 0.0)
     end = pull + way * m.TUBE_M
-    limb += m._prism(m._circle(tube, 48, at0), pull, end, m.CARBON)
-    limb += m._prism(m._circle(tube - m.WALL_M, 48, at0), end, end + e, m.DARK)
+    limb += m.prism(m.circle(tube, 48, at0), pull, end, m.CARBON)
+    limb += m.prism(m.circle(tube - m.WALL_M, 48, at0), end, end + e, m.DARK)
     head = deck - way * (head_h if sunk else 0.0) + way * (m.LIFT_M if apart else 0.0)
     for at in holes:
-        limb += m._prism(m._circle(shank_r, 16, at), head - way * (thick + 0.008), head, m.SCREW)
-        limb += m._prism(m._circle(head_r, 24, at), head, head + way * head_h, m.SCREW)
-        limb += m._prism(m._socket(socket, head_r * 0.5) + at, head + way * head_h,
+        limb += m.prism(m.circle(shank_r, 16, at), head - way * (thick + 0.008), head, m.SCREW)
+        limb += m.prism(m.circle(head_r, 24, at), head, head + way * head_h, m.SCREW)
+        limb += m.prism(m._socket(socket, head_r * 0.5) + at, head + way * head_h,
                          head + way * (head_h + 0.0002), m.DARK)
     return dress, limb
 
 
-def _stack():
+def stack():
     from machine.body import skeleton
     parts = [(float(c[0]), r, h) for j, _rides, c, _ax, r, h in skeleton.cans() if j == 'left_knee']
     mid = (min(x - h for x, _r, h in parts) + max(x + h for x, _r, h in parts)) / 2.0
@@ -136,14 +136,14 @@ def _block(shape, comb, over, top, x0, x1):
     import numpy as np
     t = np.linspace(0.0, 2.0 * math.pi, 65)[:-1]
     if shape == 'block':
-        tris = m._box(x0, x1, top, -top, top, m.PRINTED)
+        tris = m.box(x0, x1, top, -top, top, m.PRINTED)
     elif shape == 'round':
         c, s = np.cos(t), np.sin(t)
-        tris = m._prism(np.c_[top * np.sign(c) * np.abs(c) ** 0.5, top * np.sign(s) * np.abs(s) ** 0.5], x0, x1,
+        tris = m.prism(np.c_[top * np.sign(c) * np.abs(c) ** 0.5, top * np.sign(s) * np.abs(s) ** 0.5], x0, x1,
                         m.PRINTED, axis=0)
     else:
-        tris = m._box(x0, x1, top, 0.0, top, m.PRINTED) + m._band_x(0.008, top, x0, x0 + END_M, m.PRINTED)
-        tris += m._band_x(over, top, x0 + END_M, x1, m.PRINTED, gap=(-0.5 * math.pi, 0.5 * math.pi))  # y <= 0
+        tris = m.box(x0, x1, top, 0.0, top, m.PRINTED) + m.band_x(0.008, top, x0, x0 + END_M, m.PRINTED)
+        tris += m.band_x(over, top, x0 + END_M, x1, m.PRINTED, gap=(-0.5 * math.pi, 0.5 * math.pi))  # y <= 0
     if not comb:
         return tris
     r = top + 0.0003
@@ -177,11 +177,11 @@ def _comb(u0, u1, v0, v1, place, cell=0.0042, bar=0.0016):
     return tris
 
 
-def _turn(tris, deg):
-    return [(tri @ _rx(deg).T, colour) for tri, colour in tris]
+def turn(tris, deg):
+    return [(tri @ rx(deg).T, colour) for tri, colour in tris]
 
 
-def _rx(deg):
+def rx(deg):
     import numpy as np
     c, s = math.cos(math.radians(deg)), math.sin(math.radians(deg))
     return np.array([[1.0, 0.0, 0.0], [0.0, c, -s], [0.0, s, c]])
@@ -193,25 +193,25 @@ def bodies(look, sz, apart=False, flex=0.0, shaped=None):
     m) where given, else a plate."""
     import numpy as np
     shape, comb, socket, sunk, arm = LOOKS[look]
-    can, ring, m0, g0, g1, thigh, shank = _stack()
+    can, ring, m0, g0, g1, thigh, shank = stack()
     over, top = can + m.AIR_M, can + m.AIR_M + m.BAND_M
     off, e = kl.apart() / 1e3, kl.spigot()[2] / 1e3
     xt, xs = -off, off                                   # the tubes either side of the joint's middle
     x0, x1 = m0 - BOARD_M - END_M, xs - kl.oval()[0] / 1e3 - 0.001   # the block: its end wall over the board, its
     channel = x0 + END_M / 2.0                           # far end short of where the shank's boss swings
-    still = m._cylinder_x(can, m0, g0, m.SERVO) + m._cylinder_x(ring, g0, g1, m.GEAR)
-    still += m._cylinder_x(0.040, m0 - BOARD_M, m0, BOARD) + _block(shape, comb, over, top, x0, x1)
+    still = m.cylinder_x(can, m0, g0, m.SERVO) + m.cylinder_x(ring, g0, g1, m.GEAR)
+    still += m.cylinder_x(0.040, m0 - BOARD_M, m0, BOARD) + _block(shape, comb, over, top, x0, x1)
     n, radius = kl.BASE
     head_r, head_h = (v / 1e3 for v in kl.SCREWS[sz['screws']['base']][1:])
     for a in np.arange(n) * 2.0 * math.pi / n + math.pi / n:
         at = (radius / 1e3 * math.cos(a), radius / 1e3 * math.sin(a))
-        still += m._cylinder_x(head_r, x0 - head_h, x0, m.SCREW, k=20, at=at)
-        still += m._prism(m._socket(socket, head_r * 0.5) + at, x0 - head_h - 0.0002, x0 - head_h, m.DARK, 0)
+        still += m.cylinder_x(head_r, x0 - head_h, x0, m.SCREW, k=20, at=at)
+        still += m.prism(m._socket(socket, head_r * 0.5) + at, x0 - head_h - 0.0002, x0 - head_h, m.DARK, 0)
     band = max(x1, g0 + 0.001)                           # the clamp on the gearbox's ring, clear of the can
-    still += m._band_x(ring, ring + m.BAND_M, band, g1 - 0.002, m.CARBON)
+    still += m.band_x(ring, ring + m.BAND_M, band, g1 - 0.002, m.CARBON)
     duct = -top - 0.003                                  # the duct's middle
-    still += m._box(channel - 0.006, x1, 0.007, -top - 0.007, -top + 0.001, m.PRINTED)
-    still += m._prism(_oval() + (xt, 0.0), top - 0.004, top + 0.012, m.PRINTED)
+    still += m.box(channel - 0.006, x1, 0.007, -top - 0.007, -top + 0.001, m.PRINTED)
+    still += m.prism(_oval() + (xt, 0.0), top - 0.004, top + 0.012, m.PRINTED)
     face_t = top + 0.012
     dress, limb = _limb(xt, face_t, 1.0, sz, socket, sunk, thigh, -e, apart)
     still += dress + limb
@@ -221,8 +221,8 @@ def bodies(look, sz, apart=False, flex=0.0, shaped=None):
     c0, c1 = band + 0.0015, g1 - 0.001
     arm_m = sz['arm'] / 1e3
     face_s = -(inner + 0.012)
-    hub = m._cylinder_x(0.024, g1, g1 + 0.003, m.GEAR)
-    turning = m._band_x(rb, inner, c0, g1 + 0.003, m.PRINTED) + m._band_x(ring + 0.002, inner, c1, g1 + 0.003,
+    hub = m.cylinder_x(0.024, g1, g1 + 0.003, m.GEAR)
+    turning = m.band_x(rb, inner, c0, g1 + 0.003, m.PRINTED) + m.band_x(ring + 0.002, inner, c1, g1 + 0.003,
                                                                           m.PRINTED)
     n, radius = kl.HUB
     if shaped is not None:                               # the arm the loads laid, its hub's face where it ends
@@ -230,37 +230,37 @@ def bodies(look, sz, apart=False, flex=0.0, shaped=None):
         near = shaped.reshape(-1, 3)
         cap = float(near[np.hypot(near[:, 1], near[:, 2]) <= radius / 1e3, 0].max())
     else:
-        turning += m._cylinder_x(inner, g1 + 0.003, g1 + 0.003 + arm_m, m.PRINTED)
-        turning += m._box(g1 + 0.003, g1 + 0.003 + arm_m, kl.oval()[1] / 1e3, face_s, 0.0, m.PRINTED)
+        turning += m.cylinder_x(inner, g1 + 0.003, g1 + 0.003 + arm_m, m.PRINTED)
+        turning += m.box(g1 + 0.003, g1 + 0.003 + arm_m, kl.oval()[1] / 1e3, face_s, 0.0, m.PRINTED)
         if arm == 'pocket':
-            turning += m._prism(np.array([[-0.030, -0.022], [-0.030, 0.022], [-0.046, 0.022], [-0.046, -0.022]]),
+            turning += m.prism(np.array([[-0.030, -0.022], [-0.030, 0.022], [-0.046, 0.022], [-0.046, -0.022]]),
                                 g1 + 0.003 + arm_m, g1 + 0.0033 + arm_m, m.DARK, axis=0)
-        turning += m._prism(_oval() + (xs, 0.0), -inner, face_s, m.PRINTED)
+        turning += m.prism(_oval() + (xs, 0.0), -inner, face_s, m.PRINTED)
         cap = g1 + 0.003 + arm_m
     head_r, head_h = (v / 1e3 for v in kl.SCREWS[sz['screws']['hub']][1:])
     cap += 0.02 if apart else 0.0
     for a in np.arange(n) * 2.0 * math.pi / n:
         at = (radius / 1e3 * math.cos(a), radius / 1e3 * math.sin(a))
-        turning += m._cylinder_x(head_r, cap, cap + head_h, m.SCREW, k=20, at=at)
-        turning += m._prism(m._socket(socket, head_r * 0.5) + at, cap + head_h, cap + head_h + 0.0002, m.DARK, 0)
+        turning += m.cylinder_x(head_r, cap, cap + head_h, m.SCREW, k=20, at=at)
+        turning += m.prism(m._socket(socket, head_r * 0.5) + at, cap + head_h, cap + head_h + 0.0002, m.DARK, 0)
     dress, limb = _limb(xs, face_s, -1.0, sz, socket, sunk, shank, -e, apart)
     turning += dress + limb
     cmid = 0.5 * (c0 + c1)
     sleeve = sz['flange'] / 1e3 + 0.06                   # the cables run on up and down the tubes
-    cables = _wire([(xt - e, face_t + sleeve, 0.0), (xt - e, face_t, 0.0), (channel, top - 0.012, 0.0),
+    cables = wire([(xt - e, face_t + sleeve, 0.0), (xt - e, face_t, 0.0), (channel, top - 0.012, 0.0),
                     (channel, -top + 0.004, 0.0), (channel + 0.006, duct, 0.0),
                     (x1 - 0.003, duct, 0.0), (x1 - 0.003, -(ra + rb) / 2.0, 0.0), (c0 + 0.002, -(ra + rb) / 2.0, 0.0),
                     (c0 + 0.002, -ra - 0.0005, 0.0)], CABLE_R)
-    cables += _wire([(channel, 0.03, 0.0), (m0 - BOARD_M / 2.0, 0.03, 0.0)], BRANCH_R)      # the knee's own branch
+    cables += wire([(channel, 0.03, 0.0), (m0 - BOARD_M / 2.0, 0.03, 0.0)], BRANCH_R)      # the knee's own branch
     s = np.linspace(0.0, 1.0, 160)
     t, rr = math.pi + s * (2.0 * math.pi + math.radians(flex)), ra + 0.0008 + s * (rb - ra - 0.0016)
     cables += _ribbon(list(zip(rr * np.cos(t), rr * np.sin(t))), c0 + 0.001, c1 - 0.001)
-    out = _wire([(cmid, -rb + 0.0005, 0.0), (cmid, -(inner + 0.006), 0.0), (xs - e, -(inner + 0.006), 0.0),
+    out = wire([(cmid, -rb + 0.0005, 0.0), (cmid, -(inner + 0.006), 0.0), (xs - e, -(inner + 0.006), 0.0),
                  (xs - e, face_s - sleeve, 0.0)], CABLE_R)
     if apart:
         turning = [(tri + (0.03, 0.0, 0.0), c) for tri, c in turning]
         return still, hub, turning, []
-    return still, hub, _turn(turning, flex), cables + _turn(out, flex)
+    return still, hub, turn(turning, flex), cables + turn(out, flex)
 
 
 #: The triangles `_points` takes at a time: a block's draws and its points held at once, no more.
@@ -306,7 +306,7 @@ def gap(look, sz, h=0.006, shaped=None):
     still, _hub, turning, _cables = bodies(look, sz, shaped=shaped)
     a, pts = _points(still), _points(turning)
     near, (lo, hi) = tree(a), drives.TRAVEL['knee']
-    return min(_least(near, pts @ _rx(d).T, h) for d in np.arange(lo, hi + 0.1, 5.0))
+    return min(_least(near, pts @ rx(d).T, h) for d in np.arange(lo, hi + 0.1, 5.0))
 
 
 def main(argv=None):

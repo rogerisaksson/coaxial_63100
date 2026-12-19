@@ -4,7 +4,7 @@ import functools
 from tools.render import face_facet_specs as ffs, face_facets as ff, face_hull as fhull, face_ray as fr
 from tools.render.face_cranium import cache_key
 from tools.render.face_honeycomb import np_mod
-from tools.render.face_surfaces import _eval_icheek_z
+from tools.render.face_surfaces import eval_icheek_z
 
 #: The nose's underside turns into its lip band (each ROUNDED pair's shared row) in a round reaching NOSE_LIP_ROUND_MM
 #: (mm) down into the lip and up the underside, not in a crisp edge: robot_face_1's turns softly there (the user's
@@ -42,7 +42,7 @@ def _nose_ruled(seam, ck, laid=False):
     every line where two regions meet plus the root's width-bend rows."""
     np = np_mod()
     from matplotlib.tri import Triangulation
-    _ax, pts3, tris, _ti = ff._poly_data('nose', seam, ck, (), laid)
+    _ax, pts3, tris, _ti = ff.poly_data('nose', seam, ck, (), laid)
     tags, p3 = ffs.NOSE_REGIONS, np.asarray(pts3, float)
     find = Triangulation(p3[:, 0], p3[:, 1], np.asarray(tris, int)).get_trifinder()
     rows = {k: [(y, xi, seam(xi, y) + di, xo, seam(xo, y) + do)
@@ -159,7 +159,7 @@ NOSE_SEAM_STEP_MM, NOSE_RIDGE_OVER_MM, NOSE_RISE_FADE_Y = 0.2, 0.5, (139.0, 147.
 def _seam_laid():
     """(the nose's seam surface z(x, y) as laid, its outer line's |x| by y)."""
     np = np_mod()
-    e_ir = lambda x, y: _eval_icheek_z(x, y) + fhull.panel_offset('face-inner-cheeks', float(x), float(y))
+    e_ir = lambda x, y: eval_icheek_z(x, y) + fhull.panel_offset('face-inner-cheeks', float(x), float(y))
     edge: dict[float, float] = {}
     for vx, vy, _dz in ffs.FACET_SPECS['nose'][1]:
         edge[float(vy)] = max(edge.get(float(vy), 0.0), float(vx))
@@ -181,7 +181,7 @@ def _seam_rise(laid, row_x):
     def over(y):
         """How far the outer line rises at height y to stand over the cheek (along the bridge under the ridge's line)."""
         a, b = float(np.interp(float(y), ys, xi)), row_x(y)
-        top = fs._icheek_plane(b + 1.0, float(y), planes) + NOSE_SEAM_STEP_MM
+        top = fs.icheek_plane(b + 1.0, float(y), planes) + NOSE_SEAM_STEP_MM
         if float(y) >= BRIDGE_HINGE_Y:
             top = min(top, built(a, y) - NOSE_RIDGE_OVER_MM)
         return top - built(b - 0.05, y)

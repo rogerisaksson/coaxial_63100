@@ -122,7 +122,7 @@ def test_blend_continuity_and_crt_shear_guards(report):
           'velocity': (0.0, 0.5), 'speed': 0.5, 'heading': 3.05}
     hb = {'where': (0.0, 0.9, 0.1), 'turn': (-1.0, 0.0, 0.0, 0.0), 'angles': {'spine': 10.0},
           'velocity': (0.0, 0.5), 'speed': 0.5, 'heading': -3.05}
-    hmid = playback._blended(ha, hb, 0.5)
+    hmid = playback.blended(ha, hb, 0.5)
     st_v = {**viewpoint.HOME, 'orbit': False}
     viewpoint.chased(st_v, 0.5, True, 100.0, dt=0.0)
     viewpoint.chased(st_v, 0.5, True, 100.001, dt=viewpoint.LAG_S)
@@ -137,9 +137,9 @@ def test_blend_continuity_and_crt_shear_guards(report):
     br_norm = crt_coil.brownout_level()
     grids = [c_retro.crt_degauss_grid(24, 80, 0.0, 0.0, level, 1.0, 0.0) for level in (br_norm, 0.85)]
     sh_norm, sh_crit = (grid[0] if grid else [] for grid in grids)
-    py_crit, _, _ = crt_coil._grid_py(24, 80, 0.0, 0.0, 0.85, 1.0, 0.0)
+    py_crit, _, _ = crt_coil.grid_py(24, 80, 0.0, 0.0, 0.85, 1.0, 0.0)
     sty = Style(color=Color.from_rgb(120, 220, 230))
-    rows_j = [chrome._Row([Segment('\u2801\u2802\u2804\u2808\u2810\u2820' + ' ' * 24, sty)]) for _ in range(8)]
+    rows_j = [chrome.Row([Segment('\u2801\u2802\u2804\u2808\u2810\u2820' + ' ' * 24, sty)]) for _ in range(8)]
     free = bytearray(b'\x01' * (32 * 10))
     pal = phosphor.palette('spinner')
     crt_fx.apply_jolt_bands(rows_j, 0.38, False, random.Random(1), lambda r, c: False, free, 32, pal, 'spinner')
@@ -173,22 +173,22 @@ def test_course_start_warmth_and_vectorized_arcs(report):
     from machine.aircraft import airfield, grounds
     from terminal.ui import crt_coil, crt_fx
 
-    heli_gfx._HELI_MESH.clear()
-    aero_gfx._AERO_MESH.clear()
-    scenery._edges_cached.cache_clear()
+    heli_gfx.HELI_MESH.clear()
+    aero_gfx.AERO_MESH.clear()
+    scenery.edges_cached.cache_clear()
     heli_gfx.warm(None)
     aero_gfx.warm(None)
     orni_gfx.warm(None)
     quadcopter.warm(None)
-    meshes_warm = (('main', 'shell') in heli_gfx._HELI_MESH and ('tail', 'shell') in heli_gfx._HELI_MESH
-                   and ('prop', 'shell') in aero_gfx._AERO_MESH
+    meshes_warm = (('main', 'shell') in heli_gfx.HELI_MESH and ('tail', 'shell') in heli_gfx.HELI_MESH
+                   and ('prop', 'shell') in aero_gfx.AERO_MESH
                    and gpu_motion_state.MAX_VB_CACHE >= 32
-                   and scenery._edges_cached.cache_info().currsize >= len(grounds.GATES) + len(airfield.GATES))
+                   and scenery.edges_cached.cache_info().currsize >= len(grounds.GATES) + len(airfield.GATES))
 
     m = shapes.view(35.0, 18.0)
     cam = engine.fine(engine.camera(120, 36, 2.2, distance=2.2 * orni_gfx.SIGHT, zoom=1.0))
     pose = {'at': np.array([0.0, 2.0, 0.0]), 'turn': shapes.turn_about('z', 15.0), 'controls': (0.5, 0.0, 0.0, 0.0)}
-    arcs = orni_gfx._stroke_arcs(pose, [(0.5, 360.0), (0.5, 360.0)], m, cam, (0.0, 2.0, 0.0))
+    arcs = orni_gfx.stroke_arcs(pose, [(0.5, 360.0), (0.5, 360.0)], m, cam, (0.0, 2.0, 0.0))
     arrows = heli_gfx.force_arrows(pose, (28.0, -12.0), heli_gfx.ARROWS, m, cam, (0.0, 2.0, 0.0))
     vec_ok = bool(arcs) and int(arcs[0][0].sum()) > 10 and len(arrows) == 2 and all(int(a[0].sum()) > 4 for a in arrows)
 
@@ -201,7 +201,7 @@ def test_course_start_warmth_and_vectorized_arcs(report):
 
     report.check('warm() pre-caches parked blades and all course gates, arcs/arrows vectorize, and scene cut skips hsync',
                  meshes_warm and vec_ok and cut_ok and page_ok,
-                 (meshes_warm, vec_ok, cut_ok, page_ok, scenery._edges_cached.cache_info().currsize))
+                 (meshes_warm, vec_ok, cut_ok, page_ok, scenery.edges_cached.cache_info().currsize))
 
 
 def test_rate_work_measurement_and_course_cache_key(report):
@@ -227,14 +227,14 @@ def test_rate_work_measurement_and_course_cache_key(report):
     course.track.cache_clear()
     course.braked.cache_clear()
     fl = qflight.fresh()
-    flying._warm_tracks(qflight, fl)
+    flying.warm_tracks(qflight, fl)
     before_hits = course.track.cache_info().hits
     tr = course.track()
     key_hit = course.track.cache_info().hits > before_hits
     loc, alw, _gn = course.braked(tr['laid'], 35.0, course.BRAKE, course.swing())
     drag_k = 0.5 * quad.RHO * quad.BODY_CDA / quad.MASS_KG
     spot_ok = all(
-        abs(loc[k] - min(_cl._fastest(tr['curve'][k], tr['way'][k][1], 35.0),
+        abs(loc[k] - min(_cl.fastest(tr['curve'][k], tr['way'][k][1], 35.0),
                          (2.0 * 35.0 / course.swing() / max(tr['swings'][k], 1e-300)) ** (2.0 / 3.0)
                          if tr['swings'][k] > 0.0 else float('inf'))) < 1e-9
         and alw[k] <= loc[k] + 1e-9 and drag_k > 0.0
@@ -260,9 +260,9 @@ def test_kept_module_persistence_and_craft_warmth(report):
     from tools.sim import warmed
 
     buf = io.BytesIO()
-    kept._Pickler(buf, protocol=pickle.HIGHEST_PROTOCOL).dump((np, [np, 1]))
+    kept.Pickler(buf, protocol=pickle.HIGHEST_PROTOCOL).dump((np, [np, 1]))
     buf.seek(0)
-    round_t = kept._Unpickler(buf).load()
+    round_t = kept.Unpickler(buf).load()
     const_ok = round_t[0] is np and round_t[1][0] is np and round_t[1][1] == 1
 
     with tempfile.TemporaryDirectory() as tmp:
@@ -271,9 +271,9 @@ def test_kept_module_persistence_and_craft_warmth(report):
         zeros = (0.0,) * 15
         sky._step.wait(sky, *zeros)
         entry_prog, entry_info, _, entry_specs = sky._step.made
-        kept._persist(pkl_path, sky._step.name, entry_prog, entry_info, entry_specs, sky._step._source, ())
+        kept.persist(pkl_path, sky._step.name, entry_prog, entry_info, entry_specs, sky._step._source, ())
         persisted = os.path.isfile(pkl_path)
-        loaded = kept._kept(pkl_path)
+        loaded = kept.kept(pkl_path)
         rebound_ok = bool(loaded) and loaded[0][0].consts.get('_np') is np
         from machine.aircraft import aerobat
         wing_copy = pickle.loads(pickle.dumps(aerobat.WING))
@@ -322,34 +322,34 @@ def test_beat_emit_no_double_count_hover_handoff_and_body_cache(report):
     beat_ok = len(writes) == 18 and 31.0 <= statistics.median(gaps_ms) <= 36.0
 
     ahead.keep('json', 'dumps', laid=False)
-    first = ahead._KEPT.get(('json', 'dumps'))
+    first = ahead.KEPT.get(('json', 'dumps'))
     taken = ahead.take('json', 'dumps', waits=False, laid=False, grace_s=0.006)
     handoff_ok = (taken is first and taken.waits is False and abs(taken.grace_s - 0.006) < 1e-9
                   and loader.page_ahead(type('_P', (), {'NAME': 'quad'})()) == ('coaxial.graphics.quadcopter', 'render'))
     taken.close()
 
-    with stand._LOCK:
-        saved_stage = dict(stand._STAGE)
+    with stand.LOCK:
+        saved_stage = dict(stand.STAGE)
         closed_lit = []
 
         class _FakeRes:
             def close(self):
                 closed_lit.append(True)
 
-        stand._STAGE.update({'ready': True, 'acts_ready': True, 'crew': 'KEEP', 'lit': _FakeRes()})
+        stand.STAGE.update({'ready': True, 'acts_ready': True, 'crew': 'KEEP', 'lit': _FakeRes()})
     try:
         stand.release_lit()
-        with stand._LOCK:
-            lit_ok = (bool(closed_lit) and stand._STAGE.get('crew') == 'KEEP'
-                      and stand._STAGE.get('ready') is True and stand._STAGE.get('lit') is None)
+        with stand.LOCK:
+            lit_ok = (bool(closed_lit) and stand.STAGE.get('crew') == 'KEEP'
+                      and stand.STAGE.get('ready') is True and stand.STAGE.get('lit') is None)
     finally:
-        with stand._LOCK:
-            stand._STAGE.clear()
-            stand._STAGE.update(saved_stage)
+        with stand.LOCK:
+            stand.STAGE.clear()
+            stand.STAGE.update(saved_stage)
 
-    orig_dir = head_coax._CACHE_DIR
+    orig_dir = head_coax.CACHE_DIR
     with tempfile.TemporaryDirectory() as tmp:
-        head_coax._CACHE_DIR = tmp
+        head_coax.CACHE_DIR = tmp
         try:
             body_a = gynoid.Body(dressed=False, see='mechanism', like=None, plates=False, own_head=False, built=False)
             key = ('test', False, 'mechanism', None, False, False, False)
@@ -360,7 +360,7 @@ def test_beat_emit_no_double_count_hover_handoff_and_body_cache(report):
                         and np.array_equal(body_a.normals, body_b.normals)
                         and np.array_equal(body_a.index, body_b.index))
         finally:
-            head_coax._CACHE_DIR = orig_dir
+            head_coax.CACHE_DIR = orig_dir
 
     report.check('Beat avoids emit double-count, Ahead hands off laid/grace_s, stand keeps crew, gynoid_cache bit-exact',
                  beat_ok and handoff_ok and lit_ok and cache_ok,
@@ -422,7 +422,7 @@ def test_a_changed_row_sends_its_changed_span(report):
 
 
 def test_the_drawer_is_composed_as_rich_lays_it(report):
-    """The CRT's compositor (`chrome._compose_fast`) lays a drawer `under` the viewport as rich's Layout does:
+    """The CRT's compositor (`chrome.compose_fast`) lays a drawer `under` the viewport as rich's Layout does:
     the robot's page with its drawer open took rich's whole Layout every frame without it."""
     import io
     import types
@@ -440,8 +440,8 @@ def test_the_drawer_is_composed_as_rich_lays_it(report):
                            [stage.hud('TEST', [('k', 'v')])], bindings.BARE, under=Panel(Text('plan: to the door')),
                            under_rows=5, now=t_pin)
     fast_u = getattr(lay_u, '_crt_fast', None)
-    f_u = chrome._compose_fast(con_f, opts, fast_u, now=t_pin) if fast_u is not None else None
-    s_u = [chrome._Row(ln) for ln in con_f.render_lines(lay_u, opts, pad=True)]
+    f_u = chrome.compose_fast(con_f, opts, fast_u, now=t_pin) if fast_u is not None else None
+    s_u = [chrome.Row(ln) for ln in con_f.render_lines(lay_u, opts, pad=True)]
     cells = lambda row: [(ch, seg.style) for seg in row.segments() for ch in seg.text]
     drawer = range(28 - 1 - 5 - 1, 28 - 1)       # the drawer's five rows, over the key bar
     report.check('the compositor lays the drawer under the viewport as Rich Layout does: text, the drawer cell-for-cell',

@@ -34,7 +34,7 @@ POLICY_INK = {'STABLE': cross_section.SOA_OK, 'CONVERGING': cross_section.SOA_WA
               'UNCERTAIN': cross_section.SOA_TRIP}
 
 
-def _policy(view):
+def policy(view):
     """`(label, word, ink)` for the foot: TH OBS and the state with the
     margin the board acts on now - `UNCR 80%`, `CONV 93%`, `STBL 97%`,
     `STABLE` once whole (continuous) - or a grey dash

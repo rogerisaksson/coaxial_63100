@@ -4,8 +4,8 @@ import math
 from machine.aircraft import quad
 from machine.aircraft.helicopter.airframe import (BODY_CDA, DISC_M, FOOT_M, GRAVITY, INERTIA, K_CYC, K_TAIL,
                                                   K_THRUST, MASS_KG, RHO, ROTOR_R, SKID_M, TAIL_M, WO_PULL,
-                                                  WO_TURN, _inflow_v0, _rotor_drag, _rotor_edge)
-from machine.aircraft.helicopter.kit import SO3, _observe_wind_spin
+                                                  WO_TURN, inflow_v0, rotor_drag, rotor_edge)
+from machine.aircraft.helicopter.kit import SO3, observe_wind_spin
 
 
 def observe(core, state, dt):
@@ -31,7 +31,7 @@ def observe(core, state, dt):
     coll, cyc_p, cyc_r, tail_p = state.get('controls', core.Controls[2:])
     up, side = (turn[0][1], turn[1][1], turn[2][1]), (turn[0][0], turn[1][0], turn[2][0])
     along = sum(u[a] * up[a] for a in range(3))
-    v0, edge = _inflow_v0(w_m), _rotor_edge(math.hypot(u[0], u[2]), w_m)
+    v0, edge = inflow_v0(w_m), rotor_edge(math.hypot(u[0], u[2]), w_m)
     c_raw = coll - along / v0
     gnd = quad.ground_effect(h, up[1], c_raw, SKID_M + FOOT_M, DISC_M, ROTOR_R)
     lift = K_THRUST * w_m * w_m * max(-1.0, min(1.0, c_raw)) * edge * gnd
@@ -42,8 +42,8 @@ def observe(core, state, dt):
         core.vel_hat[a] += dt * (acc + 2.0 * WO_PULL * off)
         core.push_hat[a] += dt * WO_PULL * WO_PULL * off
     gamma = K_THRUST * w_m * w_m * edge * gnd / (MASS_KG * v0) if w_m > 1.0 and abs(c_raw) < 1.0 else 0.0
-    q_m = _rotor_drag(coll, cyc_p, cyc_r, w_m)
+    q_m = rotor_drag(coll, cyc_p, cyc_r, w_m)
     tau = (K_CYC * w_m * w_m * cyc_p - (INERTIA[2] - INERTIA[1]) * spin[1] * spin[2],
            TAIL_M * K_TAIL * w_t * w_t * tail_p - q_m - (INERTIA[0] - INERTIA[2]) * spin[2] * spin[0],
            K_CYC * w_m * w_m * cyc_r - (INERTIA[1] - INERTIA[0]) * spin[0] * spin[1])
-    _observe_wind_spin(core, u, fast, alpha, gamma, up, spin, tau, INERTIA, dt)
+    observe_wind_spin(core, u, fast, alpha, gamma, up, spin, tau, INERTIA, dt)

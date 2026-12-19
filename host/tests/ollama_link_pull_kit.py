@@ -148,7 +148,7 @@ def test_fallback(report):
     report.check('the mangling really does hide the order',
                  words.board_switch(mangled) is None, mangled[-12:])
     report.check('so a pipe is decoded as UTF-8, like the outputs are',
-                 debug._printable(_NotATty()) is not None
+                 debug.printable(_NotATty()) is not None
                  and _NotATty.asked == {'encoding': 'utf-8',
                                         'errors': 'replace'},
                  str(_NotATty.asked))

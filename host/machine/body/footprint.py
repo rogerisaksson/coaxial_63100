@@ -75,11 +75,11 @@ def took(deg):
     return TOOK[_bin(deg)]
 
 
-#: Recent `things` lists read (`_laid_things`): [(things, arrays, meetings), ..] so unfiltered and dock-filtered lists stay warm.
+#: Recent `things` lists read (`laid_things`): [(things, arrays, meetings), ..] so unfiltered and dock-filtered lists stay warm.
 _THINGS: list = []
 
 
-def _laid_things(things):
+def laid_things(things):
     """((M,) bottoms, (M,) tops, (M, 2) footprints' centres, (M, 2, 2) axes, (M, 2) half sizes) of `things`, and their
     meetings (`met`), laid once a list - nothing writes into the robot's things -: a dock's ask reads them some 220
     times (`dock.docked`), laid each its footprints were 343 thousand an errand."""
@@ -104,10 +104,10 @@ def _laid_things(things):
 
 def met(things, floor, h):
     """((M,) whether each thing meets the robot, (M, K) its reach `h` toward it along each of the robot's
-    directions - the most over the bands its box spans over `floor`), kept with the robot's things (`_laid_things`)
+    directions - the most over the bands its box spans over `floor`), kept with the robot's things (`laid_things`)
     by `floor` and `h`."""
     import numpy as np
-    (bottoms, tops, *_prints), meetings = _laid_things(things)
+    (bottoms, tops, *_prints), meetings = laid_things(things)
     got = meetings.get((floor, id(h)))
     if got is None or got[0] is not h:
         lo, hi = bottoms - floor, tops - floor
@@ -131,7 +131,7 @@ def gaps(poses, h, things, floor):
     if not len(things):
         return np.full((len(poses), 0), np.inf)
     meets, toward = met(things, floor, h)
-    (_lo, _hi, c, axes, half), meetings = _laid_things(things)
+    (_lo, _hi, c, axes, half), meetings = laid_things(things)
     meets_u8 = meetings[(floor, id(h))][3]
     from tools.cores import way
     got = way.gaps(poses, phi, K, meets_u8, toward, c, axes, half)

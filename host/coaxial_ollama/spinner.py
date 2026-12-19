@@ -47,12 +47,12 @@ def _encodable(out, text):
         return False
 
 
-def _capable(out):
+def capable(out):
     """Whether this stream can hold the robot and the state icons."""
     return _encodable(out, ROBOT + ICON_WAIT + SPIN[0] + ICON_ERROR)
 
 
-def _brackets_capable(out):
+def brackets_capable(out):
     """Whether this stream can hold the guillemets framing the group."""
     return _encodable(out, OPEN + CLOSE)
 
@@ -65,7 +65,7 @@ def _vt(out):
         return False
 
 
-class _Tracked:
+class Tracked:
     """A stream that counts the newlines passed through it, otherwise
     behaving exactly like the one it wraps.
     """
@@ -108,15 +108,15 @@ class Prompt:
         # _Tracked.write() - a plain Lock would deadlock the second of those
         # against itself, on the same thread, over nothing.
         self.lock = lock or threading.RLock()
-        self.out = _Tracked(out, self.lock)
+        self.out = Tracked(out, self.lock)
         self.vt = _vt(out)
         self.tick = tick
-        real = _capable(out)
+        real = capable(out)
         self.robot = ROBOT if real else ROBOT_FALLBACK
         self.icon_wait = ICON_WAIT if real else ICON_WAIT_FALLBACK
         self.icon_error = ICON_ERROR if real else ICON_ERROR_FALLBACK
-        self.open = OPEN if _brackets_capable(out) else OPEN_FALLBACK
-        self.close = CLOSE if _brackets_capable(out) else CLOSE_FALLBACK
+        self.open = OPEN if brackets_capable(out) else OPEN_FALLBACK
+        self.close = CLOSE if brackets_capable(out) else CLOSE_FALLBACK
 
         self.spin = SPIN if real else SPIN_FALLBACK
         self.name = text

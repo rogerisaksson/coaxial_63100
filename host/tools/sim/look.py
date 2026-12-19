@@ -25,7 +25,7 @@ import sys
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 
 from machine.process.introspect import RECORDINGS
-from tools.sim.strides import _faces, _gap, _lean, _mid, _out, _p, _roll, walked
+from tools.sim.strides import faces, _gap, lean, _mid, _out, _p, roll, walked
 
 #: The head's rest pitch in the neck's offset (`figure.SEGMENTS`: 0.09 up, 0.012 on), deg.
 HEAD_REST = math.degrees(math.atan2(0.012, 0.09))
@@ -37,7 +37,7 @@ RATE_HZ, FIRST_S = 60.0, 1.0
 LEG_KINDS = ('hip_yaw', 'hip_roll', 'hip', 'knee', 'ankle', 'ankle_roll')
 
 
-def _held(world):
+def held(world):
     """What the robot's spine's drive and its hips' pitch drives give, N m."""
     from machine.body.figure import JOINTS
     tau = world.data.ctrl
@@ -45,7 +45,7 @@ def _held(world):
             'hips_nm': float(tau[JOINTS.index('left_hip')] + tau[JOINTS.index('right_hip')])}
 
 
-def _ahead(world):
+def ahead(world):
     """The robot's upper body's centre of mass ahead of its hips' axis, m, along its way (z)."""
     m, d = world.model, world.data
     torso, pelvis = m.body('torso').id, m.body('pelvis').id
@@ -67,22 +67,22 @@ MEASURES = (
     ('head dy', 'mm', lambda r, ref: (_p(r, 'head')[1] - ref['head']) * 1e3),
     ('hip L dy', 'mm', lambda r, ref: (_p(r, 'left_thigh')[1] - ref['hip L']) * 1e3),
     ('hip R dy', 'mm', lambda r, ref: (_p(r, 'right_thigh')[1] - ref['hip R']) * 1e3),
-    ('pelvis roll', 'deg', lambda r, ref: _roll(r)),
-    ('torso', 'deg', lambda r, ref: _lean(_p(r, 'torso'), _p(r, 'neck'))),
-    ('torso-shin', 'deg', lambda r, ref: _lean(_p(r, 'torso'), _p(r, 'neck'))
-     - _lean(_p(r, 'left_foot'), _p(r, 'left_shank'))),
-    ('hips>shoulders', 'deg', lambda r, ref: _lean(_mid(_p(r, 'left_thigh'), _p(r, 'right_thigh')),
+    ('pelvis roll', 'deg', lambda r, ref: roll(r)),
+    ('torso', 'deg', lambda r, ref: lean(_p(r, 'torso'), _p(r, 'neck'))),
+    ('torso-shin', 'deg', lambda r, ref: lean(_p(r, 'torso'), _p(r, 'neck'))
+     - lean(_p(r, 'left_foot'), _p(r, 'left_shank'))),
+    ('hips>shoulders', 'deg', lambda r, ref: lean(_mid(_p(r, 'left_thigh'), _p(r, 'right_thigh')),
                                                    _mid(_p(r, 'left_upper_arm'),
                                                         _p(r, 'right_upper_arm')))),
-    ('bow', 'deg', lambda r, ref: _lean(_p(r, 'torso'), _p(r, 'neck'))
-     - _lean(_p(r, 'left_foot'), _p(r, 'left_thigh'))),
+    ('bow', 'deg', lambda r, ref: lean(_p(r, 'torso'), _p(r, 'neck'))
+     - lean(_p(r, 'left_foot'), _p(r, 'left_thigh'))),
     ('knee L', 'deg', lambda r, ref: float(r['left_knee'])),
-    ('head pitch', 'deg', lambda r, ref: _lean(_p(r, 'neck'), _p(r, 'head')) - HEAD_REST),
+    ('head pitch', 'deg', lambda r, ref: lean(_p(r, 'neck'), _p(r, 'head')) - HEAD_REST),
     ('hip roll L', 'deg', lambda r, ref: float(r['left_hip_roll'])),
     ('thigh gap', 'mm', lambda r, ref: _gap(r, False)),
     ('jeans gap', 'mm', lambda r, ref: _gap(r, True)),
-    ('pelvis faces', 'deg', lambda r, ref: _faces(r, 'pelvis')),
-    ('head faces', 'deg', lambda r, ref: _faces(r, 'head')),
+    ('pelvis faces', 'deg', lambda r, ref: faces(r, 'pelvis')),
+    ('head faces', 'deg', lambda r, ref: faces(r, 'head')),
     ('hands out', 'mm', lambda r, ref: 1e3 * max(
         math.dist(_p(r, side + '_fingers'), _mid(_p(r, 'torso'), _p(r, 'neck')))
         for side in ('left', 'right'))),

@@ -36,11 +36,11 @@ def canon_tris_to_head(tris_mm):
     return [(fh.np_mod().asarray(t, float) * _SV + ORIGIN_HEAD_M, c) for t, c in tris_mm]
 
 
-_CAM_DELTA_FN: list[Any] = [None]
+CAM_DELTA_FN: list[Any] = [None]
 
 
-def _norm_delta(cam_delta, preset_id=None):
-    cd = _CAM_DELTA_FN[0](preset_id) if (cam_delta is None and preset_id and _CAM_DELTA_FN[0]) else cam_delta
+def norm_delta(cam_delta, preset_id=None):
+    cd = CAM_DELTA_FN[0](preset_id) if (cam_delta is None and preset_id and CAM_DELTA_FN[0]) else cam_delta
     t = tuple(float(x) for x in cd) if cd else ()
     return t + (0.0,) * max(0, 7 - len(t))
 
@@ -63,20 +63,20 @@ def _cam_basis_key(fov, pos, target, w, h, d7):
             d, math.tan(math.radians(0.5 * (fov + dfov))), w / h, float(w), float(h), dcx, dcy)
 
 
-def _cam_basis(spec, cam_delta=None, preset_id=None):
+def cam_basis(spec, cam_delta=None, preset_id=None):
     return _cam_basis_key(float(spec['fov']), tuple(spec['pos']), tuple(spec['target']),
-                          float(spec['w']), float(spec['h']), _norm_delta(cam_delta, preset_id or _SPEC_TO_PRESET.get(id(spec))))
+                          float(spec['w']), float(spec['h']), norm_delta(cam_delta, preset_id or _SPEC_TO_PRESET.get(id(spec))))
 
 
 def camera_basis(preset_id):
     """Camera `preset_id` as laid, its active delta in: (pos, target, fwd, right, up, distance, tan of half the
     field, aspect, w, h, centre shift x, y), true mm."""
-    return _cam_basis(CANONICAL_CAMERAS[preset_id], None, preset_id)
+    return cam_basis(CANONICAL_CAMERAS[preset_id], None, preset_id)
 
 
 def gpu_camera_for(preset_id, head_torso, mult=1.0, cam_delta=None):
     np, fm = fh.np_mod(), float(mult)
-    _o, tc, fwd, right, up, dc, th, _a, w0, h0, dcx, dcy = _cam_basis(CANONICAL_CAMERAS[preset_id], cam_delta, preset_id)
+    _o, tc, fwd, right, up, dc, th, _a, w0, h0, dcx, dcy = cam_basis(CANONICAL_CAMERAS[preset_id], cam_delta, preset_id)
     w, h, c = int(round(w0 * fm)), int(round(h0 * fm)), canon_to_head(tc) + np.asarray(head_torso, float)
     cam = {'width': w, 'height': h, 'cx': 0.5 * w - 0.5 + dcx * fm, 'cy': 0.5 * h - 0.5 + dcy * fm, 'scale': 0.5 * h / th, 'aspect': 1.0, 'distance': dc * SCALE_M}
     return (*right, *up, -fwd[0], -fwd[1], -fwd[2]), cam, (float(c[0]), float(c[1]), float(c[2]))
@@ -84,7 +84,7 @@ def gpu_camera_for(preset_id, head_torso, mult=1.0, cam_delta=None):
 
 def project_uv_batch(pts_canon_mm, preset_id, cam_delta=None):
     np = fh.np_mod()
-    (ox, oy, oz), _t, fwd, right, up, _d, th, _a, w, h, dcx, dcy = _cam_basis(CANONICAL_CAMERAS[preset_id], cam_delta, preset_id)
+    (ox, oy, oz), _t, fwd, right, up, _d, th, _a, w, h, dcx, dcy = cam_basis(CANONICAL_CAMERAS[preset_id], cam_delta, preset_id)
     pts = np.asarray(pts_canon_mm, float)
     vx, vy, vz = pts[:, 0] * HEAD_SX - ox, pts[:, 1] - oy, pts[:, 2] - oz
     sc_z = (0.5 * h / th) / np.maximum(1e-6, vx * fwd[0] + vy * fwd[1] + vz * fwd[2])
@@ -92,7 +92,7 @@ def project_uv_batch(pts_canon_mm, preset_id, cam_delta=None):
 
 
 def _ray_spec(px, py, cam_spec, cam_delta=None):
-    (ox, oy, oz), _t, (fx, fy, fz), (rx, ry, rz), (ux, uy, uz), _d, th, _a, w, h, dcx, dcy = _cam_basis(cam_spec, cam_delta)
+    (ox, oy, oz), _t, (fx, fy, fz), (rx, ry, rz), (ux, uy, uz), _d, th, _a, w, h, dcx, dcy = cam_basis(cam_spec, cam_delta)
     isc = th / (0.5 * h)
     sx, sy = (float(px) - (0.5 * w - 0.5 + dcx)) * isc, ((0.5 * h - 0.5 + dcy) - float(py)) * isc
     dx, dy, dz_d = fx + rx * sx + ux * sy, fy + ry * sx + uy * sy, fz + rz * sx + uz * sy
@@ -100,7 +100,7 @@ def _ray_spec(px, py, cam_spec, cam_delta=None):
     return (ox, oy, oz), (dx * il, dy * il, dz_d * il)
 
 
-def _secant_t(g_fn, lo, hi, lo2, hi2):
+def secant_t(g_fn, lo, hi, lo2, hi2):
     glo, ghi = g_fn(lo), g_fn(hi)
     if glo * ghi > 0:
         lo, hi, glo, ghi = lo2, hi2, g_fn(lo2), g_fn(hi2)
@@ -116,13 +116,13 @@ def _secant_t(g_fn, lo, hi, lo2, hi2):
 
 
 def pixel_ray(px, py, preset_id, cam_delta=None):
-    return _ray_spec(px, py, CANONICAL_CAMERAS[preset_id], _norm_delta(cam_delta, preset_id))
+    return _ray_spec(px, py, CANONICAL_CAMERAS[preset_id], norm_delta(cam_delta, preset_id))
 
 
 def project_ray_z(px, py, cam_spec, eval_z, dz=0.0, cam_delta=None):
     (ox, oy, oz), (dx, dy, dz_d) = _ray_spec(px, py, cam_spec, cam_delta)
     fdz, ez, isx = float(dz), lambda u, v: float(eval_z(u, v)), 1.0 / HEAD_SX
-    tm = _secant_t(lambda t: (oz + t * dz_d) - (ez((ox + t * dx) * isx, oy + t * dy) + fdz), 900.0, 1320.0, 200.0, 2200.0)
+    tm = secant_t(lambda t: (oz + t * dz_d) - (ez((ox + t * dx) * isx, oy + t * dy) + fdz), 900.0, 1320.0, 200.0, 2200.0)
     x, y = (ox + tm * dx) * isx, oy + tm * dy
     z, nx, ny = ez(x, y) + fdz, -(ez(x + 0.15, y) - ez(x - 0.15, y)) / 0.30, -(ez(x, y + 0.15) - ez(x, y - 0.15)) / 0.30
     nl = 1.0 / math.sqrt(nx * nx + ny * ny + 1.0)
@@ -132,7 +132,7 @@ def project_ray_z(px, py, cam_spec, eval_z, dz=0.0, cam_delta=None):
 def project_profile_ray_x(px, py, side, cam_spec, eval_abs_x, normal_off=0.0, cam_delta=None):
     (ox, oy, oz), (dx, dy, dz_d) = _ray_spec(px, py, cam_spec, cam_delta)
     ex = lambda u, v: float(eval_abs_x(u, v))
-    tm = _secant_t(lambda t: (ox + t * dx) + HEAD_SX * ex(oy + t * dy, oz + t * dz_d), 940.0, 1220.0, 400.0, 1800.0)
+    tm = secant_t(lambda t: (ox + t * dx) + HEAD_SX * ex(oy + t * dy, oz + t * dz_d), 940.0, 1220.0, 400.0, 1800.0)
     y, z = oy + tm * dy, oz + tm * dz_d
     ax, fs, fo = ex(y, z), float(side), float(normal_off)
     ny, nz = -(ex(y + 0.15, z) - ex(y - 0.15, z)) / 0.30, -(ex(y, z + 0.15) - ex(y, z - 0.15)) / 0.30
@@ -215,8 +215,8 @@ def camera_ray_planar_panel(pixel_loop, cam_spec, eval_plane_z, crease_lines_px=
     folded = col in (fh.SHELL_CF, fh.MOUTH_SCREEN, fh.AMBER_GOLD)
     if folded:                                   # the cap inset by the fold as the camera sees the panel there
         bevel_outset_px, bevel_depth_mm, inset_fn = fold.fold_setup(pixel_loop, cam_spec, eval_plane_z, fold_radius)
-    h_loops, m2_f = fcap._hole_loops_uv(holes_px)
-    uv_o, uv_f, fp, fe, h_loops, m2_f = fcap._prepare_panel_poly([(float(x), -float(y)) for x, y in pixel_loop], h_loops, m2_f, corner_r_px,
+    h_loops, m2_f = fcap.hole_loops_uv(holes_px)
+    uv_o, uv_f, fp, fe, h_loops, m2_f = fcap.prepare_panel_poly([(float(x), -float(y)) for x, y in pixel_loop], h_loops, m2_f, corner_r_px,
                                                             bevel_outset_px, inset_fn if folded else None, traced)
     pk = lambda p: (round(float(p[0]), 4), round(float(p[1]), 4))
     fv2, c2i = [], {}
@@ -247,7 +247,7 @@ def camera_ray_planar_panel(pixel_loop, cam_spec, eval_plane_z, crease_lines_px=
         tris += fold.fold_walls(fa[bc], np.array([off3(p, n, 0.0) for p, n in opn]), op, mp, ba[bc], col, ch_c, rim_col, bds if fold_radius else None)
     else:
         for pa, pb, pc in ((op, fa[bc], ch_c), (mp, op, wl_c), (ba[bc], mp, rim_col)):
-            tris += fh._stitch_rings(pa, pb, pc)
+            tris += fh.stitch_rings(pa, pb, pc)
     for hl, hi, is_m2 in zip(h_loops, hcs, m2_f):
         if (not is_m2) and len(hi) >= 12 and is_p:
             hc = np.mean(hl, 0)
@@ -258,7 +258,7 @@ def camera_ray_planar_panel(pixel_loop, cam_spec, eval_plane_z, crease_lines_px=
             rf = ff.NOSTRIL_RIM_DEPTH_MM if bore_axis is not None else min(ff.NOSTRIL_RIM_DEPTH_MM, th - 0.35)
             tris += fold.nostril_vault(fa[hi], ba[hi], frg, rf, th, rim_col)
         else:
-            tris += fh._stitch_rings(ba[hi], fa[hi], fh.BOLT_SOCK)
+            tris += fh.stitch_rings(ba[hi], fa[hi], fh.BOLT_SOCK)
         if is_m2 and len(hi) >= 8:
             pt, n = project_ray_z(float(hl[:, 0].mean()), -float(hl[:, 1].mean()), cam_spec, eval_plane_z)
             if fh.SCREW_FREE_PANELS:
@@ -280,7 +280,7 @@ def _seat_bezel_bolt(bx, by, poly, fw, min_d=11.0):
     for _ in range(16):
         cp = p + np.clip(np.sum((q - p) * ab, 1) / ab2, 0.0, 1.0)[:, None] * ab
         c = cp[int(np.argmin(np.sum((q - cp) ** 2, 1)))]
-        ins = bool(fh._point_in_poly(q[None], p)[0])
+        ins = bool(fh.point_in_poly(q[None], p)[0])
         v = (q - c) if ins else (c - q)
         ln = float(np.linalg.norm(v))
         sd = ln if ins else -ln
@@ -302,7 +302,7 @@ def profile_ray_honeycomb(prof_loop_px, side, eval_abs_x, frame_w_px=14.5, pitch
     tris = fh.curved_honeycomb_bay([(sgn * x, -y) for x, y in prof_loop_px], sm, fw, bezel_mm * SCALE_M, chamfer_mm * SCALE_M, pitch_px, pitch_px, fill, cr, frame_col, rim_col, step=6.5, lugs_uv=lugs)
     wl, ch, ch_c = bezel_mm * SCALE_M, min(chamfer_mm * SCALE_M, 0.38 * bezel_mm * SCALE_M), (196, 128, 48) if am else rim_col
     ang = np.linspace(0.0, 2.0 * math.pi, 28, endpoint=False)
-    ca, sa, ouv = np.cos(ang), np.sin(ang), lambda uv, w: fh._orient_uv(sm, uv, w)
+    ca, sa, ouv = np.cos(ang), np.sin(ang), lambda uv, w: fh.orient_uv(sm, uv, w)
     for x, y, s in sb:
         lu, lv = sgn * x, -y
         if am:
@@ -310,11 +310,11 @@ def profile_ray_honeycomb(prof_loop_px, side, eval_abs_x, frame_w_px=14.5, pitch
             ruv = lambda r: np.c_[lu + r * ca, lv + r * sa]
             ct, cb = np.asarray(sm(lu, lv, 0.0), float), np.asarray(sm(lu, lv, -wl), float)
             uo, uco, ui = ruv(ro), ruv(0.88 * ro), ruv(ri)
-            if fh._winding_flip(ouv(uo, 0.0), ct, ct - cb):
+            if fh.winding_flip(ouv(uo, 0.0), ct, ct - cb):
                 uo, uco, ui = uo[::-1], uco[::-1], ui[::-1]
             rti, rto, rco, rbo, rbi, rci = ouv(ui, 0.0), ouv(uco, 0.0), ouv(uo, -ch), ouv(uo, -wl), ouv(ui, -wl), ouv(ui, -0.35 * ch)
             for ra, rb, pc in ((rti, rto, frame_col), (rto, rco, ch_c), (rco, rbo, rim_col), (rbo, rbi, rim_col), (rbi, rci, fh.BOLT_SOCK), (rci, rti, fh.BOLT_SOCK)):
-                tris += fh._stitch_rings(ra, rb, pc)
+                tris += fh.stitch_rings(ra, rb, pc)
             pt, n = project_profile_ray_x(x, y, side, cam, eval_abs_x, -0.18)
             br = float(np.mean(np.linalg.norm(rti - rti.mean(0), axis=1)))
             tris += fh.socket_bolt(canon_to_head(pt), n, min(0.00245 * s, 0.84 * br), 0.00020 * s, fh.BOLT_RIM, fh.BOLT_SOCK, 24)

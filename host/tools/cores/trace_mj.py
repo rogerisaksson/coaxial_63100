@@ -218,7 +218,7 @@ def bound(prog, b):
 
 def functions(prog):
     """Each function `prog.calls` names, mujoco.dll's address of it, in their order."""
-    lib = _library()
+    lib = library()
     return [ctypes.cast(getattr(lib, name), ctypes.c_void_p).value for name, _params in prog.calls]
 
 
@@ -245,7 +245,7 @@ def _prototypes():
 
 
 @functools.lru_cache(maxsize=None)
-def _library():
+def library():
     import mujoco
     here = os.path.dirname(mujoco.__file__)
     found = [p for pattern in ('mujoco.dll', 'libmujoco.so*', 'libmujoco*.dylib')

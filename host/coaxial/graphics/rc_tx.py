@@ -57,7 +57,7 @@ _CRAFT_META = {
 }
 
 #: Short phosphor trail ring buffers and smoothed stick state (cleared across cuts).
-_TRAIL = {
+TRAIL = {
     't': -1.0,
     'smooth': None,
     'l': collections.deque(maxlen=TRAIL_LEN),
@@ -67,10 +67,10 @@ _TRAIL = {
 
 def reset_tx():
     """Clear stored Futaba gimbal phosphor trails and stick filter state across resets or mode cuts."""
-    _TRAIL['t'] = -1.0
-    _TRAIL['smooth'] = None
-    _TRAIL['l'].clear()
-    _TRAIL['r'].clear()
+    TRAIL['t'] = -1.0
+    TRAIL['smooth'] = None
+    TRAIL['l'].clear()
+    TRAIL['r'].clear()
 
 
 def _clamp(val: float) -> float:
@@ -139,21 +139,21 @@ def sticks_of(craft_name: str, frame: dict, rotors: list | tuple, w_top: float) 
 def _smooth_and_record(lx: float, ly: float, rx: float, ry: float, bipolar: bool, clock: float) -> tuple:
     """Low-pass filter + centered neutral deadband for steady gimbals, updating phosphor trails."""
     t = float(clock)
-    prev_t = _TRAIL['t']
+    prev_t = TRAIL['t']
     raw = (_deadband(lx), _deadband(ly) if bipolar else ly, _deadband(rx), _deadband(ry))
-    if prev_t < 0.0 or t < prev_t - 0.5 or t - prev_t > 2.0 or _TRAIL['smooth'] is None:
-        _TRAIL['l'].clear()
-        _TRAIL['r'].clear()
-        _TRAIL['smooth'] = raw
-        _TRAIL['t'] = t
-        _TRAIL['l'].append((raw[0], raw[1]))
-        _TRAIL['r'].append((raw[2], raw[3]))
+    if prev_t < 0.0 or t < prev_t - 0.5 or t - prev_t > 2.0 or TRAIL['smooth'] is None:
+        TRAIL['l'].clear()
+        TRAIL['r'].clear()
+        TRAIL['smooth'] = raw
+        TRAIL['t'] = t
+        TRAIL['l'].append((raw[0], raw[1]))
+        TRAIL['r'].append((raw[2], raw[3]))
         return raw
     dt = t - prev_t
     if dt < 1e-6:
-        return _TRAIL['smooth']
+        return TRAIL['smooth']
     alpha = 1.0 - math.exp(-dt / STICK_TAU_S)
-    prev = _TRAIL['smooth']
+    prev = TRAIL['smooth']
     filt = tuple(p + alpha * (r - p) for p, r in zip(prev, raw))
     # Snap tiny residual filter tails cleanly to exact neutral on centered axes.
     slx = 0.0 if abs(filt[0]) < 0.025 and raw[0] == 0.0 else filt[0]
@@ -161,10 +161,10 @@ def _smooth_and_record(lx: float, ly: float, rx: float, ry: float, bipolar: bool
     srx = 0.0 if abs(filt[2]) < 0.025 and raw[2] == 0.0 else filt[2]
     sry = 0.0 if abs(filt[3]) < 0.025 and raw[3] == 0.0 else filt[3]
     out_s = (slx, sly, srx, sry)
-    _TRAIL['smooth'] = out_s
-    _TRAIL['t'] = t
-    _TRAIL['l'].append((slx, sly))
-    _TRAIL['r'].append((srx, sry))
+    TRAIL['smooth'] = out_s
+    TRAIL['t'] = t
+    TRAIL['l'].append((slx, sly))
+    TRAIL['r'].append((srx, sry))
     return out_s
 
 
@@ -265,8 +265,8 @@ def docked(sticks: tuple, width: int, height: int, clock: float = 0.0, taken=())
         if left < 1 or any((r, c) in taken for r in range(top, top + box_h) for c in range(left, left + box_w)):
             return {}
     lx, ly, rx, ry = _smooth_and_record(lx, ly, rx, ry, bipolar, clock)
-    l_bits, l_inks = _render_gimbal(lx, ly, _TRAIL['l'], not bipolar)
-    r_bits, r_inks = _render_gimbal(rx, ry, _TRAIL['r'], False)
+    l_bits, l_inks = _render_gimbal(lx, ly, TRAIL['l'], not bipolar)
+    r_bits, r_inks = _render_gimbal(rx, ry, TRAIL['r'], False)
     out, f_pk = {}, packed(FRAME_INK)
 
     # Top and bottom Futaba instrument frame edges.

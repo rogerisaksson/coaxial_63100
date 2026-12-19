@@ -170,7 +170,7 @@ def test_a_quads_hover_is_solved_once(r):
     twice = dict(stock, quadcopter=dict(stock['quadcopter'], mass_kg=2.0 * float(stock['quadcopter']['mass_kg'])))
     speeds = []
     for name, spec in (('as built', stock), ('at twice its mass', twice)):
-        built, quad = craft._build_aircraft(spec), spec['quadcopter']
+        built, quad = craft.build_aircraft(spec), spec['quadcopter']
         blocks, pull = built['blocks'], built['pull']
         weight = float(quad['mass_kg']) * craft.GRAVITY_M_S2
         hover = math.sqrt(weight / (float(quad['rotors']) * blocks['quad_x_16x14'][1]['k_thrust']))
@@ -257,7 +257,7 @@ def test_a_crafts_attitude_is_solved_of_its_own(r):
     p16 = mechatronics.library()['propellers'][geom['quadcopter']['propeller']]
     geom['helicopter']['tail_boom_m'] = 1.5 * float(geom['helicopter']['tail_boom_m'])
     geom['quadcopter']['pitch_m'] = 1.2 * float(p16['pitch_m'])
-    g_blocks = craft_compile._build_aircraft(geom)['blocks']
+    g_blocks = craft_compile.build_aircraft(geom)['blocks']
     b0_quad = _scalars(d_blocks['quad_x_16x14'][1])
     bg_heli = _scalars(g_blocks['heli_pod_boom_body'][1])
     bg_quad = _scalars(g_blocks['quad_x_16x14'][1])
@@ -300,7 +300,7 @@ def test_a_crafts_attitude_is_solved_of_its_own(r):
     ctl = mechatronics.control()
     r.check('SE(3) MPPI floor penalty scales with craft mass and ESO bandwidths follow control.toml observer_factor',
             k2['kf'] == 2.0 * k0['kf'] and abs(k2['cf'] - 2.0 * k0['cf']) <= 1.0
-            and peripherals.bus()['eso_wo'] == round(body_compile._BUS_HZ / float(ctl['observer_factor']), 1),
+            and peripherals.bus()['eso_wo'] == round(body_compile.BUS_HZ / float(ctl['observer_factor']), 1),
             (k0['kf'], k2['kf'], k0['cf'], k2['cf']))
 
 

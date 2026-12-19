@@ -8,7 +8,7 @@ from scipy import ndimage
 from tools.render import face_cranium as fc, face_delta, face_hull as fhull, face_ray as fr
 
 
-def _inside_4view_360(pts, fgs, cam_deltas):
+def inside_4view_360(pts, fgs, cam_deltas):
     ok = np.ones(len(pts), dtype=bool)
     for vn, pid, _fn in face_delta.VIEWS:
         u, v, w, h = fr.project_uv_batch(pts, pid, cam_deltas[pid])
@@ -24,7 +24,7 @@ def _inside_4view_360(pts, fgs, cam_deltas):
     return ok
 
 
-def _carve_initial_360_hull(fgs, cam_deltas, front_outer_x, tuning):
+def carve_initial_360_hull(fgs, cam_deltas, front_outer_x, tuning):
     hny, hnp, nny, nnp = fhull.HEAD_NY, fhull.HEAD_NPHI, fhull.NECK_NY, fhull.NECK_NPHI
     ys_n, phis_n = np.linspace(fhull.NECK_Y_MIN, fhull.NECK_Y_MAX, nny), np.linspace(-math.pi, math.pi, nnp, endpoint=False)
     rhos = np.linspace(8.0, 152.0, 180)
@@ -41,7 +41,7 @@ def _carve_initial_360_hull(fgs, cam_deltas, front_outer_x, tuning):
     sp, cp, rr = np.sin(phis_n)[None, :, None], np.cos(phis_n)[None, :, None], rhos[None, None, :]
     z_n = zc_arr[:, None, None] + rr * cp
     pts_n = np.stack([np.broadcast_to(rr * sp, (nny, nnp, len(rhos))), np.broadcast_to(ys_n[:, None, None], z_n.shape), z_n], axis=-1).reshape(-1, 3)
-    ok_n = _inside_4view_360(pts_n, fgs, cam_deltas).reshape(nny, nnp, len(rhos))
+    ok_n = inside_4view_360(pts_n, fgs, cam_deltas).reshape(nny, nnp, len(rhos))
     vh_nxz = def_nxz.copy()
     for i, yv in enumerate(ys_n):
         fy, zc = float(yv), float(zc_arr[i])
@@ -66,7 +66,7 @@ def _carve_initial_360_hull(fgs, cam_deltas, front_outer_x, tuning):
     sn_all = [fc.sample_head_surface_mm(float(ph), min(tuning['crown_top'] - 0.25, float(yl))) for yl in ys_h for ph in phis_h]
     p0_g = np.array([s[0] for s in sn_all], float).reshape(hny, hnp, 3)
     nrm_g = np.array([s[1] for s in sn_all], float).reshape(hny, hnp, 3)
-    ok_h = _inside_4view_360((p0_g[:, :, None, :] + drs[None, None, :, None] * nrm_g[:, :, None, :]).reshape(-1, 3),
+    ok_h = inside_4view_360((p0_g[:, :, None, :] + drs[None, None, :, None] * nrm_g[:, :, None, :]).reshape(-1, 3),
                              fgs, cam_deltas).reshape(hny, hnp, len(drs))
     vh_hdr = np.zeros((hny, hnp), float)
     for iv, yl in enumerate(ys_h):
@@ -78,11 +78,11 @@ def _carve_initial_360_hull(fgs, cam_deltas, front_outer_x, tuning):
     return sm_hdr, vh_nxz, def_nxz, ys_h, phis_h, ys_n, phis_n
 
 
-def _sm0(arr, sig=0.85):
+def sm0(arr, sig=0.85):
     return ndimage.gaussian_filter1d(arr, sig, axis=0, mode='nearest')
 
 
-def _scan_lr_edges(fg_r, fg_c, r0=36, r1_off=2, scale=0.22, lim=6.0):
+def scan_lr_edges(fg_r, fg_c, r0=36, r1_off=2, scale=0.22, lim=6.0):
     d_l, d_r = np.zeros(fg_r.shape[0], float), np.zeros(fg_r.shape[0], float)
     for py in range(r0, fg_r.shape[0] - r1_off):
         xr, xc = np.nonzero(fg_r[py])[0], np.nonzero(fg_c[py])[0]

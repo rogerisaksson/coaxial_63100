@@ -15,7 +15,7 @@ from coaxial.graphics.shading import (CLASS_RUNG, DENSITY_CEIL, DENSITY_FLOOR, D
                                       GRAIN_DOT, HEAT_HI, HEAT_LO, HOTTEST, KEY, KEY_REST, KNEE,
                                       LIGHT, LIT, OUTLINE_BASE, OUTLINE_LIFT, RELIEF, RELIEF_CAP,
                                       SCAN_DOTS, SCAN_ROWS, SPOT, SPOT_AT, SPOT_R, TONE_LO,
-                                      TONE_SPAN, _keylight)
+                                      TONE_SPAN, keylight)
 
 #: A glyph's codepoint where nothing is painted.
 BLANK = 0x20
@@ -52,7 +52,7 @@ def blend(heat):
 
 
 def edge_tone(base, scale=None):
-    """`shading._edge_tone` on an array of heats, packed."""
+    """`shading.edge_tone` on an array of heats, packed."""
     from coaxial.model.blocks import numpy as np
     top_heat = len(GLOW) - 1 + HOTTEST
     lift = OUTLINE_LIFT if scale is None else scale * OUTLINE_LIFT
@@ -87,7 +87,7 @@ def _key_lit(face, at, px, py, rig):
 
 
 def _glow(face, glyph, tone, colour, cam):
-    """`shading._glow`: each lit cell's glyph off its level; with colour its heat - the
+    """`shading.glow`: each lit cell's glyph off its level; with colour its heat - the
     desk lamp's pool, relief, grain, the key light, the feather and the floor - and its tone.
     The heat field, or None in mono."""
     from coaxial.model.blocks import numpy as np
@@ -124,7 +124,7 @@ def _glow(face, glyph, tone, colour, cam):
     hot = hot / (hot + _mapped(pow, 1.0 - t, EDGE))
     grain = np.where(cls[at] == 1, GRAIN_DOT, GRAIN_COLON)
     heat = hot * steps + RELIEF_CAP * steps * rel + grain * (hashed - 0.5)
-    key, lamp, colf, rowf, distance, _scale = _keylight(cam, width, height)
+    key, lamp, colf, rowf, distance, _scale = keylight(cam, width, height)
     if (key is not None and lamp is not None and colf is not None and rowf is not None
             and distance is not None):
         rig = (key, lamp, colf, rowf, distance)
@@ -140,7 +140,7 @@ def _glow(face, glyph, tone, colour, cam):
 
 
 def _expose(heat, face, persist):
-    """`shading._expose`: the heat window the ladder spans this frame, followed from the
+    """`shading.expose`: the heat window the ladder spans this frame, followed from the
     last."""
     from coaxial.model.blocks import numpy as np
     lit = np.sort(heat[face['lit']])
@@ -173,7 +173,7 @@ def _slope(heat, here, before, before_ok, after, after_ok):
 
 
 def _dots(face, glyph, heat, window):
-    """`shading._dots`: every lit cell's glyph off the heat field, a scan dot lit where the
+    """`shading.dots`: every lit cell's glyph off the heat field, a scan dot lit where the
     density there clears the blue noise."""
     from coaxial.model.blocks import numpy as np
     width, height, cls = face['width'], face['height'], face['cls']
@@ -206,7 +206,7 @@ def _dots(face, glyph, heat, window):
 
 
 def _rim(face, glyph, tone, heat, colour):
-    """`shading._rim`: each part-covered lit cell's line over its face dots, in the edge
+    """`shading.rim`: each part-covered lit cell's line over its face dots, in the edge
     tone."""
     from coaxial.model.blocks import numpy as np
     at = face['lit']
@@ -247,7 +247,7 @@ def painted(cells, cam, m, colour, persist, foreign):
     tone = np.full(width * height, -1, np.int64)
     ok, heat = raster_board.paint_glow_dots_rim(
         width, height, cls, reach_u8, buf_f, cov_f, lv_f, br_f, sd_f,
-        colour, _keylight(cam, width, height), _tables(), _expose, face, persist, glyph, tone)
+        colour, keylight(cam, width, height), _tables(), _expose, face, persist, glyph, tone)
     if not ok:
         heat = _glow(face, glyph, tone, colour, cam)
         if colour:
@@ -256,7 +256,7 @@ def painted(cells, cam, m, colour, persist, foreign):
     if not foreign:
         strokes.outline(glyph, tone, buf_f, cam, m, colour, heat)
         if not raster_board.paint_edge(width, height, reach_u8, heat, colour,
-                                       strokes._tables()[1], _tables()['rgb'], glyph, tone):
+                                       strokes.tables()[1], _tables()['rgb'], glyph, tone):
             strokes.edge(glyph, tone, face['reached'], cam, colour, heat)
     at = np.flatnonzero(glyph != BLANK)
     return at, glyph[at], tone[at]

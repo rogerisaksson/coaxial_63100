@@ -51,7 +51,7 @@ EGRESS_M_S = float(EGRESS['tangent-velocity-attractor'][0])
 ROW_BPM = float(kernel.said('xform-locomotion-seated-butt-scoot', 'bpm'))
 
 
-_ALONG_SL = slice(modal.ROT.start + 3 * stride.ALONG, modal.ROT.start + 3 * stride.ALONG + 3)
+ALONG_SL = slice(modal.ROT.start + 3 * stride.ALONG, modal.ROT.start + 3 * stride.ALONG + 3)
 
 
 def asked(g, s, out, told, ask):
@@ -66,7 +66,7 @@ def asked(g, s, out, told, ask):
     between the robot's soles' and its hands' (`ortho`); and its fists kept on the seat they
     are told to bear on (`seated.kept`, `g['fists']` their latch)."""
     fr = g['fr']
-    way, weight = fr[_ALONG_SL], fr[modal.WEIGHT]
+    way, weight = fr[ALONG_SL], fr[modal.WEIGHT]
     edge_buf = g.get('_edge_buf')
     if edge_buf is None:
         edge_buf = g['_edge_buf'] = np.empty(2)

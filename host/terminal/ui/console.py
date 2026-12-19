@@ -26,7 +26,7 @@ DRAG_REPORTS = ((LEFT_BUTTON, 32), (RIGHT_BUTTON, 34))
 BUTTON_REPORTS = ((LEFT_BUTTON, 0), (RIGHT_BUTTON, 2))
 
 
-def _ignore(*_):
+def ignore(*_):
     """The callback a view did not pass."""
 
 
@@ -97,7 +97,7 @@ def unpasted(text, pasting):
 HOLD_WINDOW_S = 0.65
 
 
-def _set_console_mode(restore=None, mouse=True):
+def set_console_mode(restore=None, mouse=True):
     """Put the console into mouse-reporting mode, or back as it was."""
     try:
         kernel = ctypes.windll.kernel32
@@ -168,7 +168,7 @@ class Keys:
             except (termios.error, OSError, ValueError, TypeError):
                 self._saved = None
         else:
-            self._was_mode = _set_console_mode(mouse=False)
+            self._was_mode = set_console_mode(mouse=False)
         if self.mouse:
             Keys.holder = self
             if not self._select:
@@ -178,7 +178,7 @@ class Keys:
     def __exit__(self, *exc_info):
         self.grab(False)
         if self._was_mode is not None:
-            _set_console_mode(self._was_mode)
+            set_console_mode(self._was_mode)
         if Keys.holder is self:
             Keys.holder = None
         if self._kitty_on:
@@ -265,14 +265,14 @@ class Keys:
         if not self.mouse or on == self._grabbed:
             return self._grabbed
         if on:
-            was = _set_console_mode(mouse=True)
+            was = set_console_mode(mouse=True)
             if self._was_mode is None:
                 self._was_mode = was
             _wrote(MOUSE_ON + PASTE_ON)
             self._held_at = self._reassert_at = time.monotonic()
         else:
             _wrote(MOUSE_OFF + PASTE_OFF)
-            _set_console_mode(mouse=False)
+            set_console_mode(mouse=False)
         sys.stdout.flush()
         self._grabbed = on
         return self._grabbed
@@ -280,7 +280,7 @@ class Keys:
     def _hold(self):
         """Re-assert console mode and mouse reporting without spamming stdout when mode is intact."""
         now = time.monotonic()
-        was = _set_console_mode()
+        was = set_console_mode()
         drifted = was is not None and was != console_mode(was, True)
         if drifted or (now - self._reassert_at >= REASSERT_S):
             _wrote(MOUSE_ON + PASTE_ON)

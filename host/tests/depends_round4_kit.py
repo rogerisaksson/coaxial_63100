@@ -18,11 +18,11 @@ def _check_broker_and_probe(report):
             stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
         ) as proc:
             proc.wait(timeout=5.0)
-            broker._detach_daemon(proc)
+            broker.detach_daemon(proc)
         del proc
         gc.collect()
     res_warns = [w for w in caught if issubclass(w.category, ResourceWarning)]
-    report.check('broker._detach_daemon leaves zero ResourceWarning on Popen GC',
+    report.check('broker.detach_daemon leaves zero ResourceWarning on Popen GC',
                  not res_warns, len(res_warns))
 
     seen_flags = []

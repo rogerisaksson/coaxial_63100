@@ -192,14 +192,14 @@ def surfaced_margin(got, c):
         active = [ly for ly in got['solid'].transpose(1, 0, 2) if ly.any()]
         if active and all(np.array_equal(ly, active[0]) for ly in active[1:]):
             return float(got['margin'])
-        s_but, phi0, phi1 = kt._sdf(got['solid'], c['kept'], got['h'], sigma=0.85)
+        s_but, phi0, phi1 = kt.sdf(got['solid'], c['kept'], got['h'], sigma=0.85)
     else:
-        s_but, phi0, phi1 = kt._sdf(got['solid'], c['kept'], got['h'], room=c.get('room'))
+        s_but, phi0, phi1 = kt.sdf(got['solid'], c['kept'], got['h'], room=c.get('room'))
     nx, ny, nz = s_but.shape
     sub0 = (phi0[4:4 + 2 * nx, 4:4 + 2 * ny, 4:4 + 2 * nz] > 0.0).reshape(nx, 2, ny, 2, nz, 2).mean(axis=(1, 3, 5))
     sub1 = (phi1[4:4 + 2 * nx, 4:4 + 2 * ny, 4:4 + 2 * nz] > 0.0).reshape(nx, 2, ny, 2, nz, 2).mean(axis=(1, 3, 5))
     s_post = ((s_but & ((sub0 - sub1) < 0.5)) | (sub1 >= 0.5)) | c['kept']
-    mesh, basis, cells, fixed, loads = _meshed(c)
+    mesh, basis, cells, fixed, loads = meshed(c)
     return _margin(c, mesh, basis, fixed, loads, s_post[tuple(cells.T)], c['kept'][tuple(cells.T)], cells)
 
 
@@ -216,7 +216,7 @@ def wrench(points, force, moment, about):
     return force / len(points) + np.cross(spin, r)
 
 
-def _meshed(c):
+def meshed(c):
     """(mesh, basis, cells, the fixed freedoms, the cases' load vectors) of a case's room and what is mounted in
     it."""
     import numpy as np
@@ -247,7 +247,7 @@ def optimise(c, log=None):
     its share of the room gives, printed."""
     import numpy as np
     from machine.body import structural
-    mesh, basis, cells, fixed, loads = _meshed(c)
+    mesh, basis, cells, fixed, loads = meshed(c)
     shape, e0 = c['room'].shape, 1e3 * structural.PAHT_CF[0]
     free = np.setdiff1d(np.arange(basis.N), fixed)
     own, stiff = _own(c, cells)
@@ -372,7 +372,7 @@ def whole(c):
     """{'margin', 'grams'}: a case's room all solid - the most the optimiser could keep -, read as `shaped` reads a
     cut: where it does not carry, no cut is asked to."""
     import numpy as np
-    mesh, basis, cells, fixed, loads = _meshed(c)
+    mesh, basis, cells, fixed, loads = meshed(c)
     return {'margin': _margin(c, mesh, basis, fixed, loads, np.ones(len(cells), bool), c['kept'][tuple(cells.T)],
                               cells),
             'grams': float(_own(c, cells)[0].sum()) * c['h'] ** 3 * 1e-9 * kt.DENSITY * 1e3}

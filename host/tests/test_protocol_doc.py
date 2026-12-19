@@ -5,7 +5,7 @@ import re
 import sys
 
 from tools.dev.focus import chosen
-from structure_kit import REPO, Report, _DISPATCH, _c_defines, _c_function, _c_reads, _c_source, _c_writes_in, _command_files, _shapes_agree
+from structure_kit import REPO, Report, DISPATCH, c_defines, c_function, c_reads, c_source, c_writes_in, command_files, shapes_agree
 
 
 #: PROTOCOL.md's third answer to a reply's shape, held to the code. A row
@@ -102,33 +102,33 @@ def _c_ops():
     tables.
     """
     found = {}
-    for rel in _command_files():
+    for rel in command_files():
         with io.open(os.path.join(REPO, *rel.split('/')), encoding='utf-8') as f:
             raw = f.read()
         own = re.sub(r'/\*.*?\*/', ' ', raw, flags=re.S)
-        text = _c_source(rel)
-        defines = _c_defines(text)
-        for prefix, op, handler, first in _DISPATCH.findall(own):
+        text = c_source(rel)
+        defines = c_defines(text)
+        for prefix, op, handler, first in DISPATCH.findall(own):
             number = defines.get('%s_OP_%s' % (prefix, op))
             if number is None:
                 continue
-            reads = _c_reads(text, handler, defines) if first == 'in' else []
-            body = _c_function(text, handler)
-            writes = _c_writes_in(text, body, defines) if body is not None else []
+            reads = c_reads(text, handler, defines) if first == 'in' else []
+            body = c_function(text, handler)
+            writes = c_writes_in(text, body, defines) if body is not None else []
             if body is None:
                 # a handler reading and writing: the writes parser wants `out`
                 # first, so read its writes off the `in, out` form
                 m = re.search(r'^static\s+\w+\s+%s\s*\(\s*rd_t\s*\*\s*in\s*,\s*wr_t\s*\*\s*out'
                               % re.escape(handler), text, re.M)
                 if m is not None:
-                    writes = _c_writes_in(text, text[text.index('{', m.end()):], defines)
+                    writes = c_writes_in(text, text[text.index('{', m.end()):], defines)
             found.setdefault((prefix, number), []).append((reads, writes))
     return found
 
 
 def _same_shape(code, doc):
     """A document's widths against the code's, either side repeating."""
-    return _shapes_agree(list(code), list(doc))[0]
+    return shapes_agree(list(code), list(doc))[0]
 
 
 def test_protocol_agrees(r):

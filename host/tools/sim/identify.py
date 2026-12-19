@@ -101,7 +101,7 @@ def soa(times, joints):
     hips = j['LeftUpLeg'] - j['RightUpLeg']
     mid = 0.5 * (j['LeftUpLeg'] + j['RightUpLeg'])
     flat = hips * [1.0, 0.0, 1.0]
-    side = normal._mean(flat / np.linalg.norm(flat, axis=1)[:, None], 2 * max(1, int(0.6 * rate)) + 1)
+    side = normal.mean(flat / np.linalg.norm(flat, axis=1)[:, None], 2 * max(1, int(0.6 * rate)) + 1)
     side /= np.linalg.norm(side, axis=1)[:, None]
     ahead = np.cross(side, UP)
     if ((j['LeftToeBase'] - j['LeftFoot']) * ahead).sum() < 0.0:
@@ -109,7 +109,7 @@ def soa(times, joints):
     size = stunts.similar(leg, 'length')
     scale = 1e3 * size
     floor = min(j['LeftFoot'][:, 1].min(), j['RightFoot'][:, 1].min())
-    path = normal._mean(mid, max(1, int(rate)) | 1)
+    path = normal.mean(mid, max(1, int(rate)) | 1)
     out = {}
     for name, p in (('calc_l', j['LeftFoot']), ('calc_r', j['RightFoot']), ('toe_l', j['LeftToeBase']),
                     ('toe_r', j['RightToeBase'])):

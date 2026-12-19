@@ -146,7 +146,7 @@ def software_layout_svg():
         '<text x="32" y="424" fill="#94a3b8" font-size="9">0 branches in inner core</text>',
         '</g>',
     ]
-    rows = [senses._layer_row_svg(k, title, cards) for k, (title, cards) in enumerate(layers)]
+    rows = [senses.layer_row_svg(k, title, cards) for k, (title, cards) in enumerate(layers)]
     return '\n'.join(head + rows + ['</svg>\n'])
 
 

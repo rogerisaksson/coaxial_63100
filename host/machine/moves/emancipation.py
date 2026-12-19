@@ -29,7 +29,7 @@ from machine.senses import borne, field, observer, edge
 from machine.texts import kernel, ortho
 from machine.law import composer, latent, modal
 from machine.moves import anatomy, leap
-from machine.moves.cascade import (_U, asked, HANG_RATE, LEG_JOINTS, LEGGED, leave, MARGIN_NM, OPEN, opening,
+from machine.moves.cascade import (U, asked, HANG_RATE, LEG_JOINTS, LEGGED, leave, MARGIN_NM, OPEN, opening,
                                    PLANTAR, reached, released, SHED)
 from machine.stack.wbc import turn_error
 
@@ -54,7 +54,7 @@ def margin(point, pts, room, mask):
     (`_U`): inside, its nearest edge's distance; outside, less than 0 by its distance to the hull; with none kept,
     -inf."""
     reach = reached(point, pts, room, mask)
-    return reach.min(axis=1), _U[reach.argmin(axis=1)]
+    return reach.min(axis=1), U[reach.argmin(axis=1)]
 
 
 def gate(xi, pts, room, soles, vcom, shares, loads, weight, left=None):
@@ -68,7 +68,7 @@ def gate(xi, pts, room, soles, vcom, shares, loads, weight, left=None):
     numpy's; the edge its least reach's, picked here."""
     arithmetic = leave if left is None else left
     eta, by_froude, by_anchors, by_margin, nm, reach = arithmetic(xi, pts, room, soles, vcom, shares, loads, weight)
-    return eta, (by_froude, by_anchors, by_margin, nm, _U[reach.argmin(axis=1)])
+    return eta, (by_froude, by_anchors, by_margin, nm, U[reach.argmin(axis=1)])
 
 
 def told_on(obs, told, floor, on=None):
@@ -112,11 +112,11 @@ def supports(s, obs, told, floor, legs, loads, on=None):
     return pts, room, soles
 
 
-_REF_LEG = np.array([latent.REF.start + j for j in LEGGED])
-_RATE_LEG = np.array([latent.RATE.start + j for j in LEGGED])
-_ACC_LEG = np.array([latent.ACC.start + j for j in LEGGED])
-_NO_RELEASE = np.zeros(2)
-_NO_RELEASE.setflags(write=False)
+REF_LEG = np.array([latent.REF.start + j for j in LEGGED])
+RATE_LEG = np.array([latent.RATE.start + j for j in LEGGED])
+ACC_LEG = np.array([latent.ACC.start + j for j in LEGGED])
+NO_RELEASE = np.zeros(2)
+NO_RELEASE.setflags(write=False)
 
 
 def step(g, s, out, told, dt):
@@ -138,7 +138,7 @@ def step(g, s, out, told, dt):
         loads = g['_loads_buf'] = np.empty(2)
     ld = g['loads']
     loads[0], loads[1] = ld[0], ld[1]
-    was = g.get('emancipated', _NO_RELEASE)
+    was = g.get('emancipated', NO_RELEASE)
     g['sat'] = max(g['seat_on'], g['sat'] * g['seat_near'])
     c, v = s['com'], s['vcom']
     if type(c) is not np.ndarray or c.dtype != np.float64:
@@ -152,14 +152,14 @@ def step(g, s, out, told, dt):
     g['emancipated'], g['unanchored'], g['let_cap'], g['freed'] = gamma, unanchored, let_cap, freed
     g['a'][modal.LET_GO] = let_go
     g['held_ref'][...] = held
-    out[_REF_LEG], out[_RATE_LEG], out[_ACC_LEG] = held, rate, acc
+    out[REF_LEG], out[RATE_LEG], out[ACC_LEG] = held, rate, acc
     g['emancipation'] = {'iota': iota, 'eta': eta, 'parts': parts, 'xi': xi, 'om': om, 'support': support}
     return gamma
 
 
 # no leg asked released, the robot's cascade asks each iota times its leave: 0 times any leave is 0, and none else
 # reads the leave, its parts or the robot's support - its counterweight's rest is this one's (`composer`)
-@composer.capability(lambda _g, _s, _told, _floor, iota, *_a: bool(iota[0] or iota[1]), lambda *_a: (_NO_RELEASE, None, None))
+@composer.capability(lambda _g, _s, _told, _floor, iota, *_a: bool(iota[0] or iota[1]), lambda *_a: (NO_RELEASE, None, None))
 def gated(g, s, told, floor, iota, loads, xi, v, weight):
     """(eta (2,), the gate's parts, the robot's support (points, radii, each leg's own)): the physics' leave to
     release each leg (`gate`) over what bears it besides it (`supports`), at work while the robot's text asks

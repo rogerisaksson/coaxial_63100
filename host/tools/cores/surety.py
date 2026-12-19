@@ -24,7 +24,7 @@ class Surety(ctypes.Structure):
 
 
 @functools.lru_cache(maxsize=None)
-def _typed():
+def typed():
     """The field's step typed, wbc_surety_t's size the C's."""
     lib = wbc.library()
     lib.wbh_surety_size.restype = ctypes.c_int
@@ -48,7 +48,7 @@ def laid(k, y_in, y, fr, a, st, out):
     s.kept = (y_in, y, fr, a, st, out, k)
     for name, arr in zip(('y_in', 'y', 'fr', 'a', 'st', 'out'), s.kept[:6]):
         setattr(s, name, wbc.pointer(arr))
-    vec, step, at, sp = np.zeros(5), _typed(), ctypes.addressof(k), ctypes.byref(s)
+    vec, step, at, sp = np.zeros(5), typed(), ctypes.addressof(k), ctypes.byref(s)
     vp = vec.ctypes.data
 
     def field(prev, dt, ct, t):

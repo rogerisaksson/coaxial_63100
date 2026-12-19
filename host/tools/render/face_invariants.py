@@ -204,11 +204,11 @@ def crown_curvatures():
     """Normal curvatures (1/m) along s and c at the six crown sample points (`crown_min_k` is their least)."""
     ks = []
     for s0, c0 in ((0.45, 0.0), (-0.15, 0.0), (-0.78, 0.0), (0.45, 0.55), (-0.15, 0.55), (-0.78, 0.55)):
-        p1 = np.asarray(fc._eval_crown_dome_mm(s0, c0), float)
-        ps = (np.asarray(fc._eval_crown_dome_mm(s0 + 0.02, c0), float) - np.asarray(fc._eval_crown_dome_mm(s0 - 0.02, c0), float)) / 0.04
-        pc = (np.asarray(fc._eval_crown_dome_mm(s0, c0 + 0.02), float) - np.asarray(fc._eval_crown_dome_mm(s0, c0 - 0.02), float)) / 0.04
-        pss = (np.asarray(fc._eval_crown_dome_mm(s0 + 0.02, c0), float) - 2.0 * p1 + np.asarray(fc._eval_crown_dome_mm(s0 - 0.02, c0), float)) / 4e-4
-        pcc = (np.asarray(fc._eval_crown_dome_mm(s0, c0 + 0.02), float) - 2.0 * p1 + np.asarray(fc._eval_crown_dome_mm(s0, c0 - 0.02), float)) / 4e-4
+        p1 = np.asarray(fc.eval_crown_dome_mm(s0, c0), float)
+        ps = (np.asarray(fc.eval_crown_dome_mm(s0 + 0.02, c0), float) - np.asarray(fc.eval_crown_dome_mm(s0 - 0.02, c0), float)) / 0.04
+        pc = (np.asarray(fc.eval_crown_dome_mm(s0, c0 + 0.02), float) - np.asarray(fc.eval_crown_dome_mm(s0, c0 - 0.02), float)) / 0.04
+        pss = (np.asarray(fc.eval_crown_dome_mm(s0 + 0.02, c0), float) - 2.0 * p1 + np.asarray(fc.eval_crown_dome_mm(s0 - 0.02, c0), float)) / 4e-4
+        pcc = (np.asarray(fc.eval_crown_dome_mm(s0, c0 + 0.02), float) - 2.0 * p1 + np.asarray(fc.eval_crown_dome_mm(s0, c0 - 0.02), float)) / 4e-4
         nv = np.cross(pc, -ps)
         nv /= max(float(np.linalg.norm(nv)), 1e-12)
         ks.extend((-1000.0 * float(np.dot(pss, nv)) / max(float(np.dot(ps, ps)), 1e-9),
@@ -224,8 +224,8 @@ def _circle_r(x, y):
 def crown_tiara_arc_audit():
     """Measure the crown's front arc against the tiara's: radius ratio over |x| <= 50 mm and flank sag (mm)."""
     off, op = fc.cfg()['crown_off'] + 2.05, []
-    for s in np.linspace(fc._s_seam(5, 0.0), fc._s_seam(0, 0.0), 90):
-        for c in np.linspace(0.0, fc._c_outer_arch(s), 61):
+    for s in np.linspace(fc.s_seam(5, 0.0), fc.s_seam(0, 0.0), 90):
+        for c in np.linspace(0.0, fc.c_outer_arch(s), 61):
             p0, nn = fc.sample_crown_dome_mm(float(s), float(c))
             op.append(1e3 * fr.canon_to_head(p0 + off * nn))
     op = np.asarray(op)
@@ -248,8 +248,8 @@ CROWN_K_MIN, CROWN_APEX_MIN, CROWN_SH_BAND = 8.0, 0.55, (15.0, 18.5)
 
 def crown_drops():
     """Apex and shoulder drops (mm): the crown's fall from the midline to |c| 0.12 and 0.65 at s -0.15."""
-    y_c0 = fc._eval_crown_dome_mm(-0.15, 0.0)[1]
-    return float(y_c0 - fc._eval_crown_dome_mm(-0.15, 0.12)[1]), float(y_c0 - fc._eval_crown_dome_mm(-0.15, 0.65)[1])
+    y_c0 = fc.eval_crown_dome_mm(-0.15, 0.0)[1]
+    return float(y_c0 - fc.eval_crown_dome_mm(-0.15, 0.12)[1]), float(y_c0 - fc.eval_crown_dome_mm(-0.15, 0.65)[1])
 
 
 def crown_arch_audit():
@@ -257,9 +257,9 @@ def crown_arch_audit():
 
     Apex and shoulder drops, row gap, plate arches, plate curvature and the tiara arc (the no-pancake rule)."""
     apex, sh = (round(v, d) for v, d in zip(crown_drops(), (3, 2)))
-    row_gap = round(float(max(fc._s_seam(i, 0.0) - fc._s_seam(i + 1, 0.0) for i in (1, 3, 5, 7))), 4)
-    c_arch, c_front = round(float(fc._c_outer_arch(-0.30)), 4), round(float(fc._c_outer_arch(0.65)), 4)
-    side_dc = round(float(max(abs(fc._c_outer_arch(fc._s_seam(i + 1, 0.85)) - fc._c_outer_arch(fc._s_seam(i, 0.85)))
+    row_gap = round(float(max(fc.s_seam(i, 0.0) - fc.s_seam(i + 1, 0.0) for i in (1, 3, 5, 7))), 4)
+    c_arch, c_front = round(float(fc.c_outer_arch(-0.30)), 4), round(float(fc.c_outer_arch(0.65)), 4)
+    side_dc = round(float(max(abs(fc.c_outer_arch(fc.s_seam(i + 1, 0.85)) - fc.c_outer_arch(fc.s_seam(i, 0.85)))
                               for i in (1, 3, 5, 7))), 4)
     min_k, ca = _crown_panel_min_k(), crown_tiara_arc_audit()
     ok = bool(apex >= CROWN_APEX_MIN and CROWN_SH_BAND[0] <= sh <= CROWN_SH_BAND[1] and 0.045 <= row_gap <= 0.07 and 0.73 <= c_arch <= 0.87 and c_front <= 0.76
@@ -280,7 +280,7 @@ def form_invariants_audit():
     tiara_bot_notch = bool(not any(446.5 < x < 453.5 and 162.5 < y < 168.5 for x, y in tl)
                            and any(446.0 <= x <= 454.0 and 168.5 <= y <= 171.0 for x, y in tl)
                            and min((y for x, y in tl if 446.0 <= x <= 454.0), default=999.0) <= 161.5)
-    tiara_simple = bool(fcap._simple2d(tl))
+    tiara_simple = bool(fcap.simple2d(tl))
     # the crown stands off the tiara by robot_face_1's gap: front 26, side 21, 3/4 23 px
     tiara_ok = (tiara_simple and tiara_hairpins == 0 and tiara_sym_err <= 0.50
                 and tiara_bot_notch and 5.6 <= ma['tiara_crown_gap_mm'] <= 7.2)
@@ -288,7 +288,7 @@ def form_invariants_audit():
     pl = np.asarray(fc.temple_prof_loop(), float)
     p_len, p_ang = _poly_turns(pl)
     temple_po_amp = _grid_amp_mm('temple-hex-bezels')
-    temple_simple = bool(fcap._simple2d(pl))
+    temple_simple = bool(fcap.simple2d(pl))
     temple_stairs = int(((p_len < 8.0) & (p_ang > 35.0)).sum())
     temple_conv = round(float(fc.eval_temple_abs_x(166.5, -17.5) - fc.eval_temple_abs_x(191.5, -17.5)), 2)
     temple_cross = int(clips.crossed(neu['left_temporal'], neu['cranium_dome'] + neu['cranium_occipital'] + neu['left_ear_mic']
@@ -332,7 +332,7 @@ def form_invariants_audit():
     nostril_tris = sum(1 for _t, c in neu['nasal_bridge'] if c in ao_set)
     nostril_floor = sum(1 for _t, c in neu['nasal_bridge'] if c == (54, 56, 60))
     sub_pts = vn[(np.abs(vn[:, 0]) < 2.2) & (vn[:, 1] >= 99.5) & (vn[:, 1] <= 102.0)]
-    sub_dz = round(float(sub_pts[:, 2].max() - fl._eval_mouth_z(0.0, 100.5)) if len(sub_pts) else -9.0, 2)
+    sub_dz = round(float(sub_pts[:, 2].max() - fl.eval_mouth_z(0.0, 100.5)) if len(sub_pts) else -9.0, 2)
     nostril_ok = (len(nhs) == 2 and nostril_tris >= 800 and nostril_floor >= 48 and sub_dz >= 0.30
                   and ma['nostril_min_rx_px'] >= 14.5 and ma['nostril_min_ry_px'] >= 8.5
                   and bool(ma['nostril_arch_ok']) and ma['nostril_fn'] >= 32)
@@ -347,7 +347,7 @@ def form_invariants_audit():
     from coaxial.graphics import lit
     mouth_po_amp = _grid_amp_mm('face-oled-mouth')
     ys_m = np.arange(72.0, 106.5, 2.0)
-    zs_m = [fl._eval_mouth_z(0.0, float(y)) for y in ys_m]
+    zs_m = [fl.eval_mouth_z(0.0, float(y)) for y in ys_m]
     mouth_d2_max = round(max(abs(zs_m[i + 1] - 2.0 * zs_m[i] + zs_m[i - 1]) / 4.0 for i in range(1, len(ys_m) - 1)), 4)
     _, _, _, lm_m, _ = fb.lit_mesh({'oled_screen': neu['oled_screen'], 'oled_mouth_graphic': neu['oled_mouth_graphic']})
     mouth_glow_ok = bool(((lm_m & np.uint32(lit.GLOW)) != 0).any())

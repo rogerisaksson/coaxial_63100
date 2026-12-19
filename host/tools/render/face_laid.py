@@ -20,7 +20,7 @@ class _PanelCacheProxy(dict):
         fc.clear_panel_caches()
 
 
-_STATIC_CACHE = _PanelCacheProxy()
+STATIC_CACHE = _PanelCacheProxy()
 
 
 @functools.lru_cache(maxsize=None)
@@ -33,9 +33,9 @@ def anchors():
 
 
 from tools.render.face_surfaces import (  # noqa: E402
-    _eval_brow_z, _eval_icheek_z, _eval_ocheek_z, _eval_wing_z, _icheek_plane, eye_floor_z, icheek_crease_px, icheek_planes, plate_z,
+    eval_brow_z, eval_icheek_z, eval_ocheek_z, eval_wing_z, icheek_plane, eye_floor_z, icheek_crease_px, icheek_planes, plate_z,
 )
-from tools.render.face_jaw import _eval_mouth_z, lower_jaw_and_oled_panels  # noqa: E402,F401  - the lower face lives there
+from tools.render.face_jaw import eval_mouth_z, lower_jaw_and_oled_panels  # noqa: E402,F401  - the lower face lives there
 
 
 @functools.lru_cache(maxsize=None)
@@ -67,10 +67,10 @@ def _clamp_canon_behind_face(p):
         br_f = ff.eval_faceted_z('brow', ax, wy, fflush.brow_surface(ck), ck)
         oc_f = ff.eval_faceted_z('ocheek', ax, wy, plate_z('face-outer-cheeks'), ck)
         ic_f = plate_z('face-inner-cheeks')(ax, wy)
-        zl = (min(_eval_wing_z(fx, wy), _eval_brow_z(ax, wy), br_f) if wy >= 164.0
-              else (min(_eval_brow_z(ax, wy), _eval_ocheek_z(ax, wy), br_f, oc_f) if wy >= 146.0
-                    else ((min(_eval_icheek_z(ax, wy), ic_f) if ax < 35.0 else min(_eval_ocheek_z(ax, wy), oc_f))
-                          if (wy >= ym or ax > 35.5) else _eval_mouth_z(math.copysign(min(ax, 34.5), fx), wy) - 3.0))) + pm - 6.8
+        zl = (min(eval_wing_z(fx, wy), eval_brow_z(ax, wy), br_f) if wy >= 164.0
+              else (min(eval_brow_z(ax, wy), eval_ocheek_z(ax, wy), br_f, oc_f) if wy >= 146.0
+                    else ((min(eval_icheek_z(ax, wy), ic_f) if ax < 35.0 else min(eval_ocheek_z(ax, wy), oc_f))
+                          if (wy >= ym or ax > 35.5) else eval_mouth_z(math.copysign(min(ax, 34.5), fx), wy) - 3.0))) + pm - 6.8
         if 11.5 <= ax <= 45.0 and 127.5 <= wy <= 156.5:
             zl = min(zl, 9.8)
         elif 18.5 <= ax <= 31.5 and 156.5 < wy <= 161.0:
@@ -117,7 +117,7 @@ def eye_lashes():
     po, ck, gap, front, back = fhull.panel_offset, fc.cache_key(), 0.15, -0.10, -0.50
     oc_z = lambda x, y: ff.eval_faceted_z('ocheek', x, y, plate_z('face-outer-cheeks'), ck)
     ic_z = plate_z('face-inner-cheeks')
-    rim = lambda x, y: max(min(ic_z(x, y) if abs(x) < 34.0 else oc_z(x, y), _eval_brow_z(x, y) + po('face-brows', x, y)) - gap,
+    rim = lambda x, y: max(min(ic_z(x, y) if abs(x) < 34.0 else oc_z(x, y), eval_brow_z(x, y) + po('face-brows', x, y)) - gap,
                            eye_floor_z(x, y, gap + 0.12 - back))
     lr = [t for oc, ic, _fo, _bo in ff.EYE_LASH_CURVES for t in fcon.build_lash_ribbon(rim, oc, ic, front, back)]
     return mirror_x(lr), lr
@@ -162,7 +162,7 @@ def inner_liner():
 compute_heatsink = fc.compute_heatsink
 
 
-def _front_plate(ln, fn_z, col=SHELL_CF, rim=CRANIUM_RIM, bd=0.68, th=3.6, cr=6.6, fid=None, side=1.0, bev=2.8, seams=(), creases=()):
+def front_plate(ln, fn_z, col=SHELL_CF, rim=CRANIUM_RIM, bd=0.68, th=3.6, cr=6.6, fid=None, side=1.0, bev=2.8, seams=(), creases=()):
     ez, cs = flid.lidded(ln, *(ff.faceted_args(fid, side, fn_z, fr.project_uv_batch, fr.HEAD_SX, fc.cache_key(), seams) if fid else (fn_z, tuple(creases))))
     key = fc.cache_key()                       # a faceted plate's free edges and holes where robot_face_1's 3/4 picture has them
     return fr.camera_ray_planar_panel(ff.eye_seam_mitre(ln, ff.round_eye_loop(ln, fcut.straight(key, ln))), fr.CANONICAL_CAMERAS['front'], ez, cs, bev, bd, th, col, rim, fcut.holes(key, ln),
@@ -187,7 +187,7 @@ def _tiara_band_px():
 
 @fc.cached_panel
 def frontal_panels():
-    fp, eb, ed, bs = _front_plate, fflush.brow_surface(fc.cache_key()), plate_z('forehead-diamond'), fflush.brow_seams(fc.cache_key())
+    fp, eb, ed, bs = front_plate, fflush.brow_surface(fc.cache_key()), plate_z('forehead-diamond'), fflush.brow_seams(fc.cache_key())
     return {'brow_amber_keystone': fp('DIAMOND_LOOP', ed, AMBER_GOLD, AMBER_DARK, 0.46, 3.6, JUNCTION_R_PX, bev=0.85),
             'brow_amber_tiara': fp('TIARA_LOOP', frim.tiara(fc.cache_key()), AMBER_GOLD, AMBER_DARK, 0.46, 2.3, 0.0, bev=0.85, creases=_tiara_band_px()),
             'forehead_porcelain_L': fp('BROW_L_LOOP', eb, SHELL_CF, CRANIUM_RIM, 0.40, 1.85, JUNCTION_R_PX, 'brow', 1.0, 0.75, bs),
@@ -226,12 +226,12 @@ def _nostril_bores(holes, ez, cam, axis, design_ry_px=8.6):
 
 @fc.cached_panel
 def cheek_and_nose_panels():
-    p, fcam, fp = fc.cfg(), fr.CANONICAL_CAMERAS['front'], _front_plate
+    p, fcam, fp = fc.cfg(), fr.CANONICAL_CAMERAS['front'], front_plate
     zlug = fr.canon_tris_to_head(csg.extrude(csg.filleted2d(csg.box2d((148.0, 153.0), (-26.0, -22.0)), r=0.6), a=55.8, b=57.8, axis=0, colour=CHASSIS_CF, chamfer=0.3).tris())
     sx = p.get('nose_wx', 1.000)
     n_lp = [(450.0 + (px - 450.0) * sx, py) for px, py in fcon.active_loop('NOSE_LOOP')]
     n_hl = ff.sculpt_nose_holes(fcon.active_holes('NOSE_LOOP'), sx)
-    s = fc._sstep
+    s = fc.sstep
     e_ic, e_oc = plate_z('face-inner-cheeks'), plate_z('face-outer-cheeks')
 
     nz_f, nz_c = fnose.nose_surface()
@@ -245,7 +245,7 @@ def cheek_and_nose_panels():
         return max(30.0, min(61.5, 56.5 + 5.5 * max(0.0, min(1.0, (fy - 116.0) / 34.0)) - 0.08 * max(0.0, fz - 4.0) - 12.0 * s(8.0, 26.0, fz), xs_g - 1.0, xt_g - 0.6))
 
     ic_cut = icheek_planes()                # the septum stands under the inner cheek's facets, not its roll into the eye
-    mfr = [(y, _icheek_plane(11.0, y, ic_cut) - 3.9) for y in (150.5, 147.0, 143.5, 140.0, 136.5, 133.0, 129.0)]
+    mfr = [(y, icheek_plane(11.0, y, ic_cut) - 3.9) for y in (150.5, 147.0, 143.5, 140.0, 136.5, 133.0, 129.0)]
     msep = fr.canon_tris_to_head(csg.extrude(csg.oriented([(129, 34.5), (150.5, 34.5)] + mfr, True, True), (), 10.4, 11.6, 0, (38, 42, 48), 0.2).tris())
     lbaf = fr.canon_tris_to_head(csg.extrude(csg.box2d((130, 149.5), (27.5, 35.8)), (), 31, 36.5, 0, BAFFLE_DARK, 0.2).tris())
     sbaf = fr.canon_tris_to_head(csg.extrude(csg.box2d((128, 153.5), (-4, 25)), (), 36.5, 38.8, 0, FRAME_VOID, 0.25).tris())
@@ -259,7 +259,7 @@ def cheek_and_nose_panels():
 
 
 def oled_mouth_pixels(smile=0.0, jaw_open=0.0):
-    return fcon.build_oled_mouth_pixels(_eval_mouth_z, smile, jaw_open)
+    return fcon.build_oled_mouth_pixels(eval_mouth_z, smile, jaw_open)
 
 
 @fc.cached_panel

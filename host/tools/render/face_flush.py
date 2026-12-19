@@ -77,7 +77,7 @@ def brow_surface(cache_tok, loop_of=None):
             _PLANE.clear()
             _PLANE[cache_tok] = _brow_plane(fcon.active_loop)
         c = _PLANE[cache_tok]
-    return lambda x, y: fsurf._eval_brow_z(x, y) + float(c[0] + c[1] * abs(float(x)) + c[2] * float(y))
+    return lambda x, y: fsurf.eval_brow_z(x, y) + float(c[0] + c[1] * abs(float(x)) + c[2] * float(y))
 
 
 @functools.lru_cache(maxsize=2)

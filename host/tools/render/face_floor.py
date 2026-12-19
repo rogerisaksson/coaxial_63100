@@ -11,14 +11,14 @@ def gap(pid, base_fn, cache_tok, seams):
     over the shell (the whole grid measured, 77 000 points a side, found no kink in 19 s)."""
     from tools.render import face_surfaces as fsurf
     np = ff.fh.np_mod()
-    _abs_x, pts3, _tris, _t = ff._poly_data(pid, base_fn, cache_tok, seams)
+    _abs_x, pts3, _tris, _t = ff.poly_data(pid, base_fn, cache_tok, seams)
     p3 = np.asarray(pts3, float)
     xs = np.arange(float(p3[:, 0].min()) - 2.0, float(p3[:, 0].max()) + 2.0, 0.25)
     ys = np.arange(float(p3[:, 1].min()) - 2.0, float(p3[:, 1].max()) + 2.0, 0.25)
     floor = np.array([[fsurf.eye_floor_z(x, y, fsurf.ICHEEK_EYE_CLEAR) for x in xs] for y in ys])
     apart = np.full(floor.shape, 50.0)
     for i, j in zip(*np.nonzero(np.isfinite(floor))):
-        g = ff._facet_only(pid, xs[j], ys[i], base_fn, cache_tok, seams) - floor[i, j]
+        g = ff.facet_only(pid, xs[j], ys[i], base_fn, cache_tok, seams) - floor[i, j]
         apart[i, j] = g if np.isfinite(g) else 50.0
     return xs, ys, apart
 
@@ -27,7 +27,7 @@ def kinks(pid, side, base_fn, project_uv_batch, cache_tok, seams):
     """The kink where a floored plate's facets meet the eye's clearance shell, as front px segments."""
     import contourpy
     np = ff.fh.np_mod()
-    abs_x = ff._poly_data(pid, base_fn, cache_tok, seams)[0]
+    abs_x = ff.poly_data(pid, base_fn, cache_tok, seams)[0]
     xs, ys, gaps = gap(pid, base_fn, cache_tok, seams)
     sgn = float(side) if abs_x else 1.0
     out = []

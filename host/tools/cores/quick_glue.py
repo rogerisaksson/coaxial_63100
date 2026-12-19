@@ -107,7 +107,7 @@ def loop_laid(orig_g, q):
     from tools.cores import surety as c_surety
     orig_sf = orig_g['surety_field']
     s_at, s_sp, _s_keep = orig_sf.laid
-    s_fp, s_run = ctypes.cast(c_surety._typed(), ctypes.c_void_p).value, q.surety
+    s_fp, s_run = ctypes.cast(c_surety.typed(), ctypes.c_void_p).value, q.surety
     orig_g['surety_fn'] = lambda g, dt: (
         s_run(s_fp, s_at, s_sp, g, dt, math.nan) if (g is orig_g and g['surety_field'] is orig_sf)
         else motion.surety(g, dt))
@@ -139,9 +139,9 @@ def glue_laid(orig_g, q):
         return
     miss = quick.MISS
     loads_buf = orig_g['_loads_buf'] = np.empty(2, dtype=np.float64)
-    leg_idx = np.ascontiguousarray(np.vstack([emancipation._REF_LEG, emancipation._RATE_LEG, emancipation._ACC_LEG]),
+    leg_idx = np.ascontiguousarray(np.vstack([emancipation.REF_LEG, emancipation.RATE_LEG, emancipation.ACC_LEG]),
                                    dtype=np.intp)
-    no_rel = emancipation._NO_RELEASE
+    no_rel = emancipation.NO_RELEASE
     orig_asked, em_gated, orig_rel = orig_g['em_asked'], emancipation.gated, orig_g['em_released']
     w_idx, lg_idx, em_run = modal.WEIGHT, modal.LET_GO.start, q.em_step
 
@@ -167,7 +167,7 @@ def glue_laid(orig_g, q):
 
     edge_buf = orig_g['_edge_buf'] = np.empty(2, dtype=np.float64)
     fists_init = orig_g.setdefault('fists', np.zeros(14, dtype=np.float64))
-    way_view, rot_view = orig_g['fr'][somatic._ALONG_SL], orig_g['fr'][modal.ROT]
+    way_view, rot_view = orig_g['fr'][somatic.ALONG_SL], orig_g['fr'][modal.ROT]
     orig_capped, orig_leaned, orig_kept = orig_g['capped'], orig_g['leaned'], orig_g['kept']
     nc_ptr = ctypes.addressof(orig_g['borne'].kept[0]) + c_borne.Borne.nc.offset
     s_consts = (latent.SLID, modal.WEIGHT, ortho.PALMAR, float(impedance.PROP_ON),

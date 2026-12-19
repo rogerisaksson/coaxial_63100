@@ -69,7 +69,7 @@ def slotted(inner, outer, x0, x1, slots=(), colour=em.FRAME, k=192):
     inner end so nothing bridges along x either way."""
     import numpy as np
     if not slots:
-        return m._band_x(inner, outer, x0, x1, colour, k=k)
+        return m.band_x(inner, outer, x0, x1, colour, k=k)
     parsed = sorted((b % (2.0 * math.pi), s0, s1, math.asin(min(1.0, 0.5 * w / inner))) for b, s0, s1, w in slots)
     mids = [b for b, *_r in parsed]
     gaps = [((mids[(i + 1) % len(mids)] - mids[i]) % (2.0 * math.pi), mids[i]) for i in range(len(mids))]

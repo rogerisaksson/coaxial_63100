@@ -173,7 +173,7 @@ def bound(fr, turns, now, label):
     # the robot's drive as it had it through the leap, the robot's hold untouched
     drive = latent.AMP.start + modal.DRIVE
     rows['p'][0:n + 3, drive] = now[drive]
-    landing = next(r[2] for r in leap._leap_specs() if r[:2] == (2, d))
+    landing = next(r[2] for r in leap.leap_specs() if r[:2] == (2, d))
     rows['p'][n + 2, z], rows['p'][n + 2, k], rows['p'][n + 2, d] = leap.bottom(fr, v / per), 0.0, landing
     rows['p'][n + 2, zmp] = now[zmp]
     rows['p'][n + 3, z], rows['p'][n + 3, k], rows['p'][n + 3, d], rows['p'][n + 3, zmp] = now[z], now[k], now[d], now[zmp]

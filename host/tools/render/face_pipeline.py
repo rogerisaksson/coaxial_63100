@@ -182,7 +182,7 @@ def apply_profile(profile):
             {'cam_deltas': profile['cam_deltas'], 'packed': profile['hull_packed']}, separators=(',', ':'))
         if profile.get('contours_packed') and profile['contours_packed'] != fcon.CONTOURS_PACKED:
             os.environ['FACE_CONTOURS_JSON'] = json.dumps({'packed': profile['contours_packed']}, separators=(',', ':'))
-        fl._STATIC_CACHE.clear()
+        fl.STATIC_CACHE.clear()
         yield profile
     finally:
         for k, v in prev.items():
@@ -190,7 +190,7 @@ def apply_profile(profile):
                 os.environ.pop(k, None)
             else:
                 os.environ[k] = v
-        fl._STATIC_CACHE.clear()
+        fl.STATIC_CACHE.clear()
 
 
 def _eval_silhouette_score(refs, grps, lr, ht, use_panels=True):
@@ -205,12 +205,12 @@ def _eval_silhouette_score(refs, grps, lr, ht, use_panels=True):
         rfg, pid = rd['fg'], rd['preset_id']
         need_p = bool(use_panels and rd['seg'])
         if not need_p and lr is not None:
-            m1, cam1, centre = fr.gpu_camera_for(pid, ht, mult=1.0, cam_delta=fc._active_cam_delta(pid))
+            m1, cam1, centre = fr.gpu_camera_for(pid, ht, mult=1.0, cam_delta=fc.active_cam_delta(pid))
             reach = float(np.linalg.norm(pos_id - np.asarray(centre, np.float32), axis=1).max()) + 0.05
             d_id, _rgba = lr.raster(pos_id, nrm0, uv0, mat_id, idx_id, m1, cam1, centre, reach)
             cfg, pidx = d_id > 0.0, None
         else:
-            _r, cfg, pidx, _i = fd._raster_canonical(None, pos_id, mat_id, pid, ht, lr)
+            _r, cfg, pidx, _i = fd.raster_canonical(None, pos_id, mat_id, pid, ht, lr)
         h_cut = int(0.77 * rfg.shape[0])
         h_iou = float((rfg[:h_cut] & cfg[:h_cut]).sum() / max(1, (rfg[:h_cut] | cfg[:h_cut]).sum()))
         sil_xor = int((rfg[:h_cut] ^ cfg[:h_cut]).sum())
@@ -268,7 +268,7 @@ def _cand_delta_worker(pack):
         os.environ['FACE_CONTOURS_JSON'] = loops_json
     else:
         os.environ.pop('FACE_CONTOURS_JSON', None)
-    fl._STATIC_CACHE.clear()
+    fl.STATIC_CACHE.clear()
     delta = _rebuild_dirty_pids(dirty_pids, fast_proxy=True)
     ht_y = float(fl.anchors()[2][1])
     if 'crown-top-plates' in delta:
@@ -289,7 +289,7 @@ def _auto_align_cameras(refs, cam_deltas, lr, ht, grps):
     for _vn, rd in refs.items():
         pid, rfg = rd['preset_id'], rd['fg']
         h_cut = int(0.77 * rfg.shape[0])
-        _r, cfg, _, _ = fd._raster_canonical(None, pos_id, mat_id, pid, ht, lr)
+        _r, cfg, _, _ = fd.raster_canonical(None, pos_id, mat_id, pid, ht, lr)
         ry, rx = np.nonzero(rfg[:h_cut])
         cy, cx = np.nonzero(cfg[:h_cut])
         if len(rx) >= 100 and len(cx) >= 100:
@@ -377,7 +377,7 @@ def converge_face(ref_dir, out_dir, name=None, views=None, printer='bambu_p1s', 
     os.environ['FACE_HULL_JSON'] = hull_json
     if loops_json:
         os.environ['FACE_CONTOURS_JSON'] = loops_json
-    fl._STATIC_CACHE.clear()
+    fl.STATIC_CACHE.clear()
 
     lr, ht = fcv.ensure_lr(), fl.anchors()[2]
     base_grps = fd.build_id_groups_stl()
@@ -395,7 +395,7 @@ def converge_face(ref_dir, out_dir, name=None, views=None, printer='bambu_p1s', 
         cand_h = {**hull_data, 'head_dr': hdr_c, 'neck_xz': nxz_c}
         cand_hj = fhull.dumps_hull(cand_h)
         os.environ['FACE_HULL_JSON'] = cand_hj
-        fl._STATIC_CACHE.clear()
+        fl.STATIC_CACHE.clear()
         grps_c = fd.build_id_groups_stl()
         sc_c, info_c = _eval_silhouette_score(refs, grps_c, lr, ht, use_panels)
         if sc_c > best_sc + tol and fb.fast_hull_clear():
@@ -403,26 +403,26 @@ def converge_face(ref_dir, out_dir, name=None, views=None, printer='bambu_p1s', 
             history.append({'stage': 'hull_carve', 'elapsed_s': round(time.perf_counter() - t_start, 2), **best_info})
         else:
             os.environ['FACE_HULL_JSON'] = hull_json
-            fl._STATIC_CACHE.clear()
+            fl.STATIC_CACHE.clear()
 
     safe_best, safe_sc, safe_info = dict(best), best_sc, best_info
     best, base_grps, best_sc, best_info = _run_stage2(
         refs, base_grps, best, hull_json, loops_json, lr, ht, use_panels,
         best_sc, best_info, history, t_start, max_rounds, patience, tol, jobs, time_budget_s)
     os.environ['FACE_TUNE_JSON'], os.environ['FACE_HULL_JSON'] = json.dumps(best), hull_json
-    fl._STATIC_CACHE.clear()
+    fl.STATIC_CACHE.clear()
     hull_ok = True
     if best != safe_best and not fb.fast_hull_clear():
         best, best_sc, best_info, hull_ok = safe_best, safe_sc, safe_info, False
         os.environ['FACE_TUNE_JSON'] = json.dumps(best)
-        fl._STATIC_CACHE.clear()
+        fl.STATIC_CACHE.clear()
     metrics: dict[str, Any] = {**best_info, 'hull_clear': hull_ok, 'elapsed_s': round(time.perf_counter() - t_start, 2)}
     if full_audit:
         metrics['mesh_audit'], metrics['curvature'] = fa.mesh_and_seam_audit(), fi.curvature_fairness_audit()
     prof_path = save_profile(out_p / f'{face_name}_profile.json', face_name, best, hull_data, loops, holes, mode, metrics, history)
 
     if bake:
-        fp._bake_tuning_into_source(best)
+        fp.bake_tuning_into_source(best)
         fhull.bake_hull_into_source(hull_data)
         if loops:
             fcon.bake_contours_into_source(loops, holes)
@@ -434,7 +434,7 @@ def converge_face(ref_dir, out_dir, name=None, views=None, printer='bambu_p1s', 
 
     for k_env in ('FACE_TUNE_JSON', 'FACE_HULL_JSON', 'FACE_CONTOURS_JSON'):
         os.environ.pop(k_env, None)
-    fl._STATIC_CACHE.clear()
+    fl.STATIC_CACHE.clear()
     return {'name': face_name, 'mode': mode, 'profile': prof_path, 'metrics': metrics,
             'rounds_logged': len(history), 'print_report': print_rep}
 

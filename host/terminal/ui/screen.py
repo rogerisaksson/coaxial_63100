@@ -21,7 +21,7 @@ from machine.process import collector
 from machine.rig.modes import HARDWARE, SIMULATED
 from machine.rig import ansi
 from terminal.ui import bindings, refresh, sto, tty_out
-from terminal.ui.console import SELECT_KEYS, Keys, _ignore
+from terminal.ui.console import SELECT_KEYS, Keys, ignore
 from terminal.ui.rate import rate_of
 from terminal.ui.scroll import scroll_by, scroll_click, scroll_drag
 from terminal.ui.stage import boot, curtain
@@ -374,7 +374,7 @@ def run_view(board_view, console, period, frames, draw, on_input=None,
     leaves - 'menu', 'quit' or a page's code - returned; the arrows no row binds page the column,
     the rest and the wheel to `on_input` (keys, wheel)."""
     period = refresh.laid(max(period, 1.0 / FPS_CAP))
-    click, drag = on_click or _ignore, on_drag or _ignore
+    click, drag = on_click or ignore, on_drag or ignore
     count, beat = 0, Beat(period)
     stalls = _stall_log() if console else None
     try:

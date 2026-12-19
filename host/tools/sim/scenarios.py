@@ -172,7 +172,7 @@ def ran(name, wobble=0.0, laid=None, texts=None, record=None):
     world.data.qpos[3:7] = (q[0] * cw - q[2] * sw, q[1] * cw + q[3] * sw, q[2] * cw + q[0] * sw, q[3] * cw - q[1] * sw)
     world._mj.mj_forward(world.model, world.data)
     m, d = world.model, world.data
-    robot_own = np.array([edge._rooted(m, b, world.pelvis) for b in range(m.nbody)], int)
+    robot_own = np.array([edge.rooted(m, b, world.pelvis) for b in range(m.nbody)], int)
     robot_own[[m.body(n).id for n in edge.INSOLES]] = 2
     kinds = {m.body(n).id: k for n, k in BEARS.items()}
     weight = float(s['g']['fr'][modal.WEIGHT])

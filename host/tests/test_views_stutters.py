@@ -1,4 +1,4 @@
-"""Regression tests for helicopter inverted-hover clearance, humanoid render fast paths,
+"""Regression tests for the views' stutters. Helicopter inverted-hover clearance, humanoid render fast paths,
 and post-course / periodic aircraft micro-stutter guards."""
 import sys
 
@@ -36,8 +36,8 @@ def test_helicopter_live_driven_inverted_hover(report):
                 if frame['turn'][1][1] < -0.85:
                     inv_steps += 1
                     min_inv_h = min(min_inv_h, float(frame['h']))
-        tan_lo_inv = heli_law._clear_tan(0.28, -0.5, 1.0)
-        tan_hi_inv = heli_law._clear_tan(2.0, 0.0, 1.0)
+        tan_lo_inv = heli_law.clear_tan(0.28, -0.5, 1.0)
+        tan_hi_inv = heli_law.clear_tan(2.0, 0.0, 1.0)
         report.check('live-driven helicopter sustains inverted hover and piro-inv in gusts with floor clearance',
                      sky.hit is None and [r['fault'] for r in rotors] == [None] * len(helicopter.DRIVES)
                      and inv_steps >= 100 and min_inv_h >= 0.15 and tan_lo_inv < tan_hi_inv,
@@ -67,14 +67,14 @@ def test_post_course_stutter_guards(report):
            600.0 + 400.0 * abs(math.sin(i * 0.1)), None if i % 73 == 0 else 42.0 + 0.005 * i)
           for i in range(1500)]
     now_t = tr[-1][0]
-    saved_min = traces._VEC_MIN
+    saved_min = traces.VEC_MIN
     try:
-        traces._VEC_MIN = 10 ** 9
+        traces.VEC_MIN = 10 ** 9
         h_ref, b_ref = traces.heights(tr, now_t, 42), traces.buses(tr, now_t, 42)
-        traces._VEC_MIN = saved_min
+        traces.VEC_MIN = saved_min
         h_vec, b_vec = traces.heights(tr, now_t, 42), traces.buses(tr, now_t, 42)
     finally:
-        traces._VEC_MIN = saved_min
+        traces.VEC_MIN = saved_min
 
     course.braked.cache_clear()
     route = {'at': 0.0, 'seen': {'dt': 0.02, 'full': 40.0, 'pull': 22.0}}
@@ -93,20 +93,20 @@ def test_post_course_stutter_guards(report):
     radii = [show_quad.drawn_radius(b) for b in (
         quadcopter.mesh, heli_gfx.heli_mesh, orni_gfx.orni_mesh, aero_gfx.aero_mesh)]
 
-    buf, orig_set, orig_out = io.StringIO(), ui_console._set_console_mode, sys.__stdout__
+    buf, orig_set, orig_out = io.StringIO(), ui_console.set_console_mode, sys.__stdout__
     intact_mode = ui_console.console_mode(0, True)
     keys = ui_console.Keys(console=False, mouse=False)
     keys._reassert_at = time.monotonic()
     try:
-        ui_console._set_console_mode = lambda restore=None, mouse=True: intact_mode
+        ui_console.set_console_mode = lambda restore=None, mouse=True: intact_mode
         sys.__stdout__ = buf
         keys._hold()
         quiet_len = len(buf.getvalue())
-        ui_console._set_console_mode = lambda restore=None, mouse=True: 0
+        ui_console.set_console_mode = lambda restore=None, mouse=True: 0
         keys._hold()
         drifted_len = len(buf.getvalue())
     finally:
-        ui_console._set_console_mode = orig_set
+        ui_console.set_console_mode = orig_set
         sys.__stdout__ = orig_out
 
     report.check('1500-row traces bit-exact, drifting braked >=90% cached, begun reuses Core, '
@@ -137,7 +137,7 @@ def test_humanoid_render_fast_paths_parity(report):
         ('chair', (-1.0, 0.20, 0.5), (0.25, 0.08, 0.25), ident),
         ('wall', (2.0, 1.0, 0.0), (0.10, 1.0, 1.0), ident),
     ]
-    surf = arrows._compile_surfaces(room, include_furniture=True)
+    surf = arrows.compile_surfaces(room, include_furniture=True)
     pts_ok = all(arrows.surface_at(x, z, surf, True) == arrows.surface_at(x, z, room, True)
                  for x, z in ((0.0, 1.0), (-1.0, 0.5), (0.0, 0.0), (1.2, 0.8)))
     full_now = {'where': (0.0, 0.9, 0.0), 'angles': {}, 'turn': (1.0, 0.0, 0.0, 0.0), 'heading': 0.0,
@@ -147,7 +147,7 @@ def test_humanoid_render_fast_paths_parity(report):
     spec_full = arrows.describe(full_now)
     spec_lite = arrows.describe(lite_now, props=room)
 
-    m, fine, ctr = gynoid._looked(80, 28, 30.0, 8.0, 1.0, (0.0, 0.0))
+    m, fine, ctr = gynoid.looked(80, 28, 30.0, 8.0, 1.0, (0.0, 0.0))
     batched = gfx_props.lines(room, m, fine, ctr, (0.0, 0.0), (), (False, True, False, False))
 
     thumb = np.full((12, 24, 3), 80, dtype=np.uint8)
@@ -339,10 +339,10 @@ def test_the_live_loops_leave_no_cycle(report):
         left[name] = (marks[1] - marks[0] if len(marks) == 2 else None, len(timed))
         gc.garbage.clear()
     report.check("no garbage from a page's warm frames to its last", all(v[0] == 0 for v in left.values()), left)
-    hud_locale._os_locale.cache_clear()
+    hud_locale.os_locale.cache_clear()
     for _ in range(5):
         hud_locale.pack()
-    asked = hud_locale._os_locale.cache_info()
+    asked = hud_locale.os_locale.cache_info()
     report.check('the OS locale asked once for five frames', asked.misses <= 1, asked)
 
 

@@ -7,9 +7,9 @@ from machine.aircraft import compile as aircraft_compile
 from machine.solver import contacts
 from tools.cores import defaults
 
-_MPC = aircraft_compile.part('mpc')
+MPC = aircraft_compile.part('mpc')
 #: The tail's lowest point a row's `skim` asks, m over the floor (`crafts.toml`).
-SKIM_M = _MPC['skim_m']
+SKIM_M = MPC['skim_m']
 #: Numerical sentinels generated into `mppi.h` (`MPPI_*`).
 POS_SLOPE, V2_EPS, SP_EPS, LOW_INIT, COST_CAP = defaults.SENTINELS
 
@@ -27,12 +27,12 @@ def constants(craft):
     w = craft.WING
     ix, iy, iz = craft.INERTIA
     m_c, g_c = float(craft.MASS_KG), float(craft.GRAVITY)
-    sag_m, zeta, dt_s, pts = _MPC['sag_m'], _MPC['zeta'], _MPC['dt_s'], int(_MPC['points'])
+    sag_m, zeta, dt_s, pts = MPC['sag_m'], MPC['zeta'], MPC['dt_s'], int(MPC['points'])
     kf_raw, _ = contacts.penalty(m_c, g_c, sag_m, zeta, dt_s, pts)
     kf = float(round(kf_raw, -1))
     _, cf_raw = contacts.penalty(m_c, g_c, m_c * g_c / kf, zeta, 0.0, pts)
     cf = float(round(cf_raw))
-    touch = round(contacts.touch(m_c, g_c, kf, _MPC['touch_g']), 2)
+    touch = round(contacts.touch(m_c, g_c, kf, MPC['touch_g']), 2)
     return dict(m=craft.MASS_KG, g=craft.GRAVITY, kt=craft.K_THRUST, kp=craft.K_PITCH_Q, kr=craft.K_ROLL_Q,
                 ky=craft.K_YAW_Q, kd=craft.K_DRAG, rho=w.rho, area=w.area, cla=w.cl_alpha, span=w.span,
                 stab=w.stab, fin=w.fin, arm=w.arm, wq=w.q, stall=wingborne.STALL_RAD,
@@ -42,8 +42,8 @@ def constants(craft):
                 kf=kf, cf=cf, side=w.side, adisc=craft.A_DISC, pb=craft.PROP_BASE,
                 pl=craft.PROP_LOAD, ps=craft.PROP_SURF, ifloor=craft.INFLOW_FLOOR,
                 wfloor=craft.WAKE_FLOOR_M_S, touch=touch, skim=getattr(craft, 'TOUCH_M', SKIM_M),
-                inflow_gain=_MPC['inflow_gain'], cle_gain=_MPC['cle_gain'],
-                slip_reg_sq=_MPC['slip_reg_sq'], reserve_lim=_MPC['reserve_lim'])
+                inflow_gain=MPC['inflow_gain'], cle_gain=MPC['cle_gain'],
+                slip_reg_sq=MPC['slip_reg_sq'], reserve_lim=MPC['reserve_lim'])
 
 
 def points(craft):
@@ -54,7 +54,7 @@ def points(craft):
     r, z = craft.PROP_R, craft.PROP_Z
     tail = [tuple(p) + (0.0, craft.TAIL_MU) for p in craft.FORM['tail']]
     wheels = [(x_sc * sx, by, bz, craft.FOOT_M, craft.ROLL_MU) for sx in (-craft.SKID_X, craft.SKID_X)
-              for by, bz, x_sc in ((craft.STRUT_Z[0], craft.GEAR_TAIL_Z, _MPC['tailwheel_x_share']),
+              for by, bz, x_sc in ((craft.STRUT_Z[0], craft.GEAR_TAIL_Z, MPC['tailwheel_x_share']),
                                    (craft.STRUT_Z[1], craft.GEAR_MAIN_Z, 1.0))]
     rest = [tuple(p) for p in craft.FORM['tips']] + [(r, z, 0.0), (-r, z, 0.0), (0.0, z, r), (0.0, z, -r)]
     return np.array(tail + wheels, float), len(tail), np.array(rest, float)

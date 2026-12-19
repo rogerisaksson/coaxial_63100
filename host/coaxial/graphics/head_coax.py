@@ -6,7 +6,7 @@ import os
 import threading
 from typing import Any
 
-_CACHE_DIR = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(
+CACHE_DIR = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(
     os.path.abspath(__file__))))), '.cache', 'compiled')
 
 
@@ -30,14 +30,14 @@ def _sig():
 def bare_mesh():
     """Return welded bare gimbal/servo head mesh `(c, t, u, m)` in `head` frame, cached on disk."""
     from coaxial.model.blocks import numpy as np
-    path = os.path.join(_CACHE_DIR, 'head_coax_bare_%s.npz' % _sig())
+    path = os.path.join(CACHE_DIR, 'head_coax_bare_%s.npz' % _sig())
     if os.path.isfile(path):
         with np.load(path, allow_pickle=False) as data:
             return data['c'], data['t'], data['u'], data['m']
     from tools.render import face_audit as fa, face_built as fb
     bare = fb.head_parts(**fb.PRESETS['neutral'], plates=False)
-    got = fa._weld_part_mesh(bare, (0.0, 0.0, 0.0), voxel_m=0.0032)
-    os.makedirs(_CACHE_DIR, exist_ok=True)
+    got = fa.weld_part_mesh(bare, (0.0, 0.0, 0.0), voxel_m=0.0032)
+    os.makedirs(CACHE_DIR, exist_ok=True)
     arrays: dict[str, Any] = {'c': got[0], 't': got[1], 'u': got[2], 'm': got[3]}
     tmp = '%s.%d.%d.npz' % (path, os.getpid(), threading.get_ident())
     try:
@@ -73,7 +73,7 @@ _MECHA_PREFIXES = ('clamped', 'covered', 'elbow_', 'foot', 'hip_', 'knee_', 'lea
                    'neck_', 'robot_worn', 'shoulder_', 'trunk_clamped', 'trunk_laid', 'trunk_rods')
 
 
-def _fast_mesh_stamp():
+def fast_mesh_stamp():
     """Fast stat-only digest over head/mecha CAD sources + env knobs (zero scipy/mechatronics imports)."""
     host_dir = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
     render_dir = os.path.join(host_dir, 'tools', 'render')
@@ -97,8 +97,8 @@ def _fast_mesh_stamp():
 
 
 def _write_mesh_stamp(stamp: str, paths: tuple):
-    os.makedirs(_CACHE_DIR, exist_ok=True)
-    target = os.path.join(_CACHE_DIR, 'robot_meshes_v1.stamp')
+    os.makedirs(CACHE_DIR, exist_ok=True)
+    target = os.path.join(CACHE_DIR, 'robot_meshes_v1.stamp')
     tmp = '%s.%d.%d' % (target, os.getpid(), threading.get_ident())
     try:
         with open(tmp, 'w', encoding='utf-8') as f:
@@ -112,8 +112,8 @@ def _write_mesh_stamp(stamp: str, paths: tuple):
 
 def robot_meshes_current() -> bool:
     """Whether cached coaxial head, face-partition, and mechatronics `.npz` meshes are already on disk."""
-    stamp_path = os.path.join(_CACHE_DIR, 'robot_meshes_v1.stamp')
-    cur_stamp = _fast_mesh_stamp()
+    stamp_path = os.path.join(CACHE_DIR, 'robot_meshes_v1.stamp')
+    cur_stamp = fast_mesh_stamp()
     if os.path.isfile(stamp_path):
         try:
             with open(stamp_path, encoding='utf-8') as f:
@@ -131,9 +131,9 @@ def robot_meshes_current() -> bool:
     torso_at, neck_at, _head_at = _rest_anchors()
     sh_c = tuple(np.round(np.asarray(neck_at, float) - np.asarray(torso_at, float), 6))
     paths = (
-        face_audit._term_cache_path('term', sh_c),
-        os.path.join(_CACHE_DIR, 'head_coax_bare_%s.npz' % _sig()),
-        os.path.join(_CACHE_DIR, 'mecha_coax_%s.npz' % mecha_coax._sig()),
+        face_audit.term_cache_path('term', sh_c),
+        os.path.join(CACHE_DIR, 'head_coax_bare_%s.npz' % _sig()),
+        os.path.join(CACHE_DIR, 'mecha_coax_%s.npz' % mecha_coax.sig()),
     )
     ok = all(os.path.isfile(p) for p in paths)
     if ok:

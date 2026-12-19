@@ -93,7 +93,7 @@ def outline(flare, top):
 def drawn():
     """{'front yoke', 'rear yoke': [(tri, colour)]} in the chest's frame: each sheet a slab of carbon."""
     return {name: [t for z0, z1, flare in _sheets(name)
-                   for t in hf._slab(outline(flare, _top(z0, z1)), z0, z1, em.CARBON, 2, False)] for name in STACKS}
+                   for t in hf.slab(outline(flare, _top(z0, z1)), z0, z1, em.CARBON, 2, False)] for name in STACKS}
 
 
 def rings():
@@ -175,7 +175,7 @@ def laminated(h=1.0):
     bore."""
     import numpy as np
     from machine.body import structural
-    from tools.render import topo
+    from tools.render import topo, topo_solve
     stiff, k0 = _stiffness(h)
     loads, out, wide = rings(), {}, max(RING_R, FOOT_M)
     for name in STACKS:
@@ -194,11 +194,11 @@ def laminated(h=1.0):
         at = np.array((0.0, 0.0, 0.5e3 * (z0 + z1))) - 1e3 * np.array([v[0] for v in axes])
         case = topo.case('trunk ' + name, room, held | bore, held, [[(bore, got[name], np.zeros(3), at)] for got in loads],
                          h, 1.0)
-        mesh, basis, cells, fixed, vectors = topo._meshed(case)
+        mesh, basis, cells, fixed, vectors = topo.meshed(case)
         free, dofs = np.setdiff1d(np.arange(basis.N), fixed), basis.nodal_dofs
         corner = np.sign(mesh.p[:, mesh.t] - mesh.p[:, mesh.t].mean(axis=1, keepdims=True))
         worst = np.zeros((len(cells), 3))
-        for u in topo._moved(basis, k0, np.ones(len(cells)), vectors, free, [None] * len(vectors)):
+        for u in topo_solve.moved(basis, k0, np.ones(len(cells)), vectors, free, [None] * len(vectors)):
             g = np.einsum('ian,jan->nij', u[dofs][:, mesh.t], corner) / (4.0 * h)
             g = 0.5 * (g + np.swapaxes(g, 1, 2))
             s = np.stack([g[:, 0, 0], g[:, 1, 1], g[:, 2, 2], 2 * g[:, 1, 2], 2 * g[:, 0, 2], 2 * g[:, 0, 1]], 1) @ stiff.T

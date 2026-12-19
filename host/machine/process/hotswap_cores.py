@@ -13,17 +13,17 @@ from machine.errors import MachineError
 from machine.process import engrams
 from machine.process.engram_catalog import Engram
 
-_CORE_CACHE: dict[str, Any] = {}
+CORE_CACHE: dict[str, Any] = {}
 CORE_CACHE_MAX = 256
 PROBE_SURED_HELD, PROBE_SURED_GIVE = 0.8, 0.2
 
 
 def _cache_core(name: str, record: dict[str, Any]):
-    if name in _CORE_CACHE:
-        _CORE_CACHE.pop(name, None)
-    elif len(_CORE_CACHE) >= CORE_CACHE_MAX:
-        _CORE_CACHE.pop(next(iter(_CORE_CACHE)), None)
-    _CORE_CACHE[name] = record
+    if name in CORE_CACHE:
+        CORE_CACHE.pop(name, None)
+    elif len(CORE_CACHE) >= CORE_CACHE_MAX:
+        CORE_CACHE.pop(next(iter(CORE_CACHE)), None)
+    CORE_CACHE[name] = record
 
 
 def _safe_ident(name: str) -> str:
@@ -52,9 +52,9 @@ def _tables_from_defmove(name: str, lisp_text: str):
     if move_name not in env:
         raise MachineError('no defmove %r found in Lisp source' % (move_name,))
     told = dsp.value([move_name], env)
-    phases = [(p['name'].lstrip(':'), py_sensed._ENDED[p['ends']], p['next'].lstrip(':'),
+    phases = [(p['name'].lstrip(':'), py_sensed.ENDED[p['ends']], p['next'].lstrip(':'),
                p.get('again', p['next']).lstrip(':'), float(bool(p.get('counts', False))),
-               py_sensed._goals_of(p)) for p in told['phases']]
+               py_sensed.goals_of(p)) for p in told['phases']]
     names, ends, nexts, agains, counts, goals = zip(*phases)
     said = told.get('constants', {})
     stroked = agains != nexts or any(counts)
@@ -91,7 +91,7 @@ def _engram_from_row(row: dict[str, Any]) -> Engram:
         if beh not in tables or not tables[beh]:
             raise MachineError('wire engram %s: Lisp source produced no rows for %r' % (name, beh))
         names = tuple(spec.get('names', (phases[beh] + ('rest',)) if beh in phases else (slot,)))
-        wire = engrams._scale_wire(tables[beh], spec.get('tempo_scale', 1.0),
+        wire = engrams.scale_wire(tables[beh], spec.get('tempo_scale', 1.0),
                                    spec.get('voice_scales'), spec.get('voice_offsets'))
         spec = {'wire': wire, 'names': names}
     return Engram(name, slot, kind, task, row.get('stunt_ref'), row.get('description', ''), spec)
@@ -450,15 +450,15 @@ def _check_finite_match(want, got, label: str):
             _check_finite_match(want[key], got[key], '%s.%s' % (label, key))
 
 
-def _ensure_core_bank(g):
+def ensure_core_bank(g):
     """Ensure `g['bank']` holds `stock_cores` and `active_cores` dicts alongside engram state."""
-    bk = engrams._ensure_bank(g)
+    bk = engrams.ensure_bank(g)
     bk.setdefault('stock_cores', {})
     bk.setdefault('active_cores', {})
     return bk
 
 
-def _validate_and_swap_core(g, rec: dict[str, Any]) -> dict[str, Any]:
+def validate_and_swap_core(g, rec: dict[str, Any]) -> dict[str, Any]:
     """Dry-run validate compiled core `rec` on copies of `g` buffers, then swap onto `g[hook]`."""
     import numpy as np
     hook = rec.get('hook')
@@ -466,7 +466,7 @@ def _validate_and_swap_core(g, rec: dict[str, Any]) -> dict[str, Any]:
         raise MachineError('core %s has no `hook` target to swap onto `g`' % rec['name'])
     if hook not in g:
         raise MachineError('core %s targets unknown hook %r on `g`' % (rec['name'], hook))
-    bk = _ensure_core_bank(g)
+    bk = ensure_core_bank(g)
     stock_fn = bk['stock_cores'].get(hook, g[hook])
     probe = rec['spec'].get('sample_args')
     if probe is None:

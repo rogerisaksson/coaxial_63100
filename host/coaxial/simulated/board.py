@@ -16,7 +16,7 @@ from coaxial.simulated.boot import SimulatedBoot
 from coaxial.simulated.ctrl import SimulatedCtrl
 from coaxial.simulated.drive.device import SimulatedDrive
 from coaxial.simulated.link import (DEFAULT_BAUD, DEFAULT_BUS, SIMULATED_BUSES, SimulatedLink,
-                                    _BroadcastRefuses, bus_nodes, load_j)
+                                    BroadcastRefuses, bus_nodes, load_j)
 from coaxial.simulated import sto
 from coaxial.simulated.power import SimulatedGateDrivers, SimulatedPower
 from coaxial.simulated.sensors import SimulatedAngle, SimulatedImu
@@ -75,7 +75,7 @@ class SimulatedBoard:
         """
         if name.startswith('_') or vars(self).get('unit') != BROADCAST:
             raise AttributeError(name)
-        return _BroadcastRefuses()
+        return BroadcastRefuses()
 
     def _wire(self):
         """One of every subsystem, and the cross-links that make them one board

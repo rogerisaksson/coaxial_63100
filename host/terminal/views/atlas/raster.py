@@ -81,7 +81,7 @@ def cells(dots, text, w, h, shade=None):
     return [(line[r * cols:(r + 1) * cols], go[at[r]:at[r + 1]], key[at[r]:at[r + 1]]) for r in range(rows)]
 
 
-def _label(text, col, row, runs, cols, rows):
+def label(text, col, row, runs, cols, rows):
     """Text from cell (col, row): [(text, ink)] runs; refused where a cell it needs or one beside it is
     taken, or off the drawing, so no name covers another."""
     width = sum(len(t) for t, _ in runs)

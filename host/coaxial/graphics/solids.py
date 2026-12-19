@@ -11,20 +11,20 @@ from coaxial.draw import orientation
 #: a fresh export replaces them by itself, and NOTHING is written
 #: beside the model - the mesh module's disk cache is deliberately
 #: bypassed here.
-_MESHES = {}
+MESHES = {}
 
 
-def _decimated(path, divisions):
+def decimated(path, divisions):
     stamp = (path, divisions, os.path.getmtime(path))
-    got = _MESHES.get(stamp)
+    got = MESHES.get(stamp)
     if got is not None:
         return got
     # Six LODs and the shadow casters of one file coexist; only a runaway set -
     # a re-exported STL changing every stamp - clears the lot.
-    if len(_MESHES) > MESHES_KEPT:
-        _forget()
-    got = _MESHES[stamp] = mesh._clustered(mesh.loaded(path), divisions,
-                                           keep=_bore_keep)
+    if len(MESHES) > MESHES_KEPT:
+        forget()
+    got = MESHES[stamp] = mesh.clustered(mesh.loaded(path), divisions,
+                                           keep=bore_keep)
     return got
 
 
@@ -41,17 +41,17 @@ BORE_KEEP = 0.115
 RIM_KEEP = 0.97
 
 
-def _bore_keep(corner):
+def bore_keep(corner):
     r2 = corner[0] * corner[0] + corner[1] * corner[1]
     return r2 < BORE_KEEP * BORE_KEEP or r2 > RIM_KEEP * RIM_KEEP
 
 
-def _forget():
+def forget():
     """Every solid this process holds, and the slab planes and outlines measured off them."""
-    _MESHES.clear()
+    MESHES.clear()
     _PLANES.clear()
-    for mod_name, attr in (('coaxial.graphics.creases', '_OUTLINES'),
-                           ('coaxial.graphics.stereotype', '_STEREO'),
+    for mod_name, attr in (('coaxial.graphics.creases', 'OUTLINES'),
+                           ('coaxial.graphics.stereotype', 'STEREO'),
                            ('coaxial.graphics.wireframe', '_REACH')):
         mod = sys.modules.get(mod_name)
         cache = getattr(mod, attr, None) if mod is not None else None
@@ -75,16 +75,16 @@ MESHES_KEPT = 8
 LODS = ((1.0, 12), (1.5, 16), (2.0, 24), (2.7, 32), (3.6, 48), (None, 64))
 
 
-def _decimate_missing(path, stamp, missing, progress):
+def decimate_missing(path, stamp, missing, progress):
     """The absent decimates, built by the crew at once."""
-    if len(_MESHES) + len(missing) > MESHES_KEPT:
-        _forget()
-    for divisions, solid in crew.decimate(path, missing, progress, keep=_bore_keep).items():
-        _MESHES[(path, divisions, stamp)] = solid
+    if len(MESHES) + len(missing) > MESHES_KEPT:
+        forget()
+    for divisions, solid in crew.decimate(path, missing, progress, keep=bore_keep).items():
+        MESHES[(path, divisions, stamp)] = solid
 
 
 @functools.cache
-def _parametric():
+def parametric():
     """The parametric board, only for a tree without the STL - once,
     since `facets` at 48 steps is not free."""
     return orientation.facets(steps=48, relief=1.5)
@@ -100,15 +100,15 @@ def _parametric_casters():
 CASTERS = 10
 
 
-def _casters() -> tuple:
+def casters() -> tuple:
     """The shadow pass's own solid: the same STL, coarser still."""
     try:
-        return _decimated(orientation.MODEL, CASTERS)
+        return decimated(orientation.MODEL, CASTERS)
     except (OSError, ValueError):
         return _parametric_casters()
 
 
-def _slab_top(pos):
+def slab_top(pos):
     """The z of the slab's top face, from the mesh: the most populated z
     level - unless a level at least 60 % as populated lies a millimetre
     or more ABOVE it, which is the slab's other face when the bottom
@@ -132,7 +132,7 @@ def _slab_top(pos):
 SLAB_BOTTOM_SHARE = 0.3
 
 
-def _slab_bottom(pos, top):
+def slab_bottom(pos, top):
     """The z of the slab's bottom face, from the mesh: the most populated
     level a millimetre or more under `top` that still carries
     SLAB_BOTTOM_SHARE of the top's population - or None for a slab with
@@ -154,15 +154,15 @@ def _slab_bottom(pos, top):
 _PLANES = {}
 
 
-def _slab_planes(solid):
-    """(top, bottom) of `solid`'s slab, from its vertices (`_slab_top`,
-    `_slab_bottom`), once per solid."""
+def slab_planes(solid):
+    """(top, bottom) of `solid`'s slab, from its vertices (`slab_top`,
+    `slab_bottom`), once per solid."""
     got = _PLANES.get(id(solid))
     if got is not None and got[0] is solid:
         return got[1]
     if len(_PLANES) > MESHES_KEPT:
         _PLANES.clear()
-    top = _slab_top(solid[0])
-    planes = (top, _slab_bottom(solid[0], top))
+    top = slab_top(solid[0])
+    planes = (top, slab_bottom(solid[0], top))
     _PLANES[id(solid)] = (solid, planes)
     return planes

@@ -109,7 +109,7 @@ def _shell(span, tube, leads):
     return [(t[:, [1, 2, 0]], em.CARBON) for t in tris]
 
 
-def _drive(stack, wall, entry, far=None, travel=None, leave=0.0, come=None, through=False, fit=None, tube=None):
+def drive(stack, wall, entry, far=None, travel=None, leave=0.0, come=None, through=False, fit=None, tube=None):
     """{'still', 'ring', 'band', 'guard', 'lid', 'leads' and, with a hose, 'pipe', 'fitting', 'drum'} of a drive drawn
     along x, its gearbox at +x: its board (the model where it lies beside the tree) on its motor's back, the motor,
     the gearbox's still housing; its turning output ring; a slit band `wall` thick round its motor; its guard's
@@ -134,16 +134,16 @@ def _drive(stack, wall, entry, far=None, travel=None, leave=0.0, come=None, thro
     turn = cv.turned(at)
     laid = (b0, b1, (0.0, 0.0), b1, turn)
     leads = boards.leads(*laid, band_r) + boards.wired(*laid, entry, pad, b1 - face, not through)
-    out = {'still': ((boards.placed(*laid) or em._drum(r_b, b0, b1, em.BOARD)) + em._drum(can, m0, m1, em.SERVO)
-                     + em._drum(ring, g0, split, em.GEAR)),
-           'ring': em._drum(ring, split, g1, em.OUTPUT),
+    out = {'still': ((boards.placed(*laid) or em.drum(r_b, b0, b1, em.BOARD)) + em.drum(can, m0, m1, em.SERVO)
+                     + em.drum(ring, g0, split, em.GEAR)),
+           'ring': em.drum(ring, split, g1, em.OUTPUT),
            'band': (_shell((m0 + 0.002, g0), tube, leads) if fit and tube else
                     cl.turned([(m0 + 0.002, can, band_r), (m1 - 0.002, can, band_r)], None if fit else 0.5 * math.pi)),
            'leads': leads,
            'guard': cv.cover(face, m0, r_b, band_r, outlet=pad, window=boards.window(turn), lidded=True),
            'lid': cv.lid(face, r_b, band_r, marks, pad, turn=turn)}
     if fit:
-        out['still'] = out['still'] + m._band_x(fit['ring'][0], fit['ring'][1], g0, g0 + fit['ring'][3], em.FRAME)
+        out['still'] = out['still'] + m.band_x(fit['ring'][0], fit['ring'][1], g0, g0 + fit['ring'][3], em.FRAME)
     if pad:
         reach = math.hypot(*pad)
         aim, at = (-pad[0] / reach, -pad[1] / reach), (face,) + pad
@@ -200,19 +200,19 @@ def _built():
     wall = (hl.shell('hip_yaw', stack['motor'][2]) if hl.caught('hip_yaw')
             else 1e-3 * ks.band(hl.loads()['moment'][1], 1e3 * stack['motor'][2],
                                 1e3 * (stack['motor'][1] - stack['motor'][0] - 0.004)))
-    yaw = _drive(stack, wall, math.pi, far=-0.5 * math.pi, travel=YAWED, come=COME, fit=hl.caught('hip_yaw'),
+    yaw = drive(stack, wall, math.pi, far=-0.5 * math.pi, travel=YAWED, come=COME, fit=hl.caught('hip_yaw'),
                  tube=_tube(stack['motor'][2]))
     yaw['pipe'], mouth_y, way_y = _leant(yaw['pipe'], yaw['fitting'], yaw['at'], (0.0, -1.0), LEANT)
-    inlet = (hf._along('yaw') @ _leant([], yaw['inlet'], yaw['at'], (0.0, -1.0), LEANT)[1],
-             hf._along('yaw') @ _tilt((0.0, -1.0), LEANT) @ np.array([0.0, COME[0], COME[1]]))
-    out['pelvis'].update({'yaw ' + k: hf._put(yaw[k], hf._along('yaw'))
+    inlet = (hf.along('yaw') @ _leant([], yaw['inlet'], yaw['at'], (0.0, -1.0), LEANT)[1],
+             hf.along('yaw') @ _tilt((0.0, -1.0), LEANT) @ np.array([0.0, COME[0], COME[1]]))
+    out['pelvis'].update({'yaw ' + k: hf.put(yaw[k], hf.along('yaw'))
                           for k in ('still', 'band', 'guard', 'lid', 'leads', 'pipe')})
-    out['yaw']['yaw ring'] = hf._put(yaw['ring'], hf._along('yaw'))
+    out['yaw']['yaw ring'] = hf.put(yaw['ring'], hf.along('yaw'))
     low = min(a for a, _b, _r in stacks['yaw'].values())                      # the hub's face
     # the roll drive in the yaw's block, over the pin's bearings; its bus in from the riser, out down to the pin
     stack, at = stacks['roll'], (hl.ROLL_AT[0], hl.ROLL_AT[1], 0.0)
-    roll = _drive(stack, walls['roll'], 0.0, leave=math.pi)
-    out['yaw'].update({'roll ' + k: hf._put(roll[k], hf._along('roll'), at)
+    roll = drive(stack, walls['roll'], 0.0, leave=math.pi)
+    out['yaw'].update({'roll ' + k: hf.put(roll[k], hf.along('roll'), at)
                        for k in ('still', 'ring', 'guard', 'lid', 'leads')})
     out['yaw'].update(hf.yoke(low, stack['gear'][1]), **hf.block(stack, walls['roll'], low))
     block, outside = out['yaw']['block'], stack['motor'][2] + walls['roll']
@@ -223,21 +223,21 @@ def _built():
     foot = (-(hl.ROLL_AT[1] + outside), 0.0, -(RISER_M + tees.PIPE[0] + tees.PIPE_LEG))    # in the yaw drive's frame
     riser, fit_r, way_r = _leant(*tees.pipe(foot, (0.0, 1.0), foot[0] - tees.PIPE[0] - float(yaw['fitting'][0])), foot,
                                  (0.0, 1.0), LEANT)
-    top = hf._along('yaw') @ np.array(foot)              # the riser's foot on the block: the trunk's cross there,
-    trunk = km._rod(top, np.array([top[0], top[1], stack['board'][1]]), tees.PIPE[1], tees.PIPE_INK)   # a branch to
+    top = hf.along('yaw') @ np.array(foot)              # the riser's foot on the block: the trunk's cross there,
+    trunk = km.rod(top, np.array([top[0], top[1], stack['board'][1]]), tees.PIPE[1], tees.PIPE_INK)   # a branch to
     aside, off = tees.pipe(foot, (1.0, 0.0), 0.0)        # the roll's guard, an arm aside - the hip's outer side - for
     reach = cv.span(0.0, 0.0, stack['board'][2], outside)[2] + tees.HOSE_R + kc.AIR_M     # the trunk on (`_spiral`)
-    line = _spiral(hf._along('yaw') @ off, reach, b0 - 0.5 * cap, boss)
+    line = _spiral(hf.along('yaw') @ off, reach, b0 - 0.5 * cap, boss)
     into = (line[-1] - line[-2]) / np.linalg.norm(line[-1] - line[-2])
-    trunk += hf._put(aside, hf._along('yaw')) + km._rod(line[-1] + NIP_M[0] * into, line[-1], NIP_M[1], tees.PIPE_INK)
+    trunk += hf.put(aside, hf.along('yaw')) + km.rod(line[-1] + NIP_M[0] * into, line[-1], NIP_M[1], tees.PIPE_INK)
     trunk += tees.hose(line)                             # held on the block and the roll's guard's ring, not its lid
-    held = tees.clipped(line, block + hf._put(roll['guard'], hf._along('roll'), at))
-    out['yaw'].update({'riser': hf._put(riser, hf._along('yaw')), 'trunk': trunk, 'trunk clips': held,
-                       'pinion': hf._prism(m._circle(small + tip, 30, hl.ROLL_AT), back, front, hf.STEEL, 2)})
+    held = tees.clipped(line, block + hf.put(roll['guard'], hf.along('roll'), at))
+    out['yaw'].update({'riser': hf.put(riser, hf.along('yaw')), 'trunk': trunk, 'trunk clips': held,
+                       'pinion': hf.prism(m.circle(small + tip, 30, hl.ROLL_AT), back, front, hf.STEEL, 2)})
     # the cradle: the pitch drive in its band, the saddle, the plate and its pin; its hose to the thigh's riser
     stack = stacks['pitch']
     mouth = (0.0, -THIGH_M * math.cos(lean) + RISER_Z * math.sin(lean), THIGH_M * math.sin(lean) + RISER_Z * math.cos(lean))
-    pitch = _drive(stack, walls['cradle'], -0.5 * math.pi, far=math.atan2(mouth[2], mouth[1]),
+    pitch = drive(stack, walls['cradle'], -0.5 * math.pi, far=math.atan2(mouth[2], mouth[1]),
                    travel=(hl.TURNED[0] - 1.0, hl.TURNED[1] + 1.0), through=True,   # the trunk out of the pin's bore
                    fit=hl.caught('hip'))
     p0, p1, can = stack['motor']                                                    # through the saddle, hid
@@ -247,12 +247,12 @@ def _built():
     turns = np.radians(np.linspace(38.0, 142.0, 27))
     sector = np.array([((big + tip) * math.cos(t), (big + tip) * math.sin(t)) for t in turns]
                       + [((big - 0.010) * math.cos(t), (big - 0.010) * math.sin(t)) for t in turns[::-1]])
-    plate = (hf._prism(hf._box((-hl.STEM_M, hl.STEM_M), (-hl.SADDLE_Y, hl.SADDLE_Y)), back, front, hf.STEEL, 2)
-             + hf._prism(sector, back, front, hf.STEEL, 2))
+    plate = (hf.prism(hf.box((-hl.STEM_M, hl.STEM_M), (-hl.SADDLE_Y, hl.SADDLE_Y)), back, front, hf.STEEL, 2)
+             + hf.prism(sector, back, front, hf.STEEL, 2))
     out['roll'].update({'pitch ' + k: pitch[k] for k in ('still', 'guard', 'lid', 'leads', 'pipe')})
-    out['roll'].update({'cradle band': km._turn(pitch['band'], 90.0), 'plate': plate,
-                        'saddle': hf._prism(saddle, p0 + 0.002, p1 - 0.002, em.FRAME, 0),
-                        'kingpin': hf._prism(m._circle(hl.KINGPIN[0], 32), b0, back, hf.STEEL, 2)})
+    out['roll'].update({'cradle band': km.turn(pitch['band'], 90.0), 'plate': plate,
+                        'saddle': hf.prism(saddle, p0 + 0.002, p1 - 0.002, em.FRAME, 0),
+                        'kingpin': hf.prism(m.circle(hl.KINGPIN[0], 32), b0, back, hf.STEEL, 2)})
     # the thigh: its arm on the pitch drive's hub, its knuckle, the tube, the hose's riser - upright, then leant
     x_f = float(pitch['fitting'][0])
     upright = dict(hf.thigh(stack, (x_f, THIGH_M, RISER_Z)), **{'pitch ring': pitch['ring']})
@@ -265,7 +265,7 @@ def _built():
     hoses = {'yaw': ({'name': 'hip yaw', 'kind': 'bus', 'travel': YAWED,
                       'from': ('still', tuple(mouth_y), tuple(way_y)),
                       'to': ('turning', tuple(fit_r), tuple(way_r)), 'solids': [drum('still', yaw['drum'])]},
-                     hf._along('yaw')),
+                     hf.along('yaw')),
              'pitch': ({'name': 'hip', 'kind': 'bus', 'travel': (hl.TURNED[0] - 1.0, hl.TURNED[1] + 1.0),
                         'from': ('still', tuple(pitch['fitting']), tuple(aim)),
                         'to': ('turning', (x_f,) + mouth[1:], (0.0, math.cos(lean), -math.sin(lean))),
@@ -310,8 +310,8 @@ def turn(yaw=0.0, roll=0.0, pitch=0.0):
 def slung(yaw=0.0, roll=0.0, pitch=0.0):
     """[(tri, colour)]: the hip's two hoses hung (`hung`), the hip at its angles, deg, in the hip's frame."""
     (over, laid), (under, _same) = hoses()['yaw'], hoses()['pitch']
-    return (hf._put(tees.hose(hung.path(over, -yaw)), laid)                     # the yaw's about the drive's -x
-            + hf._put(tees.hose(hung.path(under, pitch)), turn(yaw, roll, pitch)[1]))
+    return (hf.put(tees.hose(hung.path(over, -yaw)), laid)                     # the yaw's about the drive's -x
+            + hf.put(tees.hose(hung.path(under, pitch)), turn(yaw, roll, pitch)[1]))
 
 
 def posed(yaw=0.0, roll=0.0, pitch=0.0, hosed=True, only=None):
@@ -320,7 +320,7 @@ def posed(yaw=0.0, roll=0.0, pitch=0.0, hosed=True, only=None):
     import numpy as np
     turns = dict(zip(('yaw', 'roll', 'thigh'), turn(yaw, roll, pitch)))
     tris = [t for name, parts in links().items() for key, part in parts.items() if not only or key.endswith(only)
-            for t in hf._put(part, turns.get(name, np.eye(3)))]
+            for t in hf.put(part, turns.get(name, np.eye(3)))]
     return tris + (slung(yaw, roll, pitch) if hosed else [])
 
 

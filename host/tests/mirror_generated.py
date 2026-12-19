@@ -31,7 +31,7 @@ def test_static_compiler_and_generators(r):
 
             first = mechatronics.compiled(key, (src,), build_it)
             second = mechatronics.compiled(key, (src,), build_it)
-            mechatronics._COMPILED.pop(key, None)
+            mechatronics.COMPILED.pop(key, None)
             reloaded = mechatronics.compiled(key, (src,), build_it)
             with open(src, 'w', encoding='utf-8') as f:
                 f.write('k = 22\n')
@@ -40,7 +40,7 @@ def test_static_compiler_and_generators(r):
                 calls == 2 and first == second == reloaded and isinstance(reloaded['pair'], tuple)
                 and rebuilt['n'] == 2, (calls, reloaded, rebuilt))
     finally:
-        mechatronics._COMPILED.pop(key, None)
+        mechatronics.COMPILED.pop(key, None)
         if os.path.exists(cache_file):
             os.remove(cache_file)
 

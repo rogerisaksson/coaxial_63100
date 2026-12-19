@@ -1,4 +1,4 @@
-"""The rotorcraft's sweep past the spectator (`machine.aircraft.sweep`): the quad on its core and ideal
+"""The rotorcraft's sweep past the spectator (`machine.aircraft.sweep`). The quad on its core and ideal
 rotors, the helicopter and the ornithopter in MuJoCo, each through its sweep and home; their
 routines on the airfield (`grounds.world`)."""
 import math
@@ -99,10 +99,10 @@ def test_ornithopter_dive_and_governor(report):
     from machine.aircraft import aerobatics, aerokin, course, grounds, helicopter, ornithopter, pull, weather
     from machine.aircraft.helicopter import kit
     g = ornithopter.GRAVITY
-    ay_v, use_v = kit._dive_vertical(-15.0, 0.0, 0.5, True, g)
-    ay_b, use_b = kit._dive_vertical(-30.0, 16.0, 0.5, True, g)
-    w_climb = kit._gov_speed(370.0, 1.14, False, 0.0, 0.0, 1.0, (0.0, 0.0), 2.0 * 2.0 * g, 2.0 * g, g)
-    w_mid = kit._gov_speed(370.0, 1.14, False, 0.0, 0.0, 1.0, (0.55 * g, 0.0), 2.0 * g, 2.0 * g, g)
+    ay_v, use_v = kit.dive_vertical(-15.0, 0.0, 0.5, True, g)
+    ay_b, use_b = kit.dive_vertical(-30.0, 16.0, 0.5, True, g)
+    w_climb = kit.gov_speed(370.0, 1.14, False, 0.0, 0.0, 1.0, (0.0, 0.0), 2.0 * 2.0 * g, 2.0 * g, g)
+    w_mid = kit.gov_speed(370.0, 1.14, False, 0.0, 0.0, 1.0, (0.55 * g, 0.0), 2.0 * g, 2.0 * g, g)
     report.check('dive vector stays upright in vertical fall, tilts past level in banked dive, governor holds on thrust',
                  ay_v > 0.0 and use_v == 0.0 and ay_b < 0.0 and use_b == ay_b
                  and abs(w_climb - 370.0 * 1.14) < 1e-6 and 370.0 < w_mid < 370.0 * 1.14,

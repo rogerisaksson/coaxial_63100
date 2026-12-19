@@ -238,7 +238,7 @@ def scan_points(g, stops):
     from machine.eyes import gaze
     from machine.way import furniture
     head, floor = gaze._head(g), furniture.floor(g)
-    return [(float(x), floor, float(z)) for x, z in stops[:-1] if gaze._reached(head, (float(x), floor, float(z)))]
+    return [(float(x), floor, float(z)) for x, z in stops[:-1] if gaze.reached(head, (float(x), floor, float(z)))]
 
 
 def scanning(g, gym, er, c, heard_fn, _say_fn):

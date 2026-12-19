@@ -65,7 +65,7 @@ def reset_quat_scope():
         _reset_unlocked()
 
 
-def _sphere_py(w_cells: int, h_cells: int, qi: float, qj: float, qk: float, qw: float,
+def sphere_py(w_cells: int, h_cells: int, qi: float, qj: float, qk: float, qw: float,
                wake_x=(), wake_y=()):
     """Pure-Python fallback matching `rs_quat_sphere` bit-for-bit."""
     n = w_cells * h_cells
@@ -121,7 +121,7 @@ def _sphere_py(w_cells: int, h_cells: int, qi: float, qj: float, qk: float, qw: 
     return bits, kind
 
 
-def _waves_py(w_cells: int, h_cells: int, qi_h, qj_h, qk_h, qw_h):
+def waves_py(w_cells: int, h_cells: int, qi_h, qj_h, qk_h, qw_h):
     """Pure-Python fallback matching `rs_quat_waves` bit-for-bit."""
     n = w_cells * h_cells
     bits, kind = [0] * n, [0] * n
@@ -222,16 +222,16 @@ def quat_rows(q, clock=None) -> list:
 
     tube_w, wave_w = foc_panel.TUBE_W, foc_panel.WAVE_W
     sp_c = c_retro.quat_sphere(tube_w, QUAT_H, nx, ny, nz, nw, wx[:-1], wy[:-1])
-    s_bits, s_kind = _sphere_py(tube_w, QUAT_H, nx, ny, nz, nw, wx[:-1], wy[:-1]) if sp_c is None else sp_c
+    s_bits, s_kind = sphere_py(tube_w, QUAT_H, nx, ny, nz, nw, wx[:-1], wy[:-1]) if sp_c is None else sp_c
     wv_c = c_retro.quat_waves(wave_w, QUAT_H - 2, q_i, q_j, q_k, q_w)
-    w_bits, w_kind = _waves_py(wave_w, QUAT_H - 2, q_i, q_j, q_k, q_w) if wv_c is None else wv_c
+    w_bits, w_kind = waves_py(wave_w, QUAT_H - 2, q_i, q_j, q_k, q_w) if wv_c is None else wv_c
 
     theta_deg = math.degrees(2.0 * math.acos(min(1.0, abs(nw))))
     drift = (not finite) or abs(norm - 1.0) > 0.02
     rate_txt = 'DRIFT' if drift else ('%3.0fd/s' % min(999.0, omega))
     rate_ink = foc_panel.CRIT_INK if drift else (foc_panel.WARN_INK if omega > 120.0 else foc_panel.VEC_INK)
-    div_sty = foc_panel._cell_style(foc_panel.DIV_INK, foc_panel.SCOPE_BG)
-    pad_sty = foc_panel._cell_style(foc_panel.DIM_INK, foc_panel.SCOPE_BG)
+    div_sty = foc_panel.cell_style(foc_panel.DIV_INK, foc_panel.SCOPE_BG)
+    pad_sty = foc_panel.cell_style(foc_panel.DIM_INK, foc_panel.SCOPE_BG)
     w_str = ('%+6.3f' % max(-1.0, min(1.0, qw))) if math.isfinite(qw) else '   ERR'
     rows = []
     for r in range(QUAT_H):
@@ -240,15 +240,15 @@ def quat_rows(q, clock=None) -> list:
         for c in range(tube_w):
             b, k = s_bits[s_base + c], s_kind[s_base + c]
             rgb = _SPHERE_INKS[k] if k < len(_SPHERE_INKS) else foc_panel.GRAT_INK
-            line.append(chr(BRAILLE + b) if b else ' ', style=foc_panel._cell_style(rgb, foc_panel.SCOPE_BG))
+            line.append(chr(BRAILLE + b) if b else ' ', style=foc_panel.cell_style(rgb, foc_panel.SCOPE_BG))
         line.append('\u2502', style=div_sty)
         if r == 0:
-            foc_panel._append_panel_spans(line, (
+            foc_panel.append_panel_spans(line, (
                 (' w', foc_panel.LABEL_INK), (w_str, foc_panel.VAL_INK),
                 (' %3.0fd ' % theta_deg, foc_panel.TITLE_INK), ('%-6s' % rate_txt, rate_ink),
             ), foc_panel.PANEL_BG)
         elif r == 1:
-            foc_panel._append_panel_spans(line, (
+            foc_panel.append_panel_spans(line, (
                 (' i', foc_panel.WAVE_A_INK), (_fmt_q2(qi), foc_panel.VAL_INK),
                 ('  j', foc_panel.WAVE_B_INK), (_fmt_q2(qj), foc_panel.VAL_INK),
                 ('  k', foc_panel.WARN_INK), (_fmt_q2(qk), foc_panel.VAL_INK),
@@ -260,7 +260,7 @@ def quat_rows(q, clock=None) -> list:
             for wc in range(wave_w):
                 b, k = w_bits[w_base + wc], w_kind[w_base + wc]
                 rgb = _WAVE_INKS[k] if k < len(_WAVE_INKS) else foc_panel.AXIS_INK
-                line.append(chr(BRAILLE + b) if b else ' ', style=foc_panel._cell_style(rgb, foc_panel.SCOPE_BG))
+                line.append(chr(BRAILLE + b) if b else ' ', style=foc_panel.cell_style(rgb, foc_panel.SCOPE_BG))
             line.append(' ', style=pad_sty)
         rows.append(line)
     return rows

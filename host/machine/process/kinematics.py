@@ -87,8 +87,8 @@ def way(y: Any, fr: Any, a: Any) -> dict[str, Any]:
             'pelvis_deg_s': [math.degrees(float(x)) for x in spun[:, 0]],
             'trunk_deg_s': [math.degrees(float(x)) for x in spun[:, 1]],
             'soles': soles, 'legs': leg_d,
-            'sensed': introspect._named(y_a, sensed_f, introspect.counted('machine.law.modal', 'SENSED')),
-            'frame': introspect._named(fr_a, frame_f, introspect.counted('machine.law.modal', 'FRAME', 'MAP_K'))}
+            'sensed': introspect.named(y_a, sensed_f, introspect.counted('machine.law.modal', 'SENSED')),
+            'frame': introspect.named(fr_a, frame_f, introspect.counted('machine.law.modal', 'FRAME', 'MAP_K'))}
 
 
 def drives(s: dict[str, Any]) -> dict[str, Any]:

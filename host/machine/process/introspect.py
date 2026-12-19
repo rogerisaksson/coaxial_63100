@@ -149,7 +149,7 @@ def _span(v):
     return None
 
 
-def _named(vec, fields, of=None):
+def named(vec, fields, of=None):
     """{field: its value, or its values - by name where `of` (`counted`) says what its entries are,
     an entry's components a list} of the array `vec` by `fields`."""
     import numpy as np
@@ -161,7 +161,7 @@ def _named(vec, fields, of=None):
             for name, sp in fields.items()}
 
 
-def _plain(v):
+def plain(v):
     """A value JSON can carry: arrays and numbers as lists and floats, the rest by its string."""
     import numpy as np
     if isinstance(v, np.ndarray):
@@ -169,9 +169,9 @@ def _plain(v):
     if isinstance(v, (np.floating, np.integer, np.bool_)):
         return v.item()
     if isinstance(v, (list, tuple)):
-        return [_plain(x) for x in v]
+        return [plain(x) for x in v]
     if isinstance(v, dict):
-        return {str(k): _plain(x) for k, x in v.items()}
+        return {str(k): plain(x) for k, x in v.items()}
     return v if isinstance(v, (int, float, str, bool)) or v is None else str(v)
 
 
@@ -216,12 +216,12 @@ def _layers(s):
     row, state, out, ask = (layout('machine.law.latent', 'P', 'NOW'), layout('machine.law.latent', 'STATE'),
                             layout('machine.law.latent', 'OUT'), layout('machine.law.modal', 'ASK'))
     st = np.asarray(g['st'], float).ravel()
-    rows = {name: _named(st[sp], row, counted('machine.law.latent', 'P', 'NOW'))
+    rows = {name: named(st[sp], row, counted('machine.law.latent', 'P', 'NOW'))
             for name, sp in state.items() if sp.stop - sp.start == row_len(row)}
-    rest = {name: v for name, v in _named(st, state, counted('machine.law.latent', 'STATE')).items() if name not in rows}
-    return {'latent': {'state': {**rows, **rest}, 'out': _named(g['out'], out, counted('machine.law.latent', 'OUT'))},
-            'impedance': {'ask': _named(g['a'], ask, counted('machine.law.modal', 'ASK')), 'step_ask': _plain(g.get('ask', {}))},
-            'wrench': _plain(g.get('got', {})), 'observer': observer.named(g), 'contacts': borne.named(g),
+    rest = {name: v for name, v in named(st, state, counted('machine.law.latent', 'STATE')).items() if name not in rows}
+    return {'latent': {'state': {**rows, **rest}, 'out': named(g['out'], out, counted('machine.law.latent', 'OUT'))},
+            'impedance': {'ask': named(g['a'], ask, counted('machine.law.modal', 'ASK')), 'step_ask': plain(g.get('ask', {}))},
+            'wrench': plain(g.get('got', {})), 'observer': observer.named(g), 'contacts': borne.named(g),
             **kinematics.named(s)}
 
 
@@ -393,12 +393,12 @@ def _commanded(s, scope, c, command):
         return
     if command is not None and ('hotswap' in command or 'checkpoint' in command):
         from machine.process import hotswap
-        return hotswap.tcp_command(s, command, lambda n: _put(c['q'], json.dumps(_plain(n)).encode('utf-8')))
+        return hotswap.tcp_command(s, command, lambda n: _put(c['q'], json.dumps(plain(n)).encode('utf-8')))
     scope.disarm(s, c['gate'])
     c['gate'] = None
     if command is None:
         return
-    told = lambda notice: _put(c['q'], json.dumps(_plain(notice)).encode('utf-8'))
+    told = lambda notice: _put(c['q'], json.dumps(plain(notice)).encode('utf-8'))
     try:
         spec = command.get('gate')
         watch_spec = command.get('watch')
@@ -501,7 +501,7 @@ def _served(server, scope, snap):
         told = c['watch'].step(snap)
         scope.fired(c['gate'], told)
         for e in told:
-            _put(c['q'], json.dumps(_plain(e)).encode('utf-8'))
+            _put(c['q'], json.dumps(plain(e)).encode('utf-8'))
 
 
 _CLIENT = (events, gated, read)

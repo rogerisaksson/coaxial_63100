@@ -187,7 +187,7 @@ def _mirror(shape, s) -> Any:
     return ('tube', m(shape[1]), m(shape[2]), shape[3])
 
 
-def _rod(side, kind):
+def rod(side, kind):
     """A rod's crank's hub, pin, bend and ball at rest in its drive's segment's frame."""
     s = -1.0 if side == 'right_' else 1.0
     seg = next(g for g in SEGMENTS if side + linkage.ROD_AT[kind][0] in [j for j, *_ in g[2]])
@@ -262,7 +262,7 @@ def bodies():
             r_side = side if side + linkage.ROD_AT[kind][0] in JOINTS else ('' if side == 'left_' else None)
             if r_side is None:
                 continue
-            seg, hub, pin, bend, ball = _rod(r_side, kind)
+            seg, hub, pin, bend, ball = rod(r_side, kind)
             out.append((r_side + kind + '_rod', seg[1], [
                 _geom('capsule', CRANK_R, pin[:1] + hub[1:], pin),
                 _geom('capsule', linkage.ROD_R, pin, bend),

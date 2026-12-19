@@ -160,7 +160,7 @@ def looked(plan, to=TO_S, take=None, every=None):
                              lifted=world.lifted(look.LEFT_FOOT), landed=True,
                              trunk=world.gap(('torso', 'head', 'upper_arm', 'forearm', 'hand'),
                                              ('thigh', 'shank')),
-                             ahead=look._ahead(world), down='', laid=None, **look._held(world)))
+                             ahead=look.ahead(world), down='', laid=None, **look.held(world)))
     out: dict = {'stood': stood, 't': round(g['t'], 3)}
     walk = strides.steady(rows)
     if len(walk) < 3 * look.RATE_HZ:

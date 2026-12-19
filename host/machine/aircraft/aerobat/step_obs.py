@@ -10,27 +10,27 @@ from machine.aircraft.aerobat.airframe import (A_DISC, ATT_KD, ATT_KP, BLADE_PIT
                                                MASS_KG, MIN_AIR_M_S, PROP_BASE, PROP_LOAD, PROP_R, PROP_SURF,
                                                PROPWASH_SHARE, RHO, ROTATE_M_S, RUNWAY_RAD, SKID_M, TAIL_PIN_M,
                                                WAKE_FLOOR_M_S, WIND_REG, WING, WING_AREA, WO_PULL, WO_TURN, WO_WIND,
-                                               _AB_CFG)
+                                               AB_CFG)
 from machine.aircraft.helicopter.kit import SO3, Answer
 from machine.aircraft.so3_step import DEG_TO_RAD, dot3, ease_np, norm3, observe_wind_spin_np, wrap_pi
 from machine.aircraft.wing_step import flare_np, lined_np, whole_np, wing_jacobian_np, wing_lift_np, wing_moments_np
-from machine.aircraft.wingborne import RUN_EASE, _WB
+from machine.aircraft.wingborne import RUN_EASE, WB
 
-FAST0, FAST_SPAN = _AB_CFG['fast_m_s'][0], _AB_CFG['fast_m_s'][1] - _AB_CFG['fast_m_s'][0]
+FAST0, FAST_SPAN = AB_CFG['fast_m_s'][0], AB_CFG['fast_m_s'][1] - AB_CFG['fast_m_s'][0]
 C45 = math.sqrt(0.5)
 RW_C, RW_S = libm.cos(RUNWAY_RAD), libm.sin(RUNWAY_RAD)
-_AERO_PATH_POLE = _AB_CFG['path_pole']
+_AERO_PATH_POLE = AB_CFG['path_pole']
 _AERO_OBS_P = (MIN_AIR_M_S, WO_WIND, WIND_REG, WO_TURN, SO3['wind_reg_share'], SO3['turn_leak'], SO3['turn_cap'])
 _FIN_GAIN, _FIN_ALONG, _FIN_REG = (
-    _AB_CFG['fin_wind_gain'], _AB_CFG['fin_wind_along'], _AB_CFG['fin_wind_reg_share'])
+    AB_CFG['fin_wind_gain'], AB_CFG['fin_wind_along'], AB_CFG['fin_wind_reg_share'])
 #: Wheel-rest CG height, tail/wing contact box geometry, and vertical tail-touch CG floor, m.
 REST_H_M = SKID_M + FOOT_M
 FIN_C, FIN_H = FORM['fin']
 STAB_C, STAB_H = FORM['stab']
 WING_C, WING_H = FORM['wing']
 TAIL_FLOOR_M = TAIL_PIN_M - REST_H_M
-_LINED0, _LINED1 = _AB_CFG['lined_m'][0], _AB_CFG['lined_m'][1]
-_LINED_SPAN, _LINED_RAD_S, _LINED_M_S = _LINED1 - _LINED0, _AB_CFG['lined_rad_s'], _AB_CFG['lined_m_s']
+_LINED0, _LINED1 = AB_CFG['lined_m'][0], AB_CFG['lined_m'][1]
+_LINED_SPAN, _LINED_RAD_S, _LINED_M_S = _LINED1 - _LINED0, AB_CFG['lined_rad_s'], AB_CFG['lined_m_s']
 
 
 def tail_kinematics_np(h, turn, vel, spin):
@@ -50,24 +50,24 @@ def tail_kinematics_np(h, turn, vel, spin):
 
 def tail_air_share_np(d_tail):
     """Smooth `[0, 1]` tail-free-air factor matching `aerobat.observer.tail_air_share`."""
-    return ease_np((d_tail - _AB_CFG['tail_guard_lo_m']) / _AB_CFG['tail_guard_span_m'])
+    return ease_np((d_tail - AB_CFG['tail_guard_lo_m']) / AB_CFG['tail_guard_span_m'])
 
 
 def tail_cushion_np(d_tail, v_tail, d_wing, vy, r11, airborne, row_height, knife):
     """Branchless direct-thrust vertical relief (N) matching `aerobat.observer.tail_cushion`."""
     import numpy as np
-    d_damp, w_lim = _AB_CFG['tail_damp_m'], _AB_CFG['wing_guard_m']
-    on = airborne & (row_height >= 0.0) & (r11 > _AB_CFG['tail_cush_r11'])
+    d_damp, w_lim = AB_CFG['tail_damp_m'], AB_CFG['wing_guard_m']
+    on = airborne & (row_height >= 0.0) & (r11 > AB_CFG['tail_cush_r11'])
     t_on = d_tail < d_damp
     prox = ease_np((d_damp - d_tail) / d_damp)
-    a_t = np.where(t_on, _AB_CFG['tail_pen_kp'] * np.maximum(0.0, -d_tail)
-                   + _AB_CFG['tail_damp_kd'] * prox * np.maximum(0.0, -v_tail), 0.0)
-    w_on = (np.abs(knife) < _AB_CFG['wing_guard_knife']) & (d_wing < w_lim)
+    a_t = np.where(t_on, AB_CFG['tail_pen_kp'] * np.maximum(0.0, -d_tail)
+                   + AB_CFG['tail_damp_kd'] * prox * np.maximum(0.0, -v_tail), 0.0)
+    w_on = (np.abs(knife) < AB_CFG['wing_guard_knife']) & (d_wing < w_lim)
     w_prox = ease_np((w_lim - d_wing) / w_lim)
-    a_w = np.where(w_on, _AB_CFG['wing_guard_kp'] * np.maximum(0.0, w_lim - d_wing)
-                   + _AB_CFG['wing_guard_kd'] * w_prox * np.maximum(0.0, -vy), 0.0)
-    a_skim = np.minimum(_AB_CFG['tail_cush_max_g'] * GRAVITY, a_t + a_w)
-    return np.where(on, MASS_KG * a_skim / np.maximum(_AB_CFG['tail_cush_den'], r11), 0.0)
+    a_w = np.where(w_on, AB_CFG['wing_guard_kp'] * np.maximum(0.0, w_lim - d_wing)
+                   + AB_CFG['wing_guard_kd'] * w_prox * np.maximum(0.0, -vy), 0.0)
+    a_skim = np.minimum(AB_CFG['tail_cush_max_g'] * GRAVITY, a_t + a_w)
+    return np.where(on, MASS_KG * a_skim / np.maximum(AB_CFG['tail_cush_den'], r11), 0.0)
 
 
 def tail_floor_np(speed_r, slide_r, wing_r):
@@ -75,17 +75,17 @@ def tail_floor_np(speed_r, slide_r, wing_r):
     import numpy as np
     wing_off = 1.0 - np.clip(wing_r, 0.0, 1.0)
     base_floor = FLOOR_M + wing_off * (TAIL_FLOOR_M - FLOOR_M)
-    return base_floor * np.maximum(0.0, 1.0 - libm.hypot(speed_r, slide_r) / _AB_CFG['fast_speed_m_s'])
+    return base_floor * np.maximum(0.0, 1.0 - libm.hypot(speed_r, slide_r) / AB_CFG['fast_speed_m_s'])
 
 
 def yawed_np(c0, s0, airborne, wingborne, inp, vel, at, h):
     """Branchless heading-rate and runway-line target matching `aerobat.law.Core.yawed`."""
     import numpy as np
-    fast = inp[P.I_SPEED] > _AB_CFG['fast_speed_m_s']
+    fast = inp[P.I_SPEED] > AB_CFG['fast_speed_m_s']
     rate = np.where(airborne, inp[P.I_TURN] * DEG_TO_RAD, 0.0)
     target = lined_np(RUNWAY_RAD, RW_C, RW_S, c0, s0, fast, vel, at, h, ROTATE_M_S)
     low = (inp[P.I_LINED]
-           * np.maximum(np.where(airborne, 1.0, 0.0), ease_np((h - _AB_CFG['lined_h_m']) / _AB_CFG['lined_h_span_m']))
+           * np.maximum(np.where(airborne, 1.0, 0.0), ease_np((h - AB_CFG['lined_h_m']) / AB_CFG['lined_h_span_m']))
            * ease_np((_LINED1 - inp[P.I_HEIGHT]) / _LINED_SPAN)
            * (1.0 - ease_np(np.abs(rate) / _LINED_RAD_S))
            * (1.0 - ease_np(np.abs(inp[P.I_SLIDE]) / _LINED_M_S)))
@@ -95,15 +95,15 @@ def yawed_np(c0, s0, airborne, wingborne, inp, vel, at, h):
     align_top = np.minimum(SO3['head_rate_max'], lean_top)
     cmd = np.clip(rate + low * (np.clip(SO3['head_kp'] * err, -align_top, align_top) - rate), -lean_top, lean_top)
     v_err = wrap_pi(libm.arctan2(vel[0], vel[2]) - libm.arctan2(s0, c0))
-    damp = (fast & (vh > _AB_CFG['verr_vh_m_s']) & (wingborne > _AB_CFG['verr_wb_min'])
-            & ((cmd * v_err) < 0.0) & (np.abs(v_err) > _AB_CFG['verr_start_rad']))
-    cmd = np.where(damp, cmd * np.maximum(0.0, 1.0 - (np.abs(v_err) - _AB_CFG['verr_start_rad']) / _AB_CFG['verr_span_rad']), cmd)
+    damp = (fast & (vh > AB_CFG['verr_vh_m_s']) & (wingborne > AB_CFG['verr_wb_min'])
+            & ((cmd * v_err) < 0.0) & (np.abs(v_err) > AB_CFG['verr_start_rad']))
+    cmd = np.where(damp, cmd * np.maximum(0.0, 1.0 - (np.abs(v_err) - AB_CFG['verr_start_rad']) / AB_CFG['verr_span_rad']), cmd)
     return cmd, target
 
 
 def cda_np(elev, ail):
     """Aerobat drag area with control-surface induced drag."""
-    cl_eff = _AB_CFG['cle_gain'] * CL_ALPHA * PROPWASH_SHARE * libm.hypot(elev, ail)
+    cl_eff = AB_CFG['cle_gain'] * CL_ALPHA * PROPWASH_SHARE * libm.hypot(elev, ail)
     return BODY_CDA + WING_AREA * (CD0 + CD_INDUCED * cl_eff * cl_eff)
 
 
@@ -111,7 +111,7 @@ def inflow_np(along, vh, w_p):
     """Propeller axial and edgewise inflow factor."""
     import numpy as np
     return (np.maximum(0.0, 1.0 - along / (INFLOW_J0 * np.maximum(1.0, BLADE_PITCH * np.abs(w_p) / math.tau)))
-            * (1.0 + _AB_CFG['inflow_gain'] * CL_ALPHA * np.minimum(
+            * (1.0 + AB_CFG['inflow_gain'] * CL_ALPHA * np.minimum(
                 INFLOW_FLOOR, vh / np.maximum(w_p * PROP_R, WAKE_FLOOR_M_S))))
 
 
@@ -120,7 +120,7 @@ def prop_speed_np(thrust, along, vh):
     import numpy as np
     c, need = along * math.tau / (INFLOW_J0 * BLADE_PITCH), np.maximum(0.0, thrust) / K_THRUST
     w = 0.5 * (c + np.sqrt(c * c + 4.0 * need))
-    edge = 1.0 + _AB_CFG['inflow_gain'] * CL_ALPHA * np.minimum(
+    edge = 1.0 + AB_CFG['inflow_gain'] * CL_ALPHA * np.minimum(
         INFLOW_FLOOR, vh / np.maximum(w * PROP_R, WAKE_FLOOR_M_S))
     return 0.5 * (c + np.sqrt(c * c + 4.0 * need / edge))
 
@@ -151,10 +151,10 @@ def flies_np(speed_r, w):
 def spin_share_np(inp, airborne, wingborne):
     """Hover torque-roll share in `[0, 1]` when spinning upright in place."""
     import numpy as np
-    active = (airborne & (inp[P.I_HEIGHT] >= 0.0) & (wingborne <= _AB_CFG['spin_wing_max'])
+    active = (airborne & (inp[P.I_HEIGHT] >= 0.0) & (wingborne <= AB_CFG['spin_wing_max'])
               & (np.abs(inp[P.I_FLIP]) <= 1e-6) & (np.abs(inp[P.I_ROLL]) <= 1e-6)
-              & (libm.hypot(inp[P.I_SPEED], inp[P.I_SLIDE]) <= _AB_CFG['spin_speed_max']))
-    return np.where(active, ease_np(np.abs(inp[P.I_TURN] * DEG_TO_RAD) / _AB_CFG['spin_rate_ref']), 0.0)
+              & (libm.hypot(inp[P.I_SPEED], inp[P.I_SLIDE]) <= AB_CFG['spin_speed_max']))
+    return np.where(active, ease_np(np.abs(inp[P.I_TURN] * DEG_TO_RAD) / AB_CFG['spin_rate_ref']), 0.0)
 
 
 def spin_lift_eff_np(wing, u, turn, w_lift, turn_deg, spin_s):
@@ -173,7 +173,7 @@ def spin_lift_eff_np(wing, u, turn, w_lift, turn_deg, spin_s):
 def spin_margin_np(mem, inp, gust_val, gust_s, spin_s, stopped):
     """Gust altitude margin and hover torque-roll latch matching `aerobat.observer.spin_margin`."""
     import numpy as np
-    raw = np.where((inp[P.I_LINED] >= 0.5) & (inp[P.I_SPEED] <= _AB_CFG['fast_speed_m_s']), 1.0, 0.0) * gust_s * gust_val
+    raw = np.where((inp[P.I_LINED] >= 0.5) & (inp[P.I_SPEED] <= AB_CFG['fast_speed_m_s']), 1.0, 0.0) * gust_s * gust_val
     non_neg = inp[P.I_HEIGHT] >= 0.0
     hold = non_neg & (spin_s > 0.5)
     tr_val = np.where(mem[P.M_HAS_TRM] > 0.5, mem[P.M_TR_MARG], raw)
@@ -187,12 +187,12 @@ def flare_step_np(inp, turn, vel, at, h, v, wind, c, s, yaw, rate, landed):
     import numpy as np
     v_fwd = s * vel[0] + c * vel[2]
     way_fl = np.where(c * RW_C + s * RW_S >= 0.0, 1.0, -1.0)
-    kp_lat = _WB['lined_pos_kp']
+    kp_lat = WB['lined_pos_kp']
     lat_err = way_fl * (RW_C * (vel[0] + kp_lat * at[0]) - RW_S * (vel[2] + kp_lat * at[2]))
     w_ac = way_fl * (RW_C * wind[0] - RW_S * wind[2])
     r_fl, w_fl, f_fl = flare_np(WING, v_fwd - s * wind[0] - c * wind[2], h, v, yaw, rate, turn[1, 1],
                                 lat_err, w_ac, np.where(landed, 1.0, 0.0))
-    fl_grd = (h <= _AB_CFG['ground_h_m']) & (np.abs(v_fwd) <= _AB_CFG['ground_v_m_s']) & (inp[P.I_HEIGHT] <= _AB_CFG['ground_row_m'])
+    fl_grd = (h <= AB_CFG['ground_h_m']) & (np.abs(v_fwd) <= AB_CFG['ground_v_m_s']) & (inp[P.I_HEIGHT] <= AB_CFG['ground_row_m'])
     return r_fl, w_fl, f_fl, fl_grd
 
 
@@ -212,7 +212,7 @@ def observe_np(mem, turn, spin, vel, h, lift_in, sp0, pctrl, dt):
     lift0 = lift_in * share0
     q_s0 = np.maximum(1.0, slipstream_np(along0, lift0)) / np.maximum(1.0, w_p * w_p)
     k_pitch0, k_roll0, k_yaw0 = K_PITCH_Q * q_s0, K_ROLL_Q * q_s0, K_YAW_Q * q_s0
-    dive0 = np.clip(1.0 + (vel[1] + _AB_CFG['dive_vh_share'] * vh0) / DIVE_M_S, 0.0, 1.0)
+    dive0 = np.clip(1.0 + (vel[1] + AB_CFG['dive_vh_share'] * vh0) / DIVE_M_S, 0.0, 1.0)
     u_span0 = dot3(u0, span)
     flat0 = np.sqrt(np.maximum(0.0, fast0 * fast0 - u_span0 * u_span0)) * np.clip(
         2.0 * along0 / np.maximum(fast0, 1e-6), 0.0, 1.0)
@@ -239,7 +239,7 @@ def observe_np(mem, turn, spin, vel, h, lift_in, sp0, pctrl, dt):
         0.0, span, wj0, _AERO_OBS_P, fin_k, _FIN_GAIN, _FIN_REG)
     d_tail, _v_tail, _d_wing = tail_kinematics_np(h, turn, vel, spin)
     tail_air = tail_air_share_np(d_tail)
-    bleed = np.maximum(0.0, 1.0 - (1.0 - tail_air) * _AB_CFG['tail_push_bleed'] * dt)
+    bleed = np.maximum(0.0, 1.0 - (1.0 - tail_air) * AB_CFG['tail_push_bleed'] * dt)
     vel_g = vel + tail_air * (vel_a - vel)
     spin_g = spin + tail_air * (spin_a - spin)
     wind_g = mem[P.M_WIND:P.M_WIND + 3] + tail_air * (wind_a - mem[P.M_WIND:P.M_WIND + 3])
@@ -261,7 +261,7 @@ def blend_mppi(core, law, row, state, dt, ans, ov):
     if core.landed:
         vel = state['vel']
         across = libm.hypot(float(vel[0]) - core.wind[0], float(vel[2]) - core.wind[2])
-        back = ease(((_WB['flare_tail_up'] + RUN_EASE) * ROTATE_M_S - across) / (RUN_EASE * ROTATE_M_S))
+        back = ease(((WB['flare_tail_up'] + RUN_EASE) * ROTATE_M_S - across) / (RUN_EASE * ROTATE_M_S))
         _pitch, elev, ail, rud = controls = (1.0, (1.0 - back) * elev - back, (1.0 - back) * ail, rud)
     bound = int(ans.speeds[0] >= ov[P.O_WTOP] and ov[P.O_FDES] > ov[P.O_THRUST]) | (
         int(abs(ail) >= SO3['sat_bound']) << 1)

@@ -22,7 +22,7 @@ def observer_params(af):
 _OBS_P = observer_params(_heli_af)
 
 
-def _mat_mul(a, b):
+def mat_mul(a, b):
     a0, a1, a2 = a
     b0, b1, b2 = b
     a00, a01, a02 = a0
@@ -41,12 +41,12 @@ def _mat_t(a):
     return ((a0[0], a1[0], a2[0]), (a0[1], a1[1], a2[1]), (a0[2], a1[2], a2[2]))
 
 
-def _rot_x(r):
+def rot_x(r):
     c, s = math.cos(r), math.sin(r)
     return ((1.0, 0.0, 0.0), (0.0, c, -s), (0.0, s, c))
 
 
-def _rot_y(r):
+def rot_y(r):
     c, s = math.cos(r), math.sin(r)
     return ((c, 0.0, s), (0.0, 1.0, 0.0), (-s, 0.0, c))
 
@@ -56,10 +56,10 @@ def _rot_z(r):
     return ((c, -s, 0.0), (s, c, 0.0), (0.0, 0.0, 1.0))
 
 
-def _align_axis(from_u, to_u, mat):
+def align_axis(from_u, to_u, mat):
     w, d = cross(from_u, to_u), 1.0 + sum(a * b for a, b in zip(from_u, to_u))
     if d <= 1e-4:
-        return _mat_mul(_rot_x(math.pi), mat)
+        return mat_mul(rot_x(math.pi), mat)
     m0, m1, m2 = mat
     cols = []
     for col in (0, 1, 2):
@@ -70,8 +70,8 @@ def _align_axis(from_u, to_u, mat):
     return _mat_t(cols)
 
 
-def _so3_error(r_cur, r_des):
-    e = _mat_mul(_mat_t(r_cur), r_des)
+def so3_error(r_cur, r_des):
+    e = mat_mul(_mat_t(r_cur), r_des)
     vx, vy, vz = 0.5 * (e[2][1] - e[1][2]), 0.5 * (e[0][2] - e[2][0]), 0.5 * (e[1][0] - e[0][1])
     sa, ca = math.sqrt((vx * vx + vy * vy) + vz * vz), max(-1.0, min(1.0, 0.5 * (e[0][0] + e[1][1] + e[2][2] - 1.0)))
     if sa <= 1e-4 and ca < 0.0:
@@ -82,14 +82,14 @@ def _so3_error(r_cur, r_des):
     return vx * sc, vy * sc, vz * sc
 
 
-def _turn_heading(heading, rate, dt):
+def turn_heading(heading, rate, dt):
     h, (c0, s0) = 0.5 * rate * dt, heading
     c, s = (1.0 - h * h) * c0 - 2.0 * h * s0, 2.0 * h * c0 + (1.0 - h * h) * s0
     n = math.hypot(c, s) or 1.0
     return c / n, s / n
 
 
-def _course_rate(heading, row):
+def course_rate(heading, row):
     rate = math.radians(row.get('turn', 0.0))
     if (row.get('height', SO3['course_h_default']) < SO3['course_h_max'] and abs(rate) <= 1e-6
             and abs(row.get('slide', 0.0)) <= 1e-6 and row.get('nose', 1.0) > 0.0):
@@ -99,7 +99,7 @@ def _course_rate(heading, row):
     return rate
 
 
-def _observe_wind_spin(core, u, fast, alpha, gamma, up, spin, tau, inertia, dt, side=0.0, span=(0.0, 0.0, 0.0),
+def observe_wind_spin(core, u, fast, alpha, gamma, up, spin, tau, inertia, dt, side=0.0, span=(0.0, 0.0, 0.0),
                        wing=None, obs_p=None, fin_k=0.0, fin_gain=0.0, fin_reg=0.0):
     params = _OBS_P if obs_p is None else obs_p
     min_air, wo_wind, wind_reg, wo_turn = params[0], params[1], params[2], params[3]
@@ -139,7 +139,7 @@ def _observe_wind_spin(core, u, fast, alpha, gamma, up, spin, tau, inertia, dt, 
         core.push_hat[b] -= m[b][0] * dw0 + m[b][2] * dw2
 
 
-def _stunt_step(core, flips, rolls, nose_val, osc_amp, osc_hz, turn, yaw, rate, acc_des, dt, through=-1.0,
+def stunt_step(core, flips, rolls, nose_val, osc_amp, osc_hz, turn, yaw, rate, acc_des, dt, through=-1.0,
                 kappa=1.0):
     core.r_prev, core.up_filt, core.w_ff = None, None, (0.0, 0.0, 0.0)
     pace = aerobatics.paced(through)                      # the figure's turns at rest at both ends
@@ -149,16 +149,16 @@ def _stunt_step(core, flips, rolls, nose_val, osc_amp, osc_hz, turn, yaw, rate, 
             core.tic_phase = math.pi if turn[1][1] > 0.0 else 0.0
         core.flip_ang = core.roll_ang = core.piro_ang = 0.0
         core.tic_phase += math.tau * osc_hz * dt
-        rk = _rot_z if nose_val <= SO3['nose_roll_axis'] else _rot_x
-        r_des = _mat_mul(_rot_y(yaw), rk(0.5 * math.pi + osc_amp * math.cos(core.tic_phase)))
-        r_next = _mat_mul(_rot_y(yaw + rate * dt), rk(0.5 * math.pi + osc_amp * math.cos(core.tic_phase + math.tau * osc_hz * dt)))
+        rk = _rot_z if nose_val <= SO3['nose_roll_axis'] else rot_x
+        r_des = mat_mul(rot_y(yaw), rk(0.5 * math.pi + osc_amp * math.cos(core.tic_phase)))
+        r_next = mat_mul(rot_y(yaw + rate * dt), rk(0.5 * math.pi + osc_amp * math.cos(core.tic_phase + math.tau * osc_hz * dt)))
     else:
         core.tic_phase = 0.0
         core.flip_ang, core.roll_ang, core.piro_ang = core.flip_ang + df, core.roll_ang + dr, core.piro_ang + rate * dt
-        b = _rot_y(yaw - core.piro_ang)
-        r_des = _mat_mul(_mat_mul(b, _rot_x(core.flip_ang)), _mat_mul(_rot_z(core.roll_ang), _rot_y(core.piro_ang)))
-        r_next = _mat_mul(_mat_mul(b, _rot_x(core.flip_ang + df)), _mat_mul(_rot_z(core.roll_ang + dr), _rot_y(core.piro_ang + rate * dt)))
-    w_ff = tuple(x / max(dt, 1e-6) for x in _so3_error(r_des, r_next))
+        b = rot_y(yaw - core.piro_ang)
+        r_des = mat_mul(mat_mul(b, rot_x(core.flip_ang)), mat_mul(_rot_z(core.roll_ang), rot_y(core.piro_ang)))
+        r_next = mat_mul(mat_mul(b, rot_x(core.flip_ang + df)), mat_mul(_rot_z(core.roll_ang + dr), rot_y(core.piro_ang + rate * dt)))
+    w_ff = tuple(x / max(dt, 1e-6) for x in so3_error(r_des, r_next))
     r11, (ax, ay, az) = turn[1][1], acc_des
     ay_s = GRAVITY * 2.0 * r_des[1][1] * kappa if abs(osc_amp) <= 1e-6 else ay * r11 / max(r11 * r11, SO3['stunt_r11_sq_min'])
     # the figure's axis leant into the lean it lacks across it, on its thrust: g's lean at g, none at none
@@ -166,7 +166,7 @@ def _stunt_step(core, flips, rolls, nose_val, osc_amp, osc_hz, turn, yaw, rate, 
     on, k = ax * b[0] + az * b[2], ay_s / max(ay_s * ay_s, GRAVITY * GRAVITY)
     to = (b[0] + k * (ax - on * b[0]), b[1] - k * on * b[1], b[2] + k * (az - on * b[2]))
     n = math.sqrt(to[0] * to[0] + to[1] * to[1] + to[2] * to[2])
-    r_des = _align_axis(b, (to[0] / n, to[1] / n, to[2] / n), r_des)
+    r_des = align_axis(b, (to[0] / n, to[1] / n, to[2] / n), r_des)
     return r_des, w_ff, MASS_KG * (ay_s + SO3['stunt_lat_share'] * (ax * turn[0][1] + az * turn[2][1]))
 
 
@@ -179,13 +179,13 @@ def _exp_so3(x, y, z):
             (-s * y + c * x * z, s * x + c * y * z, 1.0 - c * (x * x + y * y)))
 
 
-def _allowed_rate(e, a_p, pole):
+def allowed_rate(e, a_p, pole):
     d, near = abs(e), a_p / (pole * pole)
     far = float(d > near)
     return math.copysign((1.0 - far) * pole * d + far * math.sqrt(2.0 * a_p * max(d - 0.5 * near, 0.0)), e)
 
 
-def _plan_hold(core, along, dt, wg=0.0):
+def plan_hold(core, along, dt, wg=0.0):
     al0 = getattr(core, '_al_to', None) if core.r_prev is not None else None
     up0 = getattr(core, '_up_to', None) if core.r_prev is not None else None
     wg0 = getattr(core, '_wg_to', None) if core.r_prev is not None else None
@@ -196,7 +196,7 @@ def _plan_hold(core, along, dt, wg=0.0):
     return along
 
 
-def _step_hold(core, along, dt):
+def step_hold(core, along, dt):
     if not hasattr(core, '_al_cur'):
         return along
     s = min(1.0, dt / max(core._plan_dt, 1e-6))
@@ -208,16 +208,16 @@ def _step_hold(core, along, dt):
     return core._al_cur
 
 
-def _smooth_target(core, want_up, sign, yaw, rate, pace, dt):
-    r0 = _align_axis((0.0, sign, 0.0), want_up, _mat_mul(_rot_y(yaw), _rot_x(core.flip_ang)))
+def smooth_target(core, want_up, sign, yaw, rate, pace, dt):
+    r0 = align_axis((0.0, sign, 0.0), want_up, mat_mul(rot_y(yaw), rot_x(core.flip_ang)))
     if core.r_prev is None or dt <= 1e-6:
         core.up_filt, core.r_prev, core.w_ff = want_up, r0, (0.0, sign * rate, 0.0)
         return r0, core.w_ff
     r_ref = core.r_prev
-    r_tr = _mat_mul(_align_axis((r_ref[0][1], r_ref[1][1], r_ref[2][1]), want_up, r_ref), _rot_y(sign * rate * dt))
+    r_tr = mat_mul(align_axis((r_ref[0][1], r_ref[1][1], r_ref[2][1]), want_up, r_ref), rot_y(sign * rate * dt))
     wy = max(0.0, sign * want_up[1])
-    r_t = _mat_mul(r_tr, _rot_y((wy * wy) * _so3_error(r_tr, r0)[1]))
-    er = _so3_error(r_ref, r_t)
+    r_t = mat_mul(r_tr, rot_y((wy * wy) * so3_error(r_tr, r0)[1]))
+    er = so3_error(r_ref, r_t)
     boost = max(0.0, min(1.0, SO3['smooth_pace_scale'] * (pace - SO3['smooth_pace_lo'])))
     pole = SO3['smooth_pole_base'] + SO3['smooth_pole_boost'] * boost
     kd, a_p = SO3['smooth_kd_x'] * pole, pole * pole
@@ -225,21 +225,21 @@ def _smooth_target(core, want_up, sign, yaw, rate, pace, dt):
     w_max = SO3['smooth_wmax_base'] + SO3['smooth_wmax_boost'] * boost
     wt = (0.0, sign * rate, 0.0)
     w_ff = tuple(max(-w_max, min(w_max, core.w_ff[a] + max(
-        -a_max, min(a_max, kd * (_allowed_rate(er[a], a_p, pole) + wt[a] - core.w_ff[a]))) * dt))
+        -a_max, min(a_max, kd * (allowed_rate(er[a], a_p, pole) + wt[a] - core.w_ff[a]))) * dt))
         for a in (0, 1, 2))
-    r_des = _mat_mul(r_ref, _exp_so3(w_ff[0] * dt, w_ff[1] * dt, w_ff[2] * dt))
+    r_des = mat_mul(r_ref, _exp_so3(w_ff[0] * dt, w_ff[1] * dt, w_ff[2] * dt))
     core.up_filt, core.r_prev, core.w_ff = want_up, r_des, w_ff
     return r_des, w_ff
 
 
-def _flip_sense(has_r, stunt, jump, sense):
+def flip_sense(has_r, stunt, jump, sense):
     """Scalar twin of `so3_step.flip_sense_np`."""
     if stunt:
         return 0.0
     return (1.0 if jump > 0.0 else -1.0) if has_r and abs(jump) > 0.0 else sense
 
 
-def _sensed_error(er, sense):
+def sensed_error(er, sense):
     """Scalar twin of `so3_step.sensed_error`."""
     ang = math.sqrt((er[0] * er[0] + er[1] * er[1]) + er[2] * er[2])
     if sense * er[0] < 0.0 and ang > 0.5 * math.pi:
@@ -248,15 +248,15 @@ def _sensed_error(er, sense):
     return er, (0.0 if ang < 0.5 * math.pi else sense)
 
 
-def _so3_torques(core, turn, r_des, w_ff, spin, inertia, kp, kd, a_ff=(0.0, 0.0, 0.0), er=None):
-    er = _so3_error(turn, r_des) if er is None else er
+def so3_torques(core, turn, r_des, w_ff, spin, inertia, kp, kd, a_ff=(0.0, 0.0, 0.0), er=None):
+    er = so3_error(turn, r_des) if er is None else er
     ew = (w_ff[0] - spin[0], w_ff[1] - spin[1], w_ff[2] - spin[2])
     return (inertia[0] * (kp[0] * er[0] + kd[0] * ew[0] + a_ff[0] - core.turn_hat[0]) + (inertia[2] - inertia[1]) * spin[1] * spin[2],
             inertia[1] * (kp[1] * er[1] + kd[1] * ew[1] + a_ff[1] - core.turn_hat[1]) + (inertia[0] - inertia[2]) * spin[2] * spin[0],
             inertia[2] * (kp[2] * er[2] + kd[2] * ew[2] + a_ff[2] - core.turn_hat[2]) + (inertia[1] - inertia[0]) * spin[0] * spin[1])
 
 
-def _dive_vertical(ay_raw, a_horiz, light_val, falling, gravity):
+def dive_vertical(ay_raw, a_horiz, light_val, falling, gravity):
     """`(ay_des, ay_use)` for the desired thrust axis and vertical thrust projection.
 
     Keeps the thrust axis upright (`>= light_val * gravity`) when horizontal pull `a_horiz` is small
@@ -273,7 +273,7 @@ def _dive_vertical(ay_raw, a_horiz, light_val, falling, gravity):
     return ay_des, ay_use
 
 
-def _gov_speed(gov, boost, stunt, inv, rate, rate_thr, along, f_des, weight, gravity):
+def gov_speed(gov, boost, stunt, inv, rate, rate_thr, along, f_des, weight, gravity):
     """Governor speed target: full `gov * boost` in stunts or high thrust load (horizontal
     cornering or vertical climb/dive thrust), ramped smoothly to prevent low-altitude chatter."""
     if stunt or inv >= 0.5 or abs(rate) > rate_thr:

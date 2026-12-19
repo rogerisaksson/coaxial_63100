@@ -1,4 +1,4 @@
-"""The robot's leg's reach (`machine.body.reach`): its rows the robot's figure's laid anew; what they hold, its stops
+"""The robot's leg's reach (`machine.body.reach`). The reach's rows the robot's figure's laid anew; what they hold, its stops
 allow; a place landed stands in MuJoCo, either limb the one code; two feet's gap."""
 import importlib
 import math
@@ -161,7 +161,7 @@ def test_two_feet_clear_of_each_other(report):
         one = ((rng.uniform(-0.3, 0.3), 0.075, rng.uniform(-0.3, 0.3)), rng.uniform(-1.0, 1.0))
         other = ((rng.uniform(-0.3, 0.3), 0.075, rng.uniform(-0.3, 0.3)), rng.uniform(-1.0, 1.0))
         gap = reach.clear(one, other)
-        walked = min(math.dist(p, q) for p in _edge(reach._corners(one)) for q in _edge(reach._corners(other)))
+        walked = min(math.dist(p, q) for p in _edge(reach.corners(one)) for q in _edge(reach.corners(other)))
         if gap > 0.0:
             worst = max(worst, abs(gap - walked))
         else:

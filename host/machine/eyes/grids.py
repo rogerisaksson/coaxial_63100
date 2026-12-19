@@ -9,6 +9,7 @@
 
 The robot's map's and its picture's (`machine.eyes.voxels`, `machine.eyes.sight`).
 """
+from typing import Any
 import heapq
 import math
 
@@ -30,7 +31,7 @@ def grown(cells, r, join=None):
     return out
 
 
-def joined(on, offsets):
+def joined(on, offsets) -> list[tuple[Any, ...]]:
     """The connected groups of the set voxels of `on` (any rank), neighbours by `offsets` (one of each
     pair): each a tuple of index arrays, union-find on the flat indices with pointer jumping."""
     from tools.cores import vision

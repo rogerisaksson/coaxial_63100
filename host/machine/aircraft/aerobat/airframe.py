@@ -65,8 +65,8 @@ FLOOR_M, HOVER_M, WAKE_FLOOR_M_S, SETTLE_KD = (
     KINEMATICS['vertical']['wake_floor'], KINEMATICS['vertical']['settle_kd'])
 WATERFALL_HZ, WATERFALL_RAD = (KINEMATICS['oscillator'][k] for k in (
     'tictoc_frequency', 'tictoc_amplitude'))
-_AB_CFG = aircraft_compile.part('aerobat')
-DIVE_M_S = _AB_CFG['dive_m_s']
+AB_CFG = aircraft_compile.part('aerobat')
+DIVE_M_S = AB_CFG['dive_m_s']
 #: The aerobat's board turns its 17x8 propeller on the 63100's can; the propeller's top on the flight's
 #: clamp and a full pack's volts, as the page's drive has it.
 ROTOR, W_TOP = pull.drive(_AS['prop_inertia'], K_DRAG, aircraft_compile.motor_of('aerobat'))
@@ -110,7 +110,7 @@ def row_from_payload(payload, base=None):
 
 _mj_cfg = aircraft_compile.part('mujoco')
 ROLL_MU, TAIL_MU = _mj_cfg['wheel_mu'], _mj_cfg['tail_mu']
-TAIL_S, WHEEL_S, TOUCH_M = _mj_cfg['tail_solref_s'], _mj_cfg['wheel_solref_s'], _AB_CFG['touch_m']
+TAIL_S, WHEEL_S, TOUCH_M = _mj_cfg['tail_solref_s'], _mj_cfg['wheel_solref_s'], AB_CFG['touch_m']
 PROP_HALF_M = _mj_cfg['prop_half_m']
 #: The tail on asphalt, its fin 1 cm past the elevator, softer than the wheels: at their 0.03 s a
 #: touch read 37-143 N, 7-27 N m against the ailerons' 5.3.
@@ -127,7 +127,7 @@ def mjcf(things=()):
                 % ((name,) + tuple(box[0]) + tuple(box[1]) + (on,)) for name, box, on in boxes)
     m += ('<geom name="prop" type="cylinder" pos="0 %g 0" size="%g %g" euler="90 0 0" contype="1" '
           'conaffinity="1"/>' % (PROP_Z, PROP_R, PROP_HALF_M))
-    wheels = ((STRUT_Z[0], GEAR_TAIL_Z, _AB_CFG['tailwheel_x_share']), (STRUT_Z[1], GEAR_MAIN_Z, 1.0))
+    wheels = ((STRUT_Z[0], GEAR_TAIL_Z, AB_CFG['tailwheel_x_share']), (STRUT_Z[1], GEAR_MAIN_Z, 1.0))
     for k, (sx, (by, bz, x_sc)) in enumerate((sx, w) for sx in (-SKID_X, SKID_X) for w in wheels):
         m += ('<geom name="skid%d" type="sphere" pos="%g %g %g" size="%g" '
               'priority="1" solref="%g 1" friction="%g %g %g"/>'
@@ -137,22 +137,22 @@ def mjcf(things=()):
     return quad.mjcf(things, m, pos, MASS_KG, INERTIA)
 
 
-def _prop_drag(share, elev, ail, w):
+def prop_drag(share, elev, ail, w):
     """The propeller's torque, N m, at `w` rad/s, its thrust `share` of the static, its surfaces
     at `elev` and `ail`."""
     return (PROP_BASE + PROP_LOAD * share + PROP_SURF * (elev * elev + ail * ail)) * K_DRAG * w * w
 
 
-def _aero_cda(elev=0.0, ail=0.0):
-    cl_eff = _AB_CFG['cle_gain'] * CL_ALPHA * PROPWASH_SHARE * math.hypot(elev, ail)
+def aero_cda(elev=0.0, ail=0.0):
+    cl_eff = AB_CFG['cle_gain'] * CL_ALPHA * PROPWASH_SHARE * math.hypot(elev, ail)
     return BODY_CDA + WING_AREA * (CD0 + CD_INDUCED * cl_eff * cl_eff)
 
 
-def _aero_inflow(along, v_horiz, w_p):
+def aero_inflow(along, v_horiz, w_p):
     """The propeller's thrust's share of the static at `w_p` rad/s, the air `along` its axis and
     `v_horiz` across: none at INFLOW_J0 of its pitch's speed, more edgewise."""
     return (max(0.0, 1.0 - along / (INFLOW_J0 * max(1.0, BLADE_PITCH * abs(w_p) / math.tau)))
-            * (1.0 + _AB_CFG['inflow_gain'] * CL_ALPHA * min(INFLOW_FLOOR, v_horiz / max(w_p * PROP_R, WAKE_FLOOR_M_S))))
+            * (1.0 + AB_CFG['inflow_gain'] * CL_ALPHA * min(INFLOW_FLOOR, v_horiz / max(w_p * PROP_R, WAKE_FLOOR_M_S))))
 
 
 def prop_speed(thrust, along, v_horiz):
@@ -160,7 +160,7 @@ def prop_speed(thrust, along, v_horiz):
     the root of `K_THRUST w^2 _aero_inflow` = thrust, edgewise where the static's root has it."""
     c, need = along * math.tau / (INFLOW_J0 * BLADE_PITCH), max(0.0, thrust) / K_THRUST
     w = 0.5 * (c + math.sqrt(c * c + 4.0 * need))
-    edge = 1.0 + _AB_CFG['inflow_gain'] * CL_ALPHA * min(INFLOW_FLOOR, v_horiz / max(w * PROP_R, WAKE_FLOOR_M_S))
+    edge = 1.0 + AB_CFG['inflow_gain'] * CL_ALPHA * min(INFLOW_FLOOR, v_horiz / max(w * PROP_R, WAKE_FLOOR_M_S))
     return 0.5 * (c + math.sqrt(c * c + 4.0 * need / edge))
 
 

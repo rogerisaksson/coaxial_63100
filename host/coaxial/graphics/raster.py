@@ -46,7 +46,7 @@ SUBDOT = ((-0.375, -0.125), (0.125, -0.375),
 DOT_RANK = ((0, 6, 1, 7), (4, 2, 5, 3))
 
 
-def _spread(bits):
+def spread(bits):
     """How scattered one pattern's dots are: adjacent lit pairs, then the
     dispersed order as a tie-break.
     """
@@ -74,7 +74,7 @@ def _spread(bits):
 SHADE = tuple(
     tuple(chr(BRAILLE + bits) for bits in
           sorted((b for b in range(256) if bin(b).count('1') == rung),
-                 key=_spread))
+                 key=spread))
     for rung in range(9))
 
 #: How many rungs the ladder has above blank.

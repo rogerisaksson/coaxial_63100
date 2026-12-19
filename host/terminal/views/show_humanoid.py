@@ -139,7 +139,7 @@ def _mixed(a, b, k):
     return tuple(int(x + (y - x) * max(0.0, min(1.0, k))) for x, y in zip(a, b))
 
 
-def _steady_int(raw, held, key):
+def steady_int(raw, held, key):
     if held is None:
         return '%.0f' % raw
     prev = held.get(key)
@@ -152,11 +152,11 @@ def _patch(now, joint, shown, held=None):
     torque, power, peak = now['torque'][joint], now['power'][joint], max(1.0, float(now['peak'][joint]))
     if shown == 'power':
         ink = DRIVE_INK if power >= 0.0 else BRAKE_INK
-        return _steady_int(abs(power), held, ('power', joint)), _mixed(BOX_GROUND, ink, math.sqrt(abs(power) / (peak * RAD_S)))
+        return steady_int(abs(power), held, ('power', joint)), _mixed(BOX_GROUND, ink, math.sqrt(abs(power) / (peak * RAD_S)))
     if shown == 'temp':
         deg_c = float((now.get('temp') or {}).get(joint, 25.0))
-        return _steady_int(deg_c, held, ('temp', joint)), _mixed(BOX_GROUND, TEMP_INK, max(0.0, min(1.0, (deg_c - 25.0) / 85.0)))
-    return _steady_int(abs(torque), held, ('torque', joint)), _mixed(BOX_GROUND, TORQUE_INK, math.sqrt(abs(torque) / peak))
+        return steady_int(deg_c, held, ('temp', joint)), _mixed(BOX_GROUND, TEMP_INK, max(0.0, min(1.0, (deg_c - 25.0) / 85.0)))
+    return steady_int(abs(torque), held, ('torque', joint)), _mixed(BOX_GROUND, TORQUE_INK, math.sqrt(abs(torque) / peak))
 
 
 def _ink_on(ground):

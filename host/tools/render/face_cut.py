@@ -84,7 +84,7 @@ def _free_sides(cache_tok, loop_name, loop):
     lies by, the held points at a run's two ends its sides' first and last."""
     from tools.render import face_flush as fflush, face_partition as fpart, face_rim as frim
     others = np.vstack([fflush.resample(np.asarray(lp, float), 0.5) for nm, lp in fpart.input_loops(cache_tok).items() if nm != loop_name])
-    is_free = free(loop, others, frim._opening(), fpart.ADJ_PX + fpart.BAND_PX, 2.0 * frim.LID_PX)
+    is_free = free(loop, others, frim.opening(), fpart.ADJ_PX + fpart.BAND_PX, 2.0 * frim.LID_PX)
     if is_free.all() or not is_free.any():
         return loop, 0, []
     k, n = np.arange(len(loop)), len(loop)            # start amid the longest held stretch: a run and the held outline
@@ -102,7 +102,7 @@ def _surface(cache_tok, plate):
     """`plate`'s solved planes, z(x, y) (either side)."""
     from tools.render import face_creases as fcr
     pl = fcr.planes(cache_tok, plate)
-    return lambda x, y: float(np.dot(pl[fcr._facet(plate, abs(float(x)), float(y))], (abs(float(x)), float(y), 1.0)))
+    return lambda x, y: float(np.dot(pl[fcr.facet(plate, abs(float(x)), float(y))], (abs(float(x)), float(y), 1.0)))
 
 
 def to_q(cache_tok, plate, px):
@@ -129,7 +129,7 @@ def table():
     return {k: [tuple(r['line']) for r in v] for k, v in rows.items()}
 
 
-def _line(lines, a, b):
+def line(lines, a, b):
     """The line of `lines` that is the side `a` -> `b` (3/4 px) as robot_face_1 has it: within NEAR_PX of its middle
     and turned no more than CORNER_DEG off it; (point, unit along) or None."""
     t = (b - a) / max(float(np.hypot(*(b - a))), 1e-9)
@@ -142,7 +142,7 @@ def _line(lines, a, b):
     return None
 
 
-def _meet(l1, l2):
+def meet(l1, l2):
     """Where two lines (point, unit along) cross."""
     (p, d), (q, e) = l1, l2
     s = np.linalg.solve(np.c_[d, -e], q - p)
@@ -171,7 +171,7 @@ def _seated(cache_tok, loop_name):
         else:
             runs.append([(a, b)])
     for run in runs:
-        seen = [_line(lines, q[a], q[b]) for a, b in run]
+        seen = [line(lines, q[a], q[b]) for a, b in run]
         if any(s is None for s in seen):
             continue
         out = lambda ln, p: -float(_x(ln[1], p - ln[0]) * np.sign(_x(ln[1], inside - ln[0])))
@@ -185,7 +185,7 @@ def _seated(cache_tok, loop_name):
                 continue
             f0, f1 = out(ln, q[j]), out(ln, q[j + step])
             ends.append((j, q[j] + (q[j + step] - q[j]) * f0 / (f0 - f1), None))   # j and the held points off it go
-        corners = [_meet(seen[k], seen[k + 1]) for k in range(len(seen) - 1)]
+        corners = [meet(seen[k], seen[k + 1]) for k in range(len(seen) - 1)]
         path = [ends[0][1]] + corners + [ends[1][1]]
         pts = [path[0]]
         for p, r in zip(path[:-1], path[1:]):
@@ -223,7 +223,7 @@ def straight(cache_tok, loop_name):
     left = fpart.MIRROR.get(loop_name)
     if left is None:
         return _seated(cache_tok, loop_name)
-    return tuple(map(tuple, fpart._mirror(np.asarray(_seated(cache_tok, left), float))))
+    return tuple(map(tuple, fpart.mirror(np.asarray(_seated(cache_tok, left), float))))
 
 
 def _true(cache_tok, plate, px):
@@ -237,7 +237,7 @@ def _ring(cache_tok, plate, centre, radius, n=20):
     """A screw's round hole of `radius` (true mm) about `centre` (true mm, on the robot's left `plate`) on its facet, as
     the front picture shows it: `n` px points."""
     from tools.render import face_creases as fcr, face_ray as fr
-    a, b, _c = fcr.planes(cache_tok, plate)[fcr._facet(plate, centre[0] / fr.HEAD_SX, centre[1])]
+    a, b, _c = fcr.planes(cache_tok, plate)[fcr.facet(plate, centre[0] / fr.HEAD_SX, centre[1])]
     nrm = np.array((-a / fr.HEAD_SX, -b, 1.0))
     u = np.cross(nrm, (0.0, 0.0, 1.0)) if abs(a) + abs(b) > 1e-9 else np.array((1.0, 0.0, 0.0))
     u /= np.linalg.norm(u)

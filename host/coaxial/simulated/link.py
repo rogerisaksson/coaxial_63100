@@ -56,7 +56,7 @@ BROADCAST_REFUSAL = ('unit 0 is the broadcast address: every node acts on a '
                      'one node.')
 
 
-class _BroadcastRefuses:
+class BroadcastRefuses:
     """Every read on unit 0, refused the way the real board refuses it."""
 
     def __getattr__(self, _name):

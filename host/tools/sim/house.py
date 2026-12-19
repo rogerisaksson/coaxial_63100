@@ -20,7 +20,7 @@ when the fastest came and the seconds the robot's master bus's passivity control
 spasm is a group swung faster than the robot's own walk swings it (`walked`), a held one caught by that tank. A
 run's `parts`: the seconds its errand spent in each `phase/doing` to its stunt's begin (`stunt`, s); with --parts
 their means by verb, and with --against TREE each run on that tree's own bench too, the pair read run by run
-(`_paired`).
+(`paired`).
 """
 import argparse
 import json
@@ -265,7 +265,7 @@ def _relayed(argvs, bench=None) -> list[dict]:
     return [dict(json.loads(ln[-1])) if ln else dict(result='crashed', spasm={}) for ln in lines]
 
 
-def _paired(runs, rows, others):
+def paired(runs, rows, others):
     """Lines, a verb each, of `rows` (this tree's runs, `one`'s fields) beside `others` (the same `runs` on another
     tree): ok, fell and short on each, the paired runs ok on both - their seconds to the goal (`reached`) apart, by
     median and mean, and how many each way past 0.3 s -, their mean part apart where both tell `parts`, and the runs
@@ -341,7 +341,7 @@ def main(argv=None):
         print('%s parts: %s' % (verb, ', '.join('%s %.2f' % kv for kv in sorted(mean.items(), key=lambda kv: -kv[1]) if kv[1] >= 0.05)), flush=True)
     if args.against and not args.docks:
         others = _relayed(runs, os.path.join(os.path.abspath(args.against), 'host', 'tools', 'sim', 'house.py'))
-        print('\n'.join(_paired(runs, rows, others)), flush=True)
+        print('\n'.join(paired(runs, rows, others)), flush=True)
     return 0
 
 

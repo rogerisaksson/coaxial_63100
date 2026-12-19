@@ -24,7 +24,7 @@ DEFAULT_DUTY = 0.50
 DEFAULT_PHASES = ('U', 'V', 'W')
 
 
-def _start_imu(rig):
+def start_imu(rig):
     """Enable the rotation vector for the dashboard. True if it took."""
     if steady(rig.board.imu.settled, seconds=6.0) is not True:
         return False

@@ -18,7 +18,7 @@ from tools.render.face_honeycomb import (
 
 TUNING: dict[str, float] = fcal.load_calibration()['tuning']
 
-_CFG_CACHE: list[Any] = ['', TUNING]
+CFG_CACHE: list[Any] = ['', TUNING]
 _PANEL_CACHES: list[dict[Any, Any]] = []
 
 
@@ -46,14 +46,14 @@ def cached_panel(fn):
     return _wrap
 
 
-def _active_cam_delta(pid):
+def active_cam_delta(pid):
     p, d = cfg(), list(fhull.cam_delta_for(pid))
     i, k = {'front': (2, 'cam_f_dy'), 'profile90': (3, 'cam_s_dz'), 'threeQuarter': (1, 'cam_p_dx')}.get(pid, (2, 'cam_b_dy'))
     d[i] += p[k]
     return tuple(d)
 
 
-fr._CAM_DELTA_FN[0] = _active_cam_delta
+fr.CAM_DELTA_FN[0] = active_cam_delta
 
 
 def temple_prof_loop():
@@ -68,9 +68,9 @@ def cfg() -> dict[str, float]:
     raw = os.environ.get('FACE_TUNE_JSON')
     if not raw:
         return TUNING
-    if _CFG_CACHE[0] != raw:
-        _CFG_CACHE[:] = [raw, {**TUNING, **json.loads(raw)}]
-    return dict(_CFG_CACHE[1])
+    if CFG_CACHE[0] != raw:
+        CFG_CACHE[:] = [raw, {**TUNING, **json.loads(raw)}]
+    return dict(CFG_CACHE[1])
 
 
 def cache_key():
@@ -86,7 +86,7 @@ def shape_key(tok):
     return tok[:4] + tok[5:]
 
 
-def _sstep(e0, e1, x):
+def sstep(e0, e1, x):
     t = max(0.0, min(1.0, (x - e0) / (e1 - e0)))
     return t * t * (3.0 - 2.0 * t)
 
@@ -95,27 +95,27 @@ def _eval_head_mm(phi, y_loc, dr_sc=1.0):
     p, sin_p, cos_p = cfg(), math.sin(phi), math.cos(phi)
     ap, c_start, c_top = abs(math.atan2(sin_p, cos_p)), 8.0, p['crown_top']
     u_d = max(0.0, min(0.9994, (y_loc - c_start) / (c_top - c_start)))
-    exp_d = 2.22 - 0.34 * _sstep(1.45, 2.25, ap)
+    exp_d = 2.22 - 0.34 * sstep(1.45, 2.25, ap)
     dome_s = (max(1e-4, 1.0 - (u_d ** exp_d)) ** (1.0 / exp_d)) if y_loc > c_start else 1.0
     rx = 67.4 * dome_s
     if y_loc < c_start:
-        rx = 67.4 + (58.8 - 67.4) * _sstep(8.0, -28.0, y_loc)
-        rx += (42.0 - rx) * _sstep(-26.0, -68.0, y_loc)
-        rx += (22.0 - rx) * _sstep(-66.0, -86.0, y_loc)
-        occ_rx = 66.2 - 9.2 * _sstep(-6.0, -52.0, y_loc) - 8.5 * _sstep(-46.0, -72.0, y_loc)
-        rx += (occ_rx - rx) * _sstep(1.38, 2.05, ap)
-    dr = (dr_sc * fhull.head_dr_mm(phi, y_loc) * _sstep(0.35, 0.90, ap)) if dr_sc else 0.0
+        rx = 67.4 + (58.8 - 67.4) * sstep(8.0, -28.0, y_loc)
+        rx += (42.0 - rx) * sstep(-26.0, -68.0, y_loc)
+        rx += (22.0 - rx) * sstep(-66.0, -86.0, y_loc)
+        occ_rx = 66.2 - 9.2 * sstep(-6.0, -52.0, y_loc) - 8.5 * sstep(-46.0, -72.0, y_loc)
+        rx += (occ_rx - rx) * sstep(1.38, 2.05, ap)
+    dr = (dr_sc * fhull.head_dr_mm(phi, y_loc) * sstep(0.35, 0.90, ap)) if dr_sc else 0.0
     rx = rx * p['rx_scale'] + dr * abs(sin_p)
-    x_out, fw = rx * sin_p, _sstep(math.pi * 0.56, math.pi * 0.22, ap)
+    x_out, fw = rx * sin_p, sstep(math.pi * 0.56, math.pi * 0.22, ap)
     zf = ((69.2 - 3.2 * math.exp(-(((y_loc + 3.5) / 11.0) ** 2))
-           - 6.5 * _sstep(-36.0, -72.0, y_loc) - 13.5 * _sstep(-68.0, -88.0, y_loc)) * dome_s * p['zf_scale'])
-    zb = (((94.6 - 3.4 * _sstep(20.0, 66.0, y_loc)) * dome_s) if y_loc > c_start
-          else (94.6 - 8.5 * _sstep(-6.0, -48.0, y_loc) - 10.5 * _sstep(-44.0, -72.0, y_loc))) * p['zb_scale']
-    z = (zb + (zf - zb) * fw + dr) * cos_p - 5.2 * _sstep(-22.0, 82.0, y_loc)
+           - 6.5 * sstep(-36.0, -72.0, y_loc) - 13.5 * sstep(-68.0, -88.0, y_loc)) * dome_s * p['zf_scale'])
+    zb = (((94.6 - 3.4 * sstep(20.0, 66.0, y_loc)) * dome_s) if y_loc > c_start
+          else (94.6 - 8.5 * sstep(-6.0, -48.0, y_loc) - 10.5 * sstep(-44.0, -72.0, y_loc))) * p['zb_scale']
+    z = (zb + (zf - zb) * fw + dr) * cos_p - 5.2 * sstep(-22.0, 82.0, y_loc)
     if ap < 1.35 and -90.0 < y_loc < 18.0:
-        z -= 13.8 * _sstep(0.14, 0.92, ap) * _sstep(1.34, 0.96, ap) * _sstep(18.0, -14.0, y_loc)
+        z -= 13.8 * sstep(0.14, 0.92, ap) * sstep(1.34, 0.96, ap) * sstep(18.0, -14.0, y_loc)
         z -= 6.8 * math.exp(-(((ap - 0.42) / 0.22) ** 2 + ((y_loc + 5.5) / 8.2) ** 2))
-    return (x_out, fr.HEAD_CENTER_Y + y_loc + 0.68 * dr * _sstep(48.0, 82.0, y_loc), z)
+    return (x_out, fr.HEAD_CENTER_Y + y_loc + 0.68 * dr * sstep(48.0, 82.0, y_loc), z)
 
 
 def eval_head_surface_mm(phi, y_loc):
@@ -132,7 +132,7 @@ def sample_head_surface_mm(phi, y_loc):
     return p0, (n / ln if ln >= 1e-6 else np.array([math.sin(phi), 0.5, math.cos(phi)], float))
 
 
-def _smoother(t):
+def smoother(t):
     t = max(0.0, min(1.0, t))
     return t * t * t * (t * (6.0 * t - 15.0) + 10.0)
 
@@ -140,7 +140,7 @@ def _smoother(t):
 def _ref_weight(sp):
     """robot_face_1's law share at latitude `sp`: 1 on the crown, 0 at its tiara and nape latitudes."""
     st, sr, sn = 0.769, -0.948, -1.424
-    return (1.0 - _smoother(sp / st)) * (1.0 - _smoother((sr - sp) / (sr - sn)))
+    return (1.0 - smoother(sp / st)) * (1.0 - smoother((sr - sp) / (sr - sn)))
 
 
 def _crown_yl(cs, cl, p):
@@ -156,8 +156,8 @@ def _ref_c(yl, cl, p):
     return math.acos(min(1.0, q / max(cl, 1e-6)))
 
 
-def _eval_crown_dome_mm(s, c, dr_sc=1.0):
-    p, ss, ux, cos_c = cfg(), _sstep, math.sin(c), math.cos(c)
+def eval_crown_dome_mm(s, c, dr_sc=1.0):
+    p, ss, ux, cos_c = cfg(), sstep, math.sin(c), math.cos(c)
     ax, cl = abs(ux), math.cos(s + 0.145)
     cs = cos_c * cl
     u_pos, (yv, yr) = max(0.0, cs), _crown_yl(cs, cl, p)
@@ -174,45 +174,45 @@ def _eval_crown_dome_mm(s, c, dr_sc=1.0):
 
 def sample_crown_dome_mm(s_rad, c_rad):
     np, eps = np_mod(), 0.008
-    p0 = np.asarray(_eval_crown_dome_mm(s_rad, c_rad, 1.0), float)
-    dc = np.asarray(_eval_crown_dome_mm(s_rad, c_rad + eps, 0.45), float) - np.asarray(_eval_crown_dome_mm(s_rad, c_rad - eps, 0.45), float)
-    dns = np.asarray(_eval_crown_dome_mm(s_rad - eps, c_rad, 0.45), float) - np.asarray(_eval_crown_dome_mm(s_rad + eps, c_rad, 0.45), float)
+    p0 = np.asarray(eval_crown_dome_mm(s_rad, c_rad, 1.0), float)
+    dc = np.asarray(eval_crown_dome_mm(s_rad, c_rad + eps, 0.45), float) - np.asarray(eval_crown_dome_mm(s_rad, c_rad - eps, 0.45), float)
+    dns = np.asarray(eval_crown_dome_mm(s_rad - eps, c_rad, 0.45), float) - np.asarray(eval_crown_dome_mm(s_rad + eps, c_rad, 0.45), float)
     n = np.cross(dc, dns)
     ln = float(np.linalg.norm(n))
     return p0, (n / ln if ln >= 1e-6 else np.array([0.0, 1.0, 0.0], float))
 
 
-def _s_seam(row, c):
+def s_seam(row, c):
     a, b = fv.spec()['seams'][row]
     return a + b * float(c) * float(c)
 
 
-def _c_outer_arch(s_rad):
+def c_outer_arch(s_rad):
     """Plate edge as low as under the vault law on front/mid rows; rear rows keep temple clearance."""
     fs, p = float(s_rad), cfg()
     c0 = (0.806 - 0.062 * math.exp(-(((fs + 0.82) / 0.50) ** 2))
-          - 0.132 * (max(0.0, fs - 0.12) ** 1.5) + 0.065 * _sstep(-1.15, -1.88, fs))
+          - 0.132 * (max(0.0, fs - 0.12) ** 1.5) + 0.065 * sstep(-1.15, -1.88, fs))
     sp, s3, s5 = fs + 0.145, -0.449 + 0.145, -0.948
     cl = math.cos(sp)
     ce = _ref_c(_crown_yl(math.cos(c0) * cl, cl, p)[0], cl, p)
-    return c0 + (ce - c0) * _ref_weight(sp) * (1.0 - _smoother((s3 - sp) / (s3 - s5)))
+    return c0 + (ce - c0) * _ref_weight(sp) * (1.0 - smoother((s3 - sp) / (s3 - s5)))
 
 
 def _sc_band_plate(r_hi, r_lo, c0, c1, off_mm, use_arch=False):
     np = np_mod()
-    c1a = _c_outer_arch(_s_seam(r_hi, c1)) if use_arch else float(c1)
-    c1b = _c_outer_arch(_s_seam(r_lo, c1)) if use_arch else float(c1)
-    p00, p01 = sample_crown_dome_mm(_s_seam(r_hi, c0), c0)[0], sample_crown_dome_mm(_s_seam(r_hi, c1a), c1a)[0]
-    p10, p11 = sample_crown_dome_mm(_s_seam(r_lo, c0), c0)[0], sample_crown_dome_mm(_s_seam(r_lo, c1b), c1b)[0]
+    c1a = c_outer_arch(s_seam(r_hi, c1)) if use_arch else float(c1)
+    c1b = c_outer_arch(s_seam(r_lo, c1)) if use_arch else float(c1)
+    p00, p01 = sample_crown_dome_mm(s_seam(r_hi, c0), c0)[0], sample_crown_dome_mm(s_seam(r_hi, c1a), c1a)[0]
+    p10, p11 = sample_crown_dome_mm(s_seam(r_lo, c0), c0)[0], sample_crown_dome_mm(s_seam(r_lo, c1b), c1b)[0]
     hs = 0.25 * float(np.linalg.norm(p10 - p00) + np.linalg.norm(p11 - p01))
     hw0, hw1 = 0.5 * float(np.linalg.norm(p01 - p00)), 0.5 * float(np.linalg.norm(p11 - p10))
 
     def eval_sc(u, v):
         tv = max(-0.04, min(1.04, 0.5 - float(v) / max(1e-3, 2.0 * hs)))
         tu = max(-0.04, min(1.04, 0.5 + float(u) / max(1e-3, 2.0 * (hw0 * (1.0 - tv) + hw1 * tv))))
-        c_out = _c_outer_arch(_s_seam(r_hi, c1a) * (1.0 - tv) + _s_seam(r_lo, c1b) * tv) if use_arch else float(c1)
+        c_out = c_outer_arch(s_seam(r_hi, c1a) * (1.0 - tv) + s_seam(r_lo, c1b) * tv) if use_arch else float(c1)
         cr = c0 + (c_out - c0) * tu
-        return sample_crown_dome_mm(_s_seam(r_hi, cr) * (1.0 - tv) + _s_seam(r_lo, cr) * tv, cr)
+        return sample_crown_dome_mm(s_seam(r_hi, cr) * (1.0 - tv) + s_seam(r_lo, cr) * tv, cr)
 
     tris = curved_poly_plate([(-hw0, hs), (hw0, hs), (hw1, -hs), (-hw1, -hs)],
                              lambda u, v, w: fr.canon_to_head(eval_sc(u, v)[0] + (off_mm + w / fr.SCALE_M) * eval_sc(u, v)[1]),
@@ -242,7 +242,7 @@ def cranium_dome_plates():
 def eval_temple_abs_x(y_mm, z_mm):
     """Smooth super-ellipsoidal temple `|X|(Y, Z)`."""
     p, fy, fz = cfg(), float(y_mm), float(z_mm)
-    base = p['temp_xp'] + (p['temp_xa'] - p['temp_xp']) * _sstep(-52.0, 6.0, fz)
+    base = p['temp_xp'] + (p['temp_xa'] - p['temp_xp']) * sstep(-52.0, 6.0, fz)
     cy = 4.85 * (max(0.0, (fy - 166.5) / 25.0) ** 4.1) + 4.95 * (max(0.0, (166.5 - fy) / 24.0) ** 1.50)
     cz = 15.8 * (max(0.0, (-24.0 - fz) / 44.0) ** 1.80) + 12.6 * (max(0.0, (fz + 20.0) / 40.0) ** 2.65)
     po = fhull.panel_offset('temple-hex-bezels', fy, fz)

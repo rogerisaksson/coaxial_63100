@@ -196,7 +196,7 @@ def land(limb, hip, heading, want, short=0.0, pitch=0.0):
     return (ankle, yaw), (-out, inside)[out <= 0.0]
 
 
-def _corners(foot):
+def corners(foot):
     (x, _y, z), yaw = foot
     c, s = math.cos(yaw), math.sin(yaw)
     return [(x + px * c + pz * s, z - px * s + pz * c) for px, pz in FOOT]
@@ -221,7 +221,7 @@ def _to(p, a, b):
 def clear(one, other):
     """m between two feet flat on the floor, each (ankle, yaw), heel to toes' tips; negative,
     overlapping by that."""
-    a, b = _corners(one), _corners(other)
+    a, b = corners(one), corners(other)
     gap = max(_apart(a, b), _apart(b, a))
     dist = min(min(_to(p, q0, q1) for p in a for q0, q1 in zip(b, b[1:] + b[:1])),
                min(_to(p, q0, q1) for p in b for q0, q1 in zip(a, a[1:] + a[:1])))

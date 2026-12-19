@@ -139,7 +139,7 @@ def plan(rig, args):
     return layout, chain
 
 
-def _line_share(link):
+def line_share(link):
     """How much of the line the stream is actually claiming, when the link
     knows its baud and its bits.
     """
@@ -183,7 +183,7 @@ def take_link(link, seen, now):
     link.update({k: seen[k] for k in ('host', 'peak', 'dropped', 'backlog')})
 
 
-def _clocked(clock, rig, now):
+def clocked(clock, rig, now):
     """The board's state, and the loop's own rate differentiated off the
     board's trigger count - live, and not the figure the chain was
     designed against: the two part company the moment the link is busy.

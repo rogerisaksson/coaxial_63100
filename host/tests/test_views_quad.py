@@ -234,7 +234,7 @@ def test_its_thrust_and_its_line_are_drawn(report):
     pose = {'at': (0.0, 2.0, 0.0), 'turn': ((1.0, 0.0, 0.0), (0.0, 1.0, 0.0), (0.0, 0.0, 1.0))}
 
     def dots(newtons):
-        (drawn, ink, _over), = quadcopter._arrows(pose, [newtons] * 4, m, cam, pose['at'])
+        (drawn, ink, _over), = quadcopter.arrows(pose, [newtons] * 4, m, cam, pose['at'])
         return int(drawn.sum()), ink
     none, (small, ink), (big, _ink) = dots(0.0)[0], dots(10.0), dots(40.0)
     report.check('an arrow a rotor in its own ink, the longer the more it pulls, none for none',
@@ -337,9 +337,9 @@ def test_avionics_tapes_radar_scope_and_wind_wake(report):
     I3, R90 = ((1, 0, 0), (0, 1, 0), (0, 0, 1)), ((0, -1, 0), (1, 0, 0), (0, 0, 1))
     pf = {'at': (2.0, 3.2, -4.0), 'vel': (9.0, 2.2, -6.0), 'acc': (16.0, 22.0, -8.0), 'a': 22.0, 'turn': I3}
     pc = {'at': (0.0, 1.5, 0.0), 'vel': (0.0, 0.0, 0.0), 'acc': (0.0, 0.0, 0.0), 'a': 0.0, 'turn': I3}
-    g_park = avionics._g_load({'h': 0.0, 'vel': (0, 0, 0), 'acc': (0, -5.3, 0)})
-    g_fall = avionics._g_load({'h': 12.0, 'vel': (0, -10, 0), 'acc': (0, -avionics.GRAVITY, 0), 'turn': R90})
-    g_roll = avionics._g_load({'h': 5.0, 'vel': (6, 0, 0), 'acc': (0, 0, 0), 'turn': R90})
+    g_park = avionics.g_load({'h': 0.0, 'vel': (0, 0, 0), 'acc': (0, -5.3, 0)})
+    g_fall = avionics.g_load({'h': 12.0, 'vel': (0, -10, 0), 'acc': (0, -avionics.GRAVITY, 0), 'turn': R90})
+    g_roll = avionics.g_load({'h': 5.0, 'vel': (6, 0, 0), 'acc': (0, 0, 0), 'turn': R90})
     t_on, t_off = avionics.speed_alt_tapes(pf, 96, 30, gate=2), avionics.speed_alt_tapes(pf, 96, 30, gate=None)
     t_txt = ''.join(chr(cp) for _p, (cp, _k) in sorted(t_on.items()))
     g_hi, g_lo = avionics.g_load_bar(pf, 96, 30, clock=1.2), avionics.g_load_bar(pc, 96, 30, clock=1.2)
@@ -358,14 +358,14 @@ def test_avionics_tapes_radar_scope_and_wind_wake(report):
 
     pts = [(i * 1.0, 1.2 + 0.1 * i, 58.0, 1900.0 if i == 10 else 450.0, 46.0) for i in range(25)]
     h_lines = traces.heights(pts, 25.0, 36)
-    wind._WAKE.clear()
+    wind.WAKE.clear()
     try:
         for wx, wz in ((4.0, 0.0), (2.5, 3.0), (0.0, 4.2)):
             w_lines = wind.pointer({'kind': 'gusty', 'wind': (wx, 0.0, wz), 'steady': (1.0, 0.0, 1.0),
                                     'come': (2.5, 0.2, 1.8, 0.5), 'kept': False, 'for': 5.0, 'blows': 1.2}, 2.0, 0.0)
         has_wake = any(wind.WAKE_INK in ln for ln in w_lines)
     finally:
-        wind._WAKE.clear()
+        wind.WAKE.clear()
     report.check('oscilloscope traces emit graticule + peak-hold and wind dial trails gust wake',
                  any(traces.GRATICULE_INK in ln for ln in h_lines) and any(traces.PEAK_INK in ln for ln in h_lines)
                  and has_wake, has_wake)

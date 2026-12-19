@@ -18,7 +18,7 @@ import math
 import weakref
 
 from machine import libm, libm_bound
-from machine.eyes.stereo import BASELINE_M, FOVY_DEG, H, W, _EY, _np, indices
+from machine.eyes.stereo import BASELINE_M, FOVY_DEG, H, W, EY, _np, indices
 from machine.eyes.voxels import CELL_M, X_M, Z_M
 from machine.eyes import epipolar, gimbal, grids, ground, instances, sight_looks as _looks, squint, voxels
 from machine.eyes.grids import coded, convex, joined_by, rim as _rim
@@ -26,12 +26,12 @@ from machine.eyes.grids import coded, convex, joined_by, rim as _rim
 #: A look's points every EVERY'th pixel each way: at 640 x 480 the robot's map's 19 200 points a look as at
 #: 320 x 240 every second - its cost theirs, 45 ms a look against 161 every second -, each point's depth twice
 #: as fine.
-EVERY = int(_EY['every'])
+EVERY = int(EY['every'])
 
 #: A look LOOK_S apart. What the robot has not seen is open: its way is planned through it and again
 #: as it sees - held shut, a target unseen had no way and every first word a look round first, 14 s on
 #: 23 steps.
-LOOK_S = float(_EY['look_s'])
+LOOK_S = float(EY['look_s'])
 #: How far a look's pixels are kept (`Eyes.shot`), across the robot's map's floor (X_M, Z_M), m: its map takes
 #: those within FAR_M (`voxels.Map.add`), its picture tells the rest by their look (`Keep.hulls`).
 REACH_M = math.hypot(X_M[1] - X_M[0], Z_M[1] - Z_M[0])
@@ -43,7 +43,7 @@ assets, lights = _looks.assets, _looks.lights
 #: The page's picture of the robot's view, pixels wide and high (`coaxial.graphics.inset`); a lump of one look
 #: smaller than a cell of it - its points every EVERY'th pixel each way - its picture leaves untold,
 #: points.
-VIEW = tuple(int(v) for v in _EY['view'])
+VIEW = tuple(int(v) for v in EY['view'])
 LUMP = (W // VIEW[0]) * (H // VIEW[1]) // (EVERY * EVERY)
 
 
@@ -144,7 +144,7 @@ class Eyes:
         self.held = dict(held) if held is not None else {
             s: gimbal.played(self.held[s], gimbal.angles(s, gz, True), s, True) for s in ('left', 'right')}
         (lr, lc), (told, rc) = [(gimbal.eye(s, a, True), gimbal.place(s, a, True)) for s, a in self.held.items()]
-        for _ in range(int(_EY['squint_iters'])):
+        for _ in range(int(EY['squint_iters'])):
             rr = told @ self.squint.turn()
             left, right, disp, kept, laid = epipolar.matched(seen.left, seen.right, lr, rr, rc - lc)
             start, again = self.squint.told(laid, left, right, disp, kept, lr, rr, rc - lc, gz, start)
@@ -163,7 +163,7 @@ class Eyes:
         kept = z < REACH_M
         at = gimbal.place('left', (0.0, 0.0), True)
         return (Seen(left, None, *eye_pose(head, gimbal.mounted('left', True), at)),
-                np.where(kept, focal() * BASELINE_M / np.maximum(z, _EY['depth_eps']), 0.0), kept)
+                np.where(kept, focal() * BASELINE_M / np.maximum(z, EY['depth_eps']), 0.0), kept)
 
     def truth(self, world):
         """The left eye's depth from the renderer's own buffer, m, each pixel its area's mean (`_area`): the
@@ -185,7 +185,7 @@ def _area(a):
 
 def depth(disp):
     """Depth along the eye's axis, m, from a disparity."""
-    return focal() * BASELINE_M / _np().maximum(disp, _EY['disp_eps'])
+    return focal() * BASELINE_M / _np().maximum(disp, EY['disp_eps'])
 
 
 def points(seen, disp, kept, every=EVERY):
@@ -195,7 +195,7 @@ def points(seen, disp, kept, every=EVERY):
     rows, cols = indices(np)
     sel = kept & (rows % every == 0) & (cols % every == 0)
     cam = epipolar.points(rows[sel], cols[sel], disp[sel], *seen.lay)
-    return cam @ seen.turn.T + seen.at, seen.left[sel].astype(np.float32) / _EY['rgb_max'], rows[sel], cols[sel]
+    return cam @ seen.turn.T + seen.at, seen.left[sel].astype(np.float32) / EY['rgb_max'], rows[sel], cols[sel]
 
 
 class Look:
@@ -325,7 +325,7 @@ class Keep:
         index[r_g, c_g] = np.arange(len(off))
         xyz_grid[r_g, c_g] = xyz
         low_grid[r_g, c_g] = low
-        lumps = _split_lumps([index[g] for _j, g in joined_by(grid, voxels._BESIDE, xyz_grid, _EY['lump_join_m'], low_grid) if len(index[g]) >= LUMP], xyz, low)
+        lumps = _split_lumps([index[g] for _j, g in joined_by(grid, voxels.BESIDE, xyz_grid, EY['lump_join_m'], low_grid) if len(index[g]) >= LUMP], xyz, low)
         level = np.array([bool(low[i[0]]) for i in lumps], bool)
         ground = level & np.array([away[off[i]].max() >= REACH_M - voxels.CELL_M for i in lumps], bool)
         lo = np.array([xyz[i].min(axis=0) for i in lumps]).reshape(-1, 3)
@@ -372,7 +372,7 @@ def _split_lumps(lumps, xyz, low):
             ik -= ik.mean(axis=0)
             _w, v = np.linalg.eigh(ik.T @ ik)
             along, across = ik @ v[:, 1], ik @ v[:, 0]
-            near = np.unique((cells[:, None] + (voxels._ROUND[:, 0] * span + voxels._ROUND[:, 1])[None, :]).ravel())
+            near = np.unique((cells[:, None] + (voxels.ROUND[:, 0] * span + voxels.ROUND[:, 1])[None, :]).ravel())
             if len(cells) > 1 and (np.ptp(along) + 1.0) * (np.ptp(across) + 1.0) > len(near) + 1e-9:
                 a, b = idx[along >= 0.0], idx[along < 0.0]
                 if len(a) >= LUMP and len(b) >= LUMP:

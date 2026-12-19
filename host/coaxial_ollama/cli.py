@@ -15,7 +15,7 @@ from coaxial.comm import session as sessionmod
 from coaxial.errors import RigError
 from coaxial.simulated import SimulatedSession
 from coaxial_mcp import detail, render
-from coaxial_ollama.debug import Chat, _printable
+from coaxial_ollama.debug import Chat, printable
 from coaxial_ollama.words import PROMPT
 
 
@@ -370,9 +370,9 @@ def main(argv=None):
     args = parse(argv)
     # Before anything prints, error branches included: the console may not
     # hold the answer's alphabet.
-    _printable(sys.stdin)
-    _printable(sys.stdout)
-    _printable(sys.stderr)
+    printable(sys.stdin)
+    printable(sys.stdout)
+    printable(sys.stderr)
     question = ' '.join(args.question).strip()
     if not question and not args.repl and not sys.stdin.isatty():
         # `sed -n 1,40p log | dbg` is a question about a log.

@@ -6,7 +6,7 @@ from terminal.ui.scroll import UP
 from terminal.views.rotor.layout import (BOARD_NODES, BOX, CAPTION_ROWS, HEADROOM_AT,
                                          HEADROOM_TITLES, HOP_ROWS, LEFT_COLUMNS, NTC_AT,
                                          RIGHT_COLUMNS, SOA_NODES)
-from terminal.views.rotor.thermal import _policy, headrooms, watts, watts_bar, winding
+from terminal.views.rotor.thermal import policy, headrooms, watts, watts_bar, winding
 
 
 #: Their names on the leaders. SWITCH, not BOARD: the margin is the six leg
@@ -175,7 +175,7 @@ def _foot_line(view):
     head = '%s WINDING %5.1f %sC' % (UP, winding(view), DEGREE)
     tail = 'POWER %5.2f kW %s' % (watts(view) / 1000.0, UP)
     # A stroke each, leaving the head and rising toward the level above it.
-    label, word, ink = _policy(view)
+    label, word, ink = policy(view)
     middle = len(label) + 1 + len(word)
     room = BOX.width - len(head) - len(tail)
     left = max(0, (room - middle) // 2)

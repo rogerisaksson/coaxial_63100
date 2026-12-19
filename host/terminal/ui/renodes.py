@@ -27,7 +27,7 @@ def _own_pids():
     return protocol_emulator.live_pids()
 
 
-def _walk_renodes(root_pid, exclude=frozenset()):
+def walk_renodes(root_pid, exclude=frozenset()):
     """Fallback descendant walk when `psutil.Process.children` hits AccessDenied on one child."""
     import psutil
     kids = {}
@@ -59,7 +59,7 @@ def _count(me):
     try:
         children = me.children(recursive=True)
     except psutil.AccessDenied:
-        return len(own) + _walk_renodes(me.pid, own)
+        return len(own) + walk_renodes(me.pid, own)
     except psutil.Error:
         return len(own) or None
     found = 0

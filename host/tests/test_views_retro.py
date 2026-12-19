@@ -20,7 +20,7 @@ def test_crt_collapse_tear_corner_convergence_and_menu_bus(report):
 
     try:
         lines = ['\x1b[38;2;80;180;190m' + ('\u28ff' * 60) + '\x1b[0m' for _ in range(20)]
-        off_fn = tube._off_frame(lines)
+        off_fn = tube.off_frame(lines)
         f0 = off_fn(0.0, 60, 20)
         f_fold = off_fn(tube.FOLDED * 0.5, 60, 20)
         f_dot = off_fn(0.90, 60, 20)
@@ -60,9 +60,9 @@ def test_crt_collapse_tear_corner_convergence_and_menu_bus(report):
 
         # Corner chromatic misconvergence bleeds strictly inside outer corners, never mid-screen.
         hot = Style(color=Color.from_rgb(250, 230, 190))
-        rows = [chrome._Row([Segment(' ' * 40)]) for _ in range(16)]
-        rows[1] = chrome._Row([Segment('  ', None), Segment('XX', hot), Segment(' ' * 36, None)])
-        rows[8] = chrome._Row([Segment(' ' * 18, None), Segment('XX', hot), Segment(' ' * 20, None)])
+        rows = [chrome.Row([Segment(' ' * 40)]) for _ in range(16)]
+        rows[1] = chrome.Row([Segment('  ', None), Segment('XX', hot), Segment(' ' * 36, None)])
+        rows[8] = chrome.Row([Segment(' ' * 18, None), Segment('XX', hot), Segment(' ' * 20, None)])
         stride = 42
         free = bytearray([1] * (stride * 18))
         for r, c in ((1, 2), (1, 3), (8, 18), (8, 19)):
@@ -72,7 +72,7 @@ def test_crt_collapse_tear_corner_convergence_and_menu_bus(report):
                      placed == 2 and bool(rows[1].put) and not rows[8].put,
                      f'placed={placed} r1={sorted(rows[1].put)} r8={sorted(rows[8].put)}')
 
-        menu_rows = [chrome._Row([Segment(' ' * 48)]) for _ in range(14)]
+        menu_rows = [chrome.Row([Segment(' ' * 48)]) for _ in range(14)]
         bus_n = crt_retro.apply_menu_bus(menu_rows, 2.3, chrome._put, 'spinner')
         report.check('main-menu vertical data-bus spine draws sparse travelling packets in column 0',
                      bus_n >= 4 and all(0 in r.put for r in menu_rows if r.put), f'bus_n={bus_n}')
@@ -159,17 +159,17 @@ def test_foc_scope_balance_scope_tape_deck_and_semiotics(report):
                  and not avionics_retro.esper_joint_badge({}, 90, 30),
                  f'bal={bal_plain!r} esp={esp_txt!r}')
 
-    was_active = recorder._ACTIVE[0]
+    was_active = recorder.ACTIVE[0]
     try:
         rec = recorder.started('quad', ('t',))
         recorder.added(rec, [[0.1], [0.2], [0.3]])
         lbl0 = recorder.tape_label(now=0.0)
         lbl1 = recorder.tape_label(now=0.25)
         strip = crt_retro.header_strip(now=0.25)
-        recorder._ACTIVE[0] = None
+        recorder.ACTIVE[0] = None
         idle_lbl = recorder.tape_label(now=0.25)
     finally:
-        recorder._ACTIVE[0] = was_active
+        recorder.ACTIVE[0] = was_active
     icons = crt_retro.pack_icon(0.65) + crt_retro.soa_icon(0.95, True, False) + crt_retro.bus_icon(55.0, 52.0)
     report.check('cassette tape deck animates in header while recording and semiotic icons stay single-cell',
                  'TAPE 0003' in lbl0 and lbl0 != lbl1 and 'TAPE 0003' in strip.plain and not idle_lbl
@@ -213,7 +213,7 @@ def test_menu_tab_hint_blink_and_all_column_decode(report):
     finally:
         bindings.UX['column'] = was_col
         bindings.UX['flash'] = was_flash
-        taskbar._HINT['at'] = -10.0
+        taskbar.HINT['at'] = -10.0
 
     # 4-column teletype decode keeps fixed column widths during animation (no LED dot) and settles cleanly.
     r_mid = chrome_row.teletype_pick('\u2847 ', 'D', 'QUAD ACRO FLYING', 20,
@@ -289,8 +289,8 @@ def test_docked_foc_panel_and_braille_o_radar(report):
                  f'r_quad={r_quad:.1f} r_aero={r_aero:.1f} next_dots={next_dots}')
 
     # Slalom pylons on airfield (G3..G7) draw horizontally mirrored '[' / ']' pass brackets even in steep weave turns.
-    p_dirs_a = avionics._pylon_dirs(airfield)
-    p_dirs_q = avionics._pylon_dirs(grounds)
+    p_dirs_a = avionics.pylon_dirs(airfield)
+    p_dirs_q = avionics.pylon_dirs(grounds)
     p3, p4 = airfield.GATES[3], airfield.GATES[4]
 
     def _has_bracket(rad, sign):

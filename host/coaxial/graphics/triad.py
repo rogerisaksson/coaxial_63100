@@ -1,7 +1,7 @@
 """The board's X, Y and Z as a gizmo in the frame's upper right."""
 import math
 
-from coaxial.graphics.lines import _trace
+from coaxial.graphics.lines import trace
 from coaxial.graphics.raster import BRAILLE, BRAILLE_BITS
 from machine.rig.ansi import rgb as _rgb
 
@@ -94,7 +94,7 @@ def _triad(grid, tone, cam, m, colour):
             if at not in inks or inks[at][0] < cue:
                 inks[at] = (cue, code)
 
-        _trace(x0, y0, 1.0, x0 + dx, y0 + dy, 1.0, dot)
+        trace(x0, y0, 1.0, x0 + dx, y0 + dy, 1.0, dot)
         # The letter: the cell one letter past the tip along the axis, a letter
         # being a column wide and a row tall - the point moves as smoothly as
         # the tip does, so the letter follows a cell at a time.

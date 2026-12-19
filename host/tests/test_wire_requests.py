@@ -6,19 +6,19 @@ import re
 import sys
 
 from tools.dev.focus import chosen
-from structure_kit import HOST, OP_CLASSES, REPO, Report, _DISPATCH, _c_defines, _c_reads, _command_files
+from structure_kit import HOST, OP_CLASSES, REPO, Report, DISPATCH, c_defines, c_reads, command_files
 
 
 def _c_requests():
     """{(PREFIX, OP): reads} for every op a command file dispatches."""
     found = {}
-    for rel in _command_files():
+    for rel in command_files():
         with io.open(os.path.join(REPO, *rel.split('/')), encoding='utf-8') as fh:
             text = fh.read()
         text = re.sub(r'/\*.*?\*/', ' ', text, flags=re.S)
-        defines = _c_defines(text)
-        for prefix, op, handler, first in _DISPATCH.findall(text):
-            found[(prefix, op)] = _c_reads(text, handler, defines) if first == 'in' else []
+        defines = c_defines(text)
+        for prefix, op, handler, first in DISPATCH.findall(text):
+            found[(prefix, op)] = c_reads(text, handler, defines) if first == 'in' else []
     return found
 
 

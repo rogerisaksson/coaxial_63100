@@ -5,8 +5,8 @@ instead of the tessellation's own folds.
 """
 import math
 
-from coaxial.graphics.creases import OUTLINE_LEVEL, OUTLINE_RISE, OUTLINES_KEPT, _outline_source
-from coaxial.graphics.solids import _slab_bottom, _slab_top
+from coaxial.graphics.creases import OUTLINE_LEVEL, OUTLINE_RISE, OUTLINES_KEPT, outline_source
+from coaxial.graphics.solids import slab_bottom, slab_top
 
 
 #: The parts as blocks and drums, the pre-scan. A part's crease loops
@@ -36,27 +36,27 @@ STEREO_SEGMENTS = 24   # a drum's circle
 STEREO_NEST = 0.6
 
 
-_STEREO = {}
+STEREO = {}
 
 
-def _stereotypes():
+def stereotypes():
     """[(kind, extent, data)] for the outline source, built once per
     source: 'block' and 'arch' carry 3D segments, 'drum' (cx, cy, r,
     ztop, zbase)."""
-    solid, loops = _outline_source()
-    got = _STEREO.get(id(loops))
+    solid, loops = outline_source()
+    got = STEREO.get(id(loops))
     if got is not None and got[0] is loops:
         return got[1]
-    if len(_STEREO) > OUTLINES_KEPT:
-        _STEREO.clear()
+    if len(STEREO) > OUTLINES_KEPT:
+        STEREO.clear()
     pos = solid[0]
-    top = _slab_top(pos)
-    prims = _stereotype_loops(pos, loops, top, _slab_bottom(pos, top))
-    _STEREO[id(loops)] = (loops, prims)
+    top = slab_top(pos)
+    prims = stereotype_loops(pos, loops, top, slab_bottom(pos, top))
+    STEREO[id(loops)] = (loops, prims)
     return prims
 
 
-def _stereotype_loops(pos, loops, top, bottom):
+def stereotype_loops(pos, loops, top, bottom):
     """The primitives for `loops` over `pos`: one per part
     (`_part_groups`), the arches paired or sharp, the holes in walls
     as ovals."""
@@ -379,7 +379,7 @@ def _box_along(pts, a):
             for u, v in ((u0, v0), (u1, v0), (u1, v1), (u0, v1))]
 
 
-def _drum_segments(data, camx, camy):
+def drum_segments(data, camx, camy):
     """A drum's circle at its lid, and the two silhouette lines the
     camera at (camx, camy) sees: the tangents from it to the circle."""
     cx, cy, r, ztop, zbase = data

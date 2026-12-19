@@ -68,7 +68,7 @@ def tint_rgb(rgb: tuple, prof: str) -> tuple:
 
 
 @functools.lru_cache(maxsize=DECAY_CACHE_MAX)
-def _decay_style(rgb: tuple, age: int, prof: str, level: int = 8):
+def decay_style(rgb: tuple, age: int, prof: str, level: int = 8):
     """Subtle nonlinear decayed phosphor persistence style for `age` 1 or 2 frames."""
     gain = (DECAY_AGE1_GAIN if age == 1 else DECAY_AGE2_GAIN) * (level / DECAY_LEVELS)
     tr, tg, tb = tint_rgb(rgb, prof)
@@ -78,7 +78,7 @@ def _decay_style(rgb: tuple, age: int, prof: str, level: int = 8):
     return Style(color=Color.from_rgb(int(tr * gain), int(tg * gain), int(tb * gain)))
 
 
-def _record_row(nxt: dict, r: int, segs, width: int, hot_c: dict, row_single: bool = False):
+def record_row(nxt: dict, r: int, segs, width: int, hot_c: dict, row_single: bool = False):
     """Scan one row's segments and record intense specular/hot Braille cells into `nxt`."""
     at, has_wide, has_br = 0, HAS_WIDE, crt_fx.HAS_LIT_BR
     for seg in segs:
@@ -170,7 +170,7 @@ class PhosphorTrail:
                 level = int(round(strength * DECAY_LEVELS))
                 if level >= 1:
                     for r, c, bits, rgb, age in detached:
-                        rows[r].put[c] = (chr(BRAILLE_BASE + bits), _decay_style(rgb, age + 1, prof, level))
+                        rows[r].put[c] = (chr(BRAILLE_BASE + bits), decay_style(rgb, age + 1, prof, level))
                         free[(r + 1) * stride + c + 1] = 0
                         if len(nxt) < MAX_TRAIL:
                             nxt[(r, c)] = (bits, rgb, age + 1)
@@ -186,5 +186,5 @@ class PhosphorTrail:
         for r, row in enumerate(rows):
             if len(nxt) >= MAX_TRAIL:
                 break
-            _record_row(nxt, r, row.segs, width, hot_c, getattr(row, 'single', False))
+            record_row(nxt, r, row.segs, width, hot_c, getattr(row, 'single', False))
         self._cells = nxt
