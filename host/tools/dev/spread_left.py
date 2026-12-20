@@ -25,9 +25,10 @@ _ROOMS = ("the thigh knuckle's room carries its load at 0.983 of the margin on a
           'parting of the prints\' finite elements on arm64',
           "the solve's arm64 bits traced against x86-64's (the numerics lane), the parting's cause fixed")
 #: A suite that renders the robot's eyes through MuJoCo's own renderer.
-_CGL = ("MuJoCo's renderer asks CGL for a pixel format the macOS runner's virtual display does not offer "
-        '(CGLError: invalid pixel format)',
-        "the eyes rendered where the runner has no GPU's pixel format, as EGL in software does on Linux")
+_CGL = ("MuJoCo's renderer finds no pixel format on the macOS runner's virtual display: CGL says invalid pixel "
+        "format, GLFW (probed with gl=glfw) NSGL's none suitable",
+        "the eyes rendered where the runner offers no GL pixel format - a software renderer there, as Mesa's EGL on "
+        'Linux - or a Mac runner with one')
 #: A suite that draws the robot as CAD (`suites_views.DRAWN`): its part draws it first, on one baton.
 _DRAWN = ("slow there, held on arm64 Linux instead (the user's call): the robot's OCCT drawings, cold, take 332 to "
           "368 s on the macOS runner against 82 on arm64 Linux, and a part that holds one ends past the reference's",
