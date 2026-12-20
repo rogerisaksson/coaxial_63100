@@ -47,10 +47,10 @@ NAMES = {
               'brew': ('ninja',)},
     'arm-none-eabi-gcc': {'apt-get': ('gcc-arm-none-eabi',),
                           'dnf': ('arm-none-eabi-gcc-cs', 'arm-none-eabi-gcc-cs-c++', 'arm-none-eabi-newlib'),
-                          'zypper': ('cross-arm-none-gcc15', 'cross-arm-none-newlib-devel'),
                           'pacman': ('arm-none-eabi-gcc', 'arm-none-eabi-newlib'),
                           'brew': ('--cask', 'gcc-arm-embedded')},
     'icu': {'apt-get': ('libicu-dev',), 'dnf': ('libicu',), 'zypper': ('libicu-devel',), 'pacman': ('icu',)},
+    'openssl': {'apt-get': ('openssl',), 'dnf': ('openssl3-libs',), 'zypper': ('libopenssl3',), 'pacman': ('openssl',)},
     'docker': {'apt-get': ('docker.io',), 'dnf': ('moby-engine',), 'zypper': ('docker',), 'pacman': ('docker',),
                'brew': ('--cask', 'docker-desktop')},
 }
@@ -58,10 +58,12 @@ NAMES = {
 GNU = re.compile(r'gcc-\d+$')
 #: What the terminal runs on; what the firmware is built and emulated with; what the gate in containers takes.
 TERMINAL, FIRMWARE, GATE = (('venv', 'headers', 'tools', 'compiler', 'git', 'gl') + (('cmake',) if physics.here() else ()),
-                            ('cmake', 'ninja', 'arm-none-eabi-gcc', 'icu'),
+                            ('cmake', 'ninja', 'arm-none-eabi-gcc', 'icu', 'openssl'),
                             ('docker',))
 #: Where Mesa keeps the drivers its EGL draws by, its software one among them.
 DRIVERS = ('/usr/lib*/dri/*_dri.so', '/usr/lib/*/dri/*_dri.so', '/usr/lib*/libgallium*.so*', '/usr/lib/*/libgallium*.so*')
+#: The OpenSSL libraries .NET 8 takes.
+OPENSSL = ('libssl.so.3', 'libssl.so.1.1')
 #: The compilers the host's C cores are built by, the first found taken (tools/cores/build.py).
 COMPILERS = ('gcc', 'clang', 'cc')
 
@@ -101,6 +103,19 @@ def _icu():
     return platform.system() == 'Darwin' or ctypes.util.find_library('icuuc') is not None
 
 
+def _openssl():
+    """Whether Renode's runtime, .NET 8, finds an OpenSSL it knows: a distribution on 4 keeps 3 beside it."""
+    if platform.system() == 'Darwin':
+        return True
+    for name in OPENSSL:
+        try:
+            ctypes.CDLL(name)
+            return True
+        except OSError:
+            continue
+    return False
+
+
 def _cross():
     """Whether the firmware's compilers are here, C's and C++'s: CMake asks for both, Fedora packs them apart."""
     return all(shutil.which('arm-none-eabi-' + name) for name in ('gcc', 'g++'))
@@ -108,7 +123,7 @@ def _cross():
 
 def stands(need):
     """Whether `need` is here, whoever laid it."""
-    asked = {'venv': _venv, 'tools': _tools, 'compiler': _compiler, 'gl': _gl, 'icu': _icu, 'arm-none-eabi-gcc': _cross,
+    asked = {'venv': _venv, 'tools': _tools, 'compiler': _compiler, 'gl': _gl, 'icu': _icu, 'openssl': _openssl, 'arm-none-eabi-gcc': _cross,
              'headers': lambda: os.path.isfile(os.path.join(sysconfig.get_paths()['include'], PYTHON_H))}
     return asked[need]() if need in asked else shutil.which(need) is not None
 

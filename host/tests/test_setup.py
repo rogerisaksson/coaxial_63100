@@ -115,7 +115,7 @@ def test_what_both_setups_lay_is_named_once(report):
     linux = [m for m in system.MANAGERS if m != 'brew']
     lacks = [(need, m) for need in system.TERMINAL + system.FIRMWARE + system.GATE for m in linux
              if not system.packages(need, m) and (need, m) not in {
-                 ('tools', m), ('venv', 'dnf'), ('venv', 'zypper'), ('venv', 'pacman'), ('headers', 'pacman')}]
+                 ('tools', m), ('arm-none-eabi-gcc', 'zypper'), ('venv', 'dnf'), ('venv', 'zypper'), ('venv', 'pacman'), ('headers', 'pacman')}]
     report.check("every need has its package by each of Linux' managers, or comes with its python", not lacks, lacks)
     report.check('Renode: a build for each system CI runs a new machine of, its bytes pinned',
                  all(len(digest) == 64 and renode.RELEASE in name for name, digest in renode.BUILDS.values())

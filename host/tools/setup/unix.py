@@ -25,7 +25,7 @@ import sys
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 from tools import HOST, REPO  # noqa: E402 - the standard library's alone, as this file runs before .venv
 from tools.dev.depends import SETUP_SH  # noqa: E402
-from tools.setup import ran, said, system  # noqa: E402
+from tools.setup import ran, said, system, toolchain  # noqa: E402
 
 MAC = platform.system() == 'Darwin'
 VENV = os.path.join(REPO, '.venv')
@@ -42,34 +42,59 @@ SETS = {'mesh3d': '3D mesh export and visual diff/delta toolchain', 'leaks': 'me
 OLLAMA = ('https://ollama.com/install.sh', 'https://ollama.com/download')
 
 
+def _arms(need):
+    """Whether `need` is the firmware's compiler, and Arm makes one for this machine."""
+    return need == toolchain.NEED and toolchain.makes()
+
+
 def _looked_at(report, args, by):
     """{need: its packages' names} of what the areas of `args` ask of the system that is not here, each need said."""
     needs = system.TERMINAL + (system.FIRMWARE if args.firmware else ()) + (system.GATE if args.containers else ())
     lacks = {need: ' '.join(system.packages(need, by)) for need in needs if not system.stands(need)}
     for need in needs:
         if need in lacks:
-            report.row(said.MISSING, need, lacks[need] or 'no package of it known here')
+            report.row(said.MISSING, need, lacks[need] or (
+                "Arm's own, %s" % toolchain.RELEASE if _arms(need) else 'no package of it known here'))
         else:
             report.row(said.OK, need)
     return lacks
 
 
-def _system(report, args):
-    """The system's packages: each need looked at, what is not here installed in one go; False where that failed."""
+def _machine(report):
+    """The machine told, and its package manager, None where it has none known here."""
     report.head('machine')
     report.row(said.OK, 'system', '%s %s' % (platform.system(), platform.machine()))
     report.row(said.OK, 'python', '%s  %s' % (platform.python_version(), sys.executable))
     by = system.manager()
     report.row(said.OK if by else said.MISSING, 'package manager', by or 'none of ' + ', '.join(system.MANAGERS))
+    return by
+
+
+def _system(report, args):
+    """The system's packages: each need looked at, what is not here installed in one go; False where that failed."""
+    by = _machine(report)
     lacks = _looked_at(report, args, by)
     own = {need: names for need, names in lacks.items() if names}
-    if len(own) < len(lacks):
-        by_hand = [need for need in lacks if need not in own]
-        report.left('xcode-select --install   (the command line tools)' if MAC and by_hand == ['tools'] else
-                    'install by hand: ' + ', '.join(by_hand))
-    if own and report.check:
+    arms = [need for need in lacks if need not in own and _arms(need)]
+    if report.check:
+        _planned(report, own, arms)
+    _by_hand(report, [need for need in lacks if need not in own and need not in arms])
+    return report.check or ((not own or _installed(report, own, by)) and (not arms or toolchain.laid(report)))
+
+
+def _by_hand(report, needs):
+    """What of `needs` no package here lays, left to the person."""
+    if needs:
+        report.left('xcode-select --install   (the command line tools)' if MAC and needs == ['tools'] else
+                    'install by hand: ' + ', '.join(needs))
+
+
+def _planned(report, own, arms):
+    """What would be installed told: the packages {need: their names} `own`, and Arm's compiler for `arms`."""
+    if own:
         report.left('system packages: ' + ' '.join(own.values()))
-    return _installed(report, own, by) if own and not report.check else True
+    if arms:
+        report.left("%s: Arm's own, %s" % (toolchain.NEED, toolchain.RELEASE))
 
 
 def _installed(report, own, by):
@@ -213,6 +238,7 @@ def main(argv=None):
     if platform.system() not in ('Linux', 'Darwin'):
         raise SystemExit('setup.sh: %s is neither Linux nor macOS - on Windows: setup.ps1' % platform.system())
     args = _parsed(argv)
+    toolchain.on_path()
     report = said.Report(check=True)
     _looked(report, args)
     if report.todo and not args.check and _approved(report, args.yes):
