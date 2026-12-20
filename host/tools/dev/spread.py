@@ -39,7 +39,7 @@ PLATFORMS = {
     REFERENCE: Platform('ubuntu-latest', 'avx2', 30.0, 2, 3.35, None, machine_detector.TABLES[machine_detector.X86]),
     ARM64: Platform('ubuntu-24.04-arm', 'sve2', 30.0, 4, 3.65, None, machine_detector.TABLES[machine_detector.ARM]),
     MACOS: Platform('macos-latest', '', 60.0, 3, 2.4, 2, machine_detector.TABLES[machine_detector.MAC]),
-    AVX512: Platform('ubuntu-latest', 'avx512', 30.0, 4, 1.9, 2, machine_detector.TABLES[machine_detector.X86])}
+    AVX512: Platform('ubuntu-latest', 'avx512', 30.0, 4, 1.9, None, machine_detector.TABLES[machine_detector.X86])}
 #: The stops of a tour: a platform as often as its machines can take of the work, an odd number, so that a suite comes
 #: back to a stop on the other Python. macOS's two machines of 3 processors at the slowest pace seen hold a fifth of the
 #: suites in the reference's time, 306 to 470 s where it takes 525 (tests/test_spread.py holds them under it).
@@ -50,8 +50,8 @@ TOUR = len(TURNS)
 PARITY = (AERO_CORE, BORNE, COMPILED, MPPI_CORE, NATIVE, QP, QUICK, REGISTRY, SE3_CORE, SE3_GRIP, SYSID, TICK,
           WBC_CORE, WEAR)
 FIXED = (ARM64, AVX512)
-#: Where a suite that holds on no stop of TURNS yet runs its second run.
-ALSO = (AVX512,)
+#: Where a suite makes a stop of TURNS on a platform it does not hold on yet.
+ALSO = AVX512
 #: The offline gate's suites.
 OFFLINE = tuple(name for name in DEFAULT_SUITES if name not in NEEDS_BOARD)
 
@@ -64,9 +64,10 @@ def weights(platform):
 
 
 def tour(suite):
-    """The stops `suite` makes, a run each: TURNS, those it does not hold on yet (NOT_YET) passed over; where it holds
-    on none of them, x86-64 with the robot's C for AVX-512 (ALSO): its second run on the other Python all the same."""
-    return tuple(platform for platform in TURNS if suite not in NOT_YET.get(platform, {})) or ALSO
+    """The stops `suite` makes, a run each: TURNS, a stop on a platform it does not hold on yet (NOT_YET) made on x86-64
+    with the robot's C for AVX-512 instead (ALSO) - its second run on the other Python all the same, and the tour as
+    long: held off arm64, the suite is not on macOS every run."""
+    return tuple(platform if suite not in NOT_YET.get(platform, {}) else ALSO for platform in TURNS)
 
 
 def visited(suites, seed):
