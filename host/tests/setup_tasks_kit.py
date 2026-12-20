@@ -141,3 +141,23 @@ def test_what_a_task_laid_is_on_the_next_one_s_path(report):
     report.check('neither before it is laid, each once after, though more than one task begins', not {brew, os.path.join(arm, 'bin')} & set(
         before) and path.count(os.path.join(arm, 'bin')) == 1 and brew in path, path[:4])
     report.check('host/ where python looks', after['PYTHONPATH'] == HOST)
+
+
+def test_one_source_that_does_not_answer_stops_nothing(report):
+    """A package manager's lists, one of them refused (apt-get's exit 100, a source's 403): noted, nothing left to do and
+    nothing after it held back, as whether a package came is asked of the package."""
+    from tools.setup import unix
+    kept = system.manager, system.listed
+    words, told = io.StringIO(), []
+    try:
+        for code in (100, 0):
+            system.manager, system.listed = lambda: 'apt-get', lambda _by, code=code: code
+            own = said.Report(changes=True, child=True)
+            with redirect_stdout(words):
+                unix.STEP['manager'](own, None)
+            told.append(own.todo)
+    finally:
+        system.manager, system.listed = kept
+    rows = [read[0] for line in words.getvalue().splitlines() if (read := said.read(line)) is not None and read[1] == 'package lists']
+    report.check('refused: a note; else done; neither left to do', rows == [said.DOING, said.NOTE, said.DOING, said.DONE]
+                 and told == [[], []], (rows, told))

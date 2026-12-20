@@ -44,7 +44,8 @@ reaches() { have tar && have gzip && { have curl || have wget; }; }
 reaching() {  # what fetches and unpacks, by the system's package manager on an image that comes without
   local sudo=""; [ "$(id -u)" -eq 0 ] || sudo="sudo"
   if have apt-get; then
-    $sudo apt-get update -q && $sudo env DEBIAN_FRONTEND=noninteractive apt-get install -y -q curl ca-certificates tar gzip
+    $sudo apt-get update -q || true     # one source that does not answer: the install says whether it mattered
+    $sudo env DEBIAN_FRONTEND=noninteractive apt-get install -y -q curl ca-certificates tar gzip
   elif have dnf; then $sudo dnf install -y -q curl tar gzip
   elif have zypper; then $sudo zypper --non-interactive install curl tar gzip
   elif have pacman; then $sudo pacman -Sy --noconfirm --needed curl tar gzip

@@ -121,13 +121,24 @@ def _manager(report, _args):
     """The package manager made ready: Homebrew laid on a Mac without it, another's lists brought up to date."""
     report.head('machine')
     by = system.manager()
-    name, detail = (system.BREW, 'the command line tools with it: minutes') if by is None else ('package lists', by)
-    report.row(said.DOING, name, detail)
-    code = system.brewed() if by is None else system.listed(by)
+    if by is not None:
+        _listed(report, by)
+        return
+    report.row(said.DOING, system.BREW, 'the command line tools with it: minutes')
+    code = system.brewed()
     there = code == 0 and system.manager() is not None
-    report.row(said.DONE if there else said.FAILED, name, system.manager() if there else 'exit %d' % code)
+    report.row(said.DONE if there else said.FAILED, system.BREW, system.manager() if there else 'exit %d' % code)
     if not there:
-        report.left('%s failed - read the output above' % name)
+        report.left('%s failed - read the output above' % system.BREW)
+
+
+def _listed(report, by):
+    """The lists of the manager `by` brought up to date. One source that does not answer is told and no fault: what is
+    laid by the lists that came is looked at once it is."""
+    report.row(said.DOING, 'package lists', by)
+    code = system.listed(by)
+    report.row(said.NOTE if code else said.DONE, 'package lists',
+               '%s exit %d: not all came, on by those that did' % (by, code) if code else by)
 
 
 def _packages(report, needs):
