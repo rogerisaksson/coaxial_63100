@@ -348,10 +348,10 @@ def step(law, row, frame, dt, pull, head=(0.0, 0.0), pitch=math.inf, spool=(0.0,
     # a turn about the quad's nose or its wing: its rate, that attitude dropped, its weight borne
     law['lift'] = turning * quad.GRAVITY + (1.0 - turning) * lift
     # the quad's nose round to the law's heading: the miss's sine as its nose lies along the floor,
-    # a unit past a quarter turn
+    # a unit past a quarter turn - none while a flip carries the nose over
     nose = (s * turn[2][2] - c * turn[0][2], c * turn[2][2] + s * turn[0][2])
     behind = float(nose[1] < 0.0)
-    miss = (1.0 - behind) * nose[0] + behind * math.copysign(1.0, nose[0])
+    miss = (1.0 - flips) * ((1.0 - behind) * nose[0] + behind * math.copysign(1.0, nose[0]))
     targets = [math.nan] * K_MODES
     targets[0] = law['lift']
     targets[PITCH] = (-there[2] * arc, math.nan)[int(flips)]

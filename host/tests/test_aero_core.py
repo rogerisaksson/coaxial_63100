@@ -360,11 +360,23 @@ def test_a_miss_past_the_reach_is_closed_as_fast_as_it_stops(report):
                                                         math.degrees(frame.nose() - step)))
 
 
+def test_a_flip_asks_the_nose_no_heading(report):
+    """The quad's law on a frame a flip has turned over: its nose lies back along the floor by the flip itself,
+    and the heading asks its yaw nothing for that."""
+    from machine.aircraft import aerobatics, aerokin
+    over = {'turn': [[1.0, 0.0, 0.0], [0.0, -1.0, 0.0], [0.0, 0.0, -1.0]], 'spin': (0.0, 0.0, 0.0),
+            'vel': (0.0, 0.0, 0.0), 'at': (0.0, 2.0, 0.0), 'h': 2.0, 'v': 0.0}
+    asks = [aerokin.step(aerokin.fresh(), dict(aerobatics.HOVER, flip=flip), over, 0.01, 30.0).latent_targets[
+        aerokin.YAW_RATE] for flip in (1.0, 0.0)]
+    report.check("a frame turned over in a flip is asked no turn about its rotors' axis; with no flip, its nose round",
+                 asks[0] == 0.0 and abs(asks[1]) > 0.5 * aerokin.NOSE_K, 'asked %.2f and %.2f rad/s' % tuple(asks))
+
+
 ROSTER = (test_a_pass_has_no_branch, test_the_share_is_the_best_of_every_set,
           test_the_payloads_impedance_in_a_vacuum, test_a_dropped_mode_is_masked,
           test_a_payload_is_blended_in_and_swung, test_the_observers_take_what_pushes,
           test_a_wind_is_told_from_a_push, test_a_height_is_held_and_capped,
-          test_a_miss_past_the_reach_is_closed_as_fast_as_it_stops)
+          test_a_miss_past_the_reach_is_closed_as_fast_as_it_stops, test_a_flip_asks_the_nose_no_heading)
 
 
 def main(argv=None):
