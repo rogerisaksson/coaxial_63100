@@ -4,7 +4,6 @@
     tris = primitives.rounded(outline, a, b, axis, r)   # ... the edges of its two faces rounded r
     tris = primitives.band(inner, outer, x0, x1, gap)   # a band round x between radii, open over gap (rad, rad)
     tris = primitives.turned(profile, start, span)      # a ring turned to [(x, bore, outside)] round x, over span rad
-    tris = primitives.extruded(outer, holes, a, b, axis, lo, hi)   # outline less holes stood up, its faces chamfered
     tris = primitives.lofted(rings, holes)              # rings (k, 3) of corners joined by ruled faces, holes through
     tris = primitives.shaped(outer, holes, a, b, axis, chamfer_lo, chamfer_hi, slope)   # as `csg.extrude` shapes it
     tris = primitives.revolved(profile_rz, angle, start, axis, at, chamfer)   # an (r, z) outline turned round an axis
@@ -50,7 +49,7 @@ def kept(name, make, *key):
     from tools.render import cad, roomed
     if not _SOURCE:                                      # what builds and tells them: a change builds them anew
         _SOURCE.extend(inspect.getsource(f) for f in (cad.told, _lay, _round, _face, _prism, x_plane, wire))
-        _SOURCE.extend((cad.FINE, cad.ANGLE, cad.DIGITS, CIRCLE))
+        _SOURCE.extend((cad.FINE, cad.ANGLE, cad.DIGITS, CIRCLE, TINY))
     digest = roomed.digest(name, *_SOURCE, inspect.getsource(make), *key)
     if digest in _SEEN:
         _SEEN.move_to_end(digest)
@@ -224,41 +223,12 @@ def wire(points):
         middle = pts.mean(axis=0)
         reach = np.linalg.norm(pts - middle, axis=1)
         normal = np.cross(pts[0] - middle, pts[len(pts) // 4] - middle)
-        flat = abs(float(np.max(np.abs((pts - middle) @ normal)))) <= 1e-9 * max(float(np.linalg.norm(normal)), 1e-30) + 1e-12
+        flat = abs(float(np.max(np.abs((pts - middle) @ normal)))) <= 1e-9 * max(float(np.linalg.norm(normal)), TINY) + 1e-12
         sides = np.linalg.norm(np.diff(np.r_[pts, pts[:1]], axis=0), axis=1)
         if flat and np.ptp(reach) <= 1e-6 * reach.mean() and np.ptp(sides) <= 1e-6 * sides.mean():
             return cq.Wire.makeCircle(1e3 * float(reach.mean()), cq.Vector(*(1e3 * middle)),
                                       cq.Vector(*(normal / np.linalg.norm(normal))))
     return cq.Wire.makePolygon([cq.Vector(*(1e3 * p)) for p in pts], close=True)
-
-
-def extruded(outer, holes=(), a=0.0, b=1.0, axis=1, chamfer_lo=0.0, chamfer_hi=0.0):
-    """(n, 3, 3) m: the face of `outer` (k, 2) less `holes` [(j, 2)] stood from `a` to `b` along `axis`, the edges
-    round its low face chamfered `chamfer_lo` and its high face's `chamfer_hi`."""
-    import cadquery as cq
-    import numpy as np
-    rings = [np.round(np.asarray(outer, float), 9)] + [np.round(np.asarray(h, float), 9) for h in holes]
-    lo, hi = min(a, b), max(a, b)
-
-    def make():
-        way = [0.0, 0.0, 0.0]
-        way[axis] = 1e3 * (hi - lo)
-        faces = [_face(ring, lo, axis) for ring in rings]
-        face = faces[0] if len(faces) == 1 else cq.Face.makeFromWires(faces[0].outerWire(), [f.outerWire() for f in faces[1:]])
-        body = cq.Solid.extrudeLinear(face, cq.Vector(*way))
-        for h, size in ((lo, chamfer_lo), (hi, chamfer_hi)):
-            rim = [e for e in body.Edges() if (e.BoundingBox().xlen, e.BoundingBox().ylen, e.BoundingBox().zlen)[axis] < 1e-6
-                   and abs(getattr(e.Center(), 'xyz'[axis]) - 1e3 * h) < 1e-6]
-            if size > 1e-9 and rim:
-                try:
-                    body = body.chamfer(1e3 * min(size, 0.45 * (hi - lo)), None, rim)
-                except Exception:                        # too tight to chamfer: left square
-                    pass
-        return body
-    if hi - lo < 1e-9:
-        return np.zeros((0, 3, 3))
-    return kept('extruded', make, b''.join(r.tobytes() for r in rings), round(lo, 9), round(hi, 9), axis,
-                 round(chamfer_lo, 9), round(chamfer_hi, 9))
 
 
 def lofted(rings, holes=()):

@@ -30,6 +30,8 @@ GRIP_M, GRIP_WEIGHT, MARGINAL, LEAST_M, PIXEL_M = 0.004, 50.0, 0.02, 0.006, 0.00
 #: The nearest the axis a sector's air is told as a bearing's, how densely a part is sampled and what a sector's outer
 #: radius is rounded up by, m.
 AXIS_M, STEP_M, ROUND_UP_M = 0.005, 0.0015, 5e-5
+#: How far past a plate's face a cut that opens on it runs, mm, and how much farther each next one, no two ending alike.
+PAST_MM, APART_MM = 0.5, 0.02
 #: The yaw the link is swept through, deg (`trunk_room.YAWED`), and the plates' names, from the lowest.
 NAMES = ('plate a', 'plate b', 'plate c', 'plate d', 'plate e', 'plate f')
 
@@ -257,8 +259,8 @@ def solid(k):
     x0, x1, z0, z1 = (1e3 * v for v in _box())
     body = cq.Solid.makeBox(x1 - x0, 1e3 * (y1 - y0), z1 - z0, cq.Vector(x0, 1e3 * y0, z0))
     for idx, (r0, r1, b0, b1, lo, hi) in enumerate(_cuts(k)):
-        lo_mm = 1e3 * lo - (0.5 + 0.02 * idx if lo <= y0 + 1e-9 else 0.5)
-        hi_mm = 1e3 * hi + (0.5 + 0.02 * idx if hi >= y1 - 1e-9 else 0.5)
+        lo_mm = 1e3 * lo - (PAST_MM + APART_MM * idx if lo <= y0 + 1e-9 else PAST_MM)
+        hi_mm = 1e3 * hi + (PAST_MM + APART_MM * idx if hi >= y1 - 1e-9 else PAST_MM)
         tool: Any = cad.sector(1e3 * r0, 1e3 * r1, b0, b1, lo_mm, hi_mm, at=(1e3 * hip[0], 1e3 * hip[2])).val()
         body = max(body.cut(tool).Solids(), key=lambda v: getattr(v, 'Volume')())
     return cq.Workplane('XY').add(body)
@@ -274,7 +276,7 @@ def parts():
     out = {}
     for k, (y0, y1, up) in enumerate(laid()):
         tris = cad.drawn('trunk ' + NAMES[k], lambda k=k: solid(k), laid(), told(), _box(), inspect.getsource(_cuts),
-                         inspect.getsource(solid))
+                         inspect.getsource(solid), PAST_MM, APART_MM)
         name = 'frame ' + NAMES[k]
         out[name] = [(t + shift, em.FRAME) for t in tris]
         out[name + ' right'] = [((t * (-1.0, 1.0, 1.0))[::-1] + shift, em.FRAME) for t in tris]
