@@ -10,6 +10,8 @@ to the nearest spot of the frame the strut reaches free, the knee between them r
 the shell stands, the bosses follow a shell rebuilt from pictures by themselves. Lengths are real millimetres, the
 printed head's.
 """
+from typing import Any
+
 import numpy as np
 
 #: A heat-set insert for a screw's thread, by the screw's size: its bore, its depth in the boss, the short insert's
@@ -119,92 +121,125 @@ def _corners(panels, names):
     return np.concatenate(tris), np.concatenate([np.full(len(t), k) for k, t in enumerate(tris)])
 
 
+def _scene(panels, groups):
+    """What every screw is laid against: the names and triangles (mm) of the head's shell, of the frame's standing
+    parts, of both together (a boss's bases) and of all panels, the standing parts strewn with landing spots and
+    a tree over those."""
+    from scipy.spatial import KDTree
+
+    from tools.render import face_points
+    shell = list(groups['head'])
+    stands = [n for n in groups['frame'] if any(part in n for part in STANDS)]
+    sc: dict[str, Any] = {'panels': panels, 'shell': shell, 'stands': stands, 'bases': stands + shell, 'every': list(panels)}
+    for key, names in (('shell', shell), ('stand', stands), ('base', sc['bases']), ('all', sc['every'])):
+        sc[key + '_tris'], sc[key + '_of'] = _corners(panels, names)
+    sc['middle'] = sc['all_tris'].mean(1)
+    sc['strewn'] = face_points.sampled(sc['stand_tris'], sc['stand_of'], stands, SPOTS_MM2)
+    sc['spots_at'] = KDTree(sc['strewn']['pts'])
+    return sc
+
+
+def _free(sc, body, stand, stack, about):
+    """The boss `body`'s triangles (m) where none crosses a panel but `stand` and the screw's own `stack` of shell
+    panels, which the boss meets at its top, else None."""
+    from tools.render import cad, clips
+    tris = [(t, sc['panels'][stand][0][0][1]) for t in cad.told(body)]
+    near = (~np.isin(sc['all_of'], [sc['every'].index(n) for n in (stand, *stack)])
+            & (np.linalg.norm(sc['middle'] - about, axis=1) < SEARCH_MM + REACH_MM))
+    return None if clips.crossed(tris, [(t * 1e-3, None) for t in sc['all_tris'][near]]) else tris
+
+
+def _seated(sc, at, way, size):
+    """Where the screw at `at` (mm) going in along `way` sits: (its own panel, or None where the rays meet none;
+    its ring of rays; how far along them the shell's underside lies, None where none is found; the stack of shell
+    panels the screw clamps). The ring meets the screw's own panel first; the underside is the deepest of the
+    shell's within _SKIN_MM under that seat, of every panel lapped there."""
+    ring = _ring(at, -way, size[3])
+    seat = _along(sc['all_tris'], ring, way, _OUT_MM + REACH_MM)
+    met = struck(ring, way, sc['all_tris'][seat]) if seat.any() else np.full((RAYS, 1), np.inf)
+    met[met > _OUT_MM + REACH_MM] = np.inf
+    if not np.isfinite(met).any():
+        return None, ring, None, []
+    owner = sc['every'][int(np.bincount(sc['all_of'][seat][met.argmin(1)][np.isfinite(met.min(1))]).argmax())]
+    if owner not in sc['shell']:
+        return owner, ring, None, []
+    about = _along(sc['shell_tris'], ring, way, float(met.min()) + REACH_MM)
+    through = struck(ring, way, sc['shell_tris'][about])
+    under = np.where(through <= float(met.min()) + _SKIN_MM, through, -np.inf).max(1)
+    if not np.isfinite(under).any():
+        return owner, ring, None, [owner]
+    top = float(under[np.isfinite(under)].max())
+    lapped = {sc['shell'][j] for j in np.unique(sc['shell_of'][about][(through <= top + 1e-9).any(0)])}
+    return owner, ring, top, sorted({owner} | lapped)
+
+
+def _post(sc, ring, way, top, top_at, stack, size):
+    """A post under the screw on its own axis: (solid, triangles m, the base it stands on, its height, 'posts'), or
+    None where no base lies under the ring within REACH_MM or another part stands in the post's way."""
+    close = _along(sc['base_tris'], ring, way, top + 2.0 * REACH_MM) & ~np.isin(sc['base_of'], [sc['bases'].index(n) for n in stack])
+    hit = struck(ring, way, sc['base_tris'][close]) if close.any() else np.full((RAYS, 1), np.inf)
+    hit[(hit <= top) | (hit > top + REACH_MM)] = np.inf
+    first = hit.min(1)
+    found = np.isfinite(first)
+    if found.mean() < FOUND:
+        return None
+    which = sc['base_of'][close][hit.argmin(1)]
+    stand = sc['bases'][int(np.bincount(which[found]).argmax())]
+    tall = float(first[found & (which == sc['bases'].index(stand))].max()) - top
+    if tall <= 0.0:
+        return None
+    body = solid(top_at + way * tall, -way, tall, size)
+    tris = _free(sc, body, stand, stack, top_at)
+    return None if tris is None else (body, tris, stand, tall, 'posts')
+
+
+def _strut(sc, way, top_at, stack, size):
+    """A sleeve on a strut under the screw: (solid, triangles m, the stand it lands on, its length, 'struts' or
+    'short'), the long insert's sleeve tried before the short one's and the landing spots nearest first; None
+    where no spot within SEARCH_MM is reached free."""
+    strewn = sc['strewn']
+    for short in (False, True):
+        deep = size[2] if short else size[1]
+        knee = top_at + way * 0.5 * (deep + FLOOR_MM)
+        far, idx = sc['spots_at'].query(knee, k=min(len(strewn['pts']), STRIDE * TRIES), distance_upper_bound=SEARCH_MM)
+        for j in idx[np.isfinite(far)][::STRIDE]:
+            land, run = strewn['pts'][j].astype(float), knee - strewn['pts'][j]
+            length = float(np.linalg.norm(run))
+            if length < FLARE_MM or abs(float(run @ strewn['nrm'][j])) / length < SQUARE:
+                continue
+            stand, body = sc['stands'][int(strewn['label'][j])], strutted(top_at, -way, land, size, short)
+            tris = _free(sc, body, stand, stack, knee)
+            if tris is not None:
+                return body, tris, stand, length + deep + FLOOR_MM, 'short' if short else 'struts'
+    return None
+
+
 def laid(panels, spots, groups):
     """({frame panel: [(tri, colour)] of the bosses stood on it, m}, the bosses' CAD solids mm, {'stood': bosses
     stood, 'posts': those of them on the screw's own axis, 'struts': those on a strut, 'short': those on a strut
-    whose sleeve takes the short insert, 'tall_mm': the bosses'
-    lengths (least, median, most), 'on': {frame panel: bosses on it}, 'left': {screw index: {'panel': its shell
-    panel, 'why': why no boss stands under it}}, 'spots': the screws' spots told apart, 'elsewhere': {panel: the
-    screws seated in a panel that is no shell of the head, which get none here}}) of the screws `spots` ((point m, way out, spec)) that sit in the
-    head's shell of `panels` (`groups` as face_rebuilt.sorted_panels; a spot told twice counts once): each screw's ring of rays, from outside the seat inward, meets the screw's own panel first, then finds the underside
-    of the shell there (of every panel lapped under the screw's own: the screw clamps the stack) and, under it, the standing frame or a neighbour of the shell the panel laps over; a post stands
-    between where no other part is in its way, else a
-    sleeve on a strut to the nearest spot of the standing frame a strut reaches free."""
-    from scipy.spatial import KDTree
-
-    from tools.render import cad, clips, face_points
-    shell = groups['head']
-    stands = [n for n in groups['frame'] if any(part in n for part in STANDS)]
-    shell_tris, shell_of = _corners(panels, shell)
-    stand_tris, stand_of = _corners(panels, stands)
-    bases = stands + shell
-    base_tris, base_of = _corners(panels, bases)
-    every = list(panels)
-    all_tris, all_of = _corners(panels, every)
-    middle = all_tris.mean(1)
-    strewn = face_points.sampled(stand_tris, stand_of, stands, SPOTS_MM2)
-    spots_at = KDTree(strewn['pts'])
+    whose sleeve takes the short insert, 'tall_mm': the bosses' lengths (least, median, most), 'on': {base: bosses
+    on it}, 'left': {screw index: {'panel': its shell panel, 'why': why no boss stands under it}}, 'spots': the
+    screws' spots told apart, 'elsewhere': {panel: the screws seated in a panel that is no shell of the head, which
+    get none here}}) of the screws `spots` ((point m, way out, size)) that sit in the head's shell of `panels`
+    (`groups` as face_rebuilt.sorted_panels; a spot told twice counts once): each is seated (_seated), given a post
+    on its own axis where one stands free (_post), else a sleeve on a strut (_strut)."""
+    sc = _scene(panels, groups)
     grown, solids, left, on, tall_all, kinds = {}, [], {}, {}, [], {'posts': 0, 'struts': 0, 'short': 0}
-
-    def free(body, stand, stack, about):
-        """The boss `body`'s triangles (m) where none crosses a panel but `stand` and the screw's own `stack` of
-        shell panels, which the boss meets at its top, else None."""
-        tris = [(t, panels[stand][0][0][1]) for t in cad.told(body)]
-        near = ~np.isin(all_of, [every.index(n) for n in (stand, *stack)]) & (np.linalg.norm(middle - about, axis=1) < SEARCH_MM + REACH_MM)
-        return None if clips.crossed(tris, [(t * 1e-3, None) for t in all_tris[near]]) else tris
     done, other = np.zeros((0, 3)), {}
     for k, (point, out, spec) in enumerate(spots):
-        at, way = np.asarray(point, float) * 1e3, -np.asarray(out, float) / np.linalg.norm(out)
-        size = INSERTS[spec]
+        at, way, size = np.asarray(point, float) * 1e3, -np.asarray(out, float) / np.linalg.norm(out), INSERTS[spec]
         if len(done) and float(np.linalg.norm(done - at, axis=1).min()) < 0.5 * size[0]:
             continue
         done = np.vstack([done, at])
-        ring = _ring(at, -way, size[3])
-        seat = _along(all_tris, ring, way, _OUT_MM + REACH_MM)
-        met = struck(ring, way, all_tris[seat]) if seat.any() else np.full((RAYS, 1), np.inf)
-        met[met > _OUT_MM + REACH_MM] = np.inf
-        owner = every[int(np.bincount(all_of[seat][met.argmin(1)][np.isfinite(met.min(1))]).argmax())] if np.isfinite(met).any() else None
-        if owner is None or owner not in shell:
+        owner, ring, top, stack = _seated(sc, at, way, size)
+        if owner is None or owner not in sc['shell']:
             other[str(owner)] = other.get(str(owner), 0) + 1
             continue
-        sat = float(met.min())
-        about = _along(shell_tris, ring, way, sat + REACH_MM)
-        through = struck(ring, way, shell_tris[about])
-        under = np.where(through <= sat + _SKIN_MM, through, -np.inf).max(1)
-        if not np.isfinite(under).any():
+        if top is None:
             left[k] = {'panel': owner, 'why': 'no underside of the shell found about the screw'}
             continue
-        top = float(under[np.isfinite(under)].max())
-        stack = sorted({owner} | {shell[j] for j in np.unique(shell_of[about][(through <= top + 1e-9).any(0)])})
         top_at = at - way * _OUT_MM + way * top
-        close = _along(base_tris, ring, way, top + 2.0 * REACH_MM) & ~np.isin(base_of, [bases.index(n) for n in stack])
-        hit = struck(ring, way, base_tris[close]) if close.any() else np.full((RAYS, 1), np.inf)
-        hit[(hit <= top) | (hit > top + REACH_MM)] = np.inf
-        first = hit.min(1)
-        found, made = np.isfinite(first), None
-        if found.mean() >= FOUND:
-            which = base_of[close][hit.argmin(1)]
-            stand = bases[int(np.bincount(which[found]).argmax())]
-            tall = float(first[found & (which == bases.index(stand))].max()) - top
-            if tall > 0.0:
-                tris = free(solid(top_at + way * tall, -way, tall, size), stand, stack, top_at)
-                made = None if tris is None else (solid(top_at + way * tall, -way, tall, size), tris, stand, tall, 'posts')
-        for short in (False, True) if made is None else ():
-            deep = size[2] if short else size[1]
-            knee = top_at + way * 0.5 * (deep + FLOOR_MM)
-            far, idx = spots_at.query(knee, k=min(len(strewn['pts']), STRIDE * TRIES), distance_upper_bound=SEARCH_MM)
-            for j in idx[np.isfinite(far)][::STRIDE]:
-                land, run = strewn['pts'][j].astype(float), knee - strewn['pts'][j]
-                length = float(np.linalg.norm(run))
-                if length < FLARE_MM or abs(float(run @ strewn['nrm'][j])) / length < SQUARE:
-                    continue
-                stand, body = stands[int(strewn['label'][j])], strutted(top_at, -way, land, size, short)
-                tris = free(body, stand, stack, knee)
-                if tris is not None:
-                    made = (body, tris, stand, length + deep + FLOOR_MM, 'short' if short else 'struts')
-                    break
-            if made is not None:
-                break
+        made = _post(sc, ring, way, top, top_at, stack, size) or _strut(sc, way, top_at, stack, size)
         if made is None:
             left[k] = {'panel': owner, 'why': 'no spot of the frame within %.0f mm that a post or a strut reaches free' % SEARCH_MM}
             continue
