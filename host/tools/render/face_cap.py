@@ -83,21 +83,31 @@ def simple2d(ps):
 EASED, KEPT_PX = -0.76, 0.2
 
 
+def _corner(p0, p1, p2):
+    """(the way from p1 to p0, to p2, the cosine between them)."""
+    v0x, v0y, v1x, v1y = p0[0] - p1[0], p0[1] - p1[1], p2[0] - p1[0], p2[1] - p1[1]
+    l0, l1 = math.hypot(v0x, v0y), math.hypot(v1x, v1y)
+    return l0, l1, (v0x * v1x + v0y * v1y) / max(l0 * l1, 1e-12)
+
+
+def _eased(out):
+    """Ring `out` with each point that hardly turns drawn toward its neighbours."""
+    n = len(out)
+    return [((0.25 * out[i - 1][0] + 0.5 * out[i][0] + 0.25 * out[(i + 1) % n][0], 0.25 * out[i - 1][1] + 0.5 * out[i][1] + 0.25 * out[(i + 1) % n][1])
+             if (a := _corner(out[i - 1], out[i], out[(i + 1) % n]))[0] > 0.5 and a[1] > 0.5 and a[2] < EASED else out[i]) for i in range(n)]
+
+
 def _smooth_arcs(pts, passes=2, min_seg=4.4):
+    """Outline `pts` eased `passes` times, of one of many points only those kept that turn or stand `min_seg` px apart."""
     out, n = [(float(p[0]), float(p[1])) for p in pts], len(pts)
     if n < 5:
         return out
-    def _ang(p0, p1, p2):
-        v0x, v0y, v1x, v1y = p0[0] - p1[0], p0[1] - p1[1], p2[0] - p1[0], p2[1] - p1[1]
-        l0, l1 = math.hypot(v0x, v0y), math.hypot(v1x, v1y)
-        return l0, l1, (v0x * v1x + v0y * v1y) / max(l0 * l1, 1e-12)
     for _ in range(passes):
-        out = [((0.25 * out[i - 1][0] + 0.5 * out[i][0] + 0.25 * out[(i + 1) % n][0], 0.25 * out[i - 1][1] + 0.5 * out[i][1] + 0.25 * out[(i + 1) % n][1])
-                if (a := _ang(out[i - 1], out[i], out[(i + 1) % n]))[0] > 0.5 and a[1] > 0.5 and a[2] < EASED else out[i]) for i in range(n)]
+        out = _eased(out)
     if min_seg > 0 and n > 24:
         res = [out[0]]
         for i in range(1, n):
-            l0, l1, c = _ang(res[-1], out[i], out[(i + 1) % n])
+            l0, l1, c = _corner(res[-1], out[i], out[(i + 1) % n])
             if (l0 > KEPT_PX and l1 > KEPT_PX and c > STRAIGHT) or l0 >= float(min_seg):
                 res.append(out[i])
         if len(res) >= 8:
@@ -120,43 +130,72 @@ FOLD_SHARE, WIDE_PX, SLIM_PX, THIN_PX, FOLD_LEAST = 0.7, 1.8, 0.9, 0.35, 0.15
 CAP_LEAST, NEAR_EDGE_PX, SHRUNK, NO_FOLD_PX = 12.0, 1.8, 0.65, -0.30
 
 
+def _clean(ps, eps=CLEAN_PX):
+    """Ring `ps` turning left, its points nearer than `eps` (px) to each other one."""
+    return csg.oriented(csg.clean2d(ps, eps=eps), ccw=True, clean=True)
+
+
+def _sound(ps):
+    """Whether no two points of ring `ps` are one and it nowhere crosses itself."""
+    return len({(round(float(p[0]), 4), round(float(p[1]), 4)) for p in ps}) == len(ps) and simple2d(ps)
+
+
+def _area(ps):
+    """The area inside ring `ps`, less than nothing where it turns right."""
+    return 0.5 * sum(ps[i][0] * ps[(i + 1) % len(ps)][1] - ps[(i + 1) % len(ps)][0] * ps[i][1] for i in range(len(ps)))
+
+
+def _outline(raw_uv, r_try, corner_r_px):
+    """The outline drawn within `r_try` px of `raw_uv` and eased, its sharp corners filleted; None where it crosses itself."""
+    base = simplify_closed_rdp(raw_uv, r_try) if r_try > 0 else raw_uv
+    uv_outer = _clean(_smooth_arcs(base, 2 if r_try > 0 else 1))
+    if not _sound(uv_outer):
+        uv_outer = _clean(base)
+    if not _sound(uv_outer):
+        return None
+    if float(corner_r_px) > 0.1 and len(uv_outer) >= 4:
+        fil = _clean(_fillet_sharp_corners(uv_outer, corner_r_px), CLEAN_ROUND_PX)
+        if len(fil) >= 4 and _sound(fil):
+            return fil
+    return uv_outer
+
+
+def _cap_at(uv_outer, ins, dist, h_loops):
+    """(the outline, what its cap inset by `dist` is cut to - (outline, cap, points, triangles, holes) - or None where it
+    cannot be); `ins` the inset's width, none at 0."""
+    np, cand = fh.np_mod(), uv_outer
+    if ins > 0.0:
+        uv_outer, cand = fold.drop_flat_close(uv_outer, [tuple(q) for q in fold.clamped_inset(uv_outer, dist, h_loops)])
+    if not (len(cand) == len(uv_outer) and _area(cand) > CAP_LEAST and _sound(cand)):
+        return uv_outer, None
+    ca_np, hl_safe = np.asarray(cand, float), []
+    for hl in h_loops:
+        ha = np.asarray(hl, float)
+        hc, dm = ha.mean(0), float(np.sqrt(((ca_np[:, None] - ha[None]) ** 2).sum(2)).min())
+        hl_safe.append((hc + SHRUNK * (ha - hc)) if dm < NEAR_EDGE_PX else ha)
+    tp, te = csg.bridge_holes(cand, holes=hl_safe, clean=False)
+    if len(te) != len(tp) - 2:
+        return uv_outer, None
+    return uv_outer, ((uv_outer if ins > 0.0 else fold.miter_inset_same_len(cand, NO_FOLD_PX)), cand, tp, te, hl_safe)
+
+
 def prepare_panel_poly(raw_uv, h_loops, m2_flags, corner_r_px, bevel_outset_px, inset_fn=None, traced=True):
     """The panel's outline as cut: a `traced` one simplified (its pixel steps drawn by straight lines) and eased, one
     already laid in lines (face_cut's) eased by its near neighbours alone (simplified, a straight side's corner was left
     only the side's far ends to be eased with, and was cut 24 px in); both filleted at their sharp corners; the cap
     inset by the fold."""
-    np = fh.np_mod()
-    ori = lambda ps, e=CLEAN_PX: csg.oriented(csg.clean2d(ps, eps=e), ccw=True, clean=True)
-    uniq = lambda ps: len({(round(float(p[0]), 4), round(float(p[1]), 4)) for p in ps}) == len(ps) and simple2d(ps)
-    area = lambda ps: 0.5 * sum(ps[i][0] * ps[(i + 1) % len(ps)][1] - ps[(i + 1) % len(ps)][0] * ps[i][1] for i in range(len(ps)))
     rdp_tol = 0.0 if not traced else TRACE_ROUND_PX if float(corner_r_px) >= ROUND_R_PX else (TRACE_SHARP_PX if float(corner_r_px) > SHARP_R_PX else 0)
     ins_w = max(0, float(bevel_outset_px))
     for r_try in ((rdp_tol, LOOSER_PX, LOOSEST_PX, LAST_PX) if rdp_tol > 0 else (0,)):
-        base = simplify_closed_rdp(raw_uv, r_try) if r_try > 0 else raw_uv
-        uv_outer = ori(_smooth_arcs(base, 2 if r_try > 0 else 1))
-        if not uniq(uv_outer):
-            uv_outer = ori(base)
-        if not uniq(uv_outer):
+        uv_outer = _outline(raw_uv, r_try, corner_r_px)
+        if uv_outer is None:
             continue
-        if float(corner_r_px) > 0.1 and len(uv_outer) >= 4:
-            fil = ori(_fillet_sharp_corners(uv_outer, corner_r_px), CLEAN_ROUND_PX)
-            if len(fil) >= 4 and uniq(fil):
-                uv_outer = fil
         fn_tries = (ins_w, FOLD_SHARE * ins_w, 0.5 * ins_w) if inset_fn is not None else (ins_w,)   # less fold where it won't fit
         for ins in ((*fn_tries, WIDE_PX, SLIM_PX, THIN_PX, 0.0) if ins_w > FOLD_LEAST else (0.0,)):
             dist = inset_fn(uv_outer) * (ins / ins_w) if (inset_fn is not None and ins in fn_tries) else ins
-            cand = [tuple(q) for q in fold.clamped_inset(uv_outer, dist, h_loops)] if ins > 0.0 else uv_outer
-            if ins > 0.0:
-                uv_outer, cand = fold.drop_flat_close(uv_outer, cand)
-            if len(cand) == len(uv_outer) and area(cand) > CAP_LEAST and uniq(cand):
-                ca_np, hl_safe = np.asarray(cand, float), []
-                for hl in h_loops:
-                    ha = np.asarray(hl, float)
-                    hc, dm = ha.mean(0), float(np.sqrt(((ca_np[:, None] - ha[None]) ** 2).sum(2)).min())
-                    hl_safe.append((hc + SHRUNK * (ha - hc)) if dm < NEAR_EDGE_PX else ha)
-                tp, te = csg.bridge_holes(cand, holes=hl_safe, clean=False)
-                if len(te) == len(tp) - 2:
-                    return (uv_outer if ins > 0.0 else fold.miter_inset_same_len(cand, NO_FOLD_PX)), cand, tp, te, hl_safe, m2_flags
-    uv_outer = ori(simplify_closed_rdp(raw_uv, PLAIN_PX), CLEAN_PLAIN_PX)
+            uv_outer, got = _cap_at(uv_outer, ins, dist, h_loops)
+            if got is not None:
+                return (*got, m2_flags)
+    uv_outer = _clean(simplify_closed_rdp(raw_uv, PLAIN_PX), CLEAN_PLAIN_PX)
     tp, te = csg.bridge_holes(uv_outer, holes=(), clean=False)
     return fold.miter_inset_same_len(uv_outer, NO_FOLD_PX), uv_outer, tp, te, [], []

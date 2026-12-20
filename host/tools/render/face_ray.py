@@ -226,73 +226,111 @@ def trace_exact_crack_polygon(mask, rdp_eps=0.52):
     return fcap.simplify_closed_rdp(mid, rdp_eps)
 
 
-def camera_ray_planar_panel(pixel_loop, cam_spec, eval_plane_z, crease_lines_px=(),
-                            bevel_outset_px=2.8, bevel_depth_mm=0.68, thickness_mm=3.6,
-                            *, col=fh.SHELL_CF, rim_col=fh.SEAM_SILVER, holes_px=(),
-                            bolts_px=(), grid_subdiv=None, corner_r_px=6.6, inward_x=0.0, bore_axis=None, fold_radius=None,
-                            traced=True):
-    """Watertight camera-ray panel with rounds and bevel; its outline `traced` (simplified first) or laid in lines;
-    known(form: how a plate's back is drawn in toward its middle, its walls and the nostrils' shapes, mm, the bolts'
-    heads and seats, m and mm)."""
-    np, _ = fh.np_mod(), grid_subdiv
-    folded = col in (fh.SHELL_CF, fh.MOUTH_SCREEN, fh.AMBER_GOLD)
-    if folded:                                   # the cap inset by the fold as the camera sees the panel there
-        bevel_outset_px, bevel_depth_mm, inset_fn = fold.fold_setup(pixel_loop, cam_spec, eval_plane_z, fold_radius)
-    h_loops, m2_f = fcap.hole_loops_uv(holes_px)
-    uv_o, uv_f, fp, fe, h_loops, m2_f = fcap.prepare_panel_poly([(float(x), -float(y)) for x, y in pixel_loop], h_loops, m2_f, corner_r_px,
-                                                            bevel_outset_px, inset_fn if folded else None, traced)
+def _cap_mesh(cut, h_loops, crease_lines_px):
+    """(vertices (u, -v), triangles, the rim, its outline, the holes' rims) of `cut` (the outline, the cap, its points, its
+    triangles), refined along the creases."""
+    uv_o, uv_f, fp, fe = cut
     pk = lambda p: (round(float(p[0]), 4), round(float(p[1]), 4))
     fv2, c2i = [], {}
     for p in fp:
         if (k := pk(p)) not in c2i:
-            c2i[k] = len(fv2); fv2.append((float(p[0]), float(p[1])))
+            c2i[k] = len(fv2)
+            fv2.append((float(p[0]), float(p[1])))
     bc, ouv = [c2i[pk(p)] for p in uv_f], [(float(p[0]), float(p[1])) for p in uv_o]
     hcs = [[c2i[pk(p)] for p in hl] for hl in h_loops]
     hce = {(min(hc[i], hc[(i + 1) % len(hc)]), max(hc[i], hc[(i + 1) % len(hc)])) for hc in hcs for i in range(len(hc))}
     ft = [(a, b, c) for i0, i1, i2 in fe for a, b, c in ((c2i[pk(fp[int(i0)])], c2i[pk(fp[int(i1)])], c2i[pk(fp[int(i2)])]),) if a != b and b != c and c != a]
     ft, bc, ouv = fm.refine_cap_with_creases(fv2, ft, ouv, bc, hce, crease_segs=crease_lines_px, max_edge=9.8, rim_edge=5.8)
     ft, bc, ouv = fm.collapse_micro_edges(fv2, ft, bc, ouv)
+    return fv2, ft, bc, ouv, hcs
 
-    bdf, th = (bevel_depth_mm if callable(bevel_depth_mm) else (lambda u, v, b=float(bevel_depth_mm): b)), float(thickness_mm)
+
+def _under(inward_x):
+    """(point, normal, depth mm) -> the panel's point that deep under its face (head m), its back drawn in toward the middle
+    by `inward_x` at least; known(form: how the draw-in grows from the midline out, and its share by the eyes, mm)."""
     kx = lambda x, y: max(float(inward_x), min(0.68, max(0, (abs(x) - 12.5) / 22)) * (0.18 if (132.5 <= y <= 151.5 and abs(x) <= 36.5) else 1))
-    off3 = lambda p, n, d: canon_to_head((p[0] - d * kx(p[0], p[1]) * math.copysign(abs(n[0]), p[0]), p[1] - 0.18 * d * n[1], p[2] - d * max(0.66, n[2])))
-    fpn = [project_ray_z(u, -v, cam_spec, eval_plane_z) for u, v in fv2]
-    opn = [project_ray_z(u, -v, cam_spec, eval_plane_z) for u, v in ouv]
-    fa, ba = np.array([canon_to_head(p) for p, _ in fpn]), np.array([off3(p, n, th) for p, n in fpn])
-    bds = [bdf(u, -v) for u, v in ouv]               # the fold's depth per outline point (as wide as deep)
-    if folded:                                   # a lid's round as deep as its inset is wide
-        got = np.linalg.norm(np.asarray(fv2, float)[bc] - np.asarray(ouv, float), axis=1)
-        bds = [max(min(b, fold.FOLD_MM), b * min(1.0, g / max(w, 1e-6))) for b, g, w in zip(bds, got, inset_fn(ouv))]
-    op, mp = np.array([off3(p, n, b) for (p, n), b in zip(opn, bds)]), np.array([off3(p, n, max(b + 0.05, th - 0.25)) for (p, n), b in zip(opn, bds)])
-    tris = [(np.stack((fa[a], fa[b], fa[c])), col) for a, b, c in ft] + [(np.stack((ba[a], ba[c], ba[b])), rim_col) for a, b, c in ft]
-    is_p, (ch_c, wl_c) = col in (fh.SHELL_CF, fh.MOUTH_SCREEN), fold.edge_colours(col, rim_col)
-    if folded:                                   # a quarter round from the cap's edge to the wall's top, the wall, its foot
-        tris += fold.fold_walls(fa[bc], np.array([off3(p, n, 0.0) for p, n in opn]), op, mp, ba[bc], col, ch_c, rim_col=rim_col, depths=bds if fold_radius else None)
-    else:
-        for pa, pb, pc in ((op, fa[bc], ch_c), (mp, op, wl_c), (ba[bc], mp, rim_col)):
-            tris += fh.stitch_rings(pa, pb, pc)
-    for hl, hi, is_m2 in zip(h_loops, hcs, m2_f):
-        if (not is_m2) and len(hi) >= 12 and is_p:
-            hc = np.mean(hl, 0)
-            if bore_axis is not None:                # bored along the axis from the rim, straight walls tapering to the centre
-                frg = fold.bore_ring(hl, hc, bore_axis, cam_spec, eval_plane_z)
-            else:
-                frg = lambda s, d: np.array([off3(*project_ray_z(hc[0] + s * (u - hc[0]), -(hc[1] + s * (v - hc[1]) + (1 - s) * 4.0), cam_spec, eval_plane_z), d * (0.72 if v < hc[1] else 1.08)) for u, v in hl])
-            rf = ff.NOSTRIL_RIM_DEPTH_MM if bore_axis is not None else min(ff.NOSTRIL_RIM_DEPTH_MM, th - 0.35)
-            tris += fold.nostril_vault(fa[hi], ba[hi], frg, rf, th, rim_col)
-        else:
-            tris += fh.stitch_rings(ba[hi], fa[hi], fh.BOLT_SOCK)
-        if is_m2 and len(hi) >= 8:
-            pt, n = project_ray_z(float(hl[:, 0].mean()), -float(hl[:, 1].mean()), cam_spec, eval_plane_z)
-            if fh.SCREW_FREE_PANELS:
-                fh.FASTENER_LOG.append((tuple(float(v) for v in canon_to_head(pt)), tuple(float(v) for v in n), 'M2'))
-            else:
-                br = float(np.mean(np.linalg.norm(fa[hi] - fa[hi].mean(0), axis=1)))
-                tris += fh.socket_bolt(canon_to_head(tuple(pt[k] - 0.14 * n[k] for k in range(3))), n, min(0.00285, max(0.00175, 0.80 * br)), 0.00024, fh.BOLT_RIM, fn=24)
+    return lambda p, n, d: canon_to_head((p[0] - d * kx(p[0], p[1]) * math.copysign(abs(n[0]), p[0]), p[1] - 0.18 * d * n[1], p[2] - d * max(0.66, n[2])))
+
+
+def _nostril(hl, rims, seen, off3, th, *, bore_axis, rim_col):
+    """The nostril through hole `hl`, its `rims` in the face and the back, seen by `seen` (camera, surface) in a shell `th`
+    thick; known(form: the walls of one bored along no axis, px and shares of its depth, its back's shell mm)."""
+    np, hc, (front, back), (cam, surface) = fh.np_mod(), fh.np_mod().mean(hl, 0), rims, seen
+    if bore_axis is not None:                # bored along the axis from the rim, straight walls tapering to the centre
+        return fold.nostril_vault(front, back, fold.bore_ring(hl, hc, bore_axis, cam, surface), ff.NOSTRIL_RIM_DEPTH_MM, th, rim_col)
+    frg = lambda s, d: np.array([off3(*project_ray_z(hc[0] + s * (u - hc[0]), -(hc[1] + s * (v - hc[1]) + (1 - s) * 4.0), cam, surface), d * (0.72 if v < hc[1] else 1.08)) for u, v in hl])
+    return fold.nostril_vault(front, back, frg, min(ff.NOSTRIL_RIM_DEPTH_MM, th - 0.35), th, rim_col)
+
+
+def _hole_screw(hl, rim, seen):
+    """The screw in hole `hl`, its `rim` on the face (head m), or, printed free of screws, its seat told; known(form: how deep
+    the screw sits, mm, its head's bounds and height, m)."""
+    np = fh.np_mod()
+    pt, n = project_ray_z(float(hl[:, 0].mean()), -float(hl[:, 1].mean()), *seen)
+    if fh.SCREW_FREE_PANELS:
+        fh.FASTENER_LOG.append((tuple(float(v) for v in canon_to_head(pt)), tuple(float(v) for v in n), 'M2'))
+        return []
+    br = float(np.mean(np.linalg.norm(rim - rim.mean(0), axis=1)))
+    return fh.socket_bolt(canon_to_head(tuple(pt[k] - 0.14 * n[k] for k in range(3))), n, min(0.00285, max(0.00175, 0.80 * br)), 0.00024, fh.BOLT_RIM, fn=24)
+
+
+def _hole(hl, rims, seen, off3, th, *, bored, screwed, bore_axis, rim_col):
+    """Hole `hl` through a panel, its `rims` in the face and the back: a nostril where `bored` and drawn in points enough,
+    else straight walls, a screw in it where `screwed`."""
+    if bored and len(rims[0]) >= 12:
+        return _nostril(hl, rims, seen, off3, th, bore_axis=bore_axis, rim_col=rim_col)
+    walls = fh.stitch_rings(rims[1], rims[0], fh.BOLT_SOCK)
+    return walls + _hole_screw(hl, rims[0], seen) if screwed and len(rims[0]) >= 8 else walls
+
+
+def _depths(bevel_depth_mm: Any, fv2, bc, ouv, inset_fn):
+    """The fold's depth (mm) at each point of outline `ouv`: a lid's round as deep as its inset is wide."""
+    np = fh.np_mod()
+    bds: list[Any] = [bevel_depth_mm(u, -v) if callable(bevel_depth_mm) else float(bevel_depth_mm) for u, v in ouv]
+    if inset_fn is None:
+        return bds
+    got = np.linalg.norm(np.asarray(fv2, float)[bc] - np.asarray(ouv, float), axis=1)
+    return [max(min(b, fold.FOLD_MM), b * min(1.0, g / max(w, 1e-6))) for b, g, w in zip(bds, got, inset_fn(ouv))]
+
+
+def _surface_bolts(bolts_px, seen):
+    """The bolts (u, v, size) laid on the surface; known(form: a bolt's height, mm, its head's radius and height, m)."""
+    tris = []
     for bx, by, bs in bolts_px:
-        pt, n = project_ray_z(bx, by, cam_spec, eval_plane_z)
+        pt, n = project_ray_z(bx, by, *seen)
         tris += fh.socket_bolt(canon_to_head(tuple(pt[k] + 0.02 * n[k] for k in range(3))), n, 0.00265 * float(bs), 0.00042 * float(bs), fh.BOLT_RIM, fn=24)
     return tris
+
+
+def camera_ray_planar_panel(pixel_loop, cam_spec, eval_plane_z, crease_lines_px=(),
+                            bevel_outset_px=2.8, bevel_depth_mm=0.68, thickness_mm=3.6,
+                            *, col=fh.SHELL_CF, rim_col=fh.SEAM_SILVER, holes_px=(),
+                            bolts_px=(), grid_subdiv=None, corner_r_px=6.6, inward_x=0.0, bore_axis=None, fold_radius=None,
+                            traced=True):
+    """Watertight camera-ray panel with rounds and bevel; its outline `traced` (simplified first) or laid in lines;
+    known(form: the walls' foot, mm)."""
+    np, seen, inset_fn, th, _ = fh.np_mod(), (cam_spec, eval_plane_z), None, float(thickness_mm), grid_subdiv
+    if folded := col in (fh.SHELL_CF, fh.MOUTH_SCREEN, fh.AMBER_GOLD):   # the cap inset by the fold as the camera sees the panel there
+        bevel_outset_px, bevel_depth_mm, inset_fn = fold.fold_setup(pixel_loop, cam_spec, eval_plane_z, fold_radius)
+    uv_o, uv_f, fp, fe, h_loops, m2_f = fcap.prepare_panel_poly([(float(x), -float(y)) for x, y in pixel_loop], *fcap.hole_loops_uv(holes_px), corner_r_px,
+                                                                bevel_outset_px, inset_fn, traced)
+    fv2, ft, bc, ouv, hcs = _cap_mesh((uv_o, uv_f, fp, fe), h_loops, crease_lines_px)
+
+    off3, fpn, opn = _under(inward_x), [project_ray_z(u, -v, *seen) for u, v in fv2], [project_ray_z(u, -v, *seen) for u, v in ouv]
+    at = lambda ring, depths: np.array([off3(seat[0], seat[1], d) for seat, d in zip(ring, depths)])
+    fa, ba = np.array([canon_to_head(p) for p, _ in fpn]), at(fpn, [th] * len(fpn))
+    bds = _depths(bevel_depth_mm, fv2, bc, ouv, inset_fn)
+    op, mp = at(opn, bds), at(opn, [max(b + 0.05, th - 0.25) for b in bds])
+    tris = [(np.stack((fa[a], fa[b], fa[c])), col) for a, b, c in ft] + [(np.stack((ba[a], ba[c], ba[b])), rim_col) for a, b, c in ft]
+    ch_c, wl_c = fold.edge_colours(col, rim_col)
+    if folded:                                   # a quarter round from the cap's edge to the wall's top, the wall, its foot
+        tris += fold.fold_walls(fa[bc], at(opn, [0.0] * len(opn)), op, mp, ba[bc], col, ch_c, rim_col=rim_col, depths=bds if fold_radius else None)
+    else:
+        tris += fh.stitch_rings(op, fa[bc], ch_c) + fh.stitch_rings(mp, op, wl_c) + fh.stitch_rings(ba[bc], mp, rim_col)
+    for hl, hi, is_m2 in zip(h_loops, hcs, m2_f):
+        bored = not is_m2 and col in (fh.SHELL_CF, fh.MOUTH_SCREEN)
+        tris += _hole(hl, (fa[hi], ba[hi]), seen, off3, th, bored=bored, screwed=is_m2, bore_axis=bore_axis, rim_col=rim_col)
+    return tris + _surface_bolts(bolts_px, seen)
 
 
 def _seat_bezel_bolt(bx, by, poly, fw, min_d=11.0):
@@ -316,7 +354,7 @@ def _seat_bezel_bolt(bx, by, poly, fw, min_d=11.0):
 
 
 def profile_ray_honeycomb(prof_loop_px, side, eval_abs_x, frame_w_px=14.5, pitch_px=14.5, fill=0.70,
-                          bezel_mm=2.35, chamfer_mm=0.45, frame_col=fh.AMBER_GOLD, rim_col=fh.AMBER_DARK, bolts_px=()):
+                          bezel_mm=2.35, *, chamfer_mm=0.45, frame_col=fh.AMBER_GOLD, rim_col=fh.AMBER_DARK, bolts_px=()):
     """Profile-ray honeycomb with coaxial screws; known(form: the frame's lugs, rings, corners and bevels, side px and
     shares of them, the bolts' heads m, how deep they sit mm)."""
     np, cam, sgn, am = fh.np_mod(), CANONICAL_CAMERAS['profile90'], 1.0 if side < 0 else -1.0, frame_col == fh.AMBER_GOLD

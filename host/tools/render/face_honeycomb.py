@@ -6,7 +6,7 @@ import sys
 if __package__ in (None, ''):
     sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 
-from tools.render import csg  # noqa: E402
+from tools.render import csg, face_mesh as fm  # noqa: E402
 
 SHELL_CF, PANEL_RIM, SEAM_SILVER, CHASSIS_CF, TITANIUM = (243, 241, 233), (26, 28, 32), (186, 188, 192), (20, 22, 26), (132, 136, 144)
 CRANIUM_DARK, CRANIUM_RIM, AMBER_GOLD, AMBER_DARK = (102, 102, 105), (28, 30, 34), (201, 135, 66), (125, 74, 25)
@@ -109,30 +109,43 @@ def _basis(nrm):
     return e1, np.cross(n, e1), n
 
 
+def _counterbore(p0, frame, ro, col_sock):
+    """A screw's counterbored seat in place of the screw, the screw told to FASTENER_LOG; known(form: the standards' seats
+    and bores, m)."""
+    np, (e1, e2, n) = np_mod(), frame
+    spec = 'M3' if ro >= 0.0028 else 'M2'
+    FASTENER_LOG.append((tuple(float(v) for v in p0), tuple(float(v) for v in n), spec))
+    r_cb, r_cl = (0.00295, 0.00160) if spec == 'M3' else (0.00210, 0.00110)
+    ang = np.linspace(0.0, 2.0 * math.pi, 18, endpoint=False)
+    ca, sa = np.cos(ang), np.sin(ang)
+    ring = lambda rad, h: p0[None, :] + h * n[None, :] + rad * (ca[:, None] * e1[None, :] + sa[:, None] * e2[None, :])
+    rc0, rc1, rc2, rc3 = ring(r_cb, 0.00005), ring(r_cb, -0.0009), ring(r_cl, -0.0009), ring(r_cl, -0.0018)
+    cb_top, cb_bot, tris, m = p0 + 0.00005 * n, p0 - 0.0018 * n, [], len(ang)
+    for ra, rb in ((rc0, rc1), (rc1, rc2), (rc2, rc3)):
+        tris += stitch_rings(rb, ra, col_sock)
+    return tris + [t for k in range(m) for kn in ((k + 1) % m,) for t in ((np.stack((cb_top, rc0[kn], rc0[k])), col_sock), (np.stack((cb_bot, rc3[k], rc3[kn])), col_sock))]
+
+
+def _bolt_tones(col_rim, col_sock):
+    """(the bolt's depth m, its washer's tone, its shank's) by the tone of its rim; known(form: the depths, m)."""
+    if col_rim == AMBER_GOLD:
+        return -0.0023, AMBER_CHAMFER, col_sock
+    return (-0.0009, BOLT_WASHER, (32, 36, 42)) if col_rim == BOLT_RIM else (-0.0009, col_rim, col_rim)
+
+
 def socket_bolt(pt, nrm, r_out=0.0022, h_out=0.0005, col_rim=BOLT_RIM, col_sock=BOLT_SOCK, fn=24):
     """Build flush 6-lobe Torx bolt (or counterbore seat when `SCREW_FREE_PANELS` is active); known(form: the bolt's
-    head, lobes, bore and the counterbore's seat, m and shares of the head's size)."""
+    head, lobes and bore, m and shares of the head's size)."""
     np, ro, (e1, e2, n) = np_mod(), float(r_out), _basis(nrm)
     p0, is_screw = np.asarray(pt, float), (col_rim == BOLT_RIM)
     if SCREW_FREE_PANELS and is_screw:
-        spec = 'M3' if ro >= 0.0028 else 'M2'
-        FASTENER_LOG.append((tuple(float(v) for v in p0), tuple(float(v) for v in n), spec))
-        r_cb, r_cl = (0.00295, 0.00160) if spec == 'M3' else (0.00210, 0.00110)
-        ang = np.linspace(0.0, 2.0 * math.pi, 18, endpoint=False)
-        ca, sa = np.cos(ang), np.sin(ang)
-        ring = lambda rad, h: p0[None, :] + h * n[None, :] + rad * (ca[:, None] * e1[None, :] + sa[:, None] * e2[None, :])
-        rc0, rc1, rc2, rc3 = ring(r_cb, 0.00005), ring(r_cb, -0.0009), ring(r_cl, -0.0009), ring(r_cl, -0.0018)
-        cb_top, cb_bot, tris, m = p0 + 0.00005 * n, p0 - 0.0018 * n, [], len(ang)
-        for ra, rb in ((rc0, rc1), (rc1, rc2), (rc2, rc3)):
-            tris += stitch_rings(rb, ra, col_sock)
-        return tris + [t for k in range(m) for kn in ((k + 1) % m,) for t in ((np.stack((cb_top, rc0[kn], rc0[k])), col_sock), (np.stack((cb_bot, rc3[k], rc3[kn])), col_sock))]
+        return _counterbore(p0, (e1, e2, n), ro, col_sock)
     m = max(24, int(fn)) if is_screw else int(fn)
     ang = np.linspace(0.0, 2.0 * math.pi, m, endpoint=False)
     ca, sa = np.cos(ang), np.sin(ang)
     star = (0.52 * ro * (0.70 + 0.30 * np.cos(6.0 * ang))) if is_screw else np.full(m, 0.56 * ro)
     rg = lambda r, h: p0[None] + h * n[None] + (np.asarray(r, float)[:, None] if np.ndim(r) else float(r)) * (ca[:, None] * e1[None] + sa[:, None] * e2[None])
-    ic = col_rim == AMBER_GOLD
-    d0, cw, cc = (-0.0023, AMBER_CHAMFER, col_sock) if ic else (-0.0009, BOLT_WASHER if is_screw else col_rim, (32, 36, 42) if is_screw else col_rim)
+    d0, cw, cc = _bolt_tones(col_rim, col_sock)
     r0, r1, r2, r3, r4 = rg(ro, d0), rg(ro, 0.32 * h_out), rg(0.84 * ro, h_out), rg(star, h_out), rg(0.90 * star, 0.05 * h_out)
     cb, ct, tris = p0 + d0 * n, p0 + 0.02 * h_out * n, []
     for ra, rb, col in ((r0, r1, cc), (r1, r2, cw), (r2, r3, col_rim), (r3, r4, col_sock)):
@@ -168,91 +181,6 @@ def _add_bolts(surf_fn, off, bolts_uv, bolt_r, nrm_fn=None):
     return tris
 
 
-#: The most passes the diagonals are flipped in; the shares of a relaxed point's own place and its neighbours' mean.
-FLIPS, KEEP, DRAWN = 30, 0.45, 0.55
-
-
-def _subdiv_cap_and_rim(p_out, p_ch, max_edge):
-    """Ear-clip `p_ch`, Delaunay-flip interior diagonals, and subdivide edges > `max_edge`."""
-    from tools.render import foot
-    np = np_mod()
-    verts, out_v = [(float(p[0]), float(p[1])) for p in p_ch], [(float(p[0]), float(p[1])) for p in p_out]
-    b_chain, lim2 = list(range(len(verts))), float(max_edge) ** 2
-    tris = [(int(t[0]), int(t[1]), int(t[2])) for t in foot.ears(np.asarray(verts, float))]
-    ek = lambda u, v: (u, v) if u < v else (v, u)
-    d2 = lambda a, b: (verts[a][0] - verts[b][0]) ** 2 + (verts[a][1] - verts[b][1]) ** 2
-    q2 = lambda a, b, c: ((verts[b][0] - verts[a][0]) * (verts[c][1] - verts[a][1]) - (verts[b][1] - verts[a][1]) * (verts[c][0] - verts[a][0])) / max(d2(a, b) + d2(b, c) + d2(c, a), TINY)
-
-    def _flip():
-        lck = {ek(b_chain[k], b_chain[(k + 1) % len(b_chain)]) for k in range(len(b_chain))}
-        for _ in range(FLIPS):
-            he = {e: val for ti, (a, b, c) in enumerate(tris) for e, val in (((a, b), (ti, c)), ((b, c), (ti, a)), ((c, a), (ti, b)))}
-            ue, used, fl = {ek(u, v) for u, v in he}, set(), 0
-            for (a, b), (t1, c) in list(he.items()):
-                if a < b and (a, b) not in lck and (b, a) in he:
-                    t2, d = he[(b, a)]
-                    cd = ek(c, d)
-                    if t1 not in used and t2 not in used and c != d and cd not in ue and min(q2(d, c, a), q2(c, d, b)) > max(1e-5, min(q2(a, b, c), q2(b, a, d)) + 1e-5):
-                        tris[t1], tris[t2], fl = (d, c, a), (c, d, b), fl + 1
-                        used.update((t1, t2)); ue.discard((a, b)); ue.add(cd)
-            if not fl:
-                break
-
-    def _relax():
-        fxd = set(b_chain)
-        for _ in range(3):
-            adj, inc = {}, {}
-            for ti, t in enumerate(tris):
-                for u in t:
-                    adj.setdefault(u, set()).update(t); inc.setdefault(u, []).append(ti)
-            for u, nb in adj.items():
-                nb.discard(u)
-                if u not in fxd and len(nb) > 2:
-                    p0, n = verts[u], len(nb)
-                    verts[u] = (KEEP * p0[0] + DRAWN * sum(verts[w][0] for w in nb) / n, KEEP * p0[1] + DRAWN * sum(verts[w][1] for w in nb) / n)
-                    if any(q2(*tris[ti]) <= 1e-4 for ti in inc[u]):
-                        verts[u] = p0
-
-    _flip()
-    for _ in range(5):
-        mids, new_chain, nb = {}, [], len(b_chain)
-        def _mid(u, v, ov):
-            key = ek(u, v)
-            if key not in mids:
-                mids[key] = len(verts)
-                verts.append((0.5 * (verts[u][0] + verts[v][0]), 0.5 * (verts[u][1] + verts[v][1])))
-                out_v.append(ov)
-            return mids[key]
-        for k in range(nb):
-            u, v = b_chain[k], b_chain[(k + 1) % nb]
-            new_chain.append(u)
-            if d2(u, v) > lim2:
-                new_chain.append(_mid(u, v, (0.5 * (out_v[u][0] + out_v[v][0]), 0.5 * (out_v[u][1] + out_v[v][1]))))
-        b_chain = new_chain
-        for a, b, c in tris:
-            for u, v in ((a, b), (b, c), (c, a)):
-                if d2(u, v) > lim2:
-                    _mid(u, v, (0.0, 0.0))
-        if not mids:
-            break
-        nxt = []
-        for a, b, c in tris:
-            m0, m1, m2 = mids.get(ek(a, b)), mids.get(ek(b, c)), mids.get(ek(c, a))
-            if m0 is None and m1 is None and m2 is None:
-                nxt.append((a, b, c))
-            elif m0 is not None and m1 is not None and m2 is not None:
-                nxt += [(a, m0, m2), (m0, b, m1), (m2, m1, c), (m0, m1, m2)]
-            elif (m0 is not None) + (m1 is not None) + (m2 is not None) == 1:
-                x, y, z, m = (a, b, c, m0) if m0 is not None else ((b, c, a, m1) if m1 is not None else (c, a, b, m2))
-                nxt += [(x, m, z), (m, y, z)]
-            else:
-                x, y, z, ma, mb = (a, b, c, m0, m1) if m2 is None else ((b, c, a, m1, m2) if m0 is None else (c, a, b, m2, m0))
-                nxt += [(ma, y, mb)] + ([(x, ma, mb), (x, mb, z)] if d2(x, mb) <= d2(z, ma) else [(x, ma, z), (ma, mb, z)])
-        tris = nxt
-        _flip(); _relax(); _flip()
-    return np.asarray(verts, float), tris, b_chain, np.asarray([out_v[i] for i in b_chain], float)
-
-
 def curved_poly_plate(poly_uv, surf_fn, wall=0.0030, chamfer=0.00085, corner_r=0.0034,
                       col=CRANIUM_DARK, rim_col=CRANIUM_RIM, *, off=0.0, n_rings=3, step=0.007,
                       bolts_uv=(), bolt_r=0.0028, nrm_fn=None):
@@ -265,7 +193,7 @@ def curved_poly_plate(poly_uv, surf_fn, wall=0.0030, chamfer=0.00085, corner_r=0
     p_ch = csg.inset2d(p1, min(1.02 if span > 1.0 else 0.00102, 0.11 * span), outer=True)
     if len(p_ch) != len(p1):
         p_ch = p1.mean(0) + 0.90 * (p1 - p1.mean(0))
-    v_uv, cap_t, b_chain, b_out = _subdiv_cap_and_rim(p1, p_ch, max(step, 0.0042))
+    v_uv, cap_t, b_chain, b_out = fm.subdiv_cap_and_rim(p1, p_ch, max(step, 0.0042))
     v_top, v_bot = orient_uv(surf_fn, v_uv, off), orient_uv(surf_fn, v_uv, off - wall)
     t_bev, b_bev = orient_uv(surf_fn, b_out, off - min(chamfer, 0.42 * wall)), orient_uv(surf_fn, b_out, off - wall)
     ctr = b_out.mean(0)
@@ -322,6 +250,33 @@ def _smooth_inset_pair(p_out, rim_w, step):
     return p_back, np.asarray(bo, float), np.asarray(bi, float)
 
 
+def _thinned(poly_uv, ml):
+    """Outline `poly_uv` without the corners nearer than `ml` to the one before, as it is where fewer than six are left."""
+    pts = [poly_uv[0]]
+    for pt in poly_uv[1:]:
+        if math.hypot(pt[0] - pts[-1][0], pt[1] - pts[-1][1]) >= ml:
+            pts.append(pt)
+    while len(pts) > 6 and math.hypot(pts[0][0] - pts[-1][0], pts[0][1] - pts[-1][1]) < ml:
+        pts.pop()
+    return pts if len(pts) >= 6 else poly_uv
+
+
+def _cell_centres(p_in, pitch_u, pitch_v, lugs_uv):
+    """The honeycomb's cells' centres over window `p_in`, row by row, those on a lug (u, v, radius) left out."""
+    np = np_mod()
+    u0, u1, v0, v1 = float(p_in[:, 0].min()), float(p_in[:, 0].max()), float(p_in[:, 1].min()), float(p_in[:, 1].max())
+    mu, mv, rise = 0.5 * (u0 + u1), 0.5 * (v0 + v1), pitch_v * math.sqrt(3.0) * 0.5
+    nu_c, nv_c = int((u1 - u0) / (2.0 * pitch_u)) + 2, int((v1 - v0) / (2.0 * rise)) + 2
+    out = []
+    for jr in range(-nv_c, nv_c + 1):
+        cv, us_off = mv + jr * rise, (0.5 * pitch_u if (jr & 1) else 0.0)
+        for ic in range(-nu_c, nu_c + 1):
+            cu = mu + ic * pitch_u + us_off
+            if point_in_poly(np.array([[cu, cv]]), p_in)[0] and not any((cu - lu) ** 2 + (cv - lv) ** 2 < lr * lr for lu, lv, lr in lugs_uv):
+                out.append((cu, cv))
+    return (mu, mv), out
+
+
 def curved_honeycomb_bay(
     poly_uv, surf_fn, rim_w=0.0052, wall=0.0032, chamfer=0.0009, pitch_u=0.0054, pitch_v=0.0054,
     *, fill=0.72, corner_r=0.0040, frame_col=AMBER_GOLD, rim_col=AMBER_DARK, hex_col=HEX_WALL,
@@ -331,15 +286,9 @@ def curved_honeycomb_bay(
     """Build watertight curved beveled frame enclosing 3D dark hexagonal honeycomb; known(form: the bay's back plate
     and cells, shares of its rim and wall, m)."""
     np, ml = np_mod(), (min(4.6, max(0.26 * rim_w, 0.55 * corner_r)) if rim_w > 1.0 else max(0.45 * rim_w, 0.75 * corner_r))
-    pts = [poly_uv[0]]
-    for pt in poly_uv[1:]:
-        if math.hypot(pt[0] - pts[-1][0], pt[1] - pts[-1][1]) >= ml:
-            pts.append(pt)
-    while len(pts) > 6 and math.hypot(pts[0][0] - pts[-1][0], pts[0][1] - pts[-1][1]) < ml:
-        pts.pop()
-    p0 = csg.oriented(np.asarray(pts if len(pts) >= 6 else poly_uv, float), ccw=True, clean=True)
+    p0 = csg.oriented(np.asarray(_thinned(poly_uv, ml), float), ccw=True, clean=True)
     p_out = csg.oriented(csg.filleted2d(p0, r=corner_r, n=3), ccw=True, clean=True) if corner_r > 1e-4 else p0
-    p_in_clean, b_out, b_in = _smooth_inset_pair(p_out, float(rim_w), float(step))
+    p_in, b_out, b_in = _smooth_inset_pair(p_out, float(rim_w), float(step))
     ctr = b_out.mean(0)
     c_top, c_bot = np.asarray(surf_fn(float(ctr[0]), float(ctr[1]), off), float), np.asarray(surf_fn(float(ctr[0]), float(ctr[1]), off - wall), float)
     if winding_flip(orient_uv(surf_fn, b_out, off), c_top, c_top - c_bot):
@@ -353,28 +302,17 @@ def curved_honeycomb_bay(
         (r_ft_i, r_ft_o, frame_col), (r_ft_o, r_ch_o, ch_col), (r_ch_o, r_bt_o, rim_col),
         (r_bt_o, r_bt_i, rim_col), (r_bt_i, r_ch_i, rim_col), (r_ch_i, r_ft_i, ch_col)) for t in stitch_rings(ra, rb, c)]
     if add_back:
-        tris += curved_poly_plate(p_in_clean, surf_fn, 0.0011 * (wall / 0.0032), 0.00018, 0.0, back_col, back_col, off=off - 1.16 * wall, step=step * 1.4)
-    p_in, p_hl = p_in_clean, b_in + 0.06 * (b_out - b_in)
-    u0, u1, v0, v1 = float(p_in[:, 0].min()), float(p_in[:, 0].max()), float(p_in[:, 1].min()), float(p_in[:, 1].max())
-    mu, mv, pu, pv = 0.5 * (u0 + u1), 0.5 * (v0 + v1), float(pitch_u), float(pitch_v)
-    rise = pv * math.sqrt(3.0) * 0.5
-    nu_c, nv_c = int((u1 - u0) / (2.0 * pu)) + 2, int((v1 - v0) / (2.0 * rise)) + 2
+        tris += curved_poly_plate(p_in, surf_fn, 0.0011 * (wall / 0.0032), 0.00018, 0.0, back_col, back_col, off=off - 1.16 * wall, step=step * 1.4)
+    pu, pv, window = float(pitch_u), float(pitch_v), b_in + 0.06 * (b_out - b_in)
+    (mu, mv), centres = _cell_centres(p_in, pu, pv, lugs_uv)
     ang = np.arange(6) * (math.pi / 3.0) + math.pi / 6.0
     uo = np.stack([np.cos(ang) * (pu / math.sqrt(3.0)), np.sin(ang) * (pv / math.sqrt(3.0))], 1)
     ui, ht, hb = uo * fill, off - max(0.00090, ch + 0.00032), off - wall + 0.00028
-    flip_h = winding_flip(orient_uv(surf_fn, np.array([[mu, mv]]) + uo, ht), np.asarray(surf_fn(mu, mv, ht), float), c_top - c_bot)
-    for jr in range(-nv_c, nv_c + 1):
-        cv, us_off = mv + jr * rise, (0.5 * pu if (jr & 1) else 0.0)
-        for ic in range(-nu_c, nu_c + 1):
-            cu = mu + ic * pu + us_off
-            if not point_in_poly(np.array([[cu, cv]]), p_in)[0] or any((cu - lu) ** 2 + (cv - lv) ** 2 < lr * lr for lu, lv, lr in lugs_uv):
-                continue
-            o6, i6 = np.array([cu, cv]) + uo, np.array([cu, cv]) + ui
-            if not point_in_poly(o6, p_hl).all():
-                continue
-            ot, ob, it, ib = (orient_uv(surf_fn, g, h) for g, h in ((o6, ht), (o6, hb), (i6, ht), (i6, hb)))
-            if flip_h:
-                ot, ob, it, ib = ot[::-1], ob[::-1], it[::-1], ib[::-1]
+    turn = slice(None, None, -1 if winding_flip(orient_uv(surf_fn, np.array([[mu, mv]]) + uo, ht), np.asarray(surf_fn(mu, mv, ht), float), c_top - c_bot) else 1)
+    for cu, cv in centres:
+        o6, i6 = np.array([cu, cv]) + uo, np.array([cu, cv]) + ui
+        if point_in_poly(o6, window).all():
+            ot, ob, it, ib = (orient_uv(surf_fn, g, h)[turn] for g, h in ((o6, ht), (o6, hb), (i6, ht), (i6, hb)))
             for ra, rb, cc in ((ot, it, hex_col), (ib, ob, hex_col), (ib, it, hole_col), (ot, ob, hole_col)):
                 tris += stitch_rings(ra, rb, cc)
     return tris + _add_bolts(surf_fn, off, bolts_uv, bolt_r, nrm_fn)

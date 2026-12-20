@@ -280,9 +280,27 @@ def round_eye_loop(ln, loop_pts):
 SEAM_PX, BELOW_PX, BEVEL_PX, NEAR_PX, OFF_PX = 15.0, 1.5, 12.0, 9.0, 0.65
 
 
+def _unbevelled(rest, c, lid):
+    """Outline `rest`, from corner `c` on, without the bevel's points under the lid's line `lid` and the needless ones beside
+    either end."""
+    below = lambda q: q[1] > lid[0][1] + (q[0] - lid[0][0]) * (lid[1][1] - lid[0][1]) / (lid[1][0] - lid[0][0]) + BELOW_PX
+    collin = lambda ref, cur: (math.hypot(cur[0] - c[0], cur[1] - c[1]) < NEAR_PX
+                               and abs((cur[0] - c[0]) * (ref[1] - c[1]) - (cur[1] - c[1]) * (ref[0] - c[0]))
+                               / max(math.hypot(ref[0] - c[0], ref[1] - c[1]), 1e-9) < OFF_PX)
+    last, rest = rest[-1], rest[1:]
+    for _ in range(4):
+        if rest and below(rest[0]) and math.hypot(rest[0][0] - c[0], rest[0][1] - c[1]) < BEVEL_PX:
+            rest = rest[1:]
+    while len(rest) >= 2 and collin(last, rest[0]):
+        rest = rest[1:]
+    while len(rest) >= 2 and collin(rest[-2], rest[-1]):
+        rest = rest[:-1]
+    return rest
+
+
 def eye_seam_mitre(ln, loop_pts):
     """Extend a cheek plate's lower-lid seam corner sharply to the lower lid line, trimming collinear bevel points."""
-    if not (ln.startswith('OCHEEK_') or ln.startswith('ICHEEK_')):
+    if not ln.startswith(('OCHEEK_', 'ICHEEK_')):
         return loop_pts
     out = [(float(x), float(y)) for x, y in loop_pts]
     s = -1 if sum(p[0] for p in out) < MID_PX * len(out) else 1
@@ -290,28 +308,16 @@ def eye_seam_mitre(ln, loop_pts):
     oc, ic = side(_OC_EYE_ARC), side(_IC_UPPER_ARC)
     seam, lid = oc[-1], (max(ic[0], ic[-1], key=lambda q: q[1]), oc[-2])
     k = min(range(len(out)), key=lambda i: math.hypot(out[i][0] - seam[0], out[i][1] - seam[1]))
-    if math.hypot(out[k][0] - seam[0], out[k][1] - seam[1]) < SEAM_PX:
-        a, b = out[k - 1], out[(k + 1) % len(out)]
-        up, down = (a, b) if a[1] < b[1] else (b, a)
-        c = _crossing(down, out[k], *lid)
-        if c is not None and c[1] < out[k][1]:
-            below = lambda q: q[1] > lid[0][1] + (q[0] - lid[0][0]) * (lid[1][1] - lid[0][1]) / (lid[1][0] - lid[0][0]) + BELOW_PX
-            collin = lambda ref, cur: (math.hypot(cur[0] - c[0], cur[1] - c[1]) < NEAR_PX
-                                       and abs((cur[0] - c[0]) * (ref[1] - c[1]) - (cur[1] - c[1]) * (ref[0] - c[0]))
-                                       / max(math.hypot(ref[0] - c[0], ref[1] - c[1]), 1e-9) < OFF_PX)
-            rot = out[k:] + out[:k]
-            rot = [rot[0]] + (rot[1:][::-1] if up is a else rot[1:])
-            rest = rot[1:]
-            for _ in range(4):
-                if rest and below(rest[0]) and math.hypot(rest[0][0] - c[0], rest[0][1] - c[1]) < BEVEL_PX:
-                    rest = rest[1:]
-            while len(rest) >= 2 and collin(rot[-1], rest[0]):
-                rest = rest[1:]
-            while len(rest) >= 2 and collin(rest[-2], rest[-1]):
-                rest = rest[:-1]
-            rot = [c] + rest
-            out = [rot[0]] + rot[1:][::-1] if up is a else rot
-    return out
+    if math.hypot(out[k][0] - seam[0], out[k][1] - seam[1]) >= SEAM_PX:
+        return out
+    a, b = out[k - 1], out[(k + 1) % len(out)]
+    up, down = (a, b) if a[1] < b[1] else (b, a)
+    c = _crossing(down, out[k], *lid)
+    if c is None or c[1] >= out[k][1]:
+        return out
+    rot = out[k:] + out[:k]
+    rest = _unbevelled([rot[0]] + (rot[1:][::-1] if up is a else rot[1:]), c, lid)
+    return [c] + (rest[::-1] if up is a else rest)
 
 
 LID_ROUND_MM, LID_NEAR_PX = (1.5, 3.0), (6.0, 12.0)

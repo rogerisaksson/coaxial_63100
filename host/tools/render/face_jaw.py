@@ -90,7 +90,7 @@ def jaw_front():
     known(form: the frame's outline and bolts as the side picture has them, px, its cells px and walls mm)."""
     jf_lp, bolts = fam.seated('jaw-front-hex', ((718.5, 498.2), (760.0, 523.0), (770.5, 599.0), (821.5, 642.0), (799.0, 682.5), (636.5, 614.2)),
                               ((744.0, 536.0, 0.94), (792.0, 661.0, 0.90)), fcon.eval_jaw_front_x)
-    return fr.profile_ray_honeycomb(jf_lp, 1, fcon.eval_jaw_front_x, JAW_RIM_PX, 10.6, 0.80, 2.26, 0.56, bolts_px=bolts)
+    return fr.profile_ray_honeycomb(jf_lp, 1, fcon.eval_jaw_front_x, JAW_RIM_PX, 10.6, 0.80, 2.26, chamfer_mm=0.56, bolts_px=bolts)
 
 
 def jaw_frames():
@@ -164,6 +164,6 @@ def lower_jaw_and_oled_panels():
         kinks += [((float(us[i]), -float(vs[i])), (float(us[i + 1]), -float(vs[i + 1]))) for i in range(len(us) - 1)]
     chin = fr.camera_ray_planar_panel(al('CHIN_LOOP'), fcam, ec, tuple(kinks), 0.80, 0.42, 2.15, col=AMBER_GOLD, rim_col=AMBER_DARK, holes_px=fcon.active_holes('CHIN_LOOP'), corner_r_px=0.0)
     jr_lp, bolts = fam.seated('jaw-rear-hex', ((631.0, 454.0), (714.0, 495.0), (632.0, 611.0), (579.0, 516.0)), ((633.0, 476.0, 0.96),), fcon.eval_jaw_rear_x)
-    jr = prh(jr_lp, 1, fcon.eval_jaw_rear_x, JAW_RIM_PX, 11.0, 0.80, 2.26, 0.56, bolts_px=bolts)
+    jr = prh(jr_lp, 1, fcon.eval_jaw_rear_x, JAW_RIM_PX, 11.0, 0.80, 2.26, chamfer_mm=0.56, bolts_px=bolts)
     return {'oled_carrier_bezel': bezel + subm, 'flexible_oled_panel': oled, 'chin_amber_bridge': chin,
             'jaw_amber_rear_L': jr, 'jaw_amber_rear_R': mirror_x(jr), 'jaw_amber_front_L': jf, 'jaw_amber_front_R': mirror_x(jf)}

@@ -61,54 +61,84 @@ def eye_socket_cups():
     return mk('EYE_CUP_L_LOOP') + sp, mk('EYE_CUP_R_LOOP') + mirror_x(sp)
 
 
-def _clamp_canon_behind_face(p):
-    """Canonical point `p` (mm) held behind the face, inside the temples and the jaw and off the neck's drive, in the
-    head's frame (m); known(form: the liner's room behind each part of the face and the shell, where the part begins
-    and how far behind it the liner lies, canonical mm; round the neck's drive, m)."""
-    cp, wy, fx, ax, pz, po = fc.cfg(), float(p[1]), float(p[0]), abs(float(p[0])), float(p[2]), fhull.panel_offset
-    if wy < 218.0 and pz > -4.0:
-        ym = min(122.0, 100.0 + 0.8 * max(0.0, min(ax, 42.0) - 12.0))
-        pm = min(0.0, *(po(k, fx, wy) for k in ('forehead-wings', 'face-brows', 'face-inner-cheeks', 'face-outer-cheeks', 'face-oled-mouth')))
-        ck = fc.cache_key()
-        br_f = ff.eval_faceted_z('brow', ax, wy, fflush.brow_surface(ck), ck)
-        oc_f = ff.eval_faceted_z('ocheek', ax, wy, plate_z('face-outer-cheeks'), ck)
-        ic_f = plate_z('face-inner-cheeks')(ax, wy)
-        zl = (min(eval_wing_z(fx, wy), eval_brow_z(ax, wy), br_f) if wy >= 164.0
-              else (min(eval_brow_z(ax, wy), eval_ocheek_z(ax, wy), br_f, oc_f) if wy >= 146.0
-                    else ((min(eval_icheek_z(ax, wy), ic_f) if ax < 35.0 else min(eval_ocheek_z(ax, wy), oc_f))
-                          if (wy >= ym or ax > 35.5) else eval_mouth_z(math.copysign(min(ax, 34.5), fx), wy) - 3.0))) + pm - 6.8
-        if 11.5 <= ax <= 45.0 and 127.5 <= wy <= 156.5:
-            zl = min(zl, 9.8)
-        elif 18.5 <= ax <= 31.5 and 156.5 < wy <= 161.0:
-            zl = min(zl, 16.5)
-        if ax <= 15.0 and 104.0 <= wy <= 170.0:
-            zl = min(zl, fcon.eval_nose_z_mm(ax, wy, fhull.eval_side_midline_z(wy), cp['nose_dz'], cp.get('nose_tip', 0.0)) + min(0.0, po('face-nose', fx, wy)) - (15.5 if wy >= 122.0 else 8.5))
-        p[2] = pz = min(pz, zl)
-    elif pz < -60.0 and ((ax <= 24.5 and 114.0 <= wy <= 184.0) or (ax <= 34.0 and 94.0 <= wy < 126.0)):
-        p[2] = pz = max(pz, -79.8 if wy >= 126.0 else ((-75.5 if (wy >= 114.0 and ax <= 24.5) else -81.8 - 0.21 * (wy - 114.0)) * cp['zb_scale']))
-    xs, x_ti, *_ = fhull.ray_front_x_bounds(wy, pz)
-    if 112.0 <= wy <= 216.0 and -26.0 < pz < 68.0 and not fc.inside_prof_temple(wy, pz):
+def _plates_z(fx, ax, wy):
+    """The foremost z (mm) common to the face's plates and their laws over (x, y), `ax` its |x|; known(form: where one
+    plate gives way to the next, canonical mm)."""
+    ck = fc.cache_key()
+    brow = lambda: ff.eval_faceted_z('brow', ax, wy, fflush.brow_surface(ck), ck)
+    cheek = lambda: ff.eval_faceted_z('ocheek', ax, wy, plate_z('face-outer-cheeks'), ck)
+    if wy >= 164.0:
+        return min(eval_wing_z(fx, wy), eval_brow_z(ax, wy), brow())
+    if wy >= 146.0:
+        return min(eval_brow_z(ax, wy), eval_ocheek_z(ax, wy), brow(), cheek())
+    if wy >= min(122.0, 100.0 + 0.8 * max(0.0, min(ax, 42.0) - 12.0)) or ax > 35.5:
+        return min(eval_icheek_z(ax, wy), plate_z('face-inner-cheeks')(ax, wy)) if ax < 35.0 else min(eval_ocheek_z(ax, wy), cheek())
+    return eval_mouth_z(math.copysign(min(ax, 34.5), fx), wy) - 3.0
+
+
+def _ceiling(fx, ax, wy):
+    """How far forward (canonical z, mm) the liner may come behind the face at (x, y), `ax` its |x|; known(form: its room
+    behind the plates, the eye's dome, the brow's inner end and the nose, and where each begins, canonical mm)."""
+    cp, po = fc.cfg(), fhull.panel_offset
+    pm = min(0.0, *(po(k, fx, wy) for k in ('forehead-wings', 'face-brows', 'face-inner-cheeks', 'face-outer-cheeks', 'face-oled-mouth')))
+    zl = _plates_z(fx, ax, wy) + pm - 6.8
+    if 11.5 <= ax <= 45.0 and 127.5 <= wy <= 156.5:
+        zl = min(zl, 9.8)
+    elif 18.5 <= ax <= 31.5 and 156.5 < wy <= 161.0:
+        zl = min(zl, 16.5)
+    if ax <= 15.0 and 104.0 <= wy <= 170.0:
+        zl = min(zl, fcon.eval_nose_z_mm(ax, wy, fhull.eval_side_midline_z(wy), cp['nose_dz'], cp.get('nose_tip', 0.0)) + min(0.0, po('face-nose', fx, wy)) - (15.5 if wy >= 122.0 else 8.5))
+    return zl
+
+
+def _rear_wall(ax, wy):
+    """How far back (canonical z, mm) the liner may go before the nape's yoke and truss, None off them; known(form: their
+    boxes and depths, canonical mm)."""
+    if not ((ax <= 24.5 and 114.0 <= wy <= 184.0) or (ax <= 34.0 and 94.0 <= wy < 126.0)):
+        return None
+    return -79.8 if wy >= 126.0 else (-75.5 if (wy >= 114.0 and ax <= 24.5) else -81.8 - 0.21 * (wy - 114.0)) * fc.cfg()['zb_scale']
+
+
+def _half_widths(wy, pz):
+    """The half-widths (mm) the liner keeps within at (y, z), one after another: the silhouette's, then the temple's or the
+    jaw's; known(form: its room inside each and where each begins, canonical mm)."""
+    cp, (xs, x_ti, *_), temple, out = fc.cfg(), fhull.ray_front_x_bounds(wy, pz), fc.inside_prof_temple(wy, pz), []
+    if 112.0 <= wy <= 216.0 and -26.0 < pz < 68.0 and not temple:
         xs -= 5.8
-        if ax > xs:
-            p[0], ax = math.copysign(max(8.0, xs), float(p[0])), max(8.0, xs)
-    if fc.inside_prof_temple(wy, pz):
-        mx = min(xs, x_ti - 2.2, fc.eval_temple_abs_x(wy, min(pz, 18.0)) - 6.2)
-        if ax > mx:
-            p[0] = math.copysign(max(8.0, mx), fx)
+        out.append(xs)
+    if temple:
+        out.append(min(xs, x_ti - 2.2, fc.eval_temple_abs_x(wy, min(pz, 18.0)) - 6.2))
     elif wy <= 134.0 and -54.0 < pz < 54.0:
         pzc, wm = max(-18.0, pz), min(wy, 122.0)
-        jl = min(cp['jaw_r_x0'] - 2.35 + cp['jaw_r_sy'] * wy - cp['jaw_r_sz'] * pzc + po('jaw-rear-hex', wy, pzc),
-                 57.8 - 0.465 * max(0.0, pzc), fcon.eval_jaw_front_x(wm, pzc), fcon.eval_jaw_rear_x(wm, pzc), fhull.front_jaw_max_x(wm, pz)) - 5.8
-        if ax > jl:
-            p[0] = math.copysign(max(8.0, jl), fx)
-    if abs(wy - 135.0) < 17.5 and abs(pz + 26.0) < 17.5 and abs(float(p[0])) > 58.2:
-        p[0] = math.copysign(58.2, fx)
-    hm = fr.canon_to_head(p)
+        out.append(min(cp['jaw_r_x0'] - 2.35 + cp['jaw_r_sy'] * wy - cp['jaw_r_sz'] * pzc + fhull.panel_offset('jaw-rear-hex', wy, pzc),
+                       57.8 - 0.465 * max(0.0, pzc), fcon.eval_jaw_front_x(wm, pzc), fcon.eval_jaw_rear_x(wm, pzc), fhull.front_jaw_max_x(wm, pz)) - 5.8)
+    return out
+
+
+def _off_drive(hm):
+    """Head point `hm` (m) moved out, in place, clear of the neck's drive; known(form: the drive's height and radii, m)."""
     if hm[1] < 0.078:
         rm, req = math.hypot(float(hm[0]), float(hm[2])), (0.0472 if hm[1] < 0.055 else 0.0378)
         if 1e-6 < rm < req:
             hm[0], hm[2] = hm[0] * (req / rm), hm[2] * (req / rm)
     return hm
+
+
+def _clamp_canon_behind_face(p):
+    """Canonical point `p` (mm) held, in place, behind the face, inside the temples and the jaw and off the ears' drives;
+    the point in the head's frame (m); known(form: where the face and the nape begin, the ears' boxes, canonical mm)."""
+    wy, fx, pz = float(p[1]), float(p[0]), float(p[2])
+    ax = abs(fx)
+    if wy < 218.0 and pz > -4.0:
+        p[2] = pz = min(pz, _ceiling(fx, ax, wy))
+    elif pz < -60.0 and (wall := _rear_wall(ax, wy)) is not None:
+        p[2] = pz = max(pz, wall)
+    for room in _half_widths(wy, pz):
+        if ax > room:
+            p[0], ax = math.copysign(max(8.0, room), fx), max(8.0, room)
+    if abs(wy - 135.0) < 17.5 and abs(pz + 26.0) < 17.5 and abs(float(p[0])) > 58.2:
+        p[0] = math.copysign(58.2, fx)
+    return _off_drive(fr.canon_to_head(p))
 
 
 def _clamped_liner_pt(phi, yl, off_mm=0.0):
@@ -172,7 +202,7 @@ def inner_liner():
 compute_heatsink = fc.compute_heatsink
 
 
-def front_plate(ln, fn_z, col=SHELL_CF, rim=CRANIUM_RIM, bd=0.68, th=3.6, cr=6.6, fid=None, side=1.0, bev=2.8, seams=(), creases=()):
+def front_plate(ln, fn_z, col=SHELL_CF, rim=CRANIUM_RIM, bd=0.68, th=3.6, cr=6.6, *, fid=None, side=1.0, bev=2.8, seams=(), creases=()):
     """A face plate of loop `ln` cast through the front camera onto `fn_z`; known(form: a plate's bevel, wall mm,
     corner radius and outset, front px)."""
     ez, cs = flid.lidded(ln, *(ff.faceted_args(fid, side, fn_z, fr.project_uv_batch, fr.HEAD_SX, fc.cache_key(), seams) if fid else (fn_z, tuple(creases))))
@@ -204,8 +234,8 @@ def frontal_panels():
     fp, eb, ed, bs = front_plate, fflush.brow_surface(fc.cache_key()), plate_z('forehead-diamond'), fflush.brow_seams(fc.cache_key())
     return {'brow_amber_keystone': fp('DIAMOND_LOOP', ed, AMBER_GOLD, AMBER_DARK, 0.46, 3.6, JUNCTION_R_PX, bev=0.85),
             'brow_amber_tiara': fp('TIARA_LOOP', frim.tiara(fc.cache_key()), AMBER_GOLD, AMBER_DARK, 0.46, 2.3, 0.0, bev=0.85, creases=_tiara_band_px()),
-            'forehead_porcelain_L': fp('BROW_L_LOOP', eb, SHELL_CF, CRANIUM_RIM, 0.40, 1.85, JUNCTION_R_PX, 'brow', 1.0, 0.75, bs),
-            'forehead_porcelain_R': fp('BROW_R_LOOP', eb, SHELL_CF, CRANIUM_RIM, 0.40, 1.85, JUNCTION_R_PX, 'brow', -1.0, 0.75, bs)}
+            'forehead_porcelain_L': fp('BROW_L_LOOP', eb, SHELL_CF, CRANIUM_RIM, 0.40, 1.85, JUNCTION_R_PX, fid='brow', side=1.0, bev=0.75, seams=bs),
+            'forehead_porcelain_R': fp('BROW_R_LOOP', eb, SHELL_CF, CRANIUM_RIM, 0.40, 1.85, JUNCTION_R_PX, fid='brow', side=-1.0, bev=0.75, seams=bs)}
 
 
 #: The surface's slope under a nostril is its difference over this far to either side (mm).
@@ -276,11 +306,11 @@ def cheek_and_nose_panels():
     lbaf = fr.canon_tris_to_head(csg.extrude(csg.box2d((130, 149.5), (27.5, 35.8)), (), 31, 36.5, 0, BAFFLE_DARK, 0.2).tris())
     sbaf = fr.canon_tris_to_head(csg.extrude(csg.box2d((128, 153.5), (-4, 25)), (), 36.5, 38.8, 0, FRAME_VOID, 0.25).tris())
     glp = ((712, 328), (654, 356), (618, 368), (618, 444), (668, 444), (712, 370))
-    opil = fr.profile_ray_honeycomb(glp, 1, eval_gx, 8.5, 12.5, 0.72, 1.6, 0.35, HEX_DARK, FRAME_VOID, ((646, 418, 0.68),)) + msep + lbaf + sbaf
+    opil = fr.profile_ray_honeycomb(glp, 1, eval_gx, 8.5, 12.5, 0.72, 1.6, chamfer_mm=0.35, frame_col=HEX_DARK, rim_col=FRAME_VOID, bolts_px=((646, 418, 0.68),)) + msep + lbaf + sbaf
     return {'cheek_inner_L': fp('ICHEEK_L_LOOP', e_ic, SHELL_CF, CRANIUM_RIM, 0.38, 1.80, 3.6, bev=0.85, creases=icheek_crease_px(1.0)),
             'cheek_inner_R': fp('ICHEEK_R_LOOP', e_ic, SHELL_CF, CRANIUM_RIM, 0.38, 1.80, 3.6, bev=0.85, creases=icheek_crease_px(-1.0)),
-            'cheek_outer_L': fp('OCHEEK_L_LOOP', e_oc, SHELL_CF, CRANIUM_RIM, 0.38, 1.85, 3.6, 'ocheek', 1.0, 0.85) + zlug,
-            'cheek_outer_R': fp('OCHEEK_R_LOOP', e_oc, SHELL_CF, CRANIUM_RIM, 0.38, 1.85, 3.6, 'ocheek', -1.0, 0.85) + mirror_x(zlug),
+            'cheek_outer_L': fp('OCHEEK_L_LOOP', e_oc, SHELL_CF, CRANIUM_RIM, 0.38, 1.85, 3.6, fid='ocheek', side=1.0, bev=0.85) + zlug,
+            'cheek_outer_R': fp('OCHEEK_R_LOOP', e_oc, SHELL_CF, CRANIUM_RIM, 0.38, 1.85, 3.6, fid='ocheek', side=-1.0, bev=0.85) + mirror_x(zlug),
             'orbital_pillar_L': opil, 'orbital_pillar_R': mirror_x(opil), 'nose_porcelain': nose}
 
 

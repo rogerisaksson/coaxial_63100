@@ -280,7 +280,7 @@ def temporal_amber_vents():
     picture px, its walls mm)."""
     bolts = ((416.0, 220.2, 1.00), (699.9, 238.0, 1.00), (479.0, 302.0, 1.00), (629.8, 336.0, 1.00))
     tv = fr.profile_ray_honeycomb(temple_prof_loop(), 1, eval_temple_abs_x,
-                                  14.2, 13.8, 0.73, 2.08, 0.56, bolts_px=bolts)
+                                  14.2, 13.8, 0.73, 2.08, chamfer_mm=0.56, bolts_px=bolts)
     return tv, mirror_x(tv)
 
 

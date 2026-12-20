@@ -111,51 +111,61 @@ def _norm_fo_row(p):
 FINE, FINER, WHOLE = 4.0, 10.0, 30000
 
 
-def pack_tables_hex(hdr, nxz, pg, fo=DEFAULT_OUTER_X):
-    """Byte-delta-pack `360`-deg `(head_dr, neck_xz, panel_grids, front_outer_x)` compactly."""
-    hny, hnp = len(hdr), len(hdr[0]) if hdr else 0
-    nny, nnp = len(nxz), len(nxz[0]) if nxz else 0
-    gn, nfo = len(pg[PANEL_ORDER[0]]), len(fo)
-    q5 = lambda x: max(-WHOLE, min(WHOLE, int(round(float(x) * FINE))))
-    q10 = lambda x: max(-WHOLE, min(WHOLE, int(round(float(x) * FINER))))
-    ints = (_lorenzo_encode_2d([[q5(x) for x in r] for r in hdr])
-            + _lorenzo_encode_2d([[q5(p[0]) for p in r] for r in nxz])
-            + _lorenzo_encode_2d([[q5(p[1]) for p in r] for r in nxz])
-            + _lorenzo_encode_2d([[q10(v) for v in _norm_fo_row(r)] for r in fo]))
-    for k in PANEL_ORDER:
-        ints += _lorenzo_encode_2d([[q10(x) for x in r] for r in pg[k]])
-    buf = bytearray(struct.pack('<6H', hny, hnp, nny, nnp, gn, nfo))
+def _bytes_of(ints):
+    """Whole numbers packed a byte each, three where one does not hold them."""
+    buf = bytearray()
     for v in ints:
         if -BYTE <= v <= BYTE:
             buf.append(v & 0xFF)
         else:
             buf += struct.pack('<bh', -128, v)
+    return buf
+
+
+def pack_tables_hex(hdr, nxz, pg, fo=DEFAULT_OUTER_X):
+    """Byte-delta-pack `360`-deg `(head_dr, neck_xz, panel_grids, front_outer_x)` compactly."""
+    size = lambda m: (len(m), len(m[0]) if m else 0)
+    stepped = lambda m, by: _lorenzo_encode_2d([[max(-WHOLE, min(WHOLE, int(round(float(x) * by)))) for x in r] for r in m])
+    ints = (stepped(hdr, FINE) + stepped([[p[0] for p in r] for r in nxz], FINE) + stepped([[p[1] for p in r] for r in nxz], FINE)
+            + stepped([_norm_fo_row(r) for r in fo], FINER))
+    for k in PANEL_ORDER:
+        ints += stepped(pg[k], FINER)
+    buf = bytearray(struct.pack('<6H', *size(hdr), *size(nxz), len(pg[PANEL_ORDER[0]]), len(fo))) + _bytes_of(ints)
     return base64.b64encode(zlib.compress(bytes(buf), level=9)).decode('ascii')
 
 
-def _unpack_hex(hx: str) -> dict[str, Any]:
-    zero_hdr = tuple((0.0,) * HEAD_NPHI for _ in range(HEAD_NY))
-    zero_pg = {k: tuple((0.0,) * GRID_N for _ in range(GRID_N)) for k in PANEL_ORDER}
-    if not hx:
-        return {'head_dr': zero_hdr, 'neck_xz': (), 'panel_grids': zero_pg, 'front_outer_x': DEFAULT_OUTER_X}
-    raw = zlib.decompress(base64.b64decode(hx))
-    hny, hnp, nny, nnp, gn, nfo = struct.unpack_from('<6H', raw, 0)
-    pos, ints, tot = 12, [], hny * hnp + 2 * nny * nnp + nfo * 5 + len(PANEL_ORDER) * gn * gn
+def _ints_of(raw, pos, tot):
+    """The `tot` whole numbers (_bytes_of) packed in `raw` from byte `pos` on, fewer where it ends before."""
+    ints = []
     while len(ints) < tot and pos < len(raw):
         b0 = struct.unpack_from('<b', raw, pos)[0]
         ints.append(int(struct.unpack_from('<h', raw, pos + 1)[0]) if b0 == -128 else int(b0))
         pos += 3 if b0 == -128 else 1
-    idx = hny * hnp
-    hdr = tuple(tuple(v * 0.25 for v in r) for r in _lorenzo_decode_2d(ints[:idx], hny, hnp))
+    return ints
+
+
+def _table(ints, at, nr, nc, step):
+    """The `nr` x `nc` table packed in `ints` from place `at` on, its steps `step` each."""
+    return tuple(tuple(v * step for v in r) for r in _lorenzo_decode_2d(ints[at:at + nr * nc], nr, nc))
+
+
+def _unpack_hex(hx: str) -> dict[str, Any]:
+    """{table: its values} of packed `hx` (pack_tables_hex), none of them moved where there is none."""
+    flat = lambda nr, nc: tuple((0.0,) * nc for _ in range(nr))
+    if not hx:
+        return {'head_dr': flat(HEAD_NY, HEAD_NPHI), 'neck_xz': (), 'panel_grids': {k: flat(GRID_N, GRID_N) for k in PANEL_ORDER}, 'front_outer_x': DEFAULT_OUTER_X}
+    raw = zlib.decompress(base64.b64decode(hx))
+    hny, hnp, nny, nnp, gn, nfo = struct.unpack_from('<6H', raw, 0)
+    ints = _ints_of(raw, 12, hny * hnp + 2 * nny * nnp + nfo * 5 + len(PANEL_ORDER) * gn * gn)
+    hdr, idx = _table(ints, 0, hny, hnp, 0.25), hny * hnp
     nxz: tuple[tuple[tuple[float, float], ...], ...] = ()
     if nny > 0 and nnp > 0:
-        nxm, nzm = _lorenzo_decode_2d(ints[idx:idx + nny * nnp], nny, nnp), _lorenzo_decode_2d(ints[idx + nny * nnp:idx + 2 * nny * nnp], nny, nnp)
+        across, deep = _table(ints, idx, nny, nnp, 0.25), _table(ints, idx + nny * nnp, nny, nnp, 0.25)
         idx += 2 * nny * nnp
-        nxz = tuple(tuple((nxm[r][c] * 0.25, nzm[r][c] * 0.25) for c in range(nnp)) for r in range(nny))
-    fo = tuple(tuple(v * 0.10 for v in r) for r in _lorenzo_decode_2d(ints[idx:idx + nfo * 5], nfo, 5)) if nfo > 0 else DEFAULT_OUTER_X
+        nxz = tuple(tuple(zip(*rows)) for rows in zip(across, deep))
+    fo = _table(ints, idx, nfo, 5, 0.10) if nfo > 0 else DEFAULT_OUTER_X
     idx += nfo * 5
-    pg = {k: (tuple(tuple(v * 0.10 for v in r) for r in _lorenzo_decode_2d(ints[idx + i * gn * gn:idx + (i + 1) * gn * gn], gn, gn))
-              if idx + (i + 1) * gn * gn <= len(ints) else tuple((0.0,) * gn for _ in range(gn)))
+    pg = {k: (_table(ints, idx + i * gn * gn, gn, gn, 0.10) if idx + (i + 1) * gn * gn <= len(ints) else flat(gn, gn))
           for i, k in enumerate(PANEL_ORDER)}
     return {'head_dr': hdr, 'neck_xz': nxz, 'panel_grids': pg, 'front_outer_x': fo}
 
@@ -171,30 +181,31 @@ def dumps_hull(data):
     return json.dumps({'cam_deltas': cd}, separators=(',', ':'))
 
 
+def _merged(parsed, baked) -> dict[str, Any]:
+    """The tables `parsed` of FACE_HULL_JSON states, the rest as `baked` or as it packs them."""
+    tbl = _unpack_hex(parsed['packed']) if 'packed' in parsed else baked
+    floats = lambda rows: tuple(tuple(float(x) for x in r) for r in rows)
+    grids, deltas = parsed.get('panel_grids', {}), parsed.get('cam_deltas', {})
+    return {
+        'cam_deltas': {k: tuple(float(x) for x in deltas.get(k, v)) for k, v in CAM_DELTAS.items()},
+        'front_outer_x': tuple(_norm_fo_row(p) for p in parsed['front_outer_x']) if 'front_outer_x' in parsed else tbl['front_outer_x'],
+        'head_dr': floats(parsed['head_dr']) if 'head_dr' in parsed else tbl['head_dr'],
+        'neck_xz': (tuple(tuple((float(p[0]), float(p[1])) for p in r) for r in parsed['neck_xz'])
+                    if 'neck_xz' in parsed else tbl['neck_xz']),
+        'panel_grids': {k: floats(grids[k]) if k in grids else v for k, v in tbl['panel_grids'].items()},
+    }
+
+
 def hull_state() -> dict[str, Any]:
     """Return active hull state dict merged with `FACE_HULL_JSON` when set."""
     if _BAKED_CACHE[0] != HULL_PACKED or _BAKED_CACHE[1] is None:
         _BAKED_CACHE[0], _BAKED_CACHE[1] = HULL_PACKED, _unpack_hex(HULL_PACKED)
-    baked = _BAKED_CACHE[1]
-    raw = os.environ.get('FACE_HULL_JSON')
+    baked, raw = _BAKED_CACHE[1], os.environ.get('FACE_HULL_JSON')
     if not raw:
         return {'cam_deltas': CAM_DELTAS, **baked}
-    if _HULL_CACHE[0] == raw and _HULL_CACHE[1] is not None:
-        return _HULL_CACHE[1]
-    parsed: dict[str, Any] = json.loads(raw)
-    tbl = _unpack_hex(parsed['packed']) if 'packed' in parsed else baked
-    fo = tuple(_norm_fo_row(p) for p in parsed['front_outer_x']) if 'front_outer_x' in parsed else tbl['front_outer_x']
-    merged: dict[str, Any] = {
-        'cam_deltas': {k: tuple(float(x) for x in parsed.get('cam_deltas', {}).get(k, v)) for k, v in CAM_DELTAS.items()},
-        'front_outer_x': fo,
-        'head_dr': tuple(tuple(float(x) for x in r) for r in parsed['head_dr']) if 'head_dr' in parsed else tbl['head_dr'],
-        'neck_xz': (tuple(tuple((float(p[0]), float(p[1])) for p in r) for r in parsed['neck_xz'])
-                    if 'neck_xz' in parsed else tbl['neck_xz']),
-        'panel_grids': {k: (tuple(tuple(float(x) for x in r) for r in parsed['panel_grids'][k])
-                            if k in parsed.get('panel_grids', {}) else v) for k, v in tbl['panel_grids'].items()},
-    }
-    _HULL_CACHE[0], _HULL_CACHE[1] = raw, merged
-    return merged
+    if _HULL_CACHE[0] != raw or _HULL_CACHE[1] is None:
+        _HULL_CACHE[0], _HULL_CACHE[1] = raw, _merged(json.loads(raw), baked)
+    return _HULL_CACHE[1]
 
 
 def hull_cache_sig():
