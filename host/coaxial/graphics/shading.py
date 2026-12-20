@@ -429,7 +429,7 @@ def _edge_glyphs():
 EDGE_GLYPH = _edge_glyphs()
 
 
-def rim(grid, tone, classes, reached, heat, width, height, colour):
+def rim(grid, tone, classes, reached, heat, width, height, *, colour):
     """The rim: each part-covered cell's `EDGE_GLYPH` line over its face
     dots, in the edge tone."""
     for py in range(height):

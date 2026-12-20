@@ -422,14 +422,15 @@ def _discs(pose, rotors, m, cam, centre):
 ARROWS = (((0.0, PROP_Y + 0.05, 0.0), 1, 0, 0.014), ((0.0, TAIL_END - 0.06, -0.10), 0, 2, 0.08))
 
 
-def render(pose, rotors, width, height, yaw=30.0, pitch=18.0, reach=REACH, centre=None,
+def render(pose, rotors, width, height, yaw=30.0, pitch=18.0, reach=REACH, *, centre=None,
            colour=True, lit=None, world=True, gate=None, thrusts=None, line_=False, inset=None,
            see='shell', lens=1.0, field=airfield, wind=None, clock=0.0):
     """The 3D aerobatic monoplane at `pose` on its `rotors`, `width` x `height` cells, `reach` m
     framed about `centre` from SIGHT reaches off through a `lens` that much nearer: lines."""
-    return render_craft(pose, rotors, width, height, yaw, pitch, reach, SIGHT, REACH, centre,
-                        colour, lit, world, gate, thrusts, line_, inset, see, lens, posed, _discs,
-                        lambda p, t, m, c, ctr: force_arrows(p, t, ARROWS, m, c, ctr),
+    return render_craft(pose, rotors, width, height, yaw, pitch, reach, sight=SIGHT, base_reach=REACH, centre=centre,
+                        colour=colour, lit=lit, world=world, gate=gate, thrusts=thrusts, line_=line_, inset=inset,
+                        see=see, lens=lens, posed_fn=posed, discs_fn=_discs,
+                        arrows_fn=lambda p, t, m, c, ctr: force_arrows(p, t, ARROWS, m, c, ctr),
                         course_mod=field, wind=wind, clock=clock)
 
 

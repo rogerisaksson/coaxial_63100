@@ -200,7 +200,7 @@ def _paint(grid, tone, cells, cam, m, colour, persist, *, foreign):
     if colour:
         dots(grid, heat, classes, coverage, width, height,
               expose(heat, classes, persist), reached=reached)
-    rim(grid, tone, classes, reached, heat, width, height, colour)
+    rim(grid, tone, classes, reached, heat, width, height, colour=colour)
     # The outline, last of the ink, over the shading: the parts' edges as a
     # wireframe overlay from the mesh's own creases - see OUTLINE_DEG.
     if not foreign:
@@ -403,10 +403,10 @@ def render(q, width, height, zoom=1.0, colour=True,
         box = ((int(lit[0]) // width, int(lit[-1]) // width, int((lit % width).min()),
                 int((lit % width).max())) if len(lit) else None)
         _approach.hud(grid, tone, buf, width, height, flown, _geometry(width, height),
-                      scroll, int((scroll or 0.0) * GROUND_SPEED * RUNG_SPACING
-                                  / _approach.GATE_EVERY), box, colour)
+                      scroll=scroll, gates=int((scroll or 0.0) * GROUND_SPEED * RUNG_SPACING
+                                  / _approach.GATE_EVERY), box=box, colour=colour)
         _craft.draw(grid, tone, buf, width, height, scroll or 0.0, colour,
-                    _craft.bound(cam, reach))
+                    board=_craft.bound(cam, reach))
 
     if not colour:
         return '\n'.join(''.join(row).rstrip() for row in grid)

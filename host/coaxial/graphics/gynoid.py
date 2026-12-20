@@ -217,7 +217,7 @@ class Follow:
 MARK = gynoid_layers.MARK
 
 
-def _marked(overlay, mark, m, cam, centre, travel, width, height):
+def _marked(overlay, mark, m, cam, centre, travel, width, *, height):
     return gynoid_layers.marked(overlay, mark, m, cam, centre, travel, width, height=height, np=lazy_np())
 
 
@@ -260,7 +260,8 @@ def render(angles, width, height, yaw=30.0, pitch=8.0, zoom=1.0, colour=True, *,
     else:
         pos, norm = laid = swung.worn(who, who.pose(angles, root=root, _frames=frames), clock if dressed else None,
                                       travel, lambda: body(False, None, like, True, own_head=own_head, built=built))
-        depth, rgb = raster_mesh(pos, norm, who.uv, mats, who.index, *v, REACH * DEEP_OF, lit, clock=clock)
+        depth, rgb = raster_mesh(pos, norm, who.uv, mats, who.index, m, fine, centre=centre,
+                                 reach=REACH * DEEP_OF, card=lit, clock=clock)
     overlay = leaders = None
     if labels:
         pivots, rest = who.pivots(angles, root=root, _frames=frames), who._rest_pivots
@@ -274,7 +275,7 @@ def render(angles, width, height, yaw=30.0, pitch=8.0, zoom=1.0, colour=True, *,
         overlay = {**(overlay or {}), **{(height - 1, c): (ord(ch), packed(fg, bg))
                                          for c, (ch, fg, bg) in enumerate(legend[:width])}}
     if mark is not None:
-        overlay = _marked(overlay, mark, *v, travel, width, height)
+        overlay = _marked(overlay, mark, *v, travel, width, height=height)
     if inset:
         overlay = {**(overlay or {}), **inset}
     fl = grid(*v, travel)
@@ -282,7 +283,7 @@ def render(angles, width, height, yaw=30.0, pitch=8.0, zoom=1.0, colour=True, *,
     return braille(depth, rgb, fl, width, height, colour, overlay, leaders=leaders,
                    props=mb + prop_lines(props or (), *v, travel, dents, rounds)
                    + _arrows.layers(arrows, *v, travel, props=props) + wired
-                   + hoses.layers(who, frames, hosed, travel, *v, depth)
+                   + hoses.layers(who, frames, hosed, travel, *v, depth=depth)
                    + marks.layers(who, laid or (lambda: who.pose(angles, root=root, _frames=frames)), *v, depth)
                    + [(d, ink) for segs, ink in (horizon or ())
                       for d in (_arrows.rasterize(segs, *v, travel),) if d is not None])

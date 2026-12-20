@@ -131,5 +131,5 @@ def render_terminal_head(pose, width, height, zoom=1.0, colour=True, lit_r=None)
         _TERM_CACHE[ck] = got
     pos_c, nrm, uv, mat, idx, reach = _TERM_CACHE[ck]
     m, fine, c0 = matrix(pose), engine.fine(engine.camera(width, height, reach * IN_VIEW, distance=STAND_M, zoom=zoom)), np.zeros(3, np.float32)
-    depth, rgba = fsaa.raster_mesh(pos_c, nrm, uv, mat, idx, m, fine, c0, reach * LOOKED, card=lit_r)
+    depth, rgba = fsaa.raster_mesh(pos_c, nrm, uv, mat, idx, m, fine, centre=c0, reach=reach * LOOKED, card=lit_r)
     return '\n'.join(lit.braille(depth, rgba, np.zeros_like(depth), width, height, colour)), int(len(idx))

@@ -143,7 +143,7 @@ def test_the_approach_at_its_edges(report):
     report.check('text off the grid is not written', all(c == ' ' for row in grid for c in row))
     small = [[' '] * 30 for _ in range(10)]
     approach.hud(small, [[None] * 30 for _ in range(10)], [0.0] * 300, 30, 10,
-                 approach.flight(1.0), None, 1.0, 0, None, True)
+                 approach.flight(1.0), None, scroll=1.0, gates=0, box=None, colour=True)
     craft.draw(small, [[None] * 30 for _ in range(10)], [0.0] * 300, 30, 10, craft.FIRST + 1.0,
                True)
     report.check('a frame under 40 x 14 gets no HUD and no craft',
@@ -163,9 +163,9 @@ def test_nothing_on_the_board(report):
     touched, seen = [], []
 
     def spied(real, looks):
-        def spy(grid, tone, buf, width, height, *rest):
+        def spy(grid, tone, buf, width, height, *rest, **named):
             before = [row[:] for row in grid]
-            real(grid, tone, buf, width, height, *rest)
+            real(grid, tone, buf, width, height, *rest, **named)
             touched.extend((r, c) for r in range(height) for c in range(width)
                            if buf[r * width + c] and grid[r][c] != before[r][c])
             if looks:

@@ -24,6 +24,8 @@ FILM_HZ, FILM_OF_MS = 1.8, 0.55
 #: that gains at the hottest, its warmth's and what that gains.
 FLIR_SPAN_C, WARM_RB, WARM_RG = 65.0, 0.95, 0.35
 HEAT, HEAT_LIGHT, HEAT_LIGHT_HOT, HEAT_WARM, HEAT_WARM_HOT = 0.14, 0.36, 0.16, 0.65, 0.55
+#: ... what it dims the scenery by and lifts it to, a channel each.
+FLIR_DIM, FLIR_LIFT = (0.20, 0.20, 0.38), (10.0, 12.0, 44.0)
 #: ... and its palette's four stretches of that heat: where the second to the fourth start and how long each is, and a
 #: channel's bytes at the coldest and what each stretch takes it up or down by.
 FLIR_AT1, FLIR_AT2, FLIR_AT3, FLIR_LONG, FLIR_LONG2, FLIR_LONG3 = 0.28, 0.56, 0.82, 0.28, 0.26, 0.18
@@ -32,19 +34,25 @@ GREEN_COLD, GREEN0, GREEN1, GREEN2, GREEN3 = 14.0, 10.0, 18.0, 128.0, 80.0
 BLUE_COLD, BLUE0, BLUE1, BLUE2, BLUE3 = 52.0, 78.0, 38.0, 68.0, 206.0
 
 
-def resolve_inset(spec, pose, yaw, pitch, width, height, gate, *, line_, field, clock):
-    """Expand compact `_craft_inset` worker descriptor off the UI thread, or pass regular dicts through."""
-    if not isinstance(spec, dict) or '_craft_inset' not in spec:
-        return spec, False, ROOM_C
-    raw = spec['_craft_inset']
-    aim, c_on, f_on, r_on, h_on, r_lite, labels, i_max, i_wep, rec_cells, cut = raw[:11]
-    vu_on, hex_on, flir_on, volts, peak_c = (raw[11:16] if len(raw) >= 16
-                                             else (False, False, False, PACK_V, ROOM_C))
-    board_c = float(raw[16]) if len(raw) >= 17 else float(peak_c)
-    worst_soa = float(raw[17]) if len(raw) >= 18 else 0.0
-    tx_on = bool(raw[18]) if len(raw) >= 19 else False
-    tx_sticks = raw[19] if len(raw) >= 20 else None
-    watts, rated_w, top_w = raw[20:23] if len(raw) >= 23 else (None, 0.0, 0.0)
+#: What a craft's inset holds past its eleven first fields where it ends before them, group by group: whether its VU, its
+#: bus strip and its thermal grade are on, the pack's voltage and the drives' peak; the boards' peak (None: the drives');
+#: the worst share of the safe area; whether its transmitter is on; that one's sticks; the drives' watts, rated and top.
+UNTOLD = ((False, False, False, PACK_V, ROOM_C), (None,), (0.0,), (False,), (None,), (None, 0.0, 0.0))
+
+
+def _fields(raw):
+    """The inset's fields `raw`, each group it ends before as UNTOLD has it, its drives a dict each."""
+    out, at = list(raw[:11]), 11
+    for group in UNTOLD:
+        out += raw[at:at + len(group)] if len(raw) >= at + len(group) else group
+        at += len(group)
+    out[5] = [{'angle': a, 'w': w, 'amps': am} for a, w, am in raw[5] or ()]
+    out[16] = out[15] if out[16] is None else out[16]
+    return out
+
+
+def _cut_to(cut):
+    """Every instrument's history forgotten where the scene's `cut` is another."""
     if _WORKER_CUT[0] != cut:
         _WORKER_CUT[0] = cut
         onboard.reset_blur()
@@ -52,54 +60,102 @@ def resolve_inset(spec, pose, yaw, pitch, width, height, gate, *, line_, field, 
         avionics.reset_radar_trail()
         retro_meters.reset_meters()
         rc_tx.reset_tx()
-    fld = field or grounds
-    rotors = [{'angle': a, 'w': w, 'amps': am} for a, w, am in r_lite] if r_lite else []
-    peak_a = max((abs(r['amps']) for r in rotors), default=0.0)
-    over = peak_a > i_max
-    out = {}
+
+
+def _gimbal(pose, aim, gate, line_, field, clock, *, over, width, height):
+    """The nose camera's picture, docked."""
+    eye, vel = gimbal.lens(pose['at'], pose['turn']), pose.get('vel')
+    dist = None if gate is None else math.dist(eye, field.GATES[gate % len(field.GATES)][:3])
+    spd = math.hypot(float(vel[0]), float(vel[1]), float(vel[2])) if vel is not None else 0.0
+    rf_s = onboard.rf_level(pose, over=over)
+    title, note = avionics_retro.gimbal_chrome(gate, dist, clock, onboard.FIELD_DEG, rf_stress=rf_s)
+    return gfx_inset.docked(
+        onboard.picture(eye, aim, gate, line_, field, vel=vel, clock=clock, rf_stress=rf_s),
+        width, height, title, note, sprockets=True, phase=float(clock) * (FILM_HZ + FILM_OF_MS * spd))
+
+
+def _meters(out, pose, watts, rated_w, top_w, *, width, height, clock):
+    """Every drive's stage together, as the pack gives it, against their top on I_WEP, into `out`; over it the speeds over
+    the ground and up (y up)."""
+    if watts is None or top_w <= 0.0:
+        return
+    vu = retro_meters.vu_meter(
+        max(0.0, watts) / top_w, width, height, clock=clock, title='VU PWR',
+        told=lambda peak: retro_meters.watts_said(watts, rated_w, peak * top_w), channel='craft',
+        redline=rated_w / top_w, taken=out)
+    out.update(vu)
+    vel, acc = (pose.get(k) for k in ('vel', 'acc'))
+    kmh, trend = retro_meters.over_ground((0.0, 0.0) if vel is None else (float(vel[0]), float(vel[2])),
+                                          (0.0, 0.0) if acc is None else (float(acc[0]), float(acc[2])))
+    gs = retro_meters.ground_speed(kmh, trend, width, height, above=min((r for r, _c in vu), default=None),
+                                   taken=out)
+    out.update(gs)
+    if gs:
+        out.update(retro_meters.vertical_speed(0.0 if vel is None else float(vel[1]), width, height,
+                                               above=min(r for r, _c in gs), taken=out))
+
+
+def resolve_inset(spec, pose, yaw, pitch, width, height, gate, *, line_, field, clock):
+    """Expand compact `_craft_inset` worker descriptor off the UI thread, or pass regular dicts through."""
+    if not isinstance(spec, dict) or '_craft_inset' not in spec:
+        return spec, False, ROOM_C
+    (aim, c_on, f_on, r_on, h_on, rotors, labels, i_max, i_wep, rec_cells, cut, vu_on, hex_on, flir_on, volts, peak_c,
+     board_c, worst_soa, tx_on, tx_sticks, watts, rated_w, top_w) = _fields(spec['_craft_inset'])
+    _cut_to(cut)
+    fld, out = field or grounds, {}
+    over = max((abs(r['amps']) for r in rotors), default=0.0) > i_max
     if c_on:
-        eye = gimbal.lens(pose['at'], pose['turn'])
-        dist = None if gate is None else math.dist(eye, fld.GATES[gate % len(fld.GATES)][:3])
-        vel = pose.get('vel')
-        spd = math.hypot(float(vel[0]), float(vel[1]), float(vel[2])) if vel is not None else 0.0
-        rf_s = onboard.rf_level(pose, over=over)
-        title, note = avionics_retro.gimbal_chrome(gate, dist, clock, onboard.FIELD_DEG, rf_stress=rf_s)
-        out.update(gfx_inset.docked(
-            onboard.picture(eye, aim, gate, line_, fld, vel=vel, clock=clock, rf_stress=rf_s),
-            width, height, title, note, sprockets=True, phase=float(clock) * (FILM_HZ + FILM_OF_MS * spd)))
-    if f_on and rotors:
+        out.update(_gimbal(pose, aim, gate, line_, fld, clock, over=over, width=width, height=height))
+    if f_on:
         out.update(foc_panel.docked(rotors, labels, width, height, i_max=i_max, clock=clock, taken=out, i_wep=i_wep))
     if r_on:
         out.update(avionics.gate_radar(pose['at'], yaw, width, height, gate, fld, clock, taken=out))
-    if vu_on and watts is not None and top_w > 0.0:
-        # Every drive's stage together, as the pack gives it, against their top on I_WEP; over it the speeds over
-        # the ground and up (y up).
-        vu = retro_meters.vu_meter(
-            max(0.0, watts) / top_w, width, height, clock=clock, title='VU PWR',
-            told=lambda peak: retro_meters.watts_said(watts, rated_w, peak * top_w), channel='craft',
-            redline=rated_w / top_w, taken=out)
-        out.update(vu)
-        vel, acc = (pose.get(k) for k in ('vel', 'acc'))
-        kmh, trend = retro_meters.over_ground((0.0, 0.0) if vel is None else (float(vel[0]), float(vel[2])),
-                                              (0.0, 0.0) if acc is None else (float(acc[0]), float(acc[2])))
-        gs = retro_meters.ground_speed(kmh, trend, width, height, above=min((r for r, _c in vu), default=None),
-                                       taken=out)
-        out.update(gs)
-        if gs:
-            out.update(retro_meters.vertical_speed(0.0 if vel is None else float(vel[1]), width, height,
-                                                   above=min(r for r, _c in gs), taken=out))
-    if tx_on and tx_sticks:
+    if vu_on:
+        _meters(out, pose, watts, rated_w, top_w, width=width, height=height, clock=clock)
+    if tx_on:
         out.update(rc_tx.docked(tx_sticks, width, height, clock=clock, taken=out))
     if h_on:
         out.update(avionics_retro.pitch_ladder(pose, shapes.view(yaw, pitch), width, height, gate=gate, taken=out))
     if hex_on:
-        out.update(retro_meters.hex_bus_strip(
-            pose, rotors, volts, board_c, width, height, clock, over=over, taken=out, worst_soa=worst_soa))
+        out.update(retro_meters.hex_bus_strip(pose, rotors, volts, float(board_c), width, height, clock, over=over, taken=out,
+                                              worst_soa=float(worst_soa)))
     if flir_on:
         out.update(retro_meters.flir_badge(peak_c, width, height, taken=out))
-    if rec_cells:
-        out.update(rec_cells)
+    out.update(rec_cells or {})
     return out, bool(flir_on), float(peak_c)
+
+
+def _spaced(sx, sy, sw, w_px, h):
+    """(px, py): the dots a RIM_EVERY apart along the closed ring of screen points (`sx`, `sy`, `sw` their nearness), on
+    the frame; None where too little of it is seen."""
+    from coaxial.model.blocks import numpy as np
+    x1, y1 = np.roll(sx, -1), np.roll(sy, -1)
+    seg = (sw > 0.0) & (np.roll(sw, -1) > 0.0)
+    ds = np.where(seg, np.hypot(x1 - sx, y1 - sy), 0.0)
+    total = float(ds.sum())
+    if not math.isfinite(total) or total < 1.0:
+        return None
+    max_dots, raw_n = max(1, w_px * h), total / RIM_EVERY
+    n = max_dots if (not math.isfinite(raw_n) or raw_n >= max_dots) else max(1, int(round(raw_n)))
+    knots, ask = np.r_[0.0, np.cumsum(ds)], np.arange(n) * (total / n)
+    k = np.clip(np.searchsorted(knots, ask, side='right') - 1, 0, len(sx) - 1)
+    valid = seg[k] & (ds[k] > 1e-9)
+    k, ask = k[valid], ask[valid]
+    t = (ask - knots[k]) / ds[k]
+    fx = sx[k] + (x1[k] - sx[k]) * t
+    fy = sy[k] + (y1[k] - sy[k]) * t
+    fin = np.isfinite(fx) & np.isfinite(fy) & (fx >= -0.5) & (fx < w_px) & (fy >= -0.5) & (fy < h)
+    return np.rint(fx[fin]).astype(np.int32), np.rint(fy[fin]).astype(np.int32)
+
+
+def _dotted_py(px, py, rim):
+    """`raster_braille`'s rim_dots without C: each dot (`px`, `py`) onto `rim` where none stands beside it."""
+    h, w_px = rim.shape
+    ok = (px >= 0) & (px < w_px) & (py >= 0) & (py < h)
+    for y, x in zip(py[ok].tolist(), px[ok].tolist()):
+        if not (rim[y, x] or (y > 0 and rim[y - 1, x]) or (y + 1 < h and rim[y + 1, x])
+                or (x > 0 and rim[y, x - 1]) or (x + 1 < w_px and rim[y, x + 1])):
+            rim[y, x] = True
 
 
 def swept_rings(pose, rings_and_rotors, m, cam, centre):
@@ -107,50 +163,53 @@ def swept_rings(pose, rings_and_rotors, m, cam, centre):
     from coaxial.model.blocks import numpy as np
     from tools.cores import raster_braille as c_braille
     turn, at = np.asarray(pose['turn'], float), np.asarray(pose['at'], float)
-    h, w_px = cam['height'], cam['width']
-    rim = np.zeros((h, w_px), bool)
+    rim = np.zeros((cam['height'], cam['width']), bool)
     fast = [(ring, spot) for (ring, spot), (_angle, w, *_heat) in rings_and_rotors if abs(w) >= BLADES_RAD_S]
-    if not fast:
-        return [(rim, RIM_INK)]
-    n0 = len(fast[0][0])
-    if all(len(rg) == n0 for rg, _sp in fast) and c_braille.swept_rings(
+    if fast and len({len(rg) for rg, _sp in fast}) == 1 and c_braille.swept_rings(
             np.asarray([rg for rg, _sp in fast], float), np.asarray([sp for _rg, sp in fast], float),
             turn, at, m, cam, centre, rim_every=RIM_EVERY, rim=rim):
         return [(rim, RIM_INK)]
     for ring, spot in fast:
         hub = at + turn @ np.asarray(spot, float)
-        sx, sy, sw = project(ring @ turn.T + hub, m, cam, centre)
-        x1, y1, w1 = np.roll(sx, -1), np.roll(sy, -1), np.roll(sw, -1)
-        seg = (sw > 0.0) & (w1 > 0.0)
-        if not seg.any():
-            continue
-        ds = np.where(seg, np.hypot(x1 - sx, y1 - sy), 0.0)
-        total = float(ds.sum())
-        if not math.isfinite(total) or total < 1.0:
-            continue
-        max_dots = max(1, w_px * h)
-        raw_n = total / RIM_EVERY
-        n = max_dots if (not math.isfinite(raw_n) or raw_n >= max_dots) else max(1, int(round(raw_n)))
-        knots, ask = np.r_[0.0, np.cumsum(ds)], np.arange(n) * (total / n)
-        k = np.clip(np.searchsorted(knots, ask, side='right') - 1, 0, len(sx) - 1)
-        valid = seg[k] & (ds[k] > 1e-9)
-        k, ask = k[valid], ask[valid]
-        t = (ask - knots[k]) / ds[k]
-        fx = sx[k] + (x1[k] - sx[k]) * t
-        fy = sy[k] + (y1[k] - sy[k]) * t
-        fin = np.isfinite(fx) & np.isfinite(fy) & (fx >= -0.5) & (fx < w_px) & (fy >= -0.5) & (fy < h)
-        px = np.rint(fx[fin]).astype(np.int32)
-        py = np.rint(fy[fin]).astype(np.int32)
-        if not c_braille.rim_dots(px, py, rim):
-            ok = (px >= 0) & (px < w_px) & (py >= 0) & (py < h)
-            for y, x in zip(py[ok].tolist(), px[ok].tolist()):
-                if not (rim[y, x] or (y > 0 and rim[y - 1, x]) or (y + 1 < h and rim[y + 1, x])
-                        or (x > 0 and rim[y, x - 1]) or (x + 1 < w_px and rim[y, x + 1])):
-                    rim[y, x] = True
+        dots = _spaced(*project(ring @ turn.T + hub, m, cam, centre), cam['width'], cam['height'])
+        if dots is not None and not c_braille.rim_dots(*dots, rim):
+            _dotted_py(*dots, rim)
     return [(rim, RIM_INK)]
 
 
-def render_craft(pose, rotors, width, height, yaw, pitch, reach, sight, base_reach, centre,
+def _graded(depth, rgb, peak_c):
+    """What is drawn (`depth` over 0) in the thermal camera's palette, the craft's hottest `peak_c` C: the retro core's
+    grade, laid here where that is not loaded."""
+    if c_retro.flir_grade(depth, rgb, peak_c, ROOM_C):
+        return
+    from coaxial.model.blocks import numpy as np
+    cov = depth > 0.0
+    r0, g0, b0 = (rgb[..., k].astype(float) / 255.0 for k in range(3))
+    lum = 0.299 * r0 + 0.587 * g0 + 0.114 * b0
+    hot = min(1.0, max(0.0, (peak_c - ROOM_C) / FLIR_SPAN_C))
+    warm = np.maximum(0.0, (r0 - b0) * WARM_RB + (r0 - g0) * WARM_RG)
+    h_v = np.clip(HEAT + HEAT_LIGHT * lum + warm * (HEAT_WARM + HEAT_WARM_HOT * hot) + HEAT_LIGHT_HOT * hot * lum, 0.0, 1.0)
+    t0 = np.clip(h_v / FLIR_LONG, 0.0, 1.0)
+    t1 = np.clip((h_v - FLIR_AT1) / FLIR_LONG, 0.0, 1.0)
+    t2 = np.clip((h_v - FLIR_AT2) / FLIR_LONG2, 0.0, 1.0)
+    t3 = np.clip((h_v - FLIR_AT3) / FLIR_LONG3, 0.0, 1.0)
+    for k, toned in enumerate((RED_COLD + RED0 * t0 + RED1 * t1 + RED2 * t2 + RED3 * t3,
+                               GREEN_COLD + GREEN0 * t0 + GREEN1 * t1 + GREEN2 * t2 + GREEN3 * t3,
+                               BLUE_COLD + BLUE0 * t0 - BLUE1 * t1 - BLUE2 * t2 + BLUE3 * t3)):
+        rgb[cov, k] = np.clip(toned + 0.5, 0, 255).astype(np.uint8)[cov]
+
+
+def _scenery(m, fine, centre, gate, line_, field, flir_on):
+    """The props of what stands about the craft, dimmed to the thermal camera's blue under its grade, else in inks
+    quantised to sixteen a channel."""
+    from coaxial.model.blocks import numpy as np
+    stood = scenery.props(m, fine, centre, gate, line_, *(() if field is None else (field,)))
+    if flir_on:
+        return [(d, np.clip(c * FLIR_DIM + FLIR_LIFT, 0.0, 255.0)) for d, c in stood]
+    return [(d, (c.astype(int) & 0xF0).astype(float)) for d, c in stood]
+
+
+def render_craft(pose, rotors, width, height, yaw, pitch, reach, *, sight, base_reach, centre,
                  colour, lit, world, gate, thrusts, line_, inset, see, lens,
                  posed_fn, discs_fn, arrows_fn, course_mod=None, wind=None, clock=0.0):
     """Shared 3D braille craft renderer across quad, helicopter, ornithopter and aerobat."""
@@ -167,50 +226,29 @@ def render_craft(pose, rotors, width, height, yaw, pitch, reach, sight, base_rea
         gpu_motion.step_motion(pose, fine, m, centre, yaw, clock, gate)
         if world else (None, (m, centre, 0.0)))
     depth, rgb = raster_mesh(positions, normals, uv, materials, index, m, fine,
-                             tuple(centre), float(np.linalg.norm(at - centre)) + base_reach, lit,
+                             centre=tuple(centre), reach=float(np.linalg.norm(at - centre)) + base_reach, card=lit,
                              clock=clock if world else None, blurred=blurred)
     own = ([] if see == 'bare' else discs_fn(pose, rotors, m, fine, centre)) + (
         arrows_fn(pose, thrusts, m, fine, centre) if thrusts is not None else [])
     inset, flir_on, peak_c = resolve_inset(inset, pose, yaw, pitch, width, height, gate, line_=line_, field=course_mod, clock=clock)
     if flir_on:
         if peak_c <= ROOM_C and rotors:
-            peak_c = max((float(v) for r in rotors for v in r[2:5] if v is not None), default=25.0)
-        if not c_retro.flir_grade(depth, rgb, peak_c, ROOM_C):
-            cov = depth > 0.0
-            r0 = rgb[..., 0].astype(float) / 255.0
-            g0 = rgb[..., 1].astype(float) / 255.0
-            b0 = rgb[..., 2].astype(float) / 255.0
-            lum = 0.299 * r0 + 0.587 * g0 + 0.114 * b0
-            hot = min(1.0, max(0.0, (peak_c - ROOM_C) / FLIR_SPAN_C))
-            warm = np.maximum(0.0, (r0 - b0) * WARM_RB + (r0 - g0) * WARM_RG)
-            h_v = np.clip(HEAT + HEAT_LIGHT * lum + warm * (HEAT_WARM + HEAT_WARM_HOT * hot) + HEAT_LIGHT_HOT * hot * lum, 0.0, 1.0)
-            t0 = np.clip(h_v / FLIR_LONG, 0.0, 1.0)
-            t1 = np.clip((h_v - FLIR_AT1) / FLIR_LONG, 0.0, 1.0)
-            t2 = np.clip((h_v - FLIR_AT2) / FLIR_LONG2, 0.0, 1.0)
-            t3 = np.clip((h_v - FLIR_AT3) / FLIR_LONG3, 0.0, 1.0)
-            rgb[cov, 0] = np.clip(RED_COLD + RED0 * t0 + RED1 * t1 + RED2 * t2 + RED3 * t3 + 0.5, 0, 255).astype(np.uint8)[cov]
-            rgb[cov, 1] = np.clip(GREEN_COLD + GREEN0 * t0 + GREEN1 * t1 + GREEN2 * t2 + GREEN3 * t3 + 0.5, 0, 255).astype(np.uint8)[cov]
-            rgb[cov, 2] = np.clip(BLUE_COLD + BLUE0 * t0 - BLUE1 * t1 - BLUE2 * t2 + BLUE3 * t3 + 0.5, 0, 255).astype(np.uint8)[cov]
+            peak_c = max((float(v) for r in rotors for v in r[2:5] if v is not None), default=ROOM_C)
+        _graded(depth, rgb, peak_c)
     if not world:
         return braille(depth, rgb, np.zeros(depth.shape), width, height, colour, inset,
                        props=own)
     floor = np.rint(scenery.ground(m, fine, centre) * 12.0) * (1.0 / 12.0)
-    scenery_props = (scenery.props(m, fine, centre, gate, line_) if course_mod is None
-                     else scenery.props(m, fine, centre, gate, line_, course_mod))
-    if flir_on:
-        scenery_props = [(d, np.clip(c * (0.20, 0.20, 0.38) + (10.0, 12.0, 44.0), 0.0, 255.0))
-                         for d, c in scenery_props]
-    else:
-        scenery_props = [(d, (c.astype(int) & 0xF0).astype(float)) for d, c in scenery_props]
+    stood = _scenery(m, fine, centre, gate, line_, course_mod, flir_on)
     wb = gpu_motion.world_blur_for(lit)
     blur_props = (wb.render(m, centre, m_prev, c_prev, fine, width, height,
                             gate=gate, line_=line_, field=course_mod,
                             shutter=world_shutter, craft_vel=craft_vel, lit=lit,
-                            blocked_cells=gpu_motion.mask_vacated(depth, floor, scenery_props),
+                            blocked_cells=gpu_motion.mask_vacated(depth, floor, stood),
                             mesh_blur=True, blocked_mesh=gpu_motion.mask_vacated(depth))
                   if wb is not None else [])
     ret_back, ret_front, merged_inset = reticle.overlays(
         pose, m, fine, centre, width, height, reach, gate=gate, field=course_mod,
         wind=wind, clock=clock, inset=inset)
     return braille(depth, rgb, floor, width, height, colour, merged_inset,
-                   props=ret_back + blur_props + scenery_props + ret_front + own)
+                   props=ret_back + blur_props + stood + ret_front + own)

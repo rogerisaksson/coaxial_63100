@@ -162,12 +162,14 @@ def drawn(like=None, see=None, cells=CELLS, yaw=0.0):
     who = gynoid.body(False, see, like if not see else None, not see)
     pos, norm = who.pose(t_posed())
     looked = gynoid.looked(cells[0], cells[1], yaw, 0.0, 1.0, (0.0, 0.0))
-    whole = fsaa.raster_mesh(pos, norm, who.uv, who.materials, who.index, *looked, gynoid.REACH * REACH_X)[0]
+    whole = fsaa.raster_mesh(pos, norm, who.uv, who.materials, who.index, *looked[:2], centre=looked[2],
+                            reach=gynoid.REACH * REACH_X)[0]
     head_v = np.zeros(len(pos), bool)
     for (name, parent, *_rest), (lo, hi) in zip(who.parts, who.spans):
         head_v[lo:hi] = name.startswith(HEAD) or parent == 'head'
     body_tris = who.index[~head_v[who.index[:, 0]]]
-    body = fsaa.raster_mesh(pos, norm, who.uv, who.materials, body_tris, *looked, gynoid.REACH * REACH_X)[0]
+    body = fsaa.raster_mesh(pos, norm, who.uv, who.materials, body_tris, *looked[:2], centre=looked[2],
+                            reach=gynoid.REACH * REACH_X)[0]
     covered = whole > 0.0
     return _inked(lines, cells) * covered[..., None], covered, (body > 0.0) & (body >= whole)
 

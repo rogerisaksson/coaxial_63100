@@ -172,9 +172,9 @@ def test_fsaa_braille_and_gpu_cpu_parity(report):
                                      distance=quadcopter.SIGHT * quadcopter.REACH))
     pos, nrm, uvs, mats, idx = quadcopter._posed(pose, rotors, False, 'shell')
 
-    d_c4, c_c4 = fsaa.raster_mesh(pos, nrm, uvs, mats, idx, m_v, fine, pose['at'], fsaa=True)
+    d_c4, c_c4 = fsaa.raster_mesh(pos, nrm, uvs, mats, idx, m_v, fine, centre=pose['at'], fsaa=True)
     d_p4, c_p4 = fsaa.raster_mesh_py(pos, nrm, uvs, mats, idx, m_v, fine, centre=pose['at'], fsaa=True)
-    d_c1, _c1 = fsaa.raster_mesh(pos, nrm, uvs, mats, idx, m_v, fine, pose['at'], fsaa=False)
+    d_c1, _c1 = fsaa.raster_mesh(pos, nrm, uvs, mats, idx, m_v, fine, centre=pose['at'], fsaa=False)
     cov_eq = np.array_equal(d_c4 > 0, d_p4 > 0)
     d_err = float(np.max(np.abs(d_c4 - d_p4)))
     c_err = int(np.max(np.abs(c_c4.astype(np.int32) - c_p4.astype(np.int32))))

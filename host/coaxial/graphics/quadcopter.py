@@ -386,13 +386,13 @@ def arrows(pose, thrusts, m, cam, centre):
     return [(drawn, ARROW_INK, True)]
 
 
-def render(pose, rotors, width, height, yaw=30.0, pitch=18.0, reach=REACH, centre=None,
+def render(pose, rotors, width, height, yaw=30.0, pitch=18.0, reach=REACH, *, centre=None,
            colour=True, lit=None, world=True, gate=None, thrusts=None, line_=False, inset=None,
            see='shell', lens=1.0, field=None, wind=None, clock=0.0):
     """Render quadcopter at `pose` on `rotors` in `width` x `height` cells (`render_craft`)."""
-    return render_craft(pose, rotors, width, height, yaw, pitch, reach, SIGHT, REACH, centre,
-                        colour, lit, world, gate, thrusts, line_, inset, see, lens,
-                        _posed, _discs, arrows, field, wind=wind, clock=clock)
+    return render_craft(pose, rotors, width, height, yaw, pitch, reach, sight=SIGHT, base_reach=REACH, centre=centre,
+                        colour=colour, lit=lit, world=world, gate=gate, thrusts=thrusts, line_=line_, inset=inset, see=see, lens=lens,
+                        posed_fn=_posed, discs_fn=_discs, arrows_fn=arrows, course_mod=field, wind=wind, clock=clock)
 
 
 def warm(lit=None):

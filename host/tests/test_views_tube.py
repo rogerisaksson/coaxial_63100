@@ -168,7 +168,7 @@ def test_asian_locales_and_wide_hud_alignment(report):
             grid = [[' '] * 90 for _ in range(24)]
             tone = [[None] * 90 for _ in range(24)]
             approach.hud(grid, tone, bytearray(90 * 24), 90, 24,
-                         approach.flight(1.0), {'rows': 24.0, 'hrow': 12.0}, 1.0, 2, (7, 17, 25, 65), True)
+                         approach.flight(1.0), {'rows': 24.0, 'hrow': 12.0}, scroll=1.0, gates=2, box=(7, 17, 25, 65), colour=True)
             a_widths = {cell_len(''.join(row)) for row in grid}
             if a_widths != {90}:
                 sheared.append(('approach:' + tag, sorted(a_widths)))

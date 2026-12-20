@@ -99,7 +99,7 @@ def raster_mesh_py(positions, normals, uv, materials, index, m, cam, *, centre, 
     return out_d, out_c
 
 
-def raster_mesh(positions, normals, uv, materials, index, m, cam, centre, reach=1.0, card=None,
+def raster_mesh(positions, normals, uv, materials, index, m, cam, *, centre, reach=1.0, card=None,
                 fsaa=True, clock=None, blurred=None):
     """`(depth, colour)` for an indexed lit mesh on `card` (`LitRaster`) or SIMD C11 16x FSAA; `blurred` the
     indices from the first `card`'s motion blur draws (`LitRaster.raster`), all where None."""

@@ -29,7 +29,7 @@ def _np():
     return numpy
 
 
-def layers(body, frames, t, travel, m, cam, centre, depth):
+def layers(body, frames, t, travel, m, cam, centre, *, depth):
     """[(dots, ink)]: the build's hoses at the robot's world's time `t` (None: none drawn), its segments at `frames`
     drawn `travel` (x, z) off where they stand, through the view `m` about `centre` by the camera `cam`."""
     if t is None:

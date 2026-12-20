@@ -343,9 +343,9 @@ def test_a_wing_flapping_past_a_frame_is_not_smeared(report):
     gpu_motion.reset_motion()
     for k in range(3):
         rotors = [(150.0 * k / 30.0, 150.0, 30.0, 30.0, 30.0)] * 2
-        craft_view.render_craft(pose, rotors, 120, 36, 30.0, 18.0, og.REACH, og.SIGHT, og.REACH, None, True, lit, True,
-                                None, None, False, None, 'shell', 1.0, og._posed, og.stroke_arcs,
-                                lambda *_a: [], clock=k / 30.0)
+        craft_view.render_craft(pose, rotors, 120, 36, 30.0, 18.0, og.REACH, sight=og.SIGHT, base_reach=og.REACH, centre=None, colour=True, lit=lit, world=True,
+                                gate=None, thrusts=None, line_=False, inset=None, see='shell', lens=1.0, posed_fn=og._posed, discs_fn=og.stroke_arcs,
+                                arrows_fn=lambda *_a: [], clock=k / 30.0)
     held = lit._mesh_hist[-1][4] if lit._mesh_hist else None
     report.check("the blur's history the carapace's indices alone", held == cut, (held, cut))
 

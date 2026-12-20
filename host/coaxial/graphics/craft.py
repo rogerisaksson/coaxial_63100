@@ -211,6 +211,63 @@ def pose(width, height, t, board):
             'board': board}
 
 
+def _trailed(now, mark, steel):
+    """The corner pass's trail: from the tail onto the path behind, fading."""
+    size, track, k = now['size'], now['track'], now['k']
+    tx = now['x'] + size * TAIL * math.cos(now['heading'])
+    ty = now['y'] + size * TAIL * math.sin(now['heading']) / ASPECT
+    ax, ay = track(k + TAIL * size / now['speed'])
+    steps = 2.0 * (TRAIL - abs(TAIL)) * size
+    for i in range(int(steps) + 1):
+        f = i / max(1.0, steps)
+        bx, by = track(k + (TAIL - f * (TRAIL - abs(TAIL))) * size
+                       / now['speed'])
+        mark(bx + (1.0 - f) * (tx - ax), by + (1.0 - f) * (ty - ay), steel(TRAIL_LIGHT - TRAIL_LOSS * f),
+             -1)
+
+
+def _within(points, u, v):
+    """Which of the points (`u`, `v`) lie inside the polygon `points`: a ray to +u crosses its edges an odd number."""
+    from coaxial.model.blocks import numpy as np
+    arr = np.asarray(points, dtype=np.float64)
+    u0, v0 = arr[:, 0], arr[:, 1]
+    u1, v1 = np.roll(u0, -1), np.roll(v0, -1)
+    cond = (v0[:, None] > v[None, :]) != (v1[:, None] > v[None, :])
+    dv = np.where(cond, v1[:, None] - v0[:, None], 1.0)
+    cross = cond & (u[None, :] < u0[:, None] + (u1 - u0)[:, None] * (v[None, :] - v0[:, None]) / dv)
+    return (cross.sum(axis=0) & 1) == 1
+
+
+def _skinned(now, mark, steel):
+    """The craft itself: its canopy, its hull, its fins, a dot each half a cell across and a quarter down."""
+    from coaxial.model.blocks import numpy as np
+    x0, y0, size, bank, reach = now['x'], now['y'], now['size'], now['bank'], REACH * now['size']
+    c, s = math.cos(now['heading']), math.sin(now['heading'])
+    lean = math.sin(now['roll']) * now['side']
+    pys = np.arange(int(y0 - reach / ASPECT) - 1, int(y0 + reach / ASPECT) + 2, dtype=np.float64)
+    halfs = np.arange(2 * int(x0 - reach) - 2, 2 * int(x0 + reach) + 4, dtype=np.float64)
+    if not (len(pys) and len(halfs)):
+        return
+    xs_1d = halfs * 0.5 + 0.25
+    gy, gx, gr = np.meshgrid(pys, xs_1d, np.array([0.125, 0.375, 0.625, 0.875]), indexing='ij')  # known(form: a cell's dot rows)
+    xf, yf = gx.ravel(), (gy + gr).ravel()
+    dx, dy = (xf - x0) / size, (yf - y0) * ASPECT / size
+    u, v = dx * c + dy * s, (-dx * s + dy * c) / bank
+    in_r = np.hypot(u, v * bank) <= REACH
+    xf, yf, u, v = xf[in_r], yf[in_r], u[in_r], v[in_r]
+    can = (bank > 0.0) & (((u - CANOPY_AT[0]) / CANOPY_R[0]) ** 2 + (v / CANOPY_R[1]) ** 2 <= 1.0)
+    hull = ~can & _within(HULL_SHAPE, u, v)
+    hit = can | hull | (_within(FINS[0], u, v) | _within(FINS[1], u, v))
+    for x, y, vv, is_c, is_h in zip(xf[hit].tolist(), yf[hit].tolist(), v[hit].tolist(), can[hit].tolist(),
+                                    hull[hit].tolist()):
+        if is_c:
+            mark(x, y, steel(GLASS[2] / HULL[2]) if now['fade'] < 1.0 else GLASS, 2)
+        elif is_h:
+            mark(x, y, steel(1.0 - HULL_LOSS * min(1.0, abs(vv) / HULL_HALF)), 1)
+        else:
+            mark(x, y, steel(FIN_LIGHT + 0.25 * lean * (1.0 if vv > 0.0 else -1.0)), 0)
+
+
 def craft(width, height, t, board=None):
     """{cell: (braille mask, (r, g, b), the craft's body's)}: the craft at `t` when a pass is on and
     has room, else {} - a cell of its trail alone not its body's; `board` (cx, cy, radius)
@@ -218,10 +275,6 @@ def craft(width, height, t, board=None):
     now = pose(width, height, t, board)
     if now is None:
         return {}
-    x0, y0, size, bank = now['x'], now['y'], now['size'], now['bank']
-    c, s = math.cos(now['heading']), math.sin(now['heading'])
-    lean = math.sin(now['roll']) * now['side']
-    reach = REACH * size
     cells, inks = {}, {}
 
     def mark(x, y, rgb, rank):
@@ -237,54 +290,10 @@ def craft(width, height, t, board=None):
         return tuple(int(ch * f * now['fade']) for ch in HULL)
 
     if now['kind'] == 'corner':
-        # The trail: from the tail onto the path behind, fading.
-        tx = x0 + size * TAIL * c
-        ty = y0 + size * TAIL * s / ASPECT
-        ax, ay = now['track'](now['k'] + TAIL * size / now['speed'])
-        steps = 2.0 * (TRAIL - abs(TAIL)) * size
-        for i in range(int(steps) + 1):
-            f = i / max(1.0, steps)
-            bx, by = now['track'](now['k'] + (TAIL - f * (TRAIL - abs(TAIL))) * size
-                                   / now['speed'])
-            mark(bx + (1.0 - f) * (tx - ax), by + (1.0 - f) * (ty - ay), steel(TRAIL_LIGHT - TRAIL_LOSS * f),
-                 -1)
+        _trailed(now, mark, steel)
     else:
         _jet(now, mark, t)
-
-    from coaxial.model.blocks import numpy as np
-    pys = np.arange(int(y0 - reach / ASPECT) - 1, int(y0 + reach / ASPECT) + 2, dtype=np.float64)
-    halfs = np.arange(2 * int(x0 - reach) - 2, 2 * int(x0 + reach) + 4, dtype=np.float64)
-    if len(pys) and len(halfs):
-        xs_1d = halfs * 0.5 + 0.25
-        gy, gx, gr = np.meshgrid(pys, xs_1d, np.array([0.125, 0.375, 0.625, 0.875]), indexing='ij')  # known(form: a cell's dot rows)
-        xf, yf = gx.ravel(), (gy + gr).ravel()
-        dx, dy = (xf - x0) / size, (yf - y0) * ASPECT / size
-        u, v = dx * c + dy * s, (-dx * s + dy * c) / bank
-        in_r = np.hypot(u, v * bank) <= REACH
-        if in_r.any():
-            xf, yf, u, v = xf[in_r], yf[in_r], u[in_r], v[in_r]
-
-            def poly_in(pts):
-                arr = np.asarray(pts, dtype=np.float64)
-                u0, v0 = arr[:, 0], arr[:, 1]
-                u1, v1 = np.roll(u0, -1), np.roll(v0, -1)
-                cond = (v0[:, None] > v[None, :]) != (v1[:, None] > v[None, :])
-                dv = np.where(cond, v1[:, None] - v0[:, None], 1.0)
-                cross = cond & (u[None, :] < u0[:, None] + (u1 - u0)[:, None] * (v[None, :] - v0[:, None]) / dv)
-                return (cross.sum(axis=0) & 1) == 1
-
-            can = (bank > 0.0) & (((u - CANOPY_AT[0]) / CANOPY_R[0]) ** 2 + (v / CANOPY_R[1]) ** 2 <= 1.0)
-            hull = ~can & poly_in(HULL_SHAPE)
-            fin = ~can & ~hull & (poly_in(FINS[0]) | poly_in(FINS[1]))
-            hit = can | hull | fin
-            for x, y, uu, vv, is_c, is_h in zip(xf[hit].tolist(), yf[hit].tolist(), u[hit].tolist(),
-                                                 v[hit].tolist(), can[hit].tolist(), hull[hit].tolist()):
-                if is_c:
-                    mark(x, y, steel(GLASS[2] / HULL[2]) if now['fade'] < 1.0 else GLASS, 2)
-                elif is_h:
-                    mark(x, y, steel(1.0 - HULL_LOSS * min(1.0, abs(vv) / HULL_HALF)), 1)
-                else:
-                    mark(x, y, steel(FIN_LIGHT + 0.25 * lean * (1.0 if vv > 0.0 else -1.0)), 0)
+    _skinned(now, mark, steel)
     return {at: (mask, inks[at][1], inks[at][0] >= 0) for at, mask in cells.items()}
 
 
@@ -351,7 +360,7 @@ def marker(width, height, t, board=None):
     return out, g >= 1.0
 
 
-def draw(grid, tone, buf, width, height, t, colour, board=None):
+def draw(grid, tone, buf, width, height, t, colour, *, board=None):
     """The craft's marker where no text is, whole or not at all; the craft over everything,
     its trail where no text is; `board` the board's bound (`bound`)."""
     if width < LEAST_W or height < LEAST_H:

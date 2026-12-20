@@ -13,6 +13,7 @@ panel's beside it, never these.
 import bisect
 import math
 import threading
+from typing import Any
 
 from coaxial.graphics.raster import BRAILLE_BITS
 
@@ -164,11 +165,9 @@ FLAT = 0.4
 PAD_DOTS = 25
 
 
-def corridor(static, width, height, travel, curve, roll, segment, *, beacons=False,
-             search=(0.0, 0.0)):
-    """{cell: (braille mask, (r, g, b))}: the gates `travel` model units closer, each a
-    square at its depth on the path, hazed by it, its corners moved by `roll` and its
-    edges drawn dot by dot by `segment` (ground.segment)."""
+def _gates_ahead(width, height, travel, curve, search):
+    """([(depth, x, y, half-width)] of the gates `travel` model units closer, the nearest first; where the corridor
+    closes (x, y)): each sized and placed by its depth on a path that bends by `curve` and is sought by `search`."""
     cx, cy = width / 2.0, height / 2.0
     size = NEAR * width * GATE_FIRST                     # half-width x depth, columns
     fall = DIVE * height / GATE_LAST ** 2 * (1.0 + SEARCH_DIP * search[1])
@@ -180,8 +179,30 @@ def corridor(static, width, height, travel, curve, roll, segment, *, beacons=Fal
         half = 0.5 * size / z * (1.0 - z / GATE_LAST)
         shown.append((z, cx + (bend + seek) * z ** 1.5, cy + fall * z * z, half))
         z += GATE_EVERY
+    return shown, (cx + (bend + seek) * GATE_LAST ** 1.5, cy + fall * GATE_LAST ** 2)
+
+
+def _box_at(x, y, half, tall):
+    """The corners of a box `half` wide and `tall` high either side of (x, y), round it."""
+    return [(x - half, y - tall), (x + half, y - tall), (x + half, y + tall), (x - half, y + tall)]
+
+
+def _stroked(put, strokes, dots, rgb):
+    """Each of `strokes` [(end, end)] in `rgb`, `dots` (the first, past the last, a step, their whole) along it."""
+    first, last, step, whole = dots
+    for (x0, y0), (x1, y1) in strokes:
+        for i in range(first, last, step):
+            put(x0 + (x1 - x0) * i / whole, y0 + (y1 - y0) * i / whole, rgb)
+
+
+def corridor(static, width, height, travel, curve, roll, segment, *, beacons=False,
+             search=(0.0, 0.0)):
+    """{cell: (braille mask, (r, g, b))}: the gates `travel` model units closer, each a
+    square at its depth on the path, hazed by it, its corners moved by `roll` and its
+    edges drawn dot by dot by `segment` (ground.segment)."""
+    shown, land = _gates_ahead(width, height, travel, curve, search)
+    turned = (lambda points: [roll(x, y) for x, y in points]) if roll is not None else list
     out = {}
-    land = (cx + (bend + seek) * GATE_LAST ** 1.5, cy + fall * GATE_LAST ** 2)
 
     def put(x, y, rgb):
         if 0.0 <= x < width and 0.0 <= y < height:
@@ -190,39 +211,23 @@ def corridor(static, width, height, travel, curve, roll, segment, *, beacons=Fal
             bit = BRAILLE_BITS[1 if x - px >= 0.5 else 0][min(3, int((y - py) * 4.0))]
             out[at] = (out[at][0] | bit if at in out else bit, rgb)
 
-    # The flight path through the gates' centres: faint, dotted, the curve they lie on.
-    path = [(x, y) for _z, x, y, _h in shown] + [land]
-    if roll is not None:
-        path = [roll(x, y) for x, y in path]
     # The pad the corridor closes to: an outline, a cross, beacons at its corners.
-    px, py = land
-    half = PAD * width
+    (px, py), half = land, PAD * width
     tall = half / ASPECT * FLAT
-    pad = [(px - half, py - tall), (px + half, py - tall), (px + half, py + tall),
-           (px - half, py + tall)]
-    cross = [((px - 0.5 * half, py), (px + 0.5 * half, py)),
-             ((px, py - 0.5 * tall), (px, py + 0.5 * tall))]
-    if roll is not None:
-        pad = [roll(x, y) for x, y in pad]
-        cross = [(roll(*p), roll(*q)) for p, q in cross]
-    for (x0, y0), (x1, y1) in list(zip(pad, pad[1:] + pad[:1])) + cross:
-        for i in range(PAD_DOTS):
-            put(x0 + (x1 - x0) * i / 24.0, y0 + (y1 - y0) * i / 24.0, AMBER)
-    if beacons:
-        for x, y in pad:
-            put(x, y, RED)
-    for (x0, y0), (x1, y1) in zip(path, path[1:]):
-        for i in range(0, 12, 3):
-            put(x0 + (x1 - x0) * i / 12.0, y0 + (y1 - y0) * i / 12.0, DIM)
+    pad = turned(_box_at(px, py, half, tall))
+    cross = turned([(px - 0.5 * half, py), (px + 0.5 * half, py), (px, py - 0.5 * tall), (px, py + 0.5 * tall)])
+    _stroked(put, list(zip(pad, pad[1:] + pad[:1])) + [(cross[0], cross[1]), (cross[2], cross[3])],
+             (0, PAD_DOTS, 1, PAD_DOTS - 1.0), AMBER)
+    for x, y in pad if beacons else ():
+        put(x, y, RED)
+    # The flight path through the gates' centres: faint, dotted, the curve they lie on.
+    path = turned([(x, y) for _z, x, y, _h in shown] + [land])
+    _stroked(put, zip(path, path[1:]), (0, 12, 3, 12.0), DIM)
     for z, x, y, half in reversed(shown):               # the nearest drawn last, on top
         fade = GATE_HAZE ** ((z - GATE_FIRST) / (GATE_LAST - GATE_FIRST))
         rgb = tuple(int(c * fade + 0.5) for c in (CLEARED if z < GATE_FIRST + GREEN
-                                                   else AMBER))
-        tall = half / ASPECT
-        corners = [(x - half, y - tall), (x + half, y - tall), (x + half, y + tall),
-                   (x - half, y + tall)]
-        if roll is not None:
-            corners = [roll(a, b) for a, b in corners]
+                                                  else AMBER))
+        corners = turned(_box_at(x, y, half, half / ASPECT))
         for (x0, y0), (x1, y1) in zip(corners, corners[1:] + corners[:1]):
             segment(lambda a, b, _d, _k, rgb=rgb: put(a, b, rgb), (x0, y0, z), x1, y1, z, 0)
     return out
@@ -334,28 +339,32 @@ LADDER_TOP, LADDER_FOOT = 5, 2
 RUNG_FROM, RUNG_TO = 0.20, 0.27
 
 
+def _rung(y, dashed, width, roll):
+    """[(x, y)] on the screen of a rung's half dots either side of the middle at the row `y`, every third left out where
+    `dashed`, `roll`ed with the scene; then where either side's number stands."""
+    cx, gap, reach = width / 2.0, RUNG_FROM * width, RUNG_TO * width
+    dots = [roll(cx + side * (gap + 0.5 * k), y) for side in (-1.0, 1.0) for k in range(int(2 * (reach - gap)) + 1)
+            if not (dashed and k % 3 == 2)]
+    return dots, [(side, roll(cx + side * (reach + 2.0), y)) for side in (-1.0, 1.0)]
+
+
 def _ladder(grid, tone, buf, width, height, static, roll, *, ink):
     """The pitch ladder, conformal: a rung each 10 degrees from the horizon, at the rows
     the camera puts that angle, rolled with the scene; drawn where the board is not."""
-    rows, hrow, cx = static['rows'], static['hrow'], width / 2.0
-    gap, reach = RUNG_FROM * width, RUNG_TO * width
     top, foot = LADDER_TOP, height - LADDER_FOOT
     marks = {}
     for deg in range(-60, 31, 10):
-        y = hrow - rows * math.tan(math.radians(deg))
+        y = static['hrow'] - static['rows'] * math.tan(math.radians(deg))
         if not -2.0 <= y <= height + 2.0:
             continue
-        for side in (-1.0, 1.0):
-            for k in range(int(2 * (reach - gap)) + 1):
-                if deg < 0 and k % 3 == 2:
-                    continue                      # below the horizon, dashed
-                fx, fy = roll(cx + side * (gap + 0.5 * k), y)
-                px, py = int(fx), int(fy)
-                if 0 <= px < width and top <= py < foot and buf[py * width + px] == 0.0:
-                    bit = BRAILLE_BITS[1 if fx - px >= 0.5 else 0][min(3, int((fy - py) * 4.0))]
-                    marks[(py, px)] = marks.get((py, px), 0) | bit
-            fx, fy = roll(cx + side * (reach + 2.0), y)
-            if deg and top <= int(fy) < foot:
+        dots, ends = _rung(y, deg < 0, width, roll)      # below the horizon, dashed
+        for fx, fy in dots:
+            px, py = int(fx), int(fy)
+            if 0 <= px < width and top <= py < foot and buf[py * width + px] == 0.0:
+                bit = BRAILLE_BITS[1 if fx - px >= 0.5 else 0][min(3, int((fy - py) * 4.0))]
+                marks[(py, px)] = marks.get((py, px), 0) | bit
+        for side, (fx, fy) in ends if deg else ():
+            if top <= int(fy) < foot:
                 label = '%+d' % deg
                 put(grid, tone, int(fy), int(fx) - (len(label) if side < 0 else 0), label, ink,
                      buf=buf)
@@ -364,71 +373,76 @@ def _ladder(grid, tone, buf, width, height, static, roll, *, ink):
             grid[py][px], tone[py][px] = chr(0x2800 + mask), ink
 
 
-#: The least columns and rows the overlay is laid in; the heading tape's most columns, degrees between its ticks.
-HUD_W, HUD_H, TAPE_W, TICK_DEG = 40, 14, 61, 5.0
+#: The least columns and rows the overlay is laid in; the heading tape's most columns, degrees between its ticks; the
+#: roll arc's end either way, degrees.
+HUD_W, HUD_H, TAPE_W, TICK_DEG, ARC_DEG = 40, 14, 61, 5.0, 30
 
 
-def hud(grid, tone, buf, width, height, fl, static, scroll, gates, box, colour):
-    """The overlay, the flight's: the heading tape, the roll arc, the conformal ladder,
-    lock brackets round the board (`box`: first and last row and column, or None), the
-    pitch and bank, the clock, the gates flown, a tag."""
-    if width < HUD_W or height < HUD_H:
-        return
-    amber, dim, red, data = (AMBER, DIM, RED, DATA) if colour else (None,) * 4
-    t = scroll or 0.0
-    roll = roller(fl, width, height, static)
-
-    # The ladder first: text over it.
-    _ladder(grid, tone, buf, width, height, static, roll, ink=dim)
-
-    # The heading tape: a degree a column, a tick each 5, each 10 labelled.
-    span = min(TAPE_W, width - 24) | 1
-    left = (width - span) // 2
+def _heading_tape(heading, span):
+    """(labels, ticks), `span` characters each: a degree a column, a tick each 5, each 10 labelled."""
     ticks, labels = [' '] * span, [' '] * span
     for c in range(span):
-        deg = fl['heading'] + (c - span // 2)
+        deg = heading + (c - span // 2)
         near5 = round(deg / TICK_DEG) * TICK_DEG
         if abs(deg - near5) < 0.5:
             whole = int(near5) % 360
             ticks[c] = '|' if whole % 10 == 0 else "'"
             if whole % 10 == 0 and 1 <= c < span - 2:
                 labels[c - 1:c + 2] = list('%03d' % whole)
-    put(grid, tone, 0, left, ''.join(labels), amber, buf=buf)
-    put(grid, tone, 1, left, ''.join(ticks), dim, buf=buf)
-    put(grid, tone, 2, width // 2 - 3, '<%03d>' % (int(round(fl['heading'])) % 360), amber,
-         buf=buf)
+    return ''.join(labels), ''.join(ticks)
+
+
+def _locked(say, width, height, box, locked):
+    """The lock's brackets about the board's cells `box` (first and last row and column), the word `locked` in their top
+    edge while that is one."""
+    top, bottom, first, last = box
+    top, bottom = max(5, top - 1), min(height - 3, bottom + 1)
+    first, last = max(0, first - 2), min(width - 1, last + 2)
+    for row, col, text in ((top, first, '\u250c\u2500'), (top, last - 1, '\u2500\u2510'),
+                           (bottom, first, '\u2514\u2500'), (bottom, last - 1, '\u2500\u2518')):
+        say(row, col, text)
+    if locked:
+        say(top, first + 3, locked + '  ', clear=True)
+
+
+def hud(grid, tone, buf, width, height, fl, static, *, scroll, gates, box, colour):
+    """The overlay, the flight's: the heading tape, the roll arc, the conformal ladder,
+    lock brackets round the board (`box`: first and last row and column, or None), the
+    pitch and bank, the clock, the gates flown, a tag."""
+    if width < HUD_W or height < HUD_H:
+        return
+    from machine.rig import hud_locale
+    amber, dim, red, data = (AMBER, DIM, RED, DATA) if colour else (None,) * 4
+    t, hp, middle = scroll or 0.0, hud_locale.pack(), width // 2
+
+    def say(row, col, text, ink: Any = amber, clear=False):
+        put(grid, tone, row, col, text, ink, clear=clear, buf=buf)
+
+    # The ladder first: text over it.
+    _ladder(grid, tone, buf, width, height, static, roller(fl, width, height, static), ink=dim)
+    span = min(TAPE_W, width - 24) | 1
+    labels, ticks = _heading_tape(fl['heading'], span)
+    say(0, (width - span) // 2, labels)
+    say(1, (width - span) // 2, ticks, dim)
+    say(2, middle - 3, '<%03d>' % (int(round(fl['heading'])) % 360))
 
     # The roll arc: -30..30, a column each 2 degrees, the pointer on the bank.
-    arc = [' '] * 31
-    for deg in range(-30, 31, 10):  # known(form: the roll arc, degrees either way)
-        arc[15 + deg // 2] = '|' if deg == 0 else "'"
-    put(grid, tone, 3, width // 2 - 15, ''.join(arc), dim, buf=buf)
-    pointer = 15 + int(round(max(-30.0, min(30.0, fl['bank'])) / 2.0))  # known(form: the roll arc, degrees either way)
-    put(grid, tone, 4, width // 2 - 15 + pointer, '^', amber, buf=buf)
+    arc = ''.join('|' if deg == 0 else "'" if deg % 10 == 0 else ' ' for deg in range(-ARC_DEG, ARC_DEG + 1, 2))
+    say(3, middle - ARC_DEG // 2, arc, dim)
+    say(4, middle + int(round(max(-ARC_DEG, min(ARC_DEG, fl['bank'])) / 2.0)), '^')
 
     # Lock brackets round the board, when it is in the frame.
-    from machine.rig import hud_locale
-    hp = hud_locale.pack()
     if box is not None:
-        top, bottom, first, last = box
-        top, bottom = max(5, top - 1), min(height - 3, bottom + 1)
-        first, last = max(0, first - 2), min(width - 1, last + 2)
-        for row, col, text in ((top, first, '\u250c\u2500'), (top, last - 1, '\u2500\u2510'),
-                               (bottom, first, '\u2514\u2500'), (bottom, last - 1, '\u2500\u2518')):
-            put(grid, tone, row, col, text, amber, buf=buf)
-        if int(t * 2.0) % 2 == 0:
-            put(grid, tone, top, first + 3, hp['locked'] + '  ', amber, clear=True, buf=buf)
+        _locked(say, width, height, box, hp['locked'] if int(t * 2.0) % 2 == 0 else '')
 
     # The view's pitch (its centre against the horizon) and bank; the clock, the gates.
     pitch = -math.degrees(math.atan((height / 2.0 - static['hrow']) / static['rows'])) \
         + fl['bob']
-    put(grid, tone, height - 2, 1, '%s %+05.1f  %s %s%04.1f' % (
-        hp['pitch'], pitch, hp['bank'], 'R' if fl['bank'] >= 0 else 'L', abs(fl['bank'])),
-        dim, buf=buf)
+    say(height - 2, 1, '%s %+05.1f  %s %s%04.1f' % (
+        hp['pitch'], pitch, hp['bank'], 'R' if fl['bank'] >= 0 else 'L', abs(fl['bank'])), dim)
     minutes, seconds = divmod(t, 60.0)
-    put(grid, tone, height - 1, 1, 'T+%02d:%04.1f  %s %02d' % (
-        minutes, seconds, hp['gate'], gates % 100), amber, buf=buf)
-    tag, subtag = hp['pages']['BOARD ATTITUDE'][1], hp['pages']['BOARD ATTITUDE'][2]
+    say(height - 1, 1, 'T+%02d:%04.1f  %s %02d' % (minutes, seconds, hp['gate'], gates % 100))
+    _page, tag, subtag = hp['pages']['BOARD ATTITUDE'][:3]
     if int(t * 1.5) % 2 == 0:
-        put(grid, tone, height - 1, width - hud_locale.display_width(tag) - 1, tag, red, buf=buf)
-    put(grid, tone, height - 2, width - hud_locale.display_width(subtag) - 1, subtag, data, buf=buf)
+        say(height - 1, width - hud_locale.display_width(tag) - 1, tag, red)
+    say(height - 2, width - hud_locale.display_width(subtag) - 1, subtag, data)
