@@ -170,6 +170,84 @@ def solids(strain, young, ways: Any = 1):
     return np.maximum(eig[:, -1], -eig[:, 0]), np.abs(s[np.arange(len(s)), ways, ways])
 
 
+def _split(c, cells, own) -> dict[str, Any]:
+    """{'lies': the bed's axis each voxel of the room's layers lie up, 'ways': a voxel of the case's, 'stood': the axes
+    any lie up, 'kept': what stays solid, 'skin': the voxels of its sides' closed wall: those of the piece next to no
+    room across or deep of their way}."""
+    import numpy as np
+    from scipy import ndimage
+    kept = c['kept'][tuple(cells.T)]
+    lies = np.asarray(c['ways'], np.int8) if 'ways' in c else np.ones(c['room'].shape, np.int8)
+    ways = lies[tuple(cells.T)]
+    stood = [int(w) for w in np.unique(ways[own])]
+    skin = np.zeros(len(cells), bool)
+    for w in stood:
+        beside = np.zeros((3, 3, 3), bool)               # a voxel and its four neighbours off its way
+        beside[1, 1, 1] = True
+        for axis in (k for k in range(3) if k != w):
+            beside[tuple(slice(None) if k == axis else 1 for k in range(3))] = True
+        inside: Any = ndimage.binary_erosion(c['room'], structure=beside, border_value=0)
+        skin |= own & ~kept & (ways == w) & ~inside[tuple(cells.T)]   # a side's voxels: one of those four is no room
+    return {'lies': lies, 'ways': ways, 'stood': stood, 'kept': kept, 'skin': skin}
+
+
+def _asked(v, level, moved, mesh, basis, h):
+    """What each voxel's walls, its solid or its sides' wall are asked under each of `moved`, of what its `level` takes: the
+    most over the loads."""
+    import numpy as np
+    from machine.body import structural
+    young, allow = 1e3 * structural.PAHT_CF[0], structural.PAHT_CF[2]
+    limits, solid = np.array([allowed(k) for k in range(LEVELS)]), level == LEVELS - 1
+    asked = np.zeros(len(level))
+    for strain in strains(basis, mesh, h, moved):
+        most, lift = solids(strain, young, v['ways'])
+        for w in v['stood']:
+            open_most, open_lift = walls(strain, young, w)
+            open_ = ~solid & ~v['skin'] & (v['ways'] == w)
+            most, lift = np.where(open_, open_most, most), np.where(open_, open_lift, lift)
+        asked = np.maximum(asked, np.maximum(most / limits[level], lift / (kt.ACROSS_SHARE * allow)))
+    return asked
+
+
+def _risen(c, cells, v, asked, able, reserve):
+    """The voxels of `able` whose column, up its own way, holds one asked `reserve` past its loads; with none, those of the
+    columns nearest one asked past them, solid: what is beside takes its share."""
+    import numpy as np
+    from scipy import ndimage
+
+    def columns(over):
+        out = np.zeros(len(cells), bool)
+        for w in v['stood']:
+            flat = (over & ((v['lies'] == w) | ~c['room'])).any(axis=w)
+            at = np.delete(cells, w, axis=1)
+            out |= (v['ways'] == w) & flat[at[:, 0], at[:, 1]]
+        return out
+    over = np.zeros(c['room'].shape, bool)
+    over[tuple(cells[asked * reserve > 1.0].T)] = True
+    rise = columns(over) & able
+    if not rise.any():
+        over[...] = False
+        over[tuple(cells[asked > 1.0].T)] = True
+    for _ in range(max(c['room'].shape)):
+        if rise.any() or not over.any() or not able.any():
+            break
+        over = ndimage.binary_dilation(over)
+        rise = columns(over) & able
+    return rise
+
+
+def twisted(c, loads, moved):
+    """[(the case, N m/rad)] of a case's loads that are a moment alone: how stiff it is to each, `moved` its
+    displacements."""
+    import numpy as np
+    out = []
+    for k, parts in enumerate(c['loads']):
+        turned = sum(float(np.linalg.norm(moment)) for _p, _f, moment, _a in parts)
+        if turned > 0.0 and not any(np.any(np.asarray(force, float)) for _p, force, _m, _a in parts):
+            out.append((k, 1e-3 * turned * turned / float(loads[k] @ moved[k])))
+    return out
+
+
 def graded(c, log=None, reserve=1.0):
     """{'level': [across, up, deep] each voxel's level (-1 off the piece, LEVELS - 1 solid), 'skin': the voxels that
     are its sides' closed wall, 'fill': the share of each voxel that is material, 'grams', 'room': the room's all
@@ -182,37 +260,16 @@ def graded(c, log=None, reserve=1.0):
     derived sizes (its `[frame] reserve`); what is solid already raises the columns beside it only where it is asked
     past the loads themselves, and the margin tells what the piece then carries."""
     import numpy as np
-    from scipy import ndimage
     from machine.body import structural
     mesh, basis, cells, fixed, loads = topo.meshed(c)
-    shape, h, young, allow = c['room'].shape, c['h'], 1e3 * structural.PAHT_CF[0], structural.PAHT_CF[2]
+    shape, h, young = c['room'].shape, c['h'], 1e3 * structural.PAHT_CF[0]
     free = np.setdiff1d(np.arange(basis.N), fixed)
     own, mounted = topo._own(c, cells)
-    kept = c['kept'][tuple(cells.T)]
-    lies = np.asarray(c['ways'], np.int8) if 'ways' in c else np.ones(shape, np.int8)
-    ways = lies[tuple(cells.T)]
-    stood = [int(w) for w in np.unique(ways[own])]
-    skin = np.zeros(len(cells), bool)
-    for w in stood:
-        beside = np.zeros((3, 3, 3), bool)               # a voxel and its four neighbours off its way
-        beside[1, 1, 1] = True
-        for axis in (k for k in range(3) if k != w):
-            beside[tuple(slice(None) if k == axis else 1 for k in range(3))] = True
-        inside: Any = ndimage.binary_erosion(c['room'], structure=beside, border_value=0)
-        skin |= own & ~kept & (ways == w) & ~inside[tuple(cells.T)]   # a side's voxels: one of those four is no room
+    v = _split(c, cells, own)
+    kept, skin, ways = v['kept'], v['skin'], v['ways']
     level = np.where(kept | ~own, LEVELS - 1, 0)
-    k_solid, k_open, share = kt.unit(h), {w: unit(h, w) for w in stood}, min(1.0, wall() / h)
-
-    def columns(over):                                   # the voxels whose column, up its own way, holds one of `over`
-        out = np.zeros(len(cells), bool)
-        for w in stood:
-            flat = (over & ((lies == w) | ~c['room'])).any(axis=w)
-            at = np.delete(cells, w, axis=1)
-            out |= (ways == w) & flat[at[:, 0], at[:, 1]]
-        return out
-    fills = np.array([density(k) for k in range(LEVELS)])
+    k_solid, k_open, share = kt.unit(h), {w: unit(h, w) for w in v['stood']}, min(1.0, wall() / h)
     mixed = np.array([blend(k) for k in range(LEVELS)])
-    limits = np.array([allowed(k) for k in range(LEVELS)])
     starts: list[Any] = [None] * len(loads)
     moved, rounds, asked = [], 0, np.zeros(len(cells))
     for rounds in range(1, ROUNDS + 1):
@@ -220,28 +277,9 @@ def graded(c, log=None, reserve=1.0):
         dense = np.where(own, np.where(solid, young, young * np.where(skin, share, mixed[level, 1])), mounted)
         sparse = np.where(own & ~solid & ~skin, young * mixed[level, 0], 0.0)
         moved = topo_solve.moved(basis, k_solid, dense, loads, free, starts,
-                                 also=[(k_open[w], np.where(ways == w, sparse, 0.0)) for w in stood])
-        asked = np.zeros(len(cells))
-        for strain in strains(basis, mesh, h, moved):
-            most, lift = solids(strain, young, ways)
-            for w in stood:
-                open_most, open_lift = walls(strain, young, w)
-                open_ = ~solid & ~skin & (ways == w)
-                most, lift = np.where(open_, open_most, most), np.where(open_, open_lift, lift)
-            asked = np.maximum(asked, np.maximum(most / limits[level], lift / (kt.ACROSS_SHARE * allow)))
-        asked = np.where(own & ~kept, asked, 0.0)
-        over = np.zeros(shape, bool)
-        over[tuple(cells[asked * reserve > 1.0].T)] = True
-        able = own & ~kept & ~solid
-        rise = columns(over) & able
-        if not rise.any():                               # what is solid and asked past its loads: the columns beside
-            over[...] = False
-            over[tuple(cells[asked > 1.0].T)] = True
-        for _ in range(max(shape)):
-            if rise.any() or not over.any() or not able.any():
-                break
-            over = ndimage.binary_dilation(over)
-            rise = columns(over) & able
+                                 also=[(k_open[w], np.where(ways == w, sparse, 0.0)) for w in v['stood']])
+        asked = np.where(own & ~kept, _asked(v, level, moved, mesh, basis, h), 0.0)
+        rise = _risen(c, cells, v, asked, own & ~kept & ~solid, reserve)
         if log:
             log('  round %d: asked x%.2f at the most, %d voxels raised' % (rounds, float(asked.max()),
                                                                           int(rise.sum())))
@@ -249,19 +287,15 @@ def graded(c, log=None, reserve=1.0):
             break
         level = np.where(rise, np.where(skin, LEVELS - 1, level + 1), level)
     solid = level == LEVELS - 1
-    filled = np.where(solid, 1.0, np.where(skin, share, fills[level]))
-    out = {'level': np.full(shape, -1, np.int8), 'skin': np.zeros(shape, bool), 'fill': np.zeros(shape), 'h': h,
-           'rounds': rounds,
-           'grams': float(filled[own].sum()) * h ** 3 * 1e-9 * kt.DENSITY * 1e3,
-           'room': float(own.sum()) * h ** 3 * 1e-9 * kt.DENSITY * 1e3,
-           'margin': float(1.0 / max(asked.max(), 1e-12)), 'twist': []}
+    filled = np.where(solid, 1.0, np.where(skin, share, np.array([density(k) for k in range(LEVELS)])[level]))
+    out: dict[str, Any] = {
+        'level': np.full(shape, -1, np.int8), 'skin': np.zeros(shape, bool), 'fill': np.zeros(shape), 'h': h,
+        'rounds': rounds, 'grams': float(filled[own].sum()) * h ** 3 * 1e-9 * kt.DENSITY * 1e3,
+        'room': float(own.sum()) * h ** 3 * 1e-9 * kt.DENSITY * 1e3,
+        'margin': float(1.0 / max(asked.max(), 1e-12)), 'twist': twisted(c, loads, moved)}
     out['level'][tuple(cells[own].T)] = level[own]
     out['fill'][tuple(cells[own].T)] = filled[own]
     out['skin'][tuple(cells[own & skin & ~solid].T)] = True
-    for k, parts in enumerate(c['loads']):
-        turned = sum(float(np.linalg.norm(moment)) for _p, _f, moment, _a in parts)
-        if turned > 0.0 and not any(np.any(np.asarray(force, float)) for _p, force, _m, _a in parts):
-            out['twist'].append((k, 1e-3 * turned * turned / float(loads[k] @ moved[k])))
     return out
 
 

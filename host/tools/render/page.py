@@ -13,6 +13,7 @@ console of the given size, as a terminal would size it; the last frame it drew i
 with `--png`, drawn by `machine.rig.ansi.png`. PAGES names each page's module.
 """
 import argparse
+import contextlib
 import importlib
 import inspect
 import io
@@ -20,6 +21,7 @@ import os
 import shutil
 import sys
 import time
+from typing import Any
 
 if __package__ in (None, ''):
     sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
@@ -108,21 +110,15 @@ WROTE: list = [None]
 TAIL = 0.9
 
 
-def frame(name, width=150, height=44, frames=12, port=None, keys='', fed=None, live=False, timed=None, extra=()):
-    """The page's last frame as ANSI text: simulated, or on `port`; `keys` typed a frame each
-    where the page takes `--keys`; `fed` what a terminal would send, a chunk a poll, through the
-    console's own decoder (mouse reports among it); `live` its drawing never waited for, as on a terminal
-    (HUMANOID's `--live`); `timed` a list each frame's (its update's start, rich's update, the page's own draw before
-    it) is appended to, s - the draw timed by the `draw` the page hands its `run_view`.
-    Only the last is kept: every frame and the console's whole
-    output grew 0.5 MB a frame, and two six-minute pages ran this laptop's commit out."""
-    drawn = []
+def _console(width, height, **kwargs):
+    """A console of no terminal, `width` by `height`, its colours and theme a terminal's."""
+    return Console(force_terminal=True, width=width, height=height, color_system='truecolor', theme=stage_module.THEME,
+                   highlight=False, legacy_windows=False, **kwargs)
 
-    def sized():
-        return Console(file=_Nowhere(), force_terminal=True, width=width, height=height,
-                       color_system='truecolor', theme=stage_module.THEME, highlight=False,
-                       legacy_windows=False)
 
+def _kept(drawn, timed):
+    """(rich's update, the tube's, the view) a page draws by, each putting the last frame alone in `drawn` and, with `timed`
+    a list, each frame's (its update's start, rich's update, the page's own draw before it) onto that, s."""
     update, tubed, view, drew = Live.update, stage_module.Tube.update, screen_module.run_view, [0.0]
 
     def kept(self, renderable, *, refresh=False):
@@ -134,8 +130,7 @@ def frame(name, width=150, height=44, frames=12, port=None, keys='', fed=None, l
         try:
             return tubed(self, renderable, refresh=refresh)
         finally:
-            if timed is not None:
-                timed.append((began, time.perf_counter() - began, drew[0]))
+            timed.append((began, time.perf_counter() - began, drew[0]))
 
     def viewed(board_view, console, period, frames_, draw, *args, **kwargs):
         def drawing():
@@ -145,60 +140,89 @@ def frame(name, width=150, height=44, frames=12, port=None, keys='', fed=None, l
             finally:
                 drew[0] = time.perf_counter() - began
         return view(board_view, console, period, frames_, drawing, *args, **kwargs)
+    return (kept, tubed, None) if timed is None else (kept, shown, viewed)
 
-    # A page that sizes itself off the terminal (the thermal map) is told this size too.
-    told = os.terminal_size((width, height))
-    was = (stage_module.stage, keys_module.Keys, screen_module.Keys, Live.update, shutil.get_terminal_size,
-           os.get_terminal_size)
-    stand_in, _Fed.FED = (_Fed, list(fed)) if fed else (_Still, [])
-    stage_module.stage, keys_module.Keys, screen_module.Keys, Live.update = sized, stand_in, stand_in, kept
-    if timed is not None:
-        stage_module.Tube.update = shown
-    shutil.get_terminal_size = lambda *_args, **_kwargs: told
-    os.get_terminal_size = lambda *_args, **_kwargs: told
-    module = None
-    had_stage = had_keys = False
-    was_mod_stage = was_mod_keys = None
+
+#: What a page is drawn with and `frame` puts its own in the place of: (whose, the name).
+PUT = ((stage_module, 'stage'), (keys_module, 'Keys'), (screen_module, 'Keys'), (Live, 'update'), (shutil, 'get_terminal_size'),
+       (os, 'get_terminal_size'), (stage_module.Tube, 'update'))
+
+
+@contextlib.contextmanager
+def _stood_in(ours):
+    """Each of PUT as `ours` while the page runs, what stood there put back."""
+    was = [getattr(whose, name) for whose, name in PUT]
+    for (whose, name), one in zip(PUT, ours):
+        setattr(whose, name, one)
     try:
-        module = importlib.import_module(PAGES[name])
-        had_stage = hasattr(module, 'stage')
-        was_mod_stage = getattr(module, 'stage', None)
-        setattr(module, 'stage', sized)
-        had_keys = hasattr(module, 'Keys')
-        was_mod_keys = getattr(module, 'Keys', None)
-        if had_keys:
-            setattr(module, 'Keys', stand_in)
-        if timed is not None and getattr(module, 'run_view', None) is view:
-            setattr(module, 'run_view', viewed)
-        argv = ((['--port', port] if port else ['--simulated']) + ['--frames', str(frames)]
-                + (['--keys', keys] if keys else []) + (['--live'] if live and name in LIVE else []) + list(extra))
-        if inspect.signature(module.main).parameters:
-            module.main(argv)
-        else:
-            saved, sys.argv = sys.argv, [name] + argv
-            try:
-                module.main()
-            finally:
-                sys.argv = saved
+        yield
     finally:
-        (stage_module.stage, keys_module.Keys, screen_module.Keys, Live.update, shutil.get_terminal_size,
-         os.get_terminal_size) = was
-        stage_module.Tube.update = tubed
+        for (whose, name), one in zip(PUT, was):
+            setattr(whose, name, one)
+
+
+@contextlib.contextmanager
+def _named(module, ours):
+    """Each name of `ours` {name: (its stand-in, whether a module that does not hold it gets it)} in `module` while the page
+    runs; what stood there put back, a name it did not hold taken out."""
+    held = {name: getattr(module, name) for name in ours if hasattr(module, name)}
+    for name, (one, anyway) in ours.items():
+        if anyway or name in held:
+            setattr(module, name, one)
+    try:
+        yield
+    finally:
+        for name in ours:
+            if name in held:
+                setattr(module, name, held[name])
+            elif hasattr(module, name):
+                delattr(module, name)
+
+
+def _ran(module, name, argv):
+    """`module`'s own `main` with `argv`, on the command line where it takes none."""
+    if inspect.signature(module.main).parameters:
+        module.main(argv)
+        return
+    saved, sys.argv = sys.argv, [name] + argv
+    try:
+        module.main()
+    finally:
+        sys.argv = saved
+
+
+def frame(name, width=150, height=44, frames=12, port=None, keys='', fed=None, *, live=False, timed=None, extra=()):
+    """The page's last frame as ANSI text: simulated, or on `port`; `keys` typed a frame each
+    where the page takes `--keys`; `fed` what a terminal would send, a chunk a poll, through the
+    console's own decoder (mouse reports among it); `live` its drawing never waited for, as on a terminal
+    (HUMANOID's `--live`); `timed` a list each frame's (its update's start, rich's update, the page's own draw before
+    it) is appended to, s - the draw timed by the `draw` the page hands its `run_view`.
+    Only the last is kept: every frame and the console's whole
+    output grew 0.5 MB a frame, and two six-minute pages ran this laptop's commit out."""
+    drawn = []
+    view = screen_module.run_view
+    update, tubed, viewed = _kept(drawn, timed)
+
+    def sized():
+        return _console(width, height, file=_Nowhere())
+    # A page that sizes itself off the terminal (the thermal map) is told this size too.
+    told = lambda *_args, **_kwargs: os.terminal_size((width, height))
+    stand_in, _Fed.FED = (_Fed, list(fed)) if fed else (_Still, [])
+    argv = ((['--port', port] if port else ['--simulated']) + ['--frames', str(frames)]
+            + (['--keys', keys] if keys else []) + (['--live'] if live and name in LIVE else []) + list(extra))
+    try:
+        with _stood_in((sized, stand_in, stand_in, update, told, told, tubed)):
+            module = importlib.import_module(PAGES[name])
+            ours: dict[str, tuple[Any, bool]] = {'stage': (sized, True), 'Keys': (stand_in, False)}
+            if viewed is not None and getattr(module, 'run_view', None) is view:
+                ours['run_view'] = (viewed, False)
+            with _named(module, ours):
+                _ran(module, name, argv)
+    finally:
         _Fed.FED = []
-        if module is not None:
-            if had_stage:
-                setattr(module, 'stage', was_mod_stage)
-            elif hasattr(module, 'stage'):
-                delattr(module, 'stage')
-            if had_keys:
-                setattr(module, 'Keys', was_mod_keys)
-            if getattr(module, 'run_view', None) is viewed:
-                setattr(module, 'run_view', view)
     if not drawn:
         raise RuntimeError('%s drew no frame' % name)
-    out = Console(file=io.StringIO(), record=True, force_terminal=True, width=width,
-                  height=height, color_system='truecolor', theme=stage_module.THEME,
-                  highlight=False, legacy_windows=False)
+    out = _console(width, height, file=io.StringIO(), record=True)
     out.print(drawn[-1])
     return out.export_text(styles=True)
 

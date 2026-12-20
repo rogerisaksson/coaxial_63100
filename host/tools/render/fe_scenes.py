@@ -74,6 +74,28 @@ STOOD = ('chest', 'arm')
 DRIVE_INKS = ((154, 154, 154), (236, 240, 246), (190, 194, 202), (150, 154, 164), (255, 48, 200), (196, 36, 152))
 
 
+def _by_ink(tris, kinds, rest):
+    """{part: [tri]} of `tris` [(tri, ink)] by what `kinds` {ink: part} calls each, `rest` any other."""
+    out: dict = {}
+    for tri, ink in tris:
+        out.setdefault(kinds.get(tuple(ink), rest), []).append(tri)
+    return out
+
+
+def _at_rest(region):
+    """{part: (n, 3, 3) m} of a region of STOOD, the pelvis's frame at rest, as `weighed.whole` lays them: the chest's
+    by their inks, the arm's by name."""
+    import numpy as np
+    from tools.render import arm_worn as aw, elbow_mount as em, shoulder_rolled as sr, weighed
+    at = weighed.frames()
+    if region == 'chest':
+        kinds = {em.FRAME: 'chest prints', em.CARBON: 'chest carbon', **{ink: 'chest drive' for ink in DRIVE_INKS}}
+        stood = [(tri @ at['torso'][0].T + at['torso'][1], ink) for tri, ink in sr.chest(0.0, False)['pectoral']]
+        return {k: np.array(v) for k, v in _by_ink(stood, kinds, 'chest bolts').items()}
+    return {k: np.array([t for t, _c in v]) @ at['left_upper_arm'][0].T + at['left_forearm'][1]
+            for k, v in aw.arm().items() if v and k not in ('elbow', 'hose')}
+
+
 @functools.lru_cache(maxsize=None)
 def _region(region):
     """{part: (n, 3, 3) m}: a region's sketch's parts, its own frame - the elbow's by their inks (its drive, its
@@ -84,24 +106,11 @@ def _region(region):
     if region == 'elbow':
         _all, _cables, still, turned = em.bodies(flex=0.0, hosed=False)
         kinds = {em.SERVO: 'elbow drive', em.GEAR: 'elbow drive', em.CARBON: 'elbow carbon', em.FRAME: 'elbow prints'}
-        out: dict = {}
-        for tri, ink in still + turned:
-            out.setdefault(kinds.get(tuple(ink), 'elbow bolts'), []).append(tri)
-        return {k: np.array(v) for k, v in out.items()}
+        return {k: np.array(v) for k, v in _by_ink(still + turned, kinds, 'elbow bolts').items()}
     if region == 'trunk':
         return {'%s %s' % key: np.array([t for t, _c in v]) for key, v in tc.posed().items() if v}
-    if region in STOOD:                                  # the pelvis's frame at rest, as `weighed.whole` lays them
-        from tools.render import arm_worn as aw, shoulder_rolled as sr, weighed
-        at = weighed.frames()
-        if region == 'chest':
-            out = {}
-            for tri, ink in sr.chest(0.0, False)['pectoral']:
-                kind = ('drive' if tuple(ink) in DRIVE_INKS else 'carbon' if tuple(ink) == em.CARBON
-                        else 'prints' if tuple(ink) == em.FRAME else 'bolts')
-                out.setdefault('chest ' + kind, []).append(tri @ at['torso'][0].T + at['torso'][1])
-            return {k: np.array(v) for k, v in out.items()}
-        return {k: np.array([t for t, _c in v]) @ at['left_upper_arm'][0].T + at['left_forearm'][1]
-                for k, v in aw.arm().items() if v and k not in ('elbow', 'hose')}
+    if region in STOOD:
+        return _at_rest(region)
     drawn = dict(sm.still(), **sm.turning()) if region == 'shoulder' else dict(nm.still(), **nm.nodding())
     return {k: np.array([t for t, _c in v]) for k, v in drawn.items() if v}
 

@@ -11,7 +11,6 @@ and length, its bores and its screws' holes not drawn. A drive with no unit's mo
 file is the build's, never the tree's: it holds its maker's shapes.
 """
 import functools
-import math
 import os
 import sys
 from typing import Any
@@ -98,6 +97,27 @@ def assembly():
     return out, missed
 
 
+def _pictured(got, path):
+    """The units as they stand, seen from the front left, drawn at `path`."""
+    import numpy as np
+    from tools.render import elbow_mount as em, mounting
+    whole: Any = got.toCompound()
+    corners, triangles = whole.tessellate(0.5)
+    points = 1e-3 * np.array([(v.x, v.y, v.z) for v in corners])
+    low, high = points.min(axis=0), points.max(axis=0)
+    mounting.draw([(t, em.FRAME) for t in points[np.array(triangles)]], yaw=30.0, pitch=12.0, px=PICTURE_PX,
+                  half=HALF_SHARE * float((high - low).max()), centre=tuple(0.5 * (low + high))).save(path)
+
+
+def _told(kind, joints):
+    """The line of a drive's `kind`: its joints, its unit's size, or that it has none and is left out."""
+    from coaxial.graphics import bells
+    if not bells.whole(kind):
+        return '  %-7s %2d: %s%s' % (kind, len(joints), 'no unit\'s model', ' - left out')
+    return '  %-7s %2d: %s%s' % (kind, len(joints), 'its unit %.1f mm wide, %.1f long' % (
+        2.0 * max(r for _z, r in turned(bells.model(kind, 1.0))), max(z for z, _r in turned(bells.model(kind, 1.0)))), '')
+
+
 def main(argv=None):
     from coaxial.graphics import bells, wavefront
     from machine.body import mechatronics
@@ -112,20 +132,9 @@ def main(argv=None):
     rows = placed()
     print('%d units of %d drives laid in %s' % (len(rows) - len(missed), len(rows), path))
     for kind in sorted({k for _j, k, *_ in rows}):
-        joints = [j for j, k, *_ in rows if k == kind]
-        wide = 2.0 * max(r for _z, r in turned(bells.model(kind, 1.0))) if bells.whole(kind) else math.nan
-        print('  %-7s %2d: %s%s' % (kind, len(joints), 'its unit %.1f mm wide, %.1f long' % (
-            wide, max(z for z, _r in turned(bells.model(kind, 1.0)))) if bells.whole(kind) else 'no unit\'s model',
-            '' if bells.whole(kind) else ' - left out'))
-    for picture in pictures[:1]:                         # the units as they stand, seen from the front left
-        import numpy as np
-        from tools.render import elbow_mount as em, mounting
-        whole: Any = got.toCompound()
-        corners, triangles = whole.tessellate(0.5)
-        points = 1e-3 * np.array([(v.x, v.y, v.z) for v in corners])
-        low, high = points.min(axis=0), points.max(axis=0)
-        mounting.draw([(t, em.FRAME) for t in points[np.array(triangles)]], yaw=30.0, pitch=12.0, px=PICTURE_PX,
-                      half=HALF_SHARE * float((high - low).max()), centre=tuple(0.5 * (low + high))).save(picture)
+        print(_told(kind, [j for j, k, *_ in rows if k == kind]))
+    for picture in pictures[:1]:
+        _pictured(got, picture)
         print(picture)
     return 0
 

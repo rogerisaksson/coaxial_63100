@@ -139,14 +139,11 @@ def _housings(others, parts, middles, room, h, knee_frame):
     return out
 
 
-@functools.lru_cache(maxsize=None)
-def case(name, cells=CELLS):
-    """{'case': a `topo` case on the piece's voxels or None, 'kind', 'drives', 'h', 'held', 'loaded'}."""
+def _filled(tris, turn, cells):
+    """(a voxel's side m, the box's (low, high) corner, the room [across, up, deep], its voxels' middles, which of it are
+    its skin) of a piece's `tris` on its bed (`turn`), `cells` voxels to its box at the most."""
     import numpy as np
-    from scipy.spatial import KDTree
-    from tools.render import knee_mount as km, roomed, topo
-    tris, way, others, joints = fe_scenes.scene(name)
-    turn = _bed(way)
+    from tools.render import knee_mount as km, roomed
     pts = tris.reshape(-1, 3) @ turn.T
     lo, hi = pts.min(axis=0), pts.max(axis=0)
     h = max(LEAST_MM * 1e-3, (float(np.prod(hi - lo)) / cells) ** (1.0 / 3.0))
@@ -154,71 +151,121 @@ def case(name, cells=CELLS):
     grid = roomed.Grid(lo, hi, h)
     grid.mark(km._points([(t @ turn.T, None) for t in tris], 0.25 * h))
     room = grid.closed()
-    middles = np.stack(grid.centres(), axis=-1)
     skin = room & ~np.all([np.roll(room, s, axis=a) for a in range(3) for s in (-1, 1)], axis=0)
-    bears = {}
-    reach = (CONTACT + 0.5) * h
+    return h, (lo, hi), room, np.stack(grid.centres(), axis=-1), skin
+
+
+def _bearing(others, turn, h, corners, middles, skin):
+    """{part: [across, up, deep]}: the skin's voxels each of `others` {part: tris} bears on, CONTACT off at the most: only
+    what stands within reach of the piece's box (its `corners`) can."""
+    import numpy as np
+    from scipy.spatial import KDTree
+    from tools.render import knee_mount as km
+    bears, reach, (lo, hi) = {}, (CONTACT + 0.5) * h, corners
     for part, got in others.items():
-        laid = got @ turn.T                              # only what stands within reach of the piece's box can bear
+        laid = got @ turn.T
         close = laid[np.all((laid.max(axis=1) >= lo - reach) & (laid.min(axis=1) <= hi + reach), axis=1)]
         if not len(close):
             continue
         near = KDTree(km._points([(t, None) for t in close], 0.5 * h))
         d, _i = near.query(middles[skin], distance_upper_bound=reach)
-        mask = np.zeros(room.shape, bool)
+        mask = np.zeros(skin.shape, bool)
         mask[skin] = np.isfinite(d)
         if mask.any():
             bears[part] = mask
-    drives = [] if name.split()[-1] in HAND else [p for p in bears if p in joints]
+    return bears
+
+
+def _pathed(name, bears, others, drives, joints, gripped):
+    """(what bears, all else drawn, the drives, their joints, the drives it grips) of a piece whose load path PATHS names:
+    the loading parts as one drive, 'load', held by the parts it names alone where it does; any other as it is."""
+    import numpy as np
+    if name not in PATHS:
+        return bears, others, drives, joints, gripped
+    joint, loading, about, *holding = PATHS[name]
+    gripped = [p for p in gripped if p not in loading]
+    if any(p in bears for p in loading):
+        bears['load'] = np.any([bears.pop(p) for p in loading if p in bears], axis=0)
+        if holding:
+            bears = {p: m for p, m in bears.items() if p == 'load' or p in holding[0]}
+        others = dict(others, load=others[about] if about else np.concatenate([others[p] for p in loading]))
+        drives, joints = ['load'], {'load': joint}
+    return bears, others, drives, joints, gripped
+
+
+def _wrenches(got, turn, axis):
+    """[(force N, moment N mm)] the bed's frame: a joint's loads (`_loads`) each alone, along its own frame's axes where it
+    tells them, else about the drive's `axis` and two ways across it."""
+    import numpy as np
+    if 'axes' in got:
+        return [(turn @ f, turn @ mo) for f, mo in got['axes']]
+    none, across = np.zeros(3), np.linalg.svd(np.c_[axis, np.zeros((3, 2))].T)[2][1:]
+    return [(none, got['swing'] * axis), (none, got['across'] * across[0]), (none, got['across'] * across[1]),
+            (got['axial'] * axis, none), (got['axial'] * across[0], none), (got['axial'] * across[1], none)]
+
+
+def _driven(drives, joints, others, bears, housings, at):
+    """[(held, loaded, loads, the housings mounted)]: a case a drive - held where all else bears, the drive's joint's loads
+    on its own patch about its middle (`at`: the bed's turn, its low corner)."""
+    import numpy as np
+    cases, (turn, lo) = [], at
+    for drive in drives:
+        held = np.any([m for p, m in bears.items() if p != drive], axis=0) if len(bears) > 1 else None
+        if held is None or not held.any():
+            continue
+        middle, axis = _axis(others[drive])
+        got: Any = _loads(joints[drive])
+        spot, patch = 1e3 * (np.asarray(middle, float) @ turn.T - lo), bears[drive]
+        cases.append((held, patch, [[(patch, f, mo, spot)] for f, mo in _wrenches(got, turn, turn @ axis)
+                                    if np.any(f) or np.any(mo)],
+                      sum((v for p, v in housings.items() if p != drive), np.zeros(patch.shape))))
+    return cases
+
+
+def _pressed(room, skin, bears, housings, middles, lo):
+    """[(held, loaded, loads, the housings mounted)]: a hand's press (HAND_N over HAND_MM) where the skin is free, farthest
+    from what holds the piece; none where it is held all over."""
+    import numpy as np
+    from scipy.spatial import KDTree
+    held = np.any(list(bears.values()), axis=0)
+    free = room & skin & ~held
+    if not free.any():
+        return []
+    far = KDTree(middles[held]).query(middles[free])[0]
+    press = middles[free][int(np.argmax(far))]
+    near = free & (np.linalg.norm(middles - press, axis=-1) <= 0.5e-3 * HAND_MM)    # known(half its width, mm to m)
+    inward = middles[room].mean(axis=0) - press
+    force = HAND_N * inward / np.linalg.norm(inward)
+    return [(held, near, [[(near, force, np.zeros(3), 1e3 * (press - lo))]], sum(housings.values(), np.zeros(room.shape)))]
+
+
+def _rested(models):
+    """What a piece's loads rest on, its drives' `models` (joints): a hand's press with none, a frame's measured axes, a
+    drive's peak, or each joint's envelope."""
+    return ('hand' if not models else 'directional' if models <= set(DIRECTIONAL)
+            else 'peak' if models & set(LEFT) else 'envelope')
+
+
+@functools.lru_cache(maxsize=None)
+def case(name, cells=CELLS):
+    """{'case': a `topo` case on the piece's voxels or None, 'kind', 'drives', 'h', 'held', 'loaded'}."""
+    from tools.render import topo
+    tris, way, others, joints = fe_scenes.scene(name)
+    turn = _bed(way)
+    h, corners, room, middles, skin = _filled(tris, turn, cells)
+    bears = _bearing(others, turn, h, corners, middles, skin)
     gripped = [p for p in bears if p in fe_scenes.drive_parts(others, joints)]   # before a named path narrows them
-    if name in PATHS:                                    # its load path named: the loading parts as one drive
-        joint, loading, about, *holding = PATHS[name]
-        gripped = [p for p in gripped if p not in loading]
-        if any(p in bears for p in loading):
-            bears['load'] = np.any([bears.pop(p) for p in loading if p in bears], axis=0)
-            if holding:                                  # held by those parts alone
-                bears = {p: m for p, m in bears.items() if p == 'load' or p in holding[0]}
-            others = dict(others, load=others[about] if about else np.concatenate([others[p] for p in loading]))
-            drives, joints = ['load'], {'load': joint}
+    drives = [] if name.split()[-1] in HAND else [p for p in bears if p in joints]
+    bears, others, drives, joints, gripped = _pathed(name, bears, others, drives, joints, gripped)
     models = {joints[d] for d in drives}
-    out = {'kind': 'unheld', 'drives': drives, 'bears': sorted(bears), 'h': round(1e3 * h, 2), 'held': 0, 'loaded': 0,
-           'case': None, 'loads': ('hand' if not drives else 'directional' if models <= set(DIRECTIONAL)
-                                   else 'peak' if models & set(LEFT) else 'envelope')}
+    out: dict[str, Any] = {'kind': 'unheld', 'drives': drives, 'bears': sorted(bears), 'h': round(1e3 * h, 2),
+                           'held': 0, 'loaded': 0, 'case': None, 'loads': _rested(models)}
     if not bears:
         return out
-    mm = lambda p: 1e3 * (np.asarray(p, float) @ turn.T - lo)     # a point of the sketch's frame in the grid's, mm
     housings = _housings(others, gripped, middles @ turn, room, h, bool(models & set(DIRECTIONAL + tuple(LEFT))))
-    cases = []
-    if drives:
-        for drive in drives:
-            held = np.any([m for p, m in bears.items() if p != drive], axis=0) if len(bears) > 1 else None
-            if held is None or not held.any():
-                continue
-            middle, axis = _axis(others[drive])
-            axis = turn @ axis
-            across = np.linalg.svd(np.c_[axis, np.zeros((3, 2))].T)[2][1:]   # two ways across the axis
-            got: Any = _loads(joints[drive])
-            at, patch = mm(middle), bears[drive]
-            none = np.zeros(3)
-            wrenches = ([(turn @ f, turn @ mo) for f, mo in got['axes']] if 'axes' in got else
-                        [(none, got['swing'] * axis), (none, got['across'] * across[0]),
-                         (none, got['across'] * across[1]), (got['axial'] * axis, none),
-                         (got['axial'] * across[0], none), (got['axial'] * across[1], none)])
-            cases.append((held, patch, [[(patch, f, mo, at)] for f, mo in wrenches if np.any(f) or np.any(mo)],
-                          sum((v for p, v in housings.items() if p != drive), np.zeros(room.shape))))
-        out['kind'] = 'drive'
-    else:
-        held = np.any(list(bears.values()), axis=0)
-        free = room & skin & ~held
-        if free.any():
-            far = KDTree(middles[held]).query(middles[free])[0]
-            press = middles[free][int(np.argmax(far))]
-            near = free & (np.linalg.norm(middles - press, axis=-1) <= 0.5e-3 * HAND_MM)    # known(half its width, mm to m)
-            inward = middles[room].mean(axis=0) - press
-            force = HAND_N * inward / np.linalg.norm(inward)
-            cases.append((held, near, [[(near, force, np.zeros(3), 1e3 * (press - lo))]],
-                          sum(housings.values(), np.zeros(room.shape))))
-        out['kind'] = 'hand' if free.any() else 'held all over'
+    cases = (_driven(drives, joints, others, bears, housings, (turn, corners[0])) if drives
+             else _pressed(room, skin, bears, housings, middles, corners[0]))
+    out['kind'] = 'drive' if drives else 'hand' if cases else 'held all over'
     if not cases:
         return out
     out['case'] = [topo.case('%s %d' % (name, k), room, held | patch, held, loads, 1e3 * h, 1.0,   # read off them:

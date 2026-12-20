@@ -107,6 +107,39 @@ def rotation(pose):
     return x, y, z
 
 
+def _blocks(data):
+    """(tag, body) of each block of a PNG's bytes, up to its end's."""
+    at = 8
+    while at < len(data):
+        size, tag = struct.unpack('>I4s', data[at:at + 8])
+        if tag == b'IEND':
+            return
+        yield tag, data[at + 8:at + 8 + size]
+        at += 12 + size
+
+
+def _paeth(a, b, c):
+    """Which of the byte to the left, over and over to the left a PNG's fourth filter adds: the one nearest their sum."""
+    p = a + b - c
+    pa, pb, pc = abs(p - a), abs(p - b), abs(p - c)
+    return a if pa <= pb and pa <= pc else (b if pb <= pc else c)
+
+
+#: What each of a PNG's filters adds to a byte, of the byte to its left, the one over it and the one left of that.
+FILTERS = {1: lambda a, b, c: a, 2: lambda a, b, c: b, 3: lambda a, b, c: (a + b) // 2, 4: _paeth}
+
+
+def _unfiltered(kind, line, prior, step):
+    """A PNG's row of bytes `line`, its filter `kind` undone by the row over it, `step` bytes a dot."""
+    added = FILTERS.get(kind)
+    if added is None:                           # the first: the bytes as they are
+        return line
+    for i in range(len(line)):
+        left = line[i - step] if i >= step else 0
+        line[i] = (line[i] + added(left, prior[i], prior[i - step] if i >= step else 0)) & 255
+    return line
+
+
 def png(path):
     """(width, height, rows) of an 8-bit RGB/RGBA PNG, each row a list of
     (r, g, b).
@@ -115,20 +148,13 @@ def png(path):
         data = f.read()
     if data[:8] != b'\x89PNG\r\n\x1a\n':
         raise ValueError('%s is not a PNG' % path)
-    at, width = 8, 0
-    height = depth = kind = lace = 0
+    width = height = depth = kind = lace = 0
     idat = []
-    while at < len(data):
-        size, tag = struct.unpack('>I4s', data[at:at + 8])
-        body = data[at + 8:at + 8 + size]
+    for tag, body in _blocks(data):
         if tag == b'IHDR':
-            width, height, depth, kind, _c, _f, lace = struct.unpack(
-                '>IIBBBBB', body)
+            width, height, depth, kind, _c, _f, lace = struct.unpack('>IIBBBBB', body)
         elif tag == b'IDAT':
             idat.append(body)
-        elif tag == b'IEND':
-            break
-        at += 12 + size
     if depth != 8 or kind not in (2, 6) or lace:
         raise ValueError('%s: only 8-bit RGB/RGBA, not interlaced' % path)
     raw = zlib.decompress(b''.join(idat))
@@ -137,26 +163,29 @@ def png(path):
     rows, prior = [], bytearray(stride)
     for r in range(height):
         start = r * (stride + 1)
-        kind_of, line = raw[start], bytearray(raw[start + 1:start + 1 + stride])
-        for i in range(stride):
-            a = line[i - step] if i >= step else 0
-            b = prior[i]
-            c = prior[i - step] if i >= step else 0
-            if kind_of == 1:
-                line[i] = (line[i] + a) & 255
-            elif kind_of == 2:
-                line[i] = (line[i] + b) & 255
-            elif kind_of == 3:
-                line[i] = (line[i] + (a + b) // 2) & 255
-            elif kind_of == 4:
-                p = a + b - c
-                pa, pb, pc = abs(p - a), abs(p - b), abs(p - c)
-                line[i] = (line[i] + (a if pa <= pb and pa <= pc
-                                      else (b if pb <= pc else c))) & 255
-        rows.append([(line[i], line[i + 1], line[i + 2])
-                     for i in range(0, stride, step)])
-        prior = line
+        prior = _unfiltered(raw[start], bytearray(raw[start + 1:start + 1 + stride]), prior, step)
+        rows.append([(prior[i], prior[i + 1], prior[i + 2]) for i in range(0, stride, step)])
     return width, height, rows
+
+
+def _bounds(points):
+    """(the least x, one past the most, the least y, one past the most) of `points` [(x, y)]."""
+    return (min(x for x, _ in points), max(x for x, _ in points) + 1,
+            min(y for _, y in points), max(y for _, y in points) + 1)
+
+
+def _ink(img, x, y, cw, chh):
+    """The mean colour of the ink in a cell `cw` by `chh` dots at (x, y) of `img` (width, height, rows): the dots near its
+    own peak; None where the cell holds none."""
+    width, height, rows = img
+    box = [rows[yy][xx]
+           for yy in range(int(y), min(height, int(y + chh) + 1))
+           for xx in range(int(x), min(width, int(x + cw) + 1))]
+    peak = max((max(p) for p in box), default=0)
+    if peak <= 24:
+        return None
+    ink = [p for p in box if max(p) >= max(24, peak * INK)]
+    return tuple(sum(p[k] for p in ink) / len(ink) for k in range(3))
 
 
 def exporter_cells(pose):
@@ -168,30 +197,17 @@ def exporter_cells(pose):
         rows = f.read().splitlines()
     wide = max(len(r) for r in rows)
     rows = [r.ljust(wide) for r in rows]
-    width, height, img = png(os.path.join(facecheck.RENDERS,
-                                          SCREENSHOT % pose))
-    lit = [(x, y) for y in range(height) for x in range(width)
-           if max(img[y][x]) > 24]
-    px0, px1 = min(x for x, _ in lit), max(x for x, _ in lit) + 1
-    py0, py1 = min(y for _, y in lit), max(y for _, y in lit) + 1
-    filled = [(r, c) for r, line in enumerate(rows)
-              for c, ch in enumerate(line) if ch != ' ']
-    r0, r1 = min(r for r, _ in filled), max(r for r, _ in filled) + 1
-    c0, c1 = min(c for _, c in filled), max(c for _, c in filled) + 1
+    img = png(os.path.join(facecheck.RENDERS, SCREENSHOT % pose))
+    px0, px1, py0, py1 = _bounds([(x, y) for y in range(img[1]) for x in range(img[0]) if max(img[2][y][x]) > 24])
+    filled = [(c, r) for r, line in enumerate(rows) for c, ch in enumerate(line) if ch != ' ']
+    c0, c1, r0, r1 = _bounds(filled)
     cw, chh = (px1 - px0) / (c1 - c0), (py1 - py0) / (r1 - r0)
     out = []
-    for r, c in filled:
-        x, y = px0 + (c - c0) * cw, py0 + (r - r0) * chh
-        box = [img[yy][xx]
-               for yy in range(int(y), min(height, int(y + chh) + 1))
-               for xx in range(int(x), min(width, int(x + cw) + 1))]
-        peak = max((max(p) for p in box), default=0)
-        if peak <= 24:
-            continue                    # the grid map missed the dot
-        ink = [p for p in box if max(p) >= max(24, peak * INK)]
-        mean = tuple(sum(p[k] for p in ink) / len(ink) for k in range(3))
-        out.append((rows[r][c], (c - c0) / (c1 - c0), (r - r0) / (r1 - r0),
-                    luma(mean), r, c))
+    for c, r in filled:
+        mean = _ink(img, px0 + (c - c0) * cw, py0 + (r - r0) * chh, cw, chh)
+        if mean is not None:                    # else the grid map missed the dot
+            out.append((rows[r][c], (c - c0) / (c1 - c0), (r - r0) / (r1 - r0),
+                        luma(mean), r, c))
     return out
 
 

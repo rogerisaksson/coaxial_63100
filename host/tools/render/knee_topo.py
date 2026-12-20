@@ -303,6 +303,39 @@ def arm_case(sz, h):
     return lo, hi, keep, solid, face, boss, off
 
 
+def _loaded(basis, p, ring, off, ld):
+    """[force (N,)]: the swing, the lateral, the torsion and the axial of `ld` each alone on the nodes `ring` of the flange's
+    seat on the shank's boss, `off` mm off the stack's middle."""
+    import numpy as np
+    dofs = basis.nodal_dofs
+    assert dofs is not None
+    sx, sz_ = p[0, ring] - off, p[2, ring]
+    cases = [np.zeros(basis.N) for _kind in ('swing', 'lateral', 'torsion', 'axial')]
+    cases[0][dofs[1, ring]] = ld['swing'] * sz_ / (sz_ ** 2).sum()
+    cases[1][dofs[1, ring]] = ld['lateral'] * sx / (sx ** 2).sum()
+    turn = ld['torsion'] / (sx ** 2 + sz_ ** 2).sum()
+    cases[2][dofs[0, ring]], cases[2][dofs[2, ring]] = -turn * sz_, turn * sx
+    cases[3][dofs[1, ring]] = -ld['axial'] / len(ring)
+    return cases
+
+
+def _kept(density, h, stressed, allow):
+    """(the level, the voxels kept, the margin, which way its layers lie, kg) of the lightest cut of `density` that carries
+    the loads - `stressed(solid)` its voxels' stresses, along and across each way -, None where none does."""
+    for level in LEVELS:
+        solid = density >= level
+        worst = stressed(solid)
+        margin = {o: min(allow / worst[:, 0].max(), ACROSS_SHARE * allow / max(worst[:, i].max(), 1e-9))
+                  for o, i in (('x', 1), ('z', 2))}
+        best = max(margin, key=lambda o: margin[o])
+        mass = float(solid.sum()) * h ** 3 * 1e-9 * DENSITY
+        print('  cut at %.1f: %d voxels, %.0f g, margin x%.2f (layers across %s)' % (level, int(solid.sum()),
+                                                                                    mass * 1e3, margin[best], best))
+        if margin[best] >= 1.0:
+            return level, solid, margin[best], best, mass
+    return None
+
+
 def main(argv=None):
     import numpy as np
     from machine.body import structural
@@ -318,11 +351,10 @@ def main(argv=None):
             sz = json.load(f)
     else:
         sz = kl.sizes()
-    h, ld = args.h, sz['loads']
+    h = args.h
     lo, hi, keep, solid_at, face, boss, off = arm_case(sz, h)
     mesh, basis, cells = grid(lo, hi, h, keep)
-    mid = mesh.p[:, mesh.t].mean(axis=1)
-    design = ~solid_at(*mid)
+    design = ~solid_at(*mesh.p[:, mesh.t].mean(axis=1))
     dofs = basis.nodal_dofs
     assert dofs is not None
     p = mesh.p
@@ -330,42 +362,16 @@ def main(argv=None):
     fixed = dofs[:, held].ravel()
     foot = (np.abs(p[0] - off) / kl.oval()[0]) ** kl.POWER + (np.abs(p[2]) / kl.oval()[1]) ** kl.POWER <= 1.0
     ring = np.nonzero(np.isclose(p[1], boss, atol=1e-6) & foot)[0]          # the flange's seat on the boss
-    sx, sz_ = p[0, ring] - off, p[2, ring]
-    cases = []
-    for kind in ('swing', 'lateral', 'torsion', 'axial'):
-        f = np.zeros(basis.N)
-        if kind == 'swing':
-            f[dofs[1, ring]] = ld['swing'] * sz_ / (sz_ ** 2).sum()
-        elif kind == 'lateral':
-            f[dofs[1, ring]] = ld['lateral'] * sx / (sx ** 2).sum()
-        elif kind == 'torsion':
-            turn = ld['torsion'] / (sx ** 2 + sz_ ** 2).sum()
-            f[dofs[0, ring]], f[dofs[2, ring]] = -turn * sz_, turn * sx
-        else:
-            f[dofs[1, ring]] = -ld['axial'] / len(ring)
-        cases.append(f)
-    e0, allow = 1e3 * structural.PAHT_CF[0], structural.PAHT_CF[2]
-    k0 = unit(h)
+    cases = _loaded(basis, p, ring, off, sz['loads'])
     print('arm: %d voxels of %.0f mm (%d to shape), %d held, %d loaded' % (len(cells), h, int(design.sum()),
                                                                           len(held), len(ring)))
     if not len(held) or not len(ring):
         print("the arm is neither held nor loaded on its voxels' planes")
         return 1
+    e0, k0 = 1e3 * structural.PAHT_CF[0], unit(h)
     density = optimise(basis, cells, design, k0, cases, fixed, args.volume, e0=e0, log=print)
-    kept = None
-    for level in LEVELS:
-        solid = density >= level
-        young = np.where(solid, e0, e0 * VOID)
-        worst = stresses(basis, mesh, k0, young, cases, fixed, h, e0=e0)[solid]
-        margin = {o: min(allow / worst[:, 0].max(), ACROSS_SHARE * allow / max(worst[:, i].max(), 1e-9))
-                  for o, i in (('x', 1), ('z', 2))}
-        best = max(margin, key=lambda o: margin[o])
-        mass = float(solid.sum()) * h ** 3 * 1e-9 * DENSITY
-        print('  cut at %.1f: %d voxels, %.0f g, margin x%.2f (layers across %s)' % (level, int(solid.sum()),
-                                                                                    mass * 1e3, margin[best], best))
-        if margin[best] >= 1.0:
-            kept = (level, solid, margin[best], best, mass)
-            break
+    kept = _kept(density, h, lambda solid: stresses(basis, mesh, k0, np.where(solid, e0, e0 * VOID), cases, fixed, h,
+                                                    e0=e0)[solid], structural.PAHT_CF[2])
     if kept is None:
         print('no cut carries the loads: more volume asked for')
         return 1

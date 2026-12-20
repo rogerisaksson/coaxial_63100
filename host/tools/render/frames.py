@@ -56,6 +56,18 @@ def _tails(x):
     return '%s max %.1f' % (marks, float(x.max()))
 
 
+def _counted(passes, at, hot):
+    """(the collector's passes [(when, wall, generation, collected)] between the hot frames' starts `at`, one line of them):
+    the loop's, not its warm-up's nor its end's; those inside a `hot` frame's own work, its draw to its update's end."""
+    import numpy as np
+    kept = [p for p in passes if at[0] <= p[0] < at[-1]]
+    walls = np.array([1e3 * s for _a, s, _g, _c in kept]) if kept else np.zeros(1)
+    by = {g: sum(1 for p in kept if p[2] == g) for g in sorted({p[2] for p in kept})}
+    inside = sum(1 for t, _s, _g, _c in kept if any(a - d <= t < a + u for a, u, d in hot))
+    return kept, ('collector: %d passes in hot frames, p50 %.1f ms, max %.1f ms; by generation %s; %d inside a frame\'s '
+                  'work (its draw to its update\'s end)' % (len(kept), float(np.median(walls)), float(walls.max()), by, inside))
+
+
 def told(timed, passes, wrote):
     """The lines of a run `measured` returned."""
     import numpy as np
@@ -65,18 +77,12 @@ def told(timed, passes, wrote):
     at = np.array([a for a, _u, _d in hot])
     period = np.diff(at) * 1e3
     draw, update = (np.array([row[k] for row in hot]) * 1e3 for k in (2, 1))
-    hot_passes = [p for p in passes if at[0] <= p[0] < at[-1]]      # the loop's, not its warm-up's nor its end's
-    walls = np.array([1e3 * s for _a, s, _g, _c in hot_passes]) if hot_passes else np.zeros(1)
+    hot_passes, collector = _counted(passes, at, hot)
     sent = np.array([sum(n for t, n in wrote if a <= t < b) for a, b in zip(at, at[1:])], float)
     lines = ['frames %d hot: period %s ms (%.1f fps); draw %s; update %s'
              % (len(hot), _tails(period), 1e3 / np.median(period), _tails(draw), _tails(update)),
              'hitches: %s' % ', '.join('%d over %g ms' % (int((period > h).sum()), h) for h in HITCH_MS),
-             'collector: %d passes in hot frames, p50 %.1f ms, max %.1f ms; by generation %s; %d inside a frame\'s '
-             'work (its draw to its update\'s end)' % (
-                 len(hot_passes), float(np.median(walls)), float(walls.max()),
-                 {g: sum(1 for p in hot_passes if p[2] == g) for g in sorted({p[2] for p in hot_passes})},
-                 sum(1 for t, _s, _g, _c in hot_passes if any(a - d <= t < a + u for a, u, d in hot))),
-             'sent: %s characters a frame' % _tails(sent)]
+             collector, 'sent: %s characters a frame' % _tails(sent)]
     for k in np.argsort(period)[::-1][:WORST]:
         a, b = at[k], at[k + 1]
         inside = ['g%d %.1f ms (%d)' % (g, 1e3 * s, c) for t, s, g, c in hot_passes if a <= t < b]

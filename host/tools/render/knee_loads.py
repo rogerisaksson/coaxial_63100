@@ -226,24 +226,21 @@ def sizes(collar=None, flange=None, joint='knee'):
             'joint': joint}
 
 
-def fem(sz, h=2.0):
-    """{'mouth', 'collar', 'flange': the highest principal stress, MPa} in the printed part on `h`-mm voxels."""
+def _printed(sz, h):
+    """(the mesh of `h`-mm voxels, what each is: 0 the print, 1 the tube, 2 a sleeve) of the printed spigot part with its
+    tube bonded on and its screws' sleeves in, `sz` its sizes."""
     import numpy as np
-    from scipy.sparse import coo_matrix
-    from skfem import Basis, BilinearForm, ElementHex1, ElementVector, MeshHex, condense, solve
-    from skfem.helpers import ddot, div, sym_grad
-    from machine.body import structural
+    from skfem import MeshHex
     joint = sz.get('joint', 'knee')
-    r, wall = tube(joint)
+    r, _wall = tube(joint)
     rs, rb, e = spigot(joint)
-    pattern, (spigot_l, collar_l), half = bolts(joint), lengths(joint), oval(joint)
-    sleeve_r = SCREWS[sz['screws']['flange']][1]
+    (spigot_l, collar_l), half = lengths(joint), oval(joint)
     collar, deck, run = sz['collar'], float(sz['flange']), spigot_l + 10.0
     span = [np.arange(-q - h, q + h + 1e-9, h) for q in half]
     mesh = MeshHex.init_tensor(span[0], np.arange(0.0, deck + run + 1e-9, h), span[1])
     x, y, z = mesh.p[:, mesh.t].mean(axis=1)
     rr, bore = np.hypot(x, z), np.hypot(x + e, z) <= rb
-    sleeve = np.min([np.hypot(x - bx, z - bz) for bx, bz in pattern], axis=0) <= sleeve_r
+    sleeve = _off_bolts(x, z, joint) <= SCREWS[sz['screws']['flange']][1]
     inside = (np.abs(x) / half[0]) ** POWER + (np.abs(z) / half[1]) ** POWER <= 1.0
     up = y - deck
     printed = ((y < deck) & inside & ~bore & ~sleeve) | ((up >= 0) & (up < spigot_l) & (rr <= rs + BOND / 2) & ~bore)
@@ -255,12 +252,21 @@ def fem(sz, h=2.0):
     mesh = mesh.remove_elements(np.nonzero(~keep)[0])
     if hasattr(mesh, 'remove_unused_nodes'):
         mesh = mesh.remove_unused_nodes()
-    kind = np.where(printed, 0, np.where(carbon, 1, 2))[keep]
-    solids = (structural.PAHT_CF, structural.CARBON, structural.STEEL)
-    young = np.array([1e3 * s[0] for s in solids])[kind]
-    nu = POISSON
-    lam, mu = young * nu / ((1 + nu) * (1 - 2 * nu)), young / (2 * (1 + nu))
-    basis = Basis(mesh, ElementVector(ElementHex1()))
+    return mesh, np.where(printed, 0, np.where(carbon, 1, 2))[keep]
+
+
+def _off_bolts(x, z, joint):
+    """How far each (x, z), mm, stands off the nearest of the flange's screws."""
+    import numpy as np
+    return np.min([np.hypot(x - bx, z - bz) for bx, bz in bolts(joint)], axis=0)
+
+
+def _stiffness(basis, mesh, mu, lam):
+    """The part's stiffness: each voxel's of one of them, every voxel alike, by its own Lame's moduli `mu` and `lam`."""
+    import numpy as np
+    from scipy.sparse import coo_matrix
+    from skfem import Basis, BilinearForm, ElementHex1, ElementVector, MeshHex
+    from skfem.helpers import ddot, div, sym_grad
     one = Basis(MeshHex(mesh.p[:, mesh.t[:, 0]], np.arange(8)[:, None]), ElementVector(ElementHex1()))
     local = one.element_dofs[:, 0]
 
@@ -276,33 +282,55 @@ def fem(sz, h=2.0):
     rows, cols = np.broadcast_to(ed[:, None, :], (24, 24, ed.shape[1])), np.broadcast_to(ed[None, :, :],
                                                                                         (24, 24, ed.shape[1]))
     data = k_mu[:, :, None] * mu[None, None, :] + k_lam[:, :, None] * lam[None, None, :]
-    stiff = coo_matrix((data.ravel(), (rows.ravel(), cols.ravel())), shape=(basis.N, basis.N)).tocsr()
-    p = mesh.p
-    top = np.nonzero(np.isclose(p[1], p[1].max()))[0]
-    ld, force, dofs = sz['loads'], np.zeros(basis.N), basis.nodal_dofs
+    return coo_matrix((data.ravel(), (rows.ravel(), cols.ravel())), shape=(basis.N, basis.N)).tocsr()
+
+
+def _bent(basis, p, stiff, sz):
+    """The nodes' displacements under `sz`'s loads on the tube's far end, the flange's face kept down - preloaded past
+    parting - and its sleeves held."""
+    import numpy as np
+    from skfem import condense, solve
+    joint, ld, force, dofs = sz.get('joint', 'knee'), sz['loads'], np.zeros(basis.N), basis.nodal_dofs
     assert dofs is not None
+    top = np.nonzero(np.isclose(p[1], p[1].max()))[0]
     zt, xt = p[2, top], p[0, top]
     turn = ld['torsion'] / (zt ** 2 + xt ** 2).sum()
     force[dofs[1, top]] = (ld['swing'] * zt / (zt ** 2).sum() + ld['lateral'] * xt / (xt ** 2).sum()
                            + ld['axial'] / len(top))
     force[dofs[0, top]], force[dofs[2, top]] = -turn * zt, turn * xt
-    face = np.isclose(p[1], 0.0)                 # preloaded past parting: the face stays down, the sleeves hold
-    held = np.nonzero(face & (np.min([np.hypot(p[0] - bx, p[2] - bz) for bx, bz in pattern], axis=0) <= sleeve_r + 1e-9))[0]
+    face = np.isclose(p[1], 0.0)
+    held = np.nonzero(face & (_off_bolts(p[0], p[2], joint) <= SCREWS[sz['screws']['flange']][1] + 1e-9))[0]
     fixed = np.unique(np.r_[dofs[1, np.nonzero(face)[0]], dofs[:, held].ravel()])
     disp = solve(*condense(stiff, force, D=fixed))
     assert isinstance(disp, np.ndarray)
+    return disp[dofs]
+
+
+def fem(sz, h=2.0):
+    """{'mouth', 'collar', 'flange': the highest principal stress, MPa} in the printed part on `h`-mm voxels."""
+    import numpy as np
+    from skfem import Basis, ElementHex1, ElementVector
+    from machine.body import structural
+    joint = sz.get('joint', 'knee')
+    mesh, kind = _printed(sz, h)
+    young = np.array([1e3 * s[0] for s in (structural.PAHT_CF, structural.CARBON, structural.STEEL)])[kind]
+    nu = POISSON
+    lam, mu = young * nu / ((1 + nu) * (1 - 2 * nu)), young / (2 * (1 + nu))
+    basis, p = Basis(mesh, ElementVector(ElementHex1())), mesh.p
+    moved = _bent(basis, p, _stiffness(basis, mesh, mu, lam), sz)
     corner = p[:, mesh.t] - p[:, mesh.t].mean(axis=1, keepdims=True)      # each voxel's strain at its middle
-    grad = np.einsum('ian,jan->nij', disp[dofs][:, mesh.t], np.sign(corner)) / (4.0 * h)
+    grad = np.einsum('ian,jan->nij', moved[:, mesh.t], np.sign(corner)) / (4.0 * h)
     strain = 0.5 * (grad + np.swapaxes(grad, 1, 2))
     mean = 2.0 * mu[:, None, None] * strain + (lam * np.trace(strain, axis1=1, axis2=2))[:, None, None] * np.eye(3)
     peak = np.linalg.eigvalsh(mean)[..., -1]
     cx, cy, cz = mesh.p[:, mesh.t].mean(axis=1)
-    lone = kind == 0
-    near = np.min([np.hypot(cx - bx, cz - bz) for bx, bz in pattern], axis=0) <= sleeve_r + 1.5 * h
+    lone, deck = kind == 0, float(sz['flange'])
+    near = _off_bolts(cx, cz, joint) <= SCREWS[sz['screws']['flange']][1] + 1.5 * h
     ring = np.hypot(cx, cz)
-    regions = {'mouth': lone & (cy >= deck) & (cy < deck + 8.0) & (ring <= rs + h), 'flange': lone & (cy < deck) & ~near}
-    if collar:
-        regions['collar'] = lone & (cy >= deck) & (ring > r)
+    regions = {'mouth': lone & (cy >= deck) & (cy < deck + 8.0) & (ring <= spigot(joint)[0] + h),
+               'flange': lone & (cy < deck) & ~near}
+    if sz['collar']:
+        regions['collar'] = lone & (cy >= deck) & (ring > tube(joint)[0])
     return {name: (float(peak[at].max()), {'x': float(mean[at, 0, 0].max()), 'z': float(mean[at, 2, 2].max())})
             for name, at in regions.items()}
 

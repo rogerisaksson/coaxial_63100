@@ -12,44 +12,37 @@ DISTANCE = 3.2
 FACES = 400
 
 
+def _met(eye, way, half):
+    """How far along a ray from `eye` its `way` meets a box `half` a side from its middle on each axis, None past it."""
+    t0, t1 = 0.0, 1e9
+    for e, d, h in zip(eye, way, half):
+        if abs(d) < 1e-12:
+            if abs(e) > h:
+                return None
+            continue
+        ta, tb = sorted(((-h - e) / d, (h - e) / d))
+        t0, t1 = max(t0, ta), min(t1, tb)
+        if t0 > t1:
+            return None
+    return t0
+
+
 def oracle(q_m, cam, half, pivot, slope, floor):
     """The expected picture: rays against the cube's slabs, no raster."""
     m = q_m
+    eye = (m[6] * cam['distance'], m[7] * cam['distance'], m[8] * cam['distance'])
     rows = []
     for py in range(cam['height']):
         v = (cam['cy'] - (py + 0.5)) / (cam['scale'] * 0.5)
         line = []
         for px in range(cam['width']):
             u = (px + 0.5 - cam['cx']) / cam['scale']
-            ex, ey, ez = (m[6] * cam['distance'], m[7] * cam['distance'],
-                          m[8] * cam['distance'])
-            dx = m[0] * u + m[3] * v - m[6]
-            dy = m[1] * u + m[4] * v - m[7]
-            dz = m[2] * u + m[5] * v - m[8]
-            t0, t1, ok = 0.0, 1e9, True
-            for e, d, h in ((ex, dx, half[0]), (ey, dy, half[1]),
-                            (ez, dz, half[2])):
-                if abs(d) < 1e-12:
-                    if abs(e) > h:
-                        ok = False
-                        break
-                    continue
-                ta, tb = (-h - e) / d, (h - e) / d
-                if ta > tb:
-                    ta, tb = tb, ta
-                t0, t1 = max(t0, ta), min(t1, tb)
-                if t0 > t1:
-                    ok = False
-                    break
-            if not ok:
+            met = _met(eye, (m[0] * u + m[3] * v - m[6], m[1] * u + m[4] * v - m[7], m[2] * u + m[5] * v - m[8]), half)
+            if met is None:
                 line.append(0)
                 continue
-            level = pivot + slope * (cam['distance'] - t0) / cam['reach']
-            if level < floor:
-                level = floor
-            level = 0.0 if level < 0.0 else (2.0 if level > 2.0
-                                             else level)
-            line.append(int(level + 0.5))
+            level = max(pivot + slope * (cam['distance'] - met) / cam['reach'], floor)
+            line.append(int(min(max(level, 0.0), 2.0) + 0.5))
         rows.append(line)
     return rows
 

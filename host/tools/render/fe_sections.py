@@ -69,6 +69,30 @@ def plane(room, centres, h, middle, way, sample):
     return (inside, smooth, pitch, np.array((us[0], vs[0])), axes) if inside.sum() >= 3 else None
 
 
+def _edges(inside, smooth, psi, number, crossed, pitch):
+    """(where (n, 2) samples, the slope of `psi` across it mm, its normal (n, 2), its length) at each crossing of a cut's
+    outline `crossed` tells (`_twist`): read along the axis nearest the outline's normal, to second order - a deeper
+    sample beside it -, and turned onto that normal."""
+    import numpy as np
+    own, me, slope_of = np.argwhere(inside), np.arange(int(inside.sum())), np.stack(np.gradient(smooth), axis=-1)
+    where, slopes, facing, length = [], [], [], []
+    for axis, side, out, theta, column, nb in crossed:
+        t, rim = theta[out], np.where(column[out] >= 0, psi[np.maximum(column[out], 0)], 0.0)
+        back = own[out] - side * np.eye(2, dtype=int)[axis]
+        deeper = inside[tuple(back.T)]
+        f1, f2 = psi[me[out]], np.where(deeper, psi[np.maximum(number[tuple(back.T)], 0)], 0.0)
+        second = (-rim * (2.0 * t + 1.0) / (t * (t + 1.0)) + f1 * (t + 1.0) / t - f2 * t / (t + 1.0)) / pitch
+        normal = (1.0 - t)[:, None] * slope_of[tuple(own[out].T)] + t[:, None] * slope_of[tuple(nb[out].T)]
+        normal = normal / np.maximum(np.linalg.norm(normal, axis=1), 1e-12)[:, None]
+        cosine = np.abs(normal[:, axis])
+        keep = cosine >= np.sqrt(0.5) - 1e-9             # one axis to a stretch: the one nearest its normal
+        where.append((own[out] + side * t[:, None] * np.eye(2)[axis])[keep])
+        slopes.append((np.abs(np.where(deeper, second, (f1 - rim) / (t * pitch))) / np.maximum(cosine, 0.5))[keep])
+        facing.append(normal[keep])
+        length.append(pitch / np.maximum(cosine[keep], 0.5))
+    return tuple(np.concatenate(v) for v in (where, slopes, facing, length))
+
+
 def _twist(inside, smooth, pitch, window):
     """(J mm4, the outline's crossings (n, 2) in samples, the stress function's slope across the outline at each,
     mm): Prandtl's psi of unit twist inside the outline - lap psi = -2 by Shortley and Weller's stencil, naught on
@@ -86,7 +110,7 @@ def _twist(inside, smooth, pitch, window):
     number = np.full(inside.shape, -1)
     number[inside] = np.arange(count)
     areas = np.bincount(holes[holes > 0] - 1, minlength=lids) * pitch ** 2
-    me, here, slope_of = np.arange(count), smooth[inside], np.stack(np.gradient(smooth), axis=-1)
+    me, here = np.arange(count), smooth[inside]
     rows, cols, vals, crossed = [], [], [], []
     for axis in (0, 1):
         step, reach, column = np.eye(2, dtype=int)[axis], {}, {}
@@ -115,22 +139,7 @@ def _twist(inside, smooth, pitch, window):
     stiff = sparse.csr_matrix((np.concatenate(vals), (np.concatenate(rows), np.concatenate(cols))), (size, size))
     psi = np.asarray(spsolve(stiff.tocsc(), np.concatenate([np.full(count, 2.0 * pitch ** 2), 2.0 * areas])))
     j = 2.0 * (pitch ** 2 * psi[:count].sum() + psi[count:] @ areas)
-    where, slopes, facing, length = [], [], [], []
-    for axis, side, out, theta, column, nb in crossed:
-        t, rim = theta[out], np.where(column[out] >= 0, psi[np.maximum(column[out], 0)], 0.0)
-        back = own[out] - side * np.eye(2, dtype=int)[axis]
-        deeper = inside[tuple(back.T)]
-        f1, f2 = psi[me[out]], np.where(deeper, psi[np.maximum(number[tuple(back.T)], 0)], 0.0)
-        second = (-rim * (2.0 * t + 1.0) / (t * (t + 1.0)) + f1 * (t + 1.0) / t - f2 * t / (t + 1.0)) / pitch
-        normal = (1.0 - t)[:, None] * slope_of[tuple(own[out].T)] + t[:, None] * slope_of[tuple(nb[out].T)]
-        normal = normal / np.maximum(np.linalg.norm(normal, axis=1), 1e-12)[:, None]
-        cosine = np.abs(normal[:, axis])
-        keep = cosine >= np.sqrt(0.5) - 1e-9             # one axis to a stretch: the one nearest its normal
-        where.append((own[out] + side * t[:, None] * np.eye(2)[axis])[keep])
-        slopes.append((np.abs(np.where(deeper, second, (f1 - rim) / (t * pitch))) / np.maximum(cosine, 0.5))[keep])
-        facing.append(normal[keep])
-        length.append(pitch / np.maximum(cosine[keep], 0.5))
-    where, slopes, facing, length = (np.concatenate(v) for v in (where, slopes, facing, length))
+    where, slopes, facing, length = _edges(inside, smooth, psi, number, crossed, pitch)
     pairs = KDTree(where).query_pairs(window, output_type='ndarray')
     every = np.arange(len(where))
     i, k = np.concatenate([pairs[:, 0], pairs[:, 1], every]), np.concatenate([pairs[:, 1], pairs[:, 0], every])

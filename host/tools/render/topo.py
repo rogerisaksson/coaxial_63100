@@ -242,6 +242,38 @@ def meshed(c):
     return mesh, basis, cells, fixed, loads
 
 
+def _grown(c, cells, own, kept):
+    """(physical, back): a case's voxels' densities to what prints of them, and its adjoint - `extruded`, each column's
+    own voxels at their mean, else layer on layer (`printed`, `_back`), what is kept solid."""
+    import numpy as np
+    shape = c['room'].shape
+    column = np.unique(cells[:, 0] * shape[2] + cells[:, 2], return_inverse=True)[1]
+    design = (~kept).astype(float)
+    count = np.maximum(np.bincount(column, weights=design), 1.0)
+
+    def lain(v):                                         # as [layer, across, deep]: what is mounted is no bed
+        g = np.zeros((shape[1], shape[0], shape[2]))
+        g[cells[:, 1], cells[:, 0], cells[:, 2]] = np.where(own, v, 0.0)
+        return g
+
+    def taken(g):
+        return g[cells[:, 1], cells[:, 0], cells[:, 2]]
+
+    def columned(soft):
+        return np.where(kept, 1.0, (np.bincount(column, weights=soft * design) / count)[column]), None
+
+    def columned_back(_soft, _keep, d):
+        return (np.bincount(column, weights=d * design) / count)[column] * design
+
+    def stood_up(soft):
+        grid, keep = printed(lain(soft))
+        return np.where(kept, 1.0, taken(grid)), keep
+
+    def stood_back(soft, keep, d):
+        return taken(_back(lain(soft), keep, lain(np.where(kept, 0.0, d))))
+    return (columned, columned_back) if c.get('extruded') else (stood_up, stood_back)
+
+
 def optimise(c, log=None):
     """(the printed densities a voxel, mesh, basis, cells, fixed, loads) of a case: the least summed compliance
     its share of the room gives, printed."""
@@ -251,37 +283,14 @@ def optimise(c, log=None):
     shape, e0 = c['room'].shape, 1e3 * structural.PAHT_CF[0]
     free = np.setdiff1d(np.arange(basis.N), fixed)
     own, stiff = _own(c, cells)
-    column = np.unique(cells[:, 0] * shape[2] + cells[:, 2], return_inverse=True)[1]
     kept = c['kept'][tuple(cells.T)] | ~own              # what is mounted is not the piece's to shape
     if c.get('extruded'):                                # a prism up its bed: a column that keeps a voxel of its own
+        column = np.unique(cells[:, 0] * shape[2] + cells[:, 2], return_inverse=True)[1]
         mine = (c['kept'][tuple(cells.T)] & own).astype(float)   # prints whole - nothing kept over a pocket's roof
         kept = kept | ((np.bincount(column, weights=mine)[column] > 0.0) & own)
     weights, sums = kt.neighbours(cells, kt.REACH)
     k0, ed = kt.unit(c['h']), basis.element_dofs
-
-    def lain(v):                                         # the piece's voxels' values as [layer, across, deep]: what
-        g = np.zeros((shape[1], shape[0], shape[2]))     # is mounted in it is no bed to print on -, and back
-        g[cells[:, 1], cells[:, 0], cells[:, 2]] = np.where(own, v, 0.0)
-        return g
-
-    def taken(g):
-        return g[cells[:, 1], cells[:, 0], cells[:, 2]]
-    design = (~kept).astype(float)
-    count = np.maximum(np.bincount(column, weights=design), 1.0)
-
-    def columned(soft):                                  # a prism up the bed: a column's own voxels at their mean
-        return np.where(kept, 1.0, (np.bincount(column, weights=soft * design) / count)[column]), None
-
-    def columned_back(_soft, _keep, d):                  # its adjoint: each one its share of its column's sum
-        return (np.bincount(column, weights=d * design) / count)[column] * design
-
-    def stood_up(soft):                                  # what is kept is solid: what stands on it is printed
-        grid, keep = printed(lain(soft))
-        return np.where(kept, 1.0, taken(grid)), keep
-
-    def stood_back(soft, keep, d):
-        return taken(_back(lain(soft), keep, lain(np.where(kept, 0.0, d))))
-    physical, back = (columned, columned_back) if c.get('extruded') else (stood_up, stood_back)
+    physical, back = _grown(c, cells, own, kept)
     x, starts, phys = np.where(kept, 1.0, c['share']), [None] * len(loads), None
     for step in range(ROUNDS):
         soft = np.where(kept, 1.0, (weights @ x) / sums)

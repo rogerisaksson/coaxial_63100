@@ -46,17 +46,13 @@ def fits():
     return [(what, size, drawn, [round(drawn + k * STEP, 3) for k in (-1, 0, 1)]) for what, size, drawn in out]
 
 
-def solid():
-    """The coupon as a CadQuery solid, mm, its print's way up z: a bar with a row of pockets and a row of bores,
-    the sockets' rings beside it on a common foot, the fins and the two ramps at its end: known(form: the feet's
-    and the fins' lengths, shares of ACROSS, and the ramps' leans, deg)."""
+def _bar(rows, long):
+    """The bar `long` mm with its `rows` of `fits`: the pockets in the near one, the bores in the far one."""
     import cadquery as cq
     from machine.body import mechatronics
     lengths = {size: float(v[2]) for size, v in mechatronics.materials()['fasteners'].items()}
-    rows = [[f for f in fits() if f[0] == what] for what in ('insert', 'bore')]
-    long = max(sum(3.0 * (f[3][-1] + GAP) for f in row) for row in rows) + GAP
     part: Any = cq.Workplane('XY').box(long, 2.0 * ACROSS, DEEP, centered=False).edges('|Z').fillet(2.0)
-    for k, row in enumerate(rows):                       # pockets in the near row, bores in the far one
+    for k, row in enumerate(rows):
         x = GAP
         for what, size, _drawn, laid in row:
             low = DEEP - lengths[size] - LINE if what == 'insert' and lengths[size] + LINE < DEEP else 0.0
@@ -64,22 +60,44 @@ def solid():
                 part = part.cut(cq.Workplane('XY').workplane(offset=low).center(x + 0.5 * laid[-1], (k + 0.5) * ACROSS)
                                 .circle(0.5 * width).extrude(DEEP - low))
                 x += laid[-1] + GAP
+    return part
+
+
+def _socketed(part, sockets):
+    """`part` with a ring for each of the `sockets` of `fits`, on a foot that joins them to the bar."""
+    import cadquery as cq
     y = 2.0 * ACROSS + 2.0
-    for what, _size, drawn, laid in fits():
-        if what == 'socket':                             # a ring each, on a foot that joins them to the bar
-            x = 0.0
-            for width in laid:
-                outer = 0.5 * width + 4.0 * LINE
-                ring = (cq.Workplane('XY').center(x + outer, y + outer).circle(outer).circle(0.5 * width).extrude(TALL))
-                foot = cq.Workplane('XY').center(x + outer, y - 1.0).rect(2.0 * outer, 4.0).extrude(2.0 * LINE)
-                part, x = part.union(ring).union(foot), x + 2.0 * outer + 2.0
-            y += drawn + 8.0 * LINE + 2.0
-    x = long + 2.0
-    for what, _size, _drawn, laid in fits():
-        if what == 'fin':
-            fin = cq.Workplane('XY').center(x + 0.5 * laid[1], ACROSS).rect(laid[1], 1.6 * ACROSS).extrude(2.0 * DEEP)
-            foot = cq.Workplane('XY').center(x - 1.0, ACROSS).rect(4.0 + laid[1], 1.6 * ACROSS).extrude(2.0 * LINE)
-            part, x = part.union(fin).union(foot), x + laid[1] + 4.0
+    for _what, _size, drawn, laid in sockets:
+        x = 0.0
+        for width in laid:
+            outer = 0.5 * width + 4.0 * LINE
+            ring = (cq.Workplane('XY').center(x + outer, y + outer).circle(outer).circle(0.5 * width).extrude(TALL))
+            foot = cq.Workplane('XY').center(x + outer, y - 1.0).rect(2.0 * outer, 4.0).extrude(2.0 * LINE)
+            part, x = part.union(ring).union(foot), x + 2.0 * outer + 2.0
+        y += drawn + 8.0 * LINE + 2.0
+    return part
+
+
+def _finned(part, fins, x):
+    """(`part` with the `fins` of `fits` stood from `x` on, where they end): known(form: a fin's length and its foot's,
+    shares of ACROSS)."""
+    import cadquery as cq
+    for _what, _size, _drawn, laid in fins:
+        fin = cq.Workplane('XY').center(x + 0.5 * laid[1], ACROSS).rect(laid[1], 1.6 * ACROSS).extrude(2.0 * DEEP)
+        foot = cq.Workplane('XY').center(x - 1.0, ACROSS).rect(4.0 + laid[1], 1.6 * ACROSS).extrude(2.0 * LINE)
+        part, x = part.union(fin).union(foot), x + laid[1] + 4.0
+    return part, x
+
+
+def solid():
+    """The coupon as a CadQuery solid, mm, its print's way up z: a bar with a row of pockets and a row of bores,
+    the sockets' rings beside it on a common foot, the fins and the two ramps at its end: known(form: the ramps' leans,
+    deg)."""
+    import cadquery as cq
+    of = {what: [f for f in fits() if f[0] == what] for what in ('insert', 'bore', 'socket', 'fin')}
+    rows = [of['insert'], of['bore']]
+    long = max(sum(3.0 * (f[3][-1] + GAP) for f in row) for row in rows) + GAP
+    part, x = _finned(_socketed(_bar(rows, long), of['socket']), of['fin'], long + 2.0)
     for steep in (45.0, 55.0):                           # a ramp leaning out over nothing: 45 degrees, and past it
         reach = DEEP * math.tan(math.radians(steep))
         ramp = (cq.Workplane('XZ').polyline([(0.0, 0.0), (4.0, 0.0), (4.0 + reach, DEEP), (reach, DEEP)]).close()

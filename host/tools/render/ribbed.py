@@ -249,6 +249,22 @@ def ribs(got):
     return _joined(out, got['room'].any(axis=1) & ~cols, h)
 
 
+def _crossed(k, ribs_):
+    """[how far along rib `k` of `ribs_` each other one crosses it, mm, within its ends and half its own thickness]."""
+    import numpy as np
+    _way, a, b, thick = ribs_[k]
+    long = float(np.linalg.norm(b - a))
+    along, meets = (b - a) / long, []
+    for j, (_w, c, d, other) in enumerate(ribs_):
+        cross = np.array([along, -(d - c)]).T                     # a + t along = c + u (d - c)
+        if j != k and abs(np.linalg.det(cross)) > 1e-9:
+            t, u = np.linalg.solve(cross, c - a)
+            reach = 0.5 * other / long
+            if -0.5 * thick <= t <= long + 0.5 * thick and -reach <= u <= 1.0 + reach:
+                meets.append(float(np.clip(t, 0.0, long)))
+    return meets
+
+
 def _joined(ribs_, firm, h):
     """`ribs_` with what carries nothing taken off: a rib is kept from the first to the last place it meets
     something - a column of `firm` [across, deep] (what is kept, a side's wall) under its end, or another rib
@@ -261,18 +277,10 @@ def _joined(ribs_, firm, h):
     ribs_ = [(way, np.asarray(a, float), np.asarray(b, float), thick) for way, a, b, thick in ribs_]
     for _ in range(len(ribs_) + 1):
         kept = []
-        for i, (way, a, b, thick) in enumerate(ribs_):
-            long, meets = float(np.linalg.norm(b - a)), []
+        for k, (way, a, b, thick) in enumerate(ribs_):
+            long = float(np.linalg.norm(b - a))
             along = (b - a) / long
-            meets += [0.0] if held(a) else []
-            meets += [long] if held(b) else []
-            for j, (_w, c, d, other) in enumerate(ribs_):
-                cross = np.array([along, -(d - c)]).T                 # a + t along = c + u (d - c)
-                if j != i and abs(np.linalg.det(cross)) > 1e-9:
-                    t, u = np.linalg.solve(cross, c - a)
-                    reach = 0.5 * other / long
-                    if -0.5 * thick <= t <= long + 0.5 * thick and -reach <= u <= 1.0 + reach:
-                        meets.append(float(np.clip(t, 0.0, long)))
+            meets = ([0.0] if held(a) else []) + ([long] if held(b) else []) + _crossed(k, ribs_)
             if len(meets) >= 2 and max(meets) - min(meets) >= 2.0 * thick:
                 kept.append((way, a + min(meets) * along, a + max(meets) * along, thick))
         same = len(kept) == len(ribs_) and all(np.allclose(p[1], q[1]) and np.allclose(p[2], q[2])

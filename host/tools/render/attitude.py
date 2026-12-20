@@ -43,7 +43,7 @@ def pass_at(n, width, height, step=0.05, within=3600.0):
 
 
 def frame(roll=0.0, pitch=0.0, yaw=0.0, at=0.0, width=116, height=46, zoom=1.44 * 0.88,
-          hud=True):
+          *, hud=True):
     """The view's picture as ANSI text."""
     q = orientation.attitude(quaternion(roll, pitch, yaw))
     return orientation.render(q, width=width, height=height, zoom=zoom, toon=True, wire=True,

@@ -8,7 +8,18 @@
 """
 import math
 
+from tools.render import primitives, scad_text as st
+
 DEFAULT_COLOUR = (112, 116, 126)
+#: How many corners a round has where none is asked; an outline's corners' round, m.
+ROUND_N, SOFT_M = 48, 0.002
+#: The least cosine of half a corner its mitre is drawn out by: a sharper corner's is cut there; the share of an inset that
+#: would take an edge to nothing it stops at.
+MITRE_LEAST, EDGE_SHARE = 0.40, 0.80
+#: A chamfer's rise for its way in, and the most of a run of rings between two stations it takes.
+STEEP, STEP_SHARE = 1.30, 0.45
+#: The least radius an end's chamfer is told as a turn on, and how near its bed's plane a corner lies on it, m.
+TURN_M, ON_BED_M = 0.012, 2e-5
 
 
 def _signed_area(pts):
@@ -52,15 +63,16 @@ def box2d(u, v):
     return np.array([(u[0], v[0]), (u[1], v[0]), (u[1], v[1]), (u[0], v[1])], float)
 
 
-def circle2d(r, fn=48, at=(0.0, 0.0)):
+def circle2d(r, fn=ROUND_N, at=(0.0, 0.0)):
     """CCW 2D circle of radius `r` centred at `at`."""
     import numpy as np
     t = np.arange(fn) * 2.0 * math.pi / fn
     return np.c_[at[0] + r * np.cos(t), at[1] + r * np.sin(t)]
 
 
-def teardrop2d(r, up=1.0, fn=48, at=(0.0, 0.0)):
-    """CCW 2D teardrop: circle `r` with a circumscribed 45-deg roof apex along `up` (+1 or -1 on coord 1)."""
+def teardrop2d(r, up=1.0, fn=ROUND_N, at=(0.0, 0.0)):
+    """CCW 2D teardrop: circle `r` with a circumscribed 45-deg roof apex along `up` (+1 or -1 on coord 1):
+    known(form: three quarters of a circle, its ends where the roof is tangent)."""
     import numpy as np
     s = 1.0 if up >= 0.0 else -1.0
     k = max(12, (3 * fn) // 4)
@@ -70,7 +82,7 @@ def teardrop2d(r, up=1.0, fn=48, at=(0.0, 0.0)):
     return oriented(pts, ccw=True)
 
 
-def filleted2d(outline, r=0.002, n=6, straight=168.0):
+def filleted2d(outline, r=SOFT_M, n=6, straight=168.0):
     """Round corners of 2D `outline` sharper than `straight` deg using radius `r`."""
     from tools.render import clamped as cl
     pts = clean2d(outline)
@@ -97,14 +109,14 @@ def inset2d(pts, amount, outer=True):
     m = n1 + n2
     m_len = np.linalg.norm(m, axis=1)
     safe = np.where(m_len[:, None] > 1e-9, m / np.maximum(m_len[:, None], 1e-12), n1)
-    cos_half = np.maximum(np.sum(safe * n1, axis=1), 0.40)
+    cos_half = np.maximum(np.sum(safe * n1, axis=1), MITRE_LEAST)
     disp = (float(amount) / cos_half)[:, None] * safe
     edge = np.roll(p, -1, axis=0) - p
     d_edge = np.roll(disp, -1, axis=0) - disp
     e2 = np.sum(edge * edge, axis=1)
     de = np.sum(edge * d_edge, axis=1)
     bad = de < -1e-12
-    alpha = float(np.min(0.80 * e2[bad] / (-de[bad]))) if np.any(bad) else 1.0
+    alpha = float(np.min(EDGE_SHARE * e2[bad] / (-de[bad]))) if np.any(bad) else 1.0
     out = p + min(1.0, alpha) * disp
     while _signed_area(out) * _signed_area(p) <= 0.0 and alpha > 1e-3:
         alpha *= 0.5
@@ -195,20 +207,6 @@ def lay2d(pts, h, axis):
     return np.c_[p[:, 0], p[:, 1], hs]
 
 
-def _scad_num(x):
-    """Format float in mm cleanly for OpenSCAD output."""
-    return ('%.4f' % float(x)).rstrip('0').rstrip('.') or '0'
-
-
-def _scad_pts(pts, scale=1e3):
-    return '[' + ', '.join('[%s, %s]' % (_scad_num(scale * p[0]), _scad_num(scale * p[1])) for p in pts) + ']'
-
-
-def _indent(txt, spaces=2):
-    pad = ' ' * spaces
-    return '\n'.join(pad + ln if ln else ln for ln in txt.splitlines())
-
-
 class Node:
     """Composable CSG tree node holding watertight triangles (m) and compiling to OpenSCAD text."""
 
@@ -223,22 +221,22 @@ class Node:
 
     def to_scad(self):
         """Return OpenSCAD code string in millimetres."""
-        return self._scad_fn() if self._scad_fn else _polyhedron_scad(self._tris)
+        return self._scad_fn() if self._scad_fn else st.polyhedron(self._tris)
 
     def __add__(self, other):
         return union(self, other)
 
     def __sub__(self, other):
         return Node(self._tris, lambda: 'difference() {\n%s\n%s\n}' % (
-            _indent(self.to_scad()), _indent(other.to_scad())), self.colour)
+            st.indented(self.to_scad()), st.indented(other.to_scad())), self.colour)
 
     def translate(self, dx=0.0, dy=0.0, dz=0.0):
         """Shift solid by `(dx, dy, dz)` m."""
         import numpy as np
         off = np.array((dx, dy, dz), float)
         moved = [(t + off, c) for t, c in self._tris]
-        v = ', '.join(_scad_num(1e3 * k) for k in off)
-        return Node(moved, lambda: 'translate([%s]) {\n%s\n}' % (v, _indent(self.to_scad())), self.colour)
+        v = ', '.join(st.num(1e3 * k) for k in off)
+        return Node(moved, lambda: 'translate([%s]) {\n%s\n}' % (v, st.indented(self.to_scad())), self.colour)
 
     def transform(self, mat, off=(0.0, 0.0, 0.0), det_sign=1.0):
         """Apply 3x3 row-vector matrix `mat` plus `off` m (`det_sign < 0` reverses winding)."""
@@ -248,7 +246,7 @@ class Node:
             pts = [(t @ m + s, c) for t, c in self._tris]
         else:
             pts = [((t @ m + s)[::-1], c) for t, c in self._tris]
-        return Node(pts, lambda: _polyhedron_scad(pts), self.colour)
+        return Node(pts, lambda: st.polyhedron(pts), self.colour)
 
     def painted(self, colour):
         """Return copy recoloured with RGB tuple `colour`."""
@@ -260,22 +258,9 @@ def union(*nodes):
     tris = [t for n in nodes for t in (n.tris() if isinstance(n, Node) else n)]
 
     def _scad():
-        body = '\n'.join(_indent(n.to_scad()) for n in nodes if isinstance(n, Node))
+        body = '\n'.join(st.indented(n.to_scad()) for n in nodes if isinstance(n, Node))
         return 'union() {\n%s\n}' % body
     return Node(tris, _scad)
-
-
-def _polyhedron_scad(tris, scale=1e3):
-    """Compile arbitrary closed mesh `tris` into an OpenSCAD `polyhedron(points=..., faces=...)` in mm."""
-    import numpy as np
-    if not tris:
-        return 'union() {}'
-    arr = scale * np.array([t for t, _c in tris], float)
-    pts, inv = np.unique(np.round(arr.reshape(-1, 3), 5), axis=0, return_inverse=True)
-    faces = inv.reshape(-1, 3)
-    p_str = ', '.join('[%s, %s, %s]' % (_scad_num(x), _scad_num(y), _scad_num(z)) for x, y, z in pts)
-    f_str = ', '.join('[%d, %d, %d]' % (int(a), int(b), int(c)) for a, b, c in faces)
-    return 'polyhedron(points=[%s], faces=[%s]);' % (p_str, f_str)
 
 
 def _quads(a, b, colour, flip=False):
@@ -289,27 +274,20 @@ def _quads(a, b, colour, flip=False):
             for t in ((np.array((a[i], a[j], b[j])), colour), (np.array((a[i], b[j], b[i])), colour))]
 
 
-def _axis_turn(body, axis):
-    """Orient Z-aligned OpenSCAD block onto `axis`."""
-    if axis == 0:
-        return 'rotate([0, 90, 0]) rotate([0, 0, 90]) {\n%s\n}' % _indent(body)
-    if axis == 1:
-        return 'rotate([-90, 0, 0]) rotate([0, 0, -90]) {\n%s\n}' % _indent(body)
-    return body
+def _stops(lo, hi, c_lo, c_hi, slope):
+    """[(where along the axis, how far in)] an extrusion from `lo` to `hi` is lofted through, its ends chamfered `c_lo`
+    and `c_hi` in over `slope` times as much along it, no more of its length than `primitives.ENDS_SHARE`."""
+    tot = slope * (c_lo + c_hi)
+    s = min(1.0, primitives.ENDS_SHARE * max(hi - lo, 1e-6) / tot) if tot > 1e-9 else 1.0
+    c_lo, c_hi = s * c_lo, s * c_hi
+    stops = [(lo, c_lo)] + ([(lo + slope * c_lo, 0.0)] if c_lo > 1e-6 else [])
+    if c_hi > 1e-6 and hi - slope * c_hi > stops[-1][0] + 1e-6:
+        stops.append((hi - slope * c_hi, 0.0))
+    return stops + [(hi, c_hi)]
 
 
-def _axis_scad(body, a, b, axis):
-    """Orient Z-extruded OpenSCAD block onto `axis` over `[a, b]` m."""
-    lo, hi = min(a, b), max(a, b)
-    ext = 'linear_extrude(height=%s) {\n%s\n}' % (_scad_num(1e3 * (hi - lo)), _indent(body))
-    if axis < 2:
-        t = '[%s, 0, 0]' if axis == 0 else '[0, %s, 0]'
-        return ('translate(' + t + ') %s') % (_scad_num(1e3 * lo), _axis_turn(ext, axis))
-    return 'translate([0, 0, %s]) {\n%s\n}' % (_scad_num(1e3 * lo), _indent(ext))
-
-
-def extrude(outer, holes=(), a=0.0, b=1.0, axis=1, colour=DEFAULT_COLOUR,
-            chamfer=0.0, chamfer_lo=None, chamfer_hi=None, slope=1.30):
+def extrude(outer, holes=(), a=0.0, b=1.0, axis=1, colour=DEFAULT_COLOUR, chamfer=0.0, *,
+            chamfer_lo=None, chamfer_hi=None, slope=STEEP):
     """Watertight 2-manifold extrusion of `outer` minus `holes` along `axis` with optional end chamfers."""
     import numpy as np
     lo, hi = min(a, b), max(a, b)
@@ -317,13 +295,7 @@ def extrude(outer, holes=(), a=0.0, b=1.0, axis=1, colour=DEFAULT_COLOUR,
     c_hi = float(chamfer if chamfer_hi is None else chamfer_hi)
     ccw_out, cw_holes = oriented(outer, ccw=True), [oriented(h, ccw=False) for h in holes]
     if c_lo > 1e-6 or c_hi > 1e-6:
-        tot = slope * (c_lo + c_hi)
-        s = min(1.0, 0.7 * max(hi - lo, 1e-6) / tot) if tot > 1e-9 else 1.0
-        c_lo, c_hi = s * c_lo, s * c_hi
-        stops = [(lo, c_lo)] + ([(lo + slope * c_lo, 0.0)] if c_lo > 1e-6 else [])
-        if c_hi > 1e-6 and hi - slope * c_hi > stops[-1][0] + 1e-6:
-            stops.append((hi - slope * c_hi, 0.0))
-        stops.append((hi, c_hi))
+        stops = _stops(lo, hi, c_lo, c_hi, slope)
         return loft([lay2d(inset2d(ccw_out, c, True), z, axis) for z, c in stops],
                     holes=[[lay2d(inset2d(h, c, False), z, axis) for z, c in stops] for h in cw_holes], colour=colour)
     poly, ears = bridge_holes(ccw_out, cw_holes)
@@ -334,12 +306,28 @@ def extrude(outer, holes=(), a=0.0, b=1.0, axis=1, colour=DEFAULT_COLOUR,
         tris += _quads(lay2d(loop, lo, axis), lay2d(loop, hi, axis), colour)
 
     def _scad():
-        out_p = 'polygon(%s);' % _scad_pts(ccw_out)
+        out_p = 'polygon(%s);' % st.pts(ccw_out)
         if not cw_holes:
-            return _axis_scad(out_p, lo, hi, axis)
-        h_s = '\n'.join(_indent('polygon(%s);' % _scad_pts(h[::-1])) for h in cw_holes)
-        return _axis_scad('difference() {\n%s\n%s\n}' % (_indent(out_p), h_s), lo, hi, axis)
+            return st.extruded(out_p, lo, hi, axis)
+        h_s = '\n'.join(st.indented('polygon(%s);' % st.pts(h[::-1])) for h in cw_holes)
+        return st.extruded('difference() {\n%s\n%s\n}' % (st.indented(out_p), h_s), lo, hi, axis)
     return Node(tris, _scad, colour)
+
+
+def _capped(ring, holes, colour, flip):
+    """A loft's flat end on its last `ring` (k, 3) less `holes` [(j, 3)], wound the other way where `flip`: its triangles."""
+    import numpy as np
+    u = ring[1] - ring[0]
+    u = u / max(float(np.linalg.norm(u)), 1e-12)
+    nrm = max((np.cross(u, pt - ring[0]) for pt in ring[2:]), key=lambda w: float(w @ w))
+    v = np.cross(nrm / max(float(np.linalg.norm(nrm)), 1e-12), u)
+    o2d = np.c_[(ring - ring[0]) @ u, (ring - ring[0]) @ v]
+    h2d = [np.c_[(hole - ring[0]) @ u, (hole - ring[0]) @ v] for hole in holes]
+    all3d = np.vstack([ring] + holes)
+    poly, ears = bridge_holes(oriented(o2d, ccw=True), [oriented(h, ccw=False) for h in h2d])
+    all2d = np.vstack([o2d] + h2d)
+    idx = [int(np.argmin(np.linalg.norm(all2d - pt, axis=1))) for pt in poly]
+    return [(all3d[[idx[i], idx[k], idx[j]] if flip else [idx[i], idx[j], idx[k]]], colour) for i, j, k in ears]
 
 
 def loft(rings, holes=(), colour=DEFAULT_COLOUR):
@@ -350,23 +338,11 @@ def loft(rings, holes=(), colour=DEFAULT_COLOUR):
     tris = [t for a, b in zip(r_arr[:-1], r_arr[1:]) for t in _quads(a, b, colour)]
     tris += [t for hr in h_arr for a, b in zip(hr[:-1], hr[1:]) for t in _quads(a, b, colour, True)]
     for end_idx, flip in ((0, True), (-1, False)):
-        ring = r_arr[end_idx]
-        u = ring[1] - ring[0]
-        u = u / max(float(np.linalg.norm(u)), 1e-12)
-        nrm = max((np.cross(u, pt - ring[0]) for pt in ring[2:]), key=lambda w: float(w @ w))
-        v = np.cross(nrm / max(float(np.linalg.norm(nrm)), 1e-12), u)
-        o2d = np.c_[(ring - ring[0]) @ u, (ring - ring[0]) @ v]
-        h2d = [np.c_[(hr[end_idx] - ring[0]) @ u, (hr[end_idx] - ring[0]) @ v] for hr in h_arr]
-        all3d = np.vstack([ring] + [hr[end_idx] for hr in h_arr])
-        poly, ears = bridge_holes(oriented(o2d, ccw=True), [oriented(h, ccw=False) for h in h2d])
-        all2d = np.vstack([o2d] + h2d)
-        idx = [int(np.argmin(np.linalg.norm(all2d - pt, axis=1))) for pt in poly]
-        for i, j, k in ears:
-            tris.append((all3d[[idx[i], idx[k], idx[j]] if flip else [idx[i], idx[j], idx[k]]], colour))
-    return Node(tris, lambda: _polyhedron_scad(tris), colour)
+        tris += _capped(r_arr[end_idx], [hr[end_idx] for hr in h_arr], colour, flip)
+    return Node(tris, lambda: st.polyhedron(tris), colour)
 
 
-def loft_profiles(profiles, zs, axis=2, samples=16, chamfer_lo=0.0, chamfer_hi=0.0, slope=1.30, *, colour=DEFAULT_COLOUR):
+def loft_profiles(profiles, zs, axis=2, samples=16, chamfer_lo=0.0, chamfer_hi=0.0, slope=STEEP, *, colour=DEFAULT_COLOUR):
     """Smooth C1 cosine-interpolated loft between equal-count 2D `profiles` across ascending `zs`."""
     import numpy as np
     profs, z_vals = [np.asarray(p, float) for p in profiles], [float(z) for z in zs]
@@ -377,18 +353,18 @@ def loft_profiles(profiles, zs, axis=2, samples=16, chamfer_lo=0.0, chamfer_hi=0
             rings.append((1.0 - e) * profs[k] + e * profs[k + 1])
             z_seq.append((1.0 - float(t)) * z_vals[k] + float(t) * z_vals[k + 1])
     if chamfer_lo > 1e-6 and len(rings) >= 2:
-        dz = min(slope * float(chamfer_lo), 0.45 * abs(z_seq[1] - z_seq[0]))
+        dz = min(slope * float(chamfer_lo), STEP_SHARE * abs(z_seq[1] - z_seq[0]))
         rings.insert(0, inset2d(rings[0], dz / slope, True))
         z_seq = [z_seq[0], z_seq[0] + math.copysign(dz, z_seq[-1] - z_seq[0])] + z_seq[1:]
     if chamfer_hi > 1e-6 and len(rings) >= 2:
-        dz = min(slope * float(chamfer_hi), 0.45 * abs(z_seq[-1] - z_seq[-2]))
+        dz = min(slope * float(chamfer_hi), STEP_SHARE * abs(z_seq[-1] - z_seq[-2]))
         rings.append(inset2d(rings[-1], dz / slope, True))
         z_seq = z_seq[:-1] + [z_seq[-1] - math.copysign(dz, z_seq[-1] - z_seq[0]), z_seq[-1]]
     return loft([lay2d(r, z, axis) for r, z in zip(rings, z_seq)], colour=colour)
 
 
-def revolve_profile(profile_rz, angle=2.0 * math.pi, start=0.0, axis=2, at=(0.0, 0.0), fn=48,
-                    end_chamfer=0.0, *, bed_z=None, slope=1.30, colour=DEFAULT_COLOUR):
+def revolve_profile(profile_rz, angle=2.0 * math.pi, start=0.0, axis=2, at=(0.0, 0.0), fn=ROUND_N,
+                    end_chamfer=0.0, *, bed_z=None, slope=STEEP, colour=DEFAULT_COLOUR):
     """Revolve closed `(r, z)` polygon round `axis` centred at `at`, full 360-deg or chamfered sector."""
     import numpy as np
     if angle < 0.0:
@@ -401,12 +377,12 @@ def revolve_profile(profile_rz, angle=2.0 * math.pi, start=0.0, axis=2, at=(0.0,
 
     def _scad():
         re = 'rotate_extrude(angle=%s, $fn=%d) {\n  polygon(%s);\n}' % (
-            _scad_num(math.degrees(float(angle))), n_ang, _scad_pts(cw_rz[::-1]))
+            st.num(math.degrees(float(angle))), n_ang, st.pts(cw_rz[::-1]))
         if abs(start) > 1e-6:
-            re = 'rotate([0, 0, %s]) {\n%s\n}' % (_scad_num(math.degrees(start)), _indent(re))
+            re = 'rotate([0, 0, %s]) {\n%s\n}' % (st.num(math.degrees(start)), st.indented(re))
         xy = lay2d(np.array([at]), 0.0, axis)[0]
         return 'translate([%s, %s, %s]) {\n%s\n}' % (
-            _scad_num(1e3 * xy[0]), _scad_num(1e3 * xy[1]), _scad_num(1e3 * xy[2]), _indent(_axis_turn(re, axis)))
+            st.num(1e3 * xy[0]), st.num(1e3 * xy[1]), st.num(1e3 * xy[2]), st.indented(st.turned(re, axis)))
 
     if angle >= 2.0 * math.pi - 1e-6:
         rings = [ring_at(cw_rz, float(a)) for a in np.linspace(start, start + 2.0 * math.pi, n_ang, endpoint=False)]
@@ -414,20 +390,20 @@ def revolve_profile(profile_rz, angle=2.0 * math.pi, start=0.0, axis=2, at=(0.0,
     angs = list(np.linspace(start, start + angle, n_ang))
     r_pts = [cw_rz for _ in angs]
     if end_chamfer > 1e-6:
-        da = min(0.25 * angle, slope * float(end_chamfer) / max(float(np.min(cw_rz[:, 0])), 0.012))
+        da = min(0.25 * angle, slope * float(end_chamfer) / max(float(np.min(cw_rz[:, 0])), TURN_M))
         cap_rz = inset2d(cw_rz, float(end_chamfer), True)
         if bed_z is not None:
-            cap_rz[np.abs(cw_rz[:, 1] - float(bed_z)) <= 2e-5, 1] = float(bed_z)
+            cap_rz[np.abs(cw_rz[:, 1] - float(bed_z)) <= ON_BED_M, 1] = float(bed_z)
         angs = [start, start + da] + [a for a in angs[1:-1] if start + da + 1e-5 < a < start + angle - da - 1e-5] + [
             start + angle - da, start + angle]
         r_pts = [cap_rz] + [cw_rz] * (len(angs) - 2) + [cap_rz]
     return Node(loft([ring_at(p, float(a)) for p, a in zip(r_pts, angs)], colour=colour).tris(), _scad, colour)
 
 
-def sweep(profile2d, path3d, twist=0.0, scale=(1.0, 1.0), chamfer_ends=0.0, closed=False, colour=DEFAULT_COLOUR):
-    """Sweep 2D `profile2d` along 3D `path3d` using parallel-transport Bishop frames with optional twist/taper."""
+def _framed(pts, closed):
+    """(the unit tangents, the unit ways across) at each of a path's `pts` (n, 3): the first way square to the path and
+    a fixed axis, each next the last one carried on with no turn about the path (Bishop's frame)."""
     import numpy as np
-    p2, pts = oriented(profile2d, ccw=True), np.asarray(path3d, float)
     n = len(pts)
     tang = np.zeros_like(pts)
     tang[0] = pts[1] - pts[-1 if closed else 0]
@@ -435,14 +411,24 @@ def sweep(profile2d, path3d, twist=0.0, scale=(1.0, 1.0), chamfer_ends=0.0, clos
     for k in range(1, n - 1):
         tang[k] = pts[k + 1] - pts[k - 1]
     tang /= np.maximum(np.linalg.norm(tang, axis=1, keepdims=True), 1e-12)
-    ref = np.array((0.0, 0.0, 1.0)) if abs(float(tang[0, 2])) < 0.9 else np.array((1.0, 0.0, 0.0))
+    ref = np.array((0.0, 0.0, 1.0)) if abs(float(tang[0, 2])) < primitives.ALONG else np.array((1.0, 0.0, 0.0))
     u = np.cross(ref, tang[0])
     us = [u / max(float(np.linalg.norm(u)), 1e-12)]
     for k in range(1, n):
         pr = us[-1] - float(us[-1] @ tang[k]) * tang[k]
         if float(pr @ pr) < 1e-10:
-            pr = np.cross(np.array((1.0, 0.0, 0.0)) if abs(float(tang[k, 0])) < 0.9 else np.array((0.0, 1.0, 0.0)), tang[k])
+            pr = np.cross(np.array((1.0, 0.0, 0.0)) if abs(float(tang[k, 0])) < primitives.ALONG else np.array((0.0, 1.0, 0.0)),
+                          tang[k])
         us.append(pr / max(float(np.linalg.norm(pr)), 1e-12))
+    return tang, us
+
+
+def sweep(profile2d, path3d, twist=0.0, scale=(1.0, 1.0), chamfer_ends=0.0, closed=False, colour=DEFAULT_COLOUR):
+    """Sweep 2D `profile2d` along 3D `path3d` using parallel-transport Bishop frames with optional twist/taper."""
+    import numpy as np
+    p2, pts = oriented(profile2d, ccw=True), np.asarray(path3d, float)
+    n = len(pts)
+    tang, us = _framed(pts, closed)
     arc = np.concatenate([[0.0], np.cumsum(np.linalg.norm(np.diff(pts, axis=0), axis=1))])
     tot = max(float(arc[-1]), 1e-9)
 
@@ -456,14 +442,14 @@ def sweep(profile2d, path3d, twist=0.0, scale=(1.0, 1.0), chamfer_ends=0.0, clos
     rings = [_ring(k, p2) for k in range(n)]
     if closed:
         tris = [t for k in range(n) for t in _quads(rings[k], rings[(k + 1) % n], colour)]
-        return Node(tris, lambda: _polyhedron_scad(tris), colour)
+        return Node(tris, lambda: st.polyhedron(tris), colour)
     if chamfer_ends > 1e-6 and n >= 2:
         c = float(chamfer_ends)
         cap_p = inset2d(p2, c, True)
         for idx, nb, at_s in ((0, 1, True), (n - 1, n - 2, False)):
             d = pts[nb] - pts[idx]
             ln = float(np.linalg.norm(d))
-            sh = rings[idx] + min(0.45 * ln, 1.30 * c) * (d / max(ln, 1e-12))
+            sh = rings[idx] + min(STEP_SHARE * ln, STEEP * c) * (d / max(ln, 1e-12))
             rings = ([_ring(idx, cap_p), sh] + rings[1:]) if at_s else (rings[:-1] + [sh, _ring(idx, cap_p)])
     return loft(rings, colour=colour)
 
@@ -485,7 +471,7 @@ def revolve(stations, slit=None, fn=64, gap=None, colour=DEFAULT_COLOUR):
     """Watertight revolved sleeve/collar `[(x, bore, out)]` along x with optional clamp slit `slit` rad."""
     from tools.render import clamped as cl
     tris = cl.turned(stations, slit, colour=colour, k=fn, gap=gap)
-    return Node(tris, lambda: _polyhedron_scad(tris), colour)
+    return Node(tris, lambda: st.polyhedron(tris), colour)
 
 
 def hull(points, colour=DEFAULT_COLOUR):
@@ -496,12 +482,12 @@ def hull(points, colour=DEFAULT_COLOUR):
     mid = pts.mean(axis=0)
     tris = [(t if np.cross(t[1] - t[0], t[2] - t[0]) @ (t[0] - mid) >= 0.0 else t[::-1].copy(), colour)
             for t in (pts[f] for f in ConvexHull(pts).simplices)]
-    return Node(tris, lambda: _polyhedron_scad(tris), colour)
+    return Node(tris, lambda: st.polyhedron(tris), colour)
 
 
 def scad(node, fn=64):
     """Compile `Node` (or raw `tris`) into an OpenSCAD `.scad` program string in millimetres."""
-    body = node.to_scad() if isinstance(node, Node) else _polyhedron_scad(node)
+    body = node.to_scad() if isinstance(node, Node) else st.polyhedron(node)
     return '$fn = %d;\n\n%s\n' % (fn, body)
 
 
@@ -518,11 +504,11 @@ def stl(tris, path, scale=1e3):
     import numpy as np
     arr = scale * np.array([t for t, _c in tris], float)
     nrm = np.cross(arr[:, 1] - arr[:, 0], arr[:, 2] - arr[:, 0])
-    nrm /= np.linalg.norm(nrm, axis=1, keepdims=True) + 1e-30
+    nrm /= np.linalg.norm(nrm, axis=1, keepdims=True) + primitives.TINY
     rec = np.zeros(len(arr), dtype=[('n', '<f4', 3), ('v', '<f4', (3, 3)), ('a', '<u2')])
     rec['n'], rec['v'] = nrm, arr
     with open(path, 'wb') as f:
-        f.write(b'coaxial_csg'.ljust(80, b' '))
+        f.write(b'coaxial_csg'.ljust(80, b' '))                # known(the binary STL's header, 80 bytes)
         f.write(np.uint32(len(arr)).tobytes())
         f.write(rec.tobytes())
     return path
