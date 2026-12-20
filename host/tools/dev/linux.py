@@ -24,7 +24,7 @@ from contextlib import closing, suppress
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 
 from tools.cores.build import ISA_VAR
-from tools.dev import background, census, ledger, linux_image as _img
+from tools.dev import background, census, engine_cache, ledger, linux_image as _img
 from tools.dev.suites import ROOT
 from tools.dev.verified import RUN_TESTS
 
@@ -142,7 +142,7 @@ def busy(client):
     from machine.process.placed import listed
     mask = 0
     with suppress(Exception):
-        for container in client.containers.list(filters={'label': 'coaxial.relay'}):
+        for container in client.containers.list(filters={'label': engine_cache.GATE}):
             cpus = ((container.attrs or {}).get('HostConfig') or {}).get('CpusetCpus') or ''
             if cpus:
                 mask |= listed(cpus)
@@ -331,7 +331,9 @@ def _run(client, info, pythons, arch, isa, cpu, args, *, relayed):
             finally:
                 pool.put(cpus)
 
-    if not _drained([threading.Thread(target=worker, daemon=True) for _ in sets]):
+    whole = _drained([threading.Thread(target=worker, daemon=True) for _ in sets])
+    engine_cache.dropped(client, tags[0])
+    if not whole:
         return 130                                                          # known(a shell's code for SIGINT, 128 + 2)
     return _exits(slots, parts, codes)
 

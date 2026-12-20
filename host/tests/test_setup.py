@@ -184,19 +184,21 @@ def test_the_engine_s_machine_holds_the_batons_and_no_more(report):
     """`engine_memory`: the limit by the relay's own rule; a person's settings kept; a small machine not given more."""
     from tools.dev import linux, linux_pool
     wanted, batons = engine_memory.wanted_gb(), linux_pool.BATONS
-    held = [linux.room(width=batons * linux.RUNNER_CORES, free=sys.maxsize, engine_gb=gb) for gb in (wanted - 1, wanted)]
+    held = [linux.room(width=batons * linux.RUNNER_CORES, free=sys.maxsize, engine_gb=engine_memory.COUNTED * gb)
+            for gb in (wanted - 1, wanted)]
     report.check('the least that holds every baton: one GB under it holds fewer', held[0] < held[1] == batons, (wanted, held))
-    limit, way = engine_memory.LIMIT, engine_memory.RECLAIM
+    limit = engine_memory.LIMIT
     fresh = engine_memory.settled('', 4 * wanted, wanted)
-    report.check('no file: both set, each in its section', (engine_memory.held(fresh, *limit), engine_memory.held(fresh, *way))
-                 == ('%dGB' % wanted, engine_memory.WAY), fresh)
+    report.check('no file: the limit set, in its section', engine_memory.held(fresh, *limit) == '%dGB' % wanted, fresh)
     report.check('set once: a second pass changes nothing', engine_memory.settled(fresh, 4 * wanted, wanted) == fresh)
     small = engine_memory.settled('', 2 * wanted, wanted)
-    report.check("half the RAM no more than the limit: WSL's own stays", engine_memory.held(small, *limit) is None, small)
+    report.check("half the RAM no more than the limit: WSL's own stays, no file made", small == '', small)
+    beside = engine_memory.settled('[wsl2]\nprocessors=8\n[experimental]\nsparseVhd=true\n', 4 * wanted, wanted)
+    report.check("under the section there, a person's other keys kept", beside ==
+                 '[wsl2]\nmemory=%dGB\nprocessors=8\n[experimental]\nsparseVhd=true\n' % wanted, beside)
     own = '# mine\n[WSL2]\nMemory = 12GB\nprocessors=8\n[experimental]\nsparseVhd=true\n'
     kept = engine_memory.settled(own, 4 * wanted, wanted)
-    report.check("a person's limit and other keys are theirs", engine_memory.held(kept, *limit) == '12GB' and
-                 kept.count('[experimental]') == 1 and all(line in kept.splitlines() for line in own.splitlines()), kept)
+    report.check("a person's limit is theirs", kept == own and engine_memory.held(kept, *limit) == '12GB', kept)
     report.check('a key in a comment or in another section is not set', engine_memory.held(
         '[wsl2]\n#memory=1GB\n[other]\nmemory=2GB\n', *limit) is None)
 

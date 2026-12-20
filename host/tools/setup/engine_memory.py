@@ -1,10 +1,11 @@
 """The container engine's virtual machine: no more memory than the gate asks.
 
-On Windows the engine runs in WSL's machine, which takes half the RAM unless %USERPROFILE%\\.wslconfig says less and
-holds what it once took against the commit every native job is let in by. `wanted_gb` is the least that still holds a
-relay's container batons, by the relay's own rule (tools/dev/linux.py, `room`): less would run fewer, more only fills
-with file cache. A setting already in the file is its owner's and stays. Docker Desktop's machine on macOS and Linux is
-set in its own window, so there it is told; an engine on the host's own kernel has no machine to hold.
+On Windows the engine runs in WSL's machine, which takes up to half the RAM unless %USERPROFILE%\\.wslconfig says less,
+against the commit every native job is let in by. `wanted_gb` is the least that still holds a relay's container batons,
+by the relay's own rule (tools/dev/linux.py, `room`): less would run fewer, more only fills with file cache - what the
+gate gives back as it ends (tools/dev/engine_cache.py). A limit already in the file is its owner's and stays. Docker
+Desktop's machine on macOS and Linux is set in its own window, so there it is told; an engine on the host's own kernel
+has no machine to hold.
 """
 import itertools
 import os
@@ -12,25 +13,25 @@ import re
 import sys
 import time
 
+from tools.dev.engine_cache import DESKTOP
 from tools.setup import packages, ran, said
 
 #: WSL's settings for every distribution, the file before a change kept in setup's own folder.
 CONFIG, BEFORE = os.path.join(os.path.expanduser('~'), '.wslconfig'), 'wslconfig-before-%d'
-#: The sections and keys set: the machine's limit; how its file cache goes back to Windows, and the way it does.
-LIMIT, RECLAIM = ('wsl2', 'memory'), ('experimental', 'autoMemoryReclaim')
-WAY = 'gradual'
-#: What an engine in a machine of its own names as its system.
-DESKTOP = 'Docker Desktop'
+#: The section and key of the machine's limit.
+LIMIT = 'wsl2', 'memory'
+#: The share of its limit a machine's kernel counts as memory: 26.41 of 27 GB, 31.27 of 31.95, rounded down.
+COUNTED = 0.97
 NAME, GIB = 'engine memory', 1024 ** 3
 _SECTION = re.compile(r'^\s*\[([^\]]+)\]\s*$')
 
 
 def wanted_gb():
-    """The least GB of engine memory that holds a relay's batons, by `linux.room`, all else plenty."""
+    """The least limit, GB, whose machine holds a relay's batons by `linux.room`, all else plenty."""
     from tools.dev import linux, linux_pool
     batons = linux_pool.BATONS
     return next(gb for gb in itertools.count(1)
-                if linux.room(width=batons * linux.RUNNER_CORES, free=sys.maxsize, engine_gb=gb) >= batons)
+                if linux.room(width=batons * linux.RUNNER_CORES, free=sys.maxsize, engine_gb=COUNTED * gb) >= batons)
 
 
 def _key(line):
@@ -65,9 +66,7 @@ def put(text, section, key, value):
 def settled(text, total_gb, wanted):
     """The settings `text` as they should stand on a machine of `total_gb`: the limit only where WSL's own, half the
     RAM, is more than `wanted`."""
-    if total_gb / 2 > wanted:
-        text = put(text, *LIMIT, '%dGB' % wanted)
-    return put(text, *RECLAIM, WAY)
+    return put(text, *LIMIT, '%dGB' % wanted) if total_gb / 2 > wanted else text
 
 
 def _read():
@@ -93,14 +92,13 @@ def _wsl(report, total_gb, wanted):
     """WSL's settings on Windows, put where they are not."""
     before = _read()
     text = settled(before, total_gb, wanted)
-    told = 'at most %s, its cache given back: %s' % (held(text, *LIMIT) or '%d GB, half the RAM' % (total_gb // 2),
-                                                     held(text, *RECLAIM))
+    told = 'at most ' + (held(text, *LIMIT) or '%d GB, half the RAM' % (total_gb // 2))
     if text == before:
         report.row(said.OK, NAME, told)
         return
-    report.row(said.MISSING, NAME, "WSL takes half the RAM and keeps it: %s" % CONFIG)
+    report.row(said.MISSING, NAME, 'WSL may take half the RAM, %d GB' % (total_gb // 2))
     if report.check:
-        report.left("in %s: %s" % (CONFIG, ', '.join(line for line in text.splitlines() if line and line not in before)))
+        report.left('in %s, under [%s]: %s=%dGB' % (CONFIG, *LIMIT, wanted))
         return
     _written(before, text)
     report.row(said.DONE, NAME, told)

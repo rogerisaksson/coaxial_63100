@@ -163,7 +163,37 @@ def test_a_jobs_watchdog_is_its_relays_limit(report):
                  '%s %s %s %s' % (told, ran, by_hand.returncode, [j.timeout for j in worded]))
 
 
-ROSTER = (test_a_container_relay_shares_the_machine, test_an_emulated_relay_leaves_as_it_drains,
+def test_the_engine_s_cache_goes_back(report):
+    """`engine_cache.dropped`: asked once the gate's last container is gone, of an engine in a machine of its own."""
+    from tools.dev import engine_cache
+
+    class Engine:
+        """An engine of a `system`, the gate's containers `live` on it, what it was asked to run kept."""
+
+        def __init__(self, system, live=(), broken=False):
+            self.system, self.live, self.broken, self.asked, self.containers = system, live, broken, [], self
+
+        def info(self):
+            return {'OperatingSystem': self.system}
+
+        def list(self, filters):
+            return self.live if filters == {'label': engine_cache.GATE} else None
+
+        def run(self, image, argv, **kw):
+            if self.broken:
+                raise RuntimeError('no engine')
+            self.asked.append((image, argv, kw['privileged'], kw['remove']))
+    own, busy, broken = Engine('Docker Desktop'), Engine('Docker Desktop', ('r1',)), Engine('Docker Desktop', broken=True)
+    report.check("asked of its own machine's kernel, the container gone after; not while a baton runs; a fault said, none raised",
+                 engine_cache.dropped(own, 'i') and own.asked == [('i', engine_cache.DROP, True, True)]
+                 and not engine_cache.dropped(busy, 'i') and not busy.asked and not engine_cache.dropped(broken, 'i'),
+                 (own.asked, busy.asked))
+    host = Engine('Ubuntu 26.04 LTS')
+    report.check("an engine on the host's own kernel is left its cache", engine_cache.dropped(host, 'i') == (os.name == 'nt')
+                 == bool(host.asked), host.asked)
+
+
+ROSTER = (test_a_container_relay_shares_the_machine, test_the_engine_s_cache_goes_back, test_an_emulated_relay_leaves_as_it_drains,
           test_a_jobs_watchdog_is_its_relays_limit)
 
 

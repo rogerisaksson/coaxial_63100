@@ -7,7 +7,7 @@ import tempfile
 import threading
 import time
 
-from tools.dev import arithmetic, ledger, linux, linux_cross
+from tools.dev import arithmetic, engine_cache, ledger, linux, linux_cross
 from tools.dev.job_limit import LIMIT
 from tools.dev.suites_named import (AEROBAT, AERO_CORE, CI, CI_LEDGER, DEPENDS, HELICOPTER, LIBM, METACOMPILER_BUS,
                                     METACOMPILER_CRAFTS, METACOMPILER_JOINTS, METACOMPILER_SOLVER, MPPI_CORE,
@@ -395,5 +395,7 @@ class Pool:
         self._slots = []
         client, self.client = self.client, None
         if client is not None:
+            if self._made:
+                engine_cache.dropped(client, self._laid[1])
             with suppress(Exception):
                 client.close()

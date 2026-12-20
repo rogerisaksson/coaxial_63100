@@ -227,7 +227,7 @@ def main(argv=None):
     if args.pty:
         return ran(args.pty)
     from docker.types import Mount
-    from tools.dev import ledger, linux, linux_image
+    from tools.dev import engine_cache, ledger, linux, linux_image
     client = linux.engine()
     for line in ledger.clean(client=client):
         print('linux_fresh: ' + line)
@@ -254,6 +254,7 @@ def main(argv=None):
             faults = _walked(client, container, logs)
         finally:
             _left(container, args.keep)
+            engine_cache.dropped(client, args.image)
     bad = [step for step, said in faults.items() if said]
     print('linux_fresh: %s' % ('red: ' + ', '.join(bad) if bad else 'all %d steps hold' % len(STEPS)))
     return 1 if bad or len(faults) < len(STEPS) else 0
