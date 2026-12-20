@@ -71,7 +71,8 @@ def _names(node):
 
 def _own(body):
     """(the nodes of `body` but its inner functions' bodies, those functions)."""
-    nodes, inner, left = [], [], list(body)
+    nodes, inner = [], []
+    left: list[ast.AST] = [ast.Module(body=list(body), type_ignores=[])]     # its own `def`s a level down, as any
     while left:
         node = left.pop()
         nodes.append(node)

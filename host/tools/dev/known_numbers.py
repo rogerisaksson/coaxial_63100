@@ -88,13 +88,17 @@ def _numbers(node) -> list[Any]:
     return [n for n in ast.walk(node) if isinstance(n, ast.Constant) and type(n.value) in (int, float)]
 
 
+#: A coefficient as it stands in a sum: a number, its sign. One chosen by a condition is a tuned value, no equation's.
+PLAIN = (ast.Constant, ast.UnaryOp)
+
+
 def _step(node, variable):
     """(the constant added, the variable, what it multiplies) of one Horner step `(rest * x) + c`, None where `node` is
     none, or is one in another `variable`."""
     if not (isinstance(node, ast.BinOp) and isinstance(node.op, SUMS)):
         return None
     for plain, product in ((node.left, node.right), (node.right, node.left)):
-        if not (_numbers(plain) and not isinstance(plain, ast.BinOp) and isinstance(product, ast.BinOp)
+        if not (_numbers(plain) and isinstance(plain, PLAIN) and isinstance(product, ast.BinOp)
                 and isinstance(product.op, ast.Mult)):
             continue
         for by, rest in ((product.left, product.right), (product.right, product.left)):
@@ -110,7 +114,7 @@ def _horner(node):
         plain, variable, node = step
         out += _numbers(plain)
         step = _step(node, variable)
-    out += _numbers(node) if variable and not isinstance(node, ast.BinOp) else []
+    out += _numbers(node) if variable and isinstance(node, PLAIN) else []
     return out if len(out) >= POLYNOMIAL else []
 
 

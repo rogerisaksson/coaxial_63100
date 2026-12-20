@@ -113,7 +113,7 @@ def looked_round(scanner, now):
 
 def typed(pad, keys, state, now=None):
     """`keys` typed on a page one a frame (`bindings.act_on`), each two `bindings.REPEAT_S` after
-    the one before - a press, not its repeat, within `console.HOLD_WINDOW_S` of it -, from `now`,
+    the one before - a press, not its repeat, within `console_reads.HOLD_WINDOW_S` of it -, from `now`,
     else on from the page's last press: where the page leaves, the first of them, or None."""
     from terminal.ui import bindings
     step = 2 * bindings.REPEAT_S

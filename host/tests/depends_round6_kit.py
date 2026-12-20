@@ -104,6 +104,35 @@ def _check_a_name_gone_is_told_where_it_is_read(report):
                  (had, now))
 
 
+#: What a page's `main` holds: what it draws each frame, what a keeper lays once a key, and a tuned pair in a sum.
+PAGE = """import numpy as np
+from tools.cores import raster
+def main(g):
+    def draw():
+        return np.sin(g)
+    g["draw"] = draw
+    return raster.kept("lut", (g,), lambda: np.repeat(g, 3))
+def bent(x, dry):
+    return ((2.5 * x + 3.5) * x + 4.5) * x + (7.5 if dry else 9.5)
+"""
+
+
+def _check_a_pages_own_functions_are_read(report):
+    """A page's `draw`, written at the top of its `main`, was read as `main` itself, which runs once, and no numpy in it
+    was told; a number a condition chooses was taken for a polynomial's."""
+    import ast
+
+    from tools.dev import hot_numpy, known_numbers
+    path = 'host/terminal/views/page.py'
+    hot = hot_numpy.judged({path: hot_numpy.read(path, PAGE)})
+    bent = next(n for n in ast.parse(PAGE).body if isinstance(n, ast.FunctionDef) and n.name == 'bent')
+    known = known_numbers.of_python(bent, PAGE.split('\n'))
+    told = [n.value for n in ast.walk(bent) if isinstance(n, ast.Constant) and id(n) not in known]
+    report.check("a page's inner function is read as its own, what a keeper is handed as laid once, a number a condition "
+                 'chooses as tuned', {n: [what for _l, what in uses] for n, (_p, uses, _t) in hot.items()}
+                 == {'terminal.views.page.main.<draw>': ['np.sin']} and {7.5, 9.5} <= set(told), (hot, told))
+
+
 def _check_rules_read_a_copy_with_no_repository(report):
     """The rules' file lists walk a copy of the tree git tracks none of (`hot_static.listed`): in the sanitizers'
     runner, a copy, the hot loop's check read no text and failed as if the tree broke its rules."""
@@ -126,6 +155,7 @@ def test_round6_audit_glue_bounds(report):
     _check_incoming_code_is_judged(report)
     _check_what_two_sides_made_is_judged(report)
     _check_a_name_gone_is_told_where_it_is_read(report)
+    _check_a_pages_own_functions_are_read(report)
     _check_rules_read_a_copy_with_no_repository(report)
     q = quick.module()
     if q is None:

@@ -278,8 +278,8 @@ segments, discs, cells, _label = _raster.segments, _raster.discs, _raster.cells,
 
 
 def _projected(v, f):
-    """The scene's arrays `f` as `v` (`view`) sees them, dots: (the nodes' x, y, depth, disc), (the segments' ends x, y,
-    x, y, cut at the near plane) and which of them any of is before it."""
+    """The scene's arrays `f` as `v` (`view`) sees them, dots: (the nodes' x, y, depth, disc), which of them
+    are before the near plane, (the segments' ends x, y, x, y, cut at that plane) and which of them any of is before it."""
     from coaxial.model.blocks import numpy as np
     w, h, focal = v['w'], v['h'], v['focal']
     with np.errstate(divide='ignore', invalid='ignore'):
@@ -294,7 +294,7 @@ def _projected(v, f):
         b = [np.where(behind_b, cut[k], b[k]) for k in range(3)]
         ends = w / 2 + a[0] * focal / a[2], h / 2 - a[1] * focal / a[2], \
             w / 2 + b[0] * focal / b[2], h / 2 - b[1] * focal / b[2]
-    return (x, y, cz, size), ends, np.flatnonzero(~(behind_a & behind_b))
+    return (x, y, cz, size), np.flatnonzero(cz >= NEAR), ends, np.flatnonzero(~(behind_a & behind_b))
 
 
 def _dotted(scene, f, v, cam, fallen, ink):
@@ -302,8 +302,8 @@ def _dotted(scene, f, v, cam, fallen, ink):
     ink a dot's. Out of focus (`blur`) a thing keeps a share of its dots - a screen door's: a line's from its start, a
     disc's round its node's middle -, they stray and darken; a scene's `field` in focus."""
     from coaxial.model.blocks import numpy as np
-    (x, y, cz, size), (xa, ya, xb, yb), drawn = fallen
-    w, h, seen = v['w'], v['h'], np.flatnonzero(cz >= NEAR)
+    (x, y, _cz, size), seen, (xa, ya, xb, yb), drawn = fallen
+    w, h = v['w'], v['h']
     twice = drawn[f['thick'][drawn]]
     on, by, along = segments(np.concatenate((xa[drawn], xa[twice] + 1.0)), np.concatenate((ya[drawn], ya[twice])),
                              np.concatenate((xb[drawn], xb[twice] + 1.0)), np.concatenate((yb[drawn], yb[twice])),
@@ -377,8 +377,7 @@ def picture(scene, cam, width, height, keyed, found, over=None):
         ink[np.isin(nodes, list(found)) & (nodes != scene['focus'])] = HIT
     fallen = _projected(v, f)
     dots, shade = _dotted(scene, f, v, cam, fallen, ink)
-    x, y, cz, size = fallen[0]
-    seen = np.flatnonzero(cz >= NEAR)
+    (x, y, cz, size), seen, _ends, _drawn = fallen
     which = nodes[seen].tolist()
     fell = dict(zip(which, zip(x[seen].tolist(), y[seen].tolist(), cz[seen].tolist())))
     text = _lettered(scene, fell, dict(zip(which, size[seen].tolist())), keyed, found, over, (v['w'] // 2, v['h'] // 4))
