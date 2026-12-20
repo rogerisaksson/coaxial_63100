@@ -122,20 +122,21 @@ function Open-Page {
     if ($null -eq $python) {
         if ([Console]::IsInputRedirected -or [Console]::IsOutputRedirected) {
             Write-Host 'nothing laid here yet: run .\setup.ps1'
-            return 1
+            exit 1
         }
         Clear-Host
         [Console]::Write([IO.File]::ReadAllText((Join-Path $Root 'setup\front.ans')))
         do { $key = [Console]::ReadKey($true).Key } until ($key -in 'I', 'Enter', 'Q', 'Escape')
         Clear-Host
-        if ($key -in 'Q', 'Escape') { return 1 }
+        if ($key -in 'Q', 'Escape') { exit 1 }
         $script:Yes = $true
         $python = Get-Python
-        if ($null -eq $python) { return 1 }
+        if ($null -eq $python) { exit 1 }
         $words = @('--go')
     }
-    & $python -X utf8 (Join-Path $Host_ 'tools\setup\page.py') @words | Out-Host
-    return $LASTEXITCODE
+    # Not read by this script: the page asks the console itself, and a stream taken here is none.
+    & $python -X utf8 (Join-Path $Host_ 'tools\setup\page.py') @words
+    exit $LASTEXITCODE
 }
 
 function Invoke-Dependencies {
@@ -163,7 +164,7 @@ function Invoke-Dependencies {
     if (-not $SkipLinux) { Install-Linux }
 }
 
-if ($Page) { exit (Open-Page) }
+if ($Page) { Open-Page }
 
 Write-Banner
 

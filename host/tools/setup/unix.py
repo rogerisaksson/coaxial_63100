@@ -65,7 +65,7 @@ def _system(report, args):
     own = {need: names for need, names in lacks.items() if names}
     if len(own) < len(lacks):
         by_hand = [need for need in lacks if need not in own]
-        report.left('xcode-select --install   (the C compiler: clang)' if MAC and by_hand == ['compiler'] else
+        report.left('xcode-select --install   (the command line tools)' if MAC and by_hand == ['tools'] else
                     'install by hand: ' + ', '.join(by_hand))
     if own and report.check:
         report.left('system packages: ' + ' '.join(own.values()))

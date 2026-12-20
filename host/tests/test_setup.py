@@ -20,7 +20,7 @@ from test_modbus_core import Report
 from tools import HOST, REPO
 from tools.dev import depends, pythons, shell
 from tools.dev.typed_at import Typed
-from tools.setup import front, packages, page, ran, renode, rolling, said, shared, shells, system
+from tools.setup import front, packages, page, physics, ran, renode, rolling, said, shared, shells, system
 
 #: A report as a setup writes it: looked at, then laid after its plan, a program's own words between.
 SCRIPT = '''
@@ -113,11 +113,14 @@ def test_what_both_setups_lay_is_named_once(report):
     linux = [m for m in system.MANAGERS if m != 'brew']
     lacks = [(need, m) for need in system.TERMINAL + system.FIRMWARE + system.GATE for m in linux
              if not system.packages(need, m) and (need, m) not in {
-                 ('venv', 'dnf'), ('venv', 'zypper'), ('venv', 'pacman'), ('headers', 'pacman')}]
+                 ('tools', m), ('venv', 'dnf'), ('venv', 'zypper'), ('venv', 'pacman'), ('headers', 'pacman')}]
     report.check("every need has its package by each of Linux' managers, or comes with its python", not lacks, lacks)
     report.check('Renode: a build for each system CI runs a new machine of, its bytes pinned',
                  all(len(digest) == 64 and renode.RELEASE in name for name, digest in renode.BUILDS.values())
                  and {s for s, _m in renode.BUILDS} == {'Windows', 'Linux', 'Darwin'})
+    with open(os.path.join(HOST, 'requirements.txt'), encoding='utf-8') as f:
+        report.check('the MuJoCo an Intel Mac builds is the one every other machine installs',
+                     'mujoco==%s\n' % physics.RELEASE in f.read() and physics.RELEASE in physics.LIBRARY)
 
 
 def _git(folder, *words):
@@ -125,16 +128,16 @@ def _git(folder, *words):
 
 
 def test_a_checkout_s_hooks_find_the_python_setup_laid(report):
-    """`.githooks/laid`, sourced by every hook; git keeps each executable, or Linux and macOS pass it over."""
+    """tools/setup/hooked.sh, sourced by every hook; git keeps each executable, or Linux and macOS pass it over."""
     hooks = [line.split() for line in _git(REPO, 'ls-files', '-s', '.githooks').splitlines()]
-    loose = [path for mode, _blob, _stage, path in hooks if mode != '100755' and not path.endswith('/laid')]
+    loose = [path for mode, _blob, _stage, path in hooks if mode != '100755']
     report.check('every hook is executable in git', len(hooks) > 5 and not loose, loose)
     texts = {}
     for name in os.listdir(os.path.join(REPO, '.githooks')):
         with open(os.path.join(REPO, '.githooks', name), encoding='utf-8') as f:
             texts[name] = f.read()
-    bare = [name for name, text in texts.items() if name != 'laid' and 'python' in re.sub(r'^#.*$', '', text, flags=re.M)
-            and '/laid"' not in text]
+    bare = [name for name, text in texts.items() if 'python' in re.sub(r'^#.*$', '', text, flags=re.M)
+            and '/%s"' % shells.HOOKED not in text]
     report.check('every hook that runs python sources the way to it', not bare, bare)
     if os.name == 'nt':
         return
@@ -142,7 +145,7 @@ def test_a_checkout_s_hooks_find_the_python_setup_laid(report):
         laid = os.path.join(top, '.venv', 'bin')
         os.makedirs(laid)
         os.symlink(sys.executable, os.path.join(laid, 'python'))
-        found = subprocess.run(['sh', '-c', '. %s && command -v python' % os.path.join(REPO, '.githooks', 'laid')], cwd=top,
+        found = subprocess.run(['sh', '-c', '. %s && command -v python' % os.path.join(REPO, *shells.HOOKED.split('/'))], cwd=top,
                                env={'PATH': '/usr/bin:/bin'}, capture_output=True, text=True, check=False).stdout.strip()
     report.check("on a PATH with nothing of setup's a hook finds .venv's", found == os.path.join(laid, 'python'), found)
 

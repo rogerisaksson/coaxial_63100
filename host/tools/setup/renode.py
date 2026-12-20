@@ -3,19 +3,14 @@
 One release on every machine and on CI (.github/inputs.txt), a build a system and a processor, its bytes held to the
 digest its project gives. Laid per user with no administrator's yes, where tools/emu/probes.py looks for it.
 """
-import hashlib
 import os
 import platform
-import shutil
-import subprocess
 import sys
-import tarfile
 import tempfile
-import urllib.request
-import zipfile
 
 from tools.emu.renode_home import HOME, found
 from tools.setup import said
+from tools.setup.fetched import FAULTS, fetched, unpacked
 
 #: The release, and where its project keeps its builds.
 RELEASE, FROM = '1.17.0', 'https://github.com/renode/renode/releases/download/v%s/'
@@ -30,53 +25,14 @@ BUILDS = {
     ('Darwin', 'arm64'): ('renode-1.17.0.osx-arm64-portable.dmg',
                           '63b1fb691207f503cea937e4ec8fad3e068a517d0abac3c24c0206c62f6c4d12'),
 }
-#: The processor whose build a system's others run emulated; a download's chunk, bytes, and its patience, s.
+#: The processor whose build a system's others run emulated.
 EMULATED = {'Windows': 'AMD64'}
-CHUNK, PATIENCE_S = 1 << 20, 60
-#: The application in a macOS disk image, by its end.
-APP = '.app'
 
 
 def build():
     """(file, sha256) of Renode's build for this machine; None where its project makes none."""
     system = platform.system()
     return BUILDS.get((system, platform.machine())) or BUILDS.get((system, EMULATED.get(system, '')))
-
-
-def fetched(name, digest, into):
-    """The file `name` of the release fetched into the folder `into`, its bytes held to `digest`: its path."""
-    path, read = os.path.join(into, name), hashlib.sha256()
-    with urllib.request.urlopen(FROM % RELEASE + name, timeout=PATIENCE_S) as source, open(path, 'wb') as kept:
-        for chunk in iter(lambda: source.read(CHUNK), b''):
-            read.update(chunk)
-            kept.write(chunk)
-    if read.hexdigest() != digest:
-        raise OSError('%s: its bytes are not the ones the release holds (sha256 %s)' % (name, read.hexdigest()))
-    return path
-
-
-def _mounted(image, into):
-    """The application in the disk image `image` copied into the folder `into`."""
-    with tempfile.TemporaryDirectory() as at:
-        subprocess.check_call(['hdiutil', 'attach', '-nobrowse', '-readonly', '-quiet', '-mountpoint', at, image])
-        try:
-            for name in os.listdir(at):
-                if name.endswith(APP):
-                    shutil.copytree(os.path.join(at, name), os.path.join(into, name), symlinks=True)
-        finally:
-            subprocess.call(['hdiutil', 'detach', '-quiet', at])
-
-
-def unpacked(archive, into):
-    """`archive` - a zip, a tar or a disk image - unpacked into the folder `into`."""
-    if zipfile.is_zipfile(archive):
-        with zipfile.ZipFile(archive) as packed:
-            packed.extractall(into)
-    elif tarfile.is_tarfile(archive):
-        with tarfile.open(archive) as packed:
-            packed.extractall(into, filter='tar')
-    else:
-        _mounted(archive, into)
 
 
 def laid(report):
@@ -99,8 +55,8 @@ def laid(report):
     try:
         os.makedirs(HOME, exist_ok=True)
         with tempfile.TemporaryDirectory(dir=HOME) as scratch:
-            unpacked(fetched(name, digest, scratch), HOME)
-    except (OSError, subprocess.CalledProcessError, tarfile.TarError, zipfile.BadZipFile) as e:
+            unpacked(fetched(FROM % RELEASE + name, digest, scratch), HOME)
+    except FAULTS as e:
         print(e, file=sys.stderr)
     at = found()
     report.row(said.DONE if at else said.FAILED, 'Renode', at or 'not under %s once unpacked - read the output above' % HOME)

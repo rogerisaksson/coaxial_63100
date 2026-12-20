@@ -38,15 +38,15 @@ jobs:
     timeout-minutes: 120
     steps:
       - uses: actions/checkout@v7
-      # A Mac as it comes: no Homebrew, no Xcode, no command line tools. The python that drives is put by, off PATH.
+      # A Mac as it comes: no Homebrew, no Xcode, no command line tools. A standalone python drives, off PATH.
       - if: matrix.bare
         run: |
-          cp -R "$(python3 -c 'import sys; print(sys.prefix)')" "$RUNNER_TEMP/driver"
+          curl -fsSL "https://github.com/astral-sh/python-build-standalone/releases/download/20261215/cpython-3.14.11%2B20261215-aarch64-apple-darwin-install_only_stripped.tar.gz" | tar xz -C "$RUNNER_TEMP"
           sudo rm -rf /opt/homebrew /usr/local/bin/python3* /Library/Developer/CommandLineTools
           sudo mv /Applications /Applications_away && sudo mkdir /Applications
           sudo xcode-select --reset || true
       - run: |
-          driver="$(ls "$RUNNER_TEMP"/driver/bin/python3 2>/dev/null || command -v python3)"
+          driver="$(ls "$RUNNER_TEMP"/python/bin/python3 2>/dev/null || command -v python3)"
           "$driver" -X utf8 host/tools/dev/fresh.py --home "$RUNNER_TEMP/home" --logs "$RUNNER_TEMP/fresh"
       - if: always()
         run: tail -n 120 .cache/setup/install.log || true

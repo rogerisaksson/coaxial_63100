@@ -14,7 +14,7 @@ import tomllib
 
 from tools import HOST
 from tools.dev import depends
-from tools.dev.environment import LOCK, PYPROJECT, REQUIREMENTS
+from tools.dev.environment import LOCK, PYPROJECT, REQUIREMENTS, lock
 from tools.setup import ran, said
 
 #: The recipe both setups lay by; host/ as its distribution is named.
@@ -45,7 +45,7 @@ def _lacks(file, pinned=False):
     """What host/`file` asks that is not here - at the lock's versions where `pinned` -, '' where nothing."""
     path = os.path.join(HOST, file)
     importlib.invalidate_caches()
-    return ','.join(depends.unpinned(path, os.path.join(HOST, LOCK)) if pinned else depends.absent(path))
+    return ','.join(depends.unpinned(path, lock()) if pinned else depends.absent(path))
 
 
 def requirements(report):

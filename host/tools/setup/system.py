@@ -8,10 +8,13 @@ import glob
 import importlib.util
 import os
 import platform
+import re
 import shutil
 import subprocess
 import sys
 import sysconfig
+
+from tools.setup import physics
 
 #: The header a python's C extensions are built on.
 PYTHON_H = 'Python.h'
@@ -32,7 +35,8 @@ NAMES = {
     'venv': {'apt-get': ('python%s-venv' % MINOR,)},
     'headers': {'apt-get': ('python%s-dev' % MINOR,), 'dnf': ('python3-devel',),
                 'zypper': ('python%s-devel' % MINOR.replace('.', ''),)},
-    'compiler': {'apt-get': ('build-essential',), 'dnf': ('gcc', 'gcc-c++', 'make'),
+    'tools': {},
+    'compiler': {'brew': ('gcc',), 'apt-get': ('build-essential',), 'dnf': ('gcc', 'gcc-c++', 'make'),
                  'zypper': ('gcc', 'gcc-c++', 'make'), 'pacman': ('base-devel',)},
     'git': {'apt-get': ('git',), 'dnf': ('git',), 'zypper': ('git',), 'pacman': ('git',), 'brew': ('git',)},
     'gl': {'apt-get': ('libegl1', 'libgl1-mesa-dri'), 'dnf': ('mesa-libEGL', 'mesa-dri-drivers'),
@@ -49,8 +53,11 @@ NAMES = {
     'docker': {'apt-get': ('docker.io',), 'dnf': ('moby-engine',), 'zypper': ('docker',), 'pacman': ('docker',),
                'brew': ('--cask', 'docker-desktop')},
 }
+#: A GNU compiler as Homebrew names it: macOS' own gcc is clang, and every system's cores are one compiler's.
+GNU = re.compile(r'gcc-\d+$')
 #: What the terminal runs on; what the firmware is built and emulated with; what the gate in containers takes.
-TERMINAL, FIRMWARE, GATE = (('venv', 'headers', 'compiler', 'git', 'gl'), ('cmake', 'ninja', 'arm-none-eabi-gcc', 'icu'),
+TERMINAL, FIRMWARE, GATE = (('venv', 'headers', 'tools', 'compiler', 'git', 'gl') + (('cmake',) if physics.here() else ()),
+                            ('cmake', 'ninja', 'arm-none-eabi-gcc', 'icu'),
                             ('docker',))
 #: Where Mesa keeps the drivers its EGL draws by, its software one among them.
 DRIVERS = ('/usr/lib*/dri/*_dri.so', '/usr/lib/*/dri/*_dri.so', '/usr/lib*/libgallium*.so*', '/usr/lib/*/libgallium*.so*')
@@ -68,11 +75,18 @@ def _venv():
     return all(importlib.util.find_spec(name) is not None for name in ('ensurepip', 'venv'))
 
 
+def _tools():
+    """Whether macOS has its command line tools, the headers and the linker every compiler there goes by."""
+    return platform.system() != 'Darwin' or subprocess.call(
+        ['xcode-select', '-p'], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL) == 0
+
+
 def _compiler():
-    """Whether a C compiler runs: macOS puts a stub that opens a window where the command line tools are not."""
-    if platform.system() == 'Darwin':
-        return subprocess.call(['xcode-select', '-p'], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL) == 0
-    return any(shutil.which(cc) for cc in COMPILERS)
+    """Whether the cores' compiler is here: GNU's by its own name on macOS, any of COMPILERS elsewhere."""
+    if platform.system() != 'Darwin':
+        return any(shutil.which(cc) for cc in COMPILERS)
+    return any(GNU.match(name) for folder in os.environ.get('PATH', '').split(os.pathsep) if os.path.isdir(folder)
+               for name in os.listdir(folder))
 
 
 def _gl():
@@ -88,7 +102,7 @@ def _icu():
 
 def stands(need):
     """Whether `need` is here, whoever laid it."""
-    asked = {'venv': _venv, 'compiler': _compiler, 'gl': _gl, 'icu': _icu,
+    asked = {'venv': _venv, 'tools': _tools, 'compiler': _compiler, 'gl': _gl, 'icu': _icu,
              'headers': lambda: os.path.isfile(os.path.join(sysconfig.get_paths()['include'], PYTHON_H))}
     return asked[need]() if need in asked else shutil.which(need) is not None
 

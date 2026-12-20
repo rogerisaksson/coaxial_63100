@@ -24,12 +24,16 @@ import tomllib
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 from tools import HOST  # noqa: E402 - the standard library's alone, as this file runs before what it installs
+from tools.setup import physics  # noqa: E402
+from tools.setup.ran import KEPT  # noqa: E402
 
 #: The host cores built once, before a page opens on them - the front page's warm-up builds the same.
 CORES = ('raster', 'quick', 'aero', 'mppi', 'stand', 'libm_quick', 'wbc', 'prefetch', 'identify', 'vision', 'way',
          'native')
 #: What host/ asks for, the versions it is held to, and the package's own file, each in host/.
 REQUIREMENTS, LOCK, PYPROJECT = 'requirements.txt', 'constraints.txt', 'pyproject.toml'
+#: What the lock pins that a system's processor has no wheel of: the version taken there, the newest that has one.
+INSTEAD: dict[tuple[str, str], dict[str, str]] = {physics.INTEL_MAC: {'cryptography': '48.0.1'}}
 #: numpy's wheels built on OpenBLAS for a Mac, by its machine - those of the oldest system each is built for -,
 #: the library's file in one, and what a python says of its numpy: its version and its folder.
 OPENBLAS_WHEELS = {'arm64': 'macosx_11_0_arm64', 'x86_64': 'macosx_10_15_x86_64'}
@@ -39,18 +43,34 @@ NUMPY_SAYS = 'import numpy, os; print(numpy.__version__, os.path.dirname(numpy._
 PIP = ('--disable-pip-version-check', '--retries', '10', '--timeout', '60')
 
 
+def lock():
+    """The constraints this machine is held to: host/constraints.txt, or a copy kept with INSTEAD's versions in it."""
+    path, instead = os.path.join(HOST, LOCK), INSTEAD.get((sys.platform, platform.machine()))
+    if not instead or not os.path.isfile(path):
+        return path
+    with open(path, encoding='utf-8') as f:
+        lines = f.read().splitlines()
+    os.makedirs(KEPT, exist_ok=True)
+    with open(os.path.join(KEPT, LOCK), 'w', encoding='utf-8') as f:
+        for line in lines:
+            name = line.split('==')[0].strip()
+            f.write('%s==%s\n' % (name, instead[name]) if name in instead else line + '\n')
+    return os.path.join(KEPT, LOCK)
+
+
 def install(requirements):
     """`requirements` installed into this python held to the constraints - host/requirements.txt and the package's
     build requirements where none is named: pip's exit code."""
     pip = [sys.executable, '-m', 'pip', 'install', *PIP]
-    constraints = os.path.join(HOST, LOCK)
+    constraints = lock()
     through = ['-c', constraints] if os.path.isfile(constraints) else []
     build = []
     if not requirements:
         with open(os.path.join(HOST, PYPROJECT), 'rb') as f:
             build = tomllib.load(f)['build-system']['requires']
         requirements = [os.path.join(HOST, REQUIREMENTS)]
-    return subprocess.call([*pip, *[w for r in requirements for w in ('-r', r)], *through, *build]) or blas()
+    return subprocess.call([*pip, *[w for r in requirements for w in ('-r', r)], *through, *build],
+                           env=dict(os.environ, **physics.environment())) or blas()
 
 
 def blas():
