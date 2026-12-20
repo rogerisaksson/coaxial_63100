@@ -191,9 +191,17 @@ def _cc_env():
     return env
 
 
+@functools.cache
+def _compilers():
+    """The gate every compiler this process runs passes, whichever thread asks: as many at once as its processors."""
+    return threading.BoundedSemaphore(compile_workers(os.cpu_count() or 1))
+
+
 def _ran(cc, args, env):
-    """Compiler `cc` run on `args` in the environment `env`, what it says kept."""
-    return subprocess.run([cc] + args, env=env, capture_output=True, text=True, encoding='utf-8', errors='replace')
+    """Compiler `cc` run on `args` in the environment `env`, what it says kept: through the process's gate, so `held`'s
+    build threads, each a long program's sources at once (`_apart`), never run more compilers than processors."""
+    with _compilers():
+        return subprocess.run([cc] + args, env=env, capture_output=True, text=True, encoding='utf-8', errors='replace')
 
 
 def _warned(done):

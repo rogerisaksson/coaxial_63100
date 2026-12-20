@@ -2,6 +2,10 @@
 import ctypes
 import os
 import tempfile
+import threading
+
+#: How long a build stands still with every slot of the compilers' gate taken, s, and the most it then takes.
+GATE_HELD_S, GATE_ENDS_S = 0.5, 60.0
 
 
 def test_a_drawing_s_pieces_side_by_side(report):
@@ -58,11 +62,26 @@ def test_a_library_is_compiled_a_source_at_a_time(report):
         quarter = ctypes.CDLL(lib).quarter
         quarter.restype, quarter.argtypes = ctypes.c_double, [ctypes.c_double]
         answer = quarter(8.0)
+        gate, slots, ended = build._compilers(), 0, threading.Event()      # pyright: ignore[reportPrivateUsage]
+        while gate.acquire(blocking=False):
+            slots += 1
+
+        def again():
+            """The library built once more, its end told."""
+            build.build(cc, sources, [], 'setup_gate_%d' % os.getpid(), ('-lm',))
+            ended.set()
+        threading.Thread(target=again, daemon=True).start()
+        stood = not ended.wait(GATE_HELD_S)
+        for _ in range(slots):
+            gate.release()
+        let = ended.wait(GATE_ENDS_S)
     compiled = [args for args in runs if '-c' in args]
     report.check('two sources, two compilers and a linker; the library answers',
                  len(compiled) == 2 and len(runs) == 3 and answer == 2.0 and not warnings, (len(runs), answer, warnings))
     report.check("what is the linker's is told it alone", '-lm' in runs[-1] and not any('-lm' in args for args in compiled))
     report.check('the cores built wide are cores', set(environment.WIDE) < set(environment.CORES))
+    report.check("a compiler waits on the process's gate, a slot a processor, and runs once one is let go",
+                 stood and let and slots == build.compile_workers(os.cpu_count() or 1), (stood, let, slots))
 
 
 
