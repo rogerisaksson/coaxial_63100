@@ -99,16 +99,23 @@ def cd_induced(ae):
     return float(ae.get('cd_induced', round(1.0 / (math.pi * span_efficiency(ae) * ar), 3)))
 
 
-def _heli_drag_shares(he, inf_fl):
-    prof = float(he.get('profile_drag_share', inf_fl))
+def _heli_drag_shares(he, lb):
+    """(profile, induced, cyclic) shares of the main rotor's torque at full collective: the profile's its blades'
+    at no collective beside that (`rotor_bemt`) - taken at the inflow's floor, 0.35, a hover's torque stood
+    2.5 times a 550's and the tail's thrust against it leant the helicopter 12 degrees."""
+    mr, gear = rotor_spec(he, lb, 'main_rotor'), float(he['main_gear'])
+    d_m, blades, chord = float(mr['diameter_m'] or 0.0), int(mr['blades'] or 2), float(mr['chord_m'] or 0.0)
+    full, none = (solver_aero.rotor_bemt(d_m, pitch, gear, blades=blades, chord_m=chord)[1]
+                  for pitch in (math.radians(float(he['collective_deg'])), 0.0))
+    prof = float(he.get('profile_drag_share', round(none / full, 2)))
     ind = float(he.get('induced_drag_share', round(2.0 - prof, 2)))
     ratio = float(he['cyclic_deg']) / float(he['collective_deg'])
     cyc = float(he.get('cyclic_drag_share', round(ratio * ratio, 1)))
     return prof, ind, cyc
 
 
-def _drive_loads(he, ae, inv, inf_fl, o_cl, o_pulse, a_pw):
-    prof, ind, cyc = _heli_drag_shares(he, inf_fl)
+def _drive_loads(shares, ae, inv, inf_fl, o_cl, o_pulse, a_pw):
+    prof, ind, cyc = shares
     cd0, cdi = float(ae['cd0']), cd_induced(ae)
     wep_ratio = float(inv['wep_amps']) / float(inv['flight_amps'])
     ae_tp = round(1.0 + _d.AERO_LOAD_TAIL_PW_X * a_pw * (cd0 + cdi), 2)
@@ -159,7 +166,7 @@ def _helicopter_blocks(he, mat, lb, rho, j0, inf_fl, *, rack):
     cf, wall = mat['cf_kg_m3'], mat['min_wall_m']
     h_j = round(solver_aero.blade_inertia(h_d, cf, wall, blades=mr['blades'], chord_m=mr['chord_m']) / (h_gear * h_gear), 6)
     ht_j = round(solver_aero.blade_inertia(ht_d, cf, wall, blades=tr['blades'], chord_m=tr['chord_m']) * (ht_gear * ht_gear), 6)
-    h_prof, h_ind, h_cyc = _heli_drag_shares(he, inf_fl)
+    h_prof, h_ind, h_cyc = _heli_drag_shares(he, lb)
     h_sl, h_fr = servoed.slews(rack)
     return {
         'swashplate_550_3d': ('main_rotor', {
@@ -307,5 +314,5 @@ def aero_blocks(crafts, mat, inv, rho, g=None, lib=None):
             'propwash_share': a_pw, 'inflow_floor': inf_fl,
             'pitch_slew': a_sl['pitch'], 'roll_slew': a_sl['roll'], 'yaw_slew': a_sl['yaw'], 'servo_frame': a_fr,
         }),
-        **_drive_loads(he, ae, inv, inf_fl, o_cl, o_pulse, a_pw),
+        **_drive_loads(_heli_drag_shares(he, lb), ae, inv, inf_fl, o_cl, o_pulse, a_pw),
     }

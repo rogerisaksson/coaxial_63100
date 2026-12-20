@@ -25,4 +25,5 @@ from machine.aircraft.helicopter.sky import Sky
 
 #: Derived course acceleration sphere, axial inflow ceiling, dedicated card, and dynamic sphere.
 COURSE_SPHERE, COURSE_PITCH, COURSE_CARD, course_sphere = _course.craft_setup(
-    _af, _course.HELI_WAYS, _SO3['smooth_pole_base'] + _SO3['smooth_pole_boost'])
+    _af, _course.HELI_WAYS, _SO3['smooth_pole_base'] + _SO3['smooth_pole_boost'], _course.HELI_WAYS_G,
+    _course.HELI_WAYS_M_S)

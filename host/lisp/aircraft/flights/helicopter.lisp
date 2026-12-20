@@ -110,9 +110,9 @@
 (defstunt flip_in
   (base high) (flip -0.5) (nose -1.0))
 
-; The routine's half flip into inverted, snapped: half a turn in its half second.
+; The routine's half flip into inverted, snapped: half a turn in its quarter second.
 (defstunt snap_in
-  (base flip_in) (flip -1.0))
+  (base flip_in) (flip -2.0))
 
 (defstunt inverted
   (base high) (nose -1.0) (height 0.2m))
@@ -124,7 +124,17 @@
   (base high) (nose -2.0) (height 0.95m))
 
 (defstunt piro_flip
-  (base high) (flip -1.0) (turn 360.0deg_s) (height 0.95m))
+  (base high) (flip -1.6) (turn 360.0deg_s) (height 0.95m))
+
+; The head at a 3D machine's speed turns the figures at its pace: a roll in half a second, two turns in one.
+(defstunt snap_roll
+  (base high) (roll 2.0))
+
+(defstunt snap_double_flip
+  (base high) (height 1.5m) (flip -2.0))
+
+(defstunt snap_double_roll
+  (base high) (height 1.5m) (roll 2.0))
 
 (defroutine helicopter_3d
   (stage idle (stunt down) (duration 2.0s) (ramp 0.0s) (gate fit))
@@ -136,17 +146,17 @@
   (stage funnel (stunt funnel) (duration LAP_S) (ramp 1.0s))
   (stage spiral (stunt spiral) (duration LAP_S) (ramp 1.0s))
   (stage home (stunt catch) (duration 1.8s) (ramp 1.2s) (gate held))
-  (stage flip (stunt snap_in) (duration 0.5s) (ramp 0.0s))
+  (stage flip (stunt snap_in) (duration 0.25s) (ramp 0.0s))
   (stage inverted (stunt inverted) (duration 1.2s) (ramp 0.0s))
   (stage piro-inv (stunt inv_piro) (duration 1.5s) (ramp 0.0s))
   (stage tic-toc (stunt tictoc) (duration 2.0s) (ramp 0.0s))
-  (stage piro-flip (stunt piro_flip) (duration 1.0s) (ramp 0.0s))
+  (stage piro-flip (stunt piro_flip) (duration 0.625s) (ramp 0.0s))
   (stage catch (stunt catch) (duration 0.6s) (ramp 0.0s) (gate held))
-  (stage roll (stunt roll) (duration 0.8s) (ramp 0.0s))
+  (stage roll (stunt snap_roll) (duration 0.5s) (ramp 0.0s))
   (stage catch (stunt catch_high) (duration 0.6s) (ramp 0.0s) (gate held))
-  (stage double-flip (stunt double_flip) (duration 1.6s) (ramp 0.0s))
+  (stage double-flip (stunt snap_double_flip) (duration 1.0s) (ramp 0.0s))
   (stage catch (stunt catch_high) (duration 0.6s) (ramp 0.0s) (gate held))
-  (stage double-roll (stunt double_roll) (duration 1.6s) (ramp 0.0s))
+  (stage double-roll (stunt snap_double_roll) (duration 1.0s) (ramp 0.0s))
   (stage catch (stunt catch) (duration 0.6s) (ramp 0.0s) (gate held))
   (stage level (stunt hover) (duration 2.0s) (ramp 1.5s) (gate held))
   (stage full_tilt (stunt sky) (duration 1.4s) (ramp 0.0s))

@@ -96,7 +96,7 @@ def _control_and_traj_blocks(crafts, inv, ar, hover, amb, aero_blk, body_blk, *,
     a_sound = math.sqrt(AIR_GAMMA * AIR_GAS_CONSTANT * (amb + KELVIN_AT_ZERO_C))
     i_fl, i_wep = float(inv['flight_amps']), float(inv['wep_amps'])
     h_d = polars.rotor_spec(he, lib, 'main_rotor')['diameter_m']
-    h_mw = h_tw = round(HELI_TIP_MACH * a_sound / (0.5 * h_d), 1)      # the tail on the same drive, by its belt
+    h_mw = h_tw = round(HELI_TIP_MACH * a_sound / (0.5 * h_d) * float(he['main_gear']), 1)   # the drive's, by its gear
     heli_boost = solver_aero.stunt_boost(i_fl, i_wep, HELI_TIP_MACH)
     gov_3g = _d.GOV_3G_QUANTUM * round(w_hover * math.sqrt(3.0) / _d.GOV_3G_QUANTUM)
     o_mw = a_mw = gov_3g

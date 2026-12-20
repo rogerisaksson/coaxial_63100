@@ -46,13 +46,16 @@ tail_servo = "HBL880"
 disc_height_m = 0.22
 collective_deg = 14.0
 cyclic_deg = 10.0
-main_gear = 3.2
+# The head governed at a 3D machine's speed - 2 010 rpm, 2 290 boosted (`design.HELI_TIP_MACH`) -, the drive 3
+# turns a head's: full collective there takes the inverter's flight clamp. At 3.2, the head's speed taken for
+# the drive's, the head turned 1 074 rpm and full collective took 15 A of its 60.
+main_gear = 3.0
 tail_boom_m = 0.85
 tail_pitch_deg = 16.0
 # The helicopter's one drive turns its tail by a belt off the main gear, the tail rotor's turns a main rotor
-# turn: the tail at a belt-driven 600's own speed (Mikado Logo 690 SX: 9520 tail rpm) on the helicopter's
-# governed head of 1074 rpm - the ratio high where the head turns slow, the tail rotor turning as built.
-tail_belt = 8.86
+# turn: its tip at 180 m/s on the boosted head, its thrust on the boom 1.8 times the main rotor's torque at full
+# collective - at 4.8 the tail lost that torque and the helicopter spun 29 rad/s up its full tilt.
+tail_belt = 6.8
 skid_h_m = 0.15
 skid_span_m = 0.17
 strut_aft_m = -0.10

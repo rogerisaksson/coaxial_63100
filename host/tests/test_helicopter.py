@@ -46,11 +46,12 @@ def test_helicopter_stunt_routine(report):
                  max(p['tilt'] for p in funnel) > 22.0 and max(p['r'] for p in funnel) > 2.0
                  and abs(spiral[-1]['h'] - up) < 0.1)
     inv, piro_inv, tictoc = by_stage['inverted'], by_stage['piro-inv'], by_stage['tic-toc']
+    low = -0.5 * helicopter.GRAVITY / helicopter.PULL_MAX      # negative collective: past half a hover's share
     report.check('inverted hover and inverted pirouette fly upside-down on negative collective, '
                  'the floor bearing its share',
                  inv[-1]['tilt'] > 170.0 and inv[-1]['r11'] < -0.98 and inv[-1]['borne'] > 18.0
-                 and inv[-1]['coll'] < -0.15 and inv[-1]['held'] and inv[-1]['r'] < aerokin.HELD_SPOT_M
-                 and min(p['tilt'] for p in piro_inv) > 165.0 and max(p['coll'] for p in piro_inv) < -0.15)
+                 and inv[-1]['coll'] < low and inv[-1]['held'] and inv[-1]['r'] < aerokin.HELD_SPOT_M
+                 and min(p['tilt'] for p in piro_inv) > 165.0 and max(p['coll'] for p in piro_inv) < low)
     report.check('elevator tic-tocs rock across 90 deg vertical snapping collective + and -',
                  min(p['tilt'] for p in tictoc) < 60.0 and max(p['tilt'] for p in tictoc) > 120.0
                  and max(p['lift'] for p in tictoc) > 25.0 and min(p['lift'] for p in tictoc) < -20.0

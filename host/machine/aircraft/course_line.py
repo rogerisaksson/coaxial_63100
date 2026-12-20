@@ -16,6 +16,10 @@ WAYS = ((3.8, 0.988, 0.12, 0.04), (-20.5, 1.163, 0.21, -0.02), (-8.8, 1.036, -0.
 #: The sphere WAYS were laid on, g: past it the crossings fly lines they were never laid for - a
 #: quad of more pull struck gate 1 and the house at 5.4 g, missed a gate in eight flights at 4.9 g.
 WAYS_G = 4.63
+#: The spheres the helicopter's and the ornithopter's crossings were laid on, g (`craft_sphere`'s most), and the
+#: helicopter's dive's ceiling there, m/s: on a head turned twice as fast the helicopter planned on 11 g and
+#: struck gate 6, and dived gate 7 at 29 m/s of inflow, 0.9 m high in three turbulent airs of twelve.
+HELI_WAYS_G, ORNI_WAYS_G, HELI_WAYS_M_S = 2.70, 3.05, 15.5
 #: Where the helicopter crosses each gate on WAYS' tangents, `(across, up)` m off its middle:
 #: laid by flight on its derived headroom sphere (`craft_sphere`, 2.70 g) with its own inflow,
 #: drag, attitude swing and prefilter lead, 0.03 m rms.
@@ -82,17 +86,18 @@ def quad_pull_share():
     return max(0.0, min((full - reserve) / full, WAYS_SHARE))
 
 
-def craft_sphere(craft, floor_g, have=None):
+def craft_sphere(craft, floor_g, have=None, laid_g=math.inf):
     """Course acceleration sphere, m/s^2, for a decoupled-torque craft (`helicopter`,
     `ornithopter`): what its boards and governor have (`have`, defaulting to its bench
-    envelope) less its law's wind and outer-loop correction reserve, at least `floor_g` g."""
+    envelope) less its law's wind and outer-loop correction reserve, at least `floor_g` g, at
+    the most the sphere its crossings were laid on, `laid_g` g."""
     if have is None:
         w_top = getattr(craft, 'W_TOP', pull.TOP)
         top = craft.K_THRUST * w_top * w_top / craft.MASS_KG
         have = aerokin.HEADROOM * min(craft.PULL_MAX, top)
     cda = craft.wing_cda() if hasattr(craft, 'wing_cda') else craft.BODY_CDA
     reserve = correction_reserve(craft.MASS_KG, cda, craft.RHO)
-    return max(floor_g * craft.GRAVITY, have - reserve)
+    return max(floor_g * craft.GRAVITY, min(have - reserve, laid_g * craft.GRAVITY))
 
 
 def even(fine, ds):

@@ -27,6 +27,7 @@ from machine.aircraft import aerokin, course_line as _cl, grounds, quad
 #: line's own crossing, till it was 0.01 m rms.
 TENSION, DS, LAPS, SLOPE = 0.942, 0.25, 2, 1.085
 WAYS, HELI_WAYS, ORNI_WAYS = _cl.WAYS, _cl.HELI_WAYS, _cl.ORNI_WAYS
+HELI_WAYS_G, ORNI_WAYS_G, HELI_WAYS_M_S = _cl.HELI_WAYS_G, _cl.ORNI_WAYS_G, _cl.HELI_WAYS_M_S
 
 #: The plan (raw - a dive pushed inverted, no level flight kept): a sphere about gravity, PULL of
 #: what the rotors pull on the flight's clamp - no more than they have (`aerokin.seen`) -, the
@@ -235,11 +236,11 @@ def line(route, now):
 line.ways = None
 
 
-def craft_sphere(craft, have=None):
+def craft_sphere(craft, have=None, laid_g=math.inf):
     """Course acceleration sphere, m/s^2, for a decoupled-torque craft (`helicopter`,
     `ornithopter`): what it has less its law's wind and outer-loop correction reserve, at least
-    FLOOR of gravity."""
-    return _cl.craft_sphere(craft, FLOOR, have)
+    FLOOR of gravity, at the most the sphere its crossings were laid on, `laid_g` g."""
+    return _cl.craft_sphere(craft, FLOOR, have, laid_g)
 
 
 def craft_card(ways, kp, kd, drag, pitch, smooth_pole=0.0):
@@ -256,14 +257,14 @@ def craft_card(ways, kp, kd, drag, pitch, smooth_pole=0.0):
     return _card(giver)
 
 
-def craft_setup(craft, ways, smooth_pole=0.0):
+def craft_setup(craft, ways, smooth_pole=0.0, laid_g=math.inf, laid_m_s=math.inf):
     """`(COURSE_SPHERE, COURSE_PITCH, COURSE_CARD, course_sphere)` for a decoupled craft
     airframe `craft` on its dedicated crossings `ways` and SO(3) prefilter `smooth_pole`."""
     cda = getattr(craft, 'wing_cda', lambda: craft.BODY_CDA)()
-    pitch = craft.inflow_v0(craft.GOV_RAD_S * craft.STUNT_BOOST)
+    pitch = min(craft.inflow_v0(craft.GOV_RAD_S * craft.STUNT_BOOST), laid_m_s)
     card = craft_card(ways, craft.ATT_KP, craft.ATT_KD,
                       0.5 * craft.RHO * cda / craft.MASS_KG, pitch, smooth_pole)
-    return craft_sphere(craft), pitch, card, lambda have=None: craft_sphere(craft, have)
+    return craft_sphere(craft, None, laid_g), pitch, card, lambda have=None: craft_sphere(craft, have, laid_g)
 
 
 def _sphered(lap, seen, dt, pull_share):
