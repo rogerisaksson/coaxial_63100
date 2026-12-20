@@ -20,8 +20,10 @@ import sys
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 
+from tools.cores import ROBOT_VAR
+
 if __name__ == '__main__' and '--write' in sys.argv:
-    os.environ.pop('COAXIAL_ROBOT', None)
+    os.environ.pop(ROBOT_VAR, None)
 
 import numpy as np
 
@@ -70,6 +72,36 @@ def inertia(m, body):
                      for i, j in zip(*np.triu_indices(3))])
 
 
+def _under(m, body, root):
+    """Whether `body` is `root` or hangs of it."""
+    while body and body != root:
+        body = int(m.body_parentid[body])
+    return body == root
+
+
+def _link(m, j, final, kind):
+    """What joint `j`'s link is of itself, its place in the chain aside: the inertia its body's where `final`, its last."""
+    body, dof = int(m.jnt_bodyid[j]), int(m.jnt_dofadr[j])
+    return {'name': m.joint(j).name, 'body': body, 'frame': final,
+            'armature': float(m.dof_armature[dof]),
+            'stop': _stop(m, j),
+            'passive': (float(m.jnt_stiffness[j]), float(m.dof_damping[dof]),
+                        float(m.qpos_spring[m.jnt_qposadr[j]])),
+            'about': inertia(m, body) if final else np.zeros(6),
+            'mass': float(m.body_mass[body]) if final else 0.0,
+            'com': np.array(m.body_ipos[body], float) if final else np.zeros(3),
+            'kind': kind, 'clamp': 0.0, 'peak': 0.0, 'kt': 0.0, 'pair': 0}
+
+
+def _hinged(m, j, parent, first):
+    """Joint `j`'s link in the chain: its `parent`, its frame in the parent's - its body's where it is the body's `first`
+    joint -, its screw."""
+    body = int(m.jnt_bodyid[j])
+    a, c = np.array(m.jnt_axis[j], float), np.array(m.jnt_pos[j], float)
+    return {'parent': parent, 'R': rotation(m.body_quat[body]) if first else np.eye(3),
+            'p': np.array(m.body_pos[body], float) if first else np.zeros(3), 'S': np.concatenate([a, np.cross(c, a)])}
+
+
 def links(b=None):
     """The links, link 0 the pelvis: {name, parent, R, p, S, about, mass, com, armature, stop,
     passive (k, d, rest), kind, clamp, peak, kt, pair, body, frame} - `frame` where the link's
@@ -83,27 +115,12 @@ def links(b=None):
     pelvis = m.body('pelvis').id
     act, held = [int(d) for d in b.act], [int(d) for d in b.held]
     rows, last = [], {}
-    for body in range(m.nbody):
-        up = body
-        while up and up != pelvis:
-            up = int(m.body_parentid[up])
-        if up != pelvis:
-            continue
+    for body in (body for body in range(m.nbody) if _under(m, body, pelvis)):
         first = int(m.body_jntadr[body])
         joints = range(first, first + int(m.body_jntnum[body]))
         for k, j in enumerate(joints):
-            final = k == len(joints) - 1
-            dof = int(m.jnt_dofadr[j])
-            row = {'name': m.joint(j).name, 'body': body, 'frame': final,
-                   'armature': float(m.dof_armature[dof]),
-                   'stop': _stop(m, j),
-                   'passive': (float(m.jnt_stiffness[j]), float(m.dof_damping[dof]),
-                               float(m.qpos_spring[m.jnt_qposadr[j]])),
-                   'about': inertia(m, body) if final else np.zeros(6),
-                   'mass': float(m.body_mass[body]) if final else 0.0,
-                   'com': np.array(m.body_ipos[body], float) if final else np.zeros(3),
-                   'kind': DRIVEN if dof in act else HELD if dof in held else FREE,
-                   'clamp': 0.0, 'peak': 0.0, 'kt': 0.0, 'pair': 0}
+            final, dof = k == len(joints) - 1, int(m.jnt_dofadr[j])
+            row = _link(m, j, final, DRIVEN if dof in act else HELD if dof in held else FREE)
             if dof in act:
                 i = act.index(dof)
                 row.update(clamp=float(b.clamp[i]), peak=float(b.wep[i]), kt=float(b.kt[i]))
@@ -113,11 +130,7 @@ def links(b=None):
             else:
                 assert m.jnt_type[j] == mujoco.mjtJoint.mjJNT_HINGE
                 assert dof == 5 + len(rows)
-                a, c = np.array(m.jnt_axis[j], float), np.array(m.jnt_pos[j], float)
-                row.update(parent=last[int(m.body_parentid[body])] if k == 0 else len(rows) - 1,
-                           R=rotation(m.body_quat[body]) if k == 0 else np.eye(3),
-                           p=np.array(m.body_pos[body], float) if k == 0 else np.zeros(3),
-                           S=np.concatenate([a, np.cross(c, a)]))
+                row.update(_hinged(m, j, last[int(m.body_parentid[body])] if k == 0 else len(rows) - 1, k == 0))
             rows.append(row)
             last[body] = len(rows) - 1
     for p, r in b.pairs:
@@ -170,27 +183,52 @@ def standing(b):
     return r + list(qpos[:3]), list(qpos[7:7 + b.n - 6])
 
 
-def render(rows, b, stand=None):
-    """(header, source) for `rows`, the robot's `wbc.Body`'s."""
-    from machine.body import gait
-    n = 5 + len(rows)
-    stand = stand or standing(b)
-    loop_g = gait.table('loop')
-    names = [r['name'] for r in rows]
-    driven = [names.index(wbc_name) for wbc_name in _driven(b)]
-    held = [k for k, r in enumerate(rows) if r['kind'] == HELD]
-    buffers, buffer = b.buffers
-    loop_defs = ['#define WBC_LOOP_%s %d' % (c_name, i) for i, (c_name, _) in enumerate(LOOP_KEYS)]
-    header = '\n'.join([
+#: What the header declares of the source: each array and constant, and what it is.
+DECLARED = (
+    'extern const int    wbc_parent[WBC_LINKS];   /**< a link\'s parent; -1, the world, under the pelvis */',
+    'extern const double wbc_x[WBC_LINKS][12];    /**< its frame at rest in the parent\'s: R by rows, then p */',
+    'extern const double wbc_s[WBC_LINKS][6];     /**< its screw in its own frame, (w, v) */',
+    'extern const double wbc_mass[WBC_LINKS];     /**< the mass it carries, kg */',
+    'extern const double wbc_com[WBC_LINKS][3];   /**< its centre, in its frame */',
+    'extern const double wbc_about[WBC_LINKS][6]; /**< its inertia about it, its frame\'s axes: xx, xy, xz, yy, yz, zz */',
+    'extern const double wbc_armature[WBC_LINKS]; /**< the rotor\'s through the box, kg m^2 */',
+    'extern const double wbc_stop[WBC_LINKS][2];  /**< its stops, rad; lo > hi: none */',
+    'extern const double wbc_passive[WBC_LINKS][3]; /**< its spring N m/rad, damper N m s/rad, rest rad */',
+    'extern const int    wbc_kind[WBC_LINKS];     /**< free, driven or held */',
+    'extern const double wbc_clamp[WBC_LINKS];    /**< its drive\'s clamp, N m; 0 undriven */',
+    'extern const double wbc_peak[WBC_LINKS];     /**< its drive\'s peak at its board\'s amps, N m */',
+    'extern const double wbc_kt[WBC_LINKS];       /**< its drive\'s N m an ampere at the joint */',
+    'extern const int    wbc_pair[WBC_LINKS];     /**< the link sharing its rods + 1, negative on the second; 0 alone */',
+    'extern const int    wbc_driven[WBC_DRIVEN];  /**< the drives\' links, in the drives\' order */',
+    'extern const int    wbc_held[WBC_HELD];      /**< the held joints\' links */',
+    'extern const int    wbc_sole[2];             /**< the feet\'s links, left and right */',
+    'extern const int    wbc_knee[2];             /**< the knees\' links */',
+    'extern const int    wbc_buffer_link[WBC_BUFFERS]; /**< the master insert\'s buffers: each one\'s link */',
+    'extern const double wbc_buffer_stop[WBC_BUFFERS][2]; /**< its stop rad and side, 1 a low end */',
+    'extern const double wbc_buffer[4];           /**< their width rad, stiffness 1/s^2, damping 1/s, reach s */',
+    'extern const double wbc_loop[WBC_LOOP];      /**< [gait.loop] gains, bounds and weights */',
+    'extern const int    wbc_trunk;               /**< the trunk\'s link */',
+    'extern const double wbc_sole_at[3];          /**< a sole\'s middle, in its foot\'s frame */',
+    'extern const double wbc_sole_corner[4][3];   /**< its corners */',
+    'extern const double wbc_total_mass;          /**< kg */',
+    'extern const double wbc_gravity[3];          /**< m/s^2, world frame */',
+    'extern const double wbc_stand_base[12];     /**< the robot\'s stand: the pelvis\'s frame, R by rows, then p */',
+    'extern const double wbc_stand_q[WBC_N - 6]; /**< and the hinges\' angles, rad */',
+    'extern const char *const wbc_name[WBC_LINKS]; /**< the joint\'s name */',)
+
+
+def _header(rows, driven, held, b):
+    """wbc_model.h's text: the model's sizes, its kinds, its loop's places and what the source holds."""
+    return '\n'.join([
         '/** wbc_model.h - %s */' % NOTICE,
         '#ifndef WBC_MODEL_H', '#define WBC_MODEL_H', '',
         '/** Links, link 0 the floating pelvis; the robot\'s degrees of freedom, 6 of them the pelvis\'s:',
         '    link k > 0 is u[5 + k]; the drives and the held joints, as links. */',
         '#define WBC_LINKS %d' % len(rows),
-        '#define WBC_N %d' % n,
+        '#define WBC_N %d' % (5 + len(rows)),
         '#define WBC_DRIVEN %d' % len(driven),
         '#define WBC_HELD %d' % len(held),
-        '#define WBC_BUFFERS %d' % len(buffers),
+        '#define WBC_BUFFERS %d' % len(b.buffers[0]),
         '#define WBC_LOOP %d' % len(LOOP_KEYS), '',
         '/** The world\'s gravity, m/s^2, down its y: -wbc_gravity[1] where a constant is asked. */',
         '#define WBC_GRAVITY %r' % float(-b.m.opt.gravity[1]), '',
@@ -198,38 +236,26 @@ def render(rows, b, stand=None):
         '#define WBC_FREE %d' % FREE, '#define WBC_IS_DRIVEN %d' % DRIVEN,
         '#define WBC_IS_HELD %d' % HELD, '',
         '/** Whole-body loop table indices (wbc_loop). */',
-        *loop_defs, '',
-        'extern const int    wbc_parent[WBC_LINKS];   /**< a link\'s parent; -1, the world, under the pelvis */',
-        'extern const double wbc_x[WBC_LINKS][12];    /**< its frame at rest in the parent\'s: R by rows, then p */',
-        'extern const double wbc_s[WBC_LINKS][6];     /**< its screw in its own frame, (w, v) */',
-        'extern const double wbc_mass[WBC_LINKS];     /**< the mass it carries, kg */',
-        'extern const double wbc_com[WBC_LINKS][3];   /**< its centre, in its frame */',
-        'extern const double wbc_about[WBC_LINKS][6]; /**< its inertia about it, its frame\'s axes: xx, xy, xz, yy, yz, zz */',
-        'extern const double wbc_armature[WBC_LINKS]; /**< the rotor\'s through the box, kg m^2 */',
-        'extern const double wbc_stop[WBC_LINKS][2];  /**< its stops, rad; lo > hi: none */',
-        'extern const double wbc_passive[WBC_LINKS][3]; /**< its spring N m/rad, damper N m s/rad, rest rad */',
-        'extern const int    wbc_kind[WBC_LINKS];     /**< free, driven or held */',
-        'extern const double wbc_clamp[WBC_LINKS];    /**< its drive\'s clamp, N m; 0 undriven */',
-        'extern const double wbc_peak[WBC_LINKS];     /**< its drive\'s peak at its board\'s amps, N m */',
-        'extern const double wbc_kt[WBC_LINKS];       /**< its drive\'s N m an ampere at the joint */',
-        'extern const int    wbc_pair[WBC_LINKS];     /**< the link sharing its rods + 1, negative on the second; 0 alone */',
-        'extern const int    wbc_driven[WBC_DRIVEN];  /**< the drives\' links, in the drives\' order */',
-        'extern const int    wbc_held[WBC_HELD];      /**< the held joints\' links */',
-        'extern const int    wbc_sole[2];             /**< the feet\'s links, left and right */',
-        'extern const int    wbc_knee[2];             /**< the knees\' links */',
-        'extern const int    wbc_buffer_link[WBC_BUFFERS]; /**< the master insert\'s buffers: each one\'s link */',
-        'extern const double wbc_buffer_stop[WBC_BUFFERS][2]; /**< its stop rad and side, 1 a low end */',
-        'extern const double wbc_buffer[4];           /**< their width rad, stiffness 1/s^2, damping 1/s, reach s */',
-        'extern const double wbc_loop[WBC_LOOP];      /**< [gait.loop] gains, bounds and weights */',
-        'extern const int    wbc_trunk;               /**< the trunk\'s link */',
-        'extern const double wbc_sole_at[3];          /**< a sole\'s middle, in its foot\'s frame */',
-        'extern const double wbc_sole_corner[4][3];   /**< its corners */',
-        'extern const double wbc_total_mass;          /**< kg */',
-        'extern const double wbc_gravity[3];          /**< m/s^2, world frame */',
-        'extern const double wbc_stand_base[12];     /**< the robot\'s stand: the pelvis\'s frame, R by rows, then p */',
-        'extern const double wbc_stand_q[WBC_N - 6]; /**< and the hinges\' angles, rad */',
-        'extern const char *const wbc_name[WBC_LINKS]; /**< the joint\'s name */', '',
+        *['#define WBC_LOOP_%s %d' % (c_name, i) for i, (c_name, _) in enumerate(LOOP_KEYS)], '',
+        *DECLARED, '',
         '#endif', ''])
+
+
+def _each(name, rows, cells):
+    """The table `name` of `rows`, a line a row of its numbers (`cells` of it)."""
+    return 'const double %s = {\n  %s};' % (name, ',\n  '.join('{%s}' % _nums(cells(r)) for r in rows))
+
+
+def render(rows, b, stand=None):
+    """(header, source) for `rows`, the robot's `wbc.Body`'s."""
+    from machine.body import gait
+    stand = stand or standing(b)
+    loop_g = gait.table('loop')
+    names = [r['name'] for r in rows]
+    driven = [names.index(wbc_name) for wbc_name in _driven(b)]
+    held = [k for k, r in enumerate(rows) if r['kind'] == HELD]
+    buffers, buffer = b.buffers
+    header = _header(rows, driven, held, b)
     source = '\n'.join([
         '/** wbc_model.c - %s */' % NOTICE,
         '#include "wbc_model.h"', '',
@@ -245,26 +271,21 @@ def render(rows, b, stand=None):
         _ints('wbc_sole[2]', [names.index(s) for s in _soles(b, names)]),
         _ints('wbc_knee[2]', [names.index(s) for s in ('left_knee', 'right_knee')]),
         _ints('wbc_buffer_link[WBC_BUFFERS]', [driven[i] for i, _s, _d in buffers]),
-        'const double wbc_buffer_stop[WBC_BUFFERS][2] = {\n  %s};'
-        % (',\n  '.join('{%s}' % _nums((stop, side)) for _i, stop, side in buffers)),
+        _each('wbc_buffer_stop[WBC_BUFFERS][2]', buffers, lambda buffer: buffer[1:]),
         'const double wbc_buffer[4] = {%s};' % _nums(buffer),
         'const double wbc_loop[WBC_LOOP] = {\n   %s};' % _nums([loop_g[k] for _, k in LOOP_KEYS]),
         'const int wbc_trunk = %d;' % names.index(_last_joint(b, 'torso')), '',
         'const double wbc_sole_at[3] = {%s};' % _nums(b.sole),
-        'const double wbc_sole_corner[4][3] = {\n  %s};'
-        % (',\n  '.join('{%s}' % _nums(c) for c in b.corners)), '',
+        _each('wbc_sole_corner[4][3]', b.corners, list), '',
         'const char *const wbc_name[WBC_LINKS] = {\n  %s};' % (',\n  '.join('"%s"' % s for s in names)),
         '', _flat('wbc_mass', rows, lambda r: r['mass']),
         _flat('wbc_armature', rows, lambda r: r['armature']),
         _flat('wbc_clamp', rows, lambda r: r['clamp']),
         _flat('wbc_peak', rows, lambda r: r['peak']),
         _flat('wbc_kt', rows, lambda r: r['kt']), '',
-        'const double wbc_stop[WBC_LINKS][2] = {\n  %s};'
-        % (',\n  '.join('{%s}' % _nums(r['stop'] or (1.0, -1.0)) for r in rows)), '',
-        'const double wbc_passive[WBC_LINKS][3] = {\n  %s};'
-        % (',\n  '.join('{%s}' % _nums(r['passive']) for r in rows)), '',
-        'const double wbc_com[WBC_LINKS][3] = {\n  %s};'
-        % (',\n  '.join('{%s}' % _nums(r['com']) for r in rows)), '',
+        _each('wbc_stop[WBC_LINKS][2]', rows, lambda r: r['stop'] or (1.0, -1.0)), '',
+        _each('wbc_passive[WBC_LINKS][3]', rows, lambda r: r['passive']), '',
+        _each('wbc_com[WBC_LINKS][3]', rows, lambda r: r['com']), '',
         _table('wbc_x', 12, rows, lambda r: list(r['R'].ravel()) + list(r['p'])),
         _table('wbc_s', 6, rows, lambda r: r['S']),
         _table('wbc_about', 6, rows, lambda r: r['about'])])

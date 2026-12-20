@@ -128,16 +128,15 @@ def beside_fill_laid(orig_g):
     return fill
 
 
-def seen_laid(orig_g):
-    """Overlap `inekf_points` and non-seated `borne` with `wbc_gmo_step` inside `observer.beside`."""
-    from machine.law import latent, modal, motion
-    from machine.senses import edge, inekf, observer
+def _overlapped(orig_g, overlap):
+    """What `observer.beside` runs while its C is out: the grip felt, the InEKF's points laid and, the robot not seated,
+    what bears it read - the points, their shares and whether it was read in `overlap`."""
+    from machine.law import latent, modal
+    from machine.senses import edge
     from machine.texts import ortho
-    r1, r2, r3 = motion.OBS_R1, motion.OBS_R2, motion.OBS_R3
     palmar_off = latent.MANIFOLD.start + ortho.PALMAR
     to_sl, ischial, wt_idx, lg_sl = latent.TO, modal.ISCHIAL, modal.WEIGHT, modal.LET_GO
     palmar_idx, orig_glue = ortho.PALMAR, orig_g['inekf_glue']
-    overlap = [None, None, None, False]
 
     def _mid(g_, body_, s, dt):
         y_in, wt = g_['sense'], float(g_['fr'][wt_idx])
@@ -168,11 +167,24 @@ def seen_laid(orig_g):
             overlap[3] = True
         else:
             overlap[3] = False
+    return _mid
+
+
+def seen_laid(orig_g):
+    """Overlap `inekf_points` and non-seated `borne` with `wbc_gmo_step` inside `observer.beside`."""
+    from machine.law import latent, modal, motion
+    from machine.senses import inekf, observer
+    from machine.texts import ortho
+    r1, r2, r3 = motion.OBS_R1, motion.OBS_R2, motion.OBS_R3
+    palmar_off = latent.MANIFOLD.start + ortho.PALMAR
+    to_sl, wt_idx, lg_sl, palmar_idx = latent.TO, modal.WEIGHT, modal.LET_GO, ortho.PALMAR
+    overlap = [None, None, None, False]
+    mid = _overlapped(orig_g, overlap)
 
     def seen(g, dt):
         body, limbs = g['body'], g['limbs']
         qpos, qvel = g['estimated'](g['est'], body, g['sense'], dt)
-        s = observer.beside(g['observer'], g, body, limbs, qpos, qvel, dt, mid=_mid)
+        s = observer.beside(g['observer'], g, body, limbs, qpos, qvel, dt, mid=mid)
         obs = g['observer']
         soles_n, un, nrm, wt = obs['soles'], g['unanchored'], obs['normal'], float(g['fr'][wt_idx])
         s0, s1 = float(soles_n[0]) * float(un[0]) / wt, float(soles_n[1]) * float(un[1]) / wt

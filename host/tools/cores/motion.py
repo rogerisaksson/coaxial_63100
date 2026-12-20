@@ -96,19 +96,24 @@ def _typed(fields):
     return Imp
 
 
+def _offsets():
+    """[(wbc_imp_t's int, its value)] in its order: the modes, then where each of latent's and modal's entries stands."""
+    from machine.law import latent, modal
+    out = [('n', modal.N)] + [(m, getattr(modal, m.upper())) for m in MODES]
+    for mark, names, of in (('o_', OUT, latent), ('y_', Y, modal), ('f_', FR, modal), ('a_', A, modal)):
+        out += [(mark + name, _at(getattr(of, name.upper()))) for name in names]
+    return out
+
+
 def laid():
     """`k`: wbc_imp_t filled of the constants as they are now - `tools.sim.ballistic` sets
     them before the robot's session is laid."""
-    from machine.law import impedance, latent, modal, stride
+    from machine.law import impedance, modal, stride
     if (stride.ALONG, stride.LEFT, stride.UP) != (0, 1, 2) or modal.HANDS.shape != (modal.N, 2, 3):
         raise ValueError('wbc_imp_t reads the robot\'s way along, left, up and its hands (n, 2, 3)')
     if modal.N > 16:
         raise ValueError('wbc_imp_t lays %d modes at most, the robot has %d' % (16, modal.N))
-    ints = ([('n', modal.N)] + [(m, getattr(modal, m.upper())) for m in MODES]
-            + [('o_' + o, _at(getattr(latent, o.upper()))) for o in OUT]
-            + [('y_' + v, _at(getattr(modal, v.upper()))) for v in Y]
-            + [('f_' + f, _at(getattr(modal, f.upper()))) for f in FR]
-            + [('a_' + x, _at(getattr(modal, x.upper()))) for x in A])
+    ints = _offsets()
     doubles = [(name, np.ndim(v) > 0, np.atleast_1d(np.asarray(v, dtype=float))) for name, v in _doubles()]
     Imp = _typed(tuple([(name, ctypes.c_int) for name, _v in ints]
                        + [('free_by', ctypes.c_int * 3), ('hands', ctypes.c_void_p)]

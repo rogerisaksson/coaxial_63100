@@ -21,11 +21,12 @@ import sys
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 
+from tools.cores import ROBOT_VAR, written
+
 if __name__ == '__main__' and '--write' in sys.argv:
-    os.environ.pop('COAXIAL_ROBOT', None)
+    os.environ.pop(ROBOT_VAR, None)
 
 from tools import REPO
-from tools.cores import written
 from machine.moves import leap
 from machine.law import modal, rhythm, se2
 from machine.eyes import voxels
@@ -196,10 +197,23 @@ def _relayed(specs):
     return out
 
 
+def _turned_way(turns, way):
+    """{a key of `laid`'s, its side's name aside: its value} of the turns one `way`, by their angles: the reach, the pelvis's end, its spread and
+    the time, each over the walks before."""
+    import numpy as np
+    runs = [[turns[(deg, way, w, a)] for w, a in WALKS] for deg in TURN_DEG]
+    bands = max(len(h) for row in runs for h, _c, _t in row)
+    reach = [np.max([np.vstack([h, np.full((bands - len(h), K), -np.inf)]) for h, _c, _t in row], axis=0) for row in runs]
+    means = [np.mean([c for _h, c, _t in row], axis=0) for row in runs]
+    return {'': reach, 'CARRY_': tuple(tuple(round(float(v), 4) for v in mean) for mean in means),
+            'SPREAD_': tuple(round(float(max(np.hypot(c[0] - mean[0], c[1] - mean[1]) for _h, c, _t in row)), 4)
+                             for row, mean in zip(runs, means)),
+            'TOOK_': tuple(round(float(max(t for _h, _c, t in row)), 2) for row in runs)}
+
+
 def laid():
     """{'K', 'BAND_M', 'STEP_M', 'TURN_DEG', 'STAND', 'WALK', 'BACK', 'SIDE', 'LEFT', 'RIGHT', 'CARRY_*', 'TOOK_*'}:
     the robot's footprint on its loop, as the file holds it."""
-    import numpy as np
     out = {'K': K, 'BAND_M': BAND_M, 'TURN_DEG': TURN_DEG}
     swings = []
     for mode in MOTIONS:
@@ -208,14 +222,8 @@ def laid():
     out['STEP_M'] = round(min(swings), 4)
     turns = _relayed([(deg, way, w, a) for way in (1.0, -1.0) for deg in TURN_DEG for w, a in WALKS])
     for name, way in (('LEFT', 1.0), ('RIGHT', -1.0)):
-        runs = [[turns[(deg, way, w, a)] for w, a in WALKS] for deg in TURN_DEG]
-        bands = max(len(h) for row in runs for h, _c, _t in row)
-        pad = [[np.vstack([h, np.full((bands - len(h), K), -np.inf)]) for h, _c, _t in row] for row in runs]
-        out[name] = [np.max(row, axis=0) for row in pad]
-        out['CARRY_' + name] = tuple(tuple(round(float(v), 4) for v in np.mean([c for _h, c, _t in row], axis=0)) for row in runs)
-        out['SPREAD_' + name] = tuple(round(float(max(np.hypot(*(np.array(c) - np.mean([c_ for _h, c_, _t in row], axis=0)))
-                                                      for _h, c, _t in row)), 4) for row in runs)
-        out['TOOK_' + name] = tuple(round(float(max(t for _h, _c, t in row)), 2) for row in runs)
+        for mark, value in _turned_way(turns, way).items():
+            out[mark + name] = value
     return out
 
 

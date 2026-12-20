@@ -1,5 +1,9 @@
 """Host-built C cores: the gcc build and the ctypes harnesses that drive them."""
 
+#: The environment's variable the robot's build is named by (`machine.body.mechatronics` reads it): a tool that writes
+#: checked-in rows lets go of it before the body is read, the rows being the stock build's.
+ROBOT_VAR = 'COAXIAL_ROBOT'
+
 
 def written(path, text):
     """`text` written as a laid file is: UTF-8, its lines ended LF."""

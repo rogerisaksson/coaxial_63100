@@ -100,15 +100,10 @@ def ask_of(ask, a=None):
     return a
 
 
-def typed(lib):
-    """`lib`'s harness calls typed; `lib` back."""
+def _typed_solver(lib):
+    """The harness's body's, stack's and wrench solver's calls typed."""
     d, i = ctypes.c_double, ctypes.c_int
-    dp = ctypes.POINTER(d)
-    u32p = ctypes.POINTER(ctypes.c_uint32)
-    fp = ctypes.POINTER(ctypes.c_float)
-    lib.wbh_world_size.restype = i
-    if lib.wbh_world_size() != ctypes.sizeof(World):
-        raise ValueError('wbc_world_t is %d bytes, its mirror %d' % (lib.wbh_world_size(), ctypes.sizeof(World)))
+    dp, u32p, fp = ctypes.POINTER(d), ctypes.POINTER(ctypes.c_uint32), ctypes.POINTER(ctypes.c_float)
     lib.wbh_links.restype = i
     lib.wbh_n.restype = i
     lib.wbh_name.restype = ctypes.c_char_p
@@ -136,6 +131,11 @@ def typed(lib):
     lib.wbh_ortho_row_size.restype = i
     lib.wbh_ortho_row_size.argtypes = []
     lib.wbh_ortho_row.argtypes = [ctypes.c_void_p, u32p, fp]
+
+
+def _typed_passes(lib):
+    """The calls of a pass of the robot's world typed (wbc_pass.h)."""
+    d, i = ctypes.c_double, ctypes.c_int
     lib.wbh_pass_drives.argtypes = [ctypes.POINTER(Drives), d, d, d, d, d, d, i, i]
     lib.wbh_pass_ctrl.argtypes = [ctypes.POINTER(World), d, _vp, _vp]
     lib.wbh_pass_motor.argtypes = [ctypes.POINTER(World), d]
@@ -157,6 +157,11 @@ def typed(lib):
     lib.wbh_pass_paired.argtypes, lib.wbh_pass_paired.restype = [_vp, _vp, ctypes.c_ssize_t, i, _vp, _vp, ctypes.c_double], i
     lib.wbh_pass_averaged.argtypes = [ctypes.POINTER(World), d, _vp, _vp]
     lib.wbh_pass_hem.restype = None
+
+
+def _typed_bus(lib):
+    """The simulated buses' and the shared rows' calls typed."""
+    d, i = ctypes.c_double, ctypes.c_int
     lib.wbh_sil_init.argtypes = [ctypes.POINTER(World), i, _vp, _vp]
     lib.wbh_sil_drive.argtypes = [ctypes.POINTER(World), i, _vp, _vp, _vp, _vp, _vp]
     lib.wbh_sil_stats.argtypes = [i, _vp, _vp]
@@ -168,13 +173,21 @@ def typed(lib):
     lib.wbh_sil_health.argtypes = [i, _vp]
     lib.wbh_sil_wire.argtypes, lib.wbh_sil_wire.restype = [i, _vp, i, _vp], i
     lib.wbh_rcu_at.argtypes, lib.wbh_rcu_at.restype = [_vp, i, i], ctypes.c_longlong
-    from tools.cores import gmo
-    gmo.typed(lib)
     lib.wbh_rcu_tap.argtypes, lib.wbh_rcu_tap.restype = [_vp, i, _vp, i], i
     lib.wbh_rcu_taken.argtypes, lib.wbh_rcu_taken.restype = [_vp, _vp, _vp], ctypes.c_longlong
     lib.wbh_rcu_published.argtypes, lib.wbh_rcu_published.restype = [_vp, _vp, ctypes.c_longlong], ctypes.c_longlong
     lib.wbh_soa_offsets.argtypes, lib.wbh_soa_offsets.restype = [_vp], None
     lib.wbh_soa_biquad.argtypes, lib.wbh_soa_biquad.restype = [_vp, i, _vp, _vp, i], None
+
+
+def typed(lib):
+    """`lib`'s harness calls typed; `lib` back."""
+    from tools.cores import gmo
+    lib.wbh_world_size.restype = ctypes.c_int
+    if lib.wbh_world_size() != ctypes.sizeof(World):
+        raise ValueError('wbc_world_t is %d bytes, its mirror %d' % (lib.wbh_world_size(), ctypes.sizeof(World)))
+    for part in (_typed_solver, _typed_passes, _typed_bus, gmo.typed):
+        part(lib)
     for name in ('wbh_pass_drives', 'wbh_pass_ctrl', 'wbh_pass_motor', 'wbh_pass_metered', 'wbh_pass_averaged', 'wbh_pass_felt',
                  'wbh_pass_contacts', 'wbh_pass_sensed', 'wbh_pass_heat_load', 'wbh_pass_heat',
                  'wbh_pass_heat_peak', 'wbh_sil_init', 'wbh_sil_drive', 'wbh_sil_stats',

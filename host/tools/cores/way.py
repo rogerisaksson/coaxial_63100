@@ -72,20 +72,18 @@ def _lib():
     return lib
 
 
+def _f64(a, *shape):
+    """`a` as doubles in C's order, in the shape told."""
+    return np.ascontiguousarray(a, np.float64).reshape(shape)
+
+
 def apart(points, centres, axes, half):
     """`(N, M)` floor distances from `points` to footprints `(centres, axes, half)` in C."""
     lib = _lib()
     if lib is None:
         return None
-    pts = points if (type(points) is np.ndarray and points.dtype == np.float64
-                     and points.ndim == 2 and points.shape[1] == 2 and points.flags.c_contiguous) \
-        else np.ascontiguousarray(points, dtype=np.float64).reshape(-1, 2)
-    c_arr = centres if (type(centres) is np.ndarray and centres.dtype == np.float64 and centres.flags.c_contiguous) \
-        else np.ascontiguousarray(centres, dtype=np.float64).reshape(-1, 2)
-    ax_arr = axes if (type(axes) is np.ndarray and axes.dtype == np.float64 and axes.flags.c_contiguous) \
-        else np.ascontiguousarray(axes, dtype=np.float64).reshape(-1, 2, 2)
-    hf_arr = half if (type(half) is np.ndarray and half.dtype == np.float64 and half.flags.c_contiguous) \
-        else np.ascontiguousarray(half, dtype=np.float64).reshape(-1, 2)
+    pts, c_arr = _f64(points, -1, 2), _f64(centres, -1, 2)
+    ax_arr, hf_arr = _f64(axes, -1, 2, 2), _f64(half, -1, 2)
     n_pts, m_things = len(pts), len(c_arr)
     if len(ax_arr) < m_things or len(hf_arr) < m_things:
         raise ValueError('way.apart footprint arrays shorter than %d things' % m_things)
@@ -96,56 +94,66 @@ def apart(points, centres, axes, half):
     return out
 
 
+def _seen_of(seen, n_pts: int):
+    """How far each of `n_pts` points was seen, as doubles: one told of all of them theirs each, None of another many."""
+    s_arr = _f64(seen, -1)
+    if len(s_arr) == 1 and n_pts > 1:
+        return np.full(n_pts, float(s_arr[0]), dtype=np.float64)
+    return s_arr if len(s_arr) == n_pts else None
+
+
+def _opened(aperture, m_things: int):
+    """(1, the aperture's place, way and exponent, its things hit and how far ahead) as the C reads them - 0 and none of
+    them without one -, None where it tells of fewer than `m_things` things."""
+    if aperture is None:
+        return 0, 0.0, 0.0, 0.0, 0.0, 1.0, None, None
+    tx, tz, fx, fz, cone_exp, hit_u8, ahead_h = aperture
+    hit_c, ah_c = np.ascontiguousarray(hit_u8, dtype=np.uint8).reshape(-1), _f64(ahead_h, -1)
+    if len(hit_c) < m_things or len(ah_c) < m_things:
+        return None
+    return 1, float(tx), float(tz), float(fx), float(fz), float(cone_exp), hit_c, ah_c
+
+
+def _at(a):
+    """Where the array `a`'s data is, 0 for None or an empty one: a C argument that may be left out."""
+    return 0 if a is None or a.size == 0 else a.ctypes.data
+
+
 def costed(points, centres, axes, half, margin0, aperture, clear_cfg, *, unk_cfg, seen, clear_first: bool):
     """`(N,)` fused obstacle costmap in C, bit-for-bit equal to `obstacles.costed`."""
     lib = _lib()
     if lib is None:
         return None
-    pts = points if (type(points) is np.ndarray and points.dtype == np.float64
-                     and points.ndim == 2 and points.shape[1] == 2 and points.flags.c_contiguous) \
-        else np.ascontiguousarray(points, dtype=np.float64).reshape(-1, 2)
-    n_pts, m_things = len(pts), len(margin0)
+    pts, m_things = _f64(points, -1, 2), len(margin0)
+    n_pts = len(pts)
     out = np.empty(n_pts, dtype=np.float64)
     if n_pts == 0:
         return out
-    c_arr = np.ascontiguousarray(centres, dtype=np.float64).reshape(-1, 2)
-    ax_arr = np.ascontiguousarray(axes, dtype=np.float64).reshape(-1, 2, 2)
-    hf_arr = np.ascontiguousarray(half, dtype=np.float64).reshape(-1, 2)
-    m0_arr = np.ascontiguousarray(margin0, dtype=np.float64).reshape(-1)
-    if len(c_arr) < m_things or len(ax_arr) < m_things or len(hf_arr) < m_things:
+    c_arr, ax_arr, hf_arr, m0_arr = _f64(centres, -1, 2), _f64(axes, -1, 2, 2), _f64(half, -1, 2), _f64(margin0, -1)
+    (has_clear, w_clear, decay_m), (has_unk, w_unk) = clear_cfg, unk_cfg
+    if min(len(c_arr), len(ax_arr), len(hf_arr)) < m_things or has_clear and float(decay_m) == 0.0:
         return None
-    has_clear, w_clear, decay_m = clear_cfg
-    has_unk, w_unk = unk_cfg
-    if has_clear and float(decay_m) == 0.0:
+    s_arr = _seen_of(seen, n_pts) if has_unk else None
+    opened = _opened(aperture, m_things)
+    if has_unk and s_arr is None or opened is None:
         return None
-    if has_unk:
-        s_arr = seen if (type(seen) is np.ndarray and seen.dtype == np.float64
-                         and seen.ndim == 1 and seen.flags.c_contiguous) \
-            else np.ascontiguousarray(seen, dtype=np.float64).reshape(-1)
-        if len(s_arr) == 1 and n_pts > 1:
-            s_arr = np.full(n_pts, float(s_arr[0]), dtype=np.float64)
-        elif len(s_arr) != n_pts:
-            return None
-        seen_ptr = s_arr.ctypes.data
-    else:
-        seen_ptr = 0
-    if aperture is not None:
-        tx, tz, fx, fz, cone_exp, hit_u8, ahead_h = aperture
-        hit_c = np.ascontiguousarray(hit_u8, dtype=np.uint8).reshape(-1)
-        ah_c = np.ascontiguousarray(ahead_h, dtype=np.float64).reshape(-1)
-        if len(hit_c) < m_things or len(ah_c) < m_things:
-            return None
-        ap_on = 1
-        hit_ptr, ah_ptr = hit_c.ctypes.data, ah_c.ctypes.data
-    else:
-        ap_on, tx, tz, fx, fz, cone_exp, hit_ptr, ah_ptr = 0, 0.0, 0.0, 0.0, 0.0, 1.0, 0, 0
+    *cone, hit_c, ah_c = opened
     lib.wy_costed(
         n_pts, pts.ctypes.data, m_things, c_arr.ctypes.data, ax_arr.ctypes.data, hf_arr.ctypes.data,
-        m0_arr.ctypes.data, ap_on, float(tx), float(tz), float(fx), float(fz), float(cone_exp),
-        hit_ptr, ah_ptr, int(has_clear), float(w_clear), float(decay_m),
-        int(has_unk), float(w_unk), seen_ptr, 1 if clear_first else 0, out.ctypes.data,
+        m0_arr.ctypes.data, *cone, 0 if hit_c is None else hit_c.ctypes.data, 0 if ah_c is None else ah_c.ctypes.data,
+        int(has_clear), float(w_clear), float(decay_m),
+        int(has_unk), float(w_unk), 0 if s_arr is None else s_arr.ctypes.data, 1 if clear_first else 0, out.ctypes.data,
     )
     return out
+
+
+def _turned(phi):
+    """(the directions `phi`'s cosines, their sines), kept a thread while they are the same."""
+    trig = getattr(_way_tls, 'phi_trig', None)
+    if trig is None or trig[0] is not phi:
+        trig = _way_tls.phi_trig = (phi, np.ascontiguousarray(np.cos(phi), dtype=np.float64),
+                                    np.ascontiguousarray(np.sin(phi), dtype=np.float64))
+    return trig[1], trig[2]
 
 
 def gaps(poses, phi, k_dirs: int, meets, toward, centres, axes, *, half):
@@ -166,31 +174,17 @@ def gaps(poses, phi, k_dirs: int, meets, toward, centres, axes, *, half):
     yaw = p_arr[:, 2]
     sy = np.ascontiguousarray(np.sin(yaw), dtype=np.float64)
     cy = np.ascontiguousarray(np.cos(yaw), dtype=np.float64)
-    trig = getattr(_way_tls, 'phi_trig', None)
-    if trig is None or trig[0] is not phi:
-        trig = (
-            phi,
-            np.ascontiguousarray(np.cos(phi), dtype=np.float64),
-            np.ascontiguousarray(np.sin(phi), dtype=np.float64),
-        )
-        _way_tls.phi_trig = trig
-    m_u8 = meets if (type(meets) is np.ndarray and meets.dtype == np.uint8 and meets.flags.c_contiguous) \
-        else np.ascontiguousarray(meets, dtype=np.uint8)
-    tw_c = toward if (type(toward) is np.ndarray and toward.dtype == np.float64 and toward.flags.c_contiguous) \
-        else np.ascontiguousarray(toward, dtype=np.float64)
-    c_c = centres if (type(centres) is np.ndarray and centres.dtype == np.float64 and centres.flags.c_contiguous) \
-        else np.ascontiguousarray(centres, dtype=np.float64)
-    ax_c = axes if (type(axes) is np.ndarray and axes.dtype == np.float64 and axes.flags.c_contiguous) \
-        else np.ascontiguousarray(axes, dtype=np.float64)
-    hf_c = half if (type(half) is np.ndarray and half.dtype == np.float64 and half.flags.c_contiguous) \
-        else np.ascontiguousarray(half, dtype=np.float64)
+    cos_phi, sin_phi = _turned(phi)
+    m_u8, tw_c = np.ascontiguousarray(meets, np.uint8), np.ascontiguousarray(toward, np.float64)
+    c_c, ax_c, hf_c = (np.ascontiguousarray(centres, np.float64), np.ascontiguousarray(axes, np.float64),
+                       np.ascontiguousarray(half, np.float64))
     if (c_c.size < 2 * m_things or ax_c.size < 4 * m_things
             or hf_c.size < 2 * m_things or tw_c.size < k_i * m_things):
         return None
     two_pi = 2.0 * float(np.pi)
     rc = lib.wy_gaps(
         n_poses, p_arr.ctypes.data, sy.ctypes.data, cy.ctypes.data,
-        trig[1].ctypes.data, trig[2].ctypes.data, k_i, m_things, m_u8.ctypes.data, tw_c.ctypes.data,
+        cos_phi.ctypes.data, sin_phi.ctypes.data, k_i, m_things, m_u8.ctypes.data, tw_c.ctypes.data,
         c_c.ctypes.data, ax_c.ctypes.data, hf_c.ctypes.data,
         two_pi, two_pi / k_i, math.cos(math.pi / k_i), out.ctypes.data,
     )
@@ -274,6 +268,15 @@ def walked(cells, start: tuple[int, int], d0: float, cell_m: float):
     return out if rc == 0 else None
 
 
+def _shapes_ok(ncells: int, movers, wake_t, low, slopes, crowd) -> bool:
+    """Whether each part `shaped` lays on a floor of `ncells` has the arrays it counts: five a mover and the wake's three,
+    a distance a cell of each low thing and slope (`low`, `slopes`: their distances, their things), three a crowd's."""
+    moving = movers is None or not len(movers) or (
+        movers.size >= 5 * len(movers) and wake_t is not None and wake_t.size >= 3)
+    laid = all(of is None or not len(of) or (d is not None and d.size >= ncells * len(of)) for d, of in (low, slopes))
+    return moving and laid and (crowd is None or crowd.size >= 3 * len(crowd))
+
+
 def shaped(base, grid_pts, th_cfg, mov_cfg, low_cfg, slp_cfg, crd_cfg):
     """Bit-exact `(nx, nz)` shaped costmap in C (`wy_shaped`), or `None` without C."""
     lib = _lib()
@@ -282,8 +285,7 @@ def shaped(base, grid_pts, th_cfg, mov_cfg, low_cfg, slp_cfg, crd_cfg):
     b_arr = np.ascontiguousarray(base, dtype=np.float64)
     nx, nz = b_arr.shape
     ncells = nx * nz
-    pts = grid_pts if (type(grid_pts) is np.ndarray and grid_pts.dtype == np.float64
-                       and grid_pts.flags.c_contiguous) else np.ascontiguousarray(grid_pts, dtype=np.float64)
+    pts = np.ascontiguousarray(grid_pts, np.float64)
     if pts.size < 2 * ncells:
         return None
     th_gain, decay_m, cell_m, span_m = th_cfg
@@ -291,24 +293,17 @@ def shaped(base, grid_pts, th_cfg, mov_cfg, low_cfg, slp_cfg, crd_cfg):
     low_d, low_h, rough_gain, step_pad_m = low_cfg
     slp_d, slp_c, slp_pad_m = slp_cfg
     crowd, crowd_cost, inv_2s2 = crd_cfg
-    n_mov = 0 if movers is None else len(movers)
-    n_low = 0 if low_h is None else len(low_h)
-    n_slp = 0 if slp_c is None else len(slp_c)
-    n_crd = 0 if crowd is None else len(crowd)
-    if ((movers is not None and n_mov and (movers.size < 5 * n_mov or wake_t is None or wake_t.size < 3))
-            or (n_low and (low_d is None or low_d.size < ncells * n_low))
-            or (n_slp and (slp_d is None or slp_d.size < ncells * n_slp))
-            or (crowd is not None and n_crd and crowd.size < 3 * n_crd)):
+    if not _shapes_ok(ncells, movers, wake_t, (low_d, low_h), (slp_d, slp_c), crowd):
         return None
+    n_mov, n_low, n_slp, n_crd = (0 if a is None else len(a) for a in (movers, low_h, slp_c, crowd))
     out = np.empty((nx, nz), dtype=np.float64)
-    ptr = lambda a: 0 if a is None or a.size == 0 else a.ctypes.data
     rc = lib.wy_shaped(
         b_arr.ctypes.data, nx, nz, pts.ctypes.data,
         float(th_gain), float(decay_m), float(cell_m), float(span_m),
-        n_mov, ptr(movers), ptr(wake_t), float(wake_cost),
-        n_low, ptr(low_d), ptr(low_h), float(rough_gain), float(step_pad_m),
-        n_slp, ptr(slp_d), ptr(slp_c), float(slp_pad_m),
-        n_crd, ptr(crowd), float(crowd_cost), float(inv_2s2),
+        n_mov, _at(movers), _at(wake_t), float(wake_cost),
+        n_low, _at(low_d), _at(low_h), float(rough_gain), float(step_pad_m),
+        n_slp, _at(slp_d), _at(slp_c), float(slp_pad_m),
+        n_crd, _at(crowd), float(crowd_cost), float(inv_2s2),
         out.ctypes.data,
     )
     return out if rc == 0 else None

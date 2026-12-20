@@ -19,13 +19,14 @@ import sys
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 
+from tools.cores import ROBOT_VAR, written
+
 if __name__ == '__main__' and '--write' in sys.argv:
-    os.environ.pop('COAXIAL_ROBOT', None)
+    os.environ.pop(ROBOT_VAR, None)
 
 from machine.body import figure
 from machine.body.terms import rows as _rows
 from tools import REPO
-from tools.cores import written
 
 PATH = os.path.join(REPO, 'host', 'machine', 'body', 'term_rows.py')
 NOTICE = "The robot's movements' terms as static arrays: written by host/tools/cores/terms.py, not by hand."

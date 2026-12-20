@@ -21,12 +21,13 @@ import sys
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 
+from tools.cores import ROBOT_VAR, written
+
 if __name__ == '__main__' and '--write' in sys.argv:
-    os.environ.pop('COAXIAL_ROBOT', None)
+    os.environ.pop(ROBOT_VAR, None)
 
 from machine.body.reach import rows
 from tools import REPO
-from tools.cores import written
 
 PATH = os.path.join(REPO, 'host', 'machine', 'body', 'reach_rows.py')
 #: A row of the file is wrapped at this many characters.

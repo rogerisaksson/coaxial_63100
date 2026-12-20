@@ -31,41 +31,41 @@ def _typed():
     return lib.wbh_qp_solve, int(lib.wbh_qp_work_len()), ctypes.addressof(held.blas())
 
 
-def solve(H, g, A, b, warm=(), most=None):
-    """(x, the rows held, their multipliers) minimising 1/2 x'Hx + g'x with A x <= b, as `machine.stack.qp.solve`
-    returns them (x None where none meets it); LinAlgError where numpy would raise."""
-    if type(g) is not np.ndarray or g.dtype != _F64 or not g.flags.c_contiguous or g.ndim != 1:
-        g = np.ascontiguousarray(g, _F64).reshape(-1)
-    if type(b) is not np.ndarray or b.dtype != _F64 or not b.flags.c_contiguous or b.ndim != 1:
-        b = np.ascontiguousarray(b, _F64).reshape(-1)
-    n, m = len(g), len(b)
-    if type(H) is not np.ndarray or H.dtype != _F64 or not H.flags.c_contiguous or H.shape != (n, n):
-        H = np.ascontiguousarray(H, _F64).reshape(n, n)
-    if m:
-        if type(A) is not np.ndarray or A.dtype != _F64 or not A.flags.c_contiguous or A.shape != (m, n):
-            A = np.ascontiguousarray(A, _F64).reshape(m, n)
-        b_use = b
-    else:
-        A = np.zeros((1, n), dtype=_F64)
-        b_use = _ZERO_1
-    nwarm = len(warm)
-    rows = np.ascontiguousarray(list(warm), _I32) if nwarm else _ZERO_I32
-    fn, work_len, blas_at = _typed()
-    need = n + m + 1
+def _run(a):
+    """`a` as doubles in one run, itself where it is."""
+    return a if type(a) is np.ndarray and a.dtype == _F64 and a.flags.c_contiguous and a.ndim == 1 else (
+        np.ascontiguousarray(a, _F64).reshape(-1))
+
+
+def _rows(a, shape):
+    """`a` as doubles in C's order, `shape` its rows and columns, itself where it is."""
+    return a if type(a) is np.ndarray and a.dtype == _F64 and a.flags.c_contiguous and a.shape == shape else (
+        np.ascontiguousarray(a, _F64).reshape(shape))
+
+
+def _state(work_len: int, need: int):
+    """This thread's [how many rows act, its address, the rows, their multipliers, the workspace], the rows' room `need`."""
     state = getattr(_qp_tls, 'state', None)
     if state is None:
         nact = ctypes.c_int(0)
-        state = [nact, ctypes.byref(nact), np.zeros(128, dtype=_I32), np.zeros(128, dtype=_F64),
-                 np.empty(work_len, dtype=_F64)]
-        _qp_tls.state = state
-    nact, nact_ref, work = state[0], state[1], state[4]
-    if need <= 4096:
-        if len(state[2]) < need:
-            state[2] = np.zeros(need, dtype=_I32)
-            state[3] = np.zeros(need, dtype=_F64)
-        act, u = state[2], state[3]
-    else:
-        act, u = np.zeros(need, dtype=_I32), np.zeros(need, dtype=_F64)
+        state = _qp_tls.state = [nact, ctypes.byref(nact), np.zeros(128, dtype=_I32), np.zeros(128, dtype=_F64),
+                                 np.empty(work_len, dtype=_F64)]
+    if len(state[2]) < need <= 4096:
+        state[2], state[3] = np.zeros(need, dtype=_I32), np.zeros(need, dtype=_F64)
+    return state if need <= 4096 else [*state[:2], np.zeros(need, dtype=_I32), np.zeros(need, dtype=_F64), state[4]]
+
+
+def solve(H, g, A, b, warm=(), most=None):
+    """(x, the rows held, their multipliers) minimising 1/2 x'Hx + g'x with A x <= b, as `machine.stack.qp.solve`
+    returns them (x None where none meets it); LinAlgError where numpy would raise."""
+    g, b = _run(g), _run(b)
+    n, m = len(g), len(b)
+    H = _rows(H, (n, n))
+    A, b_use = (_rows(A, (m, n)), b) if m else (np.zeros((1, n), dtype=_F64), _ZERO_1)
+    nwarm = len(warm)
+    rows = np.ascontiguousarray(list(warm), _I32) if nwarm else _ZERO_I32
+    fn, work_len, blas_at = _typed()
+    nact, nact_ref, act, u, work = _state(work_len, n + m + 1)
     x = np.zeros(n, dtype=_F64)
     nact.value = 0
     ptr = wbc.pointer

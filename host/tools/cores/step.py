@@ -209,22 +209,9 @@ def _spread(a, n):
     return a if a.shape == (n,) else np.broadcast_to(a, (n,))
 
 
-def stepped(k, step, v, b, s, ask):
-    """wrench.step(b, s, ask) on the laid `k`: what `s` senses pointed at - the robot's compiled sensing's
-    last in one write, its M as `s` has it -, what `ask` asks copied through `v`, its fields' views; in one C call
-    where `k.quick` is laid and all of it is as laid (quick_step.c: in Python 27 us a law pass about its C)."""
-    q = k.quick
-    if q is not None:
-        got = q[0](q[1], k, b, s, ask)
-        if got is not q[2]:
-            return got
-    from machine.stack import wbc as law
-    kept = []
-
-    def at(a):
-        a = np.ascontiguousarray(a, dtype=np.float64)
-        kept.append(a)
-        return wbc.address(a)
+def _sensed_in(k, v, s, at):
+    """What `s` senses pointed at in the laid `k`, `at` an array's address held: the robot's compiled sensing's last in
+    one write where `s` is it - its M as `s` has it -, else each of its arrays."""
     last = getattr(k.sensed, 'last', None)
     if last is not None and all(map(operator.is_, map(s.get, SENSED), map(last[0].get, SENSED))):
         c = k.sensed.c
@@ -232,15 +219,19 @@ def stepped(k, step, v, b, s, ask):
             k.placed = (c, np.array([8 * c.place(path) for _f, _i, path in POINTED], dtype=np.uint64))
         np.add(k.placed[1], last[1], out=v['words'][k.pointed])
         k.M = at(s['M'])
-    else:
-        k.M, k.h, k.v, k.q, k.com, k.k = (at(s[name]) for name in ('M', 'h', 'v', 'q', 'com', 'k'))
-        for side, f in enumerate(s['feet']):
-            k.R[side], k.quat[side], k.J6[side], k.dJv[side], k.sole[side] = (at(f[name]) for name in
-                                                                               ('R', 'quat', 'J6', 'dJv', 'sole'))
-        for t, turn in enumerate(s['turns']):
-            k.tquat[t], k.Jr[t], k.dJr[t], k.tw[t] = (at(turn[name]) for name in ('quat', 'Jr', 'dJr', 'w'))
-        for side, hand in enumerate(s.get('hands', ())):
-            k.hJ[side], k.hdJv[side], k.hp[side], k.hv[side] = (at(hand[name]) for name in ('J', 'dJv', 'p', 'v'))
+        return
+    k.M, k.h, k.v, k.q, k.com, k.k = (at(s[name]) for name in ('M', 'h', 'v', 'q', 'com', 'k'))
+    for side, f in enumerate(s['feet']):
+        k.R[side], k.quat[side], k.J6[side], k.dJv[side], k.sole[side] = (at(f[name]) for name in
+                                                                           ('R', 'quat', 'J6', 'dJv', 'sole'))
+    for t, turn in enumerate(s['turns']):
+        k.tquat[t], k.Jr[t], k.dJr[t], k.tw[t] = (at(turn[name]) for name in ('quat', 'Jr', 'dJr', 'w'))
+    for side, hand in enumerate(s.get('hands', ())):
+        k.hJ[side], k.hdJv[side], k.hp[side], k.hv[side] = (at(hand[name]) for name in ('J', 'dJv', 'p', 'v'))
+
+
+def _borne_in(k, v, s, ask, at):
+    """The hands `ask` pulls and the contacts `s` bears on laid in `k`: more of either than its struct holds refused."""
     hands = sorted(ask.get('hands', {}).items())
     if not {side for side, _point in hands} <= set(range(len(s.get('hands', ())))):
         raise ValueError('wbc_step.c pulls a sensed hand, the robot\'s left 0 or right 1: %s asked'
@@ -255,6 +246,11 @@ def stepped(k, step, v, b, s, ask):
     for at_, c in enumerate(contacts):
         k.cJ[at_], k.cp[at_], k.cdJv[at_], k.cf[at_], k.cn[at_] = (at(c[name]) for name in ('J', 'p', 'dJv', 'f', 'n'))
         k.cpatch[at_], k.cbody[at_], k.cgive[at_] = int(c.get('patch', 0)), int(c.get('body', 0)), float(c.get('give', 0.0))
+
+
+def _asked_in(k, v, ask):
+    """What `ask` asks of the robot's balance, its stance and its seat copied into `k` through its views `v`."""
+    from machine.stack import wbc as law
     v['stance'][:] = [bool(x) for x in ask['stance']]
     v['let_go'][:] = [bool(x) for x in ask.get('let_go', (False, False))]
     v['com_acc'][:] = ask['com_acc']
@@ -281,6 +277,10 @@ def stepped(k, step, v, b, s, ask):
     k.sat, k.chain_vx = float(ask.get('sat', 0.0)), float(ask.get('twist', (0.0,))[0])
     k.lean = float(ask.get('lean', 0.0))
     k.chain_free[0], k.chain_free[1] = (int(bool(x)) for x in ask.get('free', (False, False)))
+
+
+def _limbs_in(v, ask):
+    """Each leg's swing and fold as `ask` has them copied through the views `v`, one it has not marked so."""
     swing, fold = ask.get('swing', {}), ask.get('fold', {})
     for side in range(2):
         v['swing'][side] = side in swing
@@ -290,6 +290,27 @@ def stepped(k, step, v, b, s, ask):
         if side in fold:
             v['fold_knee'][side], v['fold_rate'][side], v['fold_acc'][side] = fold[side]
     v['knee_rate'][:] = ask.get('knee_rate', (0.0, 0.0))
+
+
+def stepped(k, step, v, b, s, ask):
+    """wrench.step(b, s, ask) on the laid `k`: what `s` senses pointed at - the robot's compiled sensing's
+    last in one write, its M as `s` has it -, what `ask` asks copied through `v`, its fields' views; in one C call
+    where `k.quick` is laid and all of it is as laid (quick_step.c: in Python 27 us a law pass about its C)."""
+    q = k.quick
+    if q is not None:
+        got = q[0](q[1], k, b, s, ask)
+        if got is not q[2]:
+            return got
+    kept = []
+
+    def at(a):
+        a = np.ascontiguousarray(a, dtype=np.float64)
+        kept.append(a)
+        return wbc.address(a)
+    _sensed_in(k, v, s, at)
+    _borne_in(k, v, s, ask, at)
+    _asked_in(k, v, ask)
+    _limbs_in(v, ask)
     k.wep = int(bool(ask.get('wep')))
     k.posture = at(ask['posture'])
     k.derate = at(_spread(ask.get('derate', 1.0), k.nd))

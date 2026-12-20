@@ -18,10 +18,10 @@ KEYS = ('given', 'shielded', 'em_held', 'beside_fill', 'seen_fn', 'quick_drives'
         'em_step', 'em_settled', 'em_opened', 'somatic_asked')
 
 
-def loop_laid(orig_g, q):
-    """Bind `field.due`, `twist_step`, `touch_step`, `waits.backs`, `surety`, and `melt.step`."""
-    from machine.law import composer, latent, melt, modal, motion, se2, waits
-    from machine.senses import field, observer, touch
+def _twins_laid(orig_g):
+    """Bind `unfelt_lean` and `melt_step`, python's own with the extension or without."""
+    from machine.law import composer, melt
+    from machine.senses import observer
     from machine.texts import ortho
     furn = ortho.FURNITURE
 
@@ -41,14 +41,12 @@ def loop_laid(orig_g, q):
         melt.step(g, out, told, weighed, dt)
     orig_g['melt_step'] = melt_step
 
+
+def _steps_laid(orig_g, q):
+    """Bind `field_due`, `twist_fn` and `touch_fn` to the extension's, each python's own where what it was laid on moved."""
+    from machine.law import latent, modal, se2
+    from machine.senses import field, touch
     miss = quick.MISS
-    if q is None:
-        orig_g['field_due'] = lambda g, dt: field.due(g['tab'], g['t'], dt)
-        orig_g['twist_fn'] = lambda g, dt, out: se2.step_physical_twist(g, dt, out)
-        orig_g['touch_fn'] = lambda g, out, dt: touch.step(g, out, dt)
-        orig_g['waits_backs'] = lambda g, dt: waits.backs(g, dt)
-        orig_g['surety_fn'] = lambda g, dt: motion.surety(g, dt)
-        return
     c_col, a_col, edge_s, fd_run = latent.CONTACT, latent.AT, float(latent.EDGE_S), q.field_due
 
     def field_due(g, dt):
@@ -75,6 +73,11 @@ def loop_laid(orig_g, q):
         None if (g is orig_g and g['touched_step'] is orig_tc and tc_run(tc_fp, tc_at, tc_tp, g, dt))
         else touch.step(g, out, dt))
 
+
+def _waits_laid(orig_g, q):
+    """Bind `waits_backs` to the extension's: the robot's waits shifted back, its labels and its jump's times with them."""
+    from machine.law import waits
+    miss = quick.MISS
     orig_w = orig_g['waits']
     wb_fp = ctypes.cast(orig_w.backs_c, ctypes.c_void_p).value
     wb_wp, wb_run = ctypes.addressof(orig_w.w), q.waits_backs
@@ -104,6 +107,10 @@ def loop_laid(orig_g, q):
         g['_jump_until'] = g['_jump_until'] + sunk * (g['_jump_until'] > t)
     orig_g['waits_backs'] = waits_backs
 
+
+def _surety_laid(orig_g, q):
+    """Bind `surety_fn` to the extension's on the surety's field as laid."""
+    from machine.law import motion
     from tools.cores import surety as c_surety
     orig_sf = orig_g['surety_field']
     s_at, s_sp, _s_keep = orig_sf.laid
@@ -113,30 +120,28 @@ def loop_laid(orig_g, q):
         else motion.surety(g, dt))
 
 
-def glue_laid(orig_g, q):
-    """Bind `emancipation.step`, `emancipation.settled`, `emancipation.opened`, and `somatic.asked`."""
-    from machine.law import composer, impedance, latent, modal, somatic
-    from machine.moves import cascade, emancipation, seated
-    from machine.texts import ortho
-    from tools.cores import borne as c_borne
-    fl_idx = modal.FLOOR
-
-    def em_settled(g, acc, s):
-        iota = g['emancipation']['iota']
-        if iota[0] or iota[1]:
-            acc = emancipation.counterweighted(acc, g)
-        else:                       # at rest its rest, the ask as it was: the call skipped, its working set's 0 laid
-            composer.rested(g, emancipation.counterweighted)
-        obs = g['observer']
-        return g['settling'](acc, obs['soled'], obs['row'], obs['latch_of'], obs['points'], g['told'],
-                             float(g['fr'][fl_idx]), g['sat'], float(s['prop'][0]), s['vcom'])
-    orig_g['em_settled'] = em_settled
-
+def loop_laid(orig_g, q):
+    """Bind `field.due`, `twist_step`, `touch_step`, `waits.backs`, `surety`, and `melt.step`."""
+    from machine.law import motion, se2, waits
+    from machine.senses import field, touch
+    _twins_laid(orig_g)
     if q is None:
-        orig_g['em_step'] = lambda g, s, out, told, dt: emancipation.step(g, s, out, told, dt)
-        orig_g['em_opened'] = lambda g, s, ask, dt: emancipation.opened(g, s, ask, dt)
-        orig_g['somatic_asked'] = lambda g, s, out, told, ask: somatic.asked(g, s, out, told, ask)
+        orig_g['field_due'] = lambda g, dt: field.due(g['tab'], g['t'], dt)
+        orig_g['twist_fn'] = lambda g, dt, out: se2.step_physical_twist(g, dt, out)
+        orig_g['touch_fn'] = lambda g, out, dt: touch.step(g, out, dt)
+        orig_g['waits_backs'] = lambda g, dt: waits.backs(g, dt)
+        orig_g['surety_fn'] = lambda g, dt: motion.surety(g, dt)
         return
+    _steps_laid(orig_g, q)
+    _waits_laid(orig_g, q)
+    _surety_laid(orig_g, q)
+
+
+def _release_laid(orig_g, q):
+    """Bind `em_step` and `em_opened` to the extension's, each python's own where what it was laid on moved."""
+    from machine.law import modal
+    from machine.moves import cascade, emancipation
+    fl_idx = modal.FLOOR
     miss = quick.MISS
     loads_buf = orig_g['_loads_buf'] = np.empty(2, dtype=np.float64)
     leg_idx = np.ascontiguousarray(np.vstack([emancipation.REF_LEG, emancipation.RATE_LEG, emancipation.ACC_LEG]),
@@ -165,8 +170,15 @@ def glue_laid(orig_g, q):
         emancipation.opened(g, s, ask, dt)
     orig_g['em_opened'] = em_opened
 
+
+def _somatic_laid(orig_g, q):
+    """Bind `somatic_asked` to the extension's on the soma's parts as laid."""
+    from machine.law import impedance, latent, modal, somatic
+    from machine.moves import seated
+    from machine.texts import ortho
+    from tools.cores import borne as c_borne
     edge_buf = orig_g['_edge_buf'] = np.empty(2, dtype=np.float64)
-    fists_init = orig_g.setdefault('fists', np.zeros(14, dtype=np.float64))
+    fists_init = orig_g.setdefault('fists', np.zeros(somatic.FIST_STATE_LEN, dtype=np.float64))
     way_view, rot_view = orig_g['fr'][somatic.ALONG_SL], orig_g['fr'][modal.ROT]
     orig_capped, orig_leaned, orig_kept = orig_g['capped'], orig_g['leaned'], orig_g['kept']
     nc_ptr = ctypes.addressof(orig_g['borne'].kept[0]) + c_borne.Borne.nc.offset
@@ -181,6 +193,32 @@ def glue_laid(orig_g, q):
             return
         somatic.asked(g, s, out, told, ask)
     orig_g['somatic_asked'] = somatic_asked
+
+
+def glue_laid(orig_g, q):
+    """Bind `emancipation.step`, `emancipation.settled`, `emancipation.opened`, and `somatic.asked`."""
+    from machine.law import composer, modal, somatic
+    from machine.moves import emancipation
+    fl_idx = modal.FLOOR
+
+    def em_settled(g, acc, s):
+        iota = g['emancipation']['iota']
+        if iota[0] or iota[1]:
+            acc = emancipation.counterweighted(acc, g)
+        else:                       # at rest its rest, the ask as it was: the call skipped, its working set's 0 laid
+            composer.rested(g, emancipation.counterweighted)
+        obs = g['observer']
+        return g['settling'](acc, obs['soled'], obs['row'], obs['latch_of'], obs['points'], g['told'],
+                             float(g['fr'][fl_idx]), g['sat'], float(s['prop'][0]), s['vcom'])
+    orig_g['em_settled'] = em_settled
+
+    if q is None:
+        orig_g['em_step'] = lambda g, s, out, told, dt: emancipation.step(g, s, out, told, dt)
+        orig_g['em_opened'] = lambda g, s, ask, dt: emancipation.opened(g, s, ask, dt)
+        orig_g['somatic_asked'] = lambda g, s, out, told, ask: somatic.asked(g, s, out, told, ask)
+        return
+    _release_laid(orig_g, q)
+    _somatic_laid(orig_g, q)
 
 
 def twins(g):

@@ -60,16 +60,13 @@ def _typed():
     return lib.wbh_borne_read, lib.wbh_borne_seated
 
 
-def laid(b):
-    """`borne.read` in C on the robot's law's body `b` (`wbc.Body`), laid once - its skin, capsules and constants, the
-    robot's model's posed arrays, MuJoCo's Jacobians and numpy's OpenBLAS -: a read of borne.read's arguments, its
-    result."""
+def _laid_struct(b, blas):
+    """wbc_borne_t on the body `b`: its skin's points and capsules, its constants, where its model's posed arrays lie, its
+    seat's, MuJoCo's Jacobians and numpy's OpenBLAS `blas`."""
     from machine.body import figure
-    from machine.errors import MachineError
-    from machine.law import modal
     from machine.moves import cascade, emancipation, leap
     from machine.senses import borne, edge, observer, touch
-    from tools.cores import held, trace_mj
+    from tools.cores import trace_mj
     if len(edge.SKIN) > SKIN or max(len(c) for c in borne.CAPSULES) > CAPS or b.m.nv > DOF:
         raise ValueError('the robot\'s skin, a capsule list or its model past wbc_borne.h')
     t = Borne(skin=len(edge.SKIN), above=len(borne.ABOVE), n=b.n, nv=b.m.nv, touch_at=edge.TOUCH.start,
@@ -82,7 +79,7 @@ def laid(b):
         for c, (r, a, e) in enumerate(caps):
             t.cap_r[k][c], t.cap_a[k][c][:], t.cap_b[k][c][:] = r, a.tolist(), e.tolist()
     t.order[:t.above] = borne.ABOVE.tolist()
-    lib, blas = trace_mj.library(), held.blas()
+    lib = trace_mj.library()
     t.xmat, t.xpos, t.m, t.d = wbc.address(b.d.xmat), wbc.address(b.d.xpos), b.m._address, b.d._address
     t.jac, t.jac_dot = (ctypes.cast(getattr(lib, name), _vp).value for name in ('mj_jac', 'mj_jacDot'))
     t.blas = ctypes.addressof(blas)
@@ -91,14 +88,26 @@ def laid(b):
     t.seat_skin, t.seat_body, t.pelvis_body = edge.SKIN.index(seg), b.m.body(seg).id, b.pelvis
     t.seat_dx[:], t.seat_dz[:] = (emancipation.SEAT_BOX[row][k].tolist() for k in (0, 1))
     t.touch_m, t.reach_m, t.shed0 = leap.TOUCH_M, observer.REACH_M, cascade.SHED[0]
+    return t
+
+
+def laid(b):
+    """`borne.read` in C on the robot's law's body `b` (`wbc.Body`), laid once - its skin, capsules and constants, the
+    robot's model's posed arrays, MuJoCo's Jacobians and numpy's OpenBLAS -: a read of borne.read's arguments, its
+    result."""
+    from machine.errors import MachineError
+    from machine.law import modal
+    from machine.moves import emancipation
+    from tools.cores import held
+    blas = held.blas()
+    t, (row,) = _laid_struct(b, blas), emancipation.SEAT_ROWS
     (step, sat), at, n = _typed(), ctypes.byref(t), b.n
     views = {name: np.ctypeslib.as_array(getattr(t, name)) for name in
              ('p', 'f', 'nrm', 'dJv', 'J', 'carpal_of', 'room', 'give', 'side', 'patch', 'body', 'low', 'high', 'palms',
               'corner')}
     kept: dict = {}
     z3 = np.zeros(3)
-
-    f64, i64, nd, ptr = np.float64, np.int64, np.ndarray, wbc.pointer
+    f64, i64, ptr = np.float64, np.int64, wbc.pointer
     wp, wf, wnrm, wdJv, wJ = views['p'], views['f'], views['nrm'], views['dJv'], views['J']
     w_carpal, w_side, w_patch, w_room = views['carpal_of'], views['side'], views['patch'], views['room']
     w_body, w_corner, w_give = views['body'], views['corner'], views['give']
@@ -107,11 +116,7 @@ def laid(b):
     isfinite = math.isfinite
 
     def read(_b, s, y, weight, hands=0.0, let_go=(0.0, 0.0), g=None):
-        go = (let_go if (type(let_go) is nd and let_go.dtype == f64 and let_go.flags.c_contiguous)
-              else np.ascontiguousarray(let_go, dtype=f64))
-        sv = s['v']
-        v = (sv if (type(sv) is nd and sv.dtype == f64 and sv.flags.c_contiguous)
-             else np.ascontiguousarray(sv, dtype=f64))
+        go, v = np.ascontiguousarray(let_go, f64), np.ascontiguousarray(s['v'], f64)
         if step(at, ptr(y), ptr(v), hands, ptr(go)) < 0:
             raise MachineError('the robot\'s skin bears it at more than %d points (wbc_borne.h)' % CONTACTS)
         if g is not None:
@@ -172,14 +177,14 @@ def supported(read):
     at, cap = ctypes.byref(t), CONTACTS + len(rooms) + 64
     pts, room, soles = np.empty((cap, 2)), np.empty(cap), np.empty(2 * cap)
     pts_p, room_p, soles_p, rooms_p = wbc.pointer(pts), wbc.pointer(room), wbc.pointer(soles), wbc.pointer(rooms)
-    ptr, touch_n = wbc.pointer, leap.TOUCH_N
+    ptr, touch_n, drop = wbc.pointer, leap.TOUCH_N, emancipation.COM_DROP_M
     f64, b8 = np.float64, np.bool_
 
     def _f64(a):
         return a if (type(a) is np.ndarray and a.dtype == f64 and a.flags.c_contiguous) else np.ascontiguousarray(a, dtype=f64)
 
     def supports(s, obs, told, floor, legs, loads, on=None):
-        top = max(floor, float(s.get('prop', (0.0, 0.0, (0.0, 0.0, 0.0)))[2][1]), float(s['com'][1]) - 0.35)
+        top = max(floor, float(s.get('prop', (0.0, 0.0, (0.0, 0.0, 0.0)))[2][1]), float(s['com'][1]) - drop)
         said_raw = emancipation.told_on(obs, told, top, on)
         said = said_raw if (type(said_raw) is np.ndarray and said_raw.dtype == b8 and said_raw.flags.c_contiguous) else np.ascontiguousarray(said_raw, dtype=b8)
         f0, f1 = s['feet']

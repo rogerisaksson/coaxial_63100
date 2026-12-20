@@ -162,21 +162,51 @@ def _eager_bind_kept(g) -> int:
     return bound_n
 
 
-def _collect_l1(g, add_span):
-    """Collect 1 kHz inner-loop structs, active move/engram tables, and vectors into L1."""
+def _arrays(add_span, tier, written, source, names):
+    """Each array of the dict `source` under `names` into `tier`, laid to be `written` (1) or read (0)."""
+    for k in names:
+        add_span(tier, written, *_arr_span(source.get(k)))
+
+
+def _split(add_span, base, total, hot):
+    """The `total` bytes at `base` written: the first `hot` into L2, the rest into L3."""
+    near = min(total, hot)
+    add_span(2, 1, base, near)
+    if total > near:
+        add_span(3, 1, base + near, total - near)
+
+
+def _move_spans(add_span, tier, slot):
+    """A move's slot into `tier`: its C's tables, its gains read, its state and its commands written."""
+    mv = slot.get('move')
+    if mv is not None and hasattr(mv, '_laid'):
+        laid_mv = mv._laid()
+        if isinstance(laid_mv, tuple) and len(laid_mv) >= 2:
+            add_span(tier, 0, *_struct_span(laid_mv[1]))
+    _arrays(add_span, tier, 0, slot, ('kp', 'kd', 'joints'))
+    _arrays(add_span, tier, 1, slot, ('state', 'cmd', 'pose', 'target', 'feed', 'limit'))
+
+
+def _observer_l1(obs, add_span):
+    """The 1 kHz part of the observer's struct `obs`: its boxes to its link, its torques to its state."""
+    base, cls = ctypes.addressof(obs), type(obs)
+    for first, last in (('box_k', 'link'), ('tau', 'u')):
+        if hasattr(cls, first) and hasattr(cls, last):
+            a, b = getattr(cls, first).offset, getattr(cls, last).offset
+            add_span(1, 1, base + a, max(0, b - a))
+
+
+def _tick_l1(g, add_span):
+    """The beat, the drives, the world and the tick of the 1 kHz loop into L1."""
     beat = g.get('beat')
     if isinstance(beat, tuple) and len(beat) >= 4:
         add_span(1, 0, *_struct_span(beat[3]))
     drives = g.get('drives')
     if isinstance(drives, tuple) and len(drives) >= 2:
         add_span(1, 0, *_struct_span(drives[0]))
-        kept = drives[1]
-        for k in ('joints', 'act', 'clamp_j', 'sea'):
-            add_span(1, 0, *_arr_span(kept.get(k)))
-        for k in ('sb', 'feed', 'limit', 'qacc', 'tau', 'jeff', 'over', 'release'):
-            add_span(1, 1, *_arr_span(kept.get(k)))
-    for k in ('rng', 'wep_lim', 'q_lo', 'q_hi'):
-        add_span(1, 0, *_arr_span(g.get(k)))
+        _arrays(add_span, 1, 0, drives[1], ('joints', 'act', 'clamp_j', 'sea'))
+        _arrays(add_span, 1, 1, drives[1], ('sb', 'feed', 'limit', 'qacc', 'tau', 'jeff', 'over', 'release'))
+    _arrays(add_span, 1, 0, g, ('rng', 'wep_lim', 'q_lo', 'q_hi'))
     world = g.get('world')
     if world is not None:
         add_span(1, 1, *_struct_span(getattr(world, 'passing', None)))
@@ -188,148 +218,115 @@ def _collect_l1(g, add_span):
     if isinstance(tick, tuple) and len(tick) >= 4:
         add_span(1, 1, *_struct_span(tick[2]))
         add_span(1, 1, *_arr_span(tick[3]))
+
+
+def _collect_l1(g, add_span):
+    """Collect 1 kHz inner-loop structs, active move/engram tables, and vectors into L1."""
+    _tick_l1(g, add_span)
     obs = (g.get('observer') or {}).get('c')
     if isinstance(obs, ctypes.Structure):
-        base = ctypes.addressof(obs)
-        cls = type(obs)
-        if hasattr(cls, 'box_k') and hasattr(cls, 'link'):
-            b0, b1 = getattr(cls, 'box_k').offset, getattr(cls, 'link').offset
-            add_span(1, 1, base + b0, max(0, b1 - b0))
-        if hasattr(cls, 'tau') and hasattr(cls, 'u'):
-            t0, t1 = getattr(cls, 'tau').offset, getattr(cls, 'u').offset
-            add_span(1, 1, base + t0, max(0, t1 - t0))
+        _observer_l1(obs, add_span)
     inekf = g.get('inekf') or {}
     if isinstance(inekf, dict):
-        add_span(1, 1, *_arr_span(inekf.get('imu')))
-        add_span(1, 1, *_arr_span(inekf.get('span')))
+        _arrays(add_span, 1, 1, inekf, ('imu', 'span'))
     cmd = g.get('cmd') or {}
     for arr in cmd.values():
         add_span(1, 1, *_arr_span(arr))
     bus = g.get('bus')
     if isinstance(bus, tuple) and len(bus) >= 2:
         add_span(1, 1, *_struct_span(bus[1]))
-    for k in ('sense', 'ref_q', 'ref_v', 'eso', 'hold', 'st', 'out', 'a', 'y', 'fr'):
-        add_span(1, 1, *_arr_span(g.get(k)))
+    _arrays(add_span, 1, 1, g, ('sense', 'ref_q', 'ref_v', 'eso', 'hold', 'st', 'out', 'a', 'y', 'fr'))
     played = g.get('played')
     if isinstance(played, dict):
-        mv = played.get('move')
-        if mv is not None and hasattr(mv, '_laid'):
-            laid_mv = mv._laid()
-            if isinstance(laid_mv, tuple) and len(laid_mv) >= 2:
-                add_span(1, 0, *_struct_span(laid_mv[1]))
-        for k in ('kp', 'kd', 'joints'):
-            add_span(1, 0, *_arr_span(played.get(k)))
-        for k in ('state', 'cmd', 'pose', 'target', 'feed', 'limit'):
-            add_span(1, 1, *_arr_span(played.get(k)))
+        _move_spans(add_span, 1, played)
 
 
-def _collect_l2_l3(g, add_span, code_syms: list[tuple[int, int]]):
-    """Collect law-pass solvers, `bodied`/hot-swap C cores, and warm `bank` engrams into L2 and L3."""
-    from tools.cores import bodied
-    solves = g.get('solves') or ()
-    active_idx = int(bool(g.get('chained', 0)))
+def _solver_spans(solves, active, add_span, code_syms):
+    """Each solver's struct: the one in use (`active`) into L2, its work's first STEP_WORK_L2_B with it; the rest into L3;
+    and where its code lies."""
     for idx, fn in enumerate(solves):
         args = getattr(fn, 'args', ())
         if not args or not isinstance(args[0], ctypes.Structure):
             continue
         k = args[0]
-        Step = type(k)
         base, total = ctypes.addressof(k), ctypes.sizeof(k)
-        w_off = getattr(Step, 'work').offset
-        w_len = ctypes.sizeof(k.work)
-        tail_off = w_off + w_len
-        tier_hdr = 2 if idx == active_idx else 3
-        add_span(tier_hdr, 1, base, w_off)
-        add_span(tier_hdr, 1, base + tail_off, max(0, total - tail_off))
-        if idx == active_idx:
-            hot_w = min(w_len, STEP_WORK_L2_B)
-            add_span(2, 1, base + w_off, hot_w)
-            if w_len > hot_w:
-                add_span(3, 1, base + w_off + hot_w, w_len - hot_w)
+        w_off, w_len = getattr(type(k), 'work').offset, ctypes.sizeof(k.work)
+        tail_off, tier = w_off + w_len, 2 if idx == active else 3
+        add_span(tier, 1, base, w_off)
+        add_span(tier, 1, base + tail_off, max(0, total - tail_off))
+        if idx == active:
+            _split(add_span, base + w_off, w_len, STEP_WORK_L2_B)
         else:
             add_span(3, 1, base + w_off, w_len)
         if len(args) >= 2:
             code_syms.append((_fn_addr(args[1]), 0))
 
-    obs = (g.get('observer') or {}).get('c')
-    if isinstance(obs, ctypes.Structure):
-        base, total = ctypes.addressof(obs), ctypes.sizeof(obs)
-        l2_len = min(total, GMO_LAW_L2_B)
-        add_span(2, 1, base, l2_len)
-        if total > l2_len:
-            add_span(3, 1, base + l2_len, total - l2_len)
 
-    for k in ('brace', 'bend', 'arms', 'reaches', 'folds'):
-        add_span(2, 0, *_arr_span(g.get(k)))
+def _law_l2(g, add_span):
+    """What a law pass reads and writes beside its parts into L2: its tables, its words, the world's state."""
+    _arrays(add_span, 2, 0, g, ('brace', 'bend', 'arms', 'reaches', 'folds'))
     sits = g.get('situations') or {}
     if isinstance(sits, dict):
-        for k in ('caps', 'floors', 'grips'):
-            add_span(2, 0, *_arr_span(sits.get(k)))
+        _arrays(add_span, 2, 0, sits, ('caps', 'floors', 'grips'))
     bus = g.get('bus')
     if isinstance(bus, tuple) and bus:
         add_span(2, 0, *_struct_span(bus[0]))
     for fn_key in ('impedance', 'latent'):
-        fn = g.get(fn_key)
-        args = getattr(fn, 'args', ())
+        args = getattr(g.get(fn_key), 'args', ())
         if args:
             st = args[0][0] if isinstance(args[0], tuple) and args[0] else args[0]
             add_span(2, 0, *_struct_span(st))
-
-    for k in ('posture', 'grip', 'grip_seen', 'grip_settled', 'grip_prior', 'into', 'eased',
-              'touched', 'twisted', 'words', 'tab'):
-        add_span(2, 1, *_arr_span(g.get(k)))
-    world = g.get('world')
-    d = getattr(world, 'data', None)
+    _arrays(add_span, 2, 1, g, ('posture', 'grip', 'grip_seen', 'grip_settled', 'grip_prior', 'into', 'eased',
+                                'touched', 'twisted', 'words', 'tab'))
+    d = getattr(g.get('world'), 'data', None)
     if d is not None:
         for attr in ('qpos', 'qvel', 'qacc', 'ctrl', 'qfrc_bias', 'xpos', 'xmat', 'qM'):
             add_span(2, 1, *_arr_span(getattr(d, attr, None)))
 
-    for val in g.values():
-        if isinstance(val, bodied.Compiled) and val.c is not None:
-            c = val.c
-            code_syms.append((_fn_addr(c.cfn), 0))
-            add_span(2, 1, *_arr_span(c.words))
-            add_span(2, 1, *_arr_span(c._sbuf))
-            for blk in c.blocks:
-                add_span(2, 1, *_arr_span(blk))
-            w_addr, w_len = _arr_span(c.work)
-            if w_addr:
-                hot_w = min(w_len, PART_WORK_L2_B)
-                add_span(2, 1, w_addr, hot_w)
-                if w_len > hot_w:
-                    add_span(3, 1, w_addr + hot_w, w_len - hot_w)
-        elif isinstance(val, bodied.Shaped):
-            active_part = val.part
-            for part in val.values():
-                if part.c is None:
-                    continue
-                c = part.c
-                tier = 2 if part is active_part else 3
-                code_syms.append((_fn_addr(c.cfn), 0))
-                add_span(tier, 1, *_arr_span(c.words))
-                for blk in c.blocks:
-                    add_span(tier, 1, *_arr_span(blk))
-                add_span(tier, 1, *_arr_span(c.work))
-        elif hasattr(val, 'cfn') and hasattr(val, 'lib_path'):
-            code_syms.append((_fn_addr(getattr(val, 'cfn', None)), 0))
 
-    played = g.get('played')
-    bank = g.get('bank') or {}
-    slots = list((bank.get('moves') or {}).values())
-    slots.extend(entry[1] for entry in (bank.get('engrams') or {}).values()
-                 if isinstance(entry, tuple) and len(entry) >= 2 and isinstance(entry[1], dict))
-    for slot in slots:
-        if slot is played or not isinstance(slot, dict):
-            continue
-        mv = slot.get('move')
-        if mv is not None and hasattr(mv, '_laid'):
-            laid_mv = mv._laid()
-            if isinstance(laid_mv, tuple) and len(laid_mv) >= 2:
-                add_span(3, 0, *_struct_span(laid_mv[1]))
-        for k in ('kp', 'kd', 'joints'):
-            add_span(3, 0, *_arr_span(slot.get(k)))
-        for k in ('state', 'cmd', 'pose', 'target', 'feed', 'limit'):
-            add_span(3, 1, *_arr_span(slot.get(k)))
+def _compiled_spans(val, add_span, code_syms):
+    """What of `g` the value `val` is, where it is a compiled part, a part a shape or a hot-swapped core: its memory - the
+    shape last called's into L2, the others' into L3 - and its code."""
+    from tools.cores import bodied
+    if isinstance(val, bodied.Compiled) and val.c is not None:
+        c = val.c
+        code_syms.append((_fn_addr(c.cfn), 0))
+        for a in (c.words, c._sbuf, *c.blocks):
+            add_span(2, 1, *_arr_span(a))
+        w_addr, w_len = _arr_span(c.work)
+        if w_addr:
+            _split(add_span, w_addr, w_len, PART_WORK_L2_B)
+    elif isinstance(val, bodied.Shaped):
+        for part in val.values():
+            if part.c is None:
+                continue
+            code_syms.append((_fn_addr(part.c.cfn), 0))
+            for a in (part.c.words, *part.c.blocks, part.c.work):
+                add_span(2 if part is val.part else 3, 1, *_arr_span(a))
+    elif hasattr(val, 'cfn') and hasattr(val, 'lib_path'):
+        code_syms.append((_fn_addr(getattr(val, 'cfn', None)), 0))
+
+
+def _banked(bank):
+    """The slots of the moves and the engrams the `bank` holds warm."""
+    return list((bank.get('moves') or {}).values()) + [
+        entry[1] for entry in (bank.get('engrams') or {}).values()
+        if isinstance(entry, tuple) and len(entry) >= 2 and isinstance(entry[1], dict)]
+
+
+def _collect_l2_l3(g, add_span, code_syms: list[tuple[int, int]]):
+    """Collect law-pass solvers, `bodied`/hot-swap C cores, and warm `bank` engrams into L2 and L3."""
+    _solver_spans(g.get('solves') or (), int(bool(g.get('chained', 0))), add_span, code_syms)
+    obs = (g.get('observer') or {}).get('c')
+    if isinstance(obs, ctypes.Structure):
+        _split(add_span, ctypes.addressof(obs), ctypes.sizeof(obs), GMO_LAW_L2_B)
+    _law_l2(g, add_span)
+    for val in g.values():
+        _compiled_spans(val, add_span, code_syms)
+    played, bank = g.get('played'), g.get('bank') or {}
+    for slot in _banked(bank):
+        if slot is not played and isinstance(slot, dict):
+            _move_spans(add_span, 3, slot)
     for tab in (bank.get('tables') or {}).values():
         add_span(3, 0, *_arr_span(tab))
 

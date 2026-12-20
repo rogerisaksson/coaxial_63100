@@ -137,6 +137,23 @@ def box_i64(arr, rad: int):
     return dst
 
 
+def _grey(lib, img, buf, grey_fn):
+    """The picture `img`'s greys as int64: three bytes a dot by the C into `buf`, any other by `grey_fn`."""
+    height, width = img.shape[:2]
+    if img.dtype == np.uint8 and img.shape == (height, width, 3):
+        laid = np.ascontiguousarray(img)
+        lib.vs_grey_u8(laid.ctypes.data, buf.ctypes.data, height * width)
+        return buf.reshape(height, width)
+    return np.ascontiguousarray(grey_fn(img, np), dtype=np.int64)
+
+
+def _searched(d_count: int, cx: int, cy: int):
+    """The search's disparities padded to 16 lanes, None where the C takes no such search or census of `cx` by `cy`."""
+    stride = (d_count + 15) & ~15
+    refused = d_count <= 0 or stride > 128 or cx <= 0 or cy <= 0 or (cx * cy - 1) > 64
+    return None if refused else stride
+
+
 def disparity(left, right, d_count: int, census_xy: tuple[int, int], quantum: int,
               window: int, p1: float, *, p2: float, texture: float, unique: float, grey_fn,
               edge_px: float = 1.0):
@@ -144,34 +161,18 @@ def disparity(left, right, d_count: int, census_xy: tuple[int, int], quantum: in
     lib = _lib()
     if lib is None:
         return None
-    d_stride = (int(d_count) + 15) & ~15
-    cx, cy = int(census_xy[0]), int(census_xy[1])
-    if int(d_count) <= 0 or d_stride > 128 or cx <= 0 or cy <= 0 or (cx * cy - 1) > 64:
-        return None
+    d_stride = _searched(int(d_count), int(census_xy[0]), int(census_xy[1]))
     l_arr, r_arr = np.asarray(left), np.asarray(right)
-    if l_arr.ndim < 2 or r_arr.ndim < 2:
+    if d_stride is None or l_arr.ndim < 2 or r_arr.ndim < 2:
         return None
     height, width = l_arr.shape[:2]
     rad = int(window) // 2
     if height <= 0 or width <= 0 or rad < 0 or rad > 4096 or r_arr.shape[:2] != (height, width):
         return None
-    npix = height * width
     (census_buf, cost_u8, total_hwd, wave_buf, ring_buf, vsum_buf,
      box_a, box_b, box_c, gl_buf, gr_buf, best, tbest, second, seen, c0, lo, hi) = _stereo_scratch(
          height, width, d_stride, rad)
-    if l_arr.dtype == np.uint8 and l_arr.shape == (height, width, 3):
-        lc = np.ascontiguousarray(l_arr)
-        lib.vs_grey_u8(lc.ctypes.data, gl_buf.ctypes.data, npix)
-        gl = gl_buf.reshape(height, width)
-    else:
-        gl = np.ascontiguousarray(grey_fn(l_arr, np), dtype=np.int64)
-    if r_arr.dtype == np.uint8 and r_arr.shape == (height, width, 3):
-        rc = np.ascontiguousarray(r_arr)
-        lib.vs_grey_u8(rc.ctypes.data, gr_buf.ctypes.data, npix)
-        gr = gr_buf.reshape(height, width)
-    else:
-        gr = np.ascontiguousarray(grey_fn(r_arr, np), dtype=np.int64)
-
+    gl, gr = _grey(lib, l_arr, gl_buf, grey_fn), _grey(lib, r_arr, gr_buf, grey_fn)
     status = lib.vs_stereo_core(
         gl.ctypes.data, gr.ctypes.data, height, width, int(d_count), d_stride,
         int(census_xy[0]) // 2, int(census_xy[1]) // 2, int(quantum), rad,
@@ -195,29 +196,35 @@ def disparity(left, right, d_count: int, census_xy: tuple[int, int], quantum: in
     return disp, kept
 
 
+def _cloud(xyz, rgb):
+    """(a look's points, their colours) in rows of three as the C reads them, None where the two are not as many."""
+    pts = np.ascontiguousarray(xyz, dtype=np.float64)
+    cols = np.ascontiguousarray(rgb, dtype=np.float32)
+    if pts.size % 3 != 0 or cols.size != pts.size:
+        return None
+    if pts.ndim != 2 or pts.shape[1] != 3 or cols.shape != pts.shape:
+        return pts.reshape(-1, 3), cols.reshape(-1, 3)
+    return pts, cols
+
+
+def _chart_ok(chart) -> bool:
+    """Whether `chart`'s arrays hold its voxels, each in C's order."""
+    nx, ny, nz = int(chart.nx), int(chart.ny), int(chart.nz)
+    n = nx * ny * nz
+    held = ((chart.hits, n), (chart.told, n), (chart.free, n), (chart.top, n), (chart.moments, n * 7), (chart.colour, n * 3))
+    return min(nx, ny, nz) > 0 and all(a.size >= need and a.flags.c_contiguous for a, need in held)
+
+
 def voxel_add(chart, xyz, rgb, eye, ox: float, floor_m: float, oz: float, *, ceil_m: float,
               near_m: float, far_m: float, hits_min: int, told_min: int, step_vox: float = 0.8):
     """Update `chart` (`voxels.Map`) in C matching `Map.add` bit-for-bit, or `None` without C."""
     lib = _lib()
     if lib is None:
         return None
-    pts = np.ascontiguousarray(xyz, dtype=np.float64)
-    cols = np.ascontiguousarray(rgb, dtype=np.float32)
-    if pts.size % 3 != 0 or cols.size != pts.size:
+    cloud, eye_c = _cloud(xyz, rgb), np.ascontiguousarray(eye, dtype=np.float64).ravel()
+    if cloud is None or len(eye_c) < 3 or step_vox <= 0.0 or not _chart_ok(chart):
         return None
-    if pts.ndim != 2 or pts.shape[1] != 3 or cols.shape != pts.shape:
-        pts = pts.reshape(-1, 3)
-        cols = cols.reshape(-1, 3)
-    eye_c = np.ascontiguousarray(eye, dtype=np.float64).ravel()
-    nx, ny, nz = int(chart.nx), int(chart.ny), int(chart.nz)
-    nvox = nx * ny * nz
-    if (len(eye_c) < 3 or step_vox <= 0.0 or nx <= 0 or ny <= 0 or nz <= 0
-            or chart.hits.size < nvox or chart.told.size < nvox or chart.free.size < nvox
-            or chart.top.size < nvox or chart.moments.size < nvox * 7 or chart.colour.size < nvox * 3
-            or not (chart.hits.flags.c_contiguous and chart.told.flags.c_contiguous
-                    and chart.free.flags.c_contiguous and chart.top.flags.c_contiguous
-                    and chart.moments.flags.c_contiguous and chart.colour.flags.c_contiguous)):
-        return None
+    pts, cols = cloud
     n_pts = len(pts)
     out_flat = np.empty(n_pts, dtype=np.int64)
     if n_pts > 0:
