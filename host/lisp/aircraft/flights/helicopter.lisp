@@ -99,7 +99,7 @@
     (limit_vertical_ascent 12.0m)))
 
 (defstunt pirouette
-  (base hover) (turn 360.0deg_s))
+  (base hover) (turn PIRO_TURN_DEG_S))
 
 (defstunt funnel
   (base orbit) (height 0.4m) (slide 3.0m_s) (turn FUNNEL_TURN_DEG_S))
@@ -118,13 +118,13 @@
   (base high) (nose -1.0) (height 0.2m))
 
 (defstunt inv_piro
-  (base inverted) (turn 360.0deg_s) (height 0.95m))
+  (base inverted) (turn PIRO_TURN_DEG_S) (height 0.95m))
 
 (defstunt tictoc
   (base high) (nose -2.0) (height 0.95m))
 
 (defstunt piro_flip
-  (base high) (flip -1.6) (turn 360.0deg_s) (height 0.95m))
+  (base high) (flip -1.6) (turn PIRO_TURN_DEG_S) (height 0.95m))
 
 ; The head at a 3D machine's speed turns the figures at its pace: a roll in half a second, two turns in one.
 (defstunt snap_roll

@@ -331,7 +331,7 @@ def smooth_target_np(has_r, r_prev, w_ff_in, flip_ang, want_up, sign, yaw, *, ra
     near = a_p / (pole * pole)
     far = np.where(d > near, 1.0, 0.0)
     allow = np.copysign((1.0 - far) * pole * d + far * np.sqrt(2.0 * a_p * np.maximum(d - 0.5 * near, 0.0)), er)
-    w_ff_s = np.clip(w_ff_in + np.clip(kd * (allow + wt - w_ff_in), -a_max, a_max) * dt, -w_max, w_max)
+    w_ff_s = np.clip(w_ff_in + np.clip(kd * (allow + wt - w_ff_in), -a_max, a_max) * dt, wt - w_max, wt + w_max)
     r_des_s = mat_mul(r_prev, exp_so3(w_ff_s * dt))
     cold = (has_r < 0.5) | (dt <= 1e-6)
     return np.where(cold, r0, r_des_s), np.where(cold, wt, w_ff_s)

@@ -245,7 +245,9 @@ def smooth_target(core, want_up, sign, yaw, rate, pace, dt):
     a_max = SO3['smooth_amax_base'] + SO3['smooth_amax_boost'] * boost
     w_max = SO3['smooth_wmax_base'] + SO3['smooth_wmax_boost'] * boost
     wt = (0.0, sign * rate, 0.0)
-    w_ff = tuple(max(-w_max, min(w_max, core.w_ff[a] + max(
+    # the rate's bound about the row's own turn: about none, a pirouette past 6 rad/s outran its target, and the
+    # target, half a turn behind, turned back the short way - the yaw reversed 0.25 s a turn
+    w_ff = tuple(max(wt[a] - w_max, min(wt[a] + w_max, core.w_ff[a] + max(
         -a_max, min(a_max, kd * (allowed_rate(er[a], a_p, pole) + wt[a] - core.w_ff[a]))) * dt))
         for a in (0, 1, 2))
     r_des = mat_mul(r_ref, _exp_so3(w_ff[0] * dt, w_ff[1] * dt, w_ff[2] * dt))

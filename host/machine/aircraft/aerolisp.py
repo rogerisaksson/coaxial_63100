@@ -306,7 +306,7 @@ def _compile_vehicle(form, out, c):
     for sec, rows in by_sec.items():
         if rows:
             out[sec] = compile_section(['def' + sec, name] + rows, c, out[sec], blocks, sec)
-    solve_vehicle_impedance(out, by_sec['dynamics'], out.get('_pull_cfg'))
+    out['_dyn_rows'] = by_sec['dynamics']
 
 
 def _define_block(form, out, c):
@@ -373,6 +373,8 @@ def compile_manifest(text, symbols=None, base_dir=_BASE_DIR, blocks=None,
         if not isinstance(f, list) or not f:
             raise SyntaxError(f'invalid form {f!r}')
         _apply_manifest_form(f, out, c, base_dir, set())
+    if '_dyn_rows' in out:        # solved once the card is in: the yaw loop reads its fastest turn
+        solve_vehicle_impedance(out, out.pop('_dyn_rows'), out.get('_pull_cfg'))
     out.pop('_pull_cfg', None)
     out.update(includes=tuple(out['includes']), streams=tuple(out['streams']))
     return out

@@ -1,7 +1,7 @@
 """Physical, dynamic and kinematic block schemas and static scaling for AeroLisp."""
 import math
 
-from machine.aircraft import aeroscale, compile as aircraft_compile, solved
+from machine.aircraft import aeroscale, compile as aircraft_compile, design, solved
 from machine.body import mechatronics
 
 
@@ -190,7 +190,7 @@ def _kinematics(out, c):
     h = out['horizontal']
     turn = math.degrees(h['orbit_speed'] / h['orbit_radius'])
     c.symbols.update(LAP_S=h['lap_duration'], ORBIT_SPEED=h['orbit_speed'],
-                     FUNNEL_TURN_DEG_S=-turn, UNWIND_TURN_DEG_S=turn)
+                     FUNNEL_TURN_DEG_S=-turn, UNWIND_TURN_DEG_S=turn, PIRO_TURN_DEG_S=design.HELI_PIRO_DEG_S)
 
 
 def compile_section(form, c, base, blocks, sec):

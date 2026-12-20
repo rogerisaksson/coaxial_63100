@@ -8,6 +8,8 @@ numbers live in one place.
 #: Main-rotor governed tip Mach number for a 550-class 3D helicopter - 1 990 rpm, 2 230 boosted, where full
 #: collective takes its drive's flight clamp -, descent force share, PWM K cap.
 HELI_TIP_MACH = 0.38
+#: The helicopter's card's pirouettes, deg/s, a 3D machine's: under the tail's authority on the heavy build too.
+HELI_PIRO_DEG_S = 600.0
 FORCE_SHARE = 0.25
 MAX_SYS_K_PWM_SHARE = 0.16
 
