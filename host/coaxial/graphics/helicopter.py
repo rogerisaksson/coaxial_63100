@@ -223,8 +223,6 @@ def _posed(pose, rotors, dense, see='shell'):
 
 
 _RINGS = []
-#: The dots round a swept disc's rim.
-RING_N = 96
 
 
 def _discs(pose, rotors, m, cam, centre):
@@ -232,7 +230,7 @@ def _discs(pose, rotors, m, cam, centre):
     and vertical tail rotor ring, their rims dotted; the rings laid once."""
     if not _RINGS:
         from coaxial.model.blocks import numpy as np
-        k = np.arange(RING_N) * (2.0 * math.pi / RING_N)
+        k = np.arange(craft_view.RING_N) * (2.0 * math.pi / craft_view.RING_N)
         _RINGS.extend(((np.stack([np.cos(k), np.zeros_like(k), np.sin(k)], 1) * ROTOR_R, HUB_AT),
                        (np.stack([np.zeros_like(k), np.cos(k), np.sin(k)], 1) * TAIL_R, TAIL_AT)))
     return swept_rings(pose, zip(_RINGS, rotors), m, cam, centre)

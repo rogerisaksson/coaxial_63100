@@ -35,7 +35,8 @@ def test_carbon_and_hard_shells_drawn_through_their_screens(report):
     (`lit.ALONE`)."""
     import numpy as np
     from coaxial.graphics import lit, livery, panels, raster
-    half = np.array([lit.KEY]) + (0.0, 0.0, float(np.linalg.norm(lit.KEY)))
+    from coaxial.graphics.lit_cells import KEY, RIB
+    half = np.array([KEY]) + (0.0, 0.0, float(np.linalg.norm(KEY)))
     plain, carbon, other, hard = (lit.light(at, np.array([ink]), np.zeros((1, 2)))[0].astype(int) for at, ink in (
         (half, lit.paint((60, 60, 60))), (half, lit.paint((60, 60, 60), twill=True)),
         (half * (-1.0, 1.0, 1.0), lit.paint((60, 60, 60), twill=True)), (half, lit.paint((60, 60, 60), hard=True))))
@@ -67,7 +68,7 @@ def test_carbon_and_hard_shells_drawn_through_their_screens(report):
     right, left, bright, noise = folded(40, 0), folded(40, 128), folded(255, 0), folded(40, 255)
     report.check("a twill's dots: two of four along a row and a dot aside a row down, either hand; a highlight fills "
                  'its rib; a paint keeps the blue noise',
-                 bool((right == ((x + y) % lit.RIB < 2))[inner].all()) and bool((left == ((x - y) % lit.RIB < 2))[inner].all())
+                 bool((right == ((x + y) % RIB < 2))[inner].all()) and bool((left == ((x - y) % RIB < 2))[inner].all())
                  and bool(bright.all()) and not bool((noise == right)[inner].all()),
                  '%d and %d of %d dots, %d in the noise' % (right[inner].sum(), left[inner].sum(), right[inner].size, noise[inner].sum()))
     report.check('a hard shell is drawn every dot, dark as it may be', bool(folded(40, 224).all()),
@@ -75,8 +76,8 @@ def test_carbon_and_hard_shells_drawn_through_their_screens(report):
     solid, mirror = folded(40, 64), folded(40, 192)
     report.check("a carbon plate's dots: every dot but its rib's - one of four along a row, a dot aside a row down, "
                  'either hand -, and a highlight fills that',
-                 bool((solid == ((x + y) % lit.RIB < lit.RIB - 1))[inner].all())
-                 and bool((mirror == ((x - y) % lit.RIB < lit.RIB - 1))[inner].all()) and bool(folded(255, 64).all()),
+                 bool((solid == ((x + y) % RIB < RIB - 1))[inner].all())
+                 and bool((mirror == ((x - y) % RIB < RIB - 1))[inner].all()) and bool(folded(255, 64).all()),
                  '%d and %d of %d dots' % (solid[inner].sum(), mirror[inner].sum(), solid[inner].size))
     plain3 = lit.braille(depth, np.full(depth.shape + (3,), 40, np.uint8), np.zeros(depth.shape), wide, high, colour=False)
     plain4 = lit.braille(depth, np.full(depth.shape + (4,), (40, 40, 40, 255), np.uint8), np.zeros(depth.shape), wide, high, colour=False)

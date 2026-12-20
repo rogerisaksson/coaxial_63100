@@ -3,6 +3,7 @@ import functools
 import math
 
 from coaxial.graphics import drape, drums, sneaker
+from coaxial.graphics.fall import EASE_M
 from coaxial.graphics.lit import CORE, MESH, PAINTED, PLATE, SKIN, paint
 from coaxial.graphics.panels import SHELL
 from coaxial.graphics.shapes import ellipsoid, limb, loft
@@ -72,10 +73,9 @@ _SEAT = ((-0.07, 0.148, 0.084, 0.126), (-0.03, 0.18, 0.096, 0.157), (0.02, 0.178
 _TORSO = ((-0.045, 0.094, 0.066), (0.0, 0.098, 0.069), (0.047, 0.102, 0.072), (0.093, 0.112, 0.079),
           (0.149, 0.122, 0.082), (0.205, 0.126, 0.083), (0.26, 0.13, 0.078), (0.307, 0.132, 0.07),
           (0.344, 0.118, 0.062), (0.372, 0.086, 0.055), (0.39, 0.052, 0.046))
-#: Waistband in torso frame, (y, rx, front, back); fitted tee EASE_M off body.
+#: Waistband in torso frame, (y, rx, front, back).
 HEM_Y = -0.035
 _HIPS = ((HEM_Y, 0.118, 0.084, 0.084), (-0.012, 0.118, 0.084, 0.084))
-EASE_M = 0.008
 
 
 def _hung(y, rx, front, back):

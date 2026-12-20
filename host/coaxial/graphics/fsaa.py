@@ -2,6 +2,7 @@
 import math
 
 from coaxial.graphics.lit import LAYER_M, UNDER, const, light
+from coaxial.graphics.lit_cells import FRONT_OF, PLAIN_HAND
 
 #: Isotropic centro-symmetric 16-rooks rotated 4x4 grid (optimal toroidal packing, 1/16 coverage).
 ROOKS_16 = tuple(
@@ -10,9 +11,6 @@ ROOKS_16 = tuple(
 )
 #: Isotropic Gaussian sub-dot reconstruction weights exp(-2 * r^2) matching GPU and C11.
 ROOK_W_16 = tuple(math.exp(-2.0 * (ox * ox + oy * oy)) for ox, oy in ROOKS_16)
-#: How near the nearest sample's inverse depth, a share of it, a sample is still of the front; and the least `light` gives a
-#: dot drawn through the blue noise, off which the samples missed are taken, not added - rs_lit_mesh_fsaa's both.
-FRONT_OF, PLAIN_HAND = 0.96, 240
 
 
 def raster_mesh_py(positions, normals, uv, materials, index, m, cam, *, centre, fsaa=True):

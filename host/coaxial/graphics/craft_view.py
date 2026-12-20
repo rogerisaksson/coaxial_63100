@@ -15,8 +15,10 @@ SIGHT = 3.75
 BLADES_RAD_S, RIM_EVERY = 20.0, 2
 RIM_INK = (120, 132, 150)
 _WORKER_CUT = [None]
-#: The temperature, C, where none is told, and the pack's voltage, V.
-ROOM_C, PACK_V = 25.0, 58.0
+#: The dots round a swept disc's rim.
+RING_N = 96
+#: The pack's voltage, V, where none is told.
+PACK_V = 58.0
 #: The film's holes beside the gimbal's picture: how fast they run, Hz, hovering and for each m/s more.
 FILM_HZ, FILM_OF_MS = 1.8, 0.55
 #: The thermal camera's grade, raster_retro.c's flir_grade's: the heat over the room's at which it is at its hottest, C; a
@@ -37,7 +39,7 @@ BLUE_COLD, BLUE0, BLUE1, BLUE2, BLUE3 = 52.0, 78.0, 38.0, 68.0, 206.0
 #: What a craft's inset holds past its eleven first fields where it ends before them, group by group: whether its VU, its
 #: bus strip and its thermal grade are on, the pack's voltage and the drives' peak; the boards' peak (None: the drives');
 #: the worst share of the safe area; whether its transmitter is on; that one's sticks; the drives' watts, rated and top.
-UNTOLD = ((False, False, False, PACK_V, ROOM_C), (None,), (0.0,), (False,), (None,), (None, 0.0, 0.0))
+UNTOLD = ((False, False, False, PACK_V, avionics_retro.ROOM_C), (None,), (0.0,), (False,), (None,), (None, 0.0, 0.0))
 
 
 def _fields(raw):
@@ -98,7 +100,7 @@ def _meters(out, pose, watts, rated_w, top_w, *, width, height, clock):
 def resolve_inset(spec, pose, yaw, pitch, width, height, gate, *, line_, field, clock):
     """Expand compact `_craft_inset` worker descriptor off the UI thread, or pass regular dicts through."""
     if not isinstance(spec, dict) or '_craft_inset' not in spec:
-        return spec, False, ROOM_C
+        return spec, False, avionics_retro.ROOM_C
     (aim, c_on, f_on, r_on, h_on, rotors, labels, i_max, i_wep, rec_cells, cut, vu_on, hex_on, flir_on, volts, peak_c,
      board_c, worst_soa, tx_on, tx_sticks, watts, rated_w, top_w) = _fields(spec['_craft_inset'])
     _cut_to(cut)
@@ -180,13 +182,13 @@ def swept_rings(pose, rings_and_rotors, m, cam, centre):
 def _graded(depth, rgb, peak_c):
     """What is drawn (`depth` over 0) in the thermal camera's palette, the craft's hottest `peak_c` C: the retro core's
     grade, laid here where that is not loaded."""
-    if c_retro.flir_grade(depth, rgb, peak_c, ROOM_C):
+    if c_retro.flir_grade(depth, rgb, peak_c, avionics_retro.ROOM_C):
         return
     from coaxial.model.blocks import numpy as np
     cov = depth > 0.0
     r0, g0, b0 = (rgb[..., k].astype(float) / 255.0 for k in range(3))
     lum = 0.299 * r0 + 0.587 * g0 + 0.114 * b0
-    hot = min(1.0, max(0.0, (peak_c - ROOM_C) / FLIR_SPAN_C))
+    hot = min(1.0, max(0.0, (peak_c - avionics_retro.ROOM_C) / FLIR_SPAN_C))
     warm = np.maximum(0.0, (r0 - b0) * WARM_RB + (r0 - g0) * WARM_RG)
     h_v = np.clip(HEAT + HEAT_LIGHT * lum + warm * (HEAT_WARM + HEAT_WARM_HOT * hot) + HEAT_LIGHT_HOT * hot * lum, 0.0, 1.0)
     t0 = np.clip(h_v / FLIR_LONG, 0.0, 1.0)
@@ -232,8 +234,8 @@ def render_craft(pose, rotors, width, height, yaw, pitch, reach, *, sight, base_
         arrows_fn(pose, thrusts, m, fine, centre) if thrusts is not None else [])
     inset, flir_on, peak_c = resolve_inset(inset, pose, yaw, pitch, width, height, gate, line_=line_, field=course_mod, clock=clock)
     if flir_on:
-        if peak_c <= ROOM_C and rotors:
-            peak_c = max((float(v) for r in rotors for v in r[2:5] if v is not None), default=ROOM_C)
+        if peak_c <= avionics_retro.ROOM_C and rotors:
+            peak_c = max((float(v) for r in rotors for v in r[2:5] if v is not None), default=avionics_retro.ROOM_C)
         _graded(depth, rgb, peak_c)
     if not world:
         return braille(depth, rgb, np.zeros(depth.shape), width, height, colour, inset,

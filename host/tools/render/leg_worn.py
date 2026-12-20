@@ -46,7 +46,8 @@ CHANNELS = {'knee pipes': ('knee board cover', 'knee collar', 'knee saddle', 'kn
 
 def rgb(material):
     """A corner's colour: its paint's where `lit.paint` packed one, else its palette's."""
-    from coaxial.graphics.lit import PAINTED, PALETTE
+    from coaxial.graphics.lit import PAINTED
+    from coaxial.graphics.lit_cells import PALETTE
     k = int(material)
     return ((k >> 16) & 255, (k >> 8) & 255, k & 255) if k & PAINTED else tuple(int(255 * c) for c in PALETTE[k & 3])
 

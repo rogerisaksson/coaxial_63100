@@ -18,7 +18,9 @@ import os
 
 from coaxial.graphics import wavefront
 from coaxial.graphics.fall import BUST, extent, slices
-from coaxial.graphics.likeness_fit import ELBOW, HIP_UP, WRIST, rest_frames, segmented
+from coaxial.graphics.garment import ARM_SLAB_M, NECK_OVER_M
+from coaxial.graphics.likeness_fit import (ANKLE_FROM, ANKLE_TO, AXIS_UNDER_M, BEND_HALF_M, BEND_M, ELBOW, HIP_UP, HIPS_SLAB_M,
+                                           WRIST, rest_frames, segmented)
 from coaxial.graphics.panels import SHELL
 from machine.body import figure
 
@@ -28,15 +30,10 @@ from machine.body import figure
 SHARE, NECK_M, JAW_M, BLEND_M = 0.02, 0.035, 0.012, 0.06
 #: The environment's word for the body a figure is formed on.
 FORM_ENV = 'COAXIAL_FORM'
-#: How a body is measured, m: a slab of its arm across its line, as thick as far apart; how much of the arm from the armpit
-#: its girth is told over; the stretch its ankle is sought in, shares of its height.
-ARM_SLAB_M, UPPER_M, ANKLE_FROM, ANKLE_TO = 0.02, 0.08, 0.03, 0.2
-#: ... where its neck's rows begin over its shoulder and its jaw stands over its narrowest where no row tells it; how far
-#: under its crotch its leg's axis is told, under its armpit its trunk's side, and the half height of that slab.
-NECK_OVER_M, JAW_OVER_M, AXIS_UNDER_M, SIDE_UNDER_M, SIDE_SLAB_M = 0.02, 0.03, 0.04, 0.02, 0.015
-#: A capsule of the figure's torso this far ahead is its bust's; the slab its hips' reach is told in, half its height;
-#: half and all of the stretch a bend is blended over, at the crotch and at the elbow, m.
-BUST_AHEAD_M, HIPS_SLAB_M, BEND_HALF_M, BEND_M = 0.03, 0.02, 0.03, 0.06
+#: How a body is measured, m, beside what a figure is by (`garment`, `likeness_fit`): how much of the arm from the armpit its
+#: girth is told over; where its jaw stands over its neck's narrowest where no row tells it; how far under its armpit its
+#: trunk's side is told, and the half height of that slab; a capsule of the figure's torso this far ahead is its bust's.
+UPPER_M, JAW_OVER_M, SIDE_UNDER_M, SIDE_SLAB_M, BUST_AHEAD_M = 0.08, 0.03, 0.02, 0.015, 0.03
 
 
 def beside(like):

@@ -8,8 +8,7 @@ takes the dots down to ANSI cells.
 
 The meshes come from `shapes`.
 """
-from coaxial.graphics.lit_cells import (CACHED, KEY as KEY, PALETTE as PALETTE, RIB as RIB,
-                                        braille_cells_py, const, noise64, put_sized as put_sized)
+from coaxial.graphics.lit_cells import CACHED, braille_cells_py, const, noise64
 from coaxial.graphics.raster import BRAILLE
 from machine.rig import ansi
 

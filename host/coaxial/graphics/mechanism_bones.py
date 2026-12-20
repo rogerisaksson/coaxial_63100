@@ -1,6 +1,6 @@
 """The robot's bones as built: each segment's tubes, plates and collars, its hip's gimbal, as meshes."""
 from coaxial.graphics.lit import paint
-from coaxial.graphics.shapes import drum, ellipsoid, limb, loft
+from coaxial.graphics.shapes import UPRIGHT, drum, ellipsoid, limb, loft
 from machine.body.figure import ANKLE_H, BALL, FOREARM, HEEL, SHANK, THIGH, UPPER_ARM
 from machine.body.skeleton import BOOM, collars, gimbal, held, runs, trunk
 
@@ -8,8 +8,6 @@ from machine.body.skeleton import BOOM, collars, gimbal, held, runs, trunk
 #: polymer - violet, off the heat's ramp: orange read as a warm hip - and
 #: each drive's drum by its frame (`drives.FRAMES`).
 CARBON, ROD, STEEL, POLYMER = (92, 94, 106), (214, 214, 224), (246, 246, 246), (150, 100, 220)
-#: The share of z in a line from which a ring about it is laid by x.
-UPRIGHT = 0.9
 
 
 def tube(a, b, radius, material):

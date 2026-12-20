@@ -398,13 +398,13 @@ def test_c11_raster_cells_parity(report):
         cache_ok = cache_ok and len(uv_a) == n_a and len(uv_b) == n_b
     unhash_ok = (not scenery.hashable(([0.0],))
                  and len(scenery.edges(None, line_=([0.0],), field=airfield)[0]) > 0)
-    from coaxial.graphics import lit
+    from coaxial.graphics import lit, lit_cells
     was_cached, was_esc = dict(lit.CACHED), dict(lit.ESCAPES)
     try:
         lit.CACHED.clear()
         lit.CACHED['c'] = 'kept'
         for k in range(25):
-            lit.put_sized((k, k), k)
+            lit_cells.put_sized((k, k), k)
         sized_keys = [k for k in lit.CACHED if isinstance(k, tuple)]
         for k in range(4150):
             lit.escape(k)

@@ -156,7 +156,7 @@ def test_sewn_garments_laid_on_a_figure(report):
     (`garment.dressed`): hem on hem, clear of what they lie on, on its shoulders - no plate at its collar's
     height -, sleeves along the arms, their folds shaded; cloth matt (`lit.WOVEN`)."""
     import numpy as np
-    from coaxial.graphics import fall, garment, likeness, lit, wavefront
+    from coaxial.graphics import fall, garment, likeness, lit, lit_cells, wavefront
     with tempfile.TemporaryDirectory() as folder:
         path = os.path.join(folder, 'figure.obj')
         _figure(path)
@@ -201,7 +201,7 @@ def test_sewn_garments_laid_on_a_figure(report):
     report.check('its folds shade it: a valley darker than a ridge, each within SHADES',
                  valley < ridge - 0.05 and garment.SHADES[0] <= shade.min() and shade.max() <= garment.SHADES[1],
                  'a valley %.2f, a ridge %.2f' % (valley, ridge))
-    at = np.array([lit.KEY]) + (0.0, 0.0, float(np.linalg.norm(lit.KEY)))
+    at = np.array([lit_cells.KEY]) + (0.0, 0.0, float(np.linalg.norm(lit_cells.KEY)))
     gloss, matt = (lit.light(at, np.array([lit.paint((200, 40, 40), woven)]), np.zeros((1, 2)))[0].astype(int)
                    for woven in (False, True))
     report.check('cloth is matt: woven, a paint wears no highlight where one gleams',

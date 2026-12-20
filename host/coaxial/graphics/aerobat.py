@@ -401,9 +401,8 @@ def posed(pose, rotors, dense, see='shell'):
     return pose_meshes(pose, rotors, dense, aero_mesh('frame', see), moving)
 
 
-#: The propeller's swept disc, laid once, and how many dots round its rim.
+#: The propeller's swept disc, laid once.
 _PROP_RING = None
-RING_N = 96
 
 
 def _discs(pose, rotors, m, cam, centre):
@@ -413,7 +412,7 @@ def _discs(pose, rotors, m, cam, centre):
     ring = _PROP_RING
     if ring is None:
         from coaxial.model.blocks import numpy as np
-        k = np.arange(RING_N) * (2.0 * math.pi / RING_N)
+        k = np.arange(craft_view.RING_N) * (2.0 * math.pi / craft_view.RING_N)
         ring = _PROP_RING = np.stack([np.cos(k), np.zeros_like(k), np.sin(k)], 1) * PROP_R
     return swept_rings(pose, (((ring, (0.0, PROP_Y, 0.0)), rotors[0]),), m, cam, centre) if rotors else []
 

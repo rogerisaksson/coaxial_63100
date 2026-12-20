@@ -22,7 +22,8 @@ from coaxial.graphics.clothed import WORN, at_rest
 from coaxial.graphics.lit import PAINTED, paint
 from coaxial.graphics.livery import BOARD, BOLT, FRAME, GEAR, PAD, SERVO, STEEL, TUBE
 from coaxial.graphics.panels import OPEN, SHELL
-from coaxial.graphics.shapes import finer, loft
+from coaxial.graphics.mechanism_bones import CARBON, tube
+from coaxial.graphics.shapes import UPRIGHT, finer, loft
 from machine.body import figure, mechatronics
 from machine.body.guards import LIMB_SLIM, NEAR_M
 
@@ -52,8 +53,6 @@ BOLTS, CIRCLE, BOLT_R, BOLT_M = 6, 0.72, 0.005, 0.004
 #: (CLEARED, a part's name's start) - within NEAR_M of the segment's axis (the build's,
 #: `machine.body.guards`) and DRUM_M of its ends.
 CLEARED, DRUM_M = ('drive_', 'inv_', 'gear_', 'hung'), 0.06
-#: The share of z in an axis from which the ways round it are laid by x.
-UPRIGHT = 0.9
 
 
 def faces(axis, corners, triangles, spots):
@@ -112,7 +111,7 @@ def framed(gone=()):
     gearbox darker, the rest steel -, after each drive's motor its bolts ('bolts_' and
     its joint); those named in `gone` kept empty."""
     from coaxial.model.blocks import numpy as np
-    carbon, laminate, out = paint(mechanism.CARBON), paint(mechanism.PCB), []
+    carbon, laminate, out = paint(CARBON), paint(mechanism.PCB), []
     for *head, (corners, triangles, uv, materials) in mechanism.parts():
         name = head[0]
         ink = SERVO if name.startswith(('drive_', 'inv_')) else GEAR if name.startswith('gear_') else np.where(
@@ -218,10 +217,10 @@ def _bridges(body):
     if not body:
         return out
     for s, side in ((1.0, 'left_'), (-1.0, 'right_')):
-        ua = mechanism.tube((0.0, -0.065, 0.0), (-0.014 * s, -0.150, -0.016), 0.0125, paint(mechanism.CARBON))  # known(form: the upper arm's bridge, m)
-        fa = mechanism.tube((0.0, -0.085, 0.0), (0.0, -0.146, -0.015), 0.010, paint(mechanism.CARBON))  # known(form: the forearm's, m)
-        out += [('hung_bridge_' + side + seg, side + seg, (), (0.0, 0.0, 0.0), 0.0, (*tube[:3], np.full(len(tube[0]), TUBE)))
-                for seg, tube in (('upper_arm', ua), ('forearm', fa))]
+        ua = tube((0.0, -0.065, 0.0), (-0.014 * s, -0.150, -0.016), 0.0125, paint(CARBON))  # known(form: the upper arm's bridge, m)
+        fa = tube((0.0, -0.085, 0.0), (0.0, -0.146, -0.015), 0.010, paint(CARBON))  # known(form: the forearm's, m)
+        out += [('hung_bridge_' + side + seg, side + seg, (), (0.0, 0.0, 0.0), 0.0, (*mesh[:3], np.full(len(mesh[0]), TUBE)))
+                for seg, mesh in (('upper_arm', ua), ('forearm', fa))]
     return out
 
 

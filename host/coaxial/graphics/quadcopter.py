@@ -330,8 +330,8 @@ def pose_meshes(pose, rotors, dense, frame, moving):
     return out_p, out_n, uv, mats, idx
 
 
-#: How far over the rotor's disc its blades turn, m; the dots round a swept disc's rim.
-BLADES_UP_M, RING_N = 0.006, 96
+#: How far over the rotor's disc its blades turn, m.
+BLADES_UP_M = 0.006
 
 
 def _posed(pose, rotors, dense, see='shell'):
@@ -353,7 +353,7 @@ def _discs(pose, rotors, m, cam, centre):
     ring = _DISC_RING
     if ring is None:
         from coaxial.model.blocks import numpy as np
-        k = np.arange(RING_N) * (2.0 * math.pi / RING_N)
+        k = np.arange(craft_view.RING_N) * (2.0 * math.pi / craft_view.RING_N)
         ring = _DISC_RING = np.stack([np.cos(k), np.zeros_like(k), np.sin(k)], 1) * quad.DISC_R
     specs = [((ring, (x, quad.DISC_M + BLADES_UP_M, z)), r) for (x, z), r in zip(quad.ROTOR_AT, rotors)]
     return swept_rings(pose, specs, m, cam, centre)

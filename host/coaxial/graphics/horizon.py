@@ -10,7 +10,7 @@ MODES says which are drawn, Z cycles them.
 """
 import math
 
-from coaxial.graphics.arrows import ring_segments, surface_at
+from coaxial.graphics.arrows import STANDS_M, ring_segments, surface_at
 from machine.body import reach
 from machine.body.figure import ANKLE_H, FOREARM, UPPER_ARM, frames, quat
 from machine.body.drives import TRAVEL
@@ -24,9 +24,8 @@ REACH_INK, SWING_INK, ROOM_INK = (110, 110, 140), (255, 184, 72), (170, 160, 100
 CAPTURE_INK, ARM_INK = (255, 96, 128), (150, 120, 220)
 #: Points to a half ring; the robot's capture point's ring, m; the farthest a leg is searched, m.
 RING_N, CAPTURE_M, FAR_M = 24, 0.04, 1.0
-#: The halvings a leg's reach is told by, a millimetre's tenth of FAR_M; how far over the floor a line is laid, m; the
-#: robot's pelvis over the floor where none is told, m.
-HALVINGS, OVER_M, STANDS_M = 14, 0.005, 0.9
+#: The halvings a leg's reach is told by, a millimetre's tenth of FAR_M; how far over the floor a line is laid, m.
+HALVINGS, OVER_M = 14, 0.005
 
 
 def _turn(heading):

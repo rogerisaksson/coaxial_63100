@@ -72,8 +72,6 @@ _PIPELINES: weakref.WeakKeyDictionary = weakref.WeakKeyDictionary()
 _PIPELINES_LOCK = threading.Lock()
 #: The uniform's bytes: WGSL's struct U.
 UNIFORM_BYTES = 96
-#: The cosine of the board's own z from which a face is its flat top or bottom: engine.raster's.
-FLAT_Z = 0.9
 
 
 def _pipeline(device):
@@ -203,7 +201,7 @@ class GpuRaster:
         flip = nz < 0.0
         nx, ny, nz = np.where(flip, -nx, nx), np.where(flip, -ny, ny), np.where(flip, -nz, nz)
         lit = (bz > 0.0) & (nx * lx + ny * ly + nz * lz > sun_min)
-        flat = (bz > FLAT_Z) | (bz < -FLAT_Z)
+        flat = (bz > engine.FLAT_Z) | (bz < -engine.FLAT_Z)
         return np.repeat(flat.astype(np.uint32) | (lit.astype(np.uint32) << 1), 3)
 
     def raster(self, m, cam, beam=None, sun_min=0.0):

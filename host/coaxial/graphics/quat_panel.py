@@ -182,9 +182,9 @@ def _norm_q(qi: float, qj: float, qk: float, qw: float):
 
 #: A component written as one whole from here up; the most its two decimals hold.
 ONE_FROM, TWO_DIGITS = 0.995, 99
-#: A clock that jumps this far ahead starts the trace anew, s; the turning rate's running mean, the share kept and the
-#: share a frame's own has; the most the column holds and the rate it warns from, deg/s; how far off one the norm drifts.
-STALE_S, RATE_KEPT, RATE_NEW, RATE_MOST, RATE_WARN, NORM_OFF = 5.0, 0.65, 0.35, 999.0, 120.0, 0.02
+#: The turning rate's running mean, the share kept and the share a frame's own has; the most the column holds and the rate
+#: it warns from, deg/s; how far off one the norm drifts.
+RATE_KEPT, RATE_NEW, RATE_MOST, RATE_WARN, NORM_OFF = 0.65, 0.35, 999.0, 120.0, 0.02
 
 
 def _fmt_q2(v: float) -> str:
@@ -202,7 +202,7 @@ def _record(q, usable, t):
     """The unit quaternion `q` (i, j, k, w) onto the traces at the clock `t`, anew where the clock jumped; its turning's
     rate and its own place as the last kept where it is `usable`."""
     prev_t, (nx, ny, nz, nw) = _Q_HIST['t'], q
-    if prev_t >= 0.0 and (t < prev_t - 0.5 or t - prev_t > STALE_S):
+    if prev_t >= 0.0 and (t < prev_t - 0.5 or t - prev_t > foc_panel.STALE_S):
         _reset_unlocked()
         prev_t = -1.0
     if prev_t >= 0.0 and abs(t - prev_t) < 1e-6 and _Q_HIST['w']:

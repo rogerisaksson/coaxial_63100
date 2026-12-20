@@ -2,11 +2,9 @@
 from typing import Any
 
 from coaxial.graphics import clothed, guards, mecha_links, plated, sneaker
+from coaxial.graphics.gynoid_form import Z0
 from coaxial.graphics.livery import TUBE
 from coaxial.graphics.panels import OPEN
-
-#: A segment's own origin.
-Z0 = (0.0, 0.0, 0.0)
 
 
 def hands_and_shoes(bare, liked):

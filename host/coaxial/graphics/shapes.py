@@ -203,13 +203,13 @@ def joined(meshes):
 
 #: A wire cylinder's rims, points round.
 RIM = 10
-#: The share of x in an axis from which a ring about it is laid by y.
-ALONG_X = 0.9
+#: The share of one of the frame's axes in a way from which what stands about that way is laid by another: a ring, a tube.
+UPRIGHT = 0.9
 
 
 def rims(np, centre, axis, radius, half):
     """A wire cylinder about `axis` through `centre`: its two rims and four sides, [(a, b)]."""
-    w = np.array([1.0, 0.0, 0.0]) if abs(axis[0]) < ALONG_X else np.array([0.0, 1.0, 0.0])
+    w = np.array([1.0, 0.0, 0.0]) if abs(axis[0]) < UPRIGHT else np.array([0.0, 1.0, 0.0])
     u = np.cross(axis, w)
     u /= np.linalg.norm(u)
     v = np.cross(axis, u)

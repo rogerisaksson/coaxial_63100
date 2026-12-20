@@ -13,9 +13,9 @@ import math
 
 from coaxial.graphics import bells, drums
 from coaxial.graphics.lit import paint
-from coaxial.graphics.mechanism_bones import (CARBON as CARBON, POLYMER, ROD, STEEL, bone_meshes, emptied, gimbal_rings,
-                                              held_parts, hung_tubes, tube as tube)
-from coaxial.graphics.shapes import drum, ellipsoid, limb, rims
+from coaxial.graphics.mechanism_bones import (POLYMER, ROD, STEEL, bone_meshes, emptied, gimbal_rings, held_parts,
+                                              hung_tubes)
+from coaxial.graphics.shapes import UPRIGHT, drum, ellipsoid, limb, rims
 from machine.body import build, drives, figure, linkage
 from machine.body.skeleton import BOOM, HUNG, gimbal
 from machine.body.figure import ANKLE_H, BALL, HEEL
@@ -43,8 +43,7 @@ RELEASE_PROUD_M = 0.001
 
 #: A ball joint BALL_R round (its rod `linkage.ROD_R`, its plane `linkage.ROD_AT`); a belt's
 #: pulleys BELT_W wide.
-#: The share of x in a line from which a ring about it is laid by z.
-UPRIGHT = 0.9
+
 #: A segment's stroke ends here in its frame, m: one that no other hangs from.
 TIPS = (('head', (0.0, 0.19, 0.0)), ('left_fingers', (0.0, -0.07, 0.0)), ('right_fingers', (0.0, -0.07, 0.0)),
         ('left_toes', (0.0, 0.0, 0.06)), ('right_toes', (0.0, 0.0, 0.06)))
