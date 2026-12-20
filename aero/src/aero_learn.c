@@ -124,12 +124,16 @@ static void laid(const float r[AERO_AXES][AERO_ROTORS], const float *y, float ad
     comes as the thrusts change is no share. What a share takes the disturbance gives up in the
     same pass, as it is and as it has stood, and the speed's push what it takes of the lift, so
     the observers' readings are as they were; a rotor's share held within MARGIN, and none
-    learnt on the floor (`live` 0). `in` the reading with the shares on it. */
+    learnt on the floor (`live` 0) nor while the thrusts gave an axis its torque short (`held`,
+    the pass before): what the reference asks past their reach is not what they gave - a cube of
+    snaps, its rotors at their ends, read four as laid 1.06. `in` the reading with the shares on
+    it. */
 void aero_learn(aero_t *s, const aero_in_t *in, const float *arms, const float *axis,
                 float live, float dt)
 {
   const float hover = s->p.mass * s->p.gravity / (float)AERO_ROTORS;
-  const float rate = live * dt * (s->p.wo_wind * s->p.wo_wind / s->p.wo_turn) * s->p.adapt;
+  const float rate = live * (1.0f - most(s->held[0], most(s->held[1], s->held[2]))) * dt
+                     * (s->p.wo_wind * s->p.wo_wind / s->p.wo_turn) * s->p.adapt;
   const float span[AERO_AXES] = {most(hover * arms[0] / s->p.inertia[0], TINY),
                                  most(hover * arms[1] / s->p.inertia[1], TINY),
                                  most(hover * arms[2] / s->p.inertia[2], TINY)};
