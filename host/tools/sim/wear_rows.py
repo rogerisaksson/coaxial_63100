@@ -14,6 +14,7 @@ share each column explains by least squares and the rms left.
 import argparse
 import os
 import sys
+from typing import Any
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 
@@ -62,7 +63,7 @@ def main(argv=None):
     args = p.parse_args(argv)
     ys, taus, boxes, j = walked(args.joint)
     body = wbc.Body(identified=False)
-    lay = sysid.laid(body)
+    lay: Any = sysid.laid(body)
     k = lay['drives'].index(args.joint)
     Y, tau = sysid.rows(lay, body, ys, taus, physics.STEP_S, args.every)
     held = sysid.free(lay, ys, args.every)[:, k]

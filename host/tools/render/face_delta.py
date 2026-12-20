@@ -13,6 +13,7 @@ if __package__ in (None, ''):
 import numpy as np  # noqa: E402
 from scipy import ndimage  # noqa: E402
 
+from tools.cores import ROBOT_VAR  # noqa: E402
 from tools.dev import token_budget  # noqa: E402
 from tools.render import (  # noqa: E402
     face_audit, face_built, face_calibration as fcal, face_cranium as fc, face_delta_refs as _fdr,
@@ -350,7 +351,7 @@ def main(argv=None):
     ap.add_argument('--out-dir', default=None)
     ap.add_argument('--tag', default='current')
     args = ap.parse_args(argv)
-    os.environ.setdefault(fcal.ROBOT_ENV, fcal.HEAD_BUILD)
+    os.environ.setdefault(ROBOT_VAR, fcal.HEAD_BUILD)
     rep = measure(args.ref_dir, args.out_dir, args.tag)
     if args.out_dir:
         (pathlib.Path(args.out_dir) / f'delta_{args.tag}.json').write_text(json.dumps(rep, indent=2), encoding='utf-8')

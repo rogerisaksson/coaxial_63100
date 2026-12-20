@@ -15,6 +15,7 @@ if __package__ in (None, ''):
 
 import numpy as np  # noqa: E402
 
+from tools.cores import ROBOT_VAR  # noqa: E402
 from tools.render import (  # noqa: E402
     face_audit as fa, face_built as fb, face_calibration as fcal, face_carve as fcv, face_contours as fcon,
     face_cranium as fc, face_delta as fd, face_groups as fgrp, face_hull as fhull,
@@ -181,7 +182,7 @@ def _cand_delta_worker(pack):
     tag, cand, hull_json, loops_json, dirty_pids = pack
     if not dirty_pids:
         return tag, cand, {}
-    os.environ[fcal.ROBOT_ENV] = fcal.HEAD_BUILD
+    os.environ[ROBOT_VAR] = fcal.HEAD_BUILD
     os.environ['OPENBLAS_NUM_THREADS'] = '1'
     os.environ['FACE_TUNE_JSON'] = json.dumps(cand)
     os.environ['FACE_HULL_JSON'] = hull_json
@@ -388,7 +389,7 @@ def main(argv=None):
     ap.add_argument('--no-print', action='store_true')
     ap.add_argument('--bake', action='store_true')
     args = ap.parse_args(argv)
-    os.environ.setdefault(fcal.ROBOT_ENV, fcal.HEAD_BUILD)
+    os.environ.setdefault(ROBOT_VAR, fcal.HEAD_BUILD)
     res = converge_face(args.ref_dir, args.out_dir, name=args.name, printer=args.printer,
                         max_rounds=args.max_rounds, patience=args.patience, jobs=args.jobs,
                         export_print=not args.no_print, carve_rounds=args.carve_rounds, bake=args.bake)

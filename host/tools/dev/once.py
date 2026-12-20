@@ -38,6 +38,9 @@ APART = {
     'robot': (('host/terminal/pages/humanoid.py', 'host/tools/sim/pace.py'),
               "the robot among the machines compiled: the humanoid page's COMPILED, light for the front page, and "
               "the compile's own (warmed.MACHINES); neither may import the other at its top"),
+    'gynoid_mesomorph_medium_coax': (
+        ('host/machine/body/mechatronics.py', 'host/tools/render/face_calibration.py'),
+        "the head's build, put in the environment before the body's specs are read: their module reads it at import"),
     **{title: (('host/terminal/pages/%s.py' % page, 'host/terminal/views/show_%s.py' % page), _TITLE)
        for title, page in _PAGES.items()},
 }

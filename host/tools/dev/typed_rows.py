@@ -377,7 +377,7 @@ ROWS = {
     'host/tools/sim/transfer.py': {'reportArgumentType': 1, 'reportUnusedImport': 1},
     'host/tools/sim/tune.py': {'reportCallIssue': 5, 'reportIndexIssue': 1, 'reportPrivateUsage': 3},
     'host/tools/sim/wbc.py': {'reportArgumentType': 7, 'reportAttributeAccessIssue': 1, 'reportConstantRedefinition': 2},
-    'host/tools/sim/wear_rows.py': {'reportAttributeAccessIssue': 5, 'reportConstantRedefinition': 1},
+    'host/tools/sim/wear_rows.py': {'reportConstantRedefinition': 1},
     'host/tools/sim/wearing.py': {'reportPrivateUsage': 1},
     'host/tools/target/build_and_flash.py': {'reportPrivateUsage': 1},
     'host/tools/thermal/thermal_validate.py': {'reportArgumentType': 2, 'reportCallIssue': 2, 'reportIndexIssue': 2, 'reportOperatorIssue': 1},

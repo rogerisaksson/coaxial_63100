@@ -12,8 +12,8 @@ CALIBRATION_PATH = pathlib.Path(__file__).with_name('face_calibration.json')
 MID_PX, TRACE_PX = 450.0, 0.62
 #: The greatest difference one byte carries in a packed table or outline (-128 marks a wider one).
 BYTE = 126
-#: The variable of the environment that names the robot's build, and the build whose head this is.
-ROBOT_ENV, HEAD_BUILD = 'COAXIAL_ROBOT', 'gynoid_mesomorph_medium_coax'
+#: The build whose head this is, named before the body is read (`mechatronics.COAX`, read with it).
+HEAD_BUILD = 'gynoid_mesomorph_medium_coax'
 
 
 def load_calibration() -> dict[str, Any]:

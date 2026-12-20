@@ -8,6 +8,7 @@ import os
 import pathlib
 from typing import Any
 
+from tools.cores import ROBOT_VAR
 from tools.render import (
     face_built, face_calibration as fcal, face_carve, face_contours as fcon, face_cranium as fc,
     face_delta, face_epipolar as fep, face_groups as fgrp, face_hull as fhull, face_laid as fl,
@@ -128,7 +129,7 @@ def _stage_score(rep, focus_panels):
 
 def _mesh_worker(pack):
     tag_val, cand, hull_json, loops_json = pack
-    os.environ[fcal.ROBOT_ENV] = fcal.HEAD_BUILD
+    os.environ[ROBOT_VAR] = fcal.HEAD_BUILD
     os.environ['OPENBLAS_NUM_THREADS'] = '1'
     os.environ['FACE_TUNE_JSON'] = json.dumps(cand)
     os.environ['FACE_HULL_JSON'] = hull_json
