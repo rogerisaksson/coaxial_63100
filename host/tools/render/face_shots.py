@@ -44,18 +44,6 @@ def screws(parts, labels):
 RING_MM = 0.6
 
 
-def _lens_fronts(rest, posed):
-    """Both eye lenses' foremost rings (the vertices within 0.6 mm of the front unturned), followed into `posed`."""
-    from tools.render import face_ray as fr
-    out = []
-    for name in ('left_camera', 'right_camera'):
-        v0 = np.array([t for t, _c in rest[name]], float).reshape(-1, 3)
-        c = np.asarray(fr.head_to_canon(v0), float)
-        ring = np.nonzero(c[:, 2] > c[:, 2].max() - RING_MM)[0]
-        out.append(np.array([t for t, _c in posed[name]], float).reshape(-1, 3)[ring].mean(0))
-    return np.array(out)
-
-
 def shoot(ref_dir, out):
     """ref_ours_<view>.png and ids_<view>.png per camera in `out`; {'files': names, 'camera': robot_face_1's 3/4
     camera solved afresh from its pictures (face_camera.solve) with how far the threeQuarter preset drifts from it}."""

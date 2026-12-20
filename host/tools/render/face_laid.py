@@ -242,37 +242,6 @@ def frontal_panels():
 SLOPE_MM = 0.05
 
 
-def _nostril_bores(holes, ez, cam, axis, design_ry_px=8.6):
-    """The nostril openings (recess holes in the nose loop) as round bores along `axis` meeting the surface `ez`: per
-    nostril the surface's slope at its centre gives the opening (cylinder through a plane), fitted as the front-view
-    ellipse (centre, radii, angle); the radius is the one whose opening is `design_ry_px` high in front; known(form: a
-    nostril's opening, half its height, front px)."""
-    np = np_mod()
-    out = []
-    for h in holes:
-        if not (len(h) >= 6 and not bool(h[5])):
-            out.append(h)
-            continue
-        p = np.asarray(fr.project_ray_z(float(h[0]), float(h[1]), cam, ez)[0], float)
-        d = SLOPE_MM
-        a = (ez(p[0] + d, p[1]) - ez(p[0] - d, p[1])) / (2 * d)
-        b = (ez(p[0], p[1] + d) - ez(p[0], p[1] - d)) / (2 * d)
-
-        def ellipse(r):
-            th = np.linspace(0.0, 2.0 * math.pi, 72, endpoint=False)
-            q = np.c_[p[0] + r * np.cos(th), p[1] + (r * np.sin(th) - a * r * np.cos(th)) / b, p[2] + r * np.sin(th)]
-            us, vs, _w, _h = fr.project_uv_batch(q, 'front')
-            uv = np.c_[us, vs]
-            c = uv.mean(0)
-            ev, evec = np.linalg.eigh(np.cov((uv - c).T) * 2.0)
-            return c, math.sqrt(ev[1]), math.sqrt(ev[0]), math.atan2(evec[1, 1], evec[0, 1])
-        _c, _ra, rb1, _t = ellipse(1.0)
-        c, ra, rb, ang = ellipse(design_ry_px / rb1)
-        ang = (ang + 0.5 * math.pi) % math.pi - 0.5 * math.pi
-        out.append((float(c[0]), float(c[1]), ra, rb, ang, 0))
-    return tuple(out)
-
-
 def cheek_lug():
     """The left outer cheek's lug on the chassis; known(form: its box, canonical mm)."""
     return fr.canon_tris_to_head(csg.extrude(csg.filleted2d(csg.box2d((148.0, 153.0), (-26.0, -22.0)), r=0.6), a=55.8, b=57.8, axis=0, colour=CHASSIS_CF, chamfer=0.3).tris())

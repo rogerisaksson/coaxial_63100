@@ -380,7 +380,6 @@ PACKED_PY, PACKED_LINE = 'face_hull_packed.py', 92
 
 def bake_hull_into_source(data):
     """Compress and write converged `cam_deltas` and `HULL_PACKED` into `face_hull_packed.py`."""
-    global CAM_DELTAS, HULL_PACKED
     cur = hull_state()
     cd = {k: tuple(round(float(x), 4) for x in data.get('cam_deltas', cur['cam_deltas'])[k]) for k in CAM_DELTAS}
     pk = pack_tables_hex(*(data.get(k, cur[k]) for k in ('head_dr', 'neck_xz', 'panel_grids', 'front_outer_x')))
@@ -389,7 +388,8 @@ def bake_hull_into_source(data):
     p = pathlib.Path(__file__).with_name(PACKED_PY)
     s = re.sub(r'CAM_DELTAS:\s*dict\[[^\n]+\n(?:\s+[^\n]+\n)*\}', '\n'.join(cl), p.read_text(encoding='utf-8'), count=1)
     p.write_text(re.sub(r"HULL_PACKED\s*=\s*(?:''|\(\n(?:\s+'[^']*'\n)+\))", hp, s, count=1), encoding='utf-8', newline='\n')
-    CAM_DELTAS, HULL_PACKED, _BAKED_CACHE[:], _HULL_CACHE[:] = cd, pk, [None, None], [None, None]
+    globals().update(CAM_DELTAS=cd, HULL_PACKED=pk)         # the module's own, set again as the file now holds them
+    _BAKED_CACHE[:], _HULL_CACHE[:] = [None, None], [None, None]
 
 
 MOUTH_LIP_TEX = (

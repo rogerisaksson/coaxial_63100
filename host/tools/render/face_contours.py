@@ -318,13 +318,12 @@ def extract_reference_contours_and_holes(ref_dir):
 
 def bake_contours_into_source(loops_dict, holes_dict=None):
     """Persist converged `CONTOURS_PACKED` and `PANEL_HOLES_PX` into `face_calibration.json`."""
-    global CONTOURS_PACKED, PANEL_HOLES_PX
     cur = {nm: (loops_dict[nm] if nm in loops_dict else active_loop(nm)) for nm in LOOP_NAMES}
     packed = pack_contours_hex(cur)
     fcal.update_calibration(contours_packed=packed, panel_holes_px=holes_dict if holes_dict else None)
-    if holes_dict:
-        PANEL_HOLES_PX = {k: tuple(tuple(h) for h in vs) for k, vs in holes_dict.items()}
-    CONTOURS_PACKED = packed
+    if holes_dict:                                   # the module's own, set again as the file now holds them
+        globals()['PANEL_HOLES_PX'] = {k: tuple(tuple(h) for h in vs) for k, vs in holes_dict.items()}
+    globals()['CONTOURS_PACKED'] = packed
     _UNPACK_CACHE[:] = [None, None]
     _ENV_CACHE[:] = [None, None]
 

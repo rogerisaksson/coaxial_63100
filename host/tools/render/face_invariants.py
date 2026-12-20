@@ -102,7 +102,7 @@ def seam_continuity_audit():
     inset = {('cheek_inner_L', 'flexible_oled_panel'): fj.MOUTH_INSET_MM}
     keys = {k for ab in pairs for k in ab}
     pl = {k: fg.plate(built[k]) for k in keys}
-    sz = fg._size()
+    sz = fg.canvas_size()
     ph = {k: fg.sdf(fg.footprint(fg.shown(pl[k])[0], sz)) for k in keys}
     meds = []
     for pa, pb in pairs:

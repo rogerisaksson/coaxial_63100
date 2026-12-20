@@ -151,7 +151,7 @@ def raster_canonical(lit_pack, pos_id, mat_id, preset_id, ht, lr):
     from coaxial.graphics import lit
     cd = cam_delta_for(preset_id)
     m1, cam1, centre = fr.gpu_camera_for(preset_id, ht, mult=1.0, cam_delta=cd)
-    w, h = cam1['width'], cam1['height']
+    w, h = int(cam1['width']), int(cam1['height'])
     idx_id = np.arange(len(pos_id), dtype=np.uint32).reshape(-1, 3)
     uv0 = np.zeros((len(pos_id), 2), np.float32)
     reach = float(np.linalg.norm(pos_id - np.asarray(centre, np.float32), axis=1).max()) + fr.PAST_M

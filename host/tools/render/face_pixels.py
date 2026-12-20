@@ -10,6 +10,7 @@ import argparse
 import os
 import pathlib
 import sys
+from typing import Any
 
 if __package__ in (None, ''):
     sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
@@ -127,7 +128,7 @@ def view_error(rgba, oc):
 WRONG_RGB = (255, 40, 200)
 
 
-def measure(ref_dir, out_dir=None):
+def measure(ref_dir, out_dir=None) -> dict[str, Any]:
     """Per-view pixel errors of the active model, and their mean; `out_dir` gets reference | ours | wrong pictures."""
     from coaxial.graphics import gpu
     refs, pack, views = fd.get_refs(pathlib.Path(ref_dir)), class_pack(), {}

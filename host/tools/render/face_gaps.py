@@ -82,7 +82,7 @@ def panels():
     return {name: p for key, name in PLATES.items() if (p := plate(built.get(key, ()))) is not None}
 
 
-def _size():
+def canvas_size():
     from tools.render import face_ray as fr
     cam = fr.CANONICAL_CAMERAS['front']
     return int(cam['w']) * SS, int(cam['h']) * SS
@@ -94,8 +94,8 @@ def pair(pa, pb, phi_a=None, phi_b=None):
     the two caps' planes along it at the seam's midpoint: 0 where both are cut from one surface; + = the second
     stands out)."""
     (pxa, va), (pxb, vb) = shown(pa), shown(pb)
-    phi_a = sdf(footprint(pxa, _size())) if phi_a is None else phi_a
-    phi_b = sdf(footprint(pxb, _size())) if phi_b is None else phi_b
+    phi_a = sdf(footprint(pxa, canvas_size())) if phi_a is None else phi_a
+    phi_b = sdf(footprint(pxb, canvas_size())) if phi_b is None else phi_b
     ta, tb = _side(pxa, va, phi_a), _side(pxb, vb, phi_b)
     q, width, na, nb, da, db = midline(phi_a, phi_b)
     rows = []
@@ -183,7 +183,7 @@ def measure():
     furthest apart, STEPPED left out, by the larger of its offset's p10 and p90); the shells and crumples. A plate
     the partition sets in a recess of its own (face_partition.RECESSED) shares no seam."""
     pan = panels()
-    phi = {n: sdf(footprint(shown(p)[0], _size())) for n, p in pan.items()}
+    phi = {n: sdf(footprint(shown(p)[0], canvas_size())) for n, p in pan.items()}
     names, seams, every = sorted(pan), {}, []
     apart = {n for n in names if n.upper() + '_LOOP' in RECESSED}
     for i, a in enumerate(names):

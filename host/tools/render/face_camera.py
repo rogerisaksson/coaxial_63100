@@ -53,7 +53,9 @@ def project(cam, pts):
 
 def preset():
     """face_ray's threeQuarter preset as a camera (true mm: canonical with x at the head's own scale)."""
-    from tools.render import face_cranium as _fc, face_ray as fr  # noqa: F401  (face_cranium sets the presets' deltas)
+    import importlib
+    from tools.render import face_ray as fr
+    importlib.import_module('tools.render.face_cranium')     # sets the presets' deltas
     o, _t, f, r, u, _d, th, _a, w, h, dcx, dcy = fr.cam_basis(fr.CANONICAL_CAMERAS['threeQuarter'], None, 'threeQuarter')
     return {'pos': np.asarray(o, float), 'right': np.asarray(r, float), 'up': np.asarray(u, float), 'fwd': np.asarray(f, float),
             'focal_px': 0.5 * h / th, 'cx': 0.5 * w - 0.5 + dcx, 'cy': 0.5 * h - 0.5 + dcy}

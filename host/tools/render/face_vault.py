@@ -123,7 +123,7 @@ def _fmt(name, v):
 
 def bake(new):
     """Write the tables in `new` (any keys of `spec()`; the rest stay) into this file's marked block."""
-    cur = {**spec(), **{k: _tup(v) for k, v in new.items()}}
+    cur: dict[str, Any] = {**spec(), **{k: _tup(v) for k, v in new.items()}}
     cur['bands'] = tuple((int(r[0]), int(r[1]), float(r[2]), float(r[3])) for r in cur['bands'])
     block = ''.join(f'#: {_DOCS[n]}\n{_fmt(n, cur[k])}\n' for k, n in _KEYS.items())
     p = pathlib.Path(__file__)

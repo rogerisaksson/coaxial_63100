@@ -323,7 +323,7 @@ def _baked(tuning, hull_data, loops, holes):
 
 def converge_face(ref_dir, out_dir, name=None, views=None, printer='corexy_256', max_rounds=12,
                   patience=3, *, tol=1.5e-4, jobs=None, time_budget_s=600.0, export_print=True,
-                  carve_rounds=4, bake=False, full_audit=False):
+                  carve_rounds=4, bake=False, full_audit=False) -> dict[str, Any]:
     """Converge a head on its views until it stalls, save its profile and lay its FDM plates."""
     t_start, out_p = time.perf_counter(), pathlib.Path(out_dir)
     out_p.mkdir(parents=True, exist_ok=True)
