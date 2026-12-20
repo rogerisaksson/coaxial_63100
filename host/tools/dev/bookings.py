@@ -36,11 +36,16 @@ LOCK_S = 0.02
 
 class Locked:
 
-    """The ledger held by this process alone while a relay measures, decides and books."""
+    """The ledger held by this process alone while a relay measures, decides and books; under `name` another of
+    its locks, held apart from the relays' - the emulators' ports' (`tools.emu.probes`). The system lets a lock go
+    with its process: none is left held by one that died."""
+
+    def __init__(self, name='.lock'):
+        self.name = name
 
     def __enter__(self):
         os.makedirs(LEDGER, exist_ok=True)
-        self.f = open(os.path.join(LEDGER, '.lock'), 'a+b')
+        self.f = open(os.path.join(LEDGER, self.name), 'a+b')
         try:
             if os.name == 'nt':
                 import msvcrt

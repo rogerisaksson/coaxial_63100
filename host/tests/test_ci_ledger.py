@@ -1,0 +1,160 @@
+#!/usr/bin/env python3
+"""The machine's ledger as the relays ask it (`tools.dev.focus`, `tools.dev.ledger`).
+
+A container's cores are counted, a suite asks the relay for its emulator, an ask reads the machine once and a
+wide request keeps its turn. No relay is started: a ledger in a folder of the test's own, its tickets written
+there. What CI left red and a run's fit to its host are test_ci's."""
+import json
+import os
+import pathlib
+import re
+import sys
+import tempfile
+import time
+import types
+
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+
+from tools.dev.focus import chosen
+from gynoid_kit import Report
+
+
+def test_the_ledger_counts_a_container_s_cores(report):
+    """`tools.dev.ledger`: a container's booking holds its cores in the ledger while its block runs, waited for while
+    the width is taken - a second container of one core finds none left of two, and finds it once the first is gone;
+    one that waits is in the queue the view lists, and takes its cores once the first lets go -;
+    `focus.tally` tells the cores beside the jobs; `said` lists the machine, its containers with their tree, its
+    queue; `clean` removes what a relay that is gone left: its booking, its ticket, its half-written file."""
+    import threading
+    from tools.dev import census, focus, ledger
+    with tempfile.TemporaryDirectory() as folder:
+        with ledger.reserved(2, 0.0, 'linux-3.12', ledger=folder, width=2, free=100.0) as first:
+            held, cores = first.path is not None, focus.tally(folder)[3]
+            with ledger.reserved(1, 0.0, 'linux-3.14', ledger=folder, width=2, wait_s=0, free=100.0) as second:
+                refused = second.path is None
+            lines = ledger.said(folder, width=2)
+        with ledger.reserved(1, 0.0, 'linux-3.14', ledger=folder, width=2, wait_s=0, free=100.0) as third:
+            again = third.path is not None
+        after = focus.tally(folder)[3]
+        queued, got, queue = ledger.reserved(2, 0.0, 'linux-3.14', ledger=folder, width=2, free=100.0), [], []
+        with ledger.reserved(2, 0.0, 'linux-3.12', ledger=folder, width=2, free=100.0):
+            runner = threading.Thread(target=lambda: got.append(queued.__enter__().path), daemon=True)
+            runner.start()
+            while not queue and runner.is_alive():      # the ledger's lock: seconds, loaded
+                runner.join(ledger.POLL_S)
+                queue = [line for line in ledger.said(folder, width=2) if line.startswith('waiting: container linux-3.14')]
+        runner.join()
+        queued.__exit__(None, None, None)
+        dead = next(pid for pid in range(2 ** 22 + 1, 2 ** 22 + 1000) if not census.alive(pid))
+        for name in ('.wait-%d-jobs' % dead, '.%d-8.part' % dead):   # 8: booking 7's own part file is consumed by its laying
+            with open(os.path.join(folder, name), 'w', encoding='utf-8') as f:
+                json.dump({'relay': dead, 'count': 3, 'since': 0.0}, f)
+        focus.booked(os.path.join(folder, '%d-7' % dead), 0.3, None, dead)
+        swept, left = ledger.clean(folder, client=False), sorted(os.listdir(folder))
+    report.check('a container booked holds its cores; a second finds none left of two, finds them once the first is '
+                 'gone; the view lists it', held and cores == 2 and refused and again and after == 0
+                 and any(line.startswith('container linux-3.12') and '2 cores' in line for line in lines)
+                 and lines[0].startswith('machine:') and '2 taken' in lines[0]
+                 and len(queue) == 1 and '2 cores' in queue[0] and got and got[0] is not None
+                 and any(os.path.basename(str(focus.ROOT.parent)) in line for line in lines if line.startswith('container'))
+                 and len(swept) == 2 and left == [],
+                 '%s %s %s %s %s | queue %s, got %s | swept %s, left %s' % (cores, refused, again, after, lines, queue, got, swept, left))
+
+
+def test_a_suite_asks_the_relay_for_its_emulator(report):
+    """`suites.asked`: the line a suite asks the relay with, read, not run - the bus suite's test on Renode a limb
+    of three machines, the emulator suite's words its groups, a suite that asks none, none -, and `chosen` runs a
+    suite's rest without the tests a `--but=` names."""
+    from tools.dev import focus, suites
+    tests = pathlib.Path(__file__).parent
+    buses, emulator = suites.asked(tests / suites.BUSES), suites.asked(tests / suites.EMULATOR)
+    one, two = (types.SimpleNamespace(__name__=name) for name in ('test_one', 'test_two'))
+    rest = focus.picked([one, two], ['--but=two'])
+    # A line that names RENODE and reads as no ask - laid over two lines, say - would send the job no cores.
+    unread = [path.name for path in sorted(tests.glob('test_*.py'))
+              if re.search(r'^RENODE\b', path.read_text(encoding='utf-8'), re.M) and not suites.asked(path)]
+    report.check('the bus suite asks for a limb of three by a word, the emulator suite by its groups, this suite for '
+                 "none, every suite's RENODE line read; a suite's rest runs without what --but names",
+                 buses == {'renode': 3} and bool(emulator) and set(emulator) <= set(suites.EMULATOR_GROUPS)
+                 and suites.asked(__file__) == {} and unread == [] and rest == [one],
+                 '%s %s %s, unread %s' % (buses, emulator, rest, unread))
+
+
+def test_an_ask_of_the_ledger_reads_the_machine_once(report):
+    """`focus.tally`: an ask of the ledger reads the machine's processes once (`census.Snapshot`), whatever is
+    booked - read a booking, 28 jobs took 467 ms an ask under the ledger's lock -, and a relay asks once a second
+    for all its batons that wait and when one of its jobs ends: six jobs one after another on six batons, five of
+    them waiting, ask twice a job and once a second at most - a baton each, some six a job."""
+    from tools.dev import census, focus
+    with tempfile.TemporaryDirectory() as folder:
+        for k in range(28):
+            focus.booked(os.path.join(folder, '%d-%d' % (os.getpid(), k)), 0.3, os.getpid())
+        before = census.Snapshot.count
+        running = focus.tally(folder)[2]
+        read = census.Snapshot.count - before
+    jobs = [focus.Job('one after another %d' % k, [sys.executable, '-c', 'import time; time.sleep(0.5)'], 0.1, 60.0,
+                      'one at a time') for k in range(6)]
+    # A ledger of its own: asking the machine's from inside a job, this relay waited behind the whole gate's.
+    with tempfile.TemporaryDirectory() as folder:
+        before, began = census.Snapshot.count, time.monotonic()
+        ended = [code for _job, _out, code, _took in focus.relay(jobs, batons=6, ledger=folder)]
+        asks, took = census.Snapshot.count - before, time.monotonic() - began
+    report.check('28 jobs booked read off one snapshot of the machine; a relay of six batons asks the ledger twice a '
+                 'job and once a second at most, not once a baton',
+                 read == 1 and running == 28 and ended == [0] * 6 and asks <= 2 * len(jobs) + took + 2,
+                 'snapshots an ask %d, %d jobs told; %d asks in %.1f s, exits %s' % (read, running, asks, took, ended))
+
+
+def test_a_wide_request_keeps_its_turn(report):
+    """`focus.queued`: the cores the machine's wide requests wait for - a relay's job of more than one core, a
+    container: their tickets, a relay's count of jobs and a dead owner's left out -, those waiting since before a
+    given time alone, and without one's own; a container that asks after them takes no room they wait for
+    (`ledger.reserved`) and its cores where the width holds both; the view tells how long each has waited."""
+    from tools.dev import census, focus, ledger
+    now = time.time()
+    with tempfile.TemporaryDirectory() as folder:
+        wide, box = (os.path.join(folder, '.wait-%d-%s' % (os.getpid(), name)) for name in ('wide', 'linux-3.12'))
+        focus.waiting(wide, 4, now - 100.0)
+        focus.waiting(box, 2, now - 50.0)
+        focus.waiting(os.path.join(folder, '.wait-%d-jobs' % os.getpid()), 30, now - 100.0)
+        dead = next(pid for pid in range(2 ** 22 + 1, 2 ** 22 + 1000) if not census.alive(pid))
+        with open(os.path.join(folder, '.wait-%d-wide' % dead), 'w', encoding='utf-8') as f:
+            json.dump({'relay': dead, 'count': 8, 'since': now - 200.0}, f)
+        told = [focus.queued(folder), focus.queued(folder, mine=wide), focus.queued(folder, before=now - 75.0),
+                focus.queued(folder, mine=box, before=now - 50.0)]
+        with ledger.reserved(2, 0.0, 'linux-3.14', ledger=folder, width=7, wait_s=0, free=100.0) as short:
+            passed_by = short.path is not None
+        with ledger.reserved(2, 0.0, 'linux-3.14', ledger=folder, width=8, wait_s=0, free=100.0) as fits:
+            beside = fits.path is not None
+        ages = sorted(float(line.rsplit(', ', 1)[1].split()[0]) for line in ledger.said(folder, width=8)
+                      if line.startswith(("waiting: a relay's wide job", 'waiting: container linux-3.12')))
+        focus.waiting(box, 2, now - 50.0, 2.5)
+        heard = [line for line in ledger.said(folder, width=8, free=3.5) if 'linux-3.12' in line]
+        with ledger.reserved(2, 2.5, 'linux-3.14', ledger=folder, width=64, wait_s=0, free=3.5, say=heard.append):
+            pass
+    report.check('a request the commit holds back says so, in the view and to who waits: 2.5 GB asked, 1.0 free',
+                 len(heard) == 2 and all('short of commit (2.5 GB asked, 1.0 free' in line for line in heard), heard)
+    report.check("the wide requests' cores told - a relay's count of jobs and a dead owner's out -, one's own and the "
+                 'later left out; a container asking after them takes no room they wait for, and its cores where the '
+                 'width holds both; the view tells their ages',
+                 told == [6, 2, 4, 4] and not passed_by and beside and len(ages) == 2
+                 and all(-1 < a - w < time.time() - now + 1 for a, w in zip(ages, (50, 100))),
+                 '%s; in a width of 7 %s, of 8 %s; ages %s' % (told, passed_by, beside, ages))
+
+
+ROSTER = (test_the_ledger_counts_a_container_s_cores, test_a_suite_asks_the_relay_for_its_emulator,
+          test_an_ask_of_the_ledger_reads_the_machine_once, test_a_wide_request_keeps_its_turn)
+
+
+def main(argv=None):
+    """Every test, or those the command line's words name, or its --shard k/n (tools.dev.focus)."""
+    report = Report()
+    for test in chosen(ROSTER, sys.argv[1:] if argv is None else argv):
+        print('\n-- %s --' % test.__name__[5:].replace('_', ' '))
+        test(report)
+    print('\n%d passed, %d failed' % (report.passed, report.failed))
+    return 1 if report.failed else 0
+
+
+if __name__ == '__main__':
+    sys.exit(main())

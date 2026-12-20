@@ -237,64 +237,69 @@ def claimant(port):
         return None
 
 
-def _let_go(port, pid):
-    """The claim on `port` of the dead process `pid` taken out of the ledger, by one process alone; whether this
-    one took it out. Two that read the same dead claim each removed it and wrote their own: the later removed the
-    earlier's fresh claim, both held the port - 3 ports given twice and 6 claims raised over 3 x 300 dead ports
-    asked by 16 processes at once -, and one emulator spoke to the other's Renode till its start timed out. A
-    claim leaves `pid` under a marker of that port and process alone, read again there."""
-    from tools.dev import census, focus
-    claim = os.path.join(focus.LEDGER, '.port-%d' % port)
-    marker = '%s.left-%d' % (claim, pid)
+#: The lock the ports' claims are read and written under (`bookings.Locked`), apart from the relays' own.
+PORTS_LOCK = '.ports.lock'
+
+
+def _dead(claim):
+    """Whether the claim file `claim` is no live process's: its owner gone, or half written by one that died - a
+    claim is written under the lock, and its writer would hold it still."""
+    from tools.dev import census
     try:
-        os.close(os.open(marker, os.O_CREAT | os.O_EXCL | os.O_WRONLY))
-    except OSError:
-        return False
-    try:
-        if claimant(port) != pid or census.alive(pid):
-            return False
-        os.remove(claim)
+        with open(claim, encoding='ascii') as f:
+            return not census.alive(int(f.read().strip()))
+    except ValueError:
         return True
     except OSError:
         return False
-    finally:
-        with contextlib.suppress(OSError):
-            os.remove(marker)
 
 
 def _claim_port(port):
-    """Claim `port` in the machine's ledger while this process lives, a dead owner's claim let go first (`_let_go`);
-    a claim another process is writing or removing is that process's."""
-    from tools.dev import census, focus
-    os.makedirs(focus.LEDGER, exist_ok=True)
+    """Claim `port` in the machine's ledger while this process lives, a dead owner's claim taken over; whether
+    claimed. Read, removed and written under one lock: two that read the same dead claim each removed it and wrote
+    their own, the later the earlier's fresh one, and both held the port - 3 ports given twice and 6 asks raised
+    over 3 x 300 dead ports asked by 16 processes at once, one emulator speaking to the other's Renode till its
+    start timed out."""
+    from tools.dev import bookings, focus
     claim = os.path.join(focus.LEDGER, '.port-%d' % port)
-    for _ in range(2):
+    with bookings.Locked(PORTS_LOCK):
         try:
+            if os.path.exists(claim):
+                if not _dead(claim):
+                    return False
+                os.remove(claim)
             fd = os.open(claim, os.O_CREAT | os.O_EXCL | os.O_WRONLY)
-        except FileExistsError:
-            pid = claimant(port)
-            if pid is None or census.alive(pid) or not _let_go(port, pid):
-                return False
-            continue
-        except OSError:                  # Windows refuses a name whose file another process is removing
+        except OSError:                  # another's, written outside the lock by a tree that knows none
             return False
         try:
             os.write(fd, ('%d\n' % os.getpid()).encode('ascii'))
         finally:
             os.close(fd)
         return True
-    return False
 
 
 def unclaimed(port):
     """This process's claim on `port` given back, or a dead process's let go: a live process's is left its own."""
-    from tools.dev import census, focus
-    pid = claimant(port)
-    if pid == os.getpid():
-        with contextlib.suppress(OSError):
-            os.remove(os.path.join(focus.LEDGER, '.port-%d' % port))
-    elif pid is not None and not census.alive(pid):
-        _let_go(port, pid)
+    from tools.dev import bookings, focus
+    claim = os.path.join(focus.LEDGER, '.port-%d' % port)
+    with bookings.Locked(PORTS_LOCK), contextlib.suppress(OSError):
+        if claimant(port) == os.getpid() or (os.path.exists(claim) and _dead(claim)):
+            os.remove(claim)
+
+
+def unclaimed_dead():
+    """Every claim of a process gone let go, and the markers an earlier claiming left; how many. A process killed
+    gives none back: 476 of the ledger's 490 claims were dead owners', each read again by every search past it."""
+    from tools.dev import bookings, focus
+    gone = 0
+    with bookings.Locked(PORTS_LOCK), contextlib.suppress(OSError):
+        for name in os.listdir(focus.LEDGER):
+            path = os.path.join(focus.LEDGER, name)
+            if name.startswith('.port-') and ('.left-' in name or _dead(path)):
+                with contextlib.suppress(OSError):
+                    os.remove(path)
+                    gone += 1
+    return gone
 
 
 def free_port():

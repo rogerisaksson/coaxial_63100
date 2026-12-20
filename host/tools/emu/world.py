@@ -14,6 +14,7 @@ import glob
 import json
 import math
 import os
+import shutil
 import sys
 import threading
 import tomllib
@@ -21,7 +22,7 @@ import tomllib
 from coaxial.model.thermal import BOARD_CAL_RISE_K
 from coaxial.simulated.values import DCBUS_V
 from tools import REPO
-from tools.cores.build import build, find_cc
+from tools.cores.build import OUT, cached
 
 WORLDS = os.path.join(REPO, 'board', 'emu', 'worlds')
 PROFILES = os.path.join(REPO, 'host', 'coaxial', 'profiles')
@@ -36,6 +37,9 @@ AFE = 'sysbus.gpioPortB.afe'
 LINK_VOLTS = DCBUS_V
 #: What GetExitCodeProcess says of a process still running.
 STILL_ACTIVE = 259
+
+#: The world core's library as every process's is copied from it (`library`): its name ahead of its sources' hash.
+SHARED = 'world_shared'
 
 SOURCES = [os.path.join(REPO, 'world', 'src', name)
            for name in ('world.c', 'world_emu.c', 'world_heat.c', 'world_sto.c', 'world_parts.c',
@@ -115,12 +119,16 @@ def crafted(world) -> dict:
 
 
 def library():
-    """The world core built for this host, once a process under a name of its own: a Renode
-    holding one build's library keeps it locked, and a body's limbs load the one."""
+    """The world core for this host under a name of this process's own, once a process: a Renode holding
+    a library keeps it locked, and a body's limbs load the one. Built once for its sources' bytes
+    (`build.cached`) and copied - compiled anew by every process it was 2.4 s of each one's first
+    emulator, 27 % of a start among 28."""
     with _BUILDING:
         if not _BUILT:
             sweep()
-            _BUILT.append(build(find_cc(), SOURCES, INCLUDES, 'world_emu_%d' % os.getpid())[0])
+            own = os.path.join(OUT, 'world_emu_%d%s' % (os.getpid(), '.dll' if os.name == 'nt' else '.so'))
+            shutil.copyfile(cached(SOURCES, INCLUDES, SHARED)[0], own)
+            _BUILT.append(own)
     return _BUILT[0]
 
 

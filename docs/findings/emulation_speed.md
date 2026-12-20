@@ -153,11 +153,20 @@ emulated image, peripherals and CI: [emulation](emulation.md).
   later removed the earlier's fresh claim. 16 processes asking for 300 dead
   ports at once got 3 ports twice and 6 asks raised over three rounds, and 476
   of the ledger's 490 claims were dead owners'; Renode binds a port another
-  listens on without a word, and one emulator spoke to the other's. A dead
-  claim now leaves under a marker of its port and owner, read again there
-  (`probes`): none twice and none raised over six rounds.
+  listens on without a word, and one emulator spoke to the other's. A claim
+  is now read, removed and written under one lock of the ports' own, which
+  the system lets go with its process (`probes`, `bookings.Locked`): none
+  twice and none raised, no marker to be left by a process that died, and
+  the dead owners' claims let go once a process, 513 to 53.
   + Not the models' compiling: 28 first starts at once took 18-31 s with no
     assembly kept and 16-27 with; Renode's own start 44 % of them, the world
     library's build check 27 %, the monitor 18 %, `platform.uname` 9 %.
   + A script's error is said on the monitor alone, not in the log: a spare
     that hears one ends the start with it.
+  + The world core's library was compiled by every process, 2.4 s of each
+    one's first emulator: built once for its sources' bytes and copied to the
+    process's own name, 0.01 s.
+- **The bus's path stays Renode's.** A build of Renode's own would take it
+  back, at most the bus's 13 % of a held drive's period, for a .NET SDK, the
+  whole source with tlib, a package setup and CI fetch, and each release
+  carried over: not done.

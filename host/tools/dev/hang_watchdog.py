@@ -17,7 +17,7 @@ DUMPS_S, SPINNING = 0.35, 50.0
 #: Default concurrent host suites audited by `lockdep` and `watchdog`.
 DEFAULT_LOCKDEP_SUITES = (
     'test_broker.py', 'test_buses.py', 'test_daq_api.py', 'test_mcp.py',
-    'test_native.py', 'test_placed.py', 'test_ci.py', 'test_controller.py',
+    'test_native.py', 'test_placed.py', 'test_ci_ledger.py', 'test_controller.py',
 )
 #: Default multi-threaded C11 core suites audited under Linux ThreadSanitizer (`c-tsan`).
 DEFAULT_TSAN_SUITES = (

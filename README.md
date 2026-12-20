@@ -321,7 +321,7 @@ python host/tools/dev/cover.py --readme        # the gate under coverage, into d
 python -X utf8 docs/structure.py               # every folder's purpose; a folder: its files' synopses
 ```
 
-176 suites in `host/tests/`, each a plain script with a separate tally.
+177 suites in `host/tests/`, each a plain script with a separate tally.
 
 A run starts by measuring the host - the cores, the pace with every baton
 busy (`host/tools/dev/machine_detector.py`) - and lays a suite's shards and

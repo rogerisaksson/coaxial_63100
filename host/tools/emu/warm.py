@@ -25,7 +25,7 @@ import time
 from tools import REPO
 from tools.emu import emu_monitor as _mon, models
 from tools.emu.probes import (AHEAD_SCRIPT, RUN_LOG, claimant, find_renode, free_port, own_temp, swept, tied,
-                              untied)
+                              unclaimed_dead, untied)
 
 #: The variable a Renode started here carries: its owner's process id.
 OWNER = 'COAXIAL_RENODE_OWNER'
@@ -86,6 +86,7 @@ def reaped(work=None):
             return 0, 0
         _ONCE['reaped'] = True
     work = work or _mon.WORK
+    unclaimed_dead()
     ended, running = 0, set()
     for process, lives, port in owned():
         if lives:

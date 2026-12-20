@@ -1,6 +1,6 @@
 """What a change to each part of the tree reaches: a path's prefix, its suites."""
 from tools.dev.suites import (AERO_CORE, MPPI_CORE, BENCH, BUSES, BOARD_MEM, BOOT, BOOT_CLIENT,
-                              BOOT_CORE, CI, DESK, VERIFIED, WORKFLOW, CONTAINER_RELAY, DEPENDS, ATLAS, PLACED, BROKER,
+                              BOOT_CORE, CI, CI_LEDGER, DESK, VERIFIED, WORKFLOW, CONTAINER_RELAY, DEPENDS, ATLAS, PLACED, BROKER,
                               TICK,
                               VECTORIZED, LIBM, PLATFORM, CONFORMANCE, PORTED, BORNE, REGISTRY, CLASSES, CONTROLLER, CORE,
                               CTRL_CORE, DAQ_API, DAQ_CORE, DRIVE, DRIVE_OBSERVER, DSP, ENGRAMS, HOTSWAP, KERNEL, SHIELD,
@@ -257,13 +257,13 @@ TOUCHES = (
     # The jobs' inputs from outside, pinned and kept (test_workflow holds the table to its fetcher).
     ('.github/',                               (WORKFLOW, CI, VERIFIED, STRUCTURE)),
     ('host/tools/dev/machine_detector.py',     (CI, WORKFLOW, STRUCTURE)),
-    # The relay: its jobs' admission and cores (test_ci), a job sent its emulator's (test_placed).
-    ('host/tools/dev/focus.py',                (CI, PLACED, PLATFORM, STRUCTURE)),
-    ('host/tools/dev/bookings.py',             (CI, CONTAINER_RELAY, PLACED, STRUCTURE)),
+    # The relay: its jobs' admission and cores (test_ci_ledger), a job sent its emulator's (test_placed).
+    ('host/tools/dev/focus.py',                (CI, CI_LEDGER, PLACED, PLATFORM, STRUCTURE)),
+    ('host/tools/dev/bookings.py',             (CI, CI_LEDGER, CONTAINER_RELAY, PLACED, STRUCTURE)),
     ('host/tools/dev/arithmetic.py',           (PLATFORM, CI, STRUCTURE)),
-    ('host/tools/dev/ledger.py',               (CI, CONTAINER_RELAY, STRUCTURE)),
+    ('host/tools/dev/ledger.py',               (CI, CI_LEDGER, CONTAINER_RELAY, STRUCTURE)),
     # The machine's cores, commit and processes: the relay's and the ledger's asks, the batch's widths.
-    ('host/tools/dev/census.py',               (CI, WORKFLOW, PLACED, STRUCTURE)),
+    ('host/tools/dev/census.py',               (CI, CI_LEDGER, WORKFLOW, PLACED, STRUCTURE)),
     ('host/tools/dev/background.py',           (CI, STRUCTURE)),
     # The desk's own service: the wheel's app lowered while neither it nor a game is in front.
     ('host/tools/dev/foreground.py',           (DESK, STRUCTURE)),

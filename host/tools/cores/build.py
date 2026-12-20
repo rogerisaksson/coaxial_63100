@@ -16,6 +16,7 @@ from shutil import which
 import tempfile
 
 from tools import REPO
+from tools.dev import arithmetic
 
 #: The compiler a Windows package holds, and the header and the library MuJoCo's package does.
 GCC_EXE, MUJOCO_H, MUJOCO_DLL = 'gcc.exe', 'mujoco.h', 'mujoco.dll'
@@ -62,7 +63,7 @@ def native():
             raise RuntimeError('COAXIAL_ISA=%s is a target this processor does not run (isa.c)' % isa)
         return ('-ffp-contract=off',) + TARGETS[isa]
     flag = {'amd64': '-march=native', 'x86_64': '-march=native', 'arm64': '-mcpu=native',
-            'aarch64': '-mcpu=native'}.get(platform.machine().lower())
+            'aarch64': '-mcpu=native'}.get(arithmetic.machine())
     return ('-ffp-contract=off',) + ((flag,) if flag else ())
 
 

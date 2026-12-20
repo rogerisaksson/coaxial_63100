@@ -20,7 +20,6 @@ where a source asks it by name.
 import argparse
 import json
 import os
-import platform
 import re
 import subprocess
 import sys
@@ -28,6 +27,8 @@ from concurrent.futures import ThreadPoolExecutor
 
 HOST = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 sys.path.insert(0, HOST)
+
+from tools.dev import arithmetic  # noqa: E402
 
 #: The table, and its first line.
 PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'vectorized_rows.py')
@@ -46,7 +47,7 @@ AT_ONCE = 16
 
 def machine():
     """This host's machine, as the table names it."""
-    name = platform.machine().lower()
+    name = arithmetic.machine()
     return MACHINES.get(name, name)
 
 
