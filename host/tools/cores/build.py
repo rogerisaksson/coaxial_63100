@@ -95,7 +95,7 @@ def _own(flag):
     libraries."""
     # Kept by the processor's sets alone: a process with no compiler - a child shown none - builds nothing, and
     # asks for the libraries by the flags they were built with.
-    kept = os.path.join(OUT, OWN % hashlib.sha1(('%s %s' % (flag, _host())).encode()).hexdigest()[:12])
+    kept = os.path.join(OUT, OWN % hashlib.sha1(('%s %s' % (flag, host())).encode()).hexdigest()[:12])
     with suppress(OSError), open(kept, encoding='ascii') as f:
         return tuple(f.read().split())
     cc = find_cc()
