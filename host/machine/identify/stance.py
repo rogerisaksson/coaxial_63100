@@ -31,8 +31,9 @@ def laid(lay):
     none; hinge (driven,) a read drive's hinge, -1 none; limb (driven, joints); lo, hi (joints,)} of a layout:
     a leg's drives - those whose limb's skin has a foot -, but a parallel pair's, an ankle and its roll, their
     two boards' currents the first's share plus or less the second's: on the sole the roll read a tenth off
-    as built and the ankle three quarters of its drift, and what they left unsaid the filter laid on the
-    hands' loads."""
+    as built. The ankle read three quarters of a torque lost past its gearbox - its rotor's inertia and friction,
+    a third of its torque there, are whole then, where a torque an amp lost scales them too -, and what
+    that left unsaid the filter laid on the hands' loads."""
     import numpy as np
     skin = np.asarray(lay['skin'], bool)
     paired = [joint for pair in peripherals.mujoco()['pairs'] for joint in pair]
