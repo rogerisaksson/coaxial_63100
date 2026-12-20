@@ -19,6 +19,8 @@ _CORE, _CACHE, _ALL = 0, 2, 0xffff
 _THROTTLING, _SPEED, _EXISTS, _SYNCHRONIZE = 4, 0x1, 183, 0x00100000
 #: macOS' quality of service of the user's own interaction (QOS_CLASS_USER_INTERACTIVE).
 _INTERACTIVE = 0x21
+#: A lock file's rights: every user's to open, one user's loop heard by another's (`_locked`).
+_LOCK_RIGHTS = 0o666
 #: Linux's processors, as its sysfs tells them.
 SYSFS = '/sys/devices/system/cpu'
 #: Linux's control groups from a root: a process's cpuset - a container's processors - told in them.
@@ -81,7 +83,7 @@ def _kernel():
 def _windows():
     """([(class, each physical core's logical processors)], [each last-level cache's]) of Windows'
     GetLogicalProcessorInformationEx in this thread's processor group - a core's class its efficiency class, the
-    higher the faster -; ([], []) where it is refused."""
+    higher the faster -; ([], []) where it is refused. The places read are known(SYSTEM_LOGICAL_PROCESSOR_INFORMATION_EX's)."""
     import struct
     from ctypes import wintypes
     kernel = ctypes.WinDLL('kernel32', use_last_error=True)
@@ -267,7 +269,7 @@ def _locked(name):
     import fcntl
     import tempfile
     try:
-        fd = os.open(os.path.join(tempfile.gettempdir(), name + '.lock'), os.O_CREAT | os.O_RDWR, 0o666)
+        fd = os.open(os.path.join(tempfile.gettempdir(), name + '.lock'), os.O_CREAT | os.O_RDWR, _LOCK_RIGHTS)
     except OSError:
         return None
     try:

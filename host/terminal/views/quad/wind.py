@@ -22,6 +22,9 @@ from machine.rig.ansi import RESET
 #: headed from HEAD of it, its barbs HEAD_DOTS long and HEAD_DEG off its back.
 ROWS, RIM, SPAN_M_S = 5, 30, 6.0
 REACH, STUB, HEAD, HEAD_DOTS, HEAD_DEG = 0.85, 0.25, 0.5, 2.0, 45.0
+#: Where a past needle leaves its two dots, shares of that needle's reach: on its outer third, the needle's tip and
+#: the middle left to the live one.
+WAKE_AT = 0.65, 0.88
 
 #: A gust is said from this much, m/s.
 GUST_M_S = 0.3
@@ -83,7 +86,7 @@ def _wake_grid(history, rows=ROWS):
     middle = 0.5 * (size - 1)
     for to, share in history:
         reach = REACH * middle * max(STUB, min(1.0, share))
-        for frac in (0.65, 0.88):
+        for frac in WAKE_AT:
             x = int(round(middle + reach * frac * math.sin(to)))
             y = int(round(middle - reach * frac * math.cos(to)))
             if 0 <= x < size and 0 <= y < size:
