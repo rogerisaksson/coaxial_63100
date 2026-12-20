@@ -225,6 +225,59 @@ def flare(wing, v_fwd, h, v, yaw, rate, r11, *, lat_err=0.0, w_ac=0.0, landed=0.
     return r_des, (0.0, rate, 0.0), f_des
 
 
+def _dot(a, b):
+    return sum(a[k] * b[k] for k in range(3))
+
+
+def _size(v):
+    return math.sqrt((v[0] * v[0] + v[1] * v[1]) + v[2] * v[2])
+
+
+def _unit(v):
+    """`v` at length 1, as it is where it has none."""
+    n = _size(v) or 1.0
+    return [x / n for x in v]
+
+
+def _less(a, k, b):
+    """`a` less `k` of `b`."""
+    return [a[i] - k * b[i] for i in range(3)]
+
+
+def _mixed(p, a, q, b):
+    """`p` of `a` and `q` of `b`."""
+    return [p * a[i] + q * b[i] for i in range(3)]
+
+
+def _polar(wing, k, angle, s, c):
+    """The wing's pull across and against the air at `angle`, its sine `s` and cosine `c`, `k` its lift's a radian over its
+    slope: the airfoil's to the stall, a flat plate's past it."""
+    flat = min(1.0, max(0.0, (angle - STALL_RAD) / STALL_BLEND))
+    c_lin = wing.cl_alpha * angle
+    return k * ((1.0 - flat) * c_lin + flat * 2.0 * s * c), k * ((1.0 - flat) * CD_LIFT * c_lin * c_lin + flat * 2.0 * s * s)
+
+
+def _attack(wing, k_w, k_plate, al_pos, need_w, rolling):
+    """rad of the wing's angle on the air that bears `need_w` across the path (m/s^2), bisected: its own lift's, `k_w` a
+    radian, or `rolling` a turn's mean of the wing's and the side's `k_plate`."""
+    lo, hi = 0.0, WB['plane_roll_alpha_max'] if rolling else ALPHA_MAX
+    for _ in range(int(WB['plane_bisect_iters'])):
+        mid = 0.5 * (lo + hi)
+        sm, cm = math.sin(mid), math.cos(mid)
+        a_w, d_w = _polar(wing, k_w / wing.cl_alpha, mid, sm, cm)
+        if rolling:
+            a45 = libm.arctan2(_C45 * sm, cm)
+            v2_45 = cm * cm + 0.5 * sm * sm
+            aw45, dw45 = _polar(wing, k_w / wing.cl_alpha, a45, libm.sin(a45), libm.cos(a45))
+            a_w = 0.25 * a_w + 0.5 * _C45 * v2_45 * aw45 + 0.5 * k_plate * sm * cm
+            d_w = 0.25 * d_w + 0.5 * v2_45 * dw45 + 0.5 * k_plate * sm * sm
+        if need_w - (al_pos + d_w) * math.tan(mid) > a_w:
+            lo = mid
+        else:
+            hi = mid
+    return 0.5 * (lo + hi)
+
+
 def plane(wing, turn, acc, u, w, want_up, knife=0.0, *, roll=0.0):
     """Wing-borne `w` (0 a hover, 1 at the wing's speed) through the air `u` asked `acc`: the
     nose `want_up` blended onto the air and over it by the wing's angle, and the wing's whole
@@ -234,39 +287,30 @@ def plane(wing, turn, acc, u, w, want_up, knife=0.0, *, roll=0.0):
     along sin b` bearing what is asked up, the wing what is asked across - the span rolled to
     all of it, a gusty course's asks across rocked its belly 0.07-0.86 in a second; `roll` rad/s
     locks the reference frame to vertical (`upp`) during a continuous rolling harrier."""
-    fast = math.sqrt((u[0] * u[0] + u[1] * u[1]) + u[2] * u[2])
+    fast = _size(u)
     if w <= 0.0 or fast <= 1e-3:
         return None, want_up
     v_hat = [u[a] / fast for a in range(3)]
-    along = sum(acc[a] * v_hat[a] for a in range(3))
-    perp = [acc[a] - along * v_hat[a] for a in range(3)]
-    size = math.sqrt((perp[0] * perp[0] + perp[1] * perp[1]) + perp[2] * perp[2])
+    along = _dot(acc, v_hat)
+    perp = _less(acc, along, v_hat)
+    size = _size(perp)
     # The plane's back across the path as it is; asked under it, it pushes - a plane does not roll
     # onto its back to go down - else its back comes round to what is asked.
     cr, sr = math.cos(0.5 * math.pi * knife), math.sin(0.5 * math.pi * knife)
     back = [sr * turn[a][0] - cr * turn[a][2] for a in range(3)]
-    bv = sum(back[a] * v_hat[a] for a in range(3))
-    back = [back[a] - bv * v_hat[a] for a in range(3)]
-    n = math.sqrt((back[0] * back[0] + back[1] * back[1]) + back[2] * back[2]) or 1.0
-    back = [x / n for x in back]
+    back = _unit(_less(back, _dot(back, v_hat), v_hat))
     ka = abs(sr)
-    upp = [float(a == 1) - v_hat[1] * v_hat[a] for a in range(3)]
-    n = math.sqrt((upp[0] * upp[0] + upp[1] * upp[1]) + upp[2] * upp[2]) or 1.0
-    upp = [x / n for x in upp]
-    up_ask = sum(perp[a] * upp[a] for a in range(3))
-    across = [perp[a] - up_ask * upp[a] for a in range(3)]
-    across_n = math.sqrt((across[0] * across[0] + across[1] * across[1]) + across[2] * across[2])
-    under = sum(perp[a] * back[a] for a in range(3))
+    upp = _unit(_less((0.0, 1.0, 0.0), v_hat[1], v_hat))
+    up_ask = _dot(perp, upp)
+    across = _less(perp, up_ask, upp)
+    across_n = _size(across)
+    under = _dot(perp, back)
     if under < 0.0 and up_ask < 0.0:
         d, sign, need = back, -1.0, -under
     else:
-        d = [perp[a] + max(0.0, WB['plane_back_boost'] - size) * back[a] for a in range(3)]
-        n = math.sqrt((d[0] * d[0] + d[1] * d[1]) + d[2] * d[2]) or 1.0
-        d, sign, need = [x / n for x in d], 1.0, size
+        d, sign, need = _unit(_mixed(1.0, perp, max(0.0, WB['plane_back_boost'] - size), back)), 1.0, size
     kh = max(ka, min(1.0, abs(roll) * WB['plane_roll_kh_x']))
-    d = [(1.0 - kh) * d[a] + kh * upp[a] for a in range(3)]
-    n = math.sqrt((d[0] * d[0] + d[1] * d[1]) + d[2] * d[2]) or 1.0
-    d = [x / n for x in d]
+    d = _unit(_mixed(1.0 - kh, d, kh, upp))
     k_w = wing.q * wing.area * fast * fast / wing.mass
     al_pos = max(0.0, along)
     need_w = (1.0 - kh) * need + kh * max(0.0, up_ask)
@@ -274,30 +318,7 @@ def plane(wing, turn, acc, u, w, want_up, knife=0.0, *, roll=0.0):
     k_plate = wing.rho * wing.side * fast * fast / wing.mass
     k_side = k_plate + al_pos
     rolling = abs(roll) > 1e-6
-    hi = WB['plane_roll_alpha_max'] if rolling else ALPHA_MAX
-    lo = 0.0
-    for _ in range(int(WB['plane_bisect_iters'])):
-        mid = 0.5 * (lo + hi)
-        flat = min(1.0, max(0.0, (mid - STALL_RAD) / STALL_BLEND))
-        c_lin = wing.cl_alpha * mid
-        sm, cm = math.sin(mid), math.cos(mid)
-        a_w = (k_w / wing.cl_alpha) * ((1.0 - flat) * c_lin + flat * 2.0 * sm * cm)
-        d_w = (k_w / wing.cl_alpha) * ((1.0 - flat) * CD_LIFT * c_lin * c_lin + flat * 2.0 * sm * sm)
-        if rolling:
-            a45 = libm.arctan2(_C45 * sm, cm)
-            f45 = min(1.0, max(0.0, (a45 - STALL_RAD) / STALL_BLEND))
-            c45_l = wing.cl_alpha * a45
-            s45, c45_v = libm.sin(a45), libm.cos(a45)
-            v2_45 = cm * cm + 0.5 * sm * sm
-            aw45 = (k_w / wing.cl_alpha) * ((1.0 - f45) * c45_l + f45 * 2.0 * s45 * c45_v)
-            dw45 = (k_w / wing.cl_alpha) * ((1.0 - f45) * CD_LIFT * c45_l * c45_l + f45 * 2.0 * s45 * s45)
-            a_w = 0.25 * a_w + 0.5 * _C45 * v2_45 * aw45 + 0.5 * k_plate * sm * cm
-            d_w = 0.25 * d_w + 0.5 * v2_45 * dw45 + 0.5 * k_plate * sm * sm
-        if need_w - (al_pos + d_w) * math.tan(mid) > a_w:
-            lo = mid
-        else:
-            hi = mid
-    a_pre = 0.5 * (lo + hi)
+    a_pre = _attack(wing, k_w, k_plate, al_pos, need_w, rolling)
     if sign_w > 0.0 and not rolling:
         a_post = math.atan2(need_w, al_pos + 2.0 * k_w / wing.cl_alpha)
         s_st = ease((need_w / max(k_w * ALPHA_MAX, 1e-9) - WB['plane_post_start']) / WB['plane_post_span'])
@@ -305,26 +326,20 @@ def plane(wing, turn, acc, u, w, want_up, knife=0.0, *, roll=0.0):
     alpha = sign_w * a_pre
     c_kn = libm.cos(libm.arctan2(up_ask, k_side))
     a_knife = libm.arctan2(up_ask, max(1e-6, (k_plate * c_kn + al_pos) * c_kn))
+    k_lat, lat_sc = (WB['plane_roll_klat_w'] * k_w + WB['plane_roll_klat_side'] * k_side, WB['plane_roll_lat_share'])
     if not rolling:
         alpha += ka * (a_knife - alpha)
-    k_lat = (WB['plane_roll_klat_w'] * k_w + WB['plane_roll_klat_side'] * k_side
-             if rolling else k_w)
-    lat_sc = WB['plane_roll_lat_share'] if rolling else 1.0
+        k_lat, lat_sc = k_w, 1.0
     a_cross = lat_sc * min(ALPHA_MAX, across_n / max(k_lat, 1e-9)) / (across_n or 1.0)
     # Asked to slow, a propeller pulling one way, the plane pulls up: its speed goes into height until
     # the hover's law has it; gated off when descending so final approach tracks the glide slope.
     brake_up = ease((up_ask / wing.gravity - WB['plane_brake_up_lo']) / WB['plane_brake_up_span'])
     alpha = max(alpha, (1.0 - kh) * brake_up * ALPHA_MAX * min(1.0, max(0.0, -sign_w * along) / wing.gravity))
     nose = [math.cos(alpha) * v_hat[a] + math.sin(alpha) * d[a] + kh * a_cross * across[a] for a in range(3)]
-    want_up = [(1.0 - w) * want_up[a] + w * nose[a] for a in range(3)]
-    n = math.sqrt((want_up[0] * want_up[0] + want_up[1] * want_up[1]) + want_up[2] * want_up[2]) or 1.0
-    y = [x / n for x in want_up]
-    dy = sum(d[a] * y[a] for a in range(3))
-    back = [d[a] - dy * y[a] for a in range(3)]
-    n = math.sqrt((back[0] * back[0] + back[1] * back[1]) + back[2] * back[2]) or 1.0
-    z = [-b / n for b in back]
+    y = _unit(_mixed(1.0 - w, want_up, w, nose))
+    z = [-b for b in _unit(_less(d, _dot(d, y), y))]
     x = cross(y, z)
-    x, z = [cr * x[a] - sr * z[a] for a in range(3)], [sr * x[a] + cr * z[a] for a in range(3)]
+    x, z = _mixed(cr, x, -sr, z), _mixed(sr, x, cr, z)
     return tuple((x[a], y[a], z[a]) for a in range(3)), y
 
 

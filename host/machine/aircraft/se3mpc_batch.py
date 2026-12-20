@@ -138,7 +138,7 @@ class Batch:
         f[:, :, 1] += n
         return f.sum(1), xp.einsum('kji,kj->ki', r, xp.cross(arm, f).sum(1))
 
-    def stepped(self, p, v, r, w, u, w_p, dt, wind, contacts):
+    def stepped(self, p, v, r, w, u, w_p, dt, *, wind, contacts):
         """The batch `dt` s on, on the floor at `contacts`."""
         xp = self.xp
         force, torque = self.forces(v, r, w, u, w_p, wind)

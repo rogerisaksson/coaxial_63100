@@ -138,7 +138,9 @@ def _drive_loads(he, ae, inv, inf_fl, o_cl, o_pulse, a_pw):
     }
 
 
-def _rotary_blocks(he, or_, mat, lb, rho, j0, inf_fl, *, rk):
+def _helicopter_blocks(he, mat, lb, rho, j0, inf_fl, *, rack):
+    """The helicopter's main and tail rotor's blocks: its blades' own momentum polars where it states none, its blades'
+    inertia and its disc's drag's shares, its swashplate's `rack` of servos."""
     mr = rotor_spec(he, lb, 'main_rotor')
     tr = rotor_spec(he, lb, 'tail_rotor', 'tail_diameter_m')
     h_d, ht_d = mr['diameter_m'], tr['diameter_m']
@@ -158,7 +160,27 @@ def _rotary_blocks(he, or_, mat, lb, rho, j0, inf_fl, *, rk):
     h_j = round(solver_aero.blade_inertia(h_d, cf, wall, blades=mr['blades'], chord_m=mr['chord_m']) / (h_gear * h_gear), 6)
     ht_j = round(solver_aero.blade_inertia(ht_d, cf, wall, blades=tr['blades'], chord_m=tr['chord_m']) * (ht_gear * ht_gear), 6)
     h_prof, h_ind, h_cyc = _heli_drag_shares(he, inf_fl)
+    h_sl, h_fr = servoed.slews(rack)
+    return {
+        'swashplate_550_3d': ('main_rotor', {
+            'disc_height': float(he['disc_height_m']), 'radius': h_r, 'main_gear': h_gear,
+            'collective_limit': coll_lim, 'cyclic_limit': cyc_lim, 'k_thrust': h_kt, 'k_cyclic': h_kcyc,
+            'k_drag': h_kq, 'rotor_inertia': h_j, 'profile_drag_share': h_prof, 'induced_drag_share': h_ind,
+            'cyclic_drag_share': h_cyc, 'inflow_j0': j0, 'blade_pitch': h_pitch, 'inflow_floor': inf_fl,
+            'pitch_slew': h_sl['pitch'], 'roll_slew': h_sl['roll'], 'servo_frame': h_fr,
+        }),
+        'tail_110_antitorque': ('tail_rotor', {
+            'boom_arm': float(he['tail_boom_m']), 'radius': ht_r, 'tail_gear': ht_gear,
+            'pitch_limit': tail_lim, 'k_thrust': ht_kt, 'k_drag': ht_kq, 'rotor_inertia': ht_j,
+            'yaw_slew': h_sl['yaw'], 'servo_frame': h_fr,
+        }),
+    }
 
+
+def _flapper_block(or_, mat, rho, j0, inf_fl, *, rack):
+    """(the ornithopter's wings' block, their glide's lift slope, their beat's pulse): their polars flapped where it states
+    none, their spars' inertia geared to the motor, their arms folded and pitched, their `rack` of servos."""
+    cf, wall = mat['cf_kg_m3'], mat['min_wall_m']
     o_span, o_chord, o_gear = float(or_['wing_span_m']), float(or_['wing_chord_m']), float(or_['gear_ratio'])
     o_stroke, o_pitch, o_sweep = (math.radians(float(or_[k])) for k in ('stroke_deg', 'pitch_deg', 'sweep_fold_deg'))
     o_arc = o_span * o_stroke
@@ -174,20 +196,8 @@ def _rotary_blocks(he, or_, mat, lb, rho, j0, inf_fl, *, rk):
     p_arm = 0.5 * (fore_z - aft_z) * libm.cos(o_sweep) * libm.cos(o_pitch)
     r_arm = sh_x * libm.cos(o_sweep)
     o_pulse = float(or_.get('beat_pulse', solver_aero.flapping_beat_pulse(o_stroke, o_pitch)))
-    (h_sl, h_fr), (o_sl, o_fr) = servoed.slews(rk['helicopter']), servoed.slews(rk['ornithopter'])
+    o_sl, o_fr = servoed.slews(rack)
     return {
-        'swashplate_550_3d': ('main_rotor', {
-            'disc_height': float(he['disc_height_m']), 'radius': h_r, 'main_gear': h_gear,
-            'collective_limit': coll_lim, 'cyclic_limit': cyc_lim, 'k_thrust': h_kt, 'k_cyclic': h_kcyc,
-            'k_drag': h_kq, 'rotor_inertia': h_j, 'profile_drag_share': h_prof, 'induced_drag_share': h_ind,
-            'cyclic_drag_share': h_cyc, 'inflow_j0': j0, 'blade_pitch': h_pitch, 'inflow_floor': inf_fl,
-            'pitch_slew': h_sl['pitch'], 'roll_slew': h_sl['roll'], 'servo_frame': h_fr,
-        }),
-        'tail_110_antitorque': ('tail_rotor', {
-            'boom_arm': float(he['tail_boom_m']), 'radius': ht_r, 'tail_gear': ht_gear,
-            'pitch_limit': tail_lim, 'k_thrust': ht_kt, 'k_drag': ht_kq, 'rotor_inertia': ht_j,
-            'yaw_slew': h_sl['yaw'], 'servo_frame': h_fr,
-        }),
         'dune_4wing_flapper': ('flapping_wings', {
             'wing_span': o_span, 'wing_chord': o_chord, 'shoulder_x': sh_x,
             'fore_z': fore_z, 'aft_z': aft_z, 'shoulder_y': float(or_['shoulder_y_m']),
@@ -204,16 +214,8 @@ def _rotary_blocks(he, or_, mat, lb, rho, j0, inf_fl, *, rk):
     }, o_cl, o_pulse
 
 
-def aero_blocks(crafts, mat, inv, rho, g=None, lib=None):
-    if g is None:
-        g = float(mechatronics.environment(None)['g_m_s2'])
-    lb = mechatronics.library() if lib is None else lib
-    sh = crafts['shared']
-    qc, q15 = crafts['quadcopter'], crafts['quadcopter_15in']
-    he, or_, ae = crafts['helicopter'], crafts['ornithopter'], crafts['aerobat']
-    j0 = float(sh.get('inflow_j0', solver_aero.ZERO_THRUST_SLIP))
-    inf_fl = float(sh.get('inflow_floor', solver_aero.WAKE_INFLOW_FLOOR))
-
+def _quad_rotors(qc, q15, mat, lb, rho, j0):
+    """(the quad's 16 in rotors, its 15 in ones): their blade elements' polars where the quad states none."""
     qp = rotor_spec(qc, lb)
     q_d, q_p, q_arm = qp['diameter_m'], qp['pitch_m'], float(qc['arm_m'])
     q_ct, q_cp = ((float(qc['ct']), float(qc['cp'])) if 'ct' in qc
@@ -233,9 +235,44 @@ def aero_blocks(crafts, mat, inv, rho, g=None, lib=None):
                'disc_half_height': solver_aero.disc_half_height(q15_d),
                'blade_pitch': q15_p, 'prop_inertia': prop_inertia(q15, mat, lb),
                'k_thrust': kt(rho, q15_ct, q15_d), 'k_drag': kq(rho, q15_cp, q15_d)}
+    return q_rot, q15_rot
 
+
+def _surface_gains(ae, qc, g, q_kt, a_pd, a_pw, limits):
+    """(pitch, roll, yaw) N m a (m/s)^2 a radian of the aerobat's surfaces at their `limits` (rad): its stated coefficients',
+    or its tail's in the propwash at the quad's 3 g governor's speed."""
+    a_span, a_chord, a_area, a_arm = aerobat_geometry(ae)
+    a_stab, a_fin = float(ae['stab_area_m2']), float(ae['fin_area_m2'])
+    el_lim, ai_lim, ru_lim = limits
+    if 'cm_elev' in ae:
+        a_kp = round(float(ae['cm_elev']) * a_stab * a_arm, 8)
+        a_kr = round(float(ae['cl_ail']) * a_area * 0.25 * a_span, 8)
+        a_ky = round(float(ae['cn_rud']) * a_fin * a_arm, 8)
+    else:
+        w_hover = math.sqrt(float(qc['mass_kg']) * g / (float(qc['rotors']) * q_kt))
+        a_mw = _d.GOV_3G_QUANTUM * round(w_hover * math.sqrt(3.0) / _d.GOV_3G_QUANTUM)
+        a_kp, a_kr, a_ky = solver_aero.control_moments(
+            a_span, a_chord, a_stab, a_fin, a_arm, a_pd, ae['prop_z_m'], elev_rad=el_lim, ail_rad=ai_lim, rud_rad=ru_lim,
+            propwash_share=a_pw, flap_share=ae['flap_share'], aileron_share=float(ae.get('aileron_share', _aerobat_form.AILERON)),
+            vector_rad=math.radians(float(ae.get('vector_deg', 0.0))), weight_n=float(ae['mass_kg']) * g, gov_rad_s=a_mw, vect_gov_rad_s=a_mw)
+    return a_kp, a_kr, a_ky
+
+
+def aero_blocks(crafts, mat, inv, rho, g=None, lib=None):
+    """{name: (kind, fields)} the aerodynamics' blocks of the spec's `crafts` in air of `rho` kg/m^3: what a craft's text
+    `use`s by name."""
+    if g is None:
+        g = float(mechatronics.environment(None)['g_m_s2'])
+    lb = mechatronics.library() if lib is None else lib
+    sh = crafts['shared']
+    qc, q15 = crafts['quadcopter'], crafts['quadcopter_15in']
+    he, or_, ae = crafts['helicopter'], crafts['ornithopter'], crafts['aerobat']
+    j0 = float(sh.get('inflow_j0', solver_aero.ZERO_THRUST_SLIP))
+    inf_fl = float(sh.get('inflow_floor', solver_aero.WAKE_INFLOW_FLOOR))
+
+    q_rot, q15_rot = _quad_rotors(qc, q15, mat, lb, rho, j0)
     rk = servoed.racks(crafts, lb['servos'])
-    rotary, o_cl, o_pulse = _rotary_blocks(he, or_, mat, lb, rho, j0, inf_fl, rk=rk)
+    flapper, o_cl, o_pulse = _flapper_block(or_, mat, rho, j0, inf_fl, rack=rk['ornithopter'])
     a_sl, a_fr = servoed.slews(rk['aerobat'])
 
     ap = rotor_spec(ae, lb, 'propeller', 'prop_diameter_m', 'prop_pitch_m')
@@ -249,23 +286,14 @@ def aero_blocks(crafts, mat, inv, rho, g=None, lib=None):
     el_lim = math.radians(float(ae['elevator_deg']))
     ai_lim = math.radians(float(ae['aileron_deg']))
     ru_lim = math.radians(float(ae['rudder_deg']))
-    if 'cm_elev' in ae:
-        a_kp = round(float(ae['cm_elev']) * a_stab * a_arm, 8)
-        a_kr = round(float(ae['cl_ail']) * a_area * 0.25 * a_span, 8)
-        a_ky = round(float(ae['cn_rud']) * a_fin * a_arm, 8)
-    else:
-        w_hover = math.sqrt(float(qc['mass_kg']) * g / (float(qc['rotors']) * q_kt))
-        a_mw = _d.GOV_3G_QUANTUM * round(w_hover * math.sqrt(3.0) / _d.GOV_3G_QUANTUM)
-        a_kp, a_kr, a_ky = solver_aero.control_moments(
-            a_span, a_chord, a_stab, a_fin, a_arm, a_pd, ae['prop_z_m'], elev_rad=el_lim, ail_rad=ai_lim, rud_rad=ru_lim,
-            propwash_share=a_pw, flap_share=ae['flap_share'], aileron_share=float(ae.get('aileron_share', _aerobat_form.AILERON)),
-            vector_rad=math.radians(float(ae.get('vector_deg', 0.0))), weight_n=float(ae['mass_kg']) * g, gov_rad_s=a_mw, vect_gov_rad_s=a_mw)
+    a_kp, a_kr, a_ky = _surface_gains(ae, qc, g, q_rot['k_thrust'], a_pd, a_pw, (el_lim, ai_lim, ru_lim))
     return {
         'standard_airframe': ('airframe', {'air_density': rho, 'parasite_cda': float(sh['parasite_cda'])}),
         'monoplane_airframe': ('airframe', {'air_density': rho, 'parasite_cda': float(ae['parasite_cda'])}),
         'quad_x_16x14': ('rotors', q_rot),
         'quad_x_15x13': ('rotors', q15_rot),
-        **rotary,
+        **_helicopter_blocks(he, mat, lb, rho, j0, inf_fl, rack=rk['helicopter']),
+        **flapper,
         'unlimited_3d_monoplane': ('aero_surfaces', {
             'wing_span': a_span, 'wing_chord': a_chord, 'wing_area': a_area,
             'prop_radius': 0.5 * a_pd, 'prop_z': float(ae['prop_z_m']),

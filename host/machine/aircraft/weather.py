@@ -40,6 +40,39 @@ def air(seed=3, kind=None):
             'dice': random.Random(seed), 'wind': (0.0, 0.0, 0.0), 'steady': (0.0, 0.0, 0.0)}
 
 
+def _eddied(air, gauss, dt, rough: float):
+    """The air's eddies `dt` s on, the frame's - given back - and each disc's, `rough` (m/s rms) stirred in by `gauss`: two
+    first-order stages each, their decays kept while the pass is the same."""
+    global DECAY
+    dec = DECAY
+    if dec[0] != dt:
+        k0, k1 = math.exp(-dt / EDDY_S), math.exp(-dt / EDDY_DISC_S)
+        dec = (dt, k0, 1.0 - k0, math.sqrt(1.0 - k0 * k0), k1, 1.0 - k1, math.sqrt(1.0 - k1 * k1))
+        DECAY = dec
+    _dt, k0, om0, s0, k1, om1, s1 = dec
+    eddy, stirs = air['eddy'], air['stirs']
+    st0 = stirs[0]
+    kick0 = (_SQRT2 * rough) * s0
+    v0 = st0[0] = st0[0] * k0 + (1.0 * kick0) * gauss(0.0, 1.0)
+    eddy[0] = eddy[0] * k0 + v0 * om0
+    v1 = st0[1] = st0[1] * k0 + (EDDY_UP * kick0) * gauss(0.0, 1.0)
+    eddy[1] = eddy[1] * k0 + v1 * om0
+    v2 = st0[2] = st0[2] * k0 + (1.0 * kick0) * gauss(0.0, 1.0)
+    eddy[2] = eddy[2] * k0 + v2 * om0
+    eddies = air['eddies']
+    kick1 = (_SQRT2 * (EDDY_DISC * rough)) * s1
+    n_ed = min(len(eddies), len(stirs) - 1)
+    for idx in range(n_ed):
+        ed, st = eddies[idx], stirs[idx + 1]
+        v0 = st[0] = st[0] * k1 + (1.0 * kick1) * gauss(0.0, 1.0)
+        ed[0] = ed[0] * k1 + v0 * om1
+        v1 = st[1] = st[1] * k1 + (EDDY_UP * kick1) * gauss(0.0, 1.0)
+        ed[1] = ed[1] * k1 + v1 * om1
+        v2 = st[2] = st[2] * k1 + (1.0 * kick1) * gauss(0.0, 1.0)
+        ed[2] = ed[2] * k1 + v2 * om1
+    return eddy
+
+
 def blown(air, dt):
     """The air `dt` s on, its wind at REF_M: its kind's turn over, TOUR's next and a new way;
     its sizes eased to its kind's and its way round, swung; a gust begun where one is due,
@@ -73,34 +106,7 @@ def blown(air, dt):
         into, of, share, off = air['gust']
         blows = 0.5 * share * gust * (1.0 - math.cos(math.tau * into / of))
         air['gust'] = (into + dt, of, share, off) if into + dt < of else None
-    global DECAY
-    dec = DECAY
-    if dec[0] != dt:
-        k0, k1 = math.exp(-dt / EDDY_S), math.exp(-dt / EDDY_DISC_S)
-        dec = (dt, k0, 1.0 - k0, math.sqrt(1.0 - k0 * k0), k1, 1.0 - k1, math.sqrt(1.0 - k1 * k1))
-        DECAY = dec
-    _dt, k0, om0, s0, k1, om1, s1 = dec
-    gauss = dice.gauss
-    eddy, stirs = air['eddy'], air['stirs']
-    st0 = stirs[0]
-    kick0 = (_SQRT2 * rough) * s0
-    v0 = st0[0] = st0[0] * k0 + (1.0 * kick0) * gauss(0.0, 1.0)
-    eddy[0] = eddy[0] * k0 + v0 * om0
-    v1 = st0[1] = st0[1] * k0 + (EDDY_UP * kick0) * gauss(0.0, 1.0)
-    eddy[1] = eddy[1] * k0 + v1 * om0
-    v2 = st0[2] = st0[2] * k0 + (1.0 * kick0) * gauss(0.0, 1.0)
-    eddy[2] = eddy[2] * k0 + v2 * om0
-    eddies = air['eddies']
-    kick1 = (_SQRT2 * (EDDY_DISC * rough)) * s1
-    n_ed = min(len(eddies), len(stirs) - 1)
-    for idx in range(n_ed):
-        ed, st = eddies[idx], stirs[idx + 1]
-        v0 = st[0] = st[0] * k1 + (1.0 * kick1) * gauss(0.0, 1.0)
-        ed[0] = ed[0] * k1 + v0 * om1
-        v1 = st[1] = st[1] * k1 + (EDDY_UP * kick1) * gauss(0.0, 1.0)
-        ed[1] = ed[1] * k1 + v1 * om1
-        v2 = st[2] = st[2] * k1 + (1.0 * kick1) * gauss(0.0, 1.0)
-        ed[2] = ed[2] * k1 + v2 * om1
+    eddy = _eddied(air, dice.gauss, dt, rough)
     sw, cw = math.sin(way), math.cos(way)
     sx, sz = mean * sw, mean * cw
     air['blows'], air['steady'] = blows, (sx, 0.0, sz)

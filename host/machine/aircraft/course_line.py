@@ -95,6 +95,41 @@ def craft_sphere(craft, floor_g, have=None):
     return max(floor_g * craft.GRAVITY, have - reserve)
 
 
+def even(fine, ds):
+    """(points, m along `fine` each of its own lies, its length): a sample every `ds` m round the closed line through
+    `fine`."""
+    run = [0.0]
+    for p, q in zip(fine, fine[1:] + fine[:1]):
+        run.append(run[-1] + math.dist(p, q))
+    length, n = run[-1], int(run[-1] / ds)
+    at, k = [], 0
+    for j in range(n):
+        s = j * length / n
+        while run[k + 1] < s:
+            k += 1
+        share = (s - run[k]) / max(1e-9, run[k + 1] - run[k])
+        p, q = fine[k], fine[(k + 1) % len(fine)]
+        at.append(tuple(a + (b - a) * share for a, b in zip(p, q)))
+    return at, run, length
+
+
+def bent(at, step):
+    """(unit tangents, (curvature, its slope's, its bearing's turn), the tangent's turn a vector, 1/m, what that changes by
+    a metre, 1/m^2) of each point of the closed line `at`, a point every `step` m."""
+    n, way = len(at), []
+    for j in range(n):
+        d = [b - a for a, b in zip(at[j - 1], at[(j + 1) % n])]
+        size = math.sqrt(sum(x * x for x in d))
+        way.append(tuple(x / size for x in d))
+    bends = [(math.dist(a, b) / (4.0 * step), (b[1] - a[1]) / (4.0 * step),
+              ((math.atan2(b[0], b[2]) - math.atan2(a[0], a[2]) + math.pi) % math.tau - math.pi)
+              / (4.0 * step)) for j in range(n) for a, b in [(way[j - 2], way[(j + 2) % n])]]
+    curve = [tuple((b - a) / (4.0 * step) for a, b in zip(way[j - 2], way[(j + 2) % n]))
+             for j in range(n)]
+    swings = [math.dist(curve[(j + 2) % n], curve[j - 2]) / (4.0 * step) for j in range(n)]
+    return way, bends, curve, swings
+
+
 def on(row, s):
     """A row of the line - its points, tangents or bends - `s` samples along it, between
     two."""

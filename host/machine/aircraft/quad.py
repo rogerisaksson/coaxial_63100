@@ -219,6 +219,17 @@ class Sky:
         #: What the frame struck first since it was put on its spot - a thing's name, the
         #: 'floor' with more of it than its skids - or None.
         self.hit = None
+        self._named(touch)
+        self.gated = True
+        for g in self._field:
+            self.model.geom_contype[g] = self.model.geom_conaffinity[g] = 0
+        self._viewed()
+        self._step = bodied.on_body(substep, 'substep', tuple(range(1, 16)))
+        self._mj.mj_forward(self.model, self.data)
+
+    def _named(self, touch):
+        """The world's shapes by their names: the frame's own, its skids (and those of `touch`) on the floor, the gates, the
+        course's and the airfield's."""
         names = [self.model.geom(g).name for g in range(self.model.ngeom)]
         self._names = [name.split('.')[0].rpartition(':')[2] for name in names]
         self._mine = {g for g in range(self.model.ngeom)
@@ -230,9 +241,9 @@ class Sky:
         self._gates = [g for g, name in enumerate(names) if name.startswith('gate')]
         self._course = [g for g, name in enumerate(names) if name.startswith('course:')]
         self._field = [g for g, name in enumerate(names) if name.startswith('field:')]
-        self.gated = True
-        for g in self._field:
-            self.model.geom_contype[g] = self.model.geom_conaffinity[g] = 0
+
+    def _viewed(self):
+        """Views of the frame's own rows of MuJoCo's arrays, and the state they lay (`state`) with no copy."""
         self._xmat = self.data.xmat[self.frame]
         self._turn = self._xmat.reshape(3, 3)
         self._spin = self.data.qvel[3:6]
@@ -249,8 +260,6 @@ class Sky:
             'at': self._at, 'vel': self._vel, 'acc': self._acc, 'lift': 0.0, 'hit': None,
             '_xm': self._xm, '_qv': self._qv, '_qp': self._qp, '_turn_ref': self._turn,
         }
-        self._step = bodied.on_body(substep, 'substep', tuple(range(1, 16)))
-        self._mj.mj_forward(self.model, self.data)
 
     def reset(self):
         """The frame back on its skids at its spot, still, nothing struck."""

@@ -78,19 +78,21 @@ class AeroLispCompiler:
             raise SyntaxError(f'no mode {name!r}')
         return LATENT_SYMBOL_MAP[name]
 
-    def compile(self, sexpr):
-        w, z6 = self.state, [0.0] * K_MODES
-        tgt = list(w.latent_targets) if w else [math.nan] * K_MODES
+    def _impedance(self, sexpr, w):
+        """{'stiffness', 'damping'} a mode each, the stream's own laid over the state `w` before it."""
+        z6 = [0.0] * K_MODES
         imp = {'stiffness': list(w.stiffness) if w else list(z6),
                'damping': list(w.damping) if w else list(z6)}
-        for name, v in sexpr.get('latent_targets', []):
-            tgt[self._mode(name)] = self._val(v)
         for p, name, v in sexpr.get('impedance', []):
             if p not in imp:
                 raise SyntaxError(f'expected stiffness or damping, not {p!r}')
             for k in (range(K_MODES) if name == 'global' else (self._mode(name),)):
                 imp[p][k] = self._val(v)
-        cpg = sexpr.get('cpg_config') or {}
+        return imp
+
+    def _rhythm(self, sexpr, w):
+        """(whether the stream's oscillators run, their Hz, each mode's amplitude, its phase), over the state `w`."""
+        z6, cpg = [0.0] * K_MODES, sexpr.get('cpg_config') or {}
         on = False if 'halt_oscillators' in (sexpr.get('cpg_override') or ()) else bool(
             cpg.get('enable', bool(w and w.cpg_enabled)))
         hz = self._val(cpg['frequency']) if 'frequency' in cpg else (w.cpg_frequency if w else 0.0)
@@ -99,6 +101,16 @@ class AeroLispCompiler:
             amp[self._mode(name)] = self._val(v)
         for e in cpg.get('phase_offsets', []):
             ph[self._mode(e[1])] = (ph[self._mode(e[2])] if len(e) == 4 else 0.0) + self._val(e[-1])
+        return on, hz, amp, ph
+
+    def compile(self, sexpr):
+        """A stream as its payload, each of its fields over the stream's before it, which is kept as the state."""
+        w, z6 = self.state, [0.0] * K_MODES
+        tgt = list(w.latent_targets) if w else [math.nan] * K_MODES
+        for name, v in sexpr.get('latent_targets', []):
+            tgt[self._mode(name)] = self._val(v)
+        imp = self._impedance(sexpr, w)
+        on, hz, amp, ph = self._rhythm(sexpr, w)
         mask, vals = 0, [math.nan, math.nan]
         for k, v in sexpr.get('task_constraints', []):
             if k not in TASKS:
@@ -196,6 +208,18 @@ def compiled(text, symbols=None):
 _DEF_HOVER_N, _DEF_ORBIT_M_S = aircraft_compile.defaults()
 
 
+def _nosed(row, p):
+    """The stunt row's `nose` as the payload `p` puts it: with its rhythm, inverted, upright; its own where none says."""
+    t, nan = p.latent_targets, math.isnan
+    if p.cpg_enabled and abs(row.get('flip', 0.0)) <= 1e-6 and abs(row.get('roll', 0.0)) <= 1e-6:
+        row['nose'] = -3.0 if p.cpg_amplitudes[2] > NOSE_AMP_FLOOR >= p.cpg_amplitudes[1] else -2.0
+    elif (not nan(t[0]) and t[0] < 0.0) or (not nan(t[1]) and abs(t[1]) > 2.0):
+        row['nose'] = -1.0
+    elif not nan(t[1]) and abs(t[1]) <= 0.5 and not p.cpg_enabled:
+        row['nose'] = 1.0
+    return row
+
+
 def payload_to_row(p, base_row, hover_thrust=_DEF_HOVER_N, orbit_speed=_DEF_ORBIT_M_S):
     """Translate a `CompiledAeroPayload` `p` into a stunt row dict overlaid on `base_row`."""
     row, t, nan = dict(base_row), p.latent_targets, math.isnan
@@ -211,13 +235,15 @@ def payload_to_row(p, base_row, hover_thrust=_DEF_HOVER_N, orbit_speed=_DEF_ORBI
             row[k] = t[i] / math.tau if abs(t[i]) > 1e-6 else 0.0
     if not (nan(t[1]) or nan(t[2])) and TILT_LO < abs(t[1]) < TILT_HI and abs(row.get('turn', 0.0)) > 10.0:
         row.update(slide=orbit_speed, home=0.0)
-    if p.cpg_enabled and abs(row.get('flip', 0.0)) <= 1e-6 and abs(row.get('roll', 0.0)) <= 1e-6:
-        row['nose'] = -3.0 if p.cpg_amplitudes[2] > NOSE_AMP_FLOOR >= p.cpg_amplitudes[1] else -2.0
-    elif (not nan(t[0]) and t[0] < 0.0) or (not nan(t[1]) and abs(t[1]) > 2.0):
-        row['nose'] = -1.0
-    elif not nan(t[1]) and abs(t[1]) <= 0.5 and not p.cpg_enabled:
-        row['nose'] = 1.0
-    return row
+    return _nosed(row, p)
+
+
+def _stage_field(item):
+    """(its name, its word) of a stage's `(field word)`; refused where a stage has no such field."""
+    h = item[0] if isinstance(item, list) and item else None
+    if not isinstance(h, str) or h not in {'stunt', 'duration', 'ramp', 'gate'} or len(item) != 2 or not isinstance(item[1], str):
+        raise SyntaxError(f'no stage field {item!r}')
+    return h, item[1]
 
 
 def _compile_stage(row, stunts, c):
@@ -226,19 +252,17 @@ def _compile_stage(row, stunts, c):
     props: dict[str, Any] = {'name': row[1], 'gate': ''}
     name = row[1]
     for item in row[2:]:
-        h = item[0] if isinstance(item, list) and item else None
-        if not isinstance(h, str) or h not in {'stunt', 'duration', 'ramp', 'gate'} or len(item) != 2 or not isinstance(item[1], str):
-            raise SyntaxError(f'no stage field {item!r}')
+        h, word = _stage_field(item)
         if h == 'stunt':
-            if item[1] not in stunts:
-                raise SyntaxError(f'no stunt {item[1]!r} in stage {name!r}')
-            props['stunt'] = item[1]
+            if word not in stunts:
+                raise SyntaxError(f'no stunt {word!r} in stage {name!r}')
+            props['stunt'] = word
         elif h == 'gate':
-            if item[1] not in GATES:
-                raise SyntaxError(f'no gate {item[1]!r}')
-            props['gate'] = item[1]
+            if word not in GATES:
+                raise SyntaxError(f'no gate {word!r}')
+            props['gate'] = word
         else:
-            props[h] = c._val(item[1])
+            props[h] = c._val(word)
     if 'duration' not in props or 'stunt' not in props:
         raise SyntaxError(f'stage {name!r} requires stunt and duration')
     return props
@@ -285,45 +309,56 @@ def _compile_vehicle(form, out, c):
     solve_vehicle_impedance(out, by_sec['dynamics'], out.get('_pull_cfg'))
 
 
+def _define_block(form, out, c):
+    """A `(defblock kind name ..)` kept under its name."""
+    if len(form) < 4 or not all(isinstance(x, str) for x in form[1:3]) or form[1] not in ALL_BLOCK_KINDS:
+        raise SyntaxError(f'no block kind in {form!r}')
+    k, name, rows, blocks = form[1], form[2], form[3:], out['blocks']
+    schema = AERO_BLOCKS.get(k) or DYN_BLOCKS.get(k) or KIN_BLOCKS.get(k)
+    blocks[name] = (k, dyn_impedance(rows, c, blocks=blocks) if k == 'impedance'
+                    else kv_block(rows, schema, c, (), blocks=blocks, kind=k))
+
+
+def _define_stunt(form, out, c):
+    """A `(defstunt name ..)`, over its `base` where it names one."""
+    name, rows, base, stunts = copy_base(form)['name'], form[2:], {}, out['stunts']
+    if rows and isinstance(rows[0], list) and rows[0] and rows[0][0] == 'base':
+        if len(rows[0]) != 2 or not isinstance(rows[0][1], str) or rows[0][1] not in stunts:
+            raise SyntaxError(f'unknown base stunt {rows[0][1:]!r} in {name!r}')
+        base, rows = dict(stunts[rows[0][1]]), rows[1:]
+    req = () if base else ('height', 'lean', 'pace', 'slide', 'turn', 'flip', 'roll', 'nose', 'light')
+    base.update(kv_block(rows, STUNT_FIELDS, c, req))
+    stunts[name] = base
+
+
+def _define_routine(form, out, c):
+    """A `(defroutine name (stage ..) ..)` as its card's rows."""
+    if len(form) < 3 or not isinstance(form[1], str):
+        raise SyntaxError('defroutine requires a name and at least one subform')
+    stunts = out['stunts']
+    items = [_compile_stage(sub, stunts, c) for sub in form[2:]]
+    out['routines'][form[1]] = tuple(
+        (i['name'].replace('_', ' '), stunts[i['stunt']], i['duration'], i.get('ramp', 0.0), i['gate'])
+        for i in items)
+
+
+#: The manifest's forms that define a thing under its name.
+_DEFINES = {'defblock': _define_block, 'defvehicle': _compile_vehicle, 'defstunt': _define_stunt, 'defroutine': _define_routine}
+
+
 def _apply_manifest_form(form, out, c, base_dir, seen):
-    h, stunts, blocks = form[0], out['stunts'], out['blocks']
+    """One form of a manifest onto `out`; one it has no name for refused."""
+    h = form[0]
     if h == 'include':
-        return _include_manifest(form, out, c, base_dir, seen)
-    if h == 'defblock':
-        if len(form) < 4 or not all(isinstance(x, str) for x in form[1:3]) or form[1] not in ALL_BLOCK_KINDS:
-            raise SyntaxError(f'no block kind in {form!r}')
-        k, name, rows = form[1], form[2], form[3:]
-        schema = AERO_BLOCKS.get(k) or DYN_BLOCKS.get(k) or KIN_BLOCKS.get(k)
-        blocks[name] = (k, dyn_impedance(rows, c, blocks=blocks) if k == 'impedance'
-                        else kv_block(rows, schema, c, (), blocks=blocks, kind=k))
-        return
-    if h == 'defvehicle':
-        return _compile_vehicle(form, out, c)
-    if h in ('defaerodynamics', 'defdynamics', 'defkinematics'):
-        out[h[3:]] = compile_section(form, c, out[h[3:]], blocks, h[3:])
-        return
-    if h == 'stream_inject':
+        _include_manifest(form, out, c, base_dir, seen)
+    elif isinstance(h, str) and h in _DEFINES:
+        _DEFINES[h](form, out, c)
+    elif h in ('defaerodynamics', 'defdynamics', 'defkinematics'):
+        out[h[3:]] = compile_section(form, c, out[h[3:]], out['blocks'], h[3:])
+    elif h == 'stream_inject':
         out['streams'].append(c.compile(_stream_dict(form)))
-        return
-    if h == 'defstunt':
-        name, rows, base = copy_base(form)['name'], form[2:], {}
-        if rows and isinstance(rows[0], list) and rows[0] and rows[0][0] == 'base':
-            if len(rows[0]) != 2 or not isinstance(rows[0][1], str) or rows[0][1] not in stunts:
-                raise SyntaxError(f'unknown base stunt {rows[0][1:]!r} in {name!r}')
-            base, rows = dict(stunts[rows[0][1]]), rows[1:]
-        req = () if base else ('height', 'lean', 'pace', 'slide', 'turn', 'flip', 'roll', 'nose', 'light')
-        base.update(kv_block(rows, STUNT_FIELDS, c, req))
-        stunts[name] = base
-        return
-    if h == 'defroutine':
-        if len(form) < 3 or not isinstance(form[1], str):
-            raise SyntaxError('defroutine requires a name and at least one subform')
-        items = [_compile_stage(sub, stunts, c) for sub in form[2:]]
-        out['routines'][form[1]] = tuple(
-            (i['name'].replace('_', ' '), stunts[i['stunt']], i['duration'], i.get('ramp', 0.0), i['gate'])
-            for i in items)
-        return
-    raise SyntaxError(f'unknown or malformed manifest form {h!r}')
+    else:
+        raise SyntaxError(f'unknown or malformed manifest form {h!r}')
 
 
 def compile_manifest(text, symbols=None, base_dir=_BASE_DIR, blocks=None,

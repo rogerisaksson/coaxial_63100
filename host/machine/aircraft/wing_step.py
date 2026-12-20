@@ -114,6 +114,33 @@ def flare_np(wing, v_fwd, h, v, yaw, rate, r11, *, lat_err, w_ac=None, landed=No
     return r_des, np.stack([0.0, rate, 0.0]), f_des
 
 
+def _attack_np(wing, k_w, k_plate, al_pos, need_w, rolling):
+    """rad of the wing's angle on the air that bears `need_w` across the path (m/s^2), bisected: its own lift's, `k_w` a
+    radian, or `rolling` a turn's mean of the wing's and the side's `k_plate`."""
+    import numpy as np
+    lo, hi = 0.0, np.where(rolling, WB['plane_roll_alpha_max'], ALPHA_MAX)
+    for _ in range(_BISECT_ITERS):
+        mid = 0.5 * (lo + hi)
+        flat = np.clip((mid - STALL_RAD) / STALL_BLEND, 0.0, 1.0)
+        c_lin = wing.cl_alpha * mid
+        sm, cm = libm.sincos(mid)
+        a_w = (k_w / wing.cl_alpha) * ((1.0 - flat) * c_lin + flat * 2.0 * sm * cm)
+        d_w = (k_w / wing.cl_alpha) * ((1.0 - flat) * CD_LIFT * c_lin * c_lin + flat * 2.0 * sm * sm)
+        a45 = libm.arctan2(_C45 * sm, cm)
+        f45 = np.clip((a45 - STALL_RAD) / STALL_BLEND, 0.0, 1.0)
+        c45_l = wing.cl_alpha * a45
+        s45, c45_v = libm.sincos(a45)
+        v2_45 = cm * cm + 0.5 * sm * sm
+        aw45 = (k_w / wing.cl_alpha) * ((1.0 - f45) * c45_l + f45 * 2.0 * s45 * c45_v)
+        dw45 = (k_w / wing.cl_alpha) * ((1.0 - f45) * CD_LIFT * c45_l * c45_l + f45 * 2.0 * s45 * s45)
+        a_w = np.where(rolling, 0.25 * a_w + 0.5 * _C45 * v2_45 * aw45 + 0.5 * k_plate * sm * cm, a_w)
+        d_w = np.where(rolling, 0.25 * d_w + 0.5 * v2_45 * dw45 + 0.5 * k_plate * sm * sm, d_w)
+        above = (need_w - (al_pos + d_w) * libm.tan(mid)) > a_w
+        lo = np.where(above, mid, lo)
+        hi = np.where(above, hi, mid)
+    return 0.5 * (lo + hi)
+
+
 def plane_np(wing, turn, acc, u, w, want_up, knife, *, roll):
     """Wing-borne attitude `(ok, r_wing, want_up_out)` matching `wingborne.plane`."""
     import numpy as np
@@ -146,27 +173,7 @@ def plane_np(wing, turn, acc, u, w, want_up, knife, *, roll):
     k_plate = wing.rho * wing.side * fast * fast / wing.mass
     k_side = k_plate + al_pos
     rolling = np.abs(roll) > 1e-6
-    lo, hi = 0.0, np.where(rolling, WB['plane_roll_alpha_max'], ALPHA_MAX)
-    for _ in range(_BISECT_ITERS):
-        mid = 0.5 * (lo + hi)
-        flat = np.clip((mid - STALL_RAD) / STALL_BLEND, 0.0, 1.0)
-        c_lin = wing.cl_alpha * mid
-        sm, cm = libm.sincos(mid)
-        a_w = (k_w / wing.cl_alpha) * ((1.0 - flat) * c_lin + flat * 2.0 * sm * cm)
-        d_w = (k_w / wing.cl_alpha) * ((1.0 - flat) * CD_LIFT * c_lin * c_lin + flat * 2.0 * sm * sm)
-        a45 = libm.arctan2(_C45 * sm, cm)
-        f45 = np.clip((a45 - STALL_RAD) / STALL_BLEND, 0.0, 1.0)
-        c45_l = wing.cl_alpha * a45
-        s45, c45_v = libm.sincos(a45)
-        v2_45 = cm * cm + 0.5 * sm * sm
-        aw45 = (k_w / wing.cl_alpha) * ((1.0 - f45) * c45_l + f45 * 2.0 * s45 * c45_v)
-        dw45 = (k_w / wing.cl_alpha) * ((1.0 - f45) * CD_LIFT * c45_l * c45_l + f45 * 2.0 * s45 * s45)
-        a_w = np.where(rolling, 0.25 * a_w + 0.5 * _C45 * v2_45 * aw45 + 0.5 * k_plate * sm * cm, a_w)
-        d_w = np.where(rolling, 0.25 * d_w + 0.5 * v2_45 * dw45 + 0.5 * k_plate * sm * sm, d_w)
-        above = (need_w - (al_pos + d_w) * libm.tan(mid)) > a_w
-        lo = np.where(above, mid, lo)
-        hi = np.where(above, hi, mid)
-    a_pre = 0.5 * (lo + hi)
+    a_pre = _attack_np(wing, k_w, k_plate, al_pos, need_w, rolling)
     a_post = libm.arctan2(need_w, al_pos + 2.0 * k_w / wing.cl_alpha)
     s_st = ease_np((need_w / np.maximum(k_w * ALPHA_MAX, 1e-9) - WB['plane_post_start']) / WB['plane_post_span'])
     a_pre = np.where((sign_w > 0.0) & (~rolling), a_pre + s_st * np.maximum(0.0, a_post - a_pre), a_pre)

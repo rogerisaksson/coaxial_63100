@@ -87,6 +87,30 @@ def _fixed(eyes, t):
             h[1][:] = [x + a for x, a in zip(h[1], dp)]
 
 
+def _signalled(eyes, t):
+    """The receiver's signal lost or found again where its time is up, and how long till the next."""
+    dice = eyes['dice']
+    if t >= eyes['until']:
+        eyes['lost'] = not eyes['lost']
+        eyes['until'] = t + (dice.uniform(*LOST_S) if eyes['lost'] else dice.uniform(*OUTAGE_JITTER) * LOSE_S)
+
+
+def _taken(eyes, t):
+    """The fix due now taken, to come in later: the star camera's attitude where the signal is lost, else the receiver's
+    place and speed and the magnetometer's heading."""
+    dice, g = eyes['dice'], eyes['dice'].gauss
+    if eyes['lost'] and t >= eyes['star']:
+        rate, behind, cam = STAR
+        eyes['star'] = t + 1.0 / rate
+        eyes['fixes'].append((t + behind, t, (), (), [cam * g(0.0, 1.0) for _ in range(3)]))
+    elif not eyes['lost'] and t >= eyes['gnss']:
+        rate, behind, pos_m, vel_m = GNSS
+        eyes['gnss'] = t + 1.0 / rate
+        eyes['fixes'].append((t + behind, t, [pos_m * g(0.0, 1.0) for _ in range(3)],
+                              [vel_m * g(0.0, 1.0) for _ in range(3)], None))
+        ins.headed(eyes['nav'], dice)
+
+
 def read(eyes, state, dt):
     """The frame `state` (`Sky.state`) as its instruments give it `dt` s on: its attitude and rates the
     gyro's as its filter has it, its place, speed and height the estimate's, 'lost' the signal; the rest its
@@ -94,11 +118,9 @@ def read(eyes, state, dt):
     turn = [[float(c) for c in r] for r in state['turn']]
     vel = [float(x) for x in state['vel']]
     dice, nav = eyes['dice'], eyes['nav']
-    g, was = dice.gauss, eyes['was'] or vel
+    was = eyes['was'] or vel
     t = eyes['t'] = eyes['t'] + dt
-    if t >= eyes['until']:
-        eyes['lost'] = not eyes['lost']
-        eyes['until'] = t + (dice.uniform(*LOST_S) if eyes['lost'] else dice.uniform(*OUTAGE_JITTER) * LOSE_S)
+    _signalled(eyes, t)
     # The specific force in the world, m/s^2: what the speed's error takes the tilt's through.
     f = [(c - w) / dt + GRAVITY * (a == 1) for a, (c, w) in enumerate(zip(vel, was))]
     eyes['was'] = vel
@@ -109,16 +131,7 @@ def read(eyes, state, dt):
     hist.append((t, list(p), v, err))
     while hist[0][0] < t - KEEP_S:
         hist.popleft()
-    if eyes['lost'] and t >= eyes['star']:
-        rate, behind, cam = STAR
-        eyes['star'] = t + 1.0 / rate
-        eyes['fixes'].append((t + behind, t, (), (), [cam * g(0.0, 1.0) for _ in range(3)]))
-    elif not eyes['lost'] and t >= eyes['gnss']:
-        rate, behind, pos_m, vel_m = GNSS
-        eyes['gnss'] = t + 1.0 / rate
-        eyes['fixes'].append((t + behind, t, [pos_m * g(0.0, 1.0) for _ in range(3)],
-                              [vel_m * g(0.0, 1.0) for _ in range(3)], None))
-        ins.headed(nav, dice)
+    _taken(eyes, t)
     _fixed(eyes, t)
     v, (x, y, z) = [float(w) for w in nav['x'][ins.V]], [float(e) for e in nav['x'][ins.TH]]
     t0, t1, t2 = turn[0], turn[1], turn[2]
@@ -171,16 +184,10 @@ def _bus_row_svg(k, title, mbps, nodes):
     return '\n'.join(out + ['</g>'])
 
 
-def aircraft_bus_layout_svg():
-    """Render the live 10 Mbit/s RS485 Modbus RTU aircraft drive, servo & avionics bus topology
-    as a deterministic SVG diagram for `docs/architecture/aircraft_bus_layout.svg`."""
-    from machine.senses import edge
-    from machine.rig import rtu
+def _bus_nodes(reg, *, aero_af, heli_af, orni_af):
+    """((a bus's name, its nodes' cards (name, register, what it drives, whether it stands in the loop))): a bus a craft,
+    its drives and servos from register `reg` on, and the avionics'."""
     from machine.aircraft import flightpack, pull, quad
-    from machine.aircraft.aerobat import airframe as aero_af
-    from machine.aircraft.helicopter import airframe as heli_af
-    from machine.aircraft.ornithopter import airframe as orni_af
-    mbps, reg = edge.BAUD / 1e6, rtu.SETPOINT_REG
     q_names = (('rotor_fl', 'rotor_fr', 'rotor_rr', 'rotor_rl') if quad.ROTORS == 4
                else tuple('rotor_%02d' % i for i in range(quad.ROTORS)))
     quad_nodes = [(n, 'r%02d / reg %#06x' % (i, reg + 2 * i), '63100 / %.0f-%.0f A' % (pull.I_MAX, pull.I_WEP), True)
@@ -211,8 +218,21 @@ def aircraft_bus_layout_svg():
         ('flightpack', '%dS LiPo bus' % flightpack.PACK_CELLS, '%.0f V / %.2f ohm' % (flightpack.open_volts(1.0), flightpack.PACK_OHM), True),
         ('device_14', AERO_CMD, '%.0f Hz C11 core' % (1.0 / quad.STEP_S), True),
     ]
-    buses = (('quad', quad_nodes), ('helicopter', heli_nodes), ('ornithopter', orni_nodes),
-             ('aerobat', aero_nodes), ('avionics', sense_nodes))
+    return (('quad', quad_nodes), ('helicopter', heli_nodes), ('ornithopter', orni_nodes),
+            ('aerobat', aero_nodes), ('avionics', sense_nodes))
+
+
+def aircraft_bus_layout_svg():
+    """Render the live 10 Mbit/s RS485 Modbus RTU aircraft drive, servo & avionics bus topology
+    as a deterministic SVG diagram for `docs/architecture/aircraft_bus_layout.svg`."""
+    from machine.senses import edge
+    from machine.rig import rtu
+    from machine.aircraft import flightpack, pull, quad
+    from machine.aircraft.aerobat import airframe as aero_af
+    from machine.aircraft.helicopter import airframe as heli_af
+    from machine.aircraft.ornithopter import airframe as orni_af
+    mbps = edge.BAUD / 1e6
+    buses = _bus_nodes(rtu.SETPOINT_REG, aero_af=aero_af, heli_af=heli_af, orni_af=orni_af)
     banks = ('SETPOINT %#06x' % rtu.SETPOINT_REG, 'KP       %#06x' % rtu.KP_REG,
              'FEED     %#06x' % rtu.FEED_REG, 'LIMIT    %#06x' % rtu.LIMIT_REG,
              'STATE    %#06x' % rtu.STATE_REG, 'AERO_OP  0x000e')
@@ -260,25 +280,13 @@ def layer_row_svg(k, title, cards):
     return '\n'.join(out + ['</g>'])
 
 
-def aircraft_software_layout_svg():
-    """Render the live 5-layer aircraft flight control & simulation architecture as a deterministic
-    SVG diagram for `docs/architecture/aircraft_software_layout.svg`."""
+def _software_layers(quad_hz):
+    """((a layer's title, its modules' cards (name, what it is, how, what it gives))) of the aircraft's stack, the quad's pass
+    at `quad_hz`."""
     from machine.aircraft import flightpack, pull, quad
     from machine.aircraft.aerobat import airframe as aero_af
     from machine.aircraft.helicopter import airframe as heli_af
-    quad_hz = round(1.0 / quad.STEP_S)
-    shared = (
-        ('#38bdf8', 'cmd / frames  IPC (60 Hz)'),
-        ('#a78bfa', 'seen[state]   senses.told'),
-        ('#a78bfa', 'air[wx,wy,wz] weather.wind_at'),
-        ('#34d399', 'payload[66B]  aerolisp/aerokin'),
-        ('#34d399', 'alpha, pull   wingborne.plane'),
-        ('#fbbf24', 'acc, target_R helicopter.kit'),
-        ('#fbbf24', 'w[%d], ctrl[4] aero/ &amp; laws' % quad.ROTORS),
-        ('#f472b6', 'bodied C      substep &amp; step_arrays'),
-        ('#f472b6', '%dS %.0f V LiPo  %.0f-%.0f A 63100' % (flightpack.PACK_CELLS, flightpack.open_volts(1.0), pull.I_MAX, pull.I_WEP)),
-    )
-    layers = (
+    return (
         ('terminal, views &amp; flight worker (60 Hz)', (
             ('show_&lt;craft&gt;.py', 'quad / heli / orni / aerobat', 'chase &amp; spectator cam', 'out: mode, weather, card'),
             (FLYING, 'Flying subprocess worker', 'playback.py LAG_S = 60 ms', 'in: 60 Hz state snapshots'),
@@ -315,6 +323,25 @@ def aircraft_software_layout_svg():
             ('STM32H743 &amp; Stand-In', '35 kHz FOC + cmd_aero.c', 'native:// &amp; emulator://', 'see: aircraft_bus_layout.svg'),
         )),
     )
+
+
+def aircraft_software_layout_svg():
+    """Render the live 5-layer aircraft flight control & simulation architecture as a deterministic
+    SVG diagram for `docs/architecture/aircraft_software_layout.svg`."""
+    from machine.aircraft import flightpack, pull, quad
+    quad_hz = round(1.0 / quad.STEP_S)
+    shared = (
+        ('#38bdf8', 'cmd / frames  IPC (60 Hz)'),
+        ('#a78bfa', 'seen[state]   senses.told'),
+        ('#a78bfa', 'air[wx,wy,wz] weather.wind_at'),
+        ('#34d399', 'payload[66B]  aerolisp/aerokin'),
+        ('#34d399', 'alpha, pull   wingborne.plane'),
+        ('#fbbf24', 'acc, target_R helicopter.kit'),
+        ('#fbbf24', 'w[%d], ctrl[4] aero/ &amp; laws' % quad.ROTORS),
+        ('#f472b6', 'bodied C      substep &amp; step_arrays'),
+        ('#f472b6', '%dS %.0f V LiPo  %.0f-%.0f A 63100' % (flightpack.PACK_CELLS, flightpack.open_volts(1.0), pull.I_MAX, pull.I_WEP)),
+    )
+    layers = _software_layers(quad_hz)
     head = [
         '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 685" width="100%" height="100%">',
         '<rect width="1280" height="685" rx="10" fill="#020617"/>',

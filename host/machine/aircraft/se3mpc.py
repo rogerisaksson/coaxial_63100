@@ -150,7 +150,7 @@ class Mppi:
         rf, wind = xp.asarray(ref, dtype=xp.float64), xp.asarray(wind, dtype=xp.float64)
         cost, last = xp.zeros(k), xp.broadcast_to(self.nominal[0], (k, 4))
         for t in range(self.h):
-            p, v, r, w = self.model.stepped(p, v, r, w, u[:, t], w_p, self.dt, wind, c)
+            p, v, r, w = self.model.stepped(p, v, r, w, u[:, t], w_p, self.dt, wind=wind, contacts=c)
             s = rf[t]
             cost += (W['x'] * (p[:, 0] - s[PLACE]) ** 2 + W['z'] * (p[:, 2] - s[PLACE + 2]) ** 2
                      + W['y'] * s[W_HEIGHT] * (p[:, 1] - s[PLACE + 1]) ** 2)
@@ -168,58 +168,74 @@ class Mppi:
             last = u[:, t]
         return xp.fmin(cost, COST_CAP)
 
+    def _laid_for_c(self, x, ref, wind):
+        """(mppi_plane.c, the nominal, ref, wind, the planner's own) as the C's sampler reads them, None where `costs` is not
+        its, the planner is not on the CPU or a shape is not the C's."""
+        lib = self._lib
+        if not (lib is not None and getattr(self.costs, '__func__', None) is Mppi.costs
+                and self.run is lib.mppi_plane_costs and self.k > 0 and self.h > 0):
+            return None
+        import numpy as np
+        nom = np.ascontiguousarray(self.nominal, dtype=np.float64)
+        own = self._cpu_invariants()
+        ref_c = np.ascontiguousarray(ref, dtype=np.float64)
+        wind_a = np.asarray(wind, dtype=np.float64)
+        shapes = (nom.shape, own[0].shape, own[1].shape, own[2].shape, ref_c.shape, wind_a.shape)
+        if (tuple(np.size(a) for a in x) != (3, 3, 9, 3)
+                or shapes != ((self.h, 4), (4,), (4,), (4,), (self.h, REF), (3,))):
+            return None
+        return lib, nom, ref_c, wind_a, own
+
+    def _sampled_in_c(self, laid, x, w_p, prior, ar_scale):
+        """(each rollout's noise (k, h, 4), its cost (k,)) sampled and flown in mppi_plane.c on `laid` (`_laid_for_c`)."""
+        import numpy as np
+        k, h = self.k, self.h
+        lib, nom, ref_c, wind_a, (sig, lo, hi, consts_c, contacts_c, rest_c, weights_c) = laid
+        white, u, noise, cost, x0, pr_buf, wind_buf = self._cpu_bufs(k, h)
+        self.rng.standard_normal(out=white)
+        x0[0:3], x0[3:6], x0[6:15], x0[15:18] = x[0], x[1], np.ravel(x[2]), x[3]
+        wind_buf[:] = wind_a
+        dp = ctypes.POINTER(ctypes.c_double)
+        pr_ptr = ctypes.cast(0, dp)
+        pr_arr = None if prior is None else np.asarray(prior, dtype=np.float64)
+        if pr_arr is not None and pr_arr.shape == (4,):
+            pr_buf[:] = pr_arr
+            pr_ptr = pr_buf.ctypes.data_as(dp)
+        elif pr_arr is not None:
+            pr_buf[:] = 0.0
+        lib.mppi_sample_and_costs(
+            x0.ctypes.data_as(dp), white.ctypes.data_as(dp), nom.ctypes.data_as(dp),
+            sig.ctypes.data_as(dp), lo.ctypes.data_as(dp), hi.ctypes.data_as(dp), pr_ptr,
+            float(self.ar), ar_scale, u.ctypes.data_as(dp), noise.ctypes.data_as(dp),
+            ref_c.ctypes.data_as(dp), consts_c.ctypes.data_as(dp), contacts_c.ctypes.data_as(dp),
+            len(contacts_c), self.ns, rest_c.ctypes.data_as(dp), len(rest_c),
+            weights_c.ctypes.data_as(dp), nom.ctypes.data_as(dp), k, h, float(self.dt),
+            float(w_p), wind_buf.ctypes.data_as(dp), cost.ctypes.data_as(dp))
+        if pr_arr is not None and pr_arr.shape != (4,):
+            u[0] = np.clip(pr_arr, lo, hi)
+            noise[0] = u[0] - nom
+            cost[0] = self.costs(x, u[:1], ref_c, w_p, wind_buf)[0]
+        return noise, cost
+
+    def _sampled(self, x, ref, w_p, wind, prior, ar_scale):
+        """`_sampled_in_c` on the planner's own arrays, its costs `costs`'s: the card's, or any other shape's."""
+        xp, k, h = self.xp, self.k, self.h
+        white = self.rng.standard_normal((k, h, 4))
+        for n in range(1, h):     # a manoeuvre, not a buzz: noise correlated along the horizon
+            white[:, n] = self.ar * white[:, n - 1] + ar_scale * white[:, n]
+        u = xp.clip(self.nominal[None] + white * self.sigma, self.lo, self.hi)
+        if prior is not None:
+            u[0] = xp.clip(xp.asarray(prior, dtype=xp.float64), self.lo, self.hi)
+        return u - self.nominal[None], self.costs(x, u, ref, w_p, wind)
+
     def solve(self, x, ref, w_p, wind=(0.0, 0.0, 0.0), prior=None):
         """The controls for now at `x` (`observed`), asked `ref` (h, REF) at its steps; `prior`,
         a law's controls, weighed beside the samples, held over the horizon."""
-        xp, k, h = self.xp, self.k, self.h
+        xp, k = self.xp, self.k
         ar_scale = math.sqrt(max(0.0, 1.0 - self.ar ** 2))
-        lib = self._lib
-        fast = (lib is not None and getattr(self.costs, '__func__', None) is Mppi.costs
-                and self.run is lib.mppi_plane_costs and k > 0 and h > 0)
-        if fast:
-            import numpy as np
-            nom = np.ascontiguousarray(self.nominal, dtype=np.float64)
-            sig, lo, hi, consts_c, contacts_c, rest_c, weights_c = self._cpu_invariants()
-            ref_c = np.ascontiguousarray(ref, dtype=np.float64)
-            wind_a = np.asarray(wind, dtype=np.float64)
-            x_ok = (len(x) == 4 and np.size(x[0]) == 3 and np.size(x[1]) == 3
-                    and np.size(x[2]) == 9 and np.size(x[3]) == 3)
-            fast = (x_ok and nom.shape == (h, 4) and sig.shape == (4,) and lo.shape == (4,)
-                    and hi.shape == (4,) and ref_c.shape == (h, REF) and wind_a.shape == (3,))
-        if fast and lib is not None:
-            white, u, noise, cost, x0, pr_buf, wind_buf = self._cpu_bufs(k, h)
-            self.rng.standard_normal(out=white)
-            x0[0:3], x0[3:6], x0[6:15], x0[15:18] = x[0], x[1], np.ravel(x[2]), x[3]
-            wind_buf[:] = wind_a
-            dp = ctypes.POINTER(ctypes.c_double)
-            pr_ptr = ctypes.cast(0, dp)
-            pr_arr = None if prior is None else np.asarray(prior, dtype=np.float64)
-            if pr_arr is not None and pr_arr.shape == (4,):
-                pr_buf[:] = pr_arr
-                pr_ptr = pr_buf.ctypes.data_as(dp)
-            elif pr_arr is not None:
-                pr_buf[:] = 0.0
-            lib.mppi_sample_and_costs(
-                x0.ctypes.data_as(dp), white.ctypes.data_as(dp), nom.ctypes.data_as(dp),
-                sig.ctypes.data_as(dp), lo.ctypes.data_as(dp), hi.ctypes.data_as(dp), pr_ptr,
-                float(self.ar), ar_scale, u.ctypes.data_as(dp), noise.ctypes.data_as(dp),
-                ref_c.ctypes.data_as(dp), consts_c.ctypes.data_as(dp), contacts_c.ctypes.data_as(dp),
-                len(contacts_c), self.ns, rest_c.ctypes.data_as(dp), len(rest_c),
-                weights_c.ctypes.data_as(dp), nom.ctypes.data_as(dp), k, h, float(self.dt),
-                float(w_p), wind_buf.ctypes.data_as(dp), cost.ctypes.data_as(dp))
-            if pr_arr is not None and pr_arr.shape != (4,):
-                u[0] = np.clip(pr_arr, lo, hi)
-                noise[0] = u[0] - nom
-                cost[0] = self.costs(x, u[:1], ref_c, w_p, wind_buf)[0]
-        else:
-            white = self.rng.standard_normal((k, h, 4))
-            for n in range(1, h):     # a manoeuvre, not a buzz: noise correlated along the horizon
-                white[:, n] = self.ar * white[:, n - 1] + ar_scale * white[:, n]
-            u = xp.clip(self.nominal[None] + white * self.sigma, self.lo, self.hi)
-            if prior is not None:
-                u[0] = xp.clip(xp.asarray(prior, dtype=xp.float64), self.lo, self.hi)
-            noise = u - self.nominal[None]
-            cost = self.costs(x, u, ref, w_p, wind)
+        laid = self._laid_for_c(x, ref, wind)
+        noise, cost = (self._sampled(x, ref, w_p, wind, prior, ar_scale) if laid is None
+                       else self._sampled_in_c(laid, x, w_p, prior, ar_scale))
         if not xp.isfinite(cost).all():
             cost = xp.where(xp.isfinite(cost), cost, COST_CAP)
         c_min = float(cost.min())

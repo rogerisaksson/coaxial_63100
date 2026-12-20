@@ -147,30 +147,10 @@ def laid(fine, marks):
     rad/m), 'curve': its way's turn, a vector, 1/m, 'swings': what that changes by a metre,
     1/m^2, 'gates': where each gate is along it, m (`marks` where along `fine`), 'next': the
     gate flown to from each sample, 'length', 'step', 'laid': which laying of it this is}."""
-    run = [0.0]
-    for p, q in zip(fine, fine[1:] + fine[:1]):
-        run.append(run[-1] + math.dist(p, q))
-    length, n = run[-1], int(run[-1] / DS)
-    at, k = [], 0
-    for j in range(n):
-        s = j * length / n
-        while run[k + 1] < s:
-            k += 1
-        share = (s - run[k]) / max(1e-9, run[k + 1] - run[k])
-        p, q = fine[k], fine[(k + 1) % len(fine)]
-        at.append(tuple(a + (b - a) * share for a, b in zip(p, q)))
-    way = []
-    for j in range(n):
-        d = [b - a for a, b in zip(at[j - 1], at[(j + 1) % n])]
-        size = math.sqrt(sum(x * x for x in d))
-        way.append(tuple(x / size for x in d))
+    at, run, length = _cl.even(fine, DS)
+    n = len(at)
     step = length / n
-    bends = [(math.dist(a, b) / (4.0 * step), (b[1] - a[1]) / (4.0 * step),
-              ((math.atan2(b[0], b[2]) - math.atan2(a[0], a[2]) + math.pi) % math.tau - math.pi)
-              / (4.0 * step)) for j in range(n) for a, b in [(way[j - 2], way[(j + 2) % n])]]
-    curve = [tuple((b - a) / (4.0 * step) for a, b in zip(way[j - 2], way[(j + 2) % n]))
-             for j in range(n)]
-    swings = [math.dist(curve[(j + 2) % n], curve[j - 2]) / (4.0 * step) for j in range(n)]
+    way, bends, curve, swings = _cl.bent(at, step)
     where = [run[m] for m in marks]
     turns = tuple(c[0] * c[0] + c[1] * c[1] + c[2] * c[2] for c in curve)
     cys = tuple(c[1] for c in curve)
@@ -286,6 +266,59 @@ def craft_setup(craft, ways, smooth_pole=0.0):
     return craft_sphere(craft), pitch, card, lambda have=None: craft_sphere(craft, have)
 
 
+def _sphered(lap, seen, dt, pull_share):
+    """The plan's sphere, m/s^2, of `lap` `dt` s on: the craft's own share of its pull, or PULL's, FLOOR at the least, come
+    to slowly."""
+    share = (pull_share, PULL)[int(pull_share < 0.0)]
+    whole = max(FLOOR * quad.GRAVITY, min(share * seen.get('full', 2.0 * quad.GRAVITY),
+                                          seen.get('pull', math.inf)))
+    # at a share of all of it a second: of what is left, a stuffy room's spent boards were
+    # asked twice what they had for 2 s and the quad flew into a house
+    ease = share * seen.get('full', 2.0 * quad.GRAVITY) * dt / EASE_S
+    sphere = lap['pull'] = (max(lap['pull'] - ease, min(whole, lap['pull'] + 0.5 * ease)),
+                            whole)[int(not lap['pull'])]
+    return sphere
+
+
+def _allowed(line_, sphere, swing_s, drag_k, soon, end):
+    """v^2 the line lets the frame have `soon` samples along it, short of its `end`: what its bend there takes of the
+    `sphere`, and what the next sample's does, braked for (`braked`)."""
+    n, step = len(line_['at']), line_['step']
+    sphere_q = round(sphere / SPHERE_QUANT_M_S2) * SPHERE_QUANT_M_S2
+    local, allowed, gains = braked(
+        line_['laid'], sphere_q, BRAKE, (swing_s, swing())[int(swing_s < 0.0)], drag_k)
+    base = int(soon)
+    return (local[base % n], min(local[base % n], allowed[(base + 1) % n]
+                                 + gains[(base + 1) % n] * (1.0 - soon % 1.0)))[
+        int(min(int(AHEAD_M / step), int(end - soon)) >= 1)]
+
+
+def _lap_of(route, laps):
+    """The route's lap: the one it is on, or a fresh one of `laps` where the route's row began since."""
+    fresh = {'began': route['at'], 'k': 0, 'v': 0.0, 'asks': 0.0, 'laps': 0, 'gate': 1,
+             'of': laps, 'pull': 0.0}
+    lap = route.get('lap', fresh)
+    lap = route['lap'] = (lap, fresh)[int(lap['began'] != route['at'])]
+    return lap
+
+
+def _turned(to, veer, speed, at, here, heading):
+    """(the way to fly, rad, the heading's turn, rad/s) of a frame at `at` by its line's place `here`: the line's way `to`
+    with the frame's miss of the line taken back over its look, its heading round to it as the line turns (`veer`)."""
+    look = max(LOOK_M, LOOK_S * speed)
+    aim = math.atan2(look * to[0] - (at[0] - here[0]), look * to[2] - (at[2] - here[2]))
+    turn = speed * veer + AIM_K * ((aim - heading + math.pi) % math.tau - math.pi)
+    return aim, max(-TURN_RAD_S, min(TURN_RAD_S, turn))
+
+
+def _placed(line_, spot, s, k, end):
+    """The line's point nearest the law's `spot` (x, z), no further along it from the frame, `s` samples on, than its
+    slack."""
+    slack = SLACK_M / line_['step']
+    return _on(line_['at'], max(s - slack, min(s + slack, end, nearest(
+        line_, (spot[0], 0.0, spot[1]), k - int(slack), k + int(slack) + 1))))
+
+
 def flown(route, line_, laps, word, most_m_s, lag=0.0, swing_s=-1.0, *, drag=-1.0, pitch=-1.0,
           pull_share=-1.0):
     """A row of the laid `line_` for now, by what `route['seen']` says (`aerokin.seen`) - where
@@ -298,23 +331,12 @@ def flown(route, line_, laps, word, most_m_s, lag=0.0, swing_s=-1.0, *, drag=-1.
     swings, no faster than the bend's pull goes from one side to the other in the craft's tilt's
     swing (`swing_s`): v^3 a metre of swing is the pull's change a second. No clause: a choice is
     a number of 0 or 1, a bound a least or a most."""
-    fresh = {'began': route['at'], 'k': 0, 'v': 0.0, 'asks': 0.0, 'laps': 0, 'gate': 1,
-             'of': laps, 'pull': 0.0}
-    lap = route.get('lap', fresh)
-    lap = route['lap'] = (lap, fresh)[int(lap['began'] != route['at'])]
+    lap = _lap_of(route, laps)
     seen = route.get('seen', {})
     n, step = len(line_['at']), line_['step']
     dt, heading = seen.get('dt', 0.0), seen.get('heading', 0.0)
     at, vel = seen.get('at', line_['at'][0]), seen.get('vel', (0.0, 0.0, 0.0))
-    # the plan's sphere (PULL or craft's own share, FLOOR), come to slowly
-    share = (pull_share, PULL)[int(pull_share < 0.0)]
-    whole = max(FLOOR * quad.GRAVITY, min(share * seen.get('full', 2.0 * quad.GRAVITY),
-                                          seen.get('pull', math.inf)))
-    # at a share of all of it a second: of what is left, a stuffy room's spent boards were
-    # asked twice what they had for 2 s and the quad flew into a house
-    ease = share * seen.get('full', 2.0 * quad.GRAVITY) * dt / EASE_S
-    sphere = lap['pull'] = (max(lap['pull'] - ease, min(whole, lap['pull'] + 0.5 * ease)),
-                            whole)[int(not lap['pull'])]
+    sphere = _sphered(lap, seen, dt, pull_share)
     # where the frame is on the line, from where it was on
     s = nearest(line_, at, lap['k'], lap['k'] + int(REACH_M / step))
     lap['of'] = min(lap['of'], (lap['of'], int(s) // n + 1)[int(bool(seen.get('spent')))])
@@ -333,13 +355,7 @@ def flown(route, line_, laps, word, most_m_s, lag=0.0, swing_s=-1.0, *, drag=-1.
     # where it is, through the air along its discs
     soon = min(end, lead + SOFT_S * lap['v'] / step)
     drag_k = (drag, 0.5 * quad.RHO * quad.BODY_CDA / quad.MASS_KG)[int(drag < 0.0)]
-    sphere_q = round(sphere / SPHERE_QUANT_M_S2) * SPHERE_QUANT_M_S2
-    local, allowed, gains = braked(
-        line_['laid'], sphere_q, BRAKE, (swing_s, swing())[int(swing_s < 0.0)], drag_k)
-    base = int(soon)
-    square = (local[base % n], min(local[base % n], allowed[(base + 1) % n]
-                                   + gains[(base + 1) % n] * (1.0 - soon % 1.0)))[
-        int(min(int(AHEAD_M / step), int(end - soon)) >= 1)]
+    square = _allowed(line_, sphere, swing_s, drag_k, soon, end)
     most = min(most_m_s, math.sqrt(max(0.0, min(square, 2.0 * STOP * sphere * (end - soon) * step))))
     was, curve = lap['v'], _on(line_['curve'], s)
     pitch_m_s = (pitch, seen.get('pitch', math.inf))[int(pitch < 0.0)]
@@ -350,13 +366,8 @@ def flown(route, line_, laps, word, most_m_s, lag=0.0, swing_s=-1.0, *, drag=-1.
     stood = int((end - s) * step <= STAND_M) * int(
         math.sqrt(sum(float(v) ** 2 for v in vel)) <= STAND_M_S)
     route['holds'] = (route.get('holds', ()), (word,))[stood]
-    # its way: the line's, the frame's miss of the line taken back over its look
     to, veer = _on(line_['way'], on), _on(line_['bends'], on)[2]
-    look = max(LOOK_M, LOOK_S * speed)
-    aim = math.atan2(look * to[0] - (at[0] - here[0]), look * to[2] - (at[2] - here[2]))
-    # its heading round to it as the line turns, and its speed along that way
-    turn = speed * veer + AIM_K * ((aim - heading + math.pi) % math.tau - math.pi)
-    turn = max(-TURN_RAD_S, min(TURN_RAD_S, turn))
+    aim, turn = _turned(to, veer, speed, at, here, heading)
     nose = heading + turn * dt
     was_asks = lap['asks']
     lap['asks'] += (speed - was_asks) * min(1.0, dt / SOFT_S)
@@ -367,11 +378,7 @@ def flown(route, line_, laps, word, most_m_s, lag=0.0, swing_s=-1.0, *, drag=-1.
     more = [flat * flat * (bent * a / math.hypot(ahead[0], ahead[2])
                            - veer * b / math.hypot(to[0], to[2]))
             for a, b in ((ahead[2], to[2]), (-ahead[0], -to[0]))]
-    # the law's spot onto the line, no further along it from the frame than its slack
-    slack = SLACK_M / step
-    spot = seen.get('spot', (here[0], here[2]))
-    place = _on(line_['at'], max(s - slack, min(s + slack, end, nearest(
-        line_, (spot[0], 0.0, spot[1]), k - int(slack), k + int(slack) + 1))))
+    place = _placed(line_, seen.get('spot', (here[0], here[2])), s, k, end)
     c, sn = math.cos(nose), math.sin(nose)
     push = along * along * _on(line_['bends'], lead)[1] + gained * way[1]
     held = push + drag_k * along * along * way[1]

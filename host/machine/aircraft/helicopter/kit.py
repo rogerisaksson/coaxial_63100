@@ -99,6 +99,27 @@ def course_rate(heading, row):
     return rate
 
 
+def plain(state):
+    """(the craft's attitude, its velocity, its spin) of `state` as Python's own floats, tuples as they are and the rest
+    as lists: what an observer's loop reads quickest."""
+    t_in, v_in, s_in = state['turn'], state['vel'], state['spin']
+    turn = t_in if (type(t_in) is tuple and type(t_in[0]) is tuple and type(t_in[0][0]) is float) \
+        else (getattr(t_in, 'tolist')() if hasattr(t_in, 'tolist')
+              else [[float(t_in[r][c]) for c in range(3)] for r in range(3)])
+    vel = v_in if (type(v_in) is tuple and type(v_in[0]) is float) else [float(x) for x in v_in]
+    spin = s_in if (type(s_in) is tuple and type(s_in[0]) is float) else [float(x) for x in s_in]
+    return turn, vel, spin
+
+
+def stood(core, vel, spin, dt, wo_pull, wo_turn):
+    """`core`'s estimates on its skids: its velocity and spin as read, its push, turn and wind let go at the observers'
+    bandwidths, 1/s."""
+    core.vel_hat, core.spin_hat, core.begun = list(vel), list(spin), True
+    core.push_hat = [p * max(0.0, 1.0 - wo_pull * dt) for p in core.push_hat]
+    core.turn_hat = [t * max(0.0, 1.0 - wo_turn * dt) for t in core.turn_hat]
+    core.wind = [w * max(0.0, 1.0 - wo_pull * dt) for w in core.wind]
+
+
 def observe_wind_spin(core, u, fast, alpha, gamma, up, spin, *, tau, inertia, dt, side=0.0, span=(0.0, 0.0, 0.0),
                        wing=None, obs_p=None, fin_k=0.0, fin_gain=0.0, fin_reg=0.0):
     params = _OBS_P if obs_p is None else obs_p

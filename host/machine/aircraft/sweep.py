@@ -20,6 +20,13 @@ ACROSS_M, OUT_M, BACK_M, TURN_M, HIGH_M, LOW_M, SPEED_M_S = -2.0, -30.0, 14.0, 1
 DEFAULT_SMOOTH, LEAD_EXTRAP, RIB_STEPS = 4.8, 0.55, 24
 
 
+def _blurred(at, wt, hw: int):
+    """The closed line `at`'s points, each the weights `wt`'s mean of those `hw` either side of it."""
+    n = len(at)
+    return [tuple(sum(w * at[(j + m) % n][c] for m, w in zip(range(-hw, hw + 1), wt))
+                  for c in range(3)) for j in range(n)]
+
+
 def smoothed(out, smooth=DEFAULT_SMOOTH):
     """`out` (`course.laid`) with its points, tangents, bends and curve smoothed over `smooth`
     samples, its conservative `swings` kept."""
@@ -28,10 +35,8 @@ def smoothed(out, smooth=DEFAULT_SMOOTH):
     wt = [math.exp(-0.5 * (m / smooth) ** 2) for m in range(-hw, hw + 1)]
     ws = sum(wt)
     wt = [w / ws for w in wt]
-    at1 = [tuple(sum(w * at[(j + m) % n][c] for m, w in zip(range(-hw, hw + 1), wt))
-                 for c in range(3)) for j in range(n)]
-    at2 = [tuple(sum(w * at1[(j + m) % n][c] for m, w in zip(range(-hw, hw + 1), wt))
-                 for c in range(3)) for j in range(n)]
+    at1 = _blurred(at, wt, hw)
+    at2 = _blurred(at1, wt, hw)
     at = [tuple(at1[j][c] + LEAD_EXTRAP * (at1[j][c] - at2[j][c]) for c in range(3)) for j in range(n)]
     way = []
     for j in range(n):

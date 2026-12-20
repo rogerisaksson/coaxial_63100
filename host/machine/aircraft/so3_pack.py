@@ -77,8 +77,8 @@ def write_common(mem, out, vel_hat, push_hat, wind, spin_hat, turn_hat, *, r_pre
     out[O_HEAD], out[O_HEAD + 1], out[O_WIND:O_WIND + 3], out[O_BOUND] = c, s, wind, bound
 
 
-def pack_common(core, law, row, state, dt, pull_max, limits, *, along, mv, iv):
-    """Pack common craft `core`, `law`, `row` and `state` into pre-allocated memoryviews `mv`, `iv`."""
+def _pack_core(core, law, mv):
+    """The estimates, targets and holds of `core` and the spot, speed and heading of `law` into `mv`."""
     mv[0], mv[1], mv[2] = core.vel_hat[0], core.vel_hat[1], core.vel_hat[2]
     mv[3], mv[4], mv[5] = core.push_hat[0], core.push_hat[1], core.push_hat[2]
     mv[6], mv[7], mv[8] = core.wind[0], core.wind[1], core.wind[2]
@@ -117,6 +117,9 @@ def pack_common(core, law, row, state, dt, pull_max, limits, *, along, mv, iv):
     mv[M_HELD] = 1.0 if law['held'] else 0.0
     mv[M_SEQ] = float(law['sequence'])
 
+
+def _pack_row(row, iv):
+    """The card's `row` into `iv`, what it does not say as its core takes it."""
     iv[I_HEIGHT], iv[I_PACE] = float(row['height']), float(row['pace'])
     iv[I_CLIMB], iv[I_PUSH] = float(row['climb']), float(row['push'])
     iv[I_SPEED], iv[I_SLIDE] = float(row['speed']), float(row['slide'])
@@ -128,6 +131,10 @@ def pack_common(core, law, row, state, dt, pull_max, limits, *, along, mv, iv):
     iv[I_NOSE], iv[I_LIGHT] = float(row.get('nose', 1.0)), float(row.get('light', 0.5))
     iv[I_KNIFE], iv[I_WING], iv[I_LINED] = (
         float(row.get('knife', 0.0)), float(row.get('wing', 1.0)), float(row.get('lined', 1.0)))
+
+
+def _pack_frame(state, iv):
+    """The frame's attitude, spin, velocity and place in `state` into `iv`, read in MuJoCo's own arrays where they are it."""
     t_in = state['turn']
     if state.get('_turn_ref') is t_in:
         xm, qv, qp = state['_xm'], state['_qv'], state['_qp']
@@ -147,11 +154,18 @@ def pack_common(core, law, row, state, dt, pull_max, limits, *, along, mv, iv):
         iv[33], iv[34], iv[35] = float(v_in[0]), float(v_in[1]), float(v_in[2])
         iv[36], iv[37], iv[38] = float(a_in[0]), float(a_in[1]), float(a_in[2])
     iv[I_H], iv[I_V] = float(state['h']), float(state['v'])
+
+
+def pack_common(core, law, row, state, dt, pull_max, limits, *, along, mv, iv):
+    """Pack common craft `core`, `law`, `row` and `state` into pre-allocated memoryviews `mv`, `iv`."""
+    _pack_core(core, law, mv)
+    _pack_row(row, iv)
+    _pack_frame(state, iv)
     iv[I_LIFT], iv[I_TAIL], iv[I_PHASE] = (
         float(state.get('lift', 0.0)), float(state.get('tail', 0.0)), float(state.get('phase', 0.0)))
     sp = state.get('speeds', (0.0, 0.0))
     iv[44], iv[45] = float(sp[0]), float(sp[1])
-    pc = state.get('controls', cc[2:])
+    pc = state.get('controls', core.Controls[2:])
     iv[46], iv[47], iv[48], iv[49] = float(pc[0]), float(pc[1]), float(pc[2]), float(pc[3])
     iv[I_DT], iv[I_PULL] = float(dt), float(pull_max)
     if limits:
