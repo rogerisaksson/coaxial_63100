@@ -5,6 +5,8 @@
 #include <stdint.h>
 
 #define RS_DRAPE_TILE 64
+/* The sum of a vertex's weights under which nothing holds it: it keeps where it stood. */
+#define RS_DRAPE_BARE 1e-30
 
 /* The library's entries, as tools.cores.raster_drape calls them. */
 void rs_drape_row(int nfull, const int64_t *restrict full_idx, const double *restrict there,
@@ -264,7 +266,7 @@ void rs_drape_finish(int nheld, const int64_t *restrict held_idx, const double *
     for (int j = 0; j < n; j++)
     {
       const double w_sum = tile[9][j];
-      const bool   valid = fabs(w_sum) > 1e-30;
+      const bool   valid = fabs(w_sum) > RS_DRAPE_BARE;
       const double inv_w = valid ? (1.0 / w_sum) : 0.0;
       const double jx = tile[6][j] * inv_w;
       const double jy = tile[7][j] * inv_w;

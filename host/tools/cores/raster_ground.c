@@ -6,6 +6,10 @@
 
 #include "raster_sort.h"
 
+/* The fan's grey at its near end, and the share of it left a reach further (ground.FAN_GREY, FAN_HAZE). */
+#define RG_FAN_GREY 118.0
+#define RG_FAN_HAZE 0.4
+
 /* The library's entries, as tools.cores.raster and tools.cores.raster_board call them. */
 void rs_lines(uint8_t *restrict dots, int height, int width, int n, const double *restrict ax,
               const double *restrict ay, const double *restrict bx, const double *restrict by);
@@ -254,7 +258,7 @@ static void rg_shade_cells(int m, double near_depth, double reach, const uint64_
     }
     const double g = (acc_hz[s] != 0u)
                        ? 128.0
-                       : (118.0 * pow(0.4, ((acc_depth[s] / (double)acc_dots[s]) - near_depth) / r_safe));
+                       : (RG_FAN_GREY * pow(RG_FAN_HAZE, ((acc_depth[s] / (double)acc_dots[s]) - near_depth) / r_safe));
     const double raw_g = (g * acc_fade[s]) / sqrt((double)nlines);
     const double cl_g = ((isfinite(raw_g) == 0) || (raw_g < 0.0)) ? 0.0 : ((raw_g > 255.0) ? 255.0 : raw_g);
     out_grey[s] = (int64_t)(cl_g + 0.5);

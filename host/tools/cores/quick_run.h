@@ -49,10 +49,7 @@ enum
 };
 
 /* The count of a runner's object fields (`fields`). */
-enum
-{
-  FIELDS = 18
-};
+#define FIELDS 18
 
 typedef struct
 {

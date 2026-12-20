@@ -5,6 +5,23 @@
 #include <stdint.h>
 #include <string.h>
 
+/* The beam's hairline, chrome.py's own, by one roll a cell (0 to 1): under RC_HAIR the cell draws its dot pair, under
+ * RC_HAIR_HOT in the hot ink, under RC_HAIR_GHOST with its ghost's dots too; up to RC_HAIR_DOT one dot, else none. */
+#define RC_HAIR_GHOST 0.14
+#define RC_HAIR_HOT 0.56
+#define RC_HAIR 0.72
+#define RC_HAIR_DOT 0.90
+/* How many of the ghost row's free cells draw. */
+#define RC_GHOST 0.55
+/* Snow: the pulse from which a flake may be two dots, the share that are at a full pulse, and the cells of the field a
+ * full jolt snows on besides. */
+#define RC_SNOW_PAIRS_FROM 0.35
+#define RC_SNOW_PAIRS 0.14
+#define RC_SNOW_JOLT 0.03
+/* The wake: the level of a row from which its sparkles may be dot pairs, and the share that are. */
+#define RC_WAKE_PAIRS_FROM 0.65
+#define RC_WAKE_PAIRS 0.28
+
 /* A scanline's Braille dot pair in each quarter of a cell's height. */
 static const uint8_t SCAN_PAIR[4] = {0x09u, 0x12u, 0x24u, 0xC0u};
 
@@ -22,6 +39,7 @@ int  rs_braille_stamp_ov(const uint8_t *restrict cells, uint32_t *restrict raw, 
                          int height, int n_ov, const int32_t *restrict ov_r,
                          const int32_t *restrict ov_c, const uint32_t *restrict ov_ch);
 
+/* The next 64 bits of the stream at `state`: known(SplitMix64). */
 static inline uint64_t rc_next_u64(uint64_t *state)
 {
   *state += 0x9E3779B97F4A7C15ULL;
@@ -31,6 +49,7 @@ static inline uint64_t rc_next_u64(uint64_t *state)
   return z ^ (z >> 31);
 }
 
+/* A uniform draw on [0, 1) off the stream at `state`: known(the top 53 bits of 64, a double's significand). */
 static inline double rc_rand01(uint64_t *state)
 {
   const uint64_t top53 = rc_next_u64(state) >> 11;
@@ -110,7 +129,7 @@ static int rc_scan_ghost(uint8_t *restrict free_grid, int width, int height, int
     const uint8_t g_pair = SCAN_PAIR[ghost_sub];
     for (int c = 0; (c < width) && (n < cap); c++)
     {
-      if (rc_clear_at(free_grid, ghost_r, c, stride) && (rc_rand01(rng) < 0.55))
+      if (rc_clear_at(free_grid, ghost_r, c, stride) && (rc_rand01(rng) < RC_GHOST))
       {
         out_r[n] = (int32_t)ghost_r;
         out_c[n] = (int32_t)c;
@@ -144,15 +163,15 @@ static int rc_scan(uint8_t *restrict free_grid, int width, int height, int lead_
       if (rc_clear_at(free_grid, lead_r, c, stride))
       {
         const double roll = rc_rand01(rng);
-        if (roll < 0.72)
+        if (roll < RC_HAIR)
         {
           out_r[n] = (int32_t)lead_r;
           out_c[n] = (int32_t)c;
-          out_bits[n] = (uint8_t)(pair_bit | ((roll < 0.14) ? ghost_bit : 0u));
-          out_kind[n] = (uint8_t)((roll < 0.56) ? 0u : 1u);
+          out_bits[n] = (uint8_t)(pair_bit | ((roll < RC_HAIR_GHOST) ? ghost_bit : 0u));
+          out_kind[n] = (uint8_t)((roll < RC_HAIR_HOT) ? 0u : 1u);
           n++;
         }
-        else if (roll < 0.90)
+        else if (roll < RC_HAIR_DOT)
         {
           out_r[n] = (int32_t)lead_r;
           out_c[n] = (int32_t)c;
@@ -195,9 +214,9 @@ static int rc_snow(uint8_t *restrict free_grid, int width, int height, double sn
     if (rc_clear_at(free_grid, r, c, stride))
     {
       uint8_t bits = (uint8_t)(1u << (rc_next_u64(rng) & 7u));
-      if (pulse_eff > 0.35)
+      if (pulse_eff > RC_SNOW_PAIRS_FROM)
       {
-        if (rc_rand01(rng) < (0.14 * pulse_eff))
+        if (rc_rand01(rng) < (RC_SNOW_PAIRS * pulse_eff))
         {
           bits = (uint8_t)(bits | (1u << (rc_next_u64(rng) & 7u)));
         }
@@ -258,9 +277,9 @@ static int rc_wake(uint8_t *restrict free_grid, int width, int height, double be
       if (rc_clear_at(free_grid, r, c, stride))
       {
         bool paired = false;
-        if (level > 0.65)
+        if (level > RC_WAKE_PAIRS_FROM)
         {
-          paired = rc_rand01(rng) < 0.28;
+          paired = rc_rand01(rng) < RC_WAKE_PAIRS;
         }
         const uint8_t bits = paired ? SCAN_PAIR[rc_next_u64(rng) & 3u] : (uint8_t)(1u << (rc_next_u64(rng) & 7u));
         out_r[n] = (int32_t)r;
@@ -288,7 +307,7 @@ int rs_crt_field(uint8_t *restrict free_grid, int width, int height, uint64_t se
     uint64_t     rng = seed ^ 0xA5A55A5A12345678ULL;
     const double beam_f = (isfinite(beam_dot) != 0) ? floor(beam_dot) : -16.0;
     const int    lead_i = (beam_f < -1e7) ? -10000000 : ((beam_f > 1e7) ? 10000000 : (int)beam_f);
-    const double snow_f = (noise_base + (noise_swell * pulse_eff) + (0.03 * jolt_amp)) *
+    const double snow_f = (noise_base + (noise_swell * pulse_eff) + (RC_SNOW_JOLT * jolt_amp)) *
                           (double)width * (double)height;
     n = rc_scan(free_grid, width, height, lead_i, &rng, out_r, out_c, out_bits, out_kind, cap);
     n = rc_snow(free_grid, width, height, snow_f, pulse_eff, &rng, out_r, out_c, out_bits, out_kind, n, cap);

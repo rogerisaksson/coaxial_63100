@@ -7,6 +7,12 @@
 
 #include "raster_sort.h"
 
+/* A ground line's brightness: far off, and what the nearest has over it (scenery.ground_twin). */
+#define RS_FAR_GREY 0.2
+#define RS_NEAR_GREY 0.8
+/* The ground's cross lines, this far apart in the world (ground.RUNG_SPACING): the fan's own pitch. */
+#define RS_RUNG_SPACING 1.65
+
 /* The library's entries, as tools.cores.raster and tools.cores.raster_board call them. */
 void rs_strokes_prep(int nseg, const double *restrict ends, const double *restrict m9,
                      const double *restrict c3, double distance, double near_m, double scale,
@@ -223,7 +229,7 @@ void rs_ground(int nseg, const double *restrict ends, const double *restrict m9,
         iy = (iy < 0) ? 0 : ((iy >= height) ? (height - 1) : iy);
         const double wd = (g[2] + (dw * t)) * distance;
         const double cl = (wd < 0.0) ? 0.0 : ((wd > 1.0) ? 1.0 : wd);
-        const double val = 0.2 + (0.8 * cl);
+        const double val = RS_FAR_GREY + (RS_NEAR_GREY * cl);
         const size_t pix = ((size_t)iy * (size_t)width) + (size_t)ix;
         if (val > out[pix])
         {
@@ -370,12 +376,12 @@ static int rs_fan_lit(double wy_a, double wy_b, double south, double phase, doub
   {
     const double lo_w = (wy_a < wy_b) ? wy_a : wy_b;
     const double hi_w = (wy_a < wy_b) ? wy_b : wy_a;
-    const double u0 = ((lo_w - south) / 1.65) + phase;
-    const double u1 = ((hi_w - south) / 1.65) + phase;
+    const double u0 = ((lo_w - south) / RS_RUNG_SPACING) + phase;
+    const double u1 = ((hi_w - south) / RS_RUNG_SPACING) + phase;
     if (isfinite(u0 + u1) != 0)
     {
       double       edges[64];
-      const double us = ((solid - south) / 1.65) + phase;
+      const double us = ((solid - south) / RS_RUNG_SPACING) + phase;
       const int    ecnt = rs_fan_edges(u0, u1, us, edges);
       for (int i = 0; i < (ecnt - 1); i++)
       {

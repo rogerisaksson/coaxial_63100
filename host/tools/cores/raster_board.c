@@ -7,6 +7,15 @@
 
 #include "raster_blend.h"
 
+/* The shadow map's depth where nothing stands in the light: behind every part's, as shadow.cast lays it. */
+#define RB_UNLIT (-9.0)
+/* The art's radius on the board's face of radius one (engine.ART_DISC). */
+#define RB_ART_DISC 0.96
+/* The least a face leans off the view's plane, either way, where its rise is divided by its lean (engine.art_hit). */
+#define RB_LEAN_LEAST 0.05
+/* The classes an art face loses leaning 90 degrees from the viewer (engine.LEAN). */
+#define RB_LEAN 3.4
+
 extern void rs_triangles(int nverts, const double *pos, int ntris, const int32_t *idx,
                          const double *nrm, const double *m9, double distance, double scale,
                          double cx, double cy, double aspect, double lx, double ly, double lz,
@@ -61,7 +70,7 @@ void rs_shadow_cast(int nverts, const double *restrict pos, int ntris, const int
     const size_t npix = (size_t)size * (size_t)size;
     for (size_t i = 0u; i < npix; i++)
     {
-      sbuf[i] = -9.0;
+      sbuf[i] = RB_UNLIT;
     }
     if ((nverts > 0) && (ntris > 0) && (extent > 0.0))
     {
@@ -230,7 +239,7 @@ static inline int rb_art(const int32_t *restrict art_dense, int art_w, int art_h
   const double hy = ((m9[1] * atx) + (m9[4] * aty)) + (m9[7] * tz);
   const double hz = ((m9[2] * atx) + (m9[5] * aty)) + (m9[8] * tz);
   int          ink = -1;
-  if ((isfinite(hx + hy + hz) != 0) && !(((hx * hx) + (hy * hy)) > (0.96 * 0.96)))
+  if ((isfinite(hx + hy + hz) != 0) && !(((hx * hx) + (hy * hy)) > (RB_ART_DISC * RB_ART_DISC)))
   {
     *rise = (hz - plane) / lean_art;
     const double hxf = back ? -hx : hx;
@@ -255,7 +264,7 @@ static inline double rb_level(int ink, double lv0, double pivot, double lean_abs
   double level = 0.0;
   if (ink >= 0)
   {
-    double inked = (((pivot + (double)ink - 2.0) - (3.4 * (1.0 - lean_abs))) + ((slope * rise) / reach)) - shaded;
+    double inked = (((pivot + (double)ink - 2.0) - (RB_LEAN * (1.0 - lean_abs))) + ((slope * rise) / reach)) - shaded;
     if ((ink > 0) && (inked < floor_v))
     {
       inked = floor_v;
@@ -317,7 +326,8 @@ void rs_shade(int width, int height, const double *restrict depth, const uint8_t
   const double tone_depth = pars7[6];
   const bool   back = (m9[8] < 0.0);
   const bool   use_art = (art_dense != NULL) && (art_w > 0) && (art_h > 0) && (!back);
-  const double lean_art = (m9[8] >= 0.05) ? m9[8] : ((m9[8] <= -0.05) ? m9[8] : (!back ? 0.05 : -0.05));
+  const double lean_art = (m9[8] >= RB_LEAN_LEAST)
+                            ? m9[8] : ((m9[8] <= -RB_LEAN_LEAST) ? m9[8] : (!back ? RB_LEAN_LEAST : -RB_LEAN_LEAST));
   const double lean_abs = (m9[8] >= 0.0) ? m9[8] : -m9[8];
   const size_t ncells = (size_t)width * (size_t)height;
   (void)memset(out_cls, 0, ncells);

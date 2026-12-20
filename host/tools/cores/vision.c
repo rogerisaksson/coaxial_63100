@@ -6,6 +6,7 @@
 #include <stdbool.h>
 #include <string.h>
 
+/* `npix` colours' greys, rounded half up: known(BT.601's luma weights in thousandths, stereo.LUMA). */
 void vs_grey_u8(const uint8_t *restrict rgb, int64_t *restrict out, int32_t npix)
 {
   for (int32_t i = 0; i < npix; i++)

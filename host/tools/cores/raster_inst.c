@@ -7,6 +7,10 @@
 
 #include "raster_rook.h"
 
+/* Where a magnet sits in its pitch: the gap between two a tenth either side (shutter.MAGNET_FROM, MAGNET_TO). */
+#define RI_MAGNET_FROM 0.1
+#define RI_MAGNET_TO 0.9
+
 extern void rs_l2_cell(const uint8_t cov[8], int *out_bits, int *out_alpha);
 
 /* The library's entries, as tools.cores.raster_draw calls them. */
@@ -153,23 +157,23 @@ int rs_csec_seat(int width, int height, const double *restrict g11, int8_t *rest
 
 static inline double ri_exposed(double place, double blur, int pole)
 {
-  const double width = 0.9 - 0.1;
+  const double width = RI_MAGNET_TO - RI_MAGNET_FROM;
   double       exposed = 0.0;
   if (fabs(blur) < 1e-9)
   {
     const double x = place - (double)pole;
     const double at = x - (2.0 * floor(x / 2.0));
-    exposed = ((0.1 <= at) && (at < 0.9)) ? 1.0 : 0.0;
+    exposed = ((RI_MAGNET_FROM <= at) && (at < RI_MAGNET_TO)) ? 1.0 : 0.0;
   }
   else
   {
     const double x1 = (place + blur) - (double)pole;
     const double k1 = floor(x1 / 2.0);
-    double       c1 = (x1 - (2.0 * k1)) - 0.1;
+    double       c1 = (x1 - (2.0 * k1)) - RI_MAGNET_FROM;
     c1 = (c1 < 0.0) ? 0.0 : ((c1 > width) ? width : c1);
     const double x0 = place - (double)pole;
     const double k0 = floor(x0 / 2.0);
-    double       c0 = (x0 - (2.0 * k0)) - 0.1;
+    double       c0 = (x0 - (2.0 * k0)) - RI_MAGNET_FROM;
     c0 = (c0 < 0.0) ? 0.0 : ((c0 > width) ? width : c0);
     exposed = (((k1 * width) + c1) - ((k0 * width) + c0)) / blur;
   }

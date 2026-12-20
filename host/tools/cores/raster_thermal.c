@@ -2,6 +2,14 @@
 #include <stddef.h>
 #include <stdint.h>
 
+/* The share of a cell's dots lit at the ramp's cold end (thermalmap.DENSITY_COLD), and what its hot end adds. */
+#define RT_SPARSE 0.40
+#define RT_FULL 0.60
+/* The instrument's teal, its bytes of red, green and blue (thermalmap.MARK_INK): the rim, the edges, the labels. */
+#define RT_MARK_R 60u
+#define RT_MARK_G 175u
+#define RT_MARK_B 185u
+
 void rs_l2_cell(const uint8_t cov[8], int *out_bits, int *out_alpha);
 void rs_thermal_braille(int down, int cells, const double *restrict dot_temps,
                         const uint8_t *restrict fmask, const uint8_t *restrict rim_cov,
@@ -184,9 +192,9 @@ static void rt_cell_rim_rgb(const uint8_t rim8[8], int32_t mark_rgb, int32_t *ou
   else
   {
     const uint32_t g = (uint32_t)RT_GAMMA[(alpha < 0) ? 0 : alpha];
-    const uint32_t sr = ((60u * g) + 127u) / 255u;
-    const uint32_t sg = ((175u * g) + 127u) / 255u;
-    const uint32_t sb = ((185u * g) + 127u) / 255u;
+    const uint32_t sr = ((RT_MARK_R * g) + 127u) / 255u;
+    const uint32_t sg = ((RT_MARK_G * g) + 127u) / 255u;
+    const uint32_t sb = ((RT_MARK_B * g) + 127u) / 255u;
     const uint32_t sr_pk = (sr << 16u) | (sg << 8u) | sb;
     *out_rgb = (int32_t)sr_pk;
   }
@@ -218,7 +226,7 @@ static void rt_cell_halftone(int ybase, int xbase, int wide, const uint8_t rim8[
       w_sum += cov;
       double f = (t_dot - t_min) / t_span;
       f = (f < 0.0) ? 0.0 : ((f > 1.0) ? 1.0 : f);
-      const double   share = ((0.40 + (0.60 * f)) * ((double)cov * 0.0625)) * 4096.0;
+      const double   share = ((RT_SPARSE + (RT_FULL * f)) * ((double)cov * 0.0625)) * 4096.0;
       const uint32_t uyn = ((uint32_t)ybase + (uint32_t)y) & 63u;
       const int      ny = (int)uyn;
       if (share > ((double)noise[(ny * 64) + ni] + 0.5))

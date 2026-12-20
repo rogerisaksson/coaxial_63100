@@ -51,7 +51,7 @@ void rs_fold(const double *restrict depth, const uint8_t *restrict top, const ui
           out_depth[cell] = best_d;
           out_top[cell] = top[near_idx];
           out_sun[cell] = sun[near_idx];
-          out_cov[cell] = (double)hits * 0.125;
+          out_cov[cell] = (double)hits / 8.0;
           out_reach[cell] = mask;
         }
         else

@@ -7,6 +7,12 @@
 
 #include "raster_fsaa.h"
 
+/* How near the nearest sample's depth (an order, 1 / m) another stands and is the same surface's: a share of it, as
+ * coaxial.graphics.lit folds a cell. */
+#define RF_SAME_SURFACE 0.96f
+/* The alpha byte from which up a pixel is a plain surface's: it falls by the samples missed, a hand's below rises. */
+#define RF_PLAIN_ALPHA 240u
+
 /* The highlight of half-vector lobe `lobe`: its 40th power, or a twill's 160th beside a softer 28th. */
 static inline double rf_spec(double lobe, bool twill)
 {
@@ -17,7 +23,7 @@ static inline double rf_spec(double lobe, bool twill)
   const double l32 = l16 * l16;
   const double l64 = l32 * l32;
   const double l128 = l64 * l64;
-  return twill ? ((l128 * l32) + ((0.6 / 0.9) * ((l16 * l8) * l4))) : (l32 * l8);
+  return twill ? ((l128 * l32) + ((RL_SHEEN / RL_SHINE_TWILL) * ((l16 * l8) * l4))) : (l32 * l8);
 }
 
 /* Material `mat`'s base colour into `b`: its own RGB where painted (24 bits and up), else the palette's; the
@@ -44,8 +50,8 @@ static void rf_base(uint32_t mat, double u, double v, const double *restrict pal
   {
     double ip0;
     double ip1;
-    double fu = modf(u * 22.0, &ip0);
-    double fv = modf(v * 30.0, &ip1);
+    double fu = modf(u * RL_SEAMS_U, &ip0);
+    double fv = modf(v * RL_SEAMS_V, &ip1);
     if (fu < 0.0)
     {
       fu += 1.0;
@@ -57,7 +63,7 @@ static void rf_base(uint32_t mat, double u, double v, const double *restrict pal
     const double g0 = fabs(fu - 0.5);
     const double g1 = fabs(fv - 0.5);
     const double gm = (g0 > g1) ? g0 : g1;
-    double       st = (gm - 0.36) * 10.0;
+    double       st = (gm - RL_SEAM_FROM) * 10.0;
     st = (st < 0.0) ? 0.0 : ((st > 1.0) ? 1.0 : st);
     const double att = 1.0 - (0.5 * (st * st * (3.0 - (2.0 * st))));
     b[0] *= att;
@@ -69,11 +75,11 @@ static void rf_base(uint32_t mat, double u, double v, const double *restrict pal
 static inline void rf_shade_mix(uint32_t mat, double lam, double fil, double rim, double spec,
                                 const double *b, double *c0, double *c1, double *c2)
 {
-  const bool painted = mat >= ((uint32_t)1u << 24u);
-  const bool woven = (mat & ((uint32_t)1u << 25u)) != 0u;
-  const bool twill = (mat & ((uint32_t)1u << 27u)) != 0u;
-  const bool hard = (mat & ((uint32_t)1u << 28u)) != 0u;
-  if ((mat == 3u) || ((mat & ((uint32_t)1u << 29u)) != 0u))
+  const bool painted = mat >= RL_PAINTED;
+  const bool woven = (mat & RL_WOVEN) != 0u;
+  const bool twill = (mat & RL_TWILL) != 0u;
+  const bool hard = (mat & RL_HARD) != 0u;
+  if ((mat == 3u) || ((mat & RL_GLOW) != 0u))
   {
     const double cf = 0.75 + (0.25 * lam);
     *c0 = b[0] * cf;
@@ -82,12 +88,12 @@ static inline void rf_shade_mix(uint32_t mat, double lam, double fil, double rim
   }
   else
   {
-    const double base_sh = painted ? 0.3 : 0.55;
-    const double shine = (mat == 1u) ? 0.12 : (woven ? 0.0 : (twill ? 0.9 : base_sh));
-    const double df = 0.10 + (0.85 * lam) + fil;
+    const double base_sh = painted ? RL_SHINE_PAINTED : RL_SHINE_BARE;
+    const double shine = (mat == 1u) ? RL_SHINE_SKIN : (woven ? 0.0 : (twill ? RL_SHINE_TWILL : base_sh));
+    const double df = 0.10 + (RL_KEY * lam) + fil;
     const double sp = spec * shine;
-    const double rf = rim * (woven ? 0.15 : (hard ? 0.3 : 0.8));
-    *c0 = (b[0] * df) + sp + (rf * 0.55);
+    const double rf = rim * (woven ? RL_RIM_WOVEN : (hard ? RL_RIM_HARD : RL_RIM));
+    *c0 = (b[0] * df) + sp + (rf * RL_RIM_RED);
     *c1 = (b[1] * df) + sp + (rf * 0.75);
     *c2 = (b[2] * df) + sp + (rf * 1.0);
   }
@@ -120,14 +126,14 @@ static void rf_shade_sample(double nx, double ny, double nz, double u, double v,
   const double rim = (1.0 - cz) * (1.0 - cz) * (1.0 - cz);
   double       lobe = ((sx * half3[0]) + (sy * half3[1])) + (sz * half3[2]);
   lobe = (lobe < 0.0) ? 0.0 : lobe;
-  const bool   twill = (mat & ((uint32_t)1u << 27u)) != 0u;
-  const bool   hard = (mat & ((uint32_t)1u << 28u)) != 0u;
+  const bool   twill = (mat & RL_TWILL) != 0u;
+  const bool   hard = (mat & RL_HARD) != 0u;
   double       b[3];
   rf_base(mat, u, v, pal12, b);
   double c0 = 0.0;
   double c1 = 0.0;
   double c2 = 0.0;
-  rf_shade_mix(mat, lam, 0.35 * fd, rim, rf_spec(lobe, twill), b, &c0, &c1, &c2);
+  rf_shade_mix(mat, lam, RL_FILL * fd, rim, rf_spec(lobe, twill), b, &c0, &c1, &c2);
   /* Held to 0..1 ahead of the casts, a colour that is none (a NaN normal's, a NaN uv's) black. */
   c0 = (c0 > 0.0) ? ((c0 < 1.0) ? c0 : 1.0) : 0.0;
   c1 = (c1 > 0.0) ? ((c1 < 1.0) ? c1 : 1.0) : 0.0;
@@ -138,7 +144,7 @@ static void rf_shade_sample(double nx, double ny, double nz, double u, double v,
   rgba4[0] = (uint8_t)q0;
   rgba4[1] = (uint8_t)q1;
   rgba4[2] = (uint8_t)q2;
-  rgba4[3] = twill ? (uint8_t)(((sx > 0.0) ? 0u : 128u) + (hard ? 64u : 0u)) : (hard ? 224u : 255u);
+  rgba4[3] = twill ? (uint8_t)(((sx > 0.0) ? 0u : 128u) + (hard ? 64u : 0u)) : (hard ? RL_HARD_ALPHA : 255u);
 }
 
 /* Whether pixel `base`'s samples are all empty: its 16, or its one. */
@@ -210,7 +216,7 @@ static int rf_rep_sample(const int32_t *restrict tbuf, const float *restrict obu
                          int any_hits, int best_s, float best_o, float min_o)
 {
   int         rep_s = best_s;
-  const float cut = best_o * 0.96f;
+  const float cut = best_o * RF_SAME_SURFACE;
   if ((ns > 1) && !(min_o >= cut))
   {
     int   fg_hits = 0;
@@ -263,7 +269,7 @@ static void rf_put(size_t pix, size_t base, int ns, int any_hits, int rep_s, con
   out_rgba[pix * 4u] = (uint8_t)qr;
   out_rgba[(pix * 4u) + 1u] = (uint8_t)qg;
   out_rgba[(pix * 4u) + 2u] = (uint8_t)qb;
-  out_rgba[(pix * 4u) + 3u] = (h_rep >= 240u) ? (uint8_t)(255u - um) : (uint8_t)((uint32_t)h_rep + um);
+  out_rgba[(pix * 4u) + 3u] = (h_rep >= RF_PLAIN_ALPHA) ? (uint8_t)(255u - um) : (uint8_t)((uint32_t)h_rep + um);
 }
 
 typedef struct

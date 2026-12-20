@@ -1,9 +1,43 @@
-/** raster_fsaa.h - FSAA pixel resolve entry shared between raster_fsaa.c and raster_fsaa_shade.c. */
+/** raster_fsaa.h - The FSAA pixel resolve entry, and the lit shading's numbers the two pixel shaders share. */
 #ifndef RASTER_FSAA_H
 #define RASTER_FSAA_H
 
 #include <stddef.h>
 #include <stdint.h>
+
+/* The lit shading's numbers as coaxial.graphics.lit and its card's shader (gpu_lit_wgsl) state them: raster_fsaa_shade.c
+ * and raster_win.c draw the same surface. First a material word's flags, over its 24 bits of colour: lit.PAINTED,
+ * WOVEN, TWILL, HARD and GLOW. */
+#define RL_PAINTED ((uint32_t)1u << 24u)
+#define RL_WOVEN ((uint32_t)1u << 25u)
+#define RL_TWILL ((uint32_t)1u << 27u)
+#define RL_HARD ((uint32_t)1u << 28u)
+#define RL_GLOW ((uint32_t)1u << 29u)
+/* The default material's seam grid: its cells along `u` and `v`, and where in a cell the seam begins, off its middle. */
+#define RL_SEAMS_U 22.0
+#define RL_SEAMS_V 30.0
+#define RL_SEAM_FROM 0.36
+/* A colour's shares of the key light and of the fill light, beside its tenth of ambient. */
+#define RL_KEY 0.85
+#define RL_FILL 0.35
+/* The highlight's share of white: a skin's, a painted part's, the bare palette's, a twill's (lit.GLOSS). */
+#define RL_SHINE_SKIN 0.12
+#define RL_SHINE_PAINTED 0.3
+#define RL_SHINE_BARE 0.55
+#define RL_SHINE_TWILL 0.9
+/* The highlight's exponents: any surface's, a twill's glint (lit.GLINT) and its softer sheen, with the sheen's share of
+ * white (lit.SHEEN). */
+#define RL_LOBE 40.0
+#define RL_GLINT 160.0
+#define RL_SHEEN_LOBE 28.0
+#define RL_SHEEN 0.6
+/* The rim light's share: a cloth's, a hard shell's (lit.HARD_RIM), any other's; its red beside a blue of one. */
+#define RL_RIM_WOVEN 0.15
+#define RL_RIM_HARD 0.3
+#define RL_RIM 0.8
+#define RL_RIM_RED 0.55
+/* A hard shell's mark in the alpha byte, where a plain surface stands at 255. */
+#define RL_HARD_ALPHA 224u
 
 void rf_resolve_pixel(size_t pix, int ns, const double *restrict rw, int nverts,
                       const int32_t *restrict idx, const uint32_t *restrict materials,

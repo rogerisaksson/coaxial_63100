@@ -15,6 +15,7 @@ static inline int32_t vs_clamp_i32(int32_t v, int32_t lo, int32_t hi)
   return (v < lo) ? lo : ((v > hi) ? hi : v);
 }
 
+/* The bits set in `x`: known(the parallel sum of bits by twos, fours and bytes, the bytes' sum in the top one). */
 static inline int32_t vs_popcount64(uint64_t x)
 {
 #if defined(__GNUC__) || defined(__clang__)

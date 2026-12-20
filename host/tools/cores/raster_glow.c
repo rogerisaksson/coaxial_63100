@@ -6,6 +6,35 @@
 
 #include "raster_blend.h"
 
+/* The board's rig, coaxial.graphics.shading's numbers by their names there (paint._glow, its twin). First the relief's
+ * gain into tanh and its most, a share of the ramp (RELIEF, RELIEF_CAP). */
+#define RG_RELIEF 9.0
+#define RG_RELIEF_CAP 0.11
+/* The light over the viewer's shoulder in view space (LIGHT), n.L at the frame's centre for a face-on board (KEY_REST,
+ * its z) and the tone rungs a unit of n.L lays (KEY). */
+#define RG_LIGHT_X 0.60
+#define RG_LIGHT_Y 0.20
+#define RG_KEY_REST 0.77
+#define RG_KEY 3.5
+/* The spot: its place in frame fractions (SPOT_AT), its radius (SPOT_R) and its strength in tone (SPOT). */
+#define RG_SPOT_X 1.05
+#define RG_SPOT_Y (-0.08)
+#define RG_SPOT_R 3.45
+#define RG_SPOT 0.30
+/* The tone on the class scale: the class it begins at (TONE_LO), the dusk the whole scene sits down it (DUSK), the
+ * sigmoid's exponent (EDGE). */
+#define RG_TONE_LO (-0.47)
+#define RG_DUSK 0.24
+#define RG_EDGE 0.87
+/* The rungs a '.' cell's tone varies by its seed (GRAIN_DOT); the ramp's floor (DIMMEST) and, KNEE over it, where the
+ * tone begins to roll off toward it. */
+#define RG_GRAIN_DOT 1.45
+#define RG_DIMMEST 0.4
+#define RG_KNEE_AT 1.4
+/* The most and the least of a cell's dots the light lays (DENSITY_CEIL, DENSITY_FLOOR). */
+#define RG_DENSITY_CEIL 0.65
+#define RG_DENSITY_FLOOR 0.25
+
 /* The library's entries, as tools.cores.raster_board calls them. */
 void rs_paint_glow(int width, int height, const uint8_t *restrict cls, const double *restrict levels,
                    const double *restrict bare, const double *restrict seed, const double *restrict coverage,
@@ -42,26 +71,26 @@ static inline double rg_ridge(const uint8_t *restrict cls, const double *restric
   if ((bare != NULL) && (py > 1) && (px < (width - 2)) && (cls[at - w + 1u] != 0u) &&
       (cls[at - (2u * w) + 2u] != 0u))
   {
-    rel = tanh(9.0 * ((bare[at] + bare[at - (2u * w) + 2u]) - (2.0 * bare[at - w + 1u])));
+    rel = tanh(RG_RELIEF * ((bare[at] + bare[at - (2u * w) + 2u]) - (2.0 * bare[at - w + 1u])));
   }
   return rel;
 }
 
-/* The key light's share on cell `at`, 0.77 where a side of it is not drawn: the light's way off the cell's depth
+/* The key light's share on cell `at`, RG_KEY_REST where a side of it is not drawn: the light's way off the cell's depth
  * `buf` and the rig `rig6`, against the slope of `bare` across the cell. */
 static inline double rg_key(const uint8_t *restrict cls, const double *restrict bare, const double *restrict buf,
                             const double *restrict rig6, const double *restrict colf, const double *restrict rowf,
                             size_t at, size_t w, int px, int py, int width, int height)
 {
-  double klit = 0.77;
+  double klit = RG_KEY_REST;
   if ((bare != NULL) && (px > 0) && (px < (width - 1)) && (py > 0) && (py < (height - 1)) &&
       (cls[at - 1u] != 0u) && (cls[at + 1u] != 0u) && (cls[at - w] != 0u) && (cls[at + w] != 0u))
   {
     const double gx = (bare[at + 1u] - bare[at - 1u]) * rig6[0];
     const double gy = (bare[at - w] - bare[at + w]) * rig6[1];
-    double       dx = 0.60;
-    double       dy = 0.20;
-    double       dz = 0.77;
+    double       dx = RG_LIGHT_X;
+    double       dy = RG_LIGHT_Y;
+    double       dz = RG_KEY_REST;
     if (buf[at] != 0.0)
     {
       const double inv = 1.0 / buf[at];
@@ -99,7 +128,7 @@ void rs_paint_glow(int width, int height, const uint8_t *restrict cls, const dou
   const double top_heat = (double)top;
   for (int py = 0; py < height; py++)
   {
-    const double ny = ((double)py + 0.5) / (double)height - (-0.08);
+    const double ny = ((double)py + 0.5) / (double)height - RG_SPOT_Y;
     for (int px = 0; px < width; px++)
     {
       const size_t  at = (size_t)py * (size_t)width + (size_t)px;
@@ -115,31 +144,32 @@ void rs_paint_glow(int width, int height, const uint8_t *restrict cls, const dou
       {
         continue;
       }
-      const double nx = ((double)px + 0.5) / (double)width - 1.05;
-      const double pool = 1.0 - ((nx * nx) + (ny * ny)) / (3.45 * 3.45);
-      double       t = ((lv - (-0.47)) / 7.0) - 0.24;
+      const double nx = ((double)px + 0.5) / (double)width - RG_SPOT_X;
+      const double pool = 1.0 - ((nx * nx) + (ny * ny)) / (RG_SPOT_R * RG_SPOT_R);
+      double       t = ((lv - RG_TONE_LO) / 7.0) - RG_DUSK;
       if (pool > 0.0)
       {
-        t += 0.30 * pool * pool;
+        t += RG_SPOT * pool * pool;
       }
       const double rel = rg_ridge(cls, bare, at, (size_t)width, px, py, width);
       t = (t < 0.0) ? 0.0 : ((t > 1.0) ? 1.0 : t);
-      const double hot0 = pow(t, 0.87);
-      const double hot = hot0 / (hot0 + pow(1.0 - t, 0.87));
-      const double grain = (c == 1u) ? 1.45 : 0.0;
-      double       heat = (hot * (double)steps + (0.11 * (double)steps) * rel) + (grain * (hs - 0.5));
+      const double hot0 = pow(t, RG_EDGE);
+      const double hot = hot0 / (hot0 + pow(1.0 - t, RG_EDGE));
+      const double grain = (c == 1u) ? RG_GRAIN_DOT : 0.0;
+      double       heat = (hot * (double)steps + (RG_RELIEF_CAP * (double)steps) * rel) + (grain * (hs - 0.5));
       if (has_key != 0)
       {
-        heat += 3.5 * (rg_key(cls, bare, buf, rig6, colf, rowf, at, (size_t)width, px, py, width, height) - 0.77);
+        heat += RG_KEY
+                * (rg_key(cls, bare, buf, rig6, colf, rowf, at, (size_t)width, px, py, width, height) - RG_KEY_REST);
       }
       heat -= 1.5 * (1.0 - coverage[at]);
       if (heat > top_heat)
       {
         heat = top_heat;
       }
-      else if (heat < 1.4)
+      else if (heat < RG_KNEE_AT)
       {
-        heat = 0.4 + (1.0 * exp(((heat - 0.4) - 1.0) / 1.0));
+        heat = RG_DIMMEST + (1.0 * exp(((heat - RG_DIMMEST) - 1.0) / 1.0));
       }
       else
       {
@@ -203,7 +233,7 @@ void rs_paint_dots_rim(int width, int height, const uint8_t *restrict cls, const
   const double         gain = (hi > lo) ? (1.0 / (hi - lo)) : 0.0;
   const int            top = n_glow - 2;
   const double         top_heat = (double)top;
-  const double         span = 0.65 - 0.25;
+  const double         span = RG_DENSITY_CEIL - RG_DENSITY_FLOOR;
   for (int py = 0; py < height; py++)
   {
     for (int px = 0; px < width; px++)
@@ -233,7 +263,7 @@ void rs_paint_dots_rim(int width, int height, const uint8_t *restrict cls, const
           }
           double sh = base + ((gx * OX[k]) + (gy * OY[k])) * gain;
           sh = (sh < 0.0) ? 0.0 : ((sh > 1.0) ? 1.0 : sh);
-          sh = 0.25 + (span * sh);
+          sh = RG_DENSITY_FLOOR + (span * sh);
           sh = (sh > 1.0) ? 1.0 : sh;
           const int    row = ((py * 4) + ROW[k]) & 63;
           const int    lane = ((px * 2) + LANE[k]) & 63;
