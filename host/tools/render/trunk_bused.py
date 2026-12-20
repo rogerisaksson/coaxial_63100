@@ -3,7 +3,7 @@
     buses = trunk_bused.laid(stood)     # {'left bus', 'right bus': [(tri, colour)]}, the trunk's joint's frame
 
 The bus comes down the spine to the pelvis and on, a trunk a leg, to each hip's yaw drive's cross on its lid, in at
-the cross's arm aimed back and in (`hip_clamped.COME`, `inlet`). What the trunk's joint sweeps as the chest bows is
+the cross's arm aimed back and in (`hip_crossed.COME`, `hip_clamped.inlet`). What the trunk's joint sweeps as the chest bows is
 the room ahead of the pelvis; so the trunk leaves the pelvis's frame - the yoke's side, the frame's plates - where a
 level line back from the cross's inlet meets it: an outlet there (`_outlet`), its pipe out of the face and bent up
 that line, and the hose laid still from its fitting into the cross (`tees.laid`), clipped where it lies long. Each

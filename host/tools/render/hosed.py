@@ -108,7 +108,7 @@ def laid():
         ends = end(span['from']), end(span['to'])
         apart = max(float(np.linalg.norm(offset + rested @ np.array(figure.AXES[axis](math.radians(sign * turned)))
                                          @ ends[1][1] - ends[0][1])) for turned in np.r_[np.arange(lo, hi, 1.0), hi])
-        out[name] = {'kind': span['kind'], 'length': round(apart + hung.SPARE_M, 4), 'from': ends[0], 'to': ends[1]}
+        out[name] = {'kind': span['kind'], 'length': round(apart + hung.spare(span), 4), 'from': ends[0], 'to': ends[1]}
     return out
 
 

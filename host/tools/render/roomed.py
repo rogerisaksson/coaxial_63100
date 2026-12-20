@@ -123,6 +123,81 @@ def outline(mask, origin, h, seed, tol=None):
             [csg.inset2d(csg.oriented(simple(lp), ccw=False), tol, outer=False) for lp in holes])
 
 
+def _held(loop, shape, origin, h):
+    """[shape] bool: the voxels of a 2D section whose middles the convex polygon `loop` (k, 2) m holds."""
+    import numpy as np
+    u, v = np.meshgrid(origin[0] + (np.arange(shape[0]) + 0.5) * h, origin[1] + (np.arange(shape[1]) + 0.5) * h,
+                       indexing='ij')
+    a, b = loop, np.roll(loop, -1, axis=0)
+    return np.all([(q[0] - p[0]) * (v - p[1]) - (q[1] - p[1]) * (u - p[0]) >= 0.0 for p, q in zip(a, b)], axis=0)
+
+
+def convex(mask, origin, h, seed, ways=24):
+    """(k, 2) m counter-clockwise, or None where `seed` (u, v) m is not free: a convex polygon round the seed in
+    the free region of the 2D section `mask` [u, v] - its voxels' middles at `origin` + (i + 1/2) `h` -, its
+    sides `ways` round, each moved out a voxel at a time in turn while the polygon comes no nearer than half a
+    voxel to a middle that is not free, nor past the section's edge: lines only, what a sketch is drawn of."""
+    import numpy as np
+    mask = np.asarray(mask, bool)
+    at = np.floor((np.asarray(seed, float) - origin) / h).astype(int)
+    if not (0 <= at[0] < mask.shape[0] and 0 <= at[1] < mask.shape[1] and mask[at[0], at[1]]):
+        return None
+    shut = np.argwhere(~np.pad(mask, 1)) - 1                         # the section's edge shut round it
+    turns = 2.0 * np.pi * np.arange(ways) / ways
+    normal = np.c_[np.cos(turns), np.sin(turns)]
+    far = ((shut + 0.5) * h + np.asarray(origin, float) - seed) @ normal.T - 0.5 * h
+    reach, open_, span = np.full(ways, 0.5 * h), np.ones(ways, bool), h * float(np.hypot(*mask.shape))
+    while open_.any():
+        for k in np.flatnonzero(open_):
+            tried = reach.copy()
+            tried[k] += h
+            if tried[k] > span or (far < tried).all(axis=1).any():    # past the section: a side the others cut off
+                open_[k] = False
+            else:
+                reach = tried
+    loop = 2.0 * span * np.array([(-1.0, -1.0), (1.0, -1.0), (1.0, 1.0), (-1.0, 1.0)])
+    for n, d in zip(normal, reach):                                  # the square cut by each side's half plane
+        side = loop @ n - d
+        cut = []
+        for (p, a), (q, b) in zip(zip(loop, side), zip(np.roll(loop, -1, axis=0), np.roll(side, -1))):
+            cut += ([p] if a <= 0.0 else []) + ([p + (q - p) * a / (a - b)] if (a <= 0.0) != (b <= 0.0) else [])
+        loop = np.array(cut)
+    return loop + np.asarray(seed, float)
+
+
+def cover(mask, origin, h, seeds, least, most, one=True):
+    """([(k, 2) m], [u, v] bool): convex polygons (`convex`) over the free region of the 2D section `mask`, and
+    the voxels they hold - one round the free middle deepest in what none yet holds, while one more holds `least`
+    of the region's voxels more or more, `most` at the most, one of them that overlaps none before it left out
+    where they are to be `one` piece;
+    then one round each of `seeds` that is free, wherever it stands: each a sketch of lines."""
+    import numpy as np
+    from scipy import ndimage
+    mask = np.asarray(mask, bool)
+    loops, held = [], np.zeros(mask.shape, bool)
+    apart = np.zeros(mask.shape, bool)                               # what a polygon left out held: not tried again
+    while len(loops) < most:
+        deep = np.asarray(ndimage.distance_transform_edt(mask & ~held & ~apart), float)
+        k = np.unravel_index(int(np.argmax(deep)), deep.shape)
+        loop = convex(mask, origin, h, (origin[0] + (k[0] + 0.5) * h, origin[1] + (k[1] + 0.5) * h))
+        if loop is None:
+            break
+        more = _held(loop, mask.shape, origin, h) & mask
+        if np.count_nonzero(more & ~held) < least * np.count_nonzero(mask):
+            break
+        if not (one and loops) or (more & held).any():
+            loops.append(loop)
+            held |= more
+        else:
+            apart |= more
+    for seed in seeds:
+        loop = convex(mask, origin, h, tuple(seed))
+        if loop is not None:
+            loops.append(loop)
+            held |= _held(loop, mask.shape, origin, h) & mask
+    return loops, held
+
+
 def digest(*parts):
     """A short fingerprint of `parts`: bytes, text or anything `repr` tells alike."""
     sha = hashlib.sha256()

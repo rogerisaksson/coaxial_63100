@@ -97,7 +97,7 @@ def test_generated_files_name_their_tools(r):
     from machine.body import mechatronics
     from tools.cores import defaults, footprint, libm, manifest, model, reach, terms, vectorized
     from tools.dev import ci, cover, misra, misra_builds, pinned, stacked, suite_names, token_budget, typed
-    from tools.render import hosed, weighed
+    from tools.render import hosed, pelvis_held, weighed
     from tools.sim import bom, dimensions, legload
     host = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
     outputs = {footprint.PATH: footprint, reach.PATH: reach, terms.PATH: terms, model.HEADER: model,
@@ -109,6 +109,7 @@ def test_generated_files_name_their_tools(r):
     outputs.update((manifest.path(robot), manifest) for robot in mechatronics.robots())
     outputs.update(dict.fromkeys(hosed.outputs(), hosed))
     outputs.update(dict.fromkeys(weighed.outputs(), weighed))
+    outputs.update(dict.fromkeys(pelvis_held.outputs(), pelvis_held))
     outputs.update(dict.fromkeys(legload.outputs(), legload))
 
     def key(path):
@@ -176,6 +177,20 @@ def test_board_schemes_are_spelt_once(r):
             bare[:4])
     stale = [p for p in schemes.APART if not schemes.URL.search(texts.get(p, ''))]
     r.check('each module APART still spells its scheme', not stale, stale)
+
+
+def test_a_pelvis_is_held_as_written(r):
+    """Each frame build's pelvis's readings as its tool wrote them (`tools.render.pelvis_held`) keep its bounds:
+    the yaw's hose bends no tighter than its kind's least, every air is kept, no print hangs past 45 degrees off
+    its build's way, and every piece of the frame carries its load cases."""
+    import tomllib
+    from tools.render import pelvis_held
+    for path in pelvis_held.outputs():
+        with open(path, 'rb') as f:
+            wrong = pelvis_held.faults(tomllib.load(f))
+        r.check("%s: the pelvis's hose, airs, prints and frame within their bounds" % os.path.basename(path), not wrong,
+                wrong)
+
 
 def test_mppi_header_mirrors_python(r):
     """`mppi/inc/mppi.h` matches `tools.cores.defaults.render_mppi()` and `machine.aircraft.se3mpc`."""

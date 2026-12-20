@@ -18,9 +18,8 @@ P36_96 = ["spine", "spine_roll", "waist", "hip_yaw", "hip_roll", "hip", "knee", 
 P40_57 = ["elbow", "neck", "head"]
 
 # The neck's and the head's boards the library's 70 mm one, 50 A, where every other joint's is the 100 mm: their
-# units are 57 mm round and draw a tenth of it, and their two boards ride the chest's tube between the trunk's
-# levers - two 100 mm boards under their guard stand 112 mm wide where the levers' faces pass 107 apart, and no
-# other place in the chest holds the pair of them.
+# units are 57 mm round and draw a tenth of it, and no place in the chest holds two 100 mm boards together, the
+# trunk's cranks and rods swept through their travel.
 [drives.inverters]
 coaxial_63050 = ["neck", "head"]
 
@@ -42,14 +41,22 @@ ankle = { ball_x = 0.039 }
 # 57 mm out, where the stock's slim gearbox left the folded thigh its way - at its deepest fold the thigh's neck
 # rises 113 mm over the hip's middle within that reach -, so the keeper's under face stands over it
 # (`tools/render/hip_checked.py` holds the air).
+# Their bus crosses the yaw in a loop hung behind the drive, no arch over its lid: the trunk's joint stands low
+# over these units, the bowed chest comes down to 2 mm over their lids and the trunk's rods' forks to 16 mm
+# behind them (`tools/render/hip_clamped.py` LOOP).
 [mounts]
-hip_yaw = { along_m = 0.129 }
+hip_yaw = { along_m = 0.129, hose = "loop" }
 
 # Every board on its own unit's back, coaxial with its motor and its gearbox: no bay on the back for the spine's
 # or the shoulders' - the chest's back is the trunk's drives' and the pack's.
+# The neck's and the head's twin rides the pack's front (`tools/render/bay_hung.py`): the spine's tube is taken end
+# to end by the trunk's drives' seat, the abduction drives' saddles and the neck's block, and on the tube the
+# bay's guard met the trunk's drives' clamp and its own clamp an abduction drive's mount. There the twin stands
+# over the trunk's levers' sweep, 10 mm off the shoulders.
 [boards]
 spine = false
 shoulder = false
+neck = { at = [0.0, 0.290, -0.0995] }
 
 # One pack where the stock carries two, in its left bay, the right one left free for a second: 15S2P of the
 # library's power cell (`library/cells.toml`: 4.5 A h, 70 g, its maker's rest curve). Full is its BMS's setting:
@@ -77,18 +84,23 @@ lay = [3, 5, 2]
 # the hips' yaw links sweep, the pelvis's eyes, nothing behind 105 mm - all as drawn - for the most of the least
 # share of its spine's 150 N m of pitch and 200 of roll over its travel: 0.82, each rod at 0.45 of its crank's
 # radius at the least, 3.5 mm of air (differential evolution, 45 poses, four seeds within two per cent; with 2 mm
-# and 0.42 it reaches 0.9). The joint's middle 77.5 mm over the hips' yaw drives' tops; a drive's hub, its crank's
+# and 0.42 it reaches 0.9). The joint's middle 80.5 mm over the hips' yaw drives' tops; a drive's hub, its crank's
 # radius and rest, the pelvis's pin, as `tools/render/trunk_laid.py` has them. The pelvis's yoke a frame of flat
 # plates, each the room through its thickness that the hips, their sweep and the chest's travel leave
 # (`tools/render/trunk_room.py`) - the web between the yaw drives bore the trunk's bow as a twist, 66 MPa where
-# its print bears 29, and behind the bands the hips' links sweep: nothing stands on their rear. A lever's eye
-# does not carry yet, 0.50 of its rod's pull: the lever is drawn on a turning ring as the stock's, where this
-# build's unit turns a flange.
+# its print bears 29, and behind the bands the hips' links sweep: nothing stands on their rear. The joint stands 3 mm
+# higher over the yaw drives than that search laid it - bowed 85 deg the chest lay on their lids - and the drives
+# 5 mm nearer the joint, 2 mm lower in the chest: a rod's upper fork passes under the shoulder; the pelvis's pin
+# 10 mm farther out and 3 mm lower, a crank a degree lower at rest: leant 35 deg and bowed back 30 a rod's low end swept through
+# its own drive's end, 3.5 mm deep; farther out it passes, and its crank swings as much farther ahead, toward the
+# abduction drive's lid - so a lever's eye is printed with a wall of 5 mm where the stock's is 8, bearing 21 MPa
+# across its bore.
 [trunk]
-over_m = 0.0775
-hub = [0.093, 0.0910, 0.0001]
-crank = [0.0851, 26.96]
-ball = [0.0952, -0.0185, -0.0795]
+over_m = 0.0805
+hub = [0.093, 0.0860, 0.0001]
+crank = [0.0851, 26.0]
+ball = [0.1050, -0.0215, -0.0795]
+eye_m = 0.005
 yoke = "frame"
 
 # What the trunk and the head hold, counted where the stock's are lumps: no part of these is chosen yet, each

@@ -1,0 +1,84 @@
+# A frame build's pelvis held to what is asked: written by host/tools/render/pelvis_held.py, not by hand.
+# The hips' yaw's hose; the least airs, mm, through the yaw's sweep and the trunk's travel; each frame
+# print's bed face and what of it hangs past 45 degrees off its build's way, cm2; each piece's least
+# margin over the trunk's load cases, the case and the voxel it is read at, mm in the pelvis's frame; the
+# stress of the carbon bonded in the frame, MPa.
+
+[crossing]
+long_mm = 160.9
+least_bend_mm = 22.8
+own_bend_mm = 20.0
+
+[airs]
+"trunk / pelvis and hips" = 2.0
+"yaw hose / chest" = 6.2
+"yaw hose / eye web" = 11.9
+"yaw hose / frame keel" = 13.5
+"yaw hose / frame plate a" = 45.4
+"yaw hose / frame plate b" = 26.5
+"yaw hose / frame plate c" = 2.7
+"yaw hose / frame side" = 8.6
+"yaw hose / left bus" = 11.6
+"yaw link / chest" = 34.5
+"yaw link / eye web" = 7.8
+"yaw link / frame keel" = 9.3
+"yaw link / frame plate a" = 3.0
+"yaw link / frame plate b" = 2.0
+"yaw link / frame plate c" = 2.4
+"yaw link / frame side" = 6.2
+"yaw link / left bus" = 37.9
+
+[prints."frame keel"]
+bed_cm2 = 55.6
+hanging_cm2 = 0.00
+
+[prints."frame plate a"]
+bed_cm2 = 109.6
+hanging_cm2 = 0.00
+
+[prints."frame plate b"]
+bed_cm2 = 124.1
+hanging_cm2 = 0.00
+
+[prints."frame plate c"]
+bed_cm2 = 174.4
+hanging_cm2 = 0.00
+
+[prints."frame side"]
+bed_cm2 = 77.2
+hanging_cm2 = 0.00
+
+[borne."trunk frame keel"]
+margin = 2.48
+case = 4
+at_mm = [20.5, 215.5, -75.5]
+
+[borne."trunk frame plate a"]
+margin = 3.36
+case = 4
+at_mm = [-42.5, 92.5, -27.5]
+
+[borne."trunk frame plate b"]
+margin = 6.08
+case = 4
+at_mm = [-39.5, 110.5, -36.5]
+
+[borne."trunk frame plate c"]
+margin = 2.45
+case = 2
+at_mm = [26.5, 134.5, 17.5]
+
+[borne."trunk frame side"]
+margin = 1.09
+case = 2
+at_mm = [-45.5, 191.5, -12.5]
+
+[carbon."ring"]
+p99_mpa = 39.9
+most_mpa = 100.1
+allowed_mpa = 300.0
+
+[carbon."web"]
+p99_mpa = 115.3
+most_mpa = 162.7
+allowed_mpa = 300.0

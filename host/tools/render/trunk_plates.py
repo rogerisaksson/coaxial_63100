@@ -32,6 +32,8 @@ GRIP_M, GRIP_WEIGHT, MARGINAL, LEAST_M, PIXEL_M = 0.004, 50.0, 0.02, 0.006, 0.00
 AXIS_M, STEP_M, ROUND_UP_M = 0.005, 0.0015, 5e-5
 #: How far past a plate's face a cut that opens on it runs, mm, and how much farther each next one, no two ending alike.
 PAST_MM, APART_MM = 0.5, 0.02
+#: The step the yaw's hose is hung at through the yaw's sweep, deg: what the plates keep off where it lies.
+YAW_STEP = 2.5
 #: The yaw the link is swept through, deg (`trunk_room.YAWED`), and the plates' names, from the lowest.
 NAMES = ('plate a', 'plate b', 'plate c', 'plate d', 'plate e', 'plate f')
 
@@ -80,6 +82,19 @@ def _runs(name, p, hip_y, turning, shell):
     return runs
 
 
+def _stood():
+    """[(part, [(tri, colour)], whether it turns with the yaw)]: the hip's still parts, the yaw's link's, and the
+    yaw's hose as it hangs at each turn of the yaw's sweep (`hung`) - where it is led down behind the drive
+    (`hip_crossed`) it hangs at the plates' heights."""
+    import numpy as np
+    from tools.render import hip_clamped as hc, hip_frame as hf, hung, tees, trunk_room as tm
+    links, (span, lay) = hc.links(), hc.hoses()['yaw']
+    swept = np.arange(tm.YAWED[0], tm.YAWED[1] + YAW_STEP / 2.0, YAW_STEP)
+    hose = [t for w in swept for t in hf.put(tees.hose(hung.path(span, -float(w))), lay)]
+    return ([(name, tris, link == 'yaw') for link in ('pelvis', 'yaw') for name, tris in links[link].items() if tris]
+            + [('yaw hose', hose, False)])
+
+
 @functools.lru_cache(maxsize=None)
 def told():
     """[(part, (r0, r1, b0, b1, y0, y1))]: every part round the left yaw axis as sectors, m and deg, the pelvis's
@@ -92,10 +107,8 @@ def told():
     links, wall = hc.links(), float(mechatronics.materials()['print_wall_m'])
     shell = max(float(np.hypot(*km._points(links['pelvis']['yaw band'], 0.001)[:, [0, 2]].T).max()), 0.0)
     out = []
-    for link, turning in (('pelvis', False), ('yaw', True)):
-        for name, tris in links[link].items():
-            if tris:
-                out += _runs(name, km._points(tris, STEP_M), hip[1], turning, shell + wall)
+    for name, tris, turning in _stood():
+        out += _runs(name, km._points(tris, STEP_M), hip[1], turning, shell + wall)
     return out
 
 
@@ -148,12 +161,13 @@ def _sources():
     import inspect
     import pathlib
     from machine.body import mechatronics
-    from tools.render import hip_clamped, hip_frame, hip_laid, knee_clamped, roomed, trunk_clamped, trunk_laid
-    from tools.render import trunk_rods, trunk_room, trunk_yokes
-    mods = (hip_clamped, hip_frame, hip_laid, knee_clamped, roomed, trunk_clamped, trunk_laid, trunk_rods, trunk_yokes)
-    own = (_sectors, _runs, told, _box, stack, _raster, _weighed, _stacked, _work)
+    from tools.render import hip_clamped, hip_crossed, hip_frame, hip_laid, hung, knee_clamped, roomed, trunk_clamped
+    from tools.render import trunk_laid, trunk_rods, trunk_room, trunk_yokes
+    mods = (hip_clamped, hip_crossed, hip_frame, hip_laid, hung, knee_clamped, roomed, trunk_clamped, trunk_laid,
+            trunk_rods, trunk_yokes)
+    own = (_sectors, _runs, _stood, told, _box, stack, _raster, _weighed, _stacked, _work)
     return [pathlib.Path(inspect.getfile(m)).read_bytes() for m in mods] + [inspect.getsource(f) for f in own] + [
-        AIR_M, BIN_M, GAP_DEG, REACH_M, GRIP_M, GRIP_WEIGHT, MARGINAL, LEAST_M, PIXEL_M, AXIS_M, STEP_M, ROUND_UP_M,
+        AIR_M, BIN_M, GAP_DEG, REACH_M, GRIP_M, GRIP_WEIGHT, MARGINAL, LEAST_M, PIXEL_M, AXIS_M, STEP_M, ROUND_UP_M, YAW_STEP,
         mechatronics.cache_id(), repr(mechatronics.robot())] + trunk_room.drawn(trunk_room.hips())
 
 

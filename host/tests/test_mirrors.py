@@ -10,7 +10,7 @@ import re
 import sys
 
 from tools.dev.focus import chosen
-from mirror_generated import (test_board_schemes_are_spelt_once, test_docs_tell_names_their_modules_hold,
+from mirror_generated import (test_a_pelvis_is_held_as_written, test_board_schemes_are_spelt_once, test_docs_tell_names_their_modules_hold,
                               test_drive_defaults_mirror_firmware,
                               test_footprint_rows_hold_their_shape, test_generated_files_name_their_tools,
                               test_mppi_header_mirrors_python,
@@ -318,6 +318,7 @@ ROSTER = (test_subsystem_calls_resolve, test_limits_live_in_one_file, test_mirro
           test_the_robots_manifest_is_its_build, test_static_compiler_and_generators,
           test_footprint_rows_hold_their_shape, test_generated_files_name_their_tools, test_suites_are_named_once,
           test_board_schemes_are_spelt_once, test_docs_tell_names_their_modules_hold,
+          test_a_pelvis_is_held_as_written,
           test_mppi_header_mirrors_python, test_drive_defaults_mirror_firmware,
           test_no_unjustified_magic_constants)
 

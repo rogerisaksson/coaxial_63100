@@ -149,10 +149,11 @@ def bayed():
 
 
 def _bay():
-    """{'bay', 'bay clamp', 'bay guard', 'bay lid', 'bay leads'}: the twin - the neck's board behind the head's, a
-    guard round both and a lid behind them - on a printed puck, the puck's nose on a band round the spine's tube,
-    under the flange of that tube's foot."""
-    from tools.render import boards, covered as cv, hip_clamped as hc
+    """{'bay', 'bay clamp', 'bay guard', 'bay lid', 'bay leads'}: the neck's and head's boards in a guard on a puck
+    banded round the spine's tube under its foot's flange, or on the pack (`bay_hung`)."""
+    from tools.render import bay_hung, boards, covered as cv, hip_clamped as hc
+    if (hung := bay_hung.parts()) is not None:
+        return {**hung, **_shoulder_bay()}
     lay, st = nl.laid(), nl.stacks()
     _seat, spine_z, tube = lay['seat']
     at, rear, front = bayed()

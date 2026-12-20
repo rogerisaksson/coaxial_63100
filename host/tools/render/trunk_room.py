@@ -1,7 +1,7 @@
 """The pelvis's room for the trunk's yoke, and the yoke framed in it over the hips' plates.
 
     got = trunk_room.room()        # {'room': bool [x, y, z], 'lo': (3,) m, 'h': m}, the pelvis's frame
-    lay = trunk_room.plates()      # {'keel': [(x0, x1, loops)], 'side': [...]}: each slab's x's, its outlines (y, z)
+    lay = trunk_room.plates()      # {'keel': [(x0, x1, loops)], 'side': [...]}: each slab's x's, its sketches (y, z)
     parts = trunk_room.parts()     # {'frame <name>': [(tri, colour)]} the trunk's joint's frame, both sides
 
 What stands round the pelvis's yoke: the hips' yaw drives - band, guard, lid, a drum at each slice of its height
@@ -12,12 +12,14 @@ The room keeps AIR_M off all of it and no farther back than the rods' pins' seat
 kept (`roomed.kept`), as every source it reads stands.
 The yoke stands on the pelvis's plates round the yaw drives' housings (`trunk_plates`), over their top: a stack
 of flat slabs printed on their faces - no overhang -, each as thick as its x's: the keel across the middle under
-the chest's rings, then a side's slabs out to the rods' forks. A slab's outline is the room over the plates
-through all its x's (`roomed.outline`) round what it reaches - the keel under the joint, the side the eyes round
-the pitch pin and the pins' line -; each print a CAD solid, its slabs stood up their x's (`cad`).
+the chest's rings, then a side's slabs out to the rods' forks. The room measures, sketches shape: a slab is
+convex polygons drawn inside the room over the plates through all its x's (`roomed.cover`) - round the eye on the
+pitch pin and round the rod's pin's seat with what room they stand in -, each stood up the slab's x's a
+prism, the prisms one CAD solid (`cad`); no outline is traced off the voxels.
 """
 import functools
 import itertools
+from typing import Any
 
 from tools.render import roomed
 
@@ -31,9 +33,17 @@ NAMES = ('keel', 'side')
 #: The box's floor under the yaw drives' bands' foot; how densely a part is sampled; a slice of the yaw drive's height
 #: and what of it is looked at from a millimetre under it, m.
 UNDER_M, STEP_M, SLICE_M, SEEN_M = 0.006, 0.002, 0.002, 0.003
-#: A slab's corners' round and its holes', m; a box larger than the yoke each way, cut off under the plates' top, mm,
-#: and its half.
-CORNER_M, HOLE_CORNER_M, CUT_MM, CUT_HALF_MM = 0.003, 0.002, 400.0, 200.0
+#: A sketch's corners' round, m; a box larger than the yoke each way - a slab's run out past the others, the plates'
+#: top cut off under -, mm.
+CORNER_M, CUT_MM = 0.003, 400.0
+#: A side's slab's thickness, m; the least share of a slab's room a sketch more must add, and a slab's sketches
+#: at the most.
+SLAB_M, MARGINAL, SKETCHES = 0.006, 0.0, 80
+#: The carbon sheet a side's web is cut of, m thick: bonded between the keel's end and the side's bed, cut to
+#: the side's inner slab's sketches. Behind the eye the chest's rear yoke sweeps a notch into the side (rolled
+#: and bowed back): the neck left under it carries the trunk's twist to the keel, and all printed it read 0.76
+#: of that - a relief at the notch's root 0.55, the neck's section is what it lacks -, 0.97 on a 2 mm sheet.
+WEB_M = 0.003
 
 
 def stated():
@@ -62,10 +72,10 @@ def _sources():
     import inspect
     import pathlib
     from machine.body import mechatronics
-    from tools.render import hip_clamped, hip_frame, hip_laid, knee_clamped, shoulder_shaped, trunk_clamped
-    from tools.render import trunk_laid, trunk_rods, trunk_yokes
-    mods = (hip_clamped, hip_frame, hip_laid, knee_clamped, shoulder_shaped, trunk_clamped, trunk_laid, trunk_rods,
-            trunk_yokes, roomed)
+    from tools.render import hip_clamped, hip_crossed, hip_frame, hip_laid, hung, knee_clamped, shoulder_shaped
+    from tools.render import trunk_clamped, trunk_laid, trunk_rods, trunk_yokes
+    mods = (hip_clamped, hip_crossed, hip_frame, hip_laid, hung, knee_clamped, shoulder_shaped, trunk_clamped, trunk_laid,
+            trunk_rods, trunk_yokes, roomed)
     own = (box, _drummed, _posed, _filling, _work)
     return [pathlib.Path(inspect.getfile(m)).read_bytes() for m in mods] + [inspect.getsource(f) for f in own] + [
         H_M, AIR_M, ROLLS, PITCHES, PAD_M, UNDER_M, STEP_M, SLICE_M, SEEN_M, mechatronics.cache_id(), repr(mechatronics.robot())] + drawn(
@@ -166,10 +176,9 @@ def room():
     return roomed.kept('pelvis', roomed.digest(*_sources()), _work)
 
 
-def _x(name):
-    """(x0, x1) m of a slab run, the left side's: the keel's from the middle to where the room first holds the eyes
-    round the pitch pin, the side's on to the rods' forks' inner faces - the outer half and the arm, which seat
-    the rods' pins, the side's outer half."""
+def _run():
+    """(eye, fork) m, the left side's slabs' run across: from where the room first holds the eye round the pitch
+    pin - the keel's half width - out to the rods' forks' inner faces."""
     import numpy as np
     from tools.render import trunk_clamped as tc, trunk_laid as tl, trunk_rods as tr
     got = room()
@@ -177,91 +186,70 @@ def _x(name):
     j = tl.joint()[0]
     xs = lo[0] + (np.arange(free.shape[0]) + 0.5) * h
     iy, iz = int((j[1] - lo[1]) / h), int((j[2] - lo[2]) / h)
-    eye = float(min(x for x, col in zip(xs, free) if x >= tc.ARM_X and col[iy, iz]))
-    fork = tl.BALL[0] - tr.LEAN_M                                                    # the rods' forks' inner faces
-    middle = 0.5 * (eye + fork)
-    return {'keel': (0.0, eye), 'side': (eye, fork), 'outer': (middle, 0.5 * (middle + fork)),
-            'arm': (0.5 * (middle + fork), fork)}[name]
-
-
-def reach():
-    """(from, to) m across of the slabs that seat a rod's pin: the outer's and the arm's, the left side's."""
-    return _x('outer')[0], _x('arm')[1]
+    return float(min(x for x, col in zip(xs, free) if x >= tc.ARM_X and col[iy, iz])), tl.BALL[0] - tr.LEAN_M
 
 
 @functools.lru_cache(maxsize=None)
 def plates():
     """{'keel': [(x0, x1, loops)], 'side': [(x0, x1, loops), ...]}: the yoke's two prints, their slabs - x's m
-    and [(outer (k, 2), [hole])] (y, z) m -: the keel across the middle (x from -x1 to x1), the room's over the
-    pelvis's plates through all of it below the chest; the left side's (the right its mirror) a slab a voxel of
-    the room, from the eyes out to the rods' forks, each the room's there and no wider than the slab inside it -
-    it only narrows outward and prints as one on its inner face."""
+    and [(k, 2)] convex sketches (y, z) m (`roomed.cover`) -: the keel across the middle (x from -x1 to x1), in
+    the room over the pelvis's plates through all of it below the chest; the left side's (the right its mirror)
+    slabs SLAB_M thick from the eyes out to the rods' forks, each in the room through its x's and no wider than
+    the slab inside it - it only narrows outward and prints as one on its inner face, an island held by that -, a sketch round
+    the rod's pin's seat and one round the eye on the pitch pin with them, as far out as each joins the rest."""
     import numpy as np
     from tools.render import trunk_laid as tl, trunk_plates as tp
     got = room()
     lo, h = got['lo'], float(got['h'])
     j, ball = tl.joint()[0], tl.BALL
     xs, ys = (lo[k] + (np.arange(got['room'].shape[k]) + 0.5) * h for k in (0, 1))
-    floor = tp.stack()[1]
-    free = got['room'] & (ys >= floor - 2.0 * h)[None, :, None]      # down past the plates: cut flush at `solid`
-    eye, fork = _x('keel')[1], _x('arm')[1]
-    ys_, zs_ = (lo[k] + (np.arange(got['room'].shape[k]) + 0.5) * h for k in (1, 2))
-
-    def deepest(section):                                # the middle of a section's widest free region
-        from scipy import ndimage
-        far = np.asarray(ndimage.distance_transform_edt(section), float)
-        k = np.unravel_index(int(np.argmax(far)), far.shape)
-        return float(ys_[k[0]]), float(zs_[k[1]])
-    seeds = [(j[1], j[2]), (ball[1] + j[1], ball[2])]
-
-    def traced(section, among):
-        loops = []
-        for seed in among:
-            got_ = roomed.outline(section, (lo[1], lo[2]), h, seed)
-            if got_ is not None and not any(roomed.inside(outer, got_[0].mean(axis=0)) for outer, _h in loops):
-                loops.append(got_)
-        return loops
-    keel = free[(xs >= 0.0) & (xs <= eye)].all(axis=0)
-    out = {'keel': [(0.0, eye, traced(keel, [deepest(keel)]))], 'side': []}
-    inside, slabs = None, []
-    for x in xs[(xs >= eye) & (xs <= fork)]:
-        section = free[int(round((x - lo[0]) / h - 0.5))]
-        section = section if inside is None else section & inside
-        if inside is not None and np.array_equal(section, inside):
-            slabs[-1][1] = x + 0.5 * h
-        else:
-            slabs.append([max(x - 0.5 * h, eye), x + 0.5 * h, section])
-        inside = section
-    slabs[-1][1] = min(slabs[-1][1], fork)
-    out['side'] = [(a, b, traced(section, seeds + [deepest(section)])) for a, b, section in slabs]
+    free = got['room'] & (ys >= tp.stack()[1] - 2.0 * h)[None, :, None]   # down past the plates: cut flush at `solid`
+    eye, fork = _run()
+    seeds, at = [(ball[1] + j[1], ball[2]), (j[1], j[2])], (lo[1], lo[2])
+    out = {'keel': [(0.0, eye, roomed.cover(free[(xs >= 0.0) & (xs <= eye)].all(axis=0), at, h, [], MARGINAL, SKETCHES)[0])],
+           'side': []}
+    inside, own, wide = np.ones(free.shape[1:], bool), np.flatnonzero((xs >= eye - 1e-9) & (xs - 0.5 * h < fork)), int(round(SLAB_M / h))
+    for cells in (own[k:k + wide] for k in range(0, len(own), wide)):       # a slab the voxels it is thick
+        loops, inside = roomed.cover(free[cells].all(axis=0) & inside, at, h, seeds, MARGINAL, SKETCHES, not out['side'])
+        if not loops:
+            break
+        out['side'].append((max(float(xs[cells[0]] - 0.5 * h), eye + WEB_M), min(float(xs[cells[-1]] + 0.5 * h), fork), loops))
     return out
 
 
 def solid(name):
-    """The keel or the left side as a CAD solid, mm, the pelvis's frame: each slab's outlines - their corners
-    rounded - stood up its x's, the slabs one solid (`cad`), cut flush on the pelvis's plates' top."""
-    import cadquery as cq
+    """The keel, the left side or its web as a CAD solid, mm, the pelvis's frame: each slab's sketches - their corners
+    rounded - stood up x from the slab's inner face to the print's far one, prisms fused; the print what every
+    slab's prisms hold from that slab outward - a slab stands wholly on the one inside it, to the sketch's own
+    lines: the side grows off its inner face on the bed and nothing of it overhangs; cut flush on the pelvis's
+    plates' top."""
+    import cadquery
     from tools.render import csg, trunk_plates as tp
-    slabs = []
-    for x0, x1, loops in plates()[name]:
-        lo, hi = (-x1, x1) if name == 'keel' else (x0, x1)
-        for outer, holes in loops:
-            ring = [csg.filleted2d(outer, r=CORNER_M)] + [csg.filleted2d(hole, r=HOLE_CORNER_M) for hole in holes]
-            work = cq.Workplane('YZ', origin=(1e3 * lo, 0.0, 0.0))
-            for loop in ring:
-                work = work.polyline([(1e3 * v, 1e3 * w) for v, w in loop]).close()
-            slabs.append(work.extrude(1e3 * (hi - lo)).val())
-    assert slabs, 'no slab of the ' + name
+    cq: Any = cadquery
+    eye = _run()[0]                                       # the web: the side's inner slab's sketches, a sheet thick
+    slabs = [(eye, eye + WEB_M, plates()['side'][0][2])] if name == 'web' else plates()[name]
+    far, near = 1e3 * slabs[-1][1], 0.0
+    body: Any = None
+    prisms: list[Any]
+    for x0, x1, loops in slabs:
+        lo = -1e3 * x1 if name == 'keel' else 1e3 * x0
+        prisms = [cq.Workplane('YZ', origin=(lo, 0.0, 0.0)).polyline(
+            [(1e3 * v, 1e3 * w) for v, w in csg.filleted2d(loop, r=CORNER_M)]).close().extrude(far - lo).val() for loop in loops]
+        held = prisms[0].fuse(*prisms[1:]) if len(prisms) > 1 else prisms[0]
+        if body is None:
+            body, near = held, lo
+        else:                                            # inside it the print stays what the slabs before left
+            body = body.intersect(held.fuse(cq.Solid.makeBox(lo - near, CUT_MM, CUT_MM, cq.Vector(near, 0.0, -0.5 * CUT_MM))))
     floor = 1e3 * tp.stack()[1]
-    below = cq.Solid.makeBox(CUT_MM, CUT_MM, CUT_MM, cq.Vector(-CUT_HALF_MM, floor - CUT_MM, -CUT_HALF_MM))
-    body = (slabs[0].fuse(*slabs[1:]) if len(slabs) > 1 else slabs[0]).cut(below)     # fused once, cut once
+    body = body.cut(cq.Solid.makeBox(CUT_MM, CUT_MM, CUT_MM, cq.Vector(-0.5 * CUT_MM, floor - CUT_MM, -0.5 * CUT_MM)))
+    assert len(body.Solids()) == 1, 'the %s in %d pieces' % (name, len(body.Solids()))
     return cq.Workplane('XY').add(body)
 
 
 def parts():
-    """{'frame keel', 'frame side', 'frame plate a' ... : [(tri, colour)]}: the yoke's prints over the pelvis's
-    plates and the plates (`trunk_plates`), the trunk's joint's frame - the keel across the middle, each other the
-    left side's and its mirror ('... right')."""
+    """{'frame keel', 'frame side', 'eye web', 'frame plate a' ... : [(tri, colour)]}: the yoke's prints over the
+    pelvis's plates, each side's carbon web (WEB_M) and the plates (`trunk_plates`), the trunk's joint's frame - the
+    keel across the middle, each other the left side's and its mirror ('... right')."""
     import inspect
     import numpy as np
     from tools.render import cad, elbow_mount as em, trunk_laid as tl, trunk_plates as tp
@@ -270,7 +258,10 @@ def parts():
     out = {}
     for name in NAMES:
         tris = cad.drawn('trunk frame ' + name, lambda name=name: solid(name), repr(plates()[name]),
-                         inspect.getsource(solid), CORNER_M, HOLE_CORNER_M, CUT_MM, tp.stack())
+                         inspect.getsource(solid), CORNER_M, CUT_MM, tp.stack())
         out['frame ' + name] = [(t + shift, em.FRAME) for t in tris]
-    out['frame side right'] = [((t * (-1.0, 1.0, 1.0))[::-1], c) for t, c in out['frame side']]
+    web = cad.drawn('trunk eye web', lambda: solid('web'), repr(plates()['side'][0]), inspect.getsource(solid), CORNER_M, CUT_MM, tp.stack(), WEB_M)
+    out['eye web'] = [(t + shift, em.CARBON) for t in web]
+    for name in ('frame side', 'eye web'):
+        out[name + ' right'] = [((t * (-1.0, 1.0, 1.0))[::-1], c) for t, c in out[name]]
     return {**out, **tp.parts()}

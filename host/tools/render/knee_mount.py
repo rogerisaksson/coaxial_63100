@@ -313,6 +313,11 @@ def _points(tris, step=0.001):
     return np.concatenate(out)
 
 
+def points(tris, step=0.001):
+    """(n, 3): `tris` [(tri, colour)] sampled `step` m apart - a part's cloud, for an air read off it."""
+    return _points(tris, step)
+
+
 def tree(points):
     """What `_least` looks through: `points` in a KD-tree, built once for a sweep's every turn."""
     from scipy.spatial import KDTree

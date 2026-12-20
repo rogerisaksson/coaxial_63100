@@ -42,7 +42,7 @@ def _least(mine, others):
     import numpy as np
     names, owner, tree = others
     best = (1.0, '', '')
-    for name, tris in mine:
+    for name, tris in ((n, t) for n, t in mine if t):    # a part nothing is drawn of, none
         d, i = tree.query(km.points(tris, STEP_M))
         k = int(np.argmin(d))
         best = min(best, (float(d[k]), name, names[int(owner[i[k]])]))

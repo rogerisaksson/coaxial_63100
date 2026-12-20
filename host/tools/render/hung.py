@@ -99,9 +99,16 @@ def reach(span):
     return max(float(np.linalg.norm(b @ km.rx(f).T - a)) for f in np.r_[np.arange(lo, hi, 1.0), hi])
 
 
+def spare(span):
+    """What the span's hose is cut longer than its fittings' farthest, m: SPARE_M, and - its fittings facing one
+    way, the hose a loop hung between them ('loop') - the half circle it turns back through at its least bend."""
+    from machine.body import mechatronics
+    return SPARE_M + (math.pi * float(mechatronics.materials()['hoses'][span['kind']][4]) if span.get('loop') else 0.0)
+
+
 def long(span):
-    """The span's hose's length, m: its fittings' farthest (`reach`) and SPARE_M."""
-    return round(reach(span) + SPARE_M, 4)
+    """The span's hose's length, m: its fittings' farthest (`reach`) and what it is cut longer (`spare`)."""
+    return round(reach(span) + spare(span), 4)
 
 
 def least(span):

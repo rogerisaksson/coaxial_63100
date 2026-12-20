@@ -26,6 +26,7 @@ import sys
 if __package__ in (None, ''):
     sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 
+from machine.body import mechatronics  # noqa: E402
 from tools.render import elbow_mount as em  # noqa: E402
 from tools.render import foot  # noqa: E402
 from tools.render import hip_frame as hf  # noqa: E402
@@ -46,7 +47,7 @@ COLLAR_R, COLLAR_X, STUB_R = (0.013, 0.016), 0.007, 0.005
 #: A fork: its cheeks' thickness and play off the collar, their round about the stubs and the polymer bushings' in
 #: them, its base's thickness and how far up the rod from its cross's middle the base stands - at the pelvis, at the
 #: crank: leant 36 and 25 deg the collars' corners reach 14.6 and 17.5 mm up toward it -; m.
-CHEEK_LEAST, PLAY_M, FORK_R, BUSH_R = 0.004, 0.0005, 0.013, 0.007
+CHEEK_LEAST, PLAY_M, FORK_LEAST, BUSH_R = 0.004, 0.0005, 0.013, 0.007
 BASE_M, BASE_UP = 0.008, (0.018, 0.020)
 #: The swivel: its stem's radius and its thread's pitch - a steel M8 -, its polymer thrust washer's radius and
 #: thickness, the pocket for the stem's nut in the lower block; m.
@@ -56,7 +57,10 @@ STEM_R, STEM_P, WASHER_R, WASHER_M, NUT_M = 0.004, 0.00125, 0.008, 0.0015, 0.006
 #: middle, m - leant 25 deg the upper fork's cheeks come to 75.7 mm -, how far in from the gable the band's outer
 #: face stands, still on the output ring - leant 35 deg and bowed back near dead centre the leaves' inner edge sweeps
 #: the gable's plane 0.7 mm off, 35 to 38 mm round -, and how far off the gearbox's still housing the band's bed, m.
-SPREAD_LEAST, EYE_M, EYE_X, BAND_IN, HOUSE_AIR = 80.0, 0.008, 0.073, 0.002, 0.002
+SPREAD_LEAST, EYE_X, BAND_IN, HOUSE_AIR = 80.0, 0.073, 0.002, 0.002
+#: The eye's wall as a build prints it (`[trunk] eye_m`) - thinner where what rides the chest stands before the
+#: crank's swing -, else the stock's; `held` tells what it bears across the bore.
+EYE_M = float(mechatronics.robot().get('trunk', {}).get('eye_m', 0.008))
 #: The cartridge's width - the calf's leaves narrowed: there a 15 mm cartridge passes the drive's output ring's
 #: face 1.5 mm off -, m, and a leaf's bow as a share of its length.
 WIDE_M, BOW = 0.0135, 0.095
@@ -66,7 +70,7 @@ BUSHING_MPA, POLYMER = 80.0, (226, 222, 206)
 #: The arm's root in its band's outside, a pin's end past its cross's collar, a stub's past its fork's cheek and its root
 #: in the collar, a bushing's faces past its cheek's, the cartridge's blocks' half past the outermost leaf, m.
 ROOT_IN_M, PIN_PAST_M, STUB_PAST_M, STUB_IN_M, SKIN_M, BLOCK_PAST_M = 0.0005, 0.003, 0.0015, 0.002, 0.0003, 0.003
-#: What a fork's cheeks and an arm's root grow by at a time till they carry the pull (`_grown`), m and deg.
+#: What a fork's cheeks and round and an arm's root grow by at a time till they carry the pull (`_grown`), m and deg.
 CHEEK_STEP, SPREAD_STEP = 0.0005, 5.0
 
 
@@ -242,23 +246,26 @@ def _seated(load, moment, r, deep):
 
 
 def _grown():
-    """(SEAT_M, CHEEK_M, SPREAD, EYE_IN) as a build's own pull asks: the least - the stock's -, each grown by its
-    step until it carries the most a rod is asked (`worst`) - the pelvis's pin's seat a millimetre at a time, the
-    forks' cheeks half a one, a lever's arm's root 5 deg round its band, its eye's bore a millimetre in past the
-    band's bed, a boss toward the chest's middle."""
+    """(SEAT_M, CHEEK_M, FORK_R, SPREAD, EYE_IN) as a build's own pull asks: the least - the stock's -, each grown
+    by its step until it carries the most a rod is asked (`worst`) - the pelvis's pin's seat a millimetre at a
+    time, the forks' cheeks half a one where they bear on their bushings, the forks' round half a one where the
+    cheeks are pulled across beside them, a lever's arm's root 5 deg round its band, its eye's bore a millimetre
+    in past the band's bed, a boss toward the chest's middle."""
     from machine.body import structural
     load, solid = worst(), 1e6 * structural.PAHT_CF[2]
-    seat, cheek, spread, eye = SEAT_LEAST, CHEEK_LEAST, SPREAD_LEAST, 0.0
+    seat, cheek, fork, spread, eye = SEAT_LEAST, CHEEK_LEAST, FORK_LEAST, SPREAD_LEAST, 0.0
     while _seated(load, load * LEAN_M, PIN_R[0], seat) > solid:
         seat = round(seat + 0.001, 6)
-    while load > solid * 2.0 * 2.0 * min(BUSH_R, FORK_R - BUSH_R) * cheek:
+    while load > solid * 2.0 * 2.0 * BUSH_R * cheek:
         cheek = round(cheek + CHEEK_STEP, 6)
+    while load > solid * 2.0 * 2.0 * (fork - BUSH_R) * cheek:
+        fork = round(fork + CHEEK_STEP, 6)
     while _arm(load, spread) > solid:
         spread += SPREAD_STEP
     deep = EYE_X - laid()['x0']
     while _seated(load, load * (tl.HUB[0] - EYE_X), PIN_R[1], deep + eye) > solid:
         eye = round(eye + 0.001, 6)
-    return seat, cheek, spread, eye
+    return seat, cheek, fork, spread, eye
 
 
 def held():
@@ -280,6 +287,7 @@ def held():
     return {'band': ks.hooped(ks.torque('ankle'), 1e3 * lay['ring'], 1e3 * lay['grip'], 1e3 * lay['wall']),
             'lever arm': solid / _arm(load),
             'lever eye': solid / _seated(load, crank, PIN_R[1], eye_l),
+            'eye wall': solid * 2.0 * EYE_M * eye_l / load,
             'crank pin': rod / (32.0 * crank / (math.pi * (2.0 * PIN_R[1]) ** 3)),
             'pelvis pin': rod / (32.0 * pelvis / (math.pi * (2.0 * PIN_R[0]) ** 3)),
             'pelvis seat': solid / _seated(load, pelvis, PIN_R[0], SEAT_M),
@@ -295,7 +303,7 @@ def held():
 
 #: The seat, the cheeks, the arm's root and the eye's boss as this build's rods' pull asks: the stock's where they
 #: carry it.
-SEAT_M, CHEEK_M, SPREAD, EYE_IN = _grown()
+SEAT_M, CHEEK_M, FORK_R, SPREAD, EYE_IN = _grown()
 
 
 def main():
