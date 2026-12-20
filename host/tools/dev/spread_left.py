@@ -8,8 +8,8 @@ its reason and its way off the list (tests/test_spread.py); a suite's tolerance,
 keep it from here. Measured on arm64 Linux (Neoverse V3 and N2, GCC 13) and arm64 macOS (M1, GCC 15), each once.
 """
 from tools.dev.suites_named import (AERO_CORE, CONTROLLER, DAQ_API, DOCKS, ERRANDS, GAZE, HOTSWAP, LEAP, MPPI_CORE,
-                                    NATIVE, ORTHO, SCENARIOS, SE3_GRIP, VECTORIZED, VIEWS_BUILT, VIEWS_DEMO, VIEWS_FRONT,
-                                    VIEWS_JITTER)
+                                    NATIVE, NATIVE_BODY, NATIVE_SYSID, ORTHO, SCENARIOS, SE3_GRIP, SIGHT, VECTORIZED,
+                                    VIEWS_BUILT, VIEWS_DEMO, VIEWS_FRONT, VIEWS_JITTER, VIEWS_KITTY, VIEWS_STUTTERS)
 from tools.dev.suites_views import DRAWN
 
 #: The platforms beside the reference (`tools.dev.spread`): arm64 Linux, the robot's C for SVE2; arm64 macOS, NEON;
@@ -32,8 +32,8 @@ _CGL = ("MuJoCo's renderer asks CGL for a pixel format the macOS runner's virtua
         '(CGLError: invalid pixel format)',
         "the eyes rendered where the runner has no GPU's pixel format, as EGL in software does on Linux")
 #: A suite that draws the robot as CAD (`suites_views.DRAWN`): its part draws it first, on one baton.
-_DRAWN = ("slow there, held on arm64 Linux instead (the user's call): the robot's OCCT drawings, cold, take 332 to 368 s "
-          'on the macOS runner against 82 on arm64 Linux, and a part that holds one ends past the reference\'s',
+_DRAWN = ("slow there, held on arm64 Linux instead (the user's call): the robot's OCCT drawings, cold, take 332 to "
+          "368 s on the macOS runner against 82 on arm64 Linux, and a part that holds one ends past the reference's",
           'the drawings made as fast on macOS, or carried between runs warm, then measured there again')
 #: A suite that holds the wall's time on three processors.
 _THREE = 'on the macOS runner of three processors'
@@ -52,7 +52,14 @@ NOT_YET: dict[str, dict[str, tuple[str, str]]] = {
         LEAP: _JUMP,
         VIEWS_BUILT: _ROOMS,
         AERO_CORE: _OBJDUMP, MPPI_CORE: _OBJDUMP,
-        GAZE: _CGL, VIEWS_FRONT: _CGL,
+        GAZE: _CGL, VIEWS_FRONT: _CGL, SIGHT: _CGL, VIEWS_STUTTERS: _CGL,
+        NATIVE_SYSID: ("the native board's identification ran 1868 s alone %s, 100 s on x86-64: past any part's "
+                       'time' % _THREE,
+                       "the native board's pace there traced: the wall it waits on, or its loop too slow on that runner"),
+        NATIVE_BODY: ("the native board's body did not end in the 60 minutes its probe was given %s" % _THREE,
+                      "the native board's pace there traced, as its identification's"),
+        VIEWS_KITTY: ("the front page under a typed terminal never stands whole on the macOS runner: 300 s waiting in "
+                      'typed_at.until, the suite cut', "the page's terminal traced there: what it waits for"),
         NATIVE: ("two timing checks - the board's clock keeping the wall's, 500 periods of the timer - %s: a fault or "
                  "the runner's load, not yet known" % _THREE,
                  'the Renode and numerics lane measuring them there; the checks are not loosened'),
