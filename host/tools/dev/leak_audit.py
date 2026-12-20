@@ -183,7 +183,7 @@ def probe_callable(fn, warmup=3, cycles=15, top=5) -> dict[str, Any]:
 def _la_builtin_workload(target):
     """Return a zero-argument callable for built-in workload `target` (`native`, `relays`, `recordings`)."""
     if target == 'native':
-        import tools.cores.native  # noqa: F401
+        importlib.import_module('tools.cores.native')     # its cores laid before the workload is timed
         from coaxial import Coaxial63100
         from machine.rig.links import NATIVE_URL
 

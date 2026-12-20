@@ -1,4 +1,5 @@
 """The tools as MCP declares them, and each argument coerced to its schema."""
+from typing import Any
 
 
 _PIN = {'type': 'string', 'description': 'Pin as PORT+NUMBER, e.g. B2 or E15'}
@@ -9,7 +10,7 @@ _PORT = {'type': 'string', 'description': 'Port letter A-K'}
 BOARD_INFO_KINDS = ('all', 'analog', 'digital', 'reserved', 'identity',
                     'subsystems', 'parts')
 
-TOOLS = [
+TOOLS: list[dict[str, Any]] = [
     {
         'name': 'board_info',
         'description': "Identity, clock, the channels the board reports with their directions, and what is fitted on it. kind narrows it to one section.",

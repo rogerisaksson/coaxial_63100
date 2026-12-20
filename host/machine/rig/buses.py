@@ -364,7 +364,7 @@ def share(limbs, threads=None):
     limb, else shared out by their boards, the heaviest first onto the lightest."""
     threads = (os.cpu_count() or 1) if threads is None else threads
     count = max(1, min(len(limbs), threads // THREADS_A_LIMB))
-    groups = [[0, []] for _ in range(count)]
+    groups: list[list[Any]] = [[0, []] for _ in range(count)]
     for k in sorted(range(len(limbs)), key=lambda k: -len(limbs[k])):
         lightest = min(groups, key=lambda g: g[0])
         lightest[0] += len(limbs[k])

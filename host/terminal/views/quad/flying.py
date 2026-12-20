@@ -434,14 +434,14 @@ class Flying(apart.Apart):
             time.sleep(LOOK_S)
         raise RuntimeError('the flight went silent %.0f s while linking' % wait_s)
 
-    def close(self, wait=1.0, told=None):
+    def close(self, wait=1.0, heard=None, told=None):
         """The flight stopped (`apart.Apart.close`), waited on while its closing says its steps - each
-        `told` (share, words) and the last kept (`unlinked`)."""
-        def heard(state):
+        `told` (share, words) and the last kept (`unlinked`); `heard`, the world's own, asked of each state too."""
+        def hearing(state):
             step = state.get('unlinking') if isinstance(state, dict) else None
             if step is not None:
                 self.unlinked = step
                 if told is not None:
                     told(*step)
-            return step is not None
-        super().close(wait, heard=heard)
+            return step is not None or (heard is not None and bool(heard(state)))
+        super().close(wait, heard=hearing)

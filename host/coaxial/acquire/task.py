@@ -254,7 +254,7 @@ class Task:
             out['dt'].append(record.dt)
         return out
 
-    def catalogue(self):
+    def catalogue(self) -> list[dict[str, Any]]:
         """Everything this board can put in a record, named."""
         chart = self.board.system.channel_map()
         rows = [{'name': c['signal'], 'kind': 'analog',

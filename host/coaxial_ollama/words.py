@@ -59,7 +59,7 @@ LINK_DIAGNOSE_HINT = ("A question about why the board is not answering, or "
                       "raw step text back at the operator.")
 
 # Named subsets: a debug job knows roughly what it will touch.
-SETS = {
+SETS: dict[str, tuple[str, ...]] = {
     'read': ('board_info', 'devices', 'analog_read', 'digital_read',
              'imu', 'angle', 'thermal', 'orientation', 'self_test',
              'afe_power', 'link', 'link_diagnose'),

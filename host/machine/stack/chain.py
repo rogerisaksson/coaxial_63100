@@ -293,7 +293,7 @@ def _carried(b, tau1, tau0, qdd, qdd0, limit, pairs):
     return s0 * scale, tau, qdd
 
 
-def step(b, s, ask, regime, stopped=False, compliant='sensed'):
+def step(b, s, ask, regime, stopped=False, compliant: str | bool = 'sensed'):
     """{tau, qacc, bears, cop, over, slack, held, holds, modes, borne, scale, residual, foreseen, met, al}: `ask` as
     `wrench.step` takes it, no sole standing; `borne` each contact's force (k, 3), world; `modes` each contact's
     (`chain_qp.unknowns`: 1 a static sled, 2 a kinetic one); `scale` what the robot's drives carry of the ask,

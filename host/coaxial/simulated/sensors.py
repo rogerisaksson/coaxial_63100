@@ -59,7 +59,7 @@ class SimulatedImu(ImuSensor):
             'sw_patch': 0,
         }
 
-    def peek(self):
+    def peek(self) -> dict[str, Any]:
         """A timebase, then whatever has been enabled - framed the way a real
         cargo on channel 3 is, Figure 5-2.
         """

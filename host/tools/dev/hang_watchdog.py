@@ -81,7 +81,7 @@ def _ha_bounded_comm(proc, timeout_s=5.0):
         return '', 'pipe drain timed out after %.1f s' % timeout_s
 
 
-def watch_command(argv, timeout_s=30.0, sample_s=0.25, cwd=HOST, env=None):
+def watch_command(argv, timeout_s=30.0, sample_s=0.25, cwd=HOST, env=None) -> dict[str, Any]:
     """Run `argv` under a hang watchdog that distinguishes deadlocks from infinite loops."""
     run_env = dict(env if env is not None else os.environ)
     run_env.setdefault('PYTHONFAULTHANDLER', '1')
@@ -149,7 +149,7 @@ def run_watchdog(suites=None, timeout_s=60.0, jobs=None):
         return list(pool.map(_one, chosen))
 
 
-def check_pytest_timeout(suite=None, timeout_s=30.0):
+def check_pytest_timeout(suite=None, timeout_s=30.0) -> dict[str, Any]:
     """Run `pytest --timeout=N --timeout-method=thread` when `pytest-timeout` is installed."""
     has_plugin = importlib.util.find_spec('pytest_timeout') is not None
     if not has_plugin:

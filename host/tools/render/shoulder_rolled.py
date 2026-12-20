@@ -8,6 +8,7 @@ import functools
 import math
 import os
 import sys
+from typing import Any
 
 if __package__ in (None, ''):
     sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
@@ -280,7 +281,7 @@ BACK = ((0.0, 0.0, -1.0), (0.0, 1.0, 0.0), (1.0, 0.0, 0.0))
 
 
 @functools.lru_cache(maxsize=None)
-def span():
+def span() -> dict[str, Any]:
     """Bus hose across Stage 1's rear clevis pin (`hung`), facing across `(X_ABD, 0)` at mid-travel."""
     lay, (l0, l1) = laid(), lever_z()
     x, near = l1 + tees.FITTING[0], lay['pin'] + HOSE_CLEAR_M

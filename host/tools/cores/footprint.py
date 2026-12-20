@@ -150,7 +150,7 @@ def moved(mode):
     return out['h'], tops
 
 
-def turned(deg, way, walked_s, arc=0.0):
+def turned(deg, way, walked_s, arc=0.0) -> tuple[Any, Any, Any]:
     """((bands, K) the robot's reach over a turn in place by `deg` toward `way` (+1 left) and its settling,
     about the robot's pelvis's place and heading as it began - walked `walked_s` turning `arc` rad/s, and
     still -, (forward, left) m the robot's pelvis's end there, s it took)."""

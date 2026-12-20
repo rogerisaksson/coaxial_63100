@@ -98,7 +98,7 @@ class Commissioning:
 
     # -- step 1: the AFE --------------------------------------------------
 
-    def _noise_rows(self, moments):
+    def _noise_rows(self, moments) -> dict[str, Any]:
         apc = self.amps_per_code()
         rows = {}
         for name, ch in moments['channels'].items():
@@ -117,7 +117,7 @@ class Commissioning:
         gd = self.rig.board.gate_drivers
         gd.configure(sync=True)
         off = self._noise_rows(self.drive.moments.read(periods))
-        out = {'gates_off': off, 'periods': periods,
+        out: dict[str, Any] = {'gates_off': off, 'periods': periods,
                'trigger': gd.state()['trigger']}
         if zero_vector:
             self._stage()

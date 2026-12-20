@@ -24,6 +24,7 @@ import functools
 import math
 import os
 import sys
+from typing import Any
 
 if __package__ in (None, ''):
     sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
@@ -191,7 +192,7 @@ def _knee_loads(patch, turn, corner):
     line y, its push along it -: each alone, and all at once."""
     import numpy as np
     ld, none = kl.loads('knee'), np.zeros(3)
-    each = [(none, np.array([ld['swing'], 0.0, 0.0])), (none, np.array([0.0, 0.0, ld['lateral']])),
+    each: list[tuple[Any, Any]] = [(none, np.array([ld['swing'], 0.0, 0.0])), (none, np.array([0.0, 0.0, ld['lateral']])),
             (none, np.array([0.0, ld['torsion'], 0.0])), (np.array([0.0, ld['axial'], 0.0]), none)]
     each.append((sum(f for f, _m in each), sum(m for _f, m in each)))
     return [[(patch, turn @ f, turn @ m, -corner)] for f, m in each]
@@ -229,7 +230,7 @@ def drawn(name):
     if not topo.ready(case):
         return None
     _room_, turn, corner, _at, _up = _room(name, SHAPED[name][0])
-    got = topo.shaped(case)
+    got: dict[str, Any] = topo.shaped(case)
     if got['margin'] < 1.0 or got['lost']:
         return None
     return [(1e-3 * (tri + corner) @ turn, em.FRAME) for tri in topo.faced(got, case)]
@@ -258,7 +259,7 @@ def told(log=None):
     """{name: {'room', 'grams': g before and after, 'margin', 'level', 'lost', 'hung'}} of each print shaped."""
     out = {}
     for name in SHAPED:
-        got = topo.shaped(cases()[name], log)
+        got: dict[str, Any] = topo.shaped(cases()[name], log)
         layers = got['solid'].transpose(1, 0, 2)
         out[name] = {'room': round(float(got['room']), 1), 'grams': round(float(got['grams']), 1),
                      'margin': round(float(got['margin']), 2), 'level': float(got['level']), 'lost': int(got['lost']),

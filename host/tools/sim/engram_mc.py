@@ -217,7 +217,7 @@ def _wobble_samples(samples, seed):
     return tuple([0.0] + [round(sown.uniform(rng, -SPREAD_RAD, SPREAD_RAD), 4) for _ in range(samples - 1)])
 
 
-def _swept(tasks, workers):
+def _swept(tasks, workers) -> list[dict[str, Any]]:
     """The trials of `tasks`, a shard each, over `workers` processes where more than one."""
     if workers <= 1 or len(tasks) == 1:
         return [row for task in tasks for row in run_shard(task)]

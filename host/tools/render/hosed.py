@@ -20,6 +20,7 @@ it to this.
 import math
 import os
 import sys
+from typing import Any
 
 if __package__ in (None, ''):
     sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
@@ -102,7 +103,7 @@ def laid():
             q = turn @ np.array([at[0] + mid * point, at[1], at[2]])
             return q + offset * point if side == 'still' else rested.T @ q
 
-        def end(fitting):
+        def end(fitting) -> list[Any]:
             side, at, leaves = fitting
             return [above if side == 'still' else below, put(side, at), put(side, leaves, False)]
         ends = end(span['from']), end(span['to'])

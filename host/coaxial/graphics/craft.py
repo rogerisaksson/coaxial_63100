@@ -26,6 +26,7 @@ corners in the arc's plan with CORNER for their cells. Gripped, it squeezes once
 holds, DATA, MARKED in its top edge.
 """
 import math
+from typing import Any
 
 from coaxial.graphics.approach import AMBER, ASPECT, DATA, ease, free, hashed, put
 from coaxial.graphics.raster import BRAILLE_BITS
@@ -86,7 +87,7 @@ JET_LIGHT, JET_FLICKER, JET_FADE = 0.9, 37.0, 0.6
 OPEN_MORE, SQUEEZE, LEAST_W, LEAST_H = 1.2, 0.06, 40, 14
 
 
-def under_way(t):
+def under_way(t) -> tuple[int, float, float, str] | None:
     """The pass under way at `t`: (its number, k along it, its side +-1, 'corner' or 'by'),
     or None."""
     n = int(t // SLOT)
@@ -171,7 +172,7 @@ def _by(width, height, side, board):
     return (lambda k: (column, y(k))), size
 
 
-def pose(width, height, t, board):
+def pose(width, height, t, board) -> dict[str, Any] | None:
     """The pass on at `t`: {k, side, kind, x, y, heading, bank, roll, size, sized, fade,
     speed, track, board}, or None; `board` None a bound of the frame's own."""
     now = under_way(t)

@@ -76,7 +76,7 @@ def played(row, told, scene, seconds=SECONDS, laid=None, texts=None):
     p[ortho.GAIN] = 1.0
     for slot, v in row.items():
         p[slot] = float(v)
-    command = {'twist': tuple(float(x) for x in told['twist']),
+    command: dict[str, Any] = {'twist': tuple(float(x) for x in told['twist']),
                'entries': [('patch', ortho.ROW.pack(patch.ROW_ID, int(1e3 * (LAY_S - 1.0)), int(1e3 * gait.BLEND_S), 0, *p),
                             ('patch',))] if row else []}
     command.update({'grip': float(told['grip'])} if 'grip' in told else {})

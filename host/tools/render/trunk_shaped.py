@@ -18,6 +18,7 @@ its place, `told` what each kept; with OUT_DIR the solids are written as STL, on
 """
 import os
 import sys
+from typing import Any
 
 if __package__ in (None, ''):
     sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
@@ -115,7 +116,7 @@ def cases():
     return {name: made[name](name, h, share) for name, (h, share) in SHAPED.items()}
 
 
-def shaped(name, log=None):
+def shaped(name, log=None) -> dict[str, Any]:
     """A print shaped (`topo.shaped`): run once, then from .cache/topo."""
     return topo.shaped(cases()[name], log)
 

@@ -1,6 +1,7 @@
 """Orbit, pan, zoom, mouse, and keyboard handlers for the SYSTEM ATLAS terminal page."""
 import math
 import webbrowser
+from typing import Any
 
 from terminal.ui import bindings
 from terminal.ui.screen import ENTER_KEYS
@@ -47,7 +48,7 @@ def wheeled(state, _keys, moved_by):
         zoomed(state, math.exp(moved_by))
 
 
-def mouse(state):
+def mouse(state) -> dict[str, Any]:
     """`run_view`'s mouse for the page, held from its start: a left drag turns the tree, a right drag moves
     it, the wheel brings it near, a left click opens the node under it."""
     return {'mouse': True, 'select': frozenset(),

@@ -19,7 +19,7 @@ ACCUMULATE_MAX = 32767
 MASK32 = 0xFFFFFFFF
 
 
-CHANNELS = [
+CHANNELS: list[dict[str, Any]] = [
     {'index': 0, 'adc': 3, 'channel': 1, 'pin': 'PC3_C/PC2_C',
      'differential': True, 'signal': 'Phase U'},
     {'index': 1, 'adc': 1, 'channel': 3, 'pin': 'PA6/PA7',

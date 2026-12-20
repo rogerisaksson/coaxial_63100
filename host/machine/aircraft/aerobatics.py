@@ -195,7 +195,7 @@ def laid(card):
                      for way, figure, w in zip(ways, figures, words_per)]}
 
 
-def routine(card=CARD):
+def routine(card=CARD) -> dict[str, Any]:
     """A routine at its first row: the row it is on, when that began, the row it left and the
     row flown last; its card and that card's table (`laid`)."""
     return {'row': 0, 'at': 0.0, 'was': dict(card[0][1]), 'flown': dict(card[0][1]),

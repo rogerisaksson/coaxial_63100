@@ -164,10 +164,10 @@ class Observer(Subsystem):
         self.board.drive.configure(motor_pole_pairs=pairs)
 
         record = self.board.drive.params()
-        measured = (got['poles']['measured']
-                    and all(got.get(k, {}).get('measured')
-                            for k in ('deadtime', 'l_map', 'flux'))
-                    if electrical else False)
+        measured = bool(got['poles']['measured']
+                        and all(got.get(k, {}).get('measured')
+                                for k in ('deadtime', 'l_map', 'flux'))
+                        if electrical else False)
         found = Identified(
             name=('%dN%dP' % (slots, 2 * pairs)) if slots else name,
             r=record['motor_r'], ld=record['motor_ld'],

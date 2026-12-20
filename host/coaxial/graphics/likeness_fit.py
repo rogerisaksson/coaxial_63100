@@ -1,5 +1,6 @@
 """A figure's joints found on its mesh, and the mesh laid on the robot: trunk, legs and hung arms."""
 import math
+from typing import Any
 
 from coaxial.graphics import fall
 from machine.body import figure
@@ -28,7 +29,7 @@ LAST_SECTOR = 126
 BEND_HALF_M, BEND_M, ARM_ALL_M, ARM_UNDER_M, ARM_GROWS_M = 0.03, 0.06, 0.03, 0.025, 0.02
 
 
-def joints(v):
+def joints(v) -> dict[str, Any]:
     """A T-posed figure's joints found on its corners `v` (no hair, none left out), m: its crown,
     its arms' axis (y, z), fingertip, armpit, elbow and wrist (x), its crotch, hip, knee and
     ankle (y), its leg's axis at the hip and at the ankle (x, z)."""

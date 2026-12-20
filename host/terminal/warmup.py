@@ -423,7 +423,7 @@ def _worked(slots, lock, idx, fn):
             slots[idx][1] = True
 
 
-def _progress(snap, creep, shown):
+def _progress(snap, creep, shown) -> tuple[float, str, str, bool]:
     """(the share to show, never under `shown`, the label and the detail of the first task not done, whether all are) of
     `snap` (the tasks' slots), one not begun taken as far as `creep`."""
     done_n = sum(1 for s in snap if s[1])

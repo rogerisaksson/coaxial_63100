@@ -18,6 +18,7 @@ LinAlgError, nothing after it run; else 0.
 """
 import itertools
 import re
+from typing import Any
 
 import numpy as np
 
@@ -377,7 +378,7 @@ def _named(prog, ins, outs, batch):
     return head + ['  (void)%s;' % x for x in names + ['w', 'ext', 'blas', 'model', 'data', 'call']]
 
 
-def c(prog, name, orders=None, batch=False):
+def c(prog, name, orders=None, batch=False) -> tuple[str, dict[str, Any]]:
     """(C11 source of `void name(...)` (the module's), its layout: places, the workspace's doubles,
     each einsum's order, the input and output blocks' spans) - `orders` each einsum's where known,
     else read off its own values. `batch`: `prog` one state's, its arrays' first axis 1, the C

@@ -14,6 +14,7 @@ it: what it does to the frame is the core's observers'. No branch: a choice is a
 or 1, a bound a least or a most.
 """
 import math
+from typing import Any
 
 from machine import libm
 from machine.aircraft import compile as aircraft_compile, pull, quad, turns
@@ -101,7 +102,7 @@ def idle():
     return len(quad.ROTOR_AT) * quad.K_THRUST * quad.IDLE_RAD_S ** 2 / quad.MASS_KG
 
 
-def fresh():
+def fresh() -> dict[str, Any]:
     """The law's own before its first pass: its spot, world (x, z), m, and the speed that went
     at last, m/s; its heading as (cos, sin) about up from z toward x; the collective asked
     last, m/s^2; the axis its rotors' axis turned about last, world; the payloads made;

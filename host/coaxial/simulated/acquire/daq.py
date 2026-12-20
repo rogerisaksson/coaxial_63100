@@ -50,9 +50,9 @@ class SimulatedDaq(Acquisition):
     PHASES = tuple(c['index'] for c in CHANNELS if c['differential'])
 
     def __init__(self):
-        self._lock = freed_on_fork(threading.RLock())     # freed in a forked child, as the drive's is
+        self._lock = freed_on_fork(threading.RLock())
         self._core = DaqCore(RING_BYTES)
-        self._cfg = None
+        self._cfg: dict[str, Any] | None = None
         self.clock: Any = None
         self.drive: Any = None
         self.thermal: Any = None
@@ -226,7 +226,7 @@ class SimulatedDaq(Acquisition):
             {'signal': 'TIM1_CH3N/PWMWL', 'direction': 'out'},
             {'signal': 'TIM1_CH3/PWMWH', 'direction': 'out'})
 
-    def layout(self):
+    def layout(self) -> dict[str, Any]:
         fields = []
         for i in self._order:
             signal, unit, diff = self.TABLE[i]

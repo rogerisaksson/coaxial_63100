@@ -7,6 +7,7 @@ import re
 import subprocess
 import urllib.request
 from contextlib import suppress
+from typing import Any
 
 from coaxial.memory import physical
 from machine.rig import links
@@ -17,7 +18,7 @@ except ImportError:            # not Windows
     winreg = None
 
 # Approximate resident size at Q4_K_M, in GB, and the layer count.
-CATALOGUE = [
+CATALOGUE: list[dict[str, Any]] = [
     {'tag': 'llama3.1:8b',  'gb': 4.9,  'layers': 32, 'ram_gb': 8,
      'note': 'small and quick; Measured inventing tool arguments - see FINDINGS'},
     {'tag': 'qwen2.5:7b',   'gb': 4.7,  'layers': 28, 'ram_gb': 8,
@@ -200,7 +201,7 @@ def _ollama_vram_gb(host=links.OLLAMA):
                for entry in data.get('models', [])) / float(GIB)
 
 
-def _gpus_nvidia_smi():
+def _gpus_nvidia_smi() -> list[dict[str, Any]]:
     """Cards, and what is already on them."""
     try:
         out = subprocess.check_output(
@@ -283,7 +284,7 @@ def probe(host=links.OLLAMA):
     """Measure this host: what it has, and what is left of it."""
     cores, threads, cpu_note = _cpu()
     ram, ram_free, ram_note = _ram_gb()
-    gpus = _gpus_nvidia_smi()
+    gpus: list[dict[str, Any]] = _gpus_nvidia_smi()
     how = 'nvidia-smi'
     if not gpus:
         gpus = _gpus_registry()

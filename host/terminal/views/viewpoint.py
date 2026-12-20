@@ -11,6 +11,7 @@ The viewpoint's keys are the page's, bound where every key is (`humanoid_keys.RO
 """
 import math
 import time
+from typing import Any
 
 from coaxial.graphics import engine, gynoid
 from terminal.ui import console, phosphor
@@ -128,7 +129,7 @@ def panned(state):
     return (x + SHOULDER_M * state.get('shoulder', 1.0), y)
 
 
-def mouse(state, size, click):
+def mouse(state, size, click) -> dict[str, Any]:
     """`run_view`'s mouse: held throughout, F the page's pace; a left click on the viewport -
     left of the right-hand HUD column - `click` (state), a left drag turns - across, the other
     way round the robot than the arrows, and returns behind it on release -, a right drag moves,

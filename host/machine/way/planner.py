@@ -85,7 +85,9 @@ def answered(ask: dict[str, Any]):
 def main():
     """The robot's planner apart: each ask answered (`aside.serve`), its things those of the ask before
     where it tells them SAME (`Planner.ask`)."""
-    from machine.way import dock, route  # noqa: F401 - warm before the first ask
+    import importlib
+    for warm in ('machine.way.dock', 'machine.way.route'):     # laid before the first ask
+        importlib.import_module(warm)
     kept: dict = {}
 
     def served(ask):

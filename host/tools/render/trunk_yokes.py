@@ -18,6 +18,7 @@ calf's, drawn for its boards, not yet for the trunk's loads.
 import math
 import os
 import sys
+from typing import Any
 
 if __package__ in (None, ''):
     sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
@@ -195,7 +196,7 @@ def laminated(h=1.0):
         bore, held = room & (np.hypot(x, y) <= 1e3 * BORE_R + 1.5), room & foot
         # known(the stack's middle, half its two faces' sum, m to mm)
         at = np.array((0.0, 0.0, 0.5e3 * (z0 + z1))) - 1e3 * np.array([v[0] for v in axes])
-        case = topo.case('trunk ' + name, room, held | bore, held, [[(bore, got[name], np.zeros(3), at)] for got in loads],
+        case: dict[str, Any] = topo.case('trunk ' + name, room, held | bore, held, [[(bore, got[name], np.zeros(3), at)] for got in loads],
                          h, 1.0)
         mesh, basis, cells, fixed, vectors = topo.meshed(case)
         free, dofs = np.setdiff1d(np.arange(basis.N), fixed), basis.nodal_dofs

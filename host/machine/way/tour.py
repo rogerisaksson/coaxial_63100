@@ -77,7 +77,7 @@ _TWIST_THOUGHTS = {
 }
 
 
-def format_cmd(kind, value=None):
+def format_cmd(kind, value=None) -> str:
     """Format a dispatched agent/LLM command for the viewport and HUD feed."""
     return {
         True: lambda k, _v: ' '.join('%s=%s' % (key, format_cmd(key, val).split('=', 1)[-1]) for key, val in k.items()),
@@ -196,8 +196,8 @@ def compile_prompt(text, now=None):
 from machine.errors import noop as _noop
 
 #: Doing required (with no joint program playing) before a tour rise verb fires, and after it before the step ends.
-_WAIT_BEFORE: dict[str, Any] = {'rise_chair': 'seated', 'rise_bed': 'bed_rest'}
-_WAIT_AFTER: dict[str, Any] = {'rise_chair': ('stand', 'rest'), 'rise_bed': ('stand', 'rest')}
+_WAIT_BEFORE: dict[Any, Any] = {'rise_chair': 'seated', 'rise_bed': 'bed_rest'}
+_WAIT_AFTER: dict[Any, Any] = {'rise_chair': ('stand', 'rest'), 'rise_bed': ('stand', 'rest')}
 _NO_BEFORE = (math.inf, None, '')
 _NO_AFTER = (None, ())
 

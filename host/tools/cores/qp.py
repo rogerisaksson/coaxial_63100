@@ -7,6 +7,7 @@
 import ctypes
 import functools
 import threading
+from typing import Any
 
 import numpy as np
 
@@ -43,9 +44,9 @@ def _rows(a, shape):
         np.ascontiguousarray(a, _F64).reshape(shape))
 
 
-def _state(work_len: int, need: int):
+def _state(work_len: int, need: int) -> list[Any]:
     """This thread's [how many rows act, its address, the rows, their multipliers, the workspace], the rows' room `need`."""
-    state = getattr(_qp_tls, 'state', None)
+    state: list[Any] | None = getattr(_qp_tls, 'state', None)
     if state is None:
         nact = ctypes.c_int(0)
         state = _qp_tls.state = [nact, ctypes.byref(nact), np.zeros(128, dtype=_I32), np.zeros(128, dtype=_F64),

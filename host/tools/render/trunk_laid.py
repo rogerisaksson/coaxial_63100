@@ -33,6 +33,7 @@ import functools
 import math
 import os
 import sys
+from typing import Any
 
 if __package__ in (None, ''):
     sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
@@ -201,7 +202,7 @@ def cases():
             + [((0.0, p1), bow)])
 
 
-def reached(steps=(5, 9)):
+def reached(steps=(5, 9)) -> dict[Any, Any]:
     """{(roll, pitch): `able` there} over the build's travel, deg: `steps` poses across the roll's, across the
     pitch's."""
     import numpy as np

@@ -1,5 +1,6 @@
 """C11 retro gauges: VU needle, ground and vertical speeds, MAGI Sync-Ratio scope, hex bus strip."""
 import math
+from typing import Any
 
 from coaxial.graphics.bezel import crowded, edged, framed
 from coaxial.graphics.callouts import packed
@@ -259,7 +260,7 @@ def _readout(top: int, title: str, unit: str, told: str, slots: dict) -> dict:
     `slots` - {first cell: (its slot's four cells, ink)} - over them, framed with `title` and `unit`."""
     out = {}
     _framed(out, top, 1, top + GS_ROWS + 1, title, unit, VU_NOTE_INK)
-    cells = [[0, GS_DIGIT_INK] for _ in range(GS_ROWS * VU_W)]
+    cells: list[list[Any]] = [[0, GS_DIGIT_INK] for _ in range(GS_ROWS * VU_W)]
     lit = {GS_AT + GS_STEP * k: (DIGIT_CELLS[int(ch)], GS_DIGIT_INK) if ch != ' ' else (DIGIT_CELLS[8], GS_GHOST_INK)
            for k, ch in enumerate(told)}
     for at, (four, ink) in {**lit, **slots}.items():

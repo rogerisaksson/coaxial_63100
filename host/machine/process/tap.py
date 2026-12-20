@@ -19,6 +19,7 @@ robot's last blend done, or at rest its last blend done - its own blend the mini
 """
 import ctypes
 import math
+from typing import Any
 
 from machine import libm
 
@@ -213,7 +214,7 @@ def attached(name):
     from machine.texts import patch
     from machine.process import rcu, worker
     link, state = rcu.Link.found(name), fresh()
-    held = {'seq': None, 'table': None, 'at': math.inf}
+    held: dict[str, Any] = {'seq': None, 'table': None, 'at': math.inf}
     x_buf = np.zeros(RAW)
 
     def hook(s):

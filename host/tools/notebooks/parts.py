@@ -1,4 +1,5 @@
 """The cells every notebook shares, and the one shape they are laid out in."""
+from typing import Any
 #: A name only this kernelspec carries: two CPython 3.14.7s here, one without
 #: the packages, and the editor picked that one by version.
 KERNEL = 'coaxial_63100'
@@ -46,7 +47,7 @@ def paper(title, summary, sections, results, bench, references, device=True, mod
     """# title, summary; 1 Setup: the guide, the knob; the sections; close; Results; Bench; References.
     `device`: the paper opens a Coaxial63100 as `device` and closes it; else only the knob.
     `mode`: (the ExecutionMode's name, why)."""
-    cells = [md('# %s\n\n%s' % (title, summary)), md('## 1 Setup'), md(GUIDE), code(KNOB % mode)]
+    cells: list[Any] = [md('# %s\n\n%s' % (title, summary)), md('## 1 Setup'), md(GUIDE), code(KNOB % mode)]
     if device:
         cells.append(code(OPEN))
     for number, (heading, body) in enumerate(sections, start=2):

@@ -22,6 +22,7 @@ import time
 
 from coaxial_ollama import daemon
 from coaxial_ollama.client import MODEL
+from typing import Any
 from machine.rig import links
 
 #: The tool that asks each port whether the board is there.
@@ -102,7 +103,7 @@ def initialized(exe, just_started, args):
     return say('ok', 'daemon', 'prompt cache off, checkpoints capped, one model at a time')
 
 
-def chosen(args):
+def chosen(args) -> dict[str, Any]:
     """{model, num_gpu, why, host}: the model this machine runs, as capability.py answers setup.ps1 and dbg -m auto
     alike; the tag this bench was built on where the machine cannot be measured."""
     words = ['-m', 'coaxial_ollama.capability', '--json', '--prefer', args.prefer]

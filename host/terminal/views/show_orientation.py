@@ -462,7 +462,7 @@ def main(argv=None):
     board_view = stage()
     terminal = board_view.is_terminal
     leaving = None
-    view = {'zoom': ZOOM,
+    view: dict[str, Any] = {'zoom': ZOOM,
             'quaternion': (0.0, 0.0, 0.0, 1.0), 'frame': 0}
     state = _opened(drawing)
     tally = Freshness()

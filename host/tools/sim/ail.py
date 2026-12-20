@@ -23,6 +23,7 @@ import os
 import random
 import sys
 import traceback
+from collections.abc import Iterator
 from typing import Any
 from machine import sown
 
@@ -114,7 +115,7 @@ class _Hand:
         self.g = self.s['g']
         self.lodge = _lodge(self.g, forward=True)
         # the robot's page's scanner (test_errands'): without it F had no offer and docked nothing
-        self.st = {'body': SN(send=lambda **cmd: self.sent.append(cmd)), 'scanner': scanner.VisionScanner(), 'tour': None,
+        self.st: dict[str, Any] = {'body': SN(send=lambda **cmd: self.sent.append(cmd)), 'scanner': scanner.VisionScanner(), 'tour': None,
                    'yaw': 180.0, 'pad': humanoid_keys.pad(), 'now': worker.told(self.s)}
         if keyboard:
             self.st['keyboard'] = lambda: set(self.word)
@@ -255,7 +256,7 @@ def _relayed(calls, jobs):
             'faults': [{'kind': 'crash', 't': 0.0, 'detail': (text or '')[-300:]}]}
 
 
-def _driven(a):
+def _driven(a) -> Iterator[tuple[int, dict[str, Any]]]:
     """(seed, run) of `a`'s seeds (`_relayed`)."""
     calls = [('ail_%d' % seed, (seed, a.seconds, a.eyes, None, None, a.held)) for seed in range(a.first, a.first + a.seeds)]
     for label, run in _relayed(calls, a.jobs):

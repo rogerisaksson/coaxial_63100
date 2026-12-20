@@ -21,6 +21,7 @@ import argparse
 import glob
 import os
 import sys
+from typing import Any
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 
@@ -213,7 +214,7 @@ def classed(rgb, mask):
     return np.where(mask, out, -1), bright
 
 
-def measured(rgb, mask, body=None):
+def measured(rgb, mask, body=None) -> dict[str, Any]:
     """{'palette': {class: share}, 'air': share, 'edge': share, 'girth': share} of what `mask`
     tells of the colours `rgb` (rows, columns, 3), `body` what of it is held (all of it
     unless told): the shares of its body's dots in each of CLASSES; of its outline closed
@@ -252,7 +253,7 @@ def apart(a, b):
 #: black frame on a blue ground from behind (robot_3) and seated (robot_4), white plates and red actuators
 #: (robot_5 from behind, robot_6 walking), a black suit and white plates from behind (robot_7). A host that
 #: keeps the pictures holds those it names to these (test_views_bared).
-PICTURED = {
+PICTURED: dict[str, dict[str, Any]] = {
     'robot 1.png': {'palette': {'dark': 0.434, 'grey': 0.321, 'light': 0.243, 'red': 0.0, 'yellow': 0.0, 'green': 0.0,
                                 'blue': 0.001, 'magenta': 0.0}, 'air': 0.122, 'edge': 0.281, 'girth': 0.107},
     'robot 2.png': {'palette': {'dark': 0.5, 'grey': 0.21, 'light': 0.115, 'red': 0.0, 'yellow': 0.0, 'green': 0.006,

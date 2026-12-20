@@ -22,6 +22,7 @@ import functools
 import math
 import os
 import sys
+from typing import Any
 
 if __package__ in (None, ''):
     sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
@@ -93,7 +94,7 @@ def ends(roll=0.0, pitch=0.0):
 
 
 @functools.lru_cache(maxsize=None)
-def laid():
+def laid() -> dict[str, Any]:
     """{'at': the hub's (y, z), 'x0': the band's inner face - the lever's bed -, 'x1': its outer, BAND_IN in from
     the gable, 'grip': how long its bore grips the ring, 'gable', 'g0': the gearbox's inner end, 'ring': the output
     ring's radius, 'wall': the band's, 'pin': the crank's pin's (y, z) at rest, 'rim': the band's outside} of the left

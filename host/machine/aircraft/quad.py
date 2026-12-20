@@ -316,7 +316,7 @@ class Sky:
         if self.data.ncon and self.hit is None:
             self.hit = self._struck(self.data)
 
-    def step(self, speeds, dt, air=None):
+    def step(self, speeds, /, dt, air=None):
         """The frame `dt` s on under the rotors at `speeds`, mechanical rad/s: each one's thrust
         up its axis at its place, their drags' torques about it, the air on the frame - still,
         or `air` (`blown`): its drag against the wind where it is, a quarter of it at each

@@ -118,7 +118,7 @@ class _Bridge:
         self.rows, self.pins = [], {}
         self.feed: Any = None
         # The link is this thread's alone.
-        self.clock = {'at': 0.0, 'state': None, 'triggers': None, 'sweeps': 0.0}
+        self.clock: dict[str, Any] = {'at': 0.0, 'state': None, 'triggers': None, 'sweeps': 0.0}
         # The library's own reader, sampled before the drain below empties it.
         self.link = {'host': 0, 'peak': 0, 'dropped': 0, 'backlog': None,
                      'rate': 0.0, 'reads': 0, 'records': 0, 'seen': 0, 'bits': 0.0,

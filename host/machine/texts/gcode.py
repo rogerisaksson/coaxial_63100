@@ -25,6 +25,7 @@ rig's leg to the robot's own), each joint clamped to its drive's range and each 
 """
 import math
 import os
+from typing import Any
 
 from machine import libm
 from machine.body import defrobot, figure, mechatronics
@@ -214,7 +215,7 @@ def parse(source):
     return header, np.array(times, float), words, np.array(rows, float).reshape(len(rows), -1)
 
 
-def read(path):
+def read(path) -> tuple[Any, Any, Any, Any]:
     """`parse` of the program at `path`."""
     with open(path, encoding='utf-8') as f:
         return parse(f.read())

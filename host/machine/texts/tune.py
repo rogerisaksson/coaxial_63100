@@ -115,7 +115,8 @@ def _tops(text):
 
 
 def _suite_literals(path, name, toks):
-    out, frames, said = [], [], None
+    out, said = [], None
+    frames: list[list[Any]] = []
     for tok, start, end in toks:
         if tok in ('(', '['):
             frames.append([said if _keyword(said) else None, None, 0, None])

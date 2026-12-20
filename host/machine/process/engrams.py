@@ -385,7 +385,7 @@ def _played_in(g, slot, keep):
     return prev if isinstance(prev, dict) and prev.get('name') == slot and prev.get('keep', '') == keep else None
 
 
-def swap(g, engram, keep='', s=None):
+def swap(g, engram, keep='', s=None) -> dict[str, Any]:
     """Hot-swap `engram` (instance or registered name) into `g` (and `s` if given) with C0 continuity; `keep` unsaid,
     into the slot the robot's text plays its move in (`kept`)."""
     engram = get(engram)

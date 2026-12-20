@@ -168,7 +168,7 @@ def sized(state):
     return max(DRAWING_MIN_W, room(state['size'][0])), max(12, state['size'][1] - 6)
 
 
-def frame(state, node):
+def frame(state, node) -> tuple[Any, ...]:
     """(target, distance) that frames `node` and what it opens - the trunk whole at none -, standing in the
     view's middle (aim.centred); the mirror's world whole, the applications what they light."""
     if state['mirror'] or apping(state):

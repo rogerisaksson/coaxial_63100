@@ -155,7 +155,7 @@ def _upper(at):
     return out
 
 
-def stood():
+def stood() -> list[Any]:
     """[(piece, the link it rides, its sides, (n, 3, 3) its triangles in the pelvis's frame)]: every printed piece
     where the whole stands it, the robot at rest."""
     at = frames()
@@ -256,7 +256,7 @@ def _row(row):
                   'inertia': [round(float(q), 8) + 0.0 for q in inertia]}
 
 
-def laid(jobs=None):
+def laid(jobs=None) -> dict[str, dict[str, Any]]:
     """{piece: {'on': the link it rides, 'sides', 'kg', 'at': its centre m, 'inertia': (ixx, iyy, izz, ixy, ixz,
     iyz) about it kg m^2, that link's frame, 'bonded': whether it sits on carbon}}: the build's printed frame, each
     piece stood where the whole draws it (OFF_M) and weighed, a process a core the batch is left
