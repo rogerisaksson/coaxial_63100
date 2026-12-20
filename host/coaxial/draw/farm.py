@@ -67,7 +67,7 @@ class Farm:
                supersample=ascii3d.SUPERSAMPLE, *, zoom=1.0, centre=None,
                light=None, aspect=ascii3d.CELL_ASPECT, cull=ascii3d.CULLING):
         """The same picture `ascii3d.render` draws, in parallel."""
-        cols, rows, cell_rows, distance, scale, cx, cy = ascii3d.setup(
+        cols, _rows, cell_rows, distance, scale, cx, cy = ascii3d.setup(
             self.model, matrix, width, height, distance, zoom, supersample,
             aspect=aspect, centre=centre)
         lamp = light if light else ascii3d.light_position()

@@ -26,7 +26,7 @@ TRACK, TRAIL, TRAIL_STEPS, TRUTH, WATTS, YOKE = (
     _cf.TRACK, _cf.TRAIL, _cf.TRAIL_STEPS, _cf.TRUTH, _cf.WATTS, _cf.YOKE)
 gutters, layout, phase_ink, span = _cf.gutters, _cf.layout, _cf.phase_ink, _cf.span
 _bars, _gauge, level, mark, _overlay, tube = (
-    _cf._bars, _cf.gauge, _cf.level, _cf.mark, _cf.overlay, _cf.tube)
+    _cf.bars, _cf.gauge, _cf.level, _cf.mark, _cf.overlay, _cf.tube)
 
 
 def _drive(amps, full=None):

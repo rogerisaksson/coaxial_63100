@@ -92,7 +92,6 @@ def meter(world):
 def ticked(m, world):
     """`m` (`meter`) on by `world`'s pass."""
     import numpy as np
-    from machine.body import drives
     share, turns = world.motor / world.kt * world.driven, world.data.qvel[world.vadr] / m['free']
     amps = share[m['first']] + m['sign'] * share[m['second']]
     m['peak'], m['square'] = np.maximum(m['peak'], np.abs(amps)), m['square'] + amps * amps

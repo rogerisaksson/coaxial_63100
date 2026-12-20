@@ -21,7 +21,7 @@ def tell(g, gym, heard_fn, cmd):
     tw = cmd.get('twist')
     if tw is not None and tw[0] <= 0.0 and tw[1] == 0.0 and tw[2] == 0.0:
         g['_steer_spin'] = g['_steer_arc'] = False
-    governing = bool(g.get('_twist_active')) and g.get('active_entry') in se2._SE2
+    governing = bool(g.get('_twist_active')) and g.get('active_entry') in se2.SE2
     if g.get('asked') != tw or (tw is not None and not governing and g.get('governed') != tw and se2.doing(g) != 'brake'):
         heard_fn(g, gym, dict(cmd, _errand_cmd=True))
 

@@ -132,7 +132,7 @@ def stack():
     low = max(y1 for name, (_r0, _r1, b0, b1, _y0, y1) in told() if name in links['yaw'] and b1 - b0 >= 360.0 - 1e-6)
     high = max(y1 for name, (_r0, _r1, _b0, _b1, _y0, y1) in told() if name in ('yaw still', 'yaw guard', 'yaw lid', 'yaw band'))
     j = np.asarray(tl.joint()[0], float)
-    x0, x1, z0, z1 = _box()
+    _x0, x1, z0, z1 = _box()
     (r0, r1), (p0, p1) = tl.travel()
     for r in np.linspace(r0, r1, tm.ROLLS):
         for p in np.linspace(p0, p1, tm.PITCHES):
@@ -289,7 +289,7 @@ def parts():
     j = tl.joint()[0]
     shift = np.array((0.0, -j[1], -j[2]))
     out = {}
-    for k, (y0, y1, up) in enumerate(laid()):
+    for k, (_y0, _y1, _up) in enumerate(laid()):
         tris = cad.drawn('trunk ' + NAMES[k], lambda k=k: solid(k), laid(), told(), _box(), inspect.getsource(_cuts),
                          inspect.getsource(solid), PAST_MM, APART_MM)
         name = 'frame ' + NAMES[k]

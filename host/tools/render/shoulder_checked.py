@@ -44,7 +44,7 @@ def aired(step=5.0, ease=3.0):
     out = FAR_M
     for roll in np.arange(sr.TRAVEL[0] + ease, sr.TRAVEL[1] - ease + 0.1, step):
         c, s = math.cos(math.radians(roll)), math.sin(math.radians(roll))
-        out = min(out, float(km._least(fork, moving @ np.array([[c, s, 0.0], [-s, c, 0.0], [0.0, 0.0, 1.0]]).T + piv, h)))
+        out = min(out, float(km.least(fork, moving @ np.array([[c, s, 0.0], [-s, c, 0.0], [0.0, 0.0, 1.0]]).T + piv, h)))
     return out
 
 

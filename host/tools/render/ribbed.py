@@ -329,7 +329,6 @@ def plate(h=4.0):
 
 def told(got):
     """A sized case's lines: what it weighs beside its room, its margin, each way's share, its twist."""
-    import numpy as np
     columns = got['room'].any(axis=1)
     out = ['%.1f g of %.1f g all solid, margin x%.2f, %d rounds' % (got['grams'], got['whole'], got['margin'],
                                                                      got['rounds'])]

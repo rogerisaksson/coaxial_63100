@@ -91,12 +91,6 @@ def _box(name, at, half, contacts, extra=''):
         (name,) + tuple(at) + (name,) + tuple(half) + (contacts, extra))
 
 
-def _round(name, at, radius, half, contacts, extra=''):
-    """An upright cylinder's body: its axis along y, `half` its half height."""
-    return '<body name="%s" pos="%g %g %g"><geom name="%s" type="cylinder" size="%g %g" zaxis="0 1 0"%s%s/></body>' % (
-        (name,) + tuple(at) + (name, radius, half, contacts, extra))
-
-
 def roof_y(x):
     """The roof's underside over the walls at `x`, m: the ridge over the middle, the eaves at HIGH."""
     return HIGH + (WIDE - abs(x)) * libm.tan(math.radians(PITCH_DEG))

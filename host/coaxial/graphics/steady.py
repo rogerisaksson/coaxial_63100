@@ -6,7 +6,7 @@ def _vote(held, now, grid, tone, width, height):
     the previous frame's glyph and tone, unless the frames before and
     after it agree against it.
     """
-    (g2, t2), (g1, t1) = held
+    (g2, _t2), (g1, t1) = held
     g0, t0 = now
     for py in range(height):
         r2, r1, r0 = g2[py], g1[py], g0[py]

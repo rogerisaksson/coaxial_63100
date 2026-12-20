@@ -126,7 +126,7 @@ def tuned(root, steps, ran=None):
     up to `steps` times from the texts as they are, each step printed; its runs `ran`'s (`runs`'s
     signature: the relay's where none, windows on the robot's running loop at runtime)."""
     from machine.texts import tune, voicing
-    gr, tx, fr = tune.grammar(), tune.texts(), suite._robot()
+    gr, tx, fr = tune.grammar(), tune.texts(), suite.robot()
     table = tune.walked(root, gr, tx)
     cols, refused = tune.reach(root, table, tx, fr)
     print(walk_report(root, table, cols, refused), flush=True)
@@ -240,7 +240,7 @@ def moved(root, state):
     the robot plays, each behaviour of its gym, whose voices differ as its texts are and with `state` - a
     gait on its walk moved by its walk's numbers too."""
     from machine.texts import maneuver, tune
-    fr, tx = suite._robot(), tune.texts()
+    fr, tx = suite.robot(), tune.texts()
     was, now = tune.evaluated(tx), tune.evaluated(tune.given(state, tx))
     names = dict.fromkeys(list(was[0]) + list(maneuver.PLAYED) + [e[0] for e in was[1]] + list(tune.WHOLE))
     return [n for n in names if n != root and _voices(n, was, fr) != _voices(n, now, fr)]
@@ -303,7 +303,7 @@ def main(argv=None):
     if args.reach:
         gr, tx = tune.grammar(), tune.texts()
         table = tune.walked(args.root, gr, tx)
-        print(walk_report(args.root, table, *tune.reach(args.root, table, tx, suite._robot())))
+        print(walk_report(args.root, table, *tune.reach(args.root, table, tx, suite.robot())))
         return 0
     kept(args.root, *tuned(args.root, args.steps), args.write)
     return 0

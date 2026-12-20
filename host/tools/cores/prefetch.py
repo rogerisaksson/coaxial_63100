@@ -35,18 +35,18 @@ _KEEP_LIBS: list = []
 
 def current() -> bool:
     """Whether `prefetch.c` is already loaded or compiled on disk for this host."""
-    return _lib.cache_info().currsize > 0 or build.is_built([SOURCE], [], 'prefetch', FLAGS)
+    return lib.cache_info().currsize > 0 or build.is_built([SOURCE], [], 'prefetch', FLAGS)
 
 
 def ensure():
     """Compile and load `prefetch.c` if a host C compiler is available."""
     if build.find_cc() is None:
         return None
-    return _lib()
+    return lib()
 
 
 @functools.lru_cache(maxsize=1)
-def _lib():
+def lib():
     """Compile and load `prefetch.c` once per process with native instruction-set flags."""
     path, _warn = build.cached([SOURCE], [], 'prefetch', FLAGS)
     lib = ctypes.CDLL(path)
@@ -64,7 +64,7 @@ def _lib():
 def caches() -> CacheInfo:
     """Return live host CPU cache geometry `CacheInfo(line, l1d, l1i, l2, l3)` in bytes."""
     out = (ctypes.c_uint64 * 5)()
-    _lib().pf_caches(out)
+    lib().pf_caches(out)
     return CacheInfo(*(int(v) for v in out))
 
 
@@ -76,7 +76,7 @@ def _pin_symbol(sym_addr: int, cap_b: int = 0) -> tuple[int, int]:
         if base <= sym_addr < base + size:
             return base, (min(size, cap_b) if cap_b else size)
     span = (ctypes.c_uint64 * 2)()
-    _lib().pf_pin_code(ctypes.c_uint64(sym_addr), span)
+    lib().pf_pin_code(ctypes.c_uint64(sym_addr), span)
     base, size = int(span[0]), int(span[1])
     if base and size:
         _PINNED_TEXT[base] = (base, size)
@@ -464,7 +464,7 @@ class Loader:
 
     def all(self) -> int:
         """Execute bottom-up `L3 -> L2 -> L1` hardware prefetch across all staged spans."""
-        self.lines_all = int(_lib().pf_prefetch_all(self._ap, self._lp, self._cp, self.info.line))
+        self.lines_all = int(lib().pf_prefetch_all(self._ap, self._lp, self._cp, self.info.line))
         self.lines_hot = int(self.cuts[5] - self.cuts[1]) and int(
             (self.tier_bytes[0] + self.tier_bytes[1]) // self.info.line)
         self.lines_l1 = int(self.tier_bytes[0] // self.info.line)
@@ -472,12 +472,12 @@ class Loader:
 
     def hot(self) -> int:
         """Execute `L2 -> L1` hardware prefetch for law and 1 kHz inner-loop working sets."""
-        self.lines_hot = int(_lib().pf_prefetch_hot(self._ap, self._lp, self._cp, self.info.line))
+        self.lines_hot = int(lib().pf_prefetch_hot(self._ap, self._lp, self._cp, self.info.line))
         return self.lines_hot
 
     def l1(self) -> int:
         """Execute `L1` hardware prefetch for the 1 kHz inner-loop working set alone."""
-        self.lines_l1 = int(_lib().pf_prefetch_l1(self._ap, self._lp, self._cp, self.info.line))
+        self.lines_l1 = int(lib().pf_prefetch_l1(self._ap, self._lp, self._cp, self.info.line))
         return self.lines_l1
 
     def stats(self) -> dict:

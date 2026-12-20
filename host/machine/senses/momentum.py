@@ -94,7 +94,7 @@ def laid(body):
     o.weight, o.upright, o.reach, o.still = body.mass * G, ob.UPRIGHT_COS, ob.REACH_M, ob.STILL_M_S
     o.alpha = kernel.said('configure-momentum-observer', 'observer-bandwidth-hz') * 2.0 * math.pi
     o.loss[:] = body.m.dof_frictionloss[:body.n].tolist()
-    driven = [k for k, j in enumerate(JOINTS) if body.driven[k]]
+    driven = [k for k, _j in enumerate(JOINTS) if body.driven[k]]
     o.driven_joint[:] = driven
     o.driven_at[:] = [5 + names.index(JOINTS[k]) for k in driven]
     _boxed(o, body, driven)
@@ -123,7 +123,7 @@ def _pointed(o, ob, names):
     o.pushes = cols[-1] + len(edges[-1])
     if o.pushes > gmo.GMO_PUSH:
         raise ValueError('its points push %d ways, wbc_gmo.h at most %d' % (o.pushes, gmo.GMO_PUSH))
-    for p, (shares, seg, point, normal) in enumerate(points):
+    for p, (shares, seg, point, _normal) in enumerate(points):
         o.link[p], o.edges[p], o.col[p] = names.index(_link(seg)), len(edges[p]), cols[p]
         o.world[p], o.soled[p] = int(shares[0][0] in ob.UPRIGHT), int(shares[0][0] == 'plantar-bilateral')
         o.local[p][:] = list(point)

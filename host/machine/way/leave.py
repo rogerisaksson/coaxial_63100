@@ -10,7 +10,7 @@
     leave.faced(g, gym, er, c, heard, heard_say)    # facing it: the errand over, its keys' again
 
 Risen, the robot stands 4-5 cm inside the box its chair is to its cocoon, 3 cm off its bed's: the thing its own
-to leave (`cocoon._leaving`) and every way but the one out refused. The robot treads on its heading (`place`, as
+to leave (`cocoon.leaving`) and every way but the one out refused. The robot treads on its heading (`place`, as
 onto a dock) to where it stands a stop's spread clear of the thing (`cocoon.out`), no further than the room that
 way allows; there, its walk's stop not fitting the room ahead (`cocoon.fits`: off its chair a table 0.46 m on, its
 W refused), the robot turns in place the nearest way that clears its things (`dock.turns`) onto a heading it

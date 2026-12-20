@@ -18,7 +18,7 @@ from motor.pmsm import WINDING_J_PER_K, WINDING_K_PER_W
 from tools.cores import defaults, stand
 
 #: world_drive.c's slots.
-_DRIVES = Slots(stand.SLOTS)
+DRIVES = Slots(stand.SLOTS)
 
 #: The most of the wall's time the law is run at one request, s: a board nobody asked for
 #: longer stood still that long. Under any procedure's wait (commissioning's ramp, 1.05 s);
@@ -74,7 +74,7 @@ class SimulatedDrive(DrivePlant, DriveCapture, DriveControl):
     def __init__(self):
         # One rotor, two threads; a forked child's own (`freed_on_fork`).
         self._lock = freed_on_fork(threading.RLock())
-        self._slot = _DRIVES.take(self)
+        self._slot = DRIVES.take(self)
         self._lib = stand.library()
         self._law = stand.law(self._slot, self.TS)
         self._sp = {'id_ref': 0.0, 'iq_ref': 0.0, 'theta': 0.0,

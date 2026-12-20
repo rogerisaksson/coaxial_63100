@@ -8,10 +8,10 @@ from coaxial.graphics import creases, engine, paint, preload, solids, stereotype
 from coaxial.graphics.creases import OUTLINE_EXACT
 from coaxial.graphics import approach as _approach
 from coaxial.graphics import craft as _craft
-from coaxial.graphics.ground import (_BACKDROP_STATIC as _geometries, GROUND_SPEED,
+from coaxial.graphics.ground import (BACKDROP_STATIC as _geometries, GROUND_SPEED,
                                      RUNG_SPACING, ground)
 from coaxial.graphics.lines import edge, outline
-from coaxial.graphics.wireframe_wire import _edges, fast_packed_ansi, rows, wire
+from coaxial.graphics.wireframe_wire import edges, fast_packed_ansi, rows, wire
 from machine.rig import ansi
 from coaxial.graphics.shading import (BIAS, FLOOR, LIGHT, PIVOT, SHADOW_DIM, SLOPE, SUN_MIN, dots,
                                       expose, _face, glow, rim, shadowmap)
@@ -117,7 +117,7 @@ def model(zoom=1.0, least=0):
         solid = decimated(path, divisions)
     except (OSError, ValueError):
         solid = parametric()
-    return _edges(), solid
+    return edges(), solid
 
 
 #: How many frames a NEW pose is drawn in full before the face is held

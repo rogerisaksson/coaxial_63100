@@ -12,7 +12,7 @@ from machine import libm
 from machine.way import obstacles
 from machine.way.route_curves import (
     BRAKE, CENTRIPETAL_SCALING, CORNER_SPEED, DKAPPA, SLOWEST, TURN,
-    _aim, cell as _cell, clothoid, _free, line, room, widest,
+    aim, cell as _cell, clothoid, _free, line, room, widest,
 )
 from machine.law import se2, stride
 from machine.eyes import grids, sight, voxels
@@ -121,7 +121,7 @@ def centre(i, j):
     return (voxels.X_M[0] + (i + 0.5) * voxels.CELL_M, voxels.Z_M[0] + (j + 0.5) * voxels.CELL_M)
 
 
-#: Cached `(key, at, (nx, nz), ones)` for `(X_M, Z_M, CELL_M)` (`_grid`).
+#: Cached `(key, at, (nx, nz), ones)` for `(X_M, Z_M, CELL_M)` (`grid`).
 GRID: tuple = (None, None, None, None)
 
 
@@ -145,7 +145,7 @@ def _grid_full():
     return grid
 
 
-def _grid():
+def grid():
     """(nx * nz, 2) the robot's map's cells' centres (x, z), and its shape."""
     _key, at, shape, _ones = _grid_full()
     return at, shape
@@ -463,7 +463,7 @@ def ahead(curve, k, at):
         if d2 < best_d2:
             best_d2, best_i = d2, i
     k, n = best_i, len(s)
-    j = min(bisect.bisect_left(s, s[k] + _aim(pace[k])), n - 1)
+    j = min(bisect.bisect_left(s, s[k] + aim(pace[k])), n - 1)
     k1, k0 = (k + 1 if k + 1 < n else n - 1), (k if k < n - 2 else n - 2)
     j1, j0 = (j + 1 if j + 1 < n else n - 1), (j if j < n - 2 else n - 2)
     along, there = libm.arctan2(x[k1] - x[k0], z[k1] - z[k0]), libm.arctan2(x[j1] - x[j0], z[j1] - z[j0])

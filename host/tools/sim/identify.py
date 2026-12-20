@@ -250,7 +250,6 @@ def _path(soa_, clock):
     """The take's speed by its strides, m/s, a stride, mm, its way off its facing and its turning - its
     path's heading's slope - where it travels, rad and rad/s, the sacrum's height, mm, the swing's
     clearance - the heel's highest over its strike's height -, mm, all at the robot's size."""
-    seconds = soa_['seconds'] * soa_['time']
     lifts = [soa_['calc_l_z'][a:b].max() - soa_['calc_l_z'][a] for a, b in zip(clock['lands']['l'], clock['lands']['l'][1:])]
     travels = math.hypot(soa_['travel_ahead'], soa_['travel_side']) > mocap.IN_PLACE_M
     return {'speed': 1e-3 * clock['stride-mm'] / clock['stride-s'], 'stride': clock['stride-mm'],

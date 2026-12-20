@@ -445,7 +445,7 @@ class Bound:
         """(the places in `self.args`, their extern slots, their offsets in bytes) of argument `k`'s
         leaves `c`'s result lays."""
         places, slots, offs = [], [], []
-        for j, (i, at, path, written, shape) in enumerate(self.args):
+        for j, (i, at, path, written, _shape) in enumerate(self.args):
             if at != k or written:
                 continue
             try:

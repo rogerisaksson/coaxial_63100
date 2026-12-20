@@ -214,7 +214,7 @@ def _wing_pose_angles(rotors, controls):
             (dih_al, feather_a - 10.0 * yaw_t, sweep_a), (dih_ar, feather_a + 10.0 * yaw_t, sweep_a))
 
 
-def _posed(pose, rotors, dense, see='shell'):
+def posed(pose, rotors, dense, see='shell'):
     """(positions, normals, uv, materials, index) in the world: the ornithopter carapace at `pose`
     and all four dragonfly wings articulated at their shoulder joints; flapping (a drive past BLADES_RAD_S),
     the carapace's indices too, all the motion blur draws (`render_craft`): a wingbeat moves 28-80 degrees of
@@ -298,7 +298,7 @@ def render(pose, rotors, width, height, yaw=30.0, pitch=18.0, reach=REACH, *, ce
     framed about `centre` from SIGHT reaches off through a `lens` that much nearer: lines."""
     return render_craft(pose, rotors, width, height, yaw, pitch, reach, sight=SIGHT, base_reach=REACH, centre=centre,
                         colour=colour, lit=lit, world=world, gate=gate, thrusts=thrusts, line_=line_, inset=inset,
-                        see=see, lens=lens, posed_fn=_posed, discs_fn=stroke_arcs,
+                        see=see, lens=lens, posed_fn=posed, discs_fn=stroke_arcs,
                         arrows_fn=lambda p, t, m, c, ctr: force_arrows(p, t, ARROWS, m, c, ctr),
                         course_mod=field, wind=wind, clock=clock)
 

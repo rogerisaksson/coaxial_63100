@@ -298,7 +298,7 @@ def test_fuzzy_corridor_funnel_and_racing_line(report):
     from machine.process import worker
     from machine.senses import edge
     from machine.way import corridor, free_floor, route, steer
-    c0 = np.zeros(route._grid()[1], bool)
+    c0 = np.zeros(route.grid()[1], bool)
     ic, jc = route._cell(0.0, 0.0)
     c0[ic, jc] = True
     d34 = float(free_floor.clearance(c0)[ic + 3, jc + 4])

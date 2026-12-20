@@ -20,7 +20,7 @@ import math
 from machine import libm
 from machine.way.words import (
     arrived, asked, at_hand, begun, cornered, ended, faced, faced_placing, fixed, glimpsed, halted, _held,
-    _laid, looking, near, nothing, out, _passed, placing, ran, refreshed, reported, rested, retreat,
+    _laid, looking, near, nothing, out, passed, placing, ran, refreshed, reported, rested, retreat,
     retry_look, scan_points, scanning, _seen, stood, stunt, to_aim, to_face, to_look, turning, within,
 )
 
@@ -125,7 +125,7 @@ def on_rows():
         'check': (((lambda c, er: c['answer'] is not None, 'walk', fixed),), nothing),
         'out': (((lambda c, er: c['answer'] is not None, 'door', ran),), nothing),
         'door': (((lambda c, er: c['door_out'], 'door', ended),
-                  (lambda c, er: c['corner'] and len(er['way']) > 1, 'door', _passed),
+                  (lambda c, er: c['corner'] and len(er['way']) > 1, 'door', passed),
                   (lambda c, er: 'stops' in (c['answer'] or {}), 'door', ran)), to_aim),
         'walk': (((lambda c, er: c['corner'], 'corner', stood),
                   (lambda c, er: c.get('door_flow', False), 'out', out),

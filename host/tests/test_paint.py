@@ -279,7 +279,7 @@ def test_board_c_kernels_match_python(report):
         return fx * 0.96 - fy * 0.28 + 3.1, fx * 0.28 + fy * 0.96 - 1.4
     gnd_ok = True
     for step in (0, 7, 19):
-        runs = ground._runs(static, 80, 28, step)
+        runs = ground.runs(static, 80, 28, step)
         for rl in (None, roll):
             c_g = raster_board.ground_runs_shaded(runs, None, 16, 80, 28, near_d, reach, roll=rl)
             laid = ground._laid(runs, 80, 28, rl)

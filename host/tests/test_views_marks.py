@@ -3,7 +3,7 @@ import os
 import sys
 import tempfile
 
-from test_views_likeness import _figure, _tube
+from test_views_likeness import _figure, tube
 from tools.dev.focus import chosen
 from views_kit import Report
 
@@ -110,14 +110,14 @@ def _mannequin(path, crown=1.75):
     import numpy as np
     from coaxial.graphics.shapes import ellipsoid
     from tools.sim import sewn
-    made = [_tube((x, 0.0, 0.0), 0.0, 0.9, ((0.04, 0.05), (0.075, 0.085))) for x in (0.085, -0.085)]
+    made = [tube((x, 0.0, 0.0), 0.0, 0.9, ((0.04, 0.05), (0.075, 0.085))) for x in (0.085, -0.085)]
     made += [ellipsoid((x, 0.03, 0.07), (0.04, 0.03, 0.11), 0)[:2] for x in (0.085, -0.085)]
-    made += [_tube(0.0, 0.84, 1.1, ((0.16, 0.1), (0.1, 0.075))), _tube(0.0, 1.1, 1.4, ((0.1, 0.075), (0.17, 0.085))),
-             _tube(0.0, 1.4, 1.46, ((0.17, 0.085), (0.05, 0.05))), _tube(0.0, 1.46, 1.56, (0.045, 0.045)),
+    made += [tube(0.0, 0.84, 1.1, ((0.16, 0.1), (0.1, 0.075))), tube(0.0, 1.1, 1.4, ((0.1, 0.075), (0.17, 0.085))),
+             tube(0.0, 1.4, 1.46, ((0.17, 0.085), (0.05, 0.05))), tube(0.0, 1.46, 1.56, (0.045, 0.045)),
              ellipsoid((0.0, 1.65, 0.01), (0.075, 0.1, 0.09), 0)[:2]]
     made += [ellipsoid((x, 1.27, 0.06), (0.06, 0.06, 0.06), 0)[:2] for x in (0.065, -0.065)]
     for side in (1.0, -1.0):
-        c, t = _tube(0.0, 0.76, 1.4, ((0.03, 0.03), (0.042, 0.042)))
+        c, t = tube(0.0, 0.76, 1.4, ((0.03, 0.03), (0.042, 0.042)))
         made.append((c + np.outer(side * (0.195 + 0.13 * (1.4 - c[:, 1])), (1.0, 0.0, 0.0)), t))
     base = np.cumsum([0] + [len(c) for c, _t in made[:-1]])
     corners, triangles = np.vstack([c for c, _t in made]), np.vstack([t + k for (_c, t), k in zip(made, base)])

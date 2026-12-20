@@ -75,7 +75,7 @@ def _build():
 
 
 @functools.cache
-def _edges():
+def edges():
     """The wire model, built once a process."""
     return _build()
 

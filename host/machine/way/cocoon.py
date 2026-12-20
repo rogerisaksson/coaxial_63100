@@ -101,7 +101,7 @@ def _rising(g):
         g.get('active_entry') in se2.RISE_OF.values() and (cur == 'init_walk' or _gaits().in_stunt_transient(g)))
 
 
-def _leaving(g, things):
+def leaving(g, things):
     """Whether the robot stands risen off a thing (`RISE_OF`'s entry still its own, `gaits.twist_with_rise`) and yet
     within that thing's grown box or a stop's spread of it: the thing is the robot's own to leave. A way deeper
     into it finds no room (`ahead`); the robot's sway as it starts its walk and its turn in place there are not a
@@ -117,7 +117,7 @@ def _leaving(g, things):
 
 def out(g, way, things=None):
     """m along `way` (x, z, a unit) to where the robot, risen off a thing, stands a stop's spread clear of its things
-    (`_leaving` no more; `things`, else those it sees), no further than the room that way less such a spread; 0 or
+    (`leaving` no more; `things`, else those it sees), no further than the room that way less such a spread; 0 or
     less where it stands so, or sees nothing."""
     things = (_seen(g) if physics.ROOM or g.get('eyes') else None) if things is None else things
     if not things:
@@ -179,7 +179,7 @@ def _has_hazards(g, things=None):
 def _vel_blocked(g):
     """Whether the robot's current horizontal velocity carries it into a thing before it can stop."""
     things = _seen(g)
-    if not (physics.ROOM or g.get('eyes')) or g.get('_errand') or not _has_hazards(g, things) or _rising(g) or _leaving(g, things):
+    if not (physics.ROOM or g.get('eyes')) or g.get('_errand') or not _has_hazards(g, things) or _rising(g) or leaving(g, things):
         return False
     vel = g['est']['vel']
     vx, vz = float(vel[0]), float(vel[2])
@@ -201,7 +201,7 @@ def spun(g, wz, cut=False):
     if not (physics.ROOM or g.get('eyes')) or not _has_hazards(g, things) or _rising(g):
         return False
     q = furniture.where(g)
-    free, own = _clear(things, (float(q[0]), float(q[2]))), _leaving(g, things)
+    free, own = _clear(things, (float(q[0]), float(q[2]))), leaving(g, things)
     if not own and free <= (se2.STOP_SPREAD_M if cut else 0.0):
         return True
     cf, cl = footprint.carry(_SPIN_CARRY_DEG, math.copysign(1.0, wz))
@@ -246,7 +246,7 @@ def _other_blocked(g, way, v_along):
     uh = math.hypot(ux, uz)
     latent = _latent()
     waking = float(g['st'][latent.NOW][latent.GAIN]) < float(g['st'][latent.TO][latent.GAIN])
-    if uh <= se2.HALT_M_S or waking or _leaving(g, _seen(g)):
+    if uh <= se2.HALT_M_S or waking or leaving(g, _seen(g)):
         return False
     need = _stop(uh) + (2.0 * se2.STOP_SPREAD_M if g.get('_cocoon_cut') else 0.0)
     return not _spared(g, need) and need >= _room(g, (ux / uh, uz / uh))

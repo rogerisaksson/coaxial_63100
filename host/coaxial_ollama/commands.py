@@ -118,7 +118,7 @@ class ChatCommands:
         if rest.lower() in ('auto', 'off'):
             self.language = None
             return 'language: unlocked - back to mirroring each question'
-        named = (language._NAME_TO_LANGUAGE.get(rest.lower())
+        named = (language.NAME_TO_LANGUAGE.get(rest.lower())
                  or (rest.title() if rest.title() in language.LANGUAGE_NAMES
                      else None))
         if named is None:

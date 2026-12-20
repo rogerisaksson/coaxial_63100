@@ -35,7 +35,7 @@ def one(frm, to, held):
     press, end = 1.0 + held, 1.0 + held + TO_S
     plan = [(1.0, {'twist': player.KEYS[frm]}), (press, {'twist': player.KEYS[to]}), (end, {'twist': player.STOP})]
     scenarios.SCENARIOS['keymatrix'] = ('flat', plan, end + STILL_S, 'stands', None)
-    vx, vy, wz = player.KEYS[to]
+    _vx, vy, wz = player.KEYS[to]
     tap, judge, told = introspect.Tap(), watch.Watch(), []
     seen = {'load': 0.0, 'surety': 1.0, 'drift': 0.0, 'yaw': [], 'last': None}
 

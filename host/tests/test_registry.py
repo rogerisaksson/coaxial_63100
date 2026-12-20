@@ -243,7 +243,7 @@ def test_c11_vision_and_way_bit_exact_parity(report, _c):
         np.array([[0.5, 0.5], [np.nan, 0.5]]), np.array([0.5, 0.5]),
         None, (True, 1.0, 0.5), unk_cfg=(False, 0.0), seen=np.array([1.0]), clear_first=True,
     )
-    route._grid()
+    route.grid()
     report.check('way.costed broadcasts scalar seen, preserves NaN half-extents, and route.GRID is a tuple',
                  np.array_equal(c_scalar, c_vec) and c_nan is not None and bool(np.isnan(c_nan[0]))
                  and isinstance(route.GRID, tuple),
@@ -351,7 +351,7 @@ def test_c11_shaped_ditch_and_slope_parity(report, _c):
     physics.ROOM, physics.SIGHT = 0.0, 0.0
     up_r = ((1.0, 0.0, 0.0), (0.0, 1.0, 0.0), (0.0, 0.0, 1.0))
     tilt_r = ((1.0, 0.0, 0.0), (0.0, math.cos(-0.1745), -math.sin(-0.1745)), (0.0, math.sin(-0.1745), math.cos(-0.1745)))
-    at_g, shp = route._grid()
+    at_g, shp = route.grid()
     mix = [('wall', (-1.0, 1.0, 0.5), (0.12, 1.0, 1.2), up_r, 1, 1.0, 0.0),
            ('wall', (1.0, 1.0, 0.5), (0.12, 1.0, 1.2), up_r, 2, 1.0, 0.0),
            ('chair', (0.0, 0.5, 1.2), (0.20, 0.4, 0.20), up_r, 3, 1.0, 0.0, (0.5, -0.3)),

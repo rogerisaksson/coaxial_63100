@@ -85,7 +85,7 @@ def axis():
     return way, 0.5 * (min(way * x - h for x, h in parts) + max(way * x + h for x, h in parts))
 
 
-def _stack():
+def stack():
     """(still parts [(x0, x1, r)], gear (x0, x1, r), upper arm's tube r, forearm's tube r), the gearbox at +x."""
     from machine.body import drives, skeleton
     names = [p for p, *_ in drives.along('left_elbow')]
@@ -128,10 +128,9 @@ def oval(half):
     return np.c_[np.sign(c) * np.abs(c) ** (2 / POWER) * a, np.sign(s) * np.abs(s) ** (2 / POWER) * b]
 
 
-def _rounded(outline, a, b, colour, axis=1, r=SOFT_M, steps=4):
+def rounded(outline, a, b, colour, axis=1, r=SOFT_M, steps=4):
     """The prism of the 2-d `outline` from `a` to `b` along `axis`, its edges rounded `r` round: the mechanism soft -
     a CAD solid (`primitives.rounded`)."""
-    import numpy as np
     from tools.render import primitives
     solid = primitives.rounded(outline, a, b, axis, r)
     return [(t, colour) for t in solid]
@@ -139,7 +138,7 @@ def _rounded(outline, a, b, colour, axis=1, r=SOFT_M, steps=4):
 
 def drum(r, x0, x1, colour, at=(0.0, 0.0), soft=0.0015):
     """A drum along x with its rims rounded."""
-    return _rounded(m.circle(r, ROUND_N, at), x0, x1, colour, axis=0, r=soft)
+    return rounded(m.circle(r, ROUND_N, at), x0, x1, colour, axis=0, r=soft)
 
 
 def _limb(face, way, tube, dx, socket, apart, ld, *, along=None, flange_m=FLANGE_M, spigot_share=SPIGOT_SHARE):
@@ -159,7 +158,7 @@ def _limb(face, way, tube, dx, socket, apart, ld, *, along=None, flange_m=FLANGE
     dress += m.prism(m.circle(BORE_R, 32, bore), face - e, face + e, VOID)
     base = face + way * (0.03 if apart else 0.0)
     deck = base + way * flange_m
-    limb = _rounded(outline, base, deck, FRAME, r=SEAT_SOFT_M)
+    limb = rounded(outline, base, deck, FRAME, r=SEAT_SOFT_M)
     length = spigot_share * 2.0 * tube
     limb += m.prism(m.circle(rs, TUBE_N, at0), deck, deck + way * (length - 0.002), FRAME)
     limb += m.prism(m.circle(rs - 0.001, TUBE_N, at0), deck + way * (length - 0.002), deck + way * length, FRAME)
@@ -192,7 +191,6 @@ def _band(inner, outer, x0, x1, slit, colour=FRAME, r=SOFT_M, *, k=ROUND_N, step
     """A thick clamp band round the stack between radii, from x0 to x1, its edges rounded `r`: only its slit at
     `slit` (y = r cos) shows - its pinch screws lie in its wall across the slit, out of sight. The band's section turned
     round x (`primitives.revolved`), its corners true arcs - no more than SOFT_SHARE of its wall or width."""
-    import numpy as np
     from tools.render import primitives
     gap = SLIT_M / inner
     solid = primitives.revolved([(inner, x0), (outer, x0), (outer, x1), (inner, x1)], 2.0 * math.pi - gap,
@@ -207,7 +205,7 @@ def _laid():
     band's start and outside, the elbow's swing load)."""
     from tools.render import covered as cv
     from tools.render import sized
-    still_parts, (g0, g1, ring), arm_in, arm_out = _stack()
+    still_parts, (g0, g1, ring), arm_in, arm_out = stack()
     can = max(r for _a, _b, r in still_parts)
     motor = next(p for p in still_parts if p[2] < can)
     board = next(p for p in still_parts if p[2] >= can)
@@ -272,9 +270,9 @@ def stator(motor, back, x1, band, end, outside, over, *, top, rotor, narrow, rea
         return np.c_[np.full(len(pts), x), pts]
     rings = [ring_p(x) for x in sorted({-reach, end, min(end + (r_hi - r_lo), x1), x1})]
     ped = [(t, FRAME) for t in primitives.lofted(rings)]  # ruled through its rings: a CAD solid
-    sad = (_rounded(cl.filleted(cl.necked((0.0, 0.0), join, top, seat, waist)), -reach, x1 + 0.0005, FRAME, axis=0,
+    sad = (rounded(cl.filleted(cl.necked((0.0, 0.0), join, top, seat, waist)), -reach, x1 + 0.0005, FRAME, axis=0,
                     r=cl.EDGE_M, steps=1)
-           + _rounded(cl.filleted(cl.necked((0.0, 0.0), rotor + ROTOR_AIR, top, seat, waist)), x1, reach, FRAME, axis=0,
+           + rounded(cl.filleted(cl.necked((0.0, 0.0), rotor + ROTOR_AIR, top, seat, waist)), x1, reach, FRAME, axis=0,
                       r=cl.EDGE_M, steps=1))
     return _band(motor[2], band, back, x1, SLIT) + ped, sad
 
@@ -309,12 +307,12 @@ def bodies(apart=False, flex=0.0, socket='torx', hosed=True):
         wall, waist = 1e-3 * sized.band(*grip), 1e-3 * sized.neck(1e3 * (span[1] - span[0]), 'elbow')
         tris = _band(r, r + wall, x0, x2, SLIT)
         for a, b, round_ in [(x0, x2, r + wall - 0.001)] + past:
-            tris += _rounded(cl.filleted(cl.necked((0.0, 0.0), round_, y, seat, waist)), a, b, FRAME, axis=0, r=SOFT_M)
+            tris += rounded(cl.filleted(cl.necked((0.0, 0.0), round_, y, seat, waist)), a, b, FRAME, axis=0, r=SOFT_M)
         return tris
     stator_b, stator_s = stator(motor, back, x1, band, end, outside, over, top=top, rotor=rotor, narrow=narrow, reach=reach, swing=swing)
     holder = stator_b + stator_s
     elbow = kl.loads('elbow')
-    holder += _rounded(oval(flanged(arm_in, elbow)[2]), top - 0.002, face_t, PLATE, r=SOFT_M)
+    holder += rounded(oval(flanged(arm_in, elbow)[2]), top - 0.002, face_t, PLATE, r=SOFT_M)
     stack += (cv.cover(*cover, outlet=fitted[4], window=boards.window(turn))
               + cv.lid(cover[0], cover[2], cover[3], fitted[3], fitted[4]) + fitted[1] if fitted else cv.cover(*cover))
     dress, limb = _limb(face_t, 1.0, arm_in, -e, socket, apart, elbow, flange_m=ARM_FLANGE_M, spigot_share=ARM_SPIGOT_SHARE)
@@ -325,7 +323,7 @@ def bodies(apart=False, flex=0.0, socket='torx', hosed=True):
     output = drum(ring, split, g1, OUTPUT)                                    # the output ring, turning
     tail = -reach                                        # the rotor's saddle from its seat's back to its clamp
     turning = clamp(ring, first, g1, -bottom, (tail, g1), [(tail, first, low)])   # under the stack, clear of it
-    turning += _rounded(oval(flanged(arm_out, elbow)[2]), -(bottom - 0.002), face_s, PLATE, r=SOFT_M)
+    turning += rounded(oval(flanged(arm_out, elbow)[2]), -(bottom - 0.002), face_s, PLATE, r=SOFT_M)
     pipe_s = tees.outlet((tail, -(low + ROTOR_M / 2.0), 0.0), 1.0, tail - face + tees.STUB_M)[0]   # past the cover
     turning += pipe_s + _mark((g1, -(low + ROTOR_M / 2.0), 0.0), (1.0, 0.0, 0.0))
     dress, limb = _limb(face_s, -1.0, arm_out, -e, socket, apart, elbow, flange_m=ARM_FLANGE_M, spigot_share=ARM_SPIGOT_SHARE)
@@ -353,7 +351,7 @@ def stop(step=2.0):
     near = km.tree(a)
     last = 0.0
     for deg in np.arange(0.0, drives.TRAVEL['elbow'][1] + 0.1, step):
-        if km._least(near, pts @ km.rx(deg).T, h) < CLEAR_M:
+        if km.least(near, pts @ km.rx(deg).T, h) < CLEAR_M:
             break
         last = float(deg)
     return last

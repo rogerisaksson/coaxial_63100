@@ -24,7 +24,7 @@ from terminal.ui.rate import rate_of
 #: Active page HUD lettering (`{title: (name, status_tag, subtag)}`) from OS locale.
 KANA = hud_locale.pack()['pages']
 jolt, log_event, sync_lock = phosphor.jolt, phosphor.log_event, phosphor.sync_lock
-clock, dress, _put = chrome_dress.clock, chrome_dress.dress, chrome_dress.put
+clock, dress, put = chrome_dress.clock, chrome_dress.dress, chrome_dress.put
 TRAIL, SWEEP_S = crt_field.TRAIL, crt_field.SWEEP_S
 
 

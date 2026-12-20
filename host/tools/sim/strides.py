@@ -5,7 +5,7 @@ import math
 from tools.sim import ALONG
 
 
-def _p(r, seg):
+def p(r, seg):
     return tuple(float(r['%s_%s' % (seg, axis)]) for axis in 'xyz')
 
 
@@ -13,11 +13,11 @@ def faces(r, seg):
     """How far `seg`'s forward points above level, deg: 90 lying on the robot's back, -90 face down."""
     from machine.body import figure
     turn = figure.quat(*(float(r['q' + k]) for k in 'wxyz'))
-    placed = figure.frames({j: float(r[j]) for j in figure.JOINTS}, _p(r, 'pelvis'), turn)
+    placed = figure.frames({j: float(r[j]) for j in figure.JOINTS}, p(r, 'pelvis'), turn)
     return math.degrees(math.asin(max(-1.0, min(1.0, placed[seg][1][1][2]))))
 
 
-def _mid(a, b):
+def mid(a, b):
     return tuple((u + v) / 2.0 for u, v in zip(a, b))
 
 
@@ -120,7 +120,7 @@ def _thigh(dressed):
 def _gap(r, dressed):
     """The least distance between the thighs' surfaces as drawn, crotch to knee, mm."""
     def down(side):
-        hip, knee = _p(r, side + '_thigh'), _p(r, side + '_shank')
+        hip, knee = p(r, side + '_thigh'), p(r, side + '_shank')
         n = math.dist(hip, knee)
         return [(tuple(h + (k - h) * d / n for h, k in zip(hip, knee)), rad)
                 for d, rad in _thigh(dressed)]
@@ -134,20 +134,20 @@ WALK = (
     ('pelvis turn', 'deg', lambda rs: _ptp(_turn(r) for r in rs)),
     # a stride's own: each row less its stride's mean, the robot's path's drift out
     ('hips wag', 'mm', lambda rs: _ptp(_surge(rs, lambda r: float(r['x']))) * 1e3),
-    ('shoulders wag', 'mm', lambda rs: _ptp(_surge(rs, lambda r: _mid(
-        _p(r, 'left_upper_arm'), _p(r, 'right_upper_arm'))[0])) * 1e3),
+    ('shoulders wag', 'mm', lambda rs: _ptp(_surge(rs, lambda r: mid(
+        p(r, 'left_upper_arm'), p(r, 'right_upper_arm'))[0])) * 1e3),
     ('pelvis swing', 'deg', lambda rs: _ptp(_surge(rs, _turn))),
     ('torso turn', 'deg', lambda rs: _ptp(_surge(rs, _shoulders_turn))),
     ('torso roll', 'deg', lambda rs: _ptp(_shoulders_roll(r) for r in rs)),
-    ('head bob', 'mm', lambda rs: _ptp(_p(r, 'head')[1] for r in rs) * 1e3),
-    ('head fore-aft', 'mm', lambda rs: _ptp(_surge(rs, lambda r: _p(r, 'head')[2])) * 1e3),
-    ('head aside', 'mm', lambda rs: _ptp(_surge(rs, lambda r: _p(r, 'head')[0])) * 1e3),
+    ('head bob', 'mm', lambda rs: _ptp(p(r, 'head')[1] for r in rs) * 1e3),
+    ('head fore-aft', 'mm', lambda rs: _ptp(_surge(rs, lambda r: p(r, 'head')[2])) * 1e3),
+    ('head aside', 'mm', lambda rs: _ptp(_surge(rs, lambda r: p(r, 'head')[0])) * 1e3),
     ('pelvis fore-aft', 'mm', lambda rs: _ptp(_surge(rs, lambda r: float(r['z']))) * 1e3),
-    ('torso pitch', 'deg', lambda rs: _ptp(lean(_p(r, 'torso'), _p(r, 'neck')) for r in rs)),
+    ('torso pitch', 'deg', lambda rs: _ptp(lean(p(r, 'torso'), p(r, 'neck')) for r in rs)),
     # how the robot carries its trunk: its lean, the pelvis's tilt and the spine between (a hollow
     # back the spine under 0 with the pelvis tipped on), the robot's upper body's mass ahead of its
     # hips
-    ('torso ahead', 'deg', lambda rs: _mean(lean(_p(r, 'torso'), _p(r, 'neck')) for r in rs)),
+    ('torso ahead', 'deg', lambda rs: _mean(lean(p(r, 'torso'), p(r, 'neck')) for r in rs)),
     ('pelvis tilt', 'deg', lambda rs: _mean(_tilt(r) for r in rs)),
     ('spine bent', 'deg', lambda rs: _mean(float(r['spine']) for r in rs)),
     ('mass ahead of hips', 'mm', lambda rs: _mean(float(r.get('ahead', math.nan)) for r in rs)
@@ -157,7 +157,7 @@ WALK = (
     ('hip punch', 'cm/s', lambda rs: 100.0 * max(abs(float(b['x']) - float(a['x']))
                                                  / max(1e-6, float(b['t']) - float(a['t']))
                                                  for a, b in zip(rs, rs[1:]))),
-    ('head nod', 'deg', lambda rs: _ptp(lean(_p(r, 'neck'), _p(r, 'head')) for r in rs)),
+    ('head nod', 'deg', lambda rs: _ptp(lean(p(r, 'neck'), p(r, 'head')) for r in rs)),
     ('arm', 'deg', lambda rs: _ptp(float(r['left_shoulder']) for r in rs)),
     ('elbow', 'deg', lambda rs: _ptp(float(r['left_elbow']) for r in rs)),
     ('elbow bent', 'deg', lambda rs: _mean(float(r['left_elbow']) for r in rs)),
@@ -165,22 +165,22 @@ WALK = (
     ('landing load', 'x', lambda rs: _borne(rs)[0]),
     ('unloading', 'x', lambda rs: _borne(rs)[1]),
     ('dip', 'mm', lambda rs: _borne(rs)[2]),
-    ('feet apart', 'mm', lambda rs: _mean(abs(_p(r, 'left_foot')[0] - _p(r, 'right_foot')[0])
+    ('feet apart', 'mm', lambda rs: _mean(abs(p(r, 'left_foot')[0] - p(r, 'right_foot')[0])
                                           for r in rs if float(r['left_load']) > 60.0
                                           and float(r['right_load']) > 60.0) * 1e3),
     ('thigh gap', 'mm', lambda rs: min(_gap(r, False) for r in rs)),
     ('jeans gap', 'mm', lambda rs: min(_gap(r, True) for r in rs)),
     ('ankle ahead at landing', 'mm', lambda rs: _mean(
-        _p(b, 'left_foot')[2] - _p(b, 'left_thigh')[2] for a, b in _landings(rs)) * 1e3),
+        p(b, 'left_foot')[2] - p(b, 'left_thigh')[2] for _a, b in _landings(rs)) * 1e3),
     ('toes behind at lift', 'mm', lambda rs: _mean(
-        _p(a, 'left_thigh')[2] - _p(a, 'left_toes')[2] for a, b in _lifts(rs)) * 1e3),
+        p(a, 'left_thigh')[2] - p(a, 'left_toes')[2] for a, _b in _lifts(rs)) * 1e3),
     ('toes back at lift', 'mm', lambda rs: _mean(_slips(rs)) * 1e3),
     ('thigh behind at lift', 'deg', lambda rs: _mean(
-        lean(_p(a, 'left_shank'), _p(a, 'left_thigh')) for a, b in _lifts(rs))),
+        lean(p(a, 'left_shank'), p(a, 'left_thigh')) for a, _b in _lifts(rs))),
     ('thigh ahead at landing', 'deg', lambda rs: _mean(
-        -lean(_p(b, 'left_shank'), _p(b, 'left_thigh')) for a, b in _landings(rs))),
+        -lean(p(b, 'left_shank'), p(b, 'left_thigh')) for _a, b in _landings(rs))),
     ('thigh most ahead', 'deg', lambda rs: _mean(max(
-        -lean(_p(r, 'left_shank'), _p(r, 'left_thigh')) for r in s) for s in _swings(rs))),
+        -lean(p(r, 'left_shank'), p(r, 'left_thigh')) for r in s) for s in _swings(rs))),
     ('feet clear', 'mm', lambda rs: min((r.get('feet', math.nan) for r in rs),
                                         default=math.nan) * 1e3),
     ('touchdown', 'm/s', lambda rs: _touchdown(rs)),
@@ -190,14 +190,14 @@ WALK = (
                                           default=math.nan) * 1e3),
     ('knee swinging', 'deg', lambda rs: max((float(r['left_knee']) for r in _mid_swings(rs)),
                                             default=math.nan)),
-    ('knee at landing', 'deg', lambda rs: _mean(float(b['left_knee']) for a, b in _landings(rs))),
-    ('knee at lift', 'deg', lambda rs: _mean(float(a['left_knee']) for a, b in _lifts(rs))),
-    ('heel at lift', 'deg', lambda rs: _mean(_heel(a) for a, b in _lifts(rs))),
+    ('knee at landing', 'deg', lambda rs: _mean(float(b['left_knee']) for _a, b in _landings(rs))),
+    ('knee at lift', 'deg', lambda rs: _mean(float(a['left_knee']) for a, _b in _lifts(rs))),
+    ('heel at lift', 'deg', lambda rs: _mean(_heel(a) for a, _b in _lifts(rs))),
     # the stance leg a strut: its knee while the robot's foot bears it alone, its ankle behind its hip
     ('knee behind plumb', 'deg', lambda rs: max((float(r['left_knee']) for r in _alone(rs)
-                                                 if _p(r, 'left_foot')[2] < _p(r, 'left_thigh')[2]),
+                                                 if p(r, 'left_foot')[2] < p(r, 'left_thigh')[2]),
                                                 default=math.nan)),
-    ('leg behind plumb', 'deg', lambda rs: max((lean(_p(r, 'left_foot'), _p(r, 'left_thigh'))
+    ('leg behind plumb', 'deg', lambda rs: max((lean(p(r, 'left_foot'), p(r, 'left_thigh'))
                                                 for r in _alone(rs)), default=math.nan)),
     ('hip over stance', 'deg', lambda rs: _mean(roll(r) for r in _alone(rs))),
     ('toe out', 'deg', lambda rs: _mean(_foot(r)[0] for r in _alone(rs))),
@@ -262,7 +262,7 @@ def _landings(rs):
     load coming and going as the leg gives way behind the robot is no landing."""
     return [(a, b) for k, (a, b) in enumerate(zip(rs, rs[1:]), 1)
             if float(a['left_load']) <= BEARS_N < float(b['left_load']) and _held(rs, k, True)
-            and _p(b, 'left_foot')[2] > _p(b, 'left_thigh')[2]]
+            and p(b, 'left_foot')[2] > p(b, 'left_thigh')[2]]
 
 
 def _lifts(rs):
@@ -286,9 +286,9 @@ def _slips(rs):
     out, alone = [], {id(r) for r in _alone(rs)}
     for k, r in enumerate(rs[:-1]):
         if id(r) in alone and id(rs[k + 1]) not in alone:
-            z0, back = _p(r, 'left_toes')[2], 0.0
+            z0, back = p(r, 'left_toes')[2], 0.0
             for n in rs[k + 1:]:
-                z = _p(n, 'left_toes')[2] - z0
+                z = p(n, 'left_toes')[2] - z0
                 if z > AHEAD_M or float(n['t']) - float(r['t']) > SLID_S:
                     break
                 back = min(back, z)
@@ -316,7 +316,7 @@ def _foot(r):
 def _heel(r):
     """The left heel's rise, deg: the ankle's line to the toes' joint off where the sole is flat."""
     from machine.body import figure
-    ankle, toes = _p(r, 'left_foot'), _p(r, 'left_toes')
+    ankle, toes = p(r, 'left_foot'), p(r, 'left_toes')
     return math.degrees(math.asin(max(-1.0, min(1.0, (ankle[1] - toes[1]) / math.dist(ankle, toes))))
                         - math.atan2(figure.ANKLE_H - figure.TOE_RY, figure.BALL))
 
@@ -324,7 +324,7 @@ def _heel(r):
 def _touchdown(rs):
     """The left ankle's fall, m/s, over the two rows before each landing, meaned."""
     lands = {id(b) for _a, b in _landings(rs)}
-    return _mean((_p(rs[k - 2], 'left_foot')[1] - _p(rs[k], 'left_foot')[1])
+    return _mean((p(rs[k - 2], 'left_foot')[1] - p(rs[k], 'left_foot')[1])
                  / max(1e-6, float(rs[k]['t']) - float(rs[k - 2]['t']))
                  for k in range(2, len(rs)) if id(rs[k]) in lands)
 
@@ -379,13 +379,13 @@ def _surge(rs, along):
 
 def _shoulders_turn(r):
     """The shoulders' line about the vertical, deg, + the robot's left shoulder back."""
-    a, b = _p(r, 'left_upper_arm'), _p(r, 'right_upper_arm')
+    a, b = p(r, 'left_upper_arm'), p(r, 'right_upper_arm')
     return math.degrees(math.atan2(a[2] - b[2], a[0] - b[0]))
 
 
 def _shoulders_roll(r):
     """The shoulders' line from level, deg, + the robot's left shoulder up."""
-    a, b = _p(r, 'left_upper_arm'), _p(r, 'right_upper_arm')
+    a, b = p(r, 'left_upper_arm'), p(r, 'right_upper_arm')
     return math.degrees(math.atan2(a[1] - b[1], math.hypot(a[0] - b[0], a[2] - b[2])))
 
 

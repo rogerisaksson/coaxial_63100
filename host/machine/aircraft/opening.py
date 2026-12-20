@@ -11,7 +11,7 @@ import math
 from machine import libm
 from machine.aircraft.aerobatics import HOVER, ease
 from machine.aircraft.airfield import (CRUISE, GUST_S, HIGH_M, LEAD_S, PYLON_GAP_M, RUNWAY_ALONG, SLOW_M_S2, AB_TRACK,
-                                       LAP, RB, ROLL_MIN, ROLL_RAMP_M, STARTS, STUNTS, _at, followed, laid, on,
+                                       LAP, RB, ROLL_MIN, ROLL_RAMP_M, STARTS, STUNTS, at, followed, laid, on,
                                        ramp, smooth_bend, placed)
 
 KNIFE_PASS, ROLLING_HARRIER = STUNTS['knife_pass'], STUNTS['rolling_harrier']
@@ -86,7 +86,7 @@ def _open_step(route, start, end, hold):
     k, s, rate = followed(OPENING, run['k'], route.get('seen', {}), False, wn)
     run['k'] = k
     route['holds'] = (route.get('holds', ()), (hold,))[int(k >= end)]
-    knife = _at(OPENING, s + LEAD_S[1] * PASS_M_S, False)[5]
+    knife = at(OPENING, s + LEAD_S[1] * PASS_M_S, False)[5]
     roll_env = (ramp((s - _HARR_S0) / ROLL_RAMP_M)
                 * (1.0 - ramp((s - (_HARR_S0 + HARRIER_M - ROLL_RAMP_M)) / ROLL_RAMP_M)))
     roll = HARRIER_ROLL * (roll_env if roll_env >= ROLL_MIN else 0.0)
@@ -98,7 +98,7 @@ def _open_step(route, start, end, hold):
     lift = GUST_S * route.get('seen', {}).get('gust', 0.0)
     flare = math.sqrt(2.0 * FLARE_M_S2 * max(0.0, len(OPENING) - 1 - s))
     return dict(CRUISE, turn=math.degrees(rate), **on(OPENING, s),
-                height=_at(OPENING, s + lead_h, False)[4] + lift,
+                height=at(OPENING, s + lead_h, False)[4] + lift,
                 knife=knife, roll=roll, speed=min(flare, pace + (PASS_M_S - OPEN_M_S) * abs(knife)),
                 light=0.1, lined=0.0, lean=G15_M_S2)
 

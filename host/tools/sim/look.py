@@ -25,7 +25,7 @@ import sys
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 
 from machine.process.introspect import RECORDINGS
-from tools.sim.strides import faces, _gap, lean, _mid, _out, _p, roll, walked
+from tools.sim.strides import faces, _gap, lean, mid, _out, p, roll, walked
 
 #: The head's rest pitch in the neck's offset (`figure.SEGMENTS`: 0.09 up, 0.012 on), deg.
 HEAD_REST = math.degrees(math.atan2(0.012, 0.09))
@@ -64,27 +64,27 @@ def recorded(path):
 #: (name, unit, of a row and the stand's heights {pelvis, head, hip L, hip R}): each column.
 MEASURES = (
     ('pelvis dy', 'mm', lambda r, ref: (float(r['y']) - ref['pelvis']) * 1e3),
-    ('head dy', 'mm', lambda r, ref: (_p(r, 'head')[1] - ref['head']) * 1e3),
-    ('hip L dy', 'mm', lambda r, ref: (_p(r, 'left_thigh')[1] - ref['hip L']) * 1e3),
-    ('hip R dy', 'mm', lambda r, ref: (_p(r, 'right_thigh')[1] - ref['hip R']) * 1e3),
+    ('head dy', 'mm', lambda r, ref: (p(r, 'head')[1] - ref['head']) * 1e3),
+    ('hip L dy', 'mm', lambda r, ref: (p(r, 'left_thigh')[1] - ref['hip L']) * 1e3),
+    ('hip R dy', 'mm', lambda r, ref: (p(r, 'right_thigh')[1] - ref['hip R']) * 1e3),
     ('pelvis roll', 'deg', lambda r, ref: roll(r)),
-    ('torso', 'deg', lambda r, ref: lean(_p(r, 'torso'), _p(r, 'neck'))),
-    ('torso-shin', 'deg', lambda r, ref: lean(_p(r, 'torso'), _p(r, 'neck'))
-     - lean(_p(r, 'left_foot'), _p(r, 'left_shank'))),
-    ('hips>shoulders', 'deg', lambda r, ref: lean(_mid(_p(r, 'left_thigh'), _p(r, 'right_thigh')),
-                                                   _mid(_p(r, 'left_upper_arm'),
-                                                        _p(r, 'right_upper_arm')))),
-    ('bow', 'deg', lambda r, ref: lean(_p(r, 'torso'), _p(r, 'neck'))
-     - lean(_p(r, 'left_foot'), _p(r, 'left_thigh'))),
+    ('torso', 'deg', lambda r, ref: lean(p(r, 'torso'), p(r, 'neck'))),
+    ('torso-shin', 'deg', lambda r, ref: lean(p(r, 'torso'), p(r, 'neck'))
+     - lean(p(r, 'left_foot'), p(r, 'left_shank'))),
+    ('hips>shoulders', 'deg', lambda r, ref: lean(mid(p(r, 'left_thigh'), p(r, 'right_thigh')),
+                                                   mid(p(r, 'left_upper_arm'),
+                                                        p(r, 'right_upper_arm')))),
+    ('bow', 'deg', lambda r, ref: lean(p(r, 'torso'), p(r, 'neck'))
+     - lean(p(r, 'left_foot'), p(r, 'left_thigh'))),
     ('knee L', 'deg', lambda r, ref: float(r['left_knee'])),
-    ('head pitch', 'deg', lambda r, ref: lean(_p(r, 'neck'), _p(r, 'head')) - HEAD_REST),
+    ('head pitch', 'deg', lambda r, ref: lean(p(r, 'neck'), p(r, 'head')) - HEAD_REST),
     ('hip roll L', 'deg', lambda r, ref: float(r['left_hip_roll'])),
     ('thigh gap', 'mm', lambda r, ref: _gap(r, False)),
     ('jeans gap', 'mm', lambda r, ref: _gap(r, True)),
     ('pelvis faces', 'deg', lambda r, ref: faces(r, 'pelvis')),
     ('head faces', 'deg', lambda r, ref: faces(r, 'head')),
     ('hands out', 'mm', lambda r, ref: 1e3 * max(
-        math.dist(_p(r, side + '_fingers'), _mid(_p(r, 'torso'), _p(r, 'neck')))
+        math.dist(p(r, side + '_fingers'), mid(p(r, 'torso'), p(r, 'neck')))
         for side in ('left', 'right'))),
     ('seat out', 'mm', lambda r, ref: _out(r, SEAT)),
     ('drawing', 'W', lambda r, ref: float(r.get('watts') or 'nan')),
@@ -103,8 +103,8 @@ def staged(rows):
     first rows', where none is called a stand."""
     stands = [r for r in rows if r['stage'] in ('stand', 'rest')] or rows[:1]
     mid = stands[len(stands) // 2]
-    ref = {'pelvis': float(mid['y']), 'head': _p(mid, 'head')[1],
-           'hip L': _p(mid, 'left_thigh')[1], 'hip R': _p(mid, 'right_thigh')[1]}
+    ref = {'pelvis': float(mid['y']), 'head': p(mid, 'head')[1],
+           'hip L': p(mid, 'left_thigh')[1], 'hip R': p(mid, 'right_thigh')[1]}
     walk_at, groups = None, []
     for r in rows:
         stage = r['stage']

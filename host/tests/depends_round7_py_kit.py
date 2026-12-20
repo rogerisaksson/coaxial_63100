@@ -93,11 +93,11 @@ def _check_forked_drives(report):
     from coaxial.simulated.drive import device
     from tools.cores import stand
     drive = device.SimulatedDrive()
-    locks = (drive._lock, device._DRIVES._lock, stand.DRIVES_LOCK)
+    locks = (drive._lock, device.DRIVES._lock, stand.DRIVES_LOCK)
     taken, let = threading.Event(), threading.Event()
 
     def _hold():
-        with drive._lock, device._DRIVES._lock, stand.DRIVES_LOCK:
+        with drive._lock, device.DRIVES._lock, stand.DRIVES_LOCK:
             taken.set()
             let.wait(WAIT_S)
 

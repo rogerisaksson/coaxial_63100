@@ -165,7 +165,7 @@ def nearest(line_, point, low, high):
     return s
 
 
-def _across(square, curve, rise):
+def across(square, curve, rise):
     """The pull across its way a bend `curve` asks at v^2 = `square`, m/s^2, the way rising
     `rise` a metre: |v^2 k + g (up - rise way)|."""
     turn = sum(c * c for c in curve)
@@ -174,7 +174,7 @@ def _across(square, curve, rise):
 
 
 def fastest(curve, rise, sphere):
-    """v^2 at which a bend `curve`'s pull across fills the `sphere`, m/s^2 (`_across`): over a
+    """v^2 at which a bend `curve`'s pull across fills the `sphere`, m/s^2 (`across`): over a
     crest gravity bends it the first g, under it the frame's thrust down the rest; any, where
     the line does not bend."""
     turn = sum(c * c for c in curve)

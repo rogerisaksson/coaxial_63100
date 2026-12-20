@@ -9,7 +9,7 @@ from machine import libm
 from machine.eyes import voxels
 from machine.law import modal, se2, stride
 from machine.way.free_floor import FREE_CELLS, PAD_CELLS, arc_clear, clear_at, clear_line, door_clear, field
-from machine.way.route_curves import CORNER_SPEED, TURN, _aim
+from machine.way.route_curves import CORNER_SPEED, TURN, aim
 
 #: Narrowing docking-funnel reach (m), funnel half-angle slope, minimum aim lever (m), and racing horizons (m).
 FUNNEL_M, _FUNNEL_TAN, _MIN_AIM_M = se2.WALK_SPEED / se2.YAW_RATE, 0.50, 0.36
@@ -159,7 +159,7 @@ def ahead(curve, k: int, at, held=(), er=None, final_leg: bool = False, s_par: f
     k = _nearest(x, z, k, hi, (ax_r, az_r))
     along = _heads(x, z, k, n)
     clear_m = field(held)
-    base_lead = _aim(pace[k])
+    base_lead = aim(pace[k])
     j_base = min(bisect.bisect_left(s, s[k] + base_lead), n - 1)
     there = _heads(x, z, j_base, n)
     bk, bj = bend[k], bend[j_base] * float(pace[k] < se2.WALK_SPEED)

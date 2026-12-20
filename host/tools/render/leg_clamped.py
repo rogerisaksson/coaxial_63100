@@ -79,7 +79,7 @@ def _lever_cached(robot, kind):
     at = math.atan2(pin[2] - hub[2], pin[1] - hub[1])      # the pin's bearing about the hub, +y toward +z
     root = [(hub[1] + rim * math.cos(at + a), hub[2] + rim * math.sin(at + a))
             for a in [math.radians(SPREAD) * i / 8.0 for i in range(9)]]
-    lug = em._rounded(cl.filleted(leaves.hull(root + leaves.ring(pin[1:], leaves.BALL_M + BOSS_PAST_M))),
+    lug = em.rounded(cl.filleted(leaves.hull(root + leaves.ring(pin[1:], leaves.BALL_M + BOSS_PAST_M))),
                       min(faces), max(faces), em.FRAME, axis=0, r=cl.EDGE_M, steps=1)
     return tuple(band), tuple(lug), faces
 
@@ -150,7 +150,7 @@ def _covers_cached(robot):
                  for t in np.linspace(min(turns) - SWEEP_PAST, max(turns) + SWEEP_PAST, 17)]
         face = abs(faces[1]) + leaves.PLAY_M + leaves.CHEEK_M + PIN_PAST_M + COVER_M      # over the pin's head
         x0, x1 = sorted((way * face, way * (face + COVER_M)))
-        out += em._rounded(cl.filleted(leaves.hull(leaves.ring(hub[1:], rim + 2.0 * COVER_M) + sweep)), x0, x1,
+        out += em.rounded(cl.filleted(leaves.hull(leaves.ring(hub[1:], rim + 2.0 * COVER_M) + sweep)), x0, x1,
                            em.FRAME, axis=0, r=0.001, steps=1)
         for bearing in (ARM_FORE, ARM_LOW, ARM_AFT):
             y, z = (hub[1] + (rim + 2.5 * COVER_M) * math.cos(math.radians(bearing)),
@@ -241,7 +241,7 @@ def _shank_cached(robot):
     from machine.body import skeleton
     from machine.body.figure import SHANK
     _ = robot
-    (_m0, _m1, _can), _gear, _ankles, _r_t, r_s = kc._stack()
+    (_m0, _m1, _can), _gear, _ankles, _r_t, r_s = kc.stack()
     lay = kc.laid()
     bone = lay['bone']
     out = {}
@@ -253,15 +253,15 @@ def _shank_cached(robot):
     yoke = 1e-3 * ks.yoke(2e3 * ARM_X, 2e3 * deep)  # the tube's axial load's: known(both sides, m to mm)
     y_b = under() + yoke
     xs = (min(bone - reach, -(ARM_X + ARM_M)), max(bone + reach, ARM_X + ARM_M))
-    fork = em._rounded(cl.filleted(cl.box(xs, z_s), ARM_M), y_b - yoke, y_b, em.FRAME, r=cl.EDGE_M, steps=1)
-    fork += em._rounded(cl.oval(reach, deep, (bone, ahead)), y_b - SEAT_IN_M, y_b + em.SEAT_M, em.PLATE, r=cl.EDGE_M,
+    fork = em.rounded(cl.filleted(cl.box(xs, z_s), ARM_M), y_b - yoke, y_b, em.FRAME, r=cl.EDGE_M, steps=1)
+    fork += em.rounded(cl.oval(reach, deep, (bone, ahead)), y_b - SEAT_IN_M, y_b + em.SEAT_M, em.PLATE, r=cl.EDGE_M,
                         steps=1)
     tops = (z_s[0] + ARM_M, z_s[1] - ARM_M)                    # inside the yoke's rounded corners
     arm = cl.filleted(leaves.hull(leaves.ring((-SHANK, 0.0), BOSS_M) + [(y_b - yoke + 0.001, z) for z in tops]
                                   + [(y_b, z) for z in tops]))
     for s in (1.0, -1.0):
         x0, x1 = sorted((s * ARM_X, s * (ARM_X + ARM_M)))
-        fork += em._rounded(arm, x0, x1, em.FRAME, axis=0, r=cl.EDGE_M, steps=1)
+        fork += em.rounded(arm, x0, x1, em.FRAME, axis=0, r=cl.EDGE_M, steps=1)
     out['fork'] = fork
     face_f = y_b + em.SEAT_M
     e = sockets.bored(r_s, em.BORE_R)
@@ -271,7 +271,6 @@ def _shank_cached(robot):
     out['shank tube'] = m.prism(m.circle(r_s, TUBE_N, (bone, ahead)), face_f + em.FLANGE_M,
                                  low - em.SEAT_M - em.FLANGE_M, em.CARBON)
     _stage, pin_r, half = skeleton.CROSS
-    ankle = (0.0, -SHANK, 0.0)
     out['cross'] = (em.drum(pin_r, -half, half, STEEL, at=(-SHANK, 0.0))
                     + km.rod((0.0, -SHANK, -half), (0.0, -SHANK, half), pin_r, STEEL))
     out.update(foot.parts())                             # the printed foot, its plate and soles
@@ -280,7 +279,7 @@ def _shank_cached(robot):
     (_x, y_h, z_h), far = balls[0], ARM_X - AIR             # the heel's shaft through both balls, between the arms
     horn = leaves.hull(leaves.ring((y_h, z_h), HORN_M) + [(-SHANK + s * BOSS_M, z) for s in (1.0, -1.0)
                                                          for z in (-half, foot.PILLAR_M - half)])
-    heel = em._rounded(cl.filleted(horn), -HORN_X, HORN_X, STEEL, axis=0, r=0.001, steps=1)
+    heel = em.rounded(cl.filleted(horn), -HORN_X, HORN_X, STEEL, axis=0, r=0.001, steps=1)
     heel += km.rod((-far, y_h, z_h), (far, y_h, z_h), leaves.SHAFT_M, STEEL)
     for b in balls:                                         # a cone a side of each eye: the foot's roll its tilt
         inner, outer = sorted((math.copysign(HORN_X, b[0]), b[0] - math.copysign(leaves.EYE_X, b[0])), key=abs)
@@ -315,7 +314,7 @@ def stop(ahead, step=2.5, coarse=4):
     turns = np.arange(0.0, drives.TRAVEL['knee'][1] + 0.1, step)
 
     def hit(i):
-        return km._least(near, pts @ km.rx(float(turns[i])).T, h) < em.CLEAR_M
+        return km.least(near, pts @ km.rx(float(turns[i])).T, h) < em.CLEAR_M
     looks = list(range(0, len(turns), coarse)) + ([len(turns) - 1] if (len(turns) - 1) % coarse else [])
     first = next((i for i in looks if hit(i)), None)
     if first is None:

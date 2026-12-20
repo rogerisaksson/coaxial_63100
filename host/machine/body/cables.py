@@ -9,6 +9,7 @@ five buses match `routines.TYPES['gynoid'].body`.
 """
 import functools
 import math
+from typing import Any
 
 from machine import libm
 from machine.body import drives, figure, mechatronics, peripherals
@@ -324,7 +325,7 @@ def board_impedance(f_hz, name='coaxial_63100'):
 
 
 @functools.lru_cache(maxsize=1)
-def dc_bus():
+def dc_bus() -> dict[str, Any]:
     """Five routed daisy-chain DC-bus trunks from the pelvis PDB, per-board tap stubs, phase leads, and board inputs."""
     frames = figure.frames(figure.stand(), (0.0, 0.0, 0.0), figure.IDENT)
     robot = mechatronics.robot()

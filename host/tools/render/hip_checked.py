@@ -62,7 +62,7 @@ def clear(log=None, corners=False):
     out = {}
 
     def tried(pair, points, pose):
-        gap = km._least(trees[pair[0]], points, CELL_M)
+        gap = km.least(trees[pair[0]], points, CELL_M)
         if gap < out.get(pair, (CELL_M + 1.0, None))[0]:
             out[pair] = (gap, pose)
     for y in sorted({y for c in hl.POSED for y in yaws(c)}):
@@ -117,7 +117,7 @@ def near(still, turning, pose, top=4):
         fixed = km.tree(km._points(mine, STEP_M) @ turns.get(still, np.eye(3)).T)
         for b, other in got[turning].items():
             if other and b not in MATED:
-                out.append((km._least(fixed, km._points(other, STEP_M) @ turns[turning].T, CELL_M), a, b))
+                out.append((km.least(fixed, km._points(other, STEP_M) @ turns[turning].T, CELL_M), a, b))
     return sorted(out)[:top]
 
 

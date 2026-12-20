@@ -337,7 +337,7 @@ def _share_edges(rects, lanes):
     - one line, not two a dot apart into a solid column, nor two a cell
     apart.
     """
-    for a, (ac0, ac1, ar0, ar1) in enumerate(rects):
+    for a, (_ac0, ac1, ar0, ar1) in enumerate(rects):
         for b, (bc0, bc1, br0, br1) in enumerate(rects):
             if a == b or not (ar0 <= br1 and br0 <= ar1):
                 continue

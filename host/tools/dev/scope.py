@@ -164,7 +164,7 @@ def _touched(path, wanted, suites, live, why):
     why.append('%s -> %s' % (path, ', '.join(wanted) or 'nothing reads it'))
 
 
-def _plan(args):
+def plan(args):
     """Which suites, which subjects, which live sections."""
 
     live_sections = 'all'

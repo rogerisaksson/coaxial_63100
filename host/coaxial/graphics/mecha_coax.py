@@ -186,7 +186,7 @@ def _arm_links():
     import numpy as np
     from tools.render import elbow_mount as em, mounting as m, shoulder_mount as sm, shoulder_rolled as sr
     sm_turn, (turn_p, shift_p) = sm.turning(), _elbow_frame()
-    _still_parts, _gear, arm_in, arm_out = em._stack()
+    _still_parts, _gear, arm_in, arm_out = em.stack()
     over = em._laid()[12]
     face_t = over + em.ARM_SADDLE_M + em.ARM_SEAT_M
     face_s = -(over + em.ROTOR_AIR + em.ROTOR_M + em.ARM_SEAT_M) - em.ARM_FLANGE_M
@@ -231,7 +231,7 @@ def _heel_bar():
     (_bx, yh, zh), far = skeleton.rod('left_', next(iter(leaves.KINDS)))[4], lc.ARM_X - lc.AIR
     horn = leaves.hull(leaves.ring((yh, zh), lc.HORN_M) + [(-SHANK + s * lc.BOSS_M, z) for s in (1.0, -1.0)
                                                            for z in (-skeleton.CROSS[2], ft_mod.PILLAR_M - skeleton.CROSS[2])])
-    return (em._rounded(cl.filleted(horn), -lc.HORN_X, lc.HORN_X, lc.STEEL, axis=0, r=0.001, steps=1)
+    return (em.rounded(cl.filleted(horn), -lc.HORN_X, lc.HORN_X, lc.STEEL, axis=0, r=0.001, steps=1)
             + km.rod((-far, yh, zh), (far, yh, zh), leaves.SHAFT_M, lc.STEEL))
 
 

@@ -241,7 +241,7 @@ def recorded(tape):
                     or not inspect.isfunction(inspect.getattr_static(cls, name))):
                 continue
             originals.append((cls, name, device, method, name in vars(cls)))
-    for cls, name, device, method, own in originals:
+    for cls, name, device, method, _own in originals:
         def wrapper(self, *args, _original=method, _read='%s.%s' % (device, name), **kwargs):
             reply = _original(self, *args, **kwargs)
             # A block of records is a row a record: the desk's meters are the DAQ's.
@@ -372,7 +372,7 @@ def _each(chosen, args, rest):
     jobs = [Job(page, [sys.executable, '-X', 'utf8', os.path.abspath(__file__), page] + rest,
                 WORKER_GB, PAGE_S)
             for page in sorted(chosen, key=lambda p: -FRAMES.get(p, FRAMES_ELSE))]
-    for job, out, code, took in relay(jobs, args.jobs):
+    for job, out, code, _took in relay(jobs, args.jobs):
         page = job.name
         sys.stdout.write(out)
         if code is None:

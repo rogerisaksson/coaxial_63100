@@ -162,7 +162,6 @@ def sat(m, d, seat, ahead):
     """The robot on the seat geom `seat` as test_chair_seated measures it: its pelvis's depth past the seat's front
     edge and its offset across, m; the seat's tilt and the trunk's from plumb, deg, and the trunk's lean along the
     robot's way `ahead` (+ forward); each hand on its thigh (1 a contact) and its gap to it, m."""
-    import numpy as np
     import test_chair_seated as judged
     from machine.body import figure
     gid = m.geom(seat).id

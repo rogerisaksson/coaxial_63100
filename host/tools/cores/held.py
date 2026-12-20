@@ -96,7 +96,7 @@ def cached_path(source, name, matmul):
     extra = GENERATED + ((FAR_ONLY,) if far else ())
     digest = hashlib.sha1(' '.join(build.FLAGS + list(extra)).encode())
     digest.update(str(bool(os.environ.get(build.GCOV_VAR))).encode())
-    digest.update((build._host() if any(flag.endswith('=native') for flag in extra) else '').encode())
+    digest.update((build.host() if any(flag.endswith('=native') for flag in extra) else '').encode())
     for path in sources:
         if not os.path.exists(path):
             return None

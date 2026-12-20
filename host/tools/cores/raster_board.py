@@ -256,7 +256,7 @@ def paint_edge(width: int, height: int, reached_u8, heat, colour: bool, edge_tbl
 
 
 def packed_runs(runs, key=None, cap: int = 192):
-    """Pre-flatten `ground._runs` polylines for `ground_shaded`, cached by `key`."""
+    """Pre-flatten `ground.runs` polylines for `ground_shaded`, cached by `key`."""
     p_cache = _packed_cache()
     if key is not None and key in p_cache:
         return p_cache[key]
@@ -361,7 +361,7 @@ def _step_packed(lib, static, r_list, width, height, step):
 
 
 def ground_step_shaded(static, r_list, width: int, height: int, step: int, cap: int, roll=None):
-    """Build `ground._runs` + `packed_runs` in C (`rs_ground_step`) and shade, or return `None`."""
+    """Build `ground.runs` + `packed_runs` in C (`rs_ground_step`) and shade, or return `None`."""
     lib = _lib()
     if lib is None:
         return None

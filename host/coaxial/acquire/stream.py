@@ -126,7 +126,7 @@ class TaskStream:
         self._cursor = wire.stream_state().get('head', 0)
 
         def take():
-            blob, first, lost, nxt = wire.take(self._cursor)
+            blob, _first, lost, nxt = wire.take(self._cursor)
             self._lost += lost
             self._cursor = nxt
             return self._timed(self.board.daq.decode(blob, self.layout))

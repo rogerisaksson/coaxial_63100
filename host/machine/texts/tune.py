@@ -133,7 +133,7 @@ def _suite_literals(path, name, toks):
 
 def _gym_literals(path, name, toks):
     out, frames = [], []
-    for tok, start, end in toks:
+    for tok, start, _end in toks:
         if tok in ('(', '['):
             frames.append([])
         elif tok in (')', ']'):

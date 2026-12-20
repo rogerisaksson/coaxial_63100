@@ -75,7 +75,7 @@ def _box(size, at, colour, r=SOFT_M):
     (a, t, d), (x, y, z) = size, at
     flat = np.array([(x - 0.5 * a, y - 0.5 * t), (x + 0.5 * a, y - 0.5 * t), (x + 0.5 * a, y + 0.5 * t),
                      (x - 0.5 * a, y + 0.5 * t)])
-    return em._rounded(flat, z - 0.5 * d, z + 0.5 * d, colour, axis=2, r=min(r, SOFT_SHARE * d))
+    return em.rounded(flat, z - 0.5 * d, z + 0.5 * d, colour, axis=2, r=min(r, SOFT_SHARE * d))
 
 
 @functools.lru_cache(maxsize=None)
@@ -86,7 +86,7 @@ def drawn():
     if lay is None:
         return {}
     out: dict = {'pack case': [], 'pack bms': [], 'pack outlet': []}
-    (a, t, d) = lay['box']
+    (_a, t, d) = lay['box']
     for x, y, z in lay['at']:
         rear = z - 0.5 * d
         out['pack case'] += _box(lay['box'], (x, y, z), em.FRAME)

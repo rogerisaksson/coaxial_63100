@@ -361,7 +361,7 @@ def test_c11_raster_cells_parity(report):
     pose = {'turn': turn_q, 'at': at_q, 'controls': (0.4, 0.25, -0.3, 0.15)}
     rotors = [(0.5, 420.0, 48.0, 42.0, 36.0), (1.2, 10.0, 49.0, 43.0, 36.5),
               (2.1, 420.0, 47.0, 41.0, 35.5), (0.8, 8.0, 48.5, 42.5, 36.0)]
-    pos_c, nrm_c, uv_c, mat_c, idx_c = quadcopter._posed(pose, rotors, True, 'shell')
+    pos_c, nrm_c, uv_c, mat_c, idx_c = quadcopter.posed(pose, rotors, True, 'shell')
     from machine.aircraft import quad as quad_phys
     q_frame, q_prop = quadcopter.mesh('frame', 'shell'), quadcopter.mesh('prop')
     q_mov = [(q_prop, shapes.turn_about('y', math.degrees(sp * r[0])), (rx, quad_phys.DISC_M + 0.006, rz))

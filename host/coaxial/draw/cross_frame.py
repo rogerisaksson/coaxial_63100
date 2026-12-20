@@ -262,7 +262,7 @@ def mark(dots, owner, row, x, cls, ys=GAUGE_Y):
         owner[row][col] = cls
 
 
-def _bars(dots, owner, width, height, left, right, r, *, floors=1, reserve=0,
+def bars(dots, owner, width, height, left, right, r, *, floors=1, reserve=0,
           has_top=True):
     """Vertical margin bars, filled from the bottom, one cell wide."""
     # The first row and the last few belong to the gauges.

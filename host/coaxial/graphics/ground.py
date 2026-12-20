@@ -65,7 +65,7 @@ GROUND_SPEED = 0.2
 RUNG_STEPS = 96
 RUNG_FADE = 1.5
 BACKDROPS_KEPT = 2 * RUNG_STEPS
-_BACKDROP_STATIC = {}
+BACKDROP_STATIC = {}
 #: The floor's polylines per (window size, scroll step), flat or to be rolled.
 _RUNS = {}
 
@@ -150,7 +150,7 @@ def backdrop(width, height, distance, view, phase=0.0):
         masks = {at: (mk, (g, g, g)) for at, mk, g in zip(
             c_got[0].tolist(), c_got[1].tolist(), c_got[2].tolist())}
     else:
-        laid = _laid(_runs(static, width, height, step), width, height)
+        laid = _laid(runs(static, width, height, step), width, height)
         masks = {} if laid is None else {at: (mk, (g, g, g)) for at, mk, g in zip(
             laid[0].tolist(), laid[1].tolist(), shaded(laid, static).tolist())}
     BACKDROP[key] = masks
@@ -161,13 +161,13 @@ def _static(width, height, distance, view):
     """The window size's horizon, camera and fan (`ground_static`), cast once."""
     key = (width, height)
     pose = (float(distance), tuple(view))
-    static = _BACKDROP_STATIC.get(key)
+    static = BACKDROP_STATIC.get(key)
     if static is None or static.get('_pose') != pose:
-        while key not in _BACKDROP_STATIC and len(_BACKDROP_STATIC) >= BACKDROPS_KEPT:
-            _BACKDROP_STATIC.pop(next(iter(_BACKDROP_STATIC)))
+        while key not in BACKDROP_STATIC and len(BACKDROP_STATIC) >= BACKDROPS_KEPT:
+            BACKDROP_STATIC.pop(next(iter(BACKDROP_STATIC)))
         static = ground_static(width, height, distance, view)
         static['_pose'] = pose
-        _BACKDROP_STATIC[key] = static
+        BACKDROP_STATIC[key] = static
     return static
 
 
@@ -205,7 +205,7 @@ def _rung_runs(line, rung, width, sky, fade):
     return runs + [(line, run, fade)] * (len(run) > 1)
 
 
-def _runs(static, width, height, step):
+def runs(static, width, height, step):
     """The floor at a scroll step as polylines, (line, [(fx, fy, depth)], fade), in the
     order _ground_dot's faint rule wants: the horizon, the fan's dashes, the rungs. Kept a
     step (`_RUNS`)."""
@@ -499,7 +499,7 @@ def ground(codes, inks, buf, distance, width, height, colour, *, view, scroll=No
             codes[c_got[0]] = BRAILLE + c_got[1]
             inks[c_got[0]] = c_got[2] * 0x010101
         else:
-            laid = _laid(_runs(static, width, height, step), width, height, roll)
+            laid = _laid(runs(static, width, height, step), width, height, roll)
             if laid is not None:
                 codes[laid[0]] = BRAILLE + laid[1]
                 inks[laid[0]] = shaded(laid, static) * 0x010101

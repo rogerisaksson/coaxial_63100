@@ -42,7 +42,7 @@ def printed(piece, ahead=0.0):
     pts = np.concatenate([tri for tri, _c in laid_down])
     lo, hi = pts.min(axis=0) - RIM_M, pts.max(axis=0) + RIM_M
     plate = np.array([(lo[0], lo[2]), (hi[0], lo[2]), (hi[0], hi[2]), (lo[0], hi[2])])
-    return em._rounded(plate, -BED_M, 0.0, BED, r=0.001, steps=1) + laid_down
+    return em.rounded(plate, -BED_M, 0.0, BED, r=0.001, steps=1) + laid_down
 
 
 def main(argv=None):

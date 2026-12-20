@@ -178,7 +178,7 @@ def laid() -> dict[str, Any]:
                bore=bore, skirt=ring + AIR_M, wind=(tight, ends, most, least), meet=bore + DRUM_M + 0.5 * RIB_UP,
                rim=out['plate'][0] + max(ring + AIR_M - 1e-3 * sz['disc'] - PLAY_M, 0.0),   # the rims' bore's start: a
                # skirt wider than the rims comes in to them over the plate at 45 degrees, nothing hung
-               tube=em._stack()[2], lean=lean, saddle=saddle_h, top=top_arm, down=top_arm + em.ARM_SEAT_M)
+               tube=em.stack()[2], lean=lean, saddle=saddle_h, top=top_arm, down=top_arm + em.ARM_SEAT_M)
     return out
 
 

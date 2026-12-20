@@ -112,7 +112,7 @@ def _area(source):
     return '/'.join(bits[:2]) if bits[0] == 'board' else bits[0]
 
 
-def _gcov_json(gcov, notes, cwd, decided=None):
+def gcov_json(gcov, notes, cwd, decided=None):
     """[(source, {line: count})] out of gcov's JSON for `notes` (a .gcda or .gcno); into `decided`, where given,
     {source: {(line, decision, condition, outcome): whether it was shown to decide}} - each condition's two
     outcomes, where the build counted them (`build.CONDITIONS`) and this gcov reads them."""
@@ -120,7 +120,7 @@ def _gcov_json(gcov, notes, cwd, decided=None):
     got = subprocess.run(asked + [notes], cwd=cwd, capture_output=True, text=True, encoding='utf-8',
                          errors='replace')
     if got.returncode and decided is not None:                    # a gcov before 14 knows no --conditions
-        return _gcov_json(gcov, notes, cwd)
+        return gcov_json(gcov, notes, cwd)
     out = []
     for line in got.stdout.splitlines():
         for record in json.loads(line)['files'] if line.startswith('{') else ():
@@ -154,7 +154,7 @@ def c_lines():
     the union over the libraries that compiled it."""
     hit, decided = {}, {}
     for gcda in glob.glob(os.path.join(OUT, '*.gcda')):
-        for source, counts in _gcov_json('gcov', os.path.basename(gcda), OUT, decided):
+        for source, counts in gcov_json('gcov', os.path.basename(gcda), OUT, decided):
             if _area(source) not in FIRMWARE + EMULATION:
                 continue
             seen = hit.setdefault(source, {})
@@ -216,7 +216,7 @@ def _uncovered(name, entry, gcc, gcov, work):
     done = subprocess.run([gcc] + _flags(entry) + ['-c', '-O0', '-ftest-coverage',
                                                    '-fprofile-arcs', '-o', obj],
                           cwd=entry['directory'], capture_output=True, text=True)
-    told = [] if done.returncode else _gcov_json(gcov, obj[:-2] + '.gcno', work)
+    told = [] if done.returncode else gcov_json(gcov, obj[:-2] + '.gcno', work)
     own = [counts for source, counts in told if source.endswith(os.path.basename(name))]
     return [len(own[-1]), 0, sorted(own[-1])] if own else None
 

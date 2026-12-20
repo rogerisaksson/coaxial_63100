@@ -160,12 +160,12 @@ def test_a_batch_binds_its_jobs_each_to_a_core(report):
         placed.free(held_second)
     kind = 'probe-%d' % os.getpid()
     probe = placed._take(first, kind)
-    told = probe is not None and placed._taken(first, kind) and placed._take(first, kind) is None
+    told = probe is not None and placed.taken(first, kind) and placed._take(first, kind) is None
     placed.free(probe)
     report.check("two claimed at once, two cores; each process bound to its own alone; a claim held told held and "
                  "none's once let go",
                  first != second and not first & second and said == [(True, first), (True, second)]
-                 and told and not placed._taken(first, kind), '%x %x %s held %s' % (first, second, said, told))
+                 and told and not placed.taken(first, kind), '%x %x %s held %s' % (first, second, said, told))
 
 
 def test_linux_tells_its_topology_in_sysfs(report):

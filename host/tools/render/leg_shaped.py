@@ -111,9 +111,9 @@ def _knuckle(name, h, share):
     flat bed datum kept, the hip's loads on them where the thigh's tube bears."""
     import numpy as np
     from tools.render import knee_clamped as kc
-    room, turn, corner, (x, y, z), (yu, zu) = _room(name, h)
+    room, turn, corner, (x, _y, _z), (yu, zu) = _room(name, h)
     x0 = 1e3 * (hl.stacks()['pitch']['gear'][1] + hl.ARM_X)
-    bone, tube = 1e3 * kc.laid()['bone'], 1e3 * (kc._stack()[3] + sockets.knuckle_collar() + hf.BOND_M)
+    bone, tube = 1e3 * kc.laid()['bone'], 1e3 * (kc.stack()[3] + sockets.knuckle_collar() + hf.BOND_M)
     held = _screws(x, yu, zu, -1e9, x0 - 1e3 * hl.PAD_M)
     low = -1e3 * hl.JOG[1]                                # the collar's top, the tube's way down from it
     seat = (np.hypot(x - bone, zu) <= tube + SEAT_MM) & (yu <= low + SEAT_MM)
@@ -205,7 +205,7 @@ def _stator(name, h, share):
     import numpy as np
     from tools.render import knee_clamped as kc, leg_clamped as lc
     room, turn, corner, (x, y, z), _up = _room(name, h)
-    lay, top, (m0, m1, can) = kc.laid(), 1e3 * kc.seats(lc.stated())[0], kc._stack()[0]
+    lay, top, (m0, m1, can) = kc.laid(), 1e3 * kc.seats(lc.stated())[0], kc.stack()[0]
     (x0, _r0, _o0), (x1, _r1, out) = lay['stator'][0], lay['stator'][-1]
     held = room & (y >= top - 1.5 * h)
     band = room & (np.hypot(y, z) <= 1e3 * out + SEAT_MM) & (x >= 1e3 * x0) & (x <= 1e3 * x1)

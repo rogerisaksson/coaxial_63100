@@ -171,7 +171,7 @@ def still():
             (end[0] + SLEEVE_M + 0.002, rear - 0.0005), (back - CAP_M[2], rear - 0.0005)]     # (x, z): behind the band
     side = [(back - CAP_M[2], rear - 0.0005), (back - 0.0005, rear - 0.0005), (back - 0.0005, rear + CAP_M[1]),
             (back - CAP_M[2], rear + CAP_M[1])]                           # round the band's end, onto the motor's back
-    cap = [t for outline in (wide, side) for t in em._rounded(outline, low, high, em.FRAME, axis=1, r=0.002)]
+    cap = [t for outline in (wide, side) for t in em.rounded(outline, low, high, em.FRAME, axis=1, r=0.002)]
     fit = fitted()
     return {'pipes': fit['elbow'] + fit['hold'] + fit['stubs'], 'head hose': hose + tees.clipped(line['hose'], on),
             'neck leads': sleeve + tees.clipped(line['sleeve'], on, SLEEVE_M) + cap}

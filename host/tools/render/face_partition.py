@@ -75,7 +75,7 @@ def _dense(lp, k=4):
 
 def surfaces():
     """{loop: z(x, y)} of the plates' surfaces as their laws give them (no lids, no cut), canonical mm."""
-    from tools.render import face_cranium as fc, face_facets as ff, face_flush as fflush, face_hull as fhull, face_jaw as fj, face_laid as fl, face_rim as frim
+    from tools.render import face_cranium as fc, face_facets as ff, face_flush as fflush, face_jaw as fj, face_laid as fl, face_rim as frim
     from tools.render import face_nose as fnose, face_ray as fr
     ck, pz = fc.cache_key(), fl.plate_z
     fid = lambda pid, side, fn, seams=(): ff.faceted_args(pid, side, fn, fr.project_uv_batch, fr.HEAD_SX, ck, seams)[0]

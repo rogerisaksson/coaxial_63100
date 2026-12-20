@@ -252,7 +252,7 @@ def test_the_planner_and_errand_rows_do_not_toggle(report):
     from machine.law import latent
     from machine.process import worker
     from machine.way import errand, route
-    cost = np.ones(route._grid()[1])
+    cost = np.ones(route.grid()[1])
     ic, jc = route._cell(0.0, 0.0)
     cost[ic - 1:ic + 5, jc - 2:jc + 3] = np.inf
     stops, curve, _ = route.planned((-0.30, 0.0), 0.0, True, (0.0, 0.0), cost, passed=0.45)
@@ -318,7 +318,7 @@ def test_the_planner_and_errand_rows_do_not_toggle(report):
     off_rest = er['phase']
     er.update(phase='place', rest=(mid[0], mid[1]))
     errand.step_errand(g, s['gym'], worker.heard, lambda *_a: None)
-    curve, _last = route.rounded(np.ones(route._grid()[1], bool), [(0.0, 0.0), (0.0, 1.5), (1.5, 1.5)])
+    curve, _last = route.rounded(np.ones(route.grid()[1], bool), [(0.0, 0.0), (0.0, 1.5), (1.5, 1.5)])
     speeds = np.asarray(curve)[:, 3]
     report.check('place holds 0.12 m off the point told it and is done as its soles stand about it, and rounded '
                  'corner pace stays above spin threshold',

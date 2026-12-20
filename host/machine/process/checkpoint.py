@@ -218,7 +218,7 @@ def _capture_g(g):
     obs_c = obs['c']
     obs_bytes = ctypes.string_at(ctypes.addressof(obs_c), ctypes.sizeof(obs_c))
     obs_arrays = {k: obs[k].copy() for k in ('slide', 'soles', 'latched', 'below', 'since', 'gate', 'base', 'q', 'u')}
-    bus_k, bus_s, bus_arrs = g['bus']
+    _bus_k, bus_s, bus_arrs = g['bus']
     _tk_at, _tk_fn, tick_s, tick_vec = g['tick']
     heat = g['heat']
     heat_arrays = {k: getattr(heat, k).copy() for k in (

@@ -79,7 +79,7 @@ def put(tris, turn, shift=(0.0, 0.0, 0.0)):
 
 
 def prism(outline, a, b, colour, axis):
-    return em._rounded(outline, a, b, colour, axis=axis, r=cl.EDGE_M, steps=1)
+    return em.rounded(outline, a, b, colour, axis=axis, r=cl.EDGE_M, steps=1)
 
 
 def box(u, v):
@@ -97,7 +97,7 @@ def _lofted(rings, holes=(), colour=em.FRAME):
 def _shaped(outline, holes, a, b, axis, colour, chamfer_lo=0.0, *, chamfer_hi=0.0, slope=1.30):
     """[(tri, colour)]: `outline` less `holes` from `a` to `b` along `axis`, its ends chamfered as `csg.extrude`
     chamfers them - a CAD solid (`primitives.shaped`)."""
-    from tools.render import csg, primitives
+    from tools.render import primitives
     solid = primitives.shaped(outline, holes, a, b, axis, chamfer_lo, chamfer_hi, slope=slope)
     return [(t, colour) for t in solid]
 
@@ -330,7 +330,7 @@ def thigh(stack, riser):
     split, face, x0 = q0 + em.OUTPUT_SHARE * (q1 - q0), q1 + HEAD_AIR_M, q1 + hl.ARM_X
     x1, head, cup, pad = x0 + hl.ARM_M, hl.HEAD_R, r_q + HEAD_AIR_M, x0 - hl.PAD_M
     (aft, fore), (ahead, up), (top, low) = hl.ARM_Z, hl.ARM_CUT, hl.JOG
-    tube_r, bone = kc._stack()[3], kc.laid()['bone']
+    tube_r, bone = kc.stack()[3], kc.laid()['bone']
     collar, skirt = tube_r + sockets.knuckle_collar() + BOND_M, r_q + 1e-3 * kl.WALL
     xi, start, chin = bone - collar, (hl.ARM_FROM, hl.ARM_NECK), collar + hl.NOSE_M
 

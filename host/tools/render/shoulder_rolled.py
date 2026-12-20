@@ -142,8 +142,8 @@ def crank_arm(cx, cy, c_pin, th, z0, z1, out_r):
     arm_2d = cl.filleted(leaves.hull(root + leaves.ring((float(c_pin[0]), float(c_pin[1])), PIN_R + 0.0065)))
     neck = (cx + (out_r + 0.002) * math.cos(th), cy + (out_r + 0.002) * math.sin(th))
     boss_2d = _hull((neck, PIN_R + 0.0036), ((float(c_pin[0]), float(c_pin[1])), PIN_R + 0.0055))
-    return (em._rounded(arm_2d, z0, z1, em.FRAME, axis=2, r=0.0012, steps=1)
-            + em._rounded(boss_2d, z0 + 0.001, Z_CRANK - 0.0056, em.FRAME, axis=2, r=0.001, steps=1))
+    return (em.rounded(arm_2d, z0, z1, em.FRAME, axis=2, r=0.0012, steps=1)
+            + em.rounded(boss_2d, z0 + 0.001, Z_CRANK - 0.0056, em.FRAME, axis=2, r=0.001, steps=1))
 
 
 def crank_parts(roll=0.0):
@@ -200,7 +200,7 @@ def clevis_parts(lay):
     web_xz = cl.filleted([(0.094, f0), (0.098, f1), (root + 0.003, 0.022),
                           (root + 0.003, -0.022), (root + 0.003, -f1), (root, -f0), (root, 0.020)], r=0.0015)
     sock = [(t[:, (1, 0, 2)][::-1], col) for t, col in foot.slab(web_xz, -0.017, 0.017, em.FRAME)]
-    bridge = em._rounded(_rect(-0.018, 0.018, -c1 - 0.001, c1 + 0.001),
+    bridge = em.rounded(_rect(-0.018, 0.018, -c1 - 0.001, c1 + 0.001),
                          bx0, bx1, em.FRAME, axis=0, r=0.002)
     return sock, bridge
 
@@ -211,7 +211,7 @@ def _parts_cached(robot):
     lever in the sketch's frame, m)."""
     _ = robot
     lay = laid()
-    (c0, c1), (f0, f1), (bx0, bx1), root = lay['cheek'], lay['fork'], lay['bridge'], lay['root']
+    (c0, c1), (f0, f1), (bx0, _bx1), root = lay['cheek'], lay['fork'], lay['bridge'], lay['root']
     bore_f = csg.circle2d(lay['pin'] + BUSH_M + FIT_M, fn=24, at=(X_ABD, 0.0))
     bore_c = csg.circle2d(lay['pin'] + FIT_M, fn=24, at=(X_ABD, 0.0))
     fork_tris = (_plate(cl.filleted(leaves.hull(leaves.ring((X_ABD, 0.0), HUB_R) + _rect(0.094, 0.098, -0.017, 0.017))),
@@ -225,13 +225,13 @@ def _parts_cached(robot):
         ca, sa = math.cos(b), math.sin(b)
         pts = [(X_ABD - r_i * sa - t_i * ca, -r_i * ca + t_i * sa)
                for r_i, t_i in ((0.0178, -0.003), (0.0225, -0.003), (0.0225, 0.003), (0.0178, 0.003))]
-        stops += em._rounded(cl.filleted(pts, r=0.0005), -f0 - 0.001, -c1 - STOP_AIR_M, em.FRAME, axis=2, r=0.0004, steps=1)
+        stops += em.rounded(cl.filleted(pts, r=0.0005), -f0 - 0.001, -c1 - STOP_AIR_M, em.FRAME, axis=2, r=0.0004, steps=1)
     _turn, arm, _p = _torso_frame()
     h_sk = (crank_at(0.0)[2] - arm) @ _turn.T
     hx0, hy0, hz = float(h_sk[0]), float(h_sk[1]), lay['horn_z']
     cheek_pts = cl.filleted(leaves.hull(leaves.ring((X_ABD, 0.0), HUB_R - 0.001) + _rect(bx0, bx0 + 0.002, -0.016, 0.016)))
     cheeks = _plate(cheek_pts, bore_c, c0, c1) + _plate(cheek_pts, bore_c, -c1, -c0)
-    stop_rib = em._rounded(_rect(X_ABD - 0.5 * STOP_M, X_ABD + 0.5 * STOP_M, -0.0225, -HUB_R + 0.001),
+    stop_rib = em.rounded(_rect(X_ABD - 0.5 * STOP_M, X_ABD + 0.5 * STOP_M, -0.0225, -HUB_R + 0.001),
                            -f0 + STOP_AIR_M, -c1 + 0.001, em.FRAME, axis=2, r=0.0005)
     p_base, p_a, p_b, p_u = (0.068, -0.009), (0.034, -0.028), (0.047, -0.034), (0.042, -0.009)
     horn = [t for p2, za, zb in (
@@ -240,7 +240,7 @@ def _parts_cached(robot):
         (_hull((p_a, 0.007), (p_u, 0.0055), ((hx0, hy0), 0.0085)), hz + 0.0092, hz + 0.0165),
         (leaves.ring(p_u, 0.005), hz - 0.0145, hz + 0.0105),
         (_hull((p_u, 0.005), ((hx0, hy0), 0.0080)), hz - 0.0145, hz - 0.0092),
-    ) for t in em._rounded(p2, za, zb, em.FRAME, axis=2, r=0.001)] + km.rod(
+    ) for t in em.rounded(p2, za, zb, em.FRAME, axis=2, r=0.001)] + km.rod(
         (hx0, hy0, hz - 0.015), (hx0, hy0, hz + 0.017), PIN_R, hf.STEEL)
     lz0, lz1 = lever_z()
     pins = []
@@ -249,7 +249,7 @@ def _parts_cached(robot):
         pins += [(t[:, (1, 2, 0)] + (X_ABD, 0.0, 0.0), col) for t, col in em.drum(lay['pin'], z_a, z_b, em.BOLT)]
         bz0, bz1 = min(sgn * f0, sgn * f1), max(sgn * f0, sgn * f1)
         pins += _ann(lay['pin'] + FIT_M, lay['pin'] + BUSH_M, bz0 + FIT_M, bz1 - FIT_M, POLYMER, (X_ABD, 0.0))
-    lever = em._rounded(_rect(X_ABD - 0.008, X_ABD + 0.008, -REACH_M - 0.006, 0.008), lz0, lz1, em.FRAME, axis=2, r=0.0018)
+    lever = em.rounded(_rect(X_ABD - 0.008, X_ABD + 0.008, -REACH_M - 0.006, 0.008), lz0, lz1, em.FRAME, axis=2, r=0.0018)
     return {'still': tuple(fork_tris + sock + stops), 'yoke': tuple(cheeks + bridge + stop_rib + horn + lever),
             'ring': tuple(pins)}
 

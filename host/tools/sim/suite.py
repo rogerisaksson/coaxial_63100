@@ -114,7 +114,7 @@ def reference():
         return json.load(f)
 
 
-def _robot():
+def robot():
     """The robot's statics standing (`statics.frame`)."""
     from machine.process import worker
     return worker.session()['g']['fr']
@@ -146,7 +146,7 @@ def line(item):
         g = dsp.value(['->', 'nominal-biped-manifold', [name]], got)
     else:
         g = got[item]
-    fr = _robot()
+    fr = robot()
     try:
         row, told = voicing.voiced(g, got['nominal-biped-manifold'], fr)
     except MachineError as error:
@@ -216,7 +216,7 @@ def schedule(name='compile-omnidirectional-suite', also=lambda s: None, texts=No
     from machine.process import sprung, worker
     from machine.errors import MachineError
     got = dsp.read(dsp.SUITE, texts)
-    dry, fr, gym = got['nominal-biped-manifold'], _robot(), sprung.entries(texts=texts, suite=got)
+    dry, fr, gym = got['nominal-biped-manifold'], robot(), sprung.entries(texts=texts, suite=got)
     plan, at, steps = [], LAY_S, []
     for seg in dsp.schedule(got[name]):
         try:

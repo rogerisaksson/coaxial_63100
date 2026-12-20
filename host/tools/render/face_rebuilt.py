@@ -213,7 +213,7 @@ def solid(panels, shell, out, jobs):
     shell's panels drawn as CAD plates where they are plates (face_solids). ({panel: face_solids' telling},
     `panels` with every panel a plate was drawn of told by its solids' own faces, in its commonest tone)."""
     from tools.render import face_prints, face_solids
-    flat = {name: np.array([t for t, _c in face_prints._to_zup_mm(tris)], float) for name, (tris, _g) in panels.items() if tris}  # pyright: ignore[reportPrivateUsage]
+    flat = {name: np.array([t for t, _c in face_prints.to_zup_mm(tris)], float) for name, (tris, _g) in panels.items() if tris}
     told, meshes = face_solids.written(flat, set(shell), pathlib.Path(out) / 'step', jobs)
     drawn = dict(panels)
     for name, mesh in meshes.items():

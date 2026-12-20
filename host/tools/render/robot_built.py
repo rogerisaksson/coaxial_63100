@@ -163,7 +163,7 @@ def clip_x_min(tris, x_min):
 def _posed_arm_cad(flex, turn, roll, bare_guards=True):
     """[(tri, rgb)] of the left arm CAD in `arm_worn` elbow frame, posed at `(flex, turn, roll)`."""
     from tools.render import arm_worn as aw, knee_mount as km
-    turn_p, _s, bend_p = aw.placing()
+    _turn_p, _s, bend_p = aw.placing()
     arm_d, gd = aw.arm(flex, roll, turn), aw.guarded()
     if bare_guards:
         gf = km.turn(gd['left_forearm'], bend_p * flex) if flex else gd['left_forearm']
@@ -283,7 +283,7 @@ def _simple_arm(figure):
     body, names, frames, pos = figure
     turn_p, shift_p, _bend = aw.placing()
     _p, shoulder, wrist = aw.laid(False, ())
-    _still, _gear, arm_in, arm_out = em._stack()
+    _still, _gear, arm_in, arm_out = em.stack()
     over = em._laid()[12]
     face_t, face_s = over + em.ARM_SADDLE_M + em.ARM_SEAT_M, -(over + em.ROTOR_AIR + em.ROTOR_M + em.ARM_SEAT_M)
     top, spot_x = float(shoulder[1]) - sr.laid()['down'] - em.ARM_FLANGE_M, (float(shift_p[0] * turn_p[0, 0]), 0.0)
@@ -336,7 +336,7 @@ def clasped():
 def t_posed():
     """{'dy', 'hand_dy', 'hand_x', 'pec_cross'}: verify horizontal collinear T-pose geometry and pectoral clearance."""
     import numpy as np
-    from tools.render import arm_worn as aw, shoulder_checked as sc, shoulder_rolled as sr
+    from tools.render import arm_worn as aw, shoulder_checked as sc
     _p, sh, wr = aw.laid(False, ())
     pts = _put(_pose_arm_local([(np.array([sh, np.zeros(3), wr]), (0, 0, 0))], 0.0, T_POSE_ROLL),
                'left_upper_arm', 'left_forearm')[0][0]

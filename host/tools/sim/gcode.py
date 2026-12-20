@@ -97,7 +97,7 @@ def report(take):
     table, at, _base = gcode.calibrated()
     lines = ['%-4s %-16s gain %6.2f  at base %7.2f' % (w, j, g, at[gcode.WORDS.index(w)]) for w, (j, g) in table.items()]
     header, times, rows = general(take)
-    mine, t, joints, deg = gcode.robot_own(header, times, rows)
+    mine, t, joints, _deg = gcode.robot_own(header, times, rows)
     lines += ['%s %s' % kv for kv in mine.items()]
     lines += ['%d moves, %.2f s (the take %.2f s), %d of the robot\'s joints' % (len(t), t[-1] if len(t) else 0.0, times[-1] if len(times) else 0.0, len(joints))]
     return lines

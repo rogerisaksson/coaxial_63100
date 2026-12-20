@@ -273,7 +273,7 @@ def pattern(rung, phase):
     return LIT[rung][0]
 
 
-def _floor(heat):
+def floor(heat):
     """The tone's floor as a roll-off: at or above `DIMMEST + KNEE`
     the heat is its own, below it decays toward DIMMEST and never
     reaches it, continuous in value and slope at the knee."""
@@ -510,7 +510,7 @@ def glow(grid, tone, classes, levels, bare, seed, coverage, *, width, height,
     steps = len(GLOW) - 1
     spot_x, spot_y = SPOT_AT
     top_heat = steps + HOTTEST
-    key, lamp, colf, rowf, distance, scale = keylight(cam, width, height)
+    key, lamp, colf, rowf, distance, _scale = keylight(cam, width, height)
     for py in range(height):
         row = py * width
         ny = (py + 0.5) / height - spot_y
@@ -544,7 +544,7 @@ def glow(grid, tone, classes, levels, bare, seed, coverage, *, width, height,
             missed = 1.0 - coverage[at]
             if missed:
                 heat -= FEATHER * missed
-            heat = top_heat if heat > top_heat else _floor(heat)
+            heat = top_heat if heat > top_heat else floor(heat)
             if heat_out is not None:
                 heat_out[at] = heat
             tone[py][px] = _blend(heat)

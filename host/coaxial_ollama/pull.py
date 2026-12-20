@@ -9,7 +9,7 @@ import urllib.request
 from machine.rig.ansi import RESET
 
 from .client import INTERRUPTED, OllamaError, is_cloud, is_local
-from .spinner import _vt
+from .spinner import vt
 
 from machine.rig import links
 
@@ -148,7 +148,7 @@ class Rows:
 
     def __init__(self, out):
         self.out = out
-        self.tty = _vt(out)
+        self.tty = vt(out)
         self.widest = 0
 
     def show(self, state, column, text, final=False, progress=None):

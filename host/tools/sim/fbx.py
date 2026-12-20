@@ -155,7 +155,7 @@ def _props(n):
     return {} if block is None else {p[1][0]: p[1][4:] for p in block[2] if p[0] == 'P'}
 
 
-def _keys(n, name):
+def keys(n, name):
     """A curve's `name` array: its property, or an ASCII file's `a` child's."""
     kid = next(k for k in n[2] if k[0] == name)
     if kid[1] and isinstance(kid[1][0], np.ndarray):
@@ -198,7 +198,7 @@ class _Placed:
 
     def __init__(self, objects, models, hung):
         self.objects, self.models, (self.parent, self.channel, curve) = objects, models, hung
-        self.keys = {at: (_keys(objects[i], 'KeyTime') / float(KTIME), _keys(objects[i], 'KeyValueFloat').astype(float))
+        self.keys = {at: (keys(objects[i], 'KeyTime') / float(KTIME), keys(objects[i], 'KeyValueFloat').astype(float))
                      for at, i in curve.items()}
         self.times = np.unique(np.concatenate([t for t, _v in self.keys.values()]))
         self.placed = {}

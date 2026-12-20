@@ -323,15 +323,15 @@ def test_a_drawing_whose_worker_ends_is_told_at_once(report):
 
 def test_a_wing_flapping_past_a_frame_is_not_smeared(report):
     """The ornithopter's motion blur draws its carapace alone while its wings flap past BLADES_RAD_S
-    (`ornithopter._posed`, `render_craft`): the indices the blur is handed are the carapace's, every one, and none
+    (`ornithopter.posed`, `render_craft`): the indices the blur is handed are the carapace's, every one, and none
     a wing's - a wingbeat moves 28-80 degrees of its stroke between two frames, as a rotor that fast is drawn as
     its ring -; wings standing, every index as before. On a card, the blur's history holds those alone, and its
     samples, what the mesh's surge is read off, lie in the carapace: a wingbeat surges none."""
     import numpy as np
     from coaxial.graphics import card, craft_view, gpu, gpu_motion, ornithopter as og
     pose = {'at': (0.0, 1.2, 0.0), 'turn': np.eye(3), 'vel': (0.0, 0.0, 0.0), 'controls': (0.45, 0.0, 0.0, 0.0)}
-    flap = og._posed(pose, [(0.3, 150.0, 30.0, 30.0, 30.0)] * 2, False)
-    still = og._posed(pose, [(0.3, 5.0, 30.0, 30.0, 30.0)] * 2, False)
+    flap = og.posed(pose, [(0.3, 150.0, 30.0, 30.0, 30.0)] * 2, False)
+    still = og.posed(pose, [(0.3, 5.0, 30.0, 30.0, 30.0)] * 2, False)
     idx, frame = np.asarray(flap[4]).ravel(), len(og.orni_mesh('frame', 'shell').corners)
     cut = list(flap)[5] if len(flap) > 5 else None
     report.check("flapping, the blur handed the carapace's indices alone; standing, every index",
@@ -346,7 +346,7 @@ def test_a_wing_flapping_past_a_frame_is_not_smeared(report):
     for k in range(3):
         rotors = [(150.0 * k / 30.0, 150.0, 30.0, 30.0, 30.0)] * 2
         craft_view.render_craft(pose, rotors, 120, 36, 30.0, 18.0, og.REACH, sight=og.SIGHT, base_reach=og.REACH, centre=None, colour=True, lit=lit, world=True,
-                                gate=None, thrusts=None, line_=False, inset=None, see='shell', lens=1.0, posed_fn=og._posed, discs_fn=og.stroke_arcs,
+                                gate=None, thrusts=None, line_=False, inset=None, see='shell', lens=1.0, posed_fn=og.posed, discs_fn=og.stroke_arcs,
                                 arrows_fn=lambda *_a: [], clock=k / 30.0)
     held = lit._mesh_hist[-1][4] if lit._mesh_hist else None
     shell = np.asarray(og._posed(pose, rotors, False)[0], np.float32).reshape(-1, 3)[:frame]

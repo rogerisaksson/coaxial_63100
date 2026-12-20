@@ -231,7 +231,7 @@ def build(cc, sources, includes, name, extra=()):
     return lib, _warned(_ran(cc, ['-shared', '-o', lib] + FLAGS + extra + sources + flags + inc + gcov, _cc_env()))
 
 
-def _host():
+def host():
     """This host's processor by the instruction sets it has, as numpy probes them: a library built for them
     (`native`) is no other processor's, its digest this too."""
     import numpy as np
@@ -266,7 +266,7 @@ def library_path(sources, includes, name, extra=(), heads=None):
     digest = hashlib.sha1(' '.join(os.path.normcase(flag) if os.path.isabs(flag) else flag
                                    for flag in FLAGS + list(extra)).encode())
     digest.update(str(bool(os.environ.get(GCOV_VAR))).encode())
-    digest.update((_host() if any(flag.endswith('=native') for flag in extra) else '').encode())
+    digest.update((host() if any(flag.endswith('=native') for flag in extra) else '').encode())
     for path in sources:
         with open(path, 'rb') as f:
             digest.update(f.read())

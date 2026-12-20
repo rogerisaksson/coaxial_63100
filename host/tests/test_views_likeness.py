@@ -7,7 +7,7 @@ from tools.dev.focus import chosen
 from views_kit import Report
 
 
-def _tube(at, low, high, radii, axis='y', cloth=False):
+def tube(at, low, high, radii, axis='y', cloth=False):
     """(corners, triangles) of a tube about `at` from `low` to `high` along `axis`, `radii` (rx, rz) there - or
     ((rx, rz) at `low`, (rx, rz) at `high`) -; `cloth` open at its ends."""
     from coaxial.graphics.shapes import finer, lain, loft
@@ -20,13 +20,13 @@ def _figure(path):
     """A T-posed figure written to `path` as an OBJ, m: jeans, a sleeved shirt to 1.42 m up, bare shoulders that slope
     from 0.15 aside there to its neck, 0.06 aside at 1.46, bare hands, feet and head, hair."""
     from coaxial.graphics.shapes import ellipsoid
-    legs = [_tube((x, 0.0, 0.0), 0.12, 0.86, (0.07, 0.07)) for x in (0.09, -0.09)]
-    feet = [_tube((x, 0.0, 0.0), 0.02, 0.12, (0.04, 0.04)) for x in (0.09, -0.09)]
-    sleeves = [_tube((0.0, 1.38, 0.0), s * 0.15, s * 0.50, (0.04, 0.04), 'x') for s in (1.0, -1.0)]
-    hands = [_tube((0.0, 1.38, 0.0), s * 0.50, s * 0.80, (0.035, 0.035), 'x') for s in (1.0, -1.0)]
-    shoulders, neck = _tube(0.0, 1.42, 1.46, ((0.15, 0.10), (0.06, 0.04))), _tube(0.0, 1.46, 1.53, (0.04, 0.04))
+    legs = [tube((x, 0.0, 0.0), 0.12, 0.86, (0.07, 0.07)) for x in (0.09, -0.09)]
+    feet = [tube((x, 0.0, 0.0), 0.02, 0.12, (0.04, 0.04)) for x in (0.09, -0.09)]
+    sleeves = [tube((0.0, 1.38, 0.0), s * 0.15, s * 0.50, (0.04, 0.04), 'x') for s in (1.0, -1.0)]
+    hands = [tube((0.0, 1.38, 0.0), s * 0.50, s * 0.80, (0.035, 0.035), 'x') for s in (1.0, -1.0)]
+    shoulders, neck = tube(0.0, 1.42, 1.46, ((0.15, 0.10), (0.06, 0.04))), tube(0.0, 1.46, 1.53, (0.04, 0.04))
     head, hair = (ellipsoid((0.0, 1.62, z), (0.08, 0.11, 0.09), 0)[:2] for z in (0.0, -0.03))
-    groups = (('Jeans', legs + [_tube(0.0, 0.86, 1.02, (0.17, 0.10))]), ('Shirt', sleeves + [_tube(0.0, 1.0, 1.42, (0.15, 0.10))]),
+    groups = (('Jeans', legs + [tube(0.0, 0.86, 1.02, (0.17, 0.10))]), ('Shirt', sleeves + [tube(0.0, 1.0, 1.42, (0.15, 0.10))]),
               ('Body Std_Skin', feet + hands + [shoulders, neck, head]), ('Hair', [hair]))
     lines, base = [], 1
     for name, meshes in groups:
@@ -47,14 +47,14 @@ def garments(folder):
 
     def sewn_to(piece, to, shared):
         return np.vstack([piece[0], to[0][:shared]]), piece[1]
-    trunk, seat = _tube(0.0, 1.10, 1.60, (0.15, 0.11), cloth=True), _tube(0.0, 0.94, 1.12, (0.185, 0.11))
+    trunk, seat = tube(0.0, 1.10, 1.60, (0.15, 0.11), cloth=True), tube(0.0, 0.94, 1.12, (0.185, 0.11))
     hips = (seat[0], seat[1][(seat[1] < len(seat[0]) - 1).all(axis=1)])
     trunk[0][:, [0, 2]] *= 1.0 + 0.04 * np.sin(16.0 * np.arctan2(trunk[0][:, :1], trunk[0][:, 2:]))    # its folds
-    c, t = _tube(0.0, 0.0, 0.09, (0.065, 0.065), 'x', cloth=True)
+    c, t = tube(0.0, 0.0, 0.09, (0.065, 0.065), 'x', cloth=True)
     hung = c @ np.array([[0.7071, 0.7071, 0.0], [-0.7071, 0.7071, 0.0], [0.0, 0.0, 1.0]]).T
-    pieces = [trunk, hips, sewn_to(_tube((0.0, 1.3, 0.11), 0.0, 0.02, (0.002, 0.002), cloth=True), trunk, 8)]
+    pieces = [trunk, hips, sewn_to(tube((0.0, 1.3, 0.11), 0.0, 0.02, (0.002, 0.002), cloth=True), trunk, 8)]
     pieces += [sewn_to((hung * (s, 1.0, 1.0) + (s * 0.15, 1.50, 0.0), t), trunk, 20) for s in (1.0, -1.0)]
-    pieces += [sewn_to(_tube((x, 0.0, 0.0), 0.16, 0.94, (0.075, 0.075), cloth=True), hips, 20) for x in (0.11, -0.11)]
+    pieces += [sewn_to(tube((x, 0.0, 0.0), 0.16, 0.94, (0.075, 0.075), cloth=True), hips, 20) for x in (0.11, -0.11)]
     made = [sewn.thinned(c + (0.0, 0.0, 0.05), t, p, sewn.PITCH_M) for c, t, p in sewn.garments(pieces)]
     sewn.wrote(os.path.join(folder, 'worn', 'sewn.obj'), made)
     return pieces, made

@@ -132,7 +132,7 @@ def lever():
     g0, gable = lay['g0'], lay['gable']
     return {'ring': em.drum(ring, g0 + em.OUTPUT_SHARE * (gable - g0), gable, em.OUTPUT, tuple(at)),
             'lever': ([(t + (0.0, at[0], at[1]), c) for t, c in band]
-                      + em._rounded(arm, x0, EYE_X, em.FRAME, axis=0, r=cl.EDGE_M, steps=1) + boss),
+                      + em.rounded(arm, x0, EYE_X, em.FRAME, axis=0, r=cl.EDGE_M, steps=1) + boss),
             'pin': m.cylinder_x(PIN_R[1], x0 - EYE_IN, tl.HUB[0] + COLLAR_X + PIN_PAST_M, em.CARBON, at=tuple(pin))}
 
 

@@ -63,7 +63,7 @@ def held(rig, amps=HOLD_A):
 def played(rig, thetas, rate=RATE_HZ):
     """`thetas` (N,) rad el played by the board's loop a ROW_S each, its DAQ read throughout:
     (records, layout)."""
-    board, ctrl, daq = rig.board, rig.ctrl, rig.board.daq
+    _board, ctrl, daq = rig.board, rig.ctrl, rig.board.daq
     ctrl.off()
     ctrl.load(_Slots())
     ctrl.wire('angle', 'theta', LOOP_HZ)

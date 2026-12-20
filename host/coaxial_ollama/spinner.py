@@ -59,7 +59,7 @@ def brackets_capable(out):
     return _encodable(out, OPEN + CLOSE)
 
 
-def _vt(out):
+def vt(out):
     """Whether it is worth sending escape sequences to this stream at all."""
     try:
         return bool(out.isatty())
@@ -111,7 +111,7 @@ class Prompt:
         # against itself, on the same thread, over nothing.
         self.lock = lock or threading.RLock()
         self.out = Tracked(out, self.lock)
-        self.vt = _vt(out)
+        self.vt = vt(out)
         self.tick = tick
         real = capable(out)
         self.robot = ROBOT if real else ROBOT_FALLBACK

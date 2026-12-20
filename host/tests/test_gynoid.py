@@ -13,11 +13,11 @@ def test_dressed_or_bare(report):
     """Bare body: worn garments/hair/soles gone, feet plated, four quick-release bands."""
     from coaxial.graphics import gynoid, lit, sneaker
     dressed, bare = gynoid.body(), gynoid.body(dressed=False)
-    worn = [p[0] for p in dressed.parts if gynoid._worn(p[0])]
+    worn = [p[0] for p in dressed.parts if gynoid.worn(p[0])]
     bands = [p[0] for p in bare.parts if p[0].startswith('release_')]
     report.check('bare, every worn part gone, a band a quick-release, nothing else',
                  [p[0] for p in bare.parts if not p[0].startswith('release_')]
-                 == [p[0] for p in dressed.parts if not gynoid._worn(p[0])]
+                 == [p[0] for p in dressed.parts if not gynoid.worn(p[0])]
                  and len(bands) == 4
                  and {'cloth_tee', 'cloth_left_sleeve', 'hair', 'hair_fall',
                       'left_sole'} <= set(worn),

@@ -9,7 +9,6 @@ from . import intent
 from . import language
 from . import replies
 from . import tools as toolmod
-from .capability import probe
 from .client import FAULTS
 from .sandbox import clip
 from coaxial.errors import LINK_FAULTS, RigError

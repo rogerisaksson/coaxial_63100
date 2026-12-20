@@ -86,15 +86,6 @@ JET_LIGHT, JET_FLICKER, JET_FADE = 0.9, 37.0, 0.6
 OPEN_MORE, SQUEEZE, LEAST_W, LEAST_H = 1.2, 0.06, 40, 14
 
 
-def _inside(u, v, polygon):
-    """Whether (u, v) is inside `polygon`: a ray to +u crosses its edges an odd number."""
-    inside = False
-    for (u0, v0), (u1, v1) in zip(polygon, polygon[1:] + polygon[:1]):
-        if (v0 > v) != (v1 > v) and u < u0 + (u1 - u0) * (v - v0) / (v1 - v0):
-            inside = not inside
-    return inside
-
-
 def under_way(t):
     """The pass under way at `t`: (its number, k along it, its side +-1, 'corner' or 'by'),
     or None."""

@@ -119,7 +119,7 @@ def _upper():
     wall_r, waist_r = 1e-3 * sized.band(swing, 1e3 * ring, 1e3 * (g1 - first)), 1e-3 * sized.neck(1e3 * (reach + g1), 'elbow')
     rotor_c = em._band(ring, ring + wall_r, first, g1, em.SLIT)
     for a, b, r_in in [(first, g1, ring + wall_r - 0.001), (-reach, first, low)]:
-        rotor_c += em._rounded(cl.filleted(cl.necked((0.0, 0.0), r_in, -(low + em.ROTOR_M), (-narrow, narrow), waist_r)),
+        rotor_c += em.rounded(cl.filleted(cl.necked((0.0, 0.0), r_in, -(low + em.ROTOR_M), (-narrow, narrow), waist_r)),
                                a, b, em.FRAME, axis=0, r=em.SOFT_M)
     lay_r, st_r, pec = sr.laid(), sr.stack(), sr.pectoral()
     s_still, s_turn = sm.still(), sm.turning()
@@ -304,7 +304,7 @@ def drawn(plate):
     """[(tri, colour)]: a plate and the pieces on it (`plates`), each where it lies."""
     import numpy as np
     square = np.array([(0.0, 0.0), (PLATE_M, 0.0), (PLATE_M, PLATE_M), (0.0, PLATE_M)])
-    out = em._rounded(square, -BED_M, 0.0, BED, r=0.001, steps=1)
+    out = em.rounded(square, -BED_M, 0.0, BED, r=0.001, steps=1)
     for name, x, z, a, _d in plate:
         tris, (across, _deep, _tall) = laid(name)
         if abs(a - across) > 1e-9:                         # turned a quarter: its depth along the row

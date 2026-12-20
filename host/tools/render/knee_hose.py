@@ -127,7 +127,7 @@ def ankle(under, fork):
     import numpy as np
     from machine.body import skeleton
     from machine.body.figure import BALL, SHANK
-    shank = kc._stack()[4]
+    shank = kc.stack()[4]
     ahead, deep = kc.shank_line(), em.flanged(shank, kl.loads('knee'))[2][1]
     pts = km._points(list(fork), STEP_M)
     arm = float(np.abs(pts[pts[:, 1] < under - 0.002][:, 0]).min())   # the fork's arms' inner faces
@@ -143,7 +143,7 @@ def ankle(under, fork):
     x = -(foot.KEEL_X + AIR_M + 0.5 * BOX_M[0])                      # beside the keel
     floor = float(foot.plate(z + np.linspace(-0.5, 0.5, 9) * BOX_M[2]).max()) + 0.0005   # the plate's highest under it
     lid = floor + BOX_M[1]
-    box = em._rounded(cl.filleted(cl.box((x - 0.5 * BOX_M[0], x + 0.5 * BOX_M[0]),
+    box = em.rounded(cl.filleted(cl.box((x - 0.5 * BOX_M[0], x + 0.5 * BOX_M[0]),
                                          (z - 0.5 * BOX_M[2], z + 0.5 * BOX_M[2])), 0.003), floor, lid, em.FRAME,
                       r=cl.EDGE_M, steps=1)
     back = z - 0.5 * BOX_M[2]

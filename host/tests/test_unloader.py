@@ -171,7 +171,7 @@ def test_spares_are_taken_whole_and_none_left_behind(report):
         fresh = os.path.join(work, 'renode_29996.config')
         with open(fresh, 'w', encoding='utf-8') as f:
             f.write('being written')
-        warm._ONCE['reaped'] = False
+        warm.ONCE['reaped'] = False
         _ended, runs = warm.reaped(work)
         left = sorted(os.listdir(work))
     report.check('a run gone leaves no work, one starting and the models kept stand', runs == 2 and left == [
@@ -187,7 +187,7 @@ def test_spares_are_taken_whole_and_none_left_behind(report):
     # 3. A spare taken is the emulator's own Renode: its machine laid there, answering, ended with the emulator.
     before = renodes()
     warm.start(2)
-    ports = [port for spare in warm._SPARES for port in (spare.port, spare.monitor, spare.console)]
+    ports = [port for spare in warm.SPARES for port in (spare.port, spare.monitor, spare.console)]
     emu = Emulator()
     spare = emu._spare
     try:

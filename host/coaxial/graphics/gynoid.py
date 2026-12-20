@@ -25,7 +25,7 @@ DISTANCE, CENTRE, REACH = 3.2, (0.0, 0.84, 0.0), 0.92
 DEEP_OF = 1.4
 
 
-def _worn(name):
+def worn(name):
     return name.startswith(('cloth_', 'hair')) or name.endswith('_sole')
 
 
@@ -41,7 +41,7 @@ def _plated(meshes, extra, like, headed, dressed):
 
 def _bared(meshes, extra):
     """What is left on the robot undressed, its feet in `meshes` a plate's."""
-    extra = [p for p in extra if not _worn(p[0])] + mechanism.bands(meshes)
+    extra = [p for p in extra if not worn(p[0])] + mechanism.bands(meshes)
     for name, (c, t, u, _m) in list(meshes.items()):
         if name.endswith(('_foot', '_toes')):
             meshes[name] = (c, t, u, lazy_np().full(len(c), PLATE))
@@ -100,7 +100,7 @@ class Body:
         if not self.see:
             rest = self._frames({})
             self.parts = under.covered(self.parts, rest)
-            self.parts = under.dressed(self.parts, rest, _worn) if dressed else self.parts
+            self.parts = under.dressed(self.parts, rest, worn) if dressed else self.parts
         self._lay(like)
 
     def _lay(self, like):

@@ -138,7 +138,7 @@ def _told_props(props, told):
     """Each of `props` beside the thing told nearest it, how far off they are in the middle, and what is told that is none."""
     print('%-8s %-24s %-8s %8s %8s %8s' % ('prop', 'at', 'told', 'off m', 'sizes m', 'turn deg'))
     rows = matched(props, told)
-    for (kind, c, h, _R), t, d, sizes, turn in sorted(rows, key=lambda r: (r[1] is not None, r[2])):
+    for (kind, c, _h, _R), t, d, sizes, turn in sorted(rows, key=lambda r: (r[1] is not None, r[2])):
         said = (t[0], '%.2f' % d, '%.2f' % sizes, '%.0f' % math.degrees(turn)) if t else ('-',) * 4
         print('%-8s (%5.2f %4.2f %5.2f) %-8s %8s %8s %8s' % (kind, c[0], c[1], c[2], *said))
     found = [r for r in rows if r[1] is not None]

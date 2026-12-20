@@ -85,10 +85,10 @@ def test_the_chrome_at_its_edges(report):
     rows = [chrome.Row([Segment(' ' * 6)]) for _ in range(2)]
     rows[0].put[2] = ('x', Style())
     report.check('a piece goes in whole where it fits on blanks, or not at all',
-                 not chrome._put(rows, 5, 0, 'ab', None)
-                 and not chrome._put(rows, 0, 5, 'ab', None)
-                 and not chrome._put(rows, 0, 1, 'ab', None)
-                 and chrome._put(rows, 1, 1, 'ab', None) and rows[1].put[1][0] == 'a'
+                 not chrome.put(rows, 5, 0, 'ab', None)
+                 and not chrome.put(rows, 0, 5, 'ab', None)
+                 and not chrome.put(rows, 0, 1, 'ab', None)
+                 and chrome.put(rows, 1, 1, 'ab', None) and rows[1].put[1][0] == 'a'
                  and ''.join(seg.text for seg in rows[1].segments()) == ' ab   ')
 
 
@@ -361,7 +361,7 @@ def test_the_stand_shows_its_acts(report):
     alone where no card lights the others. Then the quad as the stand draws it."""
     import time
     from terminal import stand
-    was = dict(stand.STAGE), stand.draw, stand.robot, stand._quad, stand.time
+    was = dict(stand.STAGE), stand.draw, stand.robot, stand.quad, stand.time
     clock = {'now': 1000.0}
 
     class Clock:
@@ -369,7 +369,7 @@ def test_the_stand_shows_its_acts(report):
 
     def picture(letter):
         return lambda _view, width, height: '\n'.join([letter * width] * height)
-    stand.draw, stand.robot, stand._quad = picture('B'), picture('H'), picture('Q')
+    stand.draw, stand.robot, stand.quad = picture('B'), picture('H'), picture('Q')
     stand.time = Clock
     view = {'opened': 1000.0}
     cycle = stand.BOARD_S + stand.ROBOT_S + stand.QUAD_S
@@ -392,7 +392,7 @@ def test_the_stand_shows_its_acts(report):
         report.check('the stand: the board alone where no card lights the others',
                      alone == [{'B'}, {'B'}], str(alone))
     finally:
-        stand.draw, stand.robot, stand._quad, stand.time = was[1:]
+        stand.draw, stand.robot, stand.quad, stand.time = was[1:]
         stand.STAGE.clear()
         stand.STAGE.update(was[0])
     # On the CPU where no card answers: its dots, as the QUAD page draws them.
@@ -401,7 +401,7 @@ def test_the_stand_shows_its_acts(report):
     lr = gpu.LitRaster(found=found) if found is not None else None
     stand.STAGE['lit'] = lr
     try:
-        art = stand._quad({'opened': time.monotonic() - cycle + 1.0, 'spun': 1.0}, 52, 18)
+        art = stand.quad({'opened': time.monotonic() - cycle + 1.0, 'spun': 1.0}, 52, 18)
     finally:
         if lr is not None:
             lr.close()
@@ -459,8 +459,8 @@ def test_the_thermal_page_arms_with_the_break_in(report):
         def write(analog):
             said.append('duty %s' % sorted(analog.values()))
 
-    load, demo, settle = {'Phase U': 0.2}, page._screen.demo, page.BREAK_SETTLE_S
-    page._screen.demo, page.BREAK_SETTLE_S = (lambda origin: origin == 'demo'), 0.0
+    load, demo, settle = {'Phase U': 0.2}, page.screen.demo, page.BREAK_SETTLE_S
+    page.screen.demo, page.BREAK_SETTLE_S = (lambda origin: origin == 'demo'), 0.0
     try:
         page.switch_on(Rig, 'bench', load)
         bench = said[:]
@@ -470,7 +470,7 @@ def test_the_thermal_page_arms_with_the_break_in(report):
         del said[:]
         page.switch_on(Rig, 'demo', load)
     finally:
-        page._screen.demo, page.BREAK_SETTLE_S = demo, settle
+        page.screen.demo, page.BREAK_SETTLE_S = demo, settle
     report.check('a real board: AFE_ON off, the latch cleared, armed with the break in '
                  'circuit, then the duty',
                  bench == ['afe off', 'clear', 'arm, bypassed False', 'duty [0.2]'], str(bench))

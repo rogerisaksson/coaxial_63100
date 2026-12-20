@@ -154,7 +154,7 @@ LANGUAGE_NAMES = {
     'Hebrew':     ('hebrew', 'hebreiska'),
     'Arabic':     ('arabic', 'arabiska'),
 }
-_NAME_TO_LANGUAGE = {alias: name for name, aliases in LANGUAGE_NAMES.items()
+NAME_TO_LANGUAGE = {alias: name for name, aliases in LANGUAGE_NAMES.items()
                      for alias in aliases}
 
 # ISO code -> the name above, for every language this module can name.
@@ -429,8 +429,8 @@ def requested_language(text):
     words = [w.lower() for w in WORD.findall(text or '')]
     named = None
     for word in words:
-        if word in _NAME_TO_LANGUAGE:
-            named = _NAME_TO_LANGUAGE[word]
+        if word in NAME_TO_LANGUAGE:
+            named = NAME_TO_LANGUAGE[word]
             break
     if named is None:
         return None
@@ -455,7 +455,7 @@ def bare_switch(text):
     if not named:
         return None
     for word in (w.lower() for w in WORD.findall(text or '')):
-        if not (word in _NAME_TO_LANGUAGE or word in _REQUEST_VERBS
+        if not (word in NAME_TO_LANGUAGE or word in _REQUEST_VERBS
                 or word in _SWITCH_FILLER):
             return None
     return named

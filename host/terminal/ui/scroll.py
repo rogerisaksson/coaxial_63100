@@ -1,7 +1,6 @@
 """A panel taller than the screen: its scroll state, the page it shows, wheel and drag."""
 import weakref
 
-from rich import box
 from rich.panel import Panel
 from rich.text import Text
 

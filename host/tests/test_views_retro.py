@@ -73,7 +73,7 @@ def test_crt_collapse_tear_corner_convergence_and_menu_bus(report):
                      f'placed={placed} r1={sorted(rows[1].put)} r8={sorted(rows[8].put)}')
 
         menu_rows = [chrome.Row([Segment(' ' * 48)]) for _ in range(14)]
-        bus_n = crt_retro.apply_menu_bus(menu_rows, 2.3, chrome._put, 'spinner')
+        bus_n = crt_retro.apply_menu_bus(menu_rows, 2.3, chrome.put, 'spinner')
         report.check('main-menu vertical data-bus spine draws sparse travelling packets in column 0',
                      bus_n >= 4 and all(0 in r.put for r in menu_rows if r.put), f'bus_n={bus_n}')
     finally:

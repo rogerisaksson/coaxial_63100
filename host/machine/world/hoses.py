@@ -236,7 +236,6 @@ class World:
     def settle(self):
         """Steps with the fittings held, each hose's first mode damped critically, until no joint turns faster than
         STILL_RAD_S - FALL_S at most."""
-        mujoco = libm_bound.mujoco()
         import numpy as np
         self.model.dof_damping[:] = self._lie
         for _ in range(int(FALL_S / self.dt)):
@@ -247,7 +246,6 @@ class World:
 
     def follow(self, poses, seconds):
         """Steps `seconds` - CARRIED_S at most - each fitting's segment carried from where it was to `poses`."""
-        mujoco = libm_bound.mujoco()
         import numpy as np
         (p0, q0), (p1, q1) = self._held, self._placed(poses)
         q1 = np.where((q0 * q1).sum(axis=1, keepdims=True) < 0.0, -q1, q1)

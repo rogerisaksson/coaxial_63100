@@ -122,7 +122,7 @@ def main(argv=None):
         return 0
     print('%-22s %-6s %5s %7s %9s | %6s %6s' % ('member', 'load', 'mm', 'N m / N', 'section',
                                                  'stress', 'flex'))
-    for (name, kind, length, load, section, material, c), (stress, flex) in rows:
+    for (name, kind, length, load, _section, _material, c), (stress, flex) in rows:
         bad = stress > 1.0 or flex > FLEX_DEG
         print('%s %-20s %-6s %5.0f %7.0f %9s | %6.2f %6.2f%s' % (
             '*' if bad else ' ', name, kind, 1e3 * length, load,

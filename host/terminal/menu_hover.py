@@ -26,7 +26,7 @@ def _robot_world(args=None):
         worlds.keep('humanoid', spec, lambda: page.made_world(spec))
 
 
-def _flight(name, args):
+def craft_flight(name, args):
     """A craft's flight kept for its page (`worlds`), where its page names one (its FLIGHT) and its parts are compiled
     under their sources: stand-in flights alone - EMU Renodes start only when the user opens the page, never on hover."""
     import importlib
@@ -49,7 +49,7 @@ def _flight(name, args):
 
 #: The pages whose world the hover keeps beside their drawing, by name: the robot's, 5.7 s laid before it says its
 #: first state; each craft's flight (its page's FLIGHT).
-WORLDS = {'humanoid': lambda _name, args: _robot_world(args), **dict.fromkeys(CRAFTS, _flight)}
+WORLDS = {'humanoid': lambda _name, args: _robot_world(args), **dict.fromkeys(CRAFTS, craft_flight)}
 
 
 class HoverWarmer:

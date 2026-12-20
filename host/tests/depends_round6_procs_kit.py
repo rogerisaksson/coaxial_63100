@@ -271,7 +271,7 @@ def _stalled(report, introspect, server):
         c = server.clients[0] if up else {'q': queue.Queue(), 'end': True}
         line, asked = b'', (None, None)
         time.sleep(3 * introspect.CLIENT_POLL_S)
-        introspect._put(c['q'], b'{"k": 1}')
+        introspect.put(c['q'], b'{"k": 1}')
         sock.sendall(b'{"x": 1}\n')
         with contextlib.suppress(OSError):
             line = sock.recv(WHOLE)
@@ -281,16 +281,16 @@ def _stalled(report, introspect, server):
 
         def fed():
             for _ in range(introspect.QUEUED):
-                introspect._put(c['q'], big)
+                introspect.put(c['q'], big)
             return bool(c.get('stalled'))
         marked = up and _until(fed, 2 * HANG_S)
         for _ in range(FRAMES):
-            introspect._served(server, None, snap)
+            introspect.served(server, None, snap)
         quiet, kept = snap.laid, c in server.clients
         reader = threading.Thread(target=taking, daemon=True)
         reader.start()
         caught = _until(lambda: not c.get('stalled') and c['q'].empty(), 2 * HANG_S)
-        introspect._served(server, None, snap)
+        introspect.served(server, None, snap)
         reader.join(2 * HANG_S)
         whole = got[-len(tail):] == tail and set(bytes(got).split(b'\n')) <= {big, tail[:-1], b''}
         report.check('a client that takes none of its frames is kept and laid none; reading again, it has them whole',

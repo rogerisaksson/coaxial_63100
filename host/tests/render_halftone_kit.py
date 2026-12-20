@@ -111,9 +111,9 @@ def test_the_face_is_a_halftone(report):
 
     report.check('the floor rolls off: continuous at the knee, ordered '
                  'below it, never DIMMEST',
-                 shading._floor(shading.DIMMEST + shading.KNEE) == shading.DIMMEST + shading.KNEE
-                 and shading.DIMMEST < shading._floor(-10.0) < shading._floor(0.0)
-                 < shading._floor(0.3) < shading._floor(shading.DIMMEST + shading.KNEE))
+                 shading.floor(shading.DIMMEST + shading.KNEE) == shading.DIMMEST + shading.KNEE
+                 and shading.DIMMEST < shading.floor(-10.0) < shading.floor(0.0)
+                 < shading.floor(0.3) < shading.floor(shading.DIMMEST + shading.KNEE))
 
     classes = bytearray([1] * 100)
     heat_a = [1.0 + 2.0 * i / 99.0 for i in range(100)]

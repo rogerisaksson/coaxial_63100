@@ -182,7 +182,7 @@ def _phases(name, seen=None, got=None):
     no_palms, stool = _fitting(name, seen, modes, body)
     pop = max(seated.POPLITEAL, seen[0]) if seen is not None and no_palms else seated.POPLITEAL
     g, first = _played(name, got, seen[0] if seen else None, side(seen), pop)
-    told = next((info[SEEN] for step, info in g['_trace'] if isinstance(info, dict) and SEEN in info), None)
+    told = next((info[SEEN] for _step, info in g['_trace'] if isinstance(info, dict) and SEEN in info), None)
     at = {'seat': None if told is None else 1e-3 * told, **_standing(name, seen, stool, given, g['_events'][first:], body)}
     acted = _acted(g['_events'], at, modes, body)
     out = supported(_descended([p for p, _k, _b in acted]), modes)

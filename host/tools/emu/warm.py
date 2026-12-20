@@ -36,10 +36,10 @@ _CONFIG = re.compile(r'renode_(\d+)\.config')
 #: A run's config or log in WORK: its port.
 _NAMED = re.compile(r'renode_(\d+)\.(?:config|log)$')
 
-_SPARES: list = []
+SPARES: list = []
 _LOCK = threading.Lock()
 #: Whether this process has ended the Renodes of owners gone, and whether it ends its spares on its way out.
-_ONCE = {'reaped': False, 'atexit': False}
+ONCE = {'reaped': False, 'atexit': False}
 
 
 def owned():
@@ -81,9 +81,9 @@ def reaped(work=None):
     over (`_left`); counted (Renodes ended, runs swept). Once a process, before its first Renode."""
     import psutil
     with _LOCK:
-        if _ONCE['reaped']:
+        if ONCE['reaped']:
             return 0, 0
-        _ONCE['reaped'] = True
+        ONCE['reaped'] = True
     work = work or _mon.WORK
     unclaimed_dead()
     ended, running = 0, set()
@@ -233,12 +233,12 @@ def start(count):
     if find_renode() is None:
         return 0
     with _LOCK:
-        fresh = [Spare() for _ in range(max(0, int(count) - len(_SPARES)))]
-        _SPARES.extend(fresh)
-        if fresh and not _ONCE['atexit']:
+        fresh = [Spare() for _ in range(max(0, int(count) - len(SPARES)))]
+        SPARES.extend(fresh)
+        if fresh and not ONCE['atexit']:
             # No job ties a child everywhere, and a terminal that returns leaves through here.
             atexit.register(stop)
-            _ONCE['atexit'] = True
+            ONCE['atexit'] = True
     for spare in fresh:
         threading.Thread(target=spare.warm, name='renode-spare', daemon=True).start()
     return len(fresh)
@@ -247,23 +247,23 @@ def start(count):
 def take():
     """A spare, one that is up before one still coming, or None: no longer the pool's, its taker ends it."""
     with _LOCK:
-        if not _SPARES:
+        if not SPARES:
             return None
-        spare = next((s for s in _SPARES if s.up.is_set() and s.ok), _SPARES[0])
-        _SPARES.remove(spare)
+        spare = next((s for s in SPARES if s.up.is_set() and s.ok), SPARES[0])
+        SPARES.remove(spare)
         return spare
 
 
 def waiting():
     """How many spares none has taken."""
     with _LOCK:
-        return len(_SPARES)
+        return len(SPARES)
 
 
 def stop():
     """Every spare none took ended and swept, counted."""
     with _LOCK:
-        spares, _SPARES[:] = list(_SPARES), []
+        spares, SPARES[:] = list(SPARES), []
     for spare in spares:
         spare.stop()
     return len(spares)

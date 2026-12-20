@@ -188,7 +188,7 @@ def test_the_front_page_node_plan_and_graphics(report):
 
     worlds.let_go()
     emu_args = types.SimpleNamespace(port='emulator://', simulated=False)
-    menu_hover._flight('quad', emu_args)
+    menu_hover.craft_flight('quad', emu_args)
     no_emu_hover = worlds.take('quad', ('machine.aircraft.quad', 'terminal.views.quad.flight', 4, 'emulator://')) is None
     kept_quad = worlds.keep('quad', 1, _World)
     warmer = menu_hover.HoverWarmer(threading.Event(), emu_args)
@@ -325,7 +325,7 @@ def test_the_signal_path_diagram_and_threadripper_full_emu(report):
         aside.release_shared(s_b)
     ok_s, alone_s, now_s = ([int(x, 16 if i == 2 else 10) for i, x in enumerate(said_s.split())] + [0, 0, 0])[:3]
     report.check('sibling Aside helpers share one helper core and release cleanly',
-                 not shared or (env_a == env_b and aside.CLAIMED[1] is None and not placed._taken(shared, 'core')
+                 not shared or (env_a == env_b and aside.CLAIMED[1] is None and not placed.taken(shared, 'core')
                                 and ok_s and not alone_s and (now_s & shared == now_s) and now_s != 0),
                  '%x (%s %s %x)' % (shared, ok_s, alone_s, now_s))
 

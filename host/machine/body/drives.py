@@ -121,14 +121,14 @@ def flex(joint):
     return 1.0 / BOX_K[STACKS[k][1]] + _structural()[0][k] * 1e-3
 
 
-def _box(joint):
+def box(joint):
     return _LIB['gearboxes'][STACKS[kind(joint)][1]]
 
 
 def play(joint):
     """Half its gearbox's backlash at the joint, rad, through its transmission's lever; none
     undriven."""
-    return 0.0 if passive(joint) else math.radians(float(_box(joint)['backlash_deg'])) / 2.0 / linkage.lever(joint)
+    return 0.0 if passive(joint) else math.radians(float(box(joint)['backlash_deg'])) / 2.0 / linkage.lever(joint)
 
 
 def wind(joint):
@@ -153,7 +153,7 @@ def mesh(joint):
     none undriven."""
     if passive(joint):
         return 0.0
-    b = _box(joint)
+    b = box(joint)
     return float(b.get('friction_share', wave_box(b).friction_share)) * peak(joint)
 
 
@@ -161,7 +161,7 @@ def zeta(joint):
     """Structural damping ratio of `joint`'s gearbox lobed-ring mesh; none undriven."""
     if passive(joint):
         return 0.0
-    b = _box(joint)
+    b = box(joint)
     return float(b.get('zeta', wave_box(b).zeta))
 
 #: Undriven joints (`passive`): way 1 sprung, way 2 held; `(stiffness, damping, rest)` and toe plate.
@@ -477,7 +477,7 @@ def armature(joint):
     """The rotor's and the gearbox's inertia as the joint feels them, kg m^2; none undriven."""
     if passive(joint):
         return 0.0
-    b = _box(joint)
+    b = box(joint)
     j_share = float(b.get('input_j_share', wave_box(b).input_j_share))
     return motors(joint) * (1.0 + j_share) * of(joint)[1].rotor * ratio(joint) ** 2
 
@@ -495,7 +495,7 @@ def shock(joint):
 
 def taken(joint):
     """The most its drive is asked, N m: its gearbox's momentary torque where its maker states it."""
-    return shock(joint) if 'shock_nm' in _box(joint) else math.inf
+    return shock(joint) if 'shock_nm' in box(joint) else math.inf
 
 
 def speed(joint):

@@ -2,7 +2,6 @@
 import re
 
 from . import tools as toolmod
-from coaxial.comm import ports
 
 
 # Every line earns its place, and each one replaced a measured failure: the

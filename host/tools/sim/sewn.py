@@ -47,8 +47,8 @@ def pieces(path):
         if node[0] != 'Geometry':
             continue
         kids = {kid[0]: kid for kid in node[2]}
-        corners = np.asarray(fbx._keys(node, 'Vertices'), float).reshape(-1, 3)
-        ids = np.asarray(fbx._keys(node, 'PolygonVertexIndex'), np.int64)
+        corners = np.asarray(fbx.keys(node, 'Vertices'), float).reshape(-1, 3)
+        ids = np.asarray(fbx.keys(node, 'PolygonVertexIndex'), np.int64)
         ends = np.flatnonzero(ids < 0)
         ids, first = np.where(ids < 0, -ids - 1, ids), np.concatenate([[0], ends[:-1] + 1])
         fans = [(ids[a], ids[b], ids[b + 1]) for a, end in zip(first, ends) for b in range(a + 1, end)]

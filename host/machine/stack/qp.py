@@ -320,7 +320,7 @@ def stack(E, e, G, h, levels, warm=(), eps=EPS):
         if ns:
             Aq += [np.hstack([S @ Z, -np.eye(ns)]), np.hstack([np.zeros((ns, nz)), -np.eye(ns)])]
             bq += [s - S @ x, np.zeros(ns)]
-        y, act, u = solve(Hz, gz, np.vstack(Aq), np.concatenate(bq),
+        y, act, _u = solve(Hz, gz, np.vstack(Aq), np.concatenate(bq),
                           warm[k] if k < len(warm) else ())
         if y is None:
             return None, tuple(held), slacks

@@ -83,7 +83,7 @@ def cases(main_recordings):
     """Every case in order on BRANCH."""
     main_was = listed(main_recordings)
     head = git('rev-parse', 'HEAD')
-    page, (gate, stamped) = paged('ci_with'), gated('ci_with')
+    page, (_gate, stamped) = paged('ci_with'), gated('ci_with')
     os.makedirs(os.path.join(RECORDINGS, 'sub'), exist_ok=True)
     with open(os.path.join(RECORDINGS, 'sub', KEPT), 'w', encoding='utf-8') as f:
         f.write('{}\n')

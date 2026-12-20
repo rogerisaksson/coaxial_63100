@@ -123,7 +123,7 @@ def _saddle(lay):
     x_half, z_seat = half[1] + RIM_M, half[0] + RIM_M
     y_hi, y_lo = -(out - INTO_M), -lay['top']
     prof = cl.filleted([(y_hi, -z_seat - FLARE_M), (y_hi, z_seat + FLARE_M), (y_lo, z_seat), (y_lo, -z_seat)], r=SADDLE_SOFT_M)
-    return [(tri[:, (2, 0, 1)], col) for tri, col in em._rounded(prof, -x_half, x_half, em.FRAME, axis=2, r=em.SOFT_M)]
+    return [(tri[:, (2, 0, 1)], col) for tri, col in em.rounded(prof, -x_half, x_half, em.FRAME, axis=2, r=em.SOFT_M)]
 
 
 def _housing(lay, can, ring):
@@ -157,7 +157,7 @@ def turning():
     - the build's board on the motor's back under its guard where the layout has one (`shoulder_laid.laid`)."""
     lay, st = sl.laid(), sl.stack()
     can, ring, tube = st['motor'][0], st['gear'][0], lay['tube']
-    (m0, m1), (h0, _h1), out = lay['motor'], lay['house'], lay['band'][2]
+    (m0, m1), (h0, _h1), _out = lay['motor'], lay['house'], lay['band'][2]
     drive = em.drum(can, m0, m1, em.SERVO) + em.drum(ring, h0, lay['ring'][1], em.GEAR)
     g0, g1, g_out = lay['guard']
     within = can + CAP_FIT_M
@@ -170,7 +170,7 @@ def turning():
     e = sockets.bored(tube, em.BORE_R)
     arm = kl.loads('shoulder')
     dress, limb = em._limb(-lay['down'], -1.0, tube, -e, 'torx', False, arm, along=sl.ALONG, flange_m=em.ARM_FLANGE_M, spigot_share=em.ARM_SPIGOT_SHARE)
-    seat = em._rounded(em.oval(em.flanged(tube, arm, sl.ALONG)[2]), -lay['top'], -lay['down'], em.PLATE, r=em.SOFT_M) + dress + limb
+    seat = em.rounded(em.oval(em.flanged(tube, arm, sl.ALONG)[2]), -lay['top'], -lay['down'], em.PLATE, r=em.SOFT_M) + dress + limb
     line = sl.coil(0.0, COIL_N)
     return {'drive': drive, 'leads': [], 'guard': guard, 'lid': lid, 'housing': _housing(lay, can, ring),
             'arm saddle': _saddle(lay), 'arm seat': seat,
@@ -212,7 +212,7 @@ def aired(step=10.0, ease=3.0):
                    + sr.parts()['yoke'])
     pts = km._points([t for name in TURNING for t in turning()[name]])
     near = km.tree(a)
-    return min(float(km._least(near, pts @ km.rx(float(deg)).T, h))
+    return min(float(km.least(near, pts @ km.rx(float(deg)).T, h))
                for deg in np.arange(lo + ease, hi - ease + 0.1, step))
 
 

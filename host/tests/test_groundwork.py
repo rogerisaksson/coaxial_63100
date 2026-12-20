@@ -20,7 +20,7 @@ TEXTS = ('floor_groundwork_core.lisp', 'ground_rolling_and_transitions.lisp', 'f
 TURN, CRANIUM_M = 7200, 0.035
 
 
-def _parts(manifolds):
+def parts(manifolds):
     """The robot's segments' names, side-less, that carry the landmarks of `manifolds` (their frames)."""
     from machine.texts import kernel
     got = kernel.read()
@@ -287,7 +287,7 @@ def test_the_postures_on_the_robots_figure(report):
     rests, by_name = [], {}
     for name, p in atlas.items():
         coupled = p['coupled-manifold'] if isinstance(p['coupled-manifold'], tuple) else (p['coupled-manifold'],)
-        by_name[name] = bearing(laid(p['origin-q0']), _parts(coupled))
+        by_name[name] = bearing(laid(p['origin-q0']), parts(coupled))
         phi, part, worst, margin, touching, every = by_name[name]
         rests += every
         report.check('%s: best at %+.0f deg on %s, its %s %.0f mm up, the robot\'s centre %.0f mm inside' % (

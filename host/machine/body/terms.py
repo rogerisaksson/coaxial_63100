@@ -167,7 +167,8 @@ def _compiled():
 
 
 if mechatronics.ROBOT == mechatronics.STOCK:
-    from machine.body.term_rows import ABSENT, LIMBS, TERMS, TOWARD
+    from machine.body import term_rows
+    TERMS, TOWARD, ABSENT, LIMBS = term_rows.TERMS, term_rows.TOWARD, term_rows.ABSENT, term_rows.LIMBS
 else:
     TERMS, TOWARD, ABSENT, LIMBS = _compiled()
 

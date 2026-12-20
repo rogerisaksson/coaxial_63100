@@ -34,7 +34,7 @@ def test_the_floor_is_laid_at_once(report):
         cam = engine.camera(width, height, 1.5, distance=3.2, zoom=1.0, tip=wireframe.CAMERA_TIP)
         static = ground.ground_static(width, height, 3.2, cam['view'])
         for step, bank, bob in ((0, None, None), (25, 12.0, 0.7), (71, -31.0, -1.2)):
-            runs = ground._runs(static, width, height, step)
+            runs = ground.runs(static, width, height, step)
             roll = (approach.roller({'bank': bank, 'bob': bob}, width, height, static)
                     if bank is not None else None)
             once, slow = ground.lay(runs, width, height, roll), dot_by_dot(runs, width, height, roll)
@@ -63,7 +63,7 @@ def test_wave7_c_kernels_match_python(report):
         rl = approach.roller({'bank': bank, 'bob': 0.5}, 80, 28, static) if bank is not None else None
         c_g = raster_board.ground_step_shaded(static, ground._rungs(static, step / ground.RUNG_STEPS),
                                               80, 28, step, 16, rl)
-        laid = ground._laid(ground._runs(static, 80, 28, step), 80, 28, rl)
+        laid = ground._laid(ground.runs(static, 80, 28, step), 80, 28, rl)
         assert c_g is not None and laid is not None
         step_ok = step_ok and (c_g[0].tolist(), c_g[1].tolist(), c_g[2].tolist()) == (
             laid[0].tolist(), laid[1].tolist(), ground.shaded(laid, static).tolist())
@@ -71,7 +71,7 @@ def test_wave7_c_kernels_match_python(report):
     static_far = ground.ground_static(80, 28, 6.0, cam_far['view'])
     c_far = raster_board.ground_step_shaded(static_far, ground._rungs(static_far, 0.0),
                                             80, 28, 0, 16, None)
-    laid_far = ground._laid(ground._runs(static_far, 80, 28, 0), 80, 28, None)
+    laid_far = ground._laid(ground.runs(static_far, 80, 28, 0), 80, 28, None)
     assert c_far is not None and laid_far is not None
     step_ok = step_ok and (c_far[0].tolist(), c_far[1].tolist(), c_far[2].tolist()) == (
         laid_far[0].tolist(), laid_far[1].tolist(), ground.shaded(laid_far, static_far).tolist())
@@ -172,7 +172,7 @@ def test_fsaa_braille_and_gpu_cpu_parity(report):
     m_v = shapes.view(30.0, 18.0)
     fine = engine.fine(engine.camera(80, 28, quadcopter.REACH,
                                      distance=quadcopter.SIGHT * quadcopter.REACH))
-    pos, nrm, uvs, mats, idx = quadcopter._posed(pose, rotors, False, 'shell')
+    pos, nrm, uvs, mats, idx = quadcopter.posed(pose, rotors, False, 'shell')
 
     d_c4, c_c4 = fsaa.raster_mesh(pos, nrm, uvs, mats, idx, m_v, fine, centre=pose['at'], fsaa=True)
     d_p4, c_p4 = fsaa.raster_mesh_py(pos, nrm, uvs, mats, idx, m_v, fine, centre=pose['at'], fsaa=True)

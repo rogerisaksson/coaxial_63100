@@ -178,7 +178,7 @@ def track():
     return {'at': [(x, h, z) for a, c, _psi, _bend, h, _knife in TRACK for x, z in [placed(a, c)]]}
 
 
-def _at(track, s, round_=False):
+def at(track, s, round_=False):
     """Linearly interpolated point along `track` at continuous arc-length coordinate `s`."""
     n = len(track)
     s = s % n if round_ else max(0.0, min(n - 1.0, s))
@@ -200,8 +200,8 @@ def line(route, now):
     lap.update(laps=lap['laps'] + int(lap['k'] is not None and k < lap['k']), k=k)
     lap['gate'] = next((g for g, at in enumerate(S_GATES) if at > k), 0)
     route['holds'] = (route.get('holds', ()), ('lapped',))[int(lap['laps'] >= LAPS)]
-    knife = _at(TRACK, s + LEAD_S[1] * SPEED_M_S, True)[5]
-    h_cur, h_lead = _at(TRACK, s, True)[4], _at(TRACK, s + LEAD_S[0] * SPEED_M_S, True)[4]
+    knife = at(TRACK, s + LEAD_S[1] * SPEED_M_S, True)[5]
+    h_cur, h_lead = at(TRACK, s, True)[4], at(TRACK, s + LEAD_S[0] * SPEED_M_S, True)[4]
     h_cmd = min(h_cur, h_lead) if s <= S_LIMBO + 2.0 else h_lead
     return dict(CRUISE, turn=math.degrees(rate), height=h_cmd, pace=LAP_PACE_M_S, lean=LAP_LEAN_M_S2,
                 **on(TRACK, s, True),
@@ -212,7 +212,7 @@ def on(track, s, round_=False):
     """The row's place, world {x, z}: the line's point `s` the frame follows. A hover after the line is eased in
     from there - the place left at the field's middle, the prop-hang after the harrier was hauled 20 m back
     toward the middle and on again across its ramp, braked from 7 m/s, its hang swung 85 to 7 deg."""
-    x, z = placed(*_at(track, s, round_)[:2])
+    x, z = placed(*at(track, s, round_)[:2])
     return {'x': x, 'z': z}
 
 
@@ -228,11 +228,11 @@ def followed(track, k, seen, round_, wn=None):
     k = min(near, key=lambda i: (track[i % n][0] - a) ** 2 + (track[i % n][1] - b) ** 2) % n
     ds = max(-0.5, min(0.5, (a - track[k][0]) * libm.cos(track[k][2]) + (b - track[k][1]) * libm.sin(track[k][2])))
     s_cur = k + ds
-    a_p, b_p, psi_p = _at(track, s_cur, round_)[:3]
+    a_p, b_p, psi_p = at(track, s_cur, round_)[:3]
     fast = libm.hypot(vel[0], vel[2])
     span_s = _TRACK_LEAD_S * fast
-    b_ff = (_at(track, s_cur + 0.5 * span_s, round_)[3] + 2.0 * _at(track, s_cur + span_s, round_)[3]
-            + _at(track, s_cur + 1.5 * span_s, round_)[3]) * 0.25
+    b_ff = (at(track, s_cur + 0.5 * span_s, round_)[3] + 2.0 * at(track, s_cur + span_s, round_)[3]
+            + at(track, s_cur + 1.5 * span_s, round_)[3]) * 0.25
     e_y = -(a - a_p) * libm.sin(psi_p) + (b - b_p) * libm.cos(psi_p)
     v_hdg = libm.arctan2(vel[0], vel[2]) if fast > 1.0 else heading
     e_psi = (RUNWAY_RAD + psi_p - v_hdg + math.pi) % math.tau - math.pi
@@ -301,7 +301,7 @@ def approach(route, now):
     run = route.get('glide', fresh)
     run = route['glide'] = (run, fresh)[int(run['began'] != route['at'])]
     k, s, rate = followed(APPROACH, run['k'], seen, False, AB_TRACK['final_track_wn'])
-    pt = _at(APPROACH, s, False)
+    pt = at(APPROACH, s, False)
     run['k'], here = k, pt[4]
     h_pred = h + AB_TRACK['flare_lead_s'] * min(0.0, vel[1])
     flared = pt[0] >= RUNWAY_ALONG[0] and (

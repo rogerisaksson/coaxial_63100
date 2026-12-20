@@ -5,7 +5,7 @@
 The elbow's mount as elbow_mount draws it, the upper arm's tube on up to its foot under the shoulder's mount
 (`shoulder_mount`, the arm hanging) and the forearm's down to the wrist, in the upper arm's frame at the elbow's
 pivot as the page lays the robot (`gynoid.body`): the elbow's mount's x the page's, its stack's middle and way
-(`elbow_mount._stack`) undone, and its bend the page's (`placing`); the shoulder's sketch turned about the arm's
+(`elbow_mount.stack`) undone, and its bend the page's (`placing`); the shoulder's sketch turned about the arm's
 line onto the page's. The robot's guards lie where its page lays them - a shoulder's cap and one down each arm
 (`leg_worn.worn`), each strut, or a hoop's leg where the build clips a guard on one, stood on what it meets first,
 the upper arm's clear of what turns with the forearm through the elbow's travel (`_swept`): an elbow's cap over its
@@ -116,7 +116,7 @@ def _arm_cached(robot, like, flex, roll, turn):
     def placed(tris):                                    # into the page's frame, faces kept outward
         return [(((tri + shift) @ turn_p)[::int(np.linalg.det(turn_p))], c) for tri, c in tris]
     parts, cables, _still, _turned = em.bodies(flex=flex)
-    still_parts, _gear, arm_in, arm_out = em._stack()
+    _still_parts, _gear, arm_in, arm_out = em.stack()
     over = em._laid()[12]
     face_t, face_s = over + em.ARM_SADDLE_M + em.ARM_SEAT_M, -(over + em.ROTOR_AIR + em.ROTOR_M + em.ARM_SEAT_M)
     top, at = float(shoulder[1]) - sr.laid()['down'] - em.ARM_FLANGE_M, (float(shift[0] * turn_p[0, 0]), 0.0)

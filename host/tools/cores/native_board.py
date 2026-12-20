@@ -29,12 +29,12 @@ class World:
         for node, spec in enumerate(nodes):
             load = spec.get('load', {})
             lib.emu_world_load(node, worlds.LoadRow(worlds.LOADS[load.get('kind', 'free')], *worlds.values(load, worlds.LOAD)))
-            lib.emu_plant_attach(node, worlds.MotorRow(*worlds._motor(spec['motor'], self.spec.get('link'))))
+            lib.emu_plant_attach(node, worlds.MotorRow(*worlds.motor(spec['motor'], self.spec.get('link'))))
         self.step = ctypes.cast(lib.emu_plant_step, ctypes.c_void_p).value
         self.shaft = ctypes.cast(lib.emu_plant_state, ctypes.c_void_p).value
 
     def pole_pairs(self, node):
-        return worlds._motor(self.spec['nodes'][node]['motor'])[4]
+        return worlds.motor(self.spec['nodes'][node]['motor'])[4]
 
 
 class Board:

@@ -238,7 +238,7 @@ def skin(world, y):
     pushed, m, xmat = y[edge.TOUCH].reshape(-1, 3), world.model, world.data.xmat
     world_of = lambda seg: xmat[m.body(seg).id].reshape(3, 3) @ pushed[edge.SKIN.index(seg)]
     out, seen = np.zeros(len(MANIFOLDS)), set()
-    for shares, seg, _p, normal in POINTS:
+    for shares, seg, _p, _normal in POINTS:
         force = world_of(seg)
         for manifold, frame, axis in shares:
             key = (seg, manifold, frame, repr(axis))

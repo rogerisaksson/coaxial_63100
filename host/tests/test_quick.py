@@ -274,7 +274,7 @@ def test_the_robots_compile_leaves_its_pages_core(report, c):
         [sys.executable, '-X', 'utf8', '-c',
          'from machine.process import placed; ok = placed.placed(ui=True); '
          'cored = placed._CORED[1] if len(placed._CORED) > 1 else 0; '
-         'taken = int(placed._taken(cored, "core")) if cored else 1; '
+         'taken = int(placed.taken(cored, "core")) if cored else 1; '
          'print("%x %x %x %x %x" % (ok, placed.now(), placed.free_processors(), cored, taken), flush=True)'],
         stdout=subprocess.PIPE, text=True, env=ui_env) as ui_child:
         ui_said = (ui_child.communicate(timeout=30)[0] or '').split()

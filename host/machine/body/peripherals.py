@@ -72,7 +72,6 @@ def _service() -> dict[str, Any]:
     eff = min(float(lib['gearboxes'][s[1]]['efficiency']) for s in stacks)
     fatigue_cycles = min(float(lib['gearboxes'][s[1]]['l10_cycles']) for s in stacks)
     max_bl = max(float(lib['gearboxes'][s[1]]['backlash_deg']) for s in stacks)
-    min_bl = min(float(lib['gearboxes'][s[1]]['backlash_deg']) for s in stacks)
     loss_band = round(_c.LOSS_BAND_X * (1.0 - eff), 2)
     mesh_arm = max(_c.MESH_ARM_MIN_NM, round(drives.mesh('left_shoulder'), 1))
     pose, origin = figure.stand(), (0.0, figure.standing(), 0.0)
@@ -236,7 +235,7 @@ def _by_joint() -> dict[str, Any]:
         'armature': drives.armature,
         'servo_armature': lambda j: float(sv_of[j][3]),
         'passive_j': lambda j: round(0.5 * drives.of(j)[1].mass * (0.5 * drives.of(j)[1].diameter) ** 2, 4),
-        'held_deg': lambda j: float(drives._box(j)['backlash_deg']),
+        'held_deg': lambda j: float(drives.box(j)['backlash_deg']),
         'backdrive_nm': drives.backdrive, 'series': drives.series, 'wind': drives.wind, 'play': drives.play,
         'zeta': drives.zeta, 'mesh': drives.mesh, 'shock': drives.shock,
     }

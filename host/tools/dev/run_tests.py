@@ -27,7 +27,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspa
 from tools.dev import background, counts, linux_pool, machine_detector, verified
 from tools.dev.run_options import options
 from tools.dev.runner import results
-from tools.dev.scope import _plan, hold_model, release_model
+from tools.dev.scope import plan, hold_model, release_model
 from tools.dev.suites import ALL_SUITES, ARITHMETIC, BENCHMARKS, DEFAULT_SUITES, NEEDS_BOARD, ROOT, SHARDED, STRUCTURES
 from tools.dev.suites_named import CONFORMANCE, LIVE_MODEL
 from tools.dev.suites_views import DRAWN
@@ -251,7 +251,7 @@ def main(argv=None):
         # whatever priority the relay starts it at
         background.lower()
     try:
-        chosen = _plan(args)
+        chosen = plan(args)
         if chosen is None:
             return 0
         return _run(args, *chosen)

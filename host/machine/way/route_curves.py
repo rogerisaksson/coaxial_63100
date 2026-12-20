@@ -24,7 +24,7 @@ def _free(cells, cell):
     return 0 <= cell[0] < cells.shape[0] and 0 <= cell[1] < cells.shape[1] and not cells[cell]
 
 
-def _aim(v):
+def aim(v):
     """m the robot's aim runs on ahead of it at `v` m/s: where pure pursuit on its arc at that
     speed (v / YAW_RATE round) runs a cell inside it, a cell at least - AIM_M at the robot's walk."""
     return math.sqrt(max(2.0 * voxels.CELL_M * v / se2.YAW_RATE - voxels.CELL_M * voxels.CELL_M,

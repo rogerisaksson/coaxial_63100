@@ -57,7 +57,6 @@ def _oval():
 
 def rod(a, b, r, colour, k=12):
     """A round rod from `a` to `b`, `r` round: a CAD cylinder (`primitives.rod`)."""
-    import numpy as np
     from tools.render import primitives
     solid = primitives.rod(a, b, r)
     return [(t, colour) for t in solid]
@@ -319,12 +318,12 @@ def points(tris, step=0.001):
 
 
 def tree(points):
-    """What `_least` looks through: `points` in a KD-tree, built once for a sweep's every turn."""
+    """What `least` looks through: `points` in a KD-tree, built once for a sweep's every turn."""
     from scipy.spatial import KDTree
     return KDTree(points)
 
 
-def _least(near, pts, h):
+def least(near, pts, h):
     """The least distance from `pts` to the points of `near` (`tree`), or `h` past it: each point's nearest within
     `h`. Every pair in the 27 voxels a side `h` round each point took the elbow's stop 6.3 s a turn, 69 turns."""
     return float(near.query(pts, distance_upper_bound=h)[0].min(initial=h))
@@ -341,7 +340,7 @@ def gap(look, sz, h=NEAR_M, shaped=None):
     still, _hub, turning, _cables = bodies(look, sz, shaped=shaped)
     a, pts = _points(still), _points(turning)
     near, (lo, hi) = tree(a), drives.TRAVEL['knee']
-    return min(_least(near, pts @ rx(d).T, h) for d in np.arange(lo, hi + 0.1, SWEEP_DEG))
+    return min(least(near, pts @ rx(d).T, h) for d in np.arange(lo, hi + 0.1, SWEEP_DEG))
 
 
 def _sheet(look, sz, shaped, laid):

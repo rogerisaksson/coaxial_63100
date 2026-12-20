@@ -142,7 +142,7 @@ def assembled_panels(screw_free=True):
     return out, spots
 
 
-def _to_zup_mm(tris_yup_m):
+def to_zup_mm(tris_yup_m):
     return [(np.stack([1e3 * np.asarray(t, float)[:, 0], -1e3 * np.asarray(t, float)[:, 2],
                        1e3 * np.asarray(t, float)[:, 1]], axis=1), col) for t, col in tris_yup_m]
 
@@ -203,12 +203,12 @@ def _assembly(panels, placed, asm_dir):
     whole, objects = [], []
     for name, (tris, _grp) in panels.items():
         whole += tris
-        objects.append((name, _to_zup_mm(tris), tris[0][1] if tris else fpo.PLAIN_RGB))
+        objects.append((name, to_zup_mm(tris), tris[0][1] if tris else fpo.PLAIN_RGB))
     for spec, tris in placed.items():
         if tris:
             whole += tris
-            objects.append((f'fasteners_{SCREWS[spec][0]}', _to_zup_mm(tris), fh.BOLT_RIM))
-    csg.stl(_to_zup_mm(whole), str(asm_dir / ASSEMBLED_STL), scale=1.0)
+            objects.append((f'fasteners_{SCREWS[spec][0]}', to_zup_mm(tris), fh.BOLT_RIM))
+    csg.stl(to_zup_mm(whole), str(asm_dir / ASSEMBLED_STL), scale=1.0)
     write_3mf(objects, asm_dir / ASSEMBLED_3MF)
 
 

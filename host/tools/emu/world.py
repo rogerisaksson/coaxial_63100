@@ -223,7 +223,7 @@ def values(given, table):
     return out
 
 
-def _motor(name, link=None):
+def motor(name, link=None):
     """A motor's MOTOR values off its profile, on `link` V where the world names one."""
     with open(os.path.join(PROFILES, name + '.json'), encoding='utf-8') as f:
         model = dict(json.load(f)['model'])
@@ -296,7 +296,7 @@ def commands(world, node, lib, first, count=None, unit=None):
     out += ['%s Node %d' % (PLANT, node),
             '%s Load %d %s' % (PLANT, LOADS[load_.get('kind', 'free')],
                                ' '.join(decimal(v) for v in values(load_, LOAD))),
-            '%s Motor %s' % (PLANT, ' '.join(decimal(v) for v in _motor(
+            '%s Motor %s' % (PLANT, ' '.join(decimal(v) for v in motor(
                 spec['motor'], world.get('link'))))]
     if 'link' in world:
         out.append('%s DcBusVolts %s' % (AFE, decimal(world['link'])))

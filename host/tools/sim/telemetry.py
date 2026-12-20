@@ -65,7 +65,7 @@ def _gait(root, got, gym, texts, rec):
     """A gait of the suite on the robot's walk, sampled from SETTLE_S: (rows, fell s or None, its scene, the
     robot's form's condition)."""
     from machine.texts import voicing
-    row, told = voicing.voiced(got[root], got['nominal-biped-manifold'], suite._robot(), gym)
+    row, told = voicing.voiced(got[root], got['nominal-biped-manifold'], suite.robot(), gym)
     scene = suite.scene_of(got[root])
     rows, fell = suite.played(row, told, scene, laid=sampler(rec, suite.SETTLE_S), texts=texts)
     return rows, fell, scene, {'formed': scene == 'flat'}

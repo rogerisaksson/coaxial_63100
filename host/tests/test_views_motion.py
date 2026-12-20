@@ -167,14 +167,14 @@ def test_obstacle_course_roll_side_pitch_motion_blur(report):
     r2 = [(0.2, 220.0, 35.0, 32.0, 28.0)] * 2
     level_aero = shapes.turn_about('z', -90.0)
     cases = (
-        ('quad_cruise', quadcopter._posed, r4, fine_q, 4.0,
+        ('quad_cruise', quadcopter.posed, r4, fine_q, 4.0,
          lambda k: ((k * 0.40, 2.0, 0.0), (12.0, 0.0, 0.0), shapes.turn_about('z', -18.0), (k * 0.40, 2.0, 0.0))),
-        ('quad_roll', quadcopter._posed, r4, fine_q, 4.0,
+        ('quad_roll', quadcopter.posed, r4, fine_q, 4.0,
          lambda k: ((k * 0.35, 2.0, 0.0), (10.5, 0.0, 0.0), shapes.turn_about('z', k * 14.0), (k * 0.35, 2.0, 0.0))),
-        ('quad_pitch', quadcopter._posed, r4, fine_q, 4.0,
+        ('quad_pitch', quadcopter.posed, r4, fine_q, 4.0,
          lambda k: ((k * 0.35, 2.0 + 0.06 * k * k, 0.0), (10.5, 2.0 * k, 0.0), shapes.turn_about('x', k * 9.0),
                     (k * 0.35, 2.0, 0.0))),
-        ('quad_side', quadcopter._posed, r4, fine_q, 4.0,
+        ('quad_side', quadcopter.posed, r4, fine_q, 4.0,
          lambda k: ((k * 0.35, 2.0, 0.08 * k * k), (10.5, 0.0, 3.0 * k), shapes.turn_about('y', k * 6.0),
                     (k * 0.35, 2.0, 0.0))),
         ('aero_cruise', aero_gfx.posed, r2, fine_a, 2.4,
@@ -219,7 +219,7 @@ def test_obstacle_course_roll_side_pitch_motion_blur(report):
                           aero_gfx.posed, r2, fine_a, 2.4, 5.0, True)
         rocket_dots = _dots([((0, y, 0), (0, 12 + 1.8 * k, 0), shapes.turn_about('z', 0),
                               shapes.view(30, -10 - 2 * k), (0, y, 0)) for k, y in enumerate((2.0, 2.40, 2.86))],
-                            quadcopter._posed, r4, fine_q, 4.0, 8.0, False)
+                            quadcopter.posed, r4, fine_q, 4.0, 8.0, False)
         steady_aero_dots = _dots([((k * 0.66, 4, 0), (20, 0, 0), level_aero,
                                    shapes.view(30, 12), (k * 0.66, 4, 0)) for k in range(3)],
                                  aero_gfx.posed, r2, fine_a, 2.4, 9.0, False)

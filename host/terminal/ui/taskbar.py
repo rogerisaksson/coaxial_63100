@@ -211,7 +211,7 @@ def room(width):
     return width - beside()
 
 
-def _rgb(style):
+def rgb(style):
     """`style`'s ink as (r, g, b)."""
     return tuple((style.color or Color.default()).get_truecolor())
 
@@ -225,7 +225,7 @@ def breath(console, now):
     """The rail's arrow's style at `now`: a key's ink down BREATH of the way to an instrument
     edge's and back over the sweep's SWEEP_S."""
     key = console.get_style('keys.key')
-    bright, dim = _rgb(key), _rgb(console.get_style('frame.hud'))
+    bright, dim = rgb(key), rgb(console.get_style('frame.hud'))
     k = BREATH * (1.0 - math.cos(2.0 * math.pi * now / SWEEP_S)) / 2.0
     return _breath_style(key, tuple(round(b + k * (d - b)) for b, d in zip(bright, dim)))
 

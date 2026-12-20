@@ -22,7 +22,7 @@ from coaxial.errors import NoReplyError, RigError
 from coaxial.model import thermal
 from coaxial.model.thermal import IDENT_MARGIN_FLOOR
 from terminal.loader import answer
-from terminal.ui import aspect as _aspect, screen as _screen
+from terminal.ui import aspect as _aspect, screen
 from terminal.ui.demo import cycle_motor, stop_motor
 from terminal.ui.rate import LEAST_HZ
 from terminal.ui.screen import (PORT, FEED_HZ, FPS_CAP, Feed, closing, mode_of, run_view, say, stamp_crosses,
@@ -32,7 +32,7 @@ from terminal.ui.stage import boot, frame_of, hud, stage
 from terminal.ui.taskbar import beside
 from terminal.views.thermal.boxes import room_hint, status_boxes
 
-_screen.CHATTER = False     # the boot bar replaced the scroll
+screen.CHATTER = False     # the boot bar replaced the scroll
 
 #: Rows the stage puts round the map: the title band, the viewport's two
 #: edges, the crosses' gutter row.
@@ -114,7 +114,7 @@ def switch_on(rig, origin, load):
     the break in circuit (docs/HARDWARE.md) - refused, the board's words are the
     RigError's. A demo board's are the schematic's, off the STO chain whose pilot detector
     runs off AFE_ON, and no pilot is laid: on, the chain bypassed."""
-    bench = not _screen.demo(origin)
+    bench = not screen.demo(origin)
     if bench:
         rig.board.afe.off()
         time.sleep(BREAK_SETTLE_S)
@@ -159,7 +159,7 @@ def demo_load(rig, origin):
     """The page's load, laid on a demo board: the stand-in's own, the emulated MCU's
     demo motor; the per-frame step to run, or None."""
     motor = None
-    if _screen.demo(origin) and not origin.real:
+    if screen.demo(origin) and not origin.real:
         # The stand-in: its own load, two model minutes at 30 A on all three legs and
         # four cooling - a turning motor's. The demo motor's held vector in its place
         # (569ae47) carried the current one leg at a time, 70 thermal s each at
@@ -167,7 +167,7 @@ def demo_load(rig, origin):
         rig.thermal.load_cycle(on_s=PAGE_CYCLE_ON_S, off_s=PAGE_CYCLE_OFF_S)
         say('ok', 'load', '30 A a phase for %.0f s, %.0f s off'
             % (PAGE_CYCLE_ON_S / thermal.HASTE, PAGE_CYCLE_OFF_S / thermal.HASTE))
-    elif _screen.demo(origin):
+    elif screen.demo(origin):
         # The emulated MCU: its thermometers read with the AFE on, and nothing to gate.
         rig.board.afe.on()
         say('ok', 'AFE_ON', 'on - the emulated board\'s thermometers read')
@@ -278,7 +278,7 @@ def _undone(steps):
 
 def main():
     p, a = _asked()
-    _screen.renode_up(a.port, a.simulated)   # its board on Renode up behind a strip of its own, on EMU
+    screen.renode_up(a.port, a.simulated)   # its board on Renode up behind a strip of its own, on EMU
     # power_afe=False: the AFE stays as found.
     with (boot('LINKING OBSERVER') as ready,
           Coaxial63100(port=a.port, execution_mode=mode_of(a), power_afe=False) as rig):
@@ -286,7 +286,7 @@ def main():
         origin = rig.origin
         # On a demo board, however reached: the stand-in or an emulated board's world. Keyed
         # on the flag, the page ran without its load.
-        if _screen.demo(origin):
+        if screen.demo(origin):
             # The tour (temperate, cold, toasty, repeating), moved on once the identification
             # has earned the room.
             rig.thermal.situation('tour')

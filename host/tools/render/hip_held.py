@@ -81,7 +81,7 @@ def checks():
     r, bore = 1e3 * hl.KINGPIN[0], 1e3 * hl.KINGPIN[1]
     out['pin'] = (math.hypot(mx + fy * out_by, my + fx * out_by) * 32.0 * 2.0 * r
                   / (math.pi * ((2.0 * r) ** 4 - (2.0 * bore) ** 4)), hl.YIELD_MPA)
-    small, _big, _tip = hl.teeth()
+    _small, _big, _tip = hl.teeth()
     form = 0.29                                                                 # known(Lewis' form factor, 15 teeth)
     out['tooth'] = (mz / (1e3 * hl.teeth()[1]) / (1e3 * hl.PLATE_M * hl.geared()[0][0] * form), hl.ROOT_MPA)
     return out

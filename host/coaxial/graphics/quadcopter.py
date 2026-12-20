@@ -334,7 +334,7 @@ def pose_meshes(pose, rotors, dense, frame, moving):
 BLADES_UP_M = 0.006
 
 
-def _posed(pose, rotors, dense, see='shell'):
+def posed(pose, rotors, dense, see='shell'):
     """(positions, normals, uv, materials, index) in the world: the frame at its pose, each
     slow propeller's blades at its angle over its hub - every propeller's, bare."""
     frame, prop = mesh('frame', see), mesh('prop')
@@ -392,7 +392,7 @@ def render(pose, rotors, width, height, yaw=30.0, pitch=18.0, reach=REACH, *, ce
     """Render quadcopter at `pose` on `rotors` in `width` x `height` cells (`render_craft`)."""
     return render_craft(pose, rotors, width, height, yaw, pitch, reach, sight=SIGHT, base_reach=REACH, centre=centre,
                         colour=colour, lit=lit, world=world, gate=gate, thrusts=thrusts, line_=line_, inset=inset, see=see, lens=lens,
-                        posed_fn=_posed, discs_fn=_discs, arrows_fn=arrows, course_mod=field, wind=wind, clock=clock)
+                        posed_fn=posed, discs_fn=_discs, arrows_fn=arrows, course_mod=field, wind=wind, clock=clock)
 
 
 def warm(lit=None):

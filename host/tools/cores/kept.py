@@ -162,7 +162,7 @@ def flush(timeout=None):
 @functools.cache
 def stamp():
     """Every source a trace reads - its path, size and time written -, its build (`COAXIAL_ROBOT`) and the host it is
-    held on: its Python, numpy, MuJoCo and the instruction sets its libraries are built for (`build._host`), one
+    held on: its Python, numpy, MuJoCo and the instruction sets its libraries are built for (`build.host`), one
     digest; once a process."""
     from importlib import metadata
     from machine.body import mechatronics
@@ -176,7 +176,7 @@ def stamp():
             _save_digests()
     mj = sys.modules.get('mujoco')
     mj_ver = getattr(mj, '__version__', None) or metadata.version('mujoco')
-    out.update(('%s %s %s %s %s' % (sys.version, np.__version__, mj_ver, build._host(),
+    out.update(('%s %s %s %s %s' % (sys.version, np.__version__, mj_ver, build.host(),
                                     mechatronics.ROBOT)).encode())
     return out.hexdigest()
 

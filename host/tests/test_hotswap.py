@@ -373,7 +373,7 @@ def test_tiered_l1_l2_l3_cache_prefetch_loader(report):
         finally:
             ctypes.CDLL = orig_cdll
         bad_cuts = (ctypes.c_int32 * 6)(-1, 0, 0, 0, 0, 0)
-        bad_lines = int(prefetch._lib().pf_prefetch_all(loader._ap, loader._lp, bad_cuts, info.line))
+        bad_lines = int(prefetch.lib().pf_prefetch_all(loader._ap, loader._lp, bad_cuts, info.line))
         report.check('hotswap status exposes live prefetch telemetry, unload_all restores stock spans, and refresh does not reload CDLLs',
                      pf_stat.get('pinned_libs', 0) >= st0['pinned_libs'] and pf_stat.get('lines_hot', 0) > 0
                      and restored_sloped and not cdll_calls and bad_lines == 0,

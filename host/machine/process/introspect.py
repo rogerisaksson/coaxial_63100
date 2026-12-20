@@ -172,7 +172,7 @@ class _Client(socketserver.StreamRequestHandler):
 
     """A client: a snapshot a JSON line each law pass, till a line it sends asks for its analyzers'
     events ({'watch': {'folder'}}) or arms a gate on them ({'gate': spec}, `gate.Scope.arm`). While it takes
-    none of its frames it is `stalled` (`_sent`) and the loop lays it none (`_served`): served on, a stalled
+    none of its frames it is `stalled` (`_sent`) and the loop lays it none (`served`): served on, a stalled
     client cost the loop a whole snapshot each law pass."""
 
     #: The socket's wait, s: a send or a read that long without a byte returns, for a look at its client.
@@ -242,10 +242,10 @@ class _Client(socketserver.StreamRequestHandler):
                 if not got:
                     break
         c['end'] = True
-        _put(c['q'], None)
+        put(c['q'], None)
 
 
-def _put(q, item):
+def put(q, item):
     """`item` onto a client's queue `q`, its oldest dropped where full (QUEUED)."""
     while True:
         try:
@@ -295,12 +295,12 @@ def _commanded(s, scope, c, command):
         return
     if command is not None and ('hotswap' in command or 'checkpoint' in command):
         from machine.process import hotswap
-        return hotswap.tcp_command(s, command, lambda n: _put(c['q'], json.dumps(plain(n)).encode('utf-8')))
+        return hotswap.tcp_command(s, command, lambda n: put(c['q'], json.dumps(plain(n)).encode('utf-8')))
     scope.disarm(s, c['gate'])
     c['gate'] = None
     if command is None:
         return
-    told = lambda notice: _put(c['q'], json.dumps(plain(notice)).encode('utf-8'))
+    told = lambda notice: put(c['q'], json.dumps(plain(notice)).encode('utf-8'))
     try:
         spec, folder = _gate_specs(command)
         c['watch'] = c['watch'] or watch.Watch(folder or watch.FOLDER)
@@ -359,7 +359,7 @@ def attach(s, port, host=links.LOOPBACK):
             scope.passed(s)
             snap = tap.passed(s) if server.clients else None
             if snap is not None:
-                _served(server, scope, snap)
+                served(server, scope, snap)
             scope.closed(s)
         except Exception as exc:
             _faulted(s, server, scope, exc)
@@ -380,10 +380,10 @@ def _faulted(s, server, scope, exc):
     with server.lock:
         for c in server.clients:
             c['gate'] = None
-            _put(c['q'], notice)
+            put(c['q'], notice)
 
 
-def _served(server, scope, snap):
+def served(server, scope, snap):
     """A snapshot to each client: whole, a JSON line, to one reading the stream - none to one `stalled`, that
     takes no byte of those it has -; to one watching, its analyzers' events on it, its gate's triggers among them."""
     with server.lock:
@@ -394,12 +394,12 @@ def _served(server, scope, snap):
             if c['stalled']:
                 continue
             line = line or json.dumps(snap.whole()).encode('utf-8')
-            _put(c['q'], line)
+            put(c['q'], line)
             continue
         told = c['watch'].step(snap)
         scope.fired(c['gate'], told)
         for e in told:
-            _put(c['q'], json.dumps(plain(e)).encode('utf-8'))
+            put(c['q'], json.dumps(plain(e)).encode('utf-8'))
 
 
 _CLIENT = (events, gated, read)

@@ -182,7 +182,7 @@ def groups():
 def loop_active(host=None) -> bool:
     """Whether this process or any real-time loop holds a dedicated LLC group on `host`."""
     _found, caches = topology() if host is None else host
-    return bool(_MINE) or any(_taken(g, 'loop') for g in caches)
+    return bool(_MINE) or any(taken(g, 'loop') for g in caches)
 
 
 def apart(found):
@@ -262,7 +262,7 @@ def _take(mask, kind='loop'):
     return None
 
 
-def _taken(mask, kind='loop'):
+def taken(mask, kind='loop'):
     """Whether one of the robot's own holds `mask` (`_take`'s), only asked; held where it cannot be told."""
     name = 'coaxial-%s-%x' % (kind, mask)
     if sys.platform != 'win32':
@@ -289,7 +289,7 @@ def free(held):
 
 def _group(group, found):
     """Whether the loop takes `group`, none holding it or a core of it (`found`'s): kept in `_MINE`."""
-    if any(_taken(mask, 'core') for _klass, mask in found if mask & group):
+    if any(taken(mask, 'core') for _klass, mask in found if mask & group):
         return False
     held = _take(group)
     if held is not None:
@@ -446,14 +446,14 @@ def _first(mask, fast):
 
 def _unclaimed(found, rest):
     """The processors of `rest` on no core another process claimed."""
-    return rest & ~sum(mask for _klass, mask in found if _taken(mask, 'core'))
+    return rest & ~sum(mask for _klass, mask in found if taken(mask, 'core'))
 
 
 def _settled(found, caches, own, fast, loop, page):
     """This process bound to its cache group, else to a core of its own, else to what is left - a `page`'s to all that is
     left, its thread alone on the core -: whether it now is, what it took given back where it is not."""
     mine = _MINE[1] if len(_MINE) > 1 else 0
-    rest = left(caches, own, _taken)
+    rest = left(caches, own, taken)
     cored = 0 if mine else _alone(found, caches, rest)
     one = (cored & own) or (cored & -cored)
     if page:
@@ -498,7 +498,7 @@ def free_processors(host=None):
     if not found:
         return 0
     own, _fast = apart(found)
-    rest = left(caches, own, _taken) if own else 0
+    rest = left(caches, own, taken) if own else 0
     return _unclaimed(found, rest) or rest or own or sum(mask for _klass, mask in found)
 
 
@@ -513,7 +513,7 @@ def claim(host=None):
     def take(mask):
         held[0] = _take(mask, 'core')
         return held[0] is not None
-    mask = core(found, caches, left(caches, apart(found)[0], _taken), take)
+    mask = core(found, caches, left(caches, apart(found)[0], taken), take)
     return (mask, held[0]) if mask else (0, None)
 
 

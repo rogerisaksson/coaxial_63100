@@ -91,7 +91,7 @@ def laid():
     the ways the hoses leave the elbow, the stem and the saddle's pipe, parts of a unit, and the saddle's rim, m)."""
     import numpy as np
     from tools.render import knee_loads as kl
-    lay_r, lay_s = sr.laid(), sl.laid()
+    _lay_r, lay_s = sr.laid(), sl.laid()
     ends = _ends()
     still_fit, _b0 = _fitting(*ends['still'], sr.parts()['still'])
     c_line = sl.coil(0.0, 64)
@@ -140,7 +140,7 @@ def aired(step=15.0):
     near = km.tree(fixed_1)
     lo, hi = sl.travel()
     for turn in np.arange(lo, hi + 0.1, step):
-        out = min(out, float(km._least(near, mov_2 @ km.rx(float(turn)).T, h)))
+        out = min(out, float(km.least(near, mov_2 @ km.rx(float(turn)).T, h)))
     fork_pts = km._points(sr.parts()['still'] + got['fork'], STEP_M)
     fork = km.tree(fork_pts)
     piv = np.array([sr.X_ABD, 0.0, 0.0])
@@ -150,7 +150,7 @@ def aired(step=15.0):
     for roll in np.linspace(sr.TRAVEL[0], sr.TRAVEL[1], 7):
         c, s = math.cos(math.radians(float(roll))), math.sin(math.radians(float(roll)))
         rz = np.array([[c, s, 0.0], [-s, c, 0.0], [0.0, 0.0, 1.0]])
-        out = min(out, float(km._least(fork, run_1 @ rz.T + piv, h)), float(km._least(fitted, gimbal @ rz.T + piv, h)))
+        out = min(out, float(km.least(fork, run_1 @ rz.T + piv, h)), float(km.least(fitted, gimbal @ rz.T + piv, h)))
     return out
 
 

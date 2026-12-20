@@ -105,7 +105,6 @@ def _face(x0, x1, within, pads, void=None, ink=BLACK):
     """The honeycomb from x0 to x1: an open net of struts - the cage's cells (`clamped.CELL_M` across,
     `clamped.STRUT_M` struts) -, each strut's middle `within` of the axis and off `void` ((y, z), radius), and a solid
     pad `pads` [((y, z), radius)]; in `ink` - a CAD solid (`honeycombs.netted`)."""
-    import numpy as np
     from tools.render import honeycombs
     solid = honeycombs.netted(x0, x1, within, cl.CELL_M, cl.STRUT_M, pads, void)
     return [(t, ink) for t in solid]

@@ -332,7 +332,7 @@ def plate(side, drive, pelvis=()):
         keep = ((d_pel >= AIR_M + NET_AIR_M) & (x_pel >= x_contra_lim)).reshape(-1, 3).all(axis=1)
         pts_3d = pts_3d.reshape(-1, 3, 3)[keep].reshape(-1, 3)
         n_v = n_v.reshape(-1, 3, 3)[keep].reshape(-1, 3)
-    pts_u, inv = np.unique(np.round(pts_3d, 7), axis=0, return_inverse=True)
+    _pts_u, inv = np.unique(np.round(pts_3d, 7), axis=0, return_inverse=True)
     # Keep exact unrounded coordinates at first occurrence for smooth fidelity
     _, first = np.unique(inv, return_index=True)
     corners = pts_3d[first]
@@ -390,7 +390,7 @@ def rim(side, drive, pelvis=()):
     r1, n1 = _ring(0.76, 0.0018)     # inner convex crown
     r2, n2 = _ring(0.38, 0.0020)     # outer convex crown
     r3, n3 = _ring(0.10, 0.0011)     # outer soft shoulder
-    r4, n4 = _ring(0.00, 0.0000)     # outer edge
+    r4, _n4 = _ring(0.00, 0.0000)     # outer edge
     r5, n5 = _ring(0.00, -RIM_T)     # outer back
     r6, _n6 = _ring(1.24, -RIM_T)    # rabbet back behind clipped honeycomb seam
     r7, n7 = _ring(1.24, -0.0005)    # rabbet shelf under clipped honeycomb seam

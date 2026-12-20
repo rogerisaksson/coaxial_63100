@@ -16,6 +16,7 @@ import math
 import os
 import sys
 import time
+from typing import Any
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 
@@ -138,13 +139,14 @@ def main(argv=None):
     p.add_argument('--steps', type=int, default=1)
     p.add_argument('--write', action='store_true', help='the kept texts written, converged and held elsewhere')
     args = p.parse_args(argv)
-    gr, tx, fr = tune.grammar(), tune.texts(), suite._robot()
+    gr, tx, fr = tune.grammar(), tune.texts(), suite.robot()
     table = tune.walked(ROOT, gr, tx)
     cols, _refused = tune.reach(ROOT, table, tx, fr)
     got = tune.evaluated(tx)[0]
-    c = {'gr': gr, 'texts': tx, 'fr': fr, 'got': got, 'weight': float(fr[modal.WEIGHT]), 'seq': 0,
-         'slots': sorted({key[1] for col in cols.values() for key in col if key[0] == 'slot'}),
-         'link': tap.made(RING_S)}
+    c: dict[str, Any] = {
+        'gr': gr, 'texts': tx, 'fr': fr, 'got': got, 'weight': float(fr[modal.WEIGHT]), 'seq': 0,
+        'slots': sorted({key[1] for col in cols.values() for key in col if key[0] == 'slot'}),
+        'link': tap.made(RING_S)}
     robot = None
     try:
         robot = multiprocessing.get_context('spawn').Process(target=loop, args=(c['link'].name,), daemon=True)

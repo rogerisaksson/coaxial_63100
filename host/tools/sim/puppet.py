@@ -343,7 +343,7 @@ def search(scene, say, family, grid, strokes=3, prefix=None):
             continue
         with only_pull():
             regime = Beats(prefix[1:] + beats * strokes + tail)
-            rows, sc, s = play(scene, say, regime)
+            rows, _sc, _s = play(scene, say, regime)
         out.append(dict(params, gains=gains(rows), across=round(rows[-1]['across'] - rows[0]['across'], 3),
                         end=round(rows[-1]['along'], 3), fallen=rows[-1]['fallen']))
     return out
@@ -394,7 +394,7 @@ def main(argv=None):
         else:
             from tools.sim.crab import Crab
             regime = Crab(trunk=a.trunk, gain=a.gain, mark=a.mark)
-        rows, sc, s = play(a.scene, a.say, regime, start=a.start, until=a.until)
+        rows, _sc, _s = play(a.scene, a.say, regime, start=a.start, until=a.until)
     for k, r in enumerate(rows):
         if k + 1 == len(rows) or (rows[k + 1]['phase'] != r['phase'] if a.regime != 'take' else r['t'] % 0.5 < 0.01):
             print('%6.2f %-10s along %+.3f across %+.3f up %.3f trunk %5.1f hands %4.0f feet %4.0f' % (

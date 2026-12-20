@@ -70,7 +70,7 @@ def main(argv=None):
                             horizon=False, tip=0.0, solid=solid)
 
     if args.model == 'cube':
-        got, half = cube()
+        _got, half = cube()
         reach = sum(h * h for h in half) ** 0.5
         cam = engine.camera(WIDTH, HEIGHT, reach, distance=DISTANCE)
         rows = oracle(engine.pose(*rot), cam, half,

@@ -350,10 +350,10 @@ def drive(world, joints, target=None, feed=None, kp=None, limit=None):
         idx = np.ascontiguousarray(joints, dtype=np.int32)
         hit = cache[key] = (joints if is_arr else None, idx, len(idx), _cores().address(idx))
     _ref, _idx, n_idx, idx_addr = hit
-    t_a, t_p = _c_arr(target)
-    f_a, f_p = _c_arr(feed)
-    k_a, k_p = _c_arr(kp)
-    l_a, l_p = _c_arr(limit)
+    _t_a, t_p = _c_arr(target)
+    _f_a, f_p = _c_arr(feed)
+    _k_a, k_p = _c_arr(kp)
+    _l_a, l_p = _c_arr(limit)
     p_ref = getattr(world, '_passing_ref', None)
     if p_ref is None:
         p_ref = world._passing_ref = ctypes.byref(world.passing)

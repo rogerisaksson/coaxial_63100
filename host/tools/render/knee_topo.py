@@ -278,7 +278,7 @@ def arm_case(sz, h):
     the cassette's and the boss's room round the hub, as `knee_mount.bodies` draws them, mm)"""
     import numpy as np
     from tools.render import knee_mount as km
-    can, ring, _m0, g0, g1, _thigh, _shank = (v * 1e3 for v in km.stack())
+    _can, ring, _m0, g0, g1, _thigh, _shank = (v * 1e3 for v in km.stack())
     off = kl.apart()
     rb = ring + 5.0 + 1.0 + km.CASSETTE[0] * 1e3                     # the cassette's turning ring
     inner = rb + km.CASSETTE[1] * 1e3

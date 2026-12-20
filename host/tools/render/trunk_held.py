@@ -82,7 +82,7 @@ def case() -> tuple[dict[str, Any], Any]:
     import numpy as np
     from scipy import ndimage
     from machine.body import structural
-    from tools.render import hip_clamped as hc, knee_loads as kl, topo, trunk_clamped as tc, trunk_laid as tl
+    from tools.render import hip_clamped as hc, knee_loads as kl, trunk_clamped as tc, trunk_laid as tl
     from tools.render import trunk_rods as tr, trunk_shaped as ts
     label, grid, j, hip, plate = _voxels()
     x, y, z = grid.centres()

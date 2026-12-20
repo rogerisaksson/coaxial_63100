@@ -55,7 +55,6 @@ NAMES = {'cradle': 'bridge + clamp', 'sleeve': 'sleeve + clamp', 'saddle': 'sadd
 def prism(outline, a, b, colour, axis=1):
     """[(triangle (3, 3), colour)]: the prism of the 2-d `outline` (k, 2) from `a` to `b` along `axis` - a CAD
     solid (`primitives.prism`)."""
-    import numpy as np
     from tools.render import primitives
     solid = primitives.prism(outline, a, b, axis)
     return [(t, colour) for t in solid]
@@ -107,7 +106,6 @@ def cylinder_x(r, x0, x1, colour, k=DRUM_N, at=(0.0, 0.0)):
 def band_x(inner, outer, x0, x1, colour, k=ROUND_N, gap=None):
     """[(triangle, colour)]: a band round the x axis between radii, open over `gap` (rad, rad) where a window is - a
     CAD solid (`primitives.band`)."""
-    import numpy as np
     from tools.render import primitives
     solid = primitives.band(inner, outer, x0, x1, gap)
     return [(t, colour) for t in solid]

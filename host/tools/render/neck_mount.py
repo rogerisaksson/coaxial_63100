@@ -88,9 +88,9 @@ def crossbar_block(lay):
     half_x, half_z = em.flanged(tube, kl.loads('spine'))[2]
     waist = 1e-3 * sized.neck(2e3 * half_x, 'spine')
     pad_y = yc + PAD_Y
-    out += em._rounded(cl.filleted(cl.necked((yc, zc), lay['bore'] - 0.001, pad_y, (-0.026, 0.024), 0.050)),
+    out += em.rounded(cl.filleted(cl.necked((yc, zc), lay['bore'] - 0.001, pad_y, (-0.026, 0.024), 0.050)),
                        -lay['side'], b1 + CUP_PAST_M, em.FRAME, axis=0, r=cl.EDGE_M, steps=1)
-    out += em._rounded(cl.filleted(cl.necked((yc, zc), lay['bore'] - 0.001, seat_y,
+    out += em.rounded(cl.filleted(cl.necked((yc, zc), lay['bore'] - 0.001, seat_y,
                                              (spine_z - half_z, spine_z + half_z), waist)),
                        -lay['side'], half_x, em.FRAME, axis=0, r=cl.EDGE_M, steps=1)
     return out
@@ -105,7 +105,7 @@ def neck_clamp(lay):
                            (b1, ring, out)], SLITS[1]), (0.0, ny, nz))
     pad_y = yc + PAD_Y + CUP_M
     for z0, z1 in ((-0.026, -0.015), (0.013, 0.024)):
-        band += em._rounded(cl.filleted(cl.cupped((ny, nz), out - 0.001, pad_y, (z0, z1))),
+        band += em.rounded(cl.filleted(cl.cupped((ny, nz), out - 0.001, pad_y, (z0, z1))),
                             b0, b1, em.FRAME, axis=0, r=cl.EDGE_M, steps=1)
     return band
 
@@ -124,7 +124,7 @@ def still(socket='torx', low=None):
     spine_ld = kl.loads('spine')
     dress, limb = em._limb(foot, -1.0, tube, -e, socket, False, spine_ld)
     low = float(_spine()[1]) if low is None else low
-    spine = (_put(em._rounded(em.oval(em.flanged(tube, spine_ld)[2]), seat_y, foot, em.PLATE, r=em.SOFT_M) + dress + limb,
+    spine = (_put(em.rounded(em.oval(em.flanged(tube, spine_ld)[2]), seat_y, foot, em.PLATE, r=em.SOFT_M) + dress + limb,
                   (0.0, 0.0, spine_z))
              + m.prism(m.circle(tube, TUBE_N, (0.0, spine_z)), low, foot - em.FLANGE_M, em.CARBON))
     neck = _put(em.drum(can, m0, m1, em.SERVO) + em.drum(ring, h0, h1, em.GEAR), (0.0, ny, nz))
@@ -256,13 +256,13 @@ def nodding():
     lay: dict[str, Any] = nl.laid()
     (ny, nz), (r0, r1, ring), (web0, web1), (c0, c1) = lay['neck'], lay['ring'], lay['web'], lay['cheek']
     (p0, _p1), out, yaw, head = lay['plate'], lay['band'][2], lay['yaw'], lay['head']
-    plate = em._rounded(_plate(ring, p0 - ny), web0, web1, em.CARBON, axis=0, r=0.001) + _hub(web1, 1.0)
+    plate = em.rounded(_plate(ring, p0 - ny), web0, web1, em.CARBON, axis=0, r=0.001) + _hub(web1, 1.0)
     (low, high), (rear, front) = lay['patch']
-    cheek = em._rounded([(low, rear), (low, front), (high, front), (high, rear)], c0, c1, em.FRAME, axis=0, r=em.SOFT_M)
+    cheek = em.rounded([(low, rear), (low, front), (high, front), (high, rear)], c0, c1, em.FRAME, axis=0, r=em.SOFT_M)
     for at in ((y, z) for y in (low + nl.EDGE_M, high - nl.EDGE_M) for z in (rear + nl.EDGE_M, front - nl.EDGE_M)):
         plate += em.drum(em.HEAD[0], web1, web1 + 0.001, em.BOLT, at)
     can, gear = head['can'], head['gear']
-    shoe = em._rounded(cl.cupped((0.0, 0.0), out + sl.PLAY_M, p0 - ny, (-0.5 * nl.SHOE_M, 0.5 * nl.SHOE_M), below=False),
+    shoe = em.rounded(cl.cupped((0.0, 0.0), out + sl.PLAY_M, p0 - ny, (-0.5 * nl.SHOE_M, 0.5 * nl.SHOE_M), below=False),
                        lay['band'][0], lay['band'][1], em.FRAME, axis=0, r=cl.EDGE_M)
     (m0, m1), (h0, h1) = head['motor'], head['house']
     drive = em.drum(can, m0, m1, em.SERVO) + em.drum(gear, h0, h1, em.GEAR)
@@ -319,7 +319,7 @@ def aired(nods=8):
     moved = km._points([t for name in NODS for t in nodding()[name]]
                        + [t for name in TURNS for t in turning()[name]]) - (0.0, ny, nz)
     near = km.tree(fixed)
-    return min(float(km._least(near, moved @ km.rx(float(deg)).T + (0.0, ny, nz), h))
+    return min(float(km.least(near, moved @ km.rx(float(deg)).T + (0.0, ny, nz), h))
                for deg in np.linspace(*drives.TRAVEL['neck'], nods))
 
 

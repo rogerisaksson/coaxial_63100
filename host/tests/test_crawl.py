@@ -14,7 +14,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from tools.dev.focus import chosen
 from gynoid_kit import Report
 from ground_kit import MOVES, TOUCH, laid
-from test_groundwork import bearing, _parts
+from test_groundwork import bearing, parts
 
 #: The terrestrial texts, lisp/humanoid/kernel/, and the overlay their patches use that no text defined.
 TEXTS = ('terrestrial_multimodal_gaits.lisp', 'terrestrial_gait_specializers.lisp',
@@ -212,7 +212,7 @@ def test_the_origins_on_the_robots_figure(report):
     rests, bears = [], {}
     for name, p in atlas.items():
         coupled = p['coupled-manifold']
-        phi, part, worst, margin, touching, every = bearing(laid(p['origin-q0']), _parts(coupled))
+        phi, part, worst, margin, touching, every = bearing(laid(p['origin-q0']), parts(coupled))
         rests += every
         bears[name] = worst < TOUCH
         report.check('%s: best at %+.0f deg on %s, its %s %.0f mm up' % (

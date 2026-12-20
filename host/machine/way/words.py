@@ -420,7 +420,7 @@ def out(g, gym, er, c, heard_fn, _say_fn):
     er['turn_dir'] = 0.0
 
 
-def _passed(g, gym, er, c, heard_fn, _say_fn):
+def passed(g, gym, er, c, heard_fn, _say_fn):
     """A corner of the run out reached: the next is the aim."""
     er['way'].pop(0)
 

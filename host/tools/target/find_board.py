@@ -27,7 +27,7 @@ from coaxial.comm.ports import (ANSWERED, discover, find, kinds, list_ports,
 from machine.rig import links
 
 
-def _text(out):
+def text(out):
     """Subprocess output as text, whichever way it came."""
     if isinstance(out, bytes):
         return out.decode('utf-8', errors='replace')
@@ -56,7 +56,7 @@ def check_power(timeout=15):
         # The voltage is printed in the first second; the run then spends the
         # rest on a second connect attempt at 8MHz.
         timed_out = True
-        output = _text(exc.stdout) + _text(exc.stderr)
+        output = text(exc.stdout) + text(exc.stderr)
     match = re.search(r'Voltage\s*:\s*([\d.]+)\s*V', output)
     if match:
         return float(match.group(1)), output.strip()

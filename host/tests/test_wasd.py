@@ -334,7 +334,7 @@ def test_the_keys_drive_the_robot_risen_off_a_thing(report):
     chair = [('chair', (0.0, 0.3, 0.5), (0.3, 0.3, 0.2), ((1.0, 0.0, 0.0), (0.0, 1.0, 0.0), (0.0, 0.0, 1.0)))]
     at = lambda z, entry: {'active_entry': entry, 'world': SN(data=SN(qpos=np.array([0.0, 0.9, z])))}
     edge = 0.5 - 0.2 - cocoon.figure.WIDE_HALF
-    own = [cocoon._leaving(at(z, e), chair) for z, e in ((edge + 0.04, 'rise_chair'), (edge - 0.5 * se2.STOP_SPREAD_M, 'rise_chair'),
+    own = [cocoon.leaving(at(z, e), chair) for z, e in ((edge + 0.04, 'rise_chair'), (edge - 0.5 * se2.STOP_SPREAD_M, 'rise_chair'),
                                                          (edge - 2.0 * se2.STOP_SPREAD_M, 'rise_chair'), (edge + 0.04, 'walk'))]
     report.check("risen off a chair it is the robot's own within its grown box and a stop's spread of it, no other's",
                  own == [True, True, False, False], str(own))

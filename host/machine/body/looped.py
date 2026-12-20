@@ -38,7 +38,7 @@ def rotor(kind):
     own = drives.armature(joint)
     if own > 0.0:
         return own
-    box = drives._box(joint)
+    box = drives.box(joint)
     sh = float(box.get('input_j_share', drives.wave_box(box).input_j_share))
     return drives.motors(joint) * (1.0 + sh) * drives.size(kind).rotor * drives.ratio(joint) ** 2
 
@@ -46,7 +46,7 @@ def rotor(kind):
 def felt(kind):
     """The armature a kind's loop feels, kg m^2: what the rotor's feedforward leaves of its rotor's."""
     joint = _joint(kind)
-    box = drives._box(joint)
+    box = drives.box(joint)
     sh = float(box.get('input_j_share', drives.wave_box(box).input_j_share))
     base = (ROTOR_FF + sh) * drives.size(kind).rotor * float(box['ratio']) ** 2
     return min(base, (ROTOR_FF + sh) / (1.0 + sh) * drives.armature(joint)) if drives.series(joint) > 0.0 else base

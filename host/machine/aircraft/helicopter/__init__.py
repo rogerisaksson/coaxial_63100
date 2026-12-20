@@ -34,3 +34,14 @@ COURSE_SPHERE, COURSE_PITCH, COURSE_CARD, course_sphere = _course.craft_setup(
 #: inverted, the third pirouetting.
 SWEEP = (COURSE_PITCH, 3, ((6.0, 1.0 / 3.0, (('flip', -3.0),)), (17.0, 1.0 / 3.0, (('roll', 3.0),)),
                           (90.0, 1.4, (('nose', -1.0),)), (187.0, 1.2, (('turn', 600.0),))), 3.0)
+
+__all__ = [
+    'BLADE_PITCH', 'BODY_CDA', 'CARD', 'COLL_DEG', 'COOLING', 'CYC_DEG', 'DISC_M',
+    'DRIVE_ROTORS', 'DRIVES', 'FLIP_IN', 'FLOOR_M', 'FOOT_M', 'GRAVITY', 'HALF_M', 'HOVER',
+    'IDLE_RAD_S', 'INERTIA', 'INFLOW_J0', 'INVERTED', 'K_DRAG', 'K_TAIL', 'K_THRUST',
+    'LISP_PATH', 'MAIN_GEAR', 'MANIFEST', 'MASS_KG', 'PULL_MAX', 'QUAD_MANIFEST', 'RHO',
+    'ROTOR', 'ROTOR_INERTIA', 'ROTOR_R', 'SKID_M', 'SKID_X', 'STREAMS', 'STRUT_Z',
+    'ROTOR_DRAGS', 'ROTOR_TURNS', 'STUNTS', 'TAIL_DEG', 'TAIL_INERTIA', 'TAIL_M', 'TAIL_R',
+    'W_TOP', 'rotor_thrust', 'drive_loads', 'mjcf', 'row_from_payload', 'Core', 'Sky',
+    'COURSE_SPHERE', 'COURSE_PITCH', 'COURSE_CARD', 'course_sphere', 'SWEEP',
+]

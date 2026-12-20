@@ -328,7 +328,6 @@ def bodies():
 def overlapping(model, angles):
     """[(body, body)]: the pairs touching with the robot's joints at {joint: deg}, at least one its
     skeleton's - by design, a drum and what hangs on it, a rod's ball and its heel."""
-    import importlib
     from machine.body.figure import JOINTS
     mujoco = libm_bound.mujoco()
     d = mujoco.MjData(model)

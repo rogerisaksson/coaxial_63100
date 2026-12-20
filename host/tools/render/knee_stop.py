@@ -20,7 +20,7 @@ def culprits(still, turning, deg, h):
     for s, tris in still.items():
         near = km.tree(km._points(tris))
         for t, moving in turning.items():
-            d = km._least(near, km._points(moving) @ km.rx(deg).T, h)
+            d = km.least(near, km._points(moving) @ km.rx(deg).T, h)
             if d < best[2]:
                 best = (s, t, d)
     return best
@@ -41,7 +41,7 @@ def stop(ahead=0.0, step=2.5, coarse=4):
     turns = np.arange(0.0, drives.TRAVEL['knee'][1] + 0.1, step)
 
     def hit(i):
-        return km._least(near, pts @ km.rx(float(turns[i])).T, h) < em.CLEAR_M
+        return km.least(near, pts @ km.rx(float(turns[i])).T, h) < em.CLEAR_M
     looks = list(range(0, len(turns), coarse)) + ([len(turns) - 1] if (len(turns) - 1) % coarse else [])
     first = next((i for i in looks if hit(i)), None)
     if first is None:

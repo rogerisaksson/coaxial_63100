@@ -49,7 +49,6 @@ PIN_HEAD = 1.6
 
 def sphere(c, r, colour, k=10):
     """A ball `r` round about `c`: a CAD sphere (`primitives.ball`)."""
-    import numpy as np
     from tools.render import primitives
     solid = primitives.ball(c, r)
     return [(t, colour) for t in solid]
@@ -214,7 +213,7 @@ def _head(slab, pin, out, side_x, span, *, lug, wide):
     cheek = cl.filleted(hull(ring(pin[1:], FORK_R) + feet))
     for face_x, way in ((inner, -out), (outer, out)):
         x0, x1 = sorted((face_x + way * PLAY_M, face_x + way * (PLAY_M + CHEEK_M)))
-        up += em._rounded(cheek, x0, x1, em.FRAME, axis=0, r=0.001, steps=1)
+        up += em.rounded(cheek, x0, x1, em.FRAME, axis=0, r=0.001, steps=1)
         up += km.rod((x0, pin[1], pin[2]), (x1, pin[1], pin[2]), BUSH_R, STEEL)
     past = (pin[0] + out * (reach + PIN_PAST_M), pin[1], pin[2])
     up += km.rod((inner - out * (PLAY_M + CHEEK_M), pin[1], pin[2]), past, SHAFT_M, STEEL)

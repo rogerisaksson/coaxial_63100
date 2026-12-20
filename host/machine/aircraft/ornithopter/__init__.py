@@ -34,3 +34,13 @@ COURSE_SPHERE, COURSE_PITCH, COURSE_CARD, course_sphere = _course.craft_setup(
 #: pirouetting at 400 deg/s - 12.5 m/s on the legs, nothing struck.
 SWEEP = (COURSE_PITCH, 3, ((6.0, 0.8, (('flip', -1.25),)), (17.0, 0.8, (('roll', 1.25),)),
                           (90.0, 1.4, (('nose', -1.0),)), (187.0, 1.2, (('turn', 400.0),))), 3.0)
+
+__all__ = [
+    'AFT_Z', 'BLADE_PITCH', 'BODY_CDA', 'CARD', 'COOLING', 'DRIVES', 'FLOOR_M', 'FOOT_M',
+    'FORE_Z', 'GEAR_RATIO', 'GRAVITY', 'HALF_M', 'IDLE_RAD_S', 'INERTIA', 'INFLOW_J0',
+    'K_DRAG', 'K_PITCH', 'K_ROLL', 'K_THRUST', 'K_YAW', 'MANIFEST', 'MASS_KG', 'PULL_MAX',
+    'RHO', 'ROTOR', 'ROTOR_INERTIA', 'SANDSTORM_DIVE', 'SHOULDER_X', 'SHOULDER_Y', 'SKID_M',
+    'SKID_X', 'STREAMS', 'STRUT_Z', 'STUNTS', 'W_TOP', 'WING_CHORD', 'WING_SPAN',
+    'flap_thrust', 'drive_loads', 'row_from_payload', 'wing_kinematics', 'Core', 'Sky',
+    'COURSE_SPHERE', 'COURSE_PITCH', 'COURSE_CARD', 'course_sphere', 'SWEEP',
+]

@@ -136,7 +136,6 @@ def mjcf(free=True):
     near.update({j: near[s[0]] + [s[0]] for s in SEGMENTS for j, _a, _s in s[2][:-1]})
     kin += [(part, other) for part, rides, _g in skeleton.bodies() for other in near[rides] if other]
     if xml not in _APART:
-        import importlib
         model = libm_bound.mujoco().MjModel.from_xml_string(_apart(xml, kin))
         _APART[xml] = sorted(set(skeleton.overlapping(model, figure.stand()))
                              | set(skeleton.overlapping(model, figure.SQUAT))

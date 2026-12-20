@@ -56,21 +56,21 @@ def test_a_compiling_machines_entry_waits(report):
         compiling.STATE['robot'] = [0.5, 'STANDING: 3 OF 34 BUILT ON 6 CORES', time.monotonic() - 61.0]
     try:
         row = next(t for t in menu.roster(at).renderables if isinstance(t, Text) and name in t.plain)
-        entered = menu._chosen(nav, at)
+        entered = menu.chosen(nav, at)
         typed_in = menu.bindings.act_on(menu.FRONT, [key.lower()], nav)[0]
     finally:
         with compiling.LOCK:
             compiling.STATE.pop('robot', None)
-    done = menu._chosen({'picked': 0, 'who': None}, at)
+    done = menu.chosen({'picked': 0, 'who': None}, at)
     imu_at = next(i for i, p in enumerate(loader.pages()) if p.NAME == 'imu')
     compiling.note('raster', '3D ENGINE & BRAILLE C11')
     try:
         imu_row = next(t for t in menu.roster(imu_at).renderables
                        if isinstance(t, Text) and menu.ENTRIES[imu_at][1] in t.plain)
-        imu_blocked = menu._chosen({'picked': 0, 'who': None}, imu_at)
+        imu_blocked = menu.chosen({'picked': 0, 'who': None}, imu_at)
     finally:
         compiling.done('raster')
-    imu_ready = menu._chosen({'picked': 0, 'who': None}, imu_at)
+    imu_ready = menu.chosen({'picked': 0, 'who': None}, imu_at)
     turns = {menu.spun(at, k / menu.SPIN_HZ) for k in range(len(menu.SPIN))}
     report.check('greyed, a spinner turning before it, its compile said on it, chosen by no key, the cursor on it; '
                  'chosen once done',
@@ -194,8 +194,8 @@ def test_folded_into_the_page(report):
         bindings.UX.update(column=False)
     side = [line[-1 - taskbar.RAIL // 2] for line in folded.splitlines()[1:-1]]
     mid = side.index('\u25c2') if '\u25c2' in side else -1
-    key, edge = (taskbar._rgb(con.get_style(name)) for name in ('keys.key', 'frame.hud'))
-    lit, dim = (taskbar._rgb(taskbar.breath(con, t)) for t in (0.0, SWEEP_S / 2.0))
+    key, edge = (taskbar.rgb(con.get_style(name)) for name in ('keys.key', 'frame.hud'))
+    lit, dim = (taskbar.rgb(taskbar.breath(con, t)) for t in (0.0, SWEEP_S / 2.0))
     report.check("at first: the band its name alone, the column's edge a line with a tab in its middle - its "
                  "arrow over Tab's keycap, no word -, no boxes; Tab the boxes, no rail",
                  '\u2261' not in folded and 'TESTBED' in folded and abs(mid - len(side) // 2) <= 2 and side[0] == '\u2503'
@@ -389,7 +389,7 @@ def test_cold_warmup_covers_sim_cores_and_robot_meshes(report):
         compiling.STATE['robot'] = [0.4, 'STANDING: 8 OF 34 BUILT ON 6 CORES', 0.0]
         compiling.STATE['quad'] = [0.0, 'WAITING', 0.0]
     try:
-        quad_pick = menu._chosen({'picked': 0, 'who': None}, quad_at)
+        quad_pick = menu.chosen({'picked': 0, 'who': None}, quad_at)
     finally:
         with compiling.LOCK:
             compiling.STATE.pop('robot', None)

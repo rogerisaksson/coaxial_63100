@@ -292,7 +292,7 @@ def test_the_robots_walk_measured_at_runtime(report):
     from machine.process import tap
     from machine.texts import tune, voicing
     from tools.sim import runtime, suite
-    tx, fr = tune.texts(), suite._robot()
+    tx, fr = tune.texts(), suite.robot()
     c = {'gr': tune.grammar(), 'texts': tx, 'fr': fr, 'got': tune.evaluated(tx)[0], 'weight': float(fr[modal.WEIGHT]),
          'seq': 0, 'slots': [11, 22, 38], 'link': tap.made(runtime.RING_S)}
     walked = voicing.walk(fr, tune.evaluated(tx)[1])

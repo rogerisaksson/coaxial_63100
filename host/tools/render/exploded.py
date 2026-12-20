@@ -61,7 +61,7 @@ def _stacked(name, tris, stack):
 def _across(still, turning, low):
     """(the knee's, the calf's) parts [(name, tris)] along their drives' axes, of the knee's sketch's `still` and
     `turning` and the shank's `low`: each drive told apart (`_stacked`)."""
-    lay, (m0, m1, _can), (g0, g1, _ring) = kc.laid(), *kc._stack()[:2]
+    lay, (m0, m1, _can), (g0, g1, _ring) = kc.laid(), *kc.stack()[:2]
     knee = [(k, v) for k, v in still.items() if v and k not in THIGH + ('knee drive',)]
     knee += _stacked('knee drive', still['knee drive'], {'board': (m0 - BOARD_M, m0, 0.0), 'motor': (m0, m1, 0.0),
                                                          'gearbox': (g0, g1, 0.0)})

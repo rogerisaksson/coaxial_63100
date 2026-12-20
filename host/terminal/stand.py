@@ -133,7 +133,7 @@ def turntable(view, width=52, height=18):
     TLS.refs = (lit_ref, crew_ref)
     try:
         elapsed = time.monotonic() - view['opened']
-        acts, half = ((BOARD_S, draw), (ROBOT_S, robot), (QUAD_S, _quad)), TORN_S / 2.0
+        acts, half = ((BOARD_S, draw), (ROBOT_S, robot), (QUAD_S, quad)), TORN_S / 2.0
         if lit_ref is None or elapsed < half:
             return draw(view, width, height)
         into, act = elapsed % sum(seconds for seconds, _draws in acts), 0
@@ -163,7 +163,7 @@ def robot(view, width, height, lit=_UNSET):
                                     root=((0.0, figure.standing(), 0.0), figure.IDENT)))
 
 
-def _quad(view, width, height, lit=_UNSET):
+def quad(view, width, height, lit=_UNSET):
     """The quad on the stand, alone: in a hover, leant round as an orbit leans it, and once over
     its nose; seen turning as the board turns."""
     from coaxial.graphics import quadcopter
@@ -193,7 +193,7 @@ def draw(view, width, height, crew=_UNSET):
                             least=wireframe.CREW_LEAST, crew=use_crew)
 
 
-_STAND_ACTS = (draw, robot, _quad)
+_STAND_ACTS = (draw, robot, quad)
 
 
 #: The turntable's solids build off the frame loop: the page is up in the
@@ -283,7 +283,7 @@ def _acts_on(lit):
     """The robot and the quad drawn once, small, on `lit`: whether nothing stopped the warming, `lit` closed where
     something did."""
     try:
-        for act in (robot, _quad):
+        for act in (robot, quad):
             if _stopped():
                 lit.close()
                 return False

@@ -182,7 +182,7 @@ def swing():
 
 
 _on, nearest = _cl.on, _cl.nearest
-_across, _fastest = _cl._across, _cl.fastest
+_across, _fastest = _cl.across, _cl.fastest
 correction_reserve = _cl.correction_reserve
 
 

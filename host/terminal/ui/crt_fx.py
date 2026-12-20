@@ -338,18 +338,6 @@ HOT_CACHE_CAP = 8192
 _HOT_CACHE: dict = {}
 
 
-def _classify_hot_fast(style):
-    sid = id(style)
-    hit = _HOT_CACHE.get(sid)
-    if hit is not None and hit[0] is style:
-        return hit[1]
-    if len(_HOT_CACHE) >= HOT_CACHE_CAP:
-        _HOT_CACHE.clear()
-    res = _classify_hot(style)
-    _HOT_CACHE[sid] = (style, res)
-    return res
-
-
 def scan_trail_and_halo(rows, free: bytearray, stride: int, prof: str, nxt, max_trail: int) -> int:
     """Single-pass scan recording hot Braille cells into `nxt` and bleeding 1-cell phosphor halation: quick_crt.c's
     `crt_scan` where it is built, its twin `_scan` bit for bit else."""

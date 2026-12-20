@@ -134,7 +134,7 @@ def plan(rig, args):
         return layout, chain
 
     # One redesign, against the loop it will run in.
-    live, made, drift, per_read = under_load(rig)
+    live, _made, _drift, _per_read = under_load(rig)
     off = live and abs(live - sweeps) > REDESIGN_SHARE * sweeps
     fresh = load(rig, args, live, rate) if off else (None, None)
     if fresh[1] is not None:

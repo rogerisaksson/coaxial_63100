@@ -25,7 +25,7 @@ def step_typed():
     lib = wbc.library()
     sizes = (ctypes.c_int * 8)()
     lib.wbh_step_sizes(sizes)
-    n, d, c, u, r, work, size, QP_ROWS = list(sizes)
+    n, d, c, u, _r, work, size, QP_ROWS = list(sizes)
     i, f, p = ctypes.c_int, ctypes.c_double, ctypes.c_void_p
     fields = [(name, i) for name in 'n nd nu0 nupper nheld npass nact npairs nbuffers'.split()]
     fields += [('act', i * d), ('legs', (i * 6) * 2), ('knees', i * 2), ('upper', i * d), ('held', i * n),
@@ -75,7 +75,7 @@ def _laid(b, sensed):
     move as its wear finds a load. `s` the robot's compiled sensing's last (`sensed`, `bodied.on_body`),
     the step pointed at its block in one write (POINTED)."""
     from machine.stack import rounds, wbc as law, within, wrench
-    Step, _steps, (most_n, most_d, most_c) = step_typed()
+    Step, _steps, (most_n, most_d, _most_c) = step_typed()
     passive, active = np.flatnonzero(b.passive), np.flatnonzero(b.active_dof)
     if b.n > most_n or len(b.act) > most_d or rounds.NU > most_d:
         raise ValueError('wbc_step.c lays %d dofs and %d drives at most' % (most_n, most_d))

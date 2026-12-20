@@ -133,7 +133,7 @@ def test_the_gate_builds_the_robots_c_for_its_target(report):
     sets: AVX on x86-64-v2, AVX2 as x86-64-v3."""
     from tools.cores import build
     from tools.dev import linux
-    found = set(build._host().split(','))
+    found = set(build.host().split(','))
     off = set(os.environ.get('NPY_DISABLE_CPU_FEATURES', '').replace(',', ' ').split())
     probed = {isa: (build.held(isa), needs <= found) for isa, needs in
               (('avx', {'X86_V2', 'AVX'}), ('fma3', {'X86_V2', 'AVX', 'FMA3'}), ('avx2', {'X86_V3'}))

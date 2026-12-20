@@ -264,7 +264,7 @@ def _blocking(at):
     return any(compiling.blocking(target) for target in NEEDS[at])
 
 
-def _chosen(nav, at):
+def chosen(nav, at):
     """The page at `at` chosen: its code, its second question opened (`nav['who']`), or QUIT's 'quit'; none while
     its own dependency actively compiles (`_blocking`), the cursor on it."""
     if at == len(ENTRIES):
@@ -309,12 +309,12 @@ ROWS = (
     ('PAGES', 'UP DOWN', 'the cursor up, down', (('UP DOWN', 'NAVIGATE'),),
      dict.fromkeys(_STEPS, lambda nav, key, _now: nav.update(picked=(nav['picked'] + _STEPS[key]) % len(LISTED)))),
     ('PAGES', 'ENTER', 'the page under the cursor', (('ENTER', 'SELECT'),),
-     dict.fromkeys(ENTER_KEYS, lambda nav, _key, _now: _chosen(nav, nav['picked']))),
+     dict.fromkeys(ENTER_KEYS, lambda nav, _key, _now: chosen(nav, nav['picked']))),
     ('PAGES', 'A LETTER / 1-%d' % len(ENTRIES), 'a page by letter or by place',
      ((lambda nav: ' '.join(o[0] for o in (SUB[nav['who'][0]][1] if nav['who'] else ENTRIES)),
        lambda nav: None if nav.get('fusta') else 'DIRECT'),),
-     {**{key: lambda nav, key, _now: _chosen(nav, int(key) - 1) for key in '123456789'[:len(ENTRIES)]},
-      **{letter: lambda nav, key, _now: _chosen(nav, [e[0].lower() for e in ENTRIES].index(key.lower()))
+     {**{key: lambda nav, key, _now: chosen(nav, int(key) - 1) for key in '123456789'[:len(ENTRIES)]},
+      **{letter: lambda nav, key, _now: chosen(nav, [e[0].lower() for e in ENTRIES].index(key.lower()))
          for entry in ENTRIES for letter in (entry[0].lower(), entry[0].upper())}}),
     ('PAGES', 'ESC', 'out of a second question', (('ESC', lambda nav: 'BACK' if nav['who'] or nav.get('fusta') else None),),
      {'\x1b': lambda nav, _key, _now: nav.update(who=None)}),

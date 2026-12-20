@@ -18,3 +18,13 @@ from coaxial.simulated.system import (DIGITAL, PARTS, RESERVED, SUBSYSTEMS, Simu
 from coaxial.simulated.thermal.observer import SimulatedThermal
 from coaxial.simulated.values import (CHANNELS, DCBUS_V, DRIFT, GUST, GUST_CHANCE, NOMINAL,
                                       PITCH_TURNS, RIPPLE, ROLL_TURNS, tumble)
+
+__all__ = [
+    'SimulatedCapture', 'SimulatedClock', 'SimulatedDaq', 'SimulatedAfe', 'SimulatedAnalog',
+    'SimulatedCalibration', 'SimulatedBoard', 'SimulatedSession', 'SimulatedDrive',
+    'BROADCAST_REFUSAL', 'DEFAULT_BUS', 'SIMULATED_BUSES', 'SimulatedLink', 'bus_nodes',
+    'SimulatedGateDrivers', 'SimulatedPower', 'SimulatedAngle', 'SimulatedImu', 'DIGITAL',
+    'PARTS', 'RESERVED', 'SUBSYSTEMS', 'SimulatedGpio', 'SimulatedSystem', 'UNITS',
+    'SimulatedThermal', 'CHANNELS', 'DCBUS_V', 'DRIFT', 'GUST', 'GUST_CHANCE', 'NOMINAL',
+    'PITCH_TURNS', 'RIPPLE', 'ROLL_TURNS', 'tumble',
+]

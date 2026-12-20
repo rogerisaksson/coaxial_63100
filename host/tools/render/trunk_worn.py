@@ -154,7 +154,7 @@ def main(argv=None):
     parser = argparse.ArgumentParser(description=(__doc__ or '').splitlines()[0])
     parser.add_argument('out')
     args = parser.parse_args(argv)
-    tris = [t for (link, _name), part in tc.posed().items() for t in part]
+    tris = [t for (_link, _name), part in tc.posed().items() for t in part]
     tris += [t for part in _carried().values() for t in part] + guards()
     px, looks = 800, ((20.0, 8.0), (90.0, 4.0), (200.0, 8.0))
     sheet = Image.new('RGB', (px * len(looks), px), m.PAPER)

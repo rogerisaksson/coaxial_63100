@@ -252,7 +252,7 @@ def lines(cache_tok, plate):
     from matplotlib.path import Path
 
     from tools.render import face_creases as fcr
-    q, tree = _seams(cache_tok, plate)[:2]
+    _q, tree = _seams(cache_tok, plate)[:2]
     if tree is None:
         return ()
     ol = np.asarray(fcr.outline(cache_tok, plate))
