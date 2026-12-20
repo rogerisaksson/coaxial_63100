@@ -263,11 +263,11 @@ def _covered(cls, xs, ys, width, height):
     cell_own = np.full((ncells, 8), -1, dtype=np.int32)
     track_cov = np.zeros((ncells, 8), dtype=np.uint8)
     voted = [(int(x), int(y), c, t) for x, y, t, c in zip(xs, ys, *_voted(cls)) if t > 0]
-    for x, y, c, t in voted:
-        solid[y, x] |= c == 7 and t >= 8
+    magnets = [v for v in voted if v[2] == 7]
+    for x, y, _c, t in magnets:
+        solid[y, x] |= t >= 8
     # The north magnets last: over what else a dot they share has.
-    north = [v for v in voted if v[2] == 7 and _edged(solid, *v[:2])]
-    for x, y, c, t in [v for v in voted if v[2] != 7] + north:
+    for x, y, c, t in [v for v in voted if v[2] != 7] + [v for v in magnets if _edged(solid, v[0], v[1])]:
         col, row = x // 2, y // 4
         if not (0 <= row < height and 0 <= col < width):
             continue

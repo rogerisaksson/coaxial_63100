@@ -1,4 +1,5 @@
 """The motor in cross-section: stator teeth inside, magnets outside."""
+import itertools
 import math
 
 from coaxial.draw import cross_frame as _cf, shutter, smooth
@@ -57,34 +58,30 @@ def _samples(frame, seat):
     return table(_SEATS, key, lambda: _sampled(frame, seat))
 
 
-def _met(r, radius, phi):
-    """What the ring or the band at `radius`, `phi` of the radii `r` gives a dot's sample, None for air."""
-    if abs(radius - r.bore) <= r.line:
-        return _FIXED, BORE, 1.0
-    if abs(radius - r.tooth_in) <= r.line:
-        return _FIXED, YOKE, 1.0
-    if radius <= r.tooth_out:
-        return (_TOOTH, radius, phi) if r.tooth_in <= radius else None
-    if r.magnet_in <= radius <= r.magnet_out:
-        return _MAGNET, radius, phi
-    can = abs(radius - r.can) <= r.line * CAN_WEIGHT or abs(radius - r.can_inner) <= r.line
-    return (_FIXED, CAN, 1.0) if can else None
-
-
 def _sampled(frame, seat):
     """The table `_samples` keeps, built by walking every dot's samples
     through the seat's rings and bands."""
-    made = []
-    for y in range(frame.height * DOTS_Y):
-        for x in range(frame.width * DOTS_X):
-            samples = []
-            for ox, oy in smooth.ROOKS_16:
-                dx = x + ox - seat.cx
-                dy = (seat.cy - y - oy) * seat.stretch
-                samples.append(_met(seat.radii, math.hypot(dx, dy), math.atan2(dy, dx)))
-            samples = tuple(s for s in samples if s is not None)
-            if samples:
-                made.append((x, y, samples))
+    made, r = [], seat.radii
+    for y, x in itertools.product(range(frame.height * DOTS_Y), range(frame.width * DOTS_X)):
+        samples = []
+        for ox, oy in smooth.ROOKS_16:
+            dx = x + ox - seat.cx
+            dy = (seat.cy - y - oy) * seat.stretch
+            radius, phi = math.hypot(dx, dy), math.atan2(dy, dx)
+            if abs(radius - r.bore) <= r.line:
+                samples.append((_FIXED, BORE, 1.0))
+            elif abs(radius - r.tooth_in) <= r.line:
+                samples.append((_FIXED, YOKE, 1.0))
+            elif radius <= r.tooth_out:
+                if r.tooth_in <= radius:
+                    samples.append((_TOOTH, radius, phi))
+            elif r.magnet_in <= radius <= r.magnet_out:
+                samples.append((_MAGNET, radius, phi))
+            elif (abs(radius - r.can) <= r.line * CAN_WEIGHT
+                    or abs(radius - r.can_inner) <= r.line):
+                samples.append((_FIXED, CAN, 1.0))
+        if samples:
+            made.append((x, y, tuple(samples)))
     return made
 
 
