@@ -27,7 +27,9 @@ function Read-Report {
             Add-Todo $Matches[2] -Optional:($Matches[1] -eq 'later')
         } elseif ($line -match '^  (ok|done|missing|doing|failed|manual|note|waiting) ') {
             $cells = $line.PadRight(37)                # the cells of Write-Item: the state's 8, the name's 26
-            Write-Item $cells.Substring(10, 26).Trim() $cells.Substring(2, 8).Trim() $cells.Substring(37).Trim()
+            $state, $name, $detail = $Matches[1], $cells.Substring(10, 26).Trim(), $cells.Substring(37).Trim()
+            if ($cells[36] -ne ' ') { $name, $detail = $cells.Substring(10).Trim() -split ' +', 2 }     # one past its cells
+            Write-Item $name $state "$detail"
         } elseif ($line -ne '') {
             Write-Host $line
         }

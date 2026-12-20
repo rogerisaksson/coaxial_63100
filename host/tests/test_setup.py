@@ -21,7 +21,8 @@ from setup_page_kit import (test_no_one_there_is_told_what_to_run, test_programs
                             test_the_page_answers_as_a_person_types, test_the_page_s_own_pictures,
                             test_what_runs_at_once_is_seen_at_once)
 from setup_tasks_kit import (test_every_task_has_one_who_runs_it, test_one_task_s_fault_is_its_own,
-                             test_tasks_run_side_by_side_and_in_their_order)
+                             test_tasks_run_side_by_side_and_in_their_order,
+                             test_what_a_task_laid_is_on_the_next_one_s_path)
 from test_modbus_core import Report
 from tools import HOST, REPO
 from tools.dev import depends, fresh_machines, pythons, shell
@@ -58,6 +59,22 @@ def test_a_step_s_rows_reach_the_setup_that_ran_it(report):
                  text.split('\n')[1:3] == [said.headed('a head'), '  missing gone'], text)
     report.check('what it leaves kept apart: what setup is not whole without, and what is optional',
                  (own.todo, own.later) == (['lay it'], ['or this']), (own.todo, own.later))
+
+
+def test_windows_setup_takes_a_step_s_rows_whole(report):
+    """setup/shared.ps1's Read-Report on lines as said.py writes them: each written again the same, a name past its
+    cells whole, a program's words as they came, what is left to do kept."""
+    if os.name != 'nt':
+        report.check("no PowerShell of Windows' here: its setup runs there alone", shells.WINDOWS is False)
+        return
+    rows = [(state, 'host gcc', 'a detail - with  spaces') for state in said.STATES] + [
+        (said.DONE, 'stmicroelectronics.stm32-vscode-extension', 'installed'), (said.SAID, 'host gcc', '12 MB / 24 MB')]
+    lines = [said.line(*row) for row in rows] + ['  todo    lay it by hand', '  later   or this']
+    script = ("$script:Todo = @(); $script:Optional = @(); foreach ($p in 'report', 'shared') { . (Join-Path '%s' \"setup\\$p.ps1\") }; "
+              "$input | Read-Report; \"left: $($script:Todo -join '|') / $($script:Optional -join '|')\"" % REPO)
+    told = subprocess.run(['powershell', '-NoProfile', '-ExecutionPolicy', 'Bypass', '-Command', script], input='\n'.join(lines) + '\n',
+                          capture_output=True, text=True, encoding='utf-8', check=False).stdout.splitlines()
+    report.check('every row the same, and what is left', [line.rstrip() for line in told] == lines[:-2] + ['left: lay it by hand / or this'], told)
 
 
 def test_what_both_setups_lay_is_named_once(report):
@@ -203,11 +220,12 @@ def test_a_run_of_new_machines_takes_those_asked(report):
 
 
 ROSTER = (test_a_report_s_lines_are_read_as_they_were_said, test_a_step_s_rows_reach_the_setup_that_ran_it,
+          test_windows_setup_takes_a_step_s_rows_whole,
           test_what_both_setups_lay_is_named_once, test_a_checkout_s_hooks_find_the_python_setup_laid,
           test_the_python_a_new_shell_finds, test_only_an_alias_is_turned_off,
           test_the_engine_s_machine_holds_the_batons_and_no_more, test_the_launcher_knows_a_machine_with_nothing_laid,
           test_tasks_run_side_by_side_and_in_their_order, test_one_task_s_fault_is_its_own,
-          test_every_task_has_one_who_runs_it, test_the_list_rolls_as_setup_says_it, test_programs_say_how_far_they_are,
+          test_every_task_has_one_who_runs_it, test_what_a_task_laid_is_on_the_next_one_s_path, test_the_list_rolls_as_setup_says_it, test_programs_say_how_far_they_are,
           test_the_page_s_own_pictures, test_the_box_stands_in_the_middle, test_what_runs_at_once_is_seen_at_once,
           test_the_python_setup_fetches_is_one_ci_runs, test_a_python_is_fetched_under_the_shells_own_panel,
           test_the_page_answers_as_a_person_types, test_no_one_there_is_told_what_to_run,

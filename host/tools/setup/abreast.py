@@ -153,7 +153,8 @@ def run(tasks, command, report, environment=lambda: None):
     heard: queue.SimpleQueue = queue.SimpleQueue()
     names = {task.name for task in left}
     for task in left:
-        _shown(report, task, said.WAITING, ' '.join(['after', ', '.join(n for n in task.after if n in names) or 'the first']))
+        waits = [name for name in task.after if name in names]
+        _shown(report, task, said.WAITING, 'after ' + ', '.join(waits) if waits else 'among the first')
     try:
         while True:
             _stopped(report, left, ended)

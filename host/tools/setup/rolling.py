@@ -11,6 +11,8 @@ WAITS, RUNS, LEFT, APART = 'waits', 'runs', 'left', 'apart'
 WANTED = (said.DONE, said.FAILED, WAITS, RUNS, LEFT)
 #: The last words kept, whosever they are.
 KEPT_WORDS = 60
+#: What setup leaves to do, numbered under its last head.
+NEXT, _NUMBERED = 'next', re.compile(r'^  \d+\. (.+)$')
 #: A bar a program draws of itself: no words of it.
 _BAR = re.compile(r'^[\s\-\\|/_.=#>0-9%KMGBkb:▀-▟━╸╺]*$')
 #: How programs say how far they are: apt's own line, a percentage, so much of so much, one of so many.
@@ -59,7 +61,7 @@ class Rolling:
     left to do."""
 
     def __init__(self):
-        self.rows, self.head, self.begun, self.left, self.later = [], '', False, [], []
+        self.rows, self.head, self.begun, self.left = [], '', False, []
         self.words: collections.deque = collections.deque(maxlen=KEPT_WORDS)
         self._by_name = {}
 
@@ -68,14 +70,16 @@ class Rolling:
         line = ESCAPE.sub('', line).rstrip()
         read = said.read(line)
         if read is None:
-            self._words(None, line.strip())
+            numbered = _NUMBERED.match(line) if self.head == NEXT else None
+            if numbered:
+                self.left.append(numbered.group(1))
+            else:
+                self._words(None, line.strip())
         elif read[0] == said.HEAD:
             self.head = read[1]
         elif read[0] == said.SAID:
             self._words(self._by_name.get(read[1]), read[2])
-        elif read[0] in (said.LEFT, said.LATER):
-            (self.left if read[0] == said.LEFT else self.later).append(read[1])
-        else:
+        elif read[0] not in (said.LEFT, said.LATER):
             self._said(*read, at)
 
     def _words(self, row, text):
@@ -85,8 +89,11 @@ class Rolling:
             # whole, and words of something else: what comes after a download says no share of its own
             row.share = None if share is None and words and row.share == 1.0 else row.share if share is None else share
             row.words = words or row.words
-        if words:
-            self.words.append((row.name if row else '', words))
+        if words:                                       # one that says how far it is says so again in its own place
+            name, counts = row.name if row else '', share is not None
+            if counts and self.words and self.words[-1][::2] == (name, counts):
+                self.words.pop()
+            self.words.append((name, words, counts))
 
     def _said(self, state, name, detail, at):
         """A row said in a state: one said missing waits, but where nothing here needs it."""

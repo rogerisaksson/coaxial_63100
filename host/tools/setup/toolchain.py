@@ -31,7 +31,7 @@ def makes():
 def on_path():
     """The compiler laid here put on this process' PATH, where there is one."""
     folder = os.path.join(HOME, 'bin')
-    if os.path.isdir(folder):
+    if os.path.isdir(folder) and folder not in os.environ.get('PATH', '').split(os.pathsep):
         os.environ['PATH'] = folder + os.pathsep + os.environ.get('PATH', '')
 
 

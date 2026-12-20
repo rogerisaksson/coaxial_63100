@@ -17,7 +17,7 @@ import sys
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 from tools import HOST, REPO  # noqa: E402 - the standard library's alone, as this runs before what it installs
-from tools.setup import abreast, ran, said, shells  # noqa: E402
+from tools.setup import abreast, ran, said, shells, system, toolchain  # noqa: E402
 from tools.setup.abreast import Task  # noqa: E402
 
 #: What one task at a time may have: the system's package manager, ST's bundle manager.
@@ -43,6 +43,7 @@ TASKS = (
     Task('extensions', ('editor',)),
     Task('driver', ('bundles',), (CUBE,)),
     Task('cores', ('packages', 'compiler'), shows=('host cores', 'host cores')),
+    Task('meshes', ('packages',), shows=('drawings', 'robot meshes')),
     Task('firmware', ('python', 'environment', 'cross', 'arm', 'toolchain', 'bundles', 'driver'),
          shows=('firmware', 'image Debug', 'image Release')),
     Task('emulated', ('packages', 'cores', 'firmware', 'emulator'), shows=('emulated board', 'image on Renode')),
@@ -54,7 +55,7 @@ AREAS = ('python', 'policy', 'manager', 'git', 'editor', 'compiler', 'toolchain'
 STEPS = ('manager', 'system', 'cross', 'arm', 'environment')
 EARLY = ('hooks', 'emulator')
 #: What follows whatever was laid: built of it, and asked.
-BUILT = ('cores', 'firmware', 'emulated', 'notebooks', 'suite')
+BUILT = ('cores', 'meshes', 'firmware', 'emulated', 'notebooks', 'suite')
 #: The environment on Linux and macOS, beside setup.sh, and its python; the steps' own files.
 VENV = os.path.join(REPO, '.venv')
 PYTHON = os.path.join(VENV, 'bin', 'python')
@@ -86,8 +87,10 @@ def command(name, words=(), shared=()):
 
 
 def environment():
-    """What a task begins with: host/ where python finds its modules before it is installed, and on Windows the folders
-    an installer put on the registry's PATH after this process took its own."""
+    """What a task begins with: host/ where python finds its modules before it is installed, and on its PATH what a task
+    before it laid - Homebrew's folder, Arm's compiler, on Windows what an installer put on the registry's PATH."""
+    system.on_path()
+    toolchain.on_path()
     env = dict(os.environ, PYTHONPATH=HOST, PYTHONUTF8='1', PYTHONUNBUFFERED='1')
     if shells.WINDOWS:
         held = {os.path.normcase(folder) for folder in env['PATH'].split(os.pathsep)}

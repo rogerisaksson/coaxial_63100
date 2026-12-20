@@ -135,7 +135,7 @@ if ($WingetToolchain) {
 }
 # What both systems lay by the same steps, and what is built of all of it.
 $Shared = @('hooks', 'path', 'packages') + @(if (-not $SkipRenode) { 'emulator' })
-$Built = @(if (-not $NoBuild) { 'cores', 'firmware', 'emulated' }) + @('notebooks', 'suite')
+$Built = @(if (-not $NoBuild) { 'cores', 'meshes', 'firmware', 'emulated' }) + @('notebooks', 'suite')
 
 function Test-Dependencies {
     <#

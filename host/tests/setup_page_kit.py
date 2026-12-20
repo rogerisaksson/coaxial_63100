@@ -30,6 +30,8 @@ SCRIPT = '''
   said    requirements               Collecting numpy
 -- machine -----------------------------------------------------
   done    host gcc                   gcc.exe
+-- next --------------------------------------------------------
+  1. lay it by hand
 '''.strip('\n').splitlines()
 #: The page's window in the pseudo-terminal; how long each of its answers may take, s.
 WINDOW, ANSWER_S = (100, 30), 60
@@ -63,7 +65,7 @@ def _told(lines):
 def test_the_list_rolls_as_setup_says_it(report):
     """`rolling.Rolling`: what is missing waits, what is said as being laid runs, however many at once, till its end."""
     plan = next(k for k, line in enumerate(SCRIPT) if line.startswith('-- plan'))
-    before, at = _told(SCRIPT[:plan]), _told(SCRIPT[:-1])
+    before, at = _told(SCRIPT[:plan]), _told(SCRIPT[:-3])
     report.check('before the plan what is not there waits, what is optional does not', [row.state for row in before.rows] == [
         said.OK, rolling.WAITS, rolling.WAITS, rolling.WAITS, rolling.APART], [row.state for row in before.rows])
     report.check('two laid at once, the first begun first', [row.name for row in at.running()] == ['host gcc', 'requirements'])
@@ -74,6 +76,7 @@ def test_the_list_rolls_as_setup_says_it(report):
     roll = _told(SCRIPT)
     report.check('laid: done, its time kept, the other still running', (roll.rows[1].state, roll.rows[1].took) == (said.DONE, 7.0)
                  and [row.name for row in roll.running()] == ['requirements'], roll.rows[1].took)
+    report.check('what is left at its end is kept to be shown', roll.left == ['lay it by hand'], roll.left)
     heads = [head for head, _row in roll.listed() if head]
     report.check('each head once, though setup comes back to it', heads == ['machine', 'python packages'], heads)
     report.check('one of three wanted laid, what is optional not among them', roll.counted() == (1, 3), roll.counted())

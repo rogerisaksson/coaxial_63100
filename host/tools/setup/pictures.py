@@ -211,7 +211,7 @@ class Panel:
         self.ruled('WORDS')
         name_w = ROW_WIDE if self.roomy else ROW_W
         tall = self.end - self.y
-        for k, (name, words) in enumerate(list(self.roll.words)[-tall:]):
+        for k, (name, words, _counts) in enumerate(list(self.roll.words)[-tall:]):
             self.sheet.put(self.x + 1, self.y + k, name[:name_w], LABEL)
             self.sheet.put(self.x + 3 + name_w, self.y + k, words[:self.wide - name_w - 3], GREY)
 

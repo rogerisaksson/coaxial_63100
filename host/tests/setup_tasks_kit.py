@@ -6,8 +6,8 @@ import sys
 import tempfile
 from contextlib import redirect_stdout
 
-from tools import REPO
-from tools.setup import abreast, said, shared, tasks
+from tools import HOST, REPO
+from tools.setup import abreast, said, shared, system, tasks, toolchain
 from tools.setup.abreast import Task
 
 #: A task's program: what it finds and leaves in the folder it shares with the others. `meet`: both here or neither goes
@@ -119,3 +119,25 @@ def test_every_task_has_one_who_runs_it(report):
     report.check("one package manager at a time, and the user's PATH written by none beside it", all(
         tasks.MANAGER in task.holds for task in tasks.TASKS if task.name in (
             'python', 'path', 'manager', 'system', 'git', 'editor', 'compiler', 'cross', 'toolchain')))
+
+
+def test_what_a_task_laid_is_on_the_next_one_s_path(report):
+    """`tasks.environment`, asked anew for each task: Homebrew's folder and Arm's compiler once they are there, each
+    once; host/ where python looks before it is installed."""
+    kept = os.environ['PATH'], system.HOMEBREW, toolchain.HOME
+    try:
+        with tempfile.TemporaryDirectory() as top:
+            brew, arm = os.path.join(top, 'brew', 'bin'), os.path.join(top, 'arm')
+            os.environ['PATH'], system.HOMEBREW, toolchain.HOME = top, (brew,), arm
+            before = tasks.environment()['PATH'].split(os.pathsep)
+            for folder in (brew, os.path.join(arm, 'bin')):
+                os.makedirs(folder)
+            with open(os.path.join(brew, 'brew'), 'w', encoding='utf-8'):
+                pass
+            after = [tasks.environment() for _task in range(2)][-1]
+    finally:
+        os.environ['PATH'], system.HOMEBREW, toolchain.HOME = kept
+    path = after['PATH'].split(os.pathsep)
+    report.check('neither before it is laid, each once after, though more than one task begins', not {brew, os.path.join(arm, 'bin')} & set(
+        before) and path.count(os.path.join(arm, 'bin')) == 1 and brew in path, path[:4])
+    report.check('host/ where python looks', after['PYTHONPATH'] == HOST)

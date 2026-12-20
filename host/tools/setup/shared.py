@@ -28,6 +28,11 @@ PRESETS, BUILT = ('Debug', 'Release'), re.compile(r'^BUILD\s+(\S+)\s+(.*)$', re.
 #: The firmware's build and the emulator, in host/; the image the emulator runs.
 BUILDS, EMULATES = os.path.join('tools', 'target', 'build_and_flash.py'), os.path.join('tools', 'emu', 'emulator.py')
 IMAGE = os.path.join(REPO, 'build', PRESETS[0], 'coaxial_63100.elf')
+#: The robot's meshes as the terminal lays them before its first page (host/terminal/warmup.py), each of their parts
+#: counted as it is begun.
+MESHES = ('import itertools; from coaxial.graphics import head_coax as head; n = itertools.count(); '
+          'head.warm_robot_meshes(lambda _share, what: print("[%d/3] %s" % (next(n), what), flush=True)); '
+          'assert head.robot_meshes_current(), "not laid"')
 #: A suite that needs no board and no model: whether host/ runs at all.
 SUITE = os.path.join('tests', OLLAMA_TOOLS)
 #: What a step that imports the packages says where they are not laid.
@@ -76,6 +81,18 @@ def cores(report, _args):
         report.left('python host/tools/dev/environment.py cores - read which core and why')
         return
     report.row(said.DONE, 'host cores', '%d built, none warned' % len(re.findall(r'^built ', words, re.M)))
+
+
+def meshes(report, _args):
+    """The robot's links and its head as the terminal draws them, minutes of a processor that its first opening would
+    wait for; not laid here, it lays them itself: told, no fault."""
+    if report.check:
+        return
+    report.head('drawings')
+    report.row(said.DOING, 'robot meshes', 'laid where not yet')
+    code, words = ran.heard([sys.executable, '-X', 'utf8', '-c', MESHES], cwd=HOST)
+    report.row(said.NOTE if code else said.DONE, 'robot meshes',
+               'laid as the terminal opens: ' + ran.last(words) if code else 'links, head and face')
 
 
 def firmware(report, _args):
@@ -177,7 +194,7 @@ def language(report, args):
 #: The steps by name, in the order setup runs them.
 STEPS = {'hooks': hooks, 'path': path, 'packages': lambda report, args: packages.laid(report, args.words),
          'emulator': lambda report, _args: renode.laid(report), 'model': language, 'containers': engine, 'cores': cores,
-         'firmware': firmware, 'emulated': emulated, 'notebooks': notebooks, 'suite': suite}
+         'meshes': meshes, 'firmware': firmware, 'emulated': emulated, 'notebooks': notebooks, 'suite': suite}
 
 
 def main(argv=None):
