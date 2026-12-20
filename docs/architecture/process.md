@@ -10,6 +10,7 @@ The robot's processes, identification and analyzers, out of
 | process/worker | the robot's outer loop and session: discrete commands mapped to continuous setpoints, each logged with the epoch and pass, falls recovered; the page's states |
 | process/worker_heard | the worker's commands decoded (`heard`): a say, an entry, a walk, a twist (a key's, an errand's), a charge, a heading, a push, a grip, a floor; a floor's profile told into the robot's map (`told_floor`), a point to come to rest over (`told_rest`) |
 | process/gaits | the robot's gaits as said: a gait entry heard, laid as rows on the table from where the robot is |
+| process/gait_rows | a gait's rows laid on the robot's table: begun from rest or a stand (`start_mode`), or after a brake out of another gait (`brake_and_switch`, `retarget_brake`) |
 | process/governed | the robot's twist governed toward the twist asked, slewed within the clothoid and braking envelope a pass (`govern_twist`), the gait the twist asks heard (`gaits`) |
 | process/joints | the robot's joints driven as said: a program of poses on the drives' own servos, the law's torques aside |
 | process/bank | the robot's moves laid warm once a session and kept across resets (`laid`, `reset`): joint moves, C tables, bound drives, decoded gait tables; a move begun with C0 pose continuity (`activate`), the law handed back over HANDOVER_S with no jerk (`release`, `blend_exit`) |

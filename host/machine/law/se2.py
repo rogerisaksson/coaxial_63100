@@ -27,7 +27,7 @@ said, dropped, doing, limp, closing = _g.said, _g.dropped, _g.doing, _g.limp, _g
 gait_for_twist, heard_twist = _g.gait_for_twist, _g.heard_twist
 
 
-def stride_hop(g, by, t0, spd, back_now, fwd_gaits, back_gaits, said_fn):
+def stride_hop(g, by, t0, spd, back_now, fwd_gaits, back_gaits, *, said_fn):
     """Delegate stride-hop transition using this module's active `WALK_ON_WIRE`."""
     from machine.moves import leap
     return leap.stride_hop(g, by, t0, spd, back_now, fwd_gaits, back_gaits, said_fn=said_fn, walk_on_wire=WALK_ON_WIRE)
