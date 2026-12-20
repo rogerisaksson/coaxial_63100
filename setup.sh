@@ -27,8 +27,9 @@ fits() {  # a python that runs, between the floor and the newest; macOS' own is 
   "$1" -c "import sys; n = lambda v: tuple(map(int, v.split('.'))); \
 sys.exit(not n('$floor') <= sys.version_info[:2] <= n('$newest'))" >/dev/null 2>&1
 }
-found_python() {  # the newest first, Homebrew's where no shell has its folder yet; then python3, then the one fetched
-  local minor="${newest#3.}" candidate
+found_python() {  # the one fetched once: .venv stands on it, whatever a package brought since; then the newest of the
+  local minor="${newest#3.}" candidate      # machine's, Homebrew's where no shell has its folder yet; then python3
+  if [ -x "$own/bin/python3" ] && fits "$own/bin/python3"; then echo "$own/bin/python3"; return 0; fi
   while [ "$minor" -ge "${floor#3.}" ]; do
     for candidate in "python3.$minor" "/opt/homebrew/bin/python3.$minor" "/usr/local/bin/python3.$minor"; do
       candidate="$(command -v "$candidate" 2>/dev/null || true)"
@@ -36,9 +37,8 @@ found_python() {  # the newest first, Homebrew's where no shell has its folder y
     done
     minor=$((minor - 1))
   done
-  for candidate in "$(command -v python3 2>/dev/null || true)" "$own/bin/python3"; do
-    if [ -x "$candidate" ] && fits "$candidate"; then echo "$candidate"; return 0; fi
-  done
+  candidate="$(command -v python3 2>/dev/null || true)"
+  if [ -n "$candidate" ] && fits "$candidate"; then echo "$candidate"; fi
 }
 reaches() { have tar && have gzip && { have curl || have wget; }; }
 reaching() {  # what fetches and unpacks, by the system's package manager on an image that comes without

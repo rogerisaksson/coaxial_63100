@@ -5,6 +5,7 @@ import io
 import os
 import re
 import shutil
+import sys
 import tarfile
 import tempfile
 import threading
@@ -178,3 +179,13 @@ def _gone_on(report, top, port, digest):
     report.check('whole: the page goes on by it, the yes given already, and the screen never given back between',
                  (came, code) == ('STAGE TWO', 0) and '--go' in text and b'\x1b[?1049l' not in run.wrote, text[-300:])
     report.check('it is kept, by its sum, and no part beside it', _kept(top) == ['python-' + digest[:12]], _kept(top))
+    path = os.path.join(top, '.github', 'workflows', 'gate.yml')
+    with open(path, 'w', encoding='utf-8') as f:        # a python that fits has come to the machine since
+        f.write(UNHEARD.replace('3.98 3.99', '3.%d 3.%d' % ((sys.version_info[1],) * 2)))
+    run = Typed(('bash', os.path.join(top, 'setup.sh'), '--page'), top, WINDOW)
+    try:
+        came = run.until(('STAGE TWO',), ANSWER_S)
+    finally:
+        run.close()
+    report.check('found again before any the machine has come to have, no yes asked', came == 'STAGE TWO' and '--go' not in run.shown(),
+                 run.shown()[-300:])
