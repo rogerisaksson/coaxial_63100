@@ -253,6 +253,12 @@ def smooth_target(core, want_up, sign, yaw, rate, pace, dt):
     return r_des, w_ff
 
 
+def jerked(a_was, a_ns, jerk, dt):
+    """Scalar twin of `so3_step.jerked_np`: `a_was` None where none is held."""
+    held = a_ns if a_was is None else a_was
+    return tuple(a + max(-j * dt, min(j * dt, n - a)) for a, n, j in zip(held, a_ns, jerk))
+
+
 def flip_sense(has_r, stunt, jump, sense):
     """Scalar twin of `so3_step.flip_sense_np`."""
     if stunt:

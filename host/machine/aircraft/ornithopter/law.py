@@ -3,11 +3,11 @@ import math
 
 from machine.aircraft import aerokin, quad, so3_pack as P
 from machine.aircraft.helicopter.kit import (SO3, Answer, course_rate, dive_vertical, gov_speed, mat_mul,
-                                             flip_sense, plan_hold, rot_x, sensed_error, smooth_target,
+                                             flip_sense, jerked, plan_hold, rot_x, sensed_error, smooth_target,
                                              so3_error, so3_torques, step_hold, stunt_step, turn_heading)
 from machine.aircraft.ornithopter.airframe import (AFT_GOV_RAD_S, AFT_RATIO, AFT_Z, ATT_KD, ATT_KP, BEAT_PULSE,
                                                    FLAP_ROCK_HZ, FLAP_ROCK_RAD, FOOT_M, FORE_Z, GEAR_RATIO,
-                                                   GOV_RAD_S, GRAVITY, IDLE_RAD_S, INERTIA, INFLOW_J0, K_PITCH,
+                                                   GOV_RAD_S, GRAVITY, IDLE_RAD_S, INERTIA, INFLOW_J0, JERK, K_PITCH,
                                                    K_ROLL, K_THRUST, K_YAW, MASS_KG, RHO, ROLL_KD, ROLL_KP, ROTOR,
                                                    SHOULDER_Y, SKID_M, STUNT_BOOST, STUNT_YAW_RAD_S, W_TOP,
                                                    WING_SPAN, YAW_KD, YAW_KP, PITCH_PER_RAD, flap_edge,
@@ -24,7 +24,7 @@ class Core:
     """The 4-wing Dune ornithopter's SO(3) stroke-plane, wing-beat, and wind-observer core."""
 
     def __init__(self):
-        self._mem, self._inp, self._out, self._mem_v, self._inp_v, self._out_v = P.buffers(P.MEM_BASE, P.OUT_BASE)
+        self._mem, self._inp, self._out, self._mem_v, self._inp_v, self._out_v = P.buffers(P.MEM_ROTOR, P.OUT_BASE)
         self._step = bodied.on_args(step_arrays, 'orni_step_' + ORNI_TAG, (0, 1, 2))
         self.reset()
 
@@ -35,6 +35,7 @@ class Core:
         self.spin_hat, self.turn_hat = [0.0] * 3, [0.0] * 3
         self.begun, self.flip_ang, self.roll_ang = False, 0.0, 0.0
         self.piro_ang, self.tic_phase, self.flip_sense = 0.0, 0.0, 0.0
+        self.a_fed = None
         self.r_prev, self.up_filt, self.w_ff = None, None, (0.0, 0.0, 0.0)
         self.Controls = (IDLE_RAD_S, IDLE_RAD_S, 0.0, 0.0, 0.0, 0.0)
         self.out = Answer((IDLE_RAD_S, IDLE_RAD_S), (0.0, 0.0, 0.0, 0.0), (0.0, 0.0),
@@ -51,6 +52,7 @@ class Core:
                 self, flips, rolls, nose_val, rock_amp, FLAP_ROCK_HZ, turn, yaw=yaw, rate=rate, acc_des=acc_des, dt=dt,
                 through=float(row.get('through', -1.0)), kappa=float(row.get('kappa', 1.0)))
             self.flip_sense = 0.0
+            self.a_fed = None
             return r_des, w_ff, f_des, stunt, inv, (0.0, 0.0, 0.0)
         self.tic_phase = self.roll_ang = self.piro_ang = 0.0
         prev_flip = self.flip_ang
@@ -63,7 +65,7 @@ class Core:
         has_r, w_prev = self.r_prev is not None and dt > 1e-6, self.w_ff
         r_des, w_ff = smooth_target(self, want_up, sign, yaw, rate, float(row.get('pace', 0.0)), dt)
         sc = SO3['smooth_aff_scale'] / dt if has_r else 0.0
-        a_ff = (sc * (w_ff[0] - w_prev[0]), sc * (w_ff[1] - w_prev[1]), sc * (w_ff[2] - w_prev[2]))
+        a_ff = self.a_fed = jerked(self.a_fed, (sc * (w_ff[0] - w_prev[0]), sc * (w_ff[1] - w_prev[1]), sc * (w_ff[2] - w_prev[2])), JERK, dt)
         f_des = MASS_KG * (ax_des * turn[0][1] + ay_use * turn[1][1] + az_des * turn[2][1])
         return r_des, w_ff, f_des, stunt, inv, a_ff
 
@@ -151,7 +153,9 @@ class Core:
     def step(self, law, row, state, dt, pull_max, limits=None, along=None):
         """One pass of `dt` s on `row` and `state` through compiled `step_arrays`."""
         P.pack_common(self, law, row, state, dt, pull_max, limits, along=along, mv=self._mem_v, iv=self._inp_v)
+        P.pack_rotor(self, self._mem_v)
         self._step(self._mem, self._inp, self._out)
+        P.unpack_rotor(self, self._mem_v)
         return P.unpack_common(self, law, self._mem_v, self._out_v, Answer)
 
     def step_py(self, law, row, state, dt, pull_max, limits=None, along=None):
@@ -181,7 +185,7 @@ class Core:
             law, row, state, turn, u, prev_stroke, dt, pull_max, along)
         if r_des is None:
             self.flip_ang = self.roll_ang = self.piro_ang = self.tic_phase = self.flip_sense = 0.0
-            self.r_prev, self.up_filt, self.w_ff = None, None, (0.0, 0.0, 0.0)
+            self.r_prev, self.up_filt, self.w_ff, self.a_fed = None, None, (0.0, 0.0, 0.0), None
             w_f_ask = GOV_RAD_S if row['height'] > SO3['stop_row_m'] else IDLE_RAD_S
             w_a_ask = AFT_GOV_RAD_S if row['height'] > SO3['stop_row_m'] else IDLE_RAD_S
             if limits:

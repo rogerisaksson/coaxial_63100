@@ -1,7 +1,7 @@
 """The helicopter's airframe: its numbers (`helicopter.lisp`), its MuJoCo XML, its rotors, its drives."""
 import math
 
-from machine.aircraft import aerolisp, compile as aircraft_compile, pull, quad, text
+from machine.aircraft import aerolisp, compile as aircraft_compile, pull, quad, solved, text
 from machine.aircraft.aerobatics import HOVER
 
 LISP_PATH = text('helicopter')
@@ -16,8 +16,10 @@ _MR, _TR, _AF, _DL = AERO['main_rotor'], AERO['tail_rotor'], AERO['airframe'], A
 _RB, _GOV, _IMP, _OBS = (
     DYNAMICS['rigid_body'], DYNAMICS['governor'], DYNAMICS['impedance'], DYNAMICS['observers'])
 
-MASS_KG, GRAVITY, INERTIA = (
-    _RB['mass'], _RB['gravity'], (_RB['inertia_xx'], _RB['inertia_yy'], _RB['inertia_zz']))
+#: The rigid body and its actuators: the most each axis's angular acceleration changes in a second
+#: (`solved.jerk`), what the law's fed-forward acceleration ramps at.
+MASS_KG, GRAVITY, INERTIA, JERK = (
+    _RB['mass'], _RB['gravity'], (_RB['inertia_xx'], _RB['inertia_yy'], _RB['inertia_zz']), solved.jerk(AERO, DYNAMICS))
 DISC_M, ROTOR_R, TAIL_M, TAIL_R = _MR['disc_height'], _MR['radius'], _TR['boom_arm'], _TR['radius']
 SKID_M, FOOT_M, SKID_X = _RB['skid_height'], _RB['foot_radius'], _RB['skid_span']
 STRUT_Z, HALF_M = (_RB['strut_aft'], _RB['strut_fore']), ROTOR_R

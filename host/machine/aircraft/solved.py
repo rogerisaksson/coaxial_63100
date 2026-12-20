@@ -81,6 +81,13 @@ def drive(aero, dynamics, pull_cfg, ref_radius):
     return _slewed(as_, {'pitch': as_['k_pitch'] * w_m2, 'roll': as_['k_yaw'] * w_m2, 'yaw': yaw})
 
 
+def jerk(aero, dynamics):
+    """`(x, y, z)` rad/s^3: the most each axis's angular acceleration changes in a second - its moment's
+    slew (`drive`) over that axis's inertia (x `pitch`, y `yaw`, z `roll`)."""
+    body, moved = dynamics['rigid_body'], drive(aero, dynamics, None, None)
+    return tuple(moved[axis][1] / body[key] for axis, key in (AXES[0], AXES[2], AXES[1]))
+
+
 def solve(aero, dynamics, kinematics, targets, pull_cfg, ref_radius, stunts=None):
     """`{axis: (Loop, needs, ceilings)}` for `pitch`, `roll` and `yaw` on unit inertia."""
     body, gov = dynamics['rigid_body'], dynamics['governor']

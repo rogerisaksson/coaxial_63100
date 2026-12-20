@@ -6,7 +6,7 @@ import math
 from typing import Any
 
 from machine import libm
-from machine.aircraft import aerobatics, aerokin, grounds, pull, quad
+from machine.aircraft import aerobatics, aerokin, grounds, pull, quad, so3_pack as P
 from machine.aircraft.helicopter import airframe as _heli_af
 from machine.aircraft.helicopter.kit import SO3
 
@@ -428,6 +428,24 @@ def gov_speed_np(gov, boost, stunt, inv, rate, rate_thr, along, *, f_des, weight
     share = np.clip((load - SO3['gov_load_start']) / SO3['gov_load_span'], 0.0, 1.0)
     ramped = gov * (1.0 + (boost - 1.0) * share)
     return np.where(stunt | (inv >= 0.5) | (np.abs(rate) > rate_thr), gov * boost, ramped)
+
+
+def jerked_np(a_was, held, a_ns, jerk, dt):
+    """The fed-forward acceleration `a_ns` ramped from `a_was` at `jerk` rad/s^3 an axis (`kit.jerked`),
+    or taken whole where none is held."""
+    import numpy as np
+    jd = np.array(jerk) * dt
+    return np.where(held > 0.5, a_was + np.maximum(-jd, np.minimum(jd, a_ns - a_was)), a_ns)
+
+
+def fed_np(mem, a_ns, gone, jerk, dt):
+    """The fed-forward acceleration `a_ns` ramped at `jerk` from the one `mem` holds (`jerked_np`), and held there
+    for the next pass (M_AFF, M_HAS_AFF): none where `gone`, a stop's or a stunt's."""
+    import numpy as np
+    a_fed = jerked_np(mem[P.M_AFF:P.M_AFF + 3], mem[P.M_HAS_AFF], a_ns, jerk, dt)
+    mem[P.M_AFF:P.M_AFF + 3] = np.where(gone, np.zeros(3), a_fed)
+    mem[P.M_HAS_AFF] = np.where(gone, 0.0, 1.0)
+    return a_fed
 
 
 def step_hold_np(has_al, al_cur, al_to, up_cur, up_to, wg_cur, wg_to, *, plan_dt, along_in, up_pull_in, dt):

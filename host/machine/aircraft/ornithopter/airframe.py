@@ -1,7 +1,7 @@
 """The ornithopter's airframe: its numbers (`ornithopter.lisp`), its wings' strokes, its MuJoCo XML."""
 import math
 
-from machine.aircraft import aerolisp, compile as aircraft_compile, pull, quad, text
+from machine.aircraft import aerolisp, compile as aircraft_compile, pull, quad, solved, text
 from machine.aircraft.aerobatics import HOVER
 
 LISP_PATH = text('ornithopter')
@@ -15,8 +15,10 @@ _FW, _AF, _DL = AERO['flapping_wings'], AERO['airframe'], AERO['drive_load']
 _RB, _GOV, _IMP, _OBS = (
     DYNAMICS['rigid_body'], DYNAMICS['governor'], DYNAMICS['impedance'], DYNAMICS['observers'])
 
-MASS_KG, GRAVITY, INERTIA = (
-    _RB['mass'], _RB['gravity'], (_RB['inertia_xx'], _RB['inertia_yy'], _RB['inertia_zz']))
+#: The rigid body and its actuators: the most each axis's angular acceleration changes in a second
+#: (`solved.jerk`), what the law's fed-forward acceleration ramps at.
+MASS_KG, GRAVITY, INERTIA, JERK = (
+    _RB['mass'], _RB['gravity'], (_RB['inertia_xx'], _RB['inertia_yy'], _RB['inertia_zz']), solved.jerk(AERO, DYNAMICS))
 WING_SPAN, WING_CHORD = _FW['wing_span'], _FW['wing_chord']
 SHOULDER_X, FORE_Z, AFT_Z, SHOULDER_Y = (
     _FW['shoulder_x'], _FW['fore_z'], _FW['aft_z'], _FW['shoulder_y'])

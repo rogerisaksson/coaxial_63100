@@ -6,7 +6,8 @@ from machine.aircraft import aerokin
 _DOING_MAP = {None: 0.0, aerokin.BURN: 1.0, aerokin.FALL: 2.0}
 _DOING_REV = (None, aerokin.BURN, aerokin.FALL)
 
-#: Persistent state vector `mem` offsets: common core + law state (`MEM_BASE`), aerobat tail (`MEM_AERO`).
+#: Persistent state vector `mem` offsets: common core + law state (`MEM_BASE`), the rotary laws' fed-forward
+#: acceleration (`MEM_ROTOR`), aerobat tail (`MEM_AERO`).
 M_VEL, M_PUSH, M_WIND, M_SPIN, M_TURN = 0, 3, 6, 9, 12
 M_RPREV, M_HAS_R, M_UP, M_WFF = 15, 24, 25, 28
 M_BEGUN, M_FLIP, M_ROLL, M_PIRO, M_TIC, M_UP_PULL = 31, 32, 33, 34, 35, 36
@@ -14,6 +15,8 @@ M_CTRL = 37
 M_AL_CUR, M_AL_TO, M_UP_CUR, M_UP_TO, M_WG_CUR, M_WG_TO, M_PLAN_DT, M_HAS_AL = 43, 45, 47, 48, 49, 50, 51, 52
 M_SPOT, M_SPEED, M_HEAD, M_DOING, M_HELD, M_SEQ, M_SENSE = 53, 55, 57, 59, 60, 61, 62
 MEM_BASE = 63
+M_AFF, M_HAS_AFF = 63, 66
+MEM_ROTOR = 67
 M_WSLOW, M_GUST2, M_PSLOW = 63, 66, 67
 M_LANDED, M_LAST_ROLL, M_AIRBORNE, M_ROTATED = 70, 71, 72, 73
 M_WINGBORNE, M_WING_AIR, M_FLOOR = 74, 75, 76
@@ -218,6 +221,21 @@ def unpack_common(core, law, mv, ov, answer_cls):
                           (ov[O_FORCES], ov[O_FORCES + 1]), (ov[O_HEAD], ov[O_HEAD + 1]),
                           (ov[O_WIND], ov[O_WIND + 1], ov[O_WIND + 2]), int(round(ov[O_BOUND])))
     return core.out
+
+
+def pack_rotor(core, mv):
+    """Pack a rotary law's fed-forward acceleration held from its last pass into `mv`, none after a
+    stunt, a stop or a reset."""
+    a = core.a_fed
+    if a is not None:
+        mv[M_AFF], mv[M_AFF + 1], mv[M_AFF + 2], mv[M_HAS_AFF] = a[0], a[1], a[2], 1.0
+    else:
+        mv[M_HAS_AFF] = 0.0
+
+
+def unpack_rotor(core, mv):
+    """Unpack a rotary law's fed-forward acceleration from `mv`."""
+    core.a_fed = (mv[M_AFF], mv[M_AFF + 1], mv[M_AFF + 2]) if mv[M_HAS_AFF] > 0.5 else None
 
 
 def pack_aero(core, law, row, state, dt, pull_max, limits, *, along, mv, iv):

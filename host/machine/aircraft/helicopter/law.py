@@ -3,14 +3,14 @@ import math
 
 from machine.aircraft import aerokin, quad, so3_pack as P
 from machine.aircraft.helicopter.airframe import (ATT_KD, ATT_KP, BODY_CDA, DISC_M, FOOT_M, GOV_RAD_S, GRAVITY,
-                                                  IDLE_RAD_S, INERTIA, K_CYC, K_TAIL, K_THRUST, MASS_KG, RHO,
+                                                  IDLE_RAD_S, INERTIA, JERK, K_CYC, K_TAIL, K_THRUST, MASS_KG, RHO,
                                                   ROLL_KD, ROLL_KP, ROTOR, ROTOR_R, SKID_M, STUNT_BOOST,
                                                   STUNT_YAW_RAD_S, TAIL_M, TICTOC_HZ,
                                                   TICTOC_RAD, W_TOP, YAW_KD, YAW_KP, CLEAR_LOOK_S,
                                                   CLEAR_MARGIN_M, DISC_TIP_M, FIN_INV_M, FIN_REACH_M, FIN_UP_M,
                                                   inflow_v0, rotor_drag, rotor_edge, rotor_thrust)
 from machine.aircraft.helicopter.kit import (SO3, Answer, course_rate, dive_vertical, gov_speed, mat_mul,
-                                             flip_sense, plan_hold, rot_x, sensed_error, smooth_target,
+                                             flip_sense, jerked, plan_hold, rot_x, sensed_error, smooth_target,
                                              so3_error, so3_torques, step_hold, stunt_step, turn_heading)
 from machine.aircraft.helicopter.observer import observe
 from machine.aircraft.helicopter.step import HELI_TAG, step_arrays
@@ -34,7 +34,7 @@ class Core:
     """SO(3) attitude, signed collective and wind-observer core."""
 
     def __init__(self):
-        self._mem, self._inp, self._out, self._mem_v, self._inp_v, self._out_v = P.buffers(P.MEM_BASE, P.OUT_BASE)
+        self._mem, self._inp, self._out, self._mem_v, self._inp_v, self._out_v = P.buffers(P.MEM_ROTOR, P.OUT_BASE)
         self._step = bodied.on_args(step_arrays, 'heli_step_' + HELI_TAG, (0, 1, 2))
         self.reset()
 
@@ -43,6 +43,7 @@ class Core:
         self.vel_hat, self.push_hat, self.wind, self.spin_hat, self.turn_hat = ([0.0] * 3 for _ in range(5))
         self.begun, self.flip_ang, self.roll_ang, self.piro_ang, self.tic_phase = False, 0.0, 0.0, 0.0, 0.0
         self.flip_sense = 0.0
+        self.a_fed = None
         self.r_prev, self.up_filt, self.w_ff, self.up_pull = None, None, (0.0, 0.0, 0.0), 0.0
         self.Controls = (IDLE_RAD_S, IDLE_RAD_S, 0.0, 0.0, 0.0, 0.0)
         self.out = Answer((IDLE_RAD_S, IDLE_RAD_S), (0.0, 0.0, 0.0, 0.0), (0.0, 0.0), (1.0, 0.0), (0.0, 0.0, 0.0))
@@ -59,6 +60,7 @@ class Core:
                 through=float(row.get('through', -1.0)), kappa=float(row.get('kappa', 1.0)))
             self.r_prev = turn
             self.w_ff, self.flip_sense = tuple(float(x) for x in state['spin']), 0.0
+            self.a_fed = None
             return r_des, w_ff, f_des, stunt, inv, (0.0, 0.0, 0.0)
         self.tic_phase = self.roll_ang = self.piro_ang = 0.0
         prev_flip = self.flip_ang
@@ -71,7 +73,7 @@ class Core:
         has_r, w_prev = self.r_prev is not None and dt > 1e-6, self.w_ff
         r_des, w_ff = smooth_target(self, want_up, sign, yaw, rate, float(row.get('pace', 0.0)), dt)
         sc = SO3['smooth_aff_scale'] / dt if has_r else 0.0
-        a_ff = (sc * (w_ff[0] - w_prev[0]), sc * (w_ff[1] - w_prev[1]), sc * (w_ff[2] - w_prev[2]))
+        a_ff = self.a_fed = jerked(self.a_fed, (sc * (w_ff[0] - w_prev[0]), sc * (w_ff[1] - w_prev[1]), sc * (w_ff[2] - w_prev[2])), JERK, dt)
         return r_des, w_ff, MASS_KG * (ax_des * turn[0][1] + ay_use * turn[1][1] + az_des * turn[2][1]), stunt, inv, a_ff
 
     def plan(self, law, row, state, dt, pull_max):
@@ -159,7 +161,9 @@ class Core:
     def step(self, law, row, state, dt, pull_max, limits=None, along=None):
         """One pass of `dt` s on `row` and `state` through compiled `step_arrays`."""
         P.pack_common(self, law, row, state, dt, pull_max, limits, along=along, mv=self._mem_v, iv=self._inp_v)
+        P.pack_rotor(self, self._mem_v)
         self._step(self._mem, self._inp, self._out)
+        P.unpack_rotor(self, self._mem_v)
         return P.unpack_common(self, law, self._mem_v, self._out_v, Answer)
 
     def step_py(self, law, row, state, dt, pull_max, limits=None, along=None):
@@ -176,7 +180,7 @@ class Core:
             law, row, state, turn, u, dt, pull_max, along)
         if r_des is None:
             self.flip_ang = self.roll_ang = self.piro_ang = self.tic_phase = self.flip_sense = 0.0
-            self.r_prev, self.up_filt, self.w_ff = None, None, (0.0, 0.0, 0.0)
+            self.r_prev, self.up_filt, self.w_ff, self.a_fed = None, None, (0.0, 0.0, 0.0), None
             w_ask = GOV_RAD_S if row['height'] > SO3['stop_row_m'] else IDLE_RAD_S
             if limits:
                 w_ask = min(limits[0], w_ask)

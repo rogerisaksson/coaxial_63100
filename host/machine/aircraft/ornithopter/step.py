@@ -7,7 +7,7 @@ from machine.aircraft.helicopter.kit import SO3
 from machine.aircraft.ornithopter.airframe import (AFT_GOV_RAD_S, AFT_RATIO, AFT_Z, ATT_KD, ATT_KP, BEAT_PULSE,
                                                    BODY_CDA, CYCLIC_DRAG, FLAP_ROCK_HZ, FLAP_ROCK_RAD, FOOT_M, FORE_Z,
                                                    GEAR_RATIO, GOV_RAD_S, GRAVITY, IDLE_RAD_S, INDUCED_DRAG, INERTIA,
-                                                   INFLOW_FLOOR, INFLOW_J0, K_DRAG, K_LIFT, K_PITCH, K_ROLL,
+                                                   INFLOW_FLOOR, INFLOW_J0, JERK, K_DRAG, K_LIFT, K_PITCH, K_ROLL,
                                                    K_THRUST, K_YAW, LISP_PATH, MASS_KG, MIN_AIR_M_S, PROFILE_DRAG,
                                                    RHO, ROLL_KD, ROLL_KP, ROTOR, SHOULDER_Y, SKID_M, STUNT_BOOST,
                                                    STUNT_YAW_RAD_S, W_TOP, WAKE_FLOOR_M_S, WIND_REG, WING_CHORD,
@@ -15,7 +15,7 @@ from machine.aircraft.ornithopter.airframe import (AFT_GOV_RAD_S, AFT_RATIO, AFT
                                                    PITCH_PER_RAD, TIP_R)
 from machine.aircraft.quad import STEP_S
 from machine.aircraft.so3_step import (climb_np, course_bound_np, course_rate, dive_vertical_np, dot3, flip_sense_np,
-                                       free_align_rate_np, gov_speed_np, ground_np, held_flag_np, lean_np, mat_mul,
+                                       free_align_rate_np, gov_speed_np, ground_np, held_flag_np, fed_np, lean_np, mat_mul,
                                        norm3, observe_wind_spin_np, rot_x, sensed_error, smooth_target_np, so3_error,
                                        so3_torques_np, spooled_np, step_hold_np, stunt_step_np, turn_heading)
 
@@ -161,7 +161,7 @@ def step_arrays(mem, inp, out):
     a_ns = sc_aff * (w_ns - mem[P.M_WFF:P.M_WFF + 3])
     f_ns = MASS_KG * (ax_des * turn[0, 1] + ay_use * turn[1, 1] + az_des * turn[2, 1])
     r_des, w_ff_use, f_des = np.where(stunt, r_st, r_ns), np.where(stunt, w_st, w_ns), np.where(stunt, f_st, f_ns)
-    a_ff_use = np.where(stunt, np.zeros(3), a_ns)
+    a_ff_use = np.where(stunt, np.zeros(3), fed_np(mem, a_ns, stopped | stunt, JERK, dt))   # at the actuators' jerk
     f_des = np.clip(f_des, -MASS_KG * reach, MASS_KG * reach)
     sense = flip_sense_np(mem[P.M_HAS_R], stunt, flip_ns - mem[P.M_FLIP], mem[P.M_SENSE])
     er, sense = sensed_error(so3_error(turn, r_des), sense)
