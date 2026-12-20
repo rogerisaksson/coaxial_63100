@@ -4,6 +4,34 @@
 #include <stdbool.h>
 #include <stdint.h>
 
+/* The VU's dial (retro_meters.py _vu_at, vu_py): its pivot's depth under the box, dots; its radii, shares of the box's
+ * width and height; its sweep either side of upright, rad; its scale's steps; where a tick's two dots and the needle's
+ * tip stand, shares of the radius. */
+#define RV_PIVOT_DOWN  0.6
+#define RV_RADIUS_X    0.46
+#define RV_RADIUS_Y    0.88
+#define RV_SWEEP_RAD   1.26
+#define RV_SCALE_STEPS 40
+#define RV_TICK_FROM   0.82
+#define RV_TICK_STEP   0.14
+#define RV_NEEDLE_LONG 0.92
+/* The sync waves (retro_sync.py SYNC_WARN, SYNC_SWING, SYNC_CRIT_OF): the difference warned of where none is asked, a
+ * wave's swing, a share of the rows but one, and how many times the warned difference is a critical one. */
+#define RV_SYNC_WARN    0.34
+#define RV_SYNC_SWING   0.46
+#define RV_SYNC_CRIT_OF 1.65
+/* The quaternion's sphere (quat_panel.py RIM_Y, TILT_Z, TILT_Y, AXIS_LONG, TURN_LONG, TURN_LEAST): its rim's dots, its
+ * room over and under, dots; how an axis is seen, the share of z it stands up by and of y it stands down by - a
+ * circle's flattening too -; an axis's length and the rotation's, shares of the rim; the least turn an axis is drawn
+ * for, its half angle's sine. */
+#define RQ_RIM_DOTS   36
+#define RQ_RIM_Y      1.2
+#define RQ_TILT_Z     0.94
+#define RQ_TILT_Y     0.30
+#define RQ_AXIS_LONG  0.72
+#define RQ_TURN_LONG  0.96
+#define RQ_TURN_LEAST 0.02
+
 /** Whether a scope's cells and its history are ones the kernels draw: a picture within their rows, a sample at
     least. */
 static inline bool rr_scope_sized(int w_cells, int h_cells, int n_hist)
@@ -81,11 +109,11 @@ static inline void rr_plot_seg(double x0, double y0, double x1, double y1, int s
 static void rv_arc_ticks(int w_px, int h_px, int w_cells, double cx, double cy, double rx, double ry,
                          double red_cl, uint8_t *restrict bits, uint8_t *restrict kind)
 {
-  const double a_lo = -1.26;
-  const double a_hi = 1.26;
-  for (int s = 0; s <= 40; s++)
+  const double a_lo = -RV_SWEEP_RAD;
+  const double a_hi = RV_SWEEP_RAD;
+  for (int s = 0; s <= RV_SCALE_STEPS; s++)
   {
-    const double  u = (double)s / 40.0;
+    const double  u = (double)s / (double)RV_SCALE_STEPS;
     const double  ang = a_lo + ((a_hi - a_lo) * u);
     const uint8_t k = (u >= red_cl) ? 3u : 1u;
     rr_plot_dot((int)floor((cx + (rx * sin(ang))) + 0.5), (int)floor((cy - (ry * cos(ang))) + 0.5),
@@ -100,7 +128,7 @@ static void rv_arc_ticks(int w_px, int h_px, int w_cells, double cx, double cy, 
     const uint8_t k = (u >= red_cl) ? 3u : 2u;
     for (int d = 0; d < 2; d++)
     {
-      const double sc = 0.82 + (0.14 * (double)d);
+      const double sc = RV_TICK_FROM + (RV_TICK_STEP * (double)d);
       rr_plot_dot((int)floor((cx + ((rx * sc) * sa)) + 0.5), (int)floor((cy - ((ry * sc) * ca)) + 0.5),
                   w_px, h_px, w_cells, k, bits, kind);
     }
@@ -122,20 +150,20 @@ void rs_vu_needle(int w_cells, int h_cells, double frac, double redline,
     const int     w_px = w_cells * 2;
     const int     h_px = h_cells * 4;
     const double  cx = ((double)w_px - 1.0) * 0.5;
-    const double  cy = ((double)h_px - 1.0) + 0.6;
-    const double  rx = (double)w_px * 0.46;
-    const double  ry = (double)h_px * 0.88;
+    const double  cy = ((double)h_px - 1.0) + RV_PIVOT_DOWN;
+    const double  rx = (double)w_px * RV_RADIUS_X;
+    const double  ry = (double)h_px * RV_RADIUS_Y;
     const double  f_cl = rr_scope_clamp01(frac);
     const double  red_cl = rr_scope_clamp01(redline);
     rv_arc_ticks(w_px, h_px, w_cells, cx, cy, rx, ry, red_cl, bits, kind);
-    const double  n_ang = -1.26 + (2.52 * f_cl);
+    const double  n_ang = -RV_SWEEP_RAD + ((2.0 * RV_SWEEP_RAD) * f_cl);
     const double  n_sa = sin(n_ang);
     const double  n_ca = cos(n_ang);
     const uint8_t nk = (f_cl >= red_cl) ? 5u : 4u;
     const int     n_seg = (h_px > w_px) ? h_px : w_px;
     for (int s = 1; s <= n_seg; s++)
     {
-      const double u = ((double)s / (double)n_seg) * 0.92;
+      const double u = ((double)s / (double)n_seg) * RV_NEEDLE_LONG;
       rr_plot_dot((int)floor((cx + ((rx * u) * n_sa)) + 0.5),
                   (int)floor((cy - ((ry * u) * n_ca)) + 0.5), w_px, h_px, w_cells, nk, bits, kind);
     }
@@ -153,7 +181,7 @@ void rs_sync_waves(int w_cells, int h_cells, const double *restrict left_w,
 {
   if (rr_scope_sized(w_cells, h_cells, n_hist))
   {
-    const double thr = ((isfinite(warn_thr) != 0) && (warn_thr > 0.0)) ? warn_thr : 0.34;
+    const double thr = ((isfinite(warn_thr) != 0) && (warn_thr > 0.0)) ? warn_thr : RV_SYNC_WARN;
     const int    n_cells = w_cells * h_cells;
     for (int i = 0; i < n_cells; i++)
     {
@@ -163,7 +191,7 @@ void rs_sync_waves(int w_cells, int h_cells, const double *restrict left_w,
     const int    w_px = w_cells * 2;
     const int    h_px = h_cells * 4;
     const double mid = ((double)h_px - 1.0) * 0.5;
-    const double amp = ((double)h_px - 2.0) * 0.46;
+    const double amp = ((double)h_px - 2.0) * RV_SYNC_SWING;
     const int    mid_i = (int)floor(mid + 0.5);
     for (int x = 0; x < w_px; x += 2)
     {
@@ -179,7 +207,7 @@ void rs_sync_waves(int w_cells, int h_cells, const double *restrict left_w,
       const int     yl = (int)floor((mid - (lc * amp)) + 0.5);
       const int     yr = (int)floor((mid - (rc * amp)) + 0.5);
       const double  diff = (lc >= rc) ? (lc - rc) : (rc - lc);
-      const uint8_t dk = (diff >= (thr * 1.65)) ? 5u : ((diff >= thr) ? 4u : 0u);
+      const uint8_t dk = (diff >= (thr * RV_SYNC_CRIT_OF)) ? 5u : ((diff >= thr) ? 4u : 0u);
       if (dk > 0u)
       {
         const int y_lo = (yl < yr) ? yl : yr;
@@ -200,18 +228,18 @@ static void rq_sphere_grid(int w_px, int h_px, int w_cells, double cx, double cy
                            uint8_t *restrict bits, uint8_t *restrict kind)
 {
   const double tau = 6.28318530717958647692;
-  for (int s = 0; s < 36; s++)
+  for (int s = 0; s < RQ_RIM_DOTS; s++)
   {
-    const double a = (double)s * (tau / 36.0);
+    const double a = (double)s * (tau / (double)RQ_RIM_DOTS);
     const double ca = cos(a);
     const double sa = sin(a);
     rr_plot_dot((int)floor((cx + (rx * ca)) + 0.5), (int)floor((cy + (ry * sa)) + 0.5),
                 w_px, h_px, w_cells, 1u, bits, kind);
     if (((uint32_t)s & 1u) == 0u)
     {
-      rr_plot_dot((int)floor((cx + (rx * ca)) + 0.5), (int)floor((cy + ((ry * 0.30) * sa)) + 0.5),
+      rr_plot_dot((int)floor((cx + (rx * ca)) + 0.5), (int)floor((cy + ((ry * RQ_TILT_Y) * sa)) + 0.5),
                   w_px, h_px, w_cells, 2u, bits, kind);
-      rr_plot_dot((int)floor((cx + ((rx * 0.30) * ca)) + 0.5), (int)floor((cy + (ry * sa)) + 0.5),
+      rr_plot_dot((int)floor((cx + ((rx * RQ_TILT_Y) * ca)) + 0.5), (int)floor((cy + (ry * sa)) + 0.5),
                   w_px, h_px, w_cells, 2u, bits, kind);
     }
   }
@@ -244,7 +272,7 @@ void rs_quat_sphere(int w_cells, int h_cells, double qi, double qj, double qk, d
     const double cx = ((double)w_px - 1.0) * 0.5;
     const double cy = ((double)h_px - 1.0) * 0.5;
     const double rx = cx - 1.5;
-    const double ry = cy - 1.2;
+    const double ry = cy - RQ_RIM_Y;
     rq_sphere_grid(w_px, h_px, w_cells, cx, cy, rx, ry, wake_x, wake_y, n_wake, bits, kind);
     const double norm = (isfinite(((qi + qj) + qk) + qw) != 0)
                           ? sqrt((((qi * qi) + (qj * qj)) + (qk * qk)) + (qw * qw))
@@ -262,18 +290,18 @@ void rs_quat_sphere(int w_cells, int h_cells, double qi, double qj, double qk, d
     const uint8_t ax_k[3] = {5u, 4u, 6u};
     for (int a = 0; a < 3; a++)
     {
-      const double px = ax_v[a][0] * 0.72;
-      const double py = ((ax_v[a][2] * 0.94) - (ax_v[a][1] * 0.30)) * 0.72;
+      const double px = ax_v[a][0] * RQ_AXIS_LONG;
+      const double py = ((ax_v[a][2] * RQ_TILT_Z) - (ax_v[a][1] * RQ_TILT_Y)) * RQ_AXIS_LONG;
       rr_plot_seg(cx, cy, cx + (rx * px), cy - (ry * py), 6, w_px, h_px, w_cells, ax_k[a], bits, kind);
     }
     const double sgn = (w >= 0.0) ? 1.0 : -1.0;
     const double vx = sgn * x;
     const double vy = sgn * y;
     const double vz = sgn * z;
-    if (sqrt(((vx * vx) + (vy * vy)) + (vz * vz)) >= 0.02)
+    if (sqrt(((vx * vx) + (vy * vy)) + (vz * vz)) >= RQ_TURN_LEAST)
     {
-      const double tx = cx + (rx * (vx * 0.96));
-      const double ty = cy - (ry * (((vz * 0.94) - (vy * 0.30)) * 0.96));
+      const double tx = cx + (rx * (vx * RQ_TURN_LONG));
+      const double ty = cy - (ry * (((vz * RQ_TILT_Z) - (vy * RQ_TILT_Y)) * RQ_TURN_LONG));
       rr_plot_seg(cx, cy, tx, ty, 8, w_px, h_px, w_cells, 7u, bits, kind);
       rr_plot_dot((int)floor(tx + 0.5), (int)floor(ty + 0.5), w_px, h_px, w_cells, 8u, bits, kind);
     }

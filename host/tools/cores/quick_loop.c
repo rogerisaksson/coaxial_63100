@@ -6,6 +6,10 @@
 #include <stdbool.h>
 #include <string.h>
 
+/* How many arguments quick_beside_fill and quick_post take. */
+#define BESIDE_ARGS 14
+#define POST_ARGS   20
+
 /* A guard the hot path passes is told to gcc as expected (__builtin_expect): its call heuristic else takes a
  * guarded block of calls for cold, as an early return's own prediction did not. */
 
@@ -104,7 +108,7 @@ PyObject *quick_beside_fill(PyObject *self, PyObject *const *args, Py_ssize_t n)
   PyObject *done = Py_False;
 
   (void)self;
-  if (__builtin_expect(n == 14, 1))
+  if (__builtin_expect(n == BESIDE_ARGS, 1))
   {
     const double  *xpos = quick_cf64(args[0], 0);
     const double  *sq = quick_cf64(args[1], 0);
@@ -473,7 +477,7 @@ PyObject *quick_post(PyObject *self, PyObject *const *args, Py_ssize_t n)
   PyObject *r = NULL;
 
   (void)self;
-  if (n == 20)
+  if (n == POST_ARGS)
   {
     const int check_fall = PyObject_IsTrue(args[0]);
 

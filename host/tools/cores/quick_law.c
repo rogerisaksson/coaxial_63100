@@ -179,6 +179,9 @@ enum
   G_RS0, G_FL0, G_SW0, G_FD0, G_FR0, G_VSOLE, G_SOLE_ACC, G_ROT, G_N_OFF
 };
 
+/* The ask's length, the last of its places (modal.ASK): an activity is as long at the least. */
+#define MODAL_ASK 93
+
 typedef struct
 {
   Py_ssize_t off[G_N_OFF];
@@ -220,7 +223,7 @@ static bool given_ctx_laid(given_t *c, PyObject *const *args)
   };
   bool ok = true;
 
-  c->min_a = 93;
+  c->min_a = MODAL_ASK;
   for (int i = 0; ok && (i < G_N_OFF); i++)
   {
     c->off[i] = PyLong_AsSsize_t(PyTuple_GET_ITEM(args[0], i));

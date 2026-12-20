@@ -4,6 +4,9 @@
 
 #include <stdbool.h>
 
+/* Which of the twist's twelve indices is the floor's, its value in `fr`: the others' are in `w`. */
+#define TWIST_FLOOR 11
+
 /* ---- helper: read 3 floats from a tuple/list/ndarray -------------------------------- */
 
 static int read3(PyObject *o, double out[3])
@@ -75,7 +78,7 @@ static bool twist_idx(PyObject *idx_o, Py_ssize_t idx[12], npy_intp nw, npy_intp
   {
     idx[i] = PyLong_AsSsize_t(PyTuple_GET_ITEM(idx_o, i));
     const npy_intp need = ((i == 3) || (i == 4)) ? 3 : 1;
-    const npy_intp cap = (i == 11) ? nfr : nw;
+    const npy_intp cap = (i == TWIST_FLOOR) ? nfr : nw;
     idx_bad |= ((idx[i] < 0) || (cap < need) || (idx[i] > (cap - need))) ? 1U : 0U;
   }
   return (idx_bad == 0U) && (PyErr_Occurred() == NULL);
@@ -219,7 +222,7 @@ PyObject *quick_twist_step(PyObject *self, PyObject *const *args, Py_ssize_t n)
     {
       PyErr_Clear();
     }
-    else if (!floor_laid(g, fr[idx[11]]))
+    else if (!floor_laid(g, fr[idx[TWIST_FLOOR]]))
     {
       out = NULL;
     }

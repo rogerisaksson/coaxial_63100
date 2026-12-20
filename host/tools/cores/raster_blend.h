@@ -1,10 +1,20 @@
-/** raster_blend.h - the glow ramp's blend of one heat, inlined by the board's edge and the glow passes. */
+/** raster_blend.h - the blends the rasterizers inline: one fused sum, and the glow ramp's of one heat. */
 #ifndef RASTER_BLEND_H
 #define RASTER_BLEND_H
 
 #include <math.h>
 #include <stddef.h>
 #include <stdint.h>
+
+/* `a * b + c`, rounded once where the target has a fused multiply-add. */
+static inline double rs_fma(double a, double b, double c)
+{
+#if defined(__FMA__) || defined(__ARM_FEATURE_FMA)
+  return fma(a, b, c);
+#else
+  return (a * b) + c;
+#endif
+}
 
 /* The glow ramp `rgb` (each colour's three channels) at heat `heat`, between its rungs `lo` and `lo + 1`: the colour
  * packed 0xRRGGBB. With no rung below the last (`max_lo` < 0), the ramp's first colour. */

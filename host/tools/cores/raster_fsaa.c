@@ -5,7 +5,11 @@
 #include <stdint.h>
 #include <string.h>
 
+#include "raster_blend.h"
 #include "raster_fsaa.h"
+
+/* The rook pattern's farthest sample off a dot's middle, dots (fsaa.py ROOKS_16). */
+#define RF_ROOK_FAR (15.0 / 32.0)
 
 /* The library's entries, as tools.cores.raster_draw calls them. */
 void rs_lit_mesh_fsaa(int nverts, const double *restrict pos, const double *restrict nrm,
@@ -18,15 +22,6 @@ void rs_lit_mesh_fsaa(int nverts, const double *restrict pos, const double *rest
                       double *restrict vbuf, float *restrict zbuf, float *restrict obuf,
                       int32_t *restrict tbuf, float *restrict bbuf, double *restrict out_depth,
                       uint8_t *restrict out_rgba);
-
-static inline double rf_fma(double a, double b, double c)
-{
-#if defined(__FMA__) || defined(__ARM_FEATURE_FMA)
-  return fma(a, b, c);
-#else
-  return (a * b) + c;
-#endif
-}
 
 static void rf_project_lit(int nverts, const double *restrict pos, const double *restrict nrm,
                            const uint32_t *restrict materials, const double *restrict m9,
@@ -63,9 +58,9 @@ static void rf_project_lit(int nverts, const double *restrict pos, const double 
     const double qx = pos[o] - c0;
     const double qy = pos[o + 1u] - c1;
     const double qz = pos[o + 2u] - c2;
-    const double tx = rf_fma(m2, qz, rf_fma(m1, qy, m0 * qx));
-    const double ty = rf_fma(m5, qz, rf_fma(m4, qy, m3 * qx));
-    const double tz = rf_fma(m8, qz, rf_fma(m7, qy, m6 * qx));
+    const double tx = rs_fma(m2, qz, rs_fma(m1, qy, m0 * qx));
+    const double ty = rs_fma(m5, qz, rs_fma(m4, qy, m3 * qx));
+    const double tz = rs_fma(m8, qz, rs_fma(m7, qy, m6 * qx));
     const double dz = distance - tz;
     const bool   fin = ((tx - tx) == 0.0) & ((ty - ty) == 0.0);
     const bool   ok = (dz > 1e-6) & fin;
@@ -75,8 +70,8 @@ static void rf_project_lit(int nverts, const double *restrict pos, const double 
     const double inv_uz = 1.0 / (safe_dz + u_add);
     const double w = ok ? inv_dz : 0.0;
     const double uw = ok ? inv_uz : 0.0;
-    vx[i] = ok ? rf_fma(scale * w, tx, cx) : 0.0;
-    vy[i] = ok ? rf_fma(-sa * w, ty, cy) : 0.0;
+    vx[i] = ok ? rs_fma(scale * w, tx, cx) : 0.0;
+    vy[i] = ok ? rs_fma(-sa * w, ty, cy) : 0.0;
     vw[i] = w;
     vuw[i] = uw;
   }
@@ -87,9 +82,9 @@ static void rf_project_lit(int nverts, const double *restrict pos, const double 
     const double ny = nrm[o + 1u];
     const double nz = nrm[o + 2u];
     const double vm = (vw[i] > 0.0) ? 1.0 : 0.0;
-    vnx[i] = vm * rf_fma(m2, nz, rf_fma(m1, ny, m0 * nx));
-    vny[i] = vm * rf_fma(m5, nz, rf_fma(m4, ny, m3 * nx));
-    vnz[i] = vm * rf_fma(m8, nz, rf_fma(m7, ny, m6 * nx));
+    vnx[i] = vm * rs_fma(m2, nz, rs_fma(m1, ny, m0 * nx));
+    vny[i] = vm * rs_fma(m5, nz, rs_fma(m4, ny, m3 * nx));
+    vnz[i] = vm * rs_fma(m8, nz, rs_fma(m7, ny, m6 * nx));
   }
 }
 
@@ -168,8 +163,8 @@ static void rf_take16(size_t base, int tri_id, const double *va, const double *v
   for (int s = 0; s < 16; s++)
   {
     const size_t si = base + (size_t)s;
-    const float  zt = (float)rf_fma(w2v[s], uc, rf_fma(w1v[s], ub, w0v[s] * ua));
-    const float  ot = (float)rf_fma(w2v[s], oc, rf_fma(w1v[s], ob, w0v[s] * oa));
+    const float  zt = (float)rs_fma(w2v[s], uc, rs_fma(w1v[s], ub, w0v[s] * ua));
+    const float  ot = (float)rs_fma(w2v[s], oc, rs_fma(w1v[s], ob, w0v[s] * oa));
     const bool   take = (hit[s] != 0u) & (zt > zbuf[si]);
     zbuf[si] = take ? zt : zbuf[si];
     obuf[si] = take ? ot : obuf[si];
@@ -233,7 +228,7 @@ static void rf_scan_tri(int tri_id, const double *va, const double *vb, const do
   static const double RS_ROOK_X[16] = {
     -15.0 / 32.0, -13.0 / 32.0, -11.0 / 32.0, -9.0 / 32.0, -7.0 / 32.0, -5.0 / 32.0, -3.0 / 32.0, -1.0 / 32.0,
     1.0 / 32.0, 3.0 / 32.0, 5.0 / 32.0, 7.0 / 32.0, 9.0 / 32.0, 11.0 / 32.0, 13.0 / 32.0, 15.0 / 32.0};
-  const double pad = (fsaa != 0) ? 0.46875 : 0.0;
+  const double pad = (fsaa != 0) ? RF_ROOK_FAR : 0.0;
   int          box[4] = {0, 0, 0, 0};
   if (rf_tri_box(va, vb, vc, pad, width, height, box))
   {
@@ -409,7 +404,7 @@ void rs_lit_mesh_fsaa(int nverts, const double *restrict pos, const double *rest
     {
       rf_project_lit(nverts, pos, nrm, materials, m9, centre, cam7[0], cam7[1], cam7[2], cam7[3],
                      cam7[4], under_bit, cam7[5], vbuf);
-      if (rf_mesh_box(vbuf, (size_t)nverts, (fsaa != 0) ? 0.46875 : 0.0, width, height, box))
+      if (rf_mesh_box(vbuf, (size_t)nverts, (fsaa != 0) ? RF_ROOK_FAR : 0.0, width, height, box))
       {
         const int    span_px = (box[1] - box[0]) + 1;
         const size_t span_sub = (size_t)span_px * (size_t)ns;

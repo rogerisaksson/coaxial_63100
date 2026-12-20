@@ -5,6 +5,11 @@
 #include <stdint.h>
 #include <string.h>
 
+/* The step in depth between neighbouring cells the wire is drawn at, a share of the depth, and past every coordinate a
+ * drawing has, where a running least starts (ascii3d.py WIRE_STEP, FAR). */
+#define RD_WIRE_STEP 0.018
+#define RD_FAR       1e30
+
 /* The library's entries, as tools.cores.raster_draw calls them. */
 void rs_ascii3d_raster(int n_verts, const double *restrict pos, int n_tris,
                        const int32_t *restrict idx, const double *restrict nrm,
@@ -364,7 +369,7 @@ static void rd_ascii3d_wire(const double *near_b, const int32_t *paintbox, int h
     if (other >= 0)
     {
       const double there = near_b[other];
-      if ((there == 0.0) || ((here - there) > (0.018 * here)))
+      if ((there == 0.0) || ((here - there) > (RD_WIRE_STEP * here)))
       {
         if (k < 2)
         {
@@ -437,7 +442,7 @@ static void rd_fold(const double *restrict depth, const double *restrict value, 
                     int steps, double *restrict shade, double *restrict near_b, int32_t *restrict paintbox,
                     int32_t *restrict band, double *z_span)
 {
-  double z_lo = 1e30;
+  double z_lo = RD_FAR;
   double z_hi = 0.0;
   for (int r = 0; r < height; r++)
   {

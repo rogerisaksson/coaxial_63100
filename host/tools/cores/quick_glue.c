@@ -6,6 +6,10 @@
 #include <math.h>
 #include <stdbool.h>
 
+/* The fists' latch: the least values of its state (somatic.FIST_STATE_LEN). How many arguments `capped` takes. */
+#define FIST_STATE_LEN 14
+#define CAPPED_ARGS    11
+
 /* ---- quick_somatic_asked helpers + entry -------------------------------------------- */
 
 /* somatic.asked's unpacked arguments and read values across its C parts' calls. */
@@ -87,7 +91,7 @@ static int somatic_tail_read(PyObject *g, PyObject *s, PyObject *had, PyObject *
   const bool told = ((played_o == NULL) || (played_o == Py_None)) && (tw_o != NULL) && (tw_o != Py_None);
   int       rc = 1;
 
-  *ff = quick_cf64((had != NULL) ? had : fists_o, 14);
+  *ff = quick_cf64((had != NULL) ? had : fists_o, FIST_STATE_LEN);
   *now = dict_f64(g, LK_T, 0, &ok);
   *last = *now;
   if ((ok != 0) && (*ff != NULL) && tail_shaped(prop_o, tw_o, row_o, told))
@@ -338,10 +342,10 @@ static PyObject *somatic_capped(som_t *st, const int *nc_ptr)
   }
   if (ok)
   {
-    PyObject *c_args[11] = {st->hips_o, st->sole0, st->sole1, st->args[3], st->args[5], st->args[7],
-                            st->slid_o, st->wt_o,  st->sat_o, lev_o,       prp_o};
+    PyObject *c_args[CAPPED_ARGS] = {st->hips_o, st->sole0,  st->sole1, st->args[3], st->args[5], st->args[7],
+                                     st->slid_o, st->wt_o,   st->sat_o, lev_o,       prp_o};
 
-    c_res = PyObject_Vectorcall(st->args[8], c_args, 11, NULL);
+    c_res = PyObject_Vectorcall(st->args[8], c_args, CAPPED_ARGS, NULL);
   }
   Py_DECREF(st->hips_o);
   Py_DECREF(st->sole0);

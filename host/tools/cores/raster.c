@@ -5,6 +5,17 @@
 #include <stdint.h>
 #include <string.h>
 
+#include "raster_blend.h"
+
+/* The cosine of the board's own z from which a face is its flat top or bottom (engine.py FLAT_Z). */
+#define RS_FLAT_Z 0.9
+/* A prop's weight over the mesh's ink in a cell they share (raster_braille.py OVER_LEAST..., TINT_GAIN): the least,
+ * what its share of the dots adds, the most; and how much over its share a tint weighs. */
+#define RS_OVER_LEAST 0.35
+#define RS_OVER_SHARE 0.55
+#define RS_OVER_MOST  0.88
+#define RS_TINT_GAIN  1.6
+
 /* The library's entries, as tools.cores.raster and tools.cores.raster_braille call them. */
 void rs_moved(int n, const double *restrict pts, const double *restrict nrm, int nspans,
               const int32_t *restrict spans, const double *restrict turns,
@@ -417,7 +428,7 @@ static inline void rs_tri_one(int t, int nverts, const int32_t *restrict idx,
       nz = -nz;
     }
     const uint8_t lit = ((bz > 0.0) && ((((nx * lx) + (ny * ly)) + (nz * lz)) > sun_min)) ? 1u : 0u;
-    const uint8_t flat = ((bz > 0.9) || (bz < -0.9)) ? 1u : 0u;
+    const uint8_t flat = ((bz > RS_FLAT_Z) || (bz < -RS_FLAT_Z)) ? 1u : 0u;
     const double  x0 = sx[a];
     const double  y0 = sy[a];
     const double  x1 = sx[b];
@@ -469,15 +480,6 @@ void rs_triangles(int nverts, const double *restrict pos, int ntris, const int32
   }
 }
 
-static inline double rs_fma(double a, double b, double c)
-{
-#if defined(__FMA__) || defined(__ARM_FEATURE_FMA)
-  return fma(a, b, c);
-#else
-  return (a * b) + c;
-#endif
-}
-
 static inline uint8_t rs_prop_blk(const uint8_t *restrict dots, size_t o0, size_t o1, size_t o2,
                                   size_t o3, size_t xb, int span)
 {
@@ -499,7 +501,7 @@ static inline void rs_prop_cell(int mode, uint8_t cb, uint8_t hit_i, int pn,
   {
     const int    pop = (int)RS_POP4[(uint32_t)cb & 15u] + (int)RS_POP4[(uint32_t)cb >> 4u];
     const double sh = (double)pn / (double)((pop > 0) ? pop : 1);
-    const double s16 = ((sh * 1.6) < 1.0) ? (sh * 1.6) : 1.0;
+    const double s16 = ((sh * RS_TINT_GAIN) < 1.0) ? (sh * RS_TINT_GAIN) : 1.0;
     const double w = (hit_i == 0u) ? 1.0 : s16;
     dst[0] = rs_fma(w, src[0] - dst[0], dst[0]);
     dst[1] = rs_fma(w, src[1] - dst[1], dst[1]);
@@ -513,8 +515,8 @@ static inline void rs_prop_cell(int mode, uint8_t cb, uint8_t hit_i, int pn,
       const double sh = (double)pn / (double)((pop > 0) ? pop : 1);
       double       mx = (dst[0] > dst[1]) ? dst[0] : dst[1];
       mx = (dst[2] > mx) ? dst[2] : mx;
-      const double blend_sh = 0.35 + (0.55 * sh);
-      const double wb = (blend_sh < 0.88) ? blend_sh : 0.88;
+      const double blend_sh = RS_OVER_LEAST + (RS_OVER_SHARE * sh);
+      const double wb = (blend_sh < RS_OVER_MOST) ? blend_sh : RS_OVER_MOST;
       const double w = (mx > 1.0) ? wb : 1.0;
       dst[0] = rs_fma(w, src[0] - dst[0], dst[0]);
       dst[1] = rs_fma(w, src[1] - dst[1], dst[1]);
