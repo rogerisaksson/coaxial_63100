@@ -143,6 +143,17 @@ def digest(*parts):
     return h.hexdigest()[:16]
 
 
+def _laid(tmp, path):
+    """`tmp` put at `path`, a name its bytes give: where another process laid the same first and a compiler reads it,
+    Windows refuses the move and what is there is kept - raised, it left a law's part in numpy and its suite red."""
+    try:
+        os.replace(tmp, path)
+    except PermissionError:
+        if not os.path.exists(path):
+            raise
+        _let_go(tmp)
+
+
 def built(source, name, matmul, heads=None):
     """The library of `source` built once, its path: the C kept beside the builds, numpy's matmul
     built with it where it has one and the libm's far reduction where it calls its sin, cos or tan, named by its source - a process builds any number at once; `heads`
@@ -156,13 +167,9 @@ def built(source, name, matmul, heads=None):
         try:
             with open(tmp, 'w', encoding='utf-8', newline='\n') as f:
                 f.write(source)
-            os.replace(tmp, path)
+            _laid(tmp, path)
         except BaseException:
-            if os.path.exists(tmp):
-                try:
-                    os.remove(tmp)
-                except OSError:
-                    pass
+            _let_go(tmp)
             raise
     far = any(call in source for call in FAR)
     return build.cached([path] + ([BLAS_C] if matmul else []) + ([LIBM_C] if far else []), INCLUDES, '%s_%s' % (name, key),
@@ -347,7 +354,7 @@ def _noted(note, what):
     try:
         with open(tmp, 'w', encoding='utf-8') as f:
             json.dump(what, f)
-        os.replace(tmp, note)
+        _laid(tmp, note)
     except BaseException:
         _let_go(tmp)
         raise

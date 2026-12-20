@@ -142,7 +142,28 @@ def test_a_wide_request_keeps_its_turn(report):
                  '%s; in a width of 7 %s, of 8 %s; ages %s' % (told, passed_by, beside, ages))
 
 
-ROSTER = (test_the_ledger_counts_a_container_s_cores, test_a_suite_asks_the_relay_for_its_emulator,
+def test_a_generated_file_another_job_lays_is_kept(report):
+    """`tools.cores.held._laid`: a file named by its bytes, open in another job's compiler, is kept as it is - Windows
+    refuses the move -, nothing left beside it; a move refused where none is there is told."""
+    from tools.cores import held
+    with tempfile.TemporaryDirectory() as folder:
+        path, tmp, none = (os.path.join(folder, n) for n in ('a.c', 'a.c.1', os.path.join('gone', 'b.c')))
+        for name in (path, tmp):
+            with open(name, 'w', encoding='utf-8') as f:
+                f.write('int a;')
+        with open(path, encoding='utf-8') as reader:
+            held._laid(tmp, path)
+            left, said = os.listdir(folder), reader.read()
+        try:
+            held._laid(path, none)
+            told = False
+        except OSError:
+            told = True
+    report.check('read by another, the same bytes stay; a move with nowhere to go raises',
+                 left == ['a.c'] and said == 'int a;' and told, (left, said, told))
+
+
+ROSTER = (test_a_generated_file_another_job_lays_is_kept, test_the_ledger_counts_a_container_s_cores, test_a_suite_asks_the_relay_for_its_emulator,
           test_an_ask_of_the_ledger_reads_the_machine_once, test_a_wide_request_keeps_its_turn)
 
 
