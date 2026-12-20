@@ -158,7 +158,7 @@ static cmd_status_t h_aero_step(rd_t *in, wr_t *out)
   float          fields[AERO_FIELDS];
   cmd_status_t   st = CMD_OK;
 
-  for (int k = 0; k < 28; k++)
+  for (uint32_t k = 0U; k < AERO_FIELDS; k++)
   {
     fields[k] = scaled(in, MICRO);
   }

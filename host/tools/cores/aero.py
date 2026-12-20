@@ -146,6 +146,15 @@ def payload(compiled):
                                     else compiled.pack())
 
 
+def _reach_free(asked, turning, sd, least, top):
+    """`reach` of rotors that slew alike, `sd` rad/s either way in the time on, no board short of current."""
+    k = quad.K_THRUST
+    return ([k * w * w for w in turning],
+            [k * (least if w - sd < least else w - sd) ** 2 for w in asked],
+            [k * (least if (top if w + sd > top else w + sd) < least
+                  else (top if w + sd > top else w + sd)) ** 2 for w in asked])
+
+
 def reach(asked, turning, dt, slew, least, top, most=None):
     """(each rotor's thrust as its speed has it, at the least and the most it reaches `dt`
     on), N - a reading's: from the speed its loop is `asked`, rad/s, `slew` rad/s^2 either
@@ -155,18 +164,14 @@ def reach(asked, turning, dt, slew, least, top, most=None):
     if not isinstance(slew, (list, tuple)):
         sd = slew * dt
         if most is None:
-            return ([k * w * w for w in turning],
-                    [k * (least if w - sd < least else w - sd) ** 2 for w in asked],
-                    [k * (least if (top if w + sd > top else w + sd) < least
-                          else (top if w + sd > top else w + sd)) ** 2 for w in asked])
+            return _reach_free(asked, turning, sd, least, top)
         return ([k * w * w for w in turning],
                 [k * (least if w - sd < least else w - sd) ** 2 for w in asked],
                 [k * max(least, min(top, w + (slew if slew < m else m) * dt)) ** 2
                  for w, m in zip(asked, most)])
-    slews = slew
-    up = slews if most is None else [min(s, each) for s, each in zip(slews, most)]
+    up = slew if most is None else [min(s, each) for s, each in zip(slew, most)]
     return ([k * w * w for w in turning],
-            [k * max(least, w - s * dt) ** 2 for w, s in zip(asked, slews)],
+            [k * max(least, w - s * dt) ** 2 for w, s in zip(asked, slew)],
             [k * max(least, min(top, w + rise * dt)) ** 2 for w, rise in zip(asked, up)])
 
 
