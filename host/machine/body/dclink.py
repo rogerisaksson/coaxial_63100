@@ -16,6 +16,7 @@ current loops far under a step: read at the step's start, feedback of 22 A/V on 
 60.0 -> 51.5 -> 57.8 V.
 """
 import math
+from typing import Any
 
 from machine.body import battery, cables, drives, linkage, mechatronics
 from machine.texts import kernel
@@ -29,7 +30,7 @@ PACK_OHM, CHARGE_A = battery.OHM, battery.CHARGE_A
 DRIVEN = [j for j in JOINTS if not drives.passive(j)]
 #: Per-limb DC-bus daisy-chain harness, board input impedance stages (`hot_swap.asc`), and pack lead inductance.
 _DC = cables.dc_bus()
-CHAINS = _DC['chains']
+CHAINS: Any = _DC['chains']
 LINK_F = _DC['link_f']
 PACK_L_H = _DC['pack_l_h']
 #: The packs' rest volts by the charge left, as the step sums them: the curve's foot, V, each of its pieces' start,
