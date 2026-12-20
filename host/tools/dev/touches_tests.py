@@ -1,8 +1,8 @@
 """What a change to host/tests/'s shared kit modules reaches: each kit, its owning suites."""
 from tools.dev.suites_named import (AERO_CORE, BEDSIDE, COMPILED, CONFORMANCE, CONTROLLER, DAQ_API, EMULATOR,
-                                    GROUNDWORK, MODBUS_CORE, OLLAMA_LINK, OLLAMA_PROMPT, OLLAMA_RUNNER, OLLAMA_TOOLS,
-                                    RENDER, SENSORLESS, SIMULATED, THERMAL_CORE, VIEWS_ATLAS, VIEWS_FACE, VIEWS_FLYING,
-                                    VIEWS_JITTER, WBC_CORE, WIRE)
+                                    GROUNDWORK, MODBUS_CORE, NATIVE, OLLAMA_LINK, OLLAMA_PROMPT, OLLAMA_RUNNER,
+                                    OLLAMA_TOOLS, RENDER, SENSORLESS, SIMULATED, THERMAL_CORE, VIEWS_ATLAS,
+                                    VIEWS_FACE, VIEWS_FLYING, VIEWS_JITTER, WBC_CORE, WIRE)
 
 #: host/tests/'s kit rows of the path map (`touches.TOUCHES`), before `('host/tests/', ())`.
 TESTS = (
@@ -19,6 +19,7 @@ TESTS = (
     ('host/tests/conformance_bus_kit.py',      (CONFORMANCE, EMULATOR, WIRE)),
     ('host/tests/conformance_map_kit.py',      (CONFORMANCE, EMULATOR, WIRE)),
     ('host/tests/modbus_rtu_kit.py',           (MODBUS_CORE,)),
+    ('host/tests/native_page_kit.py',          (NATIVE,)),
     ('host/tests/sensorless_commission_kit.py', (SENSORLESS,)),
     ('host/tests/sensorless_thermal_kit.py',   (SENSORLESS,)),
     ('host/tests/thermal_ident_kit.py',        (THERMAL_CORE,)),

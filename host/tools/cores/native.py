@@ -279,9 +279,11 @@ class Limb:
             raise RuntimeError('native limb is closed')
 
     def seconds(self):
-        """The limb's clock, s."""
+        """The limb's clock, s, at the wall's time: the boards run on to it first, as an exchange runs them (`send`) -
+        a pace woken late, the host's core withheld a while, never read as the board's clock trailing the wall."""
         with self.lock:
             self._ensure_open()
+            self._run_to(self._forgiven()[0])
             return self.boards[0].seconds()
 
     def load(self):
@@ -385,6 +387,14 @@ class Limb:
                                                LOCKSTEP_US)
             self._us = us
 
+    def _forgiven(self):
+        """(the wall's time on the limb's clock, us; the lag forgiven, us): a lag past half the host's quiet
+        (HOST_QUIET_S) forgiven, the wall's epoch moved on by it (`send`). Under the lock."""
+        past = int((time.monotonic() - self._start) * 1e6) - self._us - int(0.5 * HOST_QUIET_S * 1e6)
+        if past > 0:
+            self._start += past / 1e6
+        return int((time.monotonic() - self._start) * 1e6), past
+
     def _caught_up(self, last, quiet_us):
         """The boards on to the wall's time, BURST_S at the most: (whether the pace may park, the host quiet past
         `quiet_us`, or None once closed; when the pace last ran, `last` where it is not traced)."""
@@ -441,10 +451,8 @@ class Limb:
         with self.lock:
             self._ensure_open()
             held, was = time.monotonic() if TRACE else 0.0, self._us
-            past = int((time.monotonic() - self._start) * 1e6) - self._us - int(0.5 * HOST_QUIET_S * 1e6)
-            if past > 0:
-                self._start += past / 1e6
-            start = max(int((time.monotonic() - self._start) * 1e6), self._line + T35_US)
+            wall, past = self._forgiven()
+            start = max(wall, self._line + T35_US)
             self._run_to(start)
             if TRACE:
                 ran = time.monotonic()
