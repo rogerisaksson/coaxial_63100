@@ -10,6 +10,7 @@ was traced on, then on fresh ones.
 """
 import atexit
 from concurrent.futures import ThreadPoolExecutor
+import contextlib
 import ctypes
 import functools
 import hashlib
@@ -25,7 +26,7 @@ import time
 import numpy as np
 
 from tools import REPO
-from tools.cores import build, emit, layout, orders, trace, trace_mj, trace_np
+from tools.cores import build, emit, layout, orders, trace, trace_mj, trace_np, trace_reduce
 from tools.cores.wbc_sources import FLAGS, INCLUDES
 
 #: A program's source by its name and its digest.
@@ -34,6 +35,10 @@ SOURCE = '%s_%s.c'
 #: (its maker's process, a count). And the environment's variable a build for gcov is told by (tools/cores/build.py).
 NOTE, MARKER, PAYLOAD = '%s_%s.json', 'building_%s.json', 'payload_%d_%d.pkl'
 GCOV_VAR = 'COAXIAL_GCOV'
+#: What a build's process runs, its module and its function told: the payload read and let go, its mark after.
+APART = ('import os, pickle, sys\nfrom %s import %s as f\nwith open(sys.argv[1], "rb") as g:\n    a = pickle.load(g)\n'
+         'os.remove(sys.argv[1])\ntry:\n    f(*a)\nfinally:\n    try:\n        os.remove(sys.argv[2])\n'
+         '    except OSError:\n        pass\n')
 
 #: Generated C as the robot's chain's library is built, at -O3: a loop nest a statement, numpy's arithmetic
 #: the same at every level (ISO C contracts nothing), the regressor 8.0 -> 5.95 ms at 400 states.
@@ -130,7 +135,7 @@ def digest(*parts):
         else:
             h.update(repr(x).encode())
     feed(parts)
-    for module in (trace, trace_np, trace_mj, emit, layout, orders):
+    for module in (trace, trace_np, trace_mj, trace_reduce, emit, layout, orders):
         feed(module)
     with open(__file__, 'rb') as f:
         h.update(f.read())
@@ -319,6 +324,45 @@ def compiled(fn, args, inputs, name, fresh=2, seed=1):
     return run
 
 
+def _states(fn, args, inputs, name, seed):
+    """(`args` of STATES states at the most, one state's program, each einsum's order): the program traced at one state,
+    the orders at as many drawn at random - Parted where the two are not one program."""
+    one, args = list(args), list(args)
+    for k in inputs:
+        one[k] = np.ascontiguousarray(args[k][:1], dtype=float)
+        args[k] = np.ascontiguousarray(args[k][:STATES], dtype=float)
+    prog, _ = trace.traced(fn, one, inputs)
+    rng, drawn = np.random.default_rng(seed + 1), list(args)
+    for k in inputs:
+        drawn[k] = rng.normal(size=args[k].shape)
+    many, _ = trace.traced(fn, drawn, inputs)
+    kinds, all_kinds = ([(st.kind, st.args[0] if st.kind == 'einsum' else None) for st in p.statements] for p in (prog, many))
+    if kinds != all_kinds:
+        raise Parted('%s: one state\'s program is not each of many states\'' % name)
+    return args, prog, [orders.ordered(st) for st in many.statements if st.kind == 'einsum']
+
+
+def _noted(note, what):
+    """`what` written to the file `note` whole, nothing left beside it where it is not."""
+    tmp = '%s.%d.%d' % (note, os.getpid(), threading.get_ident())
+    try:
+        with open(tmp, 'w', encoding='utf-8') as f:
+            json.dump(what, f)
+        os.replace(tmp, note)
+    except BaseException:
+        _let_go(tmp)
+        raise
+
+
+def _let_go(*paths):
+    """Each of the files `paths` gone, those there."""
+    for path in paths:
+        try:
+            os.remove(path)
+        except OSError:
+            pass
+
+
 def batched(fn, args, inputs, name, fresh=2, seed=1, made_of=None):
     """`fn(*args)` compiled as one state's program run over any number: the arrays at `inputs` each
     a state along their first axis, fn's outputs too; traced at one state for its program and at as
@@ -332,39 +376,16 @@ def batched(fn, args, inputs, name, fresh=2, seed=1, made_of=None):
     run = None if note is None else found(name, made_of, rest)
     if run is not None:
         return run
-    one, args = list(args), list(args)
-    for k in inputs:
-        one[k] = np.ascontiguousarray(args[k][:1], dtype=float)
-        args[k] = np.ascontiguousarray(args[k][:STATES], dtype=float)
-    prog, _ = trace.traced(fn, one, inputs)
-    rng, drawn = np.random.default_rng(seed + 1), list(args)
-    for k in inputs:
-        drawn[k] = rng.normal(size=args[k].shape)
-    many, _ = trace.traced(fn, drawn, inputs)
-    kinds = [(st.kind, st.args[0] if st.kind == 'einsum' else None) for st in prog.statements]
-    if kinds != [(st.kind, st.args[0] if st.kind == 'einsum' else None) for st in many.statements]:
-        raise Parted('%s: one state\'s program is not each of many states\'' % name)
-    found_ = [orders.ordered(st) for st in many.statements if st.kind == 'einsum']
+    args, prog, found_ = _states(fn, args, inputs, name, seed)
     source, info = emit.c(prog, name, found_, batch=True)
     made, matmul = built(source, name, matmuls(prog)), matmuls(prog)
     outs = [tuple(r.shape[1:]) for r in prog.outs]
     run = _batched_run(made, name, rest, outs, info['doubles'], matmul)
     shapes = [np.shape(args[k]) for k in inputs]
-    held(run, fn, args, inputs, shapes, fresh, seed, name, prog, flat=True)
+    held(run, fn, args, inputs, shapes, fresh, seed, name=name, prog=prog, flat=True)
     run.source, run.info, run.prog = source, info, prog
     if note is not None:
-        tmp = '%s.%d.%d' % (note, os.getpid(), threading.get_ident())
-        try:
-            with open(tmp, 'w', encoding='utf-8') as f:
-                json.dump({'lib': made, 'ins': rest, 'outs': outs, 'doubles': info['doubles'], 'matmul': matmul}, f)
-            os.replace(tmp, note)
-        except BaseException:
-            if os.path.exists(tmp):
-                try:
-                    os.remove(tmp)
-                except OSError:
-                    pass
-            raise
+        _noted(note, {'lib': made, 'ins': rest, 'outs': outs, 'doubles': info['doubles'], 'matmul': matmul})
     return run
 
 
@@ -387,18 +408,49 @@ def refused(name, made_of, rest, why):
     """A build this host cannot make kept as such: not tried again for the same arithmetic."""
     note = _note(name, made_of, rest)
     os.makedirs(os.path.dirname(note), exist_ok=True)
-    tmp = '%s.%d.%d' % (note, os.getpid(), threading.get_ident())
+    _noted(note, {'lib': None, 'why': str(why)})
+
+
+def _building(marker):
+    """Whether a live process builds what the file `marker` marks: a dead one's mark is let go."""
+    from tools.dev import census
     try:
-        with open(tmp, 'w', encoding='utf-8') as f:
-            json.dump({'lib': None, 'why': str(why)}, f)
-        os.replace(tmp, note)
+        with open(marker, encoding='utf-8') as f:
+            meta = json.load(f)
+        if census.alive_since(meta['pid'], float(meta.get('at', time.time()))):
+            return True
+        _let_go(marker)
+        return False
+    except (OSError, ValueError, KeyError):
+        return False
+
+
+def _marked(marker, pid, at):
+    """The file `marker` told that process `pid` builds since `at`."""
+    with open(marker, 'w', encoding='utf-8') as f:
+        json.dump({'pid': pid, 'at': at}, f)
+
+
+def _begun(module, fn, path, marker, log_path):
+    """The process that runs `module.fn` on what the file `path` holds, its build marked in `marker`, its words in
+    `log_path`."""
+    host = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+    env = dict(os.environ, OPENBLAS_NUM_THREADS='1',
+               PYTHONPATH=os.pathsep.join([host] + [p for p in os.environ.get('PYTHONPATH', '').split(os.pathsep) if p]))
+    _marked(marker, os.getpid(), time.time())
+    try:
+        with open(log_path, 'w', encoding='utf-8') as log:
+            proc = subprocess.Popen([sys.executable, '-c', APART % (module, fn), path, marker], cwd=host, env=env, stdout=log,
+                                    stderr=subprocess.STDOUT)
     except BaseException:
-        if os.path.exists(tmp):
-            try:
-                os.remove(tmp)
-            except OSError:
-                pass
+        _let_go(marker, log_path)
         raise
+    with contextlib.suppress(OSError):
+        _marked(marker, proc.pid, time.time() + 1.0)
+    if proc.poll() is not None:
+        _let_go(marker)
+    setattr(proc, '_apart_cleanup', (path, marker, log_path))
+    return proc
 
 
 def apart(module, fn, payload, key):
@@ -407,74 +459,21 @@ def apart(module, fn, payload, key):
     (APART_GB) while it runs: begun only where the machine's commit holds it and no live process
     builds `key` (`bookings.admitted`). (the process, running; its booking), or None - its words in
     gen/<its payload>.log."""
-    from tools.dev import bookings, census
+    from tools.dev import bookings
     folder = os.path.join(build.OUT, 'gen')
     os.makedirs(folder, exist_ok=True)
     marker = os.path.join(folder, MARKER % key)
-
-    def busy():
-        try:
-            with open(marker, encoding='utf-8') as f:
-                meta = json.load(f)
-            if census.alive_since(meta['pid'], float(meta.get('at', time.time()))):
-                return True
-            try:
-                os.remove(marker)
-            except OSError:
-                pass
-            return False
-        except (OSError, ValueError, KeyError):
-            return False
     path = os.path.join(folder, PAYLOAD % (os.getpid(), next(_count)))
-    log_path = path[:-4] + '.log'
     with open(path, 'wb') as f:
         pickle.dump(payload, f)
-    host = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-    code = ('import os, pickle, sys\nfrom %s import %s as f\nwith open(sys.argv[1], "rb") as g:\n    a = pickle.load(g)\n'
-            'os.remove(sys.argv[1])\ntry:\n    f(*a)\nfinally:\n    try:\n        os.remove(sys.argv[2])\n'
-            '    except OSError:\n        pass\n' % (module, fn))
-    env = dict(os.environ, OPENBLAS_NUM_THREADS='1',
-               PYTHONPATH=os.pathsep.join([host] + [p for p in os.environ.get('PYTHONPATH', '').split(os.pathsep) if p]))
-    def start():
-        now = time.time()
-        with open(marker, 'w', encoding='utf-8') as f:
-            json.dump({'pid': os.getpid(), 'at': now}, f)
-        try:
-            with open(log_path, 'w', encoding='utf-8') as log:
-                proc = subprocess.Popen([sys.executable, '-c', code, path, marker], cwd=host, env=env, stdout=log,
-                                        stderr=subprocess.STDOUT)
-        except BaseException:
-            for stale_p in (marker, log_path):
-                try:
-                    os.remove(stale_p)
-                except OSError:
-                    pass
-            raise
-        try:
-            with open(marker, 'w', encoding='utf-8') as f:
-                json.dump({'pid': proc.pid, 'at': time.time() + 1.0}, f)
-        except OSError:
-            pass
-        if proc.poll() is not None:
-            try:
-                os.remove(marker)
-            except OSError:
-                pass
-        setattr(proc, '_apart_cleanup', (path, marker, log_path))
-        return proc
     try:
-        got = bookings.admitted(APART_GB, start, 'apart', busy)
+        got = bookings.admitted(APART_GB, lambda: _begun(module, fn, path, marker, path[:-4] + '.log'), 'apart',
+                                lambda: _building(marker))
     except BaseException:
-        try:
-            os.remove(path)
-        except OSError:
-            pass
+        _let_go(path)
         raise
     if got is None:
-        try:
-            os.remove(path)
-        except OSError:
-            pass
+        _let_go(path)
     return got
 
 
@@ -513,7 +512,7 @@ def _batched_run(path, name, rest, outs, doubles, matmul):
     return run
 
 
-def held(run, fn, args, inputs, shapes, fresh, seed, name, prog, flat=False):
+def held(run, fn, args, inputs, shapes, fresh, seed, *, name, prog, flat=False):
     """`run` held bit for bit against `fn` on the traced arrays and `fresh` draws of new ones: each of
     its result's arrays (`flat`: run's own a tuple of them) - Parted where any element differs."""
     rng = np.random.default_rng(seed)

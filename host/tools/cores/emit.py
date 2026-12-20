@@ -24,6 +24,7 @@ import numpy as np
 from tools.cores.layout import blocks, cstrides, fused, lay, leaves, same_ref
 from tools.cores.orders import letters, ordered
 from tools.cores.trace import Ref, Untraced
+from tools.cores.trace_reduce import lit, reduced
 
 #: An elementwise node's C, by numpy's ufunc: a format over its children's C; 'power' C's pow (numpy's
 #: npy_pow), 'power0' numpy's power at an exponent of stride 0 (`trace_np.power`); 'own_sin' and its like the
@@ -75,7 +76,7 @@ class Writer:
         key = (ctype, values.shape, values.tobytes())
         if key not in self.named:
             name = self.named[key] = 't%d' % len(self.tables)
-            fmt = (lambda x: '%d' % x) if ctype == 'long' else (lambda x: _lit(float(x)))
+            fmt = (lambda x: '%d' % x) if ctype == 'long' else (lambda x: lit(float(x)))
             items = ', '.join(fmt(x) for x in values.ravel())
             self.tables.append('static const %s %s[%d] = {%s};' % (ctype, name, max(1, values.size), items or '0'))
         return self.named[key]
@@ -126,21 +127,12 @@ class Writer:
         return lines
 
 
-def _lit(x):
-    """A double's exact C literal."""
-    if x != x:
-        return '(0.0 / 0.0)'
-    if x in (float('inf'), float('-inf')):
-        return '(%s1.0 / 0.0)' % ('-' if x < 0 else '')
-    return '%s' % float.hex(x) if x != 0.0 or np.signbit(x) is False else ('-0.0' if np.signbit(x) else '0.0')
-
-
 def _tree(w, node, idx):
     kind = node[0]
     if kind == 'ref':
         return w.ref(node[1], idx)
     if kind == 'scalar':
-        return _lit(node[1])
+        return lit(node[1])
     if kind == 'const':
         arr, strides = node[1], node[2]
         return '%s[%s]' % (w.table(arr, 'double'), ' + '.join(['0'] + ['%d * %s' % (s, i) for s, i in zip(strides, idx) if s]))
@@ -212,60 +204,6 @@ def _summed(terms, order):
         t += v
     return '(%s + %s)' % (lanes[0], lanes[1]) if v == 2 else '((%s + %s) + (%s + %s))' % (
         lanes[0], lanes[2], lanes[1], lanes[3])
-
-
-def _reduce(w, _prog, st):
-    """numpy's reduction in its own order: the source's axes outer to inner by stride, neighbours its
-    iterator coalesces one; along an innermost reduced run a sum pairwise (npsum_s), else each in
-    turn; a sum from zero, a product from one (or `initial`), min and max from the first; a source of
-    none its start alone."""
-    op, src, axes, initial = st.args
-    out, nd = st.out, len(src.shape)
-    oaxes = [d for d in range(nd) if d not in axes] if len(out.shape) < nd else list(range(nd))
-    ostride = [0] * nd
-    for d, step in zip(oaxes, out.strides):
-        ostride[d] = 0 if d in axes else step
-    groups = []
-    for d in sorted((d for d in range(nd) if src.shape[d] > 1), key=lambda d: (-src.strides[d], d)):
-        n, step, ostep, cut = src.shape[d], src.strides[d], ostride[d], d in axes
-        if groups and groups[-1][3] == cut and groups[-1][1] == step * n and groups[-1][2] == ostep * n:
-            groups[-1] = [groups[-1][0] * n, step, ostep, cut]
-        else:
-            groups.append([n, step, ostep, cut])
-
-    def first(idx):
-        if op in ('add', 'multiply') or initial is not None:
-            start = {'add': 0.0, 'multiply': 1.0}.get(op) if initial is None else float(initial)
-            return ['%s = %s;' % (w.ref(out, idx), _lit(start))]
-        at = ['0'] * nd
-        for d, i in zip(oaxes, idx):
-            at[d] = '0' if d in axes else i
-        return ['%s = %s;' % (w.ref(out, idx), w.ref(src, at))]
-    lines = w.loops(out.shape, first)
-    if 0 in src.shape:
-        return lines
-    groups = groups or [[1, 0, 0, True]]
-    idx = ['g%d' % k for k in range(len(groups))]
-
-    def place(r, k, which):
-        return w.at(r.buffer, r.offset, [('stride', g[which]) for g in groups[:k]], idx[:k])
-    pad, k = '  ', len(groups) - 1
-    for j, (n, _s, _o, _c) in enumerate(groups[:-1]):
-        lines.append(pad + 'for (long g%d = 0; g%d < %d; g%d++) {' % (j, j, n, j))
-        pad += '  '
-    n, step, _o, cut = groups[-1]
-    if cut and op == 'add':
-        o = place(out, k, 2)
-        lines.append(pad + '%s = %s + npsum_s(&%s, %d, %d);' % (o, o, place(src, k, 1), n, step))
-    else:
-        o, x = place(out, k + 1, 2), place(src, k + 1, 1)
-        rule = {'add': '%s + %s', 'multiply': '%s * %s', 'minimum': 'npminimum(%s, %s)',
-                'maximum': 'npmaximum(%s, %s)'}[op]
-        lines += [pad + 'for (long g%d = 0; g%d < %d; g%d++) {' % (k, k, n, k), pad + '  %s = %s;' % (o, rule % (o, x)),
-                  pad + '}']
-    for j in reversed(range(len(groups) - 1)):
-        lines.append('  ' + '  ' * j + '}')
-    return lines
 
 
 def _viewed(w, x, strides):
@@ -373,7 +311,7 @@ def _split(T, where):
 
 #: Each statement's C by its kind: a writer of (the Writer, the program, the statement).
 WRITERS = {'fill': _fill, 'ew': _elementwise, 'einsum': _contracted, 'gather': _gathered, 'scatter': _scattered,
-           'matmul': _matmul, 'reduce': _reduce, 'mj': _called, 'solve': _solved}
+           'matmul': _matmul, 'reduce': reduced, 'mj': _called, 'solve': _solved}
 #: A program's C in SME2's streaming mode where it is built for SME2 (`build.TARGETS`'s sme2) and calls nothing out
 #: (`streamed`): its loops on the streaming vectors, its entry and exit the mode's switch; a call out - libm, numpy's
 #: BLAS, MuJoCo, memset (gcc 15's libgcc has no __arm_sc_memset) - switches out and back at each.
@@ -391,6 +329,54 @@ def streamed(body):
     return not any(word not in INLINE for word in re.findall(r'\b([A-Za-z_]\w*)\s*\(', code))
 
 
+def _laid_body(w, prog, statements, laid):
+    """Each of `statements` written in C into `w`'s body, then each of the program's outputs that has no place of its own
+    copied out."""
+    for k, st in enumerate(statements):
+        w.body.append('  /* %d %s %s */' % (k, st.kind, st.where.replace('*/', '* /')))
+        if st.kind != 'mj' and st.out.buffer.role == 'in':
+            raise Untraced('its code writes an input (%s)' % st.where)
+        if st.kind == 'mj' or 0 not in (st.args[0].shape if st.kind == 'scatter' else st.out.shape):
+            w.body += WRITERS[st.kind](w, prog, st)
+        elif st.kind == 'einsum':
+            w.found.append(None if w.given is None else w.given[len(w.found)])
+    for k, r in enumerate(prog.outs):
+        if laid['out'].get(r.buffer.id) == k:
+            continue
+        w.body.append('  /* out %d */' % k)
+        w.body += w.loops(r.shape, lambda idx, r=r, k=k: ['out%d[%s] = %s;' % (
+            k, ' + '.join(['0'] + ['%d * %s' % (s, i) for s, i in zip(cstrides(r.shape), idx)]), w.ref(r, idx))])
+
+
+def _opened(w, prog, name, batch, solves):
+    """The C's lines down to the function's brace: what it includes, its types, its tables, its signature."""
+    stream = streamed(w.body)
+    head = ['/* %s: generated by tools.cores.emit from the robot\'s numpy, not by hand. */' % name,
+            '#include <math.h>', '#include <string.h>', '#include "wbc_blas.h"', '#include "wbc_np.h"',
+            '#include "wbc_libm_arc.h"', '',
+            '#ifdef _WIN32', '#define API __declspec(dllexport)', '#else', '#define API', '#endif']
+    head += (STREAMING if stream else []) + ['']
+    if prog.calls:
+        head += ['typedef double mjtNum;', 'typedef struct mjModel_ mjModel;', 'typedef struct mjData_ mjData;']
+        head += ['typedef void (*%s_t)(%s);' % call for call in prog.calls] + ['']
+    return head + w.tables + ['', 'API %s%s %s(%sconst double *restrict in, double *restrict out, double *restrict w, '
+                              'double *const *ext, const wbc_blas_t *blas, const void *model, void *data, '
+                              'void (*const *call)(void))'
+                              % ('STREAMING ' if stream else '', 'int' if solves else 'void', name,
+                                 'long n, ' if batch else ''), '{']
+
+
+def _named(prog, ins, outs, batch):
+    """The function's first lines: each input, output and extern by its name, `s`'s slice of it where `batch`."""
+    step = (lambda a, b: 'n * %d + s * %d' % (a, b - a)) if batch else (lambda a, _b: '%d' % a)
+    head = ['  for (long s = 0; s < n; s++)', '  {'] if batch else []
+    head += ['  const double *in%d = in + %s;' % (k, step(*span)) for k, span in enumerate(ins[0])]
+    head += ['  double *out%d = out + %s;' % (k, step(*span)) for k, span in enumerate(outs[0])]
+    head += ['  double *e%d = ext[%d];' % (k, k) for k in range(len(prog.externs))]
+    names = ['%s%d' % (kind, k) for kind, of in (('in', prog.ins), ('out', prog.outs), ('e', prog.externs)) for k in range(len(of))]
+    return head + ['  (void)%s;' % x for x in names + ['w', 'ext', 'blas', 'model', 'data', 'call']]
+
+
 def c(prog, name, orders=None, batch=False):
     """(C11 source of `void name(...)` (the module's), its layout: places, the workspace's doubles,
     each einsum's order, the input and output blocks' spans) - `orders` each einsum's where known,
@@ -402,54 +388,13 @@ def c(prog, name, orders=None, batch=False):
     solves = any(st.kind == 'solve' for st in statements)
     w = Writer(laid)
     w.given = list(orders) if orders is not None else None
-    for k, st in enumerate(statements):
-        w.body.append('  /* %d %s %s */' % (k, st.kind, st.where.replace('*/', '* /')))
-        if st.kind != 'mj' and st.out.buffer.role == 'in':
-            raise Untraced('its code writes an input (%s)' % st.where)
-        if st.kind == 'mj' or 0 not in (st.args[0].shape if st.kind == 'scatter' else st.out.shape):
-            w.body += WRITERS[st.kind](w, prog, st)
-        elif st.kind == 'einsum':
-            w.found.append(None if w.given is None else w.given[len(w.found)])
-    found = w.found
-    for k, r in enumerate(prog.outs):
-        if laid['out'].get(r.buffer.id) == k:
-            continue
-        w.body.append('  /* out %d */' % k)
-        w.body += w.loops(r.shape, lambda idx, r=r, k=k: ['out%d[%s] = %s;' % (
-            k, ' + '.join(['0'] + ['%d * %s' % (s, i) for s, i in zip(cstrides(r.shape), idx)]), w.ref(r, idx))])
-    stream = streamed(w.body)
-    head = ['/* %s: generated by tools.cores.emit from the robot\'s numpy, not by hand. */' % name,
-            '#include <math.h>', '#include <string.h>', '#include "wbc_blas.h"', '#include "wbc_np.h"',
-            '#include "wbc_libm_arc.h"', '',
-            '#ifdef _WIN32', '#define API __declspec(dllexport)', '#else', '#define API', '#endif']
-    head += (STREAMING if stream else []) + ['']
-    if prog.calls:
-        head += ['typedef double mjtNum;', 'typedef struct mjModel_ mjModel;', 'typedef struct mjData_ mjData;']
-        head += ['typedef void (*%s_t)(%s);' % call for call in prog.calls] + ['']
-    head += w.tables + ['', 'API %s%s %s(%sconst double *restrict in, double *restrict out, double *restrict w, '
-                        'double *const *ext, const wbc_blas_t *blas, const void *model, void *data, '
-                        'void (*const *call)(void))'
-                        % ('STREAMING ' if stream else '', 'int' if solves else 'void', name,
-                           'long n, ' if batch else ''), '{']
-    done = ['  return 0;'] if solves else []
-    ins, outs = blocks([b.root.shape for b in prog.ins]), blocks([r.shape for r in prog.outs])
-    names = ['in%d' % k for k in range(len(prog.ins))] + ['out%d' % k for k in range(len(prog.outs))]
+    _laid_body(w, prog, statements, laid)
     if batch:
         if any(b.root.shape[:1] != (1,) for b in prog.ins) or any(r.shape[:1] != (1,) for r in prog.outs):
             raise Untraced('a batch of one state: every input and output its first axis 1')
         if prog.externs or prog.calls:
             raise Untraced('a batch of states on memory of one: externs, MuJoCo')
-        head += ['  for (long s = 0; s < n; s++)', '  {']
-        head += ['  const double *in%d = in + n * %d + s * %d;' % (k, a, b - a) for k, (a, b) in enumerate(ins[0])]
-        head += ['  double *out%d = out + n * %d + s * %d;' % (k, a, b - a) for k, (a, b) in enumerate(outs[0])]
-        head += ['  (void)%s;' % x for x in names]
-        tail = ['  }'] + done + ['}', '']
-    else:
-        head += ['  const double *in%d = in + %d;' % (k, a) for k, (a, _b) in enumerate(ins[0])]
-        head += ['  double *out%d = out + %d;' % (k, a) for k, (a, _b) in enumerate(outs[0])]
-        head += ['  double *e%d = ext[%d];' % (k, k) for k in range(len(prog.externs))]
-        head += ['  (void)%s;' % x for x in names + ['e%d' % k for k in range(len(prog.externs))]]
-        tail = done + ['}', '']
-    head += ['  (void)%s;' % x for x in ('w', 'ext', 'blas', 'model', 'data', 'call')]
-    return '\n'.join(head + w.body + tail), {'laid': laid, 'doubles': top, 'orders': found, 'ins': ins, 'outs': outs,
-                                             'solves': solves}
+    ins, outs = blocks([b.root.shape for b in prog.ins]), blocks([r.shape for r in prog.outs])
+    tail = ['  }'] * bool(batch) + ['  return 0;'] * solves + ['}', '']
+    return '\n'.join(_opened(w, prog, name, batch, solves) + _named(prog, ins, outs, batch) + w.body + tail), {
+        'laid': laid, 'doubles': top, 'orders': w.found, 'ins': ins, 'outs': outs, 'solves': solves}

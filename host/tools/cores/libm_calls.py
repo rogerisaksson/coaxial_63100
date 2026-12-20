@@ -40,10 +40,9 @@ PYTHON = os.path.join(HOST, 'machine')
 C_TREES = ('wbc/src', 'wbc/inc', 'world/src', 'drive/src', 'thermal/src', 'aero/src', 'se3/src', 'mppi/src', 'daq/src')
 
 
-def python(source):
-    """Counter of a Python source's platform calls: 'math.sin', 'np.exp', '**'."""
-    found, maths, numpys, names = collections.Counter(), set(), set(), {}
-    tree = ast.parse(source)
+def _imported(tree):
+    """(the names a source's math goes by, its numpy's, {a name: the platform call it was imported as})."""
+    maths, numpys, names = set(), set(), {}
     for node in ast.walk(tree):
         if isinstance(node, ast.Import):
             for alias in node.names:
@@ -51,17 +50,27 @@ def python(source):
         elif isinstance(node, ast.ImportFrom) and node.module in ('math', 'numpy'):
             listed, kind = (MATH, 'math.') if node.module == 'math' else (NUMPY, 'np.')
             names.update({alias.asname or alias.name: kind + alias.name for alias in node.names if alias.name in listed})
-    for node in ast.walk(tree):
-        if isinstance(node, ast.Attribute) and isinstance(node.value, ast.Name):
-            if node.value.id in maths and node.attr in MATH:
-                found['math.' + node.attr] += 1
-            elif node.value.id in numpys and node.attr in NUMPY:
-                found['np.' + node.attr] += 1
-        elif isinstance(node, ast.Name) and isinstance(node.ctx, ast.Load) and node.id in names:
-            found[names[node.id]] += 1
-        elif isinstance(node, (ast.BinOp, ast.AugAssign)) and isinstance(node.op, ast.Pow) and not _whole(node):
-            found['**'] += 1
-    return found
+    return maths, numpys, names
+
+
+def _platform(node, maths, numpys, names):
+    """The platform call the expression `node` is of those names (`_imported`), None of none."""
+    if isinstance(node, ast.Attribute) and isinstance(node.value, ast.Name):
+        for of, listed, kind in ((maths, MATH, 'math.'), (numpys, NUMPY, 'np.')):
+            if node.value.id in of and node.attr in listed:
+                return kind + node.attr
+    elif isinstance(node, ast.Name) and isinstance(node.ctx, ast.Load):
+        return names.get(node.id)
+    elif isinstance(node, (ast.BinOp, ast.AugAssign)) and isinstance(node.op, ast.Pow) and not _whole(node):
+        return '**'
+    return None
+
+
+def python(source):
+    """Counter of a Python source's platform calls: 'math.sin', 'np.exp', '**'."""
+    tree = ast.parse(source)
+    by = _imported(tree)
+    return collections.Counter(filter(None, (_platform(node, *by) for node in ast.walk(tree))))
 
 
 def _whole(node):

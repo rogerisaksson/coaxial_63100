@@ -181,6 +181,21 @@ def stamp():
     return out.hexdigest()
 
 
+def _digested(e, now_ns, dirty):
+    """The file of the directory entry `e`'s size and digest, read anew - and `dirty` marked - where its size or its time
+    moved, read too where it was written within RACY_NS."""
+    st = e.stat(follow_symlinks=False)
+    stat_key = (st.st_size, st.st_mtime_ns)
+    cached = _DIGESTS.get(e.path)
+    if cached is None or cached[0] != stat_key or now_ns - st.st_mtime_ns <= RACY_NS:
+        with open(e.path, 'rb') as f:
+            sha = hashlib.sha1(f.read()).hexdigest()
+        if cached is None or cached != (stat_key, sha):
+            dirty[0] = True
+        cached = _DIGESTS[e.path] = (stat_key, sha)
+    return st.st_size, cached[1]
+
+
 def _stamped(at, out, now_ns, dirty):
     """Folder `at`'s sources stamped into `out` by their directory entries' own sizes and times - a stat of each
     path its own was 131 ms of the robot's laying."""
@@ -198,16 +213,7 @@ def _stamped(at, out, now_ns, dirty):
             # UX raster/CRT kernels never feed control-law C codegen, so edits there do not restamp laws.
             if is_cores and (e.name == RASTER_C or e.name == RASTER_PY or e.name.startswith('raster_')):
                 continue
-            st = e.stat(follow_symlinks=False)
-            stat_key = (st.st_size, st.st_mtime_ns)
-            cached = _DIGESTS.get(e.path)
-            if cached is None or cached[0] != stat_key or now_ns - st.st_mtime_ns <= RACY_NS:
-                with open(e.path, 'rb') as f:
-                    sha = hashlib.sha1(f.read()).hexdigest()
-                if cached is None or cached != (stat_key, sha):
-                    dirty[0] = True
-                cached = _DIGESTS[e.path] = (stat_key, sha)
-            out.update(('%s %d %s\n' % (e.path[len(REPO):], st.st_size, cached[1])).encode())
+            out.update(('%s %d %s\n' % ((e.path[len(REPO):],) + _digested(e, now_ns, dirty))).encode())
 
 
 def _file(part):
@@ -425,6 +431,31 @@ def store(part, prog, info, specs, lib, cfn, async_disk=False, *, source=None):
     persist(path, part.name, prog, info, specs, source, matmuls)
 
 
+def _loaded(key, k, entry):
+    """The held `entry`, `k`th of `key`'s: a kept one's library waited for and laid in its place; None where it failed."""
+    if len(entry) != 4:
+        return entry
+    job = entry[3]
+    job['done'].wait()
+    if 'why' in job:
+        return None
+    entry = entry[:3] + tuple(job['lib'])
+    with HELD_LOCK:
+        bucket = HELD.get(key)
+        if bucket is not None and k < len(bucket) and len(bucket[k]) == 4 and bucket[k][3] is job:
+            bucket[k] = entry
+    return entry
+
+
+def _rebodied(prog, body):
+    """`prog` on another laying's `body`, its constants the body's own objects; None where one of them is another."""
+    if not all(same(getattr(body, name, None), v) for name, v in prog.consts.items()):
+        return None
+    prog = copy.copy(prog)
+    prog.consts = {name: getattr(body, name) for name in prog.consts}
+    return prog
+
+
 def taken(part, args, bound, waited=True):
     """(program, info, specs, a `bound` - `bodied.Bound` - of its build on `args`) of a program held for `part`'s
     kind that `args` fit - its body's constants and equal-value guards rebound to `args`'s own objects, a kept one's
@@ -436,23 +467,13 @@ def taken(part, args, bound, waited=True):
     if not waited and any(len(entry) == 4 and not entry[3]['done'].is_set() for entry in held_here):
         return LOADING
     for k, entry in enumerate(held_here):
-        if len(entry) == 4:
-            prog, info, specs, job = entry
-            job['done'].wait()
-            if 'why' in job:
-                continue
-            entry = (prog, info, specs) + tuple(job['lib'])
-            with HELD_LOCK:
-                bucket = HELD.get(key)
-                if bucket is not None and k < len(bucket) and len(bucket[k]) == 4 and bucket[k][3] is job:
-                    bucket[k] = entry
+        entry = _loaded(key, k, entry)
+        if entry is None:
+            continue
         prog, info, specs, lib, cfn = entry
-        if part.body is not None:
-            b = args[part.body]
-            if not all(same(getattr(b, name, None), v) for name, v in prog.consts.items()):
-                continue
-            prog = copy.copy(prog)
-            prog.consts = {name: getattr(b, name) for name in prog.consts}
+        prog = prog if part.body is None else _rebodied(prog, args[part.body])
+        if prog is None:
+            continue
         rebound = _rebound_specs(specs, args)
         if rebound is None:
             continue
@@ -468,21 +489,25 @@ def taken(part, args, bound, waited=True):
     return None
 
 
+def _same_items(a, b):
+    """Whether two sequences, or two dicts, of one type hold the same constants (`same`)."""
+    if isinstance(a, dict):
+        return a.keys() == b.keys() and all(same(a[k], b[k]) for k in a)
+    return len(a) == len(b) and all(same(x, y) for x, y in zip(a, b))
+
+
 def same(a, b):
     """Whether two constants of a trace are the same: one object, arrays or NumPy scalars of one type, shape and bits,
     numbers or words of one type and value, sequences of one type whose items are."""
     if a is b:
         return True
-    if isinstance(a, np.ndarray) and isinstance(b, np.ndarray):
-        return a.dtype == b.dtype and a.shape == b.shape and a.tobytes() == b.tobytes()
-    if isinstance(a, np.generic) and isinstance(b, np.generic):
-        return a.dtype == b.dtype and a.tobytes() == b.tobytes()
+    for kind in (np.ndarray, np.generic):
+        if isinstance(a, kind) and isinstance(b, kind):
+            return a.dtype == b.dtype and a.shape == b.shape and a.tobytes() == b.tobytes()
     if type(a) is not type(b):
         return False
-    if isinstance(a, (list, tuple)):
-        return len(a) == len(b) and all(same(x, y) for x, y in zip(a, b))
-    if isinstance(a, dict):
-        return a.keys() == b.keys() and all(same(a[k], b[k]) for k in a)
+    if isinstance(a, (list, tuple, dict)):
+        return _same_items(a, b)
     if hasattr(a, '__dict__') and not isinstance(a, types.ModuleType) and type(a).__module__ != 'builtins':
         return same(vars(a), vars(b))
     if isinstance(a, float):

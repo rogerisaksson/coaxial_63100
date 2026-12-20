@@ -70,6 +70,15 @@ def _comp(prog, x, k, shape):
     return operand(prog, x[..., k] if isinstance(x, Traced) else x[..., k], shape)
 
 
+def _out_strides(out, p):
+    """The (row, column) strides of a matmul's result `out`, a missing one 0: `p` its columns."""
+    if len(out.shape) == 2:
+        return out.strides
+    if not out.shape:
+        return 0, 0
+    return (out.strides[0], 0) if p == 1 else (0, out.strides[0])
+
+
 def matmul(prog, a, b):
     """numpy's a @ b of 1-d and 2-d operands: a 'matmul' statement, its core dims (m, n, p), each side
     (its Ref or constant, its strides with a 1-d operand's missing one 0), numpy's own dispatch on
@@ -88,9 +97,7 @@ def matmul(prog, a, b):
         held, st = (x.ref(), x.ref().strides) if isinstance(x, Traced) else _laid(c)
         return held, ((0, st[0]) if left else (st[0], 0)) if c.ndim == 1 else st
     out = result.ref()
-    o = (0, 0) if got.ndim == 0 else (((out.strides[0], 0) if p == 1 else (0, out.strides[0])) if got.ndim == 1
-                                      else out.strides)
-    prog.add('matmul', out, (side(a, ca, True), side(b, cb, False), o, (m, n, p)))
+    prog.add('matmul', out, (side(a, ca, True), side(b, cb, False), _out_strides(out, p), (m, n, p)))
     return result
 
 

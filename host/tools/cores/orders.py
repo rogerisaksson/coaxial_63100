@@ -148,6 +148,17 @@ def _fits(st, values, value, found):
             if same(grouped(*products(st, perm, values), len(perm), o, flat), value)]
 
 
+def _narrowed(st, found):
+    """Those of `found` (`_fits`'s) that sum each of DRAWS dense draws laid as the einsum's operands as numpy does."""
+    rng = np.random.default_rng(SEED)
+    for _ in range(DRAWS):
+        draws = [_drawn(r, v, rng) for r, v in zip(st.args[1], st.args[2])]
+        found = _fits(st, draws, np.einsum(st.args[0], *draws), found)
+        if not found:
+            break
+    return found
+
+
 def ordered(st):
     """(the summed letters outer to inner - a coalesced inner group joined as one string -, the
     inner run's order) numpy summed an einsum's terms in, as its result and DRAWS dense draws laid
@@ -160,17 +171,8 @@ def ordered(st):
     for fma in (False, True):
         cand = [(p, o, fl) for p in perms for fl in flats for o in ORDERS if o.endswith('fma') == fma]
         found = _fits(st, None, st.value, cand)
-        if not found:
-            continue
-        if len(found) > 1 or not fma:
-            rng = np.random.default_rng(SEED)
-            for _ in range(DRAWS):
-                draws = [_drawn(r, v, rng) for r, v in zip(st.args[1], st.args[2])]
-                narrowed = _fits(st, draws, np.einsum(st.args[0], *draws), found)
-                if not narrowed:
-                    found = []
-                    break
-                found = narrowed
+        if found and (len(found) > 1 or not fma):
+            found = _narrowed(st, found)
         if found:
             break
     if not found:

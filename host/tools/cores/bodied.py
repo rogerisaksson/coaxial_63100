@@ -211,14 +211,8 @@ class Compiled(_PART):
                 trace_mj.copy_state(twin, args[self.body])
             for k, x, y in zip(self.inputs, ours, theirs):
                 mine[k], other[k] = x, y
-            with np.errstate(all='ignore'):
-                try:
-                    want = self.fn(*mine)
-                except np.linalg.LinAlgError as e:
-                    if not d:
-                        raise
-                    raise held.Parted('%s: numpy singular on fresh draws %d' % (self.name, d)) from e
-            want_body = {i: a.copy() for i, a in enumerate(c.kept)} if twin is not None else None
+            want = self._asked(mine, d)
+            want_body = {} if twin is None else {i: a.copy() for i, a in enumerate(c.kept)}
             if twin is not None:
                 trace_mj.copy_state(twin, args[self.body])
             kept = c.fits(other)
@@ -228,8 +222,19 @@ class Compiled(_PART):
             held.alike(trace.leaves_of(c.prog.shape, want), trace.leaves_of(c.prog.shape, c(other)), self.name, on)
             held.alike(dict(enumerate(arguments.leaves_in(ours))), dict(enumerate(arguments.leaves_in(theirs))),
                        self.name + "'s arguments", on)
-            if want_body is not None:
+            if twin is not None:
                 held.alike(want_body, dict(enumerate(c.kept)), self.name + "'s body", on)
+
+
+    def _asked(self, args, d):
+        """fn's own result on `args`, the call's where `d` is 0: what numpy finds singular raised there, a draw's Parted."""
+        with np.errstate(all='ignore'):
+            try:
+                return self.fn(*args)
+            except np.linalg.LinAlgError as e:
+                if not d:
+                    raise
+                raise held.Parted('%s: numpy singular on fresh draws %d' % (self.name, d)) from e
 
 
 def _lined(n):
@@ -287,6 +292,28 @@ class Shaped(dict):
         return self.part
 
 
+def _extern_args(prog, specs):
+    """[(its extern's place, its argument, its path there, whether it is written, its shape)] of the arrays of `specs`."""
+    index = {e.name: i for i, e in enumerate(prog.externs)}
+    written = {b.id for st in prog.statements for b in layout.writes(st)}
+    return [(index[s[3]], s[1], s[2], s[4].buffer.id in written, s[4].shape) for s in specs if s[0] == 'array']
+
+
+def _placed_outs(prog, specs, spans):
+    """[(from, to in the block, its shape, its type, the argument it is the whole of or None)] of each output."""
+    whole = {s[4].buffer.id: s[1:3] for s in specs if s[0] == 'array'}
+    return [(a, b, r.shape, r.buffer.dtype, whole.get(r.buffer.id) if glue.whole(r) else None)
+            for (a, b), r in zip(spans, prog.outs)]
+
+
+def _owns(args, scalars):
+    """(an array of its own for each of `args` not written - a number's of `scalars`, its place there -, None for the
+    rest; where each is, 0 where none)."""
+    own = [None if written else (scalars[j:j + 1].reshape(()) if not shape else np.empty(shape))
+           for j, (_i, _k, _p, written, shape) in enumerate(args)]
+    return own, [0 if a is None else address(a) for a in own]
+
+
 class Bound:
 
     """A build's C on the robot's memory: its workspace laid once; the body's externs, model's, data's and MuJoCo's
@@ -299,9 +326,7 @@ class Bound:
         self.lib, self.cfn, self.prog, self.at, self.sources = lib, cfn, prog, body, sources or {}
         self.call, self.block_at = quick.caller(cfn) or cfn, quick.addressing()
         self.consts = list(prog.consts.items())
-        index = {e.name: i for i, e in enumerate(prog.externs)}
-        written = {b.id for st in prog.statements for b in layout.writes(st)}
-        self.args = [(index[s[3]], s[1], s[2], s[4].buffer.id in written, s[4].shape) for s in specs if s[0] == 'array']
+        self.args = _extern_args(prog, specs)
         self.pins = [s[1:] for s in specs if s[0] in ('pin', 'guard')]
         self.checks = [s for s in specs if s[0] in ('has', 'keys', 'length')]
         self.sourced: dict = {}
@@ -314,9 +339,7 @@ class Bound:
         self.blocks = tuple(_lined(self.total) for _ in range(2)) if self.total else ()
         # its turn shared with its runner's C (`quick.runner`): either way a result is not written under a call on
         self.block_ats, self.turns = tuple(address(b) for b in self.blocks), np.zeros(1, np.int64)
-        whole = {s[4].buffer.id: s[1:3] for s in specs if s[0] == 'array'}
-        self.outs = [(a, b, r.shape, r.buffer.dtype, whole.get(r.buffer.id) if glue.whole(r) else None)
-                     for (a, b), r in zip(spans, prog.outs)]
+        self.outs = _placed_outs(prog, specs, spans)
         self.made = glue.maker(prog.shape, self.outs)
         self.work = np.empty(max(1, info['doubles']))
         self.lapack = ctypes.addressof(held.blas()) if held.matmuls(prog) else None
@@ -326,9 +349,7 @@ class Bound:
         self.seen: list = [None] * len(self.args)
         self._sbuf = np.empty(max(1, len(self.args)))
         self.scalars = memoryview(self._sbuf).cast('B').cast('d')
-        self.own = [None if written else (self._sbuf[j:j + 1].reshape(()) if not shape else np.empty(shape))
-                    for j, (_i, _k, _p, written, shape) in enumerate(self.args)]
-        self.own_at = [0 if own is None else address(own) for own in self.own]
+        self.own, self.own_at = _owns(self.args, self._sbuf)
         for j, (i, _k, _p, written, _shape) in enumerate(self.args):
             if not written:
                 self.words[i] = self.own_at[j]

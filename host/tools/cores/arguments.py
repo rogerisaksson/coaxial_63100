@@ -101,6 +101,14 @@ def rebound(prog, args, specs):
         prog.add('ew', extern.ref(), ('positive', ('ref', now.ref())))
 
 
+def _copied(v, rng):
+    """The array or the number `v` anew, or one like it drawn from `rng`, of `v`'s own type."""
+    a = np.array(v)
+    if rng is not None:
+        a = rng.normal(size=a.shape) > 0.0 if a.dtype == bool else rng.normal(size=a.shape).astype(a.dtype)
+    return a if isinstance(v, np.ndarray) or a.ndim else type(v)(a[()]) if isinstance(v, float) else a[()]
+
+
 def copy_in(v, rng, top):
     """`v` with each array `tree_in` makes an extern copied (or drawn afresh from `rng`), the rest itself."""
     if isinstance(v, dict):
@@ -109,10 +117,7 @@ def copy_in(v, rng, top):
         return type(v)(copy_in(x, rng, False) for x in v)
     if ((isinstance(v, np.ndarray) and v.dtype.kind in 'fb') or isinstance(v, (float, np.floating))
             or (top and np.asarray(v).dtype.kind in 'fbiu')):
-        a = np.array(v)
-        if rng is not None:
-            a = rng.normal(size=a.shape) > 0.0 if a.dtype == bool else rng.normal(size=a.shape).astype(a.dtype)
-        return a if isinstance(v, np.ndarray) or a.ndim else type(v)(a[()]) if isinstance(v, float) else a[()]
+        return _copied(v, rng)
     return v
 
 

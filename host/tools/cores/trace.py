@@ -25,6 +25,8 @@ UFUNCS = ('add', 'subtract', 'multiply', 'divide', 'negative', 'positive', 'sign
           'rint', 'maximum', 'minimum', 'sqrt', 'absolute', 'square', 'reciprocal', 'sin', 'cos', 'tan', 'arcsin',
           'arccos', 'arctan', 'arctan2', 'exp', 'log', 'hypot', 'floor', 'ceil', 'greater', 'greater_equal', 'less',
           'less_equal', 'equal', 'not_equal', 'logical_and', 'logical_or', 'logical_not', 'isnan', 'invert')
+#: Those whose `reduce` is traced (`trace_np.reduced`).
+REDUCED = ('add', 'multiply', 'minimum', 'maximum')
 #: Files whose frames are the tracer's, not the robot's code's (`hide`).
 _HERE = {__file__}
 
@@ -338,14 +340,13 @@ class Traced:
             return trace_np.matmul(self.prog, *inputs)
         if ufunc is np.power and method == '__call__' and not set(kwargs) - {'out'}:
             return trace_np.power(self.prog, *inputs, out=kwargs.get('out'))
-        if method == 'reduce' and ufunc.__name__ in ('add', 'multiply', 'minimum', 'maximum') and not set(kwargs) - {
-                'axis', 'keepdims', 'initial'}:
+        if method == 'reduce' and ufunc.__name__ in REDUCED and not set(kwargs) - {'axis', 'keepdims', 'initial'}:
             return trace_np.reduced(self.prog, ufunc.__name__, inputs[0], kwargs.get('axis', 0),
                                     kwargs.get('initial'), kwargs.get('keepdims', False))
         if method != '__call__' or ufunc.__name__ not in UFUNCS or set(kwargs) - {'out'}:
             raise Untraced('np.%s.%s at %s' % (ufunc.__name__, method, where()))
-        if ufunc.__name__ == 'invert' and any(isinstance(x, Traced) and x.dtype != bool for x in inputs):
-            raise Untraced('~ of a float at %s' % where())
+        if ufunc.__name__ == 'invert':
+            _of_truths(inputs)
         return _ufunc(self.prog, ufunc, inputs, kwargs.get('out'))
 
     def __array_function__(self, func, types, args, kwargs):
@@ -354,6 +355,12 @@ class Traced:
         if rule is None:
             raise Untraced('np.%s at %s' % (func.__name__, where()))
         return rule(self.prog, *args, **kwargs)
+
+
+def _of_truths(inputs):
+    """`~`'s `inputs` refused where one traced is no array of truths."""
+    if any(isinstance(x, Traced) and x.dtype != bool for x in inputs):
+        raise Untraced('~ of a float at %s' % where())
 
 
 def _flat(value):
