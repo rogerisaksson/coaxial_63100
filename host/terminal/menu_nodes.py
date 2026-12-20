@@ -104,6 +104,21 @@ def boards_of(name: str | None) -> int:
     return 1
 
 
+def _emulated(key: str, total: int, free: int, has_renode: bool) -> Plan:
+    """The EMU tier's plan of page `key`: as many of its `total` boards on Renodes as `free` cores hold."""
+    if not has_renode or free <= 0:
+        return Plan(key, total, 0, total, 0, 0, free, has_renode, 'EMU')
+    if key == 'humanoid':
+        from terminal import boards
+        chosen, emu, renodes = boards.renodes_of(free)
+        emu = min(total, emu)
+        return Plan(key, total, emu, total - emu, 0, renodes, free, has_renode, 'EMU', chosen)
+    if key in _craft_boards():
+        from tools.emu import probes
+        return Plan(key, total, total, 0, 0, len(probes.split(total, free)), free, has_renode, 'EMU')
+    return Plan(key, total, 1, 0, 0, 1, free, has_renode, 'EMU')
+
+
 def plan_of(name: str | None, port: str | None, simulated: bool = False, *,
             board: object = None, free: int | None = None,
             has_renode: bool | None = None) -> Plan:
@@ -121,19 +136,7 @@ def plan_of(name: str | None, port: str | None, simulated: bool = False, *,
     if total == 0:
         return Plan(key, 0, 0, 0, 0, 0, free, has_renode, mode)
     if mode == 'EMU':
-        if not has_renode or free <= 0:
-            return Plan(key, total, 0, total, 0, 0, free, has_renode, mode)
-        if key == 'humanoid':
-            from terminal import boards
-            chosen, emu, renodes = boards.renodes_of(free)
-            emu = min(total, emu)
-            return Plan(key, total, emu, total - emu, 0, renodes, free, has_renode, mode, chosen)
-        crafts = _craft_boards()
-        if key in crafts:
-            from tools.emu import probes
-            renodes = len(probes.split(total, free))
-            return Plan(key, total, total, 0, 0, renodes, free, has_renode, mode)
-        return Plan(key, total, 1, 0, 0, 1, free, has_renode, mode)
+        return _emulated(key, total, free, has_renode)
     if mode == 'NAT':
         link = 'live' if board is True else ('none' if board in ('emulated', False) else '')
         return Plan(key, total, 0, 0, total, 0, free, has_renode, mode, link=link)
@@ -228,12 +231,8 @@ def _status_tag(plan: Plan) -> tuple[str, str]:
     return ('STAND-IN' if plan.mode == 'STAND-IN' else 'SIM'), 'node.sim'
 
 
-def allocation_lines(plan: Plan, width: int, headline: str = '') -> list[Text]:
-    """Three-line host capacity and selected-page unified Braille node matrix for the topology panel."""
-    room = max(24, int(width))
-    box_w = min(room, MATRIX_MOST)
-
-    # Line 1: centred hairline separator with unified Braille runtime colour key.
+def _key_rule(box_w: int) -> Text:
+    """The centred hairline separator, `box_w` cells, with the unified Braille meter's colour key in its middle."""
     key_parts: list[tuple[str, str]] = [
         (' NODE MATRIX  ', 'frame.hud'),
         (METER_FULL, 'node.emu'), (' RENODE  ', 'label'),
@@ -249,33 +248,34 @@ def allocation_lines(plan: Plan, width: int, headline: str = '') -> list[Text]:
     tail = max(0, box_w - side - key_len)
     if tail:
         hdr.append(RULE_GLYPH * tail, style='frame.hud')
+    return hdr
+
+
+def _capacity_tag(plan: Plan) -> tuple[str, str]:
+    """The words and theme style at the host capacity row's end: the tier, or the Renode this host lacks."""
+    if plan.mode == 'EMU':
+        return ('EMU CAP', 'node.emu') if plan.has_renode else ('NO RENODE', 'node.sim')
+    if plan.mode == 'NAT':
+        return 'NAT TIER', 'node.nat'
+    return plan.mode + ' TIER', 'node.sim'
+
+
+def allocation_lines(plan: Plan, width: int, headline: str = '') -> list[Text]:
+    """Three-line host capacity and selected-page unified Braille node matrix for the topology panel."""
+    room = max(24, int(width))
+    box_w = min(room, MATRIX_MOST)
 
     # Label column + right status column leave `bar_room` cells for the aligned Braille meters.
     lbl_w = LABEL_W
     status_txt, status_sty = _status_tag(plan)
-    if plan.mode == 'EMU':
-        cap_tag = 'EMU CAP' if plan.has_renode else 'NO RENODE'
-        cap_sty = 'node.emu' if plan.has_renode else 'node.sim'
-    elif plan.mode == 'NAT':
-        cap_tag = 'NAT TIER'
-        cap_sty = 'node.nat'
-    else:
-        cap_tag = plan.mode + ' TIER'
-        cap_sty = 'node.sim'
+    cap_tag, cap_sty = _capacity_tag(plan)
     tag_w = max(len(status_txt), len(cap_tag)) + 2
     bar_room = max(8, box_w - lbl_w - 2 - tag_w)
 
     # Line 2: Host Renode core capacity in the unified Braille meter.
     cap_row = Text(no_wrap=True, overflow='ellipsis')
     cap_row.append('HOST CAP'.ljust(lbl_w) + '  ', style='label')
-    if plan.mode == 'EMU' and plan.has_renode and plan.free > 0:
-        used = min(plan.emu, plan.free)
-        idle = max(0, plan.free - used)
-        bar = meter_runs([('node.emu', used), ('node.cap', idle)], gap=True)
-    elif plan.free > 0:
-        bar = meter_runs([('node.cap', plan.free)], gap=False)
-    else:
-        bar = Text(IDLE_GLYPH, style='label')
+    bar = _host_bar(plan)
     cap_row.append_text(bar)
     gap = max(2, bar_room - len(bar.plain) + 2)
     cap_row.append(' ' * gap)
@@ -294,7 +294,7 @@ def allocation_lines(plan: Plan, width: int, headline: str = '') -> list[Text]:
     page_row.append(' ' * pgap)
     page_row.append(status_txt, style=status_sty)
 
-    return [hdr, cap_row, page_row]
+    return [_key_rule(box_w), cap_row, page_row]
 
 
 def _host_bar(plan: Plan) -> Text:
