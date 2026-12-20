@@ -333,7 +333,7 @@ def test_the_robots_law_reads_its_sensors_alone(r):
 #: The robot's gym over its law, and the crafts' flight laws.
 GYM = ('process/sprung', 'process/worker', 'process/worker_heard', 'way/tour')
 AERO_LAWS = tuple('aircraft/' + n for n in ('aerokin', 'wingborne', 'helicopter/law', 'helicopter/kit',
-                                              'ornithopter/law', 'aerobat/law'))
+                                              'ornithopter/law', 'aerobat/law', 'aerobat/pose'))
 MOVES = ('qpos', 'qvel', 'ctrl', 'xfrc_applied', 'qfrc_applied', 'mocap_pos', 'mocap_quat',
          'target', 'feed', 'rate', 'limit')
 

@@ -3,7 +3,7 @@ import math
 
 from machine.aircraft import aerokin, quad, so3_pack as P
 from machine.aircraft.helicopter.kit import (SO3, Answer, course_rate, dive_vertical, gov_speed, mat_mul,
-                                             flip_sense, jerked, plan_hold, rot_x, sensed_error, smooth_target,
+                                             flip_sense, jerked, plain, plan_hold, rot_x, sensed_error, smooth_target,
                                              so3_error, so3_torques, step_hold, stunt_step, turn_heading)
 from machine.aircraft.ornithopter.airframe import (AFT_GOV_RAD_S, AFT_RATIO, AFT_Z, ATT_KD, ATT_KP, BEAT_PULSE,
                                                    FLAP_ROCK_HZ, FLAP_ROCK_RAD, FOOT_M, FORE_Z, GEAR_RATIO,
@@ -41,7 +41,7 @@ class Core:
         self.out = Answer((IDLE_RAD_S, IDLE_RAD_S), (0.0, 0.0, 0.0, 0.0), (0.0, 0.0),
                           (1.0, 0.0), (0.0, 0.0, 0.0))
 
-    def _target_attitude(self, row, state, turn, yaw, rate, acc_des, ay_use, dt):
+    def _target_attitude(self, row, state, turn, yaw, rate, acc_des, ay_use, *, dt):
         flips, rolls, nose_val = float(row.get('flip', 0.0)), float(row.get('roll', 0.0)), float(row.get('nose', 1.0))
         rock_amp = FLAP_ROCK_RAD if nose_val <= SO3['nose_tictoc'] else 0.0
         inv = 1.0 if SO3['nose_tictoc'] < nose_val <= SO3['nose_inv'] else 0.0
@@ -88,7 +88,7 @@ class Core:
         law['heading'] = (c0, s0)
         return plan_hold(self, along, dt)
 
-    def setpoint(self, law, row, state, turn, u, prev_stroke, dt, pull_max, along=None):
+    def setpoint(self, law, row, state, turn, u, prev_stroke, dt, *, pull_max, along=None):
         """Outer guidance and setpoint regulation on SE(3): `(r_des, w_ff, f_des, stunt, inv,
         c, s, rate, along, a_ff)` for the inner dynamic SE(3) loop (`se3`)."""
         drag = 0.5 * RHO * wing_cda(prev_stroke) / MASS_KG * math.sqrt(
@@ -110,10 +110,10 @@ class Core:
             light_val, law.get('doing') == aerokin.FALL, GRAVITY)
         acc_des = (ax_des, ay_des, az_des)
         r_des, w_ff, f_des, stunt, inv, a_ff = self._target_attitude(
-            row, state, turn, yaw, rate, acc_des, ay_use, dt)
+            row, state, turn, yaw, rate, acc_des, ay_use, dt=dt)
         return r_des, w_ff, f_des, stunt, inv, c, s, rate, along, a_ff
 
-    def se3(self, state, turn, spin, u, r_des, w_ff, f_des, stunt, inv, rate, along, reach, limits=None,
+    def se3(self, state, turn, spin, u, r_des, w_ff, f_des, *, stunt, inv, rate, along, reach, limits=None,
             a_ff=(0.0, 0.0, 0.0)):
         """Inner dynamic SE(3) control and flapping-wing allocation for `(r_des, w_ff, f_des)`."""
         f_limit = MASS_KG * reach
@@ -158,17 +158,8 @@ class Core:
         P.unpack_rotor(self, self._mem_v)
         return P.unpack_common(self, law, self._mem_v, self._out_v, Answer)
 
-    def step_py(self, law, row, state, dt, pull_max, limits=None, along=None):
-        """Reference scalar Python pass: `observe`, outer `setpoint`, inner `se3`."""
-        observe(self, state, dt)
-        t_in, s_in, v_in = state['turn'], state['spin'], state['vel']
-        turn = t_in if (type(t_in) is tuple and type(t_in[0]) is tuple and type(t_in[0][0]) is float) \
-            else (getattr(t_in, 'tolist')() if hasattr(t_in, 'tolist')
-                  else [[float(t_in[r][c]) for c in range(3)] for r in range(3)])
-        spin = s_in if (type(s_in) is tuple and type(s_in[0]) is float) else [float(x) for x in s_in]
-        vel = v_in if (type(v_in) is tuple and type(v_in[0]) is float) else [float(x) for x in v_in]
-        u = (vel[0] - self.wind[0], vel[1] - self.wind[1], vel[2] - self.wind[2])
-        prev_stroke = float(state.get('controls', self.Controls[2:])[0])
+    def _rocked(self, state, turn, u, prev_stroke):
+        """The beat's pitch rock in the spin, rad/s: of the lift the last pass's stroke gave."""
         sp = state.get('speeds', (0.0, 0.0))
         w_f_prev = float(sp[0]) if sp[0] > 1.0 else self.Controls[0]
         w_a_prev = float(sp[1]) if sp[1] > 1.0 else self.Controls[1]
@@ -179,25 +170,37 @@ class Core:
         gnd_p = quad.ground_effect(float(state['h']), turn[1][1], s_raw_p, SKID_M + FOOT_M, SHOULDER_Y, WING_SPAN)
         lift_prev = flap_thrust(prev_stroke, along_p, math.hypot(u[0], u[2]), w_eq_prev) * gnd_p
         rock = 0.5 * lift_prev * BEAT_PULSE * (FORE_Z - AFT_Z)
-        w_rock = rock * math.sin(2.0 * float(state.get('phase', 0.0)) + beat * STEP_S) / (2.0 * beat * INERTIA[0])
-        spin = (spin[0] - w_rock, spin[1], spin[2])
+        return rock * math.sin(2.0 * float(state.get('phase', 0.0)) + beat * STEP_S) / (2.0 * beat * INERTIA[0])
+
+    def _stood(self, law, row, limits, head):
+        """The answer on the floor: the drives governed or idling as `row` asks, the turns and the filter cleared."""
+        self.flip_ang = self.roll_ang = self.piro_ang = self.tic_phase = self.flip_sense = 0.0
+        self.r_prev, self.up_filt, self.w_ff, self.a_fed = None, None, (0.0, 0.0, 0.0), None
+        w_f_ask = GOV_RAD_S if row['height'] > SO3['stop_row_m'] else IDLE_RAD_S
+        w_a_ask = AFT_GOV_RAD_S if row['height'] > SO3['stop_row_m'] else IDLE_RAD_S
+        if limits:
+            w_f_ask, w_a_ask = min(limits[0], w_f_ask), min(limits[1], w_a_ask)
+        controls = (0.0, 0.0, 0.0, 0.0)
+        self.Controls = (w_f_ask, w_a_ask) + controls
+        law['held'] = False
+        self.out = Answer((w_f_ask, w_a_ask), controls, (0.0, 0.0), head, tuple(self.wind))
+        return self.out
+
+    def step_py(self, law, row, state, dt, pull_max, limits=None, along=None):
+        """Reference scalar Python pass: `observe`, outer `setpoint`, inner `se3`."""
+        observe(self, state, dt)
+        turn, vel, spin = plain(state)
+        u = (vel[0] - self.wind[0], vel[1] - self.wind[1], vel[2] - self.wind[2])
+        prev_stroke = float(state.get('controls', self.Controls[2:])[0])
+        spin = (spin[0] - self._rocked(state, turn, u, prev_stroke), spin[1], spin[2])
         r_des, w_ff, f_des, stunt, inv, c, s, rate, along, a_ff = self.setpoint(
-            law, row, state, turn, u, prev_stroke, dt, pull_max, along)
+            law, row, state, turn, u, prev_stroke, dt, pull_max=pull_max, along=along)
         if r_des is None:
-            self.flip_ang = self.roll_ang = self.piro_ang = self.tic_phase = self.flip_sense = 0.0
-            self.r_prev, self.up_filt, self.w_ff, self.a_fed = None, None, (0.0, 0.0, 0.0), None
-            w_f_ask = GOV_RAD_S if row['height'] > SO3['stop_row_m'] else IDLE_RAD_S
-            w_a_ask = AFT_GOV_RAD_S if row['height'] > SO3['stop_row_m'] else IDLE_RAD_S
-            if limits:
-                w_f_ask, w_a_ask = min(limits[0], w_f_ask), min(limits[1], w_a_ask)
-            controls = (0.0, 0.0, 0.0, 0.0)
-            self.Controls = (w_f_ask, w_a_ask) + controls
-            law['held'] = False
-            self.out = Answer((w_f_ask, w_a_ask), controls, (0.0, 0.0), (c, s), tuple(self.wind))
-            return self.out
+            return self._stood(law, row, limits, (c, s))
         reach = max(aerokin.LEAST * GRAVITY, pull_max)
         speeds, controls, forces, bound = self.se3(
-            state, turn, spin, u, r_des, w_ff, f_des, stunt, inv, rate, along, reach, limits, a_ff)
+            state, turn, spin, u, r_des, w_ff, f_des, stunt=stunt, inv=inv, rate=rate, along=along, reach=reach, limits=limits,
+            a_ff=a_ff)
         self.Controls = speeds + controls
         sign_ok = (-turn[1][1] if inv >= 0.5 else turn[1][1]) >= math.cos(2.0 * aerokin.HELD_RAD)
         law['held'] = bool(
