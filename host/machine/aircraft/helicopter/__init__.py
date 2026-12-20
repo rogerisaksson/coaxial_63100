@@ -29,11 +29,11 @@ COURSE_SPHERE, COURSE_PITCH, COURSE_CARD, course_sphere = _course.craft_setup(
     _course.HELI_WAYS_G)
 
 #: The helicopter's sweep along the runway (`sweep.opened`: no faster than its dive's ceiling, its trips, its
-#: figures - m along the line, seconds, the row's fields -, the height of its legs out): three trips out at
-#: 3 m and back low and clean past the spectator, a flip and a roll on the first leg out, the second leg
-#: inverted, the third pirouetting.
-SWEEP = (COURSE_PITCH, 3, ((6.0, 1.0 / 3.0, (('flip', -3.0),)), (17.0, 1.0 / 3.0, (('roll', 3.0),)),
-                          (90.0, 1.4, (('nose', -1.0),)), (187.0, 1.2, (('turn', 600.0),))), 3.0)
+#: figures - m along the line, seconds, the row's fields -, the height of its legs out): four trips out at 3 m
+#: and back low and clean past the spectator, a figure on each leg out at 20 m/s - a double flip, a double
+#: roll, a leg inverted, three piro-flips -, the turns' thrust the whole pull's (`kit`'s stunt thrust).
+SWEEP = (COURSE_PITCH, 4, ((6.0, 2.0 / 3.0, (('flip', -3.0),)), (90.0, 2.0 / 3.0, (('roll', 3.0),)),
+                          (187.0, 1.4, (('nose', -1.0),)), (284.0, 1.0, (('flip', -3.0), ('turn', 600.0)))), 3.0)
 
 __all__ = [
     'BLADE_PITCH', 'BODY_CDA', 'CARD', 'COLL_DEG', 'COOLING', 'CYC_DEG', 'DISC_M',
