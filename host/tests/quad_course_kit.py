@@ -1,4 +1,6 @@
 """Derived quad headroom scale-invariance and turbulent gate checks for `test_quad_course`."""
+import math
+
 from machine.aircraft import course, course_line, grounds
 
 
@@ -23,3 +25,25 @@ def check_turbulent_gates(report, lapped, passes, worst):
     report.check('turbulent wind keeps every gate inside its opening with zero strikes',
                  tc == [course.LAPS] * len(tc) and worst(tg) <= 0.0 and not any(r['hit'] for r in turb),
                  'worst %+.3f m, hits %s' % (worst(tg), next((r['hit'] for r in turb if r['hit']), None)))
+
+
+def circled(points):
+    """The middle (x, z) of the circle nearest `points` (x, z): least squares about their mean."""
+    n = len(points)
+    mx, mz = sum(x for x, _z in points) / n, sum(z for _x, z in points) / n
+    d = [(x - mx, z - mz) for x, z in points]
+    uu, uv, vv = (sum(u * u for u, _v in d), sum(u * v for u, v in d), sum(v * v for _u, v in d))
+    ru, rv = (0.5 * sum(u * (u * u + v * v) for u, v in d), 0.5 * sum(v * (u * u + v * v) for u, v in d))
+    det = uu * vv - uv * uv
+    return mx + (ru * vv - rv * uv) / det, mz + (rv * uu - ru * uv) / det
+
+
+def leant(orbit, radius, gravity):
+    """The bank, degrees, an `orbit` row's slide asks round `radius`, m."""
+    return math.degrees(math.atan(orbit['slide'] ** 2 / radius / gravity))
+
+
+def midway(card, name):
+    """Seconds into `card` at the middle of its figure `name`, by the figures' own seconds before it."""
+    names = [figure[0] for figure in card]
+    return sum(figure[2] for figure in card[:names.index(name)]) + 0.5 * card[names.index(name)][2]

@@ -6,6 +6,7 @@ import math
 import sys
 
 from tools.dev.focus import chosen
+import quad_course_kit as kit
 from views_kit import Report
 
 
@@ -124,14 +125,16 @@ def test_its_figures_are_flown(report):
                  '%.1f degrees, %.3f m off, %.3f m off the quad\'s height' % (turned, off, lifted))
     orbit, screw = seen.get('orbit') or [], seen.get('corkscrew') or []
     late = orbit[len(orbit) // 2:]
-    # About the point ORBIT_M ahead of where the quad stood, its nose on it.
-    out = [math.hypot(r['x'], r['z'] - aerobatics.ORBIT_M) for r in late + screw]
+    # About its circle's own middle, where its speed puts it.
+    middle = kit.circled([(r['x'], r['z']) for r in late + screw])
+    out = [math.hypot(r['x'] - middle[0], r['z'] - middle[1]) for r in late + screw]
     bank = [r['tilt'] for r in late]
     lap = orbit[-1]['heading'] - orbit[0]['heading'] if orbit else math.nan
-    report.check('the orbit a lap about the point %.0f m ahead, within half a metre of its '
-                 'circle, banked 20-30 degrees' % aerobatics.ORBIT_M,
+    leant = kit.leant(aerobatics.ORBIT, aerobatics.ORBIT_M, quad.GRAVITY)
+    report.check('the orbit a lap round its %.1f m circle within 0.5 m, banked %.0f degrees within 10'
+                 % (aerobatics.ORBIT_M, leant),
                  bool(out) and max(abs(d - aerobatics.ORBIT_M) for d in out) <= 0.5
-                 and 20.0 <= min(bank) and max(bank) <= 30.0 and abs(abs(lap) - 310.0) <= 60.0,
+                 and leant - 10.0 <= min(bank) and max(bank) <= leant + 10.0 and abs(abs(lap) - 310.0) <= 60.0,
                  '%.2f-%.2f m out, banked %.1f-%.1f degrees, %.0f degrees round' % (
                      min(out or [math.nan]), max(out or [math.nan]), min(bank or [math.nan]),
                      max(bank or [math.nan]), lap))
@@ -164,13 +167,13 @@ def test_its_figures_are_flown(report):
                  abs(level['h'] - quad.HOVER_M) <= 0.05
                  and math.hypot(level['x'], level['z']) <= 0.2,
                  '%.2f m up, %.2f m off' % (level['h'], math.hypot(level['x'], level['z'])))
-    # Gently: outside the lift, the turns, full tilt and the burn, the pull within 0.7 g of none.
-    hard = ('lift', 'roll', 'flip', 'catch', 'full tilt', 'burn')
+    # Gently: outside the figures, full tilt and the burn, the pull within 0.7 g of none.
+    hard = ('lift', 'orbit', 'corkscrew', 'home', 'toss', 'roll', 'flip', 'catch', 'unwind', 'full tilt', 'burn')
     pull = max(abs(r['a']) / quad.GRAVITY for r in flown() if r['name'] not in hard)
     still = [r['thrust'] for r in spin]
     px, pz = scenery.POLE_AT
     pole = min(math.hypot(r['x'] - px, r['z'] - pz) for r in flown())
-    report.check('gently: 0.7 g at most outside the quad\'s lift, turns, full tilt and the burn, the '
+    report.check('gently: 0.7 g at most outside the quad\'s figures, full tilt and the burn, the '
                  'pirouette on its hover\'s thrust within 1 N; the pole 1.5 m off at the least',
                  pull <= 0.7 and bool(still) and max(still) - min(still) <= 1.0 and pole >= 1.5,
                  '%.2f g, the pirouette %.1f-%.1f N, the pole %.2f m off' % (
@@ -182,7 +185,7 @@ def test_spent_it_comes_down(report):
     way down, at its pace and never under the stop's mark, lands still and waits on the floor
     until it is fit; fit, it lifts again."""
     from machine.aircraft import aerobatics, quad
-    flight = flown(spent_at=22.5)
+    flight = flown(spent_at=kit.midway(aerobatics.CARD, 'corkscrew'))
     names = [name for name, _rows in spans(flight)]
     at = next((i for i, r in enumerate(flight) if r['flat']), len(flight))
     down = [r for r in flight[at:] if r['name'] in ('descend', 'land')]

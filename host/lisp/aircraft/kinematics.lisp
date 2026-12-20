@@ -27,6 +27,10 @@
 (defblock oscillator heli_3d_tictoc
   (tictoc_frequency 2.5Hz))
 
+; The quad's figures climb to 4.5 m: its corkscrew's top, over the deck its flips are caught on.
+(defblock envelope quad_flat_top
+  (top_height 4.5m))
+
 (defstunt hover
   (height 0.3m) (pace 1.5m_s) (climb 0.0m_s) (push 0.0m_s2)
   (speed 0.0m_s) (slide 0.0m_s) (surge 0.0m_s2) (sway 0.0m_s2)

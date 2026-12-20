@@ -16,6 +16,7 @@
   (use vertical_climb_brake)
   (use orbit_circle)
   (use base_tictoc_oscillator)
-  (use hold_tolerances))
+  (use hold_tolerances)
+  (use quad_flat_top))
 
 (include "flights/quadcopter.lisp")

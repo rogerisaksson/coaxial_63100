@@ -41,11 +41,11 @@ STOP = _ST['stop']
 DOWN = _ST['down']
 #: A turn of the quad on its spot, as the discs' drag turns it.
 PIROUETTE = _ST['pirouette']
-#: An orbit: slid round the point ORBIT_M ahead of the quad's nose, its nose on it, banked
-#: 25 degrees. Mixed with a hover it keeps its circle - both its slide and its turn
+#: An orbit: slid round the point ORBIT_M ahead of the quad's nose, its nose on it, as far as its
+#: slide over its turn. Mixed with a hover it keeps its circle - both its slide and its turn
 #: are as much of theirs - and eased in and out alike it is as many laps as its seconds.
-ORBIT_M = _KIN['horizontal']['orbit_radius']
 ORBIT = _ST['orbit']
+ORBIT_M = abs(ORBIT['slide']) / math.radians(abs(ORBIT['turn']))
 #: The orbit climbed: a corkscrew to TOP_M; and its way back, down again.
 TOP_M = _KIN['envelope']['top_height']
 CORKSCREW = _ST['corkscrew']

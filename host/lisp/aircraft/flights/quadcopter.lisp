@@ -62,36 +62,63 @@
   (task_constraints
     (maintain_altitude 8.0m)))
 
-(defstunt pirouette
-  (base hover) (turn 120.0deg_s))
+; The quad's own deck, flat out: room under the discs to lean whole, the paces the pull's.
+(defstunt deck
+  (base hover) (height 1.5m) (pace 12.0m_s) (lean 30.0m_s2))
 
+; The quad's orbit at 10 m/s round 4.5 m, 2.3 g: a turn of 2.2 rad/s, inside what the discs' drag yaws the quad
+; by (`solved`: the yaw loop's authority, 4.3 1/s, over the motion's share); round to the right, the height
+; pole behind on the left 3 m off the circle.
+(defstunt orbit
+  (base deck) (height 2.0m) (pace 4.0m_s) (slide -10.0m_s) (turn 127.3deg_s) (home 0.0))
+
+; A turn on the spot as fast as the discs' drag turns the quad: 140 deg/s, under the yaw loop's authority.
+(defstunt pirouette
+  (base hover) (turn 140.0deg_s))
+
+; The orbit climbed to the top over a lap, 2 m/s up: at the deck's pace the quad overshot the top 0.9 m.
 (defstunt corkscrew
-  (base orbit) (height 1.5m) (pace 2.0m_s))
+  (base orbit) (height 4.5m) (pace 2.0m_s))
+
+; The way back down round to the left, 6.5 m/s round 2.8 m: a circle that side as wide clips the pole.
+(defstunt unwind
+  (base orbit) (slide 6.5m_s) (turn -133.0deg_s))
+
+; The quad's turns over tossed from and caught at 3 m, leant whole between them, a catch's corrections within
+; 39 degrees.
+(defstunt high
+  (base deck) (height 3.0m))
+
+(defstunt catch
+  (base high) (lean 8.0m_s2))
 
 (defstunt toss
-  (base sky) (pace 5.0m_s))
+  (base sky) (pace 12.0m_s))
 
 (defstunt flip
-  (base high) (flip -1.25))
+  (base high) (flip -2.5))
+
+(defstunt deck_roll
+  (base high) (roll 2.5))
 
 (defroutine quadcopter
   (stage idle (stunt down) (duration 3.2s) (ramp 0.0s) (gate fit))
   (stage spool (stunt pressed) (duration 0.60s) (ramp 0.60s))
-  (stage lift (stunt launch) (duration 3.0s) (ramp 0.0s))
-  (stage hover (stunt hover) (duration 3.0s) (ramp 0.0s))
-  (stage pirouette (stunt pirouette) (duration 3.0s) (ramp 2.0s))
-  (stage poise (stunt hover) (duration 2.0s) (ramp 2.0s))
-  (stage orbit (stunt orbit) (duration LAP_S) (ramp 1.5s))
-  (stage corkscrew (stunt corkscrew) (duration LAP_S) (ramp 1.5s))
-  (stage home (stunt high) (duration 2.0s) (ramp 1.5s) (gate held))
-  (stage toss (stunt toss) (duration 0.7s) (ramp 0.0s))
-  (stage roll (stunt roll) (duration 0.8s) (ramp 0.0s))
-  (stage catch (stunt catch) (duration 0.6s) (ramp 0.0s) (gate held))
-  (stage toss (stunt toss) (duration 0.7s) (ramp 0.0s))
-  (stage flip (stunt flip) (duration 0.8s) (ramp 0.0s))
-  (stage catch (stunt catch) (duration 0.6s) (ramp 0.0s) (gate held))
-  (stage unwind (stunt unwind) (duration LAP_S) (ramp 1.5s))
-  (stage level (stunt hover) (duration 2.0s) (ramp 1.5s) (gate held))
+  (stage lift (stunt launch) (duration 1.0s) (ramp 0.0s))
+  (stage hover (stunt hover) (duration 0.4s) (ramp 0.0s) (gate held))
+  (stage pirouette (stunt pirouette) (duration 2.56s) (ramp 0.3s))
+  (stage poise (stunt hover) (duration 0.3s) (ramp 0.3s))
+  (stage orbit (stunt orbit) (duration 2.827s) (ramp 0.5s))
+  (stage corkscrew (stunt corkscrew) (duration 2.827s) (ramp 0.5s))
+  (stage home (stunt high) (duration 0.5s) (ramp 0.5s) (gate held))
+  (stage toss (stunt toss) (duration 0.3s) (ramp 0.0s))
+  (stage roll (stunt deck_roll) (duration 0.4s) (ramp 0.0s))
+  (stage catch (stunt catch) (duration 0.3s) (ramp 0.0s) (gate held))
+  (stage toss (stunt toss) (duration 0.3s) (ramp 0.0s))
+  (stage flip (stunt flip) (duration 0.4s) (ramp 0.0s))
+  (stage catch (stunt catch) (duration 0.3s) (ramp 0.0s) (gate held))
+  (stage unwind (stunt unwind) (duration 2.707s) (ramp 0.5s))
+  (stage level (stunt hover) (duration 0.6s) (ramp 0.5s) (gate held))
   (stage full_tilt (stunt sky) (duration 0.45s) (ramp 0.0s))
   (stage burn (stunt stop) (duration 0.0s) (ramp 0.0s) (gate held))
   (stage hold (stunt stop) (duration 1.5s) (ramp 0.0s))
