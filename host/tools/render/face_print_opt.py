@@ -309,9 +309,9 @@ def _pictured(sheet, row, count, tris, printer):
     the pieces' `tris`, what it is told in the strip over them."""
     bx, by, _bz = (1e-3 * float(v) for v in printer['bed_mm'])
     ex, ey = (1e-3 * float(v) for v in printer['exclude_mm'])
-    drawn = em._rounded(np.array([(0.0, 0.0), (bx, 0.0), (bx, by), (0.0, by)]), -BED_THICK_M, 0.0, pr.BED, r=0.001, steps=1)
+    drawn = em.rounded(np.array([(0.0, 0.0), (bx, 0.0), (bx, by), (0.0, by)]), -BED_THICK_M, 0.0, pr.BED, r=0.001, steps=1)
     if ex > 1e-6 and ey > 1e-6:
-        drawn += em._rounded(np.array([(0.0, 0.0), (ex, 0.0), (ex, ey), (0.0, ey)]), 0.0, KEPT_OFF_M, KEPT_OFF_RGB,
+        drawn += em.rounded(np.array([(0.0, 0.0), (ex, 0.0), (ex, ey), (0.0, ey)]), 0.0, KEPT_OFF_M, KEPT_OFF_RGB,
                              r=KEPT_OFF_ROUND_M, steps=1)
     picture = m_draw.draw(drawn + tris, yaw=28.0, pitch=48.0, px=PICTURE_PX, half=AIMED_SHARE * max(bx, by),
                           centre=(0.5 * bx, AIMED_M, 0.5 * by))
