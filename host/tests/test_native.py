@@ -38,6 +38,8 @@ HELD_A = 10.0
 SQUARE_SHARE = 0.03
 LEG_K = 2.0
 STO_SETTLE_S = 0.05
+#: The alternate's periods at the least, and how many of the host's asks of the state they outlast.
+ALTERNATE_PERIODS, ALTERNATE_ASKS = 500, 4
 NODES = ('driver_u', 'driver_v', 'driver_w', 'phase_u', 'phase_v', 'phase_w', 'mcu',
          'regulators', 'afe', 'board', 'hotswap', 'patch_u', 'patch_v', 'patch_w',
          'patch_left', 'patch_bottom', 'patch_right', 'winding', 'stator', 'rotor')
@@ -113,20 +115,22 @@ def test_the_demo_motor_turns_in_real_time(report, rig):
     try:
         b.transport.sleep(WINDOW_S / 2)
         step()
-        g0, w0 = b.gate_drivers.state(), time.monotonic()
+        # each count read within its ask's span (a three-core Mac's took tens of ms)
+        a0, g0, w0 = time.monotonic(), b.gate_drivers.state(), time.monotonic()
         b.transport.sleep(WINDOW_S)
         step()
-        g1, w1 = b.gate_drivers.state(), time.monotonic()
+        a1, g1, w1 = time.monotonic(), b.gate_drivers.state(), time.monotonic()
         d = b.drive.state()
     finally:
         stop_motor(rig)
     report.check('the drive holds its vector on the injected triple',
                  d['mode'] == 'hold' and g1['sync_armed'] and d['owns_compares'],
                  'mode %s, sync %s' % (d['mode'], g1['sync_armed']))
-    updates, wall = g1['updates'] - g0['updates'], w1 - w0
+    updates = g1['updates'] - g0['updates']
+    bound = native.TRAIL_S + d['ts']
     report.check('a triple every period of the timer, a wall second\'s worth a wall second',
-                 abs(updates * d['ts'] - wall) <= native.TRAIL_S + d['ts'],
-                 '%d updates in %.4f wall s, a period %.0f us' % (updates, wall, d['ts'] * 1e6))
+                 a1 - w0 - bound <= updates * d['ts'] <= w1 - a0 + bound,
+                 '%d updates in %.4f to %.4f wall s, a period %.0f us' % (updates, a1 - w0, w1 - a0, d['ts'] * 1e6))
     report.check('and none overran', g1['overruns'] == 0, '%d overruns' % g1['overruns'])
 
 
@@ -431,15 +435,20 @@ def test_an_alternate_counts_its_periods(report, rig):
         b.transport.sleep(STO_SETTLE_S)
         b.gate_drivers.clear()
         rig.gates.on()
-        b.gate_drivers.write((200, 0, 0), then=(0, 200, 0), periods=500)
+        # periods outlasting asks of the state here: 500 of 20 us ran out before a three-core Mac's came back
+        began = time.monotonic()
+        ts = b.drive.state()['ts']
+        asked = time.monotonic() - began
+        periods = max(ALTERNATE_PERIODS, math.ceil(ALTERNATE_ASKS * asked / ts))
+        b.gate_drivers.write((200, 0, 0), then=(0, 200, 0), periods=periods)
         live = b.gate_drivers.state()
-        b.transport.sleep(0.03)
+        b.transport.sleep(periods * ts + ALTERNATE_ASKS * asked)
         done = b.gate_drivers.state()
     finally:
         rig.gates.off()
         b.afe.off()
-    report.check('500 periods: A or B as the last update wrote, its count running, then all zero',
-                 tuple(live['duty']) in ((200, 0, 0), (0, 200, 0)) and 0 < live['periods_left'] <= 500
+    report.check('%d periods: A or B as the last update wrote, its count running, then all zero' % periods,
+                 tuple(live['duty']) in ((200, 0, 0), (0, 200, 0)) and 0 < live['periods_left'] <= periods
                  and tuple(done['duty']) == (0, 0, 0) and done['periods_left'] == 0,
                  '%s, %s left; then %s, %s left' % (live['duty'], live['periods_left'],
                                                     done['duty'], done['periods_left']))
