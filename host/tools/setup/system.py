@@ -15,6 +15,7 @@ import sys
 import sysconfig
 
 from tools.setup import physics
+from tools.setup.ran import NONE
 
 #: The header a python's C extensions are built on.
 PYTHON_H = 'Python.h'
@@ -131,7 +132,10 @@ def _runs(needs, by):
 
 
 def installed(needs, by):
-    """The packages of `needs` installed by the manager `by`: the first exit code not 0."""
-    env = dict(os.environ, **QUIET)
-    codes = (subprocess.call(run, env=env, stdin=subprocess.DEVNULL) for run in _runs(needs, by))
-    return next((code for code in codes if code), 0)
+    """The packages of `needs` installed by the manager `by`: the first exit code not 0; NONE where no sudo is here to
+    run it by."""
+    env, runs = dict(os.environ, **QUIET), _runs(needs, by)
+    if any(shutil.which(run[0]) is None for run in runs):
+        print('no %s here: as root, %s' % (runs[0][0], '; '.join(' '.join(run[1:]) for run in runs)))
+        return NONE
+    return next((code for code in (subprocess.call(run, env=env, stdin=subprocess.DEVNULL) for run in runs) if code), 0)

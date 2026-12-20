@@ -27,7 +27,7 @@ function Test-Setup {
     }
     if ($null -eq $cmake) { $cmake = Get-Tool 'cube-cmake' }
     if ($null -eq $cmake) {
-        Write-Item 'cube-cmake' 'missing' 'comes with the VS Code extension'
+        Write-Item 'cube-cmake' 'note' 'none in the VS Code extension here - cmake builds the images'
     } else {
         Write-Item 'cube-cmake' 'ok' $cmake
     }

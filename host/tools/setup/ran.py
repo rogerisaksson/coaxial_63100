@@ -7,6 +7,8 @@ from tools import HOST, REPO
 
 #: The folder setup keeps its own files in, out of git: the install page's log, the python setup laid into.
 KEPT = os.path.join(REPO, '.cache', 'setup')
+#: A shell's exit code for a program that is not there.
+NONE = 127
 #: A subprocess' words as text, whatever a program writes.
 TEXT = {'text': True, 'encoding': 'utf-8', 'errors': 'replace'}
 
@@ -17,7 +19,7 @@ def asked(argv, **kw):
         run = subprocess.run(argv, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL,
                              check=False, **TEXT, **kw)
     except OSError as e:
-        return 127, str(e)
+        return NONE, str(e)
     return run.returncode, run.stdout
 
 
