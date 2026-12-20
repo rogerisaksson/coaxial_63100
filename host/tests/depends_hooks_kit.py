@@ -92,6 +92,42 @@ NUMPY = {'host/machine/law/x.py': 'import functools\nimport numpy as np\nfrom to
          'host/tools/sim/z.py': 'import numpy as np\ndef told(a):\n    return np.mean(a)\n'}
 
 
+#: Each way round the array rule found in its review, in a loop's function `control`, and what is told of it.
+RUN = 'def run(g):\n    g["c"] = control\n'
+ROUND = {
+    'from numpy import *\ndef control(g):\n    return sin(g)\n': 'sin',
+    'import importlib\nN = importlib.import_module("numpy")\ndef control(g):\n    return N.sin(g)\n': 'N.sin',
+    'import numpy as np\nm = np\ndef control(g):\n    return m.sin(g)\n': 'm.sin',
+    'import numpy as np\n_sin = np.sin\ndef control(g):\n    return _sin(g)\n': '_sin',
+    'import numpy as np\ndef control(g):\n    f = np.maximum\n    return f(g, 0)\n': 'f',
+    'def control(g):\n    return g["x"].dot(g["y"])\n': '.dot',
+    'def control(g):\n    t = 0.0\n    for i in range(9):\n        t += g["a"][i] * g["b"][i]\n    return t\n':
+        'a loop over indexed numbers',
+    'import torch\ndef control(g):\n    return torch.sin(g)\n': 'torch.sin',
+    'import numpy as np\ndef laid(g):\n    return np.zeros(3)\ndef control(g):\n    return laid(g)\n':
+        'machine.law.x.laid laid anew',
+    'import numpy as np\nclass A:\n    def __init__(self):\n        self.x = np.zeros(3)\ndef control(g):\n    return A()\n':
+        'machine.law.x.A.__init__ laid anew'}
+
+
+def _check_rounds(report):
+    """No way found round the array rule stands: an alias, a star, a name imported, an array's method, a Python loop, a
+    thing laid anew each pass, a folder not yet there, a tool's function a loop calls."""
+    from tools.dev import hot_numpy
+
+    def told(texts):
+        hot = hot_numpy.judged({path: hot_numpy.read(path, text) for path, text in texts.items()})
+        return [what for _path, uses, _twin in hot.values() for _line, what in uses]
+    missed = {text: told({'host/machine/law/x.py': text + RUN}) for text, what in ROUND.items()
+              if told({'host/machine/law/x.py': text + RUN}) != [what]}
+    sine = 'import numpy as np\ndef %s(g):\n    return np.sin(g)\n'
+    new = told({'host/newpkg/x.py': sine % 'control' + RUN})
+    tool = told({'host/tools/sim/h.py': sine % 'f',
+                 'host/machine/law/x.py': 'from tools.sim import h\ndef control(g):\n    return h.f(g)\n' + RUN})
+    report.check('no way round the array rule found in its review stands', not missed and new == tool == ['np.sin'],
+                 (missed, new, tool))
+
+
 def _check_numpy(report):
     """`tools.dev.hot_numpy`: what a loop runs is told from what is compiled, laid once or a tool's; growth stops the
     commit, a move or a swap does not, a twin grows with its C alone; the tree's own law reads so too."""
@@ -110,10 +146,11 @@ def _check_numpy(report):
     moved = read(dict(NUMPY, **{'host/machine/way/y.py': way.replace('np.abs(g)', 'g'),
                                 'host/machine/law/x.py': law.replace('np.asarray(g)', 'np.hypot(g, g)')}))
     twin = read(dict(NUMPY, **{'host/machine/way/y.py': way.replace('g @ g', 'g @ g @ g')}))
+    said = read(dict(NUMPY, **{'host/machine/way/y.py': '"""near is wbc_near.c\'s twin."""\n' + way}))
     got = [[(h['rule'], h['path'][-4:], h['line']) for h in hot_numpy.grown(now, [was], c)] for now, c in (
-        (more, []), (moved, []), (twin, []), (twin, ['wbc/src/wbc_far_rows.c']), (was, []))]
-    report.check('a commit that adds one stops; one moved and one swapped pass; a twin grows with its C alone',
-                 got == [[('HOT_NUMPY', 'y.py', 3)], [], [('HOT_TWIN', 'y.py', 6)], [], []], got)
+        (more, []), (moved, []), (twin, []), (twin, ['wbc/src/wbc_far_rows.c']), (was, []), (said, []))]
+    report.check('a commit that adds one stops; one moved, one swapped and one named a twin since pass; a twin grows '
+                 'with its C alone', got == [[('HOT_NUMPY', 'y.py', 3)], [], [('HOT_TWIN', 'y.py', 6)], [], [], []], got)
     texts = {}
     for path in hot_static.listed(('host/machine/', 'host/tools/cores/'), ('.py',)):
         with open(os.path.join(HOST, path[5:]), encoding='utf-8') as f:
@@ -131,6 +168,33 @@ MAGIC = {'host/machine/library/x.toml': '[arm]\nmass_kg = 1.234\n',
                                'def f(p):\n    """Read log.txt."""\n    open("log.txt")\n    g("10.0.0.7:80", ".txt", "*.txt")\n'
                                '    p.add_argument("--x", default=0.71, help="log.txt")\n    return 0.39 * p[17] + 0.5\n',
          'wbc/src/x.c': '#define A_M 0.37f\n#define B_M 0.37f /* m, why */\nfloat f(float a)\n{\n    return a * 0.39f;\n}\n'}
+
+
+#: Each way round the constants' rule found in its review: a text, where it stands, and the rule that tells it.
+HIDDEN = (('if True:\n    def f(a):\n        return a * 0.37\n', 'host/terminal/x.py', 'NUMBER'),
+          ('if True:\n    W = 0.37\n', 'host/terminal/x.py', 'UNSAID'),
+          ('if __name__ == "__main__":\n    run(0.37)\n', 'host/terminal/x.py', 'NUMBER'),
+          ('def f(:\n', 'host/terminal/x.py', 'UNREAD'), ('"""A thing."""\nA = 0.37\n', 'host/terminal/x.py', 'UNSAID'),
+          ('def f():\n    open("run.jsonl")\n', 'host/terminal/x.py', 'NAME'),
+          ('def f(env):\n    return env["COAXIAL_NEW"]\n', 'host/terminal/x.py', 'NAME'),
+          ('ARM_MASS, N = 1.234, 2     # kg\n', 'host/terminal/x.py', 'COPY'),
+          ('#: Where.\nHERE = "http://10.0.0.1:80"\n', 'host/terminal/x.py', 'COPY'),
+          ('#define F(x) ((x) * 0.37f)\n', 'wbc/src/x.c', 'UNSAID'), ('const float k = 0.37f;\n', 'wbc/src/x.c', 'UNSAID'))
+
+
+def _check_hidden(report):
+    """No way found round the constants' rule stands; numbers taken out of one package are no room in another."""
+    from tools.dev import magic_static
+    beside = {'host/machine/library/x.toml': '[arm]\nmass_kg = 1.234\n', 'host/coaxial/a.py': '#: W.\nAT = "http://10.0.0.1:80"\n'}
+
+    def judged(texts):
+        return magic_static.judged({path: magic_static.read(path, text) for path, text in texts.items()})
+    missed = [(text, rule) for text, path, rule in HIDDEN
+              if [r[6:] for r, p, _line, _what in judged({**beside, path: text}) if p == path] != [rule]]
+    num = 'def f(a):\n    return a * 0.39\n'
+    across = magic_static.grown(judged({'host/terminal/x.py': num}), [judged({'host/tools/render/x.py': num * 9})])
+    report.check("no way round the constants' rule found in its review stands, nor one package's room in another",
+                 not missed and len(across) == 1, (missed, across))
 
 
 def _check_magic(report):
@@ -201,5 +265,7 @@ def test_hooks_rules(report):
     forms be; the tree stands, its held-apart rows exact, every allowance still needed."""
     _check_planted(report)
     _check_numpy(report)
+    _check_rounds(report)
     _check_magic(report)
+    _check_hidden(report)
     _check_tree(report)

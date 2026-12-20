@@ -12,17 +12,19 @@ follows from them, a named constant the rest, its unit and reason said. Own Pyth
 
 - MAGIC_NUMBER: a number inside a function that is no count, unit's factor or power (tools/dev/magic_audit.py), a
   command line's argument aside;
-- MAGIC_NAME: a file's name, an absolute path, an address or a port inside a function (NAMES);
+- MAGIC_NAME: a file's name, an absolute path, an address, a port or a variable of the environment inside a function
+  (NAMES);
 - MAGIC_COPY: a named constant a spec or another module states already, by a word of its name and its value, unless
-  test_mirrors holds the two alike (MIRRORED);
+  test_mirrors holds the two alike (MIRRORED); a name of NAMES' kind that another module states, by its value alone;
 - MAGIC_UNSAID: a named number nothing tells of: no comment on its line or over its block, no docstring under it, its
   name in no docstring of its module or class - and no meaning its value itself tells: one of mathematics' (MATHS),
-  the next of an enumeration, a colour of three bytes, a character's code.
+  the next of an enumeration, a colour of three bytes, a character's code;
+- MAGIC_UNREAD: a text that is no Python or no TOML, which none of these could read.
 
 The meta-compiler's own files (SOLVERS) are definitions: their numbers stand where the numbers belong.
 
 Under the roots magic_audit holds at none, one number stops the commit. Elsewhere and by the other rules a commit is
-stopped where it adds more than it takes away, tree-wide: what is moved or swapped for another passes.
+stopped where it adds more than it takes away in a package: what is moved or swapped there for another passes.
 """
 import argparse
 import ast
@@ -38,9 +40,11 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspa
 from tools.dev import blobs, magic_audit, misra, token_budget
 
 ENDS = ('.py', '.c', '.h', '.toml')
-#: A string that is a file's name, an absolute path, an address or a port, whole; an ending or a glob alone is none.
-NAMES = re.compile(r'(?:[^\s*?]*[\w%})]\.(?:toml|json|lisp|csv|png|jpg|svg|gif|np[yz]|bin|log|txt|md|[ch]|py|js|html|css|dll'
-                   r'|so|exe|fbx|step|stl|obj|glb|xml|ya?ml|pkl|db|elf|hex|resc?|repl|ps1|sh|lock|cfg|ini)'
+#: A string that is a file's name, an absolute path, an address, a port or an environment's variable of ours, whole; an
+#: ending or a glob alone is none.
+NAMES = re.compile(r'(?:[^\s*?]*[\w%})]\.(?:toml|jsonl?|lisp|[ct]sv|png|jpe?g|svg|gif|bmp|webp|np[yz]|bin|log|txt|md|[ch]|py|js'
+                   r'|html|css|dll|so|exe|fbx|step|stl|obj|glb|xml|ya?ml|pkl|db|sqlite|elf|hex|resc?|repl|ps1|sh|lock|cfg|ini'
+                   r'|ioc|ld|onnx|pt|mp4|wav|zip|gz|tar|whl|cmake|ipynb|pdf)|COAXIAL_[A-Z0-9_]+'
                    r'|(?:[A-Za-z]:[\\/]|~/|/(?:tmp|usr|etc|var|home|dev|opt|mnt|proc|sys)/)\S*|\w+://\S+'
                    r'|\d{1,3}(?:\.\d{1,3}){3}(?::\d+)?|localhost(?::\d+)?|COM\d+)')
 #: Digits a value must carry to be taken for a copy of another: fewer meet by chance; and the words that tie none.
@@ -61,7 +65,10 @@ SAID_PY, SAID_C = ('#',), ('/*', '//', '*/')
 #: A rule drawn across a file: a heading, no reason.
 BANNER = re.compile(r'[-=]{4}')
 #: A C constant: its name, its number.
-DEFINED = re.compile(r'^\s*(?:#\s*define\s+(\w+)\s+|static\s+const\s+\w+\s+(\w+)\s*=\s*)\(?(-?(?:\d+\.\d*|\.\d+|\d+)(?:[eE][-+]?\d+)?)[fFuUlL]*\)?')
+DEFINED = re.compile(r'^(?:\s*#\s*define\s+(\w+)\s+|(?:static\s+)?const\s+\w+\s+(\w+)\s*=\s*)\(?(-?(?:\d+\.\d*|\.\d+|\d+)(?:[eE][-+]?\d+)?)[fFuUlL]*\)?')
+#: A C macro that reckons: its name, what it stands for; and a number in that.
+MACRO = re.compile(r'^\s*#\s*define\s+(\w+)(?:\([^)]*\))?\s+(.*)')
+IN_MACRO = re.compile(r'(?<![\w.])(\d+\.\d*(?:[eE][-+]?\d+)?|\d+[eE][-+]?\d+)[fFlL]?\b')
 #: What is a definition where it stands, its meaning beside it: a command line's argument and help; and a C struct's
 #: layout, its sizes the C's.
 ARGUMENT, LAYOUT = 'add_argument', '_fields_'
@@ -127,8 +134,8 @@ def _said(lines, first, last, marks):
 
 
 def _words_of(*nodes):
-    """The words of the docstrings of `nodes`: the constants they name are told of there."""
-    return {word for node in nodes for word in re.findall(r'\w+', ast.get_docstring(node) or '')}
+    """The words of the docstrings of `nodes`, an article's length left out: the constants they name are told of there."""
+    return {word for node in nodes for word in re.findall(r'\w+', ast.get_docstring(node) or '') if len(word) > 1}
 
 
 def _python(path, text):
@@ -145,9 +152,15 @@ def _python(path, text):
         hits += [['MAGIC_NAME', n.lineno, '%r in %s' % (n.value, fn.name)] for n in ast.walk(fn)
                  if isinstance(n, ast.Constant) and isinstance(n.value, str) and id(n) not in told
                  and NAMES.fullmatch(n.value)]
-    for level in [tree] + [n for n in tree.body if isinstance(n, ast.ClassDef)]:
+    for guard in [n for n in magic_audit.level(tree.body) if _guards(n)]:                       # what a script runs
+        hits += [['MAGIC_NAME' if isinstance(n.value, str) else 'MAGIC_NUMBER', n.lineno, '%r in a script' % (n.value,)]
+                 for s in guard.body for n in ast.walk(s) if isinstance(n, ast.Constant) and id(n) not in stated
+                 and (NAMES.fullmatch(n.value) if isinstance(n.value, str) else isinstance(n.value, (int, float))
+                      and not magic_audit.trivial(n.value))]
+    for level in [tree] + [n for n in magic_audit.level(tree.body) if isinstance(n, ast.ClassDef)]:
         last, docs = math.nan, _words_of(tree, level)
-        for s, under in zip(level.body, level.body[1:] + [None]):
+        body = magic_audit.level(level.body)
+        for s, under in zip(body, body[1:] + [None]):
             if not isinstance(s, (ast.Assign, ast.AnnAssign)) or s.value is None:
                 continue
             target = s.targets[0] if isinstance(s, ast.Assign) else s.target
@@ -164,9 +177,27 @@ def _python(path, text):
                     or isinstance(under, ast.Expr) and isinstance(under.value, ast.Constant))
             if values and not told and not _said(lines, s.lineno, s.end_lineno, SAID_PY):
                 hits.append(['MAGIC_UNSAID', s.lineno, name])
-            if len(values) == 1 and isinstance(s.value, (ast.Constant, ast.UnaryOp)):
-                named.append([name, values[0], s.lineno])
+            named += [[ast.unparse(t), v, s.lineno] for t, v in _pairs(target, s.value)]
     return hits, named
+
+
+def _guards(node):
+    """Whether `node` is a script's guard, `if __name__ == '__main__':`."""
+    return isinstance(node, ast.If) and '__main__' in ast.unparse(node.test)
+
+
+def _pairs(target, value):
+    """[(target, value)] of `A = 1.5` or `A, B = 1.5, 'x.y'`: each constant a number not trivial, or a NAMES name."""
+    both = isinstance(target, ast.Tuple) and isinstance(value, ast.Tuple) and len(target.elts) == len(value.elts)
+    out = []
+    for t, v in zip(target.elts, value.elts) if both else [(target, value)]:
+        sign, v = (-1.0, v.operand) if isinstance(v, ast.UnaryOp) and isinstance(v.op, ast.USub) else (1.0, v)
+        held = v.value if isinstance(v, ast.Constant) else None
+        if isinstance(held, str) and NAMES.fullmatch(held):
+            out.append((t, held))
+        elif isinstance(held, (int, float)) and not magic_audit.trivial(held) and not _maths(abs(float(held))):
+            out.append((t, abs(sign * float(held))))
+    return out
 
 
 def _c(path, text):
@@ -174,7 +205,10 @@ def _c(path, text):
             if not _maths(abs(value))]
     lines, named, last = text.splitlines(), [], math.nan
     for at, line in enumerate(lines, 1):
-        got = DEFINED.match(line)
+        got, macro = DEFINED.match(line), MACRO.match(line)
+        if macro and not got and not _said(lines, at, at, SAID_C) and any(
+                not magic_audit.trivial(float(n)) and not _maths(float(n)) for n in IN_MACRO.findall(re.sub(r'"[^"]*"', '', macro[2]))):
+            hits.append(['MAGIC_UNSAID', at, macro[1]])
         if not got:
             continue
         name, value = got[1] or got[2], float(got[3])
@@ -198,9 +232,9 @@ def read(path, text):
             return [], [], [[n.value, None] for n in ast.walk(ast.parse(text)) if isinstance(n, ast.Constant)
                             and isinstance(n.value, str) and n.value.isidentifier()]
         hits, named = (_python if path.endswith('.py') else _c)(path, text)
-    except (SyntaxError, tomllib.TOMLDecodeError):
-        return [], [], []
-    return hits, [row for row in named if digits(row[1]) >= DIGITS], []
+    except (SyntaxError, tomllib.TOMLDecodeError) as fault:
+        return [['MAGIC_UNREAD', getattr(fault, 'lineno', 0) or 0, str(fault)]], [], []
+    return hits, [row for row in named if isinstance(row[1], str) or digits(row[1]) >= DIGITS], []
 
 
 def judged(reads):
@@ -212,8 +246,12 @@ def judged(reads):
         for key, value in stated:
             spec[value].append((os.path.basename(path), key))
         for name, value, line in named:
-            held[name.lstrip('_'), value].append((path, line))
+            held['' if isinstance(value, str) else name.lstrip('_'), value].append((path, line))
     for (name, value), rows in held.items():
+        if isinstance(value, str):                                       # a name states itself, whatever it is called
+            apart = [row for row in rows if row[0] != rows[0][0]]
+            hits += [('MAGIC_COPY', path, line, '%r, also in %s' % (value, rows[0][0])) for path, line in apart]
+            continue
         of = [(f, key) for f, key in spec.get(value, ()) if _words(name) & _words(key)]
         if of:
             hits += [('MAGIC_COPY', path, line, '%s = %g, %s of %s' % ((name, value) + of[0][::-1])) for path, line in rows]
@@ -222,18 +260,22 @@ def judged(reads):
     return hits
 
 
+def _side(path):
+    return '/'.join(path.split('/')[:2]), magic_audit.held(path)
+
+
 def grown(now, before):
-    """What `now` (`judged`) adds to each of `before`, its parents': the hits, each rule's apart and the roots
-    magic_audit holds at none apart from the rest."""
+    """What `now` (`judged`) adds to each of `before`, its parents': the hits, each rule's and each package's (its path's
+    first two names) apart, the roots magic_audit holds at none apart from the rest."""
     hits = []
     trees = [collections.defaultdict(collections.Counter) for _ in [now] + before]
     for tree, rows in zip(trees, [now] + before):
         for rule, path, _line, what in rows:
-            tree[rule, magic_audit.held(path)][path, what] += 1
+            tree[rule, _side(path)][path, what] += 1
     for group, counts in trees[0].items():
         more = blobs.grown(counts, [tree[group] for tree in trees[1:]])
         for rule, path, line, what in sorted(now, reverse=True):
-            if rule == group[0] and more.get((path, what), 0) > 0:
+            if (rule, _side(path)) == group and more.get((path, what), 0) > 0:
                 more[path, what] -= 1
                 hits.append({'rule': rule, 'path': path, 'line': line, 'detail': what})
     return sorted(hits, key=lambda h: (h['path'], h['line'], h['rule']))

@@ -220,14 +220,27 @@ def scan_py(rel, text):
                     continue
                 hits.append((rel, child.lineno, fn_name, val))
 
-    for node in tree.body:
+    for node in level(tree.body):
         if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
             visit_fn(node, node.name)
         elif isinstance(node, ast.ClassDef):
-            for item in node.body:
+            for item in level(node.body):
                 if isinstance(item, (ast.FunctionDef, ast.AsyncFunctionDef)):
                     visit_fn(item, '%s.%s' % (node.name, item.name))
     return hits
+
+
+def level(body):
+    """The statements a module's or a class's own level runs: `body`'s, and those under its `if`, `try`, `with` and loops."""
+    out = []
+    for node in body:
+        out.append(node)
+        if not isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+            for part in ('body', 'orelse', 'finalbody'):
+                out += level(getattr(node, part, []))
+            for handler in getattr(node, 'handlers', []):
+                out += level(handler.body)
+    return out
 
 
 def scan_c(rel, raw):
