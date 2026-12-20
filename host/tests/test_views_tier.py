@@ -127,7 +127,7 @@ def test_the_front_page_node_plan_and_graphics(report):
     atlas_emu = menu_nodes.plan_of('atlas', 'emulator://', free=6, has_renode=True)
     la_u, ra_u = boards.limb_urls('emulator://', 'LA'), boards.limb_urls('emulator://', 'RA')
     from tools.emu import probes
-    far = [3] + [3 << (1024 + 2 * k) for k in range(1, 4)]     # cores no relay's job holds
+    far = [3] + [3 << (256 + 2 * k) for k in range(1, 4)]      # cores no relay's job holds
     found2, caches2 = [(0, m) for m in far[:2]], [sum(far[:2])]
     found4, caches4 = [(0, m) for m in far], [sum(far)]
     res2 = probes.renode_cores(host=(found2, caches2), sim_running=False)
