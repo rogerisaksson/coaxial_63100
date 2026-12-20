@@ -13,13 +13,13 @@ def armed(flown, rigs, models, side_by_side, told):
     all started at once on that command: started as each was armed, their rotors came up
     a board's arming's jitter apart. The stand-ins one after another, as they compute; `told` (k, n)
     as the k-th of n is armed."""
-    outcomes = []
+    outcomes, pairs = [], list(zip(rigs, models))     # the barriers' parties: the boards armed, no more
     if side_by_side:
-        count, lock, armed = len(rigs), threading.Lock(), [0]
+        count, lock, armed = len(pairs), threading.Lock(), [0]
         # Every board's STO armed, then each bus's pilot once from the SIL (the barrier's action) - a board a
         # Renode, a bus a board; every board armed, then all started.
         def pilot():
-            for rig in {rig.port: rig for rig in rigs}.values():
+            for rig in {rig.port: rig for rig, _model in pairs}.values():
                 rig.pilot(PILOT_VOLTS)
         piloted = threading.Barrier(count, action=pilot)
         start = threading.Barrier(count)
@@ -38,16 +38,16 @@ def armed(flown, rigs, models, side_by_side, told):
                 start.abort()
                 raise
         with ThreadPoolExecutor(max_workers=count) as pool:
-            futures = [pool.submit(arm, pair) for pair in zip(rigs, models)]
+            futures = [pool.submit(arm, pair) for pair in pairs]
         outcomes = [(None, f.exception()) if f.exception() is not None else (f.result(), None) for f in futures]
     else:
-        for k, pair in enumerate(zip(rigs, models), 1):
+        for k, pair in enumerate(pairs, 1):
             try:
                 outcomes.append((flown.arm(pair[0], rotor_m=pair[1]), None))
             except BaseException as exc:
                 outcomes.append((None, exc))
                 break
-            told(k, len(rigs))
+            told(k, len(pairs))
     failed = [exc for _rotor, exc in outcomes if exc is not None]
     return ([rotor for rotor, _exc in outcomes if rotor is not None],
             next((exc for exc in failed if not isinstance(exc, threading.BrokenBarrierError)), None)

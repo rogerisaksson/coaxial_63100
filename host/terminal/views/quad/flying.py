@@ -228,9 +228,14 @@ def _untold(_share, _words):
 
 
 def _models(craft, count):
-    """The motor and propeller on each of the `craft`'s `count` boards."""
-    return [model for _name, model in craft.DRIVES] if hasattr(craft, 'DRIVES') else (
-        getattr(craft, 'ROTOR', pull.ROTOR),) * count
+    """The motor and propeller on each of the `craft`'s `count` boards: a board a drive, a count the craft's drives
+    are not refused by name - two boards on the helicopter's one armed one and held it for the other."""
+    if not hasattr(craft, 'DRIVES'):
+        return (getattr(craft, 'ROTOR', pull.ROTOR),) * count
+    if len(craft.DRIVES) != count:
+        raise ValueError('the %s drives %s, a board each: %d boards asked' % (
+            craft.__name__.rpartition('.')[2], ', '.join(name for name, _model in craft.DRIVES), count))
+    return [model for _name, model in craft.DRIVES]
 
 
 def _linked(opened, buses, count, told):
@@ -256,11 +261,11 @@ class Flight:
     def __init__(self, craft, flown, count, port=None, told=None, sim_placed=False):
         told = told or _untold
         self.flown, self.rotors, self.mirror = flown, [], None
-        buses = _buses(port, count, sim_placed)
+        models, buses = _models(craft, count), _buses(port, count, sim_placed)
         self.buses, opened = sorted(set(buses)), []
         try:
             _linked(opened, buses, count, told)
-            self.rotors, failed = arming.armed(flown, opened, _models(craft, count), bool(buses), lambda k, n: told(
+            self.rotors, failed = arming.armed(flown, opened, models, bool(buses), lambda k, n: told(
                 ARMED_FROM + ARMED_SHARE * k / n, '%d OF %d BOARDS ARMED' % (k, n)))
             if failed is not None:
                 raise failed
