@@ -13,6 +13,7 @@ its body's statics, and each drive's parts, ratio, peak, speed and range - of it
 import math
 import os
 import sys
+from typing import Any
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 
@@ -30,7 +31,7 @@ def path(robot=None):
     return os.path.join(REPO, 'host', 'lisp', 'humanoid', 'builds', PAGE % (robot or mechatronics.ROBOT))
 
 
-def laid():
+def laid() -> dict[str, Any]:
     """{robot, body, modes, drives}: its manifest's numbers, its figure laid on its loop."""
     from machine.body import drives, mechatronics
     from machine.law import latent, modal

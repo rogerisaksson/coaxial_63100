@@ -30,7 +30,7 @@ sys.path.insert(0, HOST)
 #: A case rests this long before it is read, and is read this long, s.
 REST_S, READ_S = 6.0, 8.0
 #: The bench's cases, each the scenario it rests in (`scenarios.SCENARIOS`): None the flat floor, stood.
-BENCH = {'stood': None, 'sat': 'chair', 'lain': 'bed'}
+BENCH: dict[str, str | None] = {'stood': None, 'sat': 'chair', 'lain': 'bed'}
 #: The lodge's cases, each the verb said at the robot's dock (`house.GOALS`).
 LODGE = {'lodge_sat': 'sit_chair', 'lodge_lain': 'lie_bed'}
 #: The robot's own bodies read.
@@ -151,11 +151,12 @@ def bench(case):
     READ_S past where its second is said (none: its end), read each pass of its last READ_S."""
     from tools.sim import scenarios
     from tools.sim.player import played
-    if BENCH[case] is None:
+    seat = BENCH[case]
+    if seat is None:
         plan, seconds = played('-%g' % (REST_S + READ_S))
         scenarios.SCENARIOS['creep'] = ('flat', plan, seconds, 'stands', None)
     else:
-        scene, plan, seconds, verdict, stunt = scenarios.SCENARIOS[BENCH[case]]
+        scene, plan, seconds, verdict, stunt = scenarios.SCENARIOS[seat]
         seconds = (plan[1][0] if len(plan) > 1 else seconds) + REST_S + READ_S
         scenarios.SCENARIOS['creep'] = (scene, plan[:1], seconds, verdict, stunt)
     kept, named, seen, slides, angles = [], {}, {}, {}, []

@@ -98,7 +98,7 @@ class SimulatedAnalog(Input):
         raise KeyError('no channel carries signal %r; the board reports %r'
                        % (signal, named))
 
-    def burst(self, mask, samples, rate=None, trimmed=True):
+    def burst(self, mask, samples, rate=None, trimmed=True) -> dict[str, Any]:
         """The firmware's burst: each channel through the record (Board_CalApply), `trimmed`
         False the uncorrected read a zero takes."""
         chosen = {}

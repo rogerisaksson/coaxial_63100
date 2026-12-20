@@ -26,6 +26,7 @@ sole a free wrench read 72-143 N on its butt with none there and its soles pulli
 load cell.
 """
 import os
+from typing import Any
 
 os.environ.setdefault('OPENBLAS_NUM_THREADS', '1')
 
@@ -366,7 +367,8 @@ def _beside_fill(g, body, limbs, s, qpos):
         s0, s1 = limbs['shoulders']
         e0, e1 = limbs['elbows']
         slots = tuple((np.empty((2, 3)), np.empty(2), np.empty(2), np.empty(len(qpos))) for _ in range(2))
-        buf = g['_beside_buf'] = [len(qpos), 0, (h0, h1, s0, s1, e0, e1), slots]
+        buf: list[Any] = [len(qpos), 0, (h0, h1, s0, s1, e0, e1), slots]
+        g['_beside_buf'] = buf
     turn = buf[1] ^ 1
     buf[1] = turn
     h0, h1, s0, s1, e0, e1 = buf[2]

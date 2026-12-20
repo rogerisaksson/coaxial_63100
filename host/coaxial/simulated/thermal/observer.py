@@ -83,7 +83,7 @@ class SimulatedThermal(ThermalControl):
         #: The board's cadence, 30 s (THERMAL_SAMPLE_EVERY_MS), and its settle.
         self._every_s, self._settle_s = self.DEFAULT_EVERY_S, self.DEFAULT_SETTLE_S
         #: The sampler: phase currents and whether the bridge switches - no temperatures.
-        self._sample = sample or (lambda: {'amps': (0.0, 0.0, 0.0), 'switching': False})
+        self._sample: Callable[[], dict[str, Any]] = sample or (lambda: {'amps': (0.0, 0.0, 0.0), 'switching': False})
         #: The stand-in board wires these: its AFE rail, the drive's hold on the meter, what
         #: drops the stage, the compares' duty, the drive's clamp, the rotor's rpm.
         self._afe_on: Callable[[], bool] = lambda: False

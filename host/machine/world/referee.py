@@ -4,6 +4,7 @@
     paired, averaged, address = referee.passing()    # wbc_pass.c's referee and the page's averages, bound once
 """
 import functools
+from typing import Any
 
 from machine.world import floor, steps
 from machine.senses import edge
@@ -36,9 +37,10 @@ def fallen(g, world):
         np = world._np
         down = {m.body(n).id for n in edge.SKIN if not n.endswith(('_shank', '_foot', '_toes'))}
         masks = (np.isin(m.geom_bodyid, list(down)), np.isin(m.geom_bodyid, list(floor.grounds(m))))
-        st = g['_ref_st'] = [m, masks, address(masks[0]), address(masks[1]), down, observer.parts(m),
-                             None, None, None, object(), None, None, None, None,
-                             (m.body('left_foot').id, m.body('right_foot').id)]
+        st: list[Any] = [m, masks, address(masks[0]), address(masks[1]), down, observer.parts(m),
+                         None, None, None, object(), None, None, None, None,
+                         (m.body('left_foot').id, m.body('right_foot').id)]
+        g['_ref_st'] = st
         g['_falls_by'] = (m, masks, (st[2], st[3]))
     raw_told = g['told']
     entry = g.get('active_entry')

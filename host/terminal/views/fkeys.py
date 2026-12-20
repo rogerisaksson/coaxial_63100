@@ -6,6 +6,7 @@ A thing keeps its key while the robot turns; a new one takes the first free; one
 the key of the one it faces least only HELD_RAD nearer facing, so two in a tie do not trade it.
 """
 import math
+from typing import Any
 
 #: The keys' count: F1 to F10.
 KEYS = 10
@@ -53,7 +54,8 @@ def _kept(state, now):
     tag = (state.get('scanner'), (now or {}).get('scenario'), (now or {}).get('epoch'))
     mem = state.get('slots')
     if mem is None or mem['of'] != tag:
-        mem = state['slots'] = {'of': tag, 'held': [None] * KEYS, 'miss': [0] * KEYS}
+        mem: dict[str, Any] = {'of': tag, 'held': [None] * KEYS, 'miss': [0] * KEYS}
+        state['slots'] = mem
     for name in ('dist', 'bounds'):
         mem.setdefault(name, [None] * KEYS)
     return mem

@@ -89,7 +89,7 @@ def sole(toes):
     return ((-half, -HEEL), (half, -HEEL), (half, front), (-half, front))
 
 
-def rows():
+def rows() -> dict[str, Any]:
     """What machine/body/reach_rows.py holds, {name: value}."""
     limits = stops()
     count = int(round((LENGTH - _U0_RAW) / _DU_RAW))

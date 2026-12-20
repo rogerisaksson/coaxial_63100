@@ -1,5 +1,6 @@
 """Gautier base-parameter Cholesky reduction, Huber identification, and single-drive fit (`sysid`)."""
 import math
+from typing import Any
 
 from machine import libm
 from machine.body import peripherals
@@ -21,7 +22,7 @@ def misfit(Y, tau, theta):
     return np.sqrt((left * left).sum(axis=0) / np.maximum(read(Y), 1))
 
 
-def base(lay, Y):
+def base(lay, Y) -> dict[str, Any]:
     """The base parameters of a campaign: {ind, dep, K, names}: theta_b = theta[ind] +
     K theta[dep], the columns of `ind` what its torques tell apart (Gautier, numerically),
     each of `dep` a combination of them - `Y` (N, driven, P) its regressor (`rows`). Pivoted
@@ -61,7 +62,7 @@ def projected(b, theta):
     return theta[b['ind']] + b['K'] @ theta[b['dep']]
 
 
-def identify(b, Y, tau, min_condition=1e-9):
+def identify(b, Y, tau, min_condition=1e-9) -> dict[str, Any]:
     """The base parameters fitted to `Y` (N, driven, P) and `tau` (N, driven) by Huber's estimate,
     each drive's rows against their own residual's scale (`robust.fitted`): {theta, names,
     uncertainty (relative, each, of the rows as weighed), trusted, condition, residual (N m rms a

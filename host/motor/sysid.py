@@ -1,4 +1,5 @@
 """A PMSM's constants recovered from its dq voltages and currents: least squares."""
+from typing import Any
 
 
 def _derivative(x, t):
@@ -53,7 +54,7 @@ def identify(vd, vq, id_, iq, omega, t, min_condition=1e-6):
     except np.linalg.LinAlgError:
         errors = np.full(4, float('inf'))
     names = ('r', 'ld', 'lq', 'lam')
-    got = {'r': r, 'ld': ld, 'lq': lq, 'lam': lam,
+    got: dict[str, Any] = {'r': r, 'ld': ld, 'lq': lq, 'lam': lam,
            'condition': condition, 'residual_v': rms,
            'samples': int(len(id_))}
     # Relative, since that is what a reader compares: 5 % on an inductance is a

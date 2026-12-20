@@ -3,6 +3,8 @@
 Separated from `peripherals.py` so every peripheral formula reads named, unit-bearing ratios while
 keeping `peripherals.py` concise and well within token budget.
 """
+from typing import Any
+
 
 #: Fieldbus timing, SEA observer share and wear-window ratios (`compile_peripherals`).
 THERMAL_BUS_TICKS = 10.0
@@ -111,7 +113,7 @@ SIGHT = {
 }
 
 #: Runtime session timings, shove presets and fall-detection bounds (`machine.process.sprung`).
-SPRUNG = {
+SPRUNG: dict[str, Any] = {
     'slice_s': 0.05, 'say_hz': 60.0, 'average_s': 0.05,
     'shoves_n': {'nudge': 38.0, 'push': 80.0, 'shove': 120.0}, 'shove_s': 0.12,
     'servo_share': (0.5, 1.0), 'down_deg': 50.0, 'down_m': 0.45,

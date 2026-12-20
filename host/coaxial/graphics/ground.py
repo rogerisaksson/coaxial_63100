@@ -4,6 +4,7 @@ The camera's world, not the board's: cast once per window size and scroll
 step, replayed against each frame's depth buffer.
 """
 import math
+from typing import Any
 
 from coaxial.graphics import approach
 from coaxial.graphics.raster import BRAILLE, BRAILLE_BITS
@@ -101,7 +102,8 @@ def ground_dot(cells, width, height, fx, fy, depth, line, *, fade=1.0):
     at = py * width + px
     cell = cells.get(at)
     if cell is None:
-        cell = cells[at] = [0, False, 0.0, 0, set(), fade]
+        cell: list[Any] = [0, False, 0.0, 0, set(), fade]
+        cells[at] = cell
     elif fade < 0.5 and cell[4]:
         return
     col = 1 if fx - px >= 0.5 else 0

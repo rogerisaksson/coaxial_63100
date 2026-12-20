@@ -1,4 +1,5 @@
 """Three frames vote per cell, so nothing blinks for one frame."""
+from typing import Any
 
 
 def _vote(held, now, grid, tone, width, height):
@@ -25,7 +26,7 @@ def steady(grid, tone, width, height, persist):
     and tone, unless the frames before and after it agree on something
     else - then that.
     """
-    frames = persist.get('steady')
+    frames: dict[str, Any] | None = persist.get('steady')
     if frames is None or frames['size'] != (width, height):
         frames = {'size': (width, height), 'held': []}
     held = frames['held']

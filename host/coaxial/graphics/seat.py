@@ -10,6 +10,7 @@ A sculpted anatomical gluteal cheek a side where the robot's buttock stands: an 
 stack a guard's air (`AIR_M`) off the mechanism and clear of the pelvis through the hip yaw's travel.
 """
 import math
+from typing import Any
 
 from coaxial.graphics.livery import BOLT, FRAME, PAD, VOID
 from machine.body import drives
@@ -216,7 +217,7 @@ def _seen_as(side, drive, pelvis):
             tuple((len(c), len(t_), first(c)) for c, t_ in pelvis))
 
 
-def _sculpt(side, drive, pelvis):
+def _sculpt(side, drive, pelvis) -> dict[str, Any]:
     """Shared C-infinity anatomical gluteal surface and smooth convex perimeter in left (+x) pelvis rest frame."""
     from coaxial.model.blocks import numpy as np
     key = _seen_as(side, drive, pelvis)

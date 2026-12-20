@@ -261,7 +261,7 @@ def case(share=SHARE, up=UP):
     return topo.case('shoulder hood', room, kept, held, loads, H_MM, share, extruded=True, mounted=motor)
 
 
-def shaped(log=None, share=SHARE, up=UP):
+def shaped(log=None, share=SHARE, up=UP) -> dict[str, Any]:
     """Run or load the SIMP-checked pectoral mount from `.cache/topo`."""
     return topo.shaped(case(share, up), log)
 

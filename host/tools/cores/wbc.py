@@ -4,6 +4,7 @@ The chain the firmware runs, on the arrays `tools.cores.model` writes; one libra
 """
 import ctypes
 import functools
+from typing import Any
 
 import numpy as np
 
@@ -312,7 +313,7 @@ class Core:
         base, q, u = _arr(base), _arr(q), _arr(u)
         return float(self.lib.wbh_seconds(_ptr(base), _ptr(q), _ptr(u), a, b, reps))
 
-    def stack(self, base, q, u, ask):
+    def stack(self, base, q, u, ask) -> dict[str, Any]:
         """One tick of the loop for `ask` (`machine.stack.wbc.step`'s dict): {tau, udot, wrench, bears,
         held, passes, over, load, jeff}, udot in u's order."""
         base, q, u, out = _arr(base), _arr(q), _arr(u), self._out
@@ -336,7 +337,7 @@ class Core:
         self._base[:], self._q[:], self._u[:] = base, q, u
         return self.wrench_laid(ask)
 
-    def wrench_laid(self, ask):
+    def wrench_laid(self, ask) -> dict[str, Any]:
         """The tick on `_base`, `_q` and `_u` as the caller filled them."""
         out = self._out
         self.lib.wbh_wrench(self._pb, self._pq, self._pu, ctypes.byref(ask_of(ask, self._ask)), ctypes.byref(out))

@@ -23,6 +23,7 @@ import math
 import os
 import re
 import sys
+from typing import Any
 
 if __package__ in (None, ''):
     sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
@@ -50,7 +51,7 @@ def cell():
 
 
 @functools.lru_cache(maxsize=None)
-def laid():
+def laid() -> dict[str, Any] | None:
     """{'cells', 'lay': (cells end to end, rows up, rows deep), 'box': (across, tall, deep) m, 'at': [(x, y, z)]
     the torso's frame}, or None for a build whose pack is not laid as built (no `[pack] lay`)."""
     from machine.body import mechatronics

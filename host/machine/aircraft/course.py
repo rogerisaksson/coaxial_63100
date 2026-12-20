@@ -13,6 +13,7 @@ and what stands about it are `grounds`'.
 import functools
 import itertools
 import math
+from typing import Any
 
 from machine.aircraft.aerobatics import DOWN, HOVER, OVER, PRESSED, resized
 from machine.aircraft import aerokin, course_line as _cl, grounds, quad
@@ -122,7 +123,7 @@ def _span(a, b, u):
 
 
 @functools.lru_cache(maxsize=16)
-def track(ways=None):
+def track(ways=None) -> dict[str, Any]:
     """The course's line through its gates (`laid`): where WAYS crosses them, or a craft's own
     crossings `ways` (`HELI_WAYS`, `ORNI_WAYS`), rows as WAYS', smoothed."""
     fine, marks, gates = [], [], grounds.GATES

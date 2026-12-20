@@ -126,11 +126,12 @@ def case() -> tuple[dict[str, Any], Any]:
     mounted[ring] = 1e3 * structural.CARBON[0] * share
     mounted[label == WEB] = 1e3 * structural.CARBON[0] * plate[label == WEB]
     own = union & keep & ~np.isin(label, (RING, WEB))
-    c = {'name': 'pelvis frame', 'room': bed(own), 'kept': bed((label == KEEPER) | eyes | boss) & bed(own),
-         'held': bed((label == KEEPER) & own), 'loads': loads, 'h': 1e3 * H_M, 'share': 1.0, 'extruded': False,
-         'plated': bed(np.where(np.isin(label, (4, 7)), 1e3 * structural.CARBON[0] * plate, 0.0)),
-         'mounted': bed(mounted),                        # a plate's layers lie up the bed's deep, the rest's up its up
-         'ways': bed(np.where(np.isin(label, [k for k, up in LABELS.values() if up == 1]), 2, 1).astype(np.int8))}
+    c: dict[str, Any] = {
+        'name': 'pelvis frame', 'room': bed(own), 'kept': bed((label == KEEPER) | eyes | boss) & bed(own),
+        'held': bed((label == KEEPER) & own), 'loads': loads, 'h': 1e3 * H_M, 'share': 1.0, 'extruded': False,
+        'plated': bed(np.where(np.isin(label, (4, 7)), 1e3 * structural.CARBON[0] * plate, 0.0)),
+        'mounted': bed(mounted),                        # a plate's layers lie up the bed's deep, the rest's up its up
+        'ways': bed(np.where(np.isin(label, [k for k, up in LABELS.values() if up == 1]), 2, 1).astype(np.int8))}
     return c, bed(label)
 
 
