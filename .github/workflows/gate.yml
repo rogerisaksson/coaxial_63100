@@ -57,6 +57,9 @@ on:
       python:
         description: the Python probing
         default: '3.12'
+      gl:
+        description: MuJoCo's renderer probed (MUJOCO_GL); the gate's where empty - EGL on Linux, CGL on a Mac
+        default: ''
       trace:
         description: the native transport's slow moments beside a red probe run (COAXIAL_NATIVE_TRACE)
         type: boolean
@@ -365,7 +368,7 @@ jobs:
       - shell: bash
         working-directory: host
         env:
-          MUJOCO_GL: ${{ runner.os == 'Linux' && 'egl' || '' }}
+          MUJOCO_GL: ${{ inputs.gl || (runner.os == 'Linux' && 'egl' || '') }}
           FILE: ${{ inputs.probe }}
           RUNS: ${{ inputs.runs }}
           ISA: ${{ inputs.isa }}
