@@ -149,7 +149,7 @@ def test_the_console_it_draws_on(report):
                  asked == [('handle', -11), ('get', 7), ('set', 7, 4)], str(asked))
 
     made = []
-    real = stage.Console
+    real = stage.Staged                # the console the page makes (`terminal.ui.window`)
 
     class Guessed(real):
         def __init__(self, *args, **kwargs):
@@ -159,11 +159,11 @@ def test_the_console_it_draws_on(report):
         @property
         def color_system(self):
             return 'truecolor' if made[-1] == 'truecolor' else '256'
-    stage.Console = Guessed
+    stage.Staged = Guessed
     try:
         console = stage.stage()
     finally:
-        stage.Console = real
+        stage.Staged = real
     report.check('a terminal guessed at 256 colours is drawn in truecolor',
                  made == [None, 'truecolor'] and console.color_system == 'truecolor',
                  str(made))
