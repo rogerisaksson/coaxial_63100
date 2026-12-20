@@ -4,6 +4,13 @@
 
 #include <stdint.h>
 
+/* The firmware names its DMA buffers' section as its ELF linker script has it (.buffers); a Mach-O
+   object names a section by its segment too, and takes no other. This host's copy lies in __DATA,
+   as the native board's (board/native/stm32h7xx.h). */
+#ifdef __APPLE__
+#define section(name) section("__DATA,buffers")
+#endif
+
 /* Milliseconds, off the fake clock (fake_uart.c). */
 uint32_t HAL_GetTick(void);
 
