@@ -11,7 +11,7 @@ from views_kit import Report
 
 def test_atomic_tty_beat_and_diff_encoding(report):
     """`tty_out.encode_rows` strips redundant SGR resets, row-diffs static rows cleanly, and `run_view`
-    delivers each `_Tube` frame in a single atomic write pinned tightly to `screen.drawn_at()`."""
+    delivers each `_Tube` frame in a single atomic write pinned tightly to `beat.drawn_at()`."""
     import io
     import re
     import statistics
@@ -21,7 +21,7 @@ def test_atomic_tty_beat_and_diff_encoding(report):
     from rich.segment import Segment
     from rich.style import Style
     from rich.text import Text
-    from terminal.ui import screen, stage, tty_out
+    from terminal.ui import beat, screen, stage, tty_out
 
     con = Console(file=io.StringIO(), force_terminal=True, width=40, height=6,
                   color_system='truecolor', theme=stage.THEME, highlight=False, legacy_windows=False)
@@ -57,7 +57,7 @@ def test_atomic_tty_beat_and_diff_encoding(report):
                    color_system='truecolor', theme=stage.THEME, highlight=False, legacy_windows=False)
 
     def _draw():
-        slots.append(screen.drawn_at())
+        slots.append(beat.drawn_at())
         return Text('beat %.5f' % slots[-1])
 
     period = 1.0 / 30.0
@@ -75,7 +75,7 @@ def test_atomic_tty_beat_and_diff_encoding(report):
         return
     beat_ok = (len(writes) == len(slots) == 20
                and statistics.median(errs_ms) < 0.8 and spread_ms < bound_ms
-               and screen.LEAD_MARGIN_S >= 0.004)
+               and beat.LEAD_MARGIN_S >= 0.004)
     report.check(name, encoded and beat_ok,
                  (same_cells, fewer_resets, diff_ok, len(writes), round(statistics.median(errs_ms), 3), said))
 
@@ -296,7 +296,7 @@ def test_beat_emit_no_double_count_hover_handoff_and_body_cache(report):
     from rich.text import Text
     from coaxial.graphics import gynoid, gynoid_cache, head_coax
     from terminal import loader, stand
-    from terminal.ui import ahead, screen, stage
+    from terminal.ui import ahead, beat, screen, stage
 
     writes, slots = [], []
 
@@ -314,7 +314,7 @@ def test_beat_emit_no_double_count_hover_handoff_and_body_cache(report):
                   color_system='truecolor', theme=stage.THEME, highlight=False, legacy_windows=False)
 
     def _draw():
-        slots.append(screen.drawn_at())
+        slots.append(beat.drawn_at())
         return Text('emit %.5f' % slots[-1])
 
     screen.run_view(con, False, 1.0 / 30.0, 18, _draw, scroll_keys=False)

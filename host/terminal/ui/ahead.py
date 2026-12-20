@@ -1,7 +1,7 @@
 """A page's 3D drawn a frame ahead in a process of its own, its raster its own.
 
 The render - a pure function of what it is given - is asked for the next frame as this one begins
-(at the next frame's instant on the beat, `screen.drawn_next`) and taken as that one begins: the
+(at the next frame's instant on the beat, `beat.drawn_next`) and taken as that one begins: the
 page's own work, its instruments and rich, on one core while the drawing takes another.
 
     ahead = Ahead('coaxial.graphics.gynoid', 'render')     # started; the page starts beside it

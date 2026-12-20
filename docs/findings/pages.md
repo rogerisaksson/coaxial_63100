@@ -36,9 +36,9 @@ The terminal's pages and what they draw. The host's other findings:
   later, rich's update 24 ms and 51 at p95 - a collection of the whole heap in
   the update (28 at p95 with none): on screen the helicopter flew 0.67-1.48 of
   the true speed frame to frame (p5-p95), "it jerks". Each frame now leaves on a
-  beat (`screen.Beat`: the last one's write and the 90th percentile of the work
+  beat (`beat.Beat`: the last one's write and the 90th percentile of the work
   since), the heap before the page frozen, the flight shown at the beat's
-  instant (`screen.drawn_at`): 0.98-1.02, the gap frame to frame 0.3 ms and 1.5
+  instant (`beat.drawn_at`): 0.98-1.02, the gap frame to frame 0.3 ms and 1.5
   at p95, a frame 61 ms where 55.
 - A helicopter frame was 52 ms: the 3D 23 (the rotors' rings 7, 192 lines of a
   few numpy calls each), rich 20 (the CRT 18: every cell of the screen a list,

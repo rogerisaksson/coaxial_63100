@@ -143,14 +143,8 @@ def encode_row(console, row, color_system, tbl) -> str:
             append(text)
             continue
         if style is None:
-            if cur_style is not None:
-                append(SGR_RESET)
-                cur_style = None
-                cur_plain = True
-            append(text)
-            continue
-        hit = tbl_get(id_(style))
-        if hit is not None and hit[0] is style:
+            open_seq, plain_fg = '', True
+        elif (hit := tbl_get(id_(style))) is not None and hit[0] is style:
             open_seq, plain_fg = hit[1], hit[2]
         else:
             open_seq, plain_fg = sgr_of(style, color_system, tbl)

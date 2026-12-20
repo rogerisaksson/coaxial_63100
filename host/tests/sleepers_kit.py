@@ -24,7 +24,7 @@ LEFT_S, EVEN_S = 0.008, 0.005
 def slept(dice, frames, period):
     """[(woke, slot)] of a bare sleeper on this host as it is now: `frames` frames of the view's work (20 to 45 ms
     at random), each slept to its slot on a `period` beat - a `period` after the last slot, or after the work where
-    that ran past it, as `screen.Beat` lays them: what the host's own scheduler leaves on any beat."""
+    that ran past it, as `beat.Beat` lays them: what the host's own scheduler leaves on any beat."""
     import time
     out, slot = [], time.perf_counter() + period
     for _ in range(frames):

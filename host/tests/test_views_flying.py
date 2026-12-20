@@ -97,7 +97,7 @@ def test_the_page_plays_it_back_never_ahead(report):
 
 def test_the_frames_leave_on_their_beat(report):
     """`screen.run_view`'s beat: a frame's draw 20 to 45 ms at random, yet each frame's bytes
-    leave at the instant it drew (`screen.drawn_at`) and the frames leave on an even beat - a
+    leave at the instant it drew (`beat.drawn_at`) and the frames leave on an even beat - a
     page playing a flight back shows it as it is seen -, as near as this host wakes a bare sleeper
     on that beat just before and after (`slept`) and the draw's own sleeps as the view runs - each
     one's lateness laid on its frame's slot, no process added beside it -: a host's load its own, not
@@ -108,7 +108,7 @@ def test_the_frames_leave_on_their_beat(report):
     import time
     import rich.console
     from rich.text import Text
-    from terminal.ui import refresh, screen
+    from terminal.ui import beat as beats, refresh, screen
     writes, drawn, dice = [], [], random.Random(3)
     before = slept(random.Random(5), 40, 0.05)
 
@@ -121,7 +121,7 @@ def test_the_frames_leave_on_their_beat(report):
             return True
 
     def draw():
-        drawn.append(screen.drawn_at())
+        drawn.append(beats.drawn_at())
         asked = dice.uniform(0.02, 0.045)
         began = time.perf_counter()
         time.sleep(asked)
@@ -138,19 +138,19 @@ def test_the_frames_leave_on_their_beat(report):
     beside = [(0.05 * k + lag, 0.05 * k) for k, lag in enumerate(late)]
     bare = [beat_of(each) for each in (before, beside, after)]
     host_worst, host_even = max(b[0] for b in bare), max(b[2] for b in bare)
-    beat = screen.Beat(0.05)
+    beat = beats.Beat(0.05)
     beat.wrote(1.0)
     cold_wait = beat.wait(1.0)
     beat.took(0.035)
     beat.took(0.025)
     warm_lead = beat.lead()
     warm_wait = beat.wait(1.0)
-    beat_spike = screen.Beat(0.05)
+    beat_spike = beats.Beat(0.05)
     beat_spike.took(10.0)
-    beat_ok = (cold_wait == 0.0 and warm_lead >= 0.035 + screen.LEAD_MARGIN_S - 1e-9
+    beat_ok = (cold_wait == 0.0 and warm_lead >= 0.035 + beats.LEAD_MARGIN_S - 1e-9
                and abs(warm_wait - max(0.0, refresh.laid(max(0.05, warm_lead)) - warm_lead
-                                       - 2.0 * screen.LEAD_MARGIN_S)) < 1e-9
-               and beat_spike.lead() <= screen.LEAD_MAX_S + 1e-9)
+                                       - 2.0 * beats.LEAD_MARGIN_S)) < 1e-9
+               and beat_spike.lead() <= beats.LEAD_MAX_S + 1e-9)
     name = 'each frame leaves at the instant it drew, on an even beat, and cold spikes cap Beat.lead'
     said = ('left %.1f ms from its instant at most, %.1f ms apart, gap to gap %.1f ms at p90; a bare sleeper here %.1f '
             'and %.1f, before, beside and after' % (1e3 * worst, 1e3 * apart, 1e3 * even, 1e3 * host_worst,

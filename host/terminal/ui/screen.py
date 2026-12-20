@@ -3,7 +3,6 @@
 Shared: the structure suite fails a definition that lives in two files.
 """
 import faulthandler
-import math
 import os
 import re
 import sys
@@ -21,6 +20,7 @@ from machine.process import collector
 from machine.rig.modes import HARDWARE, SIMULATED
 from machine.rig import ansi
 from terminal.ui import bindings, refresh, sto, tty_out
+from terminal.ui.beat import UI_HZ, Beat, aim, drawn_next, settled
 from terminal.ui.console import SELECT_KEYS, Keys, ignore
 from terminal.ui.rate import rate_of
 from terminal.ui.scroll import scroll_by, scroll_click, scroll_drag
@@ -277,76 +277,6 @@ def open_rig(banner, **kwargs):
         raise
 
 
-#: UI refresh rate between data draws so CRT/clock elements stay live, Hz.
-UI_HZ = 15.0
-
-#: A frame reaches the terminal its lead after its start: the LEAD_SHARE-th of the work - its draw
-#: and rich's update - of the last LEAD_FRAMES frames, LEAD_MARGIN_S over it, s.
-LEAD_FRAMES, LEAD_SHARE, LEAD_MARGIN_S, LEAD_MAX_S = 24, 0.9, 0.004, 0.25
-
-#: When the frame being drawn reaches the terminal and when the next will, on time.perf_counter's
-#: clock; None between frames.
-_DRAWN_AT: list = [None, None]
-
-
-def drawn_at():
-    """When the frame being drawn reaches the terminal, s (time.perf_counter): a page playing a
-    world back shows it at that instant - its motion in step with the frames as they are seen.
-    Now, outside a frame."""
-    return time.perf_counter() if _DRAWN_AT[0] is None else _DRAWN_AT[0]
-
-
-def drawn_next():
-    """When the frame after this one reaches the terminal, on the beat as it stands: what a page
-    drawing a frame ahead (`terminal.ui.ahead`) asks to be drawn for."""
-    return time.perf_counter() if _DRAWN_AT[1] is None else _DRAWN_AT[1]
-
-
-class Beat:
-
-    """A view's frames on an even beat: a frame's slot the last one's and the interval - the view's
-    `period` or the frames' `lead`, the longer -, no sooner than its own start and lead; the work
-    of the frames before measured (`took`), each frame's slot kept (`wrote`): its own, or when its
-    work ended where that was later."""
-
-    def __init__(self, period):
-        self.period, self.works, self.last = period, [], None
-
-    def lead(self):
-        if not self.works:
-            return 0.0
-        ordered = sorted(self.works)
-        idx = min(len(ordered) - 1, math.ceil(LEAD_SHARE * (len(ordered) - 1)))
-        raw = ordered[idx] + LEAD_MARGIN_S
-        if len(ordered) >= 4:
-            raw = min(raw, max(self.period, 2.0 * ordered[len(ordered) // 2] + LEAD_MARGIN_S))
-        return min(LEAD_MAX_S, raw)
-
-    def slot(self, began):
-        """When the frame begun at `began` is to be written."""
-        lead = self.lead()
-        due = began + lead
-        return due if self.last is None else max(due, self.last + refresh.laid(max(self.period, lead)))
-
-    def after(self, slot):
-        """When the frame after the one at `slot` is to be written, the beat as it stands."""
-        return slot + refresh.laid(max(self.period, self.lead()))
-
-    def wait(self, now):
-        """Seconds to idle after a frame before starting the next so the draw meets its beat."""
-        if self.last is None or (not self.works and self.period <= 1.0 / UI_HZ):
-            return 0.0
-        lead = self.lead()
-        target = self.after(self.last) - lead - 2.0 * LEAD_MARGIN_S
-        return max(0.0, target - now)
-
-    def took(self, seconds):
-        self.works = (self.works + [min(seconds, LEAD_MAX_S)])[-LEAD_FRAMES:]
-
-    def wrote(self, at):
-        self.last = at
-
-
 def _wait_frame(keys, page, shown, started, period):
     """Pace until `period` elapses from `started`, refreshing `page` at `UI_HZ` unless input arrives."""
     leaving, moved, typed = None, 0.0, []
@@ -365,105 +295,131 @@ def _unheld(*_args, **_kwargs):
     return None
 
 
-def run_view(board_view, console, period, frames, draw, on_input=None,
-             tick=None, mouse=False, on_click=None, on_drag=None,
-             scroll_keys=True, on_pan=None, select=SELECT_KEYS, pad=None, state=None):
+class _Frames:
+
+    """A page's frames on its `beat`, drawn into its `page`: the curtain's Live, or the tube holding each till its beat."""
+
+    def __init__(self, board_view, console, page, beat, stalls):
+        self.board_view, self.console, self.page, self.beat, self.stalls = board_view, console, page, beat, stalls
+        # a tube holds a frame and emits it on its beat; a bare Live (no terminal) has neither
+        self.can_hold = hasattr(page, 'hold') and not board_view.legacy_windows
+        self.hold, self.emit = getattr(page, 'hold', _unheld), getattr(page, 'emit', _unheld)
+        self.writer, self.flushed = getattr(page, 'writer', None), getattr(page, 'flushed', None)
+        self.count, self.shown = 0, None
+
+    def one(self, draw, period):
+        """The next frame, drawn by `draw` and sent on its beat; the slot after it where none was drawn - the one before
+        still waiting for the terminal (`tty_out.Writer`) -, else None."""
+        self.count += 1
+        started, idle_until, work_s = time.monotonic(), None, None
+        if self.stalls is not None:
+            faulthandler.dump_traceback_later(STALL_S, file=self.stalls)
+        began = time.perf_counter()
+        at = aim(self.beat, began)
+        if self.can_hold and self.flushed is not None and not self.flushed():
+            # none drawn: the frame waiting stays the one the next diff is made against, the keys read on the beat
+            worked, idle_until = time.perf_counter(), drawn_next()
+        elif self.can_hold:
+            worked, work_s = self._held(draw, period, began, at)
+        else:
+            worked, work_s = self._bare(draw, began, at)
+        if self.stalls is not None:
+            faulthandler.cancel_dump_traceback_later()
+        wrote_at = max(at, worked)
+        self.beat.wrote(wrote_at)        # a frame not drawn gives its slot up all the same: the beat goes on
+        settled()
+        if work_s is not None:
+            rate_of(self.board_view).tick(started, work_s=work_s, at=wrote_at,
+                                          size=(self.board_view.width, self.board_view.height))
+        return idle_until
+
+    def _held(self, draw, period, began, at):
+        """(when the frame drawn into the tube was done, its work and the terminal's write of the one before, s)."""
+        console = self.console
+        self.hold(True, sync=console, diff=console)
+        try:
+            self.shown = draw()
+            self.page.update(self.shown, refresh=True)
+            worked = time.perf_counter()
+            if self.count > 1:
+                self.beat.took(worked - began)
+            # written on its beat by the writer, waited for till a beat past it at the most: past that a terminal behind
+            self.emit(max(0.0, at - time.perf_counter()) + period, at=at)
+        finally:
+            self.hold(False, sync=console, diff=console)
+        return worked, (worked - began) + (self.writer.took if self.writer is not None else 0.0)
+
+    def _bare(self, draw, began, at):
+        """(when the frame drawn into a bare Live was done, its work and its write's past its slot, s)."""
+        with self.board_view:
+            self.shown = draw()
+            if self.console:
+                self.board_view._buffer.append(Segment(SYNC_BEGIN))
+            self.page.update(self.shown, refresh=True)
+            if self.console:
+                self.board_view._buffer.append(Segment(SYNC_END))
+            worked = time.perf_counter()
+            if self.count > 1:
+                self.beat.took(worked - began)
+            tty_out.sleep_until(at)
+        return worked, (worked - began) + max(0.0, time.perf_counter() - max(at, worked))
+
+
+def _typed(board_view, keys, moved, scroll_keys, on_input):
+    """A frame's `keys` no row bound: the arrows page the column, the rest and the wheel `on_input`'s."""
+    for step in (SCROLL_STEP[k] for k in keys if scroll_keys and k in SCROLL_STEP):
+        scroll_by(board_view, step)
+    if on_input is not None:
+        on_input([k for k in keys if not (scroll_keys and k in SCROLL_STEP)], moved)
+
+
+def _moused(board_view, keys, mouse, on_click, on_drag, on_pan):
+    """A frame's clicks and drags, the column's first, then the page's own; its pans the page's alone."""
+    for col, row in (keys.clicked() if mouse or on_click is not None else ()):
+        scroll_click(board_view, col, row)
+        (on_click or ignore)(col, row)
+    dx, dy = keys.dragged() if mouse or on_drag is not None else (0, 0)
+    if dx or dy:
+        scroll_drag(board_view, dy)
+        (on_drag or ignore)(dx, dy)
+    px, py = keys.panned()
+    if on_pan is not None and (px or py):
+        on_pan(px, py)
+
+
+def run_view(board_view, console, period, frames, draw, on_input=None, *, tick=None, mouse=False, on_click=None,
+             on_drag=None, scroll_keys=True, on_pan=None, select=SELECT_KEYS, pad=None, state=None):
     """Run a view loop: draw, pace at `period` (capped by `FPS_CAP`), and dispatch keys/mouse.
-    A frame is held till its beat (`Beat`, `drawn_at`); the heap built before the view is frozen and
+    A frame is held till its beat (`beat.Beat`, `beat.drawn_at`); the heap built before the view is frozen and
     no collector pass runs in the loop (`collector.Held`): its frames leave no cycle, each object freed
     by its count - a full pass in a frame held it 25 ms. A frame's keys on the page's
     `state` by its `pad` (`bindings.page`, the terminal's own alone without one): where the page
     leaves - 'menu', 'quit' or a page's code - returned; the arrows no row binds page the column,
     the rest and the wheel to `on_input` (keys, wheel)."""
     period = refresh.laid(max(period, 1.0 / FPS_CAP))
-    click, drag = on_click or ignore, on_drag or ignore
-    count, beat = 0, Beat(period)
-    stalls = _stall_log() if console else None
+    beat, stalls = Beat(period), _stall_log() if console else None
     try:
         with collector.Held(), tty_out.high_res_timer(), curtain(board_view) as page, Keys(
                 console, mouse=mouse, select=select, pan=on_pan is not None,
                 quits=frozenset(), menus=frozenset()) as keys:
-            # a tube holds a frame and emits it on its beat; a bare Live (no terminal) has neither
-            can_hold = hasattr(page, 'hold') and not board_view.legacy_windows
-            hold, emit = getattr(page, 'hold', _unheld), getattr(page, 'emit', _unheld)
-            writer, flushed = getattr(page, 'writer', None), getattr(page, 'flushed', None)
+            run = _Frames(board_view, console, page, beat, stalls)
             while True:
-                count += 1
-                started = time.monotonic()
-                if stalls is not None:
-                    faulthandler.dump_traceback_later(STALL_S, file=stalls)
-                began = time.perf_counter()
-                _DRAWN_AT[0] = beat.slot(began)
-                _DRAWN_AT[1] = beat.after(_DRAWN_AT[0])
-                if can_hold and flushed is not None and not flushed():
-                    # a frame still waiting for the terminal (`tty_out.Writer`): none drawn - the frame waiting stays
-                    # the one the next diff is made against -, the keys read on the beat
-                    worked, work_s, idle_until = time.perf_counter(), None, _DRAWN_AT[1]
-                elif can_hold:
-                    hold(True, sync=console, diff=console)
-                    idle_until = None
-                    try:
-                        shown = draw()
-                        page.update(shown, refresh=True)
-                        worked = time.perf_counter()
-                        if count > 1:
-                            beat.took(worked - began)
-                        # written on its beat by the writer, waited for till a beat past it at the most: past that
-                        # a terminal behind
-                        emit(max(0.0, _DRAWN_AT[0] - time.perf_counter()) + period, at=_DRAWN_AT[0])
-                    finally:
-                        hold(False, sync=console, diff=console)
-                    # the frame's work and the terminal's write of the one before, as the writer took it
-                    work_s = (worked - began) + (writer.took if writer is not None else 0.0)
-                else:
-                    idle_until = None
-                    with board_view:
-                        shown = draw()
-                        if console:
-                            board_view._buffer.append(Segment(SYNC_BEGIN))
-                        page.update(shown, refresh=True)
-                        if console:
-                            board_view._buffer.append(Segment(SYNC_END))
-                        worked = time.perf_counter()
-                        if count > 1:
-                            beat.took(worked - began)
-                        tty_out.sleep_until(_DRAWN_AT[0])
-                    work_s = (worked - began) + max(0.0, time.perf_counter() - max(_DRAWN_AT[0], worked))
-                if stalls is not None:
-                    faulthandler.cancel_dump_traceback_later()
-                wrote_at = max(_DRAWN_AT[0], worked)
-                beat.wrote(wrote_at)        # a frame not drawn gives its slot up all the same: the beat goes on
-                _DRAWN_AT[:] = [None, None]
-                if work_s is not None:
-                    rate_of(board_view).tick(started, work_s=work_s, at=wrote_at,
-                                             size=(board_view.width, board_view.height))
-                if (tick is not None and tick()) or (frames and count >= frames):
+                idle_until = run.one(draw, period)
+                if (tick is not None and tick()) or (frames and run.count >= frames):
                     return None
                 waited, room = time.monotonic(), beat.wait(time.perf_counter())
                 if idle_until is not None:     # a frame not drawn waits for the next slot, the keys read
                     room = max(room, idle_until - time.perf_counter())
-                leaving, moved, typed = _wait_frame(keys, page, shown, waited, room)
+                leaving, moved, typed = _wait_frame(keys, page, run.shown, waited, room)
                 leaving, rest = (leaving, ()) if leaving else bindings.act_on(pad or bindings.BARE, typed, state)
                 if leaving:
                     return leaving
-                for step in (SCROLL_STEP[k] for k in rest if scroll_keys and k in SCROLL_STEP):
-                    scroll_by(board_view, step)
-                if on_input is not None:
-                    on_input([k for k in rest if not (scroll_keys and k in SCROLL_STEP)], moved)
-                for col, row in (keys.clicked() if mouse or on_click is not None else ()):
-                    scroll_click(board_view, col, row)
-                    click(col, row)
-                dx, dy = keys.dragged() if mouse or on_drag is not None else (0, 0)
-                if dx or dy:
-                    scroll_drag(board_view, dy)
-                    drag(dx, dy)
-                px, py = keys.panned()
-                if on_pan is not None and (px or py):
-                    on_pan(px, py)
+                _typed(board_view, rest, moved, scroll_keys, on_input)
+                _moused(board_view, keys, mouse, on_click, on_drag, on_pan)
     except KeyboardInterrupt:
         return None
     finally:
-        _DRAWN_AT[:] = [None, None]
+        settled()
         if stalls is not None:
             faulthandler.cancel_dump_traceback_later()
             stalls.close()

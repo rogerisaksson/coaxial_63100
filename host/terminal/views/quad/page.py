@@ -18,9 +18,10 @@ from machine.body.heat import AMBIENT_C
 from terminal.loader import answer
 from terminal.ui import ahead as _ahead, chrome, recorder, renodes, worlds as _worlds
 from terminal.ui.ahead import GRACE_S as _AHEAD_GRACE_S
+from terminal.ui.beat import drawn_next
 from terminal.ui.console_mouse import WHEEL_STEP
 from terminal.ui.marquee import Marquee
-from terminal.ui.screen import FPS_CAP, closing, drawn_next, run_view, say
+from terminal.ui.screen import FPS_CAP, closing, run_view, say
 from terminal.ui.stage import boot, stage
 from terminal.ui.taskbar import room
 from terminal.views.playback import Playback

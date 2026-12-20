@@ -26,7 +26,7 @@ from terminal.views.humanoid_column import AMBIENT_C, RAD_S, actual, boxes, tele
 from terminal.views.humanoid_keys import CHARGE_MAX_N, PAD, charging, clicked, frame, heard, left, pad, rows_of
 from terminal.views.playback import Playback
 from terminal.views.scanner import VisionScanner, docked_vision
-from terminal.ui import ahead as _ahead, bindings, crt_fx, recorder, screen as _screen
+from terminal.ui import ahead as _ahead, beat as _beat, bindings, crt_fx, recorder, screen as _screen
 from terminal.ui.ahead import GRACE_S as _AHEAD_GRACE_S
 from terminal.ui.marquee import Marquee
 from terminal.ui.screen import PORT, FPS_CAP, closing, run_view, say
@@ -377,7 +377,7 @@ def _told(state):
     if state['recording'] is not None:
         recorder.added(state['recording'], rows_of(state, said))
     state['playback'].push(said)
-    now = state['now'] = state['playback'].at(_screen.drawn_next())
+    now = state['now'] = state['playback'].at(_beat.drawn_next())
     if now is not None:
         state['body'].shown(now['t'])
         if state.get('emu') is not None:

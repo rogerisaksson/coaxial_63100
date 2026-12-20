@@ -158,14 +158,15 @@ def test_a_frame_lasts_whole_refreshes_of_the_screen(report):
     a whole number of periods already is keeps its period, an unknown refresh leaves it as asked, and a beat whose
     work outruns its period steps a whole refresh at a time."""
     import os
-    from terminal.ui import refresh, screen
+    from terminal.ui import refresh
+    from terminal.ui.beat import Beat
     was = os.environ.get(refresh.ENV)
     laid = {}
     try:
         for hz in ('144', '60', '0'):
             os.environ[refresh.ENV] = hz
             refresh.interval.cache_clear()
-            beat = screen.Beat(refresh.laid(1.0 / 30.0))
+            beat = Beat(refresh.laid(1.0 / 30.0))
             beat.works = [0.045] * 8
             laid[hz] = (refresh.laid(1.0 / 30.0), refresh.laid(0.08), beat.after(0.0))
     finally:
