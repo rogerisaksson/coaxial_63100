@@ -75,6 +75,18 @@ tic-toc, roll, full tilt, burn, land).
   0 strikes (18.24 / 18.06 s heli, mean cyclic step 0.033, SOA <= 0.694; 18.08 /
   17.88 s orni, mean cyclic step 0.027, SOA <= 0.839); each page draws a
   distinct line (`quad.flight.ways`).
+- A stage's change, measured on the stunt cards calm at 120 Hz and on gusty
+  seeds 1-12 (the plan at 50 Hz, the step at 500 Hz, as the page flies): the
+  heading filter stepped its acceleration from 0 to its most in a tick and the
+  torques took the step whole - the tail 0.28-0.39 at home, funnel and poise.
+  Fed forward at each axis's own jerk (`solved.jerk`: the drive's moment slew
+  over the inertia; 6 418, 3 080, 15 258 rad/s^3 the helicopter's pitch, yaw
+  and roll, 3 959, 2 694, 4 468 the ornithopter's), the tail steps 0.22-0.25,
+  a stage's own 0.05-0.06; the whole flight's peak angular acceleration as it
+  was (138.6, 227.2 rad/s^2), four pirouette entries 0.6-2 % higher, inside
+  two sigma of the seeds. The course gate as a share and the governor's yaw as
+  a load each took a tail step for a peak (43.6 -> 50.5 rad/s^2): the gate
+  reverses +6.28 -> -2.4 rad/s inside the pirouette's ease.
 
 ## Drawn
 
