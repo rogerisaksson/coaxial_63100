@@ -144,6 +144,7 @@ def test_spares_are_taken_whole_and_none_left_behind(report):
     its work behind."""
     import os
     import tempfile
+    import time
 
     from tools.emu import emu_monitor, models, warm
     from tools.emu.emulator import ELF, Emulator, find_renode
@@ -210,6 +211,24 @@ def test_spares_are_taken_whole_and_none_left_behind(report):
     report.check('the emulator stopped and the spares ended, no Renode and no work is left',
                  stopped == 1 and renodes() == before and not warm.waiting() and not work,
                  (stopped, renodes() - before, work))
+
+    # 4. A spare ended as it comes up - its Renode started, its monitor not yet answering - ends its thread whole.
+    late, raised = warm.Spare(), []
+
+    def came():
+        try:
+            late.warm()
+        except BaseException as exc:    # the thread's own end is what is judged
+            raised.append(exc)
+    thread = threading.Thread(target=came)
+    thread.start()
+    while late.process is None and thread.is_alive():
+        time.sleep(0.01)
+    late.stop()
+    thread.join(emu_monitor.READY_S)
+    report.check('a spare ended as it comes up stops there: nothing raised in its thread, no Renode left',
+                 not raised and not thread.is_alive() and late.up.is_set() and not late.ok and renodes() == before,
+                 (raised, thread.is_alive(), late.ok, renodes() - before))
 
 
 #: A process that asks for each port of its line once told to, tells those granted and how many asks raised, and

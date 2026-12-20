@@ -153,9 +153,12 @@ class Spare:
         self._lock = threading.Lock()
 
     def warm(self):
-        """Started, waited on till its monitor answers, the models loaded and their assembly kept."""
+        """Started, waited on till its monitor answers, the models loaded and their assembly kept. Ended meanwhile
+        (`end` - a page left, a terminal closed as it came up) it stops where it is: the Renode it waits on is its
+        own name for it, the spare's being taken back by then - read there, a thread died on None."""
         try:
             started = spawned(self.port, self.monitor, self.log, ports=(self.console,))
+            process = started[0]
             with self._lock:
                 self.process, self.sink, self.job = started
                 gone = self.gone
@@ -163,13 +166,13 @@ class Spare:
                 self.end()
                 return
             deadline = time.monotonic() + _mon.READY_S
-            _mon.listening(self.log, self.process, time.time() + _mon.READY_S)
+            _mon.listening(self.log, process, time.time() + _mon.READY_S)
             while True:
                 try:
                     _mon.send_command(self, 'version')
                     break
                 except OSError:
-                    if self.process.poll() is not None or time.monotonic() > deadline:
+                    if self.gone or process.poll() is not None or time.monotonic() > deadline:
                         return
                     time.sleep(_mon.POLL_S)
             head = _mon.limb_head(_mon.ELF)
@@ -185,6 +188,13 @@ class Spare:
         except (OSError, RuntimeError):
             self.ok = False
         finally:
+            with self._lock:
+                # A command sent as the spare ended opened its monitor anew: closed here, as `end` would have.
+                sock, self.monitor_socket = (self.monitor_socket, None) if self.gone else (None, self.monitor_socket)
+                self.ok = self.ok and not self.gone
+            if sock is not None:
+                with contextlib.suppress(OSError):
+                    sock.close()
             self.up.set()
 
     def ready(self, source):
