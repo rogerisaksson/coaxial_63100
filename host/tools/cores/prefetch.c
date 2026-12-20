@@ -420,6 +420,40 @@ void pf_caches(uint64_t out[5])
 }
 
 #ifdef _WIN32
+/* The most regions of a module prefetched at once. */
+#define PF_RANGES 24u
+
+/* A module's region `mbi`, committed code or read-only data: laid into `ranges` after the `nr` there, and its span into
+   `out_span` where it is the code holding `sym_addr`, or the first code met. The ranges then laid. */
+static ULONG_PTR pf_region(const MEMORY_BASIC_INFORMATION *mbi, uint64_t sym_addr, pf_mem_range_t ranges[PF_RANGES],
+                           ULONG_PTR nr, uint64_t out_span[2])
+{
+  const DWORD prot = mbi->Protect;
+  const bool  exec = (prot & (PAGE_EXECUTE | PAGE_EXECUTE_READ | PAGE_EXECUTE_READWRITE | PAGE_EXECUTE_WRITECOPY))
+                     != 0u;
+  const bool  ro = (prot & PAGE_READONLY) != 0u;
+  const bool  told = (mbi->State == MEM_COMMIT) && ((prot & PAGE_GUARD) == 0u) && (exec || ro);
+  ULONG_PTR   laid = nr;
+
+  if (told && (nr < PF_RANGES))
+  {
+    ranges[nr].VirtualAddress = mbi->BaseAddress;
+    ranges[nr].NumberOfBytes = mbi->RegionSize;
+    laid++;
+  }
+  if (told && exec)
+  {
+    const uintptr_t rlo = (uintptr_t)mbi->BaseAddress;
+    const uintptr_t rhi = rlo + (uintptr_t)mbi->RegionSize;
+    if (((sym_addr >= (uint64_t)rlo) && (sym_addr < (uint64_t)rhi)) || (out_span[1] == 0u))
+    {
+      out_span[0] = (uint64_t)rlo;
+      out_span[1] = (uint64_t)mbi->RegionSize;
+    }
+  }
+  return laid;
+}
+
 /* The module holding `sym_addr`: its committed code and read-only regions prefetched into memory, the code region
    holding the symbol - else the first - into `out_span`; 1 where one is. */
 static int pf_pin_module(uint64_t sym_addr, uint64_t out_span[2])
@@ -432,7 +466,7 @@ static int pf_pin_module(uint64_t sym_addr, uint64_t out_span[2])
   {
     HMODULE                  k32 = GetModuleHandleA("kernel32.dll");
     pf_prefetch_vm_fn        pvm = NULL;
-    pf_mem_range_t           ranges[24];
+    pf_mem_range_t           ranges[PF_RANGES];
     ULONG_PTR                nr = 0u;
     uintptr_t                cur = (uintptr_t)mod;
     MEMORY_BASIC_INFORMATION mbi;
@@ -447,29 +481,7 @@ static int pf_pin_module(uint64_t sym_addr, uint64_t out_span[2])
     }
     while ((VirtualQuery((LPCVOID)cur, &mbi, sizeof(mbi)) == sizeof(mbi)) && (mbi.AllocationBase == (PVOID)mod))
     {
-      const DWORD prot = mbi.Protect;
-      const bool  exec = (prot & (PAGE_EXECUTE | PAGE_EXECUTE_READ | PAGE_EXECUTE_READWRITE | PAGE_EXECUTE_WRITECOPY))
-                         != 0u;
-      const bool  ro = (prot & PAGE_READONLY) != 0u;
-      if ((mbi.State == MEM_COMMIT) && ((prot & PAGE_GUARD) == 0u) && (exec || ro))
-      {
-        if (nr < 24u)
-        {
-          ranges[nr].VirtualAddress = mbi.BaseAddress;
-          ranges[nr].NumberOfBytes = mbi.RegionSize;
-          nr++;
-        }
-        if (exec)
-        {
-          const uintptr_t rlo = (uintptr_t)mbi.BaseAddress;
-          const uintptr_t rhi = rlo + (uintptr_t)mbi.RegionSize;
-          if (((sym_addr >= (uint64_t)rlo) && (sym_addr < (uint64_t)rhi)) || (out_span[1] == 0u))
-          {
-            out_span[0] = (uint64_t)rlo;
-            out_span[1] = (uint64_t)mbi.RegionSize;
-          }
-        }
-      }
+      nr = pf_region(&mbi, sym_addr, ranges, nr, out_span);
       if (mbi.RegionSize == 0u)
       {
         break;

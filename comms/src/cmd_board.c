@@ -410,6 +410,20 @@ static uint8_t pin_matching(uint8_t rows, bool want_io)
   return matching;
 }
 
+/** A pin's record told in `out`: false, nothing told, where it has no room for one. */
+static bool pin_told(wr_t *out, const board_dchan_t *d)
+{
+  const bool room = (out->len + PIN_RECORD_MAX) <= out->cap;
+
+  if (room)
+  {
+    wr_str(out, d->pin);
+    wr_u8(out, d->dir);
+    wr_str(out, d->signal);
+  }
+  return room;
+}
+
 /** Kinds 1 and 2, paged from an optional `first`. */
 static cmd_status_t pin_page(rd_t *in, wr_t *out, bool want_io)
 {
@@ -423,6 +437,7 @@ static cmd_status_t pin_page(rd_t *in, wr_t *out, bool want_io)
   if (first <= matching)
   {
     bool ok = true;
+    bool full = false;
 
     wr_u8(out, matching);
     wr_u8(out, first);
@@ -430,7 +445,7 @@ static cmd_status_t pin_page(rd_t *in, wr_t *out, bool want_io)
 
     uint8_t *count_at = &out->buf[out->len - 1U];
 
-    for (uint8_t i = 0U; ok && (i < rows); i++)
+    for (uint8_t i = 0U; ok && (!full) && (i < rows); i++)
     {
       board_dchan_t d;
 
@@ -442,15 +457,8 @@ static cmd_status_t pin_page(rd_t *in, wr_t *out, bool want_io)
         seen++;
         if (!before)
         {
-          if ((out->len + PIN_RECORD_MAX) > out->cap)
-          {
-            break;
-          }
-
-          wr_str(out, d.pin);
-          wr_u8(out, d.dir);
-          wr_str(out, d.signal);
-          sent++;
+          full = !pin_told(out, &d);
+          sent = full ? sent : (uint8_t)(sent + 1U);
         }
       }
     }

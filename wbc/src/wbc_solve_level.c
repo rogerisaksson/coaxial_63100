@@ -288,6 +288,27 @@ static double level_hessian(wbc_stack_t *restrict s, int rows, int m, double *re
   return (big > 1e-12) ? big : 1e-12;
 }
 
+/** A lower row's curvature summed into `qq`'s upper half and its ask `got` into `qlow`, over the `m` columns. */
+static inline void tiebreak_row(double (*restrict qq)[(WBC_V)], double *restrict qlow, const double *restrict row,
+                                double got, int m)
+{
+  for (int c = 0; c < m; c++)
+  {
+    const double rc = row[c];
+
+    if (rc != 0.0)
+    {
+      double *restrict qc = qq[c];
+
+      for (int d = c; d < m; d++)
+      {
+        qc[d] += rc * row[d];
+      }
+      qlow[c] -= rc * got;
+    }
+  }
+}
+
 /** Add lower-level curvature and gradient tie-break into `s->kk` and `q` (not on level 0):
     each lower row projected once and its curvature summed into qq (free till the basis is cut)
     and its ask into qlow; weighed low once their largest column is known. */
@@ -315,21 +336,7 @@ static void level_tiebreak(wbc_stack_t *restrict s, int level, int m, const doub
       {
         s->lowcol[c] += row[c] * row[c];
       }
-      for (int c = 0; c < m; c++)
-      {
-        const double rc = row[c];
-
-        if (rc != 0.0)
-        {
-          double *restrict qc = s->qq[c];
-
-          for (int d = c; d < m; d++)
-          {
-            qc[d] += rc * row[d];
-          }
-          qlow[c] -= rc * got;
-        }
-      }
+      tiebreak_row(s->qq, qlow, row, got, m);
     }
   }
   for (int c = 0; c < m; c++)

@@ -16,8 +16,9 @@ Own C and Python, function by function, tests aside (docs/MISRA.md says where ea
 - FN_PARAMS: parameters given by their place past PARAMS: one a Python call must name (after `*`) tells itself. A kernel's
   are not counted: its arrays come a `restrict` pointer each, as it vectorises; nor are those of a Python function the
   tracer makes such a kernel of (`tools.cores.bodied`, `held`): the C is called as the function is, by place.
-- FN_LOOP: a branch inside a kernel's innermost loop (KERNELS), what keeps a loop scalar: told where one is added. Those
-  that stand are early ways out, sifts and packings, or loops gcc turns branch-free itself (docs/MISRA.md).
+- FN_LOOP: a branch inside a kernel's innermost loop (KERNELS) - one that calls no function of its file that loops -, what
+  keeps a loop scalar: told where one is added. Those that stand are early ways out, sifts and packings, or loops gcc
+  turns branch-free itself (docs/MISRA.md).
 
 A function that stands past a limit may stay there, not go further; a new one is held to the limit. What a file holds
 past a limit in all is what may not grow: a function split, or one moved under its own name, is no growth. Where a split
@@ -77,25 +78,45 @@ def _blocks(body):
     return out
 
 
+def _looping(bodies):
+    """What tells a call of a function of `bodies` {name: body} that loops, itself or through one it calls; None for none."""
+    found = {name for name, body in bodies.items() if any(LOOPS.fullmatch(b[0]) for b in _blocks(body))}
+    while found:
+        told = re.compile(r'\b(?:%s)\s*\(' % '|'.join(sorted(found)))
+        more = {name for name, body in bodies.items() if name not in found and told.search(body)}
+        if not more:
+            return told
+        found |= more
+    return None
+
+
+def _branching(body, blocks, looping):
+    """The branches in the innermost loops of `body`, by its `blocks`: in those that hold no loop and call none that loops
+    (`looping`)."""
+    loops = [b for b in blocks if LOOPS.fullmatch(b[0])]
+    inner = [body[b[1]:b[2]] for b in loops if not any(b[1] < c[1] and c[2] < b[2] for c in loops)]
+    return sum(len(BRANCHES.findall(text)) for text in inner if not (looping and looping.search(text)))
+
+
+def _parameters(head):
+    """How many parameters a C function's `head` names."""
+    params = head[head.index('(') + 1:head.rindex(')')] if '(' in head else ''
+    level, commas = 0, 0
+    for ch in params:
+        level += (ch in '([') - (ch in ')]')
+        commas += ch == ',' and level == 0
+    return 0 if params.strip() in ('', 'void') else commas + 1
+
+
 def of_c(path, text):
     """[name, line, {rule: how much}] of each function of `path`'s C `text`."""
-    out = []
-    for name, first, _last, head, body in power10.functions(text):
-        body = DIRECTIVE.sub('', body)
+    functions = [(*row[:4], DIRECTIVE.sub('', row[4])) for row in power10.functions(text)]
+    kernel = KERNELS.match(path)
+    looping, out = _looping({row[0]: row[4] for row in functions}) if kernel else None, []
+    for name, first, _last, head, body in functions:
         blocks = _blocks(body)
-        loops = [b for b in blocks if LOOPS.fullmatch(b[0])]
-        inner = [b for b in loops if not any(b[1] < c[1] and c[2] < b[2] for c in loops)]
-        params = head[head.index('(') + 1:head.rindex(')')] if '(' in head else ''
-        level, commas = 0, 0
-        for ch in params:
-            level += (ch in '([') - (ch in ')]')
-            commas += ch == ',' and level == 0
-        got = {'FN_DEPTH': max([b[3] for b in blocks], default=0),
-               'FN_PARAMS': 0 if params.strip() in ('', 'void') else commas + 1}
-        if KERNELS.match(path):
-            del got['FN_PARAMS']
-            got['FN_LOOP'] = sum(len(BRANCHES.findall(body[b[1]:b[2]])) for b in inner)
-        out.append([name, first, got])
+        past = {'FN_LOOP': _branching(body, blocks, looping)} if kernel else {'FN_PARAMS': _parameters(head)}
+        out.append([name, first, dict(past, FN_DEPTH=max([b[3] for b in blocks], default=0))])
     return out
 
 

@@ -33,6 +33,27 @@ static inline bool vs_vox_at(const vs_vox_t *g, double x, double y, double z, si
   return inside;
 }
 
+/* A ray's step at `p`: the voxel there counted where it is free, at or under its top and not the one `prev_f` just passed;
+ * whether it is occupied, where the ray stops. */
+static inline bool vs_vox_passed(const vs_vox_t *g, const double p[3], const uint8_t *occ_buf, const double *top,
+                                 int64_t *prev_f, int32_t *pass_cnt)
+{
+  size_t     f = 0U;
+  const bool in = vs_vox_at(g, p[0], p[1], p[2], &f);
+  const bool stopped = in && (occ_buf[f] != 0U);
+
+  if (in && !stopped)
+  {
+    const double tp = top[f];
+    if (((int64_t)f != *prev_f) && ((p[1] <= tp) || !isfinite(tp)))
+    {
+      pass_cnt[f] += 1;
+    }
+  }
+  *prev_f = stopped ? *prev_f : (in ? (int64_t)f : -1);
+  return stopped;
+}
+
 /* A ray from the eye `e` along `d` to a point `away` off walked in steps of `step_m` up to a voxel short of the
  * point or the first occupied voxel: each free voxel the ray passes at or under its top counted once. */
 static void vs_vox_ray(const vs_vox_t *g, const double e[3], const double d[3], double away, double step_m,
@@ -49,25 +70,8 @@ static void vs_vox_ray(const vs_vox_t *g, const double e[3], const double d[3], 
     if (!stopped)
     {
       const double sc = t / reach;
-      const double ay = e[1] + (d[1] * sc);
-      size_t       f = 0U;
-      if (vs_vox_at(g, e[0] + (d[0] * sc), ay, e[2] + (d[2] * sc), &f))
-      {
-        stopped = occ_buf[f] != 0U;
-        if (!stopped)
-        {
-          const double tp = top[f];
-          if (((int64_t)f != prev_f) && ((ay <= tp) || !isfinite(tp)))
-          {
-            pass_cnt[f] += 1;
-          }
-          prev_f = (int64_t)f;
-        }
-      }
-      else
-      {
-        prev_f = -1;
-      }
+      const double p[3] = {e[0] + (d[0] * sc), e[1] + (d[1] * sc), e[2] + (d[2] * sc)};
+      stopped = vs_vox_passed(g, p, occ_buf, top, &prev_f, pass_cnt);
     }
     if (stopped)
     {

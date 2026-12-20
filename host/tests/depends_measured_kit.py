@@ -16,6 +16,11 @@ def _check_counts(report, measured):
     c = measured.of_c('wbc/src/x.c', C)
     board = measured.of_c('board/src/x.c', C)
     python = measured.of_python(PY)
+    split = 'static int g(int a)\n{\n  while (a > 9)\n  {\n    a--;\n  }\n  return a;\n}\n' \
+            'int f(int a)\n{\n  for (int i = 0; i < a; i++)\n  {\n    if (i > 2)\n    {\n      a = g(a);\n    }\n  }\n  return a;\n}\n'
+    loops = [row[2]['FN_LOOP'] for text in (split, split.replace('a = g(a)', 'a = h(a)')) for row in measured.of_c('wbc/src/x.c', text)]
+    report.check('a loop that calls one that loops is not the innermost: an inner loop given a function of its own adds none',
+                 loops == [0, 0, 0, 1], loops)
     report.check('a C function reads as counted by hand: a kernel, and one of the board with its parameters',
                  c == [['f', 5, {'FN_DEPTH': 3, 'FN_LOOP': 2}]]
                  and board == [['f', 5, {'FN_DEPTH': 3, 'FN_PARAMS': 3}]], (c, board))

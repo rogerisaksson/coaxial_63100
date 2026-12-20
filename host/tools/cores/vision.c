@@ -94,6 +94,51 @@ static inline void vs_census_centre(const int64_t *grow, int32_t nb, int64_t qua
   }
 }
 
+/* A tile's pixels, `nb` of them from column `xb`, each held to the one `dx` off in the row `rrow`: a bit more of its dark
+ * and its bright signs - straight from `ia` to `ib`, where none falls off the row, at its ends by the nearest there. */
+static inline void vs_census_shift(const int64_t *restrict rrow, int32_t width, int32_t xb, int32_t dx, int32_t ia,
+                                   int32_t ib, int32_t nb, const int64_t *restrict c_lo, const int64_t *restrict c_hi,
+                                   uint64_t *restrict dk, uint64_t *restrict bt)
+{
+  if (ia < ib)
+  {
+    vs_census_clamp(rrow, width, xb, dx, 0, ia, c_lo, c_hi, dk, bt);
+    const int32_t           at = xb + dx;
+    const int64_t *restrict nr = &rrow[(size_t)at];
+    for (int32_t k = ia; k < ib; k++)
+    {
+      const int64_t n = nr[k];
+      dk[k] = (dk[k] << 1U) | ((n < c_lo[k]) ? 1ULL : 0ULL);
+      bt[k] = (bt[k] << 1U) | ((n > c_hi[k]) ? 1ULL : 0ULL);
+    }
+    vs_census_clamp(rrow, width, xb, dx, ib, nb, c_lo, c_hi, dk, bt);
+  }
+  else
+  {
+    vs_census_clamp(rrow, width, xb, dx, 0, nb, c_lo, c_hi, dk, bt);
+  }
+}
+
+/* A tile's pixels, `nb` of them from (`xb`, `y`), each held to every one round it within `rx` and `ry`, row by row. */
+static inline void vs_census_tile(const int64_t *restrict g, int32_t height, int32_t width, int32_t y, int32_t xb,
+                                  int32_t nb, int32_t rx, int32_t ry, const int64_t *restrict c_lo,
+                                  const int64_t *restrict c_hi, uint64_t *restrict dk, uint64_t *restrict bt)
+{
+  const int32_t ia = (xb < rx) ? (rx - xb) : 0;
+  const int32_t ib = ((xb + nb) > (width - rx)) ? (width - rx - xb) : nb;
+  for (int32_t dy = -ry; dy <= ry; dy++)
+  {
+    const int64_t *restrict rrow = &g[(size_t)vs_clamp_i32(y + dy, 0, height - 1) * (size_t)width];
+    for (int32_t dx = -rx; dx <= rx; dx++)
+    {
+      if ((dx != 0) || (dy != 0))
+      {
+        vs_census_shift(rrow, width, xb, dx, ia, ib, nb, c_lo, c_hi, dk, bt);
+      }
+    }
+  }
+}
+
 static void vs_census_rows(const int64_t *restrict g, uint64_t *restrict dark, uint64_t *restrict bright,
                            int32_t height, int32_t width, int32_t ya, int32_t yb, int32_t rx, int32_t ry,
                            int64_t quantum)
@@ -110,36 +155,7 @@ static void vs_census_rows(const int64_t *restrict g, uint64_t *restrict dark, u
     {
       const int32_t  nb = ((width - xb) < VS_CENSUS_TILE) ? (width - xb) : VS_CENSUS_TILE;
       vs_census_centre(&g[ybase + (size_t)xb], nb, quantum, c_lo, c_hi, dk, bt);
-      const int32_t ia = (xb < rx) ? (rx - xb) : 0;
-      const int32_t ib = ((xb + nb) > (width - rx)) ? (width - rx - xb) : nb;
-      for (int32_t dy = -ry; dy <= ry; dy++)
-      {
-        const int64_t *restrict rrow = &g[(size_t)vs_clamp_i32(y + dy, 0, height - 1) * (size_t)width];
-        for (int32_t dx = -rx; dx <= rx; dx++)
-        {
-          if ((dx == 0) && (dy == 0))
-          {
-            continue;
-          }
-          if (ia < ib)
-          {
-            vs_census_clamp(rrow, width, xb, dx, 0, ia, c_lo, c_hi, dk, bt);
-            const int32_t           at = xb + dx;
-            const int64_t *restrict nr = &rrow[(size_t)at];
-            for (int32_t k = ia; k < ib; k++)
-            {
-              const int64_t n = nr[k];
-              dk[k] = (dk[k] << 1U) | ((n < c_lo[k]) ? 1ULL : 0ULL);
-              bt[k] = (bt[k] << 1U) | ((n > c_hi[k]) ? 1ULL : 0ULL);
-            }
-            vs_census_clamp(rrow, width, xb, dx, ib, nb, c_lo, c_hi, dk, bt);
-          }
-          else
-          {
-            vs_census_clamp(rrow, width, xb, dx, 0, nb, c_lo, c_hi, dk, bt);
-          }
-        }
-      }
+      vs_census_tile(g, height, width, y, xb, nb, rx, ry, c_lo, c_hi, dk, bt);
       uint64_t *restrict drow = &dark[ybase + (size_t)xb];
       uint64_t *restrict brow = &bright[ybase + (size_t)xb];
       for (int32_t k = 0; k < nb; k++)
@@ -317,6 +333,23 @@ static inline int32_t vs_chain_edge(const vs_sgm_ctx_t *c, int32_t chain, int32_
   return at;
 }
 
+/* A chain's first pixel on the slice, its costs from `base` on: its sums its own costs alone, added to the pixel's. */
+static inline void vs_chain_opened(const vs_sgm_ctx_t *c, size_t base, float *slot)
+{
+  slot[0] = INFINITY;
+  for (int32_t d = 0; d < c->d_stride; d++)
+  {
+    const uint8_t cu = c->cost_u8[base + (size_t)d];
+    const float   cv = (cu == 255U) ? INFINITY : (float)cu;
+    slot[d + 1] = cv;
+    c->total_hwd[base + (size_t)d] += cv;
+  }
+  for (int32_t d = c->d_count + 1; d <= (c->d_stride + 1); d++)
+  {
+    slot[d] = INFINITY;
+  }
+}
+
 void vs_chain_task(void *raw, int32_t tid, int32_t nt)
 {
   const vs_sgm_ctx_t *c = (const vs_sgm_ctx_t *)raw;
@@ -344,18 +377,7 @@ void vs_chain_task(void *raw, int32_t tid, int32_t nt)
         const int32_t px = x - c->dx;
         if ((step == 0) || (px < 0) || (px >= c->width))
         {
-          slot[0] = INFINITY;
-          for (int32_t d = 0; d < c->d_stride; d++)
-          {
-            const uint8_t cu = c->cost_u8[base + (size_t)d];
-            const float   cv = (cu == 255U) ? INFINITY : (float)cu;
-            slot[d + 1] = cv;
-            c->total_hwd[base + (size_t)d] += cv;
-          }
-          for (int32_t d = c->d_count + 1; d <= (c->d_stride + 1); d++)
-          {
-            slot[d] = INFINITY;
-          }
+          vs_chain_opened(c, base, slot);
         }
         else
         {

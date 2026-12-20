@@ -191,6 +191,15 @@ static void kinetic_tmt(const wbc_body_t *b, wbc_wrench_t *w, const double mbt[6
   }
 }
 
+/** `f` times `x` added to `y`, its places from `from` to `to`. */
+static inline void added(double f, const double *restrict x, double *restrict y, int from, int to)
+{
+  for (int c = from; c < to; c++)
+  {
+    y[c] += f * x[c];
+  }
+}
+
 /** Compute `w->me = M E`, `w->tme = T^T M E`, and `w->xk = (T^T M T) P + T^T M E`. */
 static void kinetic_me(const wbc_body_t *b, wbc_wrench_t *w, const double tmt[6][6])
 {
@@ -210,10 +219,7 @@ static void kinetic_me(const wbc_body_t *b, wbc_wrench_t *w, const double tmt[6]
 
         if (mn != 0.0)
         {
-          for (int c = r0; c < r1; c++)
-          {
-            w->me[i][c] += mn * w->e[n][c];
-          }
+          added(mn, w->e[n], w->me[i], r0, r1);
         }
       }
     }
@@ -345,12 +351,25 @@ static void taken_face_cf(const wbc_body_t *b, wbc_wrench_t *w, const double sta
   }
 }
 
+/** Column `c` of the metric's inverse, solved for where it is not had yet. */
+static inline const double *taken_column(wbc_wrench_t *w, cone_taken_t *s, int c)
+{
+  if (s->have[c] == 0)
+  {
+    double unit[NU];
+
+    (void)memset(unit, 0, sizeof(unit));
+    unit[c] = 1.0;
+    wbc_chol_solve(NU, NU, &w->k[0][0], unit, w->gi[c]);
+    s->have[c] = 1;
+  }
+  return w->gi[c];
+}
+
 /** Gather active constraint rows, cache metric inverse columns, and assemble `w->s`. */
 static void taken_build_rows(const wbc_body_t *b, wbc_wrench_t *w, const double stance[2], const double u0[NU],
                              cone_taken_t *s)
 {
-  double unit[NU];
-
   s->n_on = 0;
   for (int j = 0; j < 13; j++)
   {
@@ -368,17 +387,7 @@ static void taken_build_rows(const wbc_body_t *b, wbc_wrench_t *w, const double 
 
         if (f != 0.0)
         {
-          if (s->have[c] == 0)
-          {
-            (void)memset(unit, 0, sizeof(unit));
-            unit[c] = 1.0;
-            wbc_chol_solve(NU, NU, &w->k[0][0], unit, w->gi[c]);
-            s->have[c] = 1;
-          }
-          for (int n = 0; n < NU; n++)
-          {
-            z[n] += f * w->gi[c][n];
-          }
+          added(f, taken_column(w, s, c), z, 0, NU);
         }
         s->rhs[s->n_on] += f * u0[c];
       }

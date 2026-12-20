@@ -549,6 +549,41 @@ static int workers_asked(int total
   return launched;
 }
 
+/* A worker not yet at its chunks' end waited for: spun on a while, then slept on till it tells. */
+static void worker_waited(mppi_worker_t *w)
+{
+  int expected = 1;
+
+#ifdef _WIN32
+  for (int spin = 0; (spin < MPPI_SPIN) && (__atomic_load_n(&w->state, __ATOMIC_ACQUIRE) != 2); spin++)
+  {
+    YieldProcessor();
+  }
+  if ((__atomic_load_n(&w->state, __ATOMIC_ACQUIRE) != 2)
+      && __atomic_compare_exchange_n(&w->state, &expected, 3, 0, __ATOMIC_ACQ_REL, __ATOMIC_ACQUIRE))
+  {
+    (void)WaitForSingleObject(w->done, INFINITE);
+  }
+#else
+  for (int spin = 0; (spin < 256) && (__atomic_load_n(&w->state, __ATOMIC_ACQUIRE) != 2); spin++)
+  {
+    (void)sched_yield();
+  }
+  if (__atomic_load_n(&w->state, __ATOMIC_ACQUIRE) != 2)
+  {
+    (void)pthread_mutex_lock(&w->lock);
+    if (__atomic_compare_exchange_n(&w->state, &expected, 3, 0, __ATOMIC_ACQ_REL, __ATOMIC_ACQUIRE))
+    {
+      while (__atomic_load_n(&w->state, __ATOMIC_ACQUIRE) != 2)
+      {
+        (void)pthread_cond_wait(&w->done, &w->lock);
+      }
+    }
+    (void)pthread_mutex_unlock(&w->lock);
+  }
+#endif
+}
+
 /* The first `launched` workers waited for, each to its chunks' end, then laid idle. */
 static void workers_joined(int launched)
 {
@@ -556,44 +591,10 @@ static void workers_joined(int launched)
   {
     mppi_worker_t *w = &pool_workers[idx];
 
-#ifdef _WIN32
     if (__atomic_load_n(&w->state, __ATOMIC_ACQUIRE) != 2)
     {
-      int expected = 1;
-
-      for (int spin = 0; (spin < MPPI_SPIN) && (__atomic_load_n(&w->state, __ATOMIC_ACQUIRE) != 2); spin++)
-      {
-        YieldProcessor();
-      }
-      if ((__atomic_load_n(&w->state, __ATOMIC_ACQUIRE) != 2)
-          && __atomic_compare_exchange_n(&w->state, &expected, 3, 0, __ATOMIC_ACQ_REL, __ATOMIC_ACQUIRE))
-      {
-        (void)WaitForSingleObject(w->done, INFINITE);
-      }
+      worker_waited(w);
     }
-#else
-    if (__atomic_load_n(&w->state, __ATOMIC_ACQUIRE) != 2)
-    {
-      for (int spin = 0; (spin < 256) && (__atomic_load_n(&w->state, __ATOMIC_ACQUIRE) != 2); spin++)
-      {
-        (void)sched_yield();
-      }
-      if (__atomic_load_n(&w->state, __ATOMIC_ACQUIRE) != 2)
-      {
-        int expected = 1;
-
-        (void)pthread_mutex_lock(&w->lock);
-        if (__atomic_compare_exchange_n(&w->state, &expected, 3, 0, __ATOMIC_ACQ_REL, __ATOMIC_ACQUIRE))
-        {
-          while (__atomic_load_n(&w->state, __ATOMIC_ACQUIRE) != 2)
-          {
-            (void)pthread_cond_wait(&w->done, &w->lock);
-          }
-        }
-        (void)pthread_mutex_unlock(&w->lock);
-      }
-    }
-#endif
     __atomic_store_n(&w->state, 0, __ATOMIC_RELEASE);
   }
 }

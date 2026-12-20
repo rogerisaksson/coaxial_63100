@@ -411,6 +411,35 @@ static inline int64_t rb_edge_tone(const double *restrict heat, const int64_t *r
   return rs_blend_glow(eh, glow_rgb, n_glow - 2);
 }
 
+/* The cells of 1 that touch cell `i` one through another marked 2, queued in the order met: how many. */
+static int rb_flood_from(int width, int height, int i, int32_t *restrict region, int32_t *restrict queue)
+{
+  int head = 0;
+  int tail = 0;
+  region[i] = 2;
+  queue[tail] = i;
+  tail++;
+  while (head < tail)
+  {
+    const int cur = queue[head];
+    head++;
+    const int cr = cur / width;
+    const int cc = cur - (cr * width);
+    const int nb[4] = {(cc > 0) ? (cur - 1) : -1, (cc < (width - 1)) ? (cur + 1) : -1,
+                       (cr > 0) ? (cur - width) : -1, (cr < (height - 1)) ? (cur + width) : -1};
+    for (int d = 0; d < 4; d++)
+    {
+      if ((nb[d] >= 0) && (region[nb[d]] == 1))
+      {
+        region[nb[d]] = 2;
+        queue[tail] = nb[d];
+        tail++;
+      }
+    }
+  }
+  return tail;
+}
+
 static void rb_edge_flood(int width, int height, int32_t *restrict region, int32_t *restrict queue)
 {
   const int n = width * height;
@@ -428,35 +457,10 @@ static void rb_edge_flood(int width, int height, int32_t *restrict region, int32
       {
         continue;
       }
-      int head = 0;
-      int tail = 0;
-      region[i] = 2;
-      queue[tail] = i;
-      tail++;
-      while (head < tail)
+      const int tail = rb_flood_from(width, height, i, region, queue);
+      for (int k = 0; (pass == 1) && (tail < 3) && (k < tail); k++)
       {
-        const int cur = queue[head];
-        head++;
-        const int cr = cur / width;
-        const int cc = cur - (cr * width);
-        const int nb[4] = {(cc > 0) ? (cur - 1) : -1, (cc < (width - 1)) ? (cur + 1) : -1,
-                           (cr > 0) ? (cur - width) : -1, (cr < (height - 1)) ? (cur + width) : -1};
-        for (int d = 0; d < 4; d++)
-        {
-          if ((nb[d] >= 0) && (region[nb[d]] == 1))
-          {
-            region[nb[d]] = 2;
-            queue[tail] = nb[d];
-            tail++;
-          }
-        }
-      }
-      if ((pass == 1) && (tail < 3))
-      {
-        for (int k = 0; k < tail; k++)
-        {
-          region[queue[k]] = 3;
-        }
+        region[queue[k]] = 3;
       }
     }
   }

@@ -159,8 +159,8 @@ UX_VECTOR_REQUIRED = {
 CORE_VECTOR_REQUIRED = {
     'way.c': ('wy_apart', 'wy_tile_box', 'wy_tile_box_ap', 'wy_tile_load', 'wy_tile_cone', 'wy_tile_out',
               'wy_gap_mine', 'wy_gap_theirs', 'wy_gaps'),
-    'vision.c': ('vs_grey_u8', 'vs_box_i64', 'vs_census_centre', 'vs_census_rows', 'vs_sgm_step_u8',
-                 'vs_horiz_task', 'vs_chain_task', 'vs_window_open', 'vs_window_slide'),
+    'vision.c': ('vs_grey_u8', 'vs_box_i64', 'vs_census_centre', 'vs_census_shift', 'vs_sgm_step_u8',
+                 'vs_horiz_task', 'vs_chain_opened', 'vs_window_open', 'vs_window_slide'),
     'vision_voxel.c': ('vs_vox_tally', 'vs_voxel_add'),
     'vision_grid.c': ('vs_offs_box', 'vs_grid_cc'),
 }

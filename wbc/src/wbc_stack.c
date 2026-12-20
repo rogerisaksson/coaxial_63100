@@ -86,6 +86,18 @@ void wbc_stack_init(wbc_stack_t *s)
 
 /* ---- the tick ----------------------------------------------------------------------------- */
 
+/** Drive `x`'s torque (dof `d`) over the corners' forces of the standing sole `k`: less the corner's Jacobian. */
+static inline void corner_torques(wbc_stack_t *s, int x, int d, int k)
+{
+  for (int c = 0; c < 4; c++)
+  {
+    for (int axis = 0; axis < 3; axis++)
+    {
+      s->tc[x][fvar(k, c, axis)] = -s->fs * s->jcorner[k][c][axis][d];
+    }
+  }
+}
+
 /** The contacts at the pose: each standing sole's Jacobian and drift at its middle, each
     corner's place and linear Jacobian; each drive's torque over the variables, from its row
     of the dynamics; M factored for each drive's inertia alone. 0 where M is not positive. */
@@ -128,12 +140,9 @@ static int prepare(wbc_body_t *b, wbc_stack_t *s, const wbc_ask_t *ask)
       s->toff[x] = b->h[d];
       for (int k = 0; k < 2; k++)
       {
-        for (int c = 0; (s->standing[k] >= 0) && (c < 4); c++)
+        if (s->standing[k] >= 0)
         {
-          for (int axis = 0; axis < 3; axis++)
-          {
-            s->tc[x][fvar(k, c, axis)] = -s->fs * s->jcorner[k][c][axis][d];
-          }
+          corner_torques(s, x, d, k);
         }
       }
     }

@@ -44,6 +44,18 @@ static void init_reach(wbc_wrench_t *w)
   }
 }
 
+/** Which drive turns `link`, -1 where none does. */
+static int driven_of(int link)
+{
+  int drive = -1;
+
+  for (int j = 0; (drive < 0) && (j < WBC_DRIVEN); j++)
+  {
+    drive = (wbc_driven[j] == link) ? j : -1;
+  }
+  return drive;
+}
+
 void wbc_wrench_init(wbc_wrench_t *w)
 {
   int upper = 0;
@@ -56,16 +68,12 @@ void wbc_wrench_init(wbc_wrench_t *w)
     /* the robot's leg's drives from its sole up to the pelvis, kept hip first */
     for (int link = wbc_sole[k]; (link > 0) && (at >= 0); link = wbc_parent[link])
     {
-      if (wbc_kind[link] == WBC_IS_DRIVEN)
+      const int j = (wbc_kind[link] == WBC_IS_DRIVEN) ? driven_of(link) : -1;
+
+      if (j >= 0)
       {
-        for (int j = 0; j < WBC_DRIVEN; j++)
-        {
-          if (wbc_driven[j] == link)
-          {
-            w->leg[k][at] = j;
-            at--;
-          }
-        }
+        w->leg[k][at] = j;
+        at--;
       }
     }
   }

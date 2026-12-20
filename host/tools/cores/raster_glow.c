@@ -218,6 +218,40 @@ static inline void rg_rim(const double *restrict heat, int colour, const int64_t
   }
 }
 
+/* A cell's dots of `reach` set where their share of the heat - its own `base`, sloped (`gx`, `gy`) over the cell - passes
+ * the blue noise at (`px`, `py`)'s dots: their bits. */
+static inline int64_t rg_dots(int px, int py, int64_t reach, double base, double gx, double gy, double gain,
+                              const int64_t *restrict noise64)
+{
+  static const double  OX[8] = {-0.25, -0.25, -0.25, -0.25, 0.25, 0.25, 0.25, 0.25};
+  static const double  OY[8] = {-0.375, -0.125, 0.125, 0.375, -0.375, -0.125, 0.125, 0.375};
+  static const int64_t BIT[8] = {0x01, 0x02, 0x04, 0x40, 0x08, 0x10, 0x20, 0x80};
+  static const int     LANE[8] = {0, 0, 0, 0, 1, 1, 1, 1};
+  static const int     ROW[8] = {0, 1, 2, 3, 0, 1, 2, 3};
+  const double         span = RG_DENSITY_CEIL - RG_DENSITY_FLOOR;
+  int64_t              mask = 0;
+  for (int k = 0; k < 8; k++)
+  {
+    if ((reach & BIT[k]) == 0)
+    {
+      continue;
+    }
+    double sh = base + ((gx * OX[k]) + (gy * OY[k])) * gain;
+    sh = (sh < 0.0) ? 0.0 : ((sh > 1.0) ? 1.0 : sh);
+    sh = RG_DENSITY_FLOOR + (span * sh);
+    sh = (sh > 1.0) ? 1.0 : sh;
+    const int    row = ((py * 4) + ROW[k]) & 63;
+    const int    lane = ((px * 2) + LANE[k]) & 63;
+    const size_t ny = (size_t)row;
+    const size_t nx = (size_t)lane;
+    if ((sh * 4096.0) > ((double)noise64[(ny * 64u) + nx] + 0.5))
+    {
+      mask |= BIT[k];
+    }
+  }
+  return mask;
+}
+
 /** Full 8-dot blue-noise halftone and silhouette rim matching `paint._dots` and `paint._rim`. */
 void rs_paint_dots_rim(int width, int height, const uint8_t *restrict cls, const uint8_t *restrict reached,
                        const double *restrict heat, int colour, double lo, double hi,
@@ -225,15 +259,9 @@ void rs_paint_dots_rim(int width, int height, const uint8_t *restrict cls, const
                        const int64_t *restrict glow_rgb, int n_glow, int64_t *restrict glyph,
                        int64_t *restrict tone)
 {
-  static const double  OX[8] = {-0.25, -0.25, -0.25, -0.25, 0.25, 0.25, 0.25, 0.25};
-  static const double  OY[8] = {-0.375, -0.125, 0.125, 0.375, -0.375, -0.125, 0.125, 0.375};
-  static const int64_t BIT[8] = {0x01, 0x02, 0x04, 0x40, 0x08, 0x10, 0x20, 0x80};
-  static const int     LANE[8] = {0, 0, 0, 0, 1, 1, 1, 1};
-  static const int     ROW[8] = {0, 1, 2, 3, 0, 1, 2, 3};
-  const double         gain = (hi > lo) ? (1.0 / (hi - lo)) : 0.0;
-  const int            top = n_glow - 2;
-  const double         top_heat = (double)top;
-  const double         span = RG_DENSITY_CEIL - RG_DENSITY_FLOOR;
+  const double gain = (hi > lo) ? (1.0 / (hi - lo)) : 0.0;
+  const int    top = n_glow - 2;
+  const double top_heat = (double)top;
   for (int py = 0; py < height; py++)
   {
     for (int px = 0; px < width; px++)
@@ -254,26 +282,7 @@ void rs_paint_dots_rim(int width, int height, const uint8_t *restrict cls, const
         const double gx = rg_slope(heat, at, 1u, lok, rok);
         const double gy = rg_slope(heat, at, (size_t)width, uok, dok);
         const double base = (h0 - lo) * gain;
-        int64_t      mask = 0;
-        for (int k = 0; k < 8; k++)
-        {
-          if ((reach & BIT[k]) == 0)
-          {
-            continue;
-          }
-          double sh = base + ((gx * OX[k]) + (gy * OY[k])) * gain;
-          sh = (sh < 0.0) ? 0.0 : ((sh > 1.0) ? 1.0 : sh);
-          sh = RG_DENSITY_FLOOR + (span * sh);
-          sh = (sh > 1.0) ? 1.0 : sh;
-          const int    row = ((py * 4) + ROW[k]) & 63;
-          const int    lane = ((px * 2) + LANE[k]) & 63;
-          const size_t ny = (size_t)row;
-          const size_t nx = (size_t)lane;
-          if ((sh * 4096.0) > ((double)noise64[(ny * 64u) + nx] + 0.5))
-          {
-            mask |= BIT[k];
-          }
-        }
+        const int64_t mask = rg_dots(px, py, reach, base, gx, gy, gain, noise64);
         glyph[at] = 0x2800LL + ((mask != 0) ? mask : 0x01LL);
       }
       if (reach != 0xFFLL)

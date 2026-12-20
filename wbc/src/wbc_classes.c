@@ -542,6 +542,21 @@ static unsigned char houses_edge(const wbc_classes_t *k, int a, int b, const dou
   return ((near_ != 0U) || (plane != 0U)) ? 1U : 0U;
 }
 
+/** The least label of component `a`'s neighbours, by its row `link` of them, and its own. */
+static inline int32_t houses_least(const unsigned char *link, const int32_t *label, int n, int a)
+{
+  int32_t least = label[a];
+
+  for (int b = 0; b < n; b++)
+  {
+    if ((link[b] != 0U) && (label[b] < least))
+    {
+      least = label[b];
+    }
+  }
+  return least;
+}
+
 /** Link shell components across small gaps or shared wall planes into connected labels. */
 static void houses_link(const wbc_classes_t *k, int n, const double *mid, const double *hlf, const int32_t *part,
                         int32_t *label, int32_t *low, unsigned char *link)
@@ -563,20 +578,7 @@ static void houses_link(const wbc_classes_t *k, int n, const double *mid, const 
     changed = 0;
     for (int a = 0; a < n; a++)
     {
-      int32_t least = n;
-
-      if ((part[a] & WBC_CLASSES_SHELL) != 0)
-      {
-        least = label[a];
-        for (int b = 0; b < n; b++)
-        {
-          if ((link[((size_t)a * (size_t)n) + (size_t)b] != 0U) && (label[b] < least))
-          {
-            least = label[b];
-          }
-        }
-      }
-      low[a] = least;
+      low[a] = ((part[a] & WBC_CLASSES_SHELL) != 0) ? houses_least(&link[(size_t)a * (size_t)n], label, n, a) : n;
     }
     for (int a = 0; a < n; a++)
     {
@@ -586,6 +588,16 @@ static void houses_link(const wbc_classes_t *k, int n, const double *mid, const 
       }
       label[a] = low[a];
     }
+  }
+}
+
+/** A box (`bl` to `bh`) grown to hold another (`lo` to `hi`), or laid as it where it is the `first`. */
+static inline void houses_grown(int first, const double *lo, const double *hi, double *bl, double *bh)
+{
+  for (int j = 0; j < 3; j++)
+  {
+    bl[j] = (first != 0) ? lo[j] : npminimum(bl[j], lo[j]);
+    bh[j] = (first != 0) ? hi[j] : npmaximum(bh[j], hi[j]);
   }
 }
 
@@ -613,11 +625,7 @@ int wbc_classes_houses(const wbc_classes_t *k, int n, const double *lo, const do
       {
         if (label[a] == g)
         {
-          for (int j = 0; j < 3; j++)
-          {
-            bl[j] = (count == 0) ? lo[(3 * a) + j] : npminimum(bl[j], lo[(3 * a) + j]);
-            bh[j] = (count == 0) ? hi[(3 * a) + j] : npmaximum(bh[j], hi[(3 * a) + j]);
-          }
+          houses_grown((count == 0) ? 1 : 0, &lo[3 * a], &hi[3 * a], bl, bh);
           count++;
         }
       }
