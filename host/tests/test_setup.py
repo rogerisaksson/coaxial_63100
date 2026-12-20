@@ -20,7 +20,8 @@ from test_modbus_core import Report
 from tools import HOST, REPO
 from tools.dev import depends, pythons, shell
 from tools.dev.typed_at import Typed
-from tools.setup import front, packages, page, physics, ran, renode, rolling, said, shared, shells, system
+from tools.setup import (engine_memory, front, packages, page, physics, ran, renode, rolling, said, shared, shells,
+                         system)
 
 #: A report as a setup writes it: looked at, then laid after its plan, a program's own words between.
 SCRIPT = '''
@@ -166,6 +167,40 @@ def test_the_python_a_new_shell_finds(report):
         'its own': True, 'the shim': True, 'the alias': False, 'another': False, 'none': False}, held)
 
 
+def test_only_an_alias_is_turned_off(report):
+    """`shells.aliases`: a program of an alias' name in the same folder is no alias and stays."""
+    if os.name != 'nt':
+        report.check('no aliases off Windows: the step is not asked', shells.WINDOWS is False)
+        return
+    with tempfile.TemporaryDirectory() as folder:
+        for name in shells.ALIASED:
+            with open(os.path.join(folder, name), 'wb'):
+                pass
+        report.check('an empty program is none', shells.aliases(folder) == [], shells.aliases(folder))
+    report.check('py and pymanager, with no other way in, are never named', not {'py.exe', 'pymanager.exe'} & set(shells.ALIASED))
+
+
+def test_the_engine_s_machine_holds_the_batons_and_no_more(report):
+    """`engine_memory`: the limit by the relay's own rule; a person's settings kept; a small machine not given more."""
+    from tools.dev import linux, linux_pool
+    wanted, batons = engine_memory.wanted_gb(), linux_pool.BATONS
+    held = [linux.room(width=batons * linux.RUNNER_CORES, free=sys.maxsize, engine_gb=gb) for gb in (wanted - 1, wanted)]
+    report.check('the least that holds every baton: one GB under it holds fewer', held[0] < held[1] == batons, (wanted, held))
+    limit, way = engine_memory.LIMIT, engine_memory.RECLAIM
+    fresh = engine_memory.settled('', 4 * wanted, wanted)
+    report.check('no file: both set, each in its section', (engine_memory.held(fresh, *limit), engine_memory.held(fresh, *way))
+                 == ('%dGB' % wanted, engine_memory.WAY), fresh)
+    report.check('set once: a second pass changes nothing', engine_memory.settled(fresh, 4 * wanted, wanted) == fresh)
+    small = engine_memory.settled('', 2 * wanted, wanted)
+    report.check("half the RAM no more than the limit: WSL's own stays", engine_memory.held(small, *limit) is None, small)
+    own = '# mine\n[WSL2]\nMemory = 12GB\nprocessors=8\n[experimental]\nsparseVhd=true\n'
+    kept = engine_memory.settled(own, 4 * wanted, wanted)
+    report.check("a person's limit and other keys are theirs", engine_memory.held(kept, *limit) == '12GB' and
+                 kept.count('[experimental]') == 1 and all(line in kept.splitlines() for line in own.splitlines()), kept)
+    report.check('a key in a comment or in another section is not set', engine_memory.held(
+        '[wsl2]\n#memory=1GB\n[other]\nmemory=2GB\n', *limit) is None)
+
+
 def test_the_launcher_knows_a_machine_with_nothing_laid(report):
     """`shell.laid` said to the launcher (COAXIAL_LAID): yes where all the terminal runs on is here, else its page."""
     report.check('here, where the suite runs, all of it is laid', shell.laid())
@@ -281,7 +316,8 @@ def test_no_one_there_is_told_what_to_run(report):
 
 ROSTER = (test_a_report_s_lines_are_read_as_they_were_said, test_a_step_s_rows_reach_the_setup_that_ran_it,
           test_what_both_setups_lay_is_named_once, test_a_checkout_s_hooks_find_the_python_setup_laid,
-          test_the_python_a_new_shell_finds, test_the_launcher_knows_a_machine_with_nothing_laid,
+          test_the_python_a_new_shell_finds, test_only_an_alias_is_turned_off,
+          test_the_engine_s_machine_holds_the_batons_and_no_more, test_the_launcher_knows_a_machine_with_nothing_laid,
           test_the_list_rolls_as_setup_says_it, test_the_page_s_own_pictures, test_the_page_answers_as_a_person_types,
           test_no_one_there_is_told_what_to_run)
 

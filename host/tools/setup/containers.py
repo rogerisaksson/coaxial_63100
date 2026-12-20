@@ -12,7 +12,7 @@ from tools import HOST
 from tools.dev import depends
 from tools.dev.environment import LOCK
 from tools.dev.machine_detector import CPUINFO
-from tools.setup import ran, said
+from tools.setup import engine_memory, ran, said
 from tools.setup.packages import LAID
 
 ENGINE = 'docker'
@@ -124,6 +124,7 @@ def laid(report):
     report.row(said.OK, 'container engine', '%s %s, %s' % (ENGINE, version, own))
     if not drives(report):
         return
+    engine_memory.laid(report, ENGINE)
     images(report, own, own=True)
     other = OTHER.get(own)
     if other and emulated(report, other):

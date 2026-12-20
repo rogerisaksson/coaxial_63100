@@ -6,6 +6,7 @@ under it, opens the Store, and under pymanager's every start costs 250 ms where 
 3.5 MB in the AppXSvc service. On Linux and macOS the hooks' own way to .venv (tools/setup/hooked.sh), asked as git asks it.
 """
 import os
+import stat
 import sys
 import time
 
@@ -25,6 +26,9 @@ WM_SETTINGCHANGE, HWND_BROADCAST, SMTO_ABORTIFHUNG, TOLD_MS = 0x1A, 0xFFFF, 2, 5
 ENDS = '.COM;.EXE;.BAT;.CMD'
 #: pymanager's folder under the user's, its shims in it; the Store's, its aliases in it; a python's scripts.
 MANAGER, SHIMS, ALIASES, SCRIPTS = 'Python', 'bin', 'WindowsApps', 'Scripts'
+#: The aliases an interpreter of setup's stands for: off, a program begun before the PATH was put right finds it too.
+#: py and pymanager have no other way in and stay.
+ALIASED = ('python.exe', 'python3.exe', 'pythonw.exe')
 
 
 def _kept(root, key):
@@ -62,6 +66,16 @@ def same(mine, found):
     manager = os.path.normcase(os.path.join(os.environ.get('LOCALAPPDATA', '?'), MANAGER))
     return bool(found) and (folder(mine) == folder(found) or (
         folder(mine).startswith(manager + os.sep) and folder(found) == os.path.join(manager, SHIMS)))
+
+
+def aliases(folder):
+    """The python aliases in `folder`: links to a packaged app alone, never a program put there."""
+    found = []
+    for name in ALIASED:
+        path = os.path.join(folder, name)
+        if os.path.lexists(path) and os.lstat(path).st_reparse_tag == stat.IO_REPARSE_TAG_APPEXECLINK:
+            found.append(path)
+    return found
 
 
 def put_first(folder):
@@ -107,6 +121,23 @@ def _registry(report):
         report.left('take the other python off the machine PATH, or put %s ahead of it' % folder, later=True)
 
 
+def _aliased(report):
+    """The Store's python aliases off, where a new shell finds setup's python without them."""
+    if not same(sys.executable, new_shell()):
+        return
+    name, on = 'python aliases', aliases(os.path.join(os.environ['LOCALAPPDATA'], 'Microsoft', ALIASES))
+    if not on:
+        report.row(said.OK, name, 'off')
+        return
+    report.row(said.MISSING, name, 'on: each start by one leaves 3 MB in the AppXSvc service')
+    if report.check:
+        report.left('Settings, Apps, Advanced app settings, App execution aliases: python.exe, python3.exe, pythonw.exe off')
+        return
+    for path in on:
+        os.remove(path)
+    report.row(said.DONE, name, 'off - on again in Settings, App execution aliases')
+
+
 def _hooked(report):
     """The python git's hooks find on a PATH with nothing of setup's: .venv's."""
     name = 'python for hooks'
@@ -127,6 +158,7 @@ def laid(report):
         _hooked(report)
         return
     _registry(report)
+    _aliased(report)
     if not report.check:
         os.makedirs(ran.KEPT, exist_ok=True)
         with open(LAID_INTO, 'w', encoding='utf-8') as f:
