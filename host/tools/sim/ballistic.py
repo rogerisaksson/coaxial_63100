@@ -43,7 +43,7 @@ SCALARS = {'gain': ortho.GAIN, 'hz': ortho.HZ, 'zmp': ortho.ZMP, 'yaw': ortho.YA
 #: A row's header fields: the column and its scale; a run's commit, GB, its longest, s, and the batons, the machine's
 #: where none.
 HEADERS = {'id': (0, 1.0), 'at': (1, 1e3), 'blend': (2, 1e3), 'flags': (3, 1.0)}
-RUN_GB, RUN_S, BATONS = 1.2, 300.0, None
+RUN_GB, RUN_S, batons = 1.2, 300.0, None
 #: A run ends this long before a program of rest, s.
 BEFORE_REST_S = 0.05
 #: What was never read, of any measure; how far off its bands a walk of no stride counts.
@@ -306,7 +306,7 @@ def run_batch(asked, file_path, to, ref_path, candidates):
     """Evaluate `candidates` in sharded workers across `focus.relay`."""
     import tempfile
     from tools.dev import focus
-    n_shards = max(1, min(len(candidates), BATONS or 8))
+    n_shards = max(1, min(len(candidates), batons or 8))
     got = {}
     with tempfile.TemporaryDirectory() as tmp:
         jobs = []
@@ -318,7 +318,7 @@ def run_batch(asked, file_path, to, ref_path, candidates):
             jobs.append(focus.Job('ballistic.%d' % k,
                                   [sys.executable, '-X', 'utf8', os.path.abspath(__file__), '--one', shard_path],
                                   RUN_GB, RUN_S))
-        for job, text, _code, _s in focus.relay(jobs, BATONS):
+        for job, text, _code, _s in focus.relay(jobs, batons):
             line = next((ln for ln in reversed(text.splitlines()) if ln.startswith('{')), None)
             if line:
                 for i, r in json.loads(line).get('rows', ()):
@@ -416,7 +416,7 @@ def _scored(args):
 
 
 def main(argv=None):
-    global BATONS
+    global batons
     parser = argparse.ArgumentParser(description=(__doc__ or '').splitlines()[0])
     parser.add_argument('--plan', nargs='*', default=None, help='plan entries (default: sprung.WALK)')
     parser.add_argument('--file', default=None, help='optional Lisp file path')
@@ -435,7 +435,7 @@ def main(argv=None):
     parser.add_argument('--batons', type=int, default=None)
     parser.add_argument('--one', default=None, help='internal worker JSON evaluation')
     args = parser.parse_args(argv)
-    BATONS = args.batons
+    batons = args.batons
     background.lower()
     return _shard(args.one) if args.one is not None and os.path.isfile(args.one) else _scored(args)
 

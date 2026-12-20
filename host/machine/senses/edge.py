@@ -410,16 +410,16 @@ def couple(world, cm_v, i_limb, dt):
         lib.wbh_sil_couple(p_ref, k, float(cm_v[k]), float(i_limb[k]), float(dt))
 
 
-_STALEST = None
+_stalest_held = None
 
 
 def held(world, passes):
     """The robot's buses still steering it: BusFault where one's setpoints were refused more than
     `passes` in a row - a fault no longer sporadic."""
-    global _STALEST
-    st = _STALEST
+    global _stalest_held
+    st = _stalest_held
     if st is None:
-        st = _STALEST = _stalest()
+        st = _stalest_held = _stalest()
     if st[2] is not None:
         hit = st[2](st[3], passes)
         if hit is not None:

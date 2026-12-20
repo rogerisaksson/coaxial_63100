@@ -503,24 +503,24 @@ def speed(joint):
     return of(joint)[1].kv * PACK_V * 6.0 / ratio(joint)
 
 
-_STRUCTURAL = None
-_TRACKS = None
+_structural_held = None
+_tracks_held = None
 
 
 def _structural():
-    global _STRUCTURAL
-    if _STRUCTURAL is None:
+    global _structural_held
+    if _structural_held is None:
         from machine.body import structural
         wind_map = dict(_BUILD['wind']) if 'wind' in _BUILD else structural.wind_mrad()
         ser_map = ({k: v for k, v in _BUILD['series'].items() if k != 'track'}
                    if 'series' in _BUILD else structural.leaf_series(_BUILD.get('leaf')))
-        _STRUCTURAL = (wind_map, ser_map)
-    return _STRUCTURAL
+        _structural_held = (wind_map, ser_map)
+    return _structural_held
 
 
 def _tracks():
-    global _TRACKS
-    if _TRACKS is None:
+    global _tracks_held
+    if _tracks_held is None:
         from machine.body import compile as _compile, structural
         wind_map, ser_map = _structural()
         if 'series' in _BUILD:
@@ -537,8 +537,8 @@ def _tracks():
             trk_map = structural.leaf_tracks(ser_map, armature, wind_fn=wind_fn, k_grav=st['weight'] * st['h0'],
                                              k_need=need)
             trk = float(trk_map.get('ankle', 0.0))
-        _TRACKS = (trk, trk_map)
-    return _TRACKS
+        _tracks_held = (trk, trk_map)
+    return _tracks_held
 
 
 def __getattr__(name: str) -> Any:

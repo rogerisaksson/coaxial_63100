@@ -12,8 +12,8 @@
     ... --upright                            # the robot's trunk asked upright through the throw
 
 The ask is the stack's own (`wbc.step`): the robot's stand's law (`tools.sim.wbc.law`) about its soles' middle;
-its height let down LOAD_M over LOAD_S, its posture crouched with it and leant until its centre of mass is over
-its soles (`crouched`); then thrown PUSH_S - its centre of mass on a spring to RELEASE_M under its standing
+its height let down `load_m` over `load_s`, its posture crouched with it and leant until its centre of mass is over
+its soles (`crouched`); then thrown `push_s` - its centre of mass on a spring to RELEASE_M under its standing
 height, no stronger than `--push` m/s^2 -, its posture back the way it came, its trunk's turn unasked; then its
 stand's law again. Nothing of it names the leap: the robot's soles leave the floor bearing nothing, `leap.step`
 asks each to its landing and stands it again as it bears. The robot is airborne while neither bears
@@ -28,9 +28,9 @@ import sys
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 
-#: The hop's phases: stood AT_S, the robot's height let down LOAD_M over LOAD_S, thrown PUSH_S, and
+#: The hop's phases: stood AT_S, the robot's height let down `load_m` over `load_s`, thrown `push_s`, and
 #: SETTLE_S to land and stand before the next; its throw asked PUSH m/s^2 up.
-AT_S, LOAD_M, LOAD_S, PUSH_S, SETTLE_S, PUSH = 0.5, 0.10, 0.5, 0.15, 1.5, 14.0
+AT_S, load_m, load_s, push_s, SETTLE_S, PUSH = 0.5, 0.10, 0.5, 0.15, 1.5, 14.0
 
 #: The robot's throw is a spring to RELEASE_M under its standing height, RELEASE_K 1/s^2: its legs
 #: follow it to knees of 22-31 deg (9-12 rad/s there). The throw asked to its time's end, the robot
@@ -93,9 +93,9 @@ class _Hops:
     def __init__(self, push, hops, *, release, free, spring, trace):
         from machine.body.figure import SHANK, THIGH
         self.push, self.release, self.free, self.spring, self.trace = push, release, free, spring, trace
-        self.period = LOAD_S + PUSH_S + SETTLE_S
+        self.period = load_s + push_s + SETTLE_S
         self.seconds = AT_S + hops * self.period
-        self.knee = 2.0 * math.degrees(math.acos(1.0 - LOAD_M / (THIGH + SHANK)))
+        self.knee = 2.0 * math.degrees(math.acos(1.0 - load_m / (THIGH + SHANK)))
         self.thighs, self.stances, self.rows = [], [], []
         self.air, self.leaps, self.run = 0, 0, 0
         self.home, self.apex, self.clear, self.landed = 0.0, 0.0, 0.0, 0.0
@@ -107,20 +107,20 @@ class _Hops:
         from tools.sim import wbc as sim
         t = (now - AT_S) % self.period if AT_S <= now < self.seconds else -1.0
         acc = ask['com_acc'].copy()
-        if 0.0 <= t < LOAD_S:
-            u = _eased(t / LOAD_S)
-            acc[1] = (wbc.HEIGHT_KD[0] * (st['height'] - LOAD_M * u - s['com'][1])
+        if 0.0 <= t < load_s:
+            u = _eased(t / load_s)
+            acc[1] = (wbc.HEIGHT_KD[0] * (st['height'] - load_m * u - s['com'][1])
                       - wbc.HEIGHT_KD[1] * s['vcom'][1])
-            ask['posture'] = crouched(st['posture'], sim.NAMES, self.knee * u)
-        elif LOAD_S <= t < LOAD_S + PUSH_S:
+            ask['posture'] = crouched(st['posture'], sim.driven_names, self.knee * u)
+        elif load_s <= t < load_s + push_s:
             # the robot's posture back up the way it came down; the robot's trunk's turn unasked: asked
             # upright the stack put its weight on its heels' edges to turn its legs
             # under it, and the robot left the floor with 4.7 kg m^2/s about it, 14 deg over as the
             # robot landed
             let = RELEASE_K * (st['height'] - RELEASE_M - s['com'][1])
             acc[1] = max(-leap.G, min(self.push, let)) if self.spring else self.push
-            ask['posture'] = crouched(st['posture'], sim.NAMES,
-                                      self.knee * (1.0 - _eased((t - LOAD_S) / PUSH_S)))
+            ask['posture'] = crouched(st['posture'], sim.driven_names,
+                                      self.knee * (1.0 - _eased((t - load_s) / push_s)))
             if self.free:
                 ask['turns'] = ()
         ask['com_acc'] = acc
@@ -157,7 +157,7 @@ class _Hops:
         stance = ''.join('S' if k else '-' for k in ask['stance'])
         if not self.stances or self.stances[-1] != stance:
             self.stances.append(stance)
-        if self.trace and int(round(now * 1000)) % 10 == 0 and now >= AT_S + LOAD_S - BEFORE_S:
+        if self.trace and int(round(now * 1000)) % 10 == 0 and now >= AT_S + load_s - BEFORE_S:
             w, x, _y, z = (float(v) for v in s['turns'][0]['quat'])
             self.rows.append(
                 '%6.3f  com %+6.1f mm %+5.2f m/s  ask %+6.1f  loads %5.0f %5.0f  laid %5.0f %5.0f  %s  '
@@ -191,7 +191,7 @@ def hop(push=PUSH, hops=1, core=False, trace=False, release=True, inner='pd', fr
 
 
 def main(argv=None):
-    global LOAD_M, LOAD_S, PUSH_S
+    global load_m, load_s, push_s
     parser = argparse.ArgumentParser(description=(__doc__ or '').splitlines()[0])
     parser.add_argument('--push', type=float, default=PUSH, metavar='M_S2')
     parser.add_argument('--hops', type=int, default=1)
@@ -210,9 +210,9 @@ def main(argv=None):
     parser.add_argument('--stack', action='store_true', help="the stand's own trace, 25 ms a row")
     args = parser.parse_args(argv)
     if args.load:
-        LOAD_M, LOAD_S = args.load
+        load_m, load_s = args.load
     if args.push_s:
-        PUSH_S = args.push_s
+        push_s = args.push_s
     print(json.dumps(hop(args.push, args.hops, args.core, args.verbose, not args.held, args.inner,
                          not args.upright, stack=args.stack, spring=not args.timed, wrench=args.wrench)))
 

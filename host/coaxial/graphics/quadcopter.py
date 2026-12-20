@@ -344,17 +344,17 @@ def posed(pose, rotors, dense, see='shell'):
     return pose_meshes(pose, rotors, dense, frame, moving)
 
 
-_DISC_RING = None
+_disc_ring = None
 
 
 def _discs(pose, rotors, m, cam, centre):
     """[(dots, ink)]: each fast propeller's swept disc, its rim dotted."""
-    global _DISC_RING
-    ring = _DISC_RING
+    global _disc_ring
+    ring = _disc_ring
     if ring is None:
         from coaxial.model.blocks import numpy as np
         k = np.arange(craft_view.RING_N) * (2.0 * math.pi / craft_view.RING_N)
-        ring = _DISC_RING = np.stack([np.cos(k), np.zeros_like(k), np.sin(k)], 1) * quad.DISC_R
+        ring = _disc_ring = np.stack([np.cos(k), np.zeros_like(k), np.sin(k)], 1) * quad.DISC_R
     specs = [((ring, (x, quad.DISC_M + BLADES_UP_M, z)), r) for (x, z), r in zip(quad.ROTOR_AT, rotors)]
     return swept_rings(pose, specs, m, cam, centre)
 

@@ -167,11 +167,15 @@ def _compiled():
     return dict(got['TERMS']), got['TOWARD'], got['ABSENT'], got['LIMBS']
 
 
-if mechatronics.ROBOT == mechatronics.STOCK:
-    from machine.body import term_rows
-    TERMS, TOWARD, ABSENT, LIMBS = term_rows.TERMS, term_rows.TOWARD, term_rows.ABSENT, term_rows.LIMBS
-else:
-    TERMS, TOWARD, ABSENT, LIMBS = _compiled()
+def _held_rows():
+    """The stock build's rows as term_rows holds them, another build's as `_compiled` lays them."""
+    if mechatronics.ROBOT == mechatronics.STOCK:
+        from machine.body import term_rows
+        return term_rows.TERMS, term_rows.TOWARD, term_rows.ABSENT, term_rows.LIMBS
+    return _compiled()
+
+
+TERMS, TOWARD, ABSENT, LIMBS = _held_rows()
 
 
 def find(part, term):

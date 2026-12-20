@@ -26,7 +26,4 @@ def _console_records():
     return Record
 
 
-try:
-    RECORD = _console_records()
-except ImportError:                      # no ctypes
-    RECORD = None
+RECORD = _console_records()

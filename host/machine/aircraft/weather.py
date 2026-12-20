@@ -22,7 +22,7 @@ EDDY_S, EDDY_DISC_S, EDDY_DISC, EDDY_UP = _W['eddy_s'], _W['eddy_disc_s'], _W['e
 REF_M, SHEAR, SHEAR_M, SHEAR_MOST, RISE_M = _W['ref_m'], _W['shear'], _W['shear_m'], _W['shear_most'], _W['rise_m']
 DISCS = _W['discs']
 _SQRT2 = math.sqrt(2.0)
-DECAY: tuple = (None, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0)
+decay_held: tuple = (None, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0)
 
 
 def air(seed=3, kind=None):
@@ -44,12 +44,12 @@ def air(seed=3, kind=None):
 def _eddied(air, gauss, dt, rough: float):
     """The air's eddies `dt` s on, the frame's - given back - and each disc's, `rough` (m/s rms) stirred in by `gauss`: two
     first-order stages each, their decays kept while the pass is the same."""
-    global DECAY
-    dec = DECAY
+    global decay_held
+    dec = decay_held
     if dec[0] != dt:
         k0, k1 = math.exp(-dt / EDDY_S), math.exp(-dt / EDDY_DISC_S)
         dec = (dt, k0, 1.0 - k0, math.sqrt(1.0 - k0 * k0), k1, 1.0 - k1, math.sqrt(1.0 - k1 * k1))
-        DECAY = dec
+        decay_held = dec
     _dt, k0, om0, s0, k1, om1, s1 = dec
     eddy, stirs = air['eddy'], air['stirs']
     st0 = stirs[0]

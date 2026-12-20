@@ -31,7 +31,7 @@ AT_S, TO_S, HELD_DEG, SPREAD_S = 1.0, 3.0, 25.0, 0.035
 XI_K = 2.0
 
 #: The drives' disturbance observers' bandwidth, rad/s (`--inner eso`, `--eso-wo`).
-ESO_WO = 100.0
+eso_wo = 100.0
 
 #: The centre of mass's creep along the floor, mm/s, over a stand's last CREEP_S.
 CREEP_S = 2.0
@@ -48,7 +48,7 @@ from machine.process.sprung import LEAK_S, SERVO_SHARE, SHOVE_S, STANDING_KP, WE
 from machine.law.impedance import LOW_M
 from tools.sim import RUN_S
 
-NAMES = ()
+driven_names = ()
 
 
 def law(s, st, mid):
@@ -212,7 +212,7 @@ def _stepper(core, wrench):
 def _observers(s, body):
     """Each drive's disturbance observer, on its joint's own inertia."""
     from machine.rig import parts
-    return [parts.Eso(float(s['M'][d, d]), ESO_WO) for d in body.act]
+    return [parts.Eso(float(s['M'][d, d]), eso_wo) for d in body.act]
 
 
 def _disturbed(esos):
@@ -228,16 +228,16 @@ def stand(push=0.0, way=0.0, seconds=None, trace=False, wep=True, at=AT_S,
     `core` the
     loop in C, `wrench` the step within the bounds (`machine.stack.wrench`), in the python
     stack's place; `inner` the drives' own loop: 'pd' round a reference integrated from the
-    stack's accelerations, 'eso' each drive's disturbance observed (`parts.Eso` at ESO_WO) and
+    stack's accelerations, 'eso' each drive's disturbance observed (`parts.Eso` at `eso_wo`) and
     taken off its torque, 'none' the torque as asked; `asked` a law of the caller's in the
     capture point's place: (st, s, loads, now, bears, body) -> the stack's ask."""
     from machine.stack import wbc
     from machine.errors import MachineError
     from machine.body.figure import JOINTS
-    global NAMES
+    global driven_names
     step = _stepper(core, wrench)
     world, body = _upright(inner)
-    NAMES = [j for j, d in zip(JOINTS, body.driven) if d]
+    driven_names = [j for j, d in zip(JOINTS, body.driven) if d]
     servos, now = _Servos(world, body, wep), [world.data.time]
     world.clock = lambda: now[0]
     s = wbc.sense(body, world.data.qpos, world.data.qvel)
@@ -295,7 +295,7 @@ def _trace(now, phase, s, home, tilt, out, body, *, worst):
           % (now, phase, 1e3 * (s['com'][0] - home[0]), 1e3 * (s['com'][2] - home[2]), tilt,
              ' '.join('(%+.0f %+.0f)' % tuple(1e3 * c) if c is not None else '-'
                       for c in out['cop']),
-             float(share.max()), NAMES[int(share.argmax())], worst, edge))
+             float(share.max()), driven_names[int(share.argmax())], worst, edge))
 
 
 def _torques(esos, world, body, out):
@@ -347,7 +347,7 @@ def polar(forces, wep=True, spread=1, core=False, inner='pd', wrench=False):
 
 
 def main(argv=None):
-    global ESO_WO
+    global eso_wo
     from machine.process import placed
     # the cost timed where the robot's loop is (`placed`): a cache group of its own, this thread on one core
     placed.placed(True)
@@ -365,9 +365,9 @@ def main(argv=None):
     parser.add_argument('--rigid', action='store_true', help='the gearboxes rigid (`physics.BOXED`)')
     parser.add_argument('--inner', default='pd', choices=('pd', 'eso', 'none'),
                         help="the drives' own loop")
-    parser.add_argument('--eso-wo', type=float, default=ESO_WO, help="the observers' rad/s")
+    parser.add_argument('--eso-wo', type=float, default=eso_wo, help="the observers' rad/s")
     args = parser.parse_args(argv)
-    ESO_WO = args.eso_wo
+    eso_wo = args.eso_wo
     from machine.world import physics
     physics.BOXED = 0.0 if args.rigid else 1.0
     flags: dict[str, Any] = {'wep': not args.no_wep, 'core': args.core, 'inner': args.inner, 'wrench': args.wrench}

@@ -318,22 +318,22 @@ def smooth(corners, index):
     return out / np.where(length > 0.0, length, 1.0)
 
 
-_SHAPES_NP = None
-_EYE3 = None
+_shapes_np = None
+_eye3 = None
 
 
 def _np():
-    global _SHAPES_NP, _EYE3
-    if _SHAPES_NP is None:
+    global _shapes_np, _eye3
+    if _shapes_np is None:
         from coaxial.model.blocks import numpy as np      # behind the OpenBLAS cap
-        _SHAPES_NP, _EYE3 = np, np.eye(3)
-        _EYE3.flags.writeable = False
-    return _SHAPES_NP
+        _shapes_np, _eye3 = np, np.eye(3)
+        _eye3.flags.writeable = False
+    return _shapes_np
 
 
 def moved_py(points, normals, spans, frames):
     """`moved` in pure NumPy, kept as fallback and parity oracle."""
-    np = _SHAPES_NP or _np()
+    np = _shapes_np or _np()
     out_p, out_n = np.empty_like(points), np.empty_like(normals)
     for (lo, hi), (turn, spot) in zip(spans, frames):
         if hi > lo:
@@ -365,7 +365,7 @@ def sampled(body, part_of):
     """Every triangle of `body` - its corners, normals, uv, materials, index and parts laid end to
     end - sampled on a barycentric grid DENSE_M apart, grouped by part, `part_of` each
     triangle's: ((points, normals, uv, materials), [(lo, hi)] a part)."""
-    np = _SHAPES_NP or _np()
+    np = _shapes_np or _np()
     index = body.index.astype(int)
     a, b, c = (body.corners[index[:, k]] for k in range(3))
     edge = np.max([np.linalg.norm(b - a, axis=1), np.linalg.norm(c - b, axis=1),
@@ -395,9 +395,9 @@ def sampled(body, part_of):
 
 def turn_about(axis, degrees):
     """The 3x3 that turns `degrees` about `axis`, 'x', 'y', 'z' or a unit vector."""
-    np = _SHAPES_NP or _np()
+    np = _shapes_np or _np()
     if not degrees:
-        return _EYE3 if _EYE3 is not None else np.eye(3)
+        return _eye3 if _eye3 is not None else np.eye(3)
     rad = math.radians(degrees)
     c, s = math.cos(rad), math.sin(rad)
     if not isinstance(axis, str):

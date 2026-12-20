@@ -83,7 +83,7 @@ FLOW_S, FLOW_M_S2 = 0.1, 1.0
 
 #: A run's commit on the relay, GB, and its seconds at the most; the relay's batons, None its
 #: own (`--batons`: fewer leave the page's terminal a core).
-RUN_GB, RUN_S, BATONS = 0.5, 240.0, None
+RUN_GB, RUN_S, batons = 0.5, 240.0, None
 
 #: A crossing's tuned names, in its row's order (`course.WAYS`).
 WAY_ROW = ('turn', 'tense', 'across', 'up')
@@ -318,18 +318,18 @@ def run(_pool, candidates):
     """[(cost, whole, miss, results)] for `candidates`, every flight of each a job on the relay
     (`focus.relay`), its result the JSON line it prints (`--one`); one lost counts as struck."""
     from tools.dev import focus
-    seeds = [str(job[1]) for job in JOBS if job[0] == JOBS[0][0] and job[1] is not None]
+    seeds = [str(job[1]) for job in trial_jobs if job[0] == trial_jobs[0][0] and job[1] is not None]
     jobs = [focus.Job('%d.%d' % (c, k), [sys.executable, '-X', 'utf8', os.path.abspath(__file__),
-                                         '--suite', SUITE, '--seeds', *seeds,
+                                         '--suite', suite_named, '--seeds', *seeds,
                                          '--one', json.dumps(values), str(k)], RUN_GB, RUN_S)
-            for c, values in enumerate(candidates) for k in range(len(JOBS))]
+            for c, values in enumerate(candidates) for k in range(len(trial_jobs))]
     got = {}
-    for job, text, _code, _s in focus.relay(jobs, BATONS):
+    for job, text, _code, _s in focus.relay(jobs, batons):
         line = next((ln for ln in reversed(text.splitlines()) if ln.startswith('{')), None)
         got[job.name] = json.loads(line)['result'] if line else None
     out = []
     for c in range(len(candidates)):
-        results = [got['%d.%d' % (c, k)] for k in range(len(JOBS))]
+        results = [got['%d.%d' % (c, k)] for k in range(len(trial_jobs))]
         out.append(score(results) + (results,))
     return out
 
@@ -337,7 +337,7 @@ def run(_pool, candidates):
 def _show(values, cost, whole, miss, results):
     print('%-44s cost %6.2f  whole %3.0f %%  miss %.2f m' % (
         ' '.join('%s=%g' % kv for kv in values.items()) or 'as it is', cost, 100 * whole, miss))
-    for (rotors, seed, size, room_, left), r in zip(JOBS, results):
+    for (rotors, seed, size, room_, left), r in zip(trial_jobs, results):
         print('    %-6s %-6s %-6s %s' % (rotors, 'still' if seed is None else 'air %d' % seed, (
             'x%g' % size if size != 1.0 else room_ if room_ != BENCH
             else '%.0f %%' % (100 * left) if left != 1.0 else ''), (
@@ -351,7 +351,7 @@ def _show(values, cost, whole, miss, results):
                 '  STRUCK %s' % r['struck'] if r['struck'] else '')) if r else 'lost'))
 
 
-SUITE, JOBS = 'all', trials()
+suite_named, trial_jobs = 'all', trials()
 
 
 def _searched(args, fixed, log):
@@ -382,7 +382,7 @@ def _crossed(args, fixed):
 
 
 def main(argv=None):
-    global SUITE, JOBS, BATONS
+    global suite_named, trial_jobs, batons
     parser = argparse.ArgumentParser(description=(__doc__ or '').splitlines()[0])
     parser.add_argument('--set', nargs='*', default=[], metavar='NAME=V',
                         help='constants for every candidate')
@@ -403,10 +403,10 @@ def main(argv=None):
     parser.add_argument('--one', nargs=2, metavar=('VALUES', 'K'),
                         help="one flight on the relay: a candidate's JSON and its job's index")
     args = parser.parse_args(argv)
-    SUITE, JOBS, BATONS = args.suite, trials(args.seeds, args.suite), args.batons
+    suite_named, trial_jobs, batons = args.suite, trials(args.seeds, args.suite), args.batons
     background.lower()
     if args.one:
-        print(json.dumps({'result': trial(json.loads(args.one[0]), JOBS[int(args.one[1])])}))
+        print(json.dumps({'result': trial(json.loads(args.one[0]), trial_jobs[int(args.one[1])])}))
         return 0
     fixed = {k: float(v) for k, v in (a.split('=') for a in args.set)}
     began = time.time()
@@ -414,13 +414,13 @@ def main(argv=None):
     with open(args.log, 'a') as log:
         cands = _searched(args, fixed, log) if args.search else _crossed(args, fixed) if args.grid else [fixed]
         if args.search and args.verify:
-            SUITE, JOBS = 'all', trials(args.verify)
+            suite_named, trial_jobs = 'all', trials(args.verify)
         ranked = sorted(zip(cands, run(None, cands)), key=lambda cg: cg[1][0])
         for values, (cost, whole, miss, results) in ranked:
             _show(values, cost, whole, miss, results)
         if args.search and args.verify:
             _verified(cands, ranked)
-    print('%d candidates, %d flights, %.0f s' % (len(cands), len(cands) * len(JOBS),
+    print('%d candidates, %d flights, %.0f s' % (len(cands), len(cands) * len(trial_jobs),
                                                 time.time() - began))
     return 0
 

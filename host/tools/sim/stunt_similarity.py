@@ -28,7 +28,7 @@ arithmetic.hold()
 
 from tools.sim.engram_scenes import apply_wobble, hand_jerk
 
-ALL_MEASURES = None
+measures_held = None
 #: A stunt's points, 100 in all with its limits' 15 and its smoothness's 10: its signature as the take's, its body's other
 #: measures, a fall that saved the head; what a unit of distance costs each of the first two's logarithm.
 SIGNATURE_PTS, BODY_PTS, FELL_PTS, SIGNATURE_COST, BODY_COST = 50.0, 25.0, 5.0, 0.35, 0.08
@@ -40,11 +40,11 @@ NEVER = 9.9
 
 def all_measures():
     """Return tuple of all dynamic-similarity measure names in `stunts.MOVES`."""
-    global ALL_MEASURES
-    if ALL_MEASURES is None:
+    global measures_held
+    if measures_held is None:
         from tools.sim import stunts
-        ALL_MEASURES = tuple(m[0] for m in stunts.MOVES)
-    return ALL_MEASURES
+        measures_held = tuple(m[0] for m in stunts.MOVES)
+    return measures_held
 
 
 def score_stunt(far_sig, far_all, stood, head_hit, scale_min, jerk_99, refused):

@@ -37,20 +37,20 @@ ACC_OF, ACC_WITH, SHUTTER_LEAST, SHUTTER_MOST = 0.90, 0.32, 0.35, 1.35
 #: The floor's brightness from which a cell of it is taken.
 FLOOR_FROM = 0.02
 
-_UNPACK_BITS = None
+_unpack_bits = None
 _STATE: dict = {}
 _TRACKED: weakref.WeakSet = weakref.WeakSet()
 _LOCK = threading.Lock()
 
 
 def bits_mask():
-    global _UNPACK_BITS
-    if _UNPACK_BITS is None:
+    global _unpack_bits
+    if _unpack_bits is None:
         from coaxial.model.blocks import numpy as np
-        _UNPACK_BITS = np.array(
+        _unpack_bits = np.array(
             [[BRAILLE_BITS[lane][y] for lane in range(DOTS_X)] for y in range(DOTS_Y)],
             dtype=np.uint8)[None, :, None, :]
-    return _UNPACK_BITS
+    return _unpack_bits
 
 
 def _cell_occ(dots):

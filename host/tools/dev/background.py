@@ -50,7 +50,7 @@ LIMIT_PRIORITY, BASIC_LIMITS = 0x20, 2
 #: A job's limit of each process's committed memory, the leave it gives the processes they start to stand outside it
 #: (JOB_OBJECT_LIMIT_PROCESS_MEMORY, _SILENT_BREAKAWAY_OK), and its extended limits' information class.
 LIMIT_PROCESS_MEMORY, SILENT_BREAKAWAY, EXTENDED_LIMITS = 0x100, 0x1000, 9
-_JOB = None
+_job = None
 
 
 class Limits(ctypes.Structure):
@@ -136,12 +136,12 @@ def lower():
         kernel.AssignProcessToJobObject.argtypes = (ctypes.c_void_p, ctypes.c_void_p)
         kernel.SetProcessAffinityMask.argtypes = (ctypes.c_void_p, ctypes.c_size_t)
         kernel.SetPriorityClass(kernel.GetCurrentProcess(), BELOW_NORMAL)
-        global _JOB
+        global _job
         limits = Limits(flags=LIMIT_PRIORITY, priority=BELOW_NORMAL)
-        if _JOB is None:
-            _JOB = kernel.CreateJobObjectW(None, None)
-        kernel.SetInformationJobObject(_JOB, BASIC_LIMITS, ctypes.byref(limits), ctypes.sizeof(limits))
-        kernel.AssignProcessToJobObject(_JOB, kernel.GetCurrentProcess())
+        if _job is None:
+            _job = kernel.CreateJobObjectW(None, None)
+        kernel.SetInformationJobObject(_job, BASIC_LIMITS, ctypes.byref(limits), ctypes.sizeof(limits))
+        kernel.AssignProcessToJobObject(_job, kernel.GetCurrentProcess())
         if spare:
             kernel.SetProcessAffinityMask(kernel.GetCurrentProcess(), given)
     else:

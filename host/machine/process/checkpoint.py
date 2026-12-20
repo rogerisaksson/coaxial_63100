@@ -37,7 +37,7 @@ _DERIVED_G = frozenset({'_falls_by', '_falls_down', '_falls_parts', '_falls_of',
                         '_faces', '_settled_c', '_named', '_named_of', '_gym_by'})
 #: Mutable fields inside `s['wear']` restored in place (leaving static `body`/`lay`/`D` intact).
 _WEAR_MUTABLE = ('z', 'P', 'hours', 'serviced_at', 'residual', 'read', 'boxes', 'box_n', 'zero', 'torso')
-_STATIC_CACHE = None
+_static_cache = None
 
 #: Slot array buffers inside each `g['bank']['moves'][k]` restored in place to keep `Played` valid.
 _SLOT_ARRAYS = ('pose', 'cmd', 'state', 'feed', 'target', 'limit')
@@ -46,11 +46,11 @@ _SLOT_SCALARS = ('when', 'at', 'last', 'enter_t0')
 
 def _static_g():
     """Return full set of static, derived, and explicitly-handled keys on `g`."""
-    global _STATIC_CACHE
-    if _STATIC_CACHE is None:
+    global _static_cache
+    if _static_cache is None:
         from tools.cores import motion as c_motion, quick_glue
-        _STATIC_CACHE = frozenset(c_motion.HOOKS) | frozenset(quick_glue.KEYS) | _BASE_STATIC_G | _DERIVED_G
-    return _STATIC_CACHE
+        _static_cache = frozenset(c_motion.HOOKS) | frozenset(quick_glue.KEYS) | _BASE_STATIC_G | _DERIVED_G
+    return _static_cache
 
 
 def _captured_played(bank, played):

@@ -24,7 +24,7 @@ OTHER_INK = (200, 200, 200)
 
 _BOX_SIGNS = tuple((float(i), float(j), float(k)) for i in (-1, 1) for j in (-1, 1) for k in (-1, 1))
 _BOX_EDGES = tuple((a, b) for a in range(8) for b in range(a + 1, 8) if bin(a ^ b).count('1') == 1)
-_BOX_ARR = None
+_box_arr = None
 #: A mattress's top drawn GRID lines each way, its give spread SAG_M about each press: a foam's.
 GRID, SAG_M = 9, 0.12
 #: A round prop's two rims RIM points round, four sides between them; edges clip NEAR_M ahead.
@@ -90,12 +90,12 @@ def _inked(by_ink, ink, ends):
 def _boxes(by_ink, boxes, seen):
     """`boxes` [(kind, place, half sizes, turn)], their edges in view by ink into `by_ink`: all projected in one go, `seen`
     (the view's matrix, its middle, the floor's shift, the camera, its near limit, its aspect)."""
-    global _BOX_ARR
+    global _box_arr
     from coaxial.model.blocks import numpy as np
-    if _BOX_ARR is None:
+    if _box_arr is None:
         ea, eb = np.asarray(_BOX_EDGES, int).T
-        _BOX_ARR = (np.asarray(_BOX_SIGNS, float), ea, eb)
-    signs, box_ea, box_eb = _BOX_ARR
+        _box_arr = (np.asarray(_BOX_SIGNS, float), ea, eb)
+    signs, box_ea, box_eb = _box_arr
     m3, ctr, shift, cam, limit, aspect = seen
     kinds, places, halves, turns = zip(*boxes)
     local = signs[None, :, :] * np.asarray(halves, float)[:, None, :]

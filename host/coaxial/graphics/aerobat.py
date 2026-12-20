@@ -402,18 +402,18 @@ def posed(pose, rotors, dense, see='shell'):
 
 
 #: The propeller's swept disc, laid once.
-_PROP_RING = None
+_prop_ring = None
 
 
 def _discs(pose, rotors, m, cam, centre):
     """[(dots, ink)]: when turning faster than `BLADES_RAD_S`, the tractor propeller swept disc
     ring in the x-z plane at the nose, its rim dotted."""
-    global _PROP_RING
-    ring = _PROP_RING
+    global _prop_ring
+    ring = _prop_ring
     if ring is None:
         from coaxial.model.blocks import numpy as np
         k = np.arange(craft_view.RING_N) * (2.0 * math.pi / craft_view.RING_N)
-        ring = _PROP_RING = np.stack([np.cos(k), np.zeros_like(k), np.sin(k)], 1) * PROP_R
+        ring = _prop_ring = np.stack([np.cos(k), np.zeros_like(k), np.sin(k)], 1) * PROP_R
     return swept_rings(pose, (((ring, (0.0, PROP_Y, 0.0)), rotors[0]),), m, cam, centre) if rotors else []
 
 

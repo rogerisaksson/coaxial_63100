@@ -244,10 +244,10 @@ def test_c11_vision_and_way_bit_exact_parity(report, _c):
         None, (True, 1.0, 0.5), unk_cfg=(False, 0.0), seen=np.array([1.0]), clear_first=True,
     )
     route.grid()
-    report.check('way.costed broadcasts scalar seen, preserves NaN half-extents, and route.GRID is a tuple',
+    report.check('way.costed broadcasts scalar seen, preserves NaN half-extents, and route.grid_held is a tuple',
                  np.array_equal(c_scalar, c_vec) and c_nan is not None and bool(np.isnan(c_nan[0]))
-                 and isinstance(route.GRID, tuple),
-                 'scalar_eq=%s nan=%s grid=%s' % (np.array_equal(c_scalar, c_vec), c_nan, type(route.GRID).__name__))
+                 and isinstance(route.grid_held, tuple),
+                 'scalar_eq=%s nan=%s grid=%s' % (np.array_equal(c_scalar, c_vec), c_nan, type(route.grid_held).__name__))
     from machine.way import steer, words
     mover = [('chair', (0.0, 0.5, 1.0), (0.20, 0.4, 0.20), up_r, 8, 1.0, 0.0, (0.8, 0.0))]
     c_mov = route.costs(mover, 0.0)

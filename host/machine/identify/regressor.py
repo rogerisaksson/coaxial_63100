@@ -121,7 +121,7 @@ def in_c(lay, body, qpos, qvel, qacc, a0, wacc=None, *, frames=None, wait=False)
 #: when one was last sought), the latest KEPT layouts' - a session lays its own. A build not begun -
 #: the machine's commit short, another process building it - sought again RETRY_S on.
 BUILT: dict = {}
-_REG_HOOKED = False
+_reg_hooked = False
 KEPT, RETRY_S = 8, 30.0
 
 
@@ -224,13 +224,13 @@ def _late(child, wait, deadline):
 
 
 def _compiled(lay, given, arrays, wait):
-    global _REG_HOOKED
+    global _reg_hooked
     import atexit
     import sys
     import time
-    if not _REG_HOOKED:
+    if not _reg_hooked:
         atexit.register(_close_reg_builds)
-        _REG_HOOKED = True
+        _reg_hooked = True
     key = (id(lay), given, tuple(a.shape[1:] for a in arrays))
     made_of = (sys.modules[__name__], lay, given)
     _lay, run, child, sought = _seat(lay, key, made_of)

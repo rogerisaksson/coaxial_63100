@@ -31,13 +31,13 @@ BRAILLE_BASE = 0x2800
 INIT_TRAIL_T, TRAIL_GAP_MAX_S = -10.0, 0.22
 DETACH_FLOOR, DETACH_SPAN = 0.18, 0.62
 
-_TRAIL_STATE = {'trail_until': INIT_TRAIL_T}
+_trail_state = {'trail_until': INIT_TRAIL_T}
 
 
 def bind_state(state: dict):
     """Bind `phosphor._STATE` so `PhosphorTrail` reads `trail_until` directly without cyclic imports."""
-    global _TRAIL_STATE
-    _TRAIL_STATE = state
+    global _trail_state
+    _trail_state = state
 
 
 def tint_rgb(rgb: tuple, prof: str) -> tuple:
@@ -127,7 +127,7 @@ class PhosphorTrail:
         """Paint detached persistence into blank cells and return a fresh `nxt` dict (or `None` if held)."""
         height, width = len(rows), len(rows[0].text)
         dt = t - self._last_t
-        if t < _TRAIL_STATE['trail_until']:
+        if t < _trail_state['trail_until']:
             self._cells.clear()
             self._last_t = t
             return None

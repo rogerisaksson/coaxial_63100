@@ -310,10 +310,10 @@ def test_the_campaign_kernels_in_c_are_python_s(report):
                  'q=%s b=%s j=%s' % (bad_q is None, bad_b is None, bad_j is None))
     a_w = weather.air(seed=5)
     weather.blown(a_w, 0.01)
-    d1 = weather.DECAY
+    d1 = weather.decay_held
     weather.blown(a_w, 0.02)
-    d2 = weather.DECAY
-    report.check('weather.DECAY is an immutable tuple snapshot per dt',
+    d2 = weather.decay_held
+    report.check('weather.decay_held is an immutable tuple snapshot per dt',
                  isinstance(d1, tuple) and isinstance(d2, tuple) and d1[0] == 0.01 and d2[0] == 0.02,
                  '%s %s' % (type(d1).__name__, type(d2).__name__))
 

@@ -122,14 +122,14 @@ def centre(i, j):
 
 
 #: Cached `(key, at, (nx, nz), ones)` for `(X_M, Z_M, CELL_M)` (`grid`).
-GRID: tuple = (None, None, None, None)
+grid_held: tuple = (None, None, None, None)
 
 
 def _grid_full():
     """Immutable `(key, at, (nx, nz), ones)` snapshot for `(X_M, Z_M, CELL_M)`."""
-    global GRID
+    global grid_held
     key = (voxels.X_M, voxels.Z_M, voxels.CELL_M)
-    grid = GRID
+    grid = grid_held
     if grid[0] != key:
         np = sight.numpy_once()
         nx = int(round((voxels.X_M[1] - voxels.X_M[0]) / voxels.CELL_M))
@@ -141,7 +141,7 @@ def _grid_full():
         ones = np.ones(len(at), dtype=np.float64)
         ones.setflags(write=False)
         grid = (key, at, (nx, nz), ones)
-        GRID = grid
+        grid_held = grid
     return grid
 
 
@@ -474,13 +474,13 @@ def ahead(curve, k, at):
 
 def columns(curve):
     """Cached list-of-floats column transpose of `curve` avoiding per-pass numpy copies."""
-    global _COLUMNS
-    held = _COLUMNS
+    global _columns
+    held = _columns
     if held[0] is not curve:
         held = (curve, curve.T.tolist())
-        _COLUMNS = held
+        _columns = held
     return held[1]
 
 
 #: The last curve and its columns (`columns`).
-_COLUMNS: tuple = (None, None)
+_columns: tuple = (None, None)

@@ -39,7 +39,7 @@ END_SHARE, BED_M = 0.2, 0.003
 X, Y, Z, IN = (1.0, 0.0, 0.0), (0.0, 1.0, 0.0), (0.0, 0.0, 1.0), (-1.0, 0.0, 0.0)
 #: (name, the sketch it is drawn in, its parts there, the way it grows off its bed or None, how many a leg takes).
 #: A rod's three prints lie in the rod's own frame: back from its line, up it, out across it.
-PIECES = (
+_ALL_PIECES = (
     ('yaw band', 'pelvis', ('yaw band',), Y, 1), ('yaw guard', 'pelvis', ('yaw guard',), (0.0, -1.0, 0.0), 1),
     ('yaw lid', 'pelvis', ('yaw lid',), (0.0, -1.0, 0.0), 1), ('yoke', 'yaw', ('yoke',), Y, 1),
     ('block', 'yaw', ('block',), (0.0, 0.0, -1.0), 1),
@@ -59,8 +59,9 @@ PIECES = (
     ('pitch leaf', 'rods', ('leaf ankle',), IN, 1), ('roll leaf', 'rods', ('leaf ankle_roll',), IN, 1),
     ('pitch leaf stem', 'rods', ('stem ankle',), Z, 1), ('roll leaf stem', 'rods', ('stem ankle_roll',), Z, 1),
     ('foot half', 'shank', ('foot half',), X, 2))
-if mechatronics.robot().get('frame', {}).get('shell') == 'tube':    # the yaw's shell a carbon ring: bought, sawn
-    PIECES = tuple(row for row in PIECES if row[0] != 'yaw band')
+#: The yaw's shell a carbon ring where the frame's shell is a tube: bought, sawn, no band printed.
+PIECES = (tuple(row for row in _ALL_PIECES if row[0] != 'yaw band')
+          if mechatronics.robot().get('frame', {}).get('shell') == 'tube' else _ALL_PIECES)
 #: The pieces told by other inks than PRINTED: the seats' own, and the clamps' without their seats.
 INKS = {'thigh shim': (em.PLATE,), 'shank shim': (em.PLATE,), 'fork shim': (em.PLATE,),
         'upper bay puck': (em.FRAME,)}
@@ -87,7 +88,7 @@ def _trunk():
 
 #: (name, way, count) of each printed PAHT-CF piece of the arms, shoulders, neck and torso bay (`upper`) - the
 #: shoulders' boards' bay's where the build bays them (`drives.board`), none where they ride their own motors.
-UPPER_PIECES: tuple = (
+_ALL_UPPER_PIECES = (
     ('elbow stator band', IN, 2), ('elbow stator saddle', (0.0, -1.0, 0.0), 2), ('elbow rotor clamp', IN, 2),
     ('elbow cover', X, 2), ('elbow lid', X, 2), ('elbow foot', Y, 2), ('forearm head', (0.0, -1.0, 0.0), 2),
     ('crossbar foot', X, 2), ('shoulder block', IN, 2), ('shoulder housing', X, 2), ('arm saddle', X, 2),
@@ -97,8 +98,9 @@ UPPER_PIECES: tuple = (
     ('torso block', X, 1), ('neck band', X, 1), ('spine foot', (0.0, -1.0, 0.0), 1), ('bay puck', Z, 1),
     ('bay clamp', Y, 1), ('bay guard', Z, 1), ('bay lid', Z, 1), ('shoulder bay guard', X, 2),
     ('shoulder bay lid', X, 2), ('neck cheek', X, 1), ('neck crown', Y, 1), ('neck shoe', X, 1))
-if drives.board('left_shoulder') is None:
-    UPPER_PIECES = tuple(row for row in UPPER_PIECES if not row[0].startswith('shoulder bay'))
+#: The shoulders' boards' bay's pieces only where the build bays them.
+UPPER_PIECES = (tuple(row for row in _ALL_UPPER_PIECES if not row[0].startswith('shoulder bay'))
+                if drives.board('left_shoulder') is None else _ALL_UPPER_PIECES)
 
 
 def upper():
