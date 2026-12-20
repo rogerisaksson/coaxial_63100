@@ -3,11 +3,12 @@ import os
 import sys
 from typing import Any
 
+from machine.body.mechatronics import COAX
 from tools.dev.focus import chosen
 from views_kit import Report
 
 #: The build the sketches draw: each check a process of its own on it.
-BUILD = 'gynoid_mesomorph_medium_coax'
+BUILD = COAX
 
 
 def _told(code):

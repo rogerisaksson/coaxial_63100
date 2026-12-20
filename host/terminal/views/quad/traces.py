@@ -11,6 +11,7 @@ import math
 
 from coaxial.draw import braille
 from machine.aircraft import flightpack, quad
+from machine.rig.ansi import RESET
 
 #: The traces' span, s; the height's top, m, the band drawn linear from the floor, m, and the
 #: share of the plot it takes; the heights labelled up its left edge, m.
@@ -24,7 +25,6 @@ POWER_W, POWER_STEP_W, BUS_V, TEMP_K, HEIGHT_ROWS, BUS_ROWS = 1000.0, 500.0, 6.0
 #: The inks, as the side column takes them: SGR over a string, not rich's styles. A plot's
 #: left curve and its scale, its right one's: the height's and the bus's, the power's and the
 #: temperature's (both plots alike).
-RESET = '\x1b[0m'
 LEFT, RIGHT = '\x1b[38;5;51m', '\x1b[38;5;207m'
 LEFT_HEAD, RIGHT_HEAD = '\x1b[38;2;210;255;255m', '\x1b[38;2;255;210;255m'
 #: Tektronix oscilloscope faint graticule dot and right-curve peak-hold marker inks.

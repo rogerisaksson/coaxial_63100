@@ -8,8 +8,9 @@ way some rows slide up to TEAR columns aside and some snow with braille in a hot
 import random
 import re
 
+from machine.rig.ansi import RESET
+
 _TOKEN = re.compile(r'(\x1b\[[0-9;]*m)|(.)', re.S)
-RESET = '\x1b[0m'
 
 #: The snow's characters and colours, and the share of rows it takes and slides at the worst.
 SNOW = '\u2801\u2802\u2804\u2840\u2880\u2820\u2810\u2808\u28c0\u28e4\u28f6\u28ff\u2847\u28b8'

@@ -21,6 +21,7 @@ import sys
 import time
 
 from coaxial_ollama import daemon
+from coaxial_ollama.client import MODEL
 from machine.rig import links
 
 #: The tool that asks each port whether the board is there.
@@ -28,7 +29,7 @@ FIND_BOARD = os.path.join('tools', 'target', 'find_board.py')
 
 HOST = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 #: The tag this bench was built on, where the machine cannot be measured.
-FALLBACK = 'gemma4:12b'
+FALLBACK = MODEL
 #: How long a candidate port is given to answer find_board.py's round trip, s; a load, s; a release, s.
 PROBE_S, LOAD_S, RELEASE_S = 6, 600, 30
 COLOURS = {'ok': '32', 'wait': '36', 'warn': '33', 'fail': '31'}

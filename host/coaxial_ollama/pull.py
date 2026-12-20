@@ -6,6 +6,8 @@ import time
 import urllib.error
 import urllib.request
 
+from machine.rig.ansi import RESET
+
 from .client import OllamaError, is_cloud, is_local
 from .spinner import _vt
 
@@ -31,7 +33,7 @@ DEFAULT_HOST = links.OLLAMA
 
 _COLOUR = {'ok': '\x1b[32m', 'wait': '\x1b[36m', 'warn': '\x1b[33m',
            'fail': '\x1b[31m'}
-_DIM, _RESET = '\x1b[90m', '\x1b[0m'
+_DIM, _RESET = '\x1b[90m', RESET
 
 
 def bar(completed, total, width=WIDTH, glyphs=BRAILLE):

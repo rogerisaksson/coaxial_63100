@@ -13,11 +13,12 @@ from typing import Any
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
+from machine.body import mechatronics
 from tools.dev.focus import chosen
 from structure_kit import HOST, Report
 
 #: The build whose pack names a cell, and the stock, whose pack names none; a cell's energy on its maker's sheet, W h.
-STUDY, STOCK, SHEET_WH = 'gynoid_mesomorph_medium_bought', 'gynoid_mesomorph_medium_coax', 16.2
+STUDY, STOCK, SHEET_WH = 'gynoid_mesomorph_medium_bought', mechatronics.STOCK, 16.2
 
 
 def _told(code, robot=STUDY) -> Any:

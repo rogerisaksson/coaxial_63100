@@ -10,6 +10,7 @@ from contextlib import contextmanager
 from rich.cells import cell_len
 from rich.color import ColorSystem, ColorType
 
+from machine.rig.ansi import RESET
 from terminal.ui import stalls
 
 #: Bounded style-to-SGR lookup cap (`id(style) -> (style_ref, open_seq, plain_fg)`).
@@ -24,7 +25,7 @@ SPIN_LEAD_S = 0.001
 TIMER_PERIOD_MS = 1
 #: VT sequences for synchronized updates (DEC 2026), cursor home, and SGR reset.
 SYNC_BEGIN, SYNC_END = '\x1b[?2026h', '\x1b[?2026l'
-CURSOR_HOME, SGR_RESET = '\x1b[H', '\x1b[0m'
+CURSOR_HOME, SGR_RESET = '\x1b[H', RESET
 _SYNC_BYTES = (SYNC_BEGIN.encode(), SYNC_END.encode())
 
 #: A control sequence's start - each style the encoder sets begins with one -, a whole one, an OSC's start (a

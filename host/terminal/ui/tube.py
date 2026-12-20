@@ -17,6 +17,8 @@ import shutil
 import sys
 import time
 
+from terminal.ui.tty_out import CURSOR_HOME
+
 _RGB_ESC = re.compile(r'\x1b\[(38|48);2;(\d+);(\d+);(\d+)m')
 
 #: The switch on and off durations, s, and CRT phosphor spot afterglow tints per tube profile.
@@ -28,7 +30,7 @@ DOT, LINE, FOLDED, GONE = 0.15, 0.4, 0.6, 0.85
 FRAME_S = 1.0 / 60.0
 #: The shell's text as the tube shows it, grey; the beam's white.
 SHELL, WHITE, BLACK = (150, 150, 150), (255, 255, 255), (0, 0, 0)
-ALT, MAIN, HIDE, SHOW, HOME = '\x1b[?1049h', '\x1b[?1049l', '\x1b[?25l', '\x1b[?25h', '\x1b[H'
+ALT, MAIN, HIDE, SHOW, HOME = '\x1b[?1049h', '\x1b[?1049l', '\x1b[?25l', '\x1b[?25h', CURSOR_HOME
 #: The shell's rows while the tube waits on its first frame (`on`, `opening`).
 OPENING: list = [None]
 

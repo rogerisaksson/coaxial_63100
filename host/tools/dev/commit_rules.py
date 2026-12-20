@@ -10,7 +10,8 @@ import ast
 import os
 
 from tools.dev import (
-    hang_static, hot_numpy, hot_static, leak_static, magic_static, measured, module_names, named, token_budget,
+    hang_static, hot_numpy, hot_static, leak_static, magic_static, measured, module_names, named, once,
+    token_budget,
 )
 from tools.dev.host_map import brief
 
@@ -106,9 +107,15 @@ def _named(items):
                   ['%s:%d %s' % row for row in opens] + ['%s:%d "%s"' % row for row in said])
 
 
+def _once(items):
+    again = once.finds((p, text) for p, _t, text in items)
+    return listed('a string constant another module declares - import the name from the module owning the meaning '
+                  '(tools/dev/once.py)', ['%s:%d %s = %r, as %s' % row for row in again])
+
+
 #: The rules on how a text is written and how long it is; they and the rest on the staged texts, in the order told.
 SAID = (_briefs, _english, budget, _named)
-TEXTS = (*SAID, _waits, _hot, _leaks)
+TEXTS = (*SAID, _once, _waits, _hot, _leaks)
 #: The rules on what the index adds to its commit, each with what to do where one bites.
 TREES = (
     (hot_numpy.staged_hits, 'array work the interpreter runs in a loop - write it in its C core, or have it compiled by '

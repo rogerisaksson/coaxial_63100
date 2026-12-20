@@ -1,6 +1,8 @@
 """The prompt line: a bookend group, the board name, and what it is on."""
 import threading
 
+from machine.rig.ansi import RESET
+
 #: The spinner's step, s.
 TICK = 0.12
 
@@ -36,7 +38,6 @@ UP = '\x1b[%dA'
 GREEN = '\x1b[32m'
 YELLOW = '\x1b[33m'
 RED = '\x1b[31m'
-RESET = '\x1b[0m'
 
 
 def _encodable(out, text):

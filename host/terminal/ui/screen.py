@@ -13,7 +13,7 @@ import time
 from rich.segment import Segment
 
 from coaxial import Coaxial63100
-from coaxial.comm.session import standing
+from coaxial.comm.session import NATIVE_URL, standing
 from coaxial.devices.thermal import THROTTLE_AT
 from coaxial.draw import cross_section, gauges
 from coaxial.errors import DeviceStateError, NoReplyError, RigError
@@ -164,7 +164,7 @@ STALL_LOG = os.path.join(os.environ.get('LOCALAPPDATA') or os.path.expanduser('~
                          'stalls.txt')
 
 #: Default rig URI when none is passed on the command line.
-PORT = 'native://'
+PORT = NATIVE_URL
 
 #: Minimum sleep between two feed reads, s.
 FEED_GAP_S = 0.005

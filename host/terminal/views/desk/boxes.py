@@ -4,6 +4,7 @@ from contextlib import suppress
 
 from coaxial.devices import scaling
 from coaxial.draw import desk
+from machine.rig.ansi import RESET
 from terminal.ui.screen import gauge
 from terminal.ui.stage import hud
 from terminal.views.desk.load import line_share, wire_rate
@@ -53,7 +54,7 @@ LIT = '\x1b[38;5;40m'          # green: the pin was high for most of the window
 
 DARK = '\x1b[38;5;242m'        # grey: it was not
 
-OFF = '\x1b[0m'
+OFF = RESET
 
 LABEL = '\x1b[38;5;66m'        # the theme's `label`, the street
 

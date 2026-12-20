@@ -6,7 +6,7 @@ from contextlib import suppress
 
 from . import runner as runmod
 from .cli import ask_operator
-from .client import Ollama, OllamaError
+from .client import MODEL, Ollama, OllamaError
 from .plan import Plan, PlanError
 from .sandbox import Scope, Shell
 from .tools import TOOLS, Toolbox
@@ -15,7 +15,7 @@ from coaxial.errors import RigError
 from coaxial_mcp import detail
 from machine.rig import links
 
-DEFAULT_MODEL = 'gemma4:12b'
+DEFAULT_MODEL = MODEL
 DEFAULT_ALLOW = 'python'
 
 

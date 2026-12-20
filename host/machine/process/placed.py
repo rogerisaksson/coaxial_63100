@@ -37,6 +37,8 @@ GIVEN = 'COAXIAL_GIVEN'
 #: Set (not '0'), processes are left where the system schedules them, none bound: a run's `--float`.
 FLOAT = 'COAXIAL_FLOAT'
 ASIDE = 'COAXIAL_ASIDE'  #: shared `Aside` helper core mask
+#: Set to 0, work is kept off the card, on the CPU: the pages' drawing, stereo matching (`machine.eyes.stereo`).
+GPU = 'COAXIAL_GPU'
 #: Windows' rights on another process enough to set its processors and read them back.
 _SET_INFORMATION, _QUERY_LIMITED = 0x0200, 0x1000
 #: The loop's cache group once taken: what holds it while this process lives, its own processors.

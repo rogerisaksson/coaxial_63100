@@ -319,6 +319,24 @@ def test_an_it_the_terminal_shows_stops_the_commit(report):
                  and said == [('host/terminal/page.py', 4, 'ITS'), ('host/terminal/page.py', 5, 'it')], (opens, said))
 
 
+def test_a_string_declared_twice_stops_the_commit(report):
+    """`tools.dev.once`, the pre-commit's: a module-level string another module declares is a hit, an escape spelled
+    another way too; the name imported, a character alone, none. The tree declares each once, APART's pairs aside,
+    and each of those still declared where APART says."""
+    from tools.dev import once
+    told = once.finds([('host/tools/dev/x.py', "LINK = 'COM4'\nR, G = '\\033[0m', '-'\n"),
+                       ('host/tools/dev/y.py', 'from machine.rig.links import PORT\nAPI = PORT\nX: str = "-"\n')])
+    report.check("a declared port and an escape spelled apart are hits; an imported name and a glyph none",
+                 [(p, n, name) for p, n, name, _l, _t in told] == [('host/tools/dev/x.py', 1, 'LINK'),
+                                                                   ('host/tools/dev/x.py', 2, 'R')], told)
+    texts = once.read()
+    twice = once.twice(texts)
+    report.check('no string constant is declared by two modules (tools/dev/once.py)', not twice, twice[:4])
+    stale = [literal for literal, (paths, _why) in once.APART.items()
+             if not all(literal in {d[0] for d in once.declared(texts.get(p, ''))} for p in paths)]
+    report.check('each of APART still declared by the modules it names', not stale, stale)
+
+
 ROSTER = (test_a_requirement_is_asked_by_the_name_it_writes, test_the_lock_pins_what_is_asked,
           test_windows_linux_and_ci_run_the_same_modules, test_a_module_s_distribution_is_written,
           test_the_tree_writes_what_it_asks, test_a_commit_removes_recordings_older_than_two_days,

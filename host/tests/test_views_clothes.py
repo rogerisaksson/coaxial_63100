@@ -5,6 +5,7 @@ import sys
 import tempfile
 from typing import Any
 
+from machine.body.mechatronics import COAX
 from test_views_likeness import _figure, garments
 from tools.dev.focus import chosen
 from views_kit import Report
@@ -164,7 +165,7 @@ def test_nothing_stands_through_what_covers_the_robot(report):
 #: shin's alone), and what it prints - {pose: {pair: triangle pairs crossing}} as JSON: the leg at rest, its cables
 #: through the knee's travel and the page's robot's guards swept through its elbow's and knee's, the arm at rest and
 #: bent.
-BUILD = 'gynoid_mesomorph_medium_coax'
+BUILD = COAX
 WORN = {'leg': 'from tools.render import leg_worn as w, leg_clamped as lc; b, c, _m = w.dressed(lc.stated()); '
                'print(json.dumps({"rest": w.counted(b, c), "cables bent": w.bent_cables(lc.stated()), '
                '"the page bent": w.bent_guards()}))',

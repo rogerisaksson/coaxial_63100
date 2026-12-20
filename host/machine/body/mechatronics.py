@@ -57,10 +57,11 @@ _SOLVER = tuple(os.path.join(HERE, 'solver', m + '.py') for m in ('drivetrain', 
 #: - gynoid_skeletal_ultralight: Hollowed truss or exoskeleton chassis stripped of synthetic soft
 #:   tissue; reduces feminine cues strictly to pelvic geometry, Q-angle, and lumbar lordosis to
 #:   minimize total system mass.
-#: The base humanoid spec extended by variants (`extends`), the robot's own build - the committed
-#: C model's (`tools/cores/model.py`) -, and the robot this process builds (`COAXIAL_ROBOT`).
+#: The base humanoid spec extended by variants (`extends`), the coaxial build, the robot's own build - the
+#: committed C model's (`tools/cores/model.py`), the coaxial one -, and the robot this process builds (`COAXIAL_ROBOT`).
 BASE = 'gynoid_mesomorph_medium'
-STOCK = 'gynoid_mesomorph_medium_coax'
+COAX = 'gynoid_mesomorph_medium_coax'
+STOCK = COAX
 ROBOT = os.environ.get('COAXIAL_ROBOT', STOCK)
 CRAFTS = os.environ.get('COAXIAL_CRAFTS', os.path.join(HERE, 'aircraft', 'crafts.toml'))
 #: Each part's file in a humanoid stack, and all parts files in `machine/library`.

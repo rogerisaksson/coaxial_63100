@@ -14,9 +14,10 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from tools.dev.focus import chosen
 from structure_kit import HOST, Report
+from test_metacompiler_pack import STUDY
 
 #: The build whose pack names a cell, exercised for harness and board-input impedance checks.
-BUS_STUDY = 'gynoid_mesomorph_medium_bought'
+BUS_STUDY = STUDY
 
 
 def _bus_told(code, robot=BUS_STUDY) -> Any:

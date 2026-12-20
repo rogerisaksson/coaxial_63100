@@ -24,9 +24,9 @@ import sys
 if __package__ in (None, ''):
     sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 
-#: The step a flange's face is widened and a keeper thickened by, m; a keeper's ties' thread (`materials.toml`'s
-#: `[fasteners]`: its clearance bore, its insert's bore and length).
-STEP_M, TIE = 0.0005, 'M4'
+#: The step a flange's face is widened and a keeper thickened by, m. A keeper's ties' thread is the fit's
+#: (`machine.body.fits.TIE`, `materials.toml`'s `[fasteners]`: the clearance bore, the insert's bore and length).
+STEP_M = 0.0005
 
 
 def _joints():
@@ -95,7 +95,7 @@ def sized(table=None):
     layers = 1e6 * kl.ACROSS * structural.PAHT_CF[2]
     wall, least, band, play, pad = (float(told[key]) for key in ('wall_m', 'least_m', 'band_m', 'play_m', 'pad_m'))
     soft, most_strain, seat = 1e6 * float(told['elastomer'][0]), float(told['elastomer'][1]), float(told['seat_n'])
-    clear, bore, deep = (1e-3 * float(v) for v in mechatronics.materials()['fasteners'][TIE])
+    clear, bore, deep = (1e-3 * float(v) for v in mechatronics.materials()['fasteners'][mounts.TIE])
     hold = math.pi * bore * deep * 1e6 * kl.TAU_P            # an insert's grip: its side at the print's shear, N
     joints, loads, out = _joints(), mechatronics.load_table() if table is None else table, {}
     for joint, (along, across, tilt, may) in crossed(loads).items():
@@ -167,8 +167,8 @@ def parts():
         out['ring %gx%g mm, %g thick, printed of a hard elastomer: under a shim' % (faces + (pad,))] += 2 * n
         out["liner %g mm thick, %g wide, printed of a hard elastomer: under a journal's band, m" % (
             pad, 1e3 * got['long'])] += n * math.pi * got['journal']
-        out["screw %s, a keeper's tie" % TIE] += n * got['ties']
-        out['insert %s, heat-set' % TIE] += n * got['ties']
+        out["screw %s, a keeper's tie" % mounts.TIE] += n * got['ties']
+        out['insert %s, heat-set' % mounts.TIE] += n * got['ties']
         out['steel band %g mm, a journal\'s, m' % (1e3 * band)] += n * math.pi * got['journal']
         out["disc %g mm on a unit's flange, aluminium" % disc] += n
     for joint in JOINTS:

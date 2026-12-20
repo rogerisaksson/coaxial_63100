@@ -15,6 +15,7 @@ import threading
 from coaxial.draw import braille
 from coaxial.graphics import shapes
 from machine.aircraft import weather
+from machine.rig.ansi import RESET
 
 #: The dial's rows - twice as many cells, a square of dots - the dots round its rim, and the
 #: wind its needle is whole at, m/s: REACH of the way to the rim, STUB of it at the least,
@@ -27,7 +28,7 @@ GUST_M_S = 0.3
 
 #: The inks: the rim, and the needle's and its kind's word's by the air's kind. SGR over a
 #: string, as the side column takes it.
-RESET, RIM_INK = '\x1b[0m', '\x1b[38;5;244m'
+RIM_INK = '\x1b[38;5;244m'
 #: Subtle phosphor wake dots behind the wind needle showing recent gust direction shifts.
 WAKE_INK, WAKE_MAX = '\x1b[38;2;46;104;114m', 4
 WAKE = collections.deque(maxlen=WAKE_MAX)

@@ -7,8 +7,10 @@ COAXIAL_GPU=0 keeps every frame on the CPU.
 import os
 import threading
 
+from machine.process.placed import GPU
+
 #: The switch: 0 keeps the pages on the CPU crew.
-ENV = 'COAXIAL_GPU'
+ENV = GPU
 
 #: The adapter, and by its id the device on it.
 _CARD: dict = {}

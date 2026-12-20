@@ -20,6 +20,7 @@ import os
 from machine import libm
 from machine.body import peripherals
 from machine.eyes.voxels import NEAR_M
+from machine.process.placed import GPU
 
 EY = peripherals.eyes()
 W, H, FOVY_DEG, BASELINE_M = EY['w'], EY['h'], EY['fovy_deg'], EY['baseline_m']
@@ -35,7 +36,7 @@ PATHS = ((1, 0), (-1, 0), (0, 1), (0, -1), (1, 1), (-1, -1), (1, -1), (-1, 1))
 LUMA, LUMA_SCALE = (299, 587, 114), 1000
 
 #: The switch: 0 keeps stereo matching on the CPU.
-ENV = 'COAXIAL_GPU'
+ENV = GPU
 
 #: One path's aggregation: a block a chain of it - from where its pixel before leaves the picture, a pixel along it at
 #: a time -, a thread a disparity; the costs and the sums laid (H, W, D), a pixel's disparities side by side; the

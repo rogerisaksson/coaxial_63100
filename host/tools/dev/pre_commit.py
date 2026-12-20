@@ -7,7 +7,7 @@
 
 The staged text is judged, not the working tree's, by every rule of tools/dev/commit_rules.py - a file past the
 budget, a wait with no end, the hot loop's, a leak, numpy the interpreter runs in a loop, a value no definition states,
-a function past an aerospace limit, a name its module no longer holds, a stack past its reserve; so does own C past its MISRA C:2012 row, a source cppcheck
+a function past an aerospace limit, a name its module no longer holds, a string two modules declare, a stack past its reserve; so does own C past its MISRA C:2012 row, a source cppcheck
 could not read whole or the table's row raised (tools/dev/misra.py, a row lowered staged), and own Python past its
 row of pyright strict's errors of a wrong program (tools/dev/typed.py, read beside the rest); setup.ps1 -Check
 runs as staged (STAGED checked out apart) on two new machines at once (machines()): its stderr,

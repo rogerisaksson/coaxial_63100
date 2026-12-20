@@ -8,6 +8,9 @@ import urllib.request
 
 from machine.rig import links
 
+#: The tag a chat asks by default, and a bench falls back on where the machine cannot be measured.
+MODEL = 'gemma4:12b'
+
 # How often to re-ask after ollama's runner crashed, and the first backoff.
 RUNNER_RETRIES = 2
 RUNNER_RETRY_WAIT = 1.5

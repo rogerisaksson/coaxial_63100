@@ -21,6 +21,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from coaxial import Coaxial63100
 from coaxial.model import rooms
 from terminal.ui.demo import cycle_motor, stop_motor
+from terminal.views.rotor.setup import DYNO
 from tools.cores.build import find_cc
 from tools.dev.focus import chosen, watchdog
 from views_kit import Report
@@ -46,7 +47,7 @@ WALL_S, READ_S = 400, 0.5
 #: 0.93 of its span and 0.945 at most; at 100 the page drove nothing, the board holding real
 #: time at 1 002 observer steps a second. The rotor page's own board on its dyno - 63 V,
 #: a fan's sink: the tour's room and haste stay on theirs.
-SOA_HASTE, SOA_S, SOA_PORT, SOA_FROM = 30, 25.0, 'native://?world=dyno', 'DYNO'
+SOA_HASTE, SOA_S, SOA_PORT, SOA_FROM = 30, 25.0, DYNO, 'DYNO'
 
 #: The demo's SOA_S are its board's, on at most SOA_WALL times them of the wall's: on 500 frames
 #: of the wall's the full offline gate left the clamp unreached, 0.56 and 0.64 of the span at

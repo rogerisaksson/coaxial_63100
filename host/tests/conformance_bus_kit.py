@@ -6,7 +6,9 @@ from typing import TypeGuard
 
 import serial
 
-PORT, BAUD, SLAVE = 'COM4', 115200, 1
+from machine.rig.links import BAUD, PORT
+
+SLAVE = 1
 T35 = 0.005          # generous inter-frame gap; spec minimum at this baud is 1.75 ms
 REPLY_TIMEOUT = 0.30
 #: A reply's end: the line quiet this long, s of the board's.

@@ -3,12 +3,13 @@ import os
 import sys
 from typing import Any
 
+from machine.body.mechatronics import COAX
 from tools.dev.focus import chosen
 from views_face_round_kit import test_the_face_round_reads_what_it_is_shown
 from views_kit import Report
 
 #: Coaxial humanoid build verified in an isolated subprocess per check.
-BUILD = 'gynoid_mesomorph_medium_coax'
+BUILD = COAX
 
 
 def _told(code):
