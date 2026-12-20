@@ -43,6 +43,10 @@ KP, KD = np.asarray(joints.KP), np.asarray(joints.KD)
 SIDES = ('left', 'right')
 ARMS = ('arm', 'hand', 'finger')
 FEET = ('foot', 'toes')
+#: The most a pass's time is taken as, s, after a pause; the most a danced take's hips are offset, deg.
+PASS_S, OFFSET_DEG = 0.05, 40.0
+#: The heel stroke: the heels this far past their plant as the pelvis is bridged, m, and each beat's time, s.
+BRIDGED_ON_M, HEEL_S = 0.04, (0.4, 0.25, 0.3, 0.2)
 
 
 def both(**deg):
@@ -168,7 +172,7 @@ class Regime:
             self.cmd[k] = max(low, min(high, self.cmd[k] - gain * error * dt))
 
     def tick(self, g, scene):
-        dt = max(1e-4, min(0.05, float(g['t'] - self.t_last)))
+        dt = max(1e-4, min(PASS_S, float(g['t'] - self.t_last)))
         self.t_last = g['t']
         sense = scene.sense()
         sense['t'], sense['dt'] = g['t'], dt
@@ -224,7 +228,7 @@ class Danced(Beats):
             err = self.params['trunk'] - sense['trunk']
             for s in SIDES:
                 k = JI[s + '_hip']
-                self.offset[k] = max(-40.0, min(40.0, self.offset[k] - self.params['gain'] * err * sense['dt']))
+                self.offset[k] = max(-OFFSET_DEG, min(OFFSET_DEG, self.offset[k] - self.params['gain'] * err * sense['dt']))
         self.cmd = joints.pose(self.beats, self.pose0, min(el, self.length)) + self.offset
         t, self.beat = 0.0, 'held'
         for name, seconds, _goals in self.beats:
@@ -235,126 +239,15 @@ class Danced(Beats):
         return None
 
 
-class Crab(Regime):
-    """The lazy crab from the robot's sit at the furniture's end: the hands behind, the trunk held `trunk` deg by
-    the anchored hips (`gain`), a leg at a time up and over the edge, the heels set by their felt load, the push
-    sized to `mark` m along, the lie with the heels lifted."""
-    first = 'sit'
-
-    def __init__(self, trunk=55.0, gain=30.0, mark=-0.65, up_hip=-103.0, fold_knee=160.0, hands=-45.0, push_knee=100.0,
-                 **params):
-        super().__init__(trunk=trunk, gain=gain, mark=mark, up_hip=up_hip, fold_knee=fold_knee, hands=hands,
-                         push_knee=push_knee, **params)
-        self.strokes, self.retry = 0, {s: 0 for s in SIDES}
-        self.end_at = None
-
-    def trunk(self, legs, sense):
-        self.hold([s + '_hip' for s in legs], self.params['trunk'] - sense['trunk'], self.params['gain'], sense['dt'])
-
-    def p_sit(self, el, sense):
-        self.set(**both(hip=-80.0, shoulder=self.params['hands'], elbow=60.0))
-        return 'hands' if el > 0.35 else None
-
-    def p_hands(self, el, sense):
-        self.set(**both(elbow=0.0, hip=-70.0))
-        return 'lean' if el > 0.3 else None
-
-    def p_lean(self, el, sense):
-        self.trunk(SIDES, sense)
-        return 'lift_left' if el > 0.4 and abs(self.params['trunk'] - sense['trunk']) < 6.0 else None
-
-    def _leg(self, phase, el, sense):
-        step, s = phase.split('_')
-        other = 'right' if s == 'left' else 'left'
-        p = self.params
-        if step == 'lift':
-            self.set(**side(s, hip=p['up_hip'], knee=30.0))
-            self.trunk((other,), sense)
-            return 'fold_' + s if el > 0.5 else None
-        if step == 'fold':
-            self.set(**side(s, knee=p['fold_knee'], hip_roll=0.0, hip_yaw=0.0))
-            self.trunk((other,), sense)
-            return 'set_' + s if el > 0.35 else None
-        self.ramp(s + '_hip', -80.0, 40.0, sense['dt'])
-        self.trunk((other,), sense)
-        if sense[s + '_foot'] >= 40.0 or el > 1.0:
-            if self.end_at is not None and self.scene.along(s + '_foot') < self.end_at + 0.05 and self.retry[s] < 2:
-                self.retry[s] += 1
-                return 'lift_' + s
-            return 'lift_right' if s == 'left' else 'push'
-        return None
-
-    def __getattr__(self, name):
-        if name.startswith('p_') and name[2:].split('_')[0] in ('lift', 'fold', 'set') and name.count('_') == 2:
-            return lambda el, sense: self._leg(name[2:], el, sense)
-        raise AttributeError(name)
-
-    def p_push(self, el, sense):
-        for s in SIDES:
-            self.ramp(s + '_knee', self.params['push_knee'], 100.0, sense['dt'])
-        self.trunk(SIDES, sense)
-        done = sense['pelvis'] >= self.params['mark'] or self.cmd[JI['left_knee']] <= self.params['push_knee']
-        return 'setdown' if done or el > 0.8 else None
-
-    def p_setdown(self, el, sense):
-        self.set(**both(knee=min(135.0, float(self.cmd[JI['left_knee']]) + 15.0)))
-        self.trunk(SIDES, sense)
-        if el > 0.2:
-            self.strokes += 1
-            if sense['pelvis'] >= self.params['mark'] or self.strokes >= 6:
-                return 'lie'
-            return 'rehand' if sense['hands'] < 25.0 else 'draw'
-        return None
-
-    def p_rehand(self, el, sense):
-        self.set(**both(shoulder=self.params['hands'] - 5.0, elbow=60.0))
-        self.trunk(SIDES, sense)
-        return 'replant' if el > 0.25 else None
-
-    def p_replant(self, el, sense):
-        self.set(**both(elbow=0.0))
-        self.trunk(SIDES, sense)
-        return 'draw' if el > 0.25 else None
-
-    def p_draw(self, el, sense):
-        self.set(**both(knee=self.params['fold_knee']))
-        for s in SIDES:
-            self.ramp(s + '_hip', -112.0, 60.0, sense['dt'])
-        return 'plant' if el > 0.3 else None
-
-    def p_plant(self, el, sense):
-        for s in SIDES:
-            self.ramp(s + '_hip', -80.0, 40.0, sense['dt'])
-        return 'push' if (sense['left_foot'] >= 40.0 and sense['right_foot'] >= 40.0) or el > 0.8 else None
-
-    def p_lie(self, el, sense):
-        self.set(**both(knee=self.params['fold_knee'], hip=-115.0))
-        return 'recline' if el > 0.4 else None
-
-    def p_recline(self, el, sense):
-        for s in SIDES:
-            self.ramp(s + '_hip', -40.0, 75.0, sense['dt'])
-            self.ramp(s + '_shoulder', 0.0, 45.0, sense['dt'])
-            self.ramp(s + '_elbow', 5.0, 60.0, sense['dt'])
-        return 'straight' if el > 1.0 else None
-
-    def p_straight(self, el, sense):
-        for s in SIDES:
-            self.ramp(s + '_hip', -3.0, 40.0, sense['dt'])
-            self.ramp(s + '_knee', 6.0, 150.0, sense['dt'])
-        self.set(spine=0.0, waist=0.0, neck=0.0)
-        return 'end' if el > 1.2 else None
-
-
 def heel(plant=0.22, bridge=0.10, reach_m=0.45, hip=0.055):
     """The supine heel stroke's beats from the robot's figure: the heels planted `plant` m ahead of the hips
     `hip` m under them, the pelvis bridged `bridge` m, the heels pushed to `reach_m`, the pelvis set down; None
     where a pose is out of its legs' reach."""
-    asked = [reach(plant, -hip), reach(plant + 0.04, -hip - bridge), reach(reach_m, -hip - bridge), reach(reach_m, -hip)]
+    asked = [reach(plant, -hip), reach(plant + BRIDGED_ON_M, -hip - bridge), reach(reach_m, -hip - bridge), reach(reach_m, -hip)]
     poses = [p for p in asked if p is not None]
     if len(poses) < len(asked):
         return None
-    names, seconds = ('plant', 'bridge', 'push', 'set'), (0.4, 0.25, 0.3, 0.2)
+    names, seconds = ('plant', 'bridge', 'push', 'set'), HEEL_S
     extra = {'plant': {'hip_roll': 0.0, 'hip_yaw': 0.0}}
     return tuple((n, s, both(hip=-e, knee=k, **extra.get(n, {}))) for n, s, (e, k) in zip(names, seconds, poses))
 
@@ -499,6 +392,7 @@ def main(argv=None):
         if a.regime == 'take':
             regime = Danced(joints.program(a.take), trunk=a.trunk if a.trunk > 0.0 else None, slow=a.slow, gain=a.gain)
         else:
+            from tools.sim.crab import Crab
             regime = Crab(trunk=a.trunk, gain=a.gain, mark=a.mark)
         rows, sc, s = play(a.scene, a.say, regime, start=a.start, until=a.until)
     for k, r in enumerate(rows):

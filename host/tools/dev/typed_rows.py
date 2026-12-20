@@ -371,7 +371,7 @@ ROWS = {
     'host/tools/sim/ortho.py': {'reportArgumentType': 15, 'reportAttributeAccessIssue': 18, 'reportCallIssue': 3, 'reportGeneralTypeIssues': 9, 'reportIndexIssue': 6, 'reportOperatorIssue': 4, 'reportOptionalIterable': 4, 'reportOptionalMemberAccess': 3, 'reportOptionalSubscript': 1},
     'host/tools/sim/pace.py': {'reportPrivateUsage': 1},
     'host/tools/sim/pivot.py': {'reportArgumentType': 4, 'reportIndexIssue': 4, 'reportOperatorIssue': 2, 'reportOptionalSubscript': 2},
-    'host/tools/sim/puppet.py': {'reportFunctionMemberAccess': 1, 'reportUnusedVariable': 4},
+    'host/tools/sim/puppet.py': {'reportUnusedVariable': 4},
     'host/tools/sim/quad_race.py': {'reportAttributeAccessIssue': 4, 'reportConstantRedefinition': 5, 'reportGeneralTypeIssues': 4, 'reportIndexIssue': 4, 'reportOptionalIterable': 2, 'reportOptionalSubscript': 2},
     'host/tools/sim/replay.py': {'reportArgumentType': 3, 'reportIndexIssue': 2, 'reportOperatorIssue': 1},
     'host/tools/sim/runtime.py': {'reportAttributeAccessIssue': 18, 'reportPrivateUsage': 1},
