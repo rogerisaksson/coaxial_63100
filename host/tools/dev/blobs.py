@@ -15,6 +15,7 @@ import hashlib
 import json
 import os
 import subprocess
+import threading
 
 from tools import REPO
 
@@ -74,7 +75,7 @@ def read(name, sources, fn, trees):
         known = {key: known[key] for key in wanted if key in known}
         known.update({key: json.loads(json.dumps(fn(path, held[blob]))) for key, (path, blob) in missed.items()})
         os.makedirs(os.path.dirname(kept), exist_ok=True)
-        laid = '%s.%d' % (kept, os.getpid())
+        laid = '%s.%d.%d' % (kept, os.getpid(), threading.get_ident())     # two rules of one commit read side by side
         try:
             with open(laid, 'w', encoding='utf-8') as f:
                 json.dump(known, f)
