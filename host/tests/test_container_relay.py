@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
-"""The relay's warm Linux containers sharing this host (`tools.dev.linux_pool`): as many batons as its suites and the
+"""The relay's warm Linux containers sharing this host (`tools.dev.linux_pool`). As many batons as its suites and the
 room ask, each waiting its turn in the ledger and giving it up when its pool ends; each let go once the relay's jobs
 have all entered it and no longer need it (`Pool.expect`, `Pool._spare`); and an emulated target's C cores built at
-this host's own speed, by the cross gcc of the arm64 image's version (`tools.dev.linux_cross`, `build.CROSS`)."""
+this host's own speed, by the cross gcc of the arm64 image's version (`tools.dev.linux_cross`, `build.CROSS`); and a
+relay's job told its limit, its watchdog's (`job_limit.LIMIT`)."""
 import os
 import sys
 
@@ -125,7 +126,45 @@ def test_an_emulated_relay_leaves_as_it_drains(report):
                  and program.count('except OSError') == 2, '%s | %s | %s' % (bare, flags, cc))
 
 
-ROSTER = (test_a_container_relay_shares_the_machine, test_an_emulated_relay_leaves_as_it_drains)
+#: A suite of one line: a watchdog of a second, then three of sleep.
+OUTLIVED = 'import time; from tools.dev.job_limit import watchdog; watchdog(1.0); time.sleep(3.0); print("outlived")'
+
+
+def test_a_jobs_watchdog_is_its_relays_limit(report):
+    """A relay's job is told its limit (`job_limit.LIMIT`: on the desk by `focus.run`, in a container by the pool) and
+    its suite's watchdog goes by it - none where the relay sets none (--measure), its own seconds by hand -; the
+    limit is the whole suite's at the host's measured pace for a word's job and an emulator group's alike
+    (`runner.limit`): a fixed 480 s cut the emulator's board group on a core shared three ways."""
+    import subprocess
+    import types
+    from tools.dev import focus, job_limit, linux_pool, runner
+    told = []
+
+    class Telling(_Box):
+        def exec_run(self, _cmd, **kw):
+            told.append(kw['environment'].get(job_limit.LIMIT))
+            return super().exec_run(_cmd, **kw)
+    for limit in (42.0, None):
+        pool = linux_pool.Pool('linux')
+        pool.env, pool.workdir = {}, '/w'
+        pool._free.put(Telling('r0'))
+        pool(focus.Job('c', ['c'], timeout=limit))
+    argv = [sys.executable, '-X', 'utf8', '-c', OUTLIVED]
+    ran = [focus.run(focus.Job('w', argv, timeout=limit), focus.environment())[0].strip() for limit in (60.0, None)]
+    alone = {k: v for k, v in focus.environment().items() if k != job_limit.LIMIT}
+    by_hand = subprocess.run(argv, env=alone, capture_output=True, text=True)
+    args = types.SimpleNamespace(jobs=2, measure=False, container_pool=None, model='auto', only=None, match=None)
+    worded = runner._jobs('test_emulator.py', args, None, None, {'test_emulator.py': 1000.0}, 360.0, ('board',))
+    report.check('a job told its relay\'s limit, \'\' for none; its watchdog by it, its own by hand; a word\'s and a '
+                 'group\'s limit the suite\'s at the host\'s pace', told == ['42.0', ''] and ran == ['outlived'] * 2
+                 and 'outlived' not in by_hand.stdout and by_hand.returncode != 0
+                 and [j.timeout for j in worded] == [runner.LIMIT_X * 1000.0]
+                 and runner.limit('test_x.py', None, {}) == runner._timeout('test_x.py'),
+                 '%s %s %s %s' % (told, ran, by_hand.returncode, [j.timeout for j in worded]))
+
+
+ROSTER = (test_a_container_relay_shares_the_machine, test_an_emulated_relay_leaves_as_it_drains,
+          test_a_jobs_watchdog_is_its_relays_limit)
 
 
 def main(argv=None):

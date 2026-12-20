@@ -1,7 +1,8 @@
 """The terminal the pages draw on: its rate and chrome, the CRT, the console, a frame as it rasterises."""
 import sys
 
-from tools.dev.focus import chosen, watchdog
+from tools.dev.focus import chosen
+from tools.dev.job_limit import watchdog
 from views_kit import Report
 
 

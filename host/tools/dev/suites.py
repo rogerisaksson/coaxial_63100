@@ -425,9 +425,9 @@ SHARDED = (SENSORLESS, CONTROLLER, GYNOID, ORTHO, SYSID, SYSID_LIVE, WEAR, SITUA
            'test_qp.py', FLOOR, CAMERA, SIGHT, GAZE, 'test_views_clothes.py', 'test_views_built.py')
 
 #: Suite work estimates live in `tests/work.json` (`machine_detector.py`).
-#: Emulator groups and per-Renode budgets, s.
-EMULATOR_GROUPS = {'board': 480, 'blank': 900, 'bus': 900, 'rate': 480, 'conformance': 480,
-                   'fallback': 480}
+#: The emulator suite's groups, a Renode and a job each, each job's limit the whole suite's at the host's measured
+#: pace (`runner.limit`): a fixed 480 s cut the board group, its core shared three ways.
+EMULATOR_GROUPS = ('board', 'blank', 'bus', 'rate', 'conformance', 'fallback')
 #: What a suite asks the relay with, a line of its own beside its tests: `RENODE = {word: machines}`.
 ASKED_RE = re.compile(r'^RENODE = (\{.*\})$', re.M)
 

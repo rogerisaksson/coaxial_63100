@@ -28,8 +28,8 @@ from coaxial.devices import boot
 from coaxial.errors import RigError
 from coaxial.model.inverter import GATE_UVLO_V
 from coaxial.simulated.sto import PILOT_VOLTS
-from tools.dev.focus import pick, run_groups, watchdog
-from tools.dev.suites import EMULATOR_GROUPS
+from tools.dev.focus import pick, run_groups
+from tools.dev.job_limit import watchdog
 from tools.emu import protocol_emulator
 from tools.emu import world as worlds
 from tools.emu.emulator import (BOOT_ELF, ELF, FAITHFUL_MIPS, QUANTUM, Emulator,
@@ -430,6 +430,12 @@ GROUPS = {'board': board, 'blank': one(test_a_blank_node_takes_the_host_build),
           'conformance': conformance, 'fallback': one(test_emulated_falls_back_where_none_runs)}
 
 
+def _limit(width):
+    """s a group runs at most: the whole suite's limit at this host's pace, `width` at once (`runner.limit`)."""
+    from tools.dev import background, machine_detector, runner
+    return runner.limit(os.path.basename(__file__), machine_detector.paced(min(width, background.cores())))
+
+
 def main(argv=None):
     names = list(sys.argv[1:] if argv is None else argv)
     groups, tests = (['board'], names[1:]) if names[:1] == ['board'] else (names or list(GROUPS), [])
@@ -444,8 +450,8 @@ def main(argv=None):
         print('\n%d passed, %d failed' % (report.passed, report.failed + required))
         return int(required or report.failed)
     if len(groups) > 1:
-        return run_groups(__file__, groups, EMULATOR_GROUPS)
-    watchdog(EMULATOR_GROUPS[groups[0]])
+        return run_groups(__file__, groups, _limit(len(groups)))
+    watchdog(lambda: _limit(1))
     report = wire.Report()
     GROUPS[groups[0]](report, tests)
     print('\n%d passed, %d failed' % (report.passed, report.failed))

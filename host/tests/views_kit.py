@@ -49,7 +49,8 @@ def views():
     return ['show_session.py', 'menu.py'] + got
 
 
-#: A view gets this long to draw its two frames and exit.
+#: A view gets this long to draw its two frames and exit, by hand; in a relay's job what is left of the job's limit,
+#: the host's measured pace's (`view_s`): on a loaded desk menu.py drew nothing in 120 s, its suite crashed.
 VIEW_TIMEOUT = 120
 #: What a view draws that a tree builds once and keeps (`.cache`), built before the view is timed, and how long that
 #: may take, s: VIEW_TIMEOUT guards against a view that hangs, not against a fresh tree's first CAD build of the
@@ -69,17 +70,24 @@ def run_view(name):
     from tools.dev.runner import run_captured
     if name in WARM:                                     # what it keeps, built first, out of its timeout
         subprocess.run([sys.executable, '-X', 'utf8', '-c', WARM[name]], cwd=HOST, capture_output=True,
-                       timeout=WARM_TIMEOUT, check=False)
-    where = 'terminal' if name == 'menu.py' else os.path.join('terminal', 'views')
+                       timeout=view_s(WARM_TIMEOUT), check=False)
+    where, limit = 'terminal' if name == 'menu.py' else os.path.join('terminal', 'views'), view_s()
     done = run_captured(
         [sys.executable, '-X', 'utf8', os.path.join(where, name),
          '--simulated', '--frames', '2'] + EXTRA.get(name, []),
-        VIEW_TIMEOUT, cwd=HOST)
+        limit, cwd=HOST)
     if done.returncode is None:
         said = [line.rstrip() for line in ansi_plain(done.stdout + '\n' + done.stderr).splitlines() if line.strip()]
         print('\n'.join(['  %s out of time, its last words:' % name] + said[-LAST_WORDS:]))
-        raise subprocess.TimeoutExpired(name, VIEW_TIMEOUT)
+        raise subprocess.TimeoutExpired(name, limit or 0.0)
     return done
+
+
+def view_s(seconds=VIEW_TIMEOUT):
+    """s a view's process may take: `seconds` by hand, what is left of the relay's limit in its job, None where the
+    relay sets none (`job_limit.left`)."""
+    from tools.dev.job_limit import left
+    return left(seconds)
 
 
 def rows_of(owner, width, height, kind):

@@ -140,6 +140,22 @@ def _timeout(name):
     return 1200 if name in (LIVE, LIVE_GYNOID) else 300
 
 
+#: A job's limit over the seconds its suite is expected to take (`limit`).
+LIMIT_X = 1.5
+
+
+def limit(name, pace, took=None):
+    """s a job of suite `name` runs at most on a host of `pace`: LIMIT_X times what a run expects of the whole suite
+    (`took`, else `machine_detector.expected` of the tree's record and table at `pace`), `_timeout`'s at least - a
+    shard's, a word's or an emulator group's the whole suite's: a renderer or a C compiler runs slower relative to
+    machine_detector.work() than the host that recorded work.json (test_camera at 307.8 s on a 306.2 s limit,
+    test_tick on ARM64), and an emulator's group past its fixed 480 s on a core shared three ways."""
+    if took is None:
+        known = counts.load()
+        took = machine_detector.expected(known.get('seconds') or {}, known.get('paces') or {}, pace, suites=(name,))
+    return max(_timeout(name), LIMIT_X * took.get(name, 0.0))
+
+
 def _emulated_here():
     """Whether the emulator's groups run here: Renode and both images, as the suite asks."""
     from tools.emu.emulator import BOOT_ELF, ELF, find_renode
@@ -161,7 +177,8 @@ def _jobs(name, args, tags, live_sections, took, share, words=()):
              else [sys.executable, str(ROOT / 'tests' / name)])
             + _extra_for(name, args, tags, live_sections))
     gb, lock, timeout = HEAVY_GB.get(name, SUITE_GB), _lock(name, args.jobs), _timeout(name)
-    measure = getattr(args, 'measure', False)      # --measure: no limit on any job, the run measures
+    # --measure: no limit on any job, the run measures what a limit would guess
+    limited = None if getattr(args, 'measure', False) else limit(name, None, took)
     emulated = False if pool is not None else _emulated_here()
     # What the suite asks the relay for, where Renode is here (suites.asked): the tests a word picks start an
     # emulator of so many machines, and their job is sent a core each beside its own (focus.Job.cores).
@@ -171,24 +188,18 @@ def _jobs(name, args, tags, live_sections, took, share, words=()):
         # A word the suite asked with, its machines; any other may pick a test that starts an emulator: the most.
         most = 1 + max((needs[w] for w in words if w in needs), default=max(needs.values(), default=0))
         if name in SHARDED and len(words) > 1:
-            return [Job('%s %s' % (name, w), argv + [w], gb, None if measure else timeout, lock, most)
-                    for w in words]
-        return [Job(name, argv + list(words), gb, None if measure else timeout, lock, most)]
+            return [Job('%s %s' % (name, w), argv + [w], gb, limited, lock, most) for w in words]
+        return [Job(name, argv + list(words), gb, limited, lock, most)]
     if name == EMULATOR and emulated:
-        return [Job('%s %s' % (name, group), argv + [group], WORKER_GB, None if measure else seconds, lock,
-                    1 + needs.get(group, 0))
-                for group, seconds in EMULATOR_GROUPS.items()]
+        return [Job('%s %s' % (name, group), argv + [group], WORKER_GB, limited, lock, 1 + needs.get(group, 0))
+                for group in EMULATOR_GROUPS]
     expected = took.get(name, 0.0)
     cap = share if args.jobs <= 1 else min(share, 0.5 * timeout)
     # no more shards than the suite has tests weighed (`machine_detector.portion`): a job of none starts for nothing
     shards = (min(MAX_SHARDS, math.ceil(expected / cap), machine_detector.portion(name, [])[1] or MAX_SHARDS)
               if name in SHARDED else 1)
-    # A job's time is at least 1.5 times its suite's expected seconds: a renderer or C compiler can run slower
-    # relative to machine_detector.work() than the host that recorded work.json (test_camera at 307.8 s on a
-    # 306.2 s limit, test_tick on ARM64). None for --measure: the run measures what a limit would guess.
-    timeout = None if measure else max(timeout, 1.5 * expected)
     # The tests that start an emulator a job of their own, sent its cores; the suite's rest without them.
-    own = [Job('%s %s' % (name, word), argv + [word], gb, timeout, lock, 1 + machines)
+    own = [Job('%s %s' % (name, word), argv + [word], gb, limited, lock, 1 + machines)
            for word, machines in needs.items()]
     argv = argv + ['--but=%s' % word for word in needs]
     sliced = (getattr(args, 'slices', None) or {}).get(name)
@@ -202,11 +213,11 @@ def _jobs(name, args, tags, live_sections, took, share, words=()):
         return ([] if all(i > 1 for i, _k in sliced) else own) + [
             Job('%s %d/%d' % (name, i, k) + (' %d/%d' % (j, m) if m > 1 else ''),
                 argv + ['--shard', '%d/%d' % (i, k)] + (['--shard', '%d/%d' % (j, m)] if m > 1 else []),
-                gb, timeout, lock) for i, k, j, m in cut]
+                gb, limited, lock) for i, k, j, m in cut]
     if shards <= 1:
-        return own + [Job(name, argv, gb, timeout, lock)]
+        return own + [Job(name, argv, gb, limited, lock)]
     return own + [Job('%s %d/%d' % (name, k, shards), argv + ['--shard', '%d/%d' % (k, shards)], gb,
-                      timeout, lock) for k in range(1, shards + 1)]
+                      limited, lock) for k in range(1, shards + 1)]
 
 
 def _merged(parts):

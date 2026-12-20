@@ -1,14 +1,17 @@
 #!/usr/bin/env python3
-"""Identification on native:// STM32H753 boards: a single drive swung by its own board loop
-(`coaxial.control.identify`) and the full 21-board humanoid tree campaign across all five
-extremity buses (`machine.identify.sysid`, `machine.identify.identified`, `World.wire_native`)."""
+"""Identification on native:// boards: one drive by its own loop, the robot's 21 boards on five buses.
+
+On STM32H753 boards: a single drive swung by its own board loop (`coaxial.control.identify`) and the full
+21-board humanoid tree campaign across all five extremity buses (`machine.identify.sysid`,
+`machine.identify.identified`, `World.wire_native`)."""
 import json
 import os
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
-from tools.dev.focus import chosen, watchdog
+from tools.dev.focus import chosen
+from tools.dev.job_limit import watchdog
 from gynoid_kit import Report
 
 #: The limb's world and the board on it; the campaign, s; each parameter within this of the

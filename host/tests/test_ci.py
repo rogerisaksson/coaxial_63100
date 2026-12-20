@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""What CI left red leads the suites that run first (`tools.dev.ci`): a tail read, the tuple laid, the
+"""What CI left red leads the suites that run first (`tools.dev.ci`). A tail read, the tuple laid, the
 runner's work told; a job cut at its time says where it was, a suite asks the relay for its emulator, an ask of
 the machine's ledger reads the machine once and a wide request keeps its turn (`tools.dev.focus`,
 `tools.dev.ledger`); a job sent its emulator's cores is test_placed's.
@@ -190,7 +190,7 @@ def test_a_batch_fits_whose_host_it_is(report):
 def test_the_ledger_counts_a_container_s_cores(report):
     """`tools.dev.ledger`: a container's booking holds its cores in the ledger while its block runs, waited for while
     the width is taken - a second container of one core finds none left of two, and finds it once the first is gone;
-    one that waits is in the queue the view lists, and takes its cores within a poll of the first letting go -;
+    one that waits is in the queue the view lists, and takes its cores once the first lets go -;
     `focus.tally` tells the cores beside the jobs; `said` lists the machine, its containers with their tree, its
     queue; `clean` removes what a relay that is gone left: its booking, its ticket, its half-written file."""
     import threading
@@ -204,13 +204,14 @@ def test_the_ledger_counts_a_container_s_cores(report):
         with ledger.reserved(1, 0.0, 'linux-3.14', ledger=folder, width=2, wait_s=0, free=100.0) as third:
             again = third.path is not None
         after = focus.tally(folder)[3]
-        queued, got = ledger.reserved(2, 0.0, 'linux-3.14', ledger=folder, width=2, wait_s=10.0, free=100.0), []
+        queued, got, queue = ledger.reserved(2, 0.0, 'linux-3.14', ledger=folder, width=2, free=100.0), [], []
         with ledger.reserved(2, 0.0, 'linux-3.12', ledger=folder, width=2, free=100.0):
             runner = threading.Thread(target=lambda: got.append(queued.__enter__().path), daemon=True)
             runner.start()
-            runner.join(1.5 * ledger.POLL_S)
-            queue = [line for line in ledger.said(folder, width=2) if line.startswith('waiting: container linux-3.14')]
-        runner.join(3 * ledger.POLL_S)
+            while not queue and runner.is_alive():      # the ledger's lock: seconds, loaded
+                runner.join(ledger.POLL_S)
+                queue = [line for line in ledger.said(folder, width=2) if line.startswith('waiting: container linux-3.14')]
+        runner.join()
         queued.__exit__(None, None, None)
         dead = next(pid for pid in range(2 ** 22 + 1, 2 ** 22 + 1000) if not census.alive(pid))
         for name in ('.wait-%d-jobs' % dead, '.%d-8.part' % dead):   # 8: booking 7's own part file is consumed by its laying

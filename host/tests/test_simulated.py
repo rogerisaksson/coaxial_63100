@@ -10,7 +10,8 @@ from coaxial.errors import DeviceStateError
 from coaxial.simulated import CHANNELS, SimulatedSession
 from coaxial_mcp import bus as busmod
 from coaxial_mcp import tools as toolmod
-from tools.dev.focus import chosen, watchdog
+from tools.dev.focus import chosen
+from tools.dev.job_limit import watchdog
 
 from simulated_ascii_kit import test_ascii3d, test_orientation
 from simulated_desk_kit import (

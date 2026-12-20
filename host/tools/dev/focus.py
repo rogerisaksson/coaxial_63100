@@ -13,7 +13,6 @@ A suite past a slice of the run goes on as shards (`--shard k/n`, `chosen`), sid
 """
 import collections
 import ctypes
-import faulthandler
 import os
 import queue
 import re
@@ -27,6 +26,7 @@ from contextlib import suppress
 from tools.dev import arithmetic, background, census
 from tools.dev.bookings import (LEDGER, POLL_S, RERUNS, RESERVE_GB, WORKER_GB, Locked, booked, learned, nested,
                                 peaked, queued, reserve_gb, tally, waiting, weighed)
+from tools.dev.job_limit import LIMIT, SAY_S, told
 from tools.dev.suites import ROOT, asked
 
 if os.name == 'nt':
@@ -67,10 +67,6 @@ def kill_tree(pid, known=None):
     for each in census.Snapshot().tree([pid] if known is None else known):
         with suppress(OSError):
             os.kill(each, signal.SIGKILL)
-
-
-#: A job out of time: its Python processes' stacks said this long before its tree is killed, s.
-SAY_S = 10.0
 
 
 def last_words(proc):
@@ -160,19 +156,13 @@ def chosen(tests, argv):
         print('took %.1f s: %s' % (time.perf_counter() - started, test.__name__[5:]), flush=True)
 
 
-def watchdog(seconds):
-    """Every thread's stack printed and the process gone `seconds` on: a hung suite says where,
-    and its emulators go with it (tools.emu.emulator's job object)."""
-    faulthandler.dump_traceback_later(seconds, exit=True)
-
-
 def run(job, env=None, ledger=None, bench=False, procs=None, aborted=None):
     """One job in a process of its own on a core of its own while it runs (`placed.claim`: moved among the batch's
     cores by the system, a job of 28 touched 40 in 5 s, nine moves a second, a tenth less work done), the rest of
     `job.cores` taken with it and sent along (SENT) for the Renode it starts, all of them or none (on its host's
     one core Renode answered late: tools.emu.probes.Cored), stdout and stderr in one, killed with its tree at its
-    time: (output, exit code - None out of time -, seconds); `ledger` its booking, its process and the cores
-    sent named in it while it runs; `bench`, above normal priority from its start (Windows')."""
+    time, told it (LIMIT): (output, exit code - None out of time -, seconds); `ledger` its booking, its process and
+    the cores sent named in it while it runs; `bench`, above normal priority from its start (Windows')."""
     from machine.process import placed
     started = time.monotonic()
     group = {'start_new_session': True} if os.name != 'nt' else {}
@@ -183,7 +173,8 @@ def run(job, env=None, ledger=None, bench=False, procs=None, aborted=None):
         for _mask, held in claims[1:]:
             placed.free(held)
         del claims[1:]
-    sent = {SENT: '%x' % sum(mask for mask, _held in claims[1:])}
+    sent = {SENT: '%x' % sum(mask for mask, _held in claims[1:]),
+            LIMIT: told(job.timeout)}
     out, code = '', 1
     try:
         with subprocess.Popen(job.argv, cwd=str(ROOT), env=dict(os.environ if env is None else env, **sent),

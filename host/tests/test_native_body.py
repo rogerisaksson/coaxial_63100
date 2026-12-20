@@ -13,7 +13,8 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from coaxial import Coaxial63100
 from tools.cores.build import find_cc
-from tools.dev.focus import pick, watchdog
+from tools.dev.focus import pick
+from tools.dev.job_limit import watchdog
 
 GCOV = bool(os.environ.get('COAXIAL_GCOV'))
 

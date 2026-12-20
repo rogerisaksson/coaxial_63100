@@ -26,7 +26,8 @@ from terminal.ui.demo import stop_motor, turn_motor
 from terminal.ui.screen import FEED_HZ
 from tools.cores import native
 from tools.cores.build import find_cc
-from tools.dev.focus import pick, watchdog
+from tools.dev.focus import pick
+from tools.dev.job_limit import watchdog
 
 WINDOW_S = 1.0
 ANGLE_COUNT = 360.0 / 4096

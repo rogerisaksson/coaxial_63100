@@ -23,7 +23,8 @@ from coaxial.model import rooms
 from terminal.ui.demo import cycle_motor, stop_motor
 from terminal.views.rotor.setup import DYNO
 from tools.cores.build import find_cc
-from tools.dev.focus import chosen, watchdog
+from tools.dev.focus import chosen
+from tools.dev.job_limit import watchdog
 from views_kit import Report
 
 #: The world's and the observer's haste, three times the pages': at 100 STABLE in the first

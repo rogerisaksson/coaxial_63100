@@ -4,7 +4,7 @@ import sys
 import time
 
 from tools.dev.focus import chosen
-from views_kit import HOST, Report, VIEW_TIMEOUT, run_view, views
+from views_kit import HOST, Report, run_view, view_s, views
 
 
 def _raised(text):
@@ -67,7 +67,7 @@ def test_the_loader_reads_the_pages(report):
                      got == 0, 'answered %r' % (got,))
     from tools.dev.runner import run_captured
     done = run_captured([sys.executable, '-X', 'utf8', '-m', 'terminal',
-                         '--simulated', '--frames', '2'], VIEW_TIMEOUT, cwd=HOST)
+                         '--simulated', '--frames', '2'], view_s(), cwd=HOST)
     tail = ((done.stdout + done.stderr).strip().splitlines() or ['no output'])[-1][:70] \
         if done.returncode is not None else 'timed out'
     report.check('loader: python -m terminal --frames 2 exits 0',

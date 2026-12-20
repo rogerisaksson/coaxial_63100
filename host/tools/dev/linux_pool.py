@@ -8,6 +8,7 @@ import threading
 import time
 
 from tools.dev import arithmetic, ledger, linux, linux_cross
+from tools.dev.job_limit import LIMIT
 
 #: The suites that read the se3 core, the planner's, and those beside them that need no chain library.
 SE3, MPPI = {'test_se3_core.py', 'test_se3_grip.py'}, {'test_mppi_core.py'}
@@ -342,7 +343,8 @@ class Pool:
         cmd = list(job.argv)
         if job.timeout is not None:
             cmd = ['timeout', '-s', 'ABRT', '-k', '10s', '%.1fs' % job.timeout] + cmd
-        env = dict(self.env, PYTHONPATH=self.workdir + '/host')
+        env = dict(self.env, PYTHONPATH=self.workdir + '/host',
+                   **{LIMIT: str(job.timeout or '')})
         try:
             code, out = container.exec_run(cmd, workdir=self.workdir + '/host', environment=env)
             elapsed = time.monotonic() - started

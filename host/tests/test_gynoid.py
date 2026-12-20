@@ -256,10 +256,13 @@ def test_every_build_runs_the_robot(report):
     host = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
     others = [n for n in mechatronics.robots() if n != mechatronics.ROBOT]
     report.check('a second build beside its own', bool(others), ', '.join(mechatronics.robots()))
+    # Bounded by the relay's job limit - the suite's measured work over the host's pace, the job's tree killed at
+    # it (`runner.limit`, `focus.run`) -, no wall cap of the test's own: a fixed 600 s cut a build's smoke on a
+    # loaded desk and crashed the suite.
     for other in others:
         run = subprocess.run([sys.executable, '-X', 'utf8', os.path.join(host, 'tools', 'dev', 'smoke.py')],
                              cwd=host, env=dict(os.environ, COAXIAL_ROBOT=other, PYTHONPATH=host),
-                             capture_output=True, text=True, timeout=600)
+                             capture_output=True, text=True)
         report.check('%s runs: every module imported, its first seconds on the loop' % other,
                      run.returncode == 0 and 'smoke: clean' in run.stdout, (run.stdout + run.stderr)[-300:])
 
