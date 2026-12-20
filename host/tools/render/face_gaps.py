@@ -5,13 +5,11 @@ from scipy import ndimage as nd
 from scipy.spatial import KDTree
 
 from tools.render.face_fold import AMBER_WALL, SHELL_WALL
-from tools.render.face_partition import GAP_MM, RECESSED, grad_at  # the even gap (mm, in space); recessed plates
+from tools.render.face_partition import GAP_MM, RECESSED, SS, grad_at  # the even gap (mm); recessed plates; the picture, SS times finer
 
 #: Panels whose front footprints come within this many px are neighbours sharing a seam; a seam's ends, where its
 #: two edges part past this, are left out.
 ADJ_PX = 23.0
-#: The front picture is laid SS times finer for the footprints.
-SS = 2
 #: The face's plates as face_laid builds them, by the name a round reports them under.
 PLATES = {'brow_amber_keystone': 'diamond', 'brow_amber_tiara': 'tiara', 'forehead_porcelain_L': 'brow_L',
           'forehead_porcelain_R': 'brow_R', 'nose_porcelain': 'nose', 'cheek_inner_L': 'icheek_L',

@@ -201,7 +201,7 @@ def icheek_laid(x, y):
 KINK_MM = 2.0
 
 
-#: Taken for the shell's distance under the cheek where there is no shell (mm).
+#: Taken for the shell's distance under a facet where there is no shell (mm): further than any facet stands.
 NO_SHELL_MM = 50.0
 
 

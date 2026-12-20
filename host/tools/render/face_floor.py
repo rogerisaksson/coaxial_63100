@@ -4,10 +4,6 @@ import functools
 from tools.render import face_facets as ff
 
 
-#: What a point over no clearance shell reads (mm): further than any facet stands.
-NO_SHELL_MM = 50.0
-
-
 @functools.lru_cache(maxsize=8)
 def gap(pid, base_fn, cache_tok, seams):
     """(xs, ys, apart): how far a floored plate's facets stand over the eye's clearance shell, on a 0.25 mm grid over
@@ -20,10 +16,10 @@ def gap(pid, base_fn, cache_tok, seams):
     xs = np.arange(float(p3[:, 0].min()) - 2.0, float(p3[:, 0].max()) + 2.0, 0.25)
     ys = np.arange(float(p3[:, 1].min()) - 2.0, float(p3[:, 1].max()) + 2.0, 0.25)
     floor = np.array([[fsurf.eye_floor_z(x, y, fsurf.ICHEEK_EYE_CLEAR) for x in xs] for y in ys])
-    apart = np.full(floor.shape, NO_SHELL_MM)
+    apart = np.full(floor.shape, fsurf.NO_SHELL_MM)
     for i, j in zip(*np.nonzero(np.isfinite(floor))):
         g = ff.facet_only(pid, xs[j], ys[i], base_fn, cache_tok, seams) - floor[i, j]
-        apart[i, j] = g if np.isfinite(g) else NO_SHELL_MM
+        apart[i, j] = g if np.isfinite(g) else fsurf.NO_SHELL_MM
     return xs, ys, apart
 
 
