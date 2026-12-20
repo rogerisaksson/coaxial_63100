@@ -6,6 +6,7 @@ from typing import Any
 from machine.body.mechatronics import COAX
 from tools.dev.focus import chosen
 from views_face_round_kit import test_the_face_round_reads_what_it_is_shown
+from views_face_solid_kit import test_the_head_is_drawn_and_its_camera_found
 from views_kit import Report
 
 #: Coaxial humanoid build verified in an isolated subprocess per check.
@@ -285,7 +286,7 @@ def test_the_heads_tools_take_what_they_are_given(report):
 ROSTER = (test_the_mechanical_face_clears_plates_gimbals_and_neck,
           test_terminal_ux_renders_coaxial_mechatronics_and_face,
           test_face_pipeline_and_commercial_fdm_print_optimizer,
-          test_the_face_round_reads_what_it_is_shown,
+          test_the_face_round_reads_what_it_is_shown, test_the_head_is_drawn_and_its_camera_found,
           test_the_heads_tools_take_what_they_are_given)
 
 

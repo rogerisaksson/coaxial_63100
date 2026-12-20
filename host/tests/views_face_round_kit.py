@@ -241,27 +241,3 @@ def test_the_face_round_reads_what_it_is_shown(report):
                  stood['stood'] == 3 and stood['posts'] == 1 and stood['struts'] == 1 and stood['short'] == 1 and not stood['left'] and len(bodies) == 3
                  and all(b.isValid() for b in bodies) and 18.0 * np.pi * 3.2 ** 2 * 0.8 < post < 18.0 * np.pi * 3.2 ** 2 * 1.5 and set(grown) <= {'cranial_liner', 'cranial_chassis'},
                  (stood, post, sorted(grown)))
-    from tools.render import face_honeycomb as fhc, face_solids as fso
-    xs, ys = np.meshgrid(np.linspace(-20.0, 20.0, 41), np.linspace(-15.0, 15.0, 31), indexing='ij')
-    high = 0.01 * xs ** 2 + 0.02 * ys ** 2
-    skin = lambda z: np.stack([xs, ys, z], axis=2)  # noqa: E731
-    quads = lambda g: [t for i in range(g.shape[0] - 1) for j in range(g.shape[1] - 1)  # noqa: E731
-                       for t in ((g[i, j], g[i + 1, j], g[i + 1, j + 1]), (g[i, j], g[i + 1, j + 1], g[i, j + 1]))]
-    rim = lambda a, b: quads(np.stack([a, b], axis=1))  # noqa: E731
-    over, below = skin(high), skin(high - 2.5)
-    walls = [w for a, b in ((over[0], below[0]), (over[-1], below[-1]), (over[:, 0], below[:, 0]), (over[:, -1], below[:, -1])) for w in rim(a, b)]
-    logged = len(fhc.FASTENER_LOG)
-    sunk = fhc._counterbore(np.array([0.005, 0.003, 1e-3 * (0.01 * 25.0 + 0.02 * 9.0)]), (np.array([1.0, 0.0, 0.0]), np.array([0.0, 1.0, 0.0]), np.array([0.0, 0.0, 1.0])), 0.002, grey)
-    del fhc.FASTENER_LOG[logged:]
-    bent = np.array(quads(over) + quads(below) + walls + [1e3 * t for t, _c in sunk], float)
-    made, said, faces = fso.panel(bent)
-    edges = np.sort(np.round(faces, 4).reshape(-1, 3)[np.arange(len(faces) * 3).reshape(-1, 3)[:, [0, 1, 1, 2, 2, 0]].reshape(-1, 2)].reshape(-1, 6), axis=0)
-    twice = np.unique(np.array([sorted((tuple(e[:3]), tuple(e[3:]))) for e in np.round(faces, 4)[:, [0, 1, 1, 2, 2, 0]].reshape(-1, 6)]).reshape(-1, 6), axis=0, return_counts=True)[1]
-    room = fso.volume(made[0]) if made else 0.0
-    cube, cubed, _t = fso.panel(box((0, 0, 0), (10, 10, 10)))
-    report.check('a bent plate 40 by 30 by 2.5 mm with a screw seat on it is drawn as one CAD solid: two fitted faces, a ruled rim, the seat a counterbore and a bore '
-                 'of true cylinders; its mesh within 0.2 mm of the solid (the points of the measure lie 0.1 mm apart), the volume the plate less the seat, the faces told closed; a cube is no plate and is told by flat faces',
-                 said['plates'] == 1 and said['bores'] == 1 and said['faceted'] == 0 and said['left'] == 0 and said['off_mm'][1] < 0.2 and len(made) == 1 and made[0].isValid()
-                 and sum(f.geomType() == 'CYLINDER' for f in made[0].Faces()) == 2 and abs(room - (3000.0 - np.pi * (1.1 ** 2 * 1.6 + 2.1 ** 2 * 0.9))) < 15.0
-                 and len(edges) > 0 and bool((twice == 2).all()) and cubed['plates'] == 0 and cubed['faceted'] == 1 and len(cube) == 1,
-                 (said, room, int((twice != 2).sum()), cubed))

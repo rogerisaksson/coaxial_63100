@@ -1,8 +1,9 @@
 """robot_face_1's pictures to printable plates in one run: fitted, moved, checked, laid.
 
-    python -X utf8 -m tools.render.face_rebuilt --ref-dir DIR --out DIR [--printer NAME] [--jobs N]
+    python -X utf8 -m tools.render.face_rebuilt --ref-dir DIR --out DIR [--printer NAME] [--found-camera] [--jobs N]
 
-No hand enters between the pictures and the plates. The head as modelled is strewn with points and the points are
+No hand enters between the pictures and the plates; with --found-camera the 3/4 picture's camera too is solved
+from the screws found in the pictures (face_found), where the preset's was read by hand. The head as modelled is strewn with points and the points are
 moved to the pictures' outlines, the same on both sides of the head (face_warp.fitted, mirrored): the fit's fields
 are the reconstruction. The printed panels, closed solids each, follow those fields corner by corner, so every panel
 stays the closed solid it was, and yield where the frame stands in the way (yielding); the frame the shell is screwed to (structure, mechanisms, bought electronics:
@@ -33,6 +34,8 @@ FRAME_PARTS = ('eyelid', 'brow_hood', 'vertebra', 'hose', 'conduit', 'pillar', '
 GAP_MM, FRAME_PER_MM2 = 1.0, 1.0
 #: The fit kept and the run's report, in the run's folder; the shares a spread is told at (median, ninth decile, most).
 FIELDS, REPORT, SPREAD = 'fields.npz', 'rebuilt.json', (50, 90, 100)
+#: What is told of the 3/4 camera solved from the screws found in the pictures (face_cast.MASTER's picture).
+TOLD = ('pairs', 'twins', 'rms_px', 'turn_deg', 'from_below_deg', 'roll_deg', 'sigma_deg', 'preset_drift_px')
 #: The bosses' own STEP file, CAD solids, beside the panels' in the run's step folder.
 BOSSES = 'bosses.step'
 
@@ -51,11 +54,27 @@ def _frame():
     return np.asarray(fr.ORIGIN_HEAD_M, float) + np.asarray(fl.anchors()[2], float), float(fr.SCALE_M)
 
 
-def fields(ref_dir, master):
+def pictures(ref_dir, found=False):
+    """(face_cast.pictures of `ref_dir`, with `found` the 3/4 picture's camera the one solved from the screws found
+    in the pictures (face_found); what that solve told, or why the camera is the preset's)."""
+    from tools.render import face_cast, face_found
+    shots = face_cast.pictures(ref_dir)
+    if not found:
+        return shots, {'preset': 'as pinned'}
+    try:
+        cam = face_found.camera(shots['FRONT'][1], shots[face_cast.MASTER][1])
+    except ValueError as err:
+        return shots, {'preset': str(err)}
+    ways = ('pos', 'right', 'up', 'fwd')
+    shots[face_cast.MASTER] = (dict(shots[face_cast.MASTER][0], **{k: cam[k] for k in ways}), shots[face_cast.MASTER][1])
+    return shots, {k: v for k, v in cam.items() if k in TOLD}
+
+
+def fields(ref_dir, master, found=False):
     """(the fit's fields, what the fit did) of robot_face_1's pictures in `ref_dir`: the head as modelled moved to
     their outlines, alike on both sides, `master` holding what it shows."""
-    from tools.render import face_cast, face_points, face_warp
-    shots = face_cast.pictures(ref_dir)
+    from tools.render import face_points, face_warp
+    shots = pictures(ref_dir, found)[0]
     surf = face_points.surface([c for c, _p in shots.values()])
     _moved, told, grids = face_warp.fitted(surf, shots, master, mirror=True)
     return grids, told
@@ -217,22 +236,22 @@ def _kit(shaped, placed, groups, out, printer, jobs) -> dict[str, Any]:
     return {'bosses': stood, 'solids': told, 'kit': kit}
 
 
-def run(ref_dir, out, printer=PRINTER, jobs=12, master='PERSP', fitted=None) -> dict[str, Any]:
+def run(ref_dir, out, printer=PRINTER, jobs=12, master='PERSP', fitted=None, found=False) -> dict[str, Any]:
     """The whole run (the fit read from the file `fitted` where one is given, else made and kept as fields.npz in
-    `out`); rebuilt.json in `out` and its contents: {'fit': what the fit did, 'checked': checked(),
+    `out`); rebuilt.json in `out` and its contents: {'camera': pictures()'s telling of the 3/4 camera, 'fit': what the fit did, 'checked': checked(),
     'neck': 'moved' or 'as built', 'written': whether a kit was written, 'follows_pct': the share of the fit's move the head's shell keeps
     where the frame lets it, 'apart': apart() of the head as built and as rebuilt, 'panels': how many panels a group
     (sorted_panels), 'screws_mm': how far the fit moves the screws' spots off the frame's own (median, ninth decile,
     most), which the bosses stood under them follow, 'bosses': face_bosses.laid's telling of the bosses stood under the shell's
     screws and of the screws left without, 'kit': face_prints.build_all's summary,
     'solids': solid()'s telling of the STEP solid a panel}. Every length told is the print's own mm."""
-    from tools.render import face_cast, face_cranium, face_prints
+    from tools.render import face_cranium, face_prints
     out = pathlib.Path(out)
     out.mkdir(parents=True, exist_ok=True)
     if fitted:
         grids, fit = read(fitted)
     else:
-        grids, fit = fields(ref_dir, master)
+        grids, fit = fields(ref_dir, master, found)
         kept(grids, fit, out / FIELDS)
     built, spots = face_prints.assembled_panels(screw_free=True)
     groups = sorted_panels(built, [n for n in face_cranium.neck_armor_panels() if n in built])
@@ -246,10 +265,10 @@ def run(ref_dir, out, printer=PRINTER, jobs=12, master='PERSP', fitted=None) -> 
     free = moved(built, spots, follower(grids), keep=groups['frame'] + (groups['neck'] if neck == 'as built' else []))[0]
     span = lambda a: float(sum(np.linalg.norm(np.array([t for t, _c in a[n][0]], float) - np.array([t for t, _c in built[n][0]], float), axis=2).sum()  # noqa: E731
                                for n in groups['head']))
-    shots = face_cast.pictures(ref_dir)
+    shots, camera = pictures(ref_dir, found)
     moves: Any = fit['moved_mm']
     fit = dict(fit, moved_mm={k: [round(1e3 * _frame()[1] * float(q), 2) for q in v] for k, v in moves.items()})
-    res: dict[str, Any] = {'fit': fit, 'checked': seen, 'neck': neck, 'written': all(seen['ok'].values()),
+    res: dict[str, Any] = {'camera': camera, 'fit': fit, 'checked': seen, 'neck': neck, 'written': all(seen['ok'].values()),
                            'follows_pct': round(100.0 * span(shaped) / max(span(free), 1e-12), 1),
                            'apart': {'built': apart(built, shots), 'rebuilt': apart(shaped, shots)},
                            'panels': {g: len(n) for g, n in groups.items()},
@@ -262,6 +281,7 @@ def run(ref_dir, out, printer=PRINTER, jobs=12, master='PERSP', fitted=None) -> 
 
 def _fit_said(res):
     """The fit, the checks and the moves of the run's telling `res` printed."""
+    print('the 3/4 camera: %s' % res['camera'])
     print('fitted in %d rounds; outlines apart %%: %s' % (res['fit']['rounds'], ', '.join('%s %.2f -> %.2f' % (v, a, b) for v, (a, b) in res['fit']['misfit'].items())))
     print('checked: %s; neck %s; turned %s; crossing (as built, after) %s' % (res['checked']['ok'], res['neck'], res['checked']['turned'] or 'none',
                                                                              {k: v for k, v in res['checked']['crossing'].items() if any(v)} or 'none'))
@@ -303,9 +323,10 @@ def main(argv=None):
     ap.add_argument('--printer', default=PRINTER, choices=sorted(face_printers.PRINTERS), help='the printer the plates are laid for')
     ap.add_argument('--jobs', type=int, default=12, help='processes the panels are turned, checked and sewn in')
     ap.add_argument('--fields', help='fields.npz of an earlier run: its fit is laid again, no pictures read')
+    ap.add_argument('--found-camera', action='store_true', help='cast the 3/4 picture through the camera solved from the screws found in the pictures')
     args = ap.parse_args(argv)
     background.guarded()                                 # ended before the desk runs out of memory
-    res = run(args.ref_dir, args.out, args.printer, args.jobs, fitted=args.fields)
+    res = run(args.ref_dir, args.out, args.printer, args.jobs, fitted=args.fields, found=args.found_camera)
     return _said(res)
 
 if __name__ == '__main__':
