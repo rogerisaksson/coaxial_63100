@@ -101,7 +101,7 @@ def _thigh(dressed):
     (`coaxial.graphics.gynoid`)."""
     from coaxial.graphics import gynoid
     from machine.body.figure import HIP_DROP, THIGH
-    meshes, parts = gynoid._meshes()
+    meshes, parts = gynoid.figure_meshes()
     worn = {part[0]: part[-1] for part in parts}
     thigh, seat = ((worn['cloth_left_thigh'], worn['cloth_seat']) if dressed
                    else (meshes['left_thigh'], meshes['pelvis']))

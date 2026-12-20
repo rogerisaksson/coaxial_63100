@@ -77,19 +77,19 @@ _MECHA_PREFIXES = ('clamped', 'covered', 'elbow_', 'foot', 'hip_', 'knee_', 'lea
                    'neck_', 'robot_worn', 'shoulder_', 'trunk_clamped', 'trunk_laid', 'trunk_rods')
 
 
-#: The links' own source, and what of the environment a mesh is built by.
-MECHA_PY, BUILT_BY = 'mecha_coax.py', ('COAXIAL_ROBOT', 'FACE_TUNE_JSON', 'FACE_CONTOURS_JSON')
+#: The links' own sources, and what of the environment a mesh is built by.
+MECHA_PYS, BUILT_BY = ('mecha_coax.py', 'mecha_worn.py'), ('COAXIAL_ROBOT', 'FACE_TUNE_JSON', 'FACE_CONTOURS_JSON')
 
 
 def fast_mesh_stamp():
     """Fast stat-only digest over head/mecha CAD sources + env knobs (zero scipy/mechatronics imports)."""
     host_dir = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
     render_dir = os.path.join(host_dir, 'tools', 'render')
-    mecha_py = os.path.join(os.path.dirname(os.path.abspath(__file__)), MECHA_PY)
     h = hashlib.sha256()
     for env_k in BUILT_BY:
         h.update(('%s=%s|' % (env_k, os.environ.get(env_k) or '')).encode('utf-8'))
-    paths = [os.path.abspath(__file__), mecha_py]
+    own = os.path.abspath(__file__)
+    paths = [own] + [os.path.join(os.path.dirname(own), name) for name in MECHA_PYS]
     if os.path.isdir(render_dir):
         for name in sorted(os.listdir(render_dir)):
             if (name.startswith('face_') and name.endswith(('.py', '.json'))) or (

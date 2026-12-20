@@ -6,16 +6,14 @@ import os
 import threading
 from typing import Any
 
-from coaxial.graphics import drums, guards, head_coax, mecha_links, plated, sneaker
+from coaxial.graphics import clothed, drums, head_coax, mecha_links
 from coaxial.graphics.lit import HARD, PAINTED
-from coaxial.graphics.livery import GEAR, PAD, SERVO, TUBE, VOID
-from coaxial.graphics.panels import OPEN
+from coaxial.graphics.livery import GEAR, SERVO, TUBE, VOID
+from coaxial.graphics.mecha_worn import Z0, guards_and_seats, hands_and_shoes
 from coaxial.graphics.shapes import turn_about
 from machine.body import figure
 from machine.body.figure import CARRY_DEG, FOREARM, HIP_DROP, HIP_HALF, SHANK, THIGH, UPPER_ARM
-from machine.body.guards import NEAR_M
 
-_Z0 = (0.0, 0.0, 0.0)
 #: The cell a mechanism's corners are joined in, m.
 _GRID_M = 0.0068
 _NECK_DROP = frozenset(('neck drive', 'neck ring', 'neck plate', 'cheek', 'shoe', 'neck hose',
@@ -260,63 +258,6 @@ def meshes():
 posed = mecha_links.posed
 
 
-def _hands_and_shoes(bare, liked):
-    """Return hand and sneaker part tuples for plated or dressed coaxial views."""
-    from coaxial.model.blocks import numpy as np
-    if bare:
-        return []
-    out: list[Any] = []
-    liked_list: list[Any] = list(liked or ())
-    body = {p[1]: p for p in liked_list if p[0].startswith('form_')}
-    hands: list[Any] = [body[s] for s in ('left_hand', 'right_hand') if s in body]
-    if not hands:
-        hands = [p for p in liked_list if p[0] in ('like_left_hand', 'like_right_hand')]
-    for name, parent, *rest in hands:
-        joints, offset = (rest[0], rest[1]) if len(rest) == 3 else ((), rest[0])
-        c, t, u, m = rest[-1]
-        t = t[~(m[t] == OPEN).any(axis=1)]
-        used, inv = np.unique(t, return_inverse=True)
-        out.append((name, parent, joints, offset, 0.0,
-                    (c[used], inv.reshape(-1, 3), u[used], np.full(len(used), TUBE, np.uint32))))
-    for side in ('left', 'right'):
-        for seg, (c, t, u, _m) in sneaker.feet(side).items():
-            out.append(('shell_' + seg, seg, (), _Z0, 0.0, (c, t, u, np.full(len(c), TUBE, np.uint32))))
-        for sname, par, off, ms in sneaker.soles(side):
-            out.append((sname, par, (), off, 0.0, ms))
-    return out
-
-
-def _guards_and_seats(out, liked):
-    """Return buttock honeycomb seat nets and coaxial-cleared honeycomb limb and torso guards."""
-    from coaxial.graphics import seat
-    from coaxial.model.blocks import numpy as np
-    placed_r, frames_r = plated._rested(out, pose_fn=posed)
-    rested = [(p[0], p[1], p[5][0] @ fr[0].T + fr[1], p[5][1]) for p, fr in zip(out, frames_r)
-              if fr is not None and len(p[5][0])]
-    pelvis_r = [(c, t) for _n, par, c, t in rested if par == 'pelvis']
-    extra: list[Any] = []
-    for sname, sgn in (('left', 1.0), ('right', -1.0)):
-        j_spot = placed_r[sname + '_hip_yaw'][1]
-        drv = ([(n, c, t) for n, par, c, t in rested if par == sname + '_hip_yaw'], j_spot)
-        extra.append((sname + '_seat', sname + '_hip_yaw', (), tuple(-j_spot), 0.0, seat.plate(sgn, drv, pelvis_r)))
-        rc, rt, ru, rm = seat.rim(sgn, drv, pelvis_r)
-        extra.append(('rim_' + sname + '_seat', sname + '_hip_yaw', (), tuple(-j_spot), 0.0,
-                      (rc, rt, ru, rm if (rm >= PAINTED).all() else np.full(len(rc), PAD))))
-    body = {p[1]: p[-1][0] for p in (liked or ()) if p[0].startswith('form_')
-            and (p[1] == 'torso' or p[1].partition('_')[2] in guards.LIMB)}
-    if body:
-        hard = [c for n, _par, c, _t in rested if n.startswith(('drive_', 'coax_', 'coaxrod_', 'stage_'))]
-        surfaces = {}
-        for seg, corners in body.items():
-            turn, spot = placed_r[seg]
-            low, high = float(corners[:, 1].min()) - plated.DRUM_M, float(corners[:, 1].max()) + plated.DRUM_M
-            by = [at[(at[:, 1] > low) & (at[:, 1] < high) & (np.hypot(at[:, 0], at[:, 2]) < NEAR_M)]
-                  for at in ((w - spot) @ turn for w in hard)]
-            surfaces[seg] = (corners, np.vstack([np.zeros((0, 3)), *by]))
-        extra += [(name, parent, (), offset, 0.0, mesh) for name, parent, offset, mesh in guards.laid(surfaces)]
-    return extra
-
-
 def parts(bare=False, dressed=False, liked: Any = None):
     """Return `[(name, parent, joints, offset, rest, mesh)]` of the full Robot 2.0 build."""
     from coaxial.model.blocks import numpy as np
@@ -337,19 +278,19 @@ def parts(bare=False, dressed=False, liked: Any = None):
         ('drive_spine', 'torso', (), off_tr, 0.0, m['drive_spine']),
         ('drive_spine_roll', 'torso', (), off_tr, 0.0, m['drive_spine_roll']),
         ('coax_trunk_chest', 'torso', (), off_tr, 0.0, m['trunk_chest']),
-        ('coaxcrank_spine', '*', (), _Z0, 0.0, m['crank_spine']),
-        ('coaxcrank_spine_roll', '*', (), _Z0, 0.0, _mirror(m['crank_spine'])),
-        ('coaxrod_spine', '*', (), _Z0, 0.0, m['rod_spine']),
-        ('coaxrod_spine_roll', '*', (), _Z0, 0.0, _mirror(m['rod_spine'])),
-        ('coax_torso_bay', 'torso', (), _Z0, 0.0, m['torso_bay_bare'] if bare else m['torso_bay_trim']),
-        ('drive_neck', 'torso', (), _Z0, 0.0, m['drive_neck'] if bare else empty),
+        ('coaxcrank_spine', '*', (), Z0, 0.0, m['crank_spine']),
+        ('coaxcrank_spine_roll', '*', (), Z0, 0.0, _mirror(m['crank_spine'])),
+        ('coaxrod_spine', '*', (), Z0, 0.0, m['rod_spine']),
+        ('coaxrod_spine_roll', '*', (), Z0, 0.0, _mirror(m['rod_spine'])),
+        ('coax_torso_bay', 'torso', (), Z0, 0.0, m['torso_bay_bare'] if bare else m['torso_bay_trim']),
+        ('drive_neck', 'torso', (), Z0, 0.0, m['drive_neck'] if bare else empty),
     ]
     if bare:
-        out += [('coax_neck_nod', 'neck', (), _Z0, 0.0, m['neck_nod']),
-                ('drive_head', 'neck', (), _Z0, 0.0, m['drive_head']),
-                ('coax_head_turn', 'head', (), _Z0, 0.0, m['head_turn'])]
+        out += [('coax_neck_nod', 'neck', (), Z0, 0.0, m['neck_nod']),
+                ('drive_head', 'neck', (), Z0, 0.0, m['drive_head']),
+                ('coax_head_turn', 'head', (), Z0, 0.0, m['head_turn'])]
     else:
-        at = {s: np.array(p) for s, (p, _t) in figure.frames({}, _Z0, figure.IDENT).items()}
+        at = {s: np.array(p) for s, (p, _t) in figure.frames({}, Z0, figure.IDENT).items()}
         out += head_coax.terminal_parts(at['torso'], at['neck'], at['head'], dressed=bool(dressed and liked))
     seg_map = {s[0]: s for s in figure.SEGMENTS}
     for side, sgn in (('left', 1.0), ('right', -1.0)):
@@ -360,23 +301,23 @@ def parts(bare=False, dressed=False, liked: Any = None):
         out += [('stage_' + ua, 'torso', (), ua_seg[3], ua_seg[4], pick('stage_ua_l')),
                 ('coax_' + side + '_elbow', ua, ((side + '_elbow', 'x', -1),), el_at, 0.0, pick('elbow_rotor_l'))]
         for nm, par, off, key in (
-            ('coax_%s_pectoral', 'torso', _Z0, 'pectoral_l'), ('drive_%s_shoulder', ua, _Z0, 'drive_shoulder_l'),
-            ('coax_%s_shoulder', ua, _Z0, 'shoulder_l'), ('drive_%s_elbow', ua, el_at, 'drive_elbow_l'),
-            ('coax_%s_elbow_stator', ua, el_at, 'elbow_stator_l'), ('coax_%s_forearm', fa, _Z0, 'forearm_l'),
+            ('coax_%s_pectoral', 'torso', Z0, 'pectoral_l'), ('drive_%s_shoulder', ua, Z0, 'drive_shoulder_l'),
+            ('coax_%s_shoulder', ua, Z0, 'shoulder_l'), ('drive_%s_elbow', ua, el_at, 'drive_elbow_l'),
+            ('coax_%s_elbow_stator', ua, el_at, 'elbow_stator_l'), ('coax_%s_forearm', fa, Z0, 'forearm_l'),
             ('drive_%s_hip_yaw', 'pelvis', hip_at, 'drive_hip_yaw_l'), ('coax_%s_hip_pelvis', 'pelvis', hip_at, 'hip_pelvis_l'),
-            ('drive_%s_hip_roll', hy, _Z0, 'drive_hip_roll_l'), ('coax_%s_hip_yaw', hy, _Z0, 'hip_yaw_l'),
-            ('drive_%s_hip', hr, _Z0, 'drive_hip_l'), ('coax_%s_hip_roll', hr, _Z0, 'hip_roll_l'),
-            ('coax_%s_thigh', th, _Z0, 'thigh_l'), ('drive_%s_knee', th, kn_at, 'drive_knee_l'),
-            ('coax_%s_knee_stator', th, kn_at, 'knee_stator_l'), ('drive_%s_ankle', sh, _Z0, 'drive_ankle_l'),
-            ('drive_%s_ankle_roll', sh, _Z0, 'drive_ankle_roll_l'), ('coax_%s_shank', sh, _Z0, 'shank_l'),
-            ('coaxrod_%s_ankle', '*', _Z0, 'leaf_ankle_l'), ('coaxrod_%s_ankle_roll', '*', _Z0, 'leaf_ankle_roll_l'),
-            ('coaxcrank_%s_ankle', '*', _Z0, 'lever_ankle_l'),
-            ('coaxcrank_%s_ankle_roll', '*', _Z0, 'lever_ankle_roll_l'),
+            ('drive_%s_hip_roll', hy, Z0, 'drive_hip_roll_l'), ('coax_%s_hip_yaw', hy, Z0, 'hip_yaw_l'),
+            ('drive_%s_hip', hr, Z0, 'drive_hip_l'), ('coax_%s_hip_roll', hr, Z0, 'hip_roll_l'),
+            ('coax_%s_thigh', th, Z0, 'thigh_l'), ('drive_%s_knee', th, kn_at, 'drive_knee_l'),
+            ('coax_%s_knee_stator', th, kn_at, 'knee_stator_l'), ('drive_%s_ankle', sh, Z0, 'drive_ankle_l'),
+            ('drive_%s_ankle_roll', sh, Z0, 'drive_ankle_roll_l'), ('coax_%s_shank', sh, Z0, 'shank_l'),
+            ('coaxrod_%s_ankle', '*', Z0, 'leaf_ankle_l'), ('coaxrod_%s_ankle_roll', '*', Z0, 'leaf_ankle_roll_l'),
+            ('coaxcrank_%s_ankle', '*', Z0, 'lever_ankle_l'),
+            ('coaxcrank_%s_ankle_roll', '*', Z0, 'lever_ankle_roll_l'),
         ):
             out.append((nm % side, par, (), off, 0.0, pick(key)))
-    out += _hands_and_shoes(bare, liked)
+    out += hands_and_shoes(bare, liked)
     if not bare:
-        out += _guards_and_seats(out, liked)
+        out += guards_and_seats(out, liked)
     if dressed and liked and not bare:
-        return plated.dressed(out, liked, pose_fn=posed)
+        return clothed.dressed(out, liked, pose_fn=posed)
     return out

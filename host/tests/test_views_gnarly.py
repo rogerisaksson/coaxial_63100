@@ -65,7 +65,7 @@ def test_p7_radar_gimbal_rf_and_meters(report):
     """P7 radar trail, 16mm/RF gimbal, C11 VU needle & MAGI Sync-Ratio parity, and hex bus strip."""
     import math
     import numpy as np
-    from coaxial.graphics import avionics, craft_view, inset as gfx_inset, onboard, retro_meters, shapes
+    from coaxial.graphics import avionics, craft_view, inset as gfx_inset, onboard, retro_meters, retro_sync, shapes
     from machine.aircraft import grounds
     from tools.cores import raster_retro as c_retro
 
@@ -105,18 +105,18 @@ def test_p7_radar_gimbal_rf_and_meters(report):
     vu_no_hit = bool(vu_ov) and not (set(vu_ov) & set(rad_t))
     lw = [0.6 * (1 if i % 2 else -1) for i in range(16)]
     rw = [-0.5 * (1 if i % 2 else -1) for i in range(16)]
-    sync_par = c_retro.sync_waves(10, 3, lw, rw, 0.34) == retro_meters.sync_py(10, 3, lw, rw, 0.34)
+    sync_par = c_retro.sync_waves(10, 3, lw, rw, 0.34) == retro_sync.sync_py(10, 3, lw, rw, 0.34)
     now_eq = {'torque': {'left_hip_pitch': 12.0, 'left_knee': 12.0, 'left_ankle_pitch': 12.0,
                          'right_hip_pitch': 12.0, 'right_knee': 12.0, 'right_ankle_pitch': 12.0}}
     s_ok = []
     for _ in range(4):
-        s_ok = retro_meters.sync_scope(now_eq, 0.96, 0.96, 'NOMINAL')
+        s_ok = retro_sync.sync_scope(now_eq, 0.96, 0.96, 'NOMINAL')
     retro_meters.reset_meters()
     now_div = {'torque': {'left_hip_pitch': 42.0, 'left_knee': 45.0, 'left_ankle_pitch': 38.0,
                           'right_hip_pitch': -40.0, 'right_knee': -42.0, 'right_ankle_pitch': -35.0}}
     s_bad = []
     for _ in range(4):
-        s_bad = retro_meters.sync_scope(now_div, 0.40, 0.45, 'CRITICAL')
+        s_bad = retro_sync.sync_scope(now_div, 0.40, 0.45, 'CRITICAL')
     ok_txt = '\n'.join(r.plain for r in s_ok)
     bad_txt = '\n'.join(r.plain for r in s_bad)
     pose_h = {'at': (0.0, 2.0, 0.0), 'vel': (0.0, 0.0, 8.0), 'acc': (0.0, 12.0, 0.0)}

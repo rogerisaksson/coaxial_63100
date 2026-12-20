@@ -13,15 +13,13 @@ import math
 
 from coaxial.graphics import bells, drums
 from coaxial.graphics.lit import paint
-from coaxial.graphics.shapes import drum, ellipsoid, limb, loft, rims
+from coaxial.graphics.mechanism_bones import (CARBON as CARBON, POLYMER, ROD, STEEL, bone_meshes, emptied, gimbal_rings,
+                                              held_parts, hung_tubes, tube as tube)
+from coaxial.graphics.shapes import drum, ellipsoid, limb, rims
 from machine.body import build, drives, figure, linkage
-from machine.body.skeleton import BOOM, HUNG, collars, gimbal, held, runs, trunk
-from machine.body.figure import ANKLE_H, BALL, FOREARM, HEEL, SHANK, THIGH, UPPER_ARM
+from machine.body.skeleton import BOOM, HUNG, gimbal
+from machine.body.figure import ANKLE_H, BALL, HEEL
 
-#: The colours: the carbon's, the rods' and their ball joints' steel, the quick-releases' printed
-#: polymer - violet, off the heat's ramp: orange read as a warm hip - and
-#: each drive's drum by its frame (`drives.FRAMES`).
-CARBON, ROD, STEEL, POLYMER = (92, 94, 106), (214, 214, 224), (246, 246, 246), (150, 100, 220)
 #: A spur pair's face width, m (`linkage.GEARS`): its pinion on its drive's output face, its wheel
 #: on the joint's axis, their pitch circles meeting.
 SPUR_T = 0.008
@@ -48,100 +46,14 @@ RELEASE_PROUD_M = 0.001
 BALL_R, BELT_W = 0.009, 0.012
 
 
-
-def tube(a, b, radius, material):
-    """A tube from `a` to `b` in its segment's frame, its ends rounded."""
-    from coaxial.model.blocks import numpy as np
-    a, b = np.asarray(a, float), np.asarray(b, float)
-    y = (a - b) / np.linalg.norm(a - b)
-    x = np.cross(y, (0.0, 0.0, 1.0) if abs(y[2]) < 0.9 else (1.0, 0.0, 0.0))
-    x = x / np.linalg.norm(x)
-    c, t, u, m = limb(float(np.linalg.norm(b - a)), radius, radius, radius, material)
-    return c @ np.stack([x, y, np.cross(x, y)], 1).T + a, t, u, m
-
-
-def _join(meshes):
-    """One mesh of `meshes`."""
-    from coaxial.model.blocks import numpy as np
-    at = np.cumsum([0] + [len(c) for c, *_ in meshes[:-1]])
-    return (np.concatenate([c for c, *_ in meshes]),
-            np.concatenate([t + k for (_c, t, _u, _m), k in zip(meshes, at)]),
-            np.concatenate([u for _c, _t, u, _m in meshes]),
-            np.concatenate([m for *_, m in meshes]))
-
-
-def _gimbal(side, stage):
-    """[(offset, mesh)]: the hip's gimbal on `stage` (`skeleton.gimbal`), in its frame."""
-    s, steel = (1.0 if side == 'left_' else -1.0), paint(STEEL)
-    tubes, rings = gimbal(stage)
-    out = [((0.0, 0.0, 0.0), tube((s * a[0],) + a[1:], (s * b[0],) + b[1:], r, steel))
-           for a, b, r in tubes]
-    return out + [((s * c[0],) + c[1:], drum(r, 2.0 * half, axis, steel))
-                  for c, axis, r, half in rings]
-
-
-def _hung(side, seg):
-    """[mesh]: `seg`'s tubes through HUNG's points and its collars, its frame."""
-    s, c = (1.0 if side == 'left_' else -1.0), paint(CARBON)
-    out = [tube(a, b, r, c) for a, b, r in runs(seg, s)]
-    for at, r, half in collars(side, seg):
-        corners, t, u, m = drum(r, 2.0 * half, 'x', c)
-        out.append((corners + at, t, u, m))
-    return out
-
-
-def _held(side):
-    """[(name, rides, offset, mesh)]: `side`'s collars in the printed polymer, its struts, posts
-    and the ankle's cross in carbon and steel (`skeleton.held`), and with the left's the trunk's
-    frame (`skeleton.trunk`), its bearings and band steel."""
-    out = []
-    framed = [(f + '_frame', f, sh) for f, sh in trunk()] if side == 'left_' else []
-    for k, (name, rides, shape) in enumerate(held(side) + framed):
-        if shape[0] == 'ring':
-            _kind, centre, axis, r, half = shape
-            letter = 'xyz'[[abs(a) for a in axis].index(1.0)]
-            ink = paint(STEEL) if name.endswith(('_cross', '_frame')) else paint(POLYMER)
-            out.append(('held%d_%s' % (k, name), rides, centre, drum(r, 2.0 * half, letter, ink)))
-        else:
-            _kind, a, b, r = shape
-            out.append(('held%d_%s' % (k, name), rides, (0.0, 0.0, 0.0),
-                        tube(a, b, r, paint(CARBON))))
-    return out
-
-
-def _bones():
-    """{segment: mesh}: each segment as its carbon tubes and plates, the limbs', the feet's and
-    the trunk's as parts (`_hung`, `_held`)."""
-    c = paint(CARBON)
-    out = {'pelvis': _join([tube(a, b, BOOM[0], c) for a, b in zip(BOOM[1], BOOM[1][1:])]),
-           'torso': _nothing(loft([(0.0, 0.02, 0.02), (0.39, 0.02, 0.02)], c,
-                                  poles=(-0.005, 0.395))),
-           'neck': _nothing(loft([(0.0, 0.013, 0.013), (0.065, 0.013, 0.013)], c,
-                                 poles=(-0.003, 0.068))),
-           'head': ellipsoid((0.0, 0.095, 0.012), (0.05, 0.06, 0.06), c, rows=8)}
-    for side in ('left_', 'right_'):
-        out.update({side + 'upper_arm': _nothing(limb(UPPER_ARM, 0.012, 0.012, 0.012, c)),
-                    side + 'forearm': _nothing(limb(FOREARM, 0.01, 0.01, 0.01, c)),
-                    side + 'hand': ellipsoid((0.0, -0.035, 0.0), (0.012, 0.035, 0.02), c, rows=6),
-                    side + 'fingers': ellipsoid((0.0, -0.03, 0.0), (0.009, 0.03, 0.015), c,
-                                                rows=6),
-                    side + 'thigh': _nothing(limb(THIGH, 0.016, 0.016, 0.016, c)),
-                    side + 'shank': _nothing(limb(SHANK, 0.014, 0.014, 0.014, c)),
-                    side + 'foot': _nothing(ellipsoid(
-                        (0.0, 0.012 - ANKLE_H, (BALL - HEEL) / 2.0),
-                        (0.034, 0.01, (BALL + HEEL) / 2.0), c, rows=6)),
-                    side + 'toes': ellipsoid((0.0, 0.0, 0.03), (0.032, 0.008, 0.03), c, rows=6)})
-    return out
-
-
 def parts(bare=False):
     """[(name, parent, joints, offset, rest, mesh)]: the segments as their bones, the drums, the
     quick-releases, each rod's ball joint on the segment it turns, and each crank, pin and rod
     posed each frame (parent '*'); `bare` nothing of the robot's body: each drive its motor and its
     gearbox, and the linkages."""
-    bones = _bones()
+    bones = bone_meshes()
     if bare:
-        bones = {name: _nothing(mesh) for name, mesh in bones.items()}
+        bones = {name: emptied(mesh) for name, mesh in bones.items()}
     out = [(s[0], s[1], s[2], s[3], s[4], bones[s[0]]) for s in figure.SEGMENTS]
     out += [(name, parent, joints, at, 0.0, mesh)
             for name, parent, joints, at, mesh in drums.stages()]
@@ -164,15 +76,15 @@ def parts(bare=False):
     if not bare:
         out += [('hung%d_%s%s' % (k, side, seg), side + seg, (), (0.0, 0.0, 0.0), 0.0, mesh)
                 for side in ('left_', 'right_') for seg in HUNG
-                for k, mesh in enumerate(_hung(side, seg))]
+                for k, mesh in enumerate(hung_tubes(side, seg))]
         out += [(name, rides, (), at, 0.0, mesh) for side in ('left_', 'right_')
-                for name, rides, at, mesh in _held(side)]
+                for name, rides, at, mesh in held_parts(side)]
     for joint, (seg, at, _kg, radius, faces) in drives.boards().items():
         out.append(('board_' + joint, seg, (), at, 0.0,
                     drum(radius, drives.tall(joint), faces, paint(PCB))))
     out += [('gimbal%d_%s' % (k, side + stage), side + stage, (), at, 0.0, mesh)
             for side in ('left_', 'right_') for stage in ('hip_yaw', 'hip_roll')
-            for k, (at, mesh) in enumerate(_gimbal(side, stage))]
+            for k, (at, mesh) in enumerate(gimbal_rings(side, stage))]
     # A held joint (`drives.WAYS`) has no drum: no pair on it - the wrists' bevels, held,
     # crashed the page.
     for joint in [j for kind in linkage.GEARS for j in linkage.joints(kind)
@@ -299,12 +211,6 @@ def belts(np, placed):
                 out += rims(np, spot + turn @ np.array([out_x, c[0], c[1]]), axis, r,
                              BELT_W / 2.0)
     return out
-
-
-def _nothing(mesh):
-    """A mesh with no corners: a segment kept for its frame, not drawn."""
-    c, t, u, m = mesh
-    return c[:0], t[:0], u[:0], m[:0]
 
 
 def _along(np, a, b):

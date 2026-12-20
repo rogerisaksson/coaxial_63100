@@ -6,7 +6,7 @@ import math
 import os
 
 from coaxial.draw import cross_section, gauges as _gauges
-from coaxial.graphics import arrows, retro_meters
+from coaxial.graphics import arrows, retro_sync
 from machine.law import se2
 from machine.process import sprung
 from machine.rig.routines import TYPES
@@ -191,7 +191,7 @@ def _body(state, now, name):
     return hud('BODY', [
         ('   control', '%s  [%s]' % ('tour' if gym.touring(state) else 'keys', tag)),
         ('    status', ((now or {}).get('shutdown') or gym.status(now))[:25]), ('   balance', _ansi(core)),
-        *(('sync scope' if i == 0 else '', ln) for i, ln in enumerate(retro_meters.sync_scope(now, bal, stb, tag))),
+        *(('sync scope' if i == 0 else '', ln) for i, ln in enumerate(retro_sync.sync_scope(now, bal, stb, tag))),
         *_move_rows(state, now),
         ('   physics', 'x%.1f real time  T:%s' % (now['ratio'], shown) if now else '-'),
         (' autopilot', tour.current_label()[:25] if tour and not tour.done else 'manual'),

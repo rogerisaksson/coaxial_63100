@@ -17,7 +17,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspa
 from coaxial.graphics.shapes import excess, ringed
 from coaxial.model.blocks import numpy as np
 
-#: The robot's shell's parts and the clothes over each (`gynoid._wear`).
+#: The robot's shell's parts and the clothes over each (`gynoid_form`).
 COVERED = {'pelvis': ('seat',), 'torso': ('tee', 'bust'), 'upper_arm': ('sleeve',),
            'thigh': ('thigh', 'seat'), 'shank': ('shin', 'leg'), 'bust': ('bust', 'tee'),
            'cheek': ('seat', 'thigh'), 'inner': ('inner', 'thigh')}

@@ -20,9 +20,9 @@ BODY_FIELDS = (
 )
 #: Graphics modules whose source changes invalidate a cached `gynoid.Body` snapshot.
 _STAMP_MODS = (
-    'gynoid.py', 'gynoid_cache.py', 'likeness.py', 'form.py', 'plated.py', 'drape.py',
-    'seat.py', 'guards.py', 'drums.py', 'panels.py', 'sneaker.py', 'under.py',
-    'mechanism.py', 'wavefront.py', 'garment.py', 'swung.py',
+    'gynoid.py', 'gynoid_cache.py', 'gynoid_form.py', 'likeness.py', 'likeness_fit.py', 'form.py',
+    'plated.py', 'clothed.py', 'drape.py', 'seat.py', 'guards.py', 'drums.py', 'panels.py', 'sneaker.py', 'under.py',
+    'mechanism.py', 'mechanism_bones.py', 'wavefront.py', 'garment.py', 'swung.py',
 )
 _TORN = (OSError, EOFError, pickle.UnpicklingError, AttributeError, ImportError, TypeError, ValueError, KeyError)
 

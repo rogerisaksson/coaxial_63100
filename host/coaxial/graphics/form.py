@@ -18,7 +18,7 @@ import os
 
 from coaxial.graphics import wavefront
 from coaxial.graphics.fall import BUST, extent, slices
-from coaxial.graphics.likeness import ELBOW, HIP_UP, WRIST
+from coaxial.graphics.likeness_fit import ELBOW, HIP_UP, WRIST
 from coaxial.graphics.panels import SHELL
 from machine.body import figure
 

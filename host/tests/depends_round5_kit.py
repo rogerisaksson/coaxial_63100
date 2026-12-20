@@ -6,7 +6,7 @@ import time
 
 def _check_stand_and_ui_caches(report):
     from rich.style import Style
-    from coaxial.graphics import foc_panel, quat_panel, retro_meters
+    from coaxial.graphics import foc_panel, quat_panel, retro_sync
     from machine.rig import ansi
     from terminal import stand
 
@@ -40,7 +40,7 @@ def _check_stand_and_ui_caches(report):
     fg_b = ansi.code((11, 22, 33))
     row_a = ansi.run_row(['A', 'B'], [(11, 22, 33), (11, 22, 33)])
     row_b = ansi.run([('A', (11, 22, 33)), ('B', (11, 22, 33))])
-    sync_ok = all(isinstance(s, Style) for s in retro_meters.SYNC_STYLES)
+    sync_ok = all(isinstance(s, Style) for s in retro_sync.SYNC_STYLES)
     report.check('Graphics RGB Style and ANSI escape helpers reuse cached immutable objects across frames',
                  f_a is f_b and fg_a is fg_b and row_a == row_b and len(q_rows) == quat_panel.QUAT_H and sync_ok,
                  (f_a is f_b, fg_a is fg_b, row_a == row_b, len(q_rows), sync_ok))

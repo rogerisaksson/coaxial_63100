@@ -20,8 +20,10 @@ import os
 import threading
 from typing import Any
 
-#: A kept thing's file, its name and its key; one being written, its name, the process and the thread.
-KEPT, SPARE = '%s-%s.npz', '%s.%d.%d.npz'
+from coaxial.graphics.head_coax import WRITTEN_NPZ
+
+#: A kept thing's file, its name and its key.
+KEPT = '%s-%s.npz'
 
 
 class Grid:
@@ -139,7 +141,7 @@ def kept(name, key, make, folder='rooms'):
             return {k: got[k] for k in got.files}
     out = make()
     os.makedirs(os.path.dirname(path), exist_ok=True)
-    spare = SPARE % (path[:-4], os.getpid(), threading.get_ident())
+    spare = WRITTEN_NPZ % (path[:-4], os.getpid(), threading.get_ident())
     try:
         np.savez_compressed(spare, **out)
         # Never over a file laid meanwhile, its key the same: Windows denies a reader the file replaced under it.

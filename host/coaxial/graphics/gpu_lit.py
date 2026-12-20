@@ -6,7 +6,8 @@ import weakref
 from coaxial.errors import RigError
 from coaxial.graphics.card import adapter, device_of
 from coaxial.graphics.gpu_lit_wgsl import LIT_WGSL as LIT_WGSL, RESOLVE_WGSL
-from coaxial.graphics.lit import FILL, GLOSS, KEY, LAYER_M
+from coaxial.graphics.lit import GLOSS, LAYER_M
+from coaxial.graphics.lit_cells import FILL, KEY
 
 
 def read(queue, texture, width, height, dtype) -> Any:

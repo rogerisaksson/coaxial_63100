@@ -4,7 +4,8 @@ import threading
 import weakref
 from typing import Any
 
-from coaxial.graphics.lit import FLOOR_INK, KEY, project
+from coaxial.graphics.lit import project
+from coaxial.graphics.lit_cells import FLOOR_INK, KEY
 from coaxial.graphics.raster import BRAILLE_BITS, DOTS_X, DOTS_Y
 
 #: Stratified GPU shutter slices accumulated for world lines and 3D meshes.

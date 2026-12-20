@@ -13,11 +13,11 @@ under stunts/3d_models beside the repo), None where there is none and the robot 
     parts = likeness.worn(likeness.FOUND, inks, hung)   # [(name, parent[, joints], offset, mesh)]
 """
 import glob
-import math
 import os
 import re
 
 from coaxial.graphics import fall, garment, wavefront
+from coaxial.graphics.likeness_fit import JAW_M, SEAM_M, fitted, joints, under_garment
 from coaxial.graphics.lit import PAINTED, UNDER, WOVEN
 from machine.body import figure
 
@@ -26,15 +26,6 @@ from machine.body import figure
 LEFT_OUT = ('tongue', 'teeth', 'eyelash', 'cornea', 'heel', 'shoe', 'boot', 'sandal')
 #: What a group is by a word in its names: the figure's body, bare where no garment is over it.
 BODY = ('skin', 'nail', 'eye', 'hair', 'scalp')
-#: A figure's arm from its shoulder to its fingertips: the shares its elbow and its wrist stand at.
-ELBOW, WRIST = 0.39, 0.76
-#: A figure's hip joint over its crotch, a share of its crown's height; a seam's half width at a
-#: wrist, m; a sector along a limb, m - a garment's corners stand 10-20 mm apart; how far ahead
-#: of its neck's front a figure's chin stands at the least, m - its face is its skin over that.
-HIP_UP, SEAM_M, SECTOR, JAW_M = 0.05, 0.012, 0.03, 0.02
-#: A shoulder's fall from the arms out to the arms hung, m: a clavicle 150 mm long turns 10-15
-#: deg, its end 26-39 mm; a figure posed arms out, hung without it, stands square-shouldered.
-SHRUG_M = 0.03
 #: Hair this far behind the skull's back, m, hangs free of it (a ponytail stood 140 mm off); the
 #: rings of triangles a body is kept under a garment's opening - a collar looked into showed a
 #: hole about the neck; the folders up from the repo a figure is looked for beside: a worktree
@@ -76,34 +67,6 @@ def found(root=None):
 FOUND = found()
 
 
-def joints(v):
-    """A T-posed figure's joints found on its corners `v` (no hair, none left out), m: its crown,
-    its arms' axis (y, z), fingertip, armpit, elbow and wrist (x), its crotch, hip, knee and
-    ankle (y), its leg's axis at the hip and at the ankle (x, z)."""
-    from coaxial.model.blocks import numpy as np
-    slices, left = fall.slices, v[v[:, 0] > 0.0]
-    crown, tip = float(v[:, 1].max()), float(left[:, 0].max())
-    arm = left[left[:, 0] > 0.6 * tip]
-    arm_y, arm_z = float(np.median(arm[:, 1])), float(np.median(arm[:, 2]))
-    thick = float(np.median([np.ptp(s[:, 1]) for _at, s in slices(left, 0, 0.55 * tip, 0.8 * tip, 0.02) if len(s)]))
-    pit = float(max(at for at, s in slices(left[left[:, 1] > 0.6 * crown], 0, 0.1 * tip, 0.6 * tip)
-                    if len(s) and s[:, 1].min() < arm_y - 1.5 * thick))
-    low = v[(v[:, 1] < 0.65 * crown) & (np.abs(v[:, 0]) < pit)]
-    # The legs stand apart from the floor up to the crotch: the first slice nothing parts.
-    crotch = next(at for at, s in slices(low, 1, 0.3 * crown, 0.65 * crown, 0.01)
-                  if len(s) and np.abs(s[:, 0]).min() < 0.006)
-    leg = low[low[:, 0] > 0.0]
-    ankle = min(((np.ptp(s[:, 0]), at) for at, s in slices(leg, 1, 0.03 * crown, 0.2 * crown) if len(s)))[1]
-
-    def axis(at):
-        s = leg[np.abs(leg[:, 1] - at) < 0.01]
-        return (float(s[:, 0].min() + s[:, 0].max()) / 2.0, float(s[:, 2].min() + s[:, 2].max()) / 2.0)
-    hip = float(crotch + HIP_UP * crown)
-    return {'crown': crown, 'arm': (arm_y, arm_z), 'tip': tip, 'pit': pit, 'elbow': pit + ELBOW * (tip - pit),
-            'wrist': pit + WRIST * (tip - pit), 'crotch': float(crotch), 'hip': hip,
-            'knee': (hip + float(ankle)) / 2.0, 'ankle': float(ankle), 'leg': axis(crotch - 0.04), 'foot': axis(ankle)}
-
-
 def _sewn(path):
     """[(corners, triangles, each triangle's piece)]: the garments sewn for the figure at `path`,
     those thinned under worn/ beside it (`tools/sim/sewn.py`): a group a piece, named its
@@ -117,102 +80,6 @@ def _sewn(path):
             ids, index = np.unique(np.concatenate(cut), return_inverse=True)
             out.append((v[ids], index.reshape(-1, 3), np.repeat(np.arange(len(cut)), [len(t) for t in cut])))
     return out
-
-
-def _under(v, j, clothed):
-    """Whether each corner of `v` stands under a garment's (`clothed`, its corners among `v`): about
-    its limb's axis - the trunk's, a leg's, an arm's - a garment's corner in its sector, SECTOR along
-    and a twelfth round, or in the one beside it round - a thinned garment's corners stand 14 mm
-    apart, and a sector with none left the skin under it bare -, further out; and the corner
-    between that garment's ends along the limb there - an end within SECTOR of the limb's own, a
-    leg's at the crotch, an arm's at the armpit, is none. Told by sectors alone a neck stood
-    covered 17 mm over its collar."""
-    from coaxial.model.blocks import numpy as np
-    x, y, z = v[:, 0], v[:, 1], v[:, 2]
-    arm, leg = np.abs(x) > j['pit'], (y < j['crotch']) & (np.abs(x) <= j['pit'])
-    lx, lz = (np.interp(y, [j['ankle'], j['hip']], [j['foot'][i], j['leg'][i]]) for i in (0, 1))
-    limb, along = (arm | leg) * (1 + arm * 2 + (x > 0.0)), np.where(arm, np.abs(x), y)
-    across = np.where(arm, y - j['arm'][0], np.where(leg, np.abs(x) - lx, x))
-    ahead = z - np.where(arm, j['arm'][1], np.where(leg, lz, j['leg'][1]))
-    row, about = limb * 128 + np.clip(along / SECTOR, 0, 126).astype(int), (
-        (np.arctan2(ahead, across) + math.pi) / (math.pi / 6.0)).astype(int) % 12
-    reach, out, ends = np.hypot(across, ahead), np.zeros((5 * 128, 12)), np.full((2, 5, 12), np.inf)
-    np.maximum.at(out, (row[clothed], about[clothed]), reach[clothed])
-    for end, sign in ((0, 1.0), (1, -1.0)):
-        np.minimum.at(ends[end], (limb[clothed], about[clothed]), sign * along[clothed])
-    out, ends = (np.stack([np.roll(told, turn, -1) for turn in (-1, 0, 1)]) for told in (out, ends))
-    bounds = np.array([(j['crotch'], j['crown']), (0.0, j['crotch']), (0.0, j['crotch']), (j['pit'], j['tip']),
-                       (j['pit'], j['tip'])])
-    first = np.where(ends.min(axis=0)[0] < bounds[:, :1] + SECTOR, -np.inf, ends.min(axis=0)[0])
-    last = np.where(-ends.min(axis=0)[1] > bounds[:, 1:] - SECTOR, np.inf, -ends.min(axis=0)[1])
-    return (out.max(axis=0)[row, about] > reach) & (along >= first[limb, about]) & (along <= last[limb, about])
-
-
-def _turned(q, deg):
-    """Rows `q` turned about z by `deg`, a row its own."""
-    from coaxial.model.blocks import numpy as np
-    c, s = np.cos(np.radians(deg)), np.sin(np.radians(deg))
-    return np.stack([c * q[:, 0] - s * q[:, 1], s * q[:, 0] + c * q[:, 1], q[:, 2]], 1)
-
-
-def fitted(v, j):
-    """(corners in the robot's pelvis frame at rest, each corner's place along its arm past the
-    shoulder - m of the robot's, -1 on the trunk -, the share of its arm's turns each takes, the
-    corners with its arms out): the figure's `v` at its joints `j` laid on the robot's, its arms
-    hung."""
-    from coaxial.model.blocks import numpy as np
-    at = {seg: np.array(place) for seg, (place, _turn) in figure.frames(
-        {}, (0.0, 0.0, 0.0), figure.IDENT).items()}
-    hip, knee, ankle = (at['left_' + seg] for seg in ('thigh', 'shank', 'foot'))
-    shoulder, elbow, wrist = (at['left_' + seg] for seg in ('upper_arm', 'forearm', 'hand'))
-    k = float((shoulder[1] - hip[1]) / (j['arm'][0] - j['hip']))
-    x, y, z = v[:, 0], v[:, 1], v[:, 2]
-    up = np.where(y >= j['hip'], hip[1] + k * (y - j['hip']), np.where(
-        y >= j['knee'], hip[1] + (y - j['hip']) * (hip[1] - knee[1]) / (j['hip'] - j['knee']),
-        knee[1] + (y - j['knee']) * (knee[1] - ankle[1]) / (j['knee'] - j['ankle'])))
-    # A shoulder's joint stands a sleeve's radius past the armpit, on the arm's axis: the trunk as
-    # wide between its arms as the robot's is. With the armpit's line laid on the joint the arms
-    # hung half within the trunk's sides, 45 mm, and stood through its top's.
-    base, rim, spine = j['neck']
-    sleeve = j['arm'][0] - j['under']
-    joint = j['pit'] + sleeve
-    # The figure's hips and legs no wider than the robot's own (`figure.BODY`: a thigh's reach
-    # aside of its hip's joint): 38 mm wider a side, they stood the tee's hem into the forearms.
-    out = float(np.abs(x[np.abs(y - j['crotch']) < 0.02]).max()) - j['leg'][0]
-    slim = min(k, max(abs(f[0]) + r for seg, r, f, _to in figure.BODY if seg == 'thigh') / out)
-    wide = np.interp(y, [j['hip'], j['arm'][0], base], [
-        (hip[0] + slim * out) / (out + j['leg'][0]), shoulder[0] / joint, k])
-    lx, lz = (np.interp(y, [j['ankle'], j['hip']], [j['foot'][i], j['leg'][i]]) for i in (0, 1))
-    legs = np.clip((j['crotch'] + 0.03 - y) / 0.06, 0.0, 1.0)[:, None]
-    # The figure's spine on the robot's: its arms' axis on the shoulders' joints, its neck's middle on the
-    # axis the head turns about - 30 and 42 mm ahead of where its own stood over its hips: a head
-    # turned about an axis before its neck slid off it.
-    lean = np.interp(y, [j['hip'], j['arm'][0], base], [0.0, shoulder[2] - k * (j['arm'][1] - j['leg'][1]),
-                                                       at['head'][2] - k * (spine - j['leg'][1])])
-    trunk = np.stack([wide * x, up, k * (z - j['leg'][1]) + lean], 1)
-    out = legs * np.stack([np.sign(x) * (hip[0] + slim * (np.abs(x) - lx)), up, slim * (z - lz)], 1) + (1.0 - legs) * trunk
-    # The arms: along the arm to the robot's lengths, their girth by k; hung by the robot's rest.
-    a, bent, hand = np.abs(x) - joint, j['elbow'] - joint, j['wrist'] - joint
-    upper, fore = math.dist(shoulder, elbow), math.dist(elbow, wrist)
-    along = np.where(a < bent, a * upper / bent, np.where(
-        a < hand, upper + (a - bent) * fore / (hand - bent), upper + fore + k * (a - hand)))
-    hang, bend = (math.degrees(math.atan2(d[1], d[0])) for d in (elbow - shoulder, wrist - elbow))
-    # The shoulders fall as the arms are hung: what stands by the neck comes SHRUG_M higher over
-    # the joints than with the arms out - none of it at the armpit's width, all within a
-    # collar's rim about the neck (`j['neck']`: where the neck leaves the shoulders, that rim).
-    span = base - j['arm'][0]
-    out[:, 1] += k * SHRUG_M * max(-hang, 0.0) / 90.0 * np.clip((y - j['arm'][0] + span) / (2.0 * span), 0.0, 1.0) * (
-        np.maximum(np.clip((j['pit'] - np.abs(x)) / (j['pit'] - rim), 0.0, 1.0), np.clip((y - base) / span, 0.0, 1.0)))
-    q = np.stack([along, k * (y - j['arm'][0]), k * (z - j['arm'][1])], 1)
-    q = (upper, 0.0, 0.0) + _turned(q - (upper, 0.0, 0.0), (bend - hang) * np.clip((along - upper + 0.03) / 0.06, 0.0, 1.0))
-    # An arm's share of a corner: none at the armpit's line, all 30 mm past the joint, and none
-    # under the armpit (`j['under']`, a sleeve's underside) - a top's side there is the trunk's:
-    # hung with the arm, it stood out in spikes as the arm was raised. A corner takes that share
-    # of the shoulder's turns too (`plated.BLENDS`, `drape`): told by its height there, the armpit tore.
-    arm = np.clip((a + sleeve) / (sleeve + 0.03), 0.0, 1.0) * np.clip((y - j['under'] + 0.025) / 0.02, 0.0, 1.0)
-    hung = shoulder + _turned(q, hang * arm)
-    hung[:, 0] *= np.sign(x)
-    return out + arm[:, None] * (hung - out), np.where(arm > 0.0, along, -1.0), arm, out
 
 
 def _rings(flags, triangles, rounds):
@@ -290,7 +157,7 @@ def worn(path, inks, hung):
     for names, t in groups:
         rank[t] = (1 + (names == 'tee')) * dressed(names)
         skin[t] |= 'skin' in names
-    over = [_under(v, j, rank == r) for r in (1, 2)]
+    over = [under_garment(v, j, rank == r) for r in (1, 2)]
     covered = np.where(rank == 0, over[0] | over[1], (rank == 1) & over[1])
     shown = _rings(skin & ~covered, np.concatenate([t for names, t in groups if 'skin' in names]), RINGS)
     # The hair free of the skull: under the head's joint, or FREE_M behind the skull's back there.

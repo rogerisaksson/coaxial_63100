@@ -13,7 +13,8 @@ from typing import Any
 
 from coaxial.graphics import inset, scenery
 from coaxial.graphics.engine import fine
-from coaxial.graphics.lit import FLOOR_INK, project
+from coaxial.graphics.lit import project
+from coaxial.graphics.lit_cells import FLOOR_INK
 from coaxial.graphics.raster import DOTS_X, DOTS_Y, NOISE
 from machine.aircraft import grounds
 from tools.cores import raster_retro as c_retro
