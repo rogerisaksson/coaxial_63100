@@ -21,8 +21,8 @@ Changing the tree: section 7. The insides: sections 8 and 9.
 
 ## 1 Start here: no board needed
 
-Everything here runs on this machine alone. On a new one the terminal itself
-offers INSTALL; or by hand:
+Everything here runs on this machine alone. On a new one the terminal offers
+INSTALL itself (`system_terminal.cmd`, `.sh`); or by hand:
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File .\setup.ps1   # pull, check, install, build, emulate, papers

@@ -26,7 +26,7 @@ from tools.dev.typed_at import Typed  # noqa: E402
 WINDOWS = os.name == 'nt'
 SHELL = ('powershell', '-NoProfile', '-ExecutionPolicy', 'Bypass', '-File')
 #: The launcher, and setup looking at what the install page laid: the words that page gives setup, --check for --yes.
-TERMINAL = (*SHELL, os.path.join(REPO, 'system_terminal.ps1')) if WINDOWS else (os.path.join(REPO, 'system_terminal.sh'),)
+TERMINAL = ('cmd', '/c', os.path.join(REPO, 'system_terminal.cmd')) if WINDOWS else (os.path.join(REPO, 'system_terminal.sh'),)
 CHECK = ((*SHELL, os.path.join(REPO, 'setup.ps1'), '-Check', '-SkipOllama', '-SkipLinux', '-SkipCubeMX', '-SkipCubeIDE',
           '-SkipDriver') if WINDOWS else (os.path.join(REPO, 'setup.sh'), '--check', '--firmware'))
 #: What setup said, kept by the install page (tools/setup/page.py LOG).

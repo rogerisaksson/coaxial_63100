@@ -186,6 +186,8 @@ def main(argv=None):
     parser.add_argument('--model', default='', help='the tag `model` pulls, not the one this machine carries')
     parser.add_argument('--prefer', default='speed', choices=('speed', 'capability'), help="what `model`'s choice is for")
     args = parser.parse_args(argv)
+    # what the steps run finds this python as `python`, as a shell does after env.sh or env.ps1
+    os.environ['PATH'] = os.path.dirname(sys.executable) + os.pathsep + os.environ.get('PATH', '')
     report = said.Report(check=args.check, changes=args.changes, child=True)
     for step in args.steps:
         STEPS[step](report, args)

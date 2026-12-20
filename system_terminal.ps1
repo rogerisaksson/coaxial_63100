@@ -5,8 +5,8 @@
     `python -m terminal` (host/terminal/), its arguments passed on as given - `-h` lists them;
     system_terminal.sh is the same on Linux and macOS. The loader reads the pages under
     host/terminal/pages/, lists them on the front page and runs the picked one in this process. On a
-    machine with nothing laid its install page comes first (setup.ps1 -Page); where scripts are not let run yet:
-    powershell -ExecutionPolicy Bypass -File .\system_terminal.ps1
+    machine with nothing laid its install page comes first (setup.ps1 -Page); where scripts are not let run yet,
+    as on a new Windows: system_terminal.cmd.
 .EXAMPLE
     .\system_terminal.ps1
 .EXAMPLE
