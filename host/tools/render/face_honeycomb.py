@@ -389,18 +389,3 @@ def neck_band(yn, tri):
     if ym < 0.004:
         return BAFFLE_DARK
     return PANEL_RIM if (0.018 <= ym < 0.024 or 0.034 <= ym < 0.040 or 0.050 <= ym < 0.056) else CHASSIS_CF
-
-
-def throat_bellows_hoses(to_neck_fn):
-    """Build 3 corrugated throat hoses."""
-    np, zf = np_mod(), lambda y: -0.6 + 2.9 * (((float(y) - 26.0) / 30.0) ** 2)
-    ys = np.linspace(-8.0, 56.0, 15)
-    hc = csg.sweep(csg.circle2d(3.05, fn=16), [(0.0, float(y), zf(y)) for y in ys], chamfer_ends=0.45, colour=CHASSIS_CF).tris()
-    hl = csg.sweep(csg.circle2d(2.45, fn=14), [(8.4 + 1.3 * (float(y) + 8.0) / 64.0, float(y), zf(y) - 1.15) for y in ys], chamfer_ends=0.38, colour=CHASSIS_CF).tris()
-    for k, ry in enumerate(np.linspace(-3.0, 53.0, 19)):
-        fy, rc, z0, u0 = float(ry), CHASSIS_CF if (k & 1) == 0 else FRAME_VOID, zf(ry), (float(ry) + 8.0) / 64.0
-        hc += csg.extrude(csg.circle2d(4.05, fn=16, at=(z0, 0.0)), a=fy - 0.74, b=fy + 0.74, axis=1, colour=rc, chamfer=0.28).tris()
-        hl += csg.extrude(csg.circle2d(3.22, fn=14, at=(z0 - 1.15, 8.4 + 1.3 * u0)), a=fy - 0.68, b=fy + 0.68, axis=1, colour=rc, chamfer=0.25).tris()
-    hc += csg.extrude(csg.filleted2d(csg.box2d((-3.2, 5.2), (-13.5, 13.5)), r=1.2), a=54.2, b=57.2, axis=1, colour=CHASSIS_CF, chamfer=0.45).tris()
-    nl = to_neck_fn(hl)
-    return {'neck_conduit_center': to_neck_fn(hc), 'neck_conduits_L': nl, 'neck_conduits_R': mirror_x(nl)}

@@ -19,7 +19,7 @@ if __package__ in (None, ''):
 import numpy as np  # noqa: E402
 from scipy import ndimage  # noqa: E402
 
-from tools.render import face_built as fb, face_cranium as fc, face_delta as fd, face_hull as fhull, face_invariants as fi, face_junctions as fj, face_laid as fl, face_pixels as fp, face_ray as fr, face_stereo as fs, face_vault as fv  # noqa: E402
+from tools.render import face_arch as farch, face_built as fb, face_cranium as fc, face_delta as fd, face_hull as fhull, face_junctions as fj, face_laid as fl, face_pixels as fp, face_ray as fr, face_stereo as fs, face_vault as fv  # noqa: E402
 
 #: Posed keys whose triangles follow the crown tables; the rest of the head is rastered from one build per run.
 CROWN_KEYS = ('cranium_dome', 'cranium_occipital', 'inner_liner')
@@ -37,7 +37,7 @@ APEX_S, APEX_C, APEX_W = (-0.6, -0.4, -0.2, 0.0, 0.2), 0.15, 200.0
 #: The front plates run flush with the tiara as robot_face_1's do: the join step (`face_junctions`) is pulled to 0
 #: at `FLUSH_C` coronal angles with weight `FLUSH_W`.
 FLUSH_C, FLUSH_W = tuple(np.linspace(0.0, 0.84, 8)), 40.0
-#: Guard terms held inside the fit, with margins over `face_invariants`' bounds: the crown's curvatures and its apex
+#: Guard terms held inside the fit, with margins over `face_arch`'s bounds: the crown's curvatures and its apex
 #: and shoulder drops. A binding term becomes a constraint, so the rest of the field keeps fitting around it.
 K_MARGIN, DROP_MARGIN, GUARD_W = 0.3, 0.02, 1e4
 _STATIC: list = [None]
@@ -230,15 +230,15 @@ def _with_dr(grid, fn):
 
 def guard_terms(grid, h=0.5):
     """Guard values (12 curvatures 1/m, apex and shoulder drops mm), their bounds and Jacobian over the field nodes."""
-    q = lambda: np.array([*fi.crown_curvatures(), *fi.crown_drops()])
+    q = lambda: np.array([*farch.crown_curvatures(), *farch.crown_drops()])
     q0 = _with_dr(grid, q)
     jac = np.zeros((len(q0), grid.size))
     for k in range(grid.size):
         g2 = grid.copy()
         g2.flat[k] += h
         jac[:, k] = (_with_dr(g2, q) - q0) / h
-    lo = np.r_[np.full(12, fi.CROWN_K_MIN + K_MARGIN), fi.CROWN_APEX_MIN + DROP_MARGIN, fi.CROWN_SH_BAND[0] + DROP_MARGIN]
-    hi = np.r_[np.full(13, np.inf), fi.CROWN_SH_BAND[1] - DROP_MARGIN]
+    lo = np.r_[np.full(12, farch.CROWN_K_MIN + K_MARGIN), farch.CROWN_APEX_MIN + DROP_MARGIN, farch.CROWN_SH_BAND[0] + DROP_MARGIN]
+    hi = np.r_[np.full(13, np.inf), farch.CROWN_SH_BAND[1] - DROP_MARGIN]
     return q0, lo, hi, jac
 
 
@@ -254,11 +254,11 @@ def flush_rows():
 
 
 def arch_ok(cand):
-    """Whether the crown arch invariants (`face_invariants.crown_arch_audit`) hold for crown tables `cand`."""
+    """Whether the crown arch invariants (`face_arch.crown_arch_audit`) hold for crown tables `cand`."""
     was = os.environ.get('FACE_VAULT_JSON')
     os.environ['FACE_VAULT_JSON'] = json.dumps({**json.loads(was or '{}'), **cand})
     try:
-        return bool(fi.crown_arch_audit()['crown_arch_ok'])
+        return bool(farch.crown_arch_audit()['crown_arch_ok'])
     finally:
         os.environ['FACE_VAULT_JSON'] = was or ''
 

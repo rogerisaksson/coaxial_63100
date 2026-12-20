@@ -36,9 +36,9 @@ def bare_mesh():
     if os.path.isfile(path):
         with np.load(path, allow_pickle=False) as data:
             return data['c'], data['t'], data['u'], data['m']
-    from tools.render import face_audit as fa, face_built as fb
+    from tools.render import face_built as fb, face_terminal as fterm
     bare = fb.head_parts(**fb.PRESETS['neutral'], plates=False)
-    got = fa.weld_part_mesh(bare, (0.0, 0.0, 0.0), voxel_m=0.0032)
+    got = fterm.weld_part_mesh(bare, (0.0, 0.0, 0.0), voxel_m=0.0032)
     os.makedirs(CACHE_DIR, exist_ok=True)
     arrays: dict[str, Any] = {'c': got[0], 't': got[1], 'u': got[2], 'm': got[3]}
     tmp = '%s.%d.%d.npz' % (path, os.getpid(), threading.get_ident())
@@ -58,8 +58,8 @@ def bare_mesh():
 
 def terminal_parts(torso_at, neck_at, head_at, dressed=False):
     """Return calibrated 4-view studio head, neck and collar parts, omitting collar when dressed."""
-    from tools.render import face_audit
-    got = face_audit.terminal_parts(torso_at, neck_at, head_at)
+    from tools.render import face_terminal
+    got = face_terminal.terminal_parts(torso_at, neck_at, head_at)
     return [p for p in got if not (dressed and p[0] == 'mecha_collar')]
 
 
@@ -127,13 +127,13 @@ def robot_meshes_current() -> bool:
     from coaxial.graphics import mecha_coax
     from coaxial.model.blocks import numpy as np
     from machine.body import mechatronics
-    from tools.render import face_audit
+    from tools.render import face_terminal
     if mechatronics.ROBOT == mechatronics.BASE:
         return True
     torso_at, neck_at, _head_at = _rest_anchors()
     sh_c = tuple(np.round(np.asarray(neck_at, float) - np.asarray(torso_at, float), 6))
     paths = (
-        face_audit.term_cache_path('term', sh_c),
+        face_terminal.term_cache_path('term', sh_c),
         os.path.join(CACHE_DIR, BARE_NPZ % _sig()),
         os.path.join(CACHE_DIR, MECHA_NPZ % mecha_coax.sig()),
     )

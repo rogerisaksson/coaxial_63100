@@ -11,9 +11,8 @@ if __package__ in (None, ''):
 
 from tools.render import csg, face_calibration as fcal, face_contours as fcon, face_hull as fhull, face_ray as fr, face_vault as fv  # noqa: E402
 from tools.render.face_honeycomb import (
-    AMBER_DARK, BAFFLE_DARK, BOLT_RIM, CRANIUM_DARK, CRANIUM_RIM, FRAME_VOID,
-    HEX_DARK, TITANIUM, curved_honeycomb_bay, curved_poly_plate, mirror_x, np_mod, place_screw, socket_bolt,
-    standard_torx_screw, throat_bellows_hoses, turn_tris, rot,
+    AMBER_DARK, BAFFLE_DARK, CRANIUM_DARK, CRANIUM_RIM, FRAME_VOID, TITANIUM, curved_poly_plate, mirror_x, np_mod,
+    place_screw, socket_bolt, standard_torx_screw, turn_tris, rot,
 )
 
 TUNING: dict[str, float] = fcal.load_calibration()['tuning']
@@ -342,80 +341,17 @@ def occipital_crown_step_mm(occ_upper=None, dome=None):
     return max(0.0, occ_z - dome_z, (dome_z - occ_z) - 3.6)
 
 
-#: The head's origin over the neck's, m.
-_NH = (0.0, 0.065, 0.012)
-
-
-def _canon_to_neck(tris_mm):
-    hr = np_mod().array(_NH, float)
-    return [(t + hr, c) for t, c in fr.canon_tris_to_head(tris_mm)]
-
-
-def _spine_segment_neck(idx):
-    np, p, is_bot = np_mod(), cfg(), (idx == 0)
-    hw_t, hw_b, tail_y, bh = (23.0, 24.0, -18.5, 8.0) if is_bot else (21.6, 22.4, -13.6, 6.2)
-    top_y = 9.4 if idx == 3 else 9.0
-    core_p = [(-hw_t, top_y), (-6.6, top_y), (-4.8, 3.6), (4.8, 3.6), (6.6, top_y), (hw_t, top_y), (hw_b, -8.2), (7.8, tail_y), (-7.8, tail_y), (-hw_b, -8.2)]
-    ex, fl, sc_d = csg.extrude, csg.filleted2d, (46, 48, 52)
-    core = ex(fl(core_p, 1.1, 3), (), -22.0, 6.0, 2, FRAME_VOID, 0.55).tris()
-    wing_l = ex(fl([(6.2, top_y - 0.4), (hw_t + 0.6, top_y - 0.4), (hw_b + 0.6, -8.0), (8.0, -14.2 if is_bot else -10.8), (5.0, -2.4)], 1.1, 3), (), 2.4, 7.8, 2, sc_d, 0.55).tris()
-    knuck = (ex(csg.box2d((-5.8, 5.8), (-2.0 * bh, 0.0)), (), 1.0, 7.2, 2, sc_d, 0.45).tris()
-             + ex(csg.circle2d(3.4, 14, (top_y - 0.8, 4.0)), (), -6.0, 6.0, 0, BOLT_RIM, 0.35).tris()
-             + ex(csg.circle2d(4.5, 14, (top_y - 0.8, 4.0)), (), -3.0, 3.0, 0, sc_d, 0.40).tris())
-    ct, st = math.cos((0.26, 0.18, 0.09, 0.03)[idx]), math.sin((0.26, 0.18, 0.09, 0.03)[idx])
-    rm, pos = np.array([[-1.0, 0.0, 0.0], [0.0, ct, st], [0.0, st, -ct]], float), np.array([0.0, (-3.0, 24.5, 51.5, 77.5)[idx], (-89.2, -81.4, -76.5, -73.0)[idx] + p['spine_dz']], float)
-    xform = lambda ts: [((np.asarray(t, float) @ rm.T) + pos, c) for t, c in ts]
-    wl_m = _canon_to_neck(xform(wing_l)) + [t for bx, by in ((16.0, 5.8), (16.4, -6.4))
-                                            for t in socket_bolt(fr.canon_to_head((np.array([-bx, by, 8.8], float) @ rm.T) + pos) + _NH, (0.0, st, -ct), r_out=0.00272, h_out=0.00052)]
-    return wl_m, mirror_x(wl_m), _canon_to_neck(xform(core + knuck))
-
-
-def _blade_module_left(row):
-    np, cyl_r, ct, st, cz, sz = np_mod(), cfg()['blade_r'] + (7.2 if row == 1 else 8.2), math.cos(-0.56), math.sin(-0.56), math.cos(0.11), math.sin(0.11)
-    rz_m, (piv_y, piv_z) = np.array([[cz, -sz, 0.0], [sz, cz, 0.0], [0.0, 0.0, 1.0]]), ((-14.5, -3.0) if row == 1 else (-42.0, 0.5))
-    uv_poly = [(-(s * ct - y * st), s * st + y * ct) for s, y in ((-30.5, 8.6), (12.5, 8.6), (34.5, -8.6), (-8.5, -8.6))]
-    surf_m = lambda u, v, w: fr.canon_to_head((np.array([(cyl_r + 1.2 + w / fr.SCALE_M) * math.cos(u / cyl_r) - 8.2, v + piv_y,
-                                                         -(cyl_r + 1.2 + w / fr.SCALE_M) * math.sin(u / cyl_r) + piv_z]) @ rz_m.T) + (0.0, 84.5, -35.0)) + _NH
-    bay = curved_honeycomb_bay(uv_poly, surf_m, 3.5, 2.0 * fr.SCALE_M, 0.45 * fr.SCALE_M, 3.4, 3.4, fill=0.78,
-                               corner_r=2.40, frame_col=CRANIUM_DARK, rim_col=CRANIUM_RIM, hex_col=HEX_DARK, hole_col=BAFFLE_DARK, back_col=FRAME_VOID, off=0.0, step=4.8, add_back=True)
-    for s_b, y_b in ((-24.0, 5.6), (9.5, 5.6), (27.5, -5.6)):
-        u_b, v_b = -(s_b * ct - y_b * st), s_b * st + y_b * ct
-        bay += socket_bolt(surf_m(u_b, v_b, 0.0001), np.array([math.cos(u_b / cyl_r), 0.0, -math.sin(u_b / cyl_r)]) @ rz_m.T, 0.00250, 0.00048)
-    return bay
-
-
 def neck_hull_panels():
-    """Return `{panel_name: tris}` for neck sleeve, clavicles, trapezius and conduits."""
-    slv_l, slv_r, clav_l, clav_r, trap_l, trap_r = fhull.build_neck_and_bust_shells(cfg()['bust_rx'])
-    strut_l = (_canon_to_neck(csg.sweep(csg.circle2d(3.0, fn=12), [(12.5, 72.0, -40.5), (14.0, 84.5, -38.5)], chamfer_ends=0.4, colour=CRANIUM_DARK).tris()
-                              + csg.extrude(csg.circle2d(4.4, fn=16, at=(84.5, -25.5)), a=19.5, b=24.2, axis=0, colour=CRANIUM_DARK, chamfer=0.45).tris())
-               + socket_bolt(fr.canon_to_head((24.3, 84.5, -25.5)) + _NH, (1.0, 0.0, 0.0), r_out=0.00250, h_out=0.00046))
-    out = {'neck_sleeve_L': slv_l + strut_l, 'neck_sleeve_R': slv_r + mirror_x(strut_l),
-           'neck_clavicle_L': clav_l, 'neck_clavicle_R': clav_r, 'neck_trapezius_L': trap_l,
-           'neck_trapezius_R': trap_r, **throat_bellows_hoses(_canon_to_neck)}
-    for tag, yh in (('upper', 40.5), ('lower', 18.5)):
-        zf, x1 = -0.6 + 2.9 * (((yh - 26.0) / 30.0) ** 2), 8.4 + 1.3 * ((yh + 8.0) / 64.0)
-        yk = csg.oriented([(zf + 4.25, 0.0), (zf + 3.95, 4.1), (zf + 2.15, 5.6), (zf + 3.05, x1),
-                           (zf + 1.65, x1 + 3.2), (zf - 0.15, 14.6), (zf - 4.40, 14.6), (zf - 4.40, 0.0)], ccw=True, clean=True)
-        yk_l = (_canon_to_neck(csg.extrude(yk, a=yh - 2.5, b=yh + 2.5, axis=1, colour=FRAME_VOID, chamfer=0.50).tris())
-                + socket_bolt(fr.canon_to_head((12.7, yh, zf + 0.35)) + _NH, (0.30, 0.0, 0.95), r_out=0.00264, h_out=0.00048))
-        kc = csg.extrude(csg.filleted2d(csg.oriented([(-3.0, yh - 2.0), (3.0, yh - 2.0), (3.5, yh + 0.9), (0.0, yh + 2.4), (-3.5, yh + 0.9)], ccw=True, clean=True), r=0.45),
-                         a=zf + 3.45, b=zf + 4.65, axis=2, colour=CRANIUM_RIM, chamfer=0.32).tris()
-        kt = _canon_to_neck(csg.extrude(csg.filleted2d(csg.box2d((x1 - 2.0, x1 + 2.0), (yh - 1.9, yh + 1.9)), r=0.45), a=zf + 2.35, b=zf + 3.55, axis=2, colour=CRANIUM_RIM, chamfer=0.30).tris())
-        out[f'neck_hose_holder_{tag}'], out[f'neck_hose_amber_clip_{tag}'] = yk_l + mirror_x(yk_l), _canon_to_neck(kc) + kt + mirror_x(kt)
-    return out
+    """`{panel_name: tris}` of the neck's sleeve, clavicles, trapezius and conduits (face_neck)."""
+    from tools.render import face_neck
+    return face_neck.neck_hull_panels()
 
 
 @cached_panel
 def neck_armor_panels():
-    """Return `{panel_name: tris}` in `neck` frame for spine, blades, throat hoses and bust."""
-    out = neck_hull_panels()
-    for idx in range(4):
-        out[f'neck_vertebra_{idx + 1}_L'], out[f'neck_vertebra_{idx + 1}_R'], out[f'neck_vertebra_{idx + 1}_clevis'] = _spine_segment_neck(idx)
-    for row in (0, 1):
-        bl = _blade_module_left(row)
-        out[f'neck_shroud_{row + 1}_L'], out[f'neck_shroud_{row + 1}_R'] = bl, mirror_x(bl)
-    return out
+    """`{panel_name: tris}` in the `neck` frame: spine, blades, throat hoses and bust (face_neck)."""
+    from tools.render import face_neck
+    return face_neck.neck_armor_panels()
 
 
 @functools.lru_cache(maxsize=None)

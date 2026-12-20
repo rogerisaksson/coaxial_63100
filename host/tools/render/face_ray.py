@@ -18,7 +18,7 @@ HEAD_CENTER_Y, SURFACE_ARC_R, FRONT_MID_PX = 145.0, 68.0, 448.0
 ORIGIN_HEAD_M = (0.0, -0.0798, 0.0390)
 
 #: The reference pictures' cameras: the field, degrees, where it stands and looks, canonical units, the picture's size.
-CANONICAL_CAMERAS = {
+CANONICAL_CAMERAS: dict[str, dict[str, Any]] = {
     'front': {'fov': 11.4, 'pos': (0.0, 125.0, 1180.0), 'target': (0.0, 121.0, -14.0), 'w': 896, 'h': 1200},
     'profile90': {'fov': 12.1, 'pos': (-1125.0, 148.0, -12.0), 'target': (8.0, 121.0, -12.0), 'w': 1200, 'h': 896},
     'threeQuarter': {'fov': 11.8, 'pos': (-872.58, 104.27, 787.21), 'target': (-43.58, 116.24, 18.90), 'w': 1200, 'h': 896},

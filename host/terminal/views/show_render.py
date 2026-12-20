@@ -130,8 +130,8 @@ def compose(view, size, rate=''):
     q = view['pose']
     began = time.perf_counter()
     if view['model'] == 'head':
-        from tools.render import face_audit
-        art, tris = face_audit.render_terminal_head(q, wide, tall, zoom=view['zoom'], colour=True, lit_r=view.get('lit'))
+        from tools.render import face_terminal
+        art, tris = face_terminal.render_terminal_head(q, wide, tall, zoom=view['zoom'], colour=True, lit_r=view.get('lit'))
     elif view['model'] == 'robot':
         art, tris = _render_robot(q, wide, tall, zoom=view['zoom'], colour=True, lit_r=view.get('lit'))
     else:
