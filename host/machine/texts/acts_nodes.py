@@ -1,9 +1,16 @@
-"""The suite's nodes as the robot's modes, its legs' among them, and its envelopes and buses' words.
+"""The suite's nodes as the robot's modes, its envelopes' and buses' words, and the phase an act makes.
 
-    acts_nodes.NODES[':tibiofemoral']     # the modes a node's stiffness or gate moves
+    acts_nodes.NODES[':tibiofemoral']                     # the modes a node's stiffness or gate moves
+    acts_nodes.sprung('mode_arm_reach', 1.0, 1.0, modes)  # (stiffness, damping) at that share of the robot's rest's
+    acts_nodes.weighs(((':ischial-bilateral', 1.0),))     # each manifold's weight of a pan
 
-Split from `machine.texts.acts`, which says them again.
+What `machine.texts.acts` and its hands' seek (`acts_hands`) share.
 """
+import collections
+import math
+
+from machine.texts import ortho
+
 #: The robot's modes by the suite's nodes: what a node's stiffness or gate moves; its head has none.
 NODES = {':calcaneus': ('mode_foot_rock',), ':talocrural': ('mode_foot_rock',),
          ':tibiofemoral': ('mode_axial_compression', 'mode_limb_lift'),
@@ -23,3 +30,25 @@ ENVELOPES = {':eccentric-feathered-zero': 'descent', ':eccentric-damping': 'desc
              ':momentum-preload': 'preload', ':concentric-drive': 'drive'}
 #: A cross-fade onto these buses is the robot's soles taking it again: its ZMP engaged, no furniture's gain.
 PLANTAR = (':plantar-bilateral',)
+#: A phase of the robot's text: its stage, what it does, ms, blend ms, {mode: target}, {mode: (stiffness,
+#: damping)}, ZMP or None, the event it waits for or None, whether it latches the robot where it is, its
+#: blend's shape (`ortho.SHAPES`), what bears the robot panned (`ortho.MANIFOLDS`), its slide over it m/s.
+Phase = collections.namedtuple('Phase', 'stage what ms blend targets springs zmp waits latch shape weighs slide',
+                               defaults=(False, 'linear', None, None))
+#: A support bus's contact manifold (`ortho.MANIFOLDS`).
+BUSES = {':plantar-bilateral': 0, ':ischial-bilateral': 1, ':trochanter-lateral': 2, ':scapular-dorsal': 3,
+         ':occipital': 3, ':palmar-carpal-bilateral': 4}
+#: The modes that set the robot's arms.
+ARMS = ('mode_arm_reach', 'mode_arm_fold')
+
+
+def weighs(pan):
+    """Each manifold's weight of a pan ((bus weight) ..), None unsaid."""
+    return None if pan is None else tuple(sum(w for bus, w in pan if BUSES[bus] == k) for k in range(len(ortho.MANIFOLDS)))
+
+
+def sprung(mode, gain, zeta, modes):
+    """(stiffness, damping) of `mode` at `gain` of the robot's rest stiffness, its damping ratio `zeta` times
+    its rest's: damping as the root of the stiffness."""
+    _unit, k, d, _mass = modes[mode]
+    return k * gain, d * zeta * math.sqrt(gain)

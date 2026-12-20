@@ -71,12 +71,12 @@ def texts():
 
 
 def _named(form):
-    """A top-level form's name: a stream's by its sequence id (`sprung.STREAM_NAMES`), else its
+    """A top-level form's name: a stream's by its sequence id (`gym.STREAM_NAMES`), else its
     second word."""
-    from machine.process import sprung
+    from machine.process import gym
     if form[0] == 'stream_inject':
         ids = [int(x[1]) for x in form[1:] if isinstance(x, list) and x[:1] == ['sequence_id']]
-        return sprung.STREAM_NAMES.get(ids[0], '#%d' % ids[0]) if ids else None
+        return gym.STREAM_NAMES.get(ids[0], '#%d' % ids[0]) if ids else None
     return form[1] if len(form) > 1 and isinstance(form[1], str) else None
 
 

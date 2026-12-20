@@ -143,6 +143,20 @@ def walk(fr, gym=None):
     return np.where(np.isnan(said), statics.rest(fr), said)
 
 
+def _told(g, dry):
+    """What gait `g` tells the robot beside its walk's row, off gait `dry`: its twist within its walk's box ahead, its floor's
+    grip, the twist asked where it is past the box."""
+    osc, dry_osc = g.get('oscillator', {}), dry.get('oscillator', {})
+    stride_of = lambda x: x.get('tarsal-sagittal', {}).get('stride-length-mm', 1.0)
+    speed = se2.WALK_SPEED * stride_of(g) / stride_of(dry) * osc.get('bpm', 1.0) / dry_osc.get('bpm', 1.0)
+    heading = osc.get('direction-angle-rad', 0.0)
+    asked = (speed * libm.cos(heading), speed * libm.sin(heading), osc.get('yaw-rate-radps', 0.0))
+    told = {'twist': (min(asked[0], math.nextafter(WALK_TOP, 0.0)),) + asked[1:]}
+    told.update({'grip': g['wrench-cone']['mu-static']} if 'wrench-cone' in g else {})
+    told.update({'asked': asked} if told['twist'] != asked else {})
+    return told
+
+
 def voiced(g, dry, fr, gym=None):
     """({slot: value} of the robot's walk's row (`walk`, of `gym`) moved by gait `g`'s changes off gait
     `dry` - only the slots it moves -, {'twist': (vx, vy, wz) told the robot, within its walk's box
@@ -166,15 +180,7 @@ def voiced(g, dry, fr, gym=None):
     bad = sorted(slot for slot, v in row.items() if not math.isfinite(v))
     if bad:
         raise MachineError('voiced past the robot: slots %s' % bad)
-    osc, dry_osc = g.get('oscillator', {}), dry.get('oscillator', {})
-    stride_of = lambda x: x.get('tarsal-sagittal', {}).get('stride-length-mm', 1.0)
-    speed = se2.WALK_SPEED * stride_of(g) / stride_of(dry) * osc.get('bpm', 1.0) / dry_osc.get('bpm', 1.0)
-    heading = osc.get('direction-angle-rad', 0.0)
-    asked = (speed * libm.cos(heading), speed * libm.sin(heading), osc.get('yaw-rate-radps', 0.0))
-    told = {'twist': (min(asked[0], math.nextafter(WALK_TOP, 0.0)),) + asked[1:]}
-    told.update({'grip': g['wrench-cone']['mu-static']} if 'wrench-cone' in g else {})
-    told.update({'asked': asked} if told['twist'] != asked else {})
-    return row, told
+    return row, _told(g, dry)
 
 
 def morphed(m, dry, fr, gym=None):

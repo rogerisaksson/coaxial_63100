@@ -10,49 +10,34 @@ bears it panned to it (`ortho.MANIFOLDS`) - or its soles; a cascade or a gate a 
 reaction wheel of its arms); a recline its trunk's ramp; a pendulum its pelvis listed and turned onto its
 hip; a seek its fists set on a seat over its shins.
 """
-import collections
 import math
 
 from machine import libm
 from machine.body import drives, figure
 from machine.law import impedance, somatic
-from machine.texts import kernel, ortho
+from machine.texts import ortho
 from machine.moves import anatomy, leap, seated
 from machine.stack import wrench
 from machine.errors import MachineError
-from machine.texts.acts_nodes import ENVELOPES, LEGS, NODES, PLANTAR
+from machine.texts.acts_hands import over_seat, sought
+from machine.texts.acts_nodes import ARMS, BUSES, ENVELOPES, LEGS, NODES, PLANTAR, Phase, sprung, weighs as _weighs
 
 #: The robot's ZMP's words (`modal`): let go, in its support.
 NONE, SUPPORT = 0.0, 1.0
 #: A row's grain, ms: the wire's.
 GRAIN_MS = 1
-#: A phase of the robot's text: its stage, what it does, ms, blend ms, {mode: target}, {mode: (stiffness,
-#: damping)}, ZMP or None, the event it waits for or None, whether it latches the robot where it is, its
-#: blend's shape (`ortho.SHAPES`), what bears the robot panned (`ortho.MANIFOLDS`), its slide over it m/s.
-Phase = collections.namedtuple('Phase', 'stage what ms blend targets springs zmp waits latch shape weighs slide',
-                               defaults=(False, 'linear', None, None))
-#: A support bus's contact manifold (`ortho.MANIFOLDS`).
-BUSES = {':plantar-bilateral': 0, ':ischial-bilateral': 1, ':trochanter-lateral': 2, ':scapular-dorsal': 3,
-         ':occipital': 3, ':palmar-carpal-bilateral': 4}
 #: A contact wavefront's frames as support buses.
 WAVEFRONT = {':greater-trochanter-r': ':trochanter-lateral', ':greater-trochanter-l': ':trochanter-lateral',
              ':ischial-sacral': ':ischial-bilateral', ':scapular-dorsal': ':scapular-dorsal', ':occipital': ':occipital'}
 #: The robot's pelvis's half-width across, m: its hips' height over what it lies on its side on
 #: (`figure.BODY`).
 LAIN = next(0.5 * abs(b[0] - a[0]) + r for seg, r, a, b in figure.BODY if seg == 'pelvis' and a[0] != b[0])
-#: The robot's hands' frames a seat's manifold bears on (`_sought`), its carpal heels; the modes that set
-#: them.
-CARPAL, ARMS = (':carpal-heel-l', ':carpal-heel-r'), ('mode_arm_reach', 'mode_arm_fold')
-#: The kernel's seek of the robot's arms down onto what its hands find (`specialize-with-tactile-arm-sweep`),
-#: m/s.
-SEEK_M_S = -kernel.node('specialize-with-tactile-arm-sweep', 'appendage-admittance')['seek-velocity-mps'][2]
-#: What the robot's shoulder and elbow drives give at most, N m (`drives.peak`).
-PEAKS = (drives.peak('left_shoulder'), drives.peak('left_elbow'))
-
-
-def _weighs(pan):
-    """Each manifold's weight of a pan ((bus weight) ..), None unsaid."""
-    return None if pan is None else tuple(sum(w for bus, w in pan if BUSES[bus] == k) for k in range(len(ortho.MANIFOLDS)))
+#: A recline is supine where the robot's soles bear less than this share of it: its centre of mass is then asked no less than
+#: SUPINE_BACK of its sagittal mode behind where it stands.
+SUPINE, SUPINE_BACK = 0.12, -1.2
+#: Sat upright where the seat bears this share of the robot at least, its hands then in its lap; its arms' fold, of their
+#: mode's unit, with its hands planted.
+UPRIGHT, PLANTED_FOLD = 0.9, 0.2
 
 
 def _curve(p):
@@ -63,6 +48,33 @@ def _curve(p):
     return shape
 
 
+def _legs_to(joints, at, trunk, landing, sat, modes, body):
+    """(knee, ankle) rad an envelope ends at: landed on the seat seen as its law presses it, where the seat holds them once
+    sat, or as its `joints` say."""
+    if landing:
+        pressed = impedance.PROP_ON * body['weight'] / modes['mode_axial_compression'][1]
+        return seated.landed(seated.sat(at['seat']) - pressed, at['behind'] - leap.MIDDLE, at['seat'], trunk, at.get('stool'))
+    if sat:
+        return at['knee'], at['ankle']
+    return joints.get(':tibiofemoral', at['knee']), joints.get(':talocrural', at['ankle'])
+
+
+def _arms_to(p, at, trunk, seen, sat, modes):
+    """An envelope's arms' and pelvis's targets: one ahead and one behind over a seat seen, toward the thighs or over the seat
+    before a recline, hanging once sat on fists that bore the robot."""
+    reclines = seen and bool(at.get('reclines'))
+    seat = {'mode_arm_swing': 0.0 if reclines or at.get('stool') else math.copysign(p.get('appendage-counterweight', {}).get('flexion-rad', 0.0), at['aside']),
+            'mode_pelvis_turn': at['turn']}
+    at['swung'] = seat['mode_arm_swing'] if seen else at.get('swung', 0.0)
+    targets = {m: v * seen / modes[m][0] for m, v in seat.items()} if seen or sat else {}
+    # no fists to seek: its hands toward its thighs as it comes down - braced from the start, its arms stood 71-94 deg back
+    at['lap'] = reclines and not at.get('sought')
+    targets.update((zip(ARMS, anatomy.on_thighs(modes, trunk)) if at['lap'] else over_seat(at.get('trunk', 0.0), modes))
+                   if reclines else {})
+    targets.update(dict.fromkeys(ARMS, 0.0) if sat and at.get('palmed') else {})
+    return targets
+
+
 def _envelope(p, at, modes, body):
     """An envelope: a phase to its targets along its curve over its time, its counterweight the robot's
     trunk's pitch, what bears it panned as it says (`manifold-pan`). A descent over a seen seat lands
@@ -70,16 +82,14 @@ def _envelope(p, at, modes, body):
     robot and threw it off), its pelvis square to its edge (0.05-0.1 rad off, 11 docks of 20 fell), its arms
     one ahead and one behind, the seat's side's ahead (hanging, a hand met it in 34 docks of 50). Sat, a
     preload's knee and ankle are where the seat and the robot's soles hold them, its arms hanging - its fists
-    off a seat they bore on (`_sought`): swung 25 deg either way, a sole rose 58 mm and it fell; it
+    off a seat they bore on (`acts_hands.sought`): swung 25 deg either way, a sole rose 58 mm and it fell; it
     slides the robot forward off the seat as the kernel's egress has it (`somatic.EGRESS_M_S`)."""
     stage = ENVELOPES[p['mode']]
     joints = dict(p.get('joint-targets', ()))
     trunk = p.get('axial-counterweight', {}).get('dc-offset-rad', 0.0)
     seen = stage == 'descent' and at['seat'] is not None
     sat = stage == 'preload' and at['seat'] is not None
-    pressed = impedance.PROP_ON * body['weight'] / modes['mode_axial_compression'][1]
-    told = (at['knee'], at['ankle']) if sat else (joints.get(':tibiofemoral', at['knee']), joints.get(':talocrural', at['ankle']))
-    at['knee'], at['ankle'] = seated.landed(seated.sat(at['seat']) - pressed, at['behind'] - leap.MIDDLE, at['seat'], trunk, at.get('stool')) if seen else told
+    at['knee'], at['ankle'] = _legs_to(joints, at, trunk, seen, sat, modes, body)
     at['leaned'] = (p['duration-ms'], _curve(p))
     # the robot's height only where it bends its knee: a preload's asked its seat's modelled 10 mm under where
     # it sat, its legs let go and its soles bore nothing in 20 ms
@@ -87,16 +97,7 @@ def _envelope(p, at, modes, body):
     targets['mode_sagittal_shift'], ms = (
         seated.preloaded(at['knee'], at['ankle'], trunk, at.get('trunk', 0.0), p['duration-ms'], _curve(p), modes, body=body)
         if sat else (seated.com(at['knee'], at['ankle'], trunk, modes, body), p['duration-ms']))
-    reclines = seen and bool(at.get('reclines'))
-    seat = {'mode_arm_swing': 0.0 if reclines or at.get('stool') else math.copysign(p.get('appendage-counterweight', {}).get('flexion-rad', 0.0), at['aside']),
-            'mode_pelvis_turn': at['turn']}
-    at['swung'] = seat['mode_arm_swing'] if seen else at.get('swung', 0.0)
-    targets.update({m: v * seen / modes[m][0] for m, v in seat.items()} if seen or sat else {})
-    # no fists to seek: its hands toward its thighs as it comes down - braced from the start, its arms stood 71-94 deg back
-    at['lap'] = reclines and not at.get('sought')
-    targets.update((zip(ARMS, anatomy.on_thighs(modes, trunk)) if at['lap'] else _over_seat(at.get('trunk', 0.0), modes))
-                   if reclines else {})
-    targets.update(dict.fromkeys(ARMS, 0.0) if sat and at.get('palmed') else {})
+    targets.update(_arms_to(p, at, trunk, seen, sat, modes))
     targets.update({'mode_pitch_attitude': trunk / modes['mode_pitch_attitude'][0]} if 'axial-counterweight' in p else {})
     # held at the robot's rest's springs (`_paced`): at sagittal 300 its hips ended 2.8 cm back on the edge
     springs = {m: sprung(m, 1.0, 1.0, modes) for m in targets if m != 'mode_arm_swing'}
@@ -114,6 +115,19 @@ def _contact(p, then, at, modes, body):
                            % (impedance.PROP_ON, p['trigger-fz-ratio']))
     out = [phase for op, q, more in then for phase in ACTS[op](q, more, at, modes, body)]
     return [out[0]._replace(waits=('soles', p['trigger-fz-ratio']) if plantar else ('contact',))] + out[1:] if out else out
+
+
+def _settled(p, at, seat, ms, shape, modes, body):
+    """The trunk's settling on the `seat` after a cross-fade onto it, back as it leaned over its descent, its time and curve;
+    none where the act says none."""
+    settle, (leaned, curve) = p.get('thoracic-settle-rad'), at.get('leaned', (ms, shape))
+    at['trunk'] = settle if settle is not None and seat else at.get('trunk', 0.0)
+    if settle is None or not seat:
+        return []
+    return [Phase('contact', 'settle', leaned, leaned, {
+        'mode_pitch_attitude': settle / modes['mode_pitch_attitude'][0],
+        'mode_sagittal_shift': seated.com(at['knee'], at['ankle'], settle, modes, body),
+        **(dict(zip(ARMS, anatomy.on_thighs(modes, settle))) if at.get('lap') else {})}, {}, None, None, shape=curve)]
 
 
 def _crossfade(p, then, at, modes, body):
@@ -140,20 +154,8 @@ def _crossfade(p, then, at, modes, body):
     fade = Phase('contact', 'crossfade', ms, ms, {'mode_axial_compression': seated.axial(at['knee'], modes, body)} if seat else {},
                  springs, SUPPORT if plantar else NONE, None, shape=shape,
                  weighs=_weighs(((p['from-bus'], left), (p['to-bus'], 1.0 - left))), slide=0.0 if plantar else None)
-    settle, (leaned, curve) = p.get('thoracic-settle-rad'), at.get('leaned', (ms, shape))
-    at['weighs'], at['trunk'] = fade.weighs, settle if settle is not None and seat else at.get('trunk', 0.0)
-    return [fade] + ([Phase('contact', 'settle', leaned, leaned, {
-        'mode_pitch_attitude': settle / modes['mode_pitch_attitude'][0],
-        'mode_sagittal_shift': seated.com(at['knee'], at['ankle'], settle, modes, body),
-        **(dict(zip(ARMS, anatomy.on_thighs(modes, settle))) if at.get('lap') else {})}, {}, None, None, shape=curve)]
-        if settle is not None and seat else [])
-
-
-def sprung(mode, gain, zeta, modes):
-    """(stiffness, damping) of `mode` at `gain` of the robot's rest stiffness, its damping ratio `zeta` times
-    its rest's: damping as the root of the stiffness."""
-    _unit, k, d, _mass = modes[mode]
-    return k * gain, d * zeta * math.sqrt(gain)
+    at['weighs'] = fade.weighs
+    return [fade] + _settled(p, at, seat, ms, shape, modes, body)
 
 
 def _cascade(p, then, at, modes, body):
@@ -193,6 +195,34 @@ def _equilibrium(p, then, at, modes, body):
         phase for op, q, more in then for phase in ACTS[op](q, more, at, modes, body)]
 
 
+def _arms_laid(weighs, spine, modes):
+    """A recline's arms: in the lap sat upright with no hand down, braced behind where the hands bear; as they are where it
+    says nothing of what bears the robot."""
+    if weighs is None:
+        return {}
+    palmed = weighs[ortho.PALMAR] > 0.0
+    lap = (not palmed and weighs[0] == 0.0
+           and weighs[BUSES[':ischial-bilateral']] >= UPRIGHT and weighs[BUSES[':scapular-dorsal']] == 0.0)
+    reach, fold = (anatomy.on_thighs(modes)[:2] if lap
+                   else (seated.braced(spine) * palmed / modes['mode_arm_reach'][0], PLANTED_FOLD * palmed))
+    return {'mode_arm_reach': reach, 'mode_arm_fold': fold, 'mode_arm_swing': 0.0}
+
+
+def _recline_springs(weighs, supine, modes):
+    """A recline's springs: the robot's rest's, its sagittal one's damping alone lying down; its legs' none where its back
+    bears half of it, its arms a pressing contact's where its hands bear."""
+    sag = (0.0, modes['mode_sagittal_shift'][2]) if supine else sprung('mode_sagittal_shift', 1.0, 1.0, modes)
+    springs = {'mode_sagittal_shift': sag}
+    springs.update({m: sprung(m, 1.0, 1.0, modes) for m in ('mode_pitch_attitude', 'mode_pelvis_turn', 'mode_limb_lift')})
+    if weighs is None:
+        return springs
+    if weighs[BUSES[':scapular-dorsal']] >= 0.5:
+        springs['mode_axial_compression'] = (0.0, 0.0)
+    springs['mode_arm_reach'] = sprung('mode_arm_reach', wrench.W_STILL / wrench.W_POSTURE if weighs[ortho.PALMAR] > 0.0 else 1.0, 1.0, modes)
+    springs['mode_arm_fold'] = sprung('mode_arm_fold', 1.0, 1.0, modes)
+    return springs
+
+
 def _recline(p, then, at, modes, body):
     """A recline: the robot's trunk, centre of mass (`seated.com`), pelvis turn and knee sweep, what bears it
     panned (`manifold-pan`); its hands planted if palmed (`seated.braced`/`planted`) or resting lightly on
@@ -201,92 +231,20 @@ def _recline(p, then, at, modes, body):
     at['knee'], at['ankle'] = sweep.get('tibiofemoral-flex-rad', (at['knee'],))[-1], p.get('talocrural-rad', at['ankle'])
     trunk, weighs = p['torso-pitch-ramp'][-1], _weighs(p.get('manifold-pan'))
     spine = max(trunk, math.radians(drives.TRAVEL['spine'][0]))
-    supine = weighs is not None and weighs[0] < 0.12
+    supine = weighs is not None and weighs[0] < SUPINE
     com = seated.com(at['knee'], at['ankle'], spine, modes, body)
     targets = {'mode_axial_compression': seated.axial(at['knee'], modes, body),
                'mode_pitch_attitude': trunk / modes['mode_pitch_attitude'][0],
-               'mode_sagittal_shift': min(com, -1.2) if supine else com,
+               'mode_sagittal_shift': min(com, SUPINE_BACK) if supine else com,
                'mode_pelvis_turn': p.get('axial-yaw-ramp', (0.0,))[-1] / modes['mode_pelvis_turn'][0]}
     if 'limb-lift' in sweep:
         targets['mode_limb_lift'] = sweep['limb-lift']
-    palmed = weighs is not None and weighs[ortho.PALMAR] > 0.0
-    lap = (weighs is not None and not palmed and weighs[0] == 0.0
-           and weighs[BUSES[':ischial-bilateral']] >= 0.9 and weighs[BUSES[':scapular-dorsal']] == 0.0)
-    reach, fold = (anatomy.on_thighs(modes)[:2] if lap
-                   else (seated.braced(spine) * palmed / modes['mode_arm_reach'][0], 0.2 * palmed))
-    targets.update({'mode_arm_reach': reach, 'mode_arm_fold': fold, 'mode_arm_swing': 0.0}
-                   if weighs is not None else {})
+    targets.update(_arms_laid(weighs, spine, modes))
     targets.update(zip(ARMS, seated.planted(p['carpal-ahead-m'], modes)) if 'carpal-ahead-m' in p else ())
-    sag = (0.0, modes['mode_sagittal_shift'][2]) if supine else sprung('mode_sagittal_shift', 1.0, 1.0, modes)
-    springs = {'mode_sagittal_shift': sag,
-               'mode_pitch_attitude': sprung('mode_pitch_attitude', 1.0, 1.0, modes),
-               'mode_pelvis_turn': sprung('mode_pelvis_turn', 1.0, 1.0, modes),
-               'mode_limb_lift': sprung('mode_limb_lift', 1.0, 1.0, modes),
-               **({'mode_axial_compression': (0.0, 0.0)} if weighs is not None and weighs[BUSES[':scapular-dorsal']] >= 0.5 else {}),
-               **({'mode_arm_reach': sprung('mode_arm_reach', wrench.W_STILL / wrench.W_POSTURE if palmed else 1.0, 1.0, modes),
-                   'mode_arm_fold': sprung('mode_arm_fold', 1.0, 1.0, modes)}
-                  if weighs is not None else {})}
+    springs = _recline_springs(weighs, supine, modes)
     chain = p.get('contact-chain', ('recline',))
     what, ms = str(chain[-1]) if len(chain) > 1 else 'recline', p['duration-ms']
     return [Phase('recline', what, ms, ms, targets, springs, None, None, weighs=weighs, slide=p.get('slide-speed-mps'))]
-
-
-def _over_seat(trunk, modes):
-    """The arm modes setting the robot's fists a fist's height over the seat (`_sought`)."""
-    deg = dict(figure.stand(), spine=math.degrees(trunk))
-    ahead = figure.frames(deg, (0.0, 0.0, 0.0), figure.IDENT)['left_upper_arm'][0][2] - 0.10
-    shoulder, elbow = seated.fisted(seated.ON + 2.0 * figure.FIST_R, ahead, trunk)
-    return {'mode_arm_reach': shoulder / modes['mode_arm_reach'][0],
-            'mode_arm_fold': (elbow - math.radians(deg['left_elbow'])) / modes['mode_arm_fold'][0]}
-
-
-def _sought(p, then, at, modes, body):
-    """A seek onto an auxiliary manifold: the kernel's carpal seat boost (its `splice-auxiliary-manifold` on
-    the robot's carpal heels) on a seat over its shins (`seated.POPLITEAL`), reached by its arm sweep's seek
-    (`drive-appendage-admittance`): its fists lifted a fist's height over it under its shoulders, sought onto it
-    (`seated.ON`, pressed by `seated.kept`) at the kernel's seek (SEEK_M_S), told the weight law's share
-    as they come down - what bore the robot the rest as it was split -, held where they bear once each does
-    (`ortho.PALMED`). On the lodge's 0.47 m chair both bore, 9.7 cm onto it, 1 mm off the robot's model: swung
-    back from its descent's counterweight one met the seat's front face 3 cm under its top, and told nothing
-    as they came down the wait for them never ended. A seat under the robot's shins, or leaving its fists no
-    room where it sits (`furniture.seen`; landed 0.151 m aside, a fist met none and the wait never ended):
-    none. Refused by name where the robot cannot: its legs reaching no floor from it (`seated.reaches`), or
-    their push past its arm drives' peak (PEAKS)."""
-    if tuple(p['anatomical-frames']) != CARPAL or p['weight-law'].name != 'wrench-proportional':
-        raise MachineError('refused: a manifold on %s, %s; the robot\'s hands bear on %s by a wrench-proportional share'
-                           % (' '.join(p['anatomical-frames']), p['weight-law'].name, ' '.join(CARPAL)))
-    if at['seat'] is None or at['seat'] <= seated.POPLITEAL:
-        return []
-    share, trunk = p['weight-law'].args['max-share'], at.get('trunk', 0.0)
-    pressed = impedance.PROP_ON * body['weight'] / modes['mode_axial_compression'][1]
-    _s, _e, aside, levers = seated.placed(seated.ON - pressed, trunk)
-    if at['across'] is not None and 0.5 * at['across'] - abs(at['aside']) - aside < 0.0 and seated.reaches(at['seat']):
-        return []
-    torques = tuple(0.5 * share * body['weight'] * lever for lever in levers)
-    faults = [why for why, bad in (
-        ('the robot\'s legs reach no floor from its hips on a seat %.2f m up' % at['seat'], not seated.reaches(at['seat'])),
-        ('the robot\'s fists bearing %.2f of its ask its shoulder %.1f, its elbow %.1f N m past their peak %.1f, %.1f'
-         % ((share,) + torques + PEAKS), any(t > k for t, k in zip(torques, PEAKS)))) if bad]
-    if faults:
-        raise MachineError('refused: %s' % '; '.join(faults))
-    deg = dict(figure.stand(), spine=math.degrees(trunk))
-    ahead = figure.frames(deg, (0.0, 0.0, 0.0), figure.IDENT)['left_upper_arm'][0][2] - 0.10
-    on, over = seated.ON, 2.0 * figure.FIST_R
-    reach = max(math.dist(figure.fist(dict(deg, left_shoulder=math.degrees(s)))[1:], (on + over, ahead))
-                for s in (at.get('swung', 0.0), -at.get('swung', 0.0)))
-    lift, down = 1e3 * reach / SEEK_M_S, 1e3 * over / SEEK_M_S
-
-    def arms(up):
-        shoulder, elbow = seated.fisted(up, ahead, trunk)
-        return {'mode_arm_swing': 0.0, 'mode_arm_reach': shoulder / modes['mode_arm_reach'][0],
-                'mode_arm_fold': (elbow - math.radians(deg['left_elbow'])) / modes['mode_arm_fold'][0]}
-    pan = tuple(share if k == ortho.PALMAR else w * (1.0 - share) for k, w in enumerate(at['weighs']))
-    at['palmed'] = share
-    rest = {m: sprung(m, 1.0, 1.0, modes) for m in ARMS}
-    held = {m: sprung(m, wrench.W_STILL / wrench.W_POSTURE, 1.0, modes) for m in ARMS}
-    return [Phase('contact', 'carpal-reach', lift, lift, arms(on + over), rest, None, None),
-            Phase('contact', 'carpal-seek', down, down, arms(on), rest, None, None, weighs=pan),
-            Phase('contact', p['patch-id'], 20, 20, {}, held, None, ('palmar',), weighs=pan)]
 
 
 def _pendulum(p, then, at, modes, body):
@@ -338,4 +296,4 @@ ACTS = {'trigger-one-shot-envelope': lambda p, then, at, modes, body: _envelope(
         'cascade-impedance-envelope': _cascade, 'cascade-actuator-gates': _gates,
         'on-manifold-equilibrium': _equilibrium, 'stage-sequential-manifold': _recline,
         'configure-contact-compliance': _compliance, 'latch-current-encoders': _latch,
-        'stage-coupled-pendulum': _pendulum, 'seek-auxiliary-manifold': _sought}
+        'stage-coupled-pendulum': _pendulum, 'seek-auxiliary-manifold': sought}

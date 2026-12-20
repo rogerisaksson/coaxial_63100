@@ -247,6 +247,33 @@ def limits():
             {j: 6.0 * float(d['speed']) / float(d['ratio']) for j, d in drives.items() if d.get('speed') is not None})
 
 
+def _within(deg, joints, ranges):
+    """`deg` (n, k) held in place to the joints' `ranges`: {a joint: the most it was over, deg}."""
+    import numpy as np
+    clamped = {}
+    for k, j in enumerate(joints):
+        rng = ranges.get(j)
+        if rng:
+            lo, hi = rng
+            over = max(float(np.max(lo - deg[:, k])), float(np.max(deg[:, k] - hi)), 0.0)
+            if over > 0.0:
+                clamped[j] = over
+            deg[:, k] = np.clip(deg[:, k], lo, hi)
+    return clamped
+
+
+def _slowed(t, deg, joints, speeds):
+    """(times s, each move's slowing) of `deg` (n, k) at times `t`, no joint past its drive's speed (`speeds`, deg/s)."""
+    import numpy as np
+    slow = np.ones(len(t))
+    if len(t) > 1:
+        dt = np.maximum(np.diff(t), 1e-9)
+        for k, j in enumerate(joints):
+            slow[1:] = np.maximum(slow[1:], np.abs(np.diff(deg[:, k])) / speeds[j] / dt)
+        t = np.concatenate([[t[0]], t[0] + np.cumsum(np.diff(t) * slow[1:])])
+    return t, slow
+
+
 def robot_own(header, times, values):
     """(header, times s, the robot's joints, (n, k) degrees) of the general rig's `values` (WORDS) at `times`
     converted to it: each word's joint by `calibrated`, the times by dynamic similarity, the degrees within its
@@ -262,21 +289,8 @@ def robot_own(header, times, values):
     joints = tuple(table[w][0] for w in words)
     deg = np.stack([base[table[w][0]] + (values[:, WORDS.index(w)] - at[WORDS.index(w)]) / table[w][1]
                     for w in words], axis=1)
-    clamped = {}
-    for k, j in enumerate(joints):
-        rng = ranges.get(j)
-        if rng:
-            lo, hi = rng
-            over = max(float(np.max(lo - deg[:, k])), float(np.max(deg[:, k] - hi)), 0.0)
-            if over > 0.0:
-                clamped[j] = over
-            deg[:, k] = np.clip(deg[:, k], lo, hi)
-    slow = np.ones(len(t))
-    if len(t) > 1:
-        dt = np.maximum(np.diff(t), 1e-9)
-        for k, j in enumerate(joints):
-            slow[1:] = np.maximum(slow[1:], np.abs(np.diff(deg[:, k])) / speeds[j] / dt)
-        t = np.concatenate([[t[0]], t[0] + np.cumsum(np.diff(t) * slow[1:])])
+    clamped = _within(deg, joints, ranges)
+    t, slow = _slowed(t, deg, joints, speeds)
     out = dict(header, rig=_manifest().get('name', 'robot_own'), general=header.get('rig', 'general'), leg='%.3f' % mine,
                similar='%.3f' % scale, dropped=' '.join(w for w in WORDS[6:] if w not in table) or 'none',
                clamped=' '.join('%s:%.0f' % kv for kv in clamped.items()) or 'none', slowed='%.2f' % float(slow.max()),

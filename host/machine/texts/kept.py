@@ -9,6 +9,8 @@ REPO = os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.path.a
 CACHE = os.path.join(REPO, '.cache', 'compiled', 'texts')
 #: A kept result's file: its tag, the digest of what it was made of.
 KEPT = '%s_%s.pkl'
+#: The digits of a digest a file is named by.
+DIGEST = 16
 _FILE_DIGESTS: dict[str, tuple[tuple[int, int], bytes]] = {}
 
 
@@ -66,16 +68,19 @@ def _atomic_write(prefix: str, target: str, data: bytes) -> None:
         raise
 
 
+def _aged(e):
+    """(when the entry `e` was written last, ns, its path), or none of it where it is gone."""
+    try:
+        return [(e.stat().st_mtime_ns, e.path)]
+    except OSError:
+        return []
+
+
 def _prune_stats(prefix: str, limit: int = 32) -> None:
-    entries = []
+    """The newest `limit` of the indices of `prefix` kept, the older gone."""
     try:
         with os.scandir(CACHE) as it:
-            for e in it:
-                if e.name.startswith(prefix) and e.name.endswith('.idx'):
-                    try:
-                        entries.append((e.stat().st_mtime_ns, e.path))
-                    except OSError:
-                        continue
+            entries = [row for e in it if e.name.startswith(prefix) and e.name.endswith('.idx') for row in _aged(e)]
     except OSError:
         return
     for _mt, p in sorted(entries)[:-limit]:
@@ -83,6 +88,63 @@ def _prune_stats(prefix: str, limit: int = 32) -> None:
             os.unlink(p)
         except OSError:
             pass
+
+
+def _capped(kept, size: int) -> None:
+    """The latest `size` of `kept` left."""
+    while len(kept) > size:
+        del kept[next(iter(kept))]
+
+
+def _indexed(idx_path: str):
+    """The digest the index at `idx_path` names, None where there is none that reads."""
+    if not os.path.isfile(idx_path):
+        return None
+    try:
+        with open(idx_path, 'rb') as f:
+            raw = f.read().decode('ascii').strip()
+    except (OSError, UnicodeDecodeError):
+        return None
+    return raw if len(raw) == DIGEST else None
+
+
+def _pickled(target: str):
+    """(the bytes at `target`, what they unpickle to), None where there are none or they do not."""
+    if not os.path.isfile(target):
+        return None
+    try:
+        with open(target, 'rb') as f:
+            blob = f.read()
+        return blob, pickle.loads(blob)
+    except (OSError, EOFError, pickle.UnpicklingError, AttributeError, ValueError, ImportError):
+        return None
+
+
+def _index(prefix: str, idx_path: str, digest_hex: str) -> None:
+    """`digest_hex` written as the index at `idx_path`, the older ones of `prefix` pruned; a cache that cannot be written is
+    let be."""
+    try:
+        _atomic_write(prefix, idx_path, digest_hex.encode('ascii'))
+        _prune_stats(prefix)
+    except OSError:
+        pass
+
+
+def _made(kept, key, fn, size, tag, *, target, idx_prefix, idx_path, digest_hex):
+    """`fn(key)` made, its pickle kept in memory and at `target` with its index; a result of no pickle made each call."""
+    got = fn(key)
+    try:
+        blob = pickle.dumps(got, pickle.HIGHEST_PROTOCOL)
+    except (pickle.PicklingError, TypeError, AttributeError):
+        return got
+    kept[key] = blob
+    _capped(kept, size)
+    try:
+        _atomic_write(tag, target, blob)
+    except OSError:
+        return got
+    _index(idx_prefix, idx_path, digest_hex)
+    return got
 
 
 def disk(kept, tag: str, key, files, extra, fn, size: int = 8):
@@ -98,19 +160,10 @@ def disk(kept, tag: str, key, files, extra, fn, size: int = 8):
                  for p in paths for st in (os.stat(p),)]
     except OSError:
         return loaded(kept, key, fn, size)
-    stat_sig = hashlib.sha256(repr((meta, stats)).encode('utf-8')).hexdigest()[:16]
+    stat_sig = hashlib.sha256(repr((meta, stats)).encode('utf-8')).hexdigest()[:DIGEST]
     idx_prefix = tag + '_stat_'
     idx_path = os.path.join(CACHE, '%s%s.idx' % (idx_prefix, stat_sig))
-    digest_hex = None
-    if os.path.isfile(idx_path):
-        try:
-            with open(idx_path, 'rb') as f:
-                raw = f.read().decode('ascii').strip()
-            if len(raw) == 16:
-                digest_hex = raw
-        except (OSError, UnicodeDecodeError):
-            digest_hex = None
-    wrote_idx = False
+    digest_hex, wrote_idx = _indexed(idx_path), False
     if digest_hex is None:
         h = hashlib.sha256()
         h.update(repr(meta).encode('utf-8'))
@@ -119,40 +172,15 @@ def disk(kept, tag: str, key, files, extra, fn, size: int = 8):
                 h.update(os.path.basename(p).encode('utf-8') + b'\0' + _file_digest(p))
         except OSError:
             return loaded(kept, key, fn, size)
-        digest_hex = h.hexdigest()[:16]
-        wrote_idx = True
+        digest_hex, wrote_idx = h.hexdigest()[:DIGEST], True
     target = os.path.join(CACHE, KEPT % (tag, digest_hex))
-    if os.path.isfile(target):
-        try:
-            with open(target, 'rb') as f:
-                blob = f.read()
-            got = pickle.loads(blob)
-            kept[key] = blob
-            while len(kept) > size:
-                del kept[next(iter(kept))]
-            if wrote_idx:
-                try:
-                    _atomic_write(idx_prefix, idx_path, digest_hex.encode('ascii'))
-                    _prune_stats(idx_prefix)
-                except OSError:
-                    pass
-            return got
-        except (OSError, EOFError, pickle.UnpicklingError, AttributeError, ValueError, ImportError):
-            blob = None
-    got = fn(key)
-    try:
-        blob = pickle.dumps(got, pickle.HIGHEST_PROTOCOL)
-    except (pickle.PicklingError, TypeError, AttributeError):
-        return got
-    kept[key] = blob
-    while len(kept) > size:
-        del kept[next(iter(kept))]
-    try:
-        _atomic_write(tag, target, blob)
-        _atomic_write(idx_prefix, idx_path, digest_hex.encode('ascii'))
-        _prune_stats(idx_prefix)
-    except OSError:
-        pass
+    stored = _pickled(target)
+    if stored is None:
+        return _made(kept, key, fn, size, tag, target=target, idx_prefix=idx_prefix, idx_path=idx_path, digest_hex=digest_hex)
+    kept[key], got = stored
+    _capped(kept, size)
+    if wrote_idx:
+        _index(idx_prefix, idx_path, digest_hex)
     return got
 
 
@@ -163,7 +191,7 @@ def gym_entries(name: str, default_name: str, compile_fn, extra_files=()):
     """Return cached `[(label, wire, names)]` for `name` from memory or `.cache/compiled/texts`."""
     from machine.body import figure, gait, mechatronics
     from machine.moves import clocked
-    from machine.texts import acts, curves, dsp, kernel, maneuver, ortho, patch
+    from machine.texts import acts, acts_hands, acts_nodes, curves, dsp, kernel, maneuver, ortho, patch
     extras = tuple(extra_files)
     key = (name, mechatronics.ROBOT, figure.SCALE, gait.SIMILAR, extras)
     hit = ENTRIES.get(key)
@@ -177,7 +205,7 @@ def gym_entries(name: str, default_name: str, compile_fn, extra_files=()):
     motion_lisp = mechatronics.MOTION
     extra = (tuple(dsp.SUITE) + tuple(dsp.KERNEL) + ((motion_lisp,) if os.path.isfile(motion_lisp) else ())
              + (dsp.__file__, kernel.__file__, patch.__file__,
-                maneuver.__file__, acts.__file__, curves.__file__, clocked.__file__)
+                maneuver.__file__, acts.__file__, acts_hands.__file__, acts_nodes.__file__, curves.__file__, clocked.__file__)
              if name == default_name else ())
     files = inc + extra + extras + mechatronics.body_sources(mechatronics.ROBOT) + (ortho.__file__,)
     return list(disk(ENTRIES, 'entries', key, files, key, lambda k: compile_fn(k[0])))

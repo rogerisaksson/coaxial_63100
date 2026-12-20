@@ -1,11 +1,17 @@
 """What bears the robot through a stunt's phases: its ZMP and its legs' springs as each phase pans it."""
 from machine.texts import ortho
 from machine.senses.observer import TINY
-from machine.texts.acts import LEGS, NODES, SUPPORT, sprung
+from machine.texts.acts import SUPPORT
+from machine.texts.acts_nodes import LEGS, NODES, sprung
 
 #: The robot's legs' modes: at the furniture's gain through a cross-fade onto it, back toward their rest
 #: through a pan to its soles (`legs`).
 LEGS_MODES = tuple(m for node in LEGS for m in NODES[node])
+
+
+def _soled(p, weighs, zmp):
+    """Whether phase `p` puts the robot on its soles and its hands alone, its ZMP let go till then."""
+    return weighs is not None and weighs[0] + weighs[ortho.PALMAR] >= 1.0 and p.zmp is None and zmp != SUPPORT
 
 
 def supported(ps, modes):
@@ -22,7 +28,7 @@ def supported(ps, modes):
     out, zmp, weighs, springs_of = [], None, None, None
     for p, then in zip(ps, ps[1:] + [None]):
         weighs = p.weighs if p.weighs is not None else weighs
-        soled = weighs is not None and weighs[0] + weighs[ortho.PALMAR] >= 1.0 and p.zmp is None and zmp != SUPPORT
+        soled = _soled(p, weighs, zmp)
         zmp = p.zmp if p.zmp is not None else SUPPORT if soled else zmp
         springs_of = p.springs if all(m in p.springs for m in LEGS_MODES) else springs_of
         pan = panned(p, then, weighs)

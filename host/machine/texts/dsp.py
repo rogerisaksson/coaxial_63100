@@ -353,16 +353,18 @@ SPECIAL = {'let': _let, 'let*': _let, 'case': _case, 'ecase': _case, '->': _thre
 
 
 def value(x, env) -> Any:
-    """`x` evaluated in `env`: a vector's items (a ramp `[a -> b]` its ends), a symbol's binding,
-    a form by its head - a special form, an op, a keyword list, a function, a stage called."""
+    """`x` evaluated in `env`: a vector's items (a ramp `[a -> b]` its ends), a symbol's binding, a form."""
     if isinstance(x, tuple):
         return tuple(value(e, env) for e in x if e != '->')
     if isinstance(x, str) and not x.startswith(':'):
         if x not in env:
             raise MachineError('%s: not defined' % x)
         return env[x]
-    if not isinstance(x, list) or not x:
-        return x
+    return _form(x, env) if isinstance(x, list) and x else x
+
+
+def _form(x, env) -> Any:
+    """A form by its head: a special form, an op, a keyword list, a function, a stage called."""
     head = x[0]
     if not isinstance(head, str):
         return tuple(value(e, env) for e in x)

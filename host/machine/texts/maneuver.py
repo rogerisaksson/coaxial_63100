@@ -16,6 +16,7 @@ the stunt lays it on its run (`said`) and its boards play it from that
 phase's first tick over the law's phases.
 """
 import functools
+import itertools
 import math
 
 from machine.texts import curves, dsp, ortho
@@ -23,7 +24,8 @@ from machine.body import defrobot, figure
 from machine.law import impedance, supervisor
 from machine.moves import seated
 from machine.stack import wrench
-from machine.texts.acts import ACTS, GRAIN_MS, sprung
+from machine.texts.acts import ACTS, GRAIN_MS
+from machine.texts.acts_nodes import sprung
 from machine.texts.supported import supported
 from machine.errors import MachineError
 
@@ -124,6 +126,50 @@ def phases(name, seen=None, got=None):
     return [p for p, _bound in _phases(name, seen, got)]
 
 
+def _fitting(name, seen, modes, body):
+    """(whether the seat `seen` leaves the robot no room for its fists beside its hips, its depth where it is a stool - no
+    room for them square on it either -, else None)."""
+    pressed = impedance.PROP_ON * body['weight'] / modes['mode_axial_compression'][1]
+    aside_fist = seated.placed(seated.ON - pressed, 0.0)[2]
+    if ((PLAYED[name][1] or name) != 'sit_chair' or seen is None or len(seen) <= 5 or seen[5] is None
+            or not seated.reaches(seen[0])):
+        return False, None
+    return 0.5 * seen[5] - abs(seen[2]) - aside_fist < 0.0, seen[4] if 0.5 * seen[5] < aside_fist else None
+
+
+def _standing(name, seen, stool, given, events, body):
+    """The robot's running place as its stunt's acts start: its knee and ankle as it stands, the furniture `seen` - its edge
+    behind it, how it lies to it -, and whether its `events` recline it or seek its hands' seat."""
+    ops = {op for op, _p, _then in events}
+    return {'knee': math.radians(body['knee']), 'ankle': 0.5 * math.radians(body['knee']), 'stool': stool,
+            'behind': seen[1] if seen else standoff(name, given) + 0.5 * (figure.BALL + figure.HEEL),
+            'aside': seen[2] if seen else 0.0, 'turn': seen[3] if seen else 0.0, 'deep': seen[4] if seen else None,
+            'across': seen[5] if seen and len(seen) > 5 else None,
+            'reclines': 'stage-sequential-manifold' in ops, 'sought': 'seek-auxiliary-manifold' in ops}
+
+
+def _acted(events, at, modes, body):
+    """[(Phase, the place of its act among `events`, its act's program where it is the act's first)] of each act played in
+    order from place `at`, each paced by the springs the phases before it left."""
+    springs, out = {m: modes[m][1] for m in modes}, []
+    for k, (op, p, then) in enumerate(events):
+        if op not in ACTS:
+            raise MachineError('refused: %s, no phase of the robot\'s own for it' % op)
+        made = []
+        for phase in ACTS[op](p, then, at, modes, body):
+            q = _paced(_armed(_placed(_held(phase, p), p, modes), modes), modes, springs)
+            springs.update({m: kd[0] for m, kd in q.springs.items()})
+            made.append(q)
+        out += [(q, k, _program(p, at) if i == 0 else None) for i, q in enumerate(made)]
+    return out
+
+
+def _descended(ps):
+    """`ps`, a descent a phase waits for a contact after laid a grain long: the contact's phase is laid at its start."""
+    return [p._replace(ms=GRAIN_MS) if then is not None and then.waits and p.stage == 'descent' else p
+            for p, then in zip(ps, itertools.chain(itertools.islice(ps, 1, None), [None]))]
+
+
 def _phases(name, seen=None, got=None):
     """[(Phase, the joint program its first tick begins or None)] of stunt `name`, its furniture `seen` (its
     top, its near edge behind the robot's soles' middle, its
@@ -133,37 +179,14 @@ def _phases(name, seen=None, got=None):
     that tick (`machine.process.joints`)."""
     given, got = got, got if got is not None else dsp.read(dsp.SUITE)
     modes, body = manifest()
-    pressed = impedance.PROP_ON * body['weight'] / modes['mode_axial_compression'][1]
-    base_verb = PLAYED[name][1] or name
-    aside_fist = seated.placed(seated.ON - pressed, 0.0)[2]
-    no_palms, stool = False, None
-    if base_verb == 'sit_chair' and seen is not None and len(seen) > 5 and seen[5] is not None and seated.reaches(seen[0]):
-        no_palms = 0.5 * seen[5] - abs(seen[2]) - aside_fist < 0.0
-        stool = seen[4] if 0.5 * seen[5] < aside_fist else None
+    no_palms, stool = _fitting(name, seen, modes, body)
     pop = max(seated.POPLITEAL, seen[0]) if seen is not None and no_palms else seated.POPLITEAL
     g, first = _played(name, got, seen[0] if seen else None, side(seen), pop)
     told = next((info[SEEN] for step, info in g['_trace'] if isinstance(info, dict) and SEEN in info), None)
-    at = {'knee': math.radians(body['knee']), 'ankle': 0.5 * math.radians(body['knee']),
-          'seat': None if told is None else 1e-3 * told, 'stool': stool,
-          'behind': seen[1] if seen else standoff(name, given) + 0.5 * (figure.BALL + figure.HEEL),
-          'aside': seen[2] if seen else 0.0, 'turn': seen[3] if seen else 0.0, 'deep': seen[4] if seen else None,
-          'across': seen[5] if seen and len(seen) > 5 else None,
-          'reclines': any(op == 'stage-sequential-manifold' for op, _p, _t in g['_events'][first:]),
-          'sought': any(op == 'seek-auxiliary-manifold' for op, _p, _t in g['_events'][first:])}
-    springs, out, own, bound = {m: modes[m][1] for m in modes}, [], [], []
-    for k, (op, p, then) in enumerate(g['_events']):
-        if op not in ACTS:
-            raise MachineError('refused: %s, no phase of the robot\'s own for it' % op)
-        made = []
-        for phase in ACTS[op](p, then, at, modes, body):
-            q = _paced(_armed(_placed(_held(phase, p), p, modes), modes), modes, springs)
-            springs.update({m: kd[0] for m, kd in q.springs.items()})
-            made.append(q)
-        out, own = out + made, own + [k >= first] * len(made)
-        bound += [_program(p, at) if i == 0 else None for i in range(len(made))]
-    out = supported([p._replace(ms=GRAIN_MS) if k + 1 < len(out) and out[k + 1].waits and p.stage == 'descent' else p
-                      for k, p in enumerate(out)], modes)
-    return [(p, b) for p, mine, b in zip(out, own, bound) if mine]
+    at = {'seat': None if told is None else 1e-3 * told, **_standing(name, seen, stool, given, g['_events'][first:], body)}
+    acted = _acted(g['_events'], at, modes, body)
+    out = supported(_descended([p for p, _k, _b in acted]), modes)
+    return [(p, b) for p, (_p, k, b) in zip(out, acted) if k >= first]
 
 
 def _held(p, stage):
@@ -333,34 +356,45 @@ def _entry(name, source, texts):
     return name, tables[name], named[name] + ('rest',)
 
 
+def _within_reach(g, name, verb, at, thing):
+    """(whether the robot plays `name` on the floor, the furniture it plays on as `furniture.seen` tells it, its slot): looked
+    for nearest `at`; refused by name where nothing affords it, or past the robot's reach."""
+    from machine.way import furniture
+    from machine.process import sprung
+    from machine.law import se2, stride
+    # on the floor (`se2.GROUNDED`) the floor is the seat, top 0: a rise there is refused by leg reach
+    floor = float(sprung.doing(g) in se2.GROUNDED)
+    seen, edge, reach, sat_slot = (((0.0, 0.0, 0.0, 0.0, 0.0), 0.0, stride.STRIDE_M, None) if floor
+                                   else furniture.at_hand(g, name, verb, at, thing))
+    if seen is None:
+        raise MachineError('%s: nothing among the robot\'s things affords it' % name)
+    if edge > reach:
+        raise MachineError('%s plays where the robot stands: its furniture is %.1f m off, past the robot %.2f '
+                           '(a stride and the standoff) - an errand walks there' % (name, edge, reach))
+    return floor, seen, sat_slot
+
+
+def _off_its_seat(g) -> bool:
+    """Whether the robot's soles bear it already, its seat next to nothing (UNSEATED, ON_SOLES)."""
+    from machine.law import modal
+    wt = float(g['fr'][modal.WEIGHT])
+    return wt > 0.0 and float(g['y'][modal.PROP]) < UNSEATED and sum(g['loads']) >= ON_SOLES * wt
+
+
 def said(g, item, at=None, thing=None):
     """A gym entry `item` as the robot's session says it: a stunt (PLAYED) compiled for the furniture seen
     nearest `at` (slot `thing` where given, `furniture.seen`); unseen, the robot looks till a sighting is its
     own (`registry.TAKEN` of HIT a look), else refused by name. The joint programs laid on `g['programs']`
     (`machine.process.joints`), the seat's top m on `g['seat']` (`melt.step`, inf outside stunts)."""
-    from machine.way import furniture
-    from machine.process import sprung
     g['seat'] = math.inf
     if item[0] not in PLAYED:
         return item
-    from machine.law import modal, se2, stride
-    # on the floor (`se2.GROUNDED`) the floor is the seat, top 0: a rise there is refused by leg reach
-    floor = float(sprung.doing(g) in se2.GROUNDED)
-    verb = PLAYED[item[0]][1] or item[0]
-    seen, edge, reach, sat_slot = (((0.0, 0.0, 0.0, 0.0, 0.0), 0.0, stride.STRIDE_M, None) if floor
-                                   else furniture.at_hand(g, item[0], verb, at, thing))
-    if seen is None:
-        raise MachineError('%s: nothing among the robot\'s things affords it' % item[0])
-    if edge > reach:
-        raise MachineError('%s plays where the robot stands: its furniture is %.1f m off, past the robot %.2f '
-                           '(a stride and the standoff) - an errand walks there' % (item[0], edge, reach))
+    floor, seen, sat_slot = _within_reach(g, item[0], PLAYED[item[0]][1] or item[0], at, thing)
     g['sat_thing'] = sat_slot if PLAYED[item[0]][1] is None and not floor else None
     names, ps, bound = _named(item[0], seen, _suite() if g['suite'] is None else g['suite'])
     programs_ = _bound(names, bound)
-    if item[0] == 'rise_chair' and 'y' in g and 'loads' in g and 'fr' in g:
-        wt = float(g['fr'][modal.WEIGHT])
-        if wt > 0.0 and float(g['y'][modal.PROP]) < UNSEATED and sum(g['loads']) >= ON_SOLES * wt:
-            programs_ = {k: v for k, v in programs_.items() if v.get('joints') != 'chair_dismount'}
+    if item[0] == 'rise_chair' and 'y' in g and 'loads' in g and 'fr' in g and _off_its_seat(g):
+        programs_ = {k: v for k, v in programs_.items() if v.get('joints') != 'chair_dismount'}
     g['programs'], g['seat'] = programs_, float(seen[0])
     return _entry(item[0], _text(item[0], names, ps), g['texts'])
 

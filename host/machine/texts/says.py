@@ -41,23 +41,23 @@ def _comments():
     return out
 
 
-def catalog(texts=None, suite=None):
-    """The rows of everything the robot can be told, scanned live from its texts, the suite, the docks,
-    the takes and the loop's words; `texts` and `suite` its own where given, else their files'."""
-    import numpy as np
-    from machine.way import dock, furniture, tour
-    from machine.texts import maneuver, takes
-    from machine.law import se2
-    from machine.process import sprung
-    rows, said = [], _comments()
-    docks = dock.docks()
+def _errands(docks):
+    """The rows of the errands the robot walks to a dock."""
+    from machine.way import furniture
+    rows = []
     for sc in docks:
         affords, _itself, faces = furniture.GOES.get(sc, furniture.NONE)
         doc = (affords.__doc__ or '').strip().split('\n')[0]
         rows.append({'op': sc, 'kind': 'errand', 'command': {'say': sc}, 'optional': {'at': 'the (x, z) of the thing meant'},
                      'affords': affords.__name__, 'faces': faces.__name__, 'source': 'dock.docks',
                      'said': 'walks to the nearest thing among the robot\'s own that affords it - %s' % doc})
-    seen_patch = set()
+    return rows
+
+
+def _stunts(docks, said):
+    """The rows of the stunts played where the robot is, each patch's words (`said`) told once."""
+    from machine.texts import maneuver
+    rows, seen_patch = [], set()
     for name, (patch, under, stages) in maneuver.PLAYED.items():
         if name in docks:
             continue
@@ -66,7 +66,14 @@ def catalog(texts=None, suite=None):
         rows.append({'op': name, 'kind': 'stunt', 'command': {'say': name}, 'patch': patch,
                      'rises_from': under, 'phases': sorted(set(stages.values())), 'source': 'maneuver.PLAYED',
                      'said': desc})
-    told = {r['op'] for r in rows}
+    return rows
+
+
+def _gym_rows(told, said, texts, suite):
+    """The rows of the gym's entries but those `told` already: a gait by the twist that asks it, a behaviour by its name."""
+    from machine.law import se2
+    from machine.process import sprung
+    rows = []
     for label, _wire, names in sprung.entries(texts=texts, suite=suite):
         if label in told:
             continue
@@ -77,6 +84,19 @@ def catalog(texts=None, suite=None):
                      'command': {'say': label} if twist is None else {'twist': twist},
                      **({} if gait else {'phases': list(names)}), 'source': 'sprung.entries',
                      'said': said.get(str(label), str(label).replace('_', ' '))})
+    return rows
+
+
+def catalog(texts=None, suite=None):
+    """The rows of everything the robot can be told, scanned live from its texts, the suite, the docks,
+    the takes and the loop's words; `texts` and `suite` its own where given, else their files'."""
+    import numpy as np
+    from machine.way import dock, tour
+    from machine.texts import takes
+    from machine.process import sprung
+    said, docks = _comments(), dock.docks()
+    rows = _errands(docks) + _stunts(docks, said)
+    rows += _gym_rows({r['op'] for r in rows}, said, texts, suite)
     for name in sorted(set(k[:-2] for k in np.load(takes.FILE).files if k.endswith('_t'))):
         rows.append({'op': name, 'kind': 'take', 'command': {'take': name}, 'source': 'machine.texts.takes',
                      'said': 'the mocap take %s' % name.replace('_', ' ')})

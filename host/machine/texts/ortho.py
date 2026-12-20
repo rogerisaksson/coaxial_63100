@@ -317,32 +317,42 @@ def _parents(name, spec, raw, traits):
     return tuple(base), tuple(pre_traits + post_traits)
 
 
-def _behavior(body, base=(), traits=None, row_traits=()):
-    """(wire, names, raw) of a behaviour's `body` phases, optionally derived from `base` [(name, r)]."""
-    if not body and not base:
-        raise SyntaxError('a behaviour needs at least one (phase NAME ..)')
+def _named(body):
+    """The names of a behaviour's `body`'s phases, each said once."""
     for phase in body:
         if not isinstance(phase, list) or len(phase) < 2 or phase[0] != 'phase' or not isinstance(phase[1], str):
             raise SyntaxError('%s: a behaviour is phases, (phase NAME (duration 400ms) ..)' % said(phase)[:60])
     body_names = [p[1] for p in body]
     if len(set(body_names)) != len(body_names):
         raise SyntaxError('(phase %s ..): said twice' % body_names[0])
-    base_map = dict(base)
+    return body_names
+
+
+def _laid_over(body, base):
+    """[(a phase's name, its clauses, the base's row it starts from or None)]: `body`'s phases over those of `base` by name,
+    or by place where it names none of them."""
+    body_names, base_map = _named(body), dict(base)
     overlap = set(body_names) & set(base_map)
     if not body:
-        plan = [(b_name, (), b_row) for b_name, b_row in base]
-    elif overlap and set(body_names) >= set(base_map):
-        plan = [(p[1], p[2:], base_map.get(p[1])) for p in body]
-    elif overlap:
+        return [(b_name, (), b_row) for b_name, b_row in base]
+    if overlap and set(body_names) >= set(base_map):
+        return [(p[1], p[2:], base_map.get(p[1])) for p in body]
+    if overlap:
         by_name = {p[1]: p[2:] for p in body}
-        plan = ([(b_name, by_name.get(b_name, ()), b_row) for b_name, b_row in base]
+        return ([(b_name, by_name.get(b_name, ()), b_row) for b_name, b_row in base]
                 + [(p[1], p[2:], None) for p in body if p[1] not in base_map])
-    elif base and len(body) < len(base):
+    if base and len(body) < len(base):
         raise SyntaxError('(phase %s ..): unknown phase of base (has %s)' % (body_names[0], ', '.join(base_map)))
-    else:
-        plan = [(p[1], p[2:], base[i][1] if i < len(base) else None) for i, p in enumerate(body)]
+    return [(p[1], p[2:], base[i][1] if i < len(base) else None) for i, p in enumerate(body)]
+
+
+def _behavior(body, base=(), traits=None, row_traits=()):
+    """(wire, names, raw) of a behaviour's `body` phases, optionally derived from `base` [(name, r)]."""
+    if not body and not base:
+        raise SyntaxError('a behaviour needs at least one (phase NAME ..)')
+    plan = _laid_over(body, base)
     wire, at, names, raw = b'', 0, [], []
-    scope = {**(traits or {}), **base_map}
+    scope = {**(traits or {}), **dict(base)}
     for p_name, clauses, b_row in plan:
         r = row(clauses, _PHASE, b_row, scope, () if b_row is not None else row_traits)
         if r[_LASTS] <= 0:
@@ -439,6 +449,40 @@ def rows(wire):
     return list(ROW.iter_unpack(wire))
 
 
+def _streamed(streams, r):
+    """Payload row `r` onto `streams`: over the one of its sequence id, where they have one."""
+    hit = next((prev for prev in streams if r[_ID] and prev[_ID] == r[_ID]), None)
+    if hit is None:
+        streams.append(r)
+    else:
+        _merge(hit, r, PAYLOAD)
+
+
+def _once(form, held):
+    """(whether a (deftrait ..) or (defbehavior ..) extends another); refused where its name is `held` and it is not that."""
+    ext = isinstance(form[2], list) and form[2] and form[2][0] in ('extends', 'use')
+    if form[1] in held and not (ext and form[1] in form[2][1:]):
+        raise SyntaxError('(%s %s ..): said twice' % (form[0], form[1]))
+    return ext
+
+
+def _based(form, held, raw, traits):
+    """(its phases, its base's, its traits' rows) of a (derive NAME BASE ..) or a (defbehavior NAME ..); refused where it is
+    neither, or its name is `held`."""
+    head = form[0] if isinstance(form, list) and form else None
+    if head == 'derive' and len(form) >= 3 and isinstance(form[1], str) and isinstance(form[2], str):
+        if form[1] in held and form[1] != form[2]:
+            raise SyntaxError('(derive %s ..): said twice' % form[1])
+        return (form[3:], *_parents(form[1], ['extends', form[2]], raw, traits))
+    if head != 'defbehavior' or len(form) < 3 or not isinstance(form[1], str):
+        raise SyntaxError('%s: a form is (include FILE ..), (defrobot NAME ..), (deftrait NAME ..), '
+                          '(stream_inject ..), (defbehavior NAME ..), (derive NAME BASE ..) or '
+                          '(defsituation NAME ..)' % said(form)[:60])
+    if _once(form, held):
+        return (form[3:], *_parents(form[1], form[2], raw, traits))
+    return form[2:], (), ()
+
+
 def compiled(text=None, here=None, texts=None):
     """(tables, phases) of `text` (or `FILE` if None), its includes `texts`' where given
     (`source`): tables[''] its (stream_inject ..) payloads' rows in the order said, tables[NAME] each
@@ -450,39 +494,14 @@ def compiled(text=None, here=None, texts=None):
         head = form[0] if isinstance(form, list) and form else None
         if head == 'defrobot':
             robot_form(form)
-            continue
-        if head == 'defsituation':
-            continue
-        if head == 'stream_inject':
-            r = row(form[1:], PAYLOAD, traits=traits)
-            hit = next((i for i, prev in enumerate(streams) if r[_ID] and prev[_ID] == r[_ID]), None)
-            if hit is None:
-                streams.append(r)
-            else:
-                _merge(streams[hit], r, PAYLOAD)
-            continue
-        if head == 'deftrait' and len(form) >= 3 and isinstance(form[1], str):
-            ext = isinstance(form[2], list) and form[2] and form[2][0] in ('extends', 'use')
-            if form[1] in traits and not (ext and form[1] in form[2][1:]):
-                raise SyntaxError('(deftrait %s ..): said twice' % form[1])
+        elif head == 'stream_inject':
+            _streamed(streams, row(form[1:], PAYLOAD, traits=traits))
+        elif head == 'deftrait' and len(form) >= 3 and isinstance(form[1], str):
+            _once(form, traits)
             traits[form[1]] = row(form[2:], _PHASE, traits=traits)
-            continue
-        if head == 'derive' and len(form) >= 3 and isinstance(form[1], str) and isinstance(form[2], str):
-            if form[1] in tables and form[1] != form[2]:
-                raise SyntaxError('(derive %s ..): said twice' % form[1])
-            base, t_rows = _parents(form[1], ['extends', form[2]], raw, traits)
-            tables[form[1]], phases[form[1]], raw[form[1]] = _behavior(form[3:], base, traits, t_rows)
-            continue
-        if head != 'defbehavior' or len(form) < 3 or not isinstance(form[1], str):
-            raise SyntaxError('%s: a form is (include FILE ..), (defrobot NAME ..), (deftrait NAME ..), '
-                              '(stream_inject ..), (defbehavior NAME ..), (derive NAME BASE ..) or '
-                              '(defsituation NAME ..)' % said(form)[:60])
-        ext = isinstance(form[2], list) and form[2] and form[2][0] in ('extends', 'use')
-        if form[1] in tables and not (ext and form[1] in form[2][1:]):
-            raise SyntaxError('(defbehavior %s ..): said twice' % form[1])
-        base, t_rows = _parents(form[1], form[2], raw, traits) if ext else ((), ())
-        tables[form[1]], phases[form[1]], raw[form[1]] = _behavior(
-            form[3:] if ext else form[2:], base, traits, t_rows)
+        elif head != 'defsituation':
+            body, base, t_rows = _based(form, tables, raw, traits)
+            tables[form[1]], phases[form[1]], raw[form[1]] = _behavior(body, base, traits, t_rows)
     tables[''] = b''.join(_packed(r, 0) for r in streams)
     return tables, phases
 
