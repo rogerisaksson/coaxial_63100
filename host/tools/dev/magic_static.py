@@ -37,7 +37,7 @@ import tomllib
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 
-from tools.dev import blobs, magic_audit, misra, power10, token_budget
+from tools.dev import blobs, known_numbers, magic_audit, misra, power10, token_budget
 
 ENDS = ('.py', '.c', '.h', '.toml')
 #: A string that is a file's name, an absolute path, an address, a port or an environment's variable of ours, whole; an
@@ -325,7 +325,7 @@ def grown(now, before):
 
 def _judged(refs):
     trees = [{p: b for p, b in blobs.listed(ref, ENDS, '.').items() if owned(p)} for ref in refs]
-    return [judged(reads) for reads in blobs.read('magic_static', [__file__, magic_audit.__file__, power10.__file__], read, trees)]
+    return [judged(reads) for reads in blobs.read('magic_static', [__file__, magic_audit.__file__, known_numbers.__file__, power10.__file__], read, trees)]
 
 
 def staged_hits():

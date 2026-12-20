@@ -197,6 +197,35 @@ def _check_hidden(report):
                  not missed and len(across) == 1, (missed, across))
 
 
+#: A function's text and the numbers of it that are told to need a name: what is inferred, flagged, and what only looks it.
+KNOWN = (('return 0.299 * a + 0.587 * b + 0.114 * c', []), ('x = 0.299 * a\n    return 0.587 * x', [0.299, 0.587]),
+         ('return ((0.13 * a + 0.27) * a + 0.39) * a + 0.71', []), ('return (a ^ (a >> 27)) * 0x94D049BB ^ 73856093', []),
+         ('return 0.1234567 * a + 0.7654321 * b + 0.2345678', []), ('return g(a, timeout=0.37)', []),
+         ('return g(a, q=0.37)', [0.37]), ('return a * 0.37     # known(the Magnus effect on a cylinder)', []),
+         ('# known(Euler buckling, its ends pinned)\n    return a * 0.37', []), ('return a * 0.37     # known()', [0.37]),
+         ('"""One.\n\n    known(form: a plate, m)"""\n    return a * 0.37', []), ('return a * 0.37     # tuned', [0.37]))
+
+
+def _check_known(report):
+    """A number an equation, a polynomial, a hash, its place or a flag tells of needs no name; one like it alone does; in
+    C too. Naming one changes no meaning, and changing one does."""
+    from tools.dev import magic_audit, same_meaning
+    got = [[v for _p, _l, _s, v in magic_audit.scan_py('host/terminal/x.py', 'def f(a, b, c):\n    %s\n' % body)]
+           for body, _want in KNOWN]
+    law = magic_audit.scan_py('host/machine/law/x.py', 'def f(a, timeout=0.37):\n    return a\n')
+    c = [[v for _p, _l, _s, v in magic_audit.scan_c('wbc/src/x.c', text)] for text in (
+        'float f(float a)\n{\n  return a * 0.37f;\n}\n', '/* known(Huber on a disc) */\nfloat f(float a)\n{\n  return a * 0.37f;\n}\n',
+        'int f(int a)\n{\n  return (a ^ (a >> 27U)) * 73856093;\n}\n')]
+    report.check('a number is known by its equation, its polynomial, its hash, its place or its flag - none by looking it, '
+                 'and no place names one in the law', got == [want for _body, want in KNOWN] and len(law) == 1
+                 and c == [[0.37], [], []], ([(b, g) for (b, w), g in zip(KNOWN, got) if g != w], law, c))
+    was = 'K = 2.0\ndef f(a):\n    """One."""\n    return a * 0.37 + K\n'
+    named = '#: Why.\nSHARE, K = 0.37, 2.0\ndef f(a):\n    """Two."""\n    return a * SHARE + K\n'
+    report.check('a number named is the same meaning, one changed another', same_meaning.apart(was, named) == []
+                 and same_meaning.apart(was, named.replace('0.37', '0.38')) == ['f'],
+                 (same_meaning.apart(was, named), same_meaning.apart(was, named.replace('0.37', '0.38'))))
+
+
 def _check_magic(report):
     """`tools.dev.magic_static`: a value no definition states is told by its rule, its honest forms are not; what a
     commit adds stops it, a value moved or swapped does not, but none is added under the audit's roots."""
@@ -266,6 +295,7 @@ def test_hooks_rules(report):
     _check_planted(report)
     _check_numpy(report)
     _check_rounds(report)
+    _check_known(report)
     _check_magic(report)
     _check_hidden(report)
     _check_tree(report)

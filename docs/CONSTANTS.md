@@ -60,6 +60,24 @@ says "not by hand"), and eight files by name: `EXEMPT_PY` (aircraft
 `EXEMPT_C` (`aero_turn.c`, `drive_math.c`, `wbc_blas.c`, `wbc_libm.c`:
 polynomial and Rodrigues approximations, CBLAS enums).
 
+## Numbers That Say What They Are
+
+A number stays where it is used when `host/tools/dev/known_numbers.py` can tell
+what it is, under every root:
+
+- an equation's or a standard's, every number of the set in the one statement
+  (`EQUATIONS`: luma's weights, the sRGB curve, a quintic, Runge-Kutta's);
+- a polynomial's: three coefficients or more in Horner's form, or three numbers
+  or more of seven digits in one function, which a fit gave and no hand did;
+- a hash's or a generator's, with its shifts and masks;
+- one said to be: `known(<the equation, the solver, the form>)` in a comment on
+  its line or the line above, or in the docstring of its function for all of it.
+
+Outside the audit's roots a place names a number too: a parameter's default, a
+keyword's value, the count a `linspace` lays. A timeout, a threshold or a tuned
+gain is none of these: name it, with its unit and reason.
+`host/tools/dev/same_meaning.py` proves that naming changed nothing.
+
 ## At Every Commit
 
 The pre-commit and `incoming.py` run `host/tools/dev/magic_static.py` over all

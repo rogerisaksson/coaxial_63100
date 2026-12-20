@@ -14,7 +14,8 @@ proven off the loop. A use: a call on an array library under any name the module
 statement, a star or `import_module`, or bound to another name), an array's own method (WORKED), an `@`, and a `for`,
 `while` or comprehension that reckons with what it indexes (LOOP). Off the loop:
 
-- compiled: given to `tools.cores.bodied` or `held` (MAKERS), or called by what is alone; the C runs, not the numpy;
+- compiled: given to `tools.cores.bodied` or `held` (MAKERS), or called by what is alone; the C runs, not the numpy -
+  unless a loop's function calls it by its own name;
 - laid once: a module's own level, `__init__`, `main`, a `laid` (ONCE), a cached function, and what only they call -
   but one that works arrays and is once by its name alone counts where a loop's function calls it;
 - a tool's: called from the folders OFF names alone; one a loop's function calls is the loop's, wherever it stands.
@@ -84,7 +85,7 @@ def _hot(units, methods, made):
     once = {name for name, (_path, unit) in units.items() if unit.once}
     proven = _reached(once | made | {s for s in seeds if not units[s][1].method}, ties, frozenset())
     unused = set(units) - users - made - seeds
-    loose = (handed | (set(units) - proven) | unused) - once
+    loose = (handed - made | (set(units) - proven) | unused) - once         # one compiled is: its C is what is handed on
     return _reached({n for n in loose if scoped(units[n][0])}, ties, once, frozenset(made))
 
 

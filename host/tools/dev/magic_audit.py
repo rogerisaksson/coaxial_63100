@@ -2,6 +2,7 @@
 """Audit control-law and firmware functions for unjustified inline magic numeric literals."""
 import argparse
 import ast
+import collections
 import math
 import os
 import re
@@ -9,7 +10,7 @@ import sys
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 
-from tools.dev import power10, token_budget
+from tools.dev import known_numbers, power10, token_budget
 
 REPO = token_budget.REPO
 
@@ -177,8 +178,9 @@ def scan_py(rel, text):
     for name, fn in _functions(tree):
         numbers = [n for n in ast.walk(fn) if isinstance(n, ast.Constant) and type(n.value) in (int, float)
                    and not _is_trivial_num(n.value)]
-        hits += [(rel, n.lineno, name, n.value) for n in numbers if not (isinstance(n.value, int) and allowed(n))
-                 and not _is_math_context(lines[n.lineno - 1], n.value)]
+        known = known_numbers.of_python(fn, lines, placed=not held(rel)) if numbers else set()
+        hits += [(rel, n.lineno, name, n.value) for n in numbers if id(n) not in known
+                 and not (isinstance(n.value, int) and allowed(n)) and not _is_math_context(lines[n.lineno - 1], n.value)]
     return hits
 
 
@@ -195,6 +197,8 @@ def level(body):
     return out
 
 
+#: How many lines over a C function's body its signature and its comment may take.
+HEAD = 24
 #: A `case`'s own number: a label, not a value.
 CASE = re.compile(r'^\s*case\s+\d+[uUlL]*\s*:')
 
@@ -240,7 +244,26 @@ def scan_c(rel, raw):
     """[(rel, line, scope, value)] of the unnamed numbers in the functions of `rel`'s C `raw`."""
     if token_budget.GENERATED in raw.split('\n', 1)[0]:
         return []
-    return [(rel, ln, 'c_body', val) for ln, line in _in_bodies(power10.blanked(raw)) for val in _c_numbers(line)]
+    lines, rows = raw.splitlines(), collections.defaultdict(list)
+    spans = [(first, last) for _name, first, last, _head, _body in power10.functions(raw)]
+    for ln, line in _in_bodies(power10.blanked(raw)):
+        span = next((span for span in spans if span[0] <= ln <= span[1]), (ln, ln))
+        rows[span] += [(ln, val) for val in _c_numbers(line)]
+    return [(rel, ln, 'c_body', val) for span in sorted(rows) for ln, val in _unknown(lines, span, rows[span])]
+
+
+def _unknown(lines, span, numbers):
+    """Those of the C function's `numbers` [(line, value)], its body `span` of `lines`, that nothing says are known."""
+    over = []
+    for line in reversed(lines[max(0, span[0] - 1 - HEAD):span[0] - 1]):                   # its signature, its comment
+        if line.startswith('}'):
+            break
+        over.append(line)
+    if known_numbers.marked('\n'.join(reversed(over))):
+        return []
+    told = known_numbers.in_c('\n'.join(lines[span[0] - 1:span[1]]), [val for _ln, val in numbers])
+    return [(ln, val) for ln, val in numbers if abs(float(val)) not in told
+            and not known_numbers.marked('\n'.join(lines[max(0, ln - 2):ln]))]
 
 
 def breaches():
