@@ -35,6 +35,7 @@ The robot's processes, identification and analyzers, out of
 | process/apart | a world stepped in a process apart, paced to the wall and kept to what the page has shown |
 | process/aside | a process beside the robot's loop: a module of the tree served alone, asks pickled down stdin |
 | process/placed | the robot's processes placed by the host's own topology: a core apart, the loop's on a cache apart |
+| process/win_cores | Windows' word on the host's processors (GetLogicalProcessorInformationEx): each physical core's and each last-level cache's as masks, for `placed` |
 | process/collector | a live loop's heap held still (`Held`): the heap collected and frozen, no collector pass in the loop, the collector restored at the loop's end |
 | process/commit | the commit the robot's recordings are made at: HEAD of the checkout the recordings' folder sits in (`head`) |
 | identify/sysid | the robot's body identified of the edge alone: Newton-Euler down the tree, the base parameters; the pelvis's rows off the insoles or a load cell |

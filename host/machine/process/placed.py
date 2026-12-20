@@ -12,8 +12,8 @@ import os
 import subprocess
 import sys
 
-#: GetLogicalProcessorInformationEx's relations: a physical core's logical processors, a cache's; all of them.
-_CORE, _CACHE, _ALL = 0, 2, 0xffff
+from machine.process import win_cores
+
 #: Windows' process information class of its power throttling and its execution speed's bit; its word for a mutex
 #: there already; the right to wait on one, enough to open it.
 _THROTTLING, _SPEED, _EXISTS, _SYNCHRONIZE = 4, 0x1, 183, 0x00100000
@@ -53,10 +53,6 @@ class _Throttling(ctypes.Structure):
     _fields_ = [('version', ctypes.c_ulong), ('control', ctypes.c_ulong), ('state', ctypes.c_ulong)]
 
 
-class _Number(ctypes.Structure):
-    _fields_ = [('group', ctypes.c_ushort), ('number', ctypes.c_ubyte), ('reserved', ctypes.c_ubyte)]
-
-
 def _kernel():
     """Windows' kernel32, typed for what is asked of it here."""
     from ctypes import wintypes
@@ -78,36 +74,6 @@ def _kernel():
     kernel.GetProcessAffinityMask.argtypes = [wintypes.HANDLE, ctypes.c_void_p, ctypes.c_void_p]
     kernel.SetProcessInformation.argtypes = [wintypes.HANDLE, ctypes.c_int, ctypes.c_void_p, wintypes.DWORD]
     return kernel
-
-
-def _windows():
-    """([(class, each physical core's logical processors)], [each last-level cache's]) of Windows'
-    GetLogicalProcessorInformationEx in this thread's processor group - a core's class its efficiency class, the
-    higher the faster -; ([], []) where it is refused. The places read are known(SYSTEM_LOGICAL_PROCESSOR_INFORMATION_EX's)."""
-    import struct
-    from ctypes import wintypes
-    kernel = ctypes.WinDLL('kernel32', use_last_error=True)
-    size, here = wintypes.DWORD(0), _Number()
-    try:
-        kernel.GetLogicalProcessorInformationEx(_ALL, None, ctypes.byref(size))
-        raw = ctypes.create_string_buffer(size.value)
-        if not size.value or not kernel.GetLogicalProcessorInformationEx(_ALL, raw, ctypes.byref(size)):
-            return [], []
-        kernel.GetCurrentProcessorNumberEx(ctypes.byref(here))
-    except AttributeError:
-        return [], []
-    found, caches, at = [], [], 0
-    while at < size.value:
-        relation, length = struct.unpack_from('<II', raw, at)
-        # a core's record: its flags and class, 20 bytes, its count of groups, its group's mask; a cache's: its
-        # level first, its group's mask after its 32 bytes
-        if relation == _CORE and struct.unpack_from('<H', raw, at + 40)[0] == here.group:
-            found.append((raw.raw[at + 9], struct.unpack_from('<Q', raw, at + 32)[0]))
-        elif relation == _CACHE and struct.unpack_from('<H', raw, at + 48)[0] == here.group:
-            caches.append((raw.raw[at + 8], struct.unpack_from('<Q', raw, at + 40)[0]))
-        at += length
-    last = max((level for level, _mask in caches), default=0)
-    return sorted(found, key=lambda core: core[1]), sorted({mask for level, mask in caches if level == last})
 
 
 def listed(text):
@@ -199,7 +165,7 @@ def topology():
     them - Windows, Linux held to the processors its control group is given (`held`: a container's) -, held to
     those who started it gives the robot (`told`: a desk's batch's); ([], []) on another system."""
     if sys.platform == 'win32':
-        return held(*_windows(), told())
+        return held(*win_cores.told(), told())
     return held(*held(*sysfs(), given()), told()) if sys.platform.startswith('linux') else ([], [])
 
 
@@ -397,6 +363,21 @@ def interactive_allowed(priority_class: int, environ=None) -> bool:
     return env.get('CI', '').lower() not in ('1', 'true') and priority_class not in (BELOW_CLASS, IDLE_CLASS)
 
 
+def _niced(ui, want_bench, want_ux):
+    """`raised` off Windows: whether the page's own processes are, a benchmark's left as they run."""
+    if not want_bench and not interactive_allowed(0):
+        return False
+    if ui:
+        os.environ[INTERACTIVE] = '1'
+    nice = getattr(os, 'nice', None)
+    if want_ux and nice is not None:
+        try:
+            nice(-5)
+        except OSError:
+            pass
+    return bool(ui)
+
+
 def raised(ui: bool = False, loop: bool = False) -> bool:
     """Raise this process above `NORMAL` priority when `BENCH`, `INTERACTIVE`, or desk `ui` applies."""
     want_bench = bool(os.environ.get(BENCH))
@@ -404,16 +385,7 @@ def raised(ui: bool = False, loop: bool = False) -> bool:
     if not (want_bench or want_ux):
         return False
     if sys.platform != 'win32':
-        if not want_bench and not interactive_allowed(0):
-            return False
-        if ui:
-            os.environ[INTERACTIVE] = '1'
-        if want_ux and hasattr(os, 'nice'):
-            try:
-                os.nice(-5)
-            except OSError:
-                pass
-        return bool(ui)
+        return _niced(ui, want_bench, want_ux)
     kernel = _kernel()
     proc = kernel.GetCurrentProcess()
     if not want_bench and not interactive_allowed(int(kernel.GetPriorityClass(proc))):
@@ -431,6 +403,71 @@ def interactive() -> bool:
     return raised(ui=True)
 
 
+def _unthrottled():
+    """This process's execution speed left to the system's own measure, not throttled (Windows alone)."""
+    if sys.platform == 'win32':
+        kernel, state = _kernel(), _Throttling(1, _SPEED, 0)
+        kernel.SetProcessInformation(kernel.GetCurrentProcess(), _THROTTLING, ctypes.byref(state), ctypes.sizeof(state))
+
+
+def _shared(own):
+    """The helper core every process aside shares (ASIDE), its processors of the robot's `own`; 0 where none is told."""
+    try:
+        shared = int(os.environ.get(ASIDE, '0'), 16)
+    except ValueError:
+        shared = 0
+    return (shared & own) or (shared & -shared)
+
+
+def _grouped(found, caches, own, fast):
+    """This process's cache group taken, once (`_MINE`), where one is free: a core it held before given back."""
+    if len(_MINE) < 2:
+        mine = chosen(caches, own, lambda group: _group(group, found), fast)
+        if mine:
+            _MINE.append(mine)
+            if _CORED:
+                _ungiven()
+
+
+def _alone(found, caches, rest):
+    """This process's core among the processors `rest`, taken once (`_CORED`); 0 where none is free."""
+    if len(_CORED) < 2:
+        cored = core(found, caches, rest, _cored)
+        if cored:
+            _CORED.append(cored)
+    return _CORED[1] if len(_CORED) > 1 else 0
+
+
+def _first(mask, fast):
+    """The first processor of `mask`, of its `fast` ones where it has any."""
+    best = mask & fast or mask
+    return best & -best
+
+
+def _unclaimed(found, rest):
+    """The processors of `rest` on no core another process claimed."""
+    return rest & ~sum(mask for _klass, mask in found if _taken(mask, 'core'))
+
+
+def _settled(found, caches, own, fast, loop, page):
+    """This process bound to its cache group, else to a core of its own, else to what is left - a `page`'s to all that is
+    left, its thread alone on the core -: whether it now is, what it took given back where it is not."""
+    mine = _MINE[1] if len(_MINE) > 1 else 0
+    rest = left(caches, own, _taken)
+    cored = 0 if mine else _alone(found, caches, rest)
+    one = (cored & own) or (cored & -cored)
+    if page:
+        held = _bound(rest | one, one)
+    else:
+        to = mine or one or _unclaimed(found, rest) or rest
+        held = _bound(to, _first(to, fast) if loop and (mine or cored) else 0)
+    if mine and not held:
+        _given()
+    if cored and not held:
+        _ungiven()
+    return held
+
+
 def placed(loop=False, host=None, cache=False, ui=False, aside=False):
     """Place this process on its host's topology (`loop` for a real-time loop's LLC group, `cache` for camera/vision,
     `ui` for a terminal UX whose Windows render thread takes a dedicated core while child/loader threads span `rest`)."""
@@ -441,43 +478,17 @@ def placed(loop=False, host=None, cache=False, ui=False, aside=False):
     found, caches = topology() if host is None else host
     if len(found) < 3:
         return False
-    if sys.platform == 'win32':
-        kernel, state = _kernel(), _Throttling(1, _SPEED, 0)
-        kernel.SetProcessInformation(kernel.GetCurrentProcess(), _THROTTLING, ctypes.byref(state), ctypes.sizeof(state))
+    _unthrottled()
     if os.environ.get(FLOAT, '0') != '0':
         return False
     own, fast = apart(found)
-    if aside:
-        try:
-            shared = int(os.environ.get(ASIDE, '0'), 16)
-        except ValueError:
-            shared = 0
-        if shared:
-            return _bound((shared & own) or (shared & -shared), 0)
-    if (loop or cache) and len(_MINE) < 2:
-        mine = chosen(caches, own, lambda group: _group(group, found), fast)
-        if mine:
-            _MINE.append(mine)
-            if _CORED:
-                _ungiven()
-    mine = _MINE[1] if len(_MINE) > 1 else 0
-    rest = left(caches, own, _taken)
-    if not mine and len(_CORED) < 2:
-        cored = core(found, caches, rest, _cored)
-        if cored:
-            _CORED.append(cored)
-    cored = 0 if mine else (_CORED[1] if len(_CORED) > 1 else 0)
-    one = (cored & own) or (cored & -cored)
-    win_ui = ui and not (loop or cache) and sys.platform == 'win32'
-    to = (rest | one) if win_ui else (
-        mine or one or rest & ~sum(mask for _klass, mask in found if _taken(mask, 'core')) or rest)
-    first = ((to & fast or to) & -(to & fast or to) if (mine or cored) else 0) if loop else (one if win_ui else 0)
-    held = _bound(to, first)
-    if mine and not held:
-        _given()
-    if cored and not held:
-        _ungiven()
-    return held
+    shared = _shared(own) if aside else 0
+    if shared:
+        return _bound(shared, 0)
+    grouped = loop or cache
+    if grouped:
+        _grouped(found, caches, own, fast)
+    return _settled(found, caches, own, fast, loop, ui and not grouped and sys.platform == 'win32')
 
 
 def free_processors(host=None):
@@ -488,8 +499,7 @@ def free_processors(host=None):
         return 0
     own, _fast = apart(found)
     rest = left(caches, own, _taken) if own else 0
-    free = rest & ~sum(mask for _klass, mask in found if _taken(mask, 'core'))
-    return free or rest or own or sum(mask for _klass, mask in found)
+    return _unclaimed(found, rest) or rest or own or sum(mask for _klass, mask in found)
 
 
 def claim(host=None):

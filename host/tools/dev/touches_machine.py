@@ -64,6 +64,7 @@ MACHINE = (
     ('host/machine/texts/calls.py',                  (STRUCTURE, INTROSPECT)),
     ('host/machine/process/watch.py',                  (STRUCTURE, INTROSPECT, GATE)),
     ('host/machine/process/placed.py',                 (STRUCTURE, PLACED, ERRANDS, WEAR)),
+    ('host/machine/process/win_cores.py',              (STRUCTURE, PLACED)),
     ('host/machine/analyzers/',                (STRUCTURE, INTROSPECT)),
     ('host/machine/rig/gate.py',                   (STRUCTURE, GATE)),
     ('host/machine/rig/gated.py',                  (STRUCTURE, GATE)),
