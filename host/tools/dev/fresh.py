@@ -9,7 +9,7 @@ The launcher is run on a terminal of its own (tools/dev/typed_at.py), as a perso
 entries greyed and INSTALL alone to choose; Enter; the setup's list rolls to its end; the terminal opens by itself, its
 front page is drawn and Q leaves it. Then, each in a process of its own: what setup said held against it (a row failed, a core
 or an image built with a warning), setup looking again and finding nothing to do, and FRAMES frames of the front page.
-STEPS are judged one by one, no traceback in any. CI runs this on each system and processor (.github/workflows/
+STEPS are judged one by one, no traceback in any; how long a person waited, by WAITS, is told. CI runs this on each system and processor (.github/workflows/
 setup.yml); tools/dev/linux_fresh.py in containers here. Standard library alone.
 """
 import argparse
@@ -38,11 +38,13 @@ SIZE, FRAMES = (150, 44), 60
 NEW_PATH = '/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin'
 INSTALLED, FRAMED, CHECKED = 'terminal.bin', 'frames.bin', 'check.log'
 PAGE_S, SETUP_S, OPEN_S, LEAVE_S = 120, 5400, 600, 60
-#: The page before setup, its end, and the front page's own foot, which the install page has not.
-OFFERED, WHOLE, NOT_WHOLE, OPEN = 'INSTALL', 'READY', 'NOT WHOLE', 'DIRECT'
+#: The page before setup, its list rolling, its end, and the front page's own foot, which the install page has not.
+OFFERED, ROLLS, WHOLE, NOT_WHOLE, OPEN = 'INSTALL', 'INSTALLING', 'READY', 'NOT WHOLE', 'DIRECT'
 TRACEBACK = 'Traceback (most recent call last)'
 #: The steps, as judged.
 STEPS = ('page', 'setup', 'open', 'report', 'check', 'frames')
+#: What a person waits for, each from the one before: the page; from their yes its list; setup's end; the terminal.
+WAITS = ('page', 'list', 'setup', 'open')
 
 
 def environment(home):
@@ -55,22 +57,29 @@ def environment(home):
     return dict(kept, PYTHONFAULTHANDLER='1', HOME=home, TERM='xterm-256color', PATH=NEW_PATH)
 
 
-def installed(env, logs):
-    """{step: its faults} of the launcher from a machine with nothing laid to its front page open and left."""
-    faults, run = {}, Typed(TERMINAL, REPO, SIZE, env, os.path.join(logs, INSTALLED))
+def installed(env, logs, waited):
+    """{step: its faults} of the launcher from a machine with nothing laid to its front page open and left; when each
+    of WAITS ended told in `waited`, s since the launcher's start, the yes itself at 'yes'."""
+    faults, began_at = {}, time.monotonic()
+    run = Typed(TERMINAL, REPO, SIZE, env, os.path.join(logs, INSTALLED))
     try:
         faults['page'] = [] if run.until((OFFERED,), PAGE_S) else ['no install page: ' + run.shown()[-400:]]
         if faults['page']:
             return faults
+        waited['page'] = time.monotonic() - began_at
         time.sleep(1)                                   # a person looks before they press
-        began = len(run.wrote)
+        began, waited['yes'] = len(run.wrote), time.monotonic() - began_at
         run.type('\r')
+        run.until((ROLLS, NOT_WHOLE, WHOLE), SETUP_S, began)
+        waited['list'] = time.monotonic() - began_at
         ended = run.until((NOT_WHOLE, WHOLE), SETUP_S, began)
+        waited['setup'] = time.monotonic() - began_at
         faults['setup'] = [] if ended == WHOLE else ['setup did not end whole: %s' % (ended or 'no end of it seen')]
         if faults['setup']:
             return faults
         began = len(run.wrote)
         faults['open'] = [] if run.until((OPEN,), OPEN_S, began) else ['no front page after setup: ' + run.shown(began)[-400:]]
+        waited['open'] = time.monotonic() - began_at
         run.type('q')
         code = run.ended(LEAVE_S)
         faults['open'] += [] if code == 0 else ['the terminal left with %s' % code]
@@ -113,9 +122,9 @@ def framed(env, logs):
     return faults + ([TRACEBACK] if TRACEBACK in text else []) + ([] if OPEN in text else ['no front page drawn'])
 
 
-def judged(env, logs):
+def judged(env, logs, waited):
     """{step: its faults} of STEPS, each told as it ends; what comes after a step that stops them all is not run."""
-    faults = installed(env, logs)
+    faults = installed(env, logs, waited)
     faults['report'] = reported() if 'setup' in faults else ['not run']
     if not faults.get('setup', ['not run']):
         code, text = ran(CHECK, env, OPEN_S)
@@ -127,13 +136,20 @@ def judged(env, logs):
     return {step: faults.get(step, ['not run']) for step in STEPS}
 
 
-def _summed(faults):
-    """The steps' verdicts on the page of a run in CI (GITHUB_STEP_SUMMARY), a row each; nothing elsewhere."""
+def told(waited):
+    """How long each of WAITS took, s, from the one before it, as a line."""
+    ends = sorted(waited.items(), key=lambda end: end[1])
+    return 'waited: ' + ', '.join('%s %.1f s' % (what, at - before) for (what, at), before in
+                                  zip(ends, [0.0] + [at for _what, at in ends]) if what in WAITS)
+
+
+def _summed(faults, waited):
+    """The steps' verdicts and the line `waited` on the page of a run in CI (GITHUB_STEP_SUMMARY), a row each; nothing elsewhere."""
     page = os.environ.get('GITHUB_STEP_SUMMARY')
     if page:
         with open(page, 'a', encoding='utf-8') as f:
             f.write('| step | verdict |\n| --- | --- |\n' + ''.join(
-                '| %s | %s |\n' % (step, '; '.join(faults[step]).replace('|', '/').replace('\n', ' ') or 'ok') for step in STEPS))
+                '| %s | %s |\n' % (step, '; '.join(faults[step]).replace('|', '/').replace('\n', ' ') or 'ok') for step in STEPS) + '\n%s\n' % waited)
 
 
 def main(argv=None):
@@ -142,10 +158,12 @@ def main(argv=None):
     parser.add_argument('--logs', default=os.path.join(REPO, '.cache', 'fresh'), help='what each step said, kept there')
     args = parser.parse_args(argv)
     os.makedirs(args.logs, exist_ok=True)
-    faults = judged(environment(args.home), args.logs)
+    waited: dict = {}
+    faults = judged(environment(args.home), args.logs, waited)
     for step in STEPS:
         print('%-7s %s' % (step, '; '.join(faults[step]) or 'ok'))
-    _summed(faults)
+    print(told(waited))
+    _summed(faults, told(waited))
     bad = [step for step in STEPS if faults[step]]
     print('fresh: ' + ('red: ' + ', '.join(bad) if bad else 'from nothing to the front page, all %d steps hold' % len(STEPS)))
     return 1 if bad else 0
