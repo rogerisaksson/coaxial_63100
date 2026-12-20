@@ -240,7 +240,7 @@ function Install-FirmwarePackage {
         Write-Item $name 'ok' $target
         return
     }
-    Write-Item $name 'missing' ('not in ' + $Repository)
+    Write-Item $name 'missing' ('optional - not in ' + $Repository)
 
     # 1. handed to us
     if ($FirmwarePackage) {

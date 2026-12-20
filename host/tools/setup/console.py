@@ -10,9 +10,11 @@ import sys
 import time
 
 WINDOWS = os.name == 'nt'
-#: The escapes: the alternate screen and its cursor, a frame taken whole (DEC 2026), a row's place, a colour, none.
+#: The escapes: the alternate screen and its cursor, a frame taken whole (DEC 2026), a row's place, a
+#: colour; none, and the rest of a row erased.
 OPENED, CLOSED = '\x1b[?1049h\x1b[?25l\x1b[2J', '\x1b[?25h\x1b[?1049l'
-BEGUN, ENDED, AT, TINT, PLAIN = '\x1b[?2026h', '\x1b[?2026l', '\x1b[%d;1H', '\x1b[%sm', '\x1b[0m'
+BEGUN, ENDED, AT, TINT = '\x1b[?2026h', '\x1b[?2026l', '\x1b[%d;1H', '\x1b[%sm'
+PLAIN, ERASED = '\x1b[0m', '\x1b[K'
 #: The keys a terminal sends as several characters, by the names the page takes them by.
 NAMED = {'\x1b[A': 'up', '\x1b[B': 'down', '\x1b[5~': 'page up', '\x1b[6~': 'page down', '\x1bOA': 'up',
          '\x1bOB': 'down', '\r': 'enter', '\n': 'enter', '\x1b': 'escape', '\x03': 'stop'}
@@ -127,7 +129,9 @@ class Screen:
         if self.sized != (sheet.cols, sheet.rows):
             self.sized, self.shown = (sheet.cols, sheet.rows), [None] * sheet.rows
         lines = sheet.lines()
-        moved = [AT % (y + 1) + line + '\x1b[K' for y, line in enumerate(lines) if line != self.shown[y]]
+        # what stood after a shorter row erased; not after one that ends in the last column: the cell there would be
+        moved = [AT % (y + 1) + line + (ERASED if sheet.cells[y][-1][0] == ' ' else '')
+                 for y, line in enumerate(lines) if line != self.shown[y]]
         if moved:
             self._write(BEGUN + ''.join(moved) + ENDED)
             self.shown = lines

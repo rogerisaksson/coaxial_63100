@@ -30,6 +30,7 @@ SCRIPT = '''
 -- python packages ---------------------------------------------
   missing requirements               numpy,rich
   missing a name longer than its own cells and more
+  missing requirements-3d            optional - meshes
 -- plan --------------------------------------------------------
   1. what is missing
 -- machine -----------------------------------------------------
@@ -194,10 +195,12 @@ def test_the_list_rolls_as_setup_says_it(report):
                  states[plan]['requirements'], states[plan])
     gcc = roll.rows[1]
     report.check('laid: done, the time it took kept, its name once', (gcc.state, gcc.took, len(roll.rows)) ==
-                 (said.DONE, 3.0, 4), (gcc.state, gcc.took, [r.name for r in roll.rows]))
+                 (said.DONE, 3.0, 5), (gcc.state, gcc.took, [r.name for r in roll.rows]))
+    heads = [head for head, _row in roll.listed() if head]
+    report.check('each head once, though setup comes back to it', heads == ['machine', 'python packages'], heads)
     report.check("the row being laid, the program's last words under it, bars and spinners none of them",
                  roll.now is roll.rows[2] and roll.words == 'Collecting numpy', (roll.now and roll.now.name, roll.words))
-    report.check('one of two wanted counted as laid, what waits with them', roll.counted() == (1, 3), roll.counted())
+    report.check('one of three wanted counted as laid, what is optional not waited for', roll.counted() == (1, 3), roll.counted())
     roll.ended()
     report.check('ended: what was being laid and what waited are left', {r.state for r in roll.rows} ==
                  {said.OK, said.DONE, rolling.LEFT})

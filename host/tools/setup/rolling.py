@@ -8,6 +8,8 @@ WAITS, RUNS, LEFT = 'waits', 'runs', 'left'
 #: A program's own escapes, and the bars and spinners it draws over themselves: no words of it.
 _ESCAPE = re.compile(r'\x1b(?:\[[0-?]*[ -/]*[@-~]|\][^\x07\x1b]*(?:\x07|\x1b\\)|.)')
 _BAR = re.compile(r'^[\s\-\\|/_.=#>0-9%KMGBkb:▀-▟━╸╺]*$')
+#: How a row's detail begins where nothing here needs the thing: told, and not waited for.
+OPTIONAL = 'optional'
 #: The finished states, a row's tried for where it ends in one.
 ENDED = (said.DONE, said.FAILED)
 
@@ -55,9 +57,12 @@ class Rolling:
         if self.now is not None and self.now is not row:
             self._passed(self.now)
         row.detail = detail or row.detail
+        if state == said.MISSING and detail.startswith(OPTIONAL):
+            row.state = LEFT
+            return
         if state == said.DOING or (state == said.MISSING and self.laying):
             row.state, self.now = RUNS, row
-            row.began = at if row.began is None else row.began
+            row.began = at
             self.words = ''
             return
         row.state = WAITS if state == said.MISSING else state
@@ -66,8 +71,8 @@ class Rolling:
         self.now = None if self.now is row else self.now
 
     def _passed(self, row):
-        """`row`, the one being laid, passed by another with no word of its end."""
-        row.state = LEFT if row.state == RUNS else row.state
+        """`row`, the one being laid, passed by another with no word of its end: looked at alone, and waiting still."""
+        row.state = WAITS if row.state == RUNS else row.state
         self.now = None
 
     def ended(self):
@@ -82,11 +87,8 @@ class Rolling:
         return done, done + sum(row.state in (WAITS, RUNS) for row in self.rows)
 
     def listed(self):
-        """The rows with their heads between them: [(head, None) or (None, row)]."""
-        lines, head = [], None
+        """The rows under their heads, each head once, where it was first said: [(head, None) or (None, row)]."""
+        under: dict = {}
         for row in self.rows:
-            if row.head != head:
-                head = row.head
-                lines.append((head, None))
-            lines.append((None, row))
-        return lines
+            under.setdefault(row.head, []).append((None, row))
+        return [line for head, rows in under.items() for line in [(head, None), *rows]]

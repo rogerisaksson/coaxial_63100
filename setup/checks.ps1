@@ -11,7 +11,7 @@ function Test-Setup {
     if ($ports.Count -gt 0) {
         Write-Item 'serial ports' 'ok' ($ports -join ', ')
     } else {
-        Write-Item 'serial ports' 'missing' 'no COM port - is the ST-Link plugged in?'
+        Write-Item 'serial ports' 'note' 'no COM port - is the ST-Link plugged in?'
     }
 
     # Not Get-Tool: cube-cmake is only on PATH after env.ps1 has run, and this

@@ -256,6 +256,7 @@ function Install-Bundles {
     Write-Item 'cube' 'ok' $cube
 
     foreach ($name in $Absent) {
+        Write-Item $name 'doing' 'developer.st.com'
         $size = ''
         if ($name -eq 'stm32cubemx-application') { $size = '308 MB down, 835 MB on disk' }
         $prompt = "cube bundle install $name ?"

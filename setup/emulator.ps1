@@ -21,7 +21,7 @@ function Install-Simulations {
             Add-Todo 'git submodule update --init electronic_simulations' -Optional
         }
     } else {
-        Write-Item 'electronic_simulations' 'missing' 'only afe_spice.py; the traced constants are in coaxial/model/inverter.py'
+        Write-Item 'electronic_simulations' 'missing' 'optional - only afe_spice.py; the traced constants are in coaxial/model/inverter.py'
         Add-Todo 'git submodule update --init electronic_simulations' -Optional
     }
 
@@ -29,7 +29,7 @@ function Install-Simulations {
     if (Test-Path $ltspice) {
         Write-Item 'LTspice' 'ok' $ltspice
     } else {
-        Write-Item 'LTspice' 'missing' 'only to refit the front end (analog.com, LTspice)'
+        Write-Item 'LTspice' 'missing' 'optional - only to refit the front end (analog.com, LTspice)'
         Add-Todo 'LTspice, to refit the emulator''s front end from the simulations' -Optional
     }
 }
