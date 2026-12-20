@@ -53,12 +53,14 @@ def course_np(mem, inp, vel, dt, reach, gravity):
     c0, s0 = mem[P.M_HEAD], mem[P.M_HEAD + 1]
     r_al = free_align_rate_np(c0, s0, inp[P.I_HOME], inp[P.I_SPEED], inp[P.I_SLIDE], inp[P.I_TURN],
                               inp[P.I_ROLL], flip_r=inp[P.I_FLIP], vel=vel, dt=dt)
+    r_al = r_al * (1.0 - inp[P.I_FACING])                # a row told its heading is not turned to its way
     c_al, s_al = turn_heading(c0, s0, r_al, dt)
     d_c, d_s = c_al * c0 + s_al * s0, s_al * c0 - c_al * s0
     sp_rot = np.stack([mem[P.M_SPEED] * d_c + mem[P.M_SPEED + 1] * d_s,
                        -mem[P.M_SPEED] * d_s + mem[P.M_SPEED + 1] * d_c])
     beside = np.sqrt(np.maximum(reach * reach - gravity * gravity, 0.0))
-    rate = course_bound_np(course_rate(c0, s0, inp[P.I_HEIGHT], inp[P.I_TURN], inp[P.I_SLIDE], inp[P.I_NOSE]),
+    rate = course_bound_np(course_rate(c0, s0, inp[P.I_HEIGHT], inp[P.I_TURN], inp[P.I_SLIDE], inp[P.I_NOSE],
+                                       face=inp[P.I_FACE], facing=inp[P.I_FACING]),
                            inp[P.I_HOME], inp[P.I_SPEED], inp[P.I_SLIDE], inp[P.I_ROLL], inp[P.I_FLIP], vel=vel,
                            most=np.minimum(inp[P.I_LEAN], beside))
     ahead = turn_heading(c_al, s_al, rate, dt)

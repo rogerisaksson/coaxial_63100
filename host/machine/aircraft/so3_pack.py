@@ -36,8 +36,8 @@ I_RMAT, I_SPIN, I_VEL, I_AT = 21, 30, 33, 36
 I_H, I_V, I_LIFT, I_TAIL, I_PHASE = 39, 40, 41, 42, 43
 I_SP, I_PCTRL = 44, 46
 I_DT, I_PULL, I_HAS_LIM, I_LIM, I_HAS_AL, I_ALONG, I_OUT_SP0 = 50, 51, 52, 53, 55, 56, 58
-I_THROUGH, I_KAPPA = 59, 60
-IN_SIZE = 61
+I_THROUGH, I_KAPPA, I_FACE, I_FACING = 59, 60, 61, 62
+IN_SIZE = 63
 
 #: Per-pass output vector `out` offsets: answer fields (`OUT_BASE`) and aerobat MPPI handoff (`OUT_AERO`).
 O_SPEEDS, O_CTRL, O_FORCES, O_HEAD, O_WIND, O_BOUND = 0, 2, 6, 8, 10, 13
@@ -138,6 +138,7 @@ def _pack_row(row, iv):
     iv[I_TURN], iv[I_RAIL] = float(row.get('turn', 0.0)), float(row.get('rail', 0.0))
     iv[I_FLIP], iv[I_ROLL] = float(row.get('flip', 0.0)), float(row.get('roll', 0.0))
     iv[I_THROUGH], iv[I_KAPPA] = float(row.get('through', -1.0)), float(row.get('kappa', 1.0))
+    iv[I_FACE], iv[I_FACING] = float(row.get('face', 0.0)), float(row.get('facing', 0.0))
     iv[I_NOSE], iv[I_LIGHT] = float(row.get('nose', 1.0)), float(row.get('light', 0.5))
     iv[I_KNIFE], iv[I_WING], iv[I_LINED] = (
         float(row.get('knife', 0.0)), float(row.get('wing', 1.0)), float(row.get('lined', 1.0)))

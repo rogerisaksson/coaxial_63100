@@ -90,13 +90,16 @@ def turn_heading(heading, rate, dt):
 
 
 def course_rate(heading, row):
+    """The heading's rate, rad/s: the row's turn; low, straight and unslid gate 0's heading come round to; and by its
+    share `facing` the world's heading `face` the row tells (a pass after a figure laid on its line)."""
     rate = math.radians(row.get('turn', 0.0))
-    if (row.get('height', SO3['course_h_default']) < SO3['course_h_max'] and abs(rate) <= 1e-6
-            and abs(row.get('slide', 0.0)) <= 1e-6 and row.get('nose', 1.0) > 0.0):
-        err = (math.radians(grounds.GATES[0][3]) - math.atan2(heading[1], heading[0]) + math.pi) % math.tau - math.pi
-        cap = SO3['head_rate_max']
-        return max(-cap, min(cap, SO3['head_kp'] * err))
-    return rate
+    gated = float(row.get('height', SO3['course_h_default']) < SO3['course_h_max'] and abs(rate) <= 1e-6
+                  and abs(row.get('slide', 0.0)) <= 1e-6 and row.get('nose', 1.0) > 0.0)
+    facing, now = float(row.get('facing', 0.0)), math.atan2(heading[1], heading[0])
+    gate = (math.radians(grounds.GATES[0][3]) - now + math.pi) % math.tau - math.pi
+    err = gate + facing * ((float(row.get('face', 0.0)) - now + math.pi) % math.tau - math.pi - gate)
+    cap, on = SO3['head_rate_max'], max(gated, facing)
+    return rate + on * (max(-cap, min(cap, SO3['head_kp'] * err)) - rate)
 
 
 def plain(state):

@@ -79,7 +79,10 @@ class Core:
                * max(float(self.airborne), ease((state['h'] - _AB['lined_h_m']) / _AB['lined_h_span_m']))
                * ease((LINED_M[1] - row['height']) / (LINED_M[1] - LINED_M[0]))
                * (1.0 - ease(abs(rate) / LINED_RAD_S)) * (1.0 - ease(abs(row.get('slide', 0.0)) / LINED_M_S)))
-        err = (target - math.atan2(law['heading'][1], law['heading'][0]) + math.pi) % math.tau - math.pi
+        facing, now = float(row.get('facing', 0.0)), math.atan2(law['heading'][1], law['heading'][0])
+        err = (target - now + math.pi) % math.tau - math.pi
+        err = err + facing * ((float(row.get('face', 0.0)) - now + math.pi) % math.tau - math.pi - err)
+        low = low + facing * (1.0 - low)                  # a row told its heading comes round to it however flown
         # No faster than the aerobat's lean carries it round at its speed: on a wing it stalled - its
         # heading turned at the line's 115 deg/s, its nose at 64, 100 deg behind it, the pull
         # ahead asked against its nose: no thrust, into the house at 5 m/s.

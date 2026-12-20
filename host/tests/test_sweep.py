@@ -184,10 +184,36 @@ def test_a_nose_stop_tilts_nothing(report):
                  'cyclic %s and %s' % cyclic)
 
 
+def _faced(facing):
+    """The helicopter's heading, deg, 5 s into a free row at 4 m/s told to face 90 deg by `facing`, from a hover facing 0."""
+    from machine.aircraft import aerokin, helicopter
+    sky, core, law, dt = helicopter.Sky(), helicopter.Core(), aerokin.fresh(), 1.0 / 240.0
+    hover = dict(helicopter.STUNTS['hover'], height=3.0)
+    free = dict(hover, home=0.0, lined=0.0, speed=4.0, face=math.radians(90.0), facing=facing)
+    for k in range(int(9.0 / dt)):
+        ans = core.step(law, hover if k * dt < 4.0 else free, sky.state(), dt, helicopter.PULL_MAX)
+        sky.step(ans.speeds + ans.controls, dt)
+    return math.degrees(math.atan2(law['heading'][1], law['heading'][0]))
+
+
+def test_a_row_comes_round_to_its_heading(report):
+    """A row told a world heading (`face`, by its share `facing`) comes round to it however the craft was turned before -
+    the aerobat's box turn left the next dash 60-90 deg off the runway; told none, a free row keeps its own."""
+    from machine.aircraft import aerobat, aerokin
+    told, kept = _faced(1.0), _faced(0.0)
+    core, law = aerobat.Core(), aerokin.fresh()
+    core.airborne = True
+    st = {'vel': (0.0, 0.0, 0.0), 'at': (0.0, 10.0, 0.0), 'h': 10.0}
+    asked = [core.yawed(law, dict(aerobat.STUNTS['high'], face=math.radians(90.0), facing=f), st)[0] for f in (1.0, 0.0)]
+    report.check('the helicopter comes round to the heading its row tells and keeps its own told none; the aerobat asks it',
+                 abs(told - 90.0) < 1.0 and abs(kept) < 1.0 and asked[0] > 0.0 and asked[1] == 0.0,
+                 'helicopter %.1f and %.1f deg, the aerobat asked %.2f and %.2f rad/s' % (told, kept, *asked))
+
+
 ROSTER = (test_the_quad_sweeps, test_the_helicopter_and_the_ornithopter_sweep,
           test_the_routines_fly_the_airfield, test_ornithopter_dive_and_governor,
           test_a_figure_flies_on_the_thrust_its_row_keeps, test_a_rows_mode_is_taken_at_once,
-          test_a_nose_stop_tilts_nothing)
+          test_a_nose_stop_tilts_nothing, test_a_row_comes_round_to_its_heading)
 
 
 def main(argv=None):

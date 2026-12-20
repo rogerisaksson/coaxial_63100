@@ -154,14 +154,17 @@ def turn_heading(c0, s0, rate, dt):
     return c / n, s / n
 
 
-def course_rate(c0, s0, height, turn_deg, slide, nose):
-    """Heading turn rate, rad/s: row turn or low-altitude gate alignment."""
+def course_rate(c0, s0, height, turn_deg, slide, nose, *, face, facing):
+    """Heading turn rate, rad/s, matching `kit.course_rate`: row turn, low-altitude gate alignment, `face` by `facing`."""
     import numpy as np
     rate = turn_deg * DEG_TO_RAD
-    gate = (height < SO3['course_h_max']) & (np.abs(rate) <= 1e-6) & (np.abs(slide) <= 1e-6) & (nose > 0.0)
-    err = wrap_pi(_GATE_RAD - libm.arctan2(s0, c0))
+    gated = np.where((height < SO3['course_h_max']) & (np.abs(rate) <= 1e-6) & (np.abs(slide) <= 1e-6) & (nose > 0.0),
+                     1.0, 0.0)
+    now = libm.arctan2(s0, c0)
+    gate = wrap_pi(_GATE_RAD - now)
+    err = gate + facing * (wrap_pi(face - now) - gate)
     cap = SO3['head_rate_max']
-    return np.where(gate, np.clip(SO3['head_kp'] * err, -cap, cap), rate)
+    return rate + np.maximum(gated, facing) * (np.clip(SO3['head_kp'] * err, -cap, cap) - rate)
 
 
 def spooled_np(w, w_pull, w_idle, rotor=pull.ROTOR):

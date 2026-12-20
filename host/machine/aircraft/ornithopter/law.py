@@ -81,7 +81,7 @@ class Core:
     def plan(self, law, row, state, dt, pull_max):
         """Advance outer horizontal kinematics `aerokin.lean` across `dt` s."""
         c0, s0 = law['heading']
-        r_al = aerokin.free_align_rate((c0, s0), row, state['vel'], dt)
+        r_al = aerokin.free_align_rate((c0, s0), row, state['vel'], dt) * (1.0 - float(row.get('facing', 0.0)))
         c_al, s_al = turn_heading((c0, s0), r_al, dt)
         d_c, d_s = c_al * c0 + s_al * s0, s_al * c0 - c_al * s0
         lsp0, lsp1 = law['speed']
@@ -104,7 +104,7 @@ class Core:
             u[0] * u[0] + u[1] * u[1] + u[2] * u[2])
         air_acc = (self.push_hat[0] - drag * u[0], self.push_hat[1] - drag * u[1], self.push_hat[2] - drag * u[2])
         along = self.plan(law, row, state, dt, pull_max) if along is None else step_hold(self, along, dt)
-        r_al = aerokin.free_align_rate(law['heading'], row, state['vel'], dt)
+        r_al = aerokin.free_align_rate(law['heading'], row, state['vel'], dt) * (1.0 - float(row.get('facing', 0.0)))
         reach = max(aerokin.LEAST * GRAVITY, pull_max)
         rate = course_bound(course_rate(law['heading'], row), row, state['vel'],
                             min(row['lean'], math.sqrt(max(reach * reach - GRAVITY * GRAVITY, 0.0))))
