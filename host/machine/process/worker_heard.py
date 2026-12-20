@@ -8,9 +8,10 @@ from machine.process import gaits, sprung
 #: robot stands.
 JUMP_CLEAR_S, JUMP_NONE_S, LATERAL_SWAY_EPS, GAIN_ACTIVE_EPS = 0.03, -9.0, 0.08, 0.05
 ZERO_TWIST, TINY_TWIST, ACTIVE_TWIST_EPS, WALK_LEAD_S = (0.0, 0.0, 0.0), 1e-6, 0.01, 0.001
-_ERRAND_RESET = ('scenario', 'twist', 'say', 'walk', 'entries')
-_JOINTS_END = ('say', 'entries', 'scenario')
-_KEY_CLEAR = ('scenario', 'walk', 'entries')
+#: The commands that end an errand, the robot's joint program, and the twist of its keys.
+_ERRAND_RESET = frozenset(('scenario', 'twist', 'say', 'walk', 'entries'))
+_JOINTS_END = frozenset(('say', 'entries', 'scenario'))
+_KEY_CLEAR = frozenset(('scenario', 'walk', 'entries'))
 
 
 _noop = errors.noop
@@ -258,7 +259,10 @@ def _start_walk(g, by):
     _WALK_START['walk' in by](g, by)
 
 
-def _apply_gym_cmds(g, gym, command, errand_step, has_charge, has_say, has_walk, latent, modal_m, se2_m, stride, leap):
+def _apply_gym_cmds(g, gym, command, errand_step):
+    """What `command` asks of the robot's gym: a hop's charge, a say, the walk from rest."""
+    latent, modal_m, se2_m, stride, leap, _joints, _wbc, _valid = _heard_mods()
+    has_charge, has_say, has_walk = _asks_gym(command)
     by = {e[0]: e for e in gym}
     (_noop, _set_charge)[has_charge](g, command)
     (_noop, _update_leap)[has_charge and (not has_say) and (g.get('_jump_until', 0.0) > g['t'])](g, by, leap, se2_m)
@@ -303,25 +307,38 @@ def _heard_errand_twist(g, gym, command, _errand_step):
     (_noop, _errand_twist_rise)[not joints.scooted(g, command['twist'])](g, gym, command['twist'])
 
 
-def _heard_full(g, gym, command, errand_step):
-    latent, modal_m, se2_m, stride, leap, joints, _wbc, valid = _heard_mods()
-    (_raise_unknown_cmd, _noop)[valid.issuperset(command)](command, valid)
-    (_noop, _clear_errand)[(not errand_step) and any(k in command for k in _ERRAND_RESET)](g, command)
-    (_noop, _on_scenario)['scenario' in command](g, command)
+def _asks_gym(command):
+    """Whether `command` tells a hop's charge, a say and a walk, each."""
+    return 'charge' in command, 'say' in command, bool(command.get('walk'))
+
+
+def _rhythm_anew(g, command, latent):
+    """The robot's rhythm, still and no leap under it, begun at its start for what `command` says."""
     reset_theta = bool((('say' in command) or bool(command.get('walk')) or bool(command.get('entries')))
                        and (float(g['st'][latent.NOW][latent.GAIN]) < TINY_TWIST)
                        and (g.get('_jump_until', JUMP_NONE_S) + JUMP_CLEAR_S <= g['t']))
     (_noop, _zero_theta)[reset_theta](g, latent)
+
+
+def _heard_joints(g, command, errand_step, joints):
+    """The robot's joint program `command` tells, or the one it plays ended by another thing said."""
     has_joints = 'joints' in command
-    end_joints = (not has_joints) and (not errand_step) and any(k in command for k in _JOINTS_END)
+    end_joints = (not has_joints) and (not errand_step) and not _JOINTS_END.isdisjoint(command)
     _JOINTS_ACTIONS[2 * int(has_joints) + int(end_joints)](g, command, joints)
-    clear_kt = errand_step or any(k in command for k in _KEY_CLEAR) or (('say' in command) and (command['say'] != 'hop'))
+
+
+def _heard_full(g, gym, command, errand_step):
+    latent, _modal, _se2, _stride, _leap, joints, _wbc, valid = _heard_mods()
+    (_raise_unknown_cmd, _noop)[valid.issuperset(command)](command, valid)
+    (_noop, _clear_errand)[(not errand_step) and not _ERRAND_RESET.isdisjoint(command)](g, command)
+    (_noop, _on_scenario)['scenario' in command](g, command)
+    _rhythm_anew(g, command, latent)
+    _heard_joints(g, command, errand_step, joints)
+    clear_kt = errand_step or not _KEY_CLEAR.isdisjoint(command) or (('say' in command) and (command['say'] != 'hop'))
     (_noop, _clear_key_twist)[clear_kt](g)
     do_tw = ('twist' in command) and (('say' in command) or (not joints.scooted(g, command['twist'])))
     (_noop, _apply_twist)[do_tw](g, gym, command, errand_step)
-    has_charge, has_say, has_walk = 'charge' in command, 'say' in command, bool(command.get('walk'))
-    (_noop, _apply_gym_cmds)[has_charge or has_say or has_walk](
-        g, gym, command, errand_step, has_charge, has_say, has_walk, latent, modal_m, se2_m, stride, leap)
+    (_noop, _apply_gym_cmds)[any(_asks_gym(command))](g, gym, command, errand_step)
     for entry in command.get('entries', ()):
         sprung.said(g, *entry)
     for key, fn in _TAIL_CMDS:
