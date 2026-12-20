@@ -163,6 +163,51 @@ def released(was, iota, eta, kept, sat, told, a, y, com, loads, fr, held, out, d
             out[latent.RATE][LEGGED] * (1.0 - hold), out[latent.ACC][LEGGED] * (1.0 - hold))
 
 
+def _hung(let, fr, a, y, out, pitch, driven):
+    """How far each let-go leg hangs, 0 to 1: where else than the robot's soles bears it upright (borne, its trunk not past
+    RECLINED_RAD back) on a seat its shank cannot reach the floor from - the kernel's reach foliation from what bears it:
+    its lowest over the floor as sensed (`modal.PROP_LO`) over the robot's popliteal height, past its toes' window to its
+    detach -, a let-go leg the robot's text neither lifts nor places hangs: its knee and ankle the kernel's (HANG), off
+    the robot's axial mode, its hip where the seat holds it, on its open chain's own impedance. Read as lifted in bed,
+    the robot's hips' height over its ankles went to 0.08 m and its knees, on its axial mode, opened 90 -> 33 deg on a
+    chair; read from its knee's height, its knees up on the floor reached as far (rho 1) and hung its soles bearing 20
+    and 91 N: it fell."""
+    reach = smooth(((y[modal.PROP_LO][1] - fr[modal.FLOOR]) / POPLITEAL - DANGLE[0]) / (DANGLE[1] - DANGLE[0]))
+    return (let * a[modal.BORNE] * (1.0 * (pitch[1] >= -modal.RECLINED_RAD)) * reach
+            * (1.0 - window(impedance.LIMBS * lift(out), (0.0, poise.LIFT_EPS))) * (1.0 - driven))
+
+
+def _bent(fr, a, out):
+    """What the robot's height asked bends its knees past their standing bend and the pass's own, rad."""
+    cosine = libm.cos(0.5 * fr[modal.KNEE]) - modal.AXIAL_M * out[latent.REF][modal.AXIAL] * fr[modal.HIPS_BY] / modal.LEG_M
+    return 2.0 * libm.arccos(np.clip(cosine, -1.0, 1.0)) - fr[modal.KNEE] - a[modal.BEND]
+
+
+def _leant(knee, high):
+    """Each shank's lean, rad, that its knee's bend `knee` gives it with its ankle `high` under its hip and ahead of it."""
+    behind = np.sqrt(np.maximum(modal.SHANK * modal.SHANK + modal.THIGH * modal.THIGH + 2.0 * modal.SHANK * modal.THIGH * libm.cos(knee)
+                                - high * high, 0.0))
+    return libm.arctan2(-behind, high) + libm.arctan2(modal.THIGH * libm.sin(knee), modal.SHANK + modal.THIGH * libm.cos(knee))
+
+
+def _level(aim):
+    """A hung leg's hip, rad: its thigh lies along the seat that holds it, level - its hip a right angle off the robot's
+    pelvis's pitch as asked (`aim`) -, a passenger's: held at the seat's posture instead (`modal.seat`'s chain to its sole
+    on the floor) its hip reached its foot down, its thighs sloped off the seat under its lap and its hands hung 4-6 cm
+    over them, and on the lodge's chair over its popliteal height its toes bore 40-180 N."""
+    return modal.FLEX[0] * (0.5 * np.pi + aim)
+
+
+def _placed(said, high, back):
+    """Each placed leg's knee, rad, solved from the text's knee `said` (the slewed reference carries dq and ran away
+    straight): its ankle as far ahead of the hip, `high` over it, as that knee puts it, less `back`, under it at most."""
+    flexed = modal.FLEX[1] * said
+    was = np.maximum(np.sqrt(np.maximum(modal.SHANK * modal.SHANK + modal.THIGH * modal.THIGH + 2.0 * modal.SHANK * modal.THIGH * libm.cos(flexed)
+                                        - high * high, 0.0)) - back, 0.0)
+    return libm.arccos(np.clip((was * was + high * high - modal.SHANK * modal.SHANK - modal.THIGH * modal.THIGH)
+                               / (2.0 * modal.SHANK * modal.THIGH), -1.0, 1.0)) / modal.FLEX[1]
+
+
 def opening(let, q, fr, a, y, out, high, iota, freed, told, sat, posture, bend, q_open, laid, q_lo, q_hi, emancipated,
             dt):
     """`opened`'s arithmetic, of arrays alone: (the robot's let-go legs' hip heights, its open chains'
@@ -184,33 +229,14 @@ def opening(let, q, fr, a, y, out, high, iota, freed, told, sat, posture, bend, 
     # robot's right alone, its left leg up to 0.98 m, and fell
     bed = let * (1.0 - sat) * np.maximum(np.clip(told[DORSAL] / 0.10, 0.0, 1.0),
                                          window(impedance.LIMBS * lift(out), (0.0, poise.LIFT_EPS)))
-    # where else than the robot's soles bears it upright (borne, its trunk not past
-    # RECLINED_RAD back) on a seat its shank cannot reach the floor from - the kernel's reach
-    # foliation from what bears it: its lowest over the floor as sensed (`modal.PROP_LO`) over the
-    # robot's popliteal height, past its toes' window to its detach -, a let-go leg the robot's text neither
-    # lifts nor places hangs: its knee and ankle the kernel's (HANG), off the robot's axial mode, its hip
-    # where the seat holds it, on its open chain's own impedance. Read as lifted in bed, the robot's hips'
-    # height over its ankles went to 0.08 m and its knees, on its axial mode, opened 90 -> 33 deg on a chair;
-    # read from its knee's height, its knees up on the floor reached as far (rho 1) and hung its soles bearing
-    # 20 and 91 N: it fell
     pitch = modal.pitched(y, rot)
-    reach = smooth(((y[modal.PROP_LO][1] - fr[modal.FLOOR]) / POPLITEAL - DANGLE[0]) / (DANGLE[1] - DANGLE[0]))
-    hung = (let * a[modal.BORNE] * (1.0 * (pitch[1] >= -modal.RECLINED_RAD)) * reach
-            * (1.0 - window(impedance.LIMBS * lift(out), (0.0, poise.LIFT_EPS))) * (1.0 - driven))
+    hung = _hung(let, fr, a, y, out, pitch, driven)
     down = DOWN_HI_M * (1.0 - lifted) + DOWN_LO_M * lifted
     high = (let * (high + dt * bed * (down - UP_TRIM_M * up - high) / SLEW_S)
             + (1.0 - let) * np.sqrt(leg[:, modal.UP] * leg[:, modal.UP] + leg[:, modal.LEFT] * leg[:, modal.LEFT]))
-    cosine = libm.cos(0.5 * fr[modal.KNEE]) - modal.AXIAL_M * out[latent.REF][modal.AXIAL] * fr[modal.HIPS_BY] / modal.LEG_M
-    bent = (1.0 - bed * (1.0 - rising)) * (2.0 * libm.arccos(np.clip(cosine, -1.0, 1.0)) - fr[modal.KNEE] - a[modal.BEND]) + BED_BEND_ADD * bed * up
+    bent = (1.0 - bed * (1.0 - rising)) * _bent(fr, a, out) + BED_BEND_ADD * bed * up
     said = posture[modal.CHAIN[:, 1]] + bend[modal.CHAIN[:, 1]] * bent
-    # the placed knee solved from the text's knee `said` (the slewed reference carries dq and ran away straight):
-    # the ankle as far ahead of the hip as that knee puts it at this height, less `back`, under the hip at most
-    flexed = modal.FLEX[1] * said
-    was = np.maximum(np.sqrt(np.maximum(modal.SHANK * modal.SHANK + modal.THIGH * modal.THIGH + 2.0 * modal.SHANK * modal.THIGH * libm.cos(flexed)
-                                        - high * high, 0.0)) - back, 0.0)
-    placed = libm.arccos(np.clip((was * was + high * high - modal.SHANK * modal.SHANK - modal.THIGH * modal.THIGH)
-                               / (2.0 * modal.SHANK * modal.THIGH), -1.0, 1.0)) / modal.FLEX[1]
-    said = said + driven * (placed - said)
+    said = said + driven * (_placed(said, high, back) - said)
     # hung, its knee and ankle asked where they are - passive in the robot's step; asked at the kernel's origin (90
     # deg, -0.24 rad), its ask stood 25 deg off the ankle its sole set on the floor, and that much
     # jumped as the hang let go
@@ -218,9 +244,7 @@ def opening(let, q, fr, a, y, out, high, iota, freed, told, sat, posture, bend, 
     ref = q_open.copy()
     ref[modal.CHAIN[:, 1]] += dt * let * (said - ref[modal.CHAIN[:, 1]]) / SLEW_S
     knee = modal.FLEX[1] * ref[modal.CHAIN[:, 1]]
-    behind = np.sqrt(np.maximum(modal.SHANK * modal.SHANK + modal.THIGH * modal.THIGH + 2.0 * modal.SHANK * modal.THIGH * libm.cos(knee)
-                                - high * high, 0.0))
-    lean = libm.arctan2(-behind, high) + libm.arctan2(modal.THIGH * libm.sin(knee), modal.SHANK + modal.THIGH * libm.cos(knee))
+    lean = _leant(knee, high)
     # the robot's pelvis's pitch as asked while its legs are to stand or rest - their weight, out ahead of
     # it, holds its pelvis there, the floor sit's - and as sensed (`modal.pitched`'s first, spelled
     # out) as its back is told to bear, its legs to lift: asked then, their weight hauled the
@@ -234,11 +258,7 @@ def opening(let, q, fr, a, y, out, high, iota, freed, told, sat, posture, bend, 
     aim = (1.0 - told_up) * (fr[modal.PITCH0][0] + modal.PITCH_RAD * out[latent.REF][modal.PITCH]) + told_up * sensed
     hip = modal.FLEX[0] * (knee - lean + aim)
     ankle = (1.0 - bed) * modal.FLEX[2] * lean + bed * laid[modal.CHAIN[:, 2]]
-    # hung, its thigh lies along the seat that holds it, level - its hip a right angle off the robot's pelvis's
-    # pitch as asked -, a passenger's: held at the seat's posture instead (`modal.seat`'s chain to its sole on the
-    # floor) its hip reached its foot down, its thighs sloped off the seat under its lap and its hands hung 4-6 cm
-    # over them, and on the lodge's chair over its popliteal height its toes bore 40-180 N
-    level = modal.FLEX[0] * (0.5 * np.pi + aim)
+    level = _level(aim)
     chain = np.stack([hip + hung * (level - hip), modal.FLEX[1] * knee,
                       ankle + hung * (q[modal.CHAIN[:, 2]] - ankle)], axis=1)
     # both legs at once, each element's ops as a leg's alone (their joints apart): 20 numpy calls where 10

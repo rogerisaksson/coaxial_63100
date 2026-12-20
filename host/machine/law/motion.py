@@ -17,15 +17,14 @@ os.environ.setdefault('OPENBLAS_NUM_THREADS', '1')
 import numpy as np
 
 from machine import libm
-from machine.law import barrier, brace, composer, impedance, latent, modal, release, schema, se2, somatic, supervisor, support
-from machine.body import bemf, capsules, figure, servos
-from machine.senses import estimate, field, grip, inekf, observer, situation, touch
-from machine.moves import cascade, emancipation, seated
+from machine.law import barrier, brace, compiled, composer, latent, modal, release, se2, supervisor
+from machine.body import capsules, figure, servos
+from machine.senses import inekf, observer, touch
 from machine.stack import chain
 from machine.senses import edge
 from machine.texts import ortho
 from machine.eyes import vision
-from machine.way import cocoon, wayfinder
+from machine.way import wayfinder
 from machine.law.upper import step_modal
 
 
@@ -37,7 +36,8 @@ HOP_K = round(0.5 * (0.625 * modal.LIMB_KD[0] * figure.mass() + servos.SERVO['kn
 #: The robot's surety its brace takes it over below (`bw`), WEP surety floor and hop drive ceiling (`[gait.brace]`).
 BRACE_SURETY, WEP_SURETY_MIN, HOP_DRIVE_MAX = (
     brace.B['surety_thresh'], brace.B['wep_surety_min'], brace.B['hop_drive_max'])
-CAPPED_ARITY = 11
+
+
 def axial_k(st):
     """The robot's axial stiffness asked in its latent `st`, the stiffer of where it goes and where it
     comes from, N/m."""
@@ -113,45 +113,59 @@ def gated(g, s, ask):
     return chain.outside(s, ask, g['loads'], float(g['fr'][modal.OMEGA]), float(g['fr'][modal.WEIGHT]), g['told'])
 
 
-
-def control(g, dt):
-    """A pass of the robot's latent loop on what it senses: `g['got']` solved, `g['leg_kp']` its legs'
-    stiffness by their stance."""
-    body, ev, y_in = g['body'], g['every'], g['sense']
+def _heard(g, dt):
+    """(the robot's state, its modes, its latent loop's out, what it weighs released, how far that is unfelt) of a pass
+    `dt` on: its situation read, its text's rows walked, its twist and what it touches told on them (`g['told']`)."""
+    y_in = g['sense']
     g['t_law'] = g['t']
-    s = g['s'] = g['seen_fn'](g, dt * ev)
+    s = g['s'] = g['seen_fn'](g, dt)
     y = g['modal_sensed'](s, g['loads'], g['y'])
     y[modal.CELLS] = y_in[edge.CELLS]
     y[modal.GRIP] = g['held']
     g['into'] = g['read'](g['situations'], g['readings'](
         y, g['fr'], g['a'], g['grip'], g['_touch_v'], float(g['fr'][modal.WEIGHT])))
-    g['waits_backs'](g, dt * ev)
-    out = _step_latent(g, dt * ev)
+    g['waits_backs'](g, dt)
+    out = _step_latent(g, dt)
     # the robot's legs released as told and as what else bears its allows (`emancipation`): weighed, its hands told,
     # unfelt, kept them standing
     told = g['told'] = out[latent.MANIFOLDED].copy()
-    weighed = g['weighed_w'] = g['weighed'](g['observer'], told, float(g['fr'][modal.WEIGHT]), dt * ev)
+    weighed = g['weighed_w'] = g['weighed'](g['observer'], told, float(g['fr'][modal.WEIGHT]), dt)
     out[latent.HELD] *= weighed[0]
-    g['melt_step'](g, out, told, weighed, dt * ev)
-    g['em_step'](g, s, out, told, dt * ev)
+    g['melt_step'](g, out, told, weighed, dt)
+    g['em_step'](g, s, out, told, dt)
     unfelt, lean = g['unfelt_lean'](told, weighed)
-    g['seek'](g['field'], g['field_due'](g, dt * ev), y, lean, float(g['st'][latent.TO][latent.Z][modal.AXIAL]), dt * ev, out)
-    g['twist_fn'](g, dt * ev, out)
+    g['seek'](g['field'], g['field_due'](g, dt), y, lean, float(g['st'][latent.TO][latent.Z][modal.AXIAL]), dt, out)
+    g['twist_fn'](g, dt, out)
     sits = g['situations']
-    g['gripped'](out, g['held'], g['a'][modal.STANCE], sits['caps'], g['into'], sits['floors'], sits['period'], g['eased'], dt * ev)
-    g['touch_fn'](g, out, dt * ev)
-    dq, imp = step_modal(g, s, y, y_in, out)
+    g['gripped'](out, g['held'], g['a'][modal.STANCE], sits['caps'], g['into'], sits['floors'], sits['period'], g['eased'], dt)
+    g['touch_fn'](g, out, dt)
+    return s, y, out, weighed, unfelt
+
+
+def _leant(g, s, y, out, dt):
+    """(the robot's upper body's yield, its ask, how far its head turns): the ask (`upper.step_modal`) turned, banked and
+    ducked by its wayfinder's way."""
+    dq, imp = step_modal(g, s, y, g['sense'], out)
     w_back = float(g.get('_w_back', 0.0))
     imp[modal.HEADED][1] += w_back * (float(g.get('_backing_yaw', 0.0)) - imp[modal.HEADED][1])
-    torso_yaw, head_yaw, reach_rad, elbow_rad, bank_roll = wayfinder.poised(g, s, dt * ev)
-    duck_bend, duck_pitch = wayfinder.ducked(g, s, dt * ev)
+    torso_yaw, head_yaw, reach_rad, elbow_rad, bank_roll = wayfinder.poised(g, s, dt)
+    duck_bend, duck_pitch = wayfinder.ducked(g, s, dt)
     imp[modal.HEADED][1] += torso_yaw
     imp[modal.ROLLED][1] += bank_roll
     imp[modal.REACHED] += reach_rad
     imp[modal.ELBOWED] += elbow_rad
     imp[modal.BEND] += duck_bend
     imp[modal.WANT][1] += duck_pitch
-    sr = g['surety_fn'](g, dt * ev)
+    return dq, imp, head_yaw
+
+
+def control(g, dt):
+    """A pass of the robot's latent loop on what it senses: `g['got']` solved, `g['leg_kp']` its legs'
+    stiffness by their stance."""
+    body, y_in, dt = g['body'], g['sense'], dt * g['every']
+    s, y, out, weighed, unfelt = _heard(g, dt)
+    told, (dq, imp, head_yaw) = g['told'], _leant(g, s, y, out, dt)
+    sr = g['surety_fn'](g, dt)
     bw = libm.sq(max(0.0, 1.0 - libm.quart(sr / BRACE_SURETY)))
     sw = 1.0 - bw
     _, _, d_ax, d_lat = g['surety_vec']
@@ -165,7 +179,7 @@ def control(g, dt):
     lg = g['a'][modal.LET_GO]
     ask['let_cap'], ask['sat'] = g['let_cap'], max(g['sat'], float(g['a'][modal.BORNE]) * max(float(lg[0]), float(lg[1])))
     ask['com_acc'] = g['em_settled'](g, ask['com_acc'], s)
-    g['em_opened'](g, s, ask, dt * ev)
+    g['em_opened'](g, s, ask, dt)
     g['somatic_asked'](g, s, out, told, ask)
     # control's weighing between its parts at once (`upright.weighs`, its C `g['upright']`): what it reads, none of
     # them writes before it is read below
@@ -217,8 +231,8 @@ def _told(g):
 
 def laid(g):
     """The drive-side step laid in C (`wbc_pass.c`, `tools.cores.wbc.Drives`) pointing at `g`'s arrays once
-    (`g['cmd']`), with the law's parts compiled from numpy (`_compiled`) and those written in C (`_cored`)."""
-    _compiled(g)
+    (`g['cmd']`), with the law's parts compiled from numpy (`compiled.laid`) and those written in C (`_cored`)."""
+    compiled.laid(g)
     _cored(g)
     names = [figure.JOINTS[j] for j in g['joints']]
     kept = _drive_arrays(g, names)
@@ -226,48 +240,6 @@ def laid(g):
     from tools.cores import quick_law, tick
     g['tick'] = tick.laid(g, HOP_K, se2.WEP_S, se2.WEP_FILL)
     quick_law.laid(g)
-
-
-def _compiled(g):
-    """The law's numpy compiled, a part each (`tools.cores.bodied`)."""
-    from tools.cores import bodied
-    g['estimated'] = bodied.on_body(estimate.step, 'estimate', (0, 2), body=1)
-    g['felt'] = bodied.on_args(grip.felt, 'felt', (0, 1, 2, 3, 4, 5, 6, 8))
-    g['weighed'] = bodied.on_args(observer.weighed, 'weighed', (0, 1, 2, 3))
-    g['clear'] = bodied.on_body(capsules.felt, 'clear', (1,))
-    g['gap'] = bodied.on_shapes(wayfinder.gap, 'gap', (0, 1, 2, 3, 4, 5))
-    g['rooms'] = bodied.on_shapes(cocoon.rooms_of, 'rooms', (0, 1, 2, 3, 4, 5))     # the cocoon's room along a way
-    g['outside'] = bodied.on_args(grip.outside, 'outside', (0, 1))
-    g['sloped'] = bodied.on_args(grip.sloped, 'sloped', (0, 1))     # each sole's slope (`ask['mu']`): numpy's 24 us
-    g['readings'] = bodied.on_args(situation.readings, 'readings', (0, 1, 2, 3, 4, 5))
-    g['read'] = bodied.on_args(situation.read, 'read', (0, 1))
-    g['modes'] = bodied.on_args(modal.read, 'modes', (0, 1, 2))     # the robot's modes said to its page (`sprung.state`)
-    g['pitched'] = bodied.on_args(modal.pitched, 'pitched', (0, 1))     # the robot's trunk reclined (`modal.given`)
-    g['capped'] = bodied.on_args(somatic.capped, 'capped', tuple(range(CAPPED_ARITY)))     # the robot's ask's caps (`somatic.asked`)
-    g['told_on'] = bodied.on_args(emancipation.on_floor, 'told_on', tuple(range(6)))     # `emancipation.told_on`
-    g['settling'] = bodied.on_args(emancipation.settling, 'settling', tuple(range(10)))     # `emancipation.settled`
-    g['bounds'] = bodied.on_args(bemf.bounds, 'bounds', (0, 1))     # the robot's drives' torque bounds at their speeds
-    g['gripped'] = bodied.on_args(situation.gripped, 'gripped', tuple(range(9)))
-    g['sured'] = bodied.on_args(brace.sured, 'sured', tuple(range(8)))     # the robot's ask and posture by its surety
-    g['released'] = bodied.on_args(release.released, 'released', (0, 1, 2, 3, 5))     # the joints' clamps' shares
-    g['poses'] = bodied.on_args(modal.poses, 'poses', (0, 1, 2, 3, 4, 5, 6, 7, 9, 10))
-    g['ringed'] = bodied.on_shapes(barrier.ringed, 'ringed', (0, 1, 2, 3, 4, 5))
-    g['ringed_ahead'] = list(barrier.HULLS)
-    g['modal_sensed'] = bodied.on_args(modal.sensed, 'modal_sensed', (0, 1, 2))     # the robot's sensing's arrays walked in C
-    # the robot's edge's `y` an input of each, not a constant: guarded as one, a world laid anew (its own `y`) traced
-    # and held both again, each held kept (`kept`) - 13 MB a world
-    g['inekf_points'] = bodied.on_body(inekf.points, 'inekf_points', (1, 2, 3))
-    g['inekf_step'] = bodied.on_args(inekf.step, 'inekf', (0, 1, 2, 3, 4))
-    from tools.cores import inekf as c_inekf
-    g['inekf_glue'] = c_inekf.glued()     # `inekf.stepped`'s arithmetic around its points and step, in C
-    g['seek'] = bodied.on_args(field.seek, 'seek', (0, 1, 2, 3, 4, 6))
-    g.update(cascade.compiled())
-    g['kept'] = bodied.on_args(seated.kept, 'kept', (0, 1, 2, 3, 4, 5))
-    g['shield'] = bodied.on_args(schema.shield, 'shield', (0, 1, 2, 3, 4, 5, 6))
-    g['impedance'] = bodied.on_args(impedance.ask, 'impedance', (0, 1, 2, 3))
-    g['latent'] = bodied.on_shapes(latent.step, 'latent', (0, 1, 2, 3, 4))
-    g['_tab_pad'] = latent.pads()
-    g['couple'] = bodied.on_args(support.couple, 'couple', (0, 1, 2, 3, 4, 5))
 
 
 def _cored(g):

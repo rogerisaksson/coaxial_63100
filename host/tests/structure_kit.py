@@ -410,10 +410,11 @@ def _fn_ast(rel, name):
 
 
 def _laid_hooks():
-    """(all motion.control hooks on `g`, the non-bodied subset) from `motion.laid` and `cascade.compiled`."""
-    laid, comp = _fn_ast('machine/law/motion.py', 'laid'), _fn_ast('machine/moves/cascade.py', 'compiled')
+    """(all motion.control hooks on `g`, the non-bodied subset) from what `motion.laid` lays and `cascade.compiled`."""
+    laid = (_fn_ast('machine/law/compiled.py', 'laid'), _fn_ast('machine/law/motion.py', '_cored'))
+    comp = _fn_ast('machine/moves/cascade.py', 'compiled')
     bodied_k, other_k = set(), {'solves'}
-    for n in ast.walk(laid):
+    for n in (n for part in laid for n in ast.walk(part)):
         if not (isinstance(n, ast.Assign) and len(n.targets) == 1):
             continue
         pairs = (list(zip(n.targets[0].elts, n.value.elts))

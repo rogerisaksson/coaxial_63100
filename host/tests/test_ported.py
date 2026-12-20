@@ -80,8 +80,8 @@ def test_the_robots_touch_in_c_as_it_walks(report, c):
         soled = touch.soles(g['body'], g['sense'][edge.TOUCH].reshape(-1, 3), g['_skin_ids'], g['_tips'], g['y'],
                             g['fr'], g['a'][modal.STANCE])
         t0 = time.perf_counter()
-        want = touch.stepped(g['sense'], vel, g['y'], g['fr'], a, g['st'], out, g['rest'], state, soled, asked, twist,
-                             tw_on, heading, dt)
+        want = touch.stepped(g['sense'], vel, g['y'], g['fr'], a, g['st'], out, rest=g['rest'], state=state, soled=soled,
+                             asked=asked, twist=twist, tw_on=tw_on, heading=heading, dt=dt)
         t1 = time.perf_counter()
         got = real(asked, twist, tw_on, heading, dt, vel)
         spent[0].append(time.perf_counter() - t1)
@@ -165,7 +165,7 @@ def test_the_robots_waits_in_c_as_it_walks(report, c):
             mine, st = tab.copy(), g['st'].copy()
             t0 = time.perf_counter()
             want = [py_waits.held_rows(mine, g['a'], g['out'], t, dt, held_s),
-                    py_waits.risen_rows(mine, g['y'], g['fr'], g['a'], g['st'], t, dt, prop_until),
+                    py_waits.risen_rows(mine, g['y'], g['fr'], g['a'], g['st'], t, dt, prop_until=prop_until),
                     py_waits.landed_rows(mine, g['y'], g['st'], t, dt), py_waits.sunk_rows(mine, g['y'], g['fr'], t, dt),
                     py_waits.borne_rows(mine, g['y'], g['fr'], t, dt)]
             py_waits.latched_rows(mine, g['y'], g['fr'], g['a'], st, t, dt)
@@ -336,8 +336,9 @@ def test_the_robots_brace_in_c_as_it_walks(report, c):
         def blend(self, M, Ms, q, v, h, posture, qacc, tau, over, sw, bw, d_ax, d_lat, w_hop, w_up, stance):
             mine = (qacc.copy(), tau.copy(), over.copy())
             t0 = time.perf_counter()
-            want = brace.braced(M, Ms, q, v, h, posture, *mine, sw, bw, d_ax, d_lat, w_hop, w_up, stance, g['brace'],
-                                body.act, g['_acv_sh'], g['_cv_sh'], body.clamp, g['free_kp'], g['legs'])
+            want = brace.braced(M, Ms, q, v, h, posture, mine[0], tau=mine[1], over=mine[2], sw=sw, bw=bw, d_ax=d_ax,
+                                d_lat=d_lat, w_hop=w_hop, w_up=w_up, stance=stance, brace=g['brace'], act=body.act,
+                                acv=g['_acv_sh'], cv=g['_cv_sh'], clamp=body.clamp, free_kp=g['free_kp'], legs=g['legs'])
             t1 = time.perf_counter()
             got = real.blend(M, Ms, q, v, h, posture, qacc, tau, over, sw, bw, d_ax, d_lat, w_hop, w_up, stance)
             spent[0].append(time.perf_counter() - t1)

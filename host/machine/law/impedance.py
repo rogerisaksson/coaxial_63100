@@ -25,13 +25,12 @@ import numpy as np
 from machine import libm
 from machine.body import gait
 from machine.senses import borne
-from machine.law import latent, poise, rocker, stride, swing, treads, vault
+from machine.law import latent, poise, rocker, rocking, stride, swing, treads, vault
 from machine.law.posed import posed
-from machine.law.modal import ANKLE_H, AXIAL, AXIAL_M, BEGUN, BEND, BORNE, CELL, CLEAR_M, COM, COM_ACC, DRIVE, DT, DUCKING, EDGE, FLOOR, FOOTPRINT, G, GOING, GRIP, GROUND, HANDS, DIP, AIM, MEET, STRODE, HEELED, HIP, HIPS_BY, HOT, KNEE, LATERAL, LEAD, LET_GO, LIFT, LOAD, LOWEST, MAP_ALONG, MAP_AT, MAP_N, MAP_RISE, MAP_WAY, MASS, NEED, OUTSIDE, PITCH, PLANTED, PITCH_RAD, PREFOLD, PROP, RAISE, REACH0, REST_AT, REST_ON, RESTS, ROCK, ROT, SAGITTAL, SETTLE, SOLE, SOLE_ACC, SPLIT, STANCE, STRIDES, SWINGS, TILT, TILT_RATE, TIPPED, UNIT, VCOM, VHEAD, VSOLE, W0, WEIGHT, WIDTH, reading, shortened, under
+from machine.law.modal import ANKLE_H, AXIAL, AXIAL_M, BEGUN, BORNE, CELL, CLEAR_M, COM, COM_ACC, DRIVE, DT, DUCKING, EDGE, FLOOR, FOOTPRINT, G, GOING, GRIP, GROUND, HANDS, DIP, AIM, MEET, STRODE, HEELED, HIP, HIPS_BY, HOT, KNEE, LATERAL, LEAD, LET_GO, LIFT, LOAD, LOWEST, MAP_ALONG, MAP_AT, MAP_N, MAP_RISE, MAP_WAY, MASS, NEED, OUTSIDE, PITCH, PLANTED, PITCH_RAD, PROP, RAISE, REACH0, REST_AT, REST_ON, RESTS, ROCK, ROT, SAGITTAL, SOLE, SOLE_ACC, SPLIT, STANCE, STRIDES, SWINGS, TILT, TIPPED, UNIT, VCOM, VHEAD, VSOLE, W0, WEIGHT, WIDTH, reading, shortened, under
 from machine.law.poise import HALF_M, TINY
 from machine.law.stride import ALONG, LEFT, LIMBS, UP
 from machine.law.swing import BETWEEN, FREE_BY, HOT3
-from machine.stack.wbc import TURN_KD
 
 #: The robot's springs' numbers, its build's (`[gait.impedance]`: each with what it was found at,
 #: `machine.body.gait`).
@@ -59,49 +58,95 @@ def ask(out, y, fr, a):
     rot = fr[ROT].reshape(3, 3)
     stood, begun, was, thrown = a[STANCE].copy(), a[BEGUN].copy(), a[SWINGS].copy(), 1.0 - poise.clip(out[latent.HELD], 0.0, 1.0)
     z, zd, legs, turn, spun = reading(y, fr, stood)
-    turns, sway, psi, beat = out[latent.TURNS], out[latent.SWAY], out[latent.PSI], out[latent.PSI][LIFT]
+    turns, sway, psi = out[latent.TURNS], out[latent.SWAY], out[latent.PSI]
     c, v, vh = rot @ y[COM], rot @ y[VCOM], rot @ y[VHEAD]
     om = np.sqrt(G / np.maximum(c[UP] - fr[FLOOR], LOW_M))
     soles, shod = y[SOLE].reshape(2, 3), y[VSOLE].reshape(2, 3) @ rot.T
-    tilt, tilting = y[TILT], y[TILT_RATE]
+    tilt = y[TILT]
     flat, xi = (soles @ rot.T)[:, :2], c[:2] + v[:2] / om
     low, high = poise.boxes(flat, a[EDGE], tilt)
     floors, rise = under(y, fr, stood)
     propped, prop = borne.latched(y, rot, a, fr[DT])
-    # the lift's own rhythm is the stride's clearance, not a sole's place
-    tone = sway[LIFT] * np.array([libm.sin(beat), turns * libm.cos(beat), -turns * turns * libm.sin(beat)])
-    ref, rate, acc = (out[part] - HOT[LIFT] * t for part, t in zip((latent.REF, latent.RATE, latent.ACC), tone))
+    ref, rate, acc = _told(out)
     up = LIMBS * ref[LIFT]
-    # the robot's capture point past the soles that stood - past its ZMP's margin in them - steps it while the
-    # rows hold the polygon: let go, a push stepped a sole at its end (0/497 N)
-    still = 1.0 - poise.clip(np.linalg.norm(sway) / TINY, 0.0, 1.0)
-    out_of = poise.BIG * (1.0 - stood)[:, None]
-    lifted = out_of * np.maximum(1.0 - still, np.maximum(a[SWINGS], np.maximum(up > poise.LIFT_EPS, y[LOWEST] - floors > 0.5 * CLEAR_M)))[:, None]
-    lo, hi = poise.boxes(flat, 0.0 * a[EDGE], tilt)
-    beyond = xi - poise.clip(xi, *poise.spanned((lo + out_of).min(axis=0), (hi - out_of).max(axis=0), prop))
-    past = np.linalg.norm(xi - poise.clip(xi, *poise.spanned((lo + lifted).min(axis=0), (hi - lifted).max(axis=0), prop)))
-    a[NEED] = (1.0 - propped) * stood.max() * poise.clip(past / poise.MARGIN_M, 0.0, 1.0) * poise.clip(out[latent.HELD], 0.0, 1.0)
+    still, beyond = _needed(out, y, a, xi, flat, sway, up, floors=floors, stood=stood, propped=propped, prop=prop)
     phi_w, lat0 = stride.swings(sway[DRIVE], turns, a[GOING]), ref[LATERAL] - sway[LATERAL] * libm.sin(psi[LATERAL])
     stepping, way, sweep, phi, on, off, u, flying, swung = stride.beat(
         sway[DRIVE], psi[DRIVE], sway[LATERAL], psi[LATERAL], turns,
         a[SWINGS], a[NEED], lead=a[LEAD], split=a[SPLIT], begun=begun, stood=stood, phi_w=phi_w, thrown=thrown, lat=lat0)
     a[SWINGS], a[SPLIT] = off, stride.split(a[SPLIT], out[latent.HELD], turns, fr[DT], stride.first(a[NEED], still, out[latent.RATE], a[SWINGS], stood, sway[DRIVE], out[latent.ASKED][DRIVE], lat=lat0, beyond=beyond, loads=y[LOAD], phi=phi, phi_w=phi_w))
     driven, swung, kp, kd = _springs(out, fr[MASS], sway, om, swung, begun)
-    # a swing goes ahead of its rhythm as far as lands it before the robot's capture point is a reach across past the
-    # soles that stood, its own side of them - along the way too while its rhythm is still, no stride pacing its steps:
-    # landed from the run's held leap its capture point ran on at 1.6 m/s, a swing at the still rhythm's pace took
-    # 0.40 s and the robot went over a sole's ball; told to stop, before it vaults a reach past one (`vault.vaulted`)
+    hurry = _hurries(out, fr, a, (xi, c, flat), (on, u, flying, swung), beyond=beyond, still=still, stood=stood, om=om, kp=kp)
+    limbs = np.maximum(stepping, off)     # as far as the stride or its own swing has it
+    lat_dc = stepping * lat0
+    cruise, across, rest = _resting(fr, rot, xi, turns, a[GOING], stride.cruises(way, sway[DRIVE], turns, a[GOING], phi_w), ACROSS_GAIN * lat_dc)
+    ref, z, zd, dvh = _speeds(fr, (v, vh), (cruise, across), ref, rate, z, zd,
+                              stood=stood, still=still, propped=propped, thrown=thrown, stepping=stepping)
+    zdd = acc + kp * (ref - z) + kd * (rate - zd)
+    hands, both = _placed(fr, zdd)
+    swaying = (np.abs(ref[LATERAL] - lat_dc - z[LATERAL]) < ON[0]) & (np.abs(rate[LATERAL] - zd[LATERAL]) < ON[1])
+    hips = y[HIP].reshape(2, 3) @ rot.T
+    long = fr[REACH0] - AXIAL_M * fr[HIPS_BY] * np.maximum(ref[AXIAL], 0.0)
+    short_h = _excess(hips, floors, long, propped)
+    up = up + thrown * short_h / CLEAR_M
+    stance, zmp = poise.stands(poise.ignited(c[:2] + both[:2] / (om * om), xi, flat, om, (sweep, phi, phi_w, turns, stepping), stood, was, need=a[NEED], own=stride.ignites(sway[DRIVE], out[latent.ASKED][DRIVE], lat0)), xi, low, high, om, out[latent.HELD], up, swaying=swaying,
+                               beat=(sweep, off, flying, 1.0 * (tilt - rocker.pitched(fr[GROUND]) >= stride.HEEL_RAD)),
+                               bears=(y[LOAD], y[LOWEST] - floors, y[LOWEST] - fr[FLOOR], y[VCOM][1], y[PROP] * fr[WEIGHT]), stood=stood, prop=prop, driven=driven)
+    stance = stance * (1.0 - a[LET_GO])
+    grounded, aloft, upright = np.maximum(stance.max(), propped), 1.0 - stance, stance.max() * (1.0 - propped)
+    flew = swing.flew(thrown, grounded, v, y[LOWEST] - floors, shod)
+    bears = (stance + TINY) / (stance.sum() + 2.0 * TINY)
+    along, reach = _gripped(y, (om * om) * (c[:2] - zmp), bears, c[UP] - fr[FLOOR])
+    cruise, meet, top, land, adj, over, apart = _landings(y, fr, a, rot, c, flat, xi, cruise=cruise * (np.abs(out[latent.ASKED][DRIVE]) > TINY), om=om, turns=turns, wide=2.0 * fr[W0] * (1.0 + ref[WIDTH]), across=across, reach=reach, stood=stood, u=u, flying=flying, flown=flew, rest=rest)
+    rock, reach_h = rocking.rocked(y, fr, a, rot, (ref, rate, acc), (soles, hips[:, ALONG], floors, long), (off, u, stepping), stance=stance)
+    com = _risen(out, y, fr, a, (legs, adj, hips, shod, floors, reach_h), (z, zd, ref, rate, acc, kp, kd), (stance, stood, bears, aloft, upright, grounded, propped),
+                 v=v, along=along, dvh=dvh, short_h=short_h, flying=flying)
+    lift2, clear = _cleared(out, fr, a, (phi, turns, stepping, phi_w), (u, flying, off, swung), (rock[0], rock[1], tilt), (top, land),
+                            hurry=hurry, propped=propped, aloft=aloft, short_h=short_h)
+    free, frame = swing.free(y, fr, (rot, v, om, shod, floors, rise), (ref, rate, acc, kp, kd, hands), clear, stance, cruise,
+                             grounded=grounded, propped=propped)
+    (free, went, strides, level), fell = swing.hung(free, (stride.goes(a[AIM].reshape(2, 2), flat, shod, v, u, off, turns * np.sqrt(hurry) / (1.0 - begun), kp=kp[FREE_BY][:2], kd=kd[FREE_BY][:2], phi_w=phi_w), a[AIM].reshape(2, 2), flat, v, stride.eased(u, off)),
+                                                    limbs * np.maximum(grounded, stride.flown(a[STRODE], off, stood, u, thrown, 1.0 * (v[UP] > 0.0))), flew, (lift2, y[LOWEST] - floors, shod), (kp, kd)), ((1.0 - grounded) * com) @ rot
+    a[SOLE_ACC] = ((1.0 - strides) * (free @ frame + ((1.0 - grounded * BETWEEN) * com) @ rot) + strides * (fell + went @ rot)).ravel()
+    a[SOLE_ACC], a[RESTS] = swing.rested(a[SOLE_ACC], out, (grounded, aloft, strides), (kp, kd), (floors, y, shod, rot))
+    a[TIPPED] = rocking.pitch_asked(y, fr, aloft * stride.eased(u, off), level, rock, (kp[ROCK], kd[ROCK]), bears)
+    a[GOING] += fr[DT] / GOING_S * ((y[VSOLE].reshape(2, 3) @ rot[ALONG]).mean() - a[GOING])
+    a[STANCE], a[COM_ACC], a[STRIDES], a[BORNE], a[BEGUN], a[DIP], a[STRODE] = stance, com @ rot, stepping, propped, stride.begins(begun, was, stood, stance, on, off, phi, phi_w=phi_w, thrown=thrown), reach_h - (hips[:, UP] - floors), strides[:, 0]
+    posed(out, y, fr, a, (z, ref, rate, acc, kp, kd), (turn, spun), up, folds=aloft * (1.0 - limbs), still=still)
+    return a
+
+
+def _needed(out, y, a, xi, flat, sway, up, *, floors, stood, propped, prop):
+    """(how still the robot's rhythm is, 0 to 1, its capture point past the soles that stood): past its ZMP's margin in
+    them it steps the robot (`a[NEED]`) while the rows hold the polygon - let go, a push stepped a sole at its end (0/497 N)."""
+    still = 1.0 - poise.clip(np.linalg.norm(sway) / TINY, 0.0, 1.0)
+    out_of = poise.BIG * (1.0 - stood)[:, None]
+    lifted = out_of * np.maximum(1.0 - still, np.maximum(a[SWINGS], np.maximum(up > poise.LIFT_EPS, y[LOWEST] - floors > 0.5 * CLEAR_M)))[:, None]
+    lo, hi = poise.boxes(flat, 0.0 * a[EDGE], y[TILT])
+    beyond = xi - poise.clip(xi, *poise.spanned((lo + out_of).min(axis=0), (hi - out_of).max(axis=0), prop))
+    past = np.linalg.norm(xi - poise.clip(xi, *poise.spanned((lo + lifted).min(axis=0), (hi - lifted).max(axis=0), prop)))
+    a[NEED] = (1.0 - propped) * stood.max() * poise.clip(past / poise.MARGIN_M, 0.0, 1.0) * poise.clip(out[latent.HELD], 0.0, 1.0)
+    return still, beyond
+
+
+def _hurries(out, fr, a, where, beat, *, beyond, still, stood, om, kp):
+    """How far ahead of its rhythm each swing goes: as far as lands it before the robot's capture point is a reach across
+    past the soles that stood, its own side of them - along the way too while its rhythm is still, no stride pacing its
+    steps: landed from the run's held leap its capture point ran on at 1.6 m/s, a swing at the still rhythm's pace took
+    0.40 s and the robot went over a sole's ball; told to stop, before it vaults a reach past one (`vault.vaulted`)."""
+    (xi, c, flat), (on, u, flying, swung) = where, beat
     aside = stood.max() * np.maximum(np.maximum(LIMBS * beyond[LEFT], 0.0), still * np.abs(beyond[ALONG]))
     # past a lone standing sole's own side no swing reaches: never in a plain walk
     a[OUTSIDE] = (stood * (stood.sum() < 1.5)) @ np.maximum(LIMBS * beyond[LEFT], 0.0)
     hurry = 1.0 + flying * (stride.hurried(aside, om, u, swung, kp[FREE_BY][:2], vault.vaulted(xi, c, flat, stood, om, out[latent.ASKED][DRIVE])) - 1.0)
     a[LEAD] = on * (a[LEAD] + fr[DT] * swung * (hurry - 1.0))
-    # a limb strides as far as the stride or its own swing has it
-    limbs = np.maximum(stepping, off)
-    # along the way the centre of mass is damped to the cruise, not to the soles' middle: damped to that it
-    # stopped between steps and each sole waited for its
-    lat_dc = stepping * lat0
-    cruise, across, rest = _resting(fr, rot, xi, turns, a[GOING], stride.cruises(way, sway[DRIVE], turns, a[GOING], phi_w), ACROSS_GAIN * lat_dc)
+    return hurry
+
+
+def _speeds(fr, moving, told, ref, rate, z, zd, *, stood, still, propped, thrown, stepping):
+    """(the modes' references, places and rates off the robot's speeds, its head's lag): `moving` its centre's and its
+    head's, `told` its cruise and its speed across; its height lifted by what they leave of it over a still rhythm."""
+    (v, vh), (cruise, across) = moving, told
     dv2 = libm.sq(v[ALONG] - cruise - HALF_M * rate[SAGITTAL]) + libm.sq(v[LEFT] - across - fr[W0] * rate[LATERAL])
     dvh = np.array([vh[ALONG] - v[ALONG] - HALF_M * PITCH_RAD * rate[PITCH], vh[LEFT] - v[LEFT], vh[UP] - v[UP]])
     dvh4 = libm.sq(dvh * dvh)
@@ -113,43 +158,16 @@ def ask(out, y, fr, a):
     zd = (zd + HOT[SAGITTAL] * ((v[ALONG] - cruise + dvh[0]) / HALF_M - zd[SAGITTAL])
           + np.maximum(stepping, propped) * HOT[LATERAL] * ((v[LEFT] - across) / fr[W0] - zd[LATERAL])
           + HOT[LATERAL] * (dvh[1] / fr[W0]))
-    zdd = acc + kp * (ref - z) + kd * (rate - zd)
-    # the robot's limbs' places as its modes ask them; their sum's acceleration is its centre of mass's, the
-    # other way; its ZMP into its soles, and which of them stand
-    hands = HANDS * fr[UNIT][:, None, None]
-    both = np.einsum('nia,n->ia', hands, zdd).mean(axis=0)
-    swaying = (np.abs(ref[LATERAL] - lat_dc - z[LATERAL]) < ON[0]) & (np.abs(rate[LATERAL] - zd[LATERAL]) < ON[1])
-    hips = y[HIP].reshape(2, 3) @ rot.T
-    long = fr[REACH0] - AXIAL_M * fr[HIPS_BY] * np.maximum(ref[AXIAL], 0.0)
-    # a prop bearing the robot higher than its legs are asked lifts its soles once the polygon is let go and
-    # eases its height's spring by the excess (`pressed`): down the soles bore 0.61 of the robot on the bed
-    short_h = propped * np.maximum((hips[:, UP] - floors).mean() - (ANKLE_H + long), 0.0)
-    up = up + thrown * short_h / CLEAR_M
-    stance, zmp = poise.stands(poise.ignited(c[:2] + both[:2] / (om * om), xi, flat, om, (sweep, phi, phi_w, turns, stepping), stood, was, need=a[NEED], own=stride.ignites(sway[DRIVE], out[latent.ASKED][DRIVE], lat0)), xi, low, high, om, out[latent.HELD], up, swaying=swaying,
-                               beat=(sweep, off, flying, 1.0 * (tilt - rocker.pitched(fr[GROUND]) >= stride.HEEL_RAD)),
-                               bears=(y[LOAD], y[LOWEST] - floors, y[LOWEST] - fr[FLOOR], y[VCOM][1], y[PROP] * fr[WEIGHT]), stood=stood, prop=prop, driven=driven)
-    stance = stance * (1.0 - a[LET_GO])
-    grounded, aloft, upright = np.maximum(stance.max(), propped), 1.0 - stance, stance.max() * (1.0 - propped)
-    flew = swing.flew(thrown, grounded, v, y[LOWEST] - floors, shod)
-    bears = (stance + TINY) / (stance.sum() + 2.0 * TINY)
-    along = (om * om) * (c[:2] - zmp)
-    # along the floor no harder than the standing soles' grip gives: on ice (0.02) a step asked a sole 0.85 of
-    # its load across and it slid
-    along = along * np.minimum(1.0, (bears @ y[GRIP]) * G / np.maximum(np.linalg.norm(along), TINY))
-    # striding: where a sole lands, how it is pitched, how a standing one is turned
-    # a sole lands no further from the robot than its leg can push along itself inside its grip's cone: on
-    # ice (0.1) a sole landed 0.3 m ahead of it as the other slid, slid too, and the robot fell
-    reach = np.minimum(stride.REACH_M, (bears @ y[GRIP]) * (c[UP] - fr[FLOOR]))
-    cruise, meet, top, land, adj, over, apart = _landings(y, fr, a, rot, c, flat, xi, cruise=cruise * (np.abs(out[latent.ASKED][DRIVE]) > TINY), om=om, turns=turns, wide=2.0 * fr[W0] * (1.0 + ref[WIDTH]), across=across, reach=reach, stood=stood, u=u, flying=flying, flown=flew, rest=rest)
-    tip, tipping, tipped = rocker.rocks(ref[ROCK], rate[ROCK], acc[ROCK])
-    a[PREFOLD], short = rocker.folds(off * (1.0 - u), y[LOAD], fr[KNEE] + a[BEND])
-    a[HEELED], flatten, a[EDGE], rounds, reach_h = rocker.heels(
-        (soles @ rot.T, tilt, tilting), hips[:, ALONG], floors, long, short, off,
-        tip, stance=stance, stepping=stepping, was=a[HEELED], dt=fr[DT], ground=fr[GROUND])
-    a[SETTLE] = np.concatenate([flatten[:, None] * rot[LEFT], rounds @ rot], axis=1).ravel()
-    # up as the robot's height's spring asks of its standing legs' length: each leg's acceleration along
-    # itself, less what its going over it gives it, by how far over its ankle its hip is - its centre of mass
-    # less than its hips -; its heel asked up as holds its hip at the height it rises for (`vault.vaults`)
+    return ref, z, zd, dvh
+
+
+def _risen(out, y, fr, a, limbs, modes, held, *, v, along, dvh, short_h, flying):
+    """The robot's centre of mass's acceleration asked, m/s^2 (3,), `modes`' axial place and rate told its legs' in place:
+    up as its height's spring asks of its standing legs' length: each leg's acceleration along itself, less what its going
+    over it gives it, by how far over its ankle its hip is - its centre of mass less than its hips -; its heel asked up
+    as holds its hip at the height it rises for (`vault.vaults`)."""
+    (legs, adj, hips, shod, floors, reach_h), (z, zd, ref, rate, acc, kp, kd) = limbs, modes
+    stance, stood, bears, aloft, upright, grounded, propped = held
     axial, (a[DUCKING], duck) = shortened((legs[0], legs[1] + adj, legs[2]), fr, stance), stride.ducked(out[latent.DUCKED], a[DUCKING], stance, stood, fr[DT])
     air = propped * aloft
     z += HOT[AXIAL] * (axial[0] - (bears @ (air * np.maximum(y[LOWEST] - floors, 0.0))) / (AXIAL_M * fr[HIPS_BY]) - z[AXIAL])
@@ -160,29 +178,49 @@ def ask(out, y, fr, a):
     # borne off the robot's soles alone (propped, its floor sit's legs threw it back at 110-330 N), up as its
     # height asks
     lifted = upright * (bears @ risen) / fr[HIPS_BY] - (1.0 - upright) * AXIAL_M * pressed
-    com = grounded * np.array([along[0], along[1], poise.clip(lifted, -G, THROW_M_S2)]) + (1.0 - grounded) * FALLS
+    return grounded * np.array([along[0], along[1], poise.clip(lifted, -G, THROW_M_S2)]) + (1.0 - grounded) * FALLS
+
+
+def _cleared(out, fr, a, rhythm, beat, pitch, floor, *, hurry, propped, aloft, short_h):
+    """(how high each swing lifts, m, what it clears by): what a sole met (`machine.senses.touch`) the robot's swings clear,
+    for a turn of its rhythm; borne off its soles, a sole off the floor is no swing: it hovers CLEAR_M over the floor
+    under it - clearing what it met, sat with one sole lifted as the seat struck, that sole rose 16 cm and the robot fell."""
+    (phi, turns, stepping, phi_w), (u, flying, off, swung), (tip, tipping, tilt), (top, land) = rhythm, beat, pitch, floor
     late = stride.lates(phi, turns, stepping, phi_w)
-    # what a sole met (`machine.senses.touch`) the robot's swings clear, for a turn of its rhythm; borne off
-    # its soles, a sole off the floor is no swing: it hovers CLEAR_M over the floor under it - clearing what
-    # it met, sat with one sole lifted as the seat struck, that sole rose 16 cm and the robot fell
     a[RAISE] -= fr[DT] * turns / (2.0 * np.pi) * a[RAISE]
     lift2 = np.maximum(CLEAR_M * (1.0 + np.abs(out[latent.SWAY][LIFT])) + a[RAISE], top + 2.0 * CLEAR_M) * (1.0 - propped) + CLEAR_M * propped
-    clear = aloft * (stride.clears(u, np.maximum(flying, off), swung, lift2, tip, tipping, tilt, late=late, land=land, hurry=hurry)
-                     + HOT3[ALONG][:, None] * short_h)
-    free, frame = swing.free(y, fr, (rot, v, om, shod, floors, rise), (ref, rate, acc, kp, kd, hands), clear, stance, cruise,
-                             grounded=grounded, propped=propped)
-    (free, went, strides, level), fell = swing.hung(free, (stride.goes(a[AIM].reshape(2, 2), flat, shod, v, u, off, turns * np.sqrt(hurry) / (1.0 - begun), kp=kp[FREE_BY][:2], kd=kd[FREE_BY][:2], phi_w=phi_w), a[AIM].reshape(2, 2), flat, v, stride.eased(u, off)),
-                                                    limbs * np.maximum(grounded, stride.flown(a[STRODE], off, stood, u, thrown, 1.0 * (v[UP] > 0.0))), flew, (lift2, y[LOWEST] - floors, shod), (kp, kd)), ((1.0 - grounded) * com) @ rot
-    a[SOLE_ACC] = ((1.0 - strides) * (free @ frame + ((1.0 - grounded * BETWEEN) * com) @ rot) + strides * (fell + went @ rot)).ravel()
-    a[SOLE_ACC], a[RESTS] = swing.rested(a[SOLE_ACC], out, (grounded, aloft, strides), (kp, kd), (floors, y, shod, rot))
-    # a sole's pitch on the rock's own spring, from the floor's under the soles that stand; the loop's turn
-    # law asked for what gives that
-    a[TIPPED] = tilt + (aloft * stride.eased(u, off) * (level * tipped + kp[ROCK] * (level * tip + bears @ rocker.pitched(fr[GROUND]) - tilt) + rocker.settles(kp[ROCK], kd[ROCK]) * (level * tipping - tilting))
-                        + TURN_KD[1] * tilting) / TURN_KD[0]
-    a[GOING] += fr[DT] / GOING_S * ((y[VSOLE].reshape(2, 3) @ rot[ALONG]).mean() - a[GOING])
-    a[STANCE], a[COM_ACC], a[STRIDES], a[BORNE], a[BEGUN], a[DIP], a[STRODE] = stance, com @ rot, stepping, propped, stride.begins(begun, was, stood, stance, on, off, phi, phi_w=phi_w, thrown=thrown), reach_h - (hips[:, UP] - floors), strides[:, 0]
-    posed(out, y, fr, a, (z, ref, rate, acc, kp, kd), (turn, spun), up, folds=aloft * (1.0 - limbs), still=still)
-    return a
+    return lift2, aloft * (stride.clears(u, np.maximum(flying, off), swung, lift2, tip, tipping, tilt, late=late, land=land, hurry=hurry)
+                           + HOT3[ALONG][:, None] * short_h)
+
+
+def _told(out):
+    """The modes' references, rates and accelerations told, the lift's own rhythm off them: it is the stride's clearance,
+    not a sole's place."""
+    turns, beat = out[latent.TURNS], out[latent.PSI][LIFT]
+    tone = out[latent.SWAY][LIFT] * np.array([libm.sin(beat), turns * libm.cos(beat), -turns * turns * libm.sin(beat)])
+    return (out[part] - HOT[LIFT] * t for part, t in zip((latent.REF, latent.RATE, latent.ACC), tone))
+
+
+def _placed(fr, zdd):
+    """(the robot's limbs' places a unit of each of its modes, their sum's acceleration (2, 3)): its centre of mass's, the
+    other way; its ZMP into its soles, and which of them stand, are read off it."""
+    hands = HANDS * fr[UNIT][:, None, None]
+    return hands, np.einsum('nia,n->ia', hands, zdd).mean(axis=0)
+
+
+def _excess(hips, floors, long, propped):
+    """How much higher, m, a prop bears the robot than its legs, `long`, are asked: it lifts its soles once the polygon is
+    let go and eases its height's spring (`_risen`'s `pressed`) - down the soles bore 0.61 of the robot on the bed."""
+    return propped * np.maximum((hips[:, UP] - floors).mean() - (ANKLE_H + long), 0.0)
+
+
+def _gripped(y, along, bears, high):
+    """(the robot's acceleration `along` the floor, how far from it a sole may land, m): no harder than the standing soles'
+    grip gives - on ice (0.02) a step asked a sole 0.85 of its load across and it slid -, no further than its leg `high`
+    can push along itself inside its grip's cone: on ice (0.1) a sole landed 0.3 m ahead of it as the other slid, slid
+    too, and the robot fell."""
+    along = along * np.minimum(1.0, (bears @ y[GRIP]) * G / np.maximum(np.linalg.norm(along), TINY))
+    return along, np.minimum(stride.REACH_M, (bears @ y[GRIP]) * high)
 
 
 def _springs(out, mass, sway, om, swung, begun):
@@ -196,7 +234,9 @@ def _springs(out, mass, sway, om, swung, begun):
 def _resting(fr, rot, xi, turns, going, cruise, across):
     """The robot's `cruise` and `across`, and a point told it to come to rest over (`stride.meets`), its way's frame
     as `xi`: told, its cruise closes its capture point's gap to it in a step, no faster than its `going`'s own, and
-    no speed aside - its rhythm's sway steps it there; along, its law held it 11 cm short without that cruise."""
+    no speed aside - its rhythm's sway steps it there; along, its law held it 11 cm short without that cruise. Along
+    the way the centre of mass is damped to the cruise, not to the soles' middle: damped to that it stopped between steps
+    and each sole waited for its."""
     at = fr[REST_AT]
     rest = np.array([rot[ALONG][0] * at[0] + rot[ALONG][2] * at[1], rot[LEFT][0] * at[0] + rot[LEFT][2] * at[1]])
     rate = np.maximum(turns, TINY) / np.pi

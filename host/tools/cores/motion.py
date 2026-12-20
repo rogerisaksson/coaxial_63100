@@ -230,7 +230,7 @@ class _WaitsTwin:
         return self.w.held_rows(tab, self.g['a'], self.g['out'], t, dt, held_s)
 
     def risen(self, tab, t, dt, prop_until):
-        return self.w.risen_rows(tab, self.g['y'], self.g['fr'], self.g['a'], self.g['st'], t, dt, prop_until)
+        return self.w.risen_rows(tab, self.g['y'], self.g['fr'], self.g['a'], self.g['st'], t, dt, prop_until=prop_until)
 
     def landed(self, tab, t, dt):
         return self.w.landed_rows(tab, self.g['y'], self.g['st'], t, dt)
@@ -271,8 +271,9 @@ class _BracedTwin:
 
     def blend(self, M, Ms, q, v, h, posture, qacc, tau, over, sw, bw, d_ax, d_lat, w_hop, w_up, stance):
         g, b = self.g, self.g['body']
-        return self.b.braced(M, Ms, q, v, h, posture, qacc, tau, over, sw, bw, d_ax, d_lat, w_hop, w_up, stance,
-                             g['brace'], b.act, g['_acv_sh'], g['_cv_sh'], b.clamp, g['free_kp'], g['legs'])
+        return self.b.braced(M, Ms, q, v, h, posture, qacc, tau=tau, over=over, sw=sw, bw=bw, d_ax=d_ax, d_lat=d_lat,
+                             w_hop=w_hop, w_up=w_up, stance=stance, brace=g['brace'], act=b.act, acv=g['_acv_sh'],
+                             cv=g['_cv_sh'], clamp=b.clamp, free_kp=g['free_kp'], legs=g['legs'])
 
 
 def twins(g):
@@ -301,8 +302,8 @@ def twins(g):
     def touched_twin(asked_now, twist_now, tw_on, heading, dt, vel):
         soled = py_touch.soles(g['body'], g['sense'][edge.TOUCH].reshape(-1, 3), g['_skin_ids'], g['_tips'], g['y'],
                                g['fr'], g['a'][modal.STANCE])
-        return py_touch.stepped(g['sense'], vel, g['y'], g['fr'], g['a'], g['st'], g['out'], g['rest'], g['touched'],
-                                soled, asked_now, twist_now, tw_on, heading, dt)
+        return py_touch.stepped(g['sense'], vel, g['y'], g['fr'], g['a'], g['st'], g['out'], rest=g['rest'], state=g['touched'],
+                                soled=soled, asked=asked_now, twist=twist_now, tw_on=tw_on, heading=heading, dt=dt)
 
     g.update(solves=(wrench.step, c_step.chain_laid(g['body'], None, True)),
              surety_field=lambda prev, dt, ct, t: py_surety.field(

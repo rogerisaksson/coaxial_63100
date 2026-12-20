@@ -1,7 +1,7 @@
 """What the robot's skin and its soles feel: a touch that gates its going, a shove walked out, an edge.
 
     touch.step(g, out, dt)                  # a pass of the robot's motion, `g` and `out` as `machine.law.motion`'s
-    touch.stepped(y_in, vel, y, fr, a, st, out, rest, state, soled, asked, twist, tw_on, heading, dt)
+    touch.stepped(y_in, vel, y, fr, a, st, out, rest=rest, state=state, ..)    # python, its C `g['touched_step']`
     touch.soles(b, touch, ids, tips, y, fr, stance)   # its arithmetic of the robot's soles
     touch.against(g, twist)                 # a twist less its part toward what the robot felt
 
@@ -70,14 +70,13 @@ def step(g, out, dt):
                                    float(g.get('_twist_active', False)), float(g['heading']), dt, g['est']['vel'])
 
 
-def stepped(y_in, vel, y, fr, a, st, out, rest, state, soled, asked, twist, tw_on, heading, dt):
+def stepped(y_in, vel, y, fr, a, st, out, *, rest, state, soled, asked, twist, tw_on, heading, dt):
     """A pass of the filter on the robot's edge's array `y_in` and its estimate's velocity `vel`,
     modal's `y`, `fr` and `a`, its latent `st` and its `out`, the robot's `rest`: `out`, `a` and
     `state` (`laid`) stepped `dt` s in place, its twist returned - `asked` the twist told, `twist` the
     robot's own now, `tw_on` whether one is told, `heading` its own; `soled` its soles as
     `soles` has them. In C bit for bit (`step`)."""
     from machine.law import latent, modal
-    from machine.texts import ortho
     p = T
     touch = y_in[edge.TOUCH].reshape(-1, 3)
     pushed, sizes, lowest, floors, _frames = soled
@@ -109,6 +108,28 @@ def stepped(y_in, vel, y, fr, a, st, out, rest, state, soled, asked, twist, tw_o
     u_set = u_act * min(1.0, max(0.0, (u_b - p['set_brake']) / p['set_band'])) * min(1.0, max(0.0, 1.0 - need / p['set_need']))
     u_s = min(1.0, max(0.0, float(state[U_STAND]) + u_set * (dt / p['stand_on_s']) - (1.0 - u_act) * (dt / p['stand_off_s'])))
     state[U_BRAKE], state[U_STAND] = u_b, u_s
+    u_drv = min(1.0, max(0.0, float(state[U_DRV]) * (1.0 - w_opp) + (1.0 - u_act) * (dt / p['brake_off_s']) - u_act * (dt / p['brake_on_s'])))
+    state[U_DRV] = u_drv
+    _braked(out, rest, u_b, u_s, u_drv)
+    aloft = np.clip(1.0 - a[modal.STANCE], 0.0, 1.0)
+    clear = state[CLEAR].copy()
+    up = np.minimum(y[modal.LOWEST], lowest) - floors
+    w_up = np.clip((up - EDGE_M) / p['edge_ramp_m'], 0.0, 1.0) * np.maximum(up, 0.0)
+    p_arr, s_arr = np.asarray(pushed), np.asarray(sizes)
+    w_edge = (np.clip((s_arr - edge.TOUCHED_N) / edge.TOUCHED_N, 0.0, 1.0)
+              * np.clip((libm.hypot(p_arr[:, :, 0], p_arr[:, :, 2]) - np.abs(p_arr[:, :, 1])) / edge.TOUCHED_N, 0.0, 1.0)).max(axis=1)
+    a[modal.RAISE] = max(float(a[modal.RAISE]), float((clear * w_edge * w_up).max()))
+    unfelt = np.clip(1.0 - s_arr.max(axis=1) / edge.TOUCHED_N, 0.0, 1.0)
+    state[CLEAR] = aloft * np.maximum(clear, unfelt)
+    return twist
+
+
+def _braked(out, rest, u_b, u_s, u_drv):
+    """The robot's latent `out` braked in place, as far as `u_b`: its modes and springs to the brake's, on to its `rest`'s
+    as it stands (`u_s`), its rhythm's sway let go, the drive's to `u_drv` of its own."""
+    from machine.law import latent, modal
+    from machine.texts import ortho
+    p = T
     sway, turns, psi = out[latent.SWAY].copy(), float(out[latent.TURNS]), out[latent.PSI]
     z0 = out[latent.REF] - sway * libm.sin(psi)
     zb = np.zeros(ortho.N)
@@ -118,8 +139,6 @@ def stepped(y_in, vel, y, fr, a, st, out, rest, state, soled, asked, twist, tw_o
     sway_b[modal.LATERAL] = p['brake_lateral'] * (1.0 - u_s)
     sway_b[modal.LIFT] = float(sway[modal.LIFT]) * (1.0 - u_s)
     sway_new = (1.0 - u_b) * sway + u_b * sway_b
-    u_drv = min(1.0, max(0.0, float(state[U_DRV]) * (1.0 - w_opp) + (1.0 - u_act) * (dt / p['brake_off_s']) - u_act * (dt / p['brake_on_s'])))
-    state[U_DRV] = u_drv
     sway_new[modal.DRIVE] = u_drv * float(sway[modal.DRIVE]) + (1.0 - u_drv) * min(float(sway[modal.DRIVE]), p['drv_floor']) * (1.0 - u_b)
     sine_new = sway_new * libm.sin(psi)
     out[latent.REF] = z_new + sine_new
@@ -135,17 +154,6 @@ def stepped(y_in, vel, y, fr, a, st, out, rest, state, soled, asked, twist, tw_o
         p['brake_d_axial_n_s_m'], p['brake_d_lat_n_s_m'], p['brake_d_sag_n_s_m'], p['brake_d_rock_n_s_m'])
     out[latent.KS] = (1.0 - u_b) * out[latent.KS] + u_b * (1.0 - u_s) * kb + u_b * u_s * rest[latent.K]
     out[latent.DS] = (1.0 - u_b) * out[latent.DS] + u_b * (1.0 - u_s) * db + u_b * u_s * rest[latent.D]
-    aloft = np.clip(1.0 - a[modal.STANCE], 0.0, 1.0)
-    clear = state[CLEAR].copy()
-    up = np.minimum(y[modal.LOWEST], lowest) - floors
-    w_up = np.clip((up - EDGE_M) / p['edge_ramp_m'], 0.0, 1.0) * np.maximum(up, 0.0)
-    p_arr, s_arr = np.asarray(pushed), np.asarray(sizes)
-    w_edge = (np.clip((s_arr - edge.TOUCHED_N) / edge.TOUCHED_N, 0.0, 1.0)
-              * np.clip((libm.hypot(p_arr[:, :, 0], p_arr[:, :, 2]) - np.abs(p_arr[:, :, 1])) / edge.TOUCHED_N, 0.0, 1.0)).max(axis=1)
-    a[modal.RAISE] = max(float(a[modal.RAISE]), float((clear * w_edge * w_up).max()))
-    unfelt = np.clip(1.0 - s_arr.max(axis=1) / edge.TOUCHED_N, 0.0, 1.0)
-    state[CLEAR] = aloft * np.maximum(clear, unfelt)
-    return twist
 
 
 def pushed_core(soled, touch):

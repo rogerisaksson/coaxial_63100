@@ -218,7 +218,7 @@ def rows(t0, t1):
         dt = worker.DT * g['every']
         t = g['t_law'] + dt
         held_by = ''.join(k for k, shift in (
-            ('R', waits.risen_rows(tab.copy(), y, fr, a, g['st'], t, dt, g.get('_prop_until', -1.0))[0]),
+            ('R', waits.risen_rows(tab.copy(), y, fr, a, g['st'], t, dt, prop_until=g.get('_prop_until', -1.0))[0]),
             ('H', waits.held_rows(tab.copy(), a, g['out'], t, dt, g.get('_held_s', 0.0))[0]),
             ('S', waits.sunk_rows(tab.copy(), y, fr, t, dt)[0]),
             ('B', waits.borne_rows(tab.copy(), y, fr, t, dt)[0])) if shift > 0.0) or '-'

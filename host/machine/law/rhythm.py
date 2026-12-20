@@ -69,6 +69,14 @@ def modulated(st, out, held, prior, state, tw_on, vx, *, vy, wz, vxp):
     out[latent.REF][modal.TURN] += w_turn * (ts + amp_t * libm.sin(bt) - float(out[latent.REF][modal.TURN]))
     out[latent.RATE][modal.TURN] += w_turn * (amp_t * w * libm.cos(bt) - float(out[latent.RATE][modal.TURN]))
     out[latent.ACC][modal.TURN] += w_turn * (-amp_t * w * w * libm.sin(bt) - float(out[latent.ACC][modal.TURN]))
+    _quickened(st, out, (held, prior), (vx, vy, wz), w_on=w_on, w_spin=w_spin, w_wz5=w_wz5, w_fast_fwd=w_fast_fwd)
+
+
+def _quickened(st, out, grips, twist, *, w_on, w_spin, w_wz5, w_fast_fwd):
+    """The robot's rhythm quickened where its soles slip (`grips`: held, prior) or its `twist` asks past its gaits' own
+    speeds: its rate, its drive's and arms' sway, its shift aside; each share of it 0 to 1."""
+    from machine.law import latent, modal, se2
+    r, (held, prior), (vx, vy, wz) = R, grips, twist
     w_slip = (min(1.0, max(0.0, (r['slip_grip'] - min(held)) / r['slip_grip_edge']))
               * min(1.0, max(0.0, (min(prior) - r['slip_grip']) / r['slip_grip_edge']))
               * min(1.0, max(0.0, (abs(vx) - r['slip_m_s']) / r['edge_m_s'])))

@@ -46,7 +46,7 @@ def held_rows(tab, a, out, t, dt, held_s):
     return shift, first, held + active * dt
 
 
-def risen_rows(tab, y, fr, a, st, t, dt, prop_until):
+def risen_rows(tab, y, fr, a, st, t, dt, *, prop_until):
     """(shift, first, prop_until) on the robot's table `tab` (its times shifted in place),
     modal's `y`, `fr` and `a`, the robot's latent `st`, at `t`, `dt` on, `prop_until` when a prop last
     bore it: rows that raise the robot while something bears it off its soles wait while its capture

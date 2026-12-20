@@ -112,9 +112,8 @@ def step_physical_twist(g, dt, out):
 def twisted(y_in, vel, y, fr, a, st, out, *, posture, held, prior, state, words, dt, waist, head):
     """Twist pass on edge `y_in`, `vel`, modal `y`/`fr`/`a`, latent `st`/`out`, `posture`, `held`, `prior`,
     stepping `state` and `words` in place; bit-exact C twin (`step_physical_twist`)."""
-    import numpy as np
     from machine.senses import edge
-    from machine.law import latent, modal, stride
+    from machine.law import latent, modal
     from machine.moves import leap
     s, back = STEER, rhythm.R['backing_m_s']
     has_thd = float(words[W_HAS])
@@ -155,6 +154,24 @@ def twisted(y_in, vel, y, fr, a, st, out, *, posture, held, prior, state, words,
     # each standing sole's turn of the robot's way since it was planted, naught for one in the air
     # (`stride.meets`)
     fr[modal.PLANTED] = a[modal.STANCE] * (fr[modal.PLANTED] + wrap_angle(heading - float(words[W_HEADING])))
+    cw = _flipped(st, out, state)
+    rhythm.modulated(st, out, held, prior, state, float(words[W_ACTIVE]), vx, vy=vy, wz=wz, vxp=vxp)
+    look, w_back = _looked(out, state, (vx, vy, wz), cw, (1.0 - has_thd) * float(abs(vy) > rhythm.R['side_m_s']), unborne=unborne, dt=dt)
+    posture[waist] = s['waist_share'] * look * unborne
+    posture[head] = s['head_share'] * look * unborne
+    words[W_HEADING] = heading
+    words[W_BACK] = w_back * float(abs(look) > 1e-3)
+    words[W_BACKING] = posture[waist]
+    tw_on = max(float(words[W_ACTIVE]), float(words[W_STOP] > words[W_T]))
+    words[W_CLEAR] = s['clear_m'] * tw_on * unborne * float(out[latent.HELD] > 0.5)
+
+
+def _flipped(st, out, state):
+    """Which way round the robot's sway goes in its stride, +1 or -1: where that turned since the last pass while it
+    strides, its rhythm half a turn on, its modes' references mirrored so nothing jumps."""
+    import numpy as np
+    from machine.law import latent, modal
+    s = STEER
     l_psi, d_psi = float(out[latent.PSI][modal.LATERAL]), float(out[latent.PSI][modal.DRIVE])
     l_sgn = math.copysign(1.0, float(out[latent.SWAY][modal.LATERAL]))
     cw = math.copysign(1.0, libm.sin(l_psi - d_psi) * l_sgn + 0.5)
@@ -169,8 +186,14 @@ def twisted(y_in, vel, y, fr, a, st, out, *, posture, held, prior, state, words,
     out[latent.RATE] += (-2.0 * w_flip * turns * sway) * [libm.cos(float(p)) for p in old_psi]
     out[latent.ACC] *= 1.0 - 2.0 * w_flip
     state[LAST_WAY] = cw
-    rhythm.modulated(st, out, held, prior, state, float(words[W_ACTIVE]), vx, vy=vy, wz=wz, vxp=vxp)
-    lat_on = (1.0 - has_thd) * float(abs(vy) > rhythm.R['side_m_s'])
+    return cw
+
+
+def _looked(out, state, twist, cw, lat_on, *, unborne, dt):
+    """(how far the robot's waist and head turn to look where the `twist` takes it, rad, stepped `dt` on; whether it
+    backs): over its shoulder backing, into its turn and, told aside (`lat_on`), to that side."""
+    from machine.law import latent, modal, stride
+    s, back, (vx, vy, wz) = STEER, rhythm.R['backing_m_s'], twist
     drv_abs = abs(float(out[latent.SWAY][modal.DRIVE]))
     drive_sway = max(drv_abs, lat_on * abs(float(out[latent.SWAY][modal.LATERAL])))
     active = min(1.0, max(0.0, (drive_sway - stride.STIRS) / s['look_drive'])) * unborne
@@ -181,10 +204,4 @@ def twisted(y_in, vel, y, fr, a, st, out, *, posture, held, prior, state, words,
     tl_way = max(-s['look_rad'], min(s['look_rad'], tl_fwd + tl_side))
     tl = active * (w_back * tl_back + (1.0 - w_back) * tl_way)
     look = state[LOOK_YAW] = float(state[LOOK_YAW]) + min(1.0, (s['look_1_s'] - s['look_back_1_s'] * w_back) * dt) * (tl - float(state[LOOK_YAW]))
-    posture[waist] = s['waist_share'] * look * unborne
-    posture[head] = s['head_share'] * look * unborne
-    words[W_HEADING] = heading
-    words[W_BACK] = w_back * float(abs(look) > 1e-3)
-    words[W_BACKING] = posture[waist]
-    tw_on = max(float(words[W_ACTIVE]), float(words[W_STOP] > words[W_T]))
-    words[W_CLEAR] = s['clear_m'] * tw_on * unborne * float(out[latent.HELD] > 0.5)
+    return look, w_back

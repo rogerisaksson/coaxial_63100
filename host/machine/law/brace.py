@@ -55,7 +55,7 @@ def scaled(M, acv, w_up):
     return Ms
 
 
-def braced(M, Ms, q, v, h, posture, qacc, tau, over, sw, bw, d_ax, d_lat, w_hop, w_up, stance, brace, act, acv, cv,
+def braced(M, Ms, q, v, h, posture, qacc, *, tau, over, sw, bw, d_ax, d_lat, w_hop, w_up, stance, brace, act, acv, cv,
            clamp, free_kp, legs):
     """(jeff, leg_kp): the solve's `qacc`, `tau` and `over` blended in place with the tuck's torques
     by the robot's surety's `sw` and `bw` - the tuck's posture `brace` (3, driven) by its direction `d_ax`,
