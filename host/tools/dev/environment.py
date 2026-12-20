@@ -30,6 +30,9 @@ from tools.setup.ran import KEPT  # noqa: E402
 #: The host cores built once, before a page opens on them - the front page's warm-up builds the same.
 CORES = ('raster', 'quick', 'aero', 'mppi', 'stand', 'libm_quick', 'wbc', 'prefetch', 'identify', 'vision', 'way',
          'native')
+#: Those of CORES built a source at a time, as many compilers at once as there are processors: one after another, and
+#: beside them the rest, each a compiler's one run - quick, stand and way 4 to 6 s each, 39 s of them all in a row.
+WIDE = ('native', 'wbc', 'raster')
 #: What host/ asks for, the versions it is held to, and the package's own file, each in host/.
 REQUIREMENTS, LOCK, PYPROJECT = 'requirements.txt', 'constraints.txt', 'pyproject.toml'
 #: What the lock pins that a system's processor has no wheel of: the version taken there, the newest that has one.
@@ -99,20 +102,27 @@ def editable():
 
 
 def cores():
-    """Each host core built where it is not and each built library's warnings said; then each asked again from
-    the disk in a process of its own: 1 where one is not built, its name said."""
+    """Each host core built where it is not, side by side, and each built library's warnings said; then each asked again
+    from the disk in a process of its own: 1 where one is not built, its name said."""
     env = dict(os.environ, PYTHONUTF8='1')
     code = subprocess.call([sys.executable, '-X', 'utf8', '-c', '''
-import importlib, sys
+import importlib, itertools, sys
+from concurrent.futures import ThreadPoolExecutor
 from tools.cores import build
-for k, name in enumerate(sys.argv[1:]):
-    print('[%d/%d] %s' % (k, len(sys.argv) - 1, name), flush=True)
-    core = importlib.import_module('tools.cores.' + name)
-    if not core.current():
-        core.ensure()
+wide, alone = (words.split() for words in sys.argv[1:])
+held = {name: importlib.import_module('tools.cores.' + name) for name in wide + alone}
+done = itertools.count(1)
+def laid(names):
+    for name in names:
+        if not held[name].current():
+            held[name].ensure()
+        print('[%d/%d] %s' % (next(done), len(held), name), flush=True)
+with ThreadPoolExecutor(1 + build.compile_workers(len(alone))) as pool:
+    for lane in [pool.submit(laid, names) for names in [wide] + [[name] for name in alone]]:
+        lane.result()
 for name, said in sorted(build.WARNED.items()):
     print('built     %s%s' % (name, ', warned %d times, the first: %s' % (len(said), said[0]) if said else ''))
-''', *CORES], cwd=HOST, env=env)
+''', ' '.join(WIDE), ' '.join(name for name in CORES if name not in WIDE)], cwd=HOST, env=env)
     missing = subprocess.check_output([sys.executable, '-X', 'utf8', '-c', '''
 import importlib, sys
 print(' '.join(n for n in sys.argv[1:] if not importlib.import_module('tools.cores.' + n).current()))

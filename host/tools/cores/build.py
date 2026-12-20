@@ -44,8 +44,9 @@ CPU_MAX = '/sys/fs/cgroup/cpu.max'
 THREAD_POLL_S, PROCESS_POLL_S = 0.05, 0.2
 #: How long a build's marker may say nothing and be its maker's still, between its making and its writing, s.
 UNWRITTEN_S = 2.0
-#: How many C sources a library has, least, to be compiled a source at a time, several at once (`build`).
-APART_FROM = 8
+#: How many C sources a library has, least, to be compiled a source at a time, several at once (`build`): two, as one
+#: compiler told them all takes them one after another - quick 6.1 s of one run, stand 5.9 s.
+APART_FROM = 2
 
 
 @functools.cache
@@ -214,20 +215,26 @@ def _apart(cc, lib, sources, cflags, linked):
         return warnings + _warned(_ran(cc, ['-shared', '-o', lib] + objs + linked, cc_env))
 
 
+def _several(sources):
+    """Whether `sources` are more than one C source, each a compiler's own work."""
+    return len(sources) >= APART_FROM and all(s.endswith('.c') for s in sources)
+
+
 def build(cc, sources, includes, name, extra=()):
     """(path, warnings) for a shared library, built fresh every run; `extra` flags after the
-    firmware's. Where the sources are APART_FROM or more, all C, with no library put to them and no count kept
-    (GCOV), each is compiled on its own (`_apart`)."""
+    firmware's. Where the sources are APART_FROM or more, all C, and no count is kept (GCOV), each is compiled on its
+    own (`_apart`), what of `extra` is the linker's put to them once they are all."""
     os.makedirs(OUT, exist_ok=True)
     lib = os.path.join(OUT, name + ('.dll' if os.name == 'nt' else '.so'))
     flags = [] if os.name == 'nt' else ['-fPIC', '-pthread']    # a .so on Linux; mingw warns on it
     inc = [item for path in includes for item in ('-I', path)]
     gcov = (GCOV + [CONDITIONS] * conditioned(cc)) if os.environ.get(GCOV_VAR) else []
     extra = list(extra)
-    if (len(sources) >= APART_FROM and not gcov and all(s.endswith('.c') for s in sources)
-            and not any(_link_only(a) for a in extra)):
+    if _several(sources) and not gcov:
+        linked = [a for a in extra if _link_only(a)]
         san = [f for f in FLAGS + extra if f.startswith('-fsanitize')]
-        return lib, _apart(cc, lib, sources, FLAGS + extra + flags + inc, flags + san)
+        return lib, _apart(cc, lib, sources, FLAGS + [a for a in extra if not _link_only(a)] + flags + inc,
+                           flags + san + linked)
     return lib, _warned(_ran(cc, ['-shared', '-o', lib] + FLAGS + extra + sources + flags + inc + gcov, _cc_env()))
 
 
