@@ -150,17 +150,23 @@ def laid(b):
     return _SKIN_PICK[getattr(b, 'skin', None) is None](b)
 
 
-def _add_points(b, s, ids, jp, jr, k, R, f, nrm, prop, carpal, side, let, give, push, at_k, low, high, contacts):
+def _add_points(b, s, borne, felt, box, contacts):
+    """(N up that props the robot, the box's low and high corners): the points of one segment's push added to `contacts`,
+    `borne` the segment (its index, body, frame, prop, carpal, side, let), `felt` (its push and normal in the world, give,
+    push and point in its frame)."""
+    k, body, R, prop, carpal, side, let = borne
+    f, nrm, give, push, at_k = felt
+    (low, high), (jp, jr) = box, b.jacs
     axis = int(np.argmax(np.abs(nrm)))
     patch = 2 * axis + int(nrm[axis] < 0.0) + CARPAL * (1 + side) * int(carpal) + LET * (1 + side) * let
     for share, local in _points(k, push, at_k):
-        p, room = b.d.xpos[ids[k]] + R @ local, _room(k, local)
+        p, room = b.d.xpos[body] + R @ local, _room(k, local)
         low, high = np.where(prop, np.minimum(low, p - room), low), np.where(prop, np.maximum(high, p + room), high)
-        b.mj.mj_jac(b.m, b.d, jp, jr, p, ids[k])
+        b.mj.mj_jac(b.m, b.d, jp, jr, p, body)
         J = jp[:, :b.n].copy()
-        b.mj.mj_jacDot(b.m, b.d, jp, jr, p, ids[k])
+        b.mj.mj_jacDot(b.m, b.d, jp, jr, p, body)
         contacts.append({'p': p, 'f': share * f, 'n': nrm, 'J': J, 'dJv': jp[:, :b.n] @ s['v'], 'carpal': carpal,
-                         'side': side, 'patch': patch, 'room': float(room[0]), 'body': int(ids[k]), 'give': give})
+                         'side': side, 'patch': patch, 'room': float(room[0]), 'body': int(body), 'give': give})
     return f[1] * float(k not in HANDS) * prop, low, high
 
 
@@ -175,9 +181,8 @@ def _caps_normal(k, at_k, R, _nrm_k):
 _NORMAL_PICK = (_caps_normal, _edge_normal)
 
 
-def _skip_points(_b, _s, _ids, _jp, _jr, _k, _R, _f, _nrm, _prop, _carpal, _side, _let, _give,
-                 _push, _at_k, low, high, _contacts):
-    return 0.0, low, high
+def _skip_points(_b, _s, _borne, _felt, box, _contacts):
+    return 0.0, *box
 
 
 _WALL_SKIP = (_add_points, _skip_points)
@@ -231,7 +236,6 @@ def read(b, s, y, weight, hands=0.0, let_go=(0.0, 0.0)):
     foot = {touch.SOLES[k][0]: k for k in (0, 1)}
     skin, handless = _SKINS.get(tuple(soled)) or _SKINS.setdefault(tuple(soled), _skin(soled))
     pushed, untold = skin[pushes[skin].any(axis=1)], (set(skin[~handless].tolist()), set())[bool(hands > 0.0)]
-    jp, jr = b.jacs
     bearing = [(k, d.xmat[ids[k]].reshape(3, 3), d.xmat[ids[k]].reshape(3, 3) @ pushes[k]) for k in pushed]
     eligible = []
     for k, R, f in filter(lambda item: item[2][1] > BEARS_N, bearing):
@@ -247,7 +251,7 @@ def read(b, s, y, weight, hands=0.0, let_go=(0.0, 0.0)):
         dot = (float(nrm[0]) * float(f[0]) + float(nrm[1]) * float(f[1])) + float(nrm[2]) * float(f[2])
         nrm = (nrm, -nrm)[dot < 0.0]
         du, low, high = _WALL_SKIP[float(nrm[1]) <= WALL_Y](
-            b, s, ids, jp, jr, k, R, f, nrm, prop, carpal, side, let, give, pushes[k], at[k], low, high, contacts)
+            b, s, (k, ids[k], R, prop, carpal, side, let), (f, nrm, give, pushes[k], at[k]), (low, high), contacts)
         up += du
     held = np.isfinite(low[0])
     return (up / weight, np.where(held, low, 0.0), np.where(held, high, 0.0)), contacts, palms / weight

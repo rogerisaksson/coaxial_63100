@@ -204,12 +204,12 @@ def test_the_field_seeks_a_seat_not_found(report):
     f, moving = field.laid(), field.laid()
     for k in range(200):
         tab[0, latent.AT] = k * dt
-        field.step(f, tab, y, 0.85, 0.0, k * dt, dt, out.copy())
-        field.step(moving, tab, y, 0.85, 1.0, k * dt, dt, out.copy())
+        field.step(f, tab, y, 0.85, 0.0, k * dt, dt, out=out.copy())
+        field.step(moving, tab, y, 0.85, 1.0, k * dt, dt, out=out.copy())
     sought = f['offset'][0] * field._MODES['mode_axial_compression'][0]
     y[modal.PROP] = impedance.PROP_ON
-    held = [field.step(f, tab, y, 0.85, 0.0, 0.6 + k * dt, dt, out.copy())['offset'][0] for k in range(100)]
-    gone = [field.step(f, tab, y, 0.0, 0.0, 0.9 + k * dt, dt, out.copy())['offset'][0] for k in range(100)]
+    held = [field.step(f, tab, y, 0.85, 0.0, 0.6 + k * dt, dt, out=out.copy())['offset'][0] for k in range(100)]
+    gone = [field.step(f, tab, y, 0.0, 0.0, 0.9 + k * dt, dt, out=out.copy())['offset'][0] for k in range(100)]
     report.check('sought %.3f m in 0.6 s (0.30 m/s less its lag), none descending, held %.3g, let go %.4f'
                  % (sought, held[-1] - held[-10], gone[-1]),
                  abs(sought - 0.30 * (0.6 - 1.0 / field.RATE)) < 0.01 and moving['offset'][0] == 0.0

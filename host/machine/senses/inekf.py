@@ -122,7 +122,7 @@ def points(body, y, local, weights):
     return out
 
 
-def stepped(f, body, y, shares, dt, points, step, glue=None):
+def stepped(f, body, y, shares, dt, points, step, *, glue=None):
     """A law pass of the robot's edge's `y` on its law's `body` posed at its estimate: last pass's bearing
     points now, this pass's laid; the filter `dt` on, each sole and its core bearing `shares` of its
     weight - by `points` and `step`, this module's or their C (`motion.laid`), the arithmetic around them

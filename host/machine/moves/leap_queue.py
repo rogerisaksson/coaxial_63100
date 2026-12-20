@@ -66,41 +66,71 @@ def _resume_gait(g, by, prev, in_fwd, t_go, walk_on_wire, said_fn):
         said_fn(g, *entry, at=t_gait)
 
 
-def stride_hop(g, by, t0, spd, back_now, fwd_gaits, back_gaits, said_fn, walk_on_wire):
-    """Queue `hop` at `t0`: striding, the gather as the robot's swinging sole lands (`stride.beat`: the
-    share of its swing left at its rhythm's rate), the leap, the gait resumed."""
-    import numpy as np
-    from machine.law import latent, modal, se2, stride
-    from machine.moves import leap
-    cfg = leap._G
-    tw = g.get('twist', (0.0, 0.0, 0.0))
-    tw_on = max(abs(float(v)) for v in tw) > cfg['twist_eps']
-    prev = ('stand' if not tw_on else g.get('active_entry') if g.get('active_entry') in (fwd_gaits + back_gaits)
-            else ('stand' if not g.get('_twist_active') else ('walk_back' if back_now else ('jog' if g.get('asked', (0.0,))[0] > se2.MARCH_FROM else 'walk'))))
-    flat = abs(float(g['fr'][modal.FLOOR]) - float(g.get('floor0', 0.0))) < cfg['flat_m']
-    in_fwd = (prev in ('walk', 'jog') and not back_now and flat
-              and abs(float(tw[1])) < cfg['tw_eps'] and abs(float(tw[2])) < cfg['tw_eps'])
-    moving = in_fwd or prev != 'stand' or spd > cfg['moving_m_s']
+def _going(g, back_now, gaits, eps):
+    """The gait the robot leaps out of: the one it goes in, else the one its twist tells, 'stand' with none past `eps`."""
+    from machine.law import se2
+    if max(abs(float(v)) for v in g.get('twist', (0.0, 0.0, 0.0))) <= eps:
+        return 'stand'
+    if g.get('active_entry') in gaits:
+        return g.get('active_entry')
+    if not g.get('_twist_active'):
+        return 'stand'
+    return 'walk_back' if back_now else 'jog' if g.get('asked', (0.0,))[0] > se2.MARCH_FROM else 'walk'
+
+
+def _lands(g, in_fwd):
+    """The seconds to the swinging sole's landing (`stride.beat`) where the robot leaps in its stride `in_fwd`, else 0."""
+    from machine.law import latent, modal, stride
     out, a = g['out'], g['a']
     _st, _way, _sw, _phi, on, _off, u, _fl, swung = stride.beat(
         out[latent.SWAY][modal.DRIVE], out[latent.PSI][modal.DRIVE], out[latent.SWAY][modal.LATERAL],
         out[latent.PSI][modal.LATERAL], float(out[latent.TURNS]), a[modal.SWINGS], a[modal.NEED], lead=a[modal.LEAD],
         split=a[modal.SPLIT], begun=a[modal.BEGUN], stood=a[modal.STANCE], phi_w=stride.swings(out[latent.SWAY][modal.DRIVE], float(out[latent.TURNS]), a[modal.GOING]))
-    t0 = t0 + (float((on * (1.0 - u) * (1.0 - a[modal.BEGUN])).max()) / float(swung)
-               if in_fwd and float(swung) > 0.5 else 0.0)
+    return (float((on * (1.0 - u) * (1.0 - a[modal.BEGUN])).max()) / float(swung)
+            if in_fwd and float(swung) > 0.5 else 0.0)
+
+
+def _braked(g, by, t0, back_now, said_fn, *, ts, dt_stand):
+    """The brake's row said at `t0`, the stand's after it where the robot knows one."""
+    import numpy as np
+    from machine.law import latent
+    brake = np.frombuffer(g.get('_brake_back_wire', g['_brake_wire']) if back_now else g['_brake_wire'], latent.WIRE).copy()
+    brake['blend'] = round(1e3 * ts)
+    said_fn(g, 'brake', brake.tobytes(), ('brake',), at=t0, reset=True)
+    if 'stand' in by:
+        said_fn(g, *by['stand'], at=t0 + dt_stand, reset=True)
+
+
+def _told_after(g, by, prev, t_res, cfg, *, said_fn, walk_on_wire):
+    """What the robot does after a standing leap that ends at `t_res`: stands, then goes on as it went (`prev`), each
+    its pad in `cfg` (`leap._G`) on."""
+    g['governed'] = g['twist'] = (0.0, 0.0, 0.0)
+    if 'stand' in by:
+        said_fn(g, *by['stand'], at=t_res + cfg['stand_pad_s'], reset=True)
+    _resume_gait(g, by, prev, False, t_res + cfg['resume_pad_s'], walk_on_wire, said_fn)
+
+
+def stride_hop(g, by, t0, spd, back_now, fwd_gaits, back_gaits, *, said_fn, walk_on_wire):
+    """Queue `hop` at `t0`: striding, the gather as the robot's swinging sole lands (`stride.beat`: the
+    share of its swing left at its rhythm's rate), the leap, the gait resumed."""
+    from machine.law import latent, modal, se2
+    from machine.moves import leap
+    cfg, tw = leap._G, g.get('twist', (0.0, 0.0, 0.0))
+    prev = _going(g, back_now, fwd_gaits + back_gaits, cfg['twist_eps'])
+    flat = abs(float(g['fr'][modal.FLOOR]) - float(g.get('floor0', 0.0))) < cfg['flat_m']
+    in_fwd = (prev in ('walk', 'jog') and not back_now and flat
+              and abs(float(tw[1])) < cfg['tw_eps'] and abs(float(tw[2])) < cfg['tw_eps'])
+    moving = in_fwd or prev != 'stand' or spd > cfg['moving_m_s']
+    t0 = t0 + _lands(g, in_fwd)
     ts, tg = se2.stand_lead(spd)
     w_fast = max(0.0, min(1.0, (float(spd) - cfg['fast_lo_m_s']) / cfg['fast_span_m_s']))
     dt_stand = max(cfg['stand_base_s'] + cfg['stand_fast_s'] * w_fast, ts)
     dt_b = max(cfg['brake_base_s'] + cfg['brake_fast_s'] * w_fast, tg) * float(moving and not in_fwd)
     if dt_b > 0.0 and '_brake_wire' in g:
-        brake = np.frombuffer(g.get('_brake_back_wire', g['_brake_wire']) if back_now else g['_brake_wire'], latent.WIRE).copy()
-        brake['blend'] = round(1e3 * ts)
-        said_fn(g, 'brake', brake.tobytes(), ('brake',), at=t0, reset=True)
-    if dt_b > 0.0 and '_brake_wire' in g and 'stand' in by:
-        said_fn(g, *by['stand'], at=t0 + dt_stand, reset=True)
+        _braked(g, by, t0, back_now, said_fn, ts=ts, dt_stand=dt_stand)
     t_hop, ch = t0 + dt_b, float(g.get('_hop_charge', 0.0))
     # going on the robot's way it leaps in its stride, its rhythm on (`ballistic.bound`); else stands and hops
-    g['_leap_at'] = (float(out[latent.TURNS]), g['st'][latent.TO].copy(), 'run' if prev == 'jog' else prev)
+    g['_leap_at'] = (float(g['out'][latent.TURNS]), g['st'][latent.TO].copy(), 'run' if prev == 'jog' else prev)
     wire, names, dur, dt_load_ms = (leap.stride_leap(g['fr'], *g['_leap_at']) if in_fwd
                                     else leap.standing_leap(by['hop'][1], g['fr'], ch))
     if dt_b == 0.0 and not in_fwd:
@@ -110,8 +140,4 @@ def stride_hop(g, by, t0, spd, back_now, fwd_gaits, back_gaits, said_fn, walk_on
     g['_jump_t0'], g['_jump_throw'], g['_jump_until'] = t_hop, t_hop + dt_load_ms * 0.001, t_res
     g['_leap'], g['active_entry'] = in_fwd, prev
     if not in_fwd:
-        g['governed'] = g['twist'] = (0.0, 0.0, 0.0)
-    if 'stand' in by and not in_fwd:
-        said_fn(g, *by['stand'], at=t_res + cfg['stand_pad_s'], reset=True)
-    if not in_fwd:
-        _resume_gait(g, by, prev, in_fwd, t_res + cfg['resume_pad_s'], walk_on_wire, said_fn)
+        _told_after(g, by, prev, t_res, cfg, said_fn=said_fn, walk_on_wire=walk_on_wire)

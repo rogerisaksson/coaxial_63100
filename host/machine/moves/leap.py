@@ -212,7 +212,7 @@ def standing_leap(base_wire, fr, ch=0.0):
     import numpy as np
     from machine.moves import ballistic
     from machine.law import latent, modal
-    from machine.texts import ortho, takes
+    from machine.texts import takes
     ch = max(0.0, min(1.0, float(ch)))
     z0 = _G['crouch_min'] + ch * (ballistic.crouch(fr) - _G['crouch_min'])
     a_z, seconds = pushed(fr, z0)
@@ -221,9 +221,38 @@ def standing_leap(base_wire, fr, ch=0.0):
     wire, _names, _dur, _t0 = _build_leap(base_wire, (0, (n + 1) * push_ms, 0), (0, push_ms, 0),
                                           leap_specs(), (1.0, ch, 0.0, 0.0))
     rows = np.frombuffer(wire, latent.WIRE).copy()
-    z = latent.Z.start
-    axial, pitch, sagittal = z + modal.AXIAL, z + modal.PITCH, z + modal.SAGITTAL
     depth = z0 / CROUCH
+    load, sag0 = _sunk(rows, z0, depth)
+    period_ms = int(round(1e3 * math.tau * math.sqrt(fr[modal.WEIGHT] / G / rows['p'][0, latent.K.start + modal.AXIAL])))
+    t0 = int(load['at'][-1]) + period_ms
+    throw = _thrown(rows, z0, depth, sag0, a_z=a_z, seconds=seconds, n=n, push_ms=push_ms)
+    throw['at'] += t0
+    v_off = a_z * seconds
+    t_h, z_h = takes.frames(JUMP, TAKEOFF_S)
+    deepest = int(np.argmax(z_h[:, modal.AXIAL]))
+    flight, brake = _flown(rows, fr, t0 + (n + 1) * push_ms, sag0, (t_h, z_h, z_h[deepest, modal.PITCH]),
+                           v_off=v_off, a_z=a_z, push_ms=push_ms)
+    n_f, n_b = len(flight), len(brake)
+    rows['at'][3] = t0 + (n + 1) * push_ms + n_f * push_ms + n_b * push_ms
+    rows['blend'][3] = int(round(1e3 * (t_h[-1] - t_h[deepest])))
+    end_ms = int(rows['at'][3] + rows['blend'][3])
+    names = ('load',) * len(load) + ('throw',) * (n + 1) + ('flight',) * n_f + ('land',) * n_b + ('rest',)
+    return np.concatenate([load, throw, flight, brake, rows[3:]]).tobytes(), names, end_ms * 1e-3, t0
+
+
+def _columns():
+    """The columns of a row's `p` its leap's curves tell: (axial, pitch, sagittal)."""
+    from machine.law import latent, modal
+    z = latent.Z.start
+    return z + modal.AXIAL, z + modal.PITCH, z + modal.SAGITTAL
+
+
+def _sunk(rows, z0, depth):
+    """(the rows the robot sinks by into its crouch `z0`, `depth` of the human's, its sagittal shift at their end)."""
+    import numpy as np
+    from machine.law import modal
+    from machine.texts import ortho, takes
+    axial, pitch, sagittal = _columns()
     t_d, z_d = takes.frames(JUMP, 0.0, CROUCH_S)
     step = t_d[1] - t_d[0]
     load = np.repeat(rows[0:1], len(t_d) + 1)
@@ -234,12 +263,18 @@ def standing_leap(base_wire, fr, ch=0.0):
         load['p'][k, pitch] = z_d[k, modal.PITCH] * depth
     load['at'][-1], load['blend'][-1], load['flags'][-1] = load['at'][-2] + load['blend'][-2], 0, 0
     load['p'][-1, axial], load['p'][-1, sagittal], load['p'][-1, pitch] = z0, z_d[-1, modal.SAGITTAL] * depth, LEAN * depth
-    period_ms = int(round(1e3 * math.tau * math.sqrt(fr[modal.WEIGHT] / G / rows['p'][0, latent.K.start + modal.AXIAL])))
-    t0 = int(load['at'][-1]) + period_ms
+    return load, float(z_d[-1, modal.SAGITTAL] * depth)
+
+
+def _thrown(rows, z0, depth, sag0, *, a_z, seconds, n, push_ms):
+    """The push's `n` + 1 rows `push_ms` apart, from the crouch `z0` up at `a_z` over `seconds`, its first at 0 ms."""
+    import numpy as np
+    from machine.texts import ortho
+    axial, pitch, sagittal = _columns()
     throw = np.repeat(rows[1:2], n + 1)
     for k in range(n + 1):
         t = k * push_ms * 1e-3
-        throw['at'][k], throw['blend'][k], throw['flags'][k] = t0 + k * push_ms, push_ms, ortho.CURVE
+        throw['at'][k], throw['blend'][k], throw['flags'][k] = k * push_ms, push_ms, ortho.CURVE
         throw['p'][k, axial] = max(STRAIGHT, z0 - 0.5 * a_z * t * t)
         # its lean let go over the push, leaving the held crouch over the throw's first row: straight on from the held
         # crouch its curve's first row asked the trunk 149 rad/s^2, its soles 175 N m of pitch, and a 5 ms hop stayed
@@ -247,7 +282,17 @@ def standing_leap(base_wire, fr, ch=0.0):
         u = min(t, tb)
         went = (0.5 * u * u / tb + max(0.0, t - tb)) / (seconds - 0.5 * tb)
         throw['p'][k, pitch] = LEAN * depth * (1.0 - min(went, 1.0))
-        throw['p'][k, sagittal] = z_d[-1, modal.SAGITTAL] * depth
+        throw['p'][k, sagittal] = sag0
+    return throw
+
+
+def _flown(rows, fr, t_off, sag0, his, *, v_off, a_z, push_ms):
+    """(the flight's rows, the landing's) of a leap that leaves the floor at `t_off`, ms, at `v_off`, m/s: `his` the
+    human's frames from his take-off on (seconds, modes) and his pitch at his deepest."""
+    import numpy as np
+    from machine.law import latent, modal
+    from machine.texts import ortho
+    (t_h, z_h, pitched), (axial, pitch, sagittal) = his, _columns()
     # the robot's flight at the push's end speed, its legs long and soft (no height spring) and its
     # centre of mass where the crouch had it over the robot's soles, 0.21 m forward over the jump
     # (his 0.45 to 0.04 in his last 30 ms is his heels' rise: told there in a line it left
@@ -258,15 +303,10 @@ def standing_leap(base_wire, fr, ch=0.0):
     # the floor slower), the polygon held again from the floor (let go through the absorption, no parry stepped the
     # robot off a landing's tip and it fell); then its rest over his rise's seconds (his own rise,
     # told as rows, carries his rebound - a second squat at 1.3-1.5 s - and it jumped again off the landing)
-    v_off = a_z * seconds
     flight_s = 2.0 * v_off * modal.AXIAL_M * fr[modal.HIPS_BY] / G
     fold = min(1.0, v_off / LEAVES)
-    t_h, z_h = takes.frames(JUMP, TAKEOFF_S)
-    deepest = int(np.argmax(z_h[:, modal.AXIAL]))
     deep = bottom(fr, v_off)
     n_f, n_b = max(1, int(round(1e3 * flight_s / push_ms))), max(2, int(round(1e3 * v_off / a_z / push_ms)))
-    t_off = t0 + (n + 1) * push_ms
-    sag0 = float(z_d[-1, modal.SAGITTAL] * depth)
     flight = np.repeat(rows[2:3], n_f)
     for k in range(n_f):
         flight['at'][k], flight['blend'][k], flight['flags'][k] = t_off + k * push_ms, push_ms, ortho.CURVE
@@ -281,12 +321,8 @@ def standing_leap(base_wire, fr, ch=0.0):
         # its centre of mass brought over its soles' middle: to his deepest's (behind them, the way to its heels'
         # edge by the fold) it landed on its heels' edge, its trunk's unfold rocked it back and it stepped on back
         brake['p'][k, sagittal] = sag0 * (1.0 - k / max(1, n_b - 1))
-        brake['p'][k, pitch], brake['p'][k, latent.ZMP] = fold * z_h[deepest, modal.PITCH], modal.SUPPORT
-    rows['at'][3] = t_land + n_b * push_ms
-    rows['blend'][3] = int(round(1e3 * (t_h[-1] - t_h[deepest])))
-    end_ms = int(rows['at'][3] + rows['blend'][3])
-    names = ('load',) * len(load) + ('throw',) * (n + 1) + ('flight',) * n_f + ('land',) * n_b + ('rest',)
-    return np.concatenate([load, throw, flight, brake, rows[3:]]).tobytes(), names, end_ms * 1e-3, t0
+        brake['p'][k, pitch], brake['p'][k, latent.ZMP] = fold * pitched, modal.SUPPORT
+    return flight, brake
 
 
 def stride_leap(fr, turns, now, label):

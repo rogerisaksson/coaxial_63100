@@ -24,6 +24,8 @@ BRAKE_S = 1.0 / WALK_HZ
 WASD_GAITS = ('walk', 'walk_back', 'jog', 'strafe_left', 'strafe_right',
               'turn_left', 'turn_right', 'turn_back_left', 'turn_back_right', 'spin_left', 'spin_right', 'init_walk')
 SE2_GAITS = ('walk', 'jog', 'turn_left', 'turn_right', 'spin_left', 'spin_right')
+#: The gaits that go aside or on the spot.
+_LAT_SPIN = ('strafe_left', 'strafe_right', 'spin_left', 'spin_right')
 _WASD, SE2, _SE2_ER = frozenset(WASD_GAITS), frozenset(SE2_GAITS), frozenset(SE2_GAITS[:4])
 
 NOMINAL_TWIST = {
@@ -140,36 +142,40 @@ def _mods():
     return latent, modal, stride, touch
 
 
+def _asks(tw):
+    """Whether the twist `tw` asks the robot to go."""
+    return bool(tw) and ((tw[0] != 0.0 or tw[1] != 0.0 or tw[2] != 0.0) if len(tw) == 3 else any(tw))
+
+
+def _eased(g, limp_on, told, now):
+    """The share limp at `now`, its waking by a twist `told` (1 or 0) carried on in `g['_wake']`."""
+    wake = g.get('_wake')
+    if not limp_on and (told == 0.0 if wake is None else wake[0] == told):
+        return 0.0
+    latent = _mods()[0]
+    blend = max(float(g['st'][latent.BLEND]), 1e-3)
+    way, at, was = (0.0, now, 0.0) if wake is None else wake
+    woken = was + (way - was) * min(1.0, max(0.0, (now - at) / blend))
+    if told != way:
+        g['_wake'] = (told, now, woken)
+    if not limp_on:
+        return 0.0
+    eased = min(1.0, max(0.0, (now - float(g['st'][latent.T0]) - blend) / blend))
+    return eased * (1.0 - woken)
+
+
 def limp(g):
     """How far the robot rests limp (0 to 1), eased after blend and woken smoothly on twist outside a program."""
-    t_law = g.get('t_law')
-    tw = g.get('twist')
+    t_law, tw, labels = g.get('t_law'), g.get('twist'), g['labels']
     p_none = g.get('played') is None
-    wake = g.get('_wake')
-    labels = g['labels']
     c = g.get('_limp_c') if t_law is not None else None
     if (c is not None and c[0] == t_law and c[1] is labels and c[2] is p_none and c[3] is tw
-            and c[4] is wake and g.get('every', 1) > 1 and g.get('n', 0) % g['every'] != 0):
+            and c[4] is g.get('_wake') and g.get('every', 1) > 1 and g.get('n', 0) % g['every'] != 0):
         return c[5]
-    active_tw = bool(tw) and ((tw[0] != 0.0 or tw[1] != 0.0 or tw[2] != 0.0) if len(tw) == 3 else any(tw))
-    told = 1.0 if (p_none and active_tw) else 0.0
-    limp_on = doing(g) in LIMP or float(g['told'][DORSAL]) >= 0.5
-    if not limp_on and ((wake is None and told == 0.0) or (wake is not None and wake[0] == told)):
-        val = 0.0
-    else:
-        latent = _mods()[0]
-        blend, now = max(float(g['st'][latent.BLEND]), 1e-3), g['t'] if t_law is None else t_law
-        way, at, was = (0.0, now, 0.0) if wake is None else wake
-        woken = was + (way - was) * min(1.0, max(0.0, (now - at) / blend))
-        if told != way:
-            wake = g['_wake'] = (told, now, woken)
-        if not limp_on:
-            val = 0.0
-        else:
-            eased = min(1.0, max(0.0, (now - float(g['st'][latent.T0]) - blend) / blend))
-            val = eased * (1.0 - woken)
+    val = _eased(g, doing(g) in LIMP or float(g['told'][DORSAL]) >= 0.5, 1.0 if (p_none and _asks(tw)) else 0.0,
+                 g['t'] if t_law is None else t_law)
     if t_law is not None:
-        g['_limp_c'] = (t_law, labels, p_none, tw, wake, val)
+        g['_limp_c'] = (t_law, labels, p_none, tw, g.get('_wake'), val)
     return val
 
 
@@ -207,52 +213,84 @@ def gait_for_twist(vx, vy, wz):
     return 'jog' if vx >= MARCH_FROM else 'walk' if vx >= _SV else 'walk_back' if vx <= -_SV else None
 
 
+def _dying(g, way):
+    """Whether the twist `way` dies away: slower than the robot's own, under each gait's speed less its margin."""
+    (vx, vy, wz), (pvx, pvy, _), m_dec = way, g.get('twist', (0.0, 0.0, 0.0)), _SE2_G['decay_margin_m_s']
+    return (math.hypot(vx, vy) < math.hypot(pvx, pvy) - 1e-4
+            and -(BACK_SPEED - m_dec) < vx < WALK_SPEED - m_dec and abs(vy) < STRAFE_SPEED - m_dec
+            and abs(wz) < _SE2_G['twist_eps'])
+
+
+def _heard_for(g, way, has_say, cur_d):
+    """(whether the twist `way` asks to go, its gait's name, None where it asks nothing of the robot)."""
+    (vx, vy, wz), errand, ae_cur = way, g.get('_errand'), g.get('active_entry')
+    if max(abs(vx), abs(vy), abs(wz)) > _SE2_G['twist_eps'] and (has_say or errand or not _dying(g, way)):
+        return True, gait_for_twist(vx, vy, wz) or ('walk_back' if vx < 0.0 else 'walk')
+    was_on = (bool(g.get('_twist_active')) or ae_cur in _WASD or cur_d in _WASD
+              or (not errand and (ae_cur == 'place' or cur_d == 'tread')))
+    return False, 'stand' if was_on else None
+
+
+def _striding(g, cur_d, ae, target):
+    """Whether the robot strides in its gait `ae` and keeps its stride to `target`, doing `cur_d`."""
+    latent, modal, stride, _touch = _mods()
+    se2_ok = _SE2_ER if g.get('_errand') else SE2
+    if (cur_d in ('brake', 'stand', 'init_walk') or g.get('_jump_until', 0.0) > g['t']
+            or ae not in se2_ok or target not in se2_ok):
+        return False
+    out, sw0 = g['out'], latent.SWAY.start
+    return (abs(float(out[sw0 + modal.DRIVE])) > stride.STIRS
+            or abs(float(out[sw0 + modal.LATERAL])) > _SE2_G['striding_lat']
+            or float(g['st'][latent.NOW.start + latent.GAIN]) > _SE2_G['striding_gain'])
+
+
+def _steered(g, asked, way, ae, was_tw):
+    """The robot's own gait `ae` kept in its stride and steered by the twist `way`, `asked` before the touch's say."""
+    gov = g['governed'] = g['governed'] if was_tw else NOMINAL_TWIST.get(str(ae), asked)
+    g['active_entry'], g['_twist_active'], g['_twist_stop_until'] = ae, True, g['t'] + _SE2_G['twist_hold_s']
+    if ae == 'jog':
+        g['_jog_until'] = g['t'] + 0.5 * BRAKE_S
+    g['twist'] = way if gov == asked else _mods()[3].against(g, gov)
+
+
+def _kept_still(g, errand, target):
+    """The twist held at none while the robot brakes into a sidestep or a spin."""
+    if (target if errand is None else g.get('active_entry')) in _LAT_SPIN and (
+            doing(g) == 'brake' or any(n == 'brake' and w > g['t'] for w, n in g['labels'])):
+        g['governed'] = g['twist'] = (0.0, 0.0, 0.0)
+        if errand is not None:
+            g['_twist_active'] = False
+
+
+def _waits(g, cur_d, target):
+    """Whether the robot, doing `cur_d`, takes no twist yet: braking into a sidestep or a spin, rising, or in the air."""
+    return ((cur_d == 'brake' and target in _LAT_SPIN) or cur_d in RISE_OF
+            or (g.get('_jump_until', 0.0) > g['t'] and not g.get('_leap')))
+
+
 def heard_twist(g, gym, tw, has_say, heard_say_fn):
-    latent, modal, stride, touch = _mods()
-    pvx, pvy, _ = g.get('twist', (0.0, 0.0, 0.0))
+    """The twist `tw` (None: none) told the robot: its gait steered in its stride, else the gait it asks said
+    (`heard_say_fn`) where nothing is said besides (`has_say`)."""
     was_tw = bool(g.get('_twist_active'))
     asked = (0.0, 0.0, 0.0) if tw is None else (float(tw[0]), float(tw[1]), float(tw[2]))
     g['asked'] = asked
-    vx, vy, wz = touch.against(g, asked)
-    cur_d = doing(g)
-    errand, ae_cur = g.get('_errand'), g.get('active_entry')
-    m_dec, eps = _SE2_G['decay_margin_m_s'], _SE2_G['twist_eps']
-    decay = (not has_say and not errand and math.hypot(vx, vy) < math.hypot(pvx, pvy) - 1e-4
-             and -(BACK_SPEED - m_dec) < vx < WALK_SPEED - m_dec and abs(vy) < STRAFE_SPEED - m_dec and abs(wz) < eps)
-    active = max(abs(vx), abs(vy), abs(wz)) > eps and not decay
-    was_on = bool(was_tw or ae_cur in _WASD or cur_d in _WASD
-                  or (not errand and (ae_cur == 'place' or cur_d == 'tread')))
-    target = (gait_for_twist(vx, vy, wz) or ('walk_back' if vx < 0.0 else 'walk')) if active else ('stand' if was_on else None)
-    ae = ae_cur or (cur_d if cur_d in SE2 else None)
-    out, sw0 = g['out'], latent.SWAY.start
-    striding = (abs(float(out[sw0 + modal.DRIVE])) > stride.STIRS
-                or abs(float(out[sw0 + modal.LATERAL])) > _SE2_G['striding_lat']
-                or float(g['st'][latent.NOW.start + latent.GAIN]) > _SE2_G['striding_gain'])
-    se2_ok = _SE2_ER if errand else SE2
-    if (active and not has_say and striding and cur_d not in ('brake', 'stand', 'init_walk')
-            and g.get('_jump_until', 0.0) <= g['t'] and ae in se2_ok and target in se2_ok):
-        gov = g['governed'] = g['governed'] if was_tw else NOMINAL_TWIST.get(str(ae), asked)
-        g['active_entry'], g['_twist_active'], g['_twist_stop_until'] = ae, True, g['t'] + _SE2_G['twist_hold_s']
-        if ae == 'jog':
-            g['_jog_until'] = g['t'] + 0.5 * BRAKE_S
-        g['twist'] = (vx, vy, wz) if gov == asked else touch.against(g, gov)
+    way = tuple(_mods()[3].against(g, asked))
+    cur_d, errand = doing(g), g.get('_errand')
+    active, target = _heard_for(g, way, has_say, cur_d)
+    ae = g.get('active_entry') or (cur_d if cur_d in SE2 else None)
+    if active and not has_say and _striding(g, cur_d, ae, target):
+        _steered(g, asked, way, ae, was_tw)
         return
-    lat_spin = ('strafe_left', 'strafe_right', 'spin_left', 'spin_right')
-    hold_tw = (not has_say and errand is None
-               and ((cur_d == 'brake' and target in lat_spin)
-                    or cur_d in RISE_OF or (g.get('_jump_until', 0.0) > g['t'] and not g.get('_leap'))))
-    g['governed'], g['twist'] = ((0.0, 0.0, 0.0), (0.0, 0.0, 0.0)) if hold_tw else (asked, (vx, vy, wz))
-    if target is not None:
-        g['_twist_active'], g['_twist_stop_until'] = active, g['t'] + _SE2_G['twist_hold_s']
-    if not has_say and target is not None:
+    hold_tw = not has_say and errand is None and _waits(g, cur_d, target)
+    g['governed'], g['twist'] = ((0.0, 0.0, 0.0), (0.0, 0.0, 0.0)) if hold_tw else (asked, way)
+    if target is None:
+        return
+    g['_twist_active'], g['_twist_stop_until'] = active, g['t'] + _SE2_G['twist_hold_s']
+    if not has_say:
         by = {e[0]: e for e in gym}
         if target in by:
             heard_say_fn(g, gym, by[target])
-        if ((errand is None and target in lat_spin) or (errand is not None and g.get('active_entry') in lat_spin)):
-            if doing(g) == 'brake' or any(n == 'brake' and w > g['t'] for w, n in g['labels']):
-                g['governed'] = g['twist'] = (0.0, 0.0, 0.0)
-                if errand is not None:
-                    g['_twist_active'] = False
+        _kept_still(g, errand, target)
 
 
 _LOOP_G, _MODES_G = gait.table('loop'), gait.table('modes')

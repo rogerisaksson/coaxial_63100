@@ -61,16 +61,18 @@ def _capsules(m):
         R, size = rotation(m.geom_quat[g]), m.geom_size[g]
         r, k, half = _AXES[kinds[g]](size)
         out.append((m.body(m.geom_bodyid[g]).name, float(r), *(tuple(m.geom_pos[g] + s * half * R[:, k]) for s in (-1, 1))))
-    weld = m.body_weldid
-    up = lambda b: weld[m.body_parentid[weld[b]]]
     excluded = {int(s) for s in m.exclude_signature}
-    meet = lambda a, b: (m.geom_contype[a] & m.geom_conaffinity[b]) | (m.geom_contype[b] & m.geom_conaffinity[a])
-    pairs = [(i, j) for i, a in enumerate(geoms) for j, b in enumerate(geoms) if i < j
-             and weld[m.geom_bodyid[a]] != weld[m.geom_bodyid[b]]
-             and weld[m.geom_bodyid[a]] != up(m.geom_bodyid[b]) and weld[m.geom_bodyid[b]] != up(m.geom_bodyid[a])
-             and (min(m.geom_bodyid[a], m.geom_bodyid[b]) << 16) + max(m.geom_bodyid[a], m.geom_bodyid[b]) not in excluded
-             and meet(a, b)]
-    return out, pairs
+    return out, [(i, j) for i, a in enumerate(geoms) for j, b in enumerate(geoms) if i < j and _meet(m, a, b, excluded)]
+
+
+def _meet(m, a, b, excluded):
+    """Whether the geoms `a` and `b` of the model `m` may touch: of two bodies, neither welded to the other nor its child,
+    their pair not `excluded`, their contact types met."""
+    weld, ba, bb = m.body_weldid, m.geom_bodyid[a], m.geom_bodyid[b]
+    up = lambda body: weld[m.body_parentid[weld[body]]]
+    return (weld[ba] != weld[bb] and weld[ba] != up(bb) and weld[bb] != up(ba)
+            and (min(ba, bb) << 16) + max(ba, bb) not in excluded
+            and (m.geom_contype[a] & m.geom_conaffinity[b]) | (m.geom_contype[b] & m.geom_conaffinity[a]))
 
 
 #: Each colliding geom's kind (mjtGeom): its capsule's (radius, axis, half its axis's length) of its sizes.
@@ -96,7 +98,27 @@ def laid(body):
     o.driven_joint[:] = driven
     o.driven_at[:] = [5 + names.index(JOINTS[k]) for k in driven]
     _boxed(o, body, driven)
-    points, edges, manifolds, rows = ob.POINTS, ob.EDGES, ob.MANIFOLDS, ob.ROWS
+    cols = _pointed(o, ob, names)
+    for h, name in enumerate(names[1:]):
+        j = body.m.joint(name).id
+        o.stopped[h] = int(body.m.jnt_limited[j])
+        o.stop_lo[h], o.stop_hi[h] = (float(v) for v in body.m.jnt_range[j])
+    _shaped(o, body, names)
+    cores.held('wbc_gmo_t', lib.wbh_gmo_laid, gmo.LAID, ctypes.byref(o))     # once as laid: a pass never looks
+    base, q, u, n = np.zeros(12), np.zeros(body.n - 6), np.zeros(body.n), len(ob.ROWS)
+    return {'c': o, 'at': ctypes.byref(o), 'felt': lib.wbh_gmo_felt, 'step': lib.wbh_gmo_step,
+            '_step': lib.wbh_gmo_step, 'ahead': lib.wbh_gmo_ahead, 'behind': lib.wbh_gmo_behind, '_ahead': False,
+            'prepare': lib.wbh_gmo_prepare, **_viewed(o, ob, cols),
+            'forefoot': bodied.on_args(ob.forefoot, 'forefoot', (0,)), 'base': base, 'q': q, 'u': u,
+            'ins': tuple(cores.pointer(a) for a in (base, q, u)), 'soles': np.zeros(2),
+            'latched': np.zeros(n), 'below': np.zeros(n), 'since': np.zeros(n), 'gate': np.zeros(n), 'gated_of': [None]}
+
+
+def _pointed(o, ob, names):
+    """The observer `ob`'s points and what each shares laid in `o`, by the links' `names`; each point's first push's
+    column."""
+    from tools.cores import gmo
+    points, edges, manifolds = ob.POINTS, ob.EDGES, ob.MANIFOLDS
     cols = [sum(len(e) for e in edges[:p]) for p in range(len(points))]
     o.pushes = cols[-1] + len(edges[-1])
     if o.pushes > gmo.GMO_PUSH:
@@ -107,10 +129,16 @@ def laid(body):
         o.local[p][:] = list(point)
         for e, along in enumerate(edges[p]):
             o.edge[p][e][:] = list(along)
-    for h, name in enumerate(names[1:]):
-        j = body.m.joint(name).id
-        o.stopped[h] = int(body.m.jnt_limited[j])
-        o.stop_lo[h], o.stop_hi[h] = (float(v) for v in body.m.jnt_range[j])
+    shared = [(p, manifolds.index(m), names.index(_link(frame)), axis)
+              for p, (shares, *_r) in enumerate(points) for m, frame, axis in shares]
+    for k, (p, m, link, axis) in enumerate(shared):
+        o.share_point[k], o.share_manifold[k], o.share_link[k] = p, m, link
+        o.share_axis[k][:] = np.asarray(axis, float).tolist()
+    return cols
+
+
+def _shaped(o, body, names):
+    """The capsules of the robot's `body` laid in `o`, and which pairs of them may touch."""
     capsules, pairs = _capsules(body.m)
     o.capsules, o.pairs = len(capsules), len(pairs)
     for c, (seg, r, a, b) in enumerate(capsules):
@@ -118,28 +146,19 @@ def laid(body):
         o.capsule_a[c][:], o.capsule_b[c][:] = list(a), list(b)
     for k, pair in enumerate(pairs):
         o.pair[k][:] = list(pair)
-    shared = [(p, manifolds.index(m), names.index(_link(frame)), axis)
-              for p, (shares, *_r) in enumerate(points) for m, frame, axis in shares]
-    for k, (p, m, link, axis) in enumerate(shared):
-        o.share_point[k], o.share_manifold[k], o.share_link[k] = p, m, link
-        o.share_axis[k][:] = np.asarray(axis, float).tolist()
-    cores.held('wbc_gmo_t', lib.wbh_gmo_laid, gmo.LAID, ctypes.byref(o))     # once as laid: a pass never looks
+
+
+def _viewed(o, ob, cols):
+    """{name: array} the observer's outputs in `o` viewed, and which row, latch and foot each of its points is of."""
+    points, manifolds, rows = ob.POINTS, ob.MANIFOLDS, ob.ROWS
     view = lambda field: np.ctypeslib.as_array(getattr(o, field))
     row = np.full(len(manifolds), -1)
     row[rows] = np.arange(len(rows))
     row = row[[manifolds.index(sh[0][0]) for sh, *_r in points]]
     col = lambda seg: cols[next(p for p, (_sh, at, _p, _n) in enumerate(points) if at == seg)]
-    base, q, u = np.zeros(12), np.zeros(body.n - 6), np.zeros(body.n)
-    return {'c': o, 'at': ctypes.byref(o), 'felt': lib.wbh_gmo_felt, 'step': lib.wbh_gmo_step,
-            '_step': lib.wbh_gmo_step, 'ahead': lib.wbh_gmo_ahead, 'behind': lib.wbh_gmo_behind, '_ahead': False,
-            'prepare': lib.wbh_gmo_prepare,
-            'r': view('r'), 'f': view('f'), 'normal': view('force'), 'points': view('at'), 'cols': np.array(cols),
+    return {'r': view('r'), 'f': view('f'), 'normal': view('force'), 'points': view('at'), 'cols': np.array(cols),
             'pushes': o.pushes, 'gated': view('gated'), 'slide': view('slide'),
             'latch_of': np.array([[any(m == manifolds[k] for m, *_r in sh) for k in rows] for sh, *_r in points], float),
             'soled': np.array([sh[0][0] == 'plantar-bilateral' for sh, *_r in points]),
             'skin': np.array([seg not in ob.SOLED for _sh, seg, *_r in points]) & (row >= 0), 'row': row,
-            'feet': [(col(side + '_foot'), col(side + '_toes')) for side in ('left', 'right')],
-            'forefoot': bodied.on_args(ob.forefoot, 'forefoot', (0,)), 'base': base, 'q': q, 'u': u,
-            'ins': tuple(cores.pointer(a) for a in (base, q, u)), 'soles': np.zeros(2),
-            'latched': np.zeros(len(rows)), 'below': np.zeros(len(rows)), 'since': np.zeros(len(rows)),
-            'gate': np.zeros(len(rows)), 'gated_of': [None]}
+            'feet': [(col(side + '_foot'), col(side + '_toes')) for side in ('left', 'right')]}

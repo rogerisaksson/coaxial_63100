@@ -218,6 +218,22 @@ def counterweighted(acc, g):
     return out
 
 
+def _points(g, feet, others, k0, k1):
+    """The points of the soles that bear the robot (`k0`, `k1` of `feet`) and `others`' together; both soles' alone in a
+    buffer of `g`'s kept while they are as many."""
+    if len(others):
+        return np.concatenate(([feet[0]['pts']] if k0 else []) + ([feet[1]['pts']] if k1 else []) + [others])
+    if not (k0 and k1):
+        return feet[0]['pts'].copy() if k0 else feet[1]['pts'].copy() if k1 else others
+    f0, f1 = feet[0]['pts'], feet[1]['pts']
+    n0, n1 = len(f0), len(f1)
+    pts = g.get('_held_pts')
+    if pts is None or len(pts) != n0 + n1:
+        pts = g['_held_pts'] = np.empty((n0 + n1, 3))
+    pts[:n0], pts[n0:] = f0, f1
+    return pts
+
+
 def held(g, s, bears, unfelt):
     """(the robot's support's points (k, 3), the share its capture point's barrier holds it in it,
     `barrier.barred`): each sole that bears the robot (`bears`) its text does not ask released, and what else
@@ -229,25 +245,7 @@ def held(g, s, bears, unfelt):
     i0, i1 = float(iota[0]), float(iota[1])
     s0, s1 = b0 and i0 < 1.0, b1 and i1 < 1.0
     fallback = not (s0 or s1) and len(others) < 3
-    k0, k1 = s0 or fallback, s1 or fallback
-    feet = s['feet']
-    if len(others):
-        parts = ([feet[0]['pts']] if k0 else []) + ([feet[1]['pts']] if k1 else []) + [others]
-        pts = np.concatenate(parts)
-    elif k0 and k1:
-        f0, f1 = feet[0]['pts'], feet[1]['pts']
-        n0, n1 = len(f0), len(f1)
-        pts = g.get('_held_pts')
-        if pts is None or len(pts) != n0 + n1:
-            pts = g['_held_pts'] = np.empty((n0 + n1, 3))
-        pts[:n0], pts[n0:] = f0, f1
-    elif k0:
-        pts = feet[0]['pts'].copy()
-    elif k1:
-        pts = feet[1]['pts'].copy()
-    else:
-        pts = others
-    return pts, (1.0 - float(g['a'][modal.STRIDES])) * max((1.0 if (b0 or b1) else 0.0) * unfelt, max(i0, i1))
+    return _points(g, s['feet'], others, s0 or fallback, s1 or fallback), (1.0 - float(g['a'][modal.STRIDES])) * max((1.0 if (b0 or b1) else 0.0) * unfelt, max(i0, i1))
 
 
 def opened(g, s, ask, dt):
@@ -304,6 +302,20 @@ def hipped(g, s, ask):
             ask['posture'][j] = min(max(base + sign * yaw, float(g['q_lo'][j])), float(g['q_hi'][j]))
 
 
+def _lowest(b, seg, at):
+    """The height, m, of the lowest point of the capsules of the segment `seg`, the body `at` of `b`'s model as posed."""
+    R, x = b.d.xmat[at].reshape(3, 3), b.d.xpos[at]
+    capsules = borne.CAPSULES[edge.SKIN.index(seg)]
+    return min((x + R @ e)[1] - r for r, e0, e1 in capsules for e in (e0, e1))
+
+
+def _seat_of(contacts, at):
+    """(the contacts not the body `at`'s, N its own bear up, how much they give) of `contacts`."""
+    own = [c for c in contacts if c.get('body') == at]
+    return ([c for c in contacts if c.get('body') != at], sum(float(c['f'][1]) for c in own),
+            max([float(c.get('give', 0.0)) for c in own] + [0.0]))
+
+
 def seated(g, s):
     """`s['contacts']` with the seat the robot's text tells bears it as the kernel's cone for it
     (`anatomical-manifold-registry`, the manifold `pan-wrench-homotopy` pans the robot onto): while it lies on
@@ -321,12 +333,8 @@ def seated(g, s):
     rows = [r for r in SEAT_ROWS if told[r] > 0.0]
     on, near = 0.0, 0.0
     for r in rows:
-        seg = SEAT_SEG[r]
-        at = b.m.body(seg).id
-        R, x = b.d.xmat[at].reshape(3, 3), b.d.xpos[at]
-        ends = [x + R @ e for _r, e0, e1 in borne.CAPSULES[edge.SKIN.index(seg)] for e in (e0, e1)]
-        radii = [rr for rr, _e0, _e1 in borne.CAPSULES[edge.SKIN.index(seg)] for _ in (0, 1)]
-        low = min(e[1] - rr for e, rr in zip(ends, radii)) - floor
+        at = b.m.body(SEAT_SEG[r]).id
+        low = _lowest(b, SEAT_SEG[r], at) - floor
         felt = float(any(c.get('body') == at for c in s['contacts']))
         on = max(on, float(low <= leap.TOUCH_M), felt * float(low <= observer.REACH_M)) * float(
             g.get('emancipated', np.zeros(2)).max() <= SHED[0])
@@ -339,11 +347,8 @@ def seated(g, s):
     ahead /= np.linalg.norm(ahead)
     across = np.cross(np.array([0.0, 1.0, 0.0]), ahead)
     for r in rows:
-        seg = SEAT_SEG[r]
-        at = b.m.body(seg).id
-        felt = sum(float(c['f'][1]) for c in s['contacts'] if c.get('body') == at)
-        give = max([float(c.get('give', 0.0)) for c in s['contacts'] if c.get('body') == at] + [0.0])
-        s['contacts'] = [c for c in s['contacts'] if c.get('body') != at]
+        at = b.m.body(SEAT_SEG[r]).id
+        s['contacts'], felt, give = _seat_of(s['contacts'], at)
         mid = obs['points'][obs['row'] == r].mean(axis=0)
         mid[1] = floor
         for corner, (dx, dz) in enumerate((dx, dz) for dx in SEAT_BOX[r][0] for dz in SEAT_BOX[r][1]):

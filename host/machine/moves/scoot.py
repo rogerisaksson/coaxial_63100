@@ -147,6 +147,29 @@ def laid(q_deg, t):
     return np.zeros(AIMED + 1)
 
 
+def _aimed(state, back, turn, heading, asked):
+    """Each side's way for the twist `back`, `turn` (+ its knee stretches, - it folds), the heading aimed at kept."""
+    aim = heading + LEAD * (float(turn > 0.0) - float(turn < 0.0)) if abs(turn) > ASK else (
+        state[AIM] if asked and state[AIMED] > 0.5 else heading)
+    state[AIM], state[AIMED] = aim, 1.0
+    off = aim - heading
+    off = off - 360.0 * np.floor((off + 180.0) / 360.0)
+    share = np.clip(off / STROKE_TURN, -TURN, TURN)
+    want = np.clip(back + SIDES * share, -1.0, 1.0)
+    return np.where(back > ASK, np.maximum(want, HALF * back), np.minimum(want, 0.0))
+
+
+def _told(state, k, n, over, want, *, asked, pushed):
+    """The state a pass on from the phase `k` and the step `n`: the next phase where this one is `over`, its ways `want`."""
+    last = n == len(ORDER) - 1
+    nxt = ASKED[k] if asked else IDLE[k]
+    nxt = (float(REACHING) if asked else float(HOLDING)) if k == SETTING_DOWN and last else nxt
+    nxt = float(PUSHING) if k == REACHING and asked and not pushed else nxt
+    state[WAY:WAY + 2] = want if over and CYCLES[k] > 0.5 and nxt == SITTING and asked else state[WAY:WAY + 2]
+    state[STEP] = (n + 1.0) * float(not last) if over and k == SETTING_DOWN else float(n)
+    state[PHASE] = nxt if over else k
+
+
 def step(state, cmd, q_deg, t, dt, pitch, hands, left, right, back, turn, heading):
     """A pass of the move `dt` s on: `cmd` (deg, figure.JOINTS) laid over from `state`, the robot's trunk's pitch
     (deg), its fists' and feet's shares of its weight, its twist and its heading
@@ -178,23 +201,9 @@ def step(state, cmd, q_deg, t, dt, pitch, hands, left, right, back, turn, headin
     reached = bool(np.all(ok))
     stroked = bool(np.all(near | (rate == 0.0) | ~KNEE))
     asked = abs(back) + abs(turn) > ASK
-    turning = abs(turn) > ASK
-    aim = heading + LEAD * (float(turn > 0.0) - float(turn < 0.0)) if turning else (
-        state[AIM] if asked and state[AIMED] > 0.5 else heading)
-    state[AIM], state[AIMED] = aim, 1.0
-    off = aim - heading
-    off = off - 360.0 * np.floor((off + 180.0) / 360.0)
-    share = np.clip(off / STROKE_TURN, -TURN, TURN)
-    want = np.clip(back + SIDES * share, -1.0, 1.0)
-    want = np.where(back > ASK, np.maximum(want, HALF * back), np.minimum(want, 0.0))
+    want = _aimed(state, back, turn, heading, asked)
     braced = reached and hands >= SKIM and abs(pitch - TRUNK) <= LEANT
     over = (reached, braced, (left, right)[ORDER[n]] >= SKIM or reached, stroked or not asked, asked, up,
             abs(pitch - TRUNK) <= LEANT)[OVER[k]]
-    last = n == len(ORDER) - 1
-    nxt = ASKED[k] if asked else IDLE[k]
-    nxt = (float(REACHING) if asked else float(HOLDING)) if k == SETTING_DOWN and last else nxt
-    nxt = float(PUSHING) if k == REACHING and asked and not pushed else nxt
-    state[WAY:WAY + 2] = want if over and CYCLES[k] > 0.5 and nxt == SITTING and asked else state[WAY:WAY + 2]
-    state[STEP] = (n + 1.0) * float(not last) if over and k == SETTING_DOWN else float(n)
-    state[PHASE] = nxt if over else k
+    _told(state, k, n, over, want, asked=asked, pushed=pushed)
     return 0.0

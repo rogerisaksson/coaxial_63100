@@ -71,7 +71,7 @@ def seen(g, dt):
     shares[0] = float(soles[0]) * float(un[0]) / wt
     shares[1] = float(soles[1]) * float(un[1]) / wt
     shares[2] = float((nrm[OBS_R1] + nrm[OBS_R2]) + nrm[OBS_R3]) / wt
-    inekf.stepped(g['inekf'], body, g['sense'], shares, dt, g['inekf_points'], g['inekf_step'], g['inekf_glue'])
+    inekf.stepped(g['inekf'], body, g['sense'], shares, dt, g['inekf_points'], g['inekf_step'], glue=g['inekf_glue'])
     palmar = g['palmar'] = min(float(g['told'][ortho.PALMAR]), float(g['st'][latent.TO][latent.MANIFOLD.start + ortho.PALMAR]))
     # what bears the robot and, sat, its seat's cone in C on its contacts before any is a dict
     # (`emancipation.seated`)
@@ -217,14 +217,20 @@ def _told(g):
 
 def laid(g):
     """The drive-side step laid in C (`wbc_pass.c`, `tools.cores.wbc.Drives`) pointing at `g`'s arrays once
-    (`g['cmd']`), with its surety, touch, twist, table waits, brace and borne read in C bit for bit
-    (`tools.cores.motion`, `step`, `surety`, `touch`, `twist`, `wait`, `brace`, `borne`), and the robot's
-    latent step, upper-body coupling, ask, estimate, grip, situation, poses, EKF, barrier, field, weighed
-    shares, clearances, wayfinder gap and cocoon's rooms compiled from numpy (`tools.cores.bodied`)."""
-    from machine.body import drives as body_drives, gait as body_gait
-    from machine.body.figure import JOINTS
-    from tools.cores import bodied, motion as c_motion, surety as c_surety, touch as c_touch, twist as c_twist
-    from tools.cores import brace as c_brace, wait as c_wait, wbc as cores
+    (`g['cmd']`), with the law's parts compiled from numpy (`_compiled`) and those written in C (`_cored`)."""
+    _compiled(g)
+    _cored(g)
+    names = [figure.JOINTS[j] for j in g['joints']]
+    kept = _drive_arrays(g, names)
+    _driven(g, names, kept)
+    from tools.cores import quick_law, tick
+    g['tick'] = tick.laid(g, HOP_K, se2.WEP_S, se2.WEP_FILL)
+    quick_law.laid(g)
+
+
+def _compiled(g):
+    """The law's numpy compiled, a part each (`tools.cores.bodied`)."""
+    from tools.cores import bodied
     g['estimated'] = bodied.on_body(estimate.step, 'estimate', (0, 2), body=1)
     g['felt'] = bodied.on_args(grip.felt, 'felt', (0, 1, 2, 3, 4, 5, 6, 8))
     g['weighed'] = bodied.on_args(observer.weighed, 'weighed', (0, 1, 2, 3))
@@ -258,13 +264,18 @@ def laid(g):
     g.update(cascade.compiled())
     g['kept'] = bodied.on_args(seated.kept, 'kept', (0, 1, 2, 3, 4, 5))
     g['shield'] = bodied.on_args(schema.shield, 'shield', (0, 1, 2, 3, 4, 5, 6))
-    k = c_motion.laid()
     g['impedance'] = bodied.on_args(impedance.ask, 'impedance', (0, 1, 2, 3))
-    g['surety_field'] = c_surety.laid(k, g['sense'], g['y'], g['fr'], g['a'], g['st'], g['out'])
     g['latent'] = bodied.on_shapes(latent.step, 'latent', (0, 1, 2, 3, 4))
     g['_tab_pad'] = latent.pads()
     g['couple'] = bodied.on_args(support.couple, 'couple', (0, 1, 2, 3, 4, 5))
-    body, joints = g['body'], g['joints']
+
+
+def _cored(g):
+    """The law's parts written in C, each pointed at `g`'s arrays once, and the arrays they share."""
+    from tools.cores import motion as c_motion, surety as c_surety, touch as c_touch, twist as c_twist
+    from tools.cores import brace as c_brace, wait as c_wait
+    k, body = c_motion.laid(), g['body']
+    g['surety_field'] = c_surety.laid(k, g['sense'], g['y'], g['fr'], g['a'], g['st'], g['out'])
     from tools.cores import borne as c_borne
     g['borne'] = c_borne.laid(body)
     g['em_supports'] = c_borne.supported(g['borne'])     # `emancipation.supports` on its contacts, in C
@@ -286,23 +297,35 @@ def laid(g):
     g['_w_up'] = np.zeros(4)
     g['_shares'] = np.zeros(3)
     g['_stance_f'] = np.zeros(2)
-    names = [JOINTS[j] for j in joints]
+    names = [figure.JOINTS[j] for j in g['joints']]
     g['brace'] = np.array([[d.get(n, 0.0) for n in names] for d in (brace.TUCK, brace.AX, brace.LAT)])
     g['braced'] = c_brace.laid(body, g['brace'], g['_cv_sh'], g['_acv_sh'], g['legs'], g['free_kp'])
-    n = len(joints)
+
+
+def _drive_arrays(g, names):
+    """{name: array} of the drives' step's own: `names`' clamps, loads and each spring's share of its torque loop."""
+    from machine.body import drives as body_drives
+    body, joints, n = g['body'], g['joints'], len(names)
     trk = np.array([body_drives.track(nm) for nm in names], dtype=np.float64)
     kw = np.maximum([body_drives.wind(nm) for nm in names], 1e-9)
     ks = np.maximum([body_drives.series(nm) for nm in names], 1e-9)
     jj = np.maximum([body_drives.armature(nm) for nm in names], 1e-9)
     w_cl = np.sqrt((1.0 / (1.0 / kw + 1.0 / ks)) * (1.0 + trk) / jj)
     sea = np.where(trk > 0.0, np.minimum(1.0, w_cl / g['wo']), 0.0)
-    kept = {'joints': np.ascontiguousarray(joints, dtype=np.int32),
+    return {'joints': np.ascontiguousarray(joints, dtype=np.int32),
             'act': np.ascontiguousarray(body.act, dtype=np.int32), 'sb': np.zeros(n), 'feed': np.zeros(n),
             'limit': np.zeros(n), 'clamp_j': np.ascontiguousarray(g['clamp'][joints], dtype=np.float64),
             'qacc': np.zeros(body.n, dtype=np.float64), 'tau': np.zeros(n, dtype=np.float64),
             'jeff': np.ascontiguousarray(g['jeff'], dtype=np.float64), 'over': np.zeros(n, dtype=np.bool_),
             'sea': np.ascontiguousarray(sea, dtype=np.float64),
             'release': np.ones(n)}
+
+
+def _driven(g, names, kept):
+    """The drives' step's struct pointed at `g`'s arrays and at `kept`, held to the C's own and bound (`g['drives']`)."""
+    from machine.body import gait as body_gait
+    from tools.cores import wbc as cores
+    body, n = g['body'], len(names)
     g['release'], g['distal'] = kept['release'], np.array([float(nm.endswith(release.DISTAL)) for nm in names])
     g['_qd_j'], g['_joints_i'] = np.zeros(n), kept['joints']
     g['distal_side'] = np.array([int(nm.startswith('right_')) for nm in names])
@@ -340,9 +363,6 @@ def laid(g):
                edge.Q.stop - edge.Q.start, len(kept['qacc']), len(g['sense']))
     g['cmd'] = {'target': g['ref_q'], 'feed': kept['feed'], 'limit': kept['limit'].copy()}
     g['drives'] = (p, kept, lib.wbh_pass_drives)
-    from tools.cores import quick_law, tick
-    g['tick'] = tick.laid(g, HOP_K, se2.WEP_S, se2.WEP_FILL)
-    quick_law.laid(g)
 
 
 def drives(g, dt, step):

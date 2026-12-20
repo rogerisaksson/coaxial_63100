@@ -198,7 +198,7 @@ def seen_laid(orig_g):
         else:
             shares = g['_shares']
             shares[0], shares[1], shares[2] = s0, s1, s2
-            inekf.stepped(g['inekf'], body, g['sense'], shares, dt, g['inekf_points'], g['inekf_step'], g['inekf_glue'])
+            inekf.stepped(g['inekf'], body, g['sense'], shares, dt, g['inekf_points'], g['inekf_step'], glue=g['inekf_glue'])
         if not (g is orig_g and overlap[3]):
             palmar = g['palmar'] = min(float(g['told'][palmar_idx]), float(g['st'][to_sl][palmar_off]))
             s['prop'], s['contacts'], s['palms'] = g['borne'](body, s, g['sense'], wt, palmar, g['a'][lg_sl], g)

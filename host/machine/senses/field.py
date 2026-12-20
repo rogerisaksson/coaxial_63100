@@ -1,7 +1,7 @@
 """The robot's pelvis's blind seek: where its rows wait on a seat not bearing it, its height seeks it.
 
     f = field.laid()
-    field.step(f, tab, y, lean, goal, t, dt, out)                  # out's axial and sagittal references offset, their rates
+    field.step(f, tab, y, lean, goal, t, dt, out=out)              # out's axial and sagittal references offset, their rates
     field.seek(f, field.due(tab, t, dt), y, lean, goal, dt, out)   # the same, the robot's table scanned apart
 
 The kernel's `project-blind-admittance-field` (its blind settle's): while a seat's contact rows
@@ -82,7 +82,7 @@ def seek(f, due, y, lean, goal, dt, out):
     out[latent.RATE][MODES] += f['rate']
 
 
-def step(f, tab, y, lean, goal, t, dt, out):
+def step(f, tab, y, lean, goal, t, dt, *, out):
     """`seek` at `t` on the robot's table `tab` (`due`): `f`."""
     seek(f, due(tab, t, dt), y, lean, goal, dt, out)
     return f

@@ -54,6 +54,21 @@ ROW_BPM = float(kernel.said('xform-locomotion-seated-butt-scoot', 'bpm'))
 ALONG_SL = slice(modal.ROT.start + 3 * stride.ALONG, modal.ROT.start + 3 * stride.ALONG + 3)
 
 
+def _buffers(g):
+    """(the step's edge's buffer, the fists' latch), laid at the first ask."""
+    edge_buf, fists = g.get('_edge_buf'), g.get('fists')
+    if edge_buf is None:
+        edge_buf = g['_edge_buf'] = np.empty(2)
+    if fists is None:
+        fists = g['fists'] = np.zeros(FIST_STATE_LEN)
+    return edge_buf, fists
+
+
+def _asks(tw):
+    """Whether the twist `tw` asks the robot to go."""
+    return bool(tw) and ((tw[0] != 0.0 or tw[1] != 0.0 or tw[2] != 0.0) if len(tw) == 3 else any(float(v) != 0.0 for v in tw))
+
+
 def asked(g, s, out, told, ask):
     """`ask` with the step's `edge` rolled onto the ball as each leg reaches, `slide` the robot's text's along
     the robot's way (world: the slide its contacts may take), `fz_cap`, what bears its told
@@ -67,18 +82,13 @@ def asked(g, s, out, told, ask):
     are told to bear on (`seated.kept`, `g['fists']` their latch)."""
     fr = g['fr']
     way, weight = fr[ALONG_SL], fr[modal.WEIGHT]
-    edge_buf = g.get('_edge_buf')
-    if edge_buf is None:
-        edge_buf = g['_edge_buf'] = np.empty(2)
+    edge_buf, fists = _buffers(g)
     e_in = ask['edge']
     edge_buf[0], edge_buf[1] = e_in[0], e_in[1]
     edge, ask['slide'], ask['fz_cap'], ask['hand_cap'], ask['slid_cap'] = g.get('capped', capped)(
         s['hips'], s['feet'][0]['sole'], s['feet'][1]['sole'], told, edge_buf, fr[modal.ROT],
         out[latent.SLID], weight, g['sat'], *g.get('leaned', leaned)(s, way, weight))
     ask['edge'] = (float(edge[0]), float(edge[1]))
-    fists = g.get('fists')
-    if fists is None:
-        fists = g['fists'] = np.zeros(FIST_STATE_LEN)
     palmar = float(told[ortho.PALMAR])
     if palmar > 0.0 or float(fists[3]) != 0.0 or float(fists[10]) != 0.0 or float(fists[4]) != 0.0 or float(fists[11]) != 0.0:
         ask['posture'], g['fists'] = g.get('kept', seated.kept)(g['y'], fr, palmar, ask['posture'], s['q'], fists)
@@ -90,8 +100,7 @@ def asked(g, s, out, told, ask):
     # clock, the one in its swing free for the robot's posture to set back (held, one stroke stalled at 0.235 m, its
     # limbs at their range)
     tw = g.get('twist')
-    told = (g.get('played') is None and bool(tw)
-            and ((tw[0] != 0.0 or tw[1] != 0.0 or tw[2] != 0.0) if len(tw) == 3 else any(float(v) != 0.0 for v in tw)))
+    told = g.get('played') is None and _asks(tw)
     now = g.get('t', 0.0)
     phase, last = g.get('_row', (0.0, now))
     phase = (phase + (now - last) * ROW_BPM / 60.0) % 1.0 if told else 0.0
