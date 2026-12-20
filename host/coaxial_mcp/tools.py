@@ -11,10 +11,11 @@ from coaxial.comm.wire import pack
 from coaxial.devices import scaling
 from coaxial.draw import orientation as orient
 from coaxial.errors import LINK_FAULTS, DeviceStateError
+from coaxial.rig import NATIVE_BODY_URL
 
 ROTATION_VECTOR = 0x05
-#: The live view a console of its own opens, and the host's native board that carries the robot's every one.
-ORIENTATION_VIEW, NATIVE_HUMANOID = 'show_orientation.py', 'native://?body=humanoid'
+#: The live view a console of its own opens.
+ORIENTATION_VIEW = 'show_orientation.py'
 
 from. import render
 from .docs import docs as _docs
@@ -340,7 +341,7 @@ def _built(session, held, machine):
             mode = (SIMULATED if session.simulated
                     else EMULATED if sessionmod.url_kind(str(session.port)) == 'emulator'
                     else HARDWARE)
-            port = (NATIVE_HUMANOID if session.port == sessionmod.NATIVE_URL
+            port = (NATIVE_BODY_URL if session.port == sessionmod.NATIVE_URL
                     else '' if session.port == sessionmod.EMULATOR_URL else session.port)
             held['nodes'] = Nodes.discover(port=port, execution_mode=mode)
         machines[machine] = Machine(held['nodes'], type=machine)

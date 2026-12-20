@@ -30,6 +30,8 @@ def _subsystem_names():
 
 #: Where a machine discovered EMULATED runs: the stand-in's fleet emulated.
 EMULATOR_BODY_URL = 'emulator://?body=humanoid'
+#: The host's native board that carries the robot's every one.
+NATIVE_BODY_URL = 'native://?body=humanoid'
 
 
 class Later:

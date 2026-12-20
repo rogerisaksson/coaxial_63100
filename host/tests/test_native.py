@@ -21,6 +21,7 @@ from coaxial.devices.imu import ACCELEROMETER
 from coaxial.node import discover
 from coaxial.model.inverter import GATE_UVLO_V
 from coaxial.model.thermal import HASTE
+from coaxial.rig import NATIVE_BODY_URL as BODY
 from coaxial.simulated.sto import PILOT_VOLTS
 from terminal.ui.demo import stop_motor, turn_motor
 from terminal.ui.screen import FEED_HZ
@@ -32,7 +33,6 @@ from tools.dev.job_limit import watchdog
 WINDOW_S = 1.0
 ANGLE_COUNT = 360.0 / 4096
 ACCEL_COUNT = 1.0 / 256
-BODY = 'native://?body=humanoid'
 THERMOMETER_K = {'ntc': 0.1, 'mcu': 0.2, 'afe': 0.2}
 HELD_A = 10.0
 SQUARE_SHARE = 0.03
