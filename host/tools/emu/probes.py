@@ -327,6 +327,11 @@ def free_port():
 #: The latest run's log in a Renode's work, the only one kept (`swept`).
 LAST_LOG = 'renode_last.log'
 
+#: How long an ended Renode's temp may stay held, and how often it is tried again, s: on Windows on Arm the
+#: models' compiled files refused their unlink after the kill (access denied, held by no process of the user's)
+#: and went at the first try 50 ms on; CPython's os_helper gives Windows a second to let go of a file.
+HELD_S, HELD_STEP_S = 1.0, 0.05
+
 
 def swept(work, port, log=None, ports=()):
     """What the run on `port` left in `work` gone - its script, config and its lock, history and temp - and its
@@ -335,7 +340,11 @@ def swept(work, port, log=None, ports=()):
     for name in (RUN_SCRIPT, AHEAD_SCRIPT, 'renode_%d.config', RUN_LOCK, 'history_%d'):
         with contextlib.suppress(OSError):
             os.remove(os.path.join(work, name % port))
-    shutil.rmtree(os.path.join(work, 'temp_%d' % port), ignore_errors=True)
+    temp, held = os.path.join(work, 'temp_%d' % port), time.monotonic() + HELD_S
+    shutil.rmtree(temp, ignore_errors=True)
+    while os.path.exists(temp) and time.monotonic() < held:
+        time.sleep(HELD_STEP_S)
+        shutil.rmtree(temp, ignore_errors=True)
     for p in {port, *ports}:
         if p:
             unclaimed(p)
