@@ -160,7 +160,7 @@ takes one further past a limit; a pull's are told.
 | --- | --- | --- |
 | `FN_PATHS` | 15 paths: cyclomatic complexity, the decisions and one | NASA NPR 7150.2D, SWE-220 |
 | `FN_DEPTH` | 4 control statements inside one another | HIS source code metrics, `LEVEL` |
-| `FN_PARAMS` | 7 parameters | JSF AV C++, rule 110 |
+| `FN_PARAMS` | 7 parameters given by their place | JSF AV C++, rule 110 |
 | `FN_LINES` | 60 lines, Python's (C's are `p10.4`) | Power of 10, rule 4 |
 | `FN_LOOP` | 0 branches in a kernel's innermost loop | the cores' own: a branch keeps a loop scalar and its time uneven |
 
@@ -172,6 +172,10 @@ takes one further past a limit; a pull's are told.
   costs time is not made: the line the body opens on, or the one above, says
   `measured(FN_PATHS): <what was timed>`, as `same_code.py --diff` weighs the
   functions.
+- Of 1 442 innermost loops in the kernels 333 hold a branch. gcc 16 lays 28 of
+  those branch-free itself; the others leave early, sift a heap or pack what
+  passed, where the branch-free form has other bits or runs slower. They stand;
+  `FN_LOOP` tells one added.
 - The paths agree with gcc's own control flow graph at `-O0`: 879 of 998
   functions the same, 967 within one (`&&` folded, a constant test dropped).
 

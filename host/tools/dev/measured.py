@@ -13,8 +13,10 @@ Own C and Python, function by function, tests aside (docs/MISRA.md says where ea
   forks none: the cores select by it and the compiler lays a move, so a branch-free kernel is not asked to split.
 - FN_DEPTH: control statements inside one another past DEPTH.
 - FN_LINES: a Python function past power10.PAGE lines, its docstring aside; C's are misra_rows' p10.4.
-- FN_PARAMS: parameters past PARAMS, a kernel's aside: its arrays come a `restrict` pointer each, as it vectorises.
-- FN_LOOP: a branch inside a kernel's innermost loop (KERNELS): what keeps the loop scalar and its time uneven.
+- FN_PARAMS: parameters given by their place past PARAMS: one a Python call must name (after `*`) tells itself. A kernel's
+  are not counted: its arrays come a `restrict` pointer each, as it vectorises.
+- FN_LOOP: a branch inside a kernel's innermost loop (KERNELS), what keeps a loop scalar: told where one is added. Those
+  that stand are early ways out, sifts and packings, or loops gcc turns branch-free itself (docs/MISRA.md).
 
 A function that stands past a limit may stay there, not go further; a new one is held to the limit. What a file holds
 past a limit in all is what may not grow: a function split, or one moved under its own name, is no growth. Where a split
@@ -129,7 +131,7 @@ def _forks(nodes):
 
 def _of_function(node):
     """{rule: how much} of the Python function `node`, its docstring's lines left out."""
-    args = node.args.posonlyargs + node.args.args + node.args.kwonlyargs
+    args = node.args.posonlyargs + node.args.args
     said = node.body[0] if ast.get_docstring(node) is not None else None
     told = (said.end_lineno or said.lineno) - said.lineno + 1 if said else 0
     return {'FN_PATHS': 1 + _forks(list(_inside(node))), 'FN_DEPTH': _depth(node.body),
