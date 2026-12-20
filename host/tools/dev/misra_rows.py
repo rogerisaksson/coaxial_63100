@@ -10,7 +10,6 @@ ROWS = {
     'board/native/stm32h7xx.h': {'dev:21.1': 5},
     'board/src/board_angle.c': {'dev:11.4': 4},
     'board/src/board_boot.c': {'dev:11.4': 4, 'dev:8.11': 4},
-    'board/src/board_cal.c': {'p10.cc': 24},
     'board/src/board_drive.c': {'p10.cc': 8},
     'board/src/board_flash.c': {'dev:11.4': 2},
     'board/src/board_mem.c': {'8.14': 2, 'dev:11.4': 4, 'dev:11.5': 6},

@@ -276,64 +276,66 @@ bool Board_CalSave(void)
          cal_valid(Board_FlashRecord());
 }
 
-/* Which scalar an id names. */
+/* Which scalar an id names: the dead-time table's entry, else the record's field at the id's place, none where
+   the table holds none. */
 static uint32_t *cal_field(uint8_t id)
 {
+  static uint32_t *const field_of[BOARD_CAL_WINDING_LIMIT_CENTI + 1U] = {
+    [BOARD_CAL_VREF_UV] = &s_cal.vref_uv,
+    [BOARD_CAL_SHUNT_UOHM] = &s_cal.shunt_uohm,
+    [BOARD_CAL_AMP_GAIN_PPM] = &s_cal.amp_gain_ppm,
+    [BOARD_CAL_BUS_R_TOP] = &s_cal.bus_r_top_ohm,
+    [BOARD_CAL_BUS_R_BOTTOM] = &s_cal.bus_r_bottom_ohm,
+    [BOARD_CAL_NTC_R25] = &s_cal.ntc_r25_ohm,
+    [BOARD_CAL_NTC_BETA_MK] = &s_cal.ntc_beta_mk,
+    [BOARD_CAL_NTC_RFIXED] = &s_cal.ntc_rfixed_ohm,
+    [BOARD_CAL_NTC_T25_CK] = &s_cal.ntc_t25_ck,
+    [BOARD_CAL_R5_R_TOP] = &s_cal.r5_r_top_ohm,
+    [BOARD_CAL_R5_R_BOTTOM] = &s_cal.r5_r_bottom_ohm,
+    [BOARD_CAL_VG_R_TOP] = &s_cal.vg_r_top_ohm,
+    [BOARD_CAL_VG_R_BOTTOM] = &s_cal.vg_r_bottom_ohm,
+    [BOARD_CAL_DEADTIME_NS] = &s_cal.deadtime_ns,
+    [BOARD_CAL_DEADTIME_SKEW] = &s_cal.deadtime_skew,
+    [BOARD_CAL_LINK_RATE] = &s_cal.link_baud,
+    [BOARD_CAL_MOTOR_R_UOHM] = &s_cal.motor_r_uohm,
+    [BOARD_CAL_MOTOR_LD_NH] = &s_cal.motor_ld_nh,
+    [BOARD_CAL_MOTOR_LQ_NH] = &s_cal.motor_lq_nh,
+    [BOARD_CAL_MOTOR_LAMBDA_UVS] = &s_cal.motor_lambda_uvs,
+    [BOARD_CAL_MOTOR_POLE_PAIRS] = &s_cal.motor_pole_pairs,
+    [BOARD_CAL_DRV_KP_MV_PER_A] = &s_cal.drv_kp_mv_per_a,
+    [BOARD_CAL_DRV_KI_V_PER_AS] = &s_cal.drv_ki_v_per_as,
+    [BOARD_CAL_DRV_L1_MILLI] = &s_cal.drv_l1_milli,
+    [BOARD_CAL_DRV_L2_MILLI] = &s_cal.drv_l2_milli,
+    [BOARD_CAL_DRV_INJ_MV] = &s_cal.drv_inj_mv,
+    [BOARD_CAL_DRV_INJ_PERIODS] = &s_cal.drv_inj_periods,
+    [BOARD_CAL_DRV_INJ_PHASE_MRAD] = &s_cal.drv_inj_phase_mrad,
+    [BOARD_CAL_DRV_EPS_GAIN_UA_PER_RAD] = &s_cal.drv_eps_gain_ua_per_rad,
+    [BOARD_CAL_DRV_I_MAX_MA] = &s_cal.drv_i_max_ma,
+    [BOARD_CAL_DRV_I_TRIP_MA] = &s_cal.drv_i_trip_ma,
+    [BOARD_CAL_DRV_V_FRAC_PPM] = &s_cal.drv_v_frac_ppm,
+    [BOARD_CAL_DRV_SIGN] = &s_cal.drv_sign,
+    [BOARD_CAL_DRV_W_LO_MRAD_S] = &s_cal.drv_w_lo_mrad_s,
+    [BOARD_CAL_DRV_W_HI_MRAD_S] = &s_cal.drv_w_hi_mrad_s,
+    [BOARD_CAL_DRV_DT_STEP_MA] = &s_cal.drv_dt_step_ma,
+    [BOARD_CAL_DRV_SIGMA_I_UA] = &s_cal.drv_sigma_i_ua,
+    [BOARD_CAL_DRV_TRIGGER_TICKS] = &s_cal.drv_trigger_ticks,
+    [BOARD_CAL_WINDING_K_MILLI] = &s_cal.winding_k_per_w_milli,
+    [BOARD_CAL_WINDING_J_MILLI] = &s_cal.winding_j_per_k_milli,
+    /* signed in the record, a u32 on the wire and here: every signed parameter's two's-complement carriage */
+    [BOARD_CAL_WINDING_LIMIT_CENTI] = (uint32_t *)&s_cal.winding_limit_centi,
+  };
   uint32_t *field = NULL;
-
   if ((id >= BOARD_CAL_DRV_DT_MV) && (id < (BOARD_CAL_DRV_DT_MV + 8U)))
   {
     field = &s_cal.drv_dt_mv[id - BOARD_CAL_DRV_DT_MV];
   }
+  else if (id <= BOARD_CAL_WINDING_LIMIT_CENTI)
+  {
+    field = field_of[id];
+  }
   else
   {
-    switch (id)
-    {
-      case BOARD_CAL_VREF_UV:      field = &s_cal.vref_uv; break;
-      case BOARD_CAL_SHUNT_UOHM:   field = &s_cal.shunt_uohm; break;
-      case BOARD_CAL_AMP_GAIN_PPM: field = &s_cal.amp_gain_ppm; break;
-      case BOARD_CAL_BUS_R_TOP:    field = &s_cal.bus_r_top_ohm; break;
-      case BOARD_CAL_BUS_R_BOTTOM: field = &s_cal.bus_r_bottom_ohm; break;
-      case BOARD_CAL_NTC_R25:      field = &s_cal.ntc_r25_ohm; break;
-      case BOARD_CAL_NTC_BETA_MK:  field = &s_cal.ntc_beta_mk; break;
-      case BOARD_CAL_NTC_RFIXED:   field = &s_cal.ntc_rfixed_ohm; break;
-      case BOARD_CAL_NTC_T25_CK:   field = &s_cal.ntc_t25_ck; break;
-      case BOARD_CAL_R5_R_TOP:     field = &s_cal.r5_r_top_ohm; break;
-      case BOARD_CAL_R5_R_BOTTOM:  field = &s_cal.r5_r_bottom_ohm; break;
-      case BOARD_CAL_VG_R_TOP:     field = &s_cal.vg_r_top_ohm; break;
-      case BOARD_CAL_VG_R_BOTTOM:  field = &s_cal.vg_r_bottom_ohm; break;
-      case BOARD_CAL_DEADTIME_NS:  field = &s_cal.deadtime_ns; break;
-      case BOARD_CAL_DEADTIME_SKEW: field = &s_cal.deadtime_skew; break;
-      case BOARD_CAL_LINK_RATE:    field = &s_cal.link_baud; break;
-      case BOARD_CAL_MOTOR_R_UOHM:  field = &s_cal.motor_r_uohm; break;
-      case BOARD_CAL_MOTOR_LD_NH:   field = &s_cal.motor_ld_nh; break;
-      case BOARD_CAL_MOTOR_LQ_NH:   field = &s_cal.motor_lq_nh; break;
-      case BOARD_CAL_MOTOR_LAMBDA_UVS: field = &s_cal.motor_lambda_uvs; break;
-      case BOARD_CAL_MOTOR_POLE_PAIRS: field = &s_cal.motor_pole_pairs; break;
-      case BOARD_CAL_DRV_KP_MV_PER_A: field = &s_cal.drv_kp_mv_per_a; break;
-      case BOARD_CAL_DRV_KI_V_PER_AS: field = &s_cal.drv_ki_v_per_as; break;
-      case BOARD_CAL_DRV_L1_MILLI:  field = &s_cal.drv_l1_milli; break;
-      case BOARD_CAL_DRV_L2_MILLI:  field = &s_cal.drv_l2_milli; break;
-      case BOARD_CAL_DRV_INJ_MV:    field = &s_cal.drv_inj_mv; break;
-      case BOARD_CAL_DRV_INJ_PERIODS: field = &s_cal.drv_inj_periods; break;
-      case BOARD_CAL_DRV_INJ_PHASE_MRAD: field = &s_cal.drv_inj_phase_mrad; break;
-      case BOARD_CAL_DRV_EPS_GAIN_UA_PER_RAD: field = &s_cal.drv_eps_gain_ua_per_rad; break;
-      case BOARD_CAL_DRV_I_MAX_MA:  field = &s_cal.drv_i_max_ma; break;
-      case BOARD_CAL_DRV_I_TRIP_MA: field = &s_cal.drv_i_trip_ma; break;
-      case BOARD_CAL_DRV_V_FRAC_PPM: field = &s_cal.drv_v_frac_ppm; break;
-      case BOARD_CAL_DRV_SIGN:      field = &s_cal.drv_sign; break;
-      case BOARD_CAL_DRV_W_LO_MRAD_S: field = &s_cal.drv_w_lo_mrad_s; break;
-      case BOARD_CAL_DRV_W_HI_MRAD_S: field = &s_cal.drv_w_hi_mrad_s; break;
-      case BOARD_CAL_DRV_DT_STEP_MA: field = &s_cal.drv_dt_step_ma; break;
-      case BOARD_CAL_DRV_SIGMA_I_UA: field = &s_cal.drv_sigma_i_ua; break;
-      case BOARD_CAL_DRV_TRIGGER_TICKS: field = &s_cal.drv_trigger_ticks; break;
-      case BOARD_CAL_WINDING_K_MILLI: field = &s_cal.winding_k_per_w_milli; break;
-      case BOARD_CAL_WINDING_J_MILLI: field = &s_cal.winding_j_per_k_milli; break;
-      /* Signed in the record, a u32 on the wire and here: the same
-         two's-complement carriage every signed parameter uses. */
-      case BOARD_CAL_WINDING_LIMIT_CENTI: field = (uint32_t *)&s_cal.winding_limit_centi; break;
-      default:                     break;   /* no scalar of that id */
-    }
+    /* no scalar of that id */
   }
   return field;
 }
