@@ -80,9 +80,11 @@
 (defstunt corkscrew
   (base orbit) (height 4.5m) (pace 2.0m_s))
 
-; The way back down round to the left, 6.5 m/s round 2.8 m: a circle that side as wide clips the pole.
+; The way back down round to the left to 0.75 m, 5 m/s round 2.5 m, 45 degrees banked and leant no further than
+; 51: a circle that side as wide as the orbit's clips the pole, and spent above 2 m on its way down the quad came
+; down 3-4 cm under the stop's mark.
 (defstunt unwind
-  (base orbit) (slide 6.5m_s) (turn -133.0deg_s))
+  (base orbit) (pace 2.0m_s) (lean 12.0m_s2) (slide 5.0m_s) (turn -114.6deg_s) (height 0.75m))
 
 ; The quad's turns over tossed from and caught at 3 m, leant whole between them, a catch's corrections within
 ; 39 degrees.
@@ -117,7 +119,7 @@
   (stage toss (stunt toss) (duration 0.3s) (ramp 0.0s))
   (stage flip (stunt flip) (duration 0.4s) (ramp 0.0s))
   (stage catch (stunt catch) (duration 0.3s) (ramp 0.0s) (gate held))
-  (stage unwind (stunt unwind) (duration 2.707s) (ramp 0.5s))
+  (stage unwind (stunt unwind) (duration 3.142s) (ramp 0.5s))
   (stage level (stunt hover) (duration 0.6s) (ramp 0.5s) (gate held))
   (stage full_tilt (stunt sky) (duration 0.45s) (ramp 0.0s))
   (stage burn (stunt stop) (duration 0.0s) (ramp 0.0s) (gate held))

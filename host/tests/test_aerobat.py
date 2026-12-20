@@ -299,10 +299,12 @@ def test_so3_observer_and_inverted_abort(report):
     check_so3_observer_and_smooth(report)
     full, inv = test_quad.flown(), []
     for kind, min_tilt in (('roll', 170.0), ('flip', 170.0), ('orbit', 20.0), ('unwind', 20.0)):
-        cut = test_quad.flown(spent_at=max((r for r in full if r['name'] == kind), key=lambda r: r['tilt'])['t'])
+        most = max((r for r in full if r['name'] == kind), key=lambda r: r['tilt'])
+        cut = test_quad.flown(spent_at=most['t'])
         idx = next((i for i, r in enumerate(cut) if r['flat']), len(cut))
         way = [r for r in cut[idx:] if r['name'] in ('descend', 'land')]
-        inv.append((cut[idx - 1]['name'] == kind and cut[idx - 1]['tilt'] > min_tilt,
+        # spent at its most tilt, a pass either way: at 2.5 turns a second a pass is 9 degrees of the turn
+        inv.append((cut[idx - 1]['name'] == kind and most['tilt'] > min_tilt and abs(cut[idx - 1]['t'] - most['t']) < 0.02,
                     all(r['hit'] is None for r in cut),
                     min(r['h'] for r in way if r['name'] == 'descend') >= quad.FLOOR_M - 0.02,
                     abs(way[-1]['h']) <= 0.005 and abs(way[-1]['v']) <= 0.05))
