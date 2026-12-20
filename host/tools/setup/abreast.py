@@ -39,11 +39,12 @@ def clock(seconds):
 
 class _Lane:
     """A task that runs: its program, the head its rows stand under, the row its words are of, the rows it is laying -
-    each with its detail and whether it was said missing alone, so laid till another is said -, whether it held so far."""
+    each with its detail and whether it was said missing alone, so laid till another is said -, the rows it always lays
+    that it has not said yet, whether it held so far."""
 
     def __init__(self, task, argv, env, heard):
         self.task, self.began, self.whole = task, time.monotonic(), True
-        self.head, self.at, self.laying = '', None, {}
+        self.head, self.at, self.laying, self.unsaid = '', None, {}, list(task.shows[1:])
         self.program = subprocess.Popen(argv, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL,
                                         cwd=REPO, env=env, text=True, encoding='utf-8', errors='replace')
         threading.Thread(target=self._read, args=(heard,), name='task-' + task.name, daemon=True).start()
@@ -77,7 +78,8 @@ class _Lane:
         """A row in its state. One said missing is being laid from then on, till its end or another is said; one said ok
         that was waited for is done."""
         self._passed(report, [row for row, (_detail, alone) in self.laying.items() if alone and row != name])
-        awaited = self.laying.pop(name, None) is not None or name in self.task.shows[1:]
+        awaited = self.laying.pop(name, None) is not None or name in self.unsaid
+        self.unsaid = [row for row in self.unsaid if row != name]
         if state == said.DOING or (state == said.MISSING and not detail.startswith(said.OPTIONAL)):
             self.laying[name], self.at = (detail, state == said.MISSING), name
             state = said.DOING
@@ -98,9 +100,13 @@ class _Lane:
         ran.stopped(self.program)
 
     def ended(self, report):
-        """The program at its end, its exit code held against it: whether the task ended whole."""
+        """The program at its end, its exit code held against it: whether the task ended whole. A row it always lays and
+        said nothing of was there."""
         code = self.program.wait()
         self._passed(report, list(self.laying))
+        for name in self.unsaid if self.whole and not code else ():
+            report.head(self.task.shows[0])
+            report.row(said.DONE, name, 'there already')
         if code:
             report.head(self.head or self.task.name)
             report.row(said.FAILED, self.task.name, 'exit %d' % code)

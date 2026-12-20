@@ -15,6 +15,8 @@ from tools.setup.abreast import Task
 PROGRAM = r'''
 import os, sys, time
 name, does, top = sys.argv[1:4]
+if does == "quiet":
+    sys.exit(0)
 print("-- head of %s ---" % name)
 print("  missing %-26s to be laid" % name, flush=True)
 def waited(path):
@@ -59,8 +61,8 @@ def test_tasks_run_side_by_side_and_in_their_order(report):
     """Two that each wait for the other end, so they ran at once; those that hold one thing never meet; what comes after
     two begins when both are laid; no line holds another's words."""
     rows = [Task('one'), Task('other'), Task('last', ('one', 'other', 'not in the run'), shows=('head of last', 'last')),
-            Task('mine', holds=('a lock',)), Task('yours', holds=('a lock',))]
-    does = {'one': 'meet other', 'other': 'meet one', 'mine': 'alone', 'yours': 'alone'}
+            Task('mine', holds=('a lock',)), Task('yours', holds=('a lock',)), Task('there', shows=('head of there', 'it'))]
+    does = {'there': 'quiet', 'one': 'meet other', 'other': 'meet one', 'mine': 'alone', 'yours': 'alone'}
     with tempfile.TemporaryDirectory() as top:
         ended, _told, lines = _ran(top, does, rows)
     report.check('all ended whole, the two that met and the two that must not', ended == {row.name: True for row in rows}, ended)
@@ -72,6 +74,7 @@ def test_tasks_run_side_by_side_and_in_their_order(report):
     words = [said.read(line) for line in lines if ' says ' in line]
     whole = all(read is not None and read[0] == said.SAID and re.fullmatch(read[1] + r' says \d+', read[2]) for read in words)
     report.check("every program's word on a line of its own, under its own row", whole and len(words) == 400, words[:3])
+    report.check('a row always laid that its program says nothing of was there', _at(lines, said.DONE, 'it') > 0)
     report.check('how long each took is told, and all of them side by side', 'laid side by side in' in lines[-1], lines[-1])
 
 

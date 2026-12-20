@@ -26,11 +26,11 @@ MANAGER, CUBE = 'package manager', 'cube'
 TASKS = (
     Task('python', holds=(MANAGER,)),
     Task('arm'),
-    Task('emulator'),
+    Task('emulator', shows=('emulator', 'Renode')),
     Task('policy'),
     Task('environment', ('system',)),
     Task('path', ('python', 'environment'), (MANAGER,)),
-    Task('packages', ('python', 'environment')),
+    Task('packages', ('python', 'environment'), shows=('python packages', 'requirements', 'pip install -e host/')),
     Task('manager', holds=(MANAGER,)),
     Task('system', ('manager',), (MANAGER,)),
     Task('git', ('manager',), (MANAGER,)),
