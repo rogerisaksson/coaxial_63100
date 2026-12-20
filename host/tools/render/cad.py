@@ -101,8 +101,9 @@ def told(solid):
         nodes = np.array([(p.X(), p.Y(), p.Z()) for p in
                           (poly.Node(i).Transformed(move) for i in range(1, poly.NbNodes() + 1))], float)
         flip = face.wrapped.Orientation() == occ.TopAbs_Orientation.TopAbs_REVERSED
+        # by index: the kernel's array iterated cost 0.8 ms a face on Windows, most of a Mac's read-out
         index = np.array([(t.Value(1), t.Value(3), t.Value(2)) if flip else (t.Value(1), t.Value(2), t.Value(3))
-                          for t in poly.Triangles()], int) - 1
+                          for t in (poly.Triangle(i) for i in range(1, poly.NbTriangles() + 1))], int) - 1
         out.append(nodes[index])
     if not out:
         return np.zeros((0, 3, 3))
