@@ -20,7 +20,8 @@ from structure_kit import HOST, Report, sources
 
 #: The crafts' spec's compilers, where a key it states is read: its polars, its blocks and its resolver.
 CRAFT_SOLVERS = ('machine/aircraft/polars.py', 'machine/aircraft/compile.py',
-                 'machine/body/mechatronics.py', 'machine/aircraft/airframes.py', 'machine/aircraft/servoed.py')
+                 'machine/body/mechatronics.py', 'machine/aircraft/airframes.py', 'machine/aircraft/servoed.py',
+                 'machine/aircraft/compile_control.py', 'machine/aircraft/compile_parts.py')
 
 
 def _scalars(block) -> dict[str, float]:
@@ -161,8 +162,10 @@ def test_a_quads_hover_is_solved_once(r):
     from machine.aircraft import compile as craft
     from machine.body import mechatronics
     from machine.solver import loops
-    with open(os.path.join(HOST, *CRAFT_SOLVERS[1].split('/')), encoding='utf-8') as f:
-        text = f.read()
+    text = ''
+    for name in (path for path in CRAFT_SOLVERS if 'aircraft/compile' in path):
+        with open(os.path.join(HOST, *name.split('/')), encoding='utf-8') as f:
+            text += f.read()
     r.check("the compiler duplicates neither the quad's thrust polar nor the rotor's ring",
             'polars.kt(' not in text and text.count("'rotor_ring_share'") == 1,
             (text.count('polars.kt('), text.count("'rotor_ring_share'")))

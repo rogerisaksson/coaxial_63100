@@ -86,7 +86,7 @@ ROWS = {
     'host/machine/aircraft/airfield.py': {'reportArgumentType': 2, 'reportOperatorIssue': 1, 'reportOptionalOperand': 2},
     'host/machine/aircraft/airframes.py': {'reportArgumentType': 1, 'reportOperatorIssue': 5},
     'host/machine/aircraft/attitude.py': {'reportArgumentType': 4, 'reportAssignmentType': 1, 'reportAttributeAccessIssue': 4, 'reportCallIssue': 2, 'reportGeneralTypeIssues': 2, 'reportIndexIssue': 3},
-    'host/machine/aircraft/compile.py': {'reportOperatorIssue': 1, 'reportPrivateUsage': 3},
+    'host/machine/aircraft/compile.py': {'reportPrivateUsage': 3},
     'host/machine/aircraft/compile_drive.py': {'reportUnusedFunction': 3},
     'host/machine/aircraft/course.py': {'reportConstantRedefinition': 1, 'reportFunctionMemberAccess': 2, 'reportPrivateUsage': 1},
     'host/machine/aircraft/course_line.py': {'reportUnusedFunction': 1},
