@@ -295,11 +295,13 @@ print('%d.%d.%d  %s' % (sys.version_info[0], sys.version_info[1],
 
     # The one setup installs into must be the one a new shell runs: python.org's installer
     # leaves PATH alone unless asked, and another python can stand ahead of it.
-    # pymanager's alias (WindowsApps) and its bin\ shims run its own runtimes.
+    # pymanager's bin\ shims run its own runtimes, and so does its alias under WindowsApps - but as a packaged app:
+    # each start by the alias takes 250 ms where the interpreter takes 75, and leaves 3.5 MB in the AppXSvc service,
+    # which held 18.5 GB after a night of agents, every relay waiting for that memory.
     $mine, $shell = ($version -split '  ', 2)[1], (Get-ShellPython)
     $manager = Join-Path $env:LOCALAPPDATA 'Python'
     $same = $shell -and (((Split-Path $shell) -eq (Split-Path $mine)) -or (($mine -like "$manager\*") -and
-            (($shell -like "$manager\bin\*") -or ($shell -like "$env:LOCALAPPDATA\Microsoft\WindowsApps\*"))))
+            ($shell -like "$manager\bin\*")))
     if (-not $same) {
         $dir = Split-Path $mine
         $why = $(if ($shell) { "a new shell runs $shell" } else { 'a new shell finds none' })
