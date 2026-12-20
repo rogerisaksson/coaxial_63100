@@ -128,14 +128,18 @@ vendor's drivers too, with the compiler's frame sizes and call graph
 - An image's bound is `main`'s depth and, beside it, the depth of every handler
   its vector table names, each on the 108 bytes the processor pushes entering
   it. The image cannot run past that whatever priorities its interrupts take.
-- A call through a pointer and a callee with no source here (the C library's,
-  the compiler's) are counted and told, not followed.
+- A call through a pointer goes wherever the table or the field its caller reads
+  can send it (`REACHES`). A caller of our own with no row there is a fault, as
+  is a row no image has; the vendor's empty callbacks and a callee with no
+  source here (the C library's, the compiler's) are counted and told.
 - The bound is held to the linker script's `_Min_Stack_Size` and to its row. A
   commit that touches the firmware measures it again; a bound past either stops
   the commit.
 
-The application measured 3920 bytes against a script that asked 1024; the
-script now asks 8192, twice the bound, the calls not followed in the rest.
+The application can go 14 604 bytes deep: a Modbus frame down to the body's
+solver (`wbc_level_solve`, 7112 bytes in one frame) and every handler over it.
+Its pointers not followed, the bound read 3920. The script asked 1024 once and
+asks 16 384 now; nothing but a DTCM half empty kept the stack off the data.
 
 ## Coverage
 
@@ -145,6 +149,31 @@ decision's conditions (`-fcondition-coverage`, gcc 14 on) the same run tells the
 modified condition/decision coverage: of each condition's two outcomes, those
 the suites showed to decide their decision alone. An outcome shown in any
 library that compiles the source is shown.
+
+## Function Measures
+
+`host/tools/dev/measured.py` holds every function of own C and Python, tests
+aside, to limits the aerospace rules state. The pre-commit stops a commit that
+takes one further past a limit; a pull's are told.
+
+| Rule | The most | From |
+| --- | --- | --- |
+| `FN_PATHS` | 15 paths: cyclomatic complexity, the decisions and one | NASA NPR 7150.2D, SWE-220 |
+| `FN_DEPTH` | 4 control statements inside one another | HIS source code metrics, `LEVEL` |
+| `FN_PARAMS` | 7 parameters | JSF AV C++, rule 110 |
+| `FN_LINES` | 60 lines, Python's (C's are `p10.4`) | Power of 10, rule 4 |
+| `FN_LOOP` | 0 branches in a kernel's innermost loop | the cores' own: a branch keeps a loop scalar and its time uneven |
+
+- What stands past a limit may stay, not grow: a file's excess in all is
+  compared with `HEAD`'s, so a function split or moved is no growth.
+- No rule costs the cores speed. A C `?:` is no path: the cores select by it
+  and the compiler lays a move. A kernel's parameters are not counted: its
+  arrays come a `restrict` pointer each, as the loop vectorises. A split that
+  costs time is not made: the line the body opens on, or the one above, says
+  `measured(FN_PATHS): <what was timed>`, as `same_code.py --diff` weighs the
+  functions.
+- The paths agree with gcc's own control flow graph at `-O0`: 879 of 998
+  functions the same, 967 within one (`&&` folded, a constant test dropped).
 
 ## Deviations
 

@@ -3,6 +3,7 @@
     from tools.dev import power10
     power10.pages(text)        # {(name, first line): lines past PAGE} of each function a C text defines
     power10.knots(text)        # {(name, first line): paths past KNOTS}, its cyclomatic complexity's
+    power10.functions(text)    # every function: its name, lines, head and body (tools/dev/measured.py's measures)
 
 Rule 4: a function fits on a page, PAGE lines from its opening brace to its closing one. tools/dev/misra.py lays
 each own file's functions' lines past it as rule 'p10.4' in misra_rows.py: a file's row only falls, so no function
@@ -27,28 +28,34 @@ DIRECTIVE = re.compile(r'^[ \t]*#[^\n]*', re.M)
 NAMED = re.compile(r'(\w+)\s*\($')
 
 
-def _blank(text):
+def blanked(text):
+    """`text` with its comments, strings and character literals blanked, its lines and columns kept."""
     return BLANKED.sub(lambda m: re.sub(r'[^\n]', ' ', m.group(0)), text)
 
 
-def bodies(text):
-    """(name, the line its body opens on, the line it closes on, its body's code) of each function `text` defines -
+def functions(text):
+    """[(name, the line its body opens on, the line it closes on, its head, its body)] of each function `text` defines -
     a brace block at file scope whose head closes a parameter list -, comments and strings blanked."""
-    code, out = _blank(text), []
-    depth, opened, line, name, start = 0, 0, 1, '', 0
+    code, out = blanked(text), []
+    depth, opened, line, start, head = 0, 0, 1, 0, ''
     for at, ch in enumerate(code):
         if ch == '\n':
             line += 1
         elif ch == '{':
             if depth == 0:
                 head = code[max(0, code.rfind(';', 0, at), code.rfind('}', 0, at)) + 1:at].rstrip()
-                opened, name, start = (line, _name(head), at) if head.endswith(')') else (0, '', at)
+                opened, start = (line if head.endswith(')') else 0), at
             depth += 1
         elif ch == '}' and depth > 0:
             depth -= 1
             if depth == 0 and opened:
-                out.append((name, opened, line, code[start:at + 1]))
+                out.append((_name(head), opened, line, head, code[start:at + 1]))
     return out
+
+
+def bodies(text):
+    """(name, the line its body opens on, the line it closes on, its body's code) of each of `functions`."""
+    return [(name, opened, closed, body) for name, opened, closed, _head, body in functions(text)]
 
 
 def pages(text):

@@ -1,0 +1,50 @@
+"""The functions' aerospace limits: counts against ones by hand, growth told, a split and a waiver let be."""
+
+#: A C kernel counted by hand: 1 + if, &&, for, if, ||, while, case, case; its `?:` none; three levels; the inner loop's `if`
+#: and `||`.
+C = ('/* if (x) && */\n#if defined(A) && defined(B)\n#endif\nint f(int a, const float *b, int (*g)(int, int))\n{\n'
+     '  int s = 0;\n  if ((a > 0) && (b != 0))\n  {\n    for (int i = 0; i < a; i++)\n    {\n'
+     '      if ((b[i] > 0.0f) || (i == 2))\n      {\n        s += (a > i) ? 1 : 0;\n      }\n    }\n  }\n'
+     '  while (s > 9)\n  {\n    s--;\n  }\n  switch (s)\n  {\n    case 1: break;\n    case 2: break;\n  }\n  return s;\n}\n')
+#: A Python function counted by hand: 1 + for, if, and, elif, the comprehension, its if, except, the choice; an elif is no level.
+PY = ('def outer(self, a, *, b=1):\n    """One.\n\n    Two."""\n    for x in a:\n        if x and b:\n            pass\n'
+      '        elif x:\n            pass\n    y = [i for i in a if i]\n    try:\n        y = 1 if b else 2\n'
+      '    except ValueError:\n        pass\n    def inner(c):\n        return c if c else 0\n    return inner(y)\n')
+
+
+def _check_counts(report, measured):
+    """Each measure's count is the one by hand, comments, directives and inner functions left out."""
+    c = measured.of_c('wbc/src/x.c', C)
+    board = measured.of_c('board/src/x.c', C)
+    python = measured.of_python(PY)
+    report.check('a C function reads as counted by hand: a kernel, and one of the board with its parameters',
+                 c == [['f', 5, {'FN_PATHS': 9, 'FN_DEPTH': 3, 'FN_LOOP': 2}]]
+                 and board == [['f', 5, {'FN_PATHS': 9, 'FN_DEPTH': 3, 'FN_PARAMS': 3}]], (c, board))
+    report.check('a Python function reads as counted by hand, its docstring and its inner function apart',
+                 python == [['outer', 1, {'FN_PATHS': 9, 'FN_DEPTH': 2, 'FN_LINES': 14, 'FN_PARAMS': 2}],
+                            ['outer.inner', 15, {'FN_PATHS': 2, 'FN_DEPTH': 0, 'FN_LINES': 2, 'FN_PARAMS': 1}]], python)
+
+
+def _check_growth(report, measured):
+    """Past a limit a function may stay or be split, not go further; a new one is held; a waiver at its line is let be."""
+    def forked(name, n):
+        return 'def %s(a):\n' % name + '    if a:\n        a = 1\n' * n
+
+    def told(now, was):
+        hits = measured.grown({p: measured.read(p, s) for p, s in now.items()},
+                              [{p: measured.read(p, s) for p, s in was.items()}])
+        return [(h['rule'], h['path'], h['line']) for h in hits]
+    was, a, b = {'host/a.py': forked('f', 20)}, 'host/a.py', 'host/b.py'
+    got = [told({a: forked('f', 21)}, was), told({a: forked('f', 20)}, was), told({b: forked('f', 20)}, was),
+           told({a: forked('f', 14) + forked('g', 17)}, was), told({a: forked('f', 20), b: forked('g', 16)}, was),
+           told({a: '# measured(FN_PATHS): split, the pass ran 4 % slower\n' + forked('f', 25)}, was)]
+    report.check('a function further past its limit is told, and a new one past it; one that stands, moves, is split or '
+                 'says what its split cost is not',
+                 got == [[('FN_PATHS', a, 1)], [], [], [], [('FN_PATHS', b, 1)], []], got)
+
+
+def test_function_measures(report):
+    """The functions' limits (tools.dev.measured): counted, grown, waived."""
+    from tools.dev import measured
+    _check_counts(report, measured)
+    _check_growth(report, measured)

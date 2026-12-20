@@ -70,7 +70,8 @@ def _check_a_function_holds_a_page(report):
 
 def _check_the_stack_bound_adds_up(report):
     """An image's stack bound is `main`'s deepest chain and each handler's beside it on the processor's entry frame;
-    a call through a pointer and a callee with no frame are counted, a cycle and a bound past its row are faults."""
+    a call through a pointer goes where REACHES says, one of our own it tells nothing of, a cycle and a bound past its row
+    are faults, the vendor's and a callee with no frame counted."""
     from tools.dev import stacked
 
     def node(name, size):
@@ -78,9 +79,9 @@ def _check_the_stack_bound_adds_up(report):
 
     def edge(a, b):
         return 'edge: { sourcename: "%s" targetname: "%s" label: "file.c:2:2" }\n' % (a, b)
-    text = (node('main', 100) + node('a.c:deep', 40) + node('leaf', 8) + node('Tick_Handler', 24) + node('spare', 900)
-            + edge('main', 'a.c:deep') + edge('a.c:deep', 'leaf') + edge('main', 'memset')
-            + edge('Tick_Handler', 'leaf') + edge('leaf', stacked.INDIRECT))
+    text = (node('main', 100) + node('a.c:deep', 40) + node('HAL_leaf', 8) + node('Tick_Handler', 24) + node('spare', 900)
+            + edge('main', 'a.c:deep') + edge('a.c:deep', 'HAL_leaf') + edge('main', 'memset')
+            + edge('Tick_Handler', 'HAL_leaf') + edge('HAL_leaf', stacked.INDIRECT))
     row = stacked.bound(stacked.graphed([text]), frozenset({'Tick_Handler', 'Reset_Handler'}))
     looped = stacked.bound(stacked.graphed([node('main', 8) + node('x', 8) + edge('main', 'x') + edge('x', 'main')]),
                            frozenset())
@@ -89,11 +90,19 @@ def _check_the_stack_bound_adds_up(report):
     tight = stacked.past({'app': dict(row, room=64, refused=0)}, {})
     report.check("a bound is main's chain and each handler's on its entry frame, an unused function's none; a "
                  'pointer call and a frameless callee counted, a cycle, a grown bound and a short stack faults',
-                 row['bound'] == 148 + 32 + stacked.ENTRY and row['main_chain'] == ['main', 'deep', 'leaf']
+                 row['bound'] == 148 + 32 + stacked.ENTRY and row['main_chain'] == ['main', 'deep', 'HAL_leaf']
                  and row['through_pointers'] == 1 and row['unmeasured_callees'] == 1 and looped['cycles']
                  and len(grown) == 1 and len(tight) == 1 and stacked.laid() == stacked.laid()
                  and all(r['bound'] <= r['room'] for r in stacked.laid().values()),
                  (row, looped['cycles'], grown, tight))
+    sent = stacked.bound(stacked.graphed([
+        node('main', 10) + node('a.c:cmd_dispatch', 20) + node('b.c:h_one', 300) + node('b.c:h_two.constprop.0', 310)
+        + node('mine', 4) + edge('main', 'a.c:cmd_dispatch') + edge('a.c:cmd_dispatch', stacked.INDIRECT)
+        + edge('main', 'mine') + edge('mine', stacked.INDIRECT)]), frozenset())
+    report.check("a pointer's call goes to the deepest of its table, a clone by its function's name; one REACHES tells "
+                 'nothing of is a fault', sent['main_chain'] == ['main', 'cmd_dispatch', 'h_two'] and sent['bound'] == 340
+                 and sent['untold_pointers'] == ['mine'] and len(stacked.past({'app': dict(sent, room=999, refused=0)}, {})) == 1,
+                 sent)
 
 
 def _check_a_condition_is_shown_to_decide(report):

@@ -1,0 +1,131 @@
+"""The rules a commit is held to, on its texts and on what it adds to the tree.
+
+    code = commit_rules.texts(items)                 # (path, tokens, text) each, as staged: 1 where one bites
+    asked = commit_rules.asked(pool)                 # the rules that read two whole trees, beside the rest
+    code = commit_rules.settled(asked)               # ... and what they say
+
+tools/dev/pre_commit.py runs them; tools/dev/incoming.py holds what a pull brings in to the same.
+"""
+import ast
+import os
+
+from tools.dev import hang_static, hot_numpy, hot_static, leak_static, magic_static, measured, named, token_budget
+from tools.dev.host_map import brief
+
+#: How to take a file of each kind under the budget.
+SPLIT = {
+    'tests': 'split it by subject: python tools/dev/split_suite.py plan.json - its tests into '
+             'files, its helpers where they are used',
+    '.py': 'move a subject to its own module, every user repointed (no shim)',
+    '.c': 'move a step and its state to their own file, the header its API',
+    '.h': 'move a subject\'s structs and prototypes to their own header',
+    '.md': 'keep what holds now, one line a finding; move a subject to its own page',
+}
+
+
+#: The lines a rule prints at most: a screen's worth, the first of them enough to find the rest by.
+TOLD = 30
+
+
+def listed(why, lines):
+    """1 where there are `lines`, printed under `why`."""
+    if lines:
+        print('pre-commit: %s:' % why)
+    for line in lines[:TOLD]:
+        print('  ' + line)
+    if len(lines) > TOLD:
+        print('  ... and %d more' % (len(lines) - TOLD))
+    return int(bool(lines))
+
+
+def told(hits, why):
+    """1 where there are `hits`, each printed with its place under `why`."""
+    return listed(why, ['[%s] %s:%d %s' % (h['rule'], h['path'], h['line'], h['detail']) for h in hits])
+
+
+def how(path):
+    """The way to split `path`."""
+    if '/tests/' in '/' + path:
+        return SPLIT['tests']
+    return SPLIT.get(os.path.splitext(path)[1], SPLIT['.py'])
+
+
+def long_brief(text):
+    """Whether a staged module's docstring opens on a sentence past test_structure's brief (`host_map.brief`):
+    held at the commit, not three runners' jobs later."""
+    try:
+        doc = ast.get_docstring(ast.parse(text))
+    except SyntaxError:
+        return False
+    return bool(doc) and brief(doc).endswith('...')
+
+
+def _briefs(items):
+    return listed('a module opens on a brief past one line of 100 - say it shorter (tools/dev/host_map.py)', [
+        p for p, _t, text in items if p.startswith('host/') and p.endswith('.py') and long_brief(text)])
+
+
+def _english(items):
+    return listed('non-English text found (English only in code and docs)', [
+        fault for p, _t, text in items for fault in token_budget.english_text_faults(p, text)])
+
+
+def _budget(items):
+    caps = [(p, t, token_budget.HEAVY.get(p, token_budget.BUDGET)) for p, t, _text in items]
+    return listed('a file past what a model reads whole - split before committing', [
+        '%s  %.1f k tokens of %.1f k: %s' % (p, t / 1e3, cap / 1e3, how(p)) for p, t, cap in caps if t > cap])
+
+
+def _waits(items):
+    return told(hang_static.staged_hits((p, text) for p, _t, text in items),
+                'a wait that can last for ever - bound it, or hold it by with or try/finally '
+                '(tools/dev/hang_audit.py static-py, static-c)')
+
+
+def _hot(items):
+    return told(hot_static.staged_hits((p, text) for p, _t, text in items) + hot_static.simd([p for p, _t, _x in items]),
+                "the hot loop's rules broken - no branch, loop or dict in the law, no thread beside it, no held "
+                'interpreter, no SIMD loop lost (tools/dev/hot_static.py)')
+
+
+def _leaks(items):
+    leaked, apart = leak_static.past(leak_static.staged_hits((p, text) for p, _t, text in items))
+    if apart and not leaked:
+        print("pre-commit: %d leak hits within their files' rows (leak_static.APART), told" % len(apart))
+    return told(leaked, 'a handle, process, folder or thread let go, a queue unbounded or a glue reference made over an '
+                        'error - hold it by with or try/finally, bound it (tools/dev/leak_static.py)')
+
+
+def _named(items):
+    opens, said = named.finds((p, text) for p, _t, text in items)
+    return listed('a sentence opens on It or Its, or an it stands where the thing is named - name the thing '
+                  '(tools/dev/named.py, CLAUDE.md rule 8)',
+                  ['%s:%d %s' % row for row in opens] + ['%s:%d "%s"' % row for row in said])
+
+
+#: The rules on the staged texts, in the order they are told.
+TEXTS = (_briefs, _english, _budget, _waits, _hot, _leaks, _named)
+#: The rules on what the index adds to its commit, each with what to do where one bites.
+TREES = (
+    (hot_numpy.staged_hits, 'array work the interpreter runs in a loop - write it in its C core, or have it compiled by '
+                            'tools.cores.bodied (tools/dev/hot_numpy.py)'),
+    (magic_static.staged_hits, "a value no definition states - a spec's (.toml) or the meta-compiler's where hardware or a "
+                               "build says it, else a constant named at the module's top, its unit and reason in a comment "
+                               '(docs/CONSTANTS.md, tools/dev/magic_static.py)'),
+    (measured.staged_hits, 'a function past an aerospace limit - split it, or say at its line what the split cost, timed '
+                           '(docs/MISRA.md, tools/dev/measured.py)'))
+
+
+def texts(items):
+    """1 where a rule bites on `items`, (path, tokens, text) each: every rule told."""
+    return max([rule(items) for rule in TEXTS])
+
+
+def asked(pool):
+    """TREES' rules begun on `pool`."""
+    return [(pool.submit(rule), why) for rule, why in TREES]
+
+
+def settled(begun):
+    """1 where one of `asked`'s rules bites: every rule told."""
+    return max([told(future.result(), why) for future, why in begun])

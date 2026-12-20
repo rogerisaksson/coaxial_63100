@@ -37,7 +37,7 @@ import tomllib
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 
-from tools.dev import blobs, magic_audit, misra, token_budget
+from tools.dev import blobs, magic_audit, misra, power10, token_budget
 
 ENDS = ('.py', '.c', '.h', '.toml')
 #: A string that is a file's name, an absolute path, an address, a port or an environment's variable of ours, whole; an
@@ -138,46 +138,79 @@ def _words_of(*nodes):
     return {word for node in nodes for word in re.findall(r'\w+', ast.get_docstring(node) or '') if len(word) > 1}
 
 
-def _python(path, text):
-    tree, lines = ast.parse(text), text.splitlines()
-    stated = [n for n in ast.walk(tree) if isinstance(n, ast.Call) and getattr(n.func, 'attr', '') == ARGUMENT]
-    lined = set() if magic_audit.held(path) else {at for n in stated for at in range(n.lineno, (n.end_lineno or n.lineno) + 1)}
-    stated = {id(n) for call in stated for n in ast.walk(call)}
-    hits = [['MAGIC_NUMBER', line, '%r in %s' % (value, scope)]
-            for _p, line, scope, value in magic_audit.scan_py(path, text) if line not in lined
-            and not path.startswith(SOLVERS) and not _maths(abs(value))]
-    named = []
+def _arguments(tree):
+    """The calls that state a command line's arguments in `tree`."""
+    return [n for n in ast.walk(tree) if isinstance(n, ast.Call) and getattr(n.func, 'attr', '') == ARGUMENT]
+
+
+def _needs(value):
+    """Whether the number `value` needs a name: neither trivial nor mathematics' own."""
+    if not isinstance(value, (int, float)):
+        return False
+    return not magic_audit.trivial(value) and not _maths(abs(float(value)))
+
+
+def _numbers(path, text, arguments):
+    """The hits of the numbers in the functions of a Python `text`, its command line's `arguments` aside."""
+    stated = set() if magic_audit.held(path) else {
+        at for n in arguments for at in range(n.lineno, (n.end_lineno or n.lineno) + 1)}
+    return [['MAGIC_NUMBER', line, '%r in %s' % (value, scope)]
+            for _p, line, scope, value in magic_audit.scan_py(path, text)
+            if line not in stated and not path.startswith(SOLVERS) and not _maths(abs(value))]
+
+
+def _in_functions(tree, stated):
+    """The hits of the files, paths and addresses named in the functions of `tree`, docstrings and `stated` aside."""
+    hits = []
     for fn in [n for n in ast.walk(tree) if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef))]:
-        told = stated | {id(s.value) for s in ast.walk(fn) if isinstance(s, ast.Expr)}          # docstrings
+        told = stated | {id(s.value) for s in ast.walk(fn) if isinstance(s, ast.Expr)}
         hits += [['MAGIC_NAME', n.lineno, '%r in %s' % (n.value, fn.name)] for n in ast.walk(fn)
                  if isinstance(n, ast.Constant) and isinstance(n.value, str) and id(n) not in told
                  and NAMES.fullmatch(n.value)]
-    for guard in [n for n in magic_audit.level(tree.body) if _guards(n)]:                       # what a script runs
-        hits += [['MAGIC_NAME' if isinstance(n.value, str) else 'MAGIC_NUMBER', n.lineno, '%r in a script' % (n.value,)]
-                 for s in guard.body for n in ast.walk(s) if isinstance(n, ast.Constant) and id(n) not in stated
-                 and (NAMES.fullmatch(n.value) if isinstance(n.value, str) else isinstance(n.value, (int, float))
-                      and not magic_audit.trivial(n.value))]
+    return hits
+
+
+def _in_scripts(tree, stated):
+    """The hits of what the guards `if __name__ == '__main__':` of `tree` run."""
+    ran = [n for guard in magic_audit.level(tree.body) if _guards(guard) for s in guard.body for n in ast.walk(s)
+           if isinstance(n, ast.Constant) and id(n) not in stated]
+    return [['MAGIC_NAME' if isinstance(n.value, str) else 'MAGIC_NUMBER', n.lineno, '%r in a script' % (n.value,)]
+            for n in ran if (NAMES.fullmatch(n.value) if isinstance(n.value, str) else _needs(n.value))]
+
+
+def _unsaid(s, under, name, docs, lines):
+    """Whether the constant `name` that `s` lays has a number nothing tells of; `under` the statement after `s`, `docs`
+    the words of the docstrings over it."""
+    coded = {id(a) for n in ast.walk(s.value) if isinstance(n, ast.Call) and _tells(n) for a in n.args}
+    if not any(isinstance(n, ast.Constant) and id(n) not in coded and _needs(n.value) for n in ast.walk(s.value)):
+        return False
+    told = (name == LAYOUT or _tells(s.value) or docs.intersection(re.findall(r'\w+', name))
+            or isinstance(under, ast.Expr) and isinstance(under.value, ast.Constant))
+    return not told and not _said(lines, s.lineno, s.end_lineno, SAID_PY)
+
+
+def _constants(level, docs, lines):
+    """(the hits, the named numbers and names [name, value, line]) of a module's or a class's own `level`."""
+    hits, named, last, body = [], [], math.nan, magic_audit.level(level.body)
+    for s, under in zip(body, body[1:] + [None]):
+        target = s.targets[0] if isinstance(s, ast.Assign) else s.target if isinstance(s, ast.AnnAssign) and s.value else None
+        if target is None or isinstance(target, ast.Subscript):                     # a table's entry: the table tells
+            continue
+        now = s.value.value if isinstance(s.value, ast.Constant) and type(s.value.value) is int else math.nan
+        counted, last, name = now == last + 1, now, ast.unparse(target)
+        hits += [['MAGIC_UNSAID', s.lineno, name]] if not counted and _unsaid(s, under, name, docs, lines) else []
+        named += [[ast.unparse(t), v, s.lineno] for t, v in _pairs(target, s.value)]
+    return hits, named
+
+
+def _python(path, text):
+    tree, lines = ast.parse(text), text.splitlines()
+    arguments = _arguments(tree)
+    stated = {id(n) for call in arguments for n in ast.walk(call)}
+    hits, named = _numbers(path, text, arguments) + _in_functions(tree, stated) + _in_scripts(tree, stated), []
     for level in [tree] + [n for n in magic_audit.level(tree.body) if isinstance(n, ast.ClassDef)]:
-        last, docs = math.nan, _words_of(tree, level)
-        body = magic_audit.level(level.body)
-        for s, under in zip(body, body[1:] + [None]):
-            if not isinstance(s, (ast.Assign, ast.AnnAssign)) or s.value is None:
-                continue
-            target = s.targets[0] if isinstance(s, ast.Assign) else s.target
-            if isinstance(target, ast.Subscript):                                   # a table's entry: the table tells
-                continue
-            name = ast.unparse(target)
-            coded = {id(a) for n in ast.walk(s.value) if isinstance(n, ast.Call) and _tells(n) for a in n.args}
-            values = [abs(float(n.value)) for n in ast.walk(s.value) if isinstance(n, ast.Constant)
-                      and isinstance(n.value, (int, float)) and not magic_audit.trivial(n.value) and id(n) not in coded
-                      and not _maths(abs(float(n.value)))]
-            now = s.value.value if isinstance(s.value, ast.Constant) and type(s.value.value) is int else math.nan
-            counted, last = now == last + 1, now
-            told = (counted or name == LAYOUT or _tells(s.value) or docs.intersection(re.findall(r'\w+', name))
-                    or isinstance(under, ast.Expr) and isinstance(under.value, ast.Constant))
-            if values and not told and not _said(lines, s.lineno, s.end_lineno, SAID_PY):
-                hits.append(['MAGIC_UNSAID', s.lineno, name])
-            named += [[ast.unparse(t), v, s.lineno] for t, v in _pairs(target, s.value)]
+        told, laid = _constants(level, _words_of(tree, level), lines)
+        hits, named = hits + told, named + laid
     return hits, named
 
 
@@ -191,13 +224,20 @@ def _pairs(target, value):
     both = isinstance(target, ast.Tuple) and isinstance(value, ast.Tuple) and len(target.elts) == len(value.elts)
     out = []
     for t, v in zip(target.elts, value.elts) if both else [(target, value)]:
-        sign, v = (-1.0, v.operand) if isinstance(v, ast.UnaryOp) and isinstance(v.op, ast.USub) else (1.0, v)
+        v = v.operand if isinstance(v, ast.UnaryOp) and isinstance(v.op, ast.USub) else v
         held = v.value if isinstance(v, ast.Constant) else None
         if isinstance(held, str) and NAMES.fullmatch(held):
             out.append((t, held))
-        elif isinstance(held, (int, float)) and not magic_audit.trivial(held) and not _maths(abs(float(held))):
-            out.append((t, abs(sign * float(held))))
+        elif isinstance(held, (int, float)) and _needs(held):
+            out.append((t, abs(float(held))))
     return out
+
+
+def _macro_unsaid(lines, at):
+    """The name of the macro line `at` of C `lines` defines where it reckons with a number nothing tells of, else ''."""
+    macro = MACRO.match(lines[at - 1])
+    said = IN_MACRO.findall(re.sub(r'"[^"]*"', '', macro[2])) if macro else []
+    return macro[1] if macro and any(_needs(float(n)) for n in said) and not _said(lines, at, at, SAID_C) else ''
 
 
 def _c(path, text):
@@ -205,19 +245,16 @@ def _c(path, text):
             if not _maths(abs(value))]
     lines, named, last = text.splitlines(), [], math.nan
     for at, line in enumerate(lines, 1):
-        got, macro = DEFINED.match(line), MACRO.match(line)
-        if macro and not got and not _said(lines, at, at, SAID_C) and any(
-                not magic_audit.trivial(float(n)) and not _maths(float(n)) for n in IN_MACRO.findall(re.sub(r'"[^"]*"', '', macro[2]))):
-            hits.append(['MAGIC_UNSAID', at, macro[1]])
+        got = DEFINED.match(line)
         if not got:
+            macro = _macro_unsaid(lines, at)
+            hits += [['MAGIC_UNSAID', at, macro]] if macro else []
             continue
         name, value = got[1] or got[2], float(got[3])
         counted, last = value == last + 1.0, value
-        if magic_audit.trivial(int(value) if value.is_integer() else value) or _maths(abs(value)):
-            continue
-        named.append([name, abs(value), at])
-        if not counted and not _said(lines, at, at, SAID_C):
-            hits.append(['MAGIC_UNSAID', at, name])
+        if _needs(int(value) if value.is_integer() else value):
+            named.append([name, abs(value), at])
+            hits += [['MAGIC_UNSAID', at, name]] if not counted and not _said(lines, at, at, SAID_C) else []
     return hits, named
 
 
@@ -237,6 +274,19 @@ def read(path, text):
     return hits, [row for row in named if isinstance(row[1], str) or digits(row[1]) >= DIGITS], []
 
 
+def _copied(name, value, rows, spec, alike):
+    """The hits of the constant `name` of `value` that `rows` [(path, line)] state: `spec`'s of that value, [(a spec's
+    file, its key)]; `alike` the names test_mirrors holds."""
+    if isinstance(value, str):                                           # a name states itself, whatever it is called
+        return [('MAGIC_COPY', path, line, '%r, also in %s' % (value, rows[0][0])) for path, line in rows
+                if path != rows[0][0]]
+    of = [(f, key) for f, key in spec if _words(name) & _words(key)]
+    if of:
+        return [('MAGIC_COPY', path, line, '%s = %g, %s of %s' % ((name, value) + of[0][::-1])) for path, line in rows]
+    return [('MAGIC_COPY', path, line, '%s = %g, also in %s' % (name, value, rows[0][0])) for path, line in rows[1:]
+            if name not in alike]
+
+
 def judged(reads):
     """[(rule, path, line, what)] of `reads` {path: `read`}: each file's own, and the constants stated twice."""
     hits = [(rule, path, line, what) for path, (own, _named, _spec) in reads.items() for rule, line, what in own]
@@ -248,15 +298,7 @@ def judged(reads):
         for name, value, line in named:
             held['' if isinstance(value, str) else name.lstrip('_'), value].append((path, line))
     for (name, value), rows in held.items():
-        if isinstance(value, str):                                       # a name states itself, whatever it is called
-            apart = [row for row in rows if row[0] != rows[0][0]]
-            hits += [('MAGIC_COPY', path, line, '%r, also in %s' % (value, rows[0][0])) for path, line in apart]
-            continue
-        of = [(f, key) for f, key in spec.get(value, ()) if _words(name) & _words(key)]
-        if of:
-            hits += [('MAGIC_COPY', path, line, '%s = %g, %s of %s' % ((name, value) + of[0][::-1])) for path, line in rows]
-        elif len(rows) > 1 and name not in alike:
-            hits += [('MAGIC_COPY', path, line, '%s = %g, also in %s' % (name, value, rows[0][0])) for path, line in rows[1:]]
+        hits += _copied(name, value, rows, spec.get(value, ()), alike)
     return hits
 
 
@@ -283,7 +325,7 @@ def grown(now, before):
 
 def _judged(refs):
     trees = [{p: b for p, b in blobs.listed(ref, ENDS, '.').items() if owned(p)} for ref in refs]
-    return [judged(reads) for reads in blobs.read('magic_static', [__file__, magic_audit.__file__], read, trees)]
+    return [judged(reads) for reads in blobs.read('magic_static', [__file__, magic_audit.__file__, power10.__file__], read, trees)]
 
 
 def staged_hits():

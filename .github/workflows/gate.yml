@@ -184,6 +184,8 @@ jobs:
             echo "the build must be warning-free"; exit 1
           fi
         shell: bash
+      # The deepest the app's stack can go, against what its linker script reserves.
+      - run: python -X utf8 host/tools/dev/stacked.py --check
       # Both images: the application, and the bootloader it arrives through
       # (docs/BOOT.md) - each sized, both kept.
       - run: arm-none-eabi-size build/${{ matrix.preset }}/coaxial_63100.elf build/${{ matrix.preset }}/coaxial_63100_boot.elf

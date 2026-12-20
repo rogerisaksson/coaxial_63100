@@ -1,0 +1,251 @@
+#!/usr/bin/env python3
+"""No commit takes a function past an aerospace limit: its paths, depth, length, parameters.
+
+    from tools.dev import measured
+    hits = measured.staged_hits()                        # what the index worsens on HEAD: the pre-commit's
+    hits = measured.between('ORIG_HEAD', 'HEAD')         # what a pull or a rebase brought in: incoming.py's
+    python -X utf8 host/tools/dev/measured.py            # what stands past each limit, by folder
+    python -X utf8 host/tools/dev/measured.py --path P   # ... each function of it in the files P names
+
+Own C and Python, function by function, tests aside (docs/MISRA.md says where each limit is from):
+
+- FN_PATHS: the cyclomatic complexity - the decisions that fork a function's path and one - past PATHS. A C `?:`
+  forks none: the cores select by it and the compiler lays a move, so a branch-free kernel is not asked to split.
+- FN_DEPTH: control statements inside one another past DEPTH.
+- FN_LINES: a Python function past power10.PAGE lines, its docstring aside; C's are misra_rows' p10.4.
+- FN_PARAMS: parameters past PARAMS, a kernel's aside: its arrays come a `restrict` pointer each, as it vectorises.
+- FN_LOOP: a branch inside a kernel's innermost loop (KERNELS): what keeps the loop scalar and its time uneven.
+
+A function that stands past a limit may stay there, not go further; a new one is held to the limit. What a file holds
+past a limit in all is what may not grow: a function split, or one moved under its own name, is no growth. Where a split
+would cost time, the line its body opens on, or the one above, says `measured(<rule>): <what was timed>`, and the rule
+lets it be.
+"""
+import argparse
+import ast
+import collections
+import os
+import re
+import sys
+
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
+
+from tools.dev import blobs, misra, power10, token_budget
+
+#: NASA NPR 7150.2D SWE-220's complexity, HIS's nesting level and JSF AV rule 110's parameters, each the most.
+PATHS, DEPTH, PARAMS = 15, 4, 7
+#: The C that runs in a pass or a sample, array work alone: the cores and the filters, not the wire's and the board's.
+KERNELS = re.compile(r'^(wbc|se3|aero|mppi|ctrl|drive|filter|thermal)/src/|^host/tools/cores/(raster|vision|way|identify)\w*\.c$')
+#: What forks a C function's path, what opens a level in it, what a loop is, and what branches inside one.
+FORKS = re.compile(r'\b(?:if|for|while|case)\b|&&|\|\|')
+CONTROL = re.compile(r'\b(?:if|else|for|while|do|switch)\b')
+LOOPS, BRANCHES = re.compile(r'\b(?:for|while|do)\b'), re.compile(r'\b(?:if|switch|goto|continue|break|return)\b|&&|\|\|')
+DIRECTIVE = re.compile(r'^[ \t]*#(?:[^\n\\]|\\.|\\\n)*', re.M)
+#: What a tool lays a table in, and how a function says what its split cost.
+TABLE, WAIVED = '_rows.py', re.compile(r'measured\((FN_\w+)\):\s*\S')
+DEFS = (ast.FunctionDef, ast.AsyncFunctionDef, ast.Lambda)
+#: Python's forks, and what opens a level in it.
+PY_FORKS = (ast.If, ast.IfExp, ast.For, ast.AsyncFor, ast.While, ast.ExceptHandler, ast.comprehension, ast.match_case)
+PY_LEVELS = (ast.If, ast.For, ast.AsyncFor, ast.While, ast.Try, ast.With, ast.AsyncWith, ast.Match)
+
+
+def owned(path):
+    """Whether `path` is read: own C and Python, no test's, no table's."""
+    if '/tests/' in path or '/test/' in path or path.endswith(TABLE) or '/notebook' in path:
+        return False
+    return path.startswith('host/') if path.endswith('.py') else path.endswith('.c') and misra.own(path)
+
+
+def _blocks(body):
+    """[(what opens it, where, its end, its depth)] of each control block of a C function's `body`, braces and all."""
+    stack, out, last = [], [], 0
+    for at, ch in enumerate(body):
+        if ch == '{':
+            word = CONTROL.search(body[last:at])
+            stack.append((word.group(0) if word else '', at, sum(1 for w, *_ in stack if w) + bool(word)))
+            last = at + 1
+        elif ch == '}' and stack:
+            word, begun, depth = stack.pop()
+            if word:
+                out.append((word, begun, at, depth))
+            last = at + 1
+        elif ch == ';' and body.count('(', last, at) == body.count(')', last, at):
+            last = at + 1
+    return out
+
+
+def of_c(path, text):
+    """[name, line, {rule: how much}] of each function of `path`'s C `text`."""
+    out = []
+    for name, first, _last, head, body in power10.functions(text):
+        body = DIRECTIVE.sub('', body)
+        blocks = _blocks(body)
+        loops = [b for b in blocks if LOOPS.fullmatch(b[0])]
+        inner = [b for b in loops if not any(b[1] < c[1] and c[2] < b[2] for c in loops)]
+        params = head[head.index('(') + 1:head.rindex(')')] if '(' in head else ''
+        level, commas = 0, 0
+        for ch in params:
+            level += (ch in '([') - (ch in ')]')
+            commas += ch == ',' and level == 0
+        got = {'FN_PATHS': 1 + len(FORKS.findall(body)), 'FN_DEPTH': max([b[3] for b in blocks], default=0),
+               'FN_PARAMS': 0 if params.strip() in ('', 'void') else commas + 1}
+        if KERNELS.match(path):
+            del got['FN_PARAMS']
+            got['FN_LOOP'] = sum(len(BRANCHES.findall(body[b[1]:b[2]])) for b in inner)
+        out.append([name, first, got])
+    return out
+
+
+def _inside(node):
+    """The nodes of a function's own body, its inner functions' bodies left out."""
+    left = list(node.body)
+    while left:
+        one = left.pop()
+        if not isinstance(one, DEFS + (ast.ClassDef,)):
+            yield one
+            left += list(ast.iter_child_nodes(one))
+
+
+def _depth(body, level=0):
+    """How deep control statements stand in one another under `body`; an `elif` on its `if`'s own level."""
+    deepest = level
+    for node in body:
+        if isinstance(node, DEFS + (ast.ClassDef,)):
+            continue
+        opens = isinstance(node, PY_LEVELS)
+        for part in ('body', 'orelse', 'finalbody', 'handlers', 'cases'):
+            under = getattr(node, part, [])
+            chained = part == 'orelse' and isinstance(node, ast.If) and len(under) == 1 and isinstance(under[0], ast.If)
+            deepest = max(deepest, _depth(under, level + (opens and not chained))) if under else deepest
+        deepest = max(deepest, level + opens)
+    return deepest
+
+
+def _forks(nodes):
+    """What forks the path through a function's own `nodes`."""
+    return (sum(isinstance(n, PY_FORKS) for n in nodes) + sum(len(n.values) - 1 for n in nodes if isinstance(n, ast.BoolOp))
+            + sum(len(n.ifs) for n in nodes if isinstance(n, ast.comprehension)))
+
+
+def _of_function(node):
+    """{rule: how much} of the Python function `node`, its docstring's lines left out."""
+    args = node.args.posonlyargs + node.args.args + node.args.kwonlyargs
+    said = node.body[0] if ast.get_docstring(node) is not None else None
+    told = (said.end_lineno or said.lineno) - said.lineno + 1 if said else 0
+    return {'FN_PATHS': 1 + _forks(list(_inside(node))), 'FN_DEPTH': _depth(node.body),
+            'FN_LINES': (node.end_lineno or node.lineno) - node.lineno + 1 - told,
+            'FN_PARAMS': len(args) - (bool(args) and args[0].arg in ('self', 'cls'))}
+
+
+def of_python(text):
+    """[name, line, {rule: how much}] of each function of a Python `text`, an inner one its own, a lambda none."""
+    out, left = [], [('', ast.parse(text))]
+    while left:
+        name, node = left.pop()
+        for child in ast.iter_child_nodes(node):
+            opens = isinstance(child, DEFS[:2] + (ast.ClassDef,))
+            inner = '.'.join(filter(None, (name, child.name))) if opens else name
+            if isinstance(child, DEFS[:2]):
+                out.append([inner, child.lineno, _of_function(child)])
+            left.append((inner, child))
+    return sorted(out, key=lambda row: row[1])
+
+
+#: Each rule's limit: what a function may hold of it.
+LIMITS = {'FN_PATHS': PATHS, 'FN_DEPTH': DEPTH, 'FN_LINES': power10.PAGE, 'FN_PARAMS': PARAMS, 'FN_LOOP': 0}
+
+
+def read(path, text):
+    """[name, line, {rule: how much}] of `path`'s functions past a limit, those waived at their line left out."""
+    if token_budget.GENERATED in text.split('\n', 1)[0]:
+        return []
+    try:
+        told = of_python(text) if path.endswith('.py') else of_c(path, text)
+    except SyntaxError:                                                     # magic_static tells a text that is no Python
+        return []
+    lines, out = text.splitlines(), []
+    for name, line, got in told:
+        waived = set(WAIVED.findall('\n'.join(lines[max(0, line - 2):line])))
+        past = {rule: n for rule, n in got.items() if n > LIMITS[rule] and rule not in waived}
+        if past:
+            out.append([name, line, past])
+    return out
+
+
+def grown(now, before):
+    """The hits of `now` {path: `read`} over `before`, its parents': in each file that holds more past a limit than it
+    did, the functions past it that stood nowhere, by their path and name or by their last name alone, as far past it."""
+    rows = [row for tree in before for row in _rows(tree)]
+    stood = _most([((path, name, rule), n) for path, name, _line, rule, n in rows]
+                  + [((name.rsplit('.', 1)[-1], rule), n) for _path, name, _line, rule, n in rows])
+    held = _most([row for tree in before for row in _excess(tree).items()])
+    grew = {key for key, n in _excess(now).items() if n > held[key]}
+    hits = []
+    for path, name, line, rule, n in _rows(now):
+        was = stood[path, name, rule] or stood[name.rsplit('.', 1)[-1], rule]
+        if (path, rule) in grew and n > was:
+            hits.append({'rule': rule, 'path': path, 'line': line, 'detail': '%s: %d, the most %d%s' % (
+                name, n, LIMITS[rule], ', %d before' % was if was else '')})
+    return sorted(hits, key=lambda h: (h['path'], h['line'], h['rule']))
+
+
+def _rows(tree):
+    """(path, name, line, rule, how much) of each function of `tree` {path: `read`} past a limit."""
+    return [(path, name, line, rule, n) for path, rows in tree.items() for name, line, past in rows
+            for rule, n in past.items()]
+
+
+def _most(pairs):
+    """{key: the most it is given} of `pairs`, 0 where it is given none."""
+    out = collections.Counter()
+    for key, n in pairs:
+        out[key] = max(out[key], n)
+    return out
+
+
+def _excess(tree):
+    """{(path, rule): what its functions hold past the limit, in all}."""
+    out = collections.Counter()
+    for path, _name, _line, rule, n in _rows(tree):
+        out[path, rule] += n - LIMITS[rule]
+    return out
+
+
+def _read(refs):
+    trees = [{p: b for p, b in blobs.listed(ref, ('.py', '.c'), '.').items() if owned(p)} for ref in refs]
+    return blobs.read('measured', [__file__, power10.__file__], read, trees)
+
+
+def staged_hits():
+    """What the index worsens on the commit it will stand on, or on both a merge joins."""
+    now, *before = _read([None] + blobs.parents())
+    return grown(now, before)
+
+
+def between(a, b):
+    """What the way from commit `a` to commit `b` worsened."""
+    was, now = _read([a, b])
+    return grown(now, [was])
+
+
+def main(argv=None):
+    p = argparse.ArgumentParser(description=(__doc__ or '').split('\n\n')[0])
+    p.add_argument('--path', action='append', default=[], help='each function of the files whose path holds this')
+    args = p.parse_args(argv)
+    by, worst = collections.defaultdict(collections.Counter), collections.defaultdict(list)
+    for path, rows in sorted(_read([None])[0].items()):
+        for name, line, past in rows:
+            for rule, n in past.items():
+                by[rule]['/'.join(path.split('/')[:3 if path.startswith('host/') else 2])] += 1
+                worst[rule].append((n, '%s:%d %s' % (path, line, name)))
+                if any(q in path for q in args.path):
+                    print('%s:%d [%s] %s: %d, the most %d' % (path, line, rule, name, n, LIMITS[rule]))
+    for rule, folders in sorted(by.items()):
+        print('%6d %s past %d: %s; the most %s' % (
+            sum(folders.values()), rule, LIMITS[rule], ', '.join('%s %d' % f for f in folders.most_common(6)),
+            '%d in %s' % max(worst[rule])))
+    return 0
+
+
+if __name__ == '__main__':
+    sys.exit(main())

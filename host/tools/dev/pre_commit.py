@@ -5,18 +5,9 @@
 
     python tools/dev/pre_commit.py         # what `git commit` runs; 1 stops it
 
-The staged text is judged, not the working tree's: a file over tools/dev/token_budget.BUDGET,
-or one of its HEAVY grown past its cap, is named with the way to split it; a staged Python or C
-text that waits with no end - a bare `.acquire()`, a lock-order cycle, a pipe never read, a loop
-with no exit (tools/dev/hang_static.py's rules on the staged texts) - stops it too, and so does
-one that breaks the hot loop's rules: a branch, a loop or a dict in the law, a thread beside it, a
-held interpreter, a vectorised loop lost, a search or a wait in its functions (tools/dev/hot_static.py); so does a
-commit that adds numpy the interpreter runs in a loop, where C should (tools/dev/hot_numpy.py), or a number, a file's
-name or an address no spec and no named constant states (tools/dev/magic_static.py); and so does one that lets a handle, a process, a folder or a thread go, leaves a queue of long-running code unbounded,
-or makes a glue reference over another's pending error, past its file's row (tools/dev/leak_static.py, the forks
-with hang_static); and so does a sentence opening on
-It or Its, or an it where the thing is named - a string the terminal shows, the loader's prose
-(tools/dev/named.py, CLAUDE.md rule 8); so does own C past its MISRA C:2012 row, a source cppcheck
+The staged text is judged, not the working tree's, by every rule of tools/dev/commit_rules.py - a file past the
+budget, a wait with no end, the hot loop's, a leak, numpy the interpreter runs in a loop, a value no definition states,
+a function past an aerospace limit, a stack past its reserve; so does own C past its MISRA C:2012 row, a source cppcheck
 could not read whole or the table's row raised (tools/dev/misra.py, a row lowered staged), and own Python past its
 row of pyright strict's errors of a wrong program (tools/dev/typed.py, read beside the rest); setup.ps1 -Check
 runs as staged (STAGED checked out apart) on two new machines at once (machines()): its stderr,
@@ -47,19 +38,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspa
 
 from machine.process.introspect import RECORDINGS
 from tools import REPO
-from tools.dev import (blobs, ci, depends, hang_static, hot_numpy, hot_static, leak_static, magic_static, misra, named,
-                       readme, stacked, token_budget, typed)
-from tools.dev.host_map import brief
-
-#: How to take a file of each kind under the budget.
-SPLIT = {
-    'tests': 'split it by subject: python tools/dev/split_suite.py plan.json - its tests into '
-             'files, its helpers where they are used',
-    '.py': 'move a subject to its own module, every user repointed (no shim)',
-    '.c': 'move a step and its state to their own file, the header its API',
-    '.h': 'move a subject\'s structs and prototypes to their own header',
-    '.md': 'keep what holds now, one line a finding; move a subject to its own page',
-}
+from tools.dev import blobs, ci, commit_rules, depends, misra, readme, stacked, token_budget, typed
 
 
 def _git(*args):
@@ -76,13 +55,6 @@ def staged():
             if token_budget.GENERATED in text.split('\n', 1)[0]:
                 continue
             yield path, len(text) / 4.0, text
-
-
-def how(path):
-    """The way to split `path`."""
-    if '/tests/' in '/' + path:
-        return SPLIT['tests']
-    return SPLIT.get(os.path.splitext(path)[1], SPLIT['.py'])
 
 
 #: setup.ps1 as the hook runs it, report only; what it and depends read and run, as staged; its time, s.
@@ -267,17 +239,6 @@ def purged(folder=RECORDINGS, now=None, kept_s=KEPT_S):
     return gone, kept
 
 
-def long_brief(text):
-    """Whether a staged module's docstring opens on a sentence past test_structure's brief (`host_map.brief`):
-    held at the commit, not three runners' jobs later."""
-    import ast
-    try:
-        doc = ast.get_docstring(ast.parse(text))
-    except SyntaxError:
-        return False
-    return bool(doc) and brief(doc).endswith('...')
-
-
 def rows_of(tool):
     """(faults, the table laid anew or None) of the staged changes under a ratchet `tool` - tools/dev/misra.py's
     rows for own C, typed.py's for own Python: read only, so it runs beside the rest."""
@@ -301,21 +262,6 @@ def rows_held(tool, name, told):
     return 1 if why else 0
 
 
-#: The hits a rule prints at most: a screen's worth, the first of them enough to find the rest by.
-TOLD = 30
-
-
-def told(hits, why):
-    """1 where there are `hits`, each printed with its place under `why`."""
-    if hits:
-        print('pre-commit: %s:' % why)
-    for hit in hits[:TOLD]:
-        print('  [%s] %s:%d %s' % (hit['rule'], hit['path'], hit['line'], hit['detail']))
-    if len(hits) > TOLD:
-        print('  ... and %d more' % (len(hits) - TOLD))
-    return int(bool(hits))
-
-
 def stack_held(paths):
     """1 where the staged change touches the firmware (`paths`) and an image's stack bound is past its row or its
     stack (tools/dev/stacked.py, the working tree's sources compiled); a bound that fell is laid and staged."""
@@ -335,93 +281,40 @@ def stack_held(paths):
     return 1 if why else 0
 
 
-def main():
-    code = 0
-    staged_items = list(staged())
-    longs = [p for p, _t, txt in staged_items if p.startswith('host/') and p.endswith('.py') and long_brief(txt)]
-    if longs:
-        print('pre-commit: a module opens on a brief past one line of 100 - say it shorter (tools/dev/host_map.py):')
-        for path in longs:
-            print('  ' + path)
-        code = 1
-    non_en = [f for p, _t, txt in staged_items for f in token_budget.english_text_faults(p, txt)]
-    if non_en:
-        print('pre-commit: non-English text found (English only in code and docs):')
-        for fault in non_en[:30]:
-            print('  ' + fault)
-        code = 1
-    past = [(p, t, token_budget.HEAVY.get(p, token_budget.BUDGET)) for p, t, _txt in staged_items
-            if t > token_budget.HEAVY.get(p, token_budget.BUDGET)]
-    if past:
-        print('pre-commit: %d file%s past what a model reads whole - split before committing:'
-              % (len(past), '' if len(past) == 1 else 's'))
-        for path, tokens, cap in past:
-            print('  %s  %.1f k tokens of %.1f k: %s' % (path, tokens / 1e3, cap / 1e3, how(path)))
-        code = 1
-    hung = hang_static.staged_hits((p, txt) for p, _t, txt in staged_items)
-    code = max(code, told(hung, 'a wait that can last for ever - bound it, or hold it by with or try/finally '
-                                '(tools/dev/hang_audit.py static-py, static-c)'))
-    hot = (hot_static.staged_hits((p, txt) for p, _t, txt in staged_items)
-           + hot_static.simd([p for p, _t, _txt in staged_items]))
-    code = max(code, told(hot, "the hot loop's rules broken - no branch, loop or dict in the law, no thread beside it, "
-                               'no held interpreter, no SIMD loop lost (tools/dev/hot_static.py)'))
-    leaked, apart = leak_static.past(leak_static.staged_hits((p, txt) for p, _t, txt in staged_items))
-    code = max(code, told(leaked, 'a handle, process, folder or thread let go, a queue unbounded or a glue reference '
-                                  'made over an error - hold it by with or try/finally, bound it '
-                                  '(tools/dev/leak_static.py)'))
-    if apart and not leaked:
-        print("pre-commit: %d leak hits within their files' rows (leak_static.APART), told" % len(apart))
-    opens, said = named.finds((p, txt) for p, _t, txt in staged_items)
-    if opens or said:
-        print('pre-commit: a sentence opens on It or Its, or an it stands where the thing is named - name the '
-              'thing (tools/dev/named.py, CLAUDE.md rule 8):')
-        for path, line, what in (opens + [(p, n, '"%s"' % w) for p, n, w in said])[:30]:
-            print('  %s:%d %s' % (path, line, what))
-        code = 1
-    with ThreadPoolExecutor(3) as pool:
-        typing, arrays = pool.submit(rows_of, typed), pool.submit(hot_numpy.staged_hits)
-        magic = pool.submit(magic_static.staged_hits)
-        code = max(code, rows_held(misra, 'MISRA C:2012', rows_of(misra)))
-        found, seconds, needs, counted, laid, unheld, red = checked()
-        code = max(code, rows_held(typed, 'pyright strict', typing.result()))
-        code = max(code, told(arrays.result(), 'numpy the interpreter runs in a loop - write it in its C core, or have '
-                                               'it compiled by tools.cores.bodied (tools/dev/hot_numpy.py)'))
-        code = max(code, told(magic.result(), "a value no definition states - a spec's (.toml) or the meta-compiler's "
-                                              'where hardware or a build says it, else a constant named at the '
-                                              "module's top, its unit and reason in a comment (docs/CONSTANTS.md, "
-                                              'tools/dev/magic_static.py)'))
-    code = max(code, stack_held(_git('diff', '--cached', '--name-only').splitlines()))
-    if found:
-        print('pre-commit: setup.ps1 -Check broke - fix it before committing:')
-        for fault in found:
-            print('  ' + fault)
-        code = 1
-    elif seconds:
+def _setup_told(found, seconds):
+    """1 where setup.ps1 broke on a new machine."""
+    if seconds and not found:
         print('pre-commit: setup.ps1 -Check clean with no python and a bare one (%.1f s)' % seconds)
-    if needs:
-        print('pre-commit: a new machine would lack what the tree asks - write it where setup reads it:')
-        for need in needs:
-            print('  ' + need)
-        code = 1
-    else:
+    return commit_rules.listed('setup.ps1 -Check broke - fix it before committing', found)
+
+
+def _needs_told(needs, counted):
+    """1 where a new machine would lack what the tree asks."""
+    if not needs:
         print('pre-commit: ' + counted)
+    return commit_rules.listed('a new machine would lack what the tree asks - write it where setup reads it', needs)
+
+
+def _readme_told(laid, unheld):
+    """1 where the README could not be laid of its source and the tree."""
     done, why = (False, '') if unheld else held(readme.LAID, lambda _staged: laid)
-    if unheld or why:
-        print('pre-commit: %s' % (why or 'the README says what the tree does not hold - write %s:' % readme.SOURCE))
-        for fault in unheld:
-            print('  ' + fault)
-        code = 1
-    elif done:
+    if done:
         print('pre-commit: %s laid out of %s and the tree, and staged' % (readme.LAID, readme.SOURCE))
-    if red and red[1]:
-        done, why = held(ci.SUITES, lambda staged: ci.led(staged, red[1]))
-        if why:
-            print('pre-commit: ' + why)
-            code = 1
-        elif done:
-            print("pre-commit: CI's last host run (%s) left %s red: first of FAILED_FIRST, staged"
-                  % (red[0][:8], ', '.join(red[1])))
-    # told, never held: a commit whose tree no whole relay ran, or one redder than CI's last run (tools.dev.verified)
+    return commit_rules.listed(why or 'the README says what the tree does not hold - write %s' % readme.SOURCE,
+                               unheld or [why] * bool(why))
+
+
+def _red_told(red):
+    """1 where the suites CI last left red could not be laid first in line."""
+    done, why = held(ci.SUITES, lambda staged: ci.led(staged, red[1])) if red and red[1] else (False, '')
+    if done:
+        print("pre-commit: CI's last host run (%s) left %s red: first of FAILED_FIRST, staged" % (
+            red[0][:8], ', '.join(red[1])))
+    return commit_rules.listed('the suites CI left red are not first in line', [why] * bool(why))
+
+
+def _last_told(code):
+    """Told, never held: a tree no whole relay ran, or one redder than CI's last run; the old recordings removed."""
     from tools.dev import verified
     for line in verified.noticed(_git('write-tree').strip()):
         print('pre-commit: ' + line)
@@ -429,7 +322,20 @@ def main():
     if gone or kept:
         print('pre-commit: %d recording%s removed, written over two days ago%s'
               % (gone, '' if gone == 1 else 's', ''.join('\n  kept, held open: ' + k for k in kept)))
-    return code
+
+
+def main():
+    items = list(staged())
+    codes = [commit_rules.texts(items)]
+    with ThreadPoolExecutor(1 + len(commit_rules.TREES)) as pool:
+        typing, trees = pool.submit(rows_of, typed), commit_rules.asked(pool)
+        codes.append(rows_held(misra, 'MISRA C:2012', rows_of(misra)))
+        codes.append(stack_held(_git('diff', '--cached', '--name-only').splitlines()))
+        found, seconds, needs, counted, laid, unheld, red = checked()
+        codes += [rows_held(typed, 'pyright strict', typing.result()), commit_rules.settled(trees)]
+    codes += [_setup_told(found, seconds), _needs_told(needs, counted), _readme_told(laid, unheld), _red_told(red)]
+    _last_told(max(codes))
+    return max(codes)
 
 
 if __name__ == '__main__':

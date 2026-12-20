@@ -9,7 +9,7 @@ import sys
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 
-from tools.dev import token_budget
+from tools.dev import power10, token_budget
 
 REPO = token_budget.REPO
 
@@ -110,56 +110,16 @@ def _is_trivial_num(v):
     return True
 
 
+#: Textbook formulas' numbers, each allowed beside what its line then holds, any of these: 20 in decibels, the golden
+#: ratio's 5, a central difference's double step, the xorshift's shifts.
+TEXTBOOK = {20.0: ('log10', 'LN10', 'power(10.0', 'exp'), 5.0: ('sqrt(5.0)',), 2e-3: ('1e-3',), 2e-9: ('1e-9',),
+            **dict.fromkeys((11, 12, 25, 27), ('^=', '0x2545F4914F6CDD1D'))}
+
+
 def _is_math_context(line, v):
-    """Exempt established textbook formulas: 20*log10 / 10^(dB/20), sqrt(5), 2e-3 central diff, xorshift32."""
+    """Whether `v` is a textbook formula's number on its `line` (TEXTBOOK); 17 the xorshift's beside both its marks."""
     av = abs(v)
-    if av == 20.0 and ('log10' in line or 'LN10' in line or 'power(10.0' in line or 'exp' in line):
-        return True
-    if av == 5.0 and 'sqrt(5.0)' in line:
-        return True
-    if av == 2e-3 and '1e-3' in line:
-        return True
-    if av == 2e-9 and '1e-9' in line:
-        return True
-    if av == 17 and '^=' in line and '>>' in line:
-        return True
-    if av in (11, 12, 25, 27) and ('^=' in line or '0x2545F4914F6CDD1D' in line):
-        return True
-    return False
-
-
-def _strip_c(text):
-    """Strip C comments and string/char literals while preserving line numbers."""
-    out, i, n = [], 0, len(text)
-    while i < n:
-        c = text[i]
-        if c == '/' and i + 1 < n and text[i + 1] == '/':
-            while i < n and text[i] != '\n':
-                i += 1
-        elif c == '/' and i + 1 < n and text[i + 1] == '*':
-            i += 2
-            while i + 1 < n and not (text[i] == '*' and text[i + 1] == '/'):
-                if text[i] == '\n':
-                    out.append('\n')
-                i += 1
-            i += 2
-        elif c in ('"', "'"):
-            q = c
-            out.append(c)
-            i += 1
-            while i < n and text[i] != q:
-                if text[i] == '\\' and i + 1 < n:
-                    i += 2
-                else:
-                    if text[i] == '\n':
-                        out.append('\n')
-                    i += 1
-            out.append(q)
-            i += 1
-        else:
-            out.append(c)
-            i += 1
-    return ''.join(out)
+    return any(mark in line for mark in TEXTBOOK.get(av, ())) or (av == 17 and '^=' in line and '>>' in line)
 
 
 def _text(rel):
@@ -179,54 +139,46 @@ def trivial(v):
     return _is_trivial_num(v)
 
 
+def _indexing(tree):
+    """The ids of the nodes of `tree` that stand in a subscript: an index, a slice's end, a tuple's of them."""
+    left, found = [n.slice for n in ast.walk(tree) if isinstance(n, ast.Subscript)], set()
+    while left:
+        node = left.pop()
+        found.add(id(node))
+        if isinstance(node, (ast.Slice, ast.Tuple, ast.UnaryOp)):
+            left += list(ast.iter_child_nodes(node))
+    return found
+
+
+def _functions(tree):
+    """[(its name, its node)] of a module's functions and its classes' methods, those under an `if` or a `try` too."""
+    out = []
+    for node in level(tree.body):
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
+            out.append((node.name, node))
+        elif isinstance(node, ast.ClassDef):
+            out += [('%s.%s' % (node.name, f.name), f) for f in level(node.body)
+                    if isinstance(f, (ast.FunctionDef, ast.AsyncFunctionDef))]
+    return out
+
+
 def scan_py(rel, text):
     """[(rel, line, scope, value)] of the unnamed numbers in the functions of `rel`'s Python `text`."""
     lines = text.splitlines()
     if lines and token_budget.GENERATED in lines[0]:
         return []
     tree = ast.parse(text, rel)
-    parents = {}
-    for parent in ast.walk(tree):
-        for child in ast.iter_child_nodes(parent):
-            parents[child] = parent
+    indexing, hits = _indexing(tree), []
 
-    def in_subscript(node):
-        cur = node
-        while cur in parents:
-            p = parents[cur]
-            if isinstance(p, ast.Subscript) and cur is p.slice:
-                return True
-            if isinstance(p, (ast.Slice, ast.Tuple, ast.UnaryOp)):
-                cur = p
-                continue
-            break
-        return False
-
-    hits = []
-
-    def visit_fn(fn_node, fn_name):
-        for child in ast.walk(fn_node):
-            if isinstance(child, ast.Constant) and type(child.value) in (int, float):
-                val = child.value
-                if _is_trivial_num(val):
-                    continue
-                if isinstance(val, int) and in_subscript(child):
-                    continue
-                seg = ast.get_source_segment(text, child) or '' if isinstance(val, int) else ''
-                if isinstance(val, int) and seg.strip().lower().startswith(('0x', '-0x', '+0x')):
-                    continue
-                line = lines[child.lineno - 1] if 0 < child.lineno <= len(lines) else ''
-                if _is_math_context(line, val):
-                    continue
-                hits.append((rel, child.lineno, fn_name, val))
-
-    for node in level(tree.body):
-        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
-            visit_fn(node, node.name)
-        elif isinstance(node, ast.ClassDef):
-            for item in level(node.body):
-                if isinstance(item, (ast.FunctionDef, ast.AsyncFunctionDef)):
-                    visit_fn(item, '%s.%s' % (node.name, item.name))
+    def allowed(node):
+        """Whether the whole number `node` stands where it needs no name: an index, or a hex literal."""
+        seg = ast.get_source_segment(text, node) or ''
+        return id(node) in indexing or seg.strip().lower().startswith(('0x', '-0x', '+0x'))
+    for name, fn in _functions(tree):
+        numbers = [n for n in ast.walk(fn) if isinstance(n, ast.Constant) and type(n.value) in (int, float)
+                   and not _is_trivial_num(n.value)]
+        hits += [(rel, n.lineno, name, n.value) for n in numbers if not (isinstance(n.value, int) and allowed(n))
+                 and not _is_math_context(lines[n.lineno - 1], n.value)]
     return hits
 
 
@@ -243,49 +195,52 @@ def level(body):
     return out
 
 
+#: A `case`'s own number: a label, not a value.
+CASE = re.compile(r'^\s*case\s+\d+[uUlL]*\s*:')
+
+
+def _opens_table(line, head, depth, pending):
+    """Whether a brace after `line`'s `head` opens an initialiser: an assignment at file scope or of a `static const`, or
+    one `pending` from a line before."""
+    if '=' in head and (depth == 0 or 'static' in head and 'const' in head):
+        return True
+    return pending and not (';' in head and '{' not in line)
+
+
+def _in_bodies(clean):
+    """(line, its text) of each line of a C text inside a function, a table's initialiser left out."""
+    depth, table, pending = 0, None, False
+    for ln, line in enumerate(clean.splitlines(), 1):
+        if line.strip().startswith('#'):
+            continue
+        opens, closes = line.count('{'), line.count('}')
+        pending = _opens_table(line, line.split('{', 1)[0], depth, pending)
+        if table is None and pending and opens > 0:
+            table, pending = depth + 1, False
+        if depth > 0 and table is None:
+            yield ln, CASE.sub('case:', line)
+        depth = max(0, depth + opens - closes)
+        table = None if table is not None and depth < table else table
+        pending = pending and not (depth == 0 and ';' in line)
+
+
+def _c_numbers(line):
+    """The numbers of a C `line` that need a name: none in hex, an index, a formula's own or trivial."""
+    for m in _C_NUM_RE.finditer(line):
+        tok = m.group(1)
+        if tok.lower().startswith('0x'):
+            continue
+        val = float(tok) if ('.' in tok or 'e' in tok.lower()) else int(tok)
+        indexed = isinstance(val, int) and m.start() > 0 and line[m.start() - 1] == '['
+        if not (_is_trivial_num(val) or indexed or _is_math_context(line, val)):
+            yield val
+
+
 def scan_c(rel, raw):
     """[(rel, line, scope, value)] of the unnamed numbers in the functions of `rel`'s C `raw`."""
-    first = raw.splitlines()[0] if raw else ''
-    if token_budget.GENERATED in first:
+    if token_budget.GENERATED in raw.split('\n', 1)[0]:
         return []
-    clean = _strip_c(raw)
-    hits, depth, init_depth, pending_init = [], 0, None, False
-    case_re = re.compile(r'^\s*case\s+\d+[uUlL]*\s*:')
-    for ln, line in enumerate(clean.splitlines(), 1):
-        s = line.strip()
-        if s.startswith('#'):
-            continue
-        head = line.split('{', 1)[0]
-        if depth == 0 and '=' in head:
-            pending_init = True
-        elif 'static' in head and 'const' in head and '=' in head:
-            pending_init = True
-        elif ';' in head and '{' not in line:
-            pending_init = False
-        opens, closes = line.count('{'), line.count('}')
-        if init_depth is None and pending_init and opens > 0:
-            init_depth = depth + 1
-            pending_init = False
-        if depth > 0 and init_depth is None:
-            scan_line = case_re.sub('case:', line)
-            for m in _C_NUM_RE.finditer(scan_line):
-                tok = m.group(1)
-                if tok.lower().startswith('0x'):
-                    continue
-                val = float(tok) if ('.' in tok or 'e' in tok.lower()) else int(tok)
-                if _is_trivial_num(val):
-                    continue
-                if isinstance(val, int) and m.start() > 0 and scan_line[m.start() - 1] == '[':
-                    continue
-                if _is_math_context(scan_line, val):
-                    continue
-                hits.append((rel, ln, 'c_body', val))
-        depth = max(0, depth + opens - closes)
-        if init_depth is not None and depth < init_depth:
-            init_depth = None
-        if depth == 0 and ';' in line:
-            pending_init = False
-    return hits
+    return [(rel, ln, 'c_body', val) for ln, line in _in_bodies(power10.blanked(raw)) for val in _c_numbers(line)]
 
 
 def breaches():

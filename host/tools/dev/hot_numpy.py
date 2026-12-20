@@ -10,7 +10,7 @@
 A numpy call costs the interpreter a microsecond before it has worked an element, allocates what it answers and
 branches by type and shape; the cores' C is branch-free, vectorised, laid by cache line. The tree's numpy is not a
 fault by itself - most of it is the source its C is traced from -, so a function's uses count unless the function is
-proven off the loop. A use: a call on an array library under any name the module gives it (ARRAYS, imported by a
+proven off the loop. A use: a call on an array library under any name the module gives it (hot_reader.ARRAYS, imported by a
 statement, a star or `import_module`, or bound to another name), an array's own method (WORKED), an `@`, and a `for`,
 `while` or comprehension that reckons with what it indexes (LOOP). Off the loop:
 
@@ -27,8 +27,6 @@ it adds more uses than it takes away among the passes or among the pages (SIDES)
 for another pass. Not seen: an operator between two arrays (`a * b`), whose kind no text tells.
 """
 import argparse
-import ast
-import builtins
 import collections
 import itertools
 import os
@@ -37,7 +35,8 @@ import sys
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 
-from tools.dev import blobs
+from tools.dev import blobs, hot_reader
+from tools.dev.hot_reader import NAMED_SO, Unit, read
 
 #: What runs no loop of its own: the tools but the cores' glue, the chat and its bridge, an identification, the static
 #: solver, a text's compiler. Every other folder is taken for a loop's, one not yet there too. The tracer (TRACER), which
@@ -47,26 +46,6 @@ TRACER = re.compile(r'^host/(machine/libm\w*|tools/cores/(trace\w*|emit|held|ord
                     r'manifest|model|footprint|reach|terms|defaults|gmo_probe|layout|build))\.py$')
 #: The passes' side and the pages': what leaves one is no room for more in the other.
 SIDES = re.compile(r'^host/(coaxial|terminal)/')
-#: The libraries, and the names an array module goes by where it is handed on (`world._np`, a card's or a CPU's `xp`).
-ARRAYS = frozenset({'numpy', 'scipy', 'cupy', 'torch', 'jax', 'numba', 'numexpr', 'pandas', 'cv2', 'sklearn'})
-HANDED = frozenset({'np', '_np', 'xp', 'cp'})
-#: An array's own methods that work its elements, named for nothing a list or a dict has; and a loop's reckoning.
-WORKED = frozenset({'dot', 'sum', 'mean', 'max', 'min', 'std', 'var', 'prod', 'cumsum', 'cumprod', 'argmax', 'argmin',
-                    'argsort', 'argpartition', 'ptp', 'clip', 'any', 'all', 'nonzero', 'searchsorted', 'trace'})
-LOOP, COMPREHENSIONS = 'a loop over indexed numbers', (ast.ListComp, ast.GeneratorExp, ast.SetComp, ast.DictComp)
-#: What compiles a function it is given, by the module's name; what runs once, by a function's own.
-MAKERS = {'bodied': frozenset({'on_body', 'on_args', 'on_shapes'}), 'held': frozenset({'compiled', 'batched'})}
-ONCE = re.compile(r'^(__init__|main|_*(laid|lay|compiled?|compiles|glued)|_*re(laid|set|load)\w*|\w+_laid)$')
-#: What hands an array over, its elements not worked: a view or the layout C reads, a type.
-HANDS = frozenset({'asarray', 'ascontiguousarray', 'frombuffer', 'as_array', 'dtype', 'bool_', 'intp', 'float32', 'float64',
-                   'int8', 'int16', 'int32', 'int64', 'uint8', 'uint16', 'uint32', 'uint64'})
-#: A C file as a docstring names it - its function's twin, or its module's -, and how a function's name says it is one.
-NAMED, TWINNED = re.compile(r'\b(\w+)\.c\b'), re.compile(r'_(twin|py|fallback)(\.|$)')
-DEFS = (ast.FunctionDef, ast.AsyncFunctionDef)
-#: A unit - a function, a method, a closure, a module's or a class's own level - as `read` lays it: where it begins,
-#: whether it runs once (KEPT: its level's or its cache's word; NAMED_SO: its name's alone), what it uses and calls.
-KEPT, NAMED_SO = 1, 2
-Unit = collections.namedtuple('Unit', 'name at method once twin uses calls gives asks hands')
 
 
 def scoped(path):
@@ -74,174 +53,8 @@ def scoped(path):
     return path.startswith('host/') and not OFF.match(path) and not TRACER.match(path)
 
 
-def _reckons(node):
-    """Whether a loop or a comprehension adds, takes or multiplies what it indexes by no name: array work a step."""
-    return any(isinstance(n, (ast.BinOp, ast.AugAssign)) and isinstance(n.op, (ast.Add, ast.Sub, ast.Mult, ast.Div))
-               and any(isinstance(s, ast.Subscript) and not (isinstance(s.slice, ast.Constant) and isinstance(s.slice.value, str))
-                       for side in (getattr(n, 'left', None), getattr(n, 'right', None), getattr(n, 'value', None),
-                                    getattr(n, 'target', None)) if side is not None for s in [side])
-               for n in ast.walk(node))
-
-
-def _chain(node):
-    """The names of a dotted expression from its root, through the calls in it: `np.zeros(3).sum` is np, zeros, sum."""
-    names = []
-    while isinstance(node, (ast.Attribute, ast.Call)):
-        if isinstance(node, ast.Attribute):
-            names.append(node.attr)
-            node = node.value
-        else:
-            node = node.func
-    return ([node.id] if isinstance(node, ast.Name) else ['']) + names[::-1]
-
-
-def _names(node):
-    """The plain names of `a` or `a, b`, in order."""
-    return [n for n in (node.elts if isinstance(node, ast.Tuple) else [node]) if isinstance(n, ast.Name)]
-
-
-def _own(body):
-    """(the nodes of `body` but its inner functions' bodies, those functions)."""
-    nodes, inner, left = [], [], list(body)
-    while left:
-        node = left.pop()
-        nodes.append(node)
-        for child in ast.iter_child_nodes(node):
-            if isinstance(child, DEFS + (ast.Lambda,)):
-                inner.append(child)
-                left += [d for d in child.args.defaults + child.args.kw_defaults if d]
-                left += getattr(child, 'decorator_list', [])
-            else:
-                left.append(child)
-    return nodes, inner
-
-
-class _Reader:
-
-    """One module's units."""
-
-    def __init__(self, path, tree):
-        name = path[len('host/'):-len('.py')].replace('/', '.')
-        self.module, self.units, self.made = name.removesuffix('.__init__'), [], set()
-        self.bound = {}
-        for node in ast.walk(tree):
-            if isinstance(node, ast.Import):
-                self.bound.update({a.asname or a.name.split('.')[0]: a.name if a.asname else a.name.split('.')[0]
-                                   for a in node.names})
-            elif isinstance(node, ast.ImportFrom) and node.module:
-                self.bound.update({a.asname or a.name: '%s.%s' % (node.module, a.name) for a in node.names})
-        self.lends = {f.name: [self.bound.get(n.id, '') for n in _names(at.value)] for f in tree.body
-                      if isinstance(f, DEFS) for at in ast.walk(f) if isinstance(at, ast.Return)}
-        self.arrays = HANDED | {k for k, v in self.bound.items() if v.split('.')[0] in ARRAYS}
-        starred = [n.module for n in ast.walk(tree) if isinstance(n, ast.ImportFrom) and n.module and n.names[0].name == '*']
-        self.starred = any(m.split('.')[0] in ARRAYS for m in starred)
-        for node in ast.walk(tree):                                                 # another name for one, or for its call
-            if isinstance(node, ast.Assign) and self._arrayed(node.value):
-                self.arrays |= {t.id for t in _names(node.targets[0])}
-                self.bound.update({t.id: '' for t in _names(node.targets[0])})
-        level = [s for s in tree.body if not isinstance(s, DEFS + (ast.ClassDef,))]
-        env = {s.name: s.name for s in tree.body if isinstance(s, DEFS + (ast.ClassDef,))}
-        self.methods = {'%s.%s' % (c.name, f.name) for c in tree.body if isinstance(c, ast.ClassDef)
-                        for f in c.body if isinstance(f, DEFS)}
-        docs = [ast.get_docstring(tree) or '']
-        self._unit('', 1, '', level, env, docs, KEPT)
-        for s in tree.body:
-            if isinstance(s, DEFS):
-                self._function(s.name, '', s, env, docs)
-            elif isinstance(s, ast.ClassDef):
-                inner = docs + [ast.get_docstring(s) or '']
-                self._unit(s.name, s.lineno, s.name, [x for x in s.body if not isinstance(x, DEFS)], env, inner, KEPT)
-                for f in s.body:
-                    if isinstance(f, DEFS):
-                        self._function('%s.%s' % (s.name, f.name), s.name, f, env, inner)
-
-    def _function(self, name, owner, node, env, docs):
-        doc = '' if isinstance(node, ast.Lambda) else ast.get_docstring(node) or ''
-        cached = any('cache' in ast.unparse(d) for d in getattr(node, 'decorator_list', ()))
-        self._unit(name, node.lineno, owner, node.body if isinstance(node.body, list) else [node.body], env, docs + [doc],
-                   KEPT if cached else NAMED_SO * bool(ONCE.match(name.rsplit('.', 1)[-1])))
-
-    def _told(self, node, owner, env):
-        """The unit or the import `node` names, dotted; '' where it names neither."""
-        if isinstance(node, ast.Name):
-            return '%s.%s' % (self.module, env[node.id]) if node.id in env else self.bound.get(node.id, '')
-        if not isinstance(node, ast.Attribute):
-            return ''
-        on = node.value
-        if isinstance(on, ast.Name) and on.id == 'self' and '%s.%s' % (owner, node.attr) in self.methods:
-            return '%s.%s.%s' % (self.module, owner, node.attr)
-        module = self.bound.get(on.id, '') if isinstance(on, ast.Name) else ''.join(self._lent(on)[:1])
-        return module and '%s.%s' % (module, node.attr)
-
-    def _arrayed(self, node):
-        """Whether `node` is an array library or a function of one, or imports one by its name."""
-        if isinstance(node, ast.Call):
-            told = node.args[0].value if node.args and isinstance(node.args[0], ast.Constant) else ''
-            return _chain(node.func)[-1] in ('import_module', '__import__') and str(told).split('.')[0] in ARRAYS
-        chain = _chain(node)
-        return isinstance(node, (ast.Name, ast.Attribute)) and (
-            chain[0] in self.arrays and chain[-1] not in HANDS and len(chain) < 4
-            and (chain[0] in self.bound or len(chain) > 1) or bool(HANDED.intersection(chain[1:-1])))
-
-    def _lent(self, node):
-        """The modules a call of this module's own function gives: one imported late, where it is first asked of."""
-        return self.lends.get(node.func.id, []) if isinstance(node, ast.Call) and isinstance(node.func, ast.Name) else []
-
-    def _unit(self, name, at, owner, body, env, docs, once):
-        nodes, inner = _own(body)
-        named = {id(f): '%s.<%s>' % (name, f.name if isinstance(f, DEFS) else 'lambda %d' % k)
-                 for k, f in enumerate(sorted(inner, key=lambda f: (f.lineno, f.col_offset)), 1)}
-        env = dict(env, **{f.name: named[id(f)] for f in inner if isinstance(f, DEFS)})
-        uses, calls, gives, asks, hands, called, compiled = [], set(), set(), set(), set(), set(), set()
-        for node in nodes:
-            if isinstance(node, ast.Assign):
-                self.bound.update({t.id: m for t, m in zip(_names(node.targets[0]), self._lent(node.value)) if m})
-        for node in nodes:
-            if isinstance(node, ast.Call):
-                chain = _chain(node.func)
-                held = chain[0] in self.arrays and (len(chain) > 1 or chain[0] in self.bound)
-                if (held or HANDED.intersection(chain[1:-1])) and chain[-1] not in HANDS:
-                    uses.append((node.lineno, '.'.join(chain)))
-                elif chain[-1] in WORKED and len(chain) > 1 and not self._told(node.func, owner, env):
-                    uses.append((node.lineno, '.' + chain[-1]))
-                elif self.starred and len(chain) == 1 and chain[0] not in env and not hasattr(builtins, chain[0]):
-                    uses.append((node.lineno, chain[0]))
-                called.add(id(node.func))
-                maker = self.bound.get(chain[0], chain[0]).rsplit('.', 1)[-1]
-                if len(chain) == 2 and chain[1] in MAKERS.get(maker, ()) and node.args:
-                    self.made.add(self._told(node.args[0], owner, env) or '%s.%s' % (self.module, named.get(id(node.args[0]))))
-                    compiled.add(id(node.args[0]))
-            elif isinstance(node, (ast.BinOp, ast.AugAssign)) and isinstance(node.op, ast.MatMult):
-                uses.append((node.lineno, '@'))
-            elif isinstance(node, (ast.For, ast.While) + COMPREHENSIONS) and _reckons(node):
-                uses.append((node.lineno, LOOP))
-        for node in nodes:
-            if id(node) in compiled or not isinstance(node, (ast.Name, ast.Attribute)) or not isinstance(node.ctx, ast.Load):
-                continue
-            told, call = self._told(node, owner, env), id(node) in called
-            if told:
-                (calls if call else gives).add(told)
-            elif isinstance(node, ast.Attribute):
-                (asks if call else hands).add(node.attr)
-        twin = sorted({c for d in docs for c in NAMED.findall(d)}) or [''] * bool(TWINNED.search(name))     # '': any C's
-        self.units.append(Unit(name, at, bool(owner) and name.count('.') == 1 and '<' not in name, once, twin, sorted(uses),
-                               *(sorted(s) for s in (calls, gives, asks, hands))))
-        for f in inner:
-            self._function(named[id(f)], owner, f, env, docs)
-
-
-def read(path, text):
-    """(the module's name, its units, what it has compiled) of `path`'s `text`; a text that is no Python holds none."""
-    try:
-        got = _Reader(path, ast.parse(text))
-    except SyntaxError:
-        return path, [], []
-    return got.module, got.units, sorted(got.made)
-
-
-def judged(reads):
-    """{a unit's dotted name: (its path, its uses, the C files it is the twin of)} of `reads` {path: `read`}: those the
-    loops run, or that nothing proves they do not."""
+def _placed(reads):
+    """({a unit's dotted name: (its path, it)}, {a method's name: the units of it}, what is compiled) of `reads`."""
     units, made, methods = {}, set(), collections.defaultdict(list)
     for path, (module, rows, compiled) in reads.items():
         made.update(compiled)
@@ -251,23 +64,38 @@ def judged(reads):
             units[name] = (path, unit)
             if unit.method:
                 methods[unit.name.rsplit('.', 1)[-1]].append(name)
-    once = {name for name, (_path, unit) in units.items() if unit.once}
-    users, seeds, handed = collections.defaultdict(set), set(), set()
-    ties = {}
+    return units, methods, made & set(units)
+
+
+def _tied(units, methods):
+    """({unit: what it calls}, what a loop's folder calls, what a tool's alone does, what is handed on as a value)."""
+    ties, users, seeds, handed = {}, set(), set(), set()
     for name, (path, unit) in units.items():
-        ours = scoped(path)
-        ties[name] = {t for t in unit.calls if t in units} | {m for a in unit.asks for m in methods[a]}
-        for told in ties[name] - {name}:
-            (users[told].add(name) if ours else seeds.add(told))
-        if ours:
-            handed |= {t for t in unit.gives if t in units} | {m for a in unit.hands for m in methods[a]}
-    proven = _reached(once | (made & set(units)) | {s for s in seeds if not units[s][1].method}, ties, frozenset())
-    loose = {n for n in units if n not in once and (n in handed or n not in proven or not users[n] and n not in made | seeds)}
-    hot = _reached({n for n in loose if scoped(units[n][0])}, ties, once, frozenset(made))
+        ties[name] = {t for t in unit.calls if t in units} | {m for a in unit.asks for m in methods.get(a, ())}
+        (users if scoped(path) else seeds).update(ties[name] - {name})
+        if scoped(path):
+            handed |= {t for t in unit.gives if t in units} | {m for a in unit.hands for m in methods.get(a, ())}
+    return ties, users, seeds, handed
+
+
+def _hot(units, methods, made):
+    """The units the loops run, or that nothing proves they do not."""
+    ties, users, seeds, handed = _tied(units, methods)
+    once = {name for name, (_path, unit) in units.items() if unit.once}
+    proven = _reached(once | made | {s for s in seeds if not units[s][1].method}, ties, frozenset())
+    unused = set(units) - users - made - seeds
+    loose = (handed | (set(units) - proven) | unused) - once
+    return _reached({n for n in loose if scoped(units[n][0])}, ties, once, frozenset(made))
+
+
+def judged(reads):
+    """{a unit's dotted name: (its path, its uses, the C files it is the twin of)} of `reads` {path: `read`}: those the
+    loops run, or that nothing proves they do not."""
+    units, methods, made = _placed(reads)
     found = {}
-    for name in hot:
+    for name in _hot(units, methods, made):
         path, unit = units[name]
-        uses = [u for u in unit.uses if not (u[1][0] == '.' and methods.get(u[1][1:]))]          # a class's own of that name
+        uses = [u for u in unit.uses if not (u[1][0] == '.' and methods.get(u[1][1:]))]         # a class's own of that name
         laid = [t for call in unit.calls for t in (call, call + '.__init__') if t in units and t != name]
         uses += [(unit.at, '%s laid anew' % t) for t in laid if units[t][1].once == NAMED_SO and units[t][1].uses]
         if uses and not TRACER.match(path):
@@ -286,37 +114,48 @@ def _reached(starts, ties, apart, ends=frozenset()):
     return seen
 
 
+def _new(uses, before):
+    """The `uses` [(line, what)] of a unit past those it had `before`."""
+    had = collections.Counter(what for _line, what in before)
+    out = []
+    for line, what in uses:
+        had[what] -= 1
+        out += [(line, what)] if had[what] < 0 else []
+    return out
+
+
+def _grown(rule, trees, c_files):
+    """`grown`'s hits of one rule on one side: `trees` the units of it, now and before."""
+    hits = []
+    sizes = [{n: len(row[1]) for n, row in tree.items()} for tree in trees]
+    for name in sorted(blobs.grown(sizes[0], sizes[1:])):
+        path, uses, twin = trees[0][name]
+        if rule == 'HOT_TWIN' and any(os.path.basename(c).startswith(tuple(twin)) for c in c_files):
+            continue
+        why = ("a C's twin, %s not in the commit" % (' or '.join(t + '.c' for t in twin if t) or 'its C')
+               if rule == 'HOT_TWIN' else 'the interpreter runs it in a loop')
+        hits += [{'rule': rule, 'path': path, 'line': line, 'detail': '%s in %s: %s' % (what, name, why)}
+                 for line, what in _new(uses, trees[1].get(name, ('', []))[1])]
+    return hits
+
+
 def grown(now, before, c_files):
     """The hits of a commit: `now` its `judged`, `before` its parents' (the first the one it stands on), `c_files` the
     C it changes. HOT_NUMPY where the passes' or the pages' uses grew, HOT_TWIN where a twin's grew and no C it
     names - the file, or one its name begins - is changed."""
+    trees = [now] + [{n: (path, uses, now[n][2] if n in now else twin) for n, (path, uses, twin) in tree.items()}
+                     for tree in before]                                    # a function named a twin since is no growth
     hits = []
-    before = [{n: (path, uses, now[n][2] if n in now else twin) for n, (path, uses, twin) in tree.items()}
-              for tree in before]                                           # a function named a twin since is no growth
     for rule, pages in itertools.product(('HOT_NUMPY', 'HOT_TWIN'), (False, True)):
-        twins = rule == 'HOT_TWIN'
-        count = [{n: (path, uses, twin) for n, (path, uses, twin) in tree.items()
-                  if bool(twin) == twins and bool(SIDES.match(path)) == pages} for tree in [now] + before]
-        sizes = [{name: len(row[1]) for name, row in tree.items()} for tree in count]
-        for name in sorted(blobs.grown(sizes[0], sizes[1:])):
-            path, uses, twin = count[0][name]
-            if any(os.path.basename(c).startswith(tuple(twin)) for c in c_files if twins):
-                continue
-            was = collections.Counter(what for tree in count[1:2] if name in tree for _line, what in tree[name][1])
-            for line, what in uses:
-                was[what] -= 1
-                if was[what] < 0:
-                    hits.append({'rule': rule, 'path': path, 'line': line, 'detail': '%s in %s: %s' % (
-                        what, name, 'a C\'s twin, %s not in the commit' % (' or '.join(t + '.c' for t in twin if t) or 'its C')
-                        if twins
-                        else 'the interpreter runs it in a loop')})
+        hits += _grown(rule, [{n: row for n, row in tree.items() if bool(row[2]) == (rule == 'HOT_TWIN')
+                               and bool(SIDES.match(row[0])) == pages} for tree in trees], c_files)
     return sorted(hits, key=lambda h: (h['path'], h['line'], h['rule']))
 
 
 def _judged(refs):
     trees = [blobs.listed(ref, ('.py',)) for ref in refs]
     trees = [{p: b for p, b in tree.items() if '/tests/' not in p} for tree in trees]
-    return [judged(reads) for reads in blobs.read('hot_numpy', [__file__], read, trees)]
+    return [judged(reads) for reads in blobs.read('hot_numpy', [hot_reader.__file__], read, trees)]
 
 
 def _changed(*refs):

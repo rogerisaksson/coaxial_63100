@@ -18,7 +18,7 @@ tabled here. Nothing is measured against an instrument unless stated.
 | Region | Use |
 | --- | --- |
 | ITCM 64 K | sample-path code (`.itcm`, copied by `Board_Early`), ~34 K |
-| DTCM 128 K | .data, .bss, 1 K stack, log ring; top 32 B = handover slot |
+| DTCM 128 K | .data, .bss, 16 K stack, log ring; top 32 B = handover slot |
 | AXI SRAM 512 K | `.buffers` (NOLOAD): 480 K DAQ ring, lent to the loop's state while idle (`Board_DaqLend`); the A1335's and the STO keepalive's DMA buffers |
 | D2 SRAM 0x30000000, 288 K | application, linked to run here; header +0x400 |
 | Flash 0x08000000, 128 K | bootloader |

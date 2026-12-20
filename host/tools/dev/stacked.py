@@ -8,9 +8,10 @@ Each source of an image - the tree's own and the vendor's drivers - is compiled 
 compiler's frame sizes and call graph asked (`-fstack-usage`, `-fcallgraph-info`). A function's depth is its frame
 and its deepest callee's; MISRA 17.2 leaves no cycle, and one found is a fault. An image's bound is its `main`'s
 depth and every handler's beside it, each handler nested once on the frame the processor pushes entering it (ENTRY):
-the stack the image can never run past whatever priorities its interrupts take. What the graph cannot follow is told and counted, never guessed: a call through a
-pointer, and a callee no source here defines (the C library's, the compiler's). The bound is held to the linker
-script's stack (`_Min_Stack_Size`) and to its row, which only falls (docs/MISRA.md).
+the stack the image can never run past whatever priorities its interrupts take. A call through a pointer goes wherever
+the table or the field its caller reads can send it (REACHES): a caller of our own REACHES does not tell of is a fault,
+the vendor's (VENDORS) are counted. So is a callee no source here defines (the C library's, the compiler's). The bound
+is held to the linker script's stack (`_Min_Stack_Size`) and to its row, which only falls (docs/MISRA.md).
 """
 import argparse
 import collections
@@ -40,6 +41,25 @@ NODE = re.compile(r'node: \{ title: "([^"]+)" label: "([^"\\]+)(?:\\n[^"]*?\\n(\
 EDGE = re.compile(r'edge: \{ sourcename: "([^"]+)" targetname: "([^"]+)"')
 #: A call through a pointer, the graph's placeholder.
 INDIRECT = '__indirect_call'
+#: What a caller's pointer can hold, (the caller, what is laid in the table or the field it calls), by their names.
+REACHES = tuple((re.compile(caller), re.compile(held)) for caller, held in (
+    (r'cmd_(at|count|group)', r'cmd_\w+_table'),                                        # cmd.c's TABLES
+    (r'cmd_dispatch', r'h_\w+'),                                                        # a command's handler
+    (r'aero_step', r'inject|swing|observe|aero_refer|aero_turn|pull|share'),            # aero.c's STEPS
+    (r'ctrl_\w+', r'gain|slew|wrap|low_pass|rate|speed_kalman|eso|pi|angle_hold|direct|speed_pi'),    # ctrl.c's kinds
+    (r'daq_\w+|hold_irq|release_irq|push_record', r'Board_Irq(Hold|Release)|snapshot'),               # the board's guard
+    (r'drive_\w+', r'Board_Cycles'),
+    (r'thermal_run_slice|pump', r'Board_StoKeepalive|u_\w+'),                           # between slices; a port's driver
+    (r'mb_slave_execute|run_user_function', r'fc_\w+|user_function'),                   # modbus_slave.c's FC_TABLE
+    (r'mb_rtu_\w+|frame_proven', r'cmd_(answer|request)_length'),
+    (r'do_\w+|fc_\w+|check_\w+', r'read_(bit|reg)|write_(bit|reg)|validate_\w+|server_id'),            # the data model's
+    (r'read_reg|span_of', r'adc_words|one_word|two_words|counter_word_count|read_(adc|counter|dcbus|hclk|ntc|sysclk)'),
+    (r'Console_\w+|build|link_\w+|take|boot_\w+', r'u_\w+'),                            # a port's driver (dev_uart.c)
+    (r'lm_drive\d', r'lm_run_\w+'),                                                    # wbc_libm.c's lanes
+    (r'boot_\w+|image_crc|read_u32|to_run|word_of|store_\w+|shape_ok', r'mem_\w+|flash_\w+|say\w*'),       # boot.h's port
+    (r'wbc_\w+', r'relay')))
+#: The vendor's callers, whose callbacks the board leaves empty or lays itself; a clone's name after its function's.
+VENDORS, CLONE = re.compile(r'(HAL|LL|USBD?|PCD|HCD|UART|SPI|DMA|ADC|TIM|I2C)_\w+'), re.compile(r'\.(?:constprop|isra|part|cold)\b.*$')
 #: An image's linker script and the stack the script asks.
 SCRIPTS = {'app': 'STM32H753xx_FLASH.ld', 'boot': 'boot/STM32H753xx_BOOT.ld'}
 ROOM = re.compile(r'_Min_Stack_Size\s*=\s*(0x[0-9a-fA-F]+|\d+)')
@@ -99,10 +119,25 @@ def graphed(texts):
     return Graph(frames, dict(calls), dynamic)
 
 
-def depths(graph):
-    """{function: (its deepest stack in bytes, the chain that reaches it)} over `graph`, and the functions that
-    call themselves through a chain: a callee with no frame here is none of the depth."""
-    told, cycled = {}, set()
+def followed(graph):
+    """({a caller through a pointer: the functions REACHES says it can call}, our own callers REACHES tells nothing of)."""
+    short = collections.defaultdict(list)
+    for title in graph.frames:
+        short[_short(title)].append(title)
+    out, untold = {}, set()
+    for caller in [n for n, callees in graph.calls.items() if INDIRECT in callees]:
+        name = _short(caller)
+        held = [h for c, h in REACHES if c.fullmatch(name)]
+        out[caller] = {t for n, titles in short.items() if any(h.fullmatch(n) for h in held) for t in titles}
+        untold |= {name} if not held and not VENDORS.fullmatch(name) else set()
+    return out, untold
+
+
+def depths(graph, pointed=None):
+    """{function: (its deepest stack in bytes, the chain that reaches it)} over `graph`, its calls through pointers where
+    `pointed` (`followed`) says, and the functions that call themselves through a chain: a callee with no frame here is
+    none of the depth."""
+    told, cycled, pointed = {}, set(), pointed or {}
 
     def deep(node, held):
         if node in told:
@@ -111,7 +146,7 @@ def depths(graph):
             cycled.add(node)
             return 0, ()
         best = (0, ())
-        for callee in sorted(graph.calls.get(node, ())):
+        for callee in sorted(set(graph.calls.get(node, ())) | pointed.get(node, set())):
             if callee != INDIRECT and callee in graph.frames:
                 best = max(best, deep(callee, held | {node}))
         told[node] = (graph.frames.get(node, 0) + best[0], (node,) + best[1])
@@ -123,7 +158,7 @@ def depths(graph):
 
 
 def _short(title):
-    return title.rsplit(':', 1)[-1]
+    return CLONE.sub('', title.rsplit(':', 1)[-1])
 
 
 def vectors(name):
@@ -135,13 +170,14 @@ def vectors(name):
 def bound(graph, table):
     """An image's row: its bound in bytes - `main`'s depth and beside it that of every handler its vector table
     `table` names -, the parts, and what the graph could not follow."""
-    told, cycled = depths(graph)
+    ways, untold = followed(graph)
+    told, cycled = depths(graph, ways)
     by_name = collections.defaultdict(list)
     for title, (deep, chain) in told.items():
         by_name[_short(title)].append((deep, chain))
     main = max(by_name.get('main', [(0, ())]))
     handlers = sorted(((max(v)[0], name) for name, v in by_name.items() if name in table), reverse=True)
-    pointed = sorted(_short(n) for n, callees in graph.calls.items() if INDIRECT in callees)
+    pointed = sorted(_short(n) for n, reached in ways.items() if not reached)
     unmeasured = sorted({_short(c) for callees in graph.calls.values() for c in callees
                          if c != INDIRECT and c not in graph.frames})
     nested = sum(d + ENTRY for d, _n in handlers)
@@ -149,7 +185,7 @@ def bound(graph, table):
             'main_chain': [_short(n) for n in main[1]], 'handlers': nested,
             'deepest_handler': list(handlers[0][::-1]) if handlers else [], 'handlers_found': len(handlers),
             'functions': len(graph.frames),
-            'through_pointers': len(pointed), 'unmeasured_callees': len(unmeasured),
+            'through_pointers': len(pointed), 'untold_pointers': sorted(untold), 'unmeasured_callees': len(unmeasured),
             'unbounded_frames': sorted(_short(n) for n in graph.dynamic), 'cycles': sorted(_short(n) for n in cycled)}
 
 
@@ -167,7 +203,7 @@ def measured(jobs=None):
     builds = misra_builds.firmware()
     if not builds or not builds[0].cc or not os.path.isfile(builds[0].cc):
         return None
-    out = {}
+    out, names = {}, set()
     with tempfile.TemporaryDirectory(prefix='stacked_') as top, \
             ThreadPoolExecutor(jobs or max(1, (os.cpu_count() or 2) // 2)) as pool:
         for b in builds:
@@ -175,6 +211,10 @@ def measured(jobs=None):
             row = bound(graphed(texts), vectors(b.name))
             row.update(room=room(b.name), sources=len(texts), refused=texts.count(''))
             out[b.name] = row
+            names |= {_short(title) for title in graphed(texts).frames}
+    stale = ['REACHES: ' + held.pattern for _caller, held in REACHES if not any(held.fullmatch(n) for n in names)]
+    for row in list(out.values())[:1]:                                  # a row of REACHES no image has: told once
+        row['untold_pointers'] += stale
     return out
 
 
@@ -189,7 +229,8 @@ def past(rows, laid):
         if was and row['bound'] > was['bound']:
             out.append('%s: bound %d bytes past its row of %d' % (name, row['bound'], was['bound']))
         out += ['%s: %s of %s' % (name, what, ', '.join(row[key])) for key, what in (
-            ('unbounded_frames', 'a frame the compiler cannot bound'), ('cycles', 'a call cycle')) if row[key]]
+            ('unbounded_frames', 'a frame the compiler cannot bound'), ('cycles', 'a call cycle'),
+            ('untold_pointers', 'a pointer REACHES tells nothing of, the call')) if row.get(key)]
         if row['refused']:
             out.append('%s: %d sources the compiler refused' % (name, row['refused']))
     return out
@@ -223,8 +264,8 @@ def main(argv=None):
         print('stacked: no arm-none-eabi-gcc here, not measured')
         return 0
     for name, row in sorted(rows.items()):
-        print('stacked: %s bound %d of %d bytes: main %d (%s), handlers %d (deepest %s); %d functions, %d call through '
-              'pointers, %d callees unmeasured' % (name, row['bound'], row['room'], row['main'],
+        print('stacked: %s bound %d of %d bytes: main %d (%s), handlers %d (deepest %s); %d functions, %d pointers '
+              'not followed, %d callees unmeasured' % (name, row['bound'], row['room'], row['main'],
                                                    ' > '.join(row['main_chain'][:6]), row['handlers'],
                                                    ' '.join(map(str, row['deepest_handler'])), row['functions'],
                                                    row['through_pointers'], row['unmeasured_callees']))

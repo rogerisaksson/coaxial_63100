@@ -7,7 +7,8 @@
 
 A commit of one's own is stopped by the pre-commit on a wait with no end or a fork (tools/dev/hang_static.py), on a
 broken hot-loop rule (tools/dev/hot_static.py), on numpy the interpreter runs in a loop (tools/dev/hot_numpy.py),
-on a value no definition states (tools/dev/magic_static.py) and on a leak (tools/dev/leak_static.py). Code written elsewhere
+on a value no definition states (tools/dev/magic_static.py), on a function past an aerospace limit
+(tools/dev/measured.py) and on a leak (tools/dev/leak_static.py). Code written elsewhere
 reaches a tree unseen by that hook - a pull's, a rebase's upstream. So each Python and C file such a step changed is
 read as the tree now holds it and held to the same rules here; what they find is told with its place. Nothing is
 stopped: the hooks that follow a merge and a rebase come after the fact, and the next commit of that file is where
@@ -20,7 +21,7 @@ import sys
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 
 from tools import REPO
-from tools.dev import hang_static, hot_numpy, hot_static, leak_static, magic_static
+from tools.dev import hang_static, hot_numpy, hot_static, leak_static, magic_static, measured
 
 #: The texts the rules read; the faults told at most, the rest counted.
 READ, TOLD = ('.py', '.c', '.h'), 30
@@ -66,13 +67,14 @@ def main(argv=None):
         return 0
     ends = args[:2] if len(args) >= 2 else ['ORIG_HEAD', 'HEAD']
     paths = changed(*ends)
-    found = hits(paths) + (hot_numpy.between(*ends) + magic_static.between(*ends) if paths else [])
+    found = hits(paths) + (hot_numpy.between(*ends) + magic_static.between(*ends) + measured.between(*ends)
+                           if paths else [])
     for hit in found[:TOLD]:
         print('  [%s] %s:%d %s' % (hit['rule'], hit['path'], hit['line'], hit['detail']))
     if found:
         print("incoming: %d fault%s in the %d files brought in - a wait with no end, a fork, a hot-loop rule broken, "
-              "numpy in a loop, a value no definition states or a leak (tools/dev/hang_static.py, hot_static.py, "
-              "hot_numpy.py, magic_static.py, leak_static.py); the "
+              "numpy in a loop, a value no definition states, a function past a limit or a leak (tools/dev/hang_static.py, "
+              "hot_static.py, hot_numpy.py, magic_static.py, measured.py, leak_static.py); the "
               "pre-commit holds each at its next commit"
               % (len(found), '' if len(found) == 1 else 's', len(paths)))
     elif paths:
