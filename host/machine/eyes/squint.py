@@ -199,7 +199,7 @@ class Squint:
 
     def __init__(self):
         np = numpy_once()
-        self.w, (self.P, self.Q), self.gz = np.zeros(3), _known(), None
+        self.w, (self.cov, self.cov_moved), self.gz = np.zeros(3), _known(), None
 
     def turn(self):
         """(3, 3) the robot's right eye's turn past its calibration's model of it as the robot holds it
@@ -218,7 +218,7 @@ class Squint:
         np, (left_R, right_R, line) = numpy_once(), held
         if start is None:
             moved, self.gz = self.gz is not None and tuple(gz) != self.gz, tuple(gz)
-            start = self.w.copy(), self.P + self.Q * float(moved)
+            start = self.w.copy(), self.cov + self.cov_moved * float(moved)
         lr, lc, rr, rc = matches(laid, *look)
         # the robot's eyes told it square to the bit - no squint, no play - its pictures tell
         # it nothing past it
@@ -240,5 +240,5 @@ class Squint:
             wt = np.where(np.abs(e) > k, k / np.maximum(np.abs(e), 1e-300), 1.0) / (spread * spread)
             seen = (J * wt[:, None]).T @ J
             d = d + np.linalg.solve(prior + seen, -((J * wt[:, None]).T @ e + prior @ (off + d)))
-        self.w, self.P = _vee(epipolar.turn(d) @ epipolar.turn(self.w)), np.linalg.inv(prior + seen)
+        self.w, self.cov = _vee(epipolar.turn(d) @ epipolar.turn(self.w)), np.linalg.inv(prior + seen)
         return start, float(np.abs(d).max()) > spread

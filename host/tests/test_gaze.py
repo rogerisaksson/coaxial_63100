@@ -62,7 +62,7 @@ def _errors(eyes, world, a, disp, kept, laid):
     picture each lies on (`laid.at`), relative, out to STEREO_M."""
     from machine.eyes import epipolar, stereo
     rows, cols = np.nonzero(kept)
-    rng = np.linalg.norm(epipolar.points(rows, cols, disp[rows, cols], laid.beta, laid.fv, laid.B), axis=1)
+    rng = np.linalg.norm(epipolar.points(rows, cols, disp[rows, cols], laid.beta, laid.fv, laid.baseline_m), axis=1)
     v, u = (np.clip(np.rint(m[rows, cols] / float(1 << epipolar.BITS)).astype(int), 0, n - 1)
             for m, n in zip(laid.at[0], (stereo.H, stereo.W)))
     z = eyes.truth(world)[v, u]

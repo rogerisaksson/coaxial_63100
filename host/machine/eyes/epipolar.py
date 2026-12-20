@@ -3,7 +3,7 @@
     laid = epipolar.Laid(left_R, right_R)                     # the robot's eyes' turns in its head's frame, as it holds them
     left, right = laid.warped(a, 0), laid.warped(b, 1)        # each eye's picture on the planes, (H, W, ..) as it was
     kept &= laid.kept(disp)                                    # matches lying on both eyes' pictures
-    xyz = epipolar.points(rows, cols, disp, laid.beta, laid.fv)   # (n, 3) in `laid.E`, the left eye its origin
+    xyz = epipolar.points(rows, cols, disp, laid.beta, laid.fv)   # (n, 3) in `laid.planes`, the left eye its origin
     left, right, disp, kept, laid = epipolar.matched(a, b, left_R, right_R)   # a look laid and matched
 
 The robot's stereo matches rows (`stereo.disparity`): a parallel pair's rows are its planes through both eyes, a
@@ -102,9 +102,9 @@ def _planes(left_R, right_R, line):
 
 class Laid:
 
-    """The robot's eyes' pictures laid on its epipolar planes: the planes' frame `E` (3, 3) in the
+    """The robot's eyes' pictures laid on its epipolar planes: the planes' frame `planes` (3, 3) in the
     robot's head's - x along the line from its left eye to its right (`line`, the robot's
-    eyes' build's: `B` m long), z back, square to it under the robot's eyes' mean gaze, each eye's turn off it
+    eyes' build's: `baseline_m` long), z back, square to it under the robot's eyes' mean gaze, each eye's turn off it
     its half (Bouguet's) -, that gaze's bearing off square `beta` rad, the rows' focal length `fv` px (F times
     its cosine: a row as high as an eye's pixel where the robot looks); each eye's picture's places of the
     planes' pixels in fixed point (`at`, (rows, columns) (H, W) each) and whether they lie on it (`on`), its
@@ -124,9 +124,9 @@ class Laid:
         with _LAID_LOCK:
             cached = _LAID_CACHE.get(key) if key is not None else None
         if cached is not None:
-            self.B, self.E, self.beta, self.fv, self._at, self._on, self._four, self._inner = cached
+            self.baseline_m, self.planes, self.beta, self.fv, self._at, self._on, self._four, self._inner = cached
             return
-        self.B, self.E, self.beta = _planes(lr, rr, ln)
+        self.baseline_m, self.planes, self.beta = _planes(lr, rr, ln)
         self.fv = F * libm.cos(self.beta)
         rows, cols = indices(xp, float)
         t = (H / 2.0 - rows[:, :1]) / self.fv if xp is np else (H / 2.0 - rows) / self.fv
@@ -136,11 +136,11 @@ class Laid:
         rays = xp.stack([xp.sin(b), cb * t * c, -cb * c], axis=-1)
         self._at, self._on, self._four = zip(*(self._map(rays, R) for R in (lr, rr)))
         if key is not None:
-            _freeze_arrays((self.E, self._at, self._on, self._four))
+            _freeze_arrays((self.planes, self._at, self._on, self._four))
             with _LAID_LOCK:
                 if len(_LAID_CACHE) >= 8 and key not in _LAID_CACHE:
                     _LAID_CACHE.pop(next(iter(_LAID_CACHE)))
-                _LAID_CACHE[key] = (self.B, self.E, self.beta, self.fv, self._at, self._on, self._four, None)
+                _LAID_CACHE[key] = (self.baseline_m, self.planes, self.beta, self.fv, self._at, self._on, self._four, None)
 
     @property
     def at(self):
@@ -162,7 +162,7 @@ class Laid:
         turned `R` (its axes the columns), (H, W) whether it falls on it, and its four areas' (flat places (4, H W) on
         the finer picture's FINE x FINE sums `_areas`, weights (4, H W) in 2^BITS squared) about it there."""
         xp = self.xp
-        d = rays @ xp.asarray((R.T @ self.E).T)
+        d = rays @ xp.asarray((R.T @ self.planes).T)
         if xp is numpy_once():
             from tools.cores import vision
             got = vision.epi_from_d(d, H, W, F, BITS, FINE)
@@ -229,7 +229,7 @@ class Laid:
 
 
 def points(rows, cols, disp, beta, fv, B=BASELINE_M):
-    """(n, 3) each pixel's point at its disparity in the planes' frame (`Laid.E`), the left eye its origin, the robot's
+    """(n, 3) each pixel's point at its disparity in the planes' frame (`Laid.planes`), the left eye its origin, the robot's
     eyes `B` m apart: on its row's plane where its bearings from both eyes meet. Square to the robot's eyes' line
     (`beta` 0, `fv` F) a parallel pair's, B times its pixel's offsets over its disparity - a disparity under a
     thousandth of a pixel its thousandth."""

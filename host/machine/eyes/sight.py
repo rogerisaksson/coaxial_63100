@@ -151,7 +151,7 @@ class Eyes:
             if not again:
                 break
         self.laid = laid
-        return Seen(left, right, *eye_pose(head, laid.E, lc), lay=(laid.beta, laid.fv, laid.B)), disp, kept
+        return Seen(left, right, *eye_pose(head, laid.planes, lc), lay=(laid.beta, laid.fv, laid.baseline_m)), disp, kept
 
     def shot(self, world, head):
         """A look's frame (seen, disparity, kept) as the robot's fake camera gives it (`machine.eyes.camera`): the

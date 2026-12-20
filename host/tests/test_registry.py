@@ -274,7 +274,7 @@ def test_c11_vision_and_way_bit_exact_parity(report, _c):
     assert inner is not None
     rows_e, cols_e = stereo.indices(np)
     kept_py = inner[0] & inner[1][rows_e, np.clip(np.rint(cols_e - got_d).astype(np.int64), 0, stereo.W - 1)]
-    ro_ok = (not laid.E.flags.writeable and not laid.on[0].flags.writeable
+    ro_ok = (not laid.planes.flags.writeable and not laid.on[0].flags.writeable
              and not laid.at[0][0].flags.writeable and not inner[0].flags.writeable)
     report.check('epi_from_d rejects non-finite rays cleanly, epi_kept matches numpy, and Laid cache is read-only',
                  not bool(eon[0, 0]) and not bool(eon[0, 1]) and not bool(eon[0, 2])

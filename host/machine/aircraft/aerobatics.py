@@ -114,13 +114,12 @@ def resized(card, rows):
 def sized():
     """The routine for the frame as `quad.sized` has it: every row's setpoints and its card's
     seconds."""
-    global CARD
     if not _ROWS:
         _ROWS.extend((row, dict(row)) for row in globals().values()
                      if isinstance(row, dict) and 'height' in row and row is not KEYS)
         _CARD.append(CARD)
     quad.rescaled(globals(), _UNITS, _BUILT)
-    CARD = resized(_CARD[0], _ROWS)
+    globals()['CARD'] = resized(_CARD[0], _ROWS)     # set for the frame as `rescaled` sets the rest
 
 
 def ease(x):

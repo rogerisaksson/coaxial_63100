@@ -8,11 +8,18 @@ objects are freed by their count, and a live loop runs with no collector pass (`
 """
 import weakref
 
-from rich.layout import Layout, _Placeholder
+from rich.align import Align
+from rich.highlighter import ReprHighlighter
+from rich.layout import Layout
+from rich.panel import Panel
+from rich.pretty import Pretty
 
 
-class _Weak(_Placeholder):
-    """rich's placeholder for a layout laid with nothing to show, drawn as rich draws it, its layout held weakly."""
+class _Weak:
+    """A layout laid with nothing to show, drawn as rich's own placeholder draws one (its name and size on a blue
+    panel round the layout), its layout held weakly."""
+
+    highlighter = ReprHighlighter()
 
     def __init__(self, layout, style=''):
         self._layout = weakref.ref(layout)
@@ -21,6 +28,12 @@ class _Weak(_Placeholder):
     @property
     def layout(self):
         return self._layout()
+
+    def __rich_console__(self, _console, options):
+        width, height, layout = options.max_width, options.height or options.size.height, self.layout
+        title = f'{layout.name!r} ({width} x {height})' if layout is not None and layout.name else f'({width} x {height})'
+        yield Panel(Align.center(Pretty(layout), vertical='middle'), style=self.style, title=self.highlighter(title),
+                    border_style='blue', height=height)
 
 
 class Laid(Layout):

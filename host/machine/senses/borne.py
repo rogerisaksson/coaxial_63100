@@ -218,7 +218,7 @@ def read(b, s, y, weight, hands=0.0, let_go=(0.0, 0.0)):
     `machine.moves.emancipation`): no contact, the step took that leg for hanging on the floor; its toes held
     still, their passive joint was asked 500-835 rad/s^2 and the whole ask shrank to nothing. Each contact its
     segment's give, m/s^2 a N: the solver's impedance on its support's normal rows as the robot's skin feels
-    it (`edge.GIVE`; a_n = a_ref - R f_n, a force asked past what is felt costs acceleration into the
+    it (`edge.GIVE`; a_n = a_ref - rot f_n, a force asked past what is felt costs acceleration into the
     support), the closed chains' QP holding it giving so (`chain.gives_of`) - as the foam's give past the
     floor's, a chair's was none and the plan split the robot's seat's load as it pleased at a_n = 0, believing
     a scoot it never drove -; the robot's regime's own foam 27.9. The robot's drives' wind-up is no give of
@@ -238,20 +238,20 @@ def read(b, s, y, weight, hands=0.0, let_go=(0.0, 0.0)):
     pushed, untold = skin[pushes[skin].any(axis=1)], (set(skin[~handless].tolist()), set())[bool(hands > 0.0)]
     bearing = [(k, d.xmat[ids[k]].reshape(3, 3), d.xmat[ids[k]].reshape(3, 3) @ pushes[k]) for k in pushed]
     eligible = []
-    for k, R, f in filter(lambda item: item[2][1] > BEARS_N, bearing):
+    for k, rot, f in filter(lambda item: item[2][1] > BEARS_N, bearing):
         let = int(k in soled)
         side = int(k in HANDS[len(touch.ARMS[0]):]) + let * foot.get(k, 0)
         carpal = float(k in HANDS)
         palms[side] += f[1] * carpal
-        eligible.append((k, R, f, float(k not in soled), let, side, carpal))
-    for k, R, f, prop, let, side, carpal in filter(lambda row: row[0] not in untold, eligible):
+        eligible.append((k, rot, f, float(k not in soled), let, side, carpal))
+    for k, rot, f, prop, let, side, carpal in filter(lambda row: row[0] not in untold, eligible):
         give = float(y[edge.GIVE][k])
-        nrm = _NORMAL_PICK[bool((nrms[k] != 0.0).any())](k, at[k], R, nrms[k])
+        nrm = _NORMAL_PICK[bool((nrms[k] != 0.0).any())](k, at[k], rot, nrms[k])
         nrm = nrm / math.sqrt((float(nrm[0]) * float(nrm[0]) + float(nrm[1]) * float(nrm[1])) + float(nrm[2]) * float(nrm[2]))
         dot = (float(nrm[0]) * float(f[0]) + float(nrm[1]) * float(f[1])) + float(nrm[2]) * float(f[2])
         nrm = (nrm, -nrm)[dot < 0.0]
         du, low, high = _WALL_SKIP[float(nrm[1]) <= WALL_Y](
-            b, s, (k, ids[k], R, prop, carpal, side, let), (f, nrm, give, pushes[k], at[k]), (low, high), contacts)
+            b, s, (k, ids[k], rot, prop, carpal, side, let), (f, nrm, give, pushes[k], at[k]), (low, high), contacts)
         up += du
     held = np.isfinite(low[0])
     return (up / weight, np.where(held, low, 0.0), np.where(held, high, 0.0)), contacts, palms / weight

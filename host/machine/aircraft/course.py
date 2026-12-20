@@ -96,12 +96,11 @@ _BUILT, _SET, _ROWS, _LAID, _LINES = {}, {}, [], itertools.count(), {}
 def sized():
     """The course for the frame as `quad.sized` has it, its grounds `sized` first: its plan's
     lengths and times, its rows and its card's seconds; the line laid again."""
-    global CARD
     if not _SET:
         _SET.update(CARD=CARD)
         _ROWS.extend((row, dict(row)) for row in (RACE, GRID))
     quad.rescaled(globals(), _UNITS, _BUILT)
-    CARD = resized(_SET['CARD'], _ROWS)
+    globals()['CARD'] = resized(_SET['CARD'], _ROWS)     # set for the frame as `rescaled` sets the rest
     _LINES.clear()
     track.cache_clear()
     braked.cache_clear()
