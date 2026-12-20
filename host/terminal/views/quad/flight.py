@@ -237,7 +237,7 @@ def _driven(rotors, sky, law, flight, name, told, have, *, pitch, dt):
     spool = tuple(max(s) for s in zip(*[aerokin.spooled(
         r['w'], quad.speed_for(have * quad.MASS_KG / 4.0), LEAST_RAD_S) for r in rotors]))
     flown(rotors, sky, core, aero.payload(aerokin.step(
-        law, flight['row'], told, dt, have, tuple(core.out.head), pitch, spool)), flight, dt)
+        law, flight['row'], told, dt, have, tuple(core.out.head), pitch, spool=spool)), flight, dt)
 
 
 def step(rotors, sky, route, law, flight, clock, dt):

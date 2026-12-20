@@ -1,5 +1,6 @@
 """Composite airframe inertia, rigid-body and heatsink blocks, and flight arena kinematics."""
 import math
+from typing import NamedTuple
 
 from machine.aircraft import design as _d, polars
 from machine.body import mechatronics
@@ -11,72 +12,112 @@ def _gyr(mass, gyr):
     return tuple(round(m * float(r) * float(r), 6) for r in gyr)
 
 
+class _Tubes(NamedTuple):
+
+    """A craft's structure in carbon tubes, m and kg/m^3: the laminate's density and wall, the skids' half track, height,
+    length and middle, the struts' ends fore and aft, and each tube's stock radius."""
+
+    rho: float
+    wall: float
+    sx: float
+    sh: float
+    l_sk: float
+    z_sk: float
+    sfore: float
+    saft: float
+    r_spar: float
+    r_skid: float
+    r_boom: float
+
+
+def _tubes(cfg, mat):
+    """`cfg`'s structure (`_Tubes`) of `mat`'s laminate and stock tubes."""
+    saft, sfore = float(cfg['strut_aft_m']), float(cfg['strut_fore_m'])
+    return _Tubes(float(mat['cf_kg_m3']), float(mat['min_wall_m']), float(cfg['skid_span_m']), float(cfg['skid_h_m']),
+                  sfore - saft, 0.5 * (sfore + saft), sfore, saft, polars.stock_tube_r(mat, _d.WING_SPAR_OD_MM),
+                  polars.stock_tube_r(mat, _d.SKID_TUBE_OD_MM), polars.stock_tube_r(mat, _d.TAIL_BOOM_OD_MM))
+
+
+def _skids(of):
+    """The two skids' tubes along the craft."""
+    return [solver_inertia.tube(of.r_skid, of.wall, of.l_sk, of.rho, 'z', (side * of.sx, -of.sh, of.z_sk))
+            for side in (1.0, -1.0)]
+
+
+def _heli_parts(cfg, mot, lb, of):
+    """The helicopter's `(parts, the body's box the rest of the mass fills, the axis trimmed about)`: the boom, the tail
+    rotor, the skids and their two struts."""
+    tr = polars.rotor_spec(cfg, lb, 'tail_rotor', 'tail_diameter_m')
+    l_b, rt = float(cfg['tail_boom_m']), 0.5 * tr['diameter_m']
+    m_tail = 2.0 * solver_aero.blade_inertia(
+        2.0 * rt, of.rho, of.wall, blades=tr['blades'], chord_m=tr['chord_m']) / max(1e-6, rt * rt) + _d.HELI_TAIL_HUB_KG
+    parts = [
+        solver_inertia.tube(of.r_boom, of.wall, l_b + of.saft, of.rho, 'z', (0.0, 0.0, 0.5 * (of.saft - l_b))),
+        solver_inertia.disc(m_tail, rt, 'x', (0.0, 0.0, -l_b)),
+        *_skids(of),
+        solver_inertia.tube(of.r_skid, of.wall, 2.0 * of.sx, of.rho, 'x', (0.0, -0.5 * of.sh, of.sfore)),
+        solver_inertia.tube(of.r_skid, of.wall, 2.0 * of.sx, of.rho, 'x', (0.0, -0.5 * of.sh, of.saft)),
+    ]
+    bs = _d.HELI_BODY_SCALE
+    return parts, (bs[0] * of.sx, bs[1] * float(mot['height_m']), bs[2] * of.l_sk), 2
+
+
+def _orni_parts(cfg, of):
+    """The ornithopter's, as `_heli_parts`: the four wings, the boom and the skids."""
+    ws, wc = float(cfg['wing_span_m']), float(cfg['wing_chord_m'])
+    shx, shy = float(cfg['shoulder_x_m']), float(cfg['shoulder_y_m'])
+    fz, az = float(cfg['fore_z_m']), float(cfg['aft_z_m'])
+    m_wing = solver_inertia.tube(of.r_spar, of.wall, ws, of.rho, 'x')[0] + _d.MEMBRANE_KG_M2 * ws * wc
+    parts = [
+        *(solver_inertia.box(m_wing, _d.ORNI_WING_SPAN_SHARE * ws, _d.ORNI_WING_THICK_M, wc,
+                             (s * (shx + _d.ORNI_WING_X_SHARE * ws), shy, zw))
+          for s in (-1.0, 1.0) for zw in (fz, az)),
+        solver_inertia.tube(of.r_boom, of.wall, ws, of.rho, 'z', (0.0, 0.0, of.sfore - 0.5 * ws)),
+        *_skids(of),
+    ]
+    os_ = _d.ORNI_BODY_SCALE
+    return parts, (os_[0] * shx, os_[1] * of.sh, os_[2] * of.l_sk), 2
+
+
+def _aero_parts(cfg, mat, mot, lb, of):
+    """The aerobat's, as `_heli_parts`: the motor and its propeller, the wing's spar and skin, the fuselage, the tail and
+    the two main wheels."""
+    ws, wc, _wa, ta = polars.aerobat_geometry(cfg)
+    pz = float(cfg['prop_z_m'])
+    sa, fa = float(cfg['stab_area_m2']), float(cfg['fin_area_m2'])
+    stab_b, fin_h = math.sqrt(sa * ws / wc), math.sqrt(2.0 * fa)
+    a_prop = polars.rotor_spec(cfg, lb, 'propeller', 'prop_diameter_m', 'prop_pitch_m')
+    d_can, h_can, pd = float(mot['can_m']), float(mot['height_m']), a_prop['diameter_m']
+    m_prop = (polars.prop_inertia(cfg, mat, lb, 'propeller', 'prop_diameter_m')
+              / max(1e-6, _d.AERO_PROP_GYR_SQ * pd * pd))
+    gw, gl = _d.AERO_GEAR_BOX_M
+    parts = [
+        solver_inertia.box(float(mot['kg']) + m_prop, d_can, h_can, d_can, (0.0, _d.AERO_MOTOR_Y_SHARE * pz, 0.0)),
+        solver_inertia.tube(of.r_skid, of.wall, ws, of.rho, 'x', (0.0, 0.0, _d.AERO_WING_Z_M)),
+        solver_inertia.box(_d.WING_SKIN_KG_M2 * ws * wc, _d.AERO_WING_SPAN_SHARE * ws, wc, _d.AERO_WING_THICK_M,
+                           (0.0, 0.0, _d.AERO_WING_Z_M)),
+        solver_inertia.tube(_d.FUSELAGE_TUBE_R_M, of.wall, abs(of.saft), of.rho, 'y', (0.0, 0.5 * of.saft, 0.0)),
+        solver_inertia.box(_d.WING_SKIN_KG_M2 * (sa + fa), stab_b, _d.AERO_TAIL_CHORD_M, fin_h,
+                           (0.0, -ta, -_d.AERO_TAIL_Z_SHARE * fin_h)),
+        solver_inertia.box(_d.AERO_GEAR_KG, gw, gl, of.sh, (of.sx, of.sfore, _d.AERO_GEAR_Z_SHARE * of.sh)),
+        solver_inertia.box(_d.AERO_GEAR_KG, gw, gl, of.sh, (-of.sx, of.sfore, _d.AERO_GEAR_Z_SHARE * of.sh)),
+    ]
+    return parts, _d.AERO_BODY_BOX_M, 1
+
+
 def _craft_inertia(kind, cfg, mat, mot, lib=None):
     """Principal `(ixx, iyy, izz)` at `cfg['mass_kg']` from structural tubes, wings, skids, and drives."""
     if 'gyration_m' in cfg:
         return tuple(round(x, 3) for x in _gyr(cfg['mass_kg'], cfg['gyration_m']))
     lb = mechatronics.library() if lib is None else lib
-    m = float(cfg['mass_kg'])
-    rho_cf, wall = float(mat['cf_kg_m3']), float(mat['min_wall_m'])
-    sx, sh = float(cfg['skid_span_m']), float(cfg['skid_h_m'])
-    saft, sfore = float(cfg['strut_aft_m']), float(cfg['strut_fore_m'])
-    l_sk, z_sk = sfore - saft, 0.5 * (sfore + saft)
-    r_spar = polars.stock_tube_r(mat, _d.WING_SPAR_OD_MM)
-    r_skid = polars.stock_tube_r(mat, _d.SKID_TUBE_OD_MM)
-    r_boom = polars.stock_tube_r(mat, _d.TAIL_BOOM_OD_MM)
+    of = _tubes(cfg, mat)
     if kind == 'helicopter':
-        tr = polars.rotor_spec(cfg, lb, 'tail_rotor', 'tail_diameter_m')
-        l_b, rt = float(cfg['tail_boom_m']), 0.5 * tr['diameter_m']
-        h_can = float(mot['height_m'])
-        m_tail = 2.0 * solver_aero.blade_inertia(
-            2.0 * rt, rho_cf, wall, blades=tr['blades'], chord_m=tr['chord_m']) / max(1e-6, rt * rt) + _d.HELI_TAIL_HUB_KG
-        parts = [
-            solver_inertia.tube(r_boom, wall, l_b + saft, rho_cf, 'z', (0.0, 0.0, 0.5 * (saft - l_b))),
-            solver_inertia.disc(m_tail, rt, 'x', (0.0, 0.0, -l_b)),
-            solver_inertia.tube(r_skid, wall, l_sk, rho_cf, 'z', (sx, -sh, z_sk)),
-            solver_inertia.tube(r_skid, wall, l_sk, rho_cf, 'z', (-sx, -sh, z_sk)),
-            solver_inertia.tube(r_skid, wall, 2.0 * sx, rho_cf, 'x', (0.0, -0.5 * sh, sfore)),
-            solver_inertia.tube(r_skid, wall, 2.0 * sx, rho_cf, 'x', (0.0, -0.5 * sh, saft)),
-        ]
-        bs = _d.HELI_BODY_SCALE
-        ixx, iyy, izz = solver_inertia.composite(parts, m, (bs[0] * sx, bs[1] * h_can, bs[2] * l_sk), trim_axis=2)
+        parts, body, trim_axis = _heli_parts(cfg, mot, lb, of)
     elif kind == 'ornithopter':
-        ws, wc = float(cfg['wing_span_m']), float(cfg['wing_chord_m'])
-        shx, shy = float(cfg['shoulder_x_m']), float(cfg['shoulder_y_m'])
-        fz, az = float(cfg['fore_z_m']), float(cfg['aft_z_m'])
-        m_wing = solver_inertia.tube(r_spar, wall, ws, rho_cf, 'x')[0] + _d.MEMBRANE_KG_M2 * ws * wc
-        parts = [
-            *(solver_inertia.box(m_wing, _d.ORNI_WING_SPAN_SHARE * ws, _d.ORNI_WING_THICK_M, wc,
-                                 (s * (shx + _d.ORNI_WING_X_SHARE * ws), shy, zw))
-              for s in (-1.0, 1.0) for zw in (fz, az)),
-            solver_inertia.tube(r_boom, wall, ws, rho_cf, 'z', (0.0, 0.0, sfore - 0.5 * ws)),
-            solver_inertia.tube(r_skid, wall, l_sk, rho_cf, 'z', (sx, -sh, z_sk)),
-            solver_inertia.tube(r_skid, wall, l_sk, rho_cf, 'z', (-sx, -sh, z_sk)),
-        ]
-        os_ = _d.ORNI_BODY_SCALE
-        ixx, iyy, izz = solver_inertia.composite(parts, m, (os_[0] * shx, os_[1] * sh, os_[2] * l_sk), trim_axis=2)
+        parts, body, trim_axis = _orni_parts(cfg, of)
     else:
-        ws, wc, _wa, ta = polars.aerobat_geometry(cfg)
-        pz = float(cfg['prop_z_m'])
-        sa, fa = float(cfg['stab_area_m2']), float(cfg['fin_area_m2'])
-        stab_b, fin_h = math.sqrt(sa * ws / wc), math.sqrt(2.0 * fa)
-        a_prop = polars.rotor_spec(cfg, lb, 'propeller', 'prop_diameter_m', 'prop_pitch_m')
-        d_can, h_can, pd = float(mot['can_m']), float(mot['height_m']), a_prop['diameter_m']
-        m_prop = (polars.prop_inertia(cfg, mat, lb, 'propeller', 'prop_diameter_m')
-                  / max(1e-6, _d.AERO_PROP_GYR_SQ * pd * pd))
-        gw, gl = _d.AERO_GEAR_BOX_M
-        parts = [
-            solver_inertia.box(float(mot['kg']) + m_prop, d_can, h_can, d_can, (0.0, _d.AERO_MOTOR_Y_SHARE * pz, 0.0)),
-            solver_inertia.tube(r_skid, wall, ws, rho_cf, 'x', (0.0, 0.0, _d.AERO_WING_Z_M)),
-            solver_inertia.box(_d.WING_SKIN_KG_M2 * ws * wc, _d.AERO_WING_SPAN_SHARE * ws, wc, _d.AERO_WING_THICK_M,
-                               (0.0, 0.0, _d.AERO_WING_Z_M)),
-            solver_inertia.tube(_d.FUSELAGE_TUBE_R_M, wall, abs(saft), rho_cf, 'y', (0.0, 0.5 * saft, 0.0)),
-            solver_inertia.box(_d.WING_SKIN_KG_M2 * (sa + fa), stab_b, _d.AERO_TAIL_CHORD_M, fin_h,
-                               (0.0, -ta, -_d.AERO_TAIL_Z_SHARE * fin_h)),
-            solver_inertia.box(_d.AERO_GEAR_KG, gw, gl, sh, (sx, sfore, _d.AERO_GEAR_Z_SHARE * sh)),
-            solver_inertia.box(_d.AERO_GEAR_KG, gw, gl, sh, (-sx, sfore, _d.AERO_GEAR_Z_SHARE * sh)),
-        ]
-        ixx, iyy, izz = solver_inertia.composite(parts, m, _d.AERO_BODY_BOX_M, trim_axis=1)
+        parts, body, trim_axis = _aero_parts(cfg, mat, mot, lb, of)
+    ixx, iyy, izz = solver_inertia.composite(parts, float(cfg['mass_kg']), body, trim_axis=trim_axis)
     return round(ixx, 3), round(iyy, 3), round(izz, 3)
 
 

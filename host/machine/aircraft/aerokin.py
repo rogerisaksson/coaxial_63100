@@ -235,31 +235,97 @@ def seen(law, frame, dt, pull, top):
             'vel': [float(x) for x in frame['vel']]}
 
 
-def _slew_force(law, raw_want, dt):
-    """Advance the quad's force axis and rate inside `(FORCE_W, FORCE_A)`: `(want, w_rate, a_rate)`."""
-    w_cur, w_rate = law['force'], law['rate']
-    w_prev = w_rate
-    e = cross(w_cur, raw_want)
-    e_norm = math.sqrt(sum(x * x for x in e))
-    theta = libm.arctan2(e_norm, sum(a * b for a, b in zip(w_cur, raw_want)))
-    dt_safe = max(dt, 1e-9)
-    w_mag = min(FORCE_W, FORCE_K * theta, math.sqrt(2.0 * FORCE_A * theta), theta / dt_safe)
-    e_unit = [x / max(e_norm, 1e-9) for x in e]
-    dw = [w_mag * e_unit[k] - w_rate[k] for k in range(3)]
-    dw_norm = math.sqrt(sum(x * x for x in dw))
-    sc_a = min(1.0, FORCE_A * dt / max(dw_norm, 1e-9))
-    law['rate'] = w_rate = [w_rate[k] + dw[k] * sc_a for k in range(3)]
-    a_rate = [(w_rate[k] - w_prev[k]) / max(dt, 1e-6) for k in range(3)]
-    d_rot = cross(w_rate, w_cur)
-    w_next = [w_cur[k] + d_rot[k] * dt for k in range(3)]
-    w_norm = math.sqrt(sum(x * x for x in w_next))
-    has_w = float(w_norm > 1e-12)
-    inv_w = has_w / max(w_norm, 1e-12)
-    law['force'] = want = [x * inv_w + (1.0 - has_w) * w_cur[k] for k, x in enumerate(w_next)]
-    return want, w_rate, a_rate
+def _aligned(law, row, vel, dt):
+    """`law`'s heading turned into a straight free cruise's course (`free_align_rate`), its speed with it: (cos, sin)."""
+    c0, s0 = law['heading']
+    c_al, s_al = turns.headed((c0, s0), free_align_rate((c0, s0), row, vel, dt), dt)
+    d_c, d_s = c_al * c0 + s_al * s0, s_al * c0 - c_al * s0
+    lsp0, lsp1 = law['speed']
+    law['speed'] = (lsp0 * d_c + lsp1 * d_s, -lsp0 * d_s + lsp1 * d_c)
+    return c_al, s_al
 
 
-def step(law, row, frame, dt, pull, head=(0.0, 0.0), pitch=math.inf, spool=(0.0, 0.0)):
+def _room(row, frame, axis, pull, pitch):
+    """(the pull the rotors give, what of it goes along the floor), m/s^2: the air they meet along their `axis` taken out,
+    the disc's rim kept off the floor."""
+    through = sum(float(v) * a for v, a in zip(frame['vel'], axis))
+    reach = max(LEAST * quad.GRAVITY, pull * min(1.0, max(0.0, 1.0 - through / pitch)))
+    beside = math.sqrt(max(reach * reach - quad.GRAVITY ** 2, 0.0))
+    sin_c = max(0.0, min(1.0, (float(frame['h']) + quad.DISC_M - quad.DISC_HALF_M) / quad.reach()))
+    clear = quad.GRAVITY * sin_c / math.sqrt(max(1.0 - sin_c * sin_c, 1e-12))
+    return reach, min(row['lean'], beside, clear)
+
+
+def _nearer(law, turn, spin, axis, want, turning):
+    """(`want` no further from where the rotors' `axis` points than AHEAD, how near the axis is to it whole): asked round
+    the axis it turns about - the last pass's, where that is next to none: opposite, any way round is as short, and a way
+    chosen anew a pass is no way."""
+    spin_w = [turn[0][k] * float(spin[0]) + turn[1][k] * float(spin[1]) + turn[2][k] * float(spin[2])
+              for k in range(3)]
+    s_ax = turns.dot(axis, spin_w)
+    spin_p = [spin_w[k] - s_ax * axis[k] for k in range(3)]
+    sp_norm = math.sqrt(turns.dot(spin_p, spin_p))
+    axis_stop = turns.stopping(axis, spin_p, sp_norm, FORCE_A)
+    dot = axis[0] * want[0] + axis[1] * want[1] + axis[2] * want[2]
+    mem = [(1.0 - turning) * law['about'][k] + turning * spin_p[k] / max(sp_norm, 1e-9) for k in range(3)]
+    last = turns.dot(axis, mem)
+    about = cross(axis_stop, want)
+    about = [about[k] + KEEP * (mem[k] - last * axis[k]) for k in range(3)]
+    norm = max(math.sqrt(turns.dot(about, about)), 1e-9)
+    law['about'] = about = [x / norm for x in about]
+    side = cross(about, axis)
+    far = float(dot < AHEAD[0])
+    return [far * (AHEAD[0] * axis[k] + AHEAD[1] * side[k]) + (1.0 - far) * want[k] for k in range(3)], dot
+
+
+def _tilts(turn, want, head):
+    """The axis `want` in the level frame of the heading the core holds, `head` - none held yet, both none, the frame's
+    nose along the floor -: its tilt back and to the right, the two angles of one turn."""
+    held = float(head[0] * head[0] + head[1] * head[1] > 0.0)
+    ahead = max(math.hypot(turn[2][2], turn[0][2]), 1e-9)
+    head = tuple(held * h + (1.0 - held) * own / ahead
+                 for h, own in zip(head, (turn[2][2], turn[0][2])))
+    there = (want[0] * head[0] - want[2] * head[1], want[1], want[0] * head[1] + want[2] * head[0])
+    flat = math.hypot(there[0], there[2])
+    arc = math.atan2(flat, there[1]) / max(flat, 1e-9)
+    return -there[2] * arc, there[0] * arc
+
+
+def _nose_asked(row, turn, spin, heading, about, flips, turning):
+    """The rate about the rotors' axis that brings the quad's nose round to `heading` and turns with it, `about` rad/s: the
+    miss's sine as its nose lies along the floor, a unit past a quarter turn - none while a flip carries the nose over."""
+    c, s = heading
+    nose = (s * turn[2][2] - c * turn[0][2], c * turn[2][2] + s * turn[0][2])
+    behind = float(nose[1] < 0.0)
+    miss = (1.0 - flips) * ((1.0 - behind) * nose[0] + behind * math.copysign(1.0, nose[0]))
+    level = float(turn[1][1] > AHEAD[0]) * (1.0 - turning)
+    return row['nose'] * (turns.nose_rate(about, turn, spin, level, AHEAD[0]) + NOSE_K * miss)
+
+
+def _tilt_rates(row, turn, rate, w_rate, a_rate, turning):
+    """The rates about the quad's wing and its nose that turn the axis with the law's heading, `rate`, and with the force
+    itself: the tilt's damping is on what the frame turns short of them."""
+    wing, nose = (turn[0][0], turn[1][0], turn[2][0]), (turn[0][2], turn[1][2], turn[2][2])
+    w_wing, w_nose, a_wing, a_nose = (turns.dot(w_rate, wing), turns.dot(w_rate, nose),
+                                      turns.dot(a_rate, wing), turns.dot(a_rate, nose))
+    w_share = (1.0 - turning) * (1.0 - (1.0 - FORCE_SHARE) * float(turn[1][1] < 0.0) * float(row['climb'] < 0.0))
+    aff_k = FREE_AFF_SCALE * (1.0 - row['home']) * w_share / TILT_D
+    return (-rate * turn[1][0] - math.tau * row['flip'] - w_share * w_wing - aff_k * a_wing,
+            -rate * turn[1][2] - math.tau * row['roll'] - w_share * w_nose - aff_k * a_nose)
+
+
+def _impedance(flips, rolls):
+    """(stiffness, damping) a mode: the tilt's, and on the rate a turn about the wing or the nose is flown at its own."""
+    stiffness, damping = [0.0] * K_MODES, [0.0] * K_MODES
+    stiffness[PITCH] = stiffness[ROLL] = TILT_K
+    stiffness[PITCH_RATE], stiffness[ROLL_RATE] = flips * TURN_K, rolls * TURN_K
+    damping[PITCH_RATE] = flips * TURN_D + (1.0 - flips) * TILT_D
+    damping[ROLL_RATE] = rolls * TURN_D + (1.0 - rolls) * TILT_D
+    damping[YAW_RATE] = YAW_D
+    return stiffness, damping
+
+
+def step(law, row, frame, dt, pull, head=(0.0, 0.0), pitch=math.inf, *, spool=(0.0, 0.0)):
     """The payload for a pass of `dt` s: the row `row` asked of the frame as `frame`
     (`quad.Sky.state`) has it, `pull` the most its rotors give a kg, m/s^2, `head` the heading
     the core holds, (cos, sin) from z toward x (its answer's) - none held yet, both none, the
@@ -270,69 +336,26 @@ def step(law, row, frame, dt, pull, head=(0.0, 0.0), pitch=math.inf, spool=(0.0,
     heading gives the axis, as the rates about the quad's wing and its nose; its nose brought round
     to the law's heading as firmly as asked; a turn about its nose or its wing as a rate, that
     attitude dropped and the collective its weight."""
-    turn = [[float(frame['turn'][r][k]) for k in range(3)] for r in range(3)]
-    held = float(head[0] * head[0] + head[1] * head[1] > 0.0)
-    ahead = max(math.hypot(turn[2][2], turn[0][2]), 1e-9)
-    head = tuple(held * h + (1.0 - held) * own / ahead
-                 for h, own in zip(head, (turn[2][2], turn[0][2])))
-    c0, s0 = law['heading']
-    r_al = free_align_rate((c0, s0), row, frame['vel'], dt)
-    h_al = 0.5 * r_al * dt
-    c_al = ((1.0 - h_al * h_al) * c0 - 2.0 * h_al * s0) / (1.0 + h_al * h_al)
-    s_al = (2.0 * h_al * c0 + (1.0 - h_al * h_al) * s0) / (1.0 + h_al * h_al)
-    d_c, d_s = c_al * c0 + s_al * s0, s_al * c0 - c_al * s0
-    lsp0, lsp1 = law['speed']
-    law['speed'] = (lsp0 * d_c + lsp1 * d_s, -lsp0 * d_s + lsp1 * d_c)
-    axis = (turn[0][1], turn[1][1], turn[2][1])
-    through = sum(float(v) * a for v, a in zip(frame['vel'], axis))
-    reach = max(LEAST * quad.GRAVITY, pull * min(1.0, max(0.0, 1.0 - through / pitch)))
-    beside = math.sqrt(max(reach * reach - quad.GRAVITY ** 2, 0.0))
-    sin_c = max(0.0, min(1.0, (float(frame['h']) + quad.DISC_M - quad.DISC_HALF_M) / quad.reach()))
-    clear = quad.GRAVITY * sin_c / math.sqrt(max(1.0 - sin_c * sin_c, 1e-12))
-    most = min(row['lean'], beside, clear)
-    rate, turned = turns.slewed(law, math.radians(row['turn']), 1.0 - row['home'], lined(row, frame['vel']),
-                                most / max(math.hypot(float(frame['vel'][0]), float(frame['vel'][2])), 1e-9), TURN_A, dt)
-    half = 0.5 * rate * dt
-    c, s = (((1.0 - half * half) * c_al - 2.0 * half * s_al) / (1.0 + half * half),
-            (2.0 * half * c_al + (1.0 - half * half) * s_al) / (1.0 + half * half))
-    law['heading'] = (c, s)
+    told, vel = frame['turn'], frame['vel']
+    turn = [[float(told[r][k]) for k in range(3)] for r in range(3)]
+    spin, axis = frame.get('spin', (0.0, 0.0, 0.0)), (turn[0][1], turn[1][1], turn[2][1])
+    aligned = _aligned(law, row, vel, dt)
+    reach, most = _room(row, frame, axis, pull, pitch)
+    rate, turned = turns.slewed(law, math.radians(row['turn']), 1.0 - row['home'], lined(row, vel),
+                                most / max(math.hypot(float(vel[0]), float(vel[2])), 1e-9), TURN_A, dt)
+    law['heading'] = turns.headed(aligned, rate, dt)
     up_pull, law['doing'] = climb(row, frame['h'], frame['v'], reach - quad.GRAVITY, spool, dt)
     light = row['light'] * quad.GRAVITY + float(law['doing'] == FALL) * min(
         1.5 * quad.GRAVITY, FALL_DRAG_SHARE * KD * max(0.0, float(frame['v'])))
-    along = lean(law, row, frame['at'], frame['vel'], dt, most)
-    # where the rotors' axis points for it in the world, against `light` of gravity at the
-    # least; asked no further from where it points than AHEAD, round the axis it turns about
-    # - the last pass's, where that is next to none: opposite, any way round is as short, and
-    # a way chosen anew a pass is no way
+    along = lean(law, row, frame['at'], vel, dt, most)
+    # where the rotors' axis points for it in the world, against `light` of gravity at the least
     aim = (along[0], max(quad.GRAVITY + up_pull, light), along[1])
     size = math.sqrt(aim[0] * aim[0] + aim[1] * aim[1] + aim[2] * aim[2])
-    raw_want = (aim[0] / size, aim[1] / size, aim[2] / size)
     # the force vector slewed inside reach: turn rate FORCE_W and acceleration FORCE_A
-    want, w_rate, a_rate = _slew_force(law, raw_want, dt)
+    want, w_rate, a_rate = turns.forced(law, (aim[0] / size, aim[1] / size, aim[2] / size), dt, (FORCE_W, FORCE_A, FORCE_K))
     rolls, flips = float(row['roll'] != 0.0), float(row['flip'] != 0.0)
     turning = max(rolls, flips)
-    spin = frame.get('spin', (0.0, 0.0, 0.0))
-    spin_w = [turn[0][k] * float(spin[0]) + turn[1][k] * float(spin[1]) + turn[2][k] * float(spin[2])
-              for k in range(3)]
-    s_ax = sum(a * w for a, w in zip(axis, spin_w))
-    spin_p = [spin_w[k] - s_ax * axis[k] for k in range(3)]
-    sp_norm = math.sqrt(sum(x * x for x in spin_p))
-    h_st = min(1.0, 0.25 * sp_norm * sp_norm / FORCE_A)
-    c_st = (1.0 - h_st * h_st) / (1.0 + h_st * h_st)
-    s_st = 2.0 * h_st / ((1.0 + h_st * h_st) * max(sp_norm, 1e-9))
-    u_sp = cross(spin_p, axis)
-    axis_stop = [c_st * axis[k] + s_st * u_sp[k] for k in range(3)]
-    dot = axis[0] * want[0] + axis[1] * want[1] + axis[2] * want[2]
-    mem = [(1.0 - turning) * law['about'][k] + turning * spin_p[k] / max(sp_norm, 1e-9) for k in range(3)]
-    last = sum(a * k for a, k in zip(axis, mem))
-    about = cross(axis_stop, want)
-    about = [about[k] + KEEP * (mem[k] - last * axis[k]) for k in range(3)]
-    norm = max(math.sqrt(sum(x * x for x in about)), 1e-9)
-    law['about'] = about = [x / norm for x in about]
-    side = cross(about, axis)
-    far = float(dot < AHEAD[0])
-    want = [far * (AHEAD[0] * axis[k] + AHEAD[1] * side[k]) + (1.0 - far) * want[k]
-            for k in range(3)]
+    want, dot = _nearer(law, turn, spin, axis, want, turning)
     # the collective what the force asked is along the axis as it points - down no further
     # than `light` lets it; under that, with the axis up, less than none: the air's to give,
     # and the core's not to make good - asked through the core's own share for where it is
@@ -340,44 +363,18 @@ def step(law, row, frame, dt, pull, head=(0.0, 0.0), pitch=math.inf, spool=(0.0,
     down = max(quad.GRAVITY + up_pull, min(0.0, light))
     down += float(axis[1] > 0.0) * min(0.0, quad.GRAVITY + up_pull - down)
     lift = (along[0] * axis[0] + down * axis[1] + along[1] * axis[2]) / max(dot, AHEAD[0])
-    # the axis in the level frame of the heading the core holds: its tilt back and to the
-    # right, the two angles of one turn
-    there = (want[0] * head[0] - want[2] * head[1], want[1], want[0] * head[1] + want[2] * head[0])
-    flat = math.hypot(there[0], there[2])
-    arc = math.atan2(flat, there[1]) / max(flat, 1e-9)
+    back, right = _tilts(turn, want, head)
     # a turn about the quad's nose or its wing: its rate, that attitude dropped, its weight borne
     law['lift'] = turning * quad.GRAVITY + (1.0 - turning) * lift
-    # the quad's nose round to the law's heading: the miss's sine as its nose lies along the floor,
-    # a unit past a quarter turn - none while a flip carries the nose over
-    nose = (s * turn[2][2] - c * turn[0][2], c * turn[2][2] + s * turn[0][2])
-    behind = float(nose[1] < 0.0)
-    miss = (1.0 - flips) * ((1.0 - behind) * nose[0] + behind * math.copysign(1.0, nose[0]))
     targets = [math.nan] * K_MODES
     targets[0] = law['lift']
-    targets[PITCH] = (-there[2] * arc, math.nan)[int(flips)]
-    targets[ROLL] = (there[0] * arc, math.nan)[int(rolls)]
-    level = float(turn[1][1] > AHEAD[0]) * (1.0 - turning)
-    targets[YAW_RATE] = row['nose'] * (turns.nose_rate(rate + turned / YAW_D, turn, spin, level, AHEAD[0]) + NOSE_K * miss)
-    # the axis turns with the law's heading and with the force vector itself:
-    # about the frame's wing and nose that is the heading's and force's rate along each -
-    # the tilt's damping is on what the frame turns short of it
-    w_wing = sum(r * w for r, w in zip(w_rate, (turn[0][0], turn[1][0], turn[2][0])))
-    w_nose = sum(r * n for r, n in zip(w_rate, (turn[0][2], turn[1][2], turn[2][2])))
-    a_wing = sum(r * w for r, w in zip(a_rate, (turn[0][0], turn[1][0], turn[2][0])))
-    a_nose = sum(r * n for r, n in zip(a_rate, (turn[0][2], turn[1][2], turn[2][2])))
-    w_share = (1.0 - turning) * (1.0 - (1.0 - FORCE_SHARE) * float(axis[1] < 0.0) * float(row['climb'] < 0.0))
-    aff_k = FREE_AFF_SCALE * (1.0 - row['home']) * w_share / TILT_D
-    targets[PITCH_RATE] = -rate * turn[1][0] - math.tau * row['flip'] - w_share * w_wing - aff_k * a_wing
-    targets[ROLL_RATE] = -rate * turn[1][2] - math.tau * row['roll'] - w_share * w_nose - aff_k * a_nose
-    stiffness, damping = [0.0] * K_MODES, [0.0] * K_MODES
-    stiffness[PITCH] = stiffness[ROLL] = TILT_K
-    stiffness[PITCH_RATE], stiffness[ROLL_RATE] = flips * TURN_K, rolls * TURN_K
-    damping[PITCH_RATE] = flips * TURN_D + (1.0 - flips) * TILT_D
-    damping[ROLL_RATE] = rolls * TURN_D + (1.0 - rolls) * TILT_D
-    damping[YAW_RATE] = YAW_D
+    targets[PITCH], targets[ROLL] = (back, math.nan)[int(flips)], (right, math.nan)[int(rolls)]
+    targets[YAW_RATE] = _nose_asked(row, turn, spin, law['heading'], rate + turned / YAW_D, flips, turning)
+    targets[PITCH_RATE], targets[ROLL_RATE] = _tilt_rates(row, turn, rate, w_rate, a_rate, turning)
+    stiffness, damping = _impedance(flips, rolls)
     law['held'] = bool(
         float(abs(row['height'] - frame['h']) <= HELD_M)
-        * float(max(abs(float(x)) for x in frame['vel']) <= HELD_M_S)
+        * float(max(abs(float(x)) for x in vel) <= HELD_M_S)
         * float(math.hypot(float(frame['at'][0]) - law['spot'][0],
                            float(frame['at'][2]) - law['spot'][1]) <= HELD_SPOT_M)
         * float(turn[1][1] >= math.cos(HELD_RAD)) * (1.0 - turning))
