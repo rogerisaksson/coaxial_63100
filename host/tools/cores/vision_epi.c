@@ -467,10 +467,13 @@ static void vs_warp_task(void *raw, int32_t tid, int32_t nt)
   }
 }
 
+/* The most fraction bits a warp's weights are taken in, past the 15 any caller gives (`tools.cores.vision`). */
+#define VS_WARP_BITS 25
+
 void vs_warp_u8(const uint8_t *restrict src, const int32_t *restrict at4, const int32_t *restrict wt4,
                 const uint8_t *restrict on_mask, int32_t height, int32_t width, int32_t bits, uint8_t *restrict dst)
 {
-  if ((height > 0) && (width > 0) && (bits >= 0) && (bits <= 25))
+  if ((height > 0) && (width > 0) && (bits >= 0) && (bits <= VS_WARP_BITS))
   {
     vs_warp_ctx_t ctx = {src, at4, wt4, on_mask, dst, height, width, bits};
     const int32_t nt = (((int64_t)height * (int64_t)width) >= 16384) ? vs_threads_acquire(VS_MAX_THREADS) : 1;

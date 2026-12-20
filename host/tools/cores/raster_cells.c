@@ -6,6 +6,25 @@
 
 #include "raster_cells_lit.h"
 
+/* The colours of one ink, summed over its channels, and a cell's ink's gain and lift, bytes (lit_cells.py INK_APART,
+ * INK_GAIN, INK_LIFT). */
+#define RS_INK_APART 96
+#define RS_INK_GAIN  1.2
+#define RS_INK_LIFT  18.0
+/* A highlight's roll-off: from where, over how much light, into how many bytes, and its curve (KNEE...). */
+#define RS_KNEE      140.0
+#define RS_KNEE_IN   184.0
+#define RS_KNEE_OUT  115.0
+#define RS_KNEE_GAIN 1.6
+#define RS_KNEE_BEND 0.6
+/* A groove's dot: the least light of its cell's brightest, its own share of that, how near in depth (GROOVE_LIT...);
+ * how near the front is the front (FRONT_OF); and a weft's share darker (WEFT). */
+#define RS_GROOVE_LIT  0.35
+#define RS_GROOVE_OF   0.32
+#define RS_GROOVE_NEAR 1.04
+#define RS_FRONT_OF    0.96
+#define RS_WEFT        0.6
+
 /* A cell's colour cluster: its dots' weighted RGB sums, their cover and their count. */
 typedef struct
 {
@@ -158,8 +177,8 @@ static inline rs_tint_t rs_cell_cluster(const int *restrict sel_k, int ref_k, co
     const int    dist = ((dr < 0) ? -dr : dr) + ((dg < 0) ? -dg : dg) + ((db < 0) ? -db : db);
     const int    w = sub_k[k];
     const double wa = (double)w * ao_k[k];
-    const int    c1 = sel_k[k] & (dist <= 96);
-    const int    c2 = sel_k[k] & (dist > 96);
+    const int    c1 = sel_k[k] & (dist <= RS_INK_APART);
+    const int    c2 = sel_k[k] & (dist > RS_INK_APART);
     const double m1 = (double)c1;
     const double m2 = (double)c2;
     sr1 += m1 * (wa * (double)cr_k[k]);
@@ -185,15 +204,15 @@ static inline void rs_cell_tone(rs_tint_t tint, double *restrict br, double *res
   if (tint.w > 0)
   {
     const double inv_w = 1.0 / (double)tint.w;
-    double       sr = ((tint.r * inv_w) * 1.2) + 18.0;
-    double       sg = ((tint.g * inv_w) * 1.2) + 18.0;
-    double       sb = ((tint.b * inv_w) * 1.2) + 18.0;
+    double       sr = ((tint.r * inv_w) * RS_INK_GAIN) + RS_INK_LIFT;
+    double       sg = ((tint.g * inv_w) * RS_INK_GAIN) + RS_INK_LIFT;
+    double       sb = ((tint.b * inv_w) * RS_INK_GAIN) + RS_INK_LIFT;
     double       peak = (sr > sg) ? sr : sg;
     peak = (sb > peak) ? sb : peak;
-    if (peak > 140.0)
+    if (peak > RS_KNEE)
     {
-      const double t = (peak - 140.0) / 184.0;
-      double       mapped = 140.0 + 115.0 * (1.6 * t) / (1.0 + (0.6 * t));
+      const double t = (peak - RS_KNEE) / RS_KNEE_IN;
+      double       mapped = RS_KNEE + RS_KNEE_OUT * (RS_KNEE_GAIN * t) / (1.0 + (RS_KNEE_BEND * t));
       mapped = (mapped > 255.0) ? 255.0 : mapped;
       const double ks = mapped / peak;
       sr *= ks;
@@ -273,7 +292,7 @@ static void rs_cell_prep(int x0, int y0, int W, size_t ch, const uint8_t *restri
   }
   const int cut = rs_cell_cut(st->cov_sub, st->min_s, st->max_s);
   st->geo_gate = (cut > 3) ? cut : 3;
-  if (st->max_lum > 0.35)
+  if (st->max_lum > RS_GROOVE_LIT)
   {
     for (int k = 0; k < 8; k++)
     {
@@ -319,9 +338,9 @@ static void rs_cell_lit_dots(int x0, int y0, int W, int H, size_t ch, const doub
     if (d > 0.0)
     {
       st->hits++;
-      const bool is_tw = (ch > 3u) & (st->hand_k[k] < 208u);
-      st->right_n += (is_tw & (st->hand_k[k] < 96u)) ? 1 : 0;
-      st->left_n += (is_tw & (st->hand_k[k] >= 96u)) ? 1 : 0;
+      const bool is_tw = (ch > 3u) & (st->hand_k[k] < RS_HAND_TWILL);
+      st->right_n += (is_tw & (st->hand_k[k] < RS_HAND_LEFT)) ? 1 : 0;
+      st->left_n += (is_tw & (st->hand_k[k] >= RS_HAND_LEFT)) ? 1 : 0;
       size_t q4[4];
       double d4[4];
       rs_dot_nbrs(x, y, W, H, p, depth, q4, d4);
@@ -330,14 +349,15 @@ static void rs_cell_lit_dots(int x0, int y0, int W, int H, size_t ch, const doub
       st->ao_k[k] = ao;
       bool edge = false;
       bool lit_d = false;
-      if (!((st->max_lum > 0.35) && (st->lum_k[k] < (0.32 * st->max_lum)) && (d <= (st->bright_d * 1.04))))
+      if (!((st->max_lum > RS_GROOVE_LIT) && (st->lum_k[k] < (RS_GROOVE_OF * st->max_lum)) &&
+            (d <= (st->bright_d * RS_GROOVE_NEAR))))
       {
         double s4[4];
         rs_cell_solid_nbr(x, y, W, H, q4, d4, rgb, ch, s4);
         edge = rs_cell_edge_lit(x, y, st->sub_k[k], d, st->lum_k[k], ao, detail, st->hand_k[k], st->geo_gate,
                                 st->cell_alone, d4, s4, noise64, &lit_d);
       }
-      if ((lit_d || edge) && (st->lum_k[k] > 0.004))
+      if ((lit_d || edge) && (st->lum_k[k] > RS_BLACK))
       {
         st->blit_k[k] = 1;
         st->max_lit_d = (d > st->max_lit_d) ? d : st->max_lit_d;
@@ -361,7 +381,7 @@ static void rs_cell_finish(int cx, int cy, bool has_lit, bool pick_fg, double fg
   for (int k = 0; k < 8; k++)
   {
     const bool sel = has_lit ? ((st->blit_k[k] != 0) && (pick_fg ? (st->d_k[k] >= fg_cut) : (st->d_k[k] < fg_cut)))
-                             : ((st->d_k[k] > 0.0) && (st->lum_k[k] > 0.004));
+                             : ((st->d_k[k] > 0.0) && (st->lum_k[k] > RS_BLACK));
     sel_k[k] = sel ? 1 : 0;
     if (sel && (st->sub_k[k] > best_sub))
     {
@@ -383,7 +403,7 @@ static void rs_cell_finish(int cx, int cy, bool has_lit, bool pick_fg, double fg
   {
     const int    way = (st->right_n >= st->left_n) ? 1 : -1;
     const double tow = (((cx + (way * cy)) & 3) < 2) ? 1.0 : 0.0;
-    const double k_tow = 1.0 - (((0.6 * tow) * (double)twill) / (double)st->hits);
+    const double k_tow = 1.0 - (((RS_WEFT * tow) * (double)twill) / (double)st->hits);
     br *= k_tow;
     bg *= k_tow;
     bb *= k_tow;
@@ -431,7 +451,7 @@ static void rs_braille_cell(int cx, int cy, int W, int H, const double *restrict
     int          fg_n = 0;
     int          bg_w = 0;
     int          bg_n = 0;
-    const double fg_cut = st.max_lit_d * 0.96;
+    const double fg_cut = st.max_lit_d * RS_FRONT_OF;
     for (int k = 0; k < 8; k++)
     {
       const int is_fg = st.blit_k[k] & (st.d_k[k] >= fg_cut);

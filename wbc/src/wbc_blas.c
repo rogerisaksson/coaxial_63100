@@ -8,14 +8,14 @@
 #include <stdbool.h>
 #include <stdlib.h>
 
-/** cblas's enums. */
+/** cblas's enums, known(CBLAS's own numbers, cblas.h): the order, the transpose, the half. */
 enum
 {
-  ROW = 101,
-  COL = 102,
-  NOTRANS = 111,
-  TRANS = 112,
-  UPPER = 121
+  ROW = 101,     /* known(CBLAS CblasRowMajor) */
+  COL = 102,     /* known(CBLAS CblasColMajor) */
+  NOTRANS = 111, /* known(CBLAS CblasNoTrans) */
+  TRANS = 112,   /* known(CBLAS CblasTrans) */
+  UPPER = 121    /* known(CBLAS CblasUpper) */
 };
 
 /** The largest solve laid on the stack, and the element cap for stack matmul copies. */

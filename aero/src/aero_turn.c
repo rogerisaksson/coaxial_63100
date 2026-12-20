@@ -16,6 +16,9 @@
     it (the rate mode, and the way a mode's sign turns the frame about it, aero_turn's own). */
 static const uint8_t ATTITUDE[AERO_AXES] = {AERO_PITCH, NONE, AERO_ROLL};
 
+/** A cube root's first guess off a float's bits: two thirds of the exponent's bias, less what the mantissa's line errs. */
+#define ROOT3_BIAS 709921077U
+
 /** The cube root of x >= 0: its bits' third, three of Newton's steps; no library's. */
 static inline float root3(float x)
 {
@@ -23,7 +26,7 @@ static inline float root3(float x)
   float    y;
 
   (void)memcpy(&u, &x, sizeof(u));
-  u = (u / 3U) + 709921077U;
+  u = (u / 3U) + ROOT3_BIAS;
   (void)memcpy(&y, &u, sizeof(y));
   for (int k = 0; k < 3; k++)
   {
@@ -288,8 +291,10 @@ void aero_turn(aero_t *s, const aero_payload_t *p, const aero_in_t *in, aero_out
     const float   knee = j / (slope * slope * slope);
     const float   linear = j / most(d * d, TINY);
     const float   e = fabsf(s->miss[a]);
+    /* known(the cube-root approach at a jerk, tangent to its line: joined at 4/9 of the knee, from 4/27 of it on) */
     const float   bend = root3(most(e - (4.0f / 27.0f * knee), 0.0f));
     const float   cap = j / most(swept[a], TINY);
+    /* known(the cube-root approach at a jerk) */
     const float   near = least(pick(lt(4.0f / 9.0f * knee, e), slope * e,
                                     root3(j) * bend * bend), sqrtf(2.0f * cap * e));
     const float   x = copysignf(near, s->miss[a]) - in->spin[a]
