@@ -36,7 +36,7 @@ from tools.render import elbow_mount as em  # noqa: E402
 from tools.render import knee_loads as kl  # noqa: E402
 from tools.render import knee_mount as km  # noqa: E402
 from tools.render import leaves  # noqa: E402
-from tools.render import sized as ks  # noqa: E402
+from tools.render import sized as ks, sockets  # noqa: E402
 from tools.render import mounting as m  # noqa: E402
 from tools.render import tees  # noqa: E402
 
@@ -51,9 +51,9 @@ COLLAR_M, SCREWS = 0.006, 6
 APART_M = 0.05
 #: A band clear of a drive's still housing; a band's ends in from its motor's and into a saddle's plate; the room a
 #: screw's mark stands off its head, m.
-SPLIT_M, IN_M, SKIN_M = 0.0025, 0.002, 0.0002
+SPLIT_M, IN_M, SKIN_M = em.SPLIT_M, 0.002, m.SKIN_M
 #: The outlet's collar past its pipe's radius, m; a web's corners' round, m.
-RIM_PAST_M, WEB_SOFT_M = 0.0018, 0.003
+RIM_PAST_M, WEB_SOFT_M = tees.COLLAR_PAST, 0.003
 #: Where the saddle's lower edge stands round its band, deg under the axis; how far it eases from the cover's radius to
 #: the band's for their difference.
 SADDLE_DEG, EASE = 75.0, 1.25
@@ -256,8 +256,7 @@ def bodies(apart=False, flex=0.0, socket='torx', ahead=0.0):
             out += board or moved(em.drum(r, x0, x1, inks[part]), y=y, z=z)
         return out
 
-    e_t = thigh - 0.0012 - em.BORE_R - 0.003             # the bores off the tubes' axis, as the elbow's
-    e_s = shank - 0.0012 - em.BORE_R - 0.003
+    e_t, e_s = sockets.bored(thigh, em.BORE_R), sockets.bored(shank, em.BORE_R)   # the bores off the tubes' axis
     still, turning = {}, {}
     still['knee drive'] = em.drum(can, m0, m1, em.SERVO) + em.drum(ring, g0, k_split, em.GEAR)
     board = knee_board()

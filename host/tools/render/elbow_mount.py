@@ -31,8 +31,10 @@ if __package__ in (None, ''):
     sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 
 from tools.render import hung  # noqa: E402
+from tools.render import knee_loads as kl  # noqa: E402
 from tools.render import knee_mount as km  # noqa: E402
 from tools.render import mounting as m  # noqa: E402
+from tools.render import sockets  # noqa: E402
 from tools.render import tees  # noqa: E402
 
 #: The flange about a tube r round, near square and its longer way across the axis so the clamps print without
@@ -40,8 +42,8 @@ from tools.render import tees  # noqa: E402
 #: moved out as far as the collar asks (`flanged`) -, its thickness, the spigot's and collar's lengths as shares of
 #: the tube's width, the bore, the least gap kept turning, m; the air a screw's head (an M4's, `knee_loads.SCREWS`)
 #: keeps off the collar, m.
-OVAL_PAST, POWER, BOLTS_PAST, FLANGE_M = (0.008, 0.010), 4.0, (0.0015, 0.002), 0.009
-SPIGOT_SHARE, COLLAR_SHARE, BORE_R, CLEAR_M = 1.25, 0.375, 0.007 / 2.0, 0.001
+OVAL_PAST, POWER, BOLTS_PAST, FLANGE_M = (0.008, 0.010), kl.POWER, (0.0015, 0.002), 0.009
+SPIGOT_SHARE, COLLAR_SHARE, BORE_R, CLEAR_M = kl.SPIGOT_SHARE, kl.COLLAR_SHARE, 0.007 / 2.0, 0.001
 HEAD_AIR = 0.001
 #: The stator's saddle's height over the stack, the seats' height, the rotor's saddle's height under it and its air
 #: over the stator's board - drawn in, its saddle ending near where the board begins, the servo's plugs clear behind;
@@ -56,13 +58,13 @@ HEAD = (0.007 / 2.0, 0.004)
 #: A soft edge's round and a seat's, m; the most of a band's wall or width its round takes.
 SOFT_M, SEAT_SOFT_M, SOFT_SHARE = 0.002, 0.0025, 0.45
 #: The glue's room round a tube and a spigot, and how far a mark stands off its face, m.
-BOND_M, SKIN_M = 0.0002, 0.0002
+BOND_M, SKIN_M = 1e-3 * kl.BOND, m.SKIN_M
 #: The stator's band's ends in from the motor's, the saddles' air over the cans, the rotor's band's off the housing, m.
 BAND_IN_M, CAN_AIR_M, SPLIT_M = 0.002, 0.002, 0.0025
 #: The corners a tube, a drum and the oval are drawn with.
 TUBE_N, ROUND_N, OVAL_N = 40, 48, 96
-#: The stop's search: how near it looks, how densely it samples, m.
-NEAR_M, STEP_M = 0.006, 0.0015
+#: How densely the stop's search samples, m.
+STEP_M = 0.0015
 #: The robot's livery (`coaxial.graphics.livery`): gunmetal frames, light plates, carbon, bright bolts, a board's black
 #: laminate, black honeycomb; the cable.
 FRAME, PLATE, CARBON, BOLT = (112, 116, 126), (236, 240, 246), (64, 66, 68), (226, 230, 236)
@@ -104,7 +106,6 @@ def flanged(tube, ld, along=None):
     (`knee_loads.collared` - printed standing up its tube, its bending across its layers), the screws moved out
     from BOLTS_PAST till their heads clear it by HEAD_AIR - both ways at once, or `along` one way alone (0 or 1: a
     flange with no room across the other) -, the oval as far out again."""
-    from tools.render import knee_loads as kl, sockets
     collar = 1e-3 * sockets.collared(ld, 1e3 * tube, sockets.stock_wall(1e3 * tube), 2e3 * BORE_R)    # known(the bore's width, m to mm)
     u, v = tube + BOLTS_PAST[0], tube + BOLTS_PAST[1]
     reach = tube + 1e-3 * (kl.BOND + kl.SCREWS['M4'][1]) + collar + HEAD_AIR   # a screw's middle off the axis
@@ -205,7 +206,6 @@ def _laid():
     cover (`covered.cover`'s) and its guard's (face, end, outside), the saddles' height over the stack, the rotor's
     band's start and outside, the elbow's swing load)."""
     from tools.render import covered as cv
-    from tools.render import knee_loads as kl
     from tools.render import sized
     still_parts, (g0, g1, ring), arm_in, arm_out = _stack()
     can = max(r for _a, _b, r in still_parts)
@@ -284,11 +284,10 @@ def bodies(apart=False, flex=0.0, socket='torx', hosed=True):
     unless not `hosed`. known(form: the bore's place off the axis, the cables' drawn length and an exploded look's
     spread, m)"""
     from tools.render import boards, clamped as cl, covered as cv
-    from tools.render import knee_loads as kl
     from tools.render import sized
     (still_parts, (g0, g1, ring), arm_in, arm_out, can, motor, board, (narrow, reach), split, (back, x1, band), cover,
      (face, end, outside), over, (first, rotor), swing) = _laid()
-    e = arm_in - 0.0012 - BORE_R - 0.003                 # the bore off the axis along it: the swing's neutral axis
+    e = sockets.bored(arm_in, BORE_R)                    # the bore off the axis along it: the swing's neutral axis
     seat = (-narrow, narrow)
     fitted = _fitted() if hosed else None                # the bus on out through the guard's face, in a pipe
     turn = (cv.turned(fitted[4]) if fitted               # its bus's terminals beside the holder, its lid off
@@ -349,7 +348,7 @@ def stop(step=2.0):
     import numpy as np
     from machine.body import drives
     _p, _c, still, turning = bodies(hosed=False)
-    h = NEAR_M
+    h = km.NEAR_M
     a, pts = km._points(still, STEP_M), km._points(turning, STEP_M)
     near = km.tree(a)
     last = 0.0
@@ -375,13 +374,13 @@ def main(argv=None):
     behind = m.draw(parts + cables, yaw=-50.0, pitch=18.0, px=600, half=0.13, centre=(-0.01, 0.0, 0.0))
     parts, cables, _s, _t = bodies(flex=limit)
     bent = m.draw(parts + cables, yaw=-70.0, pitch=18.0, px=600, half=0.13, centre=(-0.01, 0.02, 0.0))
-    sheet = Image.new('RGB', (2700, 940), (18, 18, 18))
+    sheet = Image.new('RGB', (2700, 940), m.PAPER)
     sheet.paste(apart, (0, 40))
     for i, img in enumerate((front, behind, bent)):
         sheet.paste(img, (900 + 600 * i, 40))
     ImageDraw.Draw(sheet).text((12, 10), 'elbow, tubes in line: apart | together | from behind | bent, from behind, to its'
                                ' stop %.0f deg (the spec\'s %.0f)' % (limit, drives.TRAVEL['elbow'][1]),
-                               fill=(235, 235, 235))
+                               fill=m.INK)
     sheet.save(args.out)
     print(args.out, 'stop %.0f deg' % limit)
     return 0

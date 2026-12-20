@@ -80,7 +80,7 @@ def _fitted():
     pad, spot = (np.array(q) for q in fitted[:2])
     aim = -pad / np.linalg.norm(pad)
     at, lead = (lay['cover'][0], float(pad[0]), float(pad[1])), kl.stated()
-    lean, top = kc.tilt(lead), kc.seats(lead)[0] - 0.002 - tees.COLLAR_R       # under the seat's plate's 2 mm lap
+    lean, top = kc.tilt(lead), kc.seats(lead)[0] - kc.IN_M - tees.COLLAR_R       # under the seat's plate's 2 mm lap
     left = (at[0], top * math.cos(lean) + lead * math.sin(lean), lead * math.cos(lean) - top * math.sin(lean))
     pipes, fit_t = tees.pipe(at, aim, tees.STUB_M)
     up = (np.array(left[1:]) - pad) / np.linalg.norm(np.array(left[1:]) - pad)     # the trunk in, out of the thigh's

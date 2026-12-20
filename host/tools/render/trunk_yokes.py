@@ -26,6 +26,7 @@ from tools.render import clamped as cl  # noqa: E402
 from tools.render import elbow_mount as em  # noqa: E402
 from tools.render import hip_frame as hf  # noqa: E402
 from tools.render import knee_clamped as kc  # noqa: E402
+from tools.render import primitives  # noqa: E402
 from tools.render import trunk_laid as tl  # noqa: E402
 from tools.render import trunk_rods as tr  # noqa: E402
 
@@ -217,7 +218,7 @@ def _inside(poly, x, y):
     import numpy as np
     hit = np.zeros(x.shape, bool)
     for (a, b), (c, d) in zip(poly, np.roll(poly, 1, axis=0)):
-        hit ^= ((b > y) != (d > y)) & (x < (c - a) * (y - b) / (d - b + 1e-30) + a)
+        hit ^= ((b > y) != (d > y)) & (x < (c - a) * (y - b) / (d - b + primitives.TINY) + a)
     return hit
 
 

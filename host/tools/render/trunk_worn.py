@@ -157,7 +157,7 @@ def main(argv=None):
     tris = [t for (link, _name), part in tc.posed().items() for t in part]
     tris += [t for part in _carried().values() for t in part] + guards()
     px, looks = 800, ((20.0, 8.0), (90.0, 4.0), (200.0, 8.0))
-    sheet = Image.new('RGB', (px * len(looks), px), (18, 18, 18))
+    sheet = Image.new('RGB', (px * len(looks), px), m.PAPER)
     for i, (yaw, pitch) in enumerate(looks):
         sheet.paste(m.draw(tris, yaw=yaw, pitch=pitch, px=px, half=0.26, centre=(0.0, 0.12, 0.0)), (px * i, 0))
     sheet.save(args.out)

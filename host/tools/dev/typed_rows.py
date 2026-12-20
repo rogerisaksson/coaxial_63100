@@ -316,7 +316,7 @@ ROWS = {
     'host/tools/render/robot_built.py': {'reportArgumentType': 5, 'reportAssignmentType': 1, 'reportPrivateUsage': 4, 'reportUnusedImport': 1, 'reportUnusedVariable': 2},
     'host/tools/render/robot_drape.py': {'reportPrivateUsage': 2},
     'host/tools/render/robot_worn.py': {'reportPrivateUsage': 1, 'reportUnusedExpression': 1},
-    'host/tools/render/shoulder_checked.py': {'reportArgumentType': 1, 'reportCallIssue': 1, 'reportPrivateUsage': 3},
+    'host/tools/render/shoulder_checked.py': {'reportPrivateUsage': 3},
     'host/tools/render/shoulder_hosed.py': {'reportGeneralTypeIssues': 1, 'reportPrivateUsage': 10, 'reportUnusedVariable': 1},
     'host/tools/render/shoulder_kinematics.py': {'reportOperatorIssue': 4},
     'host/tools/render/shoulder_laid.py': {'reportPrivateUsage': 2},

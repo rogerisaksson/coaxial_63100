@@ -358,7 +358,7 @@ def main(argv=None):
         bent = m.draw(still + hub + turning + cables, yaw=60.0, pitch=22.0, px=TILE_PX, half=0.17,
                       centre=(0.01, 0.03, 0.0))
         least = gap(look, sz, shaped=shaped)
-        sheet = Image.new('RGB', (2400, 692), (18, 18, 18))
+        sheet = Image.new('RGB', (2400, 692), m.PAPER)
         for i, img in enumerate((apart, straight, bent, cut)):
             sheet.paste(img, (TILE_PX * i, 92))
         pen = ImageDraw.Draw(sheet)
@@ -370,13 +370,13 @@ def main(argv=None):
                   ' %s, hub %s, base %s | apart | straight | bent %.0f deg | cut' % (
                       look, shape, ' with honeycomb pockets' if comb else '', kl.apart(), sz['flange'], sz['collar'],
                       screws['flange'], socket, ' heads sunk' if sunk else ' via steel sleeves', armed,
-                      screws['hub'], screws['base'], last), (235, 235, 235)),
+                      screws['hub'], screws['base'], last), m.INK),
                  ('hand, measured x1.5 (swing %.0f, lateral %.0f, torsion %.0f N m, axial %.0f N): %s' % (
                      ld['swing'] / 1e3, ld['lateral'] / 1e3, ld['torsion'] / 1e3, ld['axial'],
-                     ' | '.join('%s x%.2f' % kv for kv in sz['margins'].items())), (200, 200, 200)),
+                     ' | '.join('%s x%.2f' % kv for kv in sz['margins'].items())), m.FAINT),
                  ('finite elements (%.1f mm voxels, printed with its layers across %s): %s' % (
                      fem['h'], fem['layers'], ' | '.join('%s x%.2f' % kv for kv in fem['margins'].items())),
-                  (200, 200, 200)),
+                  m.FAINT),
                  ('least gap, still vs turning, %.0f..%.0f deg: %s | cables: 8 mm bundle in %.0f mm bores %.1f mm off '
                   'the axis, a flat cable rolling in the cassette' % (
                       drives.TRAVEL['knee'] + ('%.1f mm' % (least * 1e3) if least >= TOUCH_M else 'COLLIDES',
@@ -384,7 +384,7 @@ def main(argv=None):
                   (150, 220, 150) if least >= TOUCH_M else (235, 120, 120))]
         for i, (text, colour) in enumerate(lines):
             pen.text((12, 6 + 21 * i), text, fill=colour)
-        path = os.path.join(args.out, 'montering_%02d.png' % look)
+        path = os.path.join(args.out, m.PICTURE % look)
         sheet.save(path)
         print(path, '%.1f mm' % (least * 1e3))
     return 0

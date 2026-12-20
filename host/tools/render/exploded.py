@@ -121,7 +121,7 @@ def main(argv=None):
         view = m.draw(parts, yaw=yaw, pitch=12.0, px=px, half=half, centre=centre)
         box = ImageChops.difference(view, Image.new('RGB', view.size, view.getpixel((0, 0)))).getbbox()
         views.append(view.crop(box) if box else view)
-    sheet = Image.new('RGB', (sum(v.width for v in views) + 120, max(v.height for v in views) + 70), (18, 18, 18))
+    sheet = Image.new('RGB', (sum(v.width for v in views) + 120, max(v.height for v in views) + 70), m.PAPER)
     pen, x = ImageDraw.Draw(sheet), 40
     for view in views:
         sheet.paste(view, (x, 50))

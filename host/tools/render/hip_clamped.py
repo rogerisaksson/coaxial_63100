@@ -61,8 +61,8 @@ COME, HARNESS = (-math.sqrt(0.5), -math.sqrt(0.5)), ('leads', 'pipe', 'riser', '
 #: The nipple on the pin's housing's cap (`hip_frame.CAP`), where the bus turns into the pin's bore: its reach and
 #: radius, m.
 NIP_M = (0.007, 0.004)
-#: A band's ends in from its motor's, each and both, m.
-IN_M, BOTH_M = 0.002, 0.004
+#: A band's ends in from its motor's, m.
+IN_M = 0.002
 #: The steel plate's toothed sector, from and to round the roll's axis, deg; the pinion's corners.
 SECTOR_LO, SECTOR_HI, PINION_N = 38.0, 142.0, 30
 
@@ -203,7 +203,7 @@ def _built():
     stack = _local(stacks['yaw'], True)
     wall = (hl.shell('hip_yaw', stack['motor'][2]) if hl.caught('hip_yaw')
             else 1e-3 * ks.band(hl.loads()['moment'][1], 1e3 * stack['motor'][2],
-                                1e3 * (stack['motor'][1] - stack['motor'][0] - BOTH_M)))
+                                1e3 * (stack['motor'][1] - stack['motor'][0] - hl.BAND_IN_M)))
     yaw = drive(stack, wall, math.pi, far=-0.5 * math.pi, travel=YAWED, come=COME, fit=hl.caught('hip_yaw'),
                  tube=_tube(stack['motor'][2]))
     yaw['pipe'], mouth_y, way_y = _leant(yaw['pipe'], yaw['fitting'], yaw['at'], (0.0, -1.0), LEANT)
@@ -340,13 +340,13 @@ def main(argv=None):
              ((0.0, 0.0, 0.0), 150.0, 15.0), ((0.0, 0.0, 0.0), 40.0, 25.0), ((0.0, 0.0, fold), 90.0, 5.0),
              ((0.0, 0.0, back), 90.0, 5.0), ((0.0, 40.0, -20.0), 0.0, 5.0)]
     px = 620
-    sheet = Image.new('RGB', (px * 4, px * 2 + 30), (18, 18, 18))
+    sheet = Image.new('RGB', (px * 4, px * 2 + 30), m.PAPER)
     for i, (pose, yaw, pitch) in enumerate(looks):
         sheet.paste(m.draw(posed(*pose, only=HARNESS if i == 3 else None), yaw=yaw, pitch=pitch, px=px, half=0.21,
                            centre=(0.0, -0.02, -0.03)),
                     (px * (i % 4), 30 + px * (i // 4)))
     ImageDraw.Draw(sheet).text((12, 8), 'hip: ahead | from its side | behind | its harness alone | above | folded %.0f | back'
-                               ' %.0f | out 40' % (-fold, back), fill=(235, 235, 235))
+                               ' %.0f | out 40' % (-fold, back), fill=m.INK)
     sheet.save(args.out)
     print(args.out)
     own = 1e3 * float(mechatronics.materials()['hoses']['bus'][4])

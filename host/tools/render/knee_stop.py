@@ -34,7 +34,7 @@ def stop(ahead=0.0, step=2.5, coarse=4):
     from machine.body import drives
     _p, _c, still, turning = kc.bodies(ahead=ahead)
     moving = {k: v for k, v in turning.items() if k != 'output ring'}     # the output ring rides its bearing
-    h = 0.006
+    h = km.NEAR_M
     a = km._points([t for v in still.values() for t in v])
     near = km.tree(a)
     pts = km._points([t for v in moving.values() for t in v])

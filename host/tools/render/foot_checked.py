@@ -33,7 +33,7 @@ def _pads():
     from machine.body.figure import BALL, HEEL, TOE_M
     from tools.render import foot, sized
     push, tip, run = sized.torque('ankle'), BALL + TOE_M, foot.sole_run()
-    ball = (1e3 * (run[-2][0] - foot.ARCH_IN), 1e3 * (tip - 0.004))
+    ball = (1e3 * (run[-2][0] - foot.ARCH_IN), 1e3 * (tip - foot.TIP_IN_M))
     return {'ball': (push / (1e3 * BALL), 1e3 * BALL, ball), 'toe': (push / (1e3 * tip), 1e3 * tip, (1e3 * BALL, ball[1])),
             'heel': (push / (1e3 * HEEL), -1e3 * HEEL, (-1e3 * HEEL, 1e3 * (run[0][0] + foot.ARCH_IN)))}
 

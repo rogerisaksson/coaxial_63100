@@ -13,6 +13,8 @@ from tools.render import primitives
 
 #: The least height left between the roofs for a row of cells, m: a solid band under it.
 ROW_M = 0.002
+#: How many corners a net's disc, a pad and an open round are drawn with: a true circle's (`primitives.CIRCLE`).
+ROUND_N = 96
 
 
 def caged(inner, outer, x0, x1, cell, side, strut, *, edge, gap=None):
@@ -91,8 +93,9 @@ def netted(x0, x1, within, cell, strut, pads=(), void=None):
 
     def make():
         from tools.render import csg
-        disc: Any = primitives._prism(csg.circle2d(within + 0.5 * strut, 96), 0.0, tall, 0)
+        disc: Any = primitives._prism(csg.circle2d(within + 0.5 * strut, ROUND_N), 0.0, tall, 0)
         holes = []
+        # known(form: a hexagon's six corners, 30 to 390 deg)
         shape = np.array([(corner * math.cos(t), corner * math.sin(t)) for t in np.radians(np.arange(30.0, 390.0, 60.0))])
         hole = csg.inset2d(csg.oriented(shape, ccw=True), 0.5 * strut, True)
         for j in range(-rows, rows + 1):
@@ -102,9 +105,9 @@ def netted(x0, x1, within, cell, strut, pads=(), void=None):
                     continue
                 holes.append(primitives._prism(hole + mid, -0.001, tall + 0.001, 0))
         if void is not None:
-            holes.append(primitives._prism(csg.circle2d(void[1], 96, tuple(void[0])), -0.001, tall + 0.001, 0))
+            holes.append(primitives._prism(csg.circle2d(void[1], ROUND_N, tuple(void[0])), -0.001, tall + 0.001, 0))
         body = disc.cut(*holes) if holes else disc
-        solids = [primitives._prism(csg.circle2d(r, 96, tuple(at)), 0.0, tall, 0) for at, r in pads]
+        solids = [primitives._prism(csg.circle2d(r, ROUND_N, tuple(at)), 0.0, tall, 0) for at, r in pads]
         return body.fuse(*solids) if solids else body
-    tris = primitives.kept('netted', make, *key)
+    tris = primitives.kept('netted', make, ROUND_N, *key)
     return tris + np.array((lo, 0.0, 0.0))

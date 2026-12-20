@@ -319,14 +319,14 @@ def sheet(path, title, rows, px=TILE_PX):
     """Lay the views `rows` [[(name, tris, yaw, pitch)]] - each row framed on its own - under `title`, at `path`:
     known(form: the sheet's lines, px, and its inks)."""
     from PIL import Image, ImageDraw
-    out = Image.new('RGB', (4 * px, len(rows) * (px + 30) + 30), (18, 18, 18))
+    out = Image.new('RGB', (4 * px, len(rows) * (px + 30) + 30), m.PAPER)
     pen = ImageDraw.Draw(out)
-    pen.text((12, 8), title, fill=(235, 235, 235))
+    pen.text((12, 8), title, fill=m.INK)
     for j, row in enumerate(rows):
         centre, half = kc.framed([t for _n, tris, _y, _p in row for t in tris])
         for i, (name, tris, yaw, pitch) in enumerate(row):
             out.paste(m.draw(tris, yaw=yaw, pitch=pitch, px=px, half=half, centre=centre), (px * i, 60 + (px + 30) * j))
-            pen.text((px * i + 12, 40 + (px + 30) * j), name, fill=(200, 200, 200))
+            pen.text((px * i + 12, 40 + (px + 30) * j), name, fill=m.FAINT)
     out.save(path)
 
 

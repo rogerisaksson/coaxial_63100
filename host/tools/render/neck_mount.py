@@ -31,7 +31,7 @@ from tools.render import mounting as m  # noqa: E402
 from tools.render import neck_laid as nl  # noqa: E402
 from tools.render import primitives  # noqa: E402
 from tools.render import shoulder_laid as sl  # noqa: E402
-from tools.render import sized  # noqa: E402
+from tools.render import sized, sockets  # noqa: E402
 
 #: The head's parts' frame in the torso's: x up the head's axis, y ahead, z to the robot's left; the bay's: x
 #: ahead - its boards behind its puck -, y up, z to the right. Rows: where each of a frame's axes points.
@@ -45,11 +45,11 @@ NODS, TURNS = ('neck plate', 'cheek', 'crown', 'head drive'), ('head ring', 'car
 #: The skin's cells about the head's axis: a row's height, m, and the bearings round.
 CELL_M, BEARINGS = 0.0025, 96
 #: The air round the neck's band in its cup, the cup's run past the band's ends, the ears' pad over the crossbar, m.
-CUP_M, CUP_PAST_M, PAD_Y = 0.0003, 0.0005, 0.016
+CUP_M, CUP_PAST_M, PAD_Y = nl.CUP_M, 0.0005, 0.016
 #: The bay's puck's wall past the least printed one, the room round a board in its cup, the skin's samples' step, m.
 PUCK_M, BOARD_FIT_M, SKIN_STEP_M = 0.0045, 5e-4, 0.0005
 #: How many corners a tube is drawn with.
-TUBE_N = 40
+TUBE_N = em.TUBE_N
 
 
 def _put(tris, at, turn=None):
@@ -120,11 +120,11 @@ def still(socket='torx', low=None):
     seat_y = lay['seat'][0]
     block = crossbar_block(lay) + neck_clamp(lay)
     foot = seat_y - nl.SEAT_M
-    e = tube - 0.0012 - em.BORE_R - 0.003
+    e = sockets.bored(tube, em.BORE_R)
     spine_ld = kl.loads('spine')
     dress, limb = em._limb(foot, -1.0, tube, -e, socket, False, spine_ld)
     low = float(_spine()[1]) if low is None else low
-    spine = (_put(em._rounded(em.oval(em.flanged(tube, spine_ld)[2]), seat_y, foot, em.PLATE, r=0.002) + dress + limb,
+    spine = (_put(em._rounded(em.oval(em.flanged(tube, spine_ld)[2]), seat_y, foot, em.PLATE, r=em.SOFT_M) + dress + limb,
                   (0.0, 0.0, spine_z))
              + m.prism(m.circle(tube, TUBE_N, (0.0, spine_z)), low, foot - em.FLANGE_M, em.CARBON))
     neck = _put(em.drum(can, m0, m1, em.SERVO) + em.drum(ring, h0, h1, em.GEAR), (0.0, ny, nz))
@@ -257,12 +257,12 @@ def nodding():
     (p0, _p1), out, yaw, head = lay['plate'], lay['band'][2], lay['yaw'], lay['head']
     plate = em._rounded(_plate(ring, p0 - ny), web0, web1, em.CARBON, axis=0, r=0.001) + _hub(web1, 1.0)
     (low, high), (rear, front) = lay['patch']
-    cheek = em._rounded([(low, rear), (low, front), (high, front), (high, rear)], c0, c1, em.FRAME, axis=0, r=0.002)
+    cheek = em._rounded([(low, rear), (low, front), (high, front), (high, rear)], c0, c1, em.FRAME, axis=0, r=em.SOFT_M)
     for at in ((y, z) for y in (low + nl.EDGE_M, high - nl.EDGE_M) for z in (rear + nl.EDGE_M, front - nl.EDGE_M)):
         plate += em.drum(em.HEAD[0], web1, web1 + 0.001, em.BOLT, at)
     can, gear = head['can'], head['gear']
     shoe = em._rounded(cl.cupped((0.0, 0.0), out + sl.PLAY_M, p0 - ny, (-0.5 * nl.SHOE_M, 0.5 * nl.SHOE_M), below=False),
-                       lay['band'][0], lay['band'][1], em.FRAME, axis=0, r=0.0015)
+                       lay['band'][0], lay['band'][1], em.FRAME, axis=0, r=cl.EDGE_M)
     (m0, m1), (h0, h1) = head['motor'], head['house']
     drive = em.drum(can, m0, m1, em.SERVO) + em.drum(gear, h0, h1, em.GEAR)
     return {'neck ring': _put(em.drum(ring, r0, r1, em.OUTPUT), (0.0, ny, nz)),
@@ -313,7 +313,7 @@ def aired(nods=8):
     there."""
     import numpy as np
     from machine.body import drives
-    (ny, nz), h = nl.laid()['neck'], 0.006
+    (ny, nz), h = nl.laid()['neck'], km.NEAR_M
     fixed = km._points([t for name in FIXED for t in still()[name]])
     moved = km._points([t for name in NODS for t in nodding()[name]]
                        + [t for name in TURNS for t in turning()[name]]) - (0.0, ny, nz)
@@ -393,12 +393,12 @@ def main(argv=None):
     parser.add_argument('out')
     args = parser.parse_args(argv)
     views = [(0.0, 0.0, 25.0, 12.0), (0.0, 0.0, 200.0, 12.0), (60.0, 0.0, 90.0, 6.0), (-45.0, 60.0, 250.0, 12.0)]
-    sheet = Image.new('RGB', (760 * len(views), 800), (18, 18, 18))
+    sheet = Image.new('RGB', (760 * len(views), 800), m.PAPER)
     for i, (nod, turn, yaw, pitch) in enumerate(views):
         tris = [t for part in list(posed(nod, turn).values()) + list(nh.posed(nod).values()) for t in part]
         sheet.paste(m.draw(tris, yaw=yaw, pitch=pitch, px=760, half=0.2, centre=(0.0, 0.37, 0.0)), (760 * i, 40))
     ImageDraw.Draw(sheet).text((12, 10), 'neck and head: upright from ahead | from behind | nodded 60 | back 45, turned 60',
-                               fill=(235, 235, 235))
+                               fill=m.INK)
     sheet.save(args.out)
     print(args.out)
     return 0

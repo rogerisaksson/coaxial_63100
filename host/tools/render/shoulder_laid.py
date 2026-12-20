@@ -295,8 +295,8 @@ def held():
     stop = ld['swing'] / (1e3 * lay['meet'])
     bend, _far, near = wound()
     hose = float(mechatronics.materials()['hoses']['bus'][4])
-    return {'hub screws': m5 / (0.8 * hub), 'hub slip at 1x': kl.FRICTION * (m5 - 0.8 * hub / k) / (slide / k),
-            'studs': m4 / (0.8 * pull), 'plate': carbon * wide * sz['plate'] ** 2 / (6.0 * pull * (sz['studs'] - circle)),
+    return {'hub screws': m5 / (kl.PULLED * hub), 'hub slip at 1x': kl.FRICTION * (m5 - kl.PULLED * hub / k) / (slide / k),
+            'studs': m4 / (kl.PULLED * pull), 'plate': carbon * wide * sz['plate'] ** 2 / (6.0 * pull * (sz['studs'] - circle)),
             'foot': kl.ACROSS * allow * wide * sz['foot'] ** 2 / (6.0 * pull * (1e3 * WASHER_M + 0.5)),
             'mouth': _mouth(sz['collar'], arbor, tilt, ld, push),
             'spigot': allow * 2.0 * spigot * deep * deep / (6.0 * tilt),

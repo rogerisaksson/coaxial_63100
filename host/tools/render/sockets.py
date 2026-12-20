@@ -21,6 +21,15 @@ from tools.render import knee_loads as kl  # noqa: E402
 
 #: The most collar a socket's mouth is given, mm (`collared`); the cells a cut collar's section is read on, mm.
 COLLARS, CUT_MM = 24, 0.2
+#: A limb's spigot's surface in from its tube's outside - the stock's wall and the bond's line -, m, and the least wall
+#: the cables' bore leaves it, m.
+SPIGOT_IN_M, BORE_WALL_M = 0.0012, 1e-3 * kl.WALL
+
+
+def bored(tube, bore_r):
+    """How far off a limb's tube's axis, `tube` m round, its cables' bore of `bore_r` stands, m: as far as the spigot's
+    least wall lets it, onto the swing's neutral axis."""
+    return tube - SPIGOT_IN_M - bore_r - BORE_WALL_M
 
 
 def stock_wall(r):

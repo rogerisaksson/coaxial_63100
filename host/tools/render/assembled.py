@@ -19,6 +19,8 @@ from typing import Any
 if __package__ in (None, ''):
     sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 
+from tools.render import primitives  # noqa: E402
+
 #: How fine a model's outline is told along its axis, mm.
 STEP = 0.25
 #: The picture's side, px, and the room round the units in it as a share of their longest side.
@@ -90,7 +92,7 @@ def assembly():
         if part is None:
             missed.append(joint)
             continue
-        across = np.cross(way, (0.0, 0.0, 1.0) if abs(way[2]) < 0.9 else (1.0, 0.0, 0.0))
+        across = np.cross(way, (0.0, 0.0, 1.0) if abs(way[2]) < primitives.ALONG else (1.0, 0.0, 0.0))
         plane = cq.Plane(origin=tuple(foot), xDir=tuple(across / np.linalg.norm(across)), normal=tuple(way))
         out.add(part, name='%s %s' % (joint, kind), loc=cq.Location(plane))
     return out, missed

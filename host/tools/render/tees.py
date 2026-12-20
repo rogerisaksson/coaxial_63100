@@ -45,8 +45,9 @@ STUB_M, PIPE_LEG, FITTING = 0.004, 0.008, (0.007, PIPE[1] + 0.0016)
 #: between their fittings a quarter circle. The handles a laid hose's cubic is tried with: from, to (shares of its
 #: fittings' reach) and how many.
 LEAN, HANDLES = 0.25 * math.pi, (0.1, 1.2, 45)
-#: A pipe's root's collar's radius, m; a T-cross's body's over its stem: as far round as its arms' bends reach.
-COLLAR_R, BODY_R = PIPE[1] + 0.0018, PIPE[0]
+#: A pipe's root's collar past the pipe's radius and its own radius, m; a T-cross's body's over its stem: as far round as its arms' bends reach.
+COLLAR_PAST = 0.0018
+COLLAR_R, BODY_R = PIPE[1] + COLLAR_PAST, PIPE[0]
 #: That collar's ends: in the face it stands on and out of it, m.
 COLLAR_IN, COLLAR_OUT = 0.0012, 0.0015
 #: How many corners a cross's body is drawn with; how densely what carries a clip is sampled, m.

@@ -175,12 +175,12 @@ def main(argv=None):
             centre, half = kc.framed([t for v in posed(0.0, 0.0).values() for t in v])
             for yaw in (90.0, -150.0):
                 views.append((name, m.draw(parts, yaw=yaw, pitch=8.0, px=px, half=1.15 * half, centre=centre)))
-        sheet = Image.new('RGB', (4 * px, 2 * (px + 30)), (18, 18, 18))
+        sheet = Image.new('RGB', (4 * px, 2 * (px + 30)), m.PAPER)
         pen = ImageDraw.Draw(sheet)
         for i, (name, img) in enumerate(views):
             x, y = px * (i // 2), (px + 30) * (i % 2)
             sheet.paste(img, (x, y + 30))
-            pen.text((x + 12, y + 10), name, fill=(200, 200, 200))
+            pen.text((x + 12, y + 10), name, fill=m.FAINT)
         sheet.save(args.out)
         print(args.out)
     return 0

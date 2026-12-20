@@ -45,6 +45,8 @@ SKIN_M, MARK_M, OVER_M = 0.0002, 0.0003, 0.0004
 LIGHT_X, LIGHT_Y, LIGHT_Z, AMBIENT, LIT = 0.4, 0.75, 0.55, 0.35, 0.65
 #: The sheets' ground, a byte; a picture's width, px, and the most dots a triangle is drawn with.
 GROUND, TILE_PX, DOTS_MOST = 18.0, 760, 120000
+#: A sheet's paper, the ground's own; its title's ink, and its pictures' names'.
+PAPER, INK, FAINT = (18, 18, 18), (235, 235, 235), (200, 200, 200)
 #: Each look's picture, in the folder asked.
 PICTURE = 'montering_%02d.png'
 NAMES = {'cradle': 'bridge + clamp', 'sleeve': 'sleeve + clamp', 'saddle': 'saddle block + clamp'}
@@ -244,14 +246,14 @@ def main(argv=None):
         holder, flange, screws, socket, sunk, threads = LOOKS[look]
         apart = draw(scene(look, True))
         together = draw(scene(look, False), yaw=-40.0, half=0.115, centre=(0.0, 0.05, 0.0))
-        sheet = Image.new('RGB', (apart.size[0] * 2, apart.size[1] + 52), (18, 18, 18))
+        sheet = Image.new('RGB', (apart.size[0] * 2, apart.size[1] + 52), PAPER)
         sheet.paste(apart, (0, 52))
         sheet.paste(together, (apart.size[0], 52))
         pen = ImageDraw.Draw(sheet)
         pen.text((12, 8), '%d: holder %s, flange %s 66 x 12 mm, %d x M4 %s%s into %s - apart | together, from the '
                  'stator' % (look, NAMES[holder], flange, screws, socket,
                              ' (heads sunk)' if sunk else ' via steel sleeves',
-            'a tapped steel ring' if threads == 'ring' else 'brass inserts'), fill=(235, 235, 235))
+            'a tapped steel ring' if threads == 'ring' else 'brass inserts'), fill=INK)
         pen.text((12, 28), 'grey: printed CF polymer (holder, spigot 35.6 x 50 mm, bonded) | dark: carbon (tube 40 x 2,'
                  ' clamp) | bright: steel | magenta: servo', fill=(170, 170, 170))
         path = os.path.join(args.out, PICTURE % look)

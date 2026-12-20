@@ -195,8 +195,8 @@ def held():
         tilt = math.hypot(ld['lateral'], ld['torsion']) + (head['torsion'] if name == 'neck' else 0.0)
         pull = 2.0 * tilt / (count * circle)
         slide = max(ld['swing'], head['lateral'] if name == 'neck' else 0.0) / (count * circle)
-        out[name + ' hub screws'] = m5 / (0.8 * pull)
-        out[name + ' hub slip at 1x'] = kl.FRICTION * (m5 - 0.8 * pull / k) / (slide / k)
+        out[name + ' hub screws'] = m5 / (kl.PULLED * pull)
+        out[name + ' hub slip at 1x'] = kl.FRICTION * (m5 - kl.PULLED * pull / k) / (slide / k)
     can = 1e3 * lay['head']['can']
     out['yoke web'] = carbon / _web(float(sz['web']))
     (low, high), (rear, front) = lay['patch']
@@ -225,8 +225,8 @@ def held():
     lens = 2e3 * math.sqrt(max(0.0, ra * ra - ((apart * apart + ra * ra - rb * rb) / (2.0 * apart)) ** 2))
     out['block web'] = lens / sized.neck(wide, 'neck')   # the cradle's width across the neck, bolted by 4xM5
     pull_b = (neck['lateral'] + head['torsion']) / (2.0 * (wide - 7.0)) + max(neck['swing'], head['lateral']) / EARS_MM + head['axial'] / 4.0
-    out['block screws'] = m5 / (0.8 * pull_b)
-    out['crown screws'] = m5 / (0.8 * (head['lateral'] + head['torsion']) / CROWN_MM)
+    out['block screws'] = m5 / (kl.PULLED * pull_b)
+    out['crown screws'] = m5 / (kl.PULLED * (head['lateral'] + head['torsion']) / CROWN_MM)
     tube = sized.tube(math.hypot(spine['swing'], spine['lateral']), spine['torsion'], spine['axial'],
                       1e3 * lay['seat'][2])
     out['spine tube'] = carbon / tube[2]
@@ -235,7 +235,7 @@ def held():
     out['spine foot'] = min(allow / most, kl.ACROSS * allow / along)   # printed standing: its bending across
     reach = tuple(1e3 * v for v in em.flanged(lay['seat'][2], spine)[1])
     pull = spine['swing'] / (4.0 * reach[1]) + spine['lateral'] / (4.0 * reach[0]) + spine['axial'] / 4.0
-    out['spine foot screws'] = m4 / (0.8 * pull)
+    out['spine foot screws'] = m4 / (kl.PULLED * pull)
     arm, mount = placed(), sl.laid()                     # the drum's rib, turned up, leans in over the plate
     rim = (arm['arm'][0] - (mount['cant'] + mount['mouth']) * math.cos(arm['lean'])
            - (mount['meet'] + 0.5 * sl.RIB_UP) * math.sin(arm['lean']))

@@ -32,7 +32,7 @@ def aired(step=5.0, ease=3.0):
     """Least air, m, between Stage-1 turning sr.parts + Stage 2 and the fixed fork across `sr.TRAVEL`."""
     import numpy as np
     from tools.render import shoulder_mount as sm
-    piv, h, near = np.array([sr.X_ABD, 0.0, 0.0]), 0.006, sr.laid()['pin'] + sr.BUSH_M + PAST_M
+    piv, h, near = np.array([sr.X_ABD, 0.0, 0.0]), km.NEAR_M, sr.laid()['pin'] + sr.BUSH_M + PAST_M
     fixed = km._points([t for t in sr.parts()['still'] if np.hypot(t[0][:, 0] - sr.X_ABD, t[0][:, 1]).min() > near - 0.001]
                        + sm.still()['crossbar'], STEP_M)
     fork = km.tree(fixed)
@@ -81,7 +81,7 @@ def main(argv=None):
     ap.add_argument('out')
     args = ap.parse_args(argv)
     views = ((0.0, 28.0, 14.0), (0.0, -155.0, 14.0), (sr.TRAVEL[1], 25.0, 12.0), (sr.TRAVEL[0], 35.0, 12.0))
-    sheet = Image.new('RGB', (760 * len(views), 800), (18, 18, 18))
+    sheet = Image.new('RGB', (760 * len(views), 800), m.PAPER)
     for i, (roll, yaw, tilt) in enumerate(views):
         tris = [t for part in sm.posed(0.0, roll, chest=True).values() for t in part]
         sheet.paste(m.draw(tris, yaw=yaw, pitch=tilt, px=760, half=0.19, centre=(0.04, -0.05, -0.04)), (760 * i, 40))

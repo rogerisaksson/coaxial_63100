@@ -21,16 +21,14 @@ if __package__ in (None, ''):
     sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 
 from machine.body import mechatronics  # noqa: E402
-from tools.render import knee_loads as kl  # noqa: E402
+from tools.render import knee_loads as kl, primitives  # noqa: E402
 
 #: The penalty, the filter's reach in voxels, the optimality step's largest move, its iterations, the void's share
 #: of the solid's modulus, Poisson's ratio.
-PENALTY, REACH, MOVE, ROUNDS, VOID, NU = 3.0, 1.6, 0.2, 60, 1e-6, 0.35
+PENALTY, REACH, MOVE, ROUNDS, VOID, NU = 3.0, 1.6, 0.2, 60, 1e-6, kl.POISSON
 #: The printed polymer across its layers as a share of along (knee_loads.ACROSS); its density, kg/m3: the printed
 #: frame's material's (`materials.toml`).
 ACROSS_SHARE, DENSITY = kl.ACROSS, float(mechatronics.materials()['paht_cf_kg_m3'])
-#: Kept under a quotient that may have nothing below it: far under any number met here.
-TINY = 1e-30
 #: How far a layer's edge may stand out past the fourth under it, its square, the smooth field's cells; what a cell taken
 #: away reads there, mm: just outside; what a kept voxel reads at the least, voxels: well inside.
 LEDGE2, OUTSIDE, KEPT_IN = 17.5, 0.15, 0.35
@@ -143,7 +141,7 @@ def optimise(basis, cells, design, k0, loads, fixed, volume, *, e0, log=None):
         sens = weights @ (sens / sums)
         dv = weights @ (np.ones(len(x)) / sums)
         lo, hi, new = 0.0, 1e12, x
-        while (hi - lo) / (hi + lo + TINY) > 1e-4:
+        while (hi - lo) / (hi + lo + primitives.TINY) > 1e-4:
             mid = 0.5 * (lo + hi)
             new = np.clip(x * np.sqrt(np.maximum(-sens, 0.0) / (dv * mid)), np.maximum(x - MOVE, 0.0),
                           np.minimum(x + MOVE, 1.0))
@@ -264,7 +262,7 @@ def stl(path, mesh, solid):
     import numpy as np
     p = faces(mesh.p, mesh.t[:, solid])
     normal = np.cross(p[:, 1] - p[:, 0], p[:, 2] - p[:, 0])
-    normal /= np.linalg.norm(normal, axis=1, keepdims=True) + TINY
+    normal /= np.linalg.norm(normal, axis=1, keepdims=True) + primitives.TINY
     rec = np.zeros(len(p), dtype=[('n', '<f4', 3), ('v', '<f4', (3, 3)), ('a', '<u2')])
     rec['n'], rec['v'] = normal, p
     with open(path, 'wb') as f:

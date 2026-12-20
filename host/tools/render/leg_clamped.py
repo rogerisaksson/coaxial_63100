@@ -36,6 +36,7 @@ from tools.render import knee_stop  # noqa: E402
 from tools.render import leaves  # noqa: E402
 from tools.render import sized as ks  # noqa: E402
 from tools.render import mounting as m  # noqa: E402
+from tools.render import sockets  # noqa: E402
 from tools.render.knee_loads import stated  # noqa: E402
 
 #: The fork on the ankle's cross: its arms' inner face off the leg's middle and their thickness, the bosses round
@@ -50,7 +51,7 @@ HORN_X, HORN_M = 0.004, 0.009
 SPREAD, HEEL, COVER_M = 50.0, ('foot', 'plate', 'soles', 'heel bar', 'leaf ankle', 'leaf ankle_roll'), 0.002
 STEEL = leaves.STEEL
 #: The lever: its band clear of the drive's still housing, its lug's root in the band, its boss past the ball's, m.
-SPLIT_M, INTO_M, BOSS_PAST_M = 0.0025, 0.0005, 0.003
+SPLIT_M, INTO_M, BOSS_PAST_M = em.SPLIT_M, 0.0005, 0.003
 #: A cover: past what its lever sweeps, rad, over its pin's head, m; its three arms' bearings under the drive, ahead of
 #: its lever and its rod, deg, their roots in the clamp, m, and their radius for the cover's thickness.
 SWEEP_PAST, PIN_PAST_M, ARM_ROOT_M, ARM_SHARE = 0.2, 0.0015, 0.008, 1.75
@@ -58,7 +59,7 @@ ARM_FORE, ARM_LOW, ARM_AFT = 135.0, 165.0, 195.0
 #: A seat's root in the yoke, m; a cone's radius at the horn and at the shaft's ends, a share of the shaft's.
 SEAT_IN_M, CONE_SHARE = 0.002, 1.4
 #: How many corners a tube is drawn with; how densely a surface is sampled, m.
-TUBE_N, STEP_M = 40, 0.002
+TUBE_N, STEP_M = em.TUBE_N, 0.002
 
 
 @functools.lru_cache(maxsize=8)
@@ -263,7 +264,7 @@ def _shank_cached(robot):
         fork += em._rounded(arm, x0, x1, em.FRAME, axis=0, r=cl.EDGE_M, steps=1)
     out['fork'] = fork
     face_f = y_b + em.SEAT_M
-    e = r_s - 0.0012 - em.BORE_R - 0.003
+    e = sockets.bored(r_s, em.BORE_R)
     dress, limb = em._limb(face_f, 1.0, r_s, -e, 'torx', False, foot_ld)
     out['fork flange'] = [(tri + (bone, 0.0, ahead), c) for tri, c in dress + limb]
     _top, low = kc.seats(ahead)
@@ -307,7 +308,7 @@ def stop(ahead, step=2.5, coarse=4):
     _p, _c, still, turning = kc.bodies(ahead=ahead)
     still = dict(still, **thigh(ahead))
     moving = dict({k: v for k, v in turning.items() if k != 'output ring'}, **shank())
-    h = 0.006
+    h = km.NEAR_M
     a = km._points([t for v in still.values() for t in v])
     near = km.tree(a)
     pts = km._points([t for v in moving.values() for t in v])
@@ -331,7 +332,7 @@ def _air(still, low, deg):
     import numpy as np
     from scipy.spatial import KDTree
     at = low @ km.rx(float(deg)).T
-    tree, lo, hi, gaps = KDTree(at), at.min(axis=0) - 0.006, at.max(axis=0) + 0.006, []
+    tree, lo, hi, gaps = KDTree(at), at.min(axis=0) - km.NEAR_M, at.max(axis=0) + km.NEAR_M, []
     for name, part in still.items():
         tris = np.array([tri for tri, _c in part])
         by = tris[np.all((tris.max(axis=1) > lo) & (tris.min(axis=1) < hi), axis=1)]
@@ -392,16 +393,16 @@ def main(argv=None):
     parts = bodies(lead, flex=90.0)
     centre, half = kc.framed(parts)
     views.append(('the knee bent 90 deg', m.draw(parts, yaw=70.0, pitch=15.0, px=px, half=half, centre=centre)))
-    sheet = Image.new('RGB', (2 * px, 2 * (px + 30) + 30), (18, 18, 18))
+    sheet = Image.new('RGB', (2 * px, 2 * (px + 30) + 30), m.PAPER)
     pen = ImageDraw.Draw(sheet)
     pen.text((12, 8), "leg: the hip as sketched, its thigh's neck and bone %.0f mm ahead of the knee's axis, the knee's"
              " clamps, the shank's bone to the ankle's fork, the arched foot on its soft soles and two leaf springs"
              % (1e3 * lead),
-             fill=(235, 235, 235))
+             fill=m.INK)
     for i, (name, img) in enumerate(views):
         x, y = px * (i % 2), 30 + (px + 30) * (i // 2)
         sheet.paste(img, (x, y + 30))
-        pen.text((x + 12, y + 10), name, fill=(200, 200, 200))
+        pen.text((x + 12, y + 10), name, fill=m.FAINT)
     sheet.save(args.out)
     (limit, why), (reach, what) = stop(lead), heel()
     print(args.out, 'the leg folds to %.1f deg, set by %s; the hip straight, its foot clears the hip to %.1f deg, set '

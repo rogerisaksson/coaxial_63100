@@ -27,6 +27,9 @@ AIR_M, BIN_M, GAP_DEG, REACH_M = 0.002, 0.002, 10.0, 0.015
 #: least more a plate more must keep - a plate more is a joint more: two faces and their ties -; the least plate,
 #: m; the raster the heights are weighed on, m.
 GRIP_M, GRIP_WEIGHT, MARGINAL, LEAST_M, PIXEL_M = 0.004, 50.0, 0.02, 0.006, 0.00075
+#: The nearest the axis a sector's air is told as a bearing's, how densely a part is sampled and what a sector's outer
+#: radius is rounded up by, m.
+AXIS_M, STEP_M, ROUND_UP_M = 0.005, 0.0015, 5e-5
 #: The yaw the link is swept through, deg (`trunk_room.YAWED`), and the plates' names, from the lowest.
 NAMES = ('plate a', 'plate b', 'plate c', 'plate d', 'plate e', 'plate f')
 
@@ -47,7 +50,7 @@ def _sectors(b, r, turning, air):
         sel = (b - g0) % 360.0 <= (g1 - g0) + 1e-6
         lo, hi = (g0 - tm.YAWED[1], g1 - tm.YAWED[0]) if turning else (g0, g1)     # a yaw turns bearings back
         rr = r[sel]
-        pad = math.degrees(air / max(float(rr.min()), 0.005))
+        pad = math.degrees(air / max(float(rr.min()), AXIS_M))
         span = min(hi - lo + 2.0 * pad, 360.0)
         out.append((max(float(rr.min()) - air, 0.0), float(rr.max()) + air, lo - pad, lo - pad + span))
     return out
@@ -69,7 +72,7 @@ def told():
         for name, tris in links[link].items():
             if not tris:
                 continue
-            p = km._points(tris, 0.0015)
+            p = km._points(tris, STEP_M)
             y, r = p[:, 1] + hip[1], np.hypot(p[:, 0], p[:, 2])
             b = np.degrees(np.arctan2(p[:, 2], p[:, 0])) % 360.0
             air = 0.0 if name == 'yaw band' else AIR_M
@@ -80,7 +83,7 @@ def told():
                     continue
                 for r0, r1, b0, b1 in _sectors(b[sel], r[sel], turning, air):
                     r0 = 0.0 if r0 < shell + wall and name != 'yaw band' else r0
-                    s = (round(r0, 4), round(r1 + 5e-5, 4), math.floor(b0), math.ceil(b1), y0 - air, y0 + BIN_M + air)
+                    s = (round(r0, 4), round(r1 + ROUND_UP_M, 4), math.floor(b0), math.ceil(b1), y0 - air, y0 + BIN_M + air)
                     alike = [n for n, (_q, q) in enumerate(runs) if q[:4] == s[:4] and q[5] >= s[4] - 1e-9]
                     if alike:
                         runs[alike[-1]] = (name, runs[alike[-1]][1][:5] + (s[5],))
@@ -142,7 +145,7 @@ def _sources():
     from tools.render import trunk_rods, trunk_yokes
     mods = (hip_clamped, hip_frame, hip_laid, knee_clamped, roomed, trunk_clamped, trunk_laid, trunk_rods, trunk_yokes)
     return [pathlib.Path(inspect.getfile(m)).read_bytes() for m in mods] + [inspect.getsource(f) for f in (_sectors, told, _box, stack, _work)] + [
-        AIR_M, BIN_M, GAP_DEG, REACH_M, GRIP_M, GRIP_WEIGHT, MARGINAL, LEAST_M, PIXEL_M, mechatronics.cache_id(),
+        AIR_M, BIN_M, GAP_DEG, REACH_M, GRIP_M, GRIP_WEIGHT, MARGINAL, LEAST_M, PIXEL_M, AXIS_M, STEP_M, ROUND_UP_M, mechatronics.cache_id(),
         repr(mechatronics.robot())]
 
 

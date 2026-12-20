@@ -23,6 +23,7 @@ from tools.render import knee_loads as kl  # noqa: E402
 from tools.render import knee_mount as km  # noqa: E402
 from tools.render import mounting as m  # noqa: E402
 from tools.render import shoulder_laid as sl  # noqa: E402
+from tools.render import sockets  # noqa: E402
 from tools.render import tees  # noqa: E402
 
 #: Band pinch relief, gimbal flange thickness, clearance past coil fitting, M4 nut (radius, height), m.
@@ -122,7 +123,7 @@ def _saddle(lay):
     x_half, z_seat = half[1] + RIM_M, half[0] + RIM_M
     y_hi, y_lo = -(out - INTO_M), -lay['top']
     prof = cl.filleted([(y_hi, -z_seat - FLARE_M), (y_hi, z_seat + FLARE_M), (y_lo, z_seat), (y_lo, -z_seat)], r=SADDLE_SOFT_M)
-    return [(tri[:, (2, 0, 1)], col) for tri, col in em._rounded(prof, -x_half, x_half, em.FRAME, axis=2, r=0.002)]
+    return [(tri[:, (2, 0, 1)], col) for tri, col in em._rounded(prof, -x_half, x_half, em.FRAME, axis=2, r=em.SOFT_M)]
 
 
 def _housing(lay, can, ring):
@@ -166,10 +167,10 @@ def turning():
     guard = [(t, cv.BLACK) for t, _c in cl.turned([(g0 + cv.WALL_M, within, g_out),
                                                    (g1, within, g_out)], None)]
     lid = em.drum(g_out, g0, g0 + cv.WALL_M, cv.BLACK)
-    e = tube - 0.0012 - em.BORE_R - 0.003
+    e = sockets.bored(tube, em.BORE_R)
     arm = kl.loads('shoulder')
     dress, limb = em._limb(-lay['down'], -1.0, tube, -e, 'torx', False, arm, along=sl.ALONG, flange_m=em.ARM_FLANGE_M, spigot_share=em.ARM_SPIGOT_SHARE)
-    seat = em._rounded(em.oval(em.flanged(tube, arm, sl.ALONG)[2]), -lay['top'], -lay['down'], em.PLATE, r=0.002) + dress + limb
+    seat = em._rounded(em.oval(em.flanged(tube, arm, sl.ALONG)[2]), -lay['top'], -lay['down'], em.PLATE, r=em.SOFT_M) + dress + limb
     line = sl.coil(0.0, COIL_N)
     return {'drive': drive, 'leads': [], 'guard': guard, 'lid': lid, 'housing': _housing(lay, can, ring),
             'arm saddle': _saddle(lay), 'arm seat': seat,
@@ -205,7 +206,7 @@ def aired(step=10.0, ease=3.0):
     import numpy as np
     from tools.render import shoulder_rolled as sr
     lo, hi = sl.travel()
-    h = 0.006
+    h = km.NEAR_M
     a = km._points([t for name in STILL if name != 'hub plate' for t in still()[name]
                     if name not in ('crossbar foot', 'arbor') or t[0][:, 0].min() > sl.laid()['foot'][1] - 1e-9]
                    + sr.parts()['yoke'])
@@ -243,13 +244,13 @@ def main(argv=None):
     args = parser.parse_args(argv)
     lo, hi = sl.travel()
     views = [(0.0, 35.0, 18.0), (0.0, -150.0, 14.0), (lo, 35.0, 18.0), (hi, 35.0, 18.0)]
-    sheet = Image.new('RGB', (760 * len(views), 800), (18, 18, 18))
+    sheet = Image.new('RGB', (760 * len(views), 800), m.PAPER)
     for i, (turn, yaw, pitch) in enumerate(views):
         tris = [t for part in posed(turn, 0.0, chest=True).values() for t in part]
         sheet.paste(m.draw(tris, yaw=yaw, pitch=pitch, px=760, half=0.18, centre=(0.04, -0.04, -0.04)), (760 * i, 40))
     ImageDraw.Draw(sheet).text((12, 10), 'shoulder pitch (%s): rest ahead | behind | stops %%.0f and %%.0f deg'
                                % ('its board on its motor' if 'board' in sl.laid() else 'boardless')
-                               % (lo, hi), fill=(235, 235, 235))
+                               % (lo, hi), fill=m.INK)
     sheet.save(args.out)
     print(args.out, 'travel %.0f .. %.0f deg' % (lo, hi))
     return 0

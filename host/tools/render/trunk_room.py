@@ -27,6 +27,12 @@ H_M, AIR_M, ROLLS, PITCHES, PAD_M = 0.003, 0.002, 7, 12, 0.12
 #: The yaw the hips' links are swept through round their bands, deg: the scenarios' with a cell more.
 YAWED = (-40.0, 35.1)
 NAMES = ('keel', 'side')
+#: The box's floor under the yaw drives' bands' foot; how densely a part is sampled; a slice of the yaw drive's height
+#: and what of it is looked at from a millimetre under it, m.
+UNDER_M, STEP_M, SLICE_M, SEEN_M = 0.006, 0.002, 0.002, 0.003
+#: A slab's corners' round and its holes', m; a box larger than the yoke each way, cut off under the plates' top, mm,
+#: and its half.
+CORNER_M, HOLE_CORNER_M, CUT_MM, CUT_HALF_MM = 0.003, 0.002, 400.0, 200.0
 
 
 def stated():
@@ -52,7 +58,7 @@ def _sources():
     drawn = [part for name, tris in sorted(parts, key=lambda row: row[0]) if tris
              for part in (name, np.round(np.array([t for t, _c in tris], float), 6).tobytes())]
     return [pathlib.Path(inspect.getfile(m)).read_bytes() for m in mods] + [inspect.getsource(f) for f in (box, _work)] + [
-        H_M, AIR_M, ROLLS, PITCHES, PAD_M, mechatronics.cache_id(), repr(mechatronics.robot())] + drawn
+        H_M, AIR_M, ROLLS, PITCHES, PAD_M, UNDER_M, STEP_M, SLICE_M, SEEN_M, mechatronics.cache_id(), repr(mechatronics.robot())] + drawn
 
 
 def box():
@@ -63,7 +69,7 @@ def box():
     foot = hip[1] + hl.stacks()['yaw']['motor'][0]
     back = ball[2] - 2.0 * tc.PIN_EYE
     across = ball[0] - tr.LEAN_M + 0.010
-    return (-across, foot - 0.006, back), (across, j[1] + tc.EYE_R + 2.0 * H_M, tc.WEB_Z[1])
+    return (-across, foot - UNDER_M, back), (across, j[1] + tc.EYE_R + 2.0 * H_M, tc.WEB_Z[1])
 
 
 def _work():
@@ -77,7 +83,7 @@ def _work():
     grid = roomed.Grid(lo, hi, H_M)
     pad = H_M * round(PAD_M / H_M)
     j, hip = (np.asarray(v, float) for v in tl.joint())
-    step, mirror = 0.002, np.array((-1.0, 1.0, 1.0))
+    step, mirror = STEP_M, np.array((-1.0, 1.0, 1.0))
     near = float(np.linalg.norm(np.clip(hip, lo - pad, hi + pad) - hip)) - 0.010   # turns about the hip, never in
     occupied = np.zeros(grid.shape, bool)
     cut = tuple(slice(int(round(pad / H_M)), int(round(pad / H_M)) + n) for n in grid.shape)
@@ -94,11 +100,11 @@ def _work():
     x, y, z = grid.centres()
     body = np.concatenate([np.array([t for t, _c in pelvis[n]], float).reshape(-1, 3)
                            for n in ('yaw still', 'yaw band', 'yaw guard', 'yaw lid')]) + hip
-    for y0 in np.arange(body[:, 1].min(), body[:, 1].max(), 0.002):
-        at = body[(body[:, 1] >= y0 - 0.001) & (body[:, 1] < y0 + 0.003)]
+    for y0 in np.arange(body[:, 1].min(), body[:, 1].max(), SLICE_M):
+        at = body[(body[:, 1] >= y0 - 0.001) & (body[:, 1] < y0 + SEEN_M)]
         if len(at):
             reach = float(np.hypot(at[:, 0] - hip[0], at[:, 2] - hip[2]).max())
-            occupied |= ((np.hypot(np.abs(x) - hip[0], z - hip[2]) <= reach) & (y >= y0) & (y < y0 + 0.002))
+            occupied |= ((np.hypot(np.abs(x) - hip[0], z - hip[2]) <= reach) & (y >= y0) & (y < y0 + SLICE_M))
     links = {}
     for name in ('yaw', 'roll', 'thigh'):
         pts = km._points([t for part in hc.links()[name].values() for t in part], step)
@@ -210,14 +216,14 @@ def solid(name):
     for x0, x1, loops in plates()[name]:
         lo, hi = (-x1, x1) if name == 'keel' else (x0, x1)
         for outer, holes in loops:
-            ring = [csg.filleted2d(outer, r=0.003)] + [csg.filleted2d(hole, r=0.002) for hole in holes]
+            ring = [csg.filleted2d(outer, r=CORNER_M)] + [csg.filleted2d(hole, r=HOLE_CORNER_M) for hole in holes]
             work = cq.Workplane('YZ', origin=(1e3 * lo, 0.0, 0.0))
             for loop in ring:
                 work = work.polyline([(1e3 * v, 1e3 * w) for v, w in loop]).close()
             slabs.append(work.extrude(1e3 * (hi - lo)).val())
     assert slabs, 'no slab of the ' + name
     floor = 1e3 * tp.stack()[1]
-    below = cq.Solid.makeBox(400.0, 400.0, 400.0, cq.Vector(-200.0, floor - 400.0, -200.0))
+    below = cq.Solid.makeBox(CUT_MM, CUT_MM, CUT_MM, cq.Vector(-CUT_HALF_MM, floor - CUT_MM, -CUT_HALF_MM))
     body = (slabs[0].fuse(*slabs[1:]) if len(slabs) > 1 else slabs[0]).cut(below)     # fused once, cut once
     return cq.Workplane('XY').add(body)
 
@@ -234,7 +240,7 @@ def parts():
     out = {}
     for name in NAMES:
         tris = cad.drawn('trunk frame ' + name, lambda name=name: solid(name), repr(plates()[name]),
-                         inspect.getsource(solid), tp.stack())
+                         inspect.getsource(solid), CORNER_M, HOLE_CORNER_M, CUT_MM, tp.stack())
         out['frame ' + name] = [(t + shift, em.FRAME) for t in tris]
     out['frame side right'] = [((t * (-1.0, 1.0, 1.0))[::-1], c) for t, c in out['frame side']]
     return {**out, **tp.parts()}

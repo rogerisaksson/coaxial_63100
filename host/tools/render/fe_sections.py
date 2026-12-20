@@ -32,6 +32,8 @@ from typing import Any
 if __package__ in (None, ''):
     sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 
+from tools.render import primitives  # noqa: E402
+
 #: How many cuts along the way between a load's patch and the hold, and the share of each end left out (the
 #: patches themselves); how many samples a cut lays across a voxel's side, the spread its outline is smoothed at
 #: (a Gaussian's) and how far either way along it the twist's shear is averaged, of a voxel's side: on a 30 x 10
@@ -48,7 +50,7 @@ def plane(room, centres, h, middle, way, sample):
     (`centres` their middles, mm), two voxels round them - None where fewer than three samples lie inside."""
     import numpy as np
     from scipy import ndimage
-    a = np.cross(way, (1.0, 0.0, 0.0) if abs(way[0]) < 0.9 else (0.0, 1.0, 0.0))
+    a = np.cross(way, (1.0, 0.0, 0.0) if abs(way[0]) < primitives.ALONG else (0.0, 1.0, 0.0))
     a = a / np.linalg.norm(a)
     axes = np.stack([a, np.cross(way, a)])
     near = np.abs((centres - middle) @ way) <= h

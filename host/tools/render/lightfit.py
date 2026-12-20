@@ -48,7 +48,7 @@ def objective(refs):
     sil = lgt = 0.0
     worst_cube = 1.0
     for q, ref_sil, ref_shade, solid in refs:
-        art = wireframe.render(q, 100, 50, colour=False, horizon=False,
+        art = wireframe.render(q, facecheck.COLS, facecheck.ROWS, colour=False, horizon=False,
                                tip=0.0, solid=solid)
         sil += facecheck.iou(facecheck.resample(facecheck.occupancy(art)),
                              ref_sil)

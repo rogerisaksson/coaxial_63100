@@ -18,7 +18,7 @@ if __package__ in (None, ''):
     sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 
 from tools.render import knee_topo as kt  # noqa: E402
-from tools.render import topo_solve  # noqa: E402
+from tools.render import primitives, roomed, topo_solve  # noqa: E402
 from tools.render.topo_outline import outlined  # noqa: E402
 
 #: The penalty, the optimality step's largest move, its rounds, the void's share of the solid's modulus; the
@@ -86,7 +86,7 @@ def filled(drawing, way, h, fine=3):
     from scipy import ndimage
     from tools.render import knee_mount as km
     up = np.asarray(way, float)
-    across = np.cross(up, (1.0, 0.0, 0.0) if abs(up[0]) < 0.9 else (0.0, 1.0, 0.0))
+    across = np.cross(up, (1.0, 0.0, 0.0) if abs(up[0]) < primitives.ALONG else (0.0, 1.0, 0.0))
     turn = np.array((across / np.linalg.norm(across), up, np.cross(across / np.linalg.norm(across), up)))
     cell = h / fine
     points = 1e3 * km._points(drawing, 1e-3 * cell / 3.0) @ turn.T
@@ -295,7 +295,7 @@ def optimise(c, log=None):
         sens = weights @ (back(soft, keep, sens) / sums)
         dv = np.maximum(weights @ (back(soft, keep, np.where(kept, 0.0, 1.0)) / sums), 1e-12)
         lo, hi, new = 0.0, 1e12, x
-        while (hi - lo) / (hi + lo + 1e-30) > 1e-4:
+        while (hi - lo) / (hi + lo + primitives.TINY) > 1e-4:
             mid = 0.5 * (lo + hi)
             new = np.where(kept, 1.0, np.clip(x * np.sqrt(np.maximum(-sens, 0.0) / (dv * mid)),
                                               np.maximum(x - MOVE, 0.0), np.minimum(x + MOVE, 1.0)))
@@ -328,7 +328,7 @@ def _digest(c):
 
 def _path(c):
     from machine.body import mechatronics
-    return os.path.join(os.path.dirname(mechatronics.CACHE), 'topo', '%s-%s.npz' % (c['name'], _digest(c)))
+    return os.path.join(os.path.dirname(mechatronics.CACHE), 'topo', roomed.KEPT % (c['name'], _digest(c)))
 
 
 def ready(c):

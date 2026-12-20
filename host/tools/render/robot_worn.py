@@ -12,6 +12,7 @@ if __package__ in (None, ''):
     sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 
 from tools.render import robot_drape as _rd  # noqa: E402
+from tools.render import elbow_mount as em  # noqa: E402
 from tools.render.face_laid import np_mod as _np  # noqa: E402
 
 #: The neck's rings, m: height, half width, half depth, ahead; the neck's span in the world, m, and the skin's colour.
@@ -36,14 +37,14 @@ SHOE_Y0, SHOE_Y1, SHOE_Z, KEEL_Y = 0.006, 0.028, 0.015, 0.002
 NET_Z, PAD = 0.005, (234, 238, 244)
 #: The upper arm's tube's drawn part, up from the elbow, m: over it the guard hides the tube.
 TUBE_Y = 0.245
-#: The livery's inks: a frame's, a board's, a servo's, a gearbox's, a light plate's; and the parts' inks they cover that
-#: no module names: a hose's, an output ring's, a polymer bush's, a plate's, a warning yellow.
-DUSK, NIGHT, MAGENTA, PLUM, ASH = (72, 76, 86), (44, 46, 54), (255, 48, 200), (196, 36, 152), (118, 124, 134)
-GREY, OUTPUT, BUSH, LIGHT, YELLOW = (154, 154, 154), (150, 154, 164), (226, 222, 206), (206, 208, 212), (255, 217, 102)
+#: The livery's inks: a frame's, a servo's, a gearbox's, a light plate's; and the parts' inks they cover that no module
+#: names: a bought unit's body, a polymer bush's, a tinned terminal's, a brass.
+DUSK, MAGENTA, PLUM, ASH = (72, 76, 86), (255, 48, 200), (196, 36, 152), (118, 124, 134)
+GREY, BUSH, LIGHT, YELLOW = (154, 154, 154), (226, 222, 206), (206, 208, 212), (255, 217, 102)
 #: How far a board's green stands over its red and its blue; the least red and green and the most blue of a brass, bytes.
 GREEN_OVER, BRASS_R, BRASS_G, BRASS_B = 40, 220, 190, 130
-#: The honeycomb's black, that shines not, and the carbon's, that shows its twill.
-MATT, TWILL = (24, 24, 26), (64, 66, 68)
+#: The honeycomb's black, that shines not.
+MATT = (24, 24, 26)
 #: From this crease angle every corner is smoothed; the seat's and the other parts' own, deg.
 SMOOTH_DEG, SEAT_DEG, CREASE_DEG = 179.0, 54.0, 38.0
 #: The nods the sheath is checked at besides upright, back and ahead, deg; what of the clothes is a sleeve: farther out
@@ -246,9 +247,8 @@ def arm_parts_dressed(flex=0.0, turn=0.0, roll=0.0):
 
 
 def apply_livery(tris):
-    from tools.render import elbow_mount as em
-    s, b = DUSK, NIGHT
-    m = {em.SERVO: MAGENTA, em.GEAR: PLUM, GREY: s, OUTPUT: s, BUSH: s, LIGHT: ASH, YELLOW: b}
+    s, b = DUSK, em.BOARD
+    m = {em.SERVO: MAGENTA, em.GEAR: PLUM, GREY: s, em.OUTPUT: s, BUSH: s, LIGHT: ASH, YELLOW: b}
     return [(t, m.get(c, b if c[0] + GREEN_OVER < c[1] > c[2] + GREEN_OVER else s if c[0] > BRASS_R and c[1] > BRASS_G and c[2] < BRASS_B else c))
             for t, c in tris]
 
@@ -279,7 +279,7 @@ def _part_mat(key, ca):
     np = _np()
     u32 = np.uint32
     hm = np.where((ca == fh.SHELL_CF).all(1), u32(lit.HARD), u32(0)) if key == 'neck skin' else np.where((ca == MATT).all(1), u32(0), u32(lit.HARD))
-    return u32(lit.PAINTED) | hm | np.where((ca == TWILL).all(1), u32(lit.TWILL), u32(0)) | (ca[:, 0] << 16) | (ca[:, 1] << 8) | ca[:, 2]
+    return u32(lit.PAINTED) | hm | np.where((ca == em.CARBON).all(1), u32(lit.TWILL), u32(0)) | (ca[:, 0] << 16) | (ca[:, 1] << 8) | ca[:, 2]
 
 
 def lit_mesh(roll=0.0, dressed=False, turn=0.0, flex=0.0, nod=0.0, head_yaw=0.0, like=None):

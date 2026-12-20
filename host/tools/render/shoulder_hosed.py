@@ -134,7 +134,7 @@ def aired(step=15.0):
     between the fork's fitting and the gimbal rolling by it."""
     import numpy as np
     got = parts()
-    h, out = 0.006, FAR_M
+    h, out = km.NEAR_M, FAR_M
     fixed_1 = km._points(got['still'] + sr.parts()['yoke'], STEP_M)
     mov_2 = km._points(got['yoke'], STEP_M)
     near = km.tree(fixed_1)
@@ -172,12 +172,12 @@ def main(argv=None):
     parser.add_argument('out')
     args = parser.parse_args(argv)
     views = [(0.0, 35.0, 18.0), (0.0, -145.0, 14.0), (sr.TRAVEL[1], 35.0, 18.0), (sr.TRAVEL[0], -145.0, 14.0)]
-    sheet = Image.new('RGB', (760 * len(views), 800), (18, 18, 18))
+    sheet = Image.new('RGB', (760 * len(views), 800), m.PAPER)
     for i, (roll, yaw, tilt) in enumerate(views):
         tris = [t for part in sm.posed(0.0, roll, chest=True).values() for t in part]
         sheet.paste(m.draw(tris, yaw=yaw, pitch=tilt, px=760, half=0.18, centre=(0.04, -0.04, -0.04)), (760 * i, 40))
     ImageDraw.Draw(sheet).text((12, 10), "the shoulder's bus: rest ahead | behind | T+ %.0f | in %.0f"
-                               % sr.TRAVEL[::-1], fill=(235, 235, 235))
+                               % sr.TRAVEL[::-1], fill=m.INK)
     sheet.save(args.out)
     print(args.out, checked())
     return 0

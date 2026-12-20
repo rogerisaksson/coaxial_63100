@@ -40,7 +40,7 @@ ROOT_M, CROWN_AFT, CHEEK_FORE = 0.004, -0.045, -0.005
 CORNER_M, STRAIGHT_DEG, EDGE_SHARE = 0.002, 172.0, 0.35
 #: How far a mark stands off its face and a screw's end off its steel, m; how deep steel is let into a face and how
 #: far inside the face's edge it ends, m.
-SKIN_M, MARK_M, LET_M, INSIDE_M = 0.0002, 0.0003, 0.002, 0.002
+SKIN_M, MARK_M, LET_M, INSIDE_M = m.SKIN_M, m.MARK_M, 0.002, 0.002
 #: A loft's edge on its bed: in by and up by; its top's, down by, and a fin's chamfer, m; an extruded frame's chamfer
 #: and its rise for a length in.
 EDGE_IN_M, EDGE_UP_M, TOP_M, FIN_EDGE_M, FRAME_EDGE_M, STEEP = 0.0011, 0.00143, 0.0013, 0.0009, 0.0012, 1.3
@@ -48,7 +48,7 @@ EDGE_IN_M, EDGE_UP_M, TOP_M, FIN_EDGE_M, FRAME_EDGE_M, STEEP = 0.0011, 0.00143, 
 COLLAR_RISE, SADDLE_RISE = 0.95, 0.96
 #: The glue's room round a tube in its collar, m; the air the drive's housing and its output ring are drawn with in the
 #: head, and the least between the skirt and the still housing, m.
-BOND_M, HEAD_AIR_M, SPLIT_M = 0.0002, 0.0005, 0.0025
+BOND_M, HEAD_AIR_M, SPLIT_M = 1e-3 * kl.BOND, 0.0005, em.SPLIT_M
 #: How many corners a drum's bore and a tube are drawn with.
 ROUND_N, TUBE_N = 48, 40
 

@@ -29,6 +29,7 @@ if __package__ in (None, ''):
     sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 
 from tools.render import elbow_mount as em  # noqa: E402
+from tools.render import hip_frame as hf  # noqa: E402
 from tools.render import hip_laid as hl  # noqa: E402
 from tools.render import knee_loads as kl  # noqa: E402
 from tools.render import topo  # noqa: E402
@@ -96,7 +97,7 @@ def _arm(name, h, share):
     import numpy as np
     room, turn, corner, (x, y, z), (yu, zu) = _room(name, h)
     (q0, q1, r_q), r = hl.stacks()['pitch']['gear'], np.hypot(y, z)
-    face, split, x0 = 1e3 * (q1 + 0.0005), 1e3 * (q0 + em.OUTPUT_SHARE * (q1 - q0)), 1e3 * (q1 + hl.ARM_X)
+    face, split, x0 = 1e3 * (q1 + hf.HEAD_AIR_M), 1e3 * (q0 + em.OUTPUT_SHARE * (q1 - q0)), 1e3 * (q1 + hl.ARM_X)
     x1, head, pad = x0 + 1e3 * hl.ARM_M, 1e3 * hl.HEAD_R, x0 - 1e3 * hl.PAD_M
     held = (x >= face) & (x <= face + 1.5 * h) & (r <= head)
     kept = (held | ((x >= face) & (x <= x1) & (r <= head + SEAT_MM))
@@ -112,7 +113,7 @@ def _knuckle(name, h, share):
     from tools.render import knee_clamped as kc
     room, turn, corner, (x, y, z), (yu, zu) = _room(name, h)
     x0 = 1e3 * (hl.stacks()['pitch']['gear'][1] + hl.ARM_X)
-    bone, tube = 1e3 * kc.laid()['bone'], 1e3 * (kc._stack()[3] + sockets.knuckle_collar() + 0.0002)
+    bone, tube = 1e3 * kc.laid()['bone'], 1e3 * (kc._stack()[3] + sockets.knuckle_collar() + hf.BOND_M)
     held = _screws(x, yu, zu, -1e9, x0 - 1e3 * hl.PAD_M)
     low = -1e3 * hl.JOG[1]                                # the collar's top, the tube's way down from it
     seat = (np.hypot(x - bone, zu) <= tube + SEAT_MM) & (yu <= low + SEAT_MM)
@@ -209,7 +210,7 @@ def _stator(name, h, share):
     held = room & (y >= top - 1.5 * h)
     band = room & (np.hypot(y, z) <= 1e3 * out + SEAT_MM) & (x >= 1e3 * x0) & (x <= 1e3 * x1)
     motor = topo.housed(np.hypot(y, z), 1e3 * can, (x >= 1e3 * m0) & (x <= 1e3 * m1), room, h)
-    grip = motor > 0.0 if motor.any() else band & (x >= 1e3 * m0) & (x <= 1e3 * (m1 - 0.002))    # none stated: its band
+    grip = motor > 0.0 if motor.any() else band & (x >= 1e3 * m0) & (x <= 1e3 * (m1 - kc.IN_M))    # none stated: its band
     return topo.case(name, room, held | band, held, _knee_loads(grip, turn, corner), h, share, extruded=True,
                      mounted=motor)
 
@@ -277,14 +278,14 @@ def main(argv=None):
             name, got['grams'], got['room'], got['level'], got['margin'], got['hung'], got['lost']))
     if out:                                               # each print shaped - or as drawn, where it does not carry
         px = TILE_PX
-        sheet = Image.new('RGB', (px * len(SHAPED), px + 60), (18, 18, 18))
+        sheet = Image.new('RGB', (px * len(SHAPED), px + 60), m.PAPER)
         for i, (name, got) in enumerate(told_.items()):
             tris = drawn(name) or prints.piece(name)[0]
             centre = tuple(float(v) for v in np.concatenate([t for t, _c in tris]).mean(axis=0))
             sheet.paste(m.draw(tris, yaw=35.0, pitch=25.0, px=px, half=0.075, centre=centre), (px * i, 60))
             ImageDraw.Draw(sheet).text((px * i + 10, 10), '%s: %.0f g of %.0f, x%.2f%s' % (
                 name, got['grams'], got['room'], got['margin'], '' if drawn(name) else ' (as drawn)'),
-                fill=(235, 235, 235))
+                fill=m.INK)
         sheet.save(out[0])
         print(out[0])
     return 0

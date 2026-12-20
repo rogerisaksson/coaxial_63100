@@ -35,8 +35,9 @@ _SOURCE: list = []
 OWN = ('primitives.py', 'honeycombs.py', 'topo_outline.py')
 #: An edge's round where none is asked, m, the most of a prism's length it takes, and the most the two ends' chamfers do.
 SOFT_M, ROUND_SHARE, ENDS_SHARE = 0.002, 0.45, 0.7
-#: The cosine from which a way counts as along an axis: another is crossed with it.
-ALONG = 0.9
+#: The cosine from which a way counts as along an axis: another is crossed with it. Kept under a quotient that may have
+#: nothing below it: far under any number met in a drawing.
+ALONG, TINY = 0.9, 1e-30
 
 
 def kept(name, make, *key):

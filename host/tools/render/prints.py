@@ -26,16 +26,15 @@ from tools.render import chain  # noqa: E402
 from tools.render import covered as cv  # noqa: E402
 from tools.render import elbow_mount as em  # noqa: E402
 from tools.render import knee_loads as kl  # noqa: E402
-from tools.render import mounting as m  # noqa: E402
+from tools.render import mounting as m, primitives  # noqa: E402
 
 #: The printer's plate: 256 mm square, 250 mm tall with filament cutter active, front-left cutter
 #: exclusion corner (across, deep), and clearance between pieces and off the plate's edges, m.
 PLATE_M, TALL_M, CORNER_M, AIR_M = 0.256, 0.250, (0.018, 0.028), 0.005
 #: The inks printed: the frame's, the guards' and their first layers'; the bed's.
 PRINTED, BED = (em.FRAME, cv.BLACK, chain.ACCENT), (70, 74, 84)
-#: The share of a piece's height either end is measured over to tell its wider; the cosine from which a way stands along
-#: x; the bed's drawn thickness, m.
-END_SHARE, ALONG, BED_M = 0.2, 0.9, 0.003
+#: The share of a piece's height either end is measured over to tell its wider; the bed's drawn thickness, m.
+END_SHARE, BED_M = 0.2, 0.003
 X, Y, Z, IN = (1.0, 0.0, 0.0), (0.0, 1.0, 0.0), (0.0, 0.0, 1.0), (-1.0, 0.0, 0.0)
 #: (name, the sketch it is drawn in, its parts there, the way it grows off its bed or None, how many a leg takes).
 #: A rod's three prints lie in the rod's own frame: back from its line, up it, out across it.
@@ -121,7 +120,7 @@ def _upper():
     rotor_c = em._band(ring, ring + wall_r, first, g1, em.SLIT)
     for a, b, r_in in [(first, g1, ring + wall_r - 0.001), (-reach, first, low)]:
         rotor_c += em._rounded(cl.filleted(cl.necked((0.0, 0.0), r_in, -(low + em.ROTOR_M), (-narrow, narrow), waist_r)),
-                               a, b, em.FRAME, axis=0, r=0.002)
+                               a, b, em.FRAME, axis=0, r=em.SOFT_M)
     lay_r, st_r, pec = sr.laid(), sr.stack(), sr.pectoral()
     s_still, s_turn = sm.still(), sm.turning()
     sock, bridge = sr.clevis_parts(lay_r)
@@ -134,7 +133,7 @@ def _upper():
     z0_c, z1_c, out_c = pec['crank']
     th, c_pin, _h_pin, _u_rod = sr.crank_at(0.0)
     c_band = [((t @ rot_z) + (cx, cy, 0.0), col)
-              for t, col in cl.turned([(z0_c, ring_p + 3e-4, out_c), (z1_c, ring_p + 3e-4, out_c)], th + 0.5 * math.pi)]
+              for t, col in cl.turned([(z0_c, ring_p + sr.BAND_FIT_M, out_c), (z1_c, ring_p + sr.BAND_FIT_M, out_c)], th + 0.5 * math.pi)]
     c_arm = sr.crank_arm(cx, cy, c_pin, th, z0_c, z1_c, out_c)
     p_mount = ss.drawn() or ss.sketched()
     lay_n, n_still, n_nod = nl.laid(), nm.still(), nm.nodding()
@@ -156,9 +155,9 @@ def _upper():
             'spine foot': n_still['spine'], 'bay puck': n_still['bay'], 'bay clamp': n_still['bay clamp'],
             'bay guard': n_still['bay guard'], 'bay lid': n_still['bay lid'],
             'shoulder bay guard': [(t, cv.BLACK) for t, _c in cl.turned(
-                [(0.0, r_bp + 0.0005, r_bp + cv.WALL_M + 0.0005),
-                 (st_r['board'][1], r_bp + 0.0005, r_bp + cv.WALL_M + 0.0005)], None)],
-            'shoulder bay lid': em.drum(r_bp + cv.WALL_M + 0.0005, 0.0, cv.WALL_M, cv.BLACK),
+                [(0.0, r_bp + nm.BOARD_FIT_M, r_bp + cv.WALL_M + nm.BOARD_FIT_M),
+                 (st_r['board'][1], r_bp + nm.BOARD_FIT_M, r_bp + cv.WALL_M + nm.BOARD_FIT_M)], None)],
+            'shoulder bay lid': em.drum(r_bp + cv.WALL_M + nm.BOARD_FIT_M, 0.0, cv.WALL_M, cv.BLACK),
             'neck cheek': n_nod['cheek'], 'neck crown': n_nod['crown'], 'neck shoe': n_nod['shoe']}
 
 
@@ -245,7 +244,7 @@ def laid(name):
     import numpy as np
     tris, up = piece(name)
     points = np.concatenate([tri for tri, _c in tris])
-    side = np.cross(up, X if abs(up[0]) < ALONG else Y)
+    side = np.cross(up, X if abs(up[0]) < primitives.ALONG else Y)
     side /= np.linalg.norm(side)
     turn = np.array([side, up, np.cross(side, up)])
     flat, best = points @ turn.T, (math.inf, turn, np.zeros(3))
@@ -335,7 +334,7 @@ def main(argv=None):
             print('cut, not printed: %-12s %.0f mm round, %.0f mm long' % (name, 1e3 * wide, 1e3 * long))
     if args.out:
         px, wide = 760, min(4 if len(got) > 6 else 3, len(got))
-        sheet = Image.new('RGB', (px * wide, (px + 30) * -(-len(got) // wide)), (18, 18, 18))
+        sheet = Image.new('RGB', (px * wide, (px + 30) * -(-len(got) // wide)), m.PAPER)
         pen = ImageDraw.Draw(sheet)
         for k, plate in enumerate(got):
             view = m.draw(drawn(plate), yaw=25.0, pitch=50.0, px=px, half=0.62 * PLATE_M,

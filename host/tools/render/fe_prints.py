@@ -26,7 +26,7 @@ from typing import Any
 if __package__ in (None, ''):
     sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 
-from tools.render import fe_scenes  # noqa: E402
+from tools.render import fe_scenes, primitives  # noqa: E402
 
 #: The most voxels a piece is read on and the least voxel, mm; how near another part's face a voxel's middle
 #: bears on it, in voxels.
@@ -77,7 +77,7 @@ def _bed(way):
     """3x3: the turn laying a piece on its bed - its rows (across, up, deep), up along `way`."""
     import numpy as np
     up = np.asarray(way, float) / np.linalg.norm(way)
-    side = np.cross(up, (1.0, 0.0, 0.0) if abs(up[0]) < 0.9 else (0.0, 1.0, 0.0))
+    side = np.cross(up, (1.0, 0.0, 0.0) if abs(up[0]) < primitives.ALONG else (0.0, 1.0, 0.0))
     side /= np.linalg.norm(side)
     return np.array([side, up, np.cross(side, up)])
 

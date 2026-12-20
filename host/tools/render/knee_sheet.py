@@ -82,16 +82,16 @@ def main(argv=None):
         parts = printed(piece, lead)
         centre, half = kc.framed(parts)
         views.append((name, m.draw(parts, yaw=30.0, pitch=32.0, px=px, half=half, centre=centre)))
-    sheet = Image.new('RGB', (px * 4, 3 * (px + 30) + 30), (18, 18, 18))
+    sheet = Image.new('RGB', (px * 4, 3 * (px + 30) + 30), m.PAPER)
     pen = ImageDraw.Draw(sheet)
     pen.text((12, 8), "knee, round 8: the thigh's tube from the hip's axis, %.0f mm ahead of the knee's, the ankle's"
              " drives back to back %.1f mm under the knee's, their inverters in a slotted black cage"
              % (1e3 * lead, -1e3 * lay['pitch'][1][0]),
-             fill=(235, 235, 235))
+             fill=m.INK)
     for i, (name, img) in enumerate(views):
         x, y = px * (i % 4), 30 + (px + 30) * (i // 4)
         sheet.paste(img, (x, y + 30))
-        pen.text((x + 12, y + 10), name, fill=(200, 200, 200))
+        pen.text((x + 12, y + 10), name, fill=m.FAINT)
     sheet.save(args.out)
     print(args.out, 'ahead %.0f mm, stop %.1f deg, set by %s' % (1e3 * lead, limit, why))
     print('looked at:', ', '.join('%d mm %.1f deg' % (k, v[0]) for k, v in sorted(knee_stop.STOPS.items())))
