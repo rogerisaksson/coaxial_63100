@@ -43,7 +43,7 @@ TASKS = (
     Task('extensions', ('editor',)),
     Task('driver', ('bundles',), (CUBE,)),
     Task('cores', ('packages', 'compiler'), shows=('host cores', 'host cores')),
-    Task('meshes', ('packages',), shows=('drawings', 'robot meshes')),
+    Task('meshes', ('packages', 'compiler'), shows=('drawings', 'robot meshes')),
     Task('firmware', ('python', 'environment', 'cross', 'arm', 'toolchain', 'bundles', 'driver'),
          shows=('firmware', 'image Debug', 'image Release')),
     Task('emulated', ('packages', 'cores', 'firmware', 'emulator'), shows=('emulated board', 'image on Renode')),

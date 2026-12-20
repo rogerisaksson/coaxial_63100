@@ -43,8 +43,8 @@ NAMES = {
     'compiler': {'brew': ('gcc',), 'apt-get': ('build-essential',), 'dnf': ('gcc', 'gcc-c++', 'make'),
                  'zypper': ('gcc', 'gcc-c++', 'make'), 'pacman': ('base-devel',)},
     'git': {'apt-get': ('git',), 'dnf': ('git',), 'zypper': ('git',), 'pacman': ('git',), 'brew': ('git',)},
-    'gl': {'apt-get': ('libegl1', 'libgl1-mesa-dri'), 'dnf': ('mesa-libEGL', 'mesa-dri-drivers'),
-           'zypper': ('Mesa-libEGL1', 'Mesa-dri'), 'pacman': ('mesa', 'libglvnd')},
+    'gl': {'apt-get': ('libegl1', 'libgl1', 'libgl1-mesa-dri'), 'dnf': ('mesa-libEGL', 'mesa-libGL', 'mesa-dri-drivers'),
+           'zypper': ('Mesa-libEGL1', 'Mesa-libGL1', 'Mesa-dri'), 'pacman': ('mesa', 'libglvnd')},
     'cmake': {'apt-get': ('cmake',), 'dnf': ('cmake',), 'zypper': ('cmake',), 'pacman': ('cmake',), 'brew': ('cmake',)},
     'ninja': {'apt-get': ('ninja-build',), 'dnf': ('ninja-build',), 'zypper': ('ninja',), 'pacman': ('ninja',),
               'brew': ('ninja',)},
@@ -94,8 +94,9 @@ def _compiler():
 
 
 def _gl():
-    """Whether MuJoCo's renderer and the views' GPU raster find their EGL; macOS draws by its own framework."""
-    return platform.system() == 'Darwin' or (ctypes.util.find_library('EGL') is not None
+    """Whether MuJoCo's renderer and the views' GPU raster find their EGL, and the CAD kernel the GL it is linked to -
+    without it the robot's meshes are never laid -; macOS draws by its own framework."""
+    return platform.system() == 'Darwin' or (all(ctypes.util.find_library(name) for name in ('EGL', 'GL'))
                                              and any(glob.glob(where) for where in DRIVERS))
 
 
