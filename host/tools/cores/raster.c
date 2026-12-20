@@ -480,47 +480,68 @@ void rs_triangles(int nverts, const double *restrict pos, int ntris, const int32
   }
 }
 
-static inline uint8_t rs_prop_blk(const uint8_t *restrict dots, size_t o0, size_t o1, size_t o2,
-                                  size_t o3, size_t xb, int span)
+/* Whether a dot of `span` columns is lit, four rows `fine_w` apart from `r0`: 0 none. */
+static inline uint8_t rs_prop_blk(const uint8_t *restrict r0, size_t fine_w, int span)
 {
-  uint8_t blk = 0u;
+  const uint8_t *r1 = &r0[fine_w];
+  const uint8_t *r2 = &r1[fine_w];
+  const uint8_t *r3 = &r2[fine_w];
+  uint8_t        blk = 0u;
   for (int k = 0; k < span; k++)
   {
-    blk = (uint8_t)(blk | dots[o0 + xb + (size_t)k] | dots[o1 + xb + (size_t)k]
-                    | dots[o2 + xb + (size_t)k] | dots[o3 + xb + (size_t)k]);
+    blk = (uint8_t)(blk | r0[k] | r1[k] | r2[k] | r3[k]);
   }
   return blk;
+}
+
+/* How many of a cell's dots, two by four from `r0`, `fine_w` to a row, a prop lights. */
+static inline int rs_prop_lit(const uint8_t *restrict r0, size_t fine_w)
+{
+  const uint8_t *r1 = &r0[fine_w];
+  const uint8_t *r2 = &r1[fine_w];
+  const uint8_t *r3 = &r2[fine_w];
+  return ((r0[0] != 0u) ? 1 : 0) + ((r0[1] != 0u) ? 1 : 0) + ((r1[0] != 0u) ? 1 : 0) + ((r1[1] != 0u) ? 1 : 0)
+         + ((r2[0] != 0u) ? 1 : 0) + ((r2[1] != 0u) ? 1 : 0) + ((r3[0] != 0u) ? 1 : 0) + ((r3[1] != 0u) ? 1 : 0);
+}
+
+/* What share of a cell's dots, the bits of `cb`, a prop's `pn` are. */
+static inline double rs_prop_share(uint8_t cb, int pn)
+{
+  static const uint8_t RS_POP4[16] = {0u, 1u, 1u, 2u, 1u, 2u, 2u, 3u, 1u, 2u, 2u, 3u, 2u, 3u, 3u, 4u};
+  const int            pop = (int)RS_POP4[(uint32_t)cb & 15u] + (int)RS_POP4[(uint32_t)cb >> 4u];
+  return (double)pn / (double)((pop > 0) ? pop : 1);
+}
+
+/* `w` of the colour `src` in `dst`. */
+static inline void rs_prop_mix(double w, const double *restrict src, double *restrict dst)
+{
+  dst[0] = rs_fma(w, src[0] - dst[0], dst[0]);
+  dst[1] = rs_fma(w, src[1] - dst[1], dst[1]);
+  dst[2] = rs_fma(w, src[2] - dst[2], dst[2]);
 }
 
 static inline void rs_prop_cell(int mode, uint8_t cb, uint8_t hit_i, int pn,
                                 const double *restrict src, double *restrict dst)
 {
-  static const uint8_t RS_POP4[16] = {0u, 1u, 1u, 2u, 1u, 2u, 2u, 3u,
-                                      1u, 2u, 2u, 3u, 2u, 3u, 3u, 4u};
-  if (mode == 1)
+  if (pn == 0)
   {
-    const int    pop = (int)RS_POP4[(uint32_t)cb & 15u] + (int)RS_POP4[(uint32_t)cb >> 4u];
-    const double sh = (double)pn / (double)((pop > 0) ? pop : 1);
-    const double s16 = ((sh * RS_TINT_GAIN) < 1.0) ? (sh * RS_TINT_GAIN) : 1.0;
-    const double w = (hit_i == 0u) ? 1.0 : s16;
-    dst[0] = rs_fma(w, src[0] - dst[0], dst[0]);
-    dst[1] = rs_fma(w, src[1] - dst[1], dst[1]);
-    dst[2] = rs_fma(w, src[2] - dst[2], dst[2]);
+    /* None of the prop's dots here: the cell stands. */
+  }
+  else if (mode == 1)
+  {
+    const double sh = rs_prop_share(cb, pn) * RS_TINT_GAIN;
+    const double s16 = (sh < 1.0) ? sh : 1.0;
+    rs_prop_mix((hit_i == 0u) ? 1.0 : s16, src, dst);
   }
   else if (mode == 4)
   {
     if (hit_i == 0u)
     {
-      const int    pop = (int)RS_POP4[(uint32_t)cb & 15u] + (int)RS_POP4[(uint32_t)cb >> 4u];
-      const double sh = (double)pn / (double)((pop > 0) ? pop : 1);
-      double       mx = (dst[0] > dst[1]) ? dst[0] : dst[1];
+      double mx = (dst[0] > dst[1]) ? dst[0] : dst[1];
       mx = (dst[2] > mx) ? dst[2] : mx;
-      const double blend_sh = RS_OVER_LEAST + (RS_OVER_SHARE * sh);
+      const double blend_sh = RS_OVER_LEAST + (RS_OVER_SHARE * rs_prop_share(cb, pn));
       const double wb = (blend_sh < RS_OVER_MOST) ? blend_sh : RS_OVER_MOST;
-      const double w = (mx > 1.0) ? wb : 1.0;
-      dst[0] = rs_fma(w, src[0] - dst[0], dst[0]);
-      dst[1] = rs_fma(w, src[1] - dst[1], dst[1]);
-      dst[2] = rs_fma(w, src[2] - dst[2], dst[2]);
+      rs_prop_mix((mx > 1.0) ? wb : 1.0, src, dst);
     }
   }
   else if ((mode == 2) || (hit_i == 0u))
@@ -546,30 +567,20 @@ void rs_braille_prop(const uint8_t *restrict dots, const double *restrict prop_r
     const size_t stride3 = (is_3d != 0) ? 3u : 0u;
     for (int cy = 0; cy < height; cy++)
     {
-      const size_t o0 = ((size_t)cy * 4u) * fine_w;
-      const size_t o1 = o0 + fine_w;
-      const size_t o2 = o1 + fine_w;
-      const size_t o3 = o2 + fine_w;
-      const size_t row_off = (size_t)cy * (size_t)width;
+      const uint8_t *restrict r0 = &dots[((size_t)cy * 4u) * fine_w];
+      const size_t            row_off = (size_t)cy * (size_t)width;
       for (int cx0 = 0; cx0 < width; cx0 += 16)
       {
         const int end = ((cx0 + 16) < width) ? (cx0 + 16) : width;
-        if (rs_prop_blk(dots, o0, o1, o2, o3, (size_t)cx0 * 2u, (end - cx0) * 2) == 0u)
+        if (rs_prop_blk(&r0[(size_t)cx0 * 2u], fine_w, (end - cx0) * 2) == 0u)
         {
           continue;
         }
         for (int cx = cx0; cx < end; cx++)
         {
-          const size_t x0 = (size_t)cx * 2u;
-          const int    pn = ((dots[o0 + x0] != 0u) ? 1 : 0) + ((dots[o0 + x0 + 1u] != 0u) ? 1 : 0)
-                            + ((dots[o1 + x0] != 0u) ? 1 : 0) + ((dots[o1 + x0 + 1u] != 0u) ? 1 : 0)
-                            + ((dots[o2 + x0] != 0u) ? 1 : 0) + ((dots[o2 + x0 + 1u] != 0u) ? 1 : 0)
-                            + ((dots[o3 + x0] != 0u) ? 1 : 0) + ((dots[o3 + x0 + 1u] != 0u) ? 1 : 0);
-          if (pn > 0)
-          {
-            const size_t idx = row_off + (size_t)cx;
-            rs_prop_cell(mode, cells[idx], hits[idx], pn, &prop_rgb[idx * stride3], &ink[idx * 3u]);
-          }
+          const size_t idx = row_off + (size_t)cx;
+          const int    pn = rs_prop_lit(&r0[(size_t)cx * 2u], fine_w);
+          rs_prop_cell(mode, cells[idx], hits[idx], pn, &prop_rgb[idx * stride3], &ink[idx * 3u]);
         }
       }
     }

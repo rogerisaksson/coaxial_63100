@@ -67,6 +67,19 @@ void rs_dial_frame(int n_samples, int n_dots, int n_cells, const int64_t *restri
                    int64_t *restrict out_bits, int64_t *restrict out_owners,
                    int32_t *restrict out_alpha);
 
+/* Whether a sample `turned` degrees along a sub-dial's scale and `sr` off its centre, past its arc `r`, is on a notch
+ * at one of its two band edges. */
+static inline bool ri_dial_notched(double turned, double sr, double r, const double *notch2, double deg2rad)
+{
+  bool on = false;
+  for (int b = 0; (b < 2) && (!on); b++)
+  {
+    const double off = fabs(turned - notch2[b]) * deg2rad;
+    on = ((off * sr) <= RI_NOTCH_HALF) && (sr >= (r + 1.0));
+  }
+  return on;
+}
+
 static int ri_dial_sub_fixed(double sx, double sy, double r, const double *notch2, double rad2deg,
                              double deg2rad, int which)
 {
@@ -83,15 +96,7 @@ static int ri_dial_sub_fixed(double sx, double sy, double r, const double *notch
     {
       if (sr > r)
       {
-        for (int b = 0; b < 2; b++)
-        {
-          const double off = fabs(turned - notch2[b]) * deg2rad;
-          if (((off * sr) <= RI_NOTCH_HALF) && (sr >= (r + 1.0)))
-          {
-            code = RI_NOTCH_MARK;
-            break;
-          }
-        }
+        code = ri_dial_notched(turned, sr, r, notch2, deg2rad) ? RI_NOTCH_MARK : -2;
       }
       else
       {
@@ -151,15 +156,30 @@ static int ri_dial_tick_code(double radius, double phi, double rim, double line,
   return fcode;
 }
 
-static int ri_dial_fcode(double radius, double phi, const double *restrict pars12)
+/* What the two sub-dials put at (`dxp`, `dyp`) off the hub, the field's in the upper half, the die's in the lower: -10
+ * off both. */
+static inline int ri_dial_subs(double dxp, double dyp, const double *restrict pars12)
 {
   static const double NOTCHES[2][2] = {{RI_SUB_ARC * 0.25, RI_SUB_ARC * (1000.0 / 1200.0)},
                                        {RI_SUB_ARC * (55.0 / 190.0), RI_SUB_ARC * (105.0 / 190.0)}};
-  const double        rim = pars12[2];
-  const double        line = pars12[3];
-  const bool          has_subs = rim >= RI_SUB_RIM;
-  const bool          has_micro = rim >= RI_MICRO_RIM;
-  int                 fcode = -10;
+  const double        sub_r = pars12[2] * RI_SUB_R;
+  const double        sub_off = pars12[2] * RI_SUB_OFF;
+  int                 sc = -10;
+  for (int w = 0; (w < 2) && (sc == -10); w++)
+  {
+    const double oy = (w == 0) ? sub_off : -sub_off;
+    sc = ri_dial_sub_fixed(dxp, dyp - oy, sub_r, NOTCHES[w], pars12[6], pars12[7], w);
+  }
+  return sc;
+}
+
+static int ri_dial_fcode(double radius, double phi, const double *restrict pars12)
+{
+  const double rim = pars12[2];
+  const double line = pars12[3];
+  const bool   has_subs = rim >= RI_SUB_RIM;
+  const bool   has_micro = rim >= RI_MICRO_RIM;
+  int          fcode = -10;
   if (radius <= RI_HUB_R)
   {
     fcode = (radius >= (RI_HUB_R - RI_RING)) ? RI_HUB : -10;
@@ -171,21 +191,9 @@ static int ri_dial_fcode(double radius, double phi, const double *restrict pars1
     {
       const double dxp = radius * cos(phi);
       const double dyp = radius * sin(phi);
-      const double sub_r = rim * RI_SUB_R;
-      const double sub_off = rim * RI_SUB_OFF;
       if (has_subs)
       {
-        for (int w = 0; w < 2; w++)
-        {
-          const double oy = (w == 0) ? sub_off : -sub_off;
-          const int    sc = ri_dial_sub_fixed(dxp, dyp - oy, sub_r, NOTCHES[w], pars12[6],
-                                              pars12[7], w);
-          if (sc != -10)
-          {
-            fcode = sc;
-            break;
-          }
-        }
+        fcode = ri_dial_subs(dxp, dyp, pars12);
       }
       if ((fcode == -10) && ((RI_HUB_R + 2.0) < radius) && (radius < ((rim - RI_SWEEP_IN) - 2.0))
           && ((((int)radius) % RI_CROSS_PITCH) == 0))

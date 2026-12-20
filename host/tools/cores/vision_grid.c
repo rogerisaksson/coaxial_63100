@@ -322,8 +322,104 @@ static int32_t vs_grid_pos(const uint8_t *restrict on_u8, const int64_t *restric
   return k_act;
 }
 
-/* The packed offsets' joins: a cell their reach keeps inside the grid (`box`: each axis's first and past-last) by
-   the flat index's steps, one by the border by each neighbour's coordinates. */
+/* The active cell `fi` at place `p`, all its packed offsets inside the grid, joined to each active one their flat steps
+   `kdf` lead to, with codes to those of its own code. */
+static inline void vs_grid_join_steps(const int64_t *restrict codes, size_t fi, int32_t p,
+                                      const ptrdiff_t *restrict kdf, int32_t k_off, const int32_t *restrict pos_buf,
+                                      int32_t *restrict parent_buf)
+{
+  if (codes == NULL)
+  {
+    for (int32_t o = 0; o < k_off; o++)
+    {
+      const ptrdiff_t at = (ptrdiff_t)fi + kdf[o];
+      const int32_t   q = pos_buf[(size_t)at];
+      if (q >= 0)
+      {
+        vs_uf_union(parent_buf, p, q);
+      }
+    }
+  }
+  else
+  {
+    const int64_t cp = codes[fi];
+    for (int32_t o = 0; o < k_off; o++)
+    {
+      const ptrdiff_t at = (ptrdiff_t)fi + kdf[o];
+      const size_t    nf = (size_t)at;
+      const int32_t   q = pos_buf[nf];
+      if ((q >= 0) && (cp == codes[nf]))
+      {
+        vs_uf_union(parent_buf, p, q);
+      }
+    }
+  }
+}
+
+/* The active cell `fi` at place `p`, at (`i0`, `i1`, `i2`) by the grid's border, joined so to each active one a packed
+   offset leads to inside it. */
+static inline void vs_grid_join_rim(const int64_t *restrict codes, size_t fi, int32_t p, int32_t i0, int32_t i1,
+                                    int32_t i2, int32_t d0, int32_t d1, int32_t d2, const int32_t *restrict ko0,
+                                    const int32_t *restrict ko1, const int32_t *restrict ko2,
+                                    const ptrdiff_t *restrict kdf, int32_t k_off, const int32_t *restrict pos_buf,
+                                    int32_t *restrict parent_buf)
+{
+  for (int32_t o = 0; o < k_off; o++)
+  {
+    const int32_t n0 = i0 + ko0[o];
+    const int32_t n1 = i1 + ko1[o];
+    const int32_t n2 = i2 + ko2[o];
+    if (((uint32_t)n0 < (uint32_t)d0) && ((uint32_t)n1 < (uint32_t)d1) && ((uint32_t)n2 < (uint32_t)d2))
+    {
+      const ptrdiff_t at = (ptrdiff_t)fi + kdf[o];
+      const size_t    nf = (size_t)at;
+      const int32_t   q = pos_buf[nf];
+      if ((q >= 0) && ((codes == NULL) || (codes[fi] == codes[nf])))
+      {
+        vs_uf_union(parent_buf, p, q);
+      }
+    }
+  }
+}
+
+/* The joins of a grid row's cells from `lo` to before `hi`, its first cell `f0`, all their packed offsets inside. */
+static inline void vs_grid_join_inner(const int64_t *restrict codes, size_t f0, int32_t lo, int32_t hi,
+                                      const ptrdiff_t *restrict kdf, int32_t k_off, const int32_t *restrict pos_buf,
+                                      int32_t *restrict parent_buf)
+{
+  for (int32_t i2 = lo; i2 < hi; i2++)
+  {
+    const size_t  fi = f0 + (size_t)i2;
+    const int32_t p = pos_buf[fi];
+
+    if (p >= 0)
+    {
+      vs_grid_join_steps(codes, fi, p, kdf, k_off, pos_buf, parent_buf);
+    }
+  }
+}
+
+/* ... and of the row (`i0`, `i1`)'s cells from `lo` to before `hi` by the grid's border. */
+static inline void vs_grid_join_border(const int64_t *restrict codes, size_t f0, int32_t i0, int32_t i1, int32_t lo,
+                                       int32_t hi, int32_t d0, int32_t d1, int32_t d2, const int32_t *restrict ko0,
+                                       const int32_t *restrict ko1, const int32_t *restrict ko2,
+                                       const ptrdiff_t *restrict kdf, int32_t k_off, const int32_t *restrict pos_buf,
+                                       int32_t *restrict parent_buf)
+{
+  for (int32_t i2 = lo; i2 < hi; i2++)
+  {
+    const size_t  fi = f0 + (size_t)i2;
+    const int32_t p = pos_buf[fi];
+
+    if (p >= 0)
+    {
+      vs_grid_join_rim(codes, fi, p, i0, i1, i2, d0, d1, d2, ko0, ko1, ko2, kdf, k_off, pos_buf, parent_buf);
+    }
+  }
+}
+
+/* The packed offsets' joins, row by row: `box` each axis's first and past-last cell their reach keeps inside the grid,
+   a cell there joined by the flat index's steps, one by the border by each neighbour's coordinates. */
 static void vs_grid_join_near(const int64_t *restrict codes, int32_t d0, int32_t d1, int32_t d2,
                               const int32_t *restrict ko0, const int32_t *restrict ko1, const int32_t *restrict ko2,
                               const ptrdiff_t *restrict kdf, int32_t k_off, const int32_t box[6],
@@ -333,68 +429,38 @@ static void vs_grid_join_near(const int64_t *restrict codes, int32_t d0, int32_t
 
   for (int32_t i0 = 0; i0 < d0; i0++)
   {
-    const bool in0 = (i0 >= box[0]) && (i0 < box[1]);
+    const bool in0 = (i0 >= box[0]) && (i0 < box[1]) && (box[4] < box[5]);
     for (int32_t i1 = 0; i1 < d1; i1++)
     {
-      const bool in01 = in0 && (i1 >= box[2]) && (i1 < box[3]);
-      for (int32_t i2 = 0; i2 < d2; i2++)
-      {
-        const size_t  fi = f;
-        const int32_t p = pos_buf[fi];
+      const bool    in01 = in0 && (i1 >= box[2]) && (i1 < box[3]);
+      const int32_t lo = in01 ? box[4] : 0;
+      const int32_t hi = in01 ? box[5] : 0;
 
-        f++;
-        if (p < 0)
-        {
-          continue;
-        }
-        if (in01 && (i2 >= box[4]) && (i2 < box[5]))
-        {
-          if (codes == NULL)
-          {
-            for (int32_t o = 0; o < k_off; o++)
-            {
-              const ptrdiff_t at = (ptrdiff_t)fi + kdf[o];
-              const int32_t   q = pos_buf[(size_t)at];
-              if (q >= 0)
-              {
-                vs_uf_union(parent_buf, p, q);
-              }
-            }
-          }
-          else
-          {
-            const int64_t cp = codes[fi];
-            for (int32_t o = 0; o < k_off; o++)
-            {
-              const ptrdiff_t at = (ptrdiff_t)fi + kdf[o];
-              const size_t    nf = (size_t)at;
-              const int32_t   q = pos_buf[nf];
-              if ((q >= 0) && (cp == codes[nf]))
-              {
-                vs_uf_union(parent_buf, p, q);
-              }
-            }
-          }
-        }
-        else
-        {
-          for (int32_t o = 0; o < k_off; o++)
-          {
-            const int32_t n0 = i0 + ko0[o];
-            const int32_t n1 = i1 + ko1[o];
-            const int32_t n2 = i2 + ko2[o];
-            if (((uint32_t)n0 < (uint32_t)d0) && ((uint32_t)n1 < (uint32_t)d1) && ((uint32_t)n2 < (uint32_t)d2))
-            {
-              const ptrdiff_t at = (ptrdiff_t)fi + kdf[o];
-              const size_t    nf = (size_t)at;
-              const int32_t   q = pos_buf[nf];
-              if ((q >= 0) && ((codes == NULL) || (codes[fi] == codes[nf])))
-              {
-                vs_uf_union(parent_buf, p, q);
-              }
-            }
-          }
-        }
+      vs_grid_join_border(codes, f, i0, i1, 0, lo, d0, d1, d2, ko0, ko1, ko2, kdf, k_off, pos_buf, parent_buf);
+      vs_grid_join_inner(codes, f, lo, hi, kdf, k_off, pos_buf, parent_buf);
+      vs_grid_join_border(codes, f, i0, i1, hi, d2, d0, d1, d2, ko0, ko1, ko2, kdf, k_off, pos_buf, parent_buf);
+      f += (size_t)d2;
+    }
+  }
+}
+
+/* The cell `fi` at place `p`, (`i0`, `i1`, `i2`), joined to each active one an offset leads to inside the grid. */
+static inline void vs_grid_join_by(const int64_t *restrict codes, size_t fi, int32_t p, int32_t i0, int32_t i1,
+                                   int32_t i2, int32_t d0, int32_t d1, int32_t d2, const int32_t *restrict offs3,
+                                   int32_t n_off, const int32_t *restrict pos_buf, int32_t *restrict parent_buf)
+{
+  for (int32_t o = 0; o < n_off; o++)
+  {
+    const int32_t n0 = i0 + offs3[3 * o];
+    const int32_t n1 = i1 + offs3[(3 * o) + 1];
+    const int32_t n2 = i2 + offs3[(3 * o) + 2];
+    if (((uint32_t)n0 < (uint32_t)d0) && ((uint32_t)n1 < (uint32_t)d1) && ((uint32_t)n2 < (uint32_t)d2))
+    {
+      const size_t  nf = ((((size_t)n0 * (size_t)d1) + (size_t)n1) * (size_t)d2) + (size_t)n2;
+      const int32_t q = pos_buf[nf];
+      if ((q >= 0) && ((codes == NULL) || (codes[fi] == codes[nf])))
+      {
+        vs_uf_union(parent_buf, p, q);
       }
     }
   }
@@ -421,21 +487,7 @@ static void vs_grid_join_far(const int64_t *restrict codes, int32_t d0, int32_t 
         {
           continue;
         }
-        for (int32_t o = 0; o < n_off; o++)
-        {
-          const int32_t n0 = i0 + offs3[3 * o];
-          const int32_t n1 = i1 + offs3[(3 * o) + 1];
-          const int32_t n2 = i2 + offs3[(3 * o) + 2];
-          if (((uint32_t)n0 < (uint32_t)d0) && ((uint32_t)n1 < (uint32_t)d1) && ((uint32_t)n2 < (uint32_t)d2))
-          {
-            const size_t  nf = ((((size_t)n0 * (size_t)d1) + (size_t)n1) * (size_t)d2) + (size_t)n2;
-            const int32_t q = pos_buf[nf];
-            if ((q >= 0) && ((codes == NULL) || (codes[fi] == codes[nf])))
-            {
-              vs_uf_union(parent_buf, p, q);
-            }
-          }
-        }
+        vs_grid_join_by(codes, fi, p, i0, i1, i2, d0, d1, d2, offs3, n_off, pos_buf, parent_buf);
       }
     }
   }

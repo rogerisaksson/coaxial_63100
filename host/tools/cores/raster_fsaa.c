@@ -221,13 +221,44 @@ static void rf_scan_1x(int tri_id, const double *va, const double *vb, const dou
   }
 }
 
-static void rf_scan_tri(int tri_id, const double *va, const double *vb, const double *vc,
-                        double area, int width, int height, int fsaa, float *restrict zbuf,
-                        float *restrict obuf, int32_t *restrict tbuf, float *restrict bbuf)
+/* Pixel `px` of the row whose rooks' parts are `r0` and `r1` (`rf_rows16`), its middle's `rc0` and `rc1`: passed whole
+ * where that is farther outside an edge than its pad, else its sixteen samples at `base` inside the triangle taken. */
+static inline void rf_scan_px(size_t base, int px, int tri_id, const double *va, const double *vb, const double *vc,
+                              double rc0, double rc1, const double *r0, const double *r1, double e0y, double e1y,
+                              double inv, double pad0, double pad1, double pad2, float *restrict zbuf,
+                              float *restrict obuf, int32_t *restrict tbuf, float *restrict bbuf)
 {
   static const double RS_ROOK_X[16] = {
     -15.0 / 32.0, -13.0 / 32.0, -11.0 / 32.0, -9.0 / 32.0, -7.0 / 32.0, -5.0 / 32.0, -3.0 / 32.0, -1.0 / 32.0,
     1.0 / 32.0, 3.0 / 32.0, 5.0 / 32.0, 7.0 / 32.0, 9.0 / 32.0, 11.0 / 32.0, 13.0 / 32.0, 15.0 / 32.0};
+  if (!rf_cell_skip(rc0, rc1, e0y, e1y, px, vb[0], vc[0], inv, pad0, pad1, pad2))
+  {
+    double  wv[3][16];
+    uint8_t hit[16];
+    uint8_t any = 0u;
+    for (int s = 0; s < 16; s++)
+    {
+      const double w0 = (r0[s] - (e0y * (((double)px + RS_ROOK_X[s]) - vb[0]))) * inv;
+      const double w1 = (r1[s] - (e1y * (((double)px + RS_ROOK_X[s]) - vc[0]))) * inv;
+      const double w2 = (1.0 - w0) - w1;
+      wv[0][s] = w0;
+      wv[1][s] = w1;
+      wv[2][s] = w2;
+      const uint8_t ok = (((w0 >= 0.0) & (w1 >= 0.0) & (w2 >= 0.0)) != 0) ? 1u : 0u;
+      hit[s] = ok;
+      any |= ok;
+    }
+    if (any != 0u)
+    {
+      rf_take16(base, tri_id, va, vb, vc, wv[0], wv[1], wv[2], hit, zbuf, obuf, tbuf, bbuf);
+    }
+  }
+}
+
+static void rf_scan_tri(int tri_id, const double *va, const double *vb, const double *vc,
+                        double area, int width, int height, int fsaa, float *restrict zbuf,
+                        float *restrict obuf, int32_t *restrict tbuf, float *restrict bbuf)
+{
   const double pad = (fsaa != 0) ? RF_ROOK_FAR : 0.0;
   int          box[4] = {0, 0, 0, 0};
   if (rf_tri_box(va, vb, vc, pad, width, height, box))
@@ -255,30 +286,8 @@ static void rf_scan_tri(int tri_id, const double *va, const double *vb, const do
         {
           const double rc0 = e0x * ((double)py - vb[1]);
           const double rc1 = e1x * ((double)py - vc[1]);
-          if (rf_cell_skip(rc0, rc1, e0y, e1y, px, vb[0], vc[0], inv, pad0, pad1, pad2))
-          {
-            continue;
-          }
-          double  wv[3][16];
-          uint8_t hit[16];
-          uint8_t any = 0u;
-          for (int s = 0; s < 16; s++)
-          {
-            const double w0 = (rs[0][s] - (e0y * (((double)px + RS_ROOK_X[s]) - vb[0]))) * inv;
-            const double w1 = (rs[1][s] - (e1y * (((double)px + RS_ROOK_X[s]) - vc[0]))) * inv;
-            const double w2 = (1.0 - w0) - w1;
-            wv[0][s] = w0;
-            wv[1][s] = w1;
-            wv[2][s] = w2;
-            const uint8_t ok = (((w0 >= 0.0) & (w1 >= 0.0) & (w2 >= 0.0)) != 0) ? 1u : 0u;
-            hit[s] = ok;
-            any |= ok;
-          }
-          if (any != 0u)
-          {
-            rf_take16((row + (size_t)px) * 16u, tri_id, va, vb, vc, wv[0], wv[1], wv[2], hit, zbuf, obuf, tbuf,
-                      bbuf);
-          }
+          rf_scan_px((row + (size_t)px) * 16u, px, tri_id, va, vb, vc, rc0, rc1, rs[0], rs[1], e0y, e1y, inv, pad0,
+                     pad1, pad2, zbuf, obuf, tbuf, bbuf);
         }
       }
     }
@@ -376,6 +385,29 @@ static void rf_draw_tris(int ntris, const int32_t *restrict idx, int nverts, con
   }
 }
 
+/* The pixels of `box` resolved, row by row, from the `ns` samples each of them holds (`rf_resolve_pixel`). */
+static void rf_resolve_box(const int *box, int width, int ns, int nverts, const int32_t *restrict idx,
+                           const uint32_t *restrict materials, const double *restrict uv, const double *restrict vbuf,
+                           const float *restrict obuf, const int32_t *restrict tbuf, const float *restrict bbuf,
+                           const double *restrict key3, const double *restrict fill3, const double *restrict half3,
+                           const double *restrict pal12, double *restrict out_depth, uint8_t *restrict out_rgba)
+{
+  static const double RS_ROOK_W[16] = {
+    0x1.19a6a1a539286p-1, 0x1.6f578f41e1a9ep-1, 0x1.6f578f41e1a9ep-1, 0x1.19a6a1a539286p-1,
+    0x1.6f578f41e1a9ep-1, 0x1.df1ab529fdd42p-1, 0x1.df1ab529fdd42p-1, 0x1.6f578f41e1a9ep-1,
+    0x1.6f578f41e1a9ep-1, 0x1.df1ab529fdd42p-1, 0x1.df1ab529fdd42p-1, 0x1.6f578f41e1a9ep-1,
+    0x1.19a6a1a539286p-1, 0x1.6f578f41e1a9ep-1, 0x1.6f578f41e1a9ep-1, 0x1.19a6a1a539286p-1};
+  for (int py = box[2]; py <= box[3]; py++)
+  {
+    const size_t row = (size_t)py * (size_t)width;
+    for (int px = box[0]; px <= box[1]; px++)
+    {
+      rf_resolve_pixel(row + (size_t)px, ns, RS_ROOK_W, nverts, idx, materials, uv, vbuf, obuf, tbuf, bbuf, key3,
+                       fill3, half3, pal12, out_depth, out_rgba);
+    }
+  }
+}
+
 /** Rasterize indexed lit mesh with 16x Super-RGSS FSAA matching `gpu_lit.LitRaster`. */
 void rs_lit_mesh_fsaa(int nverts, const double *restrict pos, const double *restrict nrm,
                       const double *restrict uv, const uint32_t *restrict materials, int ntris,
@@ -388,11 +420,6 @@ void rs_lit_mesh_fsaa(int nverts, const double *restrict pos, const double *rest
                       int32_t *restrict tbuf, float *restrict bbuf, double *restrict out_depth,
                       uint8_t *restrict out_rgba)
 {
-  static const double RS_ROOK_W[16] = {
-    0x1.19a6a1a539286p-1, 0x1.6f578f41e1a9ep-1, 0x1.6f578f41e1a9ep-1, 0x1.19a6a1a539286p-1,
-    0x1.6f578f41e1a9ep-1, 0x1.df1ab529fdd42p-1, 0x1.df1ab529fdd42p-1, 0x1.6f578f41e1a9ep-1,
-    0x1.6f578f41e1a9ep-1, 0x1.df1ab529fdd42p-1, 0x1.df1ab529fdd42p-1, 0x1.6f578f41e1a9ep-1,
-    0x1.19a6a1a539286p-1, 0x1.6f578f41e1a9ep-1, 0x1.6f578f41e1a9ep-1, 0x1.19a6a1a539286p-1};
   if ((width > 0) && (height > 0))
   {
     const int    ns = (fsaa != 0) ? 16 : 1;
@@ -415,15 +442,8 @@ void rs_lit_mesh_fsaa(int nverts, const double *restrict pos, const double *rest
           (void)memset(&tbuf[off], 0xFF, span_sub * sizeof(int32_t));
         }
         rf_draw_tris(ntris, idx, nverts, vbuf, width, height, fsaa, zbuf, obuf, tbuf, bbuf);
-        for (int py = box[2]; py <= box[3]; py++)
-        {
-          const size_t row = (size_t)py * (size_t)width;
-          for (int px = box[0]; px <= box[1]; px++)
-          {
-            rf_resolve_pixel(row + (size_t)px, ns, RS_ROOK_W, nverts, idx, materials, uv, vbuf, obuf,
-                             tbuf, bbuf, key3, fill3, half3, pal12, out_depth, out_rgba);
-          }
-        }
+        rf_resolve_box(box, width, ns, nverts, idx, materials, uv, vbuf, obuf, tbuf, bbuf, key3, fill3, half3, pal12,
+                       out_depth, out_rgba);
       }
     }
   }

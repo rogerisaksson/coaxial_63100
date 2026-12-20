@@ -144,7 +144,7 @@ UX_VECTOR_REQUIRED = {
     'raster_crt.c': ('rs_crt_mark_row', 'rs_crt_clear_grid', 'rs_braille_stamp_ov'),
     'raster_retro.c': ('rs_flir_grade', 'rs_crt_degauss_grid', 'rs_radar_p7_trail', 'rs_gimbal_rf_glitch'),
     'raster_cells.c': ('rs_braille_cell',),
-    'raster_fsaa.c': ('rf_project_lit', 'rf_scan_tri'),
+    'raster_fsaa.c': ('rf_project_lit', 'rf_scan_px'),
     'raster_strokes.c': ('rs_strokes_emit', 'rs_pose_parts', 'rs_fan_lit', 'rs_flush_run',
                          'rs_ground_step'),
     'raster_board.c': ('rs_shadow_cast', 'rs_edge'),

@@ -312,6 +312,20 @@ void rs_quat_sphere(int w_cells, int h_cells, double qi, double qj, double qk, d
   }
 }
 
+/* The dots of column `x` between a trace's last row `prev_y`, under 0 for none, and the row `y` it goes on at. */
+static inline void rr_plot_rise(int x, int prev_y, int y, int w_px, int h_px, int w_cells, uint8_t k,
+                                uint8_t *restrict bits, uint8_t *restrict kind)
+{
+  if ((prev_y >= 0) && (((y - prev_y) > 1) || ((prev_y - y) > 1)))
+  {
+    const int step = (y > prev_y) ? 1 : -1;
+    for (int sy = prev_y + step; sy != y; sy += step)
+    {
+      rr_plot_dot(x, sy, w_px, h_px, w_cells, k, bits, kind);
+    }
+  }
+}
+
 /** Tektronix P31 4-channel bipolar quaternion oscilloscope (qi, qj, qk, qw) in C11. */
 void rs_quat_waves(int w_cells, int h_cells, const double *restrict qi_h,
                    const double *restrict qj_h, const double *restrict qk_h,
@@ -354,14 +368,7 @@ void rs_quat_waves(int w_cells, int h_cells, const double *restrict qi_h,
         const int    iy = (int)floor((mid - (vc * mid)) + 0.5);
         const int    cl_y = (iy < 0) ? 0 : ((iy >= h_px) ? (h_px - 1) : iy);
         const int    x = x_off + i;
-        if ((prev_y >= 0) && (((cl_y - prev_y) > 1) || ((prev_y - cl_y) > 1)))
-        {
-          const int step = (cl_y > prev_y) ? 1 : -1;
-          for (int sy = prev_y + step; sy != cl_y; sy += step)
-          {
-            rr_plot_dot(x, sy, w_px, h_px, w_cells, k, bits, kind);
-          }
-        }
+        rr_plot_rise(x, prev_y, cl_y, w_px, h_px, w_cells, k, bits, kind);
         rr_plot_dot(x, cl_y, w_px, h_px, w_cells, k, bits, kind);
         prev_y = cl_y;
       }
