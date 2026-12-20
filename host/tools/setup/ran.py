@@ -7,6 +7,7 @@ import sys
 import threading
 
 from tools import HOST, REPO
+from tools.dev import census
 
 #: The folder setup keeps its own files in, out of git: the install page's log, the python setup laid into.
 KEPT = os.path.join(REPO, '.cache', 'setup')
@@ -54,22 +55,13 @@ def heard(argv, said=True, within=None, **kw):
     return run.returncode, words
 
 
-def _begotten(pid):
-    """`pid` and every process begun under it, itself first: Unix, by ps."""
-    listed = [tuple(map(int, row.split())) for row in asked(['ps', '-Ao', 'pid=,ppid='])[1].splitlines()]
-    found = [pid]
-    for one in found:
-        found += [child for child, parent in listed if parent == one]
-    return found
-
-
 def stopped(run):
-    """The program `run` (a Popen) and all it began ended, where it still runs."""
+    """The program `run` (a Popen) and all it began ended, where it still runs: on macOS its own `ps` says what that is."""
     if run.poll() is None:
         if sys.platform == 'win32':
             subprocess.run(['taskkill', '/F', '/T', '/PID', str(run.pid)], capture_output=True, check=False)
         else:
-            for pid in _begotten(run.pid):
+            for pid in census.Snapshot().tree([run.pid]):
                 with contextlib.suppress(OSError):      # ended by itself, or an administrator's
                     os.kill(pid, signal.SIGTERM)
         run.kill()
