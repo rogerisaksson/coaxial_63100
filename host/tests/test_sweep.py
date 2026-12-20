@@ -151,9 +151,22 @@ def test_a_figure_flies_on_the_thrust_its_row_keeps(report):
                  and asked == 0.0, 'kappa %s, asked %.3f N' % ([round(k, 4) for k in kappa], asked))
 
 
+def test_a_rows_mode_is_taken_at_once(report):
+    """A row eased from a side-on tic-toc (nose -2) into a hover (1) is the hover's at once, never the inverted
+    code between; a nose's weight from 1 to 0 eases."""
+    from machine.aircraft import aerobatics
+    toc, free = dict(aerobatics.HOVER, nose=-2.0), dict(aerobatics.HOVER, nose=0.0)
+    out = [aerobatics.eased(toc, aerobatics.HOVER, into, 1.0)['nose'] for into in (0.1, 0.5, 0.9)]
+    into = [aerobatics.eased(aerobatics.HOVER, toc, x, 1.0)['nose'] for x in (0.1, 0.5)]
+    half = aerobatics.eased(aerobatics.HOVER, free, 0.5, 1.0)['nose']
+    report.check("a mode's nose is the next row's at once both ways; a weight eases",
+                 out == [1.0, 1.0, 1.0] and into == [-2.0, -2.0] and abs(half - 0.5) < 1e-12,
+                 'out %s, into %s, half %.3f' % (out, into, half))
+
+
 ROSTER = (test_the_quad_sweeps, test_the_helicopter_and_the_ornithopter_sweep,
           test_the_routines_fly_the_airfield, test_ornithopter_dive_and_governor,
-          test_a_figure_flies_on_the_thrust_its_row_keeps)
+          test_a_figure_flies_on_the_thrust_its_row_keeps, test_a_rows_mode_is_taken_at_once)
 
 
 def main(argv=None):

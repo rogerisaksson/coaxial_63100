@@ -96,8 +96,11 @@ KEPT_POINTS = 256
 
 
 def mix(a, b, k):
-    """The row `k` of the way from `a` to `b`."""
-    return {name: a[name] + (b[name] - a[name]) * k for name in a}
+    """The row `k` of the way from `a` to `b`; a `nose` naming a mode at either end (below 0: inverted, tic-toc,
+    side-on) is `b`'s at once - eased from a side-on tic-toc's -2 into a hover's 1, it passed the inverted code."""
+    there = {name: a[name] + (b[name] - a[name]) * k for name in a}
+    there['nose'] = (there.get('nose', 1.0), b.get('nose', 1.0))[int(min(a.get('nose', 1.0), b.get('nose', 1.0)) < 0.0)]
+    return there
 
 
 def resized(card, rows):
