@@ -126,7 +126,7 @@ def test_a_checkout_s_hooks_find_the_python_setup_laid(report):
     if os.name == 'nt':
         return
     with tempfile.TemporaryDirectory() as top:
-        laid = os.path.join(top, '.venv', 'bin')
+        laid = os.path.join(os.path.realpath(top), '.venv', 'bin')        # macOS keeps its folders under a link
         os.makedirs(laid)
         os.symlink(sys.executable, os.path.join(laid, 'python'))
         found = subprocess.run(['sh', '-c', '. %s && command -v python' % os.path.join(REPO, *shells.HOOKED.split('/'))], cwd=top,
