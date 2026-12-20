@@ -77,9 +77,8 @@ def tail_floor(row):
     return base_floor * max(0.0, 1.0 - libm.hypot(row.get('speed', 0.0), row.get('slide', 0.0)) / AB_CFG['fast_speed_m_s'])
 
 
-def observe(core, state, dt, turn=None, vel=None, spin=None):
-    """`core`'s estimates `dt` s on from `state`: the aerobat's velocity, the push on it and the wind through
-    its wing too; its spin and the turn on it, the airframe's own moments known."""
+def given(state, turn, vel, spin):
+    """`state`'s attitude, velocity and spin as plain numbers, each taken as handed in where it was."""
     if turn is None:
         t_in = state['turn']
         turn = t_in if (type(t_in) is tuple and type(t_in[0]) is tuple and type(t_in[0][0]) is float) \
@@ -90,12 +89,43 @@ def observe(core, state, dt, turn=None, vel=None, spin=None):
     if spin is None:
         s_in = state['spin']
         spin = s_in if (type(s_in) is tuple and type(s_in[0]) is float) else [float(x) for x in s_in]
+    return turn, vel, spin
+
+
+def rested(core, vel, spin, dt):
+    """`core` on the ground or at its first pass: what is measured taken as it is, each disturbance let out."""
+    core.vel_hat, core.spin_hat, core.begun = list(vel), list(spin), True
+    core.push_hat = [p * max(0.0, 1.0 - WO_PULL * dt) for p in core.push_hat]
+    core.turn_hat = [t * max(0.0, 1.0 - WO_TURN * dt) for t in core.turn_hat]
+    core.wind = [w * max(0.0, 1.0 - WO_PULL * dt) for w in core.wind]
+
+
+def held_back(core, pre, vel, spin, tail_air, held, dt):
+    """`core`'s step from `pre` - its wind, push and turn before it - taken by the share `held` of it the nose
+    allows, and by `tail_air` of what is left near the asphalt, where the tail's grip is no air's."""
+    w_pre, p_pre, t_pre = pre
+    for a in (0, 1, 2):
+        core.wind[a] = w_pre[a] + held * (core.wind[a] - w_pre[a])
+        core.push_hat[a] = p_pre[a] + held * (core.push_hat[a] - p_pre[a])
+    if tail_air < 1.0:
+        bleed = max(0.0, 1.0 - (1.0 - tail_air) * AB_CFG['tail_push_bleed'] * dt)
+        for a in (0, 1, 2):
+            core.vel_hat[a] = vel[a] + tail_air * (core.vel_hat[a] - vel[a])
+            core.spin_hat[a] = spin[a] + tail_air * (core.spin_hat[a] - spin[a])
+            core.wind[a] = w_pre[a] + tail_air * (core.wind[a] - w_pre[a])
+            core.push_hat[a] = p_pre[a] + tail_air * (core.push_hat[a] - p_pre[a])
+            core.turn_hat[a] = t_pre[a] + tail_air * (core.turn_hat[a] - t_pre[a])
+        if core.push_hat[1] > 0.0:
+            core.push_hat[1] *= bleed
+
+
+def observe(core, state, dt, turn=None, vel=None, spin=None):
+    """`core`'s estimates `dt` s on from `state`: the aerobat's velocity, the push on it and the wind through
+    its wing too; its spin and the turn on it, the airframe's own moments known."""
+    turn, vel, spin = given(state, turn, vel, spin)
     h = float(state['h'])
     if not (h > SO3['obs_h_m'] and core.begun):
-        core.vel_hat, core.spin_hat, core.begun = list(vel), list(spin), True
-        core.push_hat = [p * max(0.0, 1.0 - WO_PULL * dt) for p in core.push_hat]
-        core.turn_hat = [t * max(0.0, 1.0 - WO_TURN * dt) for t in core.turn_hat]
-        core.wind = [w * max(0.0, 1.0 - WO_PULL * dt) for w in core.wind]
+        rested(core, vel, spin, dt)
         return
     w0, w1, w2 = core.wind
     u = (vel[0] - w0, vel[1] - w1, vel[2] - w2)
@@ -121,7 +151,7 @@ def observe(core, state, dt, turn=None, vel=None, spin=None):
              if w_p > 1.0 and abs(s_along) < SO3['inflow_edge_max_x'] * w_p * PROP_R else 0.0)
     q_p = prop_drag(share, elev, ail, w_p)
     w_lift = WING.lift(u, turn)
-    w_pre, p_pre, t_pre = list(core.wind), list(core.push_hat), list(core.turn_hat)
+    pre = (list(core.wind), list(core.push_hat), list(core.turn_hat))
     for a in (0, 1, 2):
         off = vel[a] - core.vel_hat[a]
         acc = (lift * up[a] + w_lift[a]) / MASS_KG - (GRAVITY if a == 1 else 0.0) \
@@ -139,19 +169,7 @@ def observe(core, state, dt, turn=None, vel=None, spin=None):
                        fin_gain=_FIN_GAIN, fin_reg=_FIN_REG)
     d_tail, v_tail, _d_wing = tail_kinematics(h, turn, vel, spin)
     tail_air, held = tail_air_share(min(d_tail, gear_clear(h, turn)), v_tail, dt), nose_held(spin)
-    for a in (0, 1, 2):
-        core.wind[a] = w_pre[a] + held * (core.wind[a] - w_pre[a])
-        core.push_hat[a] = p_pre[a] + held * (core.push_hat[a] - p_pre[a])
-    if tail_air < 1.0:
-        bleed = max(0.0, 1.0 - (1.0 - tail_air) * AB_CFG['tail_push_bleed'] * dt)
-        for a in (0, 1, 2):
-            core.vel_hat[a] = vel[a] + tail_air * (core.vel_hat[a] - vel[a])
-            core.spin_hat[a] = spin[a] + tail_air * (core.spin_hat[a] - spin[a])
-            core.wind[a] = w_pre[a] + tail_air * (core.wind[a] - w_pre[a])
-            core.push_hat[a] = p_pre[a] + tail_air * (core.push_hat[a] - p_pre[a])
-            core.turn_hat[a] = t_pre[a] + tail_air * (core.turn_hat[a] - t_pre[a])
-        if core.push_hat[1] > 0.0:
-            core.push_hat[1] *= bleed
+    held_back(core, pre, vel, spin, tail_air, held, dt)
 
 
 def spin_share(row, airborne, wingborne):
