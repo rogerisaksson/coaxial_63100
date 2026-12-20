@@ -155,6 +155,20 @@
 (defstunt chaos
   (base high) (nose -2.0) (turn PIRO_TURN_DEG_S) (height 1.0m))
 
+; The flow line: a backwards inverted hurricane, morphed through 90 degrees into the inverted funnel, a half piro-flip
+; smacked to a stand, scooped upright, constant-rate piro-flips on the spot, a vertical punch into a pirouetting stall turn.
+(defstunt back_hurricane
+  (base hurricane) (slide 0.0m_s) (speed -9.0m_s) (turn 171.9deg_s))
+
+(defstunt piro_flips
+  (base high) (flip -2.0) (turn PIRO_TURN_DEG_S) (height 1.2m))
+
+(defstunt punch
+  (base high) (height 8.0m) (pace 12.0m_s))
+
+(defstunt stall_turn
+  (base punch) (turn 540.0deg_s))
+
 (defstunt tictoc
   (base high) (nose -2.0) (height 1.5m))
 
@@ -199,6 +213,16 @@
   (stage side-toc (stunt side_toc) (duration 1.8s) (ramp 0.0s))
   (stage scoop (stunt scoop) (duration 0.25s) (ramp 0.0s))
   (stage chaos (stunt chaos) (duration 1.8s) (ramp 0.0s))
+  (stage catch (stunt catch) (duration 0.3s) (ramp 0.0s) (gate held))
+  (stage flip-in (stunt snap_in) (duration 0.25s) (ramp 0.0s))
+  (stage back-hurricane (stunt back_hurricane) (duration LAP_S) (ramp 0.3s))
+  (stage morph (stunt hurricane) (duration LAP_S) (ramp 0.5s))
+  (stage smack (stunt smack) (duration 0.9s) (ramp 0.0s))
+  (stage scoop (stunt scoop) (duration 0.25s) (ramp 0.0s))
+  (stage piro-flips (stunt piro_flips) (duration 1.0s) (ramp 0.0s))
+  (stage catch (stunt catch) (duration 0.3s) (ramp 0.0s) (gate held))
+  (stage punch (stunt punch) (duration 0.6s) (ramp 0.0s))
+  (stage stall-turn (stunt stall_turn) (duration 1.0s) (ramp 0.0s))
   (stage catch (stunt catch) (duration 0.3s) (ramp 0.0s) (gate held))
   (stage level (stunt hover) (duration 0.6s) (ramp 0.5s) (gate held))
   (stage full_tilt (stunt sky) (duration 1.4s) (ramp 0.0s))
