@@ -231,7 +231,7 @@ def test_workstation_ux_builds_native_simd(report, _c):
                 and all(f in raster.FLAGS for f in nat))
     lib = raster.ensure()
     lib_path = build.library_path(raster.SOURCES, [], 'raster', raster.FLAGS)
-    syms_ok = (lib is not None and raster_braille._lib() is not None and os.path.exists(lib_path)
+    syms_ok = (lib is not None and raster_braille.library() is not None and os.path.exists(lib_path)
                and all(hasattr(lib, s) for s in ('rs_project', 'rs_braille', 'rs_braille_prop',
                                                  'rs_braille_runs', 'rs_braille_stamp_ov',
                                                  'rs_crt_mark_row', 'rs_crt_clear_grid', 'rs_crt_field',

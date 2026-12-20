@@ -104,7 +104,7 @@ def middled(state, _key, _now):
         sa.opening(state, mid)
 
 
-def _turned(state, key, _now):
+def arrows_turned(state, key, _now):
     """The arrows: the tree turned and tipped a step."""
     from terminal.views import show_atlas as sa
     turned(state, {'left': -1, 'right': 1}.get(key, 0) * sa.KEY_DEG[0] / sa.DRAG_DEG[0],
@@ -143,7 +143,7 @@ def rows_for(fkeys, digits, zoom_key, on_flowed, on_mirrored, on_apps):
         ('ATLAS', 'ENTER', 'the child nearest the viewport opened, or the node clicked',
          (('ENTER', 'NEAREST'),), dict.fromkeys(ENTER_KEYS, middled)),
         ('ATLAS', 'ARROWS', 'the tree turned and tipped; a left drag the same, a right drag moves the tree, the '
-         'wheel brings the tree near', (), dict.fromkeys(('left', 'right', 'up', 'down'), _turned)),
+         'wheel brings the tree near', (), dict.fromkeys(('left', 'right', 'up', 'down'), arrows_turned)),
         ('ATLAS', '+ -', 'nearer, farther', (), {'+': lambda s, _k, _n: zoomed(s, zoom_key),
                                                '=': lambda s, _k, _n: zoomed(s, zoom_key),
                                                '-': lambda s, _k, _n: zoomed(s, 1.0 / zoom_key)}),

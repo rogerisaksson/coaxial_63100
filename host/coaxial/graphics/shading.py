@@ -200,7 +200,7 @@ FACE_TXT = 'boardface.txt'
 
 
 @functools.cache
-def _face():
+def face_art():
     """(rows, width, height, ink density per cell) of the board face art,
     read once; an empty face without the file."""
     path = os.path.join(os.path.dirname(os.path.abspath(__file__)),

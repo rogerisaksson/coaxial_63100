@@ -88,7 +88,7 @@ def _outline(kind, r, n, offset):
     return circle(r, OVAL_N)
 
 
-def _socket(kind, r):
+def socket_outline(kind, r):
     """A screw's socket's outline: a hexagon or a six-lobed star, known(form: the star's lobes, shares of `r`)."""
     import numpy as np
     if kind == 'hex':
@@ -122,14 +122,14 @@ def _holder(holder, can, ring, m0, g0, g1):
     for t in np.arange(8) * math.pi / 4.0 + math.pi / 8.0:
         at = (0.022 * math.cos(t), 0.022 * math.sin(t))
         tris += cylinder_x(HEAD_R, plate[0] - HEAD_H, plate[0], SCREW, k=HEAD_N, at=at)
-        tris += prism(_socket('hex', HEAD_R * 0.5) + at, plate[0] - HEAD_H - SKIN_M, plate[0] - HEAD_H, DARK, 0)
+        tris += prism(socket_outline('hex', HEAD_R * 0.5) + at, plate[0] - HEAD_H - SKIN_M, plate[0] - HEAD_H, DARK, 0)
     clamp = (g0 + (0.008 if holder == 'sleeve' else 0.003), g1 - 0.002)
     tris += band_x(ring, ring + BAND_M, clamp[0], clamp[1], CARBON)
     ear = -(ring + BAND_M + 0.003)
     tris += cylinder_x(0.0055, clamp[0], clamp[1], CARBON, at=(ear, 0.0))
     pinch = (0.5 * (clamp[0] + clamp[1]), ear)             # the clamp's screw across its ear
     tris += prism(circle(HEAD_R, HEAD_N, pinch), 0.0055, 0.0055 + HEAD_H, SCREW, axis=2)
-    tris += prism(_socket('hex', HEAD_R * 0.5) + pinch, 0.0055 + HEAD_H, 0.0055 + HEAD_H + SKIN_M, DARK, axis=2)
+    tris += prism(socket_outline('hex', HEAD_R * 0.5) + pinch, 0.0055 + HEAD_H, 0.0055 + HEAD_H + SKIN_M, DARK, axis=2)
     if holder == 'cradle':
         tris += box(plate[0], clamp[1], 0.024, over, top, PRINTED)
         tris += box(clamp[0], clamp[1], 0.024, ring + BAND_M - 0.001, over, PRINTED)
@@ -165,7 +165,7 @@ def _flanged(holes, deck, sunk, socket, apart):
             seats += prism(circle(0.0022, 16, at), deck + SKIN_M, deck + MARK_M, DARK)
         screws += prism(circle(SHANK_R, 16, at), head - SHANK_L, head, SCREW)
         screws += prism(circle(HEAD_R, 24, at), head, head + HEAD_H, SCREW)
-        screws += prism(_socket(socket, HEAD_R * 0.5) + at, head + HEAD_H, head + HEAD_H + SKIN_M, DARK)
+        screws += prism(socket_outline(socket, HEAD_R * 0.5) + at, head + HEAD_H, head + HEAD_H + SKIN_M, DARK)
     return seats, screws
 
 

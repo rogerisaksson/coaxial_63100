@@ -48,7 +48,7 @@ def _dressed_statics(segs, pose, y_pelvis):
     return mt, my / mt - sole_y
 
 
-def _subtrees():
+def solve_subtrees():
     pose, origin = figure.stand(), (0.0, figure.standing(), 0.0)
     placed, segs = figure.frames(pose, origin, figure.IDENT), build.segments()
     kids: dict[Any, list[str]] = {}
@@ -95,7 +95,7 @@ def _subtrees():
     }
 
 
-def _servos(st):
+def solve_servos(st):
     w_tot, h0 = st['weight'], st['h0']
     m_tr, r_tr, j_tr_x, _j_tr_y = st['trunk']
     m_nk, r_nk, j_nk_x = st['neck']
@@ -319,7 +319,7 @@ def _leap_gait(st, fold_rad):
     }
 
 
-def _gait(st):
+def solve_gait(st):
     leg_m, mass_kg, w0 = st['leg_m'], st['mass'], st['omega']
     s_l, s_t = figure.SCALE, sqrt(figure.SCALE)
     t0, v0 = sqrt(leg_m / G_M_S2), sqrt(G_M_S2 * leg_m)
@@ -380,8 +380,8 @@ def _core() -> dict[str, Any]:
     srcs = mechatronics.body_sources() + (__file__, compile_laws.__file__, _r.__file__, _TAKES_NPZ)
 
     def build_core():
-        st = _subtrees()
-        return {'subtrees': st, 'servos': _servos(st), 'gait': _gait(st)}
+        st = solve_subtrees()
+        return {'subtrees': st, 'servos': solve_servos(st), 'gait': solve_gait(st)}
 
     return mechatronics.compiled('humanoid_' + mechatronics.cache_id(), srcs, build_core)
 

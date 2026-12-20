@@ -30,7 +30,7 @@ the two hundred and fifty before these: [DONE_1-50](DONE_1-50.md),
     `tests/test_native_sysid.py`, `tools/dev/touches_machine.py`,
     `docs/findings/identification.md`): enforced full 3D rigid-body
     realizability (`mass > 0`, `eig_min > 0` and triangle inequalities
-    `eig[0] + eig[1] > eig[2]`) in `identified._links` and `identified.correct`;
+    `eig[0] + eig[1] > eig[2]`) in `identified.links_of` and `identified.correct`;
     added convex rigid-body cone projection (`_project_inertia`), exact
     parallel-axis reconstruction (`_combine`) and separate Pass-2 held-out
     cross-validation shares for each link's centred inertia tensor (using the

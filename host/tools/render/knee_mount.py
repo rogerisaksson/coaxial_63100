@@ -124,7 +124,7 @@ def _limb(cx, face, way, sz, socket, sunk, tube, *, dx, apart):
     for at in holes:
         limb += m.prism(m.circle(shank_r, 16, at), head - way * (thick + 0.008), head, m.SCREW)
         limb += m.prism(m.circle(head_r, 24, at), head, head + way * head_h, m.SCREW)
-        limb += m.prism(m._socket(socket, head_r * 0.5) + at, head + way * head_h,
+        limb += m.prism(m.socket_outline(socket, head_r * 0.5) + at, head + way * head_h,
                          head + way * (head_h + SKIN_M), m.DARK)
     return dress, limb
 
@@ -208,7 +208,7 @@ def _screwed(count, radius, size, face, way, *, socket):
     for a in np.arange(count) * 2.0 * math.pi / count + (math.pi / count if way < 0.0 else 0.0):
         at = (radius / 1e3 * math.cos(a), radius / 1e3 * math.sin(a))
         tris += m.cylinder_x(head_r, low, high, m.SCREW, k=HEAD_N, at=at)
-        tris += m.prism(m._socket(socket, head_r * 0.5) + at, dark, light, m.DARK, 0)
+        tris += m.prism(m.socket_outline(socket, head_r * 0.5) + at, dark, light, m.DARK, 0)
     return tris
 
 
@@ -288,11 +288,11 @@ def bodies(look, sz, apart=False, flex=0.0, shaped=None):
     return still, hub, turn(turning, flex), cables + turn(out, flex)
 
 
-#: The triangles `_points` takes at a time: a block's draws and its points held at once, no more.
+#: The triangles `points` takes at a time: a block's draws and its points held at once, no more.
 BLOCK = 65536
 
 
-def _points(tris, step=0.001):
+def points(tris, step=0.001):
     """Points over the triangles' surfaces about `step` apart: on each as many as its area holds of half `step`
     squares, 3 at the least, drawn of one stream in the triangles' order - BLOCK triangles at a time, a triangle a
     pass took the leg's guards 315 s of 337. A count is its area's whole part; where a block's reckoning of an
@@ -329,16 +329,12 @@ def least(near, pts, h):
     return float(near.query(pts, distance_upper_bound=h)[0].min(initial=h))
 
 
-#: The first by the name another module reads it by.
-points = _points
-
-
 def gap(look, sz, h=NEAR_M, shaped=None):
     """The least distance, m, between what stays and what turns through the knee's travel (`h` if none nearer)."""
     import numpy as np
     from machine.body import drives
     still, _hub, turning, _cables = bodies(look, sz, shaped=shaped)
-    a, pts = _points(still), _points(turning)
+    a, pts = points(still), points(turning)
     near, (lo, hi) = tree(a), drives.TRAVEL['knee']
     return min(least(near, pts @ rx(d).T, h) for d in np.arange(lo, hi + 0.1, SWEEP_DEG))
 

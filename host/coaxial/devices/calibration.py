@@ -9,14 +9,18 @@ from coaxial.devices.afe import powered
 from coaxial.devices.subsystem import Device, forgetting, remembered
 from coaxial.errors import DeviceStateError, ModbusException, RigError
 from machine.rig.roles import Input, Output
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 
 class CalibrationOps(Input, Output):
 
     """The record: read() it, write(**params) by name; channels by name over `set_channel`."""
 
-    board: Any
+    if TYPE_CHECKING:
+        @property
+        def board(self) -> Any:
+            """The board the record is read from: the device's own (`Device.board`)."""
+            ...
 
     def state(self):
         return self.read()

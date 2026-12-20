@@ -202,20 +202,20 @@ def test_ink_never_leans_below_the_floor(report):
     """
     q = (-0.600, 0.264, -0.257, 0.710)
     keep = {}
-    real = wireframe._cells
+    real = wireframe.cell_stages
 
     def hook(*a, **k):
         got = real(*a, **k)
         keep['reached'] = got[2]
         return got
-    wireframe._cells = hook
+    wireframe.cell_stages = hook
     try:
         art = wireframe.render(q, 108, 44, zoom=1.2672, colour=True,
                                horizon=False, triad=False,
                                lift=orientation.LIFT,
                                least=wireframe.CREW_LEAST, persist={})
     finally:
-        wireframe._cells = real
+        wireframe.cell_stages = real
     rows = [re.sub(r'\x1b\[[0-9;]*m', '', r) for r in art.split('\n')]
     reached = keep['reached']
     covered = blank = 0

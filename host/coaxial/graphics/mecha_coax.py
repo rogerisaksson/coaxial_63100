@@ -187,7 +187,7 @@ def _arm_links():
     from tools.render import elbow_mount as em, mounting as m, shoulder_mount as sm, shoulder_rolled as sr
     sm_turn, (turn_p, shift_p) = sm.turning(), _elbow_frame()
     _still_parts, _gear, arm_in, arm_out = em.stack()
-    over = em._laid()[12]
+    over = em.laid()[12]
     face_t = over + em.ARM_SADDLE_M + em.ARM_SEAT_M
     face_s = -(over + em.ROTOR_AIR + em.ROTOR_M + em.ARM_SEAT_M) - em.ARM_FLANGE_M
     at_x = float(shift_p[0] * turn_p[0, 0])

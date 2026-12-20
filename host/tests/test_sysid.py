@@ -46,7 +46,7 @@ BOXES = ('spine_roll', 'spine', 'waist', 'neck', 'head', 'shoulder', 'elbow', 'h
 ROTOR = 0.02
 
 
-def _off(world, c, seed, keep=False):
+def off_by(world, c, seed, keep=False):
     """`world` built OFF of the figure: every link's mass, centre and inertia, every drive's
     armature and friction drawn apart; `keep` its state through the constants laid anew."""
     m, rng = world.model, np.random.default_rng(seed)
@@ -101,7 +101,7 @@ def test_the_regressor_is_mujocos(report, c):
                  len(lay['names']) == 10 * len(lay['bodies']) + 3 * len(lay['driven']) == 343)
 
 
-def _campaign(c, seed, world=None, seconds=SECONDS, hung=False):
+def run_campaign(c, seed, world=None, seconds=SECONDS, hung=False):
     """A campaign on the stand, or `hung` in the harness where the stand would hold the robot, its
     load cell's six rows after the drives': (Y, tau, touched, world)."""
     from machine.identify import campaign, sysid
@@ -168,7 +168,7 @@ def _read(report, c, hung):
     from machine.identify import sysid
     from machine.body.drives import kind
     lay = c['lay']
-    Y, tau, touched, world = _campaign(c, 1, hung=hung)
+    Y, tau, touched, world = run_campaign(c, 1, hung=hung)
     base = sysid.base(lay, Y)
     got = sysid.identify(base, Y, tau)
     true = sysid.projected(base, sysid.truth(lay, world.model))
@@ -226,7 +226,7 @@ def _payload(c):
         world = physics.World()
         world.model.body_mass[world.model.body('left_hand').id] += PAYLOAD_KG
         world._mj.mj_setConst(world.model, world.data)
-        Y, tau, touched, world = _campaign(c, 2, world, SHORT)
+        Y, tau, touched, world = run_campaign(c, 2, world, SHORT)
         base = sysid.base(c['lay'], Y)
         c['payload'] = (base, sysid.identify(base, Y, tau), Y, tau, touched, world)
     return c['payload']
@@ -270,7 +270,7 @@ def test_the_robots_corrections_are_laid_over_its_build(report, c):
             report.check('laid over the robot\'s law\'s model', False, str(refusal)[:200])
     report.check('laid over the robot\'s law\'s model whole: %d links and drives corrected' % len(applied),
                  len(applied) >= 20 and 'left_forearm' in applied and 'left_upper_arm' in applied)
-    Y, tau, _touched, world = _campaign(c, 3, world, SHORT)
+    Y, tau, _touched, world = run_campaign(c, 3, world, SHORT)
     rms = {label: sysid.misfit(Y, tau, sysid.truth(lay, model)) for label, model in (('nominal', c['body'].m), ('corrected', fresh.m))}
     names = lay['drives']
     arm = [k for k, n in enumerate(names) if n.startswith(('left_shoulder', 'left_elbow'))]
@@ -291,9 +291,9 @@ def test_a_world_off_the_figure_is_read_back(report, c):
     from machine.stack import wbc
     from machine.body.drives import kind
     lay = c['lay']
-    world = _off(physics.World(), c, 7)
+    world = off_by(physics.World(), c, 7)
     m = world.model
-    Y, tau, touched, world = _campaign(c, 4, world)
+    Y, tau, touched, world = run_campaign(c, 4, world)
     base = sysid.base(lay, Y)
     got = sysid.identify(base, Y, tau)
     true = sysid.projected(base, sysid.truth(lay, m))
@@ -308,7 +308,7 @@ def test_a_world_off_the_figure_is_read_back(report, c):
                  max(arm.values()) < FRICTION, 'worst %.1f %%' % (100 * max(arm.values())))
     fresh = wbc.Body(identified=False)
     identified.correct(fresh, identified.correction(lay, c['body'], Y, tau))
-    Y3, tau3, _touched, world = _campaign(c, 5, world, SHORT)
+    Y3, tau3, _touched, world = run_campaign(c, 5, world, SHORT)
     rms = {label: float(sysid.misfit(Y3, tau3, sysid.truth(lay, model)).mean())
            for label, model in (('build', c['body'].m), ('corrected', fresh.m), ('world', m))}
     report.check('its corrections take the build\'s misfit at least halfway to the world\'s own',

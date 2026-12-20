@@ -9,7 +9,7 @@ import numpy as np
 
 from tools.dev.focus import chosen
 from gynoid_kit import Report
-from test_sight import LOOKS, _head, nearest, _room, stood, told_as
+from test_sight import LOOKS, head, nearest, _room, stood, told_as
 
 #: A box upright: (kind, centre, half sizes, turn, its slot or the robot's eyes' id, whether seen clear over it).
 UP = ((1, 0, 0), (0, 1, 0), (0, 0, 1))
@@ -32,8 +32,8 @@ def test_the_robots_fake_camera_tells_the_room(report):
         for k in range(LOOKS + 1):
             stood(world, math.tau * min(k, LOOKS - 1) / LOOKS)
             if k < LOOKS:
-                keep.took(*eyes.stereo(world, _head(world)))
-            cam.look(world, k * sight.LOOK_S, _head(world))
+                keep.took(*eyes.stereo(world, head(world)))
+            cam.look(world, k * sight.LOOK_S, head(world))
         here = sight.told(keep)
         for name, affords, at in (('chair', 'chair', room.CHAIR_AT), ('table', 'seat', room.TABLE_AT), ('bed', 'bed', room.BED_AT)):
             found = nearest(here, affords, at)
@@ -136,12 +136,12 @@ def test_the_lodge_from_its_deck(report):
         eyes, keep, shown = sight.Eyes(world), sight.Keep(), {}
         for k in range(LOOKS):
             stood(world, math.tau * k / LOOKS)
-            keep.took(*eyes.shot(world, _head(world)))
+            keep.took(*eyes.shot(world, head(world)))
         for side, heading in (('back', math.pi), ('along', -math.pi / 2), ('back', math.pi)):
             world.reset(figure.stand(), where=(room.STAIR_X, figure.standing(), 5.2),
                         turn=(math.cos(heading / 2.0), 0.0, math.sin(heading / 2.0), 0.0))
             for _ in range(2):
-                keep.took(*eyes.shot(world, _head(world)))
+                keep.took(*eyes.shot(world, head(world)))
             shown[side] = collections.Counter(h[0] for h in keep.hulls())
     finally:
         body.close()

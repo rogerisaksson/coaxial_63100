@@ -2,7 +2,7 @@
 import ctypes
 from typing import Any
 
-from coaxial.devices.ctrl import COMMANDS, KINDS, MEASURED, SLOTS, _index, _rows
+from coaxial.devices.ctrl import COMMANDS, KINDS, MEASURED, SLOTS, indexed, wire_rows
 from coaxial.errors import RigError
 from machine.rig.roles import Controller
 from tools.cores import stand
@@ -48,8 +48,8 @@ class SimulatedCtrl(Controller):
         return self.state()
 
     def slot(self, slot, part=None):
-        index = _index(SLOTS, slot, 'slot')
-        kind = _index(KINDS, type(part).__name__, 'kind') if part is not None else 0
+        index = indexed(SLOTS, slot, 'slot')
+        kind = indexed(KINDS, type(part).__name__, 'kind') if part is not None else 0
         values = [float(getattr(part, name)) for name in part.PARAMS] if part is not None else []
         return self._loop('ctrl_loop_slot', index, kind, stand.floats(values or [0.0]),
                           len(values))
@@ -62,11 +62,11 @@ class SimulatedCtrl(Controller):
     def wire(self, measured, command, hz):
         if not 0 < float(hz) <= 0xFFFF:
             raise RigError('hz is 1 up to the PWM rate (simulated)')
-        return self._loop('ctrl_loop_wire', self.drive.TS, _index(MEASURED, measured, 'measured'),
-                          _index(COMMANDS, command, 'command'), int(hz))
+        return self._loop('ctrl_loop_wire', self.drive.TS, indexed(MEASURED, measured, 'measured'),
+                          indexed(COMMANDS, command, 'command'), int(hz))
 
     def rows(self, rows):
-        wire = _rows(rows)
+        wire = wire_rows(rows)
         for at in range(0, len(wire), ROWS_A_CALL):
             chunk = wire[at:at + ROWS_A_CALL]
             self._loop('ctrl_loop_rows', (ctypes.c_uint16 * len(chunk))(*[ms for ms, _ in chunk]),

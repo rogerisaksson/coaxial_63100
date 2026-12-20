@@ -148,7 +148,7 @@ def _out(w, limit, t0):
     return reached, out and w.s['fallen_at'] is None, None
 
 
-def _parts(phases, t0):
+def phase_parts(phases, t0):
     """({`phase/doing`: s}, s): the seconds an errand begun at `t0` spent in each of `Watch.phases`' tags till its
     stunt began - its errand over, a `None/` tag -, and that begin's second (None while it never did)."""
     parts, end = {}, None
@@ -201,7 +201,7 @@ def _came_to(w, t0, lies, well):
     """What a run came to since `t0` s: its fall, its spasms, its bumps, its phases and parts, what it lay on where it
     `lies`; ok where it went `well` and did not fall."""
     fell = None if w.s['fallen_at'] is None else round(w.s['fallen_at'] - t0, 2)
-    parts, stunt = _parts(w.phases, t0)
+    parts, stunt = phase_parts(w.phases, t0)
     lain, on = (getattr(w, 'lain', None), getattr(w, 'on', None)) if lies else (None, None)
     return dict(fell=fell, spasm=w.spasm(), bumps=w.bumps, phases=w.phases[-12:], stops=w.stops, parts=parts, stunt=stunt,
                 lain=lain, on=on, result='fell' if fell is not None else 'ok' if well else 'short')

@@ -206,7 +206,7 @@ def test_the_field_seeks_a_seat_not_found(report):
         tab[0, latent.AT] = k * dt
         field.step(f, tab, y, 0.85, 0.0, k * dt, dt, out=out.copy())
         field.step(moving, tab, y, 0.85, 1.0, k * dt, dt, out=out.copy())
-    sought = f['offset'][0] * field._MODES['mode_axial_compression'][0]
+    sought = f['offset'][0] * field.MODE_ROWS['mode_axial_compression'][0]
     y[modal.PROP] = impedance.PROP_ON
     held = [field.step(f, tab, y, 0.85, 0.0, 0.6 + k * dt, dt, out=out.copy())['offset'][0] for k in range(100)]
     gone = [field.step(f, tab, y, 0.0, 0.0, 0.9 + k * dt, dt, out=out.copy())['offset'][0] for k in range(100)]
@@ -339,7 +339,7 @@ def test_the_robots_observer_scoped_as_whole(report):
         def laid(s, got=got, held=held):
             obs, body = s['g']['observer'], s['g']['body']
             if held.get('obs') is not obs:
-                caps, pairs = momentum._capsules(body.m)
+                caps, pairs = momentum.robot_capsules(body.m)
                 d = body.mj.MjData(body.m)
                 ids = np.array([body.m.body(seg).id for seg, *_r in caps])
                 ca, cb = np.array([a for _s, _r, a, _b in caps]), np.array([b for _s, _r, _a, b in caps])

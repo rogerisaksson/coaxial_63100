@@ -232,10 +232,10 @@ def test_the_robots_compile_leaves_its_pages_core(report, c):
     base = 64 + (os.getpid() % 256) * 4 if sys.platform == 'win32' else 64
     c1, c2, c3 = (1 << (base + k) for k in range(3))
     synth = ([(0, 1), (0, c1), (0, c2), (0, c3)], [1 | c1 | c2 | c3])
-    h_page = placed._take(c3, 'core')
+    h_page = placed.take_mask(c3, 'core')
     try:
         free_one = placed.free_processors(synth)
-        h_rest = [placed._take(c1, 'core'), placed._take(c2, 'core')]
+        h_rest = [placed.take_mask(c1, 'core'), placed.take_mask(c2, 'core')]
         try:
             free_all = placed.free_processors(synth)
         finally:

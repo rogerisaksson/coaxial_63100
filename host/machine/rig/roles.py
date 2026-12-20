@@ -20,6 +20,7 @@ in words (MachineError); what a device adds beyond the verbs is a setting of
 """
 import time
 from collections import namedtuple
+from typing import Any
 
 from machine.errors import MachineError
 
@@ -35,7 +36,7 @@ class Endpoint:
         """Everything it knows about itself, in one read."""
         raise NotImplementedError
 
-    def configure(self, **settings):
+    def configure(self, *args, **settings) -> Any:
         """Replace its settings."""
         raise MachineError('%s takes no settings' % type(self).__name__)
 
@@ -43,15 +44,15 @@ class Endpoint:
         """What stops it, in its own words; None while well."""
         return self.state().get('fault') or None
 
-    def clear(self):
+    def clear(self) -> Any:
         """Clear a latched fault."""
         raise MachineError('%s latches no fault' % type(self).__name__)
 
-    def hold(self):
+    def hold(self) -> Any:
         """Freeze where it is: a sensor's poll loop, an output's value, a shaft."""
         raise MachineError('%s has no hold' % type(self).__name__)
 
-    def resume(self):
+    def resume(self) -> Any:
         """Carry on after `hold`."""
         raise MachineError('%s has no hold' % type(self).__name__)
 
@@ -60,11 +61,11 @@ class Input(Endpoint):
 
     """Something read: a channel, a sensor, a stream of records."""
 
-    def read(self, count=None, timeout=None):
+    def read(self, *args, **kwargs) -> Any:
         """The input's value now, or `count` values within `timeout` seconds."""
         raise NotImplementedError
 
-    def trigger(self):
+    def trigger(self, *args, **kwargs) -> Any:
         """Take one acquisition now."""
         raise MachineError('%s takes no trigger' % type(self).__name__)
 
@@ -73,10 +74,10 @@ class Stream(Input):
 
     """An input that runs on its own once started, into a ring."""
 
-    def start(self, *args, **kwargs):
+    def start(self, *args, **kwargs) -> Any:
         raise NotImplementedError
 
-    def stop(self):
+    def stop(self) -> Any:
         raise NotImplementedError
 
     def collect(self, count=-1, timeout=None):
@@ -97,22 +98,22 @@ class Output(Endpoint):
 
     WRITES = ()
 
-    def write(self, **values):
+    def write(self, *args, **values) -> Any:
         """Put values out."""
         raise NotImplementedError
 
-    def on(self):
+    def on(self, *args, **kwargs) -> Any:
         """To its working state."""
         raise MachineError('%s has no on' % type(self).__name__)
 
     def is_on(self):
         return bool(self.state().get('on'))
 
-    def off(self):
+    def off(self) -> Any:
         """To its safe state."""
         raise MachineError('%s has no off' % type(self).__name__)
 
-    def trip(self):
+    def trip(self) -> Any:
         """To its safe state now, latched as a fault."""
         raise MachineError('%s has no trip' % type(self).__name__)
 
@@ -121,7 +122,7 @@ class Controller(Input, Output):
 
     """Reads its plant, writes its actuator, closes a loop between them."""
 
-    def move(self, **targets):
+    def move(self, *args, **targets) -> Any:
         """Go to the targets: a position, a speed, a current."""
         raise MachineError('%s does not move' % type(self).__name__)
 
@@ -140,10 +141,10 @@ class Part:
         if cls.step is not Part.step:
             Part.KINDS[cls.__name__] = cls
 
-    def step(self, dt, **inputs):
+    def step(self, dt, *args, **inputs) -> Any:
         raise NotImplementedError
 
-    def reset(self):
+    def reset(self) -> Any:
         pass
 
     def params(self):

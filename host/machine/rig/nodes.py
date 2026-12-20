@@ -123,7 +123,7 @@ class Node(Endpoint):
     def couple(self, machine):
         """A stand-in's physics: what it sees of the machine it serves. A board sees the world."""
 
-    def told(self, clock):
+    def told(self, clock) -> bool:
         """Whether this node runs on `clock` (`Told`) from now - a stand-in's world moved by
         its sleeps alone -, on the wall's again with None; a board keeps its own."""
         return False

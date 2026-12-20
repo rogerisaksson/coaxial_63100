@@ -114,7 +114,7 @@ def ground_dot(cells, width, height, fx, fy, depth, line, *, fade=1.0):
     cell[5] = max(cell[5], fade)
 
 
-def _rungs(static, phase):
+def rungs_at(static, phase):
     """The rungs at `phase` (0..1 of a spacing, toward the camera): [(row at
     the frame's centre, w, x0, y0, w0, x1, y1, w1)] from the nearest out,
     each spanning the fan's width.
@@ -143,21 +143,21 @@ def backdrop(width, height, distance, view, phase=0.0):
         return got
     if len(BACKDROP) >= BACKDROPS_KEPT:
         BACKDROP.clear()
-    static = _static(width, height, distance, view)
-    c_got = raster_board.ground_step_shaded(static, _rungs(static, step / RUNG_STEPS),
+    static = cast_static(width, height, distance, view)
+    c_got = raster_board.ground_step_shaded(static, rungs_at(static, step / RUNG_STEPS),
                                             width, height, step, BACKDROPS_KEPT)
     if c_got is not None:
         masks = {at: (mk, (g, g, g)) for at, mk, g in zip(
             c_got[0].tolist(), c_got[1].tolist(), c_got[2].tolist())}
     else:
-        laid = _laid(runs(static, width, height, step), width, height)
+        laid = runs_laid(runs(static, width, height, step), width, height)
         masks = {} if laid is None else {at: (mk, (g, g, g)) for at, mk, g in zip(
             laid[0].tolist(), laid[1].tolist(), shaded(laid, static).tolist())}
     BACKDROP[key] = masks
     return masks
 
 
-def _static(width, height, distance, view):
+def cast_static(width, height, distance, view):
     """The window size's horizon, camera and fan (`ground_static`), cast once."""
     key = (width, height)
     pose = (float(distance), tuple(view))
@@ -189,7 +189,7 @@ def _dashed(line, points, south, phase, solid):
 
 
 def _rung_runs(line, rung, width, sky, fade):
-    """The runs of a `rung` (`_rungs`) under the `sky` line, a point a column of `width`."""
+    """The runs of a `rung` (`rungs_at`) under the `sky` line, a point a column of `width`."""
     _yc, wc, x0, y0, _w0, x1, y1, _w1 = rung
     runs, run = [], []
     for col in range(width + 1):
@@ -221,7 +221,7 @@ def runs(static, width, height, step):
     runs: list = [('horizon', static['horizon'], 1.0)]
     for line, points in static['fan']:
         runs += _dashed(line, points, south, phase, solid)
-    rungs = _rungs(static, phase)
+    rungs = rungs_at(static, phase)
     for k, rung in enumerate(rungs):
         yc, wc = rung[:2]
         if wc <= 0.0 or wc > 2.0 or yc < static['hrow']:
@@ -276,7 +276,7 @@ def _crossings(c0, dc, c1, scale):
 
 def _cells_laid(at, bit, line, labels, gd, fade):
     """The dots' cells `at`, their `bit`s, lines, depths `gd` and fades gathered a cell each, in the order a cell's first dot
-    landed: `_laid`'s arrays."""
+    landed: `runs_laid`'s arrays."""
     from coaxial.model.blocks import numpy as np
     cell, first, inv = np.unique(at, return_index=True, return_inverse=True)
     m = len(cell)
@@ -296,7 +296,7 @@ def _cells_laid(at, bit, line, labels, gd, fade):
             faded[order], (rank[held // len(labels)], held % len(labels)))
 
 
-def _laid(runs, width, height, roll=None):
+def runs_laid(runs, width, height, roll=None):
     """Polylines into _ground_dot's cells, every dot they pass through - each point moved
     by `roll` first, when given, so a rolled line is drawn, not a line's dots moved. Every
     segment at once (numpy), each dot where _segment and _ground_dot put it and in their
@@ -351,9 +351,9 @@ def _laid(runs, width, height, roll=None):
 
 
 def lay(runs, width, height, roll=None):
-    """`_laid`'s cells as _ground_dot keeps them: {cell: [mask, horizon, depth, dots, lines,
+    """`runs_laid`'s cells as _ground_dot keeps them: {cell: [mask, horizon, depth, dots, lines,
     fade]} in landing order, the lines a set."""
-    laid = _laid(runs, width, height, roll)
+    laid = runs_laid(runs, width, height, roll)
     if laid is None:
         return {}
     cell, mask, horizon, depth, dots, _count, fade, (owner, line) = laid
@@ -366,7 +366,7 @@ def lay(runs, width, height, roll=None):
 
 
 def shaded(laid, static):
-    """`greys` on `_laid`'s arrays: each cell's grey, the haze's power Python's own."""
+    """`greys` on `runs_laid`'s arrays: each cell's grey, the haze's power Python's own."""
     from coaxial.model.blocks import numpy as np
     _cell, _mask, horizon, depth, dots, lines, fade, _pairs = laid
     near_depth = static['near_depth']
@@ -490,16 +490,16 @@ def ground(codes, inks, buf, distance, width, height, colour, *, view, scroll=No
         parts = [masks]
     else:
         from tools.cores import raster_board
-        static = _static(width, height, distance, view)
+        static = cast_static(width, height, distance, view)
         roll = approach.roller(flown, width, height, static)
         step = int(phase * RUNG_STEPS + 0.5) % RUNG_STEPS
-        c_got = raster_board.ground_step_shaded(static, _rungs(static, step / RUNG_STEPS),
+        c_got = raster_board.ground_step_shaded(static, rungs_at(static, step / RUNG_STEPS),
                                                 width, height, step, BACKDROPS_KEPT, roll)
         if c_got is not None:
             codes[c_got[0]] = BRAILLE + c_got[1]
             inks[c_got[0]] = c_got[2] * 0x010101
         else:
-            laid = _laid(runs(static, width, height, step), width, height, roll)
+            laid = runs_laid(runs(static, width, height, step), width, height, roll)
             if laid is not None:
                 codes[laid[0]] = BRAILLE + laid[1]
                 inks[laid[0]] = shaded(laid, static) * 0x010101

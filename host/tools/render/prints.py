@@ -112,12 +112,12 @@ def _upper():
     from tools.render import boards, clamped as cl, hip_clamped as hc, neck_laid as nl, neck_mount as nm
     from tools.render import shoulder_mount as sm, shoulder_rolled as sr, shoulder_shaped as ss, sized
     (_sp, (_g0, g1, ring), arm_in, arm_out, _can, motor, _brd, (narrow, reach), _split, (back, x1, band), cover,
-     (_face, end, outside), over, (first, _rot), swing) = em._laid()
-    fit, top, low = em._fitted(), over + em.ARM_SADDLE_M, over + em.ROTOR_AIR
+     (_face, end, outside), over, (first, _rot), swing) = em.laid()
+    fit, top, low = em.fitted_parts(), over + em.ARM_SADDLE_M, over + em.ROTOR_AIR
     turn = cv.turned(fit[4])
     stator_b, stator_s = em.stator(motor, back, x1, band, end, outside, over, top=top, rotor=_rot, narrow=narrow, reach=reach, swing=swing)
     wall_r, waist_r = 1e-3 * sized.band(swing, 1e3 * ring, 1e3 * (g1 - first)), 1e-3 * sized.neck(1e3 * (reach + g1), 'elbow')
-    rotor_c = em._band(ring, ring + wall_r, first, g1, em.SLIT)
+    rotor_c = em.clamp_band(ring, ring + wall_r, first, g1, em.SLIT)
     for a, b, r_in in [(first, g1, ring + wall_r - 0.001), (-reach, first, low)]:
         rotor_c += em.rounded(cl.filleted(cl.necked((0.0, 0.0), r_in, -(low + em.ROTOR_M), (-narrow, narrow), waist_r)),
                                a, b, em.FRAME, axis=0, r=em.SOFT_M)
@@ -140,9 +140,9 @@ def _upper():
     return {'elbow stator band': stator_b, 'elbow stator saddle': stator_s, 'elbow rotor clamp': rotor_c,
             'elbow cover': cv.cover(*cover, outlet=fit[4], window=boards.window(turn)),
             'elbow lid': cv.lid(cover[0], cover[2], cover[3], fit[3], fit[4]),
-            'elbow foot': em._limb(top + em.ARM_SEAT_M, 1.0, arm_in, 0.0, 'torx', False, kl.loads('elbow'),
+            'elbow foot': em.limb_seat(top + em.ARM_SEAT_M, 1.0, arm_in, 0.0, 'torx', False, kl.loads('elbow'),
                                    flange_m=em.ARM_FLANGE_M, spigot_share=em.ARM_SPIGOT_SHARE)[1],
-            'forearm head': em._limb(-(low + em.ROTOR_M + em.ARM_SEAT_M), -1.0, arm_out, 0.0, 'torx', False,
+            'forearm head': em.limb_seat(-(low + em.ROTOR_M + em.ARM_SEAT_M), -1.0, arm_out, 0.0, 'torx', False,
                                      kl.loads('elbow'), flange_m=em.ARM_FLANGE_M, spigot_share=em.ARM_SPIGOT_SHARE)[1],
             'crossbar foot': s_still['crossbar foot'], 'shoulder block': s_still['block'],
             'shoulder housing': s_turn['housing'], 'arm saddle': s_turn['arm saddle'],
@@ -162,7 +162,7 @@ def _upper():
 
 
 @functools.lru_cache(maxsize=None)
-def _drawn():
+def drawn_parts():
     """{sketch: {part: tris}}: the leg's sketches' parts - the knee's two sides, the shank's (each lever and each
     drive's cover apart, the foot's one half), each rod's three prints in the rod's own frame, the hip's four
     links."""
@@ -207,7 +207,7 @@ def _tube(name):
     """(a tube's middle, its way, its points): the carbon tube a piece of ON_TUBE stands on, or one of `cut`'s."""
     import numpy as np
     sketch, part = ON_TUBE[name]
-    points = np.concatenate([tri for tri, c in _drawn()[sketch][part] if tuple(c) == em.CARBON])
+    points = np.concatenate([tri for tri, c in drawn_parts()[sketch][part] if tuple(c) == em.CARBON])
     middle = points.mean(axis=0)
     return middle, np.linalg.svd(points - middle, full_matrices=False)[2][0], points
 
@@ -231,7 +231,7 @@ def piece(name):
     rows = trunk() if name.startswith('trunk ') else (upper() if name.startswith('upper ') else PIECES)
     _name, sketch, parts, way, _count = next(p for p in rows if p[0] == name)
     inks = INKS.get(name, PRINTED)
-    drawn = _trunk() if sketch == 'trunk' else (_upper() if sketch == 'upper' else _drawn()[sketch])
+    drawn = _trunk() if sketch == 'trunk' else (_upper() if sketch == 'upper' else drawn_parts()[sketch])
     tris = [(tri, c) for part in parts for tri, c in drawn[part] if tuple(c) in inks]
     points = np.concatenate([tri for tri, _c in tris])
     return tris, np.asarray(way, float) if way else _way(points, _tube(name)[1] if name in ON_TUBE else None)

@@ -123,15 +123,15 @@ def home(m, d, things):
 def stick(m, d, things, in_c=True):
     """A pass of the robot's loose things (`free`'s `things`), after MuJoCo's steps: a thing still SLEEP_S - under
     half SLIDE_M_S every way -, touched by nothing that moves, asleep (`_alone`); one asleep
-    that something awake touches or that moves woken (`_woke`), the others held where they lie, still - all at
+    that something awake touches or that moves woken (`woke_now`), the others held where they lie, still - all at
     once (`_held`): one by one, six asleep were 16 us of each pass; told in C where `in_c` (wbc_world_held,
-    `_woke` its twin): its numpy views of MuJoCo's contacts 25 us of the robot's stand's every pass, 4 % of
+    `woke_now` its twin): its numpy views of MuJoCo's contacts 25 us of the robot's stand's every pass, 4 % of
     it."""
     dofs, _at, _feet, _of, _grips, _bodies, _per, state, _world, held = things
     low = 0.5 * SLIDE_M_S
     if len(held[4]):
         c = held[7] if in_c else None
-        woke = _woke(d, held, low) if c is None else c(d)
+        woke = woke_now(d, held, low) if c is None else c(d)
         if woke:
             t = d.time
             for k in woke:
@@ -156,7 +156,7 @@ def stick(m, d, things, in_c=True):
             s[2] = t
 
 
-def _woke(d, held, low):
+def woke_now(d, held, low):
     """The things asleep (`held`) that wake this pass, in their order: touched by something awake that moves
     (`_touched`), or moving past `low` themselves (wbc_world_held's twin)."""
     moved = abs(d.qvel[held[0]]) > low

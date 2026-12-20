@@ -1,10 +1,11 @@
-"""The atlas's viewport: the child nearest it whichever page of keys holds it; its mirror world's schematic,
-telling more nearer."""
+"""The atlas's viewport: the child nearest it whichever page of keys holds it.
+
+The atlas's mirror world's schematic, telling more nearer."""
 import sys
 
 from tools.dev.focus import chosen
 from views_kit import Report
-from atlas_kit import _crossed
+from atlas_kit import crossings
 
 
 def test_the_nearest_child_past_the_keys(report):
@@ -160,7 +161,7 @@ def test_the_mirror_lays_the_flow_out(report):
         rows = [''.join(cells.get((c, r), (' ', 0))[0] for c in range(150)) for r in range(40)]
         unnamed += ['%s: %s' % (where, name) for *_at, name, ink, node in over['texts']
                     if node is not None and ink in (scene.NAME, scene.TOLD) and not any(name in row for row in rows)]
-        crossed[where] = _crossed(over['lanes'])
+        crossed[where] = crossings(over['lanes'])
     report.check("the loop round its rectangle in its order, closed; the asks to the right but a loop's",
                  looped and all(looped) and not any(onward), '%d loops; %s' % (len(looped), [o for o in onward if o]))
     report.check('every lane a line, a head or what it carries, no name on one; every node named, the pass\'s words '

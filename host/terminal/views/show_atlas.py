@@ -246,7 +246,7 @@ def listing(state, mid):
 turned, moved, zoomed, wheeled = _keys.turned, _keys.moved, _keys.zoomed, _keys.wheeled
 mouse, clicked = _keys.mouse, _keys.clicked
 _keyed, _paged, _upped, _middled = _keys.keyed, _keys.paged, _keys.upped, _keys.middled
-_turned, _homed, _finding, _web = _keys._turned, _keys.homed, _keys.finding, _keys.web
+_turned, _homed, _finding, _web = _keys.arrows_turned, _keys.homed, _keys.finding, _keys.web
 ROWS = _keys.rows_for(FKEYS, DIGITS, ZOOM_KEY, _flowed, _mirrored, _apps)
 PAD = bindings.page(ROWS, take=panel.typed)
 

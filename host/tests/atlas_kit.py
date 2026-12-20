@@ -1,7 +1,7 @@
 """What the atlas views' suites share: the cells where one lane only passes across another."""
 
 
-def _crossed(lanes):
+def crossings(lanes):
     """The cells where one of `lanes` (atlas/mirror.py's) only passes across another (schematic.py breaks it)."""
     from terminal.views.atlas import schematic
     straight, per = {schematic.LEFT | schematic.RIGHT, schematic.UP | schematic.DOWN}, {}

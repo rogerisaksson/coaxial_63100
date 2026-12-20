@@ -246,7 +246,7 @@ def _locked(name):
     return fd
 
 
-def _take(mask, kind='loop'):
+def take_mask(mask, kind='loop'):
     """What holds `mask` (a cache group's, or a core's: `kind`) for this process where none of the robot's own on the
     host does: a named mutex (Windows), a locked file (elsewhere), till it ends or `free`; None where another holds
     it."""
@@ -263,7 +263,7 @@ def _take(mask, kind='loop'):
 
 
 def taken(mask, kind='loop'):
-    """Whether one of the robot's own holds `mask` (`_take`'s), only asked; held where it cannot be told."""
+    """Whether one of the robot's own holds `mask` (`take_mask`'s), only asked; held where it cannot be told."""
     name = 'coaxial-%s-%x' % (kind, mask)
     if sys.platform != 'win32':
         fd = _locked(name)
@@ -278,7 +278,7 @@ def taken(mask, kind='loop'):
 
 
 def free(held):
-    """What `_take` or `claim` took let go; None, nothing."""
+    """What `take_mask` or `claim` took let go; None, nothing."""
     if held is None:
         return
     if sys.platform == 'win32':
@@ -291,7 +291,7 @@ def _group(group, found):
     """Whether the loop takes `group`, none holding it or a core of it (`found`'s): kept in `_MINE`."""
     if any(taken(mask, 'core') for _klass, mask in found if mask & group):
         return False
-    held = _take(group)
+    held = take_mask(group)
     if held is not None:
         _MINE.append(held)
     return held is not None
@@ -299,7 +299,7 @@ def _group(group, found):
 
 def _cored(mask):
     """Whether this process takes core `mask`: kept in `_CORED`."""
-    held = _take(mask, 'core')
+    held = take_mask(mask, 'core')
     if held is not None:
         _CORED.append(held)
     return held is not None
@@ -511,7 +511,7 @@ def claim(host=None):
     held = [None]
 
     def take(mask):
-        held[0] = _take(mask, 'core')
+        held[0] = take_mask(mask, 'core')
         return held[0] is not None
     mask = core(found, caches, left(caches, apart(found)[0], taken), take)
     return (mask, held[0]) if mask else (0, None)

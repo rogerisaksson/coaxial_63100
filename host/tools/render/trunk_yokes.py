@@ -71,7 +71,7 @@ def _top(z0, z1):
     return min(hub_y - math.sqrt(outside * outside - (z - hub_z) ** 2) for z in (z0, z1))
 
 
-def _sheets(name):
+def stack_sheets(name):
     """[(z from, z to, flare line)] of a stack's sheets, from the block out, m."""
     way, near, sheets, flare = STACKS[name]
     return [tuple(sorted((way * (near + k * SHEET_M), way * (near + (k + 1) * SHEET_M)))) + (flare,)
@@ -93,7 +93,7 @@ def outline(flare, top):
 
 def drawn():
     """{'front yoke', 'rear yoke': [(tri, colour)]} in the chest's frame: each sheet a slab of carbon."""
-    return {name: [t for z0, z1, flare in _sheets(name)
+    return {name: [t for z0, z1, flare in stack_sheets(name)
                    for t in hf.slab(outline(flare, _top(z0, z1)), z0, z1, em.CARBON, 2, False)] for name in STACKS}
 
 
@@ -180,7 +180,7 @@ def laminated(h=1.0):
     stiff, k0 = _stiffness(h)
     loads, out, wide = rings(), {}, max(RING_R, FOOT_M)
     for name in STACKS:
-        sheets = _sheets(name)
+        sheets = stack_sheets(name)
         z0, z1 = min(s[0] for s in sheets), max(s[1] for s in sheets)
         axes = (np.arange(-wide, wide, 1e-3 * h), np.arange(-RING_R, max(_top(a, b) for a, b, _f in sheets), 1e-3 * h),
                 np.arange(z0, z1 - 1e-9, 1e-3 * h))
@@ -228,7 +228,7 @@ def main():
     density = structural.CF_KG_M3
     for name in STACKS:
         grams = 0.0
-        for z0, z1, flare in _sheets(name):
+        for z0, z1, flare in stack_sheets(name):
             pts = outline(flare, _top(z0, z1))
             area = 0.5 * abs(float(np.dot(pts[:, 0], np.roll(pts[:, 1], 1)) - np.dot(pts[:, 1], np.roll(pts[:, 0], 1))))
             grams += 1e3 * area * (z1 - z0) * density

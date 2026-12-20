@@ -31,11 +31,11 @@ _PEEK_STILL_M, _MERGE_M = 0.05, 0.45
 def _goes(g):
     """[(verb, box)] each thing among the robot's own a walked verb goes to (`furniture.GOES`), nearest the
     robot's first: what affords each as its errand keeps it told of the robot's things
-    (`furniture._afforded`) - told here anew each round, every thing against every other, it was 3.9 ms of the
+    (`furniture.afforded_boxes`) - told here anew each round, every thing against every other, it was 3.9 ms of the
     robot's loop nine times a second in its door's errand."""
     q = furniture.where(g)
     at = (float(q[0]), float(q[2]))
-    goes = {verb: [p for p, _own in furniture._afforded(g, verb)[1]] for verb in VERBS}
+    goes = {verb: [p for p, _own in furniture.afforded_boxes(g, verb)[1]] for verb in VERBS}
     lain = set(map(id, goes['lie_bed']))
     got = [(affordance.distance(p, at), verb, p) for verb in VERBS for p in goes[verb]
            if (verb != 'lie_bed' or p[0] == 'bed') and (verb != 'sit_chair' or (id(p) not in lain and p[0] not in NO_SEAT))]

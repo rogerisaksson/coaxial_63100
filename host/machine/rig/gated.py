@@ -21,7 +21,9 @@ def read(path):
             gates.extend([{'meta': rec['gate'], 'trailer': None, 'streams': {}}] if 'gate' in rec else [])
             gates[-1]['trailer'] = rec.get('gated', gates[-1]['trailer'])
             got = gates[-1]['streams'].setdefault(rec['s'], ([], [])) if 's' in rec else None
-            got and (got[0].append(rec['t']), got[1].append(rec['v']))
+            if got:
+                got[0].append(rec['t'])
+                got[1].append(rec['v'])
     for g in gates:
         vector = {n for n, m in g['meta']['streams'].items() if m['kind'] == 'vector'}
         g['streams'] = {n: (np.array(ts), np.array(vs, float).reshape(len(ts), -1) if n in vector else vs)

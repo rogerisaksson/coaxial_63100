@@ -82,7 +82,7 @@ def _shell(span, tube, leads):
     import numpy as np
     from tools.render import cad, roomed
     bore, out = tube
-    p = km._points(leads, 0.001) if leads else np.zeros((0, 3))
+    p = km.points(leads, 0.001) if leads else np.zeros((0, 3))
     p = p[(np.hypot(p[:, 1], p[:, 2]) <= out + kc.AIR_M) & (p[:, 0] >= span[0] - kc.AIR_M) & (p[:, 0] <= span[1] + kc.AIR_M)]
     cuts = []
     if len(p):

@@ -12,7 +12,7 @@ from machine import libm
 from machine.way import obstacles
 from machine.way.route_curves import (
     BRAKE, CENTRIPETAL_SCALING, CORNER_SPEED, DKAPPA, SLOWEST, TURN,
-    aim, cell as _cell, clothoid, _free, line, room, widest,
+    aim, cell as _cell, clothoid, cell_free, line, room, widest,
 )
 from machine.law import se2, stride
 from machine.eyes import grids, sight, voxels
@@ -96,7 +96,7 @@ def _joined(pieces):
 
 def rounded(cells, pts):
     """`(curve, last)` rounding `pts` `[(x, z)]` into an `(N, 5)` G2 clothoid `[x, z, s, pace, bend]` up to stop `last`."""
-    np = sight._np()
+    np = sight.numpy_once()
     p = np.asarray(pts, float)
     ell = np.hypot(*np.diff(p, axis=0).T)
     u = np.diff(p, axis=0) / np.maximum(ell, 1e-12)[:, None]
@@ -131,7 +131,7 @@ def _grid_full():
     key = (voxels.X_M, voxels.Z_M, voxels.CELL_M)
     grid = GRID
     if grid[0] != key:
-        np = sight._np()
+        np = sight.numpy_once()
         nx = int(round((voxels.X_M[1] - voxels.X_M[0]) / voxels.CELL_M))
         nz = int(round((voxels.Z_M[1] - voxels.Z_M[0]) / voxels.CELL_M))
         x, z = np.meshgrid(voxels.X_M[0] + (np.arange(nx) + 0.5) * voxels.CELL_M,
@@ -154,7 +154,7 @@ def grid():
 def costs(things, floor, seen=None, slot=-1, face=None, crowd=(), ditch=None):
     """`(nx, nz)` per-metre traversal cost across map cells among `things` over `floor` (`obstacles.costed` + `shaped`):
     `inf` where blocked or ditched, `seen` `(nx, nz)` 1 where observed, and `slot` opened before normal `face`."""
-    np = sight._np()
+    np = sight.numpy_once()
     _key, at, shape, ones = _grid_full()
     known = ones if seen is None else np.asarray(seen, float).reshape(-1)
     if len(known) != len(ones):
@@ -170,7 +170,7 @@ def squeezed_costs(things, floor, seen=None, slot=-1, face=None, crowd=(), ditch
     """Fallback `(nx, nz)` costmap opening chest-band narrow gaps via axial trunk slicing (`wayfinder.sliced`) and
     low overhead beams (`bottom >= floor + wayfinder.DUCK_MIN_M`) via crouch ducking at `+_SQUEEZE_COST` per metre."""
     from machine.way import affordance, wayfinder
-    np = sight._np()
+    np = sight.numpy_once()
     base = costs(things, floor, seen, slot, face, crowd, ditch)
     relief = 0.5 * max(0.0, wayfinder.NOMINAL - wayfinder.DEPTH)
     trimmed = []
@@ -192,12 +192,12 @@ def squeezed_costs(things, floor, seen=None, slot=-1, face=None, crowd=(), ditch
 
 def blocked(things, floor, slot=-1, face=None):
     """The robot's map's cells it may not stand in among `things` over `floor` (`costs`' inf)."""
-    return sight._np().isinf(costs(things, floor, None, slot, face))
+    return sight.numpy_once().isinf(costs(things, floor, None, slot, face))
 
 
 def padded(cells):
     """(nx, nz) free `cells` whose four cardinal neighbours are also free in `cells`."""
-    np = sight._np()
+    np = sight.numpy_once()
     pad = np.zeros_like(cells)
     if cells.shape[0] > 2 and cells.shape[1] > 2:
         pad[1:-1, 1:-1] = ~(cells[1:-1, 1:-1] | cells[:-2, 1:-1] | cells[2:, 1:-1] | cells[1:-1, :-2] | cells[1:-1, 2:])
@@ -381,7 +381,7 @@ def way(at, to, cost):
     """[(x, z)] the robot's corners from `at` (x, z) to `to` through `cost`'s free cells (`costs`), shortcut
     continuously across any unbarred line whose Riemannian cost integral is no dearer than the 8-way path it cuts
     while keeping its one-cell clearance cushion, `to` last; [`to`] where no way is found or either end is off map."""
-    np = sight._np()
+    np = sight.numpy_once()
     start, goal = _cell(*at), _cell(*to)
     end = (float(to[0]), float(to[1]))
     if not all(0 <= c[0] < cost.shape[0] and 0 <= c[1] < cost.shape[1] for c in (start, goal)):
@@ -415,14 +415,14 @@ def barred(cells, pts):
                for a, b in zip(pts, pts[1:])
                for n in (max(1, int(math.ceil(math.dist(a, b) / voxels.CELL_M))),)
                for k in range(n + 1)]
-    free = [_free(cells, _cell(x, z)) for x, z in samples[:-1]]
+    free = [cell_free(cells, _cell(x, z)) for x, z in samples[:-1]]
     return any(not f and any(free[:k]) for k, f in enumerate(free))
 
 
 def staged(dock, out, most, cells):
     """Distance (m) along outward normal `out` from `dock` in the first free run of `cells` nearest `most`."""
     steps = [k * sight.CELL_M for k in range(int(round(2.0 * most / sight.CELL_M)) + 1)]
-    free = [_free(cells, _cell(dock[0] + s * out[0], dock[1] + s * out[1])) for s in steps]
+    free = [cell_free(cells, _cell(dock[0] + s * out[0], dock[1] + s * out[1])) for s in steps]
     k0 = next((k for k, f in enumerate(free) if f), None)
     if k0 is None:
         return most
@@ -434,7 +434,7 @@ def planned(at, yaw, still, to, cost, warm=(), passed=0.0, *, funnel=None):
     """Return `(stops, curve, held)` from `at` to `to` across `cost`, rounding corners into `(N, 5)` `curve`
     up to the first unrounded stop, dropping leading corners within `passed`, and building the fuzzy corridor `held`."""
     from machine.way import free_floor
-    np = sight._np()
+    np = sight.numpy_once()
     here = tuple(at)
     if passed > 0.0 and math.dist(here, to) <= passed:
         return [], np.zeros((0, 5)), ()

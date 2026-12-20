@@ -64,7 +64,7 @@ SLATE, DARK, ACCENT, CELLS = (86, 92, 100), (34, 36, 40), (214, 62, 50), (226, 1
 ARROW_M_PER_N, ARROW_HEAD, ARROW_INK = 0.025, 0.2, (205, 110, 255)
 
 
-def _at(mesh, turn=None, spot=(0.0, 0.0, 0.0)):
+def mesh_at(mesh, turn=None, spot=(0.0, 0.0, 0.0)):
     """`mesh` turned by the 3x3 `turn` and moved to `spot`, its frame's."""
     from coaxial.model.blocks import numpy as np
     corners, triangles, uv, materials = mesh
@@ -78,7 +78,7 @@ def _arm(root, tip, material):
     (x0, z0), (x1, z1) = root, tip
     length = math.hypot(x1 - x0, z1 - z0)
     turn = shapes.turn_about('y', -math.degrees(math.atan2(z1 - z0, x1 - x0)))
-    return _at(shapes.box((0.0, 0.0, 0.0), (0.5 * length, 0.5 * K * PLATES[5], 0.5 * K * ARM_W), material),
+    return mesh_at(shapes.box((0.0, 0.0, 0.0), (0.5 * length, 0.5 * K * PLATES[5], 0.5 * K * ARM_W), material),
                turn, (0.5 * (x0 + x1), ARM_Y, 0.5 * (z0 + z1)))
 
 
@@ -113,7 +113,7 @@ def drive(x, y, z, length=MOTOR_L, sink=None):
              (length, lambda: shapes.drum(MOTOR_R, length, 'y', PLATE), 'can'))
     out, top = [], y
     for h, mesh, name in stack:
-        out.append((name, _at(mesh(), None, (x, top + h / 2.0, z))))
+        out.append((name, mesh_at(mesh(), None, (x, top + h / 2.0, z))))
         top += h
     return out[::-1]
 
@@ -134,7 +134,7 @@ def parts(see='shell'):
         out += [_box('plate', nose, tail, half, a0, a1, plate),
                 _box('joint', joint_l, -joint_l, joint_w, a0, a1, plate),
                 _box('deck', nose, tail, half, deck - 0.5 * K * top_t, deck + 0.5 * K * top_t, plate)]
-        out += [('post%d' % k, _at(shapes.drum(0.004, deck - a1, 'y', PLATE), None,
+        out += [('post%d' % k, mesh_at(shapes.drum(0.004, deck - a1, 'y', PLATE), None,
                                    (sx * K * (half - 0.3), 0.5 * (a1 + deck), K * z)))
                 for k, (sx, z) in enumerate((sx, z) for sx in (-1.0, 1.0) for z in (nose - 0.6, tail + 0.6))]
     if see in ('shell', 'pack'):
@@ -146,10 +146,10 @@ def parts(see='shell'):
         (foot_b, foot_h), (tip_b, tip_h) = AERIAL
         gps, tip = (0.0, ARM_Y + K * high, -K * back), (0.0, ARM_Y + K * tip_h, -K * tip_b)
         out += [_box('camera', nose, nose - length, c_half, ARM_Y + K * c_bottom, ARM_Y + K * c_top, paint(DARK)),
-                ('lens', _at(shapes.drum(K, 0.01, 'z', CORE), None,
+                ('lens', mesh_at(shapes.drum(K, 0.01, 'z', CORE), None,
                              (0.0, ARM_Y + 0.5 * K * (c_bottom + c_top), K * nose + 0.005))),
                 ('mast', shapes.strut((0.0, deck, 0.0), gps, 0.005, paint(ACCENT))),
-                ('gps', _at(shapes.drum(K * radius, K * thick, 'y', paint(SKIN)), None, gps)),
+                ('gps', mesh_at(shapes.drum(K * radius, K * thick, 'y', paint(SKIN)), None, gps)),
                 ('aerial', shapes.strut((0.0, ARM_Y + K * foot_h, -K * foot_b), tip, 0.003, carbon)),
                 ('cap', shapes.ellipsoid(tip, (0.012, 0.012, 0.012), paint(ACCENT), rows=6))]
     for k, (x, z) in enumerate(quad.ROTOR_AT):
@@ -157,15 +157,15 @@ def parts(see='shell'):
             foot = (0.7 * x, -quad.SKID_M, 0.7 * z)
             root = (math.copysign(K * joint_w, x), math.copysign(K * joint_l, z))
             out += [('arm%d' % k, _arm(root, (x, z), plate)),
-                    ('pad%d' % k, _at(shapes.drum(BOARD_R + 0.003, K * arm_t, 'y', plate), None, (x, ARM_Y, z))),
+                    ('pad%d' % k, mesh_at(shapes.drum(BOARD_R + 0.003, K * arm_t, 'y', plate), None, (x, ARM_Y, z))),
                     ('leg%d' % k, shapes.strut((foot[0], a0, foot[2]), foot, LEG_R, carbon)),
                     ('foot%d' % k, shapes.ellipsoid(foot, (quad.FOOT_M,) * 3, carbon, rows=6))]
             out += [(name + str(k), mesh) for name, mesh in drive(x, a1, z)]
         else:
-            out.append(('rod%d' % k, _at(shapes.drum(0.003, math.hypot(x, z), 'z', PLATE),
+            out.append(('rod%d' % k, mesh_at(shapes.drum(0.003, math.hypot(x, z), 'z', PLATE),
                                          shapes.turn_about('y', math.degrees(math.atan2(x, z))),
                                          (x / 2.0, ARM_Y, z / 2.0))))
-        out += [('shaft%d' % k, _at(shapes.drum(SHAFT_R, top - a1, 'y', PLATE), None,
+        out += [('shaft%d' % k, mesh_at(shapes.drum(SHAFT_R, top - a1, 'y', PLATE), None,
                                     (x, (top + a1) / 2.0, z))),
                 ('hub%d' % k, shapes.ellipsoid((x, top + 0.004, z), (HUB_R, 0.01, HUB_R),
                                                PLATE, rows=6))]

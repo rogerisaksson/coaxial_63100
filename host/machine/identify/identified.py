@@ -31,7 +31,7 @@ UNITS, RIDGE, KEPT = dict(_ident['units']), _ident['ridge'], _ident['kept']
 IDENTIFIED = os.path.join(mechatronics.ROBOTS, mechatronics.ROBOT + '.identified.toml')
 
 
-def _links(lay, m, theta):
+def links_of(lay, m, theta):
     """[(body, mass, centre, principal moments, axes, a body's)] of `theta`, every link: a
     body's where its mass, its centred inertia's principal moments and their triangle
     inequalities (`eig[0] + eig[1] > eig[2]`) are positive."""
@@ -249,7 +249,7 @@ def load(path):
 
 
 def _refuse(m, links, drives_):
-    """Raised by name where one of `links` (`_links`) is no body's, or one of `drives_` [(dof, its armature, damping and
+    """Raised by name where one of `links` (`links_of`) is no body's, or one of `drives_` [(dof, its armature, damping and
     friction, its name)] has one under none."""
     import numpy as np
     refused = ['%s (mass %.3f, moments %s)' % (m.body(b).name, mass, np.round(eig, 4))
@@ -273,7 +273,7 @@ def _turned(mj, axes):
 def correct(body, deltas):
     """`deltas` {name: correction} laid over `body`'s model, whole: each link touched its mass,
     centre and inertia again, each drive touched its armature, damping and friction; the names
-    corrected. Refused by name, nothing laid, where a link would be no body's (`_links`) or a
+    corrected. Refused by name, nothing laid, where a link would be no body's (`links_of`) or a
     drive would have a friction or an armature under none."""
     if not deltas:
         return []
@@ -285,7 +285,7 @@ def correct(body, deltas):
             raise MachineError('no parameter %s of the robot\'s own to correct' % name)
         theta[lay['names'].index(name)] += delta
     touched = {name.rsplit('.', 1)[0] for name in deltas}
-    links = [row for row in _links(lay, m, theta) if m.body(row[0]).name in touched]
+    links = [row for row in links_of(lay, m, theta) if m.body(row[0]).name in touched]
     k = lay['drive']
     drives_ = [(dof, *theta[k + 3 * i:k + 3 * i + 3], name) for i, (name, dof) in enumerate(zip(lay['drives'], lay['dof']))
                if name in touched]

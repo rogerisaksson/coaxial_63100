@@ -12,7 +12,7 @@ run measures the host it is on: the kernel (`work`) on every baton at once, begu
 kernels a second (`paced`). What a suite costs is kept as work - its seconds times the pace they were
 run at, kernels, no host's - in tests/work.json, the heaviest of its whole runs (`--keep`); a run expects of a
 suite its work over this host's pace where the tree's own record holds none, and that record's seconds
-by the pace they were run at (`expected`). A suite's shards and its limit follow (`runner._jobs`).
+by the pace they were run at (`expected`). A suite's shards and its limit follow (`runner.jobs`).
 """
 import argparse
 import json

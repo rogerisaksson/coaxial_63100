@@ -243,7 +243,7 @@ def clipped(path, parts, r=HOSE_R, free=(False, False)):
     lo, hi = (SHORT_M if free[0] else 0.0), along[-1] - (SHORT_M if free[1] else 0.0)
     more = max(int(math.ceil((hi - lo) / unheld() - 1e-9)) - 1, 0)
     stations = [lo] * free[0] + [lo + (hi - lo) * k / (more + 1) for k in range(1, more + 1)] + [hi] * free[1]
-    tree, tris = KDTree(km._points(parts, STEP_M)), []
+    tree, tris = KDTree(km.points(parts, STEP_M)), []
     for s in stations:
         i = min(max(int(np.searchsorted(along, s)), 1), len(path) - 2)
         far, j = tree.query(path[i])

@@ -33,10 +33,10 @@ from machine.senses import observer
 from machine.moves import seated
 
 _FIELD = kernel.node('xform-blind-posterior-settle', 'admittance-field')
-_MODES, _BODY = maneuver.manifest()
+MODE_ROWS, _BODY = maneuver.manifest()
 #: The seek, the robot's modes' units a second: down its axial, none its sagittal; the field's rate,
 #: /s; its seek down, m/s.
-SEEK = np.array([-_FIELD['free-air-seek-velocity'][2] / _MODES['mode_axial_compression'][0], 0.0])
+SEEK = np.array([-_FIELD['free-air-seek-velocity'][2] / MODE_ROWS['mode_axial_compression'][0], 0.0])
 SEEK_M_S = _FIELD['free-air-seek-velocity'][2]
 RATE = _FIELD['damping-matrix-nsm'] / _FIELD['virtual-inertia-kg']
 MODES = np.array([modal.AXIAL, modal.SAGITTAL])
@@ -51,7 +51,7 @@ def _folded():
 
 #: The robot's axial's floor: its knee bent to where its thigh meets its shank less the text's clearance -
 #: there, sought to its knee's stop, its thighs pressed its calves and its observer read a seat.
-FLOOR = seated.axial(_folded() - kernel.said('enforce-dcm-barrier-zcbf', 'kinematic-singularity-floor-rad'), _MODES, _BODY)
+FLOOR = seated.axial(_folded() - kernel.said('enforce-dcm-barrier-zcbf', 'kinematic-singularity-floor-rad'), MODE_ROWS, _BODY)
 
 
 def laid():

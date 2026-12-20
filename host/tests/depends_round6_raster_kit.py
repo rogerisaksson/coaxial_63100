@@ -200,7 +200,7 @@ def _check_casts(report):
     report.check("the scan's wake under a huge pulse is its brightest level, under no pulse at all a level still",
                  wake == [15] and all(0 <= k <= 15 for k in none), (wake, sorted(set(none))))
 
-    lib = _some(raster_draw._lib())
+    lib = _some(raster_draw.library())
     out = [np.zeros(2), np.zeros(2)] + [np.zeros(2, dtype=np.int32) for _ in range(4)] + [np.zeros(1, dtype=np.int32)]
     ramp, lut = np.arange(40, 50, dtype=np.int32), np.zeros(768, dtype=np.int32)
     lut[:3] = (10, 20, 30)
@@ -218,7 +218,7 @@ def _check_casts(report):
 
     levels, codes = np.array([np.nan, 0.6, 1.5, 2.0]), np.arange(100, 109, dtype=np.int64)
     glyph, flat = np.zeros(4, dtype=np.int64), np.zeros(4)
-    _call(_some(raster_board._lib()).rs_paint_glow, 4, 1, np.ones(4, dtype=np.uint8), levels, 0, 0, flat, flat, 0, 0,
+    _call(_some(raster_board.library()).rs_paint_glow, 4, 1, np.ones(4, dtype=np.uint8), levels, 0, 0, flat, flat, 0, 0,
           np.zeros(6), flat, flat, codes, np.zeros(6, dtype=np.int64), 2, glyph, np.zeros(4, dtype=np.int64), 0)
     report.check('a cell of no level (NaN) glows on the first rung, the others on their own',
                  glyph.tolist() == [101, 101, 103, 104], glyph.tolist())
@@ -229,7 +229,7 @@ def _check_wraps(report):
     import numpy as np
     from tools.cores import raster_board, raster_draw
 
-    lib = _some(raster_board._lib())
+    lib = _some(raster_board.library())
     region, queue, slot = (np.full(64, KEPT, dtype=np.int32) for _ in range(3))
     glyph, wide = np.full(64, KEPT, dtype=np.int64), np.zeros(64, dtype=np.int64)
     flat, bytes64 = np.zeros(64), np.zeros(64, dtype=np.uint8)
@@ -243,7 +243,7 @@ def _check_wraps(report):
                  all(kept) and laid == 0, (kept, laid))
 
     out = [np.full(2, float(KEPT)), np.full(2, float(KEPT))] + [np.full(2, KEPT, dtype=np.int32) for _ in range(5)]
-    _call(_some(raster_draw._lib()).rs_ascii3d_resolve, np.ones(4), np.ones(4), 0, 2, 1, 3, 1, 2,
+    _call(_some(raster_draw.library()).rs_ascii3d_resolve, np.ones(4), np.ones(4), 0, 2, 1, 3, 1, 2,
           np.arange(40, 50, dtype=np.int32), 10, 0, 0, 35, -1, 0, 0, 0, *out)
     kept = [bool((a == KEPT).all()) for a in out]
     report.check("the resolve refuses a cell row wider than its framebuffer's: no sample read past a row's end",

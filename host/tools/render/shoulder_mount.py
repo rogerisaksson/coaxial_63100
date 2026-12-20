@@ -169,7 +169,7 @@ def turning():
     lid = em.drum(g_out, g0, g0 + cv.WALL_M, cv.BLACK)
     e = sockets.bored(tube, em.BORE_R)
     arm = kl.loads('shoulder')
-    dress, limb = em._limb(-lay['down'], -1.0, tube, -e, 'torx', False, arm, along=sl.ALONG, flange_m=em.ARM_FLANGE_M, spigot_share=em.ARM_SPIGOT_SHARE)
+    dress, limb = em.limb_seat(-lay['down'], -1.0, tube, -e, 'torx', False, arm, along=sl.ALONG, flange_m=em.ARM_FLANGE_M, spigot_share=em.ARM_SPIGOT_SHARE)
     seat = em.rounded(em.oval(em.flanged(tube, arm, sl.ALONG)[2]), -lay['top'], -lay['down'], em.PLATE, r=em.SOFT_M) + dress + limb
     line = sl.coil(0.0, COIL_N)
     return {'drive': drive, 'leads': [], 'guard': guard, 'lid': lid, 'housing': _housing(lay, can, ring),
@@ -207,10 +207,10 @@ def aired(step=10.0, ease=3.0):
     from tools.render import shoulder_rolled as sr
     lo, hi = sl.travel()
     h = km.NEAR_M
-    a = km._points([t for name in STILL if name != 'hub plate' for t in still()[name]
+    a = km.points([t for name in STILL if name != 'hub plate' for t in still()[name]
                     if name not in ('crossbar foot', 'arbor') or t[0][:, 0].min() > sl.laid()['foot'][1] - 1e-9]
                    + sr.parts()['yoke'])
-    pts = km._points([t for name in TURNING for t in turning()[name]])
+    pts = km.points([t for name in TURNING for t in turning()[name]])
     near = km.tree(a)
     return min(float(km.least(near, pts @ km.rx(float(deg)).T, h))
                for deg in np.arange(lo + ease, hi - ease + 0.1, step))

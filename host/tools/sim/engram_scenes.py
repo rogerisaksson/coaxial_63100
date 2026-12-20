@@ -109,7 +109,7 @@ def record_step(g, w, hands_id, rows, track, told_at, prev_at=None, *, jump=0.0,
     track.append(w.data.xpos[hands_id].ravel().tolist())
     if rows is not None and g['t'] - told_at >= 1.0 / look.RATE_HZ:
         told_at = g['t']
-        rows.append(scenarios._row(g, w))
+        rows.append(scenarios.row(g, w))
     return told_at, prev_at, jump
 
 

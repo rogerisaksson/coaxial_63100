@@ -27,16 +27,16 @@ _vision_tls = threading.local()
 
 def current() -> bool:
     """Whether `vision.c` is already loaded or compiled on disk for this host."""
-    return _lib.cache_info().currsize > 0 or build.is_built(VISION_SOURCES, [], 'vision', VISION_FLAGS)
+    return library.cache_info().currsize > 0 or build.is_built(VISION_SOURCES, [], 'vision', VISION_FLAGS)
 
 
 def ensure():
     """Compile and load `vision.c` if a host C compiler is available."""
-    return _lib()
+    return library()
 
 
 @functools.lru_cache(maxsize=1)
-def _lib():
+def library():
     """Compile and load `vision.c`, or return `None` when no host C compiler is available."""
     if build.find_cc() is None:
         return None
@@ -124,7 +124,7 @@ def _voxel_scratch(nvox: int):
 
 def box_i64(arr, rad: int):
     """`(2 * rad + 1)^2` edge-padded box sum of 2D `int64` `arr` in C, or `None` without C."""
-    lib = _lib()
+    lib = library()
     if lib is None or arr.ndim != 2 or rad < 0 or rad > 4096:
         return None
     src = np.ascontiguousarray(arr, dtype=np.int64)
@@ -158,7 +158,7 @@ def disparity(left, right, d_count: int, census_xy: tuple[int, int], quantum: in
               window: int, p1: float, *, p2: float, texture: float, unique: float, grey_fn,
               edge_px: float = 1.0):
     """Compute `(disp, kept)` matching `stereo.cpu_disparity` bit-for-bit, or `None` without C."""
-    lib = _lib()
+    lib = library()
     if lib is None:
         return None
     d_stride = _searched(int(d_count), int(census_xy[0]), int(census_xy[1]))
@@ -218,7 +218,7 @@ def _chart_ok(chart) -> bool:
 def voxel_add(chart, xyz, rgb, eye, ox: float, floor_m: float, oz: float, *, ceil_m: float,
               near_m: float, far_m: float, hits_min: int, told_min: int, step_vox: float = 0.8):
     """Update `chart` (`voxels.Map`) in C matching `Map.add` bit-for-bit, or `None` without C."""
-    lib = _lib()
+    lib = library()
     if lib is None:
         return None
     cloud, eye_c = _cloud(xyz, rgb), np.ascontiguousarray(eye, dtype=np.float64).ravel()
@@ -246,7 +246,7 @@ def voxel_add(chart, xyz, rgb, eye, ox: float, floor_m: float, oz: float, *, cei
 
 def warp_u8(img, at4, wt4, on_mask, height: int, width: int, bits: int):
     """Bilinear 2x2 area epipolar warp of `(2 * height, 2 * width, 3)` `uint8` `img` in C."""
-    lib = _lib()
+    lib = library()
     height, width, bits = int(height), int(width), int(bits)
     if lib is None or height <= 0 or width <= 0 or bits < 0 or bits > 15:
         return None
@@ -266,7 +266,7 @@ def warp_u8(img, at4, wt4, on_mask, height: int, width: int, bits: int):
 
 def epi_from_d(d_xyz, height: int, width: int, f_px: float, bits: int, fine: int):
     """Compute `((V, U), on, (at4, wt4))` from `(height, width, 3)` `d_xyz` in C, or `None` without C."""
-    lib = _lib()
+    lib = library()
     if lib is None or height <= 0 or width <= 0 or fine <= 0 or bits < 0 or bits > 15:
         return None
     if (fine * height - fine + 1) * (fine * width - fine + 1) > INT32_MAX:
@@ -288,7 +288,7 @@ def epi_from_d(d_xyz, height: int, width: int, f_px: float, bits: int, fine: int
 
 def epi_kept(inner0, inner1, disp, height: int, width: int):
     """Compute `(height, width)` epipolar kept mask in C, or `None` without C."""
-    lib = _lib()
+    lib = library()
     if lib is None or height <= 0 or width <= 0:
         return None
     i0 = np.ascontiguousarray(inner0, dtype=np.uint8)
@@ -332,7 +332,7 @@ def _hull_scratch(n_pts: int):
 
 def convex_f64(pts_xy):
     """`(m, 2)` float64 CCW convex hull of `(n, 2)` `pts_xy` in C, or `None` on non-finite/no C."""
-    lib = _lib()
+    lib = library()
     if lib is None:
         return None
     raw = np.asarray(pts_xy, dtype=np.float64)
@@ -361,7 +361,7 @@ def _offs3(offsets, ndim: int):
 
 def grid_joined(on, offsets):
     """Connected components of boolean `on` (1D/2D/3D) in C matching `grids.joined`, or `None`."""
-    lib = _lib()
+    lib = library()
     arr = np.asarray(on, dtype=np.bool_)
     ndim = arr.ndim
     if lib is None or ndim not in (1, 2, 3) or arr.size > (1 << CELLS_BITS):
@@ -396,7 +396,7 @@ def grid_joined(on, offsets):
 
 def grid_cc_codes(codes, offsets):
     """`(idx, label, value)` for `codes >= 0` (1D/2D/3D) in C matching `grids.joined_by`, or `None`."""
-    lib = _lib()
+    lib = library()
     arr = np.asarray(codes)
     ndim = arr.ndim
     if lib is None or ndim not in (1, 2, 3) or arr.size > (1 << CELLS_BITS):

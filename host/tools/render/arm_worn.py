@@ -72,7 +72,7 @@ def laid(dressed, names, angles=None):
     pos, _n = body.pose(angles or {}, root=root, _frames=frames)
     turn, elbow = frames[every.index('left_upper_arm')][0], frames[every.index('left_forearm')][1]
     local = (pos - elbow) @ turn
-    parts = {n: lw._tris(local, index[owner == every.index(n)], body.materials) for n in names}
+    parts = {n: lw.tris(local, index[owner == every.index(n)], body.materials) for n in names}
     shoulder, wrist = ((frames[every.index(n)][1] - elbow) @ turn for n in ('left_upper_arm', 'left_hand'))
     return parts, shoulder, wrist
 
@@ -117,7 +117,7 @@ def _arm_cached(robot, like, flex, roll, turn):
         return [(((tri + shift) @ turn_p)[::int(np.linalg.det(turn_p))], c) for tri, c in tris]
     parts, cables, _still, _turned = em.bodies(flex=flex)
     _still_parts, _gear, arm_in, arm_out = em.stack()
-    over = em._laid()[12]
+    over = em.laid()[12]
     face_t, face_s = over + em.ARM_SADDLE_M + em.ARM_SEAT_M, -(over + em.ROTOR_AIR + em.ROTOR_M + em.ARM_SEAT_M)
     top, at = float(shoulder[1]) - sr.laid()['down'] - em.ARM_FLANGE_M, (float(shift[0] * turn_p[0, 0]), 0.0)
     collar = m.prism(m.circle(arm_out + 0.0022, TUBE_N, at), float(wrist[1]) + 0.002, float(wrist[1]) + 0.014, em.CARBON)

@@ -265,7 +265,7 @@ static void rg_shade_cells(int m, double near_depth, double reach, const uint64_
   }
 }
 
-/** Direct polyline raster + haze shading matching `ground._laid` + `ground._shaded` (0-ULP). */
+/** Direct polyline raster + haze shading matching `ground.runs_laid` + `ground._shaded` (0-ULP). */
 int rs_ground_shaded(int nseg, const double *restrict fx, const double *restrict fy,
                      const double *restrict fd, const int32_t *restrict seg_s,
                      const int32_t *restrict seg_line, const double *restrict seg_fade,

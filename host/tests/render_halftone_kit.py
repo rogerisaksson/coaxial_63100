@@ -140,7 +140,7 @@ def test_the_face_is_a_halftone(report):
     cam = engine.camera(width, height, reach, distance=3.2, zoom=zoom,
                         tip=w.CAMERA_TIP, lift=orientation.LIFT)
     m = engine.multiply(cam['view'], orientation.matrix(q))
-    buf, coverage, reached, classes, levels, bare, seed = w._cells(
+    buf, coverage, reached, classes, levels, bare, seed = w.cell_stages(
         solid, m, cam, None, True, False)
     if classes is None:
         raise AssertionError('no classes came back')
@@ -265,7 +265,7 @@ def test_the_face_is_held_while_the_pose_holds(report):
     drawn: no raster, no shading, no outline.
     """
     calls, rasters = [], []
-    real, real_cells = paint.painted, wireframe._cells
+    real, real_cells = paint.painted, wireframe.cell_stages
 
     def counted(*args, **kwargs):
         calls.append(1)
@@ -277,7 +277,7 @@ def test_the_face_is_held_while_the_pose_holds(report):
 
     q = (0.05, 0.02, 0.0, 0.998)
     state = {}
-    paint.painted, wireframe._cells = counted, counted_cells
+    paint.painted, wireframe.cell_stages = counted, counted_cells
     try:
         shown = [wireframe.render(q, 60, 20, zoom=1.0, colour=True,
                                   persist=state, scroll=0.0)
@@ -295,7 +295,7 @@ def test_the_face_is_held_while_the_pose_holds(report):
         turned = wireframe.render((0.3, 0.02, 0.0, 0.95), 60, 20, zoom=1.0,
                                   colour=True, persist=state, scroll=0.7)
     finally:
-        paint.painted, wireframe._cells = real, real_cells
+        paint.painted, wireframe.cell_stages = real, real_cells
 
     report.check('a new pose is drawn in full FACE_SETTLE + 1 times',
                  drawn == wireframe.FACE_SETTLE + 1, '%d drawings' % drawn)
@@ -326,7 +326,7 @@ def test_the_crew_paints_one_pose_behind(report):
     rest = (0.05, 0.02, 0.0, 0.998)
     turn = [(0.05 + 0.04 * k, 0.02, 0.01 * k, 0.998) for k in range(1, 5)]
     asked = [rest] * 3 + turn + [turn[-1]] * 3
-    pool = crewmod.Crew(wireframe.lods(), art=shading._face(), workers=4)
+    pool = crewmod.Crew(wireframe.lods(), art=shading.face_art(), workers=4)
     try:
         sync, ahead = {}, {}
         s = [wireframe.render(q, 60, 20, zoom=1.0, colour=True, crew=pool,

@@ -21,7 +21,7 @@ import math
 from machine import libm
 from machine.eyes import epipolar, gimbal
 from machine.eyes.ground import HUBER
-from machine.eyes.stereo import H, W, WINDOW, boxed, grey, _np, indices
+from machine.eyes.stereo import H, W, WINDOW, boxed, grey, numpy_once, indices
 
 #: A point a TILE x TILE of the robot's left eye's laid picture, px; matched REACH rows and SIDE columns either
 #: way of its stereo's match (`stereo.CENSUS`' rows' half), its window the robot's stereo's
@@ -37,7 +37,7 @@ BORDER_PAD_PX, MAD_NORMAL_SCALE = 1.001, 1.4826
 
 def _vee(R):
     """(3,) the rotation vector of `R` (the log on SO(3))."""
-    np = _np()
+    np = numpy_once()
     c = max(-1.0, min(1.0, (float(np.trace(R)) - 1.0) / 2.0))
     a = libm.arccos(c)
     v = np.array([R[2, 1] - R[1, 2], R[0, 2] - R[2, 0], R[1, 0] - R[0, 1]])
@@ -48,7 +48,7 @@ def _known():
     """((3, 3) what the robot's church told it of its right eye's turn off its left's, as a
     covariance in its frame - each axis its squint's CHURCH share, rad squared -, (3, 3) what the robot's pushrods'
     play moves of it past the robot's word on it when the robot's servos turn: each axis' play's CHURCH share)."""
-    np = _np()
+    np = numpy_once()
     sq = {s: np.radians(np.abs(np.asarray(gimbal.SQUINT[s]))) * abs(gimbal.CHURCH[s]) for s in ('left', 'right')}
     # the robot's camera's x the pitch's axis (down), its y the across's: each gimbal's play the robot tells
     # (`gimbal.played`)
@@ -60,7 +60,7 @@ def _known():
 def _rays(at, rows, cols):
     """(n, 3) unit: the rays in an eye's frame of the places `at` ((rows, columns) in fixed point, `Laid.at`) holds at
     the planes' (`rows`, `cols`), bilinear between its pixels."""
-    np = _np()
+    np = numpy_once()
     v, u = (np.asarray(a, float) / float(1 << epipolar.BITS) for a in at)
     r0, c0 = np.clip(np.floor(rows).astype(np.int64), 0, H - 2), np.clip(np.floor(cols).astype(np.int64), 0, W - 2)
     fr, fc = rows - r0, cols - c0
@@ -76,7 +76,7 @@ def _smoothed(g, xp=None):
     """`g` (H, W) blurred by a normal SMOOTH px wide each way, three of them its reach, edges held: a place read between
     a picture's pixels read on what its pixels hold - sharp, a bilinear reading of it drew rows to whole pixels -; on
     array module `xp` (numpy's without)."""
-    np = _np()
+    np = numpy_once()
     xp = xp or np
     r = int(math.ceil(3.0 * SMOOTH))
     k = np.exp(-0.5 * libm.sq(np.arange(-r, r + 1) / SMOOTH))
@@ -94,7 +94,7 @@ def matches(laid, a, b, disp, kept):
     matched, each within a pixel) of a look's laid pictures `a`, `b` (H, W, 3) matched at `disp` where `kept`: the
     pictures' blur and texture on `laid`'s array module (the card's where one answers), each tile's match on the
     CPU."""
-    np, xp = _np(), laid.xp
+    np, xp = numpy_once(), laid.xp
     gl, gr = (_smoothed(grey(x, xp).astype(float), xp) for x in (a, b))
     r0 = WINDOW // 2
     gx, gy = xp.zeros_like(gl), xp.zeros_like(gl)
@@ -135,15 +135,15 @@ def _ncc(gr, lw, yy, xx):
     `gr` at the windows `yy`, `xx` reach: their normalized cross-correlation."""
     rw = gr[yy, xx]
     rw = rw - rw.mean(axis=(3, 4), keepdims=True)
-    return (rw * lw[:, None, None]).sum(axis=(3, 4)) / _np().maximum(
-        _np().sqrt((rw * rw).sum(axis=(3, 4)) * (lw * lw).sum(axis=(1, 2))[:, None, None]), 1e-12)
+    return (rw * lw[:, None, None]).sum(axis=(3, 4)) / numpy_once().maximum(
+        numpy_once().sqrt((rw * rw).sum(axis=(3, 4)) * (lw * lw).sum(axis=(1, 2))[:, None, None]), 1e-12)
 
 
 def _slopes(disp, kept, rows, cols, o):
     """(n, 2) each window's disparities' slope a row and a column on, a plane through its kept matches about (`rows`,
     `cols`) (`o` the window's offsets): a wall aslant moves a window's right half sideways past its left's, 0.45 px
     over the robot's own, and a window followed whole read its squint across on it 0.3 of its turn."""
-    np = _np()
+    np = numpy_once()
     r, c = rows[:, None, None] + o[None, :, None], cols[:, None, None] + o[None, None, :]
     k = kept[r, c].astype(float)
     d = np.where(kept[r, c], disp[r, c], 0.0)
@@ -162,7 +162,7 @@ def _followed(g, lw, y, x, slope):
     matches' `slope` (n, 2), moved by its own fall against `lw` - till each moves a 2^BITS'th of a pixel or less, held
     within a pixel of where it began: a correlation's parabola placed 66 of 182 rows within a fifth of a pixel of a
     whole one, and the robot's squint read on them 0.2-0.7 of its turn."""
-    np = _np()
+    np = numpy_once()
     h, w_img = g.shape
     r0, (y0, x0) = WINDOW // 2, (y.copy(), x.copy())
     o = np.arange(-r0, r0 + 1)
@@ -198,7 +198,7 @@ class Squint:
     look (`told`)."""
 
     def __init__(self):
-        np = _np()
+        np = numpy_once()
         self.w, (self.P, self.Q), self.gz = np.zeros(3), _known(), None
 
     def turn(self):
@@ -215,7 +215,7 @@ class Squint:
         word weighing its pictures once); laid anew where the step moved the robot's matches past their own misfits'
         spread - read on pictures laid off by a misfit, a match's rows came 13 % short of it. Nothing where a look
         tells fewer than three."""
-        np, (left_R, right_R, line) = _np(), held
+        np, (left_R, right_R, line) = numpy_once(), held
         if start is None:
             moved, self.gz = self.gz is not None and tuple(gz) != self.gz, tuple(gz)
             start = self.w.copy(), self.P + self.Q * float(moved)

@@ -22,7 +22,7 @@ import os
 import sys
 
 from machine.eyes import footprints, voxels
-from machine.eyes.stereo import ENV, H, W, _np
+from machine.eyes.stereo import ENV, H, W, numpy_once
 
 #: The switch: 1 boxes the robot's looks' objects (`segmenter`). Off, the robot's map's things alone: on its
 #: stereo's points (320 x 240, SAD) a low chair's mask took its seat and back as one box 0.87 m high, a table's, its
@@ -77,7 +77,7 @@ class Segmenter:
 
     def __call__(self, left):
         """(n, H, W) bool: each object's pixels in `left` (H, W, 3 uint8), eroded a pixel round."""
-        torch, np = self.torch, _np()
+        torch, np = self.torch, numpy_once()
         with torch.inference_mode():
             image = torch.from_numpy(np.ascontiguousarray(left)).cuda().permute(2, 0, 1).float().div_(255.0)
             out = self.model([image])[0]
@@ -155,7 +155,7 @@ def boxes(masks, look, chart):
     and colours) the robot's map would take (`voxels.Map.add`'s, NEAR_M to FAR_M off its eye, FLOOR_M
     to CEIL_M up): its kind the palette's whose lit line its pooled colour lies nearest (`voxels.lit`), as the
     robot's map tells a thing's; its box `box`'s; a mask with fewer than HITS of them none."""
-    np = _np()
+    np = numpy_once()
     xyz, away = look.xyz, np.linalg.norm(look.xyz - look.seen.at, axis=1)
     ok = (xyz[:, 1] > voxels.FLOOR_M) & (xyz[:, 1] < voxels.CEIL_M) & (away > voxels.NEAR_M) & (away < voxels.FAR_M)
     out = []
@@ -170,7 +170,7 @@ def boxes(masks, look, chart):
 def box(p):
     """(centre, half sizes, turn 3x3) of points `p` (n, 3), upright as the robot's map's: PERCENT of them within it
     along the text's axes of their footprint (`footprints.fitted`) and up."""
-    np = _np()
+    np = numpy_once()
     m = p[:, ::2].mean(axis=0)
     xz = p[:, ::2] - m
     a, b = footprints.fitted(xz, 0.0)
@@ -184,13 +184,13 @@ def box(p):
 
 def _top(box_):
     """A box's top, m: its centre and its turned half sizes' height."""
-    np = _np()
+    np = numpy_once()
     return float(box_[1][1] + (np.abs(np.asarray(box_[3], float)) @ np.asarray(box_[2], float))[1])
 
 
 def _within(box_, x, z, slack):
     """Whether points (x, z) - arrays broadcast - lie in a box's footprint, `slack` m round."""
-    np = _np()
+    np = numpy_once()
     (cx, _cy, cz), half, R = box_[1:4]
     dx, dz = x - cx, z - cz
     return (np.abs(dx * R[0][0] + dz * R[2][0]) <= half[0] + slack) & (np.abs(dx * R[0][2] + dz * R[2][2]) <= half[2] + slack)
@@ -202,7 +202,7 @@ def merged(things, objects, chart):
     its top within a cell of the object's -: the object the id of the nearest it replaces, once, else none (0); clear
     where the robot's map saw through a voxel of the layer over its top within its footprint, as the robot's map's
     surfaces are."""
-    np = _np()
+    np = numpy_once()
     out, used = list(things), set()
     for ob in objects:
         top, c = _top(ob), ob[1]
@@ -218,7 +218,7 @@ def merged(things, objects, chart):
 def _clear(ob, top, chart):
     """1.0 where the robot's map saw through a voxel of the layer over `top` within object `ob`'s footprint, 0.0
     else."""
-    np = _np()
+    np = numpy_once()
     j = int(np.floor((top - voxels.FLOOR_M) / chart.voxel)) + 1
     if not 0 <= j < chart.ny:
         return 0.0

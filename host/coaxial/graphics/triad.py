@@ -93,7 +93,7 @@ def _stamp(grid, tone, masks, inks, width, colour):
             tone[r][c] = _shade(code, cue)
 
 
-def _triad(grid, tone, cam, m, colour):
+def gizmo(grid, tone, cam, m, colour):
     """The board's axes as a gizmo in the upper right - see TRIAD_REACH."""
     width, height = cam['width'], cam['height']
     reach = max(TRIAD_REACH[0], min(TRIAD_REACH[1], height // 6))

@@ -45,7 +45,7 @@ SOUGHT = NAMED + ('which', 'subprocess')
 ASKED = re.compile(r'\s*([A-Za-z0-9][A-Za-z0-9._-]*)\s*(?:\[([^\]]*)\])?(.*)$')
 
 
-def _name(text):
+def name(text):
     """A distribution's name as an index compares it."""
     return re.sub(r'[-_.]+', '-', text).lower()
 
@@ -91,13 +91,13 @@ def asked(path):
 def _under(marker, extra):
     """Whether a requirement's `marker` holds here under `extra`: by `packaging`, which the installers of
     requirements.txt leave here; without it by the extra's clause alone, its other clauses taken to hold."""
-    if _name(extra) not in {_name(e) for e in re.findall(r'''extra\s*==\s*['"]([^'"]+)['"]''', marker)}:
+    if name(extra) not in {name(e) for e in re.findall(r'''extra\s*==\s*['"]([^'"]+)['"]''', marker)}:
         return False
     try:
         from packaging.markers import Marker
     except ImportError:
         return True
-    return any(Marker(marker).evaluate({'extra': e}) for e in (extra, _name(extra)))
+    return any(Marker(marker).evaluate({'extra': e}) for e in (extra, name(extra)))
 
 
 def _applicable(marker):
@@ -129,11 +129,11 @@ def lacking(dist, extras=(), spec='', seen=()):
         return True
     if not met(have, spec):
         return True
-    way = seen + (_name(dist),)
+    way = seen + (name(dist),)
     for line in (metadata.requires(dist) or ()) if extras else ():
         need, _, marker = line.partition(';')
         m = ASKED.match(need)
-        if (m and _name(m.group(1)) not in way and any(_under(marker, extra) for extra in extras)
+        if (m and name(m.group(1)) not in way and any(_under(marker, extra) for extra in extras)
                 and lacking(m.group(1), _extras(m.group(2)), m.group(3), way)):
             return True
     return False
@@ -287,7 +287,7 @@ def _unwritten(modules, written):
     """([fault] of each of `modules` {module: its files} whose distribution is none of `written`, [a module not here])."""
     here, found, apart = metadata.packages_distributions(), [], []
     for module in sorted(modules):
-        come = sorted({_name(d) for d in here.get(module, ())})
+        come = sorted({name(d) for d in here.get(module, ())})
         if not come:
             apart.append(module)
         elif not written.intersection(come):
@@ -303,7 +303,7 @@ def faults(root=REPO, texts=None):
     t = time.perf_counter()
     modules, programs, unparsed = told(sources(root) if texts is None else texts)
     requirements = sorted(glob.glob(os.path.join(root, 'host', 'requirements*.txt')))
-    written = {_name(dist) for path in requirements for dist, _extras_, _spec in asked(path)}
+    written = {name(dist) for path in requirements for dist, _extras_, _spec in asked(path)}
     setup = _setup(root)
     unwritten, apart = _unwritten(modules, written)
     found = ['%s: parses neither whole nor without an editor\'s lines - its imports unread' % p for p in unparsed] + unwritten

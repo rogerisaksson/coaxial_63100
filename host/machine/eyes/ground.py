@@ -24,7 +24,7 @@ import math
 
 from machine import libm
 from machine.eyes import voxels
-from machine.eyes.stereo import _np
+from machine.eyes.stereo import numpy_once
 
 #: A mosaic cell HITS points at least is the robot's own to lay a look onto (its map's own count,
 #: `voxels.HITS`).
@@ -42,14 +42,14 @@ ROUNDS, HUBER, MAD = 3, 1.345, 1.4826
 
 def _turned(w, angle):
     """Floor offsets `w` (n, 2: x, z) turned `angle` rad about up: x cos + z sin, z cos - x sin."""
-    np = _np()
+    np = numpy_once()
     c, s = libm.cos(angle), libm.sin(angle)
     return np.column_stack([c * w[:, 0] + s * w[:, 1], c * w[:, 1] - s * w[:, 0]])
 
 
 def laid(xyz, eye, fix):
     """Points `xyz` (n, 3) laid by a look's `fix` (`Mosaic.fixed`): turned about up through `eye`, then shifted."""
-    np = _np()
+    np = numpy_once()
     e = np.asarray(eye, float)
     out = xyz + fix[1:]
     out[:, [0, 2]] = e[[0, 2]] + _turned(xyz[:, [0, 2]] - e[[0, 2]], fix[0]) + fix[[1, 3]]
@@ -59,7 +59,7 @@ def laid(xyz, eye, fix):
 def _box(a, r):
     """`a` (nx, nz) summed over each cell's (2 r + 1) square, its edges' as far as they go: along x, then z, each
     cell's sum in the same order whatever `a` is cut from (`Mosaic._kept`)."""
-    np = _np()
+    np = numpy_once()
     if r == 0:
         return a
     p = np.pad(a, r)
@@ -75,7 +75,7 @@ def _box(a, r):
 def _median(a):
     """`a`'s median as numpy's (its two middle values' mean where even), its partition alone: numpy's own checks
     for nans were a third of a look's medians."""
-    np = _np()
+    np = numpy_once()
     h = len(a) // 2
     if len(a) % 2:
         return float(np.partition(a, h)[h])
@@ -85,13 +85,13 @@ def _median(a):
 
 def _scale(r):
     """A residual's scatter: its median absolute deviation's (MAD), a hair at the least."""
-    np = _np()
+    np = numpy_once()
     return max(MAD * _median(np.abs(r - _median(r))), 1e-9)
 
 
 def _huber(r, s):
     """Huber's weights of residuals `r` over scatter `s` (HUBER)."""
-    np = _np()
+    np = numpy_once()
     return np.minimum(1.0, HUBER * s / np.maximum(np.abs(r), 1e-12))
 
 
@@ -114,7 +114,7 @@ class Mosaic:
         # robot's true head laid onto a mosaic of looks 0.4-0.6 m away scattered 1.2-2.1 cm (median) and
         # 3.5-5.3 cm at worst - its speckle seen from elsewhere, its depth, the robot's shadows -;
         # told uniform within a cell (sd 0.58 cm) its gate let 23-50 % of them in
-        np = _np()
+        np = numpy_once()
         cell = span * 0.5 * (voxels.NEAR_M + voxels.FAR_M)
         self.cell, self.finest = cell, 1.0 / (cell * cell)
         self.nx = int(round((voxels.X_M[1] - voxels.X_M[0]) / cell))
@@ -130,12 +130,12 @@ class Mosaic:
     def floor(xyz, up=0.0, band=voxels.FLOOR_M):
         """Which of points `xyz` (n, 3) lie on the robot's floor: within `band` of its map's ground, they shifted
         `up`."""
-        np = _np()
+        np = numpy_once()
         return np.abs(xyz[:, 1] + up) < band
 
     def _cells(self, xz):
         """(flat cell index, whether on the robot's mosaic) of floor places `xz` (n, 2)."""
-        np = _np()
+        np = numpy_once()
         i = np.floor((xz[:, 0] - voxels.X_M[0]) / self.cell).astype(int)
         k = np.floor((xz[:, 1] - voxels.Z_M[0]) / self.cell).astype(int)
         return i * self.nz + k, (i >= 0) & (i < self.nx) & (k >= 0) & (k < self.nz)
@@ -144,7 +144,7 @@ class Mosaic:
         """(the shift up laying points `xyz` (n, 3) onto the robot's mosaic's floor heights, its information): Huber's
         mean of their heights less the robot's mosaic's where it holds them; each cell under them one sample of its
         height - the points within a cell share its error -; (0, 0) where it holds none."""
-        np = _np()
+        np = numpy_once()
         at, inside = self._cells(xyz[:, [0, 2]])
         at, y = at[inside], xyz[inside, 1]
         count = self.sums[0].ravel()[at]
@@ -160,7 +160,7 @@ class Mosaic:
     def add(self, xyz, grey):
         """A look's floor points `xyz` (n, 3) and their `grey` (n,) into the robot's mosaic, summed over the cells
         they span alone; those cells its blurs' to lay anew (`_kept`)."""
-        np = _np()
+        np = numpy_once()
         self.looks += 1
         on = self.floor(xyz)
         i = np.floor((xyz[on, 0] - voxels.X_M[0]) / self.cell).astype(int)
@@ -180,7 +180,7 @@ class Mosaic:
     def _kept(self):
         """[(the robot's mosaic's grey blurred, whether its blur holds HITS points) each blur], laid anew over the
         cells a look changed since (`add`) and as far round as a blur reaches."""
-        np = _np()
+        np = numpy_once()
         if self._dirty is not None:
             i0, i1, k0, k1 = self._dirty
             for (mean, told), r in zip(self._blurred, self.blurs):
@@ -197,7 +197,7 @@ class Mosaic:
     def _sampled(self, mean, told, xz):
         """(the robot's mosaic's `mean` (nx, nz) at floor places `xz` (n, 2) - bilinear -, its gradient along x and
         z per m, and whether all four cells round each are `told`)."""
-        np = _np()
+        np = numpy_once()
         u = (xz[:, 0] - voxels.X_M[0]) / self.cell - 0.5
         v = (xz[:, 1] - voxels.Z_M[0]) / self.cell - 0.5
         fu, fv = np.floor(u), np.floor(v)
@@ -233,7 +233,7 @@ class Mosaic:
         shift along x, y, z, m, that lays a look's floor - points `xyz` (n, 3) in the robot's estimate's
         frame, their `grey` (n,) - onto its mosaic, and how much of its grey the robot's mosaic's
         tells (R^2 at the last, nan laid onto none)."""
-        np = _np()
+        np = numpy_once()
         fix, info = np.zeros(4), np.zeros((4, 4))
         if not self.looks:
             return fix, info, math.nan

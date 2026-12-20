@@ -259,7 +259,7 @@ def _board_warmed(gen):
         return False
     # On the card where one answers: 64 ms a frame at 52x18 on the CPU.
     from coaxial.graphics import gpu, shading
-    _put_up('crew', gpu.card_crew(art=shading._face()), gen, 'ready')
+    _put_up('crew', gpu.card_crew(art=shading.face_art()), gen, 'ready')
     return True
 
 

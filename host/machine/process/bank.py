@@ -79,7 +79,7 @@ def build_slot(g, world, name, keep=''):
             'sensed': getattr(mv, 'SENSED', joints.SENSED), 'holds': getattr(mv, 'HOLDS', True),
             'warm': True, 'enter_t0': None}
     slot['drive'] = edge.bound(world, j_idx, target=target, feed=feed, kp=kp, limit=limit)
-    c_played = joints._played()
+    c_played = joints.played_core()
     slot['_played_fn'] = c_played.laid
     slot['pass'] = c_played.laid(g, world, slot)
     return slot
@@ -177,7 +177,7 @@ def begin_move(g, world, p):
         p['pose'][:] = np.degrees(g['sense'][edge.Q])
     p['state'][:] = p['move'].laid(p['pose'], g['t'])
     p['cmd'][:] = p['pose']
-    c_played = joints._played()
+    c_played = joints.played_core()
     if c_played.laid is not p.get('_played_fn'):
         p['_played_fn'] = c_played.laid
         p['pass'] = c_played.laid(g, world, p)

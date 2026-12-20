@@ -83,7 +83,7 @@ class Unpickler(pickle.Unpickler):
         raise pickle.UnpicklingError('unknown persistent id %r' % (pid,))
 
 
-def _key(part):
+def part_key(part):
     return part.fn, part.name, tuple(part.inputs), part.body
 
 
@@ -319,7 +319,7 @@ def ready(part):
     """Whether `part` holds at least one kept program whose shared library is already loaded."""
     warm(part)
     with HELD_LOCK:
-        held_here = list(HELD.get(_key(part), ()))
+        held_here = list(HELD.get(part_key(part), ()))
     return bool(held_here) and all(len(entry) != 4 or entry[3]['done'].is_set() for entry in held_here)
 
 
@@ -333,7 +333,7 @@ def warm(part):
     """`part`'s kind's kept programs, not yet read here, read and their libraries loading in the builds' thread
     behind the robot's laying: by its first pass they are in memory."""
     from tools.cores import held
-    key, path = _key(part), _file(part)
+    key, path = part_key(part), _file(part)
     if path is None:
         return
     with HELD_LOCK:
@@ -413,7 +413,7 @@ def store(part, prog, info, specs, lib, cfn, async_disk=False, *, source=None):
     from tools.cores import held
     entry = (prog, info, specs, lib, cfn)
     with HELD_LOCK:
-        bucket = HELD.setdefault(_key(part), [])
+        bucket = HELD.setdefault(part_key(part), [])
         for k, existing in enumerate(bucket):
             if len(existing) == 5 and _same_entry(existing[0], existing[2], prog, specs):
                 bucket[k] = entry
@@ -461,7 +461,7 @@ def taken(part, args, bound, waited=True):
     kind that `args` fit - its body's constants and equal-value guards rebound to `args`'s own objects, a kept one's
     library waited for where it still loads, or LOADING where not `waited` -; None where none fits."""
     warm(part)
-    key = _key(part)
+    key = part_key(part)
     with HELD_LOCK:
         held_here = list(HELD.get(key, ()))
     if not waited and any(len(entry) == 4 and not entry[3]['done'].is_set() for entry in held_here):

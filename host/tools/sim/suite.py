@@ -88,7 +88,7 @@ def played(row, told, scene, seconds=SECONDS, laid=None, texts=None):
             laid(s)
         if g['t'] >= SETTLE_S and g['t'] - last >= ROW_S - 1e-9:
             last = g['t']
-            rows.append(scenarios._row(g, g['world']))
+            rows.append(scenarios.row(g, g['world']))
     return rows, s['fallen_at']
 
 

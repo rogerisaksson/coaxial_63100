@@ -16,7 +16,7 @@ def tube(at, low, high, radii, axis='y', cloth=False):
     return (c[:-2] + at, t[(t < len(c) - 2).all(axis=1)]) if cloth else (c + at, t)
 
 
-def _figure(path):
+def dressed_figure(path):
     """A T-posed figure written to `path` as an OBJ, m: jeans, a sleeved shirt to 1.42 m up, bare shoulders that slope
     from 0.15 aside there to its neck, 0.06 aside at 1.46, bare hands, feet and head, hair."""
     from coaxial.graphics.shapes import ellipsoid
@@ -70,7 +70,7 @@ def test_a_figures_likeness_on_the_robots_skeleton(report):
     from machine.body import figure
     with tempfile.TemporaryDirectory() as folder:
         path = os.path.join(folder, 'figure.obj')
-        _figure(path)
+        dressed_figure(path)
         v, groups, _at = wavefront.read(path)
         j = likeness.joints(v[np.unique(np.concatenate([t.ravel() for names, t in groups if 'hair' not in names]))])
         body, robot = gynoid.body(like=path), gynoid.body(dressed=False, like=path)
@@ -136,7 +136,7 @@ def test_a_figures_likeness_on_the_robots_skeleton(report):
             for number, posed in ((1, True), (2, False), (10, True)):
                 path = os.path.join(folder, 'stunts', '3d_models', 'female_%d' % number, 'figure.obj')
                 os.makedirs(os.path.dirname(path))
-                _figure(path)
+                dressed_figure(path)
                 if posed:
                     with open(path, encoding='utf-8') as file:
                         lines = [line for line in file if not line.startswith('v ') or abs(float(line.split()[1])) < 0.2]
@@ -159,10 +159,10 @@ def test_sewn_garments_laid_on_a_figure(report):
     from coaxial.graphics import fall, garment, likeness, lit, lit_cells, wavefront
     with tempfile.TemporaryDirectory() as folder:
         path = os.path.join(folder, 'figure.obj')
-        _figure(path)
+        dressed_figure(path)
         pieces, made = garments(folder)
         v, groups, _at = wavefront.read(path)
-        sewn = likeness._sewn(path)
+        sewn = likeness.sewn_at(path)
     part = {names.split()[0]: v[np.unique(t)] for names, t in groups}
     j = likeness.joints(np.vstack([part[n] for n in ('jeans', 'shirt', 'body')]))
     worn = {names: (c, shade) for names, c, _t, shade in garment.dressed(sewn, part['shirt'], part['jeans'], part['body'], j)}
@@ -219,7 +219,7 @@ def test_the_robots_cloth_swings_as_far_as_it_stands_off(report):
     from machine.body import peripherals
     with tempfile.TemporaryDirectory() as folder:
         path = os.path.join(folder, 'figure.obj')
-        _figure(path)
+        dressed_figure(path)
         body = gynoid.body(like=path)
         cloth, loose, _rate = swung.held(body, lambda: gynoid.body(dressed=False, like=path)).slack
     g, eye = float(peripherals.mujoco()['gravity']), np.eye(3)

@@ -294,7 +294,7 @@ def test_the_robots_manifest_is_its_build(r):
            'raise SystemExit(0 if open(manifest.path(), encoding="utf-8").read() == manifest.text() else 1)']
     workers = max(1, min(len(others), 8, (os.cpu_count() or 2) // 2))
     # Bounded by the relay's job limit - the suite's measured work over the host's pace, the job's whole tree killed
-    # at that limit (`runner._jobs`, `focus.run`) -, no wall cap of the test's own: a cold tree builds each build's
+    # at that limit (`runner.jobs`, `focus.run`) -, no wall cap of the test's own: a cold tree builds each build's
     # core, on the one core a relay's job holds 316 s for the seven, past the 300 s that crashed the suite.
     with ThreadPoolExecutor(max_workers=workers) as pool:
         runs = list(pool.map(lambda o: subprocess.run(

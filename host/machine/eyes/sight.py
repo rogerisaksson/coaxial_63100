@@ -18,7 +18,7 @@ import math
 import weakref
 
 from machine import libm, libm_bound
-from machine.eyes.stereo import BASELINE_M, FOVY_DEG, H, W, EY, _np, indices
+from machine.eyes.stereo import BASELINE_M, FOVY_DEG, H, W, EY, numpy_once, indices
 from machine.eyes.voxels import CELL_M, X_M, Z_M
 from machine.eyes import epipolar, gimbal, grids, ground, instances, sight_looks as _looks, squint, voxels
 from machine.eyes.grids import coded, convex, joined_by, rim as _rim
@@ -55,7 +55,7 @@ def focal():
 def eye_pose(head, turn=None, at=gimbal.EYES):
     """(the left eye's place `at`, the frame `turn` (3, 3) - the robot's eye's at rest by default -, both in its
     head's) in its `head`'s {pos, quat} frame."""
-    np = _np()
+    np = numpy_once()
     w, x, y, z = head['quat']
     R = np.array([[1.0 - 2.0 * (y * y + z * z), 2.0 * (x * y - w * z), 2.0 * (x * z + w * y)],
                   [2.0 * (x * y + w * z), 1.0 - 2.0 * (x * x + z * z), 2.0 * (y * z - w * x)],
@@ -129,7 +129,7 @@ class Eyes:
         """The robot's stereo's card started - two blank pictures laid where its gimbals are held and matched
         (`epipolar.matched`) -, nothing of its own moved (`held`, `squint`, `laid`) and no frame drawn: a camera's
         first match took 683 ms of the card's start, one after it 28."""
-        blank = _np().zeros((epipolar.FINE * H, epipolar.FINE * W, 3), 'uint8')
+        blank = numpy_once().zeros((epipolar.FINE * H, epipolar.FINE * W, 3), 'uint8')
         (lr, lc), (told, rc) = [(gimbal.eye(s, a, True), gimbal.place(s, a, True)) for s, a in self.held.items()]
         epipolar.matched(blank, blank, lr, told @ self.squint.turn(), rc - lc)
 
@@ -157,7 +157,7 @@ class Eyes:
         """A look's frame (seen, disparity, kept) as the robot's fake camera gives it (`machine.eyes.camera`): the
         left eye's colour and the parallax its stereo would match from the renderer's own depth (`truth`), every
         pixel within REACH_M kept, laid at its `head` {pos, quat} as its estimate has it."""
-        np = _np()
+        np = numpy_once()
         self.renderer.update_scene(world.data, camera=self.ids['left'])
         left, z = np.rint(_area(self.renderer.render())).astype(np.uint8), self.truth(world)
         kept = z < REACH_M
@@ -180,18 +180,18 @@ def _area(a):
     """(H, W, ..) float: a finer picture's (`epipolar.FINE`) pixels' means, each of the robot's own its
     area's."""
     f = epipolar.FINE
-    return _np().asarray(a, float).reshape((H, f, W, f) + a.shape[2:]).mean(axis=(1, 3))
+    return numpy_once().asarray(a, float).reshape((H, f, W, f) + a.shape[2:]).mean(axis=(1, 3))
 
 
 def depth(disp):
     """Depth along the eye's axis, m, from a disparity."""
-    return focal() * BASELINE_M / _np().maximum(disp, EY['disp_eps'])
+    return focal() * BASELINE_M / numpy_once().maximum(disp, EY['disp_eps'])
 
 
 def points(seen, disp, kept, every=EVERY):
     """World (x, y, z), colours (r, g, b) and pixels (row, col) of the kept pixels, every
     `every`th row and column (`epipolar.points`)."""
-    np = _np()
+    np = numpy_once()
     rows, cols = indices(np)
     sel = kept & (rows % every == 0) & (cols % every == 0)
     cam = epipolar.points(rows[sel], cols[sel], disp[sel], *seen.lay)
@@ -220,7 +220,7 @@ class Keep:
 
     def forget(self):
         """The map and floor laid anew, the last look let go: the room changed under it."""
-        np = _np()
+        np = numpy_once()
         self.map, self.last, self.objects = voxels.Map(self.map.means_of, after=self.map), None, None
         self.ground, self.fix = ground.Mosaic(EVERY / focal()), None
         self.low_n = np.zeros((self.map.nx, self.map.nz), dtype=np.int32)
@@ -229,7 +229,7 @@ class Keep:
     def took(self, seen, disp, kept):
         """A look's frame (`Eyes.stereo`, `Eyes.shot`) laid onto the robot's floor (`ground.Mosaic`, `fix` its
         estimate's to take) and into the map, its objects boxed (`instances`) where its segmenter is; the Look."""
-        np = _np()
+        np = numpy_once()
         xyz, rgb, rows, cols = points(seen, disp, kept)
         grey = rgb.mean(axis=1)
         fix, info, fit = self.ground.fixed(xyz, grey, seen.at)
@@ -265,7 +265,7 @@ class Keep:
         cannot tell none."""
         if self.last is None:
             return []
-        np, last = _np(), self.last
+        np, last = numpy_once(), self.last
         told, one, housed, built = self._told(last)
         # the points' classes and things as numbers, a class in its name's order and a pair one key: numpy's
         # unique of 19 200 names as strings and of their pairs as rows, and each hull round every pixel, were 20 ms a
@@ -307,7 +307,7 @@ class Keep:
         one at its floor running on to its picture's reach the ground -, one under LUMP points none; what rises
         past its map's ceiling within its reach is the top of what it holds, none."""
         from machine.eyes import classes, wholes
-        np = _np()
+        np = numpy_once()
         things, labels = self.map.things()
         kinds, centre, half, R, clear = classes.stacked(things)
         away = np.linalg.norm(last.xyz - last.seen.at, axis=1)
@@ -352,7 +352,7 @@ class Keep:
 
 def _split_lumps(lumps, xyz, low):
     """Halve non-floor image lumps across XZ principal axes, matching `voxels.Map._halved`."""
-    np = _np()
+    np = numpy_once()
     out = []
     for lump in lumps:
         if low[lump[0]]:
@@ -384,7 +384,7 @@ def _split_lumps(lumps, xyz, low):
 
 def thumbnail(rgb, w, h):
     """`rgb` (H, W, 3) shrunk to (h, w, 3) by block means."""
-    np = _np()
+    np = numpy_once()
     hh, ww = rgb.shape[0] // h * h, rgb.shape[1] // w * w
     return rgb[:hh, :ww].reshape(h, hh // h, w, ww // w, 3).mean(axis=(1, 3)).astype(np.uint8)
 
@@ -401,7 +401,7 @@ def told(keep):
 def plan(blocked, at, to):
     """[(x, z)] from `at` to `to` round the cells `blocked` (`voxels.Map.blocked`), the corners alone;
     either end in a thing's reach, the nearest cell out of it; [] with no way or an end off the map."""
-    np = _np()
+    np = numpy_once()
     cells = [(int(math.floor((p[0] - X_M[0]) / CELL_M)), int(math.floor((p[1] - Z_M[0]) / CELL_M))) for p in (at, to)]
     if not all(0 <= c[0] < blocked.shape[0] and 0 <= c[1] < blocked.shape[1] for c in cells):
         return []

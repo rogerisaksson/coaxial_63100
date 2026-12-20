@@ -235,7 +235,7 @@ def _colour(n):
     return SYSTEM[n] if n < 16 else rgb(n)
 
 
-def _step(codes, j, fg, bg):
+def step(codes, j, fg, bg):
     """One SGR parameter at `codes[j]` applied: the pair after it, and
     how many parameters it took - three for `38;5;n`, five for
     `38;2;r;g;b`, one for the rest."""
@@ -277,7 +277,7 @@ def parse(text):
             codes = [int(c) for c in m.group(1).split(';') if c != ''] or [0]
             j = 0
             while j < len(codes):
-                fg, bg, took = _step(codes, j, fg, bg)
+                fg, bg, took = step(codes, j, fg, bg)
                 j += took
             i = m.end()
             continue

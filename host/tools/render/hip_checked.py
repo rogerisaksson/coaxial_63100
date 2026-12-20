@@ -29,7 +29,7 @@ MATED = ('yaw ring', 'pitch ring', 'kingpin', 'pinion')
 
 def _cloud(parts, but=MATED):
     import numpy as np
-    return np.concatenate([km._points(tris, STEP_M) for name, tris in parts.items() if tris and name not in but])
+    return np.concatenate([km.points(tris, STEP_M) for name, tris in parts.items() if tris and name not in but])
 
 
 def _asked(corners):
@@ -114,10 +114,10 @@ def near(still, turning, pose, top=4):
     for a, mine in got[still].items():
         if a in MATED or not mine:
             continue
-        fixed = km.tree(km._points(mine, STEP_M) @ turns.get(still, np.eye(3)).T)
+        fixed = km.tree(km.points(mine, STEP_M) @ turns.get(still, np.eye(3)).T)
         for b, other in got[turning].items():
             if other and b not in MATED:
-                out.append((km.least(fixed, km._points(other, STEP_M) @ turns[turning].T, CELL_M), a, b))
+                out.append((km.least(fixed, km.points(other, STEP_M) @ turns[turning].T, CELL_M), a, b))
     return sorted(out)[:top]
 
 

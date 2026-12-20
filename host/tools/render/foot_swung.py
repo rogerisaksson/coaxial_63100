@@ -47,7 +47,7 @@ def _rest():
     """({name: tris} of the shank's side at rest (`leg_clamped.shank`), {name: points} of what the ankle carries
     there, a cloud each)."""
     low = lc.shank()
-    return low, {name: km._points(low[name], STEP_M) for name in FOOT + CROSS}
+    return low, {name: km.points(low[name], STEP_M) for name in FOOT + CROSS}
 
 
 def _carried(parts, pitch, roll, moved):
@@ -81,7 +81,7 @@ def _stays():
 def _still():
     """{name: (points, their tree, their box)} of what holds still on the shank (`_stays`), a cloud each, STEP_M apart."""
     from scipy.spatial import KDTree
-    clouds = {name: km._points(tris, STEP_M) for name, tris in _stays().items()}
+    clouds = {name: km.points(tris, STEP_M) for name, tris in _stays().items()}
     return {name: (pts, KDTree(pts), (pts.min(axis=0) - NEAR_M, pts.max(axis=0) + NEAR_M))
             for name, pts in clouds.items()}
 
@@ -117,7 +117,7 @@ def met(pitch, roll, top=6, own=False):
     own, the other leaf and the levers' lugs - not where it rides them: its eye on the heel's shaft, its fork round
     its lug's pin."""
     moving = _carried(_rest()[1], pitch, roll, lambda pts, at, turn: (pts - at) @ turn.T + at)
-    moving.update({k: km._points(v, STEP_M) for k, v in lc.linked(pitch, roll, leaves.stops()['push'][0]).items()})
+    moving.update({k: km.points(v, STEP_M) for k, v in lc.linked(pitch, roll, leaves.stops()['push'][0]).items()})
     moving = {k: v for k, v in moving.items() if k not in MATED}
     out = _own(moving, pitch, roll) if own else [
         (_gap(tree, box, pts), name, k) for name, (_pts, tree, box) in _still().items() for k, pts in moving.items()]

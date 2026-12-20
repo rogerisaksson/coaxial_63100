@@ -52,7 +52,7 @@ def built():
 
 def read(text):
     """{distribution: version} of a resolution's lines, each name as an index compares it."""
-    return {depends._name(name): version
+    return {depends.name(name): version
             for name, _, version in (line.strip().partition('==') for line in text.splitlines()) if version}
 
 
@@ -111,11 +111,11 @@ def laid(pins, targets):
 
 def check(requirements=REQUIREMENTS, lock=LOCK, build=None):
     """The requirements and build specs the lock leaves out or pins at a version they do not allow: `name spec` each."""
-    pins = {depends._name(dist): spec.lstrip('=') for dist, _extras, spec in depends.asked(lock)}
+    pins = {depends.name(dist): spec.lstrip('=') for dist, _extras, spec in depends.asked(lock)}
     asked = depends.asked(requirements) + [(m.group(1), (), m.group(3).strip())
                                            for m in map(depends.ASKED.match, built() if build is None else build) if m]
     return ['%s%s' % (dist, spec) for dist, _extras, spec in asked
-            if depends._name(dist) not in pins or not depends.met(pins[depends._name(dist)], spec)]
+            if depends.name(dist) not in pins or not depends.met(pins[depends.name(dist)], spec)]
 
 
 def main(argv=None):

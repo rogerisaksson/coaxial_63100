@@ -19,9 +19,9 @@ import math
 
 from machine import libm
 from machine.way.words import (
-    arrived, asked, at_hand, begun, cornered, ended, faced, faced_placing, fixed, glimpsed, halted, _held,
-    _laid, looking, near, nothing, out, passed, placing, ran, refreshed, reported, rested, retreat,
-    retry_look, scan_points, scanning, _seen, stood, stunt, to_aim, to_face, to_look, turning, within,
+    arrived, asked, at_hand, begun, cornered, ended, faced, faced_placing, fixed, glimpsed, halted, held,
+    lay_errand, looking, near, nothing, out, passed, placing, ran, refreshed, reported, rested, retreat,
+    retry_look, scan_points, scanning, seen_for, stood, stunt, to_aim, to_face, to_look, turning, within,
 )
 
 
@@ -51,13 +51,13 @@ def start_errand(g, gym, sc, heard_fn, heard_say_fn, at=None):
             maneuver.said(g, by[rm])
         except MachineError as err:
             raise MachineError('%s: %s' % (sc, err)) from err
-    seen = _seen(g, sc, at)
+    seen = seen_for(g, sc, at)
     if seen is None:
         sprung.looked(g)
-        seen = _seen(g, sc, at)
+        seen = seen_for(g, sc, at)
     if seen is not None and not within(sc, seen, g, at):
         return False
-    laid = looking(g, sc, at) if seen is None else _laid(g, sc, seen, at)
+    laid = looking(g, sc, at) if seen is None else lay_errand(g, sc, seen, at)
     g['_steer_spin'] = g['_steer_arc'] = False
     g['st'][latent.THETA] *= float(g['st'][latent.NOW][latent.GAIN] >= 1e-6)
     g['_errand'] = laid
@@ -67,11 +67,11 @@ def start_errand(g, gym, sc, heard_fn, heard_say_fn, at=None):
 
 def _passed_over(g, gym, er, c, heard_fn, _say_fn):
     """No face of the thing fits the robot (its planner's answer, no dock): the thing passed over from here on
-    (`barred`, its middle), the errand laid on the next nearest that affords the verb (`_laid`). Said to lie down
+    (`barred`, its middle), the errand laid on the next nearest that affords the verb (`lay_errand`). Said to lie down
     east of the lodge's middle the robot took its loft's platform, the nearest slab a lie fits, and its errand
     ended where it stood: 29 of 112 starts."""
     barred = er.get('barred', ()) + ((float(er['box_at'][0]), float(er['box_at'][2])),)
-    er.update(_laid(g, er['kind'], c['other'], er.get('at')), swept=er['swept'], look_dir=er['look_dir'], barred=barred)
+    er.update(lay_errand(g, er['kind'], c['other'], er.get('at')), swept=er['swept'], look_dir=er['look_dir'], barred=barred)
 
 
 def _rerouted(g, gym, er, c, heard_fn, _say_fn):
@@ -112,7 +112,7 @@ def on_rows():
                   (lambda c, er: c['seen'] is not None and near(c['seen'], c.g, er['kind'], er.get('at')), 'done', at_hand),
                   (lambda c, er: (c['seen'] is not None and float(c.g['t']) >= er.get('retry_at', 0.0))
                    or er['swept'] >= math.tau, 'done', ended),
-                  (lambda c, er: bool(c['glimpse']), 'look', _held)), to_look),
+                  (lambda c, er: bool(c['glimpse']), 'look', held)), to_look),
         'plan': (((lambda c, er: c['answer'] is not None and c['answer'].get('laid', True) is None
                    and c['sees'] and er.get('dock_retries', 0) < 3 and er['swept'] < math.tau, 'look', retry_look),
                   (lambda c, er: c['other'] is not None, 'plan', _passed_over),
@@ -207,7 +207,7 @@ def settled(y, fr, a, sway):
     """m, positive where the robot's latent loop stands it still enough for a stunt to begin: both soles
     stand, its capture point `xi = c + v / omega` inside their hull by more than its rhythm sways
     it, its drift `v / omega` within a sole's half-length - numpy's alone on its law's arrays
-    (modal's `y`, `fr`, `a`; its latent's `sway`), so compiled (`_settled`)."""
+    (modal's `y`, `fr`, `a`; its latent's `sway`), so compiled (`settled_on`)."""
     import numpy as np
     from machine.body import figure
     from machine.law import modal, poise
@@ -228,7 +228,7 @@ def laid(g):
     g['settled'] = bodied.on_args(settled, 'settled', (0, 1, 2, 3))
 
 
-def _settled(g):
+def settled_on(g):
     """`settled` on `g`'s arrays, compiled at its first read (`bodied.on_args`, `g['settled']`): numpy's
     took 50 us a read, read each pass walking (19-22 us of the robot's errand's 84-97) and seated or lying
     (5-10); cached across intermediate passes while `t_law` is unchanged."""
@@ -249,7 +249,7 @@ def _settled(g):
 
 class _Context(dict):
 
-    """A pass's context for the robot's errand's rows, `idle` (`_settled`) told as a row first reads it - before any
+    """A pass's context for the robot's errand's rows, `idle` (`settled_on`) told as a row first reads it - before any
     word of the pass, the same bits: walking, at the robot's door and turning no row reads it, told each pass it was
     47 of the robot's errand's 100-194 us."""
 
@@ -261,7 +261,7 @@ class _Context(dict):
     def __missing__(self, key):
         if key != 'idle':
             raise KeyError(key)
-        idle = self['idle'] = bool(_settled(self.g) > 0.0)
+        idle = self['idle'] = bool(settled_on(self.g) > 0.0)
         return idle
 
 
@@ -321,14 +321,14 @@ def _read_place(g, e, ctx, _phase):
 
 def _read_look(g, e, ctx, _phase):
     """Looking: the thing seen that affords the verb, and a glimpse of one."""
-    ctx['seen'] = _seen(g, e['kind'], e.get('at'), e['swept'], e.get('barred', ()))
+    ctx['seen'] = seen_for(g, e['kind'], e.get('at'), e['swept'], e.get('barred', ()))
     ctx['glimpse'] = glimpsed(g, e['kind'], e.get('at'), e)
 
 
 def _read_plan(g, e, ctx, _phase):
     """Planning, no dock on the thing asked: the next nearest that affords the verb, within the robot's reach."""
     answer = ctx['answer']
-    other = (_seen(g, e['kind'], e.get('at'), e['swept'],
+    other = (seen_for(g, e['kind'], e.get('at'), e['swept'],
                    e.get('barred', ()) + ((float(e['box_at'][0]), float(e['box_at'][2])),))
              if answer is not None and answer.get('laid', True) is None and 'box_at' in e else None)
     ctx['other'] = other if other is not None and within(e['kind'], other, g, e.get('at')) else None

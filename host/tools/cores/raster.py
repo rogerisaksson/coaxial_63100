@@ -58,13 +58,13 @@ def deferred():
 
 def ready():
     """Return loaded `raster` CDLL without blocking the UI thread if warmup is compiling it."""
-    if _lib.cache_info().currsize > 0:
-        return _lib()
+    if library.cache_info().currsize > 0:
+        return library()
     with DEFER_LOCK:
         deferring = DEFER[0] > 0
     if deferring and not build.is_built(SOURCES, [], 'raster', FLAGS):
         return None
-    return _lib()
+    return library()
 
 
 def _tls_dict(attr: str) -> dict:
@@ -95,16 +95,16 @@ def at(a):
 
 def current() -> bool:
     """Whether `raster.c` is already loaded or compiled on disk for this host."""
-    return _lib.cache_info().currsize > 0 or build.is_built(SOURCES, [], 'raster', FLAGS)
+    return library.cache_info().currsize > 0 or build.is_built(SOURCES, [], 'raster', FLAGS)
 
 
 def ensure():
     """Compile and load `raster.c` if a host C compiler is available."""
-    return _lib()
+    return library()
 
 
 @functools.lru_cache(maxsize=1)
-def _lib():
+def library():
     """Compile and load `raster.c`, or return `None` when no host C compiler is available."""
     if build.find_cc() is None:
         return None
@@ -178,7 +178,7 @@ def _scratch(ncells: int):
 
 def moved(points, normals, spans, frames):
     """Transform `points` and `normals` by `spans` and `frames` in C, or return `None` without C."""
-    lib = _lib()
+    lib = library()
     if lib is None:
         return None
     pts = np.ascontiguousarray(points, dtype=np.float64)
@@ -213,7 +213,7 @@ def moved(points, normals, spans, frames):
 
 def project(points, m, cam, centre):
     """Project `points` in C matching `lit.project`, or return `None` when C is unavailable."""
-    lib = _lib()
+    lib = library()
     if lib is None:
         return None
     pts = np.ascontiguousarray(points, dtype=np.float64)
@@ -234,7 +234,7 @@ def project(points, m, cam, centre):
 
 def splat_bins(positions, materials, m, cam, centre, under_bit: int, layer_m: float):
     """Compute `(depth, win)` 2x2 dot-splat buffers in C, or return `None` when C is unavailable."""
-    lib = _lib()
+    lib = library()
     if lib is None:
         return None
     pos = np.ascontiguousarray(positions, dtype=np.float64)
@@ -281,7 +281,7 @@ def solid_arrays(solid):
 
 def triangles(solid, m, cam, beam=None, sun_min=0.0, band=None):
     """Rasterize `solid` in C matching `engine.raster`, or return `None` when C is unavailable."""
-    lib = _lib()
+    lib = library()
     if lib is None:
         return None
     pos_c, idx_c, nrm_c, sx, sy, ooz = solid_arrays(solid)
@@ -311,7 +311,7 @@ def triangles(solid, m, cam, beam=None, sun_min=0.0, band=None):
 
 def fold(depth, top, sun, width: int, height: int):
     """Fold fine dot rasters down to cells in C matching `engine.fold`, or return `None`."""
-    lib = _lib()
+    lib = library()
     if lib is None:
         return None
     d_c = np.ascontiguousarray(depth, dtype=np.float64)
@@ -352,7 +352,7 @@ def _frame_arrays(depth, rgb, floor_b, noise64, marks, npix: int):
 def braille_cells(depth, rgb, floor_b, noise64, over, alone, leaders, *, floor_ink, leader_ink,
                   width: int, height: int):
     """Compute `(cells, hits, ink)` for `lit.braille` in C, or return `None` without C."""
-    lib = _lib()
+    lib = library()
     if lib is None:
         return None
     if width <= 0 or height <= 0:
@@ -377,17 +377,17 @@ def braille_cells(depth, rgb, floor_b, noise64, over, alone, leaders, *, floor_i
 
 def drape_row(pos, norm, turn, spot, base, hinge, laid, *, rot_axes, rot_rads, sums=None):
     """Apply one `drape` garment row in C into `(pos, norm)` or `sums`, returning `True` if run."""
-    return raster_drape.apply_row(_lib(), pos, norm, turn, spot, base, hinge, laid=laid, rot_axes=rot_axes, rot_rads=rot_rads, sums=sums)
+    return raster_drape.apply_row(library(), pos, norm, turn, spot, base, hinge, laid=laid, rot_axes=rot_axes, rot_rads=rot_rads, sums=sums)
 
 
 def drape_finish(pos, norm, laid, sums):
     """Finish two-sided garment blend `sums` into `(pos, norm)` in C."""
-    return raster_drape.finish_blend(_lib(), pos, norm, laid, sums)
+    return raster_drape.finish_blend(library(), pos, norm, laid, sums)
 
 
 def lines(dots, ax, ay, bx, by) -> bool:
     """Rasterize 2D segments into contiguous `bool` `dots` in C matching `callouts.lines`."""
-    lib = _lib()
+    lib = library()
     if lib is None or not dots.flags.c_contiguous or dots.dtype != np.bool_:
         return False
     h, w = dots.shape
@@ -404,7 +404,7 @@ def lines(dots, ax, ay, bx, by) -> bool:
 
 def strokes(ends, m, cam, centre, near_m: float):
     """Clip and step 3D segments `ends` `(2n, 3)` in C matching `scenery.strokes`."""
-    lib = _lib()
+    lib = library()
     if lib is None:
         return None
     ends_c = np.ascontiguousarray(ends, dtype=np.float64).reshape(-1, 3)
@@ -442,7 +442,7 @@ def strokes(ends, m, cam, centre, near_m: float):
 
 def ground(ends, m, cam, centre, near_m: float):
     """Fused `scenery.ground` `(height, width)` grid brightness in C."""
-    lib = _lib()
+    lib = library()
     if lib is None:
         return None
     ends_c = np.ascontiguousarray(ends, dtype=np.float64).reshape(-1, 3)
@@ -479,7 +479,7 @@ def _posed_arrays(parts_p_n, turns9, spots3, total_n: int):
 
 def pose_parts(parts_p_n, turns9, spots3, total_n: int):
     """Transform `[(pts, nrm), ...]` in C into `(out_pos, out_nrm)`, or return `None`."""
-    lib = _lib()
+    lib = library()
     if lib is None:
         return None
     nparts = len(parts_p_n)

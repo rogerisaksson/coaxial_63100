@@ -25,7 +25,7 @@ def test_the_robots_horizon(report):
     hip = (0.095, 0.80, 0.0)
     ring = horizon.reachable(0, hip, 0.0)
     far = max(math.hypot(a[0] - hip[0], a[2] - hip[2]) for a, _b in ring)
-    turn, floor = horizon._turn(0.0), horizon.surface_at(hip[0], hip[2], ())[0]
+    turn, floor = horizon.foot_turn(0.0), horizon.surface_at(hip[0], hip[2], ())[0]
     on = all(min(reach.margins(reach.over(0, hip, (0.98 * (a[0] - hip[0]) + hip[0], floor + ANKLE_H, 0.98 * (a[2] - hip[2]) + hip[2]),
                                           turn))) >= 0.0 for a, _b in ring)
     straight = horizon.reachable(0, (0.095, ANKLE_H + reach.THIGH + reach.SHANK, 0.0), 0.0)

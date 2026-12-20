@@ -40,7 +40,7 @@ def cells(tris):
     where the grid's first cell's low corner stands in that frame, m."""
     import numpy as np
     from scipy import ndimage
-    points = km._points(tris, VOXEL_M / MARKS)
+    points = km.points(tris, VOXEL_M / MARKS)
     low = np.concatenate([tri for tri, _c in tris]).min(axis=0)       # the drawing's own corner: a bed's zero
     at = np.floor((points - low) / VOXEL_M).astype(int) + 1
     faces = np.zeros(at.max(axis=0) + 2, bool)

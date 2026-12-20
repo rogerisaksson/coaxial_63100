@@ -3,7 +3,7 @@ import os
 import sys
 import tempfile
 
-from test_views_likeness import _figure, tube
+from test_views_likeness import dressed_figure, tube
 from tools.dev.focus import chosen
 from views_kit import Report
 
@@ -20,7 +20,7 @@ def _shade(style):
     return (triplet.red, triplet.green, triplet.blue)
 
 
-def _drawn(lines, ink):
+def drawn(lines, ink):
     """The dots of each braille cell of `lines` (`gynoid.render`'s) drawn in `ink` as the fold steps it."""
     from coaxial.graphics import lit
     from machine.rig import ansi
@@ -135,7 +135,7 @@ def test_a_body_beside_the_figure_is_the_guards_surface(report):
     with tempfile.TemporaryDirectory() as folder:
         path = os.path.join(folder, 'models', 'figure', 'figure.obj')
         os.makedirs(os.path.dirname(path))
-        _figure(path)
+        dressed_figure(path)
         _mannequin(os.path.join(folder, 'models', 'mannequin', 'formed', 'body.obj'))
         found = form.beside(path) or ''
         v, groups, _at = wavefront.read(found)
@@ -270,7 +270,7 @@ def test_console_chrome_feedback_osd_and_sparkline(report):
 
         import re
         from terminal.ui import chrome
-        pips_txt = scroll._pips(1, 3, 6)
+        pips_txt = scroll.pip_column(1, 3, 6)
         con_c = Console(file=io.StringIO(), force_terminal=True, width=120, height=30, theme=stage.THEME)
         bp = chrome.Crt(chrome.Chrome(warmup.boot_panel('LINKING ROTORS', 0.5, 2.0, 10.0, width=120),
                                       'COAXIAL 63100', lock=True, tags=True, now=10.0))

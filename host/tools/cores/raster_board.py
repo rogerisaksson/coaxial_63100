@@ -27,7 +27,7 @@ def _packed_cache() -> dict:
 
 
 @functools.lru_cache(maxsize=1)
-def _lib():
+def library():
     """Bind `raster_board.c` symbols on the shared `raster` library."""
     lib = raster.ensure()
     if lib is None:
@@ -69,7 +69,7 @@ def _lib():
 
 def shadow_cast(solid, m, right, up, light, size: int, extent: float):
     """Orthographic `shadow.cast` depth buffer in C, or `None` without C."""
-    lib = _lib()
+    lib = library()
     if lib is None:
         return None
     pos_c, idx_c, _nrm, la, lb, lc = raster.solid_arrays(solid)
@@ -89,7 +89,7 @@ def shadow_cast(solid, m, right, up, light, size: int, extent: float):
 
 def raster_folded(solid, m, fine_cam, width: int, height: int, beam, sun_min: float):
     """Fused fine triangle raster + 2x4 cell fold returning NumPy/bytes buffers, or `None`."""
-    lib = _lib()
+    lib = library()
     if lib is None:
         return None
     pos_c, idx_c, nrm_c, sx, sy, ooz = raster.solid_arrays(solid)
@@ -158,7 +158,7 @@ def _shadow_held(shadow):
 def shade_arrays(depth_c, top_c, sun_c, cam, m, pivot: float, slope: float, *, floor_v: float,
                  art, shadow, shadow_step: float, bias: float, planes, tone_depth: float = 0.0):
     """Compute `(classes_bytes, levels_arr, bare_arr, seed_arr)` in C matching `engine.shade`."""
-    lib = _lib()
+    lib = library()
     if lib is None:
         return None
     width, height = int(cam['width']), int(cam['height'])
@@ -207,7 +207,7 @@ def paint_glow_dots_rim(width: int, height: int, cls_u8, reached_u8, buf_f, cov_
                         *, bare_f, seed_f, colour: bool, rig, tables, expose_fn, face_dict, persist,
                         glyph, tone):
     """Run `_glow` + `_expose` + `_dots` + `_rim` in C, returning `heat` (or `None` in mono)."""
-    lib = _lib()
+    lib = library()
     if lib is None:
         return False, None
     has_key, rig6, colf_c, rowf_c = _rig_arrays(rig)
@@ -235,7 +235,7 @@ def paint_glow_dots_rim(width: int, height: int, cls_u8, reached_u8, buf_f, cov_
 def paint_edge(width: int, height: int, reached_u8, heat, colour: bool, edge_tbl, glow_rgb,
                *, glyph, tone) -> bool:
     """Run `strokes.edge` flood-fill and silhouette rim in C."""
-    lib = _lib()
+    lib = library()
     if lib is None or width * height > raster.CELLS_MAX:
         return False
     ncells = width * height
@@ -362,7 +362,7 @@ def _step_packed(lib, static, r_list, width, height, step):
 
 def ground_step_shaded(static, r_list, width: int, height: int, step: int, cap: int, roll=None):
     """Build `ground.runs` + `packed_runs` in C (`rs_ground_step`) and shade, or return `None`."""
-    lib = _lib()
+    lib = library()
     if lib is None:
         return None
     p_cache = _packed_cache()
@@ -385,8 +385,8 @@ def ground_step_shaded(static, r_list, width: int, height: int, step: int, cap: 
 
 def ground_shaded(fx, fy, fd, seg_s, seg_line, seg_fade, n_labels: int, *, horizon_id: int,
                   width: int, height: int, near_depth: float, reach: float):
-    """Compute `(cells, masks, greys)` for `ground._laid` + `ground.shaded` in C, or `None`."""
-    lib = _lib()
+    """Compute `(cells, masks, greys)` for `ground.runs_laid` + `ground.shaded` in C, or `None`."""
+    lib = library()
     if lib is None or n_labels > 64 or width * height > raster.CELLS_MAX:
         return None
     fx_c = np.ascontiguousarray(fx, dtype=np.float64)

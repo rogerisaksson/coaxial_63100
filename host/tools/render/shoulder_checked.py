@@ -34,10 +34,10 @@ def aired(step=5.0, ease=3.0):
     import numpy as np
     from tools.render import shoulder_mount as sm
     piv, h, near = np.array([sr.X_ABD, 0.0, 0.0]), km.NEAR_M, sr.laid()['pin'] + sr.BUSH_M + PAST_M
-    fixed = km._points([t for t in sr.parts()['still'] if np.hypot(t[0][:, 0] - sr.X_ABD, t[0][:, 1]).min() > near - 0.001]
+    fixed = km.points([t for t in sr.parts()['still'] if np.hypot(t[0][:, 0] - sr.X_ABD, t[0][:, 1]).min() > near - 0.001]
                        + sm.still()['crossbar'], STEP_M)
     fork = km.tree(fixed)
-    mov_pts = km._points(sr.parts()['yoke']
+    mov_pts = km.points(sr.parts()['yoke']
                          + [t for k, v in sm.still().items() if k != 'crossbar' for t in v]
                          + [t for v in sm.turning().values() for t in v if t[0][:, 1].min() > -sr.laid()['down']], STEP_M)
     moving = mov_pts[np.hypot(mov_pts[:, 0] - sr.X_ABD, mov_pts[:, 1]) > near] - piv

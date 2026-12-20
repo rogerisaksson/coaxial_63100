@@ -72,7 +72,7 @@ def found(root=None):
 FOUND = found()
 
 
-def _sewn(path):
+def sewn_at(path):
     """[(corners, triangles, each triangle's piece)]: the garments sewn for the figure at `path`,
     those thinned under worn/ beside it (`tools/sim/sewn.py`): a group a piece, named its
     garment's and a dot before its number."""
@@ -139,7 +139,7 @@ def _redressed(path, v, groups, j):
     if not tops:
         return v, groups, np.ones(len(v))
     top = _corners(v, groups, lambda names: names in tops)
-    sewn = garment.dressed(_sewn(path), top, _corners(v, groups, lambda names: _dressed(names) and names not in tops),
+    sewn = garment.dressed(sewn_at(path), top, _corners(v, groups, lambda names: _dressed(names) and names not in tops),
                            _corners(v, groups, lambda names: 'skin' in names), j)
     # The bust under the tee as the tee's: BUST of it, ahead of the chest at the shoulders' height.
     skin = np.zeros(len(v), bool)

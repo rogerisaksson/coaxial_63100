@@ -119,7 +119,7 @@ def _still(s, e):
     from machine.way import dock, errand
     from machine.law import latent
     g = s['g']
-    return errand._settled(g) > 0.0 and float(g['st'][latent.NOW][latent.GAIN]) < 1e-6 and dock.even(g, e)
+    return errand.settled_on(g) > 0.0 and float(g['st'][latent.NOW][latent.GAIN]) < 1e-6 and dock.even(g, e)
 
 
 def moved(mode):

@@ -71,7 +71,7 @@ def _part_of(args, suites):
     return list(dict.fromkeys(name for name, _i, _k in units))
 
 
-def _suites(args):
+def asked_suites(args):
     """The ordered suites `args` asks to run, before host or container calibration."""
     suites = _asked(args)
     prepend = not (args.match or args.only or (args.bare and args.file))
@@ -208,7 +208,7 @@ def _run_once(args, suites, tags, live_sections):
 
 def _run(args, tags, live_sections):
     """Run what the plan chose, on this host or in warm containers (`--container`), and report it."""
-    suites = _suites(args)
+    suites = asked_suites(args)
     args.tree_at = verified.tree()
     if not args.container:
         args.container_pool = None

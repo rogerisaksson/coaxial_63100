@@ -302,7 +302,7 @@ def _build_custom_slot(g, world, slot_name, move_obj, keep=''):
         'warm': True, 'enter_t0': None,
     }
     slot['drive'] = edge.bound(world, j_idx, target=target, feed=feed, kp=kp, limit=limit)
-    c_played = joints._played()
+    c_played = joints.played_core()
     slot['_played_fn'] = c_played.laid
     slot['pass'] = c_played.laid(g, world, slot)
     return slot

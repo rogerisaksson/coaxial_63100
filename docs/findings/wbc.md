@@ -406,7 +406,7 @@ leg, not isomonodromic -; and the transport knows no inequality: 35.7 % of
 transported patch wrenches sit outside the text's 0.65 cone (the truth 30.2
 against that cone; the model's mu is 1.0), unilaterality unviolated here. So:
 no substitute for the support polygon - the polygon (the capture point in the
-hull, `errand._settled`; the cones) is the feasibility gate and stays; the
+hull, `errand.settled_on`; the cones) is the feasibility gate and stays; the
 transport is an allocator between feasible allocations while patches slide,
 under the gate, in place of a re-solved QP's jumping. In the loop (the python
 twin, `pressed.patch`'s split pinned as the transport carries the split instead

@@ -105,10 +105,10 @@ def told():
     from machine.body import mechatronics
     hip = np.asarray(tl.joint()[1], float)
     links, wall = hc.links(), float(mechatronics.materials()['print_wall_m'])
-    shell = max(float(np.hypot(*km._points(links['pelvis']['yaw band'], 0.001)[:, [0, 2]].T).max()), 0.0)
+    shell = max(float(np.hypot(*km.points(links['pelvis']['yaw band'], 0.001)[:, [0, 2]].T).max()), 0.0)
     out = []
     for name, tris, turning in _stood():
-        out += _runs(name, km._points(tris, STEP_M), hip[1], turning, shell + wall)
+        out += _runs(name, km.points(tris, STEP_M), hip[1], turning, shell + wall)
     return out
 
 

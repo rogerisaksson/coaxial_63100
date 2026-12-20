@@ -144,7 +144,7 @@ def _solved() -> dict[str, Any]:
     c, label = case()
     mesh, basis, cells, fixed, loads = topo.meshed(c)
     e0 = 1e3 * structural.PAHT_CF[0]
-    own, stiff = topo._own(c, cells)
+    own, stiff = topo.own_voxels(c, cells)
     free, k0 = np.setdiff1d(np.arange(basis.N), fixed), kt.unit(c['h'])
     young = np.where(own, e0 + c['plated'][tuple(cells.T)], stiff)       # a printed voxel a web shares is both
     moved = topo_solve.moved(basis, k0, young, loads, free, [None] * len(loads))

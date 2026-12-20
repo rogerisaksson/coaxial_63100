@@ -48,7 +48,7 @@ def kept(name, make, *key):
     import os
     from tools.render import cad, roomed
     if not _SOURCE:                                      # what builds and tells them: a change builds them anew
-        _SOURCE.extend(inspect.getsource(f) for f in (cad.told, _lay, _round, _face, _prism, x_plane, wire))
+        _SOURCE.extend(inspect.getsource(f) for f in (cad.told, _lay, _round, _face, prism_solid, x_plane, wire))
         _SOURCE.extend((cad.FINE, cad.ANGLE, cad.DIGITS, CIRCLE, TINY))
     digest = roomed.digest(name, *_SOURCE, inspect.getsource(make), *key)
     if digest in _SEEN:
@@ -117,7 +117,7 @@ def _face(outline, h, axis):
     return cq.Face.makeFromWires(cq.Wire.makePolygon([cq.Vector(*(1e3 * p)) for p in pts], close=True))
 
 
-def _prism(outline, a, b, axis):
+def prism_solid(outline, a, b, axis):
     """The CadQuery solid of `outline` stood from `a` to `b` m along `axis`, mm."""
     import cadquery as cq
     lo, hi = min(a, b), max(a, b)
@@ -142,7 +142,7 @@ def prism(outline, a, b, axis=1):
     if abs(b - a) < 1e-9:
         return np.zeros((0, 3, 3))
     flat, tall, shift = _home(outline, a, b, axis)
-    tris = kept('prism', lambda: _prism(flat, 0.0, tall, axis), flat.tobytes(), tall, axis)
+    tris = kept('prism', lambda: prism_solid(flat, 0.0, tall, axis), flat.tobytes(), tall, axis)
     return tris + shift
 
 
@@ -154,7 +154,7 @@ def rounded(outline, a, b, axis=1, r=SOFT_M):
     r = round(min(r, ROUND_SHARE * tall), 9)
 
     def make():
-        body = _prism(flat, lo, hi, axis)
+        body = prism_solid(flat, lo, hi, axis)
         if r <= 1e-6:
             return body
         rims = []                                        # the edges round its two faces: none of them along it

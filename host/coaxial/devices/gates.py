@@ -1,5 +1,6 @@
 """The gate drive: the board's raw ops, and the policy for switching them on."""
 from abc import ABC, abstractmethod
+from typing import Any
 
 from coaxial.errors import RigError
 from machine.rig.roles import Output
@@ -52,48 +53,48 @@ class GateControl(Output, ABC):
         """Everything the gate drivers know, from one conversion's worth."""
 
     @abstractmethod
-    def on(self):
+    def on(self) -> Any:
         """Set MOE, at zero duty."""
 
     @abstractmethod
-    def off(self):
+    def off(self) -> Any:
         """Clear MOE; every output drops to its idle level in hardware."""
 
     @abstractmethod
-    def clear(self):
+    def clear(self) -> Any:
         """Clear the break latch. Does not switch back on - see the STO interlock."""
 
     @abstractmethod
-    def reset_worst_gap(self):
+    def reset_worst_gap(self) -> Any:
         """Forget the longest keepalive gap, so a run measures on its own."""
 
     @abstractmethod
-    def _duty(self, ticks, periods):
+    def _duty(self, ticks, periods) -> Any:
         """All three compares in timer ticks, or none of them."""
 
     @abstractmethod
-    def _duty_fine(self, fractions):
+    def _duty_fine(self, fractions) -> Any:
         """The same as fractions of full scale, in Q16.16."""
 
     @abstractmethod
-    def _alternate(self, ticks_a, ticks_b, periods):
+    def _alternate(self, ticks_a, ticks_b, periods) -> Any:
         """Two triples, A one period and B the next, `periods` in all (0: until the next
         write)."""
 
     @abstractmethod
-    def _dead_time(self, nanoseconds, skew):
+    def _dead_time(self, nanoseconds, skew) -> Any:
         """Set DTG and its skew; what the board took."""
 
     @abstractmethod
-    def _trigger(self, ticks):
+    def _trigger(self, ticks) -> Any:
         """Set CCR4; the ticks the board took."""
 
     @abstractmethod
-    def _bypass(self, on):
+    def _bypass(self, on) -> Any:
         """Disconnect TIM1's break input, or connect it again."""
 
     @abstractmethod
-    def _sync(self, on):
+    def _sync(self, on) -> Any:
         """Latch the injected triple every period, or give the converters back."""
 
 

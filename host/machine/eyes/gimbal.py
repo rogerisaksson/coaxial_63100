@@ -21,7 +21,7 @@ import math
 
 from machine import libm
 from machine.body import peripherals
-from machine.eyes.stereo import BASELINE_M, FOVY_DEG, _np
+from machine.eyes.stereo import BASELINE_M, FOVY_DEG, numpy_once
 from machine.eyes import epipolar
 
 _eyes = peripherals.eyes()
@@ -45,7 +45,7 @@ SERVO_ACCEL_CAP_RAD_S2 = 500.0
 def turned(a):
     """(3, 3) a gimbal turned (across, down) `a` rad in the robot's head's frame: across about its up, then
     down."""
-    np = _np()
+    np = numpy_once()
     (cy, sy), (cp, sp) = (libm.cos(a[0]), libm.sin(a[0])), (libm.cos(a[1]), libm.sin(a[1]))
     return np.array([[cy, sy * sp, sy * cp], [0.0, cp, -sp], [-sy, cy * sp, cy * cp]])
 
@@ -68,7 +68,7 @@ def mounted(side=None, told=False):
 
 @functools.cache
 def _mounted(side, told):
-    np = _np()
+    np = numpy_once()
     R = np.array(_EYE_R).T @ (np.eye(3) if side is None else epipolar.turn(np.radians(built(side, told)[0])))
     R.setflags(write=False)
     return R
@@ -102,7 +102,7 @@ def pivot(side):
     """(3,) the robot's eye `side`'s gimbal's pivot in its head's frame: its camera's middle at rest (EYES,
     BASELINE_M to the robot's right the right one's) its lever behind it - the robot's build's, laid once and read
     only."""
-    np = _np()
+    np = numpy_once()
     at = np.asarray(EYES, float) - np.array([BASELINE_M if side == 'right' else 0.0, 0.0, 0.0])
     p = at - mounted(side) @ np.array([0.0, 0.0, -LEVER[side]])
     p.setflags(write=False)
@@ -113,7 +113,7 @@ def place(side, a, told=False, R=None):
     """(3,) the robot's eye `side`'s camera's optical middle in its head's frame, its gimbal turned `a`: its
     lever ahead of its pivot along its axis, as built or `told` - `R` its camera's turn there (`eye`'s) where it is in
     hand."""
-    np = _np()
+    np = numpy_once()
     return pivot(side) + (eye(side, a, told) if R is None else R) @ np.array([0.0, 0.0, -built(side, told)[2]])
 
 

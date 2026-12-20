@@ -189,7 +189,7 @@ def test_a_link_between_the_robots_loop_and_a_tuner(report):
     from machine.process import rcu
     a = rcu.Link.made(((13, 4), (5, 3)), 5, 3)
     b = rcu.Link.found(a.name)
-    lib, words = rcu._core(), lambda x: (x.ctypes.data - a.base) // rcu.WORD
+    lib, words = rcu.rcu_core(), lambda x: (x.ctypes.data - a.base) // rcu.WORD
     laid = [[lib.wbh_rcu_at(a.base, what, k) for what in range(3)] for k in range(2)]
     report.check("C lays the rings' lines, their slots and the banks where rcu does; locked on Windows",
                  laid == [[words(a.r[k]), words(a.rings[k]), words(a.banks[k])] for k in range(2)]

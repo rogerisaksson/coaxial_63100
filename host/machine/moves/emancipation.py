@@ -40,9 +40,9 @@ SEAT_ROWS = [ortho.MANIFOLDS.index('ischial')]
 SEAT_SEG = {r: next(seg for _sh, seg, _p, _n in observer.POINTS if _sh[0][0] == 'ischial-bilateral') for r in SEAT_ROWS}
 SEAT_BOX = {r: tuple(1e-3 * np.array(_REGISTRY['ischial-bilateral']['cop-bounds-mm'][k]) for k in ('x', 'y')) for r in SEAT_ROWS}
 #: Each of the robot's observer's points' room along the floor, m: its segment's capsule's radius round it, as the
-#: robot's skin's contacts have it (`borne._room`). Points alone, the robot's seat's ischia read its capture
+#: robot's skin's contacts have it (`borne.skin_room`). Points alone, the robot's seat's ischia read its capture
 #: point 1 cm outside a seat it lay 35 mm inside.
-ROOMS = np.array([float(borne._room(edge.SKIN.index(seg), np.asarray(p, float))[0]) if seg in edge.SKIN else 0.0
+ROOMS = np.array([float(borne.skin_room(edge.SKIN.index(seg), np.asarray(p, float))[0]) if seg in edge.SKIN else 0.0
                   for _sh, seg, p, _n in observer.POINTS])
 #: Seat contact support band drop below CoM (m) and seated lap-rest detector bounds.
 COM_DROP_M, LAP_CLEAR, LAP_SEAT_MIN = 0.35, 0.05, 0.9

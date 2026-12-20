@@ -17,7 +17,7 @@ from coaxial.graphics.helicopter import force_arrows
 from coaxial.graphics.lit import CORE, PLATE, paint, project
 from coaxial.graphics.quadcopter import (BLADES_RAD_S, BOARD_H, BOARD_R, CARBON, CELLS,
                                          MASK, MOTOR_R, RIM_EVERY, RIM_INK, SHAFT_R, SINK_H,
-                                         Mesh, _at, heatsink_strip, pose_meshes, render_craft)
+                                         Mesh, mesh_at, heatsink_strip, pose_meshes, render_craft)
 from machine.aircraft import ornithopter as orni_phys
 
 #: The camera: the eye's distance in reaches framed, and the reach the ornithopter fills, m -
@@ -61,9 +61,9 @@ TAIL, TAIL_AT = (0.10, 0.07, 0.035, 0.03, 40.0), (0.02, -0.575)
 def _drive(k, z, frame):
     """The wing pair's drive at station `z`: its motor aft of it along z with the board and
     sink behind, or bare its shaft; the crank up to the shoulders' cross shaft."""
-    out = [('crank%d' % k, _at(shapes.drum(SHAFT_R, SHOULDER_Y - MOTOR_Y, 'y', PLATE), None,
+    out = [('crank%d' % k, mesh_at(shapes.drum(SHAFT_R, SHOULDER_Y - MOTOR_Y, 'y', PLATE), None,
                                (0.0, 0.5 * (SHOULDER_Y + MOTOR_Y), z))),
-           ('cross%d' % k, _at(shapes.drum(SHAFT_R, 2.0 * SHOULDER_X, 'x', PLATE), None,
+           ('cross%d' % k, mesh_at(shapes.drum(SHAFT_R, 2.0 * SHOULDER_X, 'x', PLATE), None,
                                (0.0, SHOULDER_Y, z)))]
     if not frame:
         return out
@@ -72,7 +72,7 @@ def _drive(k, z, frame):
              (SINK_H, lambda: heatsink_strip(BOARD_R, SINK_H, 'z', paint(CARBON)), 'sink'))
     back = z
     for h, mesh, name in stack:
-        out.append((name + str(k), _at(mesh(), None, (0.0, MOTOR_Y, back - h / 2.0))))
+        out.append((name + str(k), mesh_at(mesh(), None, (0.0, MOTOR_Y, back - h / 2.0))))
         back -= h
     return out
 
@@ -119,7 +119,7 @@ def _orni_parts(see='shell'):
     spine's line and the cranks. known(form: the spine's, pack's, shoulders' and legs' sizes and places, m)."""
     carbon, shell, frame = paint(CARBON), see == 'shell', see != 'bare'
     out = ([('body', _body()), ('fin0', _fin(-1.0)), ('fin1', _fin(1.0))] if shell else
-           [('spine', _at(shapes.drum(0.008 if frame else 0.003, 0.96, 'z', PLATE), None,
+           [('spine', mesh_at(shapes.drum(0.008 if frame else 0.003, 0.96, 'z', PLATE), None,
                           (0.0, 0.012, -0.18)))])
     if see == 'pack':
         out.append(('pack', shapes.box((0.0, MOTOR_Y, -0.005), (0.022, 0.018, 0.045), paint(CELLS))))
@@ -154,7 +154,7 @@ def _wing_blade(span, side):
         u = (front - c) / max(front - back, 1e-6)
         return 0.2 < u < 0.28 or 0.55 < u < 0.63 or (0.8 < r / span < 0.88 and u < 0.3)
     rows = [LEAD * chord - chord * j / 8.0 for j in range(9)]
-    return [('spar', _at(shapes.drum(0.004, 0.95 * span, 'x', paint(CARBON)), None,
+    return [('spar', mesh_at(shapes.drum(0.004, 0.95 * span, 'x', paint(CARBON)), None,
                          (side * 0.475 * span, 0.002, 0.9 * LEAD * chord))),
             ('blade', shapes.surface([span * j / 18.0 for j in range(19)], rows, edges, shapes.foil(edges, 0.03),
                                      lambda r, c, t: (side * r, t, c), paint(WING), (veined, paint(DUSK))))]

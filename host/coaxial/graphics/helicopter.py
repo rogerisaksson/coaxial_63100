@@ -18,7 +18,7 @@ from coaxial.graphics.callouts import lines
 from coaxial.graphics.lit import CORE, PLATE, paint, project
 from coaxial.graphics.quadcopter import (ARROW_HEAD, ARROW_INK, ARROW_M_PER_N, BLADES_RAD_S,
                                          BOARD_H, CARBON, CELLS, PROP, SHAFT_R, SINK_H, SKIN, Mesh,
-                                         _at, drive, pose_meshes, render_craft, swept_rings)
+                                         mesh_at, drive, pose_meshes, render_craft, swept_rings)
 from machine.aircraft import helicopter as heli_phys
 from machine.aircraft.helicopter import form
 
@@ -135,18 +135,18 @@ def heli_parts(see='shell'):
     carbon, skin = paint(CARBON), paint(SKIN)
     z0, _z1, boom_y, boom_r = form.BOOM
     out = [
-        ('mast', _at(shapes.drum(0.006, DISC_M - MOTOR_Y - MOTOR_L, 'y', PLATE), None,
+        ('mast', mesh_at(shapes.drum(0.006, DISC_M - MOTOR_Y - MOTOR_L, 'y', PLATE), None,
                      (0.0, 0.5 * (DISC_M + MOTOR_Y + MOTOR_L), MAST_Z))),
-        ('swash', _at(shapes.drum(K * form.SWASH[1], 0.008, 'y', PLATE), None,
+        ('swash', mesh_at(shapes.drum(K * form.SWASH[1], 0.008, 'y', PLATE), None,
                       (0.0, K * form.SWASH[0] - GROUND, MAST_Z))),
-        ('hub0', _at(shapes.drum(K * form.HUB[1], 0.014, 'y', PLATE), None, HUB_AT)),
-        ('shaft1', _at(shapes.drum(SHAFT_R, -TAIL_AT[0], 'x', PLATE), None,
+        ('hub0', mesh_at(shapes.drum(K * form.HUB[1], 0.014, 'y', PLATE), None, HUB_AT)),
+        ('shaft1', mesh_at(shapes.drum(SHAFT_R, -TAIL_AT[0], 'x', PLATE), None,
                        (0.5 * TAIL_AT[0], TAIL_AT[1], TAIL_AT[2]))),
         ('hub1', shapes.ellipsoid(TAIL_AT, (0.006, 0.009, 0.009), PLATE, rows=6)),
     ]
     a, b = at(0, boom_y, z0), at(0, boom_y, form.CASE[0])
     if see == 'bare':
-        return out + [('boom', _at(shapes.drum(0.003, a[2] - b[2], 'z', PLATE), None,
+        return out + [('boom', mesh_at(shapes.drum(0.003, a[2] - b[2], 'z', PLATE), None,
                                    (0.0, a[1], 0.5 * (a[2] + b[2]))))]
     (fx, fy, fz), (bx, by, bz) = form.SUPPORT
     tz0, tz1, ty0, ty1, tw = form.TRAY
@@ -157,7 +157,7 @@ def heli_parts(see='shell'):
         ('tray', shapes.box(at(0, 0.5 * (ty0 + ty1), 0.5 * (tz0 + tz1)),
                             (K * tw, 0.5 * K * (ty1 - ty0), 0.5 * K * (tz1 - tz0)),
                             paint(CELLS) if see == 'pack' else PLATE)),
-        ('boom', _at(shapes.drum(K * boom_r, a[2] - b[2], 'z', carbon), None,
+        ('boom', mesh_at(shapes.drum(K * boom_r, a[2] - b[2], 'z', carbon), None,
                      (0.0, a[1], 0.5 * (a[2] + b[2])))),
         ('case', shapes.box(at(0, 0.5 * (cy0 + cy1), 0.5 * (cz0 + cz1)),
                             (K * boom_r, 0.5 * K * (cy1 - cy0), 0.5 * K * (cz1 - cz0)), carbon)),
@@ -192,7 +192,7 @@ def main_blades():
     tip = (lambda r, c, side: r > 0.85 * ROTOR_R, paint(RED))
     out = []
     for s in (-1.0, 1.0):
-        out += [('grip', _at(shapes.drum(gr, g1 - g0, 'x', PLATE), None, (s * 0.5 * (g0 + g1), 0.0, 0.0))),
+        out += [('grip', mesh_at(shapes.drum(gr, g1 - g0, 'x', PLATE), None, (s * 0.5 * (g0 + g1), 0.0, 0.0))),
                 ('blade', _blade(K * root, ROTOR_R, K * chord, lambda r, c, t, s=s: (s * r, t, s * c), tip))]
     return out
 

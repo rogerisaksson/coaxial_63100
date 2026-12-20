@@ -14,7 +14,7 @@ GRID = 120
 AREA_LEAST = 1e-20
 
 
-def _faces(raw):
+def faces(raw):
     """(vertices, normal) per triangle, from an STL that may be either form."""
     if raw[:5] == b'solid' and b'facet normal' in raw[:2048]:
         return _faces_ascii(raw.decode('ascii', 'replace'))
@@ -170,7 +170,7 @@ def loaded(path):
     if got is None:
         _LOADED.clear()
         with open(path, 'rb') as f:
-            got = centred(list(_faces(f.read())))
+            got = centred(list(faces(f.read())))
         _LOADED[stamp] = got
     return got
 

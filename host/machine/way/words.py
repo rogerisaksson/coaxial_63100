@@ -1,7 +1,7 @@
 """The robot's errand's words: what it goes to, what its planner is asked, what each phase tells it.
 
 Each phase of `machine.way.errand` steps a row (`test -> next_phase, word`); its action words live here beside
-target lookup (`_seen`, `within`, `near`, `glimpsed`) and planner dispatch (`_laid`, `asked`, `_docked`, `looking`).
+target lookup (`seen_for`, `within`, `near`, `glimpsed`) and planner dispatch (`lay_errand`, `asked`, `_docked`, `looking`).
 """
 import functools
 import math
@@ -25,7 +25,7 @@ def _fire_errand_stunt(g, gym, kind, heard_say_fn, at=None, thing=None):
         heard_say_fn(g, gym, maneuver.said(g, by[kind], at, thing))
 
 
-def _seen(g, sc, at, swept=0.0, but=()):
+def seen_for(g, sc, at, swept=0.0, but=()):
     """What `sc` goes to nearest `at` among the robot's things - told a place, the thing there (`_there`) till it has
     looked a full turn round (`swept`, rad) -, None with nothing of the kind among them."""
     from machine.way import furniture
@@ -128,8 +128,8 @@ def _gaze_on(g):
     return (g.get('s') or {}).get('head') is not None and (g.get('keep') is not None or '_gaze' in g)
 
 
-def _laid(g, sc, found, at):
-    """Lay errand `sc` on `found` (`_seen`'s) and ask the robot's planner for its dock and way."""
+def lay_errand(g, sc, found, at):
+    """Lay errand `sc` on `found` (`seen_for`'s) and ask the robot's planner for its dock and way."""
     from machine.way import dock, peek
     box = found[6]
     top = peek.level(sc, box)
@@ -177,10 +177,10 @@ def retry_look(g, gym, er, c, heard_fn, _say_fn):
 
 
 def begun(g, gym, er, c, heard_fn, _say_fn):
-    """A thing found looking round, within reach: the errand on it (`_laid`), stood."""
+    """A thing found looking round, within reach: the errand on it (`lay_errand`), stood."""
     retries = er.get('dock_retries', 0)
     swept, look_dir = er.get('swept', 0.0), er.get('look_dir', 0.0)
-    er.update(_laid(g, er['kind'], c['seen'], er.get('at')), phase=er['phase'],
+    er.update(lay_errand(g, er['kind'], c['seen'], er.get('at')), phase=er['phase'],
               dock_retries=retries, swept=swept, look_dir=look_dir)
     g['has_heading'] = 0.0
     tell(g, gym, heard_fn, {'twist': STOP})
@@ -204,7 +204,7 @@ def scan_points(g, stops):
         return []
     from machine.eyes import gaze
     from machine.way import furniture
-    head, floor = gaze._head(g), furniture.floor(g)
+    head, floor = gaze.head_pose(g), furniture.floor(g)
     return [(float(x), floor, float(z)) for x, z in stops[:-1] if gaze.reached(head, (float(x), floor, float(z)))]
 
 
@@ -323,7 +323,7 @@ def ran(g, gym, er, c, heard_fn, _say_fn):
     er.update(way=a['stops'], curve=(), held=a['held'], k=0, turn_dir=0.0)
 
 
-def _held(g, gym, er, c, heard_fn, _say_fn):
+def held(g, gym, er, c, heard_fn, _say_fn):
     """A glimpse of the kind not yet the robot's own: stood still while `gaze` firms it up."""
     tell(g, gym, heard_fn, {'twist': STOP})
 

@@ -7,7 +7,7 @@ def update_leap_charge(g, by, walk_on_wire, ch):
     import numpy as np
     from machine.law import latent
     from machine.moves import leap
-    cfg = leap._G
+    cfg = leap.LEAP_GAIT
     t_throw, t0 = g.get('_jump_throw', 0.0), g.get('_jump_t0', 0.0)
     if g['t'] >= t_throw - cfg['load_cutoff_s'] or 'hop' not in by or t0 <= 0.0:
         return
@@ -47,7 +47,7 @@ def jog_resume_entry(by):
     rj = np.frombuffer(by['jog'][1], latent.WIRE)[:1].copy()
     r1 = np.frombuffer(by['jog'][1], latent.WIRE)[1]
     rj['p'][0, ~np.isnan(r1['p'])] = r1['p'][~np.isnan(r1['p'])]
-    rj['at'], rj['blend'] = (0,), (int(leap._G['jog_resume_ms']),)
+    rj['at'], rj['blend'] = (0,), (int(leap.LEAP_GAIT['jog_resume_ms']),)
     return ('jog', rj.tobytes(), ('run',))
 
 
@@ -59,7 +59,7 @@ def _resume_gait(g, by, prev, in_fwd, t_go, walk_on_wire, said_fn):
     iw = by['init_walk'][1][:ortho.ROW.size] if (in_fwd and 'init_walk' in by) else None
     if iw is not None:
         said_fn(g, 'init_walk', iw, ('init_walk',), at=t_go, reset=True)
-    t_gait = t_go + (leap._G['init_walk_s'] if iw is not None else 0.0)
+    t_gait = t_go + (leap.LEAP_GAIT['init_walk_s'] if iw is not None else 0.0)
     entry = (('walk', walk_on_wire, ('walk',)) if prev == 'walk'
              else (jog_resume_entry(by) if (prev == 'jog' and 'jog' in by) else by.get(prev)))
     if entry is not None:
@@ -103,7 +103,7 @@ def _braked(g, by, t0, back_now, said_fn, *, ts, dt_stand):
 
 def _told_after(g, by, prev, t_res, cfg, *, said_fn, walk_on_wire):
     """What the robot does after a standing leap that ends at `t_res`: stands, then goes on as it went (`prev`), each
-    its pad in `cfg` (`leap._G`) on."""
+    its pad in `cfg` (`leap.LEAP_GAIT`) on."""
     g['governed'] = g['twist'] = (0.0, 0.0, 0.0)
     if 'stand' in by:
         said_fn(g, *by['stand'], at=t_res + cfg['stand_pad_s'], reset=True)
@@ -115,7 +115,7 @@ def stride_hop(g, by, t0, spd, back_now, fwd_gaits, back_gaits, *, said_fn, walk
     share of its swing left at its rhythm's rate), the leap, the gait resumed."""
     from machine.law import latent, modal, se2
     from machine.moves import leap
-    cfg, tw = leap._G, g.get('twist', (0.0, 0.0, 0.0))
+    cfg, tw = leap.LEAP_GAIT, g.get('twist', (0.0, 0.0, 0.0))
     prev = _going(g, back_now, fwd_gaits + back_gaits, cfg['twist_eps'])
     flat = abs(float(g['fr'][modal.FLOOR]) - float(g.get('floor0', 0.0))) < cfg['flat_m']
     in_fwd = (prev in ('walk', 'jog') and not back_now and flat

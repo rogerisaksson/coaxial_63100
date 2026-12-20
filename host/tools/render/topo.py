@@ -70,7 +70,7 @@ def housed(off, radius, along, room, h):
     return np.where(ring, 1e3 * gpa * wall / h, 0.0)
 
 
-def _own(c, cells):
+def own_voxels(c, cells):
     """(Which of a case's meshed voxels are the piece's own, the modulus MPa of what is mounted at the others)."""
     import numpy as np
     at = tuple(cells.T)
@@ -89,7 +89,7 @@ def filled(drawing, way, h, fine=3):
     across = np.cross(up, (1.0, 0.0, 0.0) if abs(up[0]) < primitives.ALONG else (0.0, 1.0, 0.0))
     turn = np.array((across / np.linalg.norm(across), up, np.cross(across / np.linalg.norm(across), up)))
     cell = h / fine
-    points = 1e3 * km._points(drawing, 1e-3 * cell / 3.0) @ turn.T
+    points = 1e3 * km.points(drawing, 1e-3 * cell / 3.0) @ turn.T
     corner = points.min(axis=0)
     at = np.floor((points - corner) / cell).astype(int) + fine
     faces = np.zeros(fine * (-(-(at.max(axis=0) + 1 + fine) // fine)), bool)
@@ -282,7 +282,7 @@ def optimise(c, log=None):
     mesh, basis, cells, fixed, loads = meshed(c)
     shape, e0 = c['room'].shape, 1e3 * structural.PAHT_CF[0]
     free = np.setdiff1d(np.arange(basis.N), fixed)
-    own, stiff = _own(c, cells)
+    own, stiff = own_voxels(c, cells)
     kept = c['kept'][tuple(cells.T)] | ~own              # what is mounted is not the piece's to shape
     if c.get('extruded'):                                # a prism up its bed: a column that keeps a voxel of its own
         column = np.unique(cells[:, 0] * shape[2] + cells[:, 2], return_inverse=True)[1]
@@ -350,7 +350,7 @@ def _read(c, cells, kept):
     and its holds - nearer only as far as leaves a quarter of the piece to read."""
     import numpy as np
     from scipy import ndimage
-    own = _own(c, cells)[0]
+    own = own_voxels(c, cells)[0]
     entry = c['held'] | np.any([p for parts in c['loads'] for p, _f, _m, _a in parts], axis=0)
     for off in range(int(math.ceil(READ_OFF_MM / c['h'])), -1, -1):
         band = np.asarray(ndimage.binary_dilation(entry, iterations=off), bool) if off else entry
@@ -368,7 +368,7 @@ def _margin(c, mesh, basis, fixed, loads, solid, kept, *, cells):
     import numpy as np
     from machine.body import structural
     h, e0, allow = c['h'], 1e3 * structural.PAHT_CF[0], structural.PAHT_CF[2]
-    own, stiff = _own(c, cells)
+    own, stiff = own_voxels(c, cells)
     free, k0 = np.setdiff1d(np.arange(basis.N), fixed), kt.unit(h)
     young = np.where(own, np.where(solid, e0, e0 * VOID), stiff)
     moved = topo_solve.moved(basis, k0, young, loads, free, [None] * len(loads))
@@ -384,7 +384,7 @@ def whole(c):
     mesh, basis, cells, fixed, loads = meshed(c)
     return {'margin': _margin(c, mesh, basis, fixed, loads, np.ones(len(cells), bool), c['kept'][tuple(cells.T)],
                               cells=cells),
-            'grams': float(_own(c, cells)[0].sum()) * c['h'] ** 3 * 1e-9 * kt.DENSITY * 1e3}
+            'grams': float(own_voxels(c, cells)[0].sum()) * c['h'] ** 3 * 1e-9 * kt.DENSITY * 1e3}
 
 
 def shaped(c, log=None, fresh=False):
@@ -398,7 +398,7 @@ def shaped(c, log=None, fresh=False):
         with np.load(path) as got:
             return {k: (got[k] if got[k].ndim else got[k].item()) for k in got.files}
     phys, mesh, basis, cells, fixed, loads = optimise(c, log)
-    shape, h, kept, own = c['room'].shape, c['h'], c['kept'][tuple(cells.T)], _own(c, cells)[0]
+    shape, h, kept, own = c['room'].shape, c['h'], c['kept'][tuple(cells.T)], own_voxels(c, cells)[0]
     out = None
     room, keeps = (np.zeros((shape[1], shape[0], shape[2]), bool) for _ in range(2))
     room[cells[:, 1], cells[:, 0], cells[:, 2]] = own

@@ -148,24 +148,24 @@ def _work():
     near = float(np.linalg.norm(np.clip(hip, lo - pad, hi + pad) - hip)) - 0.010   # turns about the hip, never in
     occupied, fill = _filling(lo, hi, pad, grid.shape)
     pelvis = hc.links()['pelvis']
-    fill([np.concatenate([km._points(tris, STEP_M) for tris in pelvis.values() if tris]) + hip])
+    fill([np.concatenate([km.points(tris, STEP_M) for tris in pelvis.values() if tris]) + hip])
     body = np.concatenate([np.array([t for t, _c in pelvis[n]], float).reshape(-1, 3)
                            for n in ('yaw still', 'yaw band', 'yaw guard', 'yaw lid')]) + hip
     occupied |= _drummed(grid, body, hip)
 
     def reaching(name):                                         # a link's points that come as near as the box
-        pts = km._points([t for part in hc.links()[name].values() for t in part], STEP_M)
+        pts = km.points([t for part in hc.links()[name].values() for t in part], STEP_M)
         return pts[np.linalg.norm(pts, axis=1) >= near]
     (yaw, roll, thigh), poses = map(reaching, ('yaw', 'roll', 'thigh')), _posed()
     for w in np.arange(poses[0][0], poses[-1][0] + 0.1, 2.5):   # the yaw's link and hose through the yaw
         fill([np.concatenate([yaw @ hc.turn(float(w), 0.0, 0.0)[0].T,
-                              km._points(hc.slung(float(w), 0.0, 0.0), STEP_M)]) + hip])
+                              km.points(hc.slung(float(w), 0.0, 0.0), STEP_M)]) + hip])
     for w, r, p in poses:                                       # the roll's link and the thigh at the poses asked
         turn = hc.turn(w, r, p)
         fill([np.concatenate([roll @ turn[1].T, thigh @ turn[2].T]) + hip])
     (r0, r1), (p0, p1) = tl.travel()
     for r, p in itertools.product(np.linspace(r0, r1, ROLLS), np.linspace(p0, p1, PITCHES)):
-        fill([km._points(tris, STEP_M) + j for (_link, name), tris in tc.moved(float(r), float(p)).items()
+        fill([km.points(tris, STEP_M) + j for (_link, name), tris in tc.moved(float(r), float(p)).items()
               if name != 'pitch pin' and tris], mirrored=False)     # the chest over the trunk's travel
     return {'room': roomed.free(occupied, H_M, AIR_M), 'lo': grid.lo, 'h': np.array(H_M)}
 

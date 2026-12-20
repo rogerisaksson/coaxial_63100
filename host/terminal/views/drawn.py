@@ -62,7 +62,7 @@ def bands(args, step):
         return None
     step(CREW_SHARE, 'THE GPU, OR %d PROCESSES' % crew.MAX_WORKERS)
     try:
-        return _announced(gpu.crew_for(lods, art=shading._face()))
+        return _announced(gpu.crew_for(lods, art=shading.face_art()))
     except (OSError, ValueError) as exc:
         say('warn', 'drawing', 'one process only: %s' % exc)
         return None
@@ -78,7 +78,7 @@ def warm_here(size, zoom, held):
     """This process's crew on the front page's warm card, a frame drawn with it at the page's size
     while the board opens - its waits on the wire leave the interpreter free; the crew in
     `held['crew']`."""
-    crew = gpu.card_crew((), shading._face())
+    crew = gpu.card_crew((), shading.face_art())
     try:
         orientation.render((0.0, 0.0, 0.0, 1.0), width=size[0], height=size[1], zoom=zoom,
                            toon=True, wire=True, colour=True, crew=crew, persist={}, scroll=0.0,
@@ -122,7 +122,7 @@ def where(args, step, drawing, pool, warmed):
     if here and warming is not None:
         warming.join()
         say('ok', 'drawing', 'here on the card while the drawing\'s process starts')
-        use_crew = held.pop('crew', None) or gpu.card_crew((), shading._face())
+        use_crew = held.pop('crew', None) or gpu.card_crew((), shading.face_art())
         if pool is not None and pool is not use_crew:
             pool.close()
         return drawing, use_crew

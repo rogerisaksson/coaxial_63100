@@ -12,7 +12,7 @@ from gynoid_kit import Report
 from machine import sown
 from machine.body import mjcf
 from machine.world import physics
-from test_sysid import EVERY, OFF, SHORT, _campaign, _off
+from test_sysid import EVERY, OFF, SHORT, run_campaign, off_by
 
 #: The robot's walk on the world off the figure, s, its first SPLIT_S s a campaign's rows and the rest the
 #: judge's; of what the world's own model takes off the build's misfit in the mean, what a
@@ -41,7 +41,7 @@ def _run(c, command, seconds, off):
         mjcf.STAND = 1.0
     g, world = s['g'], s['g']['world']
     if off:
-        _off(world, c, 7, keep=True)
+        off_by(world, c, 7, keep=True)
     ys, taus, told = [], [], False
     while g['t'] < seconds and s['epoch'] == 0:
         if g['t'] >= 1.0 and not told:
@@ -63,7 +63,7 @@ def test_the_robots_model_holds_on_its_walk(report, c):
     from machine.identify import identified, sysid
     from machine.stack import wbc
     lay = c['lay']
-    Y, tau, _touched, world = _campaign(c, 4, _off(physics.World(), c, 7))
+    Y, tau, _touched, world = run_campaign(c, 4, off_by(physics.World(), c, 7))
     ys, taus, s = _run(c, {'twist': (0.69, 0.0, 0.0)}, WALK_S, True)
     Yw, tw = sysid.rows(lay, c['body'], ys, taus, physics.STEP_S, EVERY)
     free = sysid.free(lay, ys, EVERY)
@@ -111,7 +111,7 @@ def test_the_robots_weight_and_its_moments_are_read(report, c):
     report.check('and its moments about the point under the robot\'s pelvis within %.0f %% of their swing or %.1f N m: %.2f and %.2f N m rms on %.1f and %.1f' % (
         100 * SWUNG, ABOUT_NM, apart[1], apart[2], fb[:, 1].std(), fb[:, 2].std()),
                  (apart[1:] < np.maximum(SWUNG * fb[:, 1:].std(axis=0), ABOUT_NM)).all())
-    Y, tau, _touched, _world = _campaign(c, 2, seconds=SHORT)
+    Y, tau, _touched, _world = run_campaign(c, 2, seconds=SHORT)
     rows_ = np.concatenate([Y.reshape(-1, Y.shape[2]), Yb.reshape(-1, Yb.shape[2])])[:, None, :]
     told = np.concatenate([tau.reshape(-1), fb.reshape(-1)])[:, None]
     alone, both = sysid.base(lay, Y), sysid.base(lay, rows_)
@@ -158,12 +158,12 @@ def test_a_links_tensor_is_corrected_under_body_constraints(report, c):
         bid = world.model.body(name).id
         world.model.body_inertia[bid] *= np.array(scale)
     world._mj.mj_setConst(world.model, world.data)
-    Y1, tau1, touched1, world = _campaign(c, 11, world, SHORT)
-    Y2, tau2, _touched2, world = _campaign(c, 12, world, SHORT)
+    Y1, tau1, touched1, world = run_campaign(c, 11, world, SHORT)
+    Y2, tau2, _touched2, world = run_campaign(c, 12, world, SHORT)
     deltas = identified.correction(lay, c['body'], Y1, tau1)
     fresh = wbc.Body(identified=False)
     identified.correct(fresh, deltas)
-    links = identified._links(lay, fresh.m, sysid.truth(lay, fresh.m))
+    links = identified.links_of(lay, fresh.m, sysid.truth(lay, fresh.m))
     report.check('nothing touched the robot and every corrected link satisfies rigid-body realizability',
                  touched1 == 0 and all(row[5] for row in links), '%d steps touched' % touched1)
     moved = []

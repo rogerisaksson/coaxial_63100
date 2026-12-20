@@ -29,7 +29,7 @@ _bars, _gauge, level, mark, _overlay, tube = (
     _cf.bars, _cf.gauge, _cf.level, _cf.mark, _cf.overlay, _cf.tube)
 
 
-def _drive(amps, full=None):
+def drive_shares(amps, full=None):
     """The three phase currents as shares of full scale, or None."""
     if not amps:
         return None
@@ -183,7 +183,7 @@ def _body(frame, seat, rotor_deg, slots, poles, drive, blur=0.0):
     smooth.csec_resolve(frame, s['x'], s['y'], cls)
 
 
-def _bead(frame, seat, pointer_deg, glyph=None, sweep=0.0):
+def rotor_bead(frame, seat, pointer_deg, glyph=None, sweep=0.0):
     """The mark on the rotor, riding the can's rim: its glyph where the shutter's `sweep`,
     degrees, leaves it one, and its streak through the sweep."""
     phi = math.radians(pointer_deg)
@@ -262,7 +262,7 @@ def _motor(frame, seat, rotor_deg, slots, poles, drive,
     if truth_deg is not None:
         _truth(frame, seat, truth_deg)
     if pointer_deg is not None:
-        _bead(frame, seat, pointer_deg, bead, sweep)
+        rotor_bead(frame, seat, pointer_deg, bead, sweep)
 
 
 def _instruments(frame, seat, left, right, top, bottom):
@@ -323,7 +323,7 @@ def render(rotor_deg, slots=24, poles=28, width=40, height=22,
     magnet pitches it turns in the exposure, signed: sharp at 0, a band past one."""
     poles = max(2, int(poles) - int(poles) % 2)
     slots = max(3, int(slots))
-    drive = _drive(amps, full)
+    drive = drive_shares(amps, full)
     frame, lit = raster(rotor_deg, slots, poles, width, height,
                          truth_deg, drive, pointer_deg=pointer_deg, left=left, right=right,
                          top=top, bottom=bottom, aspect=aspect, labels=labels, leaders=leaders, rules=rules,

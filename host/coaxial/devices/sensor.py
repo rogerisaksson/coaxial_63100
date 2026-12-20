@@ -2,6 +2,7 @@
 import contextlib
 import time
 from abc import ABC, abstractmethod
+from typing import Any
 
 from coaxial.comm.wire import Reader
 from machine.rig.roles import Input
@@ -50,19 +51,19 @@ class PolledSensor(Input, ABC):
         return self.state()[self.READING]
 
     @abstractmethod
-    def peek(self, *args, **kwargs):
+    def peek(self, *args, **kwargs) -> Any:
         """Take from the part directly. Needs the loop held."""
 
     @abstractmethod
-    def poke(self, *args, **kwargs):
+    def poke(self, *args, **kwargs) -> Any:
         """Put to the part directly. Needs the loop held."""
 
     @abstractmethod
-    def hold(self):
+    def hold(self) -> Any:
         """Stop the poll loop so the part can be driven directly."""
 
     @abstractmethod
-    def resume(self):
+    def resume(self) -> Any:
         """Start the poll loop again."""
 
     @contextlib.contextmanager

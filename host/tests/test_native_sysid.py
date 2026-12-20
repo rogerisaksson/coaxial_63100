@@ -100,7 +100,7 @@ def test_the_trees_campaign_on_native_boards(report):
         deltas = identified.correction(lay, body, Y, tau)
         fresh = wbc.Body(identified=False)
         identified.correct(fresh, deltas)
-        links = identified._links(lay, fresh.m, sysid.truth(lay, fresh.m))
+        links = identified.links_of(lay, fresh.m, sysid.truth(lay, fresh.m))
         report.check('gcov short campaign lays back a strictly realizable body model',
                      all(row[5] for row in links))
         return
@@ -140,7 +140,7 @@ def test_the_trees_campaign_on_native_boards(report):
     deltas = identified.correction(lay, body, Y, tau)
     fresh = wbc.Body(identified=False)
     identified.correct(fresh, deltas)
-    links = identified._links(lay, fresh.m, sysid.truth(lay, fresh.m))
+    links = identified.links_of(lay, fresh.m, sysid.truth(lay, fresh.m))
     report.check('identified.correction on native:// boards lays back a strictly realizable body model',
                  all(row[5] for row in links))
 

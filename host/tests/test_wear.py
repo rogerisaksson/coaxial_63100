@@ -29,7 +29,7 @@ CAMPAIGN_S, PLAY_X = 24.0, 2.0
 TORSO_KG, SWAY_S = 1.5, 6.0
 
 
-def _laid():
+def laid():
     """The robot's session on the gym's floor with its jeans on (`mjcf.HEM_KG`), and the filter in its
     worker (`s['wear']`)."""
     from machine.process import worker
@@ -75,7 +75,7 @@ def test_a_load_is_read_and_the_robots_wear_named(report):
     from machine.process import worker
     from machine.body.figure import JOINTS
     from terminal.views import humanoid_column
-    s, w = _laid()
+    s, w = laid()
     g, world = s['g'], s['g']['world']
     m = world.model
     hand = m.body('left_hand').id
@@ -167,7 +167,7 @@ def test_a_load_on_the_robots_back_is_read_off_its_insoles(report):
     rows (`wear.torso_load`, `wear.window`) within WITHIN of itself and laid into its law."""
     from machine.law import modal
     from machine.process import worker
-    s, _w = _laid()
+    s, _w = laid()
     g, world = s['g'], s['g']['world']
     m = world.model
     torso = m.body('torso').id

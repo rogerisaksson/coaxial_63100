@@ -149,7 +149,7 @@ def _sink(slot):
     if model is None:
         return [], 0.0
     c, shaded, lam, _top = model
-    parts = km._points([(c[t], 0) for i, (_rgb, tris) in enumerate(shaded) if i != lam for t in tris], board_sink.APART_M)
+    parts = km.points([(c[t], 0) for i, (_rgb, tris) in enumerate(shaded) if i != lam for t in tris], board_sink.APART_M)
     return board_sink.laid(slot, model, _phases(c, shaded), parts)
 
 
@@ -223,7 +223,7 @@ def _screw(x, at, r=0.5 * HEAD_M[0]):
     import numpy as np
     low = np.array([x, at[0], at[1]])
     return (km.rod(low, low + (HEAD_M[1], 0.0, 0.0), r, STEEL) + m.prism(
-        m._socket('torx', 0.5 * r) + np.asarray(at[:2], float), x + HEAD_M[1], x + HEAD_M[1] + m.SKIN_M, LEAD_INK, axis=0))
+        m.socket_outline('torx', 0.5 * r) + np.asarray(at[:2], float), x + HEAD_M[1], x + HEAD_M[1] + m.SKIN_M, LEAD_INK, axis=0))
 
 
 def _lug(top, at, out, up=False):

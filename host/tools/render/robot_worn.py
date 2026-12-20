@@ -111,7 +111,7 @@ def _extract_root(body, names, pos, wanted, norm=None):
         k = names.index(n)
         lo, hi = body.spans[k]
         tl, c, m, uv = idx[owner == k] - lo, pos[lo:hi].copy(), body.materials[lo:hi].copy(), body.uv[lo:hi].copy()
-        out_tris += lw._tris(c, tl, m)
+        out_tris += lw.tris(c, tl, m)
         meshes.append((c, tl, uv, m, None if norm is None else _unit(norm[lo:hi])))
     return out_tris, meshes
 
@@ -307,7 +307,11 @@ def lit_mesh(roll=0.0, dressed=False, turn=0.0, flex=0.0, nod=0.0, head_yaw=0.0,
     pl, nl, ul, ml, il, base = [], [], [], [], [], [0]
 
     def _push(c, t, u, m, n):
-        pl.append(c), nl.append(n), ul.append(u), ml.append(m), il.append(t + base[0])
+        pl.append(c)
+        nl.append(n)
+        ul.append(u)
+        ml.append(m)
+        il.append(t + base[0])
         base[0] += len(c)
 
     for mesh in symbolic_head(nod=nod, head_yaw=head_yaw, like=like, raw=True):

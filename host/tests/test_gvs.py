@@ -324,12 +324,12 @@ def test_a_take_is_drawn_a_strip_and_its_poses_a_row(report):
 
 
 def test_a_house_run_is_parted_and_read_beside_another_tree(report):
-    """The house bench's parts of an errand (`house._parts`) and its runs read in pairs with another tree's
+    """The house bench's parts of an errand (`house.phase_parts`) and its runs read in pairs with another tree's
     (`house.paired`), on runs laid by hand."""
     from tools.sim import house
     phases = [(0.4, 'None/rest', 0, 0), (1.0, 'walk/turn', 0, 0), (2.5, 'walk/walk', 0, 0), (4.0, 'place/tread', 0, 0),
               (5.0, 'walk/walk', 0, 0), (6.0, 'None/lower', 0, 0), (7.0, 'None/seated', 0, 0)]
-    parts, stunt = house._parts(phases, 1.0)
+    parts, stunt = house.phase_parts(phases, 1.0)
     report.check('an errand\'s seconds in each phase/doing to its stunt, the stunt\'s begin', stunt == 5.0
                  and parts == {'walk/turn': 1.5, 'walk/walk': 2.5, 'place/tread': 1.0}, '%s %s' % (parts, stunt))
     runs = [['--one', '0.5', '0.2', '0.0', 'sit_chair'], ['--one', '0.5', '0.8', '0.0', 'sit_chair']]

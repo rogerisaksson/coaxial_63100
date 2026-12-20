@@ -206,12 +206,12 @@ def _turned(yaw, pitch, roll):
 def _legs(y, rot):
     """Each leg, its hip from its ankle in the robot's way's frame (2, 3), its length and that's
     rate: the robot's hips go as its centre of mass does, an ankle as its sole."""
-    leg = _leg(y, rot)
+    leg = hip_from_ankle(y, rot)
     long = np.linalg.norm(leg, axis=1)
     return leg, long, ((y[VCOM] - y[VSOLE].reshape(2, 3)) @ rot.T * leg).sum(axis=1) / long
 
 
-def _leg(y, rot):
+def hip_from_ankle(y, rot):
     """`_legs`'s first: each leg, its hip from its ankle in the robot's way's frame (2, 3)."""
     tilt = y[TILT]
     spoke = np.stack([libm.sin(tilt), 0.0 * tilt, libm.cos(tilt)], axis=1)

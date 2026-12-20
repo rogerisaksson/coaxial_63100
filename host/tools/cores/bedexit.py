@@ -38,7 +38,7 @@ def _cells(vector):
 
 
 @functools.lru_cache(maxsize=None)
-def _laid():
+def library_laid():
     """The library typed and the move's tables filled from `machine.moves.bedexit`, wbc_bedexit_t's size the C's."""
     lib = wbc.library()
     lib.wbh_bedexit_size.restype = ctypes.c_int
@@ -60,7 +60,7 @@ def _laid():
 
 def laid(q_deg, t):
     """`machine.moves.bedexit.laid` in C: the move's state from the robot's pose `q_deg` (deg) at `t` s."""
-    lib, tables = _laid()
+    lib, tables = library_laid()
     q = np.ascontiguousarray(q_deg, dtype=float)
     if q.size < tables.joints:
         raise ValueError('bedexit q_deg requires at least %d joints, got %d' % (tables.joints, q.size))
@@ -73,7 +73,7 @@ def laid(q_deg, t):
 def step(state, cmd, q_deg, t, dt, soles, shins, pitch):
     """`machine.moves.bedexit.step` in C on `state` and `cmd` (contiguous float64, laid over in place), the
     robot's pose `q_deg` (deg) and its senses."""
-    lib, tables = _laid()
+    lib, tables = library_laid()
     if not (isinstance(state, np.ndarray) and state.dtype == np.float64 and state.flags.c_contiguous
             and state.size >= py.FROM + tables.joints):
         raise ValueError('bedexit state must be contiguous float64 of size >= %d' % (py.FROM + tables.joints))

@@ -52,7 +52,7 @@ def test_a_frame_is_written_from_its_cell_planes(report):
             elif m.group(3) is not None:
                 codes, j = [int(x) for x in m.group(3).split(';') if x] or [0], 0
                 while j < len(codes):
-                    fg, bg, took_ = ansi._step(codes, j, fg, bg)
+                    fg, bg, took_ = ansi.step(codes, j, fg, bg)
                     j += took_
             elif m.group(4):
                 r, c = r + 1, 0
@@ -299,7 +299,7 @@ def test_a_frame_is_scanned_in_c_as_its_twin_scans_it(report):
     for prof in ('nostromo', 'spinner'):
         for nxt, most in (({}, 220), ({(0, 0): (1, (16, 16, 16), 0)}, 7), ({}, 1)):
             got = _scanned(lines, put, prof, nxt, most, crt_fx.scan_trail_and_halo)
-            twin = _scanned(lines, put, prof, nxt, most, lambda rows, free, stride, prof_, trail, most_: crt_fx._scan(
+            twin = _scanned(lines, put, prof, nxt, most, lambda rows, free, stride, prof_, trail, most_: crt_fx.scan_py(
                 rows, free, stride, prof_, trail, most_, (len(trail) < most_, True, len(rows[0].text),
                                                           chr(0x2800 + crt_fx.HUG_LEFT_DOT),
                                                           chr(0x2800 + crt_fx.HUG_RIGHT_DOT))))

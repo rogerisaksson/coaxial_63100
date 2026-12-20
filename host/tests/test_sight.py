@@ -37,7 +37,7 @@ def stood(world, heading=0.0):
                 turn=(math.cos(heading / 2.0), 0.0, math.sin(heading / 2.0), 0.0))
 
 
-def _head(world):
+def head(world):
     """The robot's head's pose as the world has it: the robot is posed, its estimate not running."""
     hb = world.model.body('head').id
     return {'pos': np.array(world.data.xpos[hb]), 'quat': np.array(world.data.xquat[hb])}
@@ -48,7 +48,7 @@ def _looked_round(world, eyes, keep):
     stereo."""
     for k in range(LOOKS):
         stood(world, math.tau * k / LOOKS)
-        keep.took(*eyes.stereo(world, _head(world)))
+        keep.took(*eyes.stereo(world, head(world)))
 
 
 def nearest(things, affords, at):
@@ -380,7 +380,7 @@ def test_the_robots_things_fill_its_registry(report):
         slots = registry.laid()
         for k in range(LOOKS):
             stood(world, math.tau * k / LOOKS)
-            registry.seen(slots, world.props(), _head(world), k * sight.LOOK_S)
+            registry.seen(slots, world.props(), head(world), k * sight.LOOK_S)
         boxes = registry.boxes(slots)
         kinds = sorted({b[0] for b in boxes})
         for name, affords, at in (('chair', 'chair', room.CHAIR_AT), ('table', 'seat', room.TABLE_AT), ('bed', 'bed', room.BED_AT)):

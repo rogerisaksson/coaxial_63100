@@ -129,7 +129,7 @@ def ankle(under, fork):
     from machine.body.figure import BALL, SHANK
     shank = kc.stack()[4]
     ahead, deep = kc.shank_line(), em.flanged(shank, kl.loads('knee'))[2][1]
-    pts = km._points(list(fork), STEP_M)
+    pts = km.points(list(fork), STEP_M)
     arm = float(np.abs(pts[pts[:, 1] < under - 0.002][:, 0]).min())   # the fork's arms' inner faces
     top = np.array([-(arm - AIR_M - tees.PIPE[1]), under, ahead + deep - tees.PIPE[1] - AIR_M])   # under its front
     end = top - (0.0, tees.PIPE_LEG, 0.0)

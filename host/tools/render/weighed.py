@@ -106,10 +106,10 @@ def _leg(at):
     for name, sketch, parts, _way, _count in prints.PIECES:
         tris, rides = prints.piece(name)[0], LEG[sketch]
         if name == FOOT[0]:
-            tris, rides = [(t, c) for t, c in prints._drawn()[sketch][FOOT[1]] if tuple(c) in prints.PRINTED], FOOT[2]
+            tris, rides = [(t, c) for t, c in prints.drawn_parts()[sketch][FOOT[1]] if tuple(c) in prints.PRINTED], FOOT[2]
         elif sketch in ('pelvis', 'yaw', 'roll', 'thigh'):
             tris = [(t + (0.0, THIGH, 0.0), c) for t, c in tris]
-        elif sketch == 'rods':                             # a rod's own frame (`prints._drawn`), undone
+        elif sketch == 'rods':                             # a rod's own frame (`prints.drawn_parts`), undone
             spot, axes, _span = leaves.frame(parts[0].split(' ', 1)[1])
             tris = [(t @ axes + spot, c) for t, c in tris]
         out.append((FOOT[1] if name == FOOT[0] else name, rides, 2, _put(tris, at, 'left_thigh', 'left_shank')))
@@ -199,8 +199,8 @@ def bones():
     def put(parts, segment, pivot, lift: Any = 0.0):
         tris = [(tri + lift, c) for name, part in parts.items() for tri, c in part
                 if (name[-1] if isinstance(name, tuple) else name) in BONES and tuple(c) == em.CARBON]
-        return km._points(tris, STEP_M) @ at[segment][0].T + at[pivot][1] if tris else np.zeros((0, 3))
-    drawn = prints._drawn()
+        return km.points(tris, STEP_M) @ at[segment][0].T + at[pivot][1] if tris else np.zeros((0, 3))
+    drawn = prints.drawn_parts()
     return np.concatenate(
         [put(drawn[sketch], 'left_thigh', 'left_shank', (0.0, THIGH, 0.0) if sketch == 'thigh' else 0.0)
          for sketch in ('thigh', 'still', 'turning', 'shank')]

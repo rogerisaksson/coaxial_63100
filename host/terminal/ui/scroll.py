@@ -67,7 +67,7 @@ def height_of(box):
     return 1
 
 
-def _pips(at: int, seen: int, total: int) -> str:
+def pip_column(at: int, seen: int, total: int) -> str:
     """Compact visual window indicator (`▪` visible, `▫` off-screen) for the side HUD column."""
     if total <= 0:
         return ''
@@ -104,7 +104,7 @@ def paged(console, boxes):
         taken += heights[at]
         at += 1
     state['pages'] = (state['at'], at, len(boxes))
-    pips = _pips(state['at'], at, len(boxes))
+    pips = pip_column(state['at'], at, len(boxes))
     if state['at']:
         out.insert(0, Text(' %s  %s above  %s' % (UP, state['at'], pips),
                            style='keys'))

@@ -16,7 +16,7 @@ import os
 
 from machine.aircraft import (aerobat_form as _aerobat_form, airframes, compile_control, compile_drive as _drive,
                               compile_parts, design as _d, polars, servoed)
-from machine.aircraft.compile_drive import _hover, _pull_cfg, _step_s
+from machine.aircraft.compile_drive import hovering, pull_config, world_step_s
 from machine.body import mechatronics
 from machine.solver import drivetrain
 
@@ -74,9 +74,9 @@ def build_aircraft(crafts=None):
     aero_blk = polars.aero_blocks(crafts, mat, inv, rho, g, lib)
     body_blk = airframes.body_and_cooling_blocks(crafts, mat, mot, inv, env, g, lib)
     prop_j = polars.prop_inertia(crafts['quadcopter'], mat, lib)
-    hover = _hover(crafts['quadcopter'], can_j, prop_j, rot_nm, aero_blk['quad_x_16x14'][1]['k_thrust'], g)
-    pull_cfg = _pull_cfg(crafts['quadcopter'], mot, inv, env['flight_pack'], can_j, prop_j, hover[0])
-    step_s = _step_s(inv)
+    hover = hovering(crafts['quadcopter'], can_j, prop_j, rot_nm, aero_blk['quad_x_16x14'][1]['k_thrust'], g)
+    pull_cfg = pull_config(crafts['quadcopter'], mot, inv, env['flight_pack'], can_j, prop_j, hover[0])
+    step_s = world_step_s(inv)
     ctrl_blk = compile_control.blocks(crafts, inv, ar, hover, aero_blk, body_blk, step_s=step_s, amb=amb, pull_cfg=pull_cfg,
                                       ctl=ctl, env=env, lib=lib)
     return {'blocks': {**aero_blk, **body_blk, **ctrl_blk}, **compile_parts.parts(

@@ -103,7 +103,7 @@ stand, the boards' currents the torques. What the robot's law senses:
   0.36 N m rms a drive, the world's own model 0.30 (the friction band, the
   hems); the trunk's rows 1.19 and 2.9 -> 0.28 and 0.18.
 - Constrained centred link inertia tensors (`identified._project_inertia`,
-  `identified._links`, `identified.shares`): every link's centred inertia is
+  `identified.links_of`, `identified.shares`): every link's centred inertia is
   fitted alongside `(m, h)` and `(J, b, f)` in the shared inertia unit
   (`j_u = 0.01 kg m^2`, ridge scaled on the base columns so adding 168 tensor
   columns does not soften base regularization), projected onto the convex

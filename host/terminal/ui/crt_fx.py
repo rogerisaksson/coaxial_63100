@@ -340,7 +340,7 @@ _HOT_CACHE: dict = {}
 
 def scan_trail_and_halo(rows, free: bytearray, stride: int, prof: str, nxt, max_trail: int) -> int:
     """Single-pass scan recording hot Braille cells into `nxt` and bleeding 1-cell phosphor halation: quick_crt.c's
-    `crt_scan` where it is built, its twin `_scan` bit for bit else."""
+    `crt_scan` where it is built, its twin `scan_py` bit for bit else."""
     height = len(rows)
     if not height:
         return 0
@@ -357,7 +357,7 @@ def scan_trail_and_halo(rows, free: bytearray, stride: int, prof: str, nxt, max_
                    (_classify_hot, _halo_style, hud_locale.is_single_cell, hud_locale.display_width,
                     hud_locale.clusters, MAX_HALO, hug_l, hug_r))
               if scan is not None else None)
-    return (_scan(rows, free, stride, prof, nxt, max_trail, (want_trail, want_halo, width, hug_l, hug_r))
+    return (scan_py(rows, free, stride, prof, nxt, max_trail, (want_trail, want_halo, width, hug_l, hug_r))
             if placed is None else placed)
 
 
@@ -381,7 +381,7 @@ def recorded(nxt, r, at, text, single, rgb, width, *, most):
 
 
 # measured(FN_PATHS): split by the run, this twin scans a 220 x 60 frame in 1.02 ms for 0.84 (least of 120, in turns); measured(FN_LINES): the same; measured(FN_DEPTH): the same
-def _scan(rows, free: bytearray, stride: int, prof: str, nxt, max_trail: int, wanted: tuple) -> int:
+def scan_py(rows, free: bytearray, stride: int, prof: str, nxt, max_trail: int, wanted: tuple) -> int:
     """`scan_trail_and_halo`'s scan in Python, quick_crt.c's twin: `wanted` its (want_trail, want_halo, width,
     hug_l, hug_r)."""
     want_trail, want_halo, width, hug_l, hug_r = wanted

@@ -135,7 +135,7 @@ def scored(got, measures, rows, extra):
 
 
 def rows(seen):
-    """The robot's looks (`tap.look`'s, n) as the page's rows (`humanoid_keys.row`), as `scenarios._row` lays
+    """The robot's looks (`tap.look`'s, n) as the page's rows (`humanoid_keys.row`), as `scenarios.row` lays
     them."""
     from machine.process import tap
     from machine.body.figure import JOINTS

@@ -151,7 +151,7 @@ def _filled(tris, turn, cells):
     h = max(LEAST_MM * 1e-3, (float(np.prod(hi - lo)) / cells) ** (1.0 / 3.0))
     lo, hi = lo - 2.0 * h, hi + 2.0 * h
     grid = roomed.Grid(lo, hi, h)
-    grid.mark(km._points([(t @ turn.T, None) for t in tris], 0.25 * h))
+    grid.mark(km.points([(t @ turn.T, None) for t in tris], 0.25 * h))
     room = grid.closed()
     skin = room & ~np.all([np.roll(room, s, axis=a) for a in range(3) for s in (-1, 1)], axis=0)
     return h, (lo, hi), room, np.stack(grid.centres(), axis=-1), skin
@@ -169,7 +169,7 @@ def _bearing(others, turn, h, corners, middles, skin):
         close = laid[np.all((laid.max(axis=1) >= lo - reach) & (laid.min(axis=1) <= hi + reach), axis=1)]
         if not len(close):
             continue
-        near = KDTree(km._points([(t, None) for t in close], 0.5 * h))
+        near = KDTree(km.points([(t, None) for t in close], 0.5 * h))
         d, _i = near.query(middles[skin], distance_upper_bound=reach)
         mask = np.zeros(skin.shape, bool)
         mask[skin] = np.isfinite(d)

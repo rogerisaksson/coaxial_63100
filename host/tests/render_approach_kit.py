@@ -11,8 +11,8 @@ def test_scroll(report):
     cam = engine.camera(60, 20, 1.5, distance=3.2, zoom=1.0,
                         tip=wireframe.CAMERA_TIP)
     static = ground.ground_static(60, 20, 3.2, cam['view'])
-    before = ground._rungs(static, 0.0)
-    after = ground._rungs(static, 0.25)
+    before = ground.rungs_at(static, 0.0)
+    after = ground.rungs_at(static, 0.25)
     report.check('scroll: a quarter spacing on, every rung is nearer',
                  len(before) == len(after)
                  and all(b[0] < a[0] for b, a in zip(before, after)),
@@ -24,8 +24,8 @@ def test_scroll(report):
     # A step is under half a dot row for every rung on screen: measured 0.105
     # rows at 108x44 and 150x44, 0.048 at 60x20 - a rung slides
     # rather than jumps.
-    a = ground._rungs(static, 0.0)
-    b = ground._rungs(static, 1.0 / ground.RUNG_STEPS)
+    a = ground.rungs_at(static, 0.0)
+    b = ground.rungs_at(static, 1.0 / ground.RUNG_STEPS)
     moved = max(y1 - y0 for (y0, *_), (y1, *_) in zip(a, b)
                 if static['hrow'] <= y0 < 20)
     report.check('scroll: one step moves a rung on screen under half a '

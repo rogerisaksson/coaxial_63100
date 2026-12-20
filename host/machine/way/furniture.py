@@ -59,12 +59,12 @@ def _boxlike(p):
 
 
 def _told_anew(g, verb, source, kept):
-    """What `_afforded` keeps of `verb` and the things `source`, told anew over what it `kept`: a look's of the same bits
+    """What `afforded_boxes` keeps of `verb` and the things `source`, told anew over what it `kept`: a look's of the same bits
     the last told in its places, else each box that moved or stands near one that did (`_nearby`)."""
     if kept is not None and _alike(kept[0], source):
         index, chosen = kept[2], kept[3]
         laid, boxes = _laid(g, source)
-        boxes = boxes if laid == index else _boxes(source, index)
+        boxes = boxes if laid == index else boxes_at(source, index)
     else:
         affords, itself, _faces = GOES.get(verb, NONE)
         index, boxes = _laid(g, source)
@@ -74,7 +74,7 @@ def _told_anew(g, verb, source, kept):
     return source, tuple(source), index, chosen, boxes, [(boxes[j], own) for j, own in chosen], {}
 
 
-def _afforded(g, verb, things=None):
+def afforded_boxes(g, verb, things=None):
     """(the robot's boxes of `things` - its own, `g['things']`, without -, [(box, whether it is the
     thing itself)] of those `verb` goes to, in their order): told anew only as the robot's things change - the
     very ones last told, or a look's of the same bits (`_alike`): the last told in its places -, kept on `g`
@@ -82,7 +82,7 @@ def _afforded(g, verb, things=None):
     among the lodge's 64 things (a box `affordance.lies` reads every other thing over it), 0.86 ms of the
     robot's 1 kHz pass while it played: lying down on the bed and rising from it the robot ran at half the
     robot's pace; told anew each look, a third of it. Kept one a verb, the robot's errand's look for a thing -
-    the robot's own and its registry's every slot, both each pass (`words._seen`, `words._glimpsed`) -
+    the robot's own and its registry's every slot, both each pass (`words.seen_for`, `words._glimpsed`) -
     told it anew at every call: 346 us of 19 558 in the robot's bed errand, 15 % of its wall."""
     source, own_list = (g['things'], True) if things is None else (things, False)
     aff_map = g.get('_afforded')
@@ -107,7 +107,7 @@ def _same(kept, things):
 
 
 def _laid(g, source):
-    """(index, boxes) of the things `source` (`_boxlike`, `_boxes`), laid once a list of things: each verb's telling of
+    """(index, boxes) of the things `source` (`_boxlike`, `boxes_at`), laid once a list of things: each verb's telling of
     one look takes them - the robot's errand's, its peeks' three, its move's bed (`lain`) laid them anew each. A look's
     things with their arrays beside them (`things.Things`) are boxes each, laid so: sought one by one, a bed creeping
     under the robot had them 32 us of each look."""
@@ -115,7 +115,7 @@ def _laid(g, source):
     if laid is None or not _same(laid, source):
         index = (list(range(len(source))) if getattr(source, 'arrays', None) is not None
                  else [k for k, p in enumerate(source) if _boxlike(p)])
-        laid = g['_boxes_laid'] = (source, tuple(source), index, _boxes(source, index))
+        laid = g['_boxes_laid'] = (source, tuple(source), index, boxes_at(source, index))
     return laid[2], laid[3]
 
 
@@ -130,7 +130,7 @@ def _nearby(g, kept, source, index):
     return memo[5]
 
 
-def _boxes(things, index):
+def boxes_at(things, index):
     """`things`' boxes at `index`, their arrays beside them where `things` has them (`affordance.Boxes`, a look's
     `things.Things`) - what affords a verb read of all of them over a box at once (`affordance.clear`); all of them,
     its own arrays, read alone."""
@@ -183,7 +183,7 @@ def near_twin(now, was, told, cell, root2):
 
 def _faced(g, verb, things, box):
     """The headings of the faces `verb` docks the robot at on `box` (GOES), one of the boxes last told of
-    `things` (`_afforded`): told once a telling, with what affords it - a seat's back sought among all the
+    `things` (`afforded_boxes`): told once a telling, with what affords it - a seat's back sought among all the
     robot's things at every read of its errand's thing (`nearest`), 100 us a third of its passes."""
     _source, _was, _index, _chosen, boxes, _afford, told = g['_afforded'][(verb, things is None)]
     bid = id(box)
@@ -236,7 +236,7 @@ def _found(g, verb, at=None, thing=None, things=None, edge=True, but=()):
     what `verb` goes to nearest `at` (x, z) - it without one - among `things` (its own, `g['things']`,
     without), the thing itself before what else affords it; the thing of slot `thing` where the robot holds
     one still (an errand's, chosen when it was seen whole); None with none seen. What affords it told as the robot's
-    things change (`_afforded`); its edge's distance (`affordance.distance`) only where it decides - the nearest's,
+    things change (`afforded_boxes`); its edge's distance (`affordance.distance`) only where it decides - the nearest's,
     and those as near to the hair -, the first least by (not itself, distance, edge's) as among all; not `edge`, its
     edge's distance None where one alone is least (`lain`'s and `seen`'s, which read the thing alone: the edge's
     distance was 21 us of the robot's every pass sat on a chair or lain on a bed). A thing whose footprint holds
@@ -245,7 +245,7 @@ def _found(g, verb, at=None, thing=None, things=None, edge=True, but=()):
     q = where(g)
     gx, gz = float(q[0]), float(q[2])
     ax, az = at if at is not None else (gx, gz)
-    things, afforded = _afforded(g, verb, things)
+    things, afforded = afforded_boxes(g, verb, things)
     afforded = _spared(afforded, but)
     held = _held_still(afforded, thing, at, stride.STRIDE_M)
     near = [(math.hypot(float(p[1][0]) - ax, float(p[1][2]) - az),
@@ -280,7 +280,7 @@ def slotted(g, verb, at=None, things=None):
     told of what affords it alone where each of them is one, or none is - the nearest sought (`_found`) only between
     both. The robot's errand's glimpse (`words._glimpsed`) asked the nearest's place, top and faces each pass for
     this one word: 42 us of its door errand's pass, its look held."""
-    of = {len(p) > 4 and p[4] is not None for p, _own in _afforded(g, verb, things)[1]}
+    of = {len(p) > 4 and p[4] is not None for p, _own in afforded_boxes(g, verb, things)[1]}
     return of.pop() if len(of) == 1 else bool(of) and nearest(g, verb, at, things=things)[4] is not None
 
 
@@ -293,7 +293,7 @@ def lain(g, verb='lie_bed'):
     q, qv = where(g), g['world'].data.qvel
     v0, v1, v2 = float(qv[0]), float(qv[1]), float(qv[2])
     speed = math.sqrt((v0 * v0 + v1 * v1) + v2 * v2)
-    afforded = _afforded(g, verb)[1]
+    afforded = afforded_boxes(g, verb)[1]
     if not afforded:
         return 0.0, 0.0, speed
     qx, qz = float(q[0]), float(q[2])

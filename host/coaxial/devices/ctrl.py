@@ -46,13 +46,13 @@ def dec(value):
     return pack(('i32', m), ('i8', e))
 
 
-def _index(names, name, what):
+def indexed(names, name, what):
     if name not in names:
         raise ValueError('%r is not a %s; they are %s' % (name, what, ', '.join(n for n in names if n)))
     return names.index(name)
 
 
-def _rows(rows):
+def wire_rows(rows):
     """(seconds, setpoint) as (ms, milli) wire rows; a row past a u16 of ms is several."""
     out = []
     for seconds, setpoint in rows:
@@ -88,8 +88,8 @@ class Ctrl(Device, Controller, device=protocol.DEVICE_CTRL):
 
     def slot(self, slot, part=None):
         """`part`, a machine.rig.parts part or None, into `slot` (SLOTS); stopped only."""
-        index = _index(SLOTS, slot, 'slot')
-        kind = _index(KINDS, type(part).__name__, 'kind') if part is not None else 0
+        index = indexed(SLOTS, slot, 'slot')
+        kind = indexed(KINDS, type(part).__name__, 'kind') if part is not None else 0
         values = [getattr(part, name) for name in part.PARAMS] if part is not None else []
         return self._ack(CtrlOp.SLOT, pack(('u8', index), ('u8', kind), ('u8', len(values)))
                          + b''.join(dec(v) for v in values))
@@ -102,13 +102,13 @@ class Ctrl(Device, Controller, device=protocol.DEVICE_CTRL):
 
     def wire(self, measured, command, hz):
         """What it measures (MEASURED), where its command goes (COMMANDS), ticks a second."""
-        return self._ack(CtrlOp.WIRE, pack(('u8', _index(MEASURED, measured, 'measured')),
-                                           ('u8', _index(COMMANDS, command, 'command')),
+        return self._ack(CtrlOp.WIRE, pack(('u8', indexed(MEASURED, measured, 'measured')),
+                                           ('u8', indexed(COMMANDS, command, 'command')),
                                            ('u16', int(hz))))
 
     def rows(self, rows):
         """(seconds, setpoint) rows onto the ring, 40 an op, each op all or none; how many."""
-        wire = _rows(rows)
+        wire = wire_rows(rows)
         for i in range(0, len(wire), ROWS_PER_OP):
             chunk = wire[i:i + ROWS_PER_OP]
             self._ack(CtrlOp.ROWS, pack(('u8', len(chunk)))
@@ -138,4 +138,4 @@ class Ctrl(Device, Controller, device=protocol.DEVICE_CTRL):
         return self._ack(CtrlOp.RUN, pack(('u8', 0)))
 
     def is_on(self):
-        return self.state()['running']
+        return bool(self.state()['running'])

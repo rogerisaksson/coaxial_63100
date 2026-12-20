@@ -159,8 +159,8 @@ def test_a_batch_binds_its_jobs_each_to_a_core(report):
         placed.free(held_first)
         placed.free(held_second)
     kind = 'probe-%d' % os.getpid()
-    probe = placed._take(first, kind)
-    told = probe is not None and placed.taken(first, kind) and placed._take(first, kind) is None
+    probe = placed.take_mask(first, kind)
+    told = probe is not None and placed.taken(first, kind) and placed.take_mask(first, kind) is None
     placed.free(probe)
     report.check("two claimed at once, two cores; each process bound to its own alone; a claim held told held and "
                  "none's once let go",

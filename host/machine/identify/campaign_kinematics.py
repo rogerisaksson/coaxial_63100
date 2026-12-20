@@ -111,11 +111,11 @@ def hemming(lay, body, ys, dt, every, state_holder=None):
 
 
 def capsules(m, bodies, above, driven, vadr):
-    """The robot's colliding capsules (`momentum._capsules`) on `bodies` and the pairs whose chains
+    """The robot's colliding capsules (`momentum.robot_capsules`) on `bodies` and the pairs whose chains
     differ across `driven`, laid once for `self_hit`."""
     import numpy as np
     from machine.senses import momentum
-    caps, pairs = momentum._capsules(m)
+    caps, pairs = momentum.robot_capsules(m)
     place = {m.body(int(b)).name: k for k, b in enumerate(bodies)}
     b_pos, b_rot = np.array(m.body_pos[bodies], float), rotations(m.body_quat[bodies])
     jnts = tuple(tuple((int(np.flatnonzero(vadr == m.jnt_dofadr[j])[0]),

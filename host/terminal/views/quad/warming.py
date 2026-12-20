@@ -35,7 +35,7 @@ def _wait_kept(*objs):
             if not isinstance(part, bodied.Compiled):
                 continue
             kept.warm(part)
-            key = kept._key(part)
+            key = kept.part_key(part)
             with kept.HELD_LOCK:
                 entries = list(kept.HELD.get(key, ()))
             for entry in entries:

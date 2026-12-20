@@ -331,7 +331,7 @@ def build(cache: str | None = CACHE):
     """The atlas of the tree as it stands: its nodes, then its ties. A file's rows - all the build reads off
     it alone (`_file`) - are taken from `cache` while its stamp holds, else read afresh, and the cache laid
     anew when any was; the ties are joined from them all (`_ties`). None: no cache."""
-    atlas, kept = Atlas(), _kept(cache) if cache else {}
+    atlas, kept = Atlas(), keeps(cache) if cache else {}
     for key, _, brief, _ in LAYERS:
         atlas.add(key, -1, LAYER, key, brief)
     parts, split = _parts()
@@ -479,7 +479,7 @@ def _code():
     return digest.hexdigest()
 
 
-def _kept(cache):
+def keeps(cache):
     """{path: its rows} the cache keeps for this code; none where it keeps none, another code's, or less."""
     try:
         with open(cache, 'rb') as f:

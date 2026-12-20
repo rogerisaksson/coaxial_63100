@@ -35,17 +35,17 @@ def test_core_audit_leaks_deadlocks_and_regressor(report):
     p2 = bodied.on_args(_guard_fn, 'audit_guard', (0,))
     try:
         c1 = p1.wait(np.array([2.0, 5.0]), g1)
-        bucket = kept.HELD.get(kept._key(p1), [])
+        bucket = kept.HELD.get(kept.part_key(p1), [])
         n_before = len(bucket)
         c2 = p2.wait(np.array([2.0, 5.0]), g2)
-        n_after = len(kept.HELD.get(kept._key(p1), []))
+        n_after = len(kept.HELD.get(kept.part_key(p1), []))
         no_vals = all(st.value is None for st in c1.prog.statements)
         same_out = np.array_equal(p1(np.array([2.0, 5.0]), g1), p2(np.array([2.0, 5.0]), g2))
         rebound_ok = (n_before == 1 and n_after == 1 and c1.cfn is c2.cfn and no_vals and same_out)
         report.check('kept.taken rebinds equal-content array guards without duplicating _HELD or keeping st.value',
                      rebound_ok, (n_before, n_after, no_vals, same_out))
     finally:
-        kept.HELD.pop(kept._key(p1), None)
+        kept.HELD.pop(kept.part_key(p1), None)
 
     # 2. orders.grouped handles 0-size contracted arrays without ValueError.
     z_a = np.zeros((4, 0, 10, 3), dtype=np.float64)
@@ -268,7 +268,7 @@ def test_round3_audit_c11_ipc_caches_and_nan(report):
                  knife_ok and len(h_rows) > 0 and len(b_rows) > 0, (knife_ok, len(h_rows), len(b_rows)))
 
     # 4. `way.c` `wy_astar` negative/NaN cost cycle immunity and `identify.c` NaN `dt` rejection.
-    lib_w = way._lib()
+    lib_w = way.library()
     lib_id = identify.ensure()
     astar_ok = True
     if lib_w is not None:

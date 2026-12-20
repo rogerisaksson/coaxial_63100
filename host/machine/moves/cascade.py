@@ -214,7 +214,7 @@ def opening(let, q, fr, a, y, out, high, iota, freed, told, sat, posture, bend, 
     references, its posture's ask, its open chains' share of their stiffness, the robot's let-go legs'
     hold) - `posture` its ask's, `laid` its session's."""
     rot = fr[modal.ROT].reshape(3, 3)
-    leg = modal._leg(y, rot)
+    leg = modal.hip_from_ankle(y, rot)
     # a leg the robot's text lifts AND drives (`:limb-back-m`) is placed: raised 4 cm a lift unit to the
     # text's reach, its ankle `back` nearer the robot than its knee had it; undriven, as before to the bit
     back = impedance.LIMBS * STRIDE_M * out[latent.REF][modal.DRIVE]

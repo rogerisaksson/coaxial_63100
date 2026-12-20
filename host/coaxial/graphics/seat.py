@@ -414,7 +414,9 @@ def rim(side, drive, pelvis=()):
         fixed.append(_prism_hex(mid[idx], nrm[idx], RIVET_R, 0.00039, 0.00039 + RIVET_H, BOLT))
     base, cs, ts, ms = 0, [], [], []
     for c, t, _uv, m in fixed:
-        cs.append(c), ts.append(t + base), ms.append(m)
+        cs.append(c)
+        ts.append(t + base)
+        ms.append(m)
         base += len(c)
     corners = np.vstack(cs) * g['flip']
     tri = np.vstack(ts)[:, ::int(math.copysign(1.0, side))]

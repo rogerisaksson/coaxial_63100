@@ -27,7 +27,7 @@ SWEEP, SWEEP_FADE, SWEEP_IN, SWEEP_OUT = _df.SWEEP, _df.SWEEP_FADE, _df.SWEEP_IN
 SWEEP_RAMP, SWEEP_STEPS = _df.SWEEP_RAMP, _df.SWEEP_STEPS
 TRAIL_BINS, TRAIL_HALF_S, WEAK_GAUSS = _df.TRAIL_BINS, _df.TRAIL_HALF_S, _df.WEAK_GAUSS
 ARRAYS, _FACES = _df.ARRAYS, _df.FACES
-_Geometry, _arrays, _samples = _df.Geometry, _df.arrays, _df._samples
+_Geometry, _arrays, _samples = _df.Geometry, _df.arrays, _df.dot_samples
 #: Degrees between the numbers round the rim: one at each major tick.
 LABEL_STEP = 30
 _sub_share, _sweep_span = _df.sub_share, _df.sweep_span
@@ -39,7 +39,7 @@ def trail():
     return {'glow': np.zeros(TRAIL_BINS), 'span': None, 'at': None}
 
 
-def _glow(state, span, now):
+def glowed(state, span, now):
     """The phosphor stepped to `now`: decayed by its half-life, then the arc the
     needle swept since the last frame lit - the short way round, so a sweep that
     crosses zero leaves no gap and a jump does not paint the whole dial."""
@@ -158,7 +158,7 @@ def _raster_full(degrees, width, height, weak, aspect, field=None, kelvin=None,
     stretch = aspect / DOTS_Y * DOTS_X
     from tools.cores import raster_draw
     a = _arrays(width, height, aspect)
-    glow = None if trail is None else _glow(trail, span, time.monotonic())
+    glow = None if trail is None else glowed(trail, span, time.monotonic())
     c_got = raster_draw.dial_frame(a, geom, span, needle, lit, glow, width, height=height)
     if c_got is not None:
         dots, owner, alpha = c_got

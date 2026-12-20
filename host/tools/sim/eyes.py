@@ -229,7 +229,7 @@ class _Face:
         fits = self.backed & self.turned
         s = float(self.outs[np.argmax(fits)]) if fits.any() else None
         cell = route._cell(*(self.edge + (s or 0.0) * self.n))
-        free = route._free(cells, cell)
+        free = route.cell_free(cells, cell)
         return ('%+.0f deg: lat %.2f, backed %d of %d, turned %d, fits at %s, its cell %s, walked %s; at %.2f m out (gap, '
                 'asked) by arrival %s' % (
                     math.degrees(self.hn), affordance.support(box, self.hn + 0.5 * math.pi) - across, self.backed.sum(),

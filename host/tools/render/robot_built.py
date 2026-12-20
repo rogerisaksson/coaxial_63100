@@ -91,7 +91,7 @@ def _extract(body, names, pos, wanted):
     owner = np.repeat(np.arange(len(names)), [len(part[5][1]) for part in body.parts])
     index = body.index.astype(int)
     return [t for n in wanted if n in names
-            for t in lw._tris(pos, index[owner == names.index(n)], body.materials)]
+            for t in lw.tris(pos, index[owner == names.index(n)], body.materials)]
 
 
 def _pose_arm_local(tris, turn=0.0, roll=0.0):
@@ -284,7 +284,7 @@ def _simple_arm(figure):
     turn_p, shift_p, _bend = aw.placing()
     _p, shoulder, wrist = aw.laid(False, ())
     _still, _gear, arm_in, arm_out = em.stack()
-    over = em._laid()[12]
+    over = em.laid()[12]
     face_t, face_s = over + em.ARM_SADDLE_M + em.ARM_SEAT_M, -(over + em.ROTOR_AIR + em.ROTOR_M + em.ARM_SEAT_M)
     top, spot_x = float(shoulder[1]) - sr.laid()['down'] - em.ARM_FLANGE_M, (float(shift_p[0] * turn_p[0, 0]), 0.0)
     ua = m.prism(m.circle(arm_in, 32, spot_x), face_t + em.ARM_FLANGE_M, top, em.CARBON)

@@ -24,14 +24,14 @@ jog_resume_entry = _queue.jog_resume_entry
 update_leap_charge, stride_hop = _queue.update_leap_charge, _queue.stride_hop
 
 #: The robot's touch's and its leaps' numbers, its build's (`[gait.leap]`, `machine.body.gait`).
-_G = gait.table('leap')
+LEAP_GAIT = gait.table('leap')
 
 #: A sole bears at TOUCH_N, lies on the floor within TOUCH_M; the robot rests under REST_M_S.
-TOUCH_N, TOUCH_M, REST_M_S = _G['touch_n'], _G['touch_m'], _G['rest_m_s']
+TOUCH_N, TOUCH_M, REST_M_S = LEAP_GAIT['touch_n'], LEAP_GAIT['touch_m'], LEAP_GAIT['rest_m_s']
 
 #: A sole in the air waits for the floor with its hip LAND_DROP_M under the leg's length over
 #: it - the knee 25 deg -, no straighter than LAND_SHORT_M short of that length where drawn.
-LAND_DROP_M, LAND_SHORT_M = _G['land_drop_m'], _G['land_short_m']
+LAND_DROP_M, LAND_SHORT_M = LEAP_GAIT['land_drop_m'], LEAP_GAIT['land_short_m']
 
 #: The sole's middle ahead of its ankle, m.
 MIDDLE = (BALL - HEEL) / 2.0
@@ -53,7 +53,7 @@ def landing(limb, hip, heading, yaw, com, vcom, off, *, target=(0.0, 0.0), pitch
     `pitch`."""
     dh, dz = target
     drop = reach.THIGH + reach.SHANK - LAND_DROP_M - dh
-    omega = math.sqrt(G / max(_G['land_com_min_m'], com[1] - (hip[1] - drop - ANKLE_H)))
+    omega = math.sqrt(G / max(LEAP_GAIT['land_com_min_m'], com[1] - (hip[1] - drop - ANKLE_H)))
     c, s = libm.cos(yaw), libm.sin(yaw)
     want = ((com[0] + vcom[0] / omega + off[0] + (dz - MIDDLE) * s, hip[1] - drop,
              com[2] + vcom[2] / omega + off[1] + (dz - MIDDLE) * c), yaw)
@@ -89,7 +89,7 @@ def step(ask, loads, s, hips, floor=0.0):
 
 
 #: Space hold window for progressive jump/leap charge (`[gait.leap]`).
-HOP_MIN_S, HOP_MAX_S = _G['hop_min_s'], _G['hop_max_s']
+HOP_MIN_S, HOP_MAX_S = LEAP_GAIT['hop_min_s'], LEAP_GAIT['hop_max_s']
 
 
 def hop_charge(dt_s):
@@ -101,12 +101,12 @@ def hop_charge(dt_s):
 #: takes and his take-off comes at; the crouch he pushes from and his trunk's lean there, axial
 #: and pitch; his stand at take-off, axial, and his legs' lengthening there, axial/s.
 JUMP = 'standing_jump'
-CROUCH_S, TAKEOFF_S = _G['crouch_s'], _G['takeoff_s']
-CROUCH, LEAN, STRAIGHT, LEAVES = _G['crouch'], _G['lean'], _G['straight'], _G['leaves_1_s']
+CROUCH_S, TAKEOFF_S = LEAP_GAIT['crouch_s'], LEAP_GAIT['takeoff_s']
+CROUCH, LEAN, STRAIGHT, LEAVES = LEAP_GAIT['crouch'], LEAP_GAIT['lean'], LEAP_GAIT['straight'], LEAP_GAIT['leaves_1_s']
 #: What a push asks of the knees' clamp, as `tools.sim.demand.PAST`: at the limit no margin.
-PUSH = _G['push_share']
+PUSH = LEAP_GAIT['push_share']
 #: A push's rows this far apart, ms, a sample of its curve each.
-PUSH_MS = int(_G['push_ms'])
+PUSH_MS = int(LEAP_GAIT['push_ms'])
 
 
 def _a_z(fr, z):
@@ -140,7 +140,7 @@ def bottom(fr, v_off):
     acceleration (`_a_z`), CROUCH at most: folded in flight as his, the robot had 0.07 m to brake 1.6
     m/s in and sank to the floor; from the crouch down, a tap's 0.7 m/s landed in a full squat."""
     import numpy as np
-    zs = np.linspace(STRAIGHT, CROUCH, int(_G['bottom_samples']))
+    zs = np.linspace(STRAIGHT, CROUCH, int(LEAP_GAIT['bottom_samples']))
     v2 = np.concatenate([[0.0], np.cumsum(2.0 * np.array([_a_z(fr, z) for z in zs[1:]]) * (zs[1] - zs[0]))])
     return float(np.interp(v_off * v_off, v2, zs))
 
@@ -149,35 +149,35 @@ def leap_specs():
     from machine.law import latent, modal
     z, k, d, zmp, gain = latent.Z.start, latent.K.start, latent.D.start, latent.ZMP, latent.GAIN
     return (
-        (0, z + modal.AXIAL, _G['spec_load_axial'], _G['spec_load_axial_ch'], 0.0, 0.0),
-        (0, z + modal.SAGITTAL, _G['spec_load_sag'], 0.0, 0.0, 0.0),
-        (0, z + modal.PITCH, 0.0, 0.0, 0.0, 0.0), (0, z + modal.ARMS, 0.0, _G['spec_load_arms_ch'], 0.0, 0.0),
-        (0, k + modal.AXIAL, _G['spec_load_k_ax'], 0.0, 0.0, 0.0),
-        (0, d + modal.AXIAL, _G['spec_load_d_ax'], 0.0, 0.0, 0.0),
-        (0, k + modal.SAGITTAL, _G['spec_load_k_sag'], 0.0, 0.0, 0.0),
-        (0, d + modal.SAGITTAL, _G['spec_load_d_sag'], 0.0, 0.0, 0.0),
+        (0, z + modal.AXIAL, LEAP_GAIT['spec_load_axial'], LEAP_GAIT['spec_load_axial_ch'], 0.0, 0.0),
+        (0, z + modal.SAGITTAL, LEAP_GAIT['spec_load_sag'], 0.0, 0.0, 0.0),
+        (0, z + modal.PITCH, 0.0, 0.0, 0.0, 0.0), (0, z + modal.ARMS, 0.0, LEAP_GAIT['spec_load_arms_ch'], 0.0, 0.0),
+        (0, k + modal.AXIAL, LEAP_GAIT['spec_load_k_ax'], 0.0, 0.0, 0.0),
+        (0, d + modal.AXIAL, LEAP_GAIT['spec_load_d_ax'], 0.0, 0.0, 0.0),
+        (0, k + modal.SAGITTAL, LEAP_GAIT['spec_load_k_sag'], 0.0, 0.0, 0.0),
+        (0, d + modal.SAGITTAL, LEAP_GAIT['spec_load_d_sag'], 0.0, 0.0, 0.0),
         (0, zmp, modal.SUPPORT, 0.0, 0.0, 0.0), (0, gain, 0.0, 0.0, 0.0, 0.0),
-        (1, z + modal.AXIAL, _G['spec_throw_axial'], _G['spec_throw_axial_ch'], 0.0, 0.0),
-        (1, k + modal.AXIAL, _G['spec_throw_k_ax'], 0.0, 0.0, 0.0),
-        (1, d + modal.AXIAL, _G['spec_throw_d_ax'], 0.0, 0.0, 0.0),
+        (1, z + modal.AXIAL, LEAP_GAIT['spec_throw_axial'], LEAP_GAIT['spec_throw_axial_ch'], 0.0, 0.0),
+        (1, k + modal.AXIAL, LEAP_GAIT['spec_throw_k_ax'], 0.0, 0.0, 0.0),
+        (1, d + modal.AXIAL, LEAP_GAIT['spec_throw_d_ax'], 0.0, 0.0, 0.0),
         (1, z + modal.SAGITTAL, 0.0, 0.0, 0.0, 0.0),
-        (1, k + modal.SAGITTAL, _G['spec_throw_k_sag'], 0.0, 0.0, 0.0),
-        (1, d + modal.SAGITTAL, _G['spec_throw_d_sag'], 0.0, 0.0, 0.0),
+        (1, k + modal.SAGITTAL, LEAP_GAIT['spec_throw_k_sag'], 0.0, 0.0, 0.0),
+        (1, d + modal.SAGITTAL, LEAP_GAIT['spec_throw_d_sag'], 0.0, 0.0, 0.0),
         (1, z + modal.PITCH, 0.0, 0.0, 0.0, 0.0), (1, k + modal.PITCH, 0.0, 0.0, 0.0, 0.0),
-        (1, d + modal.PITCH, _G['spec_throw_d_pitch'], 0.0, 0.0, 0.0),
-        (1, z + modal.ARMS, 0.0, _G['spec_throw_arms_ch'], 0.0, 0.0),
+        (1, d + modal.PITCH, LEAP_GAIT['spec_throw_d_pitch'], 0.0, 0.0, 0.0),
+        (1, z + modal.ARMS, 0.0, LEAP_GAIT['spec_throw_arms_ch'], 0.0, 0.0),
         (1, zmp, modal.NONE, 0.0, 0.0, 0.0),
-        (2, z + modal.AXIAL, _G['spec_land_axial'], _G['spec_land_axial_ch'], 0.0, 0.0),
+        (2, z + modal.AXIAL, LEAP_GAIT['spec_land_axial'], LEAP_GAIT['spec_land_axial_ch'], 0.0, 0.0),
         (2, z + modal.SAGITTAL, 0.0, 0.0, 0.0, 0.0), (2, z + modal.PITCH, 0.0, 0.0, 0.0, 0.0),
         (2, z + modal.ARMS, 0.0, 0.0, 0.0, 0.0),
-        (2, k + modal.AXIAL, _G['spec_land_k_ax'], 0.0, 0.0, 0.0),
-        (2, d + modal.AXIAL, _G['spec_land_d_ax'], 0.0, 0.0, 0.0),
-        (2, k + modal.SAGITTAL, _G['spec_land_k_sag'], 0.0, 0.0, 0.0),
-        (2, d + modal.SAGITTAL, _G['spec_land_d_sag'], 0.0, 0.0, 0.0),
-        (2, k + modal.PITCH, _G['spec_land_k_pitch'], 0.0, 0.0, 0.0),
-        (2, d + modal.PITCH, _G['spec_land_d_pitch'], 0.0, 0.0, 0.0),
-        (2, k + modal.LIFT, _G['spec_land_k_lift'], _G['spec_land_k_lift_ch'], 0.0, 0.0),
-        (2, d + modal.LIFT, _G['spec_land_d_lift'], 0.0, 0.0, 0.0),
+        (2, k + modal.AXIAL, LEAP_GAIT['spec_land_k_ax'], 0.0, 0.0, 0.0),
+        (2, d + modal.AXIAL, LEAP_GAIT['spec_land_d_ax'], 0.0, 0.0, 0.0),
+        (2, k + modal.SAGITTAL, LEAP_GAIT['spec_land_k_sag'], 0.0, 0.0, 0.0),
+        (2, d + modal.SAGITTAL, LEAP_GAIT['spec_land_d_sag'], 0.0, 0.0, 0.0),
+        (2, k + modal.PITCH, LEAP_GAIT['spec_land_k_pitch'], 0.0, 0.0, 0.0),
+        (2, d + modal.PITCH, LEAP_GAIT['spec_land_d_pitch'], 0.0, 0.0, 0.0),
+        (2, k + modal.LIFT, LEAP_GAIT['spec_land_k_lift'], LEAP_GAIT['spec_land_k_lift_ch'], 0.0, 0.0),
+        (2, d + modal.LIFT, LEAP_GAIT['spec_land_d_lift'], 0.0, 0.0, 0.0),
         (2, zmp, modal.SUPPORT, 0.0, 0.0, 0.0),
     )
 
@@ -214,7 +214,7 @@ def standing_leap(base_wire, fr, ch=0.0):
     from machine.law import latent, modal
     from machine.texts import takes
     ch = max(0.0, min(1.0, float(ch)))
-    z0 = _G['crouch_min'] + ch * (ballistic.crouch(fr) - _G['crouch_min'])
+    z0 = LEAP_GAIT['crouch_min'] + ch * (ballistic.crouch(fr) - LEAP_GAIT['crouch_min'])
     a_z, seconds = pushed(fr, z0)
     n = max(2, int(math.ceil(1e3 * seconds / PUSH_MS)))
     push_ms = int(round(1e3 * seconds / n))

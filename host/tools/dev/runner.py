@@ -142,7 +142,7 @@ def _extra_for(name, args, tags, live_sections):
 LIVE_MOST_S, MOST_S = 1200, 300
 
 
-def _timeout(name):
+def timeout(name):
     """s a suite runs at most: LIVE_MOST_S the live models', MOST_S the rest."""
     return LIVE_MOST_S if name in (LIVE_MODEL, LIVE_GYNOID) else MOST_S
 
@@ -153,14 +153,14 @@ LIMIT_X = 1.5
 
 def limit(name, pace, took=None):
     """s a job of suite `name` runs at most on a host of `pace`: LIMIT_X times what a run expects of the whole suite
-    (`took`, else `machine_detector.expected` of the tree's record and table at `pace`), `_timeout`'s at least - a
+    (`took`, else `machine_detector.expected` of the tree's record and table at `pace`), `timeout`'s at least - a
     shard's, a word's or an emulator group's the whole suite's: a renderer or a C compiler runs slower relative to
     machine_detector.work() than the host that recorded work.json (test_camera at 307.8 s on a 306.2 s limit,
     test_tick on ARM64), and an emulator's group past its fixed 480 s on a core shared three ways."""
     if took is None:
         known = counts.load()
         took = machine_detector.expected(known.get('seconds') or {}, known.get('paces') or {}, pace, suites=(name,))
-    return max(_timeout(name), LIMIT_X * took.get(name, 0.0))
+    return max(timeout(name), LIMIT_X * took.get(name, 0.0))
 
 
 def _emulated_here():
@@ -222,7 +222,7 @@ def _sharded(name, expected, cap, laid):
     return [laid('%s %d/%d' % (name, k, shards), ['--shard', '%d/%d' % (k, shards)]) for k in range(1, shards + 1)]
 
 
-def _jobs(name, args, tags, live_sections, took, share, words=()):
+def jobs(name, args, tags, live_sections, took, share, words=()):
     """The jobs one suite runs as: its words' alone, the emulator's groups where it runs here,
     shards past `share` s, else the suite whole."""
     argv = _argv(name, args, tags, live_sections)
@@ -237,7 +237,7 @@ def _jobs(name, args, tags, live_sections, took, share, words=()):
         return _worded(name, words, needs, laid)
     if name == EMULATOR and emulated:
         return [laid('%s %s' % (name, group), [group], 1 + needs.get(group, 0), WORKER_GB) for group in EMULATOR_GROUPS]
-    cap = share if args.jobs <= 1 else min(share, 0.5 * _timeout(name))
+    cap = share if args.jobs <= 1 else min(share, 0.5 * timeout(name))
     # The tests that start an emulator a job of their own, sent its cores; the suite's rest without them.
     own = [laid('%s %s' % (name, word), [word], 1 + machines) for word, machines in needs.items()]
     rest = functools.partial(laid, argv=argv + ['--but=%s' % word for word in needs])
@@ -321,11 +321,11 @@ def whole(jobs, got):
 
 
 def _planned(suites, args, tags, live_sections, took, words):
-    """{suite: its jobs (`_jobs`)} of those of `suites` that are files: a job's share half the run's work over the
+    """{suite: its jobs (`jobs`)} of those of `suites` that are files: a job's share half the run's work over the
     batons, no less than SLICE_S."""
     share = max(SLICE_S, sum(took.get(name, SLICE_S) for name in suites)
                 / (2.0 * max(1, args.jobs)))
-    return {name: _jobs(name, args, tags, live_sections, took, share, words.get(name, ()))
+    return {name: jobs(name, args, tags, live_sections, took, share, words.get(name, ()))
             for name in suites if (ROOT / 'tests' / name).exists()}
 
 

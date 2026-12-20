@@ -238,7 +238,7 @@ def _waits():
 
 
 @functools.cache
-def _played():
+def played_core():
     from tools.cores import played
     return played
 
@@ -363,7 +363,7 @@ def _begun(g, world, p):
         p['move'] = module.move(p['name'].replace('_', '-')) if hasattr(module, 'move') else module
         p['state'], p['cmd'], p['last'] = p['move'].laid(p['pose'], g['t']), p['pose'].copy(), g['t']
         p['sensed'], p['holds'] = getattr(p['move'], 'SENSED', SENSED), getattr(p['move'], 'HOLDS', True)
-        p['pass'] = _played().laid(g, world, p)
+        p['pass'] = played_core().laid(g, world, p)
 
 
 def _pulled(g):

@@ -153,7 +153,7 @@ class Followed:
         self.track.append(d.xpos[self.hands].ravel().tolist())
         if g['t'] - self.told_at >= 1.0 / look.RATE_HZ:
             self.told_at = g['t']
-            self.rows.append(scenarios._row(g, w))
+            self.rows.append(scenarios.row(g, w))
 
     def against_take(self, stunt_key) -> dict[str, Any]:
         """The stunt against its take: {moved, far_sig, far_all, met, stood, jerk, score, reasons}."""

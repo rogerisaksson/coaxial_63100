@@ -223,7 +223,7 @@ def _check_cross_section(report):
     report.check('the cross-section refuses positions fewer than its dots: none read past them',
                  short is False and whole is True, (short, whole))
 
-    lib = raster_draw._lib()
+    lib = raster_draw.library()
     if lib is None:
         return
     g11 = np.array([0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1e9])     # every sample on the bore's line

@@ -22,7 +22,7 @@ static double norm3(const wbc_blas_t *l, const double x[3])
   return sqrt(wbc_dot(l, x, 1, x, 1, 3));
 }
 
-/** borne._room: segment `k`'s room round a point `local` of it along the floor - its nearest capsule's radius, at a
+/** borne.skin_room: segment `k`'s room round a point `local` of it along the floor - its nearest capsule's radius, at a
     tie the smaller (Python's min of (gap, radius)) -; 0 with none. */
 static double room_of(const wbc_borne_t *b, int k, const double local[3])
 {

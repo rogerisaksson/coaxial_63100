@@ -114,7 +114,7 @@ def _epi(lib, height, width, fine):
 def _check_vision(report):
     import numpy as np
     from tools.cores import vision
-    lib = vision._lib()
+    lib = vision.library()
     if lib is None:
         return
     # 50001 areas each way: more of them than an int32 place tells apart, with no product past an int32 before

@@ -140,7 +140,7 @@ def _sunk(spots, face, way, axis, head, kind='torx'):
     out, skin = [], face + way * MARK_M
     for at in spots:
         out += m.prism(m.circle(head[0], 6 if kind == 'nut' else 16, at), face - way * head[1], skin, em.BOLT, axis)
-        tip = {'torx': m._socket('torx', 0.5 * head[0]), 'nut': m.circle(0.5 * head[0], 12),
+        tip = {'torx': m.socket_outline('torx', 0.5 * head[0]), 'nut': m.circle(0.5 * head[0], 12),
                # known(form: a cross dowel's slot, shares of its radius)
                'barrel': np.array([(-0.8, -0.12), (0.8, -0.12), (0.8, 0.12), (-0.8, 0.12)]) * head[0]}[kind] + at
         out += m.prism(tip, skin, skin + way * SKIN_M, STEEL if kind == 'nut' else em.VOID, axis)

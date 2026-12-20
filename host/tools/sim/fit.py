@@ -276,7 +276,7 @@ def parts(angles):
     return out, rides
 
 
-def _points(part, n=12):
+def part_points(part, n=12):
     """Points over a part's surface or axis, and the radius they stand for."""
     if part[0] == 'tube':
         _k, a, b, r = part
@@ -405,7 +405,7 @@ def clearances(worst=10, csv=None):
         parts_, rides = parts(angles)
         names = sorted(parts_)
         for i, a in enumerate(names):
-            pa, ra = _points(parts_[a])
+            pa, ra = part_points(parts_[a])
             if a.startswith('rod_'):
                 pa = pa[np.linalg.norm(pa - pa[-1 if a.endswith('+') else 0], axis=1)
                         > END_KEEP_M]
@@ -440,7 +440,7 @@ def drawn(dressed):
         if not name.startswith(('drive_', 'gear_', 'inv_', 'board_', 'rod_', 'gimbal_', 'frame_')):
             continue
         name = _stack(name)
-        points, radius = _points(part)
+        points, radius = part_points(part)
         best = np.full(len(points), np.inf)
         for rings, turn, spot in worn:
             best = np.minimum(best, excess((points - spot) @ turn, rings))

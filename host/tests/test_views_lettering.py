@@ -2,7 +2,7 @@
 import os
 import sys
 
-from test_views_marks import _drawn
+from test_views_marks import drawn
 from tools.dev.focus import chosen
 from views_kit import Report
 
@@ -90,7 +90,7 @@ def test_lettering_across_a_guards_header_read_up_close(report):
             return (sum(int(dots.sum()) for dots, _hue, how in got if how == lit.ALONE),
                     max((float(dots.max()) for dots, _hue, how in got if how == lit.TINT), default=0.0))
         far, mid, short, close = (lettered(zoom) for zoom in (1.0, 8.0, fills / 1.1, fills * 1.1))
-        cells = len(_drawn(gynoid.render(stand, 110, 50, yaw=yaw, pitch=0.0, zoom=fills * 1.1, pan=pan, dressed=False), marks.LETTER))
+        cells = len(drawn(gynoid.render(stand, 110, 50, yaw=yaw, pitch=0.0, zoom=fills * 1.1, pan=pan, dressed=False), marks.LETTER))
         report.check("a label is read only where its joint's drive spans the view's shorter side: from afar, at a zoom "
                      "of 8 and just short of that its box tinted by its tone, no glyph; just past it its glyphs, in its "
                      "ink", far[0] == mid[0] == short[0] == 0 and min(far[1], mid[1], short[1]) > 0.1 and close[0] > 100

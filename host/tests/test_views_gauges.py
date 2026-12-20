@@ -156,7 +156,7 @@ def test_the_sweep_decays_behind_the_needle(report):
             for i in range(40):
                 clock[0] = i * 0.05
                 span = math.radians((180.0 + way * 3.0 * i) % 360.0)
-                glow = dial._glow(trail, span, clock[0])
+                glow = dial.glowed(trail, span, clock[0])
                 at = int(span / (2.0 * math.pi) * dial.TRAIL_BINS) % dial.TRAIL_BINS
                 if i < 5:
                     continue
@@ -185,7 +185,7 @@ def test_the_sweep_decays_behind_the_needle(report):
     try:
         for i in range(10):
             clock[0] = i * 0.05
-            dial._glow(trail, math.radians(180.0 + 3.0 * i), clock[0])
+            dial.glowed(trail, math.radians(180.0 + 3.0 * i), clock[0])
         glow = trail['glow']
     finally:
         dial.time.monotonic = real

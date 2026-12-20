@@ -157,7 +157,7 @@ extern "C" __global__ void backed(const float* total, long long* best, int H, in
 _BLOCK = 256
 
 
-def _np():
+def numpy_once():
     os.environ.setdefault('OPENBLAS_NUM_THREADS', '1')
     import numpy
     return numpy
@@ -184,7 +184,7 @@ def grey(rgb, xp):
 
 def boxed(a, r, xp=None):
     """`a` summed over (2r+1)^2 windows, edges clipped."""
-    xp = xp or _np()
+    xp = xp or numpy_once()
     if xp.__name__ == 'numpy' and getattr(a, 'dtype', None) == xp.int64 and getattr(a, 'ndim', 0) == 2:
         from tools.cores import vision
         got = vision.box_i64(a, r)
@@ -347,7 +347,7 @@ def array_disparity(left, right, xp, card=False):
 
 def cpu_disparity_twin(left, right):
     """(disparity px, kept) computed on the CPU in NumPy alone."""
-    return array_disparity(left, right, _np())
+    return array_disparity(left, right, numpy_once())
 
 
 def cpu_disparity(left, right):

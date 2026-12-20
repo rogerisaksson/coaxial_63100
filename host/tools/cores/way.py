@@ -23,16 +23,16 @@ _way_tls = threading.local()
 
 def current() -> bool:
     """Whether `way.c` is already loaded or compiled on disk for this host."""
-    return _lib.cache_info().currsize > 0 or build.is_built(WAY_SOURCES, WAY_INCLUDES, 'way', WAY_FLAGS)
+    return library.cache_info().currsize > 0 or build.is_built(WAY_SOURCES, WAY_INCLUDES, 'way', WAY_FLAGS)
 
 
 def ensure():
     """Compile and load `way.c` if a host C compiler is available."""
-    return _lib()
+    return library()
 
 
 @functools.lru_cache(maxsize=1)
-def _lib():
+def library():
     """Compile and load `way.c` with `wbc_libm.c`, or return `None` without a C compiler."""
     if build.find_cc() is None:
         return None
@@ -79,7 +79,7 @@ def _f64(a, *shape):
 
 def apart(points, centres, axes, half):
     """`(N, M)` floor distances from `points` to footprints `(centres, axes, half)` in C."""
-    lib = _lib()
+    lib = library()
     if lib is None:
         return None
     pts, c_arr = _f64(points, -1, 2), _f64(centres, -1, 2)
@@ -121,7 +121,7 @@ def _at(a):
 
 def costed(points, centres, axes, half, margin0, aperture, clear_cfg, *, unk_cfg, seen, clear_first: bool):
     """`(N,)` fused obstacle costmap in C, bit-for-bit equal to `obstacles.costed`."""
-    lib = _lib()
+    lib = library()
     if lib is None:
         return None
     pts, m_things = _f64(points, -1, 2), len(margin0)
@@ -158,7 +158,7 @@ def _turned(phi):
 
 def gaps(poses, phi, k_dirs: int, meets, toward, centres, axes, *, half):
     """`(N, M)` separating-axis pose-to-thing gaps in C, bit-for-bit equal to `footprint.gaps_twin`."""
-    lib = _lib()
+    lib = library()
     if lib is None:
         return None
     p_arr = np.ascontiguousarray(poses, dtype=np.float64).reshape(-1, 3)
@@ -210,7 +210,7 @@ def _astar_scratch(ncells: int):
 
 def astar(cost, start: tuple[int, int], goal: tuple[int, int]):
     """8-way minimum-cost grid path from `start` to `goal` in C, or `None` without C."""
-    lib = _lib()
+    lib = library()
     if lib is None:
         return None
     c_arr = np.ascontiguousarray(cost, dtype=np.float64)
@@ -235,7 +235,7 @@ def astar(cost, start: tuple[int, int], goal: tuple[int, int]):
 
 def nearest_free(blocked, cell: tuple[int, int]):
     """Nearest free `(i, j)` cell of 2D bool `blocked` in C, or `None` without C."""
-    lib = _lib()
+    lib = library()
     if lib is None or getattr(blocked, 'ndim', 0) != 2:
         return None
     b_arr = np.ascontiguousarray(blocked, dtype=np.uint8)
@@ -249,7 +249,7 @@ def nearest_free(blocked, cell: tuple[int, int]):
 
 def walked(cells, start: tuple[int, int], d0: float, cell_m: float):
     """8-way Dijkstra distance field `(nx, nz)` from `start` over free `cells` in C."""
-    lib = _lib()
+    lib = library()
     if lib is None or getattr(cells, 'ndim', 0) != 2:
         return None
     b_arr = np.ascontiguousarray(cells, dtype=np.uint8)
@@ -279,7 +279,7 @@ def _shapes_ok(ncells: int, movers, wake_t, low, slopes, crowd) -> bool:
 
 def shaped(base, grid_pts, th_cfg, mov_cfg, low_cfg, slp_cfg, crd_cfg):
     """Bit-exact `(nx, nz)` shaped costmap in C (`wy_shaped`), or `None` without C."""
-    lib = _lib()
+    lib = library()
     if lib is None or getattr(base, 'ndim', 0) != 2:
         return None
     b_arr = np.ascontiguousarray(base, dtype=np.float64)

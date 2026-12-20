@@ -1,6 +1,6 @@
 """The face painted at once: glow, exposure, halftone and rim on arrays.
 
-Cell for cell what shading's passes paint one cell at a time (`wireframe._paint`, the reference
+Cell for cell what shading's passes paint one cell at a time (`wireframe.paint_face`, the reference
 test_paint holds this to). tanh, pow and exp go through Python's own, element by element:
 numpy's SIMD builds of them (SVML on Linux) differ from libm by an ulp, and a rounded glyph or
 tone with it.
@@ -227,7 +227,7 @@ def _rim(face, glyph, tone, heat, colour):
 
 def painted(cells, cam, m, colour, persist, foreign):
     """(cells, codepoints, packed tones or -1) for every cell the face marks, row by row:
-    `wireframe._paint`'s glow, halftone, rim, outline and edge, each over the last."""
+    `wireframe.paint_face`'s glow, halftone, rim, outline and edge, each over the last."""
     from coaxial.model.blocks import numpy as np
     from coaxial.graphics import strokes
     from tools.cores import raster_board

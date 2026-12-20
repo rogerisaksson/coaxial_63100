@@ -25,7 +25,7 @@ import sys
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 
 from machine.process.introspect import RECORDINGS
-from tools.sim.strides import faces, _gap, lean, mid, _out, p, roll, walked
+from tools.sim.strides import faces, gap, lean, mid, _out, p, roll, walked
 
 #: The head's rest pitch in the neck's offset (`figure.SEGMENTS`: 0.09 up, 0.012 on), deg.
 HEAD_REST = math.degrees(math.atan2(0.012, 0.09))
@@ -79,8 +79,8 @@ MEASURES = (
     ('knee L', 'deg', lambda r, ref: float(r['left_knee'])),
     ('head pitch', 'deg', lambda r, ref: lean(p(r, 'neck'), p(r, 'head')) - HEAD_REST),
     ('hip roll L', 'deg', lambda r, ref: float(r['left_hip_roll'])),
-    ('thigh gap', 'mm', lambda r, ref: _gap(r, False)),
-    ('jeans gap', 'mm', lambda r, ref: _gap(r, True)),
+    ('thigh gap', 'mm', lambda r, ref: gap(r, False)),
+    ('jeans gap', 'mm', lambda r, ref: gap(r, True)),
     ('pelvis faces', 'deg', lambda r, ref: faces(r, 'pelvis')),
     ('head faces', 'deg', lambda r, ref: faces(r, 'head')),
     ('hands out', 'mm', lambda r, ref: 1e3 * max(

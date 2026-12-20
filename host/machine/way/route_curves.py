@@ -20,7 +20,7 @@ def cell(x, z):
     return (int(math.floor((x - voxels.X_M[0]) / voxels.CELL_M)), int(math.floor((z - voxels.Z_M[0]) / voxels.CELL_M)))
 
 
-def _free(cells, cell):
+def cell_free(cells, cell):
     return 0 <= cell[0] < cells.shape[0] and 0 <= cell[1] < cells.shape[1] and not cells[cell]
 
 
@@ -112,14 +112,14 @@ def widest(cells, p, a, b, lo, hi, cap_in=math.inf, *, cap_out=math.inf, stop=Fa
         return tau <= cap_in + 1e-6 and need_out <= cap_out + 1e-6
 
     def free(r):
-        return fits(r) and all(_free(cells, cell(x, z)) for x, z in _arc(p, a, b, r))
+        return fits(r) and all(cell_free(cells, cell(x, z)) for x, z in _arc(p, a, b, r))
 
     def padded(r):
         if not fits(r):
             return False
         for x, z in _arc(p, a, b, r):
             ci, cj = cell(x, z)
-            if not all(_free(cells, (ci + di, cj + dj)) for di, dj in ((0, 0), (1, 0), (-1, 0), (0, 1), (0, -1))):
+            if not all(cell_free(cells, (ci + di, cj + dj)) for di, dj in ((0, 0), (1, 0), (-1, 0), (0, 1), (0, -1))):
                 return False
         return True
 

@@ -201,7 +201,7 @@ def test_the_robots_world_steps_in_c_as_in_python(report, _c):
                 # nudged past its stir each 50th pass and put back
                 v, nudged = int(held[0][0]), k % 50 == 0
                 kept, d.qvel[v] = float(d.qvel[v]), loose.SLIDE_M_S if nudged else float(d.qvel[v])
-                tally['apart'] += held[7](d) != loose._woke(d, held, 0.5 * loose.SLIDE_M_S)
+                tally['apart'] += held[7](d) != loose.woke_now(d, held, 0.5 * loose.SLIDE_M_S)
                 tally['held'], tally['woke'], d.qvel[v] = tally['held'] + 1, tally['woke'] + nudged, kept
             for below in (math.inf, 0.05):
                 c = steps.paired(a, *masks, below)

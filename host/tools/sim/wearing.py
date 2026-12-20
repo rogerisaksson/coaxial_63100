@@ -48,7 +48,7 @@ def judged(speed, later, after, course):
     from machine.identify import wear
     from machine.process import worker
     from machine.body.figure import JOINTS
-    s, w = case._laid()
+    s, w = case.laid()
     g = s['g']
     world, m = g['world'], g['world'].model
 

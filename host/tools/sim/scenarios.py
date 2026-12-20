@@ -99,7 +99,7 @@ def placed(s, scene):
     worker.apply(s, {'scenario': scene})
 
 
-def _row(g, world):
+def row(g, world):
     """The robot's look's row now, as the page records it (`humanoid_keys.row`)."""
     from machine.body.figure import JOINTS
     from terminal.views.humanoid_keys import HEADER, row
@@ -213,7 +213,7 @@ class _Run:
         self.track.append((g['t'], *d.qpos[0:3].tolist(), *d.xpos[self.jerked].ravel().tolist()))
         if g['t'] - self.told_at >= 1.0 / look.RATE_HZ:
             self.told_at = g['t']
-            self.rows.append(_row(g, self.world))
+            self.rows.append(row(g, self.world))
         if g['n'] % 10 == 0:
             self._touched(g)
 

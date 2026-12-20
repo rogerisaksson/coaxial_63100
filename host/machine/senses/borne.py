@@ -56,7 +56,7 @@ PROP_ENGAGE, PROP_RELEASE = _CMP['schmitt-high-engage-fz'], _CMP['schmitt-low-re
 PROP_DWELL_S, PROP_BLANK_S = 1e-3 * _CMP['min-state-dwell-ms'], 1e-3 * _CMP['impact-blanking-window-ms']
 
 
-def _room(k, local):
+def skin_room(k, local):
     """(3,) m, skin segment `k`'s room round a point `local` of it (its frame): along the floor the radius of its
     capsule nearest the point, none a point."""
     gaps = []
@@ -160,7 +160,7 @@ def _add_points(b, s, borne, felt, box, contacts):
     axis = int(np.argmax(np.abs(nrm)))
     patch = 2 * axis + int(nrm[axis] < 0.0) + CARPAL * (1 + side) * int(carpal) + LET * (1 + side) * let
     for share, local in _points(k, push, at_k):
-        p, room = b.d.xpos[body] + R @ local, _room(k, local)
+        p, room = b.d.xpos[body] + R @ local, skin_room(k, local)
         low, high = np.where(prop, np.minimum(low, p - room), low), np.where(prop, np.maximum(high, p + room), high)
         b.mj.mj_jac(b.m, b.d, jp, jr, p, body)
         J = jp[:, :b.n].copy()

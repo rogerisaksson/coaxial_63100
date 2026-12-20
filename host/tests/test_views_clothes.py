@@ -6,7 +6,7 @@ import tempfile
 from typing import Any
 
 from machine.body.mechatronics import COAX
-from test_views_likeness import _figure, garments
+from test_views_likeness import dressed_figure, garments
 from tools.dev.focus import chosen
 from views_kit import Report
 
@@ -51,7 +51,7 @@ def test_nothing_stands_out_of_its_clothes(report):
         'stand', 'squat', 'sit', 'bow', 'stride', 'shoulder +135', 'hip -90', 'knee +90', 'swing', 'raise', 'reach')]
     with tempfile.TemporaryDirectory() as folder:
         path = os.path.join(folder, 'figure.obj')
-        _figure(path)
+        dressed_figure(path)
         garments(folder)
         body = gynoid.body(like=path)
     names, starts = [p[0] for p in body.parts], [lo for lo, _hi in body.spans]

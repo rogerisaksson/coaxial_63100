@@ -116,13 +116,13 @@ def _aired(there):
     import numpy as np
     from scipy.spatial import KDTree
     from tools.render import knee_mount as km, trunk_clamped as tc, trunk_laid as tl
-    points, (rolls, pitches), air = km._points(there, STEP_M), tl.travel(), math.inf
+    points, (rolls, pitches), air = km.points(there, STEP_M), tl.travel(), math.inf
     stood = [t for link in ('pelvis', 'hips') for part in tc.links()[link].values() for t in part]
     for roll in np.linspace(*rolls, POSES):
         for pitch in np.linspace(*pitches, POSES):
             still = [t for (link, _name), part in tc.moved(float(roll), float(pitch)).items() if link != 'chest' for t in part]
             turn = tl.turn(float(roll), float(pitch))[1]
-            air = min(air, float(KDTree(km._points(still + stood, STEP_M)).query(points @ turn.T)[0].min()))
+            air = min(air, float(KDTree(km.points(still + stood, STEP_M)).query(points @ turn.T)[0].min()))
     return air
 
 

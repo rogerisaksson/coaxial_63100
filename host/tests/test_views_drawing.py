@@ -70,7 +70,7 @@ def test_the_teeth_keep_their_length_and_a_shared_cell_goes_to_the_most(
         for deg in range(0, 360, 30):
             frame, _lit = cross_section.raster(
                 6.0, 24, 28, 46, 18, None,
-                cross_section._drive((30.0, -15.0, -15.0)), pointer_deg=None,
+                cross_section.drive_shares((30.0, -15.0, -15.0)), pointer_deg=None,
                 left=None, right=None, top=None, bottom=None, aspect=aspect)
             for row, cells in enumerate(frame.tally):
                 for col, tally in enumerate(cells):
@@ -98,7 +98,7 @@ def test_a_line_keeps_the_cell_it_shares_with_an_area(report):
         for deg in (0.0, 6.0, 12.0, 18.0):
             frame, _lit = cross_section.raster(
                 deg, 24, 28, 46, 18, None,
-                cross_section._drive((30.0, -15.0, -15.0)), pointer_deg=None,
+                cross_section.drive_shares((30.0, -15.0, -15.0)), pointer_deg=None,
                 left=None, right=None, top=None, bottom=None, aspect=aspect)
             for row, cells in enumerate(frame.tally):
                 for col, tally in enumerate(cells):
@@ -147,7 +147,7 @@ def test_a_line_keeps_the_cell_it_shares_with_an_area(report):
         for deg in range(0, 360, 30):
             frame, _lit = cross_section.raster(
                 6.0, 24, 28, 46, 18, float(deg),
-                cross_section._drive((30.0, -15.0, -15.0)), pointer_deg=41.0,
+                cross_section.drive_shares((30.0, -15.0, -15.0)), pointer_deg=41.0,
                 left=[(0.3, cross_section.SOA_OK)] * 8, right=[(0.3, cross_section.SOA_OK)] * 8,
                 top=None, bottom=[(0.3, cross_section.SOA_WARN), (0.3, cross_section.WATTS)],
                 aspect=aspect)

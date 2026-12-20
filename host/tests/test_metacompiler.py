@@ -80,8 +80,8 @@ def test_a_build_compiled_anew_is_its_cache(r):
     """Both compilers run again from their specs give what `.cache/compiled` holds, bit for bit."""
     from machine.aircraft import compile as craft
     from machine.body import compile as body
-    st = body._subtrees()
-    fresh = {'subtrees': st, 'servos': body._servos(st), 'gait': body._gait(st)}
+    st = body.solve_subtrees()
+    fresh = {'subtrees': st, 'servos': body.solve_servos(st), 'gait': body.solve_gait(st)}
     kept = {'subtrees': body.subtrees(), 'servos': body.servos(), 'gait': body.gait()}
     off = [k for k in fresh if _plain(fresh[k]) != _plain(kept[k])]
     r.check('its body\'s subtrees, servos and gait compiled anew are the cached', not off, off)
@@ -183,8 +183,8 @@ def test_the_specs_inputs_only_fall(r):
 def test_a_builds_drives_are_stated_once(r):
     """`[drives]` lays stacks from motor groups and base gearbox/inverter; packs follow mount count."""
     from machine.body import dclink, mechatronics
-    one = mechatronics._stacks({}, {'gearbox': 'B', 'inverter': 'I', 'motors': {'M': ['a', 'b'], 'N': ['c']}})
-    two = mechatronics._stacks(one, {'motors': {'P': ['b']}, 'gearboxes': {'A': ['b', 'c']}})
+    one = mechatronics.build_stacks({}, {'gearbox': 'B', 'inverter': 'I', 'motors': {'M': ['a', 'b'], 'N': ['c']}})
+    two = mechatronics.build_stacks(one, {'motors': {'P': ['b']}, 'gearboxes': {'A': ['b', 'c']}})
     r.check('a motor a group of kinds, one gearbox and one inverter on each, in the kinds\' order',
             list(one.items()) == [('a', ['M', 'B', 'I']), ('b', ['M', 'B', 'I']), ('c', ['N', 'B', 'I'])], one)
     r.check('a variant moves the kinds it names alone, each in its place, its base as it was',
@@ -304,9 +304,9 @@ def test_trunk_pair_mounts_boards_and_transitive_sources(r):
     """Mutually exclusive `[mounts]`/`[boards]` modes replace cleanly, broken `stack_on` raises,
     `body_sources` tracks solver modules, and a cardan trunk pair (`waist` held) compiles cleanly."""
     from machine.body import mechatronics
-    mm = mechatronics._merged({'mounts': {'spine_roll': {'on': 'pelvis', 'z_m': 0.005}}},
+    mm = mechatronics.merged_table({'mounts': {'spine_roll': {'on': 'pelvis', 'z_m': 0.005}}},
                               {'mounts': {'spine_roll': {'x_m': -0.04, 'face': '-x'}}})
-    mb = mechatronics._merged({'boards': {'ankle': {'stack_on': 'knee', 'gap_m': 0.001}}},
+    mb = mechatronics.merged_table({'boards': {'ankle': {'stack_on': 'knee', 'gap_m': 0.001}}},
                               {'boards': {'ankle': {'on': 'shank', 'at': [0.0, -0.1, 0.0], 'face': 'x'}}})
     srcs = {os.path.basename(p) for p in mechatronics.body_sources()}
     r.check('inheritance drops superseded mount/board keys and hashes transitive solver modules',
@@ -331,7 +331,7 @@ def test_trunk_pair_mounts_boards_and_transitive_sources(r):
         'b0 = copy.deepcopy(mechatronics.robot("gynoid_mesomorph_medium_coax"))',
         'ov = json.loads(sys.argv[1]); ov["stacks"] = {**b0["stacks"], "spine": ["MN6007", "B45", "coaxial_63100"],'
         ' "spine_roll": ["MN6007", "B45", "coaxial_63100"]}',
-        'bt = mechatronics._merged(b0, ov); mechatronics.robot = lambda name=None: bt',
+        'bt = mechatronics.merged_table(b0, ov); mechatronics.robot = lambda name=None: bt',
         'from machine.body import compile as body, drives, peripherals, skeleton',
         'from coaxial.graphics import mechanism; from tools.sim import bom, fit',
         'st = body._subtrees(); sv, gt = body._servos(st), body._gait(st); bad = False',

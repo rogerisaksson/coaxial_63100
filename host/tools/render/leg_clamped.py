@@ -265,7 +265,7 @@ def _shank_cached(robot):
     out['fork'] = fork
     face_f = y_b + em.SEAT_M
     e = sockets.bored(r_s, em.BORE_R)
-    dress, limb = em._limb(face_f, 1.0, r_s, -e, 'torx', False, foot_ld)
+    dress, limb = em.limb_seat(face_f, 1.0, r_s, -e, 'torx', False, foot_ld)
     out['fork flange'] = [(tri + (bone, 0.0, ahead), c) for tri, c in dress + limb]
     _top, low = kc.seats(ahead)
     out['shank tube'] = m.prism(m.circle(r_s, TUBE_N, (bone, ahead)), face_f + em.FLANGE_M,
@@ -308,9 +308,9 @@ def stop(ahead, step=2.5, coarse=4):
     still = dict(still, **thigh(ahead))
     moving = dict({k: v for k, v in turning.items() if k != 'output ring'}, **shank())
     h = km.NEAR_M
-    a = km._points([t for v in still.values() for t in v])
+    a = km.points([t for v in still.values() for t in v])
     near = km.tree(a)
-    pts = km._points([t for v in moving.values() for t in v])
+    pts = km.points([t for v in moving.values() for t in v])
     turns = np.arange(0.0, drives.TRAVEL['knee'][1] + 0.1, step)
 
     def hit(i):
@@ -336,7 +336,7 @@ def _air(still, low, deg):
         tris = np.array([tri for tri, _c in part])
         by = tris[np.all((tris.max(axis=1) > lo) & (tris.min(axis=1) < hi), axis=1)]
         if len(by):
-            gaps.append((float(tree.query(km._points([(tri, 0) for tri in by], STEP_M))[0].min()), name))
+            gaps.append((float(tree.query(km.points([(tri, 0) for tri in by], STEP_M))[0].min()), name))
     return min(gaps, default=(1.0, None))
 
 
@@ -347,7 +347,7 @@ def folded():
     from machine.body import drives
     _p, _c, _still, turning = kc.bodies(ahead=stated())
     moving = dict({k: v for k, v in turning.items() if k != 'output ring'}, **shank())
-    return _air(thigh(stated()), km._points([t for v in moving.values() for t in v], STEP_M), drives.TRAVEL['knee'][1])
+    return _air(thigh(stated()), km.points([t for v in moving.values() for t in v], STEP_M), drives.TRAVEL['knee'][1])
 
 
 def heel(step=2.5):
@@ -358,7 +358,7 @@ def heel(step=2.5):
     import numpy as np
     from machine.body import drives
     still, met = hip(), None
-    low = km._points([t for k, v in shank().items() if k in HEEL for t in v], STEP_M)
+    low = km.points([t for k, v in shank().items() if k in HEEL for t in v], STEP_M)
     for deg in np.arange(drives.TRAVEL['knee'][1], 0.0, -step):     # back from the fold's end: the first that clears
         gap, name = _air(still, low, deg)
         if gap >= em.CLEAR_M:

@@ -117,7 +117,7 @@ def _thigh(dressed):
     return tuple(out)
 
 
-def _gap(r, dressed):
+def gap(r, dressed):
     """The least distance between the thighs' surfaces as drawn, crotch to knee, mm."""
     def down(side):
         hip, knee = p(r, side + '_thigh'), p(r, side + '_shank')
@@ -168,8 +168,8 @@ WALK = (
     ('feet apart', 'mm', lambda rs: _mean(abs(p(r, 'left_foot')[0] - p(r, 'right_foot')[0])
                                           for r in rs if float(r['left_load']) > 60.0
                                           and float(r['right_load']) > 60.0) * 1e3),
-    ('thigh gap', 'mm', lambda rs: min(_gap(r, False) for r in rs)),
-    ('jeans gap', 'mm', lambda rs: min(_gap(r, True) for r in rs)),
+    ('thigh gap', 'mm', lambda rs: min(gap(r, False) for r in rs)),
+    ('jeans gap', 'mm', lambda rs: min(gap(r, True) for r in rs)),
     ('ankle ahead at landing', 'mm', lambda rs: _mean(
         p(b, 'left_foot')[2] - p(b, 'left_thigh')[2] for _a, b in _landings(rs)) * 1e3),
     ('toes behind at lift', 'mm', lambda rs: _mean(

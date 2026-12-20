@@ -48,7 +48,7 @@ def _ints(vector):
 
 
 @functools.lru_cache(maxsize=None)
-def _laid():
+def library_laid():
     """The library typed and the move's tables filled from `machine.moves.scoot`, wbc_scoot_t's size the C's."""
     lib = wbc.library()
     lib.wbh_scoot_size.restype = ctypes.c_int
@@ -71,7 +71,7 @@ def _laid():
 
 def laid(q_deg, t):
     """`machine.moves.scoot.laid` in C: the move's state as it begins, bracing."""
-    lib, _tables = _laid()
+    lib, _tables = library_laid()
     state = np.zeros(py.AIMED + 1)
     lib.wbh_scoot_laid(state.ctypes.data)
     return state
@@ -81,7 +81,7 @@ def laid(q_deg, t):
 def step(state, cmd, q_deg, t, dt, pitch, hands, left, right, back, turn, heading):
     """`machine.moves.scoot.step` in C on `state` and `cmd` (contiguous float64, laid over in place) and the robot's
     senses."""
-    lib, tables = _laid()
+    lib, tables = library_laid()
     if not (isinstance(state, np.ndarray) and state.dtype == np.float64 and state.flags.c_contiguous
             and state.size >= py.AIMED + 1):
         raise ValueError('scoot state must be contiguous float64 of size >= %d' % (py.AIMED + 1))

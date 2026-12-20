@@ -29,7 +29,7 @@ def read(size, cam):
     return cam['scale'] / cam['distance'] * size >= min(cam['width'], cam['height'])
 
 
-def _dots(a, b, m, cam, centre, depth, value=None, *, bare=False):
+def segment_dots(a, b, m, cam, centre, depth, value=None, *, bare=False):
     """The dots (`depth`'s shape, bool) of the segments from `a` to `b` (n, 3 each, world) seen
     through the view `m` about `centre` by the fine camera `cam`: a dot a step of a segment's
     longer side, where no more than PROUD_M of what `depth` tells stands before it - with `bare`
@@ -91,6 +91,6 @@ def layers(body, laid, m, cam, centre, depth):
         off = off / np.maximum(np.linalg.norm(off, axis=1, keepdims=True), 1e-12) * turn[:, None]
         faced = off @ np.asarray(m).reshape(3, 3)[2] > FACING
         a, b = ((p + c[:, :1] * e1 + c[:, 1:2] * e2 + c[:, 2:] * off)[faced] for c in (first, last))
-        dots = _dots(a, b, m, cam, centre, depth, None if glyphs else labels[6][pick][faced])
+        dots = segment_dots(a, b, m, cam, centre, depth, None if glyphs else labels[6][pick][faced])
         out += [(dots, LETTER, how)] if dots is not None else []
     return out

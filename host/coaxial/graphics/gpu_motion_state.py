@@ -238,8 +238,8 @@ def warm_craft(render_fn, rotor_count, lit=None, ways=False, field=None):
     from coaxial.graphics import avionics, foc_panel, gpu_motion, onboard, retro_meters, scenery, shapes
     from machine.aircraft import airfield, grounds
     from tools.cores import raster_braille, raster_retro
-    raster_braille._lib()
-    raster_retro._lib()
+    raster_braille.library()
+    raster_retro.library()
     wb = gpu_motion.world_blur_for(lit)
     course_field: Any = grounds if field is None else field
     rot_parked = [WARM_PARKED] * rotor_count
@@ -281,8 +281,8 @@ def warm_gynoid(render_fn, lit=None):
     from coaxial.graphics import gpu_motion, likeness, retro_meters
     from machine.body import figure
     from tools.cores import raster_braille, raster_retro
-    raster_braille._lib()
-    raster_retro._lib()
+    raster_braille.library()
+    raster_retro.library()
     gpu_motion.mesh_blur_for(lit)
     root = ((0.0, figure.standing(), 0.0), figure.IDENT)
     render_fn(figure.stand(), 16, 8, lit=lit, like=likeness.FOUND, own_head=True, built=True, root=root, clock=0.0)

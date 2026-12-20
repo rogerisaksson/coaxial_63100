@@ -21,7 +21,7 @@ import math
 import threading
 
 from machine import libm
-from machine.eyes.stereo import BASELINE_M, FOVY_DEG, H, W, WINDOW, array_disparity, boxed, _np, card, cpu_disparity, indices
+from machine.eyes.stereo import BASELINE_M, FOVY_DEG, H, W, WINDOW, array_disparity, boxed, numpy_once, card, cpu_disparity, indices
 
 #: The robot's eyes' focal length, px (`sight.focal`).
 F = (H / 2.0) / libm.tan(math.radians(FOVY_DEG) / 2.0)
@@ -48,7 +48,7 @@ def host(a):
 def _areas(a, xp=None):
     """(FINE H - FINE + 1, FINE W - FINE + 1, ..) int64: a finer picture's sums over FINE x FINE from each pixel on,
     on array module `xp` (numpy's without)."""
-    xp = xp or _np()
+    xp = xp or numpy_once()
     i = xp.asarray(a).astype(xp.int64)
     h, w = _AREAS
     return sum((i[r:r + h, c:c + w] for r in range(FINE) for c in range(FINE)), xp.zeros((h, w) + i.shape[2:], xp.int64))
@@ -56,7 +56,7 @@ def _areas(a, xp=None):
 
 def turn(w):
     """(3, 3) the turn about `w` (3,) by its length, rad (Rodrigues')."""
-    np = _np()
+    np = numpy_once()
     w = np.asarray(w, float)
     a = float(np.linalg.norm(w))
     if a == 0.0:
@@ -82,7 +82,7 @@ def _freeze_arrays(item):
 def _planes(left_R, right_R, line):
     """(the line's length B, the planes' frame E, their gaze's bearing off square beta) of `Laid` for eyes turned `left_R`
     and `right_R` and `line` apart."""
-    np = _np()
+    np = numpy_once()
     B = float(np.linalg.norm(line))
     if not (B > 1e-9):
         raise ValueError('coincident stereo baseline')
@@ -112,7 +112,7 @@ class Laid:
     card's where one answers (`matched`), `at` and `on` read on the CPU."""
 
     def __init__(self, left_R, right_R, line=None, xp=None):
-        np = _np()
+        np = numpy_once()
         self.xp, self._host, self._inner, self._key = xp or np, {}, None, None
         xp = self.xp
         lr = np.ascontiguousarray(left_R, dtype=float)
@@ -163,7 +163,7 @@ class Laid:
         the finer picture's FINE x FINE sums `_areas`, weights (4, H W) in 2^BITS squared) about it there."""
         xp = self.xp
         d = rays @ xp.asarray((R.T @ self.E).T)
-        if xp is _np():
+        if xp is numpy_once():
             from tools.cores import vision
             got = vision.epi_from_d(d, H, W, F, BITS, FINE)
             if got is not None:
@@ -193,7 +193,7 @@ class Laid:
         """`warped` on its array module."""
         xp = self.xp
         (at, wt), a = self._four[k], xp.asarray(img)
-        if in_c and xp is _np() and a.dtype == xp.uint8 and a.shape == (FINE * H, FINE * W, 3) and FINE == 2:
+        if in_c and xp is numpy_once() and a.dtype == xp.uint8 and a.shape == (FINE * H, FINE * W, 3) and FINE == 2:
             from tools.cores import vision
             got = vision.warp_u8(a, at, wt, self._on[k], H, W, BITS)
             if got is not None:
@@ -219,7 +219,7 @@ class Laid:
                     if self._key in _LAID_CACHE:
                         _LAID_CACHE[self._key] = _LAID_CACHE[self._key][:-1] + (inner,)
             self._inner = inner
-        if xp is _np():
+        if xp is numpy_once():
             from tools.cores import vision
             got = vision.epi_kept(self._inner[0], self._inner[1], disp, H, W)
             if got is not None:
@@ -233,7 +233,7 @@ def points(rows, cols, disp, beta, fv, B=BASELINE_M):
     eyes `B` m apart: on its row's plane where its bearings from both eyes meet. Square to the robot's eyes' line
     (`beta` 0, `fv` F) a parallel pair's, B times its pixel's offsets over its disparity - a disparity under a
     thousandth of a pixel its thousandth."""
-    np = _np()
+    np = numpy_once()
     t = (H / 2.0 - rows) / fv
     c = 1.0 / np.sqrt(1.0 + t * t)
     tb = libm.tan(beta)
@@ -254,8 +254,8 @@ def matched(left, right, left_R, right_R, line=None):
     (`stereo.disparity`'s) where both lie (`Laid.kept`) - laid and matched on the card where one answers
     (`stereo.card`), else on the CPU, CI's: laid on the CPU beside the card's match a look's rays and warps
     were 386 ms of its 782 -; each returned on the CPU."""
-    xp = card() or _np()
+    xp = card() or numpy_once()
     laid = Laid(left_R, right_R, line, xp)
     a, b = laid._warped(left, 0), laid._warped(right, 1)
-    disp, kept = cpu_disparity(a, b) if xp is _np() else array_disparity(a, b, xp, card=True)
+    disp, kept = cpu_disparity(a, b) if xp is numpy_once() else array_disparity(a, b, xp, card=True)
     return host(a), host(b), host(disp), host(kept & laid._kept(disp)), laid

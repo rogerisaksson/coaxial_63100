@@ -99,7 +99,7 @@ def offed(seed=SEED):
     finally:
         mjcf.STAND = 1.0
     body = wbc.Body(identified=False)
-    case._off(s['g']['world'], {'body': body, 'lay': sysid.laid(body)}, seed, keep=True)
+    case.off_by(s['g']['world'], {'body': body, 'lay': sysid.laid(body)}, seed, keep=True)
     told = []
 
     def passed():

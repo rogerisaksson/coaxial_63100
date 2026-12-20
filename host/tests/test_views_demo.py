@@ -29,7 +29,7 @@ def test_the_demo_actually_loads_the_motor(report):
         if name == 'load':
             break
     rows, beads, drawn, owned, params = [], [], [], [], {}
-    real, real_bead, real_render = view.compose, cross_section._bead, cross_section.render
+    real, real_bead, real_render = view.compose, cross_section.rotor_bead, cross_section.render
     real_lines = cross_section.Frame.lines
 
     def lines(self, ink, colour=False, tint=None):
@@ -69,12 +69,12 @@ def test_the_demo_actually_loads_the_motor(report):
                      bool((v.get('budget') or {}).get('throttling'))))
         return out
 
-    view.compose, cross_section._bead, cross_section.render = compose, bead, render
+    view.compose, cross_section.rotor_bead, cross_section.render = compose, bead, render
     cross_section.Frame.lines = lines
     try:
         art = page.frame('rotor_observer', 150, 44, frames=int(seconds * FPS_CAP))
     finally:
-        view.compose, cross_section._bead, cross_section.render = real, real_bead, real_render
+        view.compose, cross_section.rotor_bead, cross_section.render = real, real_bead, real_render
         cross_section.Frame.lines = real_lines
     stages = []
     for row in rows:

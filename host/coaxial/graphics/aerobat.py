@@ -15,7 +15,7 @@ from coaxial.graphics import craft_view, shapes
 from coaxial.graphics.helicopter import force_arrows
 from coaxial.graphics.lit import CORE, PLATE, paint
 from coaxial.graphics.quadcopter import (BLADES_RAD_S, BOARD_H, BOARD_R, CARBON, CELLS,
-                                         MASK, MOTOR_R, SHAFT_R, SINK_H, Mesh, _at,
+                                         MASK, MOTOR_R, SHAFT_R, SINK_H, Mesh, mesh_at,
                                          heatsink_strip, pose_meshes, prop_blade, render_craft,
                                          swept_rings)
 from machine.aircraft import aerobat as aero_phys, airfield
@@ -305,7 +305,7 @@ def _stack():
         for h, mesh, name in ((MOTOR_L, lambda: shapes.drum(MOTOR_R, MOTOR_L, 'y', PLATE), 'can'),
                               (BOARD_H, lambda: shapes.drum(BOARD_R, BOARD_H, 'y', paint(MASK)), 'board'),
                               (SINK_H, lambda: heatsink_strip(BOARD_R, SINK_H, 'y', paint(CARBON)), 'sink')):
-            out.append((name + str(k), _at(mesh(), None, (0.0, top - h / 2.0, 0.0))))
+            out.append((name + str(k), mesh_at(mesh(), None, (0.0, top - h / 2.0, 0.0))))
             top -= h
     return out, top
 
@@ -325,20 +325,20 @@ def _aero_parts(see='shell'):
     stack, aft = _stack()
     stab_y = ELEV_AT[1] + 0.5 * (K * form.STAB_LE[0] - ELEV_AT[1])
     out = [('spinner', _spinner()),
-           ('shaft0', _at(shapes.drum(SHAFT_R, PROP_Y + 0.02 - aft, 'y', PLATE), None,
+           ('shaft0', mesh_at(shapes.drum(SHAFT_R, PROP_Y + 0.02 - aft, 'y', PLATE), None,
                           (0.0, 0.5 * (PROP_Y + 0.02 + aft), 0.0))),
-           ('spar', _at(shapes.drum(0.007, 2.0 * HALF_SPAN, 'x', PLATE), None, (0.0, SPAR_Y, WING_Z))),
-           ('stabspar', _at(shapes.drum(0.005, 2.0 * K * form.STAB_Z, 'x', PLATE), None,
+           ('spar', mesh_at(shapes.drum(0.007, 2.0 * HALF_SPAN, 'x', PLATE), None, (0.0, SPAR_Y, WING_Z))),
+           ('stabspar', mesh_at(shapes.drum(0.005, 2.0 * K * form.STAB_Z, 'x', PLATE), None,
                             (0.0, stab_y, ELEV_AT[2]))),
            ('finpost', shapes.strut((0.0, TAIL_END, K * (form.THRUST_Y - form.TOP_Y)), (0.0, TAIL_END, 0.04), 0.005,
                               PLATE))]
     if shell:
         out += [('fuselage', _fuselage()), ('wing', _wing()), ('hstab', _stab()), ('vfin', _fin())]
     elif frame:
-        out += [('longeron%d' % k, _at(shapes.drum(0.005, aft - TAIL_END, 'y', PLATE), None,
+        out += [('longeron%d' % k, mesh_at(shapes.drum(0.005, aft - TAIL_END, 'y', PLATE), None,
                                        (sx * 0.03, 0.5 * (aft + TAIL_END), sz * 0.035)))
                 for k, (sx, sz) in enumerate(((-1, -1), (1, -1), (1, 1), (-1, 1)))]
-        out += [('firewall', _at(shapes.drum(0.046, 0.006, 'y', PLATE), None, (0.0, aft - 0.003, 0.0)))]
+        out += [('firewall', mesh_at(shapes.drum(0.046, 0.006, 'y', PLATE), None, (0.0, aft - 0.003, 0.0)))]
         for k, x in enumerate(HALF_SPAN * (j / 5.0) for j in range(-5, 6)):
             le, te = _wing_edges(x)
             out.append(('rib%d' % k, shapes.box((x, 0.5 * (le + te), _wing_place(x, 0.0, 0.0)[2]),
@@ -346,7 +346,7 @@ def _aero_parts(see='shell'):
         if see == 'pack':
             out.append(('pack', shapes.box((0.0, 0.0, 0.03), (0.022, 0.07, 0.02), paint(CELLS))))
     else:
-        out.append(('keel', _at(shapes.drum(0.003, aft - TAIL_END, 'y', PLATE), None,
+        out.append(('keel', mesh_at(shapes.drum(0.003, aft - TAIL_END, 'y', PLATE), None,
                                 (0.0, 0.5 * (aft + TAIL_END), 0.0))))
     if not frame:
         return out

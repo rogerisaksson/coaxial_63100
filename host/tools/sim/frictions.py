@@ -280,14 +280,14 @@ def judged(gains, drive, laid_hems=False):
     from machine.world import physics
     body = wbc.Body(identified=False)
     c = {'body': body, 'lay': sysid.laid(body)}
-    lay, world = c['lay'], case._off(physics.World(), c, 7)
+    lay, world = c['lay'], case.off_by(physics.World(), c, 7)
     for i, joint in enumerate(JOINTS):
         if drives.kind(joint) in gains:
             world.gains[i] = gains[drives.kind(joint)]
     if laid_hems:
         return {'hems': hems(c, world, drive)}
     m = world.model
-    Y, tau, touched, world = case._campaign(c, 4, world)
+    Y, tau, touched, world = case.run_campaign(c, 4, world)
     base = sysid.base(lay, Y)
     got = sysid.identify(base, Y, tau)
     true = sysid.projected(base, sysid.truth(lay, m))
@@ -296,7 +296,7 @@ def judged(gains, drive, laid_hems=False):
                reverse=True)
     fresh = wbc.Body(identified=False)
     identified.correct(fresh, identified.correction(lay, body, Y, tau))
-    Y3, tau3, _touched, world = case._campaign(c, 5, world, case.SHORT)
+    Y3, tau3, _touched, world = case.run_campaign(c, 5, world, case.SHORT)
     rms = [round(float(sysid.misfit(Y3, tau3, sysid.truth(lay, model)).mean()), 4) for model in (body.m, fresh.m, m)]
     out = {'touched': int(touched), 'worst': f[:4], 'halfway': rms}
     if drive:

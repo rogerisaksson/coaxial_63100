@@ -247,7 +247,7 @@ def _still(ahead, socket, apart):
     still['saddle'] = cl.saddled(x_t, over, top, (ahead - deep_t, ahead + deep_t), first, wide)
     still['thigh seat'] = em.rounded(cl.oval(reach_t, deep_t, (bone, ahead)), top - IN_M, top + em.SEAT_M,
                                       em.PLATE, r=cl.EDGE_M, steps=1)
-    dress, limb = em._limb(top + em.SEAT_M, 1.0, thigh, -_bored()[0], socket, apart, kl.loads('knee'))
+    dress, limb = em.limb_seat(top + em.SEAT_M, 1.0, thigh, -_bored()[0], socket, apart, kl.loads('knee'))
     still['thigh tube'] = _moved(dress + limb, x=bone, z=ahead)
     for k in ('saddle', 'thigh seat', 'thigh tube'):     # the thigh's side drawn upright, then leant to the hip
         still[k] = cl.tilted(still[k], -tilt(ahead), (0.0, 0.0))
@@ -263,7 +263,7 @@ def _screwed(lay, socket):
     for t in np.arange(SCREWS) * 2.0 * math.pi / SCREWS:
         c = (cy + bolt * math.cos(t), cz + bolt * math.sin(t))
         heads += m.cylinder_x(head_r, x_f - head_h, x_f, em.BOLT, k=16, at=c)
-        heads += m.prism(m._socket(socket, head_r * 0.5) + c, x_f - head_h - SKIN_M, x_f - head_h, em.VOID, axis=0)
+        heads += m.prism(m.socket_outline(socket, head_r * 0.5) + c, x_f - head_h - SKIN_M, x_f - head_h, em.VOID, axis=0)
         heads += m.cylinder_x(INSERT * head_h, bed - 0.0001, bed + 0.0001, m.BRASS, k=16, at=c)
     return heads
 
@@ -301,7 +301,7 @@ def _turning(low, socket, apart):
         if x1 > x0:
             outline = cl.bridged((0.0, 0.0), lay['output'][-1][2] - 0.001, (py, pz), outside - 0.001, depth)
             web += em.rounded(cl.filleted(outline, WEB_SOFT_M), x0, x1, em.FRAME, axis=0, r=cl.EDGE_M, steps=1)
-    dress, limb = em._limb(low - em.SEAT_M, -1.0, shank, -_bored()[1], socket, apart, kl.loads('knee'))
+    dress, limb = em.limb_seat(low - em.SEAT_M, -1.0, shank, -_bored()[1], socket, apart, kl.loads('knee'))
     out.update({'web': web, 'shank seat': _seated(lay, low), 'shank tube': _moved(dress + limb, x=lay['bone'], z=shank_line())})
     return out
 

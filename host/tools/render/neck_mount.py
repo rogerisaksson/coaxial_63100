@@ -122,7 +122,7 @@ def still(socket='torx', low=None):
     foot = seat_y - nl.SEAT_M
     e = sockets.bored(tube, em.BORE_R)
     spine_ld = kl.loads('spine')
-    dress, limb = em._limb(foot, -1.0, tube, -e, socket, False, spine_ld)
+    dress, limb = em.limb_seat(foot, -1.0, tube, -e, socket, False, spine_ld)
     low = float(_spine()[1]) if low is None else low
     spine = (_put(em.rounded(em.oval(em.flanged(tube, spine_ld)[2]), seat_y, foot, em.PLATE, r=em.SOFT_M) + dress + limb,
                   (0.0, 0.0, spine_z))
@@ -315,8 +315,8 @@ def aired(nods=8):
     import numpy as np
     from machine.body import drives
     (ny, nz), h = nl.laid()['neck'], km.NEAR_M
-    fixed = km._points([t for name in FIXED for t in still()[name]])
-    moved = km._points([t for name in NODS for t in nodding()[name]]
+    fixed = km.points([t for name in FIXED for t in still()[name]])
+    moved = km.points([t for name in NODS for t in nodding()[name]]
                        + [t for name in TURNS for t in turning()[name]]) - (0.0, ny, nz)
     near = km.tree(fixed)
     return min(float(km.least(near, moved @ km.rx(float(deg)).T + (0.0, ny, nz), h))
@@ -371,7 +371,7 @@ def skin(nods, turns):
     torso = frames[every.index('torso')]
     local = (pos - torso[1]) @ torso[0]
     owner, index = np.repeat(np.arange(len(every)), [len(part[5][1]) for part in body.parts]), body.index.astype(int)
-    cloud = km._points(lw._tris(local, index[owner == every.index('like_head')], body.materials), SKIN_STEP_M)
+    cloud = km.points(lw.tris(local, index[owner == every.index('like_head')], body.materials), SKIN_STEP_M)
     yaw = nl.laid()['yaw']
     rows = (int(cloud[:, 1].min() / CELL_M), int(cloud[:, 1].max() / CELL_M) + 1)
     table = _far(cloud, yaw, rows)
@@ -380,7 +380,7 @@ def skin(nods, turns):
     swept = np.min([np.roll(table, k, axis=1) for k in range(-reach, reach + 1)], axis=0)
 
     def depth(parts, within):
-        own = _far(km._points(parts, 0.001), yaw, rows)
+        own = _far(km.points(parts, 0.001), yaw, rows)
         both = np.isfinite(own) & np.isfinite(within)
         return float((within - own)[both].min()) if both.any() else math.inf
     return depth(nods, swept), depth(turns, table)

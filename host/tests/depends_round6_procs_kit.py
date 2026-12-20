@@ -378,7 +378,7 @@ def _check_rcu_publish(report):
     link = rcu.Link.made((), cols=2, capacity=4)
     try:
         one = np.arange(6.0).reshape(3, 2).T
-        called = hasattr(rcu._core(), 'wbh_rcu_published')
+        called = hasattr(rcu.rcu_core(), 'wbh_rcu_published')
         first, held = link.published(one), link.published(one + 1.0)
         got, words = link.taken(), [link.word(w) for w in ('seq', 'bank', 'rows')]
         second = link.published(one + 1.0)

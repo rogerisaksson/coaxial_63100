@@ -44,7 +44,7 @@ def _lines(words):
     return -(-words // PER_LINE) * PER_LINE
 
 
-def _core():
+def rcu_core():
     """wbc_rcu.c - the robot's loop's side of the block, the tuner's publication - through the core's harness."""
     from tools.cores import wbc
     return wbc.library()
@@ -163,7 +163,7 @@ class Link:
             sample = np.ascontiguousarray(sample, np.float64)
         core = self._core_lib
         if core is None:
-            core = self._core_lib = _core()
+            core = self._core_lib = rcu_core()
         return bool(core.wbh_rcu_tap(self.base, ring, sample.ctypes.data, len(sample)))
 
     def drained(self, ring=0):
@@ -188,7 +188,7 @@ class Link:
                 table.shape, self.banks.shape[1], self.capacity))
         core = self._core_lib
         if core is None:
-            core = self._core_lib = _core()
+            core = self._core_lib = rcu_core()
         return bool(core.wbh_rcu_published(self.base, table.ctypes.data, table.shape[1]))
 
     def taken(self):
@@ -196,7 +196,7 @@ class Link:
         copied) - kept where the sequence held through the copy -, its taking said; else None."""
         core = self._core_lib
         if core is None:
-            core = self._core_lib = _core()
+            core = self._core_lib = rcu_core()
         seq = core.wbh_rcu_taken(self.base, self.table.ctypes.data, ctypes.byref(self.rows))
         return (int(seq), self.table[:, :self.rows.value].copy()) if seq else None
 

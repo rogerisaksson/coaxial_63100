@@ -93,7 +93,7 @@ def _meshed(c):
     from scipy import ndimage
     from machine.body import structural
     mesh, basis, cells, fixed, loads = topo.meshed(c)
-    own, mounted = topo._own(c, cells)
+    own, mounted = topo.own_voxels(c, cells)
     kept = c['kept'][tuple(cells.T)]
     beside = np.zeros((3, 3, 3), bool)                   # a voxel and its four neighbours across and deep
     beside[:, 1, 1] = beside[1, 1, :] = True

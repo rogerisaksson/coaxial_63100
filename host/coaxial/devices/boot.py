@@ -5,6 +5,7 @@ import time
 import zlib
 from abc import ABC, abstractmethod
 from pathlib import Path
+from typing import Any
 
 from coaxial import errors
 from coaxial.comm import protocol
@@ -109,27 +110,27 @@ class BootControl(ABC):
         (0, 0) for none; image and flags None from a node older than MINOR 19."""
 
     @abstractmethod
-    def stay(self):
+    def stay(self) -> Any:
         """A running application back into its bootloader."""
 
     @abstractmethod
-    def hold(self, session):
+    def hold(self, session) -> Any:
         """Broadcast: every node in its window stays."""
 
     @abstractmethod
-    def who(self, bits=0, prefix=b''):
+    def who(self, bits=0, prefix=b'') -> Any:
         """The node whose uid begins with the prefix, or None for silence."""
 
     @abstractmethod
-    def assign(self, uid, unit, position, terminate=False):
+    def assign(self, uid, unit, position, terminate=False) -> Any:
         """This uid its unit and position; the last node closes the termination."""
 
     @abstractmethod
-    def erase(self, type_, image):
+    def erase(self, type_, image) -> Any:
         """Broadcast: every node of the type takes the image's shape."""
 
     @abstractmethod
-    def chunk(self, index, data):
+    def chunk(self, index, data) -> Any:
         """Broadcast: one chunk."""
 
     @abstractmethod
@@ -141,20 +142,20 @@ class BootControl(ABC):
         """(ok, crc) over the image as it will stand."""
 
     @abstractmethod
-    def record(self, offset, data):
+    def record(self, offset, data) -> Any:
         """One page of the record into the node's RAM."""
 
     @abstractmethod
-    def seal(self, persist=False):
+    def seal(self, persist=False) -> Any:
         """The record and the first word programmed; the image valid - and
         with `persist`, kept in the store unless it holds this image."""
 
     @abstractmethod
-    def go(self, session):
+    def go(self, session) -> Any:
         """Broadcast: every sealed node of the session jumps."""
 
     @abstractmethod
-    def dump(self, offset):
+    def dump(self, offset) -> Any:
         """(offset, bytes) - one page of the record sector."""
 
     def flash(self, type_, image, record=b'', persist=False):
@@ -273,13 +274,13 @@ class Segment(ABC):
     """
 
     @abstractmethod
-    def blank(self):
+    def blank(self) -> Any:
         """A BootControl addressed to unit 247 - every blank node hears it, and
         only the node a prefix names answers.
         """
 
     @abstractmethod
-    def at(self, unit):
+    def at(self, unit) -> Any:
         """A BootControl addressed to one unit."""
 
 

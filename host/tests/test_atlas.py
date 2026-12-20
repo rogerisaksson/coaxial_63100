@@ -127,7 +127,7 @@ def test_a_build_keeps_what_it_read(report):
                      str(told[:2]))
         with open(cache, 'wb') as f:
             f.write(marshal.dumps(('another code', {**files, path: stale})))
-        report.check("a cache another code laid is left", atlas_tree._kept(cache) == {}, '')
+        report.check("a cache another code laid is left", atlas_tree.keeps(cache) == {}, '')
     report.check("a file's text read when a word is looked for in it", 'def build(' in fresh.lowered(path), '')
 
 

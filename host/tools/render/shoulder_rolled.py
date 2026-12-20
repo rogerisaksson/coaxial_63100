@@ -83,7 +83,7 @@ def held():
     cheek_s = 6.0 * (0.5 * ld['torsion'] * CHEEK_TWIST + 0.5 * own) / (1e3 * CHEEK_T * wide * wide)
     fork_s = 6.0 * (0.5 * ld['swing'] + 0.5 * ld['torsion'] * FORK_TWIST) / (1e3 * FORK_T * (wide + 4.0) ** 2)
     horn_s = 6.0 * (0.5 * own) / (HORN_DEEP_MM * HORN_WIDE_MM * HORN_WIDE_MM)
-    hoop = sized._hoop(own, 1e3 * stack()['gear'][0])
+    hoop = sized.hoop_pull(own, 1e3 * stack()['gear'][0])
     pinch = next((p for p, _h in sized.PINCHES if sized.PINCH * p >= hoop), sized.PINCHES[-1][0])
     stop_f = own / (1e3 * (HUB_R + STOP_OUT_M))
     return {'crank band': sized.PINCH * pinch / hoop, 'crank pin': structural.ROD[2] / pin_bend,

@@ -35,7 +35,7 @@ def torque(joint):
     return structural.MARGIN * 1e3 * min(s.kt_motor * drives.ratio(joint) * s.efficiency * s.amps, s.shock)
 
 
-def _hoop(torque_nmm, r_mm):
+def hoop_pull(torque_nmm, r_mm):
     """The hoop a slit band's screws pull to grip `torque_nmm` on a drum `r_mm` round, N."""
     return torque_nmm / (2.0 * math.pi * kl.FRICTION * r_mm)
 
@@ -43,7 +43,7 @@ def _hoop(torque_nmm, r_mm):
 def pinch(torque_nmm, r_mm):
     """The head radius, mm, of the smallest screw PINCH of which across a band's slit pull the hoop gripping
     `torque_nmm` on a drum `r_mm` round."""
-    hoop = _hoop(torque_nmm, r_mm)
+    hoop = hoop_pull(torque_nmm, r_mm)
     return next((head for preload, head in PINCHES if PINCH * preload >= hoop), PINCHES[-1][1])
 
 
@@ -51,7 +51,7 @@ def band(torque_nmm, r_mm, grip_mm):
     """The least wall of a slit band gripping `torque_nmm` on a drum `r_mm` round over `grip_mm` of it, mm: its hoop's
     at the printed polymer's strength, and no thinner than hides its pinch screws' heads."""
     from machine.body import structural
-    hoop = _hoop(torque_nmm, r_mm) / (grip_mm * structural.PAHT_CF[2])
+    hoop = hoop_pull(torque_nmm, r_mm) / (grip_mm * structural.PAHT_CF[2])
     return max(kl.WALL, hoop, 2.0 * (pinch(torque_nmm, r_mm) + SKIN))
 
 
@@ -59,7 +59,7 @@ def hooped(torque_nmm, r_mm, grip_mm, wall_mm):
     """How many times over a slit band's wall `wall_mm` carries the hoop gripping `torque_nmm` on a drum `r_mm` round
     over `grip_mm` of it, at the printed polymer's strength."""
     from machine.body import structural
-    return wall_mm * grip_mm * structural.PAHT_CF[2] / _hoop(torque_nmm, r_mm)
+    return wall_mm * grip_mm * structural.PAHT_CF[2] / hoop_pull(torque_nmm, r_mm)
 
 
 def leant(torque_nmm, tilt_nmm, r_mm, grip_mm):
@@ -71,7 +71,7 @@ def leant(torque_nmm, tilt_nmm, r_mm, grip_mm):
 
 def held(torque_nmm, r_mm):
     """How many times over a band's PINCH screws - the size `pinch` picks - pull the hoop gripping `torque_nmm`."""
-    hoop = _hoop(torque_nmm, r_mm)
+    hoop = hoop_pull(torque_nmm, r_mm)
     return PINCH * next((p for p, _h in PINCHES if PINCH * p >= hoop), PINCHES[-1][0]) / hoop
 
 

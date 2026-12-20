@@ -1,5 +1,5 @@
 """The face painted at once (coaxial.graphics.paint, strokes). Cell for cell, glyph and tone, what
-the reference passes (`wireframe._paint`) paint one cell at a time; the shadow it casts, the meshes under it, the easel it is drawn on and kept for its page."""
+the reference passes (`wireframe.paint_face`) paint one cell at a time; the shadow it casts, the meshes under it, the easel it is drawn on and kept for its page."""
 import math
 import sys
 
@@ -10,11 +10,11 @@ from tools.dev.focus import chosen
 
 
 def _reference(cells, cam, m, colour, persist, foreign):
-    """`wireframe._paint` on a blank grid, as the layer `paint.painted` hands over."""
+    """`wireframe.paint_face` on a blank grid, as the layer `paint.painted` hands over."""
     width, height = cam['width'], cam['height']
     grid = [[' '] * width for _ in range(height)]
     tone = [[None] * width for _ in range(height)]
-    wireframe._paint(grid, tone, cells, cam, m, colour, persist, foreign=foreign)
+    wireframe.paint_face(grid, tone, cells, cam, m, colour, persist, foreign=foreign)
     return [(r, c, grid[r][c], tone[r][c]) for r in range(height) for c in range(width)
             if grid[r][c] != ' ']
 
@@ -57,7 +57,7 @@ def test_the_face_is_painted_at_once(report):
         frames = []
         for q in POSES:
             m = engine.multiply(cam['view'], orientation.matrix(q))
-            frames.append((m, wireframe._cells(solid, m, cam, None, True, False)))
+            frames.append((m, wireframe.cell_stages(solid, m, cam, None, True, False)))
         for colour, foreign in ((True, False), (False, False), (True, True)):
             held_ref, held = {}, {}
             differ = []
@@ -158,7 +158,7 @@ def test_the_crew_decimates_as_this_process_does(report):
     one `solids.decimated` makes here, the bore kept: without it the bench saw two holes."""
     from coaxial.graphics import crew, solids
     grid = solids.LODS[0][1]
-    _grid, crewed = crew._decimate((orientation.MODEL, grid, solids.bore_keep))
+    _grid, crewed = crew.decimate_job((orientation.MODEL, grid, solids.bore_keep))
     report.check("the crew's decimate at grid %d is this process's" % grid,
                  crewed == solids.decimated(orientation.MODEL, grid), 'differs')
 
@@ -240,10 +240,10 @@ def test_board_c_kernels_match_python(report):
     from coaxial.graphics import ground
     from machine.rig import ansi
     from tools.cores import raster_board
-    report.check('raster_board C11 library is built and loaded', raster_board._lib() is not None)
+    report.check('raster_board C11 library is built and loaded', raster_board.library() is not None)
     solid, cam = _camera(60, 20, 1.0)
     planes = wireframe.slab_planes(solid)
-    face = wireframe._face()
+    face = wireframe.face_art()
     fold_ok = True
     for q in POSES[:4]:
         m = engine.multiply(cam['view'], orientation.matrix(q))
@@ -272,7 +272,7 @@ def test_board_c_kernels_match_python(report):
             and np.array_equal(c_sh[3].view(np.uint64), np.asarray(sd, np.float64).view(np.uint64)))
     report.check('raster_folded and shade_arrays match Python 0-ULP across 4 poses', fold_ok)
 
-    static = ground._static(80, 28, 3.2, cam['view'])
+    static = ground.cast_static(80, 28, 3.2, cam['view'])
     near_d = static['near_depth']
     reach = max(1e-9, static['far_depth'] - near_d)
     def roll(fx, fy):
@@ -282,7 +282,7 @@ def test_board_c_kernels_match_python(report):
         runs = ground.runs(static, 80, 28, step)
         for rl in (None, roll):
             c_g = raster_board.ground_runs_shaded(runs, None, 16, 80, 28, near_d, reach, roll=rl)
-            laid = ground._laid(runs, 80, 28, rl)
+            laid = ground.runs_laid(runs, 80, 28, rl)
             assert laid is not None
             greys = ground.shaded(laid, static)
             gnd_ok = gnd_ok and c_g is not None and (
@@ -291,7 +291,7 @@ def test_board_c_kernels_match_python(report):
     wide_runs = [('fan0', [(-200.0, 14.0, 5.0), (300.0, 14.0, 5.0)], 1.0),
                  ('fan1', [(40.0, -200.0, 4.0), (40.0, 300.0, 8.0)], 1.0)]
     wide_c = raster_board.ground_runs_shaded(wide_runs, None, 16, 80, 28, near_d, reach, roll=None)
-    wide_p = ground._laid(wide_runs, 80, 28, None)
+    wide_p = ground.runs_laid(wide_runs, 80, 28, None)
     assert wide_p is not None
     wide_g = ground.shaded(wide_p, static)
     gnd_ok = gnd_ok and wide_c is not None and len(wide_c[0]) > 0 and (

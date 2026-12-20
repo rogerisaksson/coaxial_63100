@@ -15,7 +15,7 @@ def test_the_lowering_lays_the_texts_abi(report):
     import numpy as np
     from machine.texts import dsp, kernel, lowering as L
     from machine.process import rcu
-    lib, got = rcu._core(), kernel.read()
+    lib, got = rcu.rcu_core(), kernel.read()
     at = np.zeros(len(L.SECTIONS) + 1, np.int64)
     lib.wbh_soa_offsets(at.ctypes.data)
     report.check("C lays %d sections where Python does, %d bytes, the text's fields at its offsets" % (len(L.SECTIONS), L.SIZE),
@@ -65,7 +65,7 @@ def test_a_bank_swaps_with_no_step(report):
     taken = robot.taken()
     y = np.zeros(len(x), np.float32)
     if taken is not None:
-        rcu._core().wbh_soa_biquad(taken[1].ctypes.data, L.NODES.index(node), x.ctypes.data, y.ctypes.data, len(x))
+        rcu.rcu_core().wbh_soa_biquad(taken[1].ctypes.data, L.NODES.index(node), x.ctypes.data, y.ctypes.data, len(x))
     robot.closed()
     link.closed()
     mine = a.copy()

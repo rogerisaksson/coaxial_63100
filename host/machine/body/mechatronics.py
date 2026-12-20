@@ -273,7 +273,7 @@ def _resolve(raw, part=None):
         if isinstance(cfg, dict) and 'extends' in cfg:
             base = one(cfg['extends'])
             over = {k: v for k, v in cfg.items() if k != 'extends'}
-            merged = _merged(base, over)
+            merged = merged_table(base, over)
             out[name] = _scale_inverter(base, over, merged) if part == 'inverters' else merged
         else:
             out[name] = dict(cfg) if isinstance(cfg, dict) else cfg
@@ -350,7 +350,7 @@ def environment(name: str | None = ROBOT):
     """Physical environment, atmosphere, contact solver, flight pack and weather (`world.toml`)."""
     base = toml(os.path.join(LIBRARY, _WORLD))
     over = robot(name).get('world') if name else None
-    return _merged(base, over) if isinstance(over, dict) else dict(base)
+    return merged_table(base, over) if isinstance(over, dict) else dict(base)
 
 
 def crafts(spec: str | None = None):
@@ -358,7 +358,7 @@ def crafts(spec: str | None = None):
     a craft its own laid on `[shared]`, a variant (`extends`) its own on its craft."""
     raw = toml(os.path.abspath(spec) if spec else CRAFTS)
     shared = raw['shared']
-    return _resolve({name: cfg if name == 'shared' or 'extends' in cfg else _merged(shared, cfg)
+    return _resolve({name: cfg if name == 'shared' or 'extends' in cfg else merged_table(shared, cfg)
                      for name, cfg in raw.items()})
 
 
@@ -381,7 +381,7 @@ def _clean_modes(base, over, groups):
     return {k: v for k, v in base.items() if k not in drop}
 
 
-def _merged(base, over, section=None):
+def merged_table(base, over, section=None):
     """`base` with `over` laid on it: a table merged key by key, a key `over` sets to false gone, anything else
     `over`'s; mutually exclusive placement keys in `[mounts]` and `[boards]` replace cleanly."""
     out = dict(base)
@@ -392,13 +392,13 @@ def _merged(base, over, section=None):
             continue
         if isinstance(v, dict) and isinstance(base.get(k), dict):
             b_sub = _clean_modes(base[k], v, groups) if groups else base[k]
-            out[k] = _merged(b_sub, v, k if section is None else None)
+            out[k] = merged_table(b_sub, v, k if section is None else None)
         else:
             out[k] = v
     return out
 
 
-def _stacks(base, drives):
+def build_stacks(base, drives):
     """A build's stacks, {kind: [motor, gearbox, inverter]}: `base`'s with its `[drives]` laid on them - a
     motor the kinds' it names (`motors`), a kind new to the build in its place there; the gearbox and the
     inverter it states every stack's; then a gearbox or an inverter the kinds' named under it (`gearboxes`,
@@ -462,7 +462,7 @@ def _extended(raw, path):
     """(the build `raw`, read at `path`, laid on the one it `extends`, that one's stacks with the motors it swaps)."""
     base, swap = robot(raw['extends'], os.path.dirname(path)), raw.get('swap', {})
     stacks = {kind: [swap.get(stack[0], stack[0])] + list(stack[1:]) for kind, stack in base['stacks'].items()}
-    merged = _merged(base, {k: v for k, v in raw.items() if k not in ('extends', 'swap')})
+    merged = merged_table(base, {k: v for k, v in raw.items() if k not in ('extends', 'swap')})
     if 'linkage' in raw and isinstance(raw['linkage'].get('rods'), dict):
         for k, v in raw['linkage']['rods'].items():
             if v is False:
@@ -474,14 +474,14 @@ def _extended(raw, path):
 
 def robot(name=ROBOT, near: str | None = None) -> dict:
     """A robot's build (`machine/humanoids/<name>.toml` or a `.toml` path): its tables and its `stacks`,
-    {kind: [motor, gearbox, inverter]} laid of its `[drives]` (`_stacks`), each part found in the library.
+    {kind: [motor, gearbox, inverter]} laid of its `[drives]` (`build_stacks`), each part found in the library.
     A build that `extends` another is that one with its own tables laid on it - only what is its own -, its
     `swap` the motors it takes for that one's in every stack it names no motor for. A joint the build's
     `[cloth]` dresses in nothing is bare (BARE), laid after those the table names, in the stacks' order."""
     path = _robot_path(name, near)
     raw_b, lib = toml(path), library()
     laid, stacks = _extended(raw_b, path) if 'extends' in raw_b else (raw_b, {})
-    build: dict[str, Any] = dict({k: v for k, v in laid.items() if k != 'drives'}, stacks=_stacks(stacks, raw_b.get('drives', {})))
+    build: dict[str, Any] = dict({k: v for k, v in laid.items() if k != 'drives'}, stacks=build_stacks(stacks, raw_b.get('drives', {})))
     if 'figure' in build:
         fig_d: dict[str, Any] = dict(build['figure'])
         fig_d.setdefault('scale', 1.0)

@@ -14,7 +14,7 @@ it, on bare ground too.
 """
 from typing import Any
 
-from coaxial.graphics.marks import _dots
+from coaxial.graphics.marks import segment_dots
 
 #: The hoses' ink (the sketches' `tees.HOSE`); the gap in the page's time past which they are laid anew, s; how
 #: far off its centre line a hose's side lines are drawn, a share of its radius.
@@ -79,5 +79,5 @@ def layers(body, frames, t, travel, m, cam, centre, *, depth):
         for k in (-1.0, 0.0, 1.0):
             first.append(pts[:-1] + k * side)
             last.append(pts[1:] + k * side)
-    dots = _dots(np.vstack(first), np.vstack(last), m, cam, centre, depth, bare=True)
+    dots = segment_dots(np.vstack(first), np.vstack(last), m, cam, centre, depth, bare=True)
     return [(dots, INK)] if dots is not None else []

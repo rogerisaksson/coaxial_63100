@@ -121,7 +121,7 @@ def test_the_robots_map_keeps_what_its_looks_told(report):
 def test_the_robots_wayfinder_apart(report):
     """The robot's wayfinder apart (`machine.way.planner`): the lodge's chair docked by its planner's process at
     once, as answered here, its way to it watched LATENCY_S on, none before; what affords a verb kept of the
-    robot's own and of things given it each (`furniture._afforded`); a table top it goes to opened to the
+    robot's own and of things given it each (`furniture.afforded_boxes`); a table top it goes to opened to the
     robot's reach ahead before its face, behind it the robot's reach across (`:affordance-aperture`); the text's
     clothoid its arc's, its rate the robot's arc over a step (smooth_interactive_wayfinder.lisp as fitted)."""
     import math
@@ -138,11 +138,11 @@ def test_the_robots_wayfinder_apart(report):
         worker.stepped(s)
     floor = min(float(f['sole'][1]) for f in g['s']['feet'])
     box = furniture.nearest(g, 'sit_chair')[6]
-    # the robot's errand's look asks of its own and of things given it each pass (`words._seen`,
+    # the robot's errand's look asks of its own and of things given it each pass (`words.seen_for`,
     # `words._glimpsed`): each kept
-    given, anew = list(g['things']), furniture._afforded({'things': g['things']}, 'sit_chair')
-    robot_own, theirs = furniture._afforded(g, 'sit_chair'), furniture._afforded(g, 'sit_chair', given)
-    kept = furniture._afforded(g, 'sit_chair') + furniture._afforded(g, 'sit_chair', given)
+    given, anew = list(g['things']), furniture.afforded_boxes({'things': g['things']}, 'sit_chair')
+    robot_own, theirs = furniture.afforded_boxes(g, 'sit_chair'), furniture.afforded_boxes(g, 'sit_chair', given)
+    kept = furniture.afforded_boxes(g, 'sit_chair') + furniture.afforded_boxes(g, 'sit_chair', given)
     alike = lambda a, b: len(a) == len(b) and all(p is q and own == mine for (p, own), (q, mine) in zip(a, b))
     report.check('what affords the robot\'s sitting told of its own and of things given it, each kept: neither anew for the other',
                  all(a is b for a, b in zip(kept, robot_own + theirs)) and bool(anew[1])
@@ -217,7 +217,7 @@ def test_the_robots_gaps_as_numpys_einsums(report):
         while g['t'] < 0.1:
             worker.stepped(s)
         floor = min(float(f['sole'][1]) for f in g['s']['feet'])
-        boxes = furniture._boxes(g['things'], range(len(g['things'])))
+        boxes = furniture.boxes_at(g['things'], range(len(g['things'])))
         for box in boxes:
             for slab in (affordance.SEAT_CLEAR, affordance.BED_CLEAR):
                 both = np.array([affordance.clear(box, boxes, slab), affordance.clear(box, list(boxes), slab)])

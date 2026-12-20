@@ -18,9 +18,9 @@ def culprits(still, turning, deg, h):
     """(still part, turning part, m): the two nearest each other with the shank's side turned `deg`."""
     best = ('', '', float('inf'))
     for s, tris in still.items():
-        near = km.tree(km._points(tris))
+        near = km.tree(km.points(tris))
         for t, moving in turning.items():
-            d = km.least(near, km._points(moving) @ km.rx(deg).T, h)
+            d = km.least(near, km.points(moving) @ km.rx(deg).T, h)
             if d < best[2]:
                 best = (s, t, d)
     return best
@@ -35,9 +35,9 @@ def stop(ahead=0.0, step=2.5, coarse=4):
     _p, _c, still, turning = kc.bodies(ahead=ahead)
     moving = {k: v for k, v in turning.items() if k != 'output ring'}     # the output ring rides its bearing
     h = km.NEAR_M
-    a = km._points([t for v in still.values() for t in v])
+    a = km.points([t for v in still.values() for t in v])
     near = km.tree(a)
-    pts = km._points([t for v in moving.values() for t in v])
+    pts = km.points([t for v in moving.values() for t in v])
     turns = np.arange(0.0, drives.TRAVEL['knee'][1] + 0.1, step)
 
     def hit(i):

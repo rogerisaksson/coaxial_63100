@@ -27,10 +27,10 @@ def _structure(name):
 def _dense(part):
     """Points over a part close enough to find what touches it."""
     if part[0] == 'tube':
-        return fit._points(part, 24)[0]
+        return fit.part_points(part, 24)[0]
     _k, c, ax, r, half = part
     along = [c + t * half * ax for t in np.linspace(-1.0, 1.0, 15)]
-    return np.concatenate([fit._points(('drum', at, ax, r, 0.0))[0] for at in along]
+    return np.concatenate([fit.part_points(('drum', at, ax, r, 0.0))[0] for at in along]
                           + [np.array(along)])
 
 

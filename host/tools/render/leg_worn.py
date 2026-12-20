@@ -52,7 +52,7 @@ def rgb(material):
     return ((k >> 16) & 255, (k >> 8) & 255, k & 255) if k & PAINTED else tuple(int(255 * c) for c in PALETTE[k & 3])
 
 
-def _tris(corners, triangles, materials):
+def tris(corners, triangles, materials):
     return [(corners[t], rgb(materials[t[0]])) for t in triangles]
 
 
@@ -90,7 +90,7 @@ def jeans(flex=0.0):
         sketch = km.turn([(np.array([[0.0, -0.3, 0.0]] * 3), (0, 0, 0))], flex)[0][0][0, 2]
         deg = flex if (ahead > 0.0) == (sketch > 0.0) else -flex
     at = posed(deg)
-    return {n: _tris(at, index[owner == names.index(n)], body.materials) for n in JEANS}
+    return {n: tris(at, index[owner == names.index(n)], body.materials) for n in JEANS}
 
 
 def _standing(tree):
@@ -137,11 +137,11 @@ def worn(parts, lifts, tubes, swept=None):
     body = {part[1]: part[-1][0] for part in form.worn(likeness.FOUND) if part[0].startswith('form_')}
     if not body:
         return {seg: [] for seg in lifts}
-    pts = km._points([t for v in parts.values() for t in v], STEP_M)
+    pts = km.points([t for v in parts.values() for t in v], STEP_M)
     surfaces, runs, stands = {}, {}, {}
     for seg, up in lifts.items():
         at, moving = pts - up, (swept or {}).get(seg)
-        surfaces[seg] = (body[seg], _about(at, body[seg], km._points(moving, STEP_M) - up if moving else None, seg == 'torso'))
+        surfaces[seg] = (body[seg], _about(at, body[seg], km.points(moving, STEP_M) - up if moving else None, seg == 'torso'))
         tube = np.concatenate([tri for tri, _c in parts[tubes[seg]]]) - up
         mid = tube.mean(axis=0)
         way = np.linalg.svd(tube - mid, full_matrices=False)[2][0]   # not U: (n, n) for n points
@@ -149,7 +149,7 @@ def worn(parts, lifts, tubes, swept=None):
         runs[seg], stands[seg] = [(mid + way * reach.min(), mid + way * reach.max(), 0.0)], _standing(KDTree(at))
     out = {}
     for _name, seg, _offset, (corners, triangles, _uv, materials) in gd.laid(surfaces, runs, stands):
-        out[seg] = _tris(np.asarray(corners) + lifts[seg], np.asarray(triangles, int), np.asarray(materials))
+        out[seg] = tris(np.asarray(corners) + lifts[seg], np.asarray(triangles, int), np.asarray(materials))
     return out
 
 
@@ -202,8 +202,8 @@ def draped(cloth, under, worn=(), fall=None):
     from scipy.ndimage import maximum_filter1d, uniform_filter1d
     from machine.body.guards import NEAR_M
     tris = clips.finer(cloth, FINE_M)
-    c, p = np.array([t for t, _c in tris]).reshape(-1, 3), km._points(under, STEP_M)
-    p = np.vstack([p[np.hypot(p[:, 0], p[:, 2]) < NEAR_M]] + ([km._points(list(worn), STEP_M)] if worn else []))
+    c, p = np.array([t for t, _c in tris]).reshape(-1, 3), km.points(under, STEP_M)
+    p = np.vstack([p[np.hypot(p[:, 0], p[:, 2]) < NEAR_M]] + ([km.points(list(worn), STEP_M)] if worn else []))
     row = np.floor(c[:, 1] / ROW_M).astype(int)
     r0, n = int(row.min()), int(row.max() - row.min()) + 1
     row -= r0

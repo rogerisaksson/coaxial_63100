@@ -14,7 +14,7 @@ _BRAILLE_LIB: list = [None]
 OVER_LEAST, OVER_SHARE, OVER_MOST, TINT_GAIN = 0.35, 0.55, 0.88, 1.6
 
 
-def _lib():
+def library():
     """Bind Braille prop/run and swept-rotor symbols on the shared `raster` C library."""
     got = _BRAILLE_LIB[0]
     if got is not None:
@@ -122,7 +122,7 @@ def braille_prop(dots, prop_ink, mode: int, cells, hits, ink, width: int, *, hei
     if not (isinstance(ink, np.ndarray) and ink.dtype == np.float64 and ink.flags.c_contiguous
             and ink.size >= width * height * 3):
         return False
-    lib = _lib()
+    lib = library()
     if lib is None:
         return False
     laid = _prop_arrays(dots, prop_ink, cells, hits, width * height)
@@ -198,7 +198,7 @@ def braille_stamp_ov(cells, width: int, height: int, packed_ov=None):
     """C11 SIMD Braille UTF-32 map + overlay stamp -> `(raw_u32_bytes, single_bool)`, or `None`."""
     if width <= 0 or height <= 0:
         return None
-    lib = _lib()
+    lib = library()
     if lib is None:
         return None
     c_c = np.ascontiguousarray(cells, np.uint8)
@@ -218,7 +218,7 @@ def braille_runs(cells, ink, ink_step: int, width: int, height: int, overlay=Non
     """Fused C11 Braille colour-key pack, carry, and SoA run encoder -> `(row_off, at, end, key)`."""
     if width <= 0 or height <= 0:
         return None
-    lib = _lib()
+    lib = library()
     if lib is None:
         return None
     c_c, i_c = np.ascontiguousarray(cells, np.uint8), np.ascontiguousarray(ink, np.float64)
@@ -276,7 +276,7 @@ def crt_mark_free(rows, width: int, height: int):
     """Build padded `(height+2)*(width+2)` `free` occupancy bytearray via C11 SIMD, or `None`."""
     if width <= 0 or height <= 0:
         return None
-    lib = _lib()
+    lib = library()
     if lib is None:
         return None
     free = bytearray(b'\x01' * ((width + 2) * (height + 2)))
@@ -291,7 +291,7 @@ def crt_field(free: bytearray, width: int, height: int, seed: int, pulse_eff: fl
     """Run C11 scanline hairline, ambient snow, and decaying wake emitter -> `(r, c, bits, kind)`."""
     if width <= 0 or height <= 0 or len(free) < (width + 2) * (height + 2):
         return None
-    lib = _lib()
+    lib = library()
     if lib is None:
         return None
     cap = max(512, int(width * height * 0.25) + 4 * width)
@@ -330,7 +330,7 @@ def _ring_arrays(rings_3d, spots_3d, turn, at, m, centre):
 
 def swept_rings(rings_3d, spots_3d, turn, at, m, cam, centre, *, rim_every: float, rim) -> bool:
     """Fused C11 swept-rotor projection, arc resampling, and 4-neighbor thinning into `rim`."""
-    lib = _lib()
+    lib = library()
     if lib is None or getattr(rim, 'ndim', 0) != 2 or rim.shape[0] <= 0 or rim.shape[1] <= 0:
         return False
     laid = _ring_arrays(rings_3d, spots_3d, turn, at, m, centre)
@@ -354,7 +354,7 @@ def rim_dots(px, py, rim) -> bool:
     """Stamp 4-neighbor-thinned rotor rim dots into `rim` in C, or return `False` without C."""
     if getattr(rim, 'ndim', 0) != 2 or rim.shape[0] <= 0 or rim.shape[1] <= 0:
         return False
-    lib = _lib()
+    lib = library()
     if lib is None:
         return False
     px_c = np.ascontiguousarray(px, dtype=np.int32).ravel()

@@ -6,7 +6,7 @@
     room = roomed.free(occupied, h, air)              # voxels at least `air` off what is occupied
     outer, holes = roomed.outline(mask, (u0, v0), h, seed)   # a section's free region round `seed`, m
 
-A part stands as its surface's points (`knee_mount._points`); what a part's surface closes round is found by
+A part stands as its surface's points (`knee_mount.points`); what a part's surface closes round is found by
 flooding the box from its six faces through what no surface marks: what the flood never reaches is inside
 something. A voxel is free past `air` and half a voxel off every occupied one, so a free voxel's whole cube keeps
 `air` off the surface that marked its neighbour. An outline is a section's boundary between its free voxels'

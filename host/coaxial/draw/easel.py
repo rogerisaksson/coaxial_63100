@@ -33,7 +33,7 @@ def warm():
     stereotype.stereotypes()
     if not preload.whole(held) and preload.refusal() is None:
         preload.build(path)
-    crew = gpu.card_crew((), shading._face())
+    crew = gpu.card_crew((), shading.face_art())
     HELD.update(crew=crew, persist={})
     if crew is not None:
         orientation.render((0.0, 0.0, 0.0, 1.0), *WARM_FRAME, toon=True, wire=True,

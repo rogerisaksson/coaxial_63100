@@ -156,7 +156,7 @@ def turns(g, at, heading, to, first):
 
 
 @functools.cache
-def _leap():
+def leap_module():
     """machine.moves.leap for `even`, imported at its first call and not looked up again each pass."""
     from machine.moves import leap
     return leap
@@ -170,7 +170,7 @@ def even(g, e=None):
     left (0.10 m ahead) and on their middle turning right (within 0.01). Or the robot's weight's split held
     within a sole's touch as long - its swing over where it ended: stood still at 164/141 N, still the
     robot's soles never crossed alike and it waited at the door's stage 30 s and more."""
-    leap = _leap()
+    leap = leap_module()
     split = float(g['loads'][0]) - float(g['loads'][1])
     alike = abs(split) <= leap.TOUCH_N
     if e is None:
@@ -202,7 +202,7 @@ def placed(g, e, rest, mid):
     xi_par = abs((xi0 - rest[0]) * e['nx'] + (xi1 - rest[1]) * e['nz'])
     tau_land = v_horz <= 2.0 * se2.HALT_M_S and xi_lat <= xi_b and xi_par <= 0.5 * poise.MARGIN_M
     return (float(g['a'][modal.STANCE].min()) > 0.5
-            and min(float(ld) for ld in g['loads']) >= _leap().TOUCH_N
+            and min(float(ld) for ld in g['loads']) >= leap_module().TOUCH_N
             and (v_horz <= se2.HALT_M_S or tau_land)
             and mid_lat <= lat_b and xi_lat <= xi_b and mid_par <= poise.MARGIN_M and level(g, e))
 
@@ -238,7 +238,7 @@ def walked(at, cells):
     from machine.eyes import grids
     from tools.cores import way
     here = route._cell(*at)
-    start = here if route._free(cells, here) else grids.nearest_free(cells, here)
+    start = here if route.cell_free(cells, here) else grids.nearest_free(cells, here)
     d0 = 0.0 if here == start else voxels.CELL_M * math.dist(here, start)
     got = way.walked(cells, start, d0, voxels.CELL_M)
     if got is not None:
@@ -252,7 +252,7 @@ def walked(at, cells):
         fresh = bool(m < out[i, j])
         out[i, j] = min(out[i, j], m)
         for item in [(m + w, (i + a, j + b)) for a, b, w in steps * fresh
-                     if route._free(cells, (i + a, j + b)) and m + w < out[i + a, j + b]]:
+                     if route.cell_free(cells, (i + a, j + b)) and m + w < out[i + a, j + b]]:
             heapq.heappush(todo, item)
     return out
 
@@ -310,7 +310,7 @@ class _Laying:
         import numpy as np
         from machine.way import route
         (off, hn, edge, n, lat, rank), cells, far, outs = row, self.cells, self.far, self.outs
-        free = np.array([route._free(cells, c) and far[c] < math.inf
+        free = np.array([route.cell_free(cells, c) and far[c] < math.inf
                          for c in (route._cell(*(edge + s * n)) for s in outs)], bool)
         if not free.any():
             return {'hn': hn, 'face': tuple(n), 'edge': tuple(edge), 'off': off, 'lat_tol': lat, 'd_stage': None,
@@ -319,7 +319,7 @@ class _Laying:
         s = float(outs[np.argmax(fits)]) if fits.any() else None
         stage = edge + (s or 0.0) * n
         cell = route._cell(*stage)
-        walk = far[cell] if s is not None and route._free(cells, cell) else math.inf
+        walk = far[cell] if s is not None and route.cell_free(cells, cell) else math.inf
         return {'hn': hn, 'face': tuple(n), 'edge': tuple(edge), 'off': off, 'lat_tol': lat, 'd_stage': s,
                 'stage': tuple(stage), 'key': (walk == math.inf, rank, abs(off), walk)}
 
@@ -419,7 +419,7 @@ def staged(laid, prev, yaw, things, floor, cells, dock):
                           footprint.reach('back'), things, floor).min(axis=1, initial=math.inf) >= wayfinder.MARGIN
     for s in outs:
         stage = edge + float(s) * n
-        if not route._free(cells, route._cell(*stage)) or not bool(ok_b[b <= s + 1e-9].all()):
+        if not route.cell_free(cells, route._cell(*stage)) or not bool(ok_b[b <= s + 1e-9].all()):
             continue
         dx, dz = float(stage[0]) - float(prev[0]), float(stage[1]) - float(prev[1])
         h_arr = libm.arctan2(dx, dz) if math.hypot(dx, dz) > voxels.CELL_M else float(yaw)

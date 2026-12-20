@@ -76,7 +76,7 @@ def _stood():
     from tools.render import knee_mount as km
     from tools.render import trunk_clamped as tc
     links = tc.links()
-    return np.concatenate([km._points(tris, STEP_M) for link in ('pelvis', 'hips') for tris in links[link].values()
+    return np.concatenate([km.points(tris, STEP_M) for link in ('pelvis', 'hips') for tris in links[link].values()
                            if tris])
 
 
@@ -116,7 +116,7 @@ def cleared(steps=BUSED):
     from tools.render import trunk_clamped as tc
     from tools.render import trunk_laid as tl
     pelvis = tc.links()['pelvis']
-    pts = km._points
+    pts = km.points
     near = km.tree(pts(pelvis['left bus'] + pelvis['right bus'], 0.001))
     worn = pts(guards(), STEP_M) if guards() else np.zeros((0, 3))
     (r0, r1), (p0, p1) = tl.travel()

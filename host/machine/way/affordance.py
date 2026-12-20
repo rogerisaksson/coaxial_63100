@@ -136,7 +136,7 @@ def clear(box, things, slab):
     """The area of `box`'s top clear of `things` whose bottoms lie in `slab` (lo, hi) over it, m^2: one whose
     footprint's circle misses `box`'s covers none of it - `covered` reads the rectangle round it in `box`'s frame,
     within ROOT2 of its circle -, 0.0 its sum's same bits unread: 87 of 108 over the robot's lodge's beds, their every
-    thing's `covered` 5.1 ms a look as a thing moved renews them (`furniture._afforded`), its seats' 10.2 ms.
+    thing's `covered` 5.1 ms a look as a thing moved renews them (`furniture.afforded_boxes`), its seats' 10.2 ms.
     Boxes with their arrays (`Boxes`) all at once (`covers`), the same bits: a bed awake under the robot's renewed it
     each look, 14 % of the robot's lying."""
     fb = footprint(box)

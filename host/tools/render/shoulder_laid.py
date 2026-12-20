@@ -290,7 +290,7 @@ def held():
     arm = sized.tube(math.hypot(ld['swing'], ld['lateral']), ld['torsion'], ld['axial'], 1e3 * lay['tube'])
     lever, gripped = _gripped(lay, lay['band'][:2])
     rims = 1e3 * (lay['foot'][1] - lay['rim'])
-    hoop = sized._hoop(gripped, 1e3 * stack()['motor'][0])
+    hoop = sized.hoop_pull(gripped, 1e3 * stack()['motor'][0])
     pinch = next((p for p, _h in sized.PINCHES if sized.PINCH * p >= hoop), sized.PINCHES[-1][0])
     stop = ld['swing'] / (1e3 * lay['meet'])
     bend, _far, near = wound()

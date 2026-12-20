@@ -3,7 +3,7 @@
     COAXIAL_ROBOT=gynoid_mesomorph_medium_bought python -X utf8 tools/render/foot_checked.py
     foot_checked.read()     # {'margin', 'keel', 'plate', 'bond', 'cheeks', 'pillars', 'cases'}
 
-The foot's FE is no reading: its half is drawn amid the whole foot (`prints._drawn`), which holds it all over. So
+The foot's FE is no reading: its half is drawn amid the whole foot (`prints.drawn_parts`), which holds it all over. So
 it is read as it is sized (`foot.depth`). The keel and the carbon plate are one beam, the plate its tension flange
 n = E_carbon / E_print times as wide, at STATIONS along the foot under the ankle's push at the margin
 (`sized.torque`) taken by the ground on the ball, on the toes' tip and on the heel - the keel's top in compression,

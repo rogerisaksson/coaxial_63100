@@ -14,11 +14,11 @@ from coaxial.graphics.lines import edge, outline
 from coaxial.graphics.wireframe_wire import edges, fast_packed_ansi, rows, wire
 from machine.rig import ansi
 from coaxial.graphics.shading import (BIAS, FLOOR, LIGHT, PIVOT, SHADOW_DIM, SLOPE, SUN_MIN, dots,
-                                      expose, _face, glow, rim, shadowmap)
+                                      expose, face_art, glow, rim, shadowmap)
 from coaxial.graphics.solids import (LODS, MESHES_KEPT, decimate_missing, decimated, parametric,
                                      slab_planes)
 from coaxial.graphics.steady import steady
-from coaxial.graphics.triad import _triad
+from coaxial.graphics.triad import gizmo
 
 #: Degrees the camera tips from straight-down toward the horizon. Enough
 #: for the ground plane to READ as a landscape; small enough that a tared
@@ -149,7 +149,7 @@ def raster(solid, m, cam, crew):
 
 
 def _at_once(solid, m, cam, face, foreign, planes):
-    """`_cells` with no crew, the raster, its fold and its shading by `raster_board`; None where it has none of them."""
+    """`cell_stages` with no crew, the raster, its fold and its shading by `raster_board`; None where it has none of them."""
     from tools.cores import raster_board
     folded = raster_board.raster_folded(solid, m, engine.fine(cam), cam['width'], cam['height'], LIGHT, SUN_MIN)
     if folded is None:
@@ -159,12 +159,12 @@ def _at_once(solid, m, cam, face, foreign, planes):
         return buf_c, cov_c, bytearray(reach_c.tobytes()), None, None, None, None
     shaded = raster_board.shade_arrays(
         buf_c, top_c, sun_c, cam, m, PIVOT, SLOPE, floor_v=FLOOR,
-        art=None if foreign else _face(), shadow=None if foreign else shadowmap(m),
+        art=None if foreign else face_art(), shadow=None if foreign else shadowmap(m),
         shadow_step=SHADOW_DIM, bias=BIAS, planes=planes, tone_depth=engine.TONE_DEPTH)
     return None if shaded is None else (buf_c, cov_c, bytearray(reach_c.tobytes()), *shaded)
 
 
-def _cells(solid, m, cam, crew, face, foreign):
+def cell_stages(solid, m, cam, crew, face, foreign):
     """Every per-cell stage: (depth, coverage, reached, classes, levels,
     bare, seed).
     """
@@ -186,14 +186,14 @@ def _cells(solid, m, cam, crew, face, foreign):
     seed = [0.0] * (width * height)
     classes = engine.shade(
         buf, topf, sun, cam, m, PIVOT, SLOPE, floor=FLOOR,
-        art=None if foreign else _face(),
+        art=None if foreign else face_art(),
         shadow=None if foreign else shadowmap(m),
         shadow_step=SHADOW_DIM, bias=BIAS, levels=levels, bare=bare,
         seed=seed, planes=planes)
     return buf, coverage, reached, classes, levels, bare, seed
 
 
-def _paint(grid, tone, cells, cam, m, colour, persist, *, foreign):
+def paint_face(grid, tone, cells, cam, m, colour, persist, *, foreign):
     """The face: glow, halftone, rim, outline - in that order, each over the
     last; cell by cell, the reference `paint.painted` is held to (test_paint).
     """
@@ -238,7 +238,7 @@ def _face_layer(solid, m, cam, crew, colour, persist, foreign, *, key):
         return held['buf'], held['cells']
     settles = held['settles'] + 1 if held is not None else 0
     cells = (held['raw'] if held is not None
-             else _cells(solid, m, cam, crew, True, foreign))
+             else cell_stages(solid, m, cam, crew, True, foreign))
     buf, layer = _painted(solid, m, cam, cells, colour, persist, foreign)
     _hold(persist, key, m, cells, buf, layer, settles, solid_ref=solid_ref)
     return buf, layer
@@ -414,7 +414,7 @@ def render(q, width, height, zoom=1.0, colour=True,
             framing=(width, height, zoom, colour, foreign, lift, distance, tip,
              least, crew is not None))
     else:
-        buf, layer = _cells(solid, m, cam, crew, False, foreign)[0], ()
+        buf, layer = cell_stages(solid, m, cam, crew, False, foreign)[0], ()
 
     # The ground and the face composited at once, then rows for the writers over them.
     codes, inks, depths, flown = _composed(buf, layer, cam, colour, horizon=horizon, scroll=scroll, approach=approach)
@@ -422,7 +422,7 @@ def render(q, width, height, zoom=1.0, colour=True,
         return fast_packed_ansi(codes, inks, width, height)
     grid, tone = rows(codes, inks, width, height)
     if triad:
-        _triad(grid, tone, cam, m, colour)
+        gizmo(grid, tone, cam, m, colour)
     if persist is not None:
         steady(grid, tone, width, height, persist)
     if not face:

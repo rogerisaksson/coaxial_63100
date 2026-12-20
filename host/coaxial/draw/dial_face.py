@@ -230,7 +230,7 @@ def _sub_fixed(sx, sy, r, span, band, which):
     return ('seg', which, k) if turned - k * pitch <= SEG_FILL * pitch else _UNDER
 
 
-def _samples(width, height, aspect):
+def dot_samples(width, height, aspect):
     """Every dot within the face, with its samples in `SUBDOT` order - `(dx,
     dy, radius, angle, what the face alone puts there)`.
     """
@@ -239,7 +239,7 @@ def _samples(width, height, aspect):
 
 
 def _sampled(width, height, aspect):
-    """The table `_samples` keeps, built by walking every dot's samples
+    """The table `dot_samples` keeps, built by walking every dot's samples
     over the face."""
     geom = Geometry(width, height)
     stretch = aspect / DOTS_Y * DOTS_X
@@ -260,7 +260,7 @@ def _sampled(width, height, aspect):
     return made
 
 
-#: `_samples` as numpy arrays by the same key: what a frame classifies at once.
+#: `dot_samples` as numpy arrays by the same key: what a frame classifies at once.
 ARRAYS = {}
 
 
@@ -289,7 +289,7 @@ def _arrayed(width, height, aspect):
         return got
     from coaxial.model.blocks import numpy as np      # behind the OpenBLAS cap
     cols = {k: [] for k in ('dot', 'dx', 'dy', 'phi', 'base', 'needle', 'sweep', 'seg', 'cell', 'didx')}
-    for i, (x, y, samples) in enumerate(_samples(width, height, aspect)):
+    for i, (x, y, samples) in enumerate(dot_samples(width, height, aspect)):
         col, row = x // DOTS_X, y // DOTS_Y
         cols['cell'].append(row * width + col if 0 <= row < height and 0 <= col < width else -1)
         cols['didx'].append((x % DOTS_X) * DOTS_Y + (y % DOTS_Y))

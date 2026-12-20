@@ -344,7 +344,7 @@ def _walked(g, until, dt=1.0 / 120.0):
     while g['t'] < until:
         head = g['s']['head']
         vx, vy, wz = g['twist']
-        a = gaze._heading(head)
+        a = gaze.heading_of(head)
         head['pos'] = head['pos'] + dt * np.array([vx * math.sin(a) + vy * math.cos(a), 0.0, vx * math.cos(a) - vy * math.sin(a)])
         head['quat'] = _quatted(gimbal_turn(a + wz * dt, 0.0))
         gz = gaze.moved(g)
@@ -375,7 +375,7 @@ def test_the_robots_gaze_follows_its_walk(report):
                  '%d anchors, z %s m' % (len(starts), [round(a[2], 2) for a in starts]))
     g['twist'] = (1.0, 0.0, 0.4)
     head = g['s']['head']
-    x, z, a, n = float(head['pos'][0]), float(head['pos'][2]), gaze._heading(head), 4000
+    x, z, a, n = float(head['pos'][0]), float(head['pos'][2]), gaze.heading_of(head), 4000
     for _ in range(n):
         x, z, a = x + T / n * math.sin(a + 0.2 * T / n), z + T / n * math.cos(a + 0.2 * T / n), a + 0.4 * T / n
     arc = gaze.anchored(g)

@@ -57,11 +57,11 @@ def cells(depth, top, sun, m, cam, band, shading, *, face_art) -> tuple:
     return depth, coverage, reached, classes, levels, bare, seed
 
 
-def _decimate(job):
+def decimate_job(job):
     path, divisions, keep = job
     with open(path, 'rb') as f:
         raw = f.read()
-    return divisions, mesh.clustered(mesh.centred(list(mesh._faces(raw))),
+    return divisions, mesh.clustered(mesh.centred(list(mesh.faces(raw))),
                                       divisions, keep=keep)
 
 
@@ -73,7 +73,7 @@ def decimate(path, grids, progress=None, keep=None):
     out = {}
     with multiprocessing.get_context('spawn').Pool(min(len(grids), os.cpu_count() or 1)) as pool:
         for i, (divisions, solid) in enumerate(pool.imap_unordered(
-                _decimate, [(path, d, keep) for d in grids])):
+                decimate_job, [(path, d, keep) for d in grids])):
             out[divisions] = solid
             if progress:
                 progress(i + 1, len(grids), divisions)

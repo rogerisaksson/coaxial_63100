@@ -1,6 +1,7 @@
 """The acquisition surface, named in one place: a Stream of records."""
 import time
 from abc import ABC, abstractmethod
+from typing import Any
 
 from coaxial.comm.hostclock import clock_of
 from machine.rig.roles import Stream
@@ -18,23 +19,23 @@ class Acquisition(Stream, ABC):
                 % type(self).__name__)
 
     @abstractmethod
-    def configure(self, *args, **kwargs):
+    def configure(self, *args, **kwargs) -> Any:
         """Set the task up, replacing whatever was there."""
 
     @abstractmethod
-    def start(self):
+    def start(self) -> Any:
         """Begin sampling into the board's buffer."""
 
     @abstractmethod
-    def stop(self):
+    def stop(self) -> Any:
         """Stop sampling. What is already buffered stays readable."""
 
     @abstractmethod
-    def acquire(self, *args, **kwargs):
+    def acquire(self, *args, **kwargs) -> Any:
         """One block of records, oldest first."""
 
     @abstractmethod
-    def latest(self, *args, **kwargs):
+    def latest(self, *args, **kwargs) -> Any:
         """The newest reading, taken from the live accumulator."""
 
     @abstractmethod
@@ -42,7 +43,7 @@ class Acquisition(Stream, ABC):
         """How the task is doing: rate, what is buffered, what was lost."""
 
     @abstractmethod
-    def shape(self, sections=(), decimate=1):
+    def shape(self, sections=(), decimate=1) -> Any:
         """Load an anti-alias chain; none clears it."""
 
     def sweep_rate(self, channels, records=300, timeout=6.0):

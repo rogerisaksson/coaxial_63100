@@ -44,7 +44,7 @@ def _solved(c):
     from tools.render import knee_topo as kt, topo, topo_solve
     mesh, basis, cells, fixed, loads = topo.meshed(c)
     h, e0 = c['h'], 1e3 * structural.PAHT_CF[0]
-    own, stiff = topo._own(c, cells)
+    own, stiff = topo.own_voxels(c, cells)
     free, k0 = np.setdiff1d(np.arange(basis.N), fixed), kt.unit(h)
     young = np.where(own, e0, stiff)
     moved = topo_solve.moved(basis, k0, young, loads, free, [None] * len(loads))

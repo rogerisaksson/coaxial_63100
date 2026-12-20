@@ -272,7 +272,7 @@ def _buses():
 def _moving():
     """{'chest', 'left crank', 'right crank', 'cross': {part: [(tri, colour)]}}: what turns with the trunk, upright,
     the joint's frame."""
-    crank, reach = tr.lever(), [max(abs(z) for z in ty._sheets(name)[-1][:2]) for name in ty.STACKS]
+    crank, reach = tr.lever(), [max(abs(z) for z in ty.stack_sheets(name)[-1][:2]) for name in ty.STACKS]
     return {'chest': _chest(), 'left crank': crank, 'right crank': {name: _mirrored(tris) for name, tris in crank.items()},
             'cross': {'block': hf.prism(hf.box((-BLOCK_M, BLOCK_M), (-BLOCK_M, BLOCK_M)), -BLOCK_M, BLOCK_M, hf.STEEL, 2),
                       'pitch pin': m.cylinder_x(PIN_R, -PIN_X, PIN_X, em.CARBON),

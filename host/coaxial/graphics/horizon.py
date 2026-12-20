@@ -28,7 +28,7 @@ RING_N, CAPTURE_M, FAR_M = 24, 0.04, 1.0
 HALVINGS, OVER_M = 14, 0.005
 
 
-def _turn(heading):
+def foot_turn(heading):
     """A flat foot headed `heading`, a 3x3 of rows: across to the robot's left, up, along the toes."""
     sh, ch = math.sin(heading), math.cos(heading)
     return ((ch, 0.0, sh), (0.0, 1.0, 0.0), (-sh, 0.0, ch))
@@ -39,7 +39,7 @@ def reachable(limb, hip, heading, props=()):
     its stops and its length): the outline (segments) about its `hip` (world) in RING_N
     directions, each as far out as reaches, none where none does."""
     sh, ch = math.sin(heading), math.cos(heading)
-    turn, floor = _turn(heading), surface_at(hip[0], hip[2], props)[0]
+    turn, floor = foot_turn(heading), surface_at(hip[0], hip[2], props)[0]
 
     def inside(x, z):
         return min(reach.margins(reach.over(limb, hip, (x, floor + ANKLE_H, z), turn))) >= 0.0

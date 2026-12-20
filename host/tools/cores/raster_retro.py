@@ -14,7 +14,7 @@ _RETRO_LIB: list = [None]
 GLITCH_LEAST = 0.04
 
 
-def _lib():
+def library():
     """Bind retrofuturistic UX C11 kernels on the shared native-SIMD `raster` library."""
     got = _RETRO_LIB[0]
     if got is not None:
@@ -51,7 +51,7 @@ def _lib():
 
 def flir_grade(depth, rgba, peak_c: float, ambient_c: float = 25.0) -> bool:
     """In-place SIMD C11 FLIR ironbow thermal grade on `(h, w)` `depth` + `(h, w, 4)` `rgba`."""
-    lib = _lib()
+    lib = library()
     if lib is None:
         return False
     d_c = depth if depth.dtype == np.float64 and depth.flags.c_contiguous else np.ascontiguousarray(depth, np.float64)
@@ -68,7 +68,7 @@ def flir_grade(depth, rgba, peak_c: float, ambient_c: float = 25.0) -> bool:
 def crt_degauss_grid(height: int, width: int, u: float, env: float, brownout: float,
                      hum_phase: float, hsync_u: float):
     """Return `(shift_row, pinch_cols, chroma_row)` lists computed via SIMD C11, or `None`."""
-    lib = _lib()
+    lib = library()
     if (lib is None or height <= 0 or width <= 0 or height > 4096 or width > 4096
             or not math.isfinite(u + env + brownout + hum_phase + hsync_u)):
         return None
@@ -89,7 +89,7 @@ def radar_p7_trail(pts_x, pts_z, ages, ax: float, az: float, fx: float, fz: floa
                    *, rx: float, rz: float, range_m: float, cx: float, cy: float,
                    lim_x: float, lim_y: float, max_age: float, w_cells: int, h_cells: int):
     """Return `(bits_flat, decay_flat)` bytearrays of P7 phosphor radar trail, or `None`."""
-    lib = _lib()
+    lib = library()
     if lib is None or w_cells <= 0 or h_cells <= 0 or w_cells > 4096 or h_cells > 4096:
         return None
     x_c = np.ascontiguousarray(pts_x, np.float64).ravel()
@@ -115,7 +115,7 @@ def gimbal_rf_glitch(dots, ink, ground, h_cells: int, w_cells: int, seed: int, i
         return True
     if h_cells < 4 or w_cells < 8 or h_cells > 4096 or w_cells > 4096:
         return False
-    lib = _lib()
+    lib = library()
     if lib is None:
         return False
     fast_d = dots.dtype == np.bool_ and dots.flags.c_contiguous
@@ -134,7 +134,7 @@ def gimbal_rf_glitch(dots, ink, ground, h_cells: int, w_cells: int, seed: int, i
 
 def vu_needle(w_cells: int, h_cells: int, frac: float, redline: float = 0.78):
     """Return `(bits_flat, kind_flat)` lists for the analog mechanical VU dial, or `None`."""
-    lib = _lib()
+    lib = library()
     if lib is None or w_cells < 4 or h_cells < 2 or w_cells > 4096 or h_cells > 4096:
         return None
     n = w_cells * h_cells
@@ -147,7 +147,7 @@ def vu_needle(w_cells: int, h_cells: int, frac: float, redline: float = 0.78):
 
 def sync_waves(w_cells: int, h_cells: int, left_w, right_w, warn_thr: float = 0.34):
     """Return `(bits_flat, kind_flat)` lists for the Evangelion/MAGI dual-phase Sync scope, or `None`."""
-    lib = _lib()
+    lib = library()
     if lib is None or w_cells < 4 or h_cells < 2 or w_cells > 4096 or h_cells > 4096:
         return None
     l_c = np.ascontiguousarray(left_w, np.float64).ravel()
@@ -166,7 +166,7 @@ def sync_waves(w_cells: int, h_cells: int, left_w, right_w, warn_thr: float = 0.
 def quat_sphere(w_cells: int, h_cells: int, qi: float, qj: float, qk: float, qw: float,
                 wake_x=(), *, wake_y=()):
     """Return `(bits_flat, kind_flat)` lists for the P31 spherical quaternion CRT, or `None`."""
-    lib = _lib()
+    lib = library()
     if lib is None or w_cells < 4 or h_cells < 2 or w_cells > 4096 or h_cells > 4096:
         return None
     wx_r = np.ascontiguousarray(wake_x, np.float64).ravel()
@@ -184,7 +184,7 @@ def quat_sphere(w_cells: int, h_cells: int, qi: float, qj: float, qk: float, qw:
 
 def quat_waves(w_cells: int, h_cells: int, qi_h, qj_h, qk_h, qw_h):
     """Return `(bits_flat, kind_flat)` lists for the 4-channel quaternion oscilloscope, or `None`."""
-    lib = _lib()
+    lib = library()
     if lib is None or w_cells < 4 or h_cells < 2 or w_cells > 4096 or h_cells > 4096:
         return None
     a_i = np.ascontiguousarray(qi_h, np.float64).ravel()

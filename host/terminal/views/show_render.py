@@ -235,10 +235,10 @@ def main(argv=None):
         if found is not None:
             view['lit'] = gpu.LitRaster(found=found)
         if args.workers > 0:
-            view['crew'] = Crew(wireframe.lods(), art=shading._face(),
+            view['crew'] = Crew(wireframe.lods(), art=shading.face_art(),
                                 workers=args.workers)
         elif found is not None:
-            view['crew'] = gpu.GpuCrew(wireframe.lods(), art=shading._face(), found=found)
+            view['crew'] = gpu.GpuCrew(wireframe.lods(), art=shading.face_art(), found=found)
         frame, last = 0, time.monotonic()
         return loop(args, page, view, frame, last)
     finally:

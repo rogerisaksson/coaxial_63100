@@ -154,12 +154,12 @@ def test_a_jobs_watchdog_is_its_relays_limit(report):
     alone = {k: v for k, v in focus.environment().items() if k != job_limit.LIMIT}
     by_hand = subprocess.run(argv, env=alone, capture_output=True, text=True)
     args = types.SimpleNamespace(jobs=2, measure=False, container_pool=None, model='auto', only=None, match=None)
-    worded = runner._jobs('test_emulator.py', args, None, None, {'test_emulator.py': 1000.0}, 360.0, ('board',))
+    worded = runner.jobs('test_emulator.py', args, None, None, {'test_emulator.py': 1000.0}, 360.0, ('board',))
     report.check('a job told its relay\'s limit, \'\' for none; its watchdog by it, its own by hand; a word\'s and a '
                  'group\'s limit the suite\'s at the host\'s pace', told == ['42.0', ''] and ran == ['outlived'] * 2
                  and 'outlived' not in by_hand.stdout and by_hand.returncode != 0
                  and [j.timeout for j in worded] == [runner.LIMIT_X * 1000.0]
-                 and runner.limit('test_x.py', None, {}) == runner._timeout('test_x.py'),
+                 and runner.limit('test_x.py', None, {}) == runner.timeout('test_x.py'),
                  '%s %s %s %s' % (told, ran, by_hand.returncode, [j.timeout for j in worded]))
 
 

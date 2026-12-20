@@ -46,7 +46,7 @@ def _link(seg):
     return joints[-1][0] if joints else 'root'
 
 
-def _capsules(m):
+def robot_capsules(m):
     """(the robot's capsules, each (segment, radius, its axis's ends in its frame), the pairs of them MuJoCo
     collides) of the robot's model `m`'s colliding geoms: a sphere a capsule of no length, a box one along its
     longest side as thick as its thinnest, a guard's none - a guard meets the floor and the room alone
@@ -139,7 +139,7 @@ def _pointed(o, ob, names):
 
 def _shaped(o, body, names):
     """The capsules of the robot's `body` laid in `o`, and which pairs of them may touch."""
-    capsules, pairs = _capsules(body.m)
+    capsules, pairs = robot_capsules(body.m)
     o.capsules, o.pairs = len(capsules), len(pairs)
     for c, (seg, r, a, b) in enumerate(capsules):
         o.capsule_link[c], o.capsule_r[c] = names.index(_link(seg)), r

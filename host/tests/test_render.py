@@ -235,7 +235,7 @@ def test_gpu_motion_resources_aba_and_raster_bounds(report):
     py_rim = craft_view.swept_rings({'turn': np.eye(3), 'at': np.zeros(3)},
                                     [((ring, (0.0, 0.0, 0.0)), (0.0, 100.0))], np.eye(3), cam, np.zeros(3))
     dt_rim = time.monotonic() - t0
-    lib = c_raster._lib()
+    lib = c_raster.library()
     bad_ch_ok = True
     if lib is not None:
         z_d = np.zeros((8, 4), dtype=np.float64)
@@ -322,14 +322,14 @@ def test_round2_raster_tls_bounds_and_ui_guards(report):
     with concurrent.futures.ThreadPoolExecutor(max_workers=4) as pool:
         tls_ok = all(pool.map(worker, range(4)))
 
-    # 2. Direct `rs_triangles` OOB vertex index & `NaN` vertex safety, plus `approach.leg(inf)` & `ground._static` keying.
+    # 2. Direct `rs_triangles` OOB vertex index & `NaN` vertex safety, plus `approach.leg(inf)` & `ground.cast_static` keying.
     bad_solid = (np.array([[0.0, 0.0, 0.0], [np.nan, 0.5, 0.0], [0.5, 0.0, 0.0]]),
                  np.array([[0, 1, 2], [-3, 99, 0]], dtype=np.int32),
                  np.array([[0.0, 0.0, 1.0], [0.0, 0.0, 1.0]]))
     tri_res = c_raster.triangles(bad_solid, m, cam)
     leg_inf = approach.leg(float('inf'))
-    st_a = ground._static(40, 20, 4.0, (1, 0, 0, 0, 1, 0, 0, 0, 1))
-    st_b = ground._static(40, 20, 8.0, (1, 0, 0, 0, 1, 0, 0, 0, 1))
+    st_a = ground.cast_static(40, 20, 4.0, (1, 0, 0, 0, 1, 0, 0, 0, 1))
+    st_b = ground.cast_static(40, 20, 8.0, (1, 0, 0, 0, 1, 0, 0, 0, 1))
     report.check('raster TLS isolation, OOB/NaN triangle guards, ground cache key, and approach inf guard hold',
                  tls_ok and (tri_res is None or len(tri_res[0]) == 32 * 24)
                  and len(leg_inf) == 5 and st_a is not st_b,

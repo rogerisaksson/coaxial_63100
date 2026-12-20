@@ -253,7 +253,7 @@ typedef struct
   int                  nthing;
 } wbc_held_t;
 
-/** The robot's loose things asleep a pass (loose._woke): each that MuJoCo's contacts pair with a geom of something
+/** The robot's loose things asleep a pass (loose.woke_now): each that MuJoCo's contacts pair with a geom of something
     that moves, not of a thing asleep, or that moves past `low`, woken; none, each held where it lies, still. How many
     woke - those the caller wakes, then holds the rest. */
 int wbc_world_held(struct mjData_ *d, const wbc_held_t *h);

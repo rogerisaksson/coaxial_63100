@@ -439,7 +439,7 @@ def test_the_robots_structs_carry_no_padding(r):
         return
     from tools.cores import beat, bedexit, classes, played, scoot, sensed, surety, tick, wbc, world
     wbc.library()
-    for laid in (tick.typed, beat.typed, world.typed, played.typed, surety.typed, bedexit._laid, scoot._laid,
+    for laid in (tick.typed, beat.typed, world.typed, played.typed, surety.typed, bedexit.library_laid, scoot.library_laid,
                  sensed.typed, classes.typed):
         laid()
     mirrors = ([('wbc', n) for n in ('Ask', 'Out', 'Drives', 'World', 'Contacts', 'Heat', 'OrthoRow')]

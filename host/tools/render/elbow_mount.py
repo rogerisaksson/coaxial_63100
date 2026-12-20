@@ -141,7 +141,7 @@ def drum(r, x0, x1, colour, at=(0.0, 0.0), soft=0.0015):
     return rounded(m.circle(r, ROUND_N, at), x0, x1, colour, axis=0, r=soft)
 
 
-def _limb(face, way, tube, dx, socket, apart, ld, *, along=None, flange_m=FLANGE_M, spigot_share=SPIGOT_SHARE):
+def limb_seat(face, way, tube, dx, socket, apart, ld, *, along=None, flange_m=FLANGE_M, spigot_share=SPIGOT_SHARE):
     """The seat's face dressed at `face` on the joint's middle - a brass insert's mouth round each screw's hole - and
     the tube's flange, spigot, collar, tube and screws off it toward `way`, the bore `dx` off the axis, its mouth
     bearing `ld`, its screws moved out `along` (`flanged`): (dressing, limb). known(form: an M4 insert's mouth and
@@ -173,7 +173,7 @@ def _limb(face, way, tube, dx, socket, apart, ld, *, along=None, flange_m=FLANGE
     for at in holes:
         limb += m.prism(m.circle(0.002, 16, at), head - way * (flange_m + 0.008), head, BOLT)
         limb += m.prism(m.circle(HEAD[0], 24, at), head, head + way * HEAD[1], BOLT)
-        limb += m.prism(m._socket(socket, HEAD[0] * 0.5) + at, head + way * HEAD[1], head + way * (HEAD[1] + SKIN_M),
+        limb += m.prism(m.socket_outline(socket, HEAD[0] * 0.5) + at, head + way * HEAD[1], head + way * (HEAD[1] + SKIN_M),
                          VOID)
     return dress, limb
 
@@ -187,7 +187,7 @@ def _mark(at, normal):
             + km.rod(at + 0.0006 * normal, at + 0.0008 * normal, tees.PIPE[1] * 0.7, FRAME))
 
 
-def _band(inner, outer, x0, x1, slit, colour=FRAME, r=SOFT_M, *, k=ROUND_N, steps=3):
+def clamp_band(inner, outer, x0, x1, slit, colour=FRAME, r=SOFT_M, *, k=ROUND_N, steps=3):
     """A thick clamp band round the stack between radii, from x0 to x1, its edges rounded `r`: only its slit at
     `slit` (y = r cos) shows - its pinch screws lie in its wall across the slit, out of sight. The band's section turned
     round x (`primitives.revolved`), its corners true arcs - no more than SOFT_SHARE of its wall or width."""
@@ -198,7 +198,7 @@ def _band(inner, outer, x0, x1, slit, colour=FRAME, r=SOFT_M, *, k=ROUND_N, step
     return [(t, colour) for t in solid]
 
 
-def _laid():
+def laid():
     """The elbow's layout, m: (still parts, gear, upper arm's tube r, forearm's, its largest can, motor, board, the
     seat's half widths (narrow, reach), where the output ring begins, the stator band's ends and outside, the board's
     cover (`covered.cover`'s) and its guard's (face, end, outside), the saddles' height over the stack, the rotor's
@@ -228,18 +228,18 @@ def span():
     """The elbow's hose's span in the elbow's frame, the arm straight (`hung`): from the fitting on the stator's
     guard to the rotor's saddle's, each aimed across the axis; the board's guard and the two bands as cylinders
     CLEAR_M grown; its travel from the drive's own end to the elbow's stop."""
-    return _fitted()[0]
+    return fitted_parts()[0]
 
 
 @functools.lru_cache(maxsize=None)
-def _fitted():
+def fitted_parts():
     """(the elbow's hose's span, the stator's pipes' tris, the rotor's, the guard's marks [(kind, (y, z) shares of
     its bore)], its outlet's pad (y, z)): the rotor's pipe out of its saddle's back end under the stack, aimed up
     at the axis; the stator's a T-cross out of its guard's face (`covered.across`), one arm aimed at the axis too,
     the trunk into the other out of the stator's saddle's back end, the middle of its height (`tees.fed`)."""
     from machine.body import drives
     from tools.render import covered as cv
-    lay = _laid()
+    lay = laid()
     g1, reach, (back, x1, band), cover, guard, over, (first, rotor) = (lay[1][1], lay[7][1], lay[9], lay[10], lay[11],
                                                                        lay[12], lay[13])
     face, low, travel = guard[0], over + ROTOR_AIR, (drives.TRAVEL['elbow'][0], stop())
@@ -274,7 +274,7 @@ def stator(motor, back, x1, band, end, outside, over, *, top, rotor, narrow, rea
                     r=cl.EDGE_M, steps=1)
            + rounded(cl.filleted(cl.necked((0.0, 0.0), rotor + ROTOR_AIR, top, seat, waist)), x1, reach, FRAME, axis=0,
                       r=cl.EDGE_M, steps=1))
-    return _band(motor[2], band, back, x1, SLIT) + ped, sad
+    return clamp_band(motor[2], band, back, x1, SLIT) + ped, sad
 
 
 def bodies(apart=False, flex=0.0, socket='torx', hosed=True):
@@ -284,10 +284,10 @@ def bodies(apart=False, flex=0.0, socket='torx', hosed=True):
     from tools.render import boards, clamped as cl, covered as cv
     from tools.render import sized
     (still_parts, (g0, g1, ring), arm_in, arm_out, can, motor, board, (narrow, reach), split, (back, x1, band), cover,
-     (face, end, outside), over, (first, rotor), swing) = _laid()
+     (face, end, outside), over, (first, rotor), swing) = laid()
     e = sockets.bored(arm_in, BORE_R)                    # the bore off the axis along it: the swing's neutral axis
     seat = (-narrow, narrow)
-    fitted = _fitted() if hosed else None                # the bus on out through the guard's face, in a pipe
+    fitted = fitted_parts() if hosed else None                # the bus on out through the guard's face, in a pipe
     turn = (cv.turned(fitted[4]) if fitted               # its bus's terminals beside the holder, its lid off
             else cv.HEATSINK - boards.band(round(board[1] - board[0], 6)))
     stack = []
@@ -305,7 +305,7 @@ def bodies(apart=False, flex=0.0, socket='torx', hosed=True):
     def clamp(r, x0, x2, y, span, past):
         grip = (swing, 1e3 * r, 1e3 * (x2 - x0))
         wall, waist = 1e-3 * sized.band(*grip), 1e-3 * sized.neck(1e3 * (span[1] - span[0]), 'elbow')
-        tris = _band(r, r + wall, x0, x2, SLIT)
+        tris = clamp_band(r, r + wall, x0, x2, SLIT)
         for a, b, round_ in [(x0, x2, r + wall - 0.001)] + past:
             tris += rounded(cl.filleted(cl.necked((0.0, 0.0), round_, y, seat, waist)), a, b, FRAME, axis=0, r=SOFT_M)
         return tris
@@ -315,7 +315,7 @@ def bodies(apart=False, flex=0.0, socket='torx', hosed=True):
     holder += rounded(oval(flanged(arm_in, elbow)[2]), top - 0.002, face_t, PLATE, r=SOFT_M)
     stack += (cv.cover(*cover, outlet=fitted[4], window=boards.window(turn))
               + cv.lid(cover[0], cover[2], cover[3], fitted[3], fitted[4]) + fitted[1] if fitted else cv.cover(*cover))
-    dress, limb = _limb(face_t, 1.0, arm_in, -e, socket, apart, elbow, flange_m=ARM_FLANGE_M, spigot_share=ARM_SPIGOT_SHARE)
+    dress, limb = limb_seat(face_t, 1.0, arm_in, -e, socket, apart, elbow, flange_m=ARM_FLANGE_M, spigot_share=ARM_SPIGOT_SHARE)
     holder += dress + limb
     low = over + ROTOR_AIR                               # the rotor's saddle under the stack, the servo's own
     bottom = low + ROTOR_M                               # plugs at its board clear of it
@@ -326,7 +326,7 @@ def bodies(apart=False, flex=0.0, socket='torx', hosed=True):
     turning += rounded(oval(flanged(arm_out, elbow)[2]), -(bottom - 0.002), face_s, PLATE, r=SOFT_M)
     pipe_s = tees.outlet((tail, -(low + ROTOR_M / 2.0), 0.0), 1.0, tail - face + tees.STUB_M)[0]   # past the cover
     turning += pipe_s + _mark((g1, -(low + ROTOR_M / 2.0), 0.0), (1.0, 0.0, 0.0))
-    dress, limb = _limb(face_s, -1.0, arm_out, -e, socket, apart, elbow, flange_m=ARM_FLANGE_M, spigot_share=ARM_SPIGOT_SHARE)
+    dress, limb = limb_seat(face_s, -1.0, arm_out, -e, socket, apart, elbow, flange_m=ARM_FLANGE_M, spigot_share=ARM_SPIGOT_SHARE)
     turning += dress + limb
     cables = tees.hose(hung.path(fitted[0], flex)) if fitted else []   # hung from its fittings, its own lie
     run = ARM_FLANGE_M + 0.07
@@ -347,7 +347,7 @@ def stop(step=2.0):
     from machine.body import drives
     _p, _c, still, turning = bodies(hosed=False)
     h = km.NEAR_M
-    a, pts = km._points(still, STEP_M), km._points(turning, STEP_M)
+    a, pts = km.points(still, STEP_M), km.points(turning, STEP_M)
     near = km.tree(a)
     last = 0.0
     for deg in np.arange(0.0, drives.TRAVEL['elbow'][1] + 0.1, step):

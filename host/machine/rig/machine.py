@@ -15,6 +15,7 @@ board is which joint is measured (`fit`), never read from a name.
 """
 import math
 import time
+from typing import Any
 
 from machine import libm
 from machine.rig import links
@@ -49,16 +50,16 @@ class Actuator:
     def __init__(self, node):
         self.node = node
 
-    def span(self):
+    def span(self) -> Any:
         raise NotImplementedError
 
-    def feedback(self, name):
+    def feedback(self, name) -> Any:
         raise NotImplementedError
 
-    def arm(self, f, arming=None):
+    def arm(self, f, arming=None) -> Any:
         raise NotImplementedError
 
-    def disarm(self):
+    def disarm(self) -> Any:
         raise NotImplementedError
 
     def limits(self, name):
@@ -66,24 +67,24 @@ class Actuator:
         margin = 0.1 * (high - low)
         return {'%s.%s' % (name, self.BACK): {'LL': low - margin, 'HH': high + margin}}
 
-    def ramp(self, k, steps):
+    def ramp(self, k, steps) -> Any:
         pass
 
     def rest(self, seconds):
         """`seconds` of the node's time: the wall's, unless the node keeps its own."""
         time.sleep(seconds)
 
-    def align(self, f):
+    def align(self, f) -> Any:
         pass
 
     def zero(self):
         return None
 
-    def hand_over(self, f, hz):
+    def hand_over(self, f, hz) -> Any:
         """`f`, armed, run on the node at `hz`: its setpoint written to `<node>.<LOOPS>`."""
         raise MachineError('%s runs no loop on its node' % type(self).__name__)
 
-    def take_back(self):
+    def take_back(self) -> Any:
         """The node's loop stopped; the host runs the feedback again."""
 
 

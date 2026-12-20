@@ -51,7 +51,7 @@ def _fitting(at, leaves, onto):
     at, leaves = np.asarray(at, float), np.asarray(leaves, float)
     back = at - tees.FITTING[0] * leaves
     mid = 0.5 * (at + back)
-    near = km.tree(km._points(list(onto), FOOT_STEP_M))
+    near = km.tree(km.points(list(onto), FOOT_STEP_M))
     foot = near.data[near.query(mid)[1]]
     way = (foot - mid) / max(float(np.linalg.norm(foot - mid)), 1e-12)
     return (km.rod(back, at, tees.FITTING[1], tees.PIPE_INK)
@@ -135,18 +135,18 @@ def aired(step=15.0):
     import numpy as np
     got = parts()
     h, out = km.NEAR_M, FAR_M
-    fixed_1 = km._points(got['still'] + sr.parts()['yoke'], STEP_M)
-    mov_2 = km._points(got['yoke'], STEP_M)
+    fixed_1 = km.points(got['still'] + sr.parts()['yoke'], STEP_M)
+    mov_2 = km.points(got['yoke'], STEP_M)
     near = km.tree(fixed_1)
     lo, hi = sl.travel()
     for turn in np.arange(lo, hi + 0.1, step):
         out = min(out, float(km.least(near, mov_2 @ km.rx(float(turn)).T, h)))
-    fork_pts = km._points(sr.parts()['still'] + got['fork'], STEP_M)
+    fork_pts = km.points(sr.parts()['still'] + got['fork'], STEP_M)
     fork = km.tree(fork_pts)
     piv = np.array([sr.X_ABD, 0.0, 0.0])
-    run_1 = km._points(tees.hose(laid()['up']), STEP_M) - piv
-    gimbal = km._points(sr.parts()['yoke'] + sr.parts()['ring'] + got['still'], STEP_M) - piv
-    fitted = km.tree(km._points(got['fork'], STEP_M))
+    run_1 = km.points(tees.hose(laid()['up']), STEP_M) - piv
+    gimbal = km.points(sr.parts()['yoke'] + sr.parts()['ring'] + got['still'], STEP_M) - piv
+    fitted = km.tree(km.points(got['fork'], STEP_M))
     for roll in np.linspace(sr.TRAVEL[0], sr.TRAVEL[1], 7):
         c, s = math.cos(math.radians(float(roll))), math.sin(math.radians(float(roll)))
         rz = np.array([[c, s, 0.0], [-s, c, 0.0], [0.0, 0.0, 1.0]])

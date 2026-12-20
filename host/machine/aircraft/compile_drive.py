@@ -7,12 +7,12 @@ from machine.body import mechatronics
 from machine.solver import drivetrain
 
 
-def _step_s(inv):
+def world_step_s(inv):
     """The world's step, s, decimated from the inverter's switching carrier (`solver.drivetrain`)."""
     return drivetrain.control_rates(inv['pwm_hz'])[1]
 
 
-def _hover(qc, can_j, prop_j, rot_nm, q_kt, g):
+def hovering(qc, can_j, prop_j, rot_nm, q_kt, g):
     """The quadcopter hovering: its rotors' speed (rad/s) and how long they take to it at the rotor's
     torque (s) - solved here once, for its blocks and its parts alike."""
     w_hover = math.sqrt(float(qc['mass_kg']) * g / (float(qc['rotors']) * q_kt))
@@ -20,7 +20,7 @@ def _hover(qc, can_j, prop_j, rot_nm, q_kt, g):
     return w_hover, spin_s
 
 
-def _pull_cfg(qc, mot, inv, fp, can_j, prop_j, w_hover):
+def pull_config(qc, mot, inv, fp, can_j, prop_j, w_hover):
     vf = mechatronics.v_frac(inv)
     v_min = round(float(fp['series']) * float(fp['cell_v'][0][1]) * _d.PULL_V_MIN_SHARE)
     v_max = math.ceil(float(inv['volts']) * _d.PULL_V_MAX_SHARE + _d.PULL_V_MAX_MARGIN_V)

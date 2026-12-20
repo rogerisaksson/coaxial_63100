@@ -2,7 +2,7 @@
 
     tris, way, others, joints = fe_scenes.scene(name)   # its faces, its bed's way, {part: tris} round it, its drives
 
-A leg's piece is read in its sketch's frame amid the sketch's named parts (`prints._drawn`); a piece above the legs
+A leg's piece is read in its sketch's frame amid the sketch's named parts (`prints.drawn_parts`); a piece above the legs
 amid its region's sketch (REGIONS: the elbow's parts by their inks - its drawing names none -, the shoulder's and
 the neck's by name, the trunk's links posed, the chest and the arm's first stage in the pelvis's frame as the whole
 stands them), less its own faces. A part named a drive (DRIVE, its last word) brings the loads of its joint
@@ -20,7 +20,7 @@ def drive_parts(others, joints):
 
 
 #: {sketch: {a drive part's first word: the joint whose loads it brings (`knee_loads.loads`)}}: the leg's
-#: sketches (`prints._drawn`) - the hip's four links, the knee's two sides, the shank's ankle drives.
+#: sketches (`prints.drawn_parts`) - the hip's four links, the knee's two sides, the shank's ankle drives.
 JOINTS = {'pelvis': {'yaw': 'hip_yaw'}, 'yaw': {'yaw': 'hip_yaw', 'roll': 'hip_roll'},
           'roll': {'roll': 'hip_roll', 'pitch': 'hip'}, 'thigh': {'pitch': 'hip', 'knee': 'knee'},
           'still': {'knee': 'knee axes'}, 'turning': {'output': 'knee axes', 'pitch': 'ankle', 'roll': 'ankle_roll'},
@@ -38,7 +38,7 @@ def scene(name):
         return _scene_above(name)
     _name, sketch, parts, _way, _count = row
     tris, way = prints.piece(name)
-    drawn = prints._drawn()[sketch]
+    drawn = prints.drawn_parts()[sketch]
     inks = prints.INKS.get(name, prints.PRINTED)
     others = {part: np.array([t for t, c in got if part not in parts or tuple(c) not in inks])
               for part, got in drawn.items()}

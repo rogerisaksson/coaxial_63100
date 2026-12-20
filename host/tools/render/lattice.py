@@ -264,7 +264,7 @@ def graded(c, log=None, reserve=1.0):
     mesh, basis, cells, fixed, loads = topo.meshed(c)
     shape, h, young = c['room'].shape, c['h'], 1e3 * structural.PAHT_CF[0]
     free = np.setdiff1d(np.arange(basis.N), fixed)
-    own, mounted = topo._own(c, cells)
+    own, mounted = topo.own_voxels(c, cells)
     v = _split(c, cells, own)
     kept, skin, ways = v['kept'], v['skin'], v['ways']
     level = np.where(kept | ~own, LEVELS - 1, 0)

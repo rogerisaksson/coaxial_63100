@@ -105,7 +105,7 @@ def test_the_runner_here_is_gate_yml_s(report):
     presets = [linux_pool.resolved('linux'), linux_pool.resolved('avx512'), linux_pool.resolved('sve2'),
                linux_pool.resolved('sme2'), linux_pool.resolved(isa='sme2')]
     opts = run_tests.options(['--container', 'sme2', '--bare', '--jobs', '2', '--file', 'test_se3_core.py'])
-    bare = run_tests._suites(opts)
+    bare = run_tests.asked_suites(opts)
     seen = []
     ran_pool = list(focus.relay([focus.Job('a', ['a'], lock='alone'), focus.Job('b', ['b']), focus.Job('c', ['c'])],
                                 batons=2, runner=lambda j: (seen.append(j.name) or ('1 passed, 0 failed\n', 0, 0.1))))
@@ -167,7 +167,7 @@ def test_the_gate_s_parts_cover_its_suites(report):
     """`machine_detector.parts`: the offline suites in n parts - a suite whole in one, or a heavy shardable one's
     slices each in one, every slice once - in the given order, the parts' work apart by one unit's at most, a slice's
     its share of its tests' work, the same split asked twice; a slice's shards and the slices together the suite's
-    tests each once, bins of its tests' work within one test's of each other (`runner._jobs`, `focus.picked`). And gate.yml's workflow job (`workflow.plan`): its defaults
+    tests each once, bins of its tests' work within one test's of each other (`runner.jobs`, `focus.picked`). And gate.yml's workflow job (`workflow.plan`): its defaults
     stated once, twenty machines every one taken - the host's parts a Python what the firmware's presets and the arch's
     targets leave -, the matrices and --part from its outputs; fewer machines fewer parts, one Python all left."""
     import types
@@ -229,8 +229,8 @@ def test_the_gate_s_parts_cover_its_suites(report):
     import types
     from tools.dev import runner
     args = types.SimpleNamespace(jobs=2, measure=False, container_pool=None, model='auto', only=None, match=None)
-    cam_jobs = runner._jobs('test_camera.py', args, None, None, {'test_camera.py': 306.0}, 360.0)
-    tick_jobs = runner._jobs('test_tick.py', args, None, None, {'test_tick.py': 270.0}, 280.0)
+    cam_jobs = runner.jobs('test_camera.py', args, None, None, {'test_camera.py': 306.0}, 360.0)
+    tick_jobs = runner.jobs('test_tick.py', args, None, None, {'test_tick.py': 270.0}, 280.0)
     report.check('heavy sharded suites split past half-timeout and carry 1.5x expected headroom',
                  len(cam_jobs) >= 2 and len(tick_jobs) >= 2 and cam_jobs[0].timeout >= 459.0
                  and tick_jobs[0].timeout >= 405.0,

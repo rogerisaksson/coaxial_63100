@@ -119,7 +119,7 @@ def test_the_lodges_things_told_in_c_as_in_numpy(report, _c):
         g = s['g']
         while g['t'] < 0.1:
             worker.stepped(s)
-        boxes = furniture._boxes(g['things'], range(len(g['things'])))
+        boxes = furniture.boxes_at(g['things'], range(len(g['things'])))
     finally:
         physics.ROOM, physics.SIGHT = was
     apart = sum(np.float64(a).tobytes() != np.float64(b).tobytes()
