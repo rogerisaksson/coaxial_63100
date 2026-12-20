@@ -79,40 +79,42 @@ def write_common(mem, out, vel_hat, push_hat, wind, spin_hat, turn_hat, *, r_pre
 
 def _pack_core(core, law, mv):
     """The estimates, targets and holds of `core` and the spot, speed and heading of `law` into `mv`."""
-    mv[0], mv[1], mv[2] = core.vel_hat[0], core.vel_hat[1], core.vel_hat[2]
-    mv[3], mv[4], mv[5] = core.push_hat[0], core.push_hat[1], core.push_hat[2]
-    mv[6], mv[7], mv[8] = core.wind[0], core.wind[1], core.wind[2]
-    mv[9], mv[10], mv[11] = core.spin_hat[0], core.spin_hat[1], core.spin_hat[2]
-    mv[12], mv[13], mv[14] = core.turn_hat[0], core.turn_hat[1], core.turn_hat[2]
+    mv[M_VEL], mv[M_VEL + 1], mv[M_VEL + 2] = core.vel_hat[0], core.vel_hat[1], core.vel_hat[2]
+    mv[M_PUSH], mv[M_PUSH + 1], mv[M_PUSH + 2] = core.push_hat[0], core.push_hat[1], core.push_hat[2]
+    mv[M_WIND], mv[M_WIND + 1], mv[M_WIND + 2] = core.wind[0], core.wind[1], core.wind[2]
+    mv[M_SPIN], mv[M_SPIN + 1], mv[M_SPIN + 2] = core.spin_hat[0], core.spin_hat[1], core.spin_hat[2]
+    mv[M_TURN], mv[M_TURN + 1], mv[M_TURN + 2] = core.turn_hat[0], core.turn_hat[1], core.turn_hat[2]
     rp = core.r_prev
     if rp is not None:
         r0, r1, r2 = rp
-        mv[15], mv[16], mv[17] = r0[0], r0[1], r0[2]
-        mv[18], mv[19], mv[20] = r1[0], r1[1], r1[2]
-        mv[21], mv[22], mv[23] = r2[0], r2[1], r2[2]
+        mv[M_RPREV], mv[M_RPREV + 1], mv[M_RPREV + 2] = r0[0], r0[1], r0[2]
+        mv[M_RPREV + 3], mv[M_RPREV + 4], mv[M_RPREV + 5] = r1[0], r1[1], r1[2]
+        mv[M_RPREV + 6], mv[M_RPREV + 7], mv[M_RPREV + 8] = r2[0], r2[1], r2[2]
         mv[M_HAS_R] = 1.0
     else:
         mv[M_HAS_R] = 0.0
     uf = core.up_filt
     if uf is not None:
-        mv[25], mv[26], mv[27] = uf[0], uf[1], uf[2]
+        mv[M_UP], mv[M_UP + 1], mv[M_UP + 2] = uf[0], uf[1], uf[2]
     wf = core.w_ff
-    mv[28], mv[29], mv[30] = wf[0], wf[1], wf[2]
+    mv[M_WFF], mv[M_WFF + 1], mv[M_WFF + 2] = wf[0], wf[1], wf[2]
     mv[M_BEGUN] = 1.0 if core.begun else 0.0
     mv[M_FLIP], mv[M_ROLL], mv[M_PIRO], mv[M_TIC] = core.flip_ang, core.roll_ang, core.piro_ang, core.tic_phase
     mv[M_UP_PULL], mv[M_SENSE] = getattr(core, 'up_pull', 0.0), core.flip_sense
     cc = core.Controls
-    mv[37], mv[38], mv[39], mv[40], mv[41], mv[42] = cc[0], cc[1], cc[2], cc[3], cc[4], cc[5]
+    (mv[M_CTRL], mv[M_CTRL + 1], mv[M_CTRL + 2],
+     mv[M_CTRL + 3], mv[M_CTRL + 4], mv[M_CTRL + 5]) = cc[0], cc[1], cc[2], cc[3], cc[4], cc[5]
     if hasattr(core, '_al_cur'):
-        mv[43], mv[44] = core._al_cur[0], core._al_cur[1]
-        mv[45], mv[46] = core._al_to[0], core._al_to[1]
+        mv[M_AL_CUR], mv[M_AL_CUR + 1] = core._al_cur[0], core._al_cur[1]
+        mv[M_AL_TO], mv[M_AL_TO + 1] = core._al_to[0], core._al_to[1]
         mv[M_UP_CUR], mv[M_UP_TO] = core._up_cur, core._up_to
         mv[M_WG_CUR], mv[M_WG_TO] = core._wg_cur, core._wg_to
         mv[M_PLAN_DT], mv[M_HAS_AL] = core._plan_dt, 1.0
     else:
         mv[M_HAS_AL] = 0.0
     sp_l, v_l, h_l = law['spot'], law['speed'], law['heading']
-    mv[53], mv[54], mv[55], mv[56], mv[57], mv[58] = sp_l[0], sp_l[1], v_l[0], v_l[1], h_l[0], h_l[1]
+    mv[M_SPOT], mv[M_SPOT + 1], mv[M_SPEED], mv[M_SPEED + 1] = sp_l[0], sp_l[1], v_l[0], v_l[1]
+    mv[M_HEAD], mv[M_HEAD + 1] = h_l[0], h_l[1]
     mv[M_DOING] = _DOING_MAP.get(law.get('doing'), 0.0)
     mv[M_HELD] = 1.0 if law['held'] else 0.0
     mv[M_SEQ] = float(law['sequence'])
@@ -138,21 +140,21 @@ def _pack_frame(state, iv):
     t_in = state['turn']
     if state.get('_turn_ref') is t_in:
         xm, qv, qp = state['_xm'], state['_qv'], state['_qp']
-        iv[21], iv[22], iv[23] = xm[0], xm[1], xm[2]
-        iv[24], iv[25], iv[26] = xm[3], xm[4], xm[5]
-        iv[27], iv[28], iv[29] = xm[6], xm[7], xm[8]
-        iv[30], iv[31], iv[32] = qv[3], qv[4], qv[5]
-        iv[33], iv[34], iv[35] = qv[0], qv[1], qv[2]
-        iv[36], iv[37], iv[38] = qp[0], qp[1], qp[2]
+        iv[I_RMAT], iv[I_RMAT + 1], iv[I_RMAT + 2] = xm[0], xm[1], xm[2]
+        iv[I_RMAT + 3], iv[I_RMAT + 4], iv[I_RMAT + 5] = xm[3], xm[4], xm[5]
+        iv[I_RMAT + 6], iv[I_RMAT + 7], iv[I_RMAT + 8] = xm[6], xm[7], xm[8]
+        iv[I_SPIN], iv[I_SPIN + 1], iv[I_SPIN + 2] = qv[3], qv[4], qv[5]
+        iv[I_VEL], iv[I_VEL + 1], iv[I_VEL + 2] = qv[0], qv[1], qv[2]
+        iv[I_AT], iv[I_AT + 1], iv[I_AT + 2] = qp[0], qp[1], qp[2]
     else:
         t0, t1, t2 = t_in[0], t_in[1], t_in[2]
-        iv[21], iv[22], iv[23] = float(t0[0]), float(t0[1]), float(t0[2])
-        iv[24], iv[25], iv[26] = float(t1[0]), float(t1[1]), float(t1[2])
-        iv[27], iv[28], iv[29] = float(t2[0]), float(t2[1]), float(t2[2])
+        iv[I_RMAT], iv[I_RMAT + 1], iv[I_RMAT + 2] = float(t0[0]), float(t0[1]), float(t0[2])
+        iv[I_RMAT + 3], iv[I_RMAT + 4], iv[I_RMAT + 5] = float(t1[0]), float(t1[1]), float(t1[2])
+        iv[I_RMAT + 6], iv[I_RMAT + 7], iv[I_RMAT + 8] = float(t2[0]), float(t2[1]), float(t2[2])
         s_in, v_in, a_in = state['spin'], state['vel'], state['at']
-        iv[30], iv[31], iv[32] = float(s_in[0]), float(s_in[1]), float(s_in[2])
-        iv[33], iv[34], iv[35] = float(v_in[0]), float(v_in[1]), float(v_in[2])
-        iv[36], iv[37], iv[38] = float(a_in[0]), float(a_in[1]), float(a_in[2])
+        iv[I_SPIN], iv[I_SPIN + 1], iv[I_SPIN + 2] = float(s_in[0]), float(s_in[1]), float(s_in[2])
+        iv[I_VEL], iv[I_VEL + 1], iv[I_VEL + 2] = float(v_in[0]), float(v_in[1]), float(v_in[2])
+        iv[I_AT], iv[I_AT + 1], iv[I_AT + 2] = float(a_in[0]), float(a_in[1]), float(a_in[2])
     iv[I_H], iv[I_V] = float(state['h']), float(state['v'])
 
 
@@ -164,51 +166,57 @@ def pack_common(core, law, row, state, dt, pull_max, limits, *, along, mv, iv):
     iv[I_LIFT], iv[I_TAIL], iv[I_PHASE] = (
         float(state.get('lift', 0.0)), float(state.get('tail', 0.0)), float(state.get('phase', 0.0)))
     sp = state.get('speeds', (0.0, 0.0))
-    iv[44], iv[45] = float(sp[0]), float(sp[1])
+    iv[I_SP], iv[I_SP + 1] = float(sp[0]), float(sp[1])
     pc = state.get('controls', core.Controls[2:])
-    iv[46], iv[47], iv[48], iv[49] = float(pc[0]), float(pc[1]), float(pc[2]), float(pc[3])
+    iv[I_PCTRL], iv[I_PCTRL + 1] = float(pc[0]), float(pc[1])
+    iv[I_PCTRL + 2], iv[I_PCTRL + 3] = float(pc[2]), float(pc[3])
     iv[I_DT], iv[I_PULL] = float(dt), float(pull_max)
     if limits:
-        iv[I_HAS_LIM], iv[53], iv[54] = 1.0, float(limits[0]), float(limits[1])
+        iv[I_HAS_LIM], iv[I_LIM], iv[I_LIM + 1] = 1.0, float(limits[0]), float(limits[1])
     else:
-        iv[I_HAS_LIM], iv[53], iv[54] = 0.0, 0.0, 0.0
+        iv[I_HAS_LIM], iv[I_LIM], iv[I_LIM + 1] = 0.0, 0.0, 0.0
     if along is not None:
-        iv[I_HAS_AL], iv[56], iv[57] = 1.0, float(along[0]), float(along[1])
+        iv[I_HAS_AL], iv[I_ALONG], iv[I_ALONG + 1] = 1.0, float(along[0]), float(along[1])
     else:
-        iv[I_HAS_AL], iv[56], iv[57] = 0.0, 0.0, 0.0
+        iv[I_HAS_AL], iv[I_ALONG], iv[I_ALONG + 1] = 0.0, 0.0, 0.0
     iv[I_OUT_SP0] = float(core.out.speeds[0])
 
 
 def unpack_common(core, law, mv, ov, answer_cls):
     """Unpack common craft `core`, `law` and `Answer` from updated memoryviews `mv`, `ov`."""
-    core.vel_hat[:] = (mv[0], mv[1], mv[2])
-    core.push_hat[:] = (mv[3], mv[4], mv[5])
-    core.wind[:] = (mv[6], mv[7], mv[8])
-    core.spin_hat[:] = (mv[9], mv[10], mv[11])
-    core.turn_hat[:] = (mv[12], mv[13], mv[14])
+    core.vel_hat[:] = (mv[M_VEL], mv[M_VEL + 1], mv[M_VEL + 2])
+    core.push_hat[:] = (mv[M_PUSH], mv[M_PUSH + 1], mv[M_PUSH + 2])
+    core.wind[:] = (mv[M_WIND], mv[M_WIND + 1], mv[M_WIND + 2])
+    core.spin_hat[:] = (mv[M_SPIN], mv[M_SPIN + 1], mv[M_SPIN + 2])
+    core.turn_hat[:] = (mv[M_TURN], mv[M_TURN + 1], mv[M_TURN + 2])
     if mv[M_HAS_R] > 0.5:
-        core.r_prev = ((mv[15], mv[16], mv[17]), (mv[18], mv[19], mv[20]), (mv[21], mv[22], mv[23]))
-        core.up_filt = (mv[25], mv[26], mv[27])
+        core.r_prev = ((mv[M_RPREV], mv[M_RPREV + 1], mv[M_RPREV + 2]),
+                       (mv[M_RPREV + 3], mv[M_RPREV + 4], mv[M_RPREV + 5]),
+                       (mv[M_RPREV + 6], mv[M_RPREV + 7], mv[M_RPREV + 8]))
+        core.up_filt = (mv[M_UP], mv[M_UP + 1], mv[M_UP + 2])
     else:
         core.r_prev, core.up_filt = None, None
-    core.w_ff = (mv[28], mv[29], mv[30])
+    core.w_ff = (mv[M_WFF], mv[M_WFF + 1], mv[M_WFF + 2])
     core.begun = mv[M_BEGUN] > 0.5
     core.flip_ang, core.roll_ang, core.piro_ang, core.tic_phase = mv[M_FLIP], mv[M_ROLL], mv[M_PIRO], mv[M_TIC]
     core.up_pull, core.flip_sense = mv[M_UP_PULL], mv[M_SENSE]
-    core.Controls = (mv[37], mv[38], mv[39], mv[40], mv[41], mv[42])
+    core.Controls = (mv[M_CTRL], mv[M_CTRL + 1], mv[M_CTRL + 2],
+                     mv[M_CTRL + 3], mv[M_CTRL + 4], mv[M_CTRL + 5])
     if mv[M_HAS_AL] > 0.5:
-        core._al_cur, core._al_to = (mv[43], mv[44]), (mv[45], mv[46])
+        core._al_cur, core._al_to = (mv[M_AL_CUR], mv[M_AL_CUR + 1]), (mv[M_AL_TO], mv[M_AL_TO + 1])
         core._up_cur, core._up_to = mv[M_UP_CUR], mv[M_UP_TO]
         core._wg_cur, core._wg_to = mv[M_WG_CUR], mv[M_WG_TO]
         core._plan_dt = mv[M_PLAN_DT]
-    law['spot'] = [mv[53], mv[54]]
-    law['speed'] = (mv[55], mv[56])
-    law['heading'] = (mv[57], mv[58])
+    law['spot'] = [mv[M_SPOT], mv[M_SPOT + 1]]
+    law['speed'] = (mv[M_SPEED], mv[M_SPEED + 1])
+    law['heading'] = (mv[M_HEAD], mv[M_HEAD + 1])
     law['doing'] = _DOING_REV[int(round(mv[M_DOING]))]
     law['held'] = mv[M_HELD] > 0.5
     law['sequence'] = int(round(mv[M_SEQ]))
-    core.out = answer_cls((ov[0], ov[1]), (ov[2], ov[3], ov[4], ov[5]), (ov[6], ov[7]),
-                          (ov[8], ov[9]), (ov[10], ov[11], ov[12]), int(round(ov[O_BOUND])))
+    core.out = answer_cls((ov[O_SPEEDS], ov[O_SPEEDS + 1]),
+                          (ov[O_CTRL], ov[O_CTRL + 1], ov[O_CTRL + 2], ov[O_CTRL + 3]),
+                          (ov[O_FORCES], ov[O_FORCES + 1]), (ov[O_HEAD], ov[O_HEAD + 1]),
+                          (ov[O_WIND], ov[O_WIND + 1], ov[O_WIND + 2]), int(round(ov[O_BOUND])))
     return core.out
 
 
@@ -216,15 +224,15 @@ def pack_aero(core, law, row, state, dt, pull_max, limits, *, along, mv, iv):
     """Pack aerobat `core`, `law`, `row`, `state` into memoryviews `mv`, `iv`."""
     pack_common(core, law, row, state, dt, pull_max, limits, along=along, mv=mv, iv=iv)
     ws, ps = core.wind_slow, core.push_slow
-    mv[62], mv[63], mv[64] = ws[0], ws[1], ws[2]
+    mv[M_WSLOW], mv[M_WSLOW + 1], mv[M_WSLOW + 2] = ws[0], ws[1], ws[2]
     mv[M_GUST2] = core.gust2
-    mv[66], mv[67], mv[68] = ps[0], ps[1], ps[2]
+    mv[M_PSLOW], mv[M_PSLOW + 1], mv[M_PSLOW + 2] = ps[0], ps[1], ps[2]
     mv[M_LANDED], mv[M_LAST_ROLL] = (1.0 if core.landed else 0.0), core._last_roll
     mv[M_AIRBORNE], mv[M_ROTATED] = (1.0 if core.airborne else 0.0), core.rotated
     mv[M_WINGBORNE], mv[M_WING_AIR], mv[M_FLOOR] = core.wingborne, core.wing_air, core.floor
     pw = getattr(core, '_prev_w', None)
     if pw is not None:
-        mv[76], mv[77], mv[M_HAS_PW] = pw[0], pw[1], 1.0
+        mv[M_PREV_W], mv[M_PREV_W + 1], mv[M_HAS_PW] = pw[0], pw[1], 1.0
     else:
         mv[M_HAS_PW] = 0.0
     wg = getattr(core, '_w_gate', None)
@@ -243,14 +251,14 @@ def pack_aero(core, law, row, state, dt, pull_max, limits, *, along, mv, iv):
 def unpack_aero(core, law, mv, ov, answer_cls):
     """Unpack aerobat `core`, `law` and `Answer` from updated memoryviews `mv`, `ov`."""
     ans = unpack_common(core, law, mv, ov, answer_cls)
-    core.wind_slow = [mv[62], mv[63], mv[64]]
+    core.wind_slow = [mv[M_WSLOW], mv[M_WSLOW + 1], mv[M_WSLOW + 2]]
     core.gust2 = mv[M_GUST2]
-    core.push_slow = [mv[66], mv[67], mv[68]]
+    core.push_slow = [mv[M_PSLOW], mv[M_PSLOW + 1], mv[M_PSLOW + 2]]
     core.landed, core._last_roll = mv[M_LANDED] > 0.5, mv[M_LAST_ROLL]
     core.airborne, core.rotated = mv[M_AIRBORNE] > 0.5, mv[M_ROTATED]
     core.wingborne, core.wing_air, core.floor = mv[M_WINGBORNE], mv[M_WING_AIR], mv[M_FLOOR]
     if mv[M_HAS_PW] > 0.5:
-        core._prev_w = (mv[76], mv[77])
+        core._prev_w = (mv[M_PREV_W], mv[M_PREV_W + 1])
     core._w_gate = mv[M_W_GATE] if mv[M_HAS_WG] > 0.5 else None
     core._tr_marg = mv[M_TR_MARG] if mv[M_HAS_TRM] > 0.5 else None
     law['gust'] = mv[M_GUST]

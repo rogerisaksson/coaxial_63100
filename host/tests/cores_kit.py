@@ -234,3 +234,27 @@ def check_so3_observer_and_smooth(report):
                  'obs %.2e, sm %.2e, err@6 %.3f vs %.3f' % (od, sd, sc[2], s2[2]))
 
 
+def check_packed_by_name(report):
+    """`so3_pack` reads and writes its vectors by the named offsets alone, and the aerobat's packer lays each field
+    at its name: literal slots one below the names (`M_WSLOW` at 62, after a slot was added before it) had the
+    compiled step read the wind's slow mean shifted, and the flip's sense, the gust's square and the floor overwritten,
+    every pass, while the scalar law flew on."""
+    import ast
+    import inspect
+    from machine.aircraft import aerobat, aerobatics, aerokin, airfield, so3_pack as P
+    literal = [node.lineno for node in ast.walk(ast.parse(inspect.getsource(P)))
+               if isinstance(node, ast.Subscript) and isinstance(node.value, ast.Name)
+               and node.value.id in ('mv', 'iv', 'ov') and isinstance(node.slice, ast.Constant)]
+    report.check('so3_pack reads and writes its vectors by name, no slot by number', not literal, literal[:6])
+    core, law = aerobat.Core(), aerokin.fresh()
+    _stage, row = aerobatics.fly(aerobatics.routine(aerobat.CARD), 0.0, ('fit',))
+    core.wind_slow, core.push_slow = [1.0, 2.0, 3.0], [4.0, 5.0, 6.0]
+    core.flip_sense, core.gust2, core.floor = 7.0, 8.0, 9.0
+    core._prev_w = (10.0, 11.0)
+    P.pack_aero(core, law, row, aerobat.Sky(airfield.solids()).state(), 1.0 / 120.0, aerobat.PULL_MAX, None, along=None,
+                mv=core._mem_v, iv=core._inp_v)
+    m = core._mem_v
+    got = (list(m[P.M_WSLOW:P.M_WSLOW + 3]), list(m[P.M_PSLOW:P.M_PSLOW + 3]), m[P.M_SENSE], m[P.M_GUST2], m[P.M_FLOOR],
+           list(m[P.M_PREV_W:P.M_PREV_W + 2]))
+    report.check("the aerobat's packer lays each field at its name", got == ([1.0, 2.0, 3.0], [4.0, 5.0, 6.0], 7.0, 8.0,
+                                                                              9.0, [10.0, 11.0]), got)

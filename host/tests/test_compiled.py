@@ -18,7 +18,7 @@ import numpy as np
 from tools.dev.focus import chosen
 from machine.aircraft import aerobat, helicopter, ornithopter, quad, wingborne
 from gynoid_kit import Report
-from cores_kit import apart, beside, check_craft_laws
+from cores_kit import apart, beside, check_craft_laws, check_packed_by_name
 
 #: Configurations the robot's sensing is held at; the passes of its walk it is held over, its law every third.
 POSES, PASSES = 40, 3000
@@ -411,6 +411,7 @@ def test_a_method_not_held_leaves_numpy(report, c):
 
 def test_aircraft_laws_in_c_are_their_pythons(report, c):
     """`helicopter`, `ornithopter` and `aerobat` `Core.step` compiled from Python bit for bit."""
+    check_packed_by_name(report)
     check_craft_laws(report)
 
 
