@@ -21,6 +21,7 @@ import functools
 import math
 import os
 import sys
+from typing import Any
 
 if __package__ in (None, ''):
     sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
@@ -51,7 +52,7 @@ CHEEK, EDGE_M = 4, 0.0075
 INSIDE_M, AIR_M, SADDLE_M, SEAT_M = 0.004, 0.002, 0.010, em.SEAT_M
 
 
-def placed():
+def placed() -> dict[str, Any]:
     """{'neck': (y, z) of the neck's axis, 'yaw': the head's axis's z, 'arm': the upper arm's pivot (x, y, z), 'lean':
     its lean, rad, 'spine': the spine's tube's (top's z, radius), 'bay': the twin's boards' (y, the neck's z, the
     head's z)}: the figure's, the skeleton's and the build's remote boards', the torso's frame."""
@@ -109,7 +110,7 @@ def _carried(thick, ring):
 
 
 @functools.lru_cache(maxsize=None)
-def sizes():
+def sizes() -> dict[str, Any]:
     """{'web': the yoke's carbon plate, 'plate': its crown's floor, 'carrier': the skull's carbon carrier, mm
     thick, 'collar': the spine's foot's, mm, 'bore': the crossbar's band's wall, mm}: each the least its check asks."""
     from machine.body import structural
@@ -130,7 +131,7 @@ def sizes():
 
 
 @functools.lru_cache(maxsize=None)
-def laid():
+def laid() -> dict[str, Any]:
     """The layout, m, the torso's frame: {'bar': the crossbar's (y, z, radius), 'side': the block's body's half
     width, 'bore': its band's outside round the crossbar, 'under': that past the neck's housing - AIR_M under the
     neck's output ring and the yoke's plate -, 'seat': (the saddle's face's y, the spine's tube's z, its radius),

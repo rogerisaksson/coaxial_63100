@@ -14,6 +14,7 @@ import functools
 import math
 import os
 import sys
+from typing import Any
 
 if __package__ in (None, ''):
     sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
@@ -87,7 +88,7 @@ def _mouth(collar, bar, tilt, ld, push):
 
 
 @functools.lru_cache(maxsize=None)
-def sizes():
+def sizes() -> dict[str, Any]:
     """{'bar': crossbar (radius, wall, stress), 'arbor': concentric arbor (radius, wall, stress), 'collar', 'foot',
     'plate': mm, 'studs', 'disc': radii mm, 'pull': stud pull N}: each the least its check asks."""
     from machine.body import structural
@@ -134,7 +135,7 @@ def _spool():
 
 
 @functools.lru_cache(maxsize=None)
-def laid():
+def laid() -> dict[str, Any]:
     """The pitch drive's layout, m, pivot at 0: boardless MN6007 + B on Stage 1's concentric arbor - or, where the
     build bays its board nowhere (`drives.board`), with that board on its motor's back under a guard (`board`)."""
     from machine.body import drives

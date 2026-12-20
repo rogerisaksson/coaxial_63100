@@ -1,6 +1,7 @@
 """Four-bar kinematics, torso frame transforms and axial stack layout for shoulder abduction."""
 import functools
 import math
+from typing import Any
 
 from tools.render import covered as cv, elbow_mount as em, knee_loads as kl, shoulder_laid as sl, sized
 
@@ -141,7 +142,7 @@ def carried():
 
 
 @functools.lru_cache(maxsize=8)
-def _pectoral_cached(robot):
+def _pectoral_cached(robot) -> dict[str, Any]:
     """Axial layout of the pectoral abduction stack in `torso` m along +z at `PEC_AT[:2]`."""
     _ = robot
     st = stack()
@@ -161,14 +162,14 @@ def _pectoral_cached(robot):
             'crank': (crank_z0, crank_z1, st['gear'][0] + max(crank_w, 0.0045)), 'guard': guard}
 
 
-def pectoral():
+def pectoral() -> dict[str, Any]:
     """Axial layout of the pectoral abduction stack in `torso` m along +z at `PEC_AT[:2]`."""
     from machine.body import mechatronics
     return dict(_pectoral_cached(mechatronics.ROBOT))
 
 
 @functools.lru_cache(maxsize=8)
-def _laid_cached(robot):
+def _laid_cached(robot) -> dict[str, Any]:
     """Stage-1 clevis & gimbal layout in `shoulder_laid`'s sketch frame (`X_ABD` pivot), m."""
     _ = robot
     g, lay_s = gap(), sl.laid()
@@ -182,7 +183,7 @@ def _laid_cached(robot):
             'bridge': bridge_x, 'root': root_x, 'horn_z': horn_z, 'top': lay_s['top'], 'down': lay_s['down']}
 
 
-def laid():
+def laid() -> dict[str, Any]:
     """Stage-1 clevis & gimbal layout in `shoulder_laid`'s sketch frame (`X_ABD` pivot), m."""
     from machine.body import mechatronics
     return dict(_laid_cached(mechatronics.ROBOT))
