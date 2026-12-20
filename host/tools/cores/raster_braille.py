@@ -105,6 +105,16 @@ def runs_fallback(cells, ink, ink_step: int, width: int, height: int, overlay):
     return row_off, r_at, r_end, r_key
 
 
+def _prop_arrays(dots, prop_ink, cells, hits, n: int):
+    """(a prop's dots, its ink, the cells' dots, their hits) of `n` cells as the C reads them, None where one is short."""
+    d_c = (dots.view(np.uint8) if getattr(dots, 'dtype', None) == np.bool_ and dots.flags.c_contiguous
+           else np.ascontiguousarray(dots, np.uint8))
+    p_c = np.ascontiguousarray(prop_ink, np.float64)
+    c_c, h_c = np.ascontiguousarray(cells, np.uint8), np.ascontiguousarray(hits, np.uint8)
+    short = d_c.size < n * 8 or c_c.size < n or h_c.size < n or p_c.size < (n * 3 if p_c.ndim == 3 else 3)
+    return None if short else (d_c, p_c, c_c, h_c)
+
+
 def braille_prop(dots, prop_ink, mode: int, cells, hits, ink, width: int, *, height: int) -> bool:
     """Composite one bool `lit.braille` prop layer into `ink` in C (`TINT`=3 uses float NumPy)."""
     if mode == 3 or width <= 0 or height <= 0:
@@ -115,16 +125,10 @@ def braille_prop(dots, prop_ink, mode: int, cells, hits, ink, width: int, *, hei
     lib = _lib()
     if lib is None:
         return False
-    d_c = (dots.view(np.uint8) if getattr(dots, 'dtype', None) == np.bool_ and dots.flags.c_contiguous
-           else np.ascontiguousarray(dots, dtype=np.uint8))
-    p_c = (prop_ink if getattr(prop_ink, 'dtype', None) == np.float64 and prop_ink.flags.c_contiguous
-           else np.ascontiguousarray(prop_ink, dtype=np.float64))
-    c_c = cells if cells.dtype == np.uint8 and cells.flags.c_contiguous else np.ascontiguousarray(cells, np.uint8)
-    h_c = hits if hits.dtype == np.uint8 and hits.flags.c_contiguous else np.ascontiguousarray(hits, np.uint8)
-    need_p = (width * height * 3) if p_c.ndim == 3 else 3
-    if (d_c.size < width * height * 8 or c_c.size < width * height
-            or h_c.size < width * height or p_c.size < need_p):
+    laid = _prop_arrays(dots, prop_ink, cells, hits, width * height)
+    if laid is None:
         return False
+    d_c, p_c, c_c, h_c = laid
     lib.rs_braille_prop(d_c.ctypes.data, p_c.ctypes.data, 1 if p_c.ndim == 3 else 0,
                         int(mode), c_c.ctypes.data, h_c.ctypes.data, ink.ctypes.data,
                         int(width), int(height))
@@ -197,7 +201,7 @@ def braille_stamp_ov(cells, width: int, height: int, packed_ov=None):
     lib = _lib()
     if lib is None:
         return None
-    c_c = cells if cells.dtype == np.uint8 and cells.flags.c_contiguous else np.ascontiguousarray(cells, np.uint8)
+    c_c = np.ascontiguousarray(cells, np.uint8)
     if c_c.size < width * height:
         return None
     raw = _run_bufs(width, height)[5]
@@ -217,8 +221,7 @@ def braille_runs(cells, ink, ink_step: int, width: int, height: int, overlay=Non
     lib = _lib()
     if lib is None:
         return None
-    c_c = cells if cells.dtype == np.uint8 and cells.flags.c_contiguous else np.ascontiguousarray(cells, np.uint8)
-    i_c = ink if ink.dtype == np.float64 and ink.flags.c_contiguous else np.ascontiguousarray(ink, np.float64)
+    c_c, i_c = np.ascontiguousarray(cells, np.uint8), np.ascontiguousarray(ink, np.float64)
     if c_c.size < width * height or i_c.size < width * height * 3:
         return None
     key_buf, row_off, r_at, r_end, r_key, _raw = _run_bufs(width, height)
@@ -237,6 +240,38 @@ def braille_runs(cells, ink, ink_step: int, width: int, height: int, overlay=Non
     return row_off.tolist(), r_at[:total].tolist(), r_end[:total].tolist(), r_key[:total].tolist()
 
 
+def _marked(mark, rows, width: int, height: int, f_ptr: int):
+    """The cells of each of `rows` that are blank on no background marked free by `mark` from `f_ptr` on, a padded row
+    each: all in one text where the rows fill the frame, else a row at a time."""
+    stride = width + 2
+    if len(rows) == height and all(len(row.text) == width and len(row.bg) == width for row in rows):
+        u32_all = np.frombuffer(''.join(row.text for row in rows).encode('utf-32-le'), np.uint32)
+        bg_all = np.frombuffer(b''.join(row.bg for row in rows), np.uint8)
+        u_ptr, b_ptr = u32_all.ctypes.data, bg_all.ctypes.data
+        for r in range(height):
+            mark(u_ptr + r * width * 4, b_ptr + r * width, int(width), f_ptr + (r + 1) * stride + 1)
+        return
+    for r, row in enumerate(rows[:height]):
+        txt, bg = row.text, row.bg
+        n = min(width, len(txt), len(bg))
+        if n > 0:
+            u32 = np.frombuffer(txt.encode('utf-32-le'), np.uint32)
+            bg_a = np.frombuffer(bg, np.uint8)
+            mark(u32.ctypes.data, bg_a.ctypes.data, int(n), f_ptr + (r + 1) * stride + 1)
+
+
+def _put_marked(free, rows, width: int):
+    """Each cell put over `rows` marked in `free`: free where it is a blank on no background."""
+    for r, row in enumerate(rows):
+        put = row.put
+        if put:
+            base = (r + 1) * (width + 2) + 1
+            for c, cell in put.items():
+                if 0 <= c < width:
+                    is_blank = bool(cell[0]) and cell[0] in ' \u2800' and (cell[1] is None or cell[1].bgcolor is None)
+                    free[base + c] = 1 if is_blank else 0
+
+
 def crt_mark_free(rows, width: int, height: int):
     """Build padded `(height+2)*(width+2)` `free` occupancy bytearray via C11 SIMD, or `None`."""
     if width <= 0 or height <= 0:
@@ -244,37 +279,9 @@ def crt_mark_free(rows, width: int, height: int):
     lib = _lib()
     if lib is None:
         return None
-    stride = width + 2
-    free = bytearray(b'\x01' * (stride * (height + 2)))
-    f_arr = np.frombuffer(free, np.uint8)
-    f_ptr = f_arr.ctypes.data
-    mark = lib.rs_crt_mark_row
-    use_rows = rows[:height]
-    all_eq = (len(rows) == height
-              and all(len(row.text) == width and len(row.bg) == width for row in rows))
-    if all_eq:
-        u32_all = np.frombuffer(''.join(row.text for row in rows).encode('utf-32-le'), np.uint32)
-        bg_all = np.frombuffer(b''.join(row.bg for row in rows), np.uint8)
-        u_ptr, b_ptr = u32_all.ctypes.data, bg_all.ctypes.data
-        row_u, row_b = width * 4, width
-        for r in range(height):
-            mark(u_ptr + r * row_u, b_ptr + r * row_b, int(width), f_ptr + (r + 1) * stride + 1)
-    else:
-        for r, row in enumerate(use_rows):
-            txt, bg = row.text, row.bg
-            n = min(width, len(txt), len(bg))
-            if n > 0:
-                u32 = np.frombuffer(txt.encode('utf-32-le'), np.uint32)
-                bg_a = np.frombuffer(bg, np.uint8)
-                mark(u32.ctypes.data, bg_a.ctypes.data, int(n), f_ptr + (r + 1) * stride + 1)
-    for r, row in enumerate(use_rows):
-        put = row.put
-        if put:
-            base = (r + 1) * stride + 1
-            for c, cell in put.items():
-                if 0 <= c < width:
-                    is_blank = bool(cell[0]) and cell[0] in ' \u2800' and (cell[1] is None or cell[1].bgcolor is None)
-                    free[base + c] = 1 if is_blank else 0
+    free = bytearray(b'\x01' * ((width + 2) * (height + 2)))
+    _marked(lib.rs_crt_mark_row, rows, width, height, np.frombuffer(free, np.uint8).ctypes.data)
+    _put_marked(free, rows[:height], width)
     return free
 
 
@@ -306,21 +313,30 @@ def crt_field(free: bytearray, width: int, height: int, seed: int, pulse_eff: fl
             _tls.crt_b[:n].tolist(), _tls.crt_k[:n].tolist())
 
 
-def swept_rings(rings_3d, spots_3d, turn, at, m, cam, centre, *, rim_every: float, rim) -> bool:
-    """Fused C11 swept-rotor projection, arc resampling, and 4-neighbor thinning into `rim`."""
-    lib = _lib()
-    if lib is None or getattr(rim, 'ndim', 0) != 2 or rim.shape[0] <= 0 or rim.shape[1] <= 0:
-        return False
+def _ring_arrays(rings_3d, spots_3d, turn, at, m, centre):
+    """(a rotor's rings, its spots, its turn, its place, the view's turn, its centre) as the C reads them, None where one
+    is not the shape it must be."""
     rg_c = np.ascontiguousarray(rings_3d, np.float64)
     if rg_c.ndim != 3 or len(rg_c) == 0 or rg_c.shape[1] <= 0 or rg_c.shape[1] > 256 or rg_c.shape[2] != 3:
-        return False
+        return None
     sp_c = np.ascontiguousarray(spots_3d, np.float64)
     t_c = np.ascontiguousarray(turn, np.float64).ravel()
     a_c = np.ascontiguousarray(at, np.float64).ravel()
     m_c = np.ascontiguousarray(m, np.float64).ravel()
     c_c = np.ascontiguousarray(centre, np.float64).ravel()
-    if sp_c.size < len(rg_c) * 3 or t_c.size < 9 or a_c.size < 3 or m_c.size < 9 or c_c.size < 3:
+    short = sp_c.size < len(rg_c) * 3 or t_c.size < 9 or a_c.size < 3 or m_c.size < 9 or c_c.size < 3
+    return None if short else (rg_c, sp_c, t_c, a_c, m_c, c_c)
+
+
+def swept_rings(rings_3d, spots_3d, turn, at, m, cam, centre, *, rim_every: float, rim) -> bool:
+    """Fused C11 swept-rotor projection, arc resampling, and 4-neighbor thinning into `rim`."""
+    lib = _lib()
+    if lib is None or getattr(rim, 'ndim', 0) != 2 or rim.shape[0] <= 0 or rim.shape[1] <= 0:
         return False
+    laid = _ring_arrays(rings_3d, spots_3d, turn, at, m, centre)
+    if laid is None:
+        return False
+    rg_c, sp_c, t_c, a_c, m_c, c_c = laid
     fast = rim.dtype == np.bool_ and rim.flags.c_contiguous
     r_c = rim.view(np.uint8) if fast else np.ascontiguousarray(rim, np.uint8)
     lib.rs_swept_rings(

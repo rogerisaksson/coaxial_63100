@@ -120,16 +120,14 @@ def gimbal_rf_glitch(dots, ink, ground, h_cells: int, w_cells: int, seed: int, i
         return False
     fast_d = dots.dtype == np.bool_ and dots.flags.c_contiguous
     d_c = dots.view(np.uint8) if fast_d else np.ascontiguousarray(dots, np.uint8)
-    fast_i = ink.dtype == np.float64 and ink.flags.c_contiguous
-    i_c = ink if fast_i else np.ascontiguousarray(ink, np.float64)
-    g_c = ground if ground.dtype == np.float64 and ground.flags.c_contiguous else np.ascontiguousarray(ground, np.float64)
+    i_c, g_c = np.ascontiguousarray(ink, np.float64), np.ascontiguousarray(ground, np.float64)
     if d_c.size < h_cells * w_cells * 8 or i_c.size < h_cells * w_cells * 3 or g_c.size < h_cells * w_cells * 3:
         return False
     lib.rs_gimbal_rf_glitch(d_c.ctypes.data, i_c.ctypes.data, g_c.ctypes.data,
                             int(h_cells), int(w_cells), int(seed) & 0xFFFFFFFFFFFFFFFF, float(intensity))
     if not fast_d:
         dots[...] = d_c.astype(bool)
-    if not fast_i:
+    if i_c is not ink:
         ink[...] = i_c
     return True
 

@@ -8,20 +8,25 @@ import numpy as np
 
 from machine.rig import ansi
 from tools.cores import raster
+from tools.cores.raster import at, kept
 
 _draw_tls = threading.local()
 _THERMAL_CONST: list = [None]
 _LIT_CONST: list = [None]
 #: A dot's samples in the cross-section's tables (`rs_csec_seat`'s 16x): a row of its kind, a and b each.
 DOT_SAMPLES = 16
+#: The dial's rim, dots: its line's least and its share of the radius, a dot at most; its graduations' step, deg
+#: (dial_face.Geometry).
+RIM_LINE, RIM_LINE_SHARE, TICK_DEG = 0.8, 0.02, 30
 
 
-def _tls_dict(attr: str) -> dict:
-    d = getattr(_draw_tls, attr, None)
-    if d is None:
-        d = {}
-        setattr(_draw_tls, attr, d)
-    return d
+def _scratch(attr: str, key, laid):
+    """This thread's arrays `laid()` gives, kept under `attr` and laid anew where `key` is another."""
+    hit = getattr(_draw_tls, attr, None)
+    if hit is None or hit[0] != key:
+        hit = (key, laid())
+        setattr(_draw_tls, attr, hit)
+    return hit[1]
 
 
 @functools.lru_cache(maxsize=1)
@@ -73,31 +78,17 @@ def _lib():
 
 def _model_arrays(model):
     pos, idx, nrm = model
-    cache = _tls_dict('mesh')
-    key = (id(pos), id(idx), id(nrm))
-    hit = cache.get(key)
-    if hit is None or hit[0] is not pos or hit[1] is not idx or hit[2] is not nrm:
-        if len(cache) >= 16:
-            cache.clear()
-        hit = cache[key] = (
-            pos, idx, nrm,
-            np.ascontiguousarray(pos, dtype=np.float64),
-            np.ascontiguousarray(idx, dtype=np.int32),
-            np.ascontiguousarray(nrm, dtype=np.float64),
-        )
-    return hit[3], hit[4], hit[5]
+    return kept('mesh', (pos, idx, nrm), lambda: (
+        np.ascontiguousarray(pos, dtype=np.float64), np.ascontiguousarray(idx, dtype=np.int32),
+        np.ascontiguousarray(nrm, dtype=np.float64)))
 
 
-def _tints_array(tints):
+def _tints_array(tints, n_tris):
+    """The triangles' tints as the C reads them, kept a thread; None where there are none or fewer than `n_tris`."""
     if tints is None:
         return None
-    cache = _tls_dict('tint')
-    hit = cache.get(id(tints))
-    if hit is None or hit[0] is not tints:
-        if len(cache) >= 16:
-            cache.clear()
-        hit = cache[id(tints)] = (tints, np.ascontiguousarray(tints, dtype=np.int32))
-    return hit[1]
+    laid = kept('tint', (tints,), lambda: np.ascontiguousarray(tints, dtype=np.int32))
+    return laid if laid.size >= n_tris else None
 
 
 def ascii3d_raster(model, matrix, distance, scale, cx, cy, cols, *, top, bottom, lamp, cull,
@@ -119,11 +110,8 @@ def ascii3d_raster(model, matrix, distance, scale, cx, cy, cols, *, top, bottom,
     deep = (bottom - top) * cols
     depth = np.empty(deep, dtype=np.float64)
     value = np.empty(deep, dtype=np.float64)
-    need_who = who is not None or tints is not None
-    who_c = np.empty(deep, dtype=np.int32) if need_who else None
-    tints_c = _tints_array(tints) if need_who and tints is not None else None
-    if tints_c is not None and tints_c.size < n_tris:
-        tints_c = None
+    who_c = None if who is None else np.empty(deep, dtype=np.int32)
+    tints_c = _tints_array(tints, n_tris)
     m9 = np.ascontiguousarray(matrix, dtype=np.float64).ravel()
     if m9.size < 9:
         return None
@@ -131,91 +119,70 @@ def ascii3d_raster(model, matrix, distance, scale, cx, cy, cols, *, top, bottom,
     lib.rs_ascii3d_raster(
         n_verts, pos_c.ctypes.data, n_tris, idx_c.ctypes.data, nrm_c.ctypes.data,
         m9.ctypes.data, cam8.ctypes.data, int(cols), int(top), int(bottom), int(bool(cull)),
-        0 if tints_c is None else tints_c.ctypes.data,
+        at(tints_c),
         v_sc[0].ctypes.data, v_sc[1].ctypes.data, v_sc[2].ctypes.data,
         v_sc[3].ctypes.data, v_sc[4].ctypes.data, v_sc[5].ctypes.data,
-        depth.ctypes.data, value.ctypes.data,
-        0 if who_c is None or who is None else who_c.ctypes.data,
+        depth.ctypes.data, value.ctypes.data, at(who_c),
     )
     if isinstance(who, list) and who_c is not None:
         who[:] = who_c.tolist()
-    return depth, value, (who_c if who is not None else None)
+    return depth, value, who_c
 
 
 def _shades_lut(shades):
-    if shades is None:
-        return None
-    cache = _tls_dict('shade')
-    hit = cache.get(id(shades))
-    if hit is None or hit[0] is not shades:
-        if len(cache) >= 16:
-            cache.clear()
-        lut = np.repeat(np.arange(256, dtype=np.int32)[:, None], 3, axis=1)
-        for k, triple in shades.items():
-            if 0 <= k < 256:
-                lut[k] = triple
-        hit = cache[id(shades)] = (shades, np.ascontiguousarray(lut.ravel(), dtype=np.int32))
-    return hit[1]
+    """The colour of each of 256 tones in a row, grey but where `shades` {tone: colour} says."""
+    lut = np.repeat(np.arange(256, dtype=np.int32)[:, None], 3, axis=1)
+    for k, triple in shades.items():
+        if 0 <= k < 256:
+            lut[k] = triple
+    return np.ascontiguousarray(lut.ravel(), dtype=np.int32)
+
+
+def _pixels(depth, value, who, n: int):
+    """(the depths, the values, whose each is or None) of `n` pixels as the C reads them, None where one is short."""
+    depth_c, value_c = np.ascontiguousarray(depth, dtype=np.float64), np.ascontiguousarray(value, dtype=np.float64)
+    who_c = None if who is None else np.ascontiguousarray(who, dtype=np.int32)
+    short = depth_c.size < n or value_c.size < n or who_c is not None and who_c.size < n
+    return None if short or n > raster.CELLS_MAX else (depth_c, value_c, who_c)
 
 
 def ascii3d_resolve(depth, value, width, height, cols, cell_rows, supersample, *, ramp, invert,
                     ink=None, who=None, ink_colour=None, shades=None, wire=False):
     """Run `ascii3d.resolve` in C, returning formatted multi-line text or `None`."""
     lib = _lib()
-    if (lib is None or height <= 0 or width <= 0 or cols <= 0 or cell_rows <= 0
-            or supersample <= 0 or not ramp or width * supersample > cols):
+    if lib is None or min(height, width, cols, cell_rows, supersample) <= 0 or not ramp or width * supersample > cols:
         return None
-    depth_c = np.ascontiguousarray(depth, dtype=np.float64)
-    value_c = np.ascontiguousarray(value, dtype=np.float64)
-    need_px = height * cell_rows * cols
-    if need_px > raster.CELLS_MAX or depth_c.size < need_px or value_c.size < need_px:
+    laid = _pixels(depth, value, who, height * cell_rows * cols)
+    if laid is None:
         return None
-    who_c = None if who is None else np.ascontiguousarray(who, dtype=np.int32)
-    if who_c is not None and who_c.size < need_px:
-        return None
+    depth_c, value_c, who_c = laid
     ncells = width * height
-    r_key = (ncells, height)
-    r_hit = getattr(_draw_tls, 'a3_r', None)
-    if r_hit is None or r_hit[0] != r_key:
-        r_hit = (
-            r_key,
-            np.empty(ncells, dtype=np.float64),
-            np.empty(ncells, dtype=np.float64),
-            np.empty(ncells, dtype=np.int32),
-            np.empty(ncells, dtype=np.int32),
-            np.empty(ncells, dtype=np.int32),
-            np.empty(ncells, dtype=np.int32),
-            np.empty(height, dtype=np.int32),
-        )
-        _draw_tls.a3_r = r_hit
-    sc = r_hit[1:]
+    sc = _scratch('a3_r', (ncells, height), lambda: (
+        np.empty(ncells, dtype=np.float64), np.empty(ncells, dtype=np.float64),
+        np.empty(ncells, dtype=np.int32), np.empty(ncells, dtype=np.int32),
+        np.empty(ncells, dtype=np.int32), np.empty(ncells, dtype=np.int32), np.empty(height, dtype=np.int32)))
     ramp_c = np.array([ord(ch) for ch in ramp], dtype=np.int32)
-    lut_c = _shades_lut(shades)
+    lut_c = None if shades is None else kept('shade', (shades,), lambda: _shades_lut(shades))
     lib.rs_ascii3d_resolve(
-        depth_c.ctypes.data, value_c.ctypes.data, 0 if who_c is None else who_c.ctypes.data,
+        depth_c.ctypes.data, value_c.ctypes.data, at(who_c),
         int(width), int(height), int(cols), int(cell_rows), int(supersample),
         ramp_c.ctypes.data, len(ramp_c), int(bool(invert)),
         int(ink is not None), ord(ink) if ink is not None else 0,
         -1 if ink_colour is None else int(ink_colour),
-        int(lut_c is not None), 0 if lut_c is None else lut_c.ctypes.data, int(bool(wire)),
+        int(lut_c is not None), at(lut_c), int(bool(wire)),
         sc[0].ctypes.data, sc[1].ctypes.data, 0 if who_c is None else sc[2].ctypes.data,
         sc[3].ctypes.data, sc[4].ctypes.data, sc[5].ctypes.data, sc[6].ctypes.data,
     )
-    text_all = sc[4].view(f'=U{ncells}')[0]
-    lens = sc[6].tolist()
-    if who_c is None:
-        return '\n'.join(text_all[r * width:r * width + lens[r]] for r in range(height))
-    tones_all = sc[5].tolist()
-    lines = []
-    for r in range(height):
-        n = lens[r]
-        if n == 0:
-            lines.append('')
-            continue
-        row = r * width
-        t_row = [None if v < 0 else v for v in tones_all[row:row + n]]
-        lines.append(ansi.run_row(text_all[row:row + n], t_row))
-    return '\n'.join(lines)
+    return _lines(sc[4].view(f'=U{ncells}')[0], None if who_c is None else sc[5].tolist(), sc[6].tolist(), width)
+
+
+def _lines(text, tones, lens, width: int):
+    """The rows of `text` under one another, `width` cells each and `lens` of them drawn, in their `tones` where told."""
+    if tones is None:
+        return '\n'.join(text[r * width:r * width + n] for r, n in enumerate(lens))
+    return '\n'.join(ansi.run_row(text[r * width:r * width + n],
+                                  [None if v < 0 else v for v in tones[r * width:r * width + n]]) if n else ''
+                     for r, n in enumerate(lens))
 
 
 def csec_seat(width: int, height: int, seat):
@@ -239,6 +206,20 @@ def csec_seat(width: int, height: int, seat):
             'x': xc.tolist(), 'y': yc.tolist(), '_xc': xc, '_yc': yc}
 
 
+def _seat_arrays(s):
+    """(each dot's samples' kind, a and b, its x, its y) of `csec_seat`'s `s` as the C reads them, None where one is
+    short of the dots."""
+    kind = np.ascontiguousarray(s['kind'], dtype=np.int8)
+    a = np.ascontiguousarray(s['a'], dtype=np.float64)
+    b = np.ascontiguousarray(s['b'], dtype=np.float64)
+    xc, yc = s.get('_xc'), s.get('_yc')
+    if xc is None or yc is None:
+        xc, yc = s['x'], s['y']
+    xc, yc = np.ascontiguousarray(xc, dtype=np.int32), np.ascontiguousarray(yc, dtype=np.int32)
+    short = min(kind.size, a.size, b.size) < DOT_SAMPLES * len(kind) or min(xc.size, yc.size) < len(kind)
+    return None if short else (kind, a, b, xc, yc)
+
+
 def csec_body(frame, s, r, rotor_deg: float, slots: int, poles: int, drive, *, blur: float) -> bool:
     """Run `cross_section._body` 16x L2 Braille in C into `frame`, returning `True` on success."""
     lib = _lib()
@@ -247,36 +228,20 @@ def csec_body(frame, s, r, rotor_deg: float, slots: int, poles: int, drive, *, b
     width, height = int(frame.width), int(frame.height)
     if width * height > raster.CELLS_MAX // 8:
         return False
-    kind = np.ascontiguousarray(s['kind'], dtype=np.int8)
-    a = np.ascontiguousarray(s['a'], dtype=np.float64)
-    b = np.ascontiguousarray(s['b'], dtype=np.float64)
-    xc = s.get('_xc')
-    yc = s.get('_yc')
-    if xc is None or yc is None:
-        xc, yc = s['x'], s['y']
-    xc, yc = np.ascontiguousarray(xc, dtype=np.int32), np.ascontiguousarray(yc, dtype=np.int32)
-    n_dots, ncells = len(kind), width * height
-    if min(kind.size, a.size, b.size) < DOT_SAMPLES * n_dots or min(xc.size, yc.size) < n_dots:
+    laid = _seat_arrays(s)
+    if laid is None:
         return False
-    key = (width, height, n_dots)
-    cs_hit = getattr(_draw_tls, 'csec', None)
-    if cs_hit is None or cs_hit[0] != key:
-        cs_hit = (
-            key,
-            np.empty(width * 2 * height * 4, dtype=np.uint8),
-            np.empty(max(1, n_dots), dtype=np.int32),
-            np.empty(max(1, n_dots), dtype=np.uint8),
-            np.empty(ncells * 8, dtype=np.uint8),
-            np.empty(ncells * 8, dtype=np.int32),
-            np.empty(ncells * 8, dtype=np.uint8),
-            np.empty((ncells, 9), dtype=np.int32),
-            np.empty((height, width), dtype=np.int32),
-            np.empty((height, width), dtype=np.int32),
-            np.empty((height, width), dtype=np.int32),
-        )
-        _draw_tls.csec = cs_hit
-    sc = cs_hit[1:]
-    coast = int(drive is not None and max(abs(d) for d in drive) < 0.02)
+    kind, a, b, xc, yc = laid
+    n_dots, ncells = len(kind), width * height
+    sc = _scratch('csec', (width, height, n_dots), lambda: (
+        np.empty(width * 2 * height * 4, dtype=np.uint8),
+        np.empty(max(1, n_dots), dtype=np.int32), np.empty(max(1, n_dots), dtype=np.uint8),
+        np.empty(ncells * 8, dtype=np.uint8), np.empty(ncells * 8, dtype=np.int32),
+        np.empty(ncells * 8, dtype=np.uint8), np.empty((ncells, 9), dtype=np.int32),
+        np.empty((height, width), dtype=np.int32), np.empty((height, width), dtype=np.int32),
+        np.empty((height, width), dtype=np.int32)))
+    from coaxial.draw import cross_section
+    coast = int(drive is not None and max(abs(d) for d in drive) < cross_section.WINDINGS_OFF)
     pars8 = np.array([r.tooth_in, r.tooth_out, r.magnet_in, r.magnet_out, r.line,
                       math.radians(rotor_deg), float(blur), math.tau], dtype=np.float64)
     lib.rs_csec_body(
@@ -306,10 +271,10 @@ def dial_arrays(width: int, height: int, aspect: float):
         return None
     cx, cy = width * 2 / 2.0 - 0.5, height * 4 / 2.0 - 0.5
     rim = min(width * 2, height * 4) / 2.0 - 7.0 - 4.0 - 1.0
-    line = max(0.8, min(1.0, rim * 0.020))
+    line = max(RIM_LINE, min(1.0, rim * RIM_LINE_SHARE))
     stretch = aspect / 4.0 * 2.0
     pars12 = np.array([cx, cy, rim, line, stretch, math.tau, math.degrees(1.0), math.radians(1.0),
-                       math.radians(30), math.radians(6), math.radians(3), 0.0], dtype=np.float64)
+                       math.radians(TICK_DEG), math.radians(6), math.radians(3), 0.0], dtype=np.float64)
     dcap = max(1, width * 2 * height * 4)
     scap = dcap * 16
     dot = np.empty(scap, dtype=np.int64)
@@ -336,36 +301,30 @@ def dial_arrays(width: int, height: int, aspect: float):
             'seg': seg[:ns].copy(), 'cell': cell[:nd].copy(), 'didx': didx[:nd].copy()}
 
 
+def _lit_segments(subs, lit):
+    """The class each of 24 graduations of a sub-dial lights by, a dial of `subs` after another, 6 where `lit` has none."""
+    flat = []
+    for which in range(max(2, len(subs))):
+        on = lit[which] if which < len(lit) else None
+        flat += [on[k] if on and k < len(on) else 6 for k in range(24)]
+    return np.array(flat, dtype=np.int64)
+
+
 def dial_frame(a, geom, span, needle, lit, glow, width: int, *, height: int):
     """Run `dial._raster_full` 16x L2 Braille resolve in C, or return `None`."""
     lib = _lib()
     if lib is None or width <= 0 or height <= 0:
         return None
     n_samples, n_dots, ncells = len(a['dot']), len(a['cell']), width * height
-    key = (n_dots, height, width)
-    dl_hit = getattr(_draw_tls, 'dial_f', None)
-    if dl_hit is None or dl_hit[0] != key:
-        dl_hit = (
-            key,
-            np.empty(max(1, n_dots), dtype=np.int32),
-            np.empty(max(1, n_dots), dtype=np.int64),
-            np.empty(ncells * 8, dtype=np.uint8),
-            np.empty(ncells * 8, dtype=np.int64),
-            np.empty((height, width), dtype=np.int64),
-            np.empty((height, width), dtype=np.int64),
-            np.empty((height, width), dtype=np.int32),
-        )
-        _draw_tls.dial_f = dl_hit
-    sc = dl_hit[1:]
-    seg_lut = None
-    if geom.subs:
-        flat = []
-        for which in range(max(2, len(geom.subs))):
-            on = lit[which] if which < len(lit) else None
-            flat += [on[k] if on and k < len(on) else 6 for k in range(24)]
-        seg_lut = np.array(flat, dtype=np.int64)
+    from coaxial.draw import dial_face
+    sc = _scratch('dial_f', (n_dots, height, width), lambda: (
+        np.empty(max(1, n_dots), dtype=np.int32), np.empty(max(1, n_dots), dtype=np.int64),
+        np.empty(ncells * 8, dtype=np.uint8), np.empty(ncells * 8, dtype=np.int64),
+        np.empty((height, width), dtype=np.int64), np.empty((height, width), dtype=np.int64),
+        np.empty((height, width), dtype=np.int32)))
+    seg_lut = _lit_segments(geom.subs, lit) if geom.subs else None
     glow_c = None if glow is None else np.ascontiguousarray(glow, dtype=np.float64)
-    if glow_c is not None and glow_c.size < 720:
+    if glow_c is not None and glow_c.size < dial_face.TRAIL_BINS:
         return None
     nc, ns_v = (needle[0], needle[1]) if needle is not None else (0.0, 0.0)
     lib.rs_dial_frame(
@@ -375,9 +334,8 @@ def dial_frame(a, geom, span, needle, lit, glow, width: int, *, height: int):
         a['sweep'].view(np.uint8).ctypes.data, a['seg'].ctypes.data,
         a['cell'].ctypes.data, a['didx'].ctypes.data,
         int(needle is not None), float(nc), float(ns_v), float(geom.needle),
-        int(span is not None), float(span or 0.0), math.radians(70.0), math.tau,
-        0 if glow_c is None else glow_c.ctypes.data,
-        0 if seg_lut is None else seg_lut.ctypes.data,
+        int(span is not None), float(span or 0.0), dial_face.SWEEP_FADE, math.tau,
+        at(glow_c), at(seg_lut),
         sc[0].ctypes.data, sc[1].ctypes.data, sc[2].ctypes.data, sc[3].ctypes.data,
         sc[4].ctypes.data, sc[5].ctypes.data, sc[6].ctypes.data,
     )
@@ -428,17 +386,17 @@ def thermal_braille_rows(dot_temps, fmask, rim_cov, in_cov, labels, noise):
         in_c.ctypes.data, c_const[3].ctypes.data, c_const[1].ctypes.data,
         c_const[2].ctypes.data, len(c_const[1]), out_codes.ctypes.data, out_rgb.ctypes.data,
     )
-    mark_ink = (60, 175, 185)
-    text_all = list(out_codes.view(f'=U{rows_n * cells}')[0])
-    rgb_list = out_rgb.tolist()
-    tones_all = [None if v < 0 else ((v >> 16) & 255, (v >> 8) & 255, v & 255) for v in rgb_list]
+    tones = [None if v < 0 else ((v >> 16) & 255, (v >> 8) & 255, v & 255) for v in out_rgb.tolist()]
+    return _labelled(list(out_codes.view(f'=U{rows_n * cells}')[0]), tones, labels, rows_n, cells)
+
+
+def _labelled(text, tones, labels, rows: int, cells: int):
+    """The map's `rows` of `cells` characters and their tones as lines, its `labels` {(row, cell): character} over them."""
+    from coaxial.draw import thermalmap
     for (r, c), ch in labels.items():
-        if 0 <= r < rows_n and 0 <= c < cells:
-            idx = r * cells + c
-            text_all[idx] = ch
-            tones_all[idx] = mark_ink
-    return [ansi.run_row(text_all[r * cells:(r + 1) * cells],
-                         tones_all[r * cells:(r + 1) * cells]) for r in range(rows_n)]
+        if 0 <= r < rows and 0 <= c < cells:
+            text[r * cells + c], tones[r * cells + c] = ch, thermalmap.MARK_INK
+    return [ansi.run_row(text[r * cells:(r + 1) * cells], tones[r * cells:(r + 1) * cells]) for r in range(rows)]
 
 
 def splat_lit(arrays, m, cam, centre, under_flag: int, layer_m: float):
@@ -452,16 +410,7 @@ def splat_lit(arrays, m, cam, centre, under_flag: int, layer_m: float):
         return None
     depth, win = bins
     height, width = depth.shape
-    c_lit = _LIT_CONST[0]
-    if c_lit is None:
-        from coaxial.graphics import lit as lit_mod
-        _np, key3, fill3, half3, pal, *_ = lit_mod.const()
-        c_lit = _LIT_CONST[0] = (
-            np.ascontiguousarray(key3, dtype=np.float64),
-            np.ascontiguousarray(fill3, dtype=np.float64),
-            np.ascontiguousarray(half3, dtype=np.float64),
-            np.ascontiguousarray(pal, dtype=np.float64).ravel(),
-        )
+    c_lit = _lit_constants()
     nrm_c = np.ascontiguousarray(normals, dtype=np.float64).reshape(-1, 3)
     mat_c = np.ascontiguousarray(materials, dtype=np.uint32).ravel()
     uv_c = np.ascontiguousarray(uv, dtype=np.float64).reshape(-1, 2)
@@ -477,6 +426,7 @@ def splat_lit(arrays, m, cam, centre, under_flag: int, layer_m: float):
 
 
 def _lit_constants():
+    """lit's key, fill and half vectors and its palette as the C reads them, laid once."""
     c_lit = _LIT_CONST[0]
     if c_lit is None:
         from coaxial.graphics import lit as lit_mod

@@ -6,6 +6,7 @@ import threading
 import numpy as np
 
 from tools.cores import raster
+from tools.cores.raster import at
 
 _BOARD_TLS = threading.local()
 _ART_CAP = 16
@@ -129,6 +130,31 @@ def raster_folded(solid, m, fine_cam, width: int, height: int, beam, sun_min: fl
     return out_d, out_t, out_s, out_cov, out_r
 
 
+def _art_held(art):
+    """(the art's ink as the C reads it, its width, its height), kept a thread by its list: (None, 0, 0) where it has no
+    cell, None where its ink is short of its cells."""
+    _rows, width, height, dense = art
+    if width <= 0 or height <= 0:
+        return None, 0, 0
+    kept = _art_cache()
+    hit = kept.get(id(dense))
+    if hit is None or hit[0] is not dense:
+        while len(kept) >= _ART_CAP:
+            del kept[next(iter(kept))]
+        hit = kept[id(dense)] = (dense, np.ascontiguousarray(dense, dtype=np.int32))
+    width, height = int(width), int(height)
+    return None if hit[1].size < width * height else (hit[1], width, height)
+
+
+def _shadow_held(shadow):
+    """(the shadow's map, its side, its extent, its right, up and beam in a row) as the C reads them, None where one is
+    short."""
+    sbuf, side, extent, right, up, beam = shadow
+    sbuf_c = np.ascontiguousarray(sbuf, dtype=np.float64)
+    vecs = np.array([*right, *up, *beam], dtype=np.float64)
+    return None if vecs.size < 9 or sbuf_c.size < int(side) * int(side) else (sbuf_c, side, extent, vecs)
+
+
 def shade_arrays(depth_c, top_c, sun_c, cam, m, pivot: float, slope: float, *, floor_v: float,
                  art, shadow, shadow_step: float, bias: float, planes, tone_depth: float = 0.0):
     """Compute `(classes_bytes, levels_arr, bare_arr, seed_arr)` in C matching `engine.shade`."""
@@ -147,28 +173,11 @@ def shade_arrays(depth_c, top_c, sun_c, cam, m, pivot: float, slope: float, *, f
     plane = float(planes[0]) if planes is not None else 0.0
     pars7 = np.array([pivot, slope, floor_v, shadow_step, bias, plane, tone_depth],
                      dtype=np.float64)
-    art_ptr, art_w, art_h = 0, 0, 0
-    if art and m9[8] >= 0.0:
-        _rows, aw, ah, dense = art
-        if aw > 0 and ah > 0:
-            art_c = _art_cache()
-            hit = art_c.get(id(dense))
-            if hit is None or hit[0] is not dense:
-                while len(art_c) >= _ART_CAP:
-                    del art_c[next(iter(art_c))]
-                hit = art_c[id(dense)] = (dense, np.ascontiguousarray(dense, dtype=np.int32))
-            art_ptr, art_w, art_h = hit[1].ctypes.data, int(aw), int(ah)
-            if hit[1].size < art_w * art_h:
-                return None
-    s_ptr, s_n, s_ext, s_vecs_ptr = 0, 0, 1.0, 0
-    s_vecs = None
-    if shadow:
-        sbuf, s_n, s_ext, s_right, s_up, s_beam = shadow
-        sbuf_c = np.ascontiguousarray(sbuf, dtype=np.float64)
-        s_vecs = np.array([*s_right, *s_up, *s_beam], dtype=np.float64)
-        if s_vecs.size < 9 or sbuf_c.size < int(s_n) * int(s_n):
-            return None
-        s_ptr, s_vecs_ptr = sbuf_c.ctypes.data, s_vecs.ctypes.data
+    arts = _art_held(art) if art and m9[8] >= 0.0 else (None, 0, 0)
+    cast = _shadow_held(shadow) if shadow else (None, 0, 1.0, None)
+    if arts is None or cast is None:
+        return None
+    (ink, art_w, art_h), (sbuf_c, s_n, s_ext, s_vecs) = arts, cast
     out_cls = np.empty(ncells, dtype=np.uint8)
     levels = np.zeros(ncells, dtype=np.float64)
     bare = np.zeros(ncells, dtype=np.float64)
@@ -176,10 +185,22 @@ def shade_arrays(depth_c, top_c, sun_c, cam, m, pivot: float, slope: float, *, f
     lib.rs_shade(
         width, height, d_c.ctypes.data, t_c.ctypes.data, s_c.ctypes.data,
         m9.ctypes.data, cam5.ctypes.data, pars7.ctypes.data,
-        art_ptr, art_w, art_h, s_ptr, int(s_n), float(s_ext), s_vecs_ptr,
+        at(ink), art_w, art_h, at(sbuf_c), int(s_n), float(s_ext), at(s_vecs),
         out_cls.ctypes.data, levels.ctypes.data, bare.ctypes.data, seed.ctypes.data,
     )
     return bytearray(out_cls.tobytes()), levels, bare, seed
+
+
+def _rig_arrays(rig):
+    """(whether the rig `rig` lights by its key, its key, lamp and distance in a row, its columns', its rows') as the C
+    reads them."""
+    key, lamp, colf, rowf, distance, _scale = rig
+    has_key = int(key is not None and lamp is not None and colf is not None
+                  and rowf is not None and distance is not None)
+    rig6 = np.array([*(key or (0.0, 0.0)), *(lamp or (0.0, 0.0, 0.0)), distance or 0.0],
+                    dtype=np.float64)
+    return (has_key, rig6, np.ascontiguousarray(colf if has_key else [0.0], dtype=np.float64),
+            np.ascontiguousarray(rowf if has_key else [0.0], dtype=np.float64))
 
 
 def paint_glow_dots_rim(width: int, height: int, cls_u8, reached_u8, buf_f, cov_f, levels_f,
@@ -189,32 +210,22 @@ def paint_glow_dots_rim(width: int, height: int, cls_u8, reached_u8, buf_f, cov_
     lib = _lib()
     if lib is None:
         return False, None
-    key, lamp, colf, rowf, distance, _scale = rig
-    has_key = int(key is not None and lamp is not None and colf is not None
-                  and rowf is not None and distance is not None)
-    rig6 = np.array([*(key or (0.0, 0.0)), *(lamp or (0.0, 0.0, 0.0)), distance or 0.0],
-                    dtype=np.float64)
-    colf_c = np.ascontiguousarray(colf if has_key else [0.0], dtype=np.float64)
-    rowf_c = np.ascontiguousarray(rowf if has_key else [0.0], dtype=np.float64)
+    has_key, rig6, colf_c, rowf_c = _rig_arrays(rig)
     heat = np.zeros(width * height, dtype=np.float64) if colour else None
     rungs_c = np.ascontiguousarray(tables['rung'], dtype=np.int64)
     rgb_c = np.ascontiguousarray(tables['rgb'], dtype=np.int64)
     lib.rs_paint_glow(
-        width, height, cls_u8.ctypes.data,
-        0 if levels_f is None else levels_f.ctypes.data,
-        0 if bare_f is None else bare_f.ctypes.data,
-        0 if seed_f is None else seed_f.ctypes.data,
+        width, height, cls_u8.ctypes.data, at(levels_f), at(bare_f), at(seed_f),
         cov_f.ctypes.data, buf_f.ctypes.data, int(bool(colour)), has_key,
         rig6.ctypes.data, colf_c.ctypes.data, rowf_c.ctypes.data,
         rungs_c.ctypes.data, rgb_c.ctypes.data, len(rgb_c),
-        glyph.ctypes.data, tone.ctypes.data, 0 if heat is None else heat.ctypes.data,
+        glyph.ctypes.data, tone.ctypes.data, at(heat),
     )
     lo, hi = expose_fn(heat, face_dict, persist) if colour else (0.0, 1.0)
     noise_c = np.ascontiguousarray(tables['noise'], dtype=np.int64)
     rim_c = np.ascontiguousarray(tables['rim'], dtype=np.int64)
     lib.rs_paint_dots_rim(
-        width, height, cls_u8.ctypes.data, reached_u8.ctypes.data,
-        0 if heat is None else heat.ctypes.data, int(bool(colour)), float(lo), float(hi),
+        width, height, cls_u8.ctypes.data, reached_u8.ctypes.data, at(heat), int(bool(colour)), float(lo), float(hi),
         noise_c.ctypes.data, rim_c.ctypes.data, rgb_c.ctypes.data, len(rgb_c),
         glyph.ctypes.data, tone.ctypes.data,
     )
@@ -281,69 +292,88 @@ def ground_runs_shaded(runs, key, cap: int, width: int, height: int, near_depth:
                          width=width, height=height, near_depth=near_depth, reach=reach)
 
 
+def _fan_held(static):
+    """(static, the sky's heights, the fan's points, where each run starts, its line, the next line's number), laid once
+    a `static` and kept a thread."""
+    kept = _art_cache()
+    hit = kept.get(('fan', id(static)))
+    if hit is None or hit[0] is not static:
+        while len(kept) >= _ART_CAP:
+            del kept[next(iter(kept))]
+        sky_y = np.array([pt[1] for pt in static['horizon']], dtype=np.float64)
+        fan = static['fan']
+        pts = np.array([pt for _k, run in fan for pt in run], dtype=np.float64).reshape(-1, 4)
+        lens = [len(run) for _k, run in fan]
+        starts = np.array([0] + list(np.cumsum(lens)), dtype=np.int32)
+        lids_map: dict = {}
+        lids = np.array([lids_map.setdefault(k, 1 + len(lids_map)) for k, _r in fan], np.int32)
+        hit = kept[('fan', id(static))] = (static, sky_y, pts, starts, lids, 1 + len(lids_map))
+    return hit
+
+
+def _rungs_seen(r_list, hrow, base_lid):
+    """([each rung's ends, its nearness and its fade], [its line]) of those of `r_list` in view under the horizon's row
+    `hrow`, the lines numbered from `base_lid`."""
+    rungs, lids = [], []
+    for k, (yc, wc, x0, y0, _w0, x1, y1, _w1) in enumerate(r_list):
+        if wc <= 0.0 or wc > 2.0 or yc < hrow:
+            continue
+        beyond = r_list[k + 1][0] if k + 1 < len(r_list) else hrow
+        fade = min(1.0, max(0.0, (yc - beyond) / 1.5))
+        if fade >= 0.1:
+            rungs.append((x0, y0, x1, y1, 1.0 / wc, fade))
+            lids.append(base_lid + len(lids))
+    return rungs, lids
+
+
+def _step_packed(lib, static, r_list, width, height, step):
+    """The floor's polylines at the scroll step `step` as `packed_runs` lays them, None where they are past the C's."""
+    from coaxial.graphics import ground
+    _, sky_y, fan_pts, fan_starts, fan_lids, base_lid = _fan_held(static)
+    r6, r_lids = _rungs_seen(r_list, static['hrow'], base_lid)
+    n_labels = base_lid + len(r_lids)
+    if n_labels > 63:
+        return None
+    rung6 = np.array(r6, dtype=np.float64) if r6 else np.zeros((0, 6), dtype=np.float64)
+    rl_c = np.array(r_lids, dtype=np.int32)
+    max_pts = (width + 1) + len(fan_pts) * 16 + len(r_lids) * (width + 2) + 64
+    fx_b = np.empty(max_pts, dtype=np.float64)
+    fy_b = np.empty(max_pts, dtype=np.float64)
+    fd_b = np.empty(max_pts, dtype=np.float64)
+    ss_b = np.empty(max_pts, dtype=np.int32)
+    sl_b = np.empty(max_pts, dtype=np.int32)
+    sf_b = np.empty(max_pts, dtype=np.float64)
+    cnts = np.zeros(2, dtype=np.int32)
+    south = float(static['south'])
+    lib.rs_ground_step(
+        int(width), float(static['far_depth']), sky_y.ctypes.data,
+        len(fan_lids), fan_pts.ctypes.data, fan_starts.ctypes.data, fan_lids.ctypes.data,
+        south, step / ground.RUNG_STEPS, south + ground.DASHED * ground.RUNG_SPACING,
+        len(r_lids), rung6.ctypes.data, rl_c.ctypes.data,
+        fx_b.ctypes.data, fy_b.ctypes.data, fd_b.ctypes.data,
+        ss_b.ctypes.data, sl_b.ctypes.data, sf_b.ctypes.data, max_pts, cnts.ctypes.data,
+    )
+    np_cnt, ns_cnt = int(cnts[0]), int(cnts[1])
+    if np_cnt < 0 or ns_cnt <= 0:
+        return None
+    return (fx_b[:np_cnt].copy(), fy_b[:np_cnt].copy(), fd_b[:np_cnt].copy(),
+            ss_b[:ns_cnt].copy(), sl_b[:ns_cnt].copy(), sf_b[:ns_cnt].copy(), n_labels, 0)
+
+
 def ground_step_shaded(static, r_list, width: int, height: int, step: int, cap: int, roll=None):
     """Build `ground._runs` + `packed_runs` in C (`rs_ground_step`) and shade, or return `None`."""
     lib = _lib()
     if lib is None:
         return None
     p_cache = _packed_cache()
-    art_c = _art_cache()
     key = ('step', id(static), width, height, step)
     pk_hit = p_cache.get(key)
     if pk_hit is not None and pk_hit[0] is static:
         pk = pk_hit[1]
     else:
-        st_hit = art_c.get(('fan', id(static)))
-        if st_hit is None or st_hit[0] is not static:
-            while len(art_c) >= _ART_CAP:
-                del art_c[next(iter(art_c))]
-            sky_y = np.array([pt[1] for pt in static['horizon']], dtype=np.float64)
-            fan = static['fan']
-            pts = np.array([pt for _k, run in fan for pt in run], dtype=np.float64).reshape(-1, 4)
-            lens = [len(run) for _k, run in fan]
-            starts = np.array([0] + list(np.cumsum(lens)), dtype=np.int32)
-            lids_map: dict = {}
-            lids = np.array([lids_map.setdefault(k, 1 + len(lids_map)) for k, _r in fan], np.int32)
-            st_hit = art_c[('fan', id(static))] = (static, sky_y, pts, starts, lids,
-                                                   1 + len(lids_map))
-        _, sky_y, fan_pts, fan_starts, fan_lids, base_lid = st_hit
-        r6, r_lids = [], []
-        hrow = static['hrow']
-        for k, (yc, wc, x0, y0, _w0, x1, y1, _w1) in enumerate(r_list):
-            if wc <= 0.0 or wc > 2.0 or yc < hrow:
-                continue
-            beyond = r_list[k + 1][0] if k + 1 < len(r_list) else hrow
-            fade = min(1.0, max(0.0, (yc - beyond) / 1.5))
-            if fade >= 0.1:
-                r6.append((x0, y0, x1, y1, 1.0 / wc, fade))
-                r_lids.append(base_lid + len(r_lids))
-        n_labels = base_lid + len(r_lids)
-        if n_labels > 63:
+        pk = _step_packed(lib, static, r_list, width, height, step)
+        if pk is None:
             return None
-        rung6 = np.array(r6, dtype=np.float64) if r6 else np.zeros((0, 6), dtype=np.float64)
-        rl_c = np.array(r_lids, dtype=np.int32)
-        max_pts = (width + 1) + len(fan_pts) * 16 + len(r_lids) * (width + 2) + 64
-        fx_b = np.empty(max_pts, dtype=np.float64)
-        fy_b = np.empty(max_pts, dtype=np.float64)
-        fd_b = np.empty(max_pts, dtype=np.float64)
-        ss_b = np.empty(max_pts, dtype=np.int32)
-        sl_b = np.empty(max_pts, dtype=np.int32)
-        sf_b = np.empty(max_pts, dtype=np.float64)
-        cnts = np.zeros(2, dtype=np.int32)
-        south = float(static['south'])
-        lib.rs_ground_step(
-            int(width), float(static['far_depth']), sky_y.ctypes.data,
-            len(fan_lids), fan_pts.ctypes.data, fan_starts.ctypes.data, fan_lids.ctypes.data,
-            south, step / 96.0, south + 6.0 * 1.65,
-            len(r_lids), rung6.ctypes.data, rl_c.ctypes.data,
-            fx_b.ctypes.data, fy_b.ctypes.data, fd_b.ctypes.data,
-            ss_b.ctypes.data, sl_b.ctypes.data, sf_b.ctypes.data, max_pts, cnts.ctypes.data,
-        )
-        np_cnt, ns_cnt = int(cnts[0]), int(cnts[1])
-        if np_cnt < 0 or ns_cnt <= 0:
-            return None
-        pk = (fx_b[:np_cnt].copy(), fy_b[:np_cnt].copy(), fd_b[:np_cnt].copy(),
-              ss_b[:ns_cnt].copy(), sl_b[:ns_cnt].copy(), sf_b[:ns_cnt].copy(), n_labels, 0)
         if len(p_cache) >= cap:
             p_cache.clear()
         p_cache[key] = (static, pk)

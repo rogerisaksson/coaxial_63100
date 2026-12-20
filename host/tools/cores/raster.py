@@ -73,6 +73,24 @@ def _tls_dict(attr: str) -> dict:
     return got
 
 
+def kept(attr: str, of: tuple, laid):
+    """What `laid()` makes of the objects `of`, kept a thread under `attr` with them - held, no other takes their ids -:
+    sixteen at the most."""
+    cache = _tls_dict(attr)
+    key = tuple(map(id, of))
+    hit = cache.get(key)
+    if hit is None:
+        if len(cache) >= SCRATCH_SLOTS * 2:
+            cache.clear()
+        hit = cache[key] = (of, laid())
+    return hit[1]
+
+
+def at(a):
+    """Where the array `a`'s data is, 0 for None: a C argument that may be left out."""
+    return 0 if a is None else a.ctypes.data
+
+
 def current() -> bool:
     """Whether `raster.c` is already loaded or compiled on disk for this host."""
     return _lib.cache_info().currsize > 0 or build.is_built(SOURCES, [], 'raster', FLAGS)
@@ -313,6 +331,22 @@ def fold(depth, top, sun, width: int, height: int):
             out_cov.tolist(), bytearray(out_r.tobytes()))
 
 
+def _frame_arrays(depth, rgb, floor_b, noise64, marks, npix: int):
+    """(the dots' depth, colour, floor, noise, and `marks`: those over, alone and led, each or None) of `npix` dots as the
+    C reads them, None where one is short."""
+    d_c = np.ascontiguousarray(depth, dtype=np.float64)
+    rgb_c = np.ascontiguousarray(rgb, dtype=np.uint8)
+    fl_c = np.ascontiguousarray(floor_b, dtype=np.float64)
+    n64_c = np.ascontiguousarray(noise64, dtype=np.float64)
+    if (d_c.size < npix or fl_c.size < npix or n64_c.size < 4096 or rgb_c.ndim < 3 or rgb_c.shape[-1] < 3
+            or rgb_c.size < npix * rgb_c.shape[-1]):
+        return None
+    laid = [None if a is None else np.ascontiguousarray(a, dtype=np.uint8) for a in marks]
+    if any(a is not None and a.size < npix for a in laid):
+        return None
+    return d_c, rgb_c, fl_c, n64_c, laid
+
+
 def braille_cells(depth, rgb, floor_b, noise64, over, alone, leaders, *, floor_ink, leader_ink,
                   width: int, height: int):
     """Compute `(cells, hits, ink)` for `lit.braille` in C, or return `None` without C."""
@@ -321,19 +355,10 @@ def braille_cells(depth, rgb, floor_b, noise64, over, alone, leaders, *, floor_i
         return None
     if width <= 0 or height <= 0:
         return None
-    d_c = np.ascontiguousarray(depth, dtype=np.float64)
-    rgb_c = np.ascontiguousarray(rgb, dtype=np.uint8)
-    fl_c = np.ascontiguousarray(floor_b, dtype=np.float64)
-    n64_c = np.ascontiguousarray(noise64, dtype=np.float64)
-    npix = width * 2 * height * 4
-    if (d_c.size < npix or fl_c.size < npix or n64_c.size < 4096 or rgb_c.ndim < 3 or rgb_c.shape[-1] < 3
-            or rgb_c.size < npix * rgb_c.shape[-1]):
+    arrays = _frame_arrays(depth, rgb, floor_b, noise64, (over, alone, leaders), width * 2 * height * 4)
+    if arrays is None:
         return None
-    ov_c = None if over is None else np.ascontiguousarray(over, dtype=np.uint8)
-    al_c = None if alone is None else np.ascontiguousarray(alone, dtype=np.uint8)
-    ld_c = None if leaders is None else np.ascontiguousarray(leaders, dtype=np.uint8)
-    if any(a is not None and a.size < npix for a in (ov_c, al_c, ld_c)):
-        return None
+    d_c, rgb_c, fl_c, n64_c, (ov_c, al_c, ld_c) = arrays
     inks6 = np.array([floor_ink[0], floor_ink[1], floor_ink[2],
                       leader_ink[0], leader_ink[1], leader_ink[2]], dtype=np.float64)
     cells = np.empty((height, width), dtype=np.uint8)
@@ -341,10 +366,7 @@ def braille_cells(depth, rgb, floor_b, noise64, over, alone, leaders, *, floor_i
     ink = np.empty((height, width, 3), dtype=np.float64)
     lib.rs_braille(
         d_c.ctypes.data, rgb_c.ctypes.data, int(rgb_c.shape[-1]), fl_c.ctypes.data,
-        n64_c.ctypes.data,
-        0 if ov_c is None else ov_c.ctypes.data,
-        0 if al_c is None else al_c.ctypes.data,
-        0 if ld_c is None else ld_c.ctypes.data,
+        n64_c.ctypes.data, at(ov_c), at(al_c), at(ld_c),
         inks6.ctypes.data, int(width), int(height),
         cells.ctypes.data, hits.ctypes.data, ink.ctypes.data,
     )
@@ -438,6 +460,21 @@ def ground(ends, m, cam, centre, near_m: float):
     return out
 
 
+def _posed_arrays(parts_p_n, turns9, spots3, total_n: int):
+    """(the parts' points, their normals, how many each, the turns, the spots) as the C reads them, None where a part's two
+    are not as long, their points not `total_n` or a turn or a spot short."""
+    p_arrs = [np.ascontiguousarray(p, dtype=np.float64) for p, _n in parts_p_n]
+    n_arrs = [np.ascontiguousarray(n, dtype=np.float64) for _p, n in parts_p_n]
+    counts = np.array([len(a) for a in p_arrs], dtype=np.int32)
+    if int(counts.sum()) != total_n or any(len(p) != len(n) for p, n in zip(p_arrs, n_arrs)):
+        return None
+    t_c = np.ascontiguousarray(turns9, dtype=np.float64)
+    s_c = np.ascontiguousarray(spots3, dtype=np.float64)
+    if t_c.size < len(p_arrs) * 9 or s_c.size < len(p_arrs) * 3 or any(p.size < len(p) * 3 for p in p_arrs):
+        return None
+    return p_arrs, n_arrs, counts, t_c, s_c
+
+
 def pose_parts(parts_p_n, turns9, spots3, total_n: int):
     """Transform `[(pts, nrm), ...]` in C into `(out_pos, out_nrm)`, or return `None`."""
     lib = _lib()
@@ -448,17 +485,12 @@ def pose_parts(parts_p_n, turns9, spots3, total_n: int):
     out_n = np.empty((total_n, 3), dtype=np.float64)
     if nparts <= 0 or total_n <= 0:
         return out_p, out_n
-    p_arrs = [np.ascontiguousarray(p, dtype=np.float64) for p, _n in parts_p_n]
-    n_arrs = [np.ascontiguousarray(n, dtype=np.float64) for _p, n in parts_p_n]
-    counts = np.array([len(a) for a in p_arrs], dtype=np.int32)
-    if int(counts.sum()) != total_n or any(len(p) != len(n) for p, n in zip(p_arrs, n_arrs)):
+    laid = _posed_arrays(parts_p_n, turns9, spots3, total_n)
+    if laid is None:
         return None
+    p_arrs, n_arrs, counts, t_c, s_c = laid
     p_ptrs = np.array([a.ctypes.data for a in p_arrs], dtype=np.uintp)
     n_ptrs = np.array([a.ctypes.data for a in n_arrs], dtype=np.uintp)
-    t_c = np.ascontiguousarray(turns9, dtype=np.float64)
-    s_c = np.ascontiguousarray(spots3, dtype=np.float64)
-    if t_c.size < nparts * 9 or s_c.size < nparts * 3 or any(p.size < len(p) * 3 for p in p_arrs):
-        return None
     lib.rs_pose_parts(nparts, p_ptrs.ctypes.data, n_ptrs.ctypes.data, counts.ctypes.data,
                       t_c.ctypes.data, s_c.ctypes.data, out_p.ctypes.data, out_n.ctypes.data)
     return out_p, out_n
