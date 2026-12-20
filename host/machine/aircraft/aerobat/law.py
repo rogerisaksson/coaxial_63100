@@ -32,6 +32,9 @@ class Core:
 
     """The aerobat's SO(3) law, its surfaces in the propwash, its wind observer."""
 
+    #: The smooth target's bounds as laid (`kit.quick`): the aerobat's own.
+    quick = 1.0
+
     def __init__(self):
         from machine.aircraft import aerobat
         self.mpc = se3mpc.Mppi(aerobat)

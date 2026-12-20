@@ -7,7 +7,7 @@ import math
 from typing import Any, NamedTuple
 
 from machine.aircraft import aerokin, so3_pack as P
-from machine.aircraft.helicopter.kit import SO3
+from machine.aircraft.helicopter.kit import SO3, quick
 from machine.aircraft.so3_step import (climb_np, course_bound_np, course_rate, fed_np, flip_sense_np, free_align_rate_np,
                                        held_flag_np, lean_np, mat_mul, norm3, rot_x, sensed_error, smooth_target_np,
                                        so3_error, so3_torques_np, spooled_np, step_hold_np, stunt_step_np, turn_heading)
@@ -115,7 +115,7 @@ def posed_np(mem, inp, turn, dt, build, *, swing, inv, yaw, rate, acc_des, thrus
     a_norm = norm3(acc_des)
     want_up = (sign / np.where(a_norm > 0.0, a_norm, build.gravity)) * acc_des
     r_ns, w_ns = smooth_target_np(mem[P.M_HAS_R], r_prev_rot, mem[P.M_WFF:P.M_WFF + 3], flip_ns, want_up,
-                                  sign, yaw, rate=rate, pace=inp[P.I_PACE], dt=dt)
+                                  sign, yaw, rate=rate, pace=inp[P.I_PACE], dt=dt, quick=quick(build.kp[0]))
     sc_aff = np.where((mem[P.M_HAS_R] > 0.5) & (dt > 1e-6), SO3['smooth_aff_scale'] / np.maximum(dt, 1e-6), 0.0)
     a_ns = sc_aff * (w_ns - mem[P.M_WFF:P.M_WFF + 3])
     ax, ay, az = thrust_acc

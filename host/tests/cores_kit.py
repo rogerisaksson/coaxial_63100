@@ -174,11 +174,12 @@ def check_so3_observer_and_smooth(report):
         st[0:3], st[3:6], st[6:9], st[9:12] = so3_step.observe_wind_spin_np(
             st[0:3], st[3:6], st[6:9], st[9:12], u, fast, alpha, gamma=gamma, up=up, spin=spin, tau=tau, inertia=inertia, dt=dt, side=side, span=sp, wing_j=wj, obs_p=obs_p)
 
-    def _sm_step(r_prev, w_ff, has_r, want, yaw, rate, pace, dt, out_r, out_w):
-        out_r[:], out_w[:] = so3_step.smooth_target_np(has_r, r_prev, w_ff, 0.0, want, 1.0, yaw, rate=rate, pace=pace, dt=dt)
+    def _sm_step(r_prev, w_ff, has_r, want, yaw, rate, pace, dt, out_r, out_w, quick):
+        out_r[:], out_w[:] = so3_step.smooth_target_np(has_r, r_prev, w_ff, 0.0, want, 1.0, yaw, rate=rate, pace=pace, dt=dt,
+                                                       quick=quick)
 
     c_obs = bodied.on_args(_obs_step, 'test_obs_ws', tuple(range(13)))
-    c_sm = bodied.on_args(_sm_step, 'test_sm_tgt', tuple(range(10)))
+    c_sm = bodied.on_args(_sm_step, 'test_sm_tgt', tuple(range(11)))
 
     def run_obs(use_c, sw=False):
         w = ((0.4, 0.1, -0.2), (0.0, 2.5, 0.3), (-0.2, 0.3, 0.9))
@@ -202,21 +203,22 @@ def check_so3_observer_and_smooth(report):
                                    (0.3, -0.2, 0.4), tau=(0.05, -0.02, 0.04), inertia=(0.04, 0.06, 0.05), dt=0.002, side=0.22, span=sp, wing=wj)
         return tuple(c.wind), tuple(c.push_hat), tuple(c.spin_hat), tuple(c.turn_hat)
 
-    def run_sm(use_c, pace):
+    def run_sm(use_c, pace, quick=1.0):
         want = (math.sin(0.6), math.cos(0.6), 0.0)
         if use_c:
             rp, wf, out_r, out_w = np.eye(3), np.zeros(3), np.eye(3), np.zeros(3)
             if c_sm.c is None:
-                c_sm.wait(rp.copy(), wf.copy(), 0.0, np.array((0.0, 1.0, 0.0)), 0.0, 0.0, pace, 0.002, out_r.copy(), out_w.copy())
-            c_sm(rp, wf, 0.0, np.array((0.0, 1.0, 0.0)), 0.0, 0.0, pace, 0.002, out_r, out_w)
+                c_sm.wait(rp.copy(), wf.copy(), 0.0, np.array((0.0, 1.0, 0.0)), 0.0, 0.0, pace, 0.002, out_r.copy(), out_w.copy(), quick)
+            c_sm(rp, wf, 0.0, np.array((0.0, 1.0, 0.0)), 0.0, 0.0, pace, 0.002, out_r, out_w, quick)
             rp[:], wf[:] = out_r, out_w
             w_arr = np.array(want)
             for _ in range(100):
-                c_sm(rp, wf, 1.0, w_arr, 0.2, 0.4, pace, 0.002, out_r, out_w)
+                c_sm(rp, wf, 1.0, w_arr, 0.2, 0.4, pace, 0.002, out_r, out_w, quick)
                 rp[:], wf[:] = out_r, out_w
             r_d, w_f = tuple(tuple(float(x) for x in r) for r in out_r), tuple(float(x) for x in out_w)
         else:
             c = helicopter.Core()
+            c.quick = quick
             kit.smooth_target(c, (0.0, 1.0, 0.0), 1.0, 0.0, 0.0, pace, 0.002)
             for _ in range(100):
                 r_d, w_f = kit.smooth_target(c, want, 1.0, 0.2, 0.4, pace, 0.002)
@@ -225,8 +227,9 @@ def check_so3_observer_and_smooth(report):
     oc, op, osw = run_obs(True), run_obs(False), run_obs(True, True)
     sc, sp, s2, s1 = run_sm(True, 6.0), run_sm(False, 6.0), run_sm(True, 2.0), run_sm(True, 1.0)
     od = max(abs(a - b) for ga, gb in zip(oc, op) for a, b in zip(ga, gb))
-    sd = max(max(abs(a - b) for ra, rb in zip(sc[0], sp[0]) for a, b in zip(ra, rb)),
-             max(abs(a - b) for a, b in zip(sc[1], sp[1])))
+    quick = helicopter.Core.quick
+    sd = max(max(abs(a - b) for (ra, wa, _a), (rb, wb, _b) in ((sc, sp), (run_sm(True, 6.0, quick), run_sm(False, 6.0, quick)))
+                 for xa, xb in zip(ra + (wa,), rb + (wb,)) for a, b in zip(xa, xb)), 0.0)
     report.check('compiled C and Python wind observer and smooth target match, stay symmetric, and speed up at pace 6',
                  c_obs.c is not None and c_sm.c is not None and od < 1e-12 and sd < 1e-12
                  and max(abs(oc[0][0] - osw[0][2]), abs(oc[0][2] - osw[0][0])) < 1e-12

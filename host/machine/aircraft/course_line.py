@@ -16,24 +16,27 @@ WAYS = ((3.8, 0.988, 0.12, 0.04), (-20.5, 1.163, 0.21, -0.02), (-8.8, 1.036, -0.
 #: The sphere WAYS were laid on, g: past it the crossings fly lines they were never laid for - a
 #: quad of more pull struck gate 1 and the house at 5.4 g, missed a gate in eight flights at 4.9 g.
 WAYS_G = 4.63
-#: The spheres the helicopter's and the ornithopter's crossings were laid on, g (`craft_sphere`'s most), and the
-#: helicopter's dive's ceiling there, m/s: on a head turned twice as fast the helicopter planned on 11 g and
-#: struck gate 6, and dived gate 7 at 29 m/s of inflow, 0.9 m high in three turbulent airs of twelve.
-HELI_WAYS_G, ORNI_WAYS_G, HELI_WAYS_M_S = 2.70, 3.05, 15.5
-#: Where the helicopter crosses each gate on WAYS' tangents, `(across, up)` m off its middle:
-#: laid by flight on its derived headroom sphere (`craft_sphere`, 2.70 g) with its own inflow,
-#: drag, attitude swing and prefilter lead, 0.03 m rms.
-HELI_WAYS = ((-0.08, 0.00), (0.21, 0.01), (-0.55, -0.03), (0.53, 0.02), (-0.55, 0.02),
-             (0.00, 0.06), (0.02, -0.05), (-0.17, -0.28), (0.09, 0.10), (0.01, 0.00),
-             (-0.01, 0.02), (-0.18, -0.07), (0.38, 0.03), (-0.55, 0.04), (0.19, -0.09),
-             (0.02, 0.18))
-#: Where the ornithopter crosses each gate on WAYS' tangents, `(across, up)` m off its middle:
+#: The spheres the helicopter's and the ornithopter's crossings hold on, g (`craft_sphere`'s most). The
+#: helicopter's by flight (`craft_laps.py`): 8 g whole in 24 airs of 24, gusty and turbulent, two laps in
+#: 20.5 s; 9 g struck gate 14 in two turbulent airs of twelve, 10 g in every one.
+HELI_WAYS_G, ORNI_WAYS_G = 8.0, 3.05
+#: The helicopter's own crossings, rows as WAYS' - its line no other craft's moves:
+#: laid by flight on a 2.70 g sphere with its own inflow, drag, attitude swing and prefilter lead.
+HELI_WAYS = ((3.8, 0.988, -0.08, 0.00), (-20.5, 1.163, 0.21, 0.01), (-8.8, 1.036, -0.55, -0.03),
+             (1.6, 1.042, 0.53, 0.02), (-10.3, 0.722, -0.55, 0.02), (-6.4, 0.709, 0.00, 0.06),
+             (2.9, 1.348, 0.02, -0.05), (2.0, 0.741, -0.17, -0.28), (3.1, 0.767, 0.09, 0.10),
+             (-2.9, 0.780, 0.01, 0.00), (-6.3, 0.735, -0.01, 0.02), (-13.6, 0.936, -0.18, -0.07),
+             (-4.3, 1.209, 0.38, 0.03), (1.3, 0.818, -0.55, 0.04), (12.3, 1.091, 0.19, -0.09),
+             (3.1, 1.041, 0.02, 0.18))
+#: The ornithopter's own crossings, rows as WAYS' - its line no other craft's moves:
 #: laid by flight on its derived headroom sphere (`craft_sphere`, 3.05 g) with its own inflow,
 #: wing drag, attitude swing and prefilter lead, 0.01 m rms.
-ORNI_WAYS = ((-0.05, -0.05), (0.23, 0.02), (-0.49, -0.04), (0.52, 0.01), (-0.54, -0.01),
-             (0.00, 0.06), (0.02, -0.04), (-0.14, -0.31), (0.11, 0.12), (0.02, 0.00),
-             (-0.01, 0.02), (-0.15, -0.07), (0.40, 0.03), (-0.55, 0.01), (0.19, -0.09),
-             (0.04, 0.20))
+ORNI_WAYS = ((3.8, 0.988, -0.05, -0.05), (-20.5, 1.163, 0.23, 0.02), (-8.8, 1.036, -0.49, -0.04),
+             (1.6, 1.042, 0.52, 0.01), (-10.3, 0.722, -0.54, -0.01), (-6.4, 0.709, 0.00, 0.06),
+             (2.9, 1.348, 0.02, -0.04), (2.0, 0.741, -0.14, -0.31), (3.1, 0.767, 0.11, 0.12),
+             (-2.9, 0.780, 0.02, 0.00), (-6.3, 0.735, -0.01, 0.02), (-13.6, 0.936, -0.15, -0.07),
+             (-4.3, 1.209, 0.40, 0.03), (1.3, 0.818, -0.55, 0.01), (12.3, 1.091, 0.19, -0.09),
+             (3.1, 1.041, 0.04, 0.20))
 
 
 def swing_of(kp, kd):

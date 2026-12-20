@@ -13,7 +13,7 @@ The ornithopter's numbers and its XML (`airframe`), its flight in MuJoCo (`sky`)
 observer (`observer`).
 """
 from machine.aircraft import course as _course
-from machine.aircraft.helicopter.kit import SO3 as _SO3
+from machine.aircraft.helicopter.kit import SO3 as _SO3, quick as _quick
 from machine.aircraft.ornithopter import airframe as _af
 from machine.aircraft.ornithopter.airframe import (AFT_Z, BLADE_PITCH, BODY_CDA, CARD, COOLING, DRIVES,
                                                    FLOOR_M, FOOT_M, FORE_Z, GEAR_RATIO, GRAVITY, HALF_M, IDLE_RAD_S,
@@ -27,4 +27,4 @@ from machine.aircraft.ornithopter.sky import Sky
 
 #: Derived course acceleration sphere, axial inflow ceiling, dedicated card, and dynamic sphere.
 COURSE_SPHERE, COURSE_PITCH, COURSE_CARD, course_sphere = _course.craft_setup(
-    _af, _course.ORNI_WAYS, _SO3['smooth_pole_base'] + _SO3['smooth_pole_boost'], _course.ORNI_WAYS_G)
+    _af, _course.ORNI_WAYS, _quick(_af.ATT_KP) * (_SO3['smooth_pole_base'] + _SO3['smooth_pole_boost']), _course.ORNI_WAYS_G)

@@ -10,7 +10,7 @@ from machine.aircraft.helicopter.airframe import (ATT_KD, ATT_KP, BODY_CDA, DISC
                                                   CLEAR_MARGIN_M, DISC_TIP_M, FIN_INV_M, FIN_REACH_M, FIN_UP_M,
                                                   inflow_v0, rotor_drag, rotor_edge, rotor_thrust)
 from machine.aircraft.helicopter.kit import (SO3, Answer, course_rate, dive_vertical, gov_speed, mat_mul,
-                                             flip_sense, jerked, plain, plan_hold, rot_x, sensed_error, smooth_target,
+                                             flip_sense, jerked, plain, plan_hold, quick, rot_x, sensed_error, smooth_target,
                                              so3_error, so3_torques, step_hold, stunt_step, turn_heading)
 from machine.aircraft.helicopter.observer import observe
 from machine.aircraft.helicopter.step import HELI_TAG, step_arrays
@@ -32,6 +32,9 @@ def clear_tan(h, v, inv):
 class Core:
 
     """SO(3) attitude, signed collective and wind-observer core."""
+
+    #: The smooth target's quickness on this craft's attitude loop (`kit.quick`).
+    quick = quick(ATT_KP)
 
     def __init__(self):
         self._mem, self._inp, self._out, self._mem_v, self._inp_v, self._out_v = P.buffers(P.MEM_ROTOR, P.OUT_BASE)

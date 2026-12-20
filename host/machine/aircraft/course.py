@@ -27,7 +27,7 @@ from machine.aircraft import aerokin, course_line as _cl, grounds, quad
 #: line's own crossing, till it was 0.01 m rms.
 TENSION, DS, LAPS, SLOPE = 0.942, 0.25, 2, 1.085
 WAYS, HELI_WAYS, ORNI_WAYS = _cl.WAYS, _cl.HELI_WAYS, _cl.ORNI_WAYS
-HELI_WAYS_G, ORNI_WAYS_G, HELI_WAYS_M_S = _cl.HELI_WAYS_G, _cl.ORNI_WAYS_G, _cl.HELI_WAYS_M_S
+HELI_WAYS_G, ORNI_WAYS_G = _cl.HELI_WAYS_G, _cl.ORNI_WAYS_G
 
 #: The plan (raw - a dive pushed inverted, no level flight kept): a sphere about gravity, PULL of
 #: what the rotors pull on the flight's clamp - no more than they have (`aerokin.seen`) -, the
@@ -122,10 +122,9 @@ def _span(a, b, u):
 
 @functools.lru_cache(maxsize=16)
 def track(ways=None):
-    """The course's line through its gates (`laid`): where WAYS crosses them, or across and up
-    their middles as `ways` has it (`HELI_WAYS`, `ORNI_WAYS`) - for a craft WAYS was not laid for."""
+    """The course's line through its gates (`laid`): where WAYS crosses them, or a craft's own
+    crossings `ways` (`HELI_WAYS`, `ORNI_WAYS`), rows as WAYS', smoothed."""
     fine, marks, gates = [], [], grounds.GATES
-    places = [(a, u) for _t, _k, a, u in WAYS] if ways is None else ways
     count = len(gates)
     rises = [SLOPE * (gates[(i + 1) % count][1] - gates[i - 1][1]) / (
         math.dist(gates[i - 1][:3:2], gates[i][:3:2])
@@ -133,8 +132,8 @@ def track(ways=None):
         for i in range(count)]
     cross = [(x + across * math.cos(math.radians(heading)), y + up,
               z - across * math.sin(math.radians(heading)), heading + turn, tension, rise)
-             for (x, y, z, heading, _size), (turn, tension, _a, _u), (across, up), rise
-             in zip(gates, WAYS, places, rises)]
+             for (x, y, z, heading, _size), (turn, tension, across, up), rise
+             in zip(gates, WAYS if ways is None else ways, rises)]
     for i, gate in enumerate(cross):
         marks.append(len(fine))
         fine += [_span(gate, cross[(i + 1) % len(cross)], u / 64.0) for u in range(64)]

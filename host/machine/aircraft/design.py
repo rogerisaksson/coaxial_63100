@@ -219,9 +219,11 @@ SO3_LAW = {
     'smooth_amax_base': 80.0, 'smooth_amax_boost': 52.5,
     'smooth_wmax_base': 6.0, 'smooth_wmax_boost': 2.0,
     'smooth_aff_scale': 0.5,
+    # the attitude stiffness the smooth target's bounds were laid on, 1/s^2: a stiffer loop's target as much quicker
+    'smooth_kp': 262.7,
     'course_h_max': 2.0, 'course_h_default': 9.0, 'head_rate_max': 2.4, 'head_kp': 3.0,
     'stunt_r11_sq_min': 0.34, 'stunt_lat_share': 0.35,
-    'dive_start_g': 0.3, 'dive_span_g': 0.5, 'dive_tilt_share': -0.35,
+    'dive_start_g': 0.3, 'dive_span_g': 0.5, 'dive_tilt_share': -1.0,
     'gov_load_start': 0.45, 'gov_load_span': 0.20,
     'nose_tictoc': -1.5, 'nose_roll_axis': -2.5, 'nose_inv': -0.5,
     'sat_bound': 0.999, 'stop_row_m': -0.1,

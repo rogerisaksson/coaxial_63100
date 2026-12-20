@@ -229,6 +229,13 @@ def step_hold(core, along, dt):
     return core._al_cur
 
 
+def quick(kp):
+    """How much quicker than the loop the smooth target's bounds were laid on (`smooth_kp`) an attitude loop of
+    stiffness `kp` is, by their natural rates: a rotor craft's target's pole and rate that much up, its
+    acceleration that squared."""
+    return math.sqrt(kp / SO3['smooth_kp'])
+
+
 def smooth_target(core, want_up, sign, yaw, rate, pace, dt):
     r0 = align_axis((0.0, sign, 0.0), want_up, mat_mul(rot_y(yaw), rot_x(core.flip_ang)))
     if core.r_prev is None or dt <= 1e-6:
@@ -240,10 +247,10 @@ def smooth_target(core, want_up, sign, yaw, rate, pace, dt):
     r_t = mat_mul(r_tr, rot_y((wy * wy) * so3_error(r_tr, r0)[1]))
     er = so3_error(r_ref, r_t)
     boost = max(0.0, min(1.0, SO3['smooth_pace_scale'] * (pace - SO3['smooth_pace_lo'])))
-    pole = SO3['smooth_pole_base'] + SO3['smooth_pole_boost'] * boost
+    pole = core.quick * (SO3['smooth_pole_base'] + SO3['smooth_pole_boost'] * boost)
     kd, a_p = SO3['smooth_kd_x'] * pole, pole * pole
-    a_max = SO3['smooth_amax_base'] + SO3['smooth_amax_boost'] * boost
-    w_max = SO3['smooth_wmax_base'] + SO3['smooth_wmax_boost'] * boost
+    a_max = core.quick * core.quick * (SO3['smooth_amax_base'] + SO3['smooth_amax_boost'] * boost)
+    w_max = core.quick * (SO3['smooth_wmax_base'] + SO3['smooth_wmax_boost'] * boost)
     wt = (0.0, sign * rate, 0.0)
     # the rate's bound about the row's own turn: about none, a pirouette past 6 rad/s outran its target, and the
     # target, half a turn behind, turned back the short way - the yaw reversed 0.25 s a turn
@@ -291,8 +298,9 @@ def dive_vertical(ay_raw, a_horiz, light_val, falling, gravity):
     Keeps the thrust axis upright (`>= light_val * gravity`) when horizontal pull `a_horiz` is small
     (hover, vertical free-fall burn) so the craft never flips upside down. During a banked dive
     (`a_horiz` large and `ay_raw < light_val * gravity`), lets the thrust axis tilt smoothly to
-    horizontal and slightly past level (`-0.35 * a_horiz`) so cornering thrust does not lift the
-    craft out of the dive while falling.
+    horizontal and past level (`dive_tilt_share * a_horiz`: 45 degrees) so cornering thrust does not lift the
+    craft out of the dive while falling - held to 19 degrees, a helicopter of 13 g came 2.4 m high into a
+    10 m dive's gate in turbulent air.
     """
     dive_blend = max(0.0, min(1.0, (a_horiz - SO3['dive_start_g'] * gravity) / (SO3['dive_span_g'] * gravity)))
     ay_floor = (1.0 - dive_blend) * (light_val * gravity) + dive_blend * min(

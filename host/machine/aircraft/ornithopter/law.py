@@ -3,7 +3,7 @@ import math
 
 from machine.aircraft import aerokin, quad, so3_pack as P
 from machine.aircraft.helicopter.kit import (SO3, Answer, course_rate, dive_vertical, gov_speed, mat_mul,
-                                             flip_sense, jerked, plain, plan_hold, rot_x, sensed_error, smooth_target,
+                                             flip_sense, jerked, plain, plan_hold, quick, rot_x, sensed_error, smooth_target,
                                              so3_error, so3_torques, step_hold, stunt_step, turn_heading)
 from machine.aircraft.ornithopter.airframe import (AFT_GOV_RAD_S, AFT_RATIO, AFT_Z, ATT_KD, ATT_KP, BEAT_PULSE,
                                                    FLAP_ROCK_HZ, FLAP_ROCK_RAD, FOOT_M, FORE_Z, GEAR_RATIO,
@@ -22,6 +22,9 @@ from tools.cores import bodied
 class Core:
 
     """The 4-wing Dune ornithopter's SO(3) stroke-plane, wing-beat, and wind-observer core."""
+
+    #: The smooth target's quickness on this craft's attitude loop (`kit.quick`).
+    quick = quick(ATT_KP)
 
     def __init__(self):
         self._mem, self._inp, self._out, self._mem_v, self._inp_v, self._out_v = P.buffers(P.MEM_ROTOR, P.OUT_BASE)
