@@ -344,6 +344,21 @@ def _slope(before, here, after):
     return 0.0
 
 
+def _slopes(heat, classes, px, py, width, height):
+    """The heat's slopes across and down the cell (px, py), its neighbours' told where they are lit (`_slope`)."""
+    at = py * width + px
+    here = heat[at]
+    return (_slope(heat[at - 1] if px and classes[at - 1] else None,
+                   here,
+                   heat[at + 1] if px < width - 1 and classes[at + 1]
+                   else None),
+            _slope(heat[at - width] if py and classes[at - width]
+                   else None,
+                   here,
+                   heat[at + width] if py < height - 1
+                   and classes[at + width] else None))
+
+
 def dots(grid, heat, classes, coverage, width, height, window,
           *, reached=None):
     """The glyphs, off the heat field: each of a cell's eight dots is lit
@@ -368,17 +383,8 @@ def dots(grid, heat, classes, coverage, width, height, window,
                 continue
             reach = (reached[at] if reached is not None and reached[at]
                      else 0xFF)
-            here = heat[at]
-            gx = _slope(heat[at - 1] if px and classes[at - 1] else None,
-                        here,
-                        heat[at + 1] if px < width - 1 and classes[at + 1]
-                        else None)
-            gy = _slope(heat[at - width] if py and classes[at - width]
-                        else None,
-                        here,
-                        heat[at + width] if py < height - 1
-                        and classes[at + width] else None)
-            base = (here - lo) * gain
+            gx, gy = _slopes(heat, classes, px, py, width, height)
+            base = (heat[at] - lo) * gain
             mask = 0
             for ox, oy, bit, lane, y in SCAN_DOTS:
                 if not reach & bit:
@@ -473,13 +479,36 @@ def keylight(cam, width, height):
             distance, scale)
 
 
+def _ramped(level, nx, ny):
+    """A cell's share of the ramp, 0..1: its `level` in the tones' span, lit by the desk lamp's pool (nx, ny) off its middle,
+    through the sigmoid."""
+    # The desk-lamp pool: squared falloff lands at zero slope on the
+    # rim.
+    pool = 1.0 - (nx * nx + ny * ny) / (SPOT_R * SPOT_R)
+    t = (level - TONE_LO) / TONE_SPAN - DUSK
+    if pool > 0.0:
+        t += SPOT * pool * pool
+    t = 0.0 if t < 0.0 else (1.0 if t > 1.0 else t)
+    hot = t ** EDGE
+    return hot / (hot + (1.0 - t) ** EDGE)
+
+
+def _relief(bare, classes, at, px, py, width):
+    """The second difference of `bare` geometry up and across from the cell `at`, squashed; 0 where a cell of it is not
+    covered."""
+    if py > 1 and px < width - 2 and classes[at - width + 1] \
+            and classes[at - 2 * width + 2]:
+        return math.tanh(
+            RELIEF * (bare[at] + bare[at - 2 * width + 2]
+                      - 2.0 * bare[at - width + 1]))
+    return 0.0
+
+
 def glow(grid, tone, classes, levels, bare, seed, coverage, *, width, height,
           colour, cam=None, buf=None, heat_out=None):
     """Classes to glyphs, unrounded levels to the colour ramp."""
     steps = len(GLOW) - 1
-    lo, span = TONE_LO, TONE_SPAN
     spot_x, spot_y = SPOT_AT
-    rr = SPOT_R * SPOT_R
     top_heat = steps + HOTTEST
     key, lamp, colf, rowf, distance, scale = keylight(cam, width, height)
     for py in range(height):
@@ -496,25 +525,10 @@ def glow(grid, tone, classes, levels, bare, seed, coverage, *, width, height,
             grid[py][px] = mono(level, hashed)
             if not colour:
                 continue
-            nx = (px + 0.5) / width - spot_x
-            # The desk-lamp pool: squared falloff lands at zero slope on the
-            # rim.
-            pool = 1.0 - (nx * nx + ny * ny) / rr
-            t = (level - lo) / span - DUSK
-            if pool > 0.0:
-                t += SPOT * pool * pool
-            # Relief is the second difference of bare geometry, joined after
-            # the sigmoid in tone steps.
-            rel = 0.0
-            if py > 1 and px < width - 2 and classes[at - width + 1] \
-                    and classes[at - 2 * width + 2]:
-                rel = math.tanh(
-                    RELIEF * (bare[at] + bare[at - 2 * width + 2]
-                              - 2.0 * bare[at - width + 1]))
-            t = 0.0 if t < 0.0 else (1.0 if t > 1.0 else t)
-            hot = t ** EDGE
-            hot = hot / (hot + (1.0 - t) ** EDGE)
-            grain = GRAIN_DOT if cls == 1 else GRAIN_COLON
+            hot = _ramped(level, (px + 0.5) / width - spot_x, ny)
+            # Relief joins after the sigmoid, in tone steps.
+            rel = _relief(bare, classes, at, px, py, width)
+            grain = (GRAIN_COLON, GRAIN_DOT)[cls == 1]
             heat = (hot * steps + RELIEF_CAP * steps * rel
                     + grain * (hashed - 0.5))
             # The key light: central differences of bare geometry where both

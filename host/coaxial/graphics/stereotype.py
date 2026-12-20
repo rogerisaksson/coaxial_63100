@@ -84,6 +84,11 @@ def _footprint(kind, data):
     return (min(xs), max(xs), min(ys), max(ys)), (min(zs), max(zs))
 
 
+def _ends(segs):
+    """The board's points of the segments `segs` (x0, y0, z0, x1, y1, z1), the first ends and then the last."""
+    return [(s[0], s[1]) for s in segs] + [(s[3], s[4]) for s in segs]
+
+
 def _merged(prims, top):
     """The primitives with every block, arch and stroke whose footprint
     nests in a block's of the same side (`_nested`, the rule the loops
@@ -101,7 +106,7 @@ def _merged(prims, top):
         box, (z0, z1) = _footprint(kind, data)
         over = z1 > top
         ztop, zbase = (z1, z0) if over else (z0, z1)
-        corners = [(s[0], s[1]) for s in data] + [(s[3], s[4]) for s in data]
+        corners = _ends(data)
         for j in order[n + 1:]:
             if j in taken:
                 continue
@@ -110,8 +115,7 @@ def _merged(prims, top):
             if (w1 > top) != over or not _nested(fp, box):
                 continue
             taken.add(j)
-            segs = dj if kj in ('block', 'stroke') else dj[0]
-            corners += [(s[0], s[1]) for s in segs] + [(s[3], s[4]) for s in segs]
+            corners += _ends(dj if kj in ('block', 'stroke') else dj[0])
             ztop = max(ztop, w1) if over else min(ztop, w0)
             box = (min(box[0], fp[0]), max(box[1], fp[1]),
                    min(box[2], fp[2]), max(box[3], fp[3]))
@@ -119,6 +123,38 @@ def _merged(prims, top):
             grown[i] = ('block', _box_extent(base),
                         _block(base, base, ztop, zbase))
     return [grown.get(i, p) for i, p in enumerate(prims) if i not in taken]
+
+
+def _nests(parts):
+    """The group each of `parts` [(over, points, footprint)] is in, by a member's index: those of one side whose footprints
+    nest, chained."""
+    parent = list(range(len(parts)))
+
+    def find(i):
+        while parent[i] != i:
+            parent[i] = parent[parent[i]]
+            i = parent[i]
+        return i
+    # A sweep along x: sorted by their left edge, a footprint is only tried
+    # against the ones starting before its right edge.
+    order = sorted(range(len(parts)), key=lambda i: parts[i][2][0])
+    for n, i in enumerate(order):
+        oi, _pi, a = parts[i]
+        for j in order[n + 1:]:
+            oj, _pj, b = parts[j]
+            if b[0] > a[1]:
+                break
+            if oi == oj and _nested(a, b):
+                parent[find(i)] = find(j)
+    return [find(i) for i in range(len(parts))]
+
+
+def _clearance(zs, over, top, bottom):
+    """How far a loop at the heights `zs` floats off the slab on its side."""
+    base = top if over else bottom
+    if base is None:
+        return 0.0
+    return min(zs) - base if over else base - max(zs)
 
 
 def _part_groups(pos, loops, top, bottom):
@@ -141,38 +177,17 @@ def _part_groups(pos, loops, top, bottom):
         # top - the choke's - and belongs to the part's block.
         if (line is not None and len(p3) >= 3
                 and max(zs) - min(zs) > 3 * OUTLINE_LEVEL):
-            base = top if over else bottom
-            clear = ((min(zs) - base) if over else (base - max(zs))
-                     if base is not None else 0.0)
             # A profile's legs reach the base within a millimetre; the screw
             # terminals' openings float 0.016 over it.
-            (holes if clear > 3 * OUTLINE_LEVEL else arches).append(
+            (holes if _clearance(zs, over, top, bottom) > 3 * OUTLINE_LEVEL else arches).append(
                 (over, p3, line))
             continue
         xs = [p[0] for p in p3]
         ys = [p[1] for p in p3]
         parts.append((over, p3, (min(xs), max(xs), min(ys), max(ys))))
-    parent = list(range(len(parts)))
-
-    def find(i):
-        while parent[i] != i:
-            parent[i] = parent[parent[i]]
-            i = parent[i]
-        return i
-    # A sweep along x: sorted by their left edge, a footprint is only tried
-    # against the ones starting before its right edge.
-    order = sorted(range(len(parts)), key=lambda i: parts[i][2][0])
-    for n, i in enumerate(order):
-        oi, _pi, a = parts[i]
-        for j in order[n + 1:]:
-            oj, _pj, b = parts[j]
-            if b[0] > a[1]:
-                break
-            if oi == oj and _nested(a, b):
-                parent[find(i)] = find(j)
     groups = {}
-    for i, (over, p3, _box) in enumerate(parts):
-        groups.setdefault(find(i), [over, []])[1].append(p3)
+    for root, (over, p3, _box) in zip(_nests(parts), parts):
+        groups.setdefault(root, [over, []])[1].append(p3)
     return [(over, rings) for over, rings in groups.values()], arches, holes
 
 
@@ -275,54 +290,64 @@ def _circle_segments(cx, cy, r, z):
             for k in range(STEREO_SEGMENTS)]
 
 
+def _sharpened(arch, top, bottom):
+    """An `arch` (over, points, (direction, middle)) sharp: its direction, its middle, its feet, its lid's ends, its lid's and
+    its base's heights, its side."""
+    over, p3, ((ux, uy), (mx, my)) = arch
+    zs = [p[2] for p in p3]
+    ztop = max(zs) if over else min(zs)
+    zbase = top if over else bottom
+    if zbase is None:
+        zbase = ztop
+    us = [(p[0] - mx) * ux + (p[1] - my) * uy for p in p3]
+    # the top's own flat, narrower than the base on a rounded profile: the
+    # lid runs between its ends, the legs lean in
+    tops = [u for u, p in zip(us, p3)
+            if abs(p[2] - ztop) <= 3 * OUTLINE_LEVEL] or us
+    at = (lambda u: (mx + u * ux, my + u * uy))
+    return ((ux, uy), (mx, my), at(min(us)), at(max(us)),
+            at(min(tops)), at(max(tops)), ztop, zbase, over)
+
+
+def _facing(arch, other):
+    """How far the `other` sharp arch stands across from `arch`, one of its width and height facing it; None where it is none."""
+    (u, mid, a0, a1, _t0, _t1, ztop, zbase, over), (u2, mid2, b0, b1, _s0, _s1, zt2, zb2, over2) = arch, other
+    width, height = math.dist(a0, a1), abs(ztop - zbase)
+    if over2 != over or abs(abs(u[0] * u2[0] + u[1] * u2[1]) - 1.0) > 0.01:
+        return None
+    if (abs(math.dist(b0, b1) - width) > STEREO_PAIR * width
+            or abs(abs(zt2 - zb2) - height) > STEREO_PAIR * height):
+        return None
+    dx, dy = mid2[0] - mid[0], mid2[1] - mid[1]
+    along = abs(dx * u[0] + dy * u[1])
+    across = abs(dy * u[0] - dx * u[1])
+    return None if along > 0.1 * width or across < STEREO_APART * height else across
+
+
 def _pair_arches(arches, top, bottom):
     """Each arch (over, points, (direction, middle)) sharp - up, across,
     down - and two of one width and height that face each other across
     their planes joined into one block."""
-    fitted = []
-    for over, p3, ((ux, uy), (mx, my)) in arches:
-        zs = [p[2] for p in p3]
-        ztop = max(zs) if over else min(zs)
-        zbase = top if over else bottom
-        if zbase is None:
-            zbase = ztop
-        us = [(p[0] - mx) * ux + (p[1] - my) * uy for p in p3]
-        # the top's own flat, narrower than the base on a rounded profile: the
-        # lid runs between its ends, the legs lean in
-        tops = [u for u, p in zip(us, p3)
-                if abs(p[2] - ztop) <= 3 * OUTLINE_LEVEL] or us
-        at = (lambda u: (mx + u * ux, my + u * uy))
-        fitted.append(((ux, uy), (mx, my), at(min(us)), at(max(us)),
-                       at(min(tops)), at(max(tops)), ztop, zbase, over))
+    fitted = [_sharpened(arch, top, bottom) for arch in arches]
     used, prims = set(), []
-    for i, (u, mid, a0, a1, t0, t1, ztop, zbase, over) in enumerate(fitted):
+    for i, arch in enumerate(fitted):
         if i in used:
             continue
         used.add(i)
-        width, height = math.dist(a0, a1), abs(ztop - zbase)
-        best = None
-        for j, (u2, mid2, b0, b1, s0, s1, zt2, zb2, over2) in enumerate(fitted):
-            if j in used or over2 != over:
-                continue
-            if abs(abs(u[0] * u2[0] + u[1] * u2[1]) - 1.0) > 0.01:
-                continue
-            if (abs(math.dist(b0, b1) - width) > STEREO_PAIR * width
-                    or abs(abs(zt2 - zb2) - height) > STEREO_PAIR * height):
-                continue
-            dx, dy = mid2[0] - mid[0], mid2[1] - mid[1]
-            along = abs(dx * u[0] + dy * u[1])
-            across = abs(dy * u[0] - dx * u[1])
-            if along > 0.1 * width or across < STEREO_APART * height:
-                continue
-            if best is None or across < best[0]:
-                best = (across, j, b0, b1, s0, s1)
+        u, _mid, a0, a1, t0, t1, ztop, zbase, _over = arch
+        width, best = math.dist(a0, a1), None
+        for j, other in enumerate(fitted):
+            across = None if j in used else _facing(arch, other)
+            if across is not None and (best is None or across < best[0]):
+                best = (across, j)
         if best is None:
             prims.append(('arch', width, ([
                 (a0[0], a0[1], zbase, t0[0], t0[1], ztop),
                 (t0[0], t0[1], ztop, t1[0], t1[1], ztop),
                 (t1[0], t1[1], ztop, a1[0], a1[1], zbase)], (-u[1], u[0]))))
             continue
-        across, j, b0, b1, _s0, _s1 = best
+        across, j = best
+        b0, b1 = fitted[j][2:4]
         used.add(j)
         if math.dist(a0, b0) > math.dist(a0, b1):
             b0, b1 = b1, b0

@@ -209,16 +209,11 @@ class _LaidLines(list):
     def __repr__(self): self._fill(); return super().__repr__()
 
 
-def braille(depth, rgb, floor, width, height, colour=True, overlay=None, *, leaders=None,
-            props=()):
-    """Dot rasters down to ANSI braille cells: screened body dots (`_screened`, `_towed`),
-    silhouettes and depth steps, floor, `leaders`, `props` [(dots, ink[, over|ALONE|TINT])], and
-    `overlay` {(row, col): (codepoint, key)} (`callouts`)."""
-    from tools.cores import raster as c_raster, raster_braille as c_braille
-    np, _k, _f, _h, _p, _bits, floor_ink, leader_ink = const()
+def _layered(props, leaders):
+    """(what is drawn over the body, what of that alone in its cells, what the body hides): the dots of `props` (`braille`'s)
+    gathered, with the `leaders` the last's."""
     over = alone = None
-    had_leaders = leaders is not None
-    if had_leaders:
+    if leaders is not None:
         leaders = leaders.copy()
     for dots, _ink, *on_top in props:
         m = on_top[0] if on_top else 0
@@ -230,19 +225,19 @@ def braille(depth, rgb, floor, width, height, colour=True, overlay=None, *, lead
                 alone = dots.copy() if alone is None else alone.__ior__(dots)
         else:
             leaders = dots.copy() if leaders is None else leaders.__ior__(dots)
-    l_ink = leader_ink if had_leaders else CACHED.setdefault('z', np.zeros(3))
-    folded = c_raster.braille_cells(depth, rgb, floor, noise64(), over, alone, leaders,
-                                    floor_ink=floor_ink, leader_ink=l_ink, width=width, height=height)
-    cells, hits, ink = (braille_cells_py(depth, rgb, floor, over, alone, leaders,
-                                          floor_ink, leader_ink=l_ink, width=width, height=height)
-                        if folded is None else folded)
-    packed_ov = c_braille.unpack_overlay(overlay) if overlay else None
+    return over, alone, leaders
+
+
+def _lettered(cells, width, height, overlay, packed_ov):
+    """(the frame's rows of characters, whether each is one column wide): the dots' `cells`, the `overlay` (`packed_ov` as C
+    takes it) over them."""
+    from tools.cores import raster_braille as c_braille
     stamped = c_braille.braille_stamp_ov(cells, width, height, packed_ov)
     if stamped is not None:
         raw_bytes, single = stamped
         s = raw_bytes.decode('utf-32-le')
     else:
-        lut = CACHED.get('b_u32')
+        np, lut = const()[0], CACHED.get('b_u32')
         if lut is None:
             lut = CACHED['b_u32'] = np.array([32] + [BRAILLE + i for i in range(1, 256)], np.uint32)
         raw = lut[cells]
@@ -250,7 +245,25 @@ def braille(depth, rgb, floor, width, height, colour=True, overlay=None, *, lead
             raw[r, c] = ch
         s = raw.tobytes().decode('utf-32-le')
         single = not overlay or all(ch < 0x1100 or 0x2800 <= ch <= 0x28FF for ch, _ink in overlay.values())
-    rows = [s[r * width:(r + 1) * width] for r in range(height)]
+    return [s[r * width:(r + 1) * width] for r in range(height)], single
+
+
+def braille(depth, rgb, floor, width, height, colour=True, overlay=None, *, leaders=None,
+            props=()):
+    """Dot rasters down to ANSI braille cells: screened body dots (`_screened`, `_towed`),
+    silhouettes and depth steps, floor, `leaders`, `props` [(dots, ink[, over|ALONE|TINT])], and
+    `overlay` {(row, col): (codepoint, key)} (`callouts`)."""
+    from tools.cores import raster as c_raster, raster_braille as c_braille
+    np, _k, _f, _h, _p, _bits, floor_ink, leader_ink = const()
+    l_ink = leader_ink if leaders is not None else CACHED.setdefault('z', np.zeros(3))
+    over, alone, leaders = _layered(props, leaders)
+    folded = c_raster.braille_cells(depth, rgb, floor, noise64(), over, alone, leaders,
+                                    floor_ink=floor_ink, leader_ink=l_ink, width=width, height=height)
+    cells, hits, ink = (braille_cells_py(depth, rgb, floor, over, alone, leaders,
+                                          floor_ink, leader_ink=l_ink, width=width, height=height)
+                        if folded is None else folded)
+    packed_ov = c_braille.unpack_overlay(overlay) if overlay else None
+    rows, single = _lettered(cells, width, height, overlay, packed_ov)
     if not colour:
         return rows
     if not ink.flags.c_contiguous or ink.dtype != np.float64:

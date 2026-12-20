@@ -148,6 +148,22 @@ def raster(solid, m, cam, crew):
     return engine.fold(buf, topf, sun, cam['width'], cam['height'])
 
 
+def _at_once(solid, m, cam, face, foreign, planes):
+    """`_cells` with no crew, the raster, its fold and its shading by `raster_board`; None where it has none of them."""
+    from tools.cores import raster_board
+    folded = raster_board.raster_folded(solid, m, engine.fine(cam), cam['width'], cam['height'], LIGHT, SUN_MIN)
+    if folded is None:
+        return None
+    buf_c, top_c, sun_c, cov_c, reach_c = folded
+    if not face:
+        return buf_c, cov_c, bytearray(reach_c.tobytes()), None, None, None, None
+    shaded = raster_board.shade_arrays(
+        buf_c, top_c, sun_c, cam, m, PIVOT, SLOPE, floor_v=FLOOR,
+        art=None if foreign else _face(), shadow=None if foreign else shadowmap(m),
+        shadow_step=SHADOW_DIM, bias=BIAS, planes=planes, tone_depth=engine.TONE_DEPTH)
+    return None if shaded is None else (buf_c, cov_c, bytearray(reach_c.tobytes()), *shaded)
+
+
 def _cells(solid, m, cam, crew, face, foreign):
     """Every per-cell stage: (depth, coverage, reached, classes, levels,
     bare, seed).
@@ -159,20 +175,9 @@ def _cells(solid, m, cam, crew, face, foreign):
                    SHADOW_DIM, BIAS, not foreign, planes)
         return crew.frame(solid, m, cam, LIGHT, SUN_MIN, shading)
     if crew is None or not crew.holds(solid):
-        from tools.cores import raster_board
-        folded = raster_board.raster_folded(solid, m, engine.fine(cam), width, height, LIGHT, SUN_MIN)
-        if folded is not None:
-            buf_c, top_c, sun_c, cov_c, reach_c = folded
-            if not face:
-                return buf_c, cov_c, bytearray(reach_c.tobytes()), None, None, None, None
-            shaded = raster_board.shade_arrays(
-                buf_c, top_c, sun_c, cam, m, PIVOT, SLOPE, floor_v=FLOOR,
-                art=None if foreign else _face(), shadow=None if foreign else shadowmap(m),
-                shadow_step=SHADOW_DIM, bias=BIAS, planes=planes, tone_depth=engine.TONE_DEPTH)
-            if shaded is not None:
-                cls_b, levels_c, bare_c, seed_c = shaded
-                return (buf_c, cov_c, bytearray(reach_c.tobytes()),
-                        cls_b, levels_c, bare_c, seed_c)
+        got = _at_once(solid, m, cam, face, foreign, planes)
+        if got is not None:
+            return got
     buf, topf, sun, coverage, reached = raster(solid, m, cam, crew)
     if not face:
         return buf, coverage, reached, None, None, None, None
@@ -337,6 +342,42 @@ def _reach(solid):
     return got[1]
 
 
+def _composed(buf, layer, cam, colour, *, horizon, scroll, approach):
+    """(codepoints, packed inks, depths, the approach's flight): the ground, with the `horizon`, and the face's `layer`
+    composited at once."""
+    from coaxial.model.blocks import numpy as np
+    width, height = cam['width'], cam['height']
+    depths = np.asarray(buf, float)
+    codes = np.full(width * height, paint.BLANK, np.int64)
+    inks = np.full(width * height, -1, np.int64)
+    flown = _approach.flight(scroll or 0.0) if approach else None
+    if horizon:
+        ground(codes, inks, depths, cam['distance'], width, height, colour, view=cam['view'], scroll=scroll, flown=flown)
+    if layer:
+        at, code, ink = layer
+        codes[at], inks[at] = code, ink
+    return codes, inks, depths, flown
+
+
+def _flown_over(grid, tone, buf, lit, flown, cam, reach, *, scroll, colour):
+    """The approach's HUD and the craft over the board, its box by the cells `lit` of it."""
+    width, height = cam['width'], cam['height']
+    box = ((int(lit[0]) // width, int(lit[-1]) // width, int((lit % width).min()),
+            int((lit % width).max())) if len(lit) else None)
+    _approach.hud(grid, tone, buf, width, height, flown, _geometry(width, height),
+                  scroll=scroll, gates=int((scroll or 0.0) * GROUND_SPEED * RUNG_SPACING
+                              / _approach.GATE_EVERY), box=box, colour=colour)
+    _craft.draw(grid, tone, buf, width, height, scroll or 0.0, colour,
+                board=_craft.bound(cam, reach))
+
+
+def _written(grid, tone, colour):
+    """The frame's lines: its characters a row, with `colour` in their tones."""
+    if not colour:
+        return '\n'.join(''.join(row).rstrip() for row in grid)
+    return '\n'.join(ansi.run_row(row, tones).rstrip() for row, tones in zip(grid, tone))
+
+
 def render(q, width, height, zoom=1.0, colour=True,
            horizon=True, face=True, *, tip=None, solid=None,
            distance=None, lift=0.44, crew=None, least=0, triad=False,
@@ -363,8 +404,7 @@ def render(q, width, height, zoom=1.0, colour=True,
     cam = engine.camera(width, height, reach, distance=distance,
                         zoom=zoom, tip=CAMERA_TIP if tip is None else tip,
                         lift=lift)
-    view = cam['view']
-    m = engine.multiply(view, orientation.matrix(q))
+    m = engine.multiply(cam['view'], orientation.matrix(q))
 
     if face:
         # `m` comes back as the PAINTED pose's - one behind, ahead - so the
@@ -377,16 +417,7 @@ def render(q, width, height, zoom=1.0, colour=True,
         buf, layer = _cells(solid, m, cam, crew, False, foreign)[0], ()
 
     # The ground and the face composited at once, then rows for the writers over them.
-    from coaxial.model.blocks import numpy as np
-    depths = np.asarray(buf, float)
-    codes = np.full(width * height, paint.BLANK, np.int64)
-    inks = np.full(width * height, -1, np.int64)
-    flown = _approach.flight(scroll or 0.0) if approach else None
-    if horizon:
-        ground(codes, inks, depths, distance, width, height, colour, view=view, scroll=scroll, flown=flown)
-    if layer:
-        at, code, ink = layer
-        codes[at], inks[at] = code, ink
+    codes, inks, depths, flown = _composed(buf, layer, cam, colour, horizon=horizon, scroll=scroll, approach=approach)
     if colour and face and not triad and persist is None and not approach:
         return fast_packed_ansi(codes, inks, width, height)
     grid, tone = rows(codes, inks, width, height)
@@ -399,15 +430,5 @@ def render(q, width, height, zoom=1.0, colour=True,
         wire(grid, tone, edges, buf, m, cam, colour)
 
     if approach:
-        lit = np.flatnonzero(depths)
-        box = ((int(lit[0]) // width, int(lit[-1]) // width, int((lit % width).min()),
-                int((lit % width).max())) if len(lit) else None)
-        _approach.hud(grid, tone, buf, width, height, flown, _geometry(width, height),
-                      scroll=scroll, gates=int((scroll or 0.0) * GROUND_SPEED * RUNG_SPACING
-                                  / _approach.GATE_EVERY), box=box, colour=colour)
-        _craft.draw(grid, tone, buf, width, height, scroll or 0.0, colour,
-                    board=_craft.bound(cam, reach))
-
-    if not colour:
-        return '\n'.join(''.join(row).rstrip() for row in grid)
-    return '\n'.join(ansi.run_row(grid[r], tone[r]).rstrip() for r in range(height))
+        _flown_over(grid, tone, buf, depths.nonzero()[0], flown, cam, reach, scroll=scroll, colour=colour)
+    return _written(grid, tone, colour)

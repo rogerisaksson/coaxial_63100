@@ -13,26 +13,57 @@ ROOKS_16 = tuple(
 ROOK_W_16 = tuple(math.exp(-2.0 * (ox * ox + oy * oy)) for ox, oy in ROOKS_16)
 
 
+def _seen_py(positions, normals, materials, m, cam, centre):
+    """(whether each corner is before the camera, its normal in the view, its inverse depth, a covered garment's set back, its
+    dot x, y)."""
+    np = const()[0]
+    m3 = np.asarray(m, float).reshape(3, 3)
+    q = (np.asarray(positions, float) - np.asarray(centre, float)) @ m3.T
+    dz = float(cam['distance']) - q[:, 2]
+    ok = dz > 1e-6
+    w = np.where(ok, 1.0 / np.where(ok, dz, 1.0), 0.0)
+    uw = np.where(ok, 1.0 / np.where(ok, dz + np.where((materials & UNDER) > 0, LAYER_M, 0.0), 1.0), 0.0)
+    sx = float(cam['cx']) + float(cam['scale']) * w * q[:, 0]
+    sy = float(cam['cy']) - float(cam['scale']) * float(cam.get('aspect', 0.5)) * w * q[:, 1]
+    return ok, np.asarray(normals, float) @ m3.T, w, uw, sx, sy
+
+
+def _resolved_py(obuf, cbuf, rw):
+    """(depth, colour): the samples' depths `obuf` and colours `cbuf` weighed `rw` to a dot's own: the front's nearest sample's
+    depth and hand - the one behind's where the front holds few -, every covered one's light."""
+    np, ns = const()[0], len(obuf)
+    cov_s = obuf > 0.0
+    any_h = cov_s.sum(axis=0)
+    best_s = np.argmax(obuf, axis=0)
+    best_o = np.take_along_axis(obuf, best_s[None], 0)[0]
+    is_fg = cov_s & (obuf >= best_o[None] * np.float32(FRONT_OF))
+    fg_h = is_fg.sum(axis=0)
+    bg_s = np.argmax(np.where(cov_s & ~is_fg, obuf, np.float32(-1.0)), axis=0)
+    rep_s = np.where((ns > 1) & (fg_h * 3 < any_h) & (any_h > fg_h), bg_s, best_s)
+    out_d = np.where(any_h > 0, np.take_along_axis(obuf, rep_s[None], 0)[0], 0.0).astype(np.float64)
+    out_c = np.zeros((*out_d.shape, 4), np.uint8)
+    w_hit = np.where(cov_s, rw, 0.0)
+    w_sum = np.maximum(w_hit.sum(axis=0), 1e-12)
+    lin = (cbuf[..., :3].astype(np.float64) * (1.0 / 255.0)) ** 2
+    lin_s = (lin * w_hit[..., None]).sum(axis=0)
+    out_c[..., :3] = np.where((any_h > 0)[..., None],
+                              np.sqrt(lin_s / w_sum[..., None]) * 255.0 + 0.5, 0.0).astype(np.uint8)
+    h_rep = np.take_along_axis(cbuf[..., 3], rep_s[None], 0)[0].astype(int)
+    miss = (16 - any_h) if ns == 16 else np.zeros_like(any_h)
+    out_c[..., 3] = np.where(any_h > 0, np.where(h_rep >= PLAIN_HAND, 255 - miss, h_rep + miss), 0)
+    return out_d, out_c
+
+
 def raster_mesh_py(positions, normals, uv, materials, index, m, cam, *, centre, fsaa=True):
     """Pure-NumPy 16-rooks Gaussian FSAA indexed triangle rasterizer matching `rs_lit_mesh_fsaa`."""
     np = const()[0]
     height, width = int(cam['height']), int(cam['width'])
-    pos = np.asarray(positions, float)
-    nrm = np.asarray(normals, float)
     uvs = np.asarray(uv, float)
     mats = np.asarray(materials, np.uint32)
     tris = np.asarray(index, np.int32).reshape(-1, 3)
-    m3 = np.asarray(m, float).reshape(3, 3)
-    q = (pos - np.asarray(centre, float)) @ m3.T
-    vn = nrm @ m3.T
-    dz = float(cam['distance']) - q[:, 2]
-    ok = dz > 1e-6
-    w = np.where(ok, 1.0 / np.where(ok, dz, 1.0), 0.0)
-    uw = np.where(ok, 1.0 / np.where(ok, dz + np.where((mats & UNDER) > 0, LAYER_M, 0.0), 1.0), 0.0)
-    sx = float(cam['cx']) + float(cam['scale']) * w * q[:, 0]
-    sy = float(cam['cy']) - float(cam['scale']) * float(cam.get('aspect', 0.5)) * w * q[:, 1]
-    rooks = ROOKS_16 if fsaa else ((0.0, 0.0),)
-    rw = np.asarray(ROOK_W_16 if fsaa else (1.0,), np.float64)[:, None, None]
+    ok, vn, w, uw, sx, sy = _seen_py(positions, normals, mats, m, cam, centre)
+    rooks, weights = (ROOKS_16, ROOK_W_16) if fsaa else (((0.0, 0.0),), (1.0,))
+    rw = np.asarray(weights, np.float64)[:, None, None]
     ns = len(rooks)
     zbuf = np.zeros((ns, height, width), np.float32)
     obuf = np.zeros((ns, height, width), np.float32)
@@ -75,26 +106,7 @@ def raster_mesh_py(positions, normals, uv, materials, index, m, cam, *, centre, 
             zbuf[s, loy + wy, lox + wx] = zt[wy, wx]
             obuf[s, loy + wy, lox + wx] = (bw0 * w[ia] + bw1 * w[jb] + bw2 * w[jc]).astype(np.float32)
             cbuf[s, loy + wy, lox + wx] = light(n_i, np.full(len(wy), mats[ia], np.uint32), uv_i)
-    cov_s = obuf > 0.0
-    any_h = cov_s.sum(axis=0)
-    best_s = np.argmax(obuf, axis=0)
-    best_o = np.take_along_axis(obuf, best_s[None], 0)[0]
-    is_fg = cov_s & (obuf >= best_o[None] * np.float32(FRONT_OF))
-    fg_h = is_fg.sum(axis=0)
-    bg_s = np.argmax(np.where(cov_s & ~is_fg, obuf, np.float32(-1.0)), axis=0)
-    rep_s = np.where((ns > 1) & (fg_h * 3 < any_h) & (any_h > fg_h), bg_s, best_s)
-    out_d = np.where(any_h > 0, np.take_along_axis(obuf, rep_s[None], 0)[0], 0.0).astype(np.float64)
-    out_c = np.zeros((height, width, 4), np.uint8)
-    w_hit = np.where(cov_s, rw, 0.0)
-    w_sum = np.maximum(w_hit.sum(axis=0), 1e-12)
-    lin = (cbuf[..., :3].astype(np.float64) * (1.0 / 255.0)) ** 2
-    lin_s = (lin * w_hit[..., None]).sum(axis=0)
-    out_c[..., :3] = np.where((any_h > 0)[..., None],
-                              np.sqrt(lin_s / w_sum[..., None]) * 255.0 + 0.5, 0.0).astype(np.uint8)
-    h_rep = np.take_along_axis(cbuf[..., 3], rep_s[None], 0)[0].astype(int)
-    miss = (16 - any_h) if ns == 16 else np.zeros_like(any_h)
-    out_c[..., 3] = np.where(any_h > 0, np.where(h_rep >= PLAIN_HAND, 255 - miss, h_rep + miss), 0)
-    return out_d, out_c
+    return _resolved_py(obuf, cbuf, rw)
 
 
 def raster_mesh(positions, normals, uv, materials, index, m, cam, *, centre, reach=1.0, card=None,

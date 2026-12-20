@@ -92,6 +92,14 @@ def _glyph(dx, dy):
     return '/' if (dx > 0) != (dy > 0) else '\\'
 
 
+def _escaped(k):
+    """The escape of the packed ink `k`, kept for the next cell of it."""
+    if len(_PACKED_SGR) >= 1024:
+        _PACKED_SGR.pop(next(iter(_PACKED_SGR)), None)
+    esc = _PACKED_SGR[k] = '\033[38;2;%d;%d;%dm' % (k >> 16, (k >> 8) & 255, k & 255)
+    return esc
+
+
 def fast_packed_ansi(codes, inks, width: int, height: int) -> str:
     """Encode packed 24-bit `inks` and `codes` directly into ANSI lines without `np.unique`."""
     cs, ks = codes.tolist(), inks.tolist()
@@ -103,12 +111,7 @@ def fast_packed_ansi(codes, inks, width: int, height: int) -> str:
         for i in range(base, base + width):
             k = ks[i]
             if k >= 0 and k != cur:
-                esc = sgr.get(k)
-                if esc is None:
-                    if len(sgr) >= 1024:
-                        sgr.pop(next(iter(sgr)), None)
-                    esc = sgr[k] = '\033[38;2;%d;%d;%dm' % (k >> 16, (k >> 8) & 255, k & 255)
-                out.append(esc)
+                out.append(sgr.get(k) or _escaped(k))
                 cur = k
             out.append(chr_(cs[i]))
         if cur >= 0:

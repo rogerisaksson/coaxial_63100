@@ -80,6 +80,54 @@ def trace(x0, y0, w0, x1, y1, w1, dot):
             dot(x0 + dx * t, fy, w0 + dw * t)
 
 
+def _behind(buf, at, we, width, slope):
+    """Whether a point of inverse depth `we` lies behind the surface in the cell `at` of the depth `buf`: past the fixed grace
+    and `slope` of the cell's own depth span, to its four neighbours."""
+    here, span = 1.0 / buf[at], 0.0
+    for j in (at - 1, at + 1, at - width, at + width):
+        if 0 <= j < len(buf) and buf[j]:
+            d = 1.0 / buf[j] - here
+            if d < 0.0:
+                d = -d
+            if d > span:
+                span = d
+    return 1.0 / we - here > OUTLINE_GRACE + span * slope
+
+
+def _drawn(prims, m, distance, least):
+    """The segments of the `prims` at least `least` across that the view `m` draws: a drum's two silhouette lines and its
+    circle, a wall's feature where its wall faces the camera."""
+    m6, m7 = m[6], m[7]
+    # The camera in model space, for the drums' silhouettes: the view's z axis
+    # is m's third row, and the camera sits `distance` along it.
+    camx, camy = distance * m6, distance * m7
+    for kind, extent, data in prims:
+        if extent < least:
+            continue
+        if kind == 'drum':
+            yield from drum_segments(data, camx, camy)
+        elif kind in ('block', 'ring', 'stroke'):
+            yield from data
+        else:
+            # A wall's feature - an arch, a hole - seen edge-on is a dash:
+            # face-on, the screw terminals' openings lay as short bright
+            # strokes along the rim.
+            segs, (nx, ny) = data
+            if not abs(nx * m6 + ny * m7) < STEREO_FACING:
+                yield from segs
+
+
+def _strays(masks, width, height):
+    """The cells of `masks` with no drawn neighbour in their eight: a line is a chain of neighbouring cells, so such a one is a
+    sample that cleared the depth test alone - a grazing edge, a corner half behind a wall."""
+    return [at for at in masks
+            if not any((at + dr * width + dc) in masks
+                       for dr in (-1, 0, 1) for dc in (-1, 0, 1)
+                       if (dr or dc)
+                       and 0 <= at % width + dc < width
+                       and 0 <= at // width + dr < height)]
+
+
 def outline(grid, tone, buf, cam, m, colour, heat=None):
     """The wireframe overlay: every part wide enough to read, as the
     primitive its loops fit (`_stereotypes` - a block, a drum, an arch),
@@ -87,12 +135,9 @@ def outline(grid, tone, buf, cam, m, colour, heat=None):
     solid stands in front - the grace keeps an edge from losing to the
     face it borders.
     """
-    prims = stereotypes()
     width, height = cam['width'], cam['height']
     scale, cx, cy, distance = cam['scale'], cam['cx'], cam['cy'], cam['distance']
-    min_extent = OUTLINE_CELLS / (scale / distance)
     m0, m1, m2, m3, m4, m5, m6, m7, m8 = m
-    n_cells = width * height
     masks = {}
     # An edge on the slab's other face from the camera is behind
     # 1.6 mm of board, and a tilted face's own span (0.04-0.08 a cell, face
@@ -117,20 +162,8 @@ def outline(grid, tone, buf, cam, m, colour, heat=None):
         if px >= width or py >= height:
             return
         at = py * width + px
-        near = buf[at]
-        if near and we > 0.0:
-            # The grace follows the cell's own depth span.
-            here = 1.0 / near
-            span = 0.0
-            for j in (at - 1, at + 1, at - width, at + width):
-                if 0 <= j < n_cells and buf[j]:
-                    d = 1.0 / buf[j] - here
-                    if d < 0.0:
-                        d = -d
-                    if d > span:
-                        span = d
-            if 1.0 / we - here > OUTLINE_GRACE + span * slope:
-                return                                # behind the surface
+        if buf[at] and we > 0.0 and _behind(buf, at, we, width, slope):
+            return
         col = 1 if fx - px >= 0.5 else 0
         row = min(3, int((fy - py) * 4.0))
         masks[at] = masks.get(at, 0) | BRAILLE_BITS[col][row]
@@ -144,35 +177,9 @@ def outline(grid, tone, buf, cam, m, colour, heat=None):
         slope = 0.0 if (under if z0 + z1 > 2.0 * mid else over) else OUTLINE_SLOPE
         trace(sx0, sy0, wa, sx1, sy1, wb, dot)
 
-    # The camera in model space, for the drums' silhouettes: the view's z axis
-    # is m's third row, and the camera sits `distance` along it.
-    camx, camy = distance * m6, distance * m7
-    for kind, extent, data in prims:
-        if extent < min_extent:
-            continue
-        if kind == 'drum':
-            segs = drum_segments(data, camx, camy)
-        elif kind in ('block', 'ring', 'stroke'):
-            segs = data
-        else:
-            # A wall's feature - an arch, a hole - seen edge-on is a dash:
-            # face-on, the screw terminals' openings lay as short bright
-            # strokes along the rim.
-            segs, (nx, ny) = data
-            if abs(nx * m6 + ny * m7) < STEREO_FACING:
-                continue
-        for s in segs:
-            segment(*s)
-    # Strays: a line is a chain of neighbouring cells, so a cell with no drawn
-    # neighbour in its eight is a sample that cleared the depth test alone - a
-    # grazing edge, a corner half behind a wall - and not a line.
-    lone = [at for at in masks
-            if not any((at + dr * width + dc) in masks
-                       for dr in (-1, 0, 1) for dc in (-1, 0, 1)
-                       if (dr or dc)
-                       and 0 <= at % width + dc < width
-                       and 0 <= at // width + dr < height)]
-    for at in lone:
+    for s in _drawn(stereotypes(), m, distance, OUTLINE_CELLS / (scale / distance)):
+        segment(*s)
+    for at in _strays(masks, width, height):
         del masks[at]
     return _ink(grid, tone, masks, width, colour, heat)
 
@@ -200,39 +207,46 @@ def _ink(grid, tone, masks, width, colour, heat):
 EDGE_HOLE_CELLS = 3
 
 
+def _within(mask):
+    """(left, right, up, down): a braille `mask`'s set dots whose in-cell neighbour that way is unset."""
+    bits, left, right, up, down = BRAILLE_BITS, 0, 0, 0, 0
+    for lane in range(2):
+        for row in range(4):
+            bit = bits[lane][row]
+            if not mask & bit:
+                continue
+            if lane == 1 and not mask & bits[0][row]:
+                left |= bit
+            if lane == 0 and not mask & bits[1][row]:
+                right |= bit
+            if row > 0 and not mask & bits[lane][row - 1]:
+                up |= bit
+            if row < 3 and not mask & bits[lane][row + 1]:
+                down |= bit
+    return left, right, up, down
+
+
+def _across(mask):
+    """(from left, right, up, down): the dots of a cell that border the unset ones of its neighbour's `mask` on that side."""
+    bits, left, right, up, down = BRAILLE_BITS, 0, 0, 0, 0
+    for row in range(4):
+        if not mask & bits[1][row]:
+            left |= bits[0][row]
+        if not mask & bits[0][row]:
+            right |= bits[1][row]
+    for lane in range(2):
+        if not mask & bits[lane][3]:
+            up |= bits[lane][0]
+        if not mask & bits[lane][0]:
+            down |= bits[lane][3]
+    return left, right, up, down
+
+
 def _edge_tables():
     """Per braille mask, one table a direction: the set dots whose in-cell
-    neighbour that way is unset.
+    neighbour that way is unset, then those that border a neighbour's unset ones.
     """
-    bits = BRAILLE_BITS
-    left, right, up, down = [0] * 256, [0] * 256, [0] * 256, [0] * 256
-    from_left, from_right = [0] * 256, [0] * 256
-    from_up, from_down = [0] * 256, [0] * 256
-    for mask in range(256):
-        for lane in range(2):
-            for row in range(4):
-                bit = bits[lane][row]
-                if not mask & bit:
-                    continue
-                if lane == 1 and not mask & bits[0][row]:
-                    left[mask] |= bit
-                if lane == 0 and not mask & bits[1][row]:
-                    right[mask] |= bit
-                if row > 0 and not mask & bits[lane][row - 1]:
-                    up[mask] |= bit
-                if row < 3 and not mask & bits[lane][row + 1]:
-                    down[mask] |= bit
-        for row in range(4):
-            if not mask & bits[1][row]:
-                from_left[mask] |= bits[0][row]
-            if not mask & bits[0][row]:
-                from_right[mask] |= bits[1][row]
-        for lane in range(2):
-            if not mask & bits[lane][3]:
-                from_up[mask] |= bits[lane][0]
-            if not mask & bits[lane][0]:
-                from_down[mask] |= bits[lane][3]
-    return left, right, up, down, from_left, from_right, from_up, from_down
+    return tuple(list(table) for table in zip(*((*_within(mask), *_across(mask)) for mask in range(256))))
 
 
 EDGE = _edge_tables()
@@ -273,6 +287,13 @@ def _regions(reached, width, height):
     return region
 
 
+def _by_empty(kept, at, width, height):
+    """Whether the cell `at` or one of its eight neighbours is `kept` as empty."""
+    r, c = divmod(at, width)
+    return any(kept[rr * width + cc] for rr in range(max(0, r - 1), min(height, r + 2))
+               for cc in range(max(0, c - 1), min(width, c + 2)))
+
+
 def edge(grid, tone, cells, cam, colour, heat=None):
     """The slab's edge and its holes as the raster's own silhouette: the
     covered dots that border what the fold left empty - the exterior, and
@@ -293,19 +314,9 @@ def edge(grid, tone, cells, cam, colour, heat=None):
         bits = reached[i]
         if not bits:
             continue
-        r, c = divmod(i, width)
-        near = False
-        for rr in (r - 1, r, r + 1):
-            if 0 <= rr < height:
-                base = rr * width
-                for cc in (c - 1, c, c + 1):
-                    if 0 <= cc < width and kept[base + cc]:
-                        near = True
-                        break
-            if near:
-                break
-        if not near:
+        if not _by_empty(kept, i, width, height):
             continue
+        r, c = divmod(i, width)
         # A pinhole beside us is no edge: seen as full.
         beside = [full, full, full, full]
         for k, (ok, j) in enumerate(((c > 0, i - 1), (c < width - 1, i + 1),

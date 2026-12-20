@@ -171,6 +171,40 @@ def _static(width, height, distance, view):
     return static
 
 
+def _dashed(line, points, south, phase, solid):
+    """The runs of a fan's `line` its dashes light (`_lit`), through `points` (x, y, depth, the world's y)."""
+    runs, run = [], []
+    for p, q in zip(points, points[1:]):
+        for t0, t1 in _lit(p[3], q[3], south, phase, solid):
+            a = tuple(p[i] + (q[i] - p[i]) * t0 for i in range(3))
+            if run and t0 > 0.0:
+                runs.append((line, run, 1.0))
+                run = []
+            run = run or [a]
+            run.append(tuple(p[i] + (q[i] - p[i]) * t1 for i in range(3)))
+            if t1 < 1.0:
+                runs.append((line, run, 1.0))
+                run = []
+    return runs + [(line, run, 1.0)] * (len(run) > 1)
+
+
+def _rung_runs(line, rung, width, sky, fade):
+    """The runs of a `rung` (`_rungs`) under the `sky` line, a point a column of `width`."""
+    _yc, wc, x0, y0, _w0, x1, y1, _w1 = rung
+    runs, run = [], []
+    for col in range(width + 1):
+        t = (col - x0) / (x1 - x0)
+        fy = y0 + (y1 - y0) * t
+        if 0.0 <= t <= 1.0 and sky(col) <= fy:
+            run.append((float(col), fy, 1.0 / wc))
+        elif len(run) > 1:
+            runs.append((line, run, fade))
+            run = []
+        else:
+            run = []
+    return runs + [(line, run, fade)] * (len(run) > 1)
+
+
 def _runs(static, width, height, step):
     """The floor at a scroll step as polylines, (line, [(fx, fy, depth)], fade), in the
     order _ground_dot's faint rule wants: the horizon, the fan's dashes, the rungs. Kept a
@@ -186,41 +220,16 @@ def _runs(static, width, height, step):
     solid = south + DASHED * RUNG_SPACING
     runs: list = [('horizon', static['horizon'], 1.0)]
     for line, points in static['fan']:
-        run = []
-        for p, q in zip(points, points[1:]):
-            for t0, t1 in _lit(p[3], q[3], south, phase, solid):
-                a = tuple(p[i] + (q[i] - p[i]) * t0 for i in range(3))
-                if run and t0 > 0.0:
-                    runs.append((line, run, 1.0))
-                    run = []
-                run = run or [a]
-                run.append(tuple(p[i] + (q[i] - p[i]) * t1 for i in range(3)))
-                if t1 < 1.0:
-                    runs.append((line, run, 1.0))
-                    run = []
-        if len(run) > 1:
-            runs.append((line, run, 1.0))
+        runs += _dashed(line, points, south, phase, solid)
     rungs = _rungs(static, phase)
-    for k, (yc, wc, x0, y0, _w0, x1, y1, _w1) in enumerate(rungs):
+    for k, rung in enumerate(rungs):
+        yc, wc = rung[:2]
         if wc <= 0.0 or wc > 2.0 or yc < static['hrow']:
             continue
         beyond = rungs[k + 1][0] if k + 1 < len(rungs) else static['hrow']
         fade = min(1.0, max(0.0, (yc - beyond) / RUNG_FADE))
-        if fade < 0.1:
-            continue
-        run = []
-        for col in range(width + 1):
-            t = (col - x0) / (x1 - x0)
-            fy = y0 + (y1 - y0) * t
-            if 0.0 <= t <= 1.0 and sky(col) <= fy:
-                run.append((float(col), fy, 1.0 / wc))
-            elif len(run) > 1:
-                runs.append((('rung', k), run, fade))
-                run = []
-            else:
-                run = []
-        if len(run) > 1:
-            runs.append((('rung', k), run, fade))
+        if fade >= 0.1:
+            runs += _rung_runs(('rung', k), rung, width, sky, fade)
     _RUNS[key] = (static, runs)
     return runs
 
@@ -263,6 +272,28 @@ def _crossings(c0, dc, c1, scale):
     i = (np.repeat(first, count) + np.arange(int(count.sum()))
          - np.repeat(np.cumsum(count) - count, count))
     return seg, (i / scale - c0[seg]) / dc[seg]
+
+
+def _cells_laid(at, bit, line, labels, gd, fade):
+    """The dots' cells `at`, their `bit`s, lines, depths `gd` and fades gathered a cell each, in the order a cell's first dot
+    landed: `_laid`'s arrays."""
+    from coaxial.model.blocks import numpy as np
+    cell, first, inv = np.unique(at, return_index=True, return_inverse=True)
+    m = len(cell)
+    mask, horizon, depth = np.zeros(m, dtype=np.int64), np.zeros(m, dtype=bool), np.zeros(m)
+    np.bitwise_or.at(mask, inv, bit)
+    np.logical_or.at(horizon, inv, line == labels.get('horizon', -1))
+    np.add.at(depth, inv, gd)
+    dots = np.bincount(inv, minlength=m)
+    faded = np.full(m, -np.inf)
+    np.maximum.at(faded, inv, fade)
+    held = np.unique(inv.astype(np.int64) * len(labels) + line)
+    order = np.argsort(first, kind='stable')
+    rank = np.empty(m, np.int64)
+    rank[order] = np.arange(m)
+    lines = np.bincount(held // len(labels), minlength=m)
+    return (cell[order], mask[order], horizon[order], depth[order], dots[order], lines[order],
+            faded[order], (rank[held // len(labels)], held % len(labels)))
 
 
 def _laid(runs, width, height, roll=None):
@@ -316,24 +347,7 @@ def _laid(runs, width, height, roll=None):
     line, fade = ids[run_of[sg]], fades[run_of[sg]]
     landed = fade >= 0.5
     landed[np.unique(at, return_index=True)[1]] = True
-    at, bit, line = at[landed], bit[landed], line[landed]
-    gd, fade = gd[landed], fade[landed]
-    cell, first, inv = np.unique(at, return_index=True, return_inverse=True)
-    m = len(cell)
-    mask, horizon, depth = np.zeros(m, dtype=np.int64), np.zeros(m, dtype=bool), np.zeros(m)
-    np.bitwise_or.at(mask, inv, bit)
-    np.logical_or.at(horizon, inv, line == labels.get('horizon', -1))
-    np.add.at(depth, inv, gd)
-    dots = np.bincount(inv, minlength=m)
-    faded = np.full(m, -np.inf)
-    np.maximum.at(faded, inv, fade)
-    held = np.unique(inv.astype(np.int64) * len(labels) + line)
-    order = np.argsort(first, kind='stable')
-    rank = np.empty(m, np.int64)
-    rank[order] = np.arange(m)
-    lines = np.bincount(held // len(labels), minlength=m)
-    return (cell[order], mask[order], horizon[order], depth[order], dots[order], lines[order],
-            faded[order], (rank[held // len(labels)], held % len(labels)))
+    return _cells_laid(at[landed], bit[landed], line[landed], labels, gd[landed], fade[landed])
 
 
 def lay(runs, width, height, roll=None):

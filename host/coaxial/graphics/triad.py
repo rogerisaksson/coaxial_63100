@@ -53,6 +53,46 @@ TRIAD_AXES = (((1.0, 0.0, 0.0), 'X', 214), ((0.0, 1.0, 0.0), 'Y', 44),
               ((0.0, 0.0, 1.0), 'Z', 242))
 
 
+def _shade(code, cue, lift=0.0):
+    """The console's colour `code` at `cue` of itself, `lift` of white mixed in."""
+    r, g, b = _rgb(code)
+    return (int(r * cue + (255 - r * cue) * lift + 0.5),
+            int(g * cue + (255 - g * cue) * lift + 0.5),
+            int(b * cue + (255 - b * cue) * lift + 0.5))
+
+
+def _past_tip(x0, y0, dx, dy, taken):
+    """The first cell past the tip of the axis (dx, dy) from (x0, y0) that no letter has `taken`: a letter being a column wide
+    and a row tall, the point moves as smoothly as the tip does, so the letter follows a cell at a time."""
+    run = math.sqrt(dx * dx + 4.0 * dy * dy)
+    if run < 0.5:
+        ex, ey = 1.0, 0.0
+    else:
+        ex, ey = dx / run, 2.0 * dy / run
+    at = (0, 0)
+    for out in (1.0, 2.0, 3.0):
+        at = int(x0 + dx + out * ex), int(y0 + dy + out * ey)
+        if at not in taken:
+            break
+    return at
+
+
+def _stamp(grid, tone, masks, inks, width, colour):
+    """The axes' dots `masks` into the cells, in the `inks` (cue, code) of the nearer axis."""
+    for at, mask in masks.items():
+        r, c = divmod(at, width)
+        # OR, not replace: the floor's dots in this cell are part of the same
+        # matrix, and an axis crossing them should read as crossing them rather
+        # than as a bite taken out of the fan.
+        under = ord(grid[r][c]) - BRAILLE
+        if 0 <= under <= 0xFF:
+            mask |= under
+        grid[r][c] = chr(BRAILLE + mask)
+        if colour:
+            cue, code = inks[at]
+            tone[r][c] = _shade(code, cue)
+
+
 def _triad(grid, tone, cam, m, colour):
     """The board's axes as a gizmo in the upper right - see TRIAD_REACH."""
     width, height = cam['width'], cam['height']
@@ -65,13 +105,7 @@ def _triad(grid, tone, cam, m, colour):
     def inside(px, py):
         return 0 <= px < width and 0 <= py < height
 
-    def shade(code, cue, lift=0.0):
-        r, g, b = _rgb(code)
-        return (int(r * cue + (255 - r * cue) * lift + 0.5),
-                int(g * cue + (255 - g * cue) * lift + 0.5),
-                int(b * cue + (255 - b * cue) * lift + 0.5))
-
-    masks, inks, letters, taken = {}, {}, [], set()
+    masks, inks, letters, taken = {}, {}, [], {(ox, oy)}
     for (x, y, z), letter, code in TRIAD_AXES:
         vx = m0 * x + m1 * y + m2 * z
         vy = m3 * x + m4 * y + m5 * z
@@ -95,37 +129,15 @@ def _triad(grid, tone, cam, m, colour):
                 inks[at] = (cue, code)
 
         trace(x0, y0, 1.0, x0 + dx, y0 + dy, 1.0, dot)
-        # The letter: the cell one letter past the tip along the axis, a letter
-        # being a column wide and a row tall - the point moves as smoothly as
-        # the tip does, so the letter follows a cell at a time.
-        run = math.sqrt(dx * dx + 4.0 * dy * dy)
-        if run < 0.5:
-            ex, ey = 1.0, 0.0
-        else:
-            ex, ey = dx / run, 2.0 * dy / run
-        for out in (1.0, 2.0, 3.0):
-            lx, ly = int(x0 + dx + out * ex), int(y0 + dy + out * ey)
-            if (lx, ly) not in taken and (lx, ly) != (ox, oy):
-                break
+        lx, ly = _past_tip(x0, y0, dx, dy, taken)
         taken.add((lx, ly))
         letters.append((lx, ly, letter, cue, code))
 
-    for at, mask in masks.items():
-        r, c = divmod(at, width)
-        # OR, not replace: the floor's dots in this cell are part of the same
-        # matrix, and an axis crossing them should read as crossing them rather
-        # than as a bite taken out of the fan.
-        under = ord(grid[r][c]) - BRAILLE
-        if 0 <= under <= 0xFF:
-            mask |= under
-        grid[r][c] = chr(BRAILLE + mask)
-        if colour:
-            cue, code = inks[at]
-            tone[r][c] = shade(code, cue)
+    _stamp(grid, tone, masks, inks, width, colour)
     for lx, ly, letter, cue, code in letters:
         if not inside(lx, ly):
             continue
         grid[ly][lx] = letter
         if colour:
-            tone[ly][lx] = shade(code, cue, TRIAD_LABEL_LIFT)
+            tone[ly][lx] = _shade(code, cue, TRIAD_LABEL_LIFT)
     return ox, oy, reach

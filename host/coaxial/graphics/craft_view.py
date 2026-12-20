@@ -36,7 +36,9 @@ GREEN_COLD, GREEN0, GREEN1, GREEN2, GREEN3 = 14.0, 10.0, 18.0, 128.0, 80.0
 BLUE_COLD, BLUE0, BLUE1, BLUE2, BLUE3 = 52.0, 78.0, 38.0, 68.0, 206.0
 
 
-#: What a craft's inset holds past its eleven first fields where it ends before them, group by group: whether its VU, its
+#: The fields a craft's inset holds at the least.
+TOLD = 11
+#: What it holds past those where it ends before them, group by group: whether its VU, its
 #: bus strip and its thermal grade are on, the pack's voltage and the drives' peak; the boards' peak (None: the drives');
 #: the worst share of the safe area; whether its transmitter is on; that one's sticks; the drives' watts, rated and top.
 UNTOLD = ((False, False, False, PACK_V, avionics_retro.ROOM_C), (None,), (0.0,), (False,), (None,), (None, 0.0, 0.0))
@@ -44,7 +46,7 @@ UNTOLD = ((False, False, False, PACK_V, avionics_retro.ROOM_C), (None,), (0.0,),
 
 def _fields(raw):
     """The inset's fields `raw`, each group it ends before as UNTOLD has it, its drives a dict each."""
-    out, at = list(raw[:11]), 11
+    out, at = list(raw[:TOLD]), TOLD
     for group in UNTOLD:
         out += raw[at:at + len(group)] if len(raw) >= at + len(group) else group
         at += len(group)

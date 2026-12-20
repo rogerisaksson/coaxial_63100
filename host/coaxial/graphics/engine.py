@@ -80,6 +80,48 @@ def fine(cam):
                 cx=DOTS_X * cam['cx'], cy=DOTS_Y * cam['cy'])
 
 
+def _filled_py(fields, flags, corners, near, box, width, first):
+    """A triangle's pixels in the `box` (its columns, its rows) into `fields` (depth, top, sun) where it is the nearest, its
+    `flags` (flat, lit) with them: `corners` (x0, y0, x1, y1, x2, y2, 1 over its area), `near` their depths."""
+    (depth, top, sun), (flat, lit) = fields, flags
+    (x0, y0, x1, y1, x2, y2, inv), (oa, ob, og), (lo_x, hi_x, lo_y, hi_y) = corners, near, box
+    # The two edge functions, each a row term less a column term.
+    e0x, e0y = x2 - x1, y2 - y1
+    e1x, e1y = x0 - x2, y0 - y2
+    for py in range(lo_y, hi_y + 1):
+        row = (py - first) * width
+        r0 = e0x * (py - y1)
+        r1 = e1x * (py - y2)
+        # A triangle's pixels on a row are one span, so the first miss
+        # after a hit ends the row: the same three tests on the same
+        # floats, and the half of the bounding box past the far edge is not
+        # visited.
+        inside = False
+        for px in range(lo_x, hi_x + 1):
+            w0 = (r0 - e0y * (px - x1)) * inv
+            if w0 < 0.0:
+                if inside:
+                    break
+                continue
+            w1 = (r1 - e1y * (px - x2)) * inv
+            if w1 < 0.0:
+                if inside:
+                    break
+                continue
+            w2 = 1.0 - w0 - w1
+            if w2 < 0.0:
+                if inside:
+                    break
+                continue
+            inside = True
+            here = w0 * oa + w1 * ob + w2 * og
+            at = row + px
+            if here > depth[at]:
+                depth[at] = here
+                top[at] = flat
+                sun[at] = lit
+
+
 def raster_py(solid, m, cam, beam=None, sun_min=0.0, band=None):
     """`raster` in pure Python, kept as fallback and bit-exact parity oracle."""
     pos, idx, nrm = solid
@@ -95,9 +137,7 @@ def raster_py(solid, m, cam, beam=None, sun_min=0.0, band=None):
         sx[i], sy[i], ooz[i] = px, py, w
 
     rows = last - first
-    depth = [0.0] * (width * rows)
-    top = bytearray(width * rows)
-    sun = bytearray(width * rows)
+    fields = ([0.0] * (width * rows), bytearray(width * rows), bytearray(width * rows))
     for t in range(len(idx) // 3):
         a, b, c = idx[3 * t], idx[3 * t + 1], idx[3 * t + 2]
         bx, by, bz = nrm[3 * t], nrm[3 * t + 1], nrm[3 * t + 2]
@@ -126,43 +166,8 @@ def raster_py(solid, m, cam, beam=None, sun_min=0.0, band=None):
         hi_y = min(last - 1, int(max(y0, y1, y2)) + 1)
         if hi_x < lo_x or hi_y < lo_y:
             continue
-        inv = 1.0 / area
-        # The two edge functions, each a row term less a column term.
-        e0x, e0y = x2 - x1, y2 - y1
-        e1x, e1y = x0 - x2, y0 - y2
-        for py in range(lo_y, hi_y + 1):
-            row = (py - first) * width
-            r0 = e0x * (py - y1)
-            r1 = e1x * (py - y2)
-            # A triangle's pixels on a row are one span, so the first miss
-            # after a hit ends the row: the same three tests on the same
-            # floats, and the half of the bounding box past the far edge is not
-            # visited.
-            inside = False
-            for px in range(lo_x, hi_x + 1):
-                w0 = (r0 - e0y * (px - x1)) * inv
-                if w0 < 0.0:
-                    if inside:
-                        break
-                    continue
-                w1 = (r1 - e1y * (px - x2)) * inv
-                if w1 < 0.0:
-                    if inside:
-                        break
-                    continue
-                w2 = 1.0 - w0 - w1
-                if w2 < 0.0:
-                    if inside:
-                        break
-                    continue
-                inside = True
-                here = w0 * oa + w1 * ob + w2 * og
-                at = row + px
-                if here > depth[at]:
-                    depth[at] = here
-                    top[at] = flat
-                    sun[at] = lit
-    return depth, top, sun
+        _filled_py(fields, (flat, lit), (x0, y0, x1, y1, x2, y2, 1.0 / area), (oa, ob, og), (lo_x, hi_x, lo_y, hi_y), width, first)
+    return fields
 
 
 def raster(solid, m, cam, beam=None, sun_min=0.0, band=None):
@@ -260,6 +265,22 @@ def art_hit(m, u, v, distance, tz, back, art_w, *, art_h, plane=0.0):
 _DENSE = {}
 
 
+def _shadowed(shadow, point, can, step, bias):
+    """How far each cell is darkened: `step` where the `shadow` map holds something nearer the beam than its `point` (x, y, z
+    in the view), 0 elsewhere and where none `can` be."""
+    from coaxial.model.blocks import numpy as np
+    (sbuf, s_n, s_ext, s_right, s_up, s_beam), (tx, ty, tz) = shadow, point
+    rx, ry, rz = s_right
+    ux, uy, uz = s_up
+    bx, by, bz = s_beam
+    si = ((tx * rx + ty * ry + tz * rz) / s_ext * 0.5 + 0.5) * (s_n - 1)
+    sj = ((tx * ux + ty * uy + tz * uz) / s_ext * 0.5 + 0.5) * (s_n - 1)
+    si, sj = si.astype(int), sj.astype(int)
+    cast = can & (0 <= si) & (si < s_n) & (0 <= sj) & (sj < s_n)
+    occluder = np.asarray(sbuf, float)[np.where(cast, sj * s_n + si, 0)]
+    return np.where(cast & (occluder > tx * bx + ty * by + tz * bz + bias), step, 0.0)
+
+
 def shade(depth, top, sun, cam, m, pivot, slope, *, floor,
           art=None, shadow=None, shadow_step=0.0, bias=0.0, levels=None,
           bare=None, seed=None, planes=None):
@@ -268,8 +289,7 @@ def shade(depth, top, sun, cam, m, pivot, slope, *, floor,
     """
     from coaxial.model.blocks import numpy as np
     width, height = cam['width'], cam['height']
-    distance, scale = cam['distance'], cam['scale']
-    cx, cy = cam['cx'], cam['cy']
+    distance, scale, cx, cy = cam['distance'], cam['scale'], cam['cx'], cam['cy']
     reach = cam.get('reach', 1.0)
     back = m[8] < 0.0
     # The art is the top's layout: seen from behind the slab shows none, or
@@ -288,20 +308,8 @@ def shade(depth, top, sun, cam, m, pivot, slope, *, floor,
     # value is a full position.
     tz = distance - 1.0 / w
     tx, ty = u / w, v / w
-    shaded = np.zeros(len(at))
-    if shadow:
-        sbuf, s_n, s_ext, s_right, s_up, s_beam = shadow
-        rx, ry, rz = s_right
-        ux, uy, uz = s_up
-        bx, by, bz = s_beam
-        si = ((tx * rx + ty * ry + tz * rz) / s_ext * 0.5 + 0.5) * (s_n - 1)
-        sj = ((tx * ux + ty * uy + tz * uz) / s_ext * 0.5 + 0.5) * (s_n - 1)
-        si, sj = si.astype(int), sj.astype(int)
-        cast = (lid & (np.asarray(sun, np.uint8)[at] != 0)
-                & (0 <= si) & (si < s_n) & (0 <= sj) & (sj < s_n))
-        occluder = np.asarray(sbuf, float)[np.where(cast, sj * s_n + si, 0)]
-        shaded = np.where(cast & (occluder > tx * bx + ty * by + tz * bz + bias),
-                          shadow_step, 0.0)
+    shaded = (_shadowed(shadow, (tx, ty, tz), lid & (np.asarray(sun, np.uint8)[at] != 0), shadow_step, bias)
+              if shadow else np.zeros(len(at)))
     ink = np.full(len(at), -1)
     ix, iy, rise = px, py, np.zeros(len(at))
     if art_w:

@@ -191,45 +191,69 @@ def _ang_delta(a: float, b: float) -> float:
     return (a - b + math.pi) % math.tau - math.pi
 
 
+#: No shutter: what `_blur_shutter` answers where nothing is blurred.
+_SHARP = (0.0, None, None)
+
+
+def _by_speed(eye, aim, vel):
+    """`_blur_shutter` with no clock: the craft's velocity `vel` over a frame's time."""
+    if vel is None:
+        return _SHARP
+    vx, vy, vz = float(vel[0]), float(vel[1]), float(vel[2])
+    spd = math.hypot(vx, vy, vz)
+    if spd <= BLUR_LIN_LO:
+        return _SHARP
+    gain = _smoothstep((spd - BLUR_LIN_LO) / BLUR_LIN_SPAN)
+    step = min(BLUR_MAX_M, spd * FRAME_S * BLUR_SHUTTER_FRAC)
+    inv = step / spd
+    return gain, (eye[0] - vx * inv, eye[1] - vy * inv, eye[2] - vz * inv), aim
+
+
 def _blur_shutter(eye, aim, field, vel, clock):
     """`(shutter_gain, eye_back, aim_back)` for true 3D gimbal shutter blur, or `(0.0, None, None)`."""
     ex, ey, ez = float(eye[0]), float(eye[1]), float(eye[2])
     a0, a1 = float(aim[0]), float(aim[1])
     a2 = float(aim[2]) if len(aim) > 2 else 0.0
     cur_eye, cur_aim = (ex, ey, ez), (a0, a1, a2)
-    if clock is not None:
-        t = float(clock)
-        prev = _GIMBAL_PREV['state']
-        _GIMBAL_PREV['state'] = (t, cur_eye, cur_aim, field)
-        if prev is not None:
-            t0, pe, pa, pf = prev
-            dt = t - t0
-            if pf is field and BLUR_DT_MIN < dt <= BLUR_DT_MAX:
-                dx, dy, dz = ex - pe[0], ey - pe[1], ez - pe[2]
-                dist = math.hypot(dx, dy, dz)
-                dp, dl, dr = _ang_delta(a0, pa[0]), _ang_delta(a1, pa[1]), _ang_delta(a2, pa[2])
-                ang = math.hypot(dp, dl, dr)
-                if dist <= BLUR_CUT_M and ang <= BLUR_CUT_RAD:
-                    u_lin = (dist / dt - BLUR_LIN_LO) / BLUR_LIN_SPAN
-                    u_ang = (ang / dt - BLUR_ANG_LO) / BLUR_ANG_SPAN
-                    gain = _smoothstep(max(u_lin, u_ang))
-                    if gain > BLUR_FROM:
-                        k_lin = min(BLUR_SHUTTER_FRAC, BLUR_MAX_M / max(dist, 1e-9))
-                        k_ang = min(BLUR_SHUTTER_FRAC, BLUR_MAX_RAD / max(ang, 1e-9))
-                        eye_b = (ex - dx * k_lin, ey - dy * k_lin, ez - dz * k_lin)
-                        aim_b = (a0 - dp * k_ang, a1 - dl * k_ang, a2 - dr * k_ang)
-                        return gain, eye_b, aim_b
-        return 0.0, None, None
-    if vel is None:
-        return 0.0, None, None
-    vx, vy, vz = float(vel[0]), float(vel[1]), float(vel[2])
-    spd = math.hypot(vx, vy, vz)
-    if spd <= BLUR_LIN_LO:
-        return 0.0, None, None
-    gain = _smoothstep((spd - BLUR_LIN_LO) / BLUR_LIN_SPAN)
-    step = min(BLUR_MAX_M, spd * FRAME_S * BLUR_SHUTTER_FRAC)
-    inv = step / spd
-    return gain, (ex - vx * inv, ey - vy * inv, ez - vz * inv), cur_aim
+    if clock is None:
+        return _by_speed(cur_eye, cur_aim, vel)
+    t = float(clock)
+    prev = _GIMBAL_PREV['state']
+    _GIMBAL_PREV['state'] = (t, cur_eye, cur_aim, field)
+    if prev is None or prev[3] is not field or not BLUR_DT_MIN < t - prev[0] <= BLUR_DT_MAX:
+        return _SHARP
+    t0, pe, pa, _field = prev
+    dt = t - t0
+    dx, dy, dz = ex - pe[0], ey - pe[1], ez - pe[2]
+    dist = math.hypot(dx, dy, dz)
+    dp, dl, dr = _ang_delta(a0, pa[0]), _ang_delta(a1, pa[1]), _ang_delta(a2, pa[2])
+    ang = math.hypot(dp, dl, dr)
+    if not (dist <= BLUR_CUT_M and ang <= BLUR_CUT_RAD):
+        return _SHARP
+    u_lin = (dist / dt - BLUR_LIN_LO) / BLUR_LIN_SPAN
+    u_ang = (ang / dt - BLUR_ANG_LO) / BLUR_ANG_SPAN
+    gain = _smoothstep(max(u_lin, u_ang))
+    if not gain > BLUR_FROM:
+        return _SHARP
+    k_lin = min(BLUR_SHUTTER_FRAC, BLUR_MAX_M / max(dist, 1e-9))
+    k_ang = min(BLUR_SHUTTER_FRAC, BLUR_MAX_RAD / max(ang, 1e-9))
+    return (gain, (ex - dx * k_lin, ey - dy * k_lin, ez - dz * k_lin),
+            (a0 - dp * k_ang, a1 - dl * k_ang, a2 - dr * k_ang))
+
+
+def _blended(ink, ground, sharp_cells, gathered):
+    """The blur's light `gathered` (its weight, its red, green and blue, a cell each) over the `ground` into `ink`, in the
+    cells none of the scenery stands sharp in; whether any took it."""
+    from coaxial.model.blocks import numpy as np
+    acc_w2, *acc = (a.reshape(HIGH, WIDE) for a in gathered)
+    has_b = (acc_w2 > 0.0) & (~sharp_cells)
+    if not has_b.any():
+        return False
+    inv_w = 1.0 / acc_w2[has_b]
+    mean_rgb = np.column_stack(tuple(a[has_b] * inv_w for a in acc))
+    blend = np.rint(np.clip(1.0 - np.exp(-BLUR_TAKE * acc_w2[has_b]), 0.0, BLUR_TAKE_MOST) * 16.0) * (1.0 / 16.0)
+    ink[has_b] = ground[has_b] + (mean_rgb - ground[has_b]) * blend[:, None]
+    return True
 
 
 def _apply_gimbal_blur(dots, ink, ground, sharp_cells, all_ends, inks, palette, *, reach,
@@ -288,16 +312,8 @@ def _apply_gimbal_blur(dots, ink, ground, sharp_cells, all_ends, inks, palette, 
         acc_r += np.bincount(flat, weights=pal_r[ki] * w_slice, minlength=n_cells)
         acc_g += np.bincount(flat, weights=pal_g[ki] * w_slice, minlength=n_cells)
         acc_b += np.bincount(flat, weights=pal_b[ki] * w_slice, minlength=n_cells)
-    acc_w2 = acc_w.reshape(HIGH, WIDE)
-    has_b = (acc_w2 > 0.0) & (~sharp_cells)
-    if has_b.any():
+    if _blended(ink, ground, sharp_cells, (acc_w, acc_r, acc_g, acc_b)):
         dots |= blur_dots
-        inv_w = 1.0 / acc_w2[has_b]
-        mean_rgb = np.column_stack((acc_r.reshape(HIGH, WIDE)[has_b] * inv_w,
-                                    acc_g.reshape(HIGH, WIDE)[has_b] * inv_w,
-                                    acc_b.reshape(HIGH, WIDE)[has_b] * inv_w))
-        blend = np.rint(np.clip(1.0 - np.exp(-BLUR_TAKE * acc_w2[has_b]), 0.0, BLUR_TAKE_MOST) * 16.0) * (1.0 / 16.0)
-        ink[has_b] = ground[has_b] + (mean_rgb - ground[has_b]) * blend[:, None]
 
 
 def _apply_osd(dots, ink, ground, sharp_cells, roll: float):
