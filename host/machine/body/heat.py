@@ -74,6 +74,10 @@ WINDING_STATOR_SHARE, WINDING_STATOR_MIN_K_W = _TH['winding_stator_share'], _TH[
 #: WORST_SHIFT.
 GATES_ON, SHORTED, WORST_SHIFT = 0x1, 0x2, 4
 
+#: A drive's row (`thermals.heat`) past its first six columns, each stated or the default: its stator's and its mount's,
+#: the cloth over it, its gear ratio, its laminate's, its board's housekeeping, its switches'.
+STATOR, MOUNT, CLOTH, RATIO, LAMINATE, HOUSE, SWITCH = range(6, 13)
+
 #: Halvings of the bracket a drive's held current is sought in: to a double's digits.
 HALVINGS = 50
 #: A board's cooling's step where its caller says none, s.
@@ -87,24 +91,22 @@ class Heat:
     def __init__(self, drives_spec, volts=None):
         import ctypes
         import numpy as np
-        from tools.cores import wbc as cores
         n = len(drives_spec)
         v_pack = drives.PACK_V if volts is None else float(volts)
         self.volts = v_pack
         self.switching_w = dry_loss(v_pack)
+
+        def told(column, default):
+            return [float(d[column]) if len(d) > column else default for d in drives_spec]
         #: Each drive's torque an amp, winding ohm, board scale, winding J/K and K/W, laminate
         #: K/W (`thermals.heat`), plus coaxial stator J/K, mount K/W, and clothing insulation.
         self.kt, self.r, self.scale, self.winding_j_k, self.winding_k_w, self.laminate_k_w = (
             [float(d[i]) for d in drives_spec] for i in range(6))
-        self.stator_j_k = [float(d[6]) if len(d) > 6 else STATOR_J_K_DEFAULT for d in drives_spec]
-        self.mount_k_w = [float(d[7]) if len(d) > 7 else MOUNT_K_W_DEFAULT for d in drives_spec]
-        self.cloth_air = [float(d[8]) if len(d) > 8 else CLOTH_AIR_DEFAULT for d in drives_spec]
-        self.ratio = [float(d[9]) if len(d) > 9 else drives.RATIO for d in drives_spec]
-        lam_j_k = [float(d[10]) if len(d) > 10 else LAMINATE_J_K for d in drives_spec]
-        house_w = [float(d[11]) if len(d) > 11 else HOUSEKEEPING_W for d in drives_spec]         # known(form: a drive's row, its twelfth value)
-        sw_j_k = [float(d[12]) if len(d) > 12 else SWITCH_J_K for d in drives_spec]
-        self.capacity = [(sw_c, l_c, s_c, w_c)
-                         for sw_c, l_c, s_c, w_c in zip(sw_j_k, lam_j_k, self.stator_j_k, self.winding_j_k)]
+        self.stator_j_k = told(STATOR, STATOR_J_K_DEFAULT)
+        self.mount_k_w = told(MOUNT, MOUNT_K_W_DEFAULT)
+        self.cloth_air = told(CLOTH, CLOTH_AIR_DEFAULT)
+        self.ratio = told(RATIO, drives.RATIO)
+        self.capacity = list(zip(told(SWITCH, SWITCH_J_K), told(LAMINATE, LAMINATE_J_K), self.stator_j_k, self.winding_j_k))
         self.t = np.full((n, len(NODES)), AMBIENT_C)
         self.sq, self.ticks = np.zeros(n), np.zeros(n, int)
         self.krpm, self.limb_rad_s = np.zeros(n), np.zeros(n)
@@ -115,8 +117,6 @@ class Heat:
         self.cap, self.cap_at = np.ones(n), np.zeros(n)
         #: Whether the envelope derates and trips the drives, or only counts what they spend.
         self.envelope = True
-        #: The step in C (wbc_pass.c, `tools.cores.wbc.Heat`): its struct pointing at the arrays
-        #: above and the parameters below, laid once; each drive's hottest a step.
         self._np, self._ctypes = np, ctypes
         self._kt = np.asarray(self.kt, float)
         self._scale = np.asarray(self.scale, float)
@@ -130,8 +130,15 @@ class Heat:
         self._win_k_w = np.asarray(self.winding_k_w, float)
         self._cap = np.asarray(self.capacity, float).reshape(n, len(NODES))
         self._ceil = np.asarray(CEILING_C, float)
-        self._house_w = np.where(self._active, np.asarray(house_w, float), 0.0)
+        self._house_w = np.where(self._active, np.asarray(told(HOUSE, HOUSEKEEPING_W), float), 0.0)
         self._peak = np.zeros(n)
+        self._lay(n)
+
+    def _lay(self, n):
+        """The step in C (wbc_pass.c, `tools.cores.wbc.Heat`): its struct pointing at the arrays above and the
+        parameters below, laid once; each drive's hottest a step."""
+        from tools.cores import wbc as cores
+        np = self._np
         h = self._h = cores.Heat(n=n, at=0.0, haste=HASTE, ambient_c=AMBIENT_C, rds_ohm=RDS_OHM, rds_alpha=RDS_ALPHA,
                                  rds_beta=RDS_BETA, shunt_ohm=SHUNT_OHM, switching_w=self.switching_w,
                                  into_k_w=INTO_K_W, rth_jc=RTH_JC, lookahead_s=LOOKAHEAD_S, throttle_at=THROTTLE_AT,
@@ -154,7 +161,7 @@ class Heat:
         lib = cores.library()
         self._load, self._step, self._hottest = lib.wbh_pass_heat_load, lib.wbh_pass_heat, lib.wbh_pass_heat_peak
         self._address = cores.address
-        self._h_ref, self._peak_addr = ctypes.byref(h), cores.address(self._peak)
+        self._h_ref, self._peak_addr = self._ctypes.byref(h), cores.address(self._peak)
 
     @property
     def at(self):

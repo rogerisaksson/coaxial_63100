@@ -67,6 +67,17 @@ def postures():
     return (figure.stand(), figure.SQUAT)
 
 
+def _borne(segs, placed, moved, pivot, axis, gravity):
+    """(the inertia of what does not move with a joint about its `axis` at `pivot`, the stiffness `gravity` tips it
+    over it with): `segs` in the frames `placed`, less those `moved`."""
+    rest = [n for n in segs if n not in moved]
+    mass, _lever, stance = about(segs, placed, rest, pivot, axis)
+    centre = [sum(segs[n][0] * figure.add(placed[n][0], figure.apply(placed[n][1], segs[n][1]))[i]
+                  for n in rest) / mass - pivot[i] for i in range(3)]
+    along = sum(centre[i] * axis[i] for i in range(3))
+    return stance, max(0.0, mass * gravity * sum((centre[i] - along * axis[i]) * UP[i] for i in range(3)))
+
+
 def table(gravity):
     """{kind: ((swing, stance, gravity), ..)} of every driven kind, a row a posture (`postures`): the
     inertia of what its drive turns with the rest held, kg m^2; the inertia of the rest about its axis
@@ -86,14 +97,7 @@ def table(gravity):
             pivot = placed[name][0]
             axis = figure.apply(placed[joint if joint in placed else name][1], ALONG[axes[joint]])
             swing = about(segs, placed, moved, pivot, axis)[2]
-            stance = tip = 0.0
-            if soles & set(moved):
-                rest = [n for n in segs if n not in moved]
-                mass, _lever, stance = about(segs, placed, rest, pivot, axis)
-                centre = [sum(segs[n][0] * figure.add(placed[n][0], figure.apply(placed[n][1], segs[n][1]))[i]
-                              for n in rest) / mass - pivot[i] for i in range(3)]
-                along = sum(centre[i] * axis[i] for i in range(3))
-                tip = max(0.0, mass * gravity * sum((centre[i] - along * axis[i]) * UP[i] for i in range(3)))
+            stance, tip = _borne(segs, placed, moved, pivot, axis, gravity) if soles & set(moved) else (0.0, 0.0)
             out[kind] = out.get(kind, ()) + ((swing, stance, tip),)
     return out
 

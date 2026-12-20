@@ -46,36 +46,39 @@ CLAMP_V = min(_V_CEIL, round(_MOST_V * REST_V / _NOMINAL_V, 4))
 ONSET_V = round(REST_V + (_BLEED_V - _NOMINAL_V) / (_MOST_V - _NOMINAL_V) * (CLAMP_V - REST_V), 4)
 
 
+#: What an inverter's entry states that the link's tables read.
+BRIDGE = ('rds_ohm', 'shunt_ohm', 'housekeeping_w', 'switch_q_c', 'pwm_hz', 'deadtime_s')
+
+
+def _tables():
+    """The link's tables a joint, a passive one's neutral: each drive's torque an amp, its ohms with its bridge's and its
+    lead's, its efficiency, what its board keeps house with, its switching's charge and its dead time's share, its amps."""
+    import numpy as np
+    driven = np.array([not drives.passive(j) for j in JOINTS])
+    inv = {j: {k: float(v) for k, v in _INVS[drives.STACKS[drives.kind(j)][2]].items() if k in BRIDGE}
+           for j, d in zip(JOINTS, driven) if d}
+
+    def each(of, rest=0.0):
+        return np.array([of(j) if d else rest for j, d in zip(JOINTS, driven)], float)
+    phase_r = _DC['phase_r']
+    kt = each(drives.kt, 1.0)
+    bridge = dict(zip(JOINTS, each(lambda j: drives.motors(j) * 1.5 * (inv[j]['rds_ohm'] + inv[j]['shunt_ohm']))))
+    ohm = each(lambda j: drives.motors(j) * drives.r_ohm(j) + phase_r[JOINTS.index(j)] + bridge[j])
+    eta = each(lambda j: drives.of(j)[1].efficiency * (linkage.BEVEL_EFF if drives.kind(j) in linkage.BEVELS else 1.0), 1.0)
+    house_j = each(lambda j: inv[j]['housekeeping_w'])
+    sw_a = each(lambda j: inv[j]['switch_q_c'] * inv[j]['pwm_hz'])
+    return {'kt': kt, 'ohm': ohm, 'eta': eta, 'inv_eta': 1.0 / eta,
+            'amps': each(lambda j: drives.peak(j) / drives.kt(j)), 'loss': ohm / (kt * kt),
+            'house_w': math.fsum(float(house_j[i]) + float(sw_a[i]) * REST_V for i, d in enumerate(driven) if d),
+            'house_j': house_j, 'sw_a': sw_a,
+            'sw_i': each(lambda j: drives.motors(j) * (6.0 / math.pi) * inv[j]['deadtime_s'] * inv[j]['pwm_hz'])}
+
+
 def laid(sprung=None, w_rot=None):
     """The link at rest at the robot's packs' volts as charged: battery 2-RC/thermal state, daisy-chain bus,
     per-board `hot_swap.asc` input impedance states, drive efficiency/bridge loss tables, and aux loads."""
     import numpy as np
-    n = len(JOINTS)
-    driven = np.array([not drives.passive(j) for j in JOINTS])
-    kt = np.array([drives.kt(j) if d else 1.0 for j, d in zip(JOINTS, driven)])
-    phase_r = _DC['phase_r']
-    inv_r = np.array([
-        drives.motors(j) * 1.5 * (float(_INVS[drives.STACKS[drives.kind(j)][2]]['rds_ohm'])
-                                  + float(_INVS[drives.STACKS[drives.kind(j)][2]]['shunt_ohm']))
-        if d else 0.0 for j, d in zip(JOINTS, driven)], float)
-    ohm = np.array([drives.motors(j) * drives.r_ohm(j) + phase_r[i] + inv_r[i] if d else 0.0
-                    for i, (j, d) in enumerate(zip(JOINTS, driven))])
-    eta = np.array([
-        drives.of(j)[1].efficiency * (linkage.BEVEL_EFF if drives.kind(j) in linkage.BEVELS else 1.0)
-        if d else 1.0 for j, d in zip(JOINTS, driven)], float)
-    inv_eta = 1.0 / eta
-    house_j = np.array([float(_INVS[drives.STACKS[drives.kind(j)][2]]['housekeeping_w']) if d else 0.0
-                        for j, d in zip(JOINTS, driven)], float)
-    sw_a = np.array([
-        float(_INVS[drives.STACKS[drives.kind(j)][2]]['switch_q_c'])
-        * float(_INVS[drives.STACKS[drives.kind(j)][2]]['pwm_hz'])
-        if d else 0.0 for j, d in zip(JOINTS, driven)], float)
-    sw_i = np.array([
-        drives.motors(j) * (6.0 / math.pi)
-        * float(_INVS[drives.STACKS[drives.kind(j)][2]]['deadtime_s'])
-        * float(_INVS[drives.STACKS[drives.kind(j)][2]]['pwm_hz'])
-        if d else 0.0 for j, d in zip(JOINTS, driven)], float)
-    house_w = math.fsum(float(house_j[i]) + float(sw_a[i]) * REST_V for i, d in enumerate(driven) if d)
+    n, table = len(JOINTS), _tables()
     sprung_a = np.zeros(n, float) if sprung is None else np.asarray(sprung, float).copy()
     w_rot_a = np.zeros(n, float) if w_rot is None else w_rot
     r_init = battery.resistance(battery.CHARGED, battery.AMBIENT_C)
@@ -84,16 +87,11 @@ def laid(sprung=None, w_rot=None):
             'v_hyst': np.zeros(()), 'temp_c': np.array(battery.AMBIENT_C, float), 'r_eff': np.array(r_init, float),
             'i_pack': np.zeros(()),
             'knot': np.array(KNOT), 'span': np.array(SPAN), 'slope': np.array(SLOPE),
-            'id': np.zeros(n), 'kt': kt, 'ohm': ohm, 'eta': eta, 'inv_eta': inv_eta,
-            'amps': np.array([drives.peak(j) / drives.kt(j) if d else 0.0 for j, d in zip(JOINTS, driven)]),
-            'loss': ohm / (kt * kt), 'house_w': house_w, 'house_j': house_j, 'sw_a': sw_a, 'sw_i': sw_i,
+            'id': np.zeros(n), **{k: table[k] for k in ('kt', 'ohm', 'eta', 'inv_eta', 'amps', 'loss', 'house_w',
+                                                        'house_j', 'sw_a', 'sw_i')},
             'aux_w': np.zeros(n), 'w_rot': w_rot_a, 'sprung': sprung_a,
-            'seg_r': np.array(_DC['seg_r'], float), 'seg_l': np.array(_DC['seg_l'], float),
-            'stub_r': np.array(_DC['stub_r'], float), 'stub_l': np.array(_DC['stub_l'], float),
-            'r_in': np.array(_DC['r_in'], float), 'l_in': np.array(_DC['l_in'], float),
-            'c_bulk': np.array(_DC['c_bulk'], float), 'r_bulk': np.array(_DC['r_bulk'], float),
-            'c_damp': np.array(_DC['c_damp'], float), 'r_damp': np.array(_DC['r_damp'], float),
-            'c_emi': np.array(_DC['c_emi'], float), 'g_div': np.array(_DC['g_div'], float),
+            **{k: np.array(_DC[k], float) for k in ('seg_r', 'seg_l', 'stub_r', 'stub_l', 'r_in', 'l_in', 'c_bulk',
+                                                    'r_bulk', 'c_damp', 'r_damp', 'c_emi', 'g_div')},
             'i_seg': np.zeros(n), 'i_in': np.zeros(n), 'v_tap': np.full(n, REST_V, float),
             'v_board': np.full(n, REST_V, float), 'v_bulk': np.full(n, REST_V, float),
             'v_damp': np.full(n, REST_V, float), 'v_min': np.array(REST_V, float), 'v_max': np.array(REST_V, float),

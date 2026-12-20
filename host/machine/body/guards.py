@@ -204,38 +204,44 @@ def _strut(foot, tubes):
         [(across if i == j else 0.0) + (about - across) * w[i] * w[j] for j in range(3)] for i in range(3)]
 
 
+def _slab(s, a0, a1, rows, reach, top, foot):
+    """(centre, around, along, normal, half sizes, kg) of a guard's flat piece from `a0` to `a1` rad between the heights
+    `top` and `foot`, over all `reach` (a height, an angle -> m) tells at `rows`; None where it tells nothing."""
+    ym, ac = (top + foot) / 2.0, (a0 + a1) / 2.0
+    angles = [a0 + (a1 - a0) * j / (COLUMNS - 1) for j in range(COLUMNS)]
+    told = [(y, [v for v in (reach(y, a) * math.cos(a - ac) for a in angles) if v >= 0.0]) for y in rows]
+    every = [v for _y, row in told for v in row]
+    if not every:
+        return None
+    head, base = (max(told[i][1] or every) + SKIN_M for i in (0, -1))
+    lean = (head - base) / (top - foot)
+    face = base + lean * (ym - foot) + max(0.0, max(v + SKIN_M - base - lean * (y - foot) for y, row in told for v in row))
+    n_, scale = (s * math.cos(ac), 0.0, math.sin(ac)), math.sqrt(1.0 + lean * lean)
+    around = (-s * math.sin(ac), 0.0, math.cos(ac))
+    along = (lean * n_[0] / scale, 1.0 / scale, lean * n_[2] / scale)
+    out_ = (n_[0] / scale, -lean / scale, n_[2] / scale)
+    half = (face * math.tan((a1 - a0) / 2.0), (top - foot) / 2.0 * scale, THICK_M / 2.0)
+    centre = tuple(face * n_[i] + (ym if i == 1 else 0.0) - out_[i] * THICK_M / 2.0 for i in range(3))
+    return centre, around, along, out_, half, KG_M2 * 4.0 * half[0] * half[1]
+
+
 def _guard(s, top, foot, am, ah, skin, hard, *, slim=1.0, behind=0.0):
     """([(centre, around, along, half sizes, kg)], [a strut's foot]): a guard from the height `top` down to
     `foot`, `ah` rad either side of `am`, in flat pieces round its axis; its x times `s`."""
     def way(a):
         return s * math.cos(a), 0.0, math.sin(a)
+
+    def reach(y, a):
+        return _reach(y, way(a), skin, hard, slim, behind)
     ym = (top + foot) / 2.0
-    widest = max(_reach(y, way(a), skin, hard, slim, behind) for y in (top, ym, foot) for a in (am - ah, am, am + ah))
+    widest = max(reach(y, a) for y in (top, ym, foot) for a in (am - ah, am, am + ah))
     if widest < 0.0:
         return [], []
     n = max(1, math.ceil(ah / math.acos(1.0 - THICK_M / (2.0 * (widest + SKIN_M)))))
     rows = [top + (foot - top) * i / (ROWS - 1) for i in range(ROWS)]
-    out = []
-    for k in range(n):
-        a0, a1 = am - ah + 2.0 * ah * k / n, am - ah + 2.0 * ah * (k + 1) / n
-        ac = (a0 + a1) / 2.0
-        told = [[_reach(y, way(a), skin, hard, slim, behind) * math.cos(a - ac) for a in
-                 (a0 + (a1 - a0) * j / (COLUMNS - 1) for j in range(COLUMNS))] for y in rows]
-        every = [v for row in told for v in row if v >= 0.0]
-        if not every:
-            continue
-        head, base = (max([v for v in told[i] if v >= 0.0] or every) + SKIN_M for i in (0, -1))
-        lean = (head - base) / (top - foot)
-        face = base + lean * (ym - foot) + max(0.0, max(
-            v + SKIN_M - base - lean * (y - foot) for y, row in zip(rows, told) for v in row if v >= 0.0))
-        n_, scale = way(ac), math.sqrt(1.0 + lean * lean)
-        around = (-s * math.sin(ac), 0.0, math.cos(ac))
-        along = (lean * n_[0] / scale, 1.0 / scale, lean * n_[2] / scale)
-        out_ = (n_[0] / scale, -lean / scale, n_[2] / scale)
-        half = (face * math.tan((a1 - a0) / 2.0), (top - foot) / 2.0 * scale, THICK_M / 2.0)
-        centre = tuple(face * n_[i] + (ym if i == 1 else 0.0) - out_[i] * THICK_M / 2.0 for i in range(3))
-        out.append((centre, around, along, out_, half, KG_M2 * 4.0 * half[0] * half[1]))
-    feet = []
+    found = (_slab(s, am - ah + 2.0 * ah * k / n, am - ah + 2.0 * ah * (k + 1) / n, rows, reach, top, foot)
+             for k in range(n))
+    out, feet = [slab for slab in found if slab is not None], []
     if len(out) < n:
         return out, feet
     for a in (am - STRUTS * ah, am + STRUTS * ah):
@@ -283,16 +289,27 @@ def tubes(seg):
         ((0.0, 0.0, 0.0), (0.0, 0.38, 0.0), 0.0)]                                # known(form: the torso's axis, m)
 
 
-def _lay(seg):
-    """(slabs, pieces) of `seg`: `slabs`' and `pieces`'."""
-    side, _, limb = seg.partition('_')
-    part, s = (limb if limb in LONG else seg), (-1.0 if side == 'right' else 1.0)
-    if part not in LAYOUT:
-        return [], []
+def _told(part):
+    """[(top, foot, middle, half, shape)] of `part`'s guards in LAYOUT, a limb's heights its length's shares."""
     rows = []
     for r in (r for r in LAYOUT[part] if r):
         top, foot = (-r[0] * LONG[part], -r[1] * LONG[part]) if part in LONG else (r[1], r[0])
         rows.append((top, foot, r[2], r[3], shape(r)))
+    return rows
+
+
+def _sided(seg):
+    """(the part LAYOUT names, which way its x goes) of the segment `seg`: a limb by its name without its side."""
+    side, _, limb = seg.partition('_')
+    return (limb if limb in LONG else seg), (-1.0 if side == 'right' else 1.0)
+
+
+def _lay(seg):
+    """(slabs, pieces) of `seg`: `slabs`' and `pieces`'."""
+    part, s = _sided(seg)
+    if part not in LAYOUT:
+        return [], []
+    rows = _told(part)
     skin = [(a, b, r) for r, a, b in skin_of(seg)]
     hard = _by(seg, min(foot for _t, foot, *_ in rows), max(top for top, *_ in rows))
     slim, lift = (SLIM if seg == 'torso' else LIMB_SLIM), (HOOP_M[0] + CLIP_M if hoops(part) else 0.0)

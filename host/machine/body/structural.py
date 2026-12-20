@@ -68,16 +68,16 @@ def plate(t, w):
     return t * w ** 3 / 12.0
 
 
-def members(peak=None):
-    """[(name, kind, length m, load, (I, J, A), material, c)] across bones, frames, gimbals and rods."""
-    from machine.body import drives
-    if peak is None:
-        peak = {k: 0.0 for k in drives.STACKS}
+def _rod_section(r, twists=0.0):
+    """(I, J, A) of a solid rod `r` round, its J as it is told: none where it is pulled alone."""
+    return math.pi * r ** 4 / 4.0, twists, math.pi * r * r
+
+
+def _limbs(peak, rods_n):
+    """The members of the limbs' hung tubes: the foot's and the calf's lower ones drawn by the rods' `rods_n` N."""
     out = []
     ends = {'thigh': ('hip', 'knee'), 'shank': ('knee', 'ankle'), 'upper_arm': ('shoulder', 'elbow'),
             'forearm': ('elbow', 'wrist'), 'foot': ('ankle', 'foot')}
-    rods_n = sum(peak[k] / drives.motors(linkage.joints(k)[0]) / min(g[2], g[4])
-                 for k, (g, _s) in linkage.RODS.items() if linkage.ROD_AT[k][0] in ('ankle', 'foot'))
     for seg, (a, b) in ends.items():
         for k, (p, q, r) in enumerate(skeleton.runs(seg)):
             length = math.dist(p, q)
@@ -86,24 +86,33 @@ def members(peak=None):
             else:
                 out.append(('%s run %d' % (seg, k), 'bend', length, max(peak[a], peak[b]), tube(r),
                             TUBE, r))
-    rings = skeleton.TRUNK['pelvis'][1]
+    return out
+
+
+def _frames(peak):
+    """The members of the trunk's frames, the spine roll's rods solid steel."""
+    out, rings = [], skeleton.TRUNK['pelvis'][1]
     couple = peak['spine'] / abs(rings[0][0][2] - rings[1][0][2])
     for frame, (runs, _rings) in skeleton.TRUNK.items():
         for k, pts in enumerate(runs):
             r = skeleton.TRUNK_R[frame][min(k, len(skeleton.TRUNK_R[frame]) - 1)]
             length = (math.dist(pts[0], pts[-1]) if frame == 'pelvis'
                       else sum(math.dist(p, q) for p, q in zip(pts, pts[1:])))
-            mat = STEEL if frame == 'spine_roll' else TUBE
-            sec = tube(r, skeleton.TRUNK_WALL.get(frame)) if frame != 'spine_roll' else (
-                math.pi * r ** 4 / 4.0, math.pi * r ** 4 / 2.0, math.pi * r * r)
+            steel = frame == 'spine_roll'
+            sec = _rod_section(r, math.pi * r ** 4 / 2.0) if steel else tube(r, skeleton.TRUNK_WALL.get(frame))
             load = {'pelvis': couple * (0.5 if k < 2 else 1.0) * length,
                     'spine_roll': couple * length, 'spine': peak['spine'],
                     'torso': peak['waist'] + peak['shoulder'] if k == 0 else peak['shoulder'],
                     'neck': peak['neck']}[frame]
             out.append(('%s frame %d' % (frame, k), 'bend',
-                        length / 2.0 if frame == 'torso' and k == 1 else length, load, sec, mat, r))
+                        length / 2.0 if frame == 'torso' and k == 1 else length, load, sec, STEEL if steel else TUBE, r))
+    return out
+
+
+def _hips(peak):
+    """The members of a hip: the boom it hangs from, its fork - its crown in plates - and its cradle's trunnions."""
     r, pts = skeleton.BOOM
-    out.append(('boom', 'twist', math.dist(pts[0], pts[1]), peak['hip'], tube(r), TUBE, r))
+    out = [('boom', 'twist', math.dist(pts[0], pts[1]), peak['hip'], tube(r), TUBE, r)]
     for k, (a, b, r) in enumerate(skeleton.gimbal('hip_yaw')[0]):
         mode, load_nm = ('twist', peak['hip_yaw']) if k == 0 else (
             'bend', peak['hip'] * 0.5 if r >= 0.01 else peak['hip_yaw'])
@@ -117,14 +126,13 @@ def members(peak=None):
     for k, (a, b, r) in enumerate(skeleton.gimbal('hip_roll')[0]):
         length = math.dist(a, b)
         out.append(('hip cradle %d' % k, 'bend', length, peak['hip'] / cradle_span * length,
-                    (math.pi * r ** 4 / 4.0, math.pi * r ** 4 / 2.0, math.pi * r * r), STEEL, r))
-    for name, _rides, shape in skeleton.held('left_'):
-        if shape[0] == 'tube':
-            kind = drives.kind(name.replace('left_', '').rstrip('+'))
-            _t, a, b, r = shape
-            out.append((name.replace('left_', '') + ' strut', 'pull', math.dist(a, b),
-                        peak.get(kind, 0.0) / max(LEAST_M, math.hypot(a[1], a[2])),
-                        (math.pi * r ** 4 / 4.0, 0.0, math.pi * r * r), PAHT_CF, r))
+                    _rod_section(r, math.pi * r ** 4 / 2.0), STEEL, r))
+    return out
+
+
+def _bars(peak):
+    """The members of the linkages: each four-bar's crank, horn and rod, each parallel rod."""
+    out = []
     for kind, (_a, _b, r_c, _t0, horn, _b0, _z, _s) in linkage.PLANAR.items():
         pull = peak[kind] / horn
         for part, arm in (('crank', r_c), ('horn', horn)):
@@ -135,10 +143,31 @@ def members(peak=None):
         out.append(('%s rod' % kind, 'pull', length, pull, tube(linkage.ROD_R), ROD, 0.0))
     for kind, (geo, _stroke) in linkage.RODS.items():
         length, _x, crank, _t, horn, _b = geo
-        pull = peak[kind] / drives.motors(linkage.joints(kind)[0]) / min(crank, horn)
-        out.append(('%s rod' % kind, 'pull', length, pull,
+        out.append(('%s rod' % kind, 'pull', length, _rod_pull(peak, kind, crank, horn),
                     (math.pi * linkage.ROD_R ** 4 / 4.0, 0.0, math.pi * linkage.ROD_R ** 2), ROD, 0.0))
     return out
+
+
+def _rod_pull(peak, kind, crank, horn):
+    """N in the rod of `kind` at its one drive's peak, over the shorter of its arms."""
+    from machine.body import drives
+    return peak[kind] / drives.motors(linkage.joints(kind)[0]) / min(crank, horn)
+
+
+def members(peak=None):
+    """[(name, kind, length m, load, (I, J, A), material, c)] across bones, frames, gimbals and rods."""
+    from machine.body import drives
+    if peak is None:
+        peak = {k: 0.0 for k in drives.STACKS}
+    rods_n = sum(_rod_pull(peak, k, g[2], g[4]) for k, (g, _s) in linkage.RODS.items() if linkage.ROD_AT[k][0] in ('ankle', 'foot'))
+    struts = []
+    for name, _rides, shape in skeleton.held('left_'):
+        if shape[0] == 'tube':
+            kind = drives.kind(name.replace('left_', '').rstrip('+'))
+            _t, a, b, r = shape
+            struts.append((name.replace('left_', '') + ' strut', 'pull', math.dist(a, b),
+                           peak.get(kind, 0.0) / max(LEAST_M, math.hypot(a[1], a[2])), _rod_section(r), PAHT_CF, r))
+    return _limbs(peak, rods_n) + _frames(peak) + _hips(peak) + struts + _bars(peak)
 
 
 def _solid(r):
@@ -161,6 +190,21 @@ def _ring(centre, axis, r, half):
                   tube(r), CF_KG_M3)
 
 
+def _hip_pieces(side, s):
+    """`chassis`' pieces of `side`'s hip: its fork, its crown in plates, and its cradle of solid steel, a ring each."""
+    out = []
+    for stage in ('hip_yaw', 'hip_roll'):
+        tubes, rings = skeleton.gimbal(stage)
+        for k, (a, b, r) in enumerate(tubes):
+            a, b, crown = (s * a[0],) + tuple(a[1:]), (s * b[0],) + tuple(b[1:]), plate(2.0 * r, CROWN_W)
+            out.append((side + stage,) + (
+                _piece(a, b, _solid(r), STEEL_KG_M3) if stage == 'hip_roll' else
+                _piece(a, b, (crown, crown, 2.0 * r * CROWN_W) if k and r <= skeleton.CROWN_R else tube(r), CF_KG_M3)))
+        out += [(side + stage,) + _ring((s * c[0],) + tuple(c[1:]), skeleton.AXES[axis], r, half)
+                for c, axis, r, half in rings]
+    return out
+
+
 def chassis():
     """[(body, kg, centre, 3x3 inertia about it)]: the chassis each segment or stage carries, its frame, sized
     as `members` sizes it - each limb's bones, the trunk's frames and the boom stock tubes (`tube`), the spine
@@ -170,15 +214,7 @@ def chassis():
     out = []
     for side, s in (('left_', 1.0), ('right_', -1.0)):
         out += [(side + seg,) + _piece(a, b, tube(r), CF_KG_M3) for seg in skeleton.HUNG for a, b, r in skeleton.runs(seg, s)]
-        for stage in ('hip_yaw', 'hip_roll'):
-            tubes, rings = skeleton.gimbal(stage)
-            for k, (a, b, r) in enumerate(tubes):
-                a, b, crown = (s * a[0],) + tuple(a[1:]), (s * b[0],) + tuple(b[1:]), plate(2.0 * r, CROWN_W)
-                out.append((side + stage,) + (
-                    _piece(a, b, _solid(r), STEEL_KG_M3) if stage == 'hip_roll' else
-                    _piece(a, b, (crown, crown, 2.0 * r * CROWN_W) if k and r <= skeleton.CROWN_R else tube(r), CF_KG_M3)))
-            out += [(side + stage,) + _ring((s * c[0],) + tuple(c[1:]), skeleton.AXES[axis], r, half)
-                    for c, axis, r, half in rings]
+        out += _hip_pieces(side, s)
     for frame, (runs, rings) in skeleton.TRUNK.items():
         for k, pts in enumerate(runs):
             r = skeleton.TRUNK_R[frame][min(k, len(skeleton.TRUNK_R[frame]) - 1)]

@@ -104,7 +104,7 @@ ROWS = {
     'host/machine/aircraft/weather.py': {'reportConstantRedefinition': 1},
     'host/machine/body/cables.py': {'reportArgumentType': 14, 'reportCallIssue': 7, 'reportIndexIssue': 2, 'reportOperatorIssue': 10},
     'host/machine/body/dclink.py': {'reportArgumentType': 3, 'reportGeneralTypeIssues': 2, 'reportIndexIssue': 2},
-    'host/machine/body/drives.py': {'reportConstantRedefinition': 2, 'reportUnusedVariable': 1},
+    'host/machine/body/drives.py': {'reportConstantRedefinition': 2},
     'host/machine/body/looped.py': {'reportPrivateUsage': 2},
     'host/machine/body/mjcf.py': {'reportUnusedImport': 1},
     'host/machine/body/peripherals.py': {'reportPrivateUsage': 1, 'reportUnusedVariable': 1},

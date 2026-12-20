@@ -4,7 +4,7 @@ Separated from `peripherals.py` so every peripheral formula reads named, unit-be
 keeping `peripherals.py` concise and well within token budget.
 """
 
-#: Fieldbus timing, SEA observer share and wear-window ratios (`_build_peripherals`).
+#: Fieldbus timing, SEA observer share and wear-window ratios (`compile_peripherals`).
 THERMAL_BUS_TICKS = 10.0
 MAX_SYS_K_SHARE = 0.08
 SPIN_BUS_TICKS = 2.0

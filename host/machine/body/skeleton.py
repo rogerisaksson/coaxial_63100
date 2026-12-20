@@ -118,26 +118,30 @@ def gimbal(stage):
     return tubes, [((0.0, 0.0, at), 'z', r, half) for _x, at in legs]
 
 
+def _collared(kind, side, placed):
+    """[(name, what it rides, shape)] of `side`'s collars and struts on the kind `kind`'s drum (`HELD`), the drums
+    `placed` {joint: (rides, at, its axis)}; none for a trunk's on the right, or no drum."""
+    joint = kind if kind in placed else 'left_' + kind
+    if (joint == kind and side != 'left_') or joint not in placed:
+        return []                                      # the right's of a trunk's; no drum held
+    collars, struts = HELD[kind]
+    rides, at, letter = placed[joint]
+    end = (drives.output(joint) or (letter, 1.0))[1]
+    axis = tuple(end * v for v in AXES[letter])
+    r = drives.of(joint)[1].diameter / 2.0 + COLLAR_M
+    shapes = [('ring', tuple(p + a * along for p, a in zip(at, axis)), axis, r, half)
+              for along, half in collars] + [('tube', st[0], st[1], st[2] if len(st) > 2
+                                               else STRUT_R) for st in struts]
+    return [(kind if joint == kind else side + kind, rides.replace('left_', side), shape) for shape in shapes]
+
+
 def held(side):
     """[(name, segment or stage it rides, shape)]: `side`'s collars, struts and posts (`HELD`,
     `POSTS`) and its ankle's cross, each ('ring', centre, axis, radius, half) or ('tube', a, b,
     radius) in the frame it rides."""
     s = 1.0 if side == 'left_' else -1.0
     placed = {j: (rides, at, letter) for j, rides, at, letter in _drums()}
-    out = []
-    for kind, (collars, struts) in HELD.items():
-        joint = kind if kind in placed else 'left_' + kind
-        if (joint == kind and side != 'left_') or joint not in placed:
-            continue                                   # the right's of a trunk's; no drum held
-        rides, at, letter = placed[joint]
-        end = (drives.output(joint) or (letter, 1.0))[1]
-        axis = tuple(end * v for v in AXES[letter])
-        r = drives.of(joint)[1].diameter / 2.0 + COLLAR_M
-        shapes = [('ring', tuple(p + a * along for p, a in zip(at, axis)), axis, r, half)
-                  for along, half in collars] + [('tube', st[0], st[1], st[2] if len(st) > 2
-                                                   else STRUT_R) for st in struts]
-        name = kind if joint == kind else side + kind
-        out += [(name, rides.replace('left_', side), shape) for shape in shapes]
+    out = [row for kind in HELD for row in _collared(kind, side, placed)]
     for seg, posts in POSTS.items():
         out += [(side + seg + '_posts', side + seg, ('tube', a, b, POST_R)) for a, b in posts]
     stage, r, half = CROSS
@@ -212,18 +216,9 @@ def cans():
     return out
 
 
-def bodies():
-    """[(body, segment it rides, [geom xml])]: the robot's skeleton's parts, each its own welded body."""
-    out, laid = [], cans()
-    for joint, rides, _at, _axis in _drums():
-        out.append((joint + '_drum', rides, [_geom('cylinder', r, *_along(centre, axis, half))
-                                             for j, _r, centre, axis, r, half in laid if j == joint]))
-    for joint, (seg, at, _kg, radius, faces) in drives.boards().items():
-        out.append((joint + '_board', seg, [_geom('cylinder', radius,
-                                                  *_along(at, AXES[faces],
-                                                          drives.tall(joint) / 2.0))]))
-    out.append(('pelvis_boom', 'pelvis', [_geom('capsule', BOOM[0], a, b)
-                                          for a, b in zip(BOOM[1], BOOM[1][1:])]))
+def _links():
+    """[(body, what it rides, [geom xml])] of the four-bars' rods and horns, then the spur pairs."""
+    out = []
     for joint in [j for kind in linkage.PLANAR for j in linkage.joints(kind)]:
         crank, horn, pin, ball = linkage.four_bar(joint, {})
         out.append((joint + '_rod', (drives.mount(joint) or ('pelvis',))[0], [
@@ -238,56 +233,95 @@ def bodies():
         face = z + drives.length(joint) / 2.0
         apart = math.hypot(pivot[0] - x, pivot[1] - y)
         r = apart / (1.0 + linkage.GEARS[drives.kind(joint)])
-        out.append((joint + '_spurs', rides, [
-            _geom('cylinder', r, *_along((x, y, face), AXES['z'], 0.004)),             # known(form: a spur pair's pinion, 4 mm each way, m)
-            _geom('cylinder', apart - r, *_along((pivot[0], pivot[1], face), AXES['z'], 0.004))]))    # known(form: its wheel)
-    for side in ('left_', 'right_'):
-        s = 1.0 if side == 'left_' else -1.0
-        for stage in ('hip_yaw', 'hip_roll'):
-            tubes, rings = gimbal(stage)
-            out.append((side + stage + '_gimbal', side + stage, [
-                _geom('capsule', r, (s * a[0],) + a[1:], (s * b[0],) + b[1:])
-                for a, b, r in tubes] + [
-                _geom('cylinder', r, *_along((s * c[0],) + c[1:], AXES[axis], half))
-                for c, axis, r, half in rings]))
-        for seg in HUNG:
-            out.append((side + seg + '_bone', side + seg, [_geom('capsule', r, a, b)
-                                                            for a, b, r in runs(seg, s)]))
-        geoms = {}
-        for name, rides, shape in held(side) + ([(f + '_frame', f, sh) for f, sh in trunk()]
-                                                if side == 'left_' else []):
-            g = (_geom('cylinder', shape[3], *_along(shape[1], shape[2], shape[4]))
-                 if shape[0] == 'ring' else _geom('capsule', shape[3], shape[1], shape[2]))
-            geoms.setdefault((name + '_held', rides), []).append(g)
-        out += [(name, rides, g) for (name, rides), g in geoms.items()]
-        for kind in linkage.RODS:
-            r_side = side if side + linkage.ROD_AT[kind][0] in JOINTS else ('' if side == 'left_' else None)
-            if r_side is None:
-                continue
-            seg, hub, pin, bend, ball = rod(r_side, kind)
-            out.append((r_side + kind + '_rod', seg[1], [
-                _geom('capsule', CRANK_R, pin[:1] + hub[1:], pin),
-                _geom('capsule', linkage.ROD_R, pin, bend),
-                _geom('capsule', linkage.ROD_R, bend, ball)]))
-        for kind, (drive_r, joint_r, out_m) in linkage.BELTS.items():
-            joint = side + kind if side + kind in JOINTS else (kind if side == 'left_' and kind in JOINTS else None)
-            if joint is None:
-                continue
-            drum = next((d for d in _drums() if d[0] == joint), None)
-            seg = next(g for g in SEGMENTS if joint in [j for j, *_ in g[2]])
-            if drum is None or drum[1] != seg[1]:
-                continue
-            o, start = s * out_m, (drives.outlet(joint) or ('', drum[2]))[1]
-            out.append((joint + '_belt', seg[1], [_geom(
-                'capsule', max(drive_r, joint_r), (start[0] + o,) + tuple(start[1:]),
-                (seg[3][0] + o,) + tuple(seg[3][1:]))]))
-            if kind in linkage.BEVELS:
-                r = linkage.BEVELS[kind]
-                out.append((joint + '_bevel', seg[1], [
-                    _geom('capsule', r, start, (start[0] + s * r,) + tuple(start[1:])),
-                    _geom('capsule', r, start, (start[0],) + tuple(
-                        v + (b - v) * r / max(1e-9, abs(b - v) + 1e-12) for v, b in
-                        zip(start[1:], drum[2][1:])))]))
+        # known(form: a spur pair's wheels, 4 mm each way along their axes, m)
+        wheels = ((r, (x, y, face), 0.004), (apart - r, (pivot[0], pivot[1], face), 0.004))
+        out.append((joint + '_spurs', rides, [_geom('cylinder', wide, *_along(at, AXES['z'], half)) for wide, at, half in wheels]))
+    return out
+
+
+def _bones(side, s):
+    """[(body, what it rides, [geom xml])] of `side`'s hip's gimbals, its limbs' tubes and what holds its drums, the
+    trunk's frame with the left's; its x times `s`."""
+    out = []
+    for stage in ('hip_yaw', 'hip_roll'):
+        tubes, rings = gimbal(stage)
+        out.append((side + stage + '_gimbal', side + stage, [
+            _geom('capsule', r, (s * a[0],) + a[1:], (s * b[0],) + b[1:])
+            for a, b, r in tubes] + [
+            _geom('cylinder', r, *_along((s * c[0],) + c[1:], AXES[axis], half))
+            for c, axis, r, half in rings]))
+    for seg in HUNG:
+        out.append((side + seg + '_bone', side + seg, [_geom('capsule', r, a, b)
+                                                        for a, b, r in runs(seg, s)]))
+    geoms = {}
+    for name, rides, shape in held(side) + ([(f + '_frame', f, sh) for f, sh in trunk()]
+                                            if side == 'left_' else []):
+        g = (_geom('cylinder', shape[3], *_along(shape[1], shape[2], shape[4]))
+             if shape[0] == 'ring' else _geom('capsule', shape[3], shape[1], shape[2]))
+        geoms.setdefault((name + '_held', rides), []).append(g)
+    return out + [(name, rides, g) for (name, rides), g in geoms.items()]
+
+
+def _rods(side):
+    """[(body, what it rides, [geom xml])] of `side`'s bent rods, the trunk's with the left's."""
+    out = []
+    for kind in linkage.RODS:
+        r_side = side if side + linkage.ROD_AT[kind][0] in JOINTS else ('' if side == 'left_' else None)
+        if r_side is None:
+            continue
+        seg, hub, pin, bend, ball = rod(r_side, kind)
+        out.append((r_side + kind + '_rod', seg[1], [
+            _geom('capsule', CRANK_R, pin[:1] + hub[1:], pin),
+            _geom('capsule', linkage.ROD_R, pin, bend),
+            _geom('capsule', linkage.ROD_R, bend, ball)]))
+    return out
+
+
+def _on_side(kind, side):
+    """`side`'s joint of a kind, the trunk's one with the left's, None where there is none."""
+    return side + kind if side + kind in JOINTS else kind if side == 'left_' and kind in JOINTS else None
+
+
+def _belts(side, s):
+    """[(body, what it rides, [geom xml])] of `side`'s belts and bevels, the trunk's with the left's; its x times `s`."""
+    out = []
+    for kind, (drive_r, joint_r, out_m) in linkage.BELTS.items():
+        joint = _on_side(kind, side)
+        if joint is None:
+            continue
+        drum = next((d for d in _drums() if d[0] == joint), None)
+        seg = next(g for g in SEGMENTS if joint in [j for j, *_ in g[2]])
+        if drum is None or drum[1] != seg[1]:
+            continue
+        o, start = s * out_m, (drives.outlet(joint) or ('', drum[2]))[1]
+        out.append((joint + '_belt', seg[1], [_geom(
+            'capsule', max(drive_r, joint_r), (start[0] + o,) + tuple(start[1:]),
+            (seg[3][0] + o,) + tuple(seg[3][1:]))]))
+        if kind in linkage.BEVELS:
+            r = linkage.BEVELS[kind]
+            out.append((joint + '_bevel', seg[1], [
+                _geom('capsule', r, start, (start[0] + s * r,) + tuple(start[1:])),
+                _geom('capsule', r, start, (start[0],) + tuple(
+                    v + (b - v) * r / max(1e-9, abs(b - v) + 1e-12) for v, b in
+                    zip(start[1:], drum[2][1:])))]))
+    return out
+
+
+def bodies():
+    """[(body, segment it rides, [geom xml])]: the robot's skeleton's parts, each its own welded body."""
+    out, laid = [], cans()
+    for joint, rides, _at, _axis in _drums():
+        out.append((joint + '_drum', rides, [_geom('cylinder', r, *_along(centre, axis, half))
+                                             for j, _r, centre, axis, r, half in laid if j == joint]))
+    for joint, (seg, at, _kg, radius, faces) in drives.boards().items():
+        out.append((joint + '_board', seg, [_geom('cylinder', radius,
+                                                  *_along(at, AXES[faces],
+                                                          drives.tall(joint) / 2.0))]))
+    out.append(('pelvis_boom', 'pelvis', [_geom('capsule', BOOM[0], a, b)
+                                          for a, b in zip(BOOM[1], BOOM[1][1:])]))
+    out += _links()
+    for side, s in (('left_', 1.0), ('right_', -1.0)):
+        out += _bones(side, s) + _rods(side) + _belts(side, s)
     return out
 
 

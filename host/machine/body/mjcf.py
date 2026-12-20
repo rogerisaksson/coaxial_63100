@@ -169,15 +169,18 @@ def held_deg(joint):
     return float(_mj['held_deg'][_J_IDX[joint]])
 
 
+def _stopped(joint, spring):
+    """The joint's stops, deg, or None: its kind's travel, a rigid one's held width about its rest."""
+    if spring and spring[0] is None:
+        return spring[2] - held_deg(joint), spring[2] + held_deg(joint)
+    return drives.TRAVEL.get(kind(joint))
+
+
 def _joint(joint, axis, sign):
     """A joint's element: its drive's armature, its stops, its spring or its gearbox's drag."""
     from machine.world.physics import BACKDRIVE, REFLECTED
-    idx = _J_IDX[joint]
-    stop, spring = drives.TRAVEL.get(kind(joint)), drives.passive(joint)
-    if spring:
-        stiffness, _damp, rest = spring
-        hd = held_deg(joint)
-        stop = (rest - hd, rest + hd) if stiffness is None else stop
+    idx, spring = _J_IDX[joint], drives.passive(joint)
+    stop = _stopped(joint, spring)
     axes = {'x': (1, 0, 0), 'y': (0, 1, 0), 'z': (0, 0, 1)}
     s0 = float(_mj['servo_armature'][idx])
     peers = (idx,) + tuple(b if a == idx else a for a, b in _mj['pairs'] if idx in (a, b))
@@ -202,36 +205,122 @@ def _guarded(name):
             for k, (centre, around, along, half) in enumerate(guards.slabs(name))]
 
 
-def _mjcf(bones, free=True):
-    from machine.eyes import gimbal, sight
-    from machine.world.physics import CAMERA, PLACED, ROOM, SIGHT, STEP_S
-    eyed = bool(CAMERA or SIGHT)
-    shells = build.segments() if build.SHELLS else {}
-    kids, riders = {}, build.riders() if PLACED and not shells else {}
-    for seg in SEGMENTS:
-        kids.setdefault(seg[1], []).append(seg)
-    give = ' solref="%g %g" solimp="%g 0.95 %g"' % (SOLE_S, SOLE_DAMP, SOLE_SOFT, SOLE_WIDTH_M)
+#: A fleshless body's inertial: of no weight, not none.
+WEIGHTLESS = '<inertial pos="0 0 0" mass="1e-6" diaginertia="1e-10 1e-10 1e-10"/>'
+#: A contact's give: its time and damping, its softness to all but its width.
+GIVES = ' solref="%g %g" solimp="%g 0.95 %g"'
+#: How a geom of the robot grips what it meets, its friction left open.
+GRIP = ' contype="%d" conaffinity="%d" condim="4" friction="%%g %g %g"' % (ME, MEETS, TORSION_M, SOLE_ROLL_M)
+
+
+def _soles(name):
+    """The geoms under the segment `name` that touch the floor (`figure.contacts`), and a foot's lace's site."""
     edge = ' solref="%g %g" solimp="%g %g %g"' % (SOLE_S, SOLE_DAMP, SOLE_EDGE, SOLIMP_FULL, SOLE_WIDTH_M)
-    cloth = ' solref="%g %g" solimp="%g 0.95 %g"' % (SOLE_S, SOLE_DAMP, SOLE_SOFT, CLOTH_GIVE_M)
-    contacts = ' contype="1" conaffinity="2"'
-    parts = skeleton.bodies() if bones else []
+    out = ['<geom type="%s" size="%s" pos="%g %g %g"%s%s/>' % (
+        (shape, ' '.join('%g' % v for v in size)) + tuple(at) + (GRIP % FRICTION, edge))
+        for part, shape, size, at in undersides() if name.endswith(part)]
+    return out + (['<site name="lace_%s" pos="%g %g %g" size="0.005"/>' % ((name.split('_')[0],) + LACE_AT)]
+                  if name in ('left_foot', 'right_foot') else [])
 
-    ridden = set(build.riders()) | {rides for _part, rides, _g in parts}
 
-    def carried(at):
+def _skins(name):
+    """The geoms of the segment `name`'s skin (`figure.skin_of`), clothed where CLOTH covers it."""
+    part = name.split('_', 1)[1] if name.startswith(('left_', 'right_')) else name
+    cloth = GIVES % (SOLE_S, SOLE_DAMP, SOLE_SOFT, CLOTH_GIVE_M)
+    out = []
+    for radius, top, end in figure.skin_of(name):
+        shape = ('type="sphere" size="%g" pos="%g %g %g"' % ((radius,) + top) if top == end
+                 else 'type="capsule" size="%g" fromto="%s"' % (
+                     radius, ' '.join('%g' % v for v in top + end)))
+        out.append('<geom %s%s%s/>' % (shape, GRIP % CLOTH.get(part, FRICTION),
+                                        cloth if part in CLOTH else ''))
+    return out
+
+
+def _padded(name):
+    """The geoms of the segment `name`'s pads (`figure.PADS`), the pelvis' either side."""
+    out, give = [], GIVES % (PAD_S, PAD_DAMP, PAD_SOFT, figure.PAD_M)
+    for k, (part, axis, radius, toward, size, wide) in enumerate(figure.PADS):
+        for x in ((1.0, -1.0) if name == part == 'pelvis' else
+                  ((1.0 if name.startswith('left') else -1.0),) if name.endswith('_' + part) else ()):
+            at = figure.pad(axis, radius, toward, size, x)
+            shape = ('type="capsule" size="%g" fromto="%g %g %g %g %g %g"' % (
+                (size, at[0] - wide) + at[1:] + (at[0] + wide,) + at[1:]) if wide else
+                     'type="sphere" size="%g" pos="%g %g %g"' % ((size,) + at))
+            out.append('<geom name="%s_pad%d%s" %s%s priority="1"%s/>' % (
+                name, k, '' if x > 0 else 'r', shape, GRIP % CLOTH.get(part, FRICTION), give))
+    return out
+
+
+def _hung(m, kg):
+    """The inertial of a hem or the hair, `m` long and `kg`, at its end."""
+    gyr2 = round(0.5 * m ** 2, 4)
+    return '<inertial pos="0 %g 0" mass="%g" diaginertia="%g %g %g"/>' % (-m, kg, gyr2 * kg, gyr2 * kg, gyr2 * kg)
+
+
+def _hem(name):
+    """The trouser's hem on the shank `name`, a pendulum on two hinges; none on any other segment."""
+    if not name.endswith('_shank'):
+        return []
+    side = name[:-len('_shank')]
+    return ['<body name="%s_hem" pos="0 %g 0">' % (side, -HEM_AT)] + [
+        '<joint name="%s_hem_%s" axis="%s" stiffness="%g" damping="%g" armature="0" limited="true" '
+        'range="%g %g" solreflimit="%g 1"/>' % (side, ax, d, HEM_K, HEM_D, lo, hi, HEM_STOP_S)
+        for ax, d, lo, hi in (('x', '1 0 0', -HEM_FORE_DEG, HEM_BACK_DEG),
+                              ('z', '0 0 1', -HEM_SIDE_DEG, HEM_SIDE_DEG))] + [_hung(HEM_M, HEM_KG), '</body>']
+
+
+def _hair(name):
+    """The hair on the head, a pendulum on two hinges; none on any other segment."""
+    if name != 'head':
+        return []
+    return ['<body name="hair" pos="%g %g %g">' % HAIR_AT] + [
+        '<joint name="hair_%s" axis="%s" stiffness="%g" damping="%g" armature="0" limited="true" '
+        'range="%g %g"/>' % (ax, d, HAIR_K, HAIR_D, lo, hi)
+        for ax, d, lo, hi in (('x', '1 0 0', -HAIR_IN_DEG, HAIR_DEG),
+                              ('z', '0 0 1', -HAIR_SIDE_DEG, HAIR_SIDE_DEG))] + [_hung(HAIR_M, HAIR_KG), '</body>']
+
+
+class _Figure:
+    """The figure's bodies as XML: its segments with the `bones` of its skeleton and its drives welded on, `eyed` where
+    its eyes' cameras are asked for."""
+
+    def __init__(self, bones, eyed, placed):
+        self.shells = build.segments() if build.SHELLS else {}
+        self.riders = build.riders() if placed and not self.shells else {}
+        self.parts, self.eyed = skeleton.bodies() if bones else [], eyed
+        self.ridden = set(build.riders()) | {rides for _part, rides, _g in self.parts}
+        self.kids = {}
+        for seg in SEGMENTS:
+            self.kids.setdefault(seg[1], []).append(seg)
+
+    def _carried(self, at):
         """The drives' and the robot's skeleton's bodies riding `at`, welded."""
         out = ['<body name="%s_drive" pos="%g %g %g"><inertial pos="0 0 0" mass="%g" '
                'diaginertia="%g %g %g"/></body>' % ((joint,) + where + (kg,) + inertia)
-               for joint, kg, where, inertia in riders.get(at, ())]
-        return out + ['<body name="%s"><inertial pos="0 0 0" mass="1e-6" diaginertia="1e-10 '
-                      '1e-10 1e-10"/>%s</body>' % (part, ''.join(geoms))
-                      for part, rides, geoms in parts if rides == at]
+               for joint, kg, where, inertia in self.riders.get(at, ())]
+        return out + ['<body name="%s">%s%s</body>' % (part, WEIGHTLESS, ''.join(geoms))
+                      for part, rides, geoms in self.parts if rides == at]
 
-    def body(seg):
-        name, _parent, joints, offset, rest, share, com, gyr = seg
+    def _weight(self, seg):
+        """The segment's inertial: its shells' as built, else its share of the robot's weight less what rides it."""
+        name, _parent, _joints, _offset, _rest, share, com, gyr = seg
+        if self.shells:
+            return _inertial(*self.shells[name][:3])
+        # A kid's stages' drives come out of this segment's share: they rode it unstaged.
+        staged = [j for kid in self.kids.get(name, []) for j, _a, _s in kid[2][:-1]]
+        mass = share * MASS_KG - sum(kg for at in [name] + staged
+                                     for _j, kg, _at, _i in self.riders.get(at, ()))
+        return '<inertial pos="%g %g %g" mass="%g" diaginertia="%g %g %g"/>' % (
+            tuple(com) + (mass,) + tuple(mass * g * g for g in gyr))
+
+    def segment_xml(self, seg):
+        """The XML's lines of the segment `seg` and all that hangs from it."""
+        from machine.eyes import gimbal
+        name, _parent, joints, offset, rest = seg[:5]
         h = math.radians(rest) / 2.0
         # A stage something rides, a body of its own: the joints before it on the one before.
-        stages = [j for j, _a, _s in joints[:-1] if j in ridden]
+        stages = [j for j, _a, _s in joints[:-1] if j in self.ridden]
         out = ['<body name="%s" pos="%g %g %g" quat="%g 0 0 %g">' % (
             ((stages or [name])[0],) + tuple(offset) + (math.cos(h), math.sin(h)))]
         if seg[1] is None:
@@ -240,72 +329,23 @@ def _mjcf(bones, free=True):
             out.append(_joint(joint, axis, sign))
             if joint in stages:
                 k = stages.index(joint) + 1
-                out += ([_inertial(shells[joint][0], shells[joint][1], shells[joint][2])
-                         if joint in shells else
-                         '<inertial pos="0 0 0" mass="1e-6" diaginertia="1e-10 1e-10 1e-10"/>']
-                        + carried(joint)
-                        + ['<body name="%s">' % (stages[k] if k < len(stages) else name)])
-        # A kid's stages' drives come out of this segment's share: they rode it unstaged.
-        staged = [j for kid in kids.get(name, []) for j, _a, _s in kid[2][:-1]]
-        mass = share * MASS_KG - sum(kg for at in [name] + staged
-                                     for _j, kg, _at, _i in riders.get(at, ()))
-        out.append(_inertial(shells[name][0], shells[name][1], shells[name][2]) if shells else
-                   '<inertial pos="%g %g %g" mass="%g" diaginertia="%g %g %g"/>' % (
-            tuple(com) + (mass,) + tuple(mass * g * g for g in gyr)))
-        if name == 'head' and eyed:
-            out += gimbal.cameras()
-        out += carried(name)
-        grip = ' contype="%d" conaffinity="%d" condim="4" friction="%%g %g %g"' % (
-            ME, MEETS, TORSION_M, SOLE_ROLL_M)
-        for part, shape, size, at in undersides():
-            if name.endswith(part):
-                out.append('<geom type="%s" size="%s" pos="%g %g %g"%s%s/>' % (
-                    (shape, ' '.join('%g' % v for v in size)) + tuple(at)
-                    + (grip % FRICTION, edge)))
-        if name in ('left_foot', 'right_foot'):
-            out.append('<site name="lace_%s" pos="%g %g %g" size="0.005"/>' % (
-                (name.split('_')[0],) + LACE_AT))
-        part = name.split('_', 1)[1] if name.startswith(('left_', 'right_')) else name
-        for radius, top, end in figure.skin_of(name):
-            shape = ('type="sphere" size="%g" pos="%g %g %g"' % ((radius,) + top) if top == end
-                     else 'type="capsule" size="%g" fromto="%s"' % (
-                         radius, ' '.join('%g' % v for v in top + end)))
-            out.append('<geom %s%s%s/>' % (shape, grip % CLOTH.get(part, FRICTION),
-                                            cloth if part in CLOTH else ''))
-        for k, (part, axis, radius, toward, size, wide) in enumerate(figure.PADS):
-            for x in ((1.0, -1.0) if name == part == 'pelvis' else
-                      ((1.0 if name.startswith('left') else -1.0),) if name.endswith('_' + part) else ()):
-                at = figure.pad(axis, radius, toward, size, x)
-                shape = ('type="capsule" size="%g" fromto="%g %g %g %g %g %g"' % (
-                    (size, at[0] - wide) + at[1:] + (at[0] + wide,) + at[1:]) if wide else
-                         'type="sphere" size="%g" pos="%g %g %g"' % ((size,) + at))
-                out.append('<geom name="%s_pad%d%s" %s%s priority="1" solref="%g %g" solimp="%g 0.95 %g"/>' % (
-                    name, k, '' if x > 0 else 'r', shape, grip % CLOTH.get(part, FRICTION),
-                    PAD_S, PAD_DAMP, PAD_SOFT, figure.PAD_M))
-        out += _guarded(name) if shells else []
-        if name.endswith('_shank'):
-            side = name[:-len('_shank')]
-            hem_gyr2 = round(0.5 * HEM_M ** 2, 4)
-            out += ['<body name="%s_hem" pos="0 %g 0">' % (side, -HEM_AT)] + [
-                '<joint name="%s_hem_%s" axis="%s" stiffness="%g" damping="%g" armature="0" limited="true" '
-                'range="%g %g" solreflimit="%g 1"/>' % (side, ax, d, HEM_K, HEM_D, lo, hi, HEM_STOP_S)
-                for ax, d, lo, hi in (('x', '1 0 0', -HEM_FORE_DEG, HEM_BACK_DEG),
-                                      ('z', '0 0 1', -HEM_SIDE_DEG, HEM_SIDE_DEG))] + [
-                '<inertial pos="0 %g 0" mass="%g" diaginertia="%g %g %g"/>' % (
-                    -HEM_M, HEM_KG, hem_gyr2 * HEM_KG, hem_gyr2 * HEM_KG, hem_gyr2 * HEM_KG), '</body>']
-        if name == 'head':
-            hair_gyr2 = round(0.5 * HAIR_M ** 2, 4)
-            out += ['<body name="hair" pos="%g %g %g">' % HAIR_AT] + [
-                '<joint name="hair_%s" axis="%s" stiffness="%g" damping="%g" armature="0" limited="true" '
-                'range="%g %g"/>' % (ax, d, HAIR_K, HAIR_D, lo, hi)
-                for ax, d, lo, hi in (('x', '1 0 0', -HAIR_IN_DEG, HAIR_DEG),
-                                      ('z', '0 0 1', -HAIR_SIDE_DEG, HAIR_SIDE_DEG))] + [
-                '<inertial pos="0 %g 0" mass="%g" diaginertia="%g %g %g"/>' % (
-                    -HAIR_M, HAIR_KG, hair_gyr2 * HAIR_KG, hair_gyr2 * HAIR_KG, hair_gyr2 * HAIR_KG), '</body>']
-        for kid in kids.get(name, []):
-            out += body(kid)
+                out += ([_inertial(*self.shells[joint][:3]) if joint in self.shells else WEIGHTLESS]
+                        + self._carried(joint) + ['<body name="%s">' % (stages[k] if k < len(stages) else name)])
+        out.append(self._weight(seg))
+        out += gimbal.cameras() if name == 'head' and self.eyed else []
+        out += self._carried(name) + _soles(name) + _skins(name) + _padded(name)
+        out += (_guarded(name) if self.shells else []) + _hem(name) + _hair(name)
+        for kid in self.kids.get(name, []):
+            out += self.segment_xml(kid)
         return out + ['</body>'] * (1 + len(stages))
 
+
+def _mjcf(bones, free=True):
+    from machine.eyes import sight
+    from machine.world.physics import CAMERA, PLACED, ROOM, SIGHT, STEP_S
+    eyed = bool(CAMERA or SIGHT)
+    give = GIVES % (SOLE_S, SOLE_DAMP, SOLE_SOFT, SOLE_WIDTH_M)
+    contacts = ' contype="1" conaffinity="2"'
     # the robot's constraints' Jacobian dense, as MuJoCo's auto laid it for the robot alone: its room's
     # loose things' 36 dofs took it past its 60 to sparse, the robot's step's constraint solve 34 us where
     # 28 - asleep, they take no row
@@ -318,7 +358,7 @@ def _mjcf(bones, free=True):
          ] + (sight.assets() if eyed else []) + [
          '<worldbody>',
          ] + (sight.lights() if eyed else []) + floor.ground(contacts, give, TORSION_M)
-        + body(SEGMENTS[0])
+        + _Figure(bones, eyed, PLACED).segment_xml(SEGMENTS[0])
         + floor.rug(give, FRICTION, TORSION_M)
         + (room.furnish(contacts, textured=eyed, free=free) if ROOM else [])
         + ['</worldbody>', '<contact/>', '<actuator>']

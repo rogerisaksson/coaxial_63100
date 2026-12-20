@@ -68,6 +68,19 @@ def _part(name):
     return name.split('_', 1)[1] if name.startswith(('left_', 'right_')) else name
 
 
+def _seat(joint, k, name, parent, offset):
+    """(the segment or stage, where in its frame) the `k`-th joint of the segment `name` has its drive: where
+    `drives.mount` says, else on its axis - the first's on the `parent` at `offset`, a later one's at the segment's own."""
+    where = drives.mount(joint)
+    if where is None:
+        return (parent, tuple(offset)) if k == 0 and parent is not None else (name, (0.0, 0.0, 0.0))
+    rides, at = where[0], tuple(where[1])
+    if rides in STAGES and not STAGED:
+        hung = next(s for s in SEGMENTS if rides in [j for j, *_ in s[2]])
+        rides, at = hung[1], tuple(a + o for a, o in zip(at, hung[3]))
+    return rides, at
+
+
 def riders():
     """{segment: [(joint, kg, where in its frame, its inertia's diagonal)]}: each drive's assembly
     where it sits - mounted where `drives.mount` says, else on its joint's axis, a segment's first
@@ -79,16 +92,7 @@ def riders():
         for k, (joint, axis, _sign) in enumerate(joints):
             if drives.passive(joint):
                 continue
-            size, where = drives.of(joint)[1], drives.mount(joint)
-            if where is not None:
-                rides, at = where[0], tuple(where[1])
-                if rides in STAGES and not STAGED:
-                    hung = next(s for s in SEGMENTS if rides in [j for j, *_ in s[2]])
-                    rides, at = hung[1], tuple(a + o for a, o in zip(at, hung[3]))
-            elif k == 0 and parent is not None:
-                rides, at = parent, tuple(offset)
-            else:
-                rides, at = name, (0.0, 0.0, 0.0)
+            size, (rides, at) = drives.of(joint)[1], _seat(joint, k, name, parent, offset)
             kg, long = drives.mass(joint), drives.length(joint)
             about = kg * size.diameter ** 2 / 8.0
             across = kg * (3.0 * size.diameter ** 2 / 4.0 + long ** 2) / 12.0
@@ -145,9 +149,33 @@ def segments():
 _LAID = {}
 
 
+def _pieces(name, framed, on):
+    """[(kg, where, 3x3 inertia about it)] of what the segment or stage `name` is: its shells, its frame `framed`, its
+    guards, what it holds, its release, and the drives and boards `on` it."""
+    pieces = _shells(_part(name)) + framed + guards.pieces(name)
+    pieces += [(kg, at, [[0.0] * 3 for _ in range(3)]) for kg, at in HOLDS.get(_part(name), ())]
+    pieces += [(kg, (0.0, y, 0.0), [[0.0] * 3 for _ in range(3)])
+               for y, _r, _l, kg in ([RELEASES[_part(name)]] if _part(name) in RELEASES else [])]
+    return pieces + [(kg, at, [[i[k] if k == j else 0.0 for j in range(3)] for k in range(3)])
+                     for _joint, kg, at, i in on]
+
+
+def _summed(pieces):
+    """(kg, centre, inertia about it, the diagonal then xy, xz, yz) of `pieces` taken as one."""
+    kg = sum(p[0] for p in pieces)
+    centre = tuple(sum(p[0] * p[1][k] for p in pieces) / kg for k in range(3))
+    tensor = [[0.0] * 3 for _ in range(3)]
+    for m, at, own in pieces:
+        d = [at[k] - centre[k] for k in range(3)]
+        dd = sum(v * v for v in d)
+        for i in range(3):
+            for j in range(3):
+                tensor[i][j] += own[i][j] + m * ((dd if i == j else 0.0) - d[i] * d[j])
+    return kg, centre, (tensor[0][0], tensor[1][1], tensor[2][2], tensor[0][1], tensor[0][2], tensor[1][2])
+
+
 def _segments():
     on = riders()
-    out = {}
     names = [seg[0] for seg in SEGMENTS]
     laid = names + [k for k in on if k not in names]
     # A stage a drive rides (`drives.mount`) its drives' and its chassis' alone, in its own frame; a stage
@@ -155,25 +183,7 @@ def _segments():
     owner, framed = {j: seg[0] for seg in SEGMENTS for j, _a, _s in seg[2]}, {}
     for body, kg, at, own in structural.chassis() + [(body,) + piece for body, pieces in PRINTS.items() for piece in pieces]:
         framed.setdefault(body if body in laid else owner[body], []).append((kg, at, own))
-    for name in laid:
-        pieces = _shells(_part(name)) + framed.get(name, []) + guards.pieces(name)
-        pieces += [(kg, at, [[0.0] * 3 for _ in range(3)]) for kg, at in HOLDS.get(_part(name), ())]
-        pieces += [(kg, (0.0, y, 0.0), [[0.0] * 3 for _ in range(3)])
-                   for y, _r, _l, kg in ([RELEASES[_part(name)]] if _part(name) in RELEASES else [])]
-        pieces += [(kg, at, [[i[k] if k == j else 0.0 for j in range(3)] for k in range(3)])
-                   for _joint, kg, at, i in on.get(name, ())]
-        kg = sum(p[0] for p in pieces)
-        centre = tuple(sum(p[0] * p[1][k] for p in pieces) / kg for k in range(3))
-        tensor = [[0.0] * 3 for _ in range(3)]
-        for m, at, own in pieces:
-            d = [at[k] - centre[k] for k in range(3)]
-            dd = sum(v * v for v in d)
-            for i in range(3):
-                for j in range(3):
-                    tensor[i][j] += own[i][j] + m * ((dd if i == j else 0.0) - d[i] * d[j])
-        out[name] = (kg, centre, (tensor[0][0], tensor[1][1], tensor[2][2], tensor[0][1],
-                                  tensor[0][2], tensor[1][2]))
-    return out
+    return {name: _summed(_pieces(name, framed.get(name, []), on.get(name, ()))) for name in laid}
 
 
 def mass():

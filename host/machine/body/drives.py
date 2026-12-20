@@ -215,41 +215,50 @@ def size(kind):
         _SIZED[key] = _stack(kind)
     return _SIZED[key]
 
-def _mounts():
-    """Drive assembly mounts derived from `figure.SEGMENTS`, `linkage` and `[mounts]`."""
-    raw, out = _BUILD.get('mounts', {}), {}
-    j_info = {}
+def _left_joints():
+    """{kind: (its segment, that one's parent, the segment's place, its axis, the joint before it there or None)}, the
+    left side's and the trunk's."""
+    out = {}
     for seg in SEGMENTS:
         if seg[0].startswith('right_'):
             continue
         for idx, (j, ax, _s) in enumerate(seg[2]):
             prev = seg[2][idx - 1][0].replace('left_', '') if idx > 0 else None
-            j_info[j.replace('left_', '')] = (seg[0].replace('left_', ''),
-                                              (seg[1] or '').replace('left_', ''), seg[3], ax, prev)
+            out[j.replace('left_', '')] = (seg[0].replace('left_', ''),
+                                           (seg[1] or '').replace('left_', ''), seg[3], ax, prev)
+    return out
+
+
+def _placed(k, m, on, rows):
+    """Where the kind `k`'s assembly stands in the frame of `on` by its `[mounts]` entry `m`: as told, at a four-bar's
+    crank, a rod's hub, or on its axis; `rows` `_left_joints`."""
+    _seg, parent, offset, ax, _prev = rows[k]
+    if 'at' in m:
+        return tuple(float(v) for v in m['at'])
+    if 'z_m' in m:
+        cx, cy = linkage.PLANAR[k][0]
+        return cx, cy, float(m['z_m'])
+    if 'x_m' in m:
+        up, ahead = linkage.RODS[k][0][:2]
+        _r_seg, r_par, r_off, *_ = rows[linkage.ROD_AT[k][0]]
+        piv = r_off if on == r_par else (0.0, 0.0, 0.0)
+        return float(m['x_m']), round(up + piv[1] + float(m.get('dy_m', 0.0)), 6), round(piv[2] + ahead, 6)
+    piv = offset if on == parent else (0.0, 0.0, 0.0)
+    idx = 'xyz'.index(ax)
+    return tuple(round(v + (float(m.get('along_m', 0.0)) if i == idx else 0.0), 6) for i, v in enumerate(piv))
+
+
+def _mounts():
+    """Drive assembly mounts derived from `figure.SEGMENTS`, `linkage` and `[mounts]`."""
+    raw, out, rows = _BUILD.get('mounts', {}), {}, _left_joints()
     for k in STACKS:
-        seg_name, parent_name, offset, ax, prev = j_info[k]
+        _seg, parent, _offset, _ax, prev = rows[k]
         if k not in raw:
             out[k] = (prev, (0.0, 0.0, 0.0)) if prev else None
             continue
         m = raw[k]
-        on = str(m.get('on') or raw.get(linkage.ROD_AT.get(k, (k,))[0], {}).get('on', parent_name))
-        face = (str(m['face']),) if 'face' in m else ()
-        if 'at' in m:
-            at = tuple(float(v) for v in m['at'])
-        elif 'z_m' in m:
-            cx, cy = linkage.PLANAR[k][0]
-            at = (cx, cy, float(m['z_m']))
-        elif 'x_m' in m:
-            up, ahead = linkage.RODS[k][0][:2]
-            _r_seg, r_par, r_off, *_ = j_info[linkage.ROD_AT[k][0]]
-            piv = r_off if on == r_par else (0.0, 0.0, 0.0)
-            at = (float(m['x_m']), round(up + piv[1] + float(m.get('dy_m', 0.0)), 6), round(piv[2] + ahead, 6))
-        else:
-            piv = offset if on == parent_name else (0.0, 0.0, 0.0)
-            idx = 'xyz'.index(ax)
-            at = tuple(round(v + (float(m.get('along_m', 0.0)) if i == idx else 0.0), 6)
-                       for i, v in enumerate(piv))
-        out[k] = (on, at) + face
+        on = str(m.get('on') or raw.get(linkage.ROD_AT.get(k, (k,))[0], {}).get('on', parent))
+        out[k] = (on, _placed(k, m, on, rows)) + ((str(m['face']),) if 'face' in m else ())
     return out
 
 

@@ -120,11 +120,20 @@ def _term(found, limits):
     return drives.kind(found[0][0]), sign, low, high
 
 
+def _travel():
+    """{joint: its stops, deg} of the robot's joints `drives.TRAVEL` states."""
+    return {j: tuple(round(float(v), 6) for v in drives.TRAVEL[drives.kind(j)])
+            for j in figure.JOINTS if drives.kind(j) in drives.TRAVEL}
+
+
+def _against(stop):
+    """A stop as the opposite movement meets it, None where there is none."""
+    return None if stop is None else -stop
+
+
 def rows(limits=None):
     """{TERMS, TOWARD, ABSENT, LIMBS} laid from the robot's figure and `limits` (`drives.TRAVEL`)."""
-    if limits is None:
-        limits = {j: tuple(round(float(v), 6) for v in drives.TRAVEL[drives.kind(j)])
-                  for j in figure.JOINTS if drives.kind(j) in drives.TRAVEL}
+    limits = _travel() if limits is None else limits
     pair = limbs()
     found_terms, toward, absent, joints = {}, [], [], ({}, {})
     for part, stem, name, opposite, kind, vector, way in ANATOMY:
@@ -139,8 +148,7 @@ def rows(limits=None):
                 limb[j_kind] = its
         found_terms[(part, name)] = term
         if opposite:
-            found_terms[(part, opposite)] = (j_kind, -sign, None if high is None else -high,
-                                             None if low is None else -low)
+            found_terms[(part, opposite)] = (j_kind, -sign, _against(high), _against(low))
         else:
             toward.append((part, name))
             if low is not None and high is not None and low != -high:

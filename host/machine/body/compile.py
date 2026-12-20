@@ -307,6 +307,18 @@ def _twist_gait(v0, w_l, w0, walk_v, run_v, walk_hz, s_t):
     }
 
 
+def _leap_gait(st, fold_rad):
+    """A leap's touch, its rest and its landing: how far the leg shortens over a knee folded by `fold_rad`."""
+    leg_m = st['leg_m']
+    return {
+        'touch_n': round(st['unsprung_kg'] * G_M_S2, 1), 'touch_m': _r.TOUCH_PAD_SHARE * figure.PAD_M,
+        'rest_m_s': round(sqrt(_r.REST_DROP_PAD_SHARE * G_M_S2 * figure.PAD_M), 2),
+        'land_drop_m': round(leg_m - _knee_chord(degrees(fold_rad)), 3),
+        'land_short_m': round(leg_m - _knee_chord(2.0 * figure.STAND_KNEE), 3),
+        **_standing_jump(), **compile_laws.leap_extra(),
+    }
+
+
 def _gait(st):
     leg_m, mass_kg, w0 = st['leg_m'], st['mass'], st['omega']
     s_l, s_t = figure.SCALE, sqrt(figure.SCALE)
@@ -328,13 +340,6 @@ def _gait(st):
     m_eff = mass_kg + 2.0 * drives.armature('left_knee') / (r90 * r90)
     throw_acc = round((2.0 * drives.peak('left_knee') / r90 - st['weight']) / m_eff, 1)
     rhythm_g = _rhythm_gait(st, v0, w_l, s_t)
-    leap = {
-        'touch_n': round(st['unsprung_kg'] * G_M_S2, 1), 'touch_m': _r.TOUCH_PAD_SHARE * figure.PAD_M,
-        'rest_m_s': round(sqrt(_r.REST_DROP_PAD_SHARE * G_M_S2 * figure.PAD_M), 2),
-        'land_drop_m': round(leg_m - _knee_chord(degrees(fold_rad)), 3),
-        'land_short_m': round(leg_m - _knee_chord(2.0 * figure.STAND_KNEE), 3),
-        **_standing_jump(), **compile_laws.leap_extra(),
-    }
     brace_tuck, brace_ax, brace_lat = compile_laws.brace_poses()
     return {
         'leg_m': leg_m, 'mass_kg': mass_kg, 'leg_kg': st['leg'][0],
@@ -356,7 +361,7 @@ def _gait(st):
                       'ahead': 0.15, 'yaw_1_s': 0.5 * w_eso, 'throw_m_s2': throw_acc,
                       'low_m': round((figure.SHANK - figure.ANKLE_H - figure.PAD_M) / s_l, 2) * s_l,
                       'low_leg': 0.5, 'prop_on': 0.15, **compile_laws.impedance_extra()},
-        'loop': loop_g, 'leap': leap,
+        'loop': loop_g, 'leap': _leap_gait(st, fold_rad),
         'stride': {**_stride_gait(leg_m, v0, w_l, limb_k, walk_v, walk_hz, f_sw, fold_rad=fold_rad,
                                   mu=loop_g['mu'], w_eso=w_eso, modes_g=modes_g, rhythm_g=rhythm_g, s_t=s_t),
                    **compile_laws.stride_extra(s_l, s_t)},

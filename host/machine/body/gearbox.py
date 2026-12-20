@@ -109,7 +109,7 @@ class Boxes:
         return np.where(self.sprung, drives.AHEAD_WIND * torque / k
                         + drives.AHEAD_PLAY * self.gap * np.tanh(torque / PLAY_NM), 0.0)
 
-    def step(self, np, ctrl, q, qd, brake, dt, feed=None, limit=None, kp=None):
+    def step(self, np, ctrl, q, qd, brake, dt, feed=None, *, limit=None, kp=None):
         """The links' torques from the motors' `ctrl` with the links at `q` rad and `qd` rad/s
         through the step - the step's middle's, the start's and half a step of the last
         acceleration: against the start's the mesh's slope and the damping on a stale speed

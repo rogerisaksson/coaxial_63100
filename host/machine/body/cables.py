@@ -170,43 +170,42 @@ def _board_loc(frames, joint):
     return _motor_loc(frames, joint)
 
 
+def _crossed(seg_a, seg_b, parents):
+    """The segments a run from `seg_a` to `seg_b` crosses the joints of: up to what both hang from, then down."""
+    above = set(_ancestors(seg_a, parents))
+    lca = next(x for x in _ancestors(seg_b, parents) if x in above)
+    ways = []
+    for cur in (seg_a, seg_b):
+        way = []
+        while cur != lca:
+            way.append(cur)
+            cur = parents.get(cur)
+        ways.append(way)
+    return ways[0] + ways[1][::-1]
+
+
+def _apart(points, least):
+    """`points` in order without those within `least` m of the one kept before."""
+    out = []
+    for p in points:
+        if not out or _dist(out[-1], p) > least:
+            out.append(p)
+    return out
+
+
 def _routed_path(frames, parents, hoses, releases, seg_a, pt_a, seg_b, *, pt_b):
     """Kinematic skeleton-following cable run `(routed_m, raw_m, joints_crossed, has_qr)` between two points."""
-    anc_a, anc_b = _ancestors(seg_a, parents), _ancestors(seg_b, parents)
-    set_a = set(anc_a)
-    lca = next(x for x in anc_b if x in set_a)
-    up, cur = [], seg_a
-    while cur != lca:
-        up.append(cur)
-        cur = parents.get(cur)
-    down, cur = [], seg_b
-    while cur != lca:
-        down.append(cur)
-        cur = parents.get(cur)
-    down.reverse()
-    crossed = up + down
-    pivots = []
-    for f in crossed:
-        p = frames[f][0]
-        if not pivots or _dist(pivots[-1], p) > 1.0e-3:
-            pivots.append(p)
-    pts = [pt_a]
-    for p in pivots:
-        if _dist(pts[-1], p) > 1.0e-4:
-            pts.append(p)
-    if _dist(pts[-1], pt_b) > 1.0e-4:
-        pts.append(pt_b)
+    crossed = _crossed(seg_a, seg_b, parents)
+    pivots = _apart([frames[f][0] for f in crossed], 1.0e-3)
+    pts = _apart([pt_a] + pivots + [pt_b], 1.0e-4)
     raw_m = sum(_dist(a, b) for a, b in zip(pts[:-1], pts[1:]))
     jx = sum(1 for p in pivots if _dist(p, pt_a) > END_M and _dist(p, pt_b) > END_M)
     if jx == 0 and pivots:
         jx = 1
     routed = ROUTE_SLACK * raw_m + JOINT_FLEX_M * jx
-    for f in crossed:
-        base = _seg_base(f)
-        if base == 'shank' and 'knee' in hoses:
-            routed = max(routed, ROUTE_SLACK * raw_m + max(JOINT_FLEX_M, float(hoses['knee']['length']) - KNEE_RUN_M))
-        if base == 'forearm' and 'elbow' in hoses:
-            routed = max(routed, ROUTE_SLACK * raw_m + max(JOINT_FLEX_M, float(hoses['elbow']['length']) - ELBOW_RUN_M))
+    for hose, seg, run_m in (('knee', 'shank', KNEE_RUN_M), ('elbow', 'forearm', ELBOW_RUN_M)):
+        if hose in hoses and any(_seg_base(f) == seg for f in crossed):
+            routed = max(routed, ROUTE_SLACK * raw_m + max(JOINT_FLEX_M, float(hoses[hose]['length']) - run_m))
     has_qr = any(_seg_base(f) in releases for f in crossed)
     return max(MIN_SEG_M, routed), raw_m, jx, has_qr
 
