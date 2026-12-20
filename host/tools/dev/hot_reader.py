@@ -21,6 +21,8 @@ CORES = 'tools.cores.'
 #: What compiles a function it is given, by the module's name; what runs once, by a function's own.
 MAKERS = {'bodied': frozenset({'on_body', 'on_args', 'on_shapes'}), 'held': frozenset({'compiled', 'batched'})}
 ONCE = re.compile(r'^(__init__|main|_*(laid|lay|compiled?|compiles|glued)|_*re(laid|set|load)\w*|\w+_laid)$')
+#: What lays what a function it is handed gives once a key, and keeps it, by the keeper's own name.
+KEEPERS = frozenset({'kept', '_scratch'})
 #: What hands an array over, its elements not worked: a view or the layout C reads, a type.
 HANDS = frozenset({'asarray', 'ascontiguousarray', 'frombuffer', 'as_array', 'dtype', 'bool_', 'intp', 'float32', 'float64',
                    'int8', 'int16', 'int32', 'int64', 'uint8', 'uint16', 'uint32', 'uint64'})
@@ -81,6 +83,12 @@ def _own(body):
             else:
                 left.append(child)
     return nodes, inner
+
+
+def _laid_once(nodes):
+    """The ids of what `nodes` hand a keeper, by the last name of what is called: `kept` of `raster.kept(...)`."""
+    calls = [(n.func, n.args) for n in nodes if isinstance(n, ast.Call)]
+    return {id(a) for func, args in calls if getattr(func, 'attr', getattr(func, 'id', '')) in KEEPERS for a in args}
 
 
 def _inner(name, inner):
@@ -151,11 +159,11 @@ class Reader:
                 for f in [f for f in s.body if isinstance(f, DEFS)]:
                     self._function('%s.%s' % (s.name, f.name), s.name, f, env, inner)
 
-    def _function(self, name, owner, node, env, docs):
+    def _function(self, name, owner, node, env, docs, kept=False):
         doc = '' if isinstance(node, ast.Lambda) else ast.get_docstring(node) or ''
         cached = any('cache' in ast.unparse(d) for d in getattr(node, 'decorator_list', ()))
         self._unit(name, node.lineno, owner, node.body if isinstance(node.body, list) else [node.body], env, docs + [doc],
-                   KEPT if cached else NAMED_SO * bool(ONCE.match(name.rsplit('.', 1)[-1])))
+                   KEPT if cached or kept else NAMED_SO * bool(ONCE.match(name.rsplit('.', 1)[-1])))
 
     def _told(self, node, owner, env):
         """The unit or the import `node` names, dotted; '' where it names neither."""
@@ -253,8 +261,9 @@ class Reader:
         uses, twin = [use for use in uses if not spared or use[0] < spared], _twin(name, docs)
         self.units.append(Unit(name, at, bool(owner) and name.count('.') == 1 and '<' not in name, once, twin, uses,
                                *self._ties(nodes, given, owner, env)))
+        laid = _laid_once(nodes)
         for f in inner:
-            self._function(named[id(f)], owner, f, env, docs)
+            self._function(named[id(f)], owner, f, env, docs, id(f) in laid)
 
 
 def read(path, text):
