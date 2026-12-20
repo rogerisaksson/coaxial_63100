@@ -115,6 +115,10 @@ NASA's Power of 10 rules are held where MISRA C does not hold them already:
   unswitching the fastest. A lane loop that selects its row is kept whole too:
   split from its trigonometry it vectorised into gathers and `id_hem_anchor`
   ran a quarter slower.
+- Rule 1's path bound gives way the same way, in two functions.
+  `vs_grid_join_near` keeps 4 paths past 20 with the lines above, one loop
+  nest. `wbc_patch_caps` keeps 2: every step taken out of the caps' loop grew
+  the firmware's code, 9 to 190 % by the step, and none ran faster.
 
 ## Stack
 
