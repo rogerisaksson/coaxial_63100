@@ -16,6 +16,7 @@ import time
 from coaxial.comm import protocol
 from coaxial.comm.protocol import BootOp
 from coaxial.devices.boot import BLANK_UNIT
+from machine.process.tether import Limits
 from machine.rig import links
 from tools.emu.protocol_frames import frame
 from tools.emu.renode_home import found
@@ -28,18 +29,6 @@ RUN_SCRIPT, AHEAD_SCRIPT, RUN_LOG = 'run_%d.resc', 'warm_%d.resc', 'renode_%d.lo
 RUN_LOCK = 'renode_%d.config.lock'
 #: Where a core's GROUP_AFFINITY holds its group, bytes into Windows' SYSTEM_LOGICAL_PROCESSOR_INFORMATION_EX.
 GROUP_AT = 40
-
-
-class _Limits(ctypes.Structure if os.name == 'nt' else object):
-    """JOBOBJECT_EXTENDED_LIMIT_INFORMATION, its basic limits and I/O counters inline."""
-    if os.name == 'nt':
-        _fields_ = [('per_process_time', ctypes.c_int64), ('per_job_time', ctypes.c_int64),
-                    ('flags', ctypes.c_uint32), ('min_ws', ctypes.c_size_t),
-                    ('max_ws', ctypes.c_size_t), ('processes', ctypes.c_uint32),
-                    ('affinity', ctypes.c_size_t), ('priority', ctypes.c_uint32),
-                    ('scheduling', ctypes.c_uint32), ('io', ctypes.c_uint64 * 6),
-                    ('process_memory', ctypes.c_size_t), ('job_memory', ctypes.c_size_t),
-                    ('peak_process', ctypes.c_size_t), ('peak_job', ctypes.c_size_t)]
 
 
 def tied(process):
@@ -59,7 +48,7 @@ def tied(process):
     job = kernel.CreateJobObjectW(None, None)
     if not job:
         return None
-    limits = _Limits()
+    limits = Limits()
     limits.flags = 0x2400                                  # KILL_ON_JOB_CLOSE | DIE_ON_UNHANDLED_EXCEPTION
     ok_info = kernel.SetInformationJobObject(ctypes.c_void_p(job), 9, ctypes.byref(limits), ctypes.sizeof(limits))
     ok_proc = ok_info and kernel.AssignProcessToJobObject(ctypes.c_void_p(job), ctypes.c_void_p(int(process._handle)))

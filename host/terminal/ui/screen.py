@@ -20,7 +20,7 @@ from coaxial.errors import DeviceStateError, NoReplyError, RigError
 from machine.process import collector
 from machine.rig.modes import HARDWARE, SIMULATED
 from machine.rig import ansi
-from terminal.ui import bindings, refresh, sto, tty_out
+from terminal.ui import bindings, refresh, sto, tty_out, window
 from terminal.ui.beat import UI_HZ, Beat, aim, drawn_next, settled
 from terminal.ui.console import SELECT_KEYS, Keys, ignore
 from terminal.ui.rate import rate_of
@@ -114,7 +114,7 @@ def stamp_crosses(lines, width, inset=2):
 def panel_width():
     """The window less two, at least 60 - or 100 when this is not a terminal."""
     try:
-        return max(60, os.get_terminal_size().columns - 2)
+        return max(60, window.size().columns - 2)
     except OSError:
         return 100
 

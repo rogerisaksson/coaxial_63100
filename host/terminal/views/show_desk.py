@@ -14,7 +14,6 @@ eight of the ten channels, and the sweep waited on phase U for ever.
 """
 import argparse
 import collections
-import os
 import sys
 import time
 from typing import Any
@@ -25,7 +24,7 @@ from coaxial.errors import RigError
 from terminal.loader import answer
 from terminal.ui import screen as _screen
 from terminal.ui.screen import PORT, FEED_HZ, FPS_CAP, Feed, closing, mode_of, open_rig, run_view, say
-from terminal.ui import bindings
+from terminal.ui import bindings, window
 from terminal.ui.stage import frame_of, stage
 from terminal.ui.taskbar import room
 from terminal.views.desk.boxes import (buffer_box, chain_box, digital_box, legend,
@@ -112,7 +111,7 @@ class _Bridge:
         self.rig, self.layout, self.chain, self.params = rig, layout, chain, params
         # The bar fills the window: at 38 columns the face floated in the frame.
         try:
-            columns = os.get_terminal_size().columns
+            columns = window.size().columns
         except OSError:
             columns = 100
         self.bridge, self.board_view, self.held = desk.Desk(bar=bar_in(columns)), stage(), {}

@@ -39,6 +39,7 @@ from coaxial.comm import broker
 from machine.rig.links import NATIVE_URL
 from machine.process import placed
 from terminal.ui import bindings, crt_fx, crt_retro, phosphor, tty_out, tty_plane
+from terminal.ui.window import Staged
 from terminal.ui.chrome import Chrome, Crt, clock, hud_pack
 from terminal.ui.laid import Laid
 from terminal.ui.marquee import Marquee, ansi_text
@@ -71,7 +72,7 @@ def stage():
     """The console every view draws on. Plain and sequential when piped; on a terminal, the page's process
     placed a core apart from the robot's worker's and its drawing's (`machine.process.placed`)."""
     vt_on()
-    console = Console(highlight=False, theme=THEME)
+    console = Staged(highlight=False, theme=THEME)
     if console.is_terminal:
         placed.placed(ui=True)
     if console.is_terminal and console.color_system != 'truecolor':
@@ -79,8 +80,7 @@ def stage():
         # console with no COLORTERM it guesses 256 or 16 - the glow ramp's
         # 24-bit gradient was requantised to the palette's five cyans, a hard
         # iso-line across the board where 99 luma met 106.
-        console = Console(highlight=False, theme=THEME,
-                          color_system='truecolor')
+        console = Staged(highlight=False, theme=THEME, color_system='truecolor')
     return console
 
 

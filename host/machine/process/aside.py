@@ -17,7 +17,7 @@ import subprocess
 import sys
 import threading
 
-from machine.process import placed
+from machine.process import placed, tether
 from machine.errors import MachineError
 
 #: This tree's host directory: where `python -m machine.*` finds its packages.
@@ -93,6 +93,7 @@ class Aside:
                 release_shared(self)
                 raise
             assert p.stdin is not None and p.stdout is not None
+            tether.hold(p)
             self.process, self.into, self.out, self._listening = p, p.stdin, p.stdout, False
 
     def start(self):

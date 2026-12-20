@@ -19,7 +19,7 @@ import queue
 import time
 import weakref
 
-from machine.process import placed
+from machine.process import placed, tether
 
 #: Behind the wall by more than SLICE_S, a world runs one slice and drops the rest of its debt;
 #: held to its page, it runs LEAD_S of its time past what that has shown at the most, s, and refills
@@ -255,6 +255,7 @@ class Apart:
             proc = CONTEXT.Process(target=looped, daemon=True,
                                    args=(target, self._commands, self._states, self._shown) + args)
             proc.start()
+            tether.hold(proc)               # ended with this process however it ends (`tether`)
             self._process = proc
             _let_go((self._states,) + self._kept)
         except BaseException:

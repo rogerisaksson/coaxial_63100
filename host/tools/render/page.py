@@ -33,6 +33,7 @@ from machine.rig import ansi
 from terminal.ui import console as keys_module
 from terminal.ui import screen as screen_module
 from terminal.ui import stage as stage_module
+from terminal.ui import window
 
 #: The pages a --frames run waits for their drawing unless told --live (their drawing apart, never waited for on a
 #: terminal): --live is theirs alone.
@@ -145,7 +146,7 @@ def _kept(drawn, timed):
 
 #: What a page is drawn with and `frame` puts its own in the place of: (whose, the name).
 PUT = ((stage_module, 'stage'), (keys_module, 'Keys'), (screen_module, 'Keys'), (Live, 'update'), (shutil, 'get_terminal_size'),
-       (os, 'get_terminal_size'), (stage_module.Tube, 'update'))
+       (os, 'get_terminal_size'), (stage_module.Tube, 'update'), (window, 'size'), (window, 'shown'))
 
 
 @contextlib.contextmanager
@@ -211,7 +212,7 @@ def frame(name, width=150, height=44, frames=12, port=None, keys='', fed=None, *
     argv = ((['--port', port] if port else ['--simulated']) + ['--frames', str(frames)]
             + (['--keys', keys] if keys else []) + (['--live'] if live and name in LIVE else []) + list(extra))
     try:
-        with _stood_in((sized, stand_in, stand_in, update, told, told, tubed)):
+        with _stood_in((sized, stand_in, stand_in, update, told, told, tubed, told, told)):
             module = importlib.import_module(PAGES[name])
             ours: dict[str, tuple[Any, bool]] = {'stage': (sized, True), 'Keys': (stand_in, False)}
             if viewed is not None and getattr(module, 'run_view', None) is view:

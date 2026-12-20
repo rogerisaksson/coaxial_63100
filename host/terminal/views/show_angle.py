@@ -13,7 +13,6 @@ and the degrees that follow from them - no value is expected of a shaft angle,
 as none is of a voltage.
 """
 import argparse
-import os
 import sys
 import time
 from contextlib import suppress
@@ -30,7 +29,7 @@ from terminal.ui import aspect as _aspect, screen as _screen
 from terminal.ui.demo import stop_motor, sweep_motor
 from terminal.ui.screen import (PORT, FEED_HZ, FPS_CAP, Feed, Freshness, closing, mode_of, open_rig, run_view,
                                 say, steady)
-from terminal.ui import bindings, taskbar
+from terminal.ui import bindings, taskbar, window
 from terminal.ui.stage import frame_of, hud, stage
 
 _screen.CHATTER = False     # the boot bar replaced the scroll
@@ -236,7 +235,7 @@ class _Dial:
         self.feed: Any = None
         say('ok', 'cell', '%.2f tall, %s' % self.aspect)
         try:
-            columns = os.get_terminal_size().columns
+            columns = window.size().columns
         except OSError:
             columns = 0
         scales, width, _tall = fit(columns, 0, self.forced)

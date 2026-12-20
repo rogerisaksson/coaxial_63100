@@ -316,8 +316,65 @@ def test_a_dead_owners_port_goes_to_one_process(report):
                  (told_lost, refused[:80]))
 
 
+#: A page whose console no longer answers, as `machine.process.tether` meets it: a child held, the shell watched,
+#: the child's number told, then a wait for good - the console call that never returned. One line: cmd ends
+#: a command at its line's end.
+_STUCK = ('import subprocess, sys, time; '
+          'from machine.process import tether; '
+          'child = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(120)"]); '
+          'tether.hold(child); '
+          'tether.watch(); '
+          'print(child.pid, flush=True); '
+          'time.sleep(120)')
+#: In a console of its own: the window as os and as `terminal.ui.window` ask it, and the page's console against
+#: rich's own, each as a line.
+_SIZES = ('import os, sys\n'
+          'from rich.console import Console\n'
+          'from terminal.ui import window\n'
+          'said = [tuple(os.get_terminal_size()), tuple(window.size())] + [\n'
+          '    (tuple(window.Staged(**kw).size), tuple(Console(**kw).size)) for kw in ({}, {"width": 70}, {"height": 9})]\n'
+          'open(sys.argv[1], "w").write(repr(said))\n')
+
+
+def test_a_page_whose_terminal_is_gone_ends(report):
+    """`machine.process.tether`: a page whose shell is gone ends, and the processes it started with it, though its
+    console never answers - VS Code's stopped reading a page's output, and its flight and four Renodes ran on after
+    the terminal was closed. And the page's window asked as rich asks it, with the interpreter let go
+    (`terminal.ui.window`): the same columns and rows in a console of its own. Windows' alone: elsewhere the
+    terminal's SIGHUP ends the page's process group."""
+    import os
+    import subprocess
+    import tempfile
+    import time
+
+    import psutil
+    if os.name != 'nt':
+        report.skip('a page whose terminal is gone ends', 'the terminal\'s SIGHUP ends the process group here')
+        return
+    with subprocess.Popen(['cmd', '/c', sys.executable, '-X', 'utf8', '-c', _STUCK], stdout=subprocess.PIPE, text=True,
+                          env=dict(os.environ, PYTHONPATH=os.pathsep.join(sys.path))) as shell:
+        child = int((shell.stdout or io.StringIO()).readline() or 0)
+        page = [p for p in psutil.Process(shell.pid).children() if 'python' in p.name().lower()]
+        shell.kill()
+    until = time.monotonic() + 30.0
+    while time.monotonic() < until and (psutil.pid_exists(child) or any(p.is_running() for p in page)):
+        time.sleep(0.1)
+    report.check('the shell gone, the page ended and the process it held with it', child and page and not
+                 psutil.pid_exists(child) and not any(p.is_running() for p in page),
+                 (child, [p.pid for p in page], round(until - time.monotonic(), 1)))
+    with tempfile.TemporaryDirectory() as folder:
+        said = os.path.join(folder, 'said.txt')
+        shown = subprocess.STARTUPINFO(dwFlags=subprocess.STARTF_USESHOWWINDOW, wShowWindow=0)
+        subprocess.run([sys.executable, '-X', 'utf8', '-c', _SIZES, said], creationflags=subprocess.CREATE_NEW_CONSOLE,
+                       startupinfo=shown, env=dict(os.environ, PYTHONPATH=os.pathsep.join(sys.path)), timeout=60)
+        with open(said, encoding='utf-8') as f:
+            sizes = eval(f.read())    # the child's own repr of tuples of ints
+    report.check("the window as os asks it, and the page's console's as rich's own",
+                 sizes[0] == sizes[1] and all(a == b for a, b in sizes[2:]), sizes)
+
+
 ROSTER = (test_unloader_renode_teardown_counts_and_messages, test_spares_are_taken_whole_and_none_left_behind,
-          test_a_dead_owners_port_goes_to_one_process)
+          test_a_dead_owners_port_goes_to_one_process, test_a_page_whose_terminal_is_gone_ends)
 
 
 def main(argv=None):

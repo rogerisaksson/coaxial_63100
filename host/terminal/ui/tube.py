@@ -13,10 +13,10 @@ import ctypes
 import math
 import os
 import re
-import shutil
 import sys
 import time
 
+from terminal.ui import window
 from terminal.ui.tty_out import CURSOR_HOME
 
 _RGB_ESC = re.compile(r'\x1b\[(38|48);2;(\d+);(\d+);(\d+)m')
@@ -192,7 +192,7 @@ def off_frame(lines):
 def _played(frame, seconds):
     if seconds <= 0.0:
         return
-    width, height = shutil.get_terminal_size()
+    width, height = window.shown()
     began = time.monotonic()
     while (u := (time.monotonic() - began) / seconds) < 1.0:
         sys.stdout.write(HOME + '\n'.join(frame(u, width, height)[:height]))
@@ -203,7 +203,7 @@ def _played(frame, seconds):
 def on():
     """What the console shows kept on the alternate screen; the tube opens on the first frame drawn."""
     OPENING[0] = seen()
-    width, height = shutil.get_terminal_size()
+    width, height = window.shown()
     sys.stdout.write(ALT + HIDE + HOME + '\n'.join(_grey(OPENING[0], width, height)))
     sys.stdout.flush()
 

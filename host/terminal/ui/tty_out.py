@@ -362,7 +362,7 @@ class Writer:
             if at is not None and began - at > self._late:
                 stalls.missed('late', began - at)
             if self._trace is not None:
-                size = len(prepared) if isinstance(prepared, (bytes, str)) else 0
+                size = len(prepared[0]) if isinstance(prepared, tuple) else 0   # its data, where it goes (`prepare_write`)
                 self._trace.write('%.6f %.6f %d %.6f\n' % (began, ended, size, -1.0 if at is None else at))
                 self._trace.flush()
             with self._cond:

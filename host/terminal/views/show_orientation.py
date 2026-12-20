@@ -12,7 +12,6 @@ Nothing here judges an orientation: it shows the quaternion the part reported
 and the angles that follow from it.
 """
 import argparse
-import os
 import sys
 import threading
 import time
@@ -26,7 +25,7 @@ from coaxial.graphics import card, quat_panel
 from coaxial.errors import RigError
 from terminal.loader import answer
 from terminal.ui import ahead
-from terminal.ui import bindings, console as _console, screen as _screen
+from terminal.ui import bindings, console as _console, screen as _screen, window
 from terminal.ui.console_mouse import WHEEL_STEP
 from terminal.ui.screen import (PORT, FEED_HZ, FPS_CAP, Feed, Freshness, closing, mode_of, open_rig, run_view,
                                 say)
@@ -88,7 +87,7 @@ def canvas(args):
         return args.width, args.height
 
     try:
-        size = os.get_terminal_size()
+        size = window.size()
         width, height = size.columns, size.lines - 4
     except OSError:
         width, height = PIPED_COLS, PIPED_ROWS         # not a terminal: still worth drawing

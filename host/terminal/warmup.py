@@ -18,6 +18,7 @@ from coaxial.draw.cross_section import BRAILLE, BRAILLE_BITS, DOTS_X, LED_PITCH
 from terminal.compiling import SPIN, SPIN_HZ
 from terminal.ui.chrome import Chrome, Crt
 from terminal.ui.console import Keys
+from machine.process import tether
 from terminal.ui.laid import Laid
 from terminal.ui.screen import FPS_CAP, paced
 from terminal.ui.stage import band_of, curtain, stage
@@ -84,6 +85,7 @@ def _warm_robot_meshes(step):
     proc = subprocess.Popen(
         [sys.executable, '-X', 'utf8', '-c', code], cwd=host, env=env,
         stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True, encoding='utf-8', errors='replace')
+    tether.hold(proc)
     with _PROCS_LOCK:
         if _PROCS_GEN[0] != gen:
             aborted = True

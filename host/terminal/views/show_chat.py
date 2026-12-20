@@ -31,6 +31,7 @@ from terminal.ui import bindings
 from terminal.ui.laid import Laid
 from terminal.ui.recorder import SPIN
 from terminal.ui.console import Keys
+from machine.process import tether
 from terminal.ui.screen import PORT, ENTER_KEYS, paced
 from terminal.ui.chrome import Chrome
 from terminal.ui.stage import boot, curtain, header, hud, stage
@@ -275,6 +276,7 @@ class _Claude:
         proc = subprocess.Popen(cmd, cwd=self.root, stdout=subprocess.PIPE,
                                 stderr=subprocess.PIPE, text=True,
                                 encoding='utf-8', errors='replace')
+        tether.hold(proc)
         self.proc = proc
         answer, said = [], []
         drained = None

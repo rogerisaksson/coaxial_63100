@@ -35,7 +35,7 @@ import time
 import traceback
 import types
 
-from machine.process import collector, placed
+from machine.process import collector, placed, tether
 from machine.process.apart import CONTEXT
 from terminal.ui import frame_trace
 
@@ -152,6 +152,7 @@ class Ahead:
             proc = CONTEXT.Process(target=serve, daemon=True,
                                    args=(self._asks, self._drawn, module, function, laid))
             proc.start()
+            tether.hold(proc)
             self._process = proc
         except BaseException:
             for each in (self._asks, self._drawn):

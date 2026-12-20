@@ -54,8 +54,9 @@ def _drawing_first(argv):
 if __name__ == '__main__':
     atexit.register(_gone)                  # before any other is, so after them all
     if sys.stdin.isatty() and '--frames' not in sys.argv:
-        from machine.process import placed
+        from machine.process import placed, tether
         placed.interactive()
+        tether.watch()              # a terminal closed whose console no longer answers ends the page all the same
     _drawing_first(sys.argv[1:])
     from .loader import main
     ANSWER[0] = _answered(main)
