@@ -41,6 +41,7 @@ from machine.eyes import stacked
 from machine.eyes.gimbal import DOWN_DEG, EYES
 from machine.eyes.voxels import CELL_M, FAR_M, NEAR_M
 from machine.eyes.stereo import FOVY_DEG, H, W
+from machine.eyes.things import Things as Things, keyed as keyed, patched as patched, things
 
 _LAW = kernel.node('assimilate-semantic-quadrics', 'quadric-registry')
 _BLIND = kernel.node('specialize-with-blindspot-memory-persistence', 'blindspot-memory')
@@ -182,7 +183,7 @@ def seen(slots, looks, head, t, everywhere=False, kept=None, changed=None):
     else what the robot's eyes' frustum shows. In C past its classes (`_seen_c`), numpy's own below for a
     twin; its boxes kept on `kept` and restacked where `changed` (the rows not the same objects as the last
     look's, the robot's vision apart's), else stacked whole."""
-    r, kinds = slots['rows'], slots['kinds']
+    r = slots['rows']
     boxes, dirty = (stacked.stack(looks), True) if changed is None else stacked.restacked(kept, looks, changed)
     names, centre, half, R, ids, clear = boxes
     names = stacked.classed(slots, names, centre, half, R, clear, dirty)
@@ -195,75 +196,98 @@ def seen(slots, looks, head, t, everywhere=False, kept=None, changed=None):
         return _seen_c(core, slots, names, centre, half, R, ids, clear=clear, live=live, head=head, t=t, everywhere=everywhere)
     eye, turn = _eye(head)
     looked = np.ones(len(names), bool) if everywhere else seen_of(centre, half, R, eye, turn)
-    names, centre, half, R, ids, clear = (list(compress(names, looked)), centre[looked], half[looked], R[looked], ids[looked],
-                                         clear[looked])
-    var, salience, vel, last = r['var'], r['salience'], r['vel'], r['last']
-    seen_at, swell, drift = r['seen_at'], r['swell'], r['drift']
-    matched = np.zeros(len(live), bool)
-    touched = np.zeros(len(live), bool)
-    ahead = r['centre'][live] + vel[live] * (t - seen_at[live])[:, None]
-    scale = var[live] + CELL2
-    code = {}
-    codes = np.array([code.setdefault(n, len(code)) for n in names], int)
-    slot_codes = np.array([code.get(kinds[i], -1) for i in live], int)
-    lid = r['id'][live].copy()
-    alike = codes[:, None] == slot_codes[None, :]
-    d2 = np.where(alike, _w2(centre, half, ahead, r['half'][live], scale), np.inf)
-    known = (ids[:, None] > 0) & (ids[:, None] == lid[None, :])
-    d2 = np.where(known.any(axis=1)[:, None], np.where(known, 0.0, np.inf), d2)
+    look = (list(compress(names, looked)), centre[looked], half[looked], R[looked], ids[looked], clear[looked])
+    return _seen_np(slots, look, live, t, eye, turn)
+
+
+def _seen_np(slots, look, live, t, eye, turn):
+    """`seen`'s look in numpy past its things' classes: `look` the shown things' (names, centres, halves, rotations, ids,
+    clears), each in turn into the nearest of the slots `live` within the gate, else a new one."""
+    r, (names, centre, half, R, ids, clear) = slots['rows'], look
+    pairs = _pairs(slots, look, live, t)
+    d2, known, matched, touched = pairs['d2'], pairs['known'], pairs['matched'], pairs['touched']
     if len(live) and len(names):
         best = d2.argmin(axis=1)
         if (d2[np.arange(len(names)), best] <= GATE).all() and len(np.unique(best)) == len(best):
             return _matched(slots, live, best, matched, known, names, centre, half=half, R=R, clear=clear, t=t, eye=eye, turn=turn)
-    free = iter(np.flatnonzero(on == 0.0))
+    free = iter(np.flatnonzero(r['on'] == 0.0))
     for k, name in enumerate(names):
         best = int(d2[k].argmin()) if len(live) else -1
         if best >= 0 and d2[k, best] <= GATE:
             i, matched[best], touched[best], d2[:, best] = int(live[best]), True, True, np.inf
-            kinds[i] = name
-            dt, move = max(t - seen_at[i], 1e-9), centre[k] - r['centre'][i]
-            drift[i] += float(move @ move) / (var[i] + CELL2)
-            moving = float(drift[i] > MOVING)
-            gain = max(moving + (1.0 - moving) * var[i] / (var[i] + CELL2), float(known[k, best]))
-            r['moving'][i], vel[i] = moving, moving * (centre[k] - last[i]) / dt
-            r['centre'][i] += gain * move
-            r['half'][i] += gain * (half[k] - r['half'][i])
-            r['R'][i], var[i], r['clear'][i] = R[k], (1.0 - gain) * var[i] + moving * CELL2, clear[k]
-            salience[i] += HIT
-            last[i], seen_at[i], swell[i], r['shown'][i] = centre[k], t, 0.0, 1.0
+            slots['kinds'][i] = name
+            _filtered(r, i, (centre[k], half[k], R[k], clear[k]), t, float(known[k, best]))
             continue
         i = next(free, None)
         evicted = i is None
         if evicted:
-            i = int(np.argmin(np.where(on > 0.0, salience, np.inf)))
+            i = int(np.argmin(np.where(r['on'] > 0.0, r['salience'], np.inf)))
         for (field, _type, _shape), v in zip(SLOT, (1.0, 0, centre[k], half[k], R[k], CELL2, HIT, 0.0, centre[k], t, 0.0,
                                                     0.0, 0.0, 1.0, ids[k], clear[k])):
             r[field][i] = v
-        kinds[i] = name
+        slots['kinds'][i] = name
         if evicted:
-            # none free: the least salient's; later things in this look meet it as its new thing
-            js = np.flatnonzero(live == i)
-            if len(js):
-                j = int(js[0])
-                old_id = int(lid[j])
-                matched[j], touched[j] = False, True
-                slot_codes[j], ahead[j], scale[j], lid[j] = codes[k], centre[k], CELL2 + CELL2, ids[k]
-                if k + 1 < len(names):
-                    alike[k + 1:, j] = codes[k + 1:] == codes[k]
-                    known[k + 1:, j] = (ids[k + 1:] > 0) & (ids[k + 1:] == ids[k])
-                    any_k = known[k + 1:].any(axis=1)
-                    d2[k + 1:, j] = np.where(
-                        alike[k + 1:, j] & ~any_k,
-                        _w2(centre[k + 1:], half[k + 1:], ahead[j:j + 1], half[k:k + 1], scale[j:j + 1])[:, 0], np.inf)
-                    re_row = (ids[k + 1:] > 0) & ((ids[k + 1:] == old_id) | (ids[k + 1:] == ids[k]))
-                    for q in (k + 1 + np.flatnonzero(re_row)).tolist():
-                        if known[q].any():
-                            d2[q] = np.where(known[q] & ~matched, 0.0, np.inf)
-                        else:
-                            d2[q] = np.where(
-                                alike[q] & ~matched,
-                                _w2(centre[q:q + 1], half[q:q + 1], ahead, r['half'][live], scale)[0], np.inf)
+            _evicted(pairs, look, k, np.flatnonzero(live == i), r['half'][live])
     return _missed(slots, live, touched, t, eye, turn)
+
+
+def _pairs(slots, look, live, t):
+    """The things of `look` against the slots `live`: their distances squared `d2` (n, m), inf for another class, 0 alone
+    for a `known` id; which are `alike`; each slot's centre `ahead`, its `scale`, class and id; those matched or touched."""
+    r, (names, centre, half), ids, code = slots['rows'], look[:3], look[4], {}
+    ahead = r['centre'][live] + r['vel'][live] * (t - r['seen_at'][live])[:, None]
+    scale = r['var'][live] + CELL2
+    codes = np.array([code.setdefault(n, len(code)) for n in names], int)
+    slot_codes = np.array([code.get(slots['kinds'][i], -1) for i in live], int)
+    lid = r['id'][live].copy()
+    alike = codes[:, None] == slot_codes[None, :]
+    d2 = np.where(alike, _w2(centre, half, ahead, r['half'][live], scale), np.inf)
+    known = (ids[:, None] > 0) & (ids[:, None] == lid[None, :])
+    return {'d2': np.where(known.any(axis=1)[:, None], np.where(known, 0.0, np.inf), d2), 'known': known, 'alike': alike,
+            'ahead': ahead, 'scale': scale, 'codes': codes, 'lid': lid,
+            'matched': np.zeros(len(live), bool), 'touched': np.zeros(len(live), bool)}
+
+
+def _filtered(r, i, box, t, known):
+    """The slot `i` of the rows `r` filtered by the thing matched to it, `box` its (centre, half, rotation, clear), whole
+    where its id is the slot's (`known` 1.0)."""
+    centre, half, R, clear = box
+    var, dt, move = r['var'], max(t - r['seen_at'][i], 1e-9), centre - r['centre'][i]
+    r['drift'][i] += float(move @ move) / (var[i] + CELL2)
+    moving = float(r['drift'][i] > MOVING)
+    gain = max(moving + (1.0 - moving) * var[i] / (var[i] + CELL2), known)
+    r['moving'][i], r['vel'][i] = moving, moving * (centre - r['last'][i]) / dt
+    r['centre'][i] += gain * move
+    r['half'][i] += gain * (half - r['half'][i])
+    r['R'][i], var[i], r['clear'][i] = R, (1.0 - gain) * var[i] + moving * CELL2, clear
+    r['salience'][i] += HIT
+    r['last'][i], r['seen_at'][i], r['swell'][i], r['shown'][i] = centre, t, 0.0, 1.0
+
+
+def _evicted(pairs, look, k, at, halves):
+    """The `pairs` of the things after the `k`th of `look` against the live slot `at` (none where it came this look): none
+    was free, it was the least salient and is that thing's now; `halves` the live slots' half sizes."""
+    if not len(at):
+        return
+    j = int(at[0])
+    (names, centre, half), ids, n = look[:3], look[4], k + 1
+    d2, known, alike, ahead, scale, codes, lid, matched, touched = (
+        pairs[name] for name in ('d2', 'known', 'alike', 'ahead', 'scale', 'codes', 'lid', 'matched', 'touched'))
+    old_id = int(lid[j])
+    matched[j], touched[j] = False, True
+    ahead[j], scale[j], lid[j] = centre[k], CELL2 + CELL2, ids[k]
+    if n == len(names):
+        return
+    alike[n:, j] = codes[n:] == codes[k]
+    known[n:, j] = (ids[n:] > 0) & (ids[n:] == ids[k])
+    d2[n:, j] = np.where(alike[n:, j] & ~known[n:].any(axis=1),
+                         _w2(centre[n:], half[n:], ahead[j:j + 1], half[k:n], scale[j:j + 1])[:, 0], np.inf)
+    re_row = (ids[n:] > 0) & ((ids[n:] == old_id) | (ids[n:] == ids[k]))
+    for q in (n + np.flatnonzero(re_row)).tolist():
+        if known[q].any():
+            d2[q] = np.where(known[q] & ~matched, 0.0, np.inf)
+        else:
+            d2[q] = np.where(alike[q] & ~matched, _w2(centre[q:q + 1], half[q:q + 1], ahead, halves, scale)[0], np.inf)
 
 
 def _seen_c(core, slots, names, centre, half, R, ids, *, clear, live, head, t, everywhere):
@@ -340,7 +364,7 @@ def passed(slots, head, dt):
 def boxes(slots, least=TAKEN):
     """[(kind, centre, half, R, slot, clear, swell, (vx, vz))] of live slots at `least` salience (`things`),
     inflated by blind-spot swell and door look wake (`route.blocked`) and carrying horizontal mover velocity."""
-    return things(*boxed(slots, least))
+    return things(boxed(slots, least))
 
 
 def boxed(slots, least=TAKEN):
@@ -356,16 +380,6 @@ def boxed(slots, least=TAKEN):
             r['clear'][taken].tolist(), swell.tolist(), [tuple(v) for v in vel_xz])
 
 
-def things(kinds, centre, half, R, taken, clear, swell, vel=None):
-    """`boxed`'s parts as the robot's things (`Things`): a tuple each, its arrays kept beside them."""
-    rows = (zip(kinds, _tuples(centre), _tuples(half), _tuples(R), taken, clear, swell) if vel is None
-            else zip(kinds, _tuples(centre), _tuples(half), _tuples(R), taken, clear, swell,
-                     (tuple(map(float, v)) for v in vel)))
-    laid = Things(rows)
-    laid.arrays = (centre, half, R)
-    return laid
-
-
 def moved(was, boxes):
     """(k,) the rows of `boxed`'s `boxes` whose numbers are not `was`'s to the bit - its centre, half sizes, turn,
     clear or swell: a zero's sign too, which == passes -; None where their things are not the same things (their
@@ -378,48 +392,3 @@ def moved(was, boxes):
         bits_a, bits_b = (np.asarray(x, float).view(np.uint64).reshape(n, -1) for x in (a, b))
         apart |= (bits_a != bits_b).any(1)
     return np.flatnonzero(apart)
-
-
-def patched(things, rows, centre, half, R, clear, swell, vel=None):
-    """`things` (`things`' laid) with rows `rows` told anew - their centres, half sizes, turns, clears, swells and
-    optional floor velocities -, their kinds and slots as they were: `things(*boxed)` of the whole look to the bit."""
-    c, h, r = (a.copy() for a in things.arrays)
-    c[rows], h[rows], r[rows] = centre, half, R
-    laid = Things(things)
-    if vel is None:
-        for k, cr, hr, rr, cl, sw in zip(rows, _tuples(centre), _tuples(half), _tuples(R), clear, swell):
-            laid[k] = (laid[k][0], cr, hr, rr, laid[k][4], cl, sw)
-    else:
-        for k, cr, hr, rr, cl, sw, vr in zip(rows, _tuples(centre), _tuples(half), _tuples(R), clear, swell, vel):
-            laid[k] = (laid[k][0], cr, hr, rr, laid[k][4], cl, sw, tuple(map(float, vr)))
-    laid.arrays = (c, h, r)
-    return laid
-
-
-def keyed(things):
-    """`things`' key for what they afford (`sprung.named`): each one's kind, slot, centre and its half sizes across
-    the floor to the centimetre - a registry's (`Things`) off its arrays at once, numpy's rounding either way."""
-    if getattr(things, 'arrays', None) is None:
-        return tuple((t[0], t[4], round(t[1][0], 2), round(t[1][1], 2), round(t[1][2], 2), round(t[2][0], 2),
-                      round(t[2][2], 2)) for t in things)
-    centre, half, _R = things.arrays
-    rounded = np.round(np.concatenate([centre, half[:, [0, 2]]], axis=1), 2).tolist()
-    return tuple((t[0], t[4], *r) for t, r in zip(things, rounded))
-
-
-class Things(list):
-
-    """`boxes`'s things, their centres, half sizes and rotations kept as arrays beside them (`schema.room`); a
-    plain list pickled - the robot's page is sent the things, not the arrays: their numbers Python's floats, the same
-    values, its state's pickle 1.35 -> 0.21 ms."""
-
-    #: (centres, half sizes, rotations) as `things` laid them.
-    arrays: tuple
-
-    def __reduce__(self):
-        return list, (list(self),)
-
-
-def _tuples(a):
-    """`a`'s rows as nested tuples of native Python floats, avoiding numpy scalar pickle overhead."""
-    return map(tuple, a.tolist()) if a.ndim == 2 else (tuple(map(tuple, r)) for r in a.tolist())

@@ -13,7 +13,7 @@ five maps 1-2 % off), its heads torch's; without TensorRT torch's own. A mask is
 likely or more, the same object's lesser masks under any class dropped by the model's own overlap
 (`nms_thresh`), a pixel its where the mask's is over half, eroded a pixel round: on an object's rim the
 robot's stereo's window mixes it with what is behind. An object's box is its points' PERCENT along the text's
-axes of their footprint (`voxels.fitted`) and up: on the renderer's depth a seat's top 0.40 and 0.48 m for
+axes of their footprint (`footprints.fitted`) and up: on the renderer's depth a seat's top 0.40 and 0.48 m for
 0.397 and 0.47, the robot's map's 0.48 and 0.58.
 """
 import collections
@@ -21,7 +21,7 @@ import importlib
 import os
 import sys
 
-from machine.eyes import voxels
+from machine.eyes import footprints, voxels
 from machine.eyes.stereo import ENV, H, W, _np
 
 #: The switch: 1 boxes the robot's looks' objects (`segmenter`). Off, the robot's map's things alone: on its
@@ -169,11 +169,11 @@ def boxes(masks, look, chart):
 
 def box(p):
     """(centre, half sizes, turn 3x3) of points `p` (n, 3), upright as the robot's map's: PERCENT of them within it
-    along the text's axes of their footprint (`voxels.fitted`) and up."""
+    along the text's axes of their footprint (`footprints.fitted`) and up."""
     np = _np()
     m = p[:, ::2].mean(axis=0)
     xz = p[:, ::2] - m
-    a, b = voxels.fitted(xz, 0.0)
+    a, b = footprints.fitted(xz, 0.0)
     if a[0] * b[1] - a[1] * b[0] < 0.0:
         b = -b
     (a0, a1), (b0, b1), (y0, y1) = (np.percentile(q, PERCENT) for q in (xz @ a, xz @ b, p[:, 1]))

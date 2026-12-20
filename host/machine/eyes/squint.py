@@ -2,7 +2,7 @@
 
     sq = squint.Squint()                            # what the robot knows of it: the robot's church's, nothing past it
     right_R = told_R @ sq.turn()                    # the robot's right eye's turn as it holds it now
-    sq.told(laid, a, b, disp, kept, left_R, right_R, line)   # a look's matches told on it
+    sq.told(laid, (a, b, disp, kept), (left_R, right_R, line), gz)   # a look's matches told on it
 
 The robot's eyes' line is held to their build (`gimbal.place`): what a squint moves is its right eye's turn
 off its left's, `w` in its own frame. A point matched in both of the robot's pictures lies on one plane with
@@ -206,20 +206,20 @@ class Squint:
         now, in its own frame."""
         return epipolar.turn(-self.w)
 
-    def told(self, laid, a, b, disp, kept, left_R, right_R, line, gz, start=None):
-        """(the look's start, whether to lay it anew): the robot's squint told on by a look's laid pictures `a`, `b`
-        matched at `disp` where `kept` (`epipolar.matched`), its eyes held turned `left_R`, `right_R` (the robot's
-        right one's this squint's) and `line` apart at its servos' gaze `gz`: what its matches' planes say
+    def told(self, laid, look, held, gz, start=None):
+        """(the look's start, whether to lay it anew): the robot's squint told on by a `look`'s laid pictures matched at a
+        disparity where kept (`epipolar.matched`'s four), its eyes `held` turned (left, right, the robot's
+        right one's this squint's) and a line apart at its servos' gaze `gz`: what its matches' planes say
         (`matches`) weighed against what the robot knew before the look (`start`, (w, P): its pushrods' play
         `Q` past `P` where its servos moved since - held still, it plays not -, a look laid anew on its own
         word weighing its pictures once); laid anew where the step moved the robot's matches past their own misfits'
         spread - read on pictures laid off by a misfit, a match's rows came 13 % short of it. Nothing where a look
         tells fewer than three."""
-        np = _np()
+        np, (left_R, right_R, line) = _np(), held
         if start is None:
             moved, self.gz = self.gz is not None and tuple(gz) != self.gz, tuple(gz)
             start = self.w.copy(), self.P + self.Q * float(moved)
-        lr, lc, rr, rc = matches(laid, a, b, disp, kept)
+        lr, lc, rr, rc = matches(laid, *look)
         # the robot's eyes told it square to the bit - no squint, no play - its pictures tell
         # it nothing past it
         if len(lr) <= 3 or not bool((np.linalg.eigvalsh(start[1]) > 0.0).all()):

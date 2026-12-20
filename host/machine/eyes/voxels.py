@@ -26,7 +26,8 @@ import numpy as np
 
 from machine import libm
 from machine.body import figure
-from machine.eyes.grids import convex_xy, grown, joined as _joined
+from machine.eyes.footprints import FITS as FITS, fitted
+from machine.eyes.grids import grown, joined as _joined
 from machine.world import room
 
 #: The robot's map: CELL_M voxels over the room's floor (X_M, Z_M), FLOOR_M to CEIL_M high; a voxel is a thing from
@@ -65,6 +66,20 @@ def lit(c, means):
     span = np.maximum(libm.sq(body).sum(axis=1), 1e-12)
     t = np.clip(((c[..., None, :] - GREY) * body).sum(axis=-1) / span, 0.0, 1.0)
     return np.sqrt(libm.sq(c[..., None, :] - (GREY + t[..., None] * body)).sum(axis=-1))
+
+
+def _spread(top, grows):
+    """`top` (nx, ny, nz) grown through `grows` across each layer till no voxel is added."""
+    while True:
+        by = np.zeros_like(top)
+        by[1:] |= top[:-1]
+        by[:-1] |= top[1:]
+        by[:, :, 1:] |= top[:, :, :-1]
+        by[:, :, :-1] |= top[:, :, 1:]
+        more = top | (grows & by)
+        if (more == top).all():
+            return top
+        top = more
 
 
 class Map:
@@ -209,9 +224,9 @@ class Map:
                 ids[k], self._next = self._next, self._next + 1
         return ids
 
-    def _segmented(self):
-        """([(kind, centre, half, R) each surface, then each structure], labels, the surfaces' count)."""
-        occ, kind = self.occupied(), self.kinds()
+    def _topped(self, occ):
+        """(nx, ny, nz) which of the voxels `occ` are a top's: seen through above and nothing standing over them, or a top's
+        neighbour under which its points lie level."""
         n = np.maximum(self.moments[..., 0], 1.0)
         mean_y = self.moments[..., 5] / n
         stood = np.zeros_like(occ)
@@ -224,24 +239,18 @@ class Map:
                 stood[s_i, :-1, s_k] |= occ[d_i, 1:, d_k] & over_y
         above = np.zeros_like(occ)
         above[:, :-1] = self.free[:, 1:] > 0
-        top = occ & ~stood & above
         # sharpened: a voxel held from a top though nothing stands over it, seen through above and its points level
         level = (self.moments[..., 0] > 0) & (np.sqrt(np.maximum(self.moments[..., 6] / n - mean_y * mean_y, 0.0))
                                               < self.voxel / math.sqrt(12.0))
         capped = np.zeros_like(occ)
         capped[:, :-1] = occ[:, 1:]
-        grows = occ & ~top & ~capped & above & level
-        while True:
-            by = np.zeros_like(top)
-            by[1:] |= top[:-1]
-            by[:-1] |= top[1:]
-            by[:, :, 1:] |= top[:, :, :-1]
-            by[:, :, :-1] |= top[:, :, 1:]
-            more = top | (grows & by)
-            if (more == top).all():
-                break
-            top = more
-        labels, out, parts = np.full(occ.shape, -1), [], []
+        top = occ & ~stood & above
+        return _spread(top, occ & ~top & ~capped & above & level)
+
+    def _surfaces(self, top):
+        """[(i, j, k, kind, height)] of the tops' voxels `top` in surfaces: a layer's pieces, met with those of their kind
+        a level under and half a voxel of their height where they touch."""
+        parts = []
         for j in range(self.ny):
             for i, k in self._once(('layer', top[:, j].tobytes()), lambda: _joined(top[:, j], BESIDE)):
                 jj, knd = np.full(len(i), j), self._kind((i, np.full(len(i), j), k))[0]
@@ -253,16 +262,26 @@ class Map:
                 i, jj, k = [np.concatenate([a] + [p[m] for p in met]) for m, a in enumerate((i, jj, k))]
                 c = self.moments[i, jj, k, 0].sum()
                 parts.append([i, jj, k, knd, float(self.moments[i, jj, k, 5].sum() / c) if c > 0 else y])
-        for i, jj, k, _knd, _y in parts:
-            labels[i, jj, k] = len(out)
-            out.append(self._box(i, k, int(jj.min()), int(jj.max()), self._kind((i, jj, k))[0], jj, True))
-        surfaces = len(out)
-        # each voxel's nearest surface above it in its column, a voxel round: what holds a seat up is under
-        # it, a back on the seat under its own top, a wall under none
+        return parts
+
+    def _covered(self, occ, top):
+        """(nx, ny, nz) each voxel's nearest surface above it in its column, a voxel round, -1 none: what holds a seat up is
+        under it, a back on the seat under its own top, a wall under none."""
         over, run = np.full(occ.shape, -1), np.full((self.nx, self.nz), -1)
         for j in reversed(range(self.ny)):
             over[:, j, :] = run
             run = np.where(grown(top[:, j, :], 1), j, run)
+        return over
+
+    def _segmented(self):
+        """([(kind, centre, half, R) each surface, then each structure], labels, the surfaces' count)."""
+        occ, kind = self.occupied(), self.kinds()
+        top = self._topped(occ)
+        labels, out = np.full(occ.shape, -1), []
+        for i, jj, k, _knd, _y in self._surfaces(top):
+            labels[i, jj, k] = len(out)
+            out.append(self._box(i, k, int(jj.min()), int(jj.max()), self._kind((i, jj, k))[0], jj, True))
+        surfaces, over = len(out), self._covered(occ, top)
         for level in np.unique(over[occ & ~top]):
             at = occ & ~top & (over == level)
             for group in self._once(('level', np.flatnonzero(at).tobytes()), lambda: _joined(at, _AROUND)):
@@ -375,34 +394,3 @@ class Map:
         door = np.array([t[0] == 'door' for t in things] + [False])
         hit = ((labels >= 0) & ~door[labels] & band[None, :, None]).any(axis=1)
         return grown(hit, max(1, int(math.ceil(RADIUS_M / self.voxel))))
-
-
-def least_area(at, voxel):
-    """(a, b) the floor axes of the least-area rectangle round points `at` (n, 2), a its longer: over
-    their hull's edges' directions, each extent a voxel wider (rotating calipers). The hull of the points as python's
-    floats - the same doubles, the same arithmetic -: of numpy's scalars its chain's crosses were 35 ms a look."""
-    h = convex_xy(at)
-    e = np.roll(h, -1, axis=0) - h
-    th = libm.arctan2(e[:, 1], e[:, 0]) % (0.5 * math.pi)
-    c, s = libm.cos(th), libm.sin(th)
-    along, across = np.ptp(h @ np.stack([c, s]), axis=0) + voxel, np.ptp(h @ np.stack([-s, c]), axis=0) + voxel
-    k = int(np.argmin(along * across))
-    a, b = np.array([c[k], s[k]]), np.array([-s[k], c[k]])
-    return (a, b) if along[k] >= across[k] else (b, -a)
-
-
-def principal(at, voxel):
-    """(a, b) the principal axes of points `at` (n, 2), a the larger's."""
-    mean = at.mean(axis=0)
-    _w, v = np.linalg.eigh((at - mean).T @ (at - mean) / len(at))
-    return v[:, 1], v[:, 0]
-
-
-#: A footprint's floor axes by the text's fit (`orient-stereo-footprints`); an extension's fit its own entry.
-FITS = {':min-area-rectangle': least_area, ':principal-axes': principal}
-
-
-def fitted(at, voxel):
-    """(a, b) the floor axes of a footprint's cells `at` (n, 2) by the wayfinder's texts' fit (`FITS`)."""
-    from machine.way import obstacles
-    return FITS[obstacles.laws()['obstacle-boxes']['footprint-fit']](at, voxel)

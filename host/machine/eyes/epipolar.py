@@ -79,6 +79,27 @@ def _freeze_arrays(item):
             _freeze_arrays(part)
 
 
+def _planes(left_R, right_R, line):
+    """(the line's length B, the planes' frame E, their gaze's bearing off square beta) of `Laid` for eyes turned `left_R`
+    and `right_R` and `line` apart."""
+    np = _np()
+    B = float(np.linalg.norm(line))
+    if not (B > 1e-9):
+        raise ValueError('coincident stereo baseline')
+    e1 = line / B
+    o = -(left_R[:, 2] + right_R[:, 2])
+    o_n = float(np.linalg.norm(o))
+    if not (o_n > 1e-9):
+        raise ValueError('degenerate stereo gaze direction')
+    o = o / o_n
+    e3 = -(o - (o @ e1) * e1)
+    e3_n = float(np.linalg.norm(e3))
+    if not (e3_n > 1e-9):
+        raise ValueError('optical axis collinear with stereo baseline')
+    e3 = e3 / e3_n
+    return B, np.column_stack([e1, np.cross(e3, e1), e3]), libm.arcsin(max(-1.0, min(1.0, float(o @ e1))))
+
+
 class Laid:
 
     """The robot's eyes' pictures laid on its epipolar planes: the planes' frame `E` (3, 3) in the
@@ -105,22 +126,7 @@ class Laid:
         if cached is not None:
             self.B, self.E, self.beta, self.fv, self._at, self._on, self._four, self._inner = cached
             return
-        self.B = float(np.linalg.norm(ln))
-        if not (self.B > 1e-9):
-            raise ValueError('coincident stereo baseline')
-        e1 = ln / self.B
-        o = -(lr[:, 2] + rr[:, 2])
-        o_n = float(np.linalg.norm(o))
-        if not (o_n > 1e-9):
-            raise ValueError('degenerate stereo gaze direction')
-        o = o / o_n
-        e3 = -(o - (o @ e1) * e1)
-        e3_n = float(np.linalg.norm(e3))
-        if not (e3_n > 1e-9):
-            raise ValueError('optical axis collinear with stereo baseline')
-        e3 = e3 / e3_n
-        self.E = np.column_stack([e1, np.cross(e3, e1), e3])
-        self.beta = libm.arcsin(max(-1.0, min(1.0, float(o @ e1))))
+        self.B, self.E, self.beta = _planes(lr, rr, ln)
         self.fv = F * libm.cos(self.beta)
         rows, cols = indices(xp, float)
         t = (H / 2.0 - rows[:, :1]) / self.fv if xp is np else (H / 2.0 - rows) / self.fv

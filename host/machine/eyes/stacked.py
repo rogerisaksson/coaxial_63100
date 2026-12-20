@@ -28,12 +28,17 @@ def stack(looks):
     of four fields stacked at once, sized one by one where they do not stack as boxes."""
     rows = [p for p in looks if len(p) >= 4]
     try:
-        stacked = [np.array([p[j] for p in rows], float).reshape((len(rows),) + s) for j, s in enumerate(BOX, 1)]
+        stacked = _columns(rows)
     except (TypeError, ValueError):
-        rows = [p for p in rows if all(np.size(p[j]) == math.prod(s) for j, s in enumerate(BOX, 1))]
-        stacked = [np.array([p[j] for p in rows], float).reshape((-1,) + s) for j, s in enumerate(BOX, 1)]
+        rows = [p for p in rows if _box(p)]
+        stacked = _columns(rows)
     return ([str(p[0]) for p in rows], *stacked, np.array([int(p[4]) if len(p) > 4 else 0 for p in rows], np.int64),
             np.array([float(p[5]) if len(p) > 5 else 1.0 for p in rows]))
+
+
+def _columns(rows):
+    """[centres (n, 3), halves (n, 3), rotations (n, 3, 3)] of the boxes `rows`."""
+    return [np.array([p[j] for p in rows], float).reshape((len(rows),) + s) for j, s in enumerate(BOX, 1)]
 
 
 def _box(p):

@@ -160,34 +160,36 @@ def convex_xy(at):
 _F64_EXACT_INT = 1 << 52
 
 
+def _alike(pts):
+    """The type every number of the (x, y) points `pts` is of, int (each within a double's exact ones) or float, else None."""
+    kind = type(pts[0][0]) if len(pts[0]) == 2 else None
+    if kind is int:
+        return int if all(len(p) == 2 and type(p[0]) is int and type(p[1]) is int
+                          and abs(p[0]) < _F64_EXACT_INT and abs(p[1]) < _F64_EXACT_INT for p in pts) else None
+    return float if kind is float and all(len(p) == 2 and type(p[0]) is float and type(p[1]) is float for p in pts) else None
+
+
+def _chain(pts):
+    """The hull's points from the first of `pts` to its last, the turn at each left (`vision.convex_f64` in C)."""
+    out = []
+    for p in pts:
+        while len(out) >= 2 and ((out[-1][0] - out[-2][0]) * (p[1] - out[-2][1])
+                                 - (out[-1][1] - out[-2][1]) * (p[0] - out[-2][0])) <= 0:
+            out.pop()
+        out.append(p)
+    return out
+
+
 def convex(pts):
     """The convex hull of (x, y) points, counter-clockwise (Andrew's monotone chain)."""
-    if isinstance(pts, (list, tuple)) and len(pts) >= 8:
-        all_int = all(len(p) == 2 and type(p[0]) is int and type(p[1]) is int
-                      and abs(p[0]) < _F64_EXACT_INT and abs(p[1]) < _F64_EXACT_INT for p in pts)
-        all_flt = not all_int and all(len(p) == 2 and type(p[0]) is float and type(p[1]) is float for p in pts)
-        if all_int or all_flt:
-            from tools.cores import vision
-            got = vision.convex_f64(pts)
-            if got is not None:
-                return [(int(x), int(y)) for x, y in got.tolist()] if all_int else [tuple(xy) for xy in got.tolist()]
+    kind = _alike(pts) if isinstance(pts, (list, tuple)) and len(pts) >= 8 else None
+    if kind is not None:
+        from tools.cores import vision
+        got = vision.convex_f64(pts)
+        if got is not None:
+            return [(kind(x), kind(y)) for x, y in got.tolist()]
     pts = sorted(set(pts))
-    if len(pts) < 3:
-        return pts
-
-    def cross(o, a, b):
-        return (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0])
-
-    lower, upper = [], []
-    for p in pts:
-        while len(lower) >= 2 and cross(lower[-2], lower[-1], p) <= 0:
-            lower.pop()
-        lower.append(p)
-    for p in reversed(pts):
-        while len(upper) >= 2 and cross(upper[-2], upper[-1], p) <= 0:
-            upper.pop()
-        upper.append(p)
-    return lower[:-1] + upper[:-1]
+    return pts if len(pts) < 3 else _chain(pts)[:-1] + _chain(reversed(pts))[:-1]
 
 
 def nearest_free(blocked, cell):

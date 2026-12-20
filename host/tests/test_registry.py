@@ -171,9 +171,9 @@ def test_a_looks_rows_patched_as_laid_whole(report, c):
         was[3][rows[:1], 0, 0] = -0.0
         found = registry.moved(was, now)
         assert found is not None, 'the same things and slots told whole'
-        laid = registry.patched(registry.things(*was), found, now[1][found], now[2][found], now[3][found],
-                                [now[5][k] for k in found], [now[6][k] for k in found])
-        whole = registry.things(*now)
+        laid = registry.patched(registry.things(was), found, (now[1][found], now[2][found], now[3][found],
+                                                              [now[5][k] for k in found], [now[6][k] for k in found]))
+        whole = registry.things(now)
         told += len(found)
         if found.tolist() != rows or _bits(laid) != _bits(whole):
             worst.append((n, rows, found.tolist()))

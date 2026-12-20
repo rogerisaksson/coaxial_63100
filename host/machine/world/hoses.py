@@ -35,7 +35,7 @@ STILL_RAD_S, FALL_S, CARRIED_S = 1e-2, 5.0, 0.1
 #: Clamped fundamental beam factor (`drivetrain.FIRST_CLAMPED_MODE`), and far-fitting link mass (kg) and gyration (m).
 FIRST, HELD_KG, HELD_M = drivetrain.FIRST_CLAMPED_MODE, 1.0, 0.01
 #: Halvings of the bracket a curve's handles' length is sought in: to a double's digits.
-HALVINGS = 50
+HANDLE_HALVINGS = 50
 
 
 def table(robot=None):
@@ -99,7 +99,7 @@ def _curve(a, u, b, v, length, n):
         hi *= 2.0
     else:
         raise MachineError('hose handle length did not converge for %.4f m' % length)
-    for _ in range(HALVINGS):
+    for _ in range(HANDLE_HALVINGS):
         mid = 0.5 * (lo + hi)
         lo, hi = (mid, hi) if long(mid) < length else (lo, mid)
     return cut(0.5 * (lo + hi))

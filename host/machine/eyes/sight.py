@@ -147,7 +147,7 @@ class Eyes:
         for _ in range(int(EY['squint_iters'])):
             rr = told @ self.squint.turn()
             left, right, disp, kept, laid = epipolar.matched(seen.left, seen.right, lr, rr, rc - lc)
-            start, again = self.squint.told(laid, left, right, disp, kept, lr, rr, rc - lc, gz, start)
+            start, again = self.squint.told(laid, (left, right, disp, kept), (lr, rr, rc - lc), gz, start)
             if not again:
                 break
         self.laid = laid
