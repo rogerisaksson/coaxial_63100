@@ -62,6 +62,38 @@ jobs:
             .cache/setup/install.log
           include-hidden-files: true
 
+  # The other distributions, each as its image comes - no python, no git, no compiler -, its own package manager asked:
+  # apt with a python older than the floor, dnf, pacman, zypper. A standalone python drives, off PATH.
+  distributions:
+    strategy:
+      fail-fast: false
+      matrix:
+        image: ['debian:12', 'fedora:latest', 'archlinux:latest', 'opensuse/tumbleweed:latest']
+    name: ${{ matrix.image }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v7
+      - env:
+          IMAGE: ${{ matrix.image }}
+        run: |
+          curl -fsSL "https://github.com/astral-sh/python-build-standalone/releases/download/20261215/cpython-3.14.11%2B20261215-x86_64-unknown-linux-gnu-install_only_stripped.tar.gz" | tar xz -C "$RUNNER_TEMP"
+          mkdir -p "$RUNNER_TEMP/fresh"
+          docker run --rm --shm-size 2g -v "$PWD:/source:ro" -v "$RUNNER_TEMP:/kept" "$IMAGE" bash -c '
+            cp -r /source /work && cd /work
+            /kept/python/bin/python3 -X utf8 host/tools/dev/fresh.py --home /root/new --logs /kept/fresh; code=$?
+            cp .cache/setup/install.log /kept/fresh/ 2>/dev/null; exit $code'
+      - if: always()
+        run: tail -n 120 "$RUNNER_TEMP/fresh/install.log" || true
+      - id: kept
+        if: always()
+        run: echo "name=$(echo '${{ matrix.image }}' | tr ':/' '--')" >> "$GITHUB_OUTPUT"
+      - if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: fresh-${{ steps.kept.outputs.name }}
+          path: ${{ runner.temp }}/fresh
+
   windows:
     strategy:
       fail-fast: false
