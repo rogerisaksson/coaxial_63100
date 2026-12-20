@@ -47,7 +47,7 @@ ROTOR = 0.02
 
 
 def off_by(world, c, seed, keep=False):
-    """`world` built OFF of the figure: every link's mass, centre and inertia, every drive's
+    """`world` built OFF the figure: every link's mass, centre and inertia, every drive's
     armature and friction drawn apart; `keep` its state through the constants laid anew."""
     m, rng = world.model, np.random.default_rng(seed)
     for body in c['lay']['bodies']:
@@ -283,7 +283,7 @@ def test_the_robots_corrections_are_laid_over_its_build(report, c):
 
 
 def test_a_world_off_the_figure_is_read_back(report, c):
-    """A world built OFF of the figure - every link's mass, centre and inertia, every drive's
+    """A world built OFF the figure - every link's mass, centre and inertia, every drive's
     armature and friction drawn apart -: each drive's Coulomb friction read back within
     FRICTION, the armatures a swing tells apart within it; its corrections take the build's
     misfit on a fresh campaign at least halfway to the world's own."""

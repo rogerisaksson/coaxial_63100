@@ -88,7 +88,7 @@ def flown(case, speed, until=UNTIL):
     from machine.body.figure import JOINTS
     from machine.process import worker
     parts, share = CASES[case]
-    s, w = getattr(session, '_laid')()
+    s, w = session.laid()
     picked = [j for j in JOINTS if any(j == part if part in JOINTS else part in j for part in parts)]
     _walked(s, 1.0)
     worker.apply(s, {'twist': (speed, 0.0, 0.0)})
