@@ -10,6 +10,7 @@ model turned where one is found (`bells`) -, each belt over its two pulleys; cra
 frame (`posed`), their parent '*'.
 """
 import math
+from typing import Any
 
 from coaxial.graphics import bells, drums
 from coaxial.graphics.lit import paint
@@ -127,7 +128,7 @@ def _board_parts(sides):
         for side in sides for stage in ('hip_yaw', 'hip_roll') for k, (at, mesh) in enumerate(gimbal_rings(side, stage))]
 
 
-def parts(bare=False):
+def parts(bare=False) -> list[tuple[Any, ...]]:
     """[(name, parent, joints, offset, rest, mesh)]: the segments as their bones, the drums, the
     quick-releases, each rod's ball joint on the segment it turns, and each crank, pin and rod
     posed each frame (parent '*'); `bare` nothing of the robot's body: each drive its motor and its

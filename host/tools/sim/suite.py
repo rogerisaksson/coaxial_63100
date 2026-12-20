@@ -22,6 +22,7 @@ import json
 import math
 import os
 import sys
+from typing import Any
 
 HOST = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 sys.path.insert(0, HOST)
@@ -224,7 +225,7 @@ def schedule(name='compile-omnidirectional-suite', also=lambda s: None, texts=No
         except MachineError as error:
             plan.append((seg[0], seg[1] if len(seg) == 3 else None, 'refused', str(error)))
             break
-    state = {'k': 0, 'next': None, 'due': at}
+    state: dict[str, Any] = {'k': 0, 'next': None, 'due': at}
 
     def laid(s):
         from machine.law import gait, latent

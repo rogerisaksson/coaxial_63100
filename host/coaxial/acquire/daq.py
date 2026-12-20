@@ -133,7 +133,7 @@ class Daq(Device, Acquisition, device=protocol.DEVICE_DAQ):
                           else self.board.analog.index_of(c))
         return mask
 
-    def configure(self, channels, clock='software', sample_time=0,
+    def configure(self, channels, clock: str | int = 'software', sample_time=0,
                   decimate=1, accumulate=None, records=0, digital=False, *,
                   sample_rate=None, interval_us=None, adapt=False,
                   sensors=0):
@@ -155,7 +155,7 @@ class Daq(Device, Acquisition, device=protocol.DEVICE_DAQ):
         # mask that silently dropped one would configure a task the caller did
         # not ask for.
         payload = pack(('u16', self._resolve(channels)),
-                       ('u8', CLOCKS.get(clock, clock)),
+                       ('u8', CLOCKS[clock] if isinstance(clock, str) else clock),
                        ('u8', sample_time), ('u16', decimate),
                        ('u16', accumulate), ('u32', records),
                        ('u8', int(bool(digital))), ('u32', int(interval_us)),

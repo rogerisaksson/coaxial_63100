@@ -25,7 +25,7 @@ import sys
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 
 from machine.process.introspect import RECORDINGS
-from tools.sim.strides import faces, gap, lean, mid, _out, p, roll, walked
+from tools.sim.strides import faces, gap, lean, mid, out_mm, p, roll, walked
 
 #: The head's rest pitch in the neck's offset (`figure.SEGMENTS`: 0.09 up, 0.012 on), deg.
 HEAD_REST = math.degrees(math.atan2(0.012, 0.09))
@@ -86,7 +86,7 @@ MEASURES = (
     ('hands out', 'mm', lambda r, ref: 1e3 * max(
         math.dist(p(r, side + '_fingers'), mid(p(r, 'torso'), p(r, 'neck')))
         for side in ('left', 'right'))),
-    ('seat out', 'mm', lambda r, ref: _out(r, SEAT)),
+    ('seat out', 'mm', lambda r, ref: out_mm(r, SEAT)),
     ('drawing', 'W', lambda r, ref: float(r.get('watts') or 'nan')),
 )
 

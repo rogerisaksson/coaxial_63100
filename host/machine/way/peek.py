@@ -130,7 +130,7 @@ def _round(st, g):
         st['round'] = (g['t'], float(q[0]), float(q[2]), g['things'])
 
 
-def _begun(s, st):
+def _begun(s, st) -> dict[str, Any]:
     """The peeks' state `st` of session `s`, laid where it has none and emptied where its epoch is past."""
     if st is None:
         return {'epoch': s['epoch'], 'docks': {}, 'todo': [], 'asked': None, 'poll': 1,

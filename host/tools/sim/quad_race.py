@@ -35,6 +35,7 @@ import random
 import re
 import sys
 import time
+from typing import Any
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 
@@ -217,7 +218,7 @@ def ideal(air, _room=BENCH, _left=1.0):
         streams.flew(rotors, route, law, row, dt)
         t += dt
         if name == 'lap':
-            frame = sky.state()
+            frame: dict[str, Any] = sky.state()
             laps.setdefault((route.get('lap') or {}).get('laps', 0), []).append(
                 (t, float(frame['at'][0]), frame['h'], float(frame['at'][2]),
                  math.sqrt(sum(float(c) ** 2 for c in frame['vel'])),

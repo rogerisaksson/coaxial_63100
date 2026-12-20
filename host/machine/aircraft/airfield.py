@@ -194,7 +194,7 @@ def line(route, now):
     height and the knife the line asks LEAD_S ahead, turned for its point L1_S ahead as `2 sin(eta)
     / L1_S`, eta its way over the floor off it, TURN_RAD_S at the most; a lap at its end, LAPS
     laps, `lapped` there."""
-    fresh = {'began': route['at'], 'k': None, 'laps': 0, 'gate': 0, 'of': LAPS}
+    fresh: dict[str, Any] = {'began': route['at'], 'k': None, 'laps': 0, 'gate': 0, 'of': LAPS}
     lap = route.get('lap', fresh)
     lap = route['lap'] = (lap, fresh)[int(lap['began'] != route['at'])]
     k, s, rate = followed(TRACK, lap['k'], route.get('seen', {}), True)
@@ -279,7 +279,7 @@ def circuit(route, now):
     (`followed`) from where the frame joins it, slowed from the speed it came on with to
     CIRCUIT_M_S at its first turn; `circled` at its end, on the runway's line."""
     seen = route.get('seen', {})
-    fresh = {'began': route['at'], 'k': None, 'v': min(SPEED_M_S, math.hypot(*seen.get('vel', (0.0, 0.0, 0.0))[::2]))}
+    fresh: dict[str, Any] = {'began': route['at'], 'k': None, 'v': min(SPEED_M_S, math.hypot(*seen.get('vel', (0.0, 0.0, 0.0))[::2]))}
     run = route.get('circle', fresh)
     run = route['circle'] = (run, fresh)[int(run['began'] != route['at'])]
     k, s, rate = followed(CIRCUIT, run['k'], seen, False)
@@ -298,7 +298,7 @@ def approach(route, now):
     vel = seen.get('vel', (0.0, 0.0, 0.0))
     v_g = math.hypot(vel[0], vel[2])
     h = seen.get('at', (0.0, 1.0, 0.0))[1] - REST_M
-    fresh = {'began': route['at'], 'k': None, 'v': min(CIRCUIT_M_S, v_g)}
+    fresh: dict[str, Any] = {'began': route['at'], 'k': None, 'v': min(CIRCUIT_M_S, v_g)}
     run = route.get('glide', fresh)
     run = route['glide'] = (run, fresh)[int(run['began'] != route['at'])]
     k, s, rate = followed(APPROACH, run['k'], seen, False, AB_TRACK['final_track_wn'])

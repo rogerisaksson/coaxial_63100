@@ -163,7 +163,7 @@ class SimulatedBoot(BootControl):
             _refused('the image is not verified - verify first, and it must say ok')
         if self.record_bytes:
             padded = bytes(self.record_bytes).ljust(-(-len(self.record_bytes) // WORD) * WORD, b'\xff')
-            if self.record_sector[:len(padded)] != padded:
+            if bytes(self.record_sector[:len(padded)]) != padded:
                 self.record_sector[:] = b'\xff' * RECORD_MAX
                 self.record_sector[:len(padded)] = padded
         if self.first is not None:

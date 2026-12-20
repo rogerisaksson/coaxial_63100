@@ -3,10 +3,11 @@
     shown.props(world)          # [(kind, centre, half sizes, turn)] of the floor's events, chairs, bed and slopes
     shown.dents(world, np)      # [(x, y, z, depth)] each contact in the mattress
 """
+from typing import Any
 from machine.world.floor import HOLE_M, PARKED_M, RUG_HALF_M, RUG_LONG_M, RUG_M, SHOWN_Y, flight
 
 
-def _ids(world):
+def _ids(world) -> dict[str, Any]:
     """The props' ids, looked up once."""
     ids = getattr(world, '_prop_ids', None)
     if ids is None:

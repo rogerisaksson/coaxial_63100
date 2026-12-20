@@ -1,5 +1,6 @@
 """The analog front end: channels, bursts and the conversions that are known.
 """
+from typing import Any
 from coaxial.comm import protocol
 from coaxial.comm.wire import Reader, pack
 from coaxial.devices import scaling
@@ -77,7 +78,7 @@ class Analog(Subsystem, Input):
 
     # -- sampling ----------------------------------------------------------
 
-    def burst(self, mask, count, sample_rate=None):
+    def burst(self, mask, count, sample_rate=None) -> dict[str, Any]:
         """Sample the masked channels and return raw statistics per channel."""
         interval_us = 0 if not sample_rate else int(round(1e6 / sample_rate))
         duration_us = count * interval_us

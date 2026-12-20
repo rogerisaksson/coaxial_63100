@@ -17,6 +17,7 @@ import argparse
 import json
 import os
 import sys
+from typing import Any
 
 HOST = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 sys.path.insert(0, HOST)
@@ -210,7 +211,7 @@ def rows(t0, t1):
     from machine.process import sprung, worker
     from machine.senses import edge
     skin = {n: i for i, n in enumerate(edge.SKIN)}
-    held = {'epoch': None, 'at': -math.inf}
+    held: dict[str, Any] = {'epoch': None, 'at': -math.inf}
     print('ROW t doing pelvis_y pitch com toes soles seat hands xi heel toe prop palms waits need swings next in sure')
 
     def each(s):

@@ -124,7 +124,7 @@ def flat(value, prefix=''):
 
 
 def number(value):
-    return isinstance(value, numbers.Real) and not isinstance(value, bool)
+    return not isinstance(value, bool) and isinstance(value, numbers.Real)
 
 
 #: A quaternion's four, as the IMU's reads carry them.
@@ -135,7 +135,7 @@ def hemisphere(value):
     """`value` with every quaternion on the real >= 0 side: q and -q are one attitude, and
     a range over either sign says nothing."""
     if isinstance(value, dict):
-        if set(value) == QUATERNION and number(value['real']) and value['real'] < 0:
+        if frozenset(value) == QUATERNION and number(value['real']) and value['real'] < 0:
             return {key: -item for key, item in value.items()}
         return {key: hemisphere(item) for key, item in value.items()}
     return value

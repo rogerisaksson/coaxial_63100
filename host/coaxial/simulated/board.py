@@ -186,14 +186,12 @@ class SimulatedBoard:
 
     def _derate_drive(self, factor):
         """Scale the drive's current clamp. `Board_DriveDerate`'s twin."""
-        drive = self.drive
-        if isinstance(drive, SimulatedDrive):
-            drive._derate_to(factor)
+        self.drive._derate_to(factor)
 
     def _effective_duty(self):
         """What the compares hold, as a fraction of the period."""
         gates = self.gate_drivers
-        if not isinstance(gates, SimulatedGateDrivers) or not gates._enabled:
+        if not gates._enabled:
             return (0.0, 0.0, 0.0)
         period = float(gates.PERIOD or 1)
         return tuple(t / period for t in gates._duty_ticks())
@@ -289,8 +287,7 @@ class SimulatedSession:
         self._board = SimulatedBoard(self.unit, self.bus)
         # The session's baud reaches the board and its daq.
         self._board.baud = self.baud
-        if isinstance(self._board.daq, SimulatedDaq):
-            self._board.daq.baud = self.baud
+        self._board.daq.baud = self.baud
         self._info = None
 
     def buses(self):
@@ -313,8 +310,7 @@ class SimulatedSession:
         self.unit = int(unit)
         self._board = SimulatedBoard(self.unit, self.bus)
         self._board.baud = self.baud
-        if isinstance(self._board.daq, SimulatedDaq):
-            self._board.daq.baud = self.baud
+        self._board.daq.baud = self.baud
         self._info = None
         return self.unit
 

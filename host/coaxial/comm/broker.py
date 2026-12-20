@@ -8,7 +8,7 @@ import sys
 import threading
 import time
 from contextlib import suppress
-from typing import Any
+from typing import Any, cast
 
 from coaxial import errors
 from coaxial.acquire.fanout import Fanout
@@ -36,7 +36,11 @@ LOOK_S = 0.05
 class _Handler(socketserver.StreamRequestHandler):
     """One client, one line at a time, every wire op under the server's lock."""
 
-    server: '_Server'
+    @property
+    def served(self) -> '_Server':
+        """The broker's own server, which socketserver hands its handler as its base kind."""
+        return cast('_Server', self.server)
+
     def setup(self):
         socketserver.StreamRequestHandler.setup(self)
         # A look is not a use.
@@ -50,8 +54,8 @@ class _Handler(socketserver.StreamRequestHandler):
             with suppress(OSError):
                 socketserver.StreamRequestHandler.finish(self)
         # The last session takes it down, after `linger`.
-        if last and self.server.until_idle:
-            threading.Thread(target=_stand_down_when_idle, args=(self.server,),
+        if last and self.served.until_idle:
+            threading.Thread(target=_stand_down_when_idle, args=(self.served,),
                              daemon=True).start()
 
     def _release(self):
@@ -59,9 +63,9 @@ class _Handler(socketserver.StreamRequestHandler):
         if not self.uses:
             return False
         self.uses = False
-        with self.server.lock:
-            self.server.clients -= 1
-            return self.server.clients == 0
+        with self.served.lock:
+            self.served.clients -= 1
+            return self.served.clients == 0
 
     def handle(self):
         while True:
@@ -80,7 +84,7 @@ class _Handler(socketserver.StreamRequestHandler):
             self.wfile.flush()
 
     def _answer(self, message):
-        served = self.server
+        served = self.served
         op = message.get('op')
         if op in ('request', 'broadcast', 'daq_stream', 'daq_take') and not self.uses:
             self.uses = True

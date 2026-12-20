@@ -3,10 +3,11 @@
     boxed.props(world)          # [(kind, centre, half sizes, turn 3x3)], the door where it swings, the lamp lit
     boxed.rounds(world)         # whether each is a round geom's - the stool's -: the page draws it round
 """
+from typing import Any
 from machine.world.room import KINDS
 
 
-def _lived(m, told):
+def _lived(m, told) -> list[Any]:
     """What moves of the boxes `told`: [them, its bodies, their poses as last told, the boxes told by whether the lamp is
     lit, each body's pose, each geom's box, each body's geoms, each geom's place among the boxes, its kinds]."""
     moving = sorted({int(m.geom_bodyid[g]) for _still, g, _kinds in told if g >= 0})

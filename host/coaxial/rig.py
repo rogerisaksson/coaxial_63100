@@ -123,6 +123,9 @@ class Coaxial63100(Task, TaskStream, Acquisition):
 
     """One board, one acquisition task, one clock."""
 
+    #: The gate stage open() lays, none where open() never ran (a subsystem's name goes through __getattr__).
+    gates: GateStage | None
+
     def __init__(self, port=links.PORT, baud=links.BAUD, unit=1, fallback=True,
                  execution_mode=HARDWARE, power_afe=False, own_image=True):
         """Say where the board runs: HARDWARE on `port`, SIMULATED the stand-in, EMULATED
@@ -135,7 +138,7 @@ class Coaxial63100(Task, TaskStream, Acquisition):
         self.execution_mode = ExecutionMode(execution_mode)
         if self.execution_mode is EMULATED and sessionmod.url_kind(str(port)) != 'emulator':
             port = links.EMULATOR_URL
-        self.port = port
+        self.port: str | None = port
         self.baud = baud
         self.unit = unit
         self._fallback = fallback

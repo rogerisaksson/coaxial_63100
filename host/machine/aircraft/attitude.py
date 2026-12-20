@@ -10,6 +10,7 @@ variant flies on its solved loops. Tilt (`pitch`, `roll`) stands at the least of
 second-order attitude loop at its stiffest need (`loops.design`) on 3D attitude crafts.
 """
 import os
+from typing import Any
 
 from machine import aircraft
 from machine.aircraft import aerolisp, compile as craft, solved
@@ -33,7 +34,7 @@ def rows(crafts=None):
     every text that flies across `pitch`, `roll` and `yaw`; `crafts` a resolved crafts table compiled in
     the stock one's place (`compile.blocks`)."""
     targets, out = mechatronics.control(), []
-    built = craft.compiled() if crafts is None else craft.build_aircraft(crafts)
+    built: dict[str, Any] = craft.compiled() if crafts is None else craft.build_aircraft(crafts)
     blocks = None if crafts is None else {
         k: (kind, {sk: dict(sv) if isinstance(sv, dict) else sv for sk, sv in val.items()})
         for k, (kind, val) in built['blocks'].items()}

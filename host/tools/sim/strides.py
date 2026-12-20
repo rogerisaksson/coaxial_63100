@@ -21,7 +21,7 @@ def mid(a, b):
     return tuple((u + v) / 2.0 for u, v in zip(a, b))
 
 
-def _out(r, joints):
+def out_mm(r, joints):
     """How far the drives of `joints` reach past the robot's skin as `r` poses it, mm: the worst of their
     drums' rims and faces (`drums`) outside every capsule of its own (`figure.BODY`)."""
     from coaxial.model.blocks import numpy as np

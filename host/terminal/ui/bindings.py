@@ -94,7 +94,7 @@ def _grouped(lines):
     return tuple((g, tuple((label, what) for gr, label, what, _bar, _b in lines if gr == g)) for g in groups)
 
 
-def page(rows, take=None, held=None, column=True, typing=False):
+def page(rows, take=None, held=None, column=True, typing=False) -> dict[str, Any]:
     """A page's keys: {'keys': {key: act}, 'held': its HELD keys, 'bar': ((key, word), ..), 'groups':
     ((group, ((keys, what), ..)), ..), 'take', 'hold'} off its `rows` and SHARED - a shared row
     the page has a key of lost to it, its line and bar words too; Tab's where it has no `column`, ?'s

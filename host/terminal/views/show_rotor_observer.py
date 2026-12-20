@@ -251,7 +251,7 @@ def main(argv=None):
         if args.start or (view['demo'] and origin.real):
             PAD['keys']['s'](view, 's', 0.0)
 
-        quick = standing(origin) == 'simulated' or port_mode(args.port) == 'NAT'
+        quick = standing(origin) == 'simulated' or port_mode(args.port) == 'SIM'
         fed = _Fed(rig, view, 0.25 if quick else 2.0)
         fed.sample()
         feed = fed.feed = Feed(fed.sample, period=1.0 / FEED_HZ)

@@ -233,7 +233,7 @@ WARM_PARKED, WARM_FAST, WARM_LITE = (0.0, 0.0, 35.0, 32.0, 28.0), (0.0, 200.0, 3
 WARM_MS, WARM_V, WARM_SOA, WARM_W, WARM_H, WARM_AFTER_S, WARM_DT_S = 14.0, 58.0, 0.3, 76, 26, 0.2, 0.033
 
 
-def warm_craft(render_fn, rotor_count, lit=None, ways=False, field=None):
+def warm_craft(render_fn, rotor_count, lit=None, ways: bool | tuple[Any, ...] = False, field=None):
     """Pre-warm GPU rasterizer, stopped & fast blade meshes, course tracks/gates, WorldBlur VBs, and C11 libs."""
     from coaxial.graphics import avionics, foc_panel, gpu_motion, onboard, retro_meters, scenery, shapes
     from machine.aircraft import airfield, grounds

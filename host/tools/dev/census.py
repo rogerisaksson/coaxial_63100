@@ -153,12 +153,19 @@ class _Entry(ctypes.Structure):
 #: the interpreter's shared one, with a class made anew each time, two threads reading the machine at once set
 #: each other's argument types and one's read failed (ctypes.ArgumentError): a relay that weighs its jobs beside
 #: its asks, the containers' bookings each on a thread.
-_WALK = ctypes.WinDLL('kernel32') if os.name == 'nt' else None
-if _WALK is not None:
-    _WALK.CreateToolhelp32Snapshot.argtypes, _WALK.CreateToolhelp32Snapshot.restype = [ctypes.c_uint32] * 2, ctypes.c_void_p
-    _WALK.Process32First.argtypes, _WALK.Process32First.restype = [ctypes.c_void_p, ctypes.POINTER(_Entry)], ctypes.c_int
-    _WALK.Process32Next.argtypes, _WALK.Process32Next.restype = [ctypes.c_void_p, ctypes.POINTER(_Entry)], ctypes.c_int
-    _WALK.CloseHandle.argtypes, _WALK.CloseHandle.restype = [ctypes.c_void_p], ctypes.c_int
+def _walk() -> 'ctypes.CDLL | None':
+    """kernel32 with the walk's argument types set, once; none off Windows."""
+    if os.name != 'nt':
+        return None
+    k = ctypes.WinDLL('kernel32')
+    k.CreateToolhelp32Snapshot.argtypes, k.CreateToolhelp32Snapshot.restype = [ctypes.c_uint32] * 2, ctypes.c_void_p
+    k.Process32First.argtypes, k.Process32First.restype = [ctypes.c_void_p, ctypes.POINTER(_Entry)], ctypes.c_int
+    k.Process32Next.argtypes, k.Process32Next.restype = [ctypes.c_void_p, ctypes.POINTER(_Entry)], ctypes.c_int
+    k.CloseHandle.argtypes, k.CloseHandle.restype = [ctypes.c_void_p], ctypes.c_int
+    return k
+
+
+_WALK = _walk()
 
 
 #: The process a container engine's own machine is on Windows, as its name begins: WSL's.
@@ -230,7 +237,7 @@ class Snapshot:
         mine = self._since(pid) if self.kids[pid] else None
         return [kid for kid in self.kids[pid] if mine is None or (self._since(kid) or mine) >= mine]
 
-    def tree(self, pids, own=()):
+    def tree(self, pids, own=()) -> set[int]:
         """The live processes in the trees `pids` root: a job's children - the robot's planner, an emulator's
         Renode - are cores it holds too; counted by its own process alone, a batch of 28 batons held 282. Less
         those of `own` and what they start, counted by the cores booked for them: counted twice, two groups of

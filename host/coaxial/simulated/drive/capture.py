@@ -13,6 +13,9 @@ class DriveCapture:
     """What the drive records for the host: the law's own window, and the raw codes at the
     sample point - the stand-in's front end, invented: its rest, its noise, its gains."""
 
+    #: (when the moments were armed, s; how many periods), none before an arming (the device's own).
+    _mom: tuple[float, int] | None
+
     # What the class this mixes into brings.
     FS: Any
     PERIOD: Any

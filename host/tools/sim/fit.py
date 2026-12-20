@@ -453,11 +453,11 @@ def drawn(dressed):
 def _past():
     """The drives past the robot's skin, its shell and its clothes, standing, mm, the furthest first."""
     from machine.body import drives, figure
-    from tools.sim.strides import _out
+    from tools.sim.strides import out_mm
     stand = figure.stand()
     row = dict({j: stand.get(j, 0.0) for j in figure.JOINTS},
                **{'%s_%s' % (s[0], a): 0.0 for s in figure.SEGMENTS for a in 'xyz'})
-    reach = sorted(((_out(row, [j]), drives.kind(j), drives.of(j)[0]) for j in figure.JOINTS
+    reach = sorted(((out_mm(row, [j]), drives.kind(j), drives.of(j)[0]) for j in figure.JOINTS
                     if j.startswith(('left_', 'spine', 'waist', 'neck', 'head'))
                     and not drives.passive(j)), reverse=True)
     print('drives past the robot\'s skin standing, mm: ' + ', '.join(

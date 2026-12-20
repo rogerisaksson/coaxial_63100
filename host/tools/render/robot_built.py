@@ -128,7 +128,7 @@ def _left_hand_local(flex=0.0, turn=0.0, roll=0.0):
     return _pose_arm_local(bent, turn, roll)
 
 
-def _head_and_hands(roll=0.0, turn=0.0, flex=0.0):
+def _head_and_hands(roll=0.0, turn=0.0, flex=0.0) -> dict[str, Any]:
     """{'head', 'hands': [(tri, rgb)]} in root frame with unified mecha-gynoid head and coaxial posed hands."""
     from tools.render import robot_worn as rw
     left_hand = _put(_left_hand_local(flex, turn, roll), 'left_upper_arm', 'left_forearm')

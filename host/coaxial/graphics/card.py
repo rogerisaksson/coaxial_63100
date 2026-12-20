@@ -38,7 +38,7 @@ def _asked():
         found = wgpu.gpu.request_adapter_sync(power_preference='high-performance')
     except (RuntimeError, OSError, wgpu.GPUError):
         return None
-    if found is None or found.info.get('adapter_type') == 'CPU':
+    if found.info.get('adapter_type') == 'CPU':
         return None
     return found
 

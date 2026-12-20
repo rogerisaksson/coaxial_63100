@@ -8,6 +8,7 @@ from coaxial.errors import RigError
 
 from coaxial.devices.drive import DT_ROWS
 from motor.pmsm import TWO_PI
+from typing import Any
 
 GRID_STEPS, REFINE, PHASES, GATE_UVLO_V = _cf.GRID_STEPS, _cf.REFINE, _cf.PHASES, _cf.GATE_UVLO_V
 fit_deadtime, harmonics = _cf.fit_deadtime, _cf.harmonics
@@ -408,7 +409,7 @@ class Commissioning:
         """f_inj and amplitude for the best SNR under the constraints."""
         return _cv.budget(self)
 
-    def gains(self):
+    def gains(self) -> dict[str, Any]:
         """Loop gains, Kalman gains from the measured noise, the crossover."""
         return _cv.gains(self)
 
