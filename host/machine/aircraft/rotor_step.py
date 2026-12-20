@@ -115,7 +115,8 @@ def posed_np(mem, inp, turn, dt, build, *, swing, inv, yaw, rate, acc_des, thrus
     a_norm = norm3(acc_des)
     want_up = (sign / np.where(a_norm > 0.0, a_norm, build.gravity)) * acc_des
     r_ns, w_ns = smooth_target_np(mem[P.M_HAS_R], r_prev_rot, mem[P.M_WFF:P.M_WFF + 3], flip_ns, want_up,
-                                  sign, yaw, rate=rate, pace=inp[P.I_PACE], dt=dt, quick=quick(build.kp[0]))
+                                  sign, yaw, rate=rate, pace=inp[P.I_PACE], dt=dt, quick=quick(build.kp[0]),
+                                  gives=1.0 + mem[P.M_GIVE:P.M_GIVE + 3])
     sc_aff = np.where((mem[P.M_HAS_R] > 0.5) & (dt > 1e-6), SO3['smooth_aff_scale'] / np.maximum(dt, 1e-6), 0.0)
     a_ns = sc_aff * (w_ns - mem[P.M_WFF:P.M_WFF + 3])
     ax, ay, az = thrust_acc

@@ -16,13 +16,17 @@ M_AL_CUR, M_AL_TO, M_UP_CUR, M_UP_TO, M_WG_CUR, M_WG_TO, M_PLAN_DT, M_HAS_AL = 4
 M_SPOT, M_SPEED, M_HEAD, M_DOING, M_HELD, M_SEQ, M_SENSE = 53, 55, 57, 59, 60, 61, 62
 MEM_BASE = 63
 M_AFF, M_HAS_AFF = 63, 66
-MEM_ROTOR = 67
+#: ... and each axis's share of its torque past 1, then its fed-forward turn through the observer's two lags and at rest.
+M_GIVE, M_LAG = 67, 70
+MEM_ROTOR = 79
 M_WSLOW, M_GUST2, M_PSLOW = 63, 66, 67
 M_LANDED, M_LAST_ROLL, M_AIRBORNE, M_ROTATED = 70, 71, 72, 73
 M_WINGBORNE, M_WING_AIR, M_FLOOR = 74, 75, 76
 M_PREV_W, M_HAS_PW, M_W_GATE, M_HAS_WG, M_GUST = 77, 79, 80, 81, 82
 M_TR_MARG, M_HAS_TRM = 83, 84
-MEM_AERO = 85
+#: ... and the aerobat's own share and lags, as the rotary laws' (M_GIVE, M_LAG) past its tail.
+M_AGIVE, M_ALAG = 85, 88
+MEM_AERO = 97
 
 #: Per-pass input vector `inp` offsets: row fields, state fields, step arguments.
 (I_HEIGHT, I_PACE, I_CLIMB, I_PUSH, I_SPEED, I_SLIDE, I_X, I_Z, I_HOME, I_SURGE,
@@ -231,11 +235,14 @@ def pack_rotor(core, mv):
         mv[M_AFF], mv[M_AFF + 1], mv[M_AFF + 2], mv[M_HAS_AFF] = a[0], a[1], a[2], 1.0
     else:
         mv[M_HAS_AFF] = 0.0
+    for k, value in enumerate(core.learnt):
+        mv[M_GIVE + k] = value
 
 
 def unpack_rotor(core, mv):
     """Unpack a rotary law's fed-forward acceleration from `mv`."""
     core.a_fed = (mv[M_AFF], mv[M_AFF + 1], mv[M_AFF + 2]) if mv[M_HAS_AFF] > 0.5 else None
+    core.learnt[:] = mv[M_GIVE:MEM_ROTOR].tolist()
 
 
 def pack_aero(core, law, row, state, dt, pull_max, limits, *, along, mv, iv):
@@ -244,6 +251,8 @@ def pack_aero(core, law, row, state, dt, pull_max, limits, *, along, mv, iv):
     ws, ps = core.wind_slow, core.push_slow
     mv[M_WSLOW], mv[M_WSLOW + 1], mv[M_WSLOW + 2] = ws[0], ws[1], ws[2]
     mv[M_GUST2] = core.gust2
+    for k, value in enumerate(core.learnt):
+        mv[M_AGIVE + k] = value
     mv[M_PSLOW], mv[M_PSLOW + 1], mv[M_PSLOW + 2] = ps[0], ps[1], ps[2]
     mv[M_LANDED], mv[M_LAST_ROLL] = (1.0 if core.landed else 0.0), core._last_roll
     mv[M_AIRBORNE], mv[M_ROTATED] = (1.0 if core.airborne else 0.0), core.rotated
@@ -271,6 +280,7 @@ def unpack_aero(core, law, mv, ov, answer_cls):
     ans = unpack_common(core, law, mv, ov, answer_cls)
     core.wind_slow = [mv[M_WSLOW], mv[M_WSLOW + 1], mv[M_WSLOW + 2]]
     core.gust2 = mv[M_GUST2]
+    core.learnt[:] = mv[M_AGIVE:MEM_AERO].tolist()
     core.push_slow = [mv[M_PSLOW], mv[M_PSLOW + 1], mv[M_PSLOW + 2]]
     core.landed, core._last_roll = mv[M_LANDED] > 0.5, mv[M_LAST_ROLL]
     core.airborne, core.rotated = mv[M_AIRBORNE] > 0.5, mv[M_ROTATED]

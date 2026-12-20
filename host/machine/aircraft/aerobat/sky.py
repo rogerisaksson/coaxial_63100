@@ -54,9 +54,9 @@ class Sky(hsky.Sky):
         lift = self.lift * self.share * self.ground(1.0) * throt
         q_s = slipstream(along, self.lift * self.share)
         self.rudder_force = tau_rud = K_YAW_Q * q_s * rud
-        ab0 = K_PITCH_Q * q_s * elev
-        ab1 = K_ROLL_Q * q_s * ail - prop_drag(self.share, elev, ail, w_p)
-        ab2 = tau_rud
+        ab0 = self.gives[0] * (K_PITCH_Q * q_s * elev)
+        ab1 = self.gives[1] * (K_ROLL_Q * q_s * ail) - prop_drag(self.share, elev, ail, w_p)
+        ab2 = self.gives[2] * tau_rud
         dk, d = 0.5 * RHO * aero_cda(elev, ail), self.data
         for _ in range(max(1, int(round(dt / STEP_S)))):
             self._wing_step(self, lift, wx, wy, wz, dk, ab0, ab1, ab2)

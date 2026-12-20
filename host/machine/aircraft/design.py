@@ -210,9 +210,17 @@ AERO_LAW = {
     'dive_vh_share': 0.35, 'knife_kd_share': 1.00, 'wing_kd_scale': 1.25, 'wing_neg_g': 0.5,
     'spin_rate_ref': 0.5, 'spin_speed_max': 0.5, 'spin_wing_max': 0.1,
     'spin_kp_share': 0.80, 'spin_kd_share': 0.50,
+    # its surfaces' shares learnt in flight none (`learnt_step`, the rotary crafts' `SO3_LAW['turn_adapt']`): its
+    # wing's own moments, what its surfaces take out, are its model's only where the wing flies whole - stalled in a
+    # harrier, hung on its propeller, diving on a windmilling propeller they are not, and as built its shares read
+    # 0.5 to 2.0 there; flown on them the card missed 2.52 deg where it misses 2.35
+    'turn_adapt': 0.0,
 }
 SO3_LAW = {
     'wind_reg_share': 0.1, 'turn_leak': 2.5, 'turn_cap': 12.0,
+    # each axis's share of its torque learnt in flight (`so3_step.learnt_np`): the inverse square of the least
+    # fed-forward turn followed, s^4/rad^2 (0 none), and the most a share may stand off 1, as a factor
+    'turn_adapt': 0.1, 'turn_margin': 2.0,
     'obs_h_m': 0.03, 'inflow_edge_max_x': 4.0,
     'smooth_pace_lo': 2.0, 'smooth_pace_scale': 0.25,
     'smooth_pole_base': 7.0, 'smooth_pole_boost': 3.0, 'smooth_kd_x': 4.0,

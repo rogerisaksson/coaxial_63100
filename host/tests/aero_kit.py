@@ -418,3 +418,31 @@ def check_rotary_lqr_hold(report):
                      {k: round(v, 3) for k, v in over.items()},
                      {k: round(v, 3) for k, v in gust_pos.items()},
                      {k: round(v, 3) for k, v in gust_h.items()}))
+
+
+#: The helicopter's card on a tail giving 0.7 of its torque, the law learning: how near its share is read, and the
+#: most its attitude may miss, deg rms - 2.95 learnt, 4.82 with none on its 3D card (`tools.sim.learnt_crafts`).
+TAIL_TOLD, TAIL_MISS_DEG = 0.05, 3.5
+
+
+def _learnt(job):
+    """A kind's card on a plant of `learnt_crafts.CASES` in a process of its own."""
+    from tools.sim import learnt_crafts
+    return learnt_crafts.flown(job[0], learnt_crafts.CASES[job[1]])
+
+
+def check_crafts_learnt(report):
+    """The helicopter as built and on a tail giving 0.7 of its torque, the ornithopter on a stroke plane's tilt and
+    difference giving 0.7 (`learnt_step`): each lands, its shares read within TAIL_TOLD, the weak tail's attitude
+    within TAIL_MISS_DEG."""
+    import multiprocessing
+    from concurrent.futures import ProcessPoolExecutor
+    jobs = (('helicopter', 'as built'), ('helicopter', 'y 0.7'), ('ornithopter', 'x z 0.7'))
+    with ProcessPoolExecutor(len(jobs), mp_context=multiprocessing.get_context('spawn')) as pool:
+        built, tail, orni = pool.map(_learnt, jobs)
+    want = ((built, (1.0, 1.0, 1.0)), (tail, (1.0, 0.7, 1.0)), (orni, (0.7, 1.0, 0.7)))
+    off = max(abs(got - share) for row, shares in want for got, share in zip(row['share'], shares))
+    report.check('the helicopter and the ornithopter learn their actuators\' shares in flight, each landed',
+                 all(row['landed'] for row, _shares in want) and off < TAIL_TOLD and tail['miss'] < TAIL_MISS_DEG,
+                 'shares %s, the weak tail\'s miss %.2f deg' % (
+                     ' / '.join(' '.join('%.2f' % x for x in row['share']) for row, _s in want), tail['miss']))

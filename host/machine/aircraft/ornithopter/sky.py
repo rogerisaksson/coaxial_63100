@@ -40,9 +40,9 @@ class Sky(hsky.Sky):
         self.lift = flap_thrust(stroke, along, vh, w_eq)
         lift = self.lift * self.ground(self.lift)
         self.yaw_force = f_yaw = K_YAW * w_a * w_a * yaw_t
-        ab0 = K_PITCH * w_sq * pitch_t
-        ab1 = f_yaw - wing_drag(stroke, pitch_t, roll_d, w_eq)
-        ab2 = K_ROLL * w_sq * roll_d
+        ab0 = self.gives[0] * (K_PITCH * w_sq * pitch_t)
+        ab1 = self.gives[1] * f_yaw - wing_drag(stroke, pitch_t, roll_d, w_eq)
+        ab2 = self.gives[2] * (K_ROLL * w_sq * roll_d)
         dk = 0.5 * RHO * wing_cda(stroke)
         beat, rock = w_eq / GEAR_RATIO, 0.5 * lift * BEAT_PULSE * (FORE_Z - AFT_Z)
         for _ in range(max(1, int(round(dt / STEP_S)))):

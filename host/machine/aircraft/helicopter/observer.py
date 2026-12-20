@@ -13,7 +13,8 @@ def observe(core, state, dt):
     spin and the turn on it."""
     turn, vel, spin = plain(state)
     h = float(state['h'])
-    if not (h > SO3['obs_h_m'] and core.begun):
+    core.seen = bool(h > SO3['obs_h_m'] and core.begun)
+    if not core.seen:
         stood(core, vel, spin, dt, WO_PULL, WO_TURN)
         return
     u = (vel[0] - core.wind[0], vel[1] - core.wind[1], vel[2] - core.wind[2])
@@ -35,7 +36,10 @@ def observe(core, state, dt):
         core.push_hat[a] += dt * WO_PULL * WO_PULL * off
     gamma = K_THRUST * w_m * w_m * edge * gnd / (MASS_KG * v0) if w_m > 1.0 and abs(c_raw) < 1.0 else 0.0
     q_m = rotor_drag(coll, cyc_p, cyc_r, w_m)
-    tau = (K_CYC * w_m * w_m * cyc_p - (INERTIA[2] - INERTIA[1]) * spin[1] * spin[2],
-           TAIL_M * K_TAIL * w_t * w_t * tail_p - q_m - (INERTIA[0] - INERTIA[2]) * spin[2] * spin[0],
-           K_CYC * w_m * w_m * cyc_r - (INERTIA[1] - INERTIA[0]) * spin[0] * spin[1])
+    # what the cyclic and the tail turn the craft by, each axis's share of it as learnt (`kit.learnt`)
+    by = (K_CYC * w_m * w_m * cyc_p, TAIL_M * K_TAIL * w_t * w_t * tail_p, K_CYC * w_m * w_m * cyc_r)
+    core.act = (by[0] / INERTIA[0], by[1] / INERTIA[1], by[2] / INERTIA[2])
+    tau = ((1.0 + core.learnt[0]) * by[0] - (INERTIA[2] - INERTIA[1]) * spin[1] * spin[2],
+           (1.0 + core.learnt[1]) * by[1] - q_m - (INERTIA[0] - INERTIA[2]) * spin[2] * spin[0],
+           (1.0 + core.learnt[2]) * by[2] - (INERTIA[1] - INERTIA[0]) * spin[0] * spin[1])
     observe_wind_spin(core, u, fast, alpha, gamma, up, spin, tau=tau, inertia=INERTIA, dt=dt)

@@ -245,9 +245,11 @@ def observe_np(mem, turn, spin, vel, h, lift_in, sp0, *, pctrl, dt):
     push_a0 = mem[P.M_PUSH:P.M_PUSH + 3] + (dt * WO_PULL * WO_PULL) * off
     sm = 0.5 * (mem[P.M_SPIN:P.M_SPIN + 3] + spin)
     own0 = wing_moments_np(WING, u0, turn, sm)
-    tau0 = np.stack([k_pitch0 * w_p * w_p * elev0 + own0[0] - (INERTIA[2] - INERTIA[1]) * sm[1] * sm[2],
-                     k_roll0 * w_p * w_p * ail0 - q_p0 + own0[1] - (INERTIA[0] - INERTIA[2]) * sm[2] * sm[0],
-                     k_yaw0 * w_p * w_p * rud0 + own0[2] - (INERTIA[1] - INERTIA[0]) * sm[0] * sm[1]])
+    by, gives = (np.stack([k_pitch0 * w_p * w_p * elev0, k_roll0 * w_p * w_p * ail0, k_yaw0 * w_p * w_p * rud0]),
+                 1.0 + mem[P.M_AGIVE:P.M_AGIVE + 3])
+    tau0 = np.stack([gives[0] * by[0] + own0[0] - (INERTIA[2] - INERTIA[1]) * sm[1] * sm[2],
+                     gives[1] * by[1] - q_p0 + own0[1] - (INERTIA[0] - INERTIA[2]) * sm[2] * sm[0],
+                     gives[2] * by[2] + own0[2] - (INERTIA[1] - INERTIA[0]) * sm[0] * sm[1]])
     wj0 = wing_jacobian_np(WING, u0, turn)
     fin_k = np.where(along0 > _FIN_ALONG, WING.arm * WING.fin * WING.q * along0 / INERTIA[2], 0.0)
     wind_a, push_a, spin_a, turn_a = observe_wind_spin_np(
@@ -268,7 +270,8 @@ def observe_np(mem, turn, spin, vel, h, lift_in, sp0, *, pctrl, dt):
     return (np.where(obs_on, vel_g, vel), np.where(obs_on, push_g, mem[P.M_PUSH:P.M_PUSH + 3] * dp),
             np.where(obs_on, wind_g, mem[P.M_WIND:P.M_WIND + 3] * dp), np.where(obs_on, spin_g, spin),
             np.where(obs_on, turn_g, mem[P.M_TURN:P.M_TURN + 3] * dt_w),
-            np.where(obs_on, wa_a, mem[P.M_WING_AIR]), np.where(obs_on, wb_a, mem[P.M_WINGBORNE]))
+            np.where(obs_on, wa_a, mem[P.M_WING_AIR]), np.where(obs_on, wb_a, mem[P.M_WINGBORNE]),
+            by / np.array(INERTIA, dtype=float), (tau0 - gives * by) / np.array(INERTIA, dtype=float), obs_on)
 
 
 def blend_mppi(core, law, row, state, dt, ans, ov):

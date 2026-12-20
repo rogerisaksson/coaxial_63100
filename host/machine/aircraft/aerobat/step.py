@@ -11,7 +11,7 @@ from machine.aircraft import aerokin, airfield, so3_pack as P
 from machine.aircraft.aerobat.airframe import (A_DISC, ATT_KD, ATT_KP, GRAVITY, IDLE_RAD_S, INERTIA,
                                                K_PITCH_Q, K_ROLL_Q, K_THRUST, K_YAW_Q, LISP_PATH, MASS_KG, RHO,
                                                ROLL_KD, ROLL_KP, ROTATE_M_S, ROTOR, SETTLE_KD, W_TOP, WING, YAW_KD,
-                                               YAW_KP, AB_CFG)
+                                               YAW_KP, WO_TURN, WO_WIND, AB_CFG)
 from machine.aircraft.aerobat.step_obs import (FAST0, FAST_SPAN, cda_np, flare_step_np, flies_np,
                                                inflow_np, observe_np, path_pole_np, prop_drag_np, prop_speed_np,
                                                slipstream_np, spin_lift_eff_np, spin_margin_np, spin_share_np,
@@ -19,6 +19,7 @@ from machine.aircraft.aerobat.step_obs import (FAST0, FAST_SPAN, cda_np, flare_s
                                                yawed_np)
 from machine.aircraft.aerobat.step_pose import attitude_np
 from machine.aircraft.helicopter.kit import SO3
+from machine.aircraft.learnt_step import learnt_np, travel_np
 from machine.aircraft.so3_step import (climb_np, dot3, ease_np, held_flag_np, lean_np, norm3, so3_torques_np,
                                        spooled_np, step_hold_np, turn_heading)
 from machine.aircraft.wing_step import align_rate_np, wing_lift_np, wing_moments_np
@@ -104,7 +105,7 @@ def _plan_np(mem, inp, vel, at, h, v, wind, *, margin_v, spin_s, wingborne, airb
     return Plan(floor_p, up_p, doing_p, al_p, spot_p, speed_p, np.stack([wx, wz]), ease_np((inp[P.I_SPEED] - FAST0) / FAST_SPAN))
 
 
-def _allocate_np(inp, turn, spin, vel, u, h, sp0, *, r_des, w_ff_use, f_des, turn_hat, in_flare, a_att, landed):
+def _allocate_np(inp, turn, spin, vel, u, h, sp0, *, r_des, w_ff_use, f_des, turn_hat, in_flare, a_att, landed, gives):
     """Branchless torque-to-surface and rollout-braking allocation matching `aerobat.alloc.se3_allocate`."""
     import numpy as np
     tau = so3_torques_np(turn, r_des, w_ff_use, spin, turn_hat, np.array(INERTIA, dtype=float),
@@ -131,9 +132,9 @@ def _allocate_np(inp, turn, spin, vel, u, h, sp0, *, r_des, w_ff_use, f_des, tur
     share = inflow_np(np.where(brk > 0.0, -along_u, along_u), across_u, w_p_cur)
     thrust = K_THRUST * w_p_cur * w_p_cur * share
     q_s = np.maximum(1.0, slipstream_np(along_u, thrust))
-    elev0, rud0 = np.clip(tau[0] / (K_PITCH_Q * q_s), -1.0, 1.0), np.clip(tau[2] / (K_YAW_Q * q_s), -1.0, 1.0)
-    ail1 = np.clip((tau[1] + prop_drag_np(share, elev0, 0.0, w_p_cur)) / (K_ROLL_Q * q_s), -1.0, 1.0)
-    ail0 = np.clip((tau[1] + prop_drag_np(share, elev0, ail1, w_p_cur)) / (K_ROLL_Q * q_s), -1.0, 1.0)
+    elev0, rud0 = travel_np(tau[0] / (K_PITCH_Q * q_s), gives[0]), travel_np(tau[2] / (K_YAW_Q * q_s), gives[2])
+    ail1 = travel_np((tau[1] + prop_drag_np(share, elev0, 0.0, w_p_cur)) / (K_ROLL_Q * q_s), gives[1])
+    ail0 = travel_np((tau[1] + prop_drag_np(share, elev0, ail1, w_p_cur)) / (K_ROLL_Q * q_s), gives[1])
     throt = np.where(brk > 0.0, -1.0, 1.0)
     back = ease_np(((WB['flare_tail_up'] + RUN_EASE) * ROTATE_M_S - across_u) / (RUN_EASE * ROTATE_M_S))
     elev, ail = np.where(landed, (1.0 - back) * elev0 - back, elev0), np.where(landed, (1.0 - back) * ail0, ail0)
@@ -155,12 +156,15 @@ class Felt(NamedTuple):
     gust: Any
     push_slow: Any
     u: Any
+    act: Any
+    known: Any
+    seen: Any
 
 
 def _felt_np(mem, inp, turn, spin, vel, h, dt):
     """The observer a pass on, its means and the wing's share (`Felt`)."""
     import numpy as np
-    *observed, wing_air, wingborne = observe_np(
+    *observed, wing_air, wingborne, act, known, seen = observe_np(
         mem, turn, spin, vel, h, inp[P.I_LIFT], inp[P.I_SP], pctrl=inp[P.I_PCTRL:P.I_PCTRL + 4], dt=dt)
     push_hat, wind = observed[1], observed[2]
     d_tail, v_tail, d_wing = tail_kinematics_np(h, turn, vel, spin)
@@ -177,7 +181,7 @@ def _felt_np(mem, inp, turn, spin, vel, h, dt):
     k_f = flies_np(inp[P.I_SPEED], np.maximum(wingborne, np.maximum(np.abs(inp[P.I_KNIFE]) * dot3(u, u),
                                                                     k_roll * inp[P.I_SPEED] * inp[P.I_SPEED]) / _KNIFE_V2))
     wingborne, wing_air = inp[P.I_WING] * (wingborne + k_f * (1.0 - wingborne)), inp[P.I_WING] * (wing_air + k_f * (1.0 - wing_air))
-    return Felt(observed, wing_air, wingborne, (d_tail, v_tail, d_wing), ws, gust2, gust_val, ps, u)
+    return Felt(observed, wing_air, wingborne, (d_tail, v_tail, d_wing), ws, gust2, gust_val, ps, u, act, known, seen)
 
 
 def _along_np(mem, inp, plan, dt):
@@ -296,7 +300,13 @@ def step_arrays(mem, inp, out):
     f_des = np.clip(np.where(in_flare, f_fl, f_att_c), 0.0, MASS_KG * reach)
     stunt, inv = np.where(in_flare, False, posed.stunt), np.where(in_flare, 0.0, posed.inv)
     alloc = _allocate_np(inp, turn, spin, vel, u, h, inp[P.I_SP], r_des=r_des, w_ff_use=w_ff_use, f_des=f_des,
-                         turn_hat=turn_hat, in_flare=in_flare, a_att=posed.a_ff, landed=landed)
+                         turn_hat=turn_hat, in_flare=in_flare, a_att=posed.a_ff, landed=landed,
+                         gives=1.0 + mem[P.M_AGIVE:P.M_AGIVE + 3])
+    # each surface's share of its torque learnt flying the law's own way, none in a stunt, a flare or a stop
+    mem[P.M_AGIVE:P.M_AGIVE + 3], mem[P.M_ALAG:P.M_ALAG + 9], turn_hat = learnt_np(
+        mem[P.M_AGIVE:P.M_AGIVE + 3], mem[P.M_ALAG:P.M_ALAG + 9], posed.a_ff - felt.known, turn_hat, felt.act,
+        np.where(felt.seen & (inp[P.I_HEIGHT] >= 0.0) & ~posed.stunt, 1.0, 0.0), dt, wo_turn=WO_TURN, wo_wind=WO_WIND,
+        adapt=AB_CFG['turn_adapt'], margin=SO3['turn_margin'], cap=SO3['turn_cap'])
     _has_lim, w_top, _w_p_ask, w_p_cur, q_s, thrust, throt, elev0, ail0, rud0, _elev, _ail, bound_f = alloc
     (c_out, s_out), sp_out, ctrl_out, frc_out = _stopped_np(inp, vel, h, stopped, landed, alloc, (target_yaw, c, s))
     spot_out = np.where(stopped, np.stack([at[0], at[2]]), np.where(in_flare, np.where(fl_grd, np.stack([at[0], at[2]]), spot0), posed.spot))

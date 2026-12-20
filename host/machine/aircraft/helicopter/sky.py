@@ -26,6 +26,8 @@ class Sky(quad.Sky):
     #: The craft whose servos it carries (`compile.part('servos')`), and those servos (`init_sky`).
     _kind = 'helicopter'
     rack: servoed.Rack
+    #: What the plant's cyclic and tail give of the torque their build states, about x, y and z: a worn head's.
+    gives = (1.0, 1.0, 1.0)
 
     def __init__(self, things=()):
         setattr(self, self._force_key, 0.0)
@@ -96,9 +98,9 @@ class Sky(quad.Sky):
         self.lift = rotor_thrust(coll, along, vh, w_m)
         lift = self.lift * self.ground(self.lift)
         self.tail = f_t = K_TAIL * w_t * w_t * tail_p
-        ab0 = K_CYC * w_m * w_m * cyc_p
-        ab1 = TAIL_M * f_t - rotor_drag(coll, cyc_p, cyc_r, w_m)
-        ab2 = K_CYC * w_m * w_m * cyc_r
+        ab0 = self.gives[0] * (K_CYC * w_m * w_m * cyc_p)
+        ab1 = self.gives[1] * (TAIL_M * f_t) - rotor_drag(coll, cyc_p, cyc_r, w_m)
+        ab2 = self.gives[2] * (K_CYC * w_m * w_m * cyc_r)
         dk = 0.5 * RHO * BODY_CDA
         for _ in range(max(1, int(round(dt / STEP_S)))):
             self._substep(f_t, lift, wx, wy, wz, dk, ab0, ab1=ab1, ab2=ab2)

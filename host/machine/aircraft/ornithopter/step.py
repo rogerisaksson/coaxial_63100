@@ -12,6 +12,7 @@ from machine.aircraft.ornithopter.airframe import (AFT_GOV_RAD_S, AFT_RATIO, AFT
                                                    WING_SPAN, WO_PULL, WO_TURN, WO_WIND, YAW_KD, YAW_KP,
                                                    PITCH_PER_RAD, TIP_R)
 from machine.aircraft.quad import STEP_S
+from machine.aircraft.learnt_step import learnt_np, travel_np
 from machine.aircraft.so3_step import dive_vertical_np, dot3, gov_speed_np, ground_np, norm3, observe_wind_spin_np
 
 _ORNI_OBS_P = (MIN_AIR_M_S, WO_WIND, WIND_REG, WO_TURN, SO3['wind_reg_share'], SO3['turn_leak'], SO3['turn_cap'])
@@ -69,16 +70,18 @@ def _observe_np(mem, turn, spin, vel, h, phase_in, sp0, *, sp1, pctrl, dt):
         2.0 * phase_in + beat0 * STEP_S) / (2.0 * beat0 * INERTIA[0])
     spin_o = np.stack([spin[0] - w_rock0, spin[1], spin[2]])
     q_w0 = _drag_np(stroke0, pitch_t0, roll_d0, w_eq)
-    tau0 = np.stack([K_PITCH * w_sq * pitch_t0 - (INERTIA[2] - INERTIA[1]) * spin_o[1] * spin_o[2],
-                     K_YAW * w_a * w_a * yaw_t0 - q_w0 - (INERTIA[0] - INERTIA[2]) * spin_o[2] * spin_o[0],
-                     K_ROLL * w_sq * roll_d0 - (INERTIA[1] - INERTIA[0]) * spin_o[0] * spin_o[1]])
+    by, gives = np.stack([K_PITCH * w_sq * pitch_t0, K_YAW * w_a * w_a * yaw_t0,
+                          K_ROLL * w_sq * roll_d0]), 1.0 + mem[P.M_GIVE:P.M_GIVE + 3]
+    tau0 = np.stack([gives[0] * by[0] - (INERTIA[2] - INERTIA[1]) * spin_o[1] * spin_o[2],
+                     gives[1] * by[1] - q_w0 - (INERTIA[0] - INERTIA[2]) * spin_o[2] * spin_o[0],
+                     gives[2] * by[2] - (INERTIA[1] - INERTIA[0]) * spin_o[0] * spin_o[1]])
     wind_a, push_a, spin_a, turn_a = observe_wind_spin_np(
         mem[P.M_WIND:P.M_WIND + 3], push_a0, mem[P.M_SPIN:P.M_SPIN + 3], mem[P.M_TURN:P.M_TURN + 3],
         u0, fast0, alpha0, gamma=gamma0, up=up, spin=spin_o, tau=tau0, inertia=np.array(INERTIA, dtype=float), dt=dt,
         side=0.0, span=np.zeros(3), wing_j=np.zeros((3, 3)), obs_p=_ORNI_OBS_P)
     return (np.where(obs_on, vel_a, vel), np.where(obs_on, push_a, mem[P.M_PUSH:P.M_PUSH + 3] * dp),
             np.where(obs_on, wind_a, mem[P.M_WIND:P.M_WIND + 3] * dp), np.where(obs_on, spin_a, spin),
-            np.where(obs_on, turn_a, mem[P.M_TURN:P.M_TURN + 3] * dt_w))
+            np.where(obs_on, turn_a, mem[P.M_TURN:P.M_TURN + 3] * dt_w)), (by / np.array(INERTIA, dtype=float), obs_on)
 
 
 def _rocked_np(mem, inp, turn, spin, u, h, pctrl):
@@ -117,7 +120,7 @@ def _speeds_np(inp, f_des, along_u, vh_u, *, stunt, inv, rate, along):
     return has_lim, (w_f_ask, w_a_ask), (w_f_cur, w_a_cur)
 
 
-def _allocate_np(turn, h, tau, f_des, turning, along_u, vh_u):
+def _allocate_np(turn, h, tau, f_des, turning, along_u, vh_u, *, gives):
     """The stroke, the stroke plane's tilt, the differential stroke and the fore-aft twist for `tau` and `f_des` at the
     speeds `turning`, and the inflow they meet: `(controls, (the air along the discs, that of no lift, the edge's lift))`."""
     import numpy as np
@@ -127,8 +130,10 @@ def _allocate_np(turn, h, tau, f_des, turning, along_u, vh_u):
     edge, v0_c = _edge_np(vh_u, w_eq_cur), _v0_np(w_eq_cur)
     gnd_c = ground_np(h, turn[1, 1], f_des, SKID_M + FOOT_M, SHOULDER_Y, WING_SPAN)
     stroke = np.clip(f_des / (K_THRUST * w_sq_cur * edge * gnd_c) + along_u / v0_c, -1.0, 1.0)
-    pitch_t, roll_d = np.clip(tau[0] / (K_PITCH * w_sq_cur), -1.0, 1.0), np.clip(tau[2] / (K_ROLL * w_sq_cur), -1.0, 1.0)
-    yaw_t = np.clip((tau[1] + _drag_np(stroke, pitch_t, roll_d, w_eq_cur)) / (K_YAW * w_a_cur * w_a_cur), -1.0, 1.0)
+    pitch_t = travel_np(tau[0] / (K_PITCH * w_sq_cur), gives[0])
+    roll_d = travel_np(tau[2] / (K_ROLL * w_sq_cur), gives[2])
+    yaw_t = np.clip((tau[1] + _drag_np(stroke, pitch_t, roll_d, w_eq_cur)) / ((K_YAW * w_a_cur * w_a_cur) * gives[1]),
+                    -1.0, 1.0)
     return (stroke, pitch_t, roll_d, yaw_t), (along_u, v0_c, edge)
 
 
@@ -158,7 +163,7 @@ def step_arrays(mem, inp, out):
     spin, vel, at = inp[P.I_SPIN:P.I_SPIN + 3], inp[P.I_VEL:P.I_VEL + 3], inp[P.I_AT:P.I_AT + 3]
     h, v, pctrl = inp[P.I_H], inp[P.I_V], inp[P.I_PCTRL:P.I_PCTRL + 4]
     dt, pull_max = inp[P.I_DT], inp[P.I_PULL]
-    vel_hat, push_hat, wind, spin_hat, turn_hat = _observe_np(
+    (vel_hat, push_hat, wind, spin_hat, turn_hat), (act, seen) = _observe_np(
         mem, turn, spin, vel, h, inp[P.I_PHASE], inp[P.I_SP], sp1=inp[P.I_SP + 1], pctrl=pctrl, dt=dt)
     u = vel - wind
     spin_eff, along_u, vh_u = _rocked_np(mem, inp, turn, spin, u, h, pctrl)
@@ -179,7 +184,11 @@ def step_arrays(mem, inp, out):
                                 thrust_acc=(ax_des, ay_use, az_des), stopped=stopped)
     tau, f_des, sense = rotor_step.torques_np(mem, turn, spin_eff, turn_hat, posed, reach, _BUILD)
     has_lim, asked, turning = _speeds_np(inp, f_des, along_u, vh_u, stunt=posed.stunt, inv=inv, rate=rate, along=along)
-    controls, inflow = _allocate_np(turn, h, tau, f_des, turning, along_u, vh_u)
+    controls, inflow = _allocate_np(turn, h, tau, f_des, turning, along_u, vh_u, gives=1.0 + mem[P.M_GIVE:P.M_GIVE + 3])
+    mem[P.M_GIVE:P.M_GIVE + 3], mem[P.M_LAG:P.M_LAG + 9], turn_hat = learnt_np(
+        mem[P.M_GIVE:P.M_GIVE + 3], mem[P.M_LAG:P.M_LAG + 9], posed.a_ff, turn_hat, act,
+        np.where(seen & ~stopped & ~posed.stunt, 1.0, 0.0), dt, wo_turn=WO_TURN, wo_wind=WO_WIND, adapt=SO3['turn_adapt'], margin=SO3['turn_margin'],
+        cap=SO3['turn_cap'])
     sp_out, ctrl_out, frc_out, bound_f = _answer_np(inp, stopped, has_lim, asked, turning, controls, inflow)
     held_v = rotor_step.held_np(inp, turn, vel, at, h, posed, spot=kept['spot'], inv=inv, stopped=stopped)
     stunt = posed.stunt

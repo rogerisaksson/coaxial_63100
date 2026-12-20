@@ -4,14 +4,15 @@ import math
 from machine.aircraft import aerokin, airfield, se3mpc, so3_pack as P
 from machine.aircraft.aerobatics import ease
 from machine.aircraft.aerobat.airframe import (FLOOR_M, GRAVITY, IDLE_RAD_S, K_THRUST, MASS_KG, RHO, ROLL_KD, ROLL_KP,
-                                               ROTATE_M_S, ROTOR, RUNWAY_RAD, SETTLE_KD, WING, AB_CFG as _AB, aero_cda)
+                                               ROTATE_M_S, ROTOR, RUNWAY_RAD, SETTLE_KD, WING, WO_TURN, WO_WIND, AB_CFG as _AB,
+                                               aero_cda)
 from machine.aircraft.aerobat.alloc import se3_allocate
 from machine.aircraft.aerobat.observer import (flare_step, gear_clear, nose_held, observe, spin_along, spin_lift_eff, spin_margin,
                                                spin_share, tail_air_share, tail_cushion, tail_floor, tail_kinematics)
 from machine.aircraft.aerobat.pose import on_wing, path_pole, posed
 from machine.aircraft.aerobat.step import AERO_TAG, step_arrays
 from machine.aircraft.aerobat.step_obs import blend_mppi
-from machine.aircraft.helicopter.kit import SO3, Answer, plan_hold, step_hold, turn_heading
+from machine.aircraft.helicopter.kit import SO3, Answer, learnt, plan_hold, step_hold, turn_heading
 from machine.aircraft.wingborne import STALL_RAD, WB, align_rate, lined, whole
 from tools.cores import bodied
 
@@ -51,6 +52,7 @@ class Core:
         self.vel_hat, self.push_hat, self.wind = [0.0] * 3, [0.0] * 3, [0.0] * 3
         self.wind_slow, self.gust2, self.push_slow, self.landed = [0.0] * 3, 0.0, [0.0] * 3, False
         self.spin_hat, self.turn_hat = [0.0] * 3, [0.0] * 3
+        self.learnt, self.act, self.known, self.seen = [0.0] * 12, (0.0, 0.0, 0.0), (0.0, 0.0, 0.0), False
         self.begun, self.flip_ang, self.roll_ang = False, 0.0, 0.0
         self._last_roll, self.piro_ang, self.tic_phase, self.flip_sense = 0.0, 0.0, 0.0, 0.0
         self.r_prev, self.up_filt, self.w_ff, self.airborne = None, None, (0.0, 0.0, 0.0), False
@@ -253,6 +255,12 @@ class Core:
         self.out = Answer((w_p_ask, w_p_ask), (0.0, 0.0, 0.0, 0.0), (0.0, 0.0), (c, s), tuple(self.wind))
         return self.out
 
+    def _learn(self, stunt, row, a_ff, dt):
+        """Each surface's share learnt flying the law's own way (`kit.learnt`): no stunt, no flare."""
+        if not stunt and row['height'] >= 0.0:
+            learnt(self, (a_ff[0] - self.known[0], a_ff[1] - self.known[1], a_ff[2] - self.known[2]), dt, WO_TURN, WO_WIND,
+                   _AB['turn_adapt'])
+
     def step_py(self, law, row, state, dt, pull_max, limits=None, along=None):
         """Reference scalar Python pass: `observe`, outer `setpoint`, inner `se3`."""
         turn = [[float(x) for x in r] for r in state['turn']]
@@ -265,6 +273,7 @@ class Core:
         speeds, controls, forces, bound = self.se3(
             law, row, state, turn, spin, u, r_des, w_ff=w_ff, f_des=f_des, dt=dt, reach=max(aerokin.LEAST * GRAVITY, pull_max),
             limits=limits, a_ff=a_ff)
+        self._learn(stunt, row, a_ff, dt)
         self.Controls = speeds + controls
         sign_ok = (-turn[1][1] if inv >= 0.5 else turn[1][1]) >= math.cos(2.0 * aerokin.HELD_RAD)
         law['held'] = bool(

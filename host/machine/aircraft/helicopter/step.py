@@ -12,6 +12,7 @@ from machine.aircraft.helicopter.airframe import (ATT_KD, ATT_KP, BODY_CDA, DISC
                                                   CLEAR_MARGIN_M, DISC_TIP_M, FIN_INV_M, FIN_REACH_M, FIN_UP_M,
                                                   PITCH_PER_RAD, TIP_R)
 from machine.aircraft.helicopter.kit import SO3
+from machine.aircraft.learnt_step import learnt_np, travel_np
 from machine.aircraft.so3_step import dive_vertical_np, dot3, gov_speed_np, ground_np, norm3, observe_wind_spin_np
 
 _HELI_OBS_P = (MIN_AIR_M_S, WO_WIND, WIND_REG, WO_TURN, SO3['wind_reg_share'], SO3['turn_leak'], SO3['turn_cap'])
@@ -71,16 +72,18 @@ def _observe_np(mem, turn, spin, vel, h, tail_in, sp0, *, sp1, pctrl, dt):
     push_a0 = mem[P.M_PUSH:P.M_PUSH + 3] + (dt * WO_PULL * WO_PULL) * off
     gamma0 = np.where((w_m > 1.0) & (np.abs(c_raw) < 1.0), K_THRUST * w_m * w_m * edge0 * gnd0 / (MASS_KG * v0), 0.0)
     q_m0 = _drag_np(coll0, cyc_p0, cyc_r0, w_m)
-    tau0 = np.stack([K_CYC * w_m * w_m * cyc_p0 - (INERTIA[2] - INERTIA[1]) * spin[1] * spin[2],
-                     TAIL_M * K_TAIL * w_t * w_t * tail_p0 - q_m0 - (INERTIA[0] - INERTIA[2]) * spin[2] * spin[0],
-                     K_CYC * w_m * w_m * cyc_r0 - (INERTIA[1] - INERTIA[0]) * spin[0] * spin[1]])
+    by, gives = np.stack([K_CYC * w_m * w_m * cyc_p0, TAIL_M * K_TAIL * w_t * w_t * tail_p0,
+                          K_CYC * w_m * w_m * cyc_r0]), 1.0 + mem[P.M_GIVE:P.M_GIVE + 3]
+    tau0 = np.stack([gives[0] * by[0] - (INERTIA[2] - INERTIA[1]) * spin[1] * spin[2],
+                     gives[1] * by[1] - q_m0 - (INERTIA[0] - INERTIA[2]) * spin[2] * spin[0],
+                     gives[2] * by[2] - (INERTIA[1] - INERTIA[0]) * spin[0] * spin[1]])
     wind_a, push_a, spin_a, turn_a = observe_wind_spin_np(
         mem[P.M_WIND:P.M_WIND + 3], push_a0, mem[P.M_SPIN:P.M_SPIN + 3], mem[P.M_TURN:P.M_TURN + 3],
         u0, fast0, alpha0, gamma=gamma0, up=up, spin=spin, tau=tau0, inertia=np.array(INERTIA, dtype=float), dt=dt,
         side=0.0, span=np.zeros(3), wing_j=np.zeros((3, 3)), obs_p=_HELI_OBS_P)
     return (np.where(obs_on, vel_a, vel), np.where(obs_on, push_a, mem[P.M_PUSH:P.M_PUSH + 3] * dp),
             np.where(obs_on, wind_a, mem[P.M_WIND:P.M_WIND + 3] * dp), np.where(obs_on, spin_a, spin),
-            np.where(obs_on, turn_a, mem[P.M_TURN:P.M_TURN + 3] * dt_w))
+            np.where(obs_on, turn_a, mem[P.M_TURN:P.M_TURN + 3] * dt_w)), (by / np.array(INERTIA, dtype=float), obs_on)
 
 
 def _asked_np(inp, turn, along, air_acc, tail_in, kept, clear_tan):
@@ -98,7 +101,7 @@ def _asked_np(inp, turn, along, air_acc, tail_in, kept, clear_tan):
     return np.stack([ax_des, ay_des, az_des]), (ax_des, ay_use, az_des)
 
 
-def _allocate_np(inp, turn, u, h, sp0, tau, f_des, *, stunt, doing, inv, rate, along):
+def _allocate_np(inp, turn, u, h, sp0, tau, f_des, *, stunt, doing, inv, rate, along, gives):
     """The governed speed and, at it, the collective, the cyclic and the tail's pitch for `tau` and `f_des`."""
     import numpy as np
     has_lim = inp[P.I_HAS_LIM] > 0.5
@@ -111,9 +114,10 @@ def _allocate_np(inp, turn, u, h, sp0, tau, f_des, *, stunt, doing, inv, rate, a
     edge, v0_c = _edge_np(vh_u, w_cur), _v0_np(w_cur)
     gnd_c = ground_np(h, turn[1, 1], f_des, SKID_M + FOOT_M, DISC_M, ROTOR_R)
     coll = np.clip(f_des / (K_THRUST * w_cur * w_cur * edge * gnd_c) + along_u / v0_c, -1.0, 1.0)
-    cyc_p, cyc_r = np.clip(tau[0] / (K_CYC * w_cur * w_cur), -1.0, 1.0), np.clip(tau[2] / (K_CYC * w_cur * w_cur), -1.0, 1.0)
+    cyc_p = travel_np(tau[0] / (K_CYC * w_cur * w_cur), gives[0])
+    cyc_r = travel_np(tau[2] / (K_CYC * w_cur * w_cur), gives[2])
     f_tail_des = (tau[1] + _drag_np(coll, cyc_p, cyc_r, w_cur)) / TAIL_M
-    tail_p = np.clip(f_tail_des / (K_TAIL * w_cur * w_cur), -1.0, 1.0)
+    tail_p = np.clip(f_tail_des / ((K_TAIL * w_cur * w_cur) * gives[1]), -1.0, 1.0)
     return has_lim, w_ask, w_cur, (coll, cyc_p, cyc_r, tail_p), (along_u, v0_c, edge)
 
 
@@ -141,7 +145,7 @@ def step_arrays(mem, inp, out):
     h, v, tail_in = inp[P.I_H], inp[P.I_V], inp[P.I_TAIL]
     sp0, sp1, pctrl = inp[P.I_SP], inp[P.I_SP + 1], inp[P.I_PCTRL:P.I_PCTRL + 4]
     dt, pull_max = inp[P.I_DT], inp[P.I_PULL]
-    vel_hat, push_hat, wind, spin_hat, turn_hat = _observe_np(
+    (vel_hat, push_hat, wind, spin_hat, turn_hat), (act, seen) = _observe_np(
         mem, turn, spin, vel, h, tail_in, sp0, sp1=sp1, pctrl=pctrl, dt=dt)
     u = vel - wind
     air_acc = push_hat - ((0.5 * RHO * BODY_CDA / MASS_KG) * norm3(u)) * u
@@ -160,7 +164,12 @@ def step_arrays(mem, inp, out):
                                 thrust_acc=thrust_acc, stopped=stopped)
     tau, f_des, sense = rotor_step.torques_np(mem, turn, spin, turn_hat, posed, reach, _BUILD)
     has_lim, w_ask, w_cur, controls, inflow = _allocate_np(
-        inp, turn, u, h, sp0, tau, f_des, stunt=posed.stunt, doing=kept['doing'], inv=inv, rate=rate, along=along)
+        inp, turn, u, h, sp0, tau, f_des, stunt=posed.stunt, doing=kept['doing'], inv=inv, rate=rate, along=along,
+        gives=1.0 + mem[P.M_GIVE:P.M_GIVE + 3])
+    mem[P.M_GIVE:P.M_GIVE + 3], mem[P.M_LAG:P.M_LAG + 9], turn_hat = learnt_np(
+        mem[P.M_GIVE:P.M_GIVE + 3], mem[P.M_LAG:P.M_LAG + 9], posed.a_ff, turn_hat, act,
+        np.where(seen & ~stopped & ~posed.stunt, 1.0, 0.0), dt, wo_turn=WO_TURN, wo_wind=WO_WIND, adapt=SO3['turn_adapt'], margin=SO3['turn_margin'],
+        cap=SO3['turn_cap'])
     sp_out, ctrl_out, frc_out, bound_f = _answer_np(inp, stopped, has_lim, w_ask, w_cur, controls, inflow)
     held_v = rotor_step.held_np(inp, turn, vel, at, h, posed, spot=kept['spot'], inv=inv, stopped=stopped)
     stunt = posed.stunt

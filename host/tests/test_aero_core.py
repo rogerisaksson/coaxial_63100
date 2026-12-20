@@ -402,12 +402,18 @@ def test_a_weak_rotor_is_learnt(report):
                  ' '.join('%.2f' % x for x in still['share']))
 
 
+def test_the_crafts_learn_their_shares(report):
+    """The helicopter's and the ornithopter's laws learn what their actuators give (`aero_kit.check_crafts_learnt`)."""
+    from aero_kit import check_crafts_learnt
+    check_crafts_learnt(report)
+
+
 ROSTER = (test_a_pass_has_no_branch, test_the_share_is_the_best_of_every_set,
           test_the_payloads_impedance_in_a_vacuum, test_a_dropped_mode_is_masked,
           test_a_payload_is_blended_in_and_swung, test_the_observers_take_what_pushes,
           test_a_wind_is_told_from_a_push, test_a_height_is_held_and_capped,
           test_a_miss_past_the_reach_is_closed_as_fast_as_it_stops, test_a_flip_asks_the_nose_no_heading,
-          test_a_weak_rotor_is_learnt)
+          test_a_weak_rotor_is_learnt, test_the_crafts_learn_their_shares)
 
 
 def main(argv=None):

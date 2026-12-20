@@ -3,14 +3,16 @@ import math
 
 from machine.aircraft import aerokin, quad, so3_pack as P
 from machine.aircraft.helicopter.kit import (SO3, Answer, course_rate, dive_vertical, gov_speed, mat_mul,
-                                             flip_sense, jerked, plain, plan_hold, quick, rot_x, sensed_error, smooth_target,
+                                             flip_sense, jerked, learnt, plain, plan_hold, quick, rot_x, sensed_error,
+                                             smooth_target, travel,
                                              so3_error, so3_torques, step_hold, stunt_step, turn_heading)
 from machine.aircraft.ornithopter.airframe import (AFT_GOV_RAD_S, AFT_RATIO, AFT_Z, ATT_KD, ATT_KP, BEAT_PULSE,
                                                    FLAP_ROCK_HZ, FLAP_ROCK_RAD, FOOT_M, FORE_Z, GEAR_RATIO,
                                                    GOV_RAD_S, GRAVITY, IDLE_RAD_S, INERTIA, INFLOW_J0, JERK, K_PITCH,
                                                    K_ROLL, K_THRUST, K_YAW, MASS_KG, RHO, ROLL_KD, ROLL_KP, ROTOR,
                                                    SHOULDER_Y, SKID_M, STUNT_BOOST, STUNT_YAW_RAD_S, W_TOP,
-                                                   WING_SPAN, YAW_KD, YAW_KP, PITCH_PER_RAD, flap_edge,
+                                                   WING_SPAN, WO_TURN, WO_WIND, YAW_KD, YAW_KP, PITCH_PER_RAD,
+                                                   flap_edge,
                                                    flap_thrust, inflow_v0, wing_cda, wing_drag)
 from machine.aircraft.ornithopter.observer import observe
 from machine.aircraft.ornithopter.step import ORNI_TAG, step_arrays
@@ -39,6 +41,7 @@ class Core:
         self.begun, self.flip_ang, self.roll_ang = False, 0.0, 0.0
         self.piro_ang, self.tic_phase, self.flip_sense = 0.0, 0.0, 0.0
         self.a_fed = None
+        self.learnt, self.act, self.seen = [0.0] * 12, (0.0, 0.0, 0.0), False
         self.r_prev, self.up_filt, self.w_ff = None, None, (0.0, 0.0, 0.0)
         self.Controls = (IDLE_RAD_S, IDLE_RAD_S, 0.0, 0.0, 0.0, 0.0)
         self.out = Answer((IDLE_RAD_S, IDLE_RAD_S), (0.0, 0.0, 0.0, 0.0), (0.0, 0.0),
@@ -142,10 +145,10 @@ class Core:
         edge, v0 = flap_edge(vh_u, w_eq_cur), inflow_v0(w_eq_cur)
         gnd = quad.ground_effect(float(state['h']), turn[1][1], f_des, SKID_M + FOOT_M, SHOULDER_Y, WING_SPAN)
         stroke = max(-1.0, min(1.0, f_des / (K_THRUST * w_sq_cur * edge * gnd) + along_u / v0))
-        pitch_t = max(-1.0, min(1.0, tau_x / (K_PITCH * w_sq_cur)))
-        roll_d = max(-1.0, min(1.0, tau_z / (K_ROLL * w_sq_cur)))
+        pitch_t = travel(tau_x / (K_PITCH * w_sq_cur), 1.0 + self.learnt[0])
+        roll_d = travel(tau_z / (K_ROLL * w_sq_cur), 1.0 + self.learnt[2])
         yaw_t = max(-1.0, min(1.0, (tau_y + wing_drag(stroke, pitch_t, roll_d, w_eq_cur))
-                              / (K_YAW * w_a_cur * w_a_cur)))
+                              / ((K_YAW * w_a_cur * w_a_cur) * (1.0 + self.learnt[1]))))
         controls = (stroke, pitch_t, roll_d, yaw_t)
         bound = int(abs(stroke) >= SO3['sat_bound']) | (int(abs(yaw_t) >= SO3['sat_bound']) << 1)
         s_eff = max(-1.0, min(1.0, stroke - along_u / v0))
@@ -204,6 +207,8 @@ class Core:
         speeds, controls, forces, bound = self.se3(
             state, turn, spin, u, r_des, w_ff, f_des, stunt=stunt, inv=inv, rate=rate, along=along, reach=reach, limits=limits,
             a_ff=a_ff)
+        if not stunt:                       # a stunt's turn is fed forward none: nothing to lay the observer's along
+            learnt(self, a_ff, dt, WO_TURN, WO_WIND)
         self.Controls = speeds + controls
         sign_ok = (-turn[1][1] if inv >= 0.5 else turn[1][1]) >= math.cos(2.0 * aerokin.HELD_RAD)
         law['held'] = bool(

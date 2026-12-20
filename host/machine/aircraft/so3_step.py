@@ -313,8 +313,9 @@ def observe_wind_spin_np(wind, push_hat, spin_hat, turn_hat, u, fast, alpha, *, 
     return wind_n, push_n, spin_n, turn_n
 
 
-def smooth_target_np(has_r, r_prev, w_ff_in, flip_ang, want_up, sign, yaw, *, rate, pace, dt, quick=1.0):
-    """Rate- and acceleration-bounded SO(3) target filter matching `kit.smooth_target`."""
+def smooth_target_np(has_r, r_prev, w_ff_in, flip_ang, want_up, sign, yaw, *, rate, pace, dt, quick=1.0, gives=1.0):
+    """Rate- and acceleration-bounded SO(3) target filter matching `kit.smooth_target`: its acceleration's bound an
+    axis as much less as that axis gives less than its torque (`gives`, `learnt_np`'s share)."""
     import numpy as np
     r0 = align_axis(np.stack([0.0, sign, 0.0]), want_up, mat_mul(rot_y(yaw), rot_x(flip_ang)))
     wt = np.stack([0.0, sign * rate, 0.0])
@@ -325,7 +326,7 @@ def smooth_target_np(has_r, r_prev, w_ff_in, flip_ang, want_up, sign, yaw, *, ra
     boost = np.clip(SO3['smooth_pace_scale'] * (pace - SO3['smooth_pace_lo']), 0.0, 1.0)
     pole = quick * (SO3['smooth_pole_base'] + SO3['smooth_pole_boost'] * boost)
     kd, a_p = SO3['smooth_kd_x'] * pole, pole * pole
-    a_max = quick * quick * (SO3['smooth_amax_base'] + SO3['smooth_amax_boost'] * boost)
+    a_max = (quick * quick * (SO3['smooth_amax_base'] + SO3['smooth_amax_boost'] * boost)) * np.minimum(1.0, gives)
     w_max = quick * (SO3['smooth_wmax_base'] + SO3['smooth_wmax_boost'] * boost)
     d = np.abs(er)
     near = a_p / (pole * pole)

@@ -94,7 +94,7 @@ def attitude_np(mem, inp, turn, spin, vel, at, h, *, yaw, rate, acc_des, ay_use,
     ok_p, r_wing, want_up = plane_np(WING, turn, acc_des, u, w_on, want_up0, inp[P.I_KNIFE] + roll_ns, roll=w_roll)
     pace_s = inp[P.I_PACE] + w_ask * (np.minimum(inp[P.I_PACE], AB_CFG['smooth_pace_cap']) - inp[P.I_PACE])
     r_sm, w_sm = smooth_target_np(mem[P.M_HAS_R], r_prev_rot, mem[P.M_WFF:P.M_WFF + 3], flip_ns, want_up,
-                                  sign, yaw, rate=rate, pace=pace_s, dt=dt)
+                                  sign, yaw, rate=rate, pace=pace_s, dt=dt, gives=1.0 + mem[P.M_AGIVE:P.M_AGIVE + 3])
     k_w = np.where(ok_p, whole_np(w_on), 0.0)
     r_out_w, r_prev_w, w_out_w, w_mem_w, a_out_w = wing_blend_np(
         airborne_ns, mem[P.M_HAS_R], r_prev_rot, mem[P.M_WFF:P.M_WFF + 3], r_sm, w_sm, ok_p, r_wing=r_wing, k_w=k_w,

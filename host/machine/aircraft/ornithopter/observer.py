@@ -19,7 +19,8 @@ def observe(core, state, dt):
     spin and the turn on it."""
     turn, vel, spin = plain(state)
     h = float(state['h'])
-    if not (h > SO3['obs_h_m'] and core.begun):
+    core.seen = bool(h > SO3['obs_h_m'] and core.begun)
+    if not core.seen:
         stood(core, vel, spin, dt, WO_PULL, WO_TURN)
         return
     u = (vel[0] - core.wind[0], vel[1] - core.wind[1], vel[2] - core.wind[2])
@@ -49,7 +50,10 @@ def observe(core, state, dt):
               * libm.sin(2.0 * float(state.get('phase', 0.0)) + beat * STEP_S) / (2.0 * beat * INERTIA[0]))
     spin_eff = (spin[0] - w_rock, spin[1], spin[2])
     q_w = wing_drag(stroke, pitch_t, roll_d, w_eq)
-    tau = (K_PITCH * w_sq * pitch_t - (INERTIA[2] - INERTIA[1]) * spin_eff[1] * spin_eff[2],
-           K_YAW * w_a * w_a * yaw_t - q_w - (INERTIA[0] - INERTIA[2]) * spin_eff[2] * spin_eff[0],
-           K_ROLL * w_sq * roll_d - (INERTIA[1] - INERTIA[0]) * spin_eff[0] * spin_eff[1])
+    # what the strokes' tilt, twist and difference turn the craft by, each axis's share of it as learnt (`kit.learnt`)
+    by = (K_PITCH * w_sq * pitch_t, K_YAW * w_a * w_a * yaw_t, K_ROLL * w_sq * roll_d)
+    core.act = (by[0] / INERTIA[0], by[1] / INERTIA[1], by[2] / INERTIA[2])
+    tau = ((1.0 + core.learnt[0]) * by[0] - (INERTIA[2] - INERTIA[1]) * spin_eff[1] * spin_eff[2],
+           (1.0 + core.learnt[1]) * by[1] - q_w - (INERTIA[0] - INERTIA[2]) * spin_eff[2] * spin_eff[0],
+           (1.0 + core.learnt[2]) * by[2] - (INERTIA[1] - INERTIA[0]) * spin_eff[0] * spin_eff[1])
     observe_wind_spin(core, u, fast, alpha, gamma, up, spin_eff, tau=tau, inertia=INERTIA, dt=dt, obs_p=_ORN_OBS)

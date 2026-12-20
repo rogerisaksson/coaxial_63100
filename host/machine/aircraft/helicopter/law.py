@@ -6,11 +6,12 @@ from machine.aircraft.helicopter.airframe import (ATT_KD, ATT_KP, BODY_CDA, DISC
                                                   IDLE_RAD_S, INERTIA, JERK, K_CYC, K_TAIL, K_THRUST, MASS_KG, RHO,
                                                   ROLL_KD, ROLL_KP, ROTOR, ROTOR_R, SKID_M, STUNT_BOOST,
                                                   STUNT_YAW_RAD_S, TAIL_M, TICTOC_HZ,
-                                                  TICTOC_RAD, W_TOP, YAW_KD, YAW_KP, CLEAR_LOOK_S,
+                                                  TICTOC_RAD, W_TOP, WO_TURN, WO_WIND, YAW_KD, YAW_KP, CLEAR_LOOK_S,
                                                   CLEAR_MARGIN_M, DISC_TIP_M, FIN_INV_M, FIN_REACH_M, FIN_UP_M,
                                                   inflow_v0, rotor_drag, rotor_edge, rotor_thrust)
 from machine.aircraft.helicopter.kit import (SO3, Answer, course_rate, dive_vertical, gov_speed, mat_mul,
-                                             flip_sense, jerked, plain, plan_hold, quick, rot_x, sensed_error, smooth_target,
+                                             flip_sense, jerked, learnt, plain, plan_hold, quick, rot_x, sensed_error,
+                                             smooth_target, travel,
                                              so3_error, so3_torques, step_hold, stunt_step, turn_heading)
 from machine.aircraft.helicopter.observer import observe
 from machine.aircraft.helicopter.step import HELI_TAG, step_arrays
@@ -47,6 +48,7 @@ class Core:
         self.begun, self.flip_ang, self.roll_ang, self.piro_ang, self.tic_phase = False, 0.0, 0.0, 0.0, 0.0
         self.flip_sense = 0.0
         self.a_fed = None
+        self.learnt, self.act, self.seen = [0.0] * 12, (0.0, 0.0, 0.0), False
         self.r_prev, self.up_filt, self.w_ff, self.up_pull = None, None, (0.0, 0.0, 0.0), 0.0
         self.Controls = (IDLE_RAD_S, IDLE_RAD_S, 0.0, 0.0, 0.0, 0.0)
         self.out = Answer((IDLE_RAD_S, IDLE_RAD_S), (0.0, 0.0, 0.0, 0.0), (0.0, 0.0), (1.0, 0.0), (0.0, 0.0, 0.0))
@@ -153,9 +155,10 @@ class Core:
         edge, v0 = rotor_edge(vh_u, w_cur), inflow_v0(w_cur)
         gnd = quad.ground_effect(float(state['h']), turn[1][1], f_des, SKID_M + FOOT_M, DISC_M, ROTOR_R)
         coll = max(-1.0, min(1.0, f_des / (K_THRUST * w_cur * w_cur * edge * gnd) + along_u / v0))
-        cyc_p, cyc_r = (max(-1.0, min(1.0, t / (K_CYC * w_cur * w_cur))) for t in (tau_x, tau_z))
+        cyc_p = travel(tau_x / (K_CYC * w_cur * w_cur), 1.0 + self.learnt[0])
+        cyc_r = travel(tau_z / (K_CYC * w_cur * w_cur), 1.0 + self.learnt[2])
         f_tail_des = (tau_y + rotor_drag(coll, cyc_p, cyc_r, w_cur)) / TAIL_M
-        tail_p = max(-1.0, min(1.0, f_tail_des / (K_TAIL * w_cur * w_cur)))   # the tail on the drive's belt
+        tail_p = max(-1.0, min(1.0, f_tail_des / ((K_TAIL * w_cur * w_cur) * (1.0 + self.learnt[1]))))   # on the drive's belt
         controls = (coll, cyc_p, cyc_r, tail_p)
         bound = int(abs(coll) >= SO3['sat_bound']) | (int(abs(tail_p) >= SO3['sat_bound']) << 1)
         return ((w_ask, w_ask), controls,
@@ -193,6 +196,8 @@ class Core:
         speeds, controls, forces, bound = self.se3(
             state, turn, spin, u, r_des, w_ff, f_des, stunt=stunt, inv=inv, rate=rate, along=along, reach=reach, limits=limits,
             a_ff=a_ff, falling=law.get('doing') is not None)
+        if not stunt:                       # a stunt's turn is fed forward none: nothing to lay the observer's along
+            learnt(self, a_ff, dt, WO_TURN, WO_WIND)
         self.Controls = speeds + controls
         law['held'] = bool(
             not stunt and abs(row['height'] - state['h']) <= aerokin.HELD_M and max(abs(x) for x in vel) <= aerokin.HELD_M_S

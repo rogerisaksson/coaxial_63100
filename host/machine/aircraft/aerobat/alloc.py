@@ -8,7 +8,7 @@ from machine.aircraft.aerobat.airframe import (A_DISC, ATT_KD, ATT_KP, GRAVITY, 
                                                ROLL_KP, ROTATE_M_S, W_TOP, WING,
                                                YAW_KD, YAW_KP, AB_CFG as _AB, aero_inflow, prop_drag,
                                                prop_speed, slipstream)
-from machine.aircraft.helicopter.kit import SO3, so3_torques
+from machine.aircraft.helicopter.kit import SO3, so3_torques, travel
 from machine.aircraft.wingborne import RUN_EASE, WHEELS_M, WB
 
 
@@ -42,10 +42,10 @@ def se3_allocate(core, law, row, state, turn, spin, u, *, r_des, w_ff, f_des, dt
     share = aero_inflow(-along_u if brk > 0.0 else along_u, across_u, w_p_cur)
     thrust = K_THRUST * w_p_cur * w_p_cur * share
     q_s = max(1.0, slipstream(along_u, thrust))
-    elev = max(-1.0, min(1.0, tau_x / (K_PITCH_Q * q_s)))
-    rud = max(-1.0, min(1.0, tau_z / (K_YAW_Q * q_s)))
-    ail = max(-1.0, min(1.0, (tau_y + prop_drag(share, elev, 0.0, w_p_cur)) / (K_ROLL_Q * q_s)))
-    ail = max(-1.0, min(1.0, (tau_y + prop_drag(share, elev, ail, w_p_cur)) / (K_ROLL_Q * q_s)))
+    gives = [1.0 + more for more in core.learnt[:3]]
+    elev, rud = travel(tau_x / (K_PITCH_Q * q_s), gives[0]), travel(tau_z / (K_YAW_Q * q_s), gives[2])
+    ail = travel((tau_y + prop_drag(share, elev, 0.0, w_p_cur)) / (K_ROLL_Q * q_s), gives[1])
+    ail = travel((tau_y + prop_drag(share, elev, ail, w_p_cur)) / (K_ROLL_Q * q_s), gives[1])
     throt = -1.0 if brk > 0.0 else 1.0
     _pitch, elev, ail, rud = controls = se3mpc.blended(
         core, law, row, state, r_des, (w_p_cur,), dt, law_u=(throt, elev, ail, rud))

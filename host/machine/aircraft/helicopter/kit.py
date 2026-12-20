@@ -120,6 +120,43 @@ def stood(core, vel, spin, dt, wo_pull, wo_turn):
     core.wind = [w * max(0.0, 1.0 - wo_pull * dt) for w in core.wind]
 
 
+def travel(ask, gives):
+    """`so3_step.travel_np`, a scalar: a control's travel for the travel `ask` its build's torque would take, on an
+    axis giving `gives` of it."""
+    left = max(0.0, 1.0 - abs(ask))
+    return max(-1.0, min(1.0, ask * (1.0 / gives if gives >= 1.0 else 1.0 + (1.0 / gives - 1.0) * left)))
+
+
+def _learnt_axis(core, a, ref_a, rate, bounds):
+    """`learnt`'s axis `a`: its fed-forward turn `ref_a` lagged, its share moved at `rate` within `bounds` (the observer's
+    pass and the rest's, the adapt, the margin, the cap) and what it took of the turn the observer holds."""
+    come, stand, adapt, margin, cap = bounds
+    got = core.learnt
+    one = got[3 + a] + come * (ref_a - got[3 + a])
+    two = got[6 + a] + come * (one - got[6 + a])
+    rest = got[9 + a] + stand * (two - got[9 + a])
+    along = two - rest
+    was = 1.0 + got[a]
+    held = max(1.0 / margin, min(margin, was + (rate * adapt) * along * (core.turn_hat[a] / (1.0 + adapt * along * along)))
+               ) if abs(core.turn_hat[a]) < cap else was
+    core.turn_hat[a] = core.turn_hat[a] - (held - was) * core.act[a]
+    got[a], got[3 + a], got[6 + a], got[9 + a] = held - 1.0, one, two, rest
+
+
+def learnt(core, ref, dt, wo_turn, wo_wind, adapt=None):
+    """`learnt_step.learnt_np` on `core`, a scalar an axis: its `learnt` (each axis's share past 1, then its
+    fed-forward turn `ref` through the two lags and at rest) and its `turn_hat` a pass on, where its observer saw
+    the craft (`core.act`, `core.seen`), at the craft's own `adapt` where it has one."""
+    if not core.seen:
+        return
+    bounds = (min(1.0, dt * wo_turn), min(1.0, dt * wo_wind), SO3['turn_adapt'] if adapt is None else adapt,
+              SO3['turn_margin'], SO3['turn_cap'])
+    rate = dt * (wo_wind * wo_wind / wo_turn)
+    _learnt_axis(core, 0, ref[0], rate, bounds)
+    _learnt_axis(core, 1, ref[1], rate, bounds)
+    _learnt_axis(core, 2, ref[2], rate, bounds)
+
+
 def observe_wind_spin(core, u, fast, alpha, gamma, up, spin, *, tau, inertia, dt, side=0.0, span=(0.0, 0.0, 0.0),
                        wing=None, obs_p=None, fin_k=0.0, fin_gain=0.0, fin_reg=0.0):
     params = _OBS_P if obs_p is None else obs_p
@@ -254,8 +291,9 @@ def smooth_target(core, want_up, sign, yaw, rate, pace, dt):
     wt = (0.0, sign * rate, 0.0)
     # the rate's bound about the row's own turn: about none, a pirouette past 6 rad/s outran its target, and the
     # target, half a turn behind, turned back the short way - the yaw reversed 0.25 s a turn
+    most = tuple(a_max * min(1.0, 1.0 + more) for more in core.learnt[:3])   # an axis giving less is asked less
     w_ff = tuple(max(wt[a] - w_max, min(wt[a] + w_max, core.w_ff[a] + max(
-        -a_max, min(a_max, kd * (allowed_rate(er[a], a_p, pole) + wt[a] - core.w_ff[a]))) * dt))
+        -most[a], min(most[a], kd * (allowed_rate(er[a], a_p, pole) + wt[a] - core.w_ff[a]))) * dt))
         for a in (0, 1, 2))
     r_des = mat_mul(r_ref, _exp_so3(w_ff[0] * dt, w_ff[1] * dt, w_ff[2] * dt))
     core.up_filt, core.r_prev, core.w_ff = want_up, r_des, w_ff

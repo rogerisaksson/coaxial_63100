@@ -124,7 +124,8 @@ def observe(core, state, dt, turn=None, vel=None, spin=None):
     its wing too; its spin and the turn on it, the airframe's own moments known."""
     turn, vel, spin = given(state, turn, vel, spin)
     h = float(state['h'])
-    if not (h > SO3['obs_h_m'] and core.begun):
+    core.seen = bool(h > SO3['obs_h_m'] and core.begun)
+    if not core.seen:
         rested(core, vel, spin, dt)
         return
     w0, w1, w2 = core.wind
@@ -160,9 +161,15 @@ def observe(core, state, dt, turn=None, vel=None, spin=None):
         core.push_hat[a] += dt * WO_PULL * WO_PULL * off
     sm = (0.5 * (core.spin_hat[0] + spin[0]), 0.5 * (core.spin_hat[1] + spin[1]), 0.5 * (core.spin_hat[2] + spin[2]))
     own = WING.moments(u, turn, (0.0, 0.0, 0.0, sm[0], sm[1], sm[2]))
-    tau = (k_pitch * w_p * w_p * elev + own[0] - (INERTIA[2] - INERTIA[1]) * sm[1] * sm[2],
-           k_roll * w_p * w_p * ail - q_p + own[1] - (INERTIA[0] - INERTIA[2]) * sm[2] * sm[0],
-           k_yaw * w_p * w_p * rud + own[2] - (INERTIA[1] - INERTIA[0]) * sm[0] * sm[1])
+    # what the surfaces turn the aerobat by, each axis's share of it as learnt (`kit.learnt`)
+    by = (k_pitch * w_p * w_p * elev, k_roll * w_p * w_p * ail, k_yaw * w_p * w_p * rud)
+    core.act = (by[0] / INERTIA[0], by[1] / INERTIA[1], by[2] / INERTIA[2])
+    tau = ((1.0 + core.learnt[0]) * by[0] + own[0] - (INERTIA[2] - INERTIA[1]) * sm[1] * sm[2],
+           (1.0 + core.learnt[1]) * by[1] - q_p + own[1] - (INERTIA[0] - INERTIA[2]) * sm[2] * sm[0],
+           (1.0 + core.learnt[2]) * by[2] + own[2] - (INERTIA[1] - INERTIA[0]) * sm[0] * sm[1])
+    core.known = ((tau[0] - (1.0 + core.learnt[0]) * by[0]) / INERTIA[0],
+                  (tau[1] - (1.0 + core.learnt[1]) * by[1]) / INERTIA[1],
+                  (tau[2] - (1.0 + core.learnt[2]) * by[2]) / INERTIA[2])
     fin_k = (WING.arm * WING.fin * WING.q * along / INERTIA[2]) if along > _FIN_ALONG else 0.0
     observe_wind_spin(core, u, fast, alpha, gamma, up, spin, tau=tau, inertia=INERTIA, dt=dt, side=0.0,
                        span=(t0[0], t1[0], t2[0]), wing=WING.jacobian(u, turn), obs_p=_AER_OBS, fin_k=fin_k,
