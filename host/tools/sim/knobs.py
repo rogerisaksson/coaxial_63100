@@ -13,10 +13,12 @@ import os
 import tomllib
 from typing import Any
 
+from tools.dev.suites import PARAMS_ENV
+
 GAIT_PATH = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))), 'lisp', 'humanoid', 'gait_base.lisp')
 POSTURES_PATH = os.path.join(os.path.dirname(GAIT_PATH), 'postures_base.lisp')
-#: The variable a relay's job takes its knobs from; a compression's damping where `k` is given alone, a share of it, s.
-PARAMS_ENV, DAMPING_S = 'COAXIAL_PARAMS', 0.2
+#: A compression's damping where `k` is given alone, a share of it, s.
+DAMPING_S = 0.2
 
 
 def parse_spec(raw: Any = None) -> dict[str, Any]:

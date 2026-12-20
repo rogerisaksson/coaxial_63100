@@ -32,6 +32,7 @@ from contextlib import suppress
 from pathlib import Path
 from shutil import which
 
+from tools.dev.shell import CONFIGURED
 from tools.target.find_board import _text
 
 ROOT = Path(__file__).resolve().parents[3]
@@ -175,8 +176,8 @@ IMAGES = {
 }
 APP, BOOT = tuple(IMAGES)
 LABELS = {APP: 'app', BOOT: 'boot'}
-#: What CMake keeps of a configured preset, and the ending of an image sealed for the store.
-CACHE, STORE_END = 'CMakeCache.txt', '.store.bin'
+#: The ending of an image sealed for the store.
+STORE_END = '.store.bin'
 
 
 def _region_of(regions, addr):
@@ -248,7 +249,7 @@ def build(preset, path):
         return False
     # A preset never configured on this machine (or cached from another path/bundle) needs configuring.
     code, output, elapsed = 0, '', 0.0
-    cache = ROOT / 'build' / preset / CACHE
+    cache = ROOT / 'build' / preset / CONFIGURED
     if not _cache_valid(cache):
         cache.unlink(missing_ok=True)
         code, output, elapsed = run([cube_cmake, '--preset', preset], cwd=str(ROOT), path=path)

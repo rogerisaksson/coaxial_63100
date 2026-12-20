@@ -80,7 +80,7 @@ def eye_oled_local():
 
 def eyes_posed(gaze):
     """Pose stereo cameras, eye OLEDs, 2-axis gimbals and servos."""
-    from machine.eyes import gaze as gm, gimbal, stereo
+    from machine.eyes import gimbal, sightline as gm, stereo
     np = fl.np_mod()
     gz = (max(-gm.YAW, min(gm.YAW, float(gaze[0]))), max(gm.PITCH[0], min(gm.PITCH[1], float(gaze[1]))),
           max(0.0, min(gm.VERGE, float(gaze[2]) if len(gaze) > 2 else 0.0)))

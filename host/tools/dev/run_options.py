@@ -4,7 +4,7 @@ import os
 import re
 
 from tools.dev import background, linux_pool
-from tools.dev.suites import ALONE, BENCHMARKS, FULL_EVERY, NEEDS_BOARD, TIERS
+from tools.dev.suites import ALONE, BENCHMARKS, FULL_EVERY, NEEDS_BOARD, PARAMS_ENV, TIERS
 
 #: Suites on the relay (tools.dev.focus), a baton a physical core the pages leave (`background.cores`),
 #: the longest first, as the free commit holds: their wall time is mostly the stand-ins' sleep
@@ -12,7 +12,6 @@ from tools.dev.suites import ALONE, BENCHMARKS, FULL_EVERY, NEEDS_BOARD, TIERS
 #: another was a 400 s gate.
 BATONS = background.cores()
 #: Where a run's parameters stand for its suites, as JSON or as they were given.
-PARAMS = 'COAXIAL_PARAMS'
 
 
 def _container_options(parser):
@@ -139,7 +138,7 @@ def _clashed(args):
 
 
 def _given(params):
-    """The suites' parameters `params` - a JSON or TOML file's, or as they were written - as PARAMS carries them."""
+    """The suites' parameters `params` - a JSON or TOML file's, or as they were written - as PARAMS_ENV carries them."""
     import json
     import tomllib
     if not os.path.isfile(params):
@@ -163,7 +162,7 @@ def options(argv, doc=''):
         from machine.process.placed import FLOAT
         os.environ[FLOAT] = '1'
     if args.params:
-        os.environ[PARAMS] = _given(args.params)
+        os.environ[PARAMS_ENV] = _given(args.params)
     # test_x.py:word,word - the suite, and the words its tests are picked by.
     args.words = {name: tuple(filter(None, words.split(',')))
                   for name, _, words in (f.partition(':') for f in args.file)}

@@ -9,6 +9,9 @@ from tools.dev.suites_views import VIEWS      # every live view's suite, a file 
 
 ROOT = Path(__file__).resolve().parents[2]           # host/
 
+#: The variable a relay's job takes the simulator's knobs from (`tools.sim.knobs`).
+PARAMS_ENV = 'COAXIAL_PARAMS'
+
 STRUCTURE = 'test_structure.py'
 #: The whole tree on one trunk, the terminal up to the shunts, its ties read off the code (tools.dev.atlas).
 ATLAS = 'test_atlas.py'

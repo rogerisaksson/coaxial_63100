@@ -128,13 +128,18 @@ def _reached(starts, ties, apart, ends=frozenset()):
 NONE: tuple[str, list, list] = ('', [], [])
 
 
+def _kind(what):
+    """What a use is whatever its array module is called: `divide` of `np.divide` and of `self._np.divide`."""
+    return what.rsplit('.', 1)[-1]
+
+
 def _new(uses, before):
     """The `uses` [(line, what)] of a unit past those it had `before`."""
-    had = collections.Counter(what for _line, what in before)
+    had = collections.Counter(_kind(what) for _line, what in before)
     out = []
     for line, what in uses:
-        had[what] -= 1
-        out += [(line, what)] if had[what] < 0 else []
+        had[_kind(what)] -= 1
+        out += [(line, what)] if had[_kind(what)] < 0 else []
     return out
 
 
@@ -143,7 +148,7 @@ def _grown(rule, trees, c_files):
     before is paid by the same use gone from another, moved there: counted by number alone, a loop new in one
     package was paid by any taken out of the next."""
     now, *before = trees
-    gone = collections.Counter(what for name, (_path, uses, _twin) in before[0].items()
+    gone = collections.Counter(_kind(what) for name, (_path, uses, _twin) in before[0].items()
                                if len(uses) > len(now.get(name, NONE)[1]) for _line, what in _new(uses, now.get(name, NONE)[1]))
     hits = []
     for name, (path, uses, twin) in sorted(now.items()):
@@ -154,8 +159,8 @@ def _grown(rule, trees, c_files):
         why = ("a C's twin, %s not in the commit" % (' or '.join(t + '.c' for t in twin if t) or 'its C')
                if rule == 'HOT_TWIN' else 'the interpreter runs it in a loop')
         for line, what in _new(uses, before[0].get(name, NONE)[1]):
-            gone[what] -= 1
-            hits += [{'rule': rule, 'path': path, 'line': line, 'detail': '%s in %s: %s' % (what, name, why)}] * (gone[what] < 0)
+            gone[_kind(what)] -= 1
+            hits += [{'rule': rule, 'path': path, 'line': line, 'detail': '%s in %s: %s' % (what, name, why)}] * (gone[_kind(what)] < 0)
     return hits
 
 
