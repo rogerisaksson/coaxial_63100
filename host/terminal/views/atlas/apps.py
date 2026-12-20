@@ -7,8 +7,8 @@ loop of each tick it flies, its runner's where no call names it (`reached`), and
 names or answers on the wire (`systems`). A folder is a subsystem of the pages
 that come to it, of one alone or shared (`served`). The pages part along branches (`clades`): each set of
 pages a folder serves alone, those sharing the most code first, kept where it nests in those kept, named by
-its heaviest folder - aircraft/ the flyers' (growth.nest, the rule every level of the tree parts by). `placed`
-lays the tree the atlas draws (scene.picture) as a tree grows (`boughs`, growth.grow; laid once in the world by
+its heaviest folder - aircraft/ the flyers' (growth.nest, the rule every level of the tree parts by). planted.placed
+puts in the world the tree the atlas draws (scene.picture) as a tree grows (`boughs`, growth.grow; laid once by
 `grove`): the terminal at its foot, the trunk up from it
 carrying what every page shares, the branch holding most pages leading on up, the rest arcs out round it by
 the golden angle at Murray's angles, each bough carrying what its pages share alone (`owners`), a page's own
@@ -21,18 +21,14 @@ craft's tick (tools/dev/atlas_flow.py).
 """
 import ast
 import functools
-import math
 import os
 
-from terminal.views.atlas import aim, growth, leaves, nested, scene, subtree
+from terminal.views.atlas import aim, growth, leaves, nest, scene
 from tools.dev import atlas_calls, atlas_flow
 from tools.dev.atlas_tree import FILE, REPO, TIES
 
-#: Where the terminal's pages are; a folder's disc and its growth a page it serves, a page's, a branch's, world
-#: units.
-PAGES, DISC, GROWTH, PAGE_DISC, FORK_DISC = 'host/terminal/pages/', 0.04, 0.008, 0.08, 0.06
-#: The tree's depth of field, a share of the camera's distance (scene.blur).
-FIELD = 2.0
+#: Where the terminal's pages are.
+PAGES = 'host/terminal/pages/'
 #: How much wider than the points framed the ball round them is taken.
 SPREAD = 1.2
 
@@ -204,84 +200,6 @@ def anchor(tree, node):
     return node
 
 
-def placed(tree, upright, chosen=None, cam=None, opened=-1):
-    """The scene the atlas draws by application (scene.picture), the tree's terminal (`upright`'s) its foot,
-    `chosen` the branch or page open (None: none), `opened` a node opened in it (-1: none): the tree as it grows
-    (`grove`), in the world - turned, the view goes round it -, the subtree of the node it lies in that the tree
-    holds grown out of it (`anchor`, subtree.grown). Lit: a branch with its pages and their folders, a page with
-    its folders, named - in a subtree the way down to the node opened and all it holds, its children, its way and
-    the page named -; the folders of none lit grown in a zoom key's step nearer than the frame, a subtree drawn
-    two depths under the node opened and a depth more a step nearer. `at`
-    {node: where it stands}, `flat`, `rings` {page: its folders, its own first}, `names` - a page its headline, a
-    branch its heaviest folder's -, `briefs`, `groups`, `lefts` named on their left - left of the trunk as `cam`
-    sees it -, and the trunk's top its `hub`."""
-    from coaxial.model.blocks import numpy as np
-    c, users, order, (laid, ways) = clades(tree), served(tree), ordered(tree), grove(tree)
-    root, top, sight = anchor(tree, opened) if opened >= 0 else -1, 0, cam or scene.camera()
-    empty = ({}, (np.zeros((0, 3)), np.zeros((0, 3)), np.zeros(0, np.intp), np.zeros(0, bool)), {}, {}, {}, {})
-    grown, inner, kin, up, forked, _boughs = subtree.grown(tree, root, laid[root], -2 - len(c['pages'])) \
-        if root >= 0 else empty
-    base, right = upright['at'][top], scene.view(sight, 1, 1)['r']
-
-    def at(p):
-        return tuple(base[k] + p[k] for k in range(3))
-    place = {top: base, **{n: at(p) for n, p in laid.items()}, **{n: at(p) for n, p in grown.items()}}
-    held = c['pages'].get(chosen, frozenset(order) if chosen is None else {chosen})   # the pages open
-    path, node = [], chosen
-    while node is not None:
-        path, node = [node] + path, c['up'][node]
-    way, walk, mine, level = [opened] * (root >= 0), [root] * (root >= 0), [opened] * (root >= 0), {root: 0}
-    while way and way[-1] != root:   # the subtree's root down to the node opened, the forks between
-        way.append(up[way[-1]])
-    for n in walk:   # each node's depth under the root, a fork its stem's
-        level.update((k, level[n] + (k >= 0)) for k in kin.get(n, ()))
-        walk += kin.get(n, ())
-    for n in mine:   # all the node opened holds
-        mine += kin.get(n, ())
-    rings = {opened: scene.children(tree, *subtree.holding(tree), opened)} if root >= 0 else {}
-    lit = {top, *path, *held, *(b for b, ps in c['pages'].items() if ps <= held),
-           *(f for f, ps in users.items() if ps & held and chosen is not None)}
-    lit = {*way, *mine} if root >= 0 else lit
-    # Nearer than the frame by a zoom key's step the folders of none lit grow in; to a billionth of a step, as a
-    # key's 1 / 0.8 is no binary fraction.
-    steps = round(math.log(spread([place[n] for n in lit])[1] / sight['distance']) / math.log(scene.ZOOM), 9)
-    drawn = [f for f in sorted(users) if f in lit or steps > 0]
-    deep = level.get(opened, 0) + 2 + max(0, math.floor(steps))
-    shown = {n for n, d in level.items() if root >= 0 and d + (n < 0) <= deep}
-    parts = [(at(a), at(b), scene.EDGE if n in lit else scene.DIM_EDGE, leads) for a, b, n, leads in ways]
-    keep = np.isin(inner[2], sorted(shown))   # a subtree's pieces drawn, as arrays: a piece a row
-    lights = np.where(np.isin(inner[2][keep], sorted(lit)), scene.EDGE, scene.DIM_EDGE)
-    focus, forks = opened if root >= 0 else top if chosen is None else chosen, sorted(c['pages'], reverse=True)
-    disc = {top: scene.DISC[0], **dict.fromkeys(forks, FORK_DISC), **dict.fromkeys(order, PAGE_DISC),
-            **{f: DISC + GROWTH * len(users[f]) for f in drawn},
-            **{n: scene.DISC[tree.kind[n]] if n >= 0 else FORK_DISC for n in grown}}
-    nodes = [top] + forks + [n for n in order + drawn if n not in grown] + sorted(n for n in grown if n in shown)
-    ink = [scene.OPEN if n == focus else scene.NODE if n in lit else scene.DIM_NODE for n in nodes]
-    discs = [disc[n] for n in nodes]
-    ends = np.concatenate((np.array([s[0] for s in parts] + [s[1] for s in parts], float).reshape(2, -1, 3),
-                           np.stack((inner[0][keep], inner[1][keep])) + np.array(base)), axis=1)
-    names = {**nested.names(tree, sorted(users)), **{page: headline for page, headline, *_said in pages(tree)}}
-    names.update((b, names[fs[0]]) for b, fs in c['by'].items())
-    names.update(forked)
-    keys = rings.get(opened, []) if root >= 0 else [n for n in offered(tree, chosen) if n in nodes and n not in c['pages']]
-    down = [n for n in way if n >= 0] + [chosen] * (chosen is not None)   # a subtree's forks unnamed: no key
-    axis = {n: place[root] if n in grown else base for n in place}   # a subtree's named round its own shoot
-    lefts = {n for n, p in place.items() if (p[0] - axis[n][0]) * right[0] + (p[2] - axis[n][2]) * right[2] < 0}
-    named = sorted((f for f in drawn if f in lit), key=lambda f: (len(users[f]), f))
-    return {'tree': tree, 'focus': focus, 'at': place, 'out': {}, 'into': {}, 'names': names, 'lefts': lefts,
-            'field': FIELD, 'panels': 1, 'upright': upright, 'chosen': chosen, 'opened': opened,
-            'hub': at(growth.along(boughs(tree)[top], 1.0)[0]), 'faced': (sight['yaw'], sight['pitch'], sight['distance']),
-            'rings': rings if root >= 0 else {page: offered(tree, page) for page in order},
-            'briefs': {**{b: 'theirs alone: ' + ' '.join(names[f] for f in fs) for b, fs in c['by'].items()},
-                       **{page: what for page, _headline, _key, what in pages(tree) if what}},
-            'groups': ([focus] + keys + down + path + [top],   # the panels between; a fork named on the way open alone
-                       [] if root >= 0 else [n for n in order if n in lit] + named + [n for n in order if n not in lit]),
-            'flat': {'nodes': np.array(nodes, np.intp), 'pos': np.array([place[n] for n in nodes], float).reshape(-1, 3),
-                     'disc': np.array(discs, float), 'ink': np.array(ink, np.uint8), 'lit': lit, 'from': ends[0],
-                     'to': ends[1], 'segink': np.concatenate(([s[2] for s in parts], lights)).astype(np.uint8),
-                     'thick': np.concatenate(([s[3] for s in parts], inner[3][keep])).astype(bool)}}
-
-
 def seen(scene_, cam, cols, rows, keys):
     """The nodes the keys take as `cam` shows the scene on a drawing `cols` x `rows`: those named within it, the
     nearest its middle first, `keys` a page, each page in reading order - down its rows, along each."""
@@ -300,14 +218,6 @@ def seen(scene_, cam, cols, rows, keys):
             for k in sorted(near[start:start + keys], key=lambda k: (int(down[k] // 4), across[k]))]
 
 
-def facing(scene_, cam):
-    """The scene (`placed`) facing `cam`, its folders grown to its distance: laid anew where the camera turned or
-    came nearer since (a lay a millisecond or two, so it follows a drag, an orbit or a zoom frame by frame)."""
-    if scene_['faced'] != (cam['yaw'], cam['pitch'], cam['distance']):
-        scene_.update(placed(scene_['tree'], scene_['upright'], scene_['chosen'], cam, scene_['opened']))
-    return scene_
-
-
 def spread(points):
     """(target, distance) that frames `points`: their middle, as far as their widest."""
     from coaxial.model.blocks import numpy as np
@@ -317,7 +227,7 @@ def spread(points):
 
 
 def framed(scene_, cam=None, room=None):
-    """(target, distance) that frames what the scene (`placed`) lights - the tree whole, a branch with its pages and
+    """(target, distance) that frames what the scene (planted.placed) lights - the tree whole, a branch with its pages and
     their folders, a page with its folders, a subtree -: as far as their box (`spread`), the target where they
     stand in the middle of `cam`'s view (aim.centred; the opening view's where None) - on a drawing `room` (cols,
     rows) in the middle of the room the panel leaves (aim.beside, leaves.width), its `side` the panel's, kept for the
@@ -350,17 +260,23 @@ def system(tree, app):
     return robot(tree) if app is None else app
 
 
-def dataflow(tree, app, flows):
-    """The flows of `app`'s system (`system`) between its files (`reach`): its loop and what comes back of it - the
-    robot's streams where it runs them, a craft's tick where it flies one (atlas_flow.flying) or comes to it, not
-    one handed on to where it comes to the one handing it (atlas_flow.ticks, handing) -, else what its functions
-    call of each other's (atlas_flow.called), and the wire it speaks."""
-    held, files = clades(tree)['pages'].get(system(tree, app), (system(tree, app),)), reach(tree, system(tree, app))
+def _looped(tree, held):
+    """The ticks the pages `held` fly or come to (atlas_flow.ticks, flying), but one handed on to where they come to the
+    one handing it (atlas_flow.handing)."""
     keys = frozenset().union(*(reached(tree)[p] for p in held))
     ticks, hands, flies = atlas_flow.ticks(tree), atlas_flow.handing(tree), atlas_flow.flying(tree)
     flown = {t for k in keys for t in flies.get(k, ())}
     came = flown | {k for k in ticks if k in keys}
-    run = [k for k in ticks if k in flown or (k in keys and not any(hands.get(h) == k for h in came))]
+    return [k for k in ticks if k in flown or (k in keys and not any(hands.get(h) == k for h in came))]
+
+
+def dataflow(tree, app, flows):
+    """The flows of `app`'s system (`system`) between its files (`reach`): its loop and what comes back of it - the
+    robot's streams where it runs them, a craft's tick where it flies one (atlas_flow.flying) or comes to it, not
+    one handed on to where it comes to the one handing it (`_looped`) -, else what its functions
+    call of each other's (atlas_flow.called), and the wire it speaks."""
+    held, files = clades(tree)['pages'].get(system(tree, app), (system(tree, app),)), reach(tree, system(tree, app))
+    ticks, run = atlas_flow.ticks(tree), _looped(tree, held)
     passed, wire = (atlas_flow.KINDS.index(kind) for kind in ('pass', 'wire'))
     mine = [f for f in flows if f[0] in files and f[1] in files]
     streams = any(f[2] == passed for f in mine)   # what comes back of the robot's streams where it runs them
@@ -375,8 +291,8 @@ def following(tree, app):
 
 
 def named(tree, node):
-    """A page's headline, a branch's heaviest folder's name (`placed`'s `names`)."""
+    """A page's headline, a branch's heaviest folder's name (planted.placed's `names`)."""
     by = clades(tree)['by']
     if node in by:
-        return nested.names(tree, sorted(served(tree)))[by[node][0]]
+        return nest.names(tree, sorted(served(tree)))[by[node][0]]
     return next((headline for page, headline, *_said in pages(tree) if page == node), '')

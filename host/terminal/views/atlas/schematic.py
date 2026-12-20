@@ -123,6 +123,73 @@ def _tracked(hops, key, y):
     return keys
 
 
+def _rooted(hung):
+    """({a stage: those hung from it}, {a hung stage: the loop's it hangs from in the end}) of `hung` (`hanging`)."""
+    kids, root = {}, {}
+    for m, (p, _hops) in hung.items():
+        kids.setdefault(p, []).append(m)
+        root[m] = root.get(p, p)
+    return kids, root
+
+
+def _beside(loop, hung, root, said, names):
+    """({the loop's stage: the cells left of it}, {... right}) what hangs from it is written in."""
+    hangs = {s: [m for m in hung if root[m] == s] for s in loop}
+    left = {s: max([len(said(hung[m][0], m)[0]) + 2 for m in hangs[s]], default=0) for s in loop}
+    right = {s: max([len(said(hung[m][0], m)[1]) + 2 for m in hangs[s]] + [len(names[m]) + 2 for m in hangs[s]],
+                    default=0) for s in loop}
+    return left, right
+
+
+def _across(loop, said, names, left, right):
+    """(the columns of the loop's dots along the top, those back along the bottom, the right side's) from 0: the dots
+    apart by the word in the line, the name, the hung words."""
+    n, t = len(loop), (len(loop) + 1) // 2
+    top, bottom = loop[:t], loop[t:]
+    side, lead = [' \u00b7 '.join(w for w in said(loop[i], loop[(i + 1) % n]) if w) for i in range(n)], 2 * LEAD + 4
+    gaps = [max(len(side[i]) + lead, len(names[top[i]]) + 4, right[top[i]] + left[top[i + 1]] + 3) for i in range(t - 1)]
+    backs = [max(len(side[t + j]) + lead, len(names[bottom[j + 1]]) + 4, right[bottom[j + 1]] + left[bottom[j]] + 3)
+             for j in range(len(bottom) - 1)]
+    tl = max(LEAD + 2, left[top[0]] + 2)
+    tr = max(LEAD + 2, len(names[top[-1]]) + 4, right[top[-1]] + 2, len(side[t - 1]) + lead)
+    bl = max(LEAD + 2, left[bottom[-1]] + 2, len(side[-1]) + lead)
+    br = max(LEAD + 2, len(names[bottom[0]]) + 4, right[bottom[0]] + 2)
+    inner = max(tl + sum(gaps) + tr, bl + sum(backs) + br)
+    xt = [tl + (inner - tl - sum(gaps) - tr) // 2 + sum(gaps[:i]) for i in range(t)]
+    xb = [inner - br - (inner - bl - sum(backs) - br) // 2 - sum(backs[:j]) for j in range(len(bottom))]
+    return xt, xb, inner
+
+
+def _round(top, bottom, xt, xb, x1, *, y0, y1):
+    """The loop's own routes, heavy: along the top, down the right side, back along the bottom, up the left side."""
+    routes = [(top[i], top[i + 1], [(xt[i] + 1, y0), (xt[i + 1] - 1, y0)], True) for i in range(len(top) - 1)]
+    routes.append((top[-1], bottom[0], [(xt[-1] + 1, y0), (x1, y0), (x1, y1), (xb[0] + 1, y1)], True))
+    routes += [(bottom[j], bottom[j + 1], [(xb[j] - 1, y1), (xb[j + 1] + 1, y1)], True) for j in range(len(bottom) - 1)]
+    return routes + [(bottom[-1], top[0], [(xb[-1] - 1, y1), (0, y1), (0, y0), (xt[0] - 1, y0)], True)]
+
+
+def _spurs(hung, above, marks, said):
+    """(the hung stages' routes, the slots beside their heads): straight out from the loop, those of `above` upward."""
+    routes, slots = [], []
+    for m, (p, _hops) in hung.items():
+        (px, py), (mx, my), o = marks[p], marks[m], -1 if m in above else 1
+        routes.append((p, m, [(px, py + o), (px, py + 2 * o), (mx, py + 2 * o), (mx, my - o)], False))
+        out, back = said(p, m)
+        slots += [(mx, my, -2, -o, (p, m), 0, -1)] if out else []
+        slots += [(px, py, 2, o, (p, m), 1, 1)] if back else []
+    return routes, slots
+
+
+def _chorded(chords, marks, y0):
+    """The routes of `chords` [(a, b)] across the loop, each on a row of its own inside, `y0` the top's."""
+    routes = []
+    for k, (a, b) in enumerate(chords):
+        (ax, ay), (bx, by), row = marks[a], marks[b], y0 + 3 + k
+        routes.append((a, b, [(ax, ay + (1 if ay == y0 else -1)), (ax, row), (bx, row), (bx, by + (1 if by == y0 else -1))],
+                       False))
+    return routes
+
+
 def ring(loop, hung, chords, said, names):
     """The loop laid in cells from (0, 0): (marks {node: its dot's cell}, named {node: its name's offset from
     its dot}, routes [(a, b, corners, heavy)] - from the cell beside a's dot to the cell beside b's -, slots
@@ -133,55 +200,73 @@ def ring(loop, hung, chords, said, names):
     for what passes in the line on its way - a side's on its run to the corner -; `hung` (`hanging`)
     straight out SPUR rows, what passes beside the head it goes into; `chords` [(a, b)] across it on rows of
     their own inside, a row clear either side; `said` (a, b) -> (what goes a to b, what comes back)."""
-    n, t = len(loop), (len(loop) + 1) // 2
-    top, bottom, kids, root = loop[:t], loop[t:], {}, {}
-    for m, (p, _hops) in hung.items():
-        kids.setdefault(p, []).append(m)
-        root[m] = root.get(p, p)
-    hangs = {s: [m for m in hung if root[m] == s] for s in loop}
-    left = {s: max([len(said(hung[m][0], m)[0]) + 2 for m in hangs[s]], default=0) for s in loop}
-    right = {s: max([len(said(hung[m][0], m)[1]) + 2 for m in hangs[s]] + [len(names[m]) + 2 for m in hangs[s]],
-                    default=0) for s in loop}
-    side, lead = [' \u00b7 '.join(w for w in said(loop[i], loop[(i + 1) % n]) if w) for i in range(n)], 2 * LEAD + 4
-    # The dots apart along the top and back along the bottom: the word in the line, the name, the hung words.
-    gaps = [max(len(side[i]) + lead, len(names[top[i]]) + 4, right[top[i]] + left[top[i + 1]] + 3) for i in range(t - 1)]
-    backs = [max(len(side[t + j]) + lead, len(names[bottom[j + 1]]) + 4, right[bottom[j + 1]] + left[bottom[j]] + 3)
-             for j in range(len(bottom) - 1)]
-    tl = max(LEAD + 2, left[top[0]] + 2)
-    tr = max(LEAD + 2, len(names[top[-1]]) + 4, right[top[-1]] + 2, len(side[t - 1]) + lead)
-    bl = max(LEAD + 2, left[bottom[-1]] + 2, len(side[-1]) + lead)
-    br = max(LEAD + 2, len(names[bottom[0]]) + 4, right[bottom[0]] + 2)
-    inner = max(tl + sum(gaps) + tr, bl + sum(backs) + br)
-    x0 = 0
-    x1 = x0 + inner
-    xt = [x0 + tl + (inner - tl - sum(gaps) - tr) // 2 + sum(gaps[:i]) for i in range(t)]
-    xb = [x1 - br - (inner - bl - sum(backs) - br) // 2 - sum(backs[:j]) for j in range(len(bottom))]
-    y0 = max([h * SPUR for m, (_p, h) in hung.items() if root[m] in top], default=0)
+    t = (len(loop) + 1) // 2
+    top, bottom, (kids, root) = loop[:t], loop[t:], _rooted(hung)
+    xt, xb, x1 = _across(loop, said, names, *_beside(loop, hung, root, said, names))
+    above = {m for m in hung if root[m] in top}
+    y0 = max([hung[m][1] * SPUR for m in above], default=0)
     y1 = y0 + (5 + len(chords) if chords else 3)
     marks = {**{s: (x, y0) for s, x in zip(top, xt)}, **{s: (x, y1) for s, x in zip(bottom, xb)}}
     for m, (p, _hops) in hung.items():   # the nearest first: the stage it hangs from laid before it
-        marks[m] = (marks[p][0] + 4 * kids[p].index(m), marks[p][1] + (-SPUR if root[m] in top else SPUR))
+        marks[m] = (marks[p][0] + 4 * kids[p].index(m), marks[p][1] + (-SPUR if m in above else SPUR))
     named = {**dict.fromkeys(top, (2, 1)), **dict.fromkeys(bottom, (2, -1)), **dict.fromkeys(hung, (2, 0))}
-    routes = [(top[i], top[i + 1], [(xt[i] + 1, y0), (xt[i + 1] - 1, y0)], True) for i in range(t - 1)]
-    routes.append((top[-1], bottom[0], [(xt[-1] + 1, y0), (x1, y0), (x1, y1), (xb[0] + 1, y1)], True))
-    routes += [(bottom[j], bottom[j + 1], [(xb[j] - 1, y1), (xb[j + 1] + 1, y1)], True) for j in range(len(bottom) - 1)]
-    routes.append((bottom[-1], top[0], [(xb[-1] - 1, y1), (x0, y1), (x0, y0), (xt[0] - 1, y0)], True))
-    slots = []
-    for m, (p, _hops) in hung.items():
-        (px, py), (mx, my), o = marks[p], marks[m], -1 if root[m] in top else 1
-        routes.append((p, m, [(px, py + o), (px, py + 2 * o), (mx, py + 2 * o), (mx, my - o)], False))
-        out, back = said(p, m)
-        slots += [(mx, my, -2, -o, (p, m), 0, -1)] if out else []
-        slots += [(px, py, 2, o, (p, m), 1, 1)] if back else []
-    for k, (a, b) in enumerate(chords):
-        (ax, ay), (bx, by), row = marks[a], marks[b], y0 + 3 + k
-        routes.append((a, b, [(ax, ay + (1 if ay == y0 else -1)), (ax, row), (bx, row), (bx, by + (1 if by == y0 else -1))],
-                       False))
-    width = max([x1 + 1] + [x + 1 for x, _y in marks.values()]
-                + [x + dx + len(said(*lane)[1]) for x, _y, dx, _dy, lane, d, _w in slots if d]
-                + [marks[nd][0] + dx + len(names[nd]) for nd, (dx, _dy) in named.items()])
-    return marks, named, routes, slots, (width, y1 + 1 + max([h * SPUR for m, (_p, h) in hung.items()
-                                                                if root[m] in bottom], default=0))
+    out, slots = _spurs(hung, above, marks, said)
+    routes = _round(top, bottom, xt, xb, x1, y0=y0, y1=y1) + out + _chorded(chords, marks, y0)
+    low = max([h * SPUR for m, (_p, h) in hung.items() if m not in above], default=0)
+    return marks, named, routes, slots, (_wide(x1, marks, named, names, slots, said), y1 + 1 + low)
+
+
+def _wide(x1, marks, named, names, slots, said):
+    """The ring's width: its right side's `x1`, its dots, what is written beside them and their names."""
+    return max([x1 + 1] + [x + 1 for x, _y in marks.values()]
+               + [x + dx + len(said(*lane)[1]) for x, _y, dx, _dy, lane, d, _w in slots if d]
+               + [marks[nd][0] + dx + len(names[nd]) for nd, (dx, _dy) in named.items()])
+
+
+def _chained(lanes, depth, columns):
+    """([each lane's way: its ends and its places in the columns between], [(from, to)] their hops, {node or place: its
+    column}); the places put in `columns`."""
+    col, chains = dict(depth), []
+    for u, v in lanes:
+        chain = [u]
+        for c in range(col[u] + 1, col[v]):
+            via = -10 - len(col)
+            col[via] = c
+            columns[c].append(via)
+            chain.append(via)
+        chains.append(chain + [v])
+    return chains, [(p, q) for chain in chains for p, q in zip(chain, chain[1:])], col
+
+
+def _channels(columns, hops, y, col):
+    """({hop: its track}, [the tracks of the channel after each column, in order]): a fan's lanes one track, by `y` {node
+    or place: its row} and `col` {... its column}."""
+    outs, ins = Counter(p for p, _q in hops), Counter(q for _p, q in hops)
+    key = {(p, q): (p, 0) if outs[p] >= ins[q] else (q, 1) for p, q in hops}
+    return key, [_tracked([h for h in hops if col[h[0]] == c], key, y) for c in range(len(columns))]
+
+
+def _rowed(columns, hops, pinned):
+    """({node or place: its row}, the rows): `columns` ordered in place so that `hops` [(from, to)] cross little, each
+    about the middle, `pinned` (top, bottom) at their ends."""
+    _ordered(columns, {n: [q for p, q in hops if p == n] + [p for p, q in hops if q == n] for c in columns for n in c})
+    top, bottom = pinned
+    for column in columns:
+        column.sort(key=lambda n: (n != top) + (n == bottom))
+    tall = max((len(c) for c in columns), default=0)
+    y = {n: (tall - len(c)) // 2 + i for c in columns for i, n in enumerate(c)}
+    y.update({n: row for n, row in ((top, 0), (bottom, tall - 1)) if n in y})
+    return y, tall
+
+
+def _widths(columns, names, tracks):
+    """([each column's left cell], [its last]): a column its dots, its names, a blank, its tracks two apart, a head."""
+    xs, ends, x = [], [], 0
+    for c, column in enumerate(columns):
+        xs.append(x)
+        ends.append(x + 3 + max((len(names[n]) for n in column if n in names), default=0))
+        x = ends[-1] + 2 * len(tracks[c]) + 2
+    return xs, ends
 
 
 def wire(nodes, lanes, asks, names, depth=None, pinned=(None, None)):
@@ -193,41 +278,25 @@ def wire(nodes, lanes, asks, names, depth=None, pinned=(None, None)):
     its own, a fan's lanes one track and its teeth."""
     depth = depth or depths(nodes, asks)
     columns = [[n for n in nodes if depth[n] == c] for c in range(max(depth.values(), default=-1) + 1)]
-    col, chains = dict(depth), []
-    for u, v in lanes:
-        chain = [u]
-        for c in range(col[u] + 1, col[v]):
-            via = -10 - len(col)
-            col[via] = c
-            columns[c].append(via)
-            chain.append(via)
-        chains.append(chain + [v])
-    hops = [(p, q) for chain in chains for p, q in zip(chain, chain[1:])]
-    _ordered(columns, {n: [q for p, q in hops if p == n] + [p for p, q in hops if q == n] for c in columns for n in c})
-    top, bottom = pinned
-    for column in columns:
-        column.sort(key=lambda n: (n != top) + (n == bottom))
-    tall = max((len(c) for c in columns), default=0)
-    y = {n: (tall - len(c)) // 2 + i for c in columns for i, n in enumerate(c)}
-    y.update({n: row for n, row in ((top, 0), (bottom, tall - 1)) if n in y})
-    outs, ins = Counter(p for p, _q in hops), Counter(q for _p, q in hops)
-    key = {(p, q): (p, 0) if outs[p] >= ins[q] else (q, 1) for p, q in hops}
-    tracks = [_tracked([h for h in hops if col[h[0]] == c], key, y) for c in range(len(columns))]
-    xs, ends, x = [], [], 0
-    for c, column in enumerate(columns):   # a column its dots, its names, a blank, its tracks two apart, a head
-        xs.append(x)
-        ends.append(x + 3 + max((len(names[n]) for n in column if n in names), default=0))
-        x = ends[-1] + 2 * len(tracks[c]) + 2
+    chains, hops, col = _chained(lanes, depth, columns)
+    y, tall = _rowed(columns, hops, pinned)
+    key, tracks = _channels(columns, hops, y, col)
+    xs, ends = _widths(columns, names, tracks)
     at = {(c, k): ends[c] + 1 + 2 * j for c, ts in enumerate(tracks) for j, k in enumerate(ts)}
-    routes = []
-    for chain in chains:
-        u, v = names[chain[0]], names[chain[-1]]
-        corners = [(xs[col[chain[0]]] + (3 + len(u) if u else 0), y[chain[0]])]
-        for p, q in zip(chain, chain[1:]):
-            corners += [(at[(col[p], key[(p, q)])], y[p]), (at[(col[p], key[(p, q)])], y[q])]
-        routes.append((chain[0], chain[-1], corners + [(xs[col[chain[-1]]] - bool(v), y[chain[-1]])], False))
-    marks = {n: (xs[col[n]], y[n]) for c in columns for n in c if n in names}
-    return marks, routes, (ends[-1] - 1 if columns else 0, tall)
+    place = {n: (xs[col[n]], y[n]) for c in columns for n in c}
+    track = {(p, q): at[(col[p], k)] for (p, q), k in key.items()}
+    routes = [_run(chain, names, place, track) for chain in chains]
+    return {n: cell for n, cell in place.items() if n in names}, routes, (ends[-1] - 1 if columns else 0, tall)
+
+
+def _run(chain, names, place, track):
+    """A lane's route through its `chain`: from past its first node's name, its tracks' rows, to before its last's dot;
+    `place` {node: its cell}, `track` {(from, to): its track's column}."""
+    u, v, (x0, y0), (x1, y1) = names[chain[0]], names[chain[-1]], place[chain[0]], place[chain[-1]]
+    corners = [(x0 + (3 + len(u) if u else 0), y0)]
+    for p, q in zip(chain, chain[1:]):
+        corners += [(track[(p, q)], place[p][1]), (track[(p, q)], place[q][1])]
+    return chain[0], chain[-1], corners + [(x1 - bool(v), y1)], False
 
 
 def walked(corners):
@@ -248,14 +317,8 @@ def toward(cell, at):
     return (RIGHT if dc > 0 else LEFT) if abs(dc) >= abs(dr) else (DOWN if dr > 0 else UP)
 
 
-def laid(lanes, texts, cols, rows):
-    """({(col, row): (char, ink)}, [cells] a lane, [cells] a lane's run): `lanes` [(from, to, corners, ink,
-    head in, head out, heavy)] - each from the cell beside its node `from` through `corners` to the cell
-    beside `to`, a head (its ink, or None) where a flow goes into `to` and one where a flow comes back into
-    `from` - in lines, heads and the ways they reach their nodes, heavy where every lane through a cell is;
-    then `texts` [(col, row, text, ink)] over them; all on a drawing `cols` by `rows` cells, the lanes' cells
-    in order besides and each lane's longest run along a row of cells it alone passes straight through, no
-    head nor text on one: where what it carries may be written."""
+def _passed(lanes):
+    """({cell: [(the ways a lane takes out of it, its ink, heavy)]}, {cell: (a head, its ink)}, [its cells] a lane)."""
     per, heads, paths = {}, {}, []
     for start, end, corners, ink, into, back, heavy in lanes:
         cells, ways, tips = walked(corners), {}, FILLED if heavy else HEADS
@@ -269,21 +332,30 @@ def laid(lanes, texts, cols, rows):
         heads.update({cells[-1]: (tips[toward(cells[-1], end)], into)} if into is not None else {})
         heads.update({cells[0]: (tips[toward(cells[0], start)], back)} if back is not None else {})
         paths.append(cells)
+    return per, heads, paths
+
+
+def _glyphed(per):
+    """{cell: (char, ink)} of the lanes through each cell (`_passed`): one across another, joining none of it, the
+    upright on; else every way out of the cell any lane takes."""
     out = {}
     for cell, got in per.items():
         ways, glyphs = {bits for bits, _i, _h in got}, HEAVY if all(h for _b, _i, h in got) else GLYPHS
-        if ways == {LEFT | RIGHT, UP | DOWN}:   # one lane across another, joining none of it: the upright on
+        if ways == {LEFT | RIGHT, UP | DOWN}:
             out[cell] = (glyphs[UP | DOWN], next(ink for bits, ink, _h in got if bits == UP | DOWN))
-        else:   # every way out of the cell any lane takes
+        else:
             mask = 0
             for bits in ways:
                 mask |= bits
             out[cell] = (glyphs[mask], got[-1][1])
-    out.update(heads)
-    for col, row, text, ink in texts:
-        out.update({(col + k, row): (ch, ink) for k, ch in enumerate(text)})
+    return out
+
+
+def _free(paths, per, out, cols, rows):
+    """Each of `paths`' longest run along a row of cells it alone passes straight through: one ends where another lane,
+    a head, a text, a turn or the drawing's edge is."""
     runs = []
-    for cells in paths:   # a run ends where another lane, a head, a text, a turn or the drawing's edge is
+    for cells in paths:
         best, run = [], []
         for cell in cells + [None]:
             if cell in per and len(per[cell]) == 1 and per[cell][0][0] == LEFT | RIGHT and out[cell][0] in '\u2500\u2501' \
@@ -292,7 +364,24 @@ def laid(lanes, texts, cols, rows):
             else:
                 best, run = max(best, run, key=len), []
         runs.append(best)
-    return {cell: v for cell, v in out.items() if 0 <= cell[0] < cols and 0 <= cell[1] < rows}, paths, runs
+    return runs
+
+
+def laid(lanes, texts, cols, rows):
+    """({(col, row): (char, ink)}, [cells] a lane, [cells] a lane's run): `lanes` [(from, to, corners, ink,
+    head in, head out, heavy)] - each from the cell beside its node `from` through `corners` to the cell
+    beside `to`, a head (its ink, or None) where a flow goes into `to` and one where a flow comes back into
+    `from` - in lines, heads and the ways they reach their nodes, heavy where every lane through a cell is;
+    then `texts` [(col, row, text, ink)] over them; all on a drawing `cols` by `rows` cells, the lanes' cells
+    in order besides and each lane's longest run along a row of cells it alone passes straight through, no
+    head nor text on one: where what it carries may be written."""
+    per, heads, paths = _passed(lanes)
+    out = _glyphed(per)
+    out.update(heads)
+    for col, row, text, ink in texts:
+        out.update({(col + k, row): (ch, ink) for k, ch in enumerate(text)})
+    return ({cell: v for cell, v in out.items() if 0 <= cell[0] < cols and 0 <= cell[1] < rows}, paths,
+            _free(paths, per, out, cols, rows))
 
 
 def trail(path, forward, now, k):

@@ -101,6 +101,19 @@ def faded(ratio):
     return FADE[max(0, min(len(FADE) - 1, int((len(FADE) - 1) * math.log(ratio) / math.log(scene.ZOOM))))]
 
 
+def _briefed(mirror, cells, briefs, free):
+    """Into `cells` each node's brief from its cell of `briefs` on, its first clause at least, cut at a word to the cells
+    clear there (`free`)."""
+    for nd, (x, y) in briefs.items():
+        brief, room = ' '.join(mirror['tree'].brief[nd].split()), free(x, y, 1)
+        clause = re.search('[:;,]', brief)
+        least = clause.end() + len(scene.CUT) if clause else len(brief)
+        if brief and least <= room:
+            text = textwrap.shorten(brief, room, placeholder=scene.CUT)
+            text = text if text == brief else text[:-len(scene.CUT)].rstrip(':;,') + scene.CUT
+            cells.update({(x + c, y): (ch, faded(room / least)) for c, ch in enumerate(text)})
+
+
 def detailed(mirror, cells, lanes, runs, slots, spots, wide, *, rows):
     """{(lane, way): (the level written, its cells)} - way None for both, else 0 a to b, 1 back -: into `cells`
     (mirror.laid's) on a drawing `wide` columns by `rows`, each lane's - `lanes` [(lane, what it carries)] -
@@ -140,12 +153,5 @@ def detailed(mirror, cells, lanes, runs, slots, spots, wide, *, rows):
                   min(c for c, _r in run) + 2, run[0][1], 0, (key, None))
     for x, y, way, key, carried, d in slots:
         write(_levels(mirror, key, carried, d, d == 0), free(x, y, way), x, y, way, (key, d))
-    for nd, (x, y) in briefs.items():   # its first clause at least
-        brief, room = ' '.join(mirror['tree'].brief[nd].split()), free(x, y, 1)
-        clause = re.search('[:;,]', brief)
-        least = clause.end() + len(scene.CUT) if clause else len(brief)
-        if brief and least <= room:
-            text = textwrap.shorten(brief, room, placeholder=scene.CUT)
-            text = text if text == brief else text[:-len(scene.CUT)].rstrip(':;,') + scene.CUT
-            cells.update({(x + c, y): (ch, faded(room / least)) for c, ch in enumerate(text)})
+    _briefed(mirror, cells, briefs, free)
     return said

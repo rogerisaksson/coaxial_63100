@@ -102,6 +102,25 @@ def chain(tree, node):
     return out[::-1]
 
 
+def _ringed(kind, spot, turn, ring):
+    """({node of `ring`: where it stands} round an open node of `kind` at `spot`, its ring's first at `turn`; its reach):
+    a layer's folders level round it, a folder's files and a file's symbols a cap under it."""
+    (x, y, z), n = spot, len(ring)
+    if kind == LAYER:
+        r, at = RING[0] + RING[1] * n, {}
+        for k, child in enumerate(ring):
+            a = turn + 2 * math.pi * k / n
+            at[child] = (x + r * math.cos(a), y, z + r * math.sin(a))
+        return at, r
+    base, per = CAP[kind]
+    r, at = base + per * math.sqrt(n), {}
+    for k, child in enumerate(ring):
+        polar, a = math.radians(CAP_DEG) * math.sqrt((k + 0.5) / n), turn + k * GOLDEN
+        at[child] = (x + r * math.sin(polar) * math.cos(a), y - r * math.cos(polar),
+                     z + r * math.sin(polar) * math.sin(a))
+    return at, r
+
+
 def layout(tree, kids, below, between, focus):
     """{node: (x, y, z)} of every node shown - the layers always, the children of the node chosen and of
     those above it, and laid out ahead the children of the nodes its keys offer (its own, at the trunk the
@@ -119,21 +138,9 @@ def layout(tree, kids, below, between, focus):
         stubs.append(((0.0, y, 0.0), layer))
     for node in chain(tree, focus) + list(range(len(LAYERS)) if focus < 0 else kids[focus]):
         ring = rings[node] = children(tree, kids, below, node)
-        if not ring:
-            continue
-        (x, y, z), turn, n = at[node], (node * GOLDEN) % (2 * math.pi), len(ring)
-        if tree.kind[node] == LAYER:
-            reach[node] = r = RING[0] + RING[1] * n
-            for k, child in enumerate(ring):
-                a = turn + 2 * math.pi * k / n
-                at[child] = (x + r * math.cos(a), y, z + r * math.sin(a))
-            continue
-        base, per = CAP[tree.kind[node]]
-        reach[node] = r = base + per * math.sqrt(n)
-        for k, child in enumerate(ring):
-            polar, a = math.radians(CAP_DEG) * math.sqrt((k + 0.5) / n), turn + k * GOLDEN
-            at[child] = (x + r * math.sin(polar) * math.cos(a), y - r * math.cos(polar),
-                         z + r * math.sin(polar) * math.sin(a))
+        if ring:
+            placed, reach[node] = _ringed(tree.kind[node], at[node], (node * GOLDEN) % (2 * math.pi), ring)
+            at.update(placed)
     return at, stubs, reach, rings
 
 
@@ -201,31 +208,53 @@ def flat(scene):
     return scene['flat']
 
 
+def _chorded(points, ink):
+    """A curve's segments (from, to, ink, none two dots wide)."""
+    return [(p, q, ink, False) for p, q in zip(points, points[1:])]
+
+
+def _edges(scene, trunk, lit):
+    """The segments of the tree itself: the trunk, two dots wide, the layers' stubs and rings, each node's to its own."""
+    tree, at = scene['tree'], scene['at']
+    parts = [(at[a], at[b], EDGE if a in lit and b in lit else DIM_EDGE, True) for a, b in zip(trunk, trunk[1:])]
+    parts += [(point, at[layer], EDGE if layer in lit else DIM_EDGE, False) for point, layer in scene['stubs']]
+    parts += [(at[tree.up[n]], at[n], EDGE if n in lit else DIM_EDGE, False) for n in at if tree.kind[n] != LAYER]
+    for layer in range(len(LAYERS)):
+        x, y, z = at[layer]
+        parts += _chorded([(x + HALO * c, y, z + HALO * s) for c, s in TURNS], EDGE if layer in lit else DIM_EDGE)
+    return parts
+
+
+def _bowed(scene):
+    """The segments of the ties shown: the faint ones between layers at the trunk, the chosen node's each way."""
+    at, focus, parts = scene['at'], scene['focus'], []
+    for a, b in scene['faint'] if focus < 0 else ():
+        parts += _chorded(bow(at[a], at[b], BOW_FLAT), FAINT)
+    for ties, ink, lift in ((scene['into'], TIE_IN, BOW_FLAT), (scene['out'], TIE_OUT, 1.0)):
+        for other, _n in sorted(ties.items(), key=lambda kv: -kv[1])[:TIES_SHOWN]:
+            parts += _chorded(bow(at[focus], at[other], lift), ink)
+    return parts
+
+
+def _ink(node, focus, lit, out, into):
+    """A node's ink: the chosen one's, one its ties reach or that reaches it (the more of the two), a lit one's, dim."""
+    if node == focus:
+        return OPEN
+    if node in out or node in into:
+        return OUT if out.get(node, 0) >= into.get(node, 0) else IN
+    return NODE if node in lit else DIM_NODE
+
+
 def _flat(scene):
     from coaxial.model.blocks import numpy as np
     tree, at, focus, out, into = scene['tree'], scene['at'], scene['focus'], scene['out'], scene['into']
     trunk = [i for i, row in enumerate(LAYERS) if row[1] == 'trunk']
-    nodes, parts = list(at), []
+    nodes = list(at)
     # The chosen node, those above it and all laid out below it; before any is chosen, the trunk.
     lit = set(chain(tree, focus) + [n for n in nodes if focus in chain(tree, n)]) if focus >= 0 else set(trunk)
-
-    def curve(points, ink):
-        parts.extend((p, q, ink, False) for p, q in zip(points, points[1:]))
-
-    parts += [(at[a], at[b], EDGE if a in lit and b in lit else DIM_EDGE, True) for a, b in zip(trunk, trunk[1:])]
-    parts += [(point, at[layer], EDGE if layer in lit else DIM_EDGE, False) for point, layer in scene['stubs']]
-    parts += [(at[tree.up[n]], at[n], EDGE if n in lit else DIM_EDGE, False) for n in nodes if tree.kind[n] != LAYER]
-    for layer in range(len(LAYERS)):
-        x, y, z = at[layer]
-        curve([(x + HALO * c, y, z + HALO * s) for c, s in TURNS], EDGE if layer in lit else DIM_EDGE)
-    for a, b in scene['faint'] if focus < 0 else ():
-        curve(bow(at[a], at[b], BOW_FLAT), FAINT)
-    for ties, ink, lift in ((into, TIE_IN, BOW_FLAT), (out, TIE_OUT, 1.0)):
-        for other, _n in sorted(ties.items(), key=lambda kv: -kv[1])[:TIES_SHOWN]:
-            curve(bow(at[focus], at[other], lift), ink)
+    parts = _edges(scene, trunk, lit) + _bowed(scene)
     ends = np.array([s[0] for s in parts] + [s[1] for s in parts], float).reshape(2, -1, 3)
-    ink = [OPEN if n == focus else (OUT if out.get(n, 0) >= into.get(n, 0) else IN) if n in out or n in into
-           else NODE if n in lit else DIM_NODE for n in nodes]
+    ink = [_ink(n, focus, lit, out, into) for n in nodes]
     return {'nodes': np.array(nodes, np.intp), 'pos': np.array([at[n] for n in nodes], float).reshape(-1, 3),
             'disc': np.array([DISC[tree.kind[n]] for n in nodes], float), 'ink': np.array(ink, np.uint8),
             'lit': lit, 'from': ends[0], 'to': ends[1], 'segink': np.array([s[2] for s in parts], np.uint8),
@@ -248,19 +277,11 @@ def _local(v, p):
 segments, discs, cells, _label = _raster.segments, _raster.discs, _raster.cells, _raster.label
 
 
-def picture(scene, cam, width, height, keyed, found, over=None):
-    """The scene from `cam` on `width` x `height` cells, as rows (`cells`), where each node fell ({node:
-    (x, y, depth)}, dots) and the view: `keyed` {node: its key}, `found` the nodes a word's hits lie under;
-    `over` (fell, cols, rows, the cells the keys' names took) -> {(col, row): (char, ink)} laid after the
-    chosen node's, its keys' and its chain's names, before the rest's - a scene's `groups` where it has
-    them, its `lefts` named on their left."""
+def _projected(v, f):
+    """The scene's arrays `f` as `v` (`view`) sees them, dots: (the nodes' x, y, depth, disc), (the segments' ends x, y,
+    x, y, cut at the near plane) and which of them any of is before it."""
     from coaxial.model.blocks import numpy as np
-    tree, f, focus = scene['tree'], flat(scene), scene['focus']
-    v = view(cam, width, height)
     w, h, focal = v['w'], v['h'], v['focal']
-    nodes, ink = f['nodes'], f['ink'].copy()
-    if found:
-        ink[np.isin(nodes, list(found)) & (nodes != focus)] = HIT
     with np.errstate(divide='ignore', invalid='ignore'):
         cx, cy, cz = _local(v, f['pos'])
         x, y = w / 2 + cx * focal / cz, h / 2 - cy * focal / cz
@@ -271,17 +292,23 @@ def picture(scene, cam, width, height, keyed, found, over=None):
         cut = [a[k] + (b[k] - a[k]) * t for k in range(3)]
         a = [np.where(behind_a, cut[k], a[k]) for k in range(3)]
         b = [np.where(behind_b, cut[k], b[k]) for k in range(3)]
-        xa, ya, xb, yb = w / 2 + a[0] * focal / a[2], h / 2 - a[1] * focal / a[2], \
+        ends = w / 2 + a[0] * focal / a[2], h / 2 - a[1] * focal / a[2], \
             w / 2 + b[0] * focal / b[2], h / 2 - b[1] * focal / b[2]
-    seen = np.flatnonzero(cz >= NEAR)
-    drawn = np.flatnonzero(~(behind_a & behind_b))
+    return (x, y, cz, size), ends, np.flatnonzero(~(behind_a & behind_b))
+
+
+def _dotted(scene, f, v, cam, fallen, ink):
+    """(each dot's ink, its shade) of the segments and the discs `fallen` (`_projected`) on `v`'s dots, the highest-ranked
+    ink a dot's. Out of focus (`blur`) a thing keeps a share of its dots - a screen door's: a line's from its start, a
+    disc's round its node's middle -, they stray and darken; a scene's `field` in focus."""
+    from coaxial.model.blocks import numpy as np
+    (x, y, cz, size), (xa, ya, xb, yb), drawn = fallen
+    w, h, seen = v['w'], v['h'], np.flatnonzero(cz >= NEAR)
     twice = drawn[f['thick'][drawn]]
     on, by, along = segments(np.concatenate((xa[drawn], xa[twice] + 1.0)), np.concatenate((ya[drawn], ya[twice])),
                              np.concatenate((xb[drawn], xb[twice] + 1.0)), np.concatenate((yb[drawn], yb[twice])),
                              w, h)
-    under, of = discs(x[seen], y[seen], size[seen] + (nodes[seen] == focus), w, h)
-    # Out of focus (`blur`) a thing keeps a share of its dots - a screen door's: a line's from its start, a
-    # disc's round its node's middle -, they stray and darken; a scene's `field` in focus.
+    under, of = discs(x[seen], y[seen], size[seen] + (f['nodes'][seen] == scene['focus']), w, h)
     line_of, disc_of, target = np.concatenate((drawn, twice))[by], seen[of], cam['target']
     near = cam['distance'] * scene.get('field', 1.0)
     across = under % w - np.floor(x[disc_of]).astype(np.intp)
@@ -300,27 +327,59 @@ def picture(scene, cam, width, height, keyed, found, over=None):
     for rank in np.unique(ranks).tolist():
         sel = ranks == rank
         dots[flat_at[sel]], shade[flat_at[sel]] = rank, np.rint(out[sel] * (SHADES - 1))
-    fell = dict(zip(nodes[seen].tolist(), zip(x[seen].tolist(), y[seen].tolist(), cz[seen].tolist())))
-    radius = dict(zip(nodes[seen].tolist(), size[seen].tolist()))
-    cols, rows, lit = w // 2, h // 4, f['lit']
+    return dots, shade
+
+
+def _lettered(scene, fell, radius, keyed, found, over, size):
+    """{(col, row): (char, ink)} on `size` (cols, rows): the names by the scene's groups, `over` after the keys' names,
+    over none of them, before the rest's."""
+    tree, focus, (cols, rows) = scene['tree'], scene['focus'], size
     tied_most = sorted(list(scene['out'].items()) + list(scene['into'].items()), key=lambda kv: -kv[1])
     groups = scene.get('groups') or ([focus] + list(keyed) + chain(tree, focus),
                                      list(range(len(LAYERS))) + [n for n, _ in tied_most] + sorted(found))
     text, named, done = {}, 0, set()
     for k, group in enumerate(groups):
-        if k and over:   # `over` after the keys' names, over none of them, before the rest's
+        if k and over:
             text.update(over(fell, cols, rows, frozenset(text)))
         for node in group:
             if node in done or node not in fell or named >= NAMES:
                 continue
             done.add(node)
-            (nx, ny, _), r, key = fell[node], radius[node], keyed.get(node)
-            name = scene.get('names', {}).get(node) or short(tree, node)
-            name = name if len(name) <= NAME_CELLS else name[:NAME_KEPT] + CUT
-            runs = ([(key + ' ', KEY)] if key else []) + [(name, TOLD if node == focus else NAME if node in lit else NAME_DIM)]
-            right, left, row = int((nx + r) // 2) + 1, int((nx - r) // 2) - sum(len(t) for t, _ in runs), int(ny // 4)
-            sides = (left, right) if node in scene.get('lefts', ()) else (right, left)
+            runs, sides, row = _plate(scene, node, fell[node], radius[node], keyed.get(node))
             # A name's side (right, a scene's `lefts` left), the other, then a row or two up or down.
             if any(_label(text, col, row + step, runs, cols, rows) for step in (0, -1, 1, -2, 2) for col in sides):
                 named += 1
-    return cells(dots, text, w, h, shade), fell, v
+    return text
+
+
+def _plate(scene, node, at, r, key):
+    """([(text, ink)] of a node's key and name, the columns it may begin at - its own side first -, its row); `at` its
+    (x, y, depth), `r` its disc, dots."""
+    name = scene.get('names', {}).get(node) or short(scene['tree'], node)
+    name = name if len(name) <= NAME_CELLS else name[:NAME_KEPT] + CUT
+    ink = TOLD if node == scene['focus'] else NAME if node in flat(scene)['lit'] else NAME_DIM
+    runs = ([(key + ' ', KEY)] if key else []) + [(name, ink)]
+    nx, ny, _depth = at
+    right, left = int((nx + r) // 2) + 1, int((nx - r) // 2) - sum(len(t) for t, _ in runs)
+    return runs, (left, right) if node in scene.get('lefts', ()) else (right, left), int(ny // 4)
+
+
+def picture(scene, cam, width, height, keyed, found, over=None):
+    """The scene from `cam` on `width` x `height` cells, as rows (`cells`), where each node fell ({node:
+    (x, y, depth)}, dots) and the view: `keyed` {node: its key}, `found` the nodes a word's hits lie under;
+    `over` (fell, cols, rows, the cells the keys' names took) -> {(col, row): (char, ink)} laid after the
+    chosen node's, its keys' and its chain's names, before the rest's - a scene's `groups` where it has
+    them, its `lefts` named on their left."""
+    from coaxial.model.blocks import numpy as np
+    f, v = flat(scene), view(cam, width, height)
+    nodes, ink = f['nodes'], f['ink'].copy()
+    if found:
+        ink[np.isin(nodes, list(found)) & (nodes != scene['focus'])] = HIT
+    fallen = _projected(v, f)
+    dots, shade = _dotted(scene, f, v, cam, fallen, ink)
+    x, y, cz, size = fallen[0]
+    seen = np.flatnonzero(cz >= NEAR)
+    which = nodes[seen].tolist()
+    fell = dict(zip(which, zip(x[seen].tolist(), y[seen].tolist(), cz[seen].tolist())))
+    text = _lettered(scene, fell, dict(zip(which, size[seen].tolist())), keyed, found, over, (v['w'] // 2, v['h'] // 4))
+    return cells(dots, text, v['w'], v['h'], shade), fell, v

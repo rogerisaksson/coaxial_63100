@@ -35,7 +35,7 @@ from terminal.ui.marquee import Marquee, styled
 from terminal.ui.screen import FPS_CAP, PORT, run_view, say
 from terminal.ui.stage import boot, frame_of, stage
 from terminal.ui.taskbar import room
-from terminal.views.atlas import aim, apps, keys as _keys, leaves, mirror, panel, scene
+from terminal.views.atlas import aim, apps, flowworld, keys as _keys, leaves, mirror, panel, planted, scene
 from tools.dev import atlas, atlas_flow
 from tools.dev.atlas_tree import FILE, FOLDER, KINDS, LAYER, LAYERS, SYMBOL, build
 
@@ -122,13 +122,13 @@ def placed(state):
                 'out': out, 'into': into, 'faint': [(a, b) for n, a, b in pairs[:scene.FAINT_TIES] if n]}
     upright, app = _memo(state, ('placed', focus), make), state['app']
     if not state['mirror']:
-        return apps.facing(_memo(state, ('apps', app, focus), lambda: apps.placed(tree, upright, app, None, focus)),
-                           state['cam']) if apping(state) else upright
+        return planted.facing(_memo(state, ('apps', app, focus), lambda: planted.placed(tree, upright, app, None, focus)),
+                              state['cam']) if apping(state) else upright
     width, height = sized(state)
     room_, kin, keys = (width, height, leaves.width(width)), context(state), keyed(state)
     return _memo(state, ('mirror', focus, app, room_, tuple(keys.items())),
-                 lambda: mirror.mirrored(upright, apps.dataflow(tree, app, flowing(state)), room_, kin, keys,
-                                         apps.reach(tree, apps.system(tree, app))))
+                 lambda: flowworld.mirrored(upright, apps.dataflow(tree, app, flowing(state)), room_, kin, keys,
+                                            apps.reach(tree, apps.system(tree, app))))
 
 
 def hits(state):
@@ -265,6 +265,25 @@ def titled(state, mid, width):
     return panel.fit('%s  %s  %s' % (head, name, brief), width - 2)
 
 
+def _over(state, placing, sight, marks, named, now):
+    """What `scene.picture` lays over the scene `placing`: the flow world's cells and panel at `now` while M holds, else
+    the leaves' panels of `named`."""
+    if state['mirror']:
+        return lambda fell, cols, rows, taken: mirror.over(placing, sight, marks, fell, cols, rows, taken, now=now)
+    return lambda fell, cols, rows, taken: leaves.panels(
+        state['tree'], placing['rings'], fell, named, cols, rows, taken, most=placing.get('panels', leaves.MOST),
+        names=placing.get('names'), side=placing.get('side'))
+
+
+def _middle(state, placing, sight, width, named):
+    """The node the panel and the title tell: the flow world's nearest the viewport, the applications' open one, else
+    the child nearest it."""
+    if state['mirror']:
+        return mirror.middle(placing, state['fell'], sight, width)
+    return apping(state) and (state['app'] if state['focus'] < 0 else state['focus']) or panel.middle(
+        state['fell'], sight, named)
+
+
 def draw_of(view, state, keys=''):
     """The frame: the scene in the viewport, the panel beside it, the keys under; `keys` comma-separated
     key names typed a frame each first ('.' none: f3, pagedown, a, ...), as the console would type them."""
@@ -290,15 +309,9 @@ def draw_of(view, state, keys=''):
         sight, now = scene.view(state['cam'], width, height), time.monotonic()
         rows, state['fell'], state['view'] = scene.picture(
             placing, state['cam'], width, height, marks, found,
-            lambda fell, cols, rows, taken: mirror.over(placing, sight, marks, fell, cols, rows, taken, now=now)
-            if turned_over else leaves.panels(state['tree'], placing['rings'], fell, named, cols, rows, taken,
-                                              most=placing.get('panels', leaves.MOST), names=placing.get('names'),
-                                              side=placing.get('side')))
+            _over(state, placing, sight, marks, named, now))
         state['art'] = (width, height)
-        fell = state['fell']
-        mid = (mirror.middle(placing, fell, sight, width) if turned_over
-               else apping(state) and (state['app'] if state['focus'] < 0 else state['focus'])
-               or panel.middle(fell, sight, named))
+        mid = _middle(state, placing, sight, width, named)
         boxes = panel.boxes(state, listing(state, mid), mid, marks, hits(state), placing.get('names'))
         return frame_of(view, state['origin'], TITLE, drawing(rows), boxes, bindings.shown(PAD, state),
                         art_title=titled(state, mid, width))

@@ -69,13 +69,10 @@ def sprout(stem, steps, kids, turn, every):
     return out
 
 
-def nest(items, uses, weigh, first=-2):
-    """The branches `items` part along, as a tree's do: each set of them a thing is shared by (`uses` {thing: the
-    items sharing it}) - two or more, not all -, the most shared first (`weigh` of its things), kept where it
-    nests in those kept. {'up': {branch or item: the branch it hangs from, None the root}, 'kids': {None or a
-    branch: its items, then its branches, the most first}, 'held': {branch: its items}, 'by': {branch: its
-    things, the heaviest first}}; a branch an id from `first` down, the one holding most first."""
-    items, sets = frozenset(items), {}
+def _nesting(items, uses, weigh):
+    """({a set of `items` a thing is shared by: its things}, [those kept, the widest first]): two or more, not all, the
+    most shared first, kept where one nests in those kept."""
+    sets = {}
     for thing, users in uses.items():
         shared = frozenset(users) & items
         if 1 < len(shared) < len(items):
@@ -84,7 +81,17 @@ def nest(items, uses, weigh, first=-2):
     for s in sorted(sets, key=lambda s: (-sum(weigh(x) for x in sets[s]), -len(s), sorted(s))):
         if all(s <= k or k <= s or not s & k for k in kept):
             kept.append(s)
-    kept.sort(key=lambda s: (-len(s), sorted(s)))
+    return sets, sorted(kept, key=lambda s: (-len(s), sorted(s)))
+
+
+def nest(items, uses, weigh, first=-2):
+    """The branches `items` part along, as a tree's do: each set of them a thing is shared by (`uses` {thing: the
+    items sharing it}) - two or more, not all -, the most shared first (`weigh` of its things), kept where it
+    nests in those kept. {'up': {branch or item: the branch it hangs from, None the root}, 'kids': {None or a
+    branch: its items, then its branches, the most first}, 'held': {branch: its items}, 'by': {branch: its
+    things, the heaviest first}}; a branch an id from `first` down, the one holding most first."""
+    items = frozenset(items)
+    sets, kept = _nesting(items, uses, weigh)
     ids = {s: first - k for k, s in enumerate(kept)}
     up = {ids[s]: next((ids[k] for k in reversed(kept) if s < k), None) for s in kept}
     up.update((i, next((ids[k] for k in reversed(kept) if i in k), None)) for i in items)

@@ -29,16 +29,16 @@ def held(tree, node):
     return 1 + sum(holding(tree)[1][node])
 
 
-@functools.lru_cache(maxsize=2)
-def called(tree):
-    """{node: the nodes it reaches directly}: its code's calls - a Python symbol's, a file's its module's and its
-    symbols' (tree.calls); a C function's by its body, a declaration's by its definition's, over every C file the
-    tree holds (target_map.bodies, CALL), a src/ folder's definition first -, and a file's ties."""
-    out = {}
+def _of_python(tree, out):
+    """Into `out` {node: nodes} what Python's symbols and files reach: tree.calls, a symbol's its file's too."""
     for key, targets in tree.calls.items():
         nodes = {tree.at[t] for t in targets if t in tree.at}
         for node in {tree.at.get(key, -1), tree.at.get(key.partition('::')[0], -1)} - {-1}:
             out.setdefault(node, set()).update(nodes)
+
+
+def _of_c(tree, out):
+    """Into `out` {node: nodes} what C's functions and files reach by the functions' bodies."""
     bodies = {}
     for path in sorted(p for p in tree.at if p.endswith('.c') and '::' not in p):
         with open(os.path.join(REPO, path), encoding='utf-8', errors='replace') as f:
@@ -53,6 +53,16 @@ def called(tree):
                        if c in defines and c != name} - {-1}
             for n in (node, tree.at[path]):
                 out.setdefault(n, set()).update(reached)
+
+
+@functools.lru_cache(maxsize=2)
+def called(tree):
+    """{node: the nodes it reaches directly}: its code's calls - a Python symbol's, a file's its module's and its
+    symbols' (tree.calls); a C function's by its body, a declaration's by its definition's, over every C file the
+    tree holds (target_map.bodies, CALL), a src/ folder's definition first -, and a file's ties."""
+    out = {}
+    _of_python(tree, out)
+    _of_c(tree, out)
     for s, d in zip(tree.src, tree.dst):
         out.setdefault(s, set()).add(d)
     return out
@@ -132,14 +142,9 @@ def nesting(tree, node, first):
                        lambda thing: held(tree, thing[1]) if thing[0] == 'node' else 1, first)
 
 
-@functools.lru_cache(maxsize=8)
-def grown(tree, root, origin, first):
-    """({node: where it stands}, (from, to, node, whether it leads) - its boughs' pieces (growth.pieces), arrays
-    a piece a row -, {node: its kids}, {node: what it hangs from}, {branch: its name}, {node: its bough - the
-    root's its shoot}): the subtree `root` grows out of `origin` straight up, as the tree's trunk out of the
-    terminal - each node's children nested (`nesting`), a branch an id from `first` down -, grown as the tree is
-    (growth.grow)."""
-    from coaxial.model.blocks import numpy as np
+def _nested(tree, root, first):
+    """({node: its kids}, {node: what it hangs from}, {branch: the nodes it holds}, {branch: its name}) of all under
+    `root`, each node's children nested (`nesting`), a branch an id from `first` down."""
     kids = holding(tree)[0]
     nested, up, members, names, todo = {}, {}, {}, {}, [root]
     for node in todo:
@@ -150,6 +155,18 @@ def grown(tree, root, origin, first):
         names.update((b, scene.short(tree, x) if kind == 'node' else ' '.join(x) if kind == 'name' else x)
                      for b, ((kind, x), *_rest) in n['by'].items())
         todo += [c for c in kids[node] if kids[c]]
+    return nested, up, members, names
+
+
+@functools.lru_cache(maxsize=8)
+def grown(tree, root, origin, first):
+    """({node: where it stands}, (from, to, node, whether it leads) - its boughs' pieces (growth.pieces), arrays
+    a piece a row -, {node: its kids}, {node: what it hangs from}, {branch: its name}, {node: its bough - the
+    root's its shoot}): the subtree `root` grows out of `origin` straight up, as the tree's trunk out of the
+    terminal - each node's children nested (`nesting`), a branch an id from `first` down -, grown as the tree is
+    (growth.grow)."""
+    from coaxial.model.blocks import numpy as np
+    nested, up, members, names = _nested(tree, root, first)
 
     def hold(x):
         return sum(held(tree, i) for i in members[x]) if x in members else held(tree, x)

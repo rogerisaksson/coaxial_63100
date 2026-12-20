@@ -101,6 +101,32 @@ def _laid(out, left, top, wide, lines, title, note, *, active):
     _put(out, left + wide + 1 - len(note), top + tall + 1, [(note, NOTE if active else FRAME_DIM)], left + wide + 1)
 
 
+def _seat(rights, active, wide, taken, tops, cols, rows):
+    """(right or not, its left column, its first row, its rows) of a panel `wide` cells in its frame, at the first edge
+    of `rights` with room free of a cell `taken` under `tops` {right: the row below those laid}: the active one in the
+    longest such run, an idle one in the first; None where neither has any."""
+    for right in rights:
+        left = cols - wide - 2 if right else 0
+        busy = {r for c, r in taken if left <= c <= left + wide + 1}
+        runs = [run for run in _runs(busy, tops[right], rows - FOOT) if run[1] >= (4 if active else 3)]
+        if runs:
+            top, room = max(runs, key=lambda run: (run[1], -run[0])) if active else runs[0]
+            return right, left, top, room
+    return None
+
+
+def _counted(tree, leaves):
+    """A panel's note: how many leaves, by their kind where they share one."""
+    kinds = {tree.kind[n] for n in leaves}
+    return ' %d %ss ' % (len(leaves), KINDS[kinds.pop()]) if len(kinds) == 1 else ' %d leaves ' % len(leaves)
+
+
+def _titled(tree, node, key, names, active):
+    """A panel's title [(text, ink)]: its node's key - none for a child past the keys' page -, its name."""
+    return ([(' %s ' % key, KEY)] if key else [(' ', KEY)]) \
+        + [(((names or {}).get(node) or short(tree, node)) + ' ', TITLE if active else NAME_DIM)]
+
+
 def panels(tree, rings, fell, keyed, cols, rows, taken=frozenset(), *, say=None, noted=None, most=MOST, docked=False,
            names=None, side=None):
     """{(col, row): (char, ink)}: the branches with leaves as panels on a drawing `cols` by `rows` cells
@@ -117,26 +143,16 @@ def panels(tree, rings, fell, keyed, cols, rows, taken=frozenset(), *, say=None,
     for _off, node in ranked(fell, keyed, rings, cols, rows):
         active, leaves = not laid, rings[node]
         wide = width(cols, active) - 2
-        own = docked or (side if side is not None and active else _side(fell, taken, cols, rows, wide, node))
         if laid == most or wide + 2 > cols // 2:
             continue
-        for right in (own, not own) if not docked else (own,):
-            left = cols - wide - 2 if right else 0
-            busy = {r for c, r in taken if left <= c <= left + wide + 1}
-            runs = [run for run in _runs(busy, tops[right], rows - FOOT) if run[1] >= (4 if active else 3)]
-            if runs:   # the active one in the longest run free, its lines as many as it holds; an idle the first
-                top, room = max(runs, key=lambda run: (run[1], -run[0])) if active else runs[0]
-                tall = min(room - 2, len(leaves) if active else IDLE_ROWS)
-                lines = say(tree, leaves, wide, tall, active) if say else lines_of(tree, leaves, wide, tall, active, names)
-                break
-        else:
+        own = docked or (side if side is not None and active else _side(fell, taken, cols, rows, wide, node))
+        seat = _seat((own,) if docked else (own, not own), active, wide, taken, tops, cols, rows)
+        if seat is None:
             continue
-        kinds = set() if noted else {tree.kind[n] for n in leaves}
-        note = noted(leaves) if noted else ' %d %ss ' % (len(leaves), KINDS[kinds.pop()]) if len(kinds) == 1 \
-            else ' %d leaves ' % len(leaves)
-        key = keyed.get(node)   # none for a child past the keys' page
-        title = ([(' %s ' % key, KEY)] if key else [(' ', KEY)]) \
-            + [(((names or {}).get(node) or short(tree, node)) + ' ', TITLE if active else NAME_DIM)]
-        _laid(out, left, top, wide, lines, title, note, active=active)
+        right, left, top, room = seat
+        tall = min(room - 2, len(leaves) if active else IDLE_ROWS)
+        lines = say(tree, leaves, wide, tall, active) if say else lines_of(tree, leaves, wide, tall, active, names)
+        _laid(out, left, top, wide, lines, _titled(tree, node, keyed.get(node), names, active),
+              noted(leaves) if noted else _counted(tree, leaves), active=active)
         tops[right], laid = top + len(lines) + 2, laid + 1
     return out
