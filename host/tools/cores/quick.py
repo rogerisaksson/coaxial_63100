@@ -25,6 +25,7 @@ import threading
 
 import numpy as np
 
+from machine.carried import carrying
 from tools.cores import build
 from tools.cores.arrays import address
 
@@ -194,8 +195,7 @@ def walker(b, todo, slow):
             except (KeyError, IndexError, TypeError):
                 return False
             at = r + 1
-    walk.own_at, walk.context, walk.places = own_at, ctx, tuple((j, k, tuple(path)) for j, k, path in places)
-    return walk
+    return carrying(walk, own_at=own_at, context=ctx, places=tuple((j, k, tuple(path)) for j, k, path in places))
 
 
 def runner(b, singular):

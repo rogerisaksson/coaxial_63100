@@ -26,6 +26,7 @@ import numpy as np
 from machine import libm
 from machine.body import compile as _compile, peripherals
 from machine.body.figure import BALL, HEEL, JOINTS, SEGMENTS
+from machine.carried import carrying
 
 _bus = peripherals.bus()
 G = np.array([0.0, -_compile.G_M_S2, 0.0])
@@ -376,8 +377,7 @@ def bound(world, joints, target=None, feed=None, kp=None, limit=None):
 
     def told():
         drive_()
-    told.kept = (idx,) + arrays     # what its pointers point at, alive while it is
-    return told
+    return carrying(told, kept=(idx,) + arrays)     # what its pointers point at, alive while it is
 
 
 def noise(world, ber, seed=1):

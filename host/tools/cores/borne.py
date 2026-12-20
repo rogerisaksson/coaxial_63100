@@ -18,6 +18,7 @@ import math
 
 import numpy as np
 
+from machine.carried import carrying
 from tools.cores import wbc
 
 _i, _d, _vp = ctypes.c_int, ctypes.c_double, ctypes.c_void_p
@@ -152,8 +153,7 @@ def laid(b):
         low = w_low.copy() if held_ else z3.copy()
         high = w_high.copy() if held_ else z3.copy()
         return (t.up / weight, low, high), contacts, w_palms / weight
-    read.kept = (t, b, blas)     # what its pointers point at, alive while it is
-    return read
+    return carrying(read, kept=(t, b, blas))     # what its pointers point at, alive while it is
 
 
 @functools.lru_cache(maxsize=None)
@@ -196,8 +196,7 @@ def supported(read):
         if n < 0:
             raise MachineError('its supports past %d points (tools.cores.borne.supported)' % cap)
         return pts[:n].copy(), room[:n].copy(), soles[:2 * n].reshape(2, n).copy()
-    supports.kept = (read, rooms, pts, room, soles)
-    return supports
+    return carrying(supports, kept=(read, rooms, pts, room, soles))
 
 
 @functools.lru_cache(maxsize=None)
@@ -232,8 +231,7 @@ def leaned(read):
         n = fn(at, ptr(way_), ptr(sole0), ptr(sole1), ptr(com), ptr(vcom),
                float(weight), behind, TINY, g_val, ANKLE_H, got)
         return (np.float64(out[0]) if n else 0.0), float(out[1])
-    leans.kept = (read, out)
-    return leans
+    return carrying(leans, kept=(read, out))
 
 
 #: The most floor points a hull takes (wbc_hull.h).

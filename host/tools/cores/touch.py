@@ -9,6 +9,7 @@ import functools
 
 import numpy as np
 
+from machine.carried import carrying
 from machine.senses import touch as py_touch
 from tools.cores import wbc
 
@@ -69,5 +70,4 @@ def laid(k, y_in, xmat, xpos, ids, tips, y, *, fr, a, st, out, rest, state):
         twist[0], twist[1], twist[2] = twist_now[0], twist_now[1], twist_now[2]
         step(at, tp, ap, wp, tw_on, heading, dt, ptr(vel))
         return (twist[0], twist[1], twist[2])
-    stepped.laid = (at, ctypes.addressof(t), step, t)
-    return stepped
+    return carrying(stepped, laid=(at, ctypes.addressof(t), step, t))

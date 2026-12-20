@@ -22,9 +22,11 @@ import subprocess
 import sys
 import threading
 import time
+from typing import Any
 
 import numpy as np
 
+from machine.carried import carrying
 from tools import REPO
 from tools.cores import build, emit, layout, orders, trace, trace_mj, trace_np, trace_reduce
 from tools.cores.wbc_sources import FLAGS, INCLUDES
@@ -54,7 +56,7 @@ BLAS_C = os.path.join(REPO, 'wbc', 'src', 'wbc_blas.c')
 LIBM_C, FAR, FAR_ONLY = os.path.join(REPO, 'wbc', 'src', 'wbc_libm.c'), ('wbc_sin(', 'wbc_cos(', 'wbc_tan('), '-DWBC_LIBM_FAR_ONLY'
 _count = itertools.count()
 #: The builds of this process by their source's digest, WIDTH threads building them in turn.
-BUILDING = {}
+BUILDING: dict[Any, dict[str, Any]] = {}
 _LOCK = threading.Lock()
 _QUEUE: list = []
 #: The threads building now; at most WIDTH: one beside the robot's loop, a warm's as many as it is given (`widened`).
@@ -326,8 +328,7 @@ def compiled(fn, args, inputs, name, fresh=2, seed=1):
         for k, a in zip(inputs, arrays):
             full[k] = a
         return fn_c(*full)
-    run.lib, run.prog = c.lib, c.prog
-    return run
+    return carrying(run, lib=c.lib, prog=c.prog)
 
 
 def _states(fn, args, inputs, name, seed):
@@ -514,8 +515,7 @@ def _batched_run(path, name, rest, outs, doubles, matmul):
         block, flat = np.concatenate([a.ravel() for a in ins]), np.empty(max(1, n * total))
         cfn(n, block.ctypes.data, flat.ctypes.data, work.ctypes.data, None, lapack, None, None, None)
         return tuple(flat[n * a:n * b].reshape((n,) + tuple(r)) for (a, b), r in zip(spans, outs))
-    run.lib = lib
-    return run
+    return carrying(run, lib=lib)
 
 
 def held(run, fn, args, inputs, shapes, fresh, seed, *, name, prog, flat=False):

@@ -4,9 +4,11 @@ Each factory lays its CPython C-API entry point once on `g` (or `s`) and falls b
 reference where `_quick` is unavailable, `g` or a hook was rebound (tests/twins), or C returns `MISS`.
 """
 import ctypes
+from typing import Any
 
 import numpy as np
 
+from machine.carried import carrying
 from tools.cores import quick, quick_glue
 
 _ONES3 = np.ones(3, dtype=np.float64)
@@ -33,8 +35,7 @@ def given_laid(orig_g, knees, bend, fr, pitched_fn):
             if got is not miss:
                 return got
         return modal.given(a, y, posed, g['body'].knees, g['bend'], g['fr'], g['pitched'])
-    given.ctx = ctx
-    return given
+    return carrying(given, ctx=ctx)
 
 
 def shielded_laid(orig_g, body, shield_fn):
@@ -178,7 +179,7 @@ def seen_laid(orig_g):
     r1, r2, r3 = motion.OBS_R1, motion.OBS_R2, motion.OBS_R3
     palmar_off = latent.MANIFOLD.start + ortho.PALMAR
     to_sl, wt_idx, lg_sl, palmar_idx = latent.TO, modal.WEIGHT, modal.LET_GO, ortho.PALMAR
-    overlap = [None, None, None, False]
+    overlap: list[Any] = [None, None, None, False]
     mid = _overlapped(orig_g, overlap)
 
     def seen(g, dt):

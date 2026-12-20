@@ -8,6 +8,7 @@ import functools
 
 import numpy as np
 
+from machine.carried import carrying
 from tools.cores import wbc
 from tools.cores.borne import Borne
 
@@ -75,5 +76,4 @@ def uprighted(g, read):
            float(held[0]), float(held[1]), float(g_.get('_w_back', 0.0)), laid[4])
         seat, hold, w_neck, w_base, w_hb, w_hb2, pelvic = got.tolist()
         return seat, hold, w_neck, w_base, w_hb, w_hb2, pelvic > 0.0
-    upright.kept = (u, read, st, out, a, rest, got, empty_tab)
-    return upright
+    return carrying(upright, kept=(u, read, st, out, a, rest, got, empty_tab))

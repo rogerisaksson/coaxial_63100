@@ -9,6 +9,7 @@ import functools
 
 import numpy as np
 
+from machine.carried import carrying
 from machine.law import rhythm, se2
 from tools.cores import wbc
 
@@ -68,5 +69,4 @@ def laid(k, y_in, y, fr, a, st, out, *, posture, state, words, waist, head):
         h = held if (type(held) is nd and held.dtype == f64 and held.flags.c_contiguous) else np.ascontiguousarray(held, dtype=f64)
         p = prior if (type(prior) is nd and prior.dtype == f64 and prior.flags.c_contiguous) else np.ascontiguousarray(prior, dtype=f64)
         step(at, tp, dt, ptr(vel), ptr(h), ptr(p))
-    stepped.laid = (at, ctypes.addressof(t), step, t)
-    return stepped
+    return carrying(stepped, laid=(at, ctypes.addressof(t), step, t))

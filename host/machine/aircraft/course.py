@@ -16,6 +16,7 @@ import math
 
 from machine.aircraft.aerobatics import DOWN, HOVER, OVER, PRESSED, resized
 from machine.aircraft import aerokin, course_line as _cl, grounds, quad
+from machine.carried import carrying
 
 #: The line: a span's tangents this much of its chord, sampled every DS m; its laps. And how
 #: it crosses each gate, a row a gate - the tuner's (`tools/sim/quad_race.py`), the first as
@@ -226,13 +227,14 @@ def braked(laid, sphere, brake, swing_s, drag=-1.0):
 _along = _cl.along
 
 
-def line(route, now):
+def _line(route, now):
     """The lap's row for now (`aerobatics.fly`'s giver): the course's line (`track`) flown LAPS
     times (`flown`), `lapped` at its end."""
     return flown(route, track(), LAPS, 'lapped', math.inf)
 
 
-line.ways = None
+#: `_line`, flying no crossings of its own.
+line = carrying(_line, ways=None)
 
 
 def craft_sphere(craft, have=None, laid_g=math.inf):
@@ -252,8 +254,7 @@ def craft_card(ways, kp, kd, drag, pitch, smooth_pole=0.0):
     def giver(route, now):
         return flown(route, track(ways), LAPS, 'lapped', math.inf, lag, swing_s, drag=drag, pitch=pitch, pull_share=1.0)
 
-    giver.ways = ways
-    return _card(giver)
+    return _card(carrying(giver, ways=ways))
 
 
 def craft_setup(craft, ways, smooth_pole=0.0, laid_g=math.inf, laid_m_s=math.inf):

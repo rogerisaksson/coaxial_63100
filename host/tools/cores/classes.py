@@ -15,6 +15,7 @@ import threading
 
 import numpy as np
 
+from machine.carried import carrying
 from tools.cores import wbc
 
 _d, _i, _vp = ctypes.c_double, ctypes.c_int32, ctypes.c_void_p
@@ -77,8 +78,7 @@ def laid(**fields):
               buf.ctypes.data):
             raise ValueError('a look of %d things, past the %d the C holds' % (n, MOST))
         return cls, of, whole
-    told.laid, told.grouped = s, _grouper(lib, s)
-    return told
+    return carrying(told, laid=s, grouped=_grouper(lib, s))
 
 
 def _grouper(lib, s):

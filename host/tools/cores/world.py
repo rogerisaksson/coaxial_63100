@@ -16,6 +16,7 @@ import functools
 
 import numpy as np
 
+from machine.carried import carrying
 from tools.cores import build, motion, wbc
 
 _d, _i, _vp = ctypes.c_double, ctypes.c_int, ctypes.c_void_p
@@ -285,8 +286,7 @@ def held(vel, of, at, lie, still, by_geom, live, *, nthing, low):
 
     def hold(d):
         return np.flatnonzero(woken).tolist() if fn(d._address, address) else []
-    hold.kept = (s, kept)
-    return hold
+    return carrying(hold, kept=(s, kept))
 
 
 def stuck(pair, at, slip, row, held, borne, grip, *, share, step_s, fade):
