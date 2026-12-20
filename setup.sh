@@ -48,7 +48,7 @@ install_python() {
       NONINTERACTIVE=1 /bin/bash -c "$(curl -fsSL https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh)"
       brewed
     fi
-    brew install "python@$newest"
+    HOMEBREW_NO_ASK=1 brew install "python@$newest"  # on a terminal it asks y or n of what it would install
     return
   fi
   if have apt-get; then

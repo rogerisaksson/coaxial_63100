@@ -48,10 +48,11 @@ STEPS = ('page', 'setup', 'open', 'report', 'check', 'frames')
 def environment(home):
     """The launcher's environment: this one's, on Unix with `home` where told a new login's - its PATH the system's."""
     if home is None or WINDOWS:
-        return dict(os.environ)
+        return dict(os.environ, PYTHONFAULTHANDLER='1')
     os.makedirs(home, exist_ok=True)
+    # a crash of the terminal's own says where every thread stood
     kept = {k: os.environ[k] for k in ('USER', 'LOGNAME', 'LANG') if k in os.environ}
-    return dict(kept, HOME=home, TERM='xterm-256color', PATH=NEW_PATH)
+    return dict(kept, PYTHONFAULTHANDLER='1', HOME=home, TERM='xterm-256color', PATH=NEW_PATH)
 
 
 def installed(env, logs):

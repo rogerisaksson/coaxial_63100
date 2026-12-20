@@ -30,7 +30,7 @@ MANAGERS = {
     'brew': (None, ('brew', 'install'), False),
 }
 #: What keeps a manager from asking, and Homebrew from bringing itself up to date first.
-QUIET = {'DEBIAN_FRONTEND': 'noninteractive', 'HOMEBREW_NO_AUTO_UPDATE': '1', 'HOMEBREW_NO_ENV_HINTS': '1'}
+QUIET = {'DEBIAN_FRONTEND': 'noninteractive', 'HOMEBREW_NO_ASK': '1', 'HOMEBREW_NO_AUTO_UPDATE': '1', 'HOMEBREW_NO_ENV_HINTS': '1'}
 #: What each need is called by each manager; none where the manager has none or the system brings it.
 NAMES = {
     'venv': {'apt-get': ('python%s-venv' % MINOR,)},
@@ -46,8 +46,8 @@ NAMES = {
     'ninja': {'apt-get': ('ninja-build',), 'dnf': ('ninja-build',), 'zypper': ('ninja',), 'pacman': ('ninja',),
               'brew': ('ninja',)},
     'arm-none-eabi-gcc': {'apt-get': ('gcc-arm-none-eabi',),
-                          'dnf': ('arm-none-eabi-gcc-cs', 'arm-none-eabi-newlib'),
-                          'zypper': ('cross-arm-none-eabi-gcc14', 'cross-arm-none-eabi-newlib'),
+                          'dnf': ('arm-none-eabi-gcc-cs', 'arm-none-eabi-gcc-cs-c++', 'arm-none-eabi-newlib'),
+                          'zypper': ('cross-arm-none-gcc15', 'cross-arm-none-newlib-devel'),
                           'pacman': ('arm-none-eabi-gcc', 'arm-none-eabi-newlib'),
                           'brew': ('--cask', 'gcc-arm-embedded')},
     'icu': {'apt-get': ('libicu-dev',), 'dnf': ('libicu',), 'zypper': ('libicu-devel',), 'pacman': ('icu',)},
@@ -101,9 +101,14 @@ def _icu():
     return platform.system() == 'Darwin' or ctypes.util.find_library('icuuc') is not None
 
 
+def _cross():
+    """Whether the firmware's compilers are here, C's and C++'s: CMake asks for both, Fedora packs them apart."""
+    return all(shutil.which('arm-none-eabi-' + name) for name in ('gcc', 'g++'))
+
+
 def stands(need):
     """Whether `need` is here, whoever laid it."""
-    asked = {'venv': _venv, 'tools': _tools, 'compiler': _compiler, 'gl': _gl, 'icu': _icu,
+    asked = {'venv': _venv, 'tools': _tools, 'compiler': _compiler, 'gl': _gl, 'icu': _icu, 'arm-none-eabi-gcc': _cross,
              'headers': lambda: os.path.isfile(os.path.join(sysconfig.get_paths()['include'], PYTHON_H))}
     return asked[need]() if need in asked else shutil.which(need) is not None
 
