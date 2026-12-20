@@ -69,15 +69,19 @@ def posed(pitch=0.0, roll=0.0):
 
 
 @functools.lru_cache(maxsize=None)
-def _still():
-    """{name: (points, their tree, their box)} of what holds still on the shank: its fork, its flange and tube, the
-    knee's shank's side - a cloud each, STEP_M apart."""
-    from scipy.spatial import KDTree
+def _stays():
+    """{name: tris} of what holds still on the shank: its fork, its flange and tube, the knee's shank's side."""
     low = lc.shank()
     _p, _c, _thigh, turning = kc.bodies(ahead=lc.stated())
-    parts = dict({'knee ' + k: v for k, v in turning.items() if v},
-                 **{k: low[k] for k in ('fork', 'fork flange', 'shank tube', 'crank covers')})
-    clouds = {name: km._points(tris, STEP_M) for name, tris in parts.items()}
+    return dict({'knee ' + k: v for k, v in turning.items() if v},
+                **{k: low[k] for k in ('fork', 'fork flange', 'shank tube', 'crank covers')})
+
+
+@functools.lru_cache(maxsize=None)
+def _still():
+    """{name: (points, their tree, their box)} of what holds still on the shank (`_stays`), a cloud each, STEP_M apart."""
+    from scipy.spatial import KDTree
+    clouds = {name: km._points(tris, STEP_M) for name, tris in _stays().items()}
     return {name: (pts, KDTree(pts), (pts.min(axis=0) - NEAR_M, pts.max(axis=0) + NEAR_M))
             for name, pts in clouds.items()}
 
@@ -156,7 +160,7 @@ def _drawn(path):
     """The foot's sheet laid at `path`: known(form: its tiles, px, its views, deg, and its inks)."""
     from PIL import Image, ImageDraw
     from machine.body import drives
-    px, views, still = 700, [], [t for v in _still().values() for t in v]
+    px, views, still = 700, [], [t for v in _stays().values() for t in v]
     (p0, p1), roll = drives.TRAVEL['ankle'], drives.TRAVEL['ankle_roll'][1]
     centre, half = kc.framed([t for v in posed(0.0, 0.0).values() for t in v])
     for name, pitch, r in (('toes up %.0f deg' % -p0, p0, 0.0), ('at rest', 0.0, 0.0),

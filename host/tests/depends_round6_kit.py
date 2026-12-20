@@ -98,10 +98,11 @@ def _check_a_name_gone_is_told_where_it_is_read(report):
     def gone(texts):
         return module_names.gone({path: module_names.read(path, text) for path, text in texts.items()})
     had, now = gone(NAMES), gone(dict(NAMES, **{'host/machine/process/told.py': 'def lay():\n    return 1\n'}))
+    child = gone(dict(NAMES, **{'host/tools/sim/run.py': "CHILD = '''\\nfrom machine.process.told import _lay\\n_lay()\\n'''\n"}))
     report.check('a name taken out of a module is told in each file that reads it there, a shadow and one set never',
                  had == [] and [(h['path'], h['line'], h['detail'].split()[0]) for h in module_names.grown(now, [had])]
-                 == [('host/terminal/views/page.py', 3, 'machine.process.told.shape')] and module_names.grown(now, [now]) == [],
-                 (had, now))
+                 == [('host/terminal/views/page.py', 3, 'machine.process.told.shape')] and module_names.grown(now, [now]) == []
+                 and child == [('host/tools/sim/run.py', 2, 'machine.process.told._lay')], (had, now, child))
 
 
 #: What a page's `main` holds: what it draws each frame, what a keeper lays once a key, and a tuned pair in a sum.

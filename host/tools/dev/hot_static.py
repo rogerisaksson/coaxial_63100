@@ -37,8 +37,8 @@ from tools import REPO
 
 #: The law's modules under host/machine/ that branch nowhere and hold no loop and no dict; those that branch
 #: nowhere; the one whose dicts are its ask's alone (test_ortho_texts).
-PURE = ('law/latent', 'law/impedance', 'law/swing', 'law/stride', 'law/treads', 'law/vault', 'law/rocker', 'law/poise',
-        'law/support', 'moves/fours', 'world/groundwork', 'world/substrate', 'moves/crawl', 'moves/bedside')
+PURE = ('law/latent', 'law/impedance', 'law/rocking', 'law/swing', 'law/stride', 'law/treads', 'law/vault',
+        'law/rocker', 'law/poise', 'law/support', 'moves/fours', 'world/groundwork', 'world/substrate', 'moves/crawl', 'moves/bedside')
 INNER = ('senses/touch', 'law/motion', 'senses/grip')
 MODAL = 'law/modal'
 #: What a pass runs on the loop's own thread: no thread or pool is started under these.

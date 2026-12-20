@@ -54,6 +54,8 @@ PATHS = {'thigh foot': ('knee axes', ('thigh seat',), 'knee drive'),
 UNREAD = {'upper pectoral crank': "the pushrod's design force (`shoulder_rolled.linkage`) is not laid on it yet",
           'pitch leaf': "the leaf rod's design force is not laid on it yet", 'roll leaf': 'as the pitch leaf',
           'pitch leaf stem': 'as the leaves', 'roll leaf stem': 'as the leaves'}
+#: Why a piece on a joint whose loads its build does not state is not read (`_stated`).
+UNSTATED = "its joint's loads are not measured on this build (`tools/sim/legload.py --table --write`)"
 #: {piece: the module whose `read` checks it by hand}: the foot's half, drawn amid the whole foot that would hold it
 #: all over, read as the beam it is sized as (`foot_checked`).
 CHECKED = {'foot half': 'foot_checked'}
@@ -247,7 +249,21 @@ def _rested(models):
 
 
 @functools.lru_cache(maxsize=None)
-def case(name, cells=CELLS):
+def _stated(joint):
+    """Whether the build states what `joint` bears: its loads measured (`mechatronics.load_table`) - the knee's, where its
+    forces are laid along its own frame's axes -, its drive's peak taken for them (LEFT), or a mount's own (MEASURED)."""
+    from machine.body import mechatronics
+    from tools.render import knee_loads as kl
+    table = mechatronics.load_table()
+    return 'knee' in table if joint in DIRECTIONAL else joint in table or joint in LEFT or joint in kl.MEASURED
+
+
+def _unread(out: dict[str, Any]) -> dict[str, Any]:
+    """`out`, a piece's, as told where it is not read: it bears on nothing, or its joint's loads are not stated."""
+    return dict(out, kind='unread', why=UNSTATED) if out['bears'] else out
+
+
+def case(name, cells=CELLS) -> dict[str, Any]:
     """{'case': a `topo` case on the piece's voxels or None, 'kind', 'drives', 'h', 'held', 'loaded'}."""
     from tools.render import topo
     tris, way, others, joints = fe_scenes.scene(name)
@@ -260,8 +276,8 @@ def case(name, cells=CELLS):
     models = {joints[d] for d in drives}
     out: dict[str, Any] = {'kind': 'unheld', 'drives': drives, 'bears': sorted(bears), 'h': round(1e3 * h, 2),
                            'held': 0, 'loaded': 0, 'case': None, 'loads': _rested(models)}
-    if not bears:
-        return out
+    if not bears or not all(map(_stated, models)):
+        return _unread(out)
     housings = _housings(others, gripped, middles @ turn, room, h, bool(models & set(DIRECTIONAL + tuple(LEFT))))
     cases = (_driven(drives, joints, others, bears, housings, (turn, corners[0])) if drives
              else _pressed(room, skin, bears, housings, middles, corners[0]))

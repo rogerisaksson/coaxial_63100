@@ -47,13 +47,13 @@ AT, DRAG_PX, TREE = 0.30, 120, 0.6
 RAW = r'''
 import ctypes, json, sys, time
 sys.path.insert(0, sys.argv[1])
-from terminal.ui import console
-from terminal.ui.stage import _vt_on
-_vt_on()
+from terminal.ui import console, console_win
+from terminal.ui.stage import vt_on
+vt_on()
 was = console.set_console_mode(mouse=True)
 sys.stdout.write(console.MOUSE_ON + console.PASTE_ON + 'READING\r\n')
 sys.stdout.flush()
-k, Record = ctypes.windll.kernel32, console._RECORD
+k, Record = ctypes.windll.kernel32, console_win.RECORD
 handle, log = k.GetStdHandle(-10), open(sys.argv[2], 'w', encoding='utf-8')
 end = time.monotonic() + float(sys.argv[3])
 while time.monotonic() < end:

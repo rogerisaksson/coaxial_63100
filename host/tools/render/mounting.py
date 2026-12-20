@@ -192,7 +192,8 @@ def scene(look, apart):
     holder, flange, screws, socket, sunk, threads = LOOKS[look]
     parts = [(float(c[0]), r, h) for j, _rides, c, _ax, r, h in skeleton.cans() if j == 'left_knee']
     mid = (min(x - h for x, _r, h in parts) + max(x + h for x, _r, h in parts)) / 2.0
-    (mx, can, mh), (gx, ring, gh) = sorted(((x - mid, r, h) for x, r, h in parts), key=lambda p: -p[1])
+    # its motor and its gearbox, the two narrowest: a build's inverter in its stack, the widest, stands behind them
+    (mx, can, mh), (gx, ring, gh) = sorted(((x - mid, r, h) for x, r, h in parts), key=lambda p: -p[1])[-2:]
     way = 1.0 if gx > mx else -1.0                         # laid with the gearbox toward +x, mirrored back after
     mx, gx = way * mx, way * gx
     radii = skeleton.HUNG['thigh'][1]

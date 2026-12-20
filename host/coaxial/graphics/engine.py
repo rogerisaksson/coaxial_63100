@@ -340,7 +340,11 @@ def _written(into, at, values):
     return whole.tolist()
 
 
-def compose(classes, width, height, ramp=' .:'):
+#: A cell's class as the exporter draws it: blank, its '.', its ':'.
+RAMP = ' .:'
+
+
+def compose(classes, width, height, ramp=RAMP):
     """The class field as text rows, the exporter's own characters."""
     return [''.join(ramp[classes[py * width + px]]
                     for px in range(width))

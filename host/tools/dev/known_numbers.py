@@ -144,10 +144,13 @@ def _given(call):
 
 
 def _placed(fn):
-    """The numbers of `fn` their place names: a parameter's default, a keyword's value, a count of samples."""
+    """The numbers of `fn` their place names: a parameter's default, a keyword's value, a count of samples, a power of
+    two's bits."""
     signed = [n.args for n in ast.walk(fn) if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef, ast.Lambda))]
     calls = [n for n in ast.walk(fn) if isinstance(n, ast.Call)]
-    return [n for args in signed for n in _defaults(args)] + [n for call in calls for n in _given(call)]
+    bits = [n.right for n in ast.walk(fn) if isinstance(n, ast.BinOp) and isinstance(n.op, ast.Pow)
+            and isinstance(n.left, ast.Constant) and n.left.value == 2 and isinstance(n.right, ast.Constant)]
+    return [n for args in signed for n in _defaults(args)] + [n for call in calls for n in _given(call)] + bits
 
 
 def _solved(fn, numbers):

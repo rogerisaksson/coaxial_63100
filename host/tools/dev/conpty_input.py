@@ -42,8 +42,8 @@ CHILD = r'''
 import json, sys, time
 sys.path.insert(0, sys.argv[1])
 from terminal.ui import console
-from terminal.ui.stage import _vt_on
-_vt_on()
+from terminal.ui.stage import vt_on
+vt_on()
 log = open(sys.argv[2], 'w', encoding='utf-8')
 with console.Keys(True, mouse=True, select=frozenset(), pan=True) as keys:
     end = time.monotonic() + float(sys.argv[3])

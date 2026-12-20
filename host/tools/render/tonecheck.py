@@ -53,6 +53,8 @@ SPREAD_CAP = 20.0
 GLYPHS, SCREENSHOT, INK, HARD = 'ascii-%s.txt', 'ascii-%s.png', 0.6, 25
 
 
+#: Where a held face's cells (`wireframe`'s: depth, coverage, reached, classes, levels, bare, seed) keep their classes.
+CLASSES = 3
 TOK = re.compile(r'\x1b\[([0-9;]*)m|(.)')
 TRUE_RGB = re.compile(r'38;2;(\d+);(\d+);(\d+)$')
 PALETTE = re.compile(r'38;5;(\d+)$')
@@ -211,21 +213,36 @@ def exporter_cells(pose):
     return out
 
 
-def our_cells(pose, width=52, height=34):
-    """The same tuple off our colour render."""
+def _rendered(pose, width, height):
+    """(our colour render of `pose`, its cells' classes as the engine shaded them, `engine.shade`): the glyphs are braille,
+    each cell's class told by none of them."""
     shading.SHADOWS.clear()
+    held = {}
     art = wireframe.render(facecheck.euler(*rotation(pose), order='xyz'),
-                           width, height, colour=True, horizon=False, tip=0.0)
+                           width, height, colour=True, horizon=False, tip=0.0, persist=held)
+    return art, held['face']['raw'][CLASSES]
+
+
+def _toned(lines, classes, width, reset):
+    """[(row, column, its class's glyph, its luma)] of the cells of `lines`, a colour render's, that are inked and classed."""
     got = []
-    for py, line in enumerate(art.splitlines()):
+    for py, line in enumerate(lines):
         lum, col = None, 0
         for m in TOK.finditer(line):
             if m.group(2) is None:
-                lum = _tone(m.group(1), lum, _raw_reset)
+                lum = _tone(m.group(1), lum, reset)
                 continue
-            if m.group(2) in '.:' and lum is not None:
-                got.append((py, col, m.group(2), lum))
+            cls = classes[py * width + col] if col < width and (py + 1) * width <= len(classes) else 0
+            if m.group(2) != ' ' and cls and lum is not None:
+                got.append((py, col, engine.RAMP[cls], lum))
             col += 1
+    return got
+
+
+def our_cells(pose, width=52, height=34):
+    """The same tuple off our colour render."""
+    art, classes = _rendered(pose, width, height)
+    got = _toned(art.splitlines(), classes, width, _raw_reset)
     xs, ys = [g[1] for g in got], [g[0] for g in got]
     x0, x1, y0, y1 = min(xs), max(xs) + 1, min(ys), max(ys) + 1
     return [(ch, (col - x0) / (x1 - x0), (py - y0) / (y1 - y0), lum, py, col)
@@ -363,24 +380,13 @@ def staged_cells(pose, color_system, width=94, height=36):
     """Our render as the terminal receives it: through a rich Console of the
     given colour depth into a buffer, then parsed back.
     """
-    shading.SHADOWS.clear()
-    art = wireframe.render(facecheck.euler(*rotation(pose), order='xyz'),
-                           width, height, colour=True, horizon=False, tip=0.0)
+    art, classes = _rendered(pose, width, height)
     sink = io.StringIO()
     court = Console(file=sink, force_terminal=True, width=width + 4,
                     color_system=color_system, highlight=False)
     court.print(Text.from_ansi(art), end='')
-    got = []
-    for py, line in enumerate(sink.getvalue().splitlines()):
-        lum, col = None, 0
-        for m in TOK.finditer(line):
-            if m.group(2) is None:
-                lum = _tone(m.group(1), lum, _console_reset)
-                continue
-            if m.group(2) in '.:' and lum is not None:
-                got.append((m.group(2), 0.0, 0.0, lum, py, col))
-            col += 1
-    return got
+    return [(glyph, 0.0, 0.0, lum, py, col)
+            for py, col, glyph, lum in _toned(sink.getvalue().splitlines(), classes, width, _console_reset)]
 
 
 def lines(cells):

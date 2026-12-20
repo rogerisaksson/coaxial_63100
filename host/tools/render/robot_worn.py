@@ -221,15 +221,22 @@ def _seat_round(links):
     return drives, [meshed(ts, off) for ts, off in ((hips, hip_spot), (trunk, 0.0)) if ts]
 
 
+def _yaw_up():
+    """The middle of the yaw drive's stack over the pelvis's, m, as its build hangs it (`skeleton.cans`)."""
+    from machine.body import skeleton
+    cans = [(float(c[1]), h) for joint, _rides, c, _ax, _r, h in skeleton.cans() if joint == 'left_hip_yaw']
+    return 0.5 * (min(y - h for y, h in cans) + max(y + h for y, h in cans))
+
+
 @functools.lru_cache(maxsize=8)
 def _seat_nets_cached(robot):
     """Cached tuple of `(tri, col)` for bilateral buttock honeycomb nets and white rims."""
     from coaxial.graphics import livery, seat
     from coaxial.graphics.lit import PAINTED
-    from machine.body.figure import HIP_DROP, HIP_HALF
+    from machine.body.figure import HIP_HALF
     from tools.render import hip_clamped as hc, leg_worn as lw
     _ = robot
-    yaw_spot = _np().array([HIP_HALF, -HIP_DROP + 0.103, 0.0])
+    yaw_spot = _np().array([HIP_HALF, _yaw_up(), 0.0])
     drives, pelvis = _seat_round(hc.links())
     c_l, t_l, _u, _m = seat.plate(1.0, (drives, yaw_spot), pelvis)
     rc_l, rt_l, _ru, rm = seat.rim(1.0, (drives, yaw_spot), pelvis)

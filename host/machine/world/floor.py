@@ -288,6 +288,7 @@ def _place_slope(world, kind, at, heading, top):
 #: A prop's body, its place ahead and up, m.
 _SIMPLE_PROPS = {
     'sill': ('sill', 0.0, 0.0), 'slip': ('slip', 0.0, 0.0), 'chair': ('chair', 0.0, 0.0),
+    'chair_low': ('chair_low', 0.0, 0.0),
     'wall': ('wall', 1.2, 0.0), 'tree': ('tree', 1.5, 0.0),
     'bed': ('prop_bed', 0.0, 0.0), 'prop_bed': ('prop_bed', 0.0, 0.0),
     'mattress': ('prop_bed', MATTRESS_TOP_M - BED_MATTRESS_H, 0.0),
