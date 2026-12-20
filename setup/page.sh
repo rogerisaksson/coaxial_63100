@@ -42,7 +42,9 @@ watched() {  # the python fetched under its panel, again at Enter where it faile
   mkdir -p "$root/.cache/setup"
   while :; do
     picture "$root/setup/fetch.ans"
-    set -m; fetched > "$own.log" 2>&1 & pid=$!; set +m      # a group of its own, so that all of it can be stopped
+    # a group of its own, so that all of it can be stopped; the keyboard not its: apt sets a terminal it finds there
+    # to wait for a key, and the panel stood still at the next one it looked for
+    set -m; fetched < /dev/null > "$own.log" 2>&1 & pid=$!; set +m
     tty="$(stty -g)"; stty -icanon -echo min 0 time 1        # a key waited for a tenth of a second: the panel's pace
     while kill -0 "$pid" 2>/dev/null; do
       turned

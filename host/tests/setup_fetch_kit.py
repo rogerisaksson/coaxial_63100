@@ -94,11 +94,11 @@ def _tree(top, port, digest):
         f.writelines('%s %s %d %s http://127.0.0.1:%d/python\n' % (*row[:2], len(_Served.body), digest, port) for row in rows)
 
 
-def _opened(top):
+def _opened(top, env=None):
     """The install page as its launcher opens it in the tree `top`, on a terminal of its own, INSTALL chosen."""
     words = (('powershell', '-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', os.path.join(top, 'setup.ps1'), '-Page')
              if os.name == 'nt' else ('bash', os.path.join(top, 'setup.sh'), '--page'))
-    run = Typed(words, top, WINDOW)
+    run = Typed(words, top, WINDOW, env)
     run.until(('INSTALL',), ANSWER_S)
     time.sleep(0.5)                                     # the shell at its keyboard
     run.type('i')
@@ -167,9 +167,14 @@ def _wrong_bytes(report, top, port):
 
 
 def _gone_on(report, top, port, digest):
-    """The archive whole and its own: the page on its python."""
+    """The archive whole and its own: the page on its python, fetched by a curl that says whether it has the keyboard."""
     _tree(top, port, digest)
-    run = _opened(top)
+    own = os.path.join(top, 'own')
+    os.mkdir(own)
+    with open(os.path.join(own, 'curl'), 'w', encoding='utf-8') as f:
+        f.write('#!/bin/sh\n[ -t 0 ] && touch "%s/typed at"\nexec "%s" "$@"\n' % (own, shutil.which('curl')))
+    os.chmod(os.path.join(own, 'curl'), 0o755)
+    run = _opened(top, dict(os.environ, PATH=own + os.pathsep + os.environ['PATH']))
     try:
         came = run.until(('STAGE TWO',), ANSWER_S)
         code = run.ended(ANSWER_S)
@@ -178,6 +183,7 @@ def _gone_on(report, top, port, digest):
     text = run.shown()
     report.check('whole: the page goes on by it, the yes given already, and the screen never given back between',
                  (came, code) == ('STAGE TWO', 0) and '--go' in text and b'\x1b[?1049l' not in run.wrote, text[-300:])
+    report.check('what fetches it has not the keyboard, which is the panel\'s', os.listdir(own) == ['curl'], os.listdir(own))
     report.check('it is kept, by its sum, and no part beside it', _kept(top) == ['python-' + digest[:12]], _kept(top))
     path = os.path.join(top, '.github', 'workflows', 'gate.yml')
     with open(path, 'w', encoding='utf-8') as f:        # a python that fits has come to the machine since
