@@ -5,6 +5,7 @@
 #include "wbc_np.h"
 
 #include <math.h>
+#include <stdbool.h>
 
 /** A look's scratch: each thing's numbers (classes.of) - its extents along the room's axes, its top and bottom, its
     long and short sides, its corners, its middle and half along each axis (houses, planar), the longest opaque piece
@@ -151,6 +152,22 @@ static void carve(work_t *w, int n, unsigned char *s)
   w->link = taken_u8(&at, m * m);
 }
 
+/** Thing `a`'s kind as its box bears it out: a door that spans no doorway is timber, a bed no bed's height
+    glass. */
+static void borne(const wbc_classes_t *k, const work_t *w, int a, int32_t *kc, int32_t *kf)
+{
+  if (((*kf & WBC_CLASSES_DOOR) != 0) && (!((w->bottom[a] <= k->over) && (w->top[a] > k->brace))))
+  {
+    *kc = k->timber;
+    *kf = k->timber_flags;
+  }
+  if (((*kf & WBC_CLASSES_BED) != 0) && (!((k->bed0 <= w->top[a]) && (w->top[a] <= k->bed1))))
+  {
+    *kc = k->glass;
+    *kf = k->glass_flags;
+  }
+}
+
 /** Each thing's numbers and its kind as its box bears it out (classes.BORNE), its flags after. */
 static void laid(const wbc_classes_t *k, int n, const double *c, const double *h, const double *R,
                  const double *clear, const int32_t *code, const int32_t *flags, work_t *w)
@@ -176,16 +193,7 @@ static void laid(const wbc_classes_t *k, int n, const double *c, const double *h
     }
     w->top[a] = ca[1] + w->e[(3 * a) + 1];
     w->bottom[a] = ca[1] - w->e[(3 * a) + 1];
-    if (((kf & WBC_CLASSES_DOOR) != 0) && (!((w->bottom[a] <= k->over) && (w->top[a] > k->brace))))
-    {
-      kc = k->timber;
-      kf = k->timber_flags;
-    }
-    if (((kf & WBC_CLASSES_BED) != 0) && (!((k->bed0 <= w->top[a]) && (w->top[a] <= k->bed1))))
-    {
-      kc = k->glass;
-      kf = k->glass_flags;
-    }
+    borne(k, w, a, &kc, &kf);
     w->kcode[a] = kc;
     w->kflags[a] = kf;
     w->raw[a] = ((kf & WBC_CLASSES_RAW) != 0) ? 1U : 0U;
@@ -206,6 +214,57 @@ static void laid(const wbc_classes_t *k, int n, const double *c, const double *h
   }
 }
 
+/** Whether thing `a` may be a part of top `b`: opaque wood, no top itself, of the top's kind. */
+static bool pair_of(const work_t *w, int a, int b)
+{
+  return (w->wood[a] != 0U) && (w->see[a] == 0U) && (w->top_[a] == 0U) && (w->top_[b] != 0U)
+         && (w->kcode[a] == w->kcode[b]);
+}
+
+/** Whether thing `a`'s bottom stands at top `b`'s height: within a cell under it, no further over it than a
+    step. */
+static bool edge_of(const wbc_classes_t *k, const work_t *w, int a, int b)
+{
+  return (w->bottom[a] >= ((w->top[b] - k->cell) - k->eps)) && (w->bottom[a] <= (w->top[b] + k->over));
+}
+
+/** Whether thing `a` stands as a back at top `b`: from the top up past the lumbar, under half the brace, no
+    longer than the top. */
+static bool back_of(const wbc_classes_t *k, const work_t *w, int a, int b)
+{
+  return (w->bottom[a] <= ((w->top[b] + k->cell) + k->eps)) && (w->top[a] >= (w->top[b] + k->lumbar))
+         && (w->top[a] <= k->brace_half) && (w->lng[a] <= (w->lng[b] + k->thin_eps));
+}
+
+/** Whether thing `a` is held by top `b`, their place in the pairs `ab`: on its edge, under it or a back at it;
+    the top's backs told and the longest opaque piece under it kept. */
+static void held_by(const wbc_classes_t *k, work_t *w, int a, int b, size_t ab, unsigned char within,
+                    unsigned char beside)
+{
+  unsigned char pair;
+  unsigned char on;
+  unsigned char under;
+  unsigned char backs;
+
+  pair = pair_of(w, a, b) ? 1U : 0U;
+  on = ((pair != 0U) && (beside != 0U) && edge_of(k, w, a, b)) ? 1U : 0U;
+  under = ((pair != 0U) && (within != 0U) && (w->top[a] <= ((w->bottom[b] + k->cell) + k->eps))) ? 1U : 0U;
+  backs = ((pair != 0U) && (beside != 0U) && back_of(k, w, a, b)) ? 1U : 0U;
+  w->held[ab] = ((on != 0U) || (under != 0U) || (backs != 0U)) ? 1U : 0U;
+  if (w->held[ab] != 0U)
+  {
+    w->held_any[a] = 1U;
+  }
+  if (backs != 0U)
+  {
+    w->backed[b] = 1U;
+  }
+  if ((under != 0U) && (w->surface[a] == 0U))
+  {
+    w->longest[b] = npmaximum(w->longest[b], w->lng[a]);
+  }
+}
+
 /** The pairs: which meet a cell apart (`_beside`), which lie within another's footprint, which are held by a top -
     on its edge, under it, a back at it -, each top's backs and the longest opaque piece under it. */
 static void paired(const wbc_classes_t *k, int n, const double *c, work_t *w)
@@ -223,10 +282,6 @@ static void paired(const wbc_classes_t *k, int n, const double *c, work_t *w)
       const size_t  ab = ((size_t)a * (size_t)n) + (size_t)b;
       unsigned char within;
       unsigned char beside;
-      unsigned char pair;
-      unsigned char on;
-      unsigned char under;
-      unsigned char backs;
 
       within = ((a != b) && ((gx + ea[0]) <= ((eb[0] + k->cell) + k->eps))
                 && ((gz + ea[2]) <= ((eb[2] + k->cell) + k->eps))) ? 1U : 0U;
@@ -234,28 +289,25 @@ static void paired(const wbc_classes_t *k, int n, const double *c, work_t *w)
                 && (gz <= (((ea[2] + eb[2]) + k->cell) + k->eps))) ? 1U : 0U;
       w->within[ab] = within;
       w->beside[ab] = beside;
-      pair = ((w->wood[a] != 0U) && (w->see[a] == 0U) && (w->top_[a] == 0U) && (w->top_[b] != 0U)
-              && (w->kcode[a] == w->kcode[b])) ? 1U : 0U;
-      on = ((pair != 0U) && (beside != 0U) && (w->bottom[a] >= ((w->top[b] - k->cell) - k->eps))
-            && (w->bottom[a] <= (w->top[b] + k->over))) ? 1U : 0U;
-      under = ((pair != 0U) && (within != 0U) && (w->top[a] <= ((w->bottom[b] + k->cell) + k->eps))) ? 1U : 0U;
-      backs = ((pair != 0U) && (beside != 0U) && (w->bottom[a] <= ((w->top[b] + k->cell) + k->eps))
-               && (w->top[a] >= (w->top[b] + k->lumbar)) && (w->top[a] <= k->brace_half)
-               && (w->lng[a] <= (w->lng[b] + k->thin_eps))) ? 1U : 0U;
-      w->held[ab] = ((on != 0U) || (under != 0U) || (backs != 0U)) ? 1U : 0U;
-      if (w->held[ab] != 0U)
-      {
-        w->held_any[a] = 1U;
-      }
-      if (backs != 0U)
-      {
-        w->backed[b] = 1U;
-      }
-      if ((under != 0U) && (w->surface[a] == 0U))
-      {
-        w->longest[b] = npmaximum(w->longest[b], w->lng[a]);
-      }
+      held_by(k, w, a, b, ab, within, beside);
     }
+  }
+}
+
+/** What thing `b` beside thing `a` makes of it, their place in the pairs `ab`: a rise between two free tops a step
+    apart, a frame of what is seen through, a wall of what stands opaque through the brace's height. */
+static void linked(const wbc_classes_t *k, work_t *w, int a, int b, size_t ab)
+{
+  w->rise[ab] = ((w->beside[ab] != 0U) && (w->free_[a] != 0U) && (w->free_[b] != 0U)
+                 && (fabs(w->top[a] - w->top[b]) <= k->step)) ? 1U : 0U;
+  if ((w->beside[ab] != 0U) && (w->see[b] != 0U))
+  {
+    w->framed[a] = 1U;
+  }
+  if ((w->beside[ab] != 0U) && (w->see[b] == 0U) && (w->lng[b] > k->thin_eps) && (w->bottom[b] <= k->brace)
+      && (w->top[b] > k->brace))
+  {
+    w->walled[a] = 1U;
   }
 }
 
@@ -277,17 +329,7 @@ static void featured_links(const wbc_classes_t *k, int n, work_t *w)
     {
       const size_t ab = ((size_t)a * (size_t)n) + (size_t)b;
 
-      w->rise[ab] = ((w->beside[ab] != 0U) && (w->free_[a] != 0U) && (w->free_[b] != 0U)
-                     && (fabs(w->top[a] - w->top[b]) <= k->step)) ? 1U : 0U;
-      if ((w->beside[ab] != 0U) && (w->see[b] != 0U))
-      {
-        w->framed[a] = 1U;
-      }
-      if ((w->beside[ab] != 0U) && (w->see[b] == 0U) && (w->lng[b] > k->thin_eps) && (w->bottom[b] <= k->brace)
-          && (w->top[b] > k->brace))
-      {
-        w->walled[a] = 1U;
-      }
+      linked(k, w, a, b, ab);
     }
   }
 }
@@ -337,16 +379,12 @@ static void featured(const wbc_classes_t *k, int n, work_t *w)
   }
 }
 
-/** classes.TOPS: a top's class, the first that holds. */
-static int32_t top_of(const wbc_classes_t *k, const work_t *w, int a)
+/** classes.TOPS' first rows, what the robot stands or steps on: the first that holds, a thing where none. */
+static int32_t ground_of(const wbc_classes_t *k, const work_t *w, int a)
 {
-  const double twice = 2.0 * npmaximum(w->shrt[a], k->stance);
-  const int    wide = (w->wide[a] != 0U) ? 1 : 0;
-  const int    seat = (w->seat[a] != 0U) ? 1 : 0;
-  const int    backed = (w->backed[a] != 0U) ? 1 : 0;
-  const int    steps = (w->steps[a] != 0U) ? 1 : 0;
-  const int    solid = (w->solid[a] != 0U) ? 1 : 0;
-  int32_t      out = WBC_CLASS_THING;
+  const int steps = (w->steps[a] != 0U) ? 1 : 0;
+  const int solid = (w->solid[a] != 0U) ? 1 : 0;
+  int32_t   out = WBC_CLASS_THING;
 
   if (fabs(w->top[a]) <= k->flush)
   {
@@ -364,37 +402,65 @@ static int32_t top_of(const wbc_classes_t *k, const work_t *w, int a)
   {
     out = WBC_CLASS_PLATFORM;
   }
-  else if ((wide != 0) && (seat != 0) && (backed != 0) && (w->lng[a] >= twice))
+  else
+  {
+    /* nothing to stand on: a thing */
+  }
+  return out;
+}
+
+/** classes.TOPS' rows after the ground's, the furniture a wide top is: the first that holds, a thing where none. */
+static int32_t furniture_of(const wbc_classes_t *k, const work_t *w, int a)
+{
+  const double twice = 2.0 * npmaximum(w->shrt[a], k->stance);
+  const int    seat = (w->seat[a] != 0U) ? 1 : 0;
+  const int    backed = (w->backed[a] != 0U) ? 1 : 0;
+  const int    solid = (w->solid[a] != 0U) ? 1 : 0;
+  int32_t      out = WBC_CLASS_THING;
+
+  if ((seat != 0) && (backed != 0) && (w->lng[a] >= twice))
   {
     out = WBC_CLASS_SOFA;
   }
-  else if ((wide != 0) && (seat != 0) && (backed != 0))
+  else if ((seat != 0) && (backed != 0))
   {
     out = WBC_CLASS_CHAIR;
   }
-  else if ((wide != 0) && (((w->top[a] > k->lap) && (w->top[a] <= k->brace)) || ((seat != 0) && (w->shrt[a] >= k->stance))))
+  else if (((w->top[a] > k->lap) && (w->top[a] <= k->brace)) || ((seat != 0) && (w->shrt[a] >= k->stance)))
   {
     out = WBC_CLASS_TABLE;
   }
-  else if ((wide != 0) && (seat != 0) && (w->lng[a] >= twice))
+  else if ((seat != 0) && (w->lng[a] >= twice))
   {
     out = WBC_CLASS_BENCH;
   }
-  else if ((wide != 0) && (seat != 0))
+  else if (seat != 0)
   {
     out = WBC_CLASS_STOOL;
   }
-  else if ((wide != 0) && (solid != 0) && (w->top[a] > k->brace))
+  else if ((solid != 0) && (w->top[a] > k->brace))
   {
     out = WBC_CLASS_CABINET;
   }
-  else if ((wide != 0) && (w->top[a] > k->brace))
+  else if (w->top[a] > k->brace)
   {
     out = WBC_CLASS_SHELF;
   }
   else
   {
     /* falls back to WBC_CLASS_THING */
+  }
+  return out;
+}
+
+/** classes.TOPS: a top's class, the first that holds. */
+static int32_t top_of(const wbc_classes_t *k, const work_t *w, int a)
+{
+  int32_t out = ground_of(k, w, a);
+
+  if ((out == WBC_CLASS_THING) && (w->wide[a] != 0U))
+  {
+    out = furniture_of(k, w, a);
   }
   return out;
 }
@@ -564,6 +630,28 @@ int wbc_classes_houses(const wbc_classes_t *k, int n, const double *lo, const do
   return nb;
 }
 
+/** Whether a thing centred `ca` of half extents `ea` stands in one of the `nb` buildings' footprints, and whether
+    it reaches within a cell of one. */
+static void built_by(const wbc_classes_t *k, int nb, const work_t *w, const double *ca, const double *ea,
+                     unsigned char *in, unsigned char *by)
+{
+  for (int b = 0; b < nb; b++)
+  {
+    const double *lo = &w->blo[3 * b];
+    const double *hi = &w->bhi[3 * b];
+
+    if ((ca[0] >= lo[0]) && (ca[0] <= hi[0]) && (ca[2] >= lo[2]) && (ca[2] <= hi[2]))
+    {
+      *in = 1U;
+    }
+    if (((ca[0] + ea[0]) >= ((lo[0] - k->cell) - k->eps)) && ((ca[0] - ea[0]) <= ((hi[0] + k->cell) + k->eps))
+        && ((ca[2] + ea[2]) >= ((lo[2] - k->cell) - k->eps)) && ((ca[2] - ea[2]) <= ((hi[2] + k->cell) + k->eps)))
+    {
+      *by = 1U;
+    }
+  }
+}
+
 /** What lies by a building (classes.of's last word): outside every building, by one a floor its veranda, a platform
     its terrace, a floor apart or a platform sunk the ground. */
 static void beside_built(const wbc_classes_t *k, int n, int nb, const double *c, const work_t *w, int32_t *cls)
@@ -572,26 +660,10 @@ static void beside_built(const wbc_classes_t *k, int n, int nb, const double *c,
   {
     const int     is_floor = (cls[a] == WBC_CLASS_FLOOR) ? 1 : 0;
     const int     is_platform = (cls[a] == WBC_CLASS_PLATFORM) ? 1 : 0;
-    const double *ca = &c[3 * a];
-    const double *ea = &w->e[3 * a];
     unsigned char in = 0U;
     unsigned char by = 0U;
 
-    for (int b = 0; b < nb; b++)
-    {
-      const double *lo = &w->blo[3 * b];
-      const double *hi = &w->bhi[3 * b];
-
-      if ((ca[0] >= lo[0]) && (ca[0] <= hi[0]) && (ca[2] >= lo[2]) && (ca[2] <= hi[2]))
-      {
-        in = 1U;
-      }
-      if (((ca[0] + ea[0]) >= ((lo[0] - k->cell) - k->eps)) && ((ca[0] - ea[0]) <= ((hi[0] + k->cell) + k->eps))
-          && ((ca[2] + ea[2]) >= ((lo[2] - k->cell) - k->eps)) && ((ca[2] - ea[2]) <= ((hi[2] + k->cell) + k->eps)))
-      {
-        by = 1U;
-      }
-    }
+    built_by(k, nb, w, &c[3 * a], &w->e[3 * a], &in, &by);
     w->out[a] = (in == 0U) ? 1U : 0U;
     w->by[a] = ((w->out[a] != 0U) && (by != 0U)) ? 1U : 0U;
     if ((w->by[a] != 0U) && (is_floor != 0))
