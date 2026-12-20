@@ -306,7 +306,7 @@ runs every suite whole.
 | --- | --- |
 | `pre-commit` | by the rules in `host/tools/dev/`, stops a commit on a file past the token budget, a module brief past 100 characters, text not English, a sentence opening on `It` or `Its` (`named.py`), own C past its MISRA row (`misra.py`), own Python past pyright's (`typed.py`), `setup.ps1 -Check` faulting on a new machine, a module or a program written nowhere setup reads (`depends.py`), a wait with no end or a broken hot-loop rule (`hang_static.py`, `hot_static.py`), array work a loop leaves to the interpreter (`hot_numpy.py`), a value nothing states (`magic_static.py`), a function past an aerospace limit (`measured.py`); lays and stages this README; puts the suites CI last left red first in line (`ci.py`); tells, never stops, where no whole relay ran the tree (`verified.py`); then removes the recordings over two days old |
 | `commit-msg` | English only in a commit's message |
-| `pre-push` | every `machine` module imported and the robot's first 1.5 s run headless; a fault stops the push |
+| `pre-push` | to `main`, the same rules on all it adds; every `machine` module imported and the robot's first 1.5 s run headless; a fault stops the push |
 | `post-merge`, `post-rewrite`, `post-checkout` | after a pull, a rebase and a commit checked out: the images built where behind their sources, the papers laid where behind theirs; the code a pull or a rebase brought in held to the pre-commit's wait and hot-loop rules, the faults told (`host/tools/dev/incoming.py`) |
 
 This README is laid by `python host/tools/dev/readme.py` out of

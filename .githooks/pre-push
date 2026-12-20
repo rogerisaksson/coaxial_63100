@@ -1,4 +1,11 @@
 #!/bin/sh
 # The repo's pre-push (setup.ps1 points git here): every machine module imported and the robot's
 # first seconds run headless (host/tools/dev/smoke.py); a fault stops the push.
+# What goes to main is first held to the pre-commit's rules from main's head to the pushed one
+# (host/tools/dev/incoming.py): a rebase, a cherry-pick and a tree behind the hook commit past it.
+zero=0000000000000000000000000000000000000000
+while read -r _ref ours theirs had; do
+  [ "$theirs" = refs/heads/main ] && [ "$ours" != "$zero" ] && [ "$had" != "$zero" ] || continue
+  python -X utf8 host/tools/dev/incoming.py "$had" "$ours" || exit 1
+done
 exec python -X utf8 host/tools/dev/smoke.py
