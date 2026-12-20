@@ -207,12 +207,12 @@ def reference():
     """{job: its newest green run on main or None} for JOBS - the gate's (`jobs_green`) or the workflow's that held
     the job before -, and 'gate': the newest commit the gate left green whole - a gate run green, or a commit the
     host's and the firmware's workflows both left green (`whole`); None where GitHub could not be asked."""
-    asked = {workflow: green(workflow) for workflow in dict.fromkeys(JOBS.values())}
-    if any(runs is None for runs in asked.values()):
+    whole_ = green(WORKFLOW)
+    if whole_ is None:
         return None
-    legacy = {workflow: runs or [] for workflow, runs in asked.items()}
-    # the gate's own, none while GitHub holds no run of its name yet (gh says no such workflow)
-    own, whole_ = jobs_green() or dict.fromkeys(JOBS), green(WORKFLOW) or []
+    # a workflow that held a job before the gate tells none once GitHub keeps no run of it (gh: no such workflow)
+    legacy = {workflow: green(workflow) or [] for workflow in dict.fromkeys(JOBS.values())}
+    own = jobs_green() or dict.fromkeys(JOBS)
     named = {job: newest(own[job], legacy[workflow][0] if legacy[workflow] else None) for job, workflow in JOBS.items()}
     named['gate'] = newest(whole_[0] if whole_ else None, whole(*legacy.values()))
     return named
