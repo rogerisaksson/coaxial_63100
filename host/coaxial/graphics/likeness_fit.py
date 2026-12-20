@@ -21,6 +21,8 @@ PIT_OVER, LEGS_UNDER, CROTCH_OVER, ANKLE_FROM, ANKLE_TO = 0.6, 0.65, 0.3, 0.03, 
 #: ... m: a slice of its arm, how near its middle a thigh comes where the legs meet, how far under the crotch a leg's axis
 #: is told, half a slab its hips' reach is told in.
 SLICE_M, MET_M, AXIS_UNDER_M, HIPS_SLAB_M = 0.02, 0.006, 0.04, 0.02
+#: The last of a limb's 128 sectors a corner is laid in, 3.8 m along it: the one past it parts it from the next limb's.
+LAST_SECTOR = 126
 #: Half and all of the stretch a bend is blended over, at the crotch and at the elbow, m; past the joint where a corner is
 #: all its arm's, and how far under the armpit's line its share starts and over what it grows, m.
 BEND_HALF_M, BEND_M, ARM_ALL_M, ARM_UNDER_M, ARM_GROWS_M = 0.03, 0.06, 0.03, 0.025, 0.02
@@ -69,7 +71,7 @@ def under_garment(v, j, clothed):
     limb, along = (arm | leg) * (1 + arm * 2 + (x > 0.0)), np.where(arm, np.abs(x), y)
     across = np.where(arm, y - j['arm'][0], np.where(leg, np.abs(x) - lx, x))
     ahead = z - np.where(arm, j['arm'][1], np.where(leg, lz, j['leg'][1]))
-    row, about = limb * 128 + np.clip(along / SECTOR, 0, 126).astype(int), (
+    row, about = limb * 128 + np.clip(along / SECTOR, 0, LAST_SECTOR).astype(int), (
         (np.arctan2(ahead, across) + math.pi) / (math.pi / 6.0)).astype(int) % 12
     reach, out, ends = np.hypot(across, ahead), np.zeros((5 * 128, 12)), np.full((2, 5, 12), np.inf)
     np.maximum.at(out, (row[clothed], about[clothed]), reach[clothed])

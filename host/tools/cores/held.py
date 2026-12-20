@@ -32,9 +32,8 @@ from tools.cores.wbc_sources import FLAGS, INCLUDES
 #: A program's source by its name and its digest.
 SOURCE = '%s_%s.c'
 #: Beside it: a batched build's note (name, key), the mark of a build under way (key), what a build's process is handed
-#: (its maker's process, a count). And the environment's variable a build for gcov is told by (tools/cores/build.py).
+#: (its maker's process, a count).
 NOTE, MARKER, PAYLOAD = '%s_%s.json', 'building_%s.json', 'payload_%d_%d.pkl'
-GCOV_VAR = 'COAXIAL_GCOV'
 #: What a build's process runs, its module and its function told: the payload read and let go, its mark after.
 APART = ('import os, pickle, sys\nfrom %s import %s as f\nwith open(sys.argv[1], "rb") as g:\n    a = pickle.load(g)\n'
          'os.remove(sys.argv[1])\ntry:\n    f(*a)\nfinally:\n    try:\n        os.remove(sys.argv[2])\n'
@@ -96,7 +95,7 @@ def cached_path(source, name, matmul):
     sources = [src] + ([BLAS_C] if matmul else []) + ([LIBM_C] if far else [])
     extra = GENERATED + ((FAR_ONLY,) if far else ())
     digest = hashlib.sha1(' '.join(build.FLAGS + list(extra)).encode())
-    digest.update(str(bool(os.environ.get(GCOV_VAR))).encode())
+    digest.update(str(bool(os.environ.get(build.GCOV_VAR))).encode())
     digest.update((build._host() if any(flag.endswith('=native') for flag in extra) else '').encode())
     for path in sources:
         if not os.path.exists(path):

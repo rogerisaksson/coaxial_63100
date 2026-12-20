@@ -23,6 +23,7 @@ from contextlib import closing, suppress
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 
+from tools.cores.build import ISA_VAR
 from tools.dev import background, census, ledger, linux_image as _img
 from tools.dev.suites import ROOT
 from tools.dev.verified import RUN_TESTS
@@ -45,8 +46,7 @@ WORK = '/home/%s/work' % USER
 #: runner's first.
 ARCHS = {'amd64': 'x64', 'arm64': 'arm64'}
 #: gate.yml's host job's keys an x86 runner's alone: numpy's x86 sets disabled, the robot's cores' x86 target.
-ISA = 'COAXIAL_ISA'
-X86_ENV = ('NPY_DISABLE_CPU_FEATURES', ISA)
+X86_ENV = ('NPY_DISABLE_CPU_FEATURES', ISA_VAR)
 #: Where a container is shown its processors online: glibc counts them there, and os.cpu_count with it.
 ONLINE = '/sys/devices/system/cpu/online'
 #: The workflow job's one stated default of a list, quoted in its expression: PYTHONS: ${{ inputs.pythons || '3.12 3.14' }}.
@@ -113,7 +113,7 @@ def environment(info, arch='amd64', isa=None, cpu=None):
     (X86_ENV) -, the robot's cores' target `isa` where given (COAXIAL_ISA), the emulated processor `cpu`
     (QEMU_CPU)."""
     env = {k: v for k, v in info['env'].items() if arch == next(iter(ARCHS)) or k not in X86_ENV}
-    env.update({k: v for k, v in ((ISA, isa), ('QEMU_CPU', cpu)) if v})
+    env.update({k: v for k, v in ((ISA_VAR, isa), ('QEMU_CPU', cpu)) if v})
     return env
 
 

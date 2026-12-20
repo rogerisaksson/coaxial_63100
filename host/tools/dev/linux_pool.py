@@ -35,6 +35,12 @@ PURE_SUITES = frozenset({PLATFORM, WORKFLOW, CI, CI_LEDGER, VERIFIED, SMART,
 #: fewer: as the native relay's jobs, each waits its turn in the ledger and joins once its cores fit - the first
 #: however long it takes, so a company of relays shares the machine and none is left without a processor.
 BATONS = 8
+#: How many turns of machine_detector's kernel a container's pace is told by, and an emulated arm64's; and the least
+#: pace told, kernels a second.
+PROBE_TURNS, PROBE_TURNS_ARM, LEAST_PACE = 3000, 400, 0.005
+#: What a job over its limit ends with: `timeout`'s own code, then a shell's for SIGABRT and for SIGKILL (128 + the
+#: signal); and the share of the limit a job has run, least, for such a code to be its limit's and not its own.
+TIMED_OUT, LIMIT_SHARE = (124, 134, 137), 0.9
 
 
 def wanted(cap, suites, told=None):
@@ -317,7 +323,7 @@ class Pool:
 
     def _measure(self, c0, held_cores, threads):
         """Measure container pace with a short probe so QEMU calibration stays under a few seconds."""
-        turns = 400 if self.arch == 'arm64' else 3000
+        turns = PROBE_TURNS_ARM if self.arch == 'arm64' else PROBE_TURNS
         probe = ('from tools.dev import machine_detector as m\n'
                  'm.work(40)\ndt = m.work(%d)\n'
                  'print("%%.6f|%%s|%%s" %% ((%d / m.TURNS) / max(dt, 1e-6), m.platform.machine(), m.processor()))\n'
@@ -327,7 +333,7 @@ class Pool:
         text = _decoded(out).strip().splitlines()
         pace_s, mach, proc = (text[-1].split('|', 2) + ['1.0', self.arch, self.arch])[:3] if code == 0 and text else (
             '1.0', self.arch, self.arch)
-        pace = max(0.005, float(pace_s))
+        pace = max(LEAST_PACE, float(pace_s))
         return {'runner': True, 'cores': held_cores, 'threads': threads, 'processor': proc,
                 'machine': mach, 'system': 'Linux', 'width': self.width, 'pace': pace,
                 'paces': {self.width: pace}}
@@ -342,7 +348,7 @@ class Pool:
         self._spare()
         container = self._free.get()
         if container is None:                       # the pool ended while the job waited (`abort`)
-            return '', 130, 0.0
+            return '', 130, 0.0                     # known(a shell's code for SIGINT, 128 + 2)
         started = time.monotonic()
         cmd = list(job.argv)
         if job.timeout is not None:
@@ -352,10 +358,11 @@ class Pool:
         try:
             code, out = container.exec_run(cmd, workdir=self.workdir + '/host', environment=env)
             elapsed = time.monotonic() - started
-            timed_out = job.timeout is not None and code in (124, 134, 137) and elapsed >= 0.9 * job.timeout
+            timed_out = job.timeout is not None and code in TIMED_OUT and elapsed >= LIMIT_SHARE * job.timeout
             return _decoded(out), (None if timed_out else code), elapsed
         except Exception as exc:
             if self._aborted:
+                # known(a shell's code for SIGINT, 128 + 2)
                 return '', 130, time.monotonic() - started
             return '%s: %s' % (type(exc).__name__, exc), 1, time.monotonic() - started
         finally:

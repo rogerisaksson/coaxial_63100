@@ -39,6 +39,12 @@ ISA_C = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'isa.c')
 #: The variable naming a compiler for COAXIAL_ISA's processor, not this one's (tools/dev/linux_cross.py): the robot's
 #: cores built by it for that target, none probed here - a library of that processor this one neither runs nor loads.
 CROSS = 'COAXIAL_CROSS_CC'
+#: The variables naming the target the robot's cores are built for, one of TARGETS, and a build for gcov (GCOV).
+ISA_VAR, GCOV_VAR = 'COAXIAL_ISA', 'COAXIAL_GCOV'
+#: A control group's processors' quota and its period, us, as Linux shows them in a container (`compile_workers`).
+CPU_MAX = '/sys/fs/cgroup/cpu.max'
+#: How often a waiter looks again for the library another thread of its process builds, and another process, s.
+THREAD_POLL_S, PROCESS_POLL_S = 0.05, 0.2
 
 
 @functools.cache
@@ -53,7 +59,7 @@ def native():
     is set - one this processor runs, or the CROSS compiler's -, else this host's own instruction sets: -march=native on x86, -mcpu=native
     on ARM (clang's -march takes no native there), none on another processor; -ffp-contract=off with them - gcc's
     ISO C contracts nothing, clang's does within an expression, and a fused multiply-add is not numpy's bits."""
-    isa, crossed = os.environ.get('COAXIAL_ISA', ''), bool(os.environ.get(CROSS))
+    isa, crossed = os.environ.get(ISA_VAR, ''), bool(os.environ.get(CROSS))
     if crossed and not isa:
         raise RuntimeError('%s builds for COAXIAL_ISA\'s processor, and none is set' % CROSS)
     if isa:
@@ -146,7 +152,7 @@ def compile_workers(count):
     """Bound parallel C compiles to this process's CPU affinity and cgroup quota."""
     cpus = _process_cpus()
     try:
-        with open('/sys/fs/cgroup/cpu.max', encoding='ascii') as f:
+        with open(CPU_MAX, encoding='ascii') as f:
             quota, period = f.read().split()[:2]
         if quota != 'max' and int(period) > 0:
             cpus = min(cpus, max(1, int(quota) // int(period)))
@@ -171,7 +177,7 @@ def build(cc, sources, includes, name, extra=()):
     lib = os.path.join(OUT, name + ('.dll' if os.name == 'nt' else '.so'))
     flags = [] if os.name == 'nt' else ['-fPIC', '-pthread']    # a .so on Linux; mingw warns on it
     inc = [item for path in includes for item in ('-I', path)]
-    gcov = (GCOV + [CONDITIONS] * conditioned(cc)) if os.environ.get('COAXIAL_GCOV') else []
+    gcov = (GCOV + [CONDITIONS] * conditioned(cc)) if os.environ.get(GCOV_VAR) else []
     extra = list(extra)
     cc_env = _cc_env()
     if (len(sources) >= 8 and not gcov and all(s.endswith('.c') for s in sources)
@@ -241,7 +247,7 @@ def library_path(sources, includes, name, extra=(), heads=None):
     from VS Code's working folder beside its parent's - is one library, never one built for each."""
     digest = hashlib.sha1(' '.join(os.path.normcase(flag) if os.path.isabs(flag) else flag
                                    for flag in FLAGS + list(extra)).encode())
-    digest.update(str(bool(os.environ.get('COAXIAL_GCOV'))).encode())
+    digest.update(str(bool(os.environ.get(GCOV_VAR))).encode())
     digest.update((_host() if any(flag.endswith('=native') for flag in extra) else '').encode())
     for path in sources:
         with open(path, 'rb') as f:
@@ -355,7 +361,7 @@ def _claimed(lib):
         if in_process:
             if os.path.exists(lib):
                 return False
-            time.sleep(0.05)
+            time.sleep(THREAD_POLL_S)
             continue
         claimed = False
         try:
@@ -410,7 +416,7 @@ def _claimed(lib):
         # its writer, not its pid: a killed builder's pid given again to a later process held its waiters
         if same_stale or (not fresh_empty and (host != node or not pid.isdigit() or not alive_since(int(pid), written))):
             unmarked(marker)
-        time.sleep(0.2)
+        time.sleep(PROCESS_POLL_S)
 
 
 #: A world run here: -O3 on this host's own instruction sets (`native`, the robot's cores' too: one set of them
