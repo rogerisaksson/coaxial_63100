@@ -125,9 +125,11 @@ def test_the_frames_leave_on_their_beat(report):
         asked = dice.uniform(0.02, 0.045)
         began = time.perf_counter()
         time.sleep(asked)
-        late.append(time.perf_counter() - began - asked)
+        ended = time.perf_counter()
+        late.append(ended - began - asked)
+        spans.append((began, ended))
         return Text('%.6f' % drawn[-1])
-    late = []
+    late, spans = [], []
     screen.run_view(rich.console.Console(file=Sink(), force_terminal=True, width=80, height=10,
                                          color_system='truecolor'), False, 0.05, 40, draw)
     after = slept(random.Random(7), 40, 0.05)
@@ -153,6 +155,10 @@ def test_the_frames_leave_on_their_beat(report):
     said = ('left %.1f ms from its instant at most, %.1f ms apart, gap to gap %.1f ms at p90; a bare sleeper here %.1f '
             'and %.1f, before, beside and after' % (1e3 * worst, 1e3 * apart, 1e3 * even, 1e3 * host_worst,
                                                     1e3 * host_even))
+    if sent and len(spans) >= len(sent) > 5:     # where the latest frame's time went: its slot, its draw, its write
+        k = max(range(5, len(sent)), key=lambda i: abs(sent[i] - drawn[i]))
+        said += ('; the latest laid %.1f ms ahead of its draw, drawn in %.1f, written %.1f after'
+                 % (1e3 * (drawn[k] - spans[k][0]), 1e3 * (spans[k][1] - spans[k][0]), 1e3 * (sent[k] - spans[k][1])))
     if len(sent) == len(drawn) and beat_ok and (host_worst >= LEFT_S or host_even >= EVEN_S):
         report.skip(name, 'the host holds a bare sleeper past what the view may add, %.0f and %.0f ms: %s'
                     % (1e3 * LEFT_S, 1e3 * EVEN_S, said))
