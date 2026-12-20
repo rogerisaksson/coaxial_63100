@@ -49,6 +49,12 @@ static void drives_knee_spring(wbc_drives_t *p, double ys, double stood0, double
   }
 }
 
+/** Whether a joint at a stop (`at_lo`, `at_hi`) is asked further into it by acceleration `qa`. */
+static bool pressed(int at_lo, int at_hi, double qa)
+{
+  return ((at_lo != 0) && (qa < 0.0)) || ((at_hi != 0) && (qa > 0.0));
+}
+
 /** Update extended-state observer and overload hold timer for joint `i`. */
 static void drives_eso(wbc_drives_t *p, int i, double dt, double wo, double wo3, double ys, double bleed, int in_hop,
                        double qm, double qpos, double qa)
@@ -64,8 +70,7 @@ static void drives_eso(wbc_drives_t *p, int i, double dt, double wo, double wo3,
   const double wo3i = (sw > 0.0) ? ((wi * wi) * wi) : wo3;
   const int    at_lo = ((sw > 0.0) && (qpos <= p->q_lo[i])) ? 1 : 0;
   const int    at_hi = ((sw > 0.0) && (qpos >= p->q_hi[i])) ? 1 : 0;
-  const int    at_stop = (((at_lo != 0) && (qa < 0.0)) || ((at_hi != 0) && (qa > 0.0))) ? 1 : 0;
-  const double qa_eso = (at_stop != 0) ? 0.0 : qa;
+  const double qa_eso = pressed(at_lo, at_hi, qa) ? 0.0 : qa;
   double      *eso0 = p->eso;
   double      *eso1 = &p->eso[n];
   double      *eso2 = &p->eso[2 * n];

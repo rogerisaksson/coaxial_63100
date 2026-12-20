@@ -91,7 +91,7 @@ NASA's Power of 10 rules are held where MISRA C does not hold them already:
 
 | Rule | Held by |
 | --- | --- |
-| 1 simple control flow | MISRA 15.1 (goto), 17.2 (recursion), 21.4 (setjmp); `tools/dev/power10.py`: a function's paths past 20 (its cyclomatic complexity, JSF AV rule 3) are rule `p10.cc` in the rows |
+| 1 simple control flow | MISRA 15.1 (goto), 17.2 (recursion), 21.4 (setjmp); `tools/dev/power10.py`: a function's paths past 20 (its cyclomatic complexity, JSF AV rule 3; a switch one path whatever its cases, that rule's exception) are rule `p10.cc` in the rows |
 | 2 bounded loops | `tools/dev/hang_static.py`: a loop with no exit stops the commit |
 | 3 no heap after start | MISRA 21.3, deviated in test harnesses alone |
 | 4 a function on a page | `tools/dev/power10.py`: a function's lines past 60 are rule `p10.4` in the rows |

@@ -7,7 +7,7 @@
 Rule 4: a function fits on a page, PAGE lines from its opening brace to its closing one. tools/dev/misra.py lays
 each own file's functions' lines past it as rule 'p10.4' in misra_rows.py: a file's row only falls, so no function
 grows past the page and none is added past it. A function's paths past KNOTS are rule 'p10.cc', held the same way:
-Power of 10's rule 1 asks simple control flow, JSF AV rule 3 no more than 20 paths. The other rules are MISRA C's
+Power of 10's rule 1 asks simple control flow, JSF AV rule 3 no more than 20 paths, a switch one of them. The other rules are MISRA C's
 or the hooks' (docs/MISRA.md).
 """
 import re
@@ -18,8 +18,9 @@ PAGE = 60
 BLANKED = re.compile(r'/\*.*?\*/|//[^\n]*|"(?:\\.|[^"\\\n])*"|\'(?:\\.|[^\'\\\n])*\'', re.S)
 #: The most paths through a function: its cyclomatic complexity (JSF AV rule 3, NASA's guideline).
 KNOTS = 20
-#: A decision: a branch, a loop, a case, a short-circuit operand or a conditional.
-DECIDED = re.compile(r'\b(?:if|for|while|case)\b|&&|\|\||\?')
+#: A decision: a branch, a loop, a switch, a short-circuit operand or a conditional. A switch is one whatever its
+#: cases: JSF AV rule 3's exception, a dispatch on one value read as a table is.
+DECIDED = re.compile(r'\b(?:if|for|while|switch)\b|&&|\|\||\?')
 #: A preprocessor directive's line: its `if` decides what is compiled, not a path.
 DIRECTIVE = re.compile(r'^[ \t]*#[^\n]*', re.M)
 #: A function's name before its parameter list's opening parenthesis.

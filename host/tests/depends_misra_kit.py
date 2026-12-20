@@ -60,9 +60,12 @@ def _check_a_function_holds_a_page(report):
     report.check("a function's lines past the page are its row's, a table's and a comment's braces none",
                  power10.pages(text) == {('f', 2): 13}, power10.pages(text))
     knot = ('int h(int a)\n{\n#if X\n#endif\n' + '  if ((a > 1) && (a < 9)) { a++; }\n' * 11
-            + '  return (a > 0) ? a : 0; /* if ? */\n}\nint k(int a) { return (a > 0) ? a : 0; }\n')
+            + '  return (a > 0) ? a : 0; /* if ? */\n}\nint k(int a) { return (a > 0) ? a : 0; }\n'
+            'int d(int a)\n{\n  switch (a)\n  {\n' + ''.join('    case %d: a = 0; break;\n' % i for i in range(30))
+            + '    default: break;\n  }\n  return a;\n}\n')
     report.check("a function's paths past 20 are its row's: a branch, an operand and a conditional one each, a "
-                 "directive's and a comment's none", power10.knots(knot) == {('h', 2): 4}, power10.knots(knot))
+                 "switch one whatever its cases, a directive's and a comment's none",
+                 power10.knots(knot) == {('h', 2): 4}, power10.knots(knot))
 
 
 def _check_the_stack_bound_adds_up(report):

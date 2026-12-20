@@ -200,6 +200,33 @@ static void copied_mm(const wbc_blas_t *l, wbc_view_t a, wbc_view_t b, double *o
   free(heap); /* misra-deviation(21.3): release optional strided matmul heap buffer */
 }
 
+/** A product one of whose sides is a vector, as numpy lays it: a dot of two vectors, a matrix by a vector through
+    BLAS where the matrix (`i1` a's, `i2` b's) and the strides allow, the plain loop else. */
+static void vectored(const wbc_blas_t *l, wbc_view_t a, wbc_view_t b, double *o, ptrdiff_t o_m, ptrdiff_t o_p, int m,
+                     int n, int p, int i1, int i2)
+{
+  if ((m == 1) && (p == 1))
+  {
+    *o = wbc_dot(l, a.at, a.s1, b.at, b.s0, n);
+  }
+  else if ((n == 1) && ((p == 1) || (m == 1)))
+  {
+    noblas(a, b, o, o_m, o_p, m, n, p);
+  }
+  else if ((m == 1) && (i2 != 0) && blasable(a.s1, 1, 1) && (o_p != 0))
+  {
+    gemv(l, b.at, b.s1, b.s0, a.at, a.s1, (o_p > 0) ? o : &o[((ptrdiff_t)p - 1) * o_p], o_p, p, n);
+  }
+  else if ((p == 1) && (i1 != 0) && blasable(b.s0, 1, 1) && (o_m != 0))
+  {
+    gemv(l, a.at, a.s0, a.s1, b.at, b.s0, (o_m > 0) ? o : &o[((ptrdiff_t)m - 1) * o_m], o_m, m, n);
+  }
+  else
+  {
+    noblas(a, b, o, o_m, o_p, m, n, p);
+  }
+}
+
 void wbc_matmul(const wbc_blas_t *l, wbc_view_t a, wbc_view_t b, double *o, ptrdiff_t o_m, ptrdiff_t o_p, int m,
                 int n, int p)
 {
@@ -212,26 +239,7 @@ void wbc_matmul(const wbc_blas_t *l, wbc_view_t a, wbc_view_t b, double *o, ptrd
   }
   else if ((m == 1) || (n == 1) || (p == 1))
   {
-    if ((m == 1) && (p == 1))
-    {
-      *o = wbc_dot(l, a.at, a.s1, b.at, b.s0, n);
-    }
-    else if ((n == 1) && ((p == 1) || (m == 1)))
-    {
-      noblas(a, b, o, o_m, o_p, m, n, p);
-    }
-    else if ((m == 1) && (i2 != 0) && blasable(a.s1, 1, 1) && (o_p != 0))
-    {
-      gemv(l, b.at, b.s1, b.s0, a.at, a.s1, (o_p > 0) ? o : &o[((ptrdiff_t)p - 1) * o_p], o_p, p, n);
-    }
-    else if ((p == 1) && (i1 != 0) && blasable(b.s0, 1, 1) && (o_m != 0))
-    {
-      gemv(l, a.at, a.s0, a.s1, b.at, b.s0, (o_m > 0) ? o : &o[((ptrdiff_t)m - 1) * o_m], o_m, m, n);
-    }
-    else
-    {
-      noblas(a, b, o, o_m, o_p, m, n, p);
-    }
+    vectored(l, a, b, o, o_m, o_p, m, n, p, i1, i2);
   }
   else if ((i1 != 0) && (i2 != 0) && blasable(o_m, o_p, p))
   {

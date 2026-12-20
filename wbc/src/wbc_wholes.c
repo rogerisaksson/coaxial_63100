@@ -126,6 +126,31 @@ static void laid(const wbc_classes_t *k, int n, const double *c, const double *h
   }
 }
 
+/** Whether slab `b` lies across a slab along x (`slab_xa`) or along z (`slab_za`): flat the other way alone. */
+static int crossed(const wbc_classes_t *k, const work_t *w, int b, int slab_xa, int slab_za)
+{
+  const int xb = flat(k, w, b, 0);
+  const int zb = flat(k, w, b, 2);
+
+  return ((slab_xa && (zb != 0) && (xb == 0)) || (slab_za && (xb != 0) && (zb == 0))) ? 1 : 0;
+}
+
+/** Whether things `a` and `b` lie in one wall's plane (classes.planar): both flat along x or along z, their middles
+    there within a cell. */
+static unsigned char planar(const wbc_classes_t *k, const work_t *w, int a, int b)
+{
+  unsigned char plane = 0U;
+
+  for (int j = 0; j < 3; j += 2)
+  {
+    if ((flat(k, w, a, j) != 0) && flat(k, w, b, j) != 0 && fabs(w->mid[(3 * a) + j] - w->mid[(3 * b) + j]) <= k->cell_eps)
+    {
+      plane = 1U;
+    }
+  }
+  return plane;
+}
+
 /** The pairs: which meet a cell apart (classes.meet), which stand level within a cell - a stair's treads a rise -
     of each other, which lie in one wall's plane (classes.planar), and what of one class touches, slabs across each
     other apart (`_instances`' first link). */
@@ -147,24 +172,14 @@ static void paired(const wbc_classes_t *k, int n, const double *c, const int32_t
       const double  sb = ((flags[b] & WBC_WHOLES_STAIRS) != 0) ? k->step : k->cell;
       const double  gx = fabs(c[3 * a] - c[3 * b]);
       const double  gz = fabs(c[(3 * a) + 2] - c[(3 * b) + 2]);
-      const int     xb = flat(k, w, b, 0);
-      const int     zb = flat(k, w, b, 2);
-      const int     across = ((slab_xa && (zb != 0) && (xb == 0)) || (slab_za && (xb != 0) && (zb == 0))) ? 1 : 0;
+      const int     across = crossed(k, w, b, slab_xa, slab_za);
       const size_t  ab = (size_t)a * (size_t)n + (size_t)b;
-      unsigned char plane = 0U;
 
       w->beside[ab] = ((a != b) && (gx <= ((ea[0] + eb[0]) + k->cell) + k->eps)
                        && (gz <= ((ea[2] + eb[2]) + k->cell) + k->eps)) ? 1U : 0U;
       w->level[ab] = (((fabs(w->mid[(3 * a) + 1] - w->mid[(3 * b) + 1]) - w->hlf[(3 * a) + 1]) - w->hlf[(3 * b) + 1])
                       <= npmaximum(sa, sb) + k->eps) ? 1U : 0U;
-      for (int j = 0; j < 3; j += 2)
-      {
-        if ((flat(k, w, a, j) != 0) && flat(k, w, b, j) != 0 && fabs(w->mid[(3 * a) + j] - w->mid[(3 * b) + j]) <= k->cell_eps)
-        {
-          plane = 1U;
-        }
-      }
-      w->plane[ab] = plane;
+      w->plane[ab] = planar(k, w, a, b);
       w->link[ab] = ((code[a] == code[b]) && (w->beside[ab] != 0U) && (w->level[ab] != 0U) && !across
                      && (flags[a] & WBC_WHOLES_NOTONE) == 0 && (flags[b] & WBC_WHOLES_NOTONE) == 0) ? 1U : 0U;
     }
@@ -227,6 +242,24 @@ static void through(const wbc_classes_t *k, int n, const int32_t *code, const in
   }
 }
 
+/** A building's walls on one side linked as one: its members `in` that are walls in one plane. */
+static void walled(int n, const int32_t *flags, const unsigned char *in, work_t *w)
+{
+  for (int a = 0; a < n; a++)
+  {
+    for (int b = 0; b < n; b++)
+    {
+      const size_t ab = (size_t)a * (size_t)n + (size_t)b;
+
+      if ((in[a] != 0U) && (in[b] != 0U) && (flags[a] & WBC_WHOLES_WALL) != 0 && (flags[b] & WBC_WHOLES_WALL) != 0
+          && (w->plane[ab] != 0U))
+      {
+        w->link[ab] = 1U;
+      }
+    }
+  }
+}
+
 /** The buildings (classes.houses): each a cabin where its storey stands under two of the robot, its members its
     shell's things and what roofs them beside them; their walls on one side one (`_instances`' third link). */
 static int housed(const wbc_classes_t *k, int n, const int32_t *flags, work_t *w, int32_t *cabin, double *blo,
@@ -256,19 +289,7 @@ static int housed(const wbc_classes_t *k, int n, const int32_t *flags, work_t *w
       }
     }
     cabin[g] = (top <= (2.0 * k->overhead)) ? 1 : 0;
-    for (int a = 0; a < n; a++)
-    {
-      for (int b = 0; b < n; b++)
-      {
-        const size_t ab = (size_t)a * (size_t)n + (size_t)b;
-
-        if ((in[a] != 0U) && (in[b] != 0U) && (flags[a] & WBC_WHOLES_WALL) != 0 && (flags[b] & WBC_WHOLES_WALL) != 0
-            && (w->plane[ab] != 0U))
-        {
-          w->link[ab] = 1U;
-        }
-      }
-    }
+    walled(n, flags, in, w);
   }
   return nb;
 }

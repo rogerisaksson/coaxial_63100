@@ -286,12 +286,18 @@ void wbc_sil_init(wbc_world_t *w, int nbuses, const int *counts, const int *join
   sil_state.nboards = at;
 }
 
+/** Whether `frame` of `len` bytes is a broadcast write of registers on a bus the stand-in holds. */
+static bool sil_broadcast(int bus_id, const unsigned char *frame, int len)
+{
+  return (bus_id >= 0) && (bus_id < sil_state.nbuses) && (len >= 9) && (len <= 64) && (frame[0] == MB_RTU_BROADCAST)
+         && (frame[1] == MB_FC_WRITE_MULTIPLE_REGS);
+}
+
 int wbc_sil_transceive(wbc_world_t *w, int bus_id, const unsigned char *frame, int len)
 {
   int told = -1;
 
-  if ((bus_id >= 0) && (bus_id < sil_state.nbuses) && (len >= 9) && (len <= 64) && (frame[0] == MB_RTU_BROADCAST)
-      && (frame[1] == MB_FC_WRITE_MULTIPLE_REGS))
+  if (sil_broadcast(bus_id, frame, len))
   {
     wbc_sil_bus_t *bus = &sil_state.buses[bus_id];
     const uint16_t addr = (uint16_t)(((uint16_t)frame[2] << 8) | (uint16_t)frame[3]);

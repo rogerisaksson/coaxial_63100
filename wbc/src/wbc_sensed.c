@@ -11,6 +11,22 @@ void wbc_sensed_laid(double *state)
   }
 }
 
+/** Whether phase `k` is due: the end its table names, of the ends this pass holds. */
+static int due_of(const wbc_sensed_t *b, int k, int reached, int still, double soles, double half, double remaining,
+                  double pitch, double over)
+{
+  int kinds[7];
+
+  kinds[0] = reached;
+  kinds[1] = reached || (soles >= b->plant);
+  kinds[2] = ((half - remaining) >= b->pull_in) || (reached && still);
+  kinds[3] = reached && (pitch <= b->lain);
+  kinds[4] = reached && still;
+  kinds[5] = reached || (remaining <= 0.0);
+  kinds[6] = reached || (over >= 0.0);
+  return ((b->over[k] >= 0) && (b->over[k] < 7)) ? kinds[b->over[k]] : 0;
+}
+
 double wbc_sensed_step(const wbc_sensed_t *b, double *state, double *cmd, double dt, double soles, double along,
                        double half, double pitch, double speed, double over)
 {
@@ -20,7 +36,6 @@ double wbc_sensed_step(const wbc_sensed_t *b, double *state, double *cmd, double
   const double remaining = way * along;
   const int    still = (speed <= b->still) ? 1 : 0;
   int          reached = 1;
-  int          kinds[7];
 
   for (int i = 0; i < WBC_SENSED_MOVED; i++)
   {
@@ -33,14 +48,7 @@ double wbc_sensed_step(const wbc_sensed_t *b, double *state, double *cmd, double
     cmd[j] = wbc_anatomy_driven(how, goal, b->rate[k][p], x, x, x, 0.0, dt);
     reached = (reached && ((fabs(goal - cmd[j]) <= b->tol) || (how == WBC_ANATOMY_HELD))) ? 1 : 0;
   }
-  kinds[0] = reached;
-  kinds[1] = reached || (soles >= b->plant);
-  kinds[2] = ((half - remaining) >= b->pull_in) || (reached && still);
-  kinds[3] = reached && (pitch <= b->lain);
-  kinds[4] = reached && still;
-  kinds[5] = reached || (remaining <= 0.0);
-  kinds[6] = reached || (over >= 0.0);
-  const int due = ((b->over[k] >= 0) && (b->over[k] < 7)) ? kinds[b->over[k]] : 0;
+  const int due = due_of(b, k, reached, still, soles, half, remaining, pitch, over);
   state[WBC_SENSED_WAY] = way;
   const double counted = b->counts[k] * (double)due;
   state[WBC_SENSED_COUNT] = state[WBC_SENSED_COUNT] + counted;
