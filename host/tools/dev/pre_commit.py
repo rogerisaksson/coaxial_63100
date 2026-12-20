@@ -300,8 +300,9 @@ def _readme_told(laid, unheld):
     done, why = (False, '') if unheld else held(readme.LAID, lambda _staged: laid)
     if done:
         print('pre-commit: %s laid out of %s and the tree, and staged' % (readme.LAID, readme.SOURCE))
-    return commit_rules.listed(why or 'the README says what the tree does not hold - write %s' % readme.SOURCE,
-                               unheld or [why] * bool(why))
+    over = commit_rules.budget([(readme.LAID, len(laid) / 4.0, laid)])                  # as laid now, not as was staged
+    return max(over, commit_rules.listed(why or 'the README says what the tree does not hold - write %s' % readme.SOURCE,
+                                         unheld or [why] * bool(why)))
 
 
 def _red_told(red):

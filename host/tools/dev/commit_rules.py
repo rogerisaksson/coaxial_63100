@@ -70,7 +70,8 @@ def _english(items):
         fault for p, _t, text in items for fault in token_budget.english_text_faults(p, text)])
 
 
-def _budget(items):
+def budget(items):
+    """1 where a file of `items`, (path, tokens, text) each, is past what a model reads whole."""
     caps = [(p, t, token_budget.HEAVY.get(p, token_budget.BUDGET)) for p, t, _text in items]
     return listed('a file past what a model reads whole - split before committing', [
         '%s  %.1f k tokens of %.1f k: %s' % (p, t / 1e3, cap / 1e3, how(p)) for p, t, cap in caps if t > cap])
@@ -104,7 +105,7 @@ def _named(items):
 
 
 #: The rules on the staged texts, in the order they are told.
-TEXTS = (_briefs, _english, _budget, _waits, _hot, _leaks, _named)
+TEXTS = (_briefs, _english, budget, _waits, _hot, _leaks, _named)
 #: The rules on what the index adds to its commit, each with what to do where one bites.
 TREES = (
     (hot_numpy.staged_hits, 'array work the interpreter runs in a loop - write it in its C core, or have it compiled by '
