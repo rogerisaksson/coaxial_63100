@@ -108,6 +108,10 @@ def casters() -> tuple:
         return _parametric_casters()
 
 
+#: A level over the slab's most populated one is its top at this share of that one's corners, this far over it.
+SLAB_TOP_SHARE, SLAB_LEAST = 0.6, 0.02
+
+
 def slab_top(pos):
     """The z of the slab's top face, from the mesh: the most populated z
     level - unless a level at least 60 % as populated lies a millimetre
@@ -121,9 +125,9 @@ def slab_top(pos):
     if not counts:
         return 0.0
     mode = max(counts, key=lambda k: counts[k])
-    floor = 0.6 * counts[mode]
+    floor = SLAB_TOP_SHARE * counts[mode]
     higher = [z for z, n in counts.items()
-              if n >= floor and z - mode >= 0.02]
+              if n >= floor and z - mode >= SLAB_LEAST]
     return max(higher) if higher else mode
 
 
@@ -145,7 +149,7 @@ def slab_bottom(pos, top):
     if not counts:
         return None
     floor = SLAB_BOTTOM_SHARE * max(counts.values())
-    under = [z for z, n in counts.items() if n >= floor and top - z >= 0.02]
+    under = [z for z, n in counts.items() if n >= floor and top - z >= SLAB_LEAST]
     return max(under, key=lambda z: counts[z]) if under else None
 
 

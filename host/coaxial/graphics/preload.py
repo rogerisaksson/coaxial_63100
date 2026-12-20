@@ -18,6 +18,8 @@ from coaxial.memory import physical
 #: free disk under which the pickle is not written.
 RAM_FLOOR = 1 << 30
 DISK_FLOOR = 100 << 20
+#: The bytes of the units a refusal is told in, a "gb" and an "mb".
+GIB, MIB = 2**30, 2**20
 
 #: Bundles kept side by side, a file a stamp: one file for the machine's trees had each tree's
 #: build leave the others' pages cold - their decimates 1.5 s, the outline 1.0 s, a start's.
@@ -76,10 +78,10 @@ def refusal(where=None):
     ram, disk = room(where)
     if ram is not None and ram < RAM_FLOOR:
         return 'skipped: %.1f gb of memory free, under the %.0f gb floor' % (
-            ram / 2**30, RAM_FLOOR / 2**30)
+            ram / GIB, RAM_FLOOR / GIB)
     if disk is not None and disk < DISK_FLOOR:
         return 'skipped: %.0f mb of disk free, under the %.0f mb floor' % (
-            disk / 2**20, DISK_FLOOR / 2**20)
+            disk / MIB, DISK_FLOOR / MIB)
     return None
 
 
@@ -183,7 +185,7 @@ def main(argv=None):
         print(why, flush=True)
         return 0
     size = build(path, progress=lambda label: print(label, flush=True))
-    print('written: %.1f mb' % (size / 2**20), flush=True)
+    print('written: %.1f mb' % (size / MIB), flush=True)
     return 0
 
 

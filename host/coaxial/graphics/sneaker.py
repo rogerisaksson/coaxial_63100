@@ -34,7 +34,9 @@ def _spring(z):
 
 
 def _sole_m(z):
-    """The sole's depth `z` m ahead of the ankle: the heel's to the ball's (SOLE_M) with lug tread."""
+    """The sole's depth `z` m ahead of the ankle: the heel's to the ball's (SOLE_M) with lug tread.
+
+    known(form: the lugs' depth and pitch, m)."""
     t = min(1.0, max(0.0, (z + HEEL) / (BALL + HEEL)))
     lug = 0.0012 if int(round((z + HEEL) / 0.018)) % 2 == 0 else 0.0
     return SOLE_M[0] + (SOLE_M[1] - SOLE_M[0]) * t + lug
@@ -49,7 +51,9 @@ def _skew(mesh, z_pts, x_pts, sign):
 
 
 def feet(side):
-    """{segment: mesh}: `side`'s shoe on its foot and its toe cap on its toes."""
+    """{segment: mesh}: `side`'s shoe on its foot and its toe cap on its toes.
+
+    known(form: the ends' poles, m)."""
     white, s = paint(SNEAKER), (1.0 if side == 'left' else -1.0)
     shoe = loft([(z, rx, rv, ANKLE_H - rv) for z, rx, rv in SHOE], white,
                 poles=(-HEEL + 0.003, BALL + 0.004), along='z')
@@ -61,7 +65,8 @@ def feet(side):
 
 def soles(side):
     """[(name, parent, offset, mesh)]: the gum sole under the shoe and under the toe cap, SOLE_M
-    deep and SOLE_PROUD wider than the white above it, with heel counter and laced eyestay."""
+    deep and SOLE_PROUD wider than the white above it, with heel counter and laced eyestay.
+    known(form: the ends' poles and what stands proud, m, shares of the shoe's rings)."""
     gum, lace, counter, h = paint(GUM), paint(LACE), paint(COUNTER), SOLE_M[1] / 2.0
     s = 1.0 if side == 'left' else -1.0
     main_sole = _skew(loft(

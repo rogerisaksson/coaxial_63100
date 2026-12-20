@@ -35,6 +35,9 @@ STEREO_SEGMENTS = 24   # a drum's circle
 #: them and none came out a drum.
 STEREO_NEST = 0.6
 
+#: A footprint of no area lies in another by this share of its sides; arches pair this share of their height apart, least;
+#: a circle is fitted where its points' spread leaves a determinant over this.
+STEREO_INSIDE, STEREO_APART, STEREO_DET = 0.999, 0.2, 1e-18
 
 STEREO = {}
 
@@ -185,8 +188,8 @@ def _nested(a, b):
         return False
     small = min((ax1 - ax0) * (ay1 - ay0), (bx1 - bx0) * (by1 - by0))
     if small <= 1e-12:
-        return (dx >= 0.999 * min(ax1 - ax0, bx1 - bx0)
-                and dy >= 0.999 * min(ay1 - ay0, by1 - by0))
+        return (dx >= STEREO_INSIDE * min(ax1 - ax0, bx1 - bx0)
+                and dy >= STEREO_INSIDE * min(ay1 - ay0, by1 - by0))
     return dx * dy >= STEREO_NEST * small
 
 
@@ -309,7 +312,7 @@ def _pair_arches(arches, top, bottom):
             dx, dy = mid2[0] - mid[0], mid2[1] - mid[1]
             along = abs(dx * u[0] + dy * u[1])
             across = abs(dy * u[0] - dx * u[1])
-            if along > 0.1 * width or across < 0.2 * height:
+            if along > 0.1 * width or across < STEREO_APART * height:
                 continue
             if best is None or across < best[0]:
                 best = (across, j, b0, b1, s0, s1)
@@ -418,7 +421,7 @@ def _circle_fit(pts):
     rv = 0.5 * sum(v * (u * u + v * v) for u, v in zip(us, vs))
     det = suu * svv - suv * suv
     cx, cy = mx, my
-    if det > 1e-18:
+    if det > STEREO_DET:
         cx += (ru * svv - rv * suv) / det
         cy += (rv * suu - ru * suv) / det
     rs = [math.hypot(p[0] - cx, p[1] - cy) for p in pts]

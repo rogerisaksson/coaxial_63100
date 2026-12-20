@@ -6,6 +6,8 @@ texel the nearest depth toward the light. 4.0 -> 0.3 ms a map at 56 x 56, a new 
 9-degree bin a turning board enters.
 """
 import math
+#: The depth where nothing stands, under every model's.
+NOWHERE = -9.0
 
 
 def cast(solid, m, light, size, extent):
@@ -57,7 +59,7 @@ def cast(solid, m, light, size, extent):
     w2 = 1.0 - w0 - w1
     inside = (w0 >= 0.0) & (w1 >= 0.0) & (w2 >= 0.0)
     t, w0, w1, w2 = t[inside], w0[inside], w1[inside], w2[inside]
-    depths = np.full(size * size, -9.0)
+    depths = np.full(size * size, NOWHERE)
     np.maximum.at(depths, (py[inside] * size + px[inside]),
                   w0 * da[t] + w1 * db[t] + w2 * dc[t])
     return depths, size, extent, right, up, (lx, ly, lz)

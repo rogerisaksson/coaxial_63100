@@ -16,9 +16,13 @@ LABEL_GAP = 7
 #: MICRO_RIM dots or more, a micro tick each 3 degrees.
 MINOR_TICK, MAJOR_TICK = 2.5, 6.0
 MICRO_TICK, MICRO_RIM = 1.2, 60.0
+#: Degrees between the major ticks.
+MAJOR_STEP = 30
 
 #: The bezel: a ring BEZEL_GAP dots outside the rim.
 BEZEL_GAP = 3.0
+#: Half the bezel's width, a share of the face's line; half a notch's, in dots.
+BEZEL_HALF, NOTCH_HALF = 0.6, 0.6
 
 #: The crosshair: dotted along the axes, a dot each CROSS_PITCH, from the hub
 #: to the sweep band; its horizontal arm alone where the sub-dials stand.
@@ -43,6 +47,8 @@ SUB_NAMES = hud_locale.pack()['sub_names']
 #: wide is a tick one dot wide wherever it points; two make the difference
 #: between the thirties and the sixes visible without a second colour.
 MAJOR_WIDE = 1.2
+#: A face line's width in dots: its share of the rim's radius, and the least that still draws.
+LINE_OF_RIM, LINE_MIN = 0.020, 0.8
 
 #: The reading's band, swept from zero inside the scale: radii in dots from
 #: the rim. Two deep: at four it outweighed the needle.
@@ -133,7 +139,7 @@ class Geometry:
         self.rim = (min(width * DOTS_X, height * DOTS_Y) / 2.0
                     - LABEL_GAP - DOTS_Y - 1.0)
         # A dot at most: grown with the rim it made the rim a fuzzy band.
-        self.line = max(0.8, min(1.0, self.rim * 0.020))
+        self.line = max(LINE_MIN, min(1.0, self.rim * LINE_OF_RIM))
         self.label = self.rim + LABEL_GAP + DOTS_Y / 2.0
         self.needle = self.rim - MAJOR_TICK - NEEDLE_CLEAR
         # The sub-dials, (centre's height, radius, range, band, ticks), or none.
@@ -164,7 +170,7 @@ def _fixed(radius, phi, geom):
     """
     if radius <= HUB_R:
         return HUB if radius >= HUB_R - RING else None
-    ticks = ((30, MAJOR_TICK, MAJOR_WIDE, MAJOR), (6, MINOR_TICK, 0.0, MINOR))
+    ticks = ((MAJOR_STEP, MAJOR_TICK, MAJOR_WIDE, MAJOR), (6, MINOR_TICK, 0.0, MINOR))
     if geom.rim >= MICRO_RIM:
         ticks += ((3, MICRO_TICK, 0.0, MICRO),)
     for step, depth, wide, cls in ticks:
@@ -175,7 +181,7 @@ def _fixed(radius, phi, geom):
             return cls
     if abs(radius - geom.rim) <= geom.line:
         return FACE
-    if abs(radius - geom.rim - BEZEL_GAP) <= geom.line * 0.6:
+    if abs(radius - geom.rim - BEZEL_GAP) <= geom.line * BEZEL_HALF:
         return BEZEL
     if geom.rim - SWEEP_IN <= radius <= geom.rim - SWEEP_OUT:
         return _SWEEP_BAND
@@ -208,7 +214,7 @@ def _sub_fixed(sx, sy, r, span, band, which):
     if sr > r:
         for value in band:
             off = math.radians(abs(turned - SUB_ARC * sub_share(value, span)))
-            if off * sr <= 0.6 and sr >= r + 1.0:
+            if off * sr <= NOTCH_HALF and sr >= r + 1.0:
                 return NOTCH_MARK
         return _UNDER
     pitch = SUB_ARC / SEGMENTS

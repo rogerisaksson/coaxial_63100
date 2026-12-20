@@ -11,6 +11,8 @@ from coaxial.graphics import head_coax
 
 #: Maximum stamped `gynoid_body_*.pkl` snapshots retained beside the compiled mesh cache.
 KEPT_BODIES = 8
+#: A body's snapshot, by its stamp.
+BODY_PKL = 'gynoid_body_%s.pkl'
 #: `Body` instance attributes persisted for bit-exact hydration without re-running OBJ/guard/normal passes.
 BODY_FIELDS = (
     'built', 'see', 'parts', 'corners', 'index', 'uv', 'materials', 'spans', 'normals',
@@ -46,7 +48,7 @@ def _body_stamp(key: tuple) -> str:
 
 
 def _cache_path(stamp: str) -> str:
-    return os.path.join(head_coax.CACHE_DIR, 'gynoid_body_%s.pkl' % stamp)
+    return os.path.join(head_coax.CACHE_DIR, BODY_PKL % stamp)
 
 
 def _prune():

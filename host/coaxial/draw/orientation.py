@@ -193,7 +193,9 @@ COMPONENTS = [
 
 
 def _passives(count=26, seed=63100):
-    """Small parts, scattered clear of the placed ones."""
+    """Small parts, scattered clear of the placed ones.
+
+    known(form: each part's room and size, radii of the board and degrees)."""
 
     rng = random.Random(seed)
     taken = [(phi, r, dr, dphi) for _, phi, r, dr, dphi, _ in COMPONENTS]

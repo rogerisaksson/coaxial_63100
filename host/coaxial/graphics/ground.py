@@ -84,6 +84,9 @@ FAN_HALF = 11
 #: THE HORIZON BOWS: a planet under the approach, BOW of the height lower at the frame's
 #: edges than at its centre, a parabola; the floor stops at it.
 BOW = 0.09
+#: The stretch of ground drawn, world y south of the board and out to the horizon; how far down the frame the horizon and
+#: the board's foot stand, shares of its height.
+SOUTH, FAR, HORIZON_AT, FOOT_AT = 5.0, 30.0, 0.15, 1.08
 
 
 def ground_dot(cells, width, height, fx, fy, depth, line, *, fade=1.0):
@@ -384,7 +387,7 @@ def ground_static(width, height, distance, view):
     own centre, cast once.
     """
     v0, v1, v2, v3, v4, v5, v6, v7, v8 = view
-    south, far = -5.0, 30.0
+    south, far = -SOUTH, FAR
 
     def ray(wx, wy, wz=GROUND):
         tx = v0 * wx + v1 * wy + v2 * wz
@@ -393,10 +396,10 @@ def ground_static(width, height, distance, view):
         w = 1.0 / (distance - tz)
         return w * tx, w * ty, w
 
-    hrow = max(1.0, height * 0.15)
+    hrow = max(1.0, height * HORIZON_AT)
     _x, top, _w = ray(0.0, far)
     _x, toe, _w = ray(0.0, 0.0)
-    scale = (height * 1.08 - hrow) / (0.5 * (top - toe))
+    scale = (height * FOOT_AT - hrow) / (0.5 * (top - toe))
     cy = hrow + scale * 0.5 * top
     cx = width / 2.0
 

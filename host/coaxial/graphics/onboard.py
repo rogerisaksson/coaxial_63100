@@ -28,7 +28,16 @@ SKY, GROUND = ((16, 40, 54), (4, 10, 20)), ((10, 26, 30), (2, 6, 8))
 #: A grid's lines are drawn as far as they stand this many dots apart, seen from the lens'
 #: height: further they close to a band under the horizon.
 APART = 3.0
+#: The far ground the horizon is told by stands this far either side of the sight, rad; a cell's air is kept by the sight's
+#: pitch and roll in steps of this, rad, so many a rad.
+HORIZON_RAD, AIR_STEP_RAD, AIR_STEPS = 0.3, 0.005, 200.0
 
+#: The streaks: the speed they start at and how far on it they are whole, m/s; the box about the eye they stand in, across
+#: and up, m; one's length, at rest, for each m/s and the most; the most of them and their number's curve; their ink, at
+#: the least and what speed adds.
+STREAK_FROM_MS, STREAK_SPAN_MS, BOX_M, BOX_UP_M = 1.6, 7.4, 7.2, 4.8
+STREAK_M, STREAK_S, STREAK_MOST_M, STREAKS_MOST, STREAKS_POW = 0.50, 0.120, 1.75, 20, 1.15
+STREAK_INK, STREAK_INK_MORE = 0.05, 0.42
 #: Pure airspeed radial streak tint and 30 deterministic 3D world-wrapped particle seeds for the gimbal.
 SPEED_INK = (92, 148, 164)
 _SPEED_SEEDS = tuple(
@@ -55,7 +64,7 @@ def air(tilt, roll=0.0):
     ground either side of its sight."""
     from coaxial.model.blocks import numpy as np
     m, centre = sight((0.0, 0.0, 0.0), (0.0, tilt, roll))
-    sx, sy, _w = project([(1e4 * math.sin(a), 0.0, 1e4 * math.cos(a)) for a in (-0.3, 0.3)],
+    sx, sy, _w = project([(1e4 * math.sin(a), 0.0, 1e4 * math.cos(a)) for a in (-HORIZON_RAD, HORIZON_RAD)],
                          m, lens(), centre)
     cols = (np.arange(WIDE) + 0.5) * DOTS_X
     dx = sx[1] - sx[0]
@@ -109,18 +118,18 @@ def _speed_streaks(eye, vel, m, cam, centre):
         return None, None
     vx, vy, vz = float(vel[0]), float(vel[1]), float(vel[2])
     speed = math.hypot(vx, vy, vz)
-    if speed < 1.6:
+    if speed < STREAK_FROM_MS:
         return None, None
     from coaxial.model.blocks import numpy as np
-    u = min(1.0, (speed - 1.6) / 7.4)
+    u = min(1.0, (speed - STREAK_FROM_MS) / STREAK_SPAN_MS)
     intensity = u ** 1.50
     ex, ey, ez = float(eye[0]), float(eye[1]), float(eye[2])
-    box, box_y = 7.2, 4.8
+    box, box_y = BOX_M, BOX_UP_M
     half = 0.5 * box
     y_lo = max(0.25, ey - 0.5 * box_y)
-    length = min(1.75, 0.50 + 0.120 * speed)
+    length = min(STREAK_MOST_M, STREAK_M + STREAK_S * speed)
     dx, dy, dz = -vx / speed * length, -vy / speed * length, -vz / speed * length
-    count = max(4, min(20, int(round(4 + 16 * (u ** 1.15)))))
+    count = max(4, min(STREAKS_MOST, int(round(4 + 16 * (u ** STREAKS_POW)))))
     segs = []
     for su, sv, sw in _SPEED_SEEDS[:count]:
         px = ex + ((su * box - ex) % box) - half
@@ -130,7 +139,7 @@ def _speed_streaks(eye, vel, m, cam, centre):
     ys, xs, _w, _which = scenery.strokes(np.asarray(segs, float), m, cam, centre)
     if not len(ys):
         return None, None
-    return ys, xs, 0.05 + 0.42 * intensity
+    return ys, xs, STREAK_INK + STREAK_INK_MORE * intensity
 
 
 #: Optical nose-camera OSD crosshair ink (subdued Nostromo lens cyan-ash, yields to scenery).
@@ -142,6 +151,20 @@ BLUR_ANG_LO, BLUR_ANG_SPAN = 0.55, 2.8
 BLUR_SHUTTER_FRAC, BLUR_SLICES, BLUR_DECAY = 0.72, 3, 1.90
 BLUR_MAX_M, BLUR_MAX_RAD = 0.55, 0.18
 BLUR_CUT_M, BLUR_CUT_RAD, BLUR_DT_MAX = 6.0, 1.1, 0.20
+#: ... the shortest time between two sights it is told by, s, the least of it drawn, and the frame a speed alone is told
+#: over, s; a slice's ink; the share of its dots drawn, of the farthest and what nearness adds, and the most; how fast a
+#: cell takes the ink laid on it, and the most it takes.
+BLUR_DT_MIN, BLUR_FROM, FRAME_S, BLUR_INK = 0.004, 0.02, 0.033, 0.68
+BLUR_FAR, BLUR_NEAR, BLUR_MOST, BLUR_TAKE, BLUR_TAKE_MOST = 0.45, 0.55, 0.92, 1.45, 0.82
+#: The noise: its moves a second, and how far one move and one slice shift it, dots; a glitch's seed at the clock's start.
+NOISE_HZ, NOISE_STEP, NOISE_SLICE, GLITCH_SEED = 30.0, 13, 19, 17
+#: The bank's notches: the farthest they go, dots, and the bank that takes them there, rad.
+BANK_DOTS, BANK_RAD = 14, 0.7
+#: The radio's stress: the load it starts at, how far on it is whole, g, and the most of it; the height it starts under,
+#: and the one it is cut at by the ground, m, over the span it grows, m, and the most; past the rated current, flat; the
+#: least that breaks the picture.
+RF_FROM_G, RF_SPAN_G, RF_MOST_G = 3.2, 2.6, 0.88
+RF_LOW_M, RF_GROUND_M, RF_LOW_SPAN_M, RF_MOST_LOW, RF_OVER, RF_SHOWN = 1.6, 0.08, 1.5, 0.62, 0.28, 0.04
 
 _GIMBAL_PREV: dict[str, Any] = {'state': None, 'bn64': None}
 
@@ -180,7 +203,7 @@ def _blur_shutter(eye, aim, field, vel, clock):
         if prev is not None:
             t0, pe, pa, pf = prev
             dt = t - t0
-            if pf is field and 0.004 < dt <= BLUR_DT_MAX:
+            if pf is field and BLUR_DT_MIN < dt <= BLUR_DT_MAX:
                 dx, dy, dz = ex - pe[0], ey - pe[1], ez - pe[2]
                 dist = math.hypot(dx, dy, dz)
                 dp, dl, dr = _ang_delta(a0, pa[0]), _ang_delta(a1, pa[1]), _ang_delta(a2, pa[2])
@@ -189,7 +212,7 @@ def _blur_shutter(eye, aim, field, vel, clock):
                     u_lin = (dist / dt - BLUR_LIN_LO) / BLUR_LIN_SPAN
                     u_ang = (ang / dt - BLUR_ANG_LO) / BLUR_ANG_SPAN
                     gain = _smoothstep(max(u_lin, u_ang))
-                    if gain > 0.02:
+                    if gain > BLUR_FROM:
                         k_lin = min(BLUR_SHUTTER_FRAC, BLUR_MAX_M / max(dist, 1e-9))
                         k_ang = min(BLUR_SHUTTER_FRAC, BLUR_MAX_RAD / max(ang, 1e-9))
                         eye_b = (ex - dx * k_lin, ey - dy * k_lin, ez - dz * k_lin)
@@ -203,7 +226,7 @@ def _blur_shutter(eye, aim, field, vel, clock):
     if spd <= BLUR_LIN_LO:
         return 0.0, None, None
     gain = _smoothstep((spd - BLUR_LIN_LO) / BLUR_LIN_SPAN)
-    step = min(BLUR_MAX_M, spd * 0.033 * BLUR_SHUTTER_FRAC)
+    step = min(BLUR_MAX_M, spd * FRAME_S * BLUR_SHUTTER_FRAC)
     inv = step / spd
     return gain, (ex - vx * inv, ey - vy * inv, ez - vz * inv), cur_aim
 
@@ -218,7 +241,7 @@ def _apply_gimbal_blur(dots, ink, ground, sharp_cells, all_ends, inks, palette, 
     a2 = float(aim[2]) if len(aim) > 2 else 0.0
     dex, dey, dez = eye_back[0] - ex, eye_back[1] - ey, eye_back[2] - ez
     da0, da1, da2 = aim_back[0] - a0, aim_back[1] - a1, aim_back[2] - a2
-    phase = int((float(clock) if clock is not None else 0.0) * 30.0) * 13
+    phase = int((float(clock) if clock is not None else 0.0) * NOISE_HZ) * NOISE_STEP
     n_cells = HIGH * WIDE
     acc_w = np.zeros(n_cells, float)
     acc_r = np.zeros(n_cells, float)
@@ -250,9 +273,9 @@ def _apply_gimbal_blur(dots, ink, ground, sharp_cells, all_ends, inks, palette, 
         bys, bxs, bwh, size, br, bc = bys[free_m], bxs[free_m], bwh[free_m], size[free_m], br[free_m], bc[free_m]
         t_sz = (size - far_size) * inv_span
         bsh = far_ink + inv_far_ink * np.minimum(1.0, np.maximum(0.0, t_sz))
-        decay = gain * math.exp(-BLUR_DECAY * frac) * 0.68
-        prob = np.minimum(0.92, decay * (0.45 + 0.55 * bsh))
-        keep = prob > bn[bys & 63, (bxs + k * 19 + phase) & 63]
+        decay = gain * math.exp(-BLUR_DECAY * frac) * BLUR_INK
+        prob = np.minimum(BLUR_MOST, decay * (BLUR_FAR + BLUR_NEAR * bsh))
+        keep = prob > bn[bys & 63, (bxs + k * NOISE_SLICE + phase) & 63]
         if not keep.any():
             continue
         ky, kx, kwh, ksh, kr, kc = bys[keep], bxs[keep], bwh[keep], bsh[keep], br[keep], bc[keep]
@@ -272,7 +295,7 @@ def _apply_gimbal_blur(dots, ink, ground, sharp_cells, all_ends, inks, palette, 
         mean_rgb = np.column_stack((acc_r.reshape(HIGH, WIDE)[has_b] * inv_w,
                                     acc_g.reshape(HIGH, WIDE)[has_b] * inv_w,
                                     acc_b.reshape(HIGH, WIDE)[has_b] * inv_w))
-        blend = np.rint(np.clip(1.0 - np.exp(-1.45 * acc_w2[has_b]), 0.0, 0.82) * 16.0) * (1.0 / 16.0)
+        blend = np.rint(np.clip(1.0 - np.exp(-BLUR_TAKE * acc_w2[has_b]), 0.0, BLUR_TAKE_MOST) * 16.0) * (1.0 / 16.0)
         ink[has_b] = ground[has_b] + (mean_rgb - ground[has_b]) * blend[:, None]
 
 
@@ -280,7 +303,7 @@ def _apply_osd(dots, ink, ground, sharp_cells, roll: float):
     """Paint open optical crosshair, Esper corner framing ticks, and bank notches in free cells."""
     h_px, w_px = HIGH * DOTS_Y, WIDE * DOTS_X
     cx, cy = w_px // 2, h_px // 2
-    dy = max(-14, min(14, int(round(math.tan(max(-0.7, min(0.7, roll))) * 10.0))))
+    dy = max(-BANK_DOTS, min(BANK_DOTS, int(round(math.tan(max(-BANK_RAD, min(BANK_RAD, roll))) * 10.0))))
     pts = (
         (cx - 5, cy), (cx - 4, cy), (cx + 3, cy), (cx + 4, cy),
         (cx, cy - 4), (cx, cy - 3), (cx, cy + 2), (cx, cy + 3),
@@ -303,7 +326,7 @@ def _apply_osd(dots, ink, ground, sharp_cells, roll: float):
 
 @functools.lru_cache(maxsize=64)
 def _air_ground_q(qt: int, qr: int):
-    return (air(qt * 0.005, qr * 0.005).astype(int) & 0xFC).astype(float)
+    return (air(qt * AIR_STEP_RAD, qr * AIR_STEP_RAD).astype(int) & 0xFC).astype(float)
 
 
 def rf_level(pose, over: bool = False) -> float:
@@ -314,15 +337,15 @@ def rf_level(pose, over: bool = False) -> float:
     spd = math.hypot(float(vel[0]), float(vel[1]), float(vel[2])) if vel is not None else 0.0
     acc = pose.get('acc')
     if acc is not None:
-        g = math.hypot(float(acc[0]), float(acc[1]) + 9.80665, float(acc[2])) / 9.80665
+        g = math.hypot(float(acc[0]), float(acc[1]) + 9.80665, float(acc[2])) / 9.80665  # known(the standard gravity, m/s2)
     else:
-        g = abs(float(pose.get('a', 0.0)) + 9.80665) / 9.80665
-    g_rf = max(0.0, min(0.88, (g - 3.2) / 2.6)) if g > 3.2 else 0.0
+        g = abs(float(pose.get('a', 0.0)) + 9.80665) / 9.80665  # known(the standard gravity, m/s2)
+    g_rf = max(0.0, min(RF_MOST_G, (g - RF_FROM_G) / RF_SPAN_G)) if g > RF_FROM_G else 0.0
     at = pose.get('at')
     h_raw = pose.get('h')
     h = float(h_raw) if h_raw is not None else (float(at[1]) if at is not None else 0.0)
-    low_rf = max(0.0, min(0.62, (1.6 - h) / 1.5)) * min(1.0, spd / 8.0) if (0.08 < h < 1.6 and spd > 4.0) else 0.0
-    wep_rf = 0.28 if over else 0.0
+    low_rf = max(0.0, min(RF_MOST_LOW, (RF_LOW_M - h) / RF_LOW_SPAN_M)) * min(1.0, spd / 8.0) if (RF_GROUND_M < h < RF_LOW_M and spd > 4.0) else 0.0
+    wep_rf = RF_OVER if over else 0.0
     return min(1.0, max(g_rf, low_rf, wep_rf))
 
 
@@ -335,7 +358,7 @@ def picture(eye, aim, gate=None, line_: object = False, field=grounds, vel=None,
     from coaxial.model.blocks import numpy as np
     (m, centre), cam = sight(eye, aim), lens()
     roll = aim[2] if len(aim) > 2 else 0.0
-    ground = _air_ground_q(int(round(float(aim[1]) * 200.0)), int(round(float(roll) * 200.0)))
+    ground = _air_ground_q(int(round(float(aim[1]) * AIR_STEPS)), int(round(float(roll) * AIR_STEPS)))
     ways = line_ if isinstance(line_, tuple) else getattr(line_, 'ways', None)
     if (ways is None or isinstance(ways, tuple)) and scenery.hashable((ways, field)):
         all_ends, pitch, inks, palette = scene_cached(gate, bool(line_), ways, field)
@@ -363,7 +386,7 @@ def picture(eye, aim, gate=None, line_: object = False, field=grounds, vel=None,
         ink[sr, sc] = ground[sr, sc] + (s_rgb - ground[sr, sc]) * (round(gain * 16.0) / 16.0)
     # Apply camera-shutter optical-flow motion blur into vacated background cells when moving fast.
     b_gain, eye_back, aim_back = _blur_shutter(eye, aim, field, vel, clock)
-    if b_gain > 0.02 and eye_back is not None:
+    if b_gain > BLUR_FROM and eye_back is not None:
         _apply_gimbal_blur(dots, ink, ground, sharp_cells, all_ends, inks, palette, reach=reach,
                            eye=eye, aim=aim, eye_back=eye_back, aim_back=aim_back, gain=b_gain, clock=clock)
     dots[ys, xs] = True
@@ -371,7 +394,7 @@ def picture(eye, aim, gate=None, line_: object = False, field=grounds, vel=None,
     ink[rows, cols] = ground[rows, cols] + (
         palette[inks[which]] - ground[rows, cols]) * share[:, None]
     _apply_osd(dots, ink, ground, sharp_cells, aim[2] if len(aim) > 2 else 0.0)
-    if rf_stress > 0.04:
-        seed = int((float(clock) if clock is not None else 0.0) * 30.0) + 17
+    if rf_stress > RF_SHOWN:
+        seed = int((float(clock) if clock is not None else 0.0) * NOISE_HZ) + GLITCH_SEED
         c_retro.gimbal_rf_glitch(dots, ink, ground, HIGH, WIDE, seed, float(rf_stress))
     return inset.dotted(dots, ink, ground)

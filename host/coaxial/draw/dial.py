@@ -28,6 +28,8 @@ SWEEP_RAMP, SWEEP_STEPS = _df.SWEEP_RAMP, _df.SWEEP_STEPS
 TRAIL_BINS, TRAIL_HALF_S, WEAK_GAUSS = _df.TRAIL_BINS, _df.TRAIL_HALF_S, _df.WEAK_GAUSS
 ARRAYS, _FACES = _df.ARRAYS, _df.FACES
 _Geometry, _arrays, _samples = _df.Geometry, _df.arrays, _df._samples
+#: Degrees between the numbers round the rim: one at each major tick.
+LABEL_STEP = 30
 _sub_share, _sweep_span = _df.sub_share, _df.sweep_span
 
 
@@ -137,7 +139,7 @@ def _raster_full(degrees, width, height, weak, aspect, field=None, kelvin=None,
         dots, owner, alpha = smooth.dial_resolve(a, cls, width, height)
 
     # The numbers last, and only onto cells no dot reached.
-    for mark in range(0, 360, 30):
+    for mark in range(0, 360, LABEL_STEP):
         phi = math.radians(mark)
         label = str(mark)
         lx = geom.cx + geom.label * math.cos(phi) - (len(label) - 1) * DOTS_X / 2.0

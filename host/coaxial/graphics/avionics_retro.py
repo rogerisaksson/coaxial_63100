@@ -40,6 +40,10 @@ def _put(overlay, taken, row: int, col: int, text: str, pk: int, width: int, *, 
     return True
 
 
+#: The farthest gate a time to it is told for, m, and the longest time its columns hold, s.
+ETA_FAR_M, ETA_MOST_S = 95.0, 9.9
+
+
 def gate_lock_info(gate: int, at, vel, gx: float, gy: float, gz: float) -> tuple:
     """`(tag_text, locked)`: gate distance + closing ETA (`G04 18M 1.1S`) and course-alignment lock."""
     ax, ay, az = float(at[0]), float(at[1]), float(at[2])
@@ -49,11 +53,16 @@ def gate_lock_info(gate: int, at, vel, gx: float, gy: float, gz: float) -> tuple
         vx, vy, vz = float(vel[0]), float(vel[1]), float(vel[2])
         spd = math.sqrt(vx * vx + vy * vy + vz * vz)
         v_close = (vx * dx + vy * dy + vz * dz) / dist
-        if v_close > 1.5 and dist < 95.0:
-            eta = min(9.9, dist / v_close)
+        if v_close > 1.5 and dist < ETA_FAR_M:
+            eta = min(ETA_MOST_S, dist / v_close)
             locked = spd > 1.5 and (v_close / spd) >= LOCK_ALIGN_COS and dist <= LOCK_MAX_M
             return ('G%02d %.0fM %.1fS' % (gate, dist, eta)), locked
     return ('G%02d %.0fM' % (gate, dist)), False
+
+
+#: The banner: the least columns it shows in, and how long it stands before it blinks, s; from which column on a thing
+#: under it bounds it on the right; the columns from which it clears the tape on the left; its width and half of it.
+PASS_MIN_W, PASS_STEADY_S, PASS_RIGHT, PASS_WIDE, PASS_LONG, PASS_HALF = 44, 0.28, 20, 72, 29, 14
 
 
 def gate_pass_banner(gate, width: int, height: int, clock: float = 0.0, taken=()) -> dict:
@@ -73,15 +82,15 @@ def gate_pass_banner(gate, width: int, height: int, clock: float = 0.0, taken=()
     _PASS_STATE['t'] = t
     cleared = _PASS_STATE['cleared']
     age = t - _PASS_STATE['at']
-    if cleared is None or age < 0.0 or age > PASS_HOLD_S or width < 44 or height < 12:
+    if cleared is None or age < 0.0 or age > PASS_HOLD_S or width < PASS_MIN_W or height < 12:
         return {}
-    if int(age * 16.0) % 2 == 1 and age > 0.28:
+    if int(age * 16.0) % 2 == 1 and age > PASS_STEADY_S:
         return {}
     out = {}
     msg = '\u256c PASS // G%02d \u256c' % int(cleared)
-    right_lim = min((c for r, c in taken if r in (1, 2, 3) and c >= 20), default=width) - 2
-    left_lim = 12 if width >= 72 else 2
-    mid = max(left_lim + 14, min(right_lim - 14, width // 2)) if right_lim - left_lim + 1 >= 29 else width // 2
+    right_lim = min((c for r, c in taken if r in (1, 2, 3) and c >= PASS_RIGHT), default=width) - 2
+    left_lim = 12 if width >= PASS_WIDE else 2
+    mid = max(left_lim + PASS_HALF, min(right_lim - PASS_HALF, width // 2)) if right_lim - left_lim + 1 >= PASS_LONG else width // 2
     col0 = max(2, min(width - len(msg) - 2, mid - len(msg) // 2))
     for row in (2, 3, 4):
         if _put(out, taken, row, col0, msg, packed(PASS_INK), width, height=height):
@@ -89,9 +98,13 @@ def gate_pass_banner(gate, width: int, height: int, clock: float = 0.0, taken=()
     return out
 
 
+#: The least columns and rows the terrain warning shows in.
+TERR_MIN_W, TERR_MIN_H = 48, 14
+
+
 def terrain_warning(pose, width: int, height: int, gate=None, clock: float = 0.0, taken=()) -> dict:
     """Flashing Nostromo `▼ TERRAIN // PULL ▲` alert on rapid high-speed descent toward the floor."""
-    if width < 48 or height < 14:
+    if width < TERR_MIN_W or height < TERR_MIN_H:
         return {}
     vel = pose.get('vel')
     if vel is None:
@@ -113,6 +126,13 @@ def terrain_warning(pose, width: int, height: int, gate=None, clock: float = 0.0
     return out
 
 
+#: The ladder: the steepest pitch it follows, degrees; a degree's dots, the least and the most; the air in its middle and
+#: a rung's length, dots, the least, the most and a share of the width; how far off the middle a rung still shows, a
+#: share of the height; how much longer the horizon's own rung is.
+PITCH_MOST, DEG_LEAST, DEG_MOST, RUNG_SHOWN, HORIZON_LONG = 35.0, 0.9, 1.8, 0.28, 1.35
+GAP_LEAST, GAP_MOST, GAP_OF_W, ARM_LEAST, ARM_MOST, ARM_OF_W = 20.0, 32.0, 0.14, 6.0, 11.0, 0.045
+
+
 def pitch_ladder(pose, m, width: int, height: int, gate=None, taken=()) -> dict:
     """Airy central Braille artificial horizon & pitch ladder tilted by real bank and flight pitch."""
     if gate is None or width < LADDER_MIN_W or height < LADDER_MIN_H:
@@ -124,7 +144,7 @@ def pitch_ladder(pose, m, width: int, height: int, gate=None, taken=()) -> dict:
     h_spd = math.hypot(vx, vz)
     if math.hypot(h_spd, vy) < 1.5:
         return {}
-    pitch_deg = max(-35.0, min(35.0, math.degrees(math.atan2(vy, max(0.5, h_spd)))))
+    pitch_deg = max(-PITCH_MOST, min(PITCH_MOST, math.degrees(math.atan2(vy, max(0.5, h_spd)))))
     rx, ry, rz = float(turn[0][0]), float(turn[1][0]), float(turn[2][0])
     vrx = float(m[0]) * rx + float(m[1]) * ry + float(m[2]) * rz
     vry = float(m[3]) * rx + float(m[4]) * ry + float(m[5]) * rz
@@ -132,9 +152,9 @@ def pitch_ladder(pose, m, width: int, height: int, gate=None, taken=()) -> dict:
     c_r, s_r = math.cos(roll), math.sin(roll)
     w_px, h_px = width * DOTS_X, height * DOTS_Y
     cx, cy = w_px * 0.5, h_px * 0.5
-    px_per_deg = max(0.9, min(1.8, h_px / 90.0))
-    gap = max(20.0, min(32.0, w_px * 0.14))
-    arm = max(6.0, min(11.0, w_px * 0.045))
+    px_per_deg = max(DEG_LEAST, min(DEG_MOST, h_px / 90.0))
+    gap = max(GAP_LEAST, min(GAP_MOST, w_px * GAP_OF_W))
+    arm = max(ARM_LEAST, min(ARM_MOST, w_px * ARM_OF_W))
     cells: dict = {}
 
     def put_dot(px: float, py: float, rgb: tuple):
@@ -148,10 +168,10 @@ def pitch_ladder(pose, m, width: int, height: int, gate=None, taken=()) -> dict:
 
     for rung_deg in (-15.0, -10.0, 0.0, 10.0, 15.0):
         dy_off = (pitch_deg - rung_deg) * px_per_deg
-        if abs(dy_off) > h_px * 0.28:
+        if abs(dy_off) > h_px * RUNG_SHOWN:
             continue
         rgb = LADDER_ZERO_INK if rung_deg == 0.0 else (LADDER_UP_INK if rung_deg > 0.0 else LADDER_DN_INK)
-        r_arm = arm * (1.35 if rung_deg == 0.0 else 1.0)
+        r_arm = arm * (HORIZON_LONG if rung_deg == 0.0 else 1.0)
         step = 1 if rung_deg >= 0.0 else 2
         for side in (-1.0, 1.0):
             for k in range(0, int(round(r_arm)) + 1, step):
@@ -173,7 +193,7 @@ def gimbal_chrome(gate, dist_m, clock=None, fov_deg: float = 84.0, rf_stress: fl
     else:
         title = ('\u28ff REC  GIMBAL %.0fd' if blink else '\u2836 TRK  GIMBAL %.0fd') % fov_deg
     mins, rem = divmod(int(t), 60)
-    ff = int((t - int(t)) * 30.0) % 30
+    ff = int((t - int(t)) * 30.0) % 30  # known(the SMPTE timecode at 30 frames a second)
     tc = '%02d:%02d:%02d' % (mins % 100, rem, ff)
     if gate is not None and dist_m is not None:
         note = '%s  GATE %d  %.0fm' % (tc, int(gate), float(dist_m))
@@ -200,34 +220,44 @@ def craft_inset(frame, aim, yaw_deg, pitch_deg, gate, line_, width, *, height, f
     return out
 
 
+#: A joint's temperature where none is told, C, and how a hot one counts beside its torque's share of its peak: from this
+#: many degrees on, one for each span of them.
+ROOM_C, WARM_C, WARM_SPAN_C = 25.0, 45.0, 80.0
+
+
 def peak_joint_info(now) -> tuple:
     """`(short_name, torque_nm, temp_c)` of the single highest-load or hottest humanoid joint."""
     if not now:
-        return ('IDLE', 0.0, 25.0)
+        return ('IDLE', 0.0, ROOM_C)
     torques = now.get('torque') or {}
     peaks = now.get('peak') or {}
     temps = now.get('temp') or {}
-    best_j, best_sc, best_nm, best_c = 'IDLE', -1.0, 0.0, 25.0
+    best_j, best_sc, best_nm, best_c = 'IDLE', -1.0, 0.0, ROOM_C
     for j, tau in torques.items():
         nm = abs(float(tau))
         pk = max(1.0, float(peaks.get(j, 100.0)))
-        tc = float(temps.get(j, 25.0))
-        sc = (nm / pk) + max(0.0, (tc - 45.0) / 80.0)
+        tc = float(temps.get(j, ROOM_C))
+        sc = (nm / pk) + max(0.0, (tc - WARM_C) / WARM_SPAN_C)
         if sc > best_sc:
             best_j, best_sc, best_nm, best_c = str(j), sc, nm, tc
     short = best_j.upper().replace('LEFT_', 'L.').replace('RIGHT_', 'R.').replace('_', '.')
     return short, best_nm, best_c
 
 
+#: The badge: the least columns it shows in, the temperature, C, and the torque, N m, it turns hot at, and the greatest
+#: torque and temperature it has the columns for.
+ESPER_MIN_W, ESPER_HOT_C, ESPER_HOT_NM, ESPER_MOST_NM, ESPER_MOST_C = 54, 55.0, 45.0, 999.0, 199.0
+
+
 def esper_joint_badge(now, width: int, height: int, taken=()) -> dict:
     """Single-line Blade Runner Esper callout locking onto the #1 peak torque/thermal humanoid joint."""
-    if not now or width < 54 or height < 12:
+    if not now or width < ESPER_MIN_W or height < 12:
         return {}
     short, nm, tc = peak_joint_info(now)
     if short == 'IDLE' or (nm < 4.0 and tc < 32.0):
         return {}
-    hot = tc >= 55.0 or nm >= 45.0
-    txt = ' \u256c PEAK %-8s %3.0fNM %2.0fC ' % (short[:8], min(999.0, nm), min(199.0, tc))
+    hot = tc >= ESPER_HOT_C or nm >= ESPER_HOT_NM
+    txt = ' \u256c PEAK %-8s %3.0fNM %2.0fC ' % (short[:8], min(ESPER_MOST_NM, nm), min(ESPER_MOST_C, tc))
     out = {}
     _put(out, taken, 2, 1, txt[:width - 2], packed(ESPER_HOT_INK if hot else ESPER_INK, ESPER_BG), width, height=height)
     return out

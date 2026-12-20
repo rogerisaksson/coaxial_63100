@@ -69,7 +69,9 @@ def _canopy():
 
 
 def _plate(x):
-    """A frame's side plate at `x` through the form's outline."""
+    """A frame's side plate at `x` through the form's outline.
+
+    known(form: the heights the plate is cut at, the form's units)."""
     def edges(s):
         z = (MAST_Z - s) / K
         return K * shapes.over(form.FRAME, z, 2) - GROUND, K * shapes.over(form.FRAME, z, 1) - GROUND
@@ -80,7 +82,9 @@ def _plate(x):
 
 
 def _stab():
-    """The stabiliser across the boom, swept and tapered to its tips."""
+    """The stabiliser across the boom, swept and tapered to its tips.
+
+    known(form: the rows behind its leading edge, the form's units, and NACA 0008)."""
     (x0, le0, te0), (x1, le1, te1) = form.STAB
 
     def edges(s):
@@ -93,7 +97,9 @@ def _stab():
 
 
 def _fin():
-    """The fin under the boom, swept back down to its tip."""
+    """The fin under the boom, swept back down to its tip.
+
+    known(form: the rows behind the root's leading edge, the form's units)."""
     rows_up = form.FIN[::-1]
 
     def edges(s):
@@ -107,7 +113,7 @@ def _fin():
 
 def _gear(skin):
     """The skids from the rear feet to their turned-up noses, and the two bows across under the
-    frame, each from skid to skid."""
+    frame, each from skid to skid. known(form: a bow's bend and its tube, shares of the skids')."""
     y = TUBE_R - GROUND
     out = [('skid%d' % (s > 0), shapes.tube([(s * SKID_X, y, STRUT_Z[0] - FOOT_M),
                                              (s * SKID_X, y, at(0, 0, form.SKID[3])[2]),
@@ -125,7 +131,7 @@ def _gear(skin):
 def heli_parts(see='shell'):
     """[(name, mesh)]: the helicopter in its own axes, x right, y up, z ahead; `see` a layer:
     the airframe its frames, tray, boom and gear, the pack the tray's cells, bare the mast, the
-    swashplate, the tail shaft and the boom's line."""
+    swashplate, the tail shaft and the boom's line. known(form: the shafts', hubs' and struts' radii and lengths, m)."""
     carbon, skin = paint(CARBON), paint(SKIN)
     z0, _z1, boom_y, boom_r = form.BOOM
     out = [
@@ -168,7 +174,8 @@ def heli_parts(see='shell'):
 
 def _blade(r0, r1, chord, plane, ink=None):
     """A blade from `r0` out to `r1`, `chord` wide, NACA 0012, laid by `plane(r, c, t)`: its
-    tip's last 4 % rounded back."""
+    tip's last 4 % rounded back.
+    known(form: its stations, its rows and its tip's rounding, shares of the radius and the chord)."""
     def edges(s):
         cut = max(0.0, (s - 0.96 * r1) / (0.04 * r1))
         return 0.5 * chord * (1.0 - 0.7 * cut * cut), -0.5 * chord
@@ -179,7 +186,7 @@ def _blade(r0, r1, chord, plane, ink=None):
 
 def main_blades():
     """The main rotor's two blades and their grips about the mast (y axis), shown when slow
-    (`abs(w) < BLADES_RAD_S`): red past 0.85 of the radius."""
+    (`abs(w) < BLADES_RAD_S`): red past 0.85 of the radius. known(form: where the red starts)."""
     g0, g1, gr = (K * g for g in form.GRIPS)
     root, chord, _thick = form.BLADE
     tip = (lambda r, c, side: r > 0.85 * ROTOR_R, paint(RED))
@@ -216,6 +223,8 @@ def _posed(pose, rotors, dense, see='shell'):
 
 
 _RINGS = []
+#: The dots round a swept disc's rim.
+RING_N = 96
 
 
 def _discs(pose, rotors, m, cam, centre):
@@ -223,7 +232,7 @@ def _discs(pose, rotors, m, cam, centre):
     and vertical tail rotor ring, their rims dotted; the rings laid once."""
     if not _RINGS:
         from coaxial.model.blocks import numpy as np
-        k = np.arange(96) * (2.0 * math.pi / 96)
+        k = np.arange(RING_N) * (2.0 * math.pi / RING_N)
         _RINGS.extend(((np.stack([np.cos(k), np.zeros_like(k), np.sin(k)], 1) * ROTOR_R, HUB_AT),
                        (np.stack([np.zeros_like(k), np.cos(k), np.sin(k)], 1) * TAIL_R, TAIL_AT)))
     return swept_rings(pose, zip(_RINGS, rotors), m, cam, centre)

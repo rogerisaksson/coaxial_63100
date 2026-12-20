@@ -68,6 +68,10 @@ def _swept(x, d, r):
     return r / 2.0 + d - 2.0 * r + r * (0.5 - lead((d - x) / r))
 
 
+#: What each draw of a leg folds into its hash: the turn's way, its seconds, its depth, a level leg's seconds.
+WAY_DRAW, TURN_DRAW, DEPTH_DRAW, HOLD_DRAW = 21, 22, 23, 24
+
+
 def leg(t):
     """The leg under way at `t`: (start, seconds, peak, heading at start, way)."""
     if not math.isfinite(t) or t < 0.0:
@@ -85,10 +89,10 @@ def leg(t):
             else:
                 start, heading, way = 0.0, HEADING, -1.0
             if i % 2:
-                way = -way if hashed(i, 21) % 1000 < REVERSE * 1000 else way
-                d, peak = _share(i, 22, TURN_S), way * CURVE * _share(i, 23, DEPTH)
+                way = -way if hashed(i, WAY_DRAW) % 1000 < REVERSE * 1000 else way
+                d, peak = _share(i, TURN_DRAW, TURN_S), way * CURVE * _share(i, DEPTH_DRAW, DEPTH)
             else:
-                d, peak = _share(i, 24, HOLD), 0.0
+                d, peak = _share(i, HOLD_DRAW, HOLD), 0.0
             _LEGS.append((start, d, peak, heading % 360.0, way))
             _STARTS.append(start)
         return _LEGS[bisect.bisect_right(_STARTS, t) - 1]
@@ -111,16 +115,20 @@ def flight(t):
             'search': _search(t)}
 
 
+#: What each draw of a site folds into its hash: across, its dip, the slide there; and the thousandths -1..1 holds.
+ACROSS_DRAW, DIP_DRAW, SLIDE_DRAW, SITE_STEPS = 31, 32, 33, 2001
+
+
 def _site(j):
     """Candidate site `j`: (across, dip), each -1..1."""
-    return (hashed(j, 31) % 2001 / 1000.0 - 1.0, hashed(j, 32) % 2001 / 1000.0 - 1.0)
+    return (hashed(j, ACROSS_DRAW) % SITE_STEPS / 1000.0 - 1.0, hashed(j, DIP_DRAW) % SITE_STEPS / 1000.0 - 1.0)
 
 
 def _search(t):
     """(across, dip) the corridor's far end looks at, `t` seconds in: sliding to the next
     candidate at each LOOK, holding it after."""
     j = int(t // LOOK)
-    k = ease((t - j * LOOK) / _share(j, 33, SLIDE))
+    k = ease((t - j * LOOK) / _share(j, SLIDE_DRAW, SLIDE))
     (a0, d0), (a1, d1) = _site(j - 1), _site(j)
     return a0 + (a1 - a0) * k, d0 + (d1 - d0) * k
 
@@ -152,6 +160,8 @@ CLEARED = (90, 255, 150)
 #: (FLAT of a square's height), a cross on it, its corner beacons blinking red.
 PAD = 0.035
 FLAT = 0.4
+#: Dots along each line of the pad, both its ends counted.
+PAD_DOTS = 25
 
 
 def corridor(static, width, height, travel, curve, roll, segment, *, beacons=False,
@@ -196,7 +206,7 @@ def corridor(static, width, height, travel, curve, roll, segment, *, beacons=Fal
         pad = [roll(x, y) for x, y in pad]
         cross = [(roll(*p), roll(*q)) for p, q in cross]
     for (x0, y0), (x1, y1) in list(zip(pad, pad[1:] + pad[:1])) + cross:
-        for i in range(25):
+        for i in range(PAD_DOTS):
             put(x0 + (x1 - x0) * i / 24.0, y0 + (y1 - y0) * i / 24.0, AMBER)
     if beacons:
         for x, y in pad:
@@ -225,6 +235,11 @@ STARS = 22
 SHIMMER = 0.35
 STAR = (170, 182, 214)
 WARM = (214, 176, 160)
+#: The columns STARS are told for; a star's brightness, the least and what its draw adds; its two shimmers' rates, rad/s,
+#: the least, a draw's step and how many steps; its colour's drift toward WARM, rad/s, rad from star to star, the most of it.
+STARS_W, STAR_DIM, STAR_SPAN = 150, 0.35, 0.65
+FAST, FAST_STEP, FASTER, FASTER_STEP, FASTER_N = 2.3, 0.37, 5.1, 0.41, 11
+DRIFT, DRIFT_APART, DRIFT_MOST = 0.7, 1.7, 0.6
 
 #: Decoration, meaning nothing: a kana line under the tag ("Ghost in the
 #: Shell, Nostromo").
@@ -234,7 +249,7 @@ SUBTAG = '\uff81\uff8a\uff9e \uff7d\uff8c\uff9f\uff97\uff73\uff99 \uff85\uff8b\u
 
 def hashed(*n):
     """A number from integers, the same every run: a star's place, a glyph's pick."""
-    h = 2166136261
+    h = 2166136261  # known(FNV-1a's offset basis, its prime below)
     for v in n:
         h = ((h ^ (v & 0xFFFFFFFF)) * 16777619) & 0xFFFFFFFF
     return h
@@ -244,18 +259,18 @@ def stars(static, width, height, t, roll=None):
     """{cell: (braille mask, (r, g, b))}: the stars at `t`, each a dot over the horizon."""
     sky = static['sky']
     out = {}
-    for i in range(max(6, STARS * width // 150)):
+    for i in range(max(6, STARS * width // STARS_W)):
         x = hashed(i, 1) % (2 * width) / 2.0 + 0.25
         top = sky(x) - 1.0
         if top <= 0.5:
             continue
         y = hashed(i, 2) % 1000 / 1000.0 * top
-        base = 0.35 + 0.65 * (hashed(i, 3) % 100) / 100.0
-        fast, faster = 2.3 + (hashed(i, 4) % 9) * 0.37, 5.1 + (hashed(i, 5) % 11) * 0.41
+        base = STAR_DIM + STAR_SPAN * (hashed(i, 3) % 100) / 100.0
+        fast, faster = FAST + (hashed(i, 4) % 9) * FAST_STEP, FASTER + (hashed(i, 5) % FASTER_N) * FASTER_STEP
         shimmer = 0.5 * (math.sin(t * fast + i) + math.sin(t * faster + 2.0 * i))
         light = base * (1.0 - SHIMMER * (0.5 + 0.5 * shimmer))
-        warm = 0.5 + 0.5 * math.sin(t * 0.7 + 1.7 * i)
-        rgb = tuple(int(light * (c + (w - c) * warm * 0.6)) for c, w in zip(STAR, WARM))
+        warm = 0.5 + 0.5 * math.sin(t * DRIFT + DRIFT_APART * i)
+        rgb = tuple(int(light * (c + (w - c) * warm * DRIFT_MOST)) for c, w in zip(STAR, WARM))
         if roll is not None:
             x, y = roll(x, y)
         if 0.0 <= x < width and 0.0 <= y < height:
@@ -315,13 +330,15 @@ def free(grid, buf, row, col, n):
 
 #: The ladder's band: under the tape and the roll arc, over the bottom lines.
 LADDER_TOP, LADDER_FOOT = 5, 2
+#: Where a rung begins and ends either side of the middle, shares of the frame's width.
+RUNG_FROM, RUNG_TO = 0.20, 0.27
 
 
 def _ladder(grid, tone, buf, width, height, static, roll, *, ink):
     """The pitch ladder, conformal: a rung each 10 degrees from the horizon, at the rows
     the camera puts that angle, rolled with the scene; drawn where the board is not."""
     rows, hrow, cx = static['rows'], static['hrow'], width / 2.0
-    gap, reach = 0.20 * width, 0.27 * width
+    gap, reach = RUNG_FROM * width, RUNG_TO * width
     top, foot = LADDER_TOP, height - LADDER_FOOT
     marks = {}
     for deg in range(-60, 31, 10):
@@ -347,11 +364,15 @@ def _ladder(grid, tone, buf, width, height, static, roll, *, ink):
             grid[py][px], tone[py][px] = chr(0x2800 + mask), ink
 
 
+#: The least columns and rows the overlay is laid in; the heading tape's most columns, degrees between its ticks.
+HUD_W, HUD_H, TAPE_W, TICK_DEG = 40, 14, 61, 5.0
+
+
 def hud(grid, tone, buf, width, height, fl, static, scroll, gates, box, colour):
     """The overlay, the flight's: the heading tape, the roll arc, the conformal ladder,
     lock brackets round the board (`box`: first and last row and column, or None), the
     pitch and bank, the clock, the gates flown, a tag."""
-    if width < 40 or height < 14:
+    if width < HUD_W or height < HUD_H:
         return
     amber, dim, red, data = (AMBER, DIM, RED, DATA) if colour else (None,) * 4
     t = scroll or 0.0
@@ -361,12 +382,12 @@ def hud(grid, tone, buf, width, height, fl, static, scroll, gates, box, colour):
     _ladder(grid, tone, buf, width, height, static, roll, ink=dim)
 
     # The heading tape: a degree a column, a tick each 5, each 10 labelled.
-    span = min(61, width - 24) | 1
+    span = min(TAPE_W, width - 24) | 1
     left = (width - span) // 2
     ticks, labels = [' '] * span, [' '] * span
     for c in range(span):
         deg = fl['heading'] + (c - span // 2)
-        near5 = round(deg / 5.0) * 5.0
+        near5 = round(deg / TICK_DEG) * TICK_DEG
         if abs(deg - near5) < 0.5:
             whole = int(near5) % 360
             ticks[c] = '|' if whole % 10 == 0 else "'"
@@ -379,10 +400,10 @@ def hud(grid, tone, buf, width, height, fl, static, scroll, gates, box, colour):
 
     # The roll arc: -30..30, a column each 2 degrees, the pointer on the bank.
     arc = [' '] * 31
-    for deg in range(-30, 31, 10):
+    for deg in range(-30, 31, 10):  # known(form: the roll arc, degrees either way)
         arc[15 + deg // 2] = '|' if deg == 0 else "'"
     put(grid, tone, 3, width // 2 - 15, ''.join(arc), dim, buf=buf)
-    pointer = 15 + int(round(max(-30.0, min(30.0, fl['bank'])) / 2.0))
+    pointer = 15 + int(round(max(-30.0, min(30.0, fl['bank'])) / 2.0))  # known(form: the roll arc, degrees either way)
     put(grid, tone, 4, width // 2 - 15 + pointer, '^', amber, buf=buf)
 
     # Lock brackets round the board, when it is in the frame.

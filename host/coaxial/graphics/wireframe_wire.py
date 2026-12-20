@@ -11,6 +11,8 @@ THICK = 0.05
 #: Struts between the two rim rings, and segments per ring.
 RIM_SEGMENTS = 36
 RIM_STRUTS = 12
+#: The bore's rim's segments; how near an edge's depth to what is drawn there still shows, a share of it.
+BORE_SEGMENTS, GRACE = 18, 0.98
 
 #: The same palette orientation's toon uses, so both drawings agree about
 #: what a part is. (dark, mid, bright) per zone, picked by depth.
@@ -64,7 +66,7 @@ def _build():
         a = (outer * math.cos(phi), outer * math.sin(phi), THICK)
         b = (outer * math.cos(phi), outer * math.sin(phi), -THICK)
         edges.append((a, b, 'board'))
-    edges += [(a, b, 'board') for a, b in _ring(orientation.BORE, THICK, 18)]
+    edges += [(a, b, 'board') for a, b in _ring(orientation.BORE, THICK, BORE_SEGMENTS)]
 
     for part in orientation.COMPONENTS:
         zone = part[0]
@@ -157,7 +159,7 @@ def wire(grid, tone, edges, buf, m, cam, colour):
             if not (0 <= px < width and 0 <= py < height):
                 continue
             here = wa + (wb - wa) * t
-            if here < buf[py * width + px] * 0.98:
+            if here < buf[py * width + px] * GRACE:
                 continue
             third = min(2, int(3.0 * (here - z_lo) / span))
             grid[py][px] = glyph

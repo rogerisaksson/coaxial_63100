@@ -72,6 +72,9 @@ TRUNK = tuple((name, float(at[0]), float(at[1]), float(at[2]), float(at[3]), kin
     (('left_cup', 'cap'), ('right_cup', 'cap'), ('sternum', 'cap'), ('belly', 'slat'), ('belly', 'slat'),
      ('back', 'cap'), ('spine', 'plate')), LAYOUT['torso']) if at)
 _FAN = ((0, 1, 2), (0, 2, 3), (0, 3, 5), (3, 4, 5))
+#: How far short of the last row a place between two is held, just over one, so one follows it; the cosine from which a
+#: strut lies straight back, and how far aside it is then taken, m.
+ROW_SHORT, BACK, ASIDE_M = 1.001, 0.999, 0.002
 
 
 def _reach(corners, x, hard, behind=0.0, air=AIR_M, skirt=SKIRT):
@@ -103,7 +106,7 @@ def _reach(corners, x, hard, behind=0.0, air=AIR_M, skirt=SKIRT):
         table = np.maximum(table, (np.roll(table, 1, 1) + np.roll(table, -1, 1) + tall[:-2] + tall[2:]) / 4.0)
 
     def at(yy, about):
-        v, u = np.clip((yy - ys[0]) / ROW_M, 0.0, len(ys) - 1.001), (about / (2.0 * math.pi) * SECTORS - 0.5) % SECTORS
+        v, u = np.clip((yy - ys[0]) / ROW_M, 0.0, len(ys) - ROW_SHORT), (about / (2.0 * math.pi) * SECTORS - 0.5) % SECTORS
         i, j = v.astype(int), u.astype(int)
         low, high = (table[row, j] + (u - j) * (table[row, (j + 1) % SECTORS] - table[row, j]) for row in (i, i + 1))
         return low + (v - i) * (high - low)
@@ -229,8 +232,8 @@ def _strutted(feet, tubes, stand=None):
         on = min(near, key=lambda pair: pair[0])[1]
         on = stand(foot, on) if stand else on
         way = (foot - on) / np.linalg.norm(foot - on)
-        if way[2] < -0.999:                    # `shapes.strut` lays none straight back
-            on = on + (0.002, 0.0, 0.0)
+        if way[2] < -BACK:                    # `shapes.strut` lays none straight back
+            on = on + (ASIDE_M, 0.0, 0.0)
         out.append(strut(on, foot, STRUT_R, STEEL))
     return out
 
@@ -300,9 +303,11 @@ def laid(surfaces, runs=None, stands=None):
             body = corners * (SLIM, 1.0, SLIM) if SLIM < 1.0 else corners
             if SLIM < 1.0:
                 dorsal = body[:, 2] < 0.0
+                # known(form: the small of the back, a Gaussian up the trunk, m)
                 svank = 0.028 * np.exp(-((body[:, 1] - 0.145) / 0.065) ** 2)
-                thorax = 0.004 * np.exp(-((body[:, 1] - 0.305) / 0.045) ** 2)
+                thorax = 0.004 * np.exp(-((body[:, 1] - 0.305) / 0.045) ** 2)  # known(form: the thorax over it, another)
                 body = body.copy()
+                # known(form: the back's least reach behind its axis, m)
                 body[dorsal, 2] = np.minimum(body[dorsal, 2] + svank[dorsal] - thorax[dorsal], -0.020)
             part, rows = seg, [
                 (high, low, mid, half, kind, form) for _name, low, high, mid, half, kind, form in TRUNK]

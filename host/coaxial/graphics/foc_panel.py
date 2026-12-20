@@ -17,6 +17,8 @@ TUBE_W, PANEL_W = 14, 21
 WAVE_W = 19
 WAVE_DOTS = WAVE_W * DOTS_X
 FOC_MIN_W = 56
+#: The columns left of it that it leaves the picture, least.
+LEFT_MIN = 18
 
 #: Authentic Tektronix P31/P39 green-phosphor CRT palette (strictly single-cell ASCII + Braille).
 SCOPE_BG = (5, 16, 13)
@@ -43,6 +45,26 @@ _TUBE_STEPS = 36
 _TUBE_RING = tuple((math.cos(k * math.tau / _TUBE_STEPS), math.sin(k * math.tau / _TUBE_STEPS))
                    for k in range(_TUBE_STEPS))
 _INNER_PTS = tuple((math.cos(k * math.tau / 12.0), math.sin(k * math.tau / 12.0)) for k in range(12))
+#: A clock that jumps this far ahead starts a trace anew, s.
+STALE_S = 5.0
+#: The greatest readings the columns hold: thousands of rpm, a signed current, a channel's, the peak, A.
+KRPM_MOST, SIGNED_MOST, CHANNEL_MOST, PEAK_MOST = 99.9, 99.9, 999.0, 999.9
+#: The shares of the limit a current is amber from, and the rotor's red.
+WARN_OF, CRIT_OF = 0.78, 0.96
+#: The scale's top over the limit, at least, and the amperes its division is a whole number of.
+FULL_OF_MAX, DIV_STEP_A = 1.25, 5.0
+#: The tube: its rings' room off its box, dots; the limit's ring in shares of the outer one, least and most; the divisions
+#: its ticks stand at; the shortest a vector is drawn, its dots a spoke and the tip's second dot, dots past it.
+RING_X, RING_Y, LIMIT_LEAST, LIMIT_MOST, DIVS = 1.5, 1.2, 0.35, 0.82, 3.2
+VECTOR_LEAST, SPOKE_DOTS, TIP_PAST = 0.20, 7.5, 0.6
+#: A vector's afterglow: how far behind it, rad, in what ink and over what; the rotor's own.
+WAKE = ((0.68, WAKE_LO, 2), (0.42, WAKE_LO, 2), (0.20, WAKE_HI, 3))
+ROTOR_WAKE = ((0.68, WAKE_LO, 2), (0.40, WAKE_LO, 2), (0.18, WAKE_HI, 3))
+#: The highest the limit's line stands in the trace, a share of its height.
+LINE_MOST = 0.95
+#: The rotor's tube: its inner ring and its phases' marks, shares of the outer ring; the least current a vector is drawn
+#: for and the least that dims the middle, A.
+ROTOR_RING, PHASE_AT, VECTOR_FROM_A, MIDDLE_A = 0.52, 0.84, 0.05, 0.2
 
 #: Rolling timebase waveform ring buffer (reset cleanly on flight reset or clock jump).
 _WAVE = {'t': -1.0, 'a': collections.deque(maxlen=WAVE_DOTS), 'b': collections.deque(maxlen=WAVE_DOTS)}
@@ -79,7 +101,7 @@ def _record_wave(rotors, full_a: float, clock: float):
     t = float(clock)
     with _WAVE_LOCK:
         prev_t = _WAVE['t']
-        if prev_t >= 0.0 and (t < prev_t - 0.5 or t - prev_t > 5.0):
+        if prev_t >= 0.0 and (t < prev_t - 0.5 or t - prev_t > STALE_S):
             _WAVE['a'].clear()
             _WAVE['b'].clear()
         if prev_t >= 0.0 and abs(t - prev_t) < 1e-6 and _WAVE['a']:
@@ -100,7 +122,7 @@ def _record_wave(rotors, full_a: float, clock: float):
 def _fmt_rpm(w_rad_s: float) -> str:
     rpm = abs(float(w_rad_s)) * 60.0 / math.tau
     if rpm >= 10000.0:
-        return '%4.1fk' % min(99.9, rpm * 0.001)
+        return '%4.1fk' % min(KRPM_MOST, rpm * 0.001)
     return '%4.0fr' % rpm
 
 
@@ -108,7 +130,7 @@ def _render_tube(rotors, i_max: float, full_a: float, inner_h: int):
     """Render left `TUBE_W x inner_h` Braille XY FOC phase-vector CRT with P31 afterglow."""
     w_px, h_px = TUBE_W * DOTS_X, inner_h * DOTS_Y
     cx, cy = (w_px - 1) * 0.5, (h_px - 1) * 0.5
-    rx, ry = cx - 1.5, cy - 1.2
+    rx, ry = cx - RING_X, cy - RING_Y
     bits = [[0] * TUBE_W for _ in range(inner_h)]
     inks = [[GRAT_INK] * TUBE_W for _ in range(inner_h)]
     prio = [[0] * TUBE_W for _ in range(inner_h)]
@@ -125,13 +147,13 @@ def _render_tube(rotors, i_max: float, full_a: float, inner_h: int):
     # Outer etched P31 WEP ring, inner continuous I_MAX boundary ring, and Id/Iq crosshair ticks.
     for ca, sa in _TUBE_RING:
         put_dot(cx + rx * ca, cy + ry * sa, GRAT_INK, 1)
-    inner_f = max(0.35, min(0.82, i_max / max(1.0, full_a)))
+    inner_f = max(LIMIT_LEAST, min(LIMIT_MOST, i_max / max(1.0, full_a)))
     for ca, sa in _INNER_PTS:
         put_dot(cx + inner_f * rx * ca, cy + inner_f * ry * sa, AXIS_INK, 1)
     for step in range(-3, 4):
         if step != 0:
-            put_dot(cx + step * (rx / 3.2), cy, AXIS_INK, 1)
-            put_dot(cx, cy + step * (ry / 3.2), AXIS_INK, 1)
+            put_dot(cx + step * (rx / DIVS), cy, AXIS_INK, 1)
+            put_dot(cx, cy + step * (ry / DIVS), AXIS_INK, 1)
 
     # Live per-rotor FOC phase vectors with phosphor persistence trail and hot beam tip.
     peak_a = 0.0
@@ -143,20 +165,20 @@ def _render_tube(rotors, i_max: float, full_a: float, inner_h: int):
             peak_a = amps
         if abs(w) <= 1.0:
             continue
-        mag = min(1.0, max(0.20, amps / max(full_a, 1.0)))
+        mag = min(1.0, max(VECTOR_LEAST, amps / max(full_a, 1.0)))
         sgn = 1.0 if w >= 0.0 else -1.0
-        for d_ang, w_ink, pr in ((0.68, WAKE_LO, 2), (0.42, WAKE_LO, 2), (0.20, WAKE_HI, 3)):
+        for d_ang, w_ink, pr in WAKE:
             wa = ang - sgn * d_ang
             put_dot(cx + rx * mag * math.cos(wa), cy - ry * mag * math.sin(wa), w_ink, pr)
         ca, sa = math.cos(ang), math.sin(ang)
-        v_ink = CRIT_INK if amps > i_max else (WARN_INK if amps > 0.78 * i_max else VEC_INK)
-        t_ink = CRIT_INK if amps > i_max else (WARN_INK if amps > 0.78 * i_max else TIP_INK)
+        v_ink = CRIT_INK if amps > i_max else (WARN_INK if amps > WARN_OF * i_max else VEC_INK)
+        t_ink = CRIT_INK if amps > i_max else (WARN_INK if amps > WARN_OF * i_max else TIP_INK)
         for s in range(1, 8):
-            frac = s / 7.5
+            frac = s / SPOKE_DOTS
             put_dot(cx + rx * mag * frac * ca, cy - ry * mag * frac * sa, v_ink, 4)
         tx, ty = cx + rx * mag * ca, cy - ry * mag * sa
         put_dot(tx, ty, t_ink, 6)
-        put_dot(tx + 0.6 * ca, ty - 0.6 * sa, t_ink, 5)
+        put_dot(tx + TIP_PAST * ca, ty - TIP_PAST * sa, t_ink, 5)
     put_dot(cx, cy, GRAT_INK if peak_a >= 0.5 else TIP_INK, 2 if peak_a >= 0.5 else 5)
     return bits, inks, peak_a
 
@@ -177,8 +199,8 @@ def _render_wave(wave_rows: int, i_max: float, full_a: float):
                 prio[rr][cc] = p
 
     # Faint continuous I_MAX graticule line & zero baseline across the oscilloscope timebase.
-    wep_frac = max(0.35, min(0.95, i_max / max(1.0, full_a)))
-    warn_frac = 0.78 * wep_frac
+    wep_frac = max(LIMIT_LEAST, min(LINE_MOST, i_max / max(1.0, full_a)))
+    warn_frac = WARN_OF * wep_frac
     lim_y = max(0, min(h_px - 1, int(round((1.0 - wep_frac) * (h_px - 1)))))
     for gx in range(0, WAVE_DOTS, 4):
         put_dot(gx, lim_y, AXIS_INK, 1)
@@ -229,7 +251,7 @@ def docked(rotors, labels, width: int, height: int, i_max: float = 60.0, clock: 
     if not rotors or width < FOC_MIN_W:
         return {}
     left = width - FOC_W - 2
-    if left < 18:
+    if left < LEFT_MIN:
         return {}
     # Sit directly beneath gimbal when gimbal is drawn on the right edge, else dock at top-right.
     right_taken = [r for r, c in taken if c >= left and r <= 16]
@@ -242,8 +264,8 @@ def docked(rotors, labels, width: int, height: int, i_max: float = 60.0, clock: 
     if any((r, c) in taken for r in range(top, top + box_h) for c in range(left, left + FOC_W + 2)):
         return {}
 
-    full_a = max(float(i_wep), float(i_max) * 1.25, 1.0)
-    div_a = max(5, int(round(full_a / 4.0 / 5.0)) * 5)
+    full_a = max(float(i_wep), float(i_max) * FULL_OF_MAX, 1.0)
+    div_a = max(5, int(round(full_a / 4.0 / DIV_STEP_A)) * 5)
     _record_wave(rotors, full_a, clock)
     t_bits, t_inks, peak_a = _render_tube(rotors, i_max, full_a, inner_h)
     n_ch = len(rotors)
@@ -258,10 +280,10 @@ def docked(rotors, labels, width: int, height: int, i_max: float = 60.0, clock: 
     r_at = max(1 + len(top_l) + 1, FOC_W - 1 - len(top_r))
     top_edge[r_at:r_at + len(top_r)] = [(ord(ch), packed(BADGE_INK)) for ch in top_r]
 
-    tag = 'WEP' if peak_a > i_max else ('HOT' if peak_a > 0.78 * i_max else ('%dA/DIV' % div_a))
-    tag_ink = CRIT_INK if peak_a > i_max else (WARN_INK if peak_a > 0.78 * i_max else TITLE_INK)
+    tag = 'WEP' if peak_a > i_max else ('HOT' if peak_a > WARN_OF * i_max else ('%dA/DIV' % div_a))
+    tag_ink = CRIT_INK if peak_a > i_max else (WARN_INK if peak_a > WARN_OF * i_max else TITLE_INK)
     bot_l = ' F:FOC '
-    bot_r = ' %s %5.1fA PK ' % (tag, min(999.9, peak_a))
+    bot_r = ' %s %5.1fA PK ' % (tag, min(PEAK_MOST, peak_a))
     bot_edge = [(ord('\u2500'), f_pk)] * FOC_W
     bot_edge[1:1 + len(bot_l)] = [(ord(ch), packed(KEY_INK)) for ch in bot_l]
     br_at = max(1 + len(bot_l) + 1, FOC_W - 1 - len(bot_r))
@@ -290,13 +312,13 @@ def docked(rotors, labels, width: int, height: int, i_max: float = 60.0, clock: 
         lb = str(use_labels[idx] if idx < len(use_labels) else ('R%d' % (idx + 1)))
         amps = abs(float(rot.get('amps', 0.0)))
         deg = int(round(math.degrees(float(rot.get('angle', 0.0))) % 360.0))
-        a_ink = CRIT_INK if amps > i_max else (WARN_INK if amps > 0.78 * i_max else VEC_INK)
+        a_ink = CRIT_INK if amps > i_max else (WARN_INK if amps > WARN_OF * i_max else VEC_INK)
         if wide_lbl:
             spans = ((' %-4s ' % lb[:4], LABEL_INK), (_fmt_rpm(rot.get('w', 0.0)), DIM_INK),
-                     (' %3.0fA' % min(999.0, amps), a_ink), (' %3dd' % deg, VAL_INK))
+                     (' %3.0fA' % min(CHANNEL_MOST, amps), a_ink), (' %3dd' % deg, VAL_INK))
         else:
             spans = ((' %-2s ' % lb[:2], LABEL_INK), (_fmt_rpm(rot.get('w', 0.0)), DIM_INK),
-                     (' %4.0fA' % min(999.0, amps), a_ink), ('  %3dd' % deg, VAL_INK))
+                     (' %4.0fA' % min(CHANNEL_MOST, amps), a_ink), ('  %3dd' % deg, VAL_INK))
         _put_row_text(out, top + 1 + idx, p_col, spans, PANEL_BG)
 
     rem_start = ch_rows
@@ -322,7 +344,7 @@ def _render_rotor_tube(id_a: float, iq_a: float, theta: float, omega: float, i_m
     """Render `TUBE_W x inner_h` Tektronix P31 XY stator-current vector tube for the rotor observer."""
     w_px, h_px = TUBE_W * DOTS_X, inner_h * DOTS_Y
     cx, cy = (w_px - 1) * 0.5, (h_px - 1) * 0.5
-    rx, ry = cx - 1.5, cy - 1.2
+    rx, ry = cx - RING_X, cy - RING_Y
     bits = [[0] * TUBE_W for _ in range(inner_h)]
     inks = [[GRAT_INK] * TUBE_W for _ in range(inner_h)]
     prio = [[0] * TUBE_W for _ in range(inner_h)]
@@ -339,9 +361,9 @@ def _render_rotor_tube(id_a: float, iq_a: float, theta: float, omega: float, i_m
     for ca, sa in _TUBE_RING:
         put_dot(cx + rx * ca, cy + ry * sa, GRAT_INK, 1)
     for ca, sa in _INNER_PTS:
-        put_dot(cx + 0.52 * rx * ca, cy + 0.52 * ry * sa, AXIS_INK, 1)
+        put_dot(cx + ROTOR_RING * rx * ca, cy + ROTOR_RING * ry * sa, AXIS_INK, 1)
     for ca, sa in _PHASE_AXES:
-        put_dot(cx + 0.84 * rx * ca, cy - 0.84 * ry * sa, LABEL_INK, 2)
+        put_dot(cx + PHASE_AT * rx * ca, cy - PHASE_AT * ry * sa, LABEL_INK, 2)
     for step in (-2, -1, 1, 2):
         put_dot(cx + step * (rx / 3.0), cy, AXIS_INK, 1)
         put_dot(cx, cy + step * (ry / 3.0), AXIS_INK, 1)
@@ -351,24 +373,24 @@ def _render_rotor_tube(id_a: float, iq_a: float, theta: float, omega: float, i_m
     i_be = id_a * s_t + iq_a * c_t
     amp = math.hypot(id_a, iq_a)
     scale = max(float(i_max), 1.0)
-    if amp >= 0.05:
+    if amp >= VECTOR_FROM_A:
         ang = math.atan2(i_be, i_al)
-        mag = min(1.0, max(0.20, amp / scale))
+        mag = min(1.0, max(VECTOR_LEAST, amp / scale))
         if abs(omega) > 1.0:
             sgn = 1.0 if omega >= 0.0 else -1.0
-            for d_ang, w_ink, pr in ((0.68, WAKE_LO, 2), (0.40, WAKE_LO, 2), (0.18, WAKE_HI, 3)):
+            for d_ang, w_ink, pr in ROTOR_WAKE:
                 wa = ang - sgn * d_ang
                 put_dot(cx + rx * mag * math.cos(wa), cy - ry * mag * math.sin(wa), w_ink, pr)
         ca, sa = math.cos(ang), math.sin(ang)
-        v_ink = CRIT_INK if amp > 0.96 * scale else (WARN_INK if amp > 0.78 * scale else VEC_INK)
-        t_ink = CRIT_INK if amp > 0.96 * scale else (WARN_INK if amp > 0.78 * scale else TIP_INK)
+        v_ink = CRIT_INK if amp > CRIT_OF * scale else (WARN_INK if amp > WARN_OF * scale else VEC_INK)
+        t_ink = CRIT_INK if amp > CRIT_OF * scale else (WARN_INK if amp > WARN_OF * scale else TIP_INK)
         for s in range(1, 8):
-            frac = s / 7.5
+            frac = s / SPOKE_DOTS
             put_dot(cx + rx * mag * frac * ca, cy - ry * mag * frac * sa, v_ink, 4)
         tx, ty = cx + rx * mag * ca, cy - ry * mag * sa
         put_dot(tx, ty, t_ink, 6)
-        put_dot(tx + 0.6 * ca, ty - 0.6 * sa, t_ink, 5)
-    put_dot(cx, cy, GRAT_INK if amp >= 0.2 else TIP_INK, 2 if amp >= 0.2 else 5)
+        put_dot(tx + TIP_PAST * ca, ty - TIP_PAST * sa, t_ink, 5)
+    put_dot(cx, cy, GRAT_INK if amp >= MIDDLE_A else TIP_INK, 2 if amp >= MIDDLE_A else 5)
     return bits, inks
 
 
@@ -407,8 +429,8 @@ def _render_rotor_wave(wave_rows: int, i_max: float):
             vc = max(-1.0, min(1.0, v))
             iy = max(0, min(h_px - 1, int(round(mid - vc * mid))))
             av = abs(vc)
-            rgb = (CRIT_INK if (base_p >= 4 and av > 0.96)
-                   else (WARN_INK if (base_p >= 4 and av > 0.78) else base_ink))
+            rgb = (CRIT_INK if (base_p >= 4 and av > CRIT_OF)
+                   else (WARN_INK if (base_p >= 4 and av > WARN_OF) else base_ink))
             if prev_y is not None and abs(iy - prev_y) > 1:
                 step = 1 if iy > prev_y else -1
                 for sy in range(prev_y + step, iy, step):
@@ -440,7 +462,7 @@ def rotor_rows(id_a: float, iq_a: float, theta: float, omega: float, amps, i_max
     t = float(clock)
     with _WAVE_LOCK:
         prev_t = _ROTOR_WAVE['t']
-        if prev_t >= 0.0 and (t < prev_t - 0.5 or t - prev_t > 5.0):
+        if prev_t >= 0.0 and (t < prev_t - 0.5 or t - prev_t > STALE_S):
             _ROTOR_WAVE['iq'].clear()
             _ROTOR_WAVE['id'].clear()
         if not (prev_t >= 0.0 and abs(t - prev_t) < 1e-6 and _ROTOR_WAVE['iq']):
@@ -452,7 +474,7 @@ def rotor_rows(id_a: float, iq_a: float, theta: float, omega: float, amps, i_max
     t_bits, t_inks = _render_rotor_tube(float(id_a), float(iq_a), float(theta), float(omega), scale, inner_h)
     w_bits, w_inks = _render_rotor_wave(inner_h - 2, scale)
     amp = math.hypot(float(id_a), float(iq_a))
-    iq_ink = CRIT_INK if amp > 0.96 * scale else (WARN_INK if amp > 0.78 * scale else VEC_INK)
+    iq_ink = CRIT_INK if amp > CRIT_OF * scale else (WARN_INK if amp > WARN_OF * scale else VEC_INK)
     ia, ib, ic = (float(amps[0]), float(amps[1]), float(amps[2])) if len(amps) >= 3 else (0.0, 0.0, 0.0)
     div_sty = cell_style(DIV_INK, SCOPE_BG)
     pad_sty = cell_style(DIM_INK, SCOPE_BG)
@@ -465,14 +487,14 @@ def rotor_rows(id_a: float, iq_a: float, theta: float, omega: float, amps, i_max
         line.append('\u2502', style=div_sty)
         if r == 0:
             append_panel_spans(line, (
-                (' Id', LABEL_INK), ('%+6.1f' % max(-99.9, min(99.9, float(id_a))), WAVE_B_INK),
-                ('  Iq', LABEL_INK), ('%+6.1fA' % max(-99.9, min(99.9, float(iq_a))), iq_ink),
+                (' Id', LABEL_INK), ('%+6.1f' % max(-SIGNED_MOST, min(SIGNED_MOST, float(id_a))), WAVE_B_INK),
+                ('  Iq', LABEL_INK), ('%+6.1fA' % max(-SIGNED_MOST, min(SIGNED_MOST, float(iq_a))), iq_ink),
             ), PANEL_BG)
         elif r == 1:
             append_panel_spans(line, (
-                (' A', LABEL_INK), ('%+5.1f' % max(-99.9, min(99.9, ia)), VAL_INK),
-                (' B', LABEL_INK), ('%+5.1f' % max(-99.9, min(99.9, ib)), VAL_INK),
-                (' C', LABEL_INK), ('%+5.1f' % max(-99.9, min(99.9, ic)), VAL_INK),
+                (' A', LABEL_INK), ('%+5.1f' % max(-SIGNED_MOST, min(SIGNED_MOST, ia)), VAL_INK),
+                (' B', LABEL_INK), ('%+5.1f' % max(-SIGNED_MOST, min(SIGNED_MOST, ib)), VAL_INK),
+                (' C', LABEL_INK), ('%+5.1f' % max(-SIGNED_MOST, min(SIGNED_MOST, ic)), VAL_INK),
             ), PANEL_BG)
         else:
             wr = r - 2

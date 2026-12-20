@@ -27,13 +27,15 @@ from coaxial.graphics.shapes import ALONG, lain, loft
 #: A model's outline is told in BINS rings out from its axis and kept to within FINE of its height and
 #: its rim: a U8's foot, its bell, its face's slope and its hub in a dozen points.
 BINS, FINE = 40, 0.01
+#: The environment's word for the folder the motors' models lie in.
+MOTORS_ENV = 'COAXIAL_MOTORS'
 
 
 def found(root=None):
     """{name: path} of the motors' models: COAXIAL_MOTORS's OBJs, else those under motors/ beside the
     repo `root` (the tree's unless told) or the checkout a worktree of it stands in, BESIDE folders
     up at the most; {} with none."""
-    said = os.environ.get('COAXIAL_MOTORS')
+    said = os.environ.get(MOTORS_ENV)
     folders = [said] if said is not None else [os.path.join(b, 'motors') for b in wavefront.roots(root, BESIDE)]
     for folder in folders:
         got = sorted(glob.glob(os.path.join(folder, '*.obj')))

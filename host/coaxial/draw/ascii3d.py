@@ -57,6 +57,9 @@ FIT_HALVINGS = 20
 #: One vertex in this many is enough to fit the camera to the model.
 FIT_STEP = 12
 
+#: Past every coordinate a drawing has: where a running least, or its negative a running most, starts.
+FAR = 1e30
+
 
 def _unit(vector):
     x, y, z = vector
@@ -123,8 +126,8 @@ def fit(verts, matrix, cols, rows, step=FIT_STEP, zoom=1.0):
     wide, tall = cols * zoom, rows * zoom
 
     def frame(distance):
-        low_x = low_y = 1e30
-        high_x = high_y = -1e30
+        low_x = low_y = FAR
+        high_x = high_y = -FAR
         for x, y, z in turned:
             ooz = 1.0 / (distance - z)
             sx, sy = scale * ooz * x, scale * ooz * y
@@ -396,7 +399,7 @@ def resolve(depth, value, width, height, cols, cell_rows, supersample,
     shade = [0.0] * cells
     near = [0.0] * cells
     paintbox = [0] * cells if who is not None else None
-    z_lo, z_hi = 1e30, 0.0
+    z_lo, z_hi = FAR, 0.0
     for r in range(height):
         row = r * width
         for c in range(width):

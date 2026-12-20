@@ -19,6 +19,8 @@ PROP_INK = {'hole': (255, 96, 128), 'sill': (255, 184, 80), 'slip': (96, 214, 25
             'door': (205, 150, 90), 'lamp': (110, 100, 80), 'lit': (255, 220, 120),
             'switch': (200, 200, 200), 'timber': (128, 104, 88), 'roof': (236, 240, 248),
             'stone': (168, 162, 150), 'rail': (188, 194, 204)}
+#: ... and one's of no kind told there.
+OTHER_INK = (200, 200, 200)
 
 _BOX_SIGNS = tuple((float(i), float(j), float(k)) for i in (-1, 1) for j in (-1, 1) for k in (-1, 1))
 _BOX_EDGES = tuple((a, b) for a in range(8) for b in range(a + 1, 8) if bin(a ^ b).count('1') == 1)
@@ -104,7 +106,7 @@ def lines(props, m, cam, centre, travel, dents=None, rounds=None):
             box_pos.append(pos)
             box_half.append(half)
             box_turn.append(turn)
-            box_inks.append(PROP_INK.get(kind, (200, 200, 200)))
+            box_inks.append(PROP_INK.get(kind, OTHER_INK))
     if box_pos:
         pos_a = np.asarray(box_pos, float) - shift
         half_a = np.asarray(box_half, float)
@@ -146,7 +148,7 @@ def lines(props, m, cam, centre, travel, dents=None, rounds=None):
         if proj is None:
             continue
         _seen, sx0, sy0, sx1, sy1 = proj
-        ink = PROP_INK.get(kind, (200, 200, 200))
+        ink = PROP_INK.get(kind, OTHER_INK)
         ends = by_ink.setdefault(ink, ([], [], [], []))
         for into, values in zip(ends, (sx0, sy0, sx1, sy1)):
             into.append(values)

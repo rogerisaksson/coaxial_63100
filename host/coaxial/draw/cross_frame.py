@@ -32,6 +32,8 @@ F_LINE = 0.032
 #: The most a line's half-width grows to, in dots: uncapped it was 3.0 at
 #: a 200x60 terminal's can of 95, every ring a band; 0.8 broke into dots.
 LINE_MAX = 1.0
+#: The least that half-width shrinks to on a small can, in dots.
+LINE_MIN = 0.8
 
 #: Rows between the frame and the top gauge, and the bottom one: none - the
 #: caller's labels sit on the rows beside them, and a blank row divorced a
@@ -176,7 +178,7 @@ class Radii:
         self.tooth_in = self.can * F_TOOTH_IN
         self.bore = self.can * F_BORE
         self.can_inner = self.can * F_CAN_INNER
-        self.line = min(LINE_MAX, max(0.8, self.can * F_LINE))
+        self.line = min(LINE_MAX, max(LINE_MIN, self.can * F_LINE))
 
     def ring(self, radius, at, weight=1.0):
         """How much of a dot at `radius` the ring at `at` covers, 0 to 1."""

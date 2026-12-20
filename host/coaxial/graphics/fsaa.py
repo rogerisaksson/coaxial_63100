@@ -10,6 +10,9 @@ ROOKS_16 = tuple(
 )
 #: Isotropic Gaussian sub-dot reconstruction weights exp(-2 * r^2) matching GPU and C11.
 ROOK_W_16 = tuple(math.exp(-2.0 * (ox * ox + oy * oy)) for ox, oy in ROOKS_16)
+#: How near the nearest sample's inverse depth, a share of it, a sample is still of the front; and the least `light` gives a
+#: dot drawn through the blue noise, off which the samples missed are taken, not added - rs_lit_mesh_fsaa's both.
+FRONT_OF, PLAIN_HAND = 0.96, 240
 
 
 def raster_mesh_py(positions, normals, uv, materials, index, m, cam, *, centre, fsaa=True):
@@ -36,7 +39,7 @@ def raster_mesh_py(positions, normals, uv, materials, index, m, cam, *, centre, 
     zbuf = np.zeros((ns, height, width), np.float32)
     obuf = np.zeros((ns, height, width), np.float32)
     cbuf = np.zeros((ns, height, width, 4), np.uint8)
-    pad = 0.46875 if fsaa else 0.0
+    pad = 0.46875 if fsaa else 0.0  # known(form: ROOKS_16's farthest sample, 15/32 of a dot)
     for ia, ib, ic in tris.tolist():
         if not (ok[ia] and ok[ib] and ok[ic]):
             continue
@@ -78,7 +81,7 @@ def raster_mesh_py(positions, normals, uv, materials, index, m, cam, *, centre, 
     any_h = cov_s.sum(axis=0)
     best_s = np.argmax(obuf, axis=0)
     best_o = np.take_along_axis(obuf, best_s[None], 0)[0]
-    is_fg = cov_s & (obuf >= best_o[None] * np.float32(0.96))
+    is_fg = cov_s & (obuf >= best_o[None] * np.float32(FRONT_OF))
     fg_h = is_fg.sum(axis=0)
     bg_s = np.argmax(np.where(cov_s & ~is_fg, obuf, np.float32(-1.0)), axis=0)
     rep_s = np.where((ns > 1) & (fg_h * 3 < any_h) & (any_h > fg_h), bg_s, best_s)
@@ -92,7 +95,7 @@ def raster_mesh_py(positions, normals, uv, materials, index, m, cam, *, centre, 
                               np.sqrt(lin_s / w_sum[..., None]) * 255.0 + 0.5, 0.0).astype(np.uint8)
     h_rep = np.take_along_axis(cbuf[..., 3], rep_s[None], 0)[0].astype(int)
     miss = (16 - any_h) if ns == 16 else np.zeros_like(any_h)
-    out_c[..., 3] = np.where(any_h > 0, np.where(h_rep >= 240, 255 - miss, h_rep + miss), 0)
+    out_c[..., 3] = np.where(any_h > 0, np.where(h_rep >= PLAIN_HAND, 255 - miss, h_rep + miss), 0)
     return out_d, out_c
 
 

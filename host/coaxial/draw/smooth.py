@@ -26,6 +26,8 @@ GAMMA_LUT = tuple(
 #: Line-priority class ids for `cross_section`.
 _CSEC_LINES = frozenset((1, 2, 8))
 
+#: How wide the thermal picture's rim and bore lines are drawn, in half dots.
+RIM_LINE = 1.8
 _THERMAL_RIM: dict = {}
 
 
@@ -95,7 +97,7 @@ def _build_thermal_rim_cov(cells: int, down: int, outer_mm: float, bore_mm: floa
     wide, high = 2 * cells, 2 * down
     y0 = (((high - 1) / 2.0 - np.arange(high)) * dy)[:, None]
     x0 = ((np.arange(wide) - (wide - 1) / 2.0) * dx)[None, :]
-    rim_lo, bore_hi = outer_mm - 1.8 * edge, bore + 1.8 * edge
+    rim_lo, bore_hi = outer_mm - RIM_LINE * edge, bore + RIM_LINE * edge
     rim_cov = np.zeros((high, wide), dtype=np.uint8)
     in_cov = np.zeros((high, wide), dtype=np.uint8)
     for ox, oy in ROOKS_16:

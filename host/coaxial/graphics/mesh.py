@@ -10,6 +10,10 @@ import struct
 #: sub-pixel - so the coarser one is the one worth having.
 GRID = 120
 
+#: A normal no longer than this is of a face of no area.
+AREA_LEAST = 1e-20
+
+
 def _faces(raw):
     """(vertices, normal) per triangle, from an STL that may be either form."""
     if raw[:5] == b'solid' and b'facet normal' in raw[:2048]:
@@ -18,6 +22,7 @@ def _faces(raw):
 
 
 def _faces_binary(raw):
+    """Each face of a binary STL: known(its format's 80-byte header, 4-byte count and 50 bytes a triangle)."""
     count = struct.unpack_from('<I', raw, 80)[0]
     if len(raw) < 84 + count * 50:
         raise ValueError('binary STL claims %d triangles and is %d bytes short'
@@ -127,11 +132,11 @@ def face_normal(a, b, c, stated):
     nz = ux * vy - uy * vx
     size = math.sqrt(nx * nx + ny * ny + nz * nz)
 
-    if size > 1e-20:
+    if size > AREA_LEAST:
         return (nx / size, ny / size, nz / size)
 
     size = math.sqrt(sum(v * v for v in stated))
-    if size > 1e-20:
+    if size > AREA_LEAST:
         return tuple(v / size for v in stated)
     return None
 

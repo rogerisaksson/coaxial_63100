@@ -24,6 +24,8 @@ from coaxial.graphics.triad import _triad
 #: for the ground plane to READ as a landscape; small enough that a tared
 #: board is still a face-on circle to the eye.
 CAMERA_TIP = 34.0
+#: The eye's distance from the board where none is told, model units; the share of a frame's shorter side a board spans.
+DISTANCE, BOARD_OF = 3.2, 0.8
 
 
 def lods(progress=None):
@@ -95,7 +97,7 @@ def earned(width, height, zoom):
     """The least divisions a frame this size earns: the board spans
     about four fifths of the frame's shorter side, in cells, times the
     zoom - a row being two cells tall."""
-    cells = 0.8 * min(width, 2 * height) * zoom
+    cells = BOARD_OF * min(width, 2 * height) * zoom
     return next(d for upto, d in SIZE_LODS if upto is None or cells < upto)
 
 
@@ -352,7 +354,7 @@ def render(q, width, height, zoom=1.0, colour=True,
         solid = board_solid
     # A NEAR-TOP camera, tipped just enough that the world grid recedes to a
     # horizon the way the old flight sims drew it.
-    distance = 3.2 if distance is None else distance
+    distance = DISTANCE if distance is None else distance
     # The fit is a BOUNDING SPHERE, deliberately NOT the frame at hand.
     reach = _reach(solid)
     # The camera is tipped OUTSIDE the attitude, so screen X and Y map

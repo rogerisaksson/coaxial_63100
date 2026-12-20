@@ -24,6 +24,8 @@ CELLS_MAX = 88
 #: to the field's row spacing; the font's, not the board's (half the aspect
 #: `screen.aspect_of` measures).
 CELL_ASPECT = 1.10
+#: The terminal's columns and rows where none is told, and the least columns a board is laid in.
+TERMINAL, COLUMNS_MIN = (80, 30), 20
 
 #: The bore's least width on the plain ramp, cells: 5 mm lands on one cell,
 #: a dent. A drawing concession (BORE_MM is the board's); the halftone
@@ -275,9 +277,9 @@ def _grid(nodes, board_c, cells, layout, aspect=CELL_ASPECT):
 
 def _fit(colour, reserve, margin=0):
     """Cells across the board, from the terminal."""
-    size = shutil.get_terminal_size((80, 30))
+    size = shutil.get_terminal_size(TERMINAL)
     rows = max(size.lines - reserve, 8)
-    columns = max(size.columns - 2 - margin, 20)
+    columns = max(size.columns - 2 - margin, COLUMNS_MIN)
     if colour:
         wide, high = columns, rows * 2
     else:
@@ -489,6 +491,8 @@ def render(nodes, board_c, cells=None, colour=None, layout=None, title=None,
 #: Columns the vertical scale spends right of the board: two of block,
 #: a space, and the widest label (' -20 C').
 RAIL_W = 9
+#: The temperatures the scale names, C.
+RAIL_MARKS = (100, 80, 60, 40, 20, 0, -20)
 
 
 def _swatch(celsius, row, col):
@@ -511,7 +515,7 @@ def _rail(rows, colour):
     """
     lo, hi = ansi.THERMAL_MIN, ansi.THERMAL_MAX
     marks = {}
-    for t in (100, 80, 60, 40, 20, 0, -20):
+    for t in RAIL_MARKS:
         at = int(round((hi - t) / float(hi - lo) * (rows - 1)))
         marks.setdefault(at, ' %d C' % t)
     out = []

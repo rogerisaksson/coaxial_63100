@@ -46,7 +46,7 @@ AERO_MESH = {}
 
 def _bow(s, carbon, spat):
     """A main leg, `s` its side: its bow in BOW_N pieces from the belly to its spat, its wheel,
-    and its spat in `spat` (None: none)."""
+    and its spat in `spat` (None: none). known(form: the wheel's width, a share of its radius)."""
     y, x = STRUT_Z[1], s * SKID_X
     z = GEAR_MAIN_Z + FOOT_M - WHEEL_R
     rx, ry, rz = (K * r for r in form.SPAT)
@@ -65,7 +65,9 @@ def _bow(s, carbon, spat):
 
 
 def _tail_wheel(carbon):
-    """The tail wheel on its leaf from under the rudder's hinge."""
+    """The tail wheel on its leaf from under the rudder's hinge.
+
+    known(form: the leaf's root on the form, the wheel's width in its radius)."""
     y, z = STRUT_Z[0], GEAR_TAIL_Z + FOOT_M - TAIL_WHEEL_R
     root = form.body(form.RUDDER_X + 0.21, form.RUDDER_Y - 0.06, 0.0, K)
     return [('tail_leaf', shapes.strut(root, (0.0, y, z), BOW_R, carbon)),
@@ -154,7 +156,9 @@ def _span(lo, hi, step):
 
 
 def _wing():
-    """The wing ahead of the ailerons' hinge, through the fuselage tip to tip, lettered on top."""
+    """The wing ahead of the ailerons' hinge, through the fuselage tip to tip, lettered on top.
+
+    known(form: the stations the wing is cut at, m apart)."""
     side = sorted(set(_span(0.0, LETTER_X, 0.05) + _span(LETTER_X, LETTER_X + _WIDE * PX_W, PX_W)
                       + _span(LETTER_X + _WIDE * PX_W, AIL_OUT, 0.05) + [AIL_IN - 1e-4, AIL_IN + 1e-4]
                       + [AIL_OUT - 1e-4, AIL_OUT + 1e-4] + _span(AIL_OUT + 1e-4, HALF_SPAN, 0.02)))
@@ -164,7 +168,9 @@ def _wing():
 
 
 def _aileron(s):
-    """The aileron on side `s`, about its hinge's inner end."""
+    """The aileron on side `s`, about its hinge's inner end.
+
+    known(form: the stations the aileron is cut at, m apart)."""
     from coaxial.model.blocks import numpy as np
     stations = [s * a for a in _span(AIL_IN, AIL_OUT, 0.06)]
     if s < 0:
@@ -191,7 +197,9 @@ def _stab_place(s, y, t):
 
 
 def _stab():
-    """The stabiliser ahead of the elevator's hinge, tip to tip."""
+    """The stabiliser ahead of the elevator's hinge, tip to tip.
+
+    known(form: the stations and the rows the stabiliser is cut at, m)."""
     side = _span(0.0, K * form.STAB_Z, 0.04)
     rows = [K * (form.STAB_LE[0] + 0.1) - d for d in (0.0, 0.01, 0.025, 0.045, 0.07, 0.095, 0.12)]
     return shapes.surface(sorted(set([-s for s in side] + side)), rows,
@@ -199,7 +207,9 @@ def _stab():
 
 
 def _elevator_mesh():
-    """The elevator's halves behind their hinge, about it."""
+    """The elevator's halves behind their hinge, about it.
+
+    known(form: the stations and the rows the halves are cut at, m)."""
     from coaxial.model.blocks import numpy as np
     rows = [ELEV_AT[1] - d for d in (0.0, 0.02, 0.045, 0.07, 0.1, 0.13)]
     halves = [shapes.surface([s * a for a in _span(K * form.ELEV_Z, K * form.STAB_Z, 0.05)][::int(s)], rows,
@@ -209,6 +219,7 @@ def _elevator_mesh():
 
 
 def _fin_half(h, y):
+    """Half the fin's thickness, m, at `y` along it, `h` over the thrust line: known(form: 3 % of its chord at the thinnest)."""
     up = form.THRUST_Y + h / K
     le, te = (K * e for e in form.fin_edges(up))
     thick = max(0.03, form.FIN_T[0] - form.FIN_T[1] * (up - form.FIN_Y))
@@ -220,7 +231,9 @@ def _fin_place(h, y, t):
 
 
 def _fin():
-    """The fin ahead of the rudder's hinge, from inside the fuselage to its top."""
+    """The fin ahead of the rudder's hinge, from inside the fuselage to its top.
+
+    known(form: the heights and the rows the fin is cut at, m)."""
     heights = _span(K * (form.FIN_Y - form.THRUST_Y), K * (form.TOP_Y - form.THRUST_Y), 0.035)
     rows = [K * (form.FIN_LE[0] + 0.1) - d for d in (0.0, 0.015, 0.035, 0.06, 0.09, 0.12, 0.17)]
     return shapes.surface(heights, rows, lambda h: (K * form.fin_edges(form.THRUST_Y + h / K)[0], RUDDER_AT[1]),
@@ -228,7 +241,9 @@ def _fin():
 
 
 def _rudder_mesh():
-    """The rudder behind its hinge from the fuselage's end to the top, about the hinge."""
+    """The rudder behind its hinge from the fuselage's end to the top, about the hinge.
+
+    known(form: the heights and the rows the rudder is cut at, m)."""
     from coaxial.model.blocks import numpy as np
     heights = _span(K * (form.RUDDER_Y - form.THRUST_Y), K * (form.TOP_Y - form.THRUST_Y), 0.035)
     rows = [RUDDER_AT[1] - d for d in (0.0, 0.02, 0.05, 0.08, 0.11, 0.14)]
@@ -244,7 +259,7 @@ RUDDER_AT = (0.0, K * form.RUDDER_X, 0.0)
 
 def _fuselage():
     """The fuselage lofted through the form's sections, tail to cowl: its cowl amber, its canopy
-    glass."""
+    glass. known(form: the tail's end, the form's units)."""
     from coaxial.model.blocks import numpy as np
     rings = []
     for x, low, high, widths in form.SECTIONS[::-1]:
@@ -272,7 +287,9 @@ def _fuselage():
 
 
 def _spinner():
-    """The spinner from the cowl's face over both hubs to its tip."""
+    """The spinner from the cowl's face over both hubs to its tip.
+
+    known(form: its rings along the nose, m, their radii in shares of the widest's)."""
     r, y0, tip = K * 0.65, K * form.COWL_X, PROP_Y + 0.004 + 0.086
     rings = [(y0, 0.9 * r, 0.9 * r), (y0 + 0.004, r, r), (PROP_Y + 0.004, r, r)] + [
         (PROP_Y + 0.004 + 0.086 * f, r * math.sqrt(1.0 - f * f), r * math.sqrt(1.0 - f * f))
@@ -302,7 +319,7 @@ WING_Z, TAIL_END = _wing_place(0.0, 0.0, 0.0)[2], K * form.RUDDER_X
 def _aero_parts(see='shell'):
     """[(name, mesh)]: the aerobat airframe in its body axes; `see` a layer: the airframe its
     longerons, firewall, spars and ribs, the pack under the canopy, bare the shafts, the spars
-    and the keel's line."""
+    and the keel's line. known(form: the shafts', spars', longerons', ribs' and pack's sizes and places, m)."""
     carbon, accent = paint(CARBON), paint(RED)
     shell, frame = see == 'shell', see != 'bare'
     stack, aft = _stack()
@@ -360,16 +377,20 @@ def aero_mesh(which, see='shell'):
     return got
 
 
+#: How far the stick's end throws a surface, degrees: an aileron, the elevator and the rudder.
+THROW_AIL, THROW_TAIL = 32.0, 36.0
+
+
 def posed(pose, rotors, dense, see='shell'):
     """(positions, normals, uv, materials, index) in the world: the aerobat airframe at its true
     physical `pose['turn']`, its slow tractor propeller, and its surfaces turned about their
     hinges."""
     _throt, elev, ail, rud = pose.get('controls', (0.0, 0.0, 0.0, 0.0))
     parts = [
-        ('ail_l', shapes.turn_about(AIL_AXIS[0], -32.0 * float(ail)), AIL_AT[0]),
-        ('ail_r', shapes.turn_about(AIL_AXIS[1], 32.0 * float(ail)), AIL_AT[1]),
-        ('elev', shapes.turn_about('x', 36.0 * float(elev)), ELEV_AT),
-        ('rud', shapes.turn_about('z', 36.0 * float(rud)), RUDDER_AT),
+        ('ail_l', shapes.turn_about(AIL_AXIS[0], -THROW_AIL * float(ail)), AIL_AT[0]),
+        ('ail_r', shapes.turn_about(AIL_AXIS[1], THROW_AIL * float(ail)), AIL_AT[1]),
+        ('elev', shapes.turn_about('x', THROW_TAIL * float(elev)), ELEV_AT),
+        ('rud', shapes.turn_about('z', THROW_TAIL * float(rud)), RUDDER_AT),
     ]
     if rotors:
         angle, w = float(rotors[0][0]), float(rotors[0][1])
@@ -380,7 +401,9 @@ def posed(pose, rotors, dense, see='shell'):
     return pose_meshes(pose, rotors, dense, aero_mesh('frame', see), moving)
 
 
+#: The propeller's swept disc, laid once, and how many dots round its rim.
 _PROP_RING = None
+RING_N = 96
 
 
 def _discs(pose, rotors, m, cam, centre):
@@ -390,7 +413,7 @@ def _discs(pose, rotors, m, cam, centre):
     ring = _PROP_RING
     if ring is None:
         from coaxial.model.blocks import numpy as np
-        k = np.arange(96) * (2.0 * math.pi / 96)
+        k = np.arange(RING_N) * (2.0 * math.pi / RING_N)
         ring = _PROP_RING = np.stack([np.cos(k), np.zeros_like(k), np.sin(k)], 1) * PROP_R
     return swept_rings(pose, (((ring, (0.0, PROP_Y, 0.0)), rotors[0]),), m, cam, centre) if rotors else []
 

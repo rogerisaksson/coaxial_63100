@@ -15,16 +15,31 @@ SIGHT = 3.75
 BLADES_RAD_S, RIM_EVERY = 20.0, 2
 RIM_INK = (120, 132, 150)
 _WORKER_CUT = [None]
+#: The temperature, C, where none is told, and the pack's voltage, V.
+ROOM_C, PACK_V = 25.0, 58.0
+#: The film's holes beside the gimbal's picture: how fast they run, Hz, hovering and for each m/s more.
+FILM_HZ, FILM_OF_MS = 1.8, 0.55
+#: The thermal camera's grade, raster_retro.c's flir_grade's: the heat over the room's at which it is at its hottest, C; a
+#: colour's warmth by its red over its blue and over its green; a pixel's heat: every one's, its light's share and what
+#: that gains at the hottest, its warmth's and what that gains.
+FLIR_SPAN_C, WARM_RB, WARM_RG = 65.0, 0.95, 0.35
+HEAT, HEAT_LIGHT, HEAT_LIGHT_HOT, HEAT_WARM, HEAT_WARM_HOT = 0.14, 0.36, 0.16, 0.65, 0.55
+#: ... and its palette's four stretches of that heat: where the second to the fourth start and how long each is, and a
+#: channel's bytes at the coldest and what each stretch takes it up or down by.
+FLIR_AT1, FLIR_AT2, FLIR_AT3, FLIR_LONG, FLIR_LONG2, FLIR_LONG3 = 0.28, 0.56, 0.82, 0.28, 0.26, 0.18
+RED_COLD, RED0, RED1, RED2, RED3 = 12.0, 48.0, 136.0, 54.0, 5.0
+GREEN_COLD, GREEN0, GREEN1, GREEN2, GREEN3 = 14.0, 10.0, 18.0, 128.0, 80.0
+BLUE_COLD, BLUE0, BLUE1, BLUE2, BLUE3 = 52.0, 78.0, 38.0, 68.0, 206.0
 
 
 def resolve_inset(spec, pose, yaw, pitch, width, height, gate, *, line_, field, clock):
     """Expand compact `_craft_inset` worker descriptor off the UI thread, or pass regular dicts through."""
     if not isinstance(spec, dict) or '_craft_inset' not in spec:
-        return spec, False, 25.0
+        return spec, False, ROOM_C
     raw = spec['_craft_inset']
     aim, c_on, f_on, r_on, h_on, r_lite, labels, i_max, i_wep, rec_cells, cut = raw[:11]
     vu_on, hex_on, flir_on, volts, peak_c = (raw[11:16] if len(raw) >= 16
-                                             else (False, False, False, 58.0, 25.0))
+                                             else (False, False, False, PACK_V, ROOM_C))
     board_c = float(raw[16]) if len(raw) >= 17 else float(peak_c)
     worst_soa = float(raw[17]) if len(raw) >= 18 else 0.0
     tx_on = bool(raw[18]) if len(raw) >= 19 else False
@@ -51,7 +66,7 @@ def resolve_inset(spec, pose, yaw, pitch, width, height, gate, *, line_, field, 
         title, note = avionics_retro.gimbal_chrome(gate, dist, clock, onboard.FIELD_DEG, rf_stress=rf_s)
         out.update(gfx_inset.docked(
             onboard.picture(eye, aim, gate, line_, fld, vel=vel, clock=clock, rf_stress=rf_s),
-            width, height, title, note, sprockets=True, phase=float(clock) * (1.8 + 0.55 * spd)))
+            width, height, title, note, sprockets=True, phase=float(clock) * (FILM_HZ + FILM_OF_MS * spd)))
     if f_on and rotors:
         out.update(foc_panel.docked(rotors, labels, width, height, i_max=i_max, clock=clock, taken=out, i_wep=i_wep))
     if r_on:
@@ -158,24 +173,24 @@ def render_craft(pose, rotors, width, height, yaw, pitch, reach, sight, base_rea
         arrows_fn(pose, thrusts, m, fine, centre) if thrusts is not None else [])
     inset, flir_on, peak_c = resolve_inset(inset, pose, yaw, pitch, width, height, gate, line_=line_, field=course_mod, clock=clock)
     if flir_on:
-        if peak_c <= 25.0 and rotors:
+        if peak_c <= ROOM_C and rotors:
             peak_c = max((float(v) for r in rotors for v in r[2:5] if v is not None), default=25.0)
-        if not c_retro.flir_grade(depth, rgb, peak_c, 25.0):
+        if not c_retro.flir_grade(depth, rgb, peak_c, ROOM_C):
             cov = depth > 0.0
             r0 = rgb[..., 0].astype(float) / 255.0
             g0 = rgb[..., 1].astype(float) / 255.0
             b0 = rgb[..., 2].astype(float) / 255.0
             lum = 0.299 * r0 + 0.587 * g0 + 0.114 * b0
-            hot = min(1.0, max(0.0, (peak_c - 25.0) / 65.0))
-            warm = np.maximum(0.0, (r0 - b0) * 0.95 + (r0 - g0) * 0.35)
-            h_v = np.clip(0.14 + 0.36 * lum + warm * (0.65 + 0.55 * hot) + 0.16 * hot * lum, 0.0, 1.0)
-            t0 = np.clip(h_v / 0.28, 0.0, 1.0)
-            t1 = np.clip((h_v - 0.28) / 0.28, 0.0, 1.0)
-            t2 = np.clip((h_v - 0.56) / 0.26, 0.0, 1.0)
-            t3 = np.clip((h_v - 0.82) / 0.18, 0.0, 1.0)
-            rgb[cov, 0] = np.clip(12.0 + 48.0 * t0 + 136.0 * t1 + 54.0 * t2 + 5.0 * t3 + 0.5, 0, 255).astype(np.uint8)[cov]
-            rgb[cov, 1] = np.clip(14.0 + 10.0 * t0 + 18.0 * t1 + 128.0 * t2 + 80.0 * t3 + 0.5, 0, 255).astype(np.uint8)[cov]
-            rgb[cov, 2] = np.clip(52.0 + 78.0 * t0 - 38.0 * t1 - 68.0 * t2 + 206.0 * t3 + 0.5, 0, 255).astype(np.uint8)[cov]
+            hot = min(1.0, max(0.0, (peak_c - ROOM_C) / FLIR_SPAN_C))
+            warm = np.maximum(0.0, (r0 - b0) * WARM_RB + (r0 - g0) * WARM_RG)
+            h_v = np.clip(HEAT + HEAT_LIGHT * lum + warm * (HEAT_WARM + HEAT_WARM_HOT * hot) + HEAT_LIGHT_HOT * hot * lum, 0.0, 1.0)
+            t0 = np.clip(h_v / FLIR_LONG, 0.0, 1.0)
+            t1 = np.clip((h_v - FLIR_AT1) / FLIR_LONG, 0.0, 1.0)
+            t2 = np.clip((h_v - FLIR_AT2) / FLIR_LONG2, 0.0, 1.0)
+            t3 = np.clip((h_v - FLIR_AT3) / FLIR_LONG3, 0.0, 1.0)
+            rgb[cov, 0] = np.clip(RED_COLD + RED0 * t0 + RED1 * t1 + RED2 * t2 + RED3 * t3 + 0.5, 0, 255).astype(np.uint8)[cov]
+            rgb[cov, 1] = np.clip(GREEN_COLD + GREEN0 * t0 + GREEN1 * t1 + GREEN2 * t2 + GREEN3 * t3 + 0.5, 0, 255).astype(np.uint8)[cov]
+            rgb[cov, 2] = np.clip(BLUE_COLD + BLUE0 * t0 - BLUE1 * t1 - BLUE2 * t2 + BLUE3 * t3 + 0.5, 0, 255).astype(np.uint8)[cov]
     if not world:
         return braille(depth, rgb, np.zeros(depth.shape), width, height, colour, inset,
                        props=own)

@@ -10,6 +10,8 @@ CACHE_DIR = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path
     os.path.abspath(__file__))))), '.cache', 'compiled')
 #: The bare head's mesh and the mechanisms', by the digest of what they are built of.
 BARE_NPZ, MECHA_NPZ = 'head_coax_bare_%s.npz', 'mecha_coax_%s.npz'
+#: A mesh while it is written, beside its place: by its process and its thread.
+WRITTEN_NPZ = '%s.%d.%d.npz'
 
 
 def _sig():
@@ -41,7 +43,7 @@ def bare_mesh():
     got = fterm.weld_part_mesh(bare, (0.0, 0.0, 0.0), voxel_m=0.0032)
     os.makedirs(CACHE_DIR, exist_ok=True)
     arrays: dict[str, Any] = {'c': got[0], 't': got[1], 'u': got[2], 'm': got[3]}
-    tmp = '%s.%d.%d.npz' % (path, os.getpid(), threading.get_ident())
+    tmp = WRITTEN_NPZ % (path, os.getpid(), threading.get_ident())
     try:
         np.savez(tmp, **arrays)
         try:
@@ -75,13 +77,17 @@ _MECHA_PREFIXES = ('clamped', 'covered', 'elbow_', 'foot', 'hip_', 'knee_', 'lea
                    'neck_', 'robot_worn', 'shoulder_', 'trunk_clamped', 'trunk_laid', 'trunk_rods')
 
 
+#: The links' own source, and what of the environment a mesh is built by.
+MECHA_PY, BUILT_BY = 'mecha_coax.py', ('COAXIAL_ROBOT', 'FACE_TUNE_JSON', 'FACE_CONTOURS_JSON')
+
+
 def fast_mesh_stamp():
     """Fast stat-only digest over head/mecha CAD sources + env knobs (zero scipy/mechatronics imports)."""
     host_dir = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
     render_dir = os.path.join(host_dir, 'tools', 'render')
-    mecha_py = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'mecha_coax.py')
+    mecha_py = os.path.join(os.path.dirname(os.path.abspath(__file__)), MECHA_PY)
     h = hashlib.sha256()
-    for env_k in ('COAXIAL_ROBOT', 'FACE_TUNE_JSON', 'FACE_CONTOURS_JSON'):
+    for env_k in BUILT_BY:
         h.update(('%s=%s|' % (env_k, os.environ.get(env_k) or '')).encode('utf-8'))
     paths = [os.path.abspath(__file__), mecha_py]
     if os.path.isdir(render_dir):
@@ -143,6 +149,10 @@ def robot_meshes_current() -> bool:
     return ok
 
 
+#: How far along the warming is told to be as the links, the head's shell and the bare head start, shares of it.
+AT_LINKS, AT_SHELL, AT_BARE = 0.15, 0.40, 0.85
+
+
 def warm_robot_meshes(on_step=None):
     """Build and cache coaxial mechatronics, face partition, and head `.npz` meshes off the UX loop."""
     from coaxial.graphics import mecha_coax
@@ -150,14 +160,14 @@ def warm_robot_meshes(on_step=None):
     if mechatronics.ROBOT == mechatronics.BASE:
         return
     if on_step is not None:
-        on_step(0.15, 'MECHA LINK MESHES')
+        on_step(AT_LINKS, 'MECHA LINK MESHES')
     mecha_coax.meshes()
     if on_step is not None:
-        on_step(0.40, 'FACE PARTITION & HEAD SHELL')
+        on_step(AT_SHELL, 'FACE PARTITION & HEAD SHELL')
     torso_at, neck_at, head_at = _rest_anchors()
     terminal_parts(torso_at, neck_at, head_at)
     if on_step is not None:
-        on_step(0.85, 'BARE GIMBAL HEAD MESH')
+        on_step(AT_BARE, 'BARE GIMBAL HEAD MESH')
     bare_mesh()
     robot_meshes_current()
 

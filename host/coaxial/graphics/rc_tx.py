@@ -47,6 +47,11 @@ TRAIL_LEN = 4
 #: Neutral-zone stick deadband and mechanical thumb/gimbal low-pass time constant (s) to prevent chatter.
 STICK_DEADBAND = 0.12
 STICK_TAU_S = 0.10
+#: A filtered stick this near its middle with the thumb off it is at it; how far off the stick a trail's dot is drawn.
+STICK_SNAP, TRAIL_OFF = 0.025, 0.08
+#: A bipolar stick reads as pushed under this; percent to a unit of a stick's -1..1, the percent it reads as high from and
+#: the most its columns hold.
+NEG_FROM, HALF_PCT, HIGH_PCT, PCT_MOST = 0.15, 50.0, 85, 99
 
 #: Craft short badge, left-stick vertical channel tag, and bipolar collective flag.
 _CRAFT_META = {
@@ -156,10 +161,10 @@ def _smooth_and_record(lx: float, ly: float, rx: float, ry: float, bipolar: bool
     prev = TRAIL['smooth']
     filt = tuple(p + alpha * (r - p) for p, r in zip(prev, raw))
     # Snap tiny residual filter tails cleanly to exact neutral on centered axes.
-    slx = 0.0 if abs(filt[0]) < 0.025 and raw[0] == 0.0 else filt[0]
-    sly = (0.0 if (bipolar and abs(filt[1]) < 0.025 and raw[1] == 0.0) else filt[1])
-    srx = 0.0 if abs(filt[2]) < 0.025 and raw[2] == 0.0 else filt[2]
-    sry = 0.0 if abs(filt[3]) < 0.025 and raw[3] == 0.0 else filt[3]
+    slx = 0.0 if abs(filt[0]) < STICK_SNAP and raw[0] == 0.0 else filt[0]
+    sly = (0.0 if (bipolar and abs(filt[1]) < STICK_SNAP and raw[1] == 0.0) else filt[1])
+    srx = 0.0 if abs(filt[2]) < STICK_SNAP and raw[2] == 0.0 else filt[2]
+    sry = 0.0 if abs(filt[3]) < STICK_SNAP and raw[3] == 0.0 else filt[3]
     out_s = (slx, sly, srx, sry)
     TRAIL['smooth'] = out_s
     TRAIL['t'] = t
@@ -202,7 +207,7 @@ def _render_gimbal(sx: float, sy: float, trail, ratchet: bool):
             put(2, iy, AXIS_INK, 1)
     # Short phosphor trail of recent stick positions (skip jitter dots right on top of the stick crown).
     for tx, ty in list(trail)[:-1]:
-        if math.hypot(tx - sx, ty - sy) >= 0.08:
+        if math.hypot(tx - sx, ty - sy) >= TRAIL_OFF:
             put(cx + tx * rad_x, cy - ty * rad_y, TRAIL_INK, 2)
     # Stick shaft from gimbal center to live tip, plus 3x3 crowned thumb stick tip.
     kx, ky = cx + sx * rad_x, cy - sy * rad_y
@@ -235,13 +240,13 @@ def _put_spans(out: dict, row: int, col0: int, width: int, spans, bg: tuple):
 def _fmt_pct(val: float, bipolar: bool) -> tuple:
     if bipolar:
         pct = int(round(val * 100.0))
-        ink = LCD_NEG_INK if val < -0.15 else (LCD_HI_INK if abs(val) >= HOT_STICK else LCD_INK)
+        ink = LCD_NEG_INK if val < -NEG_FROM else (LCD_HI_INK if abs(val) >= HOT_STICK else LCD_INK)
         if pct == 0:
             return '  0', ink
-        return '%+3d' % max(-99, min(99, pct)), ink
-    pct = int(round((val + 1.0) * 50.0))
-    ink = LCD_HI_INK if pct >= 85 else LCD_INK
-    return '%3d' % max(0, min(99, pct)), ink
+        return '%+3d' % max(-PCT_MOST, min(PCT_MOST, pct)), ink
+    pct = int(round((val + 1.0) * HALF_PCT))
+    ink = LCD_HI_INK if pct >= HIGH_PCT else LCD_INK
+    return '%3d' % max(0, min(PCT_MOST, pct)), ink
 
 
 def docked(sticks: tuple, width: int, height: int, clock: float = 0.0, taken=()) -> dict:

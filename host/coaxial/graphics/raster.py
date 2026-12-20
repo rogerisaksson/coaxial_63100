@@ -81,12 +81,16 @@ SHADE = tuple(
 RUNGS = len(SHADE) - 1
 
 
+#: The threshold mask's file, beside this module.
+BLUENOISE = 'bluenoise64.bin'
+
+
 def _bluenoise():
     """The threshold mask beside this module - `tools/render/bluenoise.py`'s
     output, 64 x 64 ranks 0..4095 by void-and-cluster - as rows.
     """
     path = os.path.join(os.path.dirname(os.path.abspath(__file__)),
-                        'bluenoise64.bin')
+                        BLUENOISE)
     with open(path, 'rb') as f:
         data = f.read()
     n = int(round(math.sqrt(len(data) // 2)))

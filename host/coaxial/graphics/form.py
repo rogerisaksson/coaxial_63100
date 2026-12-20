@@ -26,13 +26,27 @@ from machine.body import figure
 #: rim NECK_M off its narrowest, its jaw JAW_M: where the shoulders end and the head begins.
 #: An arm's share of a corner grows over BLEND_M under its armpit and across its own radius.
 SHARE, NECK_M, JAW_M, BLEND_M = 0.02, 0.035, 0.012, 0.06
+#: The environment's word for the body a figure is formed on.
+FORM_ENV = 'COAXIAL_FORM'
+#: How a body is measured, m: a slab of its arm across its line, as thick as far apart; how much of the arm from the armpit
+#: its girth is told over; the stretch its ankle is sought in, shares of its height.
+ARM_SLAB_M, UPPER_M, ANKLE_FROM, ANKLE_TO = 0.02, 0.08, 0.03, 0.2
+#: ... where its neck's rows begin over its shoulder and its jaw stands over its narrowest where no row tells it; how far
+#: under its crotch its leg's axis is told, under its armpit its trunk's side, and the half height of that slab.
+NECK_OVER_M, JAW_OVER_M, AXIS_UNDER_M, SIDE_UNDER_M, SIDE_SLAB_M = 0.02, 0.03, 0.04, 0.02, 0.015
+#: A capsule of the figure's torso this far ahead is its bust's; the slab its hips' reach is told in, half its height;
+#: half and all of the stretch a bend is blended over, at the crotch and at the elbow, m.
+BUST_AHEAD_M, HIPS_SLAB_M, BEND_HALF_M, BEND_M = 0.03, 0.02, 0.03, 0.06
+#: Where one part is cut from the next, m: a hand over its wrist's joint, a forearm over its elbow's, the head under its
+#: joint and the neck under its own, the torso under its own, the pelvis under its own, a thigh over its knee's.
+CUT_HAND_M, CUT_FOREARM_M, CUT_HEAD_M, CUT_TORSO_M, CUT_PELVIS_M, CUT_KNEE_M = 0.015, 0.03, 0.02, 0.035, 0.11, 0.035
 
 
 def beside(like):
     """Where the body lies that the figure at `like` is formed on: COAXIAL_FORM's file ('none'
     for none), else the first OBJ under a formed/ in a folder beside the figure's; None where
     there is none."""
-    said = os.environ.get('COAXIAL_FORM')
+    said = os.environ.get(FORM_ENV)
     if said is not None:
         return said if os.path.isfile(said) else None
     found = sorted(glob.glob(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(like))), '*', 'formed', '*.obj')))
@@ -83,14 +97,14 @@ def joints(v, t):
     way = np.linalg.svd(own - mid, full_matrices=False)[2][0]
     way = way * (-1.0 if way[1] > 0.0 else 1.0)
     along = (own - mid) @ way
-    at = np.arange(along.min(), along.max(), 0.02)
-    seen = [k for k, a in enumerate(at) if (np.abs(along - a) < 0.02).any()]
-    line = np.array([own[np.abs(along - at[k]) < 0.02].mean(axis=0) for k in seen])
+    at = np.arange(along.min(), along.max(), ARM_SLAB_M)
+    seen = [k for k, a in enumerate(at) if (np.abs(along - a) < ARM_SLAB_M).any()]
+    line = np.array([own[np.abs(along - at[k]) < ARM_SLAB_M].mean(axis=0) for k in seen])
 
     def on(a):
         return np.array([np.interp(a, at[seen], line[:, k]) for k in range(3)])
     top, tip = (armpit - mid[1]) / way[1], float(along.max())
-    girth = float(np.median(np.linalg.norm(np.cross(own[along < top + 0.08] - mid, way), axis=1)))
+    girth = float(np.median(np.linalg.norm(np.cross(own[along < top + UPPER_M] - mid, way), axis=1)))
     # The shoulder's joint: up the upper arm's own line from its armpit - the whole arm's leans
     # with its forearm, and stood the joint 44 mm further back -, a radius under
     # the shoulder's top over it.
@@ -99,20 +113,20 @@ def joints(v, t):
     over = v[np.hypot(v[:, 0] - head[0], v[:, 2] - head[2]) < girth, 1].max()
     shoulder = head + rise * (over - girth - head[1]) / rise[1]
     leg = v[(v[:, 0] > 0.0) & (v[:, 1] < crotch) & ~in_arm]
-    ankle = min(((np.ptp(s[:, 0]), y) for y, s in slices(leg, 1, 0.03 * crown, 0.2 * crown) if len(s)))[1]
+    ankle = min(((np.ptp(s[:, 0]), y) for y, s in slices(leg, 1, ANKLE_FROM * crown, ANKLE_TO * crown) if len(s)))[1]
 
     def axis(y):
         s = leg[np.abs(leg[:, 1] - y) < 0.01]
         return (float(s[:, 0].min() + s[:, 0].max()) / 2.0, float(s[:, 2].min() + s[:, 2].max()) / 2.0)
     hip, trunk = float(crotch + HIP_UP * crown), v[~in_arm]
     bust = max(np.arange(hip + 0.1, shoulder[1] - girth, 0.01), key=lambda y: (extent(trunk, y, 0.01) or (0.0, -1.0))[1])
-    rows = [(y, *got) for y in np.arange(shoulder[1] + 0.02, crown - 0.1, 0.01) for got in [extent(trunk, y, 0.01)] if got]
+    rows = [(y, *got) for y in np.arange(shoulder[1] + NECK_OVER_M, crown - 0.1, 0.01) for got in [extent(trunk, y, 0.01)] if got]
     narrow = min(rows, key=lambda row: row[1])
     base = next(y for y, wide, _f, _b in rows if wide < narrow[1] + NECK_M)
-    jaw = next((y for y, wide, _f, _b in rows if y > narrow[0] and wide > narrow[1] + JAW_M), narrow[0] + 0.03)
+    jaw = next((y for y, wide, _f, _b in rows if y > narrow[0] and wide > narrow[1] + JAW_M), narrow[0] + JAW_OVER_M)
     return {'crown': crown, 'crotch': float(crotch), 'hip': hip, 'knee': (hip + float(ankle)) / 2.0, 'ankle': float(ankle),
-            'leg': axis(crotch - 0.04), 'foot': axis(ankle), 'bust': float(bust), 'armpit': armpit, 'girth': girth,
-            'side': (extent(trunk, armpit - 0.02, 0.015) or (shoulder[0] - girth,))[0],
+            'leg': axis(crotch - AXIS_UNDER_M), 'foot': axis(ankle), 'bust': float(bust), 'armpit': armpit, 'girth': girth,
+            'side': (extent(trunk, armpit - SIDE_UNDER_M, SIDE_SLAB_M) or (shoulder[0] - girth,))[0],
             'arm': (shoulder, on(top + ELBOW * (tip - top)), on(top + WRIST * (tip - top)), on(tip)), 'arms': in_arm,
             'neck': (float(base), float(jaw), (narrow[2] + narrow[3]) / 2.0)}
 
@@ -139,19 +153,19 @@ def fitted(v, j):
     hip, knee, ankle = (at['left_' + seg] for seg in ('thigh', 'shank', 'foot'))
     joint, elbow, wrist = (at['left_' + seg] for seg in ('upper_arm', 'forearm', 'hand'))
     (s, e, w, _tip), (base, jaw, spine) = j['arm'], j['neck']
-    high = at['torso'][1] + next(f[1] for seg, _r, f, _to in figure.BODY if seg == 'torso' and f[2] > 0.03)
+    high = at['torso'][1] + next(f[1] for seg, _r, f, _to in figure.BODY if seg == 'torso' and f[2] > BUST_AHEAD_M)
     x, y, z = v[:, 0], v[:, 1], v[:, 2]
     up = np.interp(y, [j['ankle'], j['knee'], j['hip'], j['bust'], s[1], base, jaw],
                    [ankle[1], knee[1], hip[1], high, joint[1], at['neck'][1], at['head'][1]])
     # The body's hips and legs no wider than the robot's own (`figure.BODY`: a thigh's reach
     # aside of its hip's joint); its trunk across by the robot's joints' places over its own.
-    out = float(np.abs(x[(np.abs(y - j['crotch']) < 0.02) & ~j['arms']]).max()) - j['leg'][0]
+    out = float(np.abs(x[(np.abs(y - j['crotch']) < HIPS_SLAB_M) & ~j['arms']]).max()) - j['leg'][0]
     slim = min(1.0, max(abs(f[0]) + r for seg, r, f, _to in figure.BODY if seg == 'thigh') / out)
     across = ((hip[0] + slim * out) / (out + j['leg'][0]), joint[0] / s[0])
     lx, lz = (np.interp(y, [j['ankle'], j['hip']], [j['foot'][i], j['leg'][i]]) for i in (0, 1))
     lean = np.interp(y, [j['hip'], s[1], base], [0.0, joint[2] - s[2] + j['leg'][1], at['head'][2] - spine + j['leg'][1]])
     trunk = np.stack([np.interp(y, [j['hip'], s[1]], across) * x, up, z - j['leg'][1] + lean], 1)
-    legs = np.clip((j['crotch'] + 0.03 - y) / 0.06, 0.0, 1.0)[:, None]
+    legs = np.clip((j['crotch'] + BEND_HALF_M - y) / BEND_M, 0.0, 1.0)[:, None]
     body = legs * np.stack([np.sign(x) * (hip[0] + slim * (np.abs(x) - lx)), up, slim * (z - lz)], 1) + (1.0 - legs) * trunk
     # The arms, the left's and the right's its mirror: along the arm's line from its shoulder.
     p = v * (np.sign(x)[:, None] * (1.0, 0.0, 0.0) + (0.0, 1.0, 1.0))
@@ -159,7 +173,7 @@ def fitted(v, j):
     upper, fore = float((e - s) @ ways[0]), float((w - e) @ ways[1])
     long_u, long_f = float(np.linalg.norm(elbow - joint)), float(np.linalg.norm(wrist - elbow))
     a = np.where((p - e) @ ways[1] > 0.0, upper + (p - e) @ ways[1], (p - s) @ ways[0])
-    bent = np.clip((a - upper + 0.03) / 0.06, 0.0, 1.0)[:, None]
+    bent = np.clip((a - upper + BEND_HALF_M) / BEND_M, 0.0, 1.0)[:, None]
     off = (1.0 - bent) * (p - s - np.outer((p - s) @ ways[0], ways[0])) + bent * (p - e - np.outer((p - e) @ ways[1], ways[1]))
     off = (1.0 - bent) * off @ _turn(ways[0], ways[2]).T + bent * off @ _turn(ways[1], ways[3]).T
     along = np.where(a < upper, a * long_u / upper, np.where(
@@ -197,12 +211,12 @@ def worn(like):
                    for a, b in (('upper_arm', 'forearm'), ('forearm', 'hand')))
     mid, reach = rest[t].mean(axis=1), along[t].mean(axis=1)
     side = np.where(mid[:, 0] > 0.0, 'left_', 'right_')
-    limb = np.where(reach > upper + fore - 0.015, 'hand', np.where(reach > upper - 0.03, 'forearm', 'upper_arm'))
-    high = np.where(mid[:, 1] > frames['head'][0][1] - 0.02, 'head', np.where(
-        mid[:, 1] > frames['neck'][0][1] - 0.02, 'neck', np.where(
-            mid[:, 1] > frames['torso'][0][1] - 0.035, 'torso', np.where(
-                mid[:, 1] > -0.11, 'pelvis', np.where(
-                    mid[:, 1] > frames['left_shank'][0][1] + 0.035, 'thigh', 'shank')))))
+    limb = np.where(reach > upper + fore - CUT_HAND_M, 'hand', np.where(reach > upper - CUT_FOREARM_M, 'forearm', 'upper_arm'))
+    high = np.where(mid[:, 1] > frames['head'][0][1] - CUT_HEAD_M, 'head', np.where(
+        mid[:, 1] > frames['neck'][0][1] - CUT_HEAD_M, 'neck', np.where(
+            mid[:, 1] > frames['torso'][0][1] - CUT_TORSO_M, 'torso', np.where(
+                mid[:, 1] > -CUT_PELVIS_M, 'pelvis', np.where(
+                    mid[:, 1] > frames['left_shank'][0][1] + CUT_KNEE_M, 'thigh', 'shank')))))
     seg = np.where(reach > -0.5, np.char.add(side, limb), np.where(
         np.isin(high, ('thigh', 'shank')), np.char.add(side, high), high))
     keep = (seg != 'head') & (v[t][:, :, 1].min(axis=1) >= j['ankle'])

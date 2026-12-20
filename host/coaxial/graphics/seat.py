@@ -24,6 +24,21 @@ STACK = ('drive_', 'inv_', 'gear_', 'bolts_')
 BEND: tuple = ()
 AROUND, SWUNG, SPACING = 96, 21, AIR_M
 _SCULPT_CACHE: dict = {}
+#: What stands near enough to a place to be measured from it, m: its height and its turn within the first of the joint's
+#: round, its box within the second; and how many corners of it at a time.
+LOOK_M, BOX_M, CHUNK = 0.025, 0.02, 2000
+#: The step a surface's slope is told over, m.
+SLOPE_M = 0.0016
+#: The perimeter's, m: how deep the drives' rear is, how much over the cleft's middle it may stand, its air off the pelvis
+#: past AIR_M, and off the other side: that side's own reach and the air past AIR_M; then its tries, what a place too near
+#: shrinks by in each, and the passes it is smoothed by, more until SOFT_TILL.
+REAR_M, CLEFT_OVER_M, PELVIS_AIR_M, OTHER_M, OTHER_AIR_M = 0.032, 0.002, 0.0032, 0.0048, 0.0006
+TRIES, SHRINK, SOFT, SOFT_TILL = 18, 0.94, 40, 14
+#: The net's, m: how far past the rim's inner edge and short of its outer one its seam runs, how far out a cell is left
+#: off, its air off the pelvis past AIR_M, and the other side's reach and the air past that.
+SEAM_IN_M, SEAM_OUT_M, OFF_M, NET_AIR_M, NET_OTHER_M, NET_OTHER_AIR_M = 0.0026, 0.0036, 0.002, 0.0006, 0.0055, 0.0008
+#: The share of x in a normal from which a ring about it is laid by y.
+ALONG_X = 0.85
 
 
 def _dense(meshes, step=SPACING):
@@ -55,11 +70,11 @@ def _min_dist_yaw(pts, frame, joint, reach_yaw):
     if not len(pts):
         return near2, x_min
     if len(frame):
-        y_lo, y_hi = float(pts[:, 1].min()) - 0.025, float(pts[:, 1].max()) + 0.025
+        y_lo, y_hi = float(pts[:, 1].min()) - LOOK_M, float(pts[:, 1].max()) + LOOK_M
         rp = np.hypot(pts[:, 0] - joint[0], pts[:, 2] - joint[2])
         rf = np.hypot(frame[:, 0] - joint[0], frame[:, 2] - joint[2])
         frame = frame[(frame[:, 1] >= y_lo) & (frame[:, 1] <= y_hi)
-                      & (rf >= float(rp.min()) - 0.025) & (rf <= float(rp.max()) + 0.025)]
+                      & (rf >= float(rp.min()) - LOOK_M) & (rf <= float(rp.max()) + LOOK_M)]
     for turn in np.radians(np.linspace(-reach_yaw, reach_yaw, SWUNG)):
         c_t, s_t = math.cos(turn), math.sin(turn)
         rel = pts[:, [0, 2]] - joint[[0, 2]]
@@ -67,15 +82,17 @@ def _min_dist_yaw(pts, frame, joint, reach_yaw):
                       joint[2] + rel[:, 1] * c_t - rel[:, 0] * s_t], 1)
         x_min = np.minimum(x_min, p[:, 0])
         if len(frame):
-            box = frame[((frame > p.min(axis=0) - 0.02) & (frame < p.max(axis=0) + 0.02)).all(axis=1)]
-            for chunk in (c for c in np.array_split(box, max(1, len(box) // 2000)) if len(c)):
+            box = frame[((frame > p.min(axis=0) - BOX_M) & (frame < p.max(axis=0) + BOX_M)).all(axis=1)]
+            for chunk in (c for c in np.array_split(box, max(1, len(box) // CHUNK)) if len(c)):
                 d = p[:, None, :] - chunk[None, :, :]
                 near2 = np.minimum(near2, (d * d).sum(axis=2).min(axis=1))
     return np.sqrt(near2), x_min
 
 
 def _analytic_dome(rear_core, drv_pts):
-    """Build C-infinity quartic gluteal dome `(bounds, depth_z, normal_at)` clearing `drv_pts` without grid kinks."""
+    """Build C-infinity quartic gluteal dome `(bounds, depth_z, normal_at)` clearing `drv_pts` without grid kinks.
+
+    known(form: the dome's bounds and clearances, m, its apex, its quartic)."""
     from coaxial.model.blocks import numpy as np
     sx0, sx1 = float(rear_core[:, 0].min()), float(rear_core[:, 0].max())
     sy0, sy1 = float(rear_core[:, 1].min()), float(rear_core[:, 1].max())
@@ -125,7 +142,7 @@ def _analytic_dome(rear_core, drv_pts):
         return z_apex + _rise(x, y)
 
     def normal_at(x, y):
-        eps = 0.0016
+        eps = SLOPE_M
         dz_dx = (depth_z(x + eps, y) - depth_z(x - eps, y)) / (2.0 * eps)
         dz_dy = (depth_z(x, y + eps) - depth_z(x, y - eps)) / (2.0 * eps)
         n = np.stack([dz_dx, dz_dy, -np.ones_like(dz_dx)], -1)
@@ -135,7 +152,9 @@ def _analytic_dome(rear_core, drv_pts):
 
 
 def _contour_xy(bounds):
-    """Strictly smooth convex ovoid gluteal outline `(t, dx_nom, dy_nom)` free of figure-8 kinks."""
+    """Strictly smooth convex ovoid gluteal outline `(t, dx_nom, dy_nom)` free of figure-8 kinks.
+
+    known(form: its half axes' room, m, its taper and its superellipse's power)."""
     from coaxial.model.blocks import numpy as np
     cx, cy, cx_s, _cy_s, r_s, _sx0, x_in, x_out, y_bot, y_top, w_hc = bounds
     t = np.arange(AROUND) * (2.0 * math.pi / AROUND)
@@ -177,27 +196,27 @@ def _sculpt(side, drive, pelvis):
     all_drv = [(c, t_) for _n, c, t_ in named_drv]
     roll_pts = [c for n, c, _t in named_drv if 'roll' in n]
     core_pts = np.vstack(roll_pts if roll_pts else [c for c, _t in all_drv])
-    rear_core = core_pts[core_pts[:, 2] <= float(core_pts[:, 2].min()) + 0.032]
+    rear_core = core_pts[core_pts[:, 2] <= float(core_pts[:, 2].min()) + REAR_M]
     drv_pts = _dense(all_drv, step=0.003)
     frame = _dense([(np.asarray(c, float) * flip, np.asarray(t_)) for c, t_ in pelvis], step=0.003)
     joint, reach_yaw = np.asarray(drive[1], float) * flip, max(abs(x) for x in drives.TRAVEL['hip_yaw'])
     bounds, depth_z, normal_at = _analytic_dome(rear_core, drv_pts)
     cx, cy, sx0 = bounds[0], bounds[1], bounds[5]
     t, dx_nom, dy_nom = _contour_xy(bounds)
-    x_contra_lim = -(sx0 + 0.0048) + AIR_M + 0.0006
+    x_contra_lim = -(sx0 + OTHER_M) + AIR_M + OTHER_AIR_M
     scales = np.ones(AROUND)
-    for it in range(18):
+    for it in range(TRIES):
         ox, oy = cx + scales * dx_nom, cy + scales * dy_nom
         oz, on = depth_z(ox, oy), normal_at(ox, oy)
         p_f, p_b = np.stack([ox, oy, oz], 1), np.stack([ox, oy, oz], 1) - RIM_T * on
         d_f, x_f = _min_dist_yaw(p_f, frame, joint, reach_yaw)
         d_b, x_b = _min_dist_yaw(p_b, frame, joint, reach_yaw)
-        bad = (p_f[:, 0] < CLEFT - 0.002) | (p_b[:, 0] < CLEFT - 0.002) | (x_f < x_contra_lim) | (x_b < x_contra_lim)
+        bad = (p_f[:, 0] < CLEFT - CLEFT_OVER_M) | (p_b[:, 0] < CLEFT - CLEFT_OVER_M) | (x_f < x_contra_lim) | (x_b < x_contra_lim)
         if len(frame):
-            bad |= (d_f < AIR_M + 0.0032) | (d_b < AIR_M + 0.0032)
+            bad |= (d_f < AIR_M + PELVIS_AIR_M) | (d_b < AIR_M + PELVIS_AIR_M)
         if not bad.any():
             break
-        scales = _smooth_periodic(np.where(bad, scales * 0.94, scales), passes=40 if it < 14 else 16)
+        scales = _smooth_periodic(np.where(bad, scales * SHRINK, scales), passes=SOFT if it < SOFT_TILL else 16)
     scales = _smooth_periodic(scales, passes=32)
     ox, oy = cx + scales * dx_nom, cy + scales * dy_nom
     oz, on = depth_z(ox, oy), normal_at(ox, oy)
@@ -207,7 +226,7 @@ def _sculpt(side, drive, pelvis):
     in_xy /= np.maximum(np.linalg.norm(in_xy, axis=1, keepdims=True), 1e-9)
     in_sign = np.sign((in_xy * np.stack([cx - ox, cy - oy], 1)).sum(1, keepdims=True))
     in_xy *= np.where(in_sign == 0.0, 1.0, in_sign)
-    eps = 0.0016
+    eps = SLOPE_M
     dz_din = (depth_z(ox + eps * in_xy[:, 0], oy + eps * in_xy[:, 1]) - oz) / eps
     step_2d = RIM_W / np.sqrt(1.0 + dz_din * dz_din)
     ix = _smooth_periodic(ox + step_2d * in_xy[:, 0], passes=10)
@@ -251,7 +270,7 @@ def plate(side, drive, pelvis=()):
     cx, cy, ix, iy, ox, oy = g['cx'], g['cy'], g['ix'], g['iy'], g['ox'], g['oy']
     r_in = np.hypot(ix - cx, iy - cy)
     r_out = np.hypot(ox - cx, oy - cy)
-    r_seam = np.minimum(r_in + 0.0026, r_out - 0.0036)
+    r_seam = np.minimum(r_in + SEAM_IN_M, r_out - SEAM_OUT_M)
     ang_in = np.arctan2(iy - cy, ix - cx) % (2.0 * math.pi)
     order = np.argsort(ang_in)
     ang_pad = np.r_[ang_in[order][-1] - 2.0 * math.pi, ang_in[order], ang_in[order][0] + 2.0 * math.pi]
@@ -274,7 +293,7 @@ def plate(side, drive, pelvis=()):
     for mx, my in mids:
         cell = np.array([cx + mx, cy + my]) + ring_xy
         fc = eval_f(cell)
-        if (fc <= -0.002).all():
+        if (fc <= -OFF_M).all():
             continue
         if (fc >= 0.0).all():
             for q in quads:
@@ -288,13 +307,13 @@ def plate(side, drive, pelvis=()):
     area2 = np.abs((tri_2d[:, 1, 0] - tri_2d[:, 0, 0]) * (tri_2d[:, 2, 1] - tri_2d[:, 0, 1])
                    - (tri_2d[:, 2, 0] - tri_2d[:, 0, 0]) * (tri_2d[:, 1, 1] - tri_2d[:, 0, 1]))
     tri_2d = tri_2d[area2 > 1e-10]
-    x_contra_lim = -(g['sx0'] + 0.0055) + AIR_M + 0.0008
+    x_contra_lim = -(g['sx0'] + NET_OTHER_M) + AIR_M + NET_OTHER_AIR_M
     flat_xy = tri_2d.reshape(-1, 2)
     z_v, n_v = g['depth_z'](flat_xy[:, 0], flat_xy[:, 1]), g['normal_at'](flat_xy[:, 0], flat_xy[:, 1])
     pts_3d = np.stack([flat_xy[:, 0], flat_xy[:, 1], z_v], 1) - 0.0006 * n_v
     if len(pts_3d):
         d_pel, x_pel = _min_dist_yaw(pts_3d, g['frame'], g['joint'], g['reach_yaw'])
-        keep = ((d_pel >= AIR_M + 0.0006) & (x_pel >= x_contra_lim)).reshape(-1, 3).all(axis=1)
+        keep = ((d_pel >= AIR_M + NET_AIR_M) & (x_pel >= x_contra_lim)).reshape(-1, 3).all(axis=1)
         pts_3d = pts_3d.reshape(-1, 3, 3)[keep].reshape(-1, 3)
         n_v = n_v.reshape(-1, 3, 3)[keep].reshape(-1, 3)
     pts_u, inv = np.unique(np.round(pts_3d, 7), axis=0, return_inverse=True)
@@ -321,13 +340,13 @@ def _strip(ring_a, ring_b, mat):
 
 def _prism_hex(centre, normal, radius, z0, z1, mat):
     from coaxial.model.blocks import numpy as np
-    ref = np.array([1.0, 0.0, 0.0]) if abs(normal[0]) < 0.85 else np.array([0.0, 1.0, 0.0])
+    ref = np.array([1.0, 0.0, 0.0]) if abs(normal[0]) < ALONG_X else np.array([0.0, 1.0, 0.0])
     e1 = np.cross(normal, ref)
     e1 /= np.linalg.norm(e1)
     e2 = np.cross(normal, e1)
     ang = np.arange(6) * (math.pi / 3.0)
     ring = radius * (np.outer(np.cos(ang), e1) + np.outer(np.sin(ang), e2))
-    corners = np.vstack([centre + z0 * normal + ring, centre + z1 * normal + 0.88 * ring,
+    corners = np.vstack([centre + z0 * normal + ring, centre + z1 * normal + 0.88 * ring,  # known(form: the stud's chamfer)
                          (centre + z0 * normal)[None], (centre + z1 * normal)[None]])
     tris = [row for i in range(6) for j in ((i + 1) % 6,)
             for row in ((i, j, 6 + j), (i, 6 + j, 6 + i), (12, j, i), (13, 6 + i, 6 + j))]
@@ -335,7 +354,9 @@ def _prism_hex(centre, normal, radius, z0, z1, mat):
 
 
 def rim(side, drive, pelvis=()):
-    """A side's smooth curved-section 3D pearl-white bezel (`livery.PAD` + gunmetal rabbet & rivets) enclosing `plate`."""
+    """A side's smooth curved-section 3D pearl-white bezel (`livery.PAD` + gunmetal rabbet & rivets) enclosing `plate`.
+
+    known(form: the bezel's section, shares of its width across and m proud, and its four rivets)."""
     from coaxial.model.blocks import numpy as np
     g = _sculpt(side, drive, pelvis)
     ox, oy, ix, iy = g['ox'], g['oy'], g['ix'], g['iy']

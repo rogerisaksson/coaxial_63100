@@ -195,6 +195,8 @@ FEATHER = 1.5
 
 #: Ink per art character, the emboss's height field.
 _DENSE = {' ': 0, '.': 1, ':': 2, '*': 3}
+#: The board's face as characters, beside this module.
+FACE_TXT = 'boardface.txt'
 
 
 @functools.cache
@@ -202,7 +204,7 @@ def _face():
     """(rows, width, height, ink density per cell) of the board face art,
     read once; an empty face without the file."""
     path = os.path.join(os.path.dirname(os.path.abspath(__file__)),
-                        'boardface.txt')
+                        FACE_TXT)
     try:
         with open(path, encoding='ascii') as art:
             rows = art.read().splitlines()
@@ -219,6 +221,8 @@ def _face():
 #: the frame rate fell from 160 to 49, measured. A stepping shadow is
 #: invisible at three glyphs; a 49 fps view is not.
 SHADOWS = {}
+#: A unit of the rotation's matrix in those bins.
+BINS = 6.5
 
 
 def shadowmap(m, size=56, extent=1.3):
@@ -226,7 +230,7 @@ def shadowmap(m, size=56, extent=1.3):
     beam, so any cell can ask whether something sits sunward of it - the
     cast shadow a component throws across the pcb (`shadow.cast`).
     """
-    key = tuple(int(v * 6.5) for v in m)
+    key = tuple(int(v * BINS) for v in m)
     got = SHADOWS.get(key)
     if got is not None:
         return got

@@ -52,7 +52,7 @@ def limb(length, top, middle, bottom, material, flat=1.0, bulge_at=0.3, *, out=0
     """A tapered limb hanging from its joint down -y: `top` at the joint, `middle` at `bulge_at` of
     the way, `bottom` at the end, rounded; `flat` its depth over its width; its middle rings `out`
     across (+x), its upper rings `ahead` forward of its bone and `behind` deeper at its back - half
-    that half way down -, the ends where they are."""
+    that half way down -, the ends where they are. known(form: its rounded ends' rings, shares of their radii)."""
     rings = [(-length - 0.6 * bottom, 0.5 * bottom), (-length - 0.3 * bottom, 0.9 * bottom),
              (-length, bottom), (-length * (0.5 + 0.5 * bulge_at), 0.5 * (middle + bottom)),
              (-length * bulge_at, middle), (0.0, top), (0.3 * top, 0.88 * top),
@@ -110,7 +110,7 @@ def lain(mesh, axis):
 
 def drum(radius, length, axis, material):
     """A drum `radius` round and `length` long on its part's `axis` ('x', 'y' or 'z') through
-    the origin, its rims chamfered."""
+    the origin, its rims chamfered. known(form: the chamfer, m)."""
     half, lip = length / 2.0, min(0.004, 0.1 * radius)
     rings = [(-half, radius - lip, radius - lip), (-half + lip, radius, radius),
              (half - lip, radius, radius), (half, radius - lip, radius - lip)]
@@ -203,11 +203,13 @@ def joined(meshes):
 
 #: A wire cylinder's rims, points round.
 RIM = 10
+#: The share of x in an axis from which a ring about it is laid by y.
+ALONG_X = 0.9
 
 
 def rims(np, centre, axis, radius, half):
     """A wire cylinder about `axis` through `centre`: its two rims and four sides, [(a, b)]."""
-    w = np.array([1.0, 0.0, 0.0]) if abs(axis[0]) < 0.9 else np.array([0.0, 1.0, 0.0])
+    w = np.array([1.0, 0.0, 0.0]) if abs(axis[0]) < ALONG_X else np.array([0.0, 1.0, 0.0])
     u = np.cross(axis, w)
     u /= np.linalg.norm(u)
     v = np.cross(axis, u)
@@ -232,6 +234,7 @@ def bowed(a, b, c, n=8):
 def naca(u):
     """A symmetric NACA section's half thickness at `u` of its chord, over its thickness."""
     u = min(1.0, max(0.0, u))
+    # known(NACA's four digit section, its trailing edge closed)
     return 5.0 * (0.2969 * math.sqrt(u) - 0.1260 * u - 0.3516 * u * u + 0.2843 * u ** 3 - 0.1036 * u ** 4)
 
 

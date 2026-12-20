@@ -78,7 +78,9 @@ def _drive(k, z, frame):
 
 
 def _body():
-    """The pod lofted tail to nose: dust, its head glass between ribs, its abdomen segmented."""
+    """The pod lofted tail to nose: dust, its head glass between ribs, its abdomen segmented.
+
+    known(form: its rings' pitch, its ribs' and joints' widths, m)."""
     from coaxial.model.blocks import numpy as np
     n = int(round((BODY[-1][0] - BODY[0][0]) / 0.012))
     zs = [BODY[0][0] + (BODY[-1][0] - BODY[0][0]) * j / n for j in range(1, n)]
@@ -94,7 +96,9 @@ def _body():
 
 
 def _fin(s):
-    """A V-tail fin on side `s`, swept, tapered, its dihedral TAIL's."""
+    """A V-tail fin on side `s`, swept, tapered, its dihedral TAIL's.
+
+    known(form: the rows it is cut in, and NACA 0006)."""
     span, root, tip, sweep, dihedral = TAIL
     y0, z0 = TAIL_AT
     d = math.radians(dihedral)
@@ -112,7 +116,7 @@ def _fin(s):
 def _orni_parts(see='shell'):
     """[(name, mesh)]: the ornithopter body in its own axes, x right, y up, z ahead; `see` a
     layer: the airframe a spine with its drives and legs, the pack in the thorax, bare the
-    spine's line and the cranks."""
+    spine's line and the cranks. known(form: the spine's, pack's, shoulders' and legs' sizes and places, m)."""
     carbon, shell, frame = paint(CARBON), see == 'shell', see != 'bare'
     out = ([('body', _body()), ('fin0', _fin(-1.0)), ('fin1', _fin(1.0))] if shell else
            [('spine', _at(shapes.drum(0.008 if frame else 0.003, 0.96, 'z', PLATE), None,
@@ -137,7 +141,8 @@ def _orni_parts(see='shell'):
 
 def _wing_blade(span, side):
     """A dragonfly wing out along `side` x from its shoulder at the origin: its membrane on
-    PLAN's planform with two veins along it and its pterostigma dusk, its spar carbon."""
+    PLAN's planform with two veins along it and its pterostigma dusk, its spar carbon.
+    known(form: its spar's radius, m, and shares of the span and the chord: spar, veins, pterostigma, stations)."""
     chord = orni_phys.WING_CHORD
 
     def edges(r):
@@ -170,28 +175,41 @@ def orni_mesh(which, see='shell'):
     return got
 
 
+#: The controls where none are told, a hover's: the stroke, the pitch, the roll, the yaw.
+HOVER = (0.45, 0.0, 0.0, 0.0)
+#: A wing at rest, fore and aft: its dihedral, its pitch and its sweep, deg.
+REST_FORE, REST_AFT = (20.0, 6.0, 14.0), (-8.0, 4.0, -20.0)
+#: A wing's beat either side of its middle, deg: at no stroke, what a full one adds, and the share folding takes off it; the
+#: aft pair's share of the fore's.
+BEAT, BEAT_MORE, BEAT_FOLDED, AFT_OF = 22.0, 18.0, 0.65, 0.90
+#: What yaw turns the aft pair's feathering by; what folding takes off a pair's sweep, the aft's own sweep, deg.
+YAW_FEATHER, FORE_FOLD, AFT_SWEEP, AFT_FOLD = 14.0, 50.0, 20.0, 40.0
+#: How far over the fore shoulders the aft ones stand, m.
+AFT_UP_M = 0.004
+
+
 def _wing_pose_angles(rotors, controls):
     """Compute `(dihedral_deg, pitch_deg, sweep_deg)` for each of the 4 wings (`fore_l`, `fore_r`,
     `aft_l`, `aft_r`) from the live drive azimuths `rotors` and normalized `controls`."""
-    stroke, pitch_t, roll_d, yaw_t = controls if controls is not None else (0.45, 0.0, 0.0, 0.0)
+    stroke, pitch_t, roll_d, yaw_t = controls if controls is not None else HOVER
     ang_f, w_f = float(rotors[0][0]), float(rotors[0][1])
     ang_a, w_a = float(rotors[1][0]), float(rotors[1][1])
     flapping = max(abs(w_f), abs(w_a)) >= BLADES_RAD_S
     fold = max(0.0, min(1.0, -stroke - 0.10)) if stroke < -0.10 else 0.0
     if not flapping:
-        return ((20.0, 6.0, 14.0), (20.0, 6.0, 14.0),
-                (-8.0, 4.0, -20.0), (-8.0, 4.0, -20.0))
-    amp = (22.0 + 18.0 * abs(stroke)) * (1.0 - 0.65 * fold)
+        return (REST_FORE, REST_FORE,
+                REST_AFT, REST_AFT)
+    amp = (BEAT + BEAT_MORE * abs(stroke)) * (1.0 - BEAT_FOLDED * fold)
     phase_f = ang_f / orni_phys.GEAR_RATIO
     phase_a = ang_a / orni_phys.GEAR_RATIO + math.pi
     dih_fl = 12.0 + amp * (1.0 - 0.25 * roll_d) * math.sin(phase_f)
     dih_fr = 12.0 + amp * (1.0 + 0.25 * roll_d) * math.sin(phase_f)
-    dih_al = -6.0 + 0.90 * amp * (1.0 - 0.25 * roll_d) * math.sin(phase_a)
-    dih_ar = -6.0 + 0.90 * amp * (1.0 + 0.25 * roll_d) * math.sin(phase_a)
+    dih_al = -6.0 + AFT_OF * amp * (1.0 - 0.25 * roll_d) * math.sin(phase_a)
+    dih_ar = -6.0 + AFT_OF * amp * (1.0 + 0.25 * roll_d) * math.sin(phase_a)
     feather_f = 10.0 * math.cos(phase_f) + 12.0 * pitch_t
-    feather_a = 8.0 * math.cos(phase_a) + 14.0 * yaw_t
-    sweep_f = 16.0 - 50.0 * fold + 8.0 * pitch_t
-    sweep_a = -20.0 - 40.0 * fold - 8.0 * pitch_t
+    feather_a = 8.0 * math.cos(phase_a) + YAW_FEATHER * yaw_t
+    sweep_f = 16.0 - FORE_FOLD * fold + 8.0 * pitch_t
+    sweep_a = -AFT_SWEEP - AFT_FOLD * fold - 8.0 * pitch_t
     return ((dih_fl, feather_f, sweep_f), (dih_fr, feather_f, sweep_f),
             (dih_al, feather_a - 10.0 * yaw_t, sweep_a), (dih_ar, feather_a + 10.0 * yaw_t, sweep_a))
 
@@ -203,8 +221,8 @@ def _posed(pose, rotors, dense, see='shell'):
     its stroke between two frames, its wings smeared 9-17 px a frame where a rotor that fast is its ring."""
     wings = (('fore_l', -1.0, (-SHOULDER_X, SHOULDER_Y, FORE_Z)),
              ('fore_r', 1.0, (SHOULDER_X, SHOULDER_Y, FORE_Z)),
-             ('aft_l', -1.0, (-SHOULDER_X, SHOULDER_Y + 0.004, AFT_Z)),
-             ('aft_r', 1.0, (SHOULDER_X, SHOULDER_Y + 0.004, AFT_Z)))
+             ('aft_l', -1.0, (-SHOULDER_X, SHOULDER_Y + AFT_UP_M, AFT_Z)),
+             ('aft_r', 1.0, (SHOULDER_X, SHOULDER_Y + AFT_UP_M, AFT_Z)))
     angles = _wing_pose_angles(rotors, pose.get('controls'))
     moving = [(orni_mesh(kind),
                shapes.turn_about('y', -side * sweep)
@@ -219,6 +237,8 @@ def _posed(pose, rotors, dense, see='shell'):
 
 
 _ARC_PHI: dict = {}
+#: How far a tip's path bows fore and aft of its plane, a figure of eight, m.
+ARC_BOW_M = 0.025
 
 
 def _arc_phi(phi0: float, phi1: float):
@@ -227,17 +247,18 @@ def _arc_phi(phi0: float, phi1: float):
     if got is None:
         from coaxial.model.blocks import numpy as np
         phi = np.linspace(phi0, phi1, 28)
-        got = _ARC_PHI[key] = (np.cos(phi), np.sin(phi), 0.025 * np.sin(2.0 * phi))
+        got = _ARC_PHI[key] = (np.cos(phi), np.sin(phi), ARC_BOW_M * np.sin(2.0 * phi))
     return got
 
 
 def stroke_arcs(pose, rotors, m, cam, centre):
     """[(dots, ink)]: when flapping above `BLADES_RAD_S`, fore and aft wingtip stroke-envelope
-    arcs sweeping through the diurnal dihedral arc on both sides of the carapace."""
+    arcs sweeping through the diurnal dihedral arc on both sides of the carapace.
+    known(form: where each pair's arc stands and what folding moves it by, m, and how far it goes, rad)."""
     from coaxial.model.blocks import numpy as np
     turn, at = np.asarray(pose['turn'], float), np.asarray(pose['at'], float)
     rim = np.zeros((cam['height'], cam['width']), bool)
-    stroke = (pose.get('controls') or (0.45, 0.0, 0.0, 0.0))[0]
+    stroke = (pose.get('controls') or HOVER)[0]
     fold = max(0.0, min(1.0, -stroke - 0.10)) if stroke < -0.10 else 0.0
     pairs = ((WING_SPAN, FORE_Z + 0.05 - 0.18 * fold, (-0.28, 0.56), rotors[0][1]),
              (AFT_SPAN, AFT_Z - 0.07 - 0.14 * fold, (-0.42, 0.34), rotors[1][1]))

@@ -19,6 +19,13 @@ from coaxial.graphics.lit import BLEND
 from coaxial.graphics.raster import DOTS_X, DOTS_Y, NOISE
 
 _REEXPORTED = (BLUR_SLICES, MESH_SLICES, mask_vacated, reset_motion, step_motion, warm_craft, warm_gynoid)
+#: The uniforms' bytes, WGSL's UMesh and the world's, and a world vertex's: a place and what it takes, seven floats.
+MESH_BYTES, WORLD_BYTES, VERTEX_BYTES = 304, 176, 28
+#: The shutter, frames, and the craft's way, dots, from which the world and the craft are blurred.
+SHUTTER_FROM, WAY_FROM_PX = 0.02, 1.8
+#: A blur's strength: the craft's way it starts at and how far on it is whole, dots, and its curve; the world's shutter it
+#: is whole at, frames, and its curve.
+CRAFT_FROM_PX, CRAFT_SPAN_PX, CRAFT_POW, WORLD_SPAN, WORLD_POW = 1.4, 7.6, 0.90, 1.15, 0.80
 
 
 def _release_blur(state):
@@ -62,7 +69,7 @@ class MeshBlur:
             'binding': 0, 'visibility': wgpu.ShaderStage.VERTEX | wgpu.ShaderStage.FRAGMENT,
             'buffer': {'type': wgpu.BufferBindingType.uniform}}])
         self.mesh_group = device.create_bind_group(layout=self._u_lay, entries=[{
-            'binding': 0, 'resource': {'buffer': self.mesh_u, 'offset': 0, 'size': 304}}])
+            'binding': 0, 'resource': {'buffer': self.mesh_u, 'offset': 0, 'size': MESH_BYTES}}])
         self._p_lay = device.create_pipeline_layout(bind_group_layouts=[self._u_lay])
         add = {'src_factor': wgpu.BlendFactor.one, 'dst_factor': wgpu.BlendFactor.one,
                'operation': wgpu.BlendOperation.add}
@@ -252,16 +259,16 @@ class WorldBlur(MeshBlur):
         super().__init__(device)
         self._vb_cache: dict = {}
         u_use = wgpu.BufferUsage.UNIFORM | wgpu.BufferUsage.COPY_DST
-        self.uniform = device.create_buffer(size=176, usage=u_use)
+        self.uniform = device.create_buffer(size=WORLD_BYTES, usage=u_use)
         self._state[4] = self._vb_cache
         self._state[5] = self.uniform
         self.u_group = device.create_bind_group(layout=self._u_lay, entries=[{
-            'binding': 0, 'resource': {'buffer': self.uniform, 'offset': 0, 'size': 176}}])
+            'binding': 0, 'resource': {'buffer': self.uniform, 'offset': 0, 'size': WORLD_BYTES}}])
         acc_mod = device.create_shader_module(code=WORLD_ACCUM_WGSL)
         self.acc_pipe = device.create_render_pipeline(
             layout=self._p_lay,
             vertex={'module': acc_mod, 'entry_point': 'vs', 'buffers': [
-                {'array_stride': 28, 'step_mode': wgpu.VertexStepMode.vertex, 'attributes': [
+                {'array_stride': VERTEX_BYTES, 'step_mode': wgpu.VertexStepMode.vertex, 'attributes': [
                     {'format': wgpu.VertexFormat.float32x3, 'offset': 0, 'shader_location': 0},
                     {'format': wgpu.VertexFormat.float32x4, 'offset': 12, 'shader_location': 1}]}]},
             primitive={'topology': wgpu.PrimitiveTopology.line_list},
@@ -297,10 +304,10 @@ class WorldBlur(MeshBlur):
         from coaxial.graphics import scenery
         from coaxial.model.blocks import numpy as np
         from machine.aircraft import grounds
-        has_world = float(shutter) > 0.02
+        has_world = float(shutter) > SHUTTER_FROM
         vx_px, vy_px = (float(craft_vel[0]), float(craft_vel[1])) if craft_vel is not None else (0.0, 0.0)
         v_len = math.hypot(vx_px, vy_px)
-        has_vel = v_len >= 1.8 and lit is not None
+        has_vel = v_len >= WAY_FROM_PX and lit is not None
         w_px, h_px = width * DOTS_X, height * DOTS_Y
         field = grounds if field is None else field
         lit_lock = getattr(lit, '_lock', None)
@@ -335,8 +342,8 @@ class WorldBlur(MeshBlur):
                         ]).astype(np.float32)
                         self.device.queue.write_buffer(self.uniform, 0, u_data)
                     self._frame_id = (self._frame_id + 1) & 1023
-                    c_gain = min(1.0, max(0.0, (v_len - 1.4) / 7.6)) ** 0.90 if has_vel else 0.0
-                    w_gain = min(1.0, max(0.0, float(shutter) / 1.15)) ** 0.80 if has_world else 0.0
+                    c_gain = min(1.0, max(0.0, (v_len - CRAFT_FROM_PX) / CRAFT_SPAN_PX)) ** CRAFT_POW if has_vel else 0.0
+                    w_gain = min(1.0, max(0.0, float(shutter) / WORLD_SPAN)) ** WORLD_POW if has_world else 0.0
                     self.device.queue.write_buffer(
                         self.craft_u, 0,
                         np.array([vx_px, vy_px, 1.0 if has_vel else 0.0, 1.0 if has_world else 0.0,

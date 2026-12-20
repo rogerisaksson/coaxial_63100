@@ -46,13 +46,15 @@ LABELS = {'upper_arm': ('shoulder', '\u30ab\u30bf'), 'forearm': ('elbow', '\u30d
 NEAR_M, FACE = 0.03, 4.0
 
 _KEPT = {}
+#: The environment's word against the host's faces: 'none' keeps the labels off.
+FACE_ENV = 'COAXIAL_FACE'
 
 
 def faced(kind='latin'):
     """The file of a face this host keeps for `kind` ('latin' a Eurostile, 'kana' one that holds
     katakana), None where it keeps none or COAXIAL_FACE says 'none': the first by name, a bold
     cut before the rest, under FOLDERS."""
-    if os.environ.get('COAXIAL_FACE') == 'none':
+    if os.environ.get(FACE_ENV) == 'none':
         return None
     if kind not in _KEPT:
         got = [os.path.join(where, file) for folder in FOLDERS

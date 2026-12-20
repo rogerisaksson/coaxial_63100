@@ -52,6 +52,10 @@ def _release_lit(state):
             destroy(uniform)
 
 
+#: The uniform's bytes, and its floats: LIT_WGSL's struct.
+UNIFORM_BYTES, UNIFORM_FLOATS = 208, 52
+
+
 class LitRaster:
     """A mesh posed anew each frame, lit on the GPU with 16x Super-RGSS sub-dot FSAA:
     `raster()` -> `(depth, colour)` arrays at the fine camera's dot samples."""
@@ -74,9 +78,9 @@ class LitRaster:
         self.uniform = None
         try:
             self.uniform = device.create_buffer(
-                size=208, usage=wgpu.BufferUsage.UNIFORM | wgpu.BufferUsage.COPY_DST)
+                size=UNIFORM_BYTES, usage=wgpu.BufferUsage.UNIFORM | wgpu.BufferUsage.COPY_DST)
             self.group = device.create_bind_group(layout=layout, entries=[{
-                'binding': 0, 'resource': {'buffer': self.uniform, 'offset': 0, 'size': 208}}])
+                'binding': 0, 'resource': {'buffer': self.uniform, 'offset': 0, 'size': UNIFORM_BYTES}}])
             attrs = ((wgpu.VertexFormat.float32x3, 12), (wgpu.VertexFormat.float32x3, 12),
                      (wgpu.VertexFormat.float32x2, 8), (wgpu.VertexFormat.uint32, 4))
             self.pipeline = device.create_render_pipeline(
@@ -283,7 +287,7 @@ class LitRaster:
             if self._state[0] is None:
                 raise RigError('the lit raster is closed')
             if self._u_buf is None:
-                self._u_buf = np.zeros(52, np.float32)
+                self._u_buf = np.zeros(UNIFORM_FLOATS, np.float32)
             ub = self._u_buf
             mf = np.asarray(m, np.float32).ravel()
             ub[0:3], ub[3], ub[4:7], ub[7], ub[8:11], ub[11] = mf[0:3], 0.0, mf[3:6], 0.0, mf[6:9], 0.0

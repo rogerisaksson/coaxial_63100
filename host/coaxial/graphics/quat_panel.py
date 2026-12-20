@@ -65,6 +65,12 @@ def reset_quat_scope():
         _reset_unlocked()
 
 
+#: The sphere's, raster_retro.c's rs_quat_sphere's: the rim's room over and under, dots; how an axis is seen, the share of
+#: z it stands up by and of y it stands down by - a circle's flattening too -; an axis's length and the rotation's, shares
+#: of the rim; the least turn an axis is drawn for, its half angle's sine.
+RIM_Y, TILT_Z, TILT_Y, AXIS_LONG, TURN_LONG, TURN_LEAST = 1.2, 0.94, 0.30, 0.72, 0.96, 0.02
+
+
 def sphere_py(w_cells: int, h_cells: int, qi: float, qj: float, qk: float, qw: float,
                wake_x=(), *, wake_y=()):
     """Pure-Python fallback matching `rs_quat_sphere` bit-for-bit."""
@@ -72,7 +78,7 @@ def sphere_py(w_cells: int, h_cells: int, qi: float, qj: float, qk: float, qw: f
     bits, kind = [0] * n, [0] * n
     w_px, h_px = w_cells * DOTS_X, h_cells * DOTS_Y
     cx, cy = (w_px - 1) * 0.5, (h_px - 1) * 0.5
-    rx, ry = cx - 1.5, cy - 1.2
+    rx, ry = cx - 1.5, cy - RIM_Y
 
     def plot(ix, iy, k):
         if 0 <= ix < w_px and 0 <= iy < h_px:
@@ -89,12 +95,12 @@ def sphere_py(w_cells: int, h_cells: int, qi: float, qj: float, qk: float, qw: f
                  int(math.floor(y0 + (y1 - y0) * u + 0.5)), k)
 
     for s in range(36):
-        a = s * (math.tau / 36.0)
+        a = s * (math.tau / 36.0)  # known(form: the rim's 36 dots)
         ca, sa = math.cos(a), math.sin(a)
         plot(int(math.floor(cx + rx * ca + 0.5)), int(math.floor(cy + ry * sa + 0.5)), 1)
         if (s & 1) == 0:
-            plot(int(math.floor(cx + rx * ca + 0.5)), int(math.floor(cy + ry * 0.30 * sa + 0.5)), 2)
-            plot(int(math.floor(cx + rx * 0.30 * ca + 0.5)), int(math.floor(cy + ry * sa + 0.5)), 2)
+            plot(int(math.floor(cx + rx * ca + 0.5)), int(math.floor(cy + ry * TILT_Y * sa + 0.5)), 2)
+            plot(int(math.floor(cx + rx * TILT_Y * ca + 0.5)), int(math.floor(cy + ry * sa + 0.5)), 2)
     for wx, wy in list(zip(wake_x, wake_y))[:16]:
         plot(int(math.floor(cx + rx * wx + 0.5)), int(math.floor(cy - ry * wy + 0.5)), 3)
     norm = math.sqrt(qi * qi + qj * qj + qk * qk + qw * qw)
@@ -106,14 +112,14 @@ def sphere_py(w_cells: int, h_cells: int, qi: float, qj: float, qk: float, qw: f
         (2.0 * (x * z + y * w), 2.0 * (y * z - x * w), 1.0 - 2.0 * (x * x + y * y), 6),
     )
     for ax, ay, az, ak in axes:
-        px = ax * 0.72
-        py = (az * 0.94 - ay * 0.30) * 0.72
+        px = ax * AXIS_LONG
+        py = (az * TILT_Z - ay * TILT_Y) * AXIS_LONG
         seg(cx, cy, cx + rx * px, cy - ry * py, 6, ak)
     sgn = 1.0 if w >= 0.0 else -1.0
     vx, vy, vz = sgn * x, sgn * y, sgn * z
-    if math.sqrt(vx * vx + vy * vy + vz * vz) >= 0.02:
-        tx = cx + rx * (vx * 0.96)
-        ty = cy - ry * ((vz * 0.94 - vy * 0.30) * 0.96)
+    if math.sqrt(vx * vx + vy * vy + vz * vz) >= TURN_LEAST:
+        tx = cx + rx * (vx * TURN_LONG)
+        ty = cy - ry * ((vz * TILT_Z - vy * TILT_Y) * TURN_LONG)
         seg(cx, cy, tx, ty, 8, 7)
         plot(int(math.floor(tx + 0.5)), int(math.floor(ty + 0.5)), 8)
     else:
@@ -174,15 +180,22 @@ def _norm_q(qi: float, qj: float, qk: float, qw: float):
     return si * inv_u, sj * inv_u, sk * inv_u, sw * inv_u, norm, True
 
 
+#: A component written as one whole from here up; the most its two decimals hold.
+ONE_FROM, TWO_DIGITS = 0.995, 99
+#: A clock that jumps this far ahead starts the trace anew, s; the turning rate's running mean, the share kept and the
+#: share a frame's own has; the most the column holds and the rate it warns from, deg/s; how far off one the norm drifts.
+STALE_S, RATE_KEPT, RATE_NEW, RATE_MOST, RATE_WARN, NORM_OFF = 5.0, 0.65, 0.35, 999.0, 120.0, 0.02
+
+
 def _fmt_q2(v: float) -> str:
     """Compact 4-char signed quaternion component (`+.04`, `-.98`, `+1.0`)."""
     if not math.isfinite(v):
         return ' ERR'
     s = '+' if v >= 0.0 else '-'
     av = abs(v)
-    if av >= 0.995:
+    if av >= ONE_FROM:
         return '%s1.0' % s
-    return '%s.%02d' % (s, min(99, int(round(av * 100.0))))
+    return '%s.%02d' % (s, min(TWO_DIGITS, int(round(av * 100.0))))
 
 
 def quat_rows(q, clock=None) -> list:
@@ -194,7 +207,7 @@ def quat_rows(q, clock=None) -> list:
     nx, ny, nz, nw, norm, finite = _norm_q(qi, qj, qk, qw)
     with _LOCK:
         prev_t = _Q_HIST['t']
-        if prev_t >= 0.0 and (t < prev_t - 0.5 or t - prev_t > 5.0):
+        if prev_t >= 0.0 and (t < prev_t - 0.5 or t - prev_t > STALE_S):
             _reset_unlocked()
             prev_t = -1.0
         if not (prev_t >= 0.0 and abs(t - prev_t) < 1e-6 and _Q_HIST['w']):
@@ -203,7 +216,7 @@ def quat_rows(q, clock=None) -> list:
             if finite and norm > 1e-9 and pq is not None and dt > 1e-4:
                 dot = min(1.0, abs(pq[0] * nx + pq[1] * ny + pq[2] * nz + pq[3] * nw))
                 dps = math.degrees(2.0 * math.acos(dot)) / dt
-                _Q_HIST['omega_dps'] = _Q_HIST['omega_dps'] * 0.65 + min(999.0, dps) * 0.35
+                _Q_HIST['omega_dps'] = _Q_HIST['omega_dps'] * RATE_KEPT + min(RATE_MOST, dps) * RATE_NEW
             _Q_HIST['t'] = t
             if finite and norm > 1e-9:
                 _Q_HIST['prev_q'] = (nx, ny, nz, nw)
@@ -213,9 +226,9 @@ def quat_rows(q, clock=None) -> list:
             _Q_HIST['w'].append(nw)
             sgn = 1.0 if nw >= 0.0 else -1.0
             vx, vy, vz = sgn * nx, sgn * ny, sgn * nz
-            if math.sqrt(vx * vx + vy * vy + vz * vz) >= 0.02:
-                _Q_HIST['wx'].append(vx * 0.96)
-                _Q_HIST['wy'].append((vz * 0.94 - vy * 0.30) * 0.96)
+            if math.sqrt(vx * vx + vy * vy + vz * vz) >= TURN_LEAST:
+                _Q_HIST['wx'].append(vx * TURN_LONG)
+                _Q_HIST['wy'].append((vz * TILT_Z - vy * TILT_Y) * TURN_LONG)
         wx, wy = list(_Q_HIST['wx']), list(_Q_HIST['wy'])
         q_i, q_j, q_k, q_w = list(_Q_HIST['i']), list(_Q_HIST['j']), list(_Q_HIST['k']), list(_Q_HIST['w'])
         omega = _Q_HIST['omega_dps']
@@ -227,9 +240,9 @@ def quat_rows(q, clock=None) -> list:
     w_bits, w_kind = waves_py(wave_w, QUAT_H - 2, q_i, q_j, q_k, q_w) if wv_c is None else wv_c
 
     theta_deg = math.degrees(2.0 * math.acos(min(1.0, abs(nw))))
-    drift = (not finite) or abs(norm - 1.0) > 0.02
-    rate_txt = 'DRIFT' if drift else ('%3.0fd/s' % min(999.0, omega))
-    rate_ink = foc_panel.CRIT_INK if drift else (foc_panel.WARN_INK if omega > 120.0 else foc_panel.VEC_INK)
+    drift = (not finite) or abs(norm - 1.0) > NORM_OFF
+    rate_txt = 'DRIFT' if drift else ('%3.0fd/s' % min(RATE_MOST, omega))
+    rate_ink = foc_panel.CRIT_INK if drift else (foc_panel.WARN_INK if omega > RATE_WARN else foc_panel.VEC_INK)
     div_sty = foc_panel.cell_style(foc_panel.DIV_INK, foc_panel.SCOPE_BG)
     pad_sty = foc_panel.cell_style(foc_panel.DIM_INK, foc_panel.SCOPE_BG)
     w_str = ('%+6.3f' % max(-1.0, min(1.0, qw))) if math.isfinite(qw) else '   ERR'

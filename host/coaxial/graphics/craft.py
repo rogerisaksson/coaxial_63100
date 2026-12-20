@@ -69,6 +69,21 @@ CANOPY_AT, CANOPY_R = (0.24, 0.0), (0.15, 0.075)
 TAIL = -0.6
 #: The craft's farthest dot from its centre, in lengths.
 REACH = max(math.hypot(u, v) for u, v in HULL_SHAPE + FINS[0] + FINS[1])
+#: What each draw of a pass folds into its hash: whether there is one, its length, its start, its side, its kind.
+PASS_DRAW, LENGTH_DRAW, START_DRAW, SIDE_DRAW, KIND_DRAW = 10, 11, 12, 13, 14
+#: The columns the sizes above are told for; the corner's arc: its radius at most, a share of the frame, and how far
+#: before the edge it starts, rad; the bound taken where none is told, a share of the frame; how thin, edge on, it gets.
+FRAME_W, ARC_OF, ARC_BEFORE, BOUND_OF, BANK_LEAST = 150.0, 0.55, 0.35, 0.35, 0.15
+#: A fly-by's column: the air it keeps off the bound, columns, and the stations along the way it is tried at, and their steps.
+BY_AIR, BY_STATIONS, BY_STEPS = 0.2, 41, 40.0
+#: The craft's light: a trail's at the tail and what it loses by its end; what the hull loses by its edge, HULL_HALF off its
+#: middle; a fin's, level.
+TRAIL_LIGHT, TRAIL_LOSS, HULL_LOSS, HULL_HALF, FIN_LIGHT = 0.8, 0.6, 0.35, 0.19, 0.7
+#: The jet: its light's middle, its flicker, rad/s, and the power it fades along its length by.
+JET_LIGHT, JET_FLICKER, JET_FADE = 0.9, 37.0, 0.6
+#: The marker: how much wider than gripped it opens, and the share of the pass it squeezes over once it grips; the least
+#: columns and rows it and the craft are drawn in.
+OPEN_MORE, SQUEEZE, LEAST_W, LEAST_H = 1.2, 0.06, 40, 14
 
 
 def _inside(u, v, polygon):
@@ -85,19 +100,19 @@ def under_way(t):
     or None."""
     n = int(t // SLOT)
     if n:
-        if hashed(n, 10) % 100 >= PASS_CHANCE * 100:
+        if hashed(n, PASS_DRAW) % 100 >= PASS_CHANCE * 100:
             return None
-        kinds = (('by' if hashed(n, 14) % 2 else 'corner', None),)
+        kinds = (('by' if hashed(n, KIND_DRAW) % 2 else 'corner', None),)
     else:
         kinds = (('corner', FIRST), ('by', FIRST_BY))
     for i, (kind, start) in enumerate(kinds):
         least, most = CROSS if kind == 'corner' else BY
-        length = least + (most - least) * (hashed(n, 11, i) % 100) / 100.0
+        length = least + (most - least) * (hashed(n, LENGTH_DRAW, i) % 100) / 100.0
         if start is None:
-            start = n * SLOT + (hashed(n, 12) % 1000) / 1000.0 * (SLOT - length)
+            start = n * SLOT + (hashed(n, START_DRAW) % 1000) / 1000.0 * (SLOT - length)
         k = (t - start) / length
         if 0.0 <= k <= 1.0:
-            return n, k, 1.0 if hashed(n, 13, i) % 2 else -1.0, kind
+            return n, k, 1.0 if hashed(n, SIDE_DRAW, i) % 2 else -1.0, kind
     return None
 
 
@@ -118,12 +133,12 @@ def arc_radius(width, height, side, board):
     """The corner arc's radius: its nearest point to the board's bound `board` (cx, cy,
     radius) CLEAR columns, the reach of the craft or of its marker's frame and CORNER off
     it; 0 where under LEAST lengths."""
-    size = CRAFT * width / 150.0
+    size = CRAFT * width / FRAME_W
     cx, cy, reach = board
     corner = 0.0 if side > 0 else float(width)
     room = (math.hypot(corner - cx, (height - cy) * ASPECT) - reach - CLEAR
             - max(REACH, FRAME * math.sqrt(2.0)) * size - CORNER)
-    radius = min(0.55 * min(width, height * ASPECT), room)
+    radius = min(ARC_OF * min(width, height * ASPECT), room)
     return radius if radius >= LEAST * size else 0.0
 
 
@@ -132,8 +147,8 @@ def _corner(width, height, side, board):
     radius = arc_radius(width, height, side, board)
     if not radius:
         return None
-    size = CRAFT * width / 150.0
-    return (lambda k: _arc(radius, side, width, height, -0.35 + (math.pi / 2.0 + 0.5) * k),
+    size = CRAFT * width / FRAME_W
+    return (lambda k: _arc(radius, side, width, height, -ARC_BEFORE + (math.pi / 2.0 + 0.5) * k),
             lambda k: size)
 
 
@@ -142,7 +157,7 @@ def _by(width, height, side, board):
     the top edge as it grows, on the one column CLEAR and its reach off the bound all the
     way."""
     cx, cy, reach = board
-    near = BY_SIZE * width / 150.0
+    near = BY_SIZE * width / FRAME_W
     edge = 0.0 if side > 0 else float(width)
     low, high = BY_START * height, -1.0 - REACH * near / ASPECT
 
@@ -160,8 +175,8 @@ def _by(width, height, side, board):
             return float(width)
         return side * (cx - side * math.sqrt(rim * rim - dy * dy) - edge)
 
-    column = edge + side * min([BY_LANE * width / 150.0]
-                               + [room(i / 40.0) - 0.2 for i in range(41)])
+    column = edge + side * min([BY_LANE * width / FRAME_W]
+                               + [room(i / BY_STEPS) - BY_AIR for i in range(BY_STATIONS)])
     return (lambda k: (column, y(k))), size
 
 
@@ -173,7 +188,7 @@ def pose(width, height, t, board):
         return None
     _n, k, side, kind = now
     if board is None:
-        board = (width / 2.0, height / 2.0, 0.35 * min(width, height * ASPECT))
+        board = (width / 2.0, height / 2.0, BOUND_OF * min(width, height * ASPECT))
     path = (_corner if kind == 'corner' else _by)(width, height, side, board)
     if path is None:
         return None
@@ -189,7 +204,7 @@ def pose(width, height, t, board):
         roll = 2.0 * math.pi * ease((k - BY_ROLL[0]) / (BY_ROLL[1] - BY_ROLL[0]))   # the roll program
     bank = math.cos(roll)
     return {'k': k, 'side': side, 'kind': kind, 'x': x, 'y': y, 'heading': heading,
-            'bank': math.copysign(max(0.15, abs(bank)), bank), 'roll': roll, 'size': size(k),
+            'bank': math.copysign(max(BANK_LEAST, abs(bank)), bank), 'roll': roll, 'size': size(k),
             'sized': size,
             'fade': 1.0 if kind == 'corner' else BY_HAZE + (1.0 - BY_HAZE) * k,
             'speed': math.hypot(x1 - x, (y1 - y) * ASPECT) / 0.01, 'track': track,
@@ -231,7 +246,7 @@ def craft(width, height, t, board=None):
             f = i / max(1.0, steps)
             bx, by = now['track'](now['k'] + (TAIL - f * (TRAIL - abs(TAIL))) * size
                                    / now['speed'])
-            mark(bx + (1.0 - f) * (tx - ax), by + (1.0 - f) * (ty - ay), steel(0.8 - 0.6 * f),
+            mark(bx + (1.0 - f) * (tx - ax), by + (1.0 - f) * (ty - ay), steel(TRAIL_LIGHT - TRAIL_LOSS * f),
                  -1)
     else:
         _jet(now, mark, t)
@@ -241,7 +256,7 @@ def craft(width, height, t, board=None):
     halfs = np.arange(2 * int(x0 - reach) - 2, 2 * int(x0 + reach) + 4, dtype=np.float64)
     if len(pys) and len(halfs):
         xs_1d = halfs * 0.5 + 0.25
-        gy, gx, gr = np.meshgrid(pys, xs_1d, np.array([0.125, 0.375, 0.625, 0.875]), indexing='ij')
+        gy, gx, gr = np.meshgrid(pys, xs_1d, np.array([0.125, 0.375, 0.625, 0.875]), indexing='ij')  # known(form: a cell's dot rows)
         xf, yf = gx.ravel(), (gy + gr).ravel()
         dx, dy = (xf - x0) / size, (yf - y0) * ASPECT / size
         u, v = dx * c + dy * s, (-dx * s + dy * c) / bank
@@ -267,9 +282,9 @@ def craft(width, height, t, board=None):
                 if is_c:
                     mark(x, y, steel(GLASS[2] / HULL[2]) if now['fade'] < 1.0 else GLASS, 2)
                 elif is_h:
-                    mark(x, y, steel(1.0 - 0.35 * min(1.0, abs(vv) / 0.19)), 1)
+                    mark(x, y, steel(1.0 - HULL_LOSS * min(1.0, abs(vv) / HULL_HALF)), 1)
                 else:
-                    mark(x, y, steel(0.7 + 0.25 * lean * (1.0 if vv > 0.0 else -1.0)), 0)
+                    mark(x, y, steel(FIN_LIGHT + 0.25 * lean * (1.0 if vv > 0.0 else -1.0)), 0)
     return {at: (mask, inks[at][1], inks[at][0] >= 0) for at, mask in cells.items()}
 
 
@@ -291,13 +306,13 @@ def _jet(now, mark, t):
         if math.hypot(x - cx, (y - cy) * ASPECT) < reach + CLEAR:
             break
         length += step
-    flicker = 0.9 + 0.1 * math.sin(t * 37.0)
+    flicker = JET_LIGHT + 0.1 * math.sin(t * JET_FLICKER)
     for i in range(int(length / step) + 1):
         d = i * step
         f = min(1.0, d / most)
         a, b = (JET_INK[0], JET_INK[1]) if f < 0.5 else (JET_INK[1], JET_INK[2])
         share = 2.0 * f if f < 0.5 else 2.0 * f - 1.0
-        fade = flicker * (1.0 - f) ** 0.6 * min(1.0, 3.0 * (1.0 - d / max(length, step)))
+        fade = flicker * (1.0 - f) ** JET_FADE * min(1.0, 3.0 * (1.0 - d / max(length, step)))
         mark(*at(d), tuple(int((p + (q - p) * share) * fade) for p, q in zip(a, b)), -1)
     for j in range(SPARKS if length else 0):
         mark(*at(hashed(int(t * 24.0), j) % 1000 / 1000.0 * length), JET_INK[0], -1)
@@ -317,8 +332,8 @@ def marker(width, height, t, board=None):
     norm = math.hypot(ox, oy) or 1.0
     # The marker's offset outward outruns its corners' growth: no nearer the board than gripped.
     away = 1.5 * FRAME * math.sqrt(2.0) * now['size'] * (1.0 - g)
-    half = FRAME * now['size'] * (1.0 + 1.2 * (1.0 - g) - 0.25 * math.sin(
-        math.pi * min(1.0, max(0.0, (k - GRIP[1]) / 0.06))))
+    half = FRAME * now['size'] * (1.0 + OPEN_MORE * (1.0 - g) - 0.25 * math.sin(
+        math.pi * min(1.0, max(0.0, (k - GRIP[1]) / SQUEEZE))))
     mx, my = x + away * ox / norm, y + away * oy / norm / ASPECT
     top, bottom = int(my - half / ASPECT), int(my + half / ASPECT)
     left, right = int(mx - half), int(mx + half)
@@ -339,7 +354,7 @@ def marker(width, height, t, board=None):
 def draw(grid, tone, buf, width, height, t, colour, board=None):
     """The craft's marker where no text is, whole or not at all; the craft over everything,
     its trail where no text is; `board` the board's bound (`bound`)."""
-    if width < 40 or height < 14:
+    if width < LEAST_W or height < LEAST_H:
         return
     from machine.rig import hud_locale
     corners, gripped = marker(width, height, t, board)

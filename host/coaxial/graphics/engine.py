@@ -10,6 +10,10 @@ LEAN = 3.4
 #: The share of the depth ramp above ':' a cell's colour tone keeps;
 #: its glyph class keeps all of it.
 TONE_DEPTH = 0.0
+#: The shares of the frame's width and height a solid's reach fills at a zoom of one.
+FILLS_W, FILLS_H = 0.94, 0.92
+#: The cosine of the board's own z from which a face is its flat top or bottom, as raster.c's.
+FLAT_Z = 0.9
 
 
 def pose(rx, ry, rz, order='xyz'):
@@ -42,7 +46,7 @@ def camera(width, height, reach, distance=3.2, zoom=1.0, tip=0.0,
     ct, st = math.cos(t), math.sin(t)
     reach = max(1e-9, float(reach))
     bound = 2.0 * reach / math.sqrt(max(1e-9, distance * distance - reach * reach))
-    scale = zoom * min(0.94 * width / bound, 0.92 * height / (0.5 * bound))
+    scale = zoom * min(FILLS_W * width / bound, FILLS_H * height / (0.5 * bound))
     return {'view': (1.0, 0.0, 0.0, 0.0, ct, st, 0.0, -st, ct),
             'scale': scale, 'cx': width / 2.0, 'cy': height * lift,
             'distance': distance, 'width': width, 'height': height,
@@ -105,7 +109,7 @@ def raster_py(solid, m, cam, beam=None, sun_min=0.0, band=None):
         # Shadow-eligible: facing the beam, and on the component side of the
         # board (body +z).
         lit = bz > 0.0 and nx * lx + ny * ly + nz * lz > sun_min
-        flat = bz > 0.9 or bz < -0.9
+        flat = bz > FLAT_Z or bz < -FLAT_Z
 
         x0, y0, x1, y1, x2, y2 = sx[a], sy[a], sx[b], sy[b], sx[c], sy[c]
         area = (x1 - x0) * (y2 - y0) - (y1 - y0) * (x2 - x0)
@@ -223,6 +227,8 @@ def fold(depth, top, sun, width, height):
 #: k -0.5388 real -0.2413. Past the disc the rim is bare geometry and
 #: draws by depth, like a wall.
 ART_DISC = 0.96
+#: The least the plane's lean from edge on counts, either way, so nothing divides by none.
+LEAN_LEAST = 0.05
 
 
 def art_hit(m, u, v, distance, tz, back, art_w, *, art_h, plane=0.0):
@@ -237,8 +243,8 @@ def art_hit(m, u, v, distance, tz, back, art_w, *, art_h, plane=0.0):
     hy = m[1] * tx + m[4] * ty + m[7] * tz
     hz = m[2] * tx + m[5] * ty + m[8] * tz
     inside = np.logical_not(hx * hx + hy * hy > ART_DISC * ART_DISC)
-    lean = m[8] if m[8] >= 0.05 else (m[8] if m[8] <= -0.05
-                                      else (0.05 if not back else -0.05))
+    lean = m[8] if m[8] >= LEAN_LEAST else (m[8] if m[8] <= -LEAN_LEAST
+                                      else (LEAN_LEAST if not back else -LEAN_LEAST))
     rise = (hz - plane) / lean
     hx = -hx if back else hx
     # An art cell covers [i/w, (i+1)/w) of the span, so the origin is cell w/2,

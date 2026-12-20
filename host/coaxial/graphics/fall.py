@@ -27,6 +27,9 @@ ROW_M, SLAB_M = 0.01, 0.015
 #: half taut there, the tee stood a tunic - 132 mm aside at its chest and 231 at its hem, the
 #: way out between them bent, and over the seat a bustle behind.
 SPOKES, FALL, TAUT, SHARES, SEAM = 48, 0.1, 0.5, 33, 1.0
+#: The widest gap between two corners a chord bridges, half turns; how far short of the last row or line a place between
+#: two is held, just over one, so one follows it.
+CHORD, SHORT = 0.9, 1.001
 
 
 def slices(points, axis, low, high, step=0.005):
@@ -63,7 +66,7 @@ def around(row):
     a = (b - 1) % len(seen)
     whole, part = ((seen[b] - seen[a] - 1) % SPOKES + 1) * step, (np.arange(SPOKES) - seen[a]) % SPOKES * step
     ra, rb = row[seen[a]], row[seen[b]]
-    return np.where(whole < 0.9 * math.pi, ra * rb * np.sin(whole) / np.maximum(
+    return np.where(whole < CHORD * math.pi, ra * rb * np.sin(whole) / np.maximum(
         ra * np.sin(part) + rb * np.sin(whole - part), 1e-9), ra + (rb - ra) * part / whole)
 
 
@@ -119,7 +122,7 @@ def at(ys, reach, y, turn):
     """`reach` (rows at `ys`, a spoke a column) at the heights `y` and the ways out `turn`: between
     its four nearest."""
     from coaxial.model.blocks import numpy as np
-    v, u = np.clip((y - ys[0]) / ROW_M, 0.0, len(ys) - 1.001), (turn - 0.5) % SPOKES
+    v, u = np.clip((y - ys[0]) / ROW_M, 0.0, len(ys) - SHORT), (turn - 0.5) % SPOKES
     i, k = v.astype(int), u.astype(int)
     low, high = (reach[row, k] + (u - k) * (reach[row, (k + 1) % SPOKES] - reach[row, k]) for row in (i, i + 1))
     return low + (v - i) * (high - low)
@@ -156,7 +159,7 @@ def along(lines, turn, share):
     """(reach, height) at the shares `share` (0 at the armpit's row, 1 at the collar's rim) of the
     lines of `yoke` at the ways out `turn`: between the four nearest."""
     from coaxial.model.blocks import numpy as np
-    u, v = (turn - 0.5) % SPOKES, np.clip(share, 0.0, 1.0) * (SHARES - 1.001)
+    u, v = (turn - 0.5) % SPOKES, np.clip(share, 0.0, 1.0) * (SHARES - SHORT)
     k, i = u.astype(int), v.astype(int)
     low, high = (lines[:, k, q] + (u - k) * (lines[:, (k + 1) % SPOKES, q] - lines[:, k, q]) for q in (i, i + 1))
     return low + (v - i) * (high - low)

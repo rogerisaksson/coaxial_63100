@@ -35,6 +35,14 @@ SMOOTH, PART_M, FOLD = 7, 0.02, 12
 SHADED, SHADE_M, SHADES = 4, 0.015, (0.72, 1.12)
 #: The cone a corner clears what it meets in, deg.
 CONE = 8.0
+#: How a figure is measured for a top, m: over its shoulder its neck's rows begin, a slab of its arm, and beyond this share
+#: of its arm's reach the forearm, whose girth a sleeve takes; how far a skin's tube runs on into its arm.
+NECK_OVER_M, ARM_SLAB_M, FOREARM_FROM, TUBE_IN_M = 0.02, 0.02, 0.45, 0.03
+#: A sleeve's piece reaches this share of the top's half width; the cloth is told up to this far over the collar, m.
+SLEEVE_OF, COLLAR_OVER_M = 0.9, 0.03
+#: A lofted tee, m: its ends' poles under its hem and under its collar, the slab its bust is sought in and how far off the
+#: middle, its mound's ease, its sleeves' start inside the armpit and their rings apart.
+HEM_POLE_M, COLLAR_POLE_M, BUST_SLAB_M, BUST_OFF_M, MOUND_M, SLEEVE_IN_M, RING_M = 0.004, 0.05, 0.03, 0.02, 0.004, 0.03, 0.02
 
 
 def _rows(points, ys, smooth=True):
@@ -61,7 +69,7 @@ def neck(skin, j):
     its arms."""
     from coaxial.model.blocks import numpy as np
     bare = skin[np.abs(skin[:, 0]) < j['pit']]
-    over = [(y, *got) for y in np.arange(j['arm'][0] + 0.02, j['crown'] - 0.1, 0.01)
+    over = [(y, *got) for y in np.arange(j['arm'][0] + NECK_OVER_M, j['crown'] - 0.1, 0.01)
             for got in [extent(bare, y, 0.01)] if got]
     _y, wide, front, back = min(over, key=lambda row: row[1])
     return next(y for y, w, _f, _b in over if w < wide + NECK_M), wide, front, back
@@ -74,12 +82,12 @@ def _arms(skin, j):
     pit, (arm_y, arm_z), reach = j['pit'], j['arm'], j['tip'] - j['pit']
     limb = skin[skin[:, 0] > pit]
     girths = [(at - pit, len(s), float(np.hypot(s[:, 1] - arm_y, s[:, 2] - arm_z).max()) if len(s) else 0.0)
-              for at, s in slices(limb, 0, pit, j['wrist'], 0.02)]
-    girth = float(np.median([g for a, n, g in girths if n >= 12 and a > 0.45 * reach]))
+              for at, s in slices(limb, 0, pit, j['wrist'], ARM_SLAB_M)]
+    girth = float(np.median([g for a, n, g in girths if n >= 12 and a > FOREARM_FROM * reach]))
     whole = next(((a, g) for a, n, g in girths if n >= 12 and a > 0.1 * reach), (0.0, girth))
     if not any(n < 12 for a, n, _g in girths if 0.1 * reach < a < whole[0]):
         return girth, []
-    at = np.arange(0.0, whole[0] + 0.03, 0.02)
+    at = np.arange(0.0, whole[0] + TUBE_IN_M, RING_M)
     return girth, _tubes('skin', at, np.linspace(UPPER * girth, whole[1], len(at)), j)
 
 
@@ -198,7 +206,7 @@ def _topped(corners, triangles, piece, trunk, low, skin, girth, *, j):
     s, c1, c2 = off @ out, off @ (-out[1], out[0]), corners[:, 2] - middle
     aside, wide = np.zeros(len(corners), bool), np.abs(corners[:, 0])
     for ids in (np.unique(triangles[piece == p]) for p in np.unique(piece)):
-        aside[ids] |= wide[ids].min() > PART_M and wide[ids].max() > 0.9 * wide.max()
+        aside[ids] |= wide[ids].min() > PART_M and wide[ids].max() > SLEEVE_OF * wide.max()
     # A seam's corners between the two (told by how near the sleeve's axis a corner stood, the
     # trunk's side was laid on the arm). Round by its outer half: hung, it lay flat, 81 by 52 mm.
     sleeve, cuff = _mean(aside * 1.0, triangles, 2, np.ones(len(corners))), aside & (s > length / 2.0)
@@ -207,7 +215,7 @@ def _topped(corners, triangles, piece, trunk, low, skin, girth, *, j):
     # own reach smoothed over its mesh, its sleeves' left out of the mean.
     o = _rows(corners[~aside], ys[ys <= armpit])[-1]
     base = neck(skin, j)[0]
-    into, z0, reach = fall.hung(trunk, low, skin[np.abs(skin[:, 0]) < pit], j, base + 0.03)
+    into, z0, reach = fall.hung(trunk, low, skin[np.abs(skin[:, 0]) < pit], j, base + COLLAR_OVER_M)
     turn, far = fall.spokes(corners, (o[2] + o[3]) / 2.0)
     fold, up = far - _mean(far, triangles, FOLD, 1.0 - sleeve), np.interp(corners[:, 1], [ys[0], armpit], [into[0], under])
     # The yoke: on its own, a corner's share of its spoke's way from the armpit's row - the reach
@@ -247,17 +255,17 @@ def _lofted(trunk, low, skin, girth, j):
     from coaxial.graphics.shapes import ellipsoid, loft
     from coaxial.model.blocks import numpy as np
     base, wide, _front, _back = neck(skin, j)
-    into, z0, reach = fall.hung(trunk, low, skin[np.abs(skin[:, 0]) < j['pit']], j, base + 0.03)
+    into, z0, reach = fall.hung(trunk, low, skin[np.abs(skin[:, 0]) < j['pit']], j, base + COLLAR_OVER_M)
     boxes = [fall.box(row, z0) for row in reach]
     rings = [(y, w, (f - b) / 2.0, (f + b) / 2.0) for y, (w, b, f) in list(zip(into, boxes))[::2] if w > wide + NECK_M]
-    out = [('tee', *loft(rings, 0, poles=(into[0] - 0.004, rings[-1][0] - 0.05))[:2])]
+    out = [('tee', *loft(rings, 0, poles=(into[0] - HEM_POLE_M, rings[-1][0] - COLLAR_POLE_M))[:2])]
     apex = max(range(int(np.searchsorted(into, j['arm'][0]))), key=lambda k: boxes[k][2])
-    ahead = trunk[(np.abs(trunk[:, 1] - into[apex]) < 0.03) & (trunk[:, 0] > 0.02)]
+    ahead = trunk[(np.abs(trunk[:, 1] - into[apex]) < BUST_SLAB_M) & (trunk[:, 0] > BUST_OFF_M)]
     aside = float(ahead[np.argmax(ahead[:, 2]), 0])
     for side in (1.0, -1.0):
-        out.append(('tee', *ellipsoid((side * aside, into[apex], boxes[apex][2] + 0.004 - MOUND[2] * aside),
+        out.append(('tee', *ellipsoid((side * aside, into[apex], boxes[apex][2] + MOUND_M - MOUND[2] * aside),
                                       tuple(r * aside for r in MOUND), 0)[:2]))
-    at = np.arange(-0.03, SLEEVE * (j['elbow'] - j['pit']) + 0.01, 0.02)
+    at = np.arange(-SLEEVE_IN_M, SLEEVE * (j['elbow'] - j['pit']) + 0.01, RING_M)
     return out + _tubes('tee', at, np.linspace(CUFF[0] * girth, CUFF[1] * girth, len(at)), j)
 
 

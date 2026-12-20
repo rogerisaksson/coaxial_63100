@@ -33,6 +33,8 @@ INKS = {'pole': (40, 130, 140), 'tree': (70, 170, 90), 'house': (150, 165, 200),
 #: The line the course asks, drawn a dash of LINE_DASH samples every other.
 LINE_DASH = 2
 FAR_INK, FAR_SIZE = 0.25, 0.25
+#: A dot of the ground's grid: its brightness far off, and what nearness adds.
+GROUND_FAR, GROUND_NEAR = 0.2, 0.8
 
 
 def strokes(ends, m, cam, centre):
@@ -96,7 +98,7 @@ def ground_twin(m, cam, centre):
     from coaxial.model.blocks import numpy as np
     ys, xs, w, _which = strokes_twin(grid()[0], m, cam, centre)
     out = np.zeros((cam['height'], cam['width']))
-    np.maximum.at(out, (ys, xs), 0.2 + 0.8 * np.clip(w * cam['distance'], 0.0, 1.0))
+    np.maximum.at(out, (ys, xs), GROUND_FAR + GROUND_NEAR * np.clip(w * cam['distance'], 0.0, 1.0))
     return out
 
 
@@ -139,7 +141,7 @@ def _rwy(along, across):
 def standing(field=grounds):
     """(ends, inks): every edge of what stands whatever is flown on `field` (`grounds`,
     `airfield`) - the pole, the trees, the houses, the cars, the masts - its ends (2n, 3) and
-    its ink's name an edge."""
+    its ink's name an edge. known(form: a mast's bays and the runway's threshold, m, a pad's H, shares of its side)."""
     edges, f = {name: [] for name in INKS}, field
     x, z = POLE_AT
     for h in range(POLE_TOP_M):
@@ -183,7 +185,8 @@ def standing(field=grounds):
 @functools.lru_cache(maxsize=None)
 def runway():
     """(ends, inks) of the runway strip beyond the standing threshold (`airfield.RUNWAY_ALONG`):
-    side boundaries, far threshold, piano keys, and dashed centerline."""
+    side boundaries, far threshold, piano keys, and dashed centerline.
+    known(form: its half width, its keys and its dashes, m)."""
     from machine.aircraft import airfield
     lo, hi = airfield.RUNWAY_ALONG
     return _laid({'runway': (
@@ -196,7 +199,9 @@ def runway():
 
 @functools.lru_cache(maxsize=64)
 def gates(ahead, field=grounds):
-    """(ends, inks) of the `field`'s course's gates, the one `ahead` lit and doubled."""
+    """(ends, inks) of the `field`'s course's gates, the one `ahead` lit and doubled.
+
+    known(form: the doubled frame, a share of the gate's)."""
     edges = {'gate': [], 'next': []}
     framed = grounds.windows(field)
     for k, place in enumerate(field.GATES):

@@ -24,6 +24,9 @@ REACH_INK, SWING_INK, ROOM_INK = (110, 110, 140), (255, 184, 72), (170, 160, 100
 CAPTURE_INK, ARM_INK = (255, 96, 128), (150, 120, 220)
 #: Points to a half ring; the robot's capture point's ring, m; the farthest a leg is searched, m.
 RING_N, CAPTURE_M, FAR_M = 24, 0.04, 1.0
+#: The halvings a leg's reach is told by, a millimetre's tenth of FAR_M; how far over the floor a line is laid, m; the
+#: robot's pelvis over the floor where none is told, m.
+HALVINGS, OVER_M, STANDS_M = 14, 0.005, 0.9
 
 
 def _turn(heading):
@@ -49,10 +52,10 @@ def reachable(limb, hip, heading, props=()):
         low, high = 0.0, FAR_M
         if not inside(hip[0], hip[2]):
             continue
-        for _ in range(14):
+        for _ in range(HALVINGS):
             mid = 0.5 * (low + high)
             low, high = (mid, high) if inside(hip[0] + mid * dx, hip[2] + mid * dz) else (low, mid)
-        ring.append((hip[0] + low * dx, floor + 0.005, hip[2] + low * dz))
+        ring.append((hip[0] + low * dx, floor + OVER_M, hip[2] + low * dz))
     return [(ring[k], ring[(k + 1) % len(ring)]) for k in range(len(ring))] if len(ring) > 2 else []
 
 
@@ -70,7 +73,7 @@ def room(c, other, side, heading, props=()):
     def at(a):
         across, along = REACH_M * math.cos(a), REACH_M * math.sin(a)
         x, z = c[0] + across * out_x + along * sh, c[1] + across * out_z + along * ch
-        return (x, surface_at(x, z, props)[0] + 0.005, z)
+        return (x, surface_at(x, z, props)[0] + OVER_M, z)
     arc = [at(-half + 2.0 * half * k / RING_N) for k in range(RING_N + 1)]
     return list(zip(arc, arc[1:])) + ([(arc[-1], arc[0])] if half < math.pi else [])
 
@@ -99,7 +102,7 @@ def segments(now, props=(), show='all'):
     if not seen or show == 'off':
         return []
     heading, (cx, _cy, cz) = float(now.get('heading') or 0.0), seen['com']
-    placed = frames(now.get('angles') or {}, now.get('where', (0.0, 0.9, 0.0)), quat(*now.get('turn', (1, 0, 0, 0))))
+    placed = frames(now.get('angles') or {}, now.get('where', (0.0, STANDS_M, 0.0)), quat(*now.get('turn', (1, 0, 0, 0))))
     out = []
     if show in ('soles', 'all'):
         soles = [(s[0], s[2]) for s in seen['soles']]

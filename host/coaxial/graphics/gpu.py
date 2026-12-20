@@ -70,6 +70,10 @@ fn fs(i: VOut) -> FOut {
 #: device -> (bind group layout, pipeline): the shader compiled once a device.
 _PIPELINES: weakref.WeakKeyDictionary = weakref.WeakKeyDictionary()
 _PIPELINES_LOCK = threading.Lock()
+#: The uniform's bytes: WGSL's struct U.
+UNIFORM_BYTES = 96
+#: The cosine of the board's own z from which a face is its flat top or bottom: engine.raster's.
+FLAT_Z = 0.9
 
 
 def _pipeline(device):
@@ -148,10 +152,10 @@ class GpuRaster:
         self.flags = device.create_buffer(
             size=4 * self.count, usage=wgpu.BufferUsage.VERTEX | wgpu.BufferUsage.COPY_DST)
         self.uniform = device.create_buffer(
-            size=96, usage=wgpu.BufferUsage.UNIFORM | wgpu.BufferUsage.COPY_DST)
+            size=UNIFORM_BYTES, usage=wgpu.BufferUsage.UNIFORM | wgpu.BufferUsage.COPY_DST)
         layout, self.pipeline = _pipeline(device)
         self.group = device.create_bind_group(layout=layout, entries=[{
-            'binding': 0, 'resource': {'buffer': self.uniform, 'offset': 0, 'size': 96}}])
+            'binding': 0, 'resource': {'buffer': self.uniform, 'offset': 0, 'size': UNIFORM_BYTES}}])
         self._targets = {}
         self._closed = False
         self._lock = threading.RLock()
@@ -199,7 +203,7 @@ class GpuRaster:
         flip = nz < 0.0
         nx, ny, nz = np.where(flip, -nx, nx), np.where(flip, -ny, ny), np.where(flip, -nz, nz)
         lit = (bz > 0.0) & (nx * lx + ny * ly + nz * lz > sun_min)
-        flat = (bz > 0.9) | (bz < -0.9)
+        flat = (bz > FLAT_Z) | (bz < -FLAT_Z)
         return np.repeat(flat.astype(np.uint32) | (lit.astype(np.uint32) << 1), 3)
 
     def raster(self, m, cam, beam=None, sun_min=0.0):

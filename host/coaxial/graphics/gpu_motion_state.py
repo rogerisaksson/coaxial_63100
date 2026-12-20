@@ -18,6 +18,32 @@ MIN_DT_S, MAX_DT_S = 0.004, 0.30
 #: Smooth world-shutter onset ramp and chase-camera matrix crossover band (prevents 1-frame blur pops).
 WORLD_SHUTTER_ON, WORLD_SHUTTER_RAMP = 0.025, 0.12
 CHASE_BLEND_FLOOR, CHASE_BLEND_SHARE = 0.35, 0.25
+#: A point's way on the screen: the nearest it is seen from, m, and what its depth's own change counts, a share.
+NEAR_M, DEPTH_OF = 0.12, 0.72
+#: The shortest frame a speed is told over, s.
+DT_LEAST_S = 0.012
+#: A launch's or a brake's surge: where it starts, m/s2, how far on it is whole, its curve and the most of it; and the
+#: speed the craft is under way from, m/s.
+SURGE_FROM, SURGE_SPAN, SURGE_POW, SURGE_MOST, SURGE_MS = 10.0, 22.0, 1.25, 0.88, 3.5
+#: The height a craft's blur is measured by: the least share of the frame's and the times its own span, chased and not;
+#: and the speed and its change below which it is still, heights a second and a second each second.
+REF_CHASED, REF_FREE, STILL_V, STILL_A = (0.28, 2.25), (0.50, 2.55), 0.25, 1.65
+#: The flat blur of a craft: where its speed starts to tell, frame heights a second, how far on it is whole, its curve and
+#: the least that counts; its length's share of the way gone, at rest and what speed adds; the ways gone it is drawn for,
+#: dots, and the least length drawn.
+FLAT_FROM, FLAT_SPAN, FLAT_POW, FLAT_LEAST, FLAT_OF, FLAT_MORE = 0.21, 0.60, 1.30, 0.025, 0.95, 1.20
+WAY_LEAST_PX, WAY_MOST_PX, FLAT_LEAST_PX = 1.6, 34.0, 1.8
+#: The world's shutter. What drives it, each from where and how far on it is whole: the camera's speed, m/s, and its turn,
+#: deg/s, along a curve; under way, from these, the camera's and the craft's accelerations, m/s2, the craft's own turning,
+#: deg/s, and the change of the camera's turn, deg/s2, along another.
+CAM_FROM, CAM_SPAN, TURN_FROM, TURN_SPAN, DRIVE_POW = 2.2, 7.8, 16.0, 62.0, 1.65
+MOVING_MS, MOVING_DEG_S = 1.8, 14.0
+CAM_ACC_FROM, CRAFT_ACC_FROM, ACC_SPAN, ROLL_FROM, ROLL_SPAN = 7.0, 8.5, 22.0, 45.0, 145.0
+TURN_ACC_FROM, TURN_ACC_SPAN, ACC_POW = 75.0, 230.0, 1.25
+#: ... what an acceleration counts beside a speed, alone and with one; the shutter at its least, and the most, frames.
+ACC_OF, ACC_WITH, SHUTTER_LEAST, SHUTTER_MOST = 0.90, 0.32, 0.35, 1.35
+#: The floor's brightness from which a cell of it is taken.
+FLOOR_FROM = 0.02
 
 _UNPACK_BITS = None
 _STATE: dict = {}
@@ -79,9 +105,9 @@ def _mesh_cut(m_a, c_a, cam_a, m_b, c_b, cam_b):
 def _vp_pts(pts, m, c, cam):
     from coaxial.model.blocks import numpy as np
     q = (pts - c) @ np.asarray(m, float).reshape(3, 3).T
-    cw = np.maximum(cam[4] - q[:, 2], 0.12)
+    cw = np.maximum(cam[4] - q[:, 2], NEAR_M)
     k = cam[2] / cw
-    return np.stack([cam[0] + k * q[:, 0], cam[1] - k * cam[3] * q[:, 1], q[:, 2] * k * 0.72], axis=1)
+    return np.stack([cam[0] + k * q[:, 0], cam[1] - k * cam[3] * q[:, 1], q[:, 2] * k * DEPTH_OF], axis=1)
 
 
 def _blend_mat(m_a, m_b, u: float, np):
@@ -154,16 +180,16 @@ def mesh_spec(lit, w_px: int, h_px: int, object_only: bool = False, chased: bool
             else:
                 m2, c2, cam2 = s2[6], s2[7], cam0
     cam_h = max(float(cam0[6]), 32.0)
-    dt0_eff, dt1_eff = max(dt0, 0.012), max(dt1, 0.012)
+    dt0_eff, dt1_eff = max(dt0, DT_LEAST_S), max(dt1, DT_LEAST_S)
     # Tangential launch/braking surge (`|d|v|/dt|`): activates on hard rocket launches and WEP burns
     # while staying strictly 0 on steady constant-speed airplane flight, wide turns, and mouse orbit.
     if not object_only and has_p2 > 0.5 and len(smp0) and len(smp1) == len(smp0) and len(smp2) == len(smp0):
         ctr0, ctr1, ctr2 = smp0.mean(axis=0), smp1.mean(axis=0), smp2.mean(axis=0)
         w_spd0 = float(np.linalg.norm(ctr0 - ctr1)) / dt0_eff
         w_spd1 = float(np.linalg.norm(ctr1 - ctr2)) / dt1_eff
-        a_lin = abs(w_spd0 - w_spd1) / max(0.5 * (dt0_eff + dt1_eff), 0.012)
-        surge = (min(0.88, max(0.0, min(1.0, (a_lin - 10.0) / 22.0)) ** 1.25)
-                 if w_spd0 > 3.5 else 0.0)
+        a_lin = abs(w_spd0 - w_spd1) / max(0.5 * (dt0_eff + dt1_eff), DT_LEAST_S)
+        surge = (min(SURGE_MOST, max(0.0, min(1.0, (a_lin - SURGE_FROM) / SURGE_SPAN)) ** SURGE_POW)
+                 if w_spd0 > SURGE_MS else 0.0)
         if surge > 0.01:
             c1 = c1 + surge * (c0 - c1)
             m1 = _blend_mat(m1, m0, surge, np)
@@ -173,7 +199,7 @@ def mesh_spec(lit, w_px: int, h_px: int, object_only: bool = False, chased: bool
     # Gently assist compact chase-camera craft spans without amplifying close-up stunt views.
     if not object_only and len(vp0) >= 2:
         span_px = max(float(vp0[:, 0].max() - vp0[:, 0].min()), float(vp0[:, 1].max() - vp0[:, 1].min()))
-        floor_k, span_k = (0.28, 2.25) if chased else (0.50, 2.55)
+        floor_k, span_k = REF_CHASED if chased else REF_FREE
         ref_h = min(cam_h, max(cam_h * floor_k, span_k * span_px))
     else:
         ref_h = cam_h
@@ -183,8 +209,8 @@ def mesh_spec(lit, w_px: int, h_px: int, object_only: bool = False, chased: bool
     max_a = 0.0
     if has_p2 > 0.5 and len(smp2) == len(smp0):
         v1 = (vp1 - _vp_pts(smp2, m2, c2, cam2)) / dt1_eff
-        max_a = float(np.linalg.norm((v0 - v1) / max(0.5 * (dt0_eff + dt1_eff), 0.012), axis=1).max()) * inv_h
-    if max_v < 0.25 and max_a < 1.65:
+        max_a = float(np.linalg.norm((v0 - v1) / max(0.5 * (dt0_eff + dt1_eff), DT_LEAST_S), axis=1).max()) * inv_h
+    if max_v < STILL_V and max_a < STILL_A:
         return None
     kv = np.asarray(KEY, np.float32)
     kv = kv / max(float(np.linalg.norm(kv)), 1e-6)
@@ -209,10 +235,10 @@ def _craft_vel(pose, at, m_arr, cam_snap, c_arr, prev, dt):
         return None
     dvx, dvy = float(sx_n[0] - sx_p[0]), float(sy_n[0] - sy_p[0])
     scr_mag = math.hypot(dvx, dvy)
-    scr_n = (scr_mag / max(dt, 0.012)) / max(float(cam_snap['height']), 32.0)
-    c_nl = min(1.0, max(0.0, (scr_n - 0.21) / 0.60)) ** 1.30
-    scr_len = min(MAX_CRAFT_VEL_PX, scr_mag * (0.95 + 1.20 * c_nl)) if (1.6 <= scr_mag <= 34.0 and c_nl >= 0.025) else 0.0
-    return (dvx / scr_mag * scr_len, dvy / scr_mag * scr_len) if scr_len >= 1.8 else None
+    scr_n = (scr_mag / max(dt, DT_LEAST_S)) / max(float(cam_snap['height']), 32.0)
+    c_nl = min(1.0, max(0.0, (scr_n - FLAT_FROM) / FLAT_SPAN)) ** FLAT_POW
+    scr_len = min(MAX_CRAFT_VEL_PX, scr_mag * (FLAT_OF + FLAT_MORE * c_nl)) if (WAY_LEAST_PX <= scr_mag <= WAY_MOST_PX and c_nl >= FLAT_LEAST) else 0.0
+    return (dvx / scr_mag * scr_len, dvy / scr_mag * scr_len) if scr_len >= FLAT_LEAST_PX else None
 
 
 def step_motion(pose, cam, m, centre, yaw: float, clock: float, gate=None):
@@ -247,10 +273,10 @@ def step_motion(pose, cam, m, centre, yaw: float, clock: float, gate=None):
             elif prev.get('settle', 0) > 0:
                 settle = prev['settle'] - 1
             else:
-                dt_e = max(dt, 0.012)
+                dt_e = max(dt, DT_LEAST_S)
                 c_vel = (c_arr - prev['centre']) / dt_e
                 cam_speed = c_dist / dt_e
-                rot_s = max(abs(dyaw) / dt_e, (m_jump / dt_e) * 40.5)
+                rot_s = max(abs(dyaw) / dt_e, (m_jump / dt_e) * 40.5)  # known(a small turn's angle off its matrix, 180 / (pi sqrt 2))
                 p_cvel, p_rot, p_vel, p_turn = prev.get('c_vel'), prev.get('rot_s'), prev.get('vel'), prev.get('turn')
                 # True 3D vector acceleration and body roll/pitch/yaw rate capture banking turns and surges in any axis.
                 cam_acc = float(np.linalg.norm((c_vel - p_cvel) / dt_e)) if p_cvel is not None else 0.0
@@ -261,18 +287,18 @@ def step_motion(pose, cam, m, centre, yaw: float, clock: float, gate=None):
                     cos_a = max(-1.0, min(1.0, 0.5 * (float(np.trace(turn_arr @ p_turn.T)) - 1.0)))
                     body_rot_s = math.degrees(math.acos(cos_a)) / dt_e
                 rot_acc = abs(rot_s - p_rot) / dt_e if p_rot is not None else 0.0
-                w_drive = min(1.0, max(max(0.0, (cam_speed - 2.2) / 7.8), max(0.0, (rot_s - 16.0) / 62.0)))
-                w_base = w_drive ** 1.65
-                moving = cam_speed > 1.8 or rot_s > 14.0
-                w_acc = (min(1.0, max(max(0.0, (cam_acc - 7.0) / 22.0),
-                                      max(0.0, (craft_acc - 8.5) / 22.0),
-                                      max(0.0, (body_rot_s - 45.0) / 145.0),
-                                      max(0.0, (rot_acc - 75.0) / 230.0))) ** 1.25) if moving else 0.0
-                w_eff = min(1.0, max(w_base, 0.90 * w_acc) + 0.32 * w_base * w_acc)
+                w_drive = min(1.0, max(max(0.0, (cam_speed - CAM_FROM) / CAM_SPAN), max(0.0, (rot_s - TURN_FROM) / TURN_SPAN)))
+                w_base = w_drive ** DRIVE_POW
+                moving = cam_speed > MOVING_MS or rot_s > MOVING_DEG_S
+                w_acc = (min(1.0, max(max(0.0, (cam_acc - CAM_ACC_FROM) / ACC_SPAN),
+                                      max(0.0, (craft_acc - CRAFT_ACC_FROM) / ACC_SPAN),
+                                      max(0.0, (body_rot_s - ROLL_FROM) / ROLL_SPAN),
+                                      max(0.0, (rot_acc - TURN_ACC_FROM) / TURN_ACC_SPAN))) ** ACC_POW) if moving else 0.0
+                w_eff = min(1.0, max(w_base, ACC_OF * w_acc) + ACC_WITH * w_base * w_acc)
                 if w_eff >= WORLD_SHUTTER_ON:
                     m_prev, c_prev = prev['m'], prev['centre']
                     ramp = min(1.0, (w_eff - WORLD_SHUTTER_ON) / WORLD_SHUTTER_RAMP)
-                    world_shutter = min(1.35, ramp * (0.35 + 1.00 * w_eff))
+                    world_shutter = min(SHUTTER_MOST, ramp * (SHUTTER_LEAST + 1.00 * w_eff))
                 if not chased:
                     craft_vel = _craft_vel(pose, at, m_arr, cam_snap, c_arr, prev, dt)
         elif prev.get('chased') != chased:
@@ -294,7 +320,7 @@ def step_motion(pose, cam, m, centre, yaw: float, clock: float, gate=None):
 def mask_vacated(depth, floor=None, scenery_props=()):
     """`(ch, cw)` bool occupancy grid of live mesh, live floor, and live scenery cells."""
     from coaxial.model.blocks import numpy as np
-    occ_px = (depth > 0.0) if floor is None else ((depth > 0.0) | (floor > 0.02))
+    occ_px = (depth > 0.0) if floor is None else ((depth > 0.0) | (floor > FLOOR_FROM))
     if scenery_props:
         np.logical_or(occ_px, scenery_props[0][0], out=occ_px)
     return _cell_occ(occ_px)
@@ -318,6 +344,15 @@ def reset_motion():
             hist.clear()
 
 
+#: The frames a craft's page is warmed by: each one's place along the course, m, its yaw and its roll, deg, then those of
+#: the airfield after; the drives parked and turning fast (angle, rad/s, temperatures) and as the panels take them; the
+#: craft's speed, m/s, the pack's voltage and its share of power; the window's columns and rows; s from frame to frame.
+WARM_COURSE = ((0.0, 30.0, 0.0), (0.45, 34.0, 12.0), (1.15, 39.0, 28.0))
+WARM_FIELD = ((0.0, 30.0), (0.6, 36.0))
+WARM_PARKED, WARM_FAST, WARM_LITE = (0.0, 0.0, 35.0, 32.0, 28.0), (0.0, 200.0, 35.0, 32.0, 28.0), (0.1, 200.0, 12.0)
+WARM_MS, WARM_V, WARM_SOA, WARM_W, WARM_H, WARM_AFTER_S, WARM_DT_S = 14.0, 58.0, 0.3, 76, 26, 0.2, 0.033
+
+
 def warm_craft(render_fn, rotor_count, lit=None, ways=False, field=None):
     """Pre-warm GPU rasterizer, stopped & fast blade meshes, course tracks/gates, WorldBlur VBs, and C11 libs."""
     from coaxial.graphics import avionics, foc_panel, gpu_motion, onboard, retro_meters, scenery, shapes
@@ -327,19 +362,19 @@ def warm_craft(render_fn, rotor_count, lit=None, ways=False, field=None):
     raster_retro._lib()
     wb = gpu_motion.world_blur_for(lit)
     course_field: Any = grounds if field is None else field
-    rot_parked = [(0.0, 0.0, 35.0, 32.0, 28.0)] * rotor_count
-    rot_fast = [(0.0, 200.0, 35.0, 32.0, 28.0)] * rotor_count
+    rot_parked = [WARM_PARKED] * rotor_count
+    rot_fast = [WARM_FAST] * rotor_count
     labels = tuple('M%d' % k for k in range(rotor_count))
-    spec = {'_craft_inset': ((0.0, 0.0, 0.0), True, True, True, True, [(0.1, 200.0, 12.0)] * rotor_count,
-                             labels, 60.0, 90.0, {}, (0, False), True, True, False, 58.0, 60.0, 60.0, 0.3)}
+    spec = {'_craft_inset': ((0.0, 0.0, 0.0), True, True, True, True, [WARM_LITE] * rotor_count,
+                             labels, 60.0, 90.0, {}, (0, False), True, True, False, WARM_V, 60.0, 60.0, WARM_SOA)}
     # Frame 0 uses parked rotors (w=0) so slow/stopped blade meshes build at boot instead of course-start `idle`.
-    for k, (x, yaw, roll_deg) in enumerate(((0.0, 30.0, 0.0), (0.45, 34.0, 12.0), (1.15, 39.0, 28.0))):
+    for k, (x, yaw, roll_deg) in enumerate(WARM_COURSE):
         pose = {'at': (x, 2.0, 0.0), 'turn': shapes.turn_about('z', roll_deg),
-                'vel': (14.0 if k else 0.0, 0.0, 0.0), 'acc': (0.0, 0.0, 0.0),
+                'vel': (WARM_MS if k else 0.0, 0.0, 0.0), 'acc': (0.0, 0.0, 0.0),
                 'h': 2.0, 'controls': (0.0, 0.0, 0.0, 0.0)}
-        render_fn(pose, rot_parked if k == 0 else rot_fast, 76, 26, yaw=yaw, centre=(x, 2.0, 0.0),
+        render_fn(pose, rot_parked if k == 0 else rot_fast, WARM_W, WARM_H, yaw=yaw, centre=(x, 2.0, 0.0),
                   lit=lit, world=True, gate=1, line_=ways, field=course_field,
-                  inset=spec if k == 2 else None, clock=k * 0.033)
+                  inset=spec if k == 2 else None, clock=k * WARM_DT_S)
     # Pre-cache every course gate's scenery edges, gimbal scene, and GPU WorldBlur VB so gate cuts never stall.
     ways_key = ways if isinstance(ways, tuple) else None
     for g in range(len(course_field.GATES)):
@@ -348,12 +383,12 @@ def warm_craft(render_fn, rotor_count, lit=None, ways=False, field=None):
         if wb is not None:
             wb._vb_for(g, ways, course_field)
     # Also pre-warm spectator airfield scenery, WorldBlur VB, and gimbal airfield cache for post-course cuts.
-    for k, (x, yaw) in enumerate(((0.0, 30.0), (0.6, 36.0))):
+    for k, (x, yaw) in enumerate(WARM_FIELD):
         pose = {'at': (x, 2.0, 0.0), 'turn': shapes.turn_about('z', 0.0),
                 'vel': (12.0 if k else 0.0, 0.0, 0.0), 'acc': (0.0, 0.0, 0.0),
                 'h': 2.0, 'controls': (0.0, 0.0, 0.0, 0.0)}
-        render_fn(pose, rot_fast, 76, 26, yaw=yaw, centre=(x, 2.0, 0.0), lit=lit, world=True, gate=None,
-                  field=airfield, inset=spec if k == 1 else None, clock=0.2 + k * 0.033)
+        render_fn(pose, rot_fast, WARM_W, WARM_H, yaw=yaw, centre=(x, 2.0, 0.0), lit=lit, world=True, gate=None,
+                  field=airfield, inset=spec if k == 1 else None, clock=WARM_AFTER_S + k * WARM_DT_S)
     onboard.reset_blur()
     foc_panel.reset_wave()
     avionics.reset_radar_trail()

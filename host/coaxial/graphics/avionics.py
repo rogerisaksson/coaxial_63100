@@ -14,11 +14,18 @@ TAPE_MIN_W, TAPE_MIN_H, TAPE_HALF = 76, 18, 3
 SPD_STEP_MS, ALT_STEP_M, VSI_MIN_MS = 2.0, 1.0, 0.8
 TAPE_SCALE_INK, TAPE_VAL_INK = (46, 122, 132), (240, 198, 72)
 VSI_UP_INK, VSI_DN_INK = (72, 214, 218), (242, 132, 54)
+#: The greatest reading each tape has the columns for: the speed, the height, the height beside a tick.
+SPD_MOST, ALT_MOST, ALT_TICK_MOST = 99.0, 99.9, 999.0
 #: Peripheral G-load bar thresholds, geometry, and color ramp.
 GRAVITY = 9.80665
 G_SHOW_MIN, G_FULL = 1.35, 5.5
 G_ROWS = 5
 G_LOW_INK, G_MID_INK, G_HI_INK = (68, 186, 198), (242, 182, 56), (242, 74, 58)
+#: Parked: no higher over the ground, m, and no faster, m/s.
+PARKED_M, PARKED_MS = 0.04, 0.2
+#: The bar's least columns, the G its amber and its red start at, the rate it shakes at in the red, Hz, and the greatest
+#: reading it has the columns for.
+G_MIN_W, G_MID, G_HI, G_SHAKE_HZ, G_MOST = 56, 2.2, 3.8, 18.0, 9.9
 _COL_BITS = (0x00, 0xC0, 0xE4, 0xF6, 0xFF)
 #: Aliens Motion-Tracker tactical circular gate radar constants (inner cells, range, sweep Hz).
 RADAR_W, RADAR_H = 14, 6
@@ -77,11 +84,11 @@ def speed_alt_tapes(pose, width, height, gate=None, taken=()):
     for dr in range(-TAPE_HALF, TAPE_HALF + 1):
         r = mid + dr
         if dr == 0:
-            _put(out, taken, r, 1, '%2.0f\u25b8' % min(99.0, spd), p_val, width, height=height)
+            _put(out, taken, r, 1, '%2.0f\u25b8' % min(SPD_MOST, spd), p_val, width, height=height)
         else:
             v_r = spd - dr * SPD_STEP_MS
             if v_r >= 0.0:
-                txt = ('%2.0f\u2502' % min(99.0, v_r)) if (dr % 2 == 0) else '  \u251c'
+                txt = ('%2.0f\u2502' % min(SPD_MOST, v_r)) if (dr % 2 == 0) else '  \u251c'
                 _put(out, taken, r, 1, txt, p_sc, width, height=height)
     # Right inner edge: altitude tape (m) + VSI climb/descent chevron, yielding to docked gimbal.
     rc = width - 6
@@ -91,11 +98,11 @@ def speed_alt_tapes(pose, width, height, gate=None, taken=()):
         for dr in range(-TAPE_HALF, TAPE_HALF + 1):
             r = mid + dr
             if dr == 0:
-                _put(out, taken, r, rc, '\u25c2%4.1f' % min(99.9, alt), p_val, width, height=height)
+                _put(out, taken, r, rc, '\u25c2%4.1f' % min(ALT_MOST, alt), p_val, width, height=height)
             else:
                 h_r = alt - dr * ALT_STEP_M
                 if h_r >= 0.0:
-                    txt = ('\u2502%3.0f' % min(999.0, h_r)) if (dr % 2 == 0) else '\u2524'
+                    txt = ('\u2502%3.0f' % min(ALT_TICK_MOST, h_r)) if (dr % 2 == 0) else '\u2524'
                     _put(out, taken, r, rc, txt, p_sc, width, height=height)
         if abs(vy) >= VSI_MIN_MS:
             v_r, ch, pk = ((mid - 1, '\u25b4', packed(VSI_UP_INK)) if vy > 0.0
@@ -108,8 +115,8 @@ def g_load(pose) -> float:
     """True proper G-load (specific force `||a_world - g_world|| / g0`), clean 1.0 G when parked on skids."""
     h = pose.get('h')
     vel = pose.get('vel')
-    if (h is not None and float(h) <= 0.04 and vel is not None
-            and math.hypot(float(vel[0]), float(vel[1]), float(vel[2])) < 0.2):
+    if (h is not None and float(h) <= PARKED_M and vel is not None
+            and math.hypot(float(vel[0]), float(vel[1]), float(vel[2])) < PARKED_MS):
         return 1.0
     acc = pose.get('acc')
     if acc is not None:
@@ -119,7 +126,7 @@ def g_load(pose) -> float:
 
 def g_load_bar(pose, width, height, clock=0.0, taken=()):
     """Peripheral vertical Braille G-load meter lighting up during hard banks, dives, and WEP."""
-    if width < 56 or height < 16:
+    if width < G_MIN_W or height < 16:
         return {}
     g = g_load(pose)
     if g < G_SHOW_MIN:
@@ -136,7 +143,7 @@ def g_load_bar(pose, width, height, clock=0.0, taken=()):
                 top_r = low
             else:
                 return {}
-    j_off = (1 if (g >= 3.8 and int(float(clock) * 18.0) % 2 == 0) else 0)
+    j_off = (1 if (g >= G_HI and int(float(clock) * G_SHAKE_HZ) % 2 == 0) else 0)
     out = {}
     for k in range(G_ROWS):
         row = top_r + G_ROWS - 1 - k
@@ -148,8 +155,12 @@ def g_load_bar(pose, width, height, clock=0.0, taken=()):
         pk = packed(rgb if lvl else TAPE_SCALE_INK)
         out[(row, col)] = (BRAILLE + bits, pk)
     _put(out, taken, top_r + G_ROWS, max(1, col if col < 4 else col - 3),
-         '%3.1fG' % min(9.9, g), packed(G_HI_INK if g >= 3.8 else (G_MID_INK if g >= 2.2 else G_LOW_INK)), width, height=height)
+         '%3.1fG' % min(G_MOST, g), packed(G_HI_INK if g >= G_HI else (G_MID_INK if g >= G_MID else G_LOW_INK)), width, height=height)
     return out
+
+
+#: How much past the gates' middle spacing the radar reaches, a share, and the metres more.
+RANGE_OF_STEP, RANGE_MORE_M = 1.15, 10.0
 
 
 @functools.lru_cache(maxsize=16)
@@ -161,7 +172,7 @@ def _cached_range(gates_key) -> float:
                               gates_key[(i + 1) % n][1] - gates_key[i][1])
                    for i in range(n))
     med = steps[len(steps) // 2]
-    return max(RADAR_MIN_RANGE_M, min(RADAR_MAX_RANGE_M, 1.15 * med + 10.0))
+    return max(RADAR_MIN_RANGE_M, min(RADAR_MAX_RANGE_M, RANGE_OF_STEP * med + RANGE_MORE_M))
 
 
 def radar_range(gates) -> float:
@@ -212,15 +223,23 @@ def reset_radar_trail():
         _RADAR_PREV[0] = None
 
 
+#: A trail starts anew where the clock runs back this far, s, or the craft jumps this far, m; a sample nearer the last
+#: than both the others, s and m, is left out.
+REWIND_S, JUMP_M, SAMPLE_S, SAMPLE_M = 0.05, 18.0, 0.06, 0.35
+#: The youngest crumb shown, s, under the craft's own mark before; how far out on the radar a thing still shows, a share
+#: of the range; what a crumb's age is spread over, just short of the ramp's four levels so the newest takes the last.
+CRUMB_S, SHOWN_OF_RANGE, CRUMB_LEVELS = 0.02, 0.90, 3.99
+
+
 def _record_radar_trail(ax: float, az: float, clk: float):
     """Append craft `(x, z, clock)` sample to P7 trail; auto-clear on time rewind or scene jump."""
     with _RADAR_LOCK:
         prev = _RADAR_PREV[0]
         if prev is not None:
             px, pz, pt = prev
-            if clk < pt - 0.05 or math.hypot(ax - px, az - pz) > 18.0:
+            if clk < pt - REWIND_S or math.hypot(ax - px, az - pz) > JUMP_M:
                 _RADAR_TRAIL.clear()
-            elif clk - pt < 0.06 and math.hypot(ax - px, az - pz) < 0.35:
+            elif clk - pt < SAMPLE_S and math.hypot(ax - px, az - pz) < SAMPLE_M:
                 return
         _RADAR_TRAIL.append((ax, az, clk))
         _RADAR_PREV[0] = (ax, az, clk)
@@ -237,7 +256,7 @@ def _paint_p7_trail(bits, inks, prio, ax: float, az: float, fx: float, fz: float
     pts_x, pts_z, ages = [], [], []
     for tx, tz, tt in trail_snap:
         age = clk - tt
-        if 0.02 <= age < RADAR_P7_MAX_S:
+        if CRUMB_S <= age < RADAR_P7_MAX_S:
             pts_x.append(tx)
             pts_z.append(tz)
             ages.append(age)
@@ -262,7 +281,7 @@ def _paint_p7_trail(bits, inks, prio, ax: float, az: float, fx: float, fz: float
         dx, dz = tx - ax, tz - az
         fwd, side = dx * fx + dz * fz, dx * rx + dz * rz
         d = math.hypot(side, fwd)
-        if d > range_m * 0.90:
+        if d > range_m * SHOWN_OF_RANGE:
             continue
         sc = min(1.0, d / range_m) / max(d, 1e-6)
         ix, iy = int(round(cx + side * sc * lim_x)), int(round(cy - fwd * sc * lim_y))
@@ -270,10 +289,16 @@ def _paint_p7_trail(bits, inks, prio, ax: float, az: float, fx: float, fz: float
             rr, cc = iy // DOTS_Y, ix // DOTS_X
             if prio[rr][cc] <= 3:
                 u_a = max(0.0, min(1.0, 1.0 - age / RADAR_P7_MAX_S))
-                lv = max(1, min(4, int(u_a * u_a * 3.99) + 1))
+                lv = max(1, min(4, int(u_a * u_a * CRUMB_LEVELS) + 1))
                 bits[rr][cc] |= BRAILLE_BITS[ix % DOTS_X][iy % DOTS_Y]
                 inks[rr][cc] = RADAR_P7_INKS[lv - 1]
                 prio[rr][cc] = 3
+
+
+#: The sweep's soft spoke behind its beam, rad, and the spokes' dots: tenths of the radius from the second to before this.
+SPOKE_LAG, SPOKE_END = 0.22, 11
+#: The air the sweep leaves round a mark, dots: round the next gate and its pylon, round another and its pylon.
+AIR_NEXT, AIR_NEXT_PYLON, AIR_GATE, AIR_PYLON = 1.4, 1.8, 0.9, 1.4
 
 
 def gate_radar(at, yaw_deg, width, height, gate, field=grounds, clock=0.0, taken=()):
@@ -323,7 +348,7 @@ def gate_radar(at, yaw_deg, width, height, gate, field=grounds, clock=0.0, taken
         side = dx * rx + dz * rz
         d = math.hypot(side, fwd)
         is_next = idx == gate
-        if not is_next and d > range_m * 0.90:
+        if not is_next and d > range_m * SHOWN_OF_RANGE:
             continue
         p_vec = p_dirs.get(idx)
         p_sign = (1 if (p_vec[0] * rx + p_vec[1] * rz) >= 0.0 else -1) if p_vec is not None else 0
@@ -342,14 +367,14 @@ def gate_radar(at, yaw_deg, width, height, gate, field=grounds, clock=0.0, taken
                     cx=cx, cy=cy, lim_x=rx_m - 1.5, lim_y=ry_m - 1.5, clk=clk_f)
     # Rotating radar sweep beam + soft trailing spoke (yields to hollow gate/bracket interiors).
     sweep = (float(clock) * RADAR_HZ * math.tau) % math.tau
-    for lag, rgb, pr in ((0.22, RADAR_SWEEP_LO, 2), (0.0, RADAR_SWEEP_HI, 3)):
+    for lag, rgb, pr in ((SPOKE_LAG, RADAR_SWEEP_LO, 2), (0.0, RADAR_SWEEP_HI, 3)):
         ang = sweep - lag
         sa, ca = math.sin(ang), math.cos(ang)
-        for s in range(2, 11):
+        for s in range(2, SPOKE_END):
             frac = s / 10.0
             sx, sy = cx + rx_m * frac * sa, cy - ry_m * frac * ca
             if not any(math.hypot(sx - (bx + (2.0 if nxt else 1.5) * ps), sy - by)
-                       < ((1.8 if ps else 1.4) if nxt else (1.4 if ps else 0.9))
+                       < ((AIR_NEXT_PYLON if ps else AIR_NEXT) if nxt else (AIR_PYLON if ps else AIR_GATE))
                        for bx, by, nxt, ps in plotted):
                 put_dot(sx, sy, rgb, pr)
     # Draw through-gates as hollow Braille 'o'/'O' rings and slalom pylons as mirrored '['/']' pass brackets.

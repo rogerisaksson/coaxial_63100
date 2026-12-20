@@ -89,7 +89,9 @@ def _box(name, nose, tail, half, bottom, top, material):
 
 
 def heatsink_strip(board_r=BOARD_R, height=SINK_H, axis='y', material=None):
-    """Finned aluminium heatsink strip across the power stage (`tools/render/boards.py`: 70x25 mm on 100 mm disc)."""
+    """Finned aluminium heatsink strip across the power stage (`tools/render/boards.py`: 70x25 mm on 100 mm disc).
+
+    known(form: its length, its width, its base and its fins, shares of the board and its height)."""
     mat = material if material is not None else paint(DARK)
     hl, hw, hh = 0.70 * board_r, 0.25 * board_r, 0.5 * height
     base_h, fin_n = 0.20 * height, 5
@@ -121,7 +123,8 @@ def parts(see='shell'):
     plates on four flat arms, the camera between them ahead, the pack under them, the GPS on its
     mast, the aerial aft, a leg under each arm to its skid's foot (`quad.SKID_M`); the rotors at
     `quad.ROTOR_AT`; `see` a layer of LAYERS: the airframe its plates, arms and legs, the pack
-    under them, bare the shafts on their arms."""
+    under them, bare the shafts on their arms.
+    known(form: the posts', mast's, aerial's, pads', hubs' and rods' sizes and places, m, shares of an arm)."""
     shell, frame, top = see == 'shell', see != 'bare', quad.DISC_M
     nose, tail, half, joint_w, joint_l, arm_t, top_t, top_h = PLATES
     plate, carbon = paint(SLATE if shell else CARBON), paint(CARBON)
@@ -171,7 +174,7 @@ def parts(see='shell'):
 
 def prop_blade(radius, s):
     """A propeller's blade from its hub out to `radius` along `s` x, CHORD's planform, a thin
-    foil."""
+    foil. known(form: its stations and its rows, and NACA 0008)."""
     def edges(r):
         half = 0.5 * radius * shapes.over(CHORD, r / radius, 1)
         return half, -half
@@ -327,11 +330,15 @@ def pose_meshes(pose, rotors, dense, frame, moving):
     return out_p, out_n, uv, mats, idx
 
 
+#: How far over the rotor's disc its blades turn, m; the dots round a swept disc's rim.
+BLADES_UP_M, RING_N = 0.006, 96
+
+
 def _posed(pose, rotors, dense, see='shell'):
     """(positions, normals, uv, materials, index) in the world: the frame at its pose, each
     slow propeller's blades at its angle over its hub - every propeller's, bare."""
     frame, prop = mesh('frame', see), mesh('prop')
-    moving = [(prop, shapes.turn_about('y', math.degrees(spin * angle)), (x, quad.DISC_M + 0.006, z))
+    moving = [(prop, shapes.turn_about('y', math.degrees(spin * angle)), (x, quad.DISC_M + BLADES_UP_M, z))
               for (x, z), spin, (angle, w, *_heat) in zip(quad.ROTOR_AT, quad.SPIN, rotors)
               if abs(w) < BLADES_RAD_S or see == 'bare']
     return pose_meshes(pose, rotors, dense, frame, moving)
@@ -346,9 +353,9 @@ def _discs(pose, rotors, m, cam, centre):
     ring = _DISC_RING
     if ring is None:
         from coaxial.model.blocks import numpy as np
-        k = np.arange(96) * (2.0 * math.pi / 96)
+        k = np.arange(RING_N) * (2.0 * math.pi / RING_N)
         ring = _DISC_RING = np.stack([np.cos(k), np.zeros_like(k), np.sin(k)], 1) * quad.DISC_R
-    specs = [((ring, (x, quad.DISC_M + 0.006, z)), r) for (x, z), r in zip(quad.ROTOR_AT, rotors)]
+    specs = [((ring, (x, quad.DISC_M + BLADES_UP_M, z)), r) for (x, z), r in zip(quad.ROTOR_AT, rotors)]
     return swept_rings(pose, specs, m, cam, centre)
 
 
