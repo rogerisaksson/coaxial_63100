@@ -224,85 +224,101 @@ def _wait_stop(seconds: float) -> bool:
     return bool(ev.wait(seconds))
 
 
-def warm(stop=None):
-    """The stand's solids built, then robot and quad warmed unless `stop` signals leaving the menu."""
+def _claimed(stop):
+    """The stand taken to be warmed, `stop` the event that ends the warming: (its generation, whether its board is up);
+    None where all of it is warm or another thread is at it."""
     with LOCK:
         STAGE['stop'] = stop
         if (STAGE['ready'] and STAGE.get('acts_ready')) or STAGE.get('warming'):
-            return
+            return None
         STAGE['warming'] = True
-        gen = STAGE.get('gen', 0)
-        board_done = STAGE['ready']
-    crew = lit = None
-    try:
-        if not board_done:
-            if _stopped():
-                return
-            draw({'pose': (0.0, 0.0, 0.0, 1.0), 'zoom': SWELL_FROM}, 8, 4, crew=None)
-            if _stopped():
-                return
-            # On the card where one answers: 64 ms a frame at 52x18 on the CPU.
-            from coaxial.graphics import card, gpu, shading
-            crew = gpu.card_crew(art=shading._face())
-            stale_c = None
-            with LOCK:
-                if STAGE.get('gen', 0) != gen:
-                    stale_c = crew
-                else:
-                    old_c = STAGE.get('crew')
-                    STAGE['crew'] = crew
-                    STAGE['ready'] = True
-                    stale_c = old_c if old_c is not crew else None
-                crew = None
-            if stale_c is not None:
-                stale_c.close()
-        if _wait_stop(ALONE_S):
-            return
-        from terminal import compiling
-        for _ in range(COMPILES_LOOKS):
-            if not compiling.STATE:
-                break
-            with LOCK:
-                has_ev = STAGE.get('stop') is not None
-            if has_ev:
-                if _wait_stop(COMPILES_POLL_S):
-                    return
-            else:
-                time.sleep(SMOKE_POLL_S)
-        from coaxial.graphics import card, gpu, head_coax
-        if not head_coax.robot_meshes_current():
-            return
-        found = card.adapter()
-        if found is not None:
-            if _stopped():
-                return
-            lit = gpu.LitRaster(found=found)
-            if _stopped():
-                lit.close()
-                lit = None
-                return
-            robot({'opened': time.monotonic(), 'spun': 0.0}, 8, 4, lit=lit)
-            if _stopped():
-                lit.close()
-                lit = None
-                return
-            _quad({'opened': time.monotonic(), 'spun': 0.0}, 8, 4, lit=lit)
-        stale_l = None
+        return STAGE.get('gen', 0), STAGE['ready']
+
+
+def _put_up(key, made, gen, flag):
+    """`made` on the stage as `key`, its `flag` up, and the one before it closed; `made` itself closed where the stand
+    was closed since `gen`."""
+    with LOCK:
+        if STAGE.get('gen', 0) != gen:
+            stale = made
+        else:
+            was = STAGE.get(key)
+            STAGE[key] = made
+            STAGE[flag] = True
+            stale = was if was is not made else None
+    if stale is not None:
+        stale.close()
+
+
+def _board_warmed(gen):
+    """The board drawn once, small, and up with its crew: whether nothing stopped the warming on the way."""
+    if _stopped():
+        return False
+    draw({'pose': (0.0, 0.0, 0.0, 1.0), 'zoom': SWELL_FROM}, 8, 4, crew=None)
+    if _stopped():
+        return False
+    # On the card where one answers: 64 ms a frame at 52x18 on the CPU.
+    from coaxial.graphics import gpu, shading
+    _put_up('crew', gpu.card_crew(art=shading._face()), gen, 'ready')
+    return True
+
+
+def _compiles_over():
+    """The compiles under way waited for, COMPILES_LOOKS looks at the most: whether nothing stopped the warming."""
+    from terminal import compiling
+    for _ in range(COMPILES_LOOKS):
+        if not compiling.STATE:
+            break
         with LOCK:
-            if STAGE.get('gen', 0) != gen:
-                stale_l = lit
-            else:
-                old_l = STAGE.get('lit')
-                STAGE['lit'] = lit
-                STAGE['acts_ready'] = True
-                stale_l = old_l if old_l is not lit else None
-            lit = None
-        if stale_l is not None:
-            stale_l.close()
+            has_ev = STAGE.get('stop') is not None
+        if has_ev:
+            if _wait_stop(COMPILES_POLL_S):
+                return False
+        else:
+            time.sleep(SMOKE_POLL_S)
+    return True
+
+
+def _acts_on(lit):
+    """The robot and the quad drawn once, small, on `lit`: whether nothing stopped the warming, `lit` closed where
+    something did."""
+    try:
+        for act in (robot, _quad):
+            if _stopped():
+                lit.close()
+                return False
+            act({'opened': time.monotonic(), 'spun': 0.0}, 8, 4, lit=lit)
     except BaseException:
-        for item in (crew, lit):
-            if item is not None:
-                item.close()
+        lit.close()
+        raise
+    return True
+
+
+def _acts_warmed(gen):
+    """The robot and the quad drawn once and up on the card, where one answers and the robot's meshes are made."""
+    from coaxial.graphics import card, gpu, head_coax
+    if not head_coax.robot_meshes_current():
+        return
+    found, lit = card.adapter(), None
+    if found is not None:
+        if _stopped():
+            return
+        lit = gpu.LitRaster(found=found)
+        if not _acts_on(lit):
+            return
+    _put_up('lit', lit, gen, 'acts_ready')
+
+
+def warm(stop=None):
+    """The stand's solids built, then robot and quad warmed unless `stop` signals leaving the menu."""
+    claim = _claimed(stop)
+    if claim is None:
+        return
+    gen, board_up = claim
+    try:
+        if (board_up or _board_warmed(gen)) and not _wait_stop(ALONE_S) and _compiles_over():
+            _acts_warmed(gen)
+    except BaseException:
         with LOCK:
             if STAGE.get('gen', 0) == gen:
                 STAGE['ready'] = True
