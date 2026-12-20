@@ -125,6 +125,7 @@ desktop.ini
 # Kernel Module Compile Results
 *.mod*
 *.cmd
+!system_terminal.cmd
 .tmp_versions/
 modules.order
 Module.symvers
