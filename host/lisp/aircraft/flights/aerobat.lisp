@@ -142,6 +142,17 @@
 (defstunt wall
   (base dash) (speed 0.0m_s))
 
+; The tumble line's half off the wall, on the aerobat's prop: a lomcevak - a flip, a roll and a turn at once -, a
+; hang, a punch straight up and a pop over the top on the throttle cut (`kept` 0), caught and flown home.
+(defstunt lomcevak
+  (base wall) (height 6.0m) (flip -1.0) (roll 1.0) (turn 360.0deg_s))
+
+(defstunt pop_up
+  (base wall) (height 12.0m) (pace 12.0m_s))
+
+(defstunt pop_top
+  (base pop_up) (flip -1.0) (kept 0.0))
+
 (defstunt parachute
   (base stop) (height 0.74m) (pace 4.0m_s))
 
@@ -161,6 +172,11 @@
   (stage dash (stunt dash) (duration 2.0s) (ramp 0.5s))
   (stage rifle-roll (stunt rifle_roll) (duration 1.333s) (ramp 0.0s))
   (stage wall (stunt wall) (duration 1.5s) (ramp 0.0s))
+  (stage lomcevak (stunt lomcevak) (duration 1.0s) (ramp 0.0s))
+  (stage hang (stunt wall) (duration 0.5s) (ramp 0.0s))
+  (stage pop-up (stunt pop_up) (duration 1.0s) (ramp 0.0s))
+  (stage pop-top (stunt pop_top) (duration 0.5s) (ramp 0.0s))
+  (stage catch (stunt high) (duration 0.6s) (ramp 0.0s) (gate held))
   (stage unwind (stunt unwind) (duration LAP_S) (ramp 1.5s))
   (stage level (stunt hover) (duration 2.0s) (ramp 1.5s) (gate held))
   (stage full_tilt (stunt sky) (duration 1.2s) (ramp 0.0s))
