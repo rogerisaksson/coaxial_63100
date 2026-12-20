@@ -16,6 +16,8 @@ from machine.process.engram_catalog import Engram
 CORE_CACHE: dict[str, Any] = {}
 #: The cores kept compiled at most; the probe's surety held and its give, as the standing robot's.
 CORE_CACHE_MAX = 256
+#: A compiled core's source kept: its name, its text's digest.
+CORE_SOURCE = 'hs_%s_%s.c'
 PROBE_SURED_HELD, PROBE_SURED_GIVE = 0.8, 0.2
 
 
@@ -197,7 +199,7 @@ def _compile_c_core(row: dict[str, Any]) -> dict[str, Any]:
     returns = row.get('returns', 'none')
     os.makedirs(build.OUT, exist_ok=True)
     digest = hashlib.sha1(source.encode('utf-8')).hexdigest()[:12]
-    src_path = os.path.join(build.OUT, 'hs_%s_%s.c' % (safe, digest))
+    src_path = os.path.join(build.OUT, CORE_SOURCE % (safe, digest))
     if not os.path.exists(src_path):
         tmp_path = '%s.%d.tmp' % (src_path, os.getpid())
         with open(tmp_path, 'w', encoding='utf-8') as f:

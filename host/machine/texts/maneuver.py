@@ -66,6 +66,9 @@ def _reach():
         raise MachineError('no (defrobot ..) in the robot\'s manifest')
     knee = math.radians(next(v['range'][1] for k, v in r['drives'].items() if 'knee' in k))
     return figure.pelvis_at(knee)
+#: A rise said to the robot off its seat already: its furniture bears less than this share of its weight, its soles
+#: at least this one. The dismount's joint program, for a seat that bears the robot, is then left out.
+UNSEATED, ON_SOLES = 0.05, 0.82
 #: A sit's or a lie's rest, s: the text holds it till a rise is said.
 REST_S = 60.0
 #: Trace entries that are no act of a text, and what does them instead.
@@ -356,7 +359,7 @@ def said(g, item, at=None, thing=None):
     programs_ = _bound(names, bound)
     if item[0] == 'rise_chair' and 'y' in g and 'loads' in g and 'fr' in g:
         wt = float(g['fr'][modal.WEIGHT])
-        if wt > 0.0 and float(g['y'][modal.PROP]) < 0.05 and sum(g['loads']) >= 0.82 * wt:
+        if wt > 0.0 and float(g['y'][modal.PROP]) < UNSEATED and sum(g['loads']) >= ON_SOLES * wt:
             programs_ = {k: v for k, v in programs_.items() if v.get('joints') != 'chair_dismount'}
     g['programs'], g['seat'] = programs_, float(seen[0])
     return _entry(item[0], _text(item[0], names, ps), g['texts'])

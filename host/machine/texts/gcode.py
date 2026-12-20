@@ -47,6 +47,8 @@ WORDS = ('X', 'Y', 'Z', 'A', 'B', 'C', 'SPF', 'SPL', 'SPY', 'NKF', 'NKL') + tupl
 #: the robot's figure is calibrated at, deg, so every rotation reads: its stand's knees and elbows are
 #: straighter than BENT.
 BENT, CALIBRATE, GAIN = 10.0, 5.0, 0.3
+#: The knee's bend, deg, past which the ankle's roll reads off the plane it bends in.
+ANKLE_BENT = 20.0
 BASE = {'left_hip': -20.0, 'right_hip': -20.0, 'left_knee': 30.0, 'right_knee': 30.0, 'left_elbow': 30.0, 'right_elbow': 30.0}
 
 
@@ -111,7 +113,7 @@ def rig(joints):
         out[s + 'KF'], out[s + 'AF'] = _angle(d, sh), _angle(sh, toe) - 90.0
         knee = np.cross(d, sh)                                        # the knee's bending plane's normal, toward the robot's left
         knee = _unit(knee * np.sign(_dot(knee, l_p) + 1e-12)[:, None])
-        out[s + 'AR'] = _asin(sign * _dot(toe, knee)) * (_angle(d, sh) > 20.0)
+        out[s + 'AR'] = _asin(sign * _dot(toe, knee)) * (_angle(d, sh) > ANKLE_BENT)
         a, r = _unit(J[side + 'ForeArm'] - J[side + 'Arm']), _unit(J[side + 'Hand'] - J[side + 'ForeArm'])
         h = _unit(J[side + 'HandMiddle1'] - J[side + 'Hand'])
         sag = libm.hypot(_dot(a, f_t), _dot(a, u_t))
@@ -147,7 +149,7 @@ def _held(values):
         return out
 
     for word, bend in (('HR', 'KF'), ('SR', 'EF'), ('AR', 'KF')):
-        min_bend = 20.0 if word == 'AR' else BENT
+        min_bend = ANKLE_BENT if word == 'AR' else BENT
         for s, _side, _sign in SIDES:
             k, b = WORDS.index(s + word), WORDS.index(s + bend)
             values[:, k] = _unwrap_held(values[:, k], values[:, b] > min_bend, word != 'AR')

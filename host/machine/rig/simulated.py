@@ -4,6 +4,12 @@ import time
 from machine.rig.nodes import Module, Node
 from machine.rig.roles import Output
 
+#: The stood-in pack's charge, A h; its cell's rest volts empty, what a full one adds, its resistance, ohm; the air
+#: about it, C.
+PACK_AH = 5.0
+EMPTY_V, SPAN_V, CELL_OHM = 3.3, 0.9, 0.004
+AIR_C = 25.0
+
 
 class _Contactor(Output):
 
@@ -28,7 +34,7 @@ class SimulatedBms(Node):
     CELLS = 12
     UNITS = dict(Node.UNITS, cell_min='V', contactor='0/1')
 
-    def __init__(self, name='battery', ah=5.0, soc=0.9, draw=None, clock=time.monotonic):
+    def __init__(self, name='battery', ah=PACK_AH, soc=0.9, draw=None, clock=time.monotonic):
         self.ah, self.soc, self.closed = float(ah), float(soc), True
         self.draw = draw or (lambda: 2.0)
         self._clock = clock
@@ -37,7 +43,7 @@ class SimulatedBms(Node):
                                 'link': 'simulated', 'unit': 0},
                          {'pack': Module(self._read, _Contactor(self), ('contactor',),
                                          {'contactor': (0.0, 1.0)},
-                                         {'volts': {'LL': 3.3 * self.CELLS},
+                                         {'volts': {'LL': EMPTY_V * self.CELLS},
                                           'temp': {'HH': 60.0}})})
 
     def _read(self):
@@ -45,9 +51,9 @@ class SimulatedBms(Node):
         amps = self.draw() if self.closed else 0.0
         self.soc = max(0.0, self.soc - amps * (now - self._last) / 3600.0 / self.ah)
         self._last = now
-        cell = 3.3 + 0.9 * self.soc - 0.004 * amps
+        cell = EMPTY_V + SPAN_V * self.soc - CELL_OHM * amps
         return {'volts': cell * self.CELLS, 'amps': amps, 'soc': self.soc, 'cell_min': cell,
-                'temp': 25.0 + 0.5 * amps, 'contactor': self.closed}
+                'temp': AIR_C + 0.5 * amps, 'contactor': self.closed}
 
     def couple(self, machine):
         """2 A, and a quarter amp an actuator."""

@@ -6,8 +6,12 @@
 from machine.senses.edge import BAUD, LIMBS, SENSED
 from machine.body.figure import JOINTS
 
+#: The robot's page, as the software diagram's card names it.
+PAGE = 'show_humanoid.py'
+
 
 def _bus_row_svg(k, name, joints, rtu, drives):
+    """Bus `k`'s row of the diagram, its trunk and its joints' cards; known(form: the row's lines, boxes and text, px)."""
     y0 = 112 + k * 108
     mbps = BAUD / 1e6
     col = ('#38bdf8', '#a78bfa', '#34d399', '#f472b6', '#fbbf24')[k % 5]
@@ -64,6 +68,7 @@ def bus_layout_svg():
         '<text x="32" y="250" fill="#f8fafc" font-size="10" font-weight="bold">Modbus RTU Banks (0x10):</text>',
     ]
     for i, b in enumerate(banks):
+        # known(form: the banks' lines of text, px)
         head.append('<text x="32" y="%d" fill="#cbd5e1" font-size="10">%s</text>' % (268 + i * 18, b))
     head.append('</g>')
     rows = [_bus_row_svg(k, name, jnts, rtu, drives) for k, (name, jnts) in enumerate(LIMBS)]
@@ -92,7 +97,7 @@ def software_layout_svg():
     )
     layers = (
         ('terminal, outer setpoint &amp; rig front door (60 Hz)', (
-            ('show_humanoid.py', 'humanoid_keys / WASDQE', 'chase &amp; orbit cam', 'out: twist, say, charge'),
+            (PAGE, 'humanoid_keys / WASDQE', 'chase &amp; orbit cam', 'out: twist, say, charge'),
             ('worker.py &amp; se2.heard', 'outer command -&gt; setpoint', 'asked, twist, heading, tab', 'zero inner mode strings'),
             ('playback.py &amp; apart.py', 'LAG_S = 60 ms / SLICE_S', 'quat slerp &amp; pose lerp', 'in: 60 Hz state snapshots'),
             ('sight.py / scanner.py', 'stereo.py disparity', 'room occupancy &amp; props', 'out: chair / bed / table'),
@@ -142,7 +147,7 @@ def software_layout_svg():
         '<text x="32" y="210" fill="#94a3b8" font-size="10">sprung.laid + motion.laid</text>',
         '<line x1="32" y1="222" x2="213" y2="222" stroke="#334155" stroke-width="1"/>',
         '<text x="32" y="240" fill="#f8fafc" font-size="10" font-weight="bold">Shared State Arrays:</text>',
-    ] + ['<text x="32" y="%d" fill="%s" font-size="9">%s</text>' % (258 + i * 18, c, s) for i, (c, s) in enumerate(shared)] + [
+    ] + ['<text x="32" y="%d" fill="%s" font-size="9">%s</text>' % (258 + i * 18, c, s) for i, (c, s) in enumerate(shared)] + [  # known(form: the lines of text, px)
         '<text x="32" y="424" fill="#94a3b8" font-size="9">0 branches in inner core</text>',
         '</g>',
     ]

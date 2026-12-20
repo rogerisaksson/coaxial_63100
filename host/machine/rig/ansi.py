@@ -325,6 +325,10 @@ def _carried(path):
 _CARRIED = {}
 
 
+#: A glyph's font size, of its cell's height: its ascenders and descenders stay inside the cell.
+FONT_SHARE = 0.8
+
+
 def image(text, cell=CELL, fonts=(TEXT_FONT, BRAILLE_FONT)):
     """`text` drawn cell by cell in its colours on black, as a Pillow image
     - a notebook shows it inline as the value of a cell, or under
@@ -341,9 +345,9 @@ def image(text, cell=CELL, fonts=(TEXT_FONT, BRAILLE_FONT)):
     img = Image.new('RGB', (width * cell_w, max(1, len(rows)) * cell_h),
                     (0, 0, 0))
     draw = ImageDraw.Draw(img)
-    text_font = _font(fonts[0], int(cell_h * 0.8))
-    symbol_font = _font(fonts[1], int(cell_h * 0.8))
-    kana_font = _font(KANA_FONT, int(cell_h * 0.8))
+    text_font = _font(fonts[0], int(cell_h * FONT_SHARE))
+    symbol_font = _font(fonts[1], int(cell_h * FONT_SHARE))
+    kana_font = _font(KANA_FONT, int(cell_h * FONT_SHARE))
     carried = _carried(fonts[0])
     for y, row in enumerate(rows):
         for x, (c, fg, bg) in enumerate(row):

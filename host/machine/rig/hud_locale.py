@@ -18,6 +18,11 @@ try:
 except ImportError:
     _rich_char_width = None
 
+#: The variable that names the lettering's locale over the machine's own.
+ENV = 'COAXIAL_LOCALE'
+#: Win32's LOCALE_NAME_MAX_LENGTH, a locale name's characters at most, its end's zero too.
+LOCALE_NAME_MAX = 85
+
 #: Fast C-level match for strings where every codepoint is guaranteed to occupy exactly one terminal cell.
 _SINGLE_CELL = re.compile(r'^[\x20-\x7e\u2500-\u259f\u2800-\u28ff\uff61-\uff9f]*$').match
 
@@ -290,8 +295,8 @@ def os_locale() -> str:
     type a frame for the collector to free."""
     if os.name == 'nt':
         try:
-            buf = ctypes.create_unicode_buffer(85)
-            if ctypes.windll.kernel32.GetUserDefaultLocaleName(buf, 85) and buf.value:
+            buf = ctypes.create_unicode_buffer(LOCALE_NAME_MAX)
+            if ctypes.windll.kernel32.GetUserDefaultLocaleName(buf, LOCALE_NAME_MAX) and buf.value:
                 return buf.value
         except (AttributeError, OSError):
             pass
@@ -332,7 +337,7 @@ def resolve_lang(tag: str) -> str:
 
 def pack(override=None) -> dict:
     """Active HUD lettering pack for `override`, `COAXIAL_LOCALE`, or the machine's OS locale."""
-    tag = override if override is not None else (os.environ.get('COAXIAL_LOCALE') or _system_locale())
+    tag = override if override is not None else (os.environ.get(ENV) or _system_locale())
     lang = resolve_lang(tag)
     got = _PACK_CACHE.get(lang)
     if got is None:

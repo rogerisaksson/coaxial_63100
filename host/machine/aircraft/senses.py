@@ -35,6 +35,8 @@ LOSE_S, LOST_S = _INS['lose_s'], _INS['lost_s']
 KEEP_S = _INS['keep_s']
 GRAVITY = _INS['gravity']
 KALMAN_ITERS, OUTAGE_JITTER = int(_INS['kalman_iters']), _INS['outage_jitter']
+#: The sources the diagrams' cards name: the wire's device 14, the flying pages' worker, the aerobat's observer.
+AERO_CMD, FLYING, AEROBAT_OBSERVER = 'cmd_aero.c', 'views/flying.py', 'aerobat/observer.py'
 
 
 def _gains(rate, pos_m, vel_m, acc):
@@ -146,6 +148,7 @@ def told(eyes, state, dt=0.0):
 
 
 def _bus_row_svg(k, title, mbps, nodes):
+    """Bus `k`'s row of the diagram, its trunk and its nodes' cards; known(form: the row's lines, boxes and text, px)."""
     y0, col = 112 + k * 108, ('#38bdf8', '#a78bfa', '#34d399', '#f472b6', '#fbbf24')[k % 5]
     out = [
         '<g font-family="monospace">',
@@ -206,7 +209,7 @@ def aircraft_bus_layout_svg():
         ('rtk_gnss', 'senses.GNSS', '%.0f Hz / %.0f cm rms' % (GNSS[0], GNSS[2] * 100.0), True),
         ('star_cam', 'senses.STAR', '%.0f Hz dead-reckon' % STAR[0], False),
         ('flightpack', '%dS LiPo bus' % flightpack.PACK_CELLS, '%.0f V / %.2f ohm' % (flightpack.open_volts(1.0), flightpack.PACK_OHM), True),
-        ('device_14', 'cmd_aero.c', '%.0f Hz C11 core' % (1.0 / quad.STEP_S), True),
+        ('device_14', AERO_CMD, '%.0f Hz C11 core' % (1.0 / quad.STEP_S), True),
     ]
     buses = (('quad', quad_nodes), ('helicopter', heli_nodes), ('ornithopter', orni_nodes),
              ('aerobat', aero_nodes), ('avionics', sense_nodes))
@@ -228,12 +231,13 @@ def aircraft_bus_layout_svg():
         '<text x="32" y="220" fill="#94a3b8" font-size="10">CoaxialDrives (240-500 Hz)</text>',
         '<line x1="32" y1="232" x2="208" y2="232" stroke="#334155" stroke-width="1"/>',
         '<text x="32" y="250" fill="#f8fafc" font-size="10" font-weight="bold">Modbus &amp; Wire Banks:</text>',
-    ] + ['<text x="32" y="%d" fill="#cbd5e1" font-size="10">%s</text>' % (268 + i * 18, b) for i, b in enumerate(banks)] + ['</g>']
+    ] + ['<text x="32" y="%d" fill="#cbd5e1" font-size="10">%s</text>' % (268 + i * 18, b) for i, b in enumerate(banks)] + ['</g>']  # known(form: the lines of text, px)
     rows = [_bus_row_svg(k, name, mbps, nodes) for k, (name, nodes) in enumerate(buses)]
     return '\n'.join(head + rows + ['</svg>\n'])
 
 
 def layer_row_svg(k, title, cards):
+    """Layer `k`'s row of a stack diagram, its trunk and its cards; known(form: the row's lines, boxes and text, px)."""
     y_line, col = 130 + k * 114, ('#38bdf8', '#a78bfa', '#34d399', '#fbbf24', '#f472b6')[k % 5]
     y_tag, y_card = y_line - 28, y_line + 12
     out = [
@@ -277,7 +281,7 @@ def aircraft_software_layout_svg():
     layers = (
         ('terminal, views &amp; flight worker (60 Hz)', (
             ('show_&lt;craft&gt;.py', 'quad / heli / orni / aerobat', 'chase &amp; spectator cam', 'out: mode, weather, card'),
-            ('views/flying.py', 'Flying subprocess worker', 'playback.py LAG_S = 60 ms', 'in: 60 Hz state snapshots'),
+            (FLYING, 'Flying subprocess worker', 'playback.py LAG_S = 60 ms', 'in: 60 Hz state snapshots'),
             ('aerolisp.py &amp; *.lisp', '4 craft manifests + shared', 'stream_inject &amp; defblock', 'out: CompiledAeroPayload'),
             ('grounds &amp; airfield', 'gates, limbo, hoop, slalom', 'L1 arcs &amp; sweep.py', 'out: laid lines &amp; solids'),
             ('coaxial/ &amp; rig.py', '0x6E wire / device 14 aero', 'motion.spun &amp; started', 'Kalman &amp; thermal twin'),
@@ -287,7 +291,7 @@ def aircraft_software_layout_svg():
             ('weather.py (wind_at)', 'Dryden gusts &amp; eddies', 'calm / breeze / gale / tour', 'out: air(wx, wy, wz)'),
             ('aero.c ESO (quad)', '3-axis attitude &amp; pull ESO', 'wind vs push separation', 'in: aero_sense_t (%d Hz)' % quad_hz),
             ('observer.py (heli/orni)', 'SO(3) turn_eso (wo=%.0f)' % heli_af.WO_TURN, 'pull_eso &amp; wind_eso', 'in: seen &amp; controls (240 Hz)'),
-            ('aerobat/observer.py', 'SO(3) turn_eso (wo=%.0f)' % aero_af.WO_TURN, 'slipstream &amp; pull_eso', 'out: d_tau, d_pull'),
+            (AEROBAT_OBSERVER, 'SO(3) turn_eso (wo=%.0f)' % aero_af.WO_TURN, 'slipstream &amp; pull_eso', 'out: d_tau, d_pull'),
         )),
         ('outer guidance &amp; setpoint (240-%d Hz)' % quad_hz, (
             ('aerobatics.py &amp; cards', 'HOVER + figure setpoints', 'routines &amp; gate courses', 'out: row(pos,vel,lean,rates)'),
@@ -325,7 +329,7 @@ def aircraft_software_layout_svg():
         '<text x="32" y="210" fill="#94a3b8" font-size="10">Sky + Law + CoaxialDrives</text>',
         '<line x1="32" y1="222" x2="213" y2="222" stroke="#334155" stroke-width="1"/>',
         '<text x="32" y="240" fill="#f8fafc" font-size="10" font-weight="bold">Shared State &amp; Payloads:</text>',
-    ] + ['<text x="32" y="%d" fill="%s" font-size="9">%s</text>' % (258 + i * 18, c, t) for i, (c, t) in enumerate(shared)] + [
+    ] + ['<text x="32" y="%d" fill="%s" font-size="9">%s</text>' % (258 + i * 18, c, t) for i, (c, t) in enumerate(shared)] + [  # known(form: the lines of text, px)
         '<text x="32" y="424" fill="#94a3b8" font-size="9">0 direct qpos/qvel hacks</text>',
         '</g>',
     ]

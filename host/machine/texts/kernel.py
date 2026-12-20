@@ -8,6 +8,9 @@ import math
 
 from machine import libm
 
+#: The steps a launch's push is summed over, its depth to its straight legs.
+LAUNCH_STEPS = 4000
+
 #: Kernel posture keys mapped onto the robot's canonical movement terms (`term_rows.TERMS`).
 _ORIGIN_MOVES = {
     'talocrural': ('ankle', 'dorsiflexion'), 'tibiofemoral': ('knee', 'flexion'),
@@ -237,7 +240,7 @@ def roll_radius_m(env):
 def _launch_v_cached(_robot, depth_mm, legs, svpwm):
     import numpy as np
     from machine.body import compile as body, drives, figure
-    n, straight, depth = 4000, figure.THIGH + figure.SHANK, max(1e-3 * depth_mm, 1e-4)
+    n, straight, depth = LAUNCH_STEPS, figure.THIGH + figure.SHANK, max(1e-3 * depth_mm, 1e-4)
     x = np.maximum(np.linspace(straight - depth, straight, n + 1)[:-1], 1e-6)
     cos = np.clip((figure.THIGH * figure.THIGH + figure.SHANK * figure.SHANK - x * x) / (2.0 * figure.THIGH * figure.SHANK),
                   -1.0 + 1e-9, 1.0 - 1e-9)

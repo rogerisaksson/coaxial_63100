@@ -6,6 +6,10 @@ import math
 
 from machine.rig.roles import Estimator, Filter, Regulator
 
+#: What a part made with no arguments takes a motor for: its torque constant, N m/A, its rotor's inertia, kg m^2; and
+#: the bandwidth, rad/s, its disturbance observer opens at.
+KT, J, WO = 0.05, 2e-5, 50.0
+
 
 # -- filters ---------------------------------------------------------------------------
 
@@ -103,7 +107,7 @@ class SpeedKalman(Estimator):
     OUTPUTS = ('estimate', 'sigma')
     PARAMS = ('kt', 'j', 'b', 'q', 'r')
 
-    def __init__(self, kt=0.05, j=2e-5, b=1e-5, q=1e4, r=100.0):
+    def __init__(self, kt=KT, j=J, b=1e-5, q=1e4, r=100.0):
         self.kt, self.j, self.b, self.q, self.r = (float(v) for v in (kt, j, b, q, r))
         self.reset()
 
@@ -133,7 +137,7 @@ class Eso(Estimator):
     OUTPUTS = ('estimate', 'angle', 'speed')
     PARAMS = ('j', 'wo')
 
-    def __init__(self, j=0.1, wo=50.0):
+    def __init__(self, j=0.1, wo=WO):
         self.j, self.wo = float(j), float(wo)
         self.reset()
 
@@ -227,7 +231,7 @@ class SpeedPI(Regulator):
     INPUTS = ('setpoint', 'measured', 'accel', 'held', 'most')
     PARAMS = ('hz', 'limit', 'kt', 'j', 'b', 'load_k', 'scale')
 
-    def __init__(self, hz=3.0, limit=1.0, kt=0.05, j=2e-5, b=1e-5, load_k=0.0, scale=1.0):
+    def __init__(self, hz=3.0, limit=1.0, kt=KT, j=J, b=1e-5, load_k=0.0, scale=1.0):
         self.hz, self.limit, self.kt, self.j, self.b, self.load_k, self.scale = (
             float(v) for v in (hz, limit, kt, j, b, load_k, scale))
         self.reset()

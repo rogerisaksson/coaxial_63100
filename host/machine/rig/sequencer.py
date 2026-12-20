@@ -47,6 +47,8 @@ WAITS = ('at', 'time')
 #: A target's band where no range sizes it: this share of the target, at least FLOOR.
 BAND_SHARE, BAND_FLOOR = 0.01, 1e-3
 GROUPS = ('init', 'main', 'cleanup')
+#: The cycles of a program that repeats for ever (`cycles` inf): more than any run lasts.
+FOREVER = 1 << 30
 STOP = 'stop'
 
 #: What a model is told, with the loop's card (`prompt`).
@@ -455,7 +457,7 @@ class Sequencer:
     def _main(self, loop, out, watch, trips=True):
         """The main group, `cycles` times, within `limit` and `max_steps`."""
         spent = 0.0
-        for _ in range(int(self.cycles) if self.cycles != math.inf else 1 << 30):
+        for _ in range(int(self.cycles) if self.cycles != math.inf else FOREVER):
             while self.at < len(self.steps):
                 if self.limit is not None and spent >= self.limit:
                     return 'limit', '%.3g s spent' % spent

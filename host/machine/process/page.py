@@ -146,9 +146,10 @@ def world_spec(state):
     """The robot's world's arguments as its page lays it: paced to the wall unless flat out (`max`), held from its
     start at what the page has shown, its bus's error rate - the front page's hover keeps one of the same."""
     import os
+    from machine.process.fusta_net import ENV_FUSTA
     from machine.senses import edge
     return {'realtime': not state.get('max', False), 'shown': 0.0, 'ber': edge.LINE_BER,
-            'fusta': state.get('fusta') or os.environ.get('COAXIAL_FUSTA') or links.LOCALHOST}
+            'fusta': state.get('fusta') or os.environ.get(ENV_FUSTA) or links.LOCALHOST}
 
 
 def made_world(spec):

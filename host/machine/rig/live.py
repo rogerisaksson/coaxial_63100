@@ -25,6 +25,8 @@ from machine.errors import MachineError
 from machine.rig.alarms import Tripped
 from machine.rig.sequencer import Sequencer
 
+#: The longest `wait` sleeps between its looks at what is left to play, s: no event tells of time passing.
+LOOK_S = 0.05
 #: What ties a line to others: it waits for its block's blank line.
 _TIED = re.compile(r'\b(label|goto|then|else|group)=')
 
@@ -137,7 +139,7 @@ class Live:
                 if self._clock() >= deadline:
                     what = 'playing %.2f s' % self.buffered()
                     break
-                self._cond.wait(0.05)
+                self._cond.wait(LOOK_S)
         return '%s | %s' % (what, self.machine.status(changed=True))
 
     def _event(self, status, reason=None):

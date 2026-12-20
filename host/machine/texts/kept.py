@@ -7,6 +7,8 @@ import tempfile
 
 REPO = os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 CACHE = os.path.join(REPO, '.cache', 'compiled', 'texts')
+#: A kept result's file: its tag, the digest of what it was made of.
+KEPT = '%s_%s.pkl'
 _FILE_DIGESTS: dict[str, tuple[tuple[int, int], bytes]] = {}
 
 
@@ -119,7 +121,7 @@ def disk(kept, tag: str, key, files, extra, fn, size: int = 8):
             return loaded(kept, key, fn, size)
         digest_hex = h.hexdigest()[:16]
         wrote_idx = True
-    target = os.path.join(CACHE, '%s_%s.pkl' % (tag, digest_hex))
+    target = os.path.join(CACHE, KEPT % (tag, digest_hex))
     if os.path.isfile(target):
         try:
             with open(target, 'rb') as f:

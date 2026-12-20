@@ -27,6 +27,8 @@ from machine.texts.curves import CURVES
 GRID = 16
 #: A morph's rows' sequence id, after the takes' (300) and a modified row (301).
 ROW_ID = 302
+#: The characters of an unreadable text its refusal quotes.
+QUOTED = 30
 
 _TOKEN = re.compile(r'\s*(?:(;[^\n]*)|([()\[\]])|(->)|("(?:[^"\\]|\\.)*")|([^\s()\[\];"]+))')
 
@@ -42,7 +44,7 @@ def spans(text):
         if k > 1:
             yield m.group(k), m.start(k), m.end(k)
     if text[pos:].strip():
-        raise SyntaxError('unreadable at %r' % text[pos:pos + 30])
+        raise SyntaxError('unreadable at %r' % text[pos:pos + QUOTED])
 
 
 def _atom(tok):
