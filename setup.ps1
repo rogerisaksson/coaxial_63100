@@ -193,7 +193,7 @@ if ($laying) {
 }
 if ($Check) {
     Invoke-Shared @('notebooks', 'suite')
-} else {
+} elseif ($laying -or $script:Python) {         # no python and no yes: nothing is fetched, nothing built
     if (-not (Get-Runner)) {
         Write-Item 'python to run setup by' 'doing' 'fetched into .cache\setup'
         $why = Invoke-Fetch
