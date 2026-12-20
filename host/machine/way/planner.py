@@ -33,6 +33,26 @@ LATENCY_S, WATCH_S = _APART['watch-latency-s'], _APART['watch-period-s']
 SAME, ROWS = 'its things as last asked', 'its things as last asked but these rows'
 
 
+def _squeezed_where_shut(ask: dict[str, Any], cost, to, face, crowd, ditch):
+    """`cost`, or the squeezed costs (`route.squeezed_costs`) where no way through `cost` takes the robot from the ask's
+    place to `to` and one through those does."""
+    import numpy as np
+    from machine.eyes import grids
+    from machine.way import route
+    s_ij, g_ij = route._cell(*ask['at']), route._cell(*to)
+    if not all(0 <= c[0] < cost.shape[0] and 0 <= c[1] < cost.shape[1] for c in (s_ij, g_ij)):
+        return cost
+
+    def through(costs):
+        cells = np.isinf(costs)
+        return grids.astar(costs, s_ij if not cells[s_ij] else grids.nearest_free(cells, s_ij),
+                           g_ij if not cells[g_ij] else grids.nearest_free(cells, g_ij))
+    if through(cost):
+        return cost
+    squeezed = route.squeezed_costs(ask['things'], ask['floor'], ask['seen'], ask['slot'], face, crowd, ditch)
+    return squeezed if through(squeezed) else cost
+
+
 def answered(ask: dict[str, Any]):
     """An ask's answer: a dock's {laid, stops, curve, held}, `laid` (`dock.docked`) None alone where no
     face fits the robot - a peek's at its standoff told here (`peek.standoff`); a plan's {stops, curve, held}; a
@@ -48,23 +68,13 @@ def answered(ask: dict[str, Any]):
     to, face, crowd, ditch = laid.get('stage', ask['to']), laid.get('face', ask['face']), ask.get('crowd', ()), ask.get('ditch')
     cost = route.costs(ask['things'], ask['floor'], ask['seen'], ask['slot'], face, crowd, ditch)
     if to is not None and ask['kind'] in ('dock', 'plan'):
-        cells = np.isinf(cost)
-        from machine.eyes import grids
-        s_ij, g_ij = route._cell(*ask['at']), route._cell(*to)
-        if (all(0 <= c[0] < cells.shape[0] and 0 <= c[1] < cells.shape[1] for c in (s_ij, g_ij))
-                and not grids.astar(cost, s_ij if not cells[s_ij] else grids.nearest_free(cells, s_ij),
-                                    g_ij if not cells[g_ij] else grids.nearest_free(cells, g_ij))):
-            squeezed = route.squeezed_costs(ask['things'], ask['floor'], ask['seen'], ask['slot'], face, crowd, ditch)
-            s_cells = np.isinf(squeezed)
-            if grids.astar(squeezed, s_ij if not s_cells[s_ij] else grids.nearest_free(s_cells, s_ij),
-                           g_ij if not s_cells[g_ij] else grids.nearest_free(s_cells, g_ij)):
-                cost = squeezed
+        cost = _squeezed_where_shut(ask, cost, to, face, crowd, ditch)
     if ask['kind'] == 'watch' and not ask.get('crowd_dirty') and not route.barred(np.isinf(cost), ask['way']):
         return {}
     if ask['kind'] == 'dock' and laid.get('d_stage') is not None:
         corners = route.way(ask['at'], to, cost)
         laid = dock.staged(laid, ([ask['at']] + corners)[-2], ask['yaw'], ask['things'], ask['floor'],
-                           np.isinf(cost), *ask['dock'])
+                           np.isinf(cost), ask['dock'])
         to = laid['stage']
     funnel = ((laid['edge'], laid['face'], laid['d_stage'], laid['lat_tol'], ask['dock'][0] == 'exit_door')
               if (laid and laid.get('d_stage') is not None) else None)

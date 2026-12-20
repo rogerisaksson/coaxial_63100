@@ -140,14 +140,19 @@ def walkable_step(thing, floor):
     return thing[0] in ('step', 'rug') and affordance.top(thing) <= floor + _STEP_MAX_M
 
 
+def _barring(things, floor):
+    """The boxes of `things` that may stand in the robot's way over `floor`: no slope walked up, no step or rug walked on."""
+    raw = boxes(things)
+    slp_ids = {id(s[0]) for s in slopes(raw, floor)}
+    return [p for p in raw if id(p) not in slp_ids and not walkable_step(p, floor)]
+
+
 def _prepared(things, floor):
     """Cached `(m_things, reach, ahead, base_margin, kinds, slots, centres, fp_c, fp_axes, fp_half)` for `(things, floor)`."""
     for entry in _PREPARED:
         if entry[0] is things and entry[1] == floor:
             return entry[2]
-    raw = boxes(things)
-    slp_ids = {id(s[0]) for s in slopes(raw, floor)}
-    b_things = [p for p in raw if id(p) not in slp_ids and not walkable_step(p, floor)]
+    b_things = _barring(things, floor)
     meets, toward = footprint.met(b_things, floor, footprint.reach('walk'))
     _d_meets, docked = footprint.met(b_things, floor, footprint.reach('dock'))
     m_things = [p for p, m in zip(b_things, meets) if m]
@@ -167,52 +172,72 @@ def _prepared(things, floor):
     return got
 
 
+def _walked_in_c(ordered):
+    """The text's point layers among `ordered` where the C core lays them as the text does - each built in, each once, the
+    thing the robot goes to opened before what is kept off -, None where it does not."""
+    if apart is not _APART or not all(LAYERS.get(n) == _BUILTIN.get(n) for n in ordered):
+        return None
+    p1 = [n for n in ordered if LAYERS[n][0] == 1]
+    if any(p1.count(n) > 1 for n in (':clearance', ':unknown', ':affordance-aperture')):
+        return None
+    late = (':affordance-aperture' in p1 and ':clearance' in p1
+            and p1.index(':affordance-aperture') > p1.index(':clearance'))
+    return None if late else p1
+
+
+def _aperture(prepared, margin0, slot, face):
+    """`_affordance_aperture` as the C core takes it - the thing's centre, its face's normal, the cone's exponent, which
+    of the things it opens and their margins head on -, None where the robot goes to none."""
+    m_things, reach, ahead, _margin, _kinds, slots, centres = prepared[:7]
+    funnel = laws()['docking-funnel']
+    goes = (slots == slot) & (slot >= 0) & (face is not None) & (funnel['selector'] != ':none')
+    if not goes.any():
+        return None
+    k = int(np.argmax(goes))
+    target = m_things[k]
+    hit = goes | (apart(centres, [target])[:, 0] <= 0.0)
+    ahead_h = np.minimum(margin0, margin0 - reach + ahead[k] + funnel['touch-standoff-m'])
+    f_arr = np.asarray(face, float)
+    return (float(target[1][0]), float(target[1][2]), float(f_arr[0]), float(f_arr[1]),
+            float(funnel['cone-exponent']), np.ascontiguousarray(hit, dtype=np.uint8),
+            np.ascontiguousarray(ahead_h, dtype=np.float64))
+
+
+def _costed_in_c(points, prepared, node, ordered, seen, slot, face):
+    """`costed` in the C core (`way.costed`), None where the core is not there or the text's layers are not its."""
+    p1 = _walked_in_c(ordered)
+    if p1 is None:
+        return None
+    _things, _reach, _ahead, margin0, kinds, _slots, _centres, fp_c, fp_axes, fp_half = prepared
+    if ':class-margin' in ordered:
+        margins = dict(node['class-margins-mm'] or {})
+        cm = 1e-3 * np.array([margins.get(k, 0.0) for k in kinds], float)
+        for _n in range(ordered.count(':class-margin')):
+            margin0 = margin0 + cm
+    aperture = _aperture(prepared, margin0, slot, face) if ':affordance-aperture' in p1 else None
+    has_clear, has_unk = ':clearance' in p1, ':unknown' in p1
+    clear_first = not (has_clear and has_unk and p1.index(':unknown') < p1.index(':clearance'))
+    from tools.cores import way
+    return way.costed(
+        points, fp_c, fp_axes, fp_half, margin0, aperture,
+        (has_clear, node['clearance-weight'] if has_clear else 0.0,
+         1e-3 * node['clearance-decay-mm'] if has_clear else 1.0),
+        unk_cfg=(has_unk, node['unknown-weight'] if has_unk else 0.0), seen=seen, clear_first=clear_first,
+    )
+
+
 def costed(points, things, floor, seen, slot=-1, face=None):
     """(N,) a metre's cost walked through each floor point (N, 2) among `things` over `floor`: inf
     within a thing's grown footprint, else 1 and each of the text's layers (`laws()['costmap']`), a
     thing's before a point's; `seen` (N,) 1 where the robot's eyes have seen, `slot` the thing it goes
     to, `face` (x, z) the outward normal of its face the robot docks at, None for none."""
     node = laws()['costmap']
-    m_things, reach, ahead, base_margin, kinds, slots, centres, fp_c, fp_axes, fp_half = _prepared(things, float(floor))
+    prepared = _prepared(things, float(floor))
     ordered = sorted(node['layers'], key=lambda n: LAYERS[n][0])
-    if apart is _APART and all(LAYERS.get(n) == _BUILTIN.get(n) for n in ordered):
-        p1 = [n for n in ordered if LAYERS[n][0] == 1]
-        if (p1.count(':clearance') <= 1 and p1.count(':unknown') <= 1
-                and p1.count(':affordance-aperture') <= 1
-                and (':affordance-aperture' not in p1 or ':clearance' not in p1
-                     or p1.index(':affordance-aperture') < p1.index(':clearance'))):
-            margin0 = base_margin
-            if ':class-margin' in ordered:
-                margins = dict(node['class-margins-mm'] or {})
-                cm = 1e-3 * np.array([margins.get(k, 0.0) for k in kinds], float)
-                for n in ordered:
-                    if n == ':class-margin':
-                        margin0 = margin0 + cm
-            aperture = None
-            if ':affordance-aperture' in p1:
-                funnel = laws()['docking-funnel']
-                goes = (slots == slot) & (slot >= 0) & (face is not None) & (funnel['selector'] != ':none')
-                if goes.any():
-                    k = int(np.argmax(goes))
-                    target = m_things[k]
-                    hit = goes | (apart(centres, [target])[:, 0] <= 0.0)
-                    ahead_h = np.minimum(margin0, margin0 - reach + ahead[k] + funnel['touch-standoff-m'])
-                    f_arr = np.asarray(face, float)
-                    aperture = (float(target[1][0]), float(target[1][2]), float(f_arr[0]), float(f_arr[1]),
-                                float(funnel['cone-exponent']), np.ascontiguousarray(hit, dtype=np.uint8),
-                                np.ascontiguousarray(ahead_h, dtype=np.float64))
-            has_clear = ':clearance' in p1
-            has_unk = ':unknown' in p1
-            clear_first = not (has_clear and has_unk and p1.index(':unknown') < p1.index(':clearance'))
-            from tools.cores import way
-            got = way.costed(
-                points, fp_c, fp_axes, fp_half, margin0, aperture,
-                (has_clear, node['clearance-weight'] if has_clear else 0.0,
-                 1e-3 * node['clearance-decay-mm'] if has_clear else 1.0),
-                unk_cfg=(has_unk, node['unknown-weight'] if has_unk else 0.0), seen=seen, clear_first=clear_first,
-            )
-            if got is not None:
-                return got
+    got = _costed_in_c(points, prepared, node, ordered, seen, slot, face)
+    if got is not None:
+        return got
+    m_things, reach, ahead, base_margin, kinds, slots, centres = prepared[:7]
     points = np.asarray(points, float).reshape(-1, 2)
     field = {'points': points, 'things': m_things, 'reach': reach, 'ahead': ahead,
              'margin': base_margin[None, :], 'kept': np.ones(len(m_things), bool),
@@ -270,15 +295,9 @@ def _grown_ditch(mask):
     return out
 
 
-def _shape_inputs(base, grid_pts, things, floor, crowd, ditch):
-    """Prepare `work_base` (with ditches blocked) and contiguous parameter arrays for `shaped` and `shaped_twin`."""
-    law_all = laws()
-    metric = law_all['geodesic']['metric-tensor-law']
-    th_gain = float(metric['trail-thalweg-attractor'])
-    rough_gain = float(metric['sub-band-roughness-gain'])
-    iso_gain = 0.5 * (float(metric['longitudinal-grade-gain']) + float(metric['coronal-camber-gain']))
-    decay_m = 1e-3 * float(law_all['costmap']['clearance-decay-mm'])
-    ditch_m = float(law_all['obstacle-boxes']['ditch-depth-m'])
+def _drops_blocked(base, grid_pts, things, floor, ditch, ditch_m: float):
+    """`base` with each drop of the floor blocked: the things told as one, or lying `ditch_m` (m, negative) under it, and
+    the robot's map's own cells of one (`ditch`), grown."""
     work = base
     d_boxes = [t for t in boxes(things or ())
                if t[0] in _DITCH_KINDS or (t[0] not in _FLAT_KINDS and affordance.top(t) <= floor + ditch_m)]
@@ -292,6 +311,11 @@ def _shape_inputs(base, grid_pts, things, floor, crowd, ditch):
             dm2 = _grown_ditch(dm.reshape(base.shape))
             if dm2.any():
                 work = np.where(dm2, np.inf, work)
+    return work
+
+
+def _movers(things):
+    """(n, 5) the place, the speed and the wake's 1 / 2 r^2 of each of `things` that moves, None for none."""
     mov_rows = []
     for t in things or ():
         if len(t) > 7 and len(t[7]) >= 2:
@@ -299,15 +323,32 @@ def _shape_inputs(base, grid_pts, things, floor, crowd, ditch):
             if math.hypot(vx, vz) > _MOVE_MIN_M_S:
                 rad = max(float(t[2][0]), float(t[2][2])) + _WAKE_PAD_M
                 mov_rows.append((float(t[1][0]), float(t[1][2]), vx, vz, 0.5 / (rad * rad)))
-    mov_arr = np.ascontiguousarray(mov_rows, dtype=np.float64) if mov_rows else None
+    return np.ascontiguousarray(mov_rows, dtype=np.float64) if mov_rows else None
+
+
+def _low_steps(grid_pts, things, floor, rough_gain: float):
+    """(m from each floor point to each step the robot walks over, each step's height's share of the highest), (None, None)
+    for none or no gain."""
     low = [t for t in boxes(things or ())
            if t[0] not in _FLAT_KINDS and t[0] not in _DITCH_KINDS and affordance.bottom(t) <= floor + _STEP_MIN_M
            and floor + _STEP_MIN_M < affordance.top(t) <= floor + _STEP_MAX_M]
-    if low and rough_gain > 0.0:
-        low_d = np.ascontiguousarray(apart(grid_pts, low), dtype=np.float64)
-        low_h = np.ascontiguousarray([(affordance.top(t) - floor) / _STEP_MAX_M for t in low], dtype=np.float64)
-    else:
-        low_d = low_h = None
+    if not (low and rough_gain > 0.0):
+        return None, None
+    return (np.ascontiguousarray(apart(grid_pts, low), dtype=np.float64),
+            np.ascontiguousarray([(affordance.top(t) - floor) / _STEP_MAX_M for t in low], dtype=np.float64))
+
+
+def _shape_inputs(base, grid_pts, things, floor, crowd, ditch):
+    """Prepare `work_base` (with ditches blocked) and contiguous parameter arrays for `shaped` and `shaped_twin`."""
+    law_all = laws()
+    metric = law_all['geodesic']['metric-tensor-law']
+    th_gain = float(metric['trail-thalweg-attractor'])
+    rough_gain = float(metric['sub-band-roughness-gain'])
+    iso_gain = 0.5 * (float(metric['longitudinal-grade-gain']) + float(metric['coronal-camber-gain']))
+    decay_m = 1e-3 * float(law_all['costmap']['clearance-decay-mm'])
+    work = _drops_blocked(base, grid_pts, things, floor, ditch, float(law_all['obstacle-boxes']['ditch-depth-m']))
+    mov_arr = _movers(things)
+    low_d, low_h = _low_steps(grid_pts, things, floor, rough_gain)
     slp = slopes(things, floor)
     if slp and iso_gain > 0.0:
         slp_d = np.ascontiguousarray(apart(grid_pts, [s[0] for s in slp]), dtype=np.float64)
@@ -319,6 +360,17 @@ def _shape_inputs(base, grid_pts, things, floor, crowd, ditch):
     return (work, (th_gain, decay_m, voxels.CELL_M, _THALWEG_SPAN_M),
             (mov_arr, _WAKE_ARR, _WAKE_COST), (low_d, low_h, rough_gain, _STEP_PAD_M),
             (slp_d, slp_c, _SLOPE_PAD_M), (crd_arr, _CROWD_COST, 0.5 / (_CROWD_SIGMA_M * _CROWD_SIGMA_M)))
+
+
+def _wakes(gx, gz, mov_arr, wake_t, wake_cost: float):
+    """(N,) the cost each floor point (`gx`, `gz`) takes of the movers (`_movers`) where each will be at `wake_t` (s)."""
+    extra = np.zeros(len(gx), dtype=np.float64)
+    for cx, cz, vx, vz, inv_2r2 in mov_arr:
+        for tau in wake_t:
+            dx = gx - (cx + vx * tau)
+            dz = gz - (cz + vz * tau)
+            extra += wake_cost * libm.exp((-((dx * dx) + (dz * dz))) * inv_2r2)
+    return extra
 
 
 def shaped_twin(base, grid_pts, things, floor, crowd=(), ditch=None):
@@ -351,12 +403,7 @@ def shaped_twin(base, grid_pts, things, floor, crowd=(), ditch=None):
     gx, gz = grid_pts[:, 0], grid_pts[:, 1]
     extra = None
     if mov_arr is not None:
-        extra = np.zeros(len(gx), dtype=np.float64)
-        for cx, cz, vx, vz, inv_2r2 in mov_arr:
-            for tau in wake_t:
-                dx = gx - (cx + vx * tau)
-                dz = gz - (cz + vz * tau)
-                extra += wake_cost * libm.exp((-((dx * dx) + (dz * dz))) * inv_2r2)
+        extra = _wakes(gx, gz, mov_arr, wake_t, wake_cost)
     if low_d is not None and low_h is not None:
         if extra is None:
             extra = np.zeros(len(gx), dtype=np.float64)

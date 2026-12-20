@@ -16,7 +16,7 @@ _CLOTHOID = obstacles.laws()['clothoid']
 DKAPPA, CENTRIPETAL_SCALING = float(_CLOTHOID['dkappa-max']), bool(_CLOTHOID['centripetal-velocity-scaling'])
 
 
-def _cell(x, z):
+def cell(x, z):
     return (int(math.floor((x - voxels.X_M[0]) / voxels.CELL_M)), int(math.floor((z - voxels.Z_M[0]) / voxels.CELL_M)))
 
 
@@ -112,13 +112,13 @@ def widest(cells, p, a, b, lo, hi, cap_in=math.inf, *, cap_out=math.inf, stop=Fa
         return tau <= cap_in + 1e-6 and need_out <= cap_out + 1e-6
 
     def free(r):
-        return fits(r) and all(_free(cells, _cell(x, z)) for x, z in _arc(p, a, b, r))
+        return fits(r) and all(_free(cells, cell(x, z)) for x, z in _arc(p, a, b, r))
 
     def padded(r):
         if not fits(r):
             return False
         for x, z in _arc(p, a, b, r):
-            ci, cj = _cell(x, z)
+            ci, cj = cell(x, z)
             if not all(_free(cells, (ci + di, cj + dj)) for di, dj in ((0, 0), (1, 0), (-1, 0), (0, 1), (0, -1))):
                 return False
         return True

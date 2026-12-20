@@ -158,13 +158,8 @@ def crowded(g):
     return tuple((row[0], row[1], libm.exp(-max(0.0, now - row[2]) / _CROWD_KEEP_S)) for row in kept)
 
 
-def _step_and_crowd(g, s, er, edge, modal, se2, upper):
-    """Pre-lift swing clearance `a[modal.RAISE]` before low step-over thresholds and log tactile crowding bumps."""
-    import numpy as np
-    schema, _vision = _schema()
-    p = g['inekf']['p'] if g.get('eyes') else g['est']['pos']
-    at_x, at_z = float(p[0]), float(p[2])
-    floor = min(float(f['sole'][1]) for f in s['feet']) - float(g['est']['pos'][1]) + float(p[1])
+def _lifted_over(g, at_x: float, at_z: float, floor: float, modal):
+    """The robot's swing's clearance `a[modal.RAISE]` before each low thing over `floor` it is about to step over."""
     hd = float(g['heading'])
     sh, ch = libm.sin(hd), libm.cos(hd)
     spd = max(0.0, float(g.get('twist', (0.0,))[0]))
@@ -181,23 +176,39 @@ def _step_and_crowd(g, s, er, edge, modal, se2, upper):
                 want = min(_STEP_MAX_M, (top - floor) + _STEP_CLEAR_M)
                 if want > float(g['a'][modal.RAISE]):
                     g['a'][modal.RAISE] = want
+
+
+def _bumped(g, er, at_x: float, at_z: float, edge, upper):
+    """A bump the robot's upper body feels as the robot walks, kept on the side it came from (`crowded`) and the errand's
+    way told dirty."""
+    import numpy as np
+    schema, _vision = _schema()
+    forces = g['sense'][edge.TOUCH].reshape(-1, 3)[list(upper)]
+    mags = libm.hypot(forces[:, 0], forces[:, 2])
+    k = int(np.argmax(mags))
+    if float(mags[k]) > _CROWD_FORCE_X * edge.TOUCHED_N:
+        fx, fz = float(forces[k, 0]), float(forces[k, 2])
+        fn = max(float(mags[k]), 1e-6)
+        # segment force pushes opposite the obstacle: step outward toward the obstacle side
+        cx, cz = at_x - _CROWD_OFFSET_M * (fx / fn), at_z - _CROWD_OFFSET_M * (fz / fn)
+        now = float(g.get('t', 0.0))
+        buf = [row for row in (g.get('_crowd') or ())
+               if now - row[2] <= _CROWD_KEEP_S and math.hypot(row[0] - cx, row[1] - cz) > _CROWD_MERGE_M]
+        buf.append((cx, cz, now))
+        g['_crowd'] = buf[-_CROWD_CAP:]
+        er['crowd_dirty'] = True
+        schema.room(g.get('things', ()))
+
+
+def _step_and_crowd(g, s, er, edge, modal, se2, upper):
+    """Pre-lift swing clearance `a[modal.RAISE]` before low step-over thresholds and log tactile crowding bumps."""
+    p = g['inekf']['p'] if g.get('eyes') else g['est']['pos']
+    at_x, at_z = float(p[0]), float(p[2])
+    floor = min(float(f['sole'][1]) for f in s['feet']) - float(g['est']['pos'][1]) + float(p[1])
+    _lifted_over(g, at_x, at_z, floor, modal)
     if (er.get('phase') == 'walk' and 'sense' in g and 'x_dock' in er
             and math.hypot(at_x - float(er['x_dock']), at_z - float(er['z_dock'])) > se2.STOP_M):
-        forces = g['sense'][edge.TOUCH].reshape(-1, 3)[list(upper)]
-        mags = libm.hypot(forces[:, 0], forces[:, 2])
-        k = int(np.argmax(mags))
-        if float(mags[k]) > _CROWD_FORCE_X * edge.TOUCHED_N:
-            fx, fz = float(forces[k, 0]), float(forces[k, 2])
-            fn = max(float(mags[k]), 1e-6)
-            # segment force pushes opposite the obstacle: step outward toward the obstacle side
-            cx, cz = at_x - _CROWD_OFFSET_M * (fx / fn), at_z - _CROWD_OFFSET_M * (fz / fn)
-            now = float(g.get('t', 0.0))
-            buf = [row for row in (g.get('_crowd') or ())
-                   if now - row[2] <= _CROWD_KEEP_S and math.hypot(row[0] - cx, row[1] - cz) > _CROWD_MERGE_M]
-            buf.append((cx, cz, now))
-            g['_crowd'] = buf[-_CROWD_CAP:]
-            er['crowd_dirty'] = True
-            schema.room(g.get('things', ()))
+        _bumped(g, er, at_x, at_z, edge, upper)
 
 
 # without an errand the robot's gauge is 0.0 times the gap's: at rest it is 0.0, the gap unread (`composer`)
@@ -221,6 +232,27 @@ def gauged(g, s):
     sh, ch = libm.sin(g['heading']), libm.cos(g['heading'])
     reach = max(0.0, spd) * AHEAD_S
     return mag * side_sign(boxes, (at[0] + reach * sh, at[1] + reach * ch), (sh, ch), floor)
+
+
+def _in_doorway(g, er, unborne: float) -> float:
+    """0 to 1 the robot's forearms readied for the doorway errand `er` goes in by: whole at its leaf, none a reach before it
+    or clear of it."""
+    p = g['inekf']['p'] if g.get('eyes') else g['est']['pos']
+    s_par = (float(p[0]) - er['x_dock']) * er['nx'] + (float(p[2]) - er['z_dock']) * er['nz']
+    if not -_DOOR_CLEAR_M <= s_par <= _DOOR_REACH_M:
+        return 0.0
+    u_in = min(1.0, max(0.0, (_DOOR_REACH_M - s_par) / (0.5 * _DOOR_REACH_M)))
+    u_out = min(1.0, max(0.0, (s_par + _DOOR_CLEAR_M) / _DOOR_CLEAR_M))
+    return u_in * u_out * unborne
+
+
+def _curved(er, vx: float, wz: float, se2) -> float:
+    """-1 to 1 the robot's way's curve's pull on it, of its most at a walk, till its curve's last stop."""
+    cv = er.get('curve')
+    if not (er.get('phase') == 'walk' and cv is not None and len(cv) > 0
+            and float(cv[-1, 2] - cv[min(int(er.get('k', 0)), len(cv) - 1), 2]) > se2.STOP_M):
+        return 0.0
+    return max(-1.0, min(1.0, (vx * wz) / max(se2.WALK_SPEED * se2.YAW_RATE, 1e-6)))
 
 
 @composer.capability(lambda g, _s, _dt: g.get('_errand') is not None, lambda _g, _s, _dt: (0.0, 0.0, 0.0, 0.0, 0.0))
@@ -253,24 +285,12 @@ def poised(g, s, dt):
     k_torso = min(1.0, dt / _TORSO_TAU_S)
     st_p[1] += min(1.0, dt / _HEAD_TAU_S) * (cascade * _HEAD_LEAD_RAD - st_p[1])
     st_p[2] += k_torso * (cascade * _TORSO_LEAD_RAD - st_p[2])
-    u_door = 0.0
-    if phase == 'door' and len(er.get('way') or ()) <= 1:
-        p = g['inekf']['p'] if g.get('eyes') else g['est']['pos']
-        s_par = (float(p[0]) - er['x_dock']) * er['nx'] + (float(p[2]) - er['z_dock']) * er['nz']
-        if -_DOOR_CLEAR_M <= s_par <= _DOOR_REACH_M:
-            u_in = min(1.0, max(0.0, (_DOOR_REACH_M - s_par) / (0.5 * _DOOR_REACH_M)))
-            u_out = min(1.0, max(0.0, (s_par + _DOOR_CLEAR_M) / _DOOR_CLEAR_M))
-            u_door = u_in * u_out * unborne
+    u_door = _in_doorway(g, er, unborne) if phase == 'door' and len(er.get('way') or ()) <= 1 else 0.0
     k_door = min(1.0, dt / _DOOR_TAU_S)
     u_slice = min(1.0, abs(st_p[0]) / max(TWIST, 1e-6)) * unborne
     st_p[3] += k_door * (max(u_door * _DOOR_REACH_RAD, u_slice * _SLICE_REACH_RAD) - st_p[3])
     st_p[4] += k_door * (max(u_door * _DOOR_ELBOW_RAD, u_slice * _SLICE_ELBOW_RAD) - st_p[4])
-    cv = er.get('curve')
-    in_curve = (phase == 'walk' and cv is not None and len(cv) > 0
-                and float(cv[-1, 2] - cv[min(int(er.get('k', 0)), len(cv) - 1), 2]) > se2.STOP_M)
-    lat_acc = (max(-1.0, min(1.0, (vx * wz) / max(se2.WALK_SPEED * se2.YAW_RATE, 1e-6)))
-               if in_curve else 0.0)
-    st_p[5] += k_torso * (-_BANK_GAIN * gain * unborne * lat_acc - st_p[5])
+    st_p[5] += k_torso * (-_BANK_GAIN * gain * unborne * _curved(er, vx, wz, se2) - st_p[5])
     return st_p[0] + st_p[2], st_p[1] - st_p[0], st_p[3], st_p[4], st_p[5]
 
 

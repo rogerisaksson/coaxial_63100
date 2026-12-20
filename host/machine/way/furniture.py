@@ -58,6 +58,22 @@ def _boxlike(p):
     return len(p) >= 4 and len(p[1]) >= 3 and hasattr(p[2], '__len__') and len(p[2]) >= 3
 
 
+def _told_anew(g, verb, source, kept):
+    """What `_afforded` keeps of `verb` and the things `source`, told anew over what it `kept`: a look's of the same bits
+    the last told in its places, else each box that moved or stands near one that did (`_nearby`)."""
+    if kept is not None and _alike(kept[0], source):
+        index, chosen = kept[2], kept[3]
+        laid, boxes = _laid(g, source)
+        boxes = boxes if laid == index else _boxes(source, index)
+    else:
+        affords, itself, _faces = GOES.get(verb, NONE)
+        index, boxes = _laid(g, source)
+        near, was = _nearby(g, kept, source, index), dict(kept[3]) if kept is not None else {}
+        chosen = [(j, itself(p, boxes) if near is None or near[j] else was[j]) for j, p in enumerate(boxes)
+                  if (affords(p, boxes) if near is None or near[j] else j in was)]
+    return source, tuple(source), index, chosen, boxes, [(boxes[j], own) for j, own in chosen], {}
+
+
 def _afforded(g, verb, things=None):
     """(the robot's boxes of `things` - its own, `g['things']`, without -, [(box, whether it is the
     thing itself)] of those `verb` goes to, in their order): told anew only as the robot's things change - the
@@ -77,17 +93,7 @@ def _afforded(g, verb, things=None):
     if kept is not None and kept[0] is source and getattr(source, 'arrays', None) is not None:
         return kept[4], kept[5]
     if kept is None or not _same(kept, source):
-        if kept is not None and _alike(kept[0], source):
-            index, chosen = kept[2], kept[3]
-            laid, boxes = _laid(g, source)
-            boxes = boxes if laid == index else _boxes(source, index)
-        else:
-            affords, itself, _faces = GOES.get(verb, NONE)
-            index, boxes = _laid(g, source)
-            near, was = _nearby(g, kept, source, index), dict(kept[3]) if kept is not None else {}
-            chosen = [(j, itself(p, boxes) if near is None or near[j] else was[j]) for j, p in enumerate(boxes)
-                      if (affords(p, boxes) if near is None or near[j] else j in was)]
-        kept = aff_map[key] = (source, tuple(source), index, chosen, boxes, [(boxes[j], own) for j, own in chosen], {})
+        kept = aff_map[key] = _told_anew(g, verb, source, kept)
     return kept[4], kept[5]
 
 
@@ -210,6 +216,21 @@ def floor(g):
     return min(float(f['sole'][1]) for f in g['s']['feet']) - float(g['est']['pos'][1]) + float(where(g)[1])
 
 
+def _spared(afforded, but):
+    """`afforded` without the things whose footprint holds a place of `but` (x, z)."""
+    if not but:
+        return afforded
+    return [(p, own) for p, own in afforded if all(affordance.distance(p, b) > 0.0 for b in but)]
+
+
+def _held_still(afforded, thing, at, reach):
+    """Those of `afforded` in slot `thing`, within `reach` (m) of `at` where given: the thing an errand holds on to."""
+    if thing is None:
+        return []
+    return [(p, own) for p, own in afforded
+            if len(p) > 4 and p[4] == thing and (at is None or affordance.distance(p, at) <= reach)]
+
+
 def _found(g, verb, at=None, thing=None, things=None, edge=True, but=()):
     """(its distance from `at`, its edge's from the robot, the thing - kind, centre, half sizes, turn, slot) of
     what `verb` goes to nearest `at` (x, z) - it without one - among `things` (its own, `g['things']`,
@@ -225,10 +246,8 @@ def _found(g, verb, at=None, thing=None, things=None, edge=True, but=()):
     gx, gz = float(q[0]), float(q[2])
     ax, az = at if at is not None else (gx, gz)
     things, afforded = _afforded(g, verb, things)
-    if but:
-        afforded = [(p, own) for p, own in afforded if all(affordance.distance(p, b) > 0.0 for b in but)]
-    held = [(p, own) for p, own in afforded if len(p) > 4 and p[4] == thing
-            and (at is None or affordance.distance(p, at) <= stride.STRIDE_M)] if thing is not None else []
+    afforded = _spared(afforded, but)
+    held = _held_still(afforded, thing, at, stride.STRIDE_M)
     near = [(math.hypot(float(p[1][0]) - ax, float(p[1][2]) - az),
              not held and at is not None and affordance.distance(p, at) <= stride.STRIDE_M, p, own)
             for p, own in (held or afforded)]
@@ -342,6 +361,18 @@ def seen(g, stunt, at=None, thing=None, things=None):
             math.remainder(libm.arctan2(turn[0][2], turn[2][2]) - yaw, 0.5 * math.pi), 2.0 * half[j], 2.0 * half[2 - j])
 
 
+def _sat_on(g, stunt, verb, at):
+    """The slot of the thing the robot sat on, where stunt `stunt` rises from one and the robot is still at it; else None."""
+    from machine.law import stride
+    from machine.texts import maneuver
+    from machine.way import dock
+    sat = g.get('sat_thing')
+    if maneuver.PLAYED[stunt][1] is None or sat is None:
+        return None
+    near_sat = nearest(g, verb, at, thing=sat)
+    return sat if float(near_sat[0] or 0.0) <= stride.STRIDE_M + dock.standoff(stunt, near_sat[3], g['suite']) else None
+
+
 def at_hand(g, stunt, verb, at=None, thing=None):
     """`(seen, edge, reach, slot)` of the furniture stunt `stunt` plays on nearest `at` (slot `thing` where
     given), the robot looking up to `registry.TAKEN` where unseen or past `reach`, else reading positive-salience
@@ -349,15 +380,9 @@ def at_hand(g, stunt, verb, at=None, thing=None):
     from machine.eyes import registry
     from machine.law import stride
     from machine.process import sprung
-    from machine.texts import maneuver
     from machine.way import dock
     reach_of = lambda s: stride.STRIDE_M + dock.standoff(stunt, None if s is None else float(s[0]), g['suite'])
-    if thing is None and maneuver.PLAYED[stunt][1] is not None:
-        sat = g.get('sat_thing')
-        if sat is not None:
-            near_sat = nearest(g, verb, at, thing=sat)
-            if float(near_sat[0] or 0.0) <= stride.STRIDE_M + dock.standoff(stunt, near_sat[3], g['suite']):
-                thing = sat
+    thing = _sat_on(g, stunt, verb, at) if thing is None else thing
     s, near = seen(g, stunt, at, thing), nearest(g, verb, at, thing=thing)
     for _ in range(int(math.ceil(registry.TAKEN / registry.HIT))):
         if s is not None and float(near[0] or 0.0) <= reach_of(s):

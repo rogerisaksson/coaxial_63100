@@ -60,6 +60,85 @@ def _shown(verb, box, laid):
             'chosen': min(range(len(off)), key=off.__getitem__)}
 
 
+def _heard(st, told):
+    """The answer `told` to the thing `st` last asked for: its docks as shown, those it lost since or a thing the robot
+    reaches none of kept one answer more before it is dropped."""
+    _epoch, verb, box = st['asked']
+    k, pos = _key(verb, box), (float(box[1][0]), float(box[1][2]))
+    laid = told.get('laid')
+    was = st['docks'].get(k)
+    waits = was and was[0] is not None and was[2] < 1
+    if laid and laid.get('reach'):
+        shown = _shown(verb, box, laid)
+        st['docks'][k] = (was[0], pos, 1) if waits and len(was[0]['at']) > len(shown['at']) else (shown, pos, 0)
+    else:
+        st['docks'][k] = (was[0], pos, was[2] + 1) if waits else (None, pos, 2)
+
+
+def _still(st, g) -> bool:
+    """Whether the last round's things are the robot's still, told under half a second ago from where the robot is."""
+    rd = st['round']
+    if rd is None or not st['docks'] or rd[3] is not g['things'] or g['t'] - rd[0] >= 0.5:
+        return False
+    q = furniture.where(g)
+    return abs(float(q[0]) - rd[1]) < _PEEK_STILL_M and abs(float(q[2]) - rd[2]) < _PEEK_STILL_M
+
+
+def _renewed(docks, live, used, kept):
+    """`kept` with each thing of `live` the docks have under another slot - one of its verb's, gone from the robot's things,
+    within `_MERGE_M` of its place -, told on under its own; `used` takes the slots spent."""
+    for k, pos in live.items():
+        if k in kept:
+            continue
+        near = [(math.hypot(p[0] - pos[0], p[1] - pos[1]), ok, d, miss)
+                for ok, (d, p, miss) in docks.items()
+                if ok not in live and ok not in used and d is not None and d['kind'] == k[0]]
+        near = [item for item in near if item[0] <= _MERGE_M]
+        if near:
+            _dist, ok, d, miss = min(near, key=lambda item: item[0])
+            kept[k] = (dict(d, slot=k[1]), pos, miss)
+            used.add(ok)
+
+
+def _lingering(docks, things, used, kept):
+    """`kept` with the docks of a slot that still holds one of `things`, though no verb goes to it now: a look or two more."""
+    slots_now = {int(t[4]): t[0] for t in things if len(t) > 4}
+    for ok, (d, pos, miss) in docks.items():
+        if (ok not in used and ok not in kept and d is not None and miss < 2
+                and ok[1] in slots_now and slots_now[ok[1]] not in NO_SEAT):
+            kept[ok] = (d, pos, miss + 1)
+
+
+def _round(st, g):
+    """A round begun: the things to ask about told anew (`_goes`), the docks of those gone dropped - under the robot's own
+    eyes a round or two after (`_lingering`)."""
+    st['todo'] = _goes(g)
+    live = {_key(verb, box): (float(box[1][0]), float(box[1][2])) for verb, box in st['todo']}
+    kept, used = {}, set()
+    for k, pos in live.items():
+        if k in st['docks']:
+            d, _p, miss = st['docks'][k]
+            kept[k], used = (d, pos, miss), used | {k}
+    _renewed(st['docks'], live, used, kept)
+    if g.get('eyes'):
+        _lingering(st['docks'], g['things'], used, kept)
+    st['docks'] = kept
+    st['none'] = None if st['todo'] else g['things']
+    if st['todo']:
+        q = furniture.where(g)
+        st['round'] = (g['t'], float(q[0]), float(q[2]), g['things'])
+
+
+def _begun(s, st):
+    """The peeks' state `st` of session `s`, laid where it has none and emptied where its epoch is past."""
+    if st is None:
+        return {'epoch': s['epoch'], 'docks': {}, 'todo': [], 'asked': None, 'poll': 1,
+                'round': None, 'things_ref': None, 'things_list': None}
+    if st['epoch'] != s['epoch']:
+        st.update(epoch=s['epoch'], docks={}, todo=[], poll=1, round=None, things_ref=None, things_list=None)
+    return st
+
+
 def peeked(s):
     """A pass of the robot's peeks (`s['peeker']`, a planner of their own): its answer taken where ready - a
     thing the robot reaches none of dropped -, the next thing asked; a round over, things gone dropped; a new
@@ -73,66 +152,20 @@ def peeked(s):
         st['poll'] = poll + 1
         if poll % 10 != 0:
             return
-    g = s['g']
-    if st is None:
-        st = s['peek'] = {'epoch': s['epoch'], 'docks': {}, 'todo': [], 'asked': None, 'poll': 1,
-                          'round': None, 'things_ref': None, 'things_list': None}
-    elif st['epoch'] != s['epoch']:
-        st.update(epoch=s['epoch'], docks={}, todo=[], poll=1, round=None, things_ref=None, things_list=None)
+    g, st = s['g'], _begun(s, st)
+    s['peek'] = st
     told = planner.ready()
     if told is not None and st['asked'] is not None and st['asked'][0] == st['epoch']:
-        _epoch, verb, box = st['asked']
-        k, pos = _key(verb, box), (float(box[1][0]), float(box[1][2]))
-        laid = told.get('laid')
-        was = st['docks'].get(k)
-        if laid and laid.get('reach'):
-            shown = _shown(verb, box, laid)
-            if was and was[0] is not None and len(was[0]['at']) > len(shown['at']) and was[2] < 1:
-                st['docks'][k] = (was[0], pos, 1)
-            else:
-                st['docks'][k] = (shown, pos, 0)
-        else:
-            st['docks'][k] = (was[0], pos, was[2] + 1) if (was and was[0] is not None and was[2] < 1) else (None, pos, 2)
+        _heard(st, told)
     if planner.asked_at is not None:
         return
     # a round over, the robot's things told anew - but those that told none are not told again: what a verb goes
     # to is its things' alone, and told each pass with none (its door's errand, 3 387 times) it
     # was 31 us of each
     if not st['todo'] and st.get('none') is not g['things']:
-        rd = st['round']
-        if rd is not None and st['docks'] and rd[3] is g['things'] and g['t'] - rd[0] < 0.5:
-            q = furniture.where(g)
-            if abs(float(q[0]) - rd[1]) < _PEEK_STILL_M and abs(float(q[2]) - rd[2]) < _PEEK_STILL_M:
-                return
-        st['todo'] = _goes(g)
-        live = {_key(verb, box): (float(box[1][0]), float(box[1][2])) for verb, box in st['todo']}
-        kept, used = {}, set()
-        for k, pos in live.items():
-            if k in st['docks']:
-                d, _p, miss = st['docks'][k]
-                kept[k], used = (d, pos, miss), used | {k}
-        for k, pos in live.items():
-            if k in kept:
-                continue
-            near = [(math.hypot(p[0] - pos[0], p[1] - pos[1]), ok, d, miss)
-                    for ok, (d, p, miss) in st['docks'].items()
-                    if ok not in live and ok not in used and d is not None and d['kind'] == k[0]]
-            near = [item for item in near if item[0] <= _MERGE_M]
-            if near:
-                _dist, ok, d, miss = min(near, key=lambda item: item[0])
-                kept[k] = (dict(d, slot=k[1]), pos, miss)
-                used.add(ok)
-        if g.get('eyes'):
-            slots_now = {int(t[4]): t[0] for t in g['things'] if len(t) > 4}
-            for ok, (d, pos, miss) in st['docks'].items():
-                if (ok not in used and ok not in kept and d is not None and miss < 2
-                        and ok[1] in slots_now and slots_now[ok[1]] not in NO_SEAT):
-                    kept[ok] = (d, pos, miss + 1)
-        st['docks'] = kept
-        st['none'] = None if st['todo'] else g['things']
-        if st['todo']:
-            q = furniture.where(g)
-            st['round'] = (g['t'], float(q[0]), float(q[2]), g['things'])
+        if _still(st, g):
+            return
+        _round(st, g)
     if not st['todo']:
         return
     verb, box = st['todo'].pop(0)
