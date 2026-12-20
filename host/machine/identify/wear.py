@@ -286,6 +286,20 @@ def landed(w, moved, g=None):
     return touched
 
 
+def trimmed(said, joints, trim):
+    """`trim` (`physics.World.trim`, a joint's place in `joints` its own) as `said` (`told`) has the robot's
+    drives' torques: a drive whose torque an amp is named (an alarm, past its band by SIGMAS of its doubt) is
+    told 1 less its drift of what is asked from then on, its torque at the joint the robot's law's again; a
+    drive never named is told all of it. The filter reads the boards' currents, so its drift stays the
+    drive's own whatever is laid here."""
+    named = {name.rsplit('.', 1)[0] for name, _value, _band in said['alarms'] if name.endswith('.kt')}
+    for name, drift in said['drift'].items():
+        at = joints.index(name)
+        if name in named or trim[at] != 1.0:
+            trim[at] = 1.0 - drift['kt']
+    return trim
+
+
 def _left(w, theta, doubt, first, since):
     """(the hours left to a service, what asks for it) `since` hours from the last: the interval's, or sooner a drift's
     - the names from `first` on - whose trend, past its `doubt`, meets its band."""

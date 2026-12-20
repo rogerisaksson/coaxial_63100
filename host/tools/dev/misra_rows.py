@@ -79,7 +79,7 @@ ROWS = {
     'thermal/test/harness.c': {'21.3': 4},
     'wbc/inc/wbc_libm.h': {'dev:19.2': 3},
     'wbc/inc/wbc_libm_arc.h': {'dev:5.5': 1},
-    'wbc/src/wbc_beat.c': {'8.14': 5},
+    'wbc/src/wbc_beat.c': {'8.14': 6},
     'wbc/src/wbc_blas.c': {'8.14': 28, 'dev:21.3': 2},
     'wbc/src/wbc_borne.c': {'8.14': 19},
     'wbc/src/wbc_brace.c': {'8.14': 32},

@@ -359,8 +359,14 @@ static int32_t sil_round_i32(double x)
                                     : (int32_t)llround(x);
 }
 
+/** What of drive `j`'s torque asked its board is told (`by`, a world's trim): 1 where none is laid. */
+static double told_of(const double *by, int j)
+{
+  return (by != NULL) ? by[j] : 1.0;
+}
+
 static int bus_need_send(const wbc_sil_bus_t *bus, int r, const int pos[WBC_PASS_MAX],
-                         const double *arr, const double *cur, int st, int *changed)
+                         const double *arr, const double *cur, int st, const double *by, int *changed)
 {
   const int cnt = bus->count;
   int       any = 0;
@@ -381,7 +387,7 @@ static int bus_need_send(const wbc_sil_bus_t *bus, int r, const int pos[WBC_PASS
       const int j = bus->joints[u];
       const int s = pos[j];
 
-      if ((s >= 0) && (arr[s] != cur[st * j]))
+      if ((s >= 0) && ((arr[s] * told_of(by, j)) != cur[st * j]))
       {
         diff = 1;
       }
@@ -391,13 +397,13 @@ static int bus_need_send(const wbc_sil_bus_t *bus, int r, const int pos[WBC_PASS
 }
 
 static void drive_bus(wbc_world_t *w, int b, int r, uint16_t reg, const int pos[WBC_PASS_MAX],
-                      const double *arr, const double *cur, int st, double sc)
+                      const double *arr, const double *cur, int st, double sc, const double *by)
 {
   wbc_sil_bus_t *bus = &sil_state.buses[b];
   const int      cnt = bus->count;
   int            changed = 0;
 
-  if (bus_need_send(bus, r, pos, arr, cur, st, &changed) != 0)
+  if (bus_need_send(bus, r, pos, arr, cur, st, by, &changed) != 0)
   {
     uint8_t adu[64];
 
@@ -413,7 +419,7 @@ static void drive_bus(wbc_world_t *w, int b, int r, uint16_t reg, const int pos[
       const int      j = bus->joints[u];
       const int      s = pos[j];
       const double   cv_d = cur[st * j];
-      const double   v = (s >= 0) ? arr[s] : cv_d;
+      const double   v = (s >= 0) ? (arr[s] * told_of(by, j)) : cv_d;
       const int32_t  iv = sil_round_i32(v * sc);
       const uint32_t uv = (uint32_t)iv;
 
@@ -447,6 +453,8 @@ void wbc_sil_drive(wbc_world_t *w, int n_idx, const int *idx, const double *targ
     const double  *inputs[4] = {target, feed, limit, kp};
     const double  *curs[4] = {w->target, w->feed, w->limit, w->gains};
     const int      strides[4] = {1, 1, 1, 2};
+    /* a drive's torque drifted is made up where the robot's boards are told: its feed and its stiffness */
+    const double  *trims[4] = {NULL, w->trim, NULL, w->trim};
     int            pos[WBC_PASS_MAX];
 
     for (int i = 0; i < WBC_PASS_MAX; i++)
@@ -467,7 +475,7 @@ void wbc_sil_drive(wbc_world_t *w, int n_idx, const int *idx, const double *targ
       {
         for (int b = 0; b < sil_state.nbuses; b++)
         {
-          drive_bus(w, b, r, regs[r], pos, inputs[r], curs[r], strides[r], scales[r]);
+          drive_bus(w, b, r, regs[r], pos, inputs[r], curs[r], strides[r], scales[r], trims[r]);
         }
       }
     }

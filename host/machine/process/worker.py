@@ -10,6 +10,7 @@ from contextlib import suppress
 from typing import Any
 from machine.process import apart, gaits, governed, sprung, worker_heard as _wh, worn
 from machine.world import physics, referee, steps
+from machine.body.figure import JOINTS
 from machine.senses import edge
 from machine.way import peek, planner
 from machine.law import latent, modal, se2
@@ -109,6 +110,7 @@ def laid(s):
     s['_post'] = quick_law.post_laid(s, K)
     s['worn'].laid(s['wear'])
     s['wear_told'] = wear.told(s['wear'])
+    g['world'].trim[:] = 1.0
     (_noop, _collect_cycles)[relaid]()
     s['heard']((s['epoch'], 0, g['t'], {'laid': {'every': s['every'], 'walks': s['walks'], 'gym': s['gym_name'],
                                                  'room': physics.ROOM, 'sight': physics.SIGHT}}))
@@ -358,6 +360,7 @@ _ACTIVE_BODY = (_step_upright, _step_fallen)
 
 def _set_wear_told(s, said):
     s['wear_told'] = said
+    wear.trimmed(said, JOINTS, s['g']['world'].trim)
 
 
 def _step_wear_due(s, g):

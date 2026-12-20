@@ -95,7 +95,7 @@ def test_a_load_is_read_and_the_robots_wear_named(report):
     law_dm = float(g['body'].m.body_mass[hand]) - hand0
     law_dw = (float(g['fr'][modal.WEIGHT]) - weight0) / modal.G
     boxes = humanoid_column.boxes({'recording': None, 'recorded': None}, now, 'cpu')
-    shown = '\n'.join('%s\n%s' % (b.title, b.renderable.plain) for b in boxes)
+    shown = '\n'.join('%s\n%s' % (b.title, getattr(b.renderable, 'plain', '')) for b in boxes)
     report.check('%.1f kg in the robot\'s left hand: read %.2f kg in %.0f s, %.2f in the right, nothing named; %.2f kg laid into its law and on the page' % (
         LOAD_KG, hand_read, LOADED_S, loaded['load']['right_hand'][0], law_dm),
                  s['fallen_at'] is None and abs(hand_read - LOAD_KG) < WITHIN * LOAD_KG
@@ -372,12 +372,34 @@ def test_no_false_alarm_on_chair_sit_rise_and_shove_fall(report):
                      chair_res['stood'], chair_res['met'], boxed_stood, shove_fell, alarms))
 
 
+def test_a_drive_named_is_told_its_share(report):
+    """The robot walking as built and on legs whose drives give DRIFTED of their torque
+    (`tools.sim.trimmed`): as built every board is told all of what is asked; drifted it stands, and
+    its hips' and knees' boards are told what makes their torque the law's again, within TOLD."""
+    import multiprocessing
+    from concurrent.futures import ProcessPoolExecutor
+    from tools.sim import trimmed
+    jobs = [('as built', 0.69, TRIMMED_S), ('legs %s' % DRIFTED, 0.69, TRIMMED_S)]
+    with ProcessPoolExecutor(2, mp_context=multiprocessing.get_context('spawn')) as pool:
+        built, worn = pool.map(trimmed._one, jobs)
+    report.check('as built every board is told all of what is asked; legs x%s: stood, a hip told %.2f of it' % (
+        DRIFTED, worn['trim']),
+                 built['fell'] is None and built['most'] == 0.0 and worn['fell'] is None
+                 and abs(worn['trim'] - 1.0 / DRIFTED) < TOLD and abs(worn['read'] - DRIFTED) < TOLD,
+                 'built %s; drifted %s' % (built, worn))
+
+
+#: A drifted leg's drives' share of their torque, how near its boards are told its inverse, the walk's s.
+DRIFTED, TOLD, TRIMMED_S = 0.85, 0.03, 30.0
+
+
 ROSTER = (test_the_campaign_kernels_in_c_are_python_s,
           test_a_load_is_read_and_the_robots_wear_named,
           test_a_box_played_out_and_a_zero_slipped_are_named,
           test_a_load_on_the_robots_back_is_read_off_its_insoles,
           test_the_robots_wear_apart_lands_as_here,
-          test_no_false_alarm_on_chair_sit_rise_and_shove_fall)
+          test_no_false_alarm_on_chair_sit_rise_and_shove_fall,
+          test_a_drive_named_is_told_its_share)
 
 
 def main(argv=None):

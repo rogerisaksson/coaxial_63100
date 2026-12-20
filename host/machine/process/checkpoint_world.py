@@ -84,7 +84,7 @@ def capture_world(world):
         'geom_contype': m.geom_contype.copy(),
         'geom_conaffinity': m.geom_conaffinity.copy(),
         'arrays': {name: getattr(world, name).copy() for name in (
-            'gains', 'limit', 'target', 'was', 'rate', 'feed', 'motor',
+            'gains', 'limit', 'target', 'was', 'rate', 'feed', 'motor', 'trim',
             'geared', 'shorted', 'cut', 'testing', 'push_n')},
         'scalars': {
             'at': world.at, 'stamp': world.stamp, 'work': world.work, 'brake': world.brake,

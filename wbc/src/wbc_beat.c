@@ -13,11 +13,23 @@ void wbc_beat_felt(wbc_beat_t *b, double dt)
 
   wbc_pass_felt(b->world, y, b->quat_at, b->gyro_at, b->accel_at, b->q_at, b->qd_at, b->qm_at);
   {
-    double *restrict y_tau = &y[b->tau_at];
+    double *restrict       y_tau = &y[b->tau_at];
+    const double *restrict trim = b->world->trim;
 
-    for (int i = 0; i < nj; i++)
+    /* a board's torque is its current's at the drive's nominal: the joint's, by what the board was told of it */
+    if (trim != NULL)
     {
-      y_tau[i] = motor[i];
+      for (int i = 0; i < nj; i++)
+      {
+        y_tau[i] = motor[i] / trim[i];
+      }
+    }
+    else
+    {
+      for (int i = 0; i < nj; i++)
+      {
+        y_tau[i] = motor[i];
+      }
     }
   }
   y[b->link_at] = b->link[0];

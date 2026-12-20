@@ -121,7 +121,8 @@ def felt(world, y):
     """`y`'s IMU, encoders and drives' torques as the world stands now (wbc_pass.c, on the world's laid pass)."""
     _read()(ctypes.byref(world.passing), _cores().address(y), QUAT.start, GYRO.start, ACCEL.start, Q.start, QD.start,
             QM.start)
-    y[TAU], y[LINK] = world.motor, world.link['v']
+    np.divide(world.motor, world.trim, out=y[TAU])
+    y[LINK] = world.link['v']
     # On native:// boards the attitude is the pelvis board's BNO085's, read over the axis bus (`NativeBody.felt`).
     return y if getattr(world, 'native_body', None) is None else world.native_body.felt(y)
 

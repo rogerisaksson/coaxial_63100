@@ -180,6 +180,8 @@ class World:
         for a, b in self.pairs:
             self.unhinged[a] = self.unhinged[b] = bool(self.unhinged[a] and self.unhinged[b])
         self.motor = np.zeros(len(JOINTS))
+        #: What of each drive's torque asked its board is told: 1 less its torque's drift once named (`wear.trimmed`).
+        self.trim = np.ones(len(JOINTS))
         self.link = dclink.laid(self.boxes.sprung if self.sprung else None, self.boxes.w if self.sprung else None)
         if self.sprung:
             m.dof_armature[self.vadr[self.boxes.sprung]] = np.array(_mj['servo_armature'])[self.boxes.sprung]

@@ -16,7 +16,7 @@ def laid(world, wound):
         setattr(p, name, cores.pointer(a, np.int32))
     for name, a in (('qpos', d.qpos), ('qvel', d.qvel), ('qacc', d.qacc), ('xmat', d.xmat), ('ctrl', d.ctrl),
                     ('target', world.target), ('rate', world.rate), ('feed', world.feed), ('gains', world.gains),
-                    ('limit', world.limit), ('kt', world.kt), ('delta', world.boxes.delta), ('zero', world.boxes.zero),
+                    ('limit', world.limit), ('kt', world.kt), ('trim', world.trim), ('delta', world.boxes.delta), ('zero', world.boxes.zero),
                     ('armature', world.armature), ('motor', world.motor), ('geared', world.geared), ('loss', world.loss)):
         setattr(p, name, cores.pointer(a))
     for name, a in (('shorted', world.shorted), ('cut', world.cut)):

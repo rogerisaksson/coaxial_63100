@@ -128,8 +128,9 @@ typedef struct
   const double        *rate;
   double              *feed;
   double              *gains;
-  double              *limit;      /**< its clamp, its N m an amp, its phases shorted, its gates cut */
+  double              *limit;      /**< its clamp, its N m an amp, the share of its torque told, its phases shorted, its gates cut */
   const double        *kt;
+  const double        *trim;
   const unsigned char *shorted;
   const unsigned char *cut;
   const double        *delta;      /**< each rotor's angle past its link's, its encoder's zero */
