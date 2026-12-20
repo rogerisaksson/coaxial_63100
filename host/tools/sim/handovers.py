@@ -25,7 +25,7 @@ LANDED, LET_GO = 0.2, 0.02
 #: The driven play is met where the robot backs this far, m, and stands at its two stops under this, m/s.
 BACKED_M, STOPPED_M_S = 0.02, 0.3
 #: How often a recording's writer is asked whether it is done, s.
-POLL_S = 0.05
+WRITER_S = 0.05
 #: How long a run of a play lasts, about, s, the longest begun first: the driven one, a scenario, any other.
 DRIVEN_S, SCENARIO_S, PLAYED_S = 30.0, 20.0, 15.0
 
@@ -62,105 +62,162 @@ def ensemble(spec, rows):
                        'grip_min': min((r['grip_min'] for r in rows if r.get('grip_min') is not None), default=None)})
 
 
+def labelled(spec: dict[str, Any]) -> str:
+    """A spec said short: its JSON where a value of it is a dict, else 'name=value,..'."""
+    if any(isinstance(v, dict) for v in spec.values()):
+        return json.dumps(spec, separators=(',', ':'))
+    return ','.join('%s=%s' % kv for kv in spec.items())
+
+
+#: The driven play: the page's keys held, each its seconds.
+DRIVEN = (('w', 3.0), ('wa', 2.0), ('wd', 2.0), ('', 3.0), ('s', 2.0), ('', 3.0))
+
+
+class _Driven:
+
+    """The robot's session at the page's keys, judged a pass: its least surety and knee's bend, its soles' furthest place
+    ahead, its law's mode furthest off."""
+
+    def __init__(self, s):
+        from types import SimpleNamespace as SN
+        from machine.process import introspect, watch, worker
+        from terminal.views import humanoid_keys
+        self.s, self.sent, self.told = s, [], []
+        self.st = {'body': SN(send=lambda **cmd: self.sent.append(cmd)), 'scanner': None, 'tour': None, 'yaw': 180.0,
+                   'pad': humanoid_keys.pad(), 'now': worker.told(s)}
+        self.tap, self.watched = introspect.Tap(), watch.Watch()
+        self.frame, self.typed_at, self.min_sr, self.knee_min = 0.0, -math.inf, 1.0, 180.0
+        self.ahead_max, self.mode_err = 0.0, (0.0, '')
+        m = s['g']['world'].model
+        self.knees = [int(m.jnt_qposadr[m.joint(n).id]) for n in ('left_knee', 'right_knee')]
+
+    def play_pass(self, word):
+        """A pass with the keys `word` held: what the page sent applied, the key repeated, the frame drawn."""
+        from machine.process import worker
+        from terminal.ui import bindings
+        from terminal.views import humanoid_keys
+        s = self.s
+        for cmd in self.sent:
+            worker.apply(s, cmd)
+        self.sent.clear()
+        worker.stepped(s)
+        self.min_sr = min(self.min_sr, float(s['g']['surety']))
+        t = float(s['g']['t'])
+        if word and t - self.typed_at >= REPEAT_S:
+            self.typed_at = t
+            bindings.act_on(humanoid_keys.PAD, list(word), self.st, t)
+        if t - self.frame >= FRAME_S:
+            self.frame = t
+            self.st['now'] = worker.told(s)
+            humanoid_keys.steered(self.st, t, 0.0)
+        self.note_snap(s['g'], self.tap.passed(s))
+
+    def note_snap(self, g, snap):
+        """The pass's `snap` through the watch, and the robot's kinematics where one was taken."""
+        from machine.process import kinematics
+        if snap is None:
+            return
+        self.told.extend(self.watched.step(snap))
+        soles = kinematics.way(g['y'], g['fr'], g['a'])['soles']
+        md = kinematics.modes(g['y'], g['fr'], g['a'], g['out'])
+        for side in ('left', 'right'):
+            if soles[side]['load_n'] > LANDED * float(g['fr'][13]):
+                self.ahead_max = max(self.ahead_max, float(soles[side]['place_way_m'][0]))
+        qpos = g['world'].data.qpos
+        self.knee_min = min(self.knee_min, min(abs(math.degrees(float(qpos[idx]))) for idx in self.knees))
+        if abs(md['worst_err']) > abs(self.mode_err[0]):
+            self.mode_err = (md['worst_err'], md['worst_mode'])
+
+    def hold_word(self, word, seconds):
+        """`word` held `seconds`, or to the robot's fall: (its way along, its heading deg, its doing, its speed)."""
+        from machine.process import sprung
+        g = self.s['g']
+        t0 = float(g['t'])
+        while g['t'] - t0 < seconds and self.s['fallen_at'] is None:
+            self.play_pass(word)
+        est, (w, x, y, z) = g['est'], (float(v) for v in g['s']['turns'][0]['quat'])
+        return (float(est['pos'][2]), math.degrees(math.atan2(2.0 * (x * z + w * y), 1.0 - 2.0 * (x * x + y * y))),
+                sprung.doing(g), math.hypot(float(est['vel'][0]), float(est['vel'][2])))
+
+    def play_row(self, marks, z0):
+        """The play's `marks` (`held`'s, a word each) as a row: how far the robot went from `z0`, what it turned, backed and
+        stood at, and whether that is the play."""
+        s = self.s
+        went, backed = marks[0][0] - z0, marks[3][0] - marks[4][0]
+        t0_deg, t1_deg = marks[1][1] - marks[0][1], marks[2][1] - marks[1][1]
+        met = (s['fallen_at'] is None and went >= 1.5 and t0_deg >= 15.0 and t1_deg <= -15.0 and backed >= BACKED_M
+               and all(m[2] in ('stand', 'rest') and m[3] < STOPPED_M_S for m in (marks[3], marks[5])))
+        stumbles = [round(e['t'], 2) for e in self.told if e['event'] in ('stumble', 'fall')]
+        return {'stood': s['fallen_at'] is None, 'met': met, 'fell': s['fallen_at'],
+                'went': round(went, 2), 'turned': [round(t0_deg, 1), round(t1_deg, 1)],
+                'stood_at': [[m[2], round(m[3], 2)] for m in (marks[3], marks[5])], 'backed': round(backed, 3),
+                'min_sr': round(self.min_sr, 4), 'knee_min': round(self.knee_min, 2), 'ahead_max': round(self.ahead_max, 3),
+                'mode_err': round(self.mode_err[0], 3), 'worst_mode': self.mode_err[1],
+                'stumbles': stumbles, 'spasms': sum(e['event'] == 'spasm' for e in self.told)}
+
+
+def _unrecorded(s):
+    """The session's recording ended, its writer waited out."""
+    import time
+    from machine.process import watch
+    scope = (s.get('recording') or {}).get('scope')
+    watch.recorded(s, None)
+    for _ in range(100):
+        if not scope or not scope.pending:
+            break
+        time.sleep(WRITER_S)
+
+
+def _scenario(name: str, wobble: float, texts: Any) -> dict[str, Any]:
+    """A bench's scenario laid turned `wobble`, as a play's row."""
+    from tools.sim import scenarios
+    got = scenarios.ran(name, wobble, **({'texts': texts} if texts is not None else {}))
+    return {'stood': got['fell_at'] is None and bool(got['met']), 'met': bool(got['met']), 'fell': got['fell_at'],
+            'stumbles': [] if got['met'] else ['not_met'], 'spasms': 0}
+
+
 def ran_special(spec: dict[str, Any], play: str, wobble: float, texts: Any, record: str | None = None) -> dict[str, Any]:
     """Run `'driven'` (page WASD sequence) or `'scenario:<name>'` at initial yaw `wobble`, returning a uniform row."""
-    from tools.sim import scenarios
-    label = json.dumps(spec, separators=(',', ':')) if any(isinstance(v, dict) for v in spec.values()) else ','.join('%s=%s' % kv for kv in spec.items())
+    label = labelled(spec)
     if play.startswith('scenario:'):
-        sname = play.split(':', 1)[1]
-        got = scenarios.ran(sname, wobble, **({'texts': texts} if texts is not None else {}))
-        return {'spec': label, 'play': play, 'wobble': wobble, 'stood': got['fell_at'] is None and bool(got['met']),
-                'met': bool(got['met']), 'fell': got['fell_at'], 'stumbles': [] if got['met'] else ['not_met'], 'spasms': 0}
-    from types import SimpleNamespace as SN
-    from machine.process import introspect, kinematics, sprung, watch, worker
+        return {'spec': label, 'play': play, 'wobble': wobble, **_scenario(play.split(':', 1)[1], wobble, texts)}
+    from machine.process import watch, worker
     from machine.world import physics
-    from terminal.ui import bindings
-    from terminal.views import humanoid_keys
+    from tools.sim.engram_scenes import apply_wobble
     physics.ROOM, physics.SIGHT = 0.0, 0.0
-    held = (('w', 3.0), ('wa', 2.0), ('wd', 2.0), ('', 3.0), ('s', 2.0), ('', 3.0))
     s = worker.session(texts=texts)
     worker.apply(s, {'scenario': 'flat'})
-    if wobble:
-        world = s['g']['world']
-        q, cw, sw = world.data.qpos[3:7].copy(), math.cos(wobble / 2.0), math.sin(wobble / 2.0)
-        world.data.qpos[3:7] = (q[0] * cw - q[2] * sw, q[1] * cw + q[3] * sw, q[2] * cw + q[0] * sw, q[3] * cw - q[1] * sw)
-        world._mj.mj_forward(world.model, world.data)
+    apply_wobble(s['g']['world'], wobble)
     for _ in range(1000):
         worker.stepped(s)
     if record:
         watch.recorded(s, record)
-    sent, told, marks = [], [], []
-    st = {'body': SN(send=lambda **cmd: sent.append(cmd)), 'scanner': None, 'tour': None, 'yaw': 180.0,
-          'pad': humanoid_keys.pad(), 'now': worker.told(s)}
-    tap, watched = introspect.Tap(), watch.Watch()
-    frame, typed_at, min_sr, knee_min, ahead_max, mode_err = 0.0, -math.inf, 1.0, 180.0, 0.0, (0.0, '')
-    z0 = float(s['g']['est']['pos'][2])
-    m_world, d_world = s['g']['world'].model, s['g']['world'].data
-    kq = [int(m_world.jnt_qposadr[m_world.joint(n).id]) for n in ('left_knee', 'right_knee')]
-    for word, seconds in held:
-        t0 = float(s['g']['t'])
-        while s['g']['t'] - t0 < seconds and s['fallen_at'] is None:
-            for cmd in sent:
-                worker.apply(s, cmd)
-            sent.clear()
-            worker.stepped(s)
-            g = s['g']
-            min_sr = min(min_sr, float(g['surety']))
-            t = float(g['t'])
-            if word and t - typed_at >= REPEAT_S:
-                typed_at = t
-                bindings.act_on(humanoid_keys.PAD, list(word), st, t)
-            if t - frame >= FRAME_S:
-                frame = t
-                st['now'] = worker.told(s)
-                humanoid_keys.steered(st, t, 0.0)
-            snap = tap.passed(s)
-            if snap is not None:
-                told.extend(watched.step(snap))
-                wy = kinematics.way(g['y'], g['fr'], g['a'])
-                md = kinematics.modes(g['y'], g['fr'], g['a'], g['out'])
-                for side in ('left', 'right'):
-                    if wy['soles'][side]['load_n'] > LANDED * float(g['fr'][13]):
-                        ahead_max = max(ahead_max, float(wy['soles'][side]['place_way_m'][0]))
-                knee_min = min(knee_min, min(abs(math.degrees(float(d_world.qpos[idx]))) for idx in kq))
-                if abs(md['worst_err']) > abs(mode_err[0]):
-                    mode_err = (md['worst_err'], md['worst_mode'])
-        w, x, y, z = (float(v) for v in s['g']['s']['turns'][0]['quat'])
-        marks.append((float(s['g']['est']['pos'][2]), math.degrees(math.atan2(2.0 * (x * z + w * y), 1.0 - 2.0 * (x * x + y * y))),
-                      sprung.doing(s['g']), math.hypot(float(s['g']['est']['vel'][0]), float(s['g']['est']['vel'][2]))))
+    run, z0 = _Driven(s), float(s['g']['est']['pos'][2])
+    marks = [run.hold_word(word, seconds) for word, seconds in DRIVEN]
     if record:
-        scope = (s.get('recording') or {}).get('scope')
-        watch.recorded(s, None)
-        for _ in range(100):
-            if not scope or not scope.pending:
-                break
-            import time
-            time.sleep(POLL_S)
-    went, backed = marks[0][0] - z0, marks[3][0] - marks[4][0]
-    t0_deg, t1_deg = marks[1][1] - marks[0][1], marks[2][1] - marks[1][1]
-    met = (s['fallen_at'] is None and went >= 1.5 and t0_deg >= 15.0 and t1_deg <= -15.0 and backed >= BACKED_M
-           and all(m[2] in ('stand', 'rest') and m[3] < STOPPED_M_S for m in (marks[3], marks[5])))
-    stumbles = [round(e['t'], 2) for e in told if e['event'] in ('stumble', 'fall')]
-    return {'spec': label, 'play': play, 'wobble': wobble, 'stood': s['fallen_at'] is None, 'met': met, 'fell': s['fallen_at'],
-            'went': round(went, 2), 'turned': [round(t0_deg, 1), round(t1_deg, 1)],
-            'stood_at': [[m[2], round(m[3], 2)] for m in (marks[3], marks[5])], 'backed': round(backed, 3),
-            'min_sr': round(min_sr, 4), 'knee_min': round(knee_min, 2), 'ahead_max': round(ahead_max, 3),
-            'mode_err': round(mode_err[0], 3), 'worst_mode': mode_err[1],
-            'stumbles': stumbles, 'spasms': sum(e['event'] == 'spasm' for e in told)}
+        _unrecorded(s)
+    return {'spec': label, 'play': play, 'wobble': wobble, **run.play_row(marks, z0)}
 
 
-def run_sweep(cfg: dict[str, Any], args: Any, script_path: str) -> int:
-    """Expand a JSON/TOML sweep config into LPT-sorted parallel `focus.relay` jobs across all batons."""
+def _starts(ens: Any) -> list[dict[str, float]]:
+    """A variant's starts: ENSEMBLE's, each drive with each target or ('diag') with its own, or the one as built."""
+    if not ens:
+        return [{}]
+    pairs = zip(*ENSEMBLE) if ens == 'diag' else [(d, a) for d in ENSEMBLE[0] for a in ENSEMBLE[1]]
+    return [{'drive': d, 'ax': ax} for d, ax in pairs]
+
+
+def _sweep_items(cfg: dict[str, Any], args: Any, script_path: str) -> list[tuple[str, float, Any]]:
+    """[(variant, the seconds its run lasts about, its relay's job)] of a sweep's variants over its plays, starts and
+    wobbles, the longest first."""
     from tools.dev import focus
     here = [sys.executable, '-X', 'utf8', script_path]
-    variants = expand_variants(cfg)
     plays: list[str] = [str(p) for p in (cfg.get('plays') or [args.play])]
     wobbles = [float(w) for w in (cfg.get('wobbles') or [args.wobble])]
-    ens = cfg.get('ensemble', args.ensemble)
-    starts = [{'drive': d, 'ax': ax} for d, ax in (zip(*ENSEMBLE) if ens == 'diag' else [(d, a) for d in ENSEMBLE[0] for a in ENSEMBLE[1]])] if ens else [{}]
+    starts = _starts(cfg.get('ensemble', args.ensemble))
     win = str(cfg.get('window') or args.window)
     items = []
-    for vname, vspec in variants:
+    for vname, vspec in expand_variants(cfg):
         for play in plays:
             wt = DRIVEN_S if play == 'driven' else (SCENARIO_S if play.startswith('scenario:') else PLAYED_S)
             for idx, st_spec in enumerate(starts if not play.startswith('scenario:') else [{}]):
@@ -169,49 +226,70 @@ def run_sweep(cfg: dict[str, Any], args: Any, script_path: str) -> int:
                     jname = '%s|%s|%d|%g' % (vname, play, idx, wob)
                     cmd = here + ['--spec', json.dumps(full), '--play', play, '--window', win, '--wobble', str(wob)]
                     items.append((vname, wt, focus.Job(jname, cmd, 0.5, RUN_S)))
-    items.sort(key=lambda it: -it[1])
-    got = {}
+    return sorted(items, key=lambda it: -it[1])
+
+
+def _summed(vname: str, sub: list[dict[str, Any]]) -> dict[str, Any]:
+    """A variant's runs `sub` as one line."""
+    bad = [r for r in sub if not r.get('stood') or r.get('met') is False or r.get('stumbles') or 'err' in r]
+    return {'variant': vname, 'runs': len(sub), 'stood': sum(bool(r.get('stood')) for r in sub),
+            'bad': len(bad), 'stumbles': sum(len(r.get('stumbles') or ()) for r in sub),
+            'spasms': sum(r.get('spasms') or 0 for r in sub),
+            'fell_at': sorted(round(r['fell'], 2) for r in sub if r.get('fell') is not None)}
+
+
+def run_sweep(cfg: dict[str, Any], args: Any, script_path: str) -> int:
+    """Expand a JSON/TOML sweep config into LPT-sorted parallel `focus.relay` jobs across all batons."""
+    from tools.dev import focus
+    items, got = _sweep_items(cfg, args, script_path), {}
     for job, text, _code, _sec in focus.relay([it[2] for it in items]):
         lines = [l for l in text.splitlines() if l.startswith('{')]
         got[job.name] = json.loads(lines[-1]) if lines else {'stood': False, 'err': text[-200:]}
-    for vname, _vspec in variants:
+    for vname, _vspec in expand_variants(cfg):
         sub = [got[it[2].name] for it in items if it[0] == vname]
-        bad = [r for r in sub if not r.get('stood') or r.get('met') is False or r.get('stumbles') or 'err' in r]
-        if args.rows:
-            for r in sub:
-                print(json.dumps(r))
-        print(json.dumps({'variant': vname, 'runs': len(sub), 'stood': sum(bool(r.get('stood')) for r in sub),
-                          'bad': len(bad), 'stumbles': sum(len(r.get('stumbles') or ()) for r in sub),
-                          'spasms': sum(r.get('spasms') or 0 for r in sub),
-                          'fell_at': sorted(round(r['fell'], 2) for r in sub if r.get('fell') is not None)}))
+        for r in sub if args.rows else ():
+            print(json.dumps(r))
+        print(json.dumps(_summed(vname, sub)))
     return 0
+
+
+def _spec_jobs(runs: list[tuple[str, str]], args: Any, script_path: str) -> list[Any]:
+    """A relay's job each of `runs` [(spec, spec and start)], the command line's words passed on."""
+    from tools.dev import focus
+    here = [sys.executable, '-X', 'utf8', script_path]
+    said = ((['--entries', args.entries] if args.entries else []) + (['--trace'] if args.trace else [])
+            + (['--trace-at', str(args.trace_at)] if args.trace_at is not None else []) + (['--trace-right'] if args.trace_right else []))
+    return [focus.Job(run or 'base', here + ['--spec', run, '--play', args.play, '--window', args.window, '--wobble', str(args.wobble)]
+                      + said, 0.5, RUN_S) for _spec, run in runs]
+
+
+def _answered(job: Any, text: str, seconds: float, traced: bool) -> str:
+    """A job's row as it printed it, its trace over it where `traced`."""
+    lines = [line for line in text.splitlines() if line.startswith('{')]
+    row = (lines[-1] if lines else 'NO ROW: ' + ' | '.join(text.splitlines()[-3:])[-400:]) + ' (%.0f s)' % seconds
+    if not traced:
+        return row
+    return os.linesep.join([job.name + ':'] + [line for line in text.splitlines() if line[:1] in 't-0123456789'] + [row])
+
+
+def _ensembled(spec: str, texts: list[str], rows_too: bool) -> None:
+    """A spec's runs over ENSEMBLE told: each where `rows_too`, then their summary."""
+    rows = [json.loads(t[:t.rfind('}') + 1]) for t in texts if t.startswith('{')]
+    for r in rows if rows_too else ():
+        print(json.dumps({k: r.get(k) for k in ('spec', 'stood', 'fell', 'stumbles', 'hip_passes', 'v', 'grip_min')}))
+    print(ensemble(spec or 'base', rows))
 
 
 def run_specs(args: Any, script_path: str) -> int:
     """Run `--specs` variants across `focus.relay`, optionally expanded over `ENSEMBLE`."""
     from tools.dev import focus
-    here = [sys.executable, '-X', 'utf8', script_path]
     starts = [',drive=%g,ax=%g' % (d, ax) for d in ENSEMBLE[0] for ax in ENSEMBLE[1]] if args.ensemble else ['']
     runs = [(spec, spec + start) for spec in args.specs for start in starts]
-    jobs = [focus.Job(run or 'base', here + ['--spec', run, '--play', args.play, '--window', args.window, '--wobble', str(args.wobble)]
-                      + (['--entries', args.entries] if args.entries else []) + (['--trace'] if args.trace else [])
-                      + (['--trace-at', str(args.trace_at)] if args.trace_at is not None else []) + (['--trace-right'] if args.trace_right else []), 0.5, RUN_S)
-            for _spec, run in runs]
-    rows = {}
-    for job, text, _code, seconds in focus.relay(jobs):
-        lines = [line for line in text.splitlines() if line.startswith('{')]
-        rows[job.name] = (lines[-1] if lines else 'NO ROW: ' + ' | '.join(text.splitlines()[-3:])[-400:]) + ' (%.0f s)' % seconds
-        if args.trace:
-            traced = [line for line in text.splitlines() if line[:1] in 't-0123456789']
-            rows[job.name] = os.linesep.join([job.name + ':'] + traced + [rows[job.name]])
-    if args.ensemble:
-        for spec in args.specs:
-            texts = [rows[run or 'base'] for s, run in runs if s == spec]
-            if args.rows:
-                for r in (json.loads(t[:t.rfind('}') + 1]) for t in texts if t.startswith('{')):
-                    print(json.dumps({k: r.get(k) for k in ('spec', 'stood', 'fell', 'stumbles', 'hip_passes', 'v', 'grip_min')}))
-            print(ensemble(spec or 'base', [json.loads(t[:t.rfind('}') + 1]) for t in texts if t.startswith('{')]))
-        return 0
+    rows = {job.name: _answered(job, text, seconds, args.trace)
+            for job, text, _code, seconds in focus.relay(_spec_jobs(runs, args, script_path))}
     for spec in args.specs:
-        print(rows[spec or 'base'])
+        if args.ensemble:
+            _ensembled(spec, [rows[run or 'base'] for s, run in runs if s == spec], args.rows)
+        else:
+            print(rows[spec or 'base'])
     return 0

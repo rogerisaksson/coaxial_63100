@@ -60,7 +60,7 @@ VERSION_AT, HEADER_BYTES, WIDE_FROM = 23, 27, 7500
 VERSION, HEADER_VERSION, MODEL_VERSION, KEY_VERSION = 7400, 1003, 232, 4008
 #: The ids a take's objects are written under, none met twice: the bones' first, a bone's attribute's past its bone's, the
 #: stack's, its layer's, the curves' first, the document's.
-BONES_ID, ATTRIBUTE_PAST, STACK_ID, LAYER_ID = 3000000000, 50000, 3100000000, 3100000001
+BONES_ID, ATTRIBUTE_PAST, STACK_ID, LAYER_ID = 3000000000, 50 * 1000, 3100000000, 3100000001
 CURVES_ID, DOCUMENT_ID = 3200000000, 3300000000
 #: A linear key's flags, and its weights as its 32 bits read.
 KEY_FLAGS, KEY_WEIGHTS = 24836, 9.419963346924634e-30
@@ -176,6 +176,59 @@ def _turns(deg, order):
     return out
 
 
+def _connected(top, objects, models):
+    """What hangs on what in a take: ({bone: its parent}, {(bone, its property): the curve node}, {(curve node, axis): the
+    curve})."""
+    parent, channel, curve = {}, {}, {}
+    for c in top['Connections'][2]:
+        kind, a, b = c[1][:3]
+        what = objects.get(a, ('',))[0]
+        if kind == 'OO' and a in models and b in models:
+            parent[a] = b
+        elif kind == 'OP' and what == 'AnimationCurveNode' and b in models:
+            channel[(b, c[1][3])] = a
+        elif kind == 'OP' and what == 'AnimationCurve':
+            curve[(b, c[1][3][-1])] = a
+    return parent, channel, curve
+
+
+class _Placed:
+
+    """A take's bones at every key's time: each one's turn and place, its parent's before it."""
+
+    def __init__(self, objects, models, hung):
+        self.objects, self.models, (self.parent, self.channel, curve) = objects, models, hung
+        self.keys = {at: (_keys(objects[i], 'KeyTime') / float(KTIME), _keys(objects[i], 'KeyValueFloat').astype(float))
+                     for at, i in curve.items()}
+        self.times = np.unique(np.concatenate([t for t, _v in self.keys.values()]))
+        self.placed = {}
+
+    def local_of(self, i, name):
+        """Bone `i`'s property `name` at each time, (n, 3)."""
+        node, rest = self.channel.get((i, name)), _props(self.models[i]).get(name, [0.0, 0.0, 0.0])
+        if node is not None:                                   # an axis without keys: its default
+            given = _props(self.objects[node])
+            rest = [given.get('d|' + a, [rest[k]])[0] for k, a in enumerate('XYZ')]
+        return np.stack([np.interp(self.times, *self.keys[(node, a)]) if (node, a) in self.keys
+                         else np.full(len(self.times), float(rest[j]))
+                         for j, a in enumerate('XYZ')], 1)
+
+    def place_bone(self, i):
+        """(bone `i`'s turns, its places) in the world."""
+        if i not in self.placed:
+            props = _props(self.models[i])
+            pre = _turns(np.array([props.get('PreRotation', [0, 0, 0])], float), 'xyz')
+            post = _turns(np.array([props.get('PostRotation', [0, 0, 0])], float), 'xyz')
+            order = ORDERS[int(props.get('RotationOrder', [0])[0])]
+            turn = pre @ _turns(self.local_of(i, 'Lcl Rotation'), order) @ np.transpose(post, (0, 2, 1))
+            at = self.local_of(i, 'Lcl Translation')
+            if i in self.parent:
+                up_turn, up_at = self.place_bone(self.parent[i])
+                turn, at = up_turn @ turn, np.einsum('nij,nj->ni', up_turn, at) + up_at
+            self.placed[i] = (turn, at)
+        return self.placed[i]
+
+
 def take(path):
     """(times s, {joint: (n, 3) places, m, y up}) of a take, every joint at every key's time.
 
@@ -188,48 +241,8 @@ def take(path):
     up = int(settings.get('UpAxis', [1])[0])
     objects = {n[1][0]: n for n in top['Objects'][2]}
     models = {i: n for i, n in objects.items() if n[0] == 'Model'}
-    parent, channel, curve = {}, {}, {}
-    for c in top['Connections'][2]:
-        kind, a, b = c[1][:3]
-        what = objects.get(a, ('',))[0]
-        if kind == 'OO' and a in models and b in models:
-            parent[a] = b
-        elif kind == 'OP' and what == 'AnimationCurveNode' and b in models:
-            channel[(b, c[1][3])] = a
-        elif kind == 'OP' and what == 'AnimationCurve':
-            curve[(b, c[1][3][-1])] = a
-    keys = {}
-    for (node, axis), i in curve.items():
-        keys[(node, axis)] = (_keys(objects[i], 'KeyTime') / float(KTIME),
-                              _keys(objects[i], 'KeyValueFloat').astype(float))
-    times = np.unique(np.concatenate([t for t, _v in keys.values()]))
-
-    def lcl(i, name):
-        node, rest = channel.get((i, name)), _props(models[i]).get(name, [0.0, 0.0, 0.0])
-        if node is not None:                                   # an axis without keys: its default
-            given = _props(objects[node])
-            rest = [given.get('d|' + a, [rest[k]])[0] for k, a in enumerate('XYZ')]
-        return np.stack([np.interp(times, *keys[(node, a)]) if (node, a) in keys
-                         else np.full(len(times), float(rest[j]))
-                         for j, a in enumerate('XYZ')], 1)
-
-    placed = {}
-
-    def place(i):
-        if i not in placed:
-            props = _props(models[i])
-            pre = _turns(np.array([props.get('PreRotation', [0, 0, 0])], float), 'xyz')
-            post = _turns(np.array([props.get('PostRotation', [0, 0, 0])], float), 'xyz')
-            order = ORDERS[int(props.get('RotationOrder', [0])[0])]
-            turn = pre @ _turns(lcl(i, 'Lcl Rotation'), order) @ np.transpose(post, (0, 2, 1))
-            at = lcl(i, 'Lcl Translation')
-            if i in parent:
-                up_turn, up_at = place(parent[i])
-                turn, at = up_turn @ turn, np.einsum('nij,nj->ni', up_turn, at) + up_at
-            placed[i] = (turn, at)
-        return placed[i]
-
-    joints = {n[1][1].split('\x00')[0].split(':')[-1]: place(i)[1] * metres
+    bones = _Placed(objects, models, _connected(top, objects, models))
+    joints = {n[1][1].split('\x00')[0].split(':')[-1]: bones.place_bone(i)[1] * metres
               for i, n in models.items()}
     for name in list(joints):
         key = name.lower().replace(' ', '').replace('_', '')
@@ -239,7 +252,7 @@ def take(path):
             joints[RIGS[key]] = joints[name]
     if up == 2:
         joints = {k: np.stack([p[:, 0], p[:, 2], -p[:, 1]], 1) for k, p in joints.items()}
-    return times, joints
+    return bones.times, joints
 
 
 class Long(int):
@@ -283,67 +296,71 @@ def _p(name, kind, sub, *values):
             + values)
 
 
-def write(path, times, bones):
-    """A take written: `bones` [(name, parent's name or None, at (x, y, z) m in its parent's
-    frame, deg (n, 3) Euler x first or None, places (n, 3) m in place of `at` or None)],
-    parents first, a key each of `times` s."""
-    times = np.asarray(times, float)
-    stamps = np.round((times - times[0]) * KTIME).astype(np.int64)
-    end, n = Long(int(stamps[-1])), len(times)
-    rate = (n - 1) / (times[-1] - times[0]) if n > 1 else ALONE_FPS
-    ids = {name: Long(BONES_ID + k) for k, (name, *_rest) in enumerate(bones)}
-    stack, layer, free = Long(STACK_ID), Long(LAYER_ID), [CURVES_ID]
-    objects, links = [], []
+class _Scene:
 
-    def curves(model, what, values, scale):
+    """A take's objects and their links as they are laid: its stack and layer, each bone and its curves, keyed at `stamps`."""
+
+    def __init__(self, stamps, bones):
+        self.stamps, self.free = stamps, CURVES_ID
+        self.ids = {name: Long(BONES_ID + k) for k, (name, *_rest) in enumerate(bones)}
+        self.stack, self.layer = Long(STACK_ID), Long(LAYER_ID)
+        self.objects, self.links = [], []
+
+    def key_curves(self, model, what, values, scale):
         """`model`'s `what` keyed: a curve node, a curve an axis."""
-        node = Long(free[0])
-        free[0] += 4
-        objects.append(('AnimationCurveNode', (node, what[4] + '\x00\x01AnimCurveNode', ''), [
+        node, n = Long(self.free), len(self.stamps)
+        self.free += 4
+        self.objects.append(('AnimationCurveNode', (node, what[4] + '\x00\x01AnimCurveNode', ''), [
             ('Properties70', (), [_p('d|' + a, 'Number', '', float(values[0][k] * scale))
                                   for k, a in enumerate('XYZ')])]))
-        links.extend([('C', ('OO', node, layer)), ('C', ('OP', node, model, what))])
+        self.links.extend([('C', ('OO', node, self.layer)), ('C', ('OP', node, model, what))])
         for k, a in enumerate('XYZ'):
             if np.ptp(values[:, k]) * scale < 1e-9:           # an axis at rest: its default
                 continue
-            objects.append(('AnimationCurve', (Long(node + 1 + k), '\x00\x01AnimCurve', ''), [
-                ('Default', (0.0,)), ('KeyVer', (KEY_VERSION,)), ('KeyTime', (stamps,)),
+            self.objects.append(('AnimationCurve', (Long(node + 1 + k), '\x00\x01AnimCurve', ''), [
+                ('Default', (0.0,)), ('KeyVer', (KEY_VERSION,)), ('KeyTime', (self.stamps,)),
                 ('KeyValueFloat', ((values[:, k] * scale).astype(np.float32),)),
                 ('KeyAttrFlags', (np.array([KEY_FLAGS], np.int32),)),
                 ('KeyAttrDataFloat', (np.array([0.0, 0.0, KEY_WEIGHTS, 0.0],
                                                np.float32),)),
                 ('KeyAttrRefCount', (np.array([n], np.int32),))]))
-            links.append(('C', ('OP', Long(node + 1 + k), node, 'd|' + a)))
-    for name, above, at, deg, places in bones:
+            self.links.append(('C', ('OP', Long(node + 1 + k), node, 'd|' + a)))
+
+    def lay_bone(self, name, above, at, deg, places):
+        """A bone on `above`, its attribute, and its curves where it turns or moves."""
         here = places[0] if places is not None else at
-        turn = deg[0] if deg is not None else (0.0, 0.0, 0.0)
-        objects.append(('NodeAttribute', (Long(ids[name] + ATTRIBUTE_PAST), name + '\x00\x01NodeAttribute',
-                                          'LimbNode'), [('TypeFlags', ('Skeleton',))]))
-        objects.append(('Model', (ids[name], name + '\x00\x01Model', 'LimbNode'), [
+        turn, i = deg[0] if deg is not None else (0.0, 0.0, 0.0), self.ids[name]
+        self.objects.append(('NodeAttribute', (Long(i + ATTRIBUTE_PAST), name + '\x00\x01NodeAttribute',
+                                               'LimbNode'), [('TypeFlags', ('Skeleton',))]))
+        self.objects.append(('Model', (i, name + '\x00\x01Model', 'LimbNode'), [
             ('Version', (MODEL_VERSION,)),
             ('Properties70', (), [
                 _p('Lcl Translation', 'Lcl Translation', '', *(100.0 * float(v) for v in here)),
                 _p('Lcl Rotation', 'Lcl Rotation', '', *(float(v) for v in turn)),
                 _p('InheritType', 'enum', '', 1)]),
             ('Shading', (True,)), ('Culling', ('CullingOff',))]))
-        links.extend([('C', ('OO', ids[name], ids[above] if above else Long(0))),
-                      ('C', ('OO', Long(ids[name] + ATTRIBUTE_PAST), ids[name]))])
+        self.links.extend([('C', ('OO', i, self.ids[above] if above else Long(0))),
+                           ('C', ('OO', Long(i + ATTRIBUTE_PAST), i))])
         if places is not None:
-            curves(ids[name], 'Lcl Translation', np.asarray(places, float), 100.0)
+            self.key_curves(i, 'Lcl Translation', np.asarray(places, float), 100.0)
         if deg is not None:
-            curves(ids[name], 'Lcl Rotation', np.asarray(deg, float), 1.0)
-    span = [_p(k, 'KTime', 'Time', v) for k, v in (
-        ('LocalStart', Long(0)), ('LocalStop', end), ('ReferenceStart', Long(0)),
-        ('ReferenceStop', end))]
-    objects += [('AnimationStack', (stack, 'Take 001\x00\x01AnimStack', ''),
-                 [('Properties70', (), span)]),
-                ('AnimationLayer', (layer, 'BaseLayer\x00\x01AnimLayer', ''), [])]
-    links.append(('C', ('OO', layer, stack)))
-    counts = {}
-    for kind, _props_, _kids in objects:
-        counts[kind] = counts.get(kind, 0) + 1
+            self.key_curves(i, 'Lcl Rotation', np.asarray(deg, float), 1.0)
+
+    def lay_take(self, end):
+        """The take's stack, from 0 to `end`, and its layer on it."""
+        span = [_p(k, 'KTime', 'Time', v) for k, v in (
+            ('LocalStart', Long(0)), ('LocalStop', end), ('ReferenceStart', Long(0)),
+            ('ReferenceStop', end))]
+        self.objects += [('AnimationStack', (self.stack, 'Take 001\x00\x01AnimStack', ''),
+                          [('Properties70', (), span)]),
+                         ('AnimationLayer', (self.layer, 'BaseLayer\x00\x01AnimLayer', ''), [])]
+        self.links.append(('C', ('OO', self.layer, self.stack)))
+
+
+def _headed(rate, end):
+    """The file's nodes before its objects: its header, its stamp, its settings at `rate` frames a second to `end`."""
     mode = MODES.get(int(round(rate)), CUSTOM_MODE)
-    top = [
+    return [
         ('FBXHeaderExtension', (), [
             ('FBXHeaderVersion', (HEADER_VERSION,)), ('FBXVersion', (VERSION,)), ('EncryptionType', (0,)),
             ('CreationTimeStamp', (), [('Version', (1000,)), ('Year', (YEAR,)), ('Month', (1,)),
@@ -361,11 +378,29 @@ def write(path, times, bones):
             _p('CustomFrameRate', 'double', 'Number', float(rate) if mode == CUSTOM_MODE else -1.0)])]),
         ('Documents', (), [('Count', (1,)), ('Document', (Long(DOCUMENT_ID), 'Scene', 'Scene'), [
             ('RootNode', (Long(0),))])]),
-        ('References', (), []),
+        ('References', (), [])]
+
+
+def write(path, times, bones):
+    """A take written: `bones` [(name, parent's name or None, at (x, y, z) m in its parent's
+    frame, deg (n, 3) Euler x first or None, places (n, 3) m in place of `at` or None)],
+    parents first, a key each of `times` s."""
+    times = np.asarray(times, float)
+    stamps = np.round((times - times[0]) * KTIME).astype(np.int64)
+    end, n = Long(int(stamps[-1])), len(times)
+    rate = (n - 1) / (times[-1] - times[0]) if n > 1 else ALONE_FPS
+    scene = _Scene(stamps, bones)
+    for bone in bones:
+        scene.lay_bone(*bone)
+    scene.lay_take(end)
+    counts = {}
+    for kind, _props_, _kids in scene.objects:
+        counts[kind] = counts.get(kind, 0) + 1
+    top = _headed(rate, end) + [
         ('Definitions', (), [('Version', (100,)), ('Count', (1 + sum(counts.values()),)),
                              ('ObjectType', ('GlobalSettings',), [('Count', (1,))])]
          + [('ObjectType', (kind,), [('Count', (count,))]) for kind, count in counts.items()]),
-        ('Objects', (), objects), ('Connections', (), links),
+        ('Objects', (), scene.objects), ('Connections', (), scene.links),
         ('Takes', (), [('Current', ('Take 001',)), ('Take', ('Take 001',), [
             ('FileName', ('Take_001.tak',)), ('LocalTime', (Long(0), end)),
             ('ReferenceTime', (Long(0), end))])])]

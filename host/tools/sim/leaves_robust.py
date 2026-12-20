@@ -70,84 +70,107 @@ def _bode_r1():
     return out
 
 
+def _probe_tube(task):
+    """R2: the walk's leap laid straight or turned either way: its pelvis's turn, its surety's least, how long its ankles'
+    rolls sat at their limit."""
+    from machine.body.figure import JOINTS
+    from tools.sim import WOBBLE_RAD, scenarios
+    wob = {'r2_wob_0': 0.0, 'r2_wob_p': WOBBLE_RAD, 'r2_wob_n': -WOBBLE_RAD}[task]
+    q_trace, sr_min, sat_n, tot_n, peak_sat = [], 1.0, 0, 0, 0.0
+    iar, rar = JOINTS.index('left_ankle_roll'), JOINTS.index('right_ankle_roll')
+
+    def laid(s):
+        nonlocal sr_min, sat_n, tot_n, peak_sat
+        g = s['g']
+        w = g['world']
+        sr_min = min(sr_min, float(g['surety']))
+        bx = getattr(w, 'boxes', None)
+        if bx is not None:
+            tot_n += 1
+            lim = max(float(w.limit[iar]), 1.0)
+            ratio = max(abs(float(bx.drive[iar])), abs(float(bx.drive[rar]))) / lim
+            peak_sat = max(peak_sat, ratio)
+            sat_n += int(ratio >= SATURATED)
+        if int(round(float(g['t']) * 1000)) % KEPT_MS == 0:
+            q_trace.append([round(float(g['t']), 3)] + [float(x) for x in w.data.qpos[3:7]])
+
+    res = scenarios.ran('play_walk_leap', wobble=wob, laid=laid)
+    return {'wob': wob, 'fell': res['fell_at'], 'sr_min': round(sr_min, 4),
+            'sat_pct': round(100.0 * sat_n / max(tot_n, 1), 3), 'peak_sat': round(peak_sat, 3),
+            'q_trace': q_trace}
+
+
+def _probe_examples():
+    """R5: the spec's examples 101-103: the pelvis's bob and the tilt against their bounds."""
+    from machine.body import mechatronics
+    from tools.sim import ortho as sim_ortho
+    with open(mechatronics.EXAMPLES, encoding='utf-8') as f:
+        text = f.read()
+    plan = sim_ortho.planned(['#101@1', '#102@3', '#103@6'], text)
+    went = sim_ortho.went(plan, to=EXAMPLES_S)
+    looked = sim_ortho.looked(plan, EXAMPLES_S)
+    bob = float(looked.get('band', {}).get('pelvis bob', 0.0))
+    tilt = float(went['tilt'])
+    return {'bob': round(bob, 5), 'tilt': tilt, 'stood': went['stood'],
+            'margins': {'101_bob': round(min(bob - BOB_LEAST, BOB_MOST - bob) / 0.010, 4),
+                        '101_tilt': round((8.0 - tilt) / 2.0, 4) if went['stood'] else -2.0}}
+
+
+def _probe_play(play_name):
+    """R5: a leap's play from each of the ensemble's starts: how many stood, how many stumbled."""
+    from tools.sim import player
+    from tools.sim.handover import parsed, ran
+    from tools.sim.handovers import ENSEMBLE
+    rows = [ran(parsed('drive=%g,ax=%g' % da), play=player.PLAYS[play_name], window=(1.0, LEAP_TO_S))
+            for da in zip(*ENSEMBLE)]
+    stood = sum(bool(r.get('stood')) for r in rows)
+    stumbles = sorted(t for r in rows for t in (r.get('stumbles') or ()))
+    cap = 2 if play_name == 'walk_leap' else 0
+    margin = -1.0 if stood < len(rows) else (cap - len(stumbles)) / 2.0 + LEAP_ROOM
+    return {'stood': stood, 'n': len(rows), 'stumbles': len(stumbles), 'margins': {play_name: round(margin, 4)}}
+
+
+def _probe_seat(probe_one):
+    """R5: the lodge's chair: the pelvis in from the seat's front."""
+    r = probe_one('lodge')
+    ok = bool(r['judge']['ok'])
+    dep = float(r['seat']['pel_front_min_m'])
+    return {'ok': ok, 'dep': dep, 'reasons': r['judge']['reasons'][:2],
+            'margins': {'lodge': round((dep - SEAT_IN_M) / SEAT_M, 4) if ok else -1.0}}
+
+
+def _probe_doorway():
+    """R5: the doorway's arm yields and the robot walks on, as its suite holds it."""
+    from gynoid_kit import Report
+    import test_errands
+    rep = Report()
+    test_errands.test_doorway_arm_yields_and_the_robot_walks_on(rep)
+    ok = rep.failed == 0 and rep.passed == 2
+    return {'ok': ok, 'passed': rep.passed, 'failed': rep.failed, 'margins': {'doorway': 0.25 if ok else -1.0}}
+
+
+def _probe_walk(probe_one):
+    """R5: the gym's walk: its pelvis's roll, its soles' bounces."""
+    r = probe_one('walk')
+    roll = float(r['band'].get('pelvis roll', 0.0))
+    bnc = int(r['bounces'])
+    return {'roll': roll, 'bnc': bnc,
+            'chat': r['ankles']['left_ankle']['chat'] + r['ankles']['right_ankle']['chat'],
+            'qar_pp': r['ankles']['left_ankle_roll']['q_pp'],
+            'margins': {'walk_roll': round((roll - 4.0) / 1.0, 4), 'walk_bnc': round((10 - bnc) / 10.0, 4)}}
+
+
 def probe_robust_task(task, probe_one):
     """Execute one atomic `--robust` worker task read-only and return a JSON-serializable dict."""
     from machine.body import mechatronics
-    from machine.body.figure import JOINTS
-    from tools.sim import WOBBLE_RAD, ortho as sim_ortho, player, scenarios
-    from tools.sim.handover import parsed, ran
-    from tools.sim.handovers import ENSEMBLE
-    tag = {'robot': mechatronics.ROBOT, 'task': task}
-    if task == 'r1_bode':
-        return {**tag, 'bode': _bode_r1()}
+    probes = {'r1_bode': lambda: {'bode': _bode_r1()}, 'r5_walk': lambda: _probe_walk(probe_one), 'r5_101': _probe_examples,
+              'r5_walk_leap': lambda: _probe_play('walk_leap'), 'r5_run_leap': lambda: _probe_play('run_leap'),
+              'r5_lodge': lambda: _probe_seat(probe_one), 'r5_doorway': _probe_doorway}
     if task.startswith('r2_wob_'):
-        wob = {'r2_wob_0': 0.0, 'r2_wob_p': WOBBLE_RAD, 'r2_wob_n': -WOBBLE_RAD}[task]
-        q_trace, sr_min, sat_n, tot_n, peak_sat = [], 1.0, 0, 0, 0.0
-        iar, rar = JOINTS.index('left_ankle_roll'), JOINTS.index('right_ankle_roll')
-
-        def laid(s):
-            nonlocal sr_min, sat_n, tot_n, peak_sat
-            g = s['g']
-            w = g['world']
-            sr_min = min(sr_min, float(g['surety']))
-            bx = getattr(w, 'boxes', None)
-            if bx is not None:
-                tot_n += 1
-                lim = max(float(w.limit[iar]), 1.0)
-                ratio = max(abs(float(bx.drive[iar])), abs(float(bx.drive[rar]))) / lim
-                peak_sat = max(peak_sat, ratio)
-                sat_n += int(ratio >= SATURATED)
-            if int(round(float(g['t']) * 1000)) % KEPT_MS == 0:
-                q_trace.append([round(float(g['t']), 3)] + [float(x) for x in w.data.qpos[3:7]])
-
-        res = scenarios.ran('play_walk_leap', wobble=wob, laid=laid)
-        return {**tag, 'wob': wob, 'fell': res['fell_at'], 'sr_min': round(sr_min, 4),
-                'sat_pct': round(100.0 * sat_n / max(tot_n, 1), 3), 'peak_sat': round(peak_sat, 3),
-                'q_trace': q_trace}
-    if task == 'r5_walk':
-        r = probe_one('walk')
-        roll = float(r['band'].get('pelvis roll', 0.0))
-        bnc = int(r['bounces'])
-        return {**tag, 'roll': roll, 'bnc': bnc,
-                'chat': r['ankles']['left_ankle']['chat'] + r['ankles']['right_ankle']['chat'],
-                'qar_pp': r['ankles']['left_ankle_roll']['q_pp'],
-                'margins': {'walk_roll': round((roll - 4.0) / 1.0, 4), 'walk_bnc': round((10 - bnc) / 10.0, 4)}}
-    if task == 'r5_101':
-        with open(mechatronics.EXAMPLES, encoding='utf-8') as f:
-            text = f.read()
-        plan = sim_ortho.planned(['#101@1', '#102@3', '#103@6'], text)
-        went = sim_ortho.went(plan, to=EXAMPLES_S)
-        looked = sim_ortho.looked(plan, EXAMPLES_S)
-        bob = float(looked.get('band', {}).get('pelvis bob', 0.0))
-        tilt = float(went['tilt'])
-        return {**tag, 'bob': round(bob, 5), 'tilt': tilt, 'stood': went['stood'],
-                'margins': {'101_bob': round(min(bob - BOB_LEAST, BOB_MOST - bob) / 0.010, 4),
-                            '101_tilt': round((8.0 - tilt) / 2.0, 4) if went['stood'] else -2.0}}
-    if task in ('r5_walk_leap', 'r5_run_leap'):
-        play_name = 'walk_leap' if task == 'r5_walk_leap' else 'run_leap'
-        rows = [ran(parsed('drive=%g,ax=%g' % da), play=player.PLAYS[play_name], window=(1.0, LEAP_TO_S))
-                for da in zip(*ENSEMBLE)]
-        stood = sum(bool(r.get('stood')) for r in rows)
-        stumbles = sorted(t for r in rows for t in (r.get('stumbles') or ()))
-        cap = 2 if play_name == 'walk_leap' else 0
-        margin = -1.0 if stood < len(rows) else (cap - len(stumbles)) / 2.0 + LEAP_ROOM
-        return {**tag, 'stood': stood, 'n': len(rows), 'stumbles': len(stumbles),
-                'margins': {play_name: round(margin, 4)}}
-    if task == 'r5_lodge':
-        r = probe_one('lodge')
-        ok = bool(r['judge']['ok'])
-        dep = float(r['seat']['pel_front_min_m'])
-        return {**tag, 'ok': ok, 'dep': dep, 'reasons': r['judge']['reasons'][:2],
-                'margins': {'lodge': round((dep - SEAT_IN_M) / SEAT_M, 4) if ok else -1.0}}
-    if task == 'r5_doorway':
-        from gynoid_kit import Report
-        import test_errands
-        rep = Report()
-        test_errands.test_doorway_arm_yields_and_the_robot_walks_on(rep)
-        ok = rep.failed == 0 and rep.passed == 2
-        return {**tag, 'ok': ok, 'passed': rep.passed, 'failed': rep.failed,
-                'margins': {'doorway': 0.25 if ok else -1.0}}
-    raise ValueError('unknown robust task %r' % (task,))
+        probes[task] = lambda: _probe_tube(task)
+    if task not in probes:
+        raise ValueError('unknown robust task %r' % (task,))
+    return {'robot': mechatronics.ROBOT, 'task': task, **probes[task]()}
 
 
 def summarize_robust(robot_label, parts):

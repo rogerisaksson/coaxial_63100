@@ -89,6 +89,48 @@ def _signed_knee_min(sig, joints_places, mask):
     return min(vals)
 
 
+def _start_signals(times, joints_places, active, xi_star):
+    """A start's joints as `capture_gates` judges them: its step, its walk's ratio, its arm, its heel, its knee and how
+    unlike its feet lift; `active` the samples it walks in, nan what was never read."""
+    if int(np.sum(active)) >= 60:
+        t_act = np.asarray(times, float)[active]
+        j_act = {k: (v[active] if isinstance(v, np.ndarray) and v.ndim >= 2 else v)
+                 for k, v in joints_places.items()}
+        meas = normal.measured(t_act, j_act)
+    else:
+        meas = normal.measured(times, joints_places)
+    got = {'step_star': float(meas.get('step', math.nan)),
+           'first_step_star': _first_step_star(times, joints_places, xi_star),
+           'walk_ratio': float(meas.get('walk ratio', math.nan)), 'arm_deg': float(meas.get('arm', math.nan)),
+           'heel_deg': float(meas.get('heel at lift', math.nan)), 'knee_min_deg': math.nan, 'lift_asym': math.nan}
+    if len(times) < 10:
+        return got
+    sig, _r, _l, _lp = normal.signals(times, joints_places)
+    if math.isnan(got['arm_deg']):
+        got['arm_deg'] = float(max(np.ptp(sig['armLeft']), np.ptp(sig['armRight'])))
+    act_m = active if int(np.sum(active)) >= ACTIVE_MIN else np.ones(len(times), dtype=bool)
+    got['knee_min_deg'] = _signed_knee_min(sig, joints_places, act_m)
+    ly = np.asarray(joints_places['LeftFoot'], float)[act_m, 1]
+    ry = np.asarray(joints_places['RightFoot'], float)[act_m, 1]
+    cl_l = float(np.percentile(ly - np.min(ly), CLEAR_PERCENTILE))
+    cl_r = float(np.percentile(ry - np.min(ry), CLEAR_PERCENTILE))
+    got['lift_asym'] = abs(cl_l - cl_r) / max(cl_l + cl_r, 1e-6)
+    return got
+
+
+def _violated(metrics, has_joints):
+    """[(gate, its value, the bound it broke)] of `metrics`: one never read breaks its gate where joints were given."""
+    violations = []
+    for name, (lo, hi) in GATE_BOUNDS.items():
+        val = metrics.get(name, math.nan)
+        if val != val:
+            if has_joints:
+                violations.append((name, -1.0, lo))
+        elif val < lo or val > hi:
+            violations.append((name, val, lo if val < lo else hi))
+    return violations
+
+
 def capture_gates(times, com_along, joints_places=None, leg=L0_DEFAULT, gps_rad=0.0):
     """Evaluate dimensionless ballistic capture dynamics & invariant gates.
     Returns (metrics_dict, violations_list)."""
@@ -101,53 +143,22 @@ def capture_gates(times, com_along, joints_places=None, leg=L0_DEFAULT, gps_rad=
     active_start = tau[committed[0]] if len(committed) else (tau[0] + min(2.0, 0.25 * (tau[-1] - tau[0])))
     active = tau >= active_start
     stall_share = float(np.mean(dxi[active] <= 0.0)) if np.any(active) else 1.0
-    step_star, first_step_star, walk_ratio, arm_deg, heel_deg, knee_min_deg, lift_asym = (math.nan,) * 7
     has_joints = joints_places is not None and 'LeftUpLeg' in joints_places
-    if has_joints and joints_places is not None:
-        if int(np.sum(active)) >= 60:
-            t_act = np.asarray(times, float)[active]
-            j_act = {k: (v[active] if isinstance(v, np.ndarray) and v.ndim >= 2 else v)
-                     for k, v in joints_places.items()}
-            meas = normal.measured(t_act, j_act)
-        else:
-            meas = normal.measured(times, joints_places)
-        step_star = float(meas.get('step', math.nan))
-        walk_ratio = float(meas.get('walk ratio', math.nan))
-        arm_deg = float(meas.get('arm', math.nan))
-        heel_deg = float(meas.get('heel at lift', math.nan))
-        first_step_star = _first_step_star(times, joints_places, xi_star)
-        if len(times) >= 10:
-            sig, _r, _l, _lp = normal.signals(times, joints_places)
-            if arm_deg != arm_deg:
-                arm_deg = float(max(np.ptp(sig['armLeft']), np.ptp(sig['armRight'])))
-            act_m = active if int(np.sum(active)) >= ACTIVE_MIN else np.ones(len(times), dtype=bool)
-            knee_min_deg = _signed_knee_min(sig, joints_places, act_m)
-            ly = np.asarray(joints_places['LeftFoot'], float)[act_m, 1]
-            ry = np.asarray(joints_places['RightFoot'], float)[act_m, 1]
-            cl_l = float(np.percentile(ly - np.min(ly), CLEAR_PERCENTILE))
-            cl_r = float(np.percentile(ry - np.min(ry), CLEAR_PERCENTILE))
-            lift_asym = abs(cl_l - cl_r) / max(cl_l + cl_r, 1e-6)
+    read = _start_signals(times, joints_places, active, xi_star) if has_joints else dict.fromkeys(
+        ('step_star', 'first_step_star', 'walk_ratio', 'arm_deg', 'heel_deg', 'knee_min_deg', 'lift_asym'), math.nan)
     metrics = {
         'gps_deg': math.degrees(gps_rad),
-        'step_star': step_star,
-        'first_step_star': first_step_star,
-        'walk_ratio': walk_ratio,
+        'step_star': read['step_star'],
+        'first_step_star': read['first_step_star'],
+        'walk_ratio': read['walk_ratio'],
         'stall_share': stall_share,
         'init_tau': init_tau,
-        'arm_deg': arm_deg,
-        'heel_deg': heel_deg,
-        'knee_min_deg': knee_min_deg,
-        'lift_asym': lift_asym,
+        'arm_deg': read['arm_deg'],
+        'heel_deg': read['heel_deg'],
+        'knee_min_deg': read['knee_min_deg'],
+        'lift_asym': read['lift_asym'],
     }
-    violations = []
-    for name, (lo, hi) in GATE_BOUNDS.items():
-        val = metrics.get(name, math.nan)
-        if val != val:
-            if has_joints:
-                violations.append((name, -1.0, lo))
-        elif val < lo or val > hi:
-            violations.append((name, val, lo if val < lo else hi))
-    return metrics, violations
+    return metrics, _violated(metrics, has_joints)
 
 
 def sim_joints(frames_list):
@@ -159,33 +170,17 @@ def sim_joints(frames_list):
     return out
 
 
-def evaluate_simulation(ref_path, duration=15.0, joints=EVAL_JOINTS, tolerance=MAX_TOLERANCE_RAD,
-                        asked=None, text=None):
-    """Run simulation on the latent loop from plan onset, evaluate against reference FBX take,
-    execute CI guillotine check across both SO(3) GPS and ballistic initiation gates."""
-    from machine.texts import ortho
-    from machine.process import sprung
+def _walked(g, until, first_at):
+    """The gym `g` passed to `until` s or its fall: its (times, body frames) from `first_at` s, 60 a second."""
     from machine.errors import MachineError
-    from tools.sim import ortho as run
-    ref_times, ref_joints, ref_rots = extract_take_rotations(ref_path)
-    ref_com = ref_joints['Hips'][:, 2]
-
-    asked = asked or ['%s@%g' % entry for entry in sprung.WALK]
-    plan = run.planned(asked, text)
-    g = sprung.laid(sprung.STACK_EVERY)
-    for at, label, wire, names in sorted(plan, key=lambda item: item[0]):
-        sprung.said(g, label, wire, names, at)
-    first_at = min(item[0] for item in plan)
-    walks = max(at + 1e-3 * (r[1] + r[2]) for at, _label, wire, _names in plan for r in ortho.rows(wire)
-                if not (r[3] & ortho.REST))
-
+    from machine.process import sprung
     world = g['world']
     d = world.data
     robot_times, frames_list = [], []
     dt_sample = 1.0 / 60.0
     last_sample = -1.0
 
-    while g['t'] < walks + duration and sprung.tilt(g) <= sprung.DOWN_DEG and d.qpos[1] >= sprung.DOWN_M:
+    while g['t'] < until and sprung.tilt(g) <= sprung.DOWN_DEG and d.qpos[1] >= sprung.DOWN_M:
         try:
             sprung.passed(g)
         except MachineError:
@@ -199,6 +194,28 @@ def evaluate_simulation(ref_path, duration=15.0, joints=EVAL_JOINTS, tolerance=M
             q = d.qpos[3:7]
             pelvis_quat = figure.quat(float(q[0]), float(q[1]), float(q[2]), float(q[3]))
             frames_list.append(figure.frames(angles, tuple(float(x) for x in d.qpos[0:3]), pelvis_quat))
+    return robot_times, frames_list
+
+
+def evaluate_simulation(ref_path, duration=15.0, joints=EVAL_JOINTS, tolerance=MAX_TOLERANCE_RAD,
+                        asked=None, text=None):
+    """Run simulation on the latent loop from plan onset, evaluate against reference FBX take,
+    execute CI guillotine check across both SO(3) GPS and ballistic initiation gates."""
+    from machine.texts import ortho
+    from machine.process import sprung
+    from tools.sim import ortho as run
+    ref_times, ref_joints, ref_rots = extract_take_rotations(ref_path)
+    ref_com = ref_joints['Hips'][:, 2]
+
+    asked = asked or ['%s@%g' % entry for entry in sprung.WALK]
+    plan = run.planned(asked, text)
+    g = sprung.laid(sprung.STACK_EVERY)
+    for at, label, wire, names in sorted(plan, key=lambda item: item[0]):
+        sprung.said(g, label, wire, names, at)
+    first_at = min(item[0] for item in plan)
+    walks = max(at + 1e-3 * (r[1] + r[2]) for at, _label, wire, _names in plan for r in ortho.rows(wire)
+                if not (r[3] & ortho.REST))
+    robot_times, frames_list = _walked(g, walks + duration, first_at)
 
     if len(robot_times) < FRAMES_MIN:
         sys.stderr.write("ERROR: Simulation did not generate enough walking frames!\n")

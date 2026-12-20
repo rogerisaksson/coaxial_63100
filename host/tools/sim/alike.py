@@ -130,14 +130,34 @@ def t_posed():
     return dict(figure.stand(), arms_out=90.0 - rest)
 
 
+def _lit(rgb, r, c, bits, ink):
+    """A braille cell's lit dots, its `bits`, in its `ink` on `rgb`: the cell row `r`, column `c`."""
+    from coaxial.graphics.raster import BRAILLE_BITS, DOTS_X, DOTS_Y
+    for lane in range(DOTS_X):
+        for k in range(DOTS_Y):
+            if bits & BRAILLE_BITS[lane][k]:
+                rgb[r * DOTS_Y + k, c * DOTS_X + lane] = np.array(ink) / 255.0
+
+
+def _inked(lines, cells):
+    """The dots of a page's `lines` in `cells`, each in its cell's ink, the rest black."""
+    from coaxial.graphics.raster import DOTS_X, DOTS_Y
+    from machine.rig import ansi
+    rgb = np.zeros((cells[1] * DOTS_Y, cells[0] * DOTS_X, 3))
+    for r, row in enumerate(ansi.parse('\n'.join(lines))):
+        for c, (ch, fg, _bg) in enumerate(row[:cells[0]]):
+            bits = ord(ch) - 0x2800
+            if fg and 0 < bits < 256:
+                _lit(rgb, r, c, bits, fg)
+    return rgb
+
+
 def drawn(like=None, see=None, cells=CELLS, yaw=0.0):
     """(colours, what is the robot, what of that is its body) of the robot bare of its clothes,
     T-posed, as `gynoid.render` draws it from `yaw` in `cells` without a card: a dot a row and
     a column - a lit dot in its cell's ink, one the robot covers and does not light black -,
     the robot's own dots, none of its floor's; its body what of it is not its head (HEAD)."""
     from coaxial.graphics import fsaa, gynoid
-    from coaxial.graphics.raster import BRAILLE_BITS, DOTS_X, DOTS_Y
-    from machine.rig import ansi
     lines = gynoid.render(t_posed(), cells[0], cells[1], yaw=yaw, pitch=0.0, dressed=False, like=like, see=see)
     who = gynoid.body(False, see, like if not see else None, not see)
     pos, norm = who.pose(t_posed())
@@ -148,17 +168,8 @@ def drawn(like=None, see=None, cells=CELLS, yaw=0.0):
         head_v[lo:hi] = name.startswith(HEAD) or parent == 'head'
     body_tris = who.index[~head_v[who.index[:, 0]]]
     body = fsaa.raster_mesh(pos, norm, who.uv, who.materials, body_tris, *looked, gynoid.REACH * REACH_X)[0]
-    rgb = np.zeros((cells[1] * DOTS_Y, cells[0] * DOTS_X, 3))
-    for r, row in enumerate(ansi.parse('\n'.join(lines))):
-        for c, (ch, fg, _bg) in enumerate(row[:cells[0]]):
-            bits = ord(ch) - 0x2800
-            if fg and 0 < bits < 256:
-                for lane in range(DOTS_X):
-                    for k in range(DOTS_Y):
-                        if bits & BRAILLE_BITS[lane][k]:
-                            rgb[r * DOTS_Y + k, c * DOTS_X + lane] = np.array(fg) / 255.0
     covered = whole > 0.0
-    return rgb * covered[..., None], covered, (body > 0.0) & (body >= whole)
+    return _inked(lines, cells) * covered[..., None], covered, (body > 0.0) & (body >= whole)
 
 
 def _grown(mask, r):

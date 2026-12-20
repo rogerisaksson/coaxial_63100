@@ -229,6 +229,15 @@ def _held(rs, k, bears):
 DIP_S, LOADED_S, EASED_S = 0.45, (0.05, 0.25), 0.03
 
 
+def _about(ts, sums, ys, t):
+    """(the soles' loads' sum at its most about a landing at `t` s, at its least after it, the pelvis's fall into it from
+    its top before, m) of rows at `ts` s; None where no row follows it close enough."""
+    about = [i for i, s in enumerate(ts) if t - LOADED_S[0] <= s <= t + LOADED_S[1]]
+    top = max(y for s, y in zip(ts, ys) if t - DIP_S <= s <= t)
+    eased = [sums[i] for i in about if ts[i] >= t + EASED_S]
+    return (max(sums[i] for i in about), min(eased), top - min(ys[i] for i in about)) if eased else None
+
+
 def _borne(rs):
     """A stagger's measures, meaned over either sole's landings: (the robot's soles' loads' sum at its
     most about a landing, at its least after it - both over the robot's weight, that sum's mean -,
@@ -242,13 +251,9 @@ def _borne(rs):
             t = ts[k]
             if (float(rs[k - 1][side]) <= BEARS_N < float(rs[k][side])
                     and ts[0] <= t - DIP_S and t + LOADED_S[1] <= ts[-1]):
-                about = [i for i, s in enumerate(ts) if t - LOADED_S[0] <= s <= t + LOADED_S[1]]
-                top = max(y for s, y in zip(ts, ys) if t - DIP_S <= s <= t)
-                eased = [sums[i] for i in about if ts[i] >= t + EASED_S]
-                if eased:
-                    out.append((max(sums[i] for i in about) / weight,
-                                min(eased) / weight,
-                                1e3 * (top - min(ys[i] for i in about))))
+                got = _about(ts, sums, ys, t)
+                if got is not None:
+                    out.append((got[0] / weight, got[1] / weight, 1e3 * got[2]))
     return tuple(_mean(o[k] for o in out) for k in range(3)) if out else (math.nan,) * 3
 
 

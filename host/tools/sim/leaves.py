@@ -71,23 +71,8 @@ class _Meter:
         self.stumbles, self.spasms = 0, 0
         self.sway_peak = {'over_mm': 0.0, 't': 0.0, 'q_rar': 0.0, 'q_lhr': 0.0, 'q_rhr': 0.0, 'pel_roll': 0.0}
 
-    def step(self, snap, events, jeff_map, over_m=None):
-        """Record one snapshot and its analyzer events inside `[start_s, end_s]`."""
-        t = float(snap['t'])
-        for ev in events:
-            if ev.get('event') == 'stumble':
-                self.stumbles += 1
-            elif ev.get('event') == 'spasm':
-                self.spasms += 1
-        if not self.start_s <= t <= self.end_s:
-            return
-        self.samples += 1
-        kin = snap['kinematics']
-        drv = snap['drives']
-        boxes = drv.get('boxes', {})
-        eso_d = drv.get('eso_d', {})
-        angles = snap['body']['angles']
-        loads = snap['body']['loads']
+    def _stood(self, t, loads):
+        """The soles' lifts and the bounces shorter than BOUNCE_S, off their `loads`."""
         if min(loads) <= 0.0:
             self.lifts += 1
         for i, side in enumerate(('left', 'right')):
@@ -97,49 +82,74 @@ class _Meter:
                     self.bounces += 1
                 self.last_flip[side] = t
             self.was_on[side] = on
-        self.pel_roll.append(float(kin['pelvis_deg'][1]))
-        self.pel_y.append(float(kin['com_above_floor_m']))
-        for j in self.q_deg:
-            self.q_deg[j].append(float(angles[j]))
-        if over_m is not None and over_m[1] * 1e3 > self.sway_peak['over_mm']:
+
+    def _swayed(self, t, snap, over):
+        """The pose the robot was furthest over its sole's edge in, `over` m."""
+        kin, angles = snap['kinematics'], snap['body']['angles']
+        if over * 1e3 > self.sway_peak['over_mm']:
             self.sway_peak = {
-                'over_mm': round(over_m[1] * 1e3, 3), 't': round(t, 3),
+                'over_mm': round(over * 1e3, 3), 't': round(t, 3),
                 'q_rar': round(float(angles['right_ankle_roll']), 3),
                 'q_lhr': round(float(angles['left_hip_roll']), 3),
                 'q_rhr': round(float(angles['right_hip_roll']), 3),
                 'pel_roll': round(float(kin['pelvis_deg'][1]), 3),
-                'load_r': round(float(loads[1]), 2),
+                'load_r': round(float(snap['body']['loads'][1]), 2),
                 'sole_clear_mm': round(float(kin['soles']['right']['clearance_m']) * 1e3, 3),
             }
+
+    def _geared(self, j, bx):
+        """An ankle's gearbox `bx`: what it was asked and passed, its play, its chatter, its wind, its motor's most."""
+        ask, pas = float(bx['asked']), float(bx['passed'])
+        self.ask[j].append(ask)
+        self.err[j].append(ask - pas)
+        if abs(float(bx['wind_rad'])) < self.gaps[j]:
+            self.play_n[j] += 1
+        if self.prev_p[j] * pas < 0.0 and abs(pas - self.prev_p[j]) > CHATTER_NM:
+            self.chat_n[j] += 1
+        self.prev_p[j] = pas
+        self.wind_max[j] = max(self.wind_max[j], abs(math.degrees(float(bx['wind_rad']))))
+        self.motor_max[j] = max(self.motor_max[j], abs(float(bx['motor'])))
+
+    def _traced(self, t, snap, boxes, every):
+        """The trace's row at `t` s, the next `every` s on: the soles' loads, the pelvis, the hips' and ankles' rolls, their gearboxes."""
+        kin, angles, loads = snap['kinematics'], snap['body']['angles'], snap['body']['loads']
+        self.next_trace = t + every
+        lar_b, rar_b = boxes.get('left_ankle_roll', {}), boxes.get('right_ankle_roll', {})
+        ra_b = boxes.get('right_ankle', {})
+        self.trace_rows.append(
+            '%.3f L=%3.0f R=%3.0f clrR=%5.2f | pelR=%+5.2f Lhr=%+5.2f Rhr=%+5.2f Lar=%+5.2f Rar=%+5.2f | '
+            'LAR a=%+5.1f p=%+5.1f d=%+5.2f | RAR a=%+5.1f p=%+5.1f d=%+5.2f | RA p=%+5.1f' % (
+                t, loads[0], loads[1], kin['soles']['right']['clearance_m'] * 1e3,
+                kin['pelvis_deg'][1], angles['left_hip_roll'], angles['right_hip_roll'],
+                angles['left_ankle_roll'], angles['right_ankle_roll'],
+                lar_b.get('asked', 0.0), lar_b.get('passed', 0.0), math.degrees(lar_b.get('wind_rad', 0.0)),
+                rar_b.get('asked', 0.0), rar_b.get('passed', 0.0), math.degrees(rar_b.get('wind_rad', 0.0)),
+                ra_b.get('passed', 0.0)))
+
+    def step(self, snap, events, jeff_map, over_m=None):
+        """Record one snapshot and its analyzer events inside `[start_s, end_s]`."""
+        t = float(snap['t'])
+        kinds = [ev.get('event') for ev in events]
+        self.stumbles += kinds.count('stumble')
+        self.spasms += kinds.count('spasm')
+        if not self.start_s <= t <= self.end_s:
+            return
+        self.samples += 1
+        kin, boxes, eso_d = snap['kinematics'], snap['drives'].get('boxes', {}), snap['drives'].get('eso_d', {})
+        self._stood(t, snap['body']['loads'])
+        self.pel_roll.append(float(kin['pelvis_deg'][1]))
+        self.pel_y.append(float(kin['com_above_floor_m']))
+        for j in self.q_deg:
+            self.q_deg[j].append(float(snap['body']['angles'][j]))
+        if over_m is not None:
+            self._swayed(t, snap, over_m[1])
         for j in ANKLES:
-            if j not in boxes:
-                continue
-            bx = boxes[j]
-            ask, pas = float(bx['asked']), float(bx['passed'])
-            self.ask[j].append(ask)
-            self.err[j].append(ask - pas)
-            if abs(float(bx['wind_rad'])) < self.gaps[j]:
-                self.play_n[j] += 1
-            if self.prev_p[j] * pas < 0.0 and abs(pas - self.prev_p[j]) > CHATTER_NM:
-                self.chat_n[j] += 1
-            self.prev_p[j] = pas
-            self.wind_max[j] = max(self.wind_max[j], abs(math.degrees(float(bx['wind_rad']))))
-            self.motor_max[j] = max(self.motor_max[j], abs(float(bx['motor'])))
-            if j in eso_d and j in jeff_map:
-                self.eso[j].append(-jeff_map[j] * float(eso_d[j]))
+            if j in boxes:
+                self._geared(j, boxes[j])
+                if j in eso_d and j in jeff_map:
+                    self.eso[j].append(-jeff_map[j] * float(eso_d[j]))
         if self.trace and self.trace[0] <= t <= self.trace[1] and t >= self.next_trace - 1e-6:
-            self.next_trace = t + self.trace[2]
-            lar_b, rar_b = boxes.get('left_ankle_roll', {}), boxes.get('right_ankle_roll', {})
-            ra_b = boxes.get('right_ankle', {})
-            self.trace_rows.append(
-                '%.3f L=%3.0f R=%3.0f clrR=%5.2f | pelR=%+5.2f Lhr=%+5.2f Rhr=%+5.2f Lar=%+5.2f Rar=%+5.2f | '
-                'LAR a=%+5.1f p=%+5.1f d=%+5.2f | RAR a=%+5.1f p=%+5.1f d=%+5.2f | RA p=%+5.1f' % (
-                    t, loads[0], loads[1], kin['soles']['right']['clearance_m'] * 1e3,
-                    kin['pelvis_deg'][1], angles['left_hip_roll'], angles['right_hip_roll'],
-                    angles['left_ankle_roll'], angles['right_ankle_roll'],
-                    lar_b.get('asked', 0.0), lar_b.get('passed', 0.0), math.degrees(lar_b.get('wind_rad', 0.0)),
-                    rar_b.get('asked', 0.0), rar_b.get('passed', 0.0), math.degrees(rar_b.get('wind_rad', 0.0)),
-                    ra_b.get('passed', 0.0)))
+            self._traced(t, snap, boxes, self.trace[2])
 
     def summary(self):
         """Return compact JSON-serializable summary of all recorded layers."""
@@ -172,87 +182,104 @@ def _sole_over(g):
     return (float(y[modal.LOWEST][0]), float(y[modal.LOWEST][1]))
 
 
+def _probe_sway(trace):
+    """The sway identified on a base that does not stand itself: its meter, when the robot fell."""
+    from machine.body import mjcf
+    from machine.process import introspect, watch, worker
+    from machine.world import physics
+    tap, judge = introspect.Tap(), watch.Watch()
+    physics.ROOM, physics.SIGHT, mjcf.STAND = 0.0, 0.0, 0.0
+    try:
+        s = worker.session()
+    finally:
+        mjcf.STAND = 1.0
+    g, mtr, jm, told = s['g'], _Meter(1.5, 8.0, trace), _jeff_map(s['g']), False
+    while g['t'] < 8.0 and s['epoch'] == 0:
+        if g['t'] >= 1.0 and not told:
+            worker.apply(s, {'say': 1})
+            told = True
+        worker.stepped(s)
+        snap = tap.passed(s)
+        if snap is not None:
+            mtr.step(snap, judge.step(snap), jm, _sole_over(g))
+    return {'fell_at': s['fallen_at'], **mtr.summary()}
+
+
+def _probe_gym(name, trace):
+    """The gym's walk, or the spec's examples 101-103: the walk's bands, whether the robot stood, its meter."""
+    from machine.body import mechatronics
+    from machine.process import introspect, sprung, watch
+    from tools.sim import ortho as sim_ortho
+    tap, judge, extra = introspect.Tap(), watch.Watch(), {}
+    if name == 'walk':
+        said, text, to_s, win = ['stand@0.5', 'sway@2', 'step@5', 'walk@9'], None, WALK_TO_S, WALK_WINDOW
+    else:
+        with open(mechatronics.EXAMPLES, encoding='utf-8') as f:
+            text = f.read()
+        said, to_s, win = ['#101@1', '#102@3', '#103@6'], EXAMPLES_S, EXAMPLES_WINDOW
+    plan = sim_ortho.planned(said, text)
+    looked = sim_ortho.looked(plan, to_s)
+    band = looked.get('band', {})
+    extra['band'] = {k: round(float(band[k]), 4) for k in (
+        'pelvis roll', 'pelvis bob', 'step', 'speed', 'stance', 'knee at landing', 'knee straightest')
+        if k in band}
+    extra['stood'] = bool(looked.get('stood'))
+    g = sprung.laid(sprung.STACK_EVERY)
+    for at, lbl, wire, names in sorted(plan, key=lambda x: x[0]):
+        sprung.said(g, lbl, wire, names, at)
+    s = {'g': g, 'fallen_at': None, 'epoch': 0}
+    mtr, jm = _Meter(*win, trace), _jeff_map(g)
+    while g['t'] < win[1]:
+        sprung.passed(g)
+        snap = tap.passed(s)
+        if snap is not None:
+            mtr.step(snap, judge.step(snap), jm)
+    return {**extra, **mtr.summary()}
+
+
+def _probe_scenario(name, trace):
+    """The walk's leap or the tree met, as the bench runs it: its meter, when the robot fell."""
+    from machine.process import introspect, watch
+    from tools.sim import scenarios
+    tap, judge = introspect.Tap(), watch.Watch()
+    mtr, jm = _Meter(*(LEAP_WINDOW if name == 'walk_leap' else TREE_WINDOW), trace), {}
+
+    def laid(s):
+        if not jm:
+            jm.update(_jeff_map(s['g']))
+        snap = tap.passed(s)
+        if snap is not None:
+            mtr.step(snap, judge.step(snap), jm)
+
+    res = scenarios.ran('play_walk_leap' if name == 'walk_leap' else 'tree', wobble=WOBBLE_RAD if name == 'tree' else 0.0,
+                        laid=laid)
+    return {'fell_at': res['fell_at'], **mtr.summary()}
+
+
+def _probe_lodge():
+    """The lodge's chair, as its suite's trial sits the robot: the suite's verdict and the seat's measures."""
+    import test_chair_seated as tcs
+    from machine.world import room
+    got = tcs.run_trial('lodge', True, room.CHAIR_AT, 'seat', wobble=0.0)
+    seat = {k: round(float(got[k]), 4) for k in (
+        'pel_front_min_m', 'pel_lat_max_m', 'pel_drift_max_m', 'chair_tilt_max_deg',
+        'chair_drift_max_m', 'trunk_pitch_max_deg', 'pelvis_roll_max_deg', 'left_gap_max_m',
+        'right_gap_max_m', 'seat_up_min_frac', 'soles_max_n') if k in got}
+    return {'judge': tcs.judge_seated(got), 'seat': seat, 'fell_at': got.get('fallen_at')}
+
+
 def probe_one(name, trace=None):
     """Run one named scenario read-only via `introspect.Tap` and return structured telemetry dict."""
-    from machine.body import mechatronics, mjcf
-    from machine.process import introspect, sprung, watch, worker
-    from machine.world import physics, room
-    from tools.sim import ortho as sim_ortho, scenarios
-    tap, judge = introspect.Tap(), watch.Watch()
-    extra = {'robot': mechatronics.ROBOT, 'scenario': name, 'fell_at': None}
-
+    from machine.body import mechatronics
+    told = {'robot': mechatronics.ROBOT, 'scenario': name, 'fell_at': None}
     if name == 'sway':
-        physics.ROOM, physics.SIGHT, mjcf.STAND = 0.0, 0.0, 0.0
-        try:
-            s = worker.session()
-        finally:
-            mjcf.STAND = 1.0
-        g, mtr, jm, told = s['g'], _Meter(1.5, 8.0, trace), _jeff_map(s['g']), False
-        while g['t'] < 8.0 and s['epoch'] == 0:
-            if g['t'] >= 1.0 and not told:
-                worker.apply(s, {'say': 1})
-                told = True
-            worker.stepped(s)
-            snap = tap.passed(s)
-            if snap is not None:
-                mtr.step(snap, judge.step(snap), jm, _sole_over(g))
-        extra['fell_at'] = s['fallen_at']
-        return {**extra, **mtr.summary()}
-
+        return {**told, **_probe_sway(trace)}
     if name in ('walk', '101-103'):
-        if name == 'walk':
-            said, text, to_s, win = ['stand@0.5', 'sway@2', 'step@5', 'walk@9'], None, WALK_TO_S, WALK_WINDOW
-        else:
-            with open(mechatronics.EXAMPLES, encoding='utf-8') as f:
-                text = f.read()
-            said, to_s, win = ['#101@1', '#102@3', '#103@6'], EXAMPLES_S, EXAMPLES_WINDOW
-        plan = sim_ortho.planned(said, text)
-        looked = sim_ortho.looked(plan, to_s)
-        band = looked.get('band', {})
-        extra['band'] = {k: round(float(band[k]), 4) for k in (
-            'pelvis roll', 'pelvis bob', 'step', 'speed', 'stance', 'knee at landing', 'knee straightest')
-            if k in band}
-        extra['stood'] = bool(looked.get('stood'))
-        g = sprung.laid(sprung.STACK_EVERY)
-        for at, lbl, wire, names in sorted(plan, key=lambda x: x[0]):
-            sprung.said(g, lbl, wire, names, at)
-        s = {'g': g, 'fallen_at': None, 'epoch': 0}
-        mtr, jm = _Meter(*win, trace), _jeff_map(g)
-        while g['t'] < win[1]:
-            sprung.passed(g)
-            snap = tap.passed(s)
-            if snap is not None:
-                mtr.step(snap, judge.step(snap), jm)
-        return {**extra, **mtr.summary()}
-
+        return {**told, **_probe_gym(name, trace)}
     if name in ('walk_leap', 'tree'):
-        sc_name = 'play_walk_leap' if name == 'walk_leap' else 'tree'
-        wobble = WOBBLE_RAD if name == 'tree' else 0.0
-        win = LEAP_WINDOW if name == 'walk_leap' else TREE_WINDOW
-        mtr, jm = _Meter(*win, trace), {}
-
-        def laid(s):
-            if not jm:
-                jm.update(_jeff_map(s['g']))
-            snap = tap.passed(s)
-            if snap is not None:
-                mtr.step(snap, judge.step(snap), jm)
-
-        res = scenarios.ran(sc_name, wobble=wobble, laid=laid)
-        extra['fell_at'] = res['fell_at']
-        return {**extra, **mtr.summary()}
-
+        return {**told, **_probe_scenario(name, trace)}
     if name == 'lodge':
-        import test_chair_seated as tcs
-        got = tcs.run_trial('lodge', True, room.CHAIR_AT, 'seat', wobble=0.0)
-        extra['judge'] = tcs.judge_seated(got)
-        extra['seat'] = {k: round(float(got[k]), 4) for k in (
-            'pel_front_min_m', 'pel_lat_max_m', 'pel_drift_max_m', 'chair_tilt_max_deg',
-            'chair_drift_max_m', 'trunk_pitch_max_deg', 'pelvis_roll_max_deg', 'left_gap_max_m',
-            'right_gap_max_m', 'seat_up_min_frac', 'soles_max_n') if k in got}
-        extra['fell_at'] = got.get('fallen_at')
-        return extra
-
+        return {**told, **_probe_lodge()}
     raise ValueError('unknown scenario %r: choose from %s' % (name, ', '.join(SCENARIOS)))
 
 
@@ -284,6 +311,57 @@ def format_row(r):
         head, ra['err_rms'], ra['chat'], rar['err_rms'], rar['play_pct'], rar['wind_deg'])
 
 
+def _jobs(args, robots, flag, names, said=()):
+    """A relay's job each of `names` on each of `robots`, `flag` the worker's, `said` its further words."""
+    from tools.dev import focus
+    here = os.path.abspath(__file__)
+    return [focus.Job('%s:%s' % (rob or 'stock', name),
+                      [sys.executable, '-X', 'utf8', here, flag, name] + (['--robot', rob] if rob else []) + list(said), timeout=300.0)
+            for rob in robots for name in names]
+
+
+def _answers(args, work, head):
+    """(the job, what its line under `head` says, None where it died, said) as each ends."""
+    from tools.dev import focus
+    for job, text, _code, _s in focus.relay(work, batons=min(args.jobs, len(work))):
+        got = next((ln[len(head):] for ln in (text or '').splitlines() if ln.startswith(head)), None)
+        if got is None:
+            print('%s CRASHED: %s' % (job.name, (text or '')[-300:].replace('\n', ' | ')), flush=True)
+        yield job, json.loads(got) if got is not None else None
+
+
+def _robust(args, robots):
+    """`--robust`: each build's margins over every task, 1 where one died."""
+    from tools.sim import leaves_robust
+    by_rob = {rob or 'default': [] for rob in robots}
+    for job, rec in _answers(args, _jobs(args, robots, '--rtask', leaves_robust.ROBUST_TASKS), 'ROBUST_TASK '):
+        if rec is None:
+            return 1
+        by_rob.setdefault(job.name.split(':', 1)[0], []).append(rec)
+    reports = [leaves_robust.summarize_robust(parts[0]['robot'], parts) for parts in by_rob.values() if parts]
+    if args.json:
+        print(json.dumps(reports, indent=2))
+    else:
+        for rep in reports:
+            print(leaves_robust.format_robust(rep), flush=True)
+    return 0
+
+
+def _probed(args, robots):
+    """The scenarios probed on each build: a line each as it ends, its trace's under it, or them all as JSON."""
+    said = ['--trace'] + [str(v) for v in args.trace] if args.trace else []
+    rows = []
+    for _job, r in _answers(args, _jobs(args, robots, '--one', args.scenarios, said), 'LEAVES '):
+        if r is None:
+            continue
+        rows.append(r)
+        if not args.json:
+            print('\n'.join([format_row(r)] + ['  ' + tr for tr in r.get('trace', ())]), flush=True)
+    if args.json:
+        print(json.dumps(rows, indent=2))
+    return 0
+
+
 def main(argv=None):
     """Run selected introspection probes in parallel across builds and print tabular or JSON output."""
     p = argparse.ArgumentParser(description=(__doc__ or '').split('\n\n')[0])
@@ -299,69 +377,17 @@ def main(argv=None):
     p.add_argument('--one', help=argparse.SUPPRESS)
     p.add_argument('--rtask', help=argparse.SUPPRESS)
     args = p.parse_args(argv)
+    if args.robot and (args.rtask or args.one):
+        os.environ[BUILD_ENV] = args.robot
     if args.rtask:
         from tools.sim import leaves_robust
-        if args.robot:
-            os.environ[BUILD_ENV] = args.robot
         print('ROBUST_TASK ' + json.dumps(leaves_robust.probe_robust_task(args.rtask, probe_one)))
         return 0
     if args.one:
-        if args.robot:
-            os.environ[BUILD_ENV] = args.robot
         print('LEAVES ' + json.dumps(probe_one(args.one, tuple(args.trace) if args.trace else None)))
         return 0
-    from tools.dev import focus
-    here = os.path.abspath(__file__)
-    robots = [args.robot] if args.robot else [None]
-    if args.compare:
-        robots.append(args.compare)
-    if args.robust:
-        from tools.sim import leaves_robust
-        work = []
-        for rob in robots:
-            for rt in leaves_robust.ROBUST_TASKS:
-                label = '%s:%s' % (rob or 'stock', rt)
-                cmd = [sys.executable, '-X', 'utf8', here, '--rtask', rt] + (['--robot', rob] if rob else [])
-                work.append(focus.Job(label, cmd, timeout=300.0))
-        by_rob = {rob or 'default': [] for rob in robots}
-        for job, text, _code, _s in focus.relay(work, batons=min(args.jobs, len(work))):
-            got = next((ln[12:] for ln in (text or '').splitlines() if ln.startswith('ROBUST_TASK ')), None)
-            if got is None:
-                print('%s CRASHED: %s' % (job.name, (text or '')[-300:].replace('\n', ' | ')), flush=True)
-                return 1
-            rec = json.loads(got)
-            rkey = job.name.split(':', 1)[0]
-            by_rob.setdefault(rkey, []).append(rec)
-        reports = [leaves_robust.summarize_robust(parts[0]['robot'], parts) for parts in by_rob.values() if parts]
-        if args.json:
-            print(json.dumps(reports, indent=2))
-        else:
-            for rep in reports:
-                print(leaves_robust.format_robust(rep), flush=True)
-        return 0
-    work = []
-    for rob in robots:
-        for sc in args.scenarios:
-            label = '%s:%s' % (rob or 'stock', sc)
-            cmd = [sys.executable, '-X', 'utf8', here, '--one', sc] + (['--robot', rob] if rob else [])
-            if args.trace:
-                cmd += ['--trace'] + [str(v) for v in args.trace]
-            work.append(focus.Job(label, cmd, timeout=300.0))
-    rows = []
-    for job, text, _code, _s in focus.relay(work, batons=min(args.jobs, len(work))):
-        got = next((ln[7:] for ln in (text or '').splitlines() if ln.startswith('LEAVES ')), None)
-        if got is None:
-            print('%s CRASHED: %s' % (job.name, (text or '')[-300:].replace('\n', ' | ')), flush=True)
-            continue
-        r = json.loads(got)
-        rows.append(r)
-        if not args.json:
-            print(format_row(r), flush=True)
-            for tr in r.get('trace', ()):
-                print('  ' + tr, flush=True)
-    if args.json:
-        print(json.dumps(rows, indent=2))
-    return 0
+    robots = ([args.robot] if args.robot else [None]) + ([args.compare] if args.compare else [])
+    return _robust(args, robots) if args.robust else _probed(args, robots)
 
 
 if __name__ == '__main__':

@@ -34,234 +34,183 @@ import sys
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 
 from tools.sim import LOW_M
-from tools.sim.handovers import LANDED, planned, ran_special, run_specs, run_sweep
+from tools.sim.handover_row import summed
+from tools.sim.handovers import labelled, ran_special, run_specs, run_sweep
 from tools.sim.knobs import arranged, merged, parse_spec
 
-#: The window measured, s; a stance before a landing, s, the moment just before one and the time on from one.
-FROM_S, TO_S, STANCE_S, JUST_S, ON_S = 6.0, 12.0, 0.45, 0.05, 0.15
+#: The window measured, s.
+FROM_S, TO_S = 6.0, 12.0
 #: The ankle ahead of its sole's middle, m (`leap.MIDDLE`).
 MIDDLE_M = 0.031
-#: A pass is counted where the hip asks past this, N m; the percentile the worst of a walk is told by.
-HIP_NM, WORST = 108.0, 99
-#: A sole rolls on its heel past this, rad; a landing's early third, and its middle ends, s.
-HEELED_RAD, MIDDLE_S = 0.03, 0.3
-#: The trace round a landing: from eight of these before to three after, s.
-TRACE_S = 0.03
 
 
-def ran(spec, trace=False, play='w12 -3', entries=None, window=(FROM_S, TO_S), at=None, right=False, record=None, wobble=0.0):
-    """The robot's walk under `spec`, measured: a row (dict); `trace`, the passes round one landing in it - round the
-    second `at` instead, given; `record`, the robot's loop recorded over the window (`watch.recorded`:
-    recordings/`record`.jsonl, its layers named, `tools/sim/recording.py` tells it)."""
-    import numpy as np
-    from machine.law import modal
-    from tools.sim import scenarios
-    from tools.sim.player import played
-    spec = parse_spec(spec)
-    texts = arranged(spec)
-    if play == 'driven' or play.startswith('scenario:'):
-        return ran_special(spec, play, wobble, texts, record=record)
-    if entries:
-        from tools.sim import ortho as gym
-        plan, secs = [(at, {'say': label}) for at, label, _wire, _names in gym.planned(entries.split())], window[1] + 0.5
-    else:
-        plan, secs = played(play)
-    from_s, to_s = window
-    if record:
-        plan = sorted(plan + [(from_s, {'record': record}), (to_s, {'record': None})], key=lambda step: step[0])
-    scenarios.SCENARIOS['handover'] = ('flat', plan, secs, 'stands', None)
-    log = {k: [] for k in ('t', 'ld', 'knee', 'tilt', 'heeled', 'hip', 'along', 'tau_h', 'tau_a', 'tau_k', 'vs', 'vcom', 'acc', 'leg', 'st', 'bend', 'pre', 'ank', 'tau_hs', 'begun', 'lead', 'off', 'pitch', 'qp', 'sw', 'low', 'tilt_g', 'leaf', 'leaf_k', 'hips', 'dip', 'zmp', 'vx', 'ahead', 'drive', 'loop')}
-    seen = {'ix': None, 'pos': {}, 'clamp': {}}
-    # the robot's analyzers over the run (`machine.process.watch`, `introspect.Tap`): a stumble, a fall, a spasm told
-    from machine.process import introspect, watch
-    tap, watched, told = introspect.Tap(), watch.Watch(), []
+#: The log's columns, a row a law pass (`handover_row.summed` reads them).
+COLUMNS = ('t', 'ld', 'knee', 'tilt', 'heeled', 'hip', 'along', 'tau_h', 'tau_a', 'tau_k', 'vs', 'vcom', 'acc', 'leg', 'st', 'bend', 'pre',
+           'ank', 'tau_hs', 'begun', 'lead', 'off', 'pitch', 'qp', 'sw', 'low', 'tilt_g', 'leaf', 'leaf_k', 'hips', 'dip', 'zmp', 'vx',
+           'ahead', 'drive', 'loop')
 
-    def laid(s):
-        g = s['g']
-        seen['s'] = s
-        seen['grip'] = min(seen.get('grip', np.inf), float(np.min(g['grip'])))
-        snap = tap.passed(s)
+
+class _Log:
+
+    """The robot's passes from `from_s` to `to_s`, a column a quantity, and its analyzers over the run
+    (`machine.process.watch`, `introspect.Tap`): a stumble, a fall, a spasm told."""
+
+    def __init__(self, from_s, to_s):
+        from machine.process import introspect, watch
+        self.from_s, self.to_s, self.s, self.grip = from_s, to_s, None, math.inf
+        self.log = {k: [] for k in COLUMNS}
+        self.at, self.knees, self.ankles, self.boxed = {}, [], [], []
+        self.pos, self.clamp = {}, {}
+        self.tap, self.watched, self.told = introspect.Tap(), watch.Watch(), []
+
+    def _found(self, g, m):
+        """The robot's legs' joints where its step, its world and its clamp keep them."""
+        import numpy as np
+        from machine.body.figure import JOINTS
+        names = [m.joint(int(m.dof_jntid[i])).name for i in g['body'].act]
+        self.at = {k: [names.index('left_' + k), names.index('right_' + k)] for k in ('hip', 'knee', 'ankle')}
+        self.knees = [int(m.jnt_qposadr[m.joint(n).id]) for n in ('left_knee', 'right_knee')]
+        self.ankles = [int(m.jnt_qposadr[m.joint(n).id]) for n in ('left_ankle', 'right_ankle')]
+        self.boxed = [JOINTS.index('left_ankle'), JOINTS.index('right_ankle')]
+        clamp = np.asarray(g['body'].clamp, float).ravel()
+        if len(clamp) == len(names):
+            self.clamp = {k: round(float(clamp[names.index('left_' + k)]), 1) for k in ('hip', 'knee', 'ankle', 'ankle_roll')}
+
+    def note_pass(self, s):
+        """A pass of the robot's session, logged where it is the law's and in the window."""
+        import numpy as np
+        self.s, g = s, s['g']
+        self.grip = min(self.grip, float(np.min(g['grip'])))
+        snap = self.tap.passed(s)
         if snap is not None:
-            told.extend(watched.step(snap))
+            self.told.extend(self.watched.step(snap))
         m, d, t = g['world'].model, g['world'].data, g['t']
-        if seen['ix'] is None:
-            names = [m.joint(int(m.dof_jntid[i])).name for i in g['body'].act]
-            seen['ix'] = {k: [names.index('left_' + k), names.index('right_' + k)] for k in ('hip', 'knee', 'ankle')}
-            seen['kq'] = [int(m.jnt_qposadr[m.joint(n).id]) for n in ('left_knee', 'right_knee')]
-            seen['aq'] = [int(m.jnt_qposadr[m.joint(n).id]) for n in ('left_ankle', 'right_ankle')]
-            clamp = np.asarray(g['body'].clamp, float).ravel()
-            if len(clamp) == len(names):
-                seen['clamp'] = {k: round(float(clamp[names.index('left_' + k)]), 1) for k in ('hip', 'knee', 'ankle', 'ankle_roll')}
-        for mark in (from_s, to_s):
-            if mark not in seen['pos'] and t >= mark:
-                seen['pos'][mark] = (float(d.qpos[0]), float(d.qpos[2]))
-        if not (from_s <= t <= to_s) or g['n'] % g['every'] != 1:
+        if not self.at:
+            self._found(g, m)
+        for mark in (self.from_s, self.to_s):
+            if mark not in self.pos and t >= mark:
+                self.pos[mark] = (float(d.qpos[0]), float(d.qpos[2]))
+        if not (self.from_s <= t <= self.to_s) or g['n'] % g['every'] != 1:
             return
-        fr, a, y, ix = g['fr'], g['a'], g['y'], seen['ix']
+        for row in (self._legs(g, d), self._asked(g), self._torques(g), self._turned(g), self._driven(g, d)):
+            for name, value in row.items():
+                self.log[name].append(value)
+
+    def _legs(self, g, d):
+        """The robot's legs under it: their loads, joints, soles, its mass's way and the ask's ZMP."""
+        import numpy as np
+        from machine.law import modal
+        fr, a, y = g['fr'], g['a'], g['y']
         c, soles = np.asarray(y[modal.COM]), np.asarray(y[modal.SOLE]).reshape(2, 3)
         rot, hips, tilt = np.asarray(fr[modal.ROT]).reshape(3, 3), np.asarray(y[modal.HIP]).reshape(2, 3), np.asarray(y[modal.TILT])
         spoke = np.stack([np.sin(tilt), 0.0 * tilt, np.cos(tilt)], axis=1)
         inward = np.stack([np.cos(tilt), 0.0 * tilt, -np.sin(tilt)], axis=1)
         leg = (hips - soles) @ rot.T - modal.ANKLE_H * spoke + MIDDLE_M * inward
-        tau = g['got']['tau']
-        log['t'].append(t)
-        log['ld'].append([float(x) / float(fr[modal.WEIGHT]) for x in g['loads']])
-        log['knee'].append([math.degrees(float(d.qpos[q])) for q in seen['kq']])
-        log['tilt'].append(list(np.degrees(tilt)))
-        log['heeled'].append(list(np.degrees(np.asarray(a[modal.HEELED]))))
-        log['hip'].append(float(hips[:, 1].mean() - fr[modal.FLOOR]))
-        log['hips'].append(list(hips[:, 1] - fr[modal.FLOOR]))
-        log['dip'].append(list(a[modal.DIP]))
         # the ask's ZMP along the robot's way against each sole: -acc_along / omega^2 from its centre, less the sole's place
         om2 = modal.G / max(float(c[1]) - float(fr[modal.FLOOR]), LOW_M)
-        zmp_rel = -float(np.asarray(a[modal.COM_ACC]) @ rot[0]) / om2
-        log['zmp'].append([zmp_rel - float(((soles - c) @ rot.T)[b, 0]) for b in (0, 1)] + [float(np.asarray(a[modal.COM_ACC]) @ rot[0])])
-        log['along'].append(list(((soles - c) @ rot.T)[:, 0]))
-        log['leg'].append(list(np.linalg.norm(leg, axis=1)))
-        log['vs'].append(list(np.asarray(y[modal.VSOLE]).reshape(2, 3)[:, 1]))
-        log['vcom'].append(float(y[modal.VCOM][1]))
-        log['vx'].append(float(np.asarray(y[modal.VCOM]) @ rot[0]))
-        # the robot's drive's amplitude, its going, the cruise it asks (stride.cruises, unsigned), the vault's push (vault.vaults)
-        from machine.law import latent, stride
-        drv, trn, gng = abs(float(np.asarray(g['out'][latent.SWAY])[modal.DRIVE])), float(g['out'][latent.TURNS]), float(a[modal.GOING])
+        acc_along = float(np.asarray(a[modal.COM_ACC]) @ rot[0])
+        along = list(((soles - c) @ rot.T)[:, 0])
+        return {'t': g['t'], 'ld': [float(x) / float(fr[modal.WEIGHT]) for x in g['loads']],
+                'knee': [math.degrees(float(d.qpos[q])) for q in self.knees], 'ank': [math.degrees(float(d.qpos[q])) for q in self.ankles],
+                'tilt': list(np.degrees(tilt)), 'heeled': list(np.degrees(np.asarray(a[modal.HEELED]))),
+                'hip': float(hips[:, 1].mean() - fr[modal.FLOOR]), 'hips': list(hips[:, 1] - fr[modal.FLOOR]), 'dip': list(a[modal.DIP]),
+                'zmp': [-acc_along / om2 - float(along[b]) for b in (0, 1)] + [acc_along], 'along': along,
+                'leg': list(np.linalg.norm(leg, axis=1)), 'vs': list(np.asarray(y[modal.VSOLE]).reshape(2, 3)[:, 1]),
+                'vcom': float(y[modal.VCOM][1]), 'vx': float(np.asarray(y[modal.VCOM]) @ rot[0]),
+                'low': list(np.asarray(y[modal.LOWEST]) - fr[modal.FLOOR])}
+
+    def _asked(self, g):
+        """What the robot's law asks: its drive's amplitude, its going, the cruise it asks (stride.cruises, unsigned), the
+        vault's push (vault.vaults); its stances, its swings and the loads its step plans."""
+        import numpy as np
+        from machine.law import latent, modal, stride
+        from machine.process import sprung
+        fr, a, out, got = g['fr'], g['a'], g['out'], g['got']
+        rot = np.asarray(fr[modal.ROT]).reshape(3, 3)
+        drv, trn, gng = abs(float(np.asarray(out[latent.SWAY])[modal.DRIVE])), float(out[latent.TURNS]), float(a[modal.GOING])
         crz = float(np.clip(2.0 / np.pi * stride.STRIDE_M * drv * np.sin(float(stride.swings(drv, trn, gng))) * trn,
                             abs(gng) - stride.AHEAD_M_S, abs(gng) + stride.AHEAD_M_S))
-        log['drive'].append([drv, gng, crz, 1.0 - float(abs(float(np.asarray(g['out'][latent.ASKED])[modal.DRIVE])) <= 1e-9)])
-        from machine.process import sprung
-        log['tilt_g'].append(float(sprung.tilt(g)))
-        log['acc'].append(float(a[modal.COM_ACC][1]))
-        log['tau_h'].append([abs(float(tau[i])) for i in ix['hip']])
-        log['tau_a'].append([float(tau[i]) for i in ix['ankle']])
-        log['tau_k'].append([float(tau[i]) for i in ix['knee']])
-        log['st'].append(list(a[modal.STANCE]))
-        log['tau_hs'].append([float(tau[i]) for i in ix['hip']])
-        log['begun'].append(list(a[modal.BEGUN]))
-        log['lead'].append(list(a[modal.LEAD]))
-        log['off'].append(list(a[modal.SWINGS]))
+        return {'drive': [drv, gng, crz, 1.0 - float(abs(float(np.asarray(out[latent.ASKED])[modal.DRIVE])) <= 1e-9)],
+                'tilt_g': float(sprung.tilt(g)), 'acc': float(a[modal.COM_ACC][1]), 'st': list(a[modal.STANCE]),
+                'begun': list(a[modal.BEGUN]), 'lead': list(a[modal.LEAD]), 'off': list(a[modal.SWINGS]),
+                'sw': [float(a[modal.SOLE_ACC][3 * b + 1]) for b in (0, 1)] + [float(a[modal.RAISE])]
+                + [math.degrees(float(a[modal.TIPPED][b])) for b in (0, 1)]
+                + list(np.asarray(a[modal.SOLE_ACC]).reshape(2, 3) @ rot[0]),
+                'qp': [float(x) / float(fr[modal.WEIGHT]) for x in np.asarray(got['bears'], float).ravel()[:2]]
+                + [float(np.linalg.norm(np.asarray(got.get('residual', 0.0), float))), float(np.max(np.asarray(got['over'], float)))],
+                'bend': math.degrees(float(a[modal.BEND])), 'pre': list(np.degrees(np.asarray(a[modal.PREFOLD])))}
+
+    def _torques(self, g):
+        """The legs' torques as the robot's step asks them, N m."""
+        tau = g['got']['tau']
+        hips, knees, ankles = ([float(tau[i]) for i in self.at[k]] for k in ('hip', 'knee', 'ankle'))
+        return {'tau_h': [abs(v) for v in hips], 'tau_hs': hips, 'tau_k': knees, 'tau_a': ankles}
+
+    def _turned(self, g):
+        """The pelvis's pitch and the one asked, the head's, the pelvis's roll, deg."""
+        import numpy as np
+        from machine.law import modal
+        y, rot = g['y'], np.asarray(g['fr'][modal.ROT]).reshape(3, 3)
         hq = np.asarray(y[modal.HQUAT])
         hup = np.array([2.0 * (hq[1] * hq[2] - hq[0] * hq[3]), 1.0 - 2.0 * (hq[1] * hq[1] + hq[3] * hq[3]), 2.0 * (hq[2] * hq[3] + hq[0] * hq[1])])
-        log['pitch'].append([math.degrees(float(modal.pitched(y, rot)[0])), math.degrees(float(a[modal.WANT][0])),
-                             math.degrees(math.atan2(float(hup @ rot[0]), float(hup[1]))), math.degrees(float(modal._turns(y, rot)[0][1, 0]))])
-        log['sw'].append([float(a[modal.SOLE_ACC][3 * b + 1]) for b in (0, 1)] + [float(a[modal.RAISE])] + [math.degrees(float(a[modal.TIPPED][b])) for b in (0, 1)]
-                         + list(np.asarray(a[modal.SOLE_ACC]).reshape(2, 3) @ rot[0]))
-        log['low'].append(list(np.asarray(y[modal.LOWEST]) - fr[modal.FLOOR]))
-        log['qp'].append([float(x) / float(fr[modal.WEIGHT]) for x in np.asarray(g['got']['bears'], float).ravel()[:2]]
-                         + [float(np.linalg.norm(np.asarray(g['got'].get('residual', 0.0), float))), float(np.max(np.asarray(g['got']['over'], float)))])
-        log['bend'].append(math.degrees(float(a[modal.BEND])))
-        log['pre'].append(list(np.degrees(np.asarray(a[modal.PREFOLD]))))
-        log['ank'].append([math.degrees(float(d.qpos[q])) for q in seen['aq']])
-        boxes = getattr(g['world'], 'boxes', None)
-        if boxes is not None and seen.get('bx') is None:
-            from machine.body.figure import JOINTS
-            seen['bx'] = [JOINTS.index('left_ankle'), JOINTS.index('right_ankle')]
-        log['leaf'].append([math.degrees(float(boxes.delta[i])) for i in seen['bx']] if boxes is not None else [0.0, 0.0])
-        # each ankle's board loop (gearbox.Boxes.step): the observed torque hat, the feed, the rotor drive, rate/k and
-        # rel = w - qd (the wind-up's own rate), N m, N m, N m, rad/s, rad/s
-        log['loop'].append(sum(([float(boxes.hat[i]), float(g['world'].feed[i]), float(boxes.drive[i]),
-                                 float(boxes.rate[i] / max(float(boxes.k[i]), 1e-9)), float(boxes.w[i] - d.qvel[g['world'].vadr[i]])]
-                                for i in seen['bx']), []) if boxes is not None else [0.0] * 10)
-        # the board's wound-ahead ask on each ankle's rotor (gearbox.Boxes.ahead) and the motor torque it is read from
-        log['ahead'].append(([float(boxes.ahead(np, g['world'].motor)[i]) for i in seen['bx']] + [float(g['world'].motor[i]) for i in seen['bx']]
-                             + [float(boxes.drive[i]) for i in seen['bx']]
-                             + [float(g['world'].gains[seen['bx'][0], 0]), float(g['world'].target[seen['bx'][0]] - (float(d.qpos[g['world'].qadr[seen['bx'][0]]]) + float(boxes.delta[seen['bx'][0]]))),
-                                float(g['world'].feed[seen['bx'][0]])]) if boxes is not None else [0.0] * 9)
-        log['leaf_k'].append(float(boxes.k[seen['bx'][0]]) if boxes is not None else 0.0)
+        return {'pitch': [math.degrees(float(modal.pitched(y, rot)[0])), math.degrees(float(g['a'][modal.WANT][0])),
+                          math.degrees(math.atan2(float(hup @ rot[0]), float(hup[1]))), math.degrees(float(modal._turns(y, rot)[0][1, 0]))]}
 
-    out = scenarios.ran('handover', wobble, laid=laid, **({'texts': texts} if texts is not None else {}))
-    if record and 's' in seen:
-        scenarios.ended(seen['s'])
-    s_lbl = json.dumps(spec, separators=(',', ':')) if any(isinstance(v, dict) for v in spec.values()) else ','.join('%s=%s' % kv for kv in spec.items())
-    row: dict = dict(spec=s_lbl, stood=out['stood'], fell=out['fell_at'], samples=len(log['t']),
-                     stumbles=[round(e['t'], 2) for e in told if e['event'] == 'stumble'],
-                     falls=[round(e['t'], 2) for e in told if e['event'] == 'fall'], spasms=sum(e['event'] == 'spasm' for e in told),
-                     grip_min=round(seen.get('grip', float('nan')), 3))
-    if len(log['t']) < 10:
+    def _driven(self, g, d):
+        """Each ankle's leaf and its board's loop (gearbox.Boxes.step): the observed torque hat, the feed, the rotor drive,
+        rate/k and rel = w - qd (the wind-up's own rate), N m, N m, N m, rad/s, rad/s; the board's wound-ahead ask on each
+        ankle's rotor (gearbox.Boxes.ahead) and the motor torque it is read from."""
+        import numpy as np
+        w, at = g['world'], self.boxed
+        boxes = getattr(w, 'boxes', None)
+        if boxes is None:
+            return {'leaf': [0.0, 0.0], 'loop': [0.0] * 10, 'ahead': [0.0] * 9, 'leaf_k': 0.0}
+        left = at[0]
+        return {'leaf': [math.degrees(float(boxes.delta[i])) for i in at],
+                'loop': sum(([float(boxes.hat[i]), float(w.feed[i]), float(boxes.drive[i]),
+                              float(boxes.rate[i] / max(float(boxes.k[i]), 1e-9)), float(boxes.w[i] - d.qvel[w.vadr[i]])] for i in at), []),
+                'ahead': [float(boxes.ahead(np, w.motor)[i]) for i in at] + [float(w.motor[i]) for i in at]
+                + [float(boxes.drive[i]) for i in at]
+                + [float(w.gains[left, 0]), float(w.target[left] - (float(d.qpos[w.qadr[left]]) + float(boxes.delta[left]))), float(w.feed[left])],
+                'leaf_k': float(boxes.k[left])}
+
+
+def _planned(play, entries, window, record):
+    """(the commands [(s, command)], the seconds) of the player's moves or the gym's `entries`, `record`ed over `window`."""
+    from tools.sim.player import played
+    if entries:
+        from tools.sim import ortho as gym
+        plan, secs = [(at, {'say': label}) for at, label, _wire, _names in gym.planned(entries.split())], window[1] + 0.5
+    else:
+        plan, secs = played(play)
+    if record:
+        plan = sorted(plan + [(window[0], {'record': record}), (window[1], {'record': None})], key=lambda step: step[0])
+    return plan, secs
+
+
+def ran(spec, trace=False, play='w12 -3', entries=None, window=(FROM_S, TO_S), at=None, right=False, *, record=None, wobble=0.0):
+    """The robot's walk under `spec`, measured: a row (dict); `trace`, the passes round one landing in it - round the
+    second `at` instead, given; `record`, the robot's loop recorded over the window (`watch.recorded`:
+    recordings/`record`.jsonl, its layers named, `tools/sim/recording.py` tells it)."""
+    from tools.sim import scenarios
+    spec = parse_spec(spec)
+    texts = arranged(spec)
+    if play == 'driven' or play.startswith('scenario:'):
+        return ran_special(spec, play, wobble, texts, record=record)
+    plan, secs = _planned(play, entries, window, record)
+    from_s, to_s = window
+    scenarios.SCENARIOS['handover'] = ('flat', plan, secs, 'stands', None)
+    run = _Log(from_s, to_s)
+    out = scenarios.ran('handover', wobble, laid=run.note_pass, **({'texts': texts} if texts is not None else {}))
+    if record and run.s is not None:
+        scenarios.ended(run.s)
+    row: dict = dict(spec=labelled(spec), stood=out['stood'], fell=out['fell_at'], samples=len(run.log['t']),
+                     stumbles=[round(e['t'], 2) for e in run.told if e['event'] == 'stumble'],
+                     falls=[round(e['t'], 2) for e in run.told if e['event'] == 'fall'],
+                     spasms=sum(e['event'] == 'spasm' for e in run.told), grip_min=round(run.grip if run.s is not None else math.nan, 3))
+    if len(run.log['t']) < 10:
         return row
-    return _summed(log, seen, row, trace, from_s, to_s, at, right=right)
-
-
-def _summed(log, seen, row, trace, from_s, to_s, at_s=None, *, right=False):
-    """`ran`'s row of its `log`: the landings' medians, the hip's passes and, `trace`, the passes round one landing."""
-    import numpy as np
-    A = {k: np.array(v) for k, v in log.items()}
-    pos = seen['pos']
-    if from_s in pos and to_s in pos:
-        row['v'] = round(math.hypot(pos[to_s][0] - pos[from_s][0], pos[to_s][1] - pos[from_s][1]) / (to_s - from_s), 3)
-    dt = float(np.median(np.diff(A['t'])))
-    back, b10, b5, fwd = (int(round(s / dt)) for s in (STANCE_S, 0.10, JUST_S, ON_S))
-    events, at = [], []
-    for b in (0, 1):
-        o = 1 - b
-        for i in range(b10 + 1, len(A['t'])):
-            if A['ld'][i - 1, b] < LANDED <= A['ld'][i, b]:
-                lo, hi = max(0, i - back), min(len(A['t']), i + fwd)
-                at.append((i, b))
-                events.append(dict(
-                    hip_mid=A['hip'][lo:i].max(), hip_10=A['hip'][i - b10], hip_land=A['hip'][i], vcom_10=A['vcom'][i - b10], vcom_land=A['vcom'][i],
-                    acc_10=A['acc'][i - b10], acc_5=A['acc'][i - b5], ld_10=A['ld'][i - b10, o], ld_5=A['ld'][i - b5, o], ld_land=A['ld'][i, o],
-                    leg_mid=A['leg'][lo:i, o].max(), leg_10=A['leg'][i - b10, o], leg_land=A['leg'][i, o], knee_10=A['knee'][i - b10, o],
-                    trail_knee=A['knee'][i, o], tauk_10=A['tau_k'][i - b10, o], tauk_5=A['tau_k'][i - b5, o], taua_5=A['tau_a'][i - b5, o],
-                    tauh_5=A['tau_h'][i - b5, o], land_knee=A['knee'][i, b], knee_min=A['knee'][i:hi, b].min(), land_vs=A['vs'][i, b],
-                    ahead=A['along'][i, b], behind=A['along'][i, o], trail_tilt=A['tilt'][i, o], trail_heeled=A['heeled'][i, o],
-                    peak_ld=A['ld'][i:hi, b].max()))
-    row.update(events=len(events), hip_passes=int((A['tau_h'] > HIP_NM).sum()), hip_p99=round(float(np.percentile(A['tau_h'], WORST)), 1),
-               ank_p99=round(float(np.percentile(np.abs(A['tau_a']), WORST)), 1), knee_p99=round(float(np.percentile(np.abs(A['tau_k']), WORST)), 1))
-    if events:
-        row.update({k: round(float(np.median([e[k] for e in events])), 3) for k in events[0]})
-    row['clamp'] = seen['clamp']
-    row.update(planned(A, at, dt, fwd, b10, LANDED))
-    lands = sorted(A['t'][i] for i, _b in at)
-    passes = {}
-    for i, b in zip(*np.nonzero(A['tau_h'] > HIP_NM)):
-        since = min([A['t'][i] - t for t in lands if t <= A['t'][i]] or [-1.0])
-        kind = '%s %s %s' % ('swing' if A['st'][i, b] < 0.5 else ('heel' if A['heeled'][i, b] > HEELED_RAD else 'flat'),
-                             '+' if A['tau_hs'][i, b] > 0 else '-', 'early' if since < 0.1 else ('mid' if since < MIDDLE_S else 'late'))
-        passes[kind] = passes.get(kind, 0) + 1
-    row['passes'] = passes
-    row['pelvis_pitch_pp'] = round(float(np.percentile(A['pitch'][:, 0], WORST) - np.percentile(A['pitch'][:, 0], 1)), 1)
-    row['head_pitch_pp'] = round(float(np.percentile(A['pitch'][:, 2], WORST) - np.percentile(A['pitch'][:, 2], 1)), 1)
-    row['pelvis_roll_pp'] = round(float(np.percentile(A['pitch'][:, 3], WORST) - np.percentile(A['pitch'][:, 3], 1)), 1)
-    row['pitch_max_at'] = [round(float(A['t'][i]), 2), round(float(A['pitch'][i, 0]), 1)] if (i := int(np.argmax(np.abs(A['pitch'][:, 0])))) >= 0 else None
-    row['head_max_at'] = [round(float(A['t'][i]), 2), round(float(A['pitch'][i, 2]), 1)] if (i := int(np.argmax(np.abs(A['pitch'][:, 2])))) >= 0 else None
-    row['tilt_g_max_at'] = [round(float(A['t'][i]), 2), round(float(A['tilt_g'][i]), 1)] if (i := int(np.argmax(A['tilt_g']))) >= 0 else None
-    row['land_tilt_max'] = round(float(max(abs(A['pitch'][i, 0]) for i, _b in at)), 1) if at else None
-    offs = [(i, b) for b in (0, 1) for i in range(1, len(A['t'])) if A['st'][i - 1, b] > 0.5 >= A['st'][i, b]]
-    if offs:
-        row['rel_knee'] = round(float(np.median([A['knee'][i, b] for i, b in offs])), 1)
-        row['rel_ld'] = round(float(np.median([A['ld'][i, b] for i, b in offs])), 2)
-    leaf = np.abs(A['leaf'])
-    row['leaf_deg_p99'] = round(float(np.percentile(leaf, WORST)), 1)
-    row['ahead_p99'], row['motor_p99'], row['drive_p99'] = (round(float(np.percentile(np.abs(A['ahead'][:, :2]), WORST)), 4),
-                                                            round(float(np.percentile(np.abs(A['ahead'][:, 2:4]), WORST)), 1),
-                                                            round(float(np.percentile(np.abs(A['ahead'][:, 4:6]), WORST)), 1))
-    row['ankle_kp'], row['pd_err_p99'], row['feed_p99'] = (round(float(A['ahead'][-1, 6]), 1), round(float(np.percentile(np.abs(A['ahead'][:, 7]), WORST)), 4),
-                                                          round(float(np.percentile(np.abs(A['ahead'][:, 8]), WORST)), 1))
-    row['leaf_J_p99'] = round(float(0.5 * A['leaf_k'].max() * np.radians(np.percentile(leaf, WORST)) ** 2), 1)
-    if offs and lands:
-        row['toe_tilt'] = round(float(np.median([A['tilt'][i, b] for i, b in offs])), 1)
-        row['double_s'] = round(float(np.median([min([A['t'][i] - t for t in lands if t <= A['t'][i]] or [-1.0]) for i, _b in offs])), 3)
-        row['begun'] = round(float(np.median([max(A['begun'][min(i + 3, len(A['t']) - 1), b], A['begun'][i, b]) for i, b in offs])), 3)
-    row['lead_p99'] = round(float(np.percentile(np.abs(A['lead']), WORST)), 3)
-    row['period'] = round(float(np.median(np.diff(lands))), 3) if len(lands) > 2 else None
-    starts = sorted(A['t'][i] for b in (0, 1) for i in range(1, len(A['t'])) if A['off'][i - 1, b] < 0.5 <= A['off'][i, b])
-    row['rhythm_s'] = round(float(np.median(np.diff(starts))), 3) if len(starts) > 2 else None
-    # the trace round a clean landing: the sole off the floor through half a STANCE_S before (no bounce, no flight)
-    clean = [(i, b) for i, b in at if (A['ld'][max(0, i - back // 2):i, b] < LANDED).all()]
-    if trace and at_s is not None:
-        clean = [(min(int(np.searchsorted(A['t'], at_s)), len(A['t']) - 1), 1 - int(right))]
-    if trace and clean:
-        i, b = clean[min(6, len(clean) - 1)]
-        o = 1 - b
-        row['trace'] = ['t ld_o ld_b qp_o qp_b st_o off_o knee_o knee_b tilt_o tipped_o hip acc pre_o tauk_o taua_o tauh_o tauh_b sole_o_up sacc_up sacc_along along_o heeled_o hip_o hip_b dip_o dip_b zmp_o zmp_b acc_along vx drive cruise push leaf_o hat_o feed_o drive_o ratek_o rel_o']
-        for j in range(max(0, i - 8 * int(round(TRACE_S / dt))), min(len(A['t']), i + 3 * int(round(TRACE_S / dt)) + 1), max(1, int(round(0.01 / dt)))):
-            row['trace'].append(' '.join('%.3g' % x for x in (
-                A['t'][j] - A['t'][i], A['ld'][j, o], A['ld'][j, b], A['qp'][j, o], A['qp'][j, b], A['st'][j, o], A['off'][j, o],
-                A['knee'][j, o], A['knee'][j, b], A['tilt'][j, o], A['sw'][j, 3 + o], A['hip'][j], A['acc'][j], A['pre'][j, o],
-                A['tau_k'][j, o], A['tau_a'][j, o], A['tau_hs'][j, o], A['tau_hs'][j, b], A['vs'][j, o], A['sw'][j, o], A['sw'][j, 5 + o], A['along'][j, o],
-                A['heeled'][j, o], A['hips'][j, o], A['hips'][j, b], A['dip'][j, o], A['dip'][j, b], A['zmp'][j, o], A['zmp'][j, b], A['zmp'][j, 2], A['vx'][j],
-                A['drive'][j, 0], A['drive'][j, 2], A['drive'][j, 3],
-                A['leaf'][j, o], A['loop'][j, 5 * o], A['loop'][j, 5 * o + 1], A['loop'][j, 5 * o + 2], A['loop'][j, 5 * o + 3], A['loop'][j, 5 * o + 4])))
-    return row
+    return summed(run.log, {'pos': run.pos, 'clamp': run.clamp}, row, trace, from_s, to_s, at, right=right)
 
 
 def parsed(text):
@@ -292,7 +241,7 @@ def main(argv=None):
         args.spec = json.dumps(merged(cfg, parse_spec(args.spec)))
     if args.specs is None:
         row = ran(parsed(args.spec or ''), args.trace, args.play, args.entries, tuple(float(x) for x in args.window.split(',')), args.trace_at, args.trace_right,
-                  args.record, args.wobble)
+                  record=args.record, wobble=args.wobble)
         for line in row.pop('trace', []):
             print(line)
         print(json.dumps(row))

@@ -5,6 +5,7 @@
 Supports flat `key=value` pairs, inline JSON, or `.json`/`.toml` files (and `COAXIAL_PARAMS` from the environment),
 plus `behaviors` (`{behavior_name: {clause: number}}`) across any Lisp behavior/trait/derivation and `gait` overrides.
 """
+import importlib
 import itertools
 import json
 import math
@@ -41,6 +42,22 @@ def merged(base: Any = None, over: Any = None) -> dict[str, Any]:
     return out
 
 
+def _crossed(base: dict[str, Any], grid: dict[str, Any]) -> list[tuple[str, dict[str, Any]]]:
+    """`[(name, spec_dict)]` of `grid`'s Cartesian product over `base`, 'behavior.clause' keys under `behaviors`."""
+    keys, out = list(grid), []
+    for combo in itertools.product(*[v if isinstance(v, list) else [v] for v in grid.values()]):
+        tag = ','.join('%s=%s' % (k.split('.')[-1], c) for k, c in zip(keys, combo))
+        spec = merged(base, {})
+        for k, c in zip(keys, combo):
+            if '.' in k:
+                bname, clause = k.split('.', 1)
+                spec.setdefault('behaviors', {}).setdefault(bname, {})[clause] = c
+            else:
+                spec[k] = c
+        out.append((tag, spec))
+    return out
+
+
 def expand_variants(cfg: dict[str, Any]) -> list[tuple[str, dict[str, Any]]]:
     """Expand `cfg` (`variants` list and/or Cartesian `grid` dict) into `[(name, spec_dict)]`."""
     base = {k: v for k, v in cfg.items() if k not in ('variants', 'grid', 'plays', 'wobbles', 'ensemble', 'window')}
@@ -49,18 +66,7 @@ def expand_variants(cfg: dict[str, Any]) -> list[tuple[str, dict[str, Any]]]:
            for i, v in enumerate(raw_vars)]
     grid: dict[str, Any] = dict(cfg.get('grid') or {})
     if grid:
-        keys = list(grid)
-        vals = [v if isinstance(v, list) else [v] for v in grid.values()]
-        for combo in itertools.product(*vals):
-            tag = ','.join('%s=%s' % (k.split('.')[-1], c) for k, c in zip(keys, combo))
-            spec = merged(base, {})
-            for k, c in zip(keys, combo):
-                if '.' in k:
-                    bname, clause = k.split('.', 1)
-                    spec.setdefault('behaviors', {}).setdefault(bname, {})[clause] = c
-                else:
-                    spec[k] = c
-            out.append((tag, spec))
+        out += _crossed(base, grid)
     return out or [('base', base)]
 
 
@@ -78,6 +84,16 @@ def literal(src, key, start=0, end=None):
     return j, z, float(src[j:z])
 
 
+def _closed(src, at):
+    """Where the form that opens at `at` in `src` ends, past its last parenthesis; None where none closes it."""
+    depth = 0
+    for k in range(at, len(src)):
+        depth += (src[k] == '(') - (src[k] == ')')
+        if depth == 0:
+            return k + 1
+    return None
+
+
 def _form_span(src, name):
     """`(start, end)` of top-level `(defbehavior|derive|deftrait|define-... <name> ...)` in `src`, or None."""
     for head in ('(defbehavior ', '(derive ', '(deftrait ', '(define-'):
@@ -85,12 +101,10 @@ def _form_span(src, name):
         while (pos := src.find(head, idx)) >= 0:
             rest = src[pos + len(head):]
             tok = rest.split(None, 1)[0].rstrip(')') if rest else ''
-            if tok == name or (head == '(define-' and name in rest[:48].split()):
-                depth = 0
-                for k in range(pos, len(src)):
-                    depth += (src[k] == '(') - (src[k] == ')')
-                    if depth == 0:
-                        return pos, k + 1
+            named = tok == name or (head == '(define-' and name in rest[:48].split())
+            end = _closed(src, pos) if named else None
+            if end is not None:
+                return pos, end
             idx = pos + len(head)
     return None
 
@@ -130,92 +144,100 @@ def _apply_gait_map(gmap: dict[str, Any]) -> None:
                 setattr(tgt, attr, float(v))
 
 
-def arranged(spec: Any = None):
-    """The texts and the stride's numbers as `spec` (and `COAXIAL_PARAMS`) have them (`tune.given`), or None."""
-    from machine.law import rocker, se2, stride, vault
-    from machine.texts import ortho, tune
-    cfg: dict[str, Any] = merged(parse_spec(spec), parse_spec(os.environ.get(PARAMS_ENV)))
-    if not cfg:
-        return None
-    spec = cfg
-    texts = tune.texts()
-    GAIT, POSTURES = (next(k for k in texts if os.path.normcase(os.path.abspath(k)) == os.path.normcase(p)) for p in (GAIT_PATH, POSTURES_PATH))
-    gait, postures = texts[GAIT], texts[POSTURES]
-    edits: dict[tuple[str, int, int], float] = {}
+#: The gait's own maps a 'map.key' names; any other 'name.clause' is a behavior's.
+MAPS = ('rhythm', 'steer', 'stride', 'rocker', 'vault', 'poise')
+#: The stride's constants by their knobs, (knob, name, unit's scale): rocker and vault import them by name, so each module's
+#: is set (the C table takes stride's).
+STRIDES = (('heel', 'HEEL_RAD', math.pi / 180.0), ('heelrate', 'HEEL_RAD_S', 1.0), ('flatk', 'FLAT_K', 1.0),
+           ('fold', 'FOLD_RAD', 1.0), ('dip', 'DIP_M', 1.0), ('ls', 'LAND_SHARE', 1.0), ('rise', 'RISE_U', 1.0),
+           ('edge', 'EDGE_RAD', 1.0))
+#: The knobs that are one module's own number: the module and its name there.
+NUMBERS = {'swing_fast': ('machine.law.stride', 'SWING_FAST'), 'pace_fast': ('machine.law.stride', 'PACE_FAST_M_S'),
+           'wind': ('machine.body.drives', 'AHEAD_WIND'), 'track': ('machine.body.gearbox', 'TRACK'),
+           'rates': ('machine.body.gearbox', 'RATE_S'), 'charge': ('machine.process.worker', 'HOP_CHARGE'),
+           'wfold': ('machine.stack.wrench', 'W_FOLD')}
+
+
+def _mapped(cfg, texts, edits):
+    """The behaviors' clauses and the gait's maps `cfg` names, whole or as 'name.key', laid."""
+    dotted = {k: v for k, v in cfg.items() if '.' in k and not isinstance(v, dict)}
     behaviors: dict[str, Any] = dict(cfg.get('behaviors') or {})
-    for k, v in cfg.items():
-        if '.' in k and not isinstance(v, dict) and k.split('.', 1)[0] not in ('rhythm', 'steer', 'stride', 'rocker', 'vault', 'poise'):
-            bname, clause = k.split('.', 1)
+    gmap: dict[str, Any] = dict(cfg.get('gait') or {})
+    for k, v in dotted.items():
+        bname, clause = k.split('.', 1)
+        if bname in MAPS:
+            gmap[k] = v
+        else:
             behaviors.setdefault(bname, {})[clause] = v
     if behaviors:
         _edit_behaviors(texts, edits, behaviors)
-    gmap: dict[str, Any] = dict(cfg.get('gait') or {})
-    for k, v in cfg.items():
-        if '.' in k and not isinstance(v, dict) and k.split('.', 1)[0] in ('rhythm', 'steer', 'stride', 'rocker', 'vault', 'poise'):
-            gmap[k] = v
     if gmap:
         _apply_gait_map(gmap)
+
+
+def _edited(spec, edits, gait_at, gait, postures_at, postures):
+    """`edits` {(text, start, end): value} with the literals `spec` names, in the gait's text and the postures'."""
+    from machine.law import se2
+    from machine.texts import ortho
     if 'ax' in spec:
         j, z, _ = literal(se2.WALK_ON, '(mode_axial_compression ')
         se2.WALK_ON = se2.WALK_ON[:j] + str(spec['ax']) + se2.WALK_ON[z:]
         se2.WALK_ON_WIRE = ortho.compiled(se2.WALK_ON)[0]['']
         j, z, _ = literal(postures, '(mode_axial_compression ', postures.find('(defbehavior init_walk'))
-        edits[(POSTURES, j, z)] = float(spec['ax'])
+        edits[(postures_at, j, z)] = float(spec['ax'])
     walk = gait.find('(sequence_id 204)')
     if 'rock' in spec:
         j, z, was = literal(gait, '(amplitude mode_foot_rock ', walk)
-        edits[(GAIT, j, z)] = round(was * float(spec['rock']), 3)
+        edits[(gait_at, j, z)] = round(was * float(spec['rock']), 3)
     if 'drive' in spec:
         j, z, _ = literal(gait, '(amplitude mode_sagittal_drive ', walk)
-        edits[(GAIT, j, z)] = float(spec['drive'])
-    jog = postures.find('(defbehavior jog')
+        edits[(gait_at, j, z)] = float(spec['drive'])
     for key, name in (('mhz', '(frequency '), ('mdrive', '(amplitude mode_sagittal_drive '), ('mturn', '(amplitude mode_pelvis_turn '),
                       ('max', '(mode_axial_compression ')):
-        if key in spec:
-            at = jog
-            for _phase in range(2):
-                j, z, _ = literal(postures, name, at)
-                edits[(POSTURES, j, z)] = float(spec[key])
-                at = z
+        at = postures.find('(defbehavior jog')
+        for _phase in range(2 if key in spec else 0):
+            j, z, _ = literal(postures, name, at)
+            edits[(postures_at, j, z)] = float(spec[key])
+            at = z
     if 'k' in spec:
         j, z, _ = literal(gait, '(stiffness mode_axial_compression ')
-        edits[(GAIT, j, z)] = float(spec['k'])
+        edits[(gait_at, j, z)] = float(spec['k'])
         j, z, _ = literal(gait, '(damping mode_axial_compression ')
-        edits[(GAIT, j, z)] = float(spec.get('c', DAMPING_S * float(spec['k'])))
-    # a stride constant is bound by name where rocker and vault import it: set in each (the C table takes stride's)
-    for key, name, scale in (('heel', 'HEEL_RAD', math.pi / 180.0), ('heelrate', 'HEEL_RAD_S', 1.0), ('flatk', 'FLAT_K', 1.0),
-                             ('fold', 'FOLD_RAD', 1.0), ('dip', 'DIP_M', 1.0), ('ls', 'LAND_SHARE', 1.0), ('rise', 'RISE_U', 1.0),
-                             ('edge', 'EDGE_RAD', 1.0)):
-        if key in spec:
-            for mod in (stride, rocker, vault):
-                if hasattr(mod, name):
-                    setattr(mod, name, scale * float(spec[key]))
+        edits[(gait_at, j, z)] = float(spec.get('c', DAMPING_S * float(spec['k'])))
+
+
+def _numbered(spec):
+    """The modules' own numbers `spec` names, set."""
+    from machine.law import rocker, stride, vault
+    for key, name, scale in STRIDES:
+        for mod in (stride, rocker, vault) if key in spec else ():
+            if hasattr(mod, name):
+                setattr(mod, name, scale * float(spec[key]))
     if 'swing' in spec:
         stride.SWING = float(spec['swing'])
         stride.PHI_W = math.pi * stride.SWING
-    if 'swing_fast' in spec:
-        stride.SWING_FAST = float(spec['swing_fast'])
-    if 'pace_fast' in spec:
-        stride.PACE_FAST_M_S = float(spec['pace_fast'])
+    for key, (module, name) in NUMBERS.items():
+        if key in spec:
+            setattr(importlib.import_module(module), name, float(spec[key]))
     if 'rund' in spec:
         from machine.law import rhythm
         rhythm.R['run_drive'] = float(spec['rund'])
     if 'sea' in spec:
         from machine.body import drives
         drives.SERIES['ankle'] = float(spec['sea'])
-    if 'wind' in spec:
-        from machine.body import drives
-        drives.AHEAD_WIND = float(spec['wind'])
-    if 'track' in spec:
-        from machine.body import gearbox
-        gearbox.TRACK = float(spec['track'])
-    if 'rates' in spec:
-        from machine.body import gearbox
-        gearbox.RATE_S = float(spec['rates'])
-    if 'charge' in spec:
-        from machine.process import worker
-        worker.HOP_CHARGE = float(spec['charge'])
-    if 'wfold' in spec:
-        from machine.stack import wrench
-        wrench.W_FOLD = float(spec['wfold'])
+
+
+def arranged(spec: Any = None):
+    """The texts and the stride's numbers as `spec` (and `COAXIAL_PARAMS`) have them (`tune.given`), or None."""
+    from machine.texts import tune
+    cfg: dict[str, Any] = merged(parse_spec(spec), parse_spec(os.environ.get(PARAMS_ENV)))
+    if not cfg:
+        return None
+    texts = tune.texts()
+    gait_at, postures_at = (next(k for k in texts if os.path.normcase(os.path.abspath(k)) == os.path.normcase(p))
+                            for p in (GAIT_PATH, POSTURES_PATH))
+    edits: dict[tuple[str, int, int], float] = {}
+    _mapped(cfg, texts, edits)
+    _edited(cfg, edits, gait_at, texts[gait_at], postures_at, texts[postures_at])
+    _numbered(cfg)
     return tune.given(edits) if edits else None

@@ -195,6 +195,38 @@ def posed(series, lay, times):
     return '\n'.join(lines)
 
 
+#: What an event's own fields are not, told before them.
+EVENT_KEYS = ('t', 'analyzer', 'event', 'capture')
+
+
+def _listed(gates, wins, events):
+    """The recording's blocks, a line each, the windows numbered as `wins` has them, and its events."""
+    numbered = {id(g): k + 1 for k, g in enumerate(wins)}  # list.index would compare the blocks' arrays
+    out = []
+    for g in gates:
+        m, tr = g['meta'], g['trailer'] or {}
+        what = '60 Hz' if m['name'] == 'every' else 'window %d  %s%s' % (
+            numbered[id(g)], m['name'], ' (%s)' % tr['cut'] if tr.get('cut') else '')
+        out.append('  %8.3f..%8.3f  %s' % (m['window'][0], m['window'][1], what))
+    out.append('events:')
+    out.extend('  %8.3f  %s.%s  %s' % (e['t'], e['analyzer'], e['event'], {k: v for k, v in e.items()
+               if k not in EVENT_KEYS}) for e in events if e['event'] not in QUIET)
+    return out
+
+
+def _windowed(k, g):
+    """(the `k`th window's heading, its moment s, when it opens, the moments its table is told at)."""
+    m = g['meta']
+    t0, (lo, hi) = m['t'], m['window']
+    ev = {a: b for a, b in (m['event'] or {}).items() if a not in EVENT_KEYS}
+    held = [(h['name'], round(h['t'], 3)) for h in (g['trailer'] or {}).get('held_off') or []]
+    times = sorted({t0 + d for d in ROWS_S if lo <= t0 + d <= hi}
+                   | {lo + STEP_S * (j + 1) for j in range(int((hi - lo) / STEP_S))} | {hi})
+    head = 'window %d: %s at %.3f s %s, %.3f..%.3f%s' % (k, m['name'], t0, ev, lo, hi,
+                                                         ', held off %s' % held if held else '')
+    return head, t0, lo, times
+
+
 def told(path, window=None, overview=None, fields=(), modes=False, kinematics=False):
     """The recording at `path` told as text: its blocks, its events, its windows' tables (`window`:
     the one numbered so), the whole a row each `overview` s first where asked; `fields`, `modes` and
@@ -204,40 +236,21 @@ def told(path, window=None, overview=None, fields=(), modes=False, kinematics=Fa
     series, lay = joined(gates)
     events = sorted(series.get('events', ((), []))[1], key=lambda e: e['t'])
     wins = [g for g in gates if g['meta']['name'] != 'every']
-    numbered = {id(g): k + 1 for k, g in enumerate(wins)}  # list.index would compare the blocks' arrays
     span = [min(g['meta']['window'][0] for g in gates), max(g['meta']['window'][1] for g in gates)]
+
+    def beside(times):
+        return ([fielded(series, lay, fields, times)] if fields else []) + ([moded(series, lay, times)] if modes else []) + (
+            [posed(series, lay, times)] if kinematics else [])
     out = ['%s: %.2f..%.2f s of the robot, %d blocks: %d windows, the rest 60 Hz' % (
-        os.path.basename(path), span[0], span[1], len(gates), len(wins))]
-    for g in gates:
-        m, tr = g['meta'], g['trailer'] or {}
-        what = '60 Hz' if m['name'] == 'every' else 'window %d  %s%s' % (
-            numbered[id(g)], m['name'], ' (%s)' % tr['cut'] if tr.get('cut') else '')
-        out.append('  %8.3f..%8.3f  %s' % (m['window'][0], m['window'][1], what))
-    out.append('events:')
-    out.extend('  %8.3f  %s.%s  %s' % (e['t'], e['analyzer'], e['event'], {k: v for k, v in e.items()
-               if k not in ('t', 'analyzer', 'event', 'capture')}) for e in events if e['event'] not in QUIET)
+        os.path.basename(path), span[0], span[1], len(gates), len(wins))] + _listed(gates, wins, events)
     if overview:
         n = int(math.floor((span[1] - span[0]) / overview))
         times = [span[0] + overview * (k + 1) for k in range(n)]
-        out += ['', 'overview, a row each %.2f s:' % overview, printed(rows(series, lay, events, times))]
-        out += [fielded(series, lay, fields, times)] if fields else []
-        out += [moded(series, lay, times)] if modes else []
-        out += [posed(series, lay, times)] if kinematics else []
-    for k, g in enumerate(wins):
-        if window is not None and k + 1 != window:
-            continue
-        m = g['meta']
-        t0, (lo, hi) = m['t'], m['window']
-        ev = {a: b for a, b in (m['event'] or {}).items() if a not in ('t', 'analyzer', 'event', 'capture')}
-        held = [(h['name'], round(h['t'], 3)) for h in (g['trailer'] or {}).get('held_off') or []]
-        times = sorted({t0 + d for d in ROWS_S if lo <= t0 + d <= hi}
-                       | {lo + STEP_S * (j + 1) for j in range(int((hi - lo) / STEP_S))} | {hi})
-        out += ['', 'window %d: %s at %.3f s %s, %.3f..%.3f%s' % (k + 1, m['name'], t0, ev, lo, hi,
-                                                              ', held off %s' % held if held else ''),
-                printed(rows(series, lay, events, times, lo), t0)]
-        out += [fielded(series, lay, fields, times)] if fields else []
-        out += [moded(series, lay, times)] if modes else []
-        out += [posed(series, lay, times)] if kinematics else []
+        out += ['', 'overview, a row each %.2f s:' % overview, printed(rows(series, lay, events, times))] + beside(times)
+    for k, g in enumerate(wins, 1):
+        if window is None or k == window:
+            head, t0, lo, times = _windowed(k, g)
+            out += ['', head, printed(rows(series, lay, events, times, lo), t0)] + beside(times)
     return '\n'.join(out)
 
 

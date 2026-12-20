@@ -16,6 +16,7 @@ import math
 import multiprocessing
 import os
 import sys
+from typing import Any
 
 os.environ.setdefault('OPENBLAS_NUM_THREADS', '1')
 
@@ -25,7 +26,7 @@ from tools.dev import arithmetic
 
 arithmetic.hold()
 
-from tools.sim.engram_scenes import JERK_PERCENTILE, JERK_STEPS
+from tools.sim.engram_scenes import apply_wobble, hand_jerk
 
 ALL_MEASURES = None
 #: A stunt's points, 100 in all with its limits' 15 and its smoothness's 10: its signature as the take's, its body's other
@@ -117,18 +118,88 @@ def patched_command(cmd, engram_names, g):
     return stunts.told(cmd)
 
 
+class Followed:
+
+    """A stunt's passes as they are judged: its rows, its hands' way, its least headroom, its fall and its head's hit, the
+    first program played and the most a program's entry jumps, deg."""
+
+    def __init__(self, s):
+        m = s['g']['world'].model
+        self.s, self.head = s, m.body('head').id
+        self.hands = [m.body('left_hand').id, m.body('right_hand').id]
+        self.began = self.entered = self.fell = self.hit = None
+        self.rows, self.track, self.told_at = [], [], -math.inf
+        self.scale_min, self.jump = 1.0, 0.0
+
+    def note_pass(self):
+        """The pass just stepped, read."""
+        import numpy as np
+        from machine.senses import edge
+        from tools.sim import look, scenarios
+        s, g = self.s, self.s['g']
+        w = g['world']
+        d, p = w.data, g.get('played')
+        at = p.get('at') if p is not None else None
+        if p is not None and at is not None and at != self.entered:
+            self.entered = at
+            self.began = at if self.began is None else self.began
+            self.jump = max(self.jump, float(np.max(np.abs(p['cmd'] - np.degrees(g['sense'][edge.Q])))))
+        if g['n'] % g['every'] == 1 and 'got' in g:
+            self.scale_min = min(self.scale_min, float(g['got'].get('scale', 1.0)))
+        if s['fallen_at'] is not None and self.fell is None:
+            self.fell = float(g['t'])
+        if self.fell is not None and self.hit is None and float(d.xpos[self.head][1]) < 0.25:
+            self.hit = float(np.linalg.norm(d.cvel[self.head][3:]))
+        self.track.append(d.xpos[self.hands].ravel().tolist())
+        if g['t'] - self.told_at >= 1.0 / look.RATE_HZ:
+            self.told_at = g['t']
+            self.rows.append(scenarios._row(g, w))
+
+    def against_take(self, stunt_key) -> dict[str, Any]:
+        """The stunt against its take: {moved, far_sig, far_all, met, stood, jerk, score, reasons}."""
+        from tools.sim import scenarios, staged, stunts
+        _take, _scene, _plan, start, signature = staged.STUNTS[stunt_key]
+        ref, rows, cut = stunts.reference()[stunt_key], self.rows, self.began or 0.0
+        if start is not None and cut >= float(scenarios.stunt_window(stunt_key)[0] or 0.0):
+            rows = [r for r in rows if float(r['t']) <= cut]
+        moved = stunts.moved(rows, *scenarios.stunt_window(stunt_key, self.began or math.inf))
+        far_sig, far_all = float(stunts.far(moved, ref, signature)), float(stunts.far(moved, ref, all_measures()))
+        head_ok = self.hit is None or self.hit < scenarios.FALL_M_S
+        stood, jerk = self.fell is None, hand_jerk(self.track)
+        return {'moved': moved, 'far_sig': far_sig, 'far_all': far_all, 'stood': stood, 'jerk': jerk,
+                'met': bool(stunts.met(moved, ref, signature) and head_ok),
+                'score': score_stunt(far_sig, far_all, stood, self.hit, self.scale_min, jerk, None),
+                'reasons': diagnose(moved, ref, signature, stood, self.hit, self.scale_min, jerk, refused=None)}
+
+
+def followed(s, ordered, until):
+    """The session `s` stepped to `until` s or its next epoch, `ordered` [(s, command)] told each at its time: `Followed`."""
+    from machine.process import worker
+    g, got, k = s['g'], Followed(s), 0
+    while g['t'] < until and s['epoch'] == 0:
+        while k < len(ordered) and g['t'] >= ordered[k][0]:
+            worker.apply(s, ordered[k][1])
+            k += 1
+        worker.stepped(s)
+        got.note_pass()
+    return got
+
+
+def refusals(g, plan) -> list[str]:
+    """What `plan` says that the robot's gym has no text for, in order."""
+    return sorted({c['say'] for _at, c in plan if 'say' in c} - {e[0] for e in g['gym']})
+
+
 def evaluate_stunt(stunt_key, engram_names=(), spec_list=None, wobble=0.0):
     """Run `stunt_key` in MuJoCo with `engram_names` swapped in and return similarity metrics."""
-    import numpy as np
     from machine.process import engrams, worker
     from machine.world import physics
-    from tools.sim import look, scenarios, staged, stunts
+    from tools.sim import scenarios, staged, stunts
 
     if spec_list:
         engrams.load_specs(spec_list)
-    _take, scene, plan, start, signature = staged.STUNTS[stunt_key]
-    ref = stunts.reference()[stunt_key]
-    seconds = (staged.PLAYED_S if start is None else start) + ref['seconds'] + scenarios.STILL_S
+    _take, scene, plan, start, _signature = staged.STUNTS[stunt_key]
+    seconds = (staged.PLAYED_S if start is None else start) + stunts.reference()[stunt_key]['seconds'] + scenarios.STILL_S
 
     prev_room, prev_sight = physics.ROOM, physics.SIGHT
     physics.ROOM, physics.SIGHT = float(scene == 'lodge'), 0.0
@@ -137,8 +208,7 @@ def evaluate_stunt(stunt_key, engram_names=(), spec_list=None, wobble=0.0):
         g = s['g']
         for ename in engram_names:
             engrams.swap(g, ename, s=s)
-        told_names = [c['say'] for _at, c in plan if 'say' in c]
-        refused = sorted(set(told_names) - {e[0] for e in g['gym']})
+        refused = refusals(g, plan)
         if refused:
             return {
                 'stunt': stunt_key, 'engrams': list(engram_names), 'refused': refused[0],
@@ -147,66 +217,17 @@ def evaluate_stunt(stunt_key, engram_names=(), spec_list=None, wobble=0.0):
                 'bottlenecks': ['no_text:' + refused[0]], 'moved': {},
             }
         scenarios.placed(s, scene)
-        w = g['world']
-        m, d = w.model, w.data
-        if wobble:
-            q = d.qpos[3:7].copy()
-            cw, sw = math.cos(0.5 * wobble), math.sin(0.5 * wobble)
-            d.qpos[3:7] = (q[0] * cw - q[2] * sw, q[1] * cw + q[3] * sw,
-                           q[2] * cw + q[0] * sw, q[3] * cw - q[1] * sw)
-            w._mj.mj_forward(m, d)
-        head_id = m.body('head').id
-        hands_id = [m.body('left_hand').id, m.body('right_hand').id]
+        apply_wobble(g['world'], wobble)
         ordered = sorted(((at, patched_command(c, engram_names, g)) for at, c in plan), key=lambda x: x[0])
-        k, began, fell, hit = 0, None, None, None
-        rows, track, told_at = [], [], -math.inf
-        scale_min = 1.0
-
-        while g['t'] < seconds and s['epoch'] == 0:
-            while k < len(ordered) and g['t'] >= ordered[k][0]:
-                worker.apply(s, ordered[k][1])
-                k += 1
-            worker.stepped(s)
-            if began is None and g.get('played') is not None:
-                began = g['played'].get('at')
-            if g['n'] % g['every'] == 1 and 'got' in g:
-                scale_min = min(scale_min, float(g['got'].get('scale', 1.0)))
-            if s['fallen_at'] is not None and fell is None:
-                fell = float(g['t'])
-            if fell is not None and hit is None and float(d.xpos[head_id][1]) < 0.25:
-                hit = float(np.linalg.norm(d.cvel[head_id][3:]))
-            track.append(d.xpos[hands_id].ravel().tolist())
-            if g['t'] - told_at >= 1.0 / look.RATE_HZ:
-                told_at = g['t']
-                rows.append(scenarios._row(g, w))
-
-        cut = began or 0.0
-        if start is not None and cut >= float(scenarios.stunt_window(stunt_key)[0] or 0.0):
-            rows = [r for r in rows if float(r['t']) <= cut]
-        moved = stunts.moved(rows, *scenarios.stunt_window(stunt_key, began or math.inf))
-        far_sig = float(stunts.far(moved, ref, signature))
-        far_all = float(stunts.far(moved, ref, all_measures()))
-        head_ok = hit is None or hit < scenarios.FALL_M_S
-        met = bool(stunts.met(moved, ref, signature) and head_ok)
-        stood = fell is None
-        jerk_99 = 0.0
-        if len(track) >= 100:
-            arr = np.asarray(track, float)
-            w_len = JERK_STEPS
-            for sl in (slice(0, 3), slice(3, 6)):
-                p = arr[:, sl]
-                sm = np.cumsum(p, axis=0)[w_len:] / w_len - np.cumsum(p, axis=0)[:-w_len] / w_len
-                j = np.linalg.norm(np.diff(sm, n=3, axis=0), axis=1) / (0.001 ** 3)
-                jerk_99 = max(jerk_99, float(np.percentile(j, JERK_PERCENTILE)))
-        score = score_stunt(far_sig, far_all, stood, hit, scale_min, jerk_99, None)
-        bottlenecks = diagnose(moved, ref, signature, stood, hit, scale_min, jerk_99, refused=None)
+        ran = followed(s, ordered, seconds)
+        got = ran.against_take(stunt_key)
         return {
             'stunt': stunt_key, 'engrams': list(engram_names), 'refused': None,
-            'met': met, 'stood': stood, 'head_hit': hit,
-            'far_sig': round(far_sig, 3), 'far_all': round(far_all, 3),
-            'scale_min': round(scale_min, 3), 'jerk_99': round(jerk_99, 1),
-            'score': score, 'bottlenecks': bottlenecks,
-            'moved': {m_k: round(float(m_v), 4) for m_k, m_v in moved.items()},
+            'met': got['met'], 'stood': got['stood'], 'head_hit': ran.hit,
+            'far_sig': round(got['far_sig'], 3), 'far_all': round(got['far_all'], 3),
+            'scale_min': round(ran.scale_min, 3), 'jerk_99': round(got['jerk'], 1),
+            'score': got['score'], 'bottlenecks': got['reasons'],
+            'moved': {m_k: round(float(m_v), 4) for m_k, m_v in got['moved'].items()},
         }
     finally:
         physics.ROOM, physics.SIGHT = prev_room, prev_sight
@@ -217,26 +238,31 @@ def _worker_eval(args):
     return evaluate_stunt(*args)
 
 
+def _ran(tasks, workers) -> list[dict[str, Any]]:
+    """`tasks` evaluated, over `workers` processes where more than one."""
+    if workers <= 1 or len(tasks) == 1:
+        return [_worker_eval(t) for t in tasks]
+    from tools.sim.engram_scenes import worker_init
+    ctx = multiprocessing.get_context('spawn')
+    with concurrent.futures.ProcessPoolExecutor(max_workers=workers, mp_context=ctx,
+                                                initializer=worker_init) as pool:
+        return list(pool.map(_worker_eval, tasks))
+
+
+def _mean(rows, key, digits, none):
+    """The mean of `key` over `rows`, `none` where there are none."""
+    return round(sum(r[key] for r in rows) / len(rows), digits) if rows else none
+
+
 def analyze(stunt_keys=None, engram_map=None, spec_list=None, wobble=0.0, workers=None):
     """Evaluate all requested stunts in parallel and return sorted per-stunt metrics and totals."""
     from tools.sim import staged
     keys = list(stunt_keys or staged.STUNTS)
     emap = engram_map or {}
     tasks = [(k, tuple(emap.get(k, ())), spec_list, wobble) for k in keys]
-    n_workers = workers or max(1, min(len(tasks), (os.cpu_count() or 4) - 2))
-    if n_workers <= 1 or len(tasks) == 1:
-        rows = [_worker_eval(t) for t in tasks]
-    else:
-        from tools.sim.engram_scenes import worker_init
-        ctx = multiprocessing.get_context('spawn')
-        with concurrent.futures.ProcessPoolExecutor(max_workers=n_workers, mp_context=ctx,
-                                                    initializer=worker_init) as pool:
-            rows = list(pool.map(_worker_eval, tasks))
+    rows = _ran(tasks, workers or max(1, min(len(tasks), (os.cpu_count() or 4) - 2)))
     rows.sort(key=lambda r: (-r['score'], r['stunt']))
     executable = [r for r in rows if not r['refused']]
-    mean_score = round(sum(r['score'] for r in rows) / len(rows), 2) if rows else 0.0
-    mean_exec = round(sum(r['score'] for r in executable) / len(executable), 2) if executable else 0.0
-    mean_far = round(sum(r['far_sig'] for r in executable) / len(executable), 3) if executable else math.nan
     return {
         'rows': rows,
         'summary': {
@@ -244,14 +270,14 @@ def analyze(stunt_keys=None, engram_map=None, spec_list=None, wobble=0.0, worker
             'executable': len(executable),
             'met': sum(1 for r in rows if r['met']),
             'stood': sum(1 for r in executable if r['stood']),
-            'mean_score': mean_score,
-            'mean_exec_score': mean_exec,
-            'mean_far_sig': mean_far,
+            'mean_score': _mean(rows, 'score', 2, 0.0),
+            'mean_exec_score': _mean(executable, 'score', 2, 0.0),
+            'mean_far_sig': _mean(executable, 'far_sig', 3, math.nan),
         },
     }
 
 
-def _load_spec_list(spec_path):
+def loaded_specs(spec_path):
     """Read raw engram list from JSON file `spec_path` for broadcast to worker processes."""
     if not spec_path:
         return None
@@ -260,9 +286,55 @@ def _load_spec_list(spec_path):
     return raw.get('engrams', raw) if isinstance(raw, dict) else raw
 
 
+def _bundled(args, selected):
+    """{stunt: its engrams} of `selected`: the catalog's best, the spec file's, those named, each over the one before."""
+    from machine.process import engrams
+    emap = {k: engrams.stunt_bundle(k) for k in selected} if args.bundle == 'best' else {}
+    if args.spec:
+        with open(args.spec, encoding='utf-8') as f:
+            raw = json.load(f)
+        bundles = raw.get('bundles') if isinstance(raw, dict) else None
+        emap.update({k: tuple(names) for k, names in (bundles.items() if isinstance(bundles, dict) else ()) if k in selected})
+    if args.engrams:
+        emap.update(dict.fromkeys(selected, tuple(x.strip() for x in args.engrams.split(',') if x.strip())))
+    return emap
+
+
+def _shown(got):
+    """The stunts' table and its totals."""
+    print('%-24s %6s %4s %7s %7s %5s %5s %8s %s' % (
+        'stunt', 'score', 'met', 'far_sig', 'far_all', 'stood', 'scale', 'jerk_99', 'bottlenecks'))
+    for r in got['rows']:
+        fs = 'nan' if math.isnan(r['far_sig']) else '%7.2f' % r['far_sig']
+        fa = 'nan' if math.isnan(r['far_all']) else '%7.2f' % r['far_all']
+        jk = 'nan' if math.isnan(r['jerk_99']) else '%8.0f' % r['jerk_99']
+        print('%-24s %6.2f %-4s %7s %7s %-5s %5.2f %8s %s' % (
+            r['stunt'], r['score'], 'YES' if r['met'] else '-', fs, fa,
+            'YES' if r['stood'] else 'no', r['scale_min'], jk, ', '.join(r['bottlenecks']) or '-'))
+    sm = got['summary']
+    print('\nsummary: met=%d/%d stood=%d/%d mean_score=%.2f mean_exec_score=%.2f mean_far_sig=%.3f' % (
+        sm['met'], sm['total'], sm['stood'], sm['executable'],
+        sm['mean_score'], sm['mean_exec_score'], sm['mean_far_sig']))
+
+
+def _apart(got, path):
+    """`got` against an analysis kept at `path`: the totals' change and each stunt's whose score or verdict moved."""
+    with open(path, encoding='utf-8') as f:
+        was = json.load(f)
+    sm, base_by = got['summary'], {r['stunt']: r for r in was['rows']}
+    print('\ndelta vs %s (mean_score %+.2f, mean_far_sig %+.3f):' % (
+        path, sm['mean_score'] - was['summary']['mean_score'],
+        sm['mean_far_sig'] - was['summary']['mean_far_sig']))
+    for r in got['rows']:
+        b = base_by.get(r['stunt'])
+        if b and (abs(r['score'] - b['score']) > 1e-6 or r['met'] != b['met']):
+            print('  %-24s score %5.2f -> %5.2f (%+.2f)  far_sig %.2f -> %.2f  met %s -> %s  engrams=%s' % (
+                r['stunt'], b['score'], r['score'], r['score'] - b['score'],
+                b['far_sig'], r['far_sig'], b['met'], r['met'], '+'.join(r['engrams']) or 'stock'))
+
+
 def main(argv=None):
     """CLI entrypoint for anatomical and kinematic stunt similarity analysis."""
-    from machine.process import engrams
     from tools.sim import staged
     p = argparse.ArgumentParser(description=(__doc__ or '').splitlines()[0])
     p.add_argument('stunts', nargs='*', help='stunts to analyze (all when omitted)')
@@ -280,54 +352,14 @@ def main(argv=None):
     bad = [k for k in selected if k not in staged.STUNTS]
     if bad:
         p.error('unknown stunts: %s' % ', '.join(bad))
-    spec_list = _load_spec_list(args.spec)
-    emap = {}
-    if args.bundle == 'best':
-        for k in selected:
-            emap[k] = engrams.stunt_bundle(k)
-    if args.spec:
-        with open(args.spec, encoding='utf-8') as f:
-            raw = json.load(f)
-        if isinstance(raw, dict) and isinstance(raw.get('bundles'), dict):
-            for k, bnames in raw['bundles'].items():
-                if k in selected:
-                    emap[k] = tuple(bnames)
-    if args.engrams:
-        explicit = tuple(x.strip() for x in args.engrams.split(',') if x.strip())
-        for k in selected:
-            emap[k] = explicit
-
-    got = analyze(selected, emap, spec_list=spec_list, wobble=args.wobble, workers=args.jobs or None)
-    print('%-24s %6s %4s %7s %7s %5s %5s %8s %s' % (
-        'stunt', 'score', 'met', 'far_sig', 'far_all', 'stood', 'scale', 'jerk_99', 'bottlenecks'))
-    for r in got['rows']:
-        fs = 'nan' if math.isnan(r['far_sig']) else '%7.2f' % r['far_sig']
-        fa = 'nan' if math.isnan(r['far_all']) else '%7.2f' % r['far_all']
-        jk = 'nan' if math.isnan(r['jerk_99']) else '%8.0f' % r['jerk_99']
-        print('%-24s %6.2f %-4s %7s %7s %-5s %5.2f %8s %s' % (
-            r['stunt'], r['score'], 'YES' if r['met'] else '-', fs, fa,
-            'YES' if r['stood'] else 'no', r['scale_min'], jk, ', '.join(r['bottlenecks']) or '-'))
-    sm = got['summary']
-    print('\nsummary: met=%d/%d stood=%d/%d mean_score=%.2f mean_exec_score=%.2f mean_far_sig=%.3f' % (
-        sm['met'], sm['total'], sm['stood'], sm['executable'],
-        sm['mean_score'], sm['mean_exec_score'], sm['mean_far_sig']))
-
+    got = analyze(selected, _bundled(args, selected), spec_list=loaded_specs(args.spec), wobble=args.wobble,
+                  workers=args.jobs or None)
+    _shown(got)
     if args.save:
         with open(args.save, 'w', encoding='utf-8') as f:
             json.dump(got, f, indent=2)
     if args.against:
-        with open(args.against, encoding='utf-8') as f:
-            was = json.load(f)
-        base_by = {r['stunt']: r for r in was['rows']}
-        print('\ndelta vs %s (mean_score %+.2f, mean_far_sig %+.3f):' % (
-            args.against, sm['mean_score'] - was['summary']['mean_score'],
-            sm['mean_far_sig'] - was['summary']['mean_far_sig']))
-        for r in got['rows']:
-            b = base_by.get(r['stunt'])
-            if b and (abs(r['score'] - b['score']) > 1e-6 or r['met'] != b['met']):
-                print('  %-24s score %5.2f -> %5.2f (%+.2f)  far_sig %.2f -> %.2f  met %s -> %s  engrams=%s' % (
-                    r['stunt'], b['score'], r['score'], r['score'] - b['score'],
-                    b['far_sig'], r['far_sig'], b['met'], r['met'], '+'.join(r['engrams']) or 'stock'))
+        _apart(got, args.against)
     return 0
 
 

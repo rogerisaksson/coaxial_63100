@@ -267,6 +267,20 @@ def identified(soa_):
             'axial': _axial(soa_, clock['stride-s']), 'path': _path(soa_, clock)}
 
 
+def _duck(sc, depth):
+    """The sidechain's stage of a strike `sc`, its duck `depth` mm deep; none of 0."""
+    return f"""(route-sidechain
+          :key-input :calcaneus
+          :target :sacroiliac-z
+          :topology :second-order-damped
+          :attack-ms (:clamp-min {max(sc['attack'], ATTACK_MS):.1f})
+          :release-ms {sc['release']:.1f}
+          :release-curve :logarithmic
+          :duck-depth-mm {depth:.1f}
+          :min-fz-guard :min-normal-fz-ratio)
+        """ if depth else ''
+
+
 def emitted(name, got, ref):
     """A take identified (`got`) as a (defmodifier `name` [gait] ..) of the spec's text: each value
     the suite's nominal moved by the take's change off `ref`'s, so `ref` emits the nominal; a
@@ -280,17 +294,7 @@ def emitted(name, got, ref):
     pa, rpa = got['path'], ref['path']
     n = NOMINAL
     phase = '\n          :inter-limb-phase-rad (:set %.4f)' % c['phase-apart'] if c['phase-off'] else ''
-    depth = round(sc['depth'] - rsc['depth'], 1)
-    duck = f"""(route-sidechain
-          :key-input :calcaneus
-          :target :sacroiliac-z
-          :topology :second-order-damped
-          :attack-ms (:clamp-min {max(sc['attack'], ATTACK_MS):.1f})
-          :release-ms {sc['release']:.1f}
-          :release-curve :logarithmic
-          :duck-depth-mm {depth:.1f}
-          :min-fz-guard :min-normal-fz-ratio)
-        """ if depth else ''
+    duck = _duck(sc, round(sc['depth'] - rsc['depth'], 1))
     return f""";; {name}: {c['bpm']:.1f} BPM at the robot's size | raw attack {sc['attack']:.0f} ms (clamped >= {ATTACK_MS:.0f})
 (defmodifier {name} [gait]
   (let [foot-w      (get-param gait :foot-collision-w-mm)

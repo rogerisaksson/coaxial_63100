@@ -20,6 +20,7 @@ import random
 import re
 import sys
 import time
+from typing import Any
 
 os.environ.setdefault('OPENBLAS_NUM_THREADS', '1')
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
@@ -184,104 +185,119 @@ def _swing_back_star(init_times, init_l_foot, init_r_foot, leg):
     return max(back_l, back_r) / max(leg, 1e-6)
 
 
+def _ends(plan, to):
+    """When `plan`'s walk is judged to, s: `to` past its last blend, or just before its first rest."""
+    active = [(at, r) for at, _l, wire, _n in plan for r in ortho.rows(wire) if not (r[3] & ortho.REST)]
+    rests = [at + 1e-3 * r[1] for at, _l, wire, _n in plan for r in ortho.rows(wire) if r[3] & ortho.REST]
+    walks = max(at + 1e-3 * (r[1] + r[2]) for at, r in active)
+    return min(walks + to, min(rests) - BEFORE_REST_S if rests else math.inf)
+
+
+def _followed(g, stop_t, first_at):
+    """The gym `g` passed to `stop_t` s or its fall: {stood; rows, a look's; times and frames, the robot's from `first_at` on;
+    begun, its steps' (t, left foot's way, right foot's)}."""
+    world = g['world']
+    d, told = world.data, -1.0
+    got: dict[str, Any] = {'stood': True, 'rows': [], 'times': [], 'frames': [], 'begun': []}
+    while g['t'] < stop_t and got['stood']:
+        try:
+            sprung.passed(g)
+        except MachineError:
+            got['stood'] = False
+        got['stood'] = got['stood'] and sprung.tilt(g) <= sprung.DOWN_DEG and d.qpos[1] >= sprung.DOWN_M
+        if g['t'] - told < 1.0 / look.RATE_HZ:
+            continue
+        told = g['t']
+        angles = {j: math.degrees(float(d.qpos[world.qadr[i]])) for i, j in enumerate(figure.JOINTS)}
+        stepping = abs(float(g['out'][latent.SWAY][modal.DRIVE])) > stride.STIRS
+        got['rows'].append(sim_ortho.rowed(g, angles, stepping))
+        q = d.qpos[3:7]
+        p_quat = figure.quat(float(q[0]), float(q[1]), float(q[2]), float(q[3]))
+        fr = figure.frames(angles, tuple(float(x) for x in d.qpos[0:3]), p_quat)
+        if stepping:
+            got['begun'].append((g['t'], float(fr['left_foot'][0][2]), float(fr['right_foot'][0][2])))
+        if g['t'] >= first_at:
+            got['times'].append(g['t'])
+            got['frames'].append(fr)
+    return got
+
+
+def _number(value, digits):
+    """`value` rounded, -1 where it was never read."""
+    return round(float(value), digits) if not math.isnan(value) else -1.0
+
+
+def _against(ref_path, got):
+    """The run `got` (`_followed`) against the take: (its gates' metrics, those broken, each joint's distance, its mass's
+    way)."""
+    if ref_path not in _REF_CACHE:
+        _REF_CACHE[ref_path] = gvs.extract_take_rotations(ref_path)
+    ref_times, ref_joints, ref_rots = _REF_CACHE[ref_path]
+    rob_times, rob_joints = got['times'], gvs.sim_joints(got['frames'])
+    rob_com, _v, rob_rots, leg = gvs.anatomical_frames(rob_times, rob_joints)
+    gvs_scores, gps_rad = gvs.compute_gvs(
+        ref_times, ref_joints['Hips'][:, 2], ref_rots,
+        rob_times, rob_com, rob_rots, leg=leg, ref_joints=ref_joints, rob_joints=rob_joints)
+    metrics, broken = gvs.capture_gates(rob_times, rob_com, rob_joints, leg=leg, gps_rad=gps_rad)
+    begun, left, right = ([row[k] for row in got['begun']] for k in range(3))
+    swing_back = _swing_back_star(begun, left, right, leg)
+    metrics['swing_back_star'] = swing_back
+    if swing_back > BACK_STAR:
+        broken.append(('swing_back_star', swing_back, BACK_STAR))
+    return metrics, broken, gvs_scores, rob_com
+
+
+def _worded(rows):
+    """The steady walk of `rows` by its bands: (its look, how far off its bands, those it is out of, its names, its words)."""
+    walk = strides.steady(rows)
+    if len(walk) < 3 * look.RATE_HZ:
+        return {'fell': True}, OFF_MOST, [], ['fell'], ()
+    got, band = strides.measured(walk), normal.measured(*fbx.joints(walk))
+    if not band:
+        return got, OFF_MOST, [], ['fell'], ()
+    return (got, *normal.off(band), normal.named(band), normal.said(band))
+
+
 def evaluate(base_plan, values, to=15.0, ref_path=gvs.REF_DEFAULT, every=None):
     """Run candidate `values` on `base_plan` for `to` s and evaluate all invariant gates."""
-    from terminal.views.humanoid_keys import HEADER, row
     snap = snapshot()
     try:
         plan = put(base_plan, values)
         g = sprung.laid(every or sprung.STACK_EVERY)
         for at, label, wire, names in sorted(plan, key=lambda item: item[0]):
             sprung.said(g, label, wire, names, at)
-        first_at = min(item[0] for item in plan)
-        active = [(at, r) for at, _l, wire, _n in plan for r in ortho.rows(wire) if not (r[3] & ortho.REST)]
-        rests = [at + 1e-3 * r[1] for at, _l, wire, _n in plan for r in ortho.rows(wire) if r[3] & ortho.REST]
-        walks = max(at + 1e-3 * (r[1] + r[2]) for at, r in active)
-        stop_t = min(walks + to, min(rests) - BEFORE_REST_S if rests else math.inf)
-        world = g['world']
-        d, rows, frames_list, rob_times, told, stood = world.data, [], [], [], -1.0, True
-        init_times, init_l, init_r = [], [], []
-        while g['t'] < stop_t and stood:
-            try:
-                sprung.passed(g)
-            except MachineError:
-                stood = False
-            stood = stood and sprung.tilt(g) <= sprung.DOWN_DEG and d.qpos[1] >= sprung.DOWN_M
-            if g['t'] - told >= 1.0 / look.RATE_HZ:
-                told = g['t']
-                angles = {j: math.degrees(float(d.qpos[world.qadr[i]])) for i, j in enumerate(figure.JOINTS)}
-                stepping = abs(float(g['out'][latent.SWAY][modal.DRIVE])) > stride.STIRS
-                now_state = {'t': g['t'], 'stage': 'walk' if stepping else 'stand',
-                             'speed': float(d.qvel[2]), 'phase': float(g['st'][latent.THETA]) / math.tau,
-                             'loads': tuple(float(v) for v in g['loads']),
-                             'where': tuple(d.qpos[0:3].tolist()), 'turn': tuple(d.qpos[3:7].tolist()),
-                             'angles': angles, 'set': angles, 'watts': world.drawn()}
-                rows.append(dict(zip(HEADER, row(now_state, 60.0)), loose=world.loose(),
-                                 feet=world.gap(look.LEFT_FOOT, look.RIGHT_FOOT),
-                                 lifted=world.lifted(look.LEFT_FOOT), landed=True,
-                                 trunk=world.gap(('torso', 'head', 'upper_arm', 'forearm', 'hand'),
-                                                 ('thigh', 'shank')),
-                                 ahead=look.ahead(world), down='', laid=None, **look.held(world)))
-                q = d.qpos[3:7]
-                p_quat = figure.quat(float(q[0]), float(q[1]), float(q[2]), float(q[3]))
-                fr = figure.frames(angles, tuple(float(x) for x in d.qpos[0:3]), p_quat)
-                if stepping:
-                    init_times.append(g['t'])
-                    init_l.append(float(fr['left_foot'][0][2]))
-                    init_r.append(float(fr['right_foot'][0][2]))
-                if g['t'] >= first_at:
-                    rob_times.append(g['t'])
-                    frames_list.append(fr)
+        ran = _followed(g, _ends(plan, to), min(item[0] for item in plan))
     finally:
         restore(snap)
 
-    if not stood or len(rob_times) < 60:
+    if not ran['stood'] or len(ran['times']) < 60:
         return {'stood': False, 't': round(g['t'], 3), 'cost': 1000.0 - round(g['t'], 3),
                 'gps_deg': UNREAD, 'off': UNREAD, 'gates': [], 'broken': []}
 
-    if ref_path not in _REF_CACHE:
-        _REF_CACHE[ref_path] = gvs.extract_take_rotations(ref_path)
-    ref_times, ref_joints, ref_rots = _REF_CACHE[ref_path]
-    rob_joints = gvs.sim_joints(frames_list)
-    rob_com, _v, rob_rots, leg = gvs.anatomical_frames(rob_times, rob_joints)
-    gvs_scores, gps_rad = gvs.compute_gvs(
-        ref_times, ref_joints['Hips'][:, 2], ref_rots,
-        rob_times, rob_com, rob_rots, leg=leg, ref_joints=ref_joints, rob_joints=rob_joints)
-    cap_metrics, cap_violations = gvs.capture_gates(rob_times, rob_com, rob_joints, leg=leg, gps_rad=gps_rad)
-    swing_back = _swing_back_star(init_times, init_l, init_r, leg)
-    cap_metrics['swing_back_star'] = swing_back
-    if swing_back > BACK_STAR:
-        cap_violations.append(('swing_back_star', swing_back, BACK_STAR))
-
-    walk = strides.steady(rows)
-    got = strides.measured(walk) if len(walk) >= 3 * look.RATE_HZ else {'fell': True}
-    band = normal.measured(*fbx.joints(walk)) if len(walk) >= 3 * look.RATE_HZ else {}
-    off, out_band = normal.off(band) if band else (OFF_MOST, [])
-    named = normal.named(band) if band else ['fell']
-    words = dict(normal.said(band)) if band else {}
+    metrics, gates, gvs_scores, rob_com = _against(ref_path, ran)
+    got, off, out_band, named, said = _worded(ran['rows'])
+    words = dict(said)
     if words.get('stiff', 0.0) >= 0.5:
-        cap_violations.append(('stiff', float(words['stiff']), 0.5))
+        gates.append(('stiff', float(words['stiff']), 0.5))
     broken = looks.broken(got) if not got.get('fell') else [('fell', 1.0, 0.0)]
-    gate_pen = sum(GATE_COST * (abs(v - b) / max(abs(b), 0.1) if v == v else 2.0) for _n, v, b in cap_violations)
-    cost = float(cap_metrics['gps_deg'] + 4.0 * off + 0.5 * looks.priced(got)
-                 + BACK_COST * swing_back + gate_pen)
+    gate_pen = sum(GATE_COST * (abs(v - b) / max(abs(b), 0.1) if v == v else 2.0) for _n, v, b in gates)
+    cost = float(metrics['gps_deg'] + 4.0 * off + 0.5 * looks.priced(got)
+                 + BACK_COST * metrics['swing_back_star'] + gate_pen)
+    rob_times = ran['times']
     return {
-        'stood': bool(stood), 't': round(float(g['t']), 3), 'cost': round(float(cost), 3),
+        'stood': bool(ran['stood']), 't': round(float(g['t']), 3), 'cost': round(float(cost), 3),
         'speed': round(float(rob_com[-1] - rob_com[0]) / max(float(rob_times[-1] - rob_times[0]), 1e-3), 3),
-        'gps_deg': round(float(cap_metrics['gps_deg']), 2),
-        'first_step_star': round(float(cap_metrics['first_step_star']), 3) if not math.isnan(cap_metrics['first_step_star']) else -1.0,
-        'step_star': round(float(cap_metrics['step_star']), 3) if not math.isnan(cap_metrics['step_star']) else -1.0,
-        'walk_ratio': round(float(cap_metrics['walk_ratio']), 3) if not math.isnan(cap_metrics['walk_ratio']) else -1.0,
-        'stall_share': round(float(cap_metrics['stall_share']), 3),
-        'init_tau': round(float(cap_metrics['init_tau']), 2),
-        'arm_deg': round(float(cap_metrics['arm_deg']), 1) if not math.isnan(cap_metrics['arm_deg']) else -1.0,
-        'heel_deg': round(float(cap_metrics['heel_deg']), 1) if not math.isnan(cap_metrics['heel_deg']) else -1.0,
-        'swing_back_star': round(float(cap_metrics['swing_back_star']), 4),
+        'gps_deg': round(float(metrics['gps_deg']), 2),
+        'first_step_star': _number(metrics['first_step_star'], 3), 'step_star': _number(metrics['step_star'], 3),
+        'walk_ratio': _number(metrics['walk_ratio'], 3), 'stall_share': round(float(metrics['stall_share']), 3),
+        'init_tau': round(float(metrics['init_tau']), 2),
+        'arm_deg': _number(metrics['arm_deg'], 1), 'heel_deg': _number(metrics['heel_deg'], 1),
+        'swing_back_star': round(float(metrics['swing_back_star']), 4),
         'off': round(float(off), 2), 'named': list(named),
         'out_band': [(str(n), round(float(v), 2), round(float(b), 2)) for n, v, b in out_band],
-        'words': [(str(w), round(float(val), 3)) for w, val in (normal.said(band) if band else ())],
-        'gates': [(str(n), round(float(v), 3) if v == v else -1.0, round(float(b), 3)) for n, v, b in cap_violations],
-        'broken': [(str(n), round(float(v), 2) if v == v else -1.0, float(b)) for n, v, b in broken],
+        'words': [(str(w), round(float(val), 3)) for w, val in said],
+        'gates': [(str(n), _number(v, 3), round(float(b), 3)) for n, v, b in gates],
+        'broken': [(str(n), _number(v, 2), float(b)) for n, v, b in broken],
         'gvs_deg': {str(k): round(math.degrees(float(v)), 2) for k, v in gvs_scores.items()},
     }
 
@@ -333,6 +349,72 @@ def _show(values, res):
         print('    form broken  : %s' % ', '.join('%s=%g (%g)' % tuple(b) for b in res['broken']))
 
 
+def _read(path):
+    """The text at `path`, None where none is named."""
+    if not path:
+        return None
+    with open(path, encoding='utf-8') as f:
+        return f.read()
+
+
+def _shard(path):
+    """A shard's candidates evaluated, its lines as JSON."""
+    spec = json.loads(_read(path) or '{}')
+    plan = sim_ortho.planned(spec['asked'], _read(spec.get('file')))
+    rows = [[i, evaluate(plan, cand, to=spec['to'], ref_path=spec['ref'])] for i, cand in spec['items']]
+    print(json.dumps({'rows': rows}))
+    return 0
+
+
+def _spans(pairs):
+    """{name: (low, high)} of `NAME=LO:HI`s."""
+    return {k: tuple(float(x) for x in v.split(':')) for k, v in (a.split('=') for a in pairs)}
+
+
+def _candidates(args, asked, base_plan, log):
+    """The values to try: a search's best and its start, a Monte Carlo's draws, a grid's, or those set alone."""
+    fixed = {k: float(v) for k, v in (a.split('=') for a in args.set)}
+    if args.search:
+        cost, best_vals = cmaes.search(
+            None, _spans(args.search), args.generations, args.population, log,
+            lambda _pool, cands: run_batch(asked, args.file, args.to, args.ref,
+                                           [dict(fixed, **c) for c in cands]),
+            lambda k: now(base_plan, k), sigma=args.sigma, start=fixed)
+        print('BEST %.2f %s' % (cost, json.dumps(best_vals)))
+        return [dict(fixed, **(best_vals or {})), fixed]
+    if args.mc > 0 and args.span:
+        return [dict(fixed)] + [dict(fixed, **c) for c in lhs_candidates(_spans(args.span), args.mc, args.seed)]
+    if args.grid:
+        axes = [(k, [float(x) for x in v.split(',')]) for k, v in (a.split('=') for a in args.grid)]
+        return [dict(fixed, **dict(zip([k for k, _v in axes], combo)))
+                for combo in itertools.product(*[v for _k, v in axes])]
+    return [fixed]
+
+
+def _scored(args):
+    """The candidates evaluated, each shown and logged: 0, or 1 where a lone one fell or broke a gate."""
+    asked = args.plan or ['%s@%g' % entry for entry in sprung.WALK]
+    base_plan = sim_ortho.planned(asked, _read(args.file))
+    if args.one is not None:
+        print(json.dumps({'result': evaluate(base_plan, json.loads(args.one), to=args.to, ref_path=args.ref)}))
+        return 0
+    began = time.time()
+    os.makedirs(os.path.dirname(args.log), exist_ok=True)
+    with open(args.log, 'a', encoding='utf-8') as log:
+        cands = _candidates(args, asked, base_plan, log)
+        if len(cands) == 1:
+            res = evaluate(base_plan, cands[0], to=args.to, ref_path=args.ref)
+            _show(cands[0], res)
+            return 0 if res.get('stood') and not res.get('gates') else 1
+        got = run_batch(asked, args.file, args.to, args.ref, cands)
+        ranked = sorted(zip(cands, got), key=lambda item: item[1][0])
+        for vals, (_cost, _stood, _gps, res) in ranked:
+            log.write(json.dumps({'values': vals, 'result': res}) + '\n')
+            _show(vals, res)
+    print('%d candidates in %.1f s' % (len(cands), time.time() - began))
+    return 0
+
+
 def main(argv=None):
     global BATONS
     parser = argparse.ArgumentParser(description=(__doc__ or '').splitlines()[0])
@@ -355,67 +437,7 @@ def main(argv=None):
     args = parser.parse_args(argv)
     BATONS = args.batons
     background.lower()
-
-    if args.one is not None and os.path.isfile(args.one):
-        with open(args.one, encoding='utf-8') as f:
-            spec = json.load(f)
-        s_text = None
-        if spec.get('file'):
-            with open(spec['file'], encoding='utf-8') as f:
-                s_text = f.read()
-        s_plan = sim_ortho.planned(spec['asked'], s_text)
-        rows = [[i, evaluate(s_plan, cand, to=spec['to'], ref_path=spec['ref'])]
-                for i, cand in spec['items']]
-        print(json.dumps({'rows': rows}))
-        return 0
-
-    text = None
-    if args.file:
-        with open(args.file, encoding='utf-8') as f:
-            text = f.read()
-    asked = args.plan or ['%s@%g' % entry for entry in sprung.WALK]
-    base_plan = sim_ortho.planned(asked, text)
-
-    if args.one is not None:
-        res = evaluate(base_plan, json.loads(args.one), to=args.to, ref_path=args.ref)
-        print(json.dumps({'result': res}))
-        return 0
-
-    fixed = {k: float(v) for k, v in (a.split('=') for a in args.set)}
-    began = time.time()
-    os.makedirs(os.path.dirname(args.log), exist_ok=True)
-    with open(args.log, 'a', encoding='utf-8') as log:
-        if args.search:
-            spans = {k: tuple(float(x) for x in v.split(':')) for k, v in (a.split('=') for a in args.search)}
-            cost, best_vals = cmaes.search(
-                None, spans, args.generations, args.population, log,
-                lambda _pool, cands: run_batch(asked, args.file, args.to, args.ref,
-                                               [dict(fixed, **c) for c in cands]),
-                lambda k: now(base_plan, k), sigma=args.sigma, start=fixed)
-            print('BEST %.2f %s' % (cost, json.dumps(best_vals)))
-            cands = [dict(fixed, **(best_vals or {})), fixed]
-        elif args.mc > 0 and args.span:
-            spans = {k: tuple(float(x) for x in v.split(':')) for k, v in (a.split('=') for a in args.span)}
-            cands = [dict(fixed)] + [dict(fixed, **c) for c in lhs_candidates(spans, args.mc, args.seed)]
-        elif args.grid:
-            axes = [(k, [float(x) for x in v.split(',')]) for k, v in (a.split('=') for a in args.grid)]
-            cands = [dict(fixed, **dict(zip([k for k, _v in axes], combo)))
-                     for combo in itertools.product(*[v for _k, v in axes])]
-        else:
-            cands = [fixed]
-
-        if len(cands) == 1:
-            res = evaluate(base_plan, cands[0], to=args.to, ref_path=args.ref)
-            _show(cands[0], res)
-            return 0 if res.get('stood') and not res.get('gates') else 1
-
-        got = run_batch(asked, args.file, args.to, args.ref, cands)
-        ranked = sorted(zip(cands, got), key=lambda item: item[1][0])
-        for vals, (_cost, _stood, _gps, res) in ranked:
-            log.write(json.dumps({'values': vals, 'result': res}) + '\n')
-            _show(vals, res)
-    print('%d candidates in %.1f s' % (len(cands), time.time() - began))
-    return 0
+    return _shard(args.one) if args.one is not None and os.path.isfile(args.one) else _scored(args)
 
 
 if __name__ == '__main__':

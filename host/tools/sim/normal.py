@@ -145,6 +145,26 @@ def _stride(x, rate):
                  if r[k] > max(0.0, r[k + 1]) and r[k] >= r[k - 1]), 0)
 
 
+def _side(j, mid, side, ahead, s, sign):
+    """A side's signals: its joints' bends, its ankle's and toes' way ahead of the hips' middle, its limbs' pitches, its
+    wrist's way out (`sign` 1 on the left)."""
+    hip, knee, ankle, toe = (j[s + part] for part in LIMB[:4])
+    shoulder, elbow, wrist = (j[s + part] for part in LIMB[4:])
+    foot = toe - ankle
+    return {
+        'knee' + s: _angle(knee - hip, ankle - knee),
+        'elbow' + s: _angle(elbow - shoulder, wrist - elbow),
+        'ankle' + s: ((ankle - mid) * ahead).sum(1), 'toe' + s: ((toe - mid) * ahead).sum(1),
+        'behind' + s: ((ankle - hip) * ahead).sum(1),
+        'thigh' + s: np.degrees(np.arctan2(((knee - hip) * ahead).sum(1), (hip - knee)[:, 1])),
+        'arm' + s: np.degrees(np.arctan2(((elbow - shoulder) * ahead).sum(1),
+                                         (shoulder - elbow)[:, 1])),
+        'out' + s: sign * ((wrist - hip) * side).sum(1),
+        'foot' + s: np.degrees(np.arcsin(np.clip(foot[:, 1] / np.linalg.norm(foot, axis=1),
+                                                 -1.0, 1.0))),
+        'aside' + s: ((ankle - mid) * side).sum(1)}
+
+
 def signals(times, joints):
     """{signal: a value a sample} of a walk's joints' places, and its rate, leg and whether it
     is a loop (tripled then)."""
@@ -168,21 +188,7 @@ def signals(times, joints):
            'roll': np.degrees(np.arcsin(np.clip(hips[:, 1] / np.linalg.norm(hips, axis=1), -1, 1))),
            'turn': np.degrees(np.arcsin(np.clip((flat * ahead).sum(1), -1.0, 1.0)))}
     for s, sign in zip(SIDES, (1.0, -1.0)):
-        hip, knee, ankle, toe = (j[s + part] for part in LIMB[:4])
-        shoulder, elbow, wrist = (j[s + part] for part in LIMB[4:])
-        foot = toe - ankle
-        sig.update({
-            'knee' + s: _angle(knee - hip, ankle - knee),
-            'elbow' + s: _angle(elbow - shoulder, wrist - elbow),
-            'ankle' + s: ((ankle - mid) * ahead).sum(1), 'toe' + s: ((toe - mid) * ahead).sum(1),
-            'behind' + s: ((ankle - hip) * ahead).sum(1),
-            'thigh' + s: np.degrees(np.arctan2(((knee - hip) * ahead).sum(1), (hip - knee)[:, 1])),
-            'arm' + s: np.degrees(np.arctan2(((elbow - shoulder) * ahead).sum(1),
-                                             (shoulder - elbow)[:, 1])),
-            'out' + s: sign * ((wrist - hip) * side).sum(1),
-            'foot' + s: np.degrees(np.arcsin(np.clip(foot[:, 1] / np.linalg.norm(foot, axis=1),
-                                                     -1.0, 1.0))),
-            'aside' + s: ((ankle - mid) * side).sum(1)})
+        sig.update(_side(j, mid, side, ahead, s, sign))
     first, last = ({k: p[i] - j['LeftUpLeg'][i] for k, p in j.items()} for i in (0, -1))
     looped = t[-1] - t[0] <= LOOP_S and max(
         np.linalg.norm(first[k] - last[k]) for k in first) < LOOP_LEG * leg
@@ -192,13 +198,71 @@ def signals(times, joints):
     return sig, rate, leg, looped
 
 
+def _flat(sig, lands, lifts, s):
+    """The side's foot flat: its pitch midway through stance, in mean; nan where no stance was seen whole."""
+    mids = []
+    for a in lands[s]:
+        b = next((x for x in lifts[s] if x > a), None)
+        if b is not None:
+            mids.append(sig['foot' + s][(a + b) // 2])
+    return float(np.mean(mids)) if mids else math.nan
+
+
+def _alone(lands, lifts, s, o, a, b):
+    """A stride of side `s` from its landing `a` to `b`: (its foot's lift, the other `o`'s landing, from where and to
+    where the foot alone is under the robot - a walk's from the other's lift to its landing, a run's from this one's
+    landing to its lift), None where it is no whole stride."""
+    lift = next((x for x in lifts[s] if a < x < b), None)
+    o_land = next((x for x in lands[o] if a < x < b), None)
+    o_lift = max((x for x in lifts[o] if o_land is not None and x < o_land), default=None)
+    if lift is None or o_land is None or o_lift is None:
+        return None
+    first, last = max(a, o_lift), min(lift, o_land)
+    return (lift, o_land, first, last) if last > first else None
+
+
+def _strode(sig, rate, leg, sway, flat, *, sides, span, stride):
+    """{measure: its value} of the one stride (`_alone`'s `stride`) of `sides`' first, the other the second, over the
+    samples `span`, landing to landing; `flat` its foot's pitch flat."""
+    (s, o), (a, b), (lift, o_land, first, last) = sides, span, stride
+    knee, alone = sig['knee' + s], slice(first, last + 1)
+    over = next((i for i in range(a, lift) if sig['behind' + s][i] <= 0.0), None)
+    back = sig['behind' + s][alone] < 0.0
+    # a stride: the other foot's step and this one's, landing to landing
+    speed = (sig['ankle' + o][o_land] - sig['ankle' + s][o_land] + sig['ankle' + s][b]
+             - sig['ankle' + o][b]) * rate / (b - a)
+    return {
+        'speed': speed, 'pace': speed / math.sqrt(G * leg),
+        'stride': (b - a) / rate * math.sqrt(G / leg),
+        'step': (sig['ankle' + s][a] - sig['ankle' + o][a]) / leg,
+        'walk ratio': (sig['ankle' + s][a] - sig['ankle' + o][a]) / leg
+        * (b - a) / rate / 2.0 * math.sqrt(G / leg),
+        'stance': 100.0 * (lift - a) / (b - a), 'knee at landing': knee[a],
+        'knee loaded': knee[a:(first + last) // 2 + 1].max(),
+        'knee straightest': knee[alone].min(), 'knee at lift': knee[lift],
+        'knee swinging': knee[lift:b + 1].max(),
+        'thigh behind at lift': -sig['thigh' + s][lift],
+        'thigh ahead at landing': sig['thigh' + s][a],
+        'heel at lift': flat - sig['foot' + s][lift],
+        'toes up at landing': sig['foot' + s][a] - flat,
+        'elbow bent': sig['elbow' + s][a:b].mean(),
+        'elbow': np.ptp(sig['elbow' + s][a:b]), 'arm': np.ptp(sig['arm' + s][a:b]),
+        'hand out': sig['out' + s][a:b].mean() / leg,
+        'trunk lean': sig['lean'][a:b].mean(),
+        'pelvis roll': np.ptp(sig['roll'][a:b]),
+        'pelvis turn': np.ptp(sig['turn'][a:b]),
+        'pelvis bob': np.ptp(sig['height'][a:o_land + 1]) / leg,
+        'vault': math.nan if over is None else (sig['height'][over] - sig['height'][a]) / leg,
+        'hips wag': np.ptp(sway[a:b]) / leg,
+        'feet apart': abs(sig['aside' + s][a] - sig['aside' + o][a]) / leg,
+        'knee behind plumb': float(knee[alone][back].max()) if back.any() else math.nan}
+
+
 def measured(times, joints):
     """{measure: value} of a walk (BAND's names; `leg` m, `strides` counted, `speed` m/s, `loop`):
     each stride's own, both legs', meaned."""
     sig, rate, leg, looped = signals(times, joints)
     period = _stride(sig['ankleLeft'] - sig['ankleRight'], rate)
-    out = {name: [] for name, *_rest in BAND}
-    out.update(speed=[])
     if not period:
         return {'leg': leg, 'strides': 0, 'loop': looped}
     w, soft = max(2, int(PEAK_SHARE * period)), 2 * int(rate / SOFT_HZ) + 1
@@ -206,57 +270,15 @@ def measured(times, joints):
     lifts = {s: peaks(-mean(sig['toe' + s], soft), w) for s in SIDES}
     path = mean(sig['mid'], period | 1)
     sway = ((sig['mid'] - path) * sig['side']).sum(1)
-    flat = {}
-    for s in SIDES:                               # the foot flat: its pitch midway through stance
-        mids = [sig['foot' + s][(a + b) // 2] for a in lands[s]
-                for b in [next((x for x in lifts[s] if x > a), None)] if b is not None]
-        flat[s] = float(np.mean(mids)) if mids else math.nan
+    out = {name: [] for name in [name for name, *_rest in BAND] + ['speed']}
     for s, o in (SIDES, SIDES[::-1]):
+        flat = _flat(sig, lands, lifts, s)
         for a, b in zip(lands[s], lands[s][1:]):
-            lift = next((x for x in lifts[s] if a < x < b), None)
-            o_land = next((x for x in lands[o] if a < x < b), None)
-            o_lift = max((x for x in lifts[o] if o_land is not None and x < o_land), default=None)
-            if lift is None or o_land is None or o_lift is None:
+            stride = _alone(lands, lifts, s, o, a, b)
+            if stride is None:
                 continue
-            # the foot alone under the robot: a walk's from the other's lift to its landing, a run's
-            # from this one's landing to its lift
-            o_lift, last = max(a, o_lift), min(lift, o_land)
-            if last <= o_lift:
-                continue
-            knee, alone = sig['knee' + s], slice(o_lift, last + 1)
-            over = next((i for i in range(a, lift) if sig['behind' + s][i] <= 0.0), None)
-            back = sig['behind' + s][alone] < 0.0
-            # a stride: the other foot's step and this one's, landing to landing
-            speed = (sig['ankle' + o][o_land] - sig['ankle' + s][o_land] + sig['ankle' + s][b]
-                     - sig['ankle' + o][b]) * rate / (b - a)
-            for name, value in (
-                    ('speed', speed), ('pace', speed / math.sqrt(G * leg)),
-                    ('stride', (b - a) / rate * math.sqrt(G / leg)),
-                    ('step', (sig['ankle' + s][a] - sig['ankle' + o][a]) / leg),
-                    ('walk ratio', (sig['ankle' + s][a] - sig['ankle' + o][a]) / leg
-                     * (b - a) / rate / 2.0 * math.sqrt(G / leg)),
-                    ('stance', 100.0 * (lift - a) / (b - a)), ('knee at landing', knee[a]),
-                    ('knee loaded', knee[a:(o_lift + last) // 2 + 1].max()),
-                    ('knee straightest', knee[alone].min()), ('knee at lift', knee[lift]),
-                    ('knee swinging', knee[lift:b + 1].max()),
-                    ('thigh behind at lift', -sig['thigh' + s][lift]),
-                    ('thigh ahead at landing', sig['thigh' + s][a]),
-                    ('heel at lift', flat[s] - sig['foot' + s][lift]),
-                    ('toes up at landing', sig['foot' + s][a] - flat[s]),
-                    ('elbow bent', sig['elbow' + s][a:b].mean()),
-                    ('elbow', np.ptp(sig['elbow' + s][a:b])), ('arm', np.ptp(sig['arm' + s][a:b])),
-                    ('hand out', sig['out' + s][a:b].mean() / leg),
-                    ('trunk lean', sig['lean'][a:b].mean()),
-                    ('pelvis roll', np.ptp(sig['roll'][a:b])),
-                    ('pelvis turn', np.ptp(sig['turn'][a:b])),
-                    ('pelvis bob', np.ptp(sig['height'][a:o_land + 1]) / leg),
-                    ('vault', math.nan if over is None else
-                     (sig['height'][over] - sig['height'][a]) / leg),
-                    ('hips wag', np.ptp(sway[a:b]) / leg),
-                    ('feet apart', abs(sig['aside' + s][a] - sig['aside' + o][a]) / leg)):
-                out[name].append(float(value))
-            out.setdefault('knee behind plumb', []).append(
-                float(knee[alone][back].max()) if back.any() else math.nan)
+            for name, value in _strode(sig, rate, leg, sway, flat, sides=(s, o), span=(a, b), stride=stride).items():
+                out.setdefault(name, []).append(float(value))
     strides = len(out['stride'])
     found = {name: float(np.nanmean(v)) if v and not np.all(np.isnan(v)) else math.nan
              for name, v in out.items()}

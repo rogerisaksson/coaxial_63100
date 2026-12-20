@@ -176,6 +176,17 @@ def picked(times, since=0.0, until=math.inf, every=0.5):
     return picks
 
 
+def _viewed(pen, at, joints, i, boxes):
+    """The figure of frame `i` drawn by `pen`, `at` a place's pixel in its view: the furniture's `boxes`, its chains, its head."""
+    for pts in ([at(c) for c in corners] for corners in boxes):
+        pen.rectangle([min(p[0] for p in pts), min(p[1] for p in pts), max(p[0] for p in pts), max(p[1] for p in pts)],
+                      outline=BOX)
+    for chain, colour in CHAINS:
+        pen.line([at(joints[j][i]) for j in chain if j in joints], fill=colour, width=3)
+    x, y = at(joints['Head'][i] + np.array([0.0, HEAD_UP_M, 0.0]))
+    pen.ellipse([x - 9, y - 9, x + 9, y + 9], outline=CHAINS[0][1])
+
+
 def drawn(times, joints, picks, labels=None, boxes=None):
     """A picture a picked frame: the figure from its side and its front as it heads, `boxes` its furniture's then. The panel is
     known(form: the ground line over its foot, the head, the words, px)."""
@@ -188,19 +199,13 @@ def drawn(times, joints, picks, labels=None, boxes=None):
         image = Image.new('RGB', (2 * w, h), GROUND)
         pen = ImageDraw.Draw(image)
         origin = joints['Hips'][i] * np.array([1.0, 0.0, 1.0]) + np.array([0.0, floor, 0.0])
+        near = [corners for corners in (boxes[i] if boxes else ())
+                if np.linalg.norm((corners.mean(axis=0) - origin)[[0, 2]]) < DRAWN_M]
         for view, (axis, name) in enumerate(((way[i], 'side'), (-left[i], 'front'))):
-            def at(p, view=view, axis=axis):
+            def at(p, view=view, axis=axis, origin=origin):
                 return (view * w + 0.5 * w + SCALE * float((p - origin) @ axis), h - 22.0 - SCALE * float(p[1] - floor))
             pen.line([(view * w, h - 22), (view * w + w, h - 22)], fill=FLOOR)
-            for corners in (boxes[i] if boxes else ()):
-                if np.linalg.norm((corners.mean(axis=0) - origin)[[0, 2]]) < DRAWN_M:
-                    pts = [at(c) for c in corners]
-                    pen.rectangle([min(p[0] for p in pts), min(p[1] for p in pts), max(p[0] for p in pts), max(p[1] for p in pts)],
-                                  outline=BOX)
-            for chain, colour in CHAINS:
-                pen.line([at(joints[j][i]) for j in chain if j in joints], fill=colour, width=3)
-            x, y = at(joints['Head'][i] + np.array([0.0, HEAD_UP_M, 0.0]))
-            pen.ellipse([x - 9, y - 9, x + 9, y + 9], outline=CHAINS[0][1])
+            _viewed(pen, at, joints, i, near)
             pen.text((view * w + 4, h - 14), name, fill=FLOOR)
         pen.text((4, 3), '%.1f s  %s' % (times[i], labels[i] if labels else ''), fill=LABEL)
         pictures.append(image)
@@ -216,6 +221,38 @@ def sheet(pictures, columns=4):
     for k, picture in enumerate(pictures):
         out.paste(picture, ((k % columns) * w, (k // columns) * h))
     return out
+
+
+def _followed(args):
+    """(the times, the joints, the robot's rows, its furniture's boxes, each frame's stage) of the take, or of the robot's own
+    errand or stunt; the last three None of a take."""
+    from tools.sim import fbx
+    if args.take:
+        times, joints = fbx.take(args.take)
+        return times - times[0], joints, None, None, None
+    rows, boxes = (errand(args.errand, tuple(args.at), args.rise, args.seconds) if args.errand
+                   else stunt(args.stunt[0], args.stunt[1], min(args.seconds, STUNT_S)))
+    times, joints = fbx.joints(rows)
+    return times, joints, rows, boxes, [r['stage'] for r in rows]
+
+
+def _beside(args, count):
+    """A human's take as `count` frames over its length: its poses' table told, its strip where one is written."""
+    from tools.sim import fbx
+    t2, j2 = fbx.take(args.beside)
+    t2 = t2 - t2[0]
+    p2 = picked(t2, 0.0, math.inf, max(float(t2[-1]) / max(count, 1), 1e-3))[:count]
+    print('\n'.join(table(t2, posed(t2, j2), p2)))
+    return [sheet(drawn(t2, j2, p2, [os.path.basename(args.beside)] * len(t2)), args.columns)] if args.png else []
+
+
+def _stacked(sheets, path):
+    """The strips `sheets` one under the other, written at `path`."""
+    from PIL import Image
+    whole = Image.new('RGB', (max(s.size[0] for s in sheets), sum(s.size[1] for s in sheets)))
+    for k, part in enumerate(sheets):
+        whole.paste(part, (0, sum(s.size[1] for s in sheets[:k])))
+    whole.save(path)
 
 
 def main(argv=None):
@@ -236,29 +273,14 @@ def main(argv=None):
     p.add_argument('--gif', help='the film written here, every frame in the window')
     p.add_argument('--fbx', help='the robot\'s own written a take here (`fbx.wrote`)')
     args = p.parse_args(argv)
-    rows = boxes = labels = None
-    if args.take:
-        times, joints = fbx.take(args.take)
-        times = times - times[0]
-    else:
-        rows, boxes = (errand(args.errand, tuple(args.at), args.rise, args.seconds) if args.errand
-                       else stunt(args.stunt[0], args.stunt[1], min(args.seconds, STUNT_S)))
-        (times, joints), labels = fbx.joints(rows), [r['stage'] for r in rows]
+    times, joints, rows, boxes, labels = _followed(args)
     picks = picked(times, args.since, args.until, args.every)
     print('\n'.join(table(times, posed(times, joints), picks, labels)))
     sheets = [sheet(drawn(times, joints, picks, labels, boxes), args.columns)] if args.png else []
     if args.beside:
-        t2, j2 = fbx.take(args.beside)
-        t2 = t2 - t2[0]
-        p2 = picked(t2, 0.0, math.inf, max(float(t2[-1]) / max(len(picks), 1), 1e-3))[:len(picks)]
-        print('\n'.join(table(t2, posed(t2, j2), p2)))
-        sheets += [sheet(drawn(t2, j2, p2, [os.path.basename(args.beside)] * len(t2)), args.columns)] if args.png else []
+        sheets += _beside(args, len(picks))
     if args.png:
-        from PIL import Image
-        whole = Image.new('RGB', (max(s.size[0] for s in sheets), sum(s.size[1] for s in sheets)))
-        for k, part in enumerate(sheets):
-            whole.paste(part, (0, sum(s.size[1] for s in sheets[:k])))
-        whole.save(args.png)
+        _stacked(sheets, args.png)
     if args.gif:
         film = drawn(times, joints, picked(times, args.since, args.until, 1.0 / FILM_HZ), labels, boxes)
         film[0].save(args.gif, save_all=True, append_images=film[1:], duration=int(1e3 / FILM_HZ), loop=0)

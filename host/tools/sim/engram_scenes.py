@@ -153,102 +153,148 @@ def _stunt_far_from_rows(rows, stunt_key, t0, t1):
     return float(stunts.far(moved, ref, sig))
 
 
-def eval_chair(s, scene_name, combo, wobble):
-    """Run one pre-dock chair trial (`mount` x `dismount`) and return metrics plus world verdict."""
-    import numpy as np
-    from machine.body import figure
-    from machine.law import modal
+def scored(reasons, far, cost=FAR_COST):
+    """A trial's score, 100 as its take moved, less `cost` a unit of distance in its logarithm; 0 where it failed."""
+    return round(100.0 * math.exp(-cost * max(0.0, far)) if (not reasons and not math.isnan(far)) else 0.0, 2)
+
+
+def running(s):
+    """Whether the robot of session `s` has neither fallen nor been laid anew."""
+    return s['fallen_at'] is None and s['epoch'] == 0
+
+
+class _Seat:
+
+    """A chair's seat under the robot: how the chair tips, how far in the pelvis sits, what the seat and the soles bear, how
+    fast the joints go while the sit is held."""
+
+    def __init__(self, g, scene_name):
+        import numpy as np
+        from machine.body import figure
+        from machine.law import modal
+        self.g, self.w = g, g['world']
+        m = self.w.model
+        self.gid, _gname = chair_geom(m, scene_name)
+        self.bid = int(m.geom_bodyid[self.gid])
+        ids = lambda *names: {m.body(n).id for n in names}
+        self.feet = ids('left_foot', 'left_toes', 'right_foot', 'right_toes')
+        self.seat_parts = ids('pelvis', 'left_thigh', 'right_thigh')
+        self.hands = ids('left_hand', 'left_fingers', 'right_hand', 'right_fingers')
+        self.pelvis = m.body('pelvis').id
+        self.dofs = [int(m.jnt_dofadr[m.joint(jn).id]) for jn in figure.JOINTS]
+        self.weight, self.force = float(g['fr'][modal.WEIGHT]), np.zeros(6)
+        self.tilt = self.qvel = self.soles = 0.0
+        self.front = self.seat_up = math.inf
+
+    def seat_turn(self):
+        """The seat's turn, its tilt off level kept."""
+        sR = self.w.data.geom_xmat[self.gid].reshape(3, 3)
+        self.tilt = max(self.tilt, math.degrees(math.acos(max(-1.0, min(1.0, float(sR[1, 1]))))))
+        return sR
+
+    def _bears(self, i):
+        """(what contact `i` lays on the soles from the floor, what on the seat from the robot), N."""
+        m, d = self.w.model, self.w.data
+        c = d.contact[i]
+        b1, b2 = int(m.geom_bodyid[c.geom1]), int(m.geom_bodyid[c.geom2])
+        other = self.seat_parts | self.feet | self.hands
+        sole = b1 in self.feet and b2 not in other or b2 in self.feet and b1 not in other
+        seat = b1 in self.seat_parts and b2 == self.bid or b2 in self.seat_parts and b1 == self.bid
+        if not sole and not seat:
+            return 0.0, 0.0
+        self.w._mj.mj_contactForce(m, d, i, self.force)
+        return (abs(float(self.force[0])) if sole else 0.0), (abs(float(self.force[0]) * float(c.frame[1])) if seat else 0.0)
+
+    def note_hold(self, sR, late):
+        """A moment of the hold: how far in the robot sits, what bears it, and, `late` enough, how fast its joints go."""
+        import numpy as np
+        m, d = self.w.model, self.w.data
+        pel = sR.T @ (d.xpos[self.pelvis] - d.geom_xpos[self.gid])
+        self.front = min(self.front, float(pel[2] + m.geom_size[self.gid][2]))
+        soles_n = seat_up = 0.0
+        for i in range(d.ncon):
+            on_soles, on_seat = self._bears(i)
+            soles_n, seat_up = soles_n + on_soles, seat_up + on_seat
+        self.soles = max(self.soles, soles_n)
+        self.seat_up = min(self.seat_up, seat_up / self.weight)
+        if late:
+            self.qvel = max(self.qvel, float(np.abs(d.qvel[self.dofs]).max()))
+
+    def seat_faults(self):
+        """What of the sit is past its bounds, in order."""
+        return [name for name, past in (
+            ('shallow_seat', self.front < SEAT_IN_M), ('foot_load', self.soles >= 1.5), ('low_seat_load', self.seat_up < SEATED),
+            ('chair_tilt', self.tilt >= 6.0), ('spasm', self.qvel >= SPASM_RAD_S)) if past]
+
+
+class _Moved:
+
+    """A trial's hands' track and look rows as `record_step` keeps them, its programs' entries' jumps."""
+
+    def __init__(self, g, w, hands_id):
+        self.g, self.w, self.hands, self.rows, self.track = g, w, hands_id, [], []
+        self.told_at, self.entered, self.jump = -math.inf, None, 0.0
+
+    def note_pass(self, rows=True):
+        """The pass just stepped, its look row kept where `rows`."""
+        self.told_at, self.entered, self.jump = record_step(
+            self.g, self.w, self.hands, self.rows if rows else None, self.track, self.told_at, self.entered, jump=self.jump,
+            track_jump=True)
+
+
+def _sat_down(s, seat, moved, max_s):
+    """The robot stepped till its sit is held 2.5 s, or for `max_s`, or to its fall: when the hold began, None where none."""
     from machine.process import sprung, worker
-
-    g, w, m, d, hands_id = prep_trial(s, combo, wobble)
-    gid, _gname = chair_geom(m, scene_name)
-    bid = int(m.geom_bodyid[gid])
-    feet_ids = {m.body(n).id for n in ('left_foot', 'left_toes', 'right_foot', 'right_toes')}
-    seat_parts = {m.body(n).id for n in ('pelvis', 'left_thigh', 'right_thigh')}
-    hand_ids = {m.body(n).id for n in ('left_hand', 'left_fingers', 'right_hand', 'right_fingers')}
-    pelvis_id = m.body('pelvis').id
-    robot_dofs = [int(m.jnt_dofadr[m.joint(jn).id]) for jn in figure.JOINTS]
-    wt, f6 = float(g['fr'][modal.WEIGHT]), np.zeros(6)
-
-    t0 = float(g['t'])
-    worker.apply(s, {'say': 'sit_chair'})
-    hold_s, max_sit_s, max_rise_s = 2.5, (SIT_S if scene_name != 'lodge_chair_dock' else LODGE_SIT_S), 10.0
-    t_hold = None
-    ch_tilt_max = qvel_hold = soles_max = handover_jump = 0.0
-    pel_front_min = seat_up_min = math.inf
-    rows, track, told_at, prev_played_at = [], [], -math.inf, None
-
-    while g['t'] < t0 + max_sit_s and s['fallen_at'] is None and s['epoch'] == 0:
+    g, t0, t_hold, hold_s = s['g'], float(s['g']['t']), None, 2.5
+    while g['t'] < t0 + max_s and running(s):
         worker.stepped(s)
-        told_at, prev_played_at, handover_jump = record_step(
-            g, w, hands_id, rows, track, told_at, prev_played_at, jump=handover_jump, track_jump=True)
-        sR = d.geom_xmat[gid].reshape(3, 3)
-        ch_tilt_max = max(ch_tilt_max, math.degrees(math.acos(max(-1.0, min(1.0, float(sR[1, 1]))))))
+        moved.note_pass()
+        sR = seat.seat_turn()
         if t_hold is None and sprung.doing(g) == 'seated' and g.get('played') is None:
             t_hold = float(g['t'])
         if t_hold is not None:
             if g['t'] >= t_hold + hold_s:
                 break
             if g['n'] % 10 == 0:
-                pel = sR.T @ (d.xpos[pelvis_id] - d.geom_xpos[gid])
-                pel_front_min = min(pel_front_min, float(pel[2] + m.geom_size[gid][2]))
-                soles_n = seat_up = 0.0
-                for i in range(d.ncon):
-                    c = d.contact[i]
-                    b1, b2 = int(m.geom_bodyid[c.geom1]), int(m.geom_bodyid[c.geom2])
-                    if ((b1 in feet_ids and b2 not in seat_parts and b2 not in feet_ids and b2 not in hand_ids)
-                            or (b2 in feet_ids and b1 not in seat_parts and b1 not in feet_ids and b1 not in hand_ids)):
-                        w._mj.mj_contactForce(m, d, i, f6)
-                        soles_n += abs(float(f6[0]))
-                    if (b1 in seat_parts and b2 == bid) or (b2 in seat_parts and b1 == bid):
-                        w._mj.mj_contactForce(m, d, i, f6)
-                        seat_up += abs(float(f6[0]) * float(c.frame[1]))
-                soles_max = max(soles_max, soles_n)
-                seat_up_min = min(seat_up_min, seat_up / wt)
-                if g['t'] >= t_hold + 0.5:
-                    qvel_hold = max(qvel_hold, float(np.abs(d.qvel[robot_dofs]).max()))
+                seat.note_hold(sR, g['t'] >= t_hold + 0.5)
+    return t_hold
 
+
+def _rose_up(s, seat, moved):
+    """The rise said and stepped: whether the robot stood on its soles within 10 s."""
+    from machine.process import sprung, worker
+    g = s['g']
+    worker.apply(s, {'say': 'rise_chair'})
+    t_r0 = float(g['t'])
+    while g['t'] < t_r0 + 10.0 and running(s):
+        worker.stepped(s)
+        moved.note_pass(rows=False)
+        seat.seat_turn()
+        if sprung.doing(g) in ('stand', 'rest') and g.get('played') is None:
+            if g['t'] >= t_r0 + 1.0 and sum(g['loads']) / seat.weight >= RISEN:
+                return True
+    return False
+
+
+def eval_chair(s, scene_name, combo, wobble):
+    """Run one pre-dock chair trial (`mount` x `dismount`) and return metrics plus world verdict."""
+    from machine.process import worker
+
+    g, w, _m, _d, hands_id = prep_trial(s, combo, wobble)
+    seat, moved, t0 = _Seat(g, scene_name), _Moved(g, w, hands_id), float(g['t'])
+    worker.apply(s, {'say': 'sit_chair'})
+    t_hold = _sat_down(s, seat, moved, SIT_S if scene_name != 'lodge_chair_dock' else LODGE_SIT_S)
     t_sit_end = float(g['t'])
-    rose_ok = False
-    if s['fallen_at'] is None and t_hold is not None:
-        worker.apply(s, {'say': 'rise_chair'})
-        t_r0 = float(g['t'])
-        while g['t'] < t_r0 + max_rise_s and s['fallen_at'] is None and s['epoch'] == 0:
-            worker.stepped(s)
-            _, prev_played_at, handover_jump = record_step(
-                g, w, hands_id, None, track, told_at, prev_played_at, jump=handover_jump, track_jump=True)
-            sR = d.geom_xmat[gid].reshape(3, 3)
-            ch_tilt_max = max(ch_tilt_max, math.degrees(math.acos(max(-1.0, min(1.0, float(sR[1, 1]))))))
-            if sprung.doing(g) in ('stand', 'rest') and g.get('played') is None:
-                rise_soles = sum(g['loads']) / wt
-                if g['t'] >= t_r0 + 1.0 and rise_soles >= RISEN:
-                    rose_ok = True
-                    break
+    rose_ok = s['fallen_at'] is None and t_hold is not None and _rose_up(s, seat, moved)
 
-    reasons = []
-    if s['fallen_at'] is not None or s['epoch'] != 0:
-        reasons.append('fell')
-    if t_hold is None:
-        reasons.append('no_hold')
-    if pel_front_min < SEAT_IN_M:
-        reasons.append('shallow_seat')
-    if soles_max >= 1.5:
-        reasons.append('foot_load')
-    if seat_up_min < SEATED:
-        reasons.append('low_seat_load')
-    if ch_tilt_max >= 6.0:
-        reasons.append('chair_tilt')
-    if qvel_hold >= SPASM_RAD_S:
-        reasons.append('spasm')
-    if not rose_ok:
-        reasons.append('rise_failed')
-    far_sit = _stunt_far_from_rows(rows, 'stand_to_sit', t0, t_sit_end)
-    score = round(100.0 * math.exp(-FAR_COST * max(0.0, far_sit)) if (not reasons and not math.isnan(far_sit)) else 0.0, 2)
+    reasons = (([] if running(s) else ['fell']) + (['no_hold'] if t_hold is None else []) + seat.seat_faults()
+               + ([] if rose_ok else ['rise_failed']))
+    far_sit = _stunt_far_from_rows(moved.rows, 'stand_to_sit', t0, t_sit_end)
     return {
-        'ok': not reasons, 'reasons': reasons, 'stunt_far': far_sit, 'score': score,
-        'handover_deg': handover_jump, 'jerk': hand_jerk(track),
-        'seat_depth_m': round(float(pel_front_min if pel_front_min < UNREAD_M else -1.0), 3),
-        'chair_tilt_deg': round(ch_tilt_max, 2),
+        'ok': not reasons, 'reasons': reasons, 'stunt_far': far_sit, 'score': scored(reasons, far_sit),
+        'handover_deg': moved.jump, 'jerk': hand_jerk(moved.track),
+        'seat_depth_m': round(float(seat.front if seat.front < UNREAD_M else -1.0), 3),
+        'chair_tilt_deg': round(seat.tilt, 2),
     }
 
 
@@ -264,17 +310,12 @@ def eval_bed(s, combo, wobble):
     robot_own = np.array([edge.rooted(m, b, w.pelvis) for b in range(m.nbody)], int)
     robot_own[[m.body(n).id for n in edge.INSOLES]] = 2
     kinds = {m.body(n).id: k for n, k in scenarios.BEARS.items()}
-    force = np.zeros(6)
-
-    t0 = float(g['t'])
+    force, moved, t0 = np.zeros(6), _Moved(g, w, hands_id), float(g['t'])
     worker.apply(s, {'say': 'lie_bed'})
     bore_bed, ended_bed, ended_soles = 0.0, 0.0, 0.0
-    rows, track, told_at = [], [], -math.inf
-    handover_jump, prev_played_at = 0.0, None
-    while g['t'] < t0 + 15.0 and s['fallen_at'] is None and s['epoch'] == 0:
+    while g['t'] < t0 + 15.0 and running(s):
         worker.stepped(s)
-        told_at, prev_played_at, handover_jump = record_step(
-            g, w, hands_id, rows, track, told_at, prev_played_at, jump=handover_jump, track_jump=True)
+        moved.note_pass()
         if g['n'] % 10 == 0:
             now, _ = scenarios.borne(w, robot_own, kinds, force)
             ended_bed, ended_soles = now.get('bed', 0.0), now.get('soles', 0.0)
@@ -283,20 +324,13 @@ def eval_bed(s, combo, wobble):
     qw, qx, qy, qz = (float(v) for v in d.qpos[3:7])
     rolled = abs(math.degrees(math.atan2(2.0 * (qw * qz + qx * qy),
                                          math.hypot(1.0 - 2.0 * (qy * qy + qz * qz), 2.0 * (qx * qz - qw * qy)))))
-    reasons = []
-    if s['fallen_at'] is not None or s['epoch'] != 0:
-        reasons.append('fell')
-    if bore_bed < scenarios.HELD_S:
-        reasons.append('insufficient_bed_hold')
-    if ended_bed <= ended_soles:
-        reasons.append('not_lain_on_bed')
-    if rolled > math.degrees(modal.LIST_RAD):
-        reasons.append('excess_roll')
-    far_bed = _stunt_far_from_rows(rows, 'lying_down_from_sitting', t0, float(g['t']))
-    score = round(100.0 * math.exp(-FAR_COST * max(0.0, far_bed)) if (not reasons and not math.isnan(far_bed)) else 0.0, 2)
+    reasons = [name for name, past in (
+        ('fell', not running(s)), ('insufficient_bed_hold', bore_bed < scenarios.HELD_S),
+        ('not_lain_on_bed', ended_bed <= ended_soles), ('excess_roll', rolled > math.degrees(modal.LIST_RAD))) if past]
+    far_bed = _stunt_far_from_rows(moved.rows, 'lying_down_from_sitting', t0, float(g['t']))
     return {
-        'ok': not reasons, 'reasons': reasons, 'stunt_far': far_bed, 'score': score,
-        'handover_deg': handover_jump, 'jerk': hand_jerk(track),
+        'ok': not reasons, 'reasons': reasons, 'stunt_far': far_bed, 'score': scored(reasons, far_bed),
+        'handover_deg': moved.jump, 'jerk': hand_jerk(moved.track),
         'bed_bore_s': round(bore_bed, 2), 'rolled_deg': round(rolled, 1),
     }
 
@@ -333,9 +367,8 @@ def eval_crouch(s, combo, wobble):
     if not recovered:
         reasons.append('incomplete_rise')
     far_crouch = _stunt_far_from_rows(rows, 'crouching_down', t0, t_mid)
-    score = round(100.0 * math.exp(-CROUCH_FAR_COST * max(0.0, far_crouch)) if (not reasons and not math.isnan(far_crouch)) else 0.0, 2)
     return {
-        'ok': not reasons, 'reasons': reasons, 'stunt_far': far_crouch, 'score': score,
+        'ok': not reasons, 'reasons': reasons, 'stunt_far': far_crouch, 'score': scored(reasons, far_crouch, CROUCH_FAR_COST),
         'handover_deg': 0.0, 'jerk': hand_jerk(track), 'drop_m': round(drop, 3),
     }
 
@@ -360,8 +393,7 @@ def eval_turn(s, combo, wobble):
     if abs(dyaw) < 15.0:
         reasons.append('insufficient_turn')
     far_turn = _stunt_far_from_rows(rows, 'left_turn', t0, float(g['t']))
-    score = round(100.0 * math.exp(-FAR_COST * max(0.0, far_turn)) if (not reasons and not math.isnan(far_turn)) else 0.0, 2)
     return {
-        'ok': not reasons, 'reasons': reasons, 'stunt_far': far_turn, 'score': score,
+        'ok': not reasons, 'reasons': reasons, 'stunt_far': far_turn, 'score': scored(reasons, far_turn),
         'handover_deg': 0.0, 'jerk': hand_jerk(track), 'dyaw_deg': round(dyaw, 1),
     }

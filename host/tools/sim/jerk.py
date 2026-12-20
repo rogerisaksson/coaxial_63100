@@ -52,6 +52,18 @@ def peaks(name, t0, t1):
     return out, met
 
 
+def _told(got):
+    """The table: the robot's steady walk's jerks, each transition's as shares of them, and the worst."""
+    from tools.sim import scenarios
+    walk = got['play_walk']['peaks']
+    print('%-16s %s' % ('steady walk', ' '.join('%10s' % s[:10] for s in scenarios.JERKED)))
+    print('%-16s %s' % ('m/s^3', ' '.join('%10.0f' % walk.get(s, 0.0) for s in scenarios.JERKED)))
+    shares = {n: [got[n]['peaks'].get(s, 0.0) / max(walk.get(s, 1.0), 1.0) for s in scenarios.JERKED] for n in TRANSITIONS}
+    for name, row in shares.items():
+        print('%-16s %s%s' % (name, ' '.join('%10.1f' % v for v in row), '' if got[name]['met'] else '  (goal missed)'))
+    print('the worst, of the robot\'s walk: %.1f' % max(max(row) for row in shares.values()))
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description=(__doc__ or '').splitlines()[0])
     parser.add_argument('--one', nargs=3, metavar=('NAME', 'FROM', 'TO'), help="one run's peaks, as JSON")
@@ -61,7 +73,6 @@ def main(argv=None):
         print(json.dumps({'peaks': got, 'met': met}))
         return 0
     from tools.dev import focus
-    from tools.sim import scenarios
     me = [sys.executable, '-X', 'utf8', os.path.abspath(__file__), '--one']
     jobs = [focus.Job('play_walk', me + ['play_walk', str(STEADY[0]), str(STEADY[1])], timeout=900.0)]
     jobs += [focus.Job(n, me + [n, '0', '99'], timeout=900.0) for n in TRANSITIONS]
@@ -69,15 +80,7 @@ def main(argv=None):
     for job, text, _code, _s in focus.relay(jobs):
         line = next((ln for ln in reversed((text or '').splitlines()) if ln.startswith('{')), None)
         got[job.name] = json.loads(line) if line else {'peaks': {}, 'met': False}
-    walk = got['play_walk']['peaks']
-    print('%-16s %s' % ('steady walk', ' '.join('%10s' % s[:10] for s in scenarios.JERKED)))
-    print('%-16s %s' % ('m/s^3', ' '.join('%10.0f' % walk.get(s, 0.0) for s in scenarios.JERKED)))
-    for name in TRANSITIONS:
-        p = got[name]['peaks']
-        print('%-16s %s%s' % (name, ' '.join('%10.1f' % (p.get(s, 0.0) / max(walk.get(s, 1.0), 1.0))
-                                             for s in scenarios.JERKED), '' if got[name]['met'] else '  (goal missed)'))
-    worst = max(got[n]['peaks'].get(s, 0.0) / max(walk.get(s, 1.0), 1.0) for n in TRANSITIONS for s in scenarios.JERKED)
-    print('the worst, of the robot\'s walk: %.1f' % worst)
+    _told(got)
     return 0
 
 

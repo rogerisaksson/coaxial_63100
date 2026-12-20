@@ -87,6 +87,20 @@ def frame_from_y(x_ref, y_axis):
     return np.stack([x, y, z], axis=-1)
 
 
+def _foot(f_vec, height):
+    """A foot's frames by its way `f_vec` in the path's, off its own flat: how it lies while its ankle's `height` is
+    lowest."""
+    pitch = np.arcsin(np.clip(f_vec[:, 1], -1.0, 1.0))
+    low_mask = height <= np.percentile(height, LOW_PERCENTILE)
+    flat_pitch = float(np.median(pitch[low_mask])) if np.any(low_mask) else float(np.median(pitch))
+    flat_yaw = float(np.median(f_vec[low_mask, 0])) if np.any(low_mask) else float(np.median(f_vec[:, 0]))
+    dp, dyaw = pitch - flat_pitch, f_vec[:, 0] - flat_yaw
+    z_foot = norm(np.stack([dyaw, np.sin(dp), np.cos(dp)], axis=1))
+    x_foot = norm(np.cross(np.broadcast_to(np.array([0.0, 1.0, 0.0]), f_vec.shape), z_foot))
+    y_foot = norm(np.cross(z_foot, x_foot))
+    return np.stack([x_foot, y_foot, z_foot], axis=-1)
+
+
 def anatomical_frames(times, joints_places):
     """Build rig-invariant intrinsic anatomical SO(3) frames in the walker's path frame,
     along with path-integrated CoM progression `com_along` (m) and `leg` length L0 (m)."""
@@ -139,16 +153,7 @@ def anatomical_frames(times, joints_places):
         toe_p = np.asarray(joints_places.get(s + 'ToeBase', ankle_p + ahead * TOE_M), float)
         rots[s + 'UpLeg'] = frame_from_y(x_hips, in_path(hip_p - knee_p))
         rots[s + 'Leg'] = frame_from_y(x_hips, in_path(knee_p - ankle_p))
-        f_vec = norm(in_path(toe_p - ankle_p))
-        pitch = np.arcsin(np.clip(f_vec[:, 1], -1.0, 1.0))
-        low_mask = ankle_p[:, 1] <= np.percentile(ankle_p[:, 1], LOW_PERCENTILE)
-        flat_pitch = float(np.median(pitch[low_mask])) if np.any(low_mask) else float(np.median(pitch))
-        flat_yaw = float(np.median(f_vec[low_mask, 0])) if np.any(low_mask) else float(np.median(f_vec[:, 0]))
-        dp, dyaw = pitch - flat_pitch, f_vec[:, 0] - flat_yaw
-        z_foot = norm(np.stack([dyaw, np.sin(dp), np.cos(dp)], axis=1))
-        x_foot = norm(np.cross(np.broadcast_to(np.array([0.0, 1.0, 0.0]), f_vec.shape), z_foot))
-        y_foot = norm(np.cross(z_foot, x_foot))
-        rots[s + 'Foot'] = np.stack([x_foot, y_foot, z_foot], axis=-1)
+        rots[s + 'Foot'] = _foot(norm(in_path(toe_p - ankle_p)), ankle_p[:, 1])
     return com_along, v_along, rots, leg
 
 
@@ -171,22 +176,33 @@ def sample_rotations_at_phase(ref_phases, ref_rotations, target_phases):
     return ref_rotations[indices]
 
 
+def _period(sig, rate):
+    """A stride's samples by its left ankle's autocorrelation, its half's where two strides were read as one; 0 without."""
+    d = sig['ankleLeft'] - sig['ankleLeft'].mean()
+    lags = range(int(0.5 * rate), min(len(d) - 2, int(2.5 * rate)))
+    acf = lambda k: float(d[:-k] @ d[k:]) / (len(d) - k)
+    period = max(lags, key=acf, default=0)
+    if period >= int(TWO_S * rate) and (period // 2) in lags and acf(period // 2) >= HALF_SHARE * acf(period):
+        period //= 2
+    return period
+
+
+def _lands(ankle, period, rate, count):
+    """The samples an ankle lands at, within the first `count`."""
+    w, soft = max(2, int(normal.PEAK_SHARE * period)), 2 * int(rate / normal.SOFT_HZ) + 1
+    return [i for i in normal.peaks(normal.mean(ankle, soft), w) if i < count]
+
+
 def stride_pairs(times, joints_places, xi_star):
     """Detect valid steady-state (start, end) LeftFoot heel-strike index pairs."""
     if not joints_places or 'LeftUpLeg' not in joints_places or len(times) < 10:
         return []
     sig, rate, _leg, _looped = normal.signals(times, joints_places)
-    d = sig['ankleLeft'] - sig['ankleLeft'].mean()
-    lags = range(int(0.5 * rate), min(len(d) - 2, int(2.5 * rate)))
-    acf = lambda k: float(d[:-k] @ d[k:]) / (len(d) - k)
-    period = max(lags, key=acf, default=0)
+    period = _period(sig, rate)
     if not period:
         return []
-    if period >= int(TWO_S * rate) and (period // 2) in lags and acf(period // 2) >= HALF_SHARE * acf(period):
-        period //= 2
-    w, soft = max(2, int(normal.PEAK_SHARE * period)), 2 * int(rate / normal.SOFT_HZ) + 1
-    lands_l = [i for i in normal.peaks(normal.mean(sig['ankleLeft'], soft), w) if i < len(xi_star)]
-    lands_r = [i for i in normal.peaks(normal.mean(sig['ankleRight'], soft), w) if i < len(xi_star)]
+    lands_l = _lands(sig['ankleLeft'], period, rate, len(xi_star))
+    lands_r = _lands(sig['ankleRight'], period, rate, len(xi_star))
     pairs = []
     for a, b in zip(lands_l, lands_l[1:]):
         if not (STRIDE_FROM * period <= (b - a) <= STRIDE_TO * period):
@@ -256,7 +272,7 @@ def robot_phase(xi_rob, rob_joints, robot_times, phase_canon, canon_rots, rob_ro
 
 
 def compute_gvs(ref_times, ref_com, ref_rots, robot_times, robot_com, robot_rots,
-                joints=EVAL_JOINTS, leg=L0_DEFAULT, ref_joints=None, rob_joints=None):
+                joints=EVAL_JOINTS, *, leg=L0_DEFAULT, ref_joints=None, rob_joints=None):
     """Compute Gait Variable Score (GVS) for each joint and aggregate Gait Profile Score (GPS).
     Returns (gvs_dict, gps_score)."""
     phase_canon, canon_rots, d_xi = canonical_stride(
