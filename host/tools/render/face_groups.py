@@ -36,7 +36,7 @@ def rebuild_single_group(grps, pid, fast_proxy=False):
     elif pid == 'forehead-wings':
         grps[pid] = face_delta.pack_id_group(pid, fl.front_plate('TIARA_LOOP', fl.eval_wing_z, fh.AMBER_GOLD, fh.AMBER_DARK, 0.68, 3.6), ht_v)
     elif pid == 'face-outer-cheeks':
-        zy = fr.canon_tris_to_head(fl.csg.extrude(fl.csg.filleted2d(fl.csg.box2d((148.0, 153.0), (-26.0, -22.0)), r=0.6), a=55.8, b=57.8, axis=0, colour=fh.CHASSIS_CF, chamfer=0.3).tris())
+        zy = fl.cheek_lug()
         grps[pid] = face_delta.pack_id_group(pid, fl.front_plate('OCHEEK_L_LOOP', fl.eval_ocheek_z, bd=0.72, th=3.7) + zy + fl.front_plate('OCHEEK_R_LOOP', fl.eval_ocheek_z, bd=0.72, th=3.7) + fh.mirror_x(zy), ht_v)
     elif pid == 'face-oled-mouth':
         op = fr.camera_ray_planar_panel(fcon.active_loop('MOUTH_LOOP'), fr.CANONICAL_CAMERAS['front'], fl.eval_mouth_z, bevel_outset_px=2.8, bevel_depth_mm=0.66, thickness_mm=2.8, col=fh.MOUTH_SCREEN, rim_col=fh.CRANIUM_RIM, corner_r_px=6.6)

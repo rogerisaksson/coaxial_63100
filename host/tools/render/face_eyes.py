@@ -15,15 +15,16 @@ UP, SPUR_PX = 4, 20
 LID_AT = (0.2, 0.35, 0.5, 0.65, 0.8)
 
 
-#: How far the picture is smoothed before its dark is told (px); the corners, this share of the opening at either end.
-SOFT_PX, CORNERS = 0.7, 0.15
+#: The corners of an opening: this share of its width at either end.
+CORNERS = 0.15
 
 
 def opening(L, box):
     """The eye opening in luminance picture L within `box`: the dark through the box's centre at half way between
     the plate's white and the eye's dark, holes filled, the seam grooves cut off; a mask UP times finer."""
+    from tools.render import face_diffs as fdf
     u0, u1, v0, v1 = box
-    sub = nd.gaussian_filter(np.asarray(L, float)[v0:v1, u0:u1], SOFT_PX)
+    sub = nd.gaussian_filter(np.asarray(L, float)[v0:v1, u0:u1], fdf.SOFT_PX)
     big = np.asarray(nd.zoom(sub, UP, order=3, mode='nearest', grid_mode=True), float)
     dark = big < 0.5 * (np.percentile(sub, 90) + np.percentile(sub, 8))
     found: Any = nd.label(dark)

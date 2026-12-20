@@ -46,7 +46,7 @@ def pictures(ref_dir):
             lum[name] = rgb @ np.array([0.299, 0.587, 0.114])
             if name == 'front':
                 plates = fse.split(rgb, fse.traced(rgb.shape[:2]))
-    dark = nd.gaussian_filter(lum['persp'], 0.8) < fse.DARK
+    dark = nd.gaussian_filter(lum['persp'], fse.SOFT_PX) < fse.DARK
     res: Any = nd.label(dark)
     small = np.isin(res[0], 1 + np.nonzero(nd.sum(dark, res[0], range(1, int(res[1]) + 1)) <= HOLE_PX[1])[0])
     return lum['front'], plates, lum['persp'], ~dark | small
@@ -110,7 +110,7 @@ def edges(front, persp, z_of):
 def _holes(lum, mask):
     """The dark holes' centres (u, v) in a plate, or in a whole picture's light."""
     from tools.render import face_seams as fse
-    res: Any = nd.label(np.asarray(nd.binary_erosion(mask, iterations=3), bool) & (nd.gaussian_filter(lum, 0.8) < fse.DARK + 10.0))
+    res: Any = nd.label(np.asarray(nd.binary_erosion(mask, iterations=3), bool) & (nd.gaussian_filter(lum, fse.SOFT_PX) < fse.DARK + 10.0))
     lab, ks = res[0], range(1, int(res[1]) + 1)
     return [c[::-1] for c, a in zip(nd.center_of_mass(mask, lab, ks), nd.sum(np.ones_like(lum), lab, ks)) if HOLE_PX[0] <= a <= HOLE_PX[1]]
 

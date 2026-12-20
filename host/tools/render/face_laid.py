@@ -8,6 +8,7 @@ if __package__ in (None, ''):
     sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 
 from tools.render import csg, face_contours as fcon, face_cranium as fc, face_cut as fcut, face_facets as ff, face_flush as fflush, face_hull as fhull, face_lids as flid, face_nose as fnose, face_ray as fr, face_rim as frim, knee_loads as kl, neck_laid as nl  # noqa: E402
+from tools.render.face_calibration import MID_PX  # noqa: E402
 from tools.render.face_honeycomb import (
     AMBER_DARK, AMBER_GOLD, BAFFLE_DARK, BOLT_RIM, CHASSIS_CF, CRANIUM_RIM, EAR_POD, FRAME_VOID, HEX_DARK, SHELL_CF, mirror_x,
     np_mod, rev, shell_patch, socket_bolt,
@@ -242,14 +243,19 @@ def _nostril_bores(holes, ez, cam, axis, design_ry_px=8.6):
     return tuple(out)
 
 
+def cheek_lug():
+    """The left outer cheek's lug on the chassis; known(form: its box, canonical mm)."""
+    return fr.canon_tris_to_head(csg.extrude(csg.filleted2d(csg.box2d((148.0, 153.0), (-26.0, -22.0)), r=0.6), a=55.8, b=57.8, axis=0, colour=CHASSIS_CF, chamfer=0.3).tris())
+
+
 @fc.cached_panel
 def cheek_and_nose_panels():
     """The inner and outer cheeks, the nose and the pillars beside the eyes; known(form: the cheeks', the nose's and
     the eye pillars' plates and lugs, mm, their cells and bolts, side px)."""
     p, fcam, fp = fc.cfg(), fr.CANONICAL_CAMERAS['front'], front_plate
-    zlug = fr.canon_tris_to_head(csg.extrude(csg.filleted2d(csg.box2d((148.0, 153.0), (-26.0, -22.0)), r=0.6), a=55.8, b=57.8, axis=0, colour=CHASSIS_CF, chamfer=0.3).tris())
+    zlug = cheek_lug()
     sx = p.get('nose_wx', 1.000)
-    n_lp = [(450.0 + (px - 450.0) * sx, py) for px, py in fcon.active_loop('NOSE_LOOP')]
+    n_lp = [(MID_PX + (px - MID_PX) * sx, py) for px, py in fcon.active_loop('NOSE_LOOP')]
     n_hl = ff.sculpt_nose_holes(fcon.active_holes('NOSE_LOOP'), sx)
     s = fc.sstep
     e_ic, e_oc = plate_z('face-inner-cheeks'), plate_z('face-outer-cheeks')

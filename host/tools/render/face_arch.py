@@ -38,7 +38,7 @@ ARC_MM, ARC_END_MM, BAND_MM, FLANK = 50.0, 50.1, 0.6, 0.7
 
 def crown_tiara_arc_audit():
     """Measure the crown's front arc against the tiara's: radius ratio over |x| <= 50 mm and flank sag (mm)."""
-    off, op = fc.cfg()['crown_off'] + 2.05, []
+    off, op = fc.cfg()['crown_off'] + fc.PLATE_TOP_MM, []
     for s in np.linspace(fc.s_seam(5, 0.0), fc.s_seam(0, 0.0), 90):
         for c in np.linspace(0.0, fc.c_outer_arch(s), 61):
             p0, nn = fc.sample_crown_dome_mm(float(s), float(c))

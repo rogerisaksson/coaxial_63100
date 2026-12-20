@@ -7,6 +7,15 @@ from typing import Any
 CALIBRATION_PATH = pathlib.Path(__file__).with_name('face_calibration.json')
 
 
+#: The front picture's midline (px), about which the face is symmetric, and how far (px) an outline may be drawn off its
+#: trace there by straight lines.
+MID_PX, TRACE_PX = 450.0, 0.62
+#: The greatest difference one byte carries in a packed table or outline (-128 marks a wider one).
+BYTE = 126
+#: The variable of the environment that names the robot's build, and the build whose head this is.
+ROBOT_ENV, HEAD_BUILD = 'COAXIAL_ROBOT', 'gynoid_mesomorph_medium_coax'
+
+
 def load_calibration() -> dict[str, Any]:
     """Read `face_calibration.json` as `{tuning, contours_packed, panel_holes_px, seam_gaps_mm}`."""
     raw = json.loads(CALIBRATION_PATH.read_text(encoding='utf-8'))

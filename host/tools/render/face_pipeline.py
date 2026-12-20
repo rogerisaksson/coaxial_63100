@@ -16,7 +16,7 @@ if __package__ in (None, ''):
 import numpy as np  # noqa: E402
 
 from tools.render import (  # noqa: E402
-    face_audit as fa, face_built as fb, face_carve as fcv, face_contours as fcon,
+    face_audit as fa, face_built as fb, face_calibration as fcal, face_carve as fcv, face_contours as fcon,
     face_cranium as fc, face_delta as fd, face_groups as fgrp, face_hull as fhull,
     face_invariants as fi, face_laid as fl, face_print_opt as fpo, face_prints as fp, face_ray as fr,
 )
@@ -122,12 +122,12 @@ def _eval_silhouette_score(refs, grps, lr, ht, use_panels=True):
         need_p = bool(use_panels and rd['seg'])
         if not need_p and lr is not None:
             m1, cam1, centre = fr.gpu_camera_for(pid, ht, mult=1.0, cam_delta=fc.active_cam_delta(pid))
-            reach = float(np.linalg.norm(pos_id - np.asarray(centre, np.float32), axis=1).max()) + 0.05
+            reach = float(np.linalg.norm(pos_id - np.asarray(centre, np.float32), axis=1).max()) + fr.PAST_M
             d_id, _rgba = lr.raster(pos_id, nrm0, uv0, mat_id, idx_id, m1, cam1, centre, reach)
             cfg, pidx = d_id > 0.0, None
         else:
             _r, cfg, pidx, _i = fd.raster_canonical(None, pos_id, mat_id, pid, ht, lr)
-        h_cut = int(0.77 * rfg.shape[0])
+        h_cut = int(fd.HEAD_ROWS * rfg.shape[0])
         h_iou = float((rfg[:h_cut] & cfg[:h_cut]).sum() / max(1, (rfg[:h_cut] | cfg[:h_cut]).sum()))
         sil_xor = int((rfg[:h_cut] ^ cfg[:h_cut]).sum())
         head_ious.append(h_iou)
@@ -136,7 +136,7 @@ def _eval_silhouette_score(refs, grps, lr, ht, use_panels=True):
             p_vals = []
             for pk, mr in rd['seg'].items():
                 ti = pnames.index(pk) + 1
-                mc = fr.fill_interior_holes(pidx == ti, 38000) if pk in fd.HONEYCOMB_PARTS else (pidx == ti)
+                mc = fr.fill_interior_holes(pidx == ti, fd.CELLS_PX) if pk in fd.HONEYCOMB_PARTS else (pidx == ti)
                 p_vals.append(float((mr & mc).sum() / max(1, (mr | mc).sum())))
             if p_vals:
                 p_mean = float(sum(p_vals) / len(p_vals))
@@ -180,7 +180,7 @@ def _cand_delta_worker(pack):
     tag, cand, hull_json, loops_json, dirty_pids = pack
     if not dirty_pids:
         return tag, cand, {}
-    os.environ['COAXIAL_ROBOT'] = 'gynoid_mesomorph_medium_coax'
+    os.environ[fcal.ROBOT_ENV] = fcal.HEAD_BUILD
     os.environ['OPENBLAS_NUM_THREADS'] = '1'
     os.environ['FACE_TUNE_JSON'] = json.dumps(cand)
     os.environ['FACE_HULL_JSON'] = hull_json
@@ -208,7 +208,7 @@ def _auto_align_cameras(refs, cam_deltas, lr, ht, grps):
     out = {k: list(v) for k, v in cam_deltas.items()}
     for _vn, rd in refs.items():
         pid, rfg = rd['preset_id'], rd['fg']
-        h_cut = int(0.77 * rfg.shape[0])
+        h_cut = int(fd.HEAD_ROWS * rfg.shape[0])
         _r, cfg, _, _ = fd.raster_canonical(None, pos_id, mat_id, pid, ht, lr)
         ry, rx = np.nonzero(rfg[:h_cut])
         cy, cx = np.nonzero(cfg[:h_cut])
@@ -274,6 +274,10 @@ def _run_stage2(refs, base_grps, best, hull_j, loops_j, lr, ht, *, use_p, sc0, i
                 if stall >= int(pat) or scale < SCALE_LEAST:
                     break
     return best, base_grps, sc0, info0
+
+
+#: What a face's profile is called after its name.
+PROFILE_JSON = '_profile.json'
 
 
 def converge_face(ref_dir, out_dir, name=None, views=None, printer='bambu_p1s', max_rounds=12,
@@ -343,7 +347,7 @@ def converge_face(ref_dir, out_dir, name=None, views=None, printer='bambu_p1s', 
     metrics: dict[str, Any] = {**best_info, 'hull_clear': hull_ok, 'elapsed_s': round(time.perf_counter() - t_start, 2)}
     if full_audit:
         metrics['mesh_audit'], metrics['curvature'] = fa.mesh_and_seam_audit(), fi.curvature_fairness_audit()
-    prof_path = save_profile(out_p / f'{face_name}_profile.json', face_name, best, hull_data, loops, holes, mode, metrics=metrics, history=history)
+    prof_path = save_profile(out_p / (face_name + PROFILE_JSON), face_name, best, hull_data, loops, holes, mode, metrics=metrics, history=history)
 
     if bake:
         fp.bake_tuning_into_source(best)
@@ -378,7 +382,7 @@ def main(argv=None):
     ap.add_argument('--no-print', action='store_true')
     ap.add_argument('--bake', action='store_true')
     args = ap.parse_args(argv)
-    os.environ.setdefault('COAXIAL_ROBOT', 'gynoid_mesomorph_medium_coax')
+    os.environ.setdefault(fcal.ROBOT_ENV, fcal.HEAD_BUILD)
     res = converge_face(args.ref_dir, args.out_dir, name=args.name, printer=args.printer,
                         max_rounds=args.max_rounds, patience=args.patience, jobs=args.jobs,
                         export_print=not args.no_print, carve_rounds=args.carve_rounds, bake=args.bake)

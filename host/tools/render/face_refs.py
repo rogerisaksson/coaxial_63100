@@ -8,6 +8,7 @@ from PIL import Image
 from scipy import ndimage
 
 from tools.render import face_delta as fd
+from tools.render.face_delta_refs import STUDIO_RGBA
 
 #: Canonical view targets `(preset_id, (width, height), filename keywords)` for automatic reference discovery.
 VIEW_SPECS: dict[str, tuple[str, tuple[int, int], tuple[str, ...]]] = {
@@ -82,7 +83,7 @@ def extract_fg_rgba(img, target_size):
         canvas.paste(resized, ((tw - nw) // 2, (th - nh) // 2))
         src = canvas
     out_rgba = np.asarray(src, np.uint8)
-    bg_img = Image.new('RGBA', (tw, th), (18, 20, 24, 255))
+    bg_img = Image.new('RGBA', (tw, th), STUDIO_RGBA)
     bg_img.alpha_composite(src)
     return out_rgba, np.asarray(bg_img.convert('RGB'), np.uint8), (out_rgba[..., 3] > 127)
 

@@ -46,10 +46,8 @@ def _bd(m, n=1):
     return np.asarray(ndimage.binary_dilation(m, iterations=n), bool)
 
 
-#: How the crown's grey plates, the white and the dimmer amber are told in a reference picture (channels 0 to 255), and a
-#: white plate's inside: over INNER_LUM, off an edge that steps up by INNER_STEP.
-CROWN_LUM, CROWN_RB, SHELL_LUM, SHELL_RB = 54.0, 22.0, 98.0, 36.0
-DIM_R, DIM_RB, DIM_G, INNER_LUM, INNER_STEP = 58.0, 22.0, 22.0, 114.0, 34.0
+#: How the crown's grey plates and the dimmer amber are told in a reference picture (channels 0 to 255).
+CROWN_LUM, CROWN_RB, DIM_R, DIM_RB, DIM_G = 54.0, 22.0, 58.0, 22.0, 22.0
 #: The least piece of a crown plate and of the mandible's frame kept, and the largest hole filled in the frame and in a
 #: white or amber plate (px areas).
 CROWN_LEAST, JAW_LEAST, JAW_HOLES, PLATE_HOLES = 400, 280, 18000, 1600
@@ -62,7 +60,7 @@ def _crown_and_brows_aux(rgba, preset_id, base_seg):
     h, w = rgba.shape[:2]
     r, g, b, a = rgba[..., 0].astype(float), rgba[..., 1].astype(float), rgba[..., 2].astype(float), rgba[..., 3]
     fg, lum = a > 127, 0.299 * r + 0.587 * g + 0.114 * b
-    is_wh = fg & (lum > SHELL_LUM) & ((r - b) < SHELL_RB)
+    is_wh = fg & (lum > fcon.WHITE_LUM) & ((r - b) < fcon.WHITE_RB)
     is_am = fg & (r > DIM_R) & ((r - b) > DIM_RB) & (g > DIM_G) & (r > g * AMBER_RATIO)
     yy, xx = np.mgrid[0:h, 0:w]
     aux = {}
@@ -73,13 +71,13 @@ def _crown_and_brows_aux(rgba, preset_id, base_seg):
         aux['mandible'] = fr.fill_interior_holes(_large_comps(jf_el & (xx < 415), JAW_LEAST), JAW_HOLES) | fr.fill_interior_holes(_large_comps(jf_el & (xx > 481), JAW_LEAST), JAW_HOLES)
     elif preset_id == 'profile90':
         aux['crown'] = _large_comps(fg & (lum > CROWN_LUM) & ((r - b) < CROWN_RB) & (yy <= 202) & (xx >= 325) & (xx <= 805) & (~base_seg['forehead-wings']) & (~base_seg['temple-hex-bezels']), CROWN_LEAST)
-        wh_cut = is_wh & (~np.asarray(ndimage.grey_dilation(lum, size=(3, 3)) - lum > INNER_STEP, bool)) & (lum > INNER_LUM)
+        wh_cut = is_wh & (~np.asarray(ndimage.grey_dilation(lum, size=(3, 3)) - lum > fcon.INNER_STEP, bool)) & (lum > fcon.INNER_LUM)
         aux['face-brows'] = fr.fill_interior_holes(_bd(fcon.seeded_comp(wh_cut & (yy <= 338), 835, 290, 22, 0)) & is_wh & (yy <= 346), PLATE_HOLES)
     elif preset_id == 'threeQuarter':
         am_up = is_am & (xx >= 618) & (yy <= 295) & (~base_seg['temple-hex-bezels'])
         aux['forehead-wings'] = fcon.seeded_comp(am_up, 765, 185, 22, PLATE_HOLES)
         aux['crown'] = _large_comps(fg & (lum > CROWN_LUM) & ((r - b) < CROWN_RB) & (yy <= 198) & (~aux['forehead-wings']) & (~base_seg['temple-hex-bezels']), CROWN_LEAST)
-        wh_cut = is_wh & (~np.asarray(ndimage.grey_dilation(lum, size=(3, 3)) - lum > INNER_STEP, bool)) & (lum > INNER_LUM)
+        wh_cut = is_wh & (~np.asarray(ndimage.grey_dilation(lum, size=(3, 3)) - lum > fcon.INNER_STEP, bool)) & (lum > fcon.INNER_LUM)
         aux['face-brows'] = fr.fill_interior_holes(_bd(fcon.seeded_comp(wh_cut & (yy <= 338) & (xx <= 882), 775, 280, 24, 0)) & is_wh & (yy <= 345), PLATE_HOLES)
     return aux
 

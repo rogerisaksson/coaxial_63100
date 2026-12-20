@@ -5,9 +5,8 @@ from scipy import ndimage
 from scipy.spatial import KDTree
 
 from tools.render import face_ray as fr
+from tools.render.face_calibration import MID_PX, TRACE_PX
 
-#: The front picture's midline (px): the build is symmetric about it.
-MID_PX = 450.0
 #: Edges: split where the traced outline strays more than CORNER_PX from its chord, none shorter than EDGE_PX; fine
 #: enough that a chamfer (the display's 10 px facet where its sides turn) stays an edge of its own.
 CORNER_PX, EDGE_PX = 1.0, 6.0
@@ -59,10 +58,6 @@ def _left_half(lp):
     if path[:, 0].mean() > MID_PX:
         path = dense[[(i0 - k) % n for k in range((i0 - i1) % n)]]
     return np.vstack([on(i0), path, on(i1)])
-
-
-#: How far (px) an outline may be drawn off its trace by straight lines.
-TRACE_PX = 0.62
 
 
 def polygon(mask):

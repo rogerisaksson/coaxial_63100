@@ -15,7 +15,7 @@ from scipy import ndimage  # noqa: E402
 
 from tools.dev import token_budget  # noqa: E402
 from tools.render import (  # noqa: E402
-    face_audit, face_built, face_cranium as fc, face_delta_refs as _fdr,
+    face_audit, face_built, face_calibration as fcal, face_cranium as fc, face_delta_refs as _fdr,
     face_honeycomb as fh, face_laid as fl, face_ray as fr,
 )
 from tools.render.face_light import lights  # noqa: E402
@@ -57,6 +57,21 @@ _REF_CACHE = _fdr.REF_CACHE
 segment_reference_panels = _fdr.segment_reference_panels
 
 
+#: The share of a picture's height, from its top, that is head and not neck; the largest cell filled in a honeycomb part
+#: as one silhouette (px area); a pixel's alpha from CLEAR to SOLID is a silhouette's soft edge, left out; a raster's
+#: pixel under SHOWN in every channel shows nothing.
+HEAD_ROWS, CELLS_PX, CLEAR, SOLID, SHOWN = 0.77, 38000, 12, 244, 18.0
+#: The size the head must keep (mm): its crown's height, and the cranium's, the face's and the ears' greatest x.
+CROWN_MIN, CROWN_MAX, CRANIUM_MIN, CRANIUM_MAX = 220.0, 229.0, 84.0, 89.5
+FACE_MIN, FACE_MAX, EARS_MIN, EARS_MAX = 74.0, 82.0, 86.0, 91.5
+
+
+def sized(crown_mm, cran_x, face_x, ear_x):
+    """Whether the head keeps its size: its crown's height and its cranium's, face's and ears' greatest x (mm)."""
+    return (CROWN_MIN <= crown_mm <= CROWN_MAX and CRANIUM_MIN <= cran_x <= CRANIUM_MAX and FACE_MIN <= face_x <= FACE_MAX
+            and EARS_MIN <= ear_x <= EARS_MAX)
+
+
 def pack_id_group(pid, tris_list, shift):
     """Quantize `tris_list` via `.stl` float32 round-trip; tag dark bores on face plates as frame."""
     from coaxial.graphics import lit
@@ -78,9 +93,7 @@ SHEATH_RGB, AHEAD = (24, 26, 30), (0.0, 0.0, 0.02)
 
 def build_id_groups_stl():
     """`{pid: (pos_f32, mat_u32)}` of the `.stl`-quantized part groups, torso frame."""
-    from coaxial.graphics import lit
-    from coaxial.graphics.shapes import finer, loft
-    from tools.render.robot_worn import NECK_RINGS
+    from tools.render import face_neck
     nt, _hr, ht, *_r = fl.anchors()
     ht_v, nt_v = np.asarray(ht, float), np.asarray(nt, float)
     fp, cp, jp = fl.frontal_panels(), fl.cheek_and_nose_panels(), fl.lower_jaw_and_oled_panels()
@@ -92,10 +105,7 @@ def build_id_groups_stl():
     cup_l, cup_r = fl.eye_socket_cups()
     lin_l, lin_r = fl.cranial_liner_shells()
     nk = fc.neck_armor_panels()
-    # known(form: the worn neck's rings from foot to top and their step, the sheath's poles, m)
-    c_sh, tr_sh, _u, _m = loft(finer(NECK_RINGS, -0.040, 0.048, 0.004), lit.paint(SHEATH_RGB), poles=(-0.044, 0.050))
-    c_sh[:, 0] *= 0.38                           # known(form: the sheath's width, a share of the worn neck's)
-    c_sh[:, 2] = c_sh[:, 2] * 0.38 - 0.022       # known(form: the sheath's depth, such a share, and how far back it stands, m)
+    c_sh, tr_sh = face_neck.sheath()
     sheath = [(c_sh[t], SHEATH_RGB) for t in tr_sh]
     wings_t = fp.get('brow_amber_tiara') or (fp.get('brow_amber_arch_L', []) + fp.get('brow_amber_arch_R', []))
 
@@ -136,10 +146,6 @@ def build_id_tris_stl():
 cam_delta_for = fc.active_cam_delta
 
 
-#: A raster's pixel under this in every channel shows nothing.
-SHOWN = 18.0
-
-
 def raster_canonical(lit_pack, pos_id, mat_id, preset_id, ht, lr):
     from coaxial.graphics import lit
     cd = cam_delta_for(preset_id)
@@ -147,7 +153,7 @@ def raster_canonical(lit_pack, pos_id, mat_id, preset_id, ht, lr):
     w, h = cam1['width'], cam1['height']
     idx_id = np.arange(len(pos_id), dtype=np.uint32).reshape(-1, 3)
     uv0 = np.zeros((len(pos_id), 2), np.float32)
-    reach = float(np.linalg.norm(pos_id - np.asarray(centre, np.float32), axis=1).max()) + 0.05
+    reach = float(np.linalg.norm(pos_id - np.asarray(centre, np.float32), axis=1).max()) + fr.PAST_M
     nrm_cam = np.broadcast_to(
         (np.asarray(m1, np.float32).reshape(3, 3).T @ np.array([0.0, 0.0, 1.0], np.float32))[None, :],
         pos_id.shape,
@@ -186,8 +192,6 @@ _save_png, _save_full_res_diffs = _fdr.save_png, _fdr.save_full_res_diffs
 
 #: The face's part of a picture: above this share of its height in front, past this share of its width from the side.
 FRONT_SHARE, SIDE_SHARE = 0.62, 0.36
-#: A pixel's alpha from CLEAR to SOLID is the silhouette's soft edge, left out.
-CLEAR, SOLID = 12, 244
 #: How a pixel is told white and amber along the seams (channels 0 to 255): its brightest channel, its red over its blue
 #: at most; its red, its red over its blue.
 WHITE_TOP, WHITE_RB, AMBER_R, AMBER_RB = 110.0, 36.0, 68.0, 26.0
@@ -220,8 +224,7 @@ def measure(ref_dir, out_dir=None, tag='current', prev_json=None, use_gpu=True, 
                                  for k in ('left_ear_mic', 'left_temporal', 'left_maxilla'))
         crown_mm = round(1e3 * float(np.vstack([t for t, _ in neu['cranium_dome']])[:, 1].max()), 2)
         chk = {'ok': True, 'crown_mm': crown_mm} if fast_check else face_built.checked()
-        bounds_ok = (bool(chk['ok']) and 220.0 <= chk['crown_mm'] <= 229.0
-                     and 84.0 <= cran_x <= 89.5 and 74.0 <= face_x <= 82.0 and 86.0 <= ear_x <= 91.5)
+        bounds_ok = bool(chk['ok']) and sized(chk['crown_mm'], cran_x, face_x, ear_x)
         pos_id, mat_id = build_id_tris_stl()
         lit_pack = None if (fast_check and out_dir is None) else face_built.lit_mesh(
             {k: v for k, v in face_built.posed('neutral').items() if not k.startswith('mount_')})
@@ -232,7 +235,7 @@ def measure(ref_dir, out_dir=None, tag='current', prev_json=None, use_gpu=True, 
         ref_rgb, ref_fg, seg = rd['rgb'], rd['fg'], rd['seg']
         cad_rgb, cad_fg, part_idx, _id_vis = raster_canonical(lit_pack, pos_id, mat_id, preset_id, ht, lr)
         h, w = ref_fg.shape
-        canvas_n, h_cut = float(h * w), int(0.77 * h)
+        canvas_n, h_cut = float(h * w), int(HEAD_ROWS * h)
         sil_iou = float((ref_fg & cad_fg).sum() / max(1, (ref_fg | cad_fg).sum()))
         head_iou = float((ref_fg[:h_cut] & cad_fg[:h_cut]).sum() / max(1, (ref_fg[:h_cut] | cad_fg[:h_cut]).sum()))
         yy_s, xx_s = np.mgrid[0:h_cut, 0:w]
@@ -249,7 +252,7 @@ def measure(ref_dir, out_dir=None, tag='current', prev_json=None, use_gpu=True, 
         seam_it = 1 if preset_id == 'front' else (2 if preset_id == 'profile90' else 3)
         for pid, mr in seg.items():
             t_idx = part_names.index(pid) + 1
-            mc = ((part_idx == t_idx) & am_c) if preset_id == 'rear' else (fr.fill_interior_holes(part_idx == t_idx, 38000) if pid in HONEYCOMB_PARTS else (part_idx == t_idx))
+            mc = ((part_idx == t_idx) & am_c) if preset_id == 'rear' else (fr.fill_interior_holes(part_idx == t_idx, CELLS_PX) if pid in HONEYCOMB_PARTS else (part_idx == t_idx))
             b_r = mr ^ np.asarray(ndimage.binary_erosion(mr), dtype=bool)
             p_edges |= b_r
             aa_seam = np.asarray(ndimage.binary_dilation(b_r, iterations=seam_it), dtype=bool)
@@ -315,7 +318,7 @@ def main(argv=None):
     ap.add_argument('--out-dir', default=None)
     ap.add_argument('--tag', default='current')
     args = ap.parse_args(argv)
-    os.environ.setdefault('COAXIAL_ROBOT', 'gynoid_mesomorph_medium_coax')
+    os.environ.setdefault(fcal.ROBOT_ENV, fcal.HEAD_BUILD)
     rep = measure(args.ref_dir, args.out_dir, args.tag)
     if args.out_dir:
         (pathlib.Path(args.out_dir) / f'delta_{args.tag}.json').write_text(json.dumps(rep, indent=2), encoding='utf-8')

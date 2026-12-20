@@ -12,8 +12,8 @@ from scipy import ndimage  # noqa: E402
 
 from coaxial.graphics.shapes import view  # noqa: E402
 from tools.render import (  # noqa: E402
-    clips, face_arch as farch, face_audit as fa, face_built as fb, face_cap as fcap, face_contours as fcon, face_cranium as fc,
-    face_facets as ff, face_honeycomb as fh, face_hull as fhull, face_laid as fl, face_ray as fr, )
+    clips, face_arch as farch, face_audit as fa, face_built as fb, face_calibration as fcal, face_cap as fcap, face_contours as fcon, face_cranium as fc,
+    face_facets as ff, face_fold as fold, face_honeycomb as fh, face_hull as fhull, face_junctions as fj, face_laid as fl, face_ray as fr, )
 
 
 #: A corner's cotangent is held within this either way (a needle's corner weighs no more); a vertex bends as a saddle
@@ -219,9 +219,8 @@ def _grid_amp_mm(pid):
     return round(float(arr.max() - arr.min()), 4)
 
 
-#: The tiara: the turn (deg) of a corner that folds back on itself, what u is taken from to mirror it (front px, the
-#: midline twice), and its gap to the crown (mm), robot_face_1's: front 26, side 21, 3/4 23 px.
-HAIRPIN_DEG, MIRROR_PX, TIARA_GAP_MIN, TIARA_GAP_MAX = 145.0, 900.0, 5.6, 7.2
+#: The turn (deg) of a corner of the tiara that folds back on itself.
+HAIRPIN_DEG = 145.0
 #: A fitted grid that should lie flat may swing this far (mm); what is told where nothing is there to measure (mm).
 FLAT_MM, NONE_MM = 0.05, 9.0
 #: The temple: a stair's turn (deg), its least bulge (mm), and its gaps (mm) to the brow's end, robot_face_1's 39 px in
@@ -234,9 +233,9 @@ JAW_STEP_MM, JAW_CHIN_MM = 0.15, 2.2
 #: bridge sags and how far it stands over the brows at the glabella, the most (mm).
 BRIDGE_RMS_MM, BRIDGE_OFF_MM, COLUMELLA_MIN, COLUMELLA_MAX = 0.20, 0.40, 38.0, 45.0
 NASION_MM, SAG_MM, GLABELLA_MM = 0.60, -0.45, 2.25
-#: The nostrils: their floor's tone, the least triangles in their vaults and floors, how far the columella's foot stands
+#: The nostrils: the least triangles in their vaults and floors, how far the columella's foot stands
 #: over the mouth (mm) and their half-widths and half-heights (front px), the least.
-FLOOR_RGB, VAULT_TRIS, FLOOR_TRIS, FOOT_MM, NOSTRIL_RX, NOSTRIL_RY = (54, 56, 60), 800, 48, 0.30, 14.5, 8.5
+VAULT_TRIS, FLOOR_TRIS, FOOT_MM, NOSTRIL_RX, NOSTRIL_RY = 800, 48, 0.30, 14.5, 8.5
 #: The eye: how far its display strays from a sphere, the cheek's gap before it, least and most, and beside it (mm); the
 #: share of the cheek that may bend as a saddle (%).
 SPHERE_MM, EYE_GAP_MIN, EYE_GAP_MAX, EYE_BESIDE_MM, CHEEK_SADDLE = 0.35, 0.5, 3.5, 0.05, 18.0
@@ -254,14 +253,14 @@ def form_invariants_audit():
     tl = np.asarray(ff.round_eye_loop('TIARA_LOOP', fcon.active_loop('TIARA_LOOP')), float)
     _, t_ang = _poly_turns(tl)
     tiara_hairpins = int((t_ang > HAIRPIN_DEG).sum())
-    t_mir = np.column_stack([MIRROR_PX - tl[:, 0], tl[:, 1]])
+    t_mir = np.column_stack([2.0 * fcal.MID_PX - tl[:, 0], tl[:, 1]])
     tiara_sym_err = round(float(np.sqrt(((tl[:, None, :] - t_mir[None, :, :]) ** 2).sum(2)).min(1).max()), 3)
     tiara_bot_notch = bool(not any(446.5 < x < 453.5 and 162.5 < y < 168.5 for x, y in tl)
                            and any(446.0 <= x <= 454.0 and 168.5 <= y <= 171.0 for x, y in tl)
                            and min((y for x, y in tl if 446.0 <= x <= 454.0), default=999.0) <= 161.5)
     tiara_simple = bool(fcap.simple2d(tl))
     tiara_ok = (tiara_simple and tiara_hairpins == 0 and tiara_sym_err <= 0.50
-                and tiara_bot_notch and TIARA_GAP_MIN <= ma['tiara_crown_gap_mm'] <= TIARA_GAP_MAX)
+                and tiara_bot_notch and fj.TIARA_GAP[0] <= ma['tiara_crown_gap_mm'] <= fj.TIARA_GAP[1])
 
     pl = np.asarray(fc.temple_prof_loop(), float)
     p_len, p_ang = _poly_turns(pl)
@@ -306,7 +305,7 @@ def form_invariants_audit():
     nhs = [h for h in ff.sculpt_nose_holes(fcon.active_holes('NOSE_LOOP'), fc.cfg().get('nose_wx', 1.0)) if not h[5]]
     ao_set = frozenset(ff.NOSTRIL_AO_COLS)
     nostril_tris = sum(1 for _t, c in neu['nasal_bridge'] if c in ao_set)
-    nostril_floor = sum(1 for _t, c in neu['nasal_bridge'] if c == FLOOR_RGB)
+    nostril_floor = sum(1 for _t, c in neu['nasal_bridge'] if c == fold.NOSTRIL_FLOOR)
     sub_pts = vn[(np.abs(vn[:, 0]) < 2.2) & (vn[:, 1] >= 99.5) & (vn[:, 1] <= 102.0)]
     sub_dz = round(float(sub_pts[:, 2].max() - fl.eval_mouth_z(0.0, 100.5)) if len(sub_pts) else -NONE_MM, 2)      # known(form: the mouth under the foot, canonical mm)
     nostril_ok = (len(nhs) == 2 and nostril_tris >= VAULT_TRIS and nostril_floor >= FLOOR_TRIS and sub_dz >= FOOT_MM

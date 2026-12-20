@@ -90,6 +90,8 @@ DOME_SHARE_MAX = 0.9994
 #: A surface normal's central differences: the turn (rad) and, on the head's shell, the climb (mm) to either side, the
 #: share of the fitted offsets they carry on the shell and on the dome, and the lowest height they reach on the shell.
 DIFF_RAD, DIFF_MM, SHELL_OFFSETS, DOME_OFFSETS, SHELL_LOW_MM = 0.008, 0.4, 0.15, 0.45, -89.5
+#: How far the crown's plates' outer faces stand over the dome's own offset (cfg's crown_off), mm.
+PLATE_TOP_MM = 2.05
 #: The outer coronal angle (rad) the rows of the plates out to the arch are entered at; c_outer_arch gives their edge.
 ARCHED_C = 0.906
 #: How the rear step is read (mm): the occipital plates within OCC_TOP_MM of their top, the dome behind REAR_Z_MM and
@@ -248,7 +250,7 @@ def _sc_band_plate(r_hi, r_lo, c0, c1, off_mm, use_arch=False):
 @cached_panel
 def cranium_dome_panels():
     """Return `{panel_name: tris}` for all 9 (`3x3`) crown armor plates."""
-    off, out = cfg()['crown_off'] + 2.05, {}
+    off, out = cfg()['crown_off'] + PLATE_TOP_MM, {}
     for tag, (rh, rl, cs, cp) in zip(('front', 'mid', 'rear'), fv.spec()['bands']):
         out[f'dome_sagittal_{tag}'] = _sc_band_plate(rh, rl, -cs, cs, off)
         pl = _sc_band_plate(rh, rl, cp, ARCHED_C, off, use_arch=True)
@@ -327,7 +329,7 @@ def _box_mm(xr, yr, zr, col, ch=0.6):
 def occipital_panels():
     """Return `{panel_name: tris}` for occipital plates, nape yoke and X-truss; known(form: the rear plates, the nape
     yoke and the truss with its window's bars, canonical mm, the bolts' heads m)."""
-    p, off, xc = cfg(), cfg()['crown_off'] + 2.05, (44, 48, 54)
+    p, off, xc = cfg(), cfg()['crown_off'] + PLATE_TOP_MM, (44, 48, 54)
     ru_l = _sc_band_plate(7, 6, fv.spec()['occ'][0], ARCHED_C, off, use_arch=True)
     rl_l = _sc_band_plate(9, 8, fv.spec()['occ'][1], ARCHED_C, off, use_arch=True)
     ru_r, rl_r = mirror_x(ru_l), mirror_x(rl_l)

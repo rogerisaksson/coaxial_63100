@@ -13,6 +13,7 @@ import numpy as np
 
 from tools.render import (face_built as fb, face_contours as fcon, face_cranium as fc, face_delta as fd, face_facets as ff, face_flush as fflush,
                           face_hull as fhull, face_invariants as fi, face_laid as fl, face_lids as flid, face_pixels as fp, face_ray as fr)
+from tools.render.face_calibration import MID_PX
 from tools.render.face_facet_specs import FACET_SPECS
 
 #: Fitted plates: the front-picture loop on the side the side and 3/4 cameras see (-x), its panel grid, class, and
@@ -132,7 +133,7 @@ def plate_samples(loop):
     x, y = pts[:, 0], pts[:, 1]
     if 0.5 * float(np.sum(x * np.roll(y, -1) - np.roll(x, -1) * y)) < 0.0:
         n = -n
-    keep = pts[:, 0] < 450.0
+    keep = pts[:, 0] < MID_PX
     for ln in HELD:
         h = np.asarray(fcon.active_loop(ln), float)
         keep &= np.hypot(pts[:, None, 0] - h[None, :, 0], pts[:, None, 1] - h[None, :, 1]).min(1) >= SEAM
@@ -191,7 +192,7 @@ def seam_rows():
     out = []
     for ln_a, pid_a, _c, _x in PLATES:
         za = fl.plate_z(pid_a)
-        for q in loops[ln_a][loops[ln_a][:, 0] < 450.0]:
+        for q in loops[ln_a][loops[ln_a][:, 0] < MID_PX]:
             best = None
             for ln_b, pts in loops.items():
                 if ln_b != ln_a:
@@ -234,7 +235,7 @@ def footprint(loop, pid):
     q = np.c_[gx.ravel(), gy.ravel()]
     pts = np.r_[q[_inside(q, a)], resample(a, SPACING)]
     zfn, w = fl.plate_z(pid), np.zeros(fhull.GRID_N ** 2)
-    for px_, py_ in pts[pts[:, 0] < 450.0]:
+    for px_, py_ in pts[pts[:, 0] < MID_PX]:
         x, y, _z = fr.project_ray_z(px_, py_, fflush.FRONT, zfn)[0]
         w += np.abs(grid_basis(pid, x, y))
     return w > 1e-9
@@ -311,13 +312,17 @@ def with_grids(grids, fn):
             os.environ['FACE_HULL_JSON'] = was
 
 
+#: The most a fit may leave, as test_views_face holds them: the cheek's and the forehead's share bent as a saddle (%), the
+#: plates' step at their seams (mm), a front cap's longest triangle to its height.
+FORM_BOUNDS = {'cheek_saddle_pct': 18.0, 'forehead_saddle_pct': 8.0, 'seam_med_max_mm': 0.70, 'front_max_asp': 50.0}
+
+
 def form_breaks():
     """Names of the face's form invariants, curvature fairness bounds and part crossings (as test_views_face holds
     them) broken."""
     fm, gi, cross = fi.form_invariants_audit(), fi.geometric_invariants_audit(), fb.preset_crossings('neutral')
     bad = [k for k, v in fm.items() if v is False and k != 'all_form_ok']
-    bounds = {'cheek_saddle_pct': 18.0, 'forehead_saddle_pct': 8.0, 'seam_med_max_mm': 0.70, 'front_max_asp': 50.0}
-    return bad + ['%s %.2f' % (k, gi[k]) for k, b in bounds.items() if gi[k] > b] + (['crossings %d' % cross] if cross else [])
+    return bad + ['%s %.2f' % (k, gi[k]) for k, b in FORM_BOUNDS.items() if gi[k] > b] + (['crossings %d' % cross] if cross else [])
 
 
 def wrong_px(refs, rcls, maps_all):

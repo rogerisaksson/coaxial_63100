@@ -13,6 +13,7 @@ from scipy import ndimage as nd
 from scipy.spatial import KDTree
 
 from tools.render import face_calibration as fcal
+from tools.render.face_calibration import MID_PX, TRACE_PX
 
 #: The plates cut, the right ones mirrored from the left, the midline ones made symmetric.
 PANELS = ('TIARA_LOOP', 'DIAMOND_LOOP', 'BROW_L_LOOP', 'BROW_R_LOOP', 'NOSE_LOOP', 'ICHEEK_L_LOOP', 'ICHEEK_R_LOOP',
@@ -35,8 +36,8 @@ def gap_mm(a, b):
     return SEAM_GAPS_MM.get(f'{a}|{b}', GAP_MM)
 #: Plates whose outlines come within ADJ_PX (front px) share a seam; past it the traced outline returns over BAND_PX.
 ADJ_PX, BAND_PX = 23.0, 8.0
-#: The front picture laid SS times finer; its midline column (px), about which the cut mirrors.
-SS, MID_PX = 2, 450.0
+#: The front picture laid SS times finer; the cut mirrors about MID_PX.
+SS = 2
 #: The eyes' lids run between their corners' outer LID_BAND (share of the eye's width) at either end.
 LID_BAND = 0.15
 _BUSY = [False]
@@ -155,10 +156,6 @@ def _at(f, q):
     return nd.map_coordinates(f, [q[:, 1] * SS - 0.5, q[:, 0] * SS - 0.5], order=1, mode='nearest')
 
 
-#: How far (front px) a cut outline may be drawn off its trace by straight lines.
-TRACE_PX = 0.62
-
-
 def _trace(m):
     from tools.render import face_ray as fr
     return np.asarray(fr.trace_exact_crack_polygon(m, rdp_eps=TRACE_PX * SS), float) / SS
@@ -239,7 +236,7 @@ def _gap_px(loops, phi, adj, obst):
         il = 1.0 / max(math.sqrt(dx * dx + dy * dy + dz_d * dz_d), 1e-12)
         dx, dy, dz_d = dx * il, dy * il, dz_d * il
         ef = ez[nm]
-        tm = fr.secant_t(lambda t: (oz + t * dz_d) - float(ef((ox + t * dx) * isx, oy + t * dy)), 900.0, 1320.0, 200.0, 2200.0)
+        tm = fr.secant_t(lambda t: (oz + t * dz_d) - float(ef((ox + t * dx) * isx, oy + t * dy)), fr.RAY_NEAR, fr.RAY_FAR, fr.RAY_LEAST, fr.RAY_MOST)
         x, y = (ox + tm * dx) * isx, oy + tm * dy
         return np.array([x * hsx, y, float(ef(x, y))], float)
 

@@ -8,7 +8,7 @@ import pathlib
 from typing import Any
 
 from tools.render import (
-    face_built, face_carve, face_contours as fcon, face_cranium as fc,
+    face_built, face_calibration as fcal, face_carve, face_contours as fcon, face_cranium as fc,
     face_delta, face_epipolar as fep, face_groups as fgrp, face_hull as fhull, face_laid as fl,
 )
 
@@ -113,14 +113,9 @@ def _stage_score(rep, focus_panels):
                                    + REAR_MATCH_W * pb_min) + pen)
 
 
-#: The head's size a candidate must keep (mm): its crown's height, and the cranium's, the face's and the ears' greatest x.
-CROWN_MIN, CROWN_MAX, CRANIUM_MIN, CRANIUM_MAX = 220.0, 229.0, 84.0, 89.5
-FACE_MIN, FACE_MAX, EARS_MIN, EARS_MAX = 74.0, 82.0, 86.0, 91.5
-
-
 def _mesh_worker(pack):
     tag_val, cand, hull_json, loops_json = pack
-    os.environ['COAXIAL_ROBOT'] = 'gynoid_mesomorph_medium_coax'
+    os.environ[fcal.ROBOT_ENV] = fcal.HEAD_BUILD
     os.environ['OPENBLAS_NUM_THREADS'] = '1'
     os.environ['FACE_TUNE_JSON'] = json.dumps(cand)
     os.environ['FACE_HULL_JSON'] = hull_json
@@ -134,7 +129,7 @@ def _mesh_worker(pack):
     cran_x = 1e3 * float(grps['temple-hex-bezels'][0][:, 0].max())
     face_x = 1e3 * float(grps['face-outer-cheeks'][0][:, 0].max())
     crown_mm = round(1e3 * float(grps['crown-top-plates'][0][:, 1].max() - ht_y), 2)
-    if not (CROWN_MIN <= crown_mm <= CROWN_MAX and CRANIUM_MIN <= cran_x <= CRANIUM_MAX and FACE_MIN <= face_x <= FACE_MAX and EARS_MIN <= ear_x <= EARS_MAX):
+    if not face_delta.sized(crown_mm, cran_x, face_x, ear_x):
         return tag_val, cand, hull_json, None
     return tag_val, cand, hull_json, (None, face_carve.stack_groups(grps), True,
                                       {'ok': True, 'crown_mm': crown_mm}, (cran_x, face_x, ear_x))

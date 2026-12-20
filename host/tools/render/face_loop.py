@@ -73,7 +73,7 @@ def maps(lr):
 
 def dome_samples():
     """Outer plate surface points, dome normals (canonical mm) and `(s, c)` on the sample lattice."""
-    off, out = fc.cfg()['crown_off'] + 2.05, []
+    off, out = fc.cfg()['crown_off'] + fc.PLATE_TOP_MM, []
     for s in S_SAMPLES:
         for c in C_SAMPLES:
             p0, n = fc.sample_crown_dome_mm(float(s), float(c))
@@ -150,7 +150,7 @@ def sil_wrong(refs, mp):
         a, oc = refs[v]['rgba'][..., 3], mp[v][0]
         head = np.zeros(a.shape, bool)
         head[:int(fp.HEAD_ROWS * a.shape[0])] = True
-        tot += int((head & ((a < 12) | (a > 244)) & ((a > 127) != (oc != fp.BG))).sum())
+        tot += int((head & ((a < fd.CLEAR) | (a > fd.SOLID)) & ((a > 127) != (oc != fp.BG))).sum())
     return tot
 
 
@@ -271,14 +271,12 @@ def arch_ok(cand):
 #: 3 coronal seam centres, coronal seam width (mm), occipital inner edges. Every seam keeps one width, and the
 #: widths hold (step 0) at robot_face_1's plate top edge to top edge: the class picture reads our dark plate walls
 #: as gap where the reference's rounded edges catch light, and would narrow every seam below the reference's.
-#: Row 0 (the tiara gap row) moves in latitude and curvature inside robot_face_1's gap band `TIARA_GAP`, so the
+#: Row 0 (the tiara gap row) moves in latitude and curvature inside robot_face_1's gap band `face_junctions.TIARA_GAP`, so the
 #: visible gap follows the reference once the crown sits flush on the tiara.
 LAYOUT_STEPS = (0.008, 0.015) * 4 + (0.0, 0.006, 0.010, 0.008, 0.015, 0.006, 0.006, 0.006, 0.0, 0.010, 0.010)
 _PAIRS = ((1, 2), (3, 4), (5, 6), (7, 8))
 #: The upper occipital plates meet the dome's lowest rear edge within test_views_face's audit bound (mm).
 OCC_STEP_MAX = 3.5
-#: The crown-tiara gap band (mm) of the same audit: robot_face_1's gap, front 26 side 21 px.
-TIARA_GAP = (5.6, 7.2)
 
 
 def _arc(s, c, ds, dc):
@@ -315,7 +313,7 @@ def _plates_worker(cand_json):
     ht = np.asarray(fl.anchors()[2], float)
     dome, occ = fc.cranium_dome_plates(), fc.occipital_panels()
     ok = (fc.occipital_crown_step_mm(occ['occipital_upper_L'], dome) <= OCC_STEP_MAX
-          and TIARA_GAP[0] <= fj.tiara_crown_gap_mm() <= TIARA_GAP[1])
+          and fj.TIARA_GAP[0] <= fj.tiara_crown_gap_mm() <= fj.TIARA_GAP[1])
     return _pack([(np.asarray(t, float) + ht, c) for t, c in dome + [t for ts in occ.values() for t in ts]]), ok
 
 

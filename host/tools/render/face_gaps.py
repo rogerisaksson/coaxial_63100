@@ -4,6 +4,7 @@ from PIL import Image, ImageDraw
 from scipy import ndimage as nd
 from scipy.spatial import KDTree
 
+from tools.render.face_fold import AMBER_WALL, SHELL_WALL
 from tools.render.face_partition import GAP_MM, RECESSED, grad_at  # the even gap (mm, in space); recessed plates
 
 #: Panels whose front footprints come within this many px are neighbours sharing a seam; a seam's ends, where its
@@ -17,7 +18,7 @@ PLATES = {'brow_amber_keystone': 'diamond', 'brow_amber_tiara': 'tiara', 'forehe
           'cheek_inner_R': 'icheek_R', 'cheek_outer_L': 'ocheek_L', 'cheek_outer_R': 'ocheek_R',
           'flexible_oled_panel': 'mouth', 'chin_amber_bridge': 'chin'}
 #: A panel's wall in the gap's own dark (porcelain, amber): the edge of a sheet, not of a shell.
-DARK_WALLS = ((64, 68, 76), (118, 78, 28))
+DARK_WALLS = (SHELL_WALL, AMBER_WALL)
 #: A vertex bends (angle deficit, deg) past this before its sign counts toward crumpling.
 CRUMPLE_DEG = 0.3
 #: A triangle shows the plate's surface to the front camera when its normal's z is over this share (cos 66 deg), or

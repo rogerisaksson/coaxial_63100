@@ -7,6 +7,7 @@ if __package__ in (None, ''):
     sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 
 from tools.render import face_honeycomb as fh  # noqa: E402
+from tools.render.face_calibration import MID_PX  # noqa: E402
 from tools.render.face_facet_specs import FACET_SPECS  # noqa: E402
 
 
@@ -264,8 +265,8 @@ def round_eye_loop(ln, loop_pts):
     if not (ln.startswith('OCHEEK_') or ln.startswith('ICHEEK_')):
         return loop_pts
     pts = [(float(x), float(y)) for x, y in loop_pts]
-    n, s = len(pts), (-1 if sum(p[0] for p in pts) < 450 * len(pts) else 1)
-    arc = [(450 + s * (450 - ax), ay) for ax, ay in (_OC_EYE_ARC if ln.startswith('OCHEEK_') else _IC_UPPER_ARC)]
+    n, s = len(pts), (-1 if sum(p[0] for p in pts) < MID_PX * len(pts) else 1)
+    arc = [(MID_PX + s * (MID_PX - ax), ay) for ax, ay in (_OC_EYE_ARC if ln.startswith('OCHEEK_') else _IC_UPPER_ARC)]
     arc = arc if s < 0 else list(reversed(arc))
     i0, i1 = (min(range(n), key=lambda i, q=q: math.hypot(pts[i][0] - q[0], pts[i][1] - q[1])) for q in (arc[0], arc[-1]))
     if (i1 - i0) % n > (i0 - i1) % n:
@@ -284,8 +285,8 @@ def eye_seam_mitre(ln, loop_pts):
     if not (ln.startswith('OCHEEK_') or ln.startswith('ICHEEK_')):
         return loop_pts
     out = [(float(x), float(y)) for x, y in loop_pts]
-    s = -1 if sum(p[0] for p in out) < 450 * len(out) else 1
-    side = lambda a: [(450 + s * (450 - ax), ay) for ax, ay in a]
+    s = -1 if sum(p[0] for p in out) < MID_PX * len(out) else 1
+    side = lambda a: [(MID_PX + s * (MID_PX - ax), ay) for ax, ay in a]
     oc, ic = side(_OC_EYE_ARC), side(_IC_UPPER_ARC)
     seam, lid = oc[-1], (max(ic[0], ic[-1], key=lambda q: q[1]), oc[-2])
     k = min(range(len(out)), key=lambda i: math.hypot(out[i][0] - seam[0], out[i][1] - seam[1]))
@@ -322,9 +323,9 @@ def lid_radius(ln):
         return None
     from tools.render import face_fold as fold
     left = ln.endswith('_L_LOOP')
-    side = lambda q: ((900.0 - q[0]) if left else q[0], q[1])
+    side = lambda q: ((2.0 * MID_PX - q[0]) if left else q[0], q[1])
     pts = (side(max(_IC_UPPER_ARC[0], _IC_UPPER_ARC[-1], key=lambda q: q[1])), side(_OC_EYE_ARC[-1]),
-           side(max(_OC_EYE_ARC, key=lambda q: abs(q[0] - 450.0))))
+           side(max(_OC_EYE_ARC, key=lambda q: abs(q[0] - MID_PX))))
     lens, (r0, r1) = [math.hypot(pts[k + 1][0] - pts[k][0], pts[k + 1][1] - pts[k][1]) for k in range(2)], (m / fold.FOLD_MM for m in LID_ROUND_MM)
 
     def r(u, v):
@@ -348,17 +349,17 @@ NOSTRIL_X, NOSTRIL_RX, NOSTRIL_RY, NOSTRIL_Y = 27.6, 15.1, 9.5, 678.7
 def nose_width_px(v):
     """face_facet_specs.nose_width at the front picture's row v (px): the height its ray meets at the nose's depth."""
     from tools.render import face_facet_specs as ffs, face_ray as fr
-    return ffs.nose_width(fr.project_ray_z(450.0, float(v), fr.CANONICAL_CAMERAS['front'], lambda x, y: 60.0)[0][1])
+    return ffs.nose_width(fr.project_ray_z(MID_PX, float(v), fr.CANONICAL_CAMERAS['front'], lambda x, y: 60.0)[0][1])
 
 
 def _drawn_in(cx, cy):
     """A nose bore's column as the nose is drawn in (nose_width_px): as far in as the traced nose's edge on its side
     moves at its row, so it keeps its inset from the edge."""
     from tools.render import face_contours as fcon
-    lp, sd = fcon.traced_loop('NOSE_LOOP'), (-1.0 if cx < 450.0 else 1.0)
+    lp, sd = fcon.traced_loop('NOSE_LOOP'), (-1.0 if cx < MID_PX else 1.0)
     us = [a[0] + (cy - a[1]) / (b[1] - a[1]) * (b[0] - a[0]) for a, b in zip(lp, lp[1:] + lp[:1]) if (a[1] - cy) * (b[1] - cy) <= 0.0 and a[1] != b[1]]
-    half = max([sd * (u - 450.0) for u in us] or [0.0])
-    return 450.0 + sd * max(0.0, abs(cx - 450.0) - half * (1.0 - nose_width_px(cy)))
+    half = max([sd * (u - MID_PX) for u in us] or [0.0])
+    return MID_PX + sd * max(0.0, abs(cx - MID_PX) - half * (1.0 - nose_width_px(cy)))
 
 
 #: Of the nose's traced holes those under NOSTRIL_ROW (front px) are its nostrils, or between them within BETWEEN_PX of the
@@ -368,7 +369,7 @@ NOSTRIL_ROW, BETWEEN_PX, NOSTRIL_TURN = 662, 10, 0.36
 
 def sculpt_nose_holes(raw_holes, sx):
     """Build nose bores (drawn in with the nose, _drawn_in) plus strictly two arched rounded elliptical nostrils."""
-    return tuple((450 + (-1 if cx < 450 else 1) * NOSTRIL_X * sx, NOSTRIL_Y, NOSTRIL_RX * sx, NOSTRIL_RY,
-                  (-1 if cx < 450 else 1) * NOSTRIL_TURN, 0) if (cy > NOSTRIL_ROW and abs(cx - 450) > BETWEEN_PX) else (_drawn_in(cx, cy), cy, h[2] * sx, h[3], h[4], h[5])
-                 for h in raw_holes for cx, cy in ((450 + (h[0] - 450) * sx, float(h[1])),)
-                 if not (cy > NOSTRIL_ROW and abs(cx - 450) <= BETWEEN_PX))
+    return tuple((MID_PX + (-1 if cx < MID_PX else 1) * NOSTRIL_X * sx, NOSTRIL_Y, NOSTRIL_RX * sx, NOSTRIL_RY,
+                  (-1 if cx < MID_PX else 1) * NOSTRIL_TURN, 0) if (cy > NOSTRIL_ROW and abs(cx - MID_PX) > BETWEEN_PX) else (_drawn_in(cx, cy), cy, h[2] * sx, h[3], h[4], h[5])
+                 for h in raw_holes for cx, cy in ((MID_PX + (h[0] - MID_PX) * sx, float(h[1])),)
+                 if not (cy > NOSTRIL_ROW and abs(cx - MID_PX) <= BETWEEN_PX))

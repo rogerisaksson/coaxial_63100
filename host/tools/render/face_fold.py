@@ -2,6 +2,7 @@
 import math
 
 from tools.render import face_honeycomb as fh
+from tools.render.face_calibration import MID_PX
 
 #: A face panel's edge as robot_face_1's side view shows it (the brow's lower edge at 3.76 px/mm: a round of ~3.4 px
 #: into a lit wall): the front rounds over FOLD_MM (FOLD_N bands) into a wall in the panel's edge tone, down to the
@@ -165,7 +166,7 @@ def bore_ring(hole, centre, axis, cam_spec, eval_plane_z):
     to share `s` about its centre on the panel's surface, moved `d` mm along the axis (head m)."""
     from tools.render import face_ray as fr
     np = fh.np_mod()
-    ax3 = np.asarray(axis, float) * [1.0 if float(centre[0]) >= 450.0 else -1.0, 1.0, 1.0]
+    ax3 = np.asarray(axis, float) * [1.0 if float(centre[0]) >= MID_PX else -1.0, 1.0, 1.0]
     return lambda s, d: np.array([fr.canon_to_head(tuple(np.asarray(fr.project_ray_z(centre[0] + s * (u - centre[0]), -(centre[1] + s * (v - centre[1])),
                                                                                        cam_spec, eval_plane_z)[0], float) + d * ax3)) for u, v in hole])
 

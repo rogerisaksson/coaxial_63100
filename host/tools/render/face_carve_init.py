@@ -76,7 +76,7 @@ def carve_initial_360_hull(fgs, cam_deltas, front_outer_x, tuning):
     for ax_k in (0, 1):
         vh_nxz[:, :, ax_k] = ndimage.gaussian_filter1d(ndimage.gaussian_filter1d(vh_nxz[:, :, ax_k], NECK_SMOOTH, axis=0, mode='nearest'), NECK_SMOOTH, axis=1, mode='wrap')
 
-    ys_h, phis_h = np.linspace(-62.0, 90.5, hny), np.linspace(-math.pi, math.pi, hnp, endpoint=False)
+    ys_h, phis_h = np.linspace(fhull.HEAD_Y_MIN, fhull.HEAD_Y_MAX, hny), np.linspace(-math.pi, math.pi, hnp, endpoint=False)
     drs = np.linspace(-14.0, 22.0, 145)
     os.environ['FACE_HULL_JSON'] = fhull.dumps_hull({'cam_deltas': cam_deltas, 'front_outer_x': front_outer_x})
     sn_all = [fc.sample_head_surface_mm(float(ph), min(tuning['crown_top'] - 0.25, float(yl))) for yl in ys_h for ph in phis_h]

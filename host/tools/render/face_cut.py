@@ -311,10 +311,6 @@ def bows(cache_tok, built=True):
     return out
 
 
-#: How far the picture is smoothed before its white is told (px down, px across, its channels apart).
-SOFT_PX = (0.8, 0.8, 0)
-
-
 def read(ref_dir, cache_tok=None):
     """{plate: [{'line': (u0, v0, u1, v1), 'rms': px, 'px': n}]}: robot_face_1's free edges in its 3/4 picture, one
     line a side of each faceted plate's free edges as we lay them there: its near white plate's outline along the side
@@ -322,9 +318,9 @@ def read(ref_dir, cache_tok=None):
     from PIL import Image, ImageDraw
     from scipy import ndimage as nd
 
-    from tools.render import face_contours as fcon, face_cranium as fc, face_creases as fcr
+    from tools.render import face_contours as fcon, face_cranium as fc, face_creases as fcr, face_seams as fse
     cache_tok = fc.cache_key() if cache_tok is None else cache_tok
-    rgb = nd.gaussian_filter(np.asarray(Image.open(pathlib.Path(ref_dir) / 'robot 1_perspective.png').convert('RGB'), float), SOFT_PX)
+    rgb = nd.gaussian_filter(np.asarray(Image.open(pathlib.Path(ref_dir) / 'robot 1_perspective.png').convert('RGB'), float), (fse.SOFT_PX, fse.SOFT_PX, 0))
     white = (rgb.min(2) > WHITE) & (np.ptp(rgb, axis=2) < GREY)
     labelled: Any = nd.label(white)
     lab = np.asarray(labelled[0], int)

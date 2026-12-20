@@ -34,8 +34,8 @@ def segment_reference_panels(rgba, preset_id):
     r, g, b, a = rgba[..., 0].astype(float), rgba[..., 1].astype(float), rgba[..., 2].astype(float), rgba[..., 3]
     fg = a > 127
     lum = 0.299 * r + 0.587 * g + 0.114 * b
-    is_wh = fg & (lum > 98.0) & ((r - b) < 36.0)
-    is_am_hi = fg & (r > 82.0) & ((r - b) > 38.0) & (g > 36.0) & (r > g * 1.12)
+    is_wh = fg & (lum > fcon.WHITE_LUM) & ((r - b) < fcon.WHITE_RB)
+    is_am_hi = fg & (r > fcon.FRAME_R) & ((r - b) > fcon.FRAME_RB) & (g > fcon.FRAME_G) & (r > g * fcon.AMBER_RATIO)
     yy, xx = np.mgrid[0:h, 0:w]
     out = {}
     if preset_id == 'threeQuarter':
@@ -45,14 +45,14 @@ def segment_reference_panels(rgba, preset_id):
         out['forehead-wings'] = fr.fill_interior_holes(
             (fcon.seeded_comp(am_cut & (yy <= 250) & (~out['temple-hex-bezels']) & (~dm_p), 720, 175, 20, PIECE_HOLES)
              | fcon.seeded_comp(am_cut & (yy <= 250) & (xx >= 820) & (~dm_p), 855, 158, 18, PIECE_HOLES)), AMBER_HOLES)
-        wh_cut = is_wh & (~np.asarray(ndimage.grey_dilation(lum, size=(3, 3)) - lum > 34.0, dtype=bool)) & (lum > 114.0)
+        wh_cut = is_wh & (~np.asarray(ndimage.grey_dilation(lum, size=(3, 3)) - lum > fcon.INNER_STEP, dtype=bool)) & (lum > fcon.INNER_LUM)
         br_s = (fcon.seeded_comp(wh_cut & (yy <= 338) & (xx <= 862), 775, 280, 24, 0)
                 | fcon.seeded_comp(wh_cut & (yy <= 345) & (xx >= 855), 878, 295, 18, 0))
         out['face-brows'] = fr.fill_interior_holes(np.asarray(ndimage.binary_dilation(br_s), dtype=bool) & is_wh & (yy <= 345), BROW_HOLES)
         out['jaw-rear-hex'] = fcon.seeded_comp(is_am_hi & (xx <= 628) & (yy >= 430) & (yy <= 606), 530, 445, 20, FRAME_HOLES)
         out['jaw-front-hex'] = fcon.seeded_comp(is_am_hi & (xx >= 565) & (xx <= 765) & (yy >= 475), 632, 490, 20, FRAME_HOLES)
         c3 = (yy >= 615) & (yy <= 676) & (xx >= 762) & (xx <= 856) & (~out['jaw-front-hex'])
-        out['jaw-chin-cap'] = fcon.seeded_comp(c3 & fg & (r > 60.0) & ((r - b) > 26.0) & (g > 26.0), 810, 640, 18, AMBER_HOLES)
+        out['jaw-chin-cap'] = fcon.seeded_comp(c3 & fg & (r > fcon.CHIN_R) & ((r - b) > fcon.CHIN_RB) & (g > fcon.CHIN_G), 810, 640, 18, AMBER_HOLES)
         oc_b = ((yy >= 286.0 + 0.088 * (xx - 585.0)) & (yy <= 556)
                 & np.where(yy < 395, xx <= 719.0 + 0.72 * (yy - 326.0), xx <= 723.0 - 0.15 * (yy - 422.0)))
         oc_er = fcon.seeded_comp(np.asarray(ndimage.binary_erosion(is_wh & oc_b), dtype=bool), 605, 455, 24, 0)
@@ -127,7 +127,7 @@ def save_full_res_diffs(out_p, tag, vname, ref_rgb, ref_fg, cad_rgb, cad_fg, par
     for pid, mr in seg.items():
         ti = part_names.index(pid) + 1
         mc = ((part_idx == ti) & am_c) if vname == 'BACK' else (
-            fr.fill_interior_holes(part_idx == ti, 38000) if pid in face_delta.HONEYCOMB_PARTS else (part_idx == ti))
+            fr.fill_interior_holes(part_idx == ti, face_delta.CELLS_PX) if pid in face_delta.HONEYCOMB_PARTS else (part_idx == ti))
         p_wrong |= (mr ^ mc)
     diff_vis[p_wrong] = WRONG_RGB
     if masks is not None:

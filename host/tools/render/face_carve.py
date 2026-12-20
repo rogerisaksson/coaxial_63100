@@ -50,14 +50,14 @@ def fast_panel_err(grps, refs, pid_focus=None, sil_only=False):
     for vn, pid, _fn in face_delta.VIEWS:
         rf, seg = refs[vn]['fg'], refs[vn]['seg']
         _r, cf, pidx, _i = face_delta.raster_canonical(None, pos_id, mat_id, pid, ht, lr)
-        se = int((rf[:int(0.77 * rf.shape[0])] ^ cf[:int(0.77 * rf.shape[0])]).sum())
+        se = int((rf[:int(face_delta.HEAD_ROWS * rf.shape[0])] ^ cf[:int(face_delta.HEAD_ROWS * rf.shape[0])]).sum())
         tot_s += se
         pv[vn] = {'_sil': se}
         if not sil_only:
             for k, mr in seg.items():
                 if pid_focus is None or k == pid_focus:
                     ti = pnames.index(k) + 1
-                    pe = int((mr ^ (fr.fill_interior_holes(pidx == ti, 38000) if k in face_delta.HONEYCOMB_PARTS else (pidx == ti))).sum())
+                    pe = int((mr ^ (fr.fill_interior_holes(pidx == ti, face_delta.CELLS_PX) if k in face_delta.HONEYCOMB_PARTS else (pidx == ti))).sum())
                     tot_p += pe
                     pv[vn][k] = pe
     return tot_s, tot_p, pv
@@ -92,7 +92,7 @@ def _lock_rear_360(hdr, nxz, grps, sheath, refs, h_ctx, ys_h, phis_h, ys_n, phis
     pnames = list(face_delta.PART_IDS.keys())
     ti_t, ti_j = pnames.index('temple-hex-bezels') + 1, pnames.index('jaw-rear-hex') + 1
     b_cran = b_fg & (~refs['BACK']['seg'].get('temple-hex-bezels', False)) & (~refs['BACK']['seg'].get('jaw-rear-hex', False))
-    by_ys = np.array([fr.project_ray_z(448.0, float(py) + 0.5, fr.CANONICAL_CAMERAS['rear'], lambda _x, _y: REAR_Z_MM, 0.0, cd_b)[0][1] for py in range(b_fg.shape[0])], float)
+    by_ys = np.array([fr.project_ray_z(fr.FRONT_MID_PX, float(py) + 0.5, fr.CANONICAL_CAMERAS['rear'], lambda _x, _y: REAR_Z_MM, 0.0, cd_b)[0][1] for py in range(b_fg.shape[0])], float)
     w_sh = np.clip((np.abs(phis_h) - REAR_FROM) / REAR_OVER, 0.0, 1.0) * (np.abs(np.sin(phis_h)) ** REAR_POWER)
     wb_p, wb_n = (phis_h > 0.0).astype(float) * w_sh, (phis_h < 0.0).astype(float) * w_sh
     nb_p, nb_n = (phis_n > NECK_SIDE_FROM) & (phis_n < NECK_SIDE_TO), (phis_n < -NECK_SIDE_FROM) & (phis_n > -NECK_SIDE_TO)
@@ -301,18 +301,15 @@ UPPER_NECK_MM, KEPT = 68.0, (1.0, 0.85, 0.65, 0.35, 0.0)
 
 def carve_and_sculpt_hull(refs, cam_deltas, front_outer_x, tuning, panel_grids, loops, rounds=18, *, init_hull=None):
     """Full-res `360`-deg visual-hull carving + `BACK`/`SIDE`/`PERSP` sculpt + decoupled `FRONT` lock."""
-    from coaxial.graphics import lit
-    from coaxial.graphics.shapes import finer, loft
-    from tools.render.robot_worn import NECK_RINGS
+    from tools.render import face_neck
     os.environ['FACE_TUNE_JSON'] = json.dumps(tuning)
     if loops:
         os.environ['FACE_CONTOURS_JSON'] = fcon.dumps_contours(loops)
-    c_sh, tr_sh, _u, _m = loft(finer(NECK_RINGS, -0.040, 0.048, 0.004), lit.paint((24, 26, 30)), poles=(-0.044, 0.050))
-    c_sh[:, 0], c_sh[:, 2] = 0.38 * c_sh[:, 0], 0.38 * c_sh[:, 2] - 0.022
-    sheath, fgs = [(c_sh[t], (24, 26, 30)) for t in tr_sh], {vn: refs[vn]['fg'] for vn, _, _ in face_delta.VIEWS}
+    c_sh, tr_sh = face_neck.sheath()
+    sheath, fgs = [(c_sh[t], face_delta.SHEATH_RGB) for t in tr_sh], {vn: refs[vn]['fg'] for vn, _, _ in face_delta.VIEWS}
     if init_hull is not None:
         hdr, nxz = np.asarray(init_hull[0], float).copy(), np.asarray(init_hull[1], float).copy()
-        ys_h, phis_h = np.linspace(-62.0, 90.5, fhull.HEAD_NY), np.linspace(-math.pi, math.pi, fhull.HEAD_NPHI, endpoint=False)
+        ys_h, phis_h = np.linspace(fhull.HEAD_Y_MIN, fhull.HEAD_Y_MAX, fhull.HEAD_NY), np.linspace(-math.pi, math.pi, fhull.HEAD_NPHI, endpoint=False)
         ys_n, phis_n = np.linspace(fhull.NECK_Y_MIN, fhull.NECK_Y_MAX, fhull.NECK_NY), np.linspace(-math.pi, math.pi, fhull.NECK_NPHI, endpoint=False)
         def_nxz = np.array([[[*fhull.default_neck_xz(float(yv), float(ph), tuning['bust_rx'])] for ph in phis_n] for yv in ys_n], float)
     else:

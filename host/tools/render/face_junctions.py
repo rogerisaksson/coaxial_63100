@@ -15,6 +15,10 @@ from tools.render import face_contours as fcon, face_cranium as fc, face_laid as
 JOIN_C = (0.0, 0.18, 0.36, 0.54, 0.72, 0.86)
 
 
+#: The crown's gap to the tiara, least and most (mm): robot_face_1's, front 26, side 21, 3/4 23 px.
+TIARA_GAP = (5.6, 7.2)
+
+
 @functools.lru_cache(maxsize=4)
 def _tiara_top(key):
     cam = fr.CANONICAL_CAMERAS['front']
@@ -27,7 +31,7 @@ SIDEWAYS_MM = 5.5
 
 def tiara_crown_join(cs=JOIN_C):
     """Per coronal angle `c`: `(c, gap mm, step mm, crown normal)` across the crown-tiara join."""
-    t_pts, off, out = _tiara_top(fc.cache_key()[:5]), fc.cfg()['crown_off'] + 2.05, []
+    t_pts, off, out = _tiara_top(fc.cache_key()[:5]), fc.cfg()['crown_off'] + fc.PLATE_TOP_MM, []
     for c in cs:
         cp, cn = fc.sample_crown_dome_mm(fc.s_seam(0, c), c)
         cb = cp + off * cn

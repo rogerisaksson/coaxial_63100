@@ -4,7 +4,7 @@ import os
 
 import numpy as np
 
-from tools.render import face_carve, face_contours as fcon, face_delta, face_groups as fgrp, face_hull as fhull, face_laid as fl, face_ray as fr
+from tools.render import face_calibration as fcal, face_carve, face_contours as fcon, face_delta, face_groups as fgrp, face_hull as fhull, face_laid as fl, face_ray as fr
 
 
 #: The front picture's rows read (px: from, to), and the depth told where a row meets no temple (canonical mm).
@@ -14,11 +14,15 @@ ROW_FROM, ROW_TO, NO_TEMPLE_MM = 36.0, 935.0, -12.0
 INNER_PX, INNER_LEAST, FRAME_LEAST, RIM_PX, ROWS_SMOOTH = 45.0, 40.0, 180.0, 2.0, 1.6
 
 
+#: The front picture's midline column, where the robot's right side ends.
+MID = int(fcal.MID_PX)
+
+
 def extract_front_outer_x(f_fg, cd_f, t_seg=None, cd_s=None):
     """Extract `108`-row `(py_front, half_w_sil_px, half_w_t_in_px, half_w_t_out_px, z_ant_mm)`."""
     fcam, scam = fr.CANONICAL_CAMERAS['front'], fr.CANONICAL_CAMERAS['profile90']
     mid_u = 0.5 * float(fcam['w']) - 0.5 + float(cd_f[4])
-    prof_yz = [fr.project_profile_ray_x(px, py, 1, scam, lambda _y, _z: 62.0, 0.0, cd_s)[0][1:]
+    prof_yz = [fr.project_profile_ray_x(px, py, 1, scam, lambda _y, _z: fhull.WALL_X_MM, 0.0, cd_s)[0][1:]
                for px, py in fcon.active_loop('PROF_TEMPLE_LOOP')]
     np_yz = len(prof_yz)
     pts = []
@@ -36,7 +40,7 @@ def extract_front_outer_x(f_fg, cd_f, t_seg=None, cd_s=None):
             hw_s = 0.5 * ((mid_u - float(xs[0])) + (float(xs[-1]) - mid_u))
             hw_i, hw_o = max(INNER_LEAST, hw_s - INNER_PX), hw_s
             if t_seg is not None:
-                xl, xr = np.flatnonzero(t_seg[py, :450]), np.flatnonzero(t_seg[py, 450:]) + 450
+                xl, xr = np.flatnonzero(t_seg[py, :MID]), np.flatnonzero(t_seg[py, MID:]) + MID
                 if len(xl) >= 2 and len(xr) >= 2:
                     hw_o = 0.5 * ((mid_u - float(xl[0])) + (float(xr[-1]) - mid_u))
                     hw_i = max(FRAME_LEAST, min(hw_o - RIM_PX, 0.5 * ((mid_u - float(xl[-1])) + (float(xr[0]) - mid_u))))
@@ -75,14 +79,14 @@ def polish_front_epipolar(refs, cam_deltas, front_outer_x, tuning, loops, hdr, n
     for it in range(ROUNDS):
         pos_id, mat_id = face_carve.stack_groups(grps)
         _r, cf, pidx, _i = face_delta.raster_canonical(None, pos_id, mat_id, 'front', ht, lr)
-        t_mc = fr.fill_interior_holes(np.asarray(ndimage.binary_closing(pidx == ti, structure=st_cl), dtype=bool), 38000)
+        t_mc = fr.fill_interior_holes(np.asarray(ndimage.binary_closing(pidx == ti, structure=st_cl), dtype=bool), face_delta.CELLS_PX)
         for k in range(len(fo)):
             py = int(np.clip(round(float(fo[k, 0])), 0, f_fg.shape[0] - 1))
             xr_s, xc_s = np.flatnonzero(f_fg[py]), np.flatnonzero(cf[py])
             if len(xr_s) >= 4 and len(xc_s) >= 4 and TOP_ROW <= py <= FOOT_ROW:
                 fo[k, 1] = max(SIL_LEAST, fo[k, 1] + SHARE * 0.5 * (float(xc_s[0] - xr_s[0]) + float(xr_s[-1] - xc_s[-1])))
-            rl, cl = np.flatnonzero(t_mr[py, :450]), np.flatnonzero(t_mc[py, :450])
-            rr, cr = np.flatnonzero(t_mr[py, 450:]), np.flatnonzero(t_mc[py, 450:])
+            rl, cl = np.flatnonzero(t_mr[py, :MID]), np.flatnonzero(t_mc[py, :MID])
+            rr, cr = np.flatnonzero(t_mr[py, MID:]), np.flatnonzero(t_mc[py, MID:])
             if len(rl) >= 2 and len(cl) >= 2 and len(rr) >= 2 and len(cr) >= 2:
                 fo[k, 3] = max(OUTER_LEAST, fo[k, 3] + SHARE * 0.5 * (float(cl[0] - rl[0]) + float(rr[-1] - cr[-1])))
                 fo[k, 2] = max(IN_LEAST, min(fo[k, 3] - MOVED_RIM, fo[k, 2] + SHARE * 0.5 * (float(cl[-1] - rl[-1]) + float(rr[0] - cr[0]))))

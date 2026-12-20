@@ -45,10 +45,6 @@ def _default_loops() -> dict[str, tuple[tuple[float, float], ...]]:
     return {nm: ((430.0, 400.0), (470.0, 400.0), (450.0, 430.0)) for nm in LOOP_NAMES}
 
 
-#: The greatest difference one byte carries in a packed outline (-128 marks a wider one).
-BYTE = 126
-
-
 def pack_contours_hex(loops_dict):
     """Byte-delta-pack `0.25-px` crack `{name: [(x, y), ...]}` into compact zlib-9 base64."""
     buf = bytearray(struct.pack('<H', len(LOOP_NAMES)))
@@ -59,7 +55,7 @@ def pack_contours_hex(loops_dict):
         for x, y in pts:
             ix, iy = int(round(float(x) * 4.0)), int(round(float(y) * 4.0))
             dx, dy = ix - px0, iy - py0
-            if -BYTE <= dx <= BYTE and -BYTE <= dy <= BYTE:
+            if -fcal.BYTE <= dx <= fcal.BYTE and -fcal.BYTE <= dy <= fcal.BYTE:
                 buf += struct.pack('<bb', dx, dy)
             else:
                 buf += struct.pack('<bhh', -128, max(-32767, min(32767, dx)), max(-32767, min(32767, dy)))
@@ -177,13 +173,14 @@ def seeded_comp(elig, sx, sy, radius=16, hole_area=0):
 
 #: How a picture's pixel is told (its channels 0 to 255): white over a luminance, its red little over its blue; amber by
 #: its red, its red over its blue, its green and its red over its green times AMBER_RATIO, strictly for the frames;
-#: the mouth's display, the temple's shade and the chin, dimmer, by bounds of their own.
+#: the mouth's display, the temple's shade and the chin, dimmer, by bounds of their own; a white plate's inside is over
+#: INNER_LUM, off an edge that steps up by INNER_STEP.
 WHITE_LUM, WHITE_RB = 98.0, 36.0
 AMBER_R, AMBER_RB, AMBER_G, AMBER_RATIO = 80.0, 36.0, 34.0, 1.12
 FRAME_R, FRAME_RB, FRAME_G = 82.0, 38.0, 36.0
 MOUTH_LUM, MOUTH_RB, MOUTH_IN_LUM = 54.0, 44.0, 64.0
 SHADE_R, SHADE_RB, SHADE_G, SHADE_RATIO = 38.0, 12.0, 18.0, 1.06
-CHIN_R, CHIN_RB, CHIN_G = 60.0, 26.0, 26.0
+CHIN_R, CHIN_RB, CHIN_G, INNER_LUM, INNER_STEP = 60.0, 26.0, 26.0, 114.0, 34.0
 #: The largest hole filled in a part (px area): the temple's and the jaw's honeycomb frames in the side picture and the
 #: temple's in front, a plate's screws, the eyes', the mouth's slots in either picture, a front plate's.
 TEMPLE_HOLES, JAW_HOLES, TEMPLE_FRONT_HOLES, SCREW_HOLES, EYE_HOLES = 38000, 22000, 26000, 1600, 900
@@ -267,10 +264,10 @@ def extract_reference_contours_and_holes(ref_dir):
     yy, xx = np.mgrid[0:1200, 0:896]
     raw_front = {
         'TIARA_LOOP': seg_f['forehead-wings'], 'DIAMOND_LOOP': seg_f['forehead-diamond'],
-        'BROW_R_LOOP': seg_f['face-brows'] & (xx < 450), 'BROW_L_LOOP': seg_f['face-brows'] & (xx >= 450),
+        'BROW_R_LOOP': seg_f['face-brows'] & (xx < fcal.MID_PX), 'BROW_L_LOOP': seg_f['face-brows'] & (xx >= fcal.MID_PX),
         'NOSE_LOOP': seg_f['face-nose'],
-        'ICHEEK_R_LOOP': seg_f['face-inner-cheeks'] & (xx < 450), 'ICHEEK_L_LOOP': seg_f['face-inner-cheeks'] & (xx >= 450),
-        'OCHEEK_R_LOOP': seg_f['face-outer-cheeks'] & (xx < 450), 'OCHEEK_L_LOOP': seg_f['face-outer-cheeks'] & (xx >= 450),
+        'ICHEEK_R_LOOP': seg_f['face-inner-cheeks'] & (xx < fcal.MID_PX), 'ICHEEK_L_LOOP': seg_f['face-inner-cheeks'] & (xx >= fcal.MID_PX),
+        'OCHEEK_R_LOOP': seg_f['face-outer-cheeks'] & (xx < fcal.MID_PX), 'OCHEEK_L_LOOP': seg_f['face-outer-cheeks'] & (xx >= fcal.MID_PX),
         'MOUTH_LOOP': seg_f['face-oled-mouth'], 'CHIN_LOOP': seg_f['jaw-chin-cap'],
     }
     filled_map, holes_out = {}, {}
@@ -293,8 +290,8 @@ def extract_reference_contours_and_holes(ref_dir):
                 holes_out[nm] = tuple(hs)
 
     ec = seg_f['face-camera-eyes']
-    ec_r, ec_l = fr.fill_interior_holes(ec & (xx < 450), EYE_HOLES), fr.fill_interior_holes(ec & (xx >= 450), EYE_HOLES)
-    loops = {nm: fr.trace_exact_crack_polygon(m, rdp_eps=0.62) for nm, m in filled_map.items()}
+    ec_r, ec_l = fr.fill_interior_holes(ec & (xx < fcal.MID_PX), EYE_HOLES), fr.fill_interior_holes(ec & (xx >= fcal.MID_PX), EYE_HOLES)
+    loops = {nm: fr.trace_exact_crack_polygon(m, rdp_eps=fcal.TRACE_PX) for nm, m in filled_map.items()}
     loops['MOUTH_LOOP'] = fo.polygon(fo.symmetric(filled_map['MOUTH_LOOP']))
     loops['EYE_CUP_R_LOOP'] = fr.trace_exact_crack_polygon(ec_r, rdp_eps=0.70)
     loops['EYE_CUP_L_LOOP'] = fr.trace_exact_crack_polygon(ec_l, rdp_eps=0.70)
@@ -341,7 +338,7 @@ def build_lash_ribbon(eval_rim, outer_px, inner_px, front_off, back_off):
         g[i, 0] = fr.canon_to_head(fr.project_ray_z(ox, oy, fcam, eval_rim, front_off - 0.12)[0])
         g[i, 1] = fr.canon_to_head(fr.project_ray_z(0.5 * (ox + ix), 0.5 * (oy + iy), fcam, eval_rim, front_off)[0])
         g[i, 2] = fr.canon_to_head(fr.project_ray_z(ix, iy, fcam, eval_rim, front_off - 0.08)[0])
-    sgn = 1.0 if float(ao[:, 0].mean()) < 450.0 else -1.0
+    sgn = 1.0 if float(ao[:, 0].mean()) < fcal.MID_PX else -1.0
     return fh.shell_patch(g, abs(float(back_off - front_off)) * fr.SCALE_M, 0.00014, fh.BAFFLE_DARK,
                           (sgn * 0.032, 0.098, 0.060), fh.BAFFLE_DARK)
 

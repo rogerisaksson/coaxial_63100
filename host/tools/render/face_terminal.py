@@ -21,9 +21,6 @@ def term_cache_path(tag, extra):
     return os.path.join(root, '.cache', 'compiled', f'face_{tag}_{h}.npz')
 
 
-#: The colours that shine: a screw's washer and the camera's glint; an eye display's blue from HARD_BLUE up, and the
-#: mouth's red from GLOW_RED up, which glows.
-WASHER_RGB, GLINT_RGB, HARD_BLUE, GLOW_RED = (90, 96, 104), (236, 244, 255), 36, 120
 #: The grid the parts' vertices are welded on (m): the head's, the neck's, the collar's and the whole head's drawn
 #: alone; the eyes, mouth and nose on FINE of theirs.
 HEAD_GRID_M, NECK_GRID_M, COLLAR_GRID_M, ALONE_GRID_M, FINE = 0.0038, 0.0042, 0.0045, 0.0014, 0.55
@@ -32,7 +29,7 @@ HEAD_GRID_M, NECK_GRID_M, COLLAR_GRID_M, ALONE_GRID_M, FINE = 0.0038, 0.0042, 0.
 def weld_part_mesh(parts_dict, shift, voxel_m=HEAD_GRID_M):
     """Weld and optionally voxel-decimate `(pos, material)` per part for real-time `terminal-ux`."""
     from coaxial.graphics import lit
-    from tools.render import face_honeycomb as fh
+    from tools.render import face_built as fb, face_honeycomb as fh
     fine_k = {'left_eye_oled', 'right_eye_oled', 'oled_mouth_graphic', 'left_camera', 'right_camera', 'nasal_bridge'}
     cs, ts, us, ms, base, sh, u32 = [], [], [], [], 0, np.asarray(shift, float), np.uint32
     for key, tris in parts_dict.items():
@@ -40,9 +37,9 @@ def weld_part_mesh(parts_dict, shift, voxel_m=HEAD_GRID_M):
             continue
         raw, cols = np.array([t for t, _ in tris], float) + sh, np.array([c for _, c in tris], u32)
         gloss = ((cols == fh.OPTIC_GLASS).all(1) | (cols == fh.OPTIC_SCLERA).all(1) | (cols == fh.TITANIUM).all(1)
-                 | (cols == fh.BOLT_RIM).all(1) | (cols == WASHER_RGB).all(1)
-                 | ((key in ('left_eye_oled', 'right_eye_oled')) & (cols[:, 2] >= HARD_BLUE)) | (cols == GLINT_RGB).all(1))
-        glw = (key == 'oled_mouth_graphic') | ((key == 'oled_screen') & (cols[:, 0] >= GLOW_RED))
+                 | (cols == fh.BOLT_RIM).all(1) | (cols == fh.BOLT_WASHER).all(1)
+                 | ((key in ('left_eye_oled', 'right_eye_oled')) & (cols[:, 2] >= fb.HARD_BLUE)) | (cols == fh.GLINT).all(1))
+        glw = (key == 'oled_mouth_graphic') | ((key == 'oled_screen') & (cols[:, 0] >= fb.GLOW_RED))
         flags = u32(lit.PAINTED) | np.where(glw, u32(lit.GLOW), u32(0)) | np.where(gloss, u32(lit.HARD), u32(lit.WOVEN)) | (cols[:, 0] << u32(16)) | (cols[:, 1] << u32(8)) | cols[:, 2]
         v3, f3, step = raw.reshape(-1, 3), np.repeat(flags, 3), (FINE * voxel_m) if key in fine_k else voxel_m
         q = np.rint(v3 / step) if step > 0.0 else np.round(v3, 5)

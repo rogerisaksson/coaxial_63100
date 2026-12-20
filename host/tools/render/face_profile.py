@@ -37,8 +37,8 @@ def _consistent(rows, key):
     return d[np.array(keep, bool)] if keep else d[:0]
 
 
-#: How far the side picture is smoothed (px); a pixel is a part's where its channels lie this near its id, summed.
-SOFT_PX, ID_NEAR = 0.7, 40
+#: A pixel is a part's where its channels lie this near its id, summed.
+ID_NEAR = 40
 
 
 def measure(pair_path, ids_path):
@@ -48,7 +48,7 @@ def measure(pair_path, ids_path):
     front); per seam the consistent rows' count, median and largest offset."""
     from tools.render import face_delta as fd, face_diffs as fdf
     ref, _ours = fdf.halves(pair_path)
-    L = nd.gaussian_filter(fdf.lum(ref), SOFT_PX)
+    L = nd.gaussian_filter(fdf.lum(ref), fdf.SOFT_PX)
     with Image.open(ids_path) as ids_im:
         ids = np.asarray(ids_im.convert('RGB'), int)
     hit = lambda pid: np.abs(ids - np.array(fd.PART_IDS[pid])).sum(2) < ID_NEAR

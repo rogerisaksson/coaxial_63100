@@ -18,13 +18,13 @@ import numpy as np  # noqa: E402
 from PIL import Image  # noqa: E402
 from scipy import ndimage  # noqa: E402
 
-from tools.render import face_built as fb, face_cranium as fc, face_delta as fd, face_laid as fl, face_ray as fr  # noqa: E402
+from tools.render import face_built as fb, face_contours as fcon, face_cranium as fc, face_delta as fd, face_laid as fl, face_ray as fr  # noqa: E402
 
 #: Classes: background, light plate, dark gap or wall, amber.
 BG, LIGHT, DARK, AMBER = 0, 1, 2, 3
 NAMES = ('bg', 'light', 'dark', 'amber')
 #: Head rows: the share of each picture's height above the neck, as `face_delta`'s audit.
-HEAD_ROWS = 0.77
+HEAD_ROWS = fd.HEAD_ROWS
 #: Reference luminance: light from `REF_LIGHT`, dark below `REF_DARK`, between the two undecided.
 REF_LIGHT, REF_DARK = 60.0, 42.0
 #: Model base colours: light from `OUR_LIGHT` (white shells, grey crown plates, chamfers), dark below (walls, rims).
@@ -34,13 +34,12 @@ CLS_RGB = np.array([[0, 0, 0], [40, 40, 250], [250, 40, 40], [40, 250, 40]], np.
 _PACK: list = [None, None]
 
 
-#: Amber: a pixel's red, its red over its blue, its green (channels 0 to 255); a base colour's red and its red over its
-#: blue.
-AMBER_R, AMBER_RB, AMBER_G, BASE_R, BASE_RB = 80.0, 36.0, 34.0, 100.0, 60.0
+#: An amber base colour's red and its red over its blue, at least (channels 0 to 255); a pixel's are face_contours'.
+BASE_R, BASE_RB = 100.0, 60.0
 
 
 def amber(r, g, b):
-    return (r > AMBER_R) & (r - b > AMBER_RB) & (g > AMBER_G) & (r > 1.12 * g)
+    return (r > fcon.AMBER_R) & (r - b > fcon.AMBER_RB) & (g > fcon.AMBER_G) & (r > fcon.AMBER_RATIO * g)
 
 
 def ref_classes(rgba):
@@ -49,7 +48,7 @@ def ref_classes(rgba):
     lum = 0.299 * r + 0.587 * g + 0.114 * b
     cls = np.where(a <= 127, BG, np.where(amber(r, g, b), AMBER, np.where(lum >= REF_LIGHT, LIGHT, np.where(lum < REF_DARK, DARK, -1))))
     mixed = ndimage.maximum_filter(cls, 3) != ndimage.minimum_filter(cls, 3)
-    return np.where(mixed | ((a >= 12) & (a <= 244)), -1, cls)
+    return np.where(mixed | ((a >= fd.CLEAR) & (a <= fd.SOLID)), -1, cls)
 
 
 def colour_classes(rgb):
@@ -63,7 +62,7 @@ def material_class(cols):
     """Class of each base colour: amber hue, light from `OUR_LIGHT` luminance, else dark."""
     c = np.asarray(cols, float)
     lum = 0.299 * c[:, 0] + 0.587 * c[:, 1] + 0.114 * c[:, 2]
-    am = (c[:, 0] - c[:, 2] > BASE_RB) & (c[:, 0] > BASE_R) & (c[:, 0] >= 1.12 * c[:, 1])
+    am = (c[:, 0] - c[:, 2] > BASE_RB) & (c[:, 0] > BASE_R) & (c[:, 0] >= fcon.AMBER_RATIO * c[:, 1])
     return np.where(am, AMBER, np.where(lum >= OUR_LIGHT, LIGHT, DARK))
 
 
@@ -84,20 +83,16 @@ def our_classes(preset_id, pack, lr):
     return our_classes_depth(preset_id, pack, lr)[0]
 
 
-#: A raster's pixel under this in every channel shows nothing.
-SHOWN = 18
-
-
 def our_classes_depth(preset_id, pack, lr):
     """Our class map through the reference camera `preset_id`, and the raster's `ooz` depth (0 uncovered)."""
     pos, mat = pack
     m, cam, centre = fr.gpu_camera_for(preset_id, fl.anchors()[2], mult=1.0, cam_delta=fd.cam_delta_for(preset_id))
     nrm = np.broadcast_to((np.asarray(m, np.float32).reshape(3, 3).T @ np.array([0.0, 0.0, 1.0], np.float32))[None, :], pos.shape).copy()
-    reach = float(np.linalg.norm(pos - np.asarray(centre, np.float32), axis=1).max()) + 0.05
+    reach = float(np.linalg.norm(pos - np.asarray(centre, np.float32), axis=1).max()) + fr.PAST_M
     d, rgba = lr.raster(pos, nrm, np.zeros((len(pos), 2), np.float32), mat, np.arange(len(pos), dtype=np.uint32).reshape(-1, 3),
                         m, cam, centre, reach)
     rgb = rgba[..., :3].astype(np.int32)
-    return np.where((d > 0.0) & (rgb.max(2) > SHOWN), np.choose(np.argmax(rgb, 2), (DARK, AMBER, LIGHT)), BG), d
+    return np.where((d > 0.0) & (rgb.max(2) > fd.SHOWN), np.choose(np.argmax(rgb, 2), (DARK, AMBER, LIGHT)), BG), d
 
 
 #: The crown's edge is compared where the reference's lies in this share of the picture's height from its top.
@@ -119,7 +114,7 @@ def view_error(rgba, oc):
     head[:int(HEAD_ROWS * rc.shape[0])] = True
     rf, of = a > 127, oc != BG
     union = head & (rf | of)
-    valid, sil_ok = union & (rc >= 0), union & ((a < 12) | (a > 244))
+    valid, sil_ok = union & (rc >= 0), union & ((a < fd.CLEAR) | (a > fd.SOLID))
     wrong = valid & (rc != oc)
     conf = [[int((valid & (rc == i) & (oc == j)).sum()) for j in range(4)] for i in range(4)]
     tm, tx = _top_dev(rf & head, of & head)

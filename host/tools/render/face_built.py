@@ -8,9 +8,8 @@ from typing import Any
 if __package__ in (None, ''):
     sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 
-from tools.render import face_cranium as fc, face_honeycomb as fh, face_laid as fl, neck_mount as nm  # noqa: E402
+from tools.render import face_cranium as fc, face_honeycomb as fh, face_laid as fl, face_ray as fr, neck_mount as nm  # noqa: E402
 from tools.render.face_drives import expressions_posed, eye_oled_local, eyes_posed, oled_driver_module  # noqa: E402
-from tools.render.robot_worn import NECK_RINGS  # noqa: E402
 
 #: Each expression's blendshapes, shares of their travel.
 PRESETS: dict[str, dict[str, Any]] = {
@@ -43,14 +42,11 @@ YAW_FROM, YAW_OVER, NOD_FROM, NOD_OVER, YAW_AHEAD = 0.016, 0.032, 0.036, 0.061, 
 
 
 def neck_skin_tris(nod=0.0, head_yaw=0.0):
-    from coaxial.graphics import lit
-    from coaxial.graphics.shapes import finer, loft
+    """The neck's dark skin and its armour, bent by `nod` and turned by `head_yaw` (deg), in the torso's frame (m)."""
+    from tools.render import face_neck
     np, (nt, hr, *_r) = fl.np_mod(), fl.anchors()
-    # known(form: the worn neck's rings from foot to top and their step, the skin's poles, m)
-    c, tris, _uv, _m = loft(finer(NECK_RINGS, -0.040, 0.048, 0.004), lit.paint(fh.NECK_SKIN), poles=(-0.044, 0.050))
+    c, tris = face_neck.sheath()
     yn = c[:, 1].copy()
-    # known(form: the skin's width and depth, shares of the worn neck's, and how far back it stands, m)
-    c[:, 0], c[:, 2] = c[:, 0] * 0.38, c[:, 2] * 0.38 - 0.022
     if head_yaw:
         wy = np.clip((yn - YAW_FROM) / YAW_OVER, 0.0, 1.0)
         a, dx, dz = np.radians(head_yaw * wy * wy * (3.0 - 2.0 * wy)), c[:, 0] - hr[0], c[:, 2] - hr[2]
@@ -107,9 +103,8 @@ def posed(preset=None, nod=0.0, head_yaw=0.0, plates=True, include_neck=True, **
 #: plates'; the flat plates' and the displays', the crown's and the neck's, the rest's; white facets', within the
 #: FACET_COS cosine of each other, and the others'.
 CREASE_DEG, WHITE_DEG, FLAT_DEG, CROWN_DEG, REST_DEG, FACET_COS, OTHERS_DEG = 58.0, 3.5, 68.0, 44.0, 50.0, 0.9985, 26.0
-#: The colours that shine: a screw's washer and the camera's glint; an eye display's blue from HARD_BLUE up, and the
-#: mouth's red from GLOW_RED up, which glows.
-WASHER_RGB, GLINT_RGB, HARD_BLUE, GLOW_RED = (90, 96, 104), (236, 244, 255), 36, 120
+#: An eye display shines where its blue is over HARD_BLUE, the mouth's display glows where its red is over GLOW_RED.
+HARD_BLUE, GLOW_RED = 36, 120
 
 
 def _normals(raw, cols, crease=CREASE_DEG, wh_crease=WHITE_DEG):
@@ -134,9 +129,9 @@ def lit_mesh(parts_dict):
         wh = FLAT_DEG if key == 'oled_screen' else (ffs.NOSE_SHADE_DEG if key == 'nasal_bridge' else (math.degrees(math.acos(FACET_COS)) if faceted else OTHERS_DEG))
         vn, fc_ = _normals(raw, cols, crease, wh), raw.reshape(-1, 3)
         gloss = ((cols == fh.OPTIC_GLASS).all(1) | (cols == fh.OPTIC_SCLERA).all(1) | (cols == fh.TITANIUM).all(1)
-                 | (cols == fh.BOLT_RIM).all(1) | (cols == WASHER_RGB).all(1)
+                 | (cols == fh.BOLT_RIM).all(1) | (cols == fh.BOLT_WASHER).all(1)
                  | ((key in ('left_eye_oled', 'right_eye_oled')) & (cols[:, 2] >= HARD_BLUE))
-                 | (cols == GLINT_RGB).all(1) | ((key == 'neck_skin') & (cols == fh.SHELL_CF).all(1)))
+                 | (cols == fh.GLINT).all(1) | ((key == 'neck_skin') & (cols == fh.SHELL_CF).all(1)))
         glow = (key == 'oled_mouth_graphic') | ((key == 'oled_screen') & (cols[:, 0] >= GLOW_RED))
         flags = (np.uint32(lit.PAINTED) | np.where(glow, np.uint32(lit.GLOW), np.uint32(0))
                  | np.where(gloss, np.uint32(lit.HARD), np.uint32(lit.WOVEN))
@@ -150,6 +145,10 @@ def lit_mesh(parts_dict):
     return np.vstack(pl), np.vstack(nl_), np.vstack(ul), np.concatenate(ml), np.vstack(il)
 
 
+#: A panel's ground where it is not dark: its tone at its top and at its foot.
+GROUND_TOP, GROUND_FOOT = (22.0, 24.0, 28.0), (8.0, 9.0, 12.0)
+
+
 def render_panel(parts_dict, yaw=0.0, pitch=4.0, width=640, height=840, centre=(0.0, 0.530, 0.014),
                  scale=3450.0, *, distance=1.50, raster=None, bg_dark=False):
     """Render one 2x-SSAA studio panel via `gpu.LitRaster` (or `lit.splat` fallback)."""
@@ -158,7 +157,7 @@ def render_panel(parts_dict, yaw=0.0, pitch=4.0, width=640, height=840, centre=(
     from coaxial.graphics.shapes import view
     np, w2, h2 = fl.np_mod(), 2 * int(width), 2 * int(height)
     pos, nrm, uv, mat, idx = lit_mesh(parts_dict)
-    reach = float(np.linalg.norm(pos - np.asarray(centre, np.float32), axis=1).max()) + 0.05
+    reach = float(np.linalg.norm(pos - np.asarray(centre, np.float32), axis=1).max()) + fr.PAST_M
     cam = {'width': w2, 'height': h2, 'cx': 0.5 * w2 - 0.5, 'cy': 0.5 * h2 - 0.5,
            'scale': 2.0 * float(scale), 'aspect': 1.0, 'distance': float(distance)}
     m, lr, owned = view(float(yaw), float(pitch)), raster, False
@@ -173,7 +172,7 @@ def render_panel(parts_dict, yaw=0.0, pitch=4.0, width=640, height=840, centre=(
         if owned and lr is not None:
             lr.close()
     gy = np.linspace(0.0, 1.0, h2, dtype=np.float32)[:, None, None]
-    bg = np.zeros((h2, 1, 3), np.float32) if bg_dark else ((1.0 - gy) * np.array([22.0, 24.0, 28.0], np.float32) + gy * np.array([8.0, 9.0, 12.0], np.float32))
+    bg = np.zeros((h2, 1, 3), np.float32) if bg_dark else ((1.0 - gy) * np.array(GROUND_TOP, np.float32) + gy * np.array(GROUND_FOOT, np.float32))
     ssaa = np.where((depth > 0.0)[..., None], rgba[..., :3].astype(np.float32), bg).reshape(int(height), 2, int(width), 2, 3).mean((1, 3))
     return Image.fromarray(np.clip(np.rint(ssaa), 0, 255).astype(np.uint8))
 

@@ -14,14 +14,17 @@ if __package__ in (None, ''):
     sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 
 from tools.render import face_honeycomb as fh, face_ray as fr  # noqa: E402
+from tools.render.face_calibration import BYTE  # noqa: E402
 from tools.render.face_hull_packed import CAM_DELTAS, HULL_PACKED  # noqa: E402
 
 
-#: The hull's rings and points a ring, the head's and the neck's, a panel's grid, and the neck's span, canonical units.
+#: The hull's rings and points a ring, the head's and the neck's, a panel's grid, the neck's span, canonical units, and the
+#: head's over its centre.
 HEAD_NY, HEAD_NPHI = 36, 32
 NECK_NY, NECK_NPHI = 40, 32
 GRID_N = 14
 NECK_Y_MIN, NECK_Y_MAX = -30.0, 91.5
+HEAD_Y_MIN, HEAD_Y_MAX = -62.0, 90.5
 
 #: The silhouette by the picture's row, pixels, where none is given.
 DEFAULT_OUTER_X: tuple[tuple[float, ...], ...] = (
@@ -123,7 +126,7 @@ def pack_tables_hex(hdr, nxz, pg, fo=DEFAULT_OUTER_X):
         ints += _lorenzo_encode_2d([[q10(x) for x in r] for r in pg[k]])
     buf = bytearray(struct.pack('<6H', hny, hnp, nny, nnp, gn, nfo))
     for v in ints:
-        if -126 <= v <= 126:
+        if -BYTE <= v <= BYTE:
             buf.append(v & 0xFF)
         else:
             buf += struct.pack('<bh', -128, v)
@@ -298,10 +301,9 @@ def front_jaw_max_x(y_mm, z_mm=22.0):
 
 
 def head_dr_mm(phi, y_loc):
-    """The head's fitted offset (mm) at azimuth `phi`, `y_loc` over its centre; known(form: the span of heights of the
-    head's offset grid, mm over the head's centre)."""
+    """The head's fitted offset (mm) at azimuth `phi`, `y_loc` over its centre."""
     u = (math.atan2(math.sin(float(phi)), math.cos(float(phi))) + math.pi) / (2.0 * math.pi)
-    return eval_grid_2d(hull_state()['head_dr'], u, (float(y_loc) + 62.0) / 152.5, periodic_u=True)
+    return eval_grid_2d(hull_state()['head_dr'], u, (float(y_loc) - HEAD_Y_MIN) / (HEAD_Y_MAX - HEAD_Y_MIN), periodic_u=True)
 
 
 def default_neck_xz(yv, phi, bust_rx=1.020):
@@ -326,7 +328,7 @@ def build_neck_and_bust_shells(bust_rx=1.020):
     walls and bolts m)."""
     np = fh.np_mod()
     nxz = hull_state()['neck_xz']
-    hr = np.array([0.0, 0.065, 0.012], float)
+    hr = np.array(fr.HEAD_ON_NECK_M, float)
     if nxz and len(nxz) >= 12:
         ny, nphi = len(nxz), len(nxz[0])
         ys_all = np.linspace(NECK_Y_MIN, NECK_Y_MAX, ny)

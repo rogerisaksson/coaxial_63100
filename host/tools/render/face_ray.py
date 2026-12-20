@@ -11,11 +11,11 @@ if __package__ in (None, ''):
 from tools.render import face_cap as fcap, face_facets as ff, face_fold as fold, face_honeycomb as fh, face_mesh as fm  # noqa: E402
 
 #: A canonical unit, m, and the head's stretch across; the head's centre, the surface's radius, canonical units, and the
-#: front picture's middle column; the canonical origin in the head, m.
+#: front picture's middle column; the canonical origin in the head, and the head's over the neck's, m.
 SCALE_M, HEAD_SX = 0.001292, 1.048
 _SV = (SCALE_M * HEAD_SX, SCALE_M, SCALE_M)
 HEAD_CENTER_Y, SURFACE_ARC_R, FRONT_MID_PX = 145.0, 68.0, 448.0
-ORIGIN_HEAD_M = (0.0, -0.0798, 0.0390)
+ORIGIN_HEAD_M, HEAD_ON_NECK_M = (0.0, -0.0798, 0.0390), (0.0, 0.065, 0.012)
 
 #: The reference pictures' cameras: the field, degrees, where it stands and looks, canonical units, the picture's size.
 CANONICAL_CAMERAS: dict[str, dict[str, Any]] = {
@@ -75,6 +75,10 @@ def camera_basis(preset_id):
     """Camera `preset_id` as laid, its active delta in: (pos, target, fwd, right, up, distance, tan of half the
     field, aspect, w, h, centre shift x, y), true mm."""
     return cam_basis(CANONICAL_CAMERAS[preset_id], None, preset_id)
+
+
+#: How far past the parts' furthest point a raster looks (m).
+PAST_M = 0.05
 
 
 def gpu_camera_for(preset_id, head_torso, mult=1.0, cam_delta=None):
@@ -322,7 +326,7 @@ def profile_ray_honeycomb(prof_loop_px, side, eval_abs_x, frame_w_px=14.5, pitch
     lugs = [(sgn * x, -y, (rbp + 1.5) * s) for x, y, s in sb] if am else ()
     cr = 5.4 if (am and len(prof_loop_px) <= 8) else 6.4
     tris = fh.curved_honeycomb_bay([(sgn * x, -y) for x, y in prof_loop_px], sm, fw, bezel_mm * SCALE_M, chamfer_mm * SCALE_M, pitch_px, pitch_px, fill=fill, corner_r=cr, frame_col=frame_col, rim_col=rim_col, step=6.5, lugs_uv=lugs)
-    wl, ch, ch_c = bezel_mm * SCALE_M, min(chamfer_mm * SCALE_M, 0.38 * bezel_mm * SCALE_M), (196, 128, 48) if am else rim_col
+    wl, ch, ch_c = bezel_mm * SCALE_M, min(chamfer_mm * SCALE_M, 0.38 * bezel_mm * SCALE_M), fh.AMBER_CHAMFER if am else rim_col
     ang = np.linspace(0.0, 2.0 * math.pi, 28, endpoint=False)
     ca, sa, ouv = np.cos(ang), np.sin(ang), lambda uv, w: fh.orient_uv(sm, uv, w)
     for x, y, s in sb:

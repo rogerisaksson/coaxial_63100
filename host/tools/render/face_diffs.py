@@ -17,6 +17,10 @@ EDGE_SHARE, EDGE_PCT = 0.22, 99.5
 HEAT = np.array([(0, 0, 4), (80, 18, 123), (182, 54, 121), (251, 136, 97), (252, 253, 191)], float)
 
 
+#: How far a round's picture is smoothed before an opening's dark or a seam's valley is read (px).
+SOFT_PX = 0.7
+
+
 def halves(path):
     """The reference and ours of a reference | ours picture, as float RGB."""
     with Image.open(path) as im:

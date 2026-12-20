@@ -58,7 +58,7 @@ def traced(shape):
     return out
 
 
-#: How far a picture's luminance is smoothed before its dark is told (px).
+#: How far robot_face_1's picture is smoothed before its dark, its white or its amber is told (px).
 SOFT_PX = 0.8
 
 

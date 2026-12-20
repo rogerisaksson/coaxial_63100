@@ -16,6 +16,7 @@ ANODIZED, SERVO_CASE, HORN_BRASS, MESH_PEARL = (226, 48, 178), (28, 32, 40), (20
 NECK_SKIN, OPTIC_DARK, OPTIC_GLASS, OPTIC_SCLERA = (20, 22, 26), (8, 10, 14), (34, 40, 48), (70, 74, 82)
 BAFFLE_DARK, MIC_GOLD, BROW_DARK = (12, 14, 18), (220, 138, 44), (14, 16, 20)
 PORCELAIN, HEX_WALL, EAR_POD = (234, 236, 240), (64, 66, 70), (52, 54, 58)
+BOLT_WASHER, GLINT, AMBER_CHAMFER = (90, 96, 104), (236, 244, 255), (196, 128, 48)
 SCREW_FREE_PANELS = False
 FASTENER_LOG = []
 
@@ -131,7 +132,7 @@ def socket_bolt(pt, nrm, r_out=0.0022, h_out=0.0005, col_rim=BOLT_RIM, col_sock=
     star = (0.52 * ro * (0.70 + 0.30 * np.cos(6.0 * ang))) if is_screw else np.full(m, 0.56 * ro)
     rg = lambda r, h: p0[None] + h * n[None] + (np.asarray(r, float)[:, None] if np.ndim(r) else float(r)) * (ca[:, None] * e1[None] + sa[:, None] * e2[None])
     ic = col_rim == AMBER_GOLD
-    d0, cw, cc = (-0.0023, (196, 128, 48), col_sock) if ic else (-0.0009, (90, 96, 104) if is_screw else col_rim, (32, 36, 42) if is_screw else col_rim)
+    d0, cw, cc = (-0.0023, AMBER_CHAMFER, col_sock) if ic else (-0.0009, BOLT_WASHER if is_screw else col_rim, (32, 36, 42) if is_screw else col_rim)
     r0, r1, r2, r3, r4 = rg(ro, d0), rg(ro, 0.32 * h_out), rg(0.84 * ro, h_out), rg(star, h_out), rg(0.90 * star, 0.05 * h_out)
     cb, ct, tris = p0 + d0 * n, p0 + 0.02 * h_out * n, []
     for ra, rb, col in ((r0, r1, cc), (r1, r2, cw), (r2, r3, col_rim), (r3, r4, col_sock)):
@@ -344,7 +345,7 @@ def curved_honeycomb_bay(
     if winding_flip(orient_uv(surf_fn, b_out, off), c_top, c_top - c_bot):
         b_out, b_in = b_out[::-1].copy(), b_in[::-1].copy()
     ch = min(chamfer, 0.38 * wall)
-    ch_col = (196, 128, 48) if frame_col == AMBER_GOLD else ((76, 78, 84) if frame_col == CRANIUM_DARK else rim_col)
+    ch_col = AMBER_CHAMFER if frame_col == AMBER_GOLD else ((76, 78, 84) if frame_col == CRANIUM_DARK else rim_col)
     r_ft_i, r_ft_o = orient_uv(surf_fn, b_in + 0.14 * (b_out - b_in), off), orient_uv(surf_fn, b_out + 0.11 * (b_in - b_out), off)
     r_ch_o, r_bt_o = orient_uv(surf_fn, b_out, off - ch), orient_uv(surf_fn, b_out, off - wall)
     r_bt_i, r_ch_i = orient_uv(surf_fn, b_in, off - wall), orient_uv(surf_fn, b_in, off - ch)

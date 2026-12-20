@@ -121,7 +121,7 @@ def seated(part, loop_px, bolts_px, eval_abs_x):
 def outline(own):
     """The corners of filled mask `own`'s outline (px), its sides straight lines through its traced pixels."""
     from tools.render import face_outline as fo, face_ray as fr
-    c = np.asarray(fr.trace_exact_crack_polygon(own, rdp_eps=0.62), float)
+    c = np.asarray(fr.trace_exact_crack_polygon(own, rdp_eps=fo.TRACE_PX), float)
     c = np.roll(c, -int(np.argmax(np.hypot(*(c - c.mean(0)).T))), axis=0)
     ring = np.vstack([c, c[:1]])
     far = int(np.argmax(np.hypot(*(ring - ring[0]).T)))
@@ -139,9 +139,8 @@ def outline(own):
     return np.asarray([fo.meet(lines[k - 1], lines[k]) for k in range(len(lines))], float)
 
 
-#: How far the picture is smoothed before its amber is told (px down, px across, its channels apart); a round's ids picture
-#: of the 3/4 view.
-SOFT_PX, IDS_PNG = (0.8, 0.8, 0), 'ids_persp.png'
+#: A round's ids picture of the 3/4 view.
+IDS_PNG = 'ids_persp.png'
 
 
 def read(ref_dir, round_dir):
@@ -151,7 +150,7 @@ def read(ref_dir, round_dir):
     from scipy import ndimage as nd
 
     from tools.render import face_delta as fd, face_pixels as fpx, face_seams as fse
-    rgb = nd.gaussian_filter(np.asarray(Image.open(pathlib.Path(ref_dir) / 'robot 1_perspective.png').convert('RGB'), float), SOFT_PX)
+    rgb = nd.gaussian_filter(np.asarray(Image.open(pathlib.Path(ref_dir) / 'robot 1_perspective.png').convert('RGB'), float), (fse.SOFT_PX, fse.SOFT_PX, 0))
     amber = np.asarray(fpx.amber(rgb[..., 0], rgb[..., 1], rgb[..., 2]), bool)
     labelled: Any = nd.label(amber)
     lab = np.asarray(labelled[0], int)
