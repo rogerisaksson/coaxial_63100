@@ -165,7 +165,7 @@ Told to sit at the lodge's low chair (the west wall, facing +x) the robot walked
 to (-2.27, -1.18) beside the chair and shuttled 30 s (recordings 212533,
 212600): the room's dock, a chair facing -z, laid on one facing +x - every
 prop's R is I. A chair faces away from the back (`affordance.faced`), the dock
-the chair's own edge that way (`affordance.support`, `errand._laid`): dock
+the chair's own edge that way (`affordance.support`, `errand.lay_errand`): dock
 (-2.47, 0.00), stage (-1.30, 0.00), seated at 23.6 s; the 0.45 m chair's docks
 unmoved.
 
