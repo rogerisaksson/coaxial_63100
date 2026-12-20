@@ -9,7 +9,7 @@ from views_kit import Report, typed
 
 def test_the_humanoid_pages_mouse(report):
     """The HUMANOID page holds the mouse, a key typed kept (`viewpoint`)."""
-    from terminal.ui import console
+    from terminal.ui import console, console_reads
     from terminal.views import humanoid_keys, viewpoint
     keys = console.Keys(console=True, mouse=True, select=frozenset(), pan=True)
     esc = chr(27)
@@ -42,7 +42,7 @@ def test_the_humanoid_pages_mouse(report):
            ('5', 53, 2), (';', 188, 1), ('2', 50, 2), ('m', 77, 1)]
     keys._buffer = ''.join(keys._key_of(SN(ch=c, vk=v, repeat=r, down=1)) for c, v, r in sgr)
     lv_c, _ = keys.poll()
-    keys._buffer = ''.join(sum((keys._mouse_of(SN(pos=SN(X=x, Y=10), buttons=b, flags=console.MOUSE_MOVED))
+    keys._buffer = ''.join(sum((keys._mouse_of(SN(pos=SN(X=x, Y=10), buttons=b, flags=console_reads.MOUSE_MOVED))
                                 for x, b in ((10, 1), (15, 1), (18, 0))), []))
     keys.poll()
     d_ok = (keys.clicked() == [(55, 22)] and keys.dragged() == (5, 0)

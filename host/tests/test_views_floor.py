@@ -131,12 +131,12 @@ def test_balloons_on_what_the_robot_sees(report):
     """Each thing the robot has seen a balloon's offer, the one it faces first (`gym.offered`), keyed
     F1 on - one alone too; a chair's seat and back one thing, a mattress out of its reach none,
     what bears it alone; turned away still offered, laid anew forgotten -; F opens the choice, a
-    digit within `console.HOLD_WINDOW_S` says that one at its thing, F again or the window lapsed
+    digit within `console_reads.HOLD_WINDOW_S` says that one at its thing, F again or the window lapsed
     the first's, the function key at once, a click the first's; a digit with no F the gym's
     entry; a balloon on the viewport over each."""
     import math
     from types import SimpleNamespace as SN
-    from terminal.ui import console
+    from terminal.ui import console_reads
     from terminal.views import gym, humanoid_keys, scanner, viewpoint
     up = ((1, 0, 0), (0, 1, 0), (0, 0, 1))
     room = [('wood', (1.5, 0.45, 0.8), (0.22, 0.02, 0.22), up), ('bed', (-1.8, 0.35, 1.8), (0.5, 0.12, 1.0), up),
@@ -155,8 +155,8 @@ def test_balloons_on_what_the_robot_sees(report):
                  and gym.prompt(st) == '[F1] exit door  [F2] lie bed  [F3] sit chair', (shown, gym.prompt(st)))
     typed(humanoid_keys.PAD, ('f', '3', 'f', 'f', 'f2', 'f'), st)
     opened = st.get('choosing') is not None
-    humanoid_keys.lapsed(st, st['choosing'] + 2.0 * console.HOLD_WINDOW_S)
-    typed(humanoid_keys.PAD, '2', st, st['f_at'] + 2.0 * console.HOLD_WINDOW_S)
+    humanoid_keys.lapsed(st, st['choosing'] + 2.0 * console_reads.HOLD_WINDOW_S)
+    typed(humanoid_keys.PAD, '2', st, st['f_at'] + 2.0 * console_reads.HOLD_WINDOW_S)
     viewpoint.mouse(st, lambda: (100, 40), humanoid_keys.clicked)['on_click'](20, 10)
     said = [(c['say'], tuple(round(v, 9) for v in c.get('at', ()))) for c in sent]
     door = ('exit_door', (0.75, 3.5))

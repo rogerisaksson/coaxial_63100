@@ -1,7 +1,7 @@
 """The kitty keyboard protocol on a POSIX terminal: keys pressed, repeated and let go.
 
 A tty sends a key's text alone: a key held is its autorepeat, its release never told, so a view held W/A/S/D by
-how lately each was typed (`console.HOLD_WINDOW_S`). A terminal that speaks the protocol (VS Code 1.109's
+how lately each was typed (`console_reads.HOLD_WINDOW_S`). A terminal that speaks the protocol (VS Code 1.109's
 xterm.js, kitty, WezTerm, foot, iTerm2, Ghostty) tells each press and release; one that does not ignores the
 push, and its keys come as they always did. `decoded` turns the protocol's sequences back into the bytes the
 reader knows, and tells the held keys' presses and releases and the window's focus apart.
