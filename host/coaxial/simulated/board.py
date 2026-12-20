@@ -103,6 +103,12 @@ class SimulatedBoard:
         self.drive = SimulatedDrive()
         # The load where it sits (LOAD_J): measured by a machine, never sent.
         self.drive._set_model(j=load_j(self.version_info['where']))
+        self._wire_stage()
+        self._wire_heat()
+        self._wire_measured()
+
+    def _wire_stage(self):
+        """The drive, the gate drivers, the STO chain and the analog front end, each told of the others."""
         # What the thermal model samples: the drive, its rotor, the AFE rail.
         self.thermal._sample = self.drive.sample
         self.thermal._speed_of = self.drive._rpm
@@ -122,6 +128,9 @@ class SimulatedBoard:
         gates = self.gate_drivers
         self.afe._pe15 = lambda: gates._chain().faultout
         self.analog.sto = self.daq.sto = self.gate_drivers._sto
+
+    def _wire_heat(self):
+        """The thermal model's reach: what it drops at a ceiling, what it holds back, what it reads."""
         self.gate_drivers._thermal = self.daq.thermal = self.thermal
         # And what it drops at a ceiling: the stage.
         self.thermal._gate = self._drop_stage
@@ -140,6 +149,9 @@ class SimulatedBoard:
             (self.thermal._sample, self.thermal._duty, self.thermal._speed_of,
              self.thermal._afe_on, self.thermal._meter_locked, self.thermal._clamp_of),
         )
+
+    def _wire_measured(self):
+        """What the board measures, of the one drive, the one shaft and the one die."""
         # The drive is what the phases and the gates follow: a record and the
         # modulation that produced it come from one electrical angle, or they
         # are two inventions that happen to be printed together.

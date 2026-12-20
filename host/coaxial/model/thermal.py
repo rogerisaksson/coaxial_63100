@@ -385,6 +385,22 @@ def coss_energy(volts, loss=None):
     return max(e, 0.0)
 
 
+def _edge_scale(link, loss):
+    """What a commutation loses at `link` V to what it loses at the record's volts: by C_oss's energy, else by volts."""
+    e_cal = coss_energy(loss['switch_volts'], loss)
+    if e_cal > 0.0:
+        return coss_energy(link, loss) / e_cal
+    return link / loss['switch_volts'] if loss['switch_volts'] > 0.0 else 1.0
+
+
+def _rds_on(loss, at):
+    """The FETs' on-resistance at `at` C, ohm: the record's where the temperature is none or not a number."""
+    if at is None or math.isnan(at):
+        return loss['rds_on']
+    d = at - RDS_REF_C
+    return loss['rds_on'] * max(0.5, 1.0 + loss['rds_alpha'] * d + loss['rds_beta'] * d * d)
+
+
 def power_estimate(load, phase_c=None, loss=None):
     """`thermal_power_estimate`: W per node for `load`, `thermal_load_t`'s fields by name
     (phase_amps, phase_sq, duty, link_volts, link_amps, switching, afe_on, speed_rpm, t_dead_s;
@@ -396,19 +412,12 @@ def power_estimate(load, phase_c=None, loss=None):
     duty = load.get('duty') or (0.0, 0.0, 0.0)
     link = load.get('link_volts') or 0.0
     link = link if link > 0.0 else loss['switch_volts']
-    e_cal = coss_energy(loss['switch_volts'], loss)
-    scale = (coss_energy(link, loss) / e_cal if e_cal > 0.0
-             else link / loss['switch_volts'] if loss['switch_volts'] > 0.0 else 1.0)
-    per_leg = loss['switching_watt'] / 3.0 * scale
+    per_leg = loss['switching_watt'] / 3.0 * _edge_scale(link, loss)
     from_phases = total = 0.0
     for leg, (driver, phase) in enumerate(zip(DRIVERS, PHASES)):
-        rds = loss['rds_on']
-        if phase_c is not None and not math.isnan(phase_c[leg]):
-            d = phase_c[leg] - RDS_REF_C
-            rds *= max(0.5, 1.0 + loss['rds_alpha'] * d + loss['rds_beta'] * d * d)
         sq = squares[leg] if squares[leg] > 0.0 else amps[leg] * amps[leg]
         irms = math.sqrt(sq)
-        out[driver] += sq * rds
+        out[driver] += sq * _rds_on(loss, None if phase_c is None else phase_c[leg])
         out[phase] = sq * loss['r_shunt']
         from_phases += duty[leg] * amps[leg]
         total += sq
@@ -425,6 +434,12 @@ def power_estimate(load, phase_c=None, loss=None):
     link_amps = link_amps if link_amps >= 0.0 else from_phases
     out['hotswap'] += link_amps * link_amps * loss['r_hotswap']
     out['winding'] += total * loss['r_phase']
+    _board_watts(out, load, loss)
+    return out
+
+
+def _board_watts(out, load, loss):
+    """The watts of `out` no leg makes: the iron's at speed, the processor's, its supply's and the analog front end's."""
     rpm = load.get('speed_rpm') or 0.0
     if loss['k_iron'] > 0.0 and rpm > 0.0:
         out['stator'] += loss['k_iron'] * (rpm / 1000.0) ** 2
@@ -432,7 +447,6 @@ def power_estimate(load, phase_c=None, loss=None):
                    else loss['mcu_sleep_watt'])
     out['regulators'] += loss['ldo_watt']
     out['afe'] += loss['afe_watt'] if load.get('afe_on') else 0.0
-    return out
 
 
 #: The FET's share of the conduction path: Rds(on) 1.8 against the 3.5 mOhm

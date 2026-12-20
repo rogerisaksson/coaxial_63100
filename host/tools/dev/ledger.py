@@ -115,6 +115,44 @@ def clean(ledger=LEDGER, client=None):
     return gone
 
 
+def _queued(ledger, name, room):
+    """[the line] of the wait `name` in the `ledger` - a relay's jobs, its first wide job, a container's cores -, `room`
+    the commit free for it; [] where its relay is gone or the file cannot be read."""
+    with suppress(OSError, ValueError), open(os.path.join(ledger, name), encoding='utf-8') as f:
+        held = json.load(f)
+        if census.alive(held['relay']):
+            what = name.split('-', 2)[2]
+            who = {'jobs': 'relay', 'wide': "a relay's wide job"}.get(what, 'container ' + what)
+            return ['waiting: %s (relay %s): %d %s%s, %.0f s' % (
+                who, held['relay'], held['count'], 'jobs' if what == 'jobs' else 'cores',
+                short(float(held.get('gb', 0.0)), room), time.time() - held['since'])]
+    return []
+
+
+def _working(ledger, names):
+    """The lines of what works, the bookings `names` of the `ledger`: each container and emulator with its cores, then
+    each relay with its jobs; a file that cannot be read left."""
+    lines, relays = [], {}
+    for name in names:
+        try:
+            with open(os.path.join(ledger, name), encoding='utf-8') as f:
+                job = json.load(f)
+        except (OSError, ValueError):
+            continue
+        tree, what = os.path.basename(str(job.get('tree', ''))), name.split('-', 1)[1]
+        if job.get('cores') and not what.isdigit():        # a relay's jobs are numbered, the rest named
+            whose = ('emulator', 'process') if what.startswith('renode-') else ('container', 'relay')
+            lines.append('%s %s (%s %s%s, %s): %d cores, %.1f GB' % (
+                whose[0], what, whose[1], job['relay'], '' if census.alive(job['relay']) else ', gone', tree,
+                job['cores'], job['gb']))
+        else:
+            jobs, gb, _tree, sent = relays.get(job['relay'], (0, 0.0, tree, 0))
+            relays[job['relay']] = (jobs + 1, gb + job['gb'], tree, sent + int(job.get('cores') or 0))
+    return lines + ['relay %s%s (%s): %d jobs%s, %.1f GB' % (pid, '' if census.alive(pid) else ', gone', tree, jobs,
+                                                             ' (%d cores with their emulators)' % sent if sent else '', gb)
+                    for pid, (jobs, gb, tree, sent) in sorted(relays.items())]
+
+
 def said(ledger=LEDGER, width=None, free=None):
     """The machine as the ledger tells it, a line each: its cores, those kept for the desk, the width and what is
     taken of it; the commit free (measured, or `free`), owed and reserved; then each relay alive with its tree, jobs
@@ -130,36 +168,9 @@ def said(ledger=LEDGER, width=None, free=None):
              'containers and emulators), %d free' % (census.physical_cores(), background.kept(), width, used,
                                                    used - cores, cores, max(0, width - used)),
              'commit: %s free, %.1f GB owed, %.1f reserved' % ('%.1f GB' % free if free is not None else 'untold', owed, reserve)]
-    relays, queue = {}, []
+    names = []
     with suppress(OSError):
-        for name in sorted(os.listdir(ledger)):
-            if name.startswith('.wait-') and not name.endswith('.part'):
-                with suppress(OSError, ValueError), open(os.path.join(ledger, name), encoding='utf-8') as f:
-                    held = json.load(f)
-                    if census.alive(held['relay']):
-                        what = name.split('-', 2)[2]
-                        who = {'jobs': 'relay', 'wide': "a relay's wide job"}.get(what, 'container ' + what)
-                        queue.append('waiting: %s (relay %s): %d %s%s, %.0f s' % (
-                            who, held['relay'], held['count'], 'jobs' if what == 'jobs' else 'cores',
-                            short(float(held.get('gb', 0.0)), room), time.time() - held['since']))
-                continue
-            if name.startswith('.'):
-                continue
-            try:
-                with open(os.path.join(ledger, name), encoding='utf-8') as f:
-                    job = json.load(f)
-            except (OSError, ValueError):
-                continue
-            tree, what = os.path.basename(str(job.get('tree', ''))), name.split('-', 1)[1]
-            if job.get('cores') and not what.isdigit():        # a relay's jobs are numbered, the rest named
-                whose = ('emulator', 'process') if what.startswith('renode-') else ('container', 'relay')
-                lines.append('%s %s (%s %s%s, %s): %d cores, %.1f GB' % (
-                    whose[0], what, whose[1], job['relay'], '' if census.alive(job['relay']) else ', gone', tree,
-                    job['cores'], job['gb']))
-            else:
-                jobs, gb, _tree, sent = relays.get(job['relay'], (0, 0.0, tree, 0))
-                relays[job['relay']] = (jobs + 1, gb + job['gb'], tree, sent + int(job.get('cores') or 0))
-    lines += ['relay %s%s (%s): %d jobs%s, %.1f GB' % (pid, '' if census.alive(pid) else ', gone', tree, jobs,
-                                                       ' (%d cores with their emulators)' % sent if sent else '', gb)
-              for pid, (jobs, gb, tree, sent) in sorted(relays.items())]
-    return lines + queue
+        names = sorted(os.listdir(ledger))
+    waits = [name for name in names if name.startswith('.wait-') and not name.endswith('.part')]
+    queue = [line for name in waits for line in _queued(ledger, name, room)]
+    return lines + _working(ledger, [name for name in names if not name.startswith('.')]) + queue

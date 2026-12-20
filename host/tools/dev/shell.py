@@ -66,8 +66,8 @@ def holding(program, folders):
     return next((f for f in folders if f and os.path.isfile(os.path.join(f, exe))), None)
 
 
-def wanted():
-    """([(folder, what it is)], [what is absent]): the folders a shell's PATH takes, in order."""
+def _bundled():
+    """([(folder, what it is)], [what is absent]) of the toolchain's BUNDLES."""
     bundles, adds, absent = os.path.join(LOCAL, 'stm32cube', 'bundles'), [], []
     for name, program in BUNDLES.items():
         bin_ = newest(os.path.join(bundles, name))
@@ -75,6 +75,29 @@ def wanted():
             absent.append(name)
         elif bin_ is not None:
             adds.append((bin_, name + ' ' + os.path.basename(os.path.dirname(bin_))))
+    return adds, absent
+
+
+def _assistants():
+    """([(folder, what it is)], [what is absent]) of ollama and claude, where neither is on PATH already."""
+    adds, absent = [], []
+    for program, folders in (('ollama', [os.path.join(LOCAL, 'Programs', 'Ollama'),
+                                         os.path.join(LOCAL, 'Microsoft', 'WinGet', 'Links')]),
+                             ('claude', [os.path.expanduser(os.path.join('~', '.local', 'bin'))]
+                              + [os.path.join(p, 'resources', 'native-binary') for p in sorted(
+                                  glob.glob(os.path.join(EXTENSIONS, 'anthropic.claude-code-*')), reverse=True)])):
+        if shutil.which(program) is None:
+            folder = holding(program, folders)
+            if folder is not None:
+                adds.append((folder, program))
+            elif program == 'ollama':
+                absent.append(program)
+    return adds, absent
+
+
+def wanted():
+    """([(folder, what it is)], [what is absent]): the folders a shell's PATH takes, in order."""
+    adds, absent = _bundled()
     platform = 'win32' if WINDOWS else 'linux'
     cube = extension('stmicroelectronics.stm32cube-ide-core', 'resources', 'binaries', platform, 'x86_64')
     cube_cmake = extension('stmicroelectronics.stm32cube-ide-build-cmake', 'resources', 'cube-cmake', platform,
@@ -86,19 +109,9 @@ def wanted():
         absent.append('cube-cmake (VS Code extension)')
     import sysconfig
     adds.append((sysconfig.get_path('scripts'), 'python scripts'))
-    for program, folders in (('ollama', [os.path.join(LOCAL, 'Programs', 'Ollama'),
-                                         os.path.join(LOCAL, 'Microsoft', 'WinGet', 'Links')]),
-                             ('claude', [os.path.expanduser(os.path.join('~', '.local', 'bin'))]
-                              + [os.path.join(p, 'resources', 'native-binary') for p in sorted(
-                                  glob.glob(os.path.join(EXTENSIONS, 'anthropic.claude-code-*')), reverse=True)])):
-        if shutil.which(program) is None:
-            folder = holding(program, folders)
-            if folder is None:
-                absent.append(program) if program == 'ollama' else None
-            else:
-                adds.append((folder, program))
+    added, lacked = _assistants()
     path = os.environ.get('PATH', '').split(os.pathsep)
-    return [(f, what) for f, what in adds if f and os.path.isdir(f) and f not in path], absent
+    return [(f, what) for f, what in adds + added if f and os.path.isdir(f) and f not in path], absent + lacked
 
 
 def said(dialect, quiet):

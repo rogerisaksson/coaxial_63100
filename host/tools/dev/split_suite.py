@@ -100,38 +100,43 @@ def _parse(path):
     return tests, imports, helpers
 
 
+def _reached(uses, by_name, helpers):
+    """The helpers `uses` reaches, through each other: their places in `helpers`, `by_name` {name: its place}."""
+    got, todo = set(), [by_name[n] for n in uses if n in by_name]
+    while todo:
+        k = todo.pop()
+        if k not in got:
+            got.add(k)
+            todo += [by_name[n] for n in _used(helpers[k][0]) if n in by_name]
+    return got
+
+
+def _every(of, nodes):
+    """All the names `of` tells of each of `nodes`."""
+    return set().union(*[of(node) for node in nodes])
+
+
 def split(plan):
     """{file: text} for the kit and the parts out of `plan`."""
     tests, imports, helpers = _parse(os.path.join(TESTS, plan['suite']))
     placed = [t for part in plan['parts'].values() for t in part['tests']]
     assert sorted(placed) == sorted(tests), (set(tests) - set(placed), set(placed) - set(tests))
     by_name = {name: k for k, (node, _s) in enumerate(helpers) for name in _bound(node)}
-
-    def needs(uses):
-        """The helpers `uses` reaches, through each other."""
-        got, todo = set(), [by_name[n] for n in uses if n in by_name]
-        while todo:
-            k = todo.pop()
-            if k not in got:
-                got.add(k)
-                todo += [by_name[n] for n in _used(helpers[k][0]) if n in by_name]
-        return got
-    reach = {name: needs(set().union(*[_used(tests[t][0]) for t in part['tests']]))
+    reach = {name: _reached(_every(_used, [tests[t][0] for t in part['tests']]), by_name, helpers)
              for name, part in plan['parts'].items()}
-    owners = {k: [p for p in reach if k in reach[p]] for k in range(len(helpers))}
-    kit = [k for k in range(len(helpers)) if len(owners[k]) != 1 or not _bound(helpers[k][0])]
-    kit_names = set().union(*[_bound(helpers[k][0]) for k in kit]) if kit else set()
+    kit = [k for k, (node, _s) in enumerate(helpers) if sum(k in of for of in reach.values()) != 1 or not _bound(node)]
+    kit_names, kit_uses = _every(_bound, [helpers[k][0] for k in kit]), _every(_used, [helpers[k][0] for k in kit])
 
     def imports_for(uses):
         return [s for n, s in imports if _bound(n) & uses]
-    kit_uses = set().union(*[_used(helpers[k][0]) for k in kit]) if kit else set()
     out = {plan['kit'] + '.py': '"""%s"""\n%s\n\n\n%s\n' % (
         plan['kit_brief'], '\n'.join(imports_for(kit_uses)),
         '\n\n\n'.join(helpers[k][1] for k in kit))}
-    for name, part in plan['parts'].items():
-        own = [helpers[k] for k in sorted(reach[name]) if k not in kit]
-        body = own + [tests[t] for t in part['tests']]
-        uses = set().union(*[_used(n) for n, _s in body]) | {'sys'}
+
+    def part_of(name, part):
+        """A part's text: its imports, the helpers it alone reaches, its tests, its roster."""
+        body = [helpers[k] for k in sorted(reach[name]) if k not in kit] + [tests[t] for t in part['tests']]
+        uses = _every(_used, [n for n, _s in body]) | {'sys'}
         strays = uses & set(tests) - set(part['tests'])
         assert not strays, (name, strays)
         head = imports_for(uses)
@@ -140,10 +145,10 @@ def split(plan):
         head += ['', 'from tools.dev.focus import chosen',
                  'from %s import %s' % (plan['kit'], ', '.join(sorted((uses | {'Report'})
                                                                       & kit_names)))]
-        out[name] = '"""%s"""\n%s\n\n\n%s\n\n\n%s%s' % (
+        return '"""%s"""\n%s\n\n\n%s\n\n\n%s%s' % (
             part['brief'], '\n'.join(head), '\n\n\n'.join(s for _n, s in body),
             _roster(part['tests']), part.get('main', MAIN))
-    return out
+    return {**out, **{name: part_of(name, part) for name, part in plan['parts'].items()}}
 
 
 def main(argv=None):

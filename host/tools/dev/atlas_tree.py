@@ -306,28 +306,40 @@ SYMBOLS = {'.h': _h, '.c': _c, '.lisp': _lisp, '.md': _md, '.asc': _asc, '.csv':
                          r'(?:class|struct|interface|enum)\s+(\w+)')}
 
 
-def build(cache: str | None = CACHE):
-    """The atlas of the tree as it stands: its nodes, then its ties. A file's rows - all the build reads off
-    it alone (`_file`) - are taken from `cache` while its stamp holds, else read afresh, and the cache laid
-    anew when any was; the ties are joined from them all (`_ties`). None: no cache."""
-    atlas, parts, files, fresh = Atlas(), collections.defaultdict(list), {}, False
-    kept = _kept(cache) if cache else {}
-    for key, _, brief, _ in LAYERS:
-        atlas.add(key, -1, LAYER, key, brief)
+def _parts():
+    """({(folder, layer): [path]} of the tracked files that lie in a layer, the folders that lie in more than one)."""
+    parts = collections.defaultdict(list)
     for path in tracked():
         layer = layer_of(path)
         if layer is not None:
             parts[(path.rpartition('/')[0], layer)].append(path)
-    split = {folder for folder, n in collections.Counter(f for f, _ in parts).items() if n > 1}
+    return parts, {folder for folder, n in collections.Counter(f for f, _ in parts).items() if n > 1}
+
+
+def _rows_of(paths, kept):
+    """({path: its rows}, whether any was read afresh), those `kept` while their stamps hold."""
+    files, fresh = {}, False
+    for path in paths:
+        stamp, told = _stamp(path), kept.get(path)
+        if told is None or stamp is None or told[STAMP] != stamp:
+            told, fresh = _file(path, stamp), True
+        files[path] = told
+    return files, fresh
+
+
+def build(cache: str | None = CACHE):
+    """The atlas of the tree as it stands: its nodes, then its ties. A file's rows - all the build reads off
+    it alone (`_file`) - are taken from `cache` while its stamp holds, else read afresh, and the cache laid
+    anew when any was; the ties are joined from them all (`_ties`). None: no cache."""
+    atlas, kept = Atlas(), _kept(cache) if cache else {}
+    for key, _, brief, _ in LAYERS:
+        atlas.add(key, -1, LAYER, key, brief)
+    parts, split = _parts()
+    files, fresh = _rows_of([path for _at, paths in sorted(parts.items()) for path in paths], kept)
     for (folder, layer), paths in sorted(parts.items()):
         names = [p.rpartition('/')[2] for p in paths]
         here = (folder or '.') + '/'
         key = here + '@' + LAYERS[layer][0] if folder in split else here
-        for path in paths:
-            stamp, told = _stamp(path), kept.get(path)
-            if told is None or stamp is None or told[STAMP] != stamp:
-                told, fresh = _file(path, stamp), True
-            files[path] = told
         up = atlas.add(key, layer, FOLDER, here, _purpose(folder, names, {n: files[p][BRIEF] for n, p in zip(names, paths)}))
         for path, name in zip(paths, names):
             node = atlas.add(path, up, FILE, name, files[path][BRIEF])
@@ -340,6 +352,13 @@ def build(cache: str | None = CACHE):
     return atlas
 
 
+def _numbers(tree):
+    """[(name, value)] of the whole numbers a module's `tree` names."""
+    return [(node.targets[0].id, node.value.value) for node in tree.body
+            if isinstance(node, ast.Assign) and len(node.targets) == 1 and isinstance(node.targets[0], ast.Name)
+            and isinstance(node.value, ast.Constant) and type(node.value.value) is int]
+
+
 def _file(path, stamp):
     """A file's rows (STAMP to CODES), read off it alone: read once, parsed once where it is a module and
     its tree let go - 843 trees held to the end had the collector walk them."""
@@ -348,9 +367,7 @@ def _file(path, stamp):
     tree = _parse(text) if kind == '.py' else None
     return (stamp, _brief(path, text, tree), _py(tree) if tree is not None else SYMBOLS[kind](text) if kind in SYMBOLS else [],
             [_row(node) for node in _imported(tree)] if tree is not None else None,
-            [(node.targets[0].id, node.value.value) for node in tree.body
-             if isinstance(node, ast.Assign) and len(node.targets) == 1 and isinstance(node.targets[0], ast.Name)
-             and isinstance(node.value, ast.Constant) and type(node.value.value) is int] if tree is not None else None,
+            _numbers(tree) if tree is not None else None,
             sorted(set(NAMED.findall(text))) if path.lower().endswith(NAMING) else None,
             target_map.INCLUDE.findall(text) if path.endswith(('.c', '.h')) else None,
             COMMAND.findall(text) if path.endswith('.h') else None,
@@ -391,8 +408,8 @@ def _statements(rows):
                             for module, names, level in rows], type_ignores=[])
 
 
-def _ties(atlas, files):
-    """The ties between the atlas's files, joined from their rows (`_file`)."""
+def _imports(atlas, files):
+    """The ties of what a module of host/ imports."""
     known = {path[5:-3].replace('/', '.').replace('.__init__', ''): path
              for path, told in files.items() if told[IMPORTS] is not None and path.startswith('host/')}
     for dotted, path in known.items():
@@ -407,6 +424,11 @@ def _ties(atlas, files):
                          else [node.module] if isinstance(node, ast.ImportFrom) and node.module and not node.level
                          else []):
                 atlas.join(path, MODULE % (folder, name.partition('.')[0]), TIES.index('imports'))
+
+
+def _ties(atlas, files):
+    """The ties between the atlas's files, joined from their rows (`_file`)."""
+    _imports(atlas, files)
     resolve = target_map.resolver(sorted({p.split('/')[0] for p in files if p.endswith(('.c', '.h'))}))
     for path, told in files.items():
         for header in target_map.resolved(path, told[INCLUDES], resolve) if told[INCLUDES] is not None else ():

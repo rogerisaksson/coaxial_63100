@@ -175,6 +175,30 @@ ran = _img.ran
 repository = _img.repository
 
 
+def _relayed(args, words, target):
+    """The run as warm container batons on the host's relay (`run_tests.py --container`), `target` where none was named."""
+    from tools.dev import run_tests
+    forwarded = ['--container', args.target or target]
+    for minor in args.python or ():
+        forwarded += ['--python', minor]
+    for flag, value in (('--arch', args.arch), ('--isa', args.isa), ('--cpu', args.cpu)):
+        forwarded += [flag, value] if value else []
+    return run_tests.main(forwarded + words)
+
+
+def _refused(args, words):
+    """Why the arguments `args` and the relay's `words` are none a container runs, None where it does."""
+    hosts = [arg for arg in words if arg.split('=', 1)[0] in HOSTS]
+    if hosts:
+        return ('linux: %s asks for this host - a board, a model, a benchmark -: the container runs the '
+                'offline gate' % ' '.join(hosts))
+    if args.parts < 0:
+        return 'linux: --parts is 0 (fit RAM and cores) or at least 1'
+    if args.parts != 1 and any(arg == '--part' or arg.startswith('--part=') for arg in words):
+        return 'linux: --parts lays --part k/n; pass one or the other'
+    return None
+
+
 def main(argv=None):
     """The gate on Linux: `--relay` feeds jobs through warm `Pool` batons via `run_tests.py --container`, else a
     container per Python/part of `gate.yml`'s matrix; `--build` and `--kept` manage the images alone."""
@@ -196,25 +220,10 @@ def main(argv=None):
     args, relayed = parser.parse_known_args(raw)
     arch, isa, cpu = resolved(args.target, args.arch, args.isa, args.cpu)
     if args.relay:
-        from tools.dev import run_tests
-        forwarded = ['--container', args.target or isa or arch]
-        for minor in args.python or ():
-            forwarded += ['--python', minor]
-        if args.arch:
-            forwarded += ['--arch', args.arch]
-        if args.isa:
-            forwarded += ['--isa', args.isa]
-        if args.cpu:
-            forwarded += ['--cpu', args.cpu]
-        return run_tests.main(forwarded + relayed)
-    hosts = [arg for arg in relayed if arg.split('=', 1)[0] in HOSTS]
-    if hosts:
-        raise SystemExit('linux: %s asks for this host - a board, a model, a benchmark -: the container runs the '
-                         'offline gate' % ' '.join(hosts))
-    if args.parts < 0:
-        raise SystemExit('linux: --parts is 0 (fit RAM and cores) or at least 1')
-    if args.parts != 1 and any(arg == '--part' or arg.startswith('--part=') for arg in relayed):
-        raise SystemExit('linux: --parts lays --part k/n; pass one or the other')
+        return _relayed(args, relayed, isa or arch)
+    refused = _refused(args, relayed)
+    if refused:
+        raise SystemExit(refused)
     info = workflow()
     pythons = args.python or info['pythons']
     if not set(pythons) <= set(info['pythons']):
@@ -223,13 +232,72 @@ def main(argv=None):
         return _run(client, info, pythons, arch, isa, cpu, args, relayed=relayed)
 
 
+def _of(part, parts):
+    """' k/n' of part `part` of `parts`, '' where the suites lie in one."""
+    return ' %d/%d' % (part, parts) if part else ''
+
+
+def _part(client, info, slot, cpus, *, parts, alone, found, words, lock, checkout, name):
+    """The gate's `slot` (a Python, its image, its part of `parts`) in a container held to the processors `cpus` of the
+    cores `found`, its lines told through `lock` - by its Python and part where not `alone` -: its exit code. Those cores
+    are booked in the machine's ledger beside every relay's jobs, any wait told."""
+    minor, tag, part = slot
+    side = ('' if alone else minor) + _of(part, parts)
+    prefix = '%s| ' % side.strip() if side else ''
+
+    def say(line):
+        with lock:
+            print(prefix + line, flush=True)
+    held_cores = sum(1 for core in found if core & cpus)
+    say('linux: Python %s%s, %s, processors %s (%d cores, %d threads), %s' % (
+        minor, ' part' + _of(part, parts) if part else '', tag,
+        ','.join(str(c) for c in range(cpus.bit_length()) if cpus >> c & 1),
+        held_cores, bin(cpus).count('1'), MEMORY))
+    with ledger.reserved(held_cores, BOOKED_GB, 'linux-%s%s' % (minor, '-%d' % part if part else ''),
+                         say=lambda what: say('linux: ' + what)) as booking:
+        if booking.waited >= ledger.POLL_S:
+            say('linux: waited %.0f s for the machine' % booking.waited)
+        extra = ['--part', '%d/%d' % (part, parts)] if part else []
+        return ran(client, tag, info, cpus, words + extra, say, checkout, name=name)
+
+
+def _drained(jobs):
+    """The threads `jobs` run to their end; False where the run is stopped, its containers removed."""
+    try:
+        for job in jobs:
+            job.start()
+        for job in jobs:
+            while job.is_alive():
+                job.join(0.5)
+    except KeyboardInterrupt:
+        for container in LIVE:
+            with suppress(Exception):
+                container.remove(force=True)
+        print('\nlinux: stopped - its containers removed')
+        return False
+    return True
+
+
+def _exits(slots, parts, codes):
+    """Each of `slots`' exit code told where there are more than one; the first that failed, or never ran, else 0."""
+    if len(slots) > 1:
+        print('linux: ' + ', '.join('Python %s%s exit %s' % (minor, _of(part, parts), codes.get((minor, part), 'none'))
+                                    for minor, _tag, part in slots))
+    return next((codes.get((minor, part), 1) for minor, _tag, part in slots if codes.get((minor, part), 1)), 0)
+
+
+def _images(client, info, pythons, arch):
+    """Whether each image stands, told: 0 where all do."""
+    stands = kept(client, info, pythons, arch)
+    print(', '.join('%s %s' % (minor, ('missing', 'kept')[ok]) for minor in stands if (ok := stands[minor]) is not None))
+    return 0 if all(stands.values()) else 1
+
+
 def _run(client, info, pythons, arch, isa, cpu, args, *, relayed):
     for line in ledger.clean(client=client):
         print('linux: ' + line, flush=True)
     if args.kept:
-        stands = kept(client, info, pythons, arch)
-        print(', '.join('%s %s' % (minor, ('missing', 'kept')[ok]) for minor in stands if (ok := stands[minor]) is not None))
-        return 0 if all(stands.values()) else 1
+        return _images(client, info, pythons, arch)
     tags = [built(info, minor, args.fresh, arch) for minor in pythons]
     info = dict(info, env=environment(info, arch, isa, cpu))
     if args.build:
@@ -250,57 +318,22 @@ def _run(client, info, pythons, arch, isa, cpu, args, *, relayed):
     for cpus in sets:
         pool.put(cpus)
 
-    def one(minor, tag, part, cpus):
-        tag_part = '%s %d/%d' % (minor, part, parts) if part and len(pythons) > 1 else (
-            '%d/%d' % (part, parts) if part else (minor if len(pythons) > 1 else ''))
-        prefix = '%s| ' % tag_part if tag_part else ''
-
-        def say(line):
-            with lock:
-                print(prefix + line, flush=True)
-        held_cores = sum(1 for core in found if core & cpus)
-        label = 'linux-%s%s' % (minor, '-%d' % part if part else '')
-        extra = ['--part', '%d/%d' % (part, parts)] if part else []
-        say('linux: Python %s%s, %s, processors %s (%d cores, %d threads), %s' % (
-            minor, ' part %d/%d' % (part, parts) if part else '', tag,
-            ','.join(str(c) for c in range(cpus.bit_length()) if cpus >> c & 1),
-            held_cores, bin(cpus).count('1'), MEMORY))
-        # Book its cores in the machine's ledger beside every relay's jobs, announcing any wait up front.
-        with ledger.reserved(held_cores, BOOKED_GB, label, say=lambda what: say('linux: ' + what)) as booking:
-            if booking.waited >= ledger.POLL_S:
-                say('linux: waited %.0f s for the machine' % booking.waited)
-            codes[(minor, part)] = ran(client, tag, info, cpus, relayed + extra, say, checkout, name)
-
     def worker():
         while True:
             try:
-                minor, tag, part = todo.get_nowait()
+                slot = todo.get_nowait()
             except queue.Empty:
                 return
             cpus = pool.get()
             try:
-                one(minor, tag, part, cpus)
+                codes[slot[0], slot[2]] = _part(client, info, slot, cpus, parts=parts, alone=len(pythons) == 1, found=found,
+                                                words=relayed, lock=lock, checkout=checkout, name=name)
             finally:
                 pool.put(cpus)
 
-    jobs = [threading.Thread(target=worker, daemon=True) for _ in sets]
-    try:
-        for job in jobs:
-            job.start()
-        for job in jobs:
-            while job.is_alive():
-                job.join(0.5)
-    except KeyboardInterrupt:
-        for container in LIVE:
-            with suppress(Exception):
-                container.remove(force=True)
-        print('\nlinux: stopped - its containers removed')
+    if not _drained([threading.Thread(target=worker, daemon=True) for _ in sets]):
         return 130                                                          # known(a shell's code for SIGINT, 128 + 2)
-    if len(slots) > 1:
-        print('linux: ' + ', '.join('Python %s%s exit %s' % (
-            minor, ' %d/%d' % (part, parts) if part else '', codes.get((minor, part), 'none'))
-            for minor, _tag, part in slots))
-    return next((codes.get((minor, part), 1) for minor, _tag, part in slots if codes.get((minor, part), 1)), 0)
+    return _exits(slots, parts, codes)
 
 
 if __name__ == '__main__':

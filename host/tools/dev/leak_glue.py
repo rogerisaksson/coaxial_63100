@@ -90,11 +90,10 @@ def _returns(toks, mate, a, b):
     return returned, given
 
 
-def glue(texts):
-    """(the glue's functions that return a new reference - a made one returned, or one taken (`Py_NewRef`) -, those
-    that call into the C-API) of the glue `texts`: each a maker and a call as the C-API's own are. One that answers
-    NULL at once where an error is pending (`return PyErr_Occurred() ? NULL : ...`) is free to call over it."""
-    defs, makers = {}, set()
+def _defined(texts):
+    """{name: (whether it gives an object, whether an error pending ends it at once, what it calls, its tokens, their
+    mates, what it returns)} of each function of the glue `texts`."""
+    defs = {}
     for src in texts:
         toks = _tokens(src)
         mate = _matched(toks)
@@ -103,18 +102,28 @@ def glue(texts):
             guarded = head[:4] == ['return', 'PyErr_Occurred', '(', ')'] or head == ['if', '(', 'PyErr_Occurred', '(', ')']
             called = {toks[k][1] for k in range(a, b - 1) if toks[k][0] == 'name' and toks[k + 1][1] == '('}
             defs[name] = (obj, guarded, called, toks, mate, _returns(toks, mate, a, b))
-    while True:
-        more = {n for n, (obj, _g, _c, toks, mate, (returned, given)) in defs.items() if obj and n not in makers
-                and any(_new(toks, mate, s, e, makers, given) for s, e in returned)}
-        if not more:
-            break
-        makers |= more
-    calls = makers | {n for n, (_o, guarded, called, *_r) in defs.items() if not guarded and any(_api(c) for c in called)}
-    while True:
-        more = {n for n, (_o, guarded, called, *_r) in defs.items() if n not in calls and not guarded and called & calls}
-        if not more:
-            return makers, calls
-        calls |= more
+    return defs
+
+
+def _closed(seed, more):
+    """`seed` with what `more(set)` adds to it, until it adds none."""
+    while new := more(seed):
+        seed = seed | new
+    return seed
+
+
+def glue(texts):
+    """(the glue's functions that return a new reference - a made one returned, or one taken (`Py_NewRef`) -, those
+    that call into the C-API) of the glue `texts`: each a maker and a call as the C-API's own are. One that answers
+    NULL at once where an error is pending (`return PyErr_Occurred() ? NULL : ...`) is free to call over it."""
+    defs = _defined(texts)
+    makers = _closed(set(), lambda makers: {
+        n for n, (obj, _g, _c, toks, mate, (returned, given)) in defs.items() if obj and n not in makers
+        and any(_new(toks, mate, s, e, makers, given) for s, e in returned)})
+    calls = _closed(makers | {n for n, (_o, guarded, called, *_r) in defs.items() if not guarded and any(_api(c) for c in called)},
+                    lambda calls: {n for n, (_o, guarded, called, *_r) in defs.items()
+                                   if n not in calls and not guarded and called & calls})
+    return makers, calls
 
 
 def _new(toks, mate, s, e, makers, given):
@@ -214,13 +223,25 @@ def _skip_else(toks, mate, k, b):
     return k
 
 
+def _beside(toks, k, s, b, mate):
+    """Whether token `k`, read from `s` on in a block that ends at `b`, leaves a branch whose `else` runs instead."""
+    if toks[k][1] == '}' and mate.get(k, s) < s:
+        return True
+    return k == s and toks[k][1] == ';' and k + 1 < b and toks[k + 1][1] == 'else'
+
+
+def _copied(toks, k, n):
+    """The name the `n` tokens at `k` are copied to (`y = x;`), as they are watched; () where to none."""
+    copied = toks[k - 1][1] == '=' and toks[k - 2][0] == 'name' and toks[k + n][1] in (';', ',')
+    return ((toks[k - 2][1],),) if copied else ()
+
+
 def _first_call(toks, s, b, target, calls, mate):
     """The index of the first C-API call after s, inside b, before `target` - or a name it is copied to (`y = x;`) -
     is tested; None where a test comes first, skipping mutually exclusive `else` chains of enclosing `if` blocks."""
     watched, k = [target], s
     while k < b:
-        if (toks[k][1] == '}' and mate.get(k, s) < s) or (
-                k == s and toks[k][1] == ';' and k + 1 < b and toks[k + 1][1] == 'else'):
+        if _beside(toks, k, s, b, mate):
             k = _skip_else(toks, mate, k, b)
             continue
         seen = next((w for w in watched if tuple(x[1] for x in toks[k:k + len(w)]) == w
@@ -229,8 +250,7 @@ def _first_call(toks, s, b, target, calls, mate):
             n = len(seen)
             if _tested(toks, k, n) or (k + n < b and toks[k + n][1] == '='):
                 return None
-            if toks[k - 1][1] == '=' and toks[k - 2][0] == 'name' and toks[k + n][1] in (';', ','):
-                watched.append((toks[k - 2][1],))
+            watched.extend(_copied(toks, k, n))
             k += n
             continue
         if toks[k][0] == 'name' and k + 1 < b and toks[k + 1][1] == '(' and toks[k][1] in calls:
@@ -239,20 +259,27 @@ def _first_call(toks, s, b, target, calls, mate):
     return None
 
 
+def _opens(toks, i):
+    """Whether token `i` opens an initializer or a call's arguments."""
+    t = toks[i][1]
+    return (t == '{' and toks[i - 1][1] == '=') or (t == '(' and toks[i - 1][0] == 'name' and toks[i - 1][1] not in WORDS)
+
+
+def _items(toks, mate, i):
+    """[(from, to)] of the items between token `i` and its mate."""
+    items, s, j = [], i + 1, mate[i]
+    while s < j:
+        e = _end(toks, mate, s, j)
+        items.append((s, e))
+        s = e + 1
+    return items
+
+
 def _crowded(toks, mate, a, b, makes, calls):
     """[(line, how many made)] of each initializer or call's arguments that make a reference beside another call."""
     out = []
-    for i in range(a, b):
-        t = toks[i][1]
-        opened = (t == '{' and toks[i - 1][1] == '=') or (t == '(' and toks[i - 1][0] == 'name'
-                                                          and toks[i - 1][1] not in WORDS)
-        if not opened or i not in mate:
-            continue
-        items, s, j = [], i + 1, mate[i]
-        while s < j:
-            e = _end(toks, mate, s, j)
-            items.append((s, e))
-            s = e + 1
+    for i in (i for i in range(a, b) if _opens(toks, i) and i in mate):
+        items = _items(toks, mate, i)
         made = [(s, e) for s, e in items if _made(toks, mate, s, e, makes)]
         others = sum(1 for s, e in items if (s, e) not in made for k in range(s, e - 1)
                      if toks[k][0] == 'name' and toks[k + 1][1] == '(' and toks[k][1] in calls)

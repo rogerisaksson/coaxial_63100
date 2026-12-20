@@ -47,17 +47,17 @@ def signature(node):
     return '%s(%s)' % (node.name, ast.unparse(node.args))
 
 
+def _told(body, kinds):
+    """The definitions of `kinds` in `body` whose names are public."""
+    return [node for node in body if isinstance(node, kinds) and not node.name.startswith('_')]
+
+
 def public(tree):
     """The module's public defs and classes, and a class's public methods."""
-    for node in tree.body:
-        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)) \
-                and not node.name.startswith('_'):
-            yield '', node
-            if isinstance(node, ast.ClassDef):
-                for sub in node.body:
-                    if isinstance(sub, (ast.FunctionDef, ast.AsyncFunctionDef)) \
-                            and not sub.name.startswith('_'):
-                        yield '  ', sub
+    for node in _told(tree.body, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+        yield '', node
+        for sub in _told(node.body, (ast.FunctionDef, ast.AsyncFunctionDef)) if isinstance(node, ast.ClassDef) else ():
+            yield '  ', sub
 
 
 def modules(dirs):
@@ -77,29 +77,31 @@ def group(rel):
     return rel.rsplit('/', 1)[0] if '/' in rel else '.'
 
 
+def _asked(node, package):
+    """The dotted names an import statement `node` of a module in `package` asks for; none of any other node."""
+    if isinstance(node, ast.Import):
+        return [a.name for a in node.names]
+    if not isinstance(node, ast.ImportFrom):
+        return []
+    base = node.module or ''
+    if node.level:
+        parts = package.split('.')[:len(package.split('.')) - node.level + 1]
+        base = '.'.join(parts + ([base] if base else []))
+    return [base + '.' + a.name for a in node.names]
+
+
 def imports(rel, dotted, tree, known):
     """The host modules `tree` imports: relative names against its package,
     bare names against tools/ (the views put it on the path)."""
     package = dotted if rel.endswith(INIT) else dotted.rpartition('.')[0]
     found = []
-    for node in ast.walk(tree):
-        if isinstance(node, ast.Import):
-            names = [a.name for a in node.names]
-        elif isinstance(node, ast.ImportFrom):
-            base = node.module or ''
-            if node.level:
-                parts = package.split('.')[:len(package.split('.')) - node.level + 1]
-                base = '.'.join(parts + ([base] if base else []))
-            names = [base + '.' + a.name for a in node.names]
-        else:
-            continue
-        for name in names:
+    for name in (name for node in ast.walk(tree) for name in _asked(node, package)):
+        hit = next((n for n in (name, 'tools.' + name) if n in known), None)
+        while hit is None and '.' in name:
+            name = name.rpartition('.')[0]
             hit = next((n for n in (name, 'tools.' + name) if n in known), None)
-            while hit is None and '.' in name:
-                name = name.rpartition('.')[0]
-                hit = next((n for n in (name, 'tools.' + name) if n in known), None)
-            if hit and hit != dotted and hit not in found:
-                found.append(hit)
+        if hit and hit != dotted and hit not in found:
+            found.append(hit)
     return found
 
 

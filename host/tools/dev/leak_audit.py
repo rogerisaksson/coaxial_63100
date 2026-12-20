@@ -261,31 +261,32 @@ def _la_gcc_one(cc, tmp, idx, rel, py_inc, np_inc, mj_flags):
     return rel, done.returncode, warns
 
 
+def _la_numpy_include():
+    """Where numpy's C headers lie, '' where there is none."""
+    try:
+        import numpy as np
+        return np.get_include()
+    except ImportError:
+        return ''
+
+
+def _la_fanalyzed(cc, workers, mj_flags):
+    """({file: [warning]}, how many compiled) of every first-party C file under `cc -fanalyzer`, `workers` at once."""
+    py_inc, np_inc, files = sysconfig.get_path('include') or '', _la_numpy_include(), _la_c_files()
+    with tempfile.TemporaryDirectory(prefix='coaxial_fanalyzer_') as tmp:
+        with concurrent.futures.ThreadPoolExecutor(max_workers=workers) as pool:
+            futs = [pool.submit(_la_gcc_one, cc, tmp, i, f, py_inc, np_inc, mj_flags) for i, f in enumerate(files)]
+            done = [fut.result() for fut in futs]
+    return {rel: warns for rel, _rc, warns in done if warns}, sum(rc == 0 for _rel, rc, _warns in done)
+
+
 def check_c_static(jobs=None):
     """Run parallel `cppcheck` and `gcc -c -O1 -fanalyzer` across all first-party C11 files."""
     from tools.cores import build
     workers = max(1, jobs or min(24, os.cpu_count() or 2))
     cpp_rc, cpp_hits = _la_run_cppcheck(workers)
     cc = build.find_cc()
-    gcc_hits, compiled = {}, 0
-    if cc is not None:
-        py_inc = sysconfig.get_path('include') or ''
-        try:
-            import numpy as np
-            np_inc = np.get_include()
-        except ImportError:
-            np_inc = ''
-        mj_flags = build.mujoco_headers()
-        files = _la_c_files()
-        with tempfile.TemporaryDirectory(prefix='coaxial_fanalyzer_') as tmp:
-            with concurrent.futures.ThreadPoolExecutor(max_workers=workers) as pool:
-                futs = [pool.submit(_la_gcc_one, cc, tmp, i, f, py_inc, np_inc, mj_flags)
-                        for i, f in enumerate(files)]
-                for fut in futs:
-                    rel, rc, warns = fut.result()
-                    compiled += int(rc == 0)
-                    if warns:
-                        gcc_hits[rel] = warns
+    gcc_hits, compiled = _la_fanalyzed(cc, workers, build.mujoco_headers()) if cc is not None else ({}, 0)
     return {'cppcheck_rc': cpp_rc, 'cppcheck': cpp_hits, 'gcc': cc,
             'gcc_compiled': compiled, 'fanalyzer': gcc_hits}
 
@@ -361,6 +362,24 @@ def _la_print_c_static(res):
     return 1 if (res['cppcheck'] or res['fanalyzer']) else 0
 
 
+def _la_told_pytest(res):
+    """`check_pytest_leaks`' result told: 1 where pytest failed."""
+    print('pytest-leaks (%s): %s' % (res['mode'], res.get('reason') or res.get('output', '')[-800:]))
+    return int(res['returncode'] != 0)
+
+
+def _la_told_python(target, cycles):
+    """The built-in workload `target` probed and told: 1 where handles, threads, children or warnings are left."""
+    res = probe_callable(_la_builtin_workload(target), cycles=cycles)
+    print('python (%s x%d): priv %+.2f MB, handles %+d, threads %+d, children %+d, objs %+d, warns %d'
+          % (target, res['cycles'], res['private_mb_diff'], res['handles_diff'],
+             res['threads_diff'], res['children_diff'], res['objects_diff'], len(res['resource_warnings'])))
+    for line in res['top_allocs']:
+        print('  TRACEMALLOC: %s' % line)
+    return int(res['handles_diff'] > 0 or res['threads_diff'] > 0 or res['children_diff'] > 0
+               or bool(res['resource_warnings']))
+
+
 def main(argv=None):
     """CLI entry point for Python and C11 memory/resource leak checks."""
     ap = argparse.ArgumentParser(description=(__doc__ or '').splitlines()[0])
@@ -372,29 +391,20 @@ def main(argv=None):
     ap.add_argument('--container', action='store_true', help='run memray inside the Linux runner container')
     ap.add_argument('--jobs', type=int, default=None)
     args = ap.parse_args(argv)
-    code = 0
+    code, boxed = 0, args.mode == 'all' and args.container
     if args.mode in ('warnings', 'all'):
         code |= _la_print_warnings(check_warnings(args.suite, jobs=args.jobs))
     if args.mode in ('python', 'all'):
-        res = probe_callable(_la_builtin_workload(args.target), cycles=args.cycles)
-        print('python (%s x%d): priv %+.2f MB, handles %+d, threads %+d, children %+d, objs %+d, warns %d'
-              % (args.target, res['cycles'], res['private_mb_diff'], res['handles_diff'],
-                 res['threads_diff'], res['children_diff'], res['objects_diff'], len(res['resource_warnings'])))
-        for line in res['top_allocs']:
-            print('  TRACEMALLOC: %s' % line)
-        if res['handles_diff'] > 0 or res['threads_diff'] > 0 or res['children_diff'] > 0 or res['resource_warnings']:
-            code |= 1
+        code |= _la_told_python(args.target, args.cycles)
     if args.mode == 'pytest-leaks':
-        res = check_pytest_leaks(args.suite[0] if args.suite else None)
-        print('pytest-leaks (%s): %s' % (res['mode'], res.get('reason') or res.get('output', '')[-800:]))
-        code |= int(res['returncode'] != 0)
-    if args.mode == 'memray' or (args.mode == 'all' and args.container):
+        code |= _la_told_pytest(check_pytest_leaks(args.suite[0] if args.suite else None))
+    if args.mode == 'memray' or boxed:
         rc, out = run_memray(args.script, container=args.container or sys.platform == 'win32')
         print(out[-4000:])
         code |= int(rc != 0)
     if args.mode in ('c-static', 'all'):
         code |= _la_print_c_static(check_c_static(jobs=args.jobs))
-    if args.mode == 'c-asan' or (args.mode == 'all' and args.container):
+    if args.mode == 'c-asan' or boxed:
         rc, out = run_c_asan(args.suite, jobs=args.jobs or 4)
         print(out[-4000:])
         code |= int(rc != 0)

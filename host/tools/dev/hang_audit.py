@@ -274,6 +274,28 @@ def _ha_print_findings(label, findings):
     return 1 if findings else 0
 
 
+def _ha_told_lockdep(rows):
+    """Each row of `run_lockdep` printed: 1 where one found something or failed."""
+    for row in rows:
+        print('lockdep [%s]: status=%s rc=%d findings=%d (%.1fs)'
+              % (row['suite'], row['status'], row['returncode'], len(row['findings']), row['elapsed_s']))
+        for item in row['findings']:
+            print('  [%s] %s' % (item['rule'], item['detail']))
+    return int(any(row['findings'] or row['returncode'] != 0 for row in rows))
+
+
+def _ha_told_watchdog(rows):
+    """Each row of `run_watchdog` printed, a hung one's stacks with it: 1 where one is not ok."""
+    for row in rows:
+        print('watchdog [%s]: status=%s rc=%d (%.1fs)'
+              % (row['suite'], row['status'], row['returncode'], row['elapsed_s']))
+        if row['status'] != 'ok':
+            print('  %s' % row['summary'])
+            if row.get('pyspy'):
+                print(row['pyspy'][:1500])
+    return int(any(row['status'] != 'ok' for row in rows))
+
+
 def main(argv=None):
     """CLI entry point for Python and C11 deadlock and infinite-loop analysis."""
     ap = argparse.ArgumentParser(description=(__doc__ or '').splitlines()[0])
@@ -292,24 +314,9 @@ def main(argv=None):
         rep = hang_static.check_c_static(args.path, jobs=args.jobs)
         code |= _ha_print_findings('static-c (%d files)' % rep['files'], rep['findings'])
     if args.mode in ('lockdep', 'all'):
-        rows = run_lockdep(args.suite, jobs=args.jobs, timeout_s=args.timeout)
-        for row in rows:
-            print('lockdep [%s]: status=%s rc=%d findings=%d (%.1fs)'
-                  % (row['suite'], row['status'], row['returncode'], len(row['findings']), row['elapsed_s']))
-            for item in row['findings']:
-                print('  [%s] %s' % (item['rule'], item['detail']))
-            if row['findings'] or row['returncode'] != 0:
-                code |= 1
+        code |= _ha_told_lockdep(run_lockdep(args.suite, jobs=args.jobs, timeout_s=args.timeout))
     if args.mode == 'watchdog':
-        rows = run_watchdog(args.suite, timeout_s=args.timeout, jobs=args.jobs)
-        for row in rows:
-            print('watchdog [%s]: status=%s rc=%d (%.1fs)'
-                  % (row['suite'], row['status'], row['returncode'], row['elapsed_s']))
-            if row['status'] != 'ok':
-                print('  %s' % row['summary'])
-                if row.get('pyspy'):
-                    print(row['pyspy'][:1500])
-                code |= 1
+        code |= _ha_told_watchdog(run_watchdog(args.suite, timeout_s=args.timeout, jobs=args.jobs))
     if args.mode == 'pytest-timeout':
         res = check_pytest_timeout(args.suite[0] if args.suite else None, timeout_s=args.timeout)
         print('pytest-timeout (%s): %s' % (res['mode'], res.get('reason') or res.get('output', '')[-800:]))

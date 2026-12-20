@@ -126,6 +126,21 @@ def _expanded_11_4(texts, top, path, text):
     return out
 
 
+def _scoped(code, depth, in_init):
+    """(how many braces stand open, whether a file-scope initializer does) after the line `code` of C."""
+    for ch in code:
+        if ch == '=' and depth == 0:
+            in_init = True
+        elif ch == '{':
+            depth += 1
+        elif ch == '}' and depth > 0:
+            depth -= 1
+            in_init = in_init and depth > 0
+        elif ch == ';' and depth == 0:
+            in_init = False
+    return depth, in_init
+
+
 def _file_scope_taken(texts, top, path, line):
     """Whether a static object on `line` has `&name` taken in a file-scope initializer."""
     m = _STATIC_OBJ.match(text_at(texts, top, path, line))
@@ -137,17 +152,7 @@ def _file_scope_taken(texts, top, path, line):
         code = row.split('//')[0]
         if depth == 0 and pat.search(code) and '=' in code:
             return True
-        for ch in code:
-            if ch == '=' and depth == 0:
-                in_init = True
-            elif ch == '{':
-                depth += 1
-            elif ch == '}' and depth > 0:
-                depth -= 1
-                if depth == 0:
-                    in_init = False
-            elif ch == ';' and depth == 0:
-                in_init = False
+        depth, in_init = _scoped(code, depth, in_init)
         if in_init and pat.search(code):
             return True
     return False

@@ -198,13 +198,9 @@ class Commissioning:
         self.results['offsets'] = out
         return out
 
-    def gain_mismatch(self, amps=_cf.MISMATCH_AMPS, periods=_cf.MISMATCH_PERIODS, apply=True):
-        """Relative gains from ia + ib + ic = 0 with current in all three: a
-        current vector held on each phase axis in turn, and the three
-        sums solved for the two gain ratios in least squares.
-        """
-        self._stage()
-        cal = self.rig.board.calibration.read()['channels']
+    def _axis_sums(self, amps, periods, cal):
+        """([each phase's mean, its offset off it, with the current held on a phase's axis], the noise of the last): a
+        row an axis, the offsets as measured at zero current, else `cal`'s record's."""
         # The offsets as MEASURED at zero current, not as the record holds
         # them: one a step declined to apply still sits under the reading.
         zero = self.results.get('offsets') or {}
@@ -219,13 +215,25 @@ class Commissioning:
                             else cal[i]['offset_raw'])
                          for i, n in enumerate(PHASES)])
         self.drive.off()
-        noise = max(m['channels'][n]['sd'] for n in PHASES)
+        return rows, max(m['channels'][n]['sd'] for n in PHASES)
+
+    def _unmatched(self, why):
+        """The gains not measured, and `why`, as `gain_mismatch` gives them."""
+        out = {'measured': False, 'why': why}
+        self.results['gain_mismatch'] = out
+        return out
+
+    def gain_mismatch(self, amps=_cf.MISMATCH_AMPS, periods=_cf.MISMATCH_PERIODS, apply=True):
+        """Relative gains from ia + ib + ic = 0 with current in all three: a
+        current vector held on each phase axis in turn, and the three
+        sums solved for the two gain ratios in least squares.
+        """
+        self._stage()
+        cal = self.rig.board.calibration.read()['channels']
+        rows, noise = self._axis_sums(amps, periods, cal)
         if max(abs(v) for row in rows for v in row) < _cf.MISMATCH_SNR * noise:
-            out = {'measured': False,
-                   'why': 'no current flowed - the stage is unpowered on '
-                          'this bench, so the sums say nothing'}
-            self.results['gain_mismatch'] = out
-            return out
+            return self._unmatched('no current flowed - the stage is unpowered on '
+                                   'this bench, so the sums say nothing')
         # m_a + m_b u_b + m_c u_c = 0 per row, u = 1/g relative to phase a
         a11 = sum(r[1] * r[1] for r in rows)
         a12 = sum(r[1] * r[2] for r in rows)
@@ -234,11 +242,8 @@ class Commissioning:
         b2 = -sum(r[2] * r[0] for r in rows)
         det = a11 * a22 - a12 * a12
         if abs(det) < _cf.DET_EPS * abs(a11 * a22) or det == 0.0:
-            out = {'measured': False,
-                   'why': 'the three sums are dependent - the current vector '
-                          'did not move between the axes'}
-            self.results['gain_mismatch'] = out
-            return out
+            return self._unmatched('the three sums are dependent - the current vector '
+                                   'did not move between the axes')
         ub = (b1 * a22 - b2 * a12) / det
         uc = (a11 * b2 - a12 * b1) / det
         gains = [1.0, 1.0 / ub, 1.0 / uc]
@@ -248,7 +253,7 @@ class Commissioning:
                'mismatch_pct': 100.0 * (max(rel) - min(rel))}
         if apply:
             span = sum(1.0 + cal[k]['gain_ppm'] * 1e-6 for k in range(3)) / 3.0
-            for k, name in enumerate(PHASES):
+            for k in range(len(PHASES)):
                 ppm = int(round((span / rel[k] - 1.0) * 1e6))
                 self.rig.board.calibration.set_channel(
                     k, cal[k]['offset_raw'], ppm)

@@ -78,16 +78,20 @@ def takers(atlas):
     return {**out, **{(KINDS.index('feedback'), name): edge for name, _by, end, _laid in rows if end}}
 
 
-def flows(atlas):
-    """[(from node, to node, kind, label)]: the robot's pass's hand-ons and its loop, the wire's commands and what they
-    bring back, between the atlas's files (KINDS), none from a file to itself."""
-    passed, wire, back = (KINDS.index(kind) for kind in ('pass', 'wire', 'feedback'))
+def _handed_on(atlas):
+    """The flows of the robot's pass (`streams`): what each stream's file hands the next, and the clock's end its edges."""
+    passed, back = KINDS.index('pass'), KINDS.index('feedback')
     made = [(name, _file(atlas, by.partition(':')[0]), end, edge) for name, by, end, edge in streams()]
     out = [(a, b, passed, name) for (name, a, _e, _d), (_n, b, _f, _g) in zip(made, made[1:])
            if a >= 0 and b >= 0 and a != b]
-    out += [(a, b, back, name) for name, a, end, _edge in made if end and a >= 0
-            for _n, b, _end, edge in made if edge and b >= 0 and a != b]
-    host = {}
+    return out + [(a, b, back, name) for name, a, end, _edge in made if end and a >= 0
+                  for _n, b, _end, edge in made if edge and b >= 0 and a != b]
+
+
+def flows(atlas):
+    """[(from node, to node, kind, label)]: the robot's pass's hand-ons and its loop, the wire's commands and what they
+    bring back, between the atlas's files (KINDS), none from a file to itself."""
+    wire, back, out, host = KINDS.index('wire'), KINDS.index('feedback'), _handed_on(atlas), {}
     for s, d, t in zip(atlas.src, atlas.dst, atlas.tie):
         if TIES[t] == 'wire':
             near, far = (s, d) if atlas.id[s].startswith('host/') else (d, s)
@@ -125,6 +129,12 @@ def _module(dotted):
     return next((p for p in (base + '.py', base + '/' + INIT) if os.path.isfile(os.path.join(REPO, p))), None)
 
 
+def _source(node, package):
+    """The dotted module a `from ... import` statement `node` of a module in `package` names."""
+    module = str(node.module)
+    return package.rsplit('.', node.level - 1)[0] + '.' + module if node.level else module
+
+
 @functools.lru_cache(maxsize=None)
 def _named(path):
     """({name: the path of the module it names}, {name: (the path of the module it comes from, its name there)},
@@ -136,7 +146,7 @@ def _named(path):
         if isinstance(node, ast.Import):
             modules.update((a.asname, _module(a.name)) for a in node.names if a.asname and _module(a.name))
         elif isinstance(node, ast.ImportFrom) and node.module is not None:
-            source = package.rsplit('.', node.level - 1)[0] + '.' + node.module if node.level else node.module
+            source = _source(node, package)
             for a in node.names:
                 inner, outer = _module(source + '.' + a.name), _module(source)
                 if inner:
@@ -207,6 +217,80 @@ def stepped(atlas):
     return _loops(atlas)[3]
 
 
+def _functions(text):
+    """The functions of a module's `text`, each's syntax."""
+    return [n for n in ast.walk(ast.parse(text)) if isinstance(n, ast.FunctionDef)]
+
+
+def _rows(atlas, ran, loop):
+    """A loop's flows: what it `ran` file to file, and its end back to its beginning; `loop` the classes' files."""
+    laid = []
+    for where, name_of, name in ran:
+        node = atlas.at.get(where or loop.get(name_of) or '', -1)
+        if node >= 0 and (not laid or laid[-1][0] != node):
+            laid.append((node, name))
+    ways = [(a, b, KINDS.index('pass'), name) for (a, _n), (b, name) in zip(laid, laid[1:])]
+    closes = len(laid) > 1 and laid[-1][0] != laid[0][0]
+    return ways + ([(laid[-1][0], laid[0][0], KINDS.index('feedback'), laid[-1][1])] if closes else [])
+
+
+def _starts(key, ran, loop):
+    """The tick `key`, and its loop's classes' methods it steps."""
+    return [key] + sorted({loop[n] + '::' + LOOP[n] + '.' + a for _w, n, a in ran if n and loop.get(n)})
+
+
+def _stepping(atlas, texts):
+    """({(path, function): what it runs}, its flows, its starts by its key): the functions that step a sky and a core."""
+    direct, out, steps = {}, {}, {}
+    for path in (p for p in texts if 'sky.step(' in texts[p] and 'core.step(' in texts[p]):
+        modules, symbols, own = _named(path)
+        loop = {name: _class(modules, cls) for name, cls in LOOP.items()}
+        for fn in _functions(texts[path]):
+            ran = _ran(fn, modules, symbols, own)
+            if {('sky', 'step'), ('core', 'step')} <= {(n, a) for _w, n, a in ran if n}:
+                key = path + '::' + fn.name
+                direct[(path, fn.name)], out[key], steps[key] = ran, _rows(atlas, ran, loop), _starts(key, ran, loop)
+    return direct, out, steps
+
+
+def _handed(fn, modules, direct):
+    """[(module, function)] of `direct` the function `fn` calls by its module's name."""
+    return [(modules[c.func.value.id], c.func.attr) for c in ast.walk(fn) if isinstance(c, ast.Call)
+            and isinstance(c.func, ast.Attribute) and isinstance(c.func.value, ast.Name)
+            and (modules.get(c.func.value.id), c.func.attr) in direct]
+
+
+def _given(fn, modules, held):
+    """The modules of `held` the function `fn` gives on to a call as a value."""
+    return sorted({m for c in ast.walk(fn) if isinstance(c, ast.Call)
+                   for a in c.args + [k.value for k in c.keywords] if isinstance(a, ast.Name)
+                   for m in (modules.get(a.id),) if isinstance(m, str) and m in held})
+
+
+def _flown(texts, out):
+    """{function: [tick]}: those given a tick's module as a value, its ticks run by the one given it."""
+    held, flies = {}, {}
+    for key in out:
+        held.setdefault(key.partition('::')[0], []).append(key)
+    named = {os.path.basename(m[:-12] if m.endswith('/' + INIT) else m[:-3]) for m in held}
+    for path in (p for p in texts if any(name in texts[p] for name in named)):
+        modules = _named(path)[0]
+        for fn in _functions(texts[path]):
+            given = _given(fn, modules, held)
+            if given:
+                flies[path + '::' + fn.name] = [k for m in given for k in held[m]]
+    return flies
+
+
+def _texts(atlas):
+    """{path: its text} of the atlas's modules under host/, by their paths."""
+    texts = {}
+    for path in sorted(p for p in atlas.at if p.endswith('.py') and '::' not in p and p.startswith('host/')):
+        with open(os.path.join(REPO, path), encoding='utf-8') as f:
+            texts[path] = f.read()
+    return texts
+
+
 @functools.lru_cache(maxsize=2)
 def _loops(atlas):
     """({tick: [(from node, to node, kind, label)]}, {tick: the tick it hands on to}, {function: [tick]}, {tick:
@@ -216,57 +300,14 @@ def _loops(atlas):
     lands in its module's file, in one of its own module's functions' file, on a name of LOOP in the file of the
     class its tick's module brings by that name - its own module's where it hands them on -; others are left. A
     function giving a tick's module to a call flies its ticks: the one it is given to runs them, by its name."""
-    passed, back, out, hands, flies, steps = KINDS.index('pass'), KINDS.index('feedback'), {}, {}, {}, {}
-    paths = sorted(p for p in atlas.at if p.endswith('.py') and '::' not in p and p.startswith('host/'))
-    texts = {}
-    for path in paths:
-        with open(os.path.join(REPO, path), encoding='utf-8') as f:
-            texts[path] = f.read()
-
-    def functions(path):
-        return [n for n in ast.walk(ast.parse(texts[path])) if isinstance(n, ast.FunctionDef)]
-
-    def rows(ran, loop):
-        laid = []
-        for where, name_of, name in ran:
-            node = atlas.at.get(where or loop.get(name_of) or '', -1)
-            if node >= 0 and (not laid or laid[-1][0] != node):
-                laid.append((node, name))
-        ways, closes = [(a, b, passed, name) for (a, _n), (b, name) in zip(laid, laid[1:])], len(laid) > 1
-        return ways + ([(laid[-1][0], laid[0][0], back, laid[-1][1])] if closes and laid[-1][0] != laid[0][0] else [])
-
-    def starts(key, ran, loop):   # the tick, and its loop's classes' methods it steps
-        return [key] + sorted({loop[n] + '::' + LOOP[n] + '.' + a for _w, n, a in ran if n and loop.get(n)})
-    direct = {}
-    for path in (p for p in paths if 'sky.step(' in texts[p] and 'core.step(' in texts[p]):
-        modules, symbols, own = _named(path)
+    texts, hands = _texts(atlas), {}
+    direct, out, steps = _stepping(atlas, texts)
+    for path in (p for p in texts if any('.%s(' % name in texts[p] for _w, name in direct)):
+        modules, _symbols, _own = _named(path)
         loop = {name: _class(modules, cls) for name, cls in LOOP.items()}
-        for fn in functions(path):
-            ran = _ran(fn, modules, symbols, own)
-            if {('sky', 'step'), ('core', 'step')} <= {(n, a) for _w, n, a in ran if n}:
-                key = path + '::' + fn.name
-                direct[(path, fn.name)], out[key], steps[key] = ran, rows(ran, loop), starts(key, ran, loop)
-    for path in (p for p in paths if any('.%s(' % name in texts[p] for _w, name in direct)):
-        modules, symbols, own = _named(path)
-        loop = {name: _class(modules, cls) for name, cls in LOOP.items()}
-        for fn in functions(path):   # one handing its own sky and core on to a tick: that tick's loop on its own
-            names = {a.arg for a in fn.args.args}
-            handed = [(modules[c.func.value.id], c.func.attr) for c in ast.walk(fn) if isinstance(c, ast.Call)
-                      and isinstance(c.func, ast.Attribute) and isinstance(c.func.value, ast.Name)
-                      and (modules.get(c.func.value.id), c.func.attr) in direct]
-            if set(LOOP) <= names and handed and (path, fn.name) not in direct:
+        for fn in _functions(texts[path]):   # one handing its own sky and core on to a tick: that tick's loop on its own
+            handed = _handed(fn, modules, direct) if set(LOOP) <= {a.arg for a in fn.args.args} else []
+            if handed and (path, fn.name) not in direct:
                 key, ran = path + '::' + fn.name, direct[handed[0]]
-                out[key], steps[key], hands[key] = rows(ran, loop), starts(key, ran, loop), '::'.join(handed[0])
-    held = {}
-    for key in out:
-        held.setdefault(key.partition('::')[0], []).append(key)
-    named = {os.path.basename(m[:-12] if m.endswith('/' + INIT) else m[:-3]) for m in held}
-    for path in (p for p in paths if any(name in texts[p] for name in named)):
-        modules = _named(path)[0]
-        for fn in functions(path):   # a tick's module given on as a value: its ticks run by the one given it
-            given = sorted({m for c in ast.walk(fn) if isinstance(c, ast.Call)
-                            for a in c.args + [k.value for k in c.keywords] if isinstance(a, ast.Name)
-                            for m in (modules.get(a.id),) if isinstance(m, str) and m in held})
-            if given:
-                flies[path + '::' + fn.name] = [k for m in given for k in held[m]]
-    return out, hands, flies, steps
+                out[key], steps[key], hands[key] = _rows(atlas, ran, loop), _starts(key, ran, loop), '::'.join(handed[0])
+    return out, hands, _flown(texts, out), steps

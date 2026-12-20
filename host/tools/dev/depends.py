@@ -223,41 +223,74 @@ def _statements(tree):
             todo.extend(getattr(node, field, ()))
 
 
+def _cells(path, text):
+    """The python of a file: a notebook's code cells, a module's whole text."""
+    if not path.endswith('.ipynb'):
+        return [text]
+    return [''.join(c.get('source', '')) for c in json.loads(text).get('cells', []) if c.get('cell_type') == 'code']
+
+
+def _asks(node):
+    """(the modules, the programs) a statement or a call `node` names."""
+    if isinstance(node, ast.Import):
+        return [a.name for a in node.names], []
+    if isinstance(node, ast.ImportFrom):
+        return [node.module] if node.level == 0 and node.module else [], []
+    return _sought(node) if isinstance(node, ast.Call) and node.args else ([], [])
+
+
+def _own(paths):
+    """The names no distribution is asked for: each part of the tree's own modules' `paths`, the standard library's."""
+    return {part for p in paths if p.endswith('.py') for part in p[:-3].split('/')} | set(sys.stdlib_module_names)
+
+
 def told(texts):
     """({a module of another's: its files}, {a program: its files}, [a file not parsed]) of python files and
     notebooks, each (its path, its text): the modules imported by a statement or named to NAMED, the tree's
     own and the standard library's left out; the programs `which` looks up and `subprocess`'s RUNS start."""
-    own = {part for p, _text in texts if p.endswith('.py') for part in p[:-3].split('/')}
-    own |= set(sys.stdlib_module_names)
+    own = _own(path for path, _text in texts)
     modules, programs, unparsed = {}, {}, set()
-    for path, text in texts:
-        cells = ([''.join(c.get('source', '')) for c in json.loads(text).get('cells', [])
-                  if c.get('cell_type') == 'code'] if path.endswith('.ipynb') else [text])
-        for source in cells:
-            tree = _parsed(source)
-            if tree is None:
-                unparsed.add(path)
-                continue
-            for node in ast.walk(tree) if any(word in source for word in SOUGHT) else _statements(tree):
-                names, tools = [], []
-                if isinstance(node, ast.Import):
-                    names = [a.name for a in node.names]
-                elif isinstance(node, ast.ImportFrom) and node.level == 0 and node.module:
-                    names = [node.module]
-                elif isinstance(node, ast.Call) and node.args:
-                    names, tools = _sought(node)
-                for name in (n.split('.')[0] for n in names):
-                    if name and name not in own:
-                        modules.setdefault(name, set()).add(path)
-                for tool in tools:
-                    if '/' not in tool and os.sep not in tool:
-                        programs.setdefault(tool, set()).add(path)
+    for path, source in ((path, source) for path, text in texts for source in _cells(path, text)):
+        tree = _parsed(source)
+        if tree is None:
+            unparsed.add(path)
+            continue
+        for node in ast.walk(tree) if any(word in source for word in SOUGHT) else _statements(tree):
+            names, tools = _asks(node)
+            for name in sorted({n.split('.')[0] for n in names} - own - {''}):
+                modules.setdefault(name, set()).add(path)
+            for tool in (t for t in tools if '/' not in t and os.sep not in t):
+                programs.setdefault(tool, set()).add(path)
     return modules, programs, sorted(unparsed)
 
 
 def _where(paths):
     """The first of a set of files, and how many more."""
     return sorted(paths)[0] + (' and %d more' % (len(paths) - 1) if len(paths) > 1 else '')
+
+
+def _setup(root):
+    """The text of the scripts that set a new machine up, one after the other."""
+    setup = ''
+    for path in [os.path.join(root, n) for n in (SETUP_PS1, ENV_PS1)] + sorted(
+            glob.glob(os.path.join(root, 'setup', '*.ps1'))):
+        if os.path.exists(path):
+            with open(path, encoding='utf-8', errors='replace') as f:
+                setup += f.read() + '\n'
+    return setup
+
+
+def _unwritten(modules, written):
+    """([fault] of each of `modules` {module: its files} whose distribution is none of `written`, [a module not here])."""
+    here, found, apart = metadata.packages_distributions(), [], []
+    for module in sorted(modules):
+        come = sorted({_name(d) for d in here.get(module, ())})
+        if not come:
+            apart.append(module)
+        elif not written.intersection(come):
+            found.append('%s (%s) comes with %s: written in no host/requirements*.txt'
+                         % (module, _where(modules[module]), ', '.join(come)))
+    return found, apart
 
 
 def faults(root=REPO, texts=None):
@@ -268,22 +301,9 @@ def faults(root=REPO, texts=None):
     modules, programs, unparsed = told(sources(root) if texts is None else texts)
     requirements = sorted(glob.glob(os.path.join(root, 'host', 'requirements*.txt')))
     written = {_name(dist) for path in requirements for dist, _extras_, _spec in asked(path)}
-    setup = ''
-    for path in [os.path.join(root, n) for n in (SETUP_PS1, ENV_PS1)] + sorted(
-            glob.glob(os.path.join(root, 'setup', '*.ps1'))):
-        if os.path.exists(path):
-            with open(path, encoding='utf-8', errors='replace') as f:
-                setup += f.read() + '\n'
-    here = metadata.packages_distributions()
-    found = ['%s: parses neither whole nor without an editor\'s lines - its imports unread' % p for p in unparsed]
-    apart = []
-    for module in sorted(modules):
-        come = sorted({_name(d) for d in here.get(module, ())})
-        if not come:
-            apart.append(module)
-        elif not written.intersection(come):
-            found.append('%s (%s) comes with %s: written in no host/requirements*.txt'
-                         % (module, _where(modules[module]), ', '.join(come)))
+    setup = _setup(root)
+    unwritten, apart = _unwritten(modules, written)
+    found = ['%s: parses neither whole nor without an editor\'s lines - its imports unread' % p for p in unparsed] + unwritten
     found += ['host/%s: no setup script names it - a new machine never reads it' % os.path.basename(path)
               for path in requirements if os.path.basename(path) not in setup]
     found += ['%s (%s): setup.ps1, setup/*.ps1 and env.ps1 name it nowhere - install it, check it, or say '

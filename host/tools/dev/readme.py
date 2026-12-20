@@ -180,38 +180,46 @@ def _named(text):
     return words, [body for kind, body in blocks if kind == 'python']
 
 
-def unheld(tree, text):
-    """What `text`, a README laid, says that the tree does not hold: a path no file or folder of it; an
-    example that does not parse, or imports from host/ what is not there; a top-level folder, a git hook
-    or a document of docs/ it never names."""
-    found = []
-    tops = {p.split('/')[0] for p in tree.paths}
-    words, examples = _named(text)
+def _unheld_paths(tree, words):
+    """What of `words`, the README's, is a path under the tree's top that no file or folder of it is."""
+    found, tops = [], {p.split('/')[0] for p in tree.paths}
     for word in sorted(words):
         path = word.replace('\\', '/').rstrip(':,;)')
         path = (path[2:] if path.startswith('./') else path).rstrip('/')
         if (re.fullmatch(r'[\w.-]+(/[\w.-]+)+', path) and path.split('/')[0] in tops
                 and path not in tree.paths and path not in tree.folders):
             found.append('`%s` is named, and the tree holds no such file or folder' % word)
-    for body in examples:
-        try:
-            nodes = list(ast.walk(ast.parse(body)))
-        except SyntaxError as fault:
-            found.append('an example does not parse (%s): %s' % (fault.msg, body.strip().split('\n')[0]))
+    return found
+
+
+def _unheld_names(tree, body):
+    """What the example `body` imports from host/ that is not there, or that it does not parse."""
+    try:
+        nodes = list(ast.walk(ast.parse(body)))
+    except SyntaxError as fault:
+        return ['an example does not parse (%s): %s' % (fault.msg, body.strip().split('\n')[0])]
+    found = []
+    for node in (n for n in nodes if isinstance(n, ast.ImportFrom) and n.module):
+        module = str(node.module)
+        base = 'host/' + module.replace('.', '/')
+        if 'host/' + module.split('.')[0] not in tree.folders:
             continue
-        for node in nodes:
-            if (not isinstance(node, ast.ImportFrom) or not node.module
-                    or 'host/' + node.module.split('.')[0] not in tree.folders):
-                continue
-            module = node.module
-            base = 'host/' + module.replace('.', '/')
-            home = next((p for p in (base + '.py', base + '/' + INIT) if p in tree.paths), None)
-            if home is None:
-                found.append('an example imports from %s, which host/ does not hold' % module)
-                continue
-            held = tree.read(home)
-            found += ['an example imports %s from %s, which names none' % (alias.name, module)
-                      for alias in node.names if not re.search(r'\b%s\b' % re.escape(alias.name), held)]
+        home = next((p for p in (base + '.py', base + '/' + INIT) if p in tree.paths), None)
+        if home is None:
+            found.append('an example imports from %s, which host/ does not hold' % module)
+            continue
+        held = tree.read(home)
+        found += ['an example imports %s from %s, which names none' % (alias.name, module)
+                  for alias in node.names if not re.search(r'\b%s\b' % re.escape(alias.name), held)]
+    return found
+
+
+def unheld(tree, text):
+    """What `text`, a README laid, says that the tree does not hold: a path no file or folder of it; an
+    example that does not parse, or imports from host/ what is not there; a top-level folder, a git hook
+    or a document of docs/ it never names."""
+    words, examples = _named(text)
+    found = _unheld_paths(tree, words) + [fault for body in examples for fault in _unheld_names(tree, body)]
     found += ['the tree holds %s/, which the README names nowhere' % folder
               for folder in sorted(f for f in tree.folders if '/' not in f and not f.startswith('.'))
               if '`%s/' % folder not in text]

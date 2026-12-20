@@ -227,6 +227,15 @@ def _files(atlas, key, own):
     return out
 
 
+def _chain(atlas, own, came, hit):
+    """The chain `came` holds ({node: (the node before, the tie)}, None where one began), from its beginning to `hit`."""
+    chain, step = [], came[hit]
+    while step is not None:
+        chain.append('  %s %s (%s)' % (step[1], atlas.id[hit], LAYERS[own[hit][LAYER]][0]))
+        hit, step = step[0], came[step[0]]
+    return ['%s (%s)' % (atlas.id[hit], LAYERS[own[hit][LAYER]][0])] + chain[::-1]
+
+
 def show_path(atlas, a, b):
     """The shortest chain of ties from a to b, along or against each, through the system's layers (the
     workshop and the writing only where a or b lies)."""
@@ -247,13 +256,7 @@ def show_path(atlas, a, b):
             if j not in came and (j in ends or LAYERS[own[j][LAYER]][1] != 'about'):
                 came[j] = (i, way)
                 queue.append(j)
-    if hit is None:
-        return ['no chain of ties from %s to %s' % (a, b)]
-    chain, step = [], came[hit]
-    while step is not None:
-        chain.append('  %s %s (%s)' % (step[1], atlas.id[hit], LAYERS[own[hit][LAYER]][0]))
-        hit, step = step[0], came[step[0]]
-    return ['%s (%s)' % (atlas.id[hit], LAYERS[own[hit][LAYER]][0])] + chain[::-1]
+    return ['no chain of ties from %s to %s' % (a, b)] if hit is None else _chain(atlas, own, came, hit)
 
 
 def data(atlas):
@@ -278,6 +281,20 @@ def page(atlas, out=OUT):
     return out
 
 
+def _laid(atlas, args):
+    """Whether the page or the columns were asked for, laid then."""
+    if args.html:
+        print(page(atlas, args.html))
+    if args.json:
+        blob = json.dumps(data(atlas), separators=(',', ':'))
+        if args.json == '-':
+            print(blob)
+        else:
+            with open(args.json, 'w', encoding='utf-8', newline='') as f:
+                f.write(blob)
+    return bool(args.html or args.json)
+
+
 def main(argv=None):
     """The atlas as asked: the trunk, a node, a word's column, a chain of ties, the page, the columns."""
     parser = argparse.ArgumentParser(description=host_map.brief(__doc__))
@@ -291,16 +308,7 @@ def main(argv=None):
     if isinstance(sys.stdout, io.TextIOWrapper):   # a cp1252 pipe cannot carry every brief
         sys.stdout.reconfigure(encoding='utf-8')
     atlas = build()
-    if args.html:
-        print(page(atlas, args.html))
-    if args.json:
-        blob = json.dumps(data(atlas), separators=(',', ':'))
-        if args.json == '-':
-            print(blob)
-        else:
-            with open(args.json, 'w', encoding='utf-8', newline='') as f:
-                f.write(blob)
-    if args.html or args.json:
+    if _laid(atlas, args):
         return 0
     nodes = find_node(atlas, args.node) if args.node else []
     if args.node and not nodes:

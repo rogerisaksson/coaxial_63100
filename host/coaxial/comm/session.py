@@ -143,6 +143,24 @@ def board_answers(port=None, baud=links.BAUD, unit=1):
     return found is not None
 
 
+def _shared(served, baud, unit):
+    """`(session, origin)` on the port another process's broker serves, as its address file `served` says."""
+    held = served.get('kind')
+    return (Session(served['serial'], baud, unit),
+            Origin(True, served['serial'], baud, held,
+                   _label(True, served['serial'], held) + ' - shared',
+                   INTERFACE.get(held, held), unit))
+
+
+def _on_emulator(port, baud, unit):
+    """`(session, origin)` on this host's firmware, `native://` or Renode's, nothing having answered on `port`."""
+    url = fallback_url() or NATIVE_URL
+    return (Session(url, baud, unit),
+            Origin(True, url, baud, 'emulator',
+                   'Emulated MCU - nothing answered on %s' % port,
+                   INTERFACE['emulator'], unit))
+
+
 def open_session(port=None, baud=links.BAUD, unit=1, simulated=None, only=None):
     """`(session, origin)` - the board, or a stand-in for it."""
     kind = None
@@ -157,15 +175,8 @@ def open_session(port=None, baud=links.BAUD, unit=1, simulated=None, only=None):
 
     # A broker is the board.
     served = broker.serving() if only is None else None
-    if served and simulated is not True and not answers(served, unit):
-        served = None
-
-    if served and simulated is not True:
-        held = served.get('kind')
-        return (Session(served['serial'], baud, unit),
-                Origin(True, served['serial'], baud, held,
-                       _label(True, served['serial'], held) + ' - shared',
-                       INTERFACE.get(held, held), unit))
+    if served and simulated is not True and answers(served, unit):
+        return _shared(served, baud, unit)
 
     if simulated is None:
         found, kind = ports.discover(port, baud, unit, only=only)
@@ -173,11 +184,7 @@ def open_session(port=None, baud=links.BAUD, unit=1, simulated=None, only=None):
         fell_back = simulated
         # Nothing answered: this host's firmware on native:// (or Renode), where one runs here.
         if fell_back and emulator_here():
-            url = fallback_url() or NATIVE_URL
-            return (Session(url, baud, unit),
-                    Origin(True, url, baud, 'emulator',
-                           'Emulated MCU - nothing answered on %s' % port,
-                           INTERFACE['emulator'], unit))
+            return _on_emulator(port, baud, unit)
         port = port if found is None else found
     elif not simulated:
         kind = ports.kind_of(port)

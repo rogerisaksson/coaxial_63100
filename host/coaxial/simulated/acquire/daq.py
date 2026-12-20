@@ -268,9 +268,19 @@ class SimulatedDaq(Acquisition):
     SENSORS = ('orientation', 'acceleration', 'rotation rate',
                'magnetic field', 'shaft angle')
 
+    def _refuse(self, order, clock, sensors):
+        """Raised where the board would refuse the task."""
+        if clock == 'tim1' and any(i not in self.PHASES for i in order):
+            raise RigError('the board refused that task - a TIM1 clock carries only the phases (simulated)')
+        if sensors >> len(self.SENSORS):
+            raise RigError('the board refused that task - the sensor mask has five bits (simulated)')
+        if sensors and clock == 'tim1':
+            raise RigError('the board refused that task - sensor fields ride the software clock only: a TIM1 '
+                           'record closes in the interrupt, which would read the poll records torn (simulated)')
+
     @_locked
     def configure(self, channels, clock='software', sample_time=0,
-                  decimate=1, accumulate=None, records=0, digital=False,
+                  decimate=1, accumulate=None, records=0, digital=False, *,
                   sample_rate=None, interval_us=None, adapt=False,
                   sensors=0):
         if accumulate is None:
@@ -278,26 +288,15 @@ class SimulatedDaq(Acquisition):
         if clock not in ('software', 'tim1', 0, 1):
             raise ValueError('clock is %s, not one of software, tim1' % clock)
         if decimate < 1 or accumulate < 0:
-            raise ValueError('decimate counts samples so it is at least 1, '
-                             'and accumulate at least 0 - zero closes the '
-                             'record on the clock instead')
+            raise ValueError('decimate counts samples so it is at least 1, and accumulate at least 0 - '
+                             'zero closes the record on the clock instead')
         if self._running:
             raise RigError('the board refused that task - it is running '
                            '(simulated)')
         order = self._resolve(channels)
         if isinstance(clock, int):
             clock = {0: 'software', 1: 'tim1'}.get(clock, str(clock))
-        if clock == 'tim1' and any(i not in self.PHASES for i in order):
-            raise RigError('the board refused that task - a TIM1 clock '
-                           'carries only the phases (simulated)')
-        if int(sensors) >> len(self.SENSORS):
-            raise RigError('the board refused that task - the sensor mask '
-                           'has five bits (simulated)')
-        if sensors and clock == 'tim1':
-            raise RigError('the board refused that task - sensor fields '
-                           'ride the software clock only: a TIM1 record '
-                           'closes in the interrupt, which would read the '
-                           'poll records torn (simulated)')
+        self._refuse(order, clock, int(sensors))
         self._order = order
         if interval_us is None:
             interval_us = (0 if sample_rate is None
@@ -435,6 +434,50 @@ class SimulatedDaq(Acquisition):
             self._charge_line(len(out))
         return out
 
+    def _held_off(self, fields):
+        """Whether the armed stage keeps the converters off a channel of `fields`."""
+        return (self.drive is not None and self.drive._sync_armed()
+                and any(f['channel'] not in INJECTED for f in fields))
+
+    def _hum(self, n):
+        """`n` records of a tone."""
+        for _ in range(n):
+            triggers = max(1, self._core.triggers_per_record())
+            self._at = (self._at + triggers * max(1, self._core.tone_cycles())) & MASK32
+            self._core.tone_poll(self._at, triggers + 1)
+
+    def _record(self, fields, step_us, has_pins, mask):
+        """One record's windows pushed to the core."""
+        cs, drive = self._core.state(), self.drive
+        took = self._samples_per_record(len(fields))
+        windows = (cs['chain_decimate']
+                   if (cs['accumulate'] and (cs['sections'] or cs['chain_decimate'] > 1))
+                   else 1)
+        win_us = (self._period_us() if windows > 1 else step_us) / windows
+        sample_s = (win_us * 1e-6) / max(1, took)
+        dtheta = (drive._omega() if drive is not None else 0.0) * sample_s
+        half = 0.5 * dtheta
+        sh = math.sin(half)
+        boxcar = (math.sin(took * half) / (took * sh)
+                  if (took > 1 and abs(sh) > 1e-7) else 1.0)
+        spread = math.sqrt(took * self.WINDOW_VAR_CODES)
+        for _ in range(windows):
+            self._at = (self._at + max(1, int(win_us * TICKS_PER_US))) & MASK32
+            self._last_spin = self._spin(win_us * 1e-6)
+            theta, amps, _index, _delta = self._last_spin
+            theta_mid = theta - 0.5 * (took - 1) * dtheta
+            sums = [int(self._trimmed(f['channel'], quiet_code(f['channel'], self.thermal,
+                                                               self.sto)
+                                      + phase_codes(f['signal'], amps * boxcar,
+                                                    theta_mid)) * took)
+                    + int(spread * self._noise())
+                    for f in fields]
+            duties = ([int(round(self._pin_duty(p['signal']) * 255.0)) for p in self.PINS]
+                      if has_pins else None)
+            sensors = ({b: self._sensor_words(b) for b in range(len(self.SENSORS))
+                        if mask & (1 << b)} if mask else None)
+            self._core.push_window(sums, took, self._at, duties, sensors)
+
     def _acquire_locked(self, want=0, layout=None):
         if not self._running and not self._buffered():
             return []
@@ -444,51 +487,16 @@ class SimulatedDaq(Acquisition):
         room = max(1, REPLY_ROOM // stride)
         n = min(int(want) or room, room)
         cfg = self._configured()
-        drive = self.drive
-        if (cfg.get('clock') == 'software' and drive is not None and drive._sync_armed()
-                and any(f['channel'] not in INJECTED for f in fields)):
+        if cfg.get('clock') == 'software' and self._held_off(fields):
             return []
         left = cfg['records'] - self._produced if cfg['records'] else n
         n = max(0, min(n, left))
         n, step_us = self._pace(n, self._period_us())
-        has_pins = bool(lay.get('pins'))
-        mask = cfg.get('sensors') or 0
-        tone_on = self._core.tone_on()
-        for _ in range(n):
-            if tone_on:
-                triggers = max(1, self._core.triggers_per_record())
-                self._at = (self._at + triggers * max(1, self._core.tone_cycles())) & MASK32
-                self._core.tone_poll(self._at, triggers + 1)
-                continue
-            cs = self._core.state()
-            took = self._samples_per_record(len(fields))
-            windows = (cs['chain_decimate']
-                       if (cs['accumulate'] and (cs['sections'] or cs['chain_decimate'] > 1))
-                       else 1)
-            win_us = (self._period_us() if windows > 1 else step_us) / windows
-            sample_s = (win_us * 1e-6) / max(1, took)
-            dtheta = (drive._omega() if drive is not None else 0.0) * sample_s
-            half = 0.5 * dtheta
-            sh = math.sin(half)
-            boxcar = (math.sin(took * half) / (took * sh)
-                      if (took > 1 and abs(sh) > 1e-7) else 1.0)
-            spread = math.sqrt(took * self.WINDOW_VAR_CODES)
-            for _ in range(windows):
-                self._at = (self._at + max(1, int(win_us * TICKS_PER_US))) & MASK32
-                self._last_spin = self._spin(win_us * 1e-6)
-                theta, amps, _index, _delta = self._last_spin
-                theta_mid = theta - 0.5 * (took - 1) * dtheta
-                sums = [int(self._trimmed(f['channel'], quiet_code(f['channel'], self.thermal,
-                                                                   self.sto)
-                                          + phase_codes(f['signal'], amps * boxcar,
-                                                        theta_mid)) * took)
-                        + int(spread * self._noise())
-                        for f in fields]
-                duties = ([int(round(self._pin_duty(p['signal']) * 255.0)) for p in self.PINS]
-                          if has_pins else None)
-                sensors = ({b: self._sensor_words(b) for b in range(len(self.SENSORS))
-                            if mask & (1 << b)} if mask else None)
-                self._core.push_window(sums, took, self._at, duties, sensors)
+        if self._core.tone_on():
+            self._hum(n)
+        else:
+            for _ in range(n):
+                self._record(fields, step_us, bool(lay.get('pins')), cfg.get('sensors') or 0)
         blob = self._core.take(n, lay['stride'])
         out = self.decode(blob, lay) if blob else []
         cs = self._core.state()

@@ -104,22 +104,20 @@ def _blocked(found, text, kind, start, end, mark):
         found.append([kind, start, end, alone, key])
 
 
-def _python(text):
-    """Python's prose: comment blocks, docstrings and strings, as [kind, start, end, flows, key]."""
-    try:
-        tokens = list(tokenize.generate_tokens(io.StringIO(text).readline))
-        tree = ast.parse(text)
-    except (SyntaxError, tokenize.TokenError, ValueError):
-        return []
-    at = rows(text)
-    docs = {(n.body[0].lineno, n.body[0].col_offset): isinstance(n, ast.Module)
+def _documented(tree):
+    """{(line, column): whether it is the module's} of each docstring of `tree`."""
+    return {(n.body[0].lineno, n.body[0].col_offset): isinstance(n, ast.Module)
             for n in ast.walk(tree)
             if isinstance(n, (ast.Module, ast.ClassDef, ast.FunctionDef, ast.AsyncFunctionDef))
             and n.body and isinstance(n.body[0], ast.Expr)
             and isinstance(n.body[0].value, ast.Constant) and isinstance(n.body[0].value.value, str)}
+
+
+def _strings(tokens):
+    """[[its first token, its last, its start, its end]] of each string of `tokens`, one in braces told whole."""
     opening = {getattr(tokenize, name, -1) for name in ('FSTRING_START', 'TSTRING_START')}
     closing = {getattr(tokenize, name, -1) for name in ('FSTRING_END', 'TSTRING_END')}
-    found, pieces, depth, begun = [], [], 0, (0, (1, 0))
+    pieces, depth, begun = [], 0, (0, (1, 0))
     for i, t in enumerate(tokens):
         if t.type in opening:
             begun = (i, t.start) if depth == 0 else begun
@@ -130,16 +128,36 @@ def _python(text):
                 pieces.append([begun[0], i, begun[1], t.end])
         elif depth == 0 and t.type == tokenize.STRING:
             pieces.append([i, i, t.start, t.end])
-        elif depth == 0 and t.type == tokenize.COMMENT and not t.string.startswith('#!'):
-            start = at[t.start[0] - 1] + t.start[1]
-            _blocked(found, text, 'comment', start, start + len(t.string), t.string[:2] == '#:')
+    return pieces
+
+
+def _joined(pieces, tokens):
+    """`pieces` (`_strings`) with those Python joins - nothing but line ends between them - told as one."""
     runs = []
     for first, last, start, end in pieces:
         if runs and all(tokens[k].type == tokenize.NL for k in range(runs[-1][1] + 1, first)):
             runs[-1][1], runs[-1][3] = last, end
         else:
             runs.append([first, last, start, end])
-    for _first, _last, start, end in runs:
+    return runs
+
+
+def _python(text):
+    """Python's prose: comment blocks, docstrings and strings, as [kind, start, end, flows, key]."""
+    try:
+        tokens = list(tokenize.generate_tokens(io.StringIO(text).readline))
+        tree = ast.parse(text)
+    except (SyntaxError, tokenize.TokenError, ValueError):
+        return []
+    at, docs, found, depth = rows(text), _documented(tree), [], 0
+    braced = {getattr(tokenize, kind + '_' + name, -1): step for kind in ('FSTRING', 'TSTRING')
+              for name, step in (('START', 1), ('END', -1))}
+    for t in tokens:
+        depth += braced.get(t.type, 0)
+        if depth == 0 and t.type == tokenize.COMMENT and not t.string.startswith('#!'):
+            start = at[t.start[0] - 1] + t.start[1]
+            _blocked(found, text, 'comment', start, start + len(t.string), t.string[:2] == '#:')
+    for _first, _last, start, end in _joined(_strings(tokens), tokens):
         kind = 'doc' if start in docs else 'string'
         found.append([kind, at[start[0] - 1] + start[1], at[end[0] - 1] + end[1], kind == 'doc',
                       docs.get(start, False)])

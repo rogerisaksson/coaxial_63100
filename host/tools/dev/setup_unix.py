@@ -56,31 +56,37 @@ def asks():
     return packages
 
 
+def _linux(firmware):
+    """([system package], [casks], [todo]) a Linux machine lacks, the firmware's toolchain among them where asked."""
+    packages = asks()
+    packages += [] if have('cc') else ['build-essential']
+    packages += [] if have('git') else ['git']
+    quiet = {'stdout': subprocess.DEVNULL, 'stderr': subprocess.DEVNULL}
+    if not have('dpkg') or ran(['dpkg', '-s', *GL], **quiet):
+        packages += list(GL)
+    if firmware:
+        packages += [p for p, program in (('cmake', 'cmake'), ('ninja-build', 'ninja'),
+                                          ('gcc-arm-none-eabi', 'arm-none-eabi-gcc')) if not have(program)]
+    return packages, [], [] if have('apt-get') else ['apt-get not found: install the packages below by hand']
+
+
+def _macos(firmware):
+    """([package], [cask], [todo]) a macOS machine lacks, the firmware's toolchain among them where asked."""
+    todo = []
+    if ran(['xcode-select', '-p'], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL):
+        todo.append('xcode-select --install   (the C compiler: clang)')
+    if not have('brew'):
+        todo.append('Homebrew from https://brew.sh   (the packages below)')
+    casks = ['gcc-arm-embedded'] if firmware and not have('arm-none-eabi-gcc') else []
+    return [p for p in ('cmake', 'ninja') if firmware and not have(p)], casks, todo
+
+
 def planned(args):
     """(system packages, casks, todo): what this machine lacks for what `args` ask."""
-    packages, casks, todo, system = [], [], [], platform.system()
-    if system == 'Linux':
-        if not have('apt-get'):
-            todo.append('apt-get not found: install the packages below by hand')
-        packages += asks()
-        packages += [] if have('cc') else ['build-essential']
-        packages += [] if have('git') else ['git']
-        quiet = {'stdout': subprocess.DEVNULL, 'stderr': subprocess.DEVNULL}
-        if not have('dpkg') or ran(['dpkg', '-s', *GL], **quiet):
-            packages += list(GL)
-        if args.firmware:
-            packages += [p for p, program in (('cmake', 'cmake'), ('ninja-build', 'ninja'),
-                                              ('gcc-arm-none-eabi', 'arm-none-eabi-gcc')) if not have(program)]
-    elif system == 'Darwin':
-        if ran(['xcode-select', '-p'], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL):
-            todo.append('xcode-select --install   (the C compiler: clang)')
-        if not have('brew'):
-            todo.append('Homebrew from https://brew.sh   (the packages below)')
-        if args.firmware:
-            packages += [p for p in ('cmake', 'ninja') if not have(p)]
-            casks += [] if have('arm-none-eabi-gcc') else ['gcc-arm-embedded']
-    else:
+    system = platform.system()
+    if system not in ('Linux', 'Darwin'):
         raise SystemExit('setup.sh: %s is neither Linux nor macOS - on Windows: setup.ps1' % system)
+    packages, casks, todo = (_linux if system == 'Linux' else _macos)(args.firmware)
     if args.ollama and not have('ollama'):
         if system == 'Darwin':
             packages.append('ollama')
@@ -118,6 +124,19 @@ def environment():
     return python
 
 
+def _built(args):
+    """What the plan laid built: the host's cores, the firmware's images and the control systems where asked; 1 where a
+    core is not."""
+    python, host = environment(), os.path.join(ROOT, 'host')
+    if subprocess.call([python, '-X', 'utf8', LAID, 'cores']):
+        return 1
+    if args.firmware and have('arm-none-eabi-gcc'):
+        subprocess.check_call([python, '-X', 'utf8', '-m', 'tools.target.current'], cwd=host)
+    if args.warm:
+        subprocess.check_call([python, '-X', 'utf8', '-m', 'tools.sim.warmed'], cwd=host)
+    return 0
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(prog=SETUP_SH, description=(__doc__ or '').split('\n', 1)[0])
     parser.add_argument('--check', action='store_true', help='every dependency, nothing installed: the plan')
@@ -140,16 +159,8 @@ def main(argv=None):
     if todo and not args.yes and input('install the plan? [y/N] ').strip().lower() not in ('y', 'yes'):
         print('nothing installed')
         return 1
-    if installed(packages, casks):
+    if installed(packages, casks) or _built(args):
         return 1
-    python = environment()
-    if subprocess.call([python, '-X', 'utf8', LAID, 'cores']):
-        return 1
-    host = os.path.join(ROOT, 'host')
-    if args.firmware and have('arm-none-eabi-gcc'):
-        subprocess.check_call([python, '-X', 'utf8', '-m', 'tools.target.current'], cwd=host)
-    if args.warm:
-        subprocess.check_call([python, '-X', 'utf8', '-m', 'tools.sim.warmed'], cwd=host)
     print('ready: source ./env.sh, then ./system_terminal.sh')
     return 0
 

@@ -123,7 +123,9 @@ class ThermalControl(Input):
     def reset(self):
         return self._reset_identification()
 
-    def configure(self, **settings):
+    def _chosen(self, settings):
+        """[(a setting's name, its row of SETTINGS)] of those `settings` name; refused where one is none of them, or
+        says where and not what."""
         known = {k for keys, _, _ in self.SETTINGS.values() for k in keys}
         unknown = sorted(set(settings) - known)
         if unknown:
@@ -134,8 +136,11 @@ class ThermalControl(Input):
         if settings and not chosen:
             raise RigError('%s names where, not what: to_board and capacity, limit_c, or '
                            'k_per_w' % ' and '.join(sorted(settings)))
+        return chosen
+
+    def configure(self, **settings):
         done = {}
-        for name, (keys, primitive, defaults) in chosen:
+        for name, (keys, primitive, defaults) in self._chosen(settings):
             missing = [k for k in keys if k not in settings and k not in defaults]
             if missing:
                 raise RigError('%s needs %s' % (name, ', '.join(missing)))

@@ -16,9 +16,7 @@ counted.
 
 Exit code is 0 only if every requested suite ran and nothing in it failed.
 """
-import argparse
 import os
-import re
 import sys
 
 # The stand-in where no board answers, not an emulator a suite: the emulator's own suite names
@@ -27,20 +25,13 @@ os.environ.setdefault('COAXIAL_FALLBACK', 'simulated')
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 
 from tools.dev import background, counts, linux_pool, machine_detector, verified
+from tools.dev.run_options import options
 from tools.dev.runner import results
 from tools.dev.scope import _plan, hold_model, release_model
-from tools.dev.suites import (ALL_SUITES, ALONE, ARITHMETIC, BENCHMARKS, CONFORMANCE, DEFAULT_SUITES,
-                              FULL_EVERY, LIVE, NEEDS_BOARD, ROOT, SHARDED, STRUCTURES, TIERS)
+from tools.dev.suites import (ALL_SUITES, ARITHMETIC, BENCHMARKS, CONFORMANCE, DEFAULT_SUITES, LIVE, NEEDS_BOARD,
+                              ROOT, SHARDED, STRUCTURES)
 from tools.dev.suites_views import DRAWN
 from tools.target import find_board
-
-#: Suites on the relay (tools.dev.focus), a baton a physical core the pages leave (`background.cores`),
-#: the longest first, as the free commit holds: their wall time is mostly the stand-ins' sleep
-#: (sensorless 24 s of CPU in 151 s, the DAQ front door 0.9 in 72, the broker 2.2 in 31); one after
-#: another was a 400 s gate.
-BATONS = background.cores()
-#: Where a run's parameters stand for its suites, as JSON or as they were given.
-PARAMS = 'COAXIAL_PARAMS'
 
 
 def board_note():
@@ -60,165 +51,34 @@ def board_note():
             % (', '.join(NEEDS_BOARD), ', '.join(ports)))
 
 
-def _container_options(parser):
-    """The Linux runner containers' options: CI's gate as local containers, or a warm relay of them."""
-    parser.add_argument('--linux', action='store_true',
-                        help="this run on Linux: the offline gate in a container shaped as CI's runner "
-                             '(tools/dev/linux.py) - its Ubuntu, its Pythons, two cores of two threads, 16 GB -, '
-                             "a container a Python of gate.yml's matrix, side by side")
-    parser.add_argument('--container', nargs='?', const='linux', metavar='TARGET',
-                        help="run this relay's jobs in warm Linux containers (tools/dev/linux.py) instead of host "
-                             'processes; TARGET names linux, amd64, avx, avx2, avx512, arm64, sve2 or sme2')
-    parser.add_argument('--bare', action='store_true',
-                        help='with --file: run only the named suites, without prepending ARITHMETIC and STRUCTURES')
-    parser.add_argument('--python', action='append',
-                        help="with --linux or --container: this Python of gate.yml's matrix alone (repeatable)")
-    parser.add_argument('--arch', help="with --linux or --container: the image's architecture - arm64 emulated (linux.py)")
-    parser.add_argument('--isa', help="with --linux or --container: the robot's cores' target there (COAXIAL_ISA)")
-    parser.add_argument('--cpu', help='with --linux or --container on arm64: the emulated processor (QEMU_CPU)')
-    parser.add_argument('--parts', type=int,
-                        help='with --linux: runner containers a Python side by side (--part k/n each; 0 fits RAM and cores)')
-
-
-def options(argv):
-    """Everything the command line can say. Returns args."""
-    parser = argparse.ArgumentParser(description=(__doc__ or '').splitlines()[0])
-    parser.add_argument('--all', action='store_true',
-                        help='every check there is, the board\'s and the live model\'s: --conformance --live')
-    parser.add_argument('--conformance', action='store_true',
-                        help='also run test_conformance.py - needs a real '
-                             'board on COM4, not just simulated')
-    parser.add_argument('--model', default='auto',
-                        help="the tag test_live_model.py runs against, or "
-                             "'auto' for the tag THIS host runs - the "
-                             "same capability pick board_chat makes. This "
-                             "script loads it once and releases it when "
-                             "the run ends.")
-    parser.add_argument('--smart', action='store_true',
-                        help='run what the changes can have broken, and the '
-                             'whole lot every %dth commit. --dry-run says '
-                             'what it would do without running it.'
-                             % FULL_EVERY)
-    parser.add_argument('--dry-run', action='store_true',
-                        help='with --smart: print the choice and why')
-    parser.add_argument('--part', metavar='K/N',
-                        help="the k-th of n parts the suites split in by their work (tests/work.json, "
-                             "machine_detector.parts): the gate's runners take one each (gate.yml)")
-    parser.add_argument('--ledger', action='store_true',
-                        help="the machine's ledger: its cores kept and taken, each relay's jobs, each container of "
-                             "the gate (tools.dev.ledger); nothing run")
-    parser.add_argument('--sections',
-                        help='which live sections: tools|sequence|language')
-    parser.add_argument('--live', action='store_true',
-                        help='also run test_live_model.py - a real ollama '
-                             'model against the real board, minutes not '
-                             'seconds')
-    parser.add_argument('--file', action='append', default=[],
-                        help='run only this test file (repeatable), instead '
-                             'of the default set; test_x.py:word,word runs its '
-                             'tests with those words in their names')
-    parser.add_argument('--coverage', type=int, choices=TIERS,
-                        help='run about this percentage of every check there '
-                             'is, cheapest-per-check first. Implies --smart.')
-    parser.add_argument('--tags', help='subjects inside the ollama suites, '
-                                       'instead of asking the model')
-    parser.add_argument('--only', help='named tests in the ollama suites, '
-                                       'comma-separated: intent,picker')
-    parser.add_argument('--structure', action='store_true',
-                        help='the structure family (suites.STRUCTURES): imports, cycles, '
-                             'duplicate definitions, dead imports, shape, the tree, '
-                             'the mirrors, the wire. '
-                             'Run it after editing anything under host/.')
-    parser.add_argument('--match',
-                        help='run only the live rows whose question contains '
-                             'this text, and nothing else. One changed rule '
-                             'is one row, not fifteen minutes.')
-    parser.add_argument('--offline', action='store_true',
-                        help='skip the suites whose meaning depends on a real '
-                             'board (%s). The default set runs either way - '
-                             'it falls back to the simulated board and says '
-                             'so.' % ', '.join(NEEDS_BOARD))
-    parser.add_argument('--jobs', type=int,
-                        help="batons on the relay: jobs at once - unless told, the width this host does most work at as "
-                             "the run measures it: a desk's cores less those kept its user (%d here), a CI runner's "
-                             'cores or its every thread - as the free commit holds; 1 is one after another; with '
-                             '--container, %d warm containers (fewer where the suites or the room ask fewer), each '
-                             'joining as the ledger admits its cores. The suites that time the link or hold the '
-                             'model (%s) run alone whatever this says.' % (BATONS, linux_pool.BATONS, ', '.join(ALONE)))
-    parser.add_argument('--bench', action='store_true',
-                        help="a benchmark's run: the benchmarking suites (%s), "
-                             'or those --file names, each suite\'s processes '
-                             'above normal priority so the host\'s other loads '
-                             'do not move what they time.' % ', '.join(BENCHMARKS))
-    parser.add_argument('--measure', action='store_true',
-                        help="the host's measure: every suite run whole to its end, none cut at a "
-                             'limit and none stopping the run - the table of each suite\'s work laid '
-                             'from its log (machine_detector.py --keep --tail): a limit from another '
-                             "host's work cut a suite the runner renders on its processor.")
-    parser.add_argument('--verify', action='store_true',
-                        help='the whole relays a push needs, side by side, each kept by its tree (tools/dev/verified.py)')
-    parser.add_argument('--float', action='store_true',
-                        help='every suite\'s processes where the system schedules them, none held to a core of '
-                             'its own (placed.FLOAT): held is the default - moved by the system, a job of 28 '
-                             'touched 40 cores in 5 s and did a sixth less work; a job whose suite asks for an '
-                             'emulator is sent a core a machine beside its own (suites.asked).')
-    parser.add_argument('--params',
-                        help='JSON/TOML file, inline JSON, or key=value overrides '
-                             'forwarded via COAXIAL_PARAMS to simulation suites.')
-    _container_options(parser)
-    args = parser.parse_args(argv)
-    args.conformance, args.live = args.conformance or args.all, args.live or args.all
-    if args.linux and args.container:
-        parser.error('pass --container (warm relay) or --linux (gate.yml container run), not both')
-    if (args.python or args.arch or args.isa or args.cpu) and not (args.linux or args.container):
-        parser.error('--python, --arch, --isa and --cpu go with --linux or --container')
-    if args.parts is not None and not args.linux:
-        parser.error('--parts goes with --linux (use --jobs with --container)')
-    if args.container and (args.conformance or args.live or args.bench):
-        parser.error('--conformance, --live and --bench ask for this host; --container runs offline suites')
-    if args.float:
-        from machine.process.placed import FLOAT
-        os.environ[FLOAT] = '1'
-    if args.params:
-        import json
-        import tomllib
-        if os.path.isfile(args.params):
-            with open(args.params, 'rb') as pf:
-                data = tomllib.load(pf) if args.params.endswith('.toml') else json.loads(pf.read().decode('utf-8'))
-            os.environ[PARAMS] = json.dumps(data)
-        else:
-            os.environ[PARAMS] = args.params
-    # test_x.py:word,word - the suite, and the words its tests are picked by.
-    args.words = {name: tuple(filter(None, words.split(',')))
-                  for name, _, words in (f.partition(':') for f in args.file)}
-    args.file = list(args.words)
-    if args.part:
-        m = re.fullmatch(r'(\d+)/(\d+)', args.part)
-        if not m or not 1 <= int(m.group(1)) <= int(m.group(2)):
-            parser.error('--part k/n, 1 <= k <= n: %s' % args.part)
-        args.part = (int(m.group(1)), int(m.group(2)))
-    return args
-
-
-def _suites(args):
-    """The ordered suites `args` asks to run, before host or container calibration."""
+def _asked(args):
+    """The suites `args` names or the default ones, the board's and the live model's where asked and here."""
     suites = list(args.file) if args.file else list(BENCHMARKS if args.bench else DEFAULT_SUITES)
     if args.conformance and not args.file:
         suites.append(CONFORMANCE)
     if (args.live and (not args.file or args.smart)
             and LIVE not in suites and not args.match):
         suites.append(LIVE)
-    if args.offline or args.container:
-        suites = [name for name in suites if name not in NEEDS_BOARD]
+    return [name for name in suites if name not in NEEDS_BOARD] if args.offline or args.container else suites
+
+
+def _part_of(args, suites):
+    """The suites of the part `args.part` of `suites`, a heavy one's slices told in `args.slices`."""
+    k, n = args.part
+    # whole suites where the run measures them; else a heavy suite's slices in parts apart, each its --shard
+    units = machine_detector.parts(suites, n, sharded=() if args.measure else SHARDED)[k - 1]
+    args.slices = {name: [(i, m) for s, i, m in units if s == name] for name, _i, m in units if m > 1}
+    return list(dict.fromkeys(name for name, _i, _k in units))
+
+
+def _suites(args):
+    """The ordered suites `args` asks to run, before host or container calibration."""
+    suites = _asked(args)
     prepend = not (args.match or args.only or (args.bare and args.file))
     if prepend:
         suites[:0] = [name for name in STRUCTURES if name not in suites]
     if args.part:
-        k, n = args.part
-        # whole suites where the run measures them; else a heavy suite's slices in parts apart, each its --shard
-        units = machine_detector.parts(suites, n, sharded=() if args.measure else SHARDED)[k - 1]
-        suites = list(dict.fromkeys(name for name, _i, _k in units))
-        args.slices = {name: [(i, m) for s, i, m in units if s == name] for name, _i, m in units if m > 1}
+        suites = _part_of(args, suites)
     if prepend:
         # a part's runner its own processor: each part tells its own arithmetic first
         suites[:0] = [name for name in ARITHMETIC if name not in suites]
@@ -239,9 +99,73 @@ def _drawn():
                                                        ', its fault: ' + run.stderr.strip()[-200:]), flush=True)
 
 
-def _run_once(args, suites, tags, live_sections):
-    """Run `suites` on `args.host` (or `args.container_pool` when set) and print one deterministic tally."""
-    pool = getattr(args, 'container_pool', None)
+class _Tally:
+    """What a run's suites came to, each told as it ends."""
+
+    def __init__(self, args):
+        self.args, self.slices, self.words = args, getattr(args, 'slices', None) or {}, getattr(args, 'words', None) or {}
+        self.passed = self.failed = self.skipped = self.ran = 0
+        self.crashed, self.sizes, self.seconds, self.failing = [], {}, {}, []
+        self.approx, self.ok = False, True
+
+    def take(self, name, result, ran_whole, tested):
+        """The suite `name`'s `result` told and counted: None where its file is missing, why where it did not run."""
+        if result is None or isinstance(result, str):
+            print('%-20s MISSING %s' % (name, ROOT / 'tests' / name) if result is None else
+                  '%-20s NOT RUN%s' % (name, result and ' - the run stopped at its first red suite, %s '
+                                                       '(--measure runs on)' % result), flush=True)
+            self.ok = False
+            return
+        tally, code, _failing, elapsed, crash, _groups = result
+        # a suite's slices this part ran, told after its name: a slice's seconds are not the suite's work
+        label = name + ''.join(' %d/%d' % s for s in self.slices.get(name, ()))
+        # Some tests by their words time only those: kept as the suite's, they planned the
+        # falls suite whole into its 300 s cut. A suite cut short - the run stopped at its first
+        # red suite, a job killed at its limit - is timed by what ran: test_wasd's 800.8 s stood
+        # as 415.8, its next run was one job of 831.6 s and was killed there.
+        if ran_whole and name not in self.slices and not self.words.get(name):
+            self.seconds[name] = round(elapsed, 1)
+        if tally is None:
+            print('\n'.join(filter(None, ['%-20s CRASHED exit=%s %.1fs' % (label, code, elapsed), crash])), flush=True)
+            self.ok = False
+            self.crashed.append(name)
+            return
+        self._count(name, label, result)
+        # a gate part's sharded suite's tests each its seconds: the runner's measure its slices are cut by
+        for test, took in (tested.items() if self.args.part else ()):
+            print('%s::%s %.1fs' % (name, test, took), flush=True)
+
+    def _count(self, name, label, result):
+        """The checks of a suite that ran to its end, added to the run's and told under its `label`."""
+        (passed, failed, skipped, rough), code, failing, elapsed, _crash, groups = result
+        self.approx = self.approx or rough
+        if groups:
+            print('%-20s %s' % ('', groups), flush=True)
+        self.ran, self.passed, self.failed, self.skipped = (
+            self.ran + 1, self.passed + passed, self.failed + failed, self.skipped + skipped)
+        self.sizes[name] = (passed, failed, skipped)
+        self.failing.extend('%s: %s' % (name, x) for x in failing)
+        self.ok = self.ok and not failed and code == 0
+        print('%-20s %s, %d failed%s  %.1fs'
+              % (label, '%d passed' % passed, failed,
+                 ', %d skipped' % skipped if skipped else '', elapsed), flush=True)
+
+    def total(self):
+        """The run told whole: suites that did not run at all in checks, from what they came to last time."""
+        missed, never = counts.missing('suites', [n for n in ALL_SUITES if n not in self.sizes])
+        skipped, mark = self.skipped + missed, '~' if self.approx or never else ''
+        print('Total: %s%d  Passed: %d, Skipped: %s%d, Failed: %d, Crashed: %d, '
+              '(%d of %d suites ran)'
+              % (mark, self.passed + self.failed + skipped, self.passed,
+                 mark, skipped, self.failed, len(self.crashed), self.ran, len(ALL_SUITES)), flush=True)
+        for line in self.failing:
+            print('  ' + line, flush=True)
+        if self.failed and any(line.split(':')[0] in NEEDS_BOARD for line in self.failing):
+            print(board_note(), flush=True)
+
+
+def _hosted(args, suites, pool):
+    """Where the run goes - this host, or the containers of `pool` -, measured and told with the tree and the part."""
     if pool is None:
         args.host = machine_detector.host(args.jobs)
         args.jobs = args.host['width']
@@ -256,92 +180,28 @@ def _run_once(args, suites, tags, live_sections):
     if pool is None and set(suites) & set(DRAWN):
         _drawn()
 
+
+def _run_once(args, suites, tags, live_sections):
+    """Run `suites` on `args.host` (or `args.container_pool` when set) and print one deterministic tally."""
+    pool = getattr(args, 'container_pool', None)
+    _hosted(args, suites, pool)
     # The model is held here, released in the finally.
-    holding = LIVE in suites and pool is None
-    if holding:
-        held = hold_model(args.model)
-
-    total_pass = total_fail = total_skip = ran = crashed = 0
-    crashed_names = []
-    approx = False
-    suite_sizes = {}
-    seconds = {}
-    failing_lines = []
-    ok = True
+    held = hold_model(args.model) if LIVE in suites and pool is None else None
     try:
-        slices = getattr(args, 'slices', None) or {}
+        run = _Tally(args)
         for name, result, ran_whole, tested in results(suites, args, tags, live_sections):
-            # a suite's slices this part ran, told after its name: a slice's seconds are not the suite's work
-            label = name + ''.join(' %d/%d' % s for s in slices.get(name, ()))
-            if result is None:
-                print('%-20s MISSING %s' % (name, ROOT / 'tests' / name), flush=True)
-                ok = False
-                continue
-            if isinstance(result, str):
-                print('%-20s NOT RUN%s' % (name, result and ' - the run stopped at its first red suite, %s '
-                                                             '(--measure runs on)' % result), flush=True)
-                ok = False
-                continue
-            tally, code, failing, elapsed, crash, groups = result
-            # Some tests by their words time only those: kept as the suite's, they planned the
-            # falls suite whole into its 300 s cut. A suite cut short - the run stopped at its first
-            # red suite, a job killed at its limit - is timed by what ran: test_wasd's 800.8 s stood
-            # as 415.8, its next run was one job of 831.6 s and was killed there.
-            if ran_whole and name not in slices and not (getattr(args, 'words', None) or {}).get(name):
-                seconds[name] = round(elapsed, 1)
-            if tally is None:
-                print('\n'.join(filter(None, [
-                    '%-20s CRASHED exit=%s %.1fs' % (label, code, elapsed),
-                    crash])), flush=True)
-                ok = False
-                crashed += 1
-                crashed_names.append(name)
-                continue
-            passed, failed, skipped, rough = tally
-            total_skip += skipped
-            approx = approx or rough
-            if groups:
-                print('%-20s %s' % ('', groups), flush=True)
-            ran += 1
-            total_pass += passed
-            total_fail += failed
-            suite_sizes[name] = (passed, failed, skipped)
-            failing_lines.extend('%s: %s' % (name, x) for x in failing)
-            if failed or code != 0:
-                ok = False
-            print('%-20s %s, %d failed%s  %.1fs'
-                  % (label, '%d passed' % passed, failed,
-                     ', %d skipped' % skipped if skipped else '', elapsed), flush=True)
-            # a gate part's sharded suite's tests each its seconds: the runner's measure its slices are cut by
-            for test, took in (tested.items() if args.part else ()):
-                print('%s::%s %.1fs' % (name, test, took), flush=True)
-
-        sizes = {n: p + f + s for n, (p, f, s) in suite_sizes.items()}
+            run.take(name, result, ran_whole, tested)
         if pool is None:
-            counts.record('suites', sizes)
-            counts.record('seconds', seconds)
-            counts.record('paces', dict.fromkeys(seconds, round(args.host['pace'], 3)))
-        # Suites that did not run at all, in checks, from what they came to
-        # last time.
-        missed, never = counts.missing(
-            'suites', [n for n in ALL_SUITES if n not in suite_sizes])
-        total_skip += missed
-        mark = '~' if approx or never else ''
-        print('Total: %s%d  Passed: %d, Skipped: %s%d, Failed: %d, Crashed: %d, '
-              '(%d of %d suites ran)'
-              % (mark, total_pass + total_fail + total_skip, total_pass,
-                 mark, total_skip, total_fail, crashed, ran, len(ALL_SUITES)), flush=True)
-        for line in failing_lines:
-            print('  ' + line, flush=True)
-        if total_fail and any(line.split(':')[0] in NEEDS_BOARD
-                              for line in failing_lines):
-            print(board_note(), flush=True)
-        kept = verified.stamped(args, getattr(args, 'tree_at', None), suites, suite_sizes, crashed_names)
+            counts.record('suites', {n: sum(size) for n, size in run.sizes.items()})
+            counts.record('seconds', run.seconds)
+            counts.record('paces', dict.fromkeys(run.seconds, round(args.host['pace'], 3)))
+        run.total()
+        kept = verified.stamped(args, getattr(args, 'tree_at', None), suites, run.sizes, run.crashed)
         if kept is not None:
             print('verified: this whole relay kept for the push, %s' % kept, flush=True)
-        return 0 if ok else 1
+        return 0 if run.ok else 1
     finally:
-        if holding:
+        if LIVE in suites and pool is None:
             release_model(held)
 
 
@@ -374,7 +234,7 @@ def main(argv=None):
         reconfigure = getattr(stream, 'reconfigure', None)
         if reconfigure is not None:
             reconfigure(errors='replace')
-    args = options(argv)
+    args = options(argv, (__doc__ or '').splitlines()[0])
     from tools.dev import ledger
     for line in ledger.clean():
         print(line, flush=True)

@@ -184,22 +184,32 @@ def _in(node, name):
     return _is(node, name) or isinstance(node, (ast.Tuple, ast.List)) and any(_is(e, name) for e in node.elts)
 
 
+def _ends(node, names, rule, handed):
+    """Whether the call `node` ends what one of `names` holds."""
+    f = node.func
+    if isinstance(f, ast.Attribute) and f.attr in ENDS[rule] and any(_is(f.value, n) for n in names):
+        return True
+    return bool(handed or ENDING.search(_dotted(f, {}))) and any(_in(a, n) for a in node.args for n in names)
+
+
+def _ended_each(node, names, rule, handed):
+    """Whether the comprehension `node` ends each."""
+    return any(isinstance(g.target, ast.Name) and any(_in(g.iter, n) for n in names)
+               and _ended([node.elt], [g.target.id], rule, handed) for g in node.generators)
+
+
 def _ended(stmts, names, rule, handed=False):
     """Whether `stmts` end what one of `names` holds: a call of ENDS on it, a call named for an end (ENDING) taking it
     - any call taking it where `handed`: a `finally`'s, a catch-all's -, or a loop over it that ends each."""
     for node in (n for s in stmts for n in ast.walk(s)):
         if isinstance(node, ast.Call):
-            f = node.func
-            if isinstance(f, ast.Attribute) and f.attr in ENDS[rule] and any(_is(f.value, n) for n in names):
-                return True
-            if (handed or ENDING.search(_dotted(f, {}))) and any(_in(a, n) for a in node.args for n in names):
-                return True
-        elif isinstance(node, ast.For) and isinstance(node.target, ast.Name) and any(_in(node.iter, n) for n in names):
-            if _ended(node.body, [node.target.id], rule, handed):
-                return True
-        elif isinstance(node, (ast.ListComp, ast.SetComp, ast.GeneratorExp)) and any(
-                isinstance(g.target, ast.Name) and any(_in(g.iter, n) for n in names)
-                and _ended([node.elt], [g.target.id], rule, handed) for g in node.generators):
+            ended = _ends(node, names, rule, handed)
+        elif isinstance(node, ast.For):
+            ended = (isinstance(node.target, ast.Name) and any(_in(node.iter, n) for n in names)
+                     and _ended(node.body, [node.target.id], rule, handed))
+        else:
+            ended = isinstance(node, (ast.ListComp, ast.SetComp, ast.GeneratorExp)) and _ended_each(node, names, rule, handed)
+        if ended:
             return True
     return False
 
@@ -272,6 +282,31 @@ def _kept(target, rule, scope, cls, tree):
     return isinstance(target, ast.Name) and _kept_in(target.id, rule, scope, cls, tree)
 
 
+def _ended_by(node, name, rule):
+    """Whether the `try` `node` ends what `name` holds."""
+    return _ended(node.finalbody, [name], rule, True) or _ended(node.body, [name], rule, True) and any(
+        _caught(h) and _ended(h.body, [name], rule, True) for h in node.handlers)
+
+
+def _stored(node, name, rule, scope, cls, tree):
+    """Whether the assignment `node` keeps what `name` holds."""
+    values = node.value.elts if isinstance(node.value, (ast.Tuple, ast.List)) else [node.value]
+    return any(_is(v, name) and any(_kept(t, rule, scope, cls, tree) for t in _bound(node, v)
+                                    if not isinstance(t, ast.Name)) for v in values)
+
+
+def _added(node, of):
+    """What `node` adds an argument `of` holds of to, or None."""
+    if isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute) and node.func.attr in ('append', 'add'):
+        return node.func.value if any(of(a) for a in node.args) else None
+    return None
+
+
+def _joined(scope, name, rule):
+    """Whether `scope` ends `name`'s thread."""
+    return _ended(scope.body, [name], rule) or _daemoned(scope, [name])
+
+
 def _kept_in(name, rule, scope, cls, tree):
     """Whether what the name `name` holds is held in `scope`: a `with` item, returned, ended in a `finally` or in a
     catch-all that re-raises where the `try` ends it too, kept on `self` or by the module, or a thread joined."""
@@ -280,19 +315,13 @@ def _kept_in(name, rule, scope, cls, tree):
             return True
         if isinstance(node, (ast.Return, ast.Yield, ast.YieldFrom)) and node.value is not None and _in(node.value, name):
             return True
-        if isinstance(node, ast.Try) and (_ended(node.finalbody, [name], rule, True) or _ended(
-                node.body, [name], rule, True) and any(_caught(h) and _ended(h.body, [name], rule, True)
-                                                        for h in node.handlers)):
+        if isinstance(node, ast.Try) and _ended_by(node, name, rule) or (
+                isinstance(node, ast.Assign) and _stored(node, name, rule, scope, cls, tree)):
             return True
-        if isinstance(node, ast.Assign):
-            for v in (node.value.elts if isinstance(node.value, (ast.Tuple, ast.List)) else [node.value]):
-                if _is(v, name) and any(_kept(t, rule, scope, cls, tree) for t in _bound(node, v)
-                                        if not isinstance(t, ast.Name)):
-                    return True
-        if (isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute) and node.func.attr in ('append', 'add')
-                and any(_is(a, name) for a in node.args) and not _is(node.func.value, name)):
-            return _kept(node.func.value, rule, scope, cls, tree)
-    return rule == 'LEAK_THREAD' and (_ended(scope.body, [name], rule) or _daemoned(scope, [name]))
+        to = _added(node, lambda a: _is(a, name))
+        if to is not None and not _is(to, name):
+            return _kept(to, rule, scope, cls, tree)
+    return rule == 'LEAK_THREAD' and _joined(scope, name, rule)
 
 
 def _apart(call, up):
@@ -301,15 +330,35 @@ def _apart(call, up):
     return bool(DETACHED.search(told)) or isinstance(up[call], ast.Expr) and bool(SESSION.search(told))
 
 
+def _passing(node, at):
+    """Whether `at` only hands `node` on."""
+    if isinstance(at, ast.IfExp):
+        return node is not at.test
+    return isinstance(at, ast.Call) and node is not at.func and _dotted(at.func, {}).rpartition('.')[2] in PASSED
+
+
+def _laid(node, at, up):
+    """([the targets], True) the value `node`, in `at`, is laid in; (None, whether it is returned) of any other."""
+    if isinstance(at, (ast.Tuple, ast.List)) and isinstance(up[at], (ast.Return, ast.Yield, ast.Assign)):
+        return (_bound(up[at], node), True) if isinstance(up[at], ast.Assign) else (None, True)
+    if isinstance(at, (ast.ListComp, ast.GeneratorExp)) and at.elt is node:
+        node, at = at, up[at]
+    return (_bound(at, node), True) if isinstance(at, (ast.Assign, ast.AnnAssign)) and at.value is node else (None, False)
+
+
+def _left(call, rule, up):
+    """Whether what `call` made may outlive it."""
+    if rule == 'LEAK_THREAD':
+        return any(k.arg == 'daemon' and not _no(k.value) for k in call.keywords)
+    return rule == 'LEAK_PROC' and _apart(call, up)
+
+
 def _held(call, rule, up, tree):
     """Whether what `call` made is held, by `rule`'s ways."""
-    if rule == 'LEAK_THREAD' and any(k.arg == 'daemon' and not _no(k.value) for k in call.keywords):
-        return True
-    if rule == 'LEAK_PROC' and _apart(call, up):
+    if _left(call, rule, up):
         return True
     node, at = call, up[call]
-    while isinstance(at, ast.IfExp) and node is not at.test or isinstance(at, ast.Call) and node is not at.func and (
-            _dotted(at.func, {}).rpartition('.')[2] in PASSED):
+    while _passing(node, at):
         if isinstance(at, ast.Call) and _dotted(at.func, {}).rpartition('.')[2] in ('enter_context', 'push', 'callback'):
             return True
         node, at = at, up[at]
@@ -318,18 +367,13 @@ def _held(call, rule, up, tree):
     if isinstance(at, ast.Attribute):
         return at.attr in ENDS[rule] and isinstance(up[at], ast.Call)
     scope, cls = _scope(at, up)
-    if isinstance(at, (ast.Tuple, ast.List)) and isinstance(up[at], (ast.Return, ast.Yield)):
-        return True
-    if isinstance(at, (ast.Tuple, ast.List)) and isinstance(up[at], ast.Assign):
-        return any(_kept(t, rule, scope, cls, tree) for t in _bound(up[at], node))
+    targets, held = _laid(node, at, up)
+    if held:
+        return targets is None or any(_kept(t, rule, scope, cls, tree) for t in targets)
     if isinstance(at, (ast.ListComp, ast.GeneratorExp)) and at.elt is node:
         node, at = at, up[at]
-    if isinstance(at, (ast.Assign, ast.AnnAssign)) and at.value is node:
-        return any(_kept(t, rule, scope, cls, tree) for t in _bound(at, node))
-    if (isinstance(at, ast.Call) and isinstance(at.func, ast.Attribute) and at.func.attr in ('append', 'add')
-            and node in at.args):
-        return _kept(at.func.value, rule, scope, cls, tree)
-    return False
+    to = _added(at, lambda a: a is node)
+    return to is not None and _kept(to, rule, scope, cls, tree)
 
 
 def _kept_by(call, up):

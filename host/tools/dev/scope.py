@@ -236,6 +236,21 @@ def _tiered(args, live_sections):
     return live_sections
 
 
+def _live(picked):
+    """The live sections `picked`, as --sections takes them: 'all' where one is all, '' where none."""
+    return 'all' if picked and 'all' in picked else ','.join(sorted(picked)) if picked else ''
+
+
+def _narrowed(args, tags, live_sections, known):
+    """(the subjects, the live sections) the model narrows the plan to: it decides the list, not the path map, unless
+    the map knew every path (`known`)."""
+    if not known:
+        return _ask_model(args, live_sections)
+    print('   the map knew every path and the answer is seconds - '
+          'not asking the model')
+    return tags, live_sections
+
+
 def _smart(args, tags, live_sections):
     """The smart plan: the changed files against the path map, the full
     sweep every FULL_EVERY commits, the tier's cut, and the model's pick
@@ -245,32 +260,18 @@ def _smart(args, tags, live_sections):
     paths = changed_files()
     full = bool(count) and count % FULL_EVERY == 0 and not args.coverage
     chosen, picked_live, why = _chosen(paths, full, count)
-    print('-- smart: %d file%s changed --'
-          % (len(paths), '' if len(paths) == 1 else 's'))
-    for line in why[:12]:
-        print('   ' + line)
-    order = list(DEFAULT_SUITES) + [CONFORMANCE]
+    print('\n'.join(['-- smart: %d file%s changed --' % (len(paths), '' if len(paths) == 1 else 's')]
+                    + ['   ' + line for line in why[:12]]))
     # The live suite is not run by name from --file: it is the one with
     # sections, and it is added below.
-    if LIVE in chosen:
-        picked_live = picked_live or {'all'}
-    args.file = [name for name in order if name in chosen]
-    live_sections = ','.join(sorted(picked_live)) if picked_live else ''
-    if live_sections and 'all' in picked_live:
-        live_sections = 'all'
-    if live_sections:
-        args.live = True
+    args.file = list(filter(set(chosen).__contains__, list(DEFAULT_SUITES) + [CONFORMANCE]))
+    live_sections = _live(picked_live or ({'all'} if LIVE in chosen else picked_live))
+    args.live = args.live or bool(live_sections)
     print('   suites: %s%s' % (', '.join(args.file) or 'none',
                                '  live: ' + live_sections
                                if live_sections else ''))
     if args.coverage:
         live_sections = _tiered(args, live_sections)
-    # The model decides the list, not the path map.
-    if not tags and not full and settled(chosen, why):
-        print('   the map knew every path and the answer is seconds - '
-              'not asking the model')
-    elif not tags and not full:
-        tags, live_sections = _ask_model(args, live_sections)
-    if args.dry_run:
-        return None
-    return tags, live_sections
+    if not tags and not full:
+        tags, live_sections = _narrowed(args, tags, live_sections, settled(chosen, why))
+    return None if args.dry_run else (tags, live_sections)

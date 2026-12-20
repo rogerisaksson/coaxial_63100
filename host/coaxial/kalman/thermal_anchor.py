@@ -73,7 +73,7 @@ def ntc_follow(temps, ntc, cfg, dt):
     return ntc, None
 
 
-def anchor(temps, ntc, cfg, power, seen, speed_rpm, since_s,
+def anchor(temps, ntc, cfg, power, seen, speed_rpm, since_s, *,
            ambient=thermal.AMBIENT):
     """Fold the thermometers into the observer - `thermal.c`'s `anchor`."""
     k = 1.0 - math.exp(-ANCHOR_HZ * since_s)

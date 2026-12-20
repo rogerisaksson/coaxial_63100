@@ -145,15 +145,27 @@ def raised(before, after):
             for r, n in sorted(c.items()) if n > old.get(p, {}).get(r, 0)]
 
 
-def staged(changes, table, head=''):
-    """(faults: a file past its row, a row raised; the table laid anew where a row fell or a file went, else None) of
-    the staged `changes` (`git diff --cached --name-status -M` lines), the table's text `table` as staged, `head`
-    as HEAD holds it; ([], None) where they touch no own Python, pyright is not here or another laid the table."""
+def _moved(changes):
+    """({a path gone}, {a path touched}) of `git diff --name-status -M` lines."""
     gone, touched = set(), set()
     for change in changes:
         parts = change.split('\t')
         gone |= {parts[1]} if parts[0][:1] in 'RD' else set()
         touched |= {parts[-1]} if parts[0][:1] != 'D' else set()
+    return gone, touched
+
+
+def _lowered(rows_now, found, gone, read):
+    """The table's rows `rows_now` without those of the files `gone`, those of the files `read` as `found` now."""
+    kept = {p: r for p, r in rows_now.items() if p not in gone and p not in read}
+    return {**kept, **rows({k: n for k, n in found.items() if k[0] in read})}
+
+
+def staged(changes, table, head=''):
+    """(faults: a file past its row, a row raised; the table laid anew where a row fell or a file went, else None) of
+    the staged `changes` (`git diff --cached --name-status -M` lines), the table's text `table` as staged, `head`
+    as HEAD holds it; ([], None) where they touch no own Python, pyright is not here or another laid the table."""
+    gone, touched = _moved(changes)
     up = raised(head, table) if REL in touched else []
     gone, touched = {p for p in gone if own(p)}, {p for p in touched if own(p)}
     version, rows_now = laid(table)
@@ -164,9 +176,17 @@ def staged(changes, table, head=''):
         return up, None
     found = counted(read.lines)
     faults = up + past(found, rows_now, read.files)
-    lowered = {p: r for p, r in rows_now.items() if p not in gone and p not in read.files}
-    lowered.update(rows({k: n for k, n in found.items() if k[0] in read.files}))
+    lowered = _lowered(rows_now, found, gone, read.files)
     return faults, (text(version, lowered) if lowered != rows_now and not faults else None)
+
+
+def _checked(read, found):
+    """1 where a file holds more of a rule than its row - `found` of the reading `read` -, told; 0 where none does."""
+    version, table = laid()
+    over = (past(found, table, read.files) if tuple(version or ()) == read.version
+            else ['typed: the table was laid by another'])
+    print('\n'.join(over) or 'typed: no file past its row')
+    return 1 if over else 0
 
 
 def main(argv=None):
@@ -188,11 +208,7 @@ def main(argv=None):
         with open(PATH, 'w', encoding='utf-8', newline='\n') as f:
             f.write(text(read.version, rows(found)))
     if args.check:
-        version, table = laid()
-        over = (past(found, table, read.files) if tuple(version or ()) == read.version
-                else ['typed: the table was laid by another'])
-        print('\n'.join(over) or 'typed: no file past its row')
-        return 1 if over else 0
+        return _checked(read, found)
     by_rule = collections.Counter()
     for (_path, rule), n in found.items():
         by_rule[rule] += n

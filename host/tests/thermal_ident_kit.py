@@ -163,7 +163,7 @@ def test_the_mirror_walks_with_the_c(report, lib):
         if not math.isnan(seen[0]):
             sample = {'ntc': seen[0], 'afe': seen[1], 'mcu': seen[2]}
             ntc, _settled = mirror.anchor(node, ntc, cfg, watts, sample, 0.0,
-                                          since, ambient)
+                                          since, ambient=ambient)
             since = 0.0
         ntc = mirror.ntc_follow(node, ntc, cfg, 1.0)[0]
         if py.step(node, ntc, base, watts, 0.0, sample, 1.0):

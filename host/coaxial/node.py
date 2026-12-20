@@ -316,15 +316,9 @@ class Coaxial(Node):
         self.rig = rig
         self._carried = None
 
-    def identify(self, arming=None, again=False, amps=RING_AMPS, step_deg=RING_STEP_DEG,
-                 settle=RING_SETTLE_S, window=RING_WINDOW_S):
-        """What the shaft carries, by a ring test: held on `amps` of d current, the hold stepped
-        `step_deg` electrical onto a phase's axis, the ring's frequency from the angle sensor's
-        zero crossings.
-        {'hz': .., 'j': kg.m2 from the record's lambda}; the heavier, the lower. Measured
-        once, then kept (`again` measures anew). Moves the shaft a few degrees."""
-        if self._carried is not None and not again:
-            return self._carried
+    def _rung(self, arming, amps, step_deg, settle, window):
+        """[(s since the step, deg from where the shaft stood)]: the shaft held on `amps` of d current, the hold stepped
+        `step_deg` electrical onto a phase's axis, its angle read for `window`."""
         rig, drive, angle = self.rig, self.rig.drive, self.rig.board.angle
         paced = getattr(rig.board.drive, 'paced', None)
         if rig.simulated:
@@ -353,6 +347,10 @@ class Coaxial(Node):
                 drive.configure(source='adc')
             if paced:
                 paced(None)
+        return rows
+
+    def _ring_hz(self, rows, window):
+        """The ring's frequency from its crossings of the mean of `rows` (`_rung`)."""
         mean = sum(d for _, d in rows) / len(rows)
         cross = [ta + (tb - ta) * (mean - da) / (db - da)
                  for (ta, da), (tb, db) in zip(rows, rows[1:]) if (da - mean) * (db - mean) < 0]
@@ -362,15 +360,21 @@ class Coaxial(Node):
         # Whole periods, a crossing to the next the same way: a decaying ring's mean is off its
         # centre and its half periods alternate, 19.8 and 13.2 ms where 16.9.
         wholes = sorted(b - a for a, b in zip(cross, cross[2:]))
-        hz = 1.0 / wholes[len(wholes) // 2]             # the median: a gap in the reads moves none
-        p = drive.params()
-        pp = float(p.get('motor_pole_pairs') or _DRV_DEF['motor_pole_pairs'])
-        lam = float(p.get('motor_lambda') or _DRV_DEF['motor_lambda'])
-        r = float(p.get('motor_r') or _DRV_DEF['motor_r'])
-        ld = float(p.get('motor_ld') or _DRV_DEF['motor_ld'])
-        lq = float(p.get('motor_lq') or _DRV_DEF['motor_lq'])
-        kp = float(p.get('drv_kp') or _DRV_DEF['drv_kp'])
-        ki = float(p.get('drv_ki') or _DRV_DEF['drv_ki'])
+        return 1.0 / wholes[len(wholes) // 2]             # the median: a gap in the reads moves none
+
+    def identify(self, arming=None, again=False, amps=RING_AMPS, step_deg=RING_STEP_DEG,
+                 settle=RING_SETTLE_S, window=RING_WINDOW_S):
+        """What the shaft carries, by a ring test: held on `amps` of d current, the hold stepped
+        `step_deg` electrical onto a phase's axis, the ring's frequency from the angle sensor's
+        zero crossings.
+        {'hz': .., 'j': kg.m2 from the record's lambda}; the heavier, the lower. Measured
+        once, then kept (`again` measures anew). Moves the shaft a few degrees."""
+        if self._carried is not None and not again:
+            return self._carried
+        hz = self._ring_hz(self._rung(arming, amps, step_deg, settle, window), window)
+        p = self.rig.drive.params()
+        pp, lam, r, ld, lq, kp, ki = (float(p.get(name) or _DRV_DEF[name]) for name in (
+            'motor_pole_pairs', 'motor_lambda', 'motor_r', 'motor_ld', 'motor_lq', 'drv_kp', 'drv_ki'))
         w = 2.0 * math.pi * hz
         tau = RING_DELAY_S
         gr = kp - ki * tau

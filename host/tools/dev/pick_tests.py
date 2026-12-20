@@ -155,23 +155,28 @@ def clip(text, limit=DIFF_CHARS):
             % (len(text) - limit))
 
 
+def _asked(reply):
+    """(the suites, the subjects, the live section, why) the JSON `reply` names; None where it is none."""
+    try:
+        got = json.loads(reply)
+        return ([str(x).strip() for x in got.get('suites') or []], [str(t).strip().lower() for t in got.get('tags') or []],
+                str(got.get('live') or 'none').strip().lower(), str(got.get('why') or '').strip())
+    except (ValueError, AttributeError, TypeError):
+        return None
+
+
 def parse(reply, catalogue=None):
     """A Plan, or (None, reason) when the reply told us nothing usable."""
     catalogue = set(TAGS if catalogue is None else catalogue)
-    try:
-        got = json.loads(reply)
-        suites = [str(x).strip() for x in got.get('suites') or []]
-        wanted = [str(t).strip().lower() for t in got.get('tags') or []]
-        live = str(got.get('live') or 'none').strip().lower()
-        why = str(got.get('why') or '').strip()
-    except (ValueError, AttributeError, TypeError):
+    asked = _asked(reply)
+    if asked is None:
         return None, 'the reply was not the JSON it was asked for'
-
+    suites, wanted, live, why = asked
     files = [name for name in SUITES if name in suites]
     if not files:
         return None, ('named no suite this repository has (%s)'
                       % (', '.join(suites) or 'nothing at all'))
-    tags = sorted(t for t in catalogue if t in wanted)
+    tags = sorted(catalogue & set(wanted))
     if set(tags) == catalogue:
         tags = []                 # every subject is the same as no narrowing
     if live not in LIVE_SECTIONS:

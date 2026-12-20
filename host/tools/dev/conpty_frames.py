@@ -16,15 +16,11 @@ none: merged with the next, two or more: split, a half-frame shown -; and how lo
 Windows alone.
 """
 import argparse
-import ctypes
 import glob
 import os
-import subprocess
 import sys
 import tempfile
-import threading
 import time
-from ctypes import wintypes
 
 if __package__ in (None, ''):
     sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
@@ -55,72 +51,18 @@ def vscode_conpty():
 def captured(page, frames, size, conpty):
     """`page` run `frames` frames in a pseudoconsole of `size` (the system's, or `conpty`'s): ([(its write's start,
     end, bytes)], [(when a chunk arrived, its bytes)]), both on time.perf_counter."""
-    k, create, close = con.kernel(conpty)
-    in_read, in_write, out_read, out_write = (wintypes.HANDLE() for _ in range(4))
-    console, started = ctypes.c_void_p(), con.ProcessInfo()
-    attributes, attr_init, drainer, chunks = None, False, None, []
-    folder = tempfile.mkdtemp(prefix='conpty_frames_')
-    trace = os.path.join(folder, WRITES)
-    try:
-        for read, write in ((in_read, in_write), (out_read, out_write)):
-            if not k.CreatePipe(ctypes.byref(read), ctypes.byref(write), None, 0):
-                raise OSError('CreatePipe failed')
-        if create(con.Coord(*size), in_read, out_write, 0, ctypes.byref(console)):
-            raise OSError('CreatePseudoConsole failed')
-        k.CloseHandle(in_read)
-        in_read = wintypes.HANDLE()
-        k.CloseHandle(out_write)
-        out_write = wintypes.HANDLE()
-        count = ctypes.c_size_t()
-        k.InitializeProcThreadAttributeList(None, 1, 0, ctypes.byref(count))
-        attributes = ctypes.create_string_buffer(count.value)
-        if not k.InitializeProcThreadAttributeList(attributes, 1, 0, ctypes.byref(count)):
-            raise OSError('InitializeProcThreadAttributeList failed')
-        attr_init = True
-        k.UpdateProcThreadAttribute(attributes, 0, 0x00020016, console, ctypes.sizeof(ctypes.c_void_p), None, None)
-        info = con.StartupInfoEx()
-        info.StartupInfo.cb, info.lpAttributeList = ctypes.sizeof(info), ctypes.addressof(attributes)
-        info.StartupInfo.dwFlags = 0x00000100        # the pseudoconsole's handles, not this process's (conpty_input)
-
-        def answered(text):
-            data, done = text.encode('ascii'), wintypes.DWORD()
-            k.WriteFile(in_write, data, len(data), ctypes.byref(done), None)
-
-        def drain():
-            buf, got = ctypes.create_string_buffer(1 << 16), wintypes.DWORD()
-            while k.ReadFile(out_read, buf, 1 << 16, ctypes.byref(got), None) and got.value:
-                chunks.append((time.perf_counter(), got.value))
-                if ESC + '[6n' in buf.raw[:got.value].decode('utf-8', 'replace'):
-                    answered(ESC + '[1;1R')
-
-        os.environ[tty_out.TRACE] = trace          # the child takes this process's environment
-        line = subprocess.list2cmdline([sys.executable, '-X', 'utf8', '-m', 'terminal', page, '--simulated',
-                                        '--frames', str(frames)])
-        if not k.CreateProcessW(None, ctypes.create_unicode_buffer(line), None, None, False, 0x00080000, None, HOST,
-                                ctypes.byref(info), ctypes.byref(started)):
-            raise OSError('CreateProcessW failed: %d' % ctypes.get_last_error())
-        drainer = threading.Thread(target=drain, daemon=True)
-        drainer.start()
-        k.WaitForSingleObject(started.hProcess, 0xFFFFFFFF)
-        with open(trace, encoding='ascii') as f:
-            writes = [tuple(float(x) for x in line.split()[:3]) for line in f if line.strip()]
-        return writes, chunks
-    finally:
-        os.environ.pop(tty_out.TRACE, None)
-        for handle in (started.hProcess, started.hThread, in_read, out_write, in_write):
-            if handle:
-                k.CloseHandle(handle)
-        if console.value:
-            close(console)
-        if drainer is not None:
-            drainer.join(timeout=2.0)
-        if out_read:
-            k.CloseHandle(out_read)
-        if attr_init and attributes is not None:
-            k.DeleteProcThreadAttributeList(attributes)
-        for name in glob.glob(os.path.join(folder, '*')):
-            os.remove(name)
-        os.rmdir(folder)
+    chunks = []
+    with tempfile.TemporaryDirectory(prefix='conpty_frames_') as folder:
+        trace = os.path.join(folder, WRITES)
+        try:
+            with con.Pseudo(size, conpty, lambda count: chunks.append((time.perf_counter(), count))) as pseudo:
+                os.environ[tty_out.TRACE] = trace          # the child takes this process's environment
+                pseudo.start([sys.executable, '-X', 'utf8', '-m', 'terminal', page, '--simulated', '--frames', str(frames)], HOST)
+                pseudo.wait()
+                with open(trace, encoding='ascii') as f:
+                    return [tuple(float(x) for x in line.split()[:3]) for line in f if line.strip()], chunks
+        finally:
+            os.environ.pop(tty_out.TRACE, None)
 
 
 def tails(x):

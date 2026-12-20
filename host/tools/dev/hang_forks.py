@@ -52,33 +52,39 @@ def _dotted(node):
     return '.'.join([node.id] + parts[::-1]) if isinstance(node, ast.Name) else ''
 
 
+def _forked_class(node, mp, bare):
+    """Why the class `node` starts a process by a fork: a Process of the default context among its bases; '' where not."""
+    named = [_dotted(b) for b in node.bases]
+    return '%s: a Process of the default context' % node.name if any(
+        n.rpartition('.')[2] == 'Process' and (n.rpartition('.')[0] in mp or n in bare) for n in named) else ''
+
+
+def _spawns(node):
+    """Whether the call `node` asks for a context that does not fork (SPAWNS)."""
+    asked = (node.args[:1] + [k.value for k in node.keywords if k.arg == 'method'])[:1]
+    return bool(asked) and isinstance(asked[0], ast.Constant) and asked[0].value in SPAWNS
+
+
 def _forked(node, mp, bare):
     """Why `node` - a call or a class - starts a process by a fork, '' where it does not."""
     if isinstance(node, ast.ClassDef):
-        named = [_dotted(b) for b in node.bases]
-        return '%s: a Process of the default context' % node.name if any(
-            n.rpartition('.')[2] == 'Process' and (n.rpartition('.')[0] in mp or n in bare) for n in named) else ''
+        return _forked_class(node, mp, bare)
     name = _dotted(node.func)
     head, _dot, tail = name.rpartition('.')
-    ours = head in mp or not head and name in bare
-    asked = (node.args[:1] + [k.value for k in node.keywords if k.arg == 'method'])[:1]
+    ours, given = head in mp or not head and name in bare, {k.arg for k in node.keywords}
     if name in ('os.fork', 'os.forkpty', 'pty.fork'):
         return '%s(): the child holds each lock another thread held' % name
     if ours and tail in FORKS:
         return '%s() on the default context: forked on Linux under 3.12 - spawn it' % name
-    if ours and tail in ('get_context', 'set_start_method') and not (
-            asked and isinstance(asked[0], ast.Constant) and asked[0].value in SPAWNS):
+    if ours and tail in ('get_context', 'set_start_method') and not _spawns(node):
         return "%s(): a context that forks - ask 'spawn'" % name
-    if tail == 'ProcessPoolExecutor' and len(node.args) < 2 and all(k.arg != 'mp_context' for k in node.keywords):
+    if tail == 'ProcessPoolExecutor' and len(node.args) < 2 and 'mp_context' not in given:
         return 'ProcessPoolExecutor with no mp_context: forked on Linux under 3.12 - give it spawn'
-    return 'preexec_fn: Python in a forked child before its exec' if any(
-        k.arg == 'preexec_fn' for k in node.keywords) else ''
+    return 'preexec_fn: Python in a forked child before its exec' if 'preexec_fn' in given else ''
 
 
-def py_hits(tree, rel, src):
-    """HANG_FORK hits of the module `tree`, the text `src` of `rel`; a fork FORKED keeps by its function, none."""
-    if not FORKING.search(src):
-        return []
+def _processes(tree):
+    """(the names multiprocessing goes by in `tree`, those it gives bare, the calls and classes) of a module."""
     mp, bare, found = set(), set(), []
     for n in ast.walk(tree):
         if isinstance(n, ast.Import):
@@ -87,7 +93,14 @@ def py_hits(tree, rel, src):
             bare |= {a.asname or a.name for a in n.names}
         elif isinstance(n, (ast.Call, ast.ClassDef)):
             found.append(n)
-    mp |= {m + '.pool' for m in mp}
+    return mp | {m + '.pool' for m in mp}, bare, found
+
+
+def py_hits(tree, rel, src):
+    """HANG_FORK hits of the module `tree`, the text `src` of `rel`; a fork FORKED keeps by its function, none."""
+    if not FORKING.search(src):
+        return []
+    mp, bare, found = _processes(tree)
     fns = [f for f in ast.walk(tree) if isinstance(f, (ast.FunctionDef, ast.AsyncFunctionDef))]
     hits = []
     for node in found:

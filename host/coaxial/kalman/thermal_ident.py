@@ -413,6 +413,16 @@ class Identifier:
 
     # -- one step beside the observer ---------------------------------
 
+    def _advance(self, base, power, speed_rpm, any_seen):
+        """The slices pending taken, each SLICE_S at most, once one has gone by or a thermometer was read."""
+        if self._pending >= SLICE_S or any_seen:
+            left = self._pending
+            while left > 1.0e-9:
+                slice_s = min(SLICE_S, left)
+                self._propagate(base, power, speed_rpm, slice_s)
+                left -= slice_s
+            self._pending = 0.0
+
     def step(self, temps, ntc, base, power, speed_rpm, seen, dt):
         """The observer's state after its own step, the record's base, this
         slice's power and speed, the thermometers (`{'ntc', 'afe',
@@ -427,13 +437,7 @@ class Identifier:
         self._pending += dt
         self.horizon_s += dt
         self.since_sample_s += dt
-        if self._pending >= SLICE_S or any_seen:
-            left = self._pending
-            while left > 1.0e-9:
-                slice_s = min(SLICE_S, left)
-                self._propagate(base, power, speed_rpm, slice_s)
-                left -= slice_s
-            self._pending = 0.0
+        self._advance(base, power, speed_rpm, any_seen)
         blind = any_seen and self.since_sample_s > BLIND_S
         if any_seen:
             self.since_sample_s = 0.0

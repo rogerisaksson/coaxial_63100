@@ -117,6 +117,16 @@ def learned(jobs, ledger=LEDGER):
     return [job._replace(gb=max(job.gb, max(table[job.name]))) if table.get(job.name) else job for job in jobs]
 
 
+def _weights(watched):
+    """{booking: (process, GB held, GB most)} of the bookings `watched`, read off the machine's processes once."""
+    snap, weights = census.Snapshot(), {}
+    for path in list(watched):
+        with suppress(OSError, ValueError, KeyError), open(path, encoding='utf-8') as f:
+            pid = json.load(f)['pid']
+            weights[path] = (pid,) + ((None, None) if pid is None else snap.held_gb(snap.tree([pid])))
+    return weights
+
+
 def weighed(watched, free, fresh=False, weights=None, reserve=None):
     """A look at a relay's running jobs, `watched` {booking: [job, since, the most its tree held, its process]}:
     each tree's most kept - its processes' own peaks (`census.Snapshot.held_gb`), so a peak between two looks is
@@ -126,11 +136,7 @@ def weighed(watched, free, fresh=False, weights=None, reserve=None):
     free commit `free` is under the floor (FLOOR_SHARE of `reserve`, `reserve_gb` where none is told), else None -
     the job the relay ends for the machine's sake."""
     if weights is None and not fresh:
-        snap, weights = census.Snapshot(), {}
-        for path in list(watched):
-            with suppress(OSError, ValueError, KeyError), open(path, encoding='utf-8') as f:
-                pid = json.load(f)['pid']
-                weights[path] = (pid,) + ((None, None) if pid is None else snap.held_gb(snap.tree([pid])))
+        weights = _weights(watched)
     for path, (pid, _held, most) in (weights or {}).items():
         row = watched.get(path)
         if row is not None and pid is not None:

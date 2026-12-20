@@ -11,6 +11,35 @@ from coaxial.errors import RigError
 #: What a run's frame is built by where nothing is asked: `cudf`, else pandas.
 FRAMES = 'COAXIAL_DF'
 
+def _frames(gpu):
+    """What a DataFrame is built by: `cudf` where `gpu` or FRAMES asks for it and it is here, else pandas."""
+    if gpu or os.environ.get(FRAMES, '').lower() == 'cudf':
+        try:
+            import importlib
+            return importlib.import_module('cudf')
+        except ImportError:
+            pass
+    try:
+        import pandas
+    except ImportError:
+        raise RigError(
+            'frame() needs pandas (or cudf), which this library does not require '
+            '- `pip install pandas`, or use columns() and build what '
+            'you like from plain lists') from None
+    return pandas
+
+
+def _newest(records, span_s, most):
+    """How many of the newest `records` cover `span_s` by their own `dt`: one at least, `most` at most."""
+    span, keep = 0.0, 0
+    for r in reversed(records):
+        keep += 1
+        span += float(r.dt or 0.0)
+        if (span > span_s and keep > 1) or keep >= most:
+            break
+    return keep
+
+
 #: What the board measures besides ADC channels and pins, in wire order: a
 #: row's index is its bit in daq op 1's sensor mask (MINOR 7); older firmware
 #: lists them as unselectable, with the reason.
@@ -37,6 +66,19 @@ SENSOR_WORDS = {
     'magnetic field': ('x', 'y', 'z', 'status'),
     'shaft angle': ('value', 'crc', 'reg', 'have'),
 }
+
+
+def _sensor_columns(fields):
+    """{a sensor field: its words' columns} of `fields`, one a word: 'shaft angle value'."""
+    return {field: ['%s %s' % (field, w) for w in SENSOR_WORDS.get(field, ('w0', 'w1', 'w2', 'w3'))] for field in fields}
+
+
+def _snapped(out, subs, snaps):
+    """A record's sensor snapshots `snaps` laid in the columns `out`, `subs` each field's; None where it has none."""
+    for field, cols in subs.items():
+        words = snaps.get(field) or (None,) * len(cols)
+        for col, word in zip(cols, words):
+            out[col].append(word)
 
 
 class Task:
@@ -98,22 +140,7 @@ class Task:
 
     def frame(self, records, index='time', scaled=False, gpu=False):
         """A run as a DataFrame (`cudf` when `gpu` or `COAXIAL_DF=cudf`, else `pandas`)."""
-        lib = None
-        if gpu or os.environ.get(FRAMES, '').lower() == 'cudf':
-            try:
-                import importlib
-                lib = importlib.import_module('cudf')
-            except ImportError:
-                lib = None
-        if lib is None:
-            try:
-                import pandas as lib
-            except ImportError:
-                raise RigError(
-                    'frame() needs pandas (or cudf), which this library does not require '
-                    '- `pip install pandas`, or use columns() and build what '
-                    'you like from plain lists') from None
-
+        lib = _frames(gpu)
         cols = self.columns(records)
         if scaled:
             cols.update(self._in_units(cols))
@@ -126,7 +153,7 @@ class Task:
         if index == 'elapsed' and stamped:
             frame['elapsed'] = [t - cols['time'][0] for t in cols['time']]
             return frame.set_index('elapsed')
-        if index == 'time' and cols['time'] and cols['time'][0] is not None:
+        if index == 'time' and stamped:
             # A real timestamp rather than a float, so resample() and the rest
             # of the time machinery work without a conversion the caller has to
             # remember.
@@ -189,20 +216,9 @@ class Task:
         edge = self._history[-1].start_time
         if edge is None:
             # Without ClockSync, bound `_history` by accumulated `dt` (or 8192 records if `dt` is unset).
-            span, keep = 0.0, 0
-            for r in reversed(self._history):
-                keep += 1
-                span += float(r.dt or 0.0)
-                if (span > deep and keep > 1) or keep >= 8192:
-                    break
+            keep = _newest(self._history, deep, 8192)
             self._history = self._history[-keep:]
-            w_span, w_keep = 0.0, 0
-            for r in reversed(self._history):
-                w_keep += 1
-                w_span += float(r.dt or 0.0)
-                if (w_span > window and w_keep > 1) or w_keep >= keep:
-                    break
-            return self._history[-w_keep:]
+            return self._history[-_newest(self._history, window, keep):]
         self._history = [r for r in self._history
                          if r.start_time is not None and r.start_time > edge - deep]
         return [r for r in self._history
@@ -221,11 +237,7 @@ class Task:
         pins = list((records[0].digital or {}) if records else {})
         # And the sensor snapshots (MINOR 7), one column per word: 'shaft angle
         # value' beside the currents it was latched with.
-        first = (records[0].sensors or {}) if records else {}
-        subs = {field: ['%s %s' % (field, w) for w in
-                        SENSOR_WORDS.get(field,
-                                         ('w0', 'w1', 'w2', 'w3'))]
-                for field in first}
+        subs = _sensor_columns((records[0].sensors or {}) if records else {})
         flat = [col for cols in subs.values() for col in cols]
         out = {name: [] for name in names + pins + flat}
         out['time'] = []
@@ -237,11 +249,7 @@ class Task:
             duties = record.digital or {}
             for pin in pins:
                 out[pin].append(duties.get(pin))
-            snaps = record.sensors or {}
-            for field, cols in subs.items():
-                words = snaps.get(field) or (None,) * len(cols)
-                for col, word in zip(cols, words):
-                    out[col].append(word)
+            _snapped(out, subs, record.sensors or {})
             out['time'].append(record.start_time)
             out['dt'].append(record.dt)
         return out
@@ -284,13 +292,12 @@ class Task:
                 % (', '.join(repr(m) for m in missing),
                    ', '.join(r['name'] for r in rows if r['selectable'])))
         picked = [row for row in found.values() if row is not None]
-        unselectable = next((row for row in picked
-                             if not row['selectable']), None)
-        if unselectable is not None:
-            raise RigError(
-                '%r is a %s this board does not put in a record yet - '
-                'read it through its own subsystem instead'
-                % (unselectable['name'], unselectable['kind']))
+        for row in picked:
+            if not row['selectable']:
+                raise RigError(
+                    '%r is a %s this board does not put in a record yet - '
+                    'read it through its own subsystem instead'
+                    % (row['name'], row['kind']))
         order = [r['name'] for r in rows]
         return sorted({row['name'] for row in picked}, key=order.index)
 

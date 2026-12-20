@@ -57,36 +57,36 @@ def _hs_unparse(node):
         return ''
 
 
+def _hs_piped(nodes):
+    """{name: (line, the streams piped)} of the `Popen(..., PIPE)` calls assigned to a name among `nodes`."""
+    piped = {}
+    for node in nodes:
+        if not (isinstance(node, ast.Assign) and isinstance(node.value, ast.Call)
+                and _hs_unparse(node.value.func).endswith('Popen')):
+            continue
+        pipes = {k.arg for k in node.value.keywords if k.arg in ('stdout', 'stderr') and 'PIPE' in _hs_unparse(k.value)}
+        for tgt in node.targets if pipes else ():
+            if isinstance(tgt, ast.Name):
+                piped[tgt.id] = (node.lineno, pipes)
+    return piped
+
+
 def _hs_popen_in_fn(fn, rel):
     """Inspect one function AST for `Popen(..., PIPE)` waited on without draining pipes."""
-    piped, waited, commed, drained = {}, {}, set(), collections.defaultdict(set)
-    for node in ast.walk(fn):
-        if isinstance(node, ast.Assign) and isinstance(node.value, ast.Call):
-            call = node.value
-            if _hs_unparse(call.func).endswith('Popen'):
-                pipes = {
-                    k.arg for k in call.keywords
-                    if k.arg in ('stdout', 'stderr') and 'PIPE' in _hs_unparse(k.value)
-                }
-                for tgt in (node.targets if pipes else ()):
-                    if isinstance(tgt, ast.Name):
-                        piped[tgt.id] = (node.lineno, pipes)
-        elif isinstance(node, ast.Attribute) and isinstance(node.value, ast.Name):
-            if node.attr in ('stdout', 'stderr'):
-                drained[node.value.id].add(node.attr)
-        elif isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute):
-            if isinstance(node.func.value, ast.Name):
-                var = node.func.value.id
-                if node.func.attr == 'wait':
-                    waited.setdefault(var, node.lineno)
-                elif node.func.attr == 'communicate':
-                    commed.add(var)
+    waited, drained, nodes = {}, collections.defaultdict(set), list(ast.walk(fn))
+    for node in nodes:
+        if isinstance(node, ast.Attribute) and isinstance(node.value, ast.Name) and node.attr in ('stdout', 'stderr'):
+            drained[node.value.id].add(node.attr)
+    for on, node in _hs_called(nodes, 'wait'):
+        if isinstance(on, ast.Name):
+            waited.setdefault(on.id, node.lineno)
+    commed = {on.id for on, _node in _hs_called(nodes, 'communicate') if isinstance(on, ast.Name)}
     return [
         {
             'rule': 'PY_POPEN_PIPE_WAIT', 'path': rel, 'line': waited[var],
             'detail': 'Popen(%s) with PIPE at L%d waited on without communicate()' % (var, p_line),
         }
-        for var, (p_line, pipes) in piped.items()
+        for var, (p_line, pipes) in _hs_piped(nodes).items()
         if var in waited and var not in commed and not (pipes <= drained.get(var, set()))
     ]
 
@@ -109,6 +109,12 @@ def _hs_is_lock_expr(node):
     return bool(_LOCK_NAME_RE.search(tail))
 
 
+def _hs_taken(node, scope):
+    """The locks a `with` statement `node` takes, in order, one of `self` by the class `scope` it stands in."""
+    labels = [_hs_unparse(item.context_expr) for item in node.items if _hs_is_lock_expr(item.context_expr)]
+    return ['%s.%s' % (scope, label[5:]) if label.startswith('self.') and scope else label for label in labels]
+
+
 def _hs_lock_order_edges(tree, rel):
     """Collect nested `with lock_a: ... with lock_b:` edges inside a module AST."""
     edges = []
@@ -119,20 +125,10 @@ def _hs_lock_order_edges(tree, rel):
                 _walk(child, held, node.name)
             return
         if isinstance(node, ast.With):
-            added = []
-            for item in node.items:
-                ctx = item.context_expr
-                if _hs_is_lock_expr(ctx):
-                    label = _hs_unparse(ctx)
-                    if label.startswith('self.') and scope:
-                        label = '%s.%s' % (scope, label[5:])
-                    for outer in held:
-                        if outer != label:
-                            edges.append((outer, label, rel, node.lineno))
-                    added.append(label)
-            nxt = held + added
+            added = _hs_taken(node, scope)
+            edges.extend((outer, label, rel, node.lineno) for label in added for outer in held if outer != label)
             for child in node.body:
-                _walk(child, nxt, scope)
+                _walk(child, held + added, scope)
             return
         for child in ast.iter_child_nodes(node):
             _walk(child, held, scope)
@@ -146,19 +142,18 @@ def _hs_find_cycles(edges):
     adj = collections.defaultdict(list)
     for outer, inner, rel, line in edges:
         adj[outer].append((inner, rel, line))
+    both = [(a, b, rel_ab, line_ab, rel_ba, line_ba) for a, targets in adj.items() for b, rel_ab, line_ab in targets
+            for c, rel_ba, line_ba in adj.get(b, ()) if c == a]
     hits, seen = [], set()
-    for a, targets in adj.items():
-        for b, rel_ab, line_ab in targets:
-            for c, rel_ba, line_ba in adj.get(b, ()):
-                if c == a:
-                    key = tuple(sorted((a, b)))
-                    if key not in seen:
-                        seen.add(key)
-                        hits.append({
-                            'rule': 'PY_LOCK_ORDER_CYCLE', 'path': rel_ab, 'line': line_ab,
-                            'detail': 'lock order inversion: %s -> %s (%s:%d) vs %s -> %s (%s:%d)'
-                            % (a, b, rel_ab, line_ab, b, a, rel_ba, line_ba),
-                        })
+    for a, b, rel_ab, line_ab, rel_ba, line_ba in both:
+        key = tuple(sorted((a, b)))
+        if key not in seen:
+            seen.add(key)
+            hits.append({
+                'rule': 'PY_LOCK_ORDER_CYCLE', 'path': rel_ab, 'line': line_ab,
+                'detail': 'lock order inversion: %s -> %s (%s:%d) vs %s -> %s (%s:%d)'
+                % (a, b, rel_ab, line_ab, b, a, rel_ba, line_ba),
+            })
     return hits
 
 
@@ -232,23 +227,29 @@ def _hs_waits(call, bare):
     return id(call) in bare and not call.args and not call.keywords and not _HW_NAME_RE.match(tail)
 
 
+def _hs_called(nodes, name):
+    """[(what it is called on, the call)] of a method `name` among `nodes`."""
+    return [(c.func.value, c) for c in nodes if isinstance(c, ast.Call) and isinstance(c.func, ast.Attribute) and c.func.attr == name]
+
+
+def _hs_finally(tree):
+    """[(the statement right before it, or None, each `try` with a `finally`)] of the module `tree`."""
+    bodies = [body for node in ast.walk(tree) for body in (getattr(node, name, None) for name in
+                                                           ('body', 'orelse', 'finalbody')) if isinstance(body, list)]
+    return [(was, stmt) for body in bodies for was, stmt in zip([None] + body, body)
+            if isinstance(stmt, ast.Try) and stmt.finalbody]
+
+
 def _hs_held_acquires(tree):
     """ids of the `.acquire()` calls a `finally` releases - the same receiver's `.release()` in it -: those inside
     such a try, and the statement right before it (`x.acquire()` then `try: ... finally: x.release()`); and those a
     lock's own `acquire` or `__enter__` makes on the lock it wraps - the lock itself, its user held to the rule."""
     held = {id(c) for fn in ast.walk(tree) if isinstance(fn, ast.FunctionDef) and fn.name in ('acquire', '__enter__')
             for c in ast.walk(fn) if isinstance(c, ast.Call)}
-    bodies = [body for node in ast.walk(tree) for body in (getattr(node, name, None) for name in
-                                                           ('body', 'orelse', 'finalbody')) if isinstance(body, list)]
-    for body in bodies:
-        for was, stmt in zip([None] + body, body):
-            if not (isinstance(stmt, ast.Try) and stmt.finalbody):
-                continue
-            freed = {_hs_unparse(c.func.value) for f in stmt.finalbody for c in ast.walk(f)
-                     if isinstance(c, ast.Call) and isinstance(c.func, ast.Attribute) and c.func.attr == 'release'}
-            within = list(ast.walk(stmt)) + (list(ast.walk(was)) if was is not None else [])
-            held.update(id(c) for c in within if isinstance(c, ast.Call) and isinstance(c.func, ast.Attribute)
-                        and c.func.attr == 'acquire' and _hs_unparse(c.func.value) in freed)
+    for was, stmt in _hs_finally(tree):
+        freed = {_hs_unparse(on) for f in stmt.finalbody for on, _c in _hs_called(ast.walk(f), 'release')}
+        within = list(ast.walk(stmt)) + (list(ast.walk(was)) if was is not None else [])
+        held.update(id(c) for on, c in _hs_called(within, 'acquire') if _hs_unparse(on) in freed)
     return held
 
 
@@ -261,61 +262,60 @@ def _hs_scan_py_file(path):
         return [], []
 
 
+def _hs_endless(tree, rel):
+    """A `while True` with no way out, each in the module `tree` of `rel`; a test's is its own to end."""
+    if rel.startswith('host/tests/'):
+        return []
+    try_whiles = _hs_while_in_try_except(tree)
+    return [{'rule': 'PY_WHILE_TRUE_NO_EXIT', 'path': rel, 'line': node.lineno,
+             'detail': 'while True loop has no break, return, raise, or enclosing try/except exit'}
+            for node in ast.walk(tree) if isinstance(node, ast.While) and isinstance(node.test, ast.Constant)
+            and node.test.value is True and id(node) not in try_whiles and not _hs_has_loop_exit(node)]
+
+
+def _hs_unbounded(tree, rel):
+    """A lock taken by hand with no bound and no `finally`, each in the module `tree` of `rel`."""
+    bare, in_try = {id(n.value) for n in ast.walk(tree) if isinstance(n, ast.Expr)}, _hs_held_acquires(tree)
+    return [{'rule': 'PY_MANUAL_LOCK_ACQUIRE', 'path': rel, 'line': node.lineno,
+             'detail': 'manual %s.acquire() with no timeout outside with or try/finally' % _hs_unparse(on)}
+            for on, node in _hs_called(ast.walk(tree), 'acquire') if id(node) not in in_try and not _hs_bounded(node)
+            and (_hs_is_lock_expr(on) or _hs_waits(node, bare))]
+
+
 def scan_py(rel, src):
     """Every Python static hang/deadlock rule on `src`, the text of `rel`: `(hits, lock_edges)`."""
     try:
         tree = ast.parse(src, filename=rel)
     except SyntaxError:
         return [], []
-    bare = {id(n.value) for n in ast.walk(tree) if isinstance(n, ast.Expr)}
     hits = _hs_popen_pipe_deadlocks(tree, rel)
     hits += _hs_post_kill_comm(tree, rel)
     hits += hang_forks.py_hits(tree, rel, src)
-    edges = _hs_lock_order_edges(tree, rel)
-    try_whiles = _hs_while_in_try_except(tree)
-    has_settimeout = '.settimeout(' in src
-    in_try_acquire = _hs_held_acquires(tree)
-    for node in ast.walk(tree):
-        if isinstance(node, ast.While) and isinstance(node.test, ast.Constant) and node.test.value is True:
-            if not rel.startswith('host/tests/') and id(node) not in try_whiles and not _hs_has_loop_exit(node):
-                hits.append({
-                    'rule': 'PY_WHILE_TRUE_NO_EXIT', 'path': rel, 'line': node.lineno,
-                    'detail': 'while True loop has no break, return, raise, or enclosing try/except exit',
-                })
-        elif isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute):
-            if (node.func.attr == 'acquire' and id(node) not in in_try_acquire and not _hs_bounded(node)
-                    and (_hs_is_lock_expr(node.func.value) or _hs_waits(node, bare))):
-                hits.append({
-                    'rule': 'PY_MANUAL_LOCK_ACQUIRE', 'path': rel, 'line': node.lineno,
-                    'detail': 'manual %s.acquire() with no timeout outside with or try/finally'
-                              % _hs_unparse(node.func.value),
-                })
-            elif node.func.attr == 'accept' and not node.args and not has_settimeout:
-                if not rel.startswith('host/tests/'):
-                    hits.append({
-                        'rule': 'PY_UNBOUNDED_ACCEPT', 'path': rel, 'line': node.lineno,
-                        'detail': '%s.accept() without settimeout() in module' % _hs_unparse(node.func.value),
-                    })
-    return hits, edges
+    hits += _hs_endless(tree, rel) + _hs_unbounded(tree, rel)
+    if '.settimeout(' not in src and not rel.startswith('host/tests/'):
+        hits += [{'rule': 'PY_UNBOUNDED_ACCEPT', 'path': rel, 'line': node.lineno,
+                  'detail': '%s.accept() without settimeout() in module' % _hs_unparse(on)}
+                 for on, node in _hs_called(ast.walk(tree), 'accept') if not node.args]
+    return hits, _hs_lock_order_edges(tree, rel)
+
+
+def _hs_under(folder):
+    """The Python files under `folder`, PY_SKIP's folders left."""
+    out = []
+    for dp, dn, fns in os.walk(folder):
+        dn[:] = [d for d in dn if d not in PY_SKIP]
+        out.extend(os.path.join(dp, fn) for fn in fns if fn.endswith('.py'))
+    return out
 
 
 def _hs_py_files(paths=None):
     """Collect Python source files under `paths` (default `host/`)."""
-    if paths:
-        out = []
-        for p in paths:
-            full = p if os.path.isabs(p) else os.path.join(REPO, p)
-            if os.path.isfile(full):
-                out.append(full)
-            elif os.path.isdir(full):
-                for dp, dn, fns in os.walk(full):
-                    dn[:] = [d for d in dn if d not in PY_SKIP]
-                    out.extend(os.path.join(dp, fn) for fn in fns if fn.endswith('.py'))
-        return sorted(out)
     out = []
-    for dp, dn, fns in os.walk(HOST):
-        dn[:] = [d for d in dn if d not in PY_SKIP]
-        out.extend(os.path.join(dp, fn) for fn in fns if fn.endswith('.py'))
+    for full in (p if os.path.isabs(p) else os.path.join(REPO, p) for p in paths or (HOST,)):
+        if os.path.isfile(full):
+            out.append(full)
+        elif os.path.isdir(full):
+            out += _hs_under(full)
     return sorted(out)
 
 

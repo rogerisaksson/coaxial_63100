@@ -177,13 +177,9 @@ class Coaxial63100(Task, TaskStream, Acquisition):
 
     # -- opening and closing --------------------------------------------
 
-    def open(self):
-        """Open the link, bring the supply up, and hand back self."""
-        if self.session is not None:
-            return self
-
-        simulated = (True if self.execution_mode is SIMULATED
-                     else None if self._fallback and self.execution_mode is HARDWARE else False)
+    def _link(self, simulated):
+        """The link opened - on a blank board once its image is loaded, on the stand-in where no emulator is here -:
+        whether an image was loaded."""
         loaded = False
         try:
             self._connect(simulated)
@@ -196,6 +192,15 @@ class Coaxial63100(Task, TaskStream, Acquisition):
                 self._connect(True, 'Simulated - no emulator here: %s' % exc)
             else:
                 raise
+        return loaded
+
+    def open(self):
+        """Open the link, bring the supply up, and hand back self."""
+        if self.session is not None:
+            return self
+
+        loaded = self._link(True if self.execution_mode is SIMULATED
+                            else None if self._fallback and self.execution_mode is HARDWARE else False)
         self.gates = GateStage(self.board)
         # The board's way back to its rig.
         self.board.rig = self

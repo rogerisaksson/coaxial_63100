@@ -23,6 +23,7 @@ import statistics
 import subprocess
 import sys
 import time
+from contextlib import suppress
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 
@@ -67,6 +68,18 @@ def work(turns=TURNS):
     return time.perf_counter() - t
 
 
+def _ended(baton):
+    """A baton's process ended where it runs still, its pipes closed."""
+    if baton.poll() is None:
+        baton.kill()
+        with suppress(subprocess.TimeoutExpired):
+            baton.wait(timeout=2.0)
+    for pipe in (baton.stdin, baton.stdout):
+        if pipe is not None:
+            with suppress(OSError):
+                pipe.close()
+
+
 def paced(width):
     """Kernels a second a baton does with `width` at once, as the relay's jobs run - a process each on a core of
     its own (`placed.claim`), OpenBLAS on one thread -: every one stood ready before any begins, all begun as one,
@@ -93,18 +106,7 @@ def paced(width):
         return 1.0 / statistics.median(float(baton.communicate()[0]) for baton in going)
     finally:
         for baton in going:
-            if baton.poll() is None:
-                baton.kill()
-                try:
-                    baton.wait(timeout=2.0)
-                except subprocess.TimeoutExpired:
-                    pass
-            for pipe in (baton.stdin, baton.stdout):
-                if pipe is not None:
-                    try:
-                        pipe.close()
-                    except OSError:
-                        pass
+            _ended(baton)
         for claim in held:
             placed.free(claim)
 

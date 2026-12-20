@@ -179,6 +179,41 @@ def noticed(tree_id, base='HEAD'):
     return notices(have, needed(tree_id, base), gate, bases)
 
 
+def _begun(name, cmd, log):
+    """(the process, its log open) of the relay `name`, `cmd` begun, its words to `log`."""
+    out = open(log, 'w', encoding='utf-8', errors='replace')
+    try:
+        proc = subprocess.Popen(cmd, cwd=ROOT, stdout=out, stderr=subprocess.STDOUT)
+    except BaseException:
+        out.close()
+        raise
+    print('verify: %s relay begun, its log %s' % (name, out.name), flush=True)
+    return proc, out
+
+
+def _awaited(name, proc, out):
+    """The relay `name` waited for and its tally told from its log."""
+    proc.wait()
+    out.close()
+    tail = [line for line in pathlib.Path(out.name).read_text(encoding='utf-8', errors='replace').splitlines()
+            if line.startswith(('Total:', '  test_', 'verified:'))]
+    print('verify: %s exit %d\n%s' % (name, proc.returncode, '\n'.join(tail)), flush=True)
+
+
+def _ended(proc, out):
+    """A relay's process ended with its children where it runs still, its log closed."""
+    from tools.dev import focus
+    if proc.poll() is None:
+        focus.kill_tree(proc.pid)
+        try:
+            proc.wait(timeout=5.0)
+        except subprocess.TimeoutExpired:
+            proc.kill()
+            proc.wait()
+    if not out.closed:
+        out.close()
+
+
 def verify(argv=None):
     """The relays a commit of the working copy needs, side by side - the whole here and in the Linux container, the
     arch job's suites in sve2 where it touches C -, each kept; then what they say of CI."""
@@ -192,32 +227,12 @@ def verify(argv=None):
     started = {}
     try:
         for name, cmd in runs.items():
-            out = open(logs / (LOG % ((tree_id or 'tree')[:12], name)), 'w', encoding='utf-8', errors='replace')
-            try:
-                proc = subprocess.Popen(cmd + list(argv or ()), cwd=ROOT, stdout=out, stderr=subprocess.STDOUT)
-            except BaseException:
-                out.close()
-                raise
-            started[name] = (proc, out)
-            print('verify: %s relay begun, its log %s' % (name, out.name), flush=True)
+            started[name] = _begun(name, cmd + list(argv or ()), logs / (LOG % ((tree_id or 'tree')[:12], name)))
         for name, (proc, out) in started.items():
-            proc.wait()
-            out.close()
-            tail = [line for line in pathlib.Path(out.name).read_text(encoding='utf-8', errors='replace').splitlines()
-                    if line.startswith(('Total:', '  test_', 'verified:'))]
-            print('verify: %s exit %d\n%s' % (name, proc.returncode, '\n'.join(tail)), flush=True)
+            _awaited(name, proc, out)
     finally:
-        from tools.dev import focus
         for proc, out in started.values():
-            if proc.poll() is None:
-                focus.kill_tree(proc.pid)
-                try:
-                    proc.wait(timeout=5.0)
-                except subprocess.TimeoutExpired:
-                    proc.kill()
-                    proc.wait()
-            if not out.closed:
-                out.close()
+            _ended(proc, out)
     said = noticed(tree_id, base)
     for line in said:
         print('verify: %s' % line)

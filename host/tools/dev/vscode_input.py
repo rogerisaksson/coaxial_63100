@@ -289,6 +289,95 @@ def changed(before, after):
     return sum(a != b for x, y in rows for a, b in zip(x[:width], y[:width]))
 
 
+def _reading(cdp, home):
+    """The records' reader begun in the instance's terminal, its log in `home`: the terminal's rows and box, or None."""
+    script, log = os.path.join(home, SCRIPT), os.path.join(home, RECORDS)
+    with open(script, 'w', encoding='utf-8') as f:
+        f.write(RAW)
+    # The shell takes the line when it is ready; the reader's log is there once it reads.
+    time.sleep(3.0)
+    typed(cdp, 'python -X utf8 "%s" "%s" "%s" 14' % (script, HOST, log))
+    end = time.monotonic() + 60
+    while not os.path.exists(log) and time.monotonic() < end:
+        time.sleep(LOOK_S)
+    time.sleep(1.0)
+    box = cdp.js("(() => { const r = [...document.querySelectorAll('.xterm-screen')].filter(e => "
+                 "e.offsetParent).pop().getBoundingClientRect(); return [r.left, r.top, r.width, r.height]; })()")
+    got = {'rows': [], 'box': box} if os.path.exists(log) else None
+    cdp.js(EVENTS_JS)
+    return got
+
+
+def _atlas(cdp):
+    """The page begun in the instance's terminal and its atlas opened: the terminal's rows and box, or None."""
+    if not shown(cdp, 'PS ', PROMPT_S):
+        raise RuntimeError('no shell prompt in the terminal')
+    typed(cdp, PAGE)
+    if not shown(cdp, 'QUIT', OPEN_S):
+        raise RuntimeError('the front page never showed')
+    cdp('Input.insertText', text='V')
+    shown(cdp, 'LAYERS', 60)
+    time.sleep(3.0)
+    return screen(cdp)
+
+
+def _stepped(cdp, box, args):
+    """A hand's steps in the terminal's `box`, each told: the cells it changed, a picture of it where `args.shots`."""
+    left, top, width, height = box
+    x, y = left + AT * width, top + 0.5 * height
+
+    def step(name, act):
+        before = None if args.raw else screen(cdp)
+        if args.raw:
+            cdp.js("window.__told.push('-- %s')" % name)
+        act()
+        time.sleep(1.0)
+        if not args.raw:
+            print('%-22s %5d cells changed' % (name, changed(before, screen(cdp))))
+        if args.shots:
+            os.makedirs(args.shots, exist_ok=True)
+            png = cdp('Page.captureScreenshot', format='png',
+                      clip={'x': left, 'y': top, 'width': width, 'height': height, 'scale': 1})['data']
+            with open(os.path.join(args.shots, name.replace(' ', '_') + '.png'), 'wb') as f:
+                f.write(base64.b64decode(png))
+    step('no input', lambda: None)
+    step('a left drag', lambda: drag(cdp, x, y, DRAG_PX))
+    step('the chord', lambda: chord(cdp, x, y))
+    step('a left drag after it', lambda: drag(cdp, x, y, DRAG_PX))
+    step('the wheel', lambda: wheel(cdp, x, y))
+    step('a key: z', lambda: cdp('Input.insertText', text='z'))
+
+
+def _told(cdp, home):
+    """What the window dispatched, then what the console's reader logged in `home`, a read a line."""
+    print('\n'.join(cdp.js('window.__told') or []))
+    time.sleep(8.0)
+    with open(os.path.join(home, RECORDS), encoding='utf-8') as f:
+        records = [json.loads(line) for line in f]
+    reads = {}
+    for r in records:
+        reads.setdefault(r['t'], []).append(r)
+    for t, got in reads.items():
+        text = ''.join(r['ch'] for r in got if 'ch' in r and r['down'] and r['ch'] not in ('', '\x00'))
+        other = [r for r in got if 'ch' not in r]
+        print('%.3f  %r%s' % (t, text, '  ' + str(other) if other else ''))
+
+
+def _closed(proc, cdp):
+    """The instance closed and its process ended, where each was begun."""
+    if cdp is not None:
+        try:
+            cdp('Browser.close')
+        except (RuntimeError, OSError):
+            if proc is not None:
+                proc.kill()
+        cdp.close()
+    if proc is not None:
+        if proc.poll() is None:
+            proc.kill()
+        proc.wait(END_S)
+
+
 def main():
     parser = argparse.ArgumentParser(description=(__doc__ or '').split('\n\n')[0])
     parser.add_argument('--folder', default=os.path.dirname(HOST), help='the workspace VS Code opens')
@@ -307,86 +396,19 @@ def main():
         proc, cdp = opened(args.folder, args.port, home)
         time.sleep(4.0)
         command(cdp, 'Terminal: Create New Terminal')
-        log = os.path.join(home, RECORDS)
-        if args.raw:
-            script = os.path.join(home, SCRIPT)
-            with open(script, 'w', encoding='utf-8') as f:
-                f.write(RAW)
-            # The shell takes the line when it is ready; the reader's log is there once it reads.
-            time.sleep(3.0)
-            typed(cdp, 'python -X utf8 "%s" "%s" "%s" 14' % (script, HOST, log))
-            end = time.monotonic() + 60
-            while not os.path.exists(log) and time.monotonic() < end:
-                time.sleep(LOOK_S)
-            time.sleep(1.0)
-            box = cdp.js("(() => { const r = [...document.querySelectorAll('.xterm-screen')].filter(e => "
-                         "e.offsetParent).pop().getBoundingClientRect(); return [r.left, r.top, r.width, r.height]; })()")
-            got = {'rows': [], 'box': box} if os.path.exists(log) else None
-            cdp.js(EVENTS_JS)
-        else:
-            if not shown(cdp, 'PS ', PROMPT_S):
-                raise RuntimeError('no shell prompt in the terminal')
-            typed(cdp, PAGE)
-            if not shown(cdp, 'QUIT', OPEN_S):
-                raise RuntimeError('the front page never showed')
-            cdp('Input.insertText', text='V')
-            got = shown(cdp, 'LAYERS', 60)
-            time.sleep(3.0)
-            got = screen(cdp)
+        got = _reading(cdp, home) if args.raw else _atlas(cdp)
         if not got:
             last = screen(cdp) or {'rows': []}
             raise RuntimeError('the reader or the atlas never showed:\n' +
                                '\n'.join(row.rstrip() for row in last['rows'] if row.strip()))
-        left, top, width, height = got['box']
-        x, y = left + AT * width, top + 0.5 * height
-
-        def step(name, act):
-            before = None if args.raw else screen(cdp)
-            if args.raw:
-                cdp.js("window.__told.push('-- %s')" % name)
-            act()
-            time.sleep(1.0)
-            if not args.raw:
-                print('%-22s %5d cells changed' % (name, changed(before, screen(cdp))))
-            if args.shots:
-                os.makedirs(args.shots, exist_ok=True)
-                png = cdp('Page.captureScreenshot', format='png',
-                          clip={'x': left, 'y': top, 'width': width, 'height': height, 'scale': 1})['data']
-                with open(os.path.join(args.shots, name.replace(' ', '_') + '.png'), 'wb') as f:
-                    f.write(base64.b64decode(png))
-        step('no input', lambda: None)
-        step('a left drag', lambda: drag(cdp, x, y, DRAG_PX))
-        step('the chord', lambda: chord(cdp, x, y))
-        step('a left drag after it', lambda: drag(cdp, x, y, DRAG_PX))
-        step('the wheel', lambda: wheel(cdp, x, y))
-        step('a key: z', lambda: cdp('Input.insertText', text='z'))
+        _stepped(cdp, got['box'], args)
         if args.raw:
-            print('\n'.join(cdp.js('window.__told') or []))
-            time.sleep(8.0)
-            with open(log, encoding='utf-8') as f:
-                records = [json.loads(line) for line in f]
-            reads = {}
-            for r in records:
-                reads.setdefault(r['t'], []).append(r)
-            for t, got in reads.items():
-                text = ''.join(r['ch'] for r in got if 'ch' in r and r['down'] and r['ch'] not in ('', '\x00'))
-                other = [r for r in got if 'ch' not in r]
-                print('%.3f  %r%s' % (t, text, '  ' + str(other) if other else ''))
+            _told(cdp, home)
         else:
             cdp('Input.insertText', text='q')
             time.sleep(2.0)
     finally:
-        if cdp is not None:
-            try:
-                cdp('Browser.close')
-            except (RuntimeError, OSError):
-                if proc is not None:
-                    proc.kill()
-            cdp.close()
-        if proc is not None:
-            if proc.poll() is None:
-                proc.kill()
-            proc.wait(END_S)
+        _closed(proc, cdp)
         shutil.rmtree(home, ignore_errors=True)
     return 0
 

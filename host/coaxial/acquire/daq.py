@@ -134,7 +134,7 @@ class Daq(Device, Acquisition, device=protocol.DEVICE_DAQ):
         return mask
 
     def configure(self, channels, clock='software', sample_time=0,
-                  decimate=1, accumulate=None, records=0, digital=False,
+                  decimate=1, accumulate=None, records=0, digital=False, *,
                   sample_rate=None, interval_us=None, adapt=False,
                   sensors=0):
         """Replace the task. Refused while one is running."""

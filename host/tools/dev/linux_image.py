@@ -125,7 +125,7 @@ def tree(top, root=None):
     return buf.getvalue(), '\n'.join(links)
 
 
-def ran(client, tag, info, cpus, argv, say, checkout, name):
+def ran(client, tag, info, cpus, argv, say, checkout, *, name):
     """The gate in a container of `tag` held to processors `cpus` (a mask), the tree `checkout` (`tree`) in its
     workspace of the repository `name`, its lines to `say`: its exit code."""
     tar, links = checkout

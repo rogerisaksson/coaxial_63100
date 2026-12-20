@@ -309,6 +309,22 @@ def implausible(side, tape):
     return lines, len(lines)
 
 
+def _parted(key, a, b, board, share):
+    """How the read `key` of the stand-in, its fields `a`, parts from the other side's `b`: its line, None where it does not."""
+    if key not in b:
+        read = re.match(r'(\w+)\.(\w+)', key)
+        missed = read and (read.group(1), read.group(2)) in board
+        return 'MISSING  %s (stand-in %r)' % (key, a[key][0]) if missed else None
+    if b[key][0] is None and a[key][0] is not None:
+        return 'NONE     %s (stand-in %r)' % (key, a[key][0])
+    if COUNTERS.fullmatch(key):
+        return ('STILL    %s  stand-in counts %.4g..%.4g, emulated stays at %.4g' % (key, a[key][1], a[key][2], b[key][1])
+                if a[key][2] != a[key][1] and b[key][2] == b[key][1] else None)
+    if a[key][1] is not None and b[key][1] is not None and apart(a[key], b[key], share):
+        return 'APART    %s  stand-in %.4g..%.4g  emulated %.4g..%.4g' % (key, a[key][1], a[key][2], b[key][1], b[key][2])
+    return None
+
+
 def report(truth, other, share):
     """(lines, faults): the stand-in's reads against the other side's over the board seconds
     both cover, and each side against the physics."""
@@ -324,24 +340,8 @@ def report(truth, other, share):
         lines.append('FELLBACK the emulated side ran %s' % ', '.join(sorted(set(other.standing))))
         faults += 1
     board = board_reads()
-    for key in sorted(a):
-        if key not in b:
-            read = re.match(r'(\w+)\.(\w+)', key)
-            if read and (read.group(1), read.group(2)) in board:
-                lines.append('MISSING  %s (stand-in %r)' % (key, a[key][0]))
-                faults += 1
-        elif b[key][0] is None and a[key][0] is not None:
-            lines.append('NONE     %s (stand-in %r)' % (key, a[key][0]))
-            faults += 1
-        elif COUNTERS.fullmatch(key):
-            if a[key][2] != a[key][1] and b[key][2] == b[key][1]:
-                lines.append('STILL    %s  stand-in counts %.4g..%.4g, emulated stays at %.4g'
-                             % (key, a[key][1], a[key][2], b[key][1]))
-                faults += 1
-        elif a[key][1] is not None and b[key][1] is not None and apart(a[key], b[key], share):
-            lines.append('APART    %s  stand-in %.4g..%.4g  emulated %.4g..%.4g'
-                         % (key, a[key][1], a[key][2], b[key][1], b[key][2]))
-            faults += 1
+    parted = [line for line in (_parted(key, a, b, board, share) for key in sorted(a)) if line is not None]
+    lines, faults = lines + parted, faults + len(parted)
     lines += ['extra    %s' % key for key in sorted(set(b) - set(a))]
     for side, tape in (('stand-in', truth), ('emulated', other)):
         said, count = implausible(side, tape)
@@ -364,6 +364,26 @@ def compare(page, args):
     return faults
 
 
+def _each(chosen, args, rest):
+    """The exit code of every page of `chosen` in a process of its own, `rest` the arguments of each: a fresh stand-in
+    and a fresh board each, a page's exit its own."""
+    failed = []
+    jobs = [Job(page, [sys.executable, '-X', 'utf8', os.path.abspath(__file__), page] + rest,
+                WORKER_GB, PAGE_S)
+            for page in sorted(chosen, key=lambda p: -FRAMES.get(p, FRAMES_ELSE))]
+    for job, out, code, took in relay(jobs, args.jobs):
+        page = job.name
+        sys.stdout.write(out)
+        if code is None:
+            print('%s: out of time at %.0f s\n' % (page, PAGE_S))
+        if code != 0:
+            failed.append(page)
+        sys.stdout.flush()
+    print('%d of %d pages part from the stand-in or the physics: %s'
+          % (len(failed), len(chosen), ', '.join(failed) or 'none'))
+    return 1 if failed else 0
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description=(__doc__ or '').splitlines()[0])
     parser.add_argument('page', nargs='*',
@@ -383,23 +403,7 @@ def main(argv=None):
     chosen = args.page or [p for p in sorted(pages.PAGES) if p not in SKIPPED]
     if len(chosen) == 1:
         return 1 if compare(chosen[0], args) else 0
-    # A process a page: a fresh stand-in and a fresh board each, a page's exit its own.
-    rest = [a for a in (sys.argv[1:] if argv is None else argv) if a not in chosen]
-    failed = []
-    jobs = [Job(page, [sys.executable, '-X', 'utf8', os.path.abspath(__file__), page] + rest,
-                WORKER_GB, PAGE_S)
-            for page in sorted(chosen, key=lambda p: -FRAMES.get(p, FRAMES_ELSE))]
-    for job, out, code, took in relay(jobs, args.jobs):
-        page = job.name
-        sys.stdout.write(out)
-        if code is None:
-            print('%s: out of time at %.0f s\n' % (page, PAGE_S))
-        if code != 0:
-            failed.append(page)
-        sys.stdout.flush()
-    print('%d of %d pages part from the stand-in or the physics: %s'
-          % (len(failed), len(chosen), ', '.join(failed) or 'none'))
-    return 1 if failed else 0
+    return _each(chosen, args, [a for a in (sys.argv[1:] if argv is None else argv) if a not in chosen])
 
 
 if __name__ == '__main__':

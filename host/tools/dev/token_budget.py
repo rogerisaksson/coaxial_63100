@@ -92,16 +92,18 @@ def tokens(path):
         return len(f.read()) / 4.0
 
 
+def _generated(path):
+    """Whether the file at `path` says on its first line that a tool writes it."""
+    with open(path, encoding='utf-8', errors='replace') as f:
+        return GENERATED in f.readline()
+
+
 def files():
     """Every file read, repo-relative with forward slashes, and its tokens."""
     for top, dirs, names in os.walk(REPO):
         dirs[:] = [d for d in dirs if d.lower() not in SKIP and not d.startswith('.')]
-        for name in names:
-            if name.endswith(EXTENSIONS) and not name.startswith('startup_'):
-                path = os.path.join(top, name)
-                with open(path, encoding='utf-8', errors='replace') as f:
-                    if GENERATED in f.readline():
-                        continue
+        for path in [os.path.join(top, n) for n in names if n.endswith(EXTENSIONS) and not n.startswith('startup_')]:
+            if not _generated(path):
                 yield os.path.relpath(path, REPO).replace(os.sep, '/'), tokens(path)
 
 

@@ -126,27 +126,37 @@ def ran(cmd):
     return 0
 
 
+def _judged_setup(text):
+    """What setup's words `text` hold against it: a warning, a core or an image not built."""
+    faults = [line for line in text.splitlines() if ', warned ' in line or 'not built' in line]
+    builds = re.findall(r'^BUILD\s+(\S+)\s.*?(\d+) warnings', text, re.M)
+    faults += ['firmware BUILD %s, %s warnings' % b for b in builds if b != ('ok', '0')]
+    return faults + ([] if builds else ['no firmware BUILD said'])
+
+
+def _judged_read(text):
+    """What xterm.js saw of the terminal, its words `text`, against what stands on a whole screen."""
+    try:
+        seen = json.loads(text.strip().splitlines()[-1])
+    except (ValueError, IndexError):
+        return ['xterm.js said nothing readable']
+    want = {'kitty': True, 'focus': True, 'frames': FRAMES, 'left': True, 'resized': True,
+            'rows': RESIZED[1], 'whole': True, 'exit': 0}
+    faults = ['%s %s, not %s' % (k, seen.get(k), v) for k, v in want.items() if seen.get(k) != v]
+    return faults + ([] if seen.get('edge') else ['no row reaches the last column'])
+
+
 def judged(step, code, text):
     """What `step`'s exit `code` and words `text` hold against it: [] where nothing."""
     faults = [] if code == 0 else ['exit %d' % code]
     if step == 'setup':
-        faults += [line for line in text.splitlines() if ', warned ' in line or 'not built' in line]
-        builds = re.findall(r'^BUILD\s+(\S+)\s.*?(\d+) warnings', text, re.M)
-        faults += ['firmware BUILD %s, %s warnings' % b for b in builds if b != ('ok', '0')]
-        faults += [] if builds else ['no firmware BUILD said']
+        faults += _judged_setup(text)
     elif step == 'check' and 'nothing outstanding' not in text:
         faults.append('a plan outstanding')
     elif step == 'suites' and code:
         faults += [line.strip() for line in text.splitlines() if line.startswith(('Total:', '  test_'))]
     elif step == 'read':
-        try:
-            seen = json.loads(text.strip().splitlines()[-1])
-        except (ValueError, IndexError):
-            return faults + ['xterm.js said nothing readable']
-        want = {'kitty': True, 'focus': True, 'frames': FRAMES, 'left': True, 'resized': True,
-                'rows': RESIZED[1], 'whole': True, 'exit': 0}
-        faults += ['%s %s, not %s' % (k, seen.get(k), v) for k, v in want.items() if seen.get(k) != v]
-        faults += [] if seen.get('edge') else ['no row reaches the last column']
+        faults += _judged_read(text)
     return faults
 
 
@@ -174,6 +184,35 @@ def stepped(client, container, step, cmd, logs):
     return code, words.decode('utf-8', 'replace'), time.monotonic() - began
 
 
+def _walked(client, container, logs):
+    """{step: its faults}: STEPS run in the `container` one after the other, each told; the screen as left in `logs`."""
+    faults = {}
+    for step, cmd in STEPS:
+        code, words, seconds = stepped(client, container, step, cmd, logs)
+        faults[step] = judged(step, code, words)
+        print('%-9s %6.0f s  %s' % (step, seconds, '; '.join(faults[step][:4]) or 'ok'), flush=True)
+        if step == 'read' and not faults[step]:
+            with open(os.path.join(logs, SCREEN), 'w', encoding='utf-8') as f:
+                f.write('\n'.join(json.loads(words.strip().splitlines()[-1])['screen']))
+    return faults
+
+
+def _logs(listed):
+    """A folder for the run's logs, left after it, with the file that tells glibc the processors `listed`."""
+    logs = tempfile.mkdtemp(prefix='linux_fresh_')
+    with open(os.path.join(logs, 'online'), 'w', encoding='ascii', newline='\n') as f:
+        f.write(listed + '\n')
+    return logs
+
+
+def _left(container, keep):
+    """The `container` removed, or left standing and told where `keep`."""
+    if container is not None and keep:
+        print('linux_fresh: kept %s' % container.name)
+    elif container is not None:
+        container.remove(force=True)
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description=(__doc__ or '').split('\n', 1)[0])
     parser.add_argument('--keep', action='store_true', help='leave the container standing')
@@ -186,16 +225,13 @@ def main(argv=None):
     client = linux.engine()
     for line in ledger.clean(client=client):
         print('linux_fresh: ' + line)
-    logs = tempfile.mkdtemp(prefix='linux_fresh_')
     tar, _links = linux_image.tree(WORK.strip('/'))
     # Whole cores of the engine's, apart from the gate's containers, and glibc told them as linux_image.ran tells
     # them: a quota of processors alone leaves the relay counting all, its batons throttled tens of ms at a time.
     found = linux_image.cores(client, IMAGE)
     cpus = (linux.shaped(found, 1, processors=CORES, held=linux.busy(client)) or [sum(found)])[0]
     listed = ','.join(str(cpu) for cpu in range(cpus.bit_length()) if cpus >> cpu & 1)
-    online = os.path.join(logs, 'online')
-    with open(online, 'w', encoding='ascii', newline='\n') as f:
-        f.write(listed + '\n')
+    logs = _logs(listed)
     faults, container = {}, None
     with ledger.reserved(sum(1 for core in found if core & cpus), linux.BOOKED_GB, 'linux-fresh',
                          say=lambda what: print('linux_fresh: ' + what)):
@@ -203,23 +239,14 @@ def main(argv=None):
             container = client.containers.run(
                 IMAGE, ['sleep', 'infinity'], detach=True, cpuset_cpus=listed, mem_limit=linux.MEMORY,
                 memswap_limit=linux.MEMORY, shm_size=linux.SHM,
-                mounts=[Mount(linux.ONLINE, online, type='bind', read_only=True)],
+                mounts=[Mount(linux.ONLINE, os.path.join(logs, 'online'), type='bind', read_only=True)],
                 labels={'coaxial.relay': str(os.getpid()), 'coaxial.tree': str(linux.REPO)})
             container.put_archive('/', tar)
             put(container, READ_AT, READER.encode('utf-8'))
             print('linux_fresh: %s, processors %s, the tree at %s; logs in %s' % (IMAGE, listed, WORK, logs))
-            for step, cmd in STEPS:
-                code, words, seconds = stepped(client, container, step, cmd, logs)
-                faults[step] = judged(step, code, words)
-                print('%-9s %6.0f s  %s' % (step, seconds, '; '.join(faults[step][:4]) or 'ok'), flush=True)
-                if step == 'read' and not faults[step]:
-                    with open(os.path.join(logs, SCREEN), 'w', encoding='utf-8') as f:
-                        f.write('\n'.join(json.loads(words.strip().splitlines()[-1])['screen']))
+            faults = _walked(client, container, logs)
         finally:
-            if container is not None and args.keep:
-                print('linux_fresh: kept %s' % container.name)
-            elif container is not None:
-                container.remove(force=True)
+            _left(container, args.keep)
     bad = [step for step, said in faults.items() if said]
     print('linux_fresh: %s' % ('red: ' + ', '.join(bad) if bad else 'all %d steps hold' % len(STEPS)))
     return 1 if bad or len(faults) < len(STEPS) else 0
