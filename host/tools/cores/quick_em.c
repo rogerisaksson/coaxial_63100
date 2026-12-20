@@ -6,6 +6,13 @@
 #include <stdbool.h>
 #include <string.h>
 
+/* How many arguments the release's part takes, and the opening's. */
+#define REL_ARGS 14
+#define OPEN_ARGS 19
+/* How many values of the gait's dict the opening's part reads, and how many arguments quick_em_opened takes. */
+#define OPEN_KEYS 11
+#define OPENED_ARGS 11
+
 /* em_step's arguments, in order (emancipation.step's glue). */
 enum
 {
@@ -179,11 +186,11 @@ static PyObject *em_released(em_call_t *c, int given)
   if ((quick_wf64(c->a_o, c->lg_idx + 2) != NULL) && (quick_wf64(c->hr_o, 1) != NULL)
       && (quick_wf64(args[EM_OUT], 1) != NULL))
   {
-    PyObject *rel_args[14] = {c->was_o, PyTuple_GET_ITEM(c->ask_res, 1), eta_in, PyTuple_GET_ITEM(c->ask_res, 0),
-                              c->sat_o, args[EM_TOLD], c->a_o, c->y_o, c->com_o, args[EM_LOADS], c->fr_o, c->hr_o,
-                              args[EM_OUT], args[EM_DT]};
+    PyObject *rel_args[REL_ARGS] = {c->was_o, PyTuple_GET_ITEM(c->ask_res, 1), eta_in,
+                                    PyTuple_GET_ITEM(c->ask_res, 0), c->sat_o, args[EM_TOLD], c->a_o, c->y_o, c->com_o,
+                                    args[EM_LOADS], c->fr_o, c->hr_o, args[EM_OUT], args[EM_DT]};
 
-    c->rel_res = PyObject_Vectorcall(args[EM_REL], rel_args, 14, NULL);
+    c->rel_res = PyObject_Vectorcall(args[EM_REL], rel_args, REL_ARGS, NULL);
     if ((c->rel_res != NULL) && PyTuple_Check(c->rel_res) && (PyTuple_GET_SIZE(c->rel_res) == 9))
     {
       ret = em_stored(c, parts_o, sup_o);
@@ -445,20 +452,20 @@ static PyObject *em_hipped(PyObject *const *args)
 static PyObject *em_open_called(PyObject *const *args, PyObject *sq_o, PyObject *iota_o, PyObject *ap_o,
                                 PyObject *qo_o, PyObject *const *gv)
 {
-  PyObject *op_args[19] = {args[6], sq_o, gv[0], gv[1], gv[2], PyTuple_GET_ITEM(args[10], 0), gv[3], iota_o, gv[4],
-                           PyTuple_GET_ITEM(args[10], 1), gv[5], ap_o, gv[6], qo_o, gv[7], gv[8], gv[9], gv[10],
-                           args[3]};
+  PyObject *op_args[OPEN_ARGS] = {args[6], sq_o, gv[0], gv[1], gv[2], PyTuple_GET_ITEM(args[10], 0), gv[3], iota_o,
+                                  gv[4], PyTuple_GET_ITEM(args[10], 1), gv[5], ap_o, gv[6], qo_o, gv[7], gv[8], gv[9],
+                                  gv[10], args[3]};
   PyObject *res;
   PyObject *ret = NULL;
 
-  for (int i = 0; i < 19; i++)
+  for (int i = 0; i < OPEN_ARGS; i++)
   {
     Py_INCREF(op_args[i]);
   }
   Py_INCREF(ap_o);
   Py_INCREF(qo_o);
-  res = PyObject_Vectorcall(args[4], op_args, 19, NULL);
-  for (int i = 0; i < 19; i++)
+  res = PyObject_Vectorcall(args[4], op_args, OPEN_ARGS, NULL);
+  for (int i = 0; i < OPEN_ARGS; i++)
   {
     Py_DECREF(op_args[i]);
   }
@@ -489,7 +496,7 @@ static PyObject *em_open_called(PyObject *const *args, PyObject *sq_o, PyObject 
  * with an error. */
 static PyObject *em_opening(PyObject *const *args)
 {
-  static const int g_keys[11] = {
+  static const int g_keys[OPEN_KEYS] = {
     LK_FR, LK_A, LK_Y, LK_HIGH, LK_FREED, LK_SAT, LK_BEND, LK_POSTURE, LK_Q_LO, LK_Q_HI, LK_EMANCIPATED
   };
   PyObject     *em_d = got(args[0], LK_EMANCIPATION);
@@ -500,12 +507,12 @@ static PyObject *em_opening(PyObject *const *args)
   const double *ap = quick_wf64(ap_o, 1);
   const double *qo = quick_wf64(qo_o, 1);
   const double *lg = quick_cf64(args[6], 2);
-  PyObject     *gv[11];
+  PyObject     *gv[OPEN_KEYS];
   bool          ok = (PyErr_Occurred() == NULL) && (iota_o != NULL) && (sq_o != NULL) && (ap != NULL) && (qo != NULL)
                      && (lg != NULL);
   PyObject     *ret = Py_False;
 
-  for (int i = 0; ok && (i < 11); i++)
+  for (int i = 0; ok && (i < OPEN_KEYS); i++)
   {
     gv[i] = got(args[0], g_keys[i]);
     ok = gv[i] != NULL;
@@ -527,8 +534,8 @@ PyObject *quick_em_opened(PyObject *self, PyObject *const *args, Py_ssize_t n)
   PyObject *ret = NULL;
 
   (void)self;
-  if ((n == 11) && PyDict_Check(args[0]) && PyDict_Check(args[1]) && PyDict_Check(args[2]) && PyTuple_Check(args[10])
-      && (PyTuple_GET_SIZE(args[10]) == 2))
+  if ((n == OPENED_ARGS) && PyDict_Check(args[0]) && PyDict_Check(args[1]) && PyDict_Check(args[2])
+      && PyTuple_Check(args[10]) && (PyTuple_GET_SIZE(args[10]) == 2))
   {
     ret = em_opening(args);
   }

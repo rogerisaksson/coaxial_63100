@@ -6,6 +6,10 @@
 #include <stdbool.h>
 #include <string.h>
 
+/* How many arguments quick_shielded and quick_held take, as their errors name them. */
+#define SHIELDED_ARGS 11
+#define HELD_ARGS 14
+
 /* ---- quick_shielded: fast path for schema.shielded ---------------------------------- */
 
 /* The shield part's results `res` at the `nw` pairs `idx` under their thresholds: its weights `h` there in a new
@@ -184,7 +188,7 @@ PyObject *quick_shielded(PyObject *self, PyObject *const *args, Py_ssize_t n)
   PyObject *ret = NULL;
 
   (void)self;
-  if (n == 11)
+  if (n == SHIELDED_ARGS)
   {
     ret = shielded_called(args);
   }
@@ -382,7 +386,7 @@ PyObject *quick_held(PyObject *self, PyObject *const *args, Py_ssize_t n)
   PyObject *ret = NULL;
 
   (void)self;
-  if (n == 14)
+  if (n == HELD_ARGS)
   {
     held_t h;
     int    ok = 1;
