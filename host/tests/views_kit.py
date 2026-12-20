@@ -120,3 +120,33 @@ def typed(pad, keys, state, now=None):
     start = state.get('_last_action_key', (None, 0.0))[1] + step if now is None else now
     acted = [bindings.act_on(pad, [key], state, start + k * step)[0] for k, key in enumerate(keys)]
     return next((leaving for leaving in acted if leaving is not None), None)
+
+
+#: The entry `front_cut` has the cursor on.
+FRONT_PICK = 1
+
+
+def front_cut(sizes):
+    """What the front page leaves out of its list, the help down and up: (width, height, up, the words) each."""
+    import io
+    import time
+    import types
+    from unittest import mock
+
+    from rich.console import Console
+    from terminal import menu, stand
+    from terminal.ui import taskbar
+    from terminal.ui.theme import THEME
+
+    def said(width, height, up):
+        out = io.StringIO()
+        page = Console(file=out, width=width, height=height, theme=THEME, legacy_windows=False)
+        with mock.patch.object(taskbar, 'helped', lambda _now: up):
+            page.print(menu.compose('sim', FRONT_PICK, stand.fresh(time.monotonic()), simulated=True,
+                                    size=types.SimpleNamespace(width=width, height=height)), height=height)
+        return out.getvalue()
+
+    # the picked row's name is decoded letter by letter, so the others' are read
+    words = [entry[1] for at, entry in enumerate(menu.ENTRIES) if at != FRONT_PICK] + ['LEAVE THE TERMINAL']
+    return [(width, height, up, word) for width, height in sizes for up in (False, True)
+            for text in (said(width, height, up),) for word in words if word not in text]

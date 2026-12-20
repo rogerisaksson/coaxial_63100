@@ -2,7 +2,7 @@
 import sys
 
 from tools.dev.focus import chosen
-from views_kit import Report, ansi_plain, looked_round, typed
+from views_kit import Report, ansi_plain, front_cut, looked_round, typed
 
 
 def test_a_page_its_keys_the_terminals_after(report):
@@ -409,11 +409,17 @@ def test_cold_warmup_covers_sim_cores_and_robot_meshes(report):
                  f'has_api={has_api} keys={keys} quad_keys={quad_keys} quad_pick={quad_pick}')
 
 
+def test_the_help_leaves_the_list_whole(report):
+    cut = front_cut(((120, 34), (150, 40), (150, 50)))
+    report.check('the front page\'s list whole to QUIT, the help down or up', not cut, cut)
+
+
 ROSTER = (test_a_page_its_keys_the_terminals_after, test_esc_the_front_page, test_a_compiling_machines_entry_waits,
           test_leaving_sweeps_no_board_never_opened, test_tab_and_help_in_any_mode,
           test_the_robots_modes_before_its_rows, test_folded_into_the_page, test_the_drawing_takes_the_columns_room,
           test_a_paste_is_never_typed, test_a_chord_rearms_the_terminal, test_pre_menu_braille_warmup_bar,
-          test_interactive_ux_priority_guards_batch_and_ci, test_cold_warmup_covers_sim_cores_and_robot_meshes)
+          test_interactive_ux_priority_guards_batch_and_ci, test_cold_warmup_covers_sim_cores_and_robot_meshes,
+          test_the_help_leaves_the_list_whole)
 
 
 def main(argv=None):

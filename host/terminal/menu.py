@@ -163,9 +163,18 @@ def asking(sub):
 #: BOX_LEAST columns on a narrow one.
 BOX, BOX_LEAST = 58, 26
 #: The page's rows from which the list keeps an empty line between every two entries.
-ROOMY_ROWS = 56
+ROOMY_ROWS = 58
 #: The help panel's columns where the page's size is not told.
 HELP_COLS = 150
+#: The masthead's rows over the page's body, and the fewest the body is laid in.
+MAST_ROWS, BODY_LEAST = 1, 8
+#: The list's rows past its entries': its frame's two, and two its corners' marks stand on.
+LIST_OVER = 4
+
+
+def body_rows(full_h, foot_rows):
+    """The rows between the masthead and the foot: the help up takes its own off the list and the topology."""
+    return max(BODY_LEAST, full_h - MAST_ROWS - foot_rows)
 
 
 def readout_rows(tall):
@@ -206,7 +215,8 @@ def _foot(who, dlg, width):
 def compose(port, picked, view, size=None, who=None, rate='', simulated=False, *, fusta=None, dlg=None):
     """The front page drawn: the masthead, the list over the picked page's topology, the board's column, the keys."""
     full_w, full_h = (size.width, size.height) if size else (100, 24)
-    tall = max(8, full_h - 4)
+    foot, foot_rows = _foot(who, dlg, size.width if size else HELP_COLS)
+    tall = body_rows(full_h, foot_rows)
     # The stand never outgrows the menu: at most BOX columns, at most half the
     # terminal - on a small tty the board shrinks, the list does not.
     wide = min(BOX, max(BOX_LEAST, full_w // 2))
@@ -224,7 +234,7 @@ def compose(port, picked, view, size=None, who=None, rate='', simulated=False, *
     left_col = Panel(Chrome(body_view, 'COAXIAL 63100', lock=False),
                      box=box.HEAVY, title=Text(' MAIN TERMINAL ACCESS ', style='name'),
                      title_align='left', border_style='frame.hud', padding=(0, 1), expand=True)
-    menu_min = len(rows) + 2
+    menu_min = len(rows) + LIST_OVER
     if active_plan is not None and tall >= menu_min + 5:
         topo_h = min(below, tall - menu_min)
         menu_panel, left_col = left_col, Laid()
@@ -235,10 +245,9 @@ def compose(port, picked, view, size=None, who=None, rate='', simulated=False, *
     body = Laid()
     body.split_row(Laid(left_col, name='list'), side)
 
-    foot, foot_rows = _foot(who, dlg, size.width if size else HELP_COLS)
     whole = Laid()
     whole.split_column(
-        Laid(menu_link.masthead(port, simulated, page=picked_name, fusta=fusta), size=1),
+        Laid(menu_link.masthead(port, simulated, page=picked_name, fusta=fusta), size=MAST_ROWS),
         Laid(body, name='body'),
         Laid(foot, size=foot_rows))
     return whole
@@ -384,11 +393,11 @@ def _warm_initial_thumb(page, picked):
     if not isinstance(picked, int):
         return
     sz = page.size
-    tall_w = max(8, sz.height - 4)
+    tall_w = body_rows(sz.height, _foot(None, None, sz.width)[1])
     wide_w = min(BOX, max(BOX_LEAST, sz.width // 2))
     list_w = max(24, sz.width - (wide_w if bindings.UX['column'] else RAIL) - 6)
     compact = tall_w < ROOMY_ROWS
-    menu_min = (len(LISTED) + len(_GROUP_GAPS) + 3) if compact else (len(LISTED) * 2 + 2)
+    menu_min = (len(LISTED) + len(_GROUP_GAPS) + 1 if compact else len(LISTED) * 2) + LIST_OVER
     topo_h = min(readout_rows(tall_w), max(0, tall_w - menu_min))
     if topo_h >= 5:
         p0 = PAGE_NAMES[picked] if 0 <= picked < len(PAGE_NAMES) else ''
