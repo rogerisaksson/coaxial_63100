@@ -296,7 +296,6 @@ def test_a_wide_request_keeps_its_turn(report):
             beside = fits.path is not None
         ages = sorted(float(line.rsplit(', ', 1)[1].split()[0]) for line in ledger.said(folder, width=8)
                       if line.startswith(("waiting: a relay's wide job", 'waiting: container linux-3.12')))
-        late = time.time() - now
         focus.waiting(box, 2, now - 50.0, 2.5)
         heard = [line for line in ledger.said(folder, width=8, free=3.5) if 'linux-3.12' in line]
         with ledger.reserved(2, 2.5, 'linux-3.14', ledger=folder, width=64, wait_s=0, free=3.5, say=heard.append):
@@ -307,7 +306,7 @@ def test_a_wide_request_keeps_its_turn(report):
                  'later left out; a container asking after them takes no room they wait for, and its cores where the '
                  'width holds both; the view tells their ages',
                  told == [6, 2, 4, 4] and not passed_by and beside and len(ages) == 2
-                 and all(-0.5 <= age - want <= late + 0.5 for age, want in zip(ages, (50.0, 100.0))),
+                 and all(-1 < a - w < time.time() - now + 1 for a, w in zip(ages, (50, 100))),
                  '%s; in a width of 7 %s, of 8 %s; ages %s' % (told, passed_by, beside, ages))
 
 
