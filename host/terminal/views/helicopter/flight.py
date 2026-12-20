@@ -9,16 +9,19 @@
 63100 drives (`MAIN` on the mast and `TAIL` on the boom) and their thermal observers warmed on it, then
 the 16-gate course (`machine.aircraft.course`).
 """
+import functools
+
 from coaxial.model import inverter
 from machine.aircraft import aerobatics, aerokin, course, flightpack, helicopter, pull, sweep, weather
-from terminal.views.quad import flight as qflight
-from terminal.views.quad.flight import (CRASHED, CRASH_S, TICK_S, step_bus_and_heat, step_drives,
-                                        fallen, lined, observers, reset, spun, struck)
+from terminal.views.quad import flight as qflight, flying
+from terminal.views.quad.flight import CRASHED, TICK_S, lined, observers, spun, step_bus_and_heat, step_drives, struck
 
 #: The helicopter's 63100 drives by name, as its airframe states them (`helicopter.DRIVES`).
 ROTORS = tuple(name for name, _model in helicopter.DRIVES)
 #: What each turns, as the page's LINKING counts them: a rotor, as the quad's.
 KIND = qflight.KIND
+#: The rotors from rest again, as the quad's page puts them: the flight apart asks each craft's module for them.
+reset = qflight.reset
 
 #: The page's flights: the 3D helicopter routine first, then the 16-gate race course.
 CARD = sweep.opened(helicopter.CARD) + helicopter.COURSE_CARD
@@ -63,28 +66,9 @@ def passed(rotors, sky, route, law, flight, clock, dt, *, craft=helicopter):
                           step_fn=lambda r, s, rt, l, f, cl, d: step(r, s, rt, l, f, cl, d, craft=craft))
 
 
-def _wrecked(rotors, sky, route, law, flight, clock, dt, *, craft):
-    """A struck craft `dt` s on (`fallen`): CRASH_S on, the craft on its spot, its rotors spun up again and its flight begun
-    from its last row a fit craft flies."""
-    wreck = flight['wreck']
-    wreck['for'] += dt
-    again = wreck['for'] >= CRASH_S
-    if again:
-        row = max((k for k in range(route['row'] + 1)
-                   if 'fit' in route['card'][k][4].split()), default=0)
-        route.update(row=row, at=clock, was=dict(route['card'][row][1]), holds=())
-        route.pop('lap', None)
-        sky.reset()
-        begun(law, flight, craft)
-        reset(rotors)
-        flight['wreck'] = None
-    fallen(rotors, sky, flight, dt, not again)
-
-
 def _driven(rotors, sky, law, flight, name, dt, *, craft):
     """The card's row `name` flown `dt` s on: parked with every rotor stopped, started where one is cut, or the craft's
     law's passes (`flown`)."""
-    from terminal.views.quad import flying
     if name == 'idle' and all(r['cut'] and r['w'] <= 0.0 for r in rotors):
         flying.parked(rotors, sky, flight, dt, craft)
     elif name == 'spool' and any(r['cut'] for r in rotors):
@@ -106,7 +90,7 @@ def step(rotors, sky, route, law, flight, clock, dt, *, craft=helicopter):
         flight['wreck'] = {'what': frame['hit'], 'for': 0.0}
         flight['crashes'] += 1
     if flight.get('wreck') is not None:
-        _wrecked(rotors, sky, route, law, flight, clock, dt, craft=craft)
+        flying.wrecked(rotors, sky, route, law, flight, clock, dt, begun=functools.partial(begun, craft=craft))
         return CRASHED
     # The laps planned on what the craft's law leaves of `have`, the figures on all it has.
     sphere_fn = getattr(craft, 'course_sphere', None)
@@ -116,7 +100,6 @@ def step(rotors, sky, route, law, flight, clock, dt, *, craft=helicopter):
         ('held', law['held']), ('spent', spent), ('fit', fit)) if holds])
     now_lined = lined(route)
     if now_lined != was_lined:
-        from terminal.views.quad import flying
         sky.stand(now_lined)
         sky.reset()
         begun(law, flight, craft)

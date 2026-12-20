@@ -119,6 +119,7 @@ def test_helicopter_boards_and_view(report):
     from terminal.views.aerobat import flight as aflown
     from terminal.views.helicopter import flight as flown
     from terminal.views.ornithopter import flight as oflown
+    from terminal.views.quad.flight import CRASH_S
 
     card = (('spool', aerobatics.PRESSED, 1.0, 1.0, ''), ('lift', aerobatics.HOVER, 1.8, 1.8, ''),
             ('full tilt', aerobatics.SKY, 0.8, 0.0, ''), ('flip', helicopter.FLIP_IN, 1.0, 0.0, ''),
@@ -191,7 +192,7 @@ def test_helicopter_boards_and_view(report):
 
         sky.hit = 'floor'
         stage_hit = flown.step(rotors, sky, route, law, flight, clock + 0.02, 0.02)
-        flight['wreck']['for'] = flown.CRASH_S
+        flight['wreck']['for'] = CRASH_S
         flown.step(rotors, sky, route, law, flight, clock + 0.04, 0.02)
         report.check('struck helicopter enters CRASHED, cuts rotors, and resets after CRASH_S',
                      stage_hit == flown.CRASHED and flight['wreck'] is None

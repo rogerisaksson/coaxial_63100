@@ -14,6 +14,7 @@ from typing import Any
 
 from coaxial.graphics import foc_panel, onboard, quadcopter, rc_tx
 from machine.aircraft import airfield, compile as aircraft_compile, grounds, pull, quad
+from machine.body.heat import AMBIENT_C
 from terminal.loader import answer
 from terminal.ui import ahead as _ahead, chrome, recorder, renodes, worlds as _worlds
 from terminal.ui.ahead import GRACE_S as _AHEAD_GRACE_S
@@ -38,8 +39,8 @@ ASKED_STATES = 8
 PIPED_COLS, PIPED_ROWS = 110, 44
 #: A craft's rotor at full throttle where its module says none, rad/s.
 TOP_RAD_S = 450.0
-#: A pack's volts and a part's heat where a state tells none, V and C.
-PACK_V, PART_C = 58.0, 25.0
+#: A pack's volts where a state tells none, V.
+PACK_V = 58.0
 #: How long a page's end waits on its flight's, s: one with Renodes to stop, and one with none.
 _EMU_STOP_WAIT_S, STOP_WAIT_S = 10.0, 3.0
 
@@ -170,7 +171,7 @@ def _hottest(rotors):
                                          (r.get('cooling') or {}).get('sink_c')) if v is not None]
     boards = [r['board_c'] for r in rotors if r.get('board_c') is not None]
     worst = [(r.get('budget') or {}).get('worst') or 0.0 for r in rotors]
-    return (max(map(float, parts), default=PART_C), max(map(float, boards), default=PART_C),
+    return (max(map(float, parts), default=AMBIENT_C), max(map(float, boards), default=AMBIENT_C),
             max(map(float, worst), default=0.0))
 
 

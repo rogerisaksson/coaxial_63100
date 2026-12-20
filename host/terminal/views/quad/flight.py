@@ -258,7 +258,7 @@ def step(rotors, sky, route, law, flight, clock, dt):
         flight['wreck'] = {'what': frame['hit'], 'for': 0.0}
         flight['crashes'] += 1
     if flight.get('wreck') is not None:
-        flying.wrecked(rotors, sky, route, law, flight, clock, dt)
+        flying.wrecked(rotors, sky, route, law, flight, clock, dt, begun=begun)
         return CRASHED
     told = senses.told(flight.get('eyes'), frame)
     route['seen'] = dict(aerokin.seen(law, told, dt, flight['pull'], flight['top']),

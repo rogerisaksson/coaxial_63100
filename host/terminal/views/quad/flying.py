@@ -193,17 +193,17 @@ def start_step(rotors, sky, flight, dt, craft=None):
         weather.blown(air, dt)
 
 
-def wrecked(rotors, sky, route, law, flight, clock, dt):
-    """The wreck `dt` s older where it lies, its rotors stopped (`flight.fallen`); CRASH_S on, the frame on its spot and
-    its flight begun again at the card's last row that waits to be fit."""
+def wrecked(rotors, sky, route, law, flight, clock, dt, *, begun):
+    """The wreck `dt` s older where it lies, its rotors stopped (`flight.fallen`); CRASH_S on, the craft on its spot and
+    its flight `begun` (law, flight) again at the card's last row that waits to be fit, its first where none does."""
     flight['wreck']['for'] += dt
     again = flight['wreck']['for'] >= qflight.CRASH_S
     if again:
-        row = max(k for k in range(route['row'] + 1) if 'fit' in route['card'][k][4].split())
+        row = max((k for k in range(route['row'] + 1) if 'fit' in route['card'][k][4].split()), default=0)
         route.update(row=row, at=clock, was=dict(route['card'][row][1]), holds=())
         route.pop('lap', None)
         sky.reset()
-        qflight.begun(law, flight)
+        begun(law, flight)
         qflight.reset(rotors)
         flight['wreck'] = None
     qflight.fallen(rotors, sky, flight, dt, not again)

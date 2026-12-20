@@ -378,7 +378,7 @@ def _niced(ui, want_bench, want_ux):
     return bool(ui)
 
 
-def raised(ui: bool = False, loop: bool = False) -> bool:
+def raised(ui: bool = False) -> bool:
     """Raise this process above `NORMAL` priority when `BENCH`, `INTERACTIVE`, or desk `ui` applies."""
     want_bench = bool(os.environ.get(BENCH))
     want_ux = ui or bool(os.environ.get(INTERACTIVE))
@@ -472,7 +472,7 @@ def placed(loop=False, host=None, cache=False, ui=False, aside=False):
     """Place this process on its host's topology (`loop` for a real-time loop's LLC group, `cache` for camera/vision,
     `ui` for a terminal UX whose Windows render thread takes a dedicated core while child/loader threads span `rest`)."""
     if host is None:
-        raised(ui=ui, loop=loop)
+        raised(ui=ui)
         if sys.platform == 'darwin':
             return (loop or ui) and _keen()
     found, caches = topology() if host is None else host
