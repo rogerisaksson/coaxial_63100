@@ -346,23 +346,26 @@ class LitRaster:
                 (width, height, 1))
         return encoder.finish()
 
-    def _remember(self, mesh, pos_c, m, cam, centre, *, clock, blurred):
+    def _remember(self, mesh, pos_c, m, cam, centre, *, clock, blurred, index):
         """The frame at `clock` kept for the motion blur (`mesh_motion.mesh_spec`), the last of the same clock in its
-        place, three at most; with no clock none is kept."""
+        place, three at most; with no clock none is kept. The frame's corners sampled up to the last the first
+        `blurred` of `index` draw - a posing lays that part first -: a part left sharp, a wingbeat, moves none of the
+        samples the mesh's stillness, surge and span are read off."""
         from coaxial.model.blocks import numpy as np
         if clock is None:
             self._mesh_hist.clear()
             return
         buffers, indices, count = mesh
         c_val = float(clock)
-        stride = max(1, len(pos_c) // 256)
-        snap = (buffers[0], buffers[1], buffers[3], indices,
-                count if blurred is None else min(count, int(blurred)), len(pos_c),
+        drawn = count if blurred is None else min(count, int(blurred))
+        held = len(pos_c) if blurred is None else int(index[:drawn].max(initial=0)) + 1
+        stride = max(1, held // 256)
+        snap = (buffers[0], buffers[1], buffers[3], indices, drawn, len(pos_c),
                 np.asarray(m, np.float32).reshape(3, 3).copy(),
                 np.asarray(centre, np.float32).ravel()[:3].copy(),
                 (float(cam['cx']), float(cam['cy']), float(cam['scale']),
                  float(cam.get('aspect', 0.5)), float(cam['distance']), float(int(cam['width'])), float(int(cam['height']))),
-                c_val, pos_c[::stride].copy())
+                c_val, pos_c[:held:stride].copy())
         if self._mesh_hist and abs(c_val - self._mesh_hist[-1][9]) <= 1e-6:
             self._mesh_hist[-1] = snap
         else:
@@ -402,7 +405,7 @@ class LitRaster:
             self.device.queue.submit([self._encode(got, mesh, width, height, fsaa=use_fsaa)])
             (depth_t, colour_t, *_hi), (depth_v, colour_v), (stage_b, bpr, plane_sz) = got, got[6:8], got[11:]
             self._last_resolved = (width, height, depth_t, colour_t, depth_v, colour_v, self._targets_gen)
-            self._remember(mesh, pos_c, m, cam, centre, clock=clock, blurred=blurred)
+            self._remember(mesh, pos_c, m, cam, centre, clock=clock, blurred=blurred, index=idx_c)
             stage_b.map_sync(wgpu.MapMode.READ)
             try:
                 mapped: Any = stage_b.read_mapped()

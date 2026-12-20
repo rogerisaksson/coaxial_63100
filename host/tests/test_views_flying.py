@@ -325,7 +325,8 @@ def test_a_wing_flapping_past_a_frame_is_not_smeared(report):
     """The ornithopter's motion blur draws its carapace alone while its wings flap past BLADES_RAD_S
     (`ornithopter._posed`, `render_craft`): the indices the blur is handed are the carapace's, every one, and none
     a wing's - a wingbeat moves 28-80 degrees of its stroke between two frames, as a rotor that fast is drawn as
-    its ring -; wings standing, every index as before. On a card, the blur's history holds those alone."""
+    its ring -; wings standing, every index as before. On a card, the blur's history holds those alone, and its
+    samples, what the mesh's surge is read off, lie in the carapace: a wingbeat surges none."""
     import numpy as np
     from coaxial.graphics import card, craft_view, gpu, gpu_motion, ornithopter as og
     pose = {'at': (0.0, 1.2, 0.0), 'turn': np.eye(3), 'vel': (0.0, 0.0, 0.0), 'controls': (0.45, 0.0, 0.0, 0.0)}
@@ -348,7 +349,11 @@ def test_a_wing_flapping_past_a_frame_is_not_smeared(report):
                                 gate=None, thrusts=None, line_=False, inset=None, see='shell', lens=1.0, posed_fn=og._posed, discs_fn=og.stroke_arcs,
                                 arrows_fn=lambda *_a: [], clock=k / 30.0)
     held = lit._mesh_hist[-1][4] if lit._mesh_hist else None
-    report.check("the blur's history the carapace's indices alone", held == cut, (held, cut))
+    shell = np.asarray(og._posed(pose, rotors, False)[0], np.float32).reshape(-1, 3)[:frame]
+    smp = lit._mesh_hist[-1][10] if lit._mesh_hist else np.full((1, 3), np.inf, np.float32)
+    inside = bool(((smp >= shell.min(0)) & (smp <= shell.max(0))).all())
+    report.check("the blur's history the carapace's indices alone, its samples in the carapace",
+                 held == cut and inside, (held, cut, inside))
 
 
 def test_a_craft_s_flight_is_kept_as_its_page_lays_it(report):
