@@ -79,13 +79,23 @@ int world_drive_loop_read(int i, double *out);
     runs the law and loop, and writes [omega, omega_hat, id, iq, fault] into `out`. */
 uint32_t world_drive_pass(int i, uint32_t periods, bool moe, bool supplied, float speed, double *out);
 
-/** Parallel flight pass across `count` disjoint drive slots (`slots[0..count-1]`):
+/** What a parallel pass is told of its slots and answers in, a row of each a slot: a host lays
+    it once for its rotors. */
+typedef struct
+{
+  const int     *slots;
+  const uint8_t *moe;         /**< the stage driven */
+  const uint8_t *supplied;    /**< its gate drivers fed */
+  const float   *speeds;      /**< the speed setpoint, < 0 as it stands */
+  double        *out;         /**< world_drive_pass's five, or NULL */
+  uint32_t      *tripped;     /**< how many periods tripped, or NULL */
+} world_drives_t;
+_Static_assert(sizeof(world_drives_t) == (6U * sizeof(void *)), "world_drives_t is six pointers: stand.py mirrors it");
+
+/** Parallel flight pass across `count` disjoint drive slots (`drives->slots[0..count-1]`):
     slot 0 runs on the caller's thread while sibling slots run on persistent worker
-    threads off the caller's physical core. Writes 5 doubles per slot into `out` and
-    each slot's trip count into `tripped`. */
-void world_drives_pass(int count, const int *slots, uint32_t periods, const uint8_t *moe,
-                       const uint8_t *supplied, const float *speeds, double *out,
-                       uint32_t *tripped);
+    threads off the caller's physical core. */
+void world_drives_pass(const world_drives_t *drives, int count, uint32_t periods);
 
 #ifdef __cplusplus
 }

@@ -43,6 +43,20 @@ typedef struct
   uint32_t records;                   /**< stop after this many, 0 to run on */
   bool     adapt;                     /**< climb the ladder as the ring fills*/
 } daq_task_t;
+_Static_assert(sizeof(daq_task_t) == 32U, "daq_task_t is 32 bytes: stand.py mirrors it");
+
+/** What the generator is asked for: a sine of `hz` at `amplitude`, or a ramp
+    of `hz` a sample up to it. `hz` 0 stops it. */
+typedef struct
+{
+  uint32_t hz;
+  uint32_t rate_hz;                   /**< samples a second */
+  int32_t  amplitude;
+  int32_t  offset;
+  uint8_t  kind;                      /**< DAQ_TONE_SINE or DAQ_TONE_RAMP */
+  uint8_t  spare[3];
+} daq_tone_ask_t;
+_Static_assert(sizeof(daq_tone_ask_t) == 20U, "daq_tone_ask_t is 20 bytes: stand.py mirrors it");
 
 /** Where the ring is when a task climbs and when it comes back down, in
     `eighths` of capacity, the climb mark's ceiling in records, and how many
@@ -200,8 +214,7 @@ const char *daq_set_rung(daq_t *d, uint8_t rung, uint16_t boxcar,
                          const filter_biquad_t *sections, uint8_t count,
                          uint16_t decimate);
 /** `cycles_per_second` is the clock the cycle counts are in. */
-const char *daq_set_tone(daq_t *d, uint32_t hz, uint32_t rate_hz,
-                         int32_t amplitude, int32_t offset, uint8_t kind,
+const char *daq_set_tone(daq_t *d, const daq_tone_ask_t *ask,
                          uint32_t cycles_per_second, uint32_t now);
 /** The samples the elapsed cycles owe, at most `burst`, each fed as a sweep. */
 void daq_tone_poll(daq_t *d, uint32_t now, uint32_t burst);

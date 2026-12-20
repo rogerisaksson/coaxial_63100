@@ -45,7 +45,7 @@ board/fake/     the API on the host, neutral, under comms/, board_cal.c,
 board/native/   the chip in C - TIM1, ADC1-3, GPIO, SPI2/4 and DMA1, the AFE,
                 the A1335, the BNO085 - under board/src's stage, triple, meter,
                 power, STO, angle, IMU, drive, loop and log, over board/fake;
-                a body's plant and RTU tick (native_body.c): native:// in
+                a body's plant (native_body.c): native:// in
                 real time, for SIL/HIL; validation is board/emu's
                 (tools/cores/native.py, tests/test_native.py)
 board/emu/      the board on Renode's STM32H753, running the image as built -

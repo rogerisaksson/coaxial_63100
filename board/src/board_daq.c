@@ -308,8 +308,9 @@ const char *Board_DaqSetTone(uint32_t hz, uint32_t rate_hz,
                              int32_t amplitude, int32_t offset,
                              uint8_t kind)
 {
-  return daq_set_tone(engine(), hz, rate_hz, amplitude, offset, kind,
-                      SystemCoreClock, Board_Cycles());
+  const daq_tone_ask_t ask = { hz, rate_hz, amplitude, offset, kind, { 0U, 0U, 0U } };
+
+  return daq_set_tone(engine(), &ask, SystemCoreClock, Board_Cycles());
 }
 
 void Board_DaqTonePoll(void)

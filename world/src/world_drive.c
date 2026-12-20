@@ -643,25 +643,38 @@ static void join_drive_worker(drive_worker_t *w)
   __atomic_store_n(&w->state, 0, __ATOMIC_RELEASE);
 }
 
-void world_drives_pass(int count, const int *slots, uint32_t periods, const uint8_t *moe,
-                       const uint8_t *supplied, const float *speeds, double *out,
-                       uint32_t *tripped)
+/** Whether `count` slots are a parallel pass's: two or more, a worker each past the first, none twice. */
+static bool slots_apart(const int *slots, int count)
 {
   bool distinct = (count > 1) && (count <= (WORLD_DRIVE_WORKERS + 1));
-  int  launched = 0;
+
+  for (int a = 0; distinct && (a < count); a++)
+  {
+    for (int b = a + 1; b < count; b++)
+    {
+      if (slots[a] == slots[b])
+      {
+        distinct = false;
+      }
+    }
+  }
+  return distinct;
+}
+
+void world_drives_pass(const world_drives_t *drives, int count, uint32_t periods)
+{
+  const int *const     slots = drives->slots;
+  const uint8_t *const moe = drives->moe;
+  const uint8_t *const supplied = drives->supplied;
+  const float *const   speeds = drives->speeds;
+  double *const        out = drives->out;
+  uint32_t *const      tripped = drives->tripped;
+  const bool           distinct = slots_apart(slots, count);
+
+  int launched = 0;
 
   if (count > 0)
   {
-    for (int a = 0; distinct && (a < count); a++)
-    {
-      for (int b = a + 1; b < count; b++)
-      {
-        if (slots[a] == slots[b])
-        {
-          distinct = false;
-        }
-      }
-    }
     /* Apart slots: each past the first on a worker of its own while one starts; the rest here, in turn. */
     for (int r = 1; distinct && (r < count); r++)
     {

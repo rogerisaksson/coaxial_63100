@@ -2,6 +2,7 @@
 #ifndef WORLD_STAND_H
 #define WORLD_STAND_H
 
+#include "daq.h"
 #include "filter.h"
 #include "thermal_run.h"
 #include "world_heat.h"
@@ -59,10 +60,21 @@ typedef struct
   float speed_rpm;
 } world_stand_t;
 
-/** Slot `i` fresh: the record's winding over the core's network, mounted in `app`, every node
-    of both and the room at `start_c`; the thermometers' noise +-`noise_k` from `seed`. */
-void world_stand_init(int i, int app, float winding_k_per_w, float winding_j_per_k,
-                      float r_phase, float start_c, float noise_k, uint32_t seed);
+/** What a slot starts from: the record's winding, every node of both networks and the room at
+    `start_c`, the thermometers' noise +-`noise_k` from `seed`. */
+typedef struct
+{
+  float    winding_k_per_w;
+  float    winding_j_per_k;
+  float    r_phase;             /**< ohm */
+  float    start_c;             /**< C */
+  float    noise_k;             /**< K */
+  uint32_t seed;
+} world_stand_start_t;
+_Static_assert(sizeof(world_stand_start_t) == 24U, "world_stand_start_t is 24 bytes: stand.py mirrors it");
+
+/** Slot `i` fresh, as `start` says: its winding over the core's network, mounted in `app`. */
+void world_stand_init(int i, int app, const world_stand_start_t *start);
 
 /** The record's envelope: each node's ceiling C (0 none), which the clamp cannot cool, where
     derating starts and the window it keeps, the margin's floor - the ceilings trimmed now. */
@@ -141,18 +153,16 @@ void stand_sto_step(world_sto_t *mem, float dt, const float *in, int pumping, fl
 
 uint32_t stand_daq_bytes(void);
 void stand_daq_init(stand_daq_t *mem, uint8_t *ring, uint32_t bytes);
-void stand_daq_begin(stand_daq_t *mem, const uint8_t *order, uint8_t fields, uint16_t accumulate,
-                     uint16_t decimate, uint32_t interval_cycles, uint8_t pins,
-                     uint16_t sensors, uint32_t records, int adapt);
+/** The engine's task, its fields DAQ_MAX_CHANNELS at most. */
+void stand_daq_begin(stand_daq_t *mem, const daq_task_t *task);
 int stand_daq_start(stand_daq_t *mem, uint32_t now);
 void stand_daq_stop(stand_daq_t *mem);
 const char *stand_daq_set_filter(stand_daq_t *mem, const filter_biquad_t *coeffs, uint8_t count,
                                  uint16_t decimate);
 const char *stand_daq_set_rung(stand_daq_t *mem, uint8_t rung, uint16_t boxcar,
                                const filter_biquad_t *coeffs, uint8_t count, uint16_t decimate);
-const char *stand_daq_set_tone(stand_daq_t *mem, uint32_t hz, uint32_t rate_hz, int32_t amplitude,
-                               int32_t offset, uint8_t kind, uint32_t cycles_per_second,
-                               uint32_t now);
+const char *stand_daq_set_tone(stand_daq_t *mem, const daq_tone_ask_t *ask,
+                               uint32_t cycles_per_second, uint32_t now);
 int stand_daq_tone_on(const stand_daq_t *mem);
 uint32_t stand_daq_tone_cycles(const stand_daq_t *mem);
 void stand_daq_tone_poll(stand_daq_t *mem, uint32_t now, uint32_t burst);
@@ -164,6 +174,10 @@ void stand_daq_live_insert(stand_daq_t *mem, uint8_t field, int32_t value, uint3
                            uint32_t digital);
 int stand_daq_take_live(stand_daq_t *mem, uint32_t *meta, int32_t *slots);
 void stand_daq_state(const stand_daq_t *mem, uint32_t *out);
+
+/** How many bytes the host's mirror `which` has here, in stand.py's order: what a slot starts
+    from, a task, a tone's ask, a parallel pass's rows; 0 past them. */
+uint32_t stand_mirror_bytes(uint32_t which);
 
 #ifdef __cplusplus
 }

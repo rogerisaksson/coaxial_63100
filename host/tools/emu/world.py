@@ -70,6 +70,42 @@ LOAD = (('gear', 1.0), ('inertia', 0.0), ('mass', 0.0), ('arm', 0.0), ('damping'
 MOTOR = ('r', 'ld', 'lq', 'lambda', 'pole_pairs', 'j', 'b', 'vdc', 'noise')
 
 
+class BodyRow(ctypes.Structure):
+
+    """world_body_t: its kind, then BODY's values."""
+
+    _fields_ = [('kind', ctypes.c_uint8)] + [(name, ctypes.c_float) for name in (
+        'mass', 'gravity', 'slope', 'crr', 'cda', 'rho', 'rider', 'period', 'duty')]
+
+
+class LoadRow(ctypes.Structure):
+
+    """world_load_t: its kind, LOAD's values, then the torque a page lays live."""
+
+    _fields_ = [('kind', ctypes.c_uint8)] + [(name, ctypes.c_float) for name in (
+        'gear', 'inertia', 'mass', 'arm', 'damping', 'k_drag', 'k_thrust', 'radius', 'angle', 'torque')]
+
+
+class MotorRow(ctypes.Structure):
+
+    """world_pmsm_t: MOTOR's values."""
+
+    _fields_ = [(name, ctypes.c_float) for name in MOTOR]
+
+
+def typed(lib):
+    """`lib`, a world core's library, with its calls that take a row typed, each row's size held to the C's."""
+    lib.emu_mirror_bytes.argtypes, lib.emu_mirror_bytes.restype = [ctypes.c_uint32], ctypes.c_uint32
+    calls = ((lib.emu_world_body, [], BodyRow), (lib.emu_world_load, [ctypes.c_int], LoadRow),
+             (lib.emu_plant_attach, [ctypes.c_int], MotorRow))
+    for which, (call, lead, row) in enumerate(calls):
+        if ctypes.sizeof(row) != lib.emu_mirror_bytes(which):
+            raise RuntimeError('%s is %d bytes here and %d in world.h' % (
+                row.__name__, ctypes.sizeof(row), lib.emu_mirror_bytes(which)))
+        call.argtypes, call.restype = lead + [ctypes.POINTER(row)], None
+    return lib
+
+
 #: The heat step's row (world_emu.c's emu_heat_step): a thermal_load_t's fields in its order.
 HEAT_IN = ('afe_on', 'switching', 'duty_u', 'duty_v', 'duty_w', 'sq_u', 'sq_v', 'sq_w',
            'link_volts', 'speed_rpm', 'airspeed_m_s', 'link_amps', 't_dead_s',

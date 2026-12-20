@@ -26,8 +26,18 @@ _D, _U8, _U16, _U32, _U64, _P = (ctypes.c_double, ctypes.c_uint8, ctypes.c_uint1
                                  ctypes.c_uint64, ctypes.c_void_p)
 
 
+class JointRow(ctypes.Structure):
+
+    """native_joint_t: a joint's motor, the link it runs from, its current loop's gains and its drive's bounds."""
+
+    _fields_ = [(name, _D) for name in ('r', 'ld', 'lq', 'lambda', 'pole_pairs', 'vdc', 'kp', 'ki', 'i_max', 'i_trip')]
+
+
 def bound(lib):
-    """`lib` (a `native_board` library) with its calls typed."""
+    """`lib` (a `native_board` library) with its calls typed, the joint's size held to the C's."""
+    lib.native_joint_bytes.restype = _U32
+    if ctypes.sizeof(JointRow) != lib.native_joint_bytes():
+        raise RuntimeError('JointRow is %d bytes here and %d in native.h' % (ctypes.sizeof(JointRow), lib.native_joint_bytes()))
     lib.fake_char_us.argtypes = [_U32]
     lib.native_hand.argtypes = [_U8] * 3
     lib.native_afe.argtypes = [_D] * 5 + [_U32]
@@ -35,7 +45,7 @@ def bound(lib):
     lib.native_pilot.argtypes = [_D] * 3
     lib.native_imu.argtypes = [_P]
     lib.native_seconds.restype = _D
-    lib.native_body_attach.argtypes, lib.native_body_attach.restype = [_D] * 10, ctypes.c_int
+    lib.native_body_attach.argtypes, lib.native_body_attach.restype = [ctypes.POINTER(JointRow)], ctypes.c_int
     lib.native_body_reset.argtypes = [_D] * 3
     lib.native_body_pose.argtypes = [_D] * 3
     lib.native_body_status.argtypes = [_P]
@@ -57,9 +67,9 @@ def arm(lib, unit, flags, joint_idx, joint, vdc, afe):
     lib.fake_char_us(BUS_CHAR_US)
     bw = 2.0 * math.pi * FOC_BW_HZ
     i_max = max(SIL['i_max_scale'] * float(sz.amps), SIL['i_max_floor_a'])
-    return lib.native_body_attach(float(sz.r), INDUCTANCE_H, INDUCTANCE_H, float(sz.kt_motor) / (1.5 * POLE_PAIRS),
-                                  POLE_PAIRS, vdc, bw * INDUCTANCE_H, bw * float(sz.r), i_max,
-                                  float(SIL['ntc_trip_c']))
+    return lib.native_body_attach(JointRow(
+        float(sz.r), INDUCTANCE_H, INDUCTANCE_H, float(sz.kt_motor) / (1.5 * POLE_PAIRS), POLE_PAIRS, vdc,
+        bw * INDUCTANCE_H, bw * float(sz.r), i_max, float(SIL['ntc_trip_c'])))
 
 
 def _round(lib, plane, k, heard, said, imu, status):

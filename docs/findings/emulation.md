@@ -197,7 +197,7 @@ start and memory: [emulation_speed](emulation_speed.md). The board's findings:
   (`edge.LIMBS`) with parallel ankle mixing, pelvis IMU piping into the axis
   board's BNO085, 50 kHz TIM1 SVPWM + ADC1-3 FOC current regulation, 20-node
   thermal truth and 10 Mbit/s CRC-16 Modbus RTU `0x6E` setpoint frames per 1 ms
-  pass (`native_body_limb_tick`). Over 12 s of walking: 2.83 m forward, 2.38 deg
+  pass. Over 12 s of walking: 2.83 m forward, 2.38 deg
   tilt, 0 falls, 252 000 CRC-16 frames, 0 comm errors, 0 overruns, 0 faults
   (0.55x RT); cutting the master STO pilot trips all 21 hardware breaks without
   bypass (test_native_body).

@@ -700,54 +700,53 @@ uint32_t daq_triggers_per_record(const daq_t *d)
   return accumulate * decimate * shaped;
 }
 
-const char *daq_set_tone(daq_t *d, uint32_t hz, uint32_t rate_hz,
-                         int32_t amplitude, int32_t offset, uint8_t kind,
+const char *daq_set_tone(daq_t *d, const daq_tone_ask_t *ask,
                          uint32_t cycles_per_second, uint32_t now)
 {
   daq_tone_t *t = &d->tone;
   const char *why = NULL;
 
-  if (hz == 0U)
+  if (ask->hz == 0U)
   {
     t->on = false;
   }
-  else if (rate_hz == 0U)
+  else if (ask->rate_hz == 0U)
   {
     why = "a generator needs a sample rate to be anything at all";
   }
-  else if (kind > DAQ_TONE_RAMP)
+  else if (ask->kind > DAQ_TONE_RAMP)
   {
     why = "kind is 0 for a sine or 1 for a ramp";
   }
-  else if ((kind == DAQ_TONE_RAMP) && (amplitude < 2))
+  else if ((ask->kind == DAQ_TONE_RAMP) && (ask->amplitude < 2))
   {
     why = "a ramp counts up to `amplitude`, so it needs at least 2";
   }
-  else if ((kind == DAQ_TONE_SINE) && (hz > (rate_hz / 2U)))
+  else if ((ask->kind == DAQ_TONE_SINE) && (ask->hz > (ask->rate_hz / 2U)))
   {
     why = "a tone at or past half its own sample rate is an alias of "
           "something else - ask for a higher rate or a lower tone";
   }
   else
   {
-    t->kind = kind;
-    if (kind == DAQ_TONE_RAMP)
+    t->kind = ask->kind;
+    if (ask->kind == DAQ_TONE_RAMP)
     {
-      t->step = hz;
-      t->mod = amplitude;
+      t->step = ask->hz;
+      t->mod = ask->amplitude;
     }
     else
     {
-      const float step = TWO_PI_F * (float)hz / (float)rate_hz;
+      const float step = TWO_PI_F * (float)ask->hz / (float)ask->rate_hz;
 
       t->cos_step = cosf(step);
       t->sin_step = sinf(step);
       t->x = 1.0f;
       t->y = 0.0f;
-      t->amp = (float)amplitude;
+      t->amp = (float)ask->amplitude;
     }
-    t->offset = (float)offset;
-    t->cycles = cycles_per_second / rate_hz;
+    t->offset = (float)ask->offset;
+    t->cycles = cycles_per_second / ask->rate_hz;
     t->at = now;
     t->owed = 0U;
     t->n = 0U;

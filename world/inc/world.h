@@ -39,6 +39,9 @@ typedef struct
   float angle;        /**< joint: rad from hanging straight down, at the start */
   float torque;       /**< N m at the motor against positive turning, laid live: a page's stage */
 } world_load_t;
+/* The kind's word and ten floats, the body's nine: tools/emu/world.py and the emulator's
+   Coaxial63100_Rows.cs mirror both, and world_pmsm_t. */
+_Static_assert(sizeof(world_load_t) == ((1U + 10U) * sizeof(float)), "world_load_t moved");
 
 /** What the loads carry together. */
 typedef enum
@@ -62,6 +65,7 @@ typedef struct
   float period;       /**< vehicle: a kick's period, s; 0 pushes steadily (pedalling) */
   float duty;         /**< vehicle: the part of a period a kick pushes */
 } world_body_t;
+_Static_assert(sizeof(world_body_t) == ((1U + 9U) * sizeof(float)), "world_body_t moved");
 
 typedef struct
 {
@@ -105,6 +109,22 @@ typedef struct
   float         shaft;             /**< rad, mechanical, unwrapped */
   float         theta_was;         /**< the model's electrical angle last period */
 } world_plant_t;
+
+/** A board's motor as a host states it, in drive_model's terms: its PMSM and the link it runs
+    from; what it leaves out is drive_model's default. */
+typedef struct
+{
+  float r;            /**< ohm */
+  float ld;           /**< H */
+  float lq;           /**< H */
+  float lambda;       /**< V s */
+  float pole_pairs;
+  float j;            /**< kg m^2 */
+  float b;            /**< N m s */
+  float vdc;          /**< V */
+  float noise;        /**< current noise sd on each shunt, A */
+} world_pmsm_t;
+_Static_assert(sizeof(world_pmsm_t) == (9U * sizeof(float)), "world_pmsm_t moved");
 
 void world_plant_init(world_plant_t *p, world_t *w, uint8_t index,
                       const drive_model_params_t *motor);

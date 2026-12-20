@@ -1,7 +1,7 @@
 /** world_stand.c - A stand-in board's heat: the board's own observer beside its world's truth. */
 #include "world_stand.h"
 
-#include "daq.h"
+#include "world_drive.h"
 #include "world_sto.h"
 
 #include <math.h>
@@ -38,8 +38,7 @@ static void lay(world_stand_t *b)
   world_heat_base(&b->truth, &b->record.cfg);
 }
 
-void world_stand_init(int i, int app, float winding_k_per_w, float winding_j_per_k,
-                      float r_phase, float start_c, float noise_k, uint32_t seed)
+void world_stand_init(int i, int app, const world_stand_start_t *start)
 {
   world_stand_t *b = at(i);
   thermal_cfg_t cfg;
@@ -49,19 +48,19 @@ void world_stand_init(int i, int app, float winding_k_per_w, float winding_j_per
   {
     (void)memset(b, 0, sizeof(*b));
     thermal_defaults(&cfg);
-    thermal_run_winding(&cfg, winding_k_per_w, winding_j_per_k);
-    thermal_init(&b->record, &cfg, start_c);
+    thermal_run_winding(&cfg, start->winding_k_per_w, start->winding_j_per_k);
+    thermal_init(&b->record, &cfg, start->start_c);
     b->app = (thermal_app_t)app;
     thermal_application(&cfg, b->app);
     thermal_losses(&loss);
-    loss.r_phase = r_phase;
-    thermal_run_init(&b->run, &cfg, &loss, start_c);
-    world_heat_init(&b->truth, start_c);
-    b->truth.loss.r_phase = r_phase;
+    loss.r_phase = start->r_phase;
+    thermal_run_init(&b->run, &cfg, &loss, start->start_c);
+    world_heat_init(&b->truth, start->start_c);
+    b->truth.loss.r_phase = start->r_phase;
     world_heat_base(&b->truth, &b->record.cfg);
     world_heat_application(&b->truth, b->app);
-    b->noise = (seed != 0U) ? seed : 0x9E3779B9U;
-    b->noise_k = noise_k;
+    b->noise = (start->seed != 0U) ? start->seed : 0x9E3779B9U;
+    b->noise_k = start->noise_k;
     b->seen.mcu_c = NAN;
     b->seen.afe_c = NAN;
     b->seen.ntc_c = NAN;
@@ -622,28 +621,12 @@ void stand_daq_init(stand_daq_t *mem, uint8_t *ring, uint32_t bytes)
   daq_set_ladder(&mem->daq, &ladder);
 }
 
-void stand_daq_begin(stand_daq_t *mem, const uint8_t *order, uint8_t fields, uint16_t accumulate,
-                     uint16_t decimate, uint32_t interval_cycles, uint8_t pins,
-                     uint16_t sensors, uint32_t records, int adapt)
+void stand_daq_begin(stand_daq_t *mem, const daq_task_t *task)
 {
-  daq_task_t task;
+  daq_task_t laid = *task;
 
-  const uint8_t capped = (fields <= DAQ_MAX_CHANNELS) ? fields : DAQ_MAX_CHANNELS;
-
-  (void)memset(&task, 0, sizeof(task));
-  task.fields = capped;
-  if ((order != NULL) && (capped > 0U))
-  {
-    (void)memcpy(task.order, order, capped);
-  }
-  task.accumulate = accumulate;
-  task.decimate = decimate;
-  task.interval_cycles = interval_cycles;
-  task.pins = pins;
-  task.sensors = sensors;
-  task.records = records;
-  task.adapt = adapt != 0;
-  daq_begin(&mem->daq, &task);
+  laid.fields = (laid.fields <= DAQ_MAX_CHANNELS) ? laid.fields : DAQ_MAX_CHANNELS;
+  daq_begin(&mem->daq, &laid);
 }
 
 int stand_daq_start(stand_daq_t *mem, uint32_t now)
@@ -679,11 +662,10 @@ const char *stand_daq_set_rung(stand_daq_t *mem, uint8_t rung, uint16_t boxcar,
   return said;
 }
 
-const char *stand_daq_set_tone(stand_daq_t *mem, uint32_t hz, uint32_t rate_hz, int32_t amplitude,
-                               int32_t offset, uint8_t kind, uint32_t cycles_per_second,
-                               uint32_t now)
+const char *stand_daq_set_tone(stand_daq_t *mem, const daq_tone_ask_t *ask,
+                               uint32_t cycles_per_second, uint32_t now)
 {
-  return daq_set_tone(&mem->daq, hz, rate_hz, amplitude, offset, kind, cycles_per_second, now);
+  return daq_set_tone(&mem->daq, ask, cycles_per_second, now);
 }
 
 int stand_daq_tone_on(const stand_daq_t *mem)
@@ -781,3 +763,10 @@ void stand_daq_state(const stand_daq_t *mem, uint32_t *out)
   out[14] = (d->chain.decimate != 0U) ? d->chain.decimate : 1U;
 }
 
+uint32_t stand_mirror_bytes(uint32_t which)
+{
+  static const uint32_t bytes[] = { (uint32_t)sizeof(world_stand_start_t), (uint32_t)sizeof(daq_task_t),
+                                    (uint32_t)sizeof(daq_tone_ask_t), (uint32_t)sizeof(world_drives_t) };
+
+  return (which < (sizeof(bytes) / sizeof(bytes[0]))) ? bytes[which] : 0U;
+}

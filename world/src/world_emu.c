@@ -1,8 +1,9 @@
 /** world_emu.c - One world and a plant a board, flat, for the emulator's bridge to call. */
 
 /* A process's world: board/emu/Coaxial63100_Plant.cs loads this library once per Renode and
-   each emulated board steps its own plant on it, so a limb's boards share one body. Scalars
-   in, scalars out: nothing for P/Invoke to marshal but floats. */
+   each emulated board steps its own plant on it, so a limb's boards share one body. Scalars,
+   rows of floats and world.h's own structs in, their bytes as C lays them: nothing for P/Invoke
+   to marshal. */
 #include "world.h"
 #include "world_heat.h"
 #include "world_parts.h"
@@ -14,16 +15,14 @@
 /* m/s2, machine/library/world.toml's g_m_s2, till a world's file states its own. */
 #define EMU_DEFAULT_GRAVITY 9.81f
 
+uint32_t emu_mirror_bytes(uint32_t which);
 void    emu_world_reset(int motors);
-void    emu_world_body(int kind, float mass, float gravity, float slope, float crr, float cda,
-                       float rho, float rider, float period, float duty);
-void    emu_world_load(int i, int kind, float gear, float inertia, float mass, float arm,
-                       float damping, float k_drag, float k_thrust, float radius, float angle);
+void    emu_world_body(const world_body_t *body);
+void    emu_world_load(int i, const world_load_t *load);
 void    emu_world_drag(int i, float k_drag, float torque);
 void    emu_world_model(int i, float j, float b, float load);
 void    emu_plant_reset(int i);
-void    emu_plant_attach(int i, float r, float ld, float lq, float lambda, float pole_pairs,
-                         float j, float b, float vdc, float noise);
+void    emu_plant_attach(int i, const world_pmsm_t *motor);
 void    emu_plant_step(int i, float d0, float d1, float d2, int driven, float ts, float *out);
 void    emu_world_motor(int i, float shaft, float speed);
 void    emu_world_advance(double t);
@@ -73,6 +72,15 @@ static struct
   world_bno085_t bno085[WORLD_MOTORS];
 } s;
 
+/** How many bytes a host's mirror `which` has here: the body, a load, a motor; 0 past them. */
+uint32_t emu_mirror_bytes(uint32_t which)
+{
+  static const uint32_t bytes[] = { (uint32_t)sizeof(world_body_t), (uint32_t)sizeof(world_load_t),
+                                    (uint32_t)sizeof(world_pmsm_t) };
+
+  return (which < (sizeof(bytes) / sizeof(bytes[0]))) ? bytes[which] : 0U;
+}
+
 /** A fresh world of `motors` loads, all free, on the ground. */
 void emu_world_reset(int motors)
 {
@@ -89,42 +97,20 @@ void emu_world_reset(int motors)
   world_init(&s.world);
 }
 
-void emu_world_body(int kind, float mass, float gravity, float slope, float crr, float cda,
-                    float rho, float rider, float period, float duty)
+/** The body the loads carry. */
+void emu_world_body(const world_body_t *body)
 {
-  world_body_t *b = &s.world.body;
-
-  b->kind = (uint8_t)kind;
-  b->mass = mass;
-  b->gravity = gravity;
-  b->slope = slope;
-  b->crr = crr;
-  b->cda = cda;
-  b->rho = rho;
-  b->rider = rider;
-  b->period = period;
-  b->duty = duty;
+  s.world.body = *body;
 }
 
-void emu_world_load(int i, int kind, float gear, float inertia, float mass, float arm,
-                    float damping, float k_drag, float k_thrust, float radius, float angle)
+/** Board `i`'s load as it stands, no torque laid on it yet: what emu_world_model goes back to. */
+void emu_world_load(int i, const world_load_t *load)
 {
   if ((i >= 0) && (i < (int)WORLD_MOTORS))
   {
-    world_load_t *l = &s.world.load[i];
-
-    l->kind = (uint8_t)kind;
-    l->gear = gear;
-    l->inertia = inertia;
-    l->mass = mass;
-    l->arm = arm;
-    l->damping = damping;
-    l->k_drag = k_drag;
-    l->k_thrust = k_thrust;
-    l->radius = radius;
-    l->angle = angle;
-    l->torque = 0.0f;
-    s.load0[i] = *l;
+    s.load0[i] = *load;
+    s.load0[i].torque = 0.0f;
+    s.world.load[i] = s.load0[i];
   }
 }
 
@@ -193,25 +179,24 @@ void emu_plant_reset(int i)
 }
 
 /** Board `i`'s motor, in drive_model's terms: its PMSM, the link it runs from. */
-void emu_plant_attach(int i, float r, float ld, float lq, float lambda, float pole_pairs,
-                      float j, float b, float vdc, float noise)
+void emu_plant_attach(int i, const world_pmsm_t *motor)
 {
   if ((i >= 0) && (i < (int)WORLD_MOTORS))
   {
     drive_model_params_t p;
 
     drive_model_defaults(&p);
-    p.r = r;
-    p.ld = ld;
-    p.lq = lq;
-    p.lambda = lambda;
-    p.pole_pairs = pole_pairs;
-    p.j = j;
-    p.b = b;
-    p.vdc = vdc;
-    p.noise = noise;
-    s.j0[i] = j;
-    s.b0[i] = b;
+    p.r = motor->r;
+    p.ld = motor->ld;
+    p.lq = motor->lq;
+    p.lambda = motor->lambda;
+    p.pole_pairs = motor->pole_pairs;
+    p.j = motor->j;
+    p.b = motor->b;
+    p.vdc = motor->vdc;
+    p.noise = motor->noise;
+    s.j0[i] = motor->j;
+    s.b0[i] = motor->b;
     world_plant_init(&s.plant[i], &s.world, (uint8_t)i, &p);
     s.attached[i] = true;
   }

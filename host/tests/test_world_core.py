@@ -13,7 +13,7 @@ from coaxial.model.inverter import GATE_UVLO_V
 from coaxial.simulated.values import DCBUS_V
 from tools.cores.build import build, find_cc
 from coaxial.model.thermal_app import APPLICATIONS
-from tools.emu.world import INCLUDES, SOURCES, heat_row
+from tools.emu.world import INCLUDES, SOURCES, BodyRow, LoadRow, MotorRow, heat_row, typed
 
 from test_modbus_core import Report
 
@@ -26,12 +26,9 @@ MOTOR = (0.05, 20e-6, 25e-6, 5e-3, 7.0, 2e-5, 0.0, 24.0, 0.0)
 
 
 def library():
-    lib = ctypes.CDLL(build(find_cc(), SOURCES, INCLUDES, 'world')[0])
+    lib = typed(ctypes.CDLL(build(find_cc(), SOURCES, INCLUDES, 'world')[0]))
     f, i, d = ctypes.c_float, ctypes.c_int, ctypes.c_double
     lib.emu_world_reset.argtypes = [i]
-    lib.emu_world_body.argtypes = [i] + [f] * 9
-    lib.emu_world_load.argtypes = [i, i] + [f] * 9
-    lib.emu_plant_attach.argtypes = [i] + [f] * 9
     lib.emu_plant_step.argtypes = [i, f, f, f, i, f, ctypes.POINTER(f)]
     lib.emu_plant_state.argtypes = [i, ctypes.POINTER(f)]
     lib.emu_world_state.argtypes = [ctypes.POINTER(f)]
@@ -64,9 +61,9 @@ def test_a_joint_swings_as_a_pendulum(report, lib):
     the rotor's inertia reflected through the gear."""
     gear, inertia, mass, arm = 50.0, 0.02, 1.0, 0.2
     lib.emu_world_reset(1)
-    lib.emu_world_body(GROUND, 0.0, G, 0, 0, 0, 0, 0, 0, 0)
-    lib.emu_world_load(0, JOINT, gear, inertia, mass, arm, 0.0, 0, 0, 0, math.radians(10))
-    lib.emu_plant_attach(0, *MOTOR)
+    lib.emu_world_body(BodyRow(GROUND, 0.0, G, 0, 0, 0, 0, 0, 0, 0))
+    lib.emu_world_load(0, LoadRow(JOINT, gear, inertia, mass, arm, 0.0, 0, 0, 0, math.radians(10)))
+    lib.emu_plant_attach(0, MotorRow(*MOTOR))
     trace = coast(lib, 0, 3.0)
     crossings = [k for k in range(1, len(trace)) if trace[k - 1] > 0 >= trace[k]]
     period = (crossings[-1] - crossings[0]) * TS / (len(crossings) - 1) if len(crossings) > 1 else 0
@@ -81,10 +78,10 @@ def test_a_vehicle_rolls_back_down_its_slope(report, lib):
     inertia added through the gear."""
     gear, radius, mass, slope = 10.0, 0.3, 100.0, math.atan(0.05)
     lib.emu_world_reset(2)
-    lib.emu_world_body(VEHICLE, mass, G, slope, 0, 0, 1.2, 0, 0, 0)
+    lib.emu_world_body(BodyRow(VEHICLE, mass, G, slope, 0, 0, 1.2, 0, 0, 0))
     for unit in (0, 1):
-        lib.emu_world_load(unit, WHEEL, gear, 0.0, 0, 0, 0.0, 0, 0, radius, 0)
-        lib.emu_plant_attach(unit, *MOTOR)
+        lib.emu_world_load(unit, LoadRow(WHEEL, gear, 0.0, 0, 0, 0.0, 0, 0, radius, 0))
+        lib.emu_plant_attach(unit, MotorRow(*MOTOR))
     out, state = (ctypes.c_float * 4)(), (ctypes.c_float * 3)()
     for _ in range(int(1.0 / TS)):
         for unit in (0, 1):
@@ -102,9 +99,9 @@ def test_a_lift_climbs_on_its_thrust(report, lib):
     weight it stays on the ground."""
     k_thrust, mass = 2e-5, 2.0
     lib.emu_world_reset(4)
-    lib.emu_world_body(LIFT, mass, G, 0, 0, 0, 0, 0, 0, 0)
+    lib.emu_world_body(BodyRow(LIFT, mass, G, 0, 0, 0, 0, 0, 0, 0))
     for unit in range(4):
-        lib.emu_world_load(unit, ROTOR, 1.0, 1e-4, 0, 0, 0.0, 0, k_thrust, 0, 0)
+        lib.emu_world_load(unit, LoadRow(ROTOR, 1.0, 1e-4, 0, 0, 0.0, 0, k_thrust, 0, 0))
     body = (ctypes.c_float * 5)()
     omega = math.sqrt(2 * mass * G / (4 * k_thrust))
     for unit in range(4):
@@ -299,9 +296,9 @@ def test_the_model_parameters_laid_live(report, lib):
     """emu_world_model updates J, b and load live: a load torque decelerates the coasting rotor,
     and J sets the effective inertia without the bench's flywheel."""
     lib.emu_world_reset(1)
-    lib.emu_world_body(GROUND, 0.0, G, 0, 0, 0, 0, 0, 0, 0)
-    lib.emu_world_load(0, ROTOR, 1.0, 8e-3, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0)
-    lib.emu_plant_attach(0, *MOTOR)
+    lib.emu_world_body(BodyRow(GROUND, 0.0, G, 0, 0, 0, 0, 0, 0, 0))
+    lib.emu_world_load(0, LoadRow(ROTOR, 1.0, 8e-3, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0))
+    lib.emu_plant_attach(0, MotorRow(*MOTOR))
     lib.emu_world_model(0, ctypes.c_float(2e-5), ctypes.c_float(1e-5), ctypes.c_float(0.02))
     out, state = (ctypes.c_float * 4)(), (ctypes.c_float * 3)()
     lib.emu_plant_step(0, 0.5, 0.5, 0.5, 0, TS, out)
@@ -398,10 +395,11 @@ def test_world_drives_pass_matches_serial(report, _lib):
     c_spd = (ctypes.c_float * 4)(*speeds)
     c_out = (ctypes.c_double * 20)()
     c_tr = (ctypes.c_uint32 * 4)()
+    told = stand.Drives(c_slots, c_moe, c_sup, c_spd, c_out, c_tr)
     ser_out = (ctypes.c_double * 5)()
     apart = 0
     for _ in range(8):
-        slib.world_drives_pass(4, c_slots, periods, c_moe, c_sup, c_spd, c_out, c_tr)
+        slib.world_drives_pass(told, 4, periods)
         for k, slot in enumerate(ser_slots):
             tr = slib.world_drive_pass(slot, periods, bool(c_moe[k]), bool(c_sup[k]), speeds[k], ser_out)
             apart += (tr != c_tr[k]) or any(ser_out[j] != c_out[5 * k + j] for j in range(5))
@@ -410,7 +408,7 @@ def test_world_drives_pass_matches_serial(report, _lib):
     slib.world_drive_init(49, ts)
     d_moe, d_sup, d_spd = (ctypes.c_uint8 * 2)(1, 1), (ctypes.c_uint8 * 2)(1, 1), (ctypes.c_float * 2)(200.0, 200.0)
     d_out, d_tr = (ctypes.c_double * 10)(), (ctypes.c_uint32 * 2)()
-    slib.world_drives_pass(2, dup_slots, periods, d_moe, d_sup, d_spd, d_out, d_tr)
+    slib.world_drives_pass(stand.Drives(dup_slots, d_moe, d_sup, d_spd, d_out, d_tr), 2, periods)
     for k in range(2):
         tr = slib.world_drive_pass(49, periods, True, True, 200.0, ser_out)
         apart += (tr != d_tr[k]) or any(ser_out[j] != d_out[5 * k + j] for j in range(5))

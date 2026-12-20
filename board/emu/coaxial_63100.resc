@@ -18,6 +18,7 @@ include @board/emu/RS485_Adapter.cs
 include @board/emu/Coaxial63100_A1335.cs
 include @board/emu/Coaxial63100_BNO085.cs
 include @board/emu/Coaxial63100_TIM1.cs
+include @board/emu/Coaxial63100_Rows.cs
 include @board/emu/Coaxial63100_Plant.cs
 include @board/emu/Coaxial63100_STO.cs
 include @board/emu/Coaxial63100_TIM7.cs

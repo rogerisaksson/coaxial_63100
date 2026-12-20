@@ -36,8 +36,9 @@ EXPORT = FAST + (['-Wl,--export-all-symbols'] if os.name == 'nt' else [])
 #: The slots a process holds (WORLD_STANDS).
 SLOTS = 64
 
-#: A window's sensor words, DAQ_MAX_SENSORS fields of DAQ_SENSOR_WORDS (daq.h), and a live read's: ten fields of four.
-DAQ_SENSORS, DAQ_SLOTS = 20, 40
+#: The fields a task carries at most (daq.h's DAQ_MAX_CHANNELS); a window's sensor words, DAQ_MAX_SENSORS fields of
+#: DAQ_SENSOR_WORDS, and a live read's: ten fields of four.
+DAQ_FIELDS, DAQ_SENSORS, DAQ_SLOTS = 10, 20, 40
 
 #: world_stand_run's row (WORLD_STAND_IN), in order.
 ROW = ('afe_on', 'switching', 'duty_u', 'duty_v', 'duty_w', 'amps_u', 'amps_v', 'amps_w',
@@ -75,10 +76,45 @@ _I, _F, _U, _P, _U8, _U16 = ctypes.c_int, ctypes.c_float, ctypes.c_uint32, ctype
 _FP = ctypes.POINTER(ctypes.c_float)
 
 
+class Start(ctypes.Structure):
+
+    """world_stand_start_t: what a slot starts from."""
+
+    _fields_ = [(name, _F) for name in ('winding_k_per_w', 'winding_j_per_k', 'r_phase', 'start_c', 'noise_k')] + [('seed', _U)]
+
+
+class Task(ctypes.Structure):
+
+    """daq_task_t."""
+
+    _fields_ = [('fields', _U8), ('order', _U8 * DAQ_FIELDS), ('accumulate', _U16), ('decimate', _U16), ('interval_cycles', _U),
+                ('pins', _U8), ('sensors', _U16), ('records', _U), ('adapt', ctypes.c_bool)]
+
+
+class ToneAsk(ctypes.Structure):
+
+    """daq_tone_ask_t."""
+
+    _fields_ = [('hz', _U), ('rate_hz', _U), ('amplitude', ctypes.c_int32), ('offset', ctypes.c_int32), ('kind', _U8),
+                ('spare', _U8 * 3)]
+
+
+class Drives(ctypes.Structure):
+
+    """world_drives_t: a parallel pass's rows, its arrays kept by it."""
+
+    _fields_ = [('slots', ctypes.POINTER(_I)), ('moe', ctypes.POINTER(_U8)), ('supplied', ctypes.POINTER(_U8)), ('speeds', _FP),
+                ('out', ctypes.POINTER(ctypes.c_double)), ('tripped', ctypes.POINTER(_U))]
+
+
+#: The structs the C is handed, in stand_mirror_bytes' order (`library`).
+MIRRORS = (Start, Task, ToneAsk, Drives)
+
+
 def _typed_stand(lib):
     """The stand-in's heat's calls typed."""
     i, f, u, fp = _I, _F, _U, _FP
-    lib.world_stand_init.argtypes = [i, i, f, f, f, f, f, u]
+    lib.world_stand_init.argtypes = [i, i, ctypes.POINTER(Start)]
     lib.world_stand_envelope.argtypes = [i, fp, u, f, f, f]
     lib.world_stand_room.argtypes = [i, f, f, f]
     lib.world_stand_application.argtypes = [i, i]
@@ -109,9 +145,7 @@ def _typed_drives(lib):
     lib.world_drive_pass.argtypes = [i, u, ctypes.c_bool, ctypes.c_bool, f,
                                     dp]
     lib.world_drive_pass.restype = u
-    lib.world_drives_pass.argtypes = [i, ctypes.POINTER(i), u, ctypes.POINTER(u8),
-                                      ctypes.POINTER(u8), fp, dp,
-                                      ctypes.POINTER(u)]
+    lib.world_drives_pass.argtypes = [ctypes.POINTER(Drives), i, u]
     lib.world_drives_pass.restype = None
     lib.world_drive_read.argtypes = [i, dp]
     lib.world_drive_read.restype = i
@@ -138,7 +172,7 @@ def _typed_daq(lib):
     lib.stand_sto_step.argtypes = [p, f, fp, i, fp]
     lib.stand_daq_bytes.restype = u
     lib.stand_daq_init.argtypes = [p, ctypes.POINTER(u8), u]
-    lib.stand_daq_begin.argtypes = [p, ctypes.POINTER(u8), u8, u16, u16, u, u8, u16, u, i]
+    lib.stand_daq_begin.argtypes = [p, ctypes.POINTER(Task)]
     lib.stand_daq_start.argtypes = [p, u]
     lib.stand_daq_start.restype = i
     lib.stand_daq_stop.argtypes = [p]
@@ -146,7 +180,7 @@ def _typed_daq(lib):
     lib.stand_daq_set_filter.restype = ctypes.c_char_p
     lib.stand_daq_set_rung.argtypes = [p, u8, u16, fp, u8, u16]
     lib.stand_daq_set_rung.restype = ctypes.c_char_p
-    lib.stand_daq_set_tone.argtypes = [p, u, u, i32, i32, u8, u, u]
+    lib.stand_daq_set_tone.argtypes = [p, ctypes.POINTER(ToneAsk), u, u]
     lib.stand_daq_set_tone.restype = ctypes.c_char_p
     lib.stand_daq_tone_on.argtypes = [p]
     lib.stand_daq_tone_on.restype = i
@@ -167,8 +201,13 @@ def _typed_daq(lib):
 
 @functools.lru_cache(maxsize=None)
 def library():
-    """The stand-in's C, built and typed once a process."""
+    """The stand-in's C, built and typed once a process, its structs' sizes held to MIRRORS'."""
     lib = ctypes.CDLL(cached(SOURCES, INCLUDES, 'stand', EXPORT)[0])
+    lib.stand_mirror_bytes.argtypes, lib.stand_mirror_bytes.restype = [_U], _U
+    for which, mirror in enumerate(MIRRORS):
+        if ctypes.sizeof(mirror) != lib.stand_mirror_bytes(which):
+            raise RuntimeError('%s is %d bytes here and %d in C' % (
+                mirror.__name__, ctypes.sizeof(mirror), lib.stand_mirror_bytes(which)))
     for typed in (_typed_stand, _typed_drives, _typed_daq):
         typed(lib)
     return lib
@@ -196,12 +235,13 @@ ANGLE_WRAP = 60.0 * math.tau
 
 
 def _batch(rotors, ids, slots):
-    """What a pass over `rotors` is told and answered in, laid once for them, their `ids` and `slots`: their number, the
-    C's call, its arrays, the drives' locks in the slots' order."""
+    """What a pass over `rotors` is told and answered in, laid once for them, their `ids` and `slots`: the C's call, its
+    rows (`Drives`) and those the pass reads and writes, the drives' locks in the slots' order."""
     n = len(rotors)
-    return (ids, slots, library().world_drives_pass, (ctypes.c_int * n)(*slots),
-            (ctypes.c_uint8 * n)(), (ctypes.c_uint8 * n)(*([1] * n)), (ctypes.c_float * n)(), (ctypes.c_double * (5 * n))(),
-            (ctypes.c_uint32 * n)(), tuple(r['rig'].board.drive._lock for r in sorted(rotors, key=lambda r: r['slot'])))
+    moe, speeds, out, tripped = (_U8 * n)(), (_F * n)(), (ctypes.c_double * (5 * n))(), (_U * n)()
+    drives = Drives((_I * n)(*slots), moe, (_U8 * n)(*([1] * n)), speeds, out, tripped)
+    return (ids, slots, library().world_drives_pass, ctypes.byref(drives), moe, speeds, out, tripped,
+            tuple(r['rig'].board.drive._lock for r in sorted(rotors, key=lambda r: r['slot'])))
 
 
 def drives_pass(rotors, periods, tick_s, faults):
@@ -212,7 +252,7 @@ def drives_pass(rotors, periods, tick_s, faults):
     batch, ids, slots_py = rotors[0].get('_batch'), tuple(map(id, rotors)), tuple([r['slot'] for r in rotors])
     if batch is None or batch[0] != ids or batch[1] != slots_py:
         batch = rotors[0]['_batch'] = _batch(rotors, ids, slots_py)
-    _ids, _slots, fn, slots, moe, supplied, speeds, out, tripped, locks = batch
+    _ids, _slots, fn, drives, moe, speeds, out, tripped, locks = batch
     for k, r in enumerate(rotors):
         moe[k] = 0 if r['cut'] else 1
         speeds[k] = r['ask']
@@ -223,7 +263,7 @@ def drives_pass(rotors, periods, tick_s, faults):
             lock.acquire()
             held += 1
         with DRIVES_LOCK:
-            fn(n, slots, periods, moe, supplied, speeds, out, tripped)
+            fn(drives, n, periods)
     finally:
         for lock in locks[:held]:
             lock.release()
@@ -281,10 +321,9 @@ class DaqCore:
         lib.stand_daq_init(self._mem, self._ring, ring_bytes)
 
     def begin(self, order, accumulate, decimate, interval_cycles, pins, sensors, records, *, adapt):
-        arr = (ctypes.c_uint8 * len(order))(*order)
-        self._lib.stand_daq_begin(self._mem, arr, len(order), int(accumulate), int(decimate),
-                                  int(interval_cycles), int(pins), int(sensors), int(records),
-                                  1 if adapt else 0)
+        self._lib.stand_daq_begin(self._mem, Task(
+            fields=len(order), order=(_U8 * DAQ_FIELDS)(*order[:DAQ_FIELDS]), accumulate=int(accumulate), decimate=int(decimate),
+            interval_cycles=int(interval_cycles), pins=int(pins), sensors=int(sensors), records=int(records), adapt=bool(adapt)))
 
     def start(self, now):
         return bool(self._lib.stand_daq_start(self._mem, int(now)))
@@ -303,9 +342,8 @@ class DaqCore:
         return why.decode() if why else None
 
     def set_tone(self, hz, rate_hz, amplitude, offset, kind, cycles_per_second, now):
-        why = self._lib.stand_daq_set_tone(self._mem, int(hz), int(rate_hz), int(amplitude),
-                                           int(offset), int(kind), int(cycles_per_second),
-                                           int(now))
+        ask = ToneAsk(hz=int(hz), rate_hz=int(rate_hz), amplitude=int(amplitude), offset=int(offset), kind=int(kind))
+        why = self._lib.stand_daq_set_tone(self._mem, ask, int(cycles_per_second), int(now))
         return why.decode() if why else None
 
     def tone_on(self):

@@ -109,9 +109,9 @@ class SimulatedThermal(ThermalControl):
         self._out_buf = (ctypes.c_float * 3)()
         self._lock = freed_on_fork(threading.RLock())     # freed in a forked child, as the drive's is
         name = self._resolve(situation)
-        self._lib.world_stand_init(self._slot, thermal_app.APPLICATIONS.index(self._app),
-                                   self.WINDING_K_PER_W, self.WINDING_J_PER_K, self.WINDING_R,
-                                   self.SITUATIONS[name]['ambient'], self.NOISE_K, seed)
+        self._lib.world_stand_init(self._slot, thermal_app.APPLICATIONS.index(self._app), stand.Start(
+            winding_k_per_w=self.WINDING_K_PER_W, winding_j_per_k=self.WINDING_J_PER_K, r_phase=self.WINDING_R,
+            start_c=self.SITUATIONS[name]['ambient'], noise_k=self.NOISE_K, seed=seed))
         self._lib.world_stand_every(self._slot, int(round(self._every_s * 1000.0)))
         self._lay_envelope()
         self._tour = situation == 'tour'

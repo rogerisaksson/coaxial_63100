@@ -43,7 +43,7 @@ bool bno085_interrupt(void);
 void bno085_tick(void);
 void native_imu(const double *readings);
 
-/* native_body.c: coupled rigid-body electrical PMSM plant and Modbus RTU tick. */
+/* native_body.c: coupled rigid-body electrical PMSM plant. */
 void native_body_clear(void);
 bool native_body_is_attached(void);
 void native_body_step(float d0, float d1, float d2, bool driven, float ts, float *got);
@@ -53,21 +53,29 @@ double native_afe_v_per_a(void);
 double native_ntc_celsius(void);
 void native_run_to(uint64_t us);
 
-/* native_body.c: what the host's body binds - the joint attached, posed, reset and ticked. */
-int native_body_attach(double r, double ld, double lq, double lambda, double pole_pairs,
-                       double vdc, double kp, double ki, double i_max, double i_trip);
+/* native_body.c: what the host's body binds - the joint attached, posed and reset. The joint: its
+   motor, the link it runs from, the current loop's gains and the drive's bounds. */
+typedef struct
+{
+  double r;            /* ohm */
+  double ld;           /* H */
+  double lq;           /* H */
+  double lambda;       /* V s */
+  double pole_pairs;
+  double vdc;          /* V */
+  double kp;           /* the current loop's, V/A and V/(A s) */
+  double ki;
+  double i_max;        /* A */
+  double i_trip;       /* A */
+} native_joint_t;
+_Static_assert(sizeof(native_joint_t) == 80U, "native_joint_t is 80 bytes: sil_node.py mirrors it");
+
+uint32_t native_joint_bytes(void);
+int native_body_attach(const native_joint_t *joint);
 void native_body_pose(double theta_mech, double omega_mech, double vdc);
 double native_body_torque(void);
 void native_body_status(double *out);
 void native_body_reset(double theta_mech, double omega_mech, double vdc);
-double native_body_tick(uint8_t unit, int32_t iq_ma, double theta_mech, double omega_mech,
-                        double vdc, uint64_t target_us, int32_t *err_out);
-void native_body_limb_tick(double (*const *ticks)(uint8_t unit, int32_t iq_ma, double theta_mech,
-                                                  double omega_mech, double vdc, uint64_t target_us,
-                                                  int32_t *err_out),
-                           int count, const uint8_t *units, const int32_t *iq_ma,
-                           const double *theta, const double *omega, double vdc,
-                           uint64_t target_us, double *torques, int32_t *errs);
 
 /* native_host.c: what the host's ctypes binds (tools/cores/native_board.py) - the front end,
    the world and its room, the heat's clock, the pilot, the link, the shaft, the handover slot,

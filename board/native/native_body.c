@@ -1,11 +1,10 @@
-/** native_body.c - Coupled rigid-body PMSM plant and Modbus RTU tick for `native://` body SIL. */
+/** native_body.c - Coupled rigid-body PMSM plant for `native://` body SIL. */
 
 #include "board.h"
 #include "board_drive.h"
 #include "board_power.h"
 #include "board_units.h"
 #include "fake.h"
-#include "modbus_crc.h"
 #include "native.h"
 
 #include <limits.h>
@@ -18,8 +17,6 @@
 #define NB_STO_SETTLE_US 25000U
 /* The speed ramp's acceleration asked, rad/s^2 in thousandths: 2e6 rad/s^2, no bound on a joint. */
 #define NB_ACCEL_MOST_MILLI 2000000000
-/* DRIVE_OP_SETPOINT's frame: unit, 0x6E, device, op, setpoint, four bytes of value, two of CRC. */
-#define NB_SETPOINT_FRAME 11U
 
 static uint32_t nb_round_u32(double x)
 {
@@ -136,36 +133,41 @@ void native_body_step(float d0, float d1, float d2, bool driven, float ts, float
   }
 }
 
+/** How many bytes a host's mirror of the joint has here. */
+uint32_t native_joint_bytes(void)
+{
+  return (uint32_t)sizeof(native_joint_t);
+}
+
 /** Wire this board to a coupled rigid-body joint (MuJoCo): configure the electrical PMSM,
     span and zero the phase shunts, settle the STO interlock on the pilot, arm MOE and enter
     50 kHz FOC DRIVE_HOLD without bypassing the hardware break. */
-int native_body_attach(double r, double ld, double lq, double lambda, double pole_pairs,
-                       double vdc, double kp, double ki, double i_max, double i_trip)
+int native_body_attach(const native_joint_t *joint)
 {
   (void)memset(&b, 0, sizeof b);
   drive_model_defaults(&b.motor.p);
-  b.motor.p.r = (float)r;
-  b.motor.p.ld = (float)ld;
-  b.motor.p.lq = (float)lq;
-  b.motor.p.lambda = (float)lambda;
-  b.motor.p.pole_pairs = (float)pole_pairs;
-  b.motor.p.vdc = (float)vdc;
+  b.motor.p.r = (float)joint->r;
+  b.motor.p.ld = (float)joint->ld;
+  b.motor.p.lq = (float)joint->lq;
+  b.motor.p.lambda = (float)joint->lambda;
+  b.motor.p.pole_pairs = (float)joint->pole_pairs;
+  b.motor.p.vdc = (float)joint->vdc;
   b.motor.p.noise = 0.0f;
   b.motor.p.sub = 1U;
   drive_model_init(&b.motor);
-  native_body_set_motor(pole_pairs, vdc);
+  native_body_set_motor(joint->pole_pairs, joint->vdc);
   b.attached = true;
 
-  (void)Board_CalSetParam(BOARD_CAL_MOTOR_R_UOHM, nb_round_u32(r * 1e6));
-  (void)Board_CalSetParam(BOARD_CAL_MOTOR_LD_NH, nb_round_u32(ld * 1e9));
-  (void)Board_CalSetParam(BOARD_CAL_MOTOR_LQ_NH, nb_round_u32(lq * 1e9));
-  (void)Board_CalSetParam(BOARD_CAL_MOTOR_LAMBDA_UVS, nb_round_u32(lambda * 1e6));
-  (void)Board_CalSetParam(BOARD_CAL_MOTOR_POLE_PAIRS, nb_round_u32(pole_pairs));
-  (void)Board_CalSetParam(BOARD_CAL_DRV_KP_MV_PER_A, nb_round_u32(kp * 1e3));
-  (void)Board_CalSetParam(BOARD_CAL_DRV_KI_V_PER_AS, nb_round_u32(ki));
+  (void)Board_CalSetParam(BOARD_CAL_MOTOR_R_UOHM, nb_round_u32(joint->r * 1e6));
+  (void)Board_CalSetParam(BOARD_CAL_MOTOR_LD_NH, nb_round_u32(joint->ld * 1e9));
+  (void)Board_CalSetParam(BOARD_CAL_MOTOR_LQ_NH, nb_round_u32(joint->lq * 1e9));
+  (void)Board_CalSetParam(BOARD_CAL_MOTOR_LAMBDA_UVS, nb_round_u32(joint->lambda * 1e6));
+  (void)Board_CalSetParam(BOARD_CAL_MOTOR_POLE_PAIRS, nb_round_u32(joint->pole_pairs));
+  (void)Board_CalSetParam(BOARD_CAL_DRV_KP_MV_PER_A, nb_round_u32(joint->kp * 1e3));
+  (void)Board_CalSetParam(BOARD_CAL_DRV_KI_V_PER_AS, nb_round_u32(joint->ki));
   (void)Board_CalSetParam(BOARD_CAL_DRV_INJ_MV, 0U);
-  (void)Board_CalSetParam(BOARD_CAL_DRV_I_MAX_MA, nb_round_u32(i_max * 1e3));
-  (void)Board_CalSetParam(BOARD_CAL_DRV_I_TRIP_MA, nb_round_u32(i_trip * 1e3));
+  (void)Board_CalSetParam(BOARD_CAL_DRV_I_MAX_MA, nb_round_u32(joint->i_max * 1e3));
+  (void)Board_CalSetParam(BOARD_CAL_DRV_I_TRIP_MA, nb_round_u32(joint->i_trip * 1e3));
   (void)Board_CalSetParam(BOARD_CAL_DRV_V_FRAC_PPM, NB_V_FRAC_PPM);
   (void)Board_CalSetParam(BOARD_CAL_DRV_DT_STEP_MA, 0U);
 
@@ -250,67 +252,4 @@ void native_body_reset(double theta_mech, double omega_mech, double vdc)
   (void)Board_DriveSetpoint(0U, 0);
   (void)Board_DriveSetpoint(1U, 0);
   native_body_pose(theta_mech, omega_mech, vdc);
-}
-
-/** One 1 ms coupled-body pass in one C call: frame `iq_ma` in a real CRC-16 Modbus RTU 0x6E
-    `DRIVE_OP_SETPOINT` request on USART2, verify the board's reply CRC and status, align shaft
-    kinematics, advance to `target_us` and return mean electromagnetic shaft torque (N m). */
-double native_body_tick(uint8_t unit, int32_t iq_ma, double theta_mech, double omega_mech,
-                        double vdc, uint64_t target_us, int32_t *err_out)
-{
-  uint8_t req[NB_SETPOINT_FRAME];
-  uint8_t rsp[64];
-
-  req[0] = unit;
-  req[1] = 0x6EU;
-  req[2] = 10U;
-  req[3] = 2U;
-  req[4] = 1U;
-  req[5] = (uint8_t)((uint32_t)iq_ma >> 24);
-  req[6] = (uint8_t)((uint32_t)iq_ma >> 16);
-  req[7] = (uint8_t)((uint32_t)iq_ma >> 8);
-  req[8] = (uint8_t)((uint32_t)iq_ma);
-  const uint16_t crc = modbus_crc16(req, 9U);
-
-  req[9] = (uint8_t)(crc & 0xFFU);
-  req[10] = (uint8_t)(crc >> 8);
-  fake_hear_frame(1U, req, (uint16_t)NB_SETPOINT_FRAME);
-  const uint16_t got = fake_said(1U, rsp, (uint16_t)sizeof(rsp));
-  int32_t err = 0;
-
-  if (got < 4U)
-  {
-    err = 1;
-  }
-  else
-  {
-    const uint16_t r_crc = modbus_crc16(rsp, (size_t)got - 2U);
-    const uint16_t rx_crc = (uint16_t)rsp[got - 2U] | (uint16_t)((uint16_t)rsp[got - 1U] << 8);
-
-    if ((r_crc != rx_crc) || ((rsp[1] & 0x80U) != 0U))
-    {
-      err = 1;
-    }
-  }
-  if (err_out != NULL)
-  {
-    *err_out = err;
-  }
-  native_body_pose(theta_mech, omega_mech, vdc);
-  native_run_to(target_us);
-  return native_body_torque();
-}
-
-/** Step an entire extremity bus's boards in one C call (GIL released for the whole limb). */
-void native_body_limb_tick(double (*const *ticks)(uint8_t unit, int32_t iq_ma, double theta_mech,
-                                                  double omega_mech, double vdc, uint64_t target_us,
-                                                  int32_t *err_out),
-                           int count, const uint8_t *units, const int32_t *iq_ma,
-                           const double *theta, const double *omega, double vdc,
-                           uint64_t target_us, double *torques, int32_t *errs)
-{
-  for (int k = 0; k < count; k++)
-  {
-    torques[k] = ticks[k](units[k], iq_ma[k], theta[k], omega[k], vdc, target_us, &errs[k]);
-  }
 }

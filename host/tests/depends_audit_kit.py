@@ -130,7 +130,7 @@ def test_round2_audit_c11_bounds_comm_and_cleanup(report):
     lib_s = stand.library()
     in_buf = (stand.ctypes.c_float * 16)()
     out_buf = (stand.ctypes.c_float * 3)()
-    lib_s.world_stand_init(0, 1, 0.1, 1e-4, 0.01, 1e-3, 0.0, 20000)
+    lib_s.world_stand_init(0, 1, stand.Start(0.1, 1e-4, 0.01, 1e-3, 0.0, 20000))
     lib_s.world_stand_run(0, in_buf, stand.ctypes.c_float(-1.0), out_buf)
     lib_s.world_stand_run(0, in_buf, stand.ctypes.c_float(float('nan')), out_buf)
     report.check('stand DaqCore clamps >10 fields and world_stand_run handles negative/NaN durations cleanly',

@@ -196,8 +196,8 @@ def _check_drives(report):
     def _both():
         tripped = (ctypes.c_uint32 * 2)()
         out = (ctypes.c_double * 10)()
-        lib.world_drives_pass(2, (ctypes.c_int * 2)(*SLOTS), 1, (ctypes.c_uint8 * 2)(1, 1),
-                              (ctypes.c_uint8 * 2)(1, 1), (ctypes.c_float * 2)(), out, tripped)
+        lib.world_drives_pass(stand.Drives((ctypes.c_int * 2)(*SLOTS), (ctypes.c_uint8 * 2)(1, 1), (ctypes.c_uint8 * 2)(1, 1),
+                                           (ctypes.c_float * 2)(), out, tripped), 2, 1)
         return True
 
     _fork_check(report, "the stand-in drives' worker pool", _both)

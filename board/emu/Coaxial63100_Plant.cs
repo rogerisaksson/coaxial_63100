@@ -96,6 +96,7 @@ namespace Antmicro.Renode.Peripherals.Analog
                 return;
             }
             native = NativeLibrary.Load(path);
+            WorldRows.Held(native);
             worldReset = Export<WorldReset>("emu_world_reset");
             worldBody = Export<WorldBody>("emu_world_body");
             worldLoad = Export<WorldLoad>("emu_world_load");
@@ -121,13 +122,23 @@ namespace Antmicro.Renode.Peripherals.Analog
         public void Body(int kind, float mass, float gravity, float slope, float crr, float cda,
                          float rho, float rider, float kick, float duty)
         {
-            worldBody(kind, mass, gravity, slope, crr, cda, rho, rider, kick, duty);
+            var body = new WorldBodyRow
+            {
+                Kind = (byte)kind, Mass = mass, Gravity = gravity, Slope = slope, Crr = crr, Cda = cda, Rho = rho,
+                Rider = rider, Period = kick, Duty = duty
+            };
+            worldBody(ref body);
         }
 
         public void Load(int kind, float gear, float inertia, float mass, float arm, float damping,
                          float kDrag, float kThrust, float radius, float angle)
         {
-            worldLoad(Node, kind, gear, inertia, mass, arm, damping, kDrag, kThrust, radius, angle);
+            var turned = new WorldLoadRow
+            {
+                Kind = (byte)kind, Gear = gear, Inertia = inertia, Mass = mass, Arm = arm, Damping = damping,
+                KDrag = kDrag, KThrust = kThrust, Radius = radius, Angle = angle
+            };
+            worldLoad(Node, ref turned);
         }
 
         private void LayDrag()
@@ -141,7 +152,11 @@ namespace Antmicro.Renode.Peripherals.Analog
         public void Motor(float r, float ld, float lq, float lambda, float polePairs, float j, float b,
                           float vdc, float noise)
         {
-            plantAttach(Node, r, ld, lq, lambda, polePairs, j, b, vdc, noise);
+            var motor = new WorldMotorRow
+            {
+                R = r, Ld = ld, Lq = lq, Lambda = lambda, PolePairs = polePairs, J = j, B = b, Vdc = vdc, Noise = noise
+            };
+            plantAttach(Node, ref motor);
             this.polePairs = Math.Max(1.0f, polePairs);
             attached = true;
             Run();
@@ -428,14 +443,11 @@ namespace Antmicro.Renode.Peripherals.Analog
         [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
         private delegate void WorldReset(int motors);
         [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
-        private delegate void WorldBody(int kind, float mass, float gravity, float slope, float crr,
-                                        float cda, float rho, float rider, float period, float duty);
+        private delegate void WorldBody(ref WorldBodyRow body);
         [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
-        private delegate void WorldLoad(int i, int kind, float gear, float inertia, float mass, float arm,
-                                        float damping, float kDrag, float kThrust, float radius, float angle);
+        private delegate void WorldLoad(int i, ref WorldLoadRow load);
         [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
-        private delegate void PlantAttach(int i, float r, float ld, float lq, float lambda, float polePairs,
-                                          float j, float b, float vdc, float noise);
+        private delegate void PlantAttach(int i, ref WorldMotorRow motor);
         [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
         private delegate void PlantStep(int i, float d0, float d1, float d2, int driven, float ts,
                                         [Out] float[] got);

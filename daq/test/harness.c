@@ -159,8 +159,9 @@ API const char *daq_h_set_tone(uint32_t hz, uint32_t rate_hz, int32_t amplitude,
                                int32_t offset, uint8_t kind,
                                uint32_t cycles_per_second, uint32_t now)
 {
-  return daq_set_tone(&s_d, hz, rate_hz, amplitude, offset, kind,
-                      cycles_per_second, now);
+  const daq_tone_ask_t ask = { hz, rate_hz, amplitude, offset, kind, { 0U, 0U, 0U } };
+
+  return daq_set_tone(&s_d, &ask, cycles_per_second, now);
 }
 
 API void daq_h_tone_poll(uint32_t now, uint32_t burst)

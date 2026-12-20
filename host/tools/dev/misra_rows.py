@@ -10,7 +10,6 @@ ROWS = {
     'board/native/stm32h7xx.h': {'dev:21.1': 5},
     'board/src/board_angle.c': {'dev:11.4': 4},
     'board/src/board_boot.c': {'dev:11.4': 4, 'dev:8.11': 4},
-    'board/src/board_drive.c': {'p10.cc': 8},
     'board/src/board_flash.c': {'dev:11.4': 2},
     'board/src/board_mem.c': {'8.14': 2, 'dev:11.4': 4, 'dev:11.5': 6},
     'board/src/board_selftest.c': {'dev:11.4': 2, 'dev:8.11': 1},
@@ -113,7 +112,6 @@ ROWS = {
     'wbc/test/harness.c': {'dev:21.10': 1},
     'world/inc/world_libm.h': {'21.15': 3},
     'world/src/world_drive.c': {'dev:11.5': 1},
-    'world/src/world_emu.c': {'p10.cc': 12},
     'world/src/world_stand.c': {'dev:11.5': 1},
     'world/src/world_sto.c': {'19.2': 4},
 }
