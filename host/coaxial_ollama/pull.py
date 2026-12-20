@@ -8,7 +8,7 @@ import urllib.request
 
 from machine.rig.ansi import RESET
 
-from .client import OllamaError, is_cloud, is_local
+from .client import INTERRUPTED, OllamaError, is_cloud, is_local
 from .spinner import _vt
 
 from machine.rig import links
@@ -253,7 +253,7 @@ def main(argv=None):
         return 2
     except KeyboardInterrupt:
         sys.stdout.write('\n')
-        return 130
+        return INTERRUPTED
     return 0
 
 

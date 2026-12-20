@@ -128,7 +128,7 @@ def _close_setup_pipes(run):
 def _setup(tree, env):
     """One setup.ps1 -Check from `tree`: past SETUP_S its whole process tree is killed - a
     child still holding the pipes kept `subprocess.run`'s timeout from ever ending."""
-    run = subprocess.Popen(SETUP + (os.path.join(tree, 'setup.ps1'), '-Check'), env=env, cwd=tree,
+    run = subprocess.Popen(SETUP + (os.path.join(tree, depends.SETUP_PS1), '-Check'), env=env, cwd=tree,
                            stdout=subprocess.PIPE, stderr=subprocess.PIPE, encoding='oem',
                            errors='replace', creationflags=subprocess.CREATE_NO_WINDOW)
     try:

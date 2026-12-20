@@ -28,6 +28,9 @@ _OUT_OF_MEMORY = ('out of memory', 'cudamalloc failed', 'std::bad_alloc',
 # The floor a context window is not shrunk below.
 MIN_NUM_CTX = 2048
 
+#: A shell's code for a program Ctrl+C stopped: 128 and SIGINT's 2.
+INTERRUPTED = 130
+
 
 class OllamaError(Exception):
     """Ollama was unreachable, refused the request, or has no such model."""
@@ -232,7 +235,7 @@ class Ollama(Model):
             except OllamaError:
                 continue
             size = entry.get('size_vram') or entry.get('size') or 0
-            freed.append('%s (%.1f GB)' % (name, size / float(1 << 30))
+            freed.append('%s (%.1f GB)' % (name, size / 2 ** 30)
                          if size else name)
         return freed
 

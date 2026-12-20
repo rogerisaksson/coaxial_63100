@@ -33,6 +33,7 @@ from tools import REPO
 from tools.cores.build import OUT
 from tools.dev.readme import MARKS, RESULTS
 from tools.dev.suites import ROOT
+from tools.dev.verified import RUN_TESTS
 
 WHERE = os.path.join(REPO, 'build', 'coverage')
 PY_DATA = os.path.join(WHERE, 'python.cov')
@@ -75,7 +76,7 @@ def run():
     env = dict(os.environ, COVERAGE_FILE=PY_DATA, COAXIAL_GCOV='1', PYTHONPATH=str(ROOT))
     suites, total = [], None
     with subprocess.Popen([sys.executable, '-m', 'coverage', 'run',
-                           os.path.join('tools', 'dev', 'run_tests.py'), '--offline', '--measure'],
+                           os.path.join('tools', 'dev', RUN_TESTS), '--offline', '--measure'],
                           cwd=ROOT, env=env, stdout=subprocess.PIPE, text=True,
                           encoding='utf-8', errors='replace') as proc:
         for line in proc.stdout or ():

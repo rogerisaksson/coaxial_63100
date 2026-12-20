@@ -61,7 +61,7 @@ ASH = ansi.ASH
 #: The theme's label ink, the palette's number.
 LABEL = 66
 
-_SGR = re.compile(chr(27) + r'\[[0-9;]*m')
+_SGR = re.compile(ESC + r'\[[0-9;]*m')
 
 
 def plain(text):
@@ -75,7 +75,7 @@ def visible(text):
 
 def tint(text, colour):
     """`text` in one of the motif's colours. Stripped at the door if piped."""
-    return '%s[38;5;%dm%s%s[0m' % (chr(27), colour, text, chr(27))
+    return '%s[38;5;%dm%s%s[0m' % (ESC, colour, text, ESC)
 
 
 #: The corner registration cross, three rows tall - the mark the Nostromo
@@ -541,10 +541,9 @@ def say(state, text, detail=''):
         sys.stdout.flush()
         return
 
-    esc = chr(27)
     colour = STATES.get(state, '37')
     sys.stdout.write('  %s[%sm%-6s%s[0m%-22s %s[90m%s%s[0m\n'
-                     % (esc, colour, state, esc, text, esc, detail, esc))
+                     % (ESC, colour, state, ESC, text, ESC, detail, ESC))
     sys.stdout.flush()
 
 
@@ -568,7 +567,7 @@ def steady(fn, *args, **kwargs):
 def park(rows, console):
     """Put the cursor on the first line below a painted frame."""
     if console:
-        sys.stdout.write('%s[%d;1H%s[J' % (chr(27), rows + 1, chr(27)))
+        sys.stdout.write('%s[%d;1H%s[J' % (ESC, rows + 1, ESC))
         sys.stdout.flush()
 
 
@@ -584,5 +583,5 @@ def closing(done, console, drawn):
 def clear(console):
     """Wipe the screen and put the cursor home."""
     if console:
-        sys.stdout.write(chr(27) + '[2J' + chr(27) + '[H')
+        sys.stdout.write(ESC + '[2J' + ESC + '[H')
         sys.stdout.flush()
