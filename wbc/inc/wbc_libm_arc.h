@@ -6,7 +6,7 @@
 
 #include "wbc_libm.h"
 
-/** arctan(num/den) for 0 <= num <= den <= 2^900, fdlibm's ranges: c = 1 from 11/16 on, 1/2 from 7/16, else 0 (*one,
+/** arctan(num/den) for 0 <= num <= den <= 2^900, known(fdlibm's s_atan, its ranges): c = 1 from 11/16 on, 1/2 from 7/16, else 0 (*one,
     *half); u + *ul = (num - c den)/(den + c num), the tangent of arctan(num/den) less arctan(c): the numerator
     exact (c a power of two or 0, num and c den within a factor of two), the denominator a sum of two (Knuth's), the
     quotient's rounding by Dekker's product. */
@@ -85,7 +85,8 @@ static inline double wbc_arctan(double x)
 }
 
 /** arctan2(y, x): the smaller magnitude over the larger, both scaled by one power of two into [2^-900, 2^900]; the
-    quadrant by the swap, x's sign and y's sign bit; zeros and infinities as Annex F's table. */
+    quadrant by the swap, x's sign and y's sign bit; zeros and infinities as Annex F's table. known(powers of two
+    alone: each scaling is exact). */
 static inline double wbc_arctan2(double y, double x)
 {
   static const double lm_pi_3_4[1] = LM_PI_3_4_INIT;
@@ -110,7 +111,7 @@ static inline double wbc_arctan2(double y, double x)
   return lm_sel(lm_nan(y), x + y, s);
 }
 
-/** asin x, fdlibm's: x + x z R(z) under 1/2 (z = x^2); past it pi/2 - 2 asin s with s = sqrt((1 - |x|)/2) (of |z|: no errno's branch),
+/** asin x, known(fdlibm's e_asin): x + x z R(z) under 1/2 (z = x^2); past it pi/2 - 2 asin s with s = sqrt((1 - |x|)/2) (of |z|: no errno's branch),
     s's high half w and its root's residual c = (z - w^2)/(s + w) carried below 0.975. */
 static inline double wbc_arcsin(double x)
 {
@@ -147,7 +148,8 @@ static inline double wbc_arccos(double x)
 }
 
 /** sqrt(x^2 + y^2), scaled by a power of two away from overflow and underflow, the root's rounding corrected by
-    the residual, exact by Dekker's squares; an infinity wins over a NaN. */
+    the residual, exact by Dekker's squares; an infinity wins over a NaN. known(powers of two alone: each scaling is
+    exact). */
 static inline double wbc_hypot(double x, double y) /* misra-deviation(5.5): gmo_probe.c's macro times the call */
 {
   double ax = fabs(x);

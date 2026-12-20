@@ -22,6 +22,9 @@
 #define LM_MAGIC 6755399441055744.0 /* 1.5 * 2^52: (x + LM_MAGIC) - LM_MAGIC is x's nearest integer, |x| < 2^51 */
 #define LM_SPLIT 134217729.0        /* 2^27 + 1: Veltkamp's split of a double into halves of 26 and 27 bits */
 #define LM_FAR 0x1p22               /* from here on sin's, cos's and tan's argument is reduced by 2/pi's bits */
+#define LM_EXP_FAR 746.0            /* past exp's range either way: e^710 overflows, e^-746 is 0 */
+#define LM_EXPM1_LOW 40.0           /* as far under 0 as this e^x - 1 is -1 to a double's last place */
+#define LM_TANH_FAR 22.0            /* from here on tanh is 1 to a double's last place */
 #define WBC_LIBM_LANES 8            /* the arrays' block: two AVX2 vectors, one AVX-512 */
 
 /* misra-deviation(19.2): a double's bits, C11 6.5.2.3; no bit cast keeps every rule (memcpy 21.15, a cast 11.3) */
@@ -163,7 +166,8 @@ static inline double lm_kcos(double x, double y, double *lo)
 }
 
 /** x - k pi/2 for |x| < 2^22 as the sum of the value and *lo: k = rint(2x/pi), k mod 4 *q (k less 4 rint(k/4 -
-    3/8), each step exact); pi/2's two high parts times k exact, the second difference's rounding kept (Knuth's). */
+    3/8), each step exact); pi/2's two high parts times k exact, the second difference's rounding kept (Knuth's):
+    known(Cody and Waite's reduction). */
 static inline double lm_reduce(double x, double *lo, double *q)
 {
   static const double lm_pio2[3] = LM_PIO2_INIT;
@@ -345,14 +349,15 @@ static inline double lm_exp_core(double xc, double *q, double *rr, uint64_t *k, 
 }
 
 /** 2^(j + b - 1023) for an integer j in a word's low bits (LM_MAGIC + j's, or a difference of two such): j + b
-    laid into the exponent's field, what lies above it shifted out. */
+    laid into the exponent's field, what lies above it shifted out: known(IEEE 754's double, its exponent from bit
+    52). */
 static inline double lm_pow2(uint64_t j, uint64_t b)
 {
   return lm_double((j + b) << 52);
 }
 
 /** e^x = 2^k (1 + r + q): 1 + r by Knuth's sum, 2^k as 2^floor(k/2) 2^ceil(k/2) so that each factor is normal; |x|
-    held to 746, past exp's range either way (a NaN fails the comparison and stays). No branch, no table. */
+    held to LM_EXP_FAR, past exp's range either way (a NaN fails the comparison and stays). No branch, no table. */
 static inline double wbc_exp(double x)
 {
   double   q;
@@ -362,14 +367,15 @@ static inline double wbc_exp(double x)
   uint64_t k;
   uint64_t k1;
 
-  r = lm_exp_core(lm_sel(fabs(x) > 746.0, lm_copysign(746.0, x), x), &q, &rr, &k, &k1);
+  r = lm_exp_core(lm_sel(fabs(x) > LM_EXP_FAR, lm_copysign(LM_EXP_FAR, x), x), &q, &rr, &k, &k1);
   s = 1.0 + r;
   s = s + (((1.0 - s) + r) + (q + (rr * (1.0 + r))));
   return (s * lm_pow2(k1, 1023U)) * lm_pow2(k - k1, 1023U);
 }
 
 /** e^x - 1 = (2^k1 (1 + r + q) - 2^-k2) 2^k2, k = k1 + k2: 2^k1 - 2^-k2 and the r term summed exactly (Knuth's), so
-    that no rounding precedes the last but q's; the sign that of x (its zeros); |x| held to 40 below 0, 746 above. */
+    that no rounding precedes the last but q's; the sign that of x (its zeros); |x| held to LM_EXPM1_LOW
+    below 0, LM_EXP_FAR above. */
 static inline double wbc_expm1(double x)
 {
   double   q;
@@ -385,7 +391,7 @@ static inline double wbc_expm1(double x)
   uint64_t k;
   uint64_t k1;
 
-  r = lm_exp_core(lm_sel(x > 746.0, 746.0, lm_sel(x < -40.0, -40.0, x)), &q, &rr, &k, &k1);
+  r = lm_exp_core(lm_sel(x > LM_EXP_FAR, LM_EXP_FAR, lm_sel(x < -LM_EXPM1_LOW, -LM_EXPM1_LOW, x)), &q, &rr, &k, &k1);
   f = lm_pow2(k1, 1023U);
   b = -lm_pow2(0U - (k - k1), 1023U);
   h = f + b;
@@ -425,7 +431,7 @@ static inline double wbc_tanh(double x)
   uint64_t k;
   uint64_t k1;
 
-  r = lm_exp_core(2.0 * lm_sel(fabs(x) > 22.0, 22.0, fabs(x)), &q, &rr, &k, &k1);
+  r = lm_exp_core(2.0 * lm_sel(fabs(x) > LM_TANH_FAR, LM_TANH_FAR, fabs(x)), &q, &rr, &k, &k1);
   f = lm_pow2(k1, 1023U);
   b = -lm_pow2(0U - (k - k1), 1023U);
   h = f + b;
@@ -448,7 +454,7 @@ static inline double wbc_tanh(double x)
   return lm_sel(lm_nan(x), x, lm_copysign(qh, x));
 }
 
-/** log x, fdlibm's: x = 2^k (1 + f), 1 + f in [sqrt(2)/2, sqrt(2)) by x's bits (a subnormal scaled by 2^54 first), s
+/** log x, known(fdlibm's e_log): x = 2^k (1 + f), 1 + f in [sqrt(2)/2, sqrt(2)) by x's bits (a subnormal scaled by 2^54 first), s
     = f/(2 + f), log(1 + f) = f - f^2/2 + s (f^2/2 + R(s^2)) or f - s (f - R) as fdlibm picks by f; k ln 2's high
     part exact. */
 static inline double wbc_log(double x)
@@ -533,7 +539,7 @@ static inline double lm_log_series(double sh, double sl, double *tl)
     sqrt 1.5, over 1.5 below sqrt 3, else halved over 1 (n one more), so that s = (m - c)/(m + c) stays under 0.102
     and no part cancels another; log(m/c) = 2 s (1 + s^2/3 + s^4/5 + ...), s and s^2/3 sums of two by Dekker's
     products, the further terms a polynomial (what it leaves out under 2^-76); n ln 2 + ln c + that by Knuth's
-    sums. */
+    sums. known(IEEE 754's double taken apart by its bits, a subnormal scaled by 2^54 first). */
 static inline double lm_log_sum(double ax, double *lo)
 {
   static const double lm_ln1_5[2] = LM_LN1_5_INIT;
@@ -626,8 +632,8 @@ static inline double wbc_power(double x, double y)
   yc = lm_sel(ay > 0x1p900, lm_copysign(0x1p900, y), y);
   eh = lm_two_prod(yc, lh, &ee);
   el = ee + (yc * ll);
-  far = fabs(eh) > 746.0;
-  r = lm_exp_tail(lm_sel(far, lm_copysign(746.0, eh), eh), lm_sel(far, 0.0, el), &q, &rr, &k, &k1);
+  far = fabs(eh) > LM_EXP_FAR;
+  r = lm_exp_tail(lm_sel(far, lm_copysign(LM_EXP_FAR, eh), eh), lm_sel(far, 0.0, el), &q, &rr, &k, &k1);
   s = 1.0 + r;
   s = s + (((1.0 - s) + r) + (q + (rr * (1.0 + r))));
   s = (s * lm_pow2(k1, 1023U)) * lm_pow2(k - k1, 1023U);

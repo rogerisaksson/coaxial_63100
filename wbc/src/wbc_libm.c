@@ -33,7 +33,8 @@ static uint32_t lm_g(uint32_t i)
 
 /** lm_reduce_far's product for x's bits `u`, x = m 2^e with m an integer of 53 bits: the 192 bits of 2/pi from e's
     place on (above them m 2/pi 2^e is a multiple of 4) times m, held to 192 bits; k mod 4 returned, the fraction of
-    190 below it in `f`'s six words, low first, taken less one where past 1/2 (k one more, *neg told). */
+    190 below it in `f`'s six words, low first, taken less one where past 1/2 (k one more, *neg told): known(Payne and
+    Hanek's reduction). */
 static uint32_t lm_far_words(uint64_t u, uint32_t f[6], bool *neg)
 {
   uint64_t m = (u & 0x000FFFFFFFFFFFFFU) | 0x0010000000000000U;
