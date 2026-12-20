@@ -32,7 +32,8 @@ STOP_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)),
 PE15_UP_S, SWEPT_S, HELD_S = 0.4, 0.05, 0.2
 
 
-def main():
+def arguments():
+    """The command line's."""
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument('--port', default=links.PORT)
     p.add_argument('-d', '--duty', type=float, default=0.5)
@@ -49,19 +50,60 @@ def main():
                    help='take the STO break out of circuit')
     p.add_argument('--interlock', action='store_true',
                    help='honour the arming interlock')
-    a = p.parse_args()
+    return p.parse_args()
 
+
+def asked_legs(phases):
+    """The legs of 'U,V,W', each one of PHASES."""
+    legs = [x.strip().upper() for x in phases.split(',') if x.strip()]
+    for leg in legs:
+        if leg not in PHASES:
+            raise SystemExit('unknown phase %r - pick from %s'
+                             % (leg, ', '.join(PHASES)))
+    return legs
+
+
+def armed(rig, a):
+    """The AFE off and the latch cleared, unless `a` says otherwise, and the stage on."""
+    if not a.keep_afe:
+        rig.board.afe.off()
+        time.sleep(PE15_UP_S)                 # PE15 up behind AFE_ON
+    if not a.bypass_break:
+        rig.gates.clear()
+    rig.gates.on(bypass_sto=a.bypass_break, ignore_interlock=not a.interlock)
+
+
+def switched(a, lo, hi, write):
+    """The duty written, swept between `lo` and `hi` or held, for `a.seconds` or till the stop file."""
+    start = time.time()
+    write(lo)
+    while True:
+        elapsed = time.time() - start
+        if elapsed >= a.seconds:
+            break
+        if os.path.exists(STOP_FILE):
+            os.remove(STOP_FILE)
+            print('stopped after %.1f s' % elapsed, flush=True)
+            break
+        if a.sweep:
+            x = (elapsed / a.period) % 1.0
+            duty = lo + (hi - lo) * (2 * x if x < 0.5 else 2 * (1 - x))
+            with suppress(RigError):
+                write(duty)
+            time.sleep(SWEPT_S)
+        else:
+            time.sleep(HELD_S)
+
+
+def main():
+    a = arguments()
     if a.stop:
         with open(STOP_FILE, 'w', encoding='utf-8'):
             pass
         print('stop requested - the run disarms and exits within 200 ms')
         return
 
-    legs = [x.strip().upper() for x in a.phases.split(',') if x.strip()]
-    for leg in legs:
-        if leg not in PHASES:
-            raise SystemExit('unknown phase %r - pick from %s'
-                             % (leg, ', '.join(PHASES)))
+    legs = asked_legs(a.phases)
     # A sweep's two ends, or the one duty at both: one formula either way.
     lo, hi = ((float(x) / 100.0 for x in a.sweep.split(',')) if a.sweep
               else (a.duty, a.duty))
@@ -69,43 +111,21 @@ def main():
     if os.path.exists(STOP_FILE):
         os.remove(STOP_FILE)
 
-    def write(rig, duty):
+    rig = Coaxial63100(port=a.port, power_afe=False).open()
+
+    def write(duty):
         rig.write(analog={'Phase ' + leg: duty for leg in legs})
 
-    rig = Coaxial63100(port=a.port, power_afe=False).open()
     try:
-        if not a.keep_afe:
-            rig.board.afe.off()
-            time.sleep(PE15_UP_S)                 # PE15 up behind AFE_ON
-        if not a.bypass_break:
-            rig.gates.clear()
-        rig.gates.on(bypass_sto=a.bypass_break, ignore_interlock=not a.interlock)
+        armed(rig, a)
         what = ('sweep %.0f-%.0f %% every %.0fs' % (lo * 100, hi * 100, a.period)
                 if a.sweep else '%.0f %%' % (a.duty * 100))
         print('LIVE: %s at %s for %.0f s   (stop: python tools/bench/switch.py --stop)'
               % ('+'.join(legs), what, a.seconds), flush=True)
-
-        start = time.time()
-        write(rig, lo)
-        while True:
-            elapsed = time.time() - start
-            if elapsed >= a.seconds:
-                break
-            if os.path.exists(STOP_FILE):
-                os.remove(STOP_FILE)
-                print('stopped after %.1f s' % elapsed, flush=True)
-                break
-            if a.sweep:
-                x = (elapsed / a.period) % 1.0
-                duty = lo + (hi - lo) * (2 * x if x < 0.5 else 2 * (1 - x))
-                with suppress(RigError):
-                    write(rig, duty)
-                time.sleep(SWEPT_S)
-            else:
-                time.sleep(HELD_S)
+        switched(a, lo, hi, write)
     finally:
         with suppress(RigError):
-            write(rig, 0.0)
+            write(0.0)
         with suppress(RigError):
             rig.gates.off()
         rig.close()

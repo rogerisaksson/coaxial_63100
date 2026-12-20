@@ -393,6 +393,5 @@ ROWS = {
     'host/tools/sim/wear_rows.py': {'reportAttributeAccessIssue': 5, 'reportConstantRedefinition': 1},
     'host/tools/sim/wearing.py': {'reportPrivateUsage': 1},
     'host/tools/target/build_and_flash.py': {'reportPrivateUsage': 1},
-    'host/tools/thermal/thermal_calibrate.py': {'reportUnusedVariable': 2},
     'host/tools/thermal/thermal_validate.py': {'reportArgumentType': 2, 'reportCallIssue': 2, 'reportIndexIssue': 2, 'reportOperatorIssue': 1},
 }

@@ -96,7 +96,8 @@ def disarm(rig):
     rig.gates.off()
 
 
-def main():
+def arguments():
+    """The command line's."""
     p = argparse.ArgumentParser(description=(__doc__ or '').splitlines()[0])
     p.add_argument('--port', default=links.PORT)
     p.add_argument('--points', default='50:60', help='kHz:dead_ns, comma separated; 0 kHz no edge')
@@ -106,59 +107,83 @@ def main():
     p.add_argument('--limit', type=float, default=NTC_MAX_C, help='--stairs stops at this NTC, C')
     p.add_argument('--volts', type=float, default=62.0, help='the link above which nothing is armed')
     p.add_argument('--cool', type=float, default=0.0, help='read the cooldown this long after, s')
-    a = p.parse_args()
+    return p.parse_args()
 
+
+def held(rig, khz, seconds):
+    """The stage watched on for `seconds`: when it began."""
+    began = time.time()
+    while time.time() - began < seconds:
+        if not rig.drive.state()['stage_enabled']:
+            raise SystemExit('the stage went off %.1f s into %d kHz' % (time.time() - began, khz))
+        time.sleep(1.0)
+    return began
+
+
+def cooled(rig, seconds):
+    """The cooldown read every COOL_S for `seconds`, told."""
+    reads, began = [], time.time()
+    while time.time() - began < seconds:
+        time.sleep(COOL_S)
+        reads.append('%.0f:%.2f' % (time.time() - began, ntc(rig)[0]))
+    if reads:
+        print('cooldown, s:C  ' + ' '.join(reads), flush=True)
+
+
+def run(rig, points, a, table, stage):
+    """Each of `points` (kHz, dead ns) heated and read into `table`, then the cooldown; `stage['armed']` kept."""
+    first = None
+    for khz, dead_ns in points:
+        drift = 0.0 if (a.stairs and first is not None) else rested(rig, a.start)
+        before, link = ntc(rig)
+        first = before if first is None else first
+        if link > a.volts or before > NTC_MAX_C:
+            raise SystemExit('link %.1f V, NTC %.1f C: nothing armed' % (link, before))
+        arm(rig, khz, dead_ns)
+        stage['armed'] = True
+        began = held(rig, khz, a.seconds)
+        disarm(rig)
+        stage['armed'] = False
+        span = time.time() - began
+        rig.board.afe.on()
+        time.sleep(AFE_UP_S)
+        after = ntc(rig)[0]
+        took = rig.gates.dead_time()['nanoseconds']
+        table.append((khz, took, link, before, after, after - before - drift * span, after - first))
+        print('%3d kHz %3d ns %6.2f V: NTC %.2f -> %.2f C, %+.2f K less its drift in %.0f s'
+              % (khz, took, link, before, after, table[-1][5], span), flush=True)
+        if a.stairs and after >= a.limit:
+            print('enough: %.2f C at %d kHz' % (after, khz))
+            break
+    cooled(rig, a.cool)
+
+
+def put_back(rig, armed, was_dead):
+    """The stage down where `armed`, the frequency and the dead time as they were, the AFE off, the link closed."""
+    if armed:
+        with suppress(RigError):
+            disarm(rig)
+    with suppress(RigError):
+        if not rig.drive.state()['stage_enabled']:
+            arr(ARR_50K)
+            if was_dead is not None:
+                rig.gates.configure(dead_time_ns=was_dead)
+    with suppress(RigError):
+        rig.board.afe.off()
+    rig.close()
+
+
+def main():
+    a = arguments()
     points = [tuple(int(x) for x in point.split(':')) for point in a.points.split(',')]
     rig = Coaxial63100(port=a.port, power_afe=True, fallback=False).open()
-    armed, was_dead, table = False, None, []
+    stage, was_dead, table = {'armed': False}, None, []
     try:
         was_dead = rig.gates.dead_time()['nanoseconds']
         time.sleep(1.0)
-        first = None
-        for khz, dead_ns in points:
-            drift = 0.0 if (a.stairs and first is not None) else rested(rig, a.start)
-            before, link = ntc(rig)
-            first = before if first is None else first
-            if link > a.volts or before > NTC_MAX_C:
-                raise SystemExit('link %.1f V, NTC %.1f C: nothing armed' % (link, before))
-            arm(rig, khz, dead_ns)
-            armed = True
-            began = time.time()
-            while time.time() - began < a.seconds:
-                if not rig.drive.state()['stage_enabled']:
-                    raise SystemExit('the stage went off %.1f s into %d kHz' % (time.time() - began, khz))
-                time.sleep(1.0)
-            disarm(rig)
-            armed = False
-            span = time.time() - began
-            rig.board.afe.on()
-            time.sleep(AFE_UP_S)
-            after = ntc(rig)[0]
-            took = rig.gates.dead_time()['nanoseconds']
-            table.append((khz, took, link, before, after, after - before - drift * span, after - first))
-            print('%3d kHz %3d ns %6.2f V: NTC %.2f -> %.2f C, %+.2f K less its drift in %.0f s'
-                  % (khz, took, link, before, after, table[-1][5], span), flush=True)
-            if a.stairs and after >= a.limit:
-                print('enough: %.2f C at %d kHz' % (after, khz))
-                break
-        cooled, began = [], time.time()
-        while time.time() - began < a.cool:
-            time.sleep(COOL_S)
-            cooled.append('%.0f:%.2f' % (time.time() - began, ntc(rig)[0]))
-        if cooled:
-            print('cooldown, s:C  ' + ' '.join(cooled), flush=True)
+        run(rig, points, a, table, stage)
     finally:
-        if armed:
-            with suppress(RigError):
-                disarm(rig)
-        with suppress(RigError):
-            if not rig.drive.state()['stage_enabled']:
-                arr(ARR_50K)
-                if was_dead is not None:
-                    rig.gates.configure(dead_time_ns=was_dead)
-        with suppress(RigError):
-            rig.board.afe.off()
-        rig.close()
+        put_back(rig, stage['armed'], was_dead)
     print('\n kHz  dead ns  link V  before C  after C  rise K  over the first C')
     for row in table:
         print(' %3d  %7d  %6.2f  %8.2f  %7.2f  %6.2f  %16.2f' % row)

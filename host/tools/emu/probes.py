@@ -100,6 +100,17 @@ class Cored:
     core: the operating system keeps one), and books them in the
     machine's ledger (or `ledger`) while it runs: the relays count them."""
 
+    @staticmethod
+    def _claimed(machines):
+        """[(a core's mask, what holds it)] of a core each for `machines`, or none of them where the host is short."""
+        from machine.process import placed
+        claims = [placed.claim() for _ in range(machines)]
+        if all(mask for mask, _held in claims):
+            return claims
+        for _mask, held in claims:
+            placed.free(held)
+        return []
+
     def __init__(self, pid, machines, port, sent=None, ledger=None):
         from machine.process import placed
         from tools.dev import focus
@@ -109,12 +120,8 @@ class Cored:
         if sum(1 for core in cores if core & sent == core) >= machines:
             placed.bind(pid, sent)
             return
-        claims = [placed.claim() for _ in range(machines)]
-        if all(mask for mask, _held in claims):
-            self.holds = [held for _mask, held in claims]
-        else:
-            for _mask, held in claims:
-                placed.free(held)
+        claims = self._claimed(machines)
+        self.holds = [held for _mask, held in claims]
         # Short of cores of its own in this processor group, leave unbound when other Windows processor groups
         # hold idle physical cores so Windows schedules across groups; otherwise bind off processor 0.
         if self.holds:

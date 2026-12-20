@@ -205,42 +205,45 @@ def emulator_for(url):
     return got
 
 
+def _abreast(emus, call, told, share, words):
+    """`call` on each of `emus` at once, a thread each, all waited on; `told` (share, words) as each is done, from
+    `share` on."""
+    from concurrent.futures import ThreadPoolExecutor
+    lock, done = threading.Lock(), [0]
+
+    def step(emu):
+        call(emu)
+        with lock:
+            done[0] += 1
+            told(share + ADDED * done[0] / len(emus), words % (done[0], len(emus)))
+    with ThreadPoolExecutor(max_workers=len(emus)) as pool:
+        for future in [pool.submit(step, emu) for emu in emus]:
+            future.result()
+
+
 def started(urls, told=None):
     """The emulators `urls` name - not a body's - each laid in reset side by side (`Emulator.laid`), then all
     released at once on this one command (`Emulator.released`, a Renode's `start` after another's) and waited on
     till each answers: their parts from one instant, not each as its own Renode came up. Each step `told` (share,
     words) as it goes. Those running already left as they run; one that would not come up stops the rest it laid
     and is raised."""
-    from concurrent.futures import ThreadPoolExecutor
     from tools.emu import world as worlds
     told = told or (lambda _share, _words: None)
     with RUNNING_LOCK:
         made = {url: _made(url) for url in dict.fromkeys(urls) if url not in RUNNING}
         if not made:
             return [RUNNING[url] for url in urls]
-        count, lock, done = len(made), threading.Lock(), [0, 0]
-        told(LAYING, 'LAYING %d RENODE: %d STM32H753' % (count, sum(getattr(emu, 'nodes', 1) for emu in made.values())))
+        emus = list(made.values())
+        told(LAYING, 'LAYING %d RENODE: %d STM32H753' % (len(emus), sum(getattr(emu, 'nodes', 1) for emu in emus)))
         worlds.library()   # the world core built once before they lay, as a body's limbs (`Body.start`)
-
-        def step(emu, call, k, share, words):
-            call()
-            with lock:
-                done[k] += 1
-                told(share + ADDED * done[k] / count, words % (done[k], count))
         try:
-            with ThreadPoolExecutor(max_workers=count) as pool:
-                for future in [pool.submit(step, emu, emu.laid, 0, LAID, '%d OF %d RENODE LAID IN RESET')
-                               for emu in made.values()]:
-                    future.result()
-            for emu in made.values():
+            _abreast(emus, lambda emu: emu.laid(), told, LAID, '%d OF %d RENODE LAID IN RESET')
+            for emu in emus:
                 emu.released()
-            told(0.5, 'RELEASED %d RENODE TOGETHER' % count)
-            with ThreadPoolExecutor(max_workers=count) as pool:
-                for future in [pool.submit(step, emu, emu.answered, 1, ANSWERING, '%d OF %d RENODE ANSWERING')
-                               for emu in made.values()]:
-                    future.result()
+            told(0.5, 'RELEASED %d RENODE TOGETHER' % len(emus))
+            _abreast(emus, lambda emu: emu.answered(), told, ANSWERING, '%d OF %d RENODE ANSWERING')
         except BaseException:
-            for emu in made.values():
+            for emu in emus:
                 emu.stop()
             raise
         for url, emu in made.items():

@@ -119,6 +119,33 @@ class Emulator:
         """Laid, released and answering (`laid`, `released`, `answered`): one emulation, none started beside it."""
         return self.laid().released().answered()
 
+    def _spared(self, lines):
+        """The spare this emulation had ahead, where one holds the models of its script `lines`; one that does not
+        ended, and None."""
+        spare, self._spare = self._spare, None
+        if spare is not None and not spare.ready(models.source_of(lines)):
+            spare.end()
+            spare = None
+        return spare
+
+    def _rest(self, spare, lines):
+        """(whether `spare` ran the script's head, the script's `lines`, those left to run) on `spare`, or all on none."""
+        # What the spare ran ahead is the script's head, and the rest is run there; a spare ahead on another
+        # script - a board alone, a bootloader's - is cleared of its machine and keeps the models.
+        whole = spare is not None and lines[:len(spare.lines)] == spare.lines
+        if spare is not None and not whole and spare.console in self.consoles:
+            # The console the spare's node listens on is not free again once that node is cleared.
+            self.consoles[self.consoles.index(spare.console)] = free_port()
+            lines = self.script()
+        return whole, lines, lines if spare is None else lines[len(spare.lines):] if whole else models.unmodelled(lines)
+
+    def _run(self, spare, whole, composed):
+        """The script `composed` run, from a Renode's start or on `spare`'s (`_taken`): the Renode's process."""
+        if spare is not None:
+            return self._taken(spare, whole, composed)
+        self.process, self._sink, self._job = warm.spawned(self.port, self.monitor, self.log, composed)
+        return self.process
+
     def laid(self):
         """Renode up with this emulation built - its machines, their images and worlds loaded, its cores bound -
         and its parts held in reset: the script ends short of `start`, no instruction run, its virtual time at
@@ -133,18 +160,8 @@ class Emulator:
                 raise RuntimeError('no image at %s - build it first' % self.elf)
             os.makedirs(WORK, exist_ok=True)
             lines = self.script()
-            spare, self._spare = self._spare, None
-            if spare is not None and not spare.ready(models.source_of(lines)):
-                spare.end()
-                spare = None
-            # What the spare ran ahead is the script's head, and the rest is run there; a spare ahead on another
-            # script - a board alone, a bootloader's - is cleared of its machine and keeps the models.
-            whole = spare is not None and lines[:len(spare.lines)] == spare.lines
-            if spare is not None and not whole and spare.console in self.consoles:
-                # The console the spare's node listens on is not free again once that node is cleared.
-                self.consoles[self.consoles.index(spare.console)] = free_port()
-                lines = self.script()
-            rest = lines if spare is None else lines[len(spare.lines):] if whole else models.unmodelled(lines)
+            spare = self._spared(lines)
+            whole, lines, rest = self._rest(spare, lines)
             composed = os.path.join(WORK, RUN_SCRIPT % self.port)
             with open(composed, 'w', encoding='utf-8') as f:
                 f.write('\n'.join(rest) + '\n')
@@ -152,12 +169,9 @@ class Emulator:
             # alone kept (`probes.swept`)
             own = os.path.join(WORK, RUN_LOG % self.port)
             self._own, self.log = self.log in (None, own), self.log or own
-            if spare is None:
-                self.process, self._sink, self._job = warm.spawned(self.port, self.monitor, self.log, composed)
-            else:
-                self.process = self._taken(spare, whole, composed)
-            self._cores = Cored(self.process.pid, self.cores or getattr(self, 'nodes', 1), self.port)
-            _mon.built(self, self.process)
+            process = self._run(spare, whole, composed)
+            self._cores = Cored(process.pid, self.cores or getattr(self, 'nodes', 1), self.port)
+            _mon.built(self, process)
             models.kept(self.port, lines)
             return self
         except BaseException:
@@ -338,7 +352,7 @@ class Limb(Emulator):
 
     def __init__(self, nodes, elf=ELF, log=None, monitor=None, world=None,
                  mips: int | None = FAITHFUL_MIPS,
-                 baud=None, boot=False, idle_mips: int | None = IDLE_MIPS, mpu=False, first=1,
+                 baud=None, *, boot=False, idle_mips: int | None = IDLE_MIPS, mpu=False, first=1,
                  cores: int | None = None):
         """`baud`: the bus's rate, bits a second - the app starts at the record's, 115 200, the
         bootloader (`boot`, each node blank until the host loads it) at BOOT_BAUD."""

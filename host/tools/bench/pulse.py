@@ -42,6 +42,8 @@ COUNTED_SINCE, ALTERNATE_COUNTED_SINCE = (2, 8), (2, 27)
 #: Seconds of slack: short of the spin the sleep stops, and past a
 #: counted pulse before the next write, so it cannot land inside it.
 SLACK_S = 0.002
+#: No leg's compare.
+ZEROS = (0, 0, 0)
 
 
 def _counted(rig, a):
@@ -74,7 +76,8 @@ SHOWN = ('pwm_enabled', 'sync_armed', 'fault', 'break_bypassed', 'updates',
          'periods_left')
 
 
-def main():
+def arguments():
+    """The command line's."""
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument('--port', default=links.PORT)
     p.add_argument('-d', '--duty', type=float, default=0.02)
@@ -98,28 +101,101 @@ def main():
                         'at the duty against LOW held low one period, LOW '
                         'at the duty against HIGH the next - current back '
                         'and forth through the load at 25 kHz')
-    a = p.parse_args()
+    return p.parse_args()
+
+
+def armed(rig, prime):
+    """The stage on at zero duty, held there `prime` s: the gates' state as armed."""
+    rig.gates.on(bypass_sto=True, ignore_interlock=True)
+    state = rig.gates.state()
+    pins = state['pins']
+    print('armed, dead time %d ns - low sides %s' % (
+        state['deadtime_ns'],
+        'ON' if pins['UL'] and pins['VL'] and pins['WL'] else str(pins)))
+    if prime > 0.0:
+        time.sleep(prime)
+        print('primed %.0f ms at zero duty: phase nodes at ground, '
+              'bootstraps charged; the train takes them low'
+              % (1000 * prime))
+    return state
+
+
+def train(rig, a, ticks, back, counted):
+    """The pulses, `counted` periods each where the board counts them: how long each was on, s."""
+    held = []
+    for i in range(a.count):
+        if i:
+            time.sleep(a.gap)
+        t0 = time.perf_counter()
+        if a.alternate:
+            # The board swaps A and B every period from here, `counted` of them.
+            rig.board.gate_drivers.write(ticks, then=back, periods=counted)
+        elif counted:
+            rig.board.gate_drivers.write(ticks, periods=counted)
+        else:
+            rig.board.gate_drivers.write(ticks)
+        t1 = time.perf_counter()
+        if counted:
+            # The board owns the off-edge; the sleep only keeps the next
+            # pulse's write from landing inside this one.
+            time.sleep(a.on + SLACK_S)
+            held.append(counted / PWM_HZ)
+        else:
+            _held(t1, a.on)
+            rig.board.gate_drivers.write(ZEROS)
+            held.append(time.perf_counter() - t1)
+        if a.count == 1:
+            print('%.1f ms to land' % (1000 * (t1 - t0)))
+    return held
+
+
+def told(a, high, low, on, counted):
+    """What the train was: its legs, its duty, each pulse's length out of `on`, sorted, or its `counted` periods."""
+    if counted:
+        print('%s at %.1f %% against %s low, %d pulse%s: %d periods '
+              'each, counted by the board - %.3f ms at 50 kHz'
+              % (high, 100 * a.duty, low, len(on),
+                 '' if len(on) == 1 else 's', counted, counted * MS_PER_PERIOD))
+    else:
+        print('%s at %.1f %% against %s low, %d pulse%s: on %.1f ms min, '
+              '%.1f median, %.1f max - ~%d cycles each at 50 kHz'
+              % (high, 100 * a.duty, low, len(on),
+                 '' if len(on) == 1 else 's',
+                 1000 * on[0], 1000 * on[len(on) // 2], 1000 * on[-1],
+                 int(on[len(on) // 2] * PWM_HZ)))
+
+
+def put_back(rig, afe_was_on):
+    """The duties at zero, the stage down, the AFE as it was found, the link closed."""
+    with suppress(RigError):
+        rig.board.gate_drivers.write(ZEROS)
+    try:
+        rig.gates.off()
+    except RigError as exc:
+        print('disarm:', exc)
+    final = rig.gates.state()
+    print('disarmed:', {k: final[k] for k in SHOWN})
+    if afe_was_on:
+        # The way it was found: a thermal view sharing the port went blind
+        # for good when the pulse left the AFE off.
+        rig.board.afe.on()
+        print('AFE back on')
+    rig.close()
+    print('off', flush=True)
+
+
+def main():
+    a = arguments()
     high, low = a.high.upper(), a.low.upper()
     if high not in PHASES or low not in PHASES or high == low:
         raise SystemExit('pick two different legs from U, V, W')
-    zeros = (0, 0, 0)
 
     rig = Coaxial63100(port=a.port, power_afe=False).open()
     afe_was_on = False
     try:
         afe_was_on = rig.gates.state()['afe_on']
         rig.board.afe.off()
-        rig.gates.on(bypass_sto=True, ignore_interlock=True)
-        state = rig.gates.state()
-        pins = state['pins']
-        print('armed, dead time %d ns - low sides %s' % (
-            state['deadtime_ns'],
-            'ON' if pins['UL'] and pins['VL'] and pins['WL'] else str(pins)))
-        if a.prime > 0.0:
-            time.sleep(a.prime)
-            print('primed %.0f ms at zero duty: phase nodes at ground, '
-                  'bootstraps charged; the train takes them low'
-                  % (1000 * a.prime))
+        state = armed(rig, a.prime)
         # The raw compare write, twice, with nothing between: the stage is
         # armed by the line above, and rig.write()'s own arm check is a 31 ms
         # state read the pulse would be spent waiting for.
@@ -133,61 +209,12 @@ def main():
         if counted:
             print('counted: %d periods on the board, %.3f ms exactly'
                   % (counted, counted * MS_PER_PERIOD))
-        held = []
-        for i in range(a.count):
-            if i:
-                time.sleep(a.gap)
-            t0 = time.perf_counter()
-            if a.alternate:
-                # The board swaps A and B every period from here, `counted` of them.
-                rig.board.gate_drivers.write(ticks, then=back, periods=counted)
-            elif counted:
-                rig.board.gate_drivers.write(ticks, periods=counted)
-            else:
-                rig.board.gate_drivers.write(ticks)
-            t1 = time.perf_counter()
-            if counted:
-                # The board owns the off-edge; the sleep only keeps the next
-                # pulse's write from landing inside this one.
-                time.sleep(a.on + SLACK_S)
-                held.append(counted / PWM_HZ)
-            else:
-                _held(t1, a.on)
-                rig.board.gate_drivers.write(zeros)
-                held.append(time.perf_counter() - t1)
-            if a.count == 1:
-                print('%.1f ms to land' % (1000 * (t1 - t0)))
+        held = train(rig, a, ticks, back, counted)
         after = rig.gates.state()
-        on = sorted(held)
-        if counted:
-            print('%s at %.1f %% against %s low, %d pulse%s: %d periods '
-                  'each, counted by the board - %.3f ms at 50 kHz'
-                  % (high, 100 * a.duty, low, len(on),
-                     '' if len(on) == 1 else 's', counted, counted * MS_PER_PERIOD))
-        else:
-            print('%s at %.1f %% against %s low, %d pulse%s: on %.1f ms min, '
-                  '%.1f median, %.1f max - ~%d cycles each at 50 kHz'
-                  % (high, 100 * a.duty, low, len(on),
-                     '' if len(on) == 1 else 's',
-                     1000 * on[0], 1000 * on[len(on) // 2], 1000 * on[-1],
-                     int(on[len(on) // 2] * PWM_HZ)))
+        told(a, high, low, sorted(held), counted)
         print('after:', {k: after[k] for k in SHOWN})
     finally:
-        with suppress(RigError):
-            rig.board.gate_drivers.write(zeros)
-        try:
-            rig.gates.off()
-        except RigError as exc:
-            print('disarm:', exc)
-        final = rig.gates.state()
-        print('disarmed:', {k: final[k] for k in SHOWN})
-        if afe_was_on:
-            # The way it was found: a thermal view sharing the port went blind
-            # for good when the pulse left the AFE off.
-            rig.board.afe.on()
-            print('AFE back on')
-        rig.close()
-        print('off', flush=True)
+        put_back(rig, afe_was_on)
 
 
 if __name__ == '__main__':

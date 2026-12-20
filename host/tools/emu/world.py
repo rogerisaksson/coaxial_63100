@@ -230,18 +230,21 @@ def model_params(world, unit):
     return model
 
 
+def _set_up(world, lib, total):
+    """The monitor's lines that lay the world itself for `total` nodes."""
+    body = world.get('body', {})
+    return ['%s World "%s" %d' % (PLANT, lib.replace(os.sep, '/'), total),
+            '%s Body %d %s' % (PLANT, BODIES[body.get('kind', 'ground')],
+                               ' '.join(decimal(v) for v in values(body, BODY)))]
+
+
 def commands(world, node, lib, first, count=None, unit=None):
     """The monitor's lines for the board at `node` (0-based) in `world`: the world itself set
     up by the `first`; `unit` (1-based) picks this board's profile in a multi-node world."""
     nodes = world['nodes']
     repeat = len(nodes) == 1 and count and count > 1
     total = count if repeat else (count or len(nodes))
-    out = []
-    if first:
-        body = world.get('body', {})
-        out += ['%s World "%s" %d' % (PLANT, lib.replace(os.sep, '/'), total),
-                '%s Body %d %s' % (PLANT, BODIES[body.get('kind', 'ground')],
-                                   ' '.join(decimal(v) for v in values(body, BODY)))]
+    out = _set_up(world, lib, total) if first else []
     slot = (unit - 1) if (unit is not None and len(nodes) > 1) else node
     if node >= total or slot >= len(nodes):
         return out

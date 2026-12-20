@@ -56,26 +56,29 @@ def check(name, got, want, tol, source):
     return ok
 
 
-def main():
-    argparse.ArgumentParser(description=__doc__).parse_args()
-    bad = 0
-
+def board():
+    """The board's own two numbers: how many do not agree."""
     rule('1. The board\'s own two numbers')
     theta = (CAMERA['passive']['dead'] - AMBIENT) / (LINK_V * SUPPLY_IDLE_A)
-    bad += not check('board_to_ambient K/W', CFG['board_to_ambient'], theta,
-                     0.1, 'SOURCE: passive state vs supply 50 mA')
+    bad = not check('board_to_ambient K/W', CFG['board_to_ambient'], theta,
+                    0.1, 'SOURCE: passive state vs supply 50 mA')
     bad += not check('tau min', tau_minutes(), TAU_MIN, 0.5,
                      'SOURCE: the cooling curve, 11 samples')
     h = 1.0 / (CFG['board_to_ambient'] * DISC_AREA_M2)
     print('    %-24s %8.1f W/m2K  free convection + radiation is 8-12'
           % ('h it implies', h))
+    return bad
 
+
+def zones():
+    """Each zone's spreading resistance: how many do not agree, and the nodes measured."""
     rule('2. Spreading resistance per zone')
     fits = [
         ('mcu', 15.0, MCU_W, 'SOURCE: passive +15.0 K / 0.666 W'),
         ('regulators', 8.0, REGULATORS_W, 'SOURCE: passive +8.0 K / 0.534 W'),
         ('afe', AFE_K, AFE_W, 'SOURCE: 2-1, +5.4 K / 0.13 W'),
     ]
+    bad = 0
     for node, delta, watt, source in fits:
         bad += not check('%s K/W' % node, CFG['to_board'][node], delta / watt,
                          1.5, source)
@@ -88,12 +91,17 @@ def main():
         parallel = 1.0 / sum(1.0 / CFG['to_board'][n] for n in group)
         bad += not check('%s K/W, three in parallel' % group[0].split('_')[0],
                          parallel, delta / watt, 1.5, source)
+    return bad, [f[0] for f in fits if 'SOURCE' in f[3]]
 
+
+def coupling():
+    """The NTC's coupling and its inverse, back to bulk: how many do not agree."""
     rule('3. The NTC coupling')
     print('  %-26s %8.2f K  SOURCE: passive, no driver was warming'
           % ('offset', NTC_OFFSET))
     print('  %-26s %8.3f    SOURCE: switching, against the node\'s %.1f K'
           % ('sees_drivers', NTC_SEES_DRIVERS, DRIVER_RISE_SWITCHING))
+    bad = 0
     for tag, rise in (('passive', 0.0), ('switching', DRIVER_RISE_SWITCHING)):
         bad += not check('ntc %s' % tag,
                          expected_ntc(CAMERA[tag]['dead'], rise),
@@ -106,14 +114,12 @@ def main():
                          board_from_ntc(CAMERA[tag]['ntc'], rise),
                          CAMERA[tag]['dead'], NTC_OFF_K,
                          'the inverse of the line above')
+    return bad
 
-    rule('5. How far a run gets')
-    for mins in RUNS_MIN:
-        print('  %-26s %7.0f %%   tau = %.1f min'
-              % ('%d min' % mins, 100 * settled_fraction(mins), tau_minutes()))
 
+def unmeasured(fitted):
+    """What has no measurement behind it: the nodes past `fitted`, and the rest."""
     rule('6. What has no measurement behind it')
-    fitted = [f[0] for f in fits if 'SOURCE' in f[3]]
     for node in NODES:
         if node not in fitted:
             print('  %-26s %8s    ASSUMED - no measurement' % (node, '-'))
@@ -122,6 +128,19 @@ def main():
                                          ' this rig resolves'),
             ('hotswap K/W', 'it ran unloaded through the whole campaign')):
         print('  %-26s %8s    ASSUMED - %s' % (name, '-', why))
+
+
+def main():
+    argparse.ArgumentParser(description=__doc__).parse_args()
+    bad = board()
+    more, fitted = zones()
+    bad += more + coupling()
+
+    rule('5. How far a run gets')
+    for mins in RUNS_MIN:
+        print('  %-26s %7.0f %%   tau = %.1f min'
+              % ('%d min' % mins, 100 * settled_fraction(mins), tau_minutes()))
+    unmeasured(fitted)
 
     rule('7. The board as a picture, switching state')
     s = CAMERA['switching']

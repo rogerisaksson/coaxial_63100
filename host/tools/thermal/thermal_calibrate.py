@@ -125,35 +125,67 @@ def announce(state, minutes, ntc, spread):
     print('%s\n' % bar, flush=True)
 
 
+def switched(port, dwell_s):
+    """The gates switched for `dwell_s`, sampled between its stretches, and read a minute after the last."""
+    # Switch in chunks and sample between: switch.py owns the port while it
+    # runs, so a sample means stopping it.
+    chunk = min(SWITCHED_S, dwell_s)
+    done = 0.0
+    while done < dwell_s:
+        this = min(chunk, dwell_s - done)
+        subprocess.run([sys.executable, '-m', 'tools.bench.switch', '--port', port,
+                        '-P', 'U,V,W', '-d', '0.50', '-s', str(int(this))],
+                       check=True)
+        done += this
+        # power_afe=False: the rig must not switch the AFE on at open.
+        with Coaxial63100(port=port, power_afe=False) as rig:
+            ntc, _spread = peek(rig)
+        print('  switch %5.1f min   NTC %s  (sample)'
+              % (done / 60.0,
+                 '%6.2f C' % ntc if ntc is not None else 'quiet'),
+              flush=True)
+    with Coaxial63100(port=port, power_afe=False) as rig:
+        top = peek(rig)
+        print('  right after stop : NTC %s'
+              % ('%.2f C' % top[0] if top[0] else 'quiet'), flush=True)
+        time.sleep(60.0)
+        bulk = peek(rig)
+        print('  +60 s (evened out): NTC %s'
+              % ('%.2f C' % bulk[0] if bulk[0] else 'quiet'), flush=True)
+    return bulk
+
+
+def polled(rig, state, dwell_s, poll_s):
+    """`state` held for `dwell_s`, told each `poll_s`: the NTC, or where the AFE is off one in PEEK_EVERY_S."""
+    start = last_peek = time.time()
+    while (time.time() - start) < dwell_s:
+        time.sleep(poll_s)
+        if state == 'traffic':
+            with suppress(NoReplyError, RigError):
+                rig.acquire()       # the traffic is the point
+        mins = (time.time() - start) / 60.0
+
+        if state != 'passive':
+            ntc, _spread = sensors(rig)
+            print('  %-7s %5.1f min   NTC %6.2f C' % (state, mins, ntc),
+                  flush=True)
+        elif (time.time() - last_peek) >= PEEK_EVERY_S:
+            ntc, _spread = peek(rig)
+            last_peek = time.time()
+            print('  %-7s %5.1f min   NTC %s  (sample)'
+                  % (state, mins,
+                     '%6.2f C' % ntc if ntc is not None else 'quiet'),
+                  flush=True)
+        else:
+            print('  %-7s %5.1f min   (AFE off, next sample in %.0f s)'
+                  % (state, mins,
+                     PEEK_EVERY_S - (time.time() - last_peek)), flush=True)
+
+
 def hold(port, state, dwell_s, poll_s=30.0):
     """Set the state, hold it, read at the end."""
     if state == 'switch':
-        # Switch in chunks and sample between: switch.py owns the port while it
-        # runs, so a sample means stopping it.
-        chunk = min(SWITCHED_S, dwell_s)
-        done = 0.0
-        while done < dwell_s:
-            this = min(chunk, dwell_s - done)
-            subprocess.run([sys.executable, '-m', 'tools.bench.switch', '--port', port,
-                            '-P', 'U,V,W', '-d', '0.50', '-s', str(int(this))],
-                           check=True)
-            done += this
-            # power_afe=False: the rig must not switch the AFE on at open.
-            with Coaxial63100(port=port, power_afe=False) as rig:
-                ntc, _spread = peek(rig)
-            print('  switch %5.1f min   NTC %s  (sample)'
-                  % (done / 60.0,
-                     '%6.2f C' % ntc if ntc is not None else 'quiet'),
-                  flush=True)
-        with Coaxial63100(port=port, power_afe=False) as rig:
-            top = peek(rig)
-            print('  right after stop : NTC %s'
-                  % ('%.2f C' % top[0] if top[0] else 'quiet'), flush=True)
-            time.sleep(60.0)
-            bulk = peek(rig)
-            print('  +60 s (evened out): NTC %s'
-                  % ('%.2f C' % bulk[0] if bulk[0] else 'quiet'), flush=True)
-        return bulk
+        return switched(port, dwell_s)
 
     with Coaxial63100(port=port) as rig:
         if state == 'passive':
@@ -165,39 +197,11 @@ def hold(port, state, dwell_s, poll_s=30.0):
         if state == 'traffic':
             rig.configure(accumulate=1, digital=True)
             rig.start()
-
-        afe_off = (state == 'passive')
-        start = last_peek = time.time()
-        while (time.time() - start) < dwell_s:
-            time.sleep(poll_s)
-            if state == 'traffic':
-                with suppress(NoReplyError, RigError):
-                    rig.acquire()       # the traffic is the point
-            mins = (time.time() - start) / 60.0
-
-            if not afe_off:
-                ntc, spread = sensors(rig)
-            elif (time.time() - last_peek) >= PEEK_EVERY_S:
-                ntc, spread = peek(rig)
-                last_peek = time.time()
-                print('  %-7s %5.1f min   NTC %s  (sample)'
-                      % (state, mins,
-                         '%6.2f C' % ntc if ntc is not None else 'quiet'),
-                      flush=True)
-                continue
-            else:
-                print('  %-7s %5.1f min   (AFE off, next sample in %.0f s)'
-                      % (state, mins,
-                         PEEK_EVERY_S - (time.time() - last_peek)), flush=True)
-                continue
-
-            print('  %-7s %5.1f min   NTC %6.2f C' % (state, mins, ntc),
-                  flush=True)
-
+        polled(rig, state, dwell_s, poll_s)
         if state == 'traffic':
             with suppress(RigError):
                 rig.stop()
-        return peek(rig) if afe_off else sensors(rig)
+        return peek(rig) if state == 'passive' else sensors(rig)
 
 
 def wait_for_next():
