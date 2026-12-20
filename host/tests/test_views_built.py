@@ -112,11 +112,11 @@ def test_a_mount_is_sized_for_what_it_bore_not_for_a_peak(report):
     explains is wedged, and nothing it bore in that scenario counts, whichever of its six told; what a fall
     loaded it with is told apart, and so is the highest peak of the scenarios it stood."""
     import numpy as np
-    from tools.sim import legload as ll
+    from tools.sim import legload as ll, legload_borne as lb
     t = np.arange(0.0, 3.0, 0.001)
     v = np.zeros((len(t), 6))
-    v[:, 0], v[1500, 1] = 100.0, 2000.0                  # a steady 100 N; a blow of 2000 N for a millisecond: 2 N s
-    mean, kept = ll.over(t, v, ll.MEAN_S, np.mean), ll.over(t, v, ll.KEPT_S, np.min)
+    v[:, 0], v[1500, 1] = 100.0, 2000.0  # a steady 100 N; a blow of 2000 N for a millisecond: 2 N s
+    mean, kept = lb.over(t, v, ll.MEAN_S, np.mean), lb.over(t, v, ll.KEPT_S, np.min)
     report.check('a steady load counts in full, a blow of a millisecond by its impulse, and is not kept',
                  abs(mean[0] - 100.0) < 1e-9 and abs(mean[1] - 2.0 / (ll.MEAN_S + 0.001)) < 1.0 and kept[1] == 0.0
                  and abs(kept[0] - 100.0) < 1e-9, (mean[:2].round(1).tolist(), kept[:2].tolist()))
