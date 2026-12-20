@@ -231,12 +231,14 @@ def claimant(port):
     """The process that claims `port` in the machine's ledger, None where none does or its claim is half written."""
     from tools.dev import focus
     try:
-        with open(os.path.join(focus.LEDGER, '.port-%d' % port), encoding='ascii') as f:
+        with open(os.path.join(focus.LEDGER, CLAIM % port), encoding='ascii') as f:
             return int(f.read().strip())
     except (OSError, ValueError):
         return None
 
 
+#: A port's claim in the machine's ledger, by its port: a file naming the process that holds it.
+CLAIM = '.port-%d'
 #: The lock the ports' claims are read and written under (`bookings.Locked`), apart from the relays' own.
 PORTS_LOCK = '.ports.lock'
 
@@ -261,7 +263,7 @@ def _claim_port(port):
     over 3 x 300 dead ports asked by 16 processes at once, one emulator speaking to the other's Renode till its
     start timed out."""
     from tools.dev import bookings, focus
-    claim = os.path.join(focus.LEDGER, '.port-%d' % port)
+    claim = os.path.join(focus.LEDGER, CLAIM % port)
     with bookings.Locked(PORTS_LOCK):
         try:
             if os.path.exists(claim):
@@ -281,7 +283,7 @@ def _claim_port(port):
 def unclaimed(port):
     """This process's claim on `port` given back, or a dead process's let go: a live process's is left its own."""
     from tools.dev import bookings, focus
-    claim = os.path.join(focus.LEDGER, '.port-%d' % port)
+    claim = os.path.join(focus.LEDGER, CLAIM % port)
     with bookings.Locked(PORTS_LOCK), contextlib.suppress(OSError):
         if claimant(port) == os.getpid() or (os.path.exists(claim) and _dead(claim)):
             os.remove(claim)
@@ -295,7 +297,7 @@ def unclaimed_dead():
     with bookings.Locked(PORTS_LOCK), contextlib.suppress(OSError):
         for name in os.listdir(focus.LEDGER):
             path = os.path.join(focus.LEDGER, name)
-            if name.startswith('.port-') and ('.left-' in name or _dead(path)):
+            if name.startswith(CLAIM[:-2]) and ('.left-' in name or _dead(path)):
                 with contextlib.suppress(OSError):
                     os.remove(path)
                     gone += 1
