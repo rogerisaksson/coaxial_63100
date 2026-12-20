@@ -16,7 +16,7 @@ or 1, a bound a least or a most.
 import math
 
 from machine import libm
-from machine.aircraft import compile as aircraft_compile, pull, quad
+from machine.aircraft import compile as aircraft_compile, pull, quad, turns
 from machine.aircraft.aerolisp import CompiledAeroPayload, K_MODES, LATENT_SYMBOL_MAP
 from machine.body.figure import cross
 
@@ -259,16 +259,6 @@ def _slew_force(law, raw_want, dt):
     return want, w_rate, a_rate
 
 
-def _slew_turn(law, row, vel, most, dt):
-    """(the heading's rate, rad/s, its change inside TURN_A, rad/s^2): free (`home = 0`) come to the one asked
-    inside TURN_A, on a free cruise (`lined`) no faster than `most` turns the course; else the row's."""
-    course = most / max(math.hypot(float(vel[0]), float(vel[2])), 1e-9)
-    asked, free, was = math.radians(row['turn']), 1.0 - row['home'], law['turn']
-    asked += lined(row, vel) * (max(-course, min(course, asked)) - asked)
-    law['turn'] = rate = free * (was + max(-TURN_A * dt, min(TURN_A * dt, asked - was))) + (1.0 - free) * asked
-    return rate, max(-TURN_A, min(TURN_A, (rate - was) / max(dt, 1e-9)))
-
-
 def step(law, row, frame, dt, pull, head=(0.0, 0.0), pitch=math.inf, spool=(0.0, 0.0)):
     """The payload for a pass of `dt` s: the row `row` asked of the frame as `frame`
     (`quad.Sky.state`) has it, `pull` the most its rotors give a kg, m/s^2, `head` the heading
@@ -300,7 +290,8 @@ def step(law, row, frame, dt, pull, head=(0.0, 0.0), pitch=math.inf, spool=(0.0,
     sin_c = max(0.0, min(1.0, (float(frame['h']) + quad.DISC_M - quad.DISC_HALF_M) / quad.reach()))
     clear = quad.GRAVITY * sin_c / math.sqrt(max(1.0 - sin_c * sin_c, 1e-12))
     most = min(row['lean'], beside, clear)
-    rate, turned = _slew_turn(law, row, frame['vel'], most, dt)
+    rate, turned = turns.slewed(law, math.radians(row['turn']), 1.0 - row['home'], lined(row, frame['vel']),
+                                most / max(math.hypot(float(frame['vel'][0]), float(frame['vel'][2])), 1e-9), TURN_A, dt)
     half = 0.5 * rate * dt
     c, s = (((1.0 - half * half) * c_al - 2.0 * half * s_al) / (1.0 + half * half),
             (2.0 * half * c_al + (1.0 - half * half) * s_al) / (1.0 + half * half))
@@ -365,7 +356,8 @@ def step(law, row, frame, dt, pull, head=(0.0, 0.0), pitch=math.inf, spool=(0.0,
     targets[0] = law['lift']
     targets[PITCH] = (-there[2] * arc, math.nan)[int(flips)]
     targets[ROLL] = (there[0] * arc, math.nan)[int(rolls)]
-    targets[YAW_RATE] = row['nose'] * ((rate + turned / YAW_D) * turn[1][1] + NOSE_K * miss)
+    level = float(turn[1][1] > AHEAD[0]) * (1.0 - turning)
+    targets[YAW_RATE] = row['nose'] * (turns.nose_rate(rate + turned / YAW_D, turn, spin, level, AHEAD[0]) + NOSE_K * miss)
     # the axis turns with the law's heading and with the force vector itself:
     # about the frame's wing and nose that is the heading's and force's rate along each -
     # the tilt's damping is on what the frame turns short of it
