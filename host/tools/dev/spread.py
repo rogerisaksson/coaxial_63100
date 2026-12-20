@@ -107,9 +107,11 @@ def longest(platform, seed, n, suites=OFFLINE):
 
 
 def machines(count, seed, suites=OFFLINE):
-    """{platform: how many of `count` machines it has at `seed`}: one each that has suites, then each further one to
-    the platform whose longest machine is the run's, till none is left or that platform has its most."""
-    out = {p: 1 for p in PLATFORMS if on(p, seed, suites)}
+    """{platform: how many of `count` machines it has at `seed`}: its most each that has one - a platform of few
+    runners, macOS, takes them at once, its turns sized to end before the rest - and one each other that has suites,
+    then each further one to the platform whose longest machine is the run's, till none is left or that platform has
+    its most."""
+    out = {p: min(PLATFORMS[p].most or 1, count) for p in PLATFORMS if on(p, seed, suites)}
     took = {p: longest(p, seed, 1, suites) for p in out}
     while sum(out.values()) < count:
         slowest = max((p for p in out if out[p] < (PLATFORMS[p].most or count)), key=lambda p: took[p])

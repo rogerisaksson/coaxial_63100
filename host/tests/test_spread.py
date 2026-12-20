@@ -48,8 +48,8 @@ def test_the_gate_s_parts_cover_its_suites(report):
     report.check('each suite whole in one of n parts or its slices each once, in order, the parts within one unit of '
                  'each other, the split the same asked twice', all(held), '%s; %s' % (held, [round(l) for l in loads]))
     from tools.dev.suites_views import DRAWN
-    drawing = dict(work, **{machine_detector.DRAWING: 1000.0})
-    drawn = [sum(any(u[0] in DRAWN for u in part) for part in machine_detector.parts(offline, 11, drawing)) for drawing in (work, drawing)]
+    drawn = [sum(any(u[0] in DRAWN for u in part) for part in machine_detector.parts(offline, 11, dict(work, drawn=cost)))
+             for cost in (0.0, 1000.0)]
     report.check('the robot drawn in fewer parts where the drawing is dear', drawn[1] < drawn[0], drawn)
     tests = [types.SimpleNamespace(__name__='test_%02d' % t) for t in range(11)]
     weighed = {'%02d' % t: float(t * t) for t in range(1, 11)}    # one unweighed: the mean of the rest
@@ -92,8 +92,8 @@ def test_every_suite_visits_every_platform(report):
 
 def test_the_machines_end_together(report):
     """`spread.machines`, `spread.longest`: as many machines as told, one a platform at least, none past its most -
-    macOS's queue is short -; none of them moved makes the run's longest shorter; and macOS's end before the
-    reference's, the run's length never its."""
+    macOS's queue is short: it takes its two at once -; none of the others' moved makes the run's longest shorter; and macOS's end before the others',
+    the run's length never its."""
     from tools.dev import spread
     rows = {seed: spread.machines(18, seed) for seed in SEEDS}
     report.check('eighteen machines at every seed, no platform past its most', all(
@@ -104,11 +104,13 @@ def test_the_machines_end_together(report):
         took = {p: spread.longest(p, seed, k) for p, k in n.items()}
         worst = max(took, key=lambda p: took[p])
         if n[worst] < (spread.PLATFORMS[worst].most or 18):
-            worse += [(seed, worst, p) for p, k in n.items() if p != worst and k > 1 and spread.longest(p, seed, k - 1) < took[worst]]
-    report.check("no platform's machine would end the run sooner on the longest's", not worse, worse)
-    late = {seed: (round(spread.longest(spread.MACOS, seed, n[spread.MACOS])), round(spread.longest(spread.REFERENCE, seed, n[spread.REFERENCE])))
+            worse += [(seed, worst, p) for p, k in n.items() if p != worst and k > 1 and not spread.PLATFORMS[p].most
+                      and spread.longest(p, seed, k - 1) < took[worst]]
+    report.check("no machine of a platform of many would end the run sooner on the longest's", not worse, worse)
+    late = {seed: (round(spread.longest(spread.MACOS, seed, n[spread.MACOS])),
+                   round(max(spread.longest(p, seed, k) for p, k in n.items() if p != spread.MACOS)))
             for seed, n in rows.items() if spread.MACOS in n}
-    report.check("macOS's machines end before the reference's", all(mac <= ref for mac, ref in late.values()), late)
+    report.check("macOS's machines end before the run's others: never the run's length", all(mac <= rest for mac, rest in late.values()), late)
     few = spread.machines(1, SEEDS[0])
     report.check('fewer machines than platforms: one each', set(few.values()) == {1} and spread.REFERENCE in few, few)
 
