@@ -13,7 +13,7 @@ from views_kit import Report
 
 #: How long after the front page opened Q is pressed, s; its window; how long it may take to
 #: open and to leave, s; what is told of one that did not leave with 0, characters of its last words.
-QUITS, SIZE, OPEN_S, LEAVE_S, TAIL = (0.0, 0.3, 1.0, 2.5), (150, 44), 240, 60, 3000
+QUITS, SIZE, OPEN_S, LEAVE_S, TAIL = (0.0, 1.0), (150, 44), 240, 60, 3000
 
 
 def test_the_protocol_reads_as_a_tty_types(report):

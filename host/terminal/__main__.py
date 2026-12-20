@@ -3,8 +3,38 @@
 A page named on the command line has its drawing's process (its AHEAD) started first, before the
 loader's own imports take their 0.27 s: opened by name, it finds its drawing that much nearer up.
 """
+import atexit
 import importlib
+import os
 import sys
+
+#: What the process answers with: 1 till the loader has said, as after an error it did not answer for.
+ANSWER = [1]
+
+
+def _gone():
+    """The last of what Python runs at its exit: the process ended with its answer, the C libraries' own exit handlers
+    not run. A thread beside the page may stand in one yet - Mesa's LLVM building the GPU context the raster warms on,
+    longest for a new user, whose shader cache is empty - and torn down under it ended the terminal by a segfault,
+    a leaving in 90 on an ARM Linux."""
+    for stream in (sys.stdout, sys.stderr):
+        try:
+            stream.flush()
+        except (AttributeError, OSError, ValueError):       # none, or closed: nothing to say it to
+            pass
+    os._exit(ANSWER[0])
+
+
+def _answered(main):
+    """`main` run to its answer, or to the one it leaves by: the process' exit code."""
+    try:
+        code = main()
+    except SystemExit as e:
+        code = e.code
+        if isinstance(code, str):
+            print(code, file=sys.stderr)
+            code = 1
+    return int(code or 0)
 
 
 def _drawing_first(argv):
@@ -22,9 +52,10 @@ def _drawing_first(argv):
 
 
 if __name__ == '__main__':
+    atexit.register(_gone)                  # before any other is, so after them all
     if sys.stdin.isatty() and '--frames' not in sys.argv:
         from machine.process import placed
         placed.interactive()
     _drawing_first(sys.argv[1:])
     from .loader import main
-    sys.exit(main())
+    ANSWER[0] = _answered(main)

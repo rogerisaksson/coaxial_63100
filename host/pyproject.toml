@@ -34,7 +34,7 @@ dependencies = { file = ["requirements.txt"] }
 source = ["coaxial", "coaxial_mcp", "coaxial_ollama", "machine", "motor", "terminal",
           "testline", "tools"]
 parallel = true
-patch = ["subprocess"]
+patch = ["subprocess", "_exit"]
 
 [tool.coverage.report]
 exclude_also = ["if __name__ == .__main__.:"]      # a script's entry, run by hand
