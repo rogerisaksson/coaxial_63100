@@ -225,3 +225,19 @@ def test_the_face_round_reads_what_it_is_shown(report):
                  sorts == {'head': ['plate'], 'neck': ['neck_shroud'], 'frame': ['cranial_chassis', 'upper_eyelid_L']} and 2.0 < 8.0 * float(under) <= 3.0
                  and seen_ok['ok']['head'] and not seen_bad['ok']['head'] and not crossing['ok']['head'] and crossing['crossing']['head|frame'][1] > 0,
                  (sorts, float(under), seen_bad['turned'], crossing['crossing']))
+    from tools.render import face_bosses as fbs
+    grey = (200, 200, 200)
+    real = lambda t: [(tri * 1e-3, grey) for tri in t]  # noqa: E731
+    up = (0.0, 0.0, 1.0)
+    head = {'plate': (real(box((-40, -40, 20), (40, 40, 22))), 'porcelain_white'), 'lapped': (real(box((10, -40, 17), (40, 40, 20))), 'porcelain_white'),
+            'cranial_liner': (real(box((-40, -40, 0), (0, 40, 2)) + 0.0), 'carbon_structural'), 'cranial_chassis': (real(box((50, -40, -30), (52, 40, 30))), 'carbon_structural'),
+            'eye_oled_display': (real(box((-30, 20, 14), (-23, 40, 15.5))), 'electronic_oled')}
+    screws = [((-0.020, -0.020, 0.022), up, 'M2'), ((-0.020, -0.020, 0.022), up, 'M2'), ((0.025, 0.0, 0.034), up, 'M3'), ((-0.020, 0.030, 0.022), up, 'M2')]
+    grown, bodies, stood = fbs.laid(head, screws, {'head': ['plate', 'lapped'], 'neck': [], 'frame': ['cranial_liner', 'cranial_chassis', 'eye_oled_display']})
+    post = bodies[0].Volume() if bodies else 0.0
+    report.check('under a plate 18 mm over a liner: a screw over the liner gets a post on its axis (told twice, stood once), an M3 screw told 12 mm off its seat over a '
+                 'lapped neighbour and no frame a wider strut from under the whole stack to the frame, a screw 4.5 mm over the edge of a bought display a sleeve with the '
+                 'short insert on a strut; every boss a valid CAD solid crossing nothing',
+                 stood['stood'] == 3 and stood['posts'] == 1 and stood['struts'] == 1 and stood['short'] == 1 and not stood['left'] and len(bodies) == 3
+                 and all(b.isValid() for b in bodies) and 18.0 * np.pi * 3.2 ** 2 * 0.8 < post < 18.0 * np.pi * 3.2 ** 2 * 1.5 and set(grown) <= {'cranial_liner', 'cranial_chassis'},
+                 (stood, post, sorted(grown)))

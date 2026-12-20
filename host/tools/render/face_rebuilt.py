@@ -8,9 +8,10 @@ are the reconstruction. The printed panels, closed solids each, follow those fie
 stays the closed solid it was, and yield where the frame stands in the way (yielding); the frame the shell is screwed to (structure, mechanisms, bought electronics:
 sorted_panels) stays where it is. The moved panels are then checked: none turned inside out, none crossing the frame
 or the other shell more than the head as built does. Where the neck's panels fail, the neck is left as built and said so; where the head's fail,
-nothing is written. What passes is exported as face_prints does the head as built: a .stl a panel, the assembly, and
+nothing is written. Under every screw of the head's shell a boss is stood on the frame
+(face_bosses), so the mounts follow the shell. What passes is exported as face_prints does the head as built: a .stl a panel, the assembly, and
 the plates of the printer named (its bed, its kept corner, its overhang; the default an enclosed printer with a
-heated chamber), and with --step a STEP solid a panel, every triangle a flat face (cad.sewn).
+heated chamber), and with --step a STEP solid a panel, every triangle a flat face (cad.sewn), and the bosses' own.
 """
 import argparse
 import concurrent.futures
@@ -33,6 +34,8 @@ FRAME_PARTS = ('eyelid', 'brow_hood', 'vertebra', 'hose', 'conduit', 'pillar', '
 GAP_MM, FRAME_PER_MM2 = 1.0, 1.0
 #: The fit kept and the run's report, in the run's folder; the shares a spread is told at (median, ninth decile, most).
 FIELDS, REPORT, SPREAD = 'fields.npz', 'rebuilt.json', (50, 90, 100)
+#: The bosses' own STEP file, CAD solids, beside the panels' in the run's step folder.
+BOSSES = 'bosses.step'
 
 
 def sorted_panels(panels, neck):
@@ -217,9 +220,10 @@ def run(ref_dir, out, printer=PRINTER, jobs=12, step=False, master='PERSP', fitt
     'neck': 'moved' or 'as built', 'written': whether a kit was written, 'follows_pct': the share of the fit's move the head's shell keeps
     where the frame lets it, 'apart': apart() of the head as built and as rebuilt, 'panels': how many panels a group
     (sorted_panels), 'screws_mm': how far the fit moves the screws' spots off the frame's own (median, ninth decile,
-    most): what the frame's bosses must be re-laid by before the shell mounts, 'kit': face_prints.build_all's summary,
+    most), which the bosses stood under them follow, 'bosses': face_bosses.laid's telling of the bosses stood under the shell's
+    screws and of the screws left without, 'kit': face_prints.build_all's summary,
     'step': steps()}."""
-    from tools.render import face_cast, face_cranium, face_prints
+    from tools.render import cad, face_bosses, face_cast, face_cranium, face_prints
     out = pathlib.Path(out)
     out.mkdir(parents=True, exist_ok=True)
     if fitted:
@@ -246,15 +250,20 @@ def run(ref_dir, out, printer=PRINTER, jobs=12, step=False, master='PERSP', fitt
                            'panels': {g: len(n) for g, n in groups.items()},
                            'screws_mm': [round(float(q), 2) for q in np.percentile(far, SPREAD)]}
     if res['written']:
-        res['kit'] = face_prints.build_all(out, printer=printer, jobs=jobs, shaped=(shaped, placed))
+        grown, bosses, res['bosses'] = face_bosses.laid(shaped, placed, groups)
+        mounted = {n: (ts + grown.get(n, []), g) for n, (ts, g) in shaped.items()}
+        res['kit'] = face_prints.build_all(out, printer=printer, jobs=jobs, shaped=(mounted, placed))
         if step:
             res['step'] = steps(shaped, out, jobs)
+            if bosses:
+                cad.stepped(bosses, str(out / 'step' / BOSSES))
     (out / REPORT).write_text(json.dumps(res, indent=1, default=str), encoding='utf-8')
     return res
 
 
 def main(argv=None):
-    """Rebuild the head from robot_face_1's pictures and lay its plates; exit 1 where nothing could be written."""
+    """Rebuild the head from robot_face_1's pictures and lay its plates; exit 1 where nothing could be written or a
+    screw of the shell is left without a boss."""
     from tools.render import face_printers
     ap = argparse.ArgumentParser(description=(__doc__ or '').splitlines()[0])
     ap.add_argument('--ref-dir', required=True, help="robot_face_1's reference pictures")
@@ -270,16 +279,20 @@ def main(argv=None):
                                                                              {k: v for k, v in res['checked']['crossing'].items() if any(v)} or 'none'))
     print("the head's shell follows %.1f %% of the fit; its outline off the pictures' over the head %%: %s" % (res['follows_pct'], ', '.join(
         '%s %.2f -> %.2f' % (v, res['apart']['built'][v], res['apart']['rebuilt'][v]) for v in res['apart']['built'])))
-    print("panels %s; the screws' spots move %s mm (median, ninth decile, most) off the frame's bosses" % (res['panels'], res['screws_mm']))
+    print("panels %s; the screws' spots move %s mm with the shell (median, ninth decile, most)" % (res['panels'], res['screws_mm']))
     if not res['written']:
         print("nothing written: the head's panels do not pass")
         return 1
+    told = res['bosses']
+    print("bosses under the shell's screws: %d stood (%d posts, %d on struts, %d of those with the short insert), %s mm long (least, median, most); "
+          '%d of the %d screws in the shell left without' % (told['stood'], told['posts'], told['struts'] + told['short'], told['short'], told['tall_mm'],
+                                                             len(told['left']), told['stood'] + len(told['left'])))
     kit = res['kit']
     print('%d panels, %d left open, %d plates, %.1f g, %.1f h; over the bed: %s' % (kit['panel_count'], len(kit['open_edge_panels']), kit['p1s_plate_count'],
                                                                                  kit['total_mass_g'], kit['total_print_hours'], kit['p1s_over_bounds'] or 'none'))
     if 'step' in res:
         print('STEP: %d solids, %d not sewn' % (sum(not isinstance(v, str) for v in res['step'].values()), sum(isinstance(v, str) for v in res['step'].values())))
-    return 0
+    return 1 if told['left'] else 0
 
 
 if __name__ == '__main__':
