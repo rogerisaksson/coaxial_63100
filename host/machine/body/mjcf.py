@@ -7,7 +7,7 @@ over its own.
 import math
 
 from machine import libm_bound
-from machine.body import build, drives, figure, guards, peripherals, peripherals_cfg as _c, skeleton
+from machine.body import build, drives, figure, guards, peripherals, peripherals_cfg as _c, skeleton, squatted
 from machine.world import floor, room
 from machine.body.drives import kind
 from machine.body.figure import HAIR_AT, HEM_AT, JOINTS, MASS_KG, SEGMENTS, contacts as undersides
@@ -138,8 +138,8 @@ def mjcf(free=True):
     if xml not in _APART:
         model = libm_bound.mujoco().MjModel.from_xml_string(_apart(xml, kin))
         _APART[xml] = sorted(set(skeleton.overlapping(model, figure.stand()))
-                             | set(skeleton.overlapping(model, figure.SQUAT))
-                             | set(skeleton.overlapping(model, figure.squat(LANDING_ARM))))
+                             | set(skeleton.overlapping(model, squatted.SQUAT))
+                             | set(skeleton.overlapping(model, squatted.squat(LANDING_ARM))))
     return _apart(xml, kin + _APART[xml])
 
 

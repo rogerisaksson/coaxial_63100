@@ -66,8 +66,9 @@ CEILING = {
     # levers' eyes are printed, as its guards: the room before its cranks is its abduction drives'; 91: where its
     # neck's and head's boards stand - on its pack's front, its spine's tube taken end to end: where a board
     # stands is construction, as the stock's spec states it; 92: its hips' yaw's hose a loop hung behind the drive -
-    # how a hose is led is construction: an arch over the lid stands in its bowed chest's and its rods' way
-    'machine/humanoids/gynoid_mesomorph_medium_bought.toml': 92,
+    # how a hose is led is construction: an arch over the lid stands in its bowed chest's and its rods' way; 93:
+    # how far its pelvis stands tipped, the hollow of its back - a posture chosen, none the solver derives
+    'machine/humanoids/gynoid_mesomorph_medium_bought.toml': 93,
     'machine/humanoids/gynoid_mesomorph_medium_coax.toml': 175,
     'machine/humanoids/gynoid_mesomorph_medium_packs.toml': 2,
     'machine/humanoids/gynoid_mesomorph_medium_performance.toml': 9,

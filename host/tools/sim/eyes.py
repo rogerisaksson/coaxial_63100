@@ -36,7 +36,7 @@ def _room():
 def _stood(world, heading, at=(0.0, 0.0)):
     from machine.body import figure
     world.reset(figure.stand(), where=(at[0], figure.standing(), at[1]),
-                turn=(math.cos(heading / 2.0), 0.0, math.sin(heading / 2.0), 0.0))
+                turn=figure.rested(math.cos(heading / 2.0), math.sin(heading / 2.0)))
 
 
 def _looked(world, sights, keep, slots, a, k):

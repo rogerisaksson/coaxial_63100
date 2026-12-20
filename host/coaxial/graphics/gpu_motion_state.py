@@ -284,7 +284,7 @@ def warm_gynoid(render_fn, lit=None):
     raster_braille.library()
     raster_retro.library()
     gpu_motion.mesh_blur_for(lit)
-    root = ((0.0, figure.standing(), 0.0), figure.IDENT)
+    root = figure.rest()
     render_fn(figure.stand(), 16, 8, lit=lit, like=likeness.FOUND, own_head=True, built=True, root=root, clock=0.0)
     swung = dict(figure.stand(), right_shoulder=45.0)
     render_fn(swung, 16, 8, lit=lit, like=likeness.FOUND, own_head=True, built=True, root=root, clock=0.033)

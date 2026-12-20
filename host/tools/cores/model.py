@@ -170,10 +170,10 @@ def standing(b):
     from machine.world import physics
     from machine.stack import wbc
     world = physics.World()
-    world.reset(figure.stand())
+    world.reset(figure.stand(), turn=figure.rested(1.0, 0.0))
     s = wbc.sense(b, world.data.qpos, world.data.qvel)
     low = min(float(f['pts'][:, 1].min()) for f in s['feet'])
-    world.reset(figure.stand(), where=(0.0, 1.0 - low, 0.0))
+    world.reset(figure.stand(), where=(0.0, 1.0 - low, 0.0), turn=figure.rested(1.0, 0.0))
     wbc.sense(b, world.data.qpos, world.data.qvel)
     qpos = b.d.qpos
     w, x, y, z = qpos[3:7]

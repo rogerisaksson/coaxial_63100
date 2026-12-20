@@ -15,12 +15,12 @@ it); the robot's drives' bounds `bemf`'s at `drives.PACK_V`. Flat arrays and ari
 import math
 
 from machine import libm
-from machine.body import bemf, drives, figure, servos
+from machine.body import bemf, drives, figure, servos, squatted
 from machine.body.compile import G_M_S2 as G
 
 #: The robot's knee among its drives (`bemf.DRIVEN`); unilateral throw height spring, N/m, from knee servo
 #: stiffness mapped through its countermovement crouch lever.
-_CROUCH_LEVER = 0.5 * (figure.THIGH + figure.SHANK) * libm.sin(math.radians(abs(figure.SQUAT['left_ankle'])))
+_CROUCH_LEVER = 0.5 * (figure.THIGH + figure.SHANK) * libm.sin(math.radians(abs(squatted.SQUAT['left_ankle'])))
 THROW_K = round(servos.SERVO['knee'][1] / (_CROUCH_LEVER * _CROUCH_LEVER), -2)
 KNEE = bemf.DRIVEN.index('left_knee')
 #: Spatial integration grid resolution for ballistic push energy quadrature.

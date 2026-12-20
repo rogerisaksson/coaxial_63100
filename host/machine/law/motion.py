@@ -18,7 +18,7 @@ import numpy as np
 
 from machine import libm
 from machine.law import barrier, brace, compiled, composer, latent, modal, release, se2, supervisor
-from machine.body import capsules, figure, servos
+from machine.body import capsules, figure, servos, squatted
 from machine.senses import inekf, observer, touch
 from machine.stack import chain
 from machine.senses import edge
@@ -31,7 +31,7 @@ from machine.law.upper import step_modal
 #: The robot's axial stiffness in its latent state, where it goes and where it comes from; past HOP_K
 #: (midpoint between resting axial stiffness and knee-lever throw stiffness, N/m) a hop's.
 _AXIAL_K = tuple(block.start + latent.K.start + modal.AXIAL for block in (latent.TO, latent.FROM))
-_L_CR = 0.5 * modal.LEG_M * libm.sin(math.radians(abs(figure.SQUAT['left_ankle'])))
+_L_CR = 0.5 * modal.LEG_M * libm.sin(math.radians(abs(squatted.SQUAT['left_ankle'])))
 HOP_K = round(0.5 * (0.625 * modal.LIMB_KD[0] * figure.mass() + servos.SERVO['knee'][1] / (_L_CR * _L_CR)), -2)
 #: The robot's surety its brace takes it over below (`bw`), WEP surety floor and hop drive ceiling (`[gait.brace]`).
 BRACE_SURETY, WEP_SURETY_MIN, HOP_DRIVE_MAX = (

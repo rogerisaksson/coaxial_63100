@@ -79,6 +79,12 @@ case_kg = 0.45
 mounts = [[0.0, 0.292, -0.148]]
 lay = [3, 5, 2]
 
+# A small hollow in its back: the pelvis stands tipped 6 degrees forward, its hips and spine bent back as much -
+# the trunk upright, the feet under the hips, the centre of mass 9 mm ahead (`machine/body/figure.py` rest). A
+# woman's pelvis stands tipped some 12 degrees; this is half of it, toned down as asked.
+[figure.stand]
+pelvis = 6.0
+
 # The trunk's drives' lay on the chest, searched for this build's units with what stands beside them - the
 # abduction drives with their cranks and rods, the shoulders and the neck, the yaw drives with their boards, what
 # the hips' yaw links sweep, the pelvis's eyes, nothing behind 105 mm - all as drawn - for the most of the least

@@ -132,6 +132,24 @@ def test_a_scenes_power_is_replayed_on_the_pack(r):
             got.get('limits') == got.get('library') and got['limits'][1] > got['limits'][0], got)
 
 
+#: Two links braked alike by the trunk's drives, one stepped in C (`dclink.compiled`), one in python, their bits
+#: compared each step: a world's link meets its bleed on a landing's transient alone, at the onset's edge.
+LINK_TWIN = '\n'.join((
+    'import numpy as np',
+    'from machine.body import dclink, figure',
+    'n, dt = len(figure.JOINTS), 0.001',
+    'vadr, trunk = np.arange(n), [figure.JOINTS.index(j) for s in figure.SEGMENTS if s[0] == "torso" for j, *_r in s[2]]',
+    'c, links, apart = dclink.compiled(), [dclink.laid(), dclink.laid()], 0',
+    'c.wait(dclink.laid(), np.zeros(n), np.zeros(n), vadr, dt)',
+    'for k in range(3000):',
+    '    tau, speed = np.zeros(n), np.zeros(n)',
+    '    if 500 <= k < 2500:',
+    '        tau[trunk], speed[trunk] = -30.0, 30.0',
+    '    for link, step in zip(links, (c, dclink.step)):',
+    '        step(link, tau, speed, vadr, dt)',
+    '    apart += any(np.asarray(links[0][m]).tobytes() != np.asarray(links[1][m]).tobytes() for m in links[0])',
+    'print(json.dumps({"apart": apart, "in_c": c.c is not None, "peak": float(links[0]["peak"]),',
+    '    "bled": float(links[0]["bled"]), "onset": dclink.ONSET_V, "clamp": dclink.CLAMP_V}))'))
 #: Two of the build's worlds laid alike, their setpoints swung alike a pass at a time as `test_tick` swings them -
 #: one's steps in C, the other's in python -, their links' bits compared at every pass.
 TWIN = '\n'.join((
@@ -141,7 +159,7 @@ TWIN = '\n'.join((
     'physics.ROOM, physics.CAMERA, physics.SIGHT = 0.0, 0.0, 0.0',
     'clock, worlds = [0.0], [physics.World(), physics.World()]',
     'for w in worlds:',
-    '    w.reset(figure.stand(), where=(0.0, figure.standing(), 0.0))',
+    '    w.reset(figure.stand(), where=(0.0, figure.standing(), 0.0), turn=figure.rested(1.0, 0.0))',
     '    w.clock = lambda: clock[0]',
     'a, b = worlds',
     'b.in_c, base, apart = False, a.target.copy(), 0',
@@ -224,9 +242,12 @@ def test_the_link_rests_as_charged_and_its_charge_goes_with_its_amps(r):
     r.check('braked into, its bus stands over its rest volts and its charge comes back',
             'braked' in got and got['braked'] > got['laid'][1] and got['took'] < got['back'], got)
     twin = _told(TWIN)
-    r.check("the link's step in C is its step in python on the study's curve, bit for bit: its charge taken, its bleed tried",
-            twin.get('apart') == 0 and twin['in_c'] and twin['left'] < twin['charged'] and twin['pieces'] > 1
-            and twin['onset'] < twin['peak'] <= twin['clamp'] and twin['bled'] > 0.0, twin)
+    r.check("the link's step in C is its step in python on the study's curve, bit for bit: its charge taken",
+            twin.get('apart') == 0 and twin['in_c'] and twin['left'] < twin['charged'] and twin['pieces'] > 1, twin)
+    bled = _told(LINK_TWIN)
+    r.check("braked, the link's step in C bleeds as its step in python, bit for bit, past its onset and within its clamp",
+            bled.get('apart') == 0 and bled['in_c'] and bled['onset'] < bled['peak'] <= bled['clamp'] and bled['bled'] > 0.0,
+            bled)
 
 
 def test_realistic_battery_polarization_hysteresis_thermal_and_impedance(r):

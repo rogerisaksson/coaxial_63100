@@ -19,7 +19,7 @@ def test_nothing_stands_out_of_its_clothes(report):
     side) and they do not tear (`shown.torn`); a hem at the ankle keeps its place on the shoe."""
     import numpy as np
     from coaxial.graphics import gynoid, likeness, lit, plated
-    from machine.body import figure
+    from machine.body import figure, squatted
     from tools.sim import shown
     m, fine, centre = gynoid.looked(40, 20, 0.0, 0.0, 1.0, (0.0, 0.0))
     eye = np.asarray(m).reshape(3, 3)[2]
@@ -107,7 +107,7 @@ def test_nothing_stands_out_of_its_clothes(report):
             turn, spot = frames[foot]
             return (worn.pose(angles, root=shown.ROOT, _frames=frames)[0][hem] - spot) @ turn
         moved = max(float(np.abs(on_shoe(angles) - on_shoe(stand)).max()) for angles in (
-            dict(figure.SQUAT), dict(stand, left_hip=-90.0, left_knee=120.0, left_ankle=-40.0), dict(stand, left_ankle=25.0)))
+            dict(squatted.SQUAT), dict(stand, left_hip=-90.0, left_knee=120.0, left_ankle=-40.0), dict(stand, left_ankle=25.0)))
         report.check("its jeans' hem lies at the ankle and keeps its place on the shoe, the shin leant over the foot "
                      "or the toes down (`plated.BLENDS`: rigid on the shin, the shoe's instep stood out of their front)",
                      len(hem) >= 3 and abs(float(worn.corners[hem, 1].mean()) - plated.ANKLE) < 0.005 and moved < 1e-6,

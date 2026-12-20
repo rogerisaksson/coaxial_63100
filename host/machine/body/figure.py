@@ -7,7 +7,6 @@
 Frames: x the robot's left, y up, z ahead; a turn a 3x3 of rows. A joint turns its segment by sign x
 angle about its axis.
 """
-import functools
 import math
 
 from machine.body import mechatronics
@@ -28,6 +27,9 @@ ANKLE_H, BALL, HEEL = (SCALE * _F[k] for k in ('ankle_h', 'ball', 'heel'))
 TOE_RY, TOE_M = SCALE * _F['toe_ry'], SCALE * _F['toe_m']
 #: A stand's soft knee, degrees; the hip and the ankle take half of it each way, the shin upright.
 STAND_KNEE = float(_F.get('stand_knee', round(math.degrees(math.atan2(ANKLE_H, THIGH + SHANK)))))
+#: How far the pelvis stands tipped forward, its top ahead, deg (`[figure.stand] pelvis`): the hollow of a back -
+#: the hips and the spine bent back as much, the trunk upright, the feet under the hips; none on the stock.
+STAND_PELVIS = float(_F.get('stand', {}).get('pelvis', 0.0))
 
 #: The robot's weight as a woman, kg, at SCALE as its cube; each segment's share of it de Leva's (`SEGMENTS`).
 MASS_KG = _F['mass_kg'] * SCALE ** 3
@@ -405,9 +407,30 @@ def stand():
     out.update({side + '_' + j: float(raw_st.get(j, defaults[j]))
                 for j in ('elbow', 'wrist', 'gripper') for side in ('left', 'right')})
     for side in ('left', 'right'):
-        out.update({side + '_hip': -STAND_KNEE / 2.0, side + '_knee': STAND_KNEE,
+        out.update({side + '_hip': -STAND_KNEE / 2.0 - STAND_PELVIS, side + '_knee': STAND_KNEE,
                     side + '_ankle': -STAND_KNEE / 2.0})
+    out['spine'] = 0.0 - STAND_PELVIS                      # back as far as the pelvis tips: the trunk upright
     return out
+
+
+#: The pelvis's turn as the robot stands (`rest`): tipped STAND_PELVIS about x, or none.
+TIPPED = rx(math.radians(STAND_PELVIS)) if STAND_PELVIS else IDENT
+
+
+def rest():
+    """(the pelvis's place, its turn) as the robot stands at `stand`: over the origin at `standing`'s height,
+    tipped forward STAND_PELVIS (TIPPED) - what a stance is laid from."""
+    return (0.0, standing(), 0.0), TIPPED
+
+
+def rested(half_cos, half_sin):
+    """The robot's root's turn as a unit quaternion (w, x, y, z) standing turned about up by the angle whose half's
+    cosine and sine the caller tells - its own math's -, the pelvis tipped as it stands (`rest`)."""
+    if not STAND_PELVIS:
+        return (half_cos, 0.0, half_sin, 0.0)
+    from machine import libm
+    c, s = libm.cos(0.5 * math.radians(STAND_PELVIS)), libm.sin(0.5 * math.radians(STAND_PELVIS))
+    return (half_cos * c, half_cos * s, half_sin * c, -half_sin * s)    # the turn about up after the tip
 
 
 def pelvis_at(knee):
@@ -417,8 +440,9 @@ def pelvis_at(knee):
 
 def standing():
     """The robot's pelvis's height at a stand, m: both feet flat under its hips, the knees as `stand`
-    bends them."""
-    return pelvis_at(math.radians(STAND_KNEE))
+    bends them, its hips raised as far as the pelvis's tip (STAND_PELVIS) swings them up."""
+    from machine import libm
+    return pelvis_at(math.radians(STAND_KNEE)) - HIP_DROP * (1.0 - libm.cos(math.radians(STAND_PELVIS)))
 
 
 def mass():
@@ -448,39 +472,3 @@ def palm(degrees, pelvis=(0.0, 0.0, 0.0), turn=IDENT, side='left'):
             low = min((add(at, apply(here, a)), add(at, apply(here, b))), key=lambda p: p[1])
             lows.append((low[0], low[1] - r, low[2]))
     return min(lows, key=lambda p: p[1])
-
-
-def squat(arm=(35.0, 70.0, 10.0, 30.0)):
-    """Static-equilibrium deep squat pose, deg, with the robot's centre of mass (`com`: as built or a
-    woman's) balanced over the sole's midpoint."""
-    out = {name: 0.0 for name in JOINTS}
-    pelvis_rad = math.atan2(BALL + HEEL, THIGH)
-    out.update(spine=round(math.degrees(0.25 * math.pi)),
-               neck=round(math.degrees(pelvis_rad) + STAND_KNEE))
-    for side in ('left', 'right'):
-        for k, v in zip(('shoulder', 'elbow', 'wrist', 'gripper'), arm):
-            out[side + '_' + k] = float(v)
-    turn = rx(pelvis_rad)
-    yp = ANKLE_H + HIP_DROP + (THIGH + SHANK) * math.sin(pelvis_rad)
-    xa, zp = HIP_HALF - 3.0 * PAD_M, -HEEL
-    for _ in range(6):
-        for side, sgn in (('left', 1.0), ('right', -1.0)):
-            angles = leg(sgn, (0.0, yp, zp), turn, (sgn * xa, ANKLE_H, 0.0), IDENT)
-            for k, a in zip(LEG, angles):
-                out[side + k] = round(math.degrees(a), 3)
-        zp += 0.5 * (BALL - HEEL) - com(out, (0.0, yp, zp), turn)[2]
-    return out
-
-
-@functools.cache
-def _squatted():
-    return {joint: float(deg) for joint, deg in _F['squat'].items()} if 'squat' in _F else squat()
-
-
-def __getattr__(name):
-    """SQUAT, the robot's deep squat, deg (`squat`, laid at its first asking: on the robot as built, the
-    build the figure's own): what of it touches in it is kept apart as what touches standing
-    (`machine.body.mjcf`)."""
-    if name == 'SQUAT':
-        return _squatted()
-    raise AttributeError(name)

@@ -50,11 +50,11 @@ def told(**turns):
 
 def poses():
     """[(name, {joint: deg})]: the stand, the squat, a seat, a bow, a stride, and each joint alone."""
-    from machine.body import figure
+    from machine.body import figure, squatted
     stand = figure.stand()
     stride = dict(stand, left_hip=-35.0, left_knee=25.0, right_hip=20.0, right_knee=35.0, left_shoulder=-25.0,
                   right_shoulder=30.0, left_elbow=30.0, right_elbow=40.0)
-    return [('stand', stand), ('squat', dict(figure.SQUAT)), ('sit', told(hip=-90, knee=90, ankle=0, spine=10)),
+    return [('stand', stand), ('squat', dict(squatted.SQUAT)), ('sit', told(hip=-90, knee=90, ankle=0, spine=10)),
             ('bow', told(spine=60, hip=-70, knee=20, ankle=-10, shoulder=40)), ('stride', stride)] + [
                 ('%s %+d' % (kind, deg), told(**{kind: deg})) for kind, degs in TURNS for deg in degs]
 

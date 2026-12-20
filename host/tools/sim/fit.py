@@ -40,13 +40,13 @@ GIRDLE_Y = 0.325
 def poses(csv=None, every=10):
     """[(name, {joint: deg})]: where the robot is put - standing, the squat - or where a recording
     (`csv`, R's rows) had it, every `every`th row."""
-    from machine.body import figure
+    from machine.body import figure, squatted
     if csv:
         from tools.sim.look import recorded
         rows = recorded(csv)[::every]
         return [('%s %.2f s' % (r['stage'], float(r['t'])), {j: float(r[j]) for j in figure.JOINTS})
                 for r in rows]
-    return [('stand', figure.stand()), ('squat', dict(figure.SQUAT))]
+    return [('stand', figure.stand()), ('squat', dict(squatted.SQUAT))]
 
 
 def rods():

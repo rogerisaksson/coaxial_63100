@@ -74,8 +74,8 @@ def _service() -> dict[str, Any]:
     max_bl = max(float(lib['gearboxes'][s[1]]['backlash_deg']) for s in stacks)
     loss_band = round(_c.LOSS_BAND_X * (1.0 - eff), 2)
     mesh_arm = max(_c.MESH_ARM_MIN_NM, round(drives.mesh('left_shoulder'), 1))
-    pose, origin = figure.stand(), (0.0, figure.standing(), 0.0)
-    ext = figure.frames(dict(pose, left_shoulder=_c.ARM_TEST_DEG, left_elbow=0.0, left_wrist=0.0), origin, figure.IDENT)
+    pose, (origin, tipped) = figure.stand(), figure.rest()
+    ext = figure.frames(dict(pose, left_shoulder=_c.ARM_TEST_DEG, left_elbow=0.0, left_wrist=0.0), origin, tipped)
     segs = build.segments()
     arm_names = ['left_upper_arm', 'left_forearm', 'left_hand', 'left_fingers']
     m_ar, r_ar, _ = _compile.crb(segs, ext, arm_names, ext['left_upper_arm'][0], (1.0, 0.0, 0.0))

@@ -160,7 +160,7 @@ def robot(view, width, height, lit=_UNSET):
     return '\n'.join(gynoid.render(figure.stand(), width, height,
                                     yaw=(view['spun'] * TURN_DPS) % 360.0, lit=use_lit,
                                     like=likeness.FOUND, own_head=True, built=True,
-                                    root=((0.0, figure.standing(), 0.0), figure.IDENT)))
+                                    root=figure.rest()))
 
 
 def quad(view, width, height, lit=_UNSET):

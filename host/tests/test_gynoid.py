@@ -137,7 +137,7 @@ def test_the_robots_skeleton_collides(report):
     """Skeleton: bone geoms at unchanged mass, clear at stand/squat, meeting femur past stop."""
     import importlib
     import math
-    from machine.body import drives, figure, mjcf, skeleton
+    from machine.body import drives, figure, mjcf, skeleton, squatted
     from machine.world import physics
     mujoco = importlib.import_module('mujoco')
     was = physics.SKELETON
@@ -154,7 +154,7 @@ def test_the_robots_skeleton_collides(report):
                  '%.4f kg apart' % abs(sum(model.body_mass) - sum(bare.body_mass)))
     report.check('standing and in the squat it touches nothing',
                  not skeleton.overlapping(model, figure.stand())
-                 and not skeleton.overlapping(model, figure.SQUAT))
+                 and not skeleton.overlapping(model, squatted.SQUAT))
     d = mujoco.MjData(model)
     d.qpos[1] = 2.0 * figure.standing()
     d.qpos[model.joint('left_knee').qposadr[0]] = math.radians(drives.TRAVEL['knee'][1] + 5.0)
@@ -274,7 +274,7 @@ def _s(words):
 def test_the_robots_gait_is_stated_on_it(report):
     """Declarative `.toml` specs hold physical construction only, cache/recompile on edit."""
     import math, os, tempfile, tomllib
-    from machine.body import build, drives, figure, gait, mechatronics, servos
+    from machine.body import build, drives, figure, gait, mechatronics, servos, squatted
     with open(os.path.join(mechatronics.ROBOTS, mechatronics.BASE + '.toml'), 'rb') as f:
         raw = tomllib.load(f)
     banned = _s('servo wind series gait service pack_v cooling clamped rigid_play_deg '
@@ -341,7 +341,7 @@ def test_the_robots_gait_is_stated_on_it(report):
     st = body.subtrees()
     held = boxes.k[ankle] * (1.0 + drives.TRACK)
     need = boxes.k[ankle] if boxes.k[ankle] >= st['weight'] * st['h0'] else max(looped.table(st)['ankle'][4]['stance'], boxes.k[ankle])
-    pk, sq = raw['pack'], figure.SQUAT
+    pk, sq = raw['pack'], squatted.SQUAT
     sq_turn = figure.rx(math.radians(-(sq['left_hip'] + sq['left_knee'] + sq['left_ankle'])))
     ank_rel, _ = figure.foot_of(1.0, (0.0, 0.0, 0.0), sq_turn, [math.radians(sq['left' + k]) for k in figure.LEG])
     sq_com = figure.com(sq, (0.0, figure.ANKLE_H - ank_rel[1], -ank_rel[2]), sq_turn)

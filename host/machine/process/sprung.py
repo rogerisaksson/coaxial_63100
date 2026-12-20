@@ -83,10 +83,11 @@ def statics_laid(every=1, inner=None):
     from machine.stack import wbc
     from machine.world import physics
     world, body, pose, inner = physics.World(), wbc.Body(), figure.stand(), (inner or INNER)
-    world.reset(pose)
+    tipped = figure.rested(1.0, 0.0)                     # the pelvis as it stands, facing ahead
+    world.reset(pose, turn=tipped)
     s = wbc.sense(body, world.data.qpos, world.data.qvel)
     rest_y = 1.0 - min(float(f['pts'][:, 1].min()) for f in s['feet'])
-    world.reset(pose, where=(0.0, rest_y, 0.0))
+    world.reset(pose, where=(0.0, rest_y, 0.0), turn=tipped)
     world.gains[:] *= np.array(SERVO_SHARE) * (inner == 'pd')
     world.gains[~body.driven] = 0.0
     m, names = body.m, [j for j, _d in filter(lambda jd: jd[1], zip(JOINTS, body.driven))]
@@ -270,7 +271,7 @@ def relaid(g, where=(0.0, 0.0), yaw=0.0):
     world, body, d = g['world'], g['body'], g['world'].data
     sh, ch = libm.sin(yaw), libm.cos(yaw)
     world.reset(figure.stand(), where=(float(where[0]), g['rest_y'], float(where[1])),
-                turn=(libm.cos(0.5 * yaw), 0.0, libm.sin(0.5 * yaw), 0.0))
+                turn=figure.rested(libm.cos(0.5 * yaw), libm.sin(0.5 * yaw)))
     g['est'], g['grip'], g['grip_prior'] = estimate.laid(body, d.qpos[0:3]), grip.laid(), grip.laid()
     from machine.eyes import registry
     g['inekf'], g['registry'], g['things'], g['things_at'] = inekf.laid(d.qpos[0:3], d.qpos[3:7]), registry.laid(), (), -math.inf

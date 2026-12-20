@@ -327,7 +327,7 @@ def board_impedance(f_hz, name='coaxial_63100'):
 @functools.lru_cache(maxsize=1)
 def dc_bus() -> dict[str, Any]:
     """Five routed daisy-chain DC-bus trunks from the pelvis PDB, per-board tap stubs, phase leads, and board inputs."""
-    frames = figure.frames(figure.stand(), (0.0, 0.0, 0.0), figure.IDENT)
+    frames = figure.frames(figure.stand(), (0.0, 0.0, 0.0), figure.rest()[1])
     robot = mechatronics.robot()
     parents, hoses, releases = _frame_parents(), mechatronics.hose_table(), robot.get('releases', {})
     raw_boards = robot.get('boards', {})
@@ -390,7 +390,7 @@ def dc_bus() -> dict[str, Any]:
 @functools.lru_cache(maxsize=1)
 def rs485_buses():
     """Five routed RS-485 transmission-line specs from the torso compute hub in `TYPES['gynoid'].body` order."""
-    frames = figure.frames(figure.stand(), (0.0, 0.0, 0.0), figure.IDENT)
+    frames = figure.frames(figure.stand(), (0.0, 0.0, 0.0), figure.rest()[1])
     robot = mechatronics.robot()
     parents, hoses, releases = _frame_parents(), mechatronics.hose_table(), robot.get('releases', {})
     raw_boards = robot.get('boards', {})

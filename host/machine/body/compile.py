@@ -9,6 +9,7 @@ import os
 from typing import Any
 
 from machine.body import build, carried, compile_laws, compile_ratios as _r, drives, figure, looped, mechatronics
+from machine.body import squatted
 from machine.solver import loops
 
 _ENV, _BUILD, _LIB = mechatronics.environment(), mechatronics.robot(), mechatronics.library()
@@ -49,8 +50,8 @@ def _dressed_statics(segs, pose, y_pelvis):
 
 
 def solve_subtrees():
-    pose, origin = figure.stand(), (0.0, figure.standing(), 0.0)
-    placed, segs = figure.frames(pose, origin, figure.IDENT), build.segments()
+    pose, (origin, tipped) = figure.stand(), figure.rest()
+    placed, segs = figure.frames(pose, origin, tipped), build.segments()
     kids: dict[Any, list[str]] = {}
     for seg in figure.SEGMENTS:
         kids.setdefault(seg[1], []).append(seg[0])
@@ -75,10 +76,10 @@ def solve_subtrees():
     qa, ql = degrees(0.25 * pi), degrees(0.5 * pi)
     flex = figure.frames({**pose, 'left_shoulder': qa, 'right_shoulder': qa, 'left_elbow': qa,
                           'right_elbow': qa, 'left_hip': -ql, 'right_hip': -ql, 'left_knee': ql,
-                          'right_knee': ql}, origin, figure.IDENT)
+                          'right_knee': ql}, origin, tipped)
     fold_deg = degrees(atan2(figure.SHANK, figure.THIGH + figure.SHANK))
-    sw_pose = figure.frames({**pose, 'left_hip': -0.5 * fold_deg, 'left_knee': fold_deg}, origin, figure.IDENT)
-    sq_pose = figure.frames(figure.SQUAT, origin, figure.IDENT)
+    sw_pose = figure.frames({**pose, 'left_hip': -0.5 * fold_deg, 'left_knee': fold_deg}, origin, tipped)
+    sq_pose = figure.frames(squatted.SQUAT, origin, figure.IDENT)
     j_wa_y = 0.5 * (sub('torso', _AY)[2] + sub('torso', _AY, flex)[2])
     j_hy_y = 0.5 * (sub('left_thigh', _AY)[2] + sub('left_thigh', _AY, sq_pose)[2])
     return {

@@ -11,7 +11,7 @@ that rest over it with the stiffness m g times its centre's height over the join
 The links' inertias alone: a drive's own rotor is its compiler's to add. Kinds by their left side's joint,
 a row a posture (`postures`).
 """
-from machine.body import build, drives, figure, mechatronics
+from machine.body import build, drives, figure, mechatronics, squatted
 
 #: Up, the world's: gravity pulls against it. A joint's axis by its letter, in its own frame.
 UP = figure.IDENT[1]
@@ -60,11 +60,12 @@ def _hung(segs):
 
 
 def postures():
-    """The postures the table is laid in, {joint: deg} each: the robot standing and in its deep squat
-    (`figure.SQUAT`), the ends of what its moves fold its legs through. Laid on the leg standing alone, a
+    """The postures the table is laid in, ({joint: deg}, the pelvis's turn) each: the robot standing - its pelvis
+    as it stands (`figure.rest`) - and in its deep squat (`squatted.SQUAT`), the ends of what its moves fold its legs
+    through. Laid on the leg standing alone, a
     hip's yaw (170 N m/rad) gave 5.9 degrees under the bed's sit-up and the robot slid off the bed's
     side to the floor; on the folded leg too (523), it stood up on its soles, 274 N."""
-    return (figure.stand(), figure.SQUAT)
+    return ((figure.stand(), figure.rest()[1]), (squatted.SQUAT, figure.IDENT))
 
 
 def _borne(segs, placed, moved, pivot, axis, gravity):
@@ -87,8 +88,8 @@ def table(gravity):
     hung, soles = _hung(segs), {side + '_' + figure.CONTACTS[0][0] for side in ('left', 'right')}
     axes = {joint: axis for _name, _parent, joints, *_rest in figure.SEGMENTS for joint, axis, _sign in joints}
     out = {}
-    for pose in postures():
-        placed = figure.frames(pose, origin, figure.IDENT)
+    for pose, turn in postures():
+        placed = figure.frames(pose, origin, turn)
         for kind in mechatronics.robot()['stacks']:
             joint = kind if kind in figure.JOINTS else 'left_' + kind
             if drives.passive(joint):
@@ -110,8 +111,8 @@ def swing(kind):
     joint = kind if kind in figure.JOINTS else 'left_' + kind
     name, moved = hung[joint]
     best = 0.0
-    for pose in postures():
-        placed = figure.frames(pose, origin, figure.IDENT)
+    for pose, turn in postures():
+        placed = figure.frames(pose, origin, turn)
         axis = figure.apply(placed[joint if joint in placed else name][1], ALONG[axes[joint]])
         best = max(best, about(segs, placed, moved, placed[name][0], axis)[2])
     return best
