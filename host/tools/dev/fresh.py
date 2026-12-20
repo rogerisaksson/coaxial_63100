@@ -1,0 +1,148 @@
+#!/usr/bin/env python3
+"""A machine with nothing laid, from system_terminal to its front page: INSTALL chosen, judged.
+
+    python host/tools/dev/fresh.py                      # on a new machine: any python to drive it, its own unused
+    python host/tools/dev/fresh.py --home DIR           # Unix: HOME a new folder, PATH the system's own
+    python host/tools/dev/fresh.py --logs DIR           # what each step said kept there
+
+The launcher is run on a terminal of its own (tools/dev/typed_at.py), as a person has it: the install page comes, its
+entries greyed and INSTALL alone to choose; Enter; the setup's list rolls to its end; the terminal opens by itself, its
+front page is drawn and Q leaves it. Then, each in a process of its own: what setup said held against it (a row failed, a core
+or an image built with a warning), setup looking again and finding nothing to do, and FRAMES frames of the front page.
+STEPS are judged one by one, no traceback in any. CI runs this on each system and processor (.github/workflows/
+fresh.yml); tools/dev/linux_fresh.py in containers here. Standard library alone.
+"""
+import argparse
+import os
+import re
+import subprocess
+import sys
+import time
+
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
+from tools import REPO  # noqa: E402 - the standard library's alone: nothing is laid yet
+from tools.dev.typed_at import Typed  # noqa: E402
+
+WINDOWS = os.name == 'nt'
+SHELL = ('powershell', '-NoProfile', '-ExecutionPolicy', 'Bypass', '-File')
+#: The launcher, and setup looking at what the install page laid: the words that page gives setup, --check for --yes.
+TERMINAL = (*SHELL, os.path.join(REPO, 'system_terminal.ps1')) if WINDOWS else (os.path.join(REPO, 'system_terminal.sh'),)
+CHECK = ((*SHELL, os.path.join(REPO, 'setup.ps1'), '-Check', '-SkipOllama', '-SkipLinux', '-SkipCubeMX', '-SkipCubeIDE',
+          '-SkipDriver') if WINDOWS else (os.path.join(REPO, 'setup.sh'), '--check', '--firmware'))
+#: What setup said, kept by the install page (tools/setup/page.py LOG).
+SAID = os.path.join(REPO, '.cache', 'setup', 'install.log')
+#: The terminal's window, its frames a run; how long the page may take to come, setup to end, the front page to be
+#: drawn after it and to leave, s.
+SIZE, FRAMES = (150, 44), 60
+#: A new login's PATH on Unix; what is kept of a run: the launcher's bytes, the front page's, setup's second look.
+NEW_PATH = '/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin'
+INSTALLED, FRAMED, CHECKED = 'terminal.bin', 'frames.bin', 'check.log'
+PAGE_S, SETUP_S, OPEN_S, LEAVE_S = 120, 5400, 600, 60
+#: The page before setup, its end, and the front page's own foot, which the install page has not.
+OFFERED, WHOLE, NOT_WHOLE, OPEN = 'INSTALL', 'READY', 'NOT WHOLE', 'DIRECT'
+TRACEBACK = 'Traceback (most recent call last)'
+#: The steps, as judged.
+STEPS = ('page', 'setup', 'open', 'report', 'check', 'frames')
+
+
+def environment(home):
+    """The launcher's environment: this one's, on Unix with `home` where told a new login's - its PATH the system's."""
+    if home is None or WINDOWS:
+        return dict(os.environ)
+    os.makedirs(home, exist_ok=True)
+    kept = {k: os.environ[k] for k in ('USER', 'LOGNAME', 'LANG') if k in os.environ}
+    return dict(kept, HOME=home, TERM='xterm-256color', PATH=NEW_PATH)
+
+
+def installed(env, logs):
+    """{step: its faults} of the launcher from a machine with nothing laid to its front page open and left."""
+    faults, run = {}, Typed(TERMINAL, REPO, SIZE, env)
+    try:
+        faults['page'] = [] if run.until((OFFERED,), PAGE_S) else ['no install page: ' + run.shown()[-400:]]
+        if faults['page']:
+            return faults
+        time.sleep(1)                                   # a person looks before they press
+        began = len(run.wrote)
+        run.type('\r')
+        ended = run.until((NOT_WHOLE, WHOLE), SETUP_S, began)
+        faults['setup'] = [] if ended == WHOLE else ['setup did not end whole: %s' % (ended or 'no end of it seen')]
+        if faults['setup']:
+            return faults
+        began = len(run.wrote)
+        faults['open'] = [] if run.until((OPEN,), OPEN_S, began) else ['no front page after setup: ' + run.shown(began)[-400:]]
+        run.type('q')
+        code = run.ended(LEAVE_S)
+        faults['open'] += [] if code == 0 else ['the terminal left with %s' % code]
+        faults['open'] += [TRACEBACK] if TRACEBACK in run.shown() else []
+        return faults
+    finally:
+        with open(os.path.join(logs, INSTALLED), 'wb') as f:
+            f.write(run.wrote)
+        run.close()
+
+
+def reported():
+    """What setup's own words hold against it: a row failed, a core or an image built with a warning or not at all."""
+    if not os.path.exists(SAID):
+        return ['setup kept no words at ' + SAID]
+    with open(SAID, encoding='utf-8', errors='replace') as f:
+        text = f.read()
+    faults = [line.strip() for line in text.splitlines() if line.startswith('  failed ') or ', warned ' in line]
+    faults += [] if re.search(r'^  done    image Release ', text, re.M) else ['no firmware image said built']
+    return faults + ([TRACEBACK] if TRACEBACK in text else [])
+
+
+def ran(words, env, seconds):
+    """(exit code, its words) of a step run to its end with no terminal."""
+    try:
+        run = subprocess.run(words, cwd=REPO, env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=seconds,
+                             stdin=subprocess.DEVNULL, check=False, text=True, encoding='utf-8', errors='replace')
+    except subprocess.TimeoutExpired as e:
+        return None, (e.stdout or b'').decode('utf-8', 'replace') if isinstance(e.stdout, bytes) else str(e.stdout or '')
+    return run.returncode, run.stdout
+
+
+def framed(env, logs):
+    """The front page's own frames on a terminal, from its launcher to its exit."""
+    run = Typed((*TERMINAL, '--simulated', '--frames', str(FRAMES)), REPO, SIZE, env)
+    try:
+        code = run.ended(OPEN_S)
+        text = run.shown()
+    finally:
+        with open(os.path.join(logs, FRAMED), 'wb') as f:
+            f.write(run.wrote)
+        run.close()
+    faults = [] if code == 0 else ['exit %s: %s' % (code, text[-400:])]
+    return faults + ([TRACEBACK] if TRACEBACK in text else []) + ([] if OPEN in text else ['no front page drawn'])
+
+
+def judged(env, logs):
+    """{step: its faults} of STEPS, each told as it ends; what comes after a step that stops them all is not run."""
+    faults = installed(env, logs)
+    faults['report'] = reported() if 'setup' in faults else ['not run']
+    if not faults.get('setup', ['not run']):
+        code, text = ran(CHECK, env, OPEN_S)
+        with open(os.path.join(logs, CHECKED), 'w', encoding='utf-8') as f:
+            f.write(text)
+        faults['check'] = [] if code == 0 and 'nothing outstanding' in text else ['exit %s' % code] + [
+            line.strip() for line in text.splitlines() if re.match(r'^  (\d+\.|missing|failed) ', line)]
+        faults['frames'] = framed(env, logs)
+    return {step: faults.get(step, ['not run']) for step in STEPS}
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(description=(__doc__ or '').split('\n', 1)[0])
+    parser.add_argument('--home', help="Unix: the launcher's HOME, a new folder; its PATH the system's own")
+    parser.add_argument('--logs', default=os.path.join(REPO, '.cache', 'fresh'), help='what each step said, kept there')
+    args = parser.parse_args(argv)
+    os.makedirs(args.logs, exist_ok=True)
+    faults = judged(environment(args.home), args.logs)
+    for step in STEPS:
+        print('%-7s %s' % (step, '; '.join(faults[step]) or 'ok'))
+    bad = [step for step in STEPS if faults[step]]
+    print('fresh: ' + ('red: ' + ', '.join(bad) if bad else 'from nothing to the front page, all %d steps hold' % len(STEPS)))
+    return 1 if bad else 0
+
+
+if __name__ == '__main__':
+    sys.exit(main())

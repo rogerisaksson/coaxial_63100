@@ -6,8 +6,8 @@
     python -X utf8 host/tools/dev/environment.py install REQ.txt ...     # a requirements file of its own
     python -X utf8 host/tools/dev/environment.py cores                   # the host's C cores built, asked again
 
-setup.ps1 (setup/python.ps1, setup/build.ps1) and setup.sh (tools/dev/setup_unix.py) each run it on the python
-they lay, so the recipe is one: the requirements held to host/constraints.txt (one version of each distribution
+setup.ps1 and setup.sh each run it, through the steps they share (tools/setup/shared.py), on the python they lay
+into, so the recipe is one: the requirements held to host/constraints.txt (one version of each distribution
 on every machine and on CI, tools/dev/pinned.py) beside the package's own build-system requirements, as
 .github/actions/inputs and the Linux containers lay theirs. The cores: each built where it is not, each library's
 warnings said, then each asked again in a process of its own - a core that cannot build goes on without its C,

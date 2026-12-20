@@ -31,6 +31,7 @@ LEAST = 2
 _TITLE = "a page's HEADLINE, read off the file as a literal, and the TITLE of the view the page's run imports"
 _PAGES = {'AIRCRAFT XE AEROBATICS': 'aerobat', 'SYSTEM ATLAS': 'atlas', 'HELICOPTER 3D FLYING': 'helicopter',
           'HUMANOID': 'humanoid', 'ORNITHOPTER DUNE FLYING': 'ornithopter', 'QUAD ACRO FLYING': 'quad'}
+_EARLY = ("the install page's and the report's own, drawn and said before the packages the other module imports are laid")
 #: {literal: (the modules declaring it apart, why)}: a third module declaring one is found all the same.
 APART = {
     'README.md': (('host/tools/dev/readme.py', 'host/tools/notebooks/current.py'),
@@ -41,6 +42,11 @@ APART = {
     'gynoid_mesomorph_medium_coax': (
         ('host/machine/body/mechatronics.py', 'host/tools/render/face_calibration.py'),
         "the head's build, put in the environment before the body's specs are read: their module reads it at import"),
+    **{text: (('host/tools/setup/%s.py' % early, late), _EARLY) for text, early, late in (
+        ('\x1b[?2026h', 'console', 'host/terminal/ui/tty_out.py'), ('\x1b[?2026l', 'console', 'host/terminal/ui/tty_out.py'),
+        ('\x1b[0m', 'console', 'host/machine/rig/ansi.py'), ('\u280b\u2819\u2839\u2838\u283c\u2834\u2826\u2827\u2807\u280f',
+                                                           'page', 'host/terminal/ui/recorder.py'),
+        ('done', 'said', 'host/tools/sim/warmed.py'))},
     **{title: (('host/terminal/pages/%s.py' % page, 'host/terminal/views/show_%s.py' % page), _TITLE)
        for title, page in _PAGES.items()},
 }

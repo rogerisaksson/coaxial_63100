@@ -29,10 +29,11 @@ import sys
 import textwrap
 
 from tools.dev import machine_detector
+from tools.dev.pythons import WORKFLOW
 from tools.dev.suites import ROOT
 
 #: The file that holds FAILED_FIRST, from the repository's top; the workflow and the branch asked.
-SUITES, WORKFLOW, BRANCH = 'host/tools/dev/suites_failed.py', 'gate.yml', 'main'
+SUITES, BRANCH = 'host/tools/dev/suites_failed.py', 'main'
 
 #: The gate's jobs whose greens are each a reference - the host's suites, the target's firmware, the robot's C on
 #: another target -, each with the workflow that held it before the gate was one (gate.yml): their greens count

@@ -24,6 +24,7 @@ import time
 HERE = os.path.abspath(__file__)
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(HERE))))   # run by its path, host/ unknown
 from tools import REPO as ROOT  # noqa: E402
+from tools.dev import pythons  # noqa: E402
 WINDOWS = os.name == 'nt'
 #: The script that installs what is missing here.
 SETUP = 'setup.ps1' if WINDOWS else './setup.sh'
@@ -32,8 +33,13 @@ EXTENSIONS = os.path.expanduser(os.path.join('~', '.vscode', 'extensions'))
 #: The bundles a firmware build, a flash and a debug take, each by the program that says it is there.
 BUNDLES = {'gnu-tools-for-stm32': 'arm-none-eabi-gcc', 'cmake': 'cmake', 'ninja': 'ninja',
            'programmer': 'STM32_Programmer_CLI', 'gnu-gdb-for-stm32': 'arm-none-eabi-gdb'}
+#: Where Homebrew puts its programs on macOS, an ARM Mac's and an Intel one's: on a new one's PATH by its own line alone.
+HOMEBREW = ('/opt/homebrew/bin', '/usr/local/bin')
 #: The build helpers a cube-cmake leaves running, and the java a headless CubeMX parks.
 HELPERS, PARKED = ('cube', 'cube-cmsis-scanner'), ('java',)
+#: Said where all the terminal runs on is here, else unsaid: system_terminal.* opens its install page then. The modules
+#: it imports, each by the name of its package.
+LAID, NEEDS = 'COAXIAL_LAID', ('numpy', 'rich', 'mujoco', 'scipy', 'yaml', 'serial', 'PIL', 'psutil', 'matplotlib', 'wgpu')
 #: When this shell took the environment in, s since the epoch: what cube-release leaves alone is older.
 BEGAN = 'COAXIAL_SHELL_START'
 #: The firmware's: its presets, what a configured build holds, CubeMX's project and the image, named as it.
@@ -103,6 +109,7 @@ def wanted():
     cube_cmake = extension('stmicroelectronics.stm32cube-ide-build-cmake', 'resources', 'cube-cmake', platform,
                            'x86_64')
     adds += [(cube, 'cube')] if cube else []
+    adds += [(folder, 'Homebrew') for folder in HOMEBREW if os.path.exists(os.path.join(folder, 'brew'))]
     if cube_cmake:
         adds.append((cube_cmake, 'cube-cmake'))
     elif WINDOWS:
@@ -114,6 +121,19 @@ def wanted():
     return [(f, what) for f, what in adds + added if f and os.path.isdir(f) and f not in path], absent + lacked
 
 
+def laid():
+    """Whether all the terminal runs on is here: a python CI runs, the modules it imports, and the host's C cores built
+    once or a compiler to build them by."""
+    import importlib.util
+    runs = pythons.gate()
+    if not runs or not runs[0] <= sys.version_info[:2] <= runs[-1]:
+        return False
+    if any(importlib.util.find_spec(name) is None for name in NEEDS):
+        return False
+    built = glob.glob(os.path.join(ROOT, 'build', 'hosttest', 'stand_*'))
+    return bool(built) or any(shutil.which(cc) for cc in ('gcc', 'clang', 'cc'))
+
+
 def said(dialect, quiet):
     """What a shell of `dialect` (pwsh or sh) runs to take the environment in: its PATH, a function a command."""
     adds, absent = wanted()
@@ -121,6 +141,7 @@ def said(dialect, quiet):
     lines = []
     if dialect == 'pwsh':
         quote = lambda text: "'" + text.replace("'", "''") + "'"
+        lines += ["$env:%s = '%s'" % (LAID, 'yes' if laid() else '')]
         lines += ["$env:PYTHONUTF8 = '1'", 'if (-not $env:%s) { $env:%s = %s }' % (BEGAN, BEGAN, quote(str(time.time())))]
         lines += ['$env:Path = %s + $env:Path' % quote(''.join(f + ';' for f in folders))] if folders else []
         lines += ['function global:%s { & python -X utf8 %s %s @args }' % (name, quote(HERE), name)
@@ -128,6 +149,7 @@ def said(dialect, quiet):
         say = lambda text, colour: 'Write-Host %s -ForegroundColor %s' % (quote(text), colour)
     else:
         quote = lambda text: "'" + text.replace("'", "'\\''") + "'"
+        lines += ['export %s=%s' % (LAID, 'yes')] if laid() else ['unset ' + LAID]
         lines += ['export PYTHONUTF8=1', 'export %s="${%s:-%s}"' % (BEGAN, BEGAN, time.time())]
         lines += ['export PATH=%s"$PATH"' % quote(''.join(f + ':' for f in folders))] if folders else []
         lines += ['%s() { python -X utf8 %s %s "$@"; }' % (name, quote(HERE), name) for name in COMMANDS]

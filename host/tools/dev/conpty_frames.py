@@ -55,7 +55,7 @@ def captured(page, frames, size, conpty):
     with tempfile.TemporaryDirectory(prefix='conpty_frames_') as folder:
         trace = os.path.join(folder, WRITES)
         try:
-            with con.Pseudo(size, conpty, lambda count: chunks.append((time.perf_counter(), count))) as pseudo:
+            with con.Pseudo(size, conpty, lambda said: chunks.append((time.perf_counter(), len(said)))) as pseudo:
                 os.environ[tty_out.TRACE] = trace          # the child takes this process's environment
                 pseudo.start([sys.executable, '-X', 'utf8', '-m', 'terminal', page, '--simulated', '--frames', str(frames)], HOST)
                 pseudo.wait()

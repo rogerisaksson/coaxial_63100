@@ -11,10 +11,11 @@ A new machine learns what it lacks by lacking it. Asked of the tree's own text i
                 `__import__` - whose distribution, as this interpreter holds it, no host/requirements*.txt
                 writes: a dependency that is real is a dependency that is written
     unread      a host/requirements*.txt no setup script names
-    unnamed     a program looked up (`shutil.which`) or run (a subprocess's first word) that setup.ps1,
-                setup/*.ps1 and env.ps1 name nowhere - installed, checked, or said to come with what is
+    unnamed     a program looked up (`shutil.which`) or run (a subprocess's first word) that setup - setup.ps1,
+                setup/*.ps1, setup.sh, tools/setup/*.py, env.* - names nowhere: installed, checked, or said to
+                come with what is
 
-`--absent` is setup's own probe (setup/python.ps1), the same lines the pre-commit runs: the standard
+`--absent` is setup's own probe (tools/setup/packages.py), the same lines the pre-commit runs: the standard
 library alone, so a bare python runs it. A distribution is asked of the interpreter's metadata by the name
 the file writes, never by a module name guessed from it - pillow's is PIL, fonttools' fontTools, and a
 probe that guessed said both missing on a machine that held them. An extra asked (`cupy-cuda13x[ctk]`) is
@@ -34,6 +35,8 @@ REPO = os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.path.a
 
 #: Windows' installer, the stages it lists and the packages it lays; and what a shell takes in after it.
 SETUP_PS1, ENV_PS1 = 'setup.ps1', 'env.ps1'
+#: Linux' and macOS' of the two.
+SETUP_SH, ENV_SH = 'setup.sh', 'env.sh'
 #: The calls told a module's name; a subprocess's calls, their first word a program.
 NAMED, RUNS = ('import_module', 'find_spec', '__import__'), ('run', 'Popen', 'check_output', 'check_call', 'call')
 #: A file that holds none of these words holds none of those calls: its statements alone are read.
@@ -270,10 +273,10 @@ def _where(paths):
 
 
 def _setup(root):
-    """The text of the scripts that set a new machine up, one after the other."""
+    """The text of what sets a new machine up, one file after the other: each system's scripts and their shared steps."""
     setup = ''
-    for path in [os.path.join(root, n) for n in (SETUP_PS1, ENV_PS1)] + sorted(
-            glob.glob(os.path.join(root, 'setup', '*.ps1'))):
+    for path in [os.path.join(root, n) for n in (SETUP_PS1, ENV_PS1, SETUP_SH, ENV_SH)] + sorted(
+            glob.glob(os.path.join(root, 'setup', '*.ps1')) + glob.glob(os.path.join(root, 'host', 'tools', 'setup', '*.py'))):
         if os.path.exists(path):
             with open(path, encoding='utf-8', errors='replace') as f:
                 setup += f.read() + '\n'
@@ -306,7 +309,7 @@ def faults(root=REPO, texts=None):
     found = ['%s: parses neither whole nor without an editor\'s lines - its imports unread' % p for p in unparsed] + unwritten
     found += ['host/%s: no setup script names it - a new machine never reads it' % os.path.basename(path)
               for path in requirements if os.path.basename(path) not in setup]
-    found += ['%s (%s): setup.ps1, setup/*.ps1 and env.ps1 name it nowhere - install it, check it, or say '
+    found += ['%s (%s): setup.ps1, setup/*.ps1, setup.sh and tools/setup name it nowhere - install it, check it, or say '
               'what it comes with' % (program, _where(programs[program])) for program in sorted(programs)
               if not re.search(r'(?<![\w-])%s(?![\w-])' % re.escape(program), setup, re.I)]
     counted = '%d modules of %d distributions written, %d programs named%s (%.1f s)' % (

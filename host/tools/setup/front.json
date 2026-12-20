@@ -1,0 +1,83 @@
+{
+ "written by": "tools/setup/front.py --write, not by hand",
+ "entries": [
+  [
+   "S",
+   "SESSION",
+   "ｾｯｼｮﾝ",
+   "BOARD DASHPANEL"
+  ],
+  [
+   "B",
+   "BOARD ATTITUDE",
+   "ｷﾊﾞﾝ ｼｾｲ",
+   "BOARD ORIENTATION VISUALIZER"
+  ],
+  [
+   "A",
+   "SHAFT ANGLE",
+   "ｼﾞｸ ｶｸﾄﾞ",
+   "MOTOR AXLE ROTATION POSITION"
+  ],
+  [
+   "M",
+   "METER BRIDGE",
+   "ｹｲｷ ﾌﾞﾘｯｼﾞ",
+   "METERED CHANNELS"
+  ],
+  [
+   "G",
+   "MOTOR CONTROLLER",
+   "ﾓｰﾀ ｾｲｷﾞｮ",
+   "THE GATE DRIVERS, OR THE ROTOR OBSERVER"
+  ],
+  [
+   "T",
+   "THERMAL OBSERVER",
+   "ﾈﾂ ｶﾝｿｸ",
+   "THERMALS ESTIMATION"
+  ],
+  [
+   "H",
+   "HUMANOID",
+   "ﾋｭｰﾏﾉｲﾄﾞ",
+   "GYNOID ON VIRTUAL ACTUATORS"
+  ],
+  [
+   "D",
+   "QUAD ACRO FLYING",
+   "ｸｱｯﾄﾞ ｱｸﾛ",
+   "FOUR ROTORS, FULL TILT AND BACK"
+  ],
+  [
+   "E",
+   "HELICOPTER 3D FLYING",
+   "ﾍﾘｺﾌﾟﾀ 3D",
+   "3D HELICOPTER, COLLECTIVE STUNTS AND GATES"
+  ],
+  [
+   "O",
+   "ORNITHOPTER DUNE FLYING",
+   "ｵｰﾆｿﾌﾟﾀ",
+   "4-WING DUNE ORNITHOPTER, WING-FOLD DIVES AND GATES"
+  ],
+  [
+   "P",
+   "AIRCRAFT XE AEROBATICS",
+   "ｴｱﾛﾊﾞﾃｨｸｽ",
+   "3D AEROBATIC MONOPLANE, PROP-HANG STUNTS AND GATES"
+  ],
+  [
+   "C",
+   "BOARD CHAT",
+   "ﾂｳｼﾝ",
+   "PROMPT THE LOCAL LLM, OR CLAUDE"
+  ],
+  [
+   "V",
+   "SYSTEM ATLAS",
+   "ｼｽﾃﾑ ｱﾄﾗｽ",
+   "3D TREE, THE TERMINAL UP TO THE SHUNTS"
+  ]
+ ]
+}

@@ -101,6 +101,7 @@
  "test_replays.py": 389.3,
  "test_says.py": 154.8,
  "test_scenarios.py": 1838.3,
+ "test_setup.py": 12.0,
  "test_se3_core.py": 42.5,
  "test_se3_grip.py": 19.8,
  "test_sensorless.py": 268.2,

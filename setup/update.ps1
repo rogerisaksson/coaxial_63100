@@ -8,25 +8,6 @@ function Update-Checkout {
         Write-Item 'git pull' 'missing' 'no git - the machine check installs it'
         return
     }
-    # The repo's own hooks: a file grown past the token budget, or this setup faulting on a new
-    # machine, stops a commit (.githooks/).
-    if ((& $git -C $Root config --get core.hooksPath) -ne '.githooks') {
-        & $git -C $Root config core.hooksPath .githooks
-    }
-    Write-Item 'git hooks' 'ok' '.githooks - a file past the token budget or setup faulting stops a commit'
-    # The editor's build preset as the repo has it (.gitattributes, filter=preset): build/Debug read
-    # as build/Release, the preset the terminal runs; a dirty tree would stop the pull below.
-    $preset = "sed -E 's#build/(Debug|Release)#build/Release#'"
-    if ((& $git -C $Root config --get filter.preset.clean) -ne $preset) {
-        & $git -C $Root config filter.preset.clean $preset
-    }
-    # A file the filter reads as the index's still shows as changed while its size differs from
-    # the index's: added, its size taken anew, nothing staged (.githooks/pre-commit too).
-    foreach ($picked in '.clangd', '.vscode/c_cpp_properties.json') {
-        & $git -C $Root diff --quiet -- $picked
-        if ($LASTEXITCODE -eq 0) { & $git -C $Root add -- $picked }
-    }
-    Write-Item 'git filter' 'ok' 'preset - the editor''s Debug or Release pick is no change'
     $branch = (& $git -C $Root symbolic-ref --short -q HEAD)
     if ([string]::IsNullOrWhiteSpace($branch)) {
         Write-Item 'git pull' 'manual' 'detached HEAD - left as it is'

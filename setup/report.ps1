@@ -28,6 +28,7 @@ function Write-Item {
     if ($State -eq 'ok')      { $colour = 'Green' }
     if ($State -eq 'done')    { $colour = 'Green' }
     if ($State -eq 'missing') { $colour = 'Yellow' }
+    if ($State -eq 'doing')   { $colour = 'Cyan' }
     if ($State -eq 'failed')  { $colour = 'Red' }
     if ($State -eq 'manual')  { $colour = 'Magenta' }
     Write-Host ('  {0,-8}' -f $State) -ForegroundColor $colour -NoNewline
@@ -155,41 +156,6 @@ function Get-Tool {
     return $found.Source
 }
 
-function Invoke-Python {
-    <#
-  Run a snippet through a temp file rather than `python -c`.
-        Windows PowerShell 5.1 rewrites the quoting of arguments on their
-        way to
-        a native executable, so a -c snippet containing quotes or a % format
-        arrives at the interpreter mangled.
-#>
-    param([string]$Python, [string]$Code)
-
-    $tmp = Join-Path $env:TEMP ('coaxial-probe-' + [guid]::NewGuid().ToString('N') + '.py')
-    Set-Content -Path $tmp -Value $Code -Encoding utf8
-    try {
-        return (& $Python $tmp)
-    } finally {
-        Remove-Item $tmp -Force -ErrorAction SilentlyContinue
-    }
-}
-
-function Invoke-Host {
-    <#
-  python in host/, stderr folded in: its last line comes back, $LASTEXITCODE is the python's.
-        -m from host/ needs no `pip install -e host/`, and a traceback reaches the report as
-        its last line, not whole: two did on a machine without host/ installed.
-#>
-    param([string]$Python, [string[]]$Arguments)
-    Push-Location $Host_
-    try {
-        return (& $Python @Arguments 2>&1 | ForEach-Object { "$_" } | Where-Object { $_.Trim() } |
-                Select-Object -Last 1)
-    } finally {
-        Pop-Location
-    }
-}
-
 function Install-WingetPackage {
     <#
   One winget install, with the three flags that make it non-interactive
@@ -202,7 +168,7 @@ function Install-WingetPackage {
         the time.
         with a todo it does not need.
 #>
-    param([string]$Id, [string]$Why = '')
+    param([string]$Id, [string]$Why = '', [string]$Architecture = '')
 
     if ($null -eq (Get-Tool 'winget')) {
         Add-Todo ("install $Id by hand - winget is absent on this machine")
@@ -215,7 +181,9 @@ function Install-WingetPackage {
         return $false
     }
     # Out-Host: winget's lines on the pipeline made the return an array, true on any failure.
-    winget install --id $Id --exact --source winget --silent `
+    # -Architecture: a compiler builds for the x86-64 python on an ARM64 machine too, where winget takes ARM64's.
+    $for = @(if ($Architecture) { '--architecture', $Architecture })
+    winget install --id $Id --exact --source winget --silent @for `
                    --accept-package-agreements --accept-source-agreements | Out-Host
     if ($LASTEXITCODE -eq 0 -or $LASTEXITCODE -eq -1978335189) { return $true }
     Add-Todo "winget install --id $Id --exact   (winget exit $LASTEXITCODE)"

@@ -1,5 +1,5 @@
 # machine.ps1 - Windows, winget, python (found, or installed from python.org), git, gh, node,
-# a host gcc, the execution policy.
+# a host gcc, the execution policy. Which python a new shell finds is tools/setup/shells.py's.
 #
 # What host/ looks up or runs that no step of setup installs, and what each comes with - a commit
 # waits (host/tools/dev/depends.py) till setup names every program the tree seeks: objdump with
@@ -21,64 +21,23 @@ function Get-PythonGate {
     return @([regex]::Matches($matrix, '\d+\.\d+') | ForEach-Object { [version]$_.Value } | Sort-Object)
 }
 
-function Get-ShellPython {
-    <#
-  The python a new shell finds first - the registry's PATH, the machine's then the user's, each
-        directory tried by PATHEXT - its path, '' for none. env.ps1, .mcp.json and the hooks run
-        it. Found, never run: pymanager's alias, finding no runtime, downloaded one.
-#>
-    $dirs = ([Environment]::GetEnvironmentVariable('Path', 'Machine') + ';' +
-             [Environment]::GetEnvironmentVariable('Path', 'User')) -split ';' | Where-Object { $_ }
-    foreach ($dir in $dirs) {
-        foreach ($ext in ($env:PATHEXT -split ';' | Where-Object { $_ })) {
-            $exe = Join-Path ([Environment]::ExpandEnvironmentVariables($dir)) ('python' + $ext)
-            if (Test-Path $exe) { return $exe }
-        }
-    }
-    return ''
-}
-
 function Test-PythonRuns {
     <#
-  Does this python.exe start, and is it a minor CI runs (Get-PythonGate) ?
-        Answering to the name is not the same as being one, and this machine
-        had both ways of failing at once (measured):
-          the Store alias %LOCALAPPDATA%\Microsoft\WindowsApps\python.exe is
-                            a zero-byte reparse point that prints "Python
-                            was
-                            not found" and exits 49.
-                            `Get-Tool 'python'` was satisfied, this script
-                            reported `ok python` with a blank version, and
-                            then
-                            everything downstream failed for its own
-                            apparent reason: pip, the suites, the model
-                            probe,
-                            host gcc - which is asked of python -m
-                            tools.cores.build and so goes through python too - and
-                            the
-                            MCP server in .mcp.json.
-                            and the report pointed at none of them.
-          an old one Anaconda's 3.8 and Visual Studio's 3.6 were both on
-                            that machine.
-                            requires-python >= 3.12.
-        So run it and read the version back.
-        worth its 40 ms here: everything after this point assumes it works.
+  Whether the python at $Exe runs, is between the minors CI runs and is an x86-64 one. The Store's alias
+        is a zero-byte file that prints "Python was not found" and exits 49; an Anaconda's 3.8 and a Visual Studio's
+        3.6 stood on the machine this was measured on. x86-64 on an ARM64 Windows too, which runs it emulated:
+        MuJoCo, VTK, cadquery-ocp and casadi have no win_arm64 wheel, and the C cores are built beside them.
 #>
     param([string]$Exe)
 
     if ([string]::IsNullOrWhiteSpace($Exe)) { return $false }
-    if (-not (Test-Path $Exe)) { return $false }
-
-    # The stub is zero bytes.
     $item = Get-Item $Exe -ErrorAction SilentlyContinue
-    if (($null -ne $item) -and ($item.Length -eq 0)) { return $false }
-
-    # --version rather than -c: PowerShell 5.1 rewrites the quoting of a -c
-    # snippet on its way to a native executable, which is why Invoke-Python
-    # exists.
+    if (($null -eq $item) -or ($item.Length -eq 0)) { return $false }
+    # No double quote in the snippet: PowerShell 5.1 rewrites their quoting on the way to a native program.
+    $code = 'import sys, sysconfig; print(sys.version_info[0], sys.version_info[1], sysconfig.get_platform())'
     $line = ''
-    try { $line = (& $Exe --version 2>$null | Select-Object -First 1) } catch { return $false }
-    if ($line -notmatch '^Python\s+(\d+)\.(\d+)') { return $false }
+    try { $line = "$(& $Exe -c $code 2>$null | Select-Object -First 1)" } catch { return $false }
+    if ($line -notmatch '^(\d+) (\d+) win-amd64$') { return $false }
 
     $gate = Get-PythonGate
     $minor = [version]"$($Matches[1]).$($Matches[2])"
@@ -148,8 +107,8 @@ function Find-Python {
 
 function Resolve-PythonVersion {
     <#
-  The newest release of the minor CI develops on (Get-PythonGate) with a windows amd64
-        installer, asked of python.org's own ftp index rather than pinned as a constant here
+  The newest release of the minor CI develops on (Get-PythonGate) with a Windows x86-64
+        installer (Test-PythonRuns: on an ARM64 machine too), asked of python.org's own ftp index rather than pinned as a constant here
         -
         the same reasoning as Resolve-Model: one source of truth, asked
         live,
@@ -253,19 +212,11 @@ function Install-PythonFromOrg {
 }
 
 
-function Test-Machine {
-    Write-Head 'machine'
-    Write-Item 'windows' 'ok' ((Get-CimInstance Win32_OperatingSystem).Caption)
-    Write-Item 'powershell' 'ok' $PSVersionTable.PSVersion.ToString()
-
-    # winget first: everything below asks it for the thing it is missing.
-    if ($null -eq (Get-Tool 'winget')) {
-        Write-Item 'winget' 'missing' 'nothing can be installed automatically'
-        Add-Todo 'install App Installer from the Microsoft Store to get winget'
-    } else {
-        Write-Item 'winget' 'ok' ''
-    }
-
+function Get-Python {
+    <#
+  The python setup lays into: found, or installed from python.org where none of CI's minors is here - its path,
+        $null where there is none.
+#>
     $gate = Get-PythonGate
     if ($gate.Count -eq 0) {
         Write-Item 'python' 'failed' '.github/workflows/gate.yml names no python matrix: no minor to take'
@@ -280,45 +231,52 @@ function Test-Machine {
             Add-Todo ('run without -Check to install python {0} from python.org, or install it by hand' -f $want)
             return $null
         }
-        $python = Install-PythonFromOrg
-        if ($null -eq $python) { return $null }
-        # Find-Python already spliced the new install's directory into this
-        # process's PATH, so the interpreter is usable immediately - no new
-        # shell needed, unlike the winget install this replaced.
+        return Install-PythonFromOrg               # Find-Python put its folder on this process's PATH: no new shell
     }
-    $version = Invoke-Python -Python $python -Code @'
-import sys
-print('%d.%d.%d  %s' % (sys.version_info[0], sys.version_info[1],
-                        sys.version_info[2], sys.executable))
-'@
-    Write-Item 'python' 'ok' $version
+    Write-Item 'python' 'ok' ("$(& $python --version)  $python" -replace '^Python ', '')
+    return $python
+}
 
-    # The one setup installs into must be the one a new shell runs: python.org's installer
-    # leaves PATH alone unless asked, and another python can stand ahead of it.
-    # pymanager's bin\ shims run its own runtimes, and so does its alias under WindowsApps - but as a packaged app:
-    # each start by the alias takes 250 ms where the interpreter takes 75, and leaves 3.5 MB in the AppXSvc service,
-    # which held 18.5 GB after a night of agents, every relay waiting for that memory.
-    $mine, $shell = ($version -split '  ', 2)[1], (Get-ShellPython)
-    $manager = Join-Path $env:LOCALAPPDATA 'Python'
-    $same = $shell -and (((Split-Path $shell) -eq (Split-Path $mine)) -or (($mine -like "$manager\*") -and
-            ($shell -like "$manager\bin\*")))
-    if (-not $same) {
-        $dir = Split-Path $mine
-        $why = $(if ($shell) { "a new shell runs $shell" } else { 'a new shell finds none' })
-        Write-Item 'python on PATH' 'missing' "$why - env.ps1, .mcp.json and the hooks run it"
-        if (Confirm-Step "put $dir first on your user PATH ?") {
-            $user = [Environment]::GetEnvironmentVariable('Path', 'User')
-            [Environment]::SetEnvironmentVariable('Path', "$dir;$(Join-Path $dir 'Scripts');$user", 'User')
-            if ((Split-Path (Get-ShellPython)) -eq $dir) {
-                Write-Item 'python on PATH' 'done' "$dir - new shells"
-            } else {
-                Write-Item 'python on PATH' 'failed' 'the machine PATH finds another python first'
-                Add-Todo "take the other python off the machine PATH, or put $dir ahead of it"
-            }
+
+function Install-Winget {
+    <#
+  winget where it is not: registered for this account - a new one has App Installer provisioned, not registered
+        yet -, else by Microsoft's own repair, its module from the PowerShell Gallery (a Server, an ARM64 image).
+#>
+    Add-AppxPackage -RegisterByFamilyName -MainPackage Microsoft.DesktopAppInstaller_8wekyb3d8bbwe `
+                    -ErrorAction SilentlyContinue
+    if ($null -ne (Get-Tool 'winget')) { return $true }
+    try {
+        Install-PackageProvider -Name NuGet -MinimumVersion 2.8.5.201 -Scope CurrentUser -Force -ErrorAction Stop | Out-Null
+        Install-Module -Name Microsoft.WinGet.Client -Repository PSGallery -Scope CurrentUser -Force -ErrorAction Stop
+        Repair-WinGetPackageManager -Latest -ErrorAction Stop | Out-Null
+    } catch {
+        Write-Host "$($_.Exception.Message)"
+    }
+    $env:PATH = $env:PATH + ';' + (Join-Path $env:LOCALAPPDATA 'Microsoft\WindowsApps')
+    return ($null -ne (Get-Tool 'winget'))
+}
+
+
+function Test-Machine {
+    Write-Head 'machine'
+    Write-Item 'windows' 'ok' ((Get-CimInstance Win32_OperatingSystem).Caption)
+    Write-Item 'powershell' 'ok' $PSVersionTable.PSVersion.ToString()
+
+    # winget first: everything below asks it for the thing it is missing.
+    if ($null -ne (Get-Tool 'winget')) {
+        Write-Item 'winget' 'ok' ''
+    } else {
+        Write-Item 'winget' 'missing' 'App Installer - what installs the compiler, the editor and the rest'
+        if ((Confirm-Step 'register App Installer, else lay it by Microsoft''s own repair ?') -and (Install-Winget)) {
+            Write-Item 'winget' 'done' (Get-Tool 'winget')
         } else {
-            Add-Todo "put $dir and its Scripts first on your user PATH - new shells run another python"
+            Add-Todo 'App Installer from the Microsoft Store, to get winget'
         }
     }
+
+    $python = Get-Python
+    if ($null -eq $python) { return $null }
 
     $git = Get-Tool 'git'
     if ($null -eq $git) {
@@ -390,7 +348,7 @@ print('%d.%d.%d  %s' % (sys.version_info[0], sys.version_info[1],
     }
     if ([string]::IsNullOrWhiteSpace($cc)) {
         Write-Item 'host gcc' 'missing' 'BrechtSanders.WinLibs.POSIX.UCRT - test_modbus_core.py skips without it'
-        if (Install-WingetPackage -Id 'BrechtSanders.WinLibs.POSIX.UCRT' `
+        if (Install-WingetPackage -Id 'BrechtSanders.WinLibs.POSIX.UCRT' -Architecture 'x64' `
                                   -Why 'to build the Modbus core on this machine') {
             if ($null -ne $python) {
                 Push-Location $Host_

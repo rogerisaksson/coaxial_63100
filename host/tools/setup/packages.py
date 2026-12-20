@@ -1,0 +1,167 @@
+"""The Python packages a new machine takes, as the lock pins them; host itself; the kernel.
+
+Asked of this interpreter's own metadata (tools/dev/depends.py) and laid by the recipe CI's environment is laid by
+(tools/dev/environment.py), on the python that runs this: .venv's on Linux and macOS, the user's on Windows.
+"""
+import fnmatch
+import glob
+import importlib
+import importlib.metadata as metadata
+import importlib.util
+import os
+import shutil
+import tomllib
+
+from tools import HOST
+from tools.dev import depends
+from tools.dev.environment import LOCK, PYPROJECT, REQUIREMENTS
+from tools.setup import ran, said
+
+#: The recipe both setups lay by; host/ as its distribution is named.
+LAID, OWN = os.path.join('tools', 'dev', 'environment.py'), 'coaxial63100'
+#: The requirements beside the host's own - leaks' C analyzer `cppcheck` comes with WinLibs' MinGW beside gcc, hangs'
+#: sampler `py-spy` with its own file -: the file, the word that asks for it (None: never laid unasked), what for.
+SETS = (
+    ('requirements-gpu.txt', None, "the robot's eyes on the CUDA card here"),
+    ('requirements-3d.txt', 'mesh3d', '3D mesh export and visual diff/delta toolchain'),
+    ('requirements-leaks.txt', 'leaks', 'memory and resource leak analysis toolchain'),
+    ('requirements-hangs.txt', 'hangs', 'deadlock and infinite-loop analysis toolchain'),
+    ('requirements-face.txt', None, 'the face rounds against robot_face_1'),
+)
+#: The words that ask for a set.
+WORDS = tuple(word for _file, word, _what in SETS if word)
+#: The set a card's driver alone makes of use, and the driver's program.
+CARD, DRIVER = 'requirements-gpu.txt', 'nvidia-smi'
+#: The notebooks' kernel, registered on this python (host/tools/notebooks/make_notebooks.py).
+KERNEL = ('-m', 'tools.notebooks.make_notebooks', '--kernel')
+
+
+def _pip(file):
+    """The command that lays a requirements file by hand, as a report says it."""
+    return 'python -m pip install -r host/%s -c host/%s' % (file, LOCK)
+
+
+def _lacks(file, pinned=False):
+    """What host/`file` asks that is not here - at the lock's versions where `pinned` -, '' where nothing."""
+    path = os.path.join(HOST, file)
+    importlib.invalidate_caches()
+    return ','.join(depends.unpinned(path, os.path.join(HOST, LOCK)) if pinned else depends.absent(path))
+
+
+def requirements(report):
+    """host/requirements.txt at the lock's versions: whether all of it is here, laid where it was not."""
+    lacks = _lacks(REQUIREMENTS, pinned=True)
+    if not lacks:
+        report.row(said.OK, 'requirements', 'all present')
+        return True
+    report.row(said.MISSING, 'requirements', lacks)
+    if report.check:
+        report.left(_pip(REQUIREMENTS))
+        return False
+    code = ran.shown(LAID, 'install')
+    if code:
+        report.row(said.FAILED, 'requirements', 'pip exit %d' % code)
+        report.left('%s failed - read the output above' % _pip(REQUIREMENTS))
+        return False
+    report.row(said.DONE, 'requirements', 'installed')
+    return True
+
+
+def beside(report, asked):
+    """The sets of SETS: those the words `asked` name laid, the rest told where they are not here."""
+    for file, word, what in SETS:
+        if file == CARD and shutil.which(DRIVER) is None:
+            continue
+        name, lacks = file.rsplit('.', 1)[0], _lacks(file)
+        if not lacks:
+            report.row(said.OK, name, 'all present')
+        elif word not in asked:
+            report.row(said.MISSING, name, 'optional - %s: %s' % (what, lacks))
+            report.left('%s   (%s)' % (_pip(file), what), later=True)
+        elif report.check:
+            report.row(said.MISSING, name, lacks)
+            report.left(_pip(file))
+        else:
+            report.row(said.MISSING, name, lacks)
+            code = ran.shown(LAID, 'install', os.path.join(HOST, file))
+            report.row(said.FAILED if code else said.DONE, name, 'pip exit %d' % code if code else 'installed')
+            if code:
+                report.left('%s failed - read the output above' % _pip(file))
+
+
+def stale():
+    """host/'s packages an editable install made before they were does not map: pyproject's, named where not found."""
+    with open(os.path.join(HOST, PYPROJECT), 'rb') as f:
+        include = tomllib.load(f)['tool']['setuptools']['packages']['find']['include']
+    importlib.invalidate_caches()
+    missing, roots = [], [os.path.join(c, os.path.basename(HOST)) for c in ran.checkouts()]
+    for folder in sorted(glob.glob(os.path.join(HOST, '*', ''))):
+        name = os.path.basename(os.path.dirname(folder))
+        if not any(fnmatch.fnmatch(name, p) for p in include) or not glob.glob(os.path.join(folder, '*.py')):
+            continue
+        spec = importlib.util.find_spec(name)
+        places = spec.submodule_search_locations if spec else None
+        if not {os.path.realpath(p) for p in places or ()} & {os.path.join(r, name) for r in roots}:
+            missing.append(name)
+    return missing
+
+
+def editable(report):
+    """host itself installed editable, the checkout its source: whether it is, laid where it was not."""
+    name = 'pip install -e host/'
+    try:
+        held = metadata.version(OWN)
+    except metadata.PackageNotFoundError:
+        held = None
+    gone = stale()
+    if held and not gone:
+        report.row(said.OK, name, '%s %s' % (OWN, held))
+        return True
+    report.row(said.MISSING, name, 'stale: %s not on the path' % ','.join(gone) if held else
+               'required: scripts, tests and views import it')
+    if report.check:
+        report.left('python -m pip install -e host/')
+        return False
+    code = ran.shown(LAID, 'editable')
+    report.row(said.FAILED if code else said.DONE, name, 'pip exit %d' % code if code else 'installed')
+    if code:
+        report.left('pip install -e host/ failed - read the output above')
+    return code == 0
+
+
+def kernel(report):
+    """The notebooks' kernel on this python, so an editor holding two of one version opens them on the packages'."""
+    name = 'notebook kernel'
+    code, word = ran.host(*KERNEL, 'status')
+    if code == 0:
+        report.row(said.OK, name, word)
+        return
+    report.row(said.MISSING, name, word)
+    if report.check:
+        report.left('python -m tools.notebooks.make_notebooks --kernel install   (in host/)')
+        return
+    code, word = ran.host(*KERNEL, 'install')
+    report.row(said.FAILED if code else said.DONE, name, word)
+    if code:
+        report.left('python -m tools.notebooks.make_notebooks --kernel install failed - run it in host/')
+
+
+def whole():
+    """Whether the host's own packages all stand, host itself among them: what imports them may run."""
+    try:
+        metadata.version(OWN)
+    except metadata.PackageNotFoundError:
+        return False
+    return not depends.absent(os.path.join(HOST, REQUIREMENTS))
+
+
+def laid(report, asked=()):
+    """Every package step in its order: whether the host's own packages all stand."""
+    report.head('python packages')
+    stand = requirements(report)
+    if stand:
+        beside(report, asked)
+    stand = editable(report) and stand
+    if stand:
+        kernel(report)
+    return stand

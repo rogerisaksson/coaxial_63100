@@ -241,7 +241,6 @@ ROWS = {
     'host/tools/dev/recordings_ci.py': {'reportUnusedVariable': 1},
     'host/tools/dev/run_tests.py': {'reportPrivateUsage': 1},
     'host/tools/dev/scope.py': {'reportUnusedFunction': 1},
-    'host/tools/dev/setup_unix.py': {'reportUnusedImport': 2},
     'host/tools/dev/workflow.py': {'reportArgumentType': 3},
     'host/tools/emu/afe_spice.py': {'reportIndexIssue': 4, 'reportOperatorIssue': 1},
     'host/tools/emu/protocol_emulator.py': {'reportArgumentType': 2},

@@ -1,23 +1,7 @@
-# checks.ps1 - does any of it work: the host suite that needs no board, the serial ports,
-# cube-cmake, CubeMX.
+# checks.ps1 - what a bench has beside the host suite (tools/setup/shared.py suite): the serial ports, cube-cmake,
+# CubeMX.
 
 function Test-Setup {
-    param([string]$Python)
-    Write-Head 'checks'
-
-    # Offline by design: no board, no ollama. No python: no packages either.
-    if (-not $script:Packages) {
-        Write-Item 'host test suite' 'missing' 'after the python packages above'
-    } else {
-        $tail = Invoke-Host -Python $Python -Arguments @('tests/test_ollama_tools.py')
-        if ($LASTEXITCODE -eq 0) {
-            Write-Item 'host test suite' 'ok' $tail
-        } else {
-            Write-Item 'host test suite' 'failed' $tail
-            Add-Todo 'python tests/test_ollama_tools.py failed - run it in host/ and read the output'
-        }
-    }
-
     $ports = @()
     try {
         $ports = [System.IO.Ports.SerialPort]::GetPortNames()

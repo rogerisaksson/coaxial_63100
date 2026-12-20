@@ -27,8 +27,8 @@ from tools.dev import hot_static, leak_audit
 
 #: Raw forks kept, (path, function): why the child holds no lock another thread held.
 FORKED = {
-    ('host/tools/dev/linux_fresh.py', 'ran'): "the container's own step on one thread: its child sizes its terminal "
-                                              'and execs the terminal script at once',
+    ('host/tools/dev/typed_at.py', '_unix'): "a driver's own step on one thread: the child sizes its terminal and "
+                                             'execs the program at once',
     ('host/tests/depends_round6_pools_kit.py', '_forked'): "forks beside the cores' pools on purpose: the check "
                                                            'that their pthread_atfork rearms the child',
     ('host/tests/depends_round7_py_kit.py', '_forked'): "forks on purpose: the check that the stand-ins' and the "

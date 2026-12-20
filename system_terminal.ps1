@@ -4,7 +4,9 @@
 .DESCRIPTION
     `python -m terminal` (host/terminal/), its arguments passed on as given - `-h` lists them;
     system_terminal.sh is the same on Linux and macOS. The loader reads the pages under
-    host/terminal/pages/, lists them on the front page and runs the picked one in this process.
+    host/terminal/pages/, lists them on the front page and runs the picked one in this process. On a
+    machine with nothing laid its install page comes first (setup.ps1 -Page); where scripts are not let run yet:
+    powershell -ExecutionPolicy Bypass -File .\system_terminal.ps1
 .EXAMPLE
     .\system_terminal.ps1
 .EXAMPLE
@@ -14,6 +16,11 @@
 $ErrorActionPreference = 'Continue'
 [Console]::OutputEncoding = [System.Text.Encoding]::UTF8
 . (Join-Path $PSScriptRoot 'env.ps1') -Quiet
+if (-not $env:COAXIAL_LAID) {
+    & (Join-Path $PSScriptRoot 'setup.ps1') -Page
+    if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+    . (Join-Path $PSScriptRoot 'env.ps1') -Quiet
+}
 Push-Location (Join-Path $PSScriptRoot 'host')
 $code = 1
 try {

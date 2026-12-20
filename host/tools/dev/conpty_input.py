@@ -59,6 +59,10 @@ with console.Keys(True, mouse=True, select=frozenset(), pan=True) as keys:
 '''
 
 
+#: What Windows says is a process's exit code while it runs.
+STILL_ACTIVE = 259
+
+
 class Coord(ctypes.Structure):
     """A console's size in cells: Windows' COORD."""
 
@@ -160,8 +164,9 @@ class Pseudo:
         """The pseudoconsole's output read away, its cursor-position question answered."""
         buf, got = ctypes.create_string_buffer(1 << 16), wintypes.DWORD()
         while self.k.ReadFile(self.reads, buf, 1 << 16, ctypes.byref(got), None) and got.value:
-            self.heard(got.value)
-            if ESC + '[6n' in buf.raw[:got.value].decode('utf-8', 'replace'):
+            said = buf.raw[:got.value]
+            self.heard(said)
+            if b'\x1b[6n' in said:
                 self.write(ESC + '[1;1R')
 
     def start(self, words, root):
@@ -181,6 +186,12 @@ class Pseudo:
     def wait(self, ms=0xFFFFFFFF):
         """The process waited for, `ms` at most."""
         self.k.WaitForSingleObject(self.started.hProcess, ms)
+
+    def code(self):
+        """The process's exit code, None where it still runs."""
+        told = wintypes.DWORD()
+        self.k.GetExitCodeProcess(self.started.hProcess, ctypes.byref(told))
+        return None if told.value == STILL_ACTIVE else told.value
 
     def close(self):
         """Every handle, the console, what reads it and the attributes let go."""

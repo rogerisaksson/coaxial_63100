@@ -6,7 +6,6 @@ this process's life and bound to cores of its own (`Cored`).
 import contextlib
 import ctypes
 import functools
-import glob
 import itertools
 import os
 import re
@@ -19,11 +18,10 @@ from coaxial.comm.protocol import BootOp
 from coaxial.devices.boot import BLANK_UNIT
 from machine.rig import links
 from tools.emu.protocol_frames import frame
+from tools.emu.renode_home import found
 
 #: The monitor's colour codes, stripped before its output is read.
 ANSI = re.compile(r'\x1b\[[0-9;?]*[A-Za-z]')
-#: Renode's executable in its portable build on Windows.
-RENODE_EXE = 'renode.exe'
 #: A run's own files in a Renode's work, by the port it is named by: its composed script, the script a spare ran ahead,
 #: its log, and its config's lock (`swept` takes them back).
 RUN_SCRIPT, AHEAD_SCRIPT, RUN_LOG = 'run_%d.resc', 'warm_%d.resc', 'renode_%d.log'
@@ -81,13 +79,8 @@ def untied(job):
 
 
 def find_renode():
-    """Renode's executable, or None."""
-    named = os.environ.get('RENODE') or shutil.which('renode')
-    if named and os.path.exists(named):
-        return named
-    local = os.path.join(os.environ.get('LOCALAPPDATA', ''), 'renode', 'renode_*', RENODE_EXE)
-    found = sorted(glob.glob(local))
-    return found[-1] if found else None
+    """Renode's executable, or None (tools/emu/renode_home.py)."""
+    return found()
 
 
 class Cored:

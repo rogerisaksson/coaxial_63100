@@ -5,13 +5,16 @@
     update    git pull --ff-only; the pulled setup instead, if changed       setup\update.ps1
     check     every dependency, nothing fetched: the plan                    setup\<area>.ps1
     install   the plan, after one yes (-Yes: none)                           setup\<area>.ps1
-    build     both images, Debug and Release, zero warnings                  setup\build.ps1
-    emulate   the Debug image on Renode, answering the library               setup\build.ps1
-    notebooks the papers behind their sources, written and run               setup\build.ps1
-    Areas: machine, python, toolchain, emulator, ollama, linux. Exit 0: nothing outstanding.
+    build     the C cores, both images, zero warnings                        host\tools\setup\shared.py
+    emulate   the Debug image on Renode, answering the library               host\tools\setup\shared.py
+    notebooks the papers behind their sources, written and run               host\tools\setup\shared.py
+    Areas: machine, toolchain, emulator, ollama, linux; what is alike on every system - the packages, Renode, the
+    model, the gate in containers - is host\tools\setup\shared.py's, setup.sh's too. Exit 0: nothing outstanding.
     Every shell afterwards: . .\env.ps1
 .PARAMETER Check
     Report only: no pull, no install, no build.
+.PARAMETER Page
+    The terminal's install page (host/tools/setup/page.py), as system_terminal.ps1 opens it on a new machine.
 .PARAMETER Yes
     Install the plan without asking.
 .PARAMETER NoPull
@@ -65,6 +68,7 @@
 [CmdletBinding()]
 param(
     [switch]$Check,
+    [switch]$Page,
     [switch]$Yes,
     [switch]$NoPull,
     [switch]$NoBuild,
@@ -93,17 +97,45 @@ param(
 )
 
 $ErrorActionPreference = 'Continue'
+$ProgressPreference = 'SilentlyContinue'           # its bar slows a download many times over in PowerShell 5.1
+[Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
+try { [Console]::OutputEncoding = [System.Text.Encoding]::UTF8 } catch { $null = $_ }     # no console: a pipe's own
 $Root = $PSScriptRoot
 $Host_ = Join-Path $Root 'host'
 $script:Todo = @()
 $script:Optional = @()
 $script:Python = $null
-$script:Packages = $false
 $script:Argv = $PSBoundParameters
 
-foreach ($part in 'report', 'machine', 'python', 'toolchain', 'emulator', 'ollama', 'linux', 'checks',
+foreach ($part in 'report', 'machine', 'shared', 'toolchain', 'emulator', 'ollama', 'linux', 'checks',
                   'update', 'build') {
     . (Join-Path $Root "setup\$part.ps1")
+}
+
+function Open-Page {
+    <#
+  The terminal's install page. Python draws it; where none is here its still picture stands for it
+        (setup/front.ans), INSTALL and QUIT its two choices, till the python it is drawn by is laid.
+#>
+    $words = @()
+    $python = Find-Python
+    if ($null -eq $python) {
+        if ([Console]::IsInputRedirected -or [Console]::IsOutputRedirected) {
+            Write-Host 'nothing laid here yet: run .\setup.ps1'
+            return 1
+        }
+        Clear-Host
+        [Console]::Write([IO.File]::ReadAllText((Join-Path $Root 'setup\front.ans')))
+        do { $key = [Console]::ReadKey($true).Key } until ($key -in 'I', 'Enter', 'Q', 'Escape')
+        Clear-Host
+        if ($key -in 'Q', 'Escape') { return 1 }
+        $script:Yes = $true
+        $python = Get-Python
+        if ($null -eq $python) { return 1 }
+        $words = @('--go')
+    }
+    & $python -X utf8 (Join-Path $Host_ 'tools\setup\page.py') @words | Out-Host
+    return $LASTEXITCODE
 }
 
 function Invoke-Dependencies {
@@ -111,7 +143,11 @@ function Invoke-Dependencies {
   Every dependency, each after what it needs: checked with $Check set, installed without.
 #>
     $script:Python = Test-Machine
-    Install-PythonDeps -Python $script:Python
+    $sets = @()
+    if ($Mesh3D) { $sets += @('--with', 'mesh3d') }
+    if ($Leaks) { $sets += @('--with', 'leaks') }
+    if ($Hangs) { $sets += @('--with', 'hangs') }
+    Invoke-Shared @('hooks', 'path', 'packages') $sets
     if ($WingetToolchain) {
         Install-WingetToolchain
     } else {
@@ -121,11 +157,13 @@ function Invoke-Dependencies {
     Install-CubeMXFromInstaller
     Install-FirmwarePackage
     Install-CubeIDE
-    Install-Renode
+    if (-not $SkipRenode) { Invoke-Shared @('emulator') }
     Install-Simulations
-    if (-not $SkipOllama) { Install-Ollama -Python $script:Python }
-    if (-not $SkipLinux) { Install-Linux -Python $script:Python }
+    if (-not $SkipOllama) { Install-Ollama }
+    if (-not $SkipLinux) { Install-Linux }
 }
+
+if ($Page) { exit (Open-Page) }
 
 Write-Banner
 
@@ -146,12 +184,11 @@ if (($script:Todo.Count -gt 0) -and (-not $Check) -and (Approve-Plan $script:Tod
 }
 
 if (-not ($Check -or $NoBuild)) {
-    Build-Target
-    Test-Emulated
+    Invoke-Shared @('cores', 'firmware', 'emulated')
     if ($Tests) { Test-Gate }
 }
-Update-Notebooks
-Test-Setup -Python $script:Python
+Invoke-Shared @('notebooks', 'suite')
+Test-Setup
 Write-Summary
 
 exit $(if ($script:Todo.Count -gt 0) { 1 } else { 0 })

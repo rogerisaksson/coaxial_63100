@@ -15,7 +15,9 @@ host/
   tests/            the suites, a script each; run_tests.ps1 is the interface
   terminal/         python -m terminal: the front page, pages/, views/ (show_*.py)
   tools/            scripts by function, a folder each:
-    dev/            the relay (run_tests.py), the hooks, the maps, the ledger, setup_unix.py
+    dev/            the relay (run_tests.py), the hooks, the maps, the ledger; fresh.py, a new
+                    machine from nothing to the front page
+    setup/          what setup.ps1 and setup.sh share, and the terminal's install page
     target/         build and flash (build_and_flash.py), find the board's port, hold the port
     bench/          measurements against the board, one question a script
     thermal/        the thermal model against the board: identified, validated

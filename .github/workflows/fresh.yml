@@ -1,0 +1,97 @@
+# A new machine, from the clone to the front page open, on each system and processor GitHub runs: the launcher on a
+# terminal of its own, INSTALL chosen on its install page, the setup's list to its end, the terminal it opens
+# (host/tools/dev/fresh.py). What a runner is sent with is taken away first - its pythons, its compilers, Homebrew and
+# the command line tools on one of the Macs - so setup finds what a person's new machine has. Run where setup changes,
+# each week as what it fetches changes without it, and by hand.
+name: fresh
+
+on:
+  push:
+    branches: [main, 'fresh/**']
+    paths: [setup.ps1, setup.sh, 'setup/**', env.ps1, env.sh, 'system_terminal.*', 'host/tools/setup/**', 'host/requirements.txt',
+            host/constraints.txt, host/pyproject.toml, host/tools/dev/environment.py, host/tools/dev/shell.py,
+            host/tools/dev/fresh.py, host/tools/dev/typed_at.py, .github/workflows/fresh.yml]
+  schedule:
+    - cron: '17 3 * * 1'
+  workflow_dispatch:
+
+concurrency:
+  group: fresh-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  unix:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {os: ubuntu-latest}
+          - {os: ubuntu-24.04-arm}
+          - {os: macos-latest}
+          - {os: macos-latest, bare: true}
+          - {os: macos-15-intel}
+    name: ${{ matrix.os }}${{ matrix.bare && ' bare' || '' }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v7
+      # A Mac as it comes: no Homebrew, no Xcode, no command line tools. The python that drives is put by, off PATH.
+      - if: matrix.bare
+        run: |
+          cp -R "$(python3 -c 'import sys; print(sys.prefix)')" "$RUNNER_TEMP/driver"
+          sudo rm -rf /opt/homebrew /usr/local/bin/python3* /Library/Developer/CommandLineTools
+          sudo mv /Applications /Applications_away && sudo mkdir /Applications
+          sudo xcode-select --reset || true
+      - run: |
+          driver="$(ls "$RUNNER_TEMP"/driver/bin/python3 2>/dev/null || command -v python3)"
+          "$driver" -X utf8 host/tools/dev/fresh.py --home "$RUNNER_TEMP/home" --logs "$RUNNER_TEMP/fresh"
+      - if: always()
+        run: tail -n 120 .cache/setup/install.log || true
+      - if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: fresh-${{ matrix.os }}${{ matrix.bare && '-bare' || '' }}
+          path: |
+            ${{ runner.temp }}/fresh
+            .cache/setup/install.log
+          include-hidden-files: true
+
+  windows:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, windows-11-arm]
+    name: ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v7
+      # Windows as it comes: its own folders and git's on PATH, scripts not let run, no python, no compiler.
+      - shell: powershell
+        run: |
+          $python = Split-Path (Get-Command python).Source
+          Copy-Item $python "$env:RUNNER_TEMP\driver" -Recurse
+          Rename-Item C:\hostedtoolcache C:\hostedtoolcache_away -ErrorAction SilentlyContinue
+          Remove-Item C:\Windows\py.exe, C:\Windows\pyw.exe -ErrorAction SilentlyContinue
+          $own = "$env:SystemRoot\system32;$env:SystemRoot;$env:SystemRoot\System32\Wbem;$env:SystemRoot\System32\WindowsPowerShell\v1.0;$env:ProgramFiles\Git\cmd"
+          [Environment]::SetEnvironmentVariable('Path', $own, 'Machine')
+          [Environment]::SetEnvironmentVariable('Path', "$env:LOCALAPPDATA\Microsoft\WindowsApps", 'User')
+          Set-ExecutionPolicy -Scope LocalMachine Restricted -Force -ErrorAction SilentlyContinue
+      - shell: cmd
+        run: |
+          set "PATH=%SystemRoot%\system32;%SystemRoot%;%SystemRoot%\System32\Wbem;%SystemRoot%\System32\WindowsPowerShell\v1.0;%ProgramFiles%\Git\cmd;%LOCALAPPDATA%\Microsoft\WindowsApps"
+          "%RUNNER_TEMP%\driver\python.exe" -X utf8 host\tools\dev\fresh.py --logs "%RUNNER_TEMP%\fresh"
+      - if: always()
+        shell: cmd
+        run: powershell -NoProfile -ExecutionPolicy Bypass -Command "Get-Content .cache\setup\install.log -Tail 160 -Encoding utf8"
+      - if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: fresh-${{ matrix.os }}
+          path: |
+            ${{ runner.temp }}/fresh
+            .cache/setup/install.log
+          include-hidden-files: true

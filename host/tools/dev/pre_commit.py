@@ -26,7 +26,6 @@ writer holds open is kept and named.
 """
 import contextlib
 import os
-import re
 import shutil
 import subprocess
 import sys
@@ -38,7 +37,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspa
 
 from machine.process.introspect import RECORDINGS
 from tools import REPO
-from tools.dev import blobs, ci, commit_rules, depends, misra, readme, stacked, token_budget, typed
+from tools.dev import blobs, ci, commit_rules, depends, misra, pythons, readme, stacked, token_budget, typed
 
 
 def _git(*args):
@@ -65,14 +64,6 @@ PYTHONS = tuple(n + e for n in ('python', 'python3', 'py')
                 for e in os.environ.get('PATHEXT', '.EXE').lower().split(';') + ['.ps1'] if e)
 
 
-def gate():
-    """[(major, minor)] CI runs host/ on - gate.yml's workflow job's PYTHONS -, read as setup.ps1's Get-PythonGate reads
-    them."""
-    with open(os.path.join(REPO, '.github', 'workflows', ci.WORKFLOW), encoding='utf-8') as f:
-        m = re.search(r"PYTHONS:.*?'([\d. ]+)'", f.read())     # the workflow job's one stated default
-    return sorted(tuple(map(int, v.split('.'))) for v in re.findall(r'\d+\.\d+', m[1] if m else ''))
-
-
 def machines(scratch):
     """(name, the line its report must hold, environment) of each new machine setup meets.
 
@@ -89,7 +80,7 @@ def machines(scratch):
     none = [d for d in os.environ['PATH'].split(os.pathsep) if d
             and not os.path.normcase(d).startswith(local)
             and not any(os.path.lexists(os.path.join(d, p)) for p in PYTHONS)]
-    ci = gate()
+    ci = pythons.gate()
     taken = bool(ci) and ci[0] <= sys.version_info[:2] <= ci[-1]
     return [
         ('no python', '  missing python ',

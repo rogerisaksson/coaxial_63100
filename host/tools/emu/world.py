@@ -23,6 +23,7 @@ from coaxial.model.thermal import BOARD_CAL_RISE_K
 from coaxial.simulated.values import DCBUS_V
 from tools import REPO
 from tools.cores.build import OUT, cached
+from tools.dev.conpty_input import STILL_ACTIVE
 
 WORLDS = os.path.join(REPO, 'board', 'emu', 'worlds')
 PROFILES = os.path.join(REPO, 'host', 'coaxial', 'profiles')
@@ -35,8 +36,6 @@ AFE = 'sysbus.gpioPortB.afe'
 #: The link a board without a world sits on, V: the stand-in's. A world names its own (`link`),
 #: its motors' else.
 LINK_VOLTS = DCBUS_V
-#: What GetExitCodeProcess says of a process still running.
-STILL_ACTIVE = 259
 
 #: The world core's library as every process's is copied from it (`library`): its name ahead of its sources' hash.
 SHARED = 'world_shared'

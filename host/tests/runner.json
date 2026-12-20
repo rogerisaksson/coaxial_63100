@@ -324,6 +324,7 @@
  "test_scenarios.py::wall_0": 26.7,
  "test_scenarios.py::wall_1": 32.4,
  "test_scenarios.py::wall_2": 27.7,
+ "test_setup.py": 1.0,
  "test_se3_core.py": 42.5,
  "test_se3_grip.py": 15.0,
  "test_se3_grip.py::a_twist_is_kept": 0.0,

@@ -11,6 +11,7 @@
 # Last, the code the pull or the rebase brought in is held to the pre-commit's rules - a wait with
 # no end, a hot-loop rule broken - and what they find is told (host/tools/dev/incoming.py): code
 # written elsewhere passed no pre-commit here. A commit checked out brought none (COAXIAL_HOOK).
+. "$(dirname "$0")/../host/tools/setup/hooked.sh"
 [ -f host/tools/target/current.py ] || exit 0
 cd host || exit 0
 python -X utf8 -m tools.target.current

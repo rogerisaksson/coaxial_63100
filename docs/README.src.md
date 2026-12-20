@@ -21,7 +21,8 @@ Changing the tree: section 7. The insides: sections 8 and 9.
 
 ## 1 Start here: no board needed
 
-Everything in this section runs on this machine alone; a board joins later.
+Everything here runs on this machine alone. On a new one the terminal itself
+offers INSTALL; or by hand:
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File .\setup.ps1   # pull, check, install, build, emulate, papers
@@ -32,7 +33,7 @@ powershell -ExecutionPolicy Bypass -File .\setup.ps1   # pull, check, install, b
 On Linux or macOS:
 
 ```bash
-./setup.sh                  # check, install (apt or Homebrew), the Python environment, the C cores
+./setup.sh                  # check, install (apt, dnf, pacman, Homebrew), .venv, the C cores
 source ./env.sh             # each shell: the environment active
 ./system_terminal.sh        # terminal front page
 ```
@@ -62,14 +63,12 @@ with Coaxial63100(execution_mode=SIMULATED) as device:   # no board, no cable
 <details><summary>What setup does and needs</summary>
 
 `setup.ps1` runs the stages below, each dependency checked before any is
-fetched; `-Check` only reports. `setup.sh` does the same on Linux and macOS
-for the terminal - `--check`, `--yes`; `--firmware` adds the firmware's
-toolchain and images, `--ollama` the model's server, `--warm` the machines'
-compiled control systems. `./system_terminal.sh` holds a key as held in a
+fetched; `-Check` only reports. `setup.sh` does the same on Linux and macOS:
+`--check`, `--yes`; `--firmware`, `--containers`, `--ollama`, `--warm` add an
+area each, `--all` all. `./system_terminal.sh` holds a key as held in a
 terminal speaking the kitty keyboard protocol (VS Code's, kitty, WezTerm,
-foot, iTerm2, Ghostty). `python -X utf8 host/tools/dev/linux_fresh.py` runs
-the Linux setup on a fresh Ubuntu in a container: every C built
-warning-free, the terminal read by xterm.js.
+foot, iTerm2, Ghostty). `host/tools/dev/fresh.py` goes from nothing to the
+front page as a person does: on every system in CI, `linux_fresh.py` here.
 
 <!-- setup -->
 
