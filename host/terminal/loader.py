@@ -20,6 +20,8 @@ TO_MENU = 64
 #: picked off the start menu over the view too -; a second question's later options
 #: take codes past the list.
 FIRST = 101
+#: The pages with a model of their own, that read no board's mesh.
+OWN_MODEL = ('humanoid', 'quad', 'helicopter', 'ornithopter', 'aerobat')
 #: A megabyte and a gigabyte, bytes; Linux's page count of this process.
 MIB, GIB, STATM = 2**20, 2**30, '/proc/self/statm'
 #: Single-worker 3D GPU renderers `(module, function, laid)` pre-warmed on menu hover or direct CLI launch.
@@ -334,7 +336,8 @@ def leave(args):
     call(show_session.main, argv)
 
 
-def main(argv=None):
+def _asked(argv):
+    """The command line's arguments."""
     parser = argparse.ArgumentParser(
         description='the terminal: the front page and the live views')
     parser.add_argument('name', nargs='?', choices=names(),
@@ -348,8 +351,11 @@ def main(argv=None):
                         help='Soft RT FuSta Ethernet host[:port]; default kept from last run or localhost')
     parser.add_argument('--frames', type=int, default=0,
                         help='draw this many and exit - the smoke')
-    args = parser.parse_args(argv)
-    interactive = sys.stdin.isatty() and not args.frames
+    return parser.parse_args(argv)
+
+
+def _settled(args, interactive):
+    """The port and the FuSta's host the command line names none of: those kept where `interactive`, this host's else."""
     if args.port is None:
         from terminal import tier
         args.port = tier.kept()[1] if interactive and not args.simulated else PORT
@@ -361,6 +367,124 @@ def main(argv=None):
         from terminal.ui import stalls
         placed.interactive()
         stalls.enable()
+
+
+def _preloading(state, interactive):
+    """The model read beside the page, told where `interactive`."""
+    threading.Thread(target=preload, args=(state, None, interactive), daemon=True).start()
+
+
+def _smoked(args, state):
+    """The front page alone, so many frames drawn, and left."""
+    _preloading(state, False)
+    try:
+        return front_page(args, None, state)
+    finally:
+        from terminal import stand
+        stand.close()
+
+
+def _picked(args, opened, state, tasks):
+    """The front page's answer, the `tasks` of a cold start told on the page, the machines the pages run started beside."""
+    def start_machines():
+        kept(args, pages())
+        if sys.stdin.isatty():
+            from terminal import compiling
+            compiling.start([getattr(p, 'COMPILED', None) for p in pages()])
+        spared(args)
+
+    if not tasks:
+        start_machines()
+    return front_page(args, opened, state, warmup_tasks=tasks or None, on_warmed=start_machines if tasks else None)
+
+
+def _visited(args, page, name, tubed):
+    """The `page` run, what the page needs kept and the rest let go: the answer the page leaves with."""
+    from terminal import compiling, stand
+    from terminal.ui import ahead, phosphor, worlds
+    compiling.quiet(True)
+    stand.release_lit()
+    ahead.let_go_except(page_ahead(page, name))
+    worlds.let_go_except(name)
+    if tubed:
+        phosphor.sync_lock(name.upper())
+    code = run_page(page, name, args)
+    compiling.quiet(False)
+    if tubed and code == TO_MENU:
+        phosphor.sync_lock('MAIN TERMINAL')
+    return code
+
+
+def _opened(args, state, view, interactive, tubed):
+    """The page `view` the command line names - None the front page - kept, the model read unless the page has one (OWN_MODEL):
+    (the tasks of a cold start left to the front page, whether the model is being read), None where the page's are
+    stopped."""
+    tasks = []
+    if interactive and tubed:
+        from terminal import warmup
+        tasks = warmup.cold_tasks(args.port, args.simulated, state, include_preload=args.name not in OWN_MODEL,
+                                  target=args.name)
+    if not tasks:
+        kept(args, [view[0]] if view is not None else pages(), direct=view is not None)
+    preloading = any(k == 'mesh' for k, _l, _f in tasks)
+    if args.name not in OWN_MODEL and not preloading:
+        _preloading(state, interactive and not tasks)
+        preloading = True
+    if view is not None and tasks:
+        from terminal import warmup
+        if not warmup.ensure(args.port, tasks):
+            return None
+        tasks = []
+        kept(args, [view[0]], direct=True)
+    return tasks, preloading
+
+
+def _run(args, state, interactive, tubed):
+    """Pages one after another, the front page between them, till one leaves: that one's answer."""
+    view, opened, code = by_name(args.name) if args.name else None, None, 0
+    begun = _opened(args, state, view, interactive, tubed)
+    if begun is None:
+        return 0
+    tasks, preloading = begun
+    while True:
+        if view is None:
+            if not preloading:
+                _preloading(state, interactive)
+                preloading = True
+            picked, tasks = _picked(args, opened, state, tasks), []
+            if picked < FIRST:
+                return code
+            view = listing()[3][picked]
+        page, name = view
+        code = _visited(args, page, name, tubed)
+        opened = name if name in listing()[2] else None
+        view = listing()[3].get(code)
+        if view is None and code != TO_MENU:
+            return code
+        kept(args, pages())
+
+
+def _left(args, tubed):
+    """The tube off, everything started beside the pages stopped."""
+    if tubed:
+        from terminal.ui import stage, tube
+        tube.off(stage.last_rows(stage.stage()))
+        stage.LAST[0] = None
+    from terminal import compiling, stand
+    from terminal.ui import ahead, worlds
+    ahead.let_go()
+    worlds.let_go()
+    compiling.stop()
+    from tools.emu import warm
+    warm.stop()
+    stand.close()
+    leave(args)
+
+
+def main(argv=None):
+    args = _asked(argv)
+    interactive = sys.stdin.isatty() and not args.frames
+    _settled(args, interactive)
     state = fresh()
     tubed = sys.stdout.isatty() and not args.frames
     if interactive and not tubed:
@@ -368,91 +492,11 @@ def main(argv=None):
         current.ensure()
         threading.Thread(target=_warm_raster, name='warm-raster', daemon=True).start()
     if args.frames and not args.name:
-        threading.Thread(target=preload, args=(state, None, False), daemon=True).start()
-        try:
-            return front_page(args, None, state)
-        finally:
-            from terminal import stand
-            stand.close()
+        return _smoked(args, state)
     if tubed:
-        from terminal.ui import stage, tube
+        from terminal.ui import tube
         tube.on()
-    opened, code = None, 0
     try:
-        view = by_name(args.name) if args.name else None
-        preloading = False
-        boot_tasks = []
-        _skip_stl = ('humanoid', 'quad', 'helicopter', 'ornithopter', 'aerobat')
-        if interactive and tubed:
-            from terminal import warmup
-            boot_tasks = warmup.cold_tasks(args.port, args.simulated, state,
-                                           include_preload=(args.name not in _skip_stl),
-                                           target=args.name)
-            if any(k == 'mesh' for k, _l, _f in boot_tasks):
-                preloading = True
-        if not boot_tasks:
-            kept(args, [view[0]] if view is not None else pages(), direct=view is not None)
-        if args.name not in _skip_stl and not preloading:
-            threading.Thread(target=preload, args=(state, None, interactive and not boot_tasks),
-                             daemon=True).start()
-            preloading = True
-        if view is not None and boot_tasks:
-            from terminal import warmup
-            if not warmup.ensure(args.port, boot_tasks):
-                return 0
-            boot_tasks = []
-            kept(args, [view[0]], direct=True)
-        while True:
-            if view is None:
-                if not preloading:
-                    threading.Thread(target=preload, args=(state, None, interactive), daemon=True).start()
-                    preloading = True
-
-                def _start_machines():
-                    kept(args, pages())
-                    if sys.stdin.isatty():
-                        from terminal import compiling
-                        compiling.start([getattr(p, 'COMPILED', None) for p in pages()])
-                    spared(args)
-
-                if not boot_tasks:
-                    _start_machines()
-                picked = front_page(args, opened, state,
-                                    warmup_tasks=boot_tasks or None,
-                                    on_warmed=_start_machines if boot_tasks else None)
-                boot_tasks = []
-                if picked < FIRST:
-                    break
-                view = listing()[3][picked]
-            page, name = view
-            from terminal import compiling, stand
-            from terminal.ui import ahead, phosphor, worlds
-            compiling.quiet(True)
-            stand.release_lit()
-            ahead.let_go_except(page_ahead(page, name))
-            worlds.let_go_except(name)
-            if tubed:
-                phosphor.sync_lock(name.upper())
-            code = run_page(page, name, args)
-            compiling.quiet(False)
-            if tubed and code == TO_MENU:
-                phosphor.sync_lock('MAIN TERMINAL')
-            opened = name if name in listing()[2] else None
-            view = listing()[3].get(code)
-            if view is None and code != TO_MENU:
-                break
-            kept(args, pages())
+        return _run(args, state, interactive, tubed)
     finally:
-        if tubed:
-            tube.off(stage.last_rows(stage.stage()))
-            stage.LAST[0] = None
-        from terminal import compiling, stand
-        from terminal.ui import ahead, worlds
-        ahead.let_go()
-        worlds.let_go()
-        compiling.stop()
-        from tools.emu import warm
-        warm.stop()
-        stand.close()
-        leave(args)
-    return code
+        _left(args, tubed)

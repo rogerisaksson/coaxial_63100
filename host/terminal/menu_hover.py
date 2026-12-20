@@ -4,6 +4,7 @@ import threading
 from rich.console import Group
 from rich.text import Text
 
+from terminal.loader import FIRST
 from terminal.ui import ahead, worlds
 
 #: Menu hover debounce (s) before starting a single background 3D `Ahead` worker for the focused entry.
@@ -118,8 +119,8 @@ def readout_rows(tall):
 def typed_choice(line, entries, sub_map):
     """The chooser's answer to a line typed with no terminal to page on: an entry's number or key,
     or a second question's option by name - for a line that cannot be asked twice."""
-    numbered = {str(i + 1): 101 + i for i in range(len(entries))}
-    keyed = {key.lower(): 101 + i for i, (key, _name, _what) in enumerate(entries)}
+    numbered = {str(i + 1): FIRST + i for i in range(len(entries))}
+    keyed = {key.lower(): FIRST + i for i, (key, _name, _what) in enumerate(entries)}
     named = {name.lower(): code for _caption, options in sub_map.values()
              for _key, name, _what, code in options}
     return numbered.get(line) or keyed.get(line) or named.get(line) or 0
@@ -127,6 +128,6 @@ def typed_choice(line, entries, sub_map):
 
 def second_question(chosen, sub_map):
     """The second question an exit code opens - (entry, first option) - or None when final."""
-    if chosen is None or (chosen - 101) not in sub_map:
+    if chosen is None or (chosen - FIRST) not in sub_map:
         return None
-    return (chosen - 101, 0)
+    return (chosen - FIRST, 0)

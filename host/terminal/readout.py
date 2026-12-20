@@ -23,6 +23,7 @@ blinking throughout and a status row naming the inquiry. Nothing
 scrolls mid-line and nothing jumps: a page longer than the box is
 split into as many inquiries as it takes.
 """
+import functools
 import os
 import textwrap
 import time
@@ -119,17 +120,17 @@ def _said(text, width, style='name'):
             or ['']]
 
 
+def _table(width, pairs):
+    """`pairs` (label, value) led across to one column, `width` cells."""
+    cols = _column([label for label, _v in pairs], width)
+    return [row for label, value in pairs for row in _leader(label, value, width, cols)]
+
+
 def pages(identity, width, note=None, preload=None):
     """`[(title, rows)]` - each row a tuple of (style, text) runs, no row
     wider than `width`.
     """
-    def table(pairs):
-        cols = _column([label for label, _v in pairs], width)
-        rows = []
-        for label, value in pairs:
-            rows += _leader(label, value, width, cols)
-        return rows
-
+    table = functools.partial(_table, width)
     ahead = []
     if preload:
         fetched = [('fetched', line) for line in preload.get('steps', [])]

@@ -70,6 +70,55 @@ def limb_urls(port, bus, cores=None, count=None):
     return out
 
 
+class _Arming:
+
+    """A limb's boards `units`, each its joint of `joints`, opened and armed, a Renode's beside another's: `rigs` {unit:
+    its rig}, `refused` the arms refused, each step `told`."""
+
+    def __init__(self, units, joints, told):
+        self.units, self.joints, self.told = units, dict(zip(units, joints)), told
+        self.rigs, self.refused, self._lock, self._armed = {}, 0, threading.Lock(), 0
+        self._drives = sum(1 for j in joints if drives.passive(j) is None)
+
+    def run(self, urls):
+        """Every board, `urls` each one's: a thread a Renode."""
+        groups: dict[str, list[int]] = {}
+        for unit, url in zip(self.units, urls):
+            groups.setdefault(url, []).append(unit)
+        with ThreadPoolExecutor(max_workers=max(1, len(groups))) as pool:
+            for future in [pool.submit(self._group, url, units) for url, units in groups.items()]:
+                future.result()
+
+    def _group(self, url, units):
+        """One Renode's boards: all on their bus, powered together, then each drive armed."""
+        for unit in units:
+            rig = Coaxial63100(port=url, unit=unit, execution_mode=EMULATED).open()
+            with self._lock:
+                self.rigs[unit] = rig
+                self.told(ON_BUS_SHARE * len(self.rigs) / len(self.units),
+                          'BOARD %d OF %d ON THE BUS' % (len(self.rigs), len(self.units)))
+        driven = [self.rigs[unit] for unit in units if drives.passive(self.joints[unit]) is None]
+        if driven:
+            stood(driven)
+        for rig in driven:
+            self._arm(rig)
+
+    def _arm(self, rig):
+        """One drive armed on the model, holding; a refusal counted."""
+        refused = 0
+        try:
+            arm_stage(rig, piloted=True)
+            rig.board.drive.configure(source='model')
+            rig.board.drive.hold()
+        except RigError:
+            refused = 1
+        with self._lock:
+            self.refused += refused
+            self._armed += 1
+            self.told(ON_BUS_SHARE + ARMED_SHARE * self._armed / max(1, self._drives),
+                      '%d OF %d DRIVES ARMED' % (self._armed, self._drives))
+
+
 class EmulatedLimb:
 
     """One of the robot's buses - a label of the stand-in's fleet (`coaxial.simulated.link`) - on boards
@@ -88,45 +137,13 @@ class EmulatedLimb:
         self.urls = tuple(dict.fromkeys(urls))
         self.url = self.urls[0]
         self.rigs, self.unlinked = [], None
-        rigs_map, lock, opened_n = {}, threading.Lock(), [0]
-        armed_total = sum(1 for j in self.joints if drives.passive(j) is None)
-        armed_n = [0]
-        groups: dict[str, list[tuple[int, str]]] = {}
-        for unit, joint, url in zip(units, self.joints, urls):
-            groups.setdefault(url, []).append((unit, joint))
+        arming = _Arming(units, self.joints, told)
         try:
             told(STARTING_SHARE, 'STARTING %d RENODE: %d STM32H753 (%s)' % (len(self.urls), len(units), self.limb))
             protocol_emulator.started(self.urls)
-            self.arm_refused, self.write_lost, self.shutdown, self._now = 0, 0, None, {}
-
-            def arm_group(url, items):
-                for unit, _j in items:
-                    rig = Coaxial63100(port=url, unit=unit, execution_mode=EMULATED).open()
-                    with lock:
-                        rigs_map[unit] = rig
-                        opened_n[0] += 1
-                        told(ON_BUS_SHARE * opened_n[0] / len(units), 'BOARD %d OF %d ON THE BUS' % (opened_n[0], len(units)))
-                active = [rigs_map[u] for u, j in items if drives.passive(j) is None]
-                if active:
-                    stood(active)
-                for u, j in items:
-                    if drives.passive(j) is not None:
-                        continue
-                    try:
-                        arm_stage(rigs_map[u], piloted=True)
-                        rigs_map[u].board.drive.configure(source='model')
-                        rigs_map[u].board.drive.hold()
-                    except RigError:
-                        with lock:
-                            self.arm_refused += 1
-                    with lock:
-                        armed_n[0] += 1
-                        told(ON_BUS_SHARE + ARMED_SHARE * armed_n[0] / max(1, armed_total),
-                             '%d OF %d DRIVES ARMED' % (armed_n[0], armed_total))
-
-            with ThreadPoolExecutor(max_workers=max(1, len(groups))) as pool:
-                for future in [pool.submit(arm_group, u, grp) for u, grp in groups.items()]:
-                    future.result()
+            self.write_lost, self.shutdown, self._now = 0, None, {}
+            arming.run(urls)
+            rigs_map, self.arm_refused = arming.rigs, arming.refused
             self.rigs = [rigs_map[u] for u in units]
             self.origin = self.rigs[0].origin
             self.held = [(rigs_map[u], j) for u, j in zip(units, self.joints) if drives.passive(j) is None]
@@ -134,7 +151,7 @@ class EmulatedLimb:
             self._thread = threading.Thread(target=self._run, daemon=True)
             self._thread.start()
         except BaseException:
-            for rig in rigs_map.values():
+            for rig in arming.rigs.values():
                 with suppress(Exception):
                     rig.close()
             self.rigs = []
@@ -288,6 +305,34 @@ def renodes_of(free, order=ORDER):
     return tuple(b for b, _n in planned), emu, emu
 
 
+def _planned(free, buses):
+    """([(bus, its boards)] emulated on `free` cores, the cores a bus is held to or None): `buses` whole where they are
+    given, else what the cores hold (`plan_buses`)."""
+    if buses is None:
+        return list(plan_buses(free)), None
+    planned = [(b, len(SIMULATED_BUSES[b][1])) for b in buses]
+    return planned, None if free >= sum(n for _b, n in planned) else max(1, int(free))
+
+
+def _opened(port, planned, per_bus, told):
+    """[(bus, the future of its limb)], done: the limbs of `planned` opened and armed side by side, their machines
+    started first, each step `told` as a share of the whole."""
+    names = [b for b, _n in planned]
+    urls = [u for b, cnt in planned for u in dict.fromkeys(limb_urls(port, b, cores=per_bus, count=cnt))]
+    shares, lock = dict.fromkeys(names, 0.0), threading.Lock()
+
+    def tell(bus):
+        def said(share, words):
+            with lock:
+                shares[bus] = share
+                told(MACHINES_SHARE + LIMBS_SHARE * sum(shares.values()) / len(shares), '%s %s' % (bus, words))
+        return said
+    told(0.0, 'STARTING %d RENODE: %s' % (len(urls), ' '.join(names)))
+    protocol_emulator.started(urls, told=lambda share, words: told(MACHINES_SHARE * share, words))
+    with ThreadPoolExecutor(max_workers=max(1, len(planned))) as pool:
+        return [(b, pool.submit(EmulatedLimb, port, b, tell(b), per_bus, cnt)) for b, cnt in planned]
+
+
 class EmulatedBody:
 
     """The robot's buses on Renode, 1 Renode per board across remaining cores (`renode_cores`, `plan_buses`),
@@ -298,40 +343,16 @@ class EmulatedBody:
         by side, each step `told` (share, words); fallback cleanly to 0 Renodes when 0 cores remain."""
         told = told or (lambda _share, _words: None)
         self.asked = sum(len(nodes) for _limb, nodes in SIMULATED_BUSES.values())
-        free = renode_cores(sim_running=sim_running)
-        if buses is None:
-            planned, per_bus = list(plan_buses(free)), None
-        else:
-            planned = [(b, len(SIMULATED_BUSES[b][1])) for b in buses]
-            emu_b = sum(n for _b, n in planned)
-            per_bus = None if free >= emu_b else max(1, int(free))
+        planned, per_bus = _planned(renode_cores(sim_running=sim_running), buses)
         if not planned:
             from coaxial.comm.session import Origin
             self.limbs, self.failed, self.rigs, self.renodes = [], (), [], 0
             self.boards, self.limb, self.unlinked = 0, 'none', None
             self.origin = Origin(False, 'Simulated', 0, 'simulated', 'Simulated - 0 free Renode cores', 'SIL', 1)
             return
-        bus_names = [b for b, _n in planned]
-        all_urls = [u for b, cnt in planned for u in dict.fromkeys(limb_urls(port, b, cores=per_bus, count=cnt))]
-        shares, lock = dict.fromkeys(bus_names, 0.0), threading.Lock()
-
-        def tell(bus):
-            def said(share, words):
-                with lock:
-                    shares[bus] = share
-                    told(MACHINES_SHARE + LIMBS_SHARE * sum(shares.values()) / len(shares), '%s %s' % (bus, words))
-            return said
-        told(0.0, 'STARTING %d RENODE: %s' % (len(all_urls), ' '.join(bus_names)))
-        protocol_emulator.started(all_urls, told=lambda share, words: told(MACHINES_SHARE * share, words))
-        with ThreadPoolExecutor(max_workers=max(1, len(planned))) as pool:
-            laid = [(b, pool.submit(EmulatedLimb, port, b, tell(b), per_bus, cnt)) for b, cnt in planned]
-        self.limbs, failed = [], []
-        for bus, future in laid:
-            why = future.exception()
-            if why is None:
-                self.limbs.append(future.result())
-            else:
-                failed.append((bus, why))
+        laid = _opened(port, planned, per_bus, told)
+        self.limbs: list = [future.result() for _bus, future in laid if future.exception() is None]
+        failed = [(bus, why) for bus, future in laid if (why := future.exception()) is not None]
         self.failed = tuple(failed)
         if not self.limbs:
             raise failed[0][1]

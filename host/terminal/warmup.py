@@ -121,6 +121,13 @@ def _stop_procs():
         close_proc(proc)
 
 
+def _lit_bits(x0, filled, whole, rows):
+    """The dots lit of the cell whose first column is `x0` by a bar `filled` dots long, `rows` its dot rows: in segments
+    LED_PITCH apart, its last column and the `whole` bar lit throughout."""
+    return sum(BRAILLE_BITS[dx][y] for dx in range(DOTS_X) for y in rows
+               if x0 + dx < filled and (whole or x0 + dx == filled - 1 or (x0 + dx) % LED_PITCH != LED_PITCH - 1))
+
+
 def braille_bar(share: float, cells: int) -> Text:
     """Two-row segmented Braille progress bar `cells` wide for `share` in `[0, 1]`."""
     cells = max(8, int(cells))
@@ -132,24 +139,12 @@ def braille_bar(share: float, cells: int) -> Text:
     for r_idx, ys in enumerate(WARMUP_ROWS):
         if r_idx:
             out.append('\n')
+        dim = sum(BRAILLE_BITS[0][y] for y in ys)
         for col in range(cells):
-            x0 = col * DOTS_X
-            bits = 0
-            if x0 < filled:
-                for dx in range(DOTS_X):
-                    x = x0 + dx
-                    if x < filled and (clamped >= 1.0 or x == filled - 1
-                                       or x % LED_PITCH != LED_PITCH - 1):
-                        for y in ys:
-                            bits |= BRAILLE_BITS[dx][y]
-                if col == tip_col and not bits:
-                    for y in ys:
-                        bits |= BRAILLE_BITS[0][y]
-                style = 'name' if col == tip_col else 'value'
-            else:
-                for y in ys:
-                    bits |= BRAILLE_BITS[0][y]
-                style = 'frame.hud'
+            bits, style = dim, 'frame.hud'
+            if col * DOTS_X < filled:
+                bits = _lit_bits(col * DOTS_X, filled, clamped >= 1.0, ys)
+                bits, style = (bits or dim, 'name') if col == tip_col else (bits, 'value')
             out.append(chr(BRAILLE + bits), style=style)
     return out
 
@@ -188,93 +183,100 @@ def boot_panel(label: str, share: float, elapsed_s: float, now: float, width: in
     return Align(card, align='center', vertical='middle')
 
 
+class _Capsule:
+
+    """The boot's progress capsule on `court`: what is done of it, its label, creeping on towards a ceiling between the
+    steps told, painted by a thread of its own till it is closed."""
+
+    def __init__(self, label, court):
+        self.court, self.began = court, time.monotonic()
+        self.phase = 'BUS TEARDOWN' if _is_teardown(label) else 'BUS INIT'
+        self.share, self.label, self.ceiling, self.closed, self.dismissed = 0.0, label, BOOT_CEILING, False, False
+        self.lock, self.painting, self.stop = threading.Lock(), threading.Lock(), threading.Event()
+        self.live = Live(self._frame(label, 0.0, 0.0, self.began),
+                         console=court, screen=True, auto_refresh=False, transient=True)
+        self.walker = threading.Thread(target=self._creep, daemon=True)
+
+    def _frame(self, txt, sh, elapsed, now):
+        return Crt(Chrome(boot_panel(txt, sh, elapsed, now, self.court.size.width, phase=self.phase),
+                          'COAXIAL 63100', lock=True, tags=True, now=now))
+
+    def _paint(self, allow_closed=False):
+        with self.painting:
+            now = time.monotonic()
+            with self.lock:
+                if self.closed and not allow_closed:
+                    return
+                sh, txt = self.share, self.label
+            self.live.update(self._frame(txt, sh, now - self.began, now), refresh=True)
+
+    def _creep(self):
+        while not self.stop.is_set():
+            with self.lock:
+                if self.share < self.ceiling:
+                    self.share = min(self.ceiling, self.share + BOOT_CREEP)
+            self._paint()
+            self.stop.wait(BOOT_TICK_S)
+
+    def dismiss(self):
+        """The capsule off the screen, once."""
+        with self.lock:
+            self.closed = True
+        with self.painting:
+            if not self.dismissed:
+                self.dismissed = True
+                self.live.stop()
+
+    def finish(self):
+        """The bar whole for a moment, then off the screen."""
+        with self.lock:
+            was = self.closed
+            self.closed, self.share = True, 1.0
+        self.stop.set()
+        if was:
+            return
+        try:
+            if self.walker.is_alive():
+                self.walker.join(timeout=0.5)
+            self._paint(allow_closed=True)
+            time.sleep(WHOLE_S)
+        finally:
+            self.dismiss()
+
+    def step(self, share=None, text=None):
+        """A step told: the `share` done and what comes next; none, the end."""
+        if share is None:
+            self.finish()
+            return
+        with self.lock:
+            self.share = max(self.share, min(1.0, float(share)))
+            self.ceiling = min(BOOT_MOST, float(share) + BOOT_AHEAD)
+            if text:
+                self.label = text
+
+
 @contextmanager
 def run_boot(label: str, court):
     """Drive `boot_panel` inside a transient alternate-screen `Live` capsule with deterministic teardown."""
-    began = time.monotonic()
-    phase = 'BUS TEARDOWN' if _is_teardown(label) else 'BUS INIT'
-    state = {'share': 0.0, 'label': label, 'ceiling': BOOT_CEILING, 'closed': False}
-    lock = threading.Lock()
-    paint_lock = threading.Lock()
-    stop = threading.Event()
-
-    def _frame(txt, sh, elapsed, now):
-        return Crt(Chrome(boot_panel(txt, sh, elapsed, now, court.size.width, phase=phase),
-                          'COAXIAL 63100', lock=True, tags=True, now=now))
-
-    live_bar = Live(_frame(label, 0.0, 0.0, began),
-                    console=court, screen=True, auto_refresh=False, transient=True)
-
-    def _paint(allow_closed=False):
-        with paint_lock:
-            now = time.monotonic()
-            with lock:
-                if state['closed'] and not allow_closed:
-                    return
-                sh, txt = state['share'], state['label']
-            live_bar.update(_frame(txt, sh, now - began, now), refresh=True)
-
-    def creep():
-        while not stop.is_set():
-            with lock:
-                if state['share'] < state['ceiling']:
-                    state['share'] = min(state['ceiling'], state['share'] + BOOT_CREEP)
-            _paint()
-            stop.wait(BOOT_TICK_S)
-
-    walker = threading.Thread(target=creep, daemon=True)
-    dismissed = [False]
-
-    def _stop_live():
-        with lock:
-            state['closed'] = True
-        with paint_lock:
-            if not dismissed[0]:
-                dismissed[0] = True
-                live_bar.stop()
-
-    def finish():
-        with lock:
-            was = state['closed']
-            state['closed'], state['share'] = True, 1.0
-        stop.set()
-        if not was:
-            try:
-                if walker.is_alive():
-                    walker.join(timeout=0.5)
-                _paint(allow_closed=True)
-                time.sleep(WHOLE_S)
-            finally:
-                _stop_live()
-
-    def step(share=None, text=None):
-        if share is None:
-            finish()
-            return
-        with lock:
-            state['share'] = max(state['share'], min(1.0, float(share)))
-            state['ceiling'] = min(BOOT_MOST, float(share) + BOOT_AHEAD)
-            if text:
-                state['label'] = text
-
+    capsule = _Capsule(label, court)
     errored = False
-    live_bar.start()
+    capsule.live.start()
     try:
-        walker.start()
-        yield step
+        capsule.walker.start()
+        yield capsule.step
     except BaseException:
         errored = True
         raise
     finally:
-        stop.set()
+        capsule.stop.set()
         try:
             if errored:
-                if walker.is_alive():
-                    walker.join(timeout=0.2)
+                if capsule.walker.is_alive():
+                    capsule.walker.join(timeout=0.2)
             else:
-                finish()
+                capsule.finish()
         finally:
-            _stop_live()
+            capsule.dismiss()
 
 
 def compose(port: str, share: float, label: str, detail: str, elapsed: float, size=None) -> Laid:
@@ -311,68 +313,124 @@ def compose(port: str, share: float, label: str, detail: str, elapsed: float, si
 _CRAFT_PAGES = frozenset(('quad', 'helicopter', 'ornithopter', 'aerobat'))
 
 
+def _board_tasks(port, simulated, target):
+    """The tasks of a page that reads a board: its firmware's images, the native board's core."""
+    from tools.target import current
+    tasks = []
+    if not current.is_current():
+        tasks.append(('images', 'STM32 FIRMWARE IMAGES',
+                      lambda step: (step(0.1, 'NINJA DEBUG & RELEASE'), current.ensure(quiet=True))))
+    from tools.cores import raster
+    if not raster.current():
+        tasks.append(_raster_task(raster))
+    if not simulated and (target is None or str(port).startswith('native:')):
+        from tools.cores import build, native
+        if build.find_cc() is not None and not native.current():
+            tasks.append(('board', 'STM32H753 BOARD & WORLD C11',
+                          lambda step: (step(0.1, 'FIRMWARE & WORLD SIL'), native.ensure())))
+    return tasks
+
+
+def _raster_task(raster):
+    """The drawings' core's."""
+    return ('raster', '3D ENGINE & BRAILLE C11',
+            lambda step: (step(RASTER_BEGUN, 'MESH, TRIANGLES & BRAILLE'), raster.ensure()))
+
+
+def _sim_tasks():
+    """The stand-ins' and the flights' cores'."""
+    from tools.cores import aero, libm_quick, mppi, quick, stand
+    cores = ((stand, 'STAND-IN & THERMAL C11'),
+             (aero, 'FLIGHT AERO C11'),
+             (mppi, 'MPPI TRAJECTORY C11'),
+             (quick, 'FAST KERNEL GLUE C11'),
+             (libm_quick, 'DETERMINISTIC LIBM C11'))
+    if all(mod.current() for mod, _lbl in cores):
+        return []
+    return [('sim_cores', 'FLIGHT, STAND-IN & GLUE C11', _warm_group(cores))]
+
+
+def _robot_tasks():
+    """The robot's cores' and the meshes' of its head and its mechanism."""
+    from coaxial.graphics import head_coax
+    from tools.cores import identify, prefetch, vision, way, wbc
+    cores, tasks = ((wbc, 'HUMANOID WBC C11'),
+                    (prefetch, 'L1/L2/L3 CACHE LOADER C11'),
+                    (identify, 'SYSID & KINEMATICS C11'),
+                    (vision, 'STEREO SGM & VOXELS C11'),
+                    (way, 'WAYFINDER & GAPS C11')), []
+    if any(not mod.current() for mod, _lbl in cores):
+        tasks.append(('cores', 'WBC, VISION & WAY C11', _warm_group(cores)))
+    if not head_coax.robot_meshes_current():
+        tasks.append(('robot_meshes', 'ROBOT 3D HEAD & MECHA MESHES', _warm_robot_meshes))
+    return tasks
+
+
+def _mesh_tasks(state):
+    """The board's mesh's decimates', read into the front page's `state`."""
+    from coaxial.draw import orientation
+    from coaxial.graphics import preload as pickled
+    from terminal import loader
+    if pickled.whole(pickled.load(orientation.MODEL)):
+        return []
+
+    def warm_mesh(step):
+        seen = [0]
+
+        def on_step(line: str):
+            seen[0] += 1
+            step(min(TASK_MOST, seen[0] / 10.0), line.upper())
+
+        loader.preload(state, interactive=False, on_step=on_step)
+    return [('mesh', '3D MODEL DECIMATES & SHADOWS', warm_mesh)]
+
+
 def cold_tasks(port: str, simulated: bool, state: dict, include_preload: bool = True,
                target=None) -> list:
     """Return `[(key, label, runner)]` for cold 3D/board/host C11 cores, robot meshes, and STL decimates."""
     from tools.cores import raster
 
-    want_board = target not in _CRAFT_PAGES and target != 'humanoid'
-    want_sim = target != 'humanoid'
-    want_robot = target not in _CRAFT_PAGES
-    want_mesh = include_preload and want_board
+    robot, craft = target == 'humanoid', target in _CRAFT_PAGES
     tasks = []
-    if want_board:
-        from tools.target import current
-        if not current.is_current():
-            tasks.append(('images', 'STM32 FIRMWARE IMAGES',
-                          lambda step: (step(0.1, 'NINJA DEBUG & RELEASE'),
-                                        current.ensure(quiet=True))))
-    if not raster.current():
-        tasks.append(('raster', '3D ENGINE & BRAILLE C11',
-                      lambda step: (step(RASTER_BEGUN, 'MESH, TRIANGLES & BRAILLE'),
-                                    raster.ensure())))
-    if want_board and not simulated and (target is None or str(port).startswith('native:')):
-        from tools.cores import build, native
-        if build.find_cc() is not None and not native.current():
-            tasks.append(('board', 'STM32H753 BOARD & WORLD C11',
-                          lambda step: (step(0.1, 'FIRMWARE & WORLD SIL'),
-                                        native.ensure())))
-    if want_sim:
-        from tools.cores import aero, libm_quick, mppi, quick, stand
-        sim_cores = ((stand, 'STAND-IN & THERMAL C11'),
-                     (aero, 'FLIGHT AERO C11'),
-                     (mppi, 'MPPI TRAJECTORY C11'),
-                     (quick, 'FAST KERNEL GLUE C11'),
-                     (libm_quick, 'DETERMINISTIC LIBM C11'))
-        if any(not mod.current() for mod, _lbl in sim_cores):
-            tasks.append(('sim_cores', 'FLIGHT, STAND-IN & GLUE C11', _warm_group(sim_cores)))
-    if want_robot:
-        from coaxial.graphics import head_coax
-        from tools.cores import identify, prefetch, vision, way, wbc
-        host_cores = ((wbc, 'HUMANOID WBC C11'),
-                      (prefetch, 'L1/L2/L3 CACHE LOADER C11'),
-                      (identify, 'SYSID & KINEMATICS C11'),
-                      (vision, 'STEREO SGM & VOXELS C11'),
-                      (way, 'WAYFINDER & GAPS C11'))
-        if any(not mod.current() for mod, _lbl in host_cores):
-            tasks.append(('cores', 'WBC, VISION & WAY C11', _warm_group(host_cores)))
-        if not head_coax.robot_meshes_current():
-            tasks.append(('robot_meshes', 'ROBOT 3D HEAD & MECHA MESHES', _warm_robot_meshes))
-    if want_mesh:
-        from coaxial.draw import orientation
-        from coaxial.graphics import preload as pickled
-        from terminal import loader
-        if not pickled.whole(pickled.load(orientation.MODEL)):
-            def _warm_mesh(step):
-                seen = [0]
-
-                def on_step(line: str):
-                    seen[0] += 1
-                    step(min(TASK_MOST, seen[0] / 10.0), line.upper())
-
-                loader.preload(state, interactive=False, on_step=on_step)
-            tasks.append(('mesh', '3D MODEL DECIMATES & SHADOWS', _warm_mesh))
+    if not craft and not robot:
+        tasks += _board_tasks(port, simulated, target)
+    elif not raster.current():
+        tasks.append(_raster_task(raster))
+    if not robot:
+        tasks += _sim_tasks()
+    if not craft:
+        tasks += _robot_tasks()
+    if include_preload and not craft and not robot:
+        tasks += _mesh_tasks(state)
     return tasks
+
+
+def _worked(slots, lock, idx, fn):
+    """One task run, its share and what it is at told in `slots`[idx] [share, done, label, detail]."""
+    def step(sub_share: float, detail: str = ''):
+        with lock:
+            slots[idx][0] = max(slots[idx][0], min(TASK_MOST, float(sub_share)))
+            if detail:
+                slots[idx][3] = detail
+
+    try:
+        fn(step)
+    finally:
+        with lock:
+            slots[idx][0] = 1.0
+            slots[idx][1] = True
+
+
+def _progress(snap, creep, shown):
+    """(the share to show, never under `shown`, the label and the detail of the first task not done, whether all are) of
+    `snap` (the tasks' slots), one not begun taken as far as `creep`."""
+    done_n = sum(1 for s in snap if s[1])
+    if done_n == len(snap):
+        return 1.0, snap[-1][2], 'STEP %d OF %d  %s' % (len(snap), len(snap), 'READY'), True
+    share = sum(1.0 if s[1] else max(s[0], creep) for s in snap) / len(snap)
+    active = next(s for s in snap if not s[1])
+    return (max(shown, min(TASKS_MOST, share)), active[2],
+            'STEP %d OF %d  %s' % (min(len(snap), done_n + 1), len(snap), active[3]), False)
 
 
 def run_in_curtain(live, keys, page, port: str, tasks: list) -> bool:
@@ -383,45 +441,20 @@ def run_in_curtain(live, keys, page, port: str, tasks: list) -> bool:
     lock = threading.Lock()
     slots = [[0.0, False, label, 'COMPILING'] for _key, label, _fn in tasks]
     began = time.monotonic()
-
-    def worker(idx: int, fn):
-        def step(sub_share: float, detail: str = ''):
-            with lock:
-                slots[idx][0] = max(slots[idx][0], min(TASK_MOST, float(sub_share)))
-                if detail:
-                    slots[idx][3] = detail
-
-        try:
-            fn(step)
-        finally:
-            with lock:
-                slots[idx][0] = 1.0
-                slots[idx][1] = True
-
     with raster.deferred():
         for idx, (_key, _label, fn) in enumerate(tasks):
-            threading.Thread(target=worker, args=(idx, fn), name='warmup-%d' % idx,
+            threading.Thread(target=_worked, args=(slots, lock, idx, fn), name='warmup-%d' % idx,
                              daemon=True).start()
-
-        shown = 0.0
-        all_done = False
+        shown, all_done = 0.0, False
         try:
             while True:
                 now = time.monotonic()
                 elapsed = now - began
-                creep = CREEP_CAP * (1.0 - math.exp(-elapsed / CREEP_TAU_S))
                 with lock:
                     snap = [list(s) for s in slots]
-                done_n = sum(1 for s in snap if s[1])
-                all_done = done_n == len(snap)
-                eff = [1.0 if s[1] else max(s[0], creep) for s in snap]
-                shown = 1.0 if all_done else max(shown, min(TASKS_MOST, sum(eff) / len(snap)))
-                active = next((s for s in snap if not s[1]), snap[-1])
-                step_no = len(snap) if all_done else min(len(snap), done_n + 1)
-                detail = 'STEP %d OF %d  %s' % (step_no, len(snap),
-                                                'READY' if all_done else active[3])
-                live.update(compose(port, shown, active[2], detail, elapsed, page.size),
-                            refresh=True)
+                shown, label, detail, all_done = _progress(
+                    snap, CREEP_CAP * (1.0 - math.exp(-elapsed / CREEP_TAU_S)), shown)
+                live.update(compose(port, shown, label, detail, elapsed, page.size), refresh=True)
                 if all_done:
                     time.sleep(WHOLE_S)
                     return True

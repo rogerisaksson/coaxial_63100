@@ -72,29 +72,43 @@ def watch_broker(stop=None):
             time.sleep(3.0)
 
 
+def _rested(stop, seconds):
+    """`seconds` waited, or till `stop` is set: whether it is."""
+    if stop is not None:
+        return stop.wait(seconds)
+    time.sleep(seconds)
+    return False
+
+
+def _native_board(port):
+    """This host's own C made and its limb up for a native URL's pages, its making told while it lasts."""
+    from tools.cores import native
+    cold_board = not native.current()
+    if cold_board:
+        compiling.note('board', 'STM32H753 NATIVE FIRMWARE & WORLD C11')
+    try:
+        native.limb_for(str(port))
+    except RuntimeError:
+        pass
+    finally:
+        if cold_board:
+            compiling.done('board')
+
+
 def watch_link(port, stop=None):
     """Whether a board answers anywhere, on its own slow clock; where none does, whether the
     pages open the emulator (coaxial.comm.session.emulator_here). An emulated URL is asked nothing:
     its boards are the pages' own. Asked on, its session shared the line with
     the page's - a hand-off into binary between a page's request and its reply - and the
     attitude page stood still 5 s at a time."""
-    from coaxial.comm.session import board_answers, emulator_here, url_kind
+    from coaxial.comm.session import board_answers, emulator_here
     from coaxial.errors import LINK_FAULTS
 
-    while stop is None or not stop.is_set():
+    stopped = lambda: stop is not None and stop.is_set()
+    while not stopped():
         if str(port).startswith('native:'):
-            from tools.cores import native
-            cold_board = not native.current()
-            if cold_board:
-                compiling.note('board', 'STM32H753 NATIVE FIRMWARE & WORLD C11')
-            try:
-                native.limb_for(str(port))
-            except RuntimeError:
-                pass
-            finally:
-                if cold_board:
-                    compiling.done('board')
-            if stop is not None and stop.is_set():
+            _native_board(port)
+            if stopped():
                 return
         # An emulated URL's boards are the pages' own, laid as a page opens and stopped as it ends: the front
         # page asks none of them - asked, it started a Renode of its own that stood beside every page and was
@@ -106,7 +120,7 @@ def watch_link(port, stop=None):
             answered = False
         board = answered or ('emulated' if emulator_here() else False)
         with BROKER_LOCK:
-            if stop is not None and stop.is_set():
+            if stopped():
                 return
             BROKER['board'] = board
         # The readout follows the link: the board's own identity once one
@@ -115,13 +129,8 @@ def watch_link(port, stop=None):
         known = BROKER.get('identity')
         if known is None or known['real'] != real_board:
             learn(port, not real_board, stop)
-        if emulated:
+        if emulated or _rested(stop, PROBE_EVERY):
             return
-        if stop is not None:
-            if stop.wait(PROBE_EVERY):
-                return
-        else:
-            time.sleep(PROBE_EVERY)
 
 
 #: The masthead's word where the pages' serial port has no board on it: they open this host's firmware.
