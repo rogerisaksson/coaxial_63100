@@ -10,6 +10,7 @@ import itertools
 import math
 import re
 import time
+from typing import Any
 
 from rich.color import Color, ColorType
 from rich.style import Style
@@ -68,7 +69,7 @@ BEAT_S, BEAT_LIT_S = 2.4, 0.35
 #: Ten times the luma (3 R + 6 G + B) from which a cell leaves a trail.
 TRAIL_LUMA10 = 1550
 
-FX = {
+FX: dict[str, Any] = {
     'degauss_t': -10.0,
     'sync_t': -10.0,
     'burn_t': -10.0,

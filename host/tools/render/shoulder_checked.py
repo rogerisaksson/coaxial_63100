@@ -63,7 +63,7 @@ def crossed():
     return total
 
 
-def checked():
+def checked() -> dict[str, Any]:
     """{'held', 'air', 'travel', 'reaches', 'bend', 'length', 'lever', 'crossing'}: suite checks."""
     from machine.body import mechatronics
     from tools.render import hung

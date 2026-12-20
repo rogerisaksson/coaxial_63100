@@ -16,6 +16,7 @@ fork round the lever's lug. `reach` tells what the rods ask of the fork over the
 """
 import functools
 import math
+from typing import Any
 
 from tools.render import clamped as cl
 from tools.render import elbow_mount as em
@@ -67,7 +68,7 @@ def ring(c, r, k=24):
 
 
 @functools.lru_cache(maxsize=None)
-def sizes():
+def sizes() -> dict[str, Any]:
     """{'n', 'w', 't', 'a', 'l', 'e', 'allow'}: the cartridge as `[leaf]` states it - how many leaves, each one's
     width and thickness, their bow and their length, m - and its print's modulus and allowable stress, Pa."""
     from machine.body import mechatronics, structural

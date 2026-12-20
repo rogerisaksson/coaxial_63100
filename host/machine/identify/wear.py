@@ -19,6 +19,7 @@ SIGMAS of its doubt; service is due at the interval's hours or where a drift's t
 last service meets its band. The same rows off a robot's boards, its currents its torques.
 """
 import math
+from typing import Any
 
 from machine import libm
 from machine.senses import borne
@@ -55,7 +56,7 @@ def service(build=None):
     return peripherals.service((build or mechatronics.robot()).get('service'))
 
 
-def laid(body, build=None):
+def laid(body, build=None) -> dict[str, Any]:
     """What may move on `body`'s model, and the filter at rest on it: {lay, body, nominal, names,
     unit, pace, D (P, the movers but the kt's: theta's move a unit of each), band, z, P, hours,
     serviced_at, residual, read, armature, boxes, box_n, zero, torso, nominal_boxes, service}."""

@@ -17,6 +17,7 @@ import functools
 import math
 import os
 import sys
+from typing import Any
 
 if __package__ in (None, ''):
     sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
@@ -320,7 +321,7 @@ def main(argv=None):
     parser.add_argument('out', nargs='?')
     parser.add_argument('--group', choices=('leg', 'trunk', 'upper', 'all'), default='leg')
     args = parser.parse_args(argv)
-    groups = {'leg': PIECES, 'trunk': trunk(), 'upper': upper(),
+    groups: dict[str, Any] = {'leg': PIECES, 'trunk': trunk(), 'upper': upper(),
               'all': tuple((n, s, p, w, 2 * c) for n, s, p, w, c in PIECES) + trunk() + upper()}
     chosen_rows = groups[args.group]
     got = plates(chosen_rows)

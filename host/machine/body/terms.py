@@ -11,6 +11,7 @@ which joint of the robot's own is its knee is data, read from `term_rows` on `me
 and compiled from the robot's figure on another build (`tools/cores/terms.py`).
 """
 import math
+from typing import Any
 
 from machine.body import drives, figure, linkage, mechatronics
 
@@ -131,7 +132,7 @@ def _against(stop):
     return None if stop is None else -stop
 
 
-def rows(limits=None):
+def rows(limits=None) -> dict[str, Any]:
     """{TERMS, TOWARD, ABSENT, LIMBS} laid from the robot's figure and `limits` (`drives.TRAVEL`)."""
     limits = _travel() if limits is None else limits
     pair = limbs()

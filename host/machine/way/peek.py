@@ -11,6 +11,7 @@ things): a round of them some seconds, the loop never waiting on one (`planner.P
 """
 import functools
 import math
+from typing import Any
 
 from machine.way import affordance, furniture
 
@@ -52,7 +53,7 @@ def level(verb, box):
     return float(affordance.bottom(box) if verb == 'exit_door' else affordance.top(box))
 
 
-def _shown(verb, box, laid):
+def _shown(verb, box, laid) -> dict[str, Any]:
     """`laid`'s (`dock.docked`) docks as the page draws them: each face reached at its `level`, the laid one."""
     top, reach = level(verb, box), laid['reach']
     off = [abs(math.remainder(float(h) - float(laid['hn']), math.tau)) for h, _e in reach]

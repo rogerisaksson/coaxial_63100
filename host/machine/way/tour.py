@@ -6,6 +6,7 @@ push - at its seconds; the view looks where it is told. Nothing in it presses a 
 import bisect
 import itertools
 import math
+from typing import Any
 
 from machine import libm
 from machine.body import peripherals
@@ -195,8 +196,8 @@ def compile_prompt(text, now=None):
 from machine.errors import noop as _noop
 
 #: Doing required (with no joint program playing) before a tour rise verb fires, and after it before the step ends.
-_WAIT_BEFORE = {'rise_chair': 'seated', 'rise_bed': 'bed_rest'}
-_WAIT_AFTER = {'rise_chair': ('stand', 'rest'), 'rise_bed': ('stand', 'rest')}
+_WAIT_BEFORE: dict[str, Any] = {'rise_chair': 'seated', 'rise_bed': 'bed_rest'}
+_WAIT_AFTER: dict[str, Any] = {'rise_chair': ('stand', 'rest'), 'rise_bed': ('stand', 'rest')}
 _NO_BEFORE = (math.inf, None, '')
 _NO_AFTER = (None, ())
 

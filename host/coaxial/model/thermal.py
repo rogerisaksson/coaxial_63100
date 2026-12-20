@@ -1,5 +1,6 @@
 """The node network `thermal/src/thermal.c` runs in firmware, on the host."""
 import math
+from typing import Any
 
 from coaxial.devices.scaling import KELVIN_AT_ZERO_C
 from coaxial.model import inverter
@@ -229,7 +230,7 @@ FORCED = dict([(n, 0.3) for n in LAMINATE]
 RTH_DIE = dict([(n, inverter.RTH_JC) for n in DRIVERS]
                + [('mcu', 0.0), ('afe', 3.8)])
 
-CFG = {
+CFG: dict[str, Any] = {
     'board_to_ambient': BOARD_TO_AMBIENT,     # K/W at BOARD_CAL_RISE_K, not a constant
     'board_cal_rise_k': BOARD_CAL_RISE_K,
     'board_rad_share': BOARD_RAD_SHARE,

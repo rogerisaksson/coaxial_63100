@@ -17,6 +17,7 @@ encodes the cells as braille, each cell's ink darkened by its sharpest dot's sha
 """
 import functools
 import math
+from typing import Any
 
 from coaxial.graphics.callouts import FRAME_INK
 from terminal.views.atlas import raster as _raster
@@ -170,7 +171,7 @@ def camera(yaw=35.0, pitch=18.0, distance=9.5, target=(0.0, 4.0, 0.0)):
     return {'yaw': yaw, 'pitch': pitch, 'distance': distance, 'target': target}
 
 
-def view(cam, width, height):
+def view(cam, width, height) -> dict[str, Any]:
     """`cam` on a drawing `width` x `height` cells: its eye, its frame (right, up, ahead), its focal
     length and size in dots - braille's dots are square, two a cell across and four down."""
     yaw, pitch = math.radians(cam['yaw']), math.radians(cam['pitch'])
@@ -379,6 +380,6 @@ def picture(scene, cam, width, height, keyed, found, over=None):
     dots, shade = _dotted(scene, f, v, cam, fallen, ink)
     (x, y, cz, size), seen, _ends, _drawn = fallen
     which = nodes[seen].tolist()
-    fell = dict(zip(which, zip(x[seen].tolist(), y[seen].tolist(), cz[seen].tolist())))
+    fell: dict[Any, Any] = dict(zip(which, zip(x[seen].tolist(), y[seen].tolist(), cz[seen].tolist())))
     text = _lettered(scene, fell, dict(zip(which, size[seen].tolist())), keyed, found, over, (v['w'] // 2, v['h'] // 4))
     return cells(dots, text, v['w'], v['h'], shade), fell, v

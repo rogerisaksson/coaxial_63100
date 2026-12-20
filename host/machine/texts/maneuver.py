@@ -18,6 +18,7 @@ phase's first tick over the law's phases.
 import functools
 import itertools
 import math
+from typing import Any
 
 from machine.texts import curves, dsp, ortho
 from machine.body import defrobot, figure
@@ -36,7 +37,7 @@ from machine.errors import MachineError
 #: on its front edge and it slid off it; its bed's is its gym's (motion.lisp): the suite's side-lie
 #: (side_lie.lisp) rolls it onto its trochanter, past its modes (`acts._pendulum`), and its supine sleep's
 #: dock, 70 mm, fell it off the mattress's edge 3 of 3 where the chair's 85 held.
-PLAYED = {
+PLAYED: dict[str, Any] = {
     'sit_chair': ('patch-sit-rigid-chair', None, {'descent': 'lower', 'contact': 'seated', 'rest': 'seated',
                                                   'recline': 'seated'}),
     'rise_chair': ('patch-rise-chair', 'sit_chair', {'recline': 'scoot', 'wake': 'plant', 'preload': 'lean',

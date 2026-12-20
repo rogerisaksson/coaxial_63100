@@ -1,6 +1,7 @@
 """Invented readings: the channel table, nominals, drift and tumble every device draws from.
 """
 import math
+from typing import Any
 
 from coaxial.devices.scaling import (ADC_CODES, ADC_HALF_CODES, AFE_RF, AFE_RG, KELVIN_AT_ZERO_C, NTC_ONBOARD,
                                      PHASE_ONBOARD, VREF_V)
@@ -103,7 +104,7 @@ def quiet_code(index, thermal=None, sto=None):
 
 #: How far a channel moves between reads, codes: the phases' measured 0.35-0.41 A floor, the
 #: quiet ones the converter's few codes - an NTC does not jump 2.5 K a read.
-DRIFT = {0: 40.0, 1: 60.0, 2: 40.0, 3: 5.0, 4: 5.0, 5: 20.0, 6: 20.0,
+DRIFT: dict[Any, Any] = {0: 40.0, 1: 60.0, 2: 40.0, 3: 5.0, 4: 5.0, 5: 20.0, 6: 20.0,
          7: 30.0, 8: 20.0, 9: 20.0}
 
 #: How far a channel moves WITHIN one burst - a different quantity from how

@@ -16,6 +16,7 @@ import json
 import math
 import os
 import sys
+from typing import Any
 
 if __package__ in (None, ''):
     sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
@@ -169,7 +170,7 @@ def _least(sizes_ok):
     return next((s for s in SCREWS if sizes_ok(s)), list(SCREWS)[-1])
 
 
-def sizes(collar=None, flange=None, joint='knee'):
+def sizes(collar=None, flange=None, joint='knee') -> dict[str, Any]:
     """{'collar', 'flange', 'arm': mm, 'screws': {joint: size}, 'margins': {name: margin}, 'loads': loads()}: each
     size its check's least, or as given."""
     from machine.body import structural

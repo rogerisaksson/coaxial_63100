@@ -21,6 +21,7 @@ import functools
 import math
 import os
 import re
+from typing import Any
 
 from machine.texts import dsp, maneuver, ortho, patch, voicing
 from machine.errors import MachineError
@@ -43,7 +44,7 @@ PRIMITIVES = {'introspect-active-ast': 'tune.walked', 'compute-adjoint-ast-delta
               'sync-mutated-packages-to-disk': 'tune.written', 'universal-autotune-daemon': 'tools/sim/tune.py, a run a window'}
 #: A root that is several definitions: the robot's walk, its streams as the robot's loop composes them
 #: (`gait.said`).
-WHOLE = {'walk': ('stand', 'sway', 'step', 'walk')}
+WHOLE: dict[str, Any] = {'walk': ('stand', 'sway', 'step', 'walk')}
 #: The forms of the robot's gym that are knobs: a behaviour's, a trait's, a derivation's, a stream's - not
 #: its manifest's numbers nor a situation's caps.
 KNOBS = ('defbehavior', 'deftrait', 'derive', 'stream_inject')

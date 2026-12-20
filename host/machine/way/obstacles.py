@@ -18,6 +18,7 @@ past the nearest grown footprint the robot keeps off, `:unknown` w where its eye
 import functools
 import math
 import os
+from typing import Any
 
 os.environ.setdefault('OPENBLAS_NUM_THREADS', '1')
 
@@ -239,7 +240,7 @@ def costed(points, things, floor, seen, slot=-1, face=None):
         return got
     m_things, reach, ahead, base_margin, kinds, slots, centres = prepared[:7]
     points = np.asarray(points, float).reshape(-1, 2)
-    field = {'points': points, 'things': m_things, 'reach': reach, 'ahead': ahead,
+    field: dict[str, Any] = {'points': points, 'things': m_things, 'reach': reach, 'ahead': ahead,
              'margin': base_margin[None, :], 'kept': np.ones(len(m_things), bool),
              'd': apart(points, m_things), 'cost': np.ones(len(points)), 'kinds': kinds,
              'slots': slots, 'centres': centres, 'slot': slot, 'face': face, 'seen': np.asarray(seen, float)}

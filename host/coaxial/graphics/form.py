@@ -15,6 +15,7 @@ never the tree's.
 """
 import glob
 import os
+from typing import Any
 
 from coaxial.graphics import wavefront
 from coaxial.graphics.fall import BUST, extent, slices
@@ -96,7 +97,7 @@ def _necked(trunk, shoulder_y, crown):
     return float(base), float(jaw), (narrow[2] + narrow[3]) / 2.0
 
 
-def joints(v, t):
+def joints(v, t) -> dict[str, Any]:
     """A body's joints found on its corners `v` and triangles `t`, stood arms down, m: its crown;
     its crotch, hip, knee and ankle (y), its leg's axis at the hip and at the ankle (x, z); its
     bust (y); its left arm's shoulder, elbow, wrist and fingertip (x, y, z each) and its radius,

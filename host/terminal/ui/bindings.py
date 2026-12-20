@@ -14,11 +14,12 @@ then its row; a key no row binds goes back (`rest`), what a page's own loop stil
 """
 import time
 from collections import Counter
+from typing import Any
 
 #: The terminal's: the instruments' column out - folded to a rail at first -; the page's keys
 #: asked up (?), how far up they are, when a key was last typed, when they were last drawn
 #: (`taskbar.helped`), and the last keycap flashed in the footer (`flash`).
-UX = {'column': False, 'help': False, 'up': 0.0, 'keyed': 0.0, 'framed': 0.0, 'flash': ('', -10.0)}
+UX: dict[str, Any] = {'column': False, 'help': False, 'up': 0.0, 'keyed': 0.0, 'framed': 0.0, 'flash': ('', -10.0)}
 #: Keycap aliases for footer tactile flash matching (`act_on`, `taskbar.footer`).
 _FLASH_NAMES = {'\x10': '^P', '\x04': '^D', '\t': 'TAB', '\x1b': 'ESC', ' ': 'SPACE'}
 #: A key bound to HELD the page holds; PASS a mode hands a key on.

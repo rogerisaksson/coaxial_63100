@@ -2,6 +2,7 @@
 
 The tables: units, subsystems, pins, parts.
 """
+from typing import Any
 from coaxial.devices.gpio import reserved_reason
 from coaxial.errors import DeviceStateError
 from coaxial.simulated.values import CHANNELS, SYSCLK_HZ, TICKS_PER_US
@@ -10,7 +11,7 @@ from machine.rig.roles import Input, Output
 
 # The same shape the firmware reports over command 0x6D, so a host driven
 # against the stand-in exercises the same decode.
-UNITS = {'NTC': 'centi-degC', 'DC bus': 'mV',
+UNITS: dict[str, Any] = {'NTC': 'centi-degC', 'DC bus': 'mV',
          'Phase U': 'mA', 'Phase V': 'mA', 'Phase W': 'mA',
          # Millivolts like the DC link, through their own dividers - which is
          # why `scaling.converter` is given the signal and not just the unit.

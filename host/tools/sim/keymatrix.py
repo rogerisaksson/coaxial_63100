@@ -15,6 +15,7 @@ import json
 import math
 import os
 import sys
+from typing import Any
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 
@@ -37,7 +38,7 @@ def one(frm, to, held):
     scenarios.SCENARIOS['keymatrix'] = ('flat', plan, end + STILL_S, 'stands', None)
     _vx, vy, wz = player.KEYS[to]
     tap, judge, told = introspect.Tap(), watch.Watch(), []
-    seen = {'load': 0.0, 'surety': 1.0, 'drift': 0.0, 'yaw': [], 'last': None}
+    seen: dict[str, Any] = {'load': 0.0, 'surety': 1.0, 'drift': 0.0, 'yaw': [], 'last': None}
 
     def laid(s):
         g = s['g']

@@ -26,7 +26,7 @@ KERNEL = modules('kernel')
 #: An op on a param, `(:scale 1.2)`; a bare value sets. Clamped, an unset param takes the bound;
 #: scaled or added, it keeps the op for the robot's own value.
 Op = collections.namedtuple('Op', 'name value')
-OPS = {'set': lambda old, v: v, 'scale': operator.mul, 'add': operator.add,
+OPS: dict[str, Any] = {'set': lambda old, v: v, 'scale': operator.mul, 'add': operator.add,
        'clamp-min': lambda old, v: v if old is None else max(old, v),
        'clamp-max': lambda old, v: v if old is None else min(old, v)}
 #: A law or a datum the robot's world resolves as it goes, `(:wrench-proportional :max-share 0.18)`,

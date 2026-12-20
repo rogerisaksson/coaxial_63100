@@ -26,6 +26,7 @@ from coaxial.comm.session import Origin
 from coaxial_mcp.schema import TOOLS
 from coaxial_ollama import cli, language, pull as pulling
 from coaxial_ollama.client import OllamaError
+from typing import Any
 from terminal.loader import answer
 from terminal.ui import bindings
 from terminal.ui.laid import Laid
@@ -516,7 +517,7 @@ def main():
     page = stage()
     console = page.is_terminal
     script, chat = Script(), None
-    state = {'busy': False, 'tools': (), 'served': 'TOOLS',
+    state: dict[str, Any] = {'busy': False, 'tools': (), 'served': 'TOOLS',
              'title': ('CLAUDE - ANTHROPIC OVER MCP' if a.claude
                        else 'CCC - COAXIAL 63100 CHAT CLIENT')}
     if a.frames:

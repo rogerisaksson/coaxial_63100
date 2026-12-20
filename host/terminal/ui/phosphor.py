@@ -4,6 +4,7 @@ import math
 import os
 import time
 from collections.abc import Iterable
+from typing import Any
 
 from rich.color import Color, ColorType
 from rich.segment import Segment
@@ -87,7 +88,7 @@ PALETTES = {
 }
 
 #: The profile chosen and the last jolt: when, long ago at the start, and how hard.
-_STATE = {
+_STATE: dict[str, Any] = {
     'profile': None,
     'jolt_t': -10.0,
     'jolt_amp': 0.0,

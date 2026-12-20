@@ -107,7 +107,7 @@ def _shell(span, tube, leads):
     return [(t[:, [1, 2, 0]], em.CARBON) for t in tris]
 
 
-def drive(stack, wall, entry, far=None, travel=None, leave=0.0, come=None, *, through=False, fit=None, tube=None):
+def drive(stack, wall, entry, far=None, travel=None, leave=0.0, come=None, *, through=False, fit=None, tube=None) -> dict[str, Any]:
     """{'still', 'ring', 'band', 'guard', 'lid', 'leads' and, with a hose, 'pipe', 'fitting', 'drum'} of a drive drawn
     along x, its gearbox at +x: its board (the model where it lies beside the tree) on its motor's back, the motor,
     the gearbox's still housing; its turning output ring; a slit band `wall` thick round its motor; its guard's
@@ -132,7 +132,7 @@ def drive(stack, wall, entry, far=None, travel=None, leave=0.0, come=None, *, th
     turn = cv.turned(at)
     laid = (b0, b1, (0.0, 0.0, r_b), b1, turn)
     leads = boards.leads(*laid, band_r) + boards.wired(*laid, entry, pad, lid=b1 - face, tee=not through)
-    out = {'still': ((boards.placed(*laid) or em.drum(r_b, b0, b1, em.BOARD)) + em.drum(can, m0, m1, em.SERVO)
+    out: dict[str, Any] = {'still': ((boards.placed(*laid) or em.drum(r_b, b0, b1, em.BOARD)) + em.drum(can, m0, m1, em.SERVO)
                      + em.drum(ring, g0, split, em.GEAR)),
            'ring': em.drum(ring, split, g1, em.OUTPUT),
            'band': (_shell((m0 + IN_M, g0), tube, leads) if fit and tube else

@@ -11,13 +11,14 @@ with one Python, twice as many. Plain Python: the workflow job runs it before an
 """
 import json
 import sys
+from typing import Any
 
 #: The runner each of the robot's C targets is built and held on: SVE2 on GitHub's arm64 runner (Cobalt 100,
 #: Neoverse N2), AVX-512 where the x86 runner GitHub gives has it (the job says so where not).
 RUNNERS = {'sve2': 'ubuntu-24.04-arm', 'avx512': 'ubuntu-latest'}
 
 
-def plan(machines, pythons, presets, isas):
+def plan(machines, pythons, presets, isas) -> dict[str, Any]:
     """{'pythons', 'presets': their lists; 'arch': [{'runner', 'isa'}] of the targets; 'n': the host's parts a
     Python - what is left of `machines` after the presets and the targets, shared by the Pythons, one at least -;
     'parts': 1 to n; 'jobs': the run's machines}."""

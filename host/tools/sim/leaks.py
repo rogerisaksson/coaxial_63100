@@ -30,6 +30,7 @@ import tempfile
 import time
 import weakref
 from concurrent.futures import ThreadPoolExecutor
+from typing import Any
 
 HOST = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
@@ -83,7 +84,7 @@ def _relay(s, passes):
     return time.perf_counter() - t0
 
 
-def relays(count=RELAYS, passes=PASSES):
+def relays(count=RELAYS, passes=PASSES) -> dict[str, Any]:
     """{own: MB a relay on the loop's own collector (its later half), through: MB a relay collected through,
     held: (models, bodies) of the worlds laid before still alive, lay_ms: a relay's median}."""
     from machine.process import worker

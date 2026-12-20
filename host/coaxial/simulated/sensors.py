@@ -98,7 +98,7 @@ class SimulatedImu(ImuSensor):
         self._advance()
         report_id, interval_us = self._asked
         updates = int(self._updates)
-        got = {'loop': 'held' if self._held else 'running',
+        got: dict[str, Any] = {'loop': 'held' if self._held else 'running',
                'error': 'none', 'last_fault': 'none', 'last_fault_id': 0,
                'feature': {'report_id': report_id, 'interval_us': interval_us,
                            'pending': False},

@@ -17,6 +17,7 @@ ahead); m.
 """
 import functools
 import math
+from typing import Any
 
 from tools.render import elbow_mount as em
 from tools.render import knee_mount as km
@@ -80,7 +81,7 @@ def _elbow(mouth, up, back):
 
 
 @functools.lru_cache(maxsize=None)
-def fitted():
+def fitted() -> dict[str, Any]:
     """{'a', 'b': the hose's still mouth and its turning one, the neck upright, 'in': the elbow's other end, 'bay',
     'twin': the mouths of the bay's two pipes - the head's hose's in the hose's plane, the neck's sleeve's two
     fittings' width nearer the trunk's middle, both behind the crossbar's band by the hose's air -, 'elbow', 'hold',

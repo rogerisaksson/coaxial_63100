@@ -1,5 +1,6 @@
 """Static aerodynamic polars, rotor geometry, and drive-load shares."""
 import math
+from typing import Any
 
 from machine import libm
 from machine.aircraft import aerobat_form as _aerobat_form, design as _d, servoed
@@ -39,7 +40,7 @@ def layout(rotors):
                  for k in range(rotors))
 
 
-def rotor_spec(cfg, lib, key='propeller', d_key='diameter_m', p_key='pitch_m'):
+def rotor_spec(cfg, lib, key='propeller', d_key='diameter_m', p_key='pitch_m') -> dict[str, Any]:
     """Resolve propeller or rotor datasheet `cfg[key]` from `lib['propellers']` with inline overrides."""
     base = dict(lib['propellers'][cfg[key]]) if key in cfg else {}
     d = float(cfg.get(d_key, base['diameter_m']))

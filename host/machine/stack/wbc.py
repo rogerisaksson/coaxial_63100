@@ -18,6 +18,7 @@ and the trunk's turns, a swinging sole and each sole's centre of pressure inside
 forces - and each drive within its clamp (soft). Each level's tie-break is the levels below.
 """
 import os
+from typing import Any
 
 os.environ.setdefault('OPENBLAS_NUM_THREADS', '1')
 
@@ -263,7 +264,7 @@ class Body:
         self.buffers = supervisor.buffers(names, dict(stops))
 
 
-def sense(b, qpos, qvel):
+def sense(b, qpos, qvel) -> dict[str, Any]:
     """What the law reads of the robot at (qpos, qvel): {M, h (bias less passive), v, q, com, vcom,
     k (angular momentum about the centre of mass), feet [{R, quat, pts, Jc, J6, dJv, sole}],
     turns [{quat, Jr, dJr, w}] (pelvis, trunk), hands [{p, J, dJv, v}] (left, right: a fist's point, the

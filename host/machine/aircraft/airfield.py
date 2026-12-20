@@ -14,6 +14,7 @@ while it is flown (`quad.Sky.stand`); what stands always is clear of every line 
 the course fly.
 """
 import math
+from typing import Any
 
 from machine import libm
 from machine.aircraft import aerolisp, compile as aircraft_compile, grounds, text
@@ -164,7 +165,7 @@ MASTS, HALLS, PADS = (), (), ()
 #: one of the field's laid lines (`followed`) is on its rail, its heading the follower's alone
 #: (`wingborne.align_rate`).
 CRUISE = dict(HOVER, height=HIGH_M, pace=5.0, speed=SPEED_M_S, home=0.0, lean=50.0, rail=1.0)
-FINAL = dict(CRUISE, height=0.22, speed=AB_TRACK['final_speed'], pace=AB_TRACK['final_pace'])
+FINAL: dict[Any, Any] = dict(CRUISE, height=0.22, speed=AB_TRACK['final_speed'], pace=AB_TRACK['final_pace'])
 
 
 def solids():

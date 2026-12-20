@@ -23,6 +23,7 @@ import argparse
 import json
 import os
 import sys
+from typing import Any
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 
@@ -110,7 +111,7 @@ def _begun(plan, every, wobble=0.0):
     return g
 
 
-def went(plan, to=TO_S, trace=0, every=None, wobble=0.0):
+def went(plan, to=TO_S, trace=0, every=None, wobble=0.0) -> dict[str, Any]:
     """{stood, t, tilt, modes {mode: (asked, furthest, as the last asked ended, at the end)},
     strode {mode: its mean over the robot's whole strides past the last asked blended in - a sole's first
     landing to its last -}, strides, loads then and at the end (N), up m/s, air s, went m, speed m/s,

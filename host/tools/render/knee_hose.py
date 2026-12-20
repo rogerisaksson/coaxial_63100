@@ -41,7 +41,7 @@ BOX_M, ANKLE_R, MARK_M = (0.016, 0.010, 0.026), 0.7 * tees.HOSE_R, 0.012
 SEAT_IN_M, STEP_M = 0.008, 0.002
 
 
-def knee(flex=0.0):
+def knee(flex=0.0) -> dict[str, Any]:
     """{'knee pipes', 'knee hose', 'calf clips': tris} of the knee's cables, the knee's frame, the shank's side
     turned `flex` deg."""
     span_, pipes, pipe_s, clips = _fitted()

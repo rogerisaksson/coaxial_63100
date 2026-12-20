@@ -8,6 +8,7 @@ import math
 import os
 import sys
 import time
+from typing import Any
 
 from rich.text import Text
 
@@ -354,7 +355,7 @@ def _telemetered(port):
             os.environ[worker.TELEMETRY] = was
 
 
-def _opened(args):
+def _opened(args) -> dict[str, Any]:
     """The page's state as it opens: the view the command line asks, the robot's home else."""
     from terminal import fusta_link
     state = {'body': None, 'orbit': False, **viewpoint.HOME, 'side': 1.0, 'last_t': None,

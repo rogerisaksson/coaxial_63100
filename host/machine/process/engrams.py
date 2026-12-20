@@ -479,7 +479,7 @@ def catalog(task=None):
     return {k: v for k, v in merged.items() if v.task == task}
 
 
-def suites():
+def suites() -> dict[Any, Any]:
     """Return prepared combinatorial engram candidate lists by task and slot."""
     return {task: {slot: tuple(items) for slot, items in slots.items()} for task, slots in SUITES.items()}
 

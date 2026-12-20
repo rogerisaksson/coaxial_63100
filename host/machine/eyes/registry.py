@@ -30,6 +30,7 @@ over the time, its slot at each look, its variance the look's. The robot's buses
 import math
 import os
 from itertools import compress
+from typing import Any
 
 os.environ.setdefault('OPENBLAS_NUM_THREADS', '1')
 
@@ -77,7 +78,7 @@ DOWN = math.radians(DOWN_DEG)
 AXIS, UP = np.array([0.0, -libm.sin(DOWN), libm.cos(DOWN)]), np.array([0.0, libm.cos(DOWN), libm.sin(DOWN)])
 
 
-def laid(twin=False):
+def laid(twin=False) -> dict[str, Any]:
     """{rows (`Rows`), kinds [str], classed}: the text's slots, none on, no look classed (`stacked.classed`); its
     looks in C (`tools.cores.registry`), numpy's own where `twin`."""
     return {'rows': _rows({}, twin), 'kinds': [''] * SLOTS, 'classed': None}

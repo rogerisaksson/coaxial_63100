@@ -17,6 +17,7 @@ import json
 import os
 import re
 import sys
+from typing import Any
 
 HOST = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 if sys.path[:1] != [HOST]:
@@ -69,7 +70,7 @@ def cell(kind, text, ident):
             'outputs': [], 'execution_count': None}
 
 
-def notebook(name, cells):
+def notebook(name, cells) -> dict[str, Any]:
     """One notebook as the dict nbformat writes."""
     return {
         'cells': [cell(kind, text, '%s-%02d' % (name.replace('_', '-'), i))

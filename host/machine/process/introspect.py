@@ -25,6 +25,7 @@ import socketserver
 import sys
 import threading
 import typing
+from typing import Any
 
 from machine.process.fields import counted, layout, names_of
 from machine.process.introspect_client import events, gated, main, read
@@ -180,7 +181,7 @@ class _Client(socketserver.StreamRequestHandler):
 
     def handle(self):
         srv = typing.cast(_Clients, self.server)
-        c = {'q': queue.Queue(QUEUED), 'watch': None, 'gate': None, 'end': False, 'stalled': False}
+        c: dict[str, Any] = {'q': queue.Queue(QUEUED), 'watch': None, 'gate': None, 'end': False, 'stalled': False}
         with srv.lock:
             srv.clients.append(c)
         reader = threading.Thread(target=self._asked, args=(srv, c), daemon=True)

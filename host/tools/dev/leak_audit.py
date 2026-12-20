@@ -28,6 +28,7 @@ import sysconfig
 import tempfile
 import tracemalloc
 import warnings
+from typing import Any
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 
@@ -140,7 +141,7 @@ def check_warnings(suites=None, jobs=None, timeout_s=120.0):
     return findings
 
 
-def probe_callable(fn, warmup=3, cycles=15, top=5):
+def probe_callable(fn, warmup=3, cycles=15, top=5) -> dict[str, Any]:
     """Measure private MB, handles/FDs, threads, children, `gc`, and `tracemalloc` deltas for `fn`."""
     with warnings.catch_warnings(record=True) as caught:
         warnings.simplefilter('default', ResourceWarning)

@@ -18,6 +18,7 @@ import json
 import math
 import os
 import sys
+from typing import Any
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 
@@ -89,7 +90,7 @@ class _Replay:
             self.judge_pass()
 
 
-def replayed(heard, rows=(), to=None, wobble=0.0, record=None):
+def replayed(heard, rows=(), to=None, wobble=0.0, record=None) -> dict[str, Any]:
     """{fell: (epoch, t) or None, off: m the robot's pelvis furthest from the rows' (x, y, z) at their
     (epoch, t), t: where it ended, epochs}: `heard` (`entries`) replayed from its first epoch's
     lay to its last command, or `to` s into its last epoch; laid `wobble` m to the robot's left; `record`,

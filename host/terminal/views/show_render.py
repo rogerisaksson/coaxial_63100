@@ -15,6 +15,7 @@ import argparse
 import math
 import sys
 import time
+from typing import Any
 
 
 from coaxial.draw.orientation import qmul, matrix, normalise
@@ -222,7 +223,7 @@ def main(argv=None):
 
     page = stage()
     # Spin is off at start; SPACE starts the idle tumble.
-    view = {'model': args.model, 'pose': (0.0, 0.0, 0.0, 1.0),
+    view: dict[str, Any] = {'model': args.model, 'pose': (0.0, 0.0, 0.0, 1.0),
             'spin': False, 'zoom': float(args.zoom),
             'carry': (0.0, 0.0)}
     if args.yaw:

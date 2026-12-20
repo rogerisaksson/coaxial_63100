@@ -1,5 +1,6 @@
 """The staged 3D engine: pure functions, one per pipeline step."""
 import math
+from typing import Any
 
 from coaxial.graphics.raster import BRAILLE_BITS, DOTS_X, DOTS_Y
 
@@ -40,7 +41,7 @@ def multiply(a, b):
 
 
 def camera(width, height, reach, distance=3.2, zoom=1.0, tip=0.0,
-           lift=0.5):
+           lift=0.5) -> dict[str, Any]:
     """Projection constants for a frame: everything project() needs."""
     t = math.radians(tip)
     ct, st = math.cos(t), math.sin(t)

@@ -7,6 +7,7 @@
     gaze.scan(g, points); gaze.fix(g, point, way, lead); gaze.rest(g)
 """
 import math
+from typing import Any
 
 from machine import libm
 from machine.eyes import gimbal, registry, sightline
@@ -55,7 +56,7 @@ def _floor(g):
     return min(float(f['sole'][1]) for f in g['s']['feet']) + off
 
 
-def laid(g):
+def laid(g) -> dict[str, Any]:
     """The robot's gaze memory, laid once on first read (avoids per-pass `setdefault` allocation)."""
     st = g.get('_gaze')
     if st is None:

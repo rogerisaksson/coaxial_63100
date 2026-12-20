@@ -20,6 +20,7 @@ import re
 import sys
 import threading
 from contextlib import closing, suppress
+from typing import Any
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 
@@ -67,7 +68,7 @@ GATE = SETUP + 'cd "$DIRECTORY" && exec python tools/dev/run_tests.py --offline 
 LIVE = []
 
 
-def workflow(path=WORKFLOW):
+def workflow(path=WORKFLOW) -> dict[str, Any]:
     """What gate.yml's host job runs on and runs: {'release': its runner's Ubuntu ('latest' of ubuntu-latest),
     'pythons': the workflow job's default Pythons (its PYTHONS line, the one place they are stated), 'apt': the packages, 'requirements', 'constraints' (its lock, tools/dev/pinned.py) and
     'editable': what its inputs action is given, 'env': the gate's step's environment, 'directory': where that step

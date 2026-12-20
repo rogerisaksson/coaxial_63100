@@ -273,7 +273,7 @@ class Drive(Device, DriveControl, device=protocol.DEVICE_DRIVE):
         minor = (getattr(self.board, 'version_info', None) or {}).get('proto_minor', 0)
         shape = {'head': STATE_HEAD_V24, 'stride': 0} if minor >= 24 else None
         r = Reader(self._op(DriveOp.STATE, reply_shape=shape))
-        out = {'mode': MODE_NAMES.get(r.u8(), 'unknown'),
+        out: dict[str, Any] = {'mode': MODE_NAMES.get(r.u8(), 'unknown'),
                'fault': FAULTS.get(r.u8(), 'unknown')}
         out.update(r.flags(FLAGS))
         out['theta_hat'] = r.micro()
@@ -359,7 +359,7 @@ class Drive(Device, DriveControl, device=protocol.DEVICE_DRIVE):
         `done` once `n` reached `want`; `trigger` is CCR5.
         """
         r = Reader(self._op(DriveOp.MOMENTS))
-        out = {'done': bool(r.u8()), 'n': r.u32(), 'want': r.u32(),
+        out: dict[str, Any] = {'done': bool(r.u8()), 'n': r.u32(), 'want': r.u32(),
                'trigger': r.u16(), 'channels': {}}
         for name in MOMENT_CHANNELS:
             out['channels'][name] = {'mean': r.milli(),

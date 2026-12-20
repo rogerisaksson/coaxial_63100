@@ -18,6 +18,7 @@ import itertools
 import math
 import os
 import sys
+from typing import Any
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 
@@ -214,7 +215,7 @@ def _turned_way(turns, way):
 def laid():
     """{'K', 'BAND_M', 'STEP_M', 'TURN_DEG', 'STAND', 'WALK', 'BACK', 'SIDE', 'LEFT', 'RIGHT', 'CARRY_*', 'TOOK_*'}:
     the robot's footprint on its loop, as the file holds it."""
-    out = {'K': K, 'BAND_M': BAND_M, 'TURN_DEG': TURN_DEG}
+    out: dict[str, Any] = {'K': K, 'BAND_M': BAND_M, 'TURN_DEG': TURN_DEG}
     swings = []
     for mode in MOTIONS:
         h, tops = moved(mode)

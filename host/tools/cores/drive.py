@@ -7,6 +7,7 @@ import tomllib
 import weakref
 
 from motor.constants import TWO_PI
+from typing import Any
 from tools import REPO
 from tools.cores import defaults
 
@@ -175,7 +176,7 @@ class Drive:
         arr = (ctypes.c_double * self.n_window)()
         self.lib.drv_window(self.h, arr, self.n_window)
         v = list(arr)
-        out = {'n': int(v[0]), 'fields': {}, 'lag': [], 'i_peak': v[-1]}
+        out: dict[str, Any] = {'n': int(v[0]), 'fields': {}, 'lag': [], 'i_peak': v[-1]}
         at = 1
         for name in FIELDS:
             n, s, sq = v[at:at + 3]
@@ -198,7 +199,7 @@ class Drive:
         arr = (ctypes.c_double * self.n_moments)()
         self.lib.drv_moments(self.h, arr, self.n_moments)
         v = list(arr)
-        out = {'n': int(v[0]), 'want': int(v[1]), 'channels': []}
+        out: dict[str, Any] = {'n': int(v[0]), 'want': int(v[1]), 'channels': []}
         for k in range(4):
             s, sq, lo, hi = v[2 + 4 * k:6 + 4 * k]
             out['channels'].append({'sum': s, 'sumsq': sq, 'lo': lo, 'hi': hi})

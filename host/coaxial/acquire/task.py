@@ -313,7 +313,7 @@ class Task:
                 'a record needs at least one analog channel - '
                 'the pins and the sensors ride along, they do not '
                 'make a record on their own')
-        bits = {row['name']: b for b, row in enumerate(SENSOR_FIELDS)}
+        bits: dict[Any, Any] = {row['name']: b for b, row in enumerate(SENSOR_FIELDS)}
         sensors = sum(1 << bits[c] for c in picked
                       if kinds.get(c) == 'sensor')
         pinned = any(kinds.get(c) == 'digital' for c in picked)

@@ -189,7 +189,7 @@ class SimulatedAnalog(Input):
 
         by_signal = {row['signal']: row['index'] for row in CHANNELS}
         taken = self.burst((1 << len(CHANNELS)) - 1, 1)['channels']
-        raw = {name: int(taken[index]['mean_raw'])
+        raw: dict[Any, Any] = {name: int(taken[index]['mean_raw'])
                for name, index in by_signal.items() if index in taken}
         params = self.scaling()
         return {
@@ -216,7 +216,7 @@ class SimulatedAnalog(Input):
 
         rows = []
         for index, stats in sorted(result['channels'].items()):
-            row = dict(table[index])
+            row: dict[Any, Any] = dict(table[index])
             row.update(stats)
             row['unit'] = UNITS.get(row['signal'])
             row['stddev_raw'] = 1.0

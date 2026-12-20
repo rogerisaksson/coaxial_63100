@@ -134,7 +134,7 @@ def _netted(c, solved, force, at, way, sample):
     return fs.rimmed(ligament_cut, -pull.sum(axis=0), -moment, way, sample) + (through,)
 
 
-def cut_up(cases, sample=None):
+def cut_up(cases, sample=None) -> dict[str, Any]:
     """{'margin', 'across', 'spots': how many ligaments were read, 'entered': how many of them meet a hold or the
     load's patch} of `topo` cases (`fe_net`'s reading)."""
     import numpy as np

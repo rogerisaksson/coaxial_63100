@@ -17,6 +17,7 @@ import argparse
 import math
 import os
 import sys
+from typing import Any
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 
@@ -242,7 +243,7 @@ def _held(body, angles, covers):
     frames = body._frames(angles, ROOT)
     pos, _normals = body.pose(angles, dense=True, root=ROOT, _frames=frames)
     segs = {seg[0]: seg[1] for seg in figure.SEGMENTS}
-    turned = {joint: seg[0] for seg in figure.SEGMENTS for joint, *_rest in seg[2]}
+    turned: dict[Any, Any] = {joint: seg[0] for seg in figure.SEGMENTS for joint, *_rest in seg[2]}
     up, bones, told, out = {part[0]: part[1] for part in body.parts}, _boned(body, frames), {}, []
     for part, (lo, hi) in zip(body.parts, body.dense_spans):
         seg = part[0]

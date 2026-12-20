@@ -22,6 +22,7 @@ craft's tick (tools/dev/atlas_flow.py).
 import ast
 import functools
 import os
+from typing import Any
 
 from terminal.views.atlas import aim, growth, leaves, nest, scene
 from tools.dev import atlas_calls, atlas_flow
@@ -106,7 +107,7 @@ def served(tree):
 
 
 @functools.lru_cache(maxsize=2)
-def clades(tree):
+def clades(tree) -> dict[str, Any]:
     """The branches the pages part along, out from the terminal (growth.nest): each set of pages a folder serves
     alone (`served`) - two or more, not all -, the most code shared first (its folders' files), kept where it
     nests in those kept. {'up': {branch or page: the branch it hangs from, None the terminal}, 'kids': {None or a

@@ -18,6 +18,7 @@ import math
 import os
 import sys
 import time
+from typing import Any
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 
@@ -369,7 +370,7 @@ def main(argv=None):
     ESO_WO = args.eso_wo
     from machine.world import physics
     physics.BOXED = 0.0 if args.rigid else 1.0
-    flags = {'wep': not args.no_wep, 'core': args.core, 'inner': args.inner, 'wrench': args.wrench}
+    flags: dict[str, Any] = {'wep': not args.no_wep, 'core': args.core, 'inner': args.inner, 'wrench': args.wrench}
     if args.polar:
         polar(args.polar, spread=args.spread, **flags)
     elif args.one:

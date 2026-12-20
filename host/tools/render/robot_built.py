@@ -310,7 +310,7 @@ def clasped():
     body_obs, (upper, lower, shoulder), bend_p = _in_the_way(figure), _simple_arm(figure), aw.placing()[2]
     travel = (sl.travel(), sr.TRAVEL, drives.TRAVEL['elbow'])
     pec_still = _put(sr.pectoral_still() + _mirrored(sr.pectoral_still()), 'torso', 'torso')
-    out = {'in_travel': True, 'crossing': 0}
+    out: dict[str, Any] = {'in_travel': True, 'crossing': 0}
     for tag, (turn, roll, flex) in (('front', CLASP_FRONT), ('back', CLASP_BACK)):
         out['in_travel'] &= all(lo <= at <= hi for at, (lo, hi) in zip((turn, roll, flex), travel))
         lh_root = _put(_left_hand_local(flex, turn, roll), 'left_upper_arm', 'left_forearm')

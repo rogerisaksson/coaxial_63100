@@ -21,6 +21,7 @@ import glob
 import importlib.util
 import os
 import time
+from typing import Any
 
 #: Where the robot's analyzers are, one a file.
 FOLDER = os.path.join(os.path.dirname(os.path.dirname(__file__)), 'analyzers')
@@ -28,7 +29,7 @@ FOLDER = os.path.join(os.path.dirname(os.path.dirname(__file__)), 'analyzers')
 RESCAN_S = 1.0
 
 
-def meta():
+def meta() -> dict[str, Any]:
     """The robot's code's own numbers an analyzer weighs by: its joints (`figure.JOINTS`), each drive's rated
     speed, deg/s (its manifest's), its weight, N, its natural time, s (`takes.TICK_S`: sqrt(leg/g)),
     the surety its brace takes it over below (`motion.BRACE_SURETY`)."""
@@ -128,7 +129,7 @@ def recorded(s, name):
     except BaseException:
         scope.close()
         raise
-    r = {'scope': scope, 'on': True, 'key': key}
+    r: dict[str, Any] = {'scope': scope, 'on': True, 'key': key}
 
     def hook(s):
         if not r['on']:

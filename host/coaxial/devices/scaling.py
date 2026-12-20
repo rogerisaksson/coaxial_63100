@@ -3,6 +3,7 @@ import math
 
 from coaxial.model import inverter
 from motor.constants import KELVIN_AT_ZERO_C
+from typing import Any
 
 #: The converter's 16-bit result: the full scale of codes, and the half of
 #: it that is a differential reading's span.
@@ -160,7 +161,7 @@ FROM_RECORD = "the board's own record"
 FROM_FALLBACK = "compiled-in fallback, the board sent no record"
 
 
-def from_calibration(cal):
+def from_calibration(cal) -> dict[str, Any]:
     """The board's own scaling, out of `calibration.read()`."""
     p = cal.get('params', {})
     vref = p.get('vref_uv', round(VREF_V * 1e6)) / 1e6

@@ -7,6 +7,7 @@ or C struct rebuilds and transitions without step discontinuities in damping, ES
 import functools
 import importlib
 import os
+from typing import Any
 
 os.environ.setdefault('OPENBLAS_NUM_THREADS', '1')
 
@@ -55,7 +56,7 @@ def table(g, wire, at, reset):
     return out
 
 
-def build_slot(g, world, name, keep=''):
+def build_slot(g, world, name, keep='') -> dict[str, Any]:
     """Pre-import, compile and bind all persistent buffers and C move tables for `(name, keep)`."""
     import numpy as np
     from machine.process import joints

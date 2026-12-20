@@ -20,6 +20,7 @@ import argparse
 import json
 import os
 import sys
+from typing import Any
 
 HOST = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 sys.path.insert(0, HOST)
@@ -298,7 +299,7 @@ def judged(gains, drive, laid_hems=False):
     identified.correct(fresh, identified.correction(lay, body, Y, tau))
     Y3, tau3, _touched, world = case.run_campaign(c, 5, world, case.SHORT)
     rms = [round(float(sysid.misfit(Y3, tau3, sysid.truth(lay, model)).mean()), 4) for model in (body.m, fresh.m, m)]
-    out = {'touched': int(touched), 'worst': f[:4], 'halfway': rms}
+    out: dict[str, Any] = {'touched': int(touched), 'worst': f[:4], 'halfway': rms}
     if drive:
         out['misread'] = misread(lay, base, Y, tau, sysid.truth(lay, m), drive)
         out['misread']['read'] = round(100 * float((got['theta'] - true)[got['names'].index(drive + '.f')]

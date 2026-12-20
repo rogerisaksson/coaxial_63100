@@ -285,7 +285,7 @@ def pack_lead_l_h():
 
 
 @functools.lru_cache(maxsize=8)
-def board_input(name='coaxial_63100'):
+def board_input(name='coaxial_63100') -> dict[str, Any]:
     """Resolved power-input impedance stage of inverter board `name` from `inverters.toml` (`hot_swap.asc`)."""
     inv = mechatronics.library()['inverters'][name]
     inp = inv['input']

@@ -2,6 +2,7 @@
 import math
 
 from motor.pmsm import RAD_S_PER_RPM, TWO_PI
+from typing import Any
 
 
 #: chi-squared at p = 0.05 for 1..7 degrees of freedom, for Ljung-Box.
@@ -82,7 +83,7 @@ def choose_injection(ld, lq, sigma_i, fs, bw_hz, vdc, i_h_max, *, f_min_hz=0.0,
         if v_inj <= 0.0:
             continue
         db, sigma_theta = snr(v_inj, periods, ld, lq, sigma_i, bw_hz, fs, ts=ts)
-        row = {'periods': periods, 'f_inj_hz': f_inj, 'v_inj': v_inj,
+        row: dict[str, Any] = {'periods': periods, 'f_inj_hz': f_inj, 'v_inj': v_inj,
                'gain': demod_gain(v_inj, ts, ld, lq),
                'sigma_theta': sigma_theta, 'snr_db': db,
                'i_h_peak': hf_current(v_inj, ts, periods, ld),
@@ -109,7 +110,7 @@ def choose_injection(ld, lq, sigma_i, fs, bw_hz, vdc, i_h_max, *, f_min_hz=0.0,
     return best
 
 
-def current_loop(r, l, fs, sigma_i, vdc, noise_frac=DEF_NOISE_FRAC, max_frac=DEF_MAX_FRAC):
+def current_loop(r, l, fs, sigma_i, vdc, noise_frac=DEF_NOISE_FRAC, max_frac=DEF_MAX_FRAC) -> dict[str, Any]:
     """Bandwidth and PI gains for the current loop."""
     bw_sample = fs * max_frac
     kp_max = noise_frac * vdc / sigma_i if sigma_i > 0.0 else float('inf')

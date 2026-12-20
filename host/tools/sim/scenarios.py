@@ -18,6 +18,7 @@ import json
 import math
 import os
 import sys
+from typing import Any
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 
@@ -49,7 +50,7 @@ def _walk(seconds, then=STILL_S):
 #: standing). The bed and the chair by their texts (stunts.md).
 
 
-SCENARIOS = {
+SCENARIOS: dict[str, Any] = {
     'wall': ('wall', *_walk(4.0), 'met', 'wall'),
     'tree': ('tree', *_walk(4.0), 'met', 'tree'),
     'sill': ('sill', *_walk(5.0), 'past', 1.0),

@@ -26,6 +26,7 @@ from serial.serialutil import SerialBase
 from machine.rig.links import EMULATOR_URL
 from tools.emu import world as worlds
 import threading
+from typing import Any
 
 from tools.emu.body import Body
 from tools.emu.emulator import FAITHFUL_MIPS, IDLE_MIPS, Emulator, Limb
@@ -181,7 +182,7 @@ def _made(url):
     world = None if world == 'none' else world
     # A speed named is the core's throughout; else it follows the drive.
     fixed = int(query['mips'][0]) if 'mips' in query else None
-    pace = {'mips': fixed or FAITHFUL_MIPS, 'idle_mips': None if fixed else IDLE_MIPS}
+    pace: dict[str, Any] = {'mips': fixed or FAITHFUL_MIPS, 'idle_mips': None if fixed else IDLE_MIPS}
     baud = int(query['baud'][0]) if 'baud' in query else None
     boot = query.get('boot', ['0'])[0] not in ('0', '')
     # The unit the limb's first node answers as: a craft's board a Renode of its own, its own unit.

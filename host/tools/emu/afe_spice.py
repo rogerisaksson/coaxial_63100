@@ -21,6 +21,7 @@ import os
 import re
 import subprocess
 import sys
+from typing import Any
 
 import numpy as np
 
@@ -90,7 +91,7 @@ def steps(path):
             for a, b in zip(starts, starts[1:])]
 
 
-def fit(t):
+def fit(t) -> dict[str, Any]:
     """A nominal run's transfer at the sample instants."""
     closed = t['V(s1+)'] > SWITCH_VT
     held = np.flatnonzero(closed[:-1] & ~closed[1:])      # the last point of each window

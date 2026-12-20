@@ -16,6 +16,7 @@ and no body: a robot placed anywhere reads the same.
 """
 import math
 import os
+from typing import Any
 
 os.environ.setdefault('OPENBLAS_NUM_THREADS', '1')
 
@@ -49,7 +50,7 @@ def _default_text(_raw):
 _RAW_TEXT = (_given_text, _default_text)
 
 
-def text(text=None, here=None):
+def text(text=None, here=None) -> dict[str, Any]:
     """{names (S,), lo (S, R), hi (S, R), caps (S, N), grips (S,), floors (S, N), period} of each
     (defsituation NAME (READING below|above X) .. (blend_duration T) (latent_targets (MODE N) ..)
     (cpg_config (amplitude MODE N) ..)) in `text` (or the robot's text and its includes, `ortho.FILE`): its

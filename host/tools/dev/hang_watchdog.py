@@ -8,6 +8,7 @@ import signal
 import subprocess
 import sys
 import time
+from typing import Any
 
 from tools import HOST
 from tools.dev import focus, leak_audit
@@ -86,7 +87,7 @@ def watch_command(argv, timeout_s=30.0, sample_s=0.25, cwd=HOST, env=None):
     run_env.setdefault('PYTHONFAULTHANDLER', '1')
     run_env.setdefault('PYTHONUNBUFFERED', '1')
     started = time.monotonic()
-    kwargs = {'cwd': cwd, 'env': run_env, 'stdout': subprocess.PIPE, 'stderr': subprocess.PIPE,
+    kwargs: dict[str, Any] = {'cwd': cwd, 'env': run_env, 'stdout': subprocess.PIPE, 'stderr': subprocess.PIPE,
               'text': True, 'encoding': 'utf-8', 'errors': 'replace'}
     if os.name != 'nt':
         kwargs['start_new_session'] = True

@@ -20,6 +20,7 @@ import json
 import math
 import os
 import sys
+from typing import Any
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 
@@ -132,7 +133,7 @@ def tuned(root, steps, ran=None):
     print(walk_report(root, table, cols, refused), flush=True)
     (got, gym), live, k = tune.evaluated(tx), sorted(cols), tune.knobs()
     row = voicing.walk(fr, gym)
-    c = {'root': root, 'gr': gr, 'table': table, 'live': live, 'runs': ran or runs, 'digits': k[('sync-mutated-packages-to-disk', 'float-precision')],
+    c: dict[str, Any] = {'root': root, 'gr': gr, 'table': table, 'live': live, 'runs': ran or runs, 'digits': k[('sync-mutated-packages-to-disk', 'float-precision')],
          'scales': np.array([tune.scale(table[i][0], got, row) for i in live]),
          'span': [(table[i][0].path, table[i][0].start, table[i][0].end) for i in live]}
     c['h'] = k[('compute-adjoint-ast-deltas', 'trust-region-scale')] * c['scales']

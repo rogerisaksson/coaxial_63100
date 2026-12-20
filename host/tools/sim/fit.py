@@ -18,6 +18,7 @@ import argparse
 import math
 import os
 import sys
+from typing import Any
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 
@@ -343,7 +344,7 @@ def _clamped(bone, drum, rides):
 def _neighbours(a, b, rides):
     """(whether two parts ride one segment, whether they ride neighbours): a stage is its segment's here."""
     from machine.body import figure
-    parent = {s[0]: s[1] for s in figure.SEGMENTS}
+    parent: dict[Any, Any] = {s[0]: s[1] for s in figure.SEGMENTS}
     stage = {j: s[0] for s in figure.SEGMENTS for j, *_ in s[2][:-1]}
     sa, sb = stage.get(rides[a], rides[a]), stage.get(rides[b], rides[b])
     return sa == sb, parent.get(sa) == sb or parent.get(sb) == sa

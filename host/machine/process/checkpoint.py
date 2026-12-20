@@ -309,7 +309,7 @@ def _restore_g(g, snap):
         _restore_value(g, k, src, 'g.%s' % k, k in inplace)
 
 
-def capture(s, allow_apart=False):
+def capture(s, allow_apart=False) -> dict[str, Any]:
     """Capture a bit-exact in-memory snapshot of worker session `s`."""
     g = s['g']
     worn = s['worn']

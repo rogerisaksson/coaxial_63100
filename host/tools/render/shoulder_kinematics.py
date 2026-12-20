@@ -108,7 +108,7 @@ def _linkage_cached(robot):
             'crank_span': (math.degrees(th0), math.degrees(th1))}
 
 
-def linkage():
+def linkage() -> dict[Any, Any]:
     """Solved 3D four-bar parameters between the pectoral crank and Stage 1's front horn (`torso`, m)."""
     from machine.body import mechatronics
     return dict(_linkage_cached(mechatronics.ROBOT))

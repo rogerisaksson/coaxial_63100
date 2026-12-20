@@ -22,6 +22,7 @@ tool's opinion.
 import argparse
 import sys
 import time
+from typing import Any
 
 from coaxial import Coaxial63100
 from coaxial.errors import RigError
@@ -44,7 +45,7 @@ def probe(rig, last=None):
     now = time.perf_counter()        # monotonic is 15.6 ms on Windows before 3.13
     rows = rig.gates.interlock()
     state = rig.board.gate_drivers.state()
-    got = {'at': now,
+    got: dict[str, Any] = {'at': now,
            'channels': {name: (volts, want, ok) for name, volts, ok, want in rows},
            'fields': {name: state.get(name) for name, _ in FIELDS}}
     got['pulses_per_s'] = _pulse_rate(last, got, now)

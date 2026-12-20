@@ -15,6 +15,7 @@ import json
 import math
 import os
 import sys
+from typing import Any
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 
@@ -60,7 +61,7 @@ class _Snaps:
         q = np.degrees(g['sense'][edge.Q])
         cmd = (g.get('played') or {}).get('cmd')
         touch = np.linalg.norm(g['sense'][edge.TOUCH].reshape(-1, 3), axis=1) / float(g['fr'][modal.WEIGHT])
-        out = {'tag': tag, 't': round(g['t'], 2), 'pelvis': self.body_tilt('pelvis'), 'torso': self.body_tilt('torso'),
+        out: dict[str, Any] = {'tag': tag, 't': round(g['t'], 2), 'pelvis': self.body_tilt('pelvis'), 'torso': self.body_tilt('torso'),
                'com': round(float((d.subtree_com[0] - d.xpos[self.ids['pelvis']]) @ left), 3),
                'seat': round(float(touch[skin['pelvis']]), 2)}
         for side, sign in (('left', 1.0), ('right', -1.0)):

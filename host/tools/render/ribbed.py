@@ -87,7 +87,7 @@ def _walls(strain, young):
     return out
 
 
-def _meshed(c):
+def _meshed(c) -> dict[str, Any]:
     """What a case's reads share: its mesh and masks, each voxel's column, the voxels' stiffnesses."""
     import numpy as np
     from scipy import ndimage
@@ -124,7 +124,7 @@ def _asked(m, fill, side):
     return walls, solid, moved
 
 
-def _told(c, m, fill, side, rounds):
+def _told(c, m, fill, side, rounds) -> dict[str, Any]:
     """`sized`'s and `read`'s answer: the shares `fill`, `side` of a meshed case read once more as they stand."""
     import numpy as np
     shape, h, column = c['room'].shape, c['h'], m['column']
@@ -132,7 +132,7 @@ def _told(c, m, fill, side, rounds):
     worst = max([float(solid[m['skin']].max(initial=0.0))] + [
         float((walls[w] * (fill[w][column] > 2.0 * LEAST))[m['open']].max(initial=0.0)) for w in range(len(WAYS))])
     filled = np.where(m['open'], fill.sum(axis=0)[column], np.where(m['skin'], side[column], 1.0))
-    out = {'fill': fill.reshape(len(WAYS), shape[0], shape[2]), 'skin': np.zeros((shape[0], shape[2])),
+    out: dict[str, Any] = {'fill': fill.reshape(len(WAYS), shape[0], shape[2]), 'skin': np.zeros((shape[0], shape[2])),
            'kept': c['kept'] & c['room'], 'room': c['room'], 'h': h, 'rounds': rounds, 'joined': c.get('joined', []),
            'grams': float(filled[m['own']].sum()) * h ** 3 * 1e-9 * kt.DENSITY * 1e3,
            'whole': float(m['own'].sum()) * h ** 3 * 1e-9 * kt.DENSITY * 1e3,

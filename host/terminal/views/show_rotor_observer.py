@@ -38,6 +38,7 @@ import math
 import sys
 import time
 from contextlib import suppress
+from typing import Any
 
 from coaxial.comm.hostclock import clock_of
 from coaxial.comm.session import standing
@@ -142,7 +143,7 @@ def compose(rig, origin, console, view):
     return frame_of(console, origin, 'ROTOR OBSERVER', art, boxes, bindings.shown(PAD, view, view.get('said')))
 
 
-def _viewed(args, rig, params, step, aspect):
+def _viewed(args, rig, params, step, aspect) -> dict[str, Any]:
     """The page's state as it opens: what the command line asks, what the board says now, the demo's clocks."""
     origin, board, clock = rig.origin, rig.board, clock_of(rig)
     return {'source': args.source, 'mode': args.mode, 'iq': args.iq,

@@ -174,7 +174,7 @@ def _tabled(names, jobs):
         return [row for row in pool.map(one, names) if row]
 
 
-def ankle(name):
+def ankle(name) -> dict[str, Any]:
     """{name, pitch, roll: [peak N m, s, above half s], drive: [peak N m, s, above half s], speed: peak rad/s}: the
     ankle's two torques through a scenario and what each of its two drives makes of them - the cranks' torques by
     virtual work through the rods (`linkage.crank`), either leg, either drive."""

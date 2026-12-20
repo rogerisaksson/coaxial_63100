@@ -11,6 +11,7 @@ import argparse
 import math
 import os
 import sys
+from typing import Any
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 
@@ -46,7 +47,7 @@ def clearance(caps, k, box):
     return float((np.sqrt((out * out).sum(1)) - (caps['r0'][k] + s[:, 0] * (caps['r1'][k] - caps['r0'][k]))).min())
 
 
-def run(gap, seconds, x=0.75, z=START_M):
+def run(gap, seconds, x=0.75, z=START_M) -> dict[str, Any]:
     from machine.body import bemf, capsules
     from machine.world import room
     from machine.way import wayfinder

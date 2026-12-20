@@ -219,7 +219,7 @@ def graded(log=None):
     c, label = case()
     got = lattice.graded(c, log=log, reserve=float(mechatronics.robot().get('frame', {}).get('reserve', 1.0)))
     gram = c['h'] ** 3 * 1e-9 * kt.DENSITY * 1e3
-    out = {'margin': round(float(got['margin']), 3), 'rounds': int(got['rounds'])}
+    out: dict[str, Any] = {'margin': round(float(got['margin']), 3), 'rounds': int(got['rounds'])}
     for name, (k, _up) in LABELS.items():
         own = (label == k) & c['room']
         if own.any():

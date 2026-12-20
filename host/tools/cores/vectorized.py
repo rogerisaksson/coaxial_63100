@@ -24,6 +24,7 @@ import re
 import subprocess
 import sys
 from concurrent.futures import ThreadPoolExecutor
+from typing import Any
 
 HOST = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 sys.path.insert(0, HOST)
@@ -138,7 +139,7 @@ def report():
     return section(cc), held, {name: {fn: tuple(v) for fn, v in fns.items()} for name, fns in table.items()}, fused
 
 
-def laid():
+def laid() -> dict[Any, Any]:
     """{section: (its targets, {source: {function: (loops a target)}})} as the table holds it; none where none is."""
     if not os.path.exists(PATH):
         return {}

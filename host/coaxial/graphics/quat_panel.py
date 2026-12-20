@@ -3,6 +3,7 @@ import collections
 import math
 import threading
 import time
+from typing import Any
 
 from rich.text import Text
 
@@ -13,7 +14,7 @@ from tools.cores import raster_retro as c_retro
 #: Panel geometry matching `stage.hud` 36-cell inner width (14 sphere + 1 divider + 21 panel).
 QUAT_H = 6
 _WAKE_MAX = 12
-_Q_HIST = {
+_Q_HIST: dict[str, Any] = {
     't': -1.0,
     'prev_q': None,
     'omega_dps': 0.0,

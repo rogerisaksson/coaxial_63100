@@ -25,6 +25,7 @@ import math
 import sys
 import threading
 import time
+from typing import Any
 
 from rich.segment import Segment
 
@@ -55,7 +56,7 @@ PIPED_COLS, PIPED_ROWS, DRAWING_MIN_W = 120, 40, 40
 RING_FAR, LEAF_FAR = 2.8, 0.8
 
 
-def opened(tree):
+def opened(tree) -> dict[str, Any]:
     """The page's state over `tree` (atlas_tree.build): its columns, the plumbing out, the ties between
     layers, the node open (-1 the trunk), the camera and its goal, the word found, the band's origin."""
     hidden = atlas.plumbing(tree)

@@ -21,6 +21,7 @@ robot's build the least that fits the campaign and lays it over the robot's law'
 (`mjcf.STAND`) the robot's pelvis is welded to the world and nothing touches its soles.
 """
 import math
+from typing import Any
 
 from machine.body import linkage, peripherals, peripherals_cfg as pcfg, servos
 from machine.senses import edge
@@ -79,7 +80,7 @@ def pendulums(hinge, span, above, limb, vadr):
     return hems, np.array([(limb @ (above[k] @ limb)) > 0 for k in hems], bool)
 
 
-def laid(body):
+def laid(body) -> dict[str, Any]:
     """The robot's links and columns on its law's model, laid once: {bodies (parents first),
     parent (pelvis -1), span, hinge, jnt, above, col, drive, driven, dof, joint, drives, names,
     qadr, vadr, lo, hi, limb, skin, stick, sprung, hems, hem_limb, caps}."""
