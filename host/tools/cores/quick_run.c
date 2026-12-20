@@ -82,6 +82,14 @@ static PyObject *reached(PyObject *args, Py_ssize_t k, PyObject *path)
   return got;
 }
 
+/* Whether two arrays are contiguous, of one type and in the machine's byte order. */
+static bool alike(const PyArrayObject_fields *fa, const PyArrayObject_fields *fv)
+{
+  return ((fa->flags & NPY_ARRAY_C_CONTIGUOUS) != 0) && ((fv->flags & NPY_ARRAY_C_CONTIGUOUS) != 0)
+         && (fa->descr->type_num == fv->descr->type_num) && PyArray_ISNBO(fa->descr->byteorder)
+         && PyArray_ISNBO(fv->descr->byteorder);
+}
+
 /* Pure-C fast path for np.array_equal on native C-contiguous same-dtype ndarrays: 1 equal, 0 differ, -1 fallback. */
 static int fast_array_equal(PyObject *a, PyObject *v)
 {
@@ -89,10 +97,7 @@ static int fast_array_equal(PyObject *a, PyObject *v)
   const PyArrayObject_fields *fv = (const PyArrayObject_fields *)v;
   int                         eq = -1;
 
-  if ((quick_ndarray != NULL) && (Py_TYPE(a) == quick_ndarray) && (Py_TYPE(v) == quick_ndarray)
-      && ((fa->flags & NPY_ARRAY_C_CONTIGUOUS) != 0) && ((fv->flags & NPY_ARRAY_C_CONTIGUOUS) != 0)
-      && (fa->descr->type_num == fv->descr->type_num) && PyArray_ISNBO(fa->descr->byteorder)
-      && PyArray_ISNBO(fv->descr->byteorder))
+  if ((quick_ndarray != NULL) && (Py_TYPE(a) == quick_ndarray) && (Py_TYPE(v) == quick_ndarray) && alike(fa, fv))
   {
     const unsigned char *ba = (const unsigned char *)fa->data;
     const unsigned char *bv = (const unsigned char *)fv->data;

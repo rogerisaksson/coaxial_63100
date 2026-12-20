@@ -51,6 +51,22 @@ static bool picked(PyArrayObject *act_a, npy_intp na, const double *sv, npy_intp
   return ok;
 }
 
+/* Whether the two hips' indices lie within `nxp` positions' triples and the four arm joints' within `nsq`. */
+static bool joints_within(const Py_ssize_t idx[6], npy_intp nxp, npy_intp nsq)
+{
+  return (idx[0] >= 0) && (idx[1] >= 0) && (idx[0] <= ((nxp - 3) / 3)) && (idx[1] <= ((nxp - 3) / 3)) && (nxp >= 3)
+         && (idx[2] >= 0) && (idx[3] >= 0) && (idx[4] >= 0) && (idx[5] >= 0) && (idx[2] < nsq) && (idx[3] < nsq)
+         && (idx[4] < nsq) && (idx[5] < nsq);
+}
+
+/* Whether the four bodies' indices lie within `nxm` rotations' nines. */
+static bool bodies_within(const Py_ssize_t bids[4], npy_intp nxm)
+{
+  return (bids[0] >= 0) && (bids[1] >= 0) && (bids[2] >= 0) && (bids[3] >= 0) && (nxm >= 9)
+         && (bids[0] <= ((nxm - 9) / 9)) && (bids[1] <= ((nxm - 9) / 9)) && (bids[2] <= ((nxm - 9) / 9))
+         && (bids[3] <= ((nxm - 9) / 9));
+}
+
 /* Read and validate the 6 joint indices `idx` and 4 body indices `bids` for `quick_beside_fill`. */
 static bool beside_indices(PyObject *t3, PyObject *t9, npy_intp nxp, npy_intp nsq, npy_intp nxm,
                            Py_ssize_t idx[6], Py_ssize_t bids[4])
@@ -65,13 +81,7 @@ static bool beside_indices(PyObject *t3, PyObject *t9, npy_intp nxp, npy_intp ns
   {
     bids[i] = PyLong_AsSsize_t(PyTuple_GET_ITEM(t9, i));
   }
-  if (__builtin_expect((PyErr_Occurred() == NULL) && (idx[0] >= 0) && (idx[1] >= 0) && (idx[0] <= ((nxp - 3) / 3))
-                           && (idx[1] <= ((nxp - 3) / 3)) && (nxp >= 3) && (idx[2] >= 0) && (idx[3] >= 0)
-                           && (idx[4] >= 0) && (idx[5] >= 0) && (idx[2] < nsq) && (idx[3] < nsq) && (idx[4] < nsq)
-                           && (idx[5] < nsq) && (bids[0] >= 0) && (bids[1] >= 0) && (bids[2] >= 0) && (bids[3] >= 0)
-                           && (nxm >= 9) && (bids[0] <= ((nxm - 9) / 9)) && (bids[1] <= ((nxm - 9) / 9))
-                           && (bids[2] <= ((nxm - 9) / 9)) && (bids[3] <= ((nxm - 9) / 9)),
-                       1))
+  if (__builtin_expect((PyErr_Occurred() == NULL) && joints_within(idx, nxp, nsq) && bodies_within(bids, nxm), 1))
   {
     ok = true;
   }
@@ -80,6 +90,13 @@ static bool beside_indices(PyObject *t3, PyObject *t9, npy_intp nxp, npy_intp ns
     PyErr_Clear();
   }
   return ok;
+}
+
+/* Whether `quick_beside_fill`'s index tuples and its act array are of their kinds and lengths. */
+static bool beside_shaped(PyObject *const *args)
+{
+  return PyTuple_Check(args[3]) && (PyTuple_GET_SIZE(args[3]) == 6) && PyTuple_Check(args[9])
+         && (PyTuple_GET_SIZE(args[9]) == 4) && PyArray_Check(args[12]);
 }
 
 PyObject *quick_beside_fill(PyObject *self, PyObject *const *args, Py_ssize_t n)
@@ -104,8 +121,7 @@ PyObject *quick_beside_fill(PyObject *self, PyObject *const *args, Py_ssize_t n)
 
     if (__builtin_expect((xpos != NULL) && (sq != NULL) && (qpos != NULL) && (hips != NULL) && (arms != NULL)
                              && (elbows != NULL) && (qp != NULL) && (xmat != NULL) && (gbuf != NULL) && (sv != NULL)
-                             && (vbuf != NULL) && PyTuple_Check(args[3]) && (PyTuple_GET_SIZE(args[3]) == 6)
-                             && PyTuple_Check(args[9]) && (PyTuple_GET_SIZE(args[9]) == 4) && PyArray_Check(args[12]),
+                             && (vbuf != NULL) && beside_shaped(args),
                          1))
     {
       const npy_intp nxp = PyArray_SIZE((PyArrayObject *)args[0]);
@@ -235,6 +251,21 @@ PyObject *quick_drives(PyObject *self, PyObject *const *args, Py_ssize_t n)
 
 /* ---- quick_told: motion._told 4 array copies in C ----------------------------------- */
 
+/* Whether `quick_told`'s arrays take `nq` accelerations and `nt` torques each. */
+static bool told_sized(PyObject *const *args, npy_intp nq, npy_intp nt)
+{
+  return (nq == PyArray_SIZE((PyArrayObject *)args[1])) && (nt == PyArray_SIZE((PyArrayObject *)args[2]))
+         && (nt == PyArray_SIZE((PyArrayObject *)args[3])) && (nt == PyArray_SIZE((PyArrayObject *)args[5]));
+}
+
+/* Whether the over flags `so` and their copy `do_` are `nt` contiguous Booleans each, the copy writeable. */
+static bool flags_laid(PyArrayObject *so, PyArrayObject *do_, npy_intp nt)
+{
+  return (nt == PyArray_SIZE(so)) && (nt == PyArray_SIZE(do_)) && PyArray_IS_C_CONTIGUOUS(so)
+         && PyArray_IS_C_CONTIGUOUS(do_) && PyArray_ISWRITEABLE(do_) && (PyArray_DESCR(so)->type_num == (int)NPY_BOOL)
+         && (PyArray_DESCR(do_)->type_num == (int)NPY_BOOL);
+}
+
 PyObject *quick_told(PyObject *self, PyObject *const *args, Py_ssize_t n)
 {
   PyObject *done = Py_False;
@@ -262,11 +293,7 @@ PyObject *quick_told(PyObject *self, PyObject *const *args, Py_ssize_t n)
       const npy_intp nq = PyArray_SIZE((PyArrayObject *)gq);
       const npy_intp nt = PyArray_SIZE((PyArrayObject *)gt);
 
-      if ((nq == PyArray_SIZE((PyArrayObject *)args[1])) && (nt == PyArray_SIZE((PyArrayObject *)args[2]))
-          && (nt == PyArray_SIZE((PyArrayObject *)args[3])) && (nt == PyArray_SIZE((PyArrayObject *)args[5]))
-          && (nt == PyArray_SIZE(so)) && (nt == PyArray_SIZE(do_)) && PyArray_IS_C_CONTIGUOUS(so)
-          && PyArray_IS_C_CONTIGUOUS(do_) && PyArray_ISWRITEABLE(do_) && (PyArray_DESCR(so)->type_num == (int)NPY_BOOL)
-          && (PyArray_DESCR(do_)->type_num == (int)NPY_BOOL))
+      if (told_sized(args, nq, nt) && flags_laid(so, do_, nt))
       {
         (void)memcpy(dq, sq, (size_t)nq * sizeof(double));
         (void)memcpy(dt, st, (size_t)nt * sizeof(double));

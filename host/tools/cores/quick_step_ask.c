@@ -92,6 +92,36 @@ static bool weighed(step_t *t, PyObject *wep, bool ok)
   return read;
 }
 
+/* A side's swing `sw` (its foot's place, speed, acceleration and turn) laid into `t`: false where it is not as
+ * laid, true where the side has none. */
+static bool swung(step_t *t, PyObject *sw, long side)
+{
+  return (sw == NULL) || (PyTuple_Check(sw) && (PyTuple_GET_SIZE(sw) == 4)
+                          && quick_step_fill(PyTuple_GET_ITEM(sw, 0), &quick_step_fd(t, F_SWING_AT)[3 * side], 3, 0)
+                          && quick_step_fill(PyTuple_GET_ITEM(sw, 1), &quick_step_fd(t, F_SWING_SPEED)[3 * side], 3, 0)
+                          && quick_step_fill(PyTuple_GET_ITEM(sw, 2), &quick_step_fd(t, F_SWING_ACC)[3 * side], 3, 0)
+                          && quick_step_fill(PyTuple_GET_ITEM(sw, 3), &quick_step_fd(t, F_SWING_QUAT)[4 * side], 4, 0));
+}
+
+/* A side's fold `fo` (its knee, rate and acceleration) laid into `t` whole or not at all: false where it is not
+ * as laid, true where the side has none. */
+static bool folded(step_t *t, PyObject *fo, long side)
+{
+  double v[3];
+  bool   ok = (fo == NULL) || (PyTuple_Check(fo) && (PyTuple_GET_SIZE(fo) == 3)
+                               && quick_step_real(PyTuple_GET_ITEM(fo, 0), &v[0])
+                               && quick_step_real(PyTuple_GET_ITEM(fo, 1), &v[1])
+                               && quick_step_real(PyTuple_GET_ITEM(fo, 2), &v[2]));
+
+  if (ok && (fo != NULL))
+  {
+    quick_step_fd(t, F_FOLD_KNEE)[side] = v[0];
+    quick_step_fd(t, F_FOLD_RATE)[side] = v[1];
+    quick_step_fd(t, F_FOLD_ACC)[side] = v[2];
+  }
+  return ok;
+}
+
 /* The ask's swings and folds (`swing`, `fold`: {side: ...}): false where one is not as laid. */
 bool quick_step_sides(step_t *t, PyObject *ask)
 {
@@ -105,27 +135,12 @@ bool quick_step_sides(step_t *t, PyObject *ask)
     PyObject *key = PyLong_FromLong(side);
     PyObject *sw = ((key != NULL) && (swing != NULL)) ? PyDict_GetItemWithError(swing, key) : NULL;
     PyObject *fo = ((key != NULL) && (fold != NULL)) ? PyDict_GetItemWithError(fold, key) : NULL;
-    double    v[3];
 
     ok = (key != NULL) && (PyErr_Occurred() == NULL);
     Py_XDECREF(key);
     quick_step_fi(t, F_SWING)[side] = (sw != NULL) ? 1 : 0;
     quick_step_fi(t, F_FOLD)[side] = (fo != NULL) ? 1 : 0;
-    ok = ok && ((sw == NULL) || (PyTuple_Check(sw) && (PyTuple_GET_SIZE(sw) == 4)
-                                 && quick_step_fill(PyTuple_GET_ITEM(sw, 0), &quick_step_fd(t, F_SWING_AT)[3 * side], 3, 0)
-                                 && quick_step_fill(PyTuple_GET_ITEM(sw, 1), &quick_step_fd(t, F_SWING_SPEED)[3 * side], 3, 0)
-                                 && quick_step_fill(PyTuple_GET_ITEM(sw, 2), &quick_step_fd(t, F_SWING_ACC)[3 * side], 3, 0)
-                                 && quick_step_fill(PyTuple_GET_ITEM(sw, 3), &quick_step_fd(t, F_SWING_QUAT)[4 * side], 4, 0)));
-    ok = ok && ((fo == NULL) || (PyTuple_Check(fo) && (PyTuple_GET_SIZE(fo) == 3)
-                                 && quick_step_real(PyTuple_GET_ITEM(fo, 0), &v[0])
-                                 && quick_step_real(PyTuple_GET_ITEM(fo, 1), &v[1])
-                                 && quick_step_real(PyTuple_GET_ITEM(fo, 2), &v[2])));
-    if (ok && (fo != NULL))
-    {
-      quick_step_fd(t, F_FOLD_KNEE)[side] = v[0];
-      quick_step_fd(t, F_FOLD_RATE)[side] = v[1];
-      quick_step_fd(t, F_FOLD_ACC)[side] = v[2];
-    }
+    ok = ok && swung(t, sw, side) && folded(t, fo, side);
   }
   PyErr_Clear();
   return ok;
@@ -169,6 +184,23 @@ bool quick_step_handed(step_t *t, PyObject *ask)
   return ok;
 }
 
+/* The ask's `open` (its gains and the sides freed) laid into `t` where the ask stands `ok` so far, at rest where
+ * the ask has none: false where it is not as laid. */
+static bool opened(step_t *t, PyObject *open, bool ok)
+{
+  if (open == NULL)
+  {
+    quick_step_fd(t, F_FREED)[1] = 0.0;
+    quick_step_fd(t, F_FREED)[0] = 0.0;
+    *quick_step_fd(t, F_OPEN_KD) = 0.0;
+    *quick_step_fd(t, F_OPEN_KP) = 0.0;
+  }
+  return ok && ((open == NULL) || ((PyTuple_Check(open) || PyList_Check(open)) && (PySequence_Fast_GET_SIZE(open) == 3)
+                                   && quick_step_real(PySequence_Fast_GET_ITEM(open, 0), quick_step_fd(t, F_OPEN_KP))
+                                   && quick_step_real(PySequence_Fast_GET_ITEM(open, 1), quick_step_fd(t, F_OPEN_KD))
+                                   && quick_step_fill(PySequence_Fast_GET_ITEM(open, 2), quick_step_fd(t, F_FREED), 2, 0)));
+}
+
 /* The ask's turns, `kdot`, `let_go`, and `open` laid into `t`: false where one is not as laid. */
 static bool asked_open(step_t *t, PyObject *ask, bool *bad)
 {
@@ -194,17 +226,28 @@ static bool asked_open(step_t *t, PyObject *ask, bool *bad)
   *quick_step_fi(t, F_KDOT_GIVEN) = ((kdot != NULL) && (kdot != Py_None)) ? 1 : 0;
   ok = ok && ((kdot == NULL) || (kdot == Py_None) || quick_step_fill(kdot, quick_step_fd(t, F_KDOT), 3, 0));
   ok = paired(let_go, quick_step_fi(t, F_LET_GO), ok);
-  if (open == NULL)
-  {
-    quick_step_fd(t, F_FREED)[1] = 0.0;
-    quick_step_fd(t, F_FREED)[0] = 0.0;
-    *quick_step_fd(t, F_OPEN_KD) = 0.0;
-    *quick_step_fd(t, F_OPEN_KP) = 0.0;
-  }
-  return ok && ((open == NULL) || ((PyTuple_Check(open) || PyList_Check(open)) && (PySequence_Fast_GET_SIZE(open) == 3)
-                                   && quick_step_real(PySequence_Fast_GET_ITEM(open, 0), quick_step_fd(t, F_OPEN_KP))
-                                   && quick_step_real(PySequence_Fast_GET_ITEM(open, 1), quick_step_fd(t, F_OPEN_KD))
-                                   && quick_step_fill(PySequence_Fast_GET_ITEM(open, 2), quick_step_fd(t, F_FREED), 2, 0)));
+  return opened(t, open, ok);
+}
+
+/* The ask's numbers and small arrays laid into `t`, `_stepped`'s defaults where it has none: false where one is
+ * not as laid. */
+static bool numbered(step_t *t, PyObject *ask, bool *bad)
+{
+  return filled(ask, K_SETTLE, quick_step_fd(t, F_SETTLE), 12, 6, 0.0, bad)
+         && filled(ask, K_EDGE, quick_step_fd(t, F_EDGE), 2, 0, 0.0, bad)
+         && filled(ask, K_MU, quick_step_fd(t, F_MUS), 2, 0, t->mu, bad)
+         && filled(ask, K_RESTS, quick_step_fd(t, F_RESTS), 2, 0, 0.0, bad)
+         && filled(ask, K_SLIDE, quick_step_fd(t, F_SLIDE), 3, 0, 0.0, bad)
+         && number(ask, K_FZ_CAP, quick_step_fd(t, F_FZ_CAP), INFINITY, bad)
+         && number(ask, K_SLID_CAP, quick_step_fd(t, F_SLID_CAP), INFINITY, bad)
+         && number(ask, K_HAND_CAP, quick_step_fd(t, F_HAND_CAP), 0.0, bad)
+         && filled(ask, K_LET_CAP, quick_step_fd(t, F_LET_CAP), 2, 0, INFINITY, bad)
+         && filled(ask, K_LET_HOLD, quick_step_fd(t, F_LET_HOLD), 2, 0, 0.0, bad)
+         && number(ask, K_STRIDES, quick_step_fd(t, F_STRIDES), 0.0, bad)
+         && number(ask, K_BORNE, quick_step_fd(t, F_BORNE), 0.0, bad)
+         && number(ask, K_HOLD, quick_step_fd(t, F_HOLD), 1.0, bad)
+         && number(ask, K_SAT, quick_step_fd(t, F_SAT), 0.0, bad)
+         && number(ask, K_LEAN, quick_step_fd(t, F_LEAN), 0.0, bad);
 }
 
 /* The ask's flags, numbers and small arrays, `_stepped`'s defaults where it has none: false where one is not as laid. */
@@ -216,21 +259,7 @@ bool quick_step_asked(step_t *t, PyObject *ask)
   PyObject *wep = quick_step_got(ask, K_WEP, &bad);
   bool      ok = asked_open(t, ask, &bad);
 
-  ok = ok && filled(ask, K_SETTLE, quick_step_fd(t, F_SETTLE), 12, 6, 0.0, &bad)
-       && filled(ask, K_EDGE, quick_step_fd(t, F_EDGE), 2, 0, 0.0, &bad)
-       && filled(ask, K_MU, quick_step_fd(t, F_MUS), 2, 0, t->mu, &bad)
-       && filled(ask, K_RESTS, quick_step_fd(t, F_RESTS), 2, 0, 0.0, &bad)
-       && filled(ask, K_SLIDE, quick_step_fd(t, F_SLIDE), 3, 0, 0.0, &bad)
-       && number(ask, K_FZ_CAP, quick_step_fd(t, F_FZ_CAP), INFINITY, &bad)
-       && number(ask, K_SLID_CAP, quick_step_fd(t, F_SLID_CAP), INFINITY, &bad)
-       && number(ask, K_HAND_CAP, quick_step_fd(t, F_HAND_CAP), 0.0, &bad)
-       && filled(ask, K_LET_CAP, quick_step_fd(t, F_LET_CAP), 2, 0, INFINITY, &bad)
-       && filled(ask, K_LET_HOLD, quick_step_fd(t, F_LET_HOLD), 2, 0, 0.0, &bad)
-       && number(ask, K_STRIDES, quick_step_fd(t, F_STRIDES), 0.0, &bad)
-       && number(ask, K_BORNE, quick_step_fd(t, F_BORNE), 0.0, &bad)
-       && number(ask, K_HOLD, quick_step_fd(t, F_HOLD), 1.0, &bad)
-       && number(ask, K_SAT, quick_step_fd(t, F_SAT), 0.0, &bad)
-       && number(ask, K_LEAN, quick_step_fd(t, F_LEAN), 0.0, &bad);
+  ok = ok && numbered(t, ask, &bad);
   if (twist == NULL)
   {
     *quick_step_fd(t, F_CHAIN_VX) = 0.0;

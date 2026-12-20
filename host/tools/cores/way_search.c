@@ -157,6 +157,12 @@ static bool wy_astar_relax(const double *cost, int32_t nx, int32_t nz, int32_t g
   return room;
 }
 
+/* Whether cell (i, j) lies in a grid `nx` by `nz`. */
+static inline bool wy_within(int32_t i, int32_t j, int32_t nx, int32_t nz)
+{
+  return (i >= 0) && (i < nx) && (j >= 0) && (j < nz);
+}
+
 int32_t wy_astar(const double *restrict cost, int32_t nx, int32_t nz, int32_t si, int32_t sj, int32_t gi, int32_t gj,
                  double *restrict spent, int32_t *restrict came, double *restrict heap_f, int32_t *restrict heap_n,
                  int32_t heap_cap, int32_t *restrict out_path)
@@ -164,8 +170,7 @@ int32_t wy_astar(const double *restrict cost, int32_t nx, int32_t nz, int32_t si
   const bool bad = (nx <= 0) || (nz <= 0) || (((int64_t)nx * (int64_t)nz) > INT32_MAX) || (heap_cap < 1);
   int32_t    found = bad ? -1 : 0;
 
-  if ((!bad) && (si >= 0) && (si < nx) && (sj >= 0) && (sj < nz) && (gi >= 0) && (gi < nx) && (gj >= 0)
-      && (gj < nz))
+  if ((!bad) && wy_within(si, sj, nx, nz) && wy_within(gi, gj, nx, nz))
   {
     const int32_t ncells = nx * nz;
     for (int32_t k = 0; k < ncells; k++)

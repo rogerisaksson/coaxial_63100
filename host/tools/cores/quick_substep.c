@@ -170,6 +170,23 @@ static bool twist_told(PyObject *g, const double *w, const Py_ssize_t idx[12])
   return told;
 }
 
+/* The run's estimate's velocity, its held and its grip's prior read out of `g` as rows: false where one is not
+ * there or not as laid. */
+static bool twist_given(PyObject *g, const double **vel, const double **held, const double **prior)
+{
+  PyObject *est = PyDict_GetItemWithError(g, quick_lk[LK_EST]);
+  PyObject *vel_o = ((PyErr_Occurred() == NULL) && (est != NULL) && (PyDict_Check(est) != 0))
+                      ? PyDict_GetItemWithError(est, quick_lk[LK_VEL])
+                      : NULL;
+  PyObject *held_o = (PyErr_Occurred() == NULL) ? PyDict_GetItemWithError(g, quick_lk[LK_HELD]) : NULL;
+  PyObject *prior_o = (PyErr_Occurred() == NULL) ? PyDict_GetItemWithError(g, quick_lk[LK_GRIP_PRIOR]) : NULL;
+
+  *vel = quick_cf64(vel_o, 3);
+  *held = quick_cf64(held_o, 2);
+  *prior = quick_cf64(prior_o, 2);
+  return (PyErr_Occurred() == NULL) && (*vel != NULL) && (*held != NULL) && (*prior != NULL);
+}
+
 PyObject *quick_twist_step(PyObject *self, PyObject *const *args, Py_ssize_t n)
 {
   PyObject *out = Py_False;
@@ -196,16 +213,7 @@ PyObject *quick_twist_step(PyObject *self, PyObject *const *args, Py_ssize_t n)
     }
     if (laid)
     {
-      PyObject *est = PyDict_GetItemWithError(g, quick_lk[LK_EST]);
-      PyObject *vel_o = ((PyErr_Occurred() == NULL) && (est != NULL) && (PyDict_Check(est) != 0))
-                          ? PyDict_GetItemWithError(est, quick_lk[LK_VEL])
-                          : NULL;
-      PyObject *held_o = (PyErr_Occurred() == NULL) ? PyDict_GetItemWithError(g, quick_lk[LK_HELD]) : NULL;
-      PyObject *prior_o = (PyErr_Occurred() == NULL) ? PyDict_GetItemWithError(g, quick_lk[LK_GRIP_PRIOR]) : NULL;
-      vel = quick_cf64(vel_o, 3);
-      held = quick_cf64(held_o, 2);
-      prior = quick_cf64(prior_o, 2);
-      laid = (PyErr_Occurred() == NULL) && (vel != NULL) && (held != NULL) && (prior != NULL);
+      laid = twist_given(g, &vel, &held, &prior);
     }
     if (!laid)
     {
@@ -358,6 +366,12 @@ static PyObject *backs_laid(PyObject *g, const double all[12])
   return told ? backs_told(all) : NULL;
 }
 
+/* Whether the backs' five arrays are all given. */
+static bool backs_given(const void *a0, const void *a1, const void *a2, const void *a3, const void *a4)
+{
+  return (a0 != NULL) && (a1 != NULL) && (a2 != NULL) && (a3 != NULL) && (a4 != NULL);
+}
+
 /* The backs' C run on the table of `args[10]` and laid back (`backs_laid`): `args[12]` where an argument, the table or
  * a time is not as it should be, NULL on an error. */
 static PyObject *backs_stepped(PyObject *const *args)
@@ -377,8 +391,8 @@ static PyObject *backs_stepped(PyObject *const *args)
   PyObject        *tab_o = NULL;
   double          *tab = NULL;
   PyObject        *res = NULL;
-  bool             laid = (PyErr_Occurred() == NULL) && (fn != NULL) && (k != NULL) && (wp != NULL) && (a0 != NULL)
-                          && (a1 != NULL) && (a2 != NULL) && (a3 != NULL) && (a4 != NULL);
+  bool             laid = (PyErr_Occurred() == NULL) && (fn != NULL) && (k != NULL) && (wp != NULL)
+                          && backs_given(a0, a1, a2, a3, a4);
 
   if (laid)
   {

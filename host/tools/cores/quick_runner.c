@@ -166,6 +166,12 @@ static bool blocked(run_t *r, PyObject *blocks)
   return ok;
 }
 
+/* Whether a leaf the runner fills spans past its output block. */
+static bool past_block(const run_t *r, const leaf_t *l, npy_intp span)
+{
+  return (l->kind != GIVEN) && ((l->a < 0) || (span < 0) || (span > (r->total - l->a)));
+}
+
 /* The runner's leaves laid from their specs: 1, 0 with an error set, -1 out of memory (told once it is let go). */
 static int leaved(run_t *r, PyObject *leaves)
 {
@@ -203,7 +209,7 @@ static int leaved(run_t *r, PyObject *leaves)
         l->dims[d] = (npy_intp)PyLong_AsSsize_t(PyTuple_GET_ITEM(dims, d));
         span = ((span < 0) || (l->dims[d] < 0)) ? -1 : (span * l->dims[d]);
       }
-      if ((laid == 1) && (l->kind != GIVEN) && ((l->a < 0) || (span < 0) || (span > (r->total - l->a))))
+      if ((laid == 1) && past_block(r, l, span))
       {
         PyErr_SetString(PyExc_ValueError, "runner: a leaf past its output block");
         laid = 0;

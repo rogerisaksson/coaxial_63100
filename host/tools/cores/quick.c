@@ -143,6 +143,14 @@ static PyObject *walk_laid(PyObject *keys, const int64_t *rows, Py_ssize_t count
   return capsule;
 }
 
+/* A walk's row within its keys, table, places and MAXD. */
+static bool row_held(const int64_t *row, Py_ssize_t nkeys, Py_ssize_t nwords, Py_ssize_t nscalars, Py_ssize_t nplaces)
+{
+  return !((row[ARG] < 0) || (row[KEY] < 0) || (row[DEPTH] < 0) || (row[DEPTH] > (nkeys - row[KEY]))
+           || (row[SLOT] < 0) || (row[SLOT] >= nwords) || (row[PLACE] < 0) || (row[PLACE] >= nplaces)
+           || (row[ND] > MAXD) || ((row[SCALAR] != 0) && (row[PLACE] >= nscalars)));
+}
+
 static PyObject *context(PyObject *self, PyObject *const *args, Py_ssize_t n)
 {
   PyObject *capsule = NULL;
@@ -166,9 +174,7 @@ static PyObject *context(PyObject *self, PyObject *const *args, Py_ssize_t n)
     for (Py_ssize_t r = 0; held && (r < count); r++)
     {
       const int64_t *row = &rows[r * WIDTH];
-      held = !((row[ARG] < 0) || (row[KEY] < 0) || (row[DEPTH] < 0) || (row[DEPTH] > (nkeys - row[KEY]))
-               || (row[SLOT] < 0) || (row[SLOT] >= nwords) || (row[PLACE] < 0) || (row[PLACE] >= nplaces)
-               || (row[ND] > MAXD) || ((row[SCALAR] != 0) && (row[PLACE] >= nscalars)));
+      held = row_held(row, nkeys, nwords, nscalars, nplaces);
     }
     if (PyErr_Occurred() != NULL)
     {
@@ -579,6 +585,21 @@ static PyObject *pointed(PyObject *self, PyObject *const *args, Py_ssize_t n)
   return out;
 }
 
+/* A contiguous native float64 array. */
+static bool plain_f64(const PyArrayObject_fields *a)
+{
+  return ((a->flags & NPY_ARRAY_C_CONTIGUOUS) != 0) && (a->descr->type_num == (int)NPY_DOUBLE)
+         && PyArray_ISNBO(a->descr->byteorder);
+}
+
+/* Row `idx` of `r` takes `y` then `t` whole. */
+static bool row_fits(const PyArrayObject_fields *r, const PyArrayObject_fields *y, const PyArrayObject_fields *t,
+                     Py_ssize_t idx, Py_ssize_t ny, Py_ssize_t ntau)
+{
+  return (r->nd == 2) && (idx < r->dimensions[0]) && (ny <= r->dimensions[1]) && (ntau == (r->dimensions[1] - ny))
+         && (y->nd == 1) && (y->dimensions[0] == ny) && (t->nd == 1) && (t->dimensions[0] == ntau);
+}
+
 /* row_put(rows, idx, y, tau, ny, ntau): copy contiguous float64 `y` and `tau` into `rows[idx]`. */
 static PyObject *row_put(PyObject *self, PyObject *const *args, Py_ssize_t n)
 {
@@ -598,13 +619,8 @@ static PyObject *row_put(PyObject *self, PyObject *const *args, Py_ssize_t n)
       PyErr_Clear();
     }
     else if ((Py_TYPE(args[0]) == ndarray) && (Py_TYPE(args[2]) == ndarray) && (Py_TYPE(args[3]) == ndarray)
-             && ((r->flags & NPY_ARRAY_C_CONTIGUOUS) != 0) && ((r->flags & NPY_ARRAY_WRITEABLE) != 0)
-             && ((y->flags & NPY_ARRAY_C_CONTIGUOUS) != 0) && ((t->flags & NPY_ARRAY_C_CONTIGUOUS) != 0)
-             && (r->descr->type_num == (int)NPY_DOUBLE) && (y->descr->type_num == (int)NPY_DOUBLE)
-             && (t->descr->type_num == (int)NPY_DOUBLE) && PyArray_ISNBO(r->descr->byteorder)
-             && PyArray_ISNBO(y->descr->byteorder) && PyArray_ISNBO(t->descr->byteorder) && (r->nd == 2)
-             && (idx < r->dimensions[0]) && (ny <= r->dimensions[1]) && (ntau == (r->dimensions[1] - ny))
-             && (y->nd == 1) && (y->dimensions[0] == ny) && (t->nd == 1) && (t->dimensions[0] == ntau))
+             && plain_f64(r) && ((r->flags & NPY_ARRAY_WRITEABLE) != 0) && plain_f64(y) && plain_f64(t)
+             && row_fits(r, y, t, idx, ny, ntau))
     {
       char *dst = &r->data[(size_t)idx * (size_t)r->dimensions[1] * sizeof(double)];
       if (ny > 0)

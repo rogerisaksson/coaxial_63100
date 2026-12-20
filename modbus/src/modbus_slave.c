@@ -343,6 +343,13 @@ static size_t do_write_multi_regs(mb_slave_t *s, const uint8_t *req, size_t req_
 
 /* The write first, then the read, as the specification orders them: one transaction that tells a server and
    hears back from it. Every value is checked before any is written, and the read's span before the write. */
+/* Whether a read/write request's counts and byte count are out of range or disagree with its length. */
+static bool rw_misshaped(uint16_t r_qty, uint16_t w_qty, uint8_t nbytes, size_t req_len)
+{
+  return (r_qty < 1U) || (r_qty > MB_MAX_READ_REGS) || (w_qty < 1U) || (w_qty > MB_MAX_RW_WRITE_REGS)
+         || (nbytes != (uint8_t)(w_qty * 2U)) || (req_len != (10U + (size_t)nbytes));
+}
+
 static size_t do_read_write_regs(mb_slave_t *s, const uint8_t *req, size_t req_len, uint8_t *rsp,
                                  size_t rsp_cap)
 {
@@ -354,8 +361,7 @@ static size_t do_read_write_regs(mb_slave_t *s, const uint8_t *req, size_t req_l
   mb_exception_t ex;
   uint16_t i = 0U;
 
-  if ((r_qty < 1U) || (r_qty > MB_MAX_READ_REGS) || (w_qty < 1U) || (w_qty > MB_MAX_RW_WRITE_REGS)
-      || (nbytes != (uint8_t)(w_qty * 2U)) || (req_len != (10U + (size_t)nbytes)))
+  if (rw_misshaped(r_qty, w_qty, nbytes, req_len))
   {
     ex = MB_EX_ILLEGAL_DATA_VALUE;
   }

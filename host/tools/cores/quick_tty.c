@@ -512,7 +512,7 @@ PyObject *quick_tty_lay(PyObject *self, PyObject *const *args, Py_ssize_t n)
     void            *ok;
     void            *mark;
 
-    if ((PyErr_Occurred() == NULL) && (h > 0) && (w > 0) && (spinner >= 0) && tty_buffer(args[4], NPY_UINT64, 2, &slots))
+    if ((PyErr_Occurred() == NULL) && (h > 0) && (w > 0) && tty_buffer(args[4], NPY_UINT64, 2, &slots))
     {
       const npy_intp nslots = PyArray_SIZE((PyArrayObject *)args[4]);
 
@@ -542,7 +542,7 @@ PyObject *quick_tty_lay(PyObject *self, PyObject *const *args, Py_ssize_t n)
             PyErr_Clear();
           }
           laid[r] = (got == 1) ? 1u : 0u;
-          count += (got == 1) ? 1 : 0;
+          count += (Py_ssize_t)laid[r];
         }
       }
     }

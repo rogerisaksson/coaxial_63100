@@ -486,6 +486,18 @@ static int crt_seg_pair(const crt_scan_t *s, PyObject *style, PyObject *cache, P
 
 /* A hot segment's text `text` of `n` characters at cell `*at`, its colours `t_rgb` and `h_rgb` lit (`t_on`, `h_on`):
  * its Braille into the trail and its halation beside it, `*at` past its cells; -1 on an error. */
+/* A wide text's cells asked of the helpers: whether it is single-width (`single`) and the cells it takes (`w`);
+ * 0, or -1 on an error. */
+static int crt_measured(const crt_scan_t *s, PyObject *text, Py_ssize_t n, int *single, Py_ssize_t *w)
+{
+  PyObject *one = PyObject_CallOneArg(PyTuple_GET_ITEM(s->helps, CRT_SINGLE), text);
+
+  *single = (one == NULL) ? -1 : PyObject_IsTrue(one);
+  Py_XDECREF(one);
+  *w = (*single > 0) ? n : ((*single == 0) ? crt_cells(text, 0, PyTuple_GET_ITEM(s->helps, CRT_WIDTH)) : -1);
+  return ((*single < 0) || (*w < 0)) ? -1 : 0;
+}
+
 static int crt_seg_hot(crt_scan_t *s, PyObject *row, Py_ssize_t r, Py_ssize_t base, int row_s, int *row_halo,
                        PyObject *text, PyObject *t_rgb, PyObject *h_rgb, int t_on, int h_on, int ok_in, Py_ssize_t *at)
 {
@@ -497,12 +509,7 @@ static int crt_seg_hot(crt_scan_t *s, PyObject *row, Py_ssize_t r, Py_ssize_t ba
 
   if ((ok == 0) && !((row_s != 0) || ascii || !crt_wide(text)))
   {
-    PyObject *one = PyObject_CallOneArg(PyTuple_GET_ITEM(s->helps, CRT_SINGLE), text);
-
-    single = (one == NULL) ? -1 : PyObject_IsTrue(one);
-    Py_XDECREF(one);
-    w = (single > 0) ? n : ((single == 0) ? crt_cells(text, 0, PyTuple_GET_ITEM(s->helps, CRT_WIDTH)) : -1);
-    ok = ((single < 0) || (w < 0)) ? -1 : 0;
+    ok = crt_measured(s, text, n, &single, &w);
   }
   if ((ok == 0) && (t_on != 0) && (s->want_trail != 0) && !ascii && crt_any_lit(text))
   {

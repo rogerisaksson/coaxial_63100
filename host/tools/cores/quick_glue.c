@@ -67,6 +67,14 @@ static int somatic_kept(PyObject *g, PyObject *s, PyObject *ask, PyObject *kept_
   return rc;
 }
 
+/* Whether the tail's proprioception, twist (where `told`) and row are tuples of their lengths, or not there. */
+static bool tail_shaped(PyObject *prop_o, PyObject *tw_o, PyObject *row_o, bool told)
+{
+  return ((prop_o == NULL) || (PyTuple_Check(prop_o) && (PyTuple_GET_SIZE(prop_o) >= 1)))
+         && (!told || (PyTuple_Check(tw_o) && (PyTuple_GET_SIZE(tw_o) == 3)))
+         && ((row_o == NULL) || (PyTuple_Check(row_o) && (PyTuple_GET_SIZE(row_o) == 2)));
+}
+
 /* Tail inputs read from `g` and `s` before any write: 0 read (`tw_on`, `phase`, `now`, `prop0`, `keeps`), 1 miss. */
 static int somatic_tail_read(PyObject *g, PyObject *s, PyObject *had, PyObject *fists_o, const double **ff,
                             double *prop0, double *phase, double *last, double *now, bool *tw_on, bool *keeps)
@@ -82,9 +90,7 @@ static int somatic_tail_read(PyObject *g, PyObject *s, PyObject *had, PyObject *
   *ff = quick_cf64((had != NULL) ? had : fists_o, 14);
   *now = dict_f64(g, LK_T, 0, &ok);
   *last = *now;
-  if ((ok != 0) && (*ff != NULL) && ((prop_o == NULL) || (PyTuple_Check(prop_o) && (PyTuple_GET_SIZE(prop_o) >= 1)))
-      && (!told || (PyTuple_Check(tw_o) && (PyTuple_GET_SIZE(tw_o) == 3)))
-      && ((row_o == NULL) || (PyTuple_Check(row_o) && (PyTuple_GET_SIZE(row_o) == 2))))
+  if ((ok != 0) && (*ff != NULL) && tail_shaped(prop_o, tw_o, row_o, told))
   {
     if (prop_o != NULL)
     {
@@ -254,6 +260,13 @@ static bool somatic_read_inputs(som_t *st, PyObject *ein, PyObject *ld_o, PyObje
   return ready;
 }
 
+/* Whether `feet_o` is a list or a tuple of two at least. */
+static bool pair_laid(PyObject *feet_o)
+{
+  return (feet_o != NULL) && (((PyList_Check(feet_o) != 0) && (PyList_GET_SIZE(feet_o) >= 2))
+                              || ((PyTuple_Check(feet_o) != 0) && (PyTuple_GET_SIZE(feet_o) >= 2)));
+}
+
 /* Check and unpack all arrays and dict entries into `st` before any write: false on miss (error cleared). */
 static bool somatic_prep(som_t *st, const int *nc_ptr)
 {
@@ -278,8 +291,7 @@ static bool somatic_prep(som_t *st, const int *nc_ptr)
     st->hips_o = got(s, LK_HIPS);
     st->sat_o = got(g, LK_SAT);
     fr = quick_cf64(st->fr_o, st->wt_idx + 1);
-    feet_ok = (feet_o != NULL) && (((PyList_Check(feet_o) != 0) && (PyList_GET_SIZE(feet_o) >= 2))
-                                   || ((PyTuple_Check(feet_o) != 0) && (PyTuple_GET_SIZE(feet_o) >= 2)));
+    feet_ok = pair_laid(feet_o);
     if ((PyErr_Occurred() == NULL) && (eb != NULL) && (out != NULL) && (told != NULL) && (way != NULL) && (fr != NULL)
         && (st->hips_o != NULL) && feet_ok && (ein != NULL) && (ld_o != NULL) && (st->sat_o != NULL)
         && PyTuple_Check(ein) && (PyTuple_GET_SIZE(ein) == 2) && (PyList_Check(ld_o) != 0)

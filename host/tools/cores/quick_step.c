@@ -217,6 +217,15 @@ static double *spread(PyObject *o, double *buf, Py_ssize_t nd, double none)
   return at;
 }
 
+/* Whether the last sensed pair and the placed pair are as laid: (a dict, a base) and (the sensed's own C, an
+ * array). */
+static bool placed_at(PyObject *last, const PyObject *c, PyObject *placed)
+{
+  return PyTuple_Check(last) && (PyTuple_GET_SIZE(last) == 2) && PyDict_Check(PyTuple_GET_ITEM(last, 0))
+         && PyTuple_Check(placed) && (PyTuple_GET_SIZE(placed) == 2) && (PyTuple_GET_ITEM(placed, 0) == c)
+         && PyArray_Check(PyTuple_GET_ITEM(placed, 1));
+}
+
 /* The robot's sensing pointed at, `_stepped`'s pointed write: its compiled sensing's last, `s`'s the same
  * objects. */
 static bool pointed(step_t *t, PyObject *kobj, PyObject *s)
@@ -225,10 +234,7 @@ static bool pointed(step_t *t, PyObject *kobj, PyObject *s)
   PyObject *placed = PyObject_GetAttr(kobj, K[K_PLACED]);
   PyObject *last = (sensed != NULL) ? PyObject_GetAttr(sensed, K[K_LAST]) : NULL;
   PyObject *c = (sensed != NULL) ? PyObject_GetAttr(sensed, K[K_C]) : NULL;
-  bool      ok = (last != NULL) && (c != NULL) && (placed != NULL) && PyTuple_Check(last)
-            && (PyTuple_GET_SIZE(last) == 2) && PyDict_Check(PyTuple_GET_ITEM(last, 0)) && PyTuple_Check(placed)
-            && (PyTuple_GET_SIZE(placed) == 2) && (PyTuple_GET_ITEM(placed, 0) == c)
-            && PyArray_Check(PyTuple_GET_ITEM(placed, 1));
+  bool      ok = (last != NULL) && (c != NULL) && (placed != NULL) && placed_at(last, c, placed);
 
   if (ok)
   {
