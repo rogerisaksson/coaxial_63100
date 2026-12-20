@@ -25,7 +25,16 @@ from tools.dev import arithmetic
 
 arithmetic.hold()
 
+from tools.sim.engram_scenes import JERK_PERCENTILE, JERK_STEPS
+
 ALL_MEASURES = None
+#: A stunt's points, 100 in all with its limits' 15 and its smoothness's 10: its signature as the take's, its body's other
+#: measures, a fall that saved the head; what a unit of distance costs each of the first two's logarithm.
+SIGNATURE_PTS, BODY_PTS, FELL_PTS, SIGNATURE_COST, BODY_COST = 50.0, 25.0, 5.0, 0.35, 0.08
+#: A hand's jerk that costs nothing, and how far past that halves its points, m/s^3.
+JERK_FREE, JERK_HALF = 2500.0, 8000.0
+#: How far off a measure never read is sorted, past every other.
+NEVER = 9.9
 
 
 def all_measures():
@@ -43,14 +52,14 @@ def score_stunt(far_sig, far_all, stood, head_hit, scale_min, jerk_99, refused):
     if refused or math.isnan(far_sig):
         return 0.0
     head_ok = head_hit is None or float(head_hit) < scenarios.FALL_M_S
-    sig_pts = 50.0 * math.exp(-0.35 * max(0.0, float(far_sig)))
-    body_pts = 25.0 * math.exp(-0.08 * max(0.0, float(far_all)))
+    sig_pts = SIGNATURE_PTS * math.exp(-SIGNATURE_COST * max(0.0, float(far_sig)))
+    body_pts = BODY_PTS * math.exp(-BODY_COST * max(0.0, float(far_all)))
     if stood and head_ok:
         limit_pts = 15.0 * min(1.0, max(0.0, float(scale_min) / 0.75))
     else:
-        limit_pts = 5.0 if head_ok else 0.0
+        limit_pts = FELL_PTS if head_ok else 0.0
     j_val = 0.0 if math.isnan(jerk_99) else float(jerk_99)
-    smooth_pts = 10.0 / (1.0 + max(0.0, (j_val - 2500.0) / 8000.0))
+    smooth_pts = 10.0 / (1.0 + max(0.0, (j_val - JERK_FREE) / JERK_HALF))
     return round(sig_pts + body_pts + limit_pts + smooth_pts, 2)
 
 
@@ -77,7 +86,7 @@ def diagnose(moved, ref, signature, stood, head_hit, scale_min, jerk_99, *, refu
         b = ref[name]
         tol = stunts.WITHIN[unit]
         if math.isnan(a):
-            gaps.append((9.9, name + ':nan'))
+            gaps.append((NEVER, name + ':nan'))
             continue
         err = (b - a) / tol if side > 0 else (a - b) / tol
         over = (max(0.0, b - a) / tol - 1.0) if side > 0 else (abs(a - b) / tol - 1.0)
@@ -183,12 +192,12 @@ def evaluate_stunt(stunt_key, engram_names=(), spec_list=None, wobble=0.0):
         jerk_99 = 0.0
         if len(track) >= 100:
             arr = np.asarray(track, float)
-            w_len = 20
+            w_len = JERK_STEPS
             for sl in (slice(0, 3), slice(3, 6)):
                 p = arr[:, sl]
                 sm = np.cumsum(p, axis=0)[w_len:] / w_len - np.cumsum(p, axis=0)[:-w_len] / w_len
                 j = np.linalg.norm(np.diff(sm, n=3, axis=0), axis=1) / (0.001 ** 3)
-                jerk_99 = max(jerk_99, float(np.percentile(j, 99)))
+                jerk_99 = max(jerk_99, float(np.percentile(j, JERK_PERCENTILE)))
         score = score_stunt(far_sig, far_all, stood, hit, scale_min, jerk_99, None)
         bottlenecks = diagnose(moved, ref, signature, stood, hit, scale_min, jerk_99, refused=None)
         return {

@@ -37,6 +37,8 @@ ERRANDS = (('standing', (0.0, 0.0, 0.0), 1.0), ('walking', pace.WALK, 3.0))
 HOLD_S, ROUNDS = 0.5, 6
 #: The seconds between the compile's lines while a build is under way: its page's strip told it goes on.
 BEAT_S = 1.0
+#: How far a compile is told to be, of 1: laying its machine, a craft's builds from and to, the wear's regressor held.
+LAYING, BUILT_FROM, BUILT_TO, HOLDING = 0.02, 0.05, 0.25, 0.96
 #: The machines whose control systems compile, as their pages name them (`terminal/pages`, COMPILED): the robot,
 #: laid and walked, and each craft, flown.
 ROBOT = pace.ROBOT
@@ -172,11 +174,11 @@ def compiled(machine=ROBOT, width=None):
     from tools.dev import background
     began, since = time.perf_counter(), bodied.made()
     held.widened(width or background.widths()[0])
-    yield 0.02, 'LAYING THE %s' % machine.upper()
+    yield LAYING, 'LAYING THE %s' % machine.upper()
     r, doings = _laid(machine)
     try:
         if machine != ROBOT and held.unbuilt():
-            yield from built(machine, 0.05, 0.25, held.unbuilt())
+            yield from built(machine, BUILT_FROM, BUILT_TO, held.unbuilt())
             _hold_craft(r)
         for k, (what, do) in enumerate(doings):
             share, half = (k + 0.5) / len(doings), 0.25 / len(doings)
@@ -193,7 +195,7 @@ def compiled(machine=ROBOT, width=None):
         if machine == ROBOT and isinstance(r, pace.Run) and 'wear' in r.s:
             import numpy as np
             from machine.identify import regressor
-            yield 0.96, 'HOLDING WEAR REGRESSOR C11'
+            yield HOLDING, 'HOLDING WEAR REGRESSOR C11'
             w = r.s['wear']
             lay, m = w['lay'], w['body'].m
             nb, nh, nd = len(lay['bodies']), len(lay['hinge']), len(lay['driven'])

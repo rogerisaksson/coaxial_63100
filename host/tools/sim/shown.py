@@ -21,11 +21,14 @@ import sys
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 
 from coaxial.model.blocks import numpy as np
+from tools.sim import ALONG
 
 #: A triangle's samples: its 4 quarters' middles, as its corners' weights.
 QUARTERS = np.array([(4.0, 1.0, 1.0), (1.0, 4.0, 1.0), (1.0, 1.0, 4.0), (2.0, 2.0, 2.0)]) / 6.0
 #: Points a pass of the winding sum takes at once.
 AT_ONCE = 1500
+#: A part stands out past this, cm^2.
+OUT_CM2 = 0.05
 #: The joints told a side each, and the poses: every joint over its turn, and the robot's own.
 SIDED = ('shoulder', 'elbow', 'hip', 'knee', 'ankle', 'hip_yaw', 'hip_roll', 'ankle_roll', 'wrist')
 TURNS = (('shoulder', (-60, 60, 90, 135, 180)), ('elbow', (45, 90, 150)), ('hip', (-120, -90, -60, -30, 20)),
@@ -194,7 +197,7 @@ def girded(cover, joint, way):
     instead - its last slab or the one past it -, and how far past the furthest cloth its way in
     its slab and the two beside it (inf with none)."""
     n = int(2.0 / SLAB_M)
-    aside = np.cross(way, (0.0, 0.0, 1.0) if abs(way[2]) < 0.9 else (1.0, 0.0, 0.0))
+    aside = np.cross(way, (0.0, 0.0, 1.0) if abs(way[2]) < ALONG else (1.0, 0.0, 0.0))
     aside = aside / np.linalg.norm(aside)
 
     def laid(points, parts=1):
@@ -368,10 +371,10 @@ def main(argv=None):
         for name, angles in poses():
             out = {'drive ' + k: v for k, v in drives(body, angles).items()}
             out.update(past(angles) if past else {})
-            rows = sorted(((v, k) for k, v in out.items() if v > 0.05), reverse=True)
+            rows = sorted(((v, k) for k, v in out.items() if v > OUT_CM2), reverse=True)
             seen[name] = sum(v for v, _k in rows)
             print('  %-14s %6.1f  %s' % (name, seen[name], ', '.join('%s %.0f' % (k, v) for v, k in rows[:6])))
-        clean = sum(v < 0.05 for v in seen.values())
+        clean = sum(v < OUT_CM2 for v in seen.values())
         print('  %d of %d poses clean, the worst %s %.0f cm2' % (
             clean, len(seen), *max(seen.items(), key=lambda kv: kv[1])))
     return 0

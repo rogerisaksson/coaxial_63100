@@ -35,12 +35,16 @@ ESO_WO = 100.0
 #: The centre of mass's creep along the floor, mm/s, over a stand's last CREEP_S.
 CREEP_S = 2.0
 
+#: A trace's row once in this many passes; a polar's run's commit, GB.
+TRACED, RUN_GB = 25, 0.6
+
 #: The ways a polar shoves from, deg: 0 the robot's left, 90 ahead.
 WAYS = tuple(range(0, 360, 45))
 
 #: The drives' PD round the stack's reference and war emergency power, as the loop has them.
 from machine.body.compile import G_M_S2 as G
-from machine.process.sprung import LEAK_S, SERVO_SHARE, STANDING_KP, WEP_HOLD_S, WEP_S
+from machine.process.sprung import LEAK_S, SERVO_SHARE, SHOVE_S, STANDING_KP, WEP_HOLD_S, WEP_S
+from tools.sim import LOW_M, RUN_S
 
 NAMES = ()
 
@@ -50,7 +54,7 @@ def law(s, st, mid):
     import numpy as np
     from machine.stack import wbc
     c, v = s['com'], s['vcom']
-    omega = math.sqrt(G / max(0.3, c[1]))
+    omega = math.sqrt(G / max(LOW_M, c[1]))
     xi = c[[0, 2]] + v[[0, 2]] / omega
     p = xi + XI_K / omega * (xi - mid)
     acc = omega ** 2 * (c[[0, 2]] - p)
@@ -181,7 +185,7 @@ def stand(push=0.0, way=0.0, seconds=None, trace=False, wep=True, at=AT_S,
         top = max(top, float(np.abs(out['tau'] / body.top).max()))
         worst = max([worst] + [float(sl.max()) for sl in out['slack'] if len(sl)])
         if push and not pushed and now[0] >= at:
-            world.push((push * math.cos(a), 0.0, push * math.sin(a)), 0.12)
+            world.push((push * math.cos(a), 0.0, push * math.sin(a)), SHOVE_S)
             pushed = True
         now[0] += 0.001
         world.advance()
@@ -192,7 +196,7 @@ def stand(push=0.0, way=0.0, seconds=None, trace=False, wep=True, at=AT_S,
         if settled is None and now[0] >= seconds - CREEP_S:
             settled = s['com'][[0, 2]].copy()
         down = down or touched(world, ours, robot_own)
-        if trace and passes % 25 == 0:
+        if trace and passes % TRACED == 0:
             _trace(now[0], '-', s, home, tilt, out, body, worst=worst)
         if tilt > HELD_DEG or s['com'][1] < 0.5 * home[1] or down:
             break
@@ -252,7 +256,7 @@ def polar(forces, wep=True, spread=1, core=False, inner='pd', wrench=False):
     jobs = [focus.Job('%g@%d.%d' % (n, w, i), [sys.executable, '-X', 'utf8',
                                                os.path.abspath(__file__), '--one', str(n), str(w),
                                                '--at', str(AT_S + SPREAD_S * i)] + flags,
-                      0.6, 900.0, None)
+                      RUN_GB, RUN_S, None)
             for n in forces for w in WAYS for i in range(spread)]
     rows = []
     for _job, text, _code, _s in focus.relay(jobs):

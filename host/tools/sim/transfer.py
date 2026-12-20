@@ -38,6 +38,8 @@ PARTS = (('Lhand', ('left_hand', 'left_fingers')), ('Rhand', ('right_hand', 'rig
 REACHING = ('left_hand', 'right_hand', 'left_foot', 'right_foot')
 #: The arms' drives whose targets a row reads against their angles.
 ARMS = ('left_shoulder', 'left_elbow', 'right_shoulder', 'right_elbow')
+#: The errand's sit, s, before its rise is said; a trial's passes stood first, and its sit's most in the lodge, s.
+SAT_S, STOOD, LODGE_S = 5.0, 500, 35.0
 
 
 def under(m, d, mj, body, root):
@@ -165,7 +167,7 @@ def errand(each):
                 math.pi)
     errands.forwarded(s)
     worker.apply(s, {'say': 'sit_chair'})
-    run(5.0)
+    run(SAT_S)
     worker.apply(s, {'say': 'rise_chair'})
     run(6.0)
     return s
@@ -213,11 +215,11 @@ def trial(each, scene, wobble):
         q, cw, sw = d.qpos[3:7].copy(), np.cos(wobble / 2.0), np.sin(wobble / 2.0)
         d.qpos[3:7] = (q[0] * cw - q[2] * sw, q[1] * cw + q[3] * sw, q[2] * cw + q[0] * sw, q[3] * cw - q[1] * sw)
         g['world']._mj.mj_forward(m, d)
-    for _ in range(500):
+    for _ in range(STOOD):
         worker.stepped(s)
         each(s)
     worker.apply(s, {'say': 'sit_chair', **({'at': at} if at else {})})
-    held, until = None, (35.0 if room_on else 10.0) + seated.HOLD_S
+    held, until = None, (LODGE_S if room_on else 10.0) + seated.HOLD_S
     while g['t'] < until and s['fallen_at'] is None and s['epoch'] == 0:
         worker.stepped(s)
         each(s)

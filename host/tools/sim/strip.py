@@ -25,9 +25,15 @@ import sys
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 
 from coaxial.model.blocks import numpy as np  # behind the OpenBLAS cap
+from tools.sim.house import PROPPED
 
 #: A frame's panel, px, and its scale, px a metre; the film's frames a second.
 PANEL, SCALE, FILM_HZ = (230, 300), 150.0, 10.0
+#: A thing is drawn within this of the robot, m; the head's middle over its joint, m.
+DRAWN_M, HEAD_UP_M = 1.3, 0.09
+#: The robot has risen at this share of its height; a figure's toes this far behind its way are its heels, m; a stunt's
+#: most, s.
+RISEN, BEHIND_M, STUNT_S = 0.85, 0.05, 30.0
 #: The figure's chains by HumanIK's names and their colours; the ground, the floor's line, the label, a box.
 CHAINS = ((('Hips', 'Spine', 'Neck', 'Head'), (232, 232, 232)),
           (('LeftArm', 'LeftForeArm', 'LeftHand'), (255, 120, 60)), (('RightArm', 'RightForeArm', 'RightHand'), (80, 200, 255)),
@@ -92,7 +98,7 @@ def errand(verb, at, rise=False, seconds=60.0):
 
     def then(g):
         t, doing = g['t'] - t0, sprung.doing(g)
-        if state['there'] is None and doing == there and float(g['y'][modal.PROP]) > 0.45:
+        if state['there'] is None and doing == there and float(g['y'][modal.PROP]) > PROPPED:
             state['there'] = t
         if state['there'] is not None and state['risen'] is None and t > state['there'] + 3.0:
             if not rise:
@@ -100,7 +106,7 @@ def errand(verb, at, rise=False, seconds=60.0):
             worker.apply(w.s, {'say': said})
             state['risen'] = t
         return (state['risen'] is not None and doing == 'rest' and t > state['risen'] + 2.0
-                and float(g['world'].data.qpos[1]) > 0.85 * float(g['fr'][modal.H0]))
+                and float(g['world'].data.qpos[1]) > RISEN * float(g['fr'][modal.H0]))
     return followed(w.s, seconds, then=then)
 
 
@@ -123,7 +129,7 @@ def _ways(joints):
     across = across / np.maximum(np.linalg.norm(across, axis=1), 1e-9)[:, None]
     way = np.stack([across[:, 2], 0.0 * across[:, 0], -across[:, 0]], axis=1)
     toes = 0.5 * (joints['LeftToeBase'] + joints['RightToeBase']) - joints['Hips']
-    turned = np.where((way * toes).sum(axis=1) < -0.05, -1.0, 1.0)[:, None]
+    turned = np.where((way * toes).sum(axis=1) < -BEHIND_M, -1.0, 1.0)[:, None]
     return way * turned, across * turned
 
 
@@ -171,7 +177,8 @@ def picked(times, since=0.0, until=math.inf, every=0.5):
 
 
 def drawn(times, joints, picks, labels=None, boxes=None):
-    """A picture a picked frame: the figure from its side and its front as it heads, `boxes` its furniture's then."""
+    """A picture a picked frame: the figure from its side and its front as it heads, `boxes` its furniture's then. The panel is
+    known(form: the ground line over its foot, the head, the words, px)."""
     from PIL import Image, ImageDraw
     way, left = _ways(joints)
     w, h = PANEL
@@ -186,13 +193,13 @@ def drawn(times, joints, picks, labels=None, boxes=None):
                 return (view * w + 0.5 * w + SCALE * float((p - origin) @ axis), h - 22.0 - SCALE * float(p[1] - floor))
             pen.line([(view * w, h - 22), (view * w + w, h - 22)], fill=FLOOR)
             for corners in (boxes[i] if boxes else ()):
-                if np.linalg.norm((corners.mean(axis=0) - origin)[[0, 2]]) < 1.3:
+                if np.linalg.norm((corners.mean(axis=0) - origin)[[0, 2]]) < DRAWN_M:
                     pts = [at(c) for c in corners]
                     pen.rectangle([min(p[0] for p in pts), min(p[1] for p in pts), max(p[0] for p in pts), max(p[1] for p in pts)],
                                   outline=BOX)
             for chain, colour in CHAINS:
                 pen.line([at(joints[j][i]) for j in chain if j in joints], fill=colour, width=3)
-            x, y = at(joints['Head'][i] + np.array([0.0, 0.09, 0.0]))
+            x, y = at(joints['Head'][i] + np.array([0.0, HEAD_UP_M, 0.0]))
             pen.ellipse([x - 9, y - 9, x + 9, y + 9], outline=CHAINS[0][1])
             pen.text((view * w + 4, h - 14), name, fill=FLOOR)
         pen.text((4, 3), '%.1f s  %s' % (times[i], labels[i] if labels else ''), fill=LABEL)
@@ -235,7 +242,7 @@ def main(argv=None):
         times = times - times[0]
     else:
         rows, boxes = (errand(args.errand, tuple(args.at), args.rise, args.seconds) if args.errand
-                       else stunt(args.stunt[0], args.stunt[1], min(args.seconds, 30.0)))
+                       else stunt(args.stunt[0], args.stunt[1], min(args.seconds, STUNT_S)))
         (times, joints), labels = fbx.joints(rows), [r['stage'] for r in rows]
     picks = picked(times, args.since, args.until, args.every)
     print('\n'.join(table(times, posed(times, joints), picks, labels)))

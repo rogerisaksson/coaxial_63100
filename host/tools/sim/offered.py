@@ -21,6 +21,9 @@ import sys
 HOST = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 sys.path.insert(0, HOST)
 
+from tools.sim import LOW_M
+from tools.sim.house import PROPPED
+
 #: F's errands walked into (test_errands' viewport test's): its thing, the robot's heading, its walk's
 #: seconds, its verb, the phase its goal is.
 OFFERED = (('chair', 1.0, 0.6, 'sit_chair', 'seated_crossfade'), ('bed', -0.65, 1.0, 'lie_bed', 'bed_rest'),
@@ -37,6 +40,12 @@ COMMIT_GB, WALL_X = 1.8, 45.0
 #: The bed's rise as test_errands judges it: stood within RISE_S s, its soles bearing more than RISE_N N
 #: 0.5 s on, sure past RISE_SURE.
 RISE_S, RISE_N, RISE_SURE = 30.0, 250.0, 0.85
+#: The page its prompt is read off, cells; the robot is out with its pelvis past this, m, the door open past this, rad.
+PAGE, OUT_M, OPEN_RAD = (120, 40), 4.1, 1.2
+#: A goal of a chair's or a bed's is looked for after this, s; reached with the pelvis under this, m, sure past this.
+LOOKED_S, LOW_PELVIS_M, SURE = 9.0, 0.72, 0.65
+#: The rest before the rise is said, s.
+REST_S = 0.8
 
 
 def walked_up(label, hd0, walk_s, verb, goal_phase, sc, said=None, *, each=None):
@@ -60,7 +69,7 @@ def walked_up(label, hd0, walk_s, verb, goal_phase, sc, said=None, *, each=None)
     offer = gym.offered(st)
     key, first = (offer or [('', None)])[0][:2]
     shown_prompt, expected_prompt = gym.prompt(st), '[%s] %s' % (key, gym.NAMED[verb])
-    shown = first == verb and shown_prompt.startswith(expected_prompt) and bool(gym.ballooned(st, offer, 120, 40, STOP))
+    shown = first == verb and shown_prompt.startswith(expected_prompt) and bool(gym.ballooned(st, offer, *PAGE, STOP))
     typed(humanoid_keys.PAD, 'f', st)
     if st.get('choosing') is not None:
         typed(humanoid_keys.PAD, 'f', st)
@@ -76,9 +85,9 @@ def walked_up(label, hd0, walk_s, verb, goal_phase, sc, said=None, *, each=None)
             if said is not None:
                 said(ended(s), float(g['t']))
             break
-        if label == 'door' and g.get('_errand') is None and float(g['world'].data.qpos[2]) > 4.1:
+        if label == 'door' and g.get('_errand') is None and float(g['world'].data.qpos[2]) > OUT_M:
             break
-        if (label != 'door' and sprung.doing(g) == goal_phase and max_prop > 0.45 and g['t'] > 9.0
+        if (label != 'door' and sprung.doing(g) == goal_phase and max_prop > PROPPED and g['t'] > LOOKED_S
                 and g.get('played') is None):
             break
     return s, st, shown, shown_prompt, expected_prompt, max_prop
@@ -99,9 +108,9 @@ def reached(label, goal_phase, s, shown, max_prop):
     q = g['world'].data.qpos
     if label == 'door':
         dq = float(q[g['world'].model.jnt_qposadr[g['world'].model.joint('door').id]])
-        return shown and float(q[2]) > 4.1 and dq > 1.2 and s['fallen_at'] is None
-    return (shown and sprung.doing(g) == goal_phase and max_prop > 0.45 and float(q[1]) < 0.72
-            and float(g.get('surety', 1.0)) > 0.65 and s['fallen_at'] is None)
+        return shown and float(q[2]) > OUT_M and dq > OPEN_RAD and s['fallen_at'] is None
+    return (shown and sprung.doing(g) == goal_phase and max_prop > PROPPED and float(q[1]) < LOW_PELVIS_M
+            and float(g.get('surety', 1.0)) > SURE and s['fallen_at'] is None)
 
 
 def described(label, s, shown_prompt, max_prop):
@@ -124,7 +133,7 @@ def rose(s, st, said=None):
     from machine.process import sprung, worker
     from terminal.views import gym, humanoid_keys
     from views_kit import typed
-    for _ in range(int(round(0.8 / worker.DT))):
+    for _ in range(int(round(REST_S / worker.DT))):
         worker.stepped(s)
     st['now'] = worker.told(s)
     prompt, on = gym.prompt(st), (gym.offered(st) or [('',) * 5])[0][4]
@@ -211,7 +220,7 @@ def rows(t0, t1):
         y, fr, a, tab = g['y'], g['fr'], g['a'], g['tab']
         rot = fr[modal.ROT].reshape(3, 3)
         c, v = rot @ y[modal.COM], rot @ y[modal.VCOM]
-        xi = c[:2] + v[:2] / math.sqrt(modal.G / max(float(c[2] - fr[modal.FLOOR]), 0.3))
+        xi = c[:2] + v[:2] / math.sqrt(modal.G / max(float(c[2] - fr[modal.FLOOR]), LOW_M))
         lo, hi = poise.boxes((y[modal.SOLE].reshape(2, 3) @ rot.T)[:, :2], a[modal.EDGE], y[modal.TILT])
         stood = a[modal.STANCE]
         w = stood / max(float(stood[0] + stood[1]), poise.TINY)

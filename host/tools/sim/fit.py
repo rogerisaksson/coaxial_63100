@@ -22,13 +22,14 @@ import sys
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 
 from coaxial.model.blocks import numpy as np
+from tools.sim import ALONG
 
 #: Each segment's carbon tube's radius, m (`mechanism._bones`; a rod's `linkage.ROD_R`).
 TUBE_R = {'pelvis': 0.015, 'torso': 0.02, 'neck': 0.013, 'upper_arm': 0.012, 'forearm': 0.01,
           'thigh': 0.016, 'shank': 0.014, 'foot': 0.006}
 END_KEEP_M = 0.02
-#: An axis whose cosine to x is past this takes its ring's first spoke off y; a drive this far under the skin or less is told, m.
-ALONG_X, TOLD_M = 0.9, 0.03
+#: A drive this far under the skin or less is told, m.
+TOLD_M = 0.03
 
 #: The shoulders' girdle off the torso's top, m up it (`mechanism.wires`); the femur and the
 #: tibia through `skeleton.HUNG`'s points.
@@ -243,7 +244,7 @@ def _points(part, n=12):
         _k, a, b, r = part
         return a + np.linspace(0.0, 1.0, n)[:, None] * (b - a), r
     _k, c, ax, r, half = part
-    w = np.array([1.0, 0.0, 0.0]) if abs(ax[0]) < ALONG_X else np.array([0.0, 1.0, 0.0])
+    w = np.array([1.0, 0.0, 0.0]) if abs(ax[0]) < ALONG else np.array([0.0, 1.0, 0.0])
     u = np.cross(ax, w)
     u /= np.linalg.norm(u)
     v = np.cross(ax, u)

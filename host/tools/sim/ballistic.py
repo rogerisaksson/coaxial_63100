@@ -43,6 +43,12 @@ SCALARS = {'gain': ortho.GAIN, 'hz': ortho.HZ, 'zmp': ortho.ZMP, 'yaw': ortho.YA
 #: where none.
 HEADERS = {'id': (0, 1.0), 'at': (1, 1e3), 'blend': (2, 1e3), 'flags': (3, 1.0)}
 RUN_GB, RUN_S, BATONS = 1.2, 300.0, None
+#: A run ends this long before a program of rest, s.
+BEFORE_REST_S = 0.05
+#: What was never read, of any measure; how far off its bands a walk of no stride counts.
+UNREAD, OFF_MOST = 99.0, 20.0
+#: How far a first step may swing back, legs; what a leg of that costs, and a gate broken by the whole of its bound.
+BACK_STAR, BACK_COST, GATE_COST = 0.03, 50.0, 25.0
 LOG = os.path.join(REPO, 'build', 'ballistic.jsonl')
 _WIRE_RE = re.compile(r'^wire\[(\d+),(\d+),(\d+)\]$')
 _MOD_IDX_RE = re.compile(r'^([a-z_]+)\.([A-Z0-9_]+)(?:\[(\d+)\])?$')
@@ -191,7 +197,7 @@ def evaluate(base_plan, values, to=15.0, ref_path=gvs.REF_DEFAULT, every=None):
         active = [(at, r) for at, _l, wire, _n in plan for r in ortho.rows(wire) if not (r[3] & ortho.REST)]
         rests = [at + 1e-3 * r[1] for at, _l, wire, _n in plan for r in ortho.rows(wire) if r[3] & ortho.REST]
         walks = max(at + 1e-3 * (r[1] + r[2]) for at, r in active)
-        stop_t = min(walks + to, min(rests) - 0.05 if rests else math.inf)
+        stop_t = min(walks + to, min(rests) - BEFORE_REST_S if rests else math.inf)
         world = g['world']
         d, rows, frames_list, rob_times, told, stood = world.data, [], [], [], -1.0, True
         init_times, init_l, init_r = [], [], []
@@ -231,7 +237,7 @@ def evaluate(base_plan, values, to=15.0, ref_path=gvs.REF_DEFAULT, every=None):
 
     if not stood or len(rob_times) < 60:
         return {'stood': False, 't': round(g['t'], 3), 'cost': 1000.0 - round(g['t'], 3),
-                'gps_deg': 99.0, 'off': 99.0, 'gates': [], 'broken': []}
+                'gps_deg': UNREAD, 'off': UNREAD, 'gates': [], 'broken': []}
 
     if ref_path not in _REF_CACHE:
         _REF_CACHE[ref_path] = gvs.extract_take_rotations(ref_path)
@@ -244,21 +250,21 @@ def evaluate(base_plan, values, to=15.0, ref_path=gvs.REF_DEFAULT, every=None):
     cap_metrics, cap_violations = gvs.capture_gates(rob_times, rob_com, rob_joints, leg=leg, gps_rad=gps_rad)
     swing_back = _swing_back_star(init_times, init_l, init_r, leg)
     cap_metrics['swing_back_star'] = swing_back
-    if swing_back > 0.03:
-        cap_violations.append(('swing_back_star', swing_back, 0.03))
+    if swing_back > BACK_STAR:
+        cap_violations.append(('swing_back_star', swing_back, BACK_STAR))
 
     walk = strides.steady(rows)
     got = strides.measured(walk) if len(walk) >= 3 * look.RATE_HZ else {'fell': True}
     band = normal.measured(*fbx.joints(walk)) if len(walk) >= 3 * look.RATE_HZ else {}
-    off, out_band = normal.off(band) if band else (20.0, [])
+    off, out_band = normal.off(band) if band else (OFF_MOST, [])
     named = normal.named(band) if band else ['fell']
     words = dict(normal.said(band)) if band else {}
     if words.get('stiff', 0.0) >= 0.5:
         cap_violations.append(('stiff', float(words['stiff']), 0.5))
     broken = looks.broken(got) if not got.get('fell') else [('fell', 1.0, 0.0)]
-    gate_pen = sum(25.0 * (abs(v - b) / max(abs(b), 0.1) if v == v else 2.0) for _n, v, b in cap_violations)
+    gate_pen = sum(GATE_COST * (abs(v - b) / max(abs(b), 0.1) if v == v else 2.0) for _n, v, b in cap_violations)
     cost = float(cap_metrics['gps_deg'] + 4.0 * off + 0.5 * looks.priced(got)
-                 + 50.0 * swing_back + gate_pen)
+                 + BACK_COST * swing_back + gate_pen)
     return {
         'stood': bool(stood), 't': round(float(g['t']), 3), 'cost': round(float(cost), 3),
         'speed': round(float(rob_com[-1] - rob_com[0]) / max(float(rob_times[-1] - rob_times[0]), 1e-3), 3),
@@ -305,8 +311,8 @@ def run_batch(asked, file_path, to, ref_path, candidates):
                 sys.stderr.write('WARN %s failed:\n%s\n' % (job.name, text[-600:]))
     out = []
     for i in range(len(candidates)):
-        r = got.get(i, {'stood': False, 'cost': 1000.0, 'gps_deg': 99.0, 'off': 99.0})
-        out.append((float(r['cost']), 1.0 if r.get('stood') else 0.0, float(r.get('gps_deg', 99.0)), r))
+        r = got.get(i, {'stood': False, 'cost': 1000.0, 'gps_deg': UNREAD, 'off': UNREAD})
+        out.append((float(r['cost']), 1.0 if r.get('stood') else 0.0, float(r.get('gps_deg', UNREAD)), r))
     return out
 
 
@@ -314,8 +320,8 @@ def _show(values, res):
     label = ' '.join('%s=%g' % kv for kv in values.items()) or 'baseline'
     status = 'PASS' if res.get('stood') and not res.get('gates') else ('STOOD' if res.get('stood') else 'DOWN')
     print('[%5s] cost %6.2f | GPS %5.2f deg | off %4.2f | step* %.3f | wr %.2f | tau %4.1f | back* %.3f | v %.2f m/s | %s' % (
-        status, res['cost'], res.get('gps_deg', 99.0), res.get('off', 99.0),
-        res.get('step_star', -1.0), res.get('walk_ratio', -1.0), res.get('init_tau', 99.0),
+        status, res['cost'], res.get('gps_deg', UNREAD), res.get('off', UNREAD),
+        res.get('step_star', -1.0), res.get('walk_ratio', -1.0), res.get('init_tau', UNREAD),
         res.get('swing_back_star', 0.0), res.get('speed', 0.0), label))
     if res.get('words'):
         print('    words        : %s (out: %s)' % (

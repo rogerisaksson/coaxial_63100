@@ -22,6 +22,8 @@ sys.path.insert(0, HOST)
 
 #: The ensemble: the robot's walk's speeds, m/s, and the change a whole number of wear windows later.
 SPEEDS, LATER = (0.66, 0.69, 0.72), (0, 1, 2, 3)
+#: The course's walk, m/s.
+COURSE_M_S = 0.69
 
 
 def read(t, band):
@@ -103,7 +105,7 @@ def main(argv=None):
         return 0
     from tools.dev import focus
     trees = [os.path.dirname(HOST)] + ([os.path.abspath(args.against)] if args.against else [])
-    runs = [(0.69, 0)] if args.course else [(v, k) for v in SPEEDS for k in LATER]
+    runs = [(COURSE_M_S, 0)] if args.course else [(v, k) for v in SPEEDS for k in LATER]
     after = '-' if args.after is None else str(args.after)
     work = [focus.Job('%s v%.2f +%d' % (os.path.basename(tree), v, k),
                       [sys.executable, '-X', 'utf8', os.path.abspath(__file__), '--one', tree, str(v), str(k), after,

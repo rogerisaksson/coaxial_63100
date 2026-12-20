@@ -68,6 +68,8 @@ def trials(seeds=SEEDS, suite='all'):
 #: spool, 40 ms for 50 rad/s and 60 for 100 at 20 ms passes. At 0.08 the raw
 #: plan struck its gates where the boards flew it whole.
 LAG_S = 0.02
+#: A flight is cut here, s; a page's pass, s; the ideal's passes, s, drawn, and a late one's, at this share of them.
+FLIGHT_S, FRAME_S, DRAWN_S, LATE_S, LATE = 150.0, 0.02, (0.01, 0.014, 0.02, 0.03), 0.05, 0.05
 
 #: The cost beside the laps' seconds: a propeller's tip nearer a gate's frame than MISS_M, s a
 #: metre - a 3.4 m gate's middle passed 0.67 m off, a 2.6 m window's 0.27 -; less than ROOM_M
@@ -201,8 +203,8 @@ def ideal(air, _room=BENCH, _left=1.0):
     sky, route, law = rotors.sky, aerobatics.routine(course.CARD), aerokin.fresh()
     rotors.top, rotors.spool = top, pull.slew(pull.I_MAX) / (size * clock)
     t, laps = 0.0, {}
-    while t < 150.0 * clock:
-        dt = clock * (0.05 if dice.random() < 0.05 else dice.choice((0.01, 0.014, 0.02, 0.03)))
+    while t < FLIGHT_S * clock:
+        dt = clock * (LATE_S if dice.random() < LATE else dice.choice(DRAWN_S))
         name, row = streams.asked(rotors, route, law, t, dt)
         if name == 'land' or sky.state()['hit']:
             break
@@ -240,8 +242,8 @@ def boards(air, room=BENCH, left=1.0):
         flight['cells'].update(left=left, volts=flightpack.open_volts(left))
         flight['air'], t, laps, soa, least = air, 0.0, {}, 0.0, 1.0
         whole = pull.thrust(pull.TOP)
-        while t < 150.0 and flight['stage'] != 'land' and not sky.hit:
-            for t, frame in view.passed(rotors, sky, route, law, flight, t, 0.02):
+        while t < FLIGHT_S and flight['stage'] != 'land' and not sky.hit:
+            for t, frame in view.passed(rotors, sky, route, law, flight, t, FRAME_S):
                 if flight['stage'] == 'lap':
                     laps.setdefault((route.get('lap') or {}).get('laps', 0), []).append(
                         (t, float(frame['at'][0]), frame['h'], float(frame['at'][2]),

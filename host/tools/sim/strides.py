@@ -2,6 +2,8 @@
 import functools
 import math
 
+from tools.sim import ALONG
+
 
 def _p(r, seg):
     return tuple(float(r['%s_%s' % (seg, axis)]) for axis in 'xyz')
@@ -65,7 +67,7 @@ def _drum(joint):
     from machine.body import drives
     parent, at = next((p, o) for n, p, o, *_m in drums.drums() if n == 'drive_' + joint)
     axis, half = (np.array(v, float) if i == 0 else v for i, v in enumerate(drums.AXES[joint]))
-    w = np.array([1.0, 0.0, 0.0]) if abs(axis[0]) < 0.9 else np.array([0.0, 1.0, 0.0])
+    w = np.array([1.0, 0.0, 0.0]) if abs(axis[0]) < ALONG else np.array([0.0, 1.0, 0.0])
     u = np.cross(axis, w)
     u /= np.linalg.norm(u)
     v = np.cross(axis, u)
@@ -109,7 +111,7 @@ def _thigh(dressed):
     ring = sorted(rings.items())
     crotch = -float(min(seat[0][:, 1])) - HIP_DROP
     out = []
-    for d in (crotch + (THIGH - crotch) * i / 11.0 for i in range(12)):
+    for d in (crotch + (THIGH - crotch) * i / RING_GAPS for i in range(RINGS)):
         (d0, r0), (d1, r1) = next(p for p in zip(ring, ring[1:]) if p[0][0] <= d <= p[1][0])
         out.append((d, r0 + (r1 - r0) * (d - d0) / (d1 - d0)))
     return tuple(out)
@@ -210,6 +212,10 @@ WALK = (
 #: A sole bears past BEARS_N: its landing and its lift are the rows either side of it, the one
 #: after holding HELD_S - the load flickers under it late in the stance.
 BEARS_N, HELD_S = 60.0, 0.1
+#: A foot bears the robot alone past this, N; toes slid back are read till they are this far ahead, m, or this long, s.
+ALONE_N, AHEAD_M, SLID_S = 250.0, 0.05, 0.6
+#: A thigh's rings from the crotch to the knee.
+RINGS, RING_GAPS = 12, 11.0
 
 
 def _held(rs, k, bears):
@@ -278,7 +284,7 @@ def _slips(rs):
             z0, back = _p(r, 'left_toes')[2], 0.0
             for n in rs[k + 1:]:
                 z = _p(n, 'left_toes')[2] - z0
-                if z > 0.05 or float(n['t']) - float(r['t']) > 0.6:
+                if z > AHEAD_M or float(n['t']) - float(r['t']) > SLID_S:
                     break
                 back = min(back, z)
             out.append(-back)
@@ -287,7 +293,7 @@ def _slips(rs):
 
 def _alone(rs):
     """The rows the left foot bears the robot alone."""
-    return [r for r in rs if float(r['left_load']) > 250.0 and float(r['right_load']) < BEARS_N]
+    return [r for r in rs if float(r['left_load']) > ALONE_N and float(r['right_load']) < BEARS_N]
 
 
 def _foot(r):

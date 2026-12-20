@@ -21,6 +21,8 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspa
 SCENES = ('play_walk', 'chair', 'bed', 'bed_rise', 'mattress')
 #: A manifold the robot's skin feels none of, N: MuJoCo's soft contact holds a resting hand at a few.
 FELT_N = 5.0
+#: The percentile an error is told by, beside its root mean square.
+P95 = 95
 
 
 def one(name):
@@ -43,7 +45,7 @@ def one(name):
     for k, manifold in enumerate(observer.MANIFOLDS):
         none = truth[:, k] < FELT_N
         line[manifold] = {'rms': round(float(np.sqrt((err[:, k] ** 2).mean())), 1),
-                          'p95': round(float(np.percentile(np.abs(err[:, k]), 95)), 1),
+                          'p95': round(float(np.percentile(np.abs(err[:, k]), P95)), 1),
                           'felt': round(float(truth[:, k].max()), 1),
                           'ghost': round(float(got[none, k].max()), 1) if none.any() else None}
     return line

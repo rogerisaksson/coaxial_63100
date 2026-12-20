@@ -33,13 +33,14 @@ import sys
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 
+from tools.sim import LOW_M
 from tools.sim.handovers import LANDED, planned, ran_special, run_specs, run_sweep
 from tools.sim.knobs import arranged, merged, parse_spec
 
 #: The window measured, s; a stance before a landing, s, the moment just before one and the time on from one.
 FROM_S, TO_S, STANCE_S, JUST_S, ON_S = 6.0, 12.0, 0.45, 0.05, 0.15
-#: The ankle ahead of its sole's middle, m (`leap.MIDDLE`); the least height the pendulum of the ZMP is taken at, m.
-MIDDLE_M, LOW_M = 0.031, 0.3
+#: The ankle ahead of its sole's middle, m (`leap.MIDDLE`).
+MIDDLE_M = 0.031
 #: A pass is counted where the hip asks past this, N m; the percentile the worst of a walk is told by.
 HIP_NM, WORST = 108.0, 99
 #: A sole rolls on its heel past this, rad; a landing's early third, and its middle ends, s.

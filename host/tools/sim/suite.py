@@ -31,6 +31,8 @@ from coaxial.model.blocks import numpy as np  # behind the OpenBLAS cap
 #: The robot's walk's settling, s, before rows are kept; a patch's row laid LAY_S in; a run's seconds; a
 #: row kept every ROW_S.
 SETTLE_S, LAY_S, SECONDS, ROW_S = 4.0, 3.0, 20.0, 0.01
+#: A schedule's bar is given this at the most, s.
+BAR_S = 1.4
 #: The robot's walk identified, a run's: the reference every take and patch is measured against.
 REFERENCE = os.path.join(os.path.dirname(HOST), 'build', 'dsp', 'robot_walk.json')
 #: The patches the converter writes.
@@ -260,7 +262,7 @@ def schedule(name='compile-omnidirectional-suite', also=lambda s: None, texts=No
         also(s)
 
     from tools.sim import scenarios
-    total = LAY_S + sum((st[2] - st[1]) * 1.4 for st in steps) + 4.0
+    total = LAY_S + sum((st[2] - st[1]) * BAR_S for st in steps) + 4.0
     rows, fell = played({}, {'twist': scenarios.WALK}, 'flat', total, both, texts)
     return plan, rows, fell
 

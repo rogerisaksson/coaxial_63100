@@ -21,6 +21,9 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspa
 COLUMNS = ('t com_y v_along v_up floor plane_l plane_r world_l world_r sole_l sole_r low_l low_r load_l load_r '
            'st_l st_r sw_l sw_r lead_l lead_r raise going fell')
 
+#: The rows go on this long past a fall, s.
+FALLEN_S = 0.3
+
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description=(__doc__ or '').splitlines()[0])
@@ -65,7 +68,7 @@ def main(argv=None):
             soles[0][1], soles[1][1], y[modal.LOWEST][0], y[modal.LOWEST][1], g['loads'][0], g['loads'][1],
             a[modal.STANCE][0], a[modal.STANCE][1], a[modal.SWINGS][0], a[modal.SWINGS][1], a[modal.LEAD][0], a[modal.LEAD][1],
             a[modal.RAISE], a[modal.GOING], '-' if s['fallen_at'] is None else '%.2f' % s['fallen_at']))
-        if s['fallen_at'] is not None and g['t'] - s['fallen_at'] > 0.3:
+        if s['fallen_at'] is not None and g['t'] - s['fallen_at'] > FALLEN_S:
             break
     return 0
 

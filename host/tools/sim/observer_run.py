@@ -46,6 +46,15 @@ VDC = 37.0
 I_LOOP_HZ = 2000.0
 PLL_HZ = 332.0
 V_INJ = 2.0
+#: How far the observer's first angle is off the rotor's, rad; injection's time to find the axis, and the rest after the
+#: polarity's pulses, s.
+OFF_RAD, INJECTED_S, RESTED_S = 0.3, 0.05, 0.02
+#: The handover's speeds, shares of the crossover's: injection fades from the first and is gone at the second.
+W_LO, W_HI = 0.7, 1.3
+#: The periods between the polarity's two pulses.
+POL_GAP = 40
+#: The q currents the speed is swept by, A, and the one the PLL's bandwidths are swept at, Hz.
+SWEPT_A, HELD_A, SWEPT_HZ = (5.0, 10.0, 20.0, 35.0, 45.0, 50.0, 58.0), 35.0, (60.0, 150.0, PLL_HZ, 600.0, 1200.0, 2500.0)
 
 
 def spin(params, iq, seconds=0.35, vdc=VDC, pll_hz=PLL_HZ, noise=0.02,
@@ -61,14 +70,14 @@ def spin(params, iq, seconds=0.35, vdc=VDC, pll_hz=PLL_HZ, noise=0.02,
     #: a hard start read as "the observer is bad at 40 A". `steady` counts
     #: only once the rotor is past w_hi.
     worst, steady, reached = [0.0], [0.0], [False]
-    settled = int(0.05 / H.TS)
+    settled = int(INJECTED_S / H.TS)
 
     def track(k, dd, mm):
         if k <= settled:
             return
         err = abs(H.wrap_pi(dd.state()['theta_hat'] - mm.theta))
         worst[0] = max(worst[0], err)
-        if abs(mm.omega) > 1.3 * x['omega_e']:
+        if abs(mm.omega) > W_HI * x['omega_e']:
             reached[0] = True
             steady[0] = max(steady[0], err)
     try:
@@ -78,25 +87,25 @@ def spin(params, iq, seconds=0.35, vdc=VDC, pll_hz=PLL_HZ, noise=0.02,
                  inj_volts=V_INJ, inj_periods=1,
                  eps_gain=H.eps_gain(V_INJ, m.ld0, m.lq),
                  i_max=80.0, i_trip=140.0,
-                 w_lo=0.7 * x['omega_e'], w_hi=1.3 * x['omega_e'],
+                 w_lo=W_LO * x['omega_e'], w_hi=W_HI * x['omega_e'],
                  **H.loop_gains(params.r, params.ld, I_LOOP_HZ),
                  **H.pll_gains(pll_hz, 2 * H.TS))
         d.setpoints(id_ref=0.0, iq_ref=0.0)
-        d.set_theta(2.0 + 0.3)
+        d.set_theta(2.0 + OFF_RAD)
         d.mode(H.SENSORLESS)
-        H.run(d, m, 0.05, vdc=vdc, noise=noise)      # injection finds the axis
+        H.run(d, m, INJECTED_S, vdc=vdc, noise=noise)      # injection finds the axis
 
         # Polarity pulses: the pi ambiguity injection cannot resolve.
         theta_hat = d.state()['theta_hat']
-        d.setpoints(pol_volts=6.0, pol_periods=8, pol_gap=40)
+        d.setpoints(pol_volts=6.0, pol_periods=8, pol_gap=POL_GAP)
         d.mode(H.POLARITY)
-        H.run(d, m, (2 * 8 + 2 * 40 + 4) * H.TS, vdc=vdc, noise=noise)
+        H.run(d, m, (2 * 8 + 2 * POL_GAP + 4) * H.TS, vdc=vdc, noise=noise)
         s = d.state()
         flipped = s['pol_neg'] > s['pol_pos']
         d.set_theta(theta_hat + math.pi if flipped else theta_hat)
         d.setpoints(pol_volts=0.0, pol_periods=0, pol_gap=0)
         d.mode(H.SENSORLESS)
-        H.run(d, m, 0.02, vdc=vdc, noise=noise)      # settle after the pulse
+        H.run(d, m, RESTED_S, vdc=vdc, noise=noise)      # settle after the pulse
         d.setpoints(iq_ref=iq)
         tripped = H.run(d, m, seconds, vdc=vdc, noise=noise, watch=track)
         s = d.state()
@@ -127,7 +136,7 @@ def sweep_speed(params, lib):
     print('%-5s %8s %8s %8s %9s %9s  %s'
           % ('iq A', 'rpm', 'f_e Hz', 'PWM/rev', 'start deg', 'run deg',
              'lock'))
-    for iq in (5.0, 10.0, 20.0, 35.0, 45.0, 50.0, 58.0):
+    for iq in SWEPT_A:
         g = spin(params, iq, lib=lib)
         print('%-5.0f %8.0f %8.1f %8.1f %9.2f %9.2f  %s'
               % (iq, g['rpm'], g['f_e'],
@@ -140,11 +149,11 @@ def sweep_speed(params, lib):
 
 def sweep_bandwidth(params, lib):
     """How aggressive is too aggressive: the PLL swept, the rest held."""
-    print('the PLL at %.0f A of q current, everything else held\n' % 35.0)
+    print('the PLL at %.0f A of q current, everything else held\n' % HELD_A)
     print('%-9s %9s %9s %9s  %s'
           % ('PLL Hz', 'start deg', 'run deg', 'rpm', 'lock'))
-    for hz in (60.0, 150.0, 332.0, 600.0, 1200.0, 2500.0):
-        g = spin(params, 35.0, pll_hz=hz, lib=lib)
+    for hz in SWEPT_HZ:
+        g = spin(params, HELD_A, pll_hz=hz, lib=lib)
         print('%-9.0f %9.2f %9.2f %9.0f  %s'
               % (hz, g['worst_deg'], g['steady_deg'], g['rpm'],
                  'yes' if g['locked'] else 'LOST'))

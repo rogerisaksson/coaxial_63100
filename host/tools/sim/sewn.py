@@ -31,6 +31,9 @@ SEAM, SAME_M, SHARE = 16, 0.0005, 0.1
 #: 30 mm across keeps two corners. A body stands HEIGHT_M tall where none is told: a shop's
 #: mannequin's.
 PITCH_M, HEIGHT_M = 0.014, 1.75
+#: A body's bands by their heights, shares of its own: where a leg parts from a leg, and where none does, the right way
+#: up; its toes' under this, its ankles' from here to a tenth.
+TOP, SHINS, TOES, ANKLES = (0.8, 0.9), (0.1, 0.2), 0.03, 0.05
 
 
 def pieces(path):
@@ -114,9 +117,9 @@ def stood(corners, height):
 
     def parted(low, high):                     # the widest gap across between two heights: a leg from a leg
         return float(np.diff(np.sort(corners[(y > low) & (y < high), wide])).max(initial=0.0))
-    raised = np.eye(3)[up] * (-1.0 if parted(0.8, 0.9) > parted(0.1, 0.2) else 1.0)
+    raised = np.eye(3)[up] * (-1.0 if parted(*TOP) > parted(*SHINS) else 1.0)
     y = y if raised[up] > 0.0 else 1.0 - y
-    toes = corners[y < 0.03, deep].mean() - corners[(y > 0.05) & (y < 0.1), deep].mean()
+    toes = corners[y < TOES, deep].mean() - corners[(y > ANKLES) & (y < 0.1), deep].mean()
     ahead = np.eye(3)[deep] * (1.0 if toes > 0.0 else -1.0)
     out = corners @ np.stack([np.cross(raised, ahead), raised, ahead], 1)
     out -= (np.median(out[:, 0]), out[:, 1].min(), np.median(out[:, 2]))

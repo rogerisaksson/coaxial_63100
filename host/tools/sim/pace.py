@@ -47,12 +47,16 @@ import time
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 
 from tools.sim import ticks  # noqa: E402
+from tools.sim import RUN_S  # noqa: E402
+from tools.sim.told import LAIN_S, OUT_S, SAT_S  # noqa: E402
 from tools.sim.calls import Calls  # noqa: E402 - `tools` before numpy: OpenBLAS held to the relay's kernels (`tools.dev.arithmetic`)
 
 #: W's twist; a sit or a lie held this long once there, s.
 WALK, HELD_S = (0.69, 0.0, 0.0), 3.0
 #: The sampler's period, s; the functions a profile lists, by own and by inclusive share.
 SAMPLE_S, LISTED = 0.0005, 24
+#: The interpreter's threads change over this many times a sample.
+SWITCHED_X = 5.0
 #: Set once an errand's first second has passed (`warmed`). Before it the robot's cold start - its laying, its
 #: imports a tenth of a profile's samples, the robot's first looks, its planner's first answer, cold caches -,
 #: after it the robot's hot pace: its line tells each apart (its seconds hot, its tail cold: laid in, the
@@ -166,20 +170,20 @@ def _walk(r):
 def _door(r):
     from machine.world import room
     r.tell(say='exit_door')
-    r.go(30.0, lambda q: float(q.s['g']['world'].data.qpos[2]) > room.TO)
+    r.go(OUT_S, lambda q: float(q.s['g']['world'].data.qpos[2]) > room.TO)
 
 
 def _chair(r):
     from machine.world import room
     r.tell(say='sit_chair', at=room.CHAIR_AT)
-    r.go(25.0, lambda q: q.doing() == 'seated')
+    r.go(SAT_S, lambda q: q.doing() == 'seated')
     r.go(HELD_S)
 
 
 def _bed(r):
     from machine.world import room
     r.tell(say='lie_bed', at=room.BED_AT)
-    r.go(30.0, lambda q: q.doing() == 'bed_rest')
+    r.go(LAIN_S, lambda q: q.doing() == 'bed_rest')
     r.go(HELD_S)
 
 
@@ -333,7 +337,7 @@ def sampled(fn):
             inclusive.update(set(stack))
             ticks.sampled(stack)
     switch = sys.getswitchinterval()
-    sys.setswitchinterval(SAMPLE_S / 5.0)
+    sys.setswitchinterval(SAMPLE_S / SWITCHED_X)
     sampler = threading.Thread(target=sample, daemon=True)
     sampler.start()
     try:
@@ -409,7 +413,7 @@ def relayed(names):
     (`focus.relay`'s bench: the robot's own above normal, the host's other loads under them), alone - the robot's
     pace is wall time, and a job beside it, with its four processes apart, takes its cores -, in order."""
     from tools.dev import focus
-    jobs = [focus.Job(name, [sys.executable, '-X', 'utf8', os.path.abspath(__file__), name], 1.5, 900.0, 'alone')
+    jobs = [focus.Job(name, [sys.executable, '-X', 'utf8', os.path.abspath(__file__), name], 1.5, RUN_S, 'alone')
             for name in names]
     got = {job.name: (text or '').strip().splitlines()[-1:] for job, text, _code, _s in focus.relay(jobs, bench=True)}
     return [(name, (got.get(name) or ['%-6s no line' % name])[0]) for name in names]

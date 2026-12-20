@@ -25,6 +25,10 @@ MOVING_M_S, STILL_M_S, STILL_S = 0.3, 0.05, 0.5
 ARMS = ('left_shoulder', 'right_shoulder', 'left_elbow', 'right_elbow')
 #: A sit or a lie held this long before its rise, s.
 HELD_S = 3.0
+#: How long an errand is given to its goal, s: seated, lying, out of the door; a walk's, once it moves.
+SAT_S, LAIN_S, OUT_S, WALKED_S = 25.0, 30.0, 30.0, 5.0
+#: A sidestep is one past this, m/s; a turn past this, rad.
+ASIDE_M_S, TURNED_RAD = 0.2, 0.3
 
 
 class Run:
@@ -167,7 +171,7 @@ def errand_walk():
     r = Run()
     r.tell(twist=WALK)
     went = r.go(3.0, moving)
-    r.go(5.0)
+    r.go(WALKED_S)
     return 'W from a stand: moving at %s s, %d flips, %s' % (went, r.flips, _arms(r, 2.0)), r
 
 
@@ -200,7 +204,7 @@ def errand_sidestep():
 
     def aside(q):
         v = q.s['g']['est']['vel']
-        return abs(float(v[0]) * math.cos(hd) - float(v[2]) * math.sin(hd)) > 0.2
+        return abs(float(v[0]) * math.cos(hd) - float(v[2]) * math.sin(hd)) > ASIDE_M_S
     side = r.go(3.0, aside)
     return 'A from a stand: aside past 0.2 m/s at %s s, %d flips' % (side, r.flips), r
 
@@ -211,7 +215,7 @@ def errand_turn():
     r.go(2.0)
     h0 = r.s['g']['heading']
     r.tell(twist=TURN)
-    turned = r.go(3.0, lambda q: abs(q.s['g']['heading'] - h0) > 0.3)
+    turned = r.go(3.0, lambda q: abs(q.s['g']['heading'] - h0) > TURNED_RAD)
     return 'W and D walking: turned 0.3 rad at %s s, %d flips' % (turned, r.flips), r
 
 
@@ -247,7 +251,7 @@ def errand_chair_errand():
     r = Run(room=True)
     t0 = r.t
     r.tell(say='sit_chair', at=room.CHAIR_AT)
-    seated = r.go(25.0, doing('seated'))
+    seated = r.go(SAT_S, doing('seated'))
     r.go(HELD_S)
     return 'clicked the chair: seated at %s s, %s' % (seated, _arms(r, t0)), r
 
@@ -257,7 +261,7 @@ def errand_bed_errand():
     r = Run(room=True)
     t0 = r.t
     r.tell(say='lie_bed', at=room.BED_AT)
-    lying = r.go(30.0, doing('bed_rest'))
+    lying = r.go(LAIN_S, doing('bed_rest'))
     r.go(HELD_S)
     return 'clicked the bed: lying at %s s, %s' % (lying, _arms(r, t0)), r
 
@@ -267,7 +271,7 @@ def errand_door():
     r = Run(room=True)
     t0 = r.t
     r.tell(say='exit_door')
-    out = r.go(30.0, lambda q: float(q.s['g']['world'].data.qpos[2]) > room.TO)
+    out = r.go(OUT_S, lambda q: float(q.s['g']['world'].data.qpos[2]) > room.TO)
     return 'told the door: out at %s s, %s' % (out, _arms(r, t0)), r
 
 
@@ -295,7 +299,8 @@ def ran(name, laid=None):
 def _relayed(names):
     """Each scenario its own process on the relay's batons (`focus.relay`), its lines in order."""
     from tools.dev import focus
-    jobs = [focus.Job(name, [sys.executable, '-X', 'utf8', os.path.abspath(__file__), name], 1.5, 900.0, None)
+    from tools.sim import RUN_S
+    jobs = [focus.Job(name, [sys.executable, '-X', 'utf8', os.path.abspath(__file__), name], 1.5, RUN_S, None)
             for name in names]
     got = {job.name: (text or '').strip().splitlines()[-1:] for job, text, _code, _s in focus.relay(jobs)}
     for name in names:

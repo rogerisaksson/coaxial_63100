@@ -22,6 +22,8 @@ sys.path[:0] = [HOST, os.path.join(HOST, 'tests')]
 
 #: test_tick's tolerances: the law's arrays and numbers, the solve's.
 LAW_TOL, SOLVE_TOL = 1e-9, 1e-5
+#: Half a pass, s: the one nearest a moment; the passes the two stand, and the bed's errand, s.
+HALF_PASS_S, STOOD, LAIN_S = 5e-4, 900, 8.2
 
 
 def nudge(x, ulps, rng):
@@ -92,7 +94,7 @@ def main(argv=None):
         mats.clear()
         real(g, dt)
         one = '/'.join(calls)
-        if args.at is not None and abs(float(g['t']) - args.at) < 5e-4 and mats:
+        if args.at is not None and abs(float(g['t']) - args.at) < HALF_PASS_S and mats:
             told_matrix(*mats[0])
         calls.clear()
         real(g2, dt)
@@ -113,14 +115,14 @@ def main(argv=None):
         twin(s1['g'])
         twin(s2['g'])
         pair[:] = [s1['g'], s2['g']]
-        for _ in range(900):
+        for _ in range(STOOD):
             worker.stepped(s1)
         r1, r2 = told.Run('bed_behind'), told.Run('bed_behind')
         twin(r1.s['g'])
         twin(r2.s['g'])
         pair[:] = [r1.s['g'], r2.s['g']]
         r1.tell(say='lie_bed')
-        r1.go(8.2)
+        r1.go(LAIN_S)
     finally:
         motion.control = real
         within.qp.solve = solve0

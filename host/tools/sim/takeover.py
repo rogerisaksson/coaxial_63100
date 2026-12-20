@@ -21,6 +21,8 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspa
 #: The keys held, s: WA taking the robot over, W before it hands back; the stand after a takeover, s; an errand at
 #: most, s.
 TAKE_S, WALK_S, STAND_S, LIMIT_S = 1.0, 1.5, 4.0, 40.0
+#: A run's commit on the relay, GB.
+RUN_GB = 0.4
 #: Each case's moments, s: into the errand's walk (`taken`), after the robot's keys are let go (`handed`).
 ATS = {'taken': (0.5, 1.5), 'handed': (0.0, 0.4)}
 
@@ -89,7 +91,8 @@ def one(x, z, yaw, case, at):
 def _relayed(argvs):
     """Each run its own process on the relay's batons (`focus.relay`): their rows."""
     from tools.dev import focus
-    jobs = [focus.Job('takeover_%d' % k, [sys.executable, '-X', 'utf8', os.path.abspath(__file__)] + a, 0.4, 900.0, None)
+    from tools.sim import RUN_S
+    jobs = [focus.Job('takeover_%d' % k, [sys.executable, '-X', 'utf8', os.path.abspath(__file__)] + a, RUN_GB, RUN_S, None)
             for k, a in enumerate(argvs)]
     lines = [[ln for ln in (text or '').splitlines() if ln.startswith('{')] for _job, text, _code, _s in focus.relay(jobs)]
     return [dict(json.loads(ln[-1])) if ln else dict(result='crashed') for ln in lines]

@@ -30,6 +30,12 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspa
 FRAME_S, REPEAT_S = 0.05, 0.033
 WORDS = ('w', 'w', 'w', 'wa', 'wd', 'a', 'd', 's', 'q', 'e', 'wq', 'we')
 HELD_S, PAUSE_S = (0.4, 3.0), (0.3, 1.5)
+#: How often a word is F, a share of them, and how long its errand is given, s.
+ERRANDS, ERRAND_S = 0.08, 30.0
+#: Deeper into a thing by this is told anew, m; a W held that moved the robot less than this is stuck, m.
+DEEPER_M, STUCK_M = 0.02, 0.05
+#: The wall a second of a session may take on the relay, s.
+WALL_X = 20.0
 #: Where staged cases are kept.
 STAGED = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'ail_staged')
 
@@ -38,9 +44,9 @@ def script(seed, seconds):
     """[(word, s)] a seed's session: holds and pauses, an 'f' now and then."""
     rng, out, t = random.Random(seed), [], 0.0
     while t < seconds:
-        word = 'f' if rng.random() < 0.08 else rng.choice(WORDS)
+        word = 'f' if rng.random() < ERRANDS else rng.choice(WORDS)
         held = rng.uniform(*HELD_S) if word != 'f' else 0.1
-        out += [(word, held), ('', rng.uniform(*PAUSE_S) if word != 'f' else 30.0)]
+        out += [(word, held), ('', rng.uniform(*PAUSE_S) if word != 'f' else ERRAND_S)]
         t += held + out[-1][1]
     return out
 
@@ -143,7 +149,7 @@ def drive(seed, seconds, eyes=False, words=None, trace=None, keyboard=False, roo
                     gap, name = _near(lodge, (float(g['world'].data.qpos[0]), float(g['world'].data.qpos[2])),
                                       figure.WIDE_HALF)
                     # on an errand or in a stunt the robot's thing is its own to reach and sit or lie on (permeable)
-                    if -gap > deepest + 0.02 and g.get('_errand') is None and g.get('active_entry') not in se2.STUNT_MODES:
+                    if -gap > deepest + DEEPER_M and g.get('_errand') is None and g.get('active_entry') not in se2.STUNT_MODES:
                         deepest = -gap
                         faults.append({'kind': 'into', 't': round(t, 2), 'detail': '%.2f m into %s on %r' % (-gap, name, word)})
                     if trace and trace[0] <= t <= trace[1]:
@@ -161,7 +167,7 @@ def drive(seed, seconds, eyes=False, words=None, trace=None, keyboard=False, roo
             # W refused short of a thing is the robot's cocoon's (`machine.way.cocoon`), not stuck
             if word == 'w' and held >= 2.0 and s['fallen_at'] is None and cocoon.refused(
                     g, (se2.WALK_SPEED, 0.0, 0.0))[0] and math.hypot(
-                    float(g['world'].data.qpos[0]) - x0[0], float(g['world'].data.qpos[2]) - x0[1]) < 0.05:
+                    float(g['world'].data.qpos[0]) - x0[0], float(g['world'].data.qpos[2]) - x0[1]) < STUCK_M:
                 faults.append({'kind': 'stuck', 't': round(float(g['t']), 2), 'detail': 'W held %.1f s, no way made' % held})
                 end = 'stuck'
                 break
@@ -196,7 +202,7 @@ def _relayed(calls, jobs):
     from tools.dev import focus
     here = os.path.dirname(os.path.abspath(__file__))
     work = [focus.Job(label, [sys.executable, '-X', 'utf8', '-c', 'import json, sys; sys.path.insert(0, %r); import ail; '
-                              'print("AIL " + json.dumps(ail.drive(*%r)))' % (here, args)], timeout=60.0 + 20.0 * args[1])
+                              'print("AIL " + json.dumps(ail.drive(*%r)))' % (here, args)], timeout=60.0 + WALL_X * args[1])
             for label, args in calls]
     by_name = dict(calls)
     for job, text, _code, _seconds in focus.relay(work, batons=jobs):

@@ -10,7 +10,11 @@ import math
 import os
 from typing import Any
 
+from coaxial.graphics import card
 from coaxial.model.blocks import numpy as np
+
+#: A minute's milliseconds.
+MINUTE_MS = 60000.0
 
 _MODS: dict[str, Any] = {}
 
@@ -18,7 +22,7 @@ _MODS: dict[str, Any] = {}
 def _gpu_enabled(gpu=None):
     if gpu is not None:
         return bool(gpu)
-    return os.environ.get('COAXIAL_GPU', '1').strip().lower() not in ('0', 'false', 'no', 'cpu')
+    return os.environ.get(card.ENV, '1').strip().lower() not in ('0', 'false', 'no', 'cpu')
 
 
 def xp(gpu=None):
@@ -140,5 +144,5 @@ def fit_line(t, a, gpu=None):
     sd = math.sqrt(float(da @ da) / (n - 1))
     rsd = math.sqrt(float(res @ res) / (n - 1))
     p2p = float(av.max() - av.min())
-    return m, p2p, slope * 60000.0, sd, rsd
+    return m, p2p, slope * MINUTE_MS, sd, rsd
 

@@ -50,6 +50,12 @@ CLOSE, BLOCK, STEP = 0.02, 4, 0.2
 HAS, FOREIGN, SHARE = 0.05, 0.04, 0.5
 #: The view the robot is measured in, cells, and its ink's classes' colours as a picture's map.
 CELLS = (220, 100)
+#: How far a view is drawn, of the robot's reach (`gynoid.render`'s).
+REACH_X = 1.4
+#: The percentile of its dots a picture's white is read at; the least share of a class that is told.
+WHITE, SHOWN = 95.0, 0.005
+#: The sheet's ground, and the variable that names the pictures' folder.
+SHEET, PICTURES_ENV = (24, 24, 28), 'COAXIAL_ROBOTS'
 INKS = {'dark': (40, 40, 48), 'grey': (128, 128, 136), 'light': (236, 236, 240), 'red': (230, 40, 40), 'yellow': (240, 220, 40),
         'green': (60, 220, 60), 'blue': (60, 110, 240), 'magenta': (240, 60, 200)}
 #: What of the robot is its head: a part by its name's start or its segment.
@@ -60,7 +66,7 @@ def pictures():
     """The pictures of robots beside the tree: COAXIAL_ROBOTS' folder's, else those under
     robot/ beside the figure the robot wears (`likeness.FOUND`); none where there are none."""
     from coaxial.graphics import likeness
-    folder = os.environ.get('COAXIAL_ROBOTS') or (
+    folder = os.environ.get(PICTURES_ENV) or (
         os.path.join(os.path.dirname(os.path.dirname(likeness.FOUND)), 'robot') if likeness.FOUND else '')
     return sorted(path for kind in ('*.jpg', '*.jpeg', '*.png') for path in glob.glob(os.path.join(folder, kind)))
 
@@ -136,12 +142,12 @@ def drawn(like=None, see=None, cells=CELLS, yaw=0.0):
     who = gynoid.body(False, see, like if not see else None, not see)
     pos, norm = who.pose(t_posed())
     looked = gynoid.looked(cells[0], cells[1], yaw, 0.0, 1.0, (0.0, 0.0))
-    whole = fsaa.raster_mesh(pos, norm, who.uv, who.materials, who.index, *looked, gynoid.REACH * 1.4)[0]
+    whole = fsaa.raster_mesh(pos, norm, who.uv, who.materials, who.index, *looked, gynoid.REACH * REACH_X)[0]
     head_v = np.zeros(len(pos), bool)
     for (name, parent, *_rest), (lo, hi) in zip(who.parts, who.spans):
         head_v[lo:hi] = name.startswith(HEAD) or parent == 'head'
     body_tris = who.index[~head_v[who.index[:, 0]]]
-    body = fsaa.raster_mesh(pos, norm, who.uv, who.materials, body_tris, *looked, gynoid.REACH * 1.4)[0]
+    body = fsaa.raster_mesh(pos, norm, who.uv, who.materials, body_tris, *looked, gynoid.REACH * REACH_X)[0]
     rgb = np.zeros((cells[1] * DOTS_Y, cells[0] * DOTS_X, 3))
     for r, row in enumerate(ansi.parse('\n'.join(lines))):
         for c, (ch, fg, _bg) in enumerate(row[:cells[0]]):
@@ -183,7 +189,7 @@ def classed(rgb, mask):
     """Each dot's class's place in CLASSES, -1 where it is none of `mask`'s: by its hue where it
     has one, else by how bright it is of the picture's own white - its dots' 95th of a hundred."""
     high, low = rgb.max(axis=2), rgb.min(axis=2)
-    white = float(np.percentile(high[mask], 95.0)) if mask.any() else 1.0
+    white = float(np.percentile(high[mask], WHITE)) if mask.any() else 1.0
     bright, sat = np.minimum(high / max(white, 1e-6), 1.0), (high - low) / np.maximum(high, 1e-6)
     r, g, b = rgb[..., 0], rgb[..., 1], rgb[..., 2]
     hue = np.degrees(np.arctan2(np.sqrt(3.0) * (g - b), 2.0 * r - g - b)) % 360.0
@@ -272,7 +278,7 @@ def alike(robot, told=None):
 
 
 def said(name, got):
-    shares = ' '.join('%s %.2f' % (key, got['palette'][key]) for key in CLASSES if got['palette'][key] >= 0.005)
+    shares = ' '.join('%s %.2f' % (key, got['palette'][key]) for key in CLASSES if got['palette'][key] >= SHOWN)
     return '  %-12s air %.3f  edge %.3f  girth %.3f  %s' % (name, got['air'], got['edge'], got['girth'], shares)
 
 
@@ -281,7 +287,7 @@ def _sheet(shown, path):
     and, under that, as its classes' inks."""
     from PIL import Image
     tall = max(rgb.shape[0] for _n, rgb, _m in shown)
-    sheet = Image.new('RGB', (sum(rgb.shape[1] + 8 for _n, rgb, _m in shown), 2 * tall + 8), (24, 24, 28))
+    sheet = Image.new('RGB', (sum(rgb.shape[1] + 8 for _n, rgb, _m in shown), 2 * tall + 8), SHEET)
     at = 0
     for _name, rgb, mask in shown:
         kind, _bright = classed(rgb, mask)

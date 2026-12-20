@@ -23,7 +23,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspa
 
 from machine.world import floor as fl
 from machine.texts import takes
-from tools.sim import stunts
+from tools.sim import WOBBLE_RAD, stunts
 from tools.sim.player import KEYS, PLAYS, SHOVE_S, SHOVES, STOP, WALK, played
 from tools.sim.staged import PLAYED_S, STUNTS
 
@@ -82,6 +82,11 @@ SCENARIOS.update({'play_' + n: ('flat', *played(k), 'stands', None) for n, k in 
 
 #: A shove's fall that is no failure: the robot's head onto the floor slower than this, m/s (`player.SHOVES`).
 FALL_M_S = 1.0
+#: A shove's run, s; a shove past this may fell the robot, N; the span its last speed is read over, s.
+SHOVED_S, FELLING_N, LAST_S = 9.0, 150, 0.05
+#: The percentile a run's jerk is told by; the share of its weight its soles bear once it has risen; how often a
+#: recording's writer is asked whether it is done.
+JERK_PERCENTILE, RISEN, ASKED = 99, 0.8, 200
 
 SCENARIOS.update({key: (scene, plan, (PLAYED_S if start is None else start) + ref['seconds'] + STILL_S, 'stunt', key)
                   for key, (_take, scene, plan, start, _signature) in STUNTS.items()
@@ -151,7 +156,7 @@ def ran(name, wobble=0.0, laid=None, texts=None, record=None):
         yaw = math.radians(way)
         plan = ([(0.5, {'twist': WALK})] if gait == 'walk' else []) + [
             (at, {'push': (n * math.sin(yaw), 0.0, n * math.cos(yaw)), 'seconds': SHOVE_S})]
-        scene, seconds, goal, aim = 'flat', 9.0, 'held', n
+        scene, seconds, goal, aim = 'flat', SHOVED_S, 'held', n
     else:
         scene, plan, seconds, goal, aim = SCENARIOS[name]
     if record:
@@ -233,13 +238,13 @@ def ran(name, wobble=0.0, laid=None, texts=None, record=None):
            'went': round(float(t[-1, 3] - t[0, 3]), 3), 'rose': round(float(t[-1, 2] - t[0, 2]), 3),
            'rolled': round(abs(math.degrees(math.atan2(2.0 * (qw * qz + qx * qy),
                                                        math.hypot(1.0 - 2.0 * (qy * qy + qz * qz), 2.0 * (qx * qz - qw * qy))))), 1),
-           'speed': round(float(np.linalg.norm(t[-1, 1:4] - t[-51, 1:4]) / 0.05), 3),
+           'speed': round(float(np.linalg.norm(t[-1, 1:4] - t[-51, 1:4]) / LAST_S), 3),
            'bore': {kd: round(v, 2) for kd, v in bore.items()}, 'ended': {kd: round(v) for kd, v in end.items()},
            'touched': {kd: round(v) for kd, v in most.items() if kd not in ('floor', 'soles')},
            'on_soles': round(sum(s['g']['loads']) / weight, 2), 'head_hit': hit,
            'sigma_min': round(sigma_min, 4), 'scale_min': round(scale_min, 3),
            'shrunk': shrunk_n, 'qacc_max': round(qacc_max, 1),
-           'jerk': cut(lambda j: np.percentile(j, 99)), 'jerk_peak': cut(np.max),
+           'jerk': cut(lambda j: np.percentile(j, JERK_PERCENTILE)), 'jerk_peak': cut(np.max),
            'refused': s.get('refused')}
     if goal == 'stunt':
         # a told stunt judged to where a program of the robot's joints began after its window opened (`began`, kept
@@ -259,7 +264,7 @@ def judged(out):
         return (not out.get('refused') and stunts.met(out['moved'], stunts.reference()[aim], STUNTS[aim][4])
                 and (out['head_hit'] is None or out['head_hit'] < FALL_M_S))
     if goal == 'held':
-        return out['stood'] or (aim > 150 and out['head_hit'] is not None and out['head_hit'] < FALL_M_S)
+        return out['stood'] or (aim > FELLING_N and out['head_hit'] is not None and out['head_hit'] < FALL_M_S)
     if not out['stood']:
         return False
     if goal == 'met':
@@ -278,7 +283,7 @@ def judged(out):
     if goal == 'refused':
         return out['stood'] and aim in (out['refused'] or '')
     if goal == 'sat':
-        return out['bore'].get(aim, 0.0) >= HELD_S and out['on_soles'] >= 0.8
+        return out['bore'].get(aim, 0.0) >= HELD_S and out['on_soles'] >= RISEN
     return True
 
 
@@ -289,7 +294,7 @@ def ended(s):
     from machine.process import watch
     scope = (s.get('recording') or {}).get('scope')
     watch.recorded(s, None)
-    for _ in range(200):
+    for _ in range(ASKED):
         if scope is None or not scope.pending:
             break
         time.sleep(0.1)
@@ -315,7 +320,7 @@ def main(argv=None):
         return 0
     from tools.dev import focus
     names = args.names or (list(SCENARIOS) + [n for n in SHOVES if args.shoves and n.split('_')[1] == args.shoves])
-    wobbles = (0.0, 2e-4, -2e-4) if args.wobbles else (0.0,)
+    wobbles = (0.0, WOBBLE_RAD, -WOBBLE_RAD) if args.wobbles else (0.0,)
     names = [n if w == 0.0 else '%s@%+g' % (n, w) for n in names for w in wobbles]
     jobs = [focus.Job(n, [sys.executable, '-X', 'utf8', os.path.abspath(__file__), '--one', n.split('@')[0],
                           '--wobble', n.split('@')[1] if '@' in n else '0'], timeout=900.0) for n in names]
