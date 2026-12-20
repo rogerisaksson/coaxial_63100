@@ -7,8 +7,9 @@ Every offline suite is to run on every platform; a row here is one that does not
 its reason and its way off the list (tests/test_spread.py); a suite's tolerance, pin or check is never loosened to
 keep it from here. Measured on arm64 Linux (Neoverse V3 and N2, GCC 13) and arm64 macOS (M1, GCC 15), each once.
 """
-from tools.dev.suites_named import (CONTROLLER, DAQ_API, DOCKS, ERRANDS, GAZE, HOTSWAP, LEAP, NATIVE, NATIVE_BODY, NATIVE_SYSID, ORTHO, SCENARIOS, SE3_GRIP, SIGHT, VECTORIZED,
-                                    VIEWS_BUILT, VIEWS_DEMO, VIEWS_FRONT, VIEWS_JITTER, VIEWS_KITTY, VIEWS_STUTTERS)
+from tools.dev.suites_named import (CONTROLLER, DAQ_API, DOCKS, ERRANDS, GAZE, HOTSWAP, LEAP, NATIVE, NATIVE_BODY,
+                                    NATIVE_SYSID, ORTHO, SCENARIOS, SE3_GRIP, SIGHT, VECTORIZED, VIEWS_BUILT, VIEWS_DEMO,
+                                    VIEWS_FRONT, VIEWS_JITTER, VIEWS_KITTY, VIEWS_STUTTERS)
 from tools.dev.suites_views import DRAWN
 
 #: The platforms beside the reference (`tools.dev.spread`): arm64 Linux, the robot's C for SVE2; arm64 macOS, NEON;
