@@ -18,6 +18,10 @@ import numpy as np
 #: depth (taken where a sleeve as deep as the first finds no room under the shell) and the boss's width about it, mm:
 #: four 0.4 mm walls a side, what a printed boss needs to hold the insert's knurls.
 INSERTS = {'M2': (3.2, 4.0, 3.0, 6.4), 'M3': (4.0, 5.7, 4.0, 7.2)}
+#: A screw cut straight into the print where no insert's boss finds room, in the same form: its pilot bore, the
+#: depth it bites (the insert's) and the boss's width, mm; known(form: a thread formed in a plastic boss: the pilot
+#: 0.8 of the thread, the boss twice the thread wide).
+TAPPED = {'M2': (1.6, 4.0, 4.0, 4.0), 'M3': (2.4, 5.7, 5.7, 6.0)}
 #: How far a boss is sunk into the frame for the print to fuse it, how far its root flares out (at 45 deg), and the
 #: floor left under the insert's bore, mm.
 SUNK_MM, FLARE_MM, FLOOR_MM = 1.0, 1.2, 1.0
@@ -214,17 +218,33 @@ def _strut(sc, way, top_at, stack, size):
     return None
 
 
+def _stood(sc, axis, depth, stack, spec):
+    """A boss under the screw (`axis`: its spot, its ring, its way in; `depth`: how far down its ring the shell's
+    underside lies, and the point there on the axis): a post or a strut for the insert of INSERTS, else, where the
+    insert's boss finds no room, one for the screw cut straight into the print (TAPPED), told 'tapped'; as _post's
+    and _strut's, or None."""
+    (at, ring, way), (top, top_at) = axis, depth
+    size = INSERTS[spec]
+    made = _post(sc, ring, way, top, top_at, stack, size) or _strut(sc, way, top_at, stack, size)
+    if made is not None:
+        return made
+    size = TAPPED[spec]
+    made = _post(sc, _ring(at, -way, size[3]), way, top, top_at, stack, size) or _strut(sc, way, top_at, stack, size)
+    return None if made is None else (*made[:4], 'tapped')
+
+
 def laid(panels, spots, groups):
     """({frame panel: [(tri, colour)] of the bosses stood on it, m}, the bosses' CAD solids mm, {'stood': bosses
     stood, 'posts': those of them on the screw's own axis, 'struts': those on a strut, 'short': those on a strut
-    whose sleeve takes the short insert, 'tall_mm': the bosses' lengths (least, median, most), 'on': {base: bosses
+    whose sleeve takes the short insert, 'tapped': those whose screw is cut into the print (TAPPED), 'tall_mm': the bosses' lengths (least, median, most), 'on': {base: bosses
     on it}, 'left': {screw index: {'panel': its shell panel, 'why': why no boss stands under it}}, 'spots': the
     screws' spots told apart, 'elsewhere': {panel: the screws seated in a panel that is no shell of the head, which
     get none here}}) of the screws `spots` ((point m, way out, size)) that sit in the head's shell of `panels`
     (`groups` as face_rebuilt.sorted_panels; a spot told twice counts once): each is seated (_seated), given a post
-    on its own axis where one stands free (_post), else a sleeve on a strut (_strut)."""
+    on its own axis where one stands free (_post), else a sleeve on a strut (_strut), for an insert, else for the
+    screw cut into the print (_stood)."""
     sc = _scene(panels, groups)
-    grown, solids, left, on, tall_all, kinds = {}, [], {}, {}, [], {'posts': 0, 'struts': 0, 'short': 0}
+    grown, solids, left, on, tall_all, kinds = {}, [], {}, {}, [], {'posts': 0, 'struts': 0, 'short': 0, 'tapped': 0}
     done, other = np.zeros((0, 3)), {}
     for k, (point, out, spec) in enumerate(spots):
         at, way, size = np.asarray(point, float) * 1e3, -np.asarray(out, float) / np.linalg.norm(out), INSERTS[spec]
@@ -239,7 +259,7 @@ def laid(panels, spots, groups):
             left[k] = {'panel': owner, 'why': 'no underside of the shell found about the screw'}
             continue
         top_at = at - way * _OUT_MM + way * top
-        made = _post(sc, ring, way, top, top_at, stack, size) or _strut(sc, way, top_at, stack, size)
+        made = _stood(sc, (at, ring, way), (top, top_at), stack, spec)
         if made is None:
             left[k] = {'panel': owner, 'why': 'no spot of the frame within %.0f mm that a post or a strut reaches free' % SEARCH_MM}
             continue

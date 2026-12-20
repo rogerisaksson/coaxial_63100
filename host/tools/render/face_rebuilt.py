@@ -297,9 +297,9 @@ def _said(res):
         print("nothing written: the head's panels do not pass")
         return 1
     told = res['bosses']
-    print("bosses under the shell's screws: %d stood (%d posts, %d on struts, %d of those with the short insert), %s mm long (least, median, most); "
-          '%d of the %d screws in the shell left without' % (told['stood'], told['posts'], told['struts'] + told['short'], told['short'], told['tall_mm'],
-                                                             len(told['left']), told['stood'] + len(told['left'])))
+    print("bosses under the shell's screws: %d stood (%d posts, %d on struts, %d of those with the short insert, %d with the screw cut into the print), "
+          '%s mm long (least, median, most); %d of the %d screws in the shell left without'
+          % (told['stood'], told['posts'], told['struts'] + told['short'], told['short'], told['tapped'], told['tall_mm'], len(told['left']), told['stood'] + len(told['left'])))
     kit = res['kit']
     print('%d panels, %d left open, %d plates, %.1f g, %.1f h; over the bed: %s' % (kit['panel_count'], len(kit['open_edge_panels']), kit['plate_count'],
                                                                                  kit['total_mass_g'], kit['total_print_hours'], kit['over_bounds'] or 'none'))

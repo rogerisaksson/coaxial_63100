@@ -53,3 +53,10 @@ def test_the_head_is_drawn_and_its_camera_found(report):
                  'laid in the front picture and through that camera, give the camera back: its way within 0.05 deg, the screws laid within 0.1 px, ten mirrored pairs',
                  max(near_spot) < 0.3 and off_way < 0.05 and solved['rms_px'] < 0.1 and solved['pairs'] == 20 and solved['twins'] == 10,
                  (near_spot, off_way, solved['rms_px'], solved['pairs'], solved['twins']))
+    from tools.render import face_bosses as fbs
+    real = lambda t: [(tri * 1e-3, grey) for tri in t]  # noqa: E731
+    tight = {'plate': (real(box((-20, -20, 20), (20, 20, 22))), 'porcelain_white'), 'cranial_liner': (real(box((-20, -20, 0), (20, 20, 2))), 'carbon_structural'),
+             'eye_oled_display': (real(box((2.8, -20, 8), (20, 20, 19))), 'electronic_oled')}
+    _grown, tapped, said_t = fbs.laid(tight, [((0.0, 0.0, 0.022), (0.0, 0.0, 1.0), 'M2')], {'head': ['plate'], 'neck': [], 'frame': ['cranial_liner', 'eye_oled_display']})
+    report.check("a screw 2.8 mm from a bought display's edge, where an insert's boss (3.2 mm about its axis) finds no room, is cut into a narrower boss of its own on the liner",
+                 said_t['stood'] == 1 and said_t['tapped'] == 1 and not said_t['left'] and len(tapped) == 1 and tapped[0].isValid(), said_t)
