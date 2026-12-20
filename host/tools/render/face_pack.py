@@ -55,7 +55,7 @@ def _snug_fresh(fit):
 
 def pack_plates_maxrects(items, printer):
     """`items` [(name, its triangles as it stands, m, (across, deep, tall) m)] laid on as many of `printer`'s plates as they
-    take, off the corner no plate may use; a piece no plate holds lies alone at its plate's margin."""
+    take, off the corner no plate may use; a piece no plate holds is laid at a new one's margin, past its bed."""
     bx, by, _bz = (1e-3 * float(v) for v in printer['bed_mm'])
     ex, ey = (1e-3 * float(v) for v in printer['exclude_mm'])
     gap, mar = 1e-3 * float(printer['gap_mm']), 1e-3 * float(printer['margin_mm'])
