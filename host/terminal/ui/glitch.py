@@ -16,6 +16,8 @@ _TOKEN = re.compile(r'(\x1b\[[0-9;]*m)|(.)', re.S)
 SNOW = '\u2801\u2802\u2804\u2840\u2880\u2820\u2810\u2808\u28c0\u28e4\u28f6\u28ff\u2847\u28b8'
 HOT = ((255, 64, 96), (64, 255, 220), (255, 255, 255), (120, 90, 255))
 TEAR, SNOWS, SLIDES = 4, 0.2, 0.35
+#: The share of a snowed row's cells that turn to snow.
+FLAKES = 0.6
 
 
 def cells(line):
@@ -50,7 +52,7 @@ def torn(old, new, k, seed=0):
         roll = rng.random()
         if roll < SNOWS * heat:
             ink = '\x1b[38;2;%d;%d;%dm' % rng.choice(HOT)
-            row = [(ink, rng.choice(SNOW)) if rng.random() < 0.6 else c for c in row]
+            row = [(ink, rng.choice(SNOW)) if rng.random() < FLAKES else c for c in row]
         elif roll < (SNOWS + SLIDES) * heat and row:
             n = min(len(row) - 1, rng.randint(1, TEAR))
             row = [('', ' ')] * n + row[:-n] if rng.random() < 0.5 else row[n:] + [('', ' ')] * n

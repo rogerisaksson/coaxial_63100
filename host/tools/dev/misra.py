@@ -313,8 +313,12 @@ def raised(before, after):
             for r, n in sorted(c.items(), key=_rule) if n > old.get(p, {}).get(r, 0) and not deviated(p, r)]
 
 
+#: Where a rule that is no MISRA number is laid in a row: past MISRA's last chapter, Power of 10's after all of them.
+OTHERS = 99
+
+
 def _rule(item):
-    return tuple(int(x) for x in item[0].split('.')) if item[0][0].isdigit() else (99, item[0])
+    return tuple(int(x) for x in item[0].split('.')) if item[0][0].isdigit() else (OTHERS, item[0])
 
 
 def text(version, table):

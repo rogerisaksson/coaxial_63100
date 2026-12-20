@@ -34,6 +34,8 @@ TUNING = {'LLAMA_ARG_CACHE_RAM': '0', 'LLAMA_ARG_CTX_CHECKPOINTS': '0', 'OLLAMA_
 NAMES = ('ollama app', 'ollama', 'llama-server')
 #: How long a stopped daemon's port takes to let go before one is started again, s; a tag asked between tries, s.
 SETTLE_S, RETRY_S = 0.7, 2.0
+#: How long one window may take to answer that the environment changed, ms: one that hangs is passed by.
+TOLD_MS = 5000
 HOME = os.environ.get('LOCALAPPDATA', '') if WINDOWS else os.path.expanduser(os.path.join('~', '.ollama'))
 LOG = os.path.join(HOME, 'Ollama', 'server.log') if WINDOWS else os.path.join(HOME, 'logs', 'server.log')
 MARKER = os.path.join(HOME, 'Ollama', 'coaxial-tuning.txt') if WINDOWS else os.path.join(HOME, 'coaxial-tuning.txt')
@@ -100,7 +102,7 @@ def persisted(name, value):
     with winreg.OpenKey(winreg.HKEY_CURRENT_USER, 'Environment', 0, winreg.KEY_SET_VALUE) as key:
         winreg.SetValueEx(key, name, 0, winreg.REG_SZ, value)
     broadcast, settingchange, abortifhung = 0xFFFF, 0x001A, 0x0002   # HWND_BROADCAST, WM_SETTINGCHANGE, SMTO_
-    ctypes.windll.user32.SendMessageTimeoutW(broadcast, settingchange, 0, 'Environment', abortifhung, 5000,
+    ctypes.windll.user32.SendMessageTimeoutW(broadcast, settingchange, 0, 'Environment', abortifhung, TOLD_MS,
                                              ctypes.byref(ctypes.c_ulong()))
     return True
 

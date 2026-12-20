@@ -36,6 +36,9 @@ HUMANOID, AIRCRAFT = os.path.join(LISP, 'humanoid'), os.path.join(LISP, 'aircraf
 MOTION, EXAMPLES = os.path.join(HUMANOID, 'motion.lisp'), os.path.join(HUMANOID, 'examples.lisp')
 #: The static solver's modules a build and a craft are both solved by: a source of each compiled table.
 _SOLVER = tuple(os.path.join(HERE, 'solver', m + '.py') for m in ('drivetrain', 'inertia', 'loops', 'contacts'))
+#: ... and a craft's own, its air's under solver/ and its airframe's under aircraft/; the library's tables that are no part's.
+_AERO, _SOLVED = 'aero.py', 'solved.py'
+_MATERIALS, _CONTROL, _WORLD = 'materials.toml', 'control.toml', 'world.toml'
 #: Classification schema following the gynoid_<morphology>_<scale> convention:
 #: - gynoid_ectomorph_petite: Small-framed and fine-boned (waif/gamine, < 165 cm); yields an
 #:   extremely low limb moment of inertia, but minimal joint volume forces tendon-driven
@@ -150,8 +153,8 @@ def robot_sources(name=ROBOT):
 def craft_sources(spec: str | None = None):
     """All `.toml` and static solver files governing aircraft and drones (`crafts.toml` + library + solver)."""
     p = os.path.abspath(spec) if spec else os.path.abspath(CRAFTS)
-    return library_sources() + (p, constants.__file__, os.path.join(HERE, 'solver', 'aero.py'), *_SOLVER,
-                                os.path.join(HERE, 'aircraft', 'solved.py'))
+    return library_sources() + (p, constants.__file__, os.path.join(HERE, 'solver', _AERO), *_SOLVER,
+                                os.path.join(HERE, 'aircraft', _SOLVED))
 
 
 _BODY_MODS = ('mechatronics', 'figure', 'linkage', 'skeleton', 'structural', 'guards',
@@ -307,14 +310,14 @@ def primary_inverter(rbt=None, lib=None) -> str:
 
 def materials():
     """Structural laminates, metals, stock carbon tubes and thermal material constants (`materials.toml`)."""
-    return toml(os.path.join(LIBRARY, 'materials.toml'))
+    return toml(os.path.join(LIBRARY, _MATERIALS))
 
 
 def control():
     """The control design's targets, stated once for every machine (`control.toml`): a loop's damping ratio,
     the phase its delays may take, its factors over a motion, a fall and an outer loop, its observer's over
     it and the excursion its authority is judged at."""
-    return toml(os.path.join(LIBRARY, 'control.toml'))
+    return toml(os.path.join(LIBRARY, _CONTROL))
 
 
 def laminate_j_k(inv, mat) -> float:
@@ -350,7 +353,7 @@ def fan_curve(inv, hs, amb: float) -> tuple[float, float, float]:
 
 def environment(name: str | None = ROBOT):
     """Physical environment, atmosphere, contact solver, flight pack and weather (`world.toml`)."""
-    base = toml(os.path.join(LIBRARY, 'world.toml'))
+    base = toml(os.path.join(LIBRARY, _WORLD))
     over = robot(name).get('world') if name else None
     return _merged(base, over) if isinstance(over, dict) else dict(base)
 

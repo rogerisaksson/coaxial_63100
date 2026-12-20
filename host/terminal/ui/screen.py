@@ -550,6 +550,8 @@ def say(state, text, detail=''):
 
 #: A board hiccup as a view sees it: one list, for every view and bench tool.
 QUIET = (NoReplyError, RigError, DeviceStateError)
+#: Between two asks of a link that fell silent, s (`steady`).
+ASK_AGAIN_S = 0.15
 
 
 def steady(fn, *args, **kwargs):
@@ -559,7 +561,7 @@ def steady(fn, *args, **kwargs):
         try:
             return fn(*args, **kwargs)
         except QUIET:
-            time.sleep(0.15)
+            time.sleep(ASK_AGAIN_S)
     return None
 
 

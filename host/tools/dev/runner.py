@@ -19,8 +19,8 @@ from tools.dev.suites import (ARITHMETIC, EMULATOR, EMULATOR_GROUPS, LIVE, LIVE_
                               STRUCTURES, alone, asked)
 from tools.dev.suites_failed import FAILED_FIRST
 
-#: A run's table, a row a shard.
-SUMMARY = 'summary.csv'
+#: A run's table, a row a shard; a shard's own, by its job's name.
+SUMMARY, SHARD_CSV = 'summary.csv', '%s.csv'
 
 #: Per-run directory of shard CSVs outside the git worktree (`.../coaxial_63100/runs`).
 RUNS_DIR = os.path.join(os.path.dirname(LEDGER), 'runs')
@@ -134,10 +134,13 @@ def _extra_for(name, args, tags, live_sections):
     return extra
 
 
+#: s a suite runs at most: the live models' - a model's turns, the robot's loop's errands -, the rest's.
+LIVE_MOST_S, MOST_S = 1200, 300
+
+
 def _timeout(name):
-    """s a suite runs at most: the live models' 1200 - a model's turns, the robot's loop's errands -, the rest
-    300."""
-    return 1200 if name in (LIVE, LIVE_GYNOID) else 300
+    """s a suite runs at most: LIVE_MOST_S the live models', MOST_S the rest."""
+    return LIVE_MOST_S if name in (LIVE, LIVE_GYNOID) else MOST_S
 
 
 #: A job's limit over the seconds its suite is expected to take (`limit`).
@@ -264,7 +267,7 @@ def _write_shard_csv(dirs, job, out, parsed):
     p, fail, s = tally[:3] if tally is not None else (0, 1, 0)
     with contextlib.suppress(OSError):
         for d in dirs:
-            with open(os.path.join(d, '%s.csv' % slug), 'w', encoding='utf-8', newline='') as f:
+            with open(os.path.join(d, SHARD_CSV % slug), 'w', encoding='utf-8', newline='') as f:
                 w = csv.writer(f)
                 w.writerow(['job', 'test', 'status', 'seconds', 'detail'])
                 for test, status, detail in rows:

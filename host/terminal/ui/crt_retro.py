@@ -25,6 +25,8 @@ CORNER_GAIN = 0.44
 #: A row's tear: the least strength that shows, the stress in alarm that tears by itself and its strength, the rows' hops
 #: a second, the strength from which two rows tear.
 TEAR_QUIET, TEAR_STRESS, TEAR_STRESS_AMP, TEAR_HZ, TEAR_TWO_ROWS = 0.05, 0.85, 0.45, 30.0, 0.55
+#: Rows from one tick's tear to the next one's, wrapped at the picture's height: no two in turn near each other.
+TEAR_STRIDE = 17
 #: The narrowest menu, cells, with a bus down its side; the three packets' rows a second, the second's head start.
 BUS_MIN_COLS = 40
 BUS_ROWS_S, BUS_ROWS_S_2, BUS_ROWS_S_3, BUS_LEAD = 5.2, 3.7, 4.4, 0.45
@@ -124,7 +126,7 @@ def apply_h_tear(rows, t: float, rng, clear_fn, free: bytearray, stride: int, pa
     if amp <= 0.0 or height < 8 or len(rows[0].text) < 24:
         return 0.0
     tick = int(t * TEAR_HZ)
-    r0 = 2 + ((tick * 17 + (3 if is_alarm else 1)) % max(1, height - 4))
+    r0 = 2 + ((tick * TEAR_STRIDE + (3 if is_alarm else 1)) % max(1, height - 4))
     band_rows = (r0,) if amp < TEAR_TWO_ROWS else (r0, min(height - 2, r0 + 1))
     shift = 1 if (tick & 1) == 0 else -1
     edge_sty = pal['jolt'] if is_alarm else _corner_style(0, prof)

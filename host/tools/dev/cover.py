@@ -39,6 +39,10 @@ PY_DATA = os.path.join(WHERE, 'python.cov')
 PY_JSON = os.path.join(WHERE, 'python.json')
 C_JSON = os.path.join(WHERE, 'c.json')
 RUN_JSON = os.path.join(WHERE, 'run.json')
+#: What the Debug build's compiler was told for each source, as cmake lays it in the build's folder.
+DATABASE = 'compile_commands.json'
+#: The page's running text, columns at the most: the README's own.
+WRAP = 80
 
 #: The firmware's hand-written C, by directory: the portable cores, comms/, the board layer.
 FIRMWARE = ('boot', 'comms', 'ctrl', 'daq', 'drive', 'filter', 'modbus', 'shtp', 'thermal',
@@ -189,7 +193,7 @@ def target_only(c):
         every += [os.path.relpath(p, REPO).replace('\\', '/') for p in glob.glob(where)]
     alone = sorted(name for name in every if name not in c)
     gcc = arm_gcc()
-    database = os.path.join(REPO, 'build', 'Debug', 'compile_commands.json')
+    database = os.path.join(REPO, 'build', 'Debug', DATABASE)
     if not alone or gcc is None or not os.path.exists(database):
         return {}
     gcov = re.sub(r'gcc(\.exe)?$', r'gcov\1', gcc)
@@ -337,7 +341,7 @@ def markdown():
                         'offline run (`host/tools/dev/run_tests.py --offline`), the Python under '
                         'coverage.py, the C under gcov. ST\'s generated code - CubeMX\'s core/, '
                         'startup and cmake/stm32cubemx/, the HAL - is not counted.'
-                        % ran['commit'], 80)
+                        % ran['commit'], WRAP)
     out += ['', '| Code | Lines | Covered |', '| --- | ---: | ---: |',
             '| **Host**: host/\'s Python, the emulation\'s C | %d | **%.1f %%** |'
             % (both['host'][0], _share(*both['host'])),
@@ -347,13 +351,13 @@ def markdown():
     if outcomes:
         out += [''] + textwrap.wrap('Conditions in the firmware\'s C the host builds, each outcome shown to decide '
                                     'its decision alone (MC/DC, gcc\'s `-fcondition-coverage`): %d of %d, '
-                                    '**%.1f %%**.' % (shown, outcomes, _share(outcomes, shown)), 80)
+                                    '**%.1f %%**.' % (shown, outcomes, _share(outcomes, shown)), WRAP)
     if ran['total']:
         _all, passed, skipped, failed = ran['total']
         suites = sum(1 for row in ran['suites'] if row[1] is None or row[1] or row[2])
         out += [''] + textwrap.wrap('%d checks in %d suites: %d passed, %d failed; %d skipped, '
                                     'a board\'s.' % (passed + failed, suites, passed, failed,
-                                                     skipped), 80)
+                                                     skipped), WRAP)
     out += ['', '<details><summary>Each suite, each part</summary>', '',
             '| Suite | What it holds | Checks | Failed | s |',
             '| --- | --- | ---: | ---: | ---: |']
@@ -379,7 +383,7 @@ def markdown():
     if alone:
         out += [''] + textwrap.wrap('Built for the target only, none of their lines run here '
                                     '(the bench\'s conformance suite is theirs): %s.'
-                                    % ', '.join('`%s`' % name for name in alone), 80)
+                                    % ', '.join('`%s`' % name for name in alone), WRAP)
     return out + ['', '</details>']
 
 

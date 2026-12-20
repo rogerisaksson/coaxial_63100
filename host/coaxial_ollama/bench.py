@@ -26,6 +26,8 @@ from machine.rig import links
 
 #: The tool that asks each port whether the board is there.
 FIND_BOARD = os.path.join('tools', 'target', 'find_board.py')
+#: The weights read into the file cache (tools/dev); the model's client on the board; this bench's own shell, in host/.
+WARM, CHAT, SHELL = 'warm_model.py', 'dbg.py', 'board_chat.ps1'
 
 HOST = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 #: The tag this bench was built on, where the machine cannot be measured.
@@ -158,7 +160,7 @@ def cleared(model, args):
 def loaded(model, layers, args):
     """The weights warmed into the file cache and `model` loaded at this bench's context: False where ollama's
     install lacks its runner - a load that can never work -, said."""
-    warmed = in_host(os.path.join('tools', 'dev', 'warm_model.py'), model, '--auto', capture_output=True, text=True)
+    warmed = in_host(os.path.join('tools', 'dev', WARM), model, '--auto', capture_output=True, text=True)
     for line in (warmed.stdout + warmed.stderr).splitlines():
         say('ok' if warmed.returncode == 0 else 'warn', 'warm', line)
     knobs = dict({'num_ctx': args.num_ctx, 'temperature': 0.0}, **({'num_gpu': layers} if layers is not None else {}))
@@ -253,7 +255,7 @@ def talked(exe, model, layers, args):
         for question in args.ask or [None]:
             subprocess.run([exe, 'run', model] + ([question] if question else []), cwd=HOST)
         return
-    call = ['dbg.py', '-m', model, '-t', args.tools, '--num-ctx', str(args.num_ctx), '--keep-alive', args.keep_alive]
+    call = [CHAT, '-m', model, '-t', args.tools, '--num-ctx', str(args.num_ctx), '--keep-alive', args.keep_alive]
     call += ['--confirm'] if args.confirm else []
     call += ['--simulated'] if args.simulated else ['--no-board'] if args.no_board else ['--port', args.port]
     call += ['--num-gpu', str(layers)] if layers is not None else []
@@ -271,7 +273,7 @@ def main(argv=None):
     if args.new_window and os.name == 'nt':
         rest = [w for w in (sys.argv[1:] if argv is None else argv) if w != '--new-window']
         subprocess.Popen(['powershell', '-NoExit', '-ExecutionPolicy', 'Bypass', '-File',
-                          os.path.join(HOST, 'board_chat.ps1'), *rest], creationflags=subprocess.CREATE_NEW_CONSOLE)
+                          os.path.join(HOST, SHELL), *rest], creationflags=subprocess.CREATE_NEW_CONSOLE)
         return 0
     print('\ncoaxial_63100 bench prompt', flush=True)
     exe = daemon.ollama()

@@ -26,6 +26,14 @@ ON_S, OFF_S = 0.4, 0.34
 AFTERGLOW = {'spinner': (118, 224, 232), 'nostromo': (96, 236, 148), 'amber': (248, 174, 58)}
 #: Each stage's end, of the whole: on - the dot, the line drawn out; off - folded, the line drawn in.
 DOT, LINE, FOLDED, GONE = 0.15, 0.4, 0.6, 0.85
+#: On, past LINE: the picture whole from WHOLE of the switch, its unfolding done at UNFOLDED of the way there.
+WHOLE, UNFOLDED = 0.98, 0.85
+#: The phosphor's gain as it warms: COLD at the line, WARMING more by the end, and an overshoot of OVER at its crest,
+#: risen from OVER_FROM of the way and gone OVER_FOR later.
+COLD, WARMING, OVER, OVER_FROM, OVER_FOR = 0.48, 0.52, 0.12, 0.55, 0.45
+#: Off: the beam's gain as the picture folds into one line, over its own; how far the line's flanks fade to black as it
+#: is drawn in; the dot's flanks' fade, from and more by the end.
+BLOOM, FLANK_FADE, HALO_FROM, HALO_MORE = 0.45, 0.35, 0.45, 0.55
 #: A frame's period, s: the console's refresh.
 FRAME_S = 1.0 / 60.0
 #: The shell's text as the tube shows it, grey; the beam's white.
@@ -45,7 +53,7 @@ def seen():
         _fields_ = [('size', wintypes._COORD), ('cursor', wintypes._COORD), ('attributes', wintypes.WORD),
                     ('window', wintypes.SMALL_RECT), ('largest', wintypes._COORD)]
     kernel32 = ctypes.windll.kernel32
-    out, info = kernel32.GetStdHandle(-11), Info()
+    out, info = kernel32.GetStdHandle(-11), Info()             # known(Win32's STD_OUTPUT_HANDLE)
     if not kernel32.GetConsoleScreenBufferInfo(out, ctypes.byref(info)):
         return []
     w = info.window
@@ -124,12 +132,12 @@ def on_frame(shell, lines):
             return _line(under, 0.0, width, height)
         if u < LINE:
             return _line(under, _smooth((u - DOT) / (LINE - DOT)), width, height)
-        if u >= 0.98:
+        if u >= WHOLE:
             return list(lines[:height])
-        frac = (u - LINE) / (0.98 - LINE)
-        s = _smooth(min(1.0, frac / 0.85))
-        # Warm phosphor ramp from 0.48 up to subtle 1.12 incandescent peak, settling to 1.0.
-        gain = 0.48 + 0.52 * _smooth(frac) + 0.12 * math.sin(math.pi * max(0.0, (frac - 0.55) / 0.45))
+        frac = (u - LINE) / (WHOLE - LINE)
+        s = _smooth(min(1.0, frac / UNFOLDED))
+        # a warm ramp to a crest a little over, settling to 1
+        gain = COLD + WARMING * _smooth(frac) + OVER * math.sin(math.pi * max(0.0, (frac - OVER_FROM) / OVER_FOR))
         warmed = [_scale_ansi(row, gain) for row in lines]
         return _unfolded(warmed, under, s, width, height)
     return frame
@@ -168,15 +176,15 @@ def off_frame(lines):
         under = [' ' * width] * height
         if u < FOLDED:
             k = _smooth(u / FOLDED)
-            # Deflection collapse concentrates beam energy: luminance blooms +45% into the center line.
-            bright = [_scale_ansi(row, 1.0 + 0.45 * k) for row in lines]
+            # the deflection's collapse packs the beam's energy: the picture blooms into the centre line
+            bright = [_scale_ansi(row, 1.0 + BLOOM * k) for row in lines]
             return _unfolded(bright, under, 1.0 - k, width, height)
         if u < GONE:
             k = _smooth((u - FOLDED) / (GONE - FOLDED))
-            return _line_glow(under, 1.0 - k, width, height, WHITE, _mix(glow, BLACK, 0.35 * k))
+            return _line_glow(under, 1.0 - k, width, height, WHITE, _mix(glow, BLACK, FLANK_FADE * k))
         k = _smooth((u - GONE) / (1.0 - GONE))
         core = _mix(WHITE, glow, min(1.0, k * 2.0)) if k < 0.5 else _mix(glow, BLACK, (k - 0.5) * 2.0)
-        halo = _mix(glow, BLACK, min(1.0, 0.45 + 0.55 * k))
+        halo = _mix(glow, BLACK, min(1.0, HALO_FROM + HALO_MORE * k))
         return _line_glow(under, 0.0, width, height, core, halo)
     return frame
 

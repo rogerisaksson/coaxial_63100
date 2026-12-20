@@ -20,6 +20,8 @@ MODELS = ('gemma4:e4b',)
 #: The warm load and every ask alike - another num_ctx reloads the weights; the prompt 963 tokens.
 #: A page killed before `release` frees its model after KEEP; the prompt bar's / warms it anew.
 NUM_CTX, KEEP = 4096, '5m'
+#: A row's clause in the prompt, characters at the most: every op's is sent with every ask, NUM_CTX holding them all.
+CLAUSE = 110
 
 
 def _names(path, timeout):
@@ -66,7 +68,7 @@ def command(row):
 def _brief(text):
     """First clause of a catalog row's `said` text, trimmed for the model's prompt."""
     head = text.split('. ')[0].split('; ')[0].strip()
-    return head[:110].rstrip(' ,:-') if len(head) > 110 else head
+    return head[:CLAUSE].rstrip(' ,:-') if len(head) > CLAUSE else head
 
 
 def plan(text, doing, name, rows=None, timeout=60.0):
