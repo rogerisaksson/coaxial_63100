@@ -42,25 +42,34 @@ def stated():
     return mechatronics.robot().get('trunk', {}).get('yoke') == 'frame'
 
 
+def drawn(parts):
+    """`parts` [(name, its triangles)] as a key holds them: each one's name and its triangles to the micrometre."""
+    import numpy as np
+    return [part for name, tris in sorted(parts, key=lambda row: row[0]) if tris
+            for part in (name, np.round(np.array([t for t, _c in tris], float), 6).tobytes())]
+
+
+def hips():
+    """[(link and name, triangles)] of the hips' links as they are drawn (`hip_clamped.links`)."""
+    from tools.render import hip_clamped
+    return [('%s %s' % (link, name), tris) for link, got in hip_clamped.links().items() for name, tris in got.items()]
+
+
 def _sources():
     """The text of every module the room is worked out of, a fingerprint of the build's spec beside, and what
     they draw - the hips' links and the chest at rest, each part's triangles to the micrometre: a part another
     module draws for them moves the room as well, and its text is not among these."""
     import inspect
     import pathlib
-    import numpy as np
     from machine.body import mechatronics
     from tools.render import hip_clamped, hip_frame, hip_laid, knee_clamped, shoulder_shaped, trunk_clamped
     from tools.render import trunk_laid, trunk_rods, trunk_yokes
     mods = (hip_clamped, hip_frame, hip_laid, knee_clamped, shoulder_shaped, trunk_clamped, trunk_laid, trunk_rods,
             trunk_yokes, roomed)
-    parts = [('%s %s' % (link, name), tris) for link, got in hip_clamped.links().items() for name, tris in got.items()]
-    parts += [('%s %s' % key, tris) for key, tris in trunk_clamped.moved().items()]
-    drawn = [part for name, tris in sorted(parts, key=lambda row: row[0]) if tris
-             for part in (name, np.round(np.array([t for t, _c in tris], float), 6).tobytes())]
     own = (box, _drummed, _posed, _filling, _work)
     return [pathlib.Path(inspect.getfile(m)).read_bytes() for m in mods] + [inspect.getsource(f) for f in own] + [
-        H_M, AIR_M, ROLLS, PITCHES, PAD_M, UNDER_M, STEP_M, SLICE_M, SEEN_M, mechatronics.cache_id(), repr(mechatronics.robot())] + drawn
+        H_M, AIR_M, ROLLS, PITCHES, PAD_M, UNDER_M, STEP_M, SLICE_M, SEEN_M, mechatronics.cache_id(), repr(mechatronics.robot())] + drawn(
+            hips() + [('%s %s' % key, tris) for key, tris in trunk_clamped.moved().items()])
 
 
 def box():

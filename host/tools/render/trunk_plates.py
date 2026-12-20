@@ -143,17 +143,18 @@ def _raster():
 
 
 def _sources():
-    """What the plates are worked out of: every module they read, the build's spec and the constants."""
+    """What the plates are worked out of: every module they read, the hips as those draw them (the boards'
+    and the motors' models stand beside the tree or do not), the build's spec and the constants."""
     import inspect
     import pathlib
     from machine.body import mechatronics
     from tools.render import hip_clamped, hip_frame, hip_laid, knee_clamped, roomed, trunk_clamped, trunk_laid
-    from tools.render import trunk_rods, trunk_yokes
+    from tools.render import trunk_rods, trunk_room, trunk_yokes
     mods = (hip_clamped, hip_frame, hip_laid, knee_clamped, roomed, trunk_clamped, trunk_laid, trunk_rods, trunk_yokes)
     own = (_sectors, _runs, told, _box, stack, _raster, _weighed, _stacked, _work)
     return [pathlib.Path(inspect.getfile(m)).read_bytes() for m in mods] + [inspect.getsource(f) for f in own] + [
         AIR_M, BIN_M, GAP_DEG, REACH_M, GRIP_M, GRIP_WEIGHT, MARGINAL, LEAST_M, PIXEL_M, AXIS_M, STEP_M, ROUND_UP_M,
-        mechatronics.cache_id(), repr(mechatronics.robot())]
+        mechatronics.cache_id(), repr(mechatronics.robot())] + trunk_room.drawn(trunk_room.hips())
 
 
 @functools.lru_cache(maxsize=None)

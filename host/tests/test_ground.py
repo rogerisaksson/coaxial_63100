@@ -160,6 +160,7 @@ def test_wave7_c_kernels_match_python(report):
 def test_fsaa_braille_and_gpu_cpu_parity(report):
     """4x RGSS (4-rooks) Braille FSAA and GPU/CPU lighting parity hold across materials and crafts."""
     import numpy as np
+    from coaxial.errors import RigError
     from coaxial.graphics import card, engine, fsaa, gpu, lit, quadcopter, shapes
     from tools.cores import raster as c_raster, raster_draw
     if c_raster.ensure() is None:
@@ -285,7 +286,7 @@ def test_fsaa_braille_and_gpu_cpu_parity(report):
         try:
             lr.raster(p_q, n_q, u_q, m_q, np.array([[0, 1, 2]], np.int32),
                       np.eye(3), f_small, centre=(0.0, 0.0, 0.0), reach=1.0)
-        except Exception:
+        except RigError:
             closed_err = True
         report.check('GPU LitRaster and stand.warm serialize concurrent resize and reject closed raster',
                      not errs and closed_err, (errs, closed_err))

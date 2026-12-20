@@ -80,8 +80,8 @@ def samples(tone, core):
 
 
 #: A fit's start: how strongly the tone parts its first cells (from, to, drawn at random), a point's share of the cell it
-#: falls in, and what all the cells share.
-PARTED_LEAST, PARTED_MOST, OWN, SPREAD = 0.3, 2.0, 0.98, 0.02
+#: falls in, and what all the cells share; the least spread a plate's tones are parted by: one of a single tone has none.
+PARTED_LEAST, PARTED_MOST, OWN, SPREAD, TONE_LEAST = 0.3, 2.0, 0.98, 0.02, 1e-9
 
 
 def em(xy, tone, k, start):
@@ -89,7 +89,7 @@ def em(xy, tone, k, start):
     cost, rms tones off the cells' own, the gates k x 3, the cells' tones k x 3; both affine in (x, y, 1))."""
     rng, n = np.random.default_rng(start), len(xy)
     a = np.c_[xy, np.ones(n)]
-    feat = np.c_[xy, (tone - tone.mean()) / tone.std() * rng.uniform(PARTED_LEAST, PARTED_MOST)]
+    feat = np.c_[xy, (tone - tone.mean()) / max(tone.std(), TONE_LEAST) * rng.uniform(PARTED_LEAST, PARTED_MOST)]
     mid = feat[rng.choice(n, k, replace=False)]
     lab = np.zeros(n, int)
     for _ in range(6):

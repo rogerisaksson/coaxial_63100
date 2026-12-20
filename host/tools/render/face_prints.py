@@ -14,9 +14,8 @@ import numpy as np  # noqa: E402
 
 from tools.cores import ROBOT_VAR  # noqa: E402
 from tools.render import csg, face_built, face_calibration as fcal, face_cranium as fc, face_honeycomb as fh, face_laid as fl  # noqa: E402
-from tools.render import face_print_opt as fpo, prints as pr, solids  # noqa: E402
+from tools.render import face_print_opt as fpo, solids  # noqa: E402
 
-PLATE_M, TALL_M, CORNER_M, AIR_M = pr.PLATE_M, pr.TALL_M, pr.CORNER_M, pr.AIR_M
 write_3mf = fpo.write_3mf
 #: How far off the midplane a screw stands at least to have a twin laid on the other side, m: the head's, the jaw's, the
 #: neck's. One nearer is the middle's own.
