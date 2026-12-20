@@ -68,6 +68,10 @@ OVER = _ST['over']
 #: row may be what gives one - `row(route, now)` - where its setpoints are not a figure's but
 #: a line's (`aircraft.course`); what it holds itself it leaves in the route's `holds`.
 CARD = quad.MANIFEST['routines']['quadcopter']
+#: The quad's sweep along the runway (`sweep.opened`, as the helicopter's `SWEEP`): three trips out at 3 m
+#: and back low, no faster than the line's bends and the quad's sphere let it - 19.5 m/s on the straights -,
+#: the third leg out pirouetting. A flip or a roll at that speed turned the quad 115 degrees: none on its legs.
+SWEEP = (math.inf, 3, ((187.0, 1.2, (('turn', 140.0),)),), 3.0)
 #: `spent` among what holds takes the routine to its flight's row of this name, the next before
 #: one that waits to be fit - but from one that waits to be fit, on the floor already, and from
 #: one that gives its own row: a line ends itself (`aircraft.course`: where the quad is on it, things

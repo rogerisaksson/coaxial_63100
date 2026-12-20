@@ -28,8 +28,9 @@ COURSE_SPHERE, COURSE_PITCH, COURSE_CARD, course_sphere = _course.craft_setup(
     _af, _course.HELI_WAYS, _quick(_af.ATT_KP) * (_SO3['smooth_pole_base'] + _SO3['smooth_pole_boost']),
     _course.HELI_WAYS_G)
 
-#: The helicopter's figures along its sweep's three trips (`sweep.figured`: m along the line, seconds, the
-#: row's fields), each on a high leg out, the legs back low and clean past the spectator: a flip and a roll,
-#: a leg inverted, a leg pirouetting.
-PASSES = ((6.0, 1.0 / 3.0, (('flip', -3.0),)), (17.0, 1.0 / 3.0, (('roll', 3.0),)),
-          (90.0, 1.4, (('nose', -1.0),)), (187.0, 1.2, (('turn', 600.0),)))
+#: The helicopter's sweep along the runway (`sweep.opened`: no faster than its dive's ceiling, its trips, its
+#: figures - m along the line, seconds, the row's fields -, the height of its legs out): three trips out at
+#: 3 m and back low and clean past the spectator, a flip and a roll on the first leg out, the second leg
+#: inverted, the third pirouetting.
+SWEEP = (COURSE_PITCH, 3, ((6.0, 1.0 / 3.0, (('flip', -3.0),)), (17.0, 1.0 / 3.0, (('roll', 3.0),)),
+                          (90.0, 1.4, (('nose', -1.0),)), (187.0, 1.2, (('turn', 600.0),))), 3.0)

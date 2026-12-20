@@ -12,6 +12,7 @@ import sys
 
 from tools.dev.focus import chosen
 from machine.aircraft import aerobatics, aerokin, aerolisp, course, grounds, intents, pull, quad, senses, weather
+import quad_course_kit as kit
 from gynoid_kit import Report
 
 #: The streams' payloads as they compile on a frame of 100 m/s^2 at the most: (sequence,
@@ -297,13 +298,14 @@ def test_the_routine_is_flown_from_its_rows(report):
                      ', struck %s' % flight.sky.state()['hit'] if flight.sky.state()['hit'] else ''))
     hover, turned, orbit, screw = (got[name][0] for name in (
         'hover', 'pirouette', 'orbit', 'corkscrew'))
+    banked = orbit[1][len(orbit[1]) // 2:]    # on its circle: its first half climbs to it
     report.check('the quad held at %.1f m, turned on its spot, slid round its orbit banked, climbed it'
                  % aerobatics.HOVER_M,
-                 abs(hover[4]['h'] - aerobatics.HOVER_M) < 0.02 and 1.8 < max(turned[2]) < 2.6
-                 and max(turned[3]) < 0.1 and 20.0 < max(orbit[1]) < 35.0
-                 and 2.5 < max(orbit[3]) < 3.6 and abs(screw[4]['h'] - aerobatics.TOP_M) < 0.05,
+                 abs(hover[4]['h'] - aerobatics.HOVER_M) < 0.02 and max(turned[3]) < 0.1
+                 and kit.as_asked(max(turned[2]), max(banked), max(orbit[3]))
+                 and abs(screw[4]['h'] - aerobatics.TOP_M) < 0.05,
                  '%.3f m; %.1f rad/s on %.2f m/s; %.0f deg at %.1f m/s; %.2f m' % (
-                     hover[4]['h'], max(turned[2]), max(turned[3]), max(orbit[1]),
+                     hover[4]['h'], max(turned[2]), max(turned[3]), max(banked),
                      max(orbit[3]), screw[4]['h']))
     for name, catch in zip(('roll', 'flip'), got['catch']):
         over = got[name][0]

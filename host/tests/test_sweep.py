@@ -38,7 +38,7 @@ def test_the_quad_sweeps(report):
     from machine.aircraft import aerobatics, aerokin, grounds, sweep
     from tools.sim import streams
     dice, flight = random.Random(1), streams.Flight(None, things=grounds.solids())
-    sky, route, law = flight.sky, aerobatics.routine(sweep.opened(aerobatics.CARD)), aerokin.fresh()
+    sky, route, law = flight.sky, aerobatics.routine(sweep.opened(aerobatics.CARD, *aerobatics.SWEEP)), aerokin.fresh()
     sky.stand(False)
     t, rows = 0.0, []
     while t < 60.0 and (not rows or rows[-1][0] != 'pirouette'):
@@ -57,7 +57,7 @@ def test_the_helicopter_and_the_ornithopter_sweep(report):
     for craft in (helicopter, ornithopter):
         sky, core, law = craft.Sky(grounds.solids()), craft.Core(), aerokin.fresh()
         sky.stand(False)
-        route, rows = aerobatics.routine(sweep.opened(craft.CARD)), []
+        route, rows = aerobatics.routine(sweep.opened(craft.CARD, *craft.SWEEP)), []
         top, have = craft.K_THRUST * pull.held(pull.I_MAX) ** 2 / craft.MASS_KG, craft.COURSE_SPHERE
         whole = aerokin.HEADROOM * craft.PULL_MAX
         for k in range(int(60.0 / dt)):

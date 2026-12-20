@@ -32,7 +32,7 @@ KIND = 'rotor'
 
 #: The page's flights, one after the other and again: the routine first - the boards warm and
 #: their observers out of UNCERTAIN before the course asks its lean of them.
-CARD = sweep.opened(aerobatics.CARD) + course.CARD
+CARD = sweep.opened(aerobatics.CARD, *aerobatics.SWEEP) + course.CARD
 
 #: Each rotor's machine and its trip for a flight, A, the board's rating (`machine.aircraft.pull`).
 PROFILE, I_TRIP = aircraft_compile.MOTOR, 100.0

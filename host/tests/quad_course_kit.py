@@ -47,3 +47,13 @@ def midway(card, name):
     """Seconds into `card` at the middle of its figure `name`, by the figures' own seconds before it."""
     names = [figure[0] for figure in card]
     return sum(figure[2] for figure in card[:names.index(name)]) + 0.5 * card[names.index(name)][2]
+
+
+def as_asked(turning, bank, speed):
+    """Whether the quad's pirouette turned at `turning`, rad/s, and its orbit banked `bank`, degrees, at `speed`, m/s, as
+    their rows ask: the turn within -15 % and +25 %, the bank within 10 degrees, the speed within -17 % and +20 %."""
+    from machine.aircraft import aerobatics, quad
+    turn, slide = math.radians(aerobatics.PIROUETTE['turn']), abs(aerobatics.ORBIT['slide'])
+    asked = leant(aerobatics.ORBIT, aerobatics.ORBIT_M, quad.GRAVITY)
+    return (0.85 * turn < turning < 1.25 * turn and abs(bank - asked) < 10.0
+            and 0.83 * slide < speed < 1.2 * slide)

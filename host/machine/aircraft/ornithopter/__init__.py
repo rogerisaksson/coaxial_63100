@@ -28,3 +28,9 @@ from machine.aircraft.ornithopter.sky import Sky
 #: Derived course acceleration sphere, axial inflow ceiling, dedicated card, and dynamic sphere.
 COURSE_SPHERE, COURSE_PITCH, COURSE_CARD, course_sphere = _course.craft_setup(
     _af, _course.ORNI_WAYS, _quick(_af.ATT_KP) * (_SO3['smooth_pole_base'] + _SO3['smooth_pole_boost']), _course.ORNI_WAYS_G)
+
+#: The ornithopter's sweep along the runway (`sweep.opened`, as the helicopter's `SWEEP`): three trips at its
+#: dive's ceiling, a flip and a roll a turn each on the first leg out, the second inverted, the third
+#: pirouetting at 400 deg/s - 12.5 m/s on the legs, nothing struck.
+SWEEP = (COURSE_PITCH, 3, ((6.0, 0.8, (('flip', -1.25),)), (17.0, 0.8, (('roll', 1.25),)),
+                          (90.0, 1.4, (('nose', -1.0),)), (187.0, 1.2, (('turn', 400.0),))), 3.0)
