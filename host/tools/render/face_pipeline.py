@@ -20,6 +20,7 @@ from tools.render import (  # noqa: E402
     face_cranium as fc, face_delta as fd, face_groups as fgrp, face_hull as fhull,
     face_invariants as fi, face_laid as fl, face_print_opt as fpo, face_prints as fp, face_ray as fr,
 )
+from tools.render.face_converge import stepped  # noqa: E402
 from tools.render.face_refs import load_face_refs  # noqa: E402
 
 
@@ -222,62 +223,101 @@ def _auto_align_cameras(refs, cam_deltas, lr, ht, grps):
     return {k: tuple(v) for k, v in out.items()}
 
 
-#: The shares of a knob's step tried either way; a round's step, halved at each stall, under which none is tried.
-TRIED, SCALE_LEAST = (-1.0, -0.45, 0.45, 1.0), 0.05
+#: A round's share of each knob's step, halved at each stall, under which none is tried.
+SCALE_LEAST = 0.05
+
+
+def _best_of(built, base_grps, score, least):
+    """The best scoring over `least` of the candidates `built` [(knob, tuning, {part: its group} or None)]: (score, tuning,
+    its numbers, the knob, the parts), None where none is; `score` what the groups score."""
+    win = None
+    for knob, cand, delta in built:
+        if delta is None:
+            continue
+        os.environ['FACE_TUNE_JSON'] = json.dumps(cand)
+        sc, info = score({**base_grps, **delta} if delta else base_grps)
+        if sc > (win[0] if win is not None else least):
+            win = (sc, cand, info, knob, delta)
+    return win
+
+
+def _pool(jobs):
+    """`jobs` workers (twelve at most where none is said), processes where a script runs this, else threads."""
+    nw = max(1, int(jobs) if jobs else min(12, os.cpu_count() or 4))
+    mf = getattr(sys.modules.get('__main__'), '__file__', None)
+    return (concurrent.futures.ProcessPoolExecutor if (mf and os.path.isfile(str(mf))) else concurrent.futures.ThreadPoolExecutor)(max_workers=nw)
 
 
 def _run_stage2(refs, base_grps, best, hull_j, loops_j, lr, ht, *, use_p, sc0, info0, hist, t0, max_r, pat, tol, jobs, budget):
     """Run incremental multi-core parametric convergence rounds until improvements stall."""
     if int(max_r) <= 0:
         return best, base_grps, sc0, info0
-    nw = max(1, int(jobs) if jobs else min(12, os.cpu_count() or 4))
-    mf = getattr(sys.modules.get('__main__'), '__file__', None)
-    ex_c = concurrent.futures.ProcessPoolExecutor if (mf and os.path.isfile(str(mf))) else concurrent.futures.ThreadPoolExecutor
-    scale, stall = 1.0, 0
-    with ex_c(max_workers=nw) as pool:
+    scale, stall, score = 1.0, 0, lambda grps: _eval_silhouette_score(refs, grps, lr, ht, use_p)
+    with _pool(jobs) as pool:
         for rnd in range(1, int(max_r) + 1):
             if (time.perf_counter() - t0) >= float(budget):
                 break
-            imp = False
+            gained = len(hist)
             for gn, gks in PIPELINE_GROUPS:
-                cands = [(k, {**best, k: nv}, hull_j, loops_j, _KEY_DIRTY[k])
-                         for k in gks for lo, hi, st in (PIPELINE_SPACE[k],)
-                         for mul in TRIED
-                         for nv in (max(lo, min(hi, round(best[k] + mul * st * scale, 6))),)
-                         if abs(nv - best[k]) > 1e-7]
-                if not cands:
-                    continue
-                built = [_cand_delta_worker(c) for c in cands] if gn == 'cameras' else list(pool.map(_cand_delta_worker, cands))
-                win = None
-                for k_c, cd, delta in built:
-                    if delta is None:
-                        continue
-                    os.environ['FACE_TUNE_JSON'] = json.dumps(cd)
-                    sc, info = _eval_silhouette_score(refs, {**base_grps, **delta} if delta else base_grps, lr, ht, use_p)
-                    if sc > (win[0] if win is not None else sc0 + tol):
-                        win = (sc, cd, info, k_c, delta)
+                cands = [(k, cand, hull_j, loops_j, _KEY_DIRTY[k]) for k, cand in stepped(best, gks, PIPELINE_SPACE, scale)]
+                run = map if gn == 'cameras' else pool.map
+                win = _best_of(list(run(_cand_delta_worker, cands)), base_grps, score, sc0 + tol)
                 if win is not None:
                     sc0, best, info0, kw, dw = win
-                    imp = True
-                    os.environ['FACE_TUNE_JSON'] = json.dumps(best)
-                    if dw:
-                        base_grps.update(dw)
+                    base_grps.update(dw)
                     hist.append({'stage': f'r{rnd}_{gn}', 'key': kw, 'scale': round(scale, 4),
                                  'elapsed_s': round(time.perf_counter() - t0, 2), **info0})
-                else:
-                    os.environ['FACE_TUNE_JSON'] = json.dumps(best)
-            if imp:
-                stall = 0
-            else:
-                stall += 1
-                scale *= 0.5
-                if stall >= int(pat) or scale < SCALE_LEAST:
-                    break
+                os.environ['FACE_TUNE_JSON'] = json.dumps(best)
+            stall, scale = (0, scale) if len(hist) > gained else (stall + 1, 0.5 * scale)
+            if stall and (stall >= int(pat) or scale < SCALE_LEAST):
+                break
     return best, base_grps, sc0, info0
 
 
 #: What a face's profile is called after its name.
 PROFILE_JSON = '_profile.json'
+
+
+def _activate(tuning=None, hull_json=None, loops_json=None):
+    """What is given made the active tuning, hull and outlines, every part laid under others dropped."""
+    for key, text in (('FACE_TUNE_JSON', json.dumps(tuning) if tuning else None), ('FACE_HULL_JSON', hull_json), ('FACE_CONTOURS_JSON', loops_json)):
+        if text:
+            os.environ[key] = text
+    fl.STATIC_CACHE.clear()
+
+
+def _outlines(ref_dir, refs, use_panels):
+    """(the plates' outlines, their holes, the outlines packed) off the front and side pictures, none where they show no
+    plates or cannot be traced."""
+    if not (use_panels and all(v in refs for v in ('FRONT', 'SIDE'))):
+        return None, None, ''
+    try:
+        loops, holes = fcon.extract_reference_contours_and_holes(pathlib.Path(ref_dir))
+        return loops, holes, fcon.dumps_contours(loops)
+    except Exception:
+        return None, None, ''
+
+
+def _hull_carved(refs, best, hull_data, loops, rounds, score, least):
+    """(the hull carved to the four silhouettes, packed, its groups, its score and numbers), None where it scores not over
+    `least` or no longer clears; the packed hull it leaves active is the carved one."""
+    hdr, nxz = fcv.carve_and_sculpt_hull(
+        refs, hull_data['cam_deltas'], hull_data['front_outer_x'], best, hull_data['panel_grids'],
+        loops, rounds=int(rounds), init_hull=(hull_data['head_dr'], hull_data['neck_xz']))
+    cand = {**hull_data, 'head_dr': hdr, 'neck_xz': nxz}
+    cand_json = fhull.dumps_hull(cand)
+    _activate(hull_json=cand_json)
+    grps = fd.build_id_groups_stl()
+    sc, info = score(grps)
+    return (cand, cand_json, grps, sc, info) if sc > least and fb.fast_hull_clear() else None
+
+
+def _baked(tuning, hull_data, loops, holes):
+    """The fit written into the sources."""
+    fp.bake_tuning_into_source(tuning)
+    fhull.bake_hull_into_source(hull_data)
+    if loops:
+        fcon.bake_contours_into_source(loops, holes)
 
 
 def converge_face(ref_dir, out_dir, name=None, views=None, printer='bambu_p1s', max_rounds=12,
@@ -288,78 +328,44 @@ def converge_face(ref_dir, out_dir, name=None, views=None, printer='bambu_p1s', 
     out_p.mkdir(parents=True, exist_ok=True)
     face_name = str(name or pathlib.Path(ref_dir).name).replace(' ', '_')
     refs, mode = load_face_refs(ref_dir, views)
-    use_panels, hs0 = (mode == 'panels'), fhull.hull_state()
-    best, cam_deltas = dict(fc.TUNING), dict(hs0['cam_deltas'])
-    hull_data: dict[str, Any] = {'cam_deltas': cam_deltas, 'front_outer_x': hs0['front_outer_x'],
-                                 'head_dr': hs0['head_dr'], 'neck_xz': hs0['neck_xz'], 'panel_grids': hs0['panel_grids']}
-    loops, holes, loops_json = None, None, ''
-    if use_panels and all(v in refs for v in ('FRONT', 'SIDE')):
-        try:
-            loops, holes = fcon.extract_reference_contours_and_holes(pathlib.Path(ref_dir))
-            loops_json = fcon.dumps_contours(loops)
-        except Exception:
-            loops, holes, loops_json = None, None, ''
-
-    os.environ['FACE_TUNE_JSON'] = json.dumps(best)
-    hull_json = fhull.dumps_hull(hull_data)
-    os.environ['FACE_HULL_JSON'] = hull_json
-    if loops_json:
-        os.environ['FACE_CONTOURS_JSON'] = loops_json
-    fl.STATIC_CACHE.clear()
+    use_panels, hs0, best = (mode == 'panels'), fhull.hull_state(), dict(fc.TUNING)
+    hull_data: dict[str, Any] = {'cam_deltas': dict(hs0['cam_deltas']), **{k: hs0[k] for k in ('front_outer_x', 'head_dr', 'neck_xz', 'panel_grids')}}
+    loops, holes, loops_json = _outlines(ref_dir, refs, use_panels)
+    _activate(best, fhull.dumps_hull(hull_data), loops_json)
 
     lr, ht = fcv.ensure_lr(), fl.anchors()[2]
+    score, since = lambda grps: _eval_silhouette_score(refs, grps, lr, ht, use_panels), lambda: round(time.perf_counter() - t_start, 2)
     base_grps = fd.build_id_groups_stl()
-    cam_deltas = _auto_align_cameras(refs, cam_deltas, lr, ht, base_grps)
-    hull_data['cam_deltas'] = cam_deltas
+    hull_data['cam_deltas'] = _auto_align_cameras(refs, hull_data['cam_deltas'], lr, ht, base_grps)
     hull_json = fhull.dumps_hull(hull_data)
     os.environ['FACE_HULL_JSON'] = hull_json
-    best_sc, best_info = _eval_silhouette_score(refs, base_grps, lr, ht, use_panels)
-    history: list[dict[str, Any]] = [{'stage': 'init', 'elapsed_s': round(time.perf_counter() - t_start, 2), **best_info}]
+    best_sc, best_info = score(base_grps)
+    history: list[dict[str, Any]] = [{'stage': 'init', 'elapsed_s': since(), **best_info}]
 
     if carve_rounds > 0 and all(v in refs for v in ('FRONT', 'SIDE', 'PERSP', 'BACK')):
-        hdr_c, nxz_c = fcv.carve_and_sculpt_hull(
-            refs, cam_deltas, hull_data['front_outer_x'], best, hull_data['panel_grids'],
-            loops, rounds=int(carve_rounds), init_hull=(hull_data['head_dr'], hull_data['neck_xz']))
-        cand_h = {**hull_data, 'head_dr': hdr_c, 'neck_xz': nxz_c}
-        cand_hj = fhull.dumps_hull(cand_h)
-        os.environ['FACE_HULL_JSON'] = cand_hj
-        fl.STATIC_CACHE.clear()
-        grps_c = fd.build_id_groups_stl()
-        sc_c, info_c = _eval_silhouette_score(refs, grps_c, lr, ht, use_panels)
-        if sc_c > best_sc + tol and fb.fast_hull_clear():
-            hull_data, hull_json, base_grps, best_sc, best_info = cand_h, cand_hj, grps_c, sc_c, info_c
-            history.append({'stage': 'hull_carve', 'elapsed_s': round(time.perf_counter() - t_start, 2), **best_info})
+        carved = _hull_carved(refs, best, hull_data, loops, carve_rounds, score, best_sc + tol)
+        if carved is not None:
+            hull_data, hull_json, base_grps, best_sc, best_info = carved
+            history.append({'stage': 'hull_carve', 'elapsed_s': since(), **best_info})
         else:
-            os.environ['FACE_HULL_JSON'] = hull_json
-            fl.STATIC_CACHE.clear()
+            _activate(hull_json=hull_json)
 
-    safe_best, safe_sc, safe_info = dict(best), best_sc, best_info
+    safe = dict(best), best_sc, best_info
     best, base_grps, best_sc, best_info = _run_stage2(
         refs, base_grps, best, hull_json, loops_json, lr, ht, use_p=use_panels,
         sc0=best_sc, info0=best_info, hist=history, t0=t_start, max_r=max_rounds, pat=patience, tol=tol, jobs=jobs, budget=time_budget_s)
-    os.environ['FACE_TUNE_JSON'], os.environ['FACE_HULL_JSON'] = json.dumps(best), hull_json
-    fl.STATIC_CACHE.clear()
-    hull_ok = True
-    if best != safe_best and not fb.fast_hull_clear():
-        best, best_sc, best_info, hull_ok = safe_best, safe_sc, safe_info, False
-        os.environ['FACE_TUNE_JSON'] = json.dumps(best)
-        fl.STATIC_CACHE.clear()
-    metrics: dict[str, Any] = {**best_info, 'hull_clear': hull_ok, 'elapsed_s': round(time.perf_counter() - t_start, 2)}
+    _activate(best, hull_json)
+    hull_ok = best == safe[0] or fb.fast_hull_clear()
+    if not hull_ok:
+        best, best_sc, best_info = safe
+        _activate(best)
+    metrics: dict[str, Any] = {**best_info, 'hull_clear': hull_ok, 'elapsed_s': since()}
     if full_audit:
         metrics['mesh_audit'], metrics['curvature'] = fa.mesh_and_seam_audit(), fi.curvature_fairness_audit()
     prof_path = save_profile(out_p / (face_name + PROFILE_JSON), face_name, best, hull_data, loops, holes, mode, metrics=metrics, history=history)
-
     if bake:
-        fp.bake_tuning_into_source(best)
-        fhull.bake_hull_into_source(hull_data)
-        if loops:
-            fcon.bake_contours_into_source(loops, holes)
-
-    print_rep = None
-    if export_print:
-        panels, _spots = fp.assembled_panels(screw_free=True)
-        print_rep = fpo.export_printer_kit(panels, out_p / 'print_kit', printer_name=printer, jobs=jobs, render_sheet=True)
-
+        _baked(best, hull_data, loops, holes)
+    print_rep = fpo.export_printer_kit(fp.assembled_panels(screw_free=True)[0], out_p / 'print_kit', printer_name=printer, jobs=jobs, render_sheet=True) if export_print else None
     for k_env in ('FACE_TUNE_JSON', 'FACE_HULL_JSON', 'FACE_CONTOURS_JSON'):
         os.environ.pop(k_env, None)
     fl.STATIC_CACHE.clear()

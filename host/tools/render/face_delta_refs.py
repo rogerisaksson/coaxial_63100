@@ -117,7 +117,7 @@ LAID_SHARE, GROUND_RGB, WRONG_RGB = 0.44, (12, 14, 18), (255, 56, 196)
 FRAME_RGB, GAP_RGB, INTRUDES_RGB, LACKS_RGB, PAST_RGB = (255, 226, 28), (255, 118, 20), (255, 28, 44), (255, 132, 24), (24, 218, 255)
 
 
-def save_full_res_diffs(out_p, tag, vname, ref_rgb, ref_fg, cad_rgb, cad_fg, part_idx, seg, part_names, masks=None):
+def save_full_res_diffs(out_p, tag, vname, ref_rgb, ref_fg, cad_rgb, cad_fg, *, part_idx, seg, part_names, masks=None):
     """Write the 1:1 CAD picture and its discrepancy picture (ids, gaps, bezels, intrusions, leaks)."""
     from tools.render import face_delta
     save_png(cad_rgb, out_p / f'cad_full_{tag}_{vname}.png')

@@ -201,111 +201,143 @@ NOT_SHOWN_PX = 99.0
 PANELS_W, SIL_W, HEAD_W, CHAMFER_W = 0.40, 0.35, 0.25, 0.002
 
 
-def measure(ref_dir, out_dir=None, tag='current', prev_json=None, use_gpu=True, fast_check=False, prebuilt=None):
-    """The four views' full-resolution unmasked `.stl` diff."""
-    from coaxial.graphics import gpu
-    ref_p, lr = pathlib.Path(ref_dir), None
-    if use_gpu:
-        if not LR_CACHE:
-            try:
-                import atexit
-                inst = gpu.LitRaster()
-                atexit.register(inst.close)
-                LR_CACHE.append(inst)
-            except Exception:
-                LR_CACHE.append(None)
-        lr = LR_CACHE[0]
-    ht = fl.anchors()[2]
-    if prebuilt is not None:
-        lit_pack, (pos_id, mat_id), bounds_ok, chk, (cran_x, face_x, ear_x) = prebuilt
-    else:
-        neu = face_built.head_parts(**face_built.PRESETS['neutral'], plates=True)
-        ear_x, cran_x, face_x = (1e3 * float(np.vstack([t for t, _ in neu[k]])[:, 0].max())
-                                 for k in ('left_ear_mic', 'left_temporal', 'left_maxilla'))
-        crown_mm = round(1e3 * float(np.vstack([t for t, _ in neu['cranium_dome']])[:, 1].max()), 2)
-        chk = {'ok': True, 'crown_mm': crown_mm} if fast_check else face_built.checked()
-        bounds_ok = bool(chk['ok']) and sized(chk['crown_mm'], cran_x, face_x, ear_x)
-        pos_id, mat_id = build_id_tris_stl()
-        lit_pack = None if (fast_check and out_dir is None) else face_built.lit_mesh(
-            {k: v for k, v in face_built.posed('neutral').items() if not k.startswith('mount_')})
+def _raster():
+    """The GPU's raster, one for the process, None where there is none."""
+    if not LR_CACHE:
+        from coaxial.graphics import gpu
+        try:
+            import atexit
+            inst = gpu.LitRaster()
+            atexit.register(inst.close)
+            LR_CACHE.append(inst)
+        except Exception:
+            LR_CACHE.append(None)
+    return LR_CACHE[0]
 
-    refs, part_names, view_metrics, panel_acc = get_refs(ref_p), list(PART_IDS.keys()), {}, {}
-    for vname, preset_id, _fn in VIEWS:
-        rd = refs[vname]
-        ref_rgb, ref_fg, seg = rd['rgb'], rd['fg'], rd['seg']
-        cad_rgb, cad_fg, part_idx, _id_vis = raster_canonical(lit_pack, pos_id, mat_id, preset_id, ht, lr)
-        h, w = ref_fg.shape
-        canvas_n, h_cut = float(h * w), int(HEAD_ROWS * h)
-        sil_iou = float((ref_fg & cad_fg).sum() / max(1, (ref_fg | cad_fg).sum()))
-        head_iou = float((ref_fg[:h_cut] & cad_fg[:h_cut]).sum() / max(1, (ref_fg[:h_cut] | cad_fg[:h_cut]).sum()))
-        yy_s, xx_s = np.mgrid[0:h_cut, 0:w]
-        f_roi = (yy_s < int(FRONT_SHARE * h)) if preset_id == 'front' else ((xx_s >= int(SIDE_SHARE * w)) if preset_id == 'profile90' else np.ones((h_cut, w), dtype=bool))
-        b_sil = ref_fg[:h_cut] ^ np.asarray(ndimage.binary_erosion(ref_fg[:h_cut]), dtype=bool)
-        aa_hd = ((rd['rgba'][:h_cut, :, 3] >= CLEAR) & (rd['rgba'][:h_cut, :, 3] <= SOLID)) | np.asarray(ndimage.binary_dilation(b_sil, iterations=4), dtype=bool)
-        sil_raw = int((ref_fg[:h_cut] ^ cad_fg[:h_cut]).sum())
-        sil_err = int(((ref_fg[:h_cut] ^ cad_fg[:h_cut]) & f_roi & (~aa_hd)).sum())
-        sil_match = 1.0 - float(sil_err) / canvas_n
-        ch_px = _chamfer_px(ref_fg[:h_cut], cad_fg[:h_cut])
 
-        v_panels, p_edges = {}, np.zeros_like(ref_fg)
-        am_c = ((cad_rgb[..., 0].astype(int) - cad_rgb[..., 2].astype(int)) > 24) if lit_pack is not None else np.ones_like(ref_fg)
-        seam_it = 1 if preset_id == 'front' else (2 if preset_id == 'profile90' else 3)
-        for pid, mr in seg.items():
-            t_idx = part_names.index(pid) + 1
-            mc = ((part_idx == t_idx) & am_c) if preset_id == 'rear' else (fr.fill_interior_holes(part_idx == t_idx, CELLS_PX) if pid in HONEYCOMB_PARTS else (part_idx == t_idx))
-            b_r = mr ^ np.asarray(ndimage.binary_erosion(mr), dtype=bool)
-            p_edges |= b_r
-            aa_seam = np.asarray(ndimage.binary_dilation(b_r, iterations=seam_it), dtype=bool)
-            p_iou = float((mr & mc).sum() / max(1, (mr | mc).sum()))
-            p_err = int(((mr ^ mc) & (~aa_seam)).sum())
-            p_raw = int((mr ^ mc).sum())
-            p_match = 1.0 - float(p_err) / canvas_n
-            occluded = int((mr & (part_idx > 0) & (~mc) & (~aa_seam)).sum())
-            p_ch = _chamfer_px(mr, mc) if mr.any() and mc.any() else NOT_SHOWN_PX
-            v_panels[pid] = {'match': round(p_match, 6), 'raw_match': round(1.0 - float(p_raw) / canvas_n, 6),
-                             'err_px': p_err, 'raw_err_px': p_raw, 'iou': round(p_iou, 4),
-                             'occluded_px': occluded, 'chamfer_px': round(p_ch, 2)}
-            panel_acc.setdefault(pid, []).append((p_match, 1.0 - float(p_raw) / canvas_n, p_iou, occluded, p_ch))
+def _laid_out(fast_check, drawn):
+    """The head as `measure` reads it: (the lit mesh where the pictures are judged or `drawn`, the id picture's points and
+    materials, whether it keeps its size, face_built's checks or, `fast_check`, its height alone, the cranium's, the
+    face's and the ears' greatest x, mm)."""
+    neu = face_built.head_parts(**face_built.PRESETS['neutral'], plates=True)
+    ear_x, cran_x, face_x = (1e3 * float(np.vstack([t for t, _ in neu[k]])[:, 0].max())
+                             for k in ('left_ear_mic', 'left_temporal', 'left_maxilla'))
+    crown_mm = round(1e3 * float(np.vstack([t for t, _ in neu['cranium_dome']])[:, 1].max()), 2)
+    chk = {'ok': True, 'crown_mm': crown_mm} if fast_check else face_built.checked()
+    ids = build_id_tris_stl()
+    lit_pack = None if (fast_check and not drawn) else face_built.lit_mesh(
+        {k: v for k, v in face_built.posed('neutral').items() if not k.startswith('mount_')})
+    return lit_pack, ids, bool(chk['ok']) and sized(chk['crown_mm'], cran_x, face_x, ear_x), chk, (cran_x, face_x, ear_x)
 
-        seam_roi = np.asarray(ndimage.binary_dilation(p_edges[:h_cut], iterations=4), dtype=bool) & (ref_fg[:h_cut] | cad_fg[:h_cut])
-        rr_h, cr_h = ref_rgb[:h_cut].astype(float), cad_rgb[:h_cut].astype(float)
-        r_cls = np.where((rr_h.max(axis=2) > WHITE_TOP) & ((rr_h[..., 0] - rr_h[..., 2]) < WHITE_RB), 2,
-                         np.where((rr_h[..., 0] > AMBER_R) & ((rr_h[..., 0] - rr_h[..., 2]) > AMBER_RB), 1, 0))
-        c_cls = np.where((cr_h.max(axis=2) > WHITE_TOP) & ((cr_h[..., 0] - cr_h[..., 2]) < WHITE_RB), 2,
-                         np.where((cr_h[..., 0] > AMBER_R) & ((cr_h[..., 0] - cr_h[..., 2]) > AMBER_RB), 1, 0))
-        aa_all = np.asarray(ndimage.binary_dilation(p_edges[:h_cut], iterations=2), dtype=bool)
-        seam_roi_m = (1.0 - float(((r_cls != c_cls) & seam_roi & (~aa_all)).sum()) / max(1, int(seam_roi.sum()))) if (lit_pack is not None and seam_roi.any()) else 1.0
-        pm_m = float(np.mean([v['match'] for v in v_panels.values()])) if v_panels else sil_match
-        pi_m = float(np.mean([v['iou'] for v in v_panels.values()])) if v_panels else sil_iou
-        v_match = float(np.mean([sil_match] + [v['match'] for v in v_panels.values()]))
-        disc, d_masks = (face_audit.audit_discrepancies(vname, preset_id, rd['rgba'], ref_rgb, ref_fg, cad_rgb, cad_fg, seg=seg, part_idx=part_idx, part_names=part_names)
-                         if lit_pack is not None else ({}, None))
-        view_metrics[vname] = {'native_size': [w, h], 'sil_iou': round(sil_iou, 4), 'head_sil_iou': round(head_iou, 4),
-                               'sil_match': round(sil_match, 6), 'sil_raw_match': round(1.0 - float(sil_raw) / canvas_n, 6),
-                               'sil_err_px': sil_err, 'chamfer_px': round(ch_px, 2), 'seam_roi_match': round(seam_roi_m, 5),
-                               'panel_match_mean': round(pm_m, 6), 'panel_iou_mean': round(pi_m, 4),
-                               'view_match': round(v_match, 6), 'discrepancies': disc, 'panels': v_panels}
-        if out_dir:
-            out_p = pathlib.Path(out_dir)
-            out_p.mkdir(parents=True, exist_ok=True)
-            _save_full_res_diffs(out_p, tag, vname, ref_rgb, ref_fg, cad_rgb, cad_fg, part_idx, seg, part_names, d_masks)
 
-    per_panel = {k: {'match': round(float(np.mean([x[0] for x in vs])), 6), 'raw_match': round(float(np.mean([x[1] for x in vs])), 6),
-                     'iou': round(float(np.mean([x[2] for x in vs])), 4), 'occluded_px': int(sum(x[3] for x in vs)),
-                     'chamfer_px': round(float(np.mean([x[4] for x in vs])), 2)} for k, vs in panel_acc.items()}
-    ave = lambda key: float(np.mean([v[key] for v in view_metrics.values()]))
-    sil_m, head_m, ch_m, sil_mm, vw_m = ave('sil_iou'), ave('head_sil_iou'), ave('chamfer_px'), ave('sil_match'), ave('view_match')
-    min_vw = float(min(v['view_match'] for v in view_metrics.values()))
+def _silhouette(rd, cad_fg, preset_id):
+    """The silhouettes' overlap, the head's and the whole's, the head's pixels wrong, all and past the soft edge where the face
+    is, the share of the picture right, the outlines' distance (px)."""
+    ref_fg = rd['fg']
+    (h, w), alpha = ref_fg.shape, rd['rgba'][..., 3]
+    h_cut = int(HEAD_ROWS * h)
+    ref, ours, iou = ref_fg[:h_cut], cad_fg[:h_cut], lambda a, b: float((a & b).sum() / max(1, (a | b).sum()))
+    yy_s, xx_s = np.mgrid[0:h_cut, 0:w]
+    f_roi = (yy_s < int(FRONT_SHARE * h)) if preset_id == 'front' else ((xx_s >= int(SIDE_SHARE * w)) if preset_id == 'profile90' else np.ones((h_cut, w), dtype=bool))
+    b_sil = ref ^ np.asarray(ndimage.binary_erosion(ref), dtype=bool)
+    aa_hd = ((alpha[:h_cut] >= CLEAR) & (alpha[:h_cut] <= SOLID)) | np.asarray(ndimage.binary_dilation(b_sil, iterations=4), dtype=bool)
+    sil_raw, sil_err = int((ref ^ ours).sum()), int(((ref ^ ours) & f_roi & (~aa_hd)).sum())
+    return {'whole': iou(ref_fg, cad_fg), 'head': iou(ref, ours), 'raw': sil_raw, 'err': sil_err,
+            'match': 1.0 - float(sil_err) / float(h * w), 'apart': _chamfer_px(ref, ours)}
+
+
+def _panel(mr, mc, hidden, seam_it, canvas_n):
+    """(what a panel's mask `mc` of ours lacks of the reference's `mr`, told; the same exact; the reference's border): its
+    soft border, `seam_it` px wide, left out, `hidden` where another part of ours shows."""
+    b_r = mr ^ np.asarray(ndimage.binary_erosion(mr), dtype=bool)
+    off = ~np.asarray(ndimage.binary_dilation(b_r, iterations=seam_it), dtype=bool)
+    iou = float((mr & mc).sum() / max(1, (mr | mc).sum()))
+    err, raw, occluded = int(((mr ^ mc) & off).sum()), int((mr ^ mc).sum()), int((mr & hidden & (~mc) & off).sum())
+    match, raw_match = 1.0 - float(err) / canvas_n, 1.0 - float(raw) / canvas_n
+    apart = _chamfer_px(mr, mc) if mr.any() and mc.any() else NOT_SHOWN_PX
+    return ({'match': round(match, 6), 'raw_match': round(raw_match, 6), 'err_px': err, 'raw_err_px': raw, 'iou': round(iou, 4),
+             'occluded_px': occluded, 'chamfer_px': round(apart, 2)}, (match, raw_match, iou, occluded, apart), b_r)
+
+
+def _classed(rgb):
+    """2 where a picture is white, 1 where amber, else 0."""
+    c = rgb.astype(float)
+    return np.where((c.max(axis=2) > WHITE_TOP) & ((c[..., 0] - c[..., 2]) < WHITE_RB), 2,
+                    np.where((c[..., 0] > AMBER_R) & ((c[..., 0] - c[..., 2]) > AMBER_RB), 1, 0))
+
+
+def _seams_alike(ref_rgb, cad_rgb, p_edges, shown):
+    """The share of the pixels about the panels' borders `p_edges` where both pictures show one class, the borders' own soft
+    pixels left out of what is wrong; `shown` where either shows the head."""
+    roi = np.asarray(ndimage.binary_dilation(p_edges, iterations=4), dtype=bool) & shown
+    if not roi.any():
+        return 1.0
+    soft = np.asarray(ndimage.binary_dilation(p_edges, iterations=2), dtype=bool)
+    return 1.0 - float(((_classed(ref_rgb) != _classed(cad_rgb)) & roi & (~soft)).sum()) / max(1, int(roi.sum()))
+
+
+def _view(rd, vname, preset_id, lit_pack, ids, ht, lr):
+    """(a view's numbers, {panel: its exact ones}, our picture, its silhouette, its parts and its faults' masks)."""
+    ref_rgb, ref_fg, seg, names = rd['rgb'], rd['fg'], rd['seg'], list(PART_IDS.keys())
+    cad_rgb, cad_fg, part_idx, _id_vis = raster_canonical(lit_pack, ids[0], ids[1], preset_id, ht, lr)
+    (h, w), h_cut, lit = ref_fg.shape, int(HEAD_ROWS * ref_fg.shape[0]), lit_pack is not None
+    sil, told, exact, p_edges = _silhouette(rd, cad_fg, preset_id), {}, {}, np.zeros_like(ref_fg)
+    am_c = ((cad_rgb[..., 0].astype(int) - cad_rgb[..., 2].astype(int)) > 24) if lit else np.ones_like(ref_fg)
+    for pid, mr in seg.items():
+        mc = part_idx == names.index(pid) + 1
+        if preset_id == 'rear':
+            mc = mc & am_c
+        elif pid in HONEYCOMB_PARTS:
+            mc = fr.fill_interior_holes(mc, CELLS_PX)
+        told[pid], exact[pid], b_r = _panel(mr, mc, part_idx > 0, {'front': 1, 'profile90': 2}.get(preset_id, 3), float(h * w))
+        p_edges |= b_r
+    seams = _seams_alike(ref_rgb[:h_cut], cad_rgb[:h_cut], p_edges[:h_cut], ref_fg[:h_cut] | cad_fg[:h_cut]) if lit else 1.0
+    mean = lambda key, none: float(np.mean([v[key] for v in told.values()])) if told else none
+    disc, masks = (face_audit.audit_discrepancies(vname, preset_id, rd['rgba'], ref_rgb, ref_fg, cad_rgb, cad_fg, seg=seg, part_idx=part_idx, part_names=names)
+                   if lit else ({}, None))
+    return {'native_size': [w, h], 'sil_iou': round(sil['whole'], 4), 'head_sil_iou': round(sil['head'], 4),
+            'sil_match': round(sil['match'], 6), 'sil_raw_match': round(1.0 - float(sil['raw']) / float(h * w), 6),
+            'sil_err_px': sil['err'], 'chamfer_px': round(sil['apart'], 2), 'seam_roi_match': round(seams, 5),
+            'panel_match_mean': round(mean('match', sil['match']), 6), 'panel_iou_mean': round(mean('iou', sil['whole']), 4),
+            'view_match': round(float(np.mean([sil['match']] + [v['match'] for v in told.values()])), 6), 'discrepancies': disc,
+            'panels': told}, exact, (cad_rgb, cad_fg, part_idx, masks)
+
+
+def _summary(views, per_panel):
+    """The four views' and the panels' means, and the objective they make."""
+    ave = lambda key: float(np.mean([v[key] for v in views.values()]))
+    sil_m, head_m, ch_m = ave('sil_iou'), ave('head_sil_iou'), ave('chamfer_px')
     pm_m, pr_m, pi_m = (float(np.mean([v[k] for v in per_panel.values()])) for k in ('match', 'raw_match', 'iou'))
     occ_tot = int(sum(v['occluded_px'] for v in per_panel.values()))
     obj = PANELS_W * pi_m + SIL_W * sil_m + HEAD_W * head_m - CHAMFER_W * ch_m - 1e-6 * occ_tot
-    summary = {'mean_sil_iou': round(sil_m, 4), 'mean_head_sil_iou': round(head_m, 4),
-               'mean_sil_match': round(sil_mm, 6), 'mean_view_match': round(vw_m, 6),
-               'min_view_match': round(min_vw, 6), 'mean_chamfer_px': round(ch_m, 2),
-               'mean_panel_match': round(pm_m, 6), 'mean_panel_raw_match': round(pr_m, 6),
-               'mean_panel_iou': round(pi_m, 4), 'total_occluded_px': occ_tot, 'objective': round(obj, 5)}
+    return {'mean_sil_iou': round(sil_m, 4), 'mean_head_sil_iou': round(head_m, 4),
+            'mean_sil_match': round(ave('sil_match'), 6), 'mean_view_match': round(ave('view_match'), 6),
+            'min_view_match': round(float(min(v['view_match'] for v in views.values())), 6), 'mean_chamfer_px': round(ch_m, 2),
+            'mean_panel_match': round(pm_m, 6), 'mean_panel_raw_match': round(pr_m, 6),
+            'mean_panel_iou': round(pi_m, 4), 'total_occluded_px': occ_tot, 'objective': round(obj, 5)}
+
+
+def measure(ref_dir, out_dir=None, tag='current', prev_json=None, use_gpu=True, fast_check=False, prebuilt=None):
+    """The four views' full-resolution unmasked `.stl` diff."""
+    del prev_json
+    lr, ht = _raster() if use_gpu else None, fl.anchors()[2]
+    lit_pack, ids, bounds_ok, chk, (cran_x, face_x, ear_x) = prebuilt if prebuilt is not None else _laid_out(fast_check, out_dir is not None)
+    refs, views, panels = get_refs(pathlib.Path(ref_dir)), {}, {}
+    for vname, preset_id, _fn in VIEWS:
+        rd = refs[vname]
+        views[vname], exact, (cad_rgb, cad_fg, part_idx, masks) = _view(rd, vname, preset_id, lit_pack, ids, ht, lr)
+        for pid, row in exact.items():
+            panels.setdefault(pid, []).append(row)
+        if out_dir:
+            out_p = pathlib.Path(out_dir)
+            out_p.mkdir(parents=True, exist_ok=True)
+            _save_full_res_diffs(out_p, tag, vname, rd['rgb'], rd['fg'], cad_rgb, cad_fg, part_idx=part_idx, seg=rd['seg'], part_names=list(PART_IDS.keys()), masks=masks)
+
+    mean = lambda rows, k: float(np.mean([x[k] for x in rows]))
+    per_panel = {k: {'match': round(mean(vs, 0), 6), 'raw_match': round(mean(vs, 1), 6), 'iou': round(mean(vs, 2), 4),
+                     'occluded_px': int(sum(x[3] for x in vs)), 'chamfer_px': round(mean(vs, 4), 2)} for k, vs in panels.items()}
     toks = {f: token_budget.tokens(f) for f in CAD_FILES if pathlib.Path(f).exists()}
-    return {'tag': tag, 'checked_ok': bool(bounds_ok), 'summary': summary, 'views': view_metrics,
+    return {'tag': tag, 'checked_ok': bool(bounds_ok), 'summary': _summary(views, per_panel), 'views': views,
             'per_panel': per_panel, 'dims_mm': {'crown': chk['crown_mm'], 'cranium': round(cran_x, 2),
                                                 'face': round(face_x, 2), 'ear': round(ear_x, 2)},
             'tokens_max': max(toks.values()) if toks else 0}

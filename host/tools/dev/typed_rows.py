@@ -259,7 +259,6 @@ ROWS = {
     'host/tools/render/elbow_mount.py': {'reportPrivateUsage': 4, 'reportUnusedImport': 2},
     'host/tools/render/exploded.py': {'reportPrivateUsage': 1},
     'host/tools/render/face_camera.py': {'reportUnusedImport': 1},
-    'host/tools/render/face_carve.py': {'reportUnusedVariable': 1},
     'host/tools/render/face_contours.py': {'reportConstantRedefinition': 2},
     'host/tools/render/face_delta.py': {'reportArgumentType': 5, 'reportCallIssue': 3},
     'host/tools/render/face_facet_specs.py': {'reportArgumentType': 1, 'reportConstantRedefinition': 1},
