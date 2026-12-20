@@ -34,10 +34,10 @@ runs:
         EDITABLE: ${{ inputs.editable }}
       run: |
         echo "image=${ImageOS:-unknown}-${ImageVersion:-unknown}" >> "$GITHUB_OUTPUT"
-        echo "apt=$(printf '%s' "$APT" | sha256sum | cut -c1-16)" >> "$GITHUB_OUTPUT"
+        echo "apt=$(printf '%s' "$APT" | shasum -a 256 | cut -c1-16)" >> "$GITHUB_OUTPUT"
         if [ -n "$REQUIREMENTS" ]; then
-          echo "python=$(python -c 'import sys; print(sys.version.split()[0], sys.executable)' | sha256sum | cut -c1-16)" >> "$GITHUB_OUTPUT"
-          echo "deps=$(cat "$REQUIREMENTS" ${EDITABLE:+"$EDITABLE/pyproject.toml"} ${CONSTRAINTS:+"$CONSTRAINTS"} | sha256sum | cut -c1-16)" >> "$GITHUB_OUTPUT"
+          echo "python=$(python -c 'import sys; print(sys.version.split()[0], sys.executable)' | shasum -a 256 | cut -c1-16)" >> "$GITHUB_OUTPUT"
+          echo "deps=$(cat "$REQUIREMENTS" ${EDITABLE:+"$EDITABLE/pyproject.toml"} ${CONSTRAINTS:+"$CONSTRAINTS"} | shasum -a 256 | cut -c1-16)" >> "$GITHUB_OUTPUT"
         fi
 
     - if: inputs.tools == 'true'
@@ -91,9 +91,13 @@ runs:
         python -m venv ~/.ci-venv
         build=()
         if [ -n "$EDITABLE" ]; then
-          mapfile -t build < <(~/.ci-venv/bin/python -c "import sys, tomllib; print('\n'.join(tomllib.load(open(sys.argv[1], 'rb'))['build-system']['requires']))" "$EDITABLE/pyproject.toml")
+          while IFS= read -r asked; do build+=("$asked"); done < <(~/.ci-venv/bin/python -c "import sys, tomllib; print('\n'.join(tomllib.load(open(sys.argv[1], 'rb'))['build-system']['requires']))" "$EDITABLE/pyproject.toml")
         fi
         ~/.ci-venv/bin/python -m pip install --retries 10 --timeout 60 -r "$REQUIREMENTS" ${CONSTRAINTS:+-c "$CONSTRAINTS"} "${build[@]}"
+        # A Mac's newest numpy wheel is built on Accelerate; the robot's C calls numpy's own OpenBLAS.
+        if [ "$RUNNER_OS" = macOS ] && [ -n "$EDITABLE" ]; then
+          (cd "$EDITABLE" && ~/.ci-venv/bin/python -c 'from tools.dev import environment; raise SystemExit(environment.blas())')
+        fi
     - if: inputs.requirements != '' && steps.venv.outputs.cache-hit != 'true'
       uses: actions/cache/save@v6
       with:
