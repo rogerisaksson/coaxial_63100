@@ -56,9 +56,10 @@ NOT_YET: dict[str, dict[str, tuple[str, str]]] = {
                       "the native board's pace there traced, as its identification's"),
         VIEWS_KITTY: ("the front page under a typed terminal never stands whole on the macOS runner: 300 s waiting in "
                       'typed_at.until, the suite cut', "the page's terminal traced there: what it waits for"),
-        NATIVE: ("two timing checks - the board's clock keeping the wall's, 500 periods of the timer - %s: a fault or "
-                 "the runner's load, not yet known" % _THREE,
-                 'the Renode and numerics lane measuring them there; the checks are not loosened'),
+        NATIVE: ("the board's clock check assumes a core for the limb: on the macOS runner of three processors its pace "
+                 'thread woke up to 165 ms late, about one run in 36 red (the alternate check, fixed on setup/emulator, '
+                 'held 30 of 30)', 'run where the limb gets its core (Linux arm64 and x86-64); on macOS once a runner '
+                 'gives the limb its core'),
         CONTROLLER: ("the model's stream misses its 0.6 s alarm row %s (knees at 18 of 30 degrees)" % _THREE,
                      'the stream timed there: the failsafe on time, or the runner too slow for it'),
         VIEWS_DEMO: ("the rotor demo's switches spend 18.3 %% of their margin where 20 is asked, %s" % _THREE,
