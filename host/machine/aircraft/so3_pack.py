@@ -16,9 +16,10 @@ M_AL_CUR, M_AL_TO, M_UP_CUR, M_UP_TO, M_WG_CUR, M_WG_TO, M_PLAN_DT, M_HAS_AL = 4
 M_SPOT, M_SPEED, M_HEAD, M_DOING, M_HELD, M_SEQ, M_SENSE = 53, 55, 57, 59, 60, 61, 62
 MEM_BASE = 63
 M_AFF, M_HAS_AFF = 63, 66
-#: ... and each axis's share of its torque past 1, then its fed-forward turn through the observer's two lags and at rest.
+#: ... and each axis's share of its torque past 1, then its fed-forward turn through the observer's two lags and at rest,
+#: and the observer's turn at rest (`learnt_step.learnt_np`).
 M_GIVE, M_LAG = 67, 70
-MEM_ROTOR = 79
+MEM_ROTOR = 82
 M_WSLOW, M_GUST2, M_PSLOW = 63, 66, 67
 M_LANDED, M_LAST_ROLL, M_AIRBORNE, M_ROTATED = 70, 71, 72, 73
 M_WINGBORNE, M_WING_AIR, M_FLOOR = 74, 75, 76
@@ -26,7 +27,7 @@ M_PREV_W, M_HAS_PW, M_W_GATE, M_HAS_WG, M_GUST = 77, 79, 80, 81, 82
 M_TR_MARG, M_HAS_TRM = 83, 84
 #: ... and the aerobat's own share and lags, as the rotary laws' (M_GIVE, M_LAG) past its tail.
 M_AGIVE, M_ALAG = 85, 88
-MEM_AERO = 97
+MEM_AERO = 100
 
 #: Per-pass input vector `inp` offsets: row fields, state fields, step arguments.
 (I_HEIGHT, I_PACE, I_CLIMB, I_PUSH, I_SPEED, I_SLIDE, I_X, I_Z, I_HOME, I_SURGE,

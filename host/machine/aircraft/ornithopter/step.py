@@ -186,8 +186,8 @@ def step_arrays(mem, inp, out):
     tau, f_des, sense = rotor_step.torques_np(mem, turn, spin_eff, turn_hat, posed, reach, _BUILD)
     has_lim, asked, turning = _speeds_np(inp, f_des, along_u, vh_u, stunt=posed.stunt, inv=inv, rate=rate, along=along)
     controls, inflow = _allocate_np(turn, h, tau, f_des, turning, along_u, vh_u, gives=1.0 + mem[P.M_GIVE:P.M_GIVE + 3])
-    mem[P.M_GIVE:P.M_GIVE + 3], mem[P.M_LAG:P.M_LAG + 9], turn_hat = learnt_np(
-        mem[P.M_GIVE:P.M_GIVE + 3], mem[P.M_LAG:P.M_LAG + 9], posed.a_ff, turn_hat, act,
+    mem[P.M_GIVE:P.M_GIVE + 3], mem[P.M_LAG:P.M_LAG + 12], turn_hat = learnt_np(
+        mem[P.M_GIVE:P.M_GIVE + 3], mem[P.M_LAG:P.M_LAG + 12], posed.a_ff, turn_hat, act,
         np.where(seen & ~stopped & ~posed.stunt, 1.0, 0.0), dt, wo_turn=WO_TURN, wo_wind=WO_WIND, adapt=SO3['turn_adapt'], margin=SO3['turn_margin'],
         cap=SO3['turn_cap'])
     sp_out, ctrl_out, frc_out, bound_f = _answer_np(inp, stopped, has_lim, asked, turning, controls, inflow)

@@ -303,8 +303,8 @@ def step_arrays(mem, inp, out):
                          turn_hat=turn_hat, in_flare=in_flare, a_att=posed.a_ff, landed=landed,
                          gives=1.0 + mem[P.M_AGIVE:P.M_AGIVE + 3])
     # each surface's share of its torque learnt flying the law's own way, none in a stunt, a flare or a stop
-    mem[P.M_AGIVE:P.M_AGIVE + 3], mem[P.M_ALAG:P.M_ALAG + 9], turn_hat = learnt_np(
-        mem[P.M_AGIVE:P.M_AGIVE + 3], mem[P.M_ALAG:P.M_ALAG + 9], posed.a_ff - felt.known, turn_hat, felt.act,
+    mem[P.M_AGIVE:P.M_AGIVE + 3], mem[P.M_ALAG:P.M_ALAG + 12], turn_hat = learnt_np(
+        mem[P.M_AGIVE:P.M_AGIVE + 3], mem[P.M_ALAG:P.M_ALAG + 12], posed.a_ff - felt.known, turn_hat, felt.act,
         np.where(felt.seen & (inp[P.I_HEIGHT] >= 0.0) & ~posed.stunt, 1.0, 0.0), dt, wo_turn=WO_TURN, wo_wind=WO_WIND,
         adapt=AB_CFG['turn_adapt'], margin=SO3['turn_margin'], cap=SO3['turn_cap'])
     _has_lim, w_top, _w_p_ask, w_p_cur, q_s, thrust, throt, elev0, ail0, rud0, _elev, _ail, bound_f = alloc

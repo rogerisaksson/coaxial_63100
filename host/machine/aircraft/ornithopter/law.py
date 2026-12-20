@@ -41,7 +41,7 @@ class Core:
         self.begun, self.flip_ang, self.roll_ang = False, 0.0, 0.0
         self.piro_ang, self.tic_phase, self.flip_sense = 0.0, 0.0, 0.0
         self.a_fed = None
-        self.learnt, self.act, self.seen = [0.0] * 12, (0.0, 0.0, 0.0), False
+        self.learnt, self.act, self.seen = [0.0] * 15, (0.0, 0.0, 0.0), False
         self.r_prev, self.up_filt, self.w_ff = None, None, (0.0, 0.0, 0.0)
         self.Controls = (IDLE_RAD_S, IDLE_RAD_S, 0.0, 0.0, 0.0, 0.0)
         self.out = Answer((IDLE_RAD_S, IDLE_RAD_S), (0.0, 0.0, 0.0, 0.0), (0.0, 0.0),

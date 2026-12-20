@@ -170,8 +170,8 @@ def step_arrays(mem, inp, out):
     has_lim, w_ask, w_cur, controls, inflow = _allocate_np(
         inp, turn, u, h, sp0, tau, f_des, stunt=posed.stunt, doing=kept['doing'], inv=inv, rate=rate, along=along,
         gives=1.0 + mem[P.M_GIVE:P.M_GIVE + 3])
-    mem[P.M_GIVE:P.M_GIVE + 3], mem[P.M_LAG:P.M_LAG + 9], turn_hat = learnt_np(
-        mem[P.M_GIVE:P.M_GIVE + 3], mem[P.M_LAG:P.M_LAG + 9], posed.a_ff, turn_hat, act,
+    mem[P.M_GIVE:P.M_GIVE + 3], mem[P.M_LAG:P.M_LAG + 12], turn_hat = learnt_np(
+        mem[P.M_GIVE:P.M_GIVE + 3], mem[P.M_LAG:P.M_LAG + 12], posed.a_ff, turn_hat, act,
         np.where(seen & ~stopped & ~posed.stunt, 1.0, 0.0), dt, wo_turn=WO_TURN, wo_wind=WO_WIND, adapt=SO3['turn_adapt'], margin=SO3['turn_margin'],
         cap=SO3['turn_cap'])
     sp_out, ctrl_out, frc_out, bound_f = _answer_np(inp, stopped, has_lim, w_ask, w_cur, controls, inflow)

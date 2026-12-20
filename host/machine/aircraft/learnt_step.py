@@ -13,11 +13,13 @@ that share past 1 (`learnt_np`). The observer, the allocation and the target's b
 
 def learnt_np(more, lag, ref, turn_hat, act, live, dt, *, wo_turn, wo_wind, adapt, margin, cap):
     """Each axis's share of its torque learnt off its spin observer: `(more, lag, turn_hat)` a pass `dt` on. `more`
-    (3) is the share past 1; `lag` (9) the turn `ref` the reference asks of the actuators, rad/s^2 - a rotor craft's
+    (3) is the share past 1; `lag` (12) the turn `ref` the reference asks of the actuators, rad/s^2 - a rotor craft's
     fed-forward turn: less the torque its observer knows besides theirs (a rotor's drag), that model's own miss read
     the 3D helicopter's healthy tail 0.71 -, through the observer's two lags at `wo_turn` and that at rest
-    (`wo_wind`). The observer's `turn_hat` laid along the turn so lagged, less its rest,
-    is what the share lacks: the share goes there at `wo_wind`^2 / `wo_turn`, a turn of 1 / sqrt(`adapt`) rad/s^2
+    (`wo_wind`), then `turn_hat` at that rest. The observer's `turn_hat` less its rest, laid along the turn so lagged,
+    less its rest, is what the share lacks - with its rest, a standing torque the law knows nothing of (an inverted
+    hurricane's, growing with its speed) read the 3D helicopter's healthy tail 0.84 off one entry -: the share goes
+    there at `wo_wind`^2 / `wo_turn`, a turn of 1 / sqrt(`adapt`) rad/s^2
     followed whole, within `margin` of 1; what it takes of the actuators' turn `act` leaves `turn_hat` in the
     same pass. Where not `live` all stands, and an axis's share where its `turn_hat` stands at its `cap`: cut there it
     is not what turns the craft - a knife edge's held roll pinned it and the aileron read 1.9."""
@@ -27,12 +29,13 @@ def learnt_np(more, lag, ref, turn_hat, act, live, dt, *, wo_turn, wo_wind, adap
     two = lag[3:6] + come * (one - lag[3:6])
     rest = lag[6:9] + stand * (two - lag[6:9])
     along = two - rest
+    still = lag[9:12] + stand * (turn_hat - lag[9:12])
     was = 1.0 + more
     held = np.where(np.abs(turn_hat) < cap, np.clip(
-        was + (dt * (wo_wind * wo_wind / wo_turn) * adapt) * along * (turn_hat / (1.0 + adapt * along * along)),
+        was + (dt * (wo_wind * wo_wind / wo_turn) * adapt) * along * ((turn_hat - still) / (1.0 + adapt * along * along)),
         1.0 / margin, margin), was)
     on = live > 0.5
-    return (np.where(on, held - 1.0, more), np.where(on, np.concatenate([one, two, rest]), lag),
+    return (np.where(on, held - 1.0, more), np.where(on, np.concatenate([one, two, rest, still]), lag),
             np.where(on, turn_hat - (held - was) * act, turn_hat))
 
 

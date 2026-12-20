@@ -136,11 +136,12 @@ def _learnt_axis(core, a, ref_a, rate, bounds):
     two = got[6 + a] + come * (one - got[6 + a])
     rest = got[9 + a] + stand * (two - got[9 + a])
     along = two - rest
+    still = got[12 + a] + stand * (core.turn_hat[a] - got[12 + a])
     was = 1.0 + got[a]
-    held = max(1.0 / margin, min(margin, was + (rate * adapt) * along * (core.turn_hat[a] / (1.0 + adapt * along * along)))
-               ) if abs(core.turn_hat[a]) < cap else was
+    held = max(1.0 / margin, min(margin, was + (rate * adapt) * along * (
+        (core.turn_hat[a] - still) / (1.0 + adapt * along * along)))) if abs(core.turn_hat[a]) < cap else was
     core.turn_hat[a] = core.turn_hat[a] - (held - was) * core.act[a]
-    got[a], got[3 + a], got[6 + a], got[9 + a] = held - 1.0, one, two, rest
+    got[a], got[3 + a], got[6 + a], got[9 + a], got[12 + a] = held - 1.0, one, two, rest, still
 
 
 def learnt(core, ref, dt, wo_turn, wo_wind, adapt=None):
