@@ -31,30 +31,43 @@ def _dotted(a, b, width, height):
     return {(int(r), int(c)): int(bits[r, c]) for r, c in zip(*np.nonzero(bits))}
 
 
+def _middle(rings, centre, size):
+    """The middle cell of `rings` - of those seen -, or the projected 3D ring `centre` where one of them leaves the
+    viewport `size` (width, height) or clips behind the camera; None with neither."""
+    seen = [p for p in rings if p]
+    in_view = len(seen) == len(rings) and (
+        size is None or all(0 <= p[0] < size[1] and 0 <= p[1] < size[0] for p in seen))
+    if centre is not None and not (rings and in_view):
+        return centre
+    return tuple(round(sum(c) / len(seen)) for c in zip(*seen)) if seen else None
+
+
 def between(places, verbs, kind, rings, mine=None, centre=None, size=None):
     """(`places` with the balloon of verb `kind` nearest `rings`' middle at it, that middle - falling back
     to the projected 3D ring `centre` when any ring leaves the viewport or clips behind the camera -,
     its index): a thing's balloon between its docks."""
-    seen = [p for p in rings if p]
-    in_view = len(seen) == len(rings) and (
-        size is None or all(0 <= p[0] < size[1] and 0 <= p[1] < size[0] for p in seen))
-    if rings and in_view:
-        mid = tuple(round(sum(c) / len(seen)) for c in zip(*seen))
-    elif centre is not None:
-        mid = centre
-    else:
-        mid = tuple(round(sum(c) / len(seen)) for c in zip(*seen)) if seen else None
+    mid = _middle(rings, centre, size)
     if mine is None:
         near = [(abs(p[0] - mid[0]) + abs(p[1] - mid[1]), i) for i, (p, v) in enumerate(zip(places, verbs))
-                if v == kind and p and mid]
+                if v == kind and p] if mid else []
         mine = min(near)[1] if near else None
     elif not (0 <= mine < len(places)) or verbs[mine] != kind:
         mine = None
     elif mid is None:
         mid = places[mine]
-        if mid is None:
-            mine = None
+        mine = mine if mid is not None else None
     return [mid if i == mine else p for i, p in enumerate(places)], mid if mine is not None else None, mine
+
+
+def _trailed(out, trail, width, height, shut):
+    """The floor's `trail` [(row, col) or None] into `out` in `FRAME_INK`, dotted from cell to cell, under what is laid
+    there and out of `shut`."""
+    ink = packed(FRAME_INK)
+    seen = [p if p and 0 <= p[0] < height and 0 <= p[1] < width else None for p in trail]
+    for a, b in zip(seen, seen[1:]):
+        for c, bits in _dotted(a, b, width, height).items() if a and b and a != b else ():
+            if c not in out and c not in shut:
+                out[c] = (BRAILLE + bits, ink)
 
 
 def docked(places, tags, docks, width, height, lit=False, shut=frozenset(), *, centres=(), trail=()):
@@ -77,12 +90,7 @@ def docked(places, tags, docks, width, height, lit=False, shut=frozenset(), *, c
     out = dict(drawn)
     for mid, rings, chosen in spoked:
         out.update(spokes(mid, rings, chosen, width, height, frozenset(drawn)))
-    trail_ink = packed(FRAME_INK)
-    for a, b in zip(trail, trail[1:]):
-        if a and b and 0 <= a[0] < height and 0 <= a[1] < width and 0 <= b[0] < height and 0 <= b[1] < width and a != b:
-            for c, bits in _dotted(a, b, width, height).items():
-                if c not in out and c not in shut:
-                    out[c] = (BRAILLE + bits, trail_ink)
+    _trailed(out, trail, width, height, shut)
     return out
 
 

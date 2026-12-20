@@ -7,7 +7,7 @@ import time
 from rich.text import Text
 
 from coaxial.graphics import foc_panel
-from coaxial.graphics.raster import BRAILLE, BRAILLE_BITS, DOTS_X, DOTS_Y
+from coaxial.graphics.raster import BRAILLE_BITS, DOTS_X, DOTS_Y
 from tools.cores import raster_retro as c_retro
 
 #: Panel geometry matching `stage.hud` 36-cell inner width (14 sphere + 1 divider + 21 panel).
@@ -198,82 +198,86 @@ def _fmt_q2(v: float) -> str:
     return '%s.%02d' % (s, min(TWO_DIGITS, int(round(av * 100.0))))
 
 
+def _record(q, usable, t):
+    """The unit quaternion `q` (i, j, k, w) onto the traces at the clock `t`, anew where the clock jumped; its turning's
+    rate and its own place as the last kept where it is `usable`."""
+    prev_t, (nx, ny, nz, nw) = _Q_HIST['t'], q
+    if prev_t >= 0.0 and (t < prev_t - 0.5 or t - prev_t > STALE_S):
+        _reset_unlocked()
+        prev_t = -1.0
+    if prev_t >= 0.0 and abs(t - prev_t) < 1e-6 and _Q_HIST['w']:
+        return
+    dt, pq = (t - prev_t) if prev_t >= 0.0 else 0.0, _Q_HIST['prev_q']
+    if usable and pq is not None and dt > 1e-4:
+        dot = min(1.0, abs(pq[0] * nx + pq[1] * ny + pq[2] * nz + pq[3] * nw))
+        dps = math.degrees(2.0 * math.acos(dot)) / dt
+        _Q_HIST['omega_dps'] = _Q_HIST['omega_dps'] * RATE_KEPT + min(RATE_MOST, dps) * RATE_NEW
+    _Q_HIST['t'] = t
+    if usable:
+        _Q_HIST['prev_q'] = q
+    for key, v in zip('ijkw', q):
+        _Q_HIST[key].append(v)
+    sgn = 1.0 if nw >= 0.0 else -1.0
+    vx, vy, vz = sgn * nx, sgn * ny, sgn * nz
+    if math.sqrt(vx * vx + vy * vy + vz * vz) >= TURN_LEAST:
+        _Q_HIST['wx'].append(vx * TURN_LONG)
+        _Q_HIST['wy'].append((vz * TILT_Z - vy * TILT_Y) * TURN_LONG)
+
+
+def _inked(bits, kinds, inks, other, wide):
+    """[(a row's bits, its inks)] of a C panel `wide` cells across: each cell's ink its kind's of `inks`, else `other`."""
+    rgb = [inks[k] if k < len(inks) else other for k in kinds]
+    return [(bits[at:at + wide], rgb[at:at + wide]) for at in range(0, len(bits), wide)]
+
+
+def _readings(q, norm, finite, omega, nw):
+    """The two rows over the waves: the rotation's part, angle and rate - DRIFT in red off the unit norm -, then the
+    axis's three."""
+    drift = (not finite) or abs(norm - 1.0) > NORM_OFF
+    rate = 'DRIFT' if drift else ('%3.0fd/s' % min(RATE_MOST, omega))
+    rate_ink = foc_panel.CRIT_INK if drift else (foc_panel.WARN_INK if omega > RATE_WARN else foc_panel.VEC_INK)
+    w_str = ('%+6.3f' % max(-1.0, min(1.0, q[3]))) if math.isfinite(q[3]) else '   ERR'
+    return (
+        ((' w', foc_panel.LABEL_INK), (w_str, foc_panel.VAL_INK),
+         (' %3.0fd ' % math.degrees(2.0 * math.acos(min(1.0, abs(nw)))), foc_panel.TITLE_INK), ('%-6s' % rate, rate_ink)),
+        ((' i', foc_panel.WAVE_A_INK), (_fmt_q2(q[0]), foc_panel.VAL_INK),
+         ('  j', foc_panel.WAVE_B_INK), (_fmt_q2(q[1]), foc_panel.VAL_INK),
+         ('  k', foc_panel.WARN_INK), (_fmt_q2(q[2]), foc_panel.VAL_INK)),
+    )
+
+
 def quat_rows(q, clock=None) -> list:
     """Six 36-cell Tektronix P31 quaternion scope rows for `stage.hud` on Board Attitude."""
-    qi, qj, qk, qw = float(q[0]), float(q[1]), float(q[2]), float(q[3])
+    told = [float(v) for v in q[:4]]
     t = time.monotonic() if clock is None else float(clock)
-    if not math.isfinite(t):
-        t = 0.0
-    nx, ny, nz, nw, norm, finite = _norm_q(qi, qj, qk, qw)
+    nx, ny, nz, nw, norm, finite = _norm_q(*told)
     with _LOCK:
-        prev_t = _Q_HIST['t']
-        if prev_t >= 0.0 and (t < prev_t - 0.5 or t - prev_t > STALE_S):
-            _reset_unlocked()
-            prev_t = -1.0
-        if not (prev_t >= 0.0 and abs(t - prev_t) < 1e-6 and _Q_HIST['w']):
-            dt = (t - prev_t) if prev_t >= 0.0 else 0.0
-            pq = _Q_HIST['prev_q']
-            if finite and norm > 1e-9 and pq is not None and dt > 1e-4:
-                dot = min(1.0, abs(pq[0] * nx + pq[1] * ny + pq[2] * nz + pq[3] * nw))
-                dps = math.degrees(2.0 * math.acos(dot)) / dt
-                _Q_HIST['omega_dps'] = _Q_HIST['omega_dps'] * RATE_KEPT + min(RATE_MOST, dps) * RATE_NEW
-            _Q_HIST['t'] = t
-            if finite and norm > 1e-9:
-                _Q_HIST['prev_q'] = (nx, ny, nz, nw)
-            _Q_HIST['i'].append(nx)
-            _Q_HIST['j'].append(ny)
-            _Q_HIST['k'].append(nz)
-            _Q_HIST['w'].append(nw)
-            sgn = 1.0 if nw >= 0.0 else -1.0
-            vx, vy, vz = sgn * nx, sgn * ny, sgn * nz
-            if math.sqrt(vx * vx + vy * vy + vz * vz) >= TURN_LEAST:
-                _Q_HIST['wx'].append(vx * TURN_LONG)
-                _Q_HIST['wy'].append((vz * TILT_Z - vy * TILT_Y) * TURN_LONG)
-        wx, wy = list(_Q_HIST['wx']), list(_Q_HIST['wy'])
-        q_i, q_j, q_k, q_w = list(_Q_HIST['i']), list(_Q_HIST['j']), list(_Q_HIST['k']), list(_Q_HIST['w'])
+        _record((nx, ny, nz, nw), finite and norm > 1e-9, t if math.isfinite(t) else 0.0)
+        traces = {key: list(_Q_HIST[key]) for key in ('wx', 'wy', 'i', 'j', 'k', 'w')}
         omega = _Q_HIST['omega_dps']
 
     tube_w, wave_w = foc_panel.TUBE_W, foc_panel.WAVE_W
-    sp_c = c_retro.quat_sphere(tube_w, QUAT_H, nx, ny, nz, nw, wx[:-1], wake_y=wy[:-1])
-    s_bits, s_kind = sphere_py(tube_w, QUAT_H, nx, ny, nz, nw, wx[:-1], wake_y=wy[:-1]) if sp_c is None else sp_c
-    wv_c = c_retro.quat_waves(wave_w, QUAT_H - 2, q_i, q_j, q_k, q_w)
-    w_bits, w_kind = waves_py(wave_w, QUAT_H - 2, q_i, q_j, q_k, q_w) if wv_c is None else wv_c
+    sphere = (tube_w, QUAT_H, nx, ny, nz, nw, traces['wx'][:-1])
+    sp_c = c_retro.quat_sphere(*sphere, wake_y=traces['wy'][:-1])
+    s_bits, s_kind = sphere_py(*sphere, wake_y=traces['wy'][:-1]) if sp_c is None else sp_c
+    waves = (wave_w, QUAT_H - 2, traces['i'], traces['j'], traces['k'], traces['w'])
+    wv_c = c_retro.quat_waves(*waves)
+    w_bits, w_kind = waves_py(*waves) if wv_c is None else wv_c
 
-    theta_deg = math.degrees(2.0 * math.acos(min(1.0, abs(nw))))
-    drift = (not finite) or abs(norm - 1.0) > NORM_OFF
-    rate_txt = 'DRIFT' if drift else ('%3.0fd/s' % min(RATE_MOST, omega))
-    rate_ink = foc_panel.CRIT_INK if drift else (foc_panel.WARN_INK if omega > RATE_WARN else foc_panel.VEC_INK)
-    div_sty = foc_panel.cell_style(foc_panel.DIV_INK, foc_panel.SCOPE_BG)
-    pad_sty = foc_panel.cell_style(foc_panel.DIM_INK, foc_panel.SCOPE_BG)
-    w_str = ('%+6.3f' % max(-1.0, min(1.0, qw))) if math.isfinite(qw) else '   ERR'
+    tube = _inked(s_bits, s_kind, _SPHERE_INKS, foc_panel.GRAT_INK, tube_w)
+    wave = _inked(w_bits, w_kind, _WAVE_INKS, foc_panel.AXIS_INK, wave_w)
+    readings = _readings(told, norm, finite, omega, nw)
+    pad = foc_panel.cell_style(foc_panel.DIM_INK, foc_panel.SCOPE_BG)
     rows = []
     for r in range(QUAT_H):
         line = Text()
-        s_base = r * tube_w
-        for c in range(tube_w):
-            b, k = s_bits[s_base + c], s_kind[s_base + c]
-            rgb = _SPHERE_INKS[k] if k < len(_SPHERE_INKS) else foc_panel.GRAT_INK
-            line.append(chr(BRAILLE + b) if b else ' ', style=foc_panel.cell_style(rgb, foc_panel.SCOPE_BG))
-        line.append('\u2502', style=div_sty)
-        if r == 0:
-            foc_panel.append_panel_spans(line, (
-                (' w', foc_panel.LABEL_INK), (w_str, foc_panel.VAL_INK),
-                (' %3.0fd ' % theta_deg, foc_panel.TITLE_INK), ('%-6s' % rate_txt, rate_ink),
-            ), foc_panel.PANEL_BG)
-        elif r == 1:
-            foc_panel.append_panel_spans(line, (
-                (' i', foc_panel.WAVE_A_INK), (_fmt_q2(qi), foc_panel.VAL_INK),
-                ('  j', foc_panel.WAVE_B_INK), (_fmt_q2(qj), foc_panel.VAL_INK),
-                ('  k', foc_panel.WARN_INK), (_fmt_q2(qk), foc_panel.VAL_INK),
-            ), foc_panel.PANEL_BG)
+        foc_panel.append_cells(line, *tube[r])
+        line.append('\u2502', style=foc_panel.cell_style(foc_panel.DIV_INK, foc_panel.SCOPE_BG))
+        if r < len(readings):
+            foc_panel.append_panel_spans(line, readings[r], foc_panel.PANEL_BG)
         else:
-            wr = r - 2
-            w_base = wr * wave_w
-            line.append(' ', style=pad_sty)
-            for wc in range(wave_w):
-                b, k = w_bits[w_base + wc], w_kind[w_base + wc]
-                rgb = _WAVE_INKS[k] if k < len(_WAVE_INKS) else foc_panel.AXIS_INK
-                line.append(chr(BRAILLE + b) if b else ' ', style=foc_panel.cell_style(rgb, foc_panel.SCOPE_BG))
-            line.append(' ', style=pad_sty)
+            line.append(' ', style=pad)
+            foc_panel.append_cells(line, *wave[r - 2])
+            line.append(' ', style=pad)
         rows.append(line)
     return rows

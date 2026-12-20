@@ -163,13 +163,8 @@ _UNDER = object()
 FACES = {}
 
 
-def _fixed(radius, phi, geom):
-    """What the face alone puts at a sample, in the order the drawing layers
-    them: the hub, a graduation, the rim, the band the sweep may light,
-    or nothing.
-    """
-    if radius <= HUB_R:
-        return HUB if radius >= HUB_R - RING else None
+def _ticked(radius, phi, geom):
+    """The class of the graduation a sample stands on, or None."""
     ticks = ((MAJOR_STEP, MAJOR_TICK, MAJOR_WIDE, MAJOR), (6, MINOR_TICK, 0.0, MINOR))
     if geom.rim >= MICRO_RIM:
         ticks += ((3, MICRO_TICK, 0.0, MICRO),)
@@ -179,6 +174,19 @@ def _fixed(radius, phi, geom):
         if (off * radius <= max(wide, geom.line) / 2.0
                 and geom.rim - depth <= radius <= geom.rim):
             return cls
+    return None
+
+
+def _fixed(radius, phi, geom):
+    """What the face alone puts at a sample, in the order the drawing layers
+    them: the hub, a graduation, the rim, the band the sweep may light,
+    or nothing.
+    """
+    if radius <= HUB_R:
+        return HUB if radius >= HUB_R - RING else None
+    ticked = _ticked(radius, phi, geom)
+    if ticked is not None:
+        return ticked
     if abs(radius - geom.rim) <= geom.line:
         return FACE
     if abs(radius - geom.rim - BEZEL_GAP) <= geom.line * BEZEL_HALF:
@@ -265,6 +273,15 @@ def arrays(width, height, aspect):
     return table(ARRAYS, (width, height, aspect), lambda: _arrayed(width, height, aspect))
 
 
+def _classed(fixed):
+    """(segment or -1, the class alone or -1, whether the needle may take it, whether in the sweep's band) of what the
+    face alone puts at a sample."""
+    seg = fixed[1] * SEGMENTS + fixed[2] if isinstance(fixed, tuple) else -1
+    plain = not (seg >= 0 or fixed is _UNDER or fixed is _SWEEP_BAND or fixed is None)
+    return seg, fixed if plain else -1, seg < 0 and fixed is not _UNDER and fixed not in (HUB, NOTCH_MARK), (
+        fixed is _SWEEP_BAND)
+
+
 def _arrayed(width, height, aspect):
     from tools.cores import raster_draw
     got = raster_draw.dial_arrays(width, height, aspect)
@@ -277,12 +294,7 @@ def _arrayed(width, height, aspect):
         cols['cell'].append(row * width + col if 0 <= row < height and 0 <= col < width else -1)
         cols['didx'].append((x % DOTS_X) * DOTS_Y + (y % DOTS_Y))
         for dx, dy, _radius, phi, fixed in samples:
-            seg = fixed[1] * SEGMENTS + fixed[2] if isinstance(fixed, tuple) else -1
-            plain = not (seg >= 0 or fixed is _UNDER or fixed is _SWEEP_BAND or fixed is None)
-            for key, value in (('dot', i), ('dx', dx), ('dy', dy), ('phi', phi), ('seg', seg),
-                               ('base', fixed if plain else -1),
-                               ('needle', seg < 0 and fixed is not _UNDER
-                                and fixed not in (HUB, NOTCH_MARK)),
-                               ('sweep', fixed is _SWEEP_BAND)):
+            for key, value in zip(('dot', 'dx', 'dy', 'phi', 'seg', 'base', 'needle', 'sweep'),
+                                  (i, dx, dy, phi, *_classed(fixed))):
                 cols[key].append(value)
     return {k: np.array(v) for k, v in cols.items()}

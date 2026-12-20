@@ -1,7 +1,8 @@
 """C11 retro gauges: VU needle, ground and vertical speeds, MAGI Sync-Ratio scope, hex bus strip."""
 import math
 
-from coaxial.graphics.callouts import FRAME_CORNERS, FRAME_INK, packed
+from coaxial.graphics.bezel import crowded, edged, framed
+from coaxial.graphics.callouts import packed
 from coaxial.graphics.raster import BRAILLE, BRAILLE_BITS, DOTS_X, DOTS_Y
 from coaxial.graphics.retro_sync import LOCK, SYNC_L, SYNC_R
 from tools.cores import raster_retro as c_retro
@@ -173,58 +174,49 @@ def held_peak(channel: str, pos: float, clock: float) -> float:
     return peak
 
 
+def _stacked_top(taken, width, height, tall):
+    """The top row of a box `tall` rows high, the VU's width, at the bottom left: over the radar where that stands there;
+    None where the screen or what is laid leaves it no room."""
+    wide = VU_W + 2
+    if width < VU_MIN_W or height < VU_MIN_H:
+        return None
+    left_taken = [r for r, c in taken if 1 <= c < 1 + wide and r >= height // 2]
+    top = (min(left_taken) if left_taken else height - 3) - tall
+    if top < 2 or top + tall >= height - 1 or crowded(taken, top, 1, tall, wide):
+        return None
+    return top
+
+
 def vu_meter(target_frac: float, width: int, height: int, clock: float = 0.0,
              title: str = 'VU BUS A', note: str = '', channel: str = 'craft',
              *, redline: float = VU_REDLINE, taken=(), told=None) -> dict:
     """Compact framed analog Weston/Simpson mechanical VU needle meter docked at bottom-left; its note `told(peak)`
     where given - the drag pointer's held peak, of the scale - to say the peak's value beside the reading."""
-    if width < VU_MIN_W or height < VU_MIN_H:
-        return {}
-    left, box_w, box_h = 1, VU_W + 2, VU_H + 2
-    # Stack directly above radar if radar occupies bottom-left, else sit near bottom-left.
-    left_taken = [r for r, c in taken if left <= c < left + box_w and r >= height // 2]
-    top = (min(left_taken) - box_h) if left_taken else (height - box_h - 3)
-    if top < 2 or top + box_h >= height - 1:
-        return {}
-    if any((r, c) in taken for r in range(top, top + box_h) for c in range(left, left + box_w)):
+    top = _stacked_top(taken, width, height, VU_H + 2)
+    if top is None:
         return {}
     pos = _step_vu(channel, target_frac, clock)
     got = c_retro.vu_needle(VU_W, VU_H, pos, redline)
-    bits, kind = vu_py(VU_W, VU_H, pos, redline) if got is None else got
-    bits, kind = list(bits), list(kind)
+    bits, kind = (list(v) for v in (vu_py(VU_W, VU_H, pos, redline) if got is None else got))
     peak = held_peak(channel, pos, clock)
     w_px, h_px = VU_W * DOTS_X, VU_H * DOTS_Y
-    for s in range(VU_H * DOTS_Y):
-        reach = VU_PEAK_SPAN[0] + (VU_PEAK_SPAN[1] - VU_PEAK_SPAN[0]) * s / (VU_H * DOTS_Y - 1.0)
+    for s in range(h_px):
+        reach = VU_PEAK_SPAN[0] + (VU_PEAK_SPAN[1] - VU_PEAK_SPAN[0]) * s / (h_px - 1.0)
         _vu_plot(bits, kind, VU_W, VU_H, *_vu_at(w_px, h_px, peak, reach), 7)
     out = {}
-    hot = pos >= redline
-    _framed(out, top, left, top + VU_H + 1, title, told(peak) if told else note or ('PEAK %3.0f%%' % (pos * 100.0)),
-            VU_CRIT_INK if hot else VU_NOTE_INK)
-    for r in range(VU_H):
-        base = r * VU_W
-        for c in range(VU_W):
-            b = bits[base + c]
-            k = kind[base + c]
-            rgb = VU_KIND_INKS[k] if k < len(VU_KIND_INKS) else VU_KIND_INKS[1]
-            out[(top + 1 + r, left + 1 + c)] = (BRAILLE + b if b else ord(' '), packed(rgb, VU_BG))
+    _framed(out, top, 1, top + VU_H + 1, title, told(peak) if told else note or ('PEAK %3.0f%%' % (pos * 100.0)),
+            VU_CRIT_INK if pos >= redline else VU_NOTE_INK)
+    for i, (b, k) in enumerate(zip(bits, kind)):
+        rgb = VU_KIND_INKS[k if k < len(VU_KIND_INKS) else 1]
+        out[(top + 1 + i // VU_W, 2 + i % VU_W)] = (BRAILLE + b if b else ord(' '), packed(rgb, VU_BG))
     return out
 
 
 def _framed(out, top, left, bottom, title, note, note_ink):
     """A gauge's frame into `out`, VU_W wide inside: `title` centred on its top edge, `note` on its bottom edge in
     `note_ink`, its sides between."""
-    f_pk = packed(FRAME_INK)
-    for row_i, corners, lbl, ink in ((top, FRAME_CORNERS[:2], title, VU_TITLE_INK),
-                                     (bottom, FRAME_CORNERS[2:], note, note_ink)):
-        tag = ' %s ' % lbl[:VU_W - 2]
-        at_c = max(0, (VU_W - len(tag)) // 2)
-        edge = [(ord('\u2500'), f_pk)] * VU_W
-        edge[at_c:at_c + len(tag)] = [(ord(ch), packed(ink)) for ch in tag]
-        for ci, cell in enumerate([(ord(corners[0]), f_pk)] + edge[:VU_W] + [(ord(corners[1]), f_pk)]):
-            out[(row_i, left + ci)] = cell
-    for r in range(top + 1, bottom):
-        out[(r, left)] = out[(r, left + VU_W + 1)] = (ord('\u2502'), f_pk)
+    tags = [(' %s ' % said[:VU_W - 2], ink) for said, ink in ((title, VU_TITLE_INK), (note, note_ink))]
+    framed(out, top, left, bottom, *(edged(VU_W, (max(0, (VU_W - len(tag)) // 2), tag, ink)) for tag, ink in tags))
 
 
 def watts_said(watts: float, rated: float, peak=None) -> str:
@@ -319,61 +311,61 @@ def _top_center(width: int, taken, rows_chk: tuple) -> tuple:
     return left_lim, right_lim, mid
 
 
+def _load(pose):
+    """The craft's load, g: its specific force over known(the standard gravity, m/s2)."""
+    acc = pose.get('acc')
+    if acc is None:
+        return abs(float(pose.get('a', 0.0)) + 9.80665) / 9.80665
+    return math.hypot(float(acc[0]), float(acc[1]) + 9.80665, float(acc[2])) / 9.80665
+
+
+def _bus_state(volts, peak_c, over, soa, clock):
+    """(the bus strip's state, its ink, whether a fault): its limit, its heat or its sag in a blinking red, the heat's
+    warning in amber, else all well."""
+    thm_crit = peak_c >= MOSFET_CRIT_C or soa >= SOA_CRIT_FRAC
+    if over or thm_crit or 0.5 < volts < BUS_LOW_V:
+        tag = 'WEP_LIM' if over else ('THM_SOA' if thm_crit else 'BUS_SAG')
+        return tag, HEX_FAULT_INK if int(float(clock) * 4.0) % 2 == 0 else HEX_HI_INK, True
+    if peak_c >= MOSFET_WARN_C or soa >= SOA_WARN_FRAC:
+        return 'THM_HI', HEX_HI_INK, False
+    return 'CRC:OK', HEX_OK_INK, False
+
+
+def _strung(told, tag, fault):
+    """The strip's texts, the longest first, of `told` (its word, volts, amps, heat, load) and its state `tag`."""
+    _word, volts, peak_a, peak_c, g = told
+    if fault:
+        return (
+            ' !! 0x%04X  BUS %4.1fV  IQ %+5.1fA  T %2.0fC  G%3.1f  // %s ' % (*told, tag),
+            ' !0x%04X %4.1fV %+5.1fA %2.0fC G%3.1f %s ' % (*told, tag),
+            ' !%4.1fV %+4.0fA %2.0fC %s ' % (volts, peak_a, peak_c, tag),
+        )
+    return (
+        ' 0x%04X  BUS %4.1fV  IQ %+5.1fA  T %2.0fC  G%3.1f  %s ' % (*told, tag),
+        ' 0x%04X %4.1fV %+5.1fA %2.0fC G%3.1f %s ' % (*told, tag),
+        ' %4.1fV %+4.0fA %2.0fC G%3.1f %s ' % (volts, peak_a, peak_c, g, tag),
+    )
+
+
 def hex_bus_strip(pose, rotors, volts: float, peak_c: float, width: int, height: int,
                   clock: float = 0.0, *, over: bool = False, taken=(), worst_soa: float = 0.0) -> dict:
     """Single-row MU/TH/UR DC bus & thermal telemetry strip centered on row 0 directly above the compass."""
     if width < 64 or height < 16 or not pose:
         return {}
     peak_a = max((abs(float(r['amps'])) for r in (() if rotors is None else rotors)), default=0.0)
-    acc = pose.get('acc')
-    g = (math.hypot(float(acc[0]), float(acc[1]) + 9.80665, float(acc[2])) / 9.80665  # known(the standard gravity, m/s2)
-         if acc is not None else abs(float(pose.get('a', 0.0)) + 9.80665) / 9.80665)  # known(the standard gravity, m/s2)
-    g_cl = min(G_MOST, g)
-    soa = float(worst_soa)
-    thm_crit = peak_c >= MOSFET_CRIT_C or soa >= SOA_CRIT_FRAC
-    thm_warn = peak_c >= MOSFET_WARN_C or soa >= SOA_WARN_FRAC
-    fault = over or thm_crit or (0.5 < volts < BUS_LOW_V)
     word = (((int(peak_a * 16.0) & 0xFF) << 8) ^ ((int(volts * 10.0) & 0xFF) << 4)
             ^ (int(float(clock) * 15.0) & 0xFFFF)) & 0xFFFF
-    if fault:
-        tag = 'WEP_LIM' if over else ('THM_SOA' if thm_crit else 'BUS_SAG')
-        cands = (
-            ' !! 0x%04X  BUS %4.1fV  IQ %+5.1fA  T %2.0fC  G%3.1f  // %s ' % (
-                word, volts, peak_a, peak_c, g_cl, tag),
-            ' !0x%04X %4.1fV %+5.1fA %2.0fC G%3.1f %s ' % (word, volts, peak_a, peak_c, g_cl, tag),
-            ' !%4.1fV %+4.0fA %2.0fC %s ' % (volts, peak_a, peak_c, tag),
-        )
-        blink = int(float(clock) * 4.0) % 2 == 0
-        ink = HEX_FAULT_INK if blink else HEX_HI_INK
-    elif thm_warn:
-        cands = (
-            ' 0x%04X  BUS %4.1fV  IQ %+5.1fA  T %2.0fC  G%3.1f  THM_HI ' % (
-                word, volts, peak_a, peak_c, g_cl),
-            ' 0x%04X %4.1fV %+5.1fA %2.0fC G%3.1f THM_HI ' % (word, volts, peak_a, peak_c, g_cl),
-            ' %4.1fV %+4.0fA %2.0fC G%3.1f THM_HI ' % (volts, peak_a, peak_c, g_cl),
-        )
-        ink = HEX_HI_INK
-    else:
-        cands = (
-            ' 0x%04X  BUS %4.1fV  IQ %+5.1fA  T %2.0fC  G%3.1f  CRC:OK ' % (
-                word, volts, peak_a, peak_c, g_cl),
-            ' 0x%04X %4.1fV %+5.1fA %2.0fC G%3.1f CRC:OK ' % (word, volts, peak_a, peak_c, g_cl),
-            ' %4.1fV %+4.0fA %2.0fC G%3.1f CRC:OK ' % (volts, peak_a, peak_c, g_cl),
-        )
-        ink = HEX_OK_INK
+    tag, ink, fault = _bus_state(volts, peak_c, over, float(worst_soa), clock)
+    cands = _strung((word, volts, peak_a, peak_c, min(G_MOST, _load(pose))), tag, fault)
     left_lim, right_lim, mid = _top_center(width, taken, (0, 1))
+    # Over the compass where one fits there, else on the last row but one, centred.
+    spots = [(0, mid - len(txt) // 2, txt) for txt in cands]
+    spots = [(row, col, txt) for row, col, txt in spots if col >= left_lim and col + len(txt) - 1 <= right_lim]
+    spots += [(height - 2, max(2, (width - len(txt)) // 2), txt) for txt in cands if len(txt) <= width - 4]
     pk = packed(ink, HEX_BG)
-    for txt in cands:
-        col0 = mid - len(txt) // 2
-        if col0 >= left_lim and col0 + len(txt) - 1 <= right_lim:
-            if not any((0, col0 + i) in taken for i in range(len(txt))):
-                return {(0, col0 + i): (ord(ch), pk) for i, ch in enumerate(txt)}
-    row = height - 2
-    for txt in cands:
-        if len(txt) <= width - 4:
-            col0 = max(2, (width - len(txt)) // 2)
-            if not any((row, col0 + i) in taken for i in range(len(txt))):
-                return {(row, col0 + i): (ord(ch), pk) for i, ch in enumerate(txt)}
+    for row, col0, txt in spots:
+        if not crowded(taken, row, col0, 1, len(txt)):
+            return {(row, col0 + i): (ord(ch), pk) for i, ch in enumerate(txt)}
     return {}
 
 

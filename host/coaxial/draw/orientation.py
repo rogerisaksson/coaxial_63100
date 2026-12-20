@@ -483,7 +483,7 @@ LIFT = 0.5
 
 
 def render(q, width=44, height=19, zoom=1.0, shop=None,
-           ramp=ascii3d.CHARACTERS, toon=False, colour=False, wire=False,
+           ramp=ascii3d.CHARACTERS, toon=False, *, colour=False, wire=False,
            frame_on=True, crew=None, persist=None, scroll=None,
            ahead=False):
     """The board under rotation `q`, as `height` lines of `width`

@@ -97,6 +97,21 @@ def _mix_rgb(a: tuple, b: tuple, u: float, gain: float) -> tuple:
     return tuple(max(INK_LEAST, min(255, int((x + (y - x) * k) * gain))) for x, y in zip(a, b))
 
 
+def _waved(u, s):
+    """(the base, the wake, the crest) of the dots at `u` along their strokes (-1: none), the wave at `s` of its time:
+    strictly disjoint, so a dot is never blended twice nor the line seen to wobble."""
+    pos = -WAVE_FROM + WAVE_RUN * s
+    crest = (u >= 0.0) & (u >= pos - CREST_BEHIND) & (u <= pos + CREST_AHEAD)
+    wake = (~crest) & (u >= 0.0) & (u >= pos - WAKE_BEHIND) & (u < pos - CREST_BEHIND)
+    return (~crest) & (~wake), wake, crest
+
+
+def _dropped(x, y, z):
+    """(where it meets the ground, its five tips): the vertical under a craft at (x, y, z) and the floor's cross."""
+    return (x, 0.01, z), ((x, max(0.10, y - DROP_TOP_M), z), (x + DROP_ARM_M, 0.01, z), (x - DROP_ARM_M, 0.01, z),
+                          (x, 0.01, z + DROP_ARM_M), (x, 0.01, z - DROP_ARM_M))
+
+
 def drop_line(at, m, cam, centre, width, height, taken=(), *, clock=0.0):
     """Subdued amber vertical normal and floor cross with a sub-pixel-locked traveling wave
     partitioned strictly across the canonical cross dots (zero wobble, zero wrap snap)."""
@@ -105,70 +120,44 @@ def drop_line(at, m, cam, centre, width, height, taken=(), *, clock=0.0):
     if y <= DROP_MIN_M:
         return [], {}
     t = float(clock)
-    h_gain = DROP_LOW + DROP_MORE * _smooth((y - DROP_MIN_M) / DROP_FADE_M)
-    top_y = max(0.10, y - DROP_TOP_M)
-    r_arm = DROP_ARM_M
-    inter = (x, 0.01, z)
-    tips = (
-        (x, top_y, z),
-        (x + r_arm, 0.01, z), (x - r_arm, 0.01, z),
-        (x, 0.01, z + r_arm), (x, 0.01, z - r_arm),
-    )
+    inter, tips = _dropped(x, y, z)
     segs = [pt for tip in tips for pt in (inter, tip)]
     ys, xs, _w, which = scenery.strokes(np.asarray(segs, float), m, cam, centre)
     if not len(ys):
         return [], {}
     sx, sy, sw = project(np.array([inter, *tips], float), m, cam, centre)
     ix, iy = float(sx[0]), float(sy[0])
-    dx = sx[1:] - ix
-    dy = sy[1:] - iy
+    dx, dy = sx[1:] - ix, sy[1:] - iy
     len2 = np.maximum(1.0, dx * dx + dy * dy)
     valid_seg = (sw[0] > 0.0) & (sw[1:] > 0.0)
-    u = np.where(
-        valid_seg[which],
-        np.clip(((xs - ix) * dx[which] + (ys - iy) * dy[which]) / len2[which], 0.0, 1.0),
-        -1.0,
-    )
+    along = np.clip(((xs - ix) * dx[which] + (ys - iy) * dy[which]) / len2[which], 0.0, 1.0)
+    u = np.where(valid_seg[which], along, -1.0)
     # World-space ground-anchored dashing on the vertical normal (which == 0) never snaps with height.
-    keep = (which != 0) | (u < DROP_FOOT) | (((u * top_y) % DROP_DASH_M) < 0.50 * DROP_DASH_M)
+    keep = (which != 0) | (u < DROP_FOOT) | (((u * tips[0][1]) % DROP_DASH_M) < 0.50 * DROP_DASH_M)
     ys, xs, u = ys[keep], xs[keep], u[keep]
     if not len(ys):
         return [], {}
 
     s = (t * DROP_WAVE_HZ) % 1.0
-    pos = -WAVE_FROM + WAVE_RUN * s
-    env = round(_smooth(s / WAVE_IN) * _smooth((1.0 - s) / WAVE_OUT) * 16.0) / 16.0
-    shimmer = round((GLOW + GLOW_SWING * math.sin(t * GLOW_RATE + GLOW_BEND * math.sin(t * GLOW_BEND_RATE))) * h_gain * 16.0) / 16.0
-
-    # Strictly disjoint dot partition over the canonical stroke mask: zero off-base wobble or double-blend.
-    in_crest = (u >= 0.0) & (u >= pos - CREST_BEHIND) & (u <= pos + CREST_AHEAD)
-    in_wake = (~in_crest) & (u >= 0.0) & (u >= pos - WAKE_BEHIND) & (u < pos - CREST_BEHIND)
-    in_base = (~in_crest) & (~in_wake)
-    h_px, w_px = int(cam['height']), int(cam['width'])
-    base_d = np.zeros((h_px, w_px), bool)
-    wake_d = np.zeros((h_px, w_px), bool)
-    crest_d = np.zeros((h_px, w_px), bool)
-    if in_base.any():
-        base_d[ys[in_base], xs[in_base]] = True
-    if in_wake.any():
-        wake_d[ys[in_wake], xs[in_wake]] = True
-    if in_crest.any():
-        crest_d[ys[in_crest], xs[in_crest]] = True
+    base_d, wake_d, crest_d = (np.zeros((int(cam['height']), int(cam['width'])), bool) for _ in range(3))
+    for dots, part in zip((base_d, wake_d, crest_d), _waved(u, s)):
+        dots[ys[part], xs[part]] = True
     # Enforce strict pixel-level priority (crest > wake > base) at shared segment intersection dots.
     wake_d &= ~crest_d
     base_d &= ~(crest_d | wake_d)
 
-    base_ink = _mix_rgb(DROP_INK, DROP_INK, 0.0, shimmer)
-    wake_ink = _mix_rgb(DROP_INK, DROP_WAKE_INK, env, shimmer)
-    crest_ink = _mix_rgb(DROP_INK, DROP_CREST_INK, env, shimmer)
-    props = [(base_d, base_ink, BLEND), (wake_d, wake_ink, BLEND), (crest_d, crest_ink, BLEND)]
-
+    env = round(_smooth(s / WAVE_IN) * _smooth((1.0 - s) / WAVE_OUT) * 16.0) / 16.0
+    h_gain = DROP_LOW + DROP_MORE * _smooth((y - DROP_MIN_M) / DROP_FADE_M)
+    glow = GLOW + GLOW_SWING * math.sin(t * GLOW_RATE + GLOW_BEND * math.sin(t * GLOW_BEND_RATE))
+    shimmer = round(glow * h_gain * 16.0) / 16.0
+    props = [(base_d, _mix_rgb(DROP_INK, DROP_INK, 0.0, shimmer), BLEND),
+             (wake_d, _mix_rgb(DROP_INK, DROP_WAKE_INK, env, shimmer), BLEND),
+             (crest_d, _mix_rgb(DROP_INK, DROP_CREST_INK, env, shimmer), BLEND)]
     tag_ink = tuple(max(TAG_LEAST, min(255, int(c * shimmer))) for c in DROP_TAG_INK)
     overlay = {}
     if sw[0] > 0.0:
-        r_tag = int(iy // DOTS_Y)
-        c_tag = int(ix // DOTS_X) + 2
-        put_tag(overlay, taken, r_tag, c_tag, '%.1fM' % y, pack_rgb(tag_ink), width, height=height)
+        put_tag(overlay, taken, int(iy // DOTS_Y), int(ix // DOTS_X) + 2, '%.1fM' % y, pack_rgb(tag_ink), width,
+                height=height)
     return props, overlay
 
 

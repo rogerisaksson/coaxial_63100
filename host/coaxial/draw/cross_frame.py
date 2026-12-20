@@ -214,7 +214,7 @@ def span(width, height, n_left=0, n_right=0, rows=None):
 
 
 def gauge(dots, owner, width, height, row, share, cls,
-           n_left=0, n_right=0, part=None, peak=None):
+           *, n_left=0, n_right=0, part=None, peak=None):
     """One horizontal level across the motor's width, from the left; a held `peak` its tick."""
     if row < 0 or row >= height:
         return
@@ -227,12 +227,12 @@ def gauge(dots, owner, width, height, row, share, cls,
                        int(first + (index + 1) * step) - 1)
     lo, hi = max(0, first) * DOTS_X, min(width - 1, last) * DOTS_X + DOTS_X
     filled = int(max(0.0, min(1.0, share)) * (hi - lo) + 0.5)
-    level(dots, owner, row, lo, hi, lo, lo + filled, cls)
+    level(dots, owner, row, lo, hi, lo, lo + filled, cls=cls)
     if peak is not None:
         mark(dots, owner, row, lo + int(max(0.0, min(1.0, peak)) * (hi - lo - 1) + 0.5), MARK)
 
 
-def level(dots, owner, row, lo, hi, start, end, cls):
+def level(dots, owner, row, lo, hi, start, end, *, cls):
     """A horizontal level on `row`, in dot columns: the scale runs `lo` to
     `hi` (exclusive) and the level fills `start` to `end` in `cls`; the
     rest of the scale is track.
@@ -262,7 +262,7 @@ def mark(dots, owner, row, x, cls, ys=GAUGE_Y):
         owner[row][col] = cls
 
 
-def _bars(dots, owner, width, height, left, right, r, floors=1, reserve=0,
+def _bars(dots, owner, width, height, left, right, r, *, floors=1, reserve=0,
           has_top=True):
     """Vertical margin bars, filled from the bottom, one cell wide."""
     # The first row and the last few belong to the gauges.
@@ -310,26 +310,18 @@ def tube(dots, owner, col, top, tall, share, cls):
             owner[row][col] = max(owner[row][col], TRACK)
 
 
-def overlay(dots, text, width, height, labels, leaders, rules):
-    """Leaders in dots and names in text, over cells no drawing reached."""
-    # The leaders, in dots, falling.
-    lit = []
-    met = {}
-    for row, from_col, to_col, _shade in list(rules or []):
-        lo, hi = min(from_col, to_col), max(from_col, to_col)
-        met.setdefault(row, []).append((lo, hi))
-    for entry in list(leaders or []):
-        from_row, col, to_row, shade = entry[:4]
-        # Which half of the cell it falls down.
-        lane = entry[4] if len(entry) > 4 else 0
-        for row in range(from_row, to_row):
-            if not (0 <= row < height and 0 <= col < width):
-                continue
-            turn = any(lo <= col <= hi for lo, hi in met.get(row, ()))
+def _fallen(dots, width, height, leaders, rules):
+    """The leaders falling, in dots: [(row, col, shade)] of the cells whose colour is a leader's alone."""
+    lit, met = [], {}
+    for row, from_col, to_col, _shade in rules:
+        met.setdefault(row, []).append((min(from_col, to_col), max(from_col, to_col)))
+    for from_row, col, to_row, shade, *half in leaders:
+        lane = half[0] if half else 0                    # which half of the cell it falls down
+        for row in range(max(0, from_row), min(to_row, height) if 0 <= col < width else 0):
             # A corner where it meets a rule, not a bar through it, and a
             # stroke where it does not; how far down the corner reaches
             # depends on whether the line carries on.
-            if turn:
+            if any(lo <= col <= hi for lo, hi in met.get(row, ())):
                 dots[row][col] |= braille.mask(braille.lit(
                     braille.corner(RULE_Y, lane,
                                    through=row + 1 < to_row)))
@@ -337,19 +329,28 @@ def overlay(dots, text, width, height, labels, leaders, rules):
                 dots[row][col] |= braille.mask(
                     (lane, y) for y in range(DOTS_Y))
                 lit.append((row, col, shade))
+    return lit
 
-    # The rules: the leaders' horizontal half.
-    for row, from_col, to_col, shade in list(rules or []):
+
+def _ruled(dots, width, height, rules):
+    """The rules, the leaders' horizontal half, in dots: [(row, col, shade)] of their cells."""
+    lit = []
+    for row, from_col, to_col, shade in rules:
         for col in range(min(from_col, to_col), max(from_col, to_col) + 1):
             if 0 <= row < height and 0 <= col < width:
                 for x in range(DOTS_X):
                     dots[row][col] |= BRAILLE_BITS[x][RULE_Y]
                 lit.append((row, col, shade))
+    return lit
 
+
+def overlay(dots, text, width, height, labels, leaders, rules):
+    """Leaders in dots and names in text, over cells no drawing reached."""
+    rules = list(rules or [])
+    lit = _fallen(dots, width, height, list(leaders or []), rules) + _ruled(dots, width, height, rules)
     # The overlay last, and only where no dot went.
     for row, col, said, _ink in list(labels or []):
-        for step, ch in enumerate(said):
-            here = col + step
+        for here, ch in enumerate(said, col):
             if 0 <= row < height and 0 <= here < width and not dots[row][here]:
                 text[row][here] = ch
     return lit

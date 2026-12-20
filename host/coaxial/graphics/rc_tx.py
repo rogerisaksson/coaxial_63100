@@ -6,11 +6,12 @@ up = nose down) and Aileron/Roll (X, right = right bank/roll), matching standard
 """
 import collections
 import math
+from typing import Any
 
-from coaxial.graphics.callouts import FRAME_CORNERS, FRAME_INK, packed
+from coaxial.graphics.bezel import Dotted, crowded, flanked, framed
+from coaxial.graphics.callouts import packed
 from coaxial.graphics.foc_panel import BADGE_INK, KEY_INK
 from coaxial.graphics.inset import NOTE_INK, TITLE_INK
-from coaxial.graphics.raster import BRAILLE, BRAILLE_BITS, DOTS_X, DOTS_Y
 
 #: Outer box geometry: two 7x4 Braille gimbal wells flanking an 8-cell center LCD + 1 label row.
 GIM_W, GIM_H, CEN_W = 7, 4, 8
@@ -62,7 +63,7 @@ _CRAFT_META = {
 }
 
 #: Short phosphor trail ring buffers and smoothed stick state (cleared across cuts).
-TRAIL = {
+TRAIL: dict[str, Any] = {
     't': -1.0,
     'smooth': None,
     'l': collections.deque(maxlen=TRAIL_LEN),
@@ -90,6 +91,43 @@ def _deadband(val: float, band: float = STICK_DEADBAND) -> float:
     return math.copysign((a - band) / (1.0 - band), val)
 
 
+def _throttle(w, top):
+    """The throttle's stick for a rotor at `w` of its `top`, rad/s: at its foot under idle."""
+    return -1.0 if w < IDLE_W_RAD_S else _clamp(2.0 * min(1.0, w / top) - 1.0)
+
+
+def _aerobat_sticks(w0, spin, ctrls, top):
+    """(lx, ly, rx, ry) of an aerobat: its surfaces' controls and the turning they answer."""
+    if not ctrls:
+        return 0.0, _throttle(w0, top), 0.0, 0.0
+    _th, elev, ail, rud = ctrls
+    return (_clamp(ail + spin[2] / RATE_AERO_RAD_S), _throttle(w0, top),
+            _clamp(rud + spin[1] / RATE_AERO_RAD_S), _clamp(elev + spin[0] / RATE_AERO_RAD_S))
+
+
+def _quad_sticks(w4, spin, top):
+    """(lx, ly, rx, ry) of a quad: its rotors' thrusts against one another and the turning they give."""
+    w2 = [w * w for w in w4]
+    tot = sum(w2)
+    p_diff = r_diff = y_diff = 0.0
+    if tot > 1.0:
+        p_diff = ((w2[2] + w2[3]) - (w2[0] + w2[1])) / tot
+        r_diff = ((w2[1] + w2[2]) - (w2[0] + w2[3])) / tot
+        y_diff = ((w2[0] + w2[2]) - (w2[1] + w2[3])) / tot
+    return (_clamp(-spin[1] / RATE_YAW_RAD_S - QUAD_YAW_GAIN * y_diff), _throttle(0.25 * sum(w4), top),
+            _clamp(spin[2] / RATE_ROT_RAD_S + QUAD_DIFF_GAIN * r_diff),
+            _clamp(spin[0] / RATE_ROT_RAD_S + QUAD_DIFF_GAIN * p_diff))
+
+
+def _swash_sticks(w_main, spin, ctrls):
+    """(lx, ly, rx, ry) of a helicopter (3D Idle-Up collective) and an ornithopter (flapping stroke): bipolar left Y."""
+    if not ctrls or w_main < IDLE_W_RAD_S:
+        return 0.0, -1.0, 0.0, 0.0
+    coll, cyc_p, cyc_r, _tail = ctrls
+    return (_clamp(-spin[1] / RATE_YAW_RAD_S), _clamp(coll), _clamp(cyc_r + spin[2] / RATE_ROT_RAD_S),
+            _clamp(cyc_p + spin[0] / RATE_ROT_RAD_S))
+
+
 def sticks_of(craft_name: str, frame: dict, rotors: list | tuple, w_top: float) -> tuple:
     """Extract standard Futaba Mode 2 `(lx, ly, rx, ry, craft_name)` in `[-1, 1]` from flight state.
 
@@ -97,129 +135,74 @@ def sticks_of(craft_name: str, frame: dict, rotors: list | tuple, w_top: float) 
     Right gimbal: `rx` = Aileron/Roll (`+` right), `ry` = Elevator/Pitch (`+` push up / nose down).
     """
     ws = [float(r['w']) if isinstance(r, dict) else float(r[1]) for r in (rotors or ())]
-    spin = frame.get('spin', (0.0, 0.0, 0.0)) if frame else (0.0, 0.0, 0.0)
-    sx, sy, sz = float(spin[0]), float(spin[1]), float(spin[2])
-    ctrls = frame.get('controls') if frame else None
-    top = max(1.0, float(w_top))
+    frame = frame or {}
+    spin = [float(v) for v in frame.get('spin', (0.0, 0.0, 0.0))]
+    told = frame.get('controls')
+    ctrls = [float(c) for c in told[:4]] if told and len(told) >= 4 else None
+    top, w0 = max(1.0, float(w_top)), ws[0] if ws else 0.0
     if craft_name == 'aerobat':
-        w0 = ws[0] if ws else 0.0
-        ly = -1.0 if w0 < IDLE_W_RAD_S else _clamp(2.0 * min(1.0, w0 / top) - 1.0)
-        if ctrls and len(ctrls) >= 4:
-            _th, elev, ail, rud = (float(c) for c in ctrls[:4])
-            lx = _clamp(ail + sz / RATE_AERO_RAD_S)
-            ry = _clamp(elev + sx / RATE_AERO_RAD_S)
-            rx = _clamp(rud + sy / RATE_AERO_RAD_S)
-        else:
-            lx = rx = ry = 0.0
-        return (lx, ly, rx, ry, craft_name)
+        return (*_aerobat_sticks(w0, spin, ctrls, top), craft_name)
     if craft_name == 'quad' or len(ws) >= 4:
-        w4 = ws[:4] if len(ws) >= 4 else [0.0, 0.0, 0.0, 0.0]
-        mean_w = 0.25 * sum(w4)
-        ly = -1.0 if mean_w < IDLE_W_RAD_S else _clamp(2.0 * min(1.0, mean_w / top) - 1.0)
-        w2 = [w * w for w in w4]
-        tot = sum(w2)
-        if tot > 1.0:
-            p_diff = ((w2[2] + w2[3]) - (w2[0] + w2[1])) / tot
-            r_diff = ((w2[1] + w2[2]) - (w2[0] + w2[3])) / tot
-            y_diff = ((w2[0] + w2[2]) - (w2[1] + w2[3])) / tot
-        else:
-            p_diff = r_diff = y_diff = 0.0
-        lx = _clamp(-sy / RATE_YAW_RAD_S - QUAD_YAW_GAIN * y_diff)
-        ry = _clamp(sx / RATE_ROT_RAD_S + QUAD_DIFF_GAIN * p_diff)
-        rx = _clamp(sz / RATE_ROT_RAD_S + QUAD_DIFF_GAIN * r_diff)
-        return (lx, ly, rx, ry, 'quad')
-    # Helicopter (3D Idle-Up collective) and Ornithopter (flapping stroke): bipolar left Y.
-    w_main = ws[0] if ws else 0.0
-    if ctrls and len(ctrls) >= 4 and w_main >= IDLE_W_RAD_S:
-        coll, cyc_p, cyc_r, _tail = (float(c) for c in ctrls[:4])
-        ly = _clamp(coll)
-        lx = _clamp(-sy / RATE_YAW_RAD_S)
-        ry = _clamp(cyc_p + sx / RATE_ROT_RAD_S)
-        rx = _clamp(cyc_r + sz / RATE_ROT_RAD_S)
-    else:
-        ly, lx, rx, ry = -1.0, 0.0, 0.0, 0.0
-    return (lx, ly, rx, ry, craft_name)
+        return (*_quad_sticks(ws[:4] if len(ws) >= 4 else [0.0] * 4, spin, top), 'quad')
+    return (*_swash_sticks(w0, spin, ctrls), craft_name)
 
 
 def _smooth_and_record(lx: float, ly: float, rx: float, ry: float, bipolar: bool, clock: float) -> tuple:
     """Low-pass filter + centered neutral deadband for steady gimbals, updating phosphor trails."""
-    t = float(clock)
-    prev_t = TRAIL['t']
-    raw = (_deadband(lx), _deadband(ly) if bipolar else ly, _deadband(rx), _deadband(ry))
-    if prev_t < 0.0 or t < prev_t - 0.5 or t - prev_t > 2.0 or TRAIL['smooth'] is None:
+    t, prev_t, prev = float(clock), TRAIL['t'], TRAIL['smooth']
+    held = raw = (_deadband(lx), _deadband(ly) if bipolar else ly, _deadband(rx), _deadband(ry))
+    if prev_t < 0.0 or t < prev_t - 0.5 or t - prev_t > 2.0 or prev is None:
         TRAIL['l'].clear()
         TRAIL['r'].clear()
-        TRAIL['smooth'] = raw
-        TRAIL['t'] = t
-        TRAIL['l'].append((raw[0], raw[1]))
-        TRAIL['r'].append((raw[2], raw[3]))
-        return raw
-    dt = t - prev_t
-    if dt < 1e-6:
-        return TRAIL['smooth']
-    alpha = 1.0 - math.exp(-dt / STICK_TAU_S)
-    prev = TRAIL['smooth']
-    filt = tuple(p + alpha * (r - p) for p, r in zip(prev, raw))
-    # Snap tiny residual filter tails cleanly to exact neutral on centered axes.
-    slx = 0.0 if abs(filt[0]) < STICK_SNAP and raw[0] == 0.0 else filt[0]
-    sly = (0.0 if (bipolar and abs(filt[1]) < STICK_SNAP and raw[1] == 0.0) else filt[1])
-    srx = 0.0 if abs(filt[2]) < STICK_SNAP and raw[2] == 0.0 else filt[2]
-    sry = 0.0 if abs(filt[3]) < STICK_SNAP and raw[3] == 0.0 else filt[3]
-    out_s = (slx, sly, srx, sry)
-    TRAIL['smooth'] = out_s
+    elif t - prev_t < 1e-6:
+        return prev
+    else:
+        alpha = 1.0 - math.exp(-(t - prev_t) / STICK_TAU_S)
+        filt = [p + alpha * (r - p) for p, r in zip(prev, raw)]
+        # Snap tiny residual filter tails cleanly to exact neutral on centered axes.
+        held = tuple(0.0 if centred and abs(f) < STICK_SNAP and r == 0.0 else f
+                     for f, r, centred in zip(filt, raw, (True, bipolar, True, True)))
+    TRAIL['smooth'] = held
     TRAIL['t'] = t
-    TRAIL['l'].append((slx, sly))
-    TRAIL['r'].append((srx, sry))
-    return out_s
+    TRAIL['l'].append(held[:2])
+    TRAIL['r'].append(held[2:])
+    return held
 
 
 def _render_gimbal(sx: float, sy: float, trail, ratchet: bool):
     """Render one `GIM_W x GIM_H` Braille gimbal well with bezel, crosshairs, shaft, and stick crown."""
-    w_px, h_px = GIM_W * DOTS_X, GIM_H * DOTS_Y
+    dots = Dotted(GIM_W, GIM_H, RING_INK)
+    w_px, h_px = dots.w_px, dots.h_px
     cx, cy = (w_px - 1) * 0.5, (h_px - 1) * 0.5
     rad_x, rad_y = cx - 1.5, cy - 1.5
-    bits = [[0] * GIM_W for _ in range(GIM_H)]
-    inks = [[RING_INK] * GIM_W for _ in range(GIM_H)]
-    prio = [[0] * GIM_W for _ in range(GIM_H)]
-
-    def put(px: float, py: float, rgb: tuple, p: int):
-        ix, iy = int(round(px)), int(round(py))
-        if 0 <= ix < w_px and 0 <= iy < h_px:
-            rr, cc = iy // DOTS_Y, ix // DOTS_X
-            bits[rr][cc] |= BRAILLE_BITS[ix % DOTS_X][iy % DOTS_Y]
-            if p >= prio[rr][cc]:
-                inks[rr][cc] = rgb
-                prio[rr][cc] = p
-
     # Rounded square Futaba gimbal well bezel.
     for ix in range(1, w_px - 1):
-        put(ix, 0, RING_INK, 1)
-        put(ix, h_px - 1, RING_INK, 1)
+        dots.put(ix, 0, RING_INK, 1)
+        dots.put(ix, h_px - 1, RING_INK, 1)
     for iy in range(1, h_px - 1):
-        put(0, iy, RING_INK, 1)
-        put(w_px - 1, iy, RING_INK, 1)
+        dots.put(0, iy, RING_INK, 1)
+        dots.put(w_px - 1, iy, RING_INK, 1)
     # Center crosshair axes (and subtle throttle ratchet notches on the left gimbal).
     for ix in range(2, w_px - 2, 2):
-        put(ix, cy, AXIS_INK, 1)
+        dots.put(ix, cy, AXIS_INK, 1)
     for iy in range(2, h_px - 2, 2):
-        put(cx, iy, AXIS_INK, 1)
+        dots.put(cx, iy, AXIS_INK, 1)
         if ratchet and iy % 4 == 2:
-            put(2, iy, AXIS_INK, 1)
+            dots.put(2, iy, AXIS_INK, 1)
     # Short phosphor trail of recent stick positions (skip jitter dots right on top of the stick crown).
     for tx, ty in list(trail)[:-1]:
         if math.hypot(tx - sx, ty - sy) >= TRAIL_OFF:
-            put(cx + tx * rad_x, cy - ty * rad_y, TRAIL_INK, 2)
+            dots.put(cx + tx * rad_x, cy - ty * rad_y, TRAIL_INK, 2)
     # Stick shaft from gimbal center to live tip, plus 3x3 crowned thumb stick tip.
     kx, ky = cx + sx * rad_x, cy - sy * rad_y
     steps = max(4, int(round(math.hypot(kx - cx, ky - cy))))
     for k in range(steps + 1):
         u = k / float(steps)
-        put(cx + (kx - cx) * u, cy + (ky - cy) * u, SHAFT_INK, 3)
+        dots.put(cx + (kx - cx) * u, cy + (ky - cy) * u, SHAFT_INK, 3)
     hot = max(abs(sx), abs(sy)) >= HOT_STICK
-    k_ink = KNOB_HOT_INK if hot else KNOB_INK
     for dx, dy in ((0, 0), (-1, 0), (1, 0), (0, -1), (0, 1)):
-        put(kx + dx, ky + dy, k_ink, 5)
-    return bits, inks
+        dots.put(kx + dx, ky + dy, KNOB_HOT_INK if hot else KNOB_INK, 5)
+    return dots
 
 
 def _put_spans(out: dict, row: int, col0: int, width: int, spans, bg: tuple):
@@ -249,78 +232,61 @@ def _fmt_pct(val: float, bipolar: bool) -> tuple:
     return '%3d' % max(0, min(PCT_MOST, pct)), ink
 
 
-def docked(sticks: tuple, width: int, height: int, clock: float = 0.0, taken=()) -> dict:
-    """Compact Futaba Mode 2 RC transmitter docked bottom-center of a `width x height` viewport."""
-    if not sticks or width < TX_MIN_W or height < TX_MIN_H:
-        return {}
-    lx, ly, rx, ry = (_clamp(v) for v in sticks[:4])
-    craft = str(sticks[4]) if len(sticks) >= 5 else 'aerobat'
-    badge, l_lbl, l_ch, bipolar = _CRAFT_META.get(craft, ('RC', 'THR', 'T', False))
+def _place(taken, width, height):
+    """(top row, left column) of the transmitter, bottom centre, or left of what is laid right of the middle there;
+    None where it has no room."""
     box_w, box_h = TX_W + 2, TX_H + 2
-    left = (width - box_w) // 2
-    top = height - box_h
-    if left < 1 or top < 2:
-        return {}
-    if any((r, c) in taken for r in range(top, top + box_h) for c in range(left, left + box_w)):
-        hit_r = [c for r in range(top, top + box_h) for c in range(left, left + box_w)
-                 if (r, c) in taken and c >= width // 2]
-        if not hit_r:
-            return {}
-        left = min(hit_r) - box_w
-        if left < 1 or any((r, c) in taken for r in range(top, top + box_h) for c in range(left, left + box_w)):
-            return {}
-    lx, ly, rx, ry = _smooth_and_record(lx, ly, rx, ry, bipolar, clock)
-    l_bits, l_inks = _render_gimbal(lx, ly, TRAIL['l'], not bipolar)
-    r_bits, r_inks = _render_gimbal(rx, ry, TRAIL['r'], False)
-    out, f_pk = {}, packed(FRAME_INK)
+    top, left = height - box_h, (width - box_w) // 2
+    if width < TX_MIN_W or height < TX_MIN_H or left < 1 or top < 2:
+        return None
+    if crowded(taken, top, left, box_h, box_w):
+        hit_r = [c for r, c in taken if top <= r < height and max(left, width // 2) <= c < left + box_w]
+        left = min(hit_r, default=0) - box_w
+        if left < 1 or crowded(taken, top, left, box_h, box_w):
+            return None
+    return top, left
 
-    # Top and bottom Futaba instrument frame edges.
-    top_l, top_r = ' FUTABA M2 ', ' 2.4G '
-    top_edge = [(ord('\u2500'), f_pk)] * TX_W
-    top_edge[1:1 + len(top_l)] = [(ord(ch), packed(TITLE_INK)) for ch in top_l]
-    r_at = max(1 + len(top_l) + 1, TX_W - 1 - len(top_r))
-    top_edge[r_at:r_at + len(top_r)] = [(ord(ch), packed(BADGE_INK)) for ch in top_r]
 
-    bot_l, bot_r = ' J:TX ', ' %s ' % badge
-    bot_edge = [(ord('\u2500'), f_pk)] * TX_W
-    bot_edge[1:1 + len(bot_l)] = [(ord(ch), packed(KEY_INK)) for ch in bot_l]
-    br_at = max(1 + len(bot_l) + 1, TX_W - 1 - len(bot_r))
-    bot_edge[br_at:br_at + len(bot_r)] = [(ord(ch), packed(NOTE_INK)) for ch in bot_r]
-
-    for row_i, corners, edge in ((top, FRAME_CORNERS[:2], top_edge),
-                                 (top + TX_H + 1, FRAME_CORNERS[2:], bot_edge)):
-        for ci, cell in enumerate([(ord(corners[0]), f_pk)] + edge[:TX_W] + [(ord(corners[1]), f_pk)]):
-            out[(row_i, left + ci)] = cell
-
-    pad = (ord(' '), packed(DIM_INK, CASE_BG))
-    c_l = left + 2
-    c_mid = c_l + GIM_W + 1
-    c_r = c_mid + CEN_W + 1
-    ly_s, ly_ink = _fmt_pct(ly, bipolar)
-    lx_s, lx_ink = _fmt_pct(lx, True)
-    ry_s, ry_ink = _fmt_pct(ry, True)
-    rx_s, rx_ink = _fmt_pct(rx, True)
-    lcd_rows = (
+def _lcd(sticks, channel, bipolar):
+    """The screen's rows of spans: the link's, then each channel's letter and its percent, the left stick's up and
+    down by the letter `channel`."""
+    (lx_s, lx_ink), (rx_s, rx_ink), (ry_s, ry_ink) = (_fmt_pct(sticks[k], True) for k in (0, 2, 3))
+    ly_s, ly_ink = _fmt_pct(sticks[1], bipolar)
+    return (
         ((' ', LCD_INK), ('\u25cf', LED_INK), (' TX ON', BADGE_INK)),
-        ((l_ch, LABEL_INK), (ly_s, ly_ink), ('E', LABEL_INK), (ry_s, ry_ink)),
+        ((channel, LABEL_INK), (ly_s, ly_ink), ('E', LABEL_INK), (ry_s, ry_ink)),
         (('R', LABEL_INK), (lx_s, lx_ink), ('A', LABEL_INK), (rx_s, rx_ink)),
         ((' \u2500\u253c\u2500\u2500\u253c\u2500 ', DIM_INK),),
     )
-    for r in range(GIM_H):
-        rr = top + 1 + r
-        out[(rr, left)] = out[(rr, left + TX_W + 1)] = (ord('\u2502'), f_pk)
-        out[(rr, left + 1)] = out[(rr, c_l + GIM_W)] = pad
-        out[(rr, c_mid + CEN_W)] = out[(rr, c_r + GIM_W)] = pad
-        for c in range(GIM_W):
-            lb, rb = l_bits[r][c], r_bits[r][c]
-            out[(rr, c_l + c)] = (BRAILLE + lb if lb else ord(' '), packed(l_inks[r][c], WELL_BG))
-            out[(rr, c_r + c)] = (BRAILLE + rb if rb else ord(' '), packed(r_inks[r][c], WELL_BG))
-        _put_spans(out, rr, c_mid, CEN_W, lcd_rows[r], LCD_BG)
+
+
+def docked(sticks: tuple, width: int, height: int, clock: float = 0.0, taken=()) -> dict:
+    """Compact Futaba Mode 2 RC transmitter docked bottom-center of a `width x height` viewport."""
+    place = _place(taken, width, height) if sticks else None
+    if place is None:
+        return {}
+    top, left = place
+    craft = str(sticks[4]) if len(sticks) >= 5 else 'aerobat'
+    badge, l_lbl, l_ch, bipolar = _CRAFT_META.get(craft, ('RC', 'THR', 'T', False))
+    lx, ly, rx, ry = (_clamp(v) for v in sticks[:4])
+    held = _smooth_and_record(lx, ly, rx, ry, bipolar, clock)
+    out = {}
+    framed(out, top, left, top + TX_H + 1,
+           flanked(TX_W, (' FUTABA M2 ', TITLE_INK), (' 2.4G ', BADGE_INK)),
+           flanked(TX_W, (' J:TX ', KEY_INK), (' %s ' % badge, NOTE_INK)))
+
+    top, c_l = top + 1, left + 2
+    c_mid = c_l + GIM_W + 1
+    c_r = c_mid + CEN_W + 1
+    _render_gimbal(held[0], held[1], TRAIL['l'], not bipolar).laid(out, top, c_l, WELL_BG)
+    _render_gimbal(held[2], held[3], TRAIL['r'], False).laid(out, top, c_r, WELL_BG)
+    for rr, spans in enumerate(_lcd(held, l_ch, bipolar), top):
+        for c in (left + 1, c_l + GIM_W, c_mid + CEN_W, c_r + GIM_W):
+            out[(rr, c)] = (ord(' '), packed(DIM_INK, CASE_BG))
+        _put_spans(out, rr, c_mid, CEN_W, spans, LCD_BG)
 
     # Bottom label row directly beneath the two gimbals and center LCD.
-    lr = top + 1 + GIM_H
-    out[(lr, left)] = out[(lr, left + TX_W + 1)] = (ord('\u2502'), f_pk)
-    _put_spans(out, lr, left + 1, TX_W, (
+    _put_spans(out, top + GIM_H, left + 1, TX_W, (
         (' %s/RUD ' % l_lbl, LABEL_INK),
         (' MODE 2 ', DIM_INK),
         (' ELE/AIL ', LABEL_INK),

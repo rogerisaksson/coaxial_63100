@@ -8,6 +8,7 @@ compass, course flight-path marker) that yield cleanly to any docked gimbal inse
 import math
 
 from coaxial.graphics import avionics, avionics_retro
+from coaxial.graphics.bezel import crowded
 from coaxial.graphics.callouts import lines as draw_lines
 from coaxial.graphics.ground_marks import (drop_line, ground_effect, horizon_band, pack_rgb, put_tag,
                                            wind_streaks)
@@ -45,73 +46,90 @@ def compass_mid(width: int, taken, rows_chk: tuple):
     return max(left_lim + half, min(right_lim - half, width // 2))
 
 
+def _scaled(overlay, row, c0, heading):
+    """The tape's scale into `overlay` from (`row`, `c0`), `heading` at its middle: its cardinals' letters, its labels'
+    tens, a dot for a tick between."""
+    half, k = COMPASS_SPAN // 2, 1
+    p_scale, p_card = pack_rgb(COMPASS_INK), pack_rgb(COMPASS_CARD_INK)
+    while k < COMPASS_SPAN - 1:
+        deg = (heading + (k - half) * COMPASS_DEG_CELL) % 360.0
+        rem = ((deg + HALF_TICK_DEG) % 15.0) - HALF_TICK_DEG
+        tick = int(round(deg / 15.0) * 15) % 360
+        said, ink = '\u00b7', p_scale
+        if abs(rem) >= 0.5 * COMPASS_DEG_CELL:
+            said = ''
+        elif tick in _CARDINALS:
+            said, ink = _CARDINALS[tick], p_card
+        elif tick % LABEL_DEG == 0 and k + 1 < COMPASS_SPAN - 1:
+            said = '%02d' % (tick // 10)
+        for i, ch in enumerate(said):
+            overlay[(row, c0 + k + i)] = (ord(ch), ink)
+        k += max(1, len(said))
+
+
+def _gate_caret(at, gate, field, heading):
+    """(the column of the tape the next gate's bearing stands at, its caret), or None: past an end its arrow there, on
+    the lubber line a diamond."""
+    gates: list | tuple = getattr(field, 'GATES', None) or ()
+    if gate is None or not (0 <= gate < len(gates) and len(gates[gate]) >= 3):
+        return None
+    gx, gz, half = float(gates[gate][0]), float(gates[gate][2]), COMPASS_SPAN // 2
+    g_hdg = math.degrees(math.atan2(gx - float(at[0]), gz - float(at[2]))) % 360.0
+    diff = (g_hdg - heading + 180.0) % 360.0 - 180.0
+    gk = int(round(half + diff / COMPASS_DEG_CELL))
+    if gk < 1:
+        return 0, '\u25c2'
+    if gk > COMPASS_SPAN - 2:
+        return COMPASS_SPAN - 1, '\u25b8'
+    return gk, '\u25c6' if gk == half else '\u25be'
+
+
 def compass_tape(at, m, width, height, gate=None, field=None, taken=(), *, row: int = 0):
     """Centered sliding heading compass tape on `row` with lubber and next-gate bearing caret on `row + 1`."""
     if width < COMPASS_MIN_W or height < COMPASS_MIN_H or row < 0 or row + 1 >= height:
         return {}
     fx, fz = -float(m[6]), -float(m[8])
-    if math.hypot(fx, fz) < 1e-6:
+    mid = compass_mid(width, taken, (row, row + 1)) if math.hypot(fx, fz) >= 1e-6 else None
+    if mid is None or crowded(taken, row, mid - COMPASS_SPAN // 2, 1, COMPASS_SPAN):
         return {}
-    half = COMPASS_SPAN // 2
-    mid = compass_mid(width, taken, (row, row + 1))
-    if mid is None:
-        return {}
-    c0 = mid - half
-    if any((row, c) in taken for c in range(c0, c0 + COMPASS_SPAN)):
-        return {}
+    c0 = mid - COMPASS_SPAN // 2
     cam_hdg = math.degrees(math.atan2(fx, fz)) % 360.0
-    p_scale, p_card, p_lub = pack_rgb(COMPASS_INK), pack_rgb(COMPASS_CARD_INK), pack_rgb(COMPASS_LUBBER_INK)
+    p_scale = pack_rgb(COMPASS_INK)
     overlay = {(row, c0): (ord('\u2576'), p_scale), (row, c0 + COMPASS_SPAN - 1): (ord('\u2574'), p_scale)}
-    occupied = {0, COMPASS_SPAN - 1}
-    for k in range(1, COMPASS_SPAN - 1):
-        if k in occupied:
-            continue
-        deg = (cam_hdg + (k - half) * COMPASS_DEG_CELL) % 360.0
-        rem = ((deg + HALF_TICK_DEG) % 15.0) - HALF_TICK_DEG
-        if abs(rem) >= 0.5 * COMPASS_DEG_CELL:
-            continue
-        tick = int(round(deg / 15.0) * 15) % 360
-        if tick in _CARDINALS:
-            overlay[(row, c0 + k)] = (ord(_CARDINALS[tick]), p_card)
-            occupied.add(k)
-        elif tick % LABEL_DEG == 0 and k + 1 < COMPASS_SPAN - 1 and (k + 1) not in occupied:
-            lbl = '%02d' % (tick // 10)
-            overlay[(row, c0 + k)] = (ord(lbl[0]), p_scale)
-            overlay[(row, c0 + k + 1)] = (ord(lbl[1]), p_scale)
-            occupied.update((k, k + 1))
-        else:
-            overlay[(row, c0 + k)] = (ord('\u00b7'), p_scale)
-            occupied.add(k)
-    lub_at = (row + 1, mid)
-    if lub_at not in taken:
-        overlay[lub_at] = (ord('\u25b4'), p_lub)
-    if gate is not None:
-        f = field or grounds
-        gates: list | tuple = getattr(f, 'GATES', None) or ()
-        if 0 <= gate < len(gates) and len(gates[gate]) >= 3:
-            gx, gz = float(gates[gate][0]), float(gates[gate][2])
-            g_hdg = math.degrees(math.atan2(gx - float(at[0]), gz - float(at[2]))) % 360.0
-            diff = (g_hdg - cam_hdg + 180.0) % 360.0 - 180.0
-            gk = int(round(half + diff / COMPASS_DEG_CELL))
-            p_gate = pack_rgb(RETICLE_INK)
-            if gk < 1:
-                pos, ch = (row + 1, c0), '\u25c2'
-            elif gk > COMPASS_SPAN - 2:
-                pos, ch = (row + 1, c0 + COMPASS_SPAN - 1), '\u25b8'
-            elif c0 + gk == mid:
-                pos, ch = (row + 1, mid), '\u25c6'
-            else:
-                pos, ch = (row + 1, c0 + gk), '\u25be'
-            if pos not in taken:
-                overlay[pos] = (ord(ch), p_gate)
+    _scaled(overlay, row, c0, cam_hdg)
+    if (row + 1, mid) not in taken:
+        overlay[(row + 1, mid)] = (ord('\u25b4'), pack_rgb(COMPASS_LUBBER_INK))
+    caret = _gate_caret(at, gate, field or grounds, cam_hdg)
+    if caret is not None and (row + 1, c0 + caret[0]) not in taken:
+        overlay[(row + 1, c0 + caret[0])] = (ord(caret[1]), pack_rgb(RETICLE_INK))
     return overlay
+
+
+def _bank_ticks(turn, m, x, y, w_px, h_px):
+    """The bank's two ticks either side of the craft at (`x`, `y`), dots, or None: it stands too near an edge, or its
+    own right points at the eye."""
+    if not (16.0 <= x <= w_px - 16.0 and 12.0 <= y <= h_px - 12.0):
+        return None
+    from coaxial.model.blocks import numpy as np
+    # Column 0 of `turn` is craft body-right; project into view XY for crisp screen-plane bank angle.
+    rx, ry, rz = float(turn[0][0]), float(turn[1][0]), float(turn[2][0])
+    vrx = float(m[0]) * rx + float(m[1]) * ry + float(m[2]) * rz
+    vry = float(m[3]) * rx + float(m[4]) * ry + float(m[5]) * rz
+    if math.hypot(vrx, vry) <= 0.25:
+        return None
+    roll = math.atan2(-vry, vrx)
+    c_r, s_r = math.cos(roll), math.sin(roll)
+    r0 = max(12.0, min(BANK_MOST, BANK_OF * min(w_px, h_px)))
+    r1 = r0 + BANK_LONG
+    ticks = np.zeros((h_px, w_px), bool)
+    draw_lines(ticks, (x - r0 * c_r, x + r0 * c_r), (y - r0 * s_r, y + r0 * s_r),
+               (x - r1 * c_r, x + r1 * c_r), (y - r1 * s_r, y + r1 * s_r))
+    return ticks if ticks.any() else None
 
 
 def flight_hud(pose, m, cam, centre, gate=None):
     """Course Flight-Path Marker (velocity vector pipper) and subtle bank-reference horizon ticks."""
-    if gate is None:
-        return []
-    vel = pose.get('vel')
+    vel = None if gate is None else pose.get('vel')
     if vel is None:
         return []
     vx, vy, vz = float(vel[0]), float(vel[1]), float(vel[2])
@@ -130,46 +148,23 @@ def flight_hud(pose, m, cam, centre, gate=None):
         fpm = np.zeros((h_px, w_px), bool)
         draw_lines(fpm, (px - 5.0, px + 2.0, px), (py, py, py - 4.0),  # known(form: the marker's wing, its fin, dots)
                    (px - 2.0, px + 5.0, px), (py, py, py - 2.0))  # known(form: its other wing, the fin's root)
-        iy, ix = int(round(py + 2.0)), int(round(px))
-        if 0 <= iy < h_px and 0 <= ix < w_px:
-            fpm[iy, ix] = True
-        if fpm.any():
-            out.append((fpm, FPM_INK, BLEND))
+        fpm[int(round(py + 2.0)), int(round(px))] = True
+        out.append((fpm, FPM_INK, BLEND))
     turn = pose.get('turn')
-    if turn is not None and sw[1] > 0.0 and 16.0 <= sx[1] <= w_px - 16.0 and 12.0 <= sy[1] <= h_px - 12.0:
-        # Column 0 of `turn` is craft body-right; project into view XY for crisp screen-plane bank angle.
-        rx, ry, rz = float(turn[0][0]), float(turn[1][0]), float(turn[2][0])
-        vrx = float(m[0]) * rx + float(m[1]) * ry + float(m[2]) * rz
-        vry = float(m[3]) * rx + float(m[4]) * ry + float(m[5]) * rz
-        if math.hypot(vrx, vry) > 0.25:
-            roll = math.atan2(-vry, vrx)
-            c_r, s_r = math.cos(roll), math.sin(roll)
-            rad = max(12.0, min(BANK_MOST, BANK_OF * min(w_px, h_px)))
-            cx_d, cy_d = float(sx[1]), float(sy[1])
-            ticks = np.zeros((h_px, w_px), bool)
-            r0, r1 = rad, rad + BANK_LONG
-            draw_lines(ticks, (cx_d - r0 * c_r, cx_d + r0 * c_r), (cy_d - r0 * s_r, cy_d + r0 * s_r),
-                       (cx_d - r1 * c_r, cx_d + r1 * c_r), (cy_d - r1 * s_r, cy_d + r1 * s_r))
-            if ticks.any():
-                out.append((ticks, BANK_INK, BLEND))
-    return out
+    ticks = _bank_ticks(turn, m, float(sx[1]), float(sy[1]), w_px, h_px) if turn is not None and sw[1] > 0.0 else None
+    return out + ([(ticks, BANK_INK, BLEND)] if ticks is not None else [])
 
 
-def gate_reticle(gate, at, field, m, cam, centre, width, *, height, taken=(), vel=None):
-    """Tactical glowing corner brackets, alignment lock pips, and `G## ##M #.#S` range/ETA tag."""
-    if gate is None:
-        return [], {}
+def _framed_at(gate, field, m, cam, centre):
+    """(x0, y0, x1, y1): the box two dots about the course's gate `gate` on the screen, or None: no such gate, one of its
+    corners behind the eye, or the box off the screen or too small."""
     from coaxial.model.blocks import numpy as np
-    f = field or grounds
-    gates = getattr(f, 'GATES', None) or ()
-    if not (0 <= gate < len(gates)):
-        return [], {}
-    place = gates[gate]
+    gates = getattr(field, 'GATES', None) or ()
+    place = [float(v) for v in gates[gate]] if gate is not None and 0 <= gate < len(gates) else ()
     if len(place) < 4:
-        return [], {}
-    gx, gy, gz, heading = float(place[0]), float(place[1]), float(place[2]), float(place[3])
-    size = float(place[4]) if len(place) > 4 else grounds.GATE_M
-    high = float(place[5]) if len(place) > 5 else size
+        return None
+    gx, gy, gz, heading = place[:4]
+    size, high = (place[4:6] * 2)[:2] or (grounds.GATE_M,) * 2
     c_h, s_h = math.cos(math.radians(heading)), math.sin(math.radians(heading))
     half, up = 0.5 * size, 0.5 * high
     corners = np.array([
@@ -178,15 +173,26 @@ def gate_reticle(gate, at, field, m, cam, centre, width, *, height, taken=(), ve
     ], float)
     sx, sy, sw = project(corners, m, cam, centre)
     if not (sw > 0.0).all():
-        return [], {}
-    h_px, w_px = int(cam['height']), int(cam['width'])
+        return None
     x0, x1 = float(sx.min()) - 2.0, float(sx.max()) + 2.0
     y0, y1 = float(sy.min()) - 2.0, float(sy.max()) + 2.0
-    if x1 < 4 or x0 > w_px - 4 or y1 < 4 or y0 > h_px - 4 or (x1 - x0) < 6 or (y1 - y0) < 6:
+    seen = (4 <= x1 and x0 <= int(cam['width']) - 4 and 4 <= y1 and y0 <= int(cam['height']) - 4
+            and (x1 - x0) >= 6 and (y1 - y0) >= 6)
+    return (x0, y0, x1, y1) if seen else None
+
+
+def gate_reticle(gate, at, field, m, cam, centre, width, *, height, taken=(), vel=None):
+    """Tactical glowing corner brackets, alignment lock pips, and `G## ##M #.#S` range/ETA tag."""
+    from coaxial.model.blocks import numpy as np
+    f = field or grounds
+    box = _framed_at(gate, f, m, cam, centre)
+    if box is None:
         return [], {}
+    x0, y0, x1, y1 = box
+    gx, gy, gz = (float(v) for v in f.GATES[gate][:3])
     tag, locked = avionics_retro.gate_lock_info(gate, at, vel, gx, gy, gz)
     arm = max(3.0, min(7.0, ARM_OF * min(x1 - x0, y1 - y0)))
-    dots = np.zeros((h_px, w_px), bool)
+    dots = np.zeros((int(cam['height']), int(cam['width'])), bool)
     ax_l = [x0, x0, x1, x1, x0, x0, x1, x1]
     ay_l = [y0, y0, y0, y0, y1, y1, y1, y1]
     bx_l = [x0 + arm, x0, x1 - arm, x1, x0 + arm, x0, x1 - arm, x1]
@@ -199,10 +205,9 @@ def gate_reticle(gate, at, field, m, cam, centre, width, *, height, taken=(), ve
         by_l.extend((y0, y1, my + 1.0, my + 1.0))
     draw_lines(dots, ax_l, ay_l, bx_l, by_l)
     overlay = {}
-    r_tag = max(0, int(y0 // DOTS_Y) - 1)
-    c_tag = max(1, int(x0 // DOTS_X))
     ink = avionics_retro.LOCK_INK if locked else RETICLE_INK
-    put_tag(overlay, taken, r_tag, c_tag, tag, pack_rgb(ink), width, height=height)
+    put_tag(overlay, taken, max(0, int(y0 // DOTS_Y) - 1), max(1, int(x0 // DOTS_X)), tag, pack_rgb(ink), width,
+            height=height)
     return ([(dots, ink, True)] if dots.any() else []), overlay
 
 

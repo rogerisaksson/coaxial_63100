@@ -4,7 +4,8 @@ import functools
 import math
 import threading
 
-from coaxial.graphics.callouts import FRAME_CORNERS, FRAME_INK, packed
+from coaxial.graphics.bezel import Dotted, crowded, edged, framed
+from coaxial.graphics.callouts import packed
 from coaxial.graphics.raster import BRAILLE, BRAILLE_BITS, DOTS_X, DOTS_Y
 from machine.aircraft import grounds
 from tools.cores import raster_retro as c_retro
@@ -65,49 +66,48 @@ def _put(overlay, taken, row, col, text, pk, width, *, height):
     return True
 
 
-def speed_alt_tapes(pose, width, height, gate=None, taken=()):
-    """Vertical scrolling airspeed (left) and altitude/VSI (right) tapes on obstacle courses."""
-    if gate is None or width < TAPE_MIN_W or height < TAPE_MIN_H:
-        return {}
-    vel = pose.get('vel')
-    if vel is None:
-        return {}
-    at = pose['at']
-    spd = math.hypot(float(vel[0]), float(vel[1]), float(vel[2]))
-    alt = max(0.0, float(at[1]))
-    vy = float(vel[1])
-    mid = height // 2
-    p_sc, p_val = packed(TAPE_SCALE_INK), packed(TAPE_VAL_INK)
-    out = {}
-    # Left inner edge: airspeed tape (m/s).
+def _speed_tape(out, taken, spd, mid, width, height):
+    """The airspeed's tape, m/s, down the left inner edge about row `mid`."""
+    p_sc = packed(TAPE_SCALE_INK)
     _put(out, taken, mid - TAPE_HALF - 1, 1, 'M/S', p_sc, width, height=height)
     for dr in range(-TAPE_HALF, TAPE_HALF + 1):
-        r = mid + dr
+        v_r = spd - dr * SPD_STEP_MS
         if dr == 0:
-            _put(out, taken, r, 1, '%2.0f\u25b8' % min(SPD_MOST, spd), p_val, width, height=height)
-        else:
-            v_r = spd - dr * SPD_STEP_MS
-            if v_r >= 0.0:
-                txt = ('%2.0f\u2502' % min(SPD_MOST, v_r)) if (dr % 2 == 0) else '  \u251c'
-                _put(out, taken, r, 1, txt, p_sc, width, height=height)
-    # Right inner edge: altitude tape (m) + VSI climb/descent chevron, yielding to docked gimbal.
-    rc = width - 6
-    if not any((r, c) in taken for r in range(mid - TAPE_HALF - 1, mid + TAPE_HALF + 1)
-               for c in range(rc, width)):
-        _put(out, taken, mid - TAPE_HALF - 1, rc + 1, 'ALT', p_sc, width, height=height)
-        for dr in range(-TAPE_HALF, TAPE_HALF + 1):
-            r = mid + dr
-            if dr == 0:
-                _put(out, taken, r, rc, '\u25c2%4.1f' % min(ALT_MOST, alt), p_val, width, height=height)
-            else:
-                h_r = alt - dr * ALT_STEP_M
-                if h_r >= 0.0:
-                    txt = ('\u2502%3.0f' % min(ALT_TICK_MOST, h_r)) if (dr % 2 == 0) else '\u2524'
-                    _put(out, taken, r, rc, txt, p_sc, width, height=height)
-        if abs(vy) >= VSI_MIN_MS:
-            v_r, ch, pk = ((mid - 1, '\u25b4', packed(VSI_UP_INK)) if vy > 0.0
-                           else (mid + 1, '\u25be', packed(VSI_DN_INK)))
-            _put(out, taken, v_r, width - 1, ch, pk, width, height=height)
+            _put(out, taken, mid, 1, '%2.0f\u25b8' % min(SPD_MOST, spd), packed(TAPE_VAL_INK), width, height=height)
+        elif v_r >= 0.0:
+            _put(out, taken, mid + dr, 1, ('%2.0f\u2502' % min(SPD_MOST, v_r)) if dr % 2 == 0 else '  \u251c', p_sc,
+                 width, height=height)
+
+
+def _alt_tape(out, taken, alt, vy, mid, width, height):
+    """The altitude's tape, m, down the right inner edge about row `mid`, a chevron where it climbs or sinks at `vy`
+    m/s; none where a docked picture holds that edge."""
+    rc, p_sc = width - 6, packed(TAPE_SCALE_INK)
+    if crowded(taken, mid - TAPE_HALF - 1, rc, 2 * TAPE_HALF + 2, width - rc):
+        return
+    _put(out, taken, mid - TAPE_HALF - 1, rc + 1, 'ALT', p_sc, width, height=height)
+    for dr in range(-TAPE_HALF, TAPE_HALF + 1):
+        h_r = alt - dr * ALT_STEP_M
+        if dr == 0:
+            _put(out, taken, mid, rc, '\u25c2%4.1f' % min(ALT_MOST, alt), packed(TAPE_VAL_INK), width, height=height)
+        elif h_r >= 0.0:
+            _put(out, taken, mid + dr, rc, ('\u2502%3.0f' % min(ALT_TICK_MOST, h_r)) if dr % 2 == 0 else '\u2524', p_sc,
+                 width, height=height)
+    if abs(vy) >= VSI_MIN_MS:
+        v_r, ch, pk = ((mid - 1, '\u25b4', packed(VSI_UP_INK)) if vy > 0.0
+                       else (mid + 1, '\u25be', packed(VSI_DN_INK)))
+        _put(out, taken, v_r, width - 1, ch, pk, width, height=height)
+
+
+def speed_alt_tapes(pose, width, height, gate=None, taken=()):
+    """Vertical scrolling airspeed (left) and altitude/VSI (right) tapes on obstacle courses."""
+    vel = pose.get('vel') if gate is not None and width >= TAPE_MIN_W and height >= TAPE_MIN_H else None
+    if vel is None:
+        return {}
+    out = {}
+    vx, vy, vz = float(vel[0]), float(vel[1]), float(vel[2])
+    _speed_tape(out, taken, math.hypot(vx, vy, vz), height // 2, width, height)
+    _alt_tape(out, taken, max(0.0, float(pose['at'][1])), vy, height // 2, width, height)
     return out
 
 
@@ -124,36 +124,35 @@ def g_load(pose) -> float:
     return abs(float(pose.get('a', 0.0)) + GRAVITY) / GRAVITY
 
 
+def _bar_place(taken, width, height):
+    """(top row, column) of the load's bar: the left edge, else the right, else the right under what is laid there;
+    None where none has the room."""
+    tall = G_ROWS + 1
+    top_r = max(2, min(height - G_ROWS - 3, height // 2 + TAPE_HALF + 2))
+    for col in (1, width - 2):
+        if not crowded(taken, top_r, col, tall, 1):
+            return top_r, col
+    low = max((r for r, c in taken if c == width - 2 and r < height - G_ROWS - 2), default=top_r - 1) + 1
+    if low + tall < height and not crowded(taken, low, width - 2, tall, 1):
+        return low, width - 2
+    return None
+
+
 def g_load_bar(pose, width, height, clock=0.0, taken=()):
     """Peripheral vertical Braille G-load meter lighting up during hard banks, dives, and WEP."""
-    if width < G_MIN_W or height < 16:
+    g = g_load(pose) if width >= G_MIN_W and height >= 16 else 0.0
+    place = _bar_place(taken, width, height) if g >= G_SHOW_MIN else None
+    if place is None:
         return {}
-    g = g_load(pose)
-    if g < G_SHOW_MIN:
-        return {}
+    top_r, col = place
     share = max(0.0, min(1.0, (g - 1.0) / (G_FULL - 1.0)))
     dots_lit = max(1, min(G_ROWS * 4, int(round(share * G_ROWS * 4))))
-    col = 1
-    top_r = max(2, min(height - G_ROWS - 3, height // 2 + TAPE_HALF + 2))
-    if any((r, col) in taken for r in range(top_r, top_r + G_ROWS + 1)):
-        col = width - 2
-        if any((r, col) in taken for r in range(top_r, top_r + G_ROWS + 1)):
-            low = max((r for r, c in taken if c == col and r < height - G_ROWS - 2), default=top_r - 1) + 1
-            if low + G_ROWS + 1 < height and not any((r, col) in taken for r in range(low, low + G_ROWS + 1)):
-                top_r = low
-            else:
-                return {}
-    j_off = (1 if (g >= G_HI and int(float(clock) * G_SHAKE_HZ) % 2 == 0) else 0)
+    shaken = 0x08 if g >= G_HI and int(float(clock) * G_SHAKE_HZ) % 2 == 0 else 0
     out = {}
-    for k in range(G_ROWS):
-        row = top_r + G_ROWS - 1 - k
+    for k, rgb in zip(range(G_ROWS), (G_LOW_INK, G_LOW_INK, G_MID_INK, G_HI_INK, G_HI_INK)):
         lvl = max(0, min(4, dots_lit - k * 4))
-        rgb = G_HI_INK if k >= 3 else (G_MID_INK if k >= 2 else G_LOW_INK)
-        bits = _COL_BITS[lvl] if lvl else 0x40
-        if j_off and lvl > 0:
-            bits = (bits | 0x08) & 0xFF
-        pk = packed(rgb if lvl else TAPE_SCALE_INK)
-        out[(row, col)] = (BRAILLE + bits, pk)
+        bits = _COL_BITS[lvl] | shaken if lvl else 0x40
+        out[(top_r + G_ROWS - 1 - k, col)] = (BRAILLE + bits, packed(rgb if lvl else TAPE_SCALE_INK))
     _put(out, taken, top_r + G_ROWS, max(1, col if col < 4 else col - 3),
          '%3.1fG' % min(G_MOST, g), packed(G_HI_INK if g >= G_HI else (G_MID_INK if g >= G_MID else G_LOW_INK)), width, height=height)
     return out
@@ -184,32 +183,32 @@ def radar_range(gates) -> float:
 _PYLON_CACHE: dict = {}
 
 
+def _pass_sides(field):
+    """`pylon_dirs` of `field`, read off its track where each narrow gate stands by it; {} with no track."""
+    gates: list | tuple = getattr(field, 'GATES', None) or ()
+    s_gates, track_fn = getattr(field, 'S_GATES', None), getattr(field, 'track', None)
+    tr_d = track_fn() if gates and s_gates and callable(track_fn) else None
+    pts = tr_d.get('at') if isinstance(tr_d, dict) else None
+    res: dict = {}
+    if not pts:
+        return res
+    for idx, (place, s) in enumerate(zip(gates, s_gates or ())):
+        if len(place) >= 5 and float(place[4]) <= PYLON_MAX_W:
+            tp = pts[int(s) % len(pts)]
+            dx, dz = float(tp[0]) - float(place[0]), float(tp[2]) - float(place[2])
+            d = math.hypot(dx, dz)
+            if d > 0.25:
+                res[idx] = (dx / d, dz / d)
+    return res
+
+
 def pylon_dirs(field) -> dict:
     """`{gate_idx: (ux, uz)}` world-xz unit vector from each narrow slalom pylon toward its pass side."""
     fid = id(field)
     hit = _PYLON_CACHE.get(fid)
     if hit is not None and hit[0] is field:
         return hit[1]
-    gates: list | tuple = getattr(field, 'GATES', None) or ()
-    s_gates = getattr(field, 'S_GATES', None)
-    track_fn = getattr(field, 'track', None)
-    if not gates or not s_gates or not callable(track_fn):
-        res: dict = {}
-    else:
-        tr_d = track_fn()
-        pts = tr_d.get('at') if isinstance(tr_d, dict) else None
-        if not pts:
-            res = {}
-        else:
-            n_pts = len(pts)
-            res = {}
-            for idx, place in enumerate(gates):
-                if len(place) >= 5 and float(place[4]) <= PYLON_MAX_W and idx < len(s_gates):
-                    tp = pts[int(s_gates[idx]) % n_pts]
-                    dx, dz = float(tp[0]) - float(place[0]), float(tp[2]) - float(place[2])
-                    d = math.hypot(dx, dz)
-                    if d > 0.25:
-                        res[idx] = (dx / d, dz / d)
+    res = _pass_sides(field)
     if len(_PYLON_CACHE) >= 32:
         _PYLON_CACHE.clear()
     _PYLON_CACHE[fid] = (field, res)
@@ -301,115 +300,96 @@ SPOKE_LAG, SPOKE_END = 0.22, 11
 AIR_NEXT, AIR_NEXT_PYLON, AIR_GATE, AIR_PYLON = 1.4, 1.8, 0.9, 1.4
 
 
-def gate_radar(at, yaw_deg, width, height, gate, field=grounds, clock=0.0, taken=()):
-    """Compact bottom-left *Aliens Motion-Tracker* circular Braille radar with gate rings & pylon brackets."""
-    if gate is None or width < RADAR_MIN_W or height < RADAR_MIN_H:
-        return {}
-    f = field or grounds
-    gates: list | tuple = getattr(f, 'GATES', None) or ()
-    if not (0 <= gate < len(gates)):
-        return {}
-    top = height - RADAR_H - 4
-    left = 1
-    box_w, box_h = RADAR_W + 2, RADAR_H + 2
-    if top < 2 or left + box_w >= width - 2:
-        return {}
-    if any((r, c) in taken for r in range(top, top + box_h) for c in range(left, left + box_w)):
-        return {}
-    range_m = radar_range(gates)
-    p_dirs = pylon_dirs(f)
-    w_px, h_px = RADAR_W * DOTS_X, RADAR_H * DOTS_Y
-    cx, cy = w_px * 0.5, h_px * 0.5
-    rx_m, ry_m = cx - 2.0, cy - 2.0
-    bits = [[0] * RADAR_W for _ in range(RADAR_H)]
-    inks = [[RADAR_RING_INK] * RADAR_W for _ in range(RADAR_H)]
-    prio = [[0] * RADAR_W for _ in range(RADAR_H)]
+#: The radar's middle and its rim's radii, dots: across and up.
+RADAR_AT = (RADAR_W * DOTS_X * 0.5, RADAR_H * DOTS_Y * 0.5)
+RADAR_RIM = (RADAR_AT[0] - 2.0, RADAR_AT[1] - 2.0)
 
-    def put_dot(px, py, rgb, p):
-        ix, iy = int(round(px)), int(round(py))
-        if 0 <= ix < w_px and 0 <= iy < h_px:
-            rr, cc = iy // DOTS_Y, ix // DOTS_X
-            bits[rr][cc] |= BRAILLE_BITS[ix % DOTS_X][iy % DOTS_Y]
-            if p >= prio[rr][cc]:
-                inks[rr][cc] = rgb
-                prio[rr][cc] = p
 
-    # Heading-up projected gates (`yaw_deg` matches `shapes.view`: camera forward is (-sin(y), -cos(y))).
-    rad_y = math.radians(float(yaw_deg))
-    fx, fz = -math.sin(rad_y), -math.cos(rad_y)
+def _plotted(gates, gate, dirs, at, ahead, range_m):
+    """[(x, y, whether the next, its pass side 1, -1 or 0)]: the gates on the radar's dots, the craft at `at` (x, z) its
+    middle, `ahead` (x, z) up: those well within `range_m`, and the next one, at the rim where it is further."""
+    fx, fz = ahead
     rx, rz = -fz, fx
-    ax, az = float(at[0]), float(at[2])
-    plotted = []
+    (cx, cy), (rx_m, ry_m) = RADAR_AT, RADAR_RIM
+    out = []
     for idx, place in enumerate(gates):
         if len(place) < 3:
             continue
-        dx, dz = float(place[0]) - ax, float(place[2]) - az
-        fwd = dx * fx + dz * fz
-        side = dx * rx + dz * rz
-        d = math.hypot(side, fwd)
-        is_next = idx == gate
+        dx, dz = float(place[0]) - at[0], float(place[2]) - at[1]
+        fwd, side = dx * fx + dz * fz, dx * rx + dz * rz
+        d, is_next = math.hypot(side, fwd), idx == gate
         if not is_next and d > range_m * SHOWN_OF_RANGE:
             continue
-        p_vec = p_dirs.get(idx)
-        p_sign = (1 if (p_vec[0] * rx + p_vec[1] * rz) >= 0.0 else -1) if p_vec is not None else 0
-        lim_x = (rx_m - 3.0 if p_sign else rx_m - 2.0) if is_next else (rx_m - 2.0 if p_sign else rx_m - 1.5)
-        lim_y = ry_m - 2.0 if is_next else ry_m - 1.5
+        p_vec = dirs.get(idx)
+        p_sign = 0 if p_vec is None else 1 if (p_vec[0] * rx + p_vec[1] * rz) >= 0.0 else -1
+        room_y = 2.0 if is_next else 1.5
+        room_x = room_y + (1.0 if is_next else 0.5) * abs(p_sign)
         scale = min(1.0, d / range_m) / max(d, 1e-6)
-        plotted.append((cx + side * scale * lim_x, cy - fwd * scale * lim_y, is_next, p_sign))
+        out.append((cx + side * scale * (rx_m - room_x), cy - fwd * scale * (ry_m - room_y), is_next, p_sign))
+    return out
 
-    # Outer range ring.
-    for ca, sa in _RING_PTS:
-        put_dot(cx + rx_m * ca, cy + ry_m * sa, RADAR_RING_INK, 1)
-    # P7 long-persistence phosphor flight breadcrumbs (yields to gates, pylons, and self pip).
-    clk_f = float(clock)
-    _record_radar_trail(ax, az, clk_f)
-    _paint_p7_trail(bits, inks, prio, ax, az, fx, fz, rx=rx, rz=rz, range_m=range_m,
-                    cx=cx, cy=cy, lim_x=rx_m - 1.5, lim_y=ry_m - 1.5, clk=clk_f)
-    # Rotating radar sweep beam + soft trailing spoke (yields to hollow gate/bracket interiors).
+
+def _swept(dots, clock, plotted):
+    """The rotating sweep beam and its soft trailing spoke, yielding to hollow gate/bracket interiors."""
+    (cx, cy), (rx_m, ry_m) = RADAR_AT, RADAR_RIM
+    air = [(bx + (2.0 if nxt else 1.5) * ps, by,
+            (AIR_NEXT_PYLON if ps else AIR_NEXT) if nxt else (AIR_PYLON if ps else AIR_GATE))
+           for bx, by, nxt, ps in plotted]
     sweep = (float(clock) * RADAR_HZ * math.tau) % math.tau
     for lag, rgb, pr in ((SPOKE_LAG, RADAR_SWEEP_LO, 2), (0.0, RADAR_SWEEP_HI, 3)):
-        ang = sweep - lag
-        sa, ca = math.sin(ang), math.cos(ang)
+        sa, ca = math.sin(sweep - lag), math.cos(sweep - lag)
         for s in range(2, SPOKE_END):
             frac = s / 10.0
             sx, sy = cx + rx_m * frac * sa, cy - ry_m * frac * ca
-            if not any(math.hypot(sx - (bx + (2.0 if nxt else 1.5) * ps), sy - by)
-                       < ((AIR_NEXT_PYLON if ps else AIR_NEXT) if nxt else (AIR_PYLON if ps else AIR_GATE))
-                       for bx, by, nxt, ps in plotted):
-                put_dot(sx, sy, rgb, pr)
-    # Draw through-gates as hollow Braille 'o'/'O' rings and slalom pylons as mirrored '['/']' pass brackets.
+            if not any(math.hypot(sx - ax, sy - ay) < r for ax, ay, r in air):
+                dots.put(sx, sy, rgb, pr)
+
+
+def _marked(dots, clock, plotted):
+    """Through-gates as hollow Braille 'o'/'O' rings, slalom pylons as mirrored '['/']' pass brackets, the next one
+    blinking; the craft's pip flies visibly through them and around the open brackets."""
     blink = int(float(clock) * 4.0) % 2 == 0
     for bx, by, is_next, p_sign in plotted:
         ibx, iby = int(round(bx)), int(round(by))
         col = (RADAR_NEXT_INK if blink else RADAR_NEXT_DIM) if is_next else RADAR_GATE_INK
-        pr = 5 if is_next else 4
-        if p_sign:
-            for du, dv in (_NEXT_E if is_next else _PYLON_E):
-                put_dot(ibx + du * p_sign, iby + dv, col, pr)
-        else:
-            for ox, oy in (_NEXT_O if is_next else _GATE_O):
-                put_dot(ibx + ox, iby + oy, col, pr)
-    # Craft center pip flies visibly through hollow gates and around open slalom brackets.
-    put_dot(cx, cy, RADAR_SELF_INK, 6)
+        form = (_NEXT_E if is_next else _PYLON_E) if p_sign else (_NEXT_O if is_next else _GATE_O)
+        for du, dv in form:
+            dots.put(ibx + du * (p_sign or 1), iby + dv, col, 5 if is_next else 4)
+    dots.put(*RADAR_AT, RADAR_SELF_INK, 6)
+
+
+def gate_radar(at, yaw_deg, width, height, gate, field=grounds, clock=0.0, *, taken=()):
+    """Compact bottom-left *Aliens Motion-Tracker* circular Braille radar with gate rings & pylon brackets."""
+    f = field or grounds
+    gates: list | tuple = getattr(f, 'GATES', None) or ()
+    top, left = height - RADAR_H - 4, 1
+    if (gate is None or width < RADAR_MIN_W or height < RADAR_MIN_H or not 0 <= gate < len(gates)
+            or top < 2 or left + RADAR_W + 2 >= width - 2 or crowded(taken, top, left, RADAR_H + 2, RADAR_W + 2)):
+        return {}
+    range_m, clk = radar_range(gates), float(clock)
+    # Heading-up projected gates (`yaw_deg` matches `shapes.view`: camera forward is (-sin(y), -cos(y))).
+    rad_y = math.radians(float(yaw_deg))
+    fx, fz = -math.sin(rad_y), -math.cos(rad_y)
+    ax, az = float(at[0]), float(at[2])
+    plotted = _plotted(gates, gate, pylon_dirs(f), (ax, az), (fx, fz), range_m)
+
+    dots = Dotted(RADAR_W, RADAR_H, RADAR_RING_INK)
+    (cx, cy), (rx_m, ry_m) = RADAR_AT, RADAR_RIM
+    for ca, sa in _RING_PTS:
+        dots.put(cx + rx_m * ca, cy + ry_m * sa, RADAR_RING_INK, 1)
+    # P7 long-persistence phosphor flight breadcrumbs (yields to gates, pylons, and self pip).
+    _record_radar_trail(ax, az, clk)
+    _paint_p7_trail(dots.bits, dots.inks, dots.prio, ax, az, fx, fz, rx=-fz, rz=fx, range_m=range_m,
+                    cx=cx, cy=cy, lim_x=rx_m - 1.5, lim_y=ry_m - 1.5, clk=clk)
+    _swept(dots, clk, plotted)
+    _marked(dots, clk, plotted)
 
     out = {}
-    f_pk = packed(FRAME_INK)
-    gx, gy, gz = float(gates[gate][0]), float(gates[gate][1]), float(gates[gate][2])
-    title = 'RADAR %.0fM' % range_m
-    note = 'G%02d %.0fM' % (gate, math.dist((ax, float(at[1]), az), (gx, gy, gz)))
-    for row_i, corners, label, ink in ((top, FRAME_CORNERS[:2], title, RADAR_TITLE_INK),
-                                       (top + RADAR_H + 1, FRAME_CORNERS[2:], note, RADAR_NOTE_INK)):
-        tag = ' %s ' % label[:RADAR_W - 2]
-        at_c = 1 if row_i == top else max(1, RADAR_W - 1 - len(tag))
-        edge = [(ord('\u2500'), f_pk)] * RADAR_W
-        edge[at_c:at_c + len(tag)] = [(ord(ch), packed(ink)) for ch in tag]
-        for ci, cell in enumerate([(ord(corners[0]), f_pk)] + edge[:RADAR_W] + [(ord(corners[1]), f_pk)]):
-            out[(row_i, left + ci)] = cell
-    for r in range(RADAR_H):
-        out[(top + 1 + r, left)] = out[(top + 1 + r, left + RADAR_W + 1)] = (ord('\u2502'), f_pk)
-        for c in range(RADAR_W):
-            b = bits[r][c]
-            out[(top + 1 + r, left + 1 + c)] = (BRAILLE + b if b else ord(' '), packed(inks[r][c], RADAR_BG))
+    away = math.dist((ax, float(at[1]), az), [float(v) for v in gates[gate][:3]])
+    title, note = (' %s ' % text[:RADAR_W - 2] for text in ('RADAR %.0fM' % range_m, 'G%02d %.0fM' % (gate, away)))
+    framed(out, top, left, top + RADAR_H + 1, edged(RADAR_W, (1, title, RADAR_TITLE_INK)),
+           edged(RADAR_W, (max(1, RADAR_W - 1 - len(note)), note, RADAR_NOTE_INK)))
+    dots.laid(out, top + 1, left + 1, RADAR_BG)
     return out
 
 

@@ -103,41 +103,45 @@ def _laid(labels, rows, wide):
     return out
 
 
+def _hulled(picture, poly, ink, kind):
+    """`picture` with the thing inside the polygon `poly` tinted `ink`, its own edge stronger: (its pixels, its label's
+    row and column, `kind` centred on it)."""
+    from coaxial.model.blocks import numpy as np
+    rows, wide = picture.shape[:2]
+    pts = _filled(poly, rows, wide)
+    count = 0
+    if pts:
+        rr, cc = zip(*pts)
+        mask = np.zeros((rows, wide), bool)
+        mask[rr, cc] = True
+        count = int(mask.sum())
+        pad = np.pad(mask, 1, constant_values=True)
+        rim = mask & ~(pad[:-2, 1:-1] & pad[2:, 1:-1] & pad[1:-1, :-2] & pad[1:-1, 2:])
+        inner = mask & ~rim
+        ink_f = np.array([float(i) for i in ink])
+        picture[inner] = picture[inner] * (1.0 - TINT) + (TINT * ink_f)
+        picture[rim] = picture[rim] * (1.0 - EDGE) + (EDGE * ink_f)
+    else:
+        cc, rr = zip(*poly) if poly else ((), ())
+    among = float(max(len(rr), 1))
+    return count, int(round((sum(rr) / among) / 2.0)), int(round((sum(cc) / among) - 0.5 * len(kind)))
+
+
 def eyes(seen, width, height):
     """The robot's eyes' picture docked (`docked`): `seen` (thumbnail (2 * rows, wide, 3) uint8, hulls
     [(kind, ink, [(col, row), ..] in the eye's image)]) - each hull's ink along its edge, where
     the picture's own edge does not cut it, and lightly over what it covers; its kind a label
     at its top left, the smallest hull's first."""
-    from coaxial.model.blocks import numpy as np
     thumb, hulls = seen
     hulls_key = tuple((k, tuple(ink), tuple((float(u), float(v)) for u, v in h)) for k, ink, h in hulls)
     cache_key = (thumb.shape, thumb.tobytes(), hulls_key, width, height)
     if _EYES_CACHE[0] == cache_key and _EYES_CACHE[1] is not None:
         return dict(_EYES_CACHE[1])
-    rows, wide = thumb.shape[0], thumb.shape[1]
     picture = thumb.astype(float)
-    sx, sy = wide / float(sight.W), rows / float(sight.H)
+    sx, sy = thumb.shape[1] / float(sight.W), thumb.shape[0] / float(sight.H)
     by_kind = {}
     for kind, ink, hull in hulls:
-        poly = [(u * sx, v * sy) for u, v in hull]
-        pts = _filled(poly, rows, wide)
-        if pts:
-            mask = np.zeros((rows, wide), bool)
-            rr, cc = zip(*pts)
-            mask[rr, cc] = True
-            pad = np.pad(mask, 1, constant_values=True)
-            rim = mask & ~(pad[:-2, 1:-1] & pad[2:, 1:-1] & pad[1:-1, :-2] & pad[1:-1, 2:])
-            inner = mask & ~rim
-            ink_f = np.array([float(i) for i in ink])
-            picture[inner] = picture[inner] * (1.0 - TINT) + (TINT * ink_f)
-            picture[rim] = picture[rim] * (1.0 - EDGE) + (EDGE * ink_f)
-            count = int(mask.sum())
-            row_c = int(round((sum(rr) / float(len(rr))) / 2.0))
-            col_c = int(round((sum(cc) / float(len(cc))) - 0.5 * len(kind)))
-        else:
-            count = 0
-            row_c = int(round((sum(v for _u, v in poly) / max(len(poly), 1)) / 2.0))
-            col_c = int(round((sum(u for u, _v in poly) / max(len(poly), 1)) - 0.5 * len(kind)))
+        count, row_c, col_c = _hulled(picture, [(u * sx, v * sy) for u, v in hull], ink, kind)
         prev = by_kind.get(kind)
         if prev is None or count > prev[0]:
             by_kind[kind] = (count, row_c, col_c, kind, ink)

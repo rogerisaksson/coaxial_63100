@@ -57,10 +57,23 @@ def _samples(frame, seat):
     return table(_SEATS, key, lambda: _sampled(frame, seat))
 
 
+def _met(r, radius, phi):
+    """What the ring or the band at `radius`, `phi` of the radii `r` gives a dot's sample, None for air."""
+    if abs(radius - r.bore) <= r.line:
+        return _FIXED, BORE, 1.0
+    if abs(radius - r.tooth_in) <= r.line:
+        return _FIXED, YOKE, 1.0
+    if radius <= r.tooth_out:
+        return (_TOOTH, radius, phi) if r.tooth_in <= radius else None
+    if r.magnet_in <= radius <= r.magnet_out:
+        return _MAGNET, radius, phi
+    can = abs(radius - r.can) <= r.line * CAN_WEIGHT or abs(radius - r.can_inner) <= r.line
+    return (_FIXED, CAN, 1.0) if can else None
+
+
 def _sampled(frame, seat):
     """The table `_samples` keeps, built by walking every dot's samples
     through the seat's rings and bands."""
-    r = seat.radii
     made = []
     for y in range(frame.height * DOTS_Y):
         for x in range(frame.width * DOTS_X):
@@ -68,25 +81,10 @@ def _sampled(frame, seat):
             for ox, oy in smooth.ROOKS_16:
                 dx = x + ox - seat.cx
                 dy = (seat.cy - y - oy) * seat.stretch
-                radius, phi = math.hypot(dx, dy), math.atan2(dy, dx)
-                if abs(radius - r.bore) <= r.line:
-                    samples.append((_FIXED, BORE, 1.0))
-                    continue
-                if abs(radius - r.tooth_in) <= r.line:
-                    samples.append((_FIXED, YOKE, 1.0))
-                    continue
-                if radius <= r.tooth_out:
-                    if r.tooth_in <= radius:
-                        samples.append((_TOOTH, radius, phi))
-                    continue
-                if r.magnet_in <= radius <= r.magnet_out:
-                    samples.append((_MAGNET, radius, phi))
-                    continue
-                if (abs(radius - r.can) <= r.line * CAN_WEIGHT
-                        or abs(radius - r.can_inner) <= r.line):
-                    samples.append((_FIXED, CAN, 1.0))
+                samples.append(_met(seat.radii, math.hypot(dx, dy), math.atan2(dy, dx)))
+            samples = tuple(s for s in samples if s is not None)
             if samples:
-                made.append((x, y, tuple(samples)))
+                made.append((x, y, samples))
     return made
 
 
@@ -276,15 +274,15 @@ def _instruments(frame, seat, left, right, top, bottom):
     """
     floor = list(bottom or ())
     _bars(frame.dots, frame.owner, frame.width, frame.height, left, right,
-          seat.radii, len(floor), reserve=seat.reserve, has_top=bool(top))
+          seat.radii, floors=len(floor), reserve=seat.reserve, has_top=bool(top))
     for index, gauge in enumerate(list(top or ())):
         _gauge(frame.dots, frame.owner, frame.width, frame.height,
                GAUGE_INSET, gauge[0], gauge[1],
-               len(left or ()), len(right or ()), part=(index, len(top)))
+               n_left=len(left or ()), n_right=len(right or ()), part=(index, len(top)))
     for index, gauge in enumerate(floor):
         _gauge(frame.dots, frame.owner, frame.width, frame.height,
                frame.height - FLOOR_INSET - len(floor) + index,
-               gauge[0], gauge[1], len(left or ()), len(right or ()),
+               gauge[0], gauge[1], n_left=len(left or ()), n_right=len(right or ()),
                peak=gauge[2] if len(gauge) > 2 else None)
 
 
@@ -301,7 +299,7 @@ def motor(rotor_deg, slots=24, poles=28, width=40, height=22, drive=None,
 
 
 def raster(rotor_deg, slots, poles, width, height, truth_deg, drive,
-            pointer_deg, left, right, top, bottom, aspect, labels=None,
+            *, pointer_deg, left, right, top, bottom, aspect, labels=None,
             leaders=None, rules=None, bead=None, sweep=0.0, blur=0.0):
     """The whole page: the motor, its instruments, and the legend over
     both.
@@ -320,7 +318,7 @@ def raster(rotor_deg, slots, poles, width, height, truth_deg, drive,
 
 
 def render(rotor_deg, slots=24, poles=28, width=40, height=22,
-           truth_deg=None, amps=None, full=None, pointer_deg=None,
+           truth_deg=None, amps=None, *, full=None, pointer_deg=None,
            left=None, right=None, top=None, bottom=None,
            aspect=CELL_ASPECT, colour=False, labels=None, leaders=None,
            rules=None, bead=None, sweep=0.0, blur=0.0):
@@ -330,9 +328,9 @@ def render(rotor_deg, slots=24, poles=28, width=40, height=22,
     slots = max(3, int(slots))
     drive = _drive(amps, full)
     frame, lit = raster(rotor_deg, slots, poles, width, height,
-                         truth_deg, drive, pointer_deg, left, right,
-                         top, bottom, aspect, labels, leaders, rules,
-                         bead, sweep, blur)
+                         truth_deg, drive, pointer_deg=pointer_deg, left=left, right=right,
+                         top=top, bottom=bottom, aspect=aspect, labels=labels, leaders=leaders, rules=rules,
+                         bead=bead, sweep=sweep, blur=blur)
     # The only thing left here is who gets which colour.
     at = {}
     for row, col, said, said_ink in list(labels or []):

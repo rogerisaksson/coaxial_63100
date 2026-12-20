@@ -114,6 +114,34 @@ def _needle(geom, at):
     return c, s, geom.needle * c, geom.needle * s
 
 
+def _numbered(text, dots, geom, width, height, stretch):
+    """The rim's numbers, only onto cells no dot reached."""
+    for mark in range(0, 360, LABEL_STEP):
+        phi = math.radians(mark)
+        label = str(mark)
+        lx = geom.cx + geom.label * math.cos(phi) - (len(label) - 1) * DOTS_X / 2.0
+        ly = geom.cy - geom.label * math.sin(phi) / stretch
+        row = cell(ly / DOTS_Y - 0.5)
+        for index, digit in enumerate(label):
+            col = cell((lx + index * DOTS_X) / DOTS_X - 0.5)
+            if 0 <= row < height and 0 <= col < width and not dots[row][col]:
+                text[row][col] = digit
+
+
+def _told(text, inks, dots, geom, readings, stretch):
+    """Each sub-dial's name and its reading at its centre, in the band's ink."""
+    sub_names = hud_locale.pack()['sub_names']
+    for which, ((oy, _r, _scale_span, band, _ticks), value) in enumerate(readings):
+        if value is None:
+            said, ink = '--', NAME_INK
+        else:
+            said = ('%d G' % value) if band == FIELD_BAND else ('%.1f C' % value)
+            ink = _band_ink(value, band)
+        centre = cell((geom.cy - oy / stretch) / DOTS_Y - 0.5)
+        for row, words, shade in ((centre - 1, sub_names[which], NAME_INK), (centre, said, ink)):
+            hud_locale.place_centered(text, inks, dots, row, geom.cx, words, shade, dots_x=DOTS_X, cell_fn=cell)
+
+
 def _raster_full(degrees, width, height, weak, aspect, field=None, kelvin=None,
                  *, trail=None):
     """Dots, owners, text, geometry, label inks, and L2 coverage alpha per cell."""
@@ -138,32 +166,13 @@ def _raster_full(degrees, width, height, weak, aspect, field=None, kelvin=None,
         cls = _classes(a, geom, span, needle, lit, glow)
         dots, owner, alpha = smooth.dial_resolve(a, cls, width, height)
 
-    # The numbers last, and only onto cells no dot reached.
-    for mark in range(0, 360, LABEL_STEP):
-        phi = math.radians(mark)
-        label = str(mark)
-        lx = geom.cx + geom.label * math.cos(phi) - (len(label) - 1) * DOTS_X / 2.0
-        ly = geom.cy - geom.label * math.sin(phi) / stretch
-        row = cell(ly / DOTS_Y - 0.5)
-        for index, digit in enumerate(label):
-            col = cell((lx + index * DOTS_X) / DOTS_X - 0.5)
-            if 0 <= row < height and 0 <= col < width and not dots[row][col]:
-                text[row][col] = digit
-    sub_names = hud_locale.pack()['sub_names']
-    for which, ((oy, _r, _scale_span, band, _ticks), value) in enumerate(readings):
-        if value is None:
-            said, ink = '--', NAME_INK
-        else:
-            said = ('%d G' % value) if band == FIELD_BAND else ('%.1f C' % value)
-            ink = _band_ink(value, band)
-        centre = cell((geom.cy - oy / stretch) / DOTS_Y - 0.5)
-        for row, words, shade in ((centre - 1, sub_names[which], NAME_INK), (centre, said, ink)):
-            hud_locale.place_centered(text, inks, dots, row, geom.cx, words, shade, dots_x=DOTS_X, cell_fn=cell)
+    _numbered(text, dots, geom, width, height, stretch)
+    _told(text, inks, dots, geom, readings, stretch)
     return dots, owner, text, geom, inks, alpha
 
 
 def raster(degrees, width, height, weak, aspect, field=None, kelvin=None,
-            trail=None):
+            *, trail=None):
     """Dots, their owners, the label overlay and its inks, one entry per cell."""
     return _raster_full(degrees, width, height, weak, aspect, field, kelvin, trail=trail)[:5]
 
@@ -254,64 +263,55 @@ def die_ink(celsius):
     return _band_ink(celsius, DIE_BAND)
 
 
+def _tube_row(r, dots_tall, marks, lit, ink, *, side):
+    """[(text, ink)] of the scale's row `r` from the tube's top: the reading's fill, the glass over it in ash, a
+    mark and its number where one stands."""
+    label, mark_bits, full, glass = '', 0, 0, 0
+    for dy in range(DOTS_Y):
+        from_bottom = dots_tall - 1 - (r * DOTS_Y + dy)
+        both = BRAILLE_BITS[0][dy] | BRAILLE_BITS[1][dy]
+        if from_bottom in marks:
+            label = marks[from_bottom]
+            mark_bits |= both
+        # Four dots wide the whole way.
+        if from_bottom < lit:
+            full |= both
+        else:
+            glass |= both
+    cells = [(chr(BRAILLE + (full | glass)), ink if full else LABEL_INK)] * TUBE_W
+    mark = (chr(BRAILLE + mark_bits) if mark_bits else ' ', LABEL_INK)
+    if side == 'left':
+        return [(label.rjust(4), LABEL_INK), mark] + cells + [(' ', None)]
+    return [(' ', None)] + cells + [mark, (label.ljust(4), LABEL_INK)]
+
+
 def scale(value, span, height, ticks, title, reading, ink_of, *, side='left',
           colour=False):
     """A vertical scale beside the face, `height + 1` lines of SCALE_W."""
     low, high = span
     rows = height - 2                        # the tube, rows 1..height-2
     dots_tall = rows * DOTS_Y
-    frac = 0.0 if high == low else (float(value) - low) / (high - low)
-    lit = int(round(max(0.0, min(1.0, frac)) * dots_tall))
     ink = ink_of(value)
 
-    def at(v):
-        """The dot row (from the tube's bottom) of `v`, clamped."""
+    def at(v, tall):
+        """Dots of `tall` from the tube's bottom to `v`, clamped."""
         f = 0.0 if high == low else (float(v) - low) / (high - low)
-        return int(round(max(0.0, min(1.0, f)) * (dots_tall - 1)))
+        return int(round(max(0.0, min(1.0, f)) * tall))
+
+    def said(text, shade):
+        centred = text.center(SCALE_W)
+        return ansi.paint(centred, shade) if colour else centred
 
     marks = {}
     for t in ticks:
-        marks.setdefault(at(t), str(t))
-    lines = []
-    for row in range(height):
-        if row == 0:
-            text = title.center(SCALE_W)
-            lines.append(ansi.paint(text, LABEL_INK) if colour else text)
-            continue
-        if row == height - 1:
-            lines.append(' ' * SCALE_W)
-            continue
-        r = row - 1                          # the tube's own row, from the top
-        tube = []
-        label, mark_bits = '', 0
-        for dy in range(DOTS_Y):
-            from_bottom = dots_tall - 1 - (r * DOTS_Y + dy)
-            if from_bottom in marks:
-                label = marks[from_bottom]
-                mark_bits |= BRAILLE_BITS[0][dy] | BRAILLE_BITS[1][dy]
-        # Four dots wide the whole way: the fill in the reading's ink, the
-        # glass above it in ash.
-        full, glass = 0, 0
-        for dy in range(DOTS_Y):
-            from_bottom = dots_tall - 1 - (r * DOTS_Y + dy)
-            both = BRAILLE_BITS[0][dy] | BRAILLE_BITS[1][dy]
-            if from_bottom < lit:
-                full |= both
-            else:
-                glass |= both
-        cells = [(chr(BRAILLE + (full | glass)), ink if full else LABEL_INK)
-                 for _ in range(TUBE_W)]
-        mark = chr(BRAILLE + mark_bits) if mark_bits else ' '
-        number = label.rjust(4) if side == 'left' else label.ljust(4)
-        if side == 'left':
-            parts = [(number, LABEL_INK), (mark, LABEL_INK)] + cells + [(' ', None)]
-        else:
-            parts = [(' ', None)] + cells + [(mark, LABEL_INK), (number, LABEL_INK)]
+        marks.setdefault(at(t, dots_tall - 1), str(t))
+    lit = at(value, dots_tall)
+    lines = [said(title, LABEL_INK)] if height > 0 else []
+    for r in range(rows):
+        parts = _tube_row(r, dots_tall, marks, lit, ink, side=side)
         lines.append(ansi.run(parts) if colour
                      else ''.join(t for t, _ in parts))
-    foot = reading.center(SCALE_W)
-    lines.append(ansi.paint(foot, ink) if colour else foot)
-    return lines
+    return lines + [' ' * SCALE_W] * (height > 1) + [said(reading, ink)]
 
 
 def beside(face, left, right):

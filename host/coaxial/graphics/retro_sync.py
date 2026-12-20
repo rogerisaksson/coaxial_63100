@@ -78,22 +78,23 @@ def sync_py(w_cells: int, h_cells: int, left_w, right_w, warn_thr: float):
     return bits, kind
 
 
+def _phases(now):
+    """(the left leg's share of the scale, the right's, their difference, N m): by their joints' torques, else by the
+    loads under them."""
+    torq, loads = (now.get(key) if now else None for key in ('torque', 'loads'))
+    if torq:
+        sides = [sum(float(torq.get(j, 0.0)) for j in joints) / 3.0 for joints in (_LEFT_JOINTS, _RIGHT_JOINTS)]
+        shares, apart = [nm / SYNC_NM for nm in sides], sides[0] - sides[1]
+    else:
+        sides = [float(v) for v in ((0.0, 0.0) if loads is None else loads)[:2]]
+        shares, apart = [(n - SYNC_N) / SYNC_SPAN_N for n in sides], (sides[0] - sides[1]) * 0.1
+    left, right = (max(-1.0, min(1.0, share)) for share in shares)
+    return left, right, apart
+
+
 def sync_scope(now, bal: float, stb: float, tag: str = 'NOMINAL') -> list:
     """Three single-width Evangelion/MAGI dual-phase Sync-Ratio Braille rows for the humanoid column."""
-    raw_torq = now.get('torque') if now else None
-    torq = {} if raw_torq is None else raw_torq
-    raw_loads = now.get('loads') if now else None
-    loads = (0.0, 0.0) if raw_loads is None else raw_loads
-    if torq:
-        l_nm = sum(float(torq.get(j, 0.0)) for j in _LEFT_JOINTS) / 3.0
-        r_nm = sum(float(torq.get(j, 0.0)) for j in _RIGHT_JOINTS) / 3.0
-        l_val = max(-1.0, min(1.0, l_nm / SYNC_NM))
-        r_val = max(-1.0, min(1.0, r_nm / SYNC_NM))
-        delta_nm = l_nm - r_nm
-    else:
-        l_val = max(-1.0, min(1.0, (float(loads[0]) - SYNC_N) / SYNC_SPAN_N))
-        r_val = max(-1.0, min(1.0, (float(loads[1]) - SYNC_N) / SYNC_SPAN_N))
-        delta_nm = (float(loads[0]) - float(loads[1])) * 0.1
+    l_val, r_val, delta_nm = _phases(now)
     with LOCK:
         SYNC_L.append(l_val)
         SYNC_R.append(r_val)
@@ -115,9 +116,8 @@ def sync_scope(now, bal: float, stb: float, tag: str = 'NOMINAL') -> list:
     )
     rows = []
     for r in range(SYNC_H):
-        line, base = Text(), r * SYNC_W
-        for c in range(SYNC_W):
-            b, k = bits[base + c], kind[base + c]
+        line, at = Text(), slice(r * SYNC_W, (r + 1) * SYNC_W)
+        for b, k in zip(bits[at], kind[at]):
             line.append(chr(BRAILLE + b) if b else ' ', style=SYNC_STYLES[k] if b else None)
         line.append(meta[r][0], style=meta[r][1])
         rows.append(line)

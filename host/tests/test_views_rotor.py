@@ -14,10 +14,10 @@ def test_the_instruments_stand_clear_of_the_motor(report):
     width, height = layout.BOX.width, layout.BOX.rows
     n_left, n_right = len(layout.SOA_NODES), len(layout.BOARD_NODES)
     frame, _lit = cross_section.raster(
-        6.0, 24, 28, width, height, None, None, None,
-        [(0.4, cross_section.SOA_OK)] * n_left, [(0.3, cross_section.SOA_OK)] * n_right,
-        [(0.5, cross_section.SOA_OK)],
-        [(0.4, cross_section.SOA_WARN), (0.3, cross_section.WATTS)], 2.0)
+        6.0, 24, 28, width, height, None, None, pointer_deg=None,
+        left=[(0.4, cross_section.SOA_OK)] * n_left, right=[(0.3, cross_section.SOA_OK)] * n_right,
+        top=[(0.5, cross_section.SOA_OK)],
+        bottom=[(0.4, cross_section.SOA_WARN), (0.3, cross_section.WATTS)], aspect=2.0)
     can = [col for row in range(height) for col in range(width)
            if frame.owner[row][col] == cross_section.CAN]
     left, right = cross_section.gutters(width, height, n_left, n_right)

@@ -47,7 +47,7 @@ def gauge(share, cells, cls=SOA_OK, centre=None, marks=(), colour=True):
     else:
         here, zero = dot(share), dot(centre)
         start, end = (zero, here + 1) if here >= zero else (here, zero + 1)
-    cross_section.level(frame.dots, frame.owner, 0, 0, wide, start, end, cls)
+    cross_section.level(frame.dots, frame.owner, 0, 0, wide, start, end, cls=cls)
     if centre is not None and not start <= dot(centre) < end:
         # THE CENTRE IS MARKED when the level does not cover it: a bipolar
         # gauge at rest still says where zero is.

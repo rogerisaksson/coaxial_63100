@@ -65,24 +65,24 @@ def gate_lock_info(gate: int, at, vel, gx: float, gy: float, gz: float) -> tuple
 PASS_MIN_W, PASS_STEADY_S, PASS_RIGHT, PASS_WIDE, PASS_LONG, PASS_HALF = 44, 0.28, 20, 72, 29, 14
 
 
+def _passed(gate, t):
+    """(the gate last flown through, or None, how long ago, s) at the clock `t`, `gate` the next one now: forgotten with
+    no course or where the clock runs back."""
+    if gate is None or _PASS_STATE['t'] > t + 0.5:
+        reset_gate_pass()
+    if gate is None:
+        return None, 0.0
+    prev = _PASS_STATE['gate']
+    if prev is not None and gate != prev:
+        _PASS_STATE['cleared'], _PASS_STATE['at'] = prev, t
+    _PASS_STATE['gate'], _PASS_STATE['t'] = gate, t
+    return _PASS_STATE['cleared'], t - _PASS_STATE['at']
+
+
 def gate_pass_banner(gate, width: int, height: int, clock: float = 0.0, taken=()) -> dict:
     """Briefly flash `◆ PASS // G## ◆` for `PASS_HOLD_S` right after clearing an obstacle gate."""
-    t = float(clock)
-    if gate is None:
-        reset_gate_pass()
-        return {}
-    prev_g, prev_t = _PASS_STATE['gate'], _PASS_STATE['t']
-    if prev_t > t + 0.5:
-        reset_gate_pass()
-        prev_g = None
-    if prev_g is not None and gate != prev_g:
-        _PASS_STATE['cleared'] = prev_g
-        _PASS_STATE['at'] = t
-    _PASS_STATE['gate'] = gate
-    _PASS_STATE['t'] = t
-    cleared = _PASS_STATE['cleared']
-    age = t - _PASS_STATE['at']
-    if cleared is None or age < 0.0 or age > PASS_HOLD_S or width < PASS_MIN_W or height < 12:
+    cleared, age = _passed(gate, float(clock))
+    if cleared is None or not 0.0 <= age <= PASS_HOLD_S or width < PASS_MIN_W or height < 12:
         return {}
     if int(age * 16.0) % 2 == 1 and age > PASS_STEADY_S:
         return {}
@@ -90,7 +90,8 @@ def gate_pass_banner(gate, width: int, height: int, clock: float = 0.0, taken=()
     msg = '\u256c PASS // G%02d \u256c' % int(cleared)
     right_lim = min((c for r, c in taken if r in (1, 2, 3) and c >= PASS_RIGHT), default=width) - 2
     left_lim = 12 if width >= PASS_WIDE else 2
-    mid = max(left_lim + PASS_HALF, min(right_lim - PASS_HALF, width // 2)) if right_lim - left_lim + 1 >= PASS_LONG else width // 2
+    mid = (max(left_lim + PASS_HALF, min(right_lim - PASS_HALF, width // 2))
+           if right_lim - left_lim + 1 >= PASS_LONG else width // 2)
     col0 = max(2, min(width - len(msg) - 2, mid - len(msg) // 2))
     for row in (2, 3, 4):
         if _put(out, taken, row, col0, msg, packed(PASS_INK), width, height=height):
@@ -133,12 +134,30 @@ PITCH_MOST, DEG_LEAST, DEG_MOST, RUNG_SHOWN, HORIZON_LONG = 35.0, 0.9, 1.8, 0.28
 GAP_LEAST, GAP_MOST, GAP_OF_W, ARM_LEAST, ARM_MOST, ARM_OF_W = 20.0, 32.0, 0.14, 6.0, 11.0, 0.045
 
 
+def _rungs(pitch_deg, w_px, h_px):
+    """[(x, y, ink)]: the ladder's dots about the middle of a `w_px` x `h_px` frame, level: a rung each 5 or 10 degrees,
+    the horizon's solid and longer, those under it every other dot, each with a tick toward it."""
+    px_per_deg = max(DEG_LEAST, min(DEG_MOST, h_px / 90.0))
+    gap = max(GAP_LEAST, min(GAP_MOST, w_px * GAP_OF_W))
+    arm = max(ARM_LEAST, min(ARM_MOST, w_px * ARM_OF_W))
+    out = []
+    for rung_deg in (-15.0, -10.0, 0.0, 10.0, 15.0):
+        dy_off = (pitch_deg - rung_deg) * px_per_deg
+        if abs(dy_off) > h_px * RUNG_SHOWN:
+            continue
+        ink = LADDER_ZERO_INK if rung_deg == 0.0 else (LADDER_UP_INK if rung_deg > 0.0 else LADDER_DN_INK)
+        long = int(round(arm * (HORIZON_LONG if rung_deg == 0.0 else 1.0)))
+        for side in (-1.0, 1.0):
+            out += [(side * (gap + k), dy_off, ink) for k in range(0, long + 1, 1 if rung_deg >= 0.0 else 2)]
+            if rung_deg != 0.0:
+                out.append((side * gap, dy_off + math.copysign(2.0, rung_deg), ink))
+    return out
+
+
 def pitch_ladder(pose, m, width: int, height: int, gate=None, taken=()) -> dict:
     """Airy central Braille artificial horizon & pitch ladder tilted by real bank and flight pitch."""
-    if gate is None or width < LADDER_MIN_W or height < LADDER_MIN_H:
-        return {}
     vel, turn = pose.get('vel'), pose.get('turn')
-    if vel is None or turn is None:
+    if gate is None or width < LADDER_MIN_W or height < LADDER_MIN_H or vel is None or turn is None:
         return {}
     vx, vy, vz = float(vel[0]), float(vel[1]), float(vel[2])
     h_spd = math.hypot(vx, vz)
@@ -151,36 +170,13 @@ def pitch_ladder(pose, m, width: int, height: int, gate=None, taken=()) -> dict:
     roll = math.atan2(-vry, vrx) if math.hypot(vrx, vry) > 0.25 else 0.0
     c_r, s_r = math.cos(roll), math.sin(roll)
     w_px, h_px = width * DOTS_X, height * DOTS_Y
-    cx, cy = w_px * 0.5, h_px * 0.5
-    px_per_deg = max(DEG_LEAST, min(DEG_MOST, h_px / 90.0))
-    gap = max(GAP_LEAST, min(GAP_MOST, w_px * GAP_OF_W))
-    arm = max(ARM_LEAST, min(ARM_MOST, w_px * ARM_OF_W))
     cells: dict = {}
-
-    def put_dot(px: float, py: float, rgb: tuple):
-        ix, iy = int(round(px)), int(round(py))
-        if 2 <= ix < w_px - 2 and 12 <= iy < h_px - 16:
-            rc = (iy // DOTS_Y, ix // DOTS_X)
-            if rc not in taken:
-                prev = cells.get(rc)
-                bit = BRAILLE_BITS[ix & 1][iy & 3]
-                cells[rc] = ((prev[0] | bit) if prev is not None else bit, rgb)
-
-    for rung_deg in (-15.0, -10.0, 0.0, 10.0, 15.0):
-        dy_off = (pitch_deg - rung_deg) * px_per_deg
-        if abs(dy_off) > h_px * RUNG_SHOWN:
-            continue
-        rgb = LADDER_ZERO_INK if rung_deg == 0.0 else (LADDER_UP_INK if rung_deg > 0.0 else LADDER_DN_INK)
-        r_arm = arm * (HORIZON_LONG if rung_deg == 0.0 else 1.0)
-        step = 1 if rung_deg >= 0.0 else 2
-        for side in (-1.0, 1.0):
-            for k in range(0, int(round(r_arm)) + 1, step):
-                lx = side * (gap + k)
-                put_dot(cx + lx * c_r - dy_off * s_r, cy + lx * s_r + dy_off * c_r, rgb)
-            if rung_deg != 0.0:
-                tip_y = dy_off + (2.0 if rung_deg > 0.0 else -2.0)
-                lx = side * gap
-                put_dot(cx + lx * c_r - tip_y * s_r, cy + lx * s_r + tip_y * c_r, rgb)
+    for lx, ly, rgb in _rungs(pitch_deg, w_px, h_px):
+        ix = int(round(w_px * 0.5 + lx * c_r - ly * s_r))
+        iy = int(round(h_px * 0.5 + lx * s_r + ly * c_r))
+        rc = (iy // DOTS_Y, ix // DOTS_X)
+        if 2 <= ix < w_px - 2 and 12 <= iy < h_px - 16 and rc not in taken:
+            cells[rc] = (cells.get(rc, (0, rgb))[0] | BRAILLE_BITS[ix & 1][iy & 3], rgb)
     return {rc: (BRAILLE + bits, packed(rgb)) for rc, (bits, rgb) in cells.items()}
 
 

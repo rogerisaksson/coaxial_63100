@@ -202,6 +202,43 @@ def _project(positions, matrix, distance, scale, cx, cy):
     return sx, sy, ooz, vx, vy, vz
 
 
+def _bounds(a, b, c):
+    """(the least, the greatest) of three."""
+    low, high = (a, b) if a < b else (b, a)
+    return (c if c < low else low), (c if c > high else high)
+
+
+def _cornered(face, sx, sy, ooz, cull):
+    """((x0, y0, x1, y1, x2, y2, oa, ob, og), area) of the corners `face` on the screen, wound one way, or
+    None: one of them behind the eye, no area, or turned away under `cull`."""
+    a, b, c = face
+    oa, ob, og = ooz[a], ooz[b], ooz[c]
+    if not (oa and ob and og):
+        return None
+    x0, y0, x1, y1, x2, y2 = sx[a], sy[a], sx[b], sy[b], sx[c], sy[c]
+    area = (x1 - x0) * (y2 - y0) - (y1 - y0) * (x2 - x0)
+    if not area <= 0.0:
+        return (x0, y0, x1, y1, x2, y2, oa, ob, og), area
+    if cull or area == 0.0:
+        return None
+    # DoubleSide: turn the winding rather than dropping the face, so the
+    # barycentric signs hold either way round.
+    return (x0, y0, x2, y2, x1, y1, oa, og, ob), -area
+
+
+def _face_light(matrix, normal, face, view, lamp, distance):
+    """How lit the face `face` is: its `normal` turned, its middle among the turned corners `view`."""
+    m0, m1, m2, m3, m4, m5, m6, m7, m8 = matrix
+    n0, n1, n2 = normal
+    (a, b, c), (vx, vy, vz) = face, view
+    return shade_of((m0 * n0 + m1 * n1 + m2 * n2,
+                     m3 * n0 + m4 * n1 + m5 * n2,
+                     m6 * n0 + m7 * n1 + m8 * n2),
+                    ((vx[a] + vx[b] + vx[c]) / 3.0,
+                     (vy[a] + vy[b] + vy[c]) / 3.0,
+                     (vz[a] + vz[b] + vz[c]) / 3.0), lamp, (0.0, 0.0, distance))
+
+
 def rasterise(model, matrix, distance, scale, cx, cy, cols, *, top, bottom,
               lamp, cull=CULLING, tints=None, who=None):
     """(depth, value) for framebuffer rows `top` up to `bottom`."""
@@ -211,99 +248,40 @@ def rasterise(model, matrix, distance, scale, cx, cy, cols, *, top, bottom,
     if got is not None:
         return got[0], got[1]
     positions, indices, normals = model
-    m0, m1, m2, m3, m4, m5, m6, m7, m8 = matrix
-    eye = (0.0, 0.0, distance)
+    sx, sy, ooz, *view = _project(positions, matrix, distance, scale, cx, cy)
+    depth, value = [0.0] * ((bottom - top) * cols), [0.0] * ((bottom - top) * cols)
 
-    sx, sy, ooz, vx, vy, vz = _project(positions, matrix, distance, scale,
-                                       cx, cy)
-    deep = (bottom - top) * cols
-    depth = [0.0] * deep
-    value = [0.0] * deep
-
-    for tri in range(len(indices) // 3):
-        t = tri + tri + tri
-        a, b, c = indices[t], indices[t + 1], indices[t + 2]
-
-        y0, y1, y2 = sy[a], sy[b], sy[c]         # band first - see below
-        low = y0 if y0 < y1 else y1
-        if y2 < low:
-            low = y2
-        first = int(low)
-        if first >= bottom:
+    for t in range(0, len(indices) // 3 * 3, 3):
+        face = a, b, c = indices[t], indices[t + 1], indices[t + 2]
+        low, high = _bounds(sy[a], sy[b], sy[c])         # the band first: most of a mesh is out of it
+        first, last = int(low), int(high) + 1
+        if first >= bottom or last <= top:
             continue
-        high = y0 if y0 > y1 else y1
-        if y2 > high:
-            high = y2
-        last = int(high) + 1
-        if last <= top:
+        placed = _cornered(face, sx, sy, ooz, cull)
+        if placed is None:
             continue
-
-        oa, ob, og = ooz[a], ooz[b], ooz[c]
-        if not (oa and ob and og):
+        tri, area = placed
+        low, high = _bounds(tri[0], tri[2], tri[4])
+        left, right = int(low), int(high) + 1
+        if right <= 0 or left >= cols:
             continue
-
-        x0, x1, x2 = sx[a], sx[b], sx[c]
-        area = (x1 - x0) * (y2 - y0) - (y1 - y0) * (x2 - x0)
-
-        if area <= 0.0 and (cull or area == 0.0):
-            continue
-        if area <= 0.0:
-            # DoubleSide: turn the winding rather than dropping the face, so
-            # the barycentric signs below hold either way round.
-            x1, y1, x2, y2 = x2, y2, x1, y1
-            ob, og = og, ob
-            area = -area
-
-        left = int(x0 if x0 < x1 else x1)
-        if x2 < left:
-            left = int(x2)
-        right = int(x0 if x0 > x1 else x1)
-        if x2 > right:
-            right = int(x2)
-        right += 1
-
         # Whether the triangle is sub-pixel is a fact about the TRIANGLE, so it
         # is decided before the band and the frame clip it.
         tiny = right - left == 1 and last - first == 1
-
-        if first < top:
-            first = top
-        if last > bottom:
-            last = bottom
-        if right <= 0 or left >= cols:
+        first, last, left, right = max(first, top), min(last, bottom), max(left, 0), min(right, cols)
+        lit = _face_light(matrix, normals[t:t + 3], face, view, lamp, distance)
+        wear = None if who is None or tints is None else tints[t // 3] + 1
+        if not tiny:
+            _fill(depth, value, who, wear, lit, tri, area,
+                  first=first, last=last, left=left, right=right, top=top, cols=cols)
             continue
-        if left < 0:
-            left = 0
-        if right > cols:
-            right = cols
-
-        near = oa if oa > ob else ob
-        if og > near:
-            near = og
-
-        j = tri + tri + tri
-        n0, n1, n2 = normals[j], normals[j + 1], normals[j + 2]
-        lit = shade_of((m0 * n0 + m1 * n1 + m2 * n2,
-                        m3 * n0 + m4 * n1 + m5 * n2,
-                        m6 * n0 + m7 * n1 + m8 * n2),
-                       ((vx[a] + vx[b] + vx[c]) / 3.0,
-                        (vy[a] + vy[b] + vy[c]) / 3.0,
-                        (vz[a] + vz[b] + vz[c]) / 3.0), lamp, eye)
-
         # A triangle inside one pixel needs no weights, and 74% of what this
         # mesh draws at a terminal's size is that small.
-        wear = None if who is None or tints is None else tints[tri] + 1
-        at = (first - top) * cols + left
-        if tiny and who is not None and wear is not None and near > depth[at]:
-            who[at] = wear
-        if tiny and near > depth[at]:
-            depth[at] = near
-            value[at] = lit
-        if tiny:
-            continue
-        _fill(depth, value, who, wear, lit,
-              (x0, y0, x1, y1, x2, y2, oa, ob, og), area,
-              first=first, last=last, left=left, right=right, top=top, cols=cols)
+        at, near = (first - top) * cols + left, max(tri[6:])
+        if near > depth[at]:
+            depth[at], value[at] = near, lit
+            if who is not None and wear is not None:
+                who[at] = wear
 
     return depth, value
 
@@ -381,6 +359,37 @@ INK_STEP = 0.10
 WIRE_STEP = 0.018
 
 
+def _averaged(depth, value, who, width, height, *, cols, cell_rows, supersample):
+    """Each cell's mean shade, nearest depth and what that wears (None without `who`), and the least and the most
+    of the depths: the ink test is cell against cell rather than pixel against pixel."""
+    cells = width * height
+    shade, near = [0.0] * cells, [0.0] * cells
+    paintbox = [0] * cells if who is not None else None
+    z_lo, z_hi = FAR, 0.0
+    spread = [dr * cols + dc for dr in range(cell_rows) for dc in range(supersample)]
+    for at in range(cells):
+        base = at // width * cell_rows * cols + at % width * supersample
+        seen = [base + off for off in spread if depth[base + off]]
+        if not seen:
+            continue
+        total = 0
+        for px in seen:
+            total += value[px]
+        front = max(seen, key=depth.__getitem__)         # the first of the nearest
+        shade[at], near[at] = total / len(seen), depth[front]
+        z_lo, z_hi = min(z_lo, depth[front]), max(z_hi, depth[front])
+        if paintbox is not None:
+            paintbox[at] = who[front] if who is not None else 0
+    return shade, near, paintbox, z_lo, z_hi
+
+
+def _bands(shade, near, steps, invert):
+    """The posterised band per cell, for the crease test: a component's side is 2+ bands from its lit top whatever
+    the depth noise says, which is what lets the ink find parts the z-buffer cannot separate."""
+    lit = [1.0 - v for v in shade] if invert else shade
+    return [int((1.0 - v) * steps) if deep else 0 for v, deep in zip(lit, near)]
+
+
 def resolve(depth, value, width, height, cols, cell_rows, supersample,
              *, ramp, invert, ink=None, who=None, ink_colour=None,
              shades=None, wire=False):
@@ -391,76 +400,30 @@ def resolve(depth, value, width, height, cols, cell_rows, supersample,
                                       shades=shades, wire=wire)
     if res is not None:
         return res
-    background = ramp[0] if invert else ramp[-1]
-
-    # Per cell first: mean shade and nearest depth, so the ink test is cell
-    # against cell rather than pixel against pixel.
-    cells = width * height
-    shade = [0.0] * cells
-    near = [0.0] * cells
-    paintbox = [0] * cells if who is not None else None
-    z_lo, z_hi = FAR, 0.0
-    for r in range(height):
-        row = r * width
-        for c in range(width):
-            total = seen = 0
-            deep = 0.0
-            wore = 0
-            for dr in range(cell_rows):
-                base = (r * cell_rows + dr) * cols + c * supersample
-                for dc in range(supersample):
-                    d = depth[base + dc]
-                    if d:
-                        total += value[base + dc]
-                        seen += 1
-                    if d > deep:
-                        deep = d
-                        wore = who[base + dc] if who is not None else wore
-            if seen:
-                shade[row + c] = total / seen
-                near[row + c] = deep
-                z_lo = min(z_lo, deep)
-                z_hi = max(z_hi, deep)
-            if seen and paintbox is not None:
-                paintbox[row + c] = wore
-
-    # The posterised band per cell, for the crease test: a component's side is
-    # 2+ bands from its lit top whatever the depth noise says, which is what
-    # lets the ink find parts the z-buffer cannot separate.
+    background = (ramp[0] if invert else ramp[-1], None)
+    shade, near, paintbox, z_lo, z_hi = _averaged(depth, value, who, width, height, cols=cols,
+                                                  cell_rows=cell_rows, supersample=supersample)
     steps = len(ramp) - 1
-    band = [0] * cells
-    if ink is not None:
-        lit = [(1.0 - shade[at]) if invert else shade[at] for at in range(cells)]
-        band = [int((1.0 - lit[at]) * steps) if near[at] else 0
-                for at in range(cells)]
+    band = _bands(shade, near, steps, invert) if ink is not None else [0] * len(near)
+
+    def cell(at, c, r):
+        """(the character, its colour) of the cell `at`, column `c` of row `r`."""
+        if not near[at]:
+            return background
+        if wire:
+            return _wire_cell(near, paintbox, shades, ink_colour, at, c, r, width=width,
+                              height=height, z_lo=z_lo, z_hi=z_hi)
+        if ink is not None and _inked(near, band, at, c, r, width, height):
+            return ink, ink_colour
+        wear = paintbox[at] - 1 if paintbox is not None and paintbox[at] else None
+        return brightness_char(shade[at], ramp, invert), _deepened(wear, shades, band[at], steps)
 
     lines = []
     for r in range(height):
-        cells_out = []
-        row = r * width
-        for c in range(width):
-            at = row + c
-            if not near[at]:
-                cells_out.append((background, None))
-            elif wire:
-                cells_out.append(_wire_cell(near, paintbox, shades,
-                                            ink_colour, at, c, r, width=width,
-                                            height=height, z_lo=z_lo, z_hi=z_hi))
-            elif ink is not None and _inked(near, band, at, c, r,
-                                            width, height):
-                cells_out.append((ink, ink_colour))
-            else:
-                wear = (paintbox[at] - 1
-                        if paintbox is not None and paintbox[at] else None)
-                cells_out.append((brightness_char(shade[at], ramp, invert),
-                                  _deepened(wear, shades, band[at], steps)))
-        while cells_out and cells_out[-1] == (background, None):
-            cells_out.pop()
-        if paintbox is None:
-            lines.append(''.join(ch for ch, _ in cells_out))
-        else:
-            lines.append(ansi.run(cells_out))
-
+        cells = [cell(r * width + c, c, r) for c in range(width)]
+        while cells and cells[-1] == background:
+            cells.pop()
+        lines.append(''.join(ch for ch, _ in cells) if paintbox is None else ansi.run(cells))
     return '\n'.join(lines)
 
 
@@ -493,29 +456,22 @@ def _deepened(wear, shades, band_at, steps):
     return shades.get(wear, (wear,) * 3)[third]
 
 
+def _around(at, c, r, width, height):
+    """[(a neighbour of the cell `at`, whether beside it)] in the frame: the frame clips; that is not an edge."""
+    return [(other, sideways) for other, sideways, held in (
+        (at - 1, True, c > 0), (at + 1, True, c + 1 < width),
+        (at - width, False, r > 0), (at + width, False, r + 1 < height)) if held]
+
+
 def _edge_sides(near, band, at, c, r, width, height, *, step=INK_STEP):
     """(horizontal, vertical) edge triggers for the wire mode, or None."""
-    here = near[at]
-    mine = band[at] if band is not None else None
-    horiz = vert = False
-    for other, sideways in (((at - 1) if c > 0 else -1, True),
-                            ((at + 1) if c + 1 < width else -1, True),
-                            ((at - width) if r > 0 else -1, False),
-                            ((at + width) if r + 1 < height else -1, False)):
-        if other < 0:
-            continue
+    here, sides = near[at], set()
+    for other, sideways in _around(at, c, r, width, height):
         there = near[other]
-        jump = ((mine - band[other])
-                if mine is not None and band is not None else 0)
-        hit = (not there or here - there > step * here
-               or jump >= 2 or jump <= -2)
-        if hit and sideways:
-            horiz = True
-        elif hit:
-            vert = True
-    if not (horiz or vert):
-        return None
-    return horiz, vert
+        if (not there or here - there > step * here
+                or band is not None and abs(band[at] - band[other]) >= 2):
+            sides.add(sideways)
+    return (True in sides, False in sides) if sides else None
 
 
 def _inked(near, band, at, c, r, width, height):

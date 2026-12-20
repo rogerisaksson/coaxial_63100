@@ -123,19 +123,10 @@ def framed(overlay, top, left, rows, ink, title=''):
             overlay[(top + 1 + k, left + 1 + c)] = (ord(char), packed(fg, bg))
 
 
-def callouts(labels, anchors, places, width, height, room=None, band=None):
-    """({(row, col): (codepoint, key)}, leader dots) for `labels` {joint: [row, ..]}, a row
-    [(char, fg, bg)], inks (r, g, b) or None: each a narrow framed column docked at the drawing's
-    edge - a side's joints on its side and the rest on the side they stand - at the height its
-    joint has at rest (`places` {joint: (x, y)}, dots), stacked down the edge as they meet and a
-    column further in when the edge is full, within the first `room` rows (all of them); a leader
-    from its inner edge to the joint's pivot as it is (`anchors`, dots). The callouts stand
-    still; the leaders follow. `band` (left, right) cells: docked there, around the robot, not at the
-    drawing's edges."""
-    room = height if room is None else room
+def _sided(labels, anchors, places, mid):
+    """{whether at the left: [(y, joint, rows)]}, down the drawing: a side's joints on its side - which is the left told
+    by where the most of them stand -, the rest on the side of `mid` they stand."""
     import numpy as np
-    dots = np.zeros((height * DOTS_Y, width * DOTS_X), bool)
-    mid = width * DOTS_X / 2.0
     xs = {side: [x for j, (x, _y) in places.items() if j.startswith(side)]
           for side in ('left_', 'right_')}
     flip = bool(xs['left_'] and xs['right_']) and np.mean(xs['left_']) > np.mean(xs['right_'])
@@ -147,27 +138,46 @@ def callouts(labels, anchors, places, width, height, room=None, band=None):
             if joint.startswith(('left_', 'right_')):
                 side = joint.startswith('left_') != flip
             sides[side].append((places[joint][1], joint, rows))
-    overlay = {}
-    ink = packed(FRAME_INK, None)
-    for left, items in sides.items():
-        items.sort(key=lambda item: item[:2])
-        column, below = 0, 0
-        for y, joint, rows in items:
-            title, rows = (rows[0], rows[1:]) if isinstance(rows[0], str) else ('', rows)
-            tall, wide = len(rows) + 2, max(max(len(r) for r in rows), len(title)) + 2
-            # Zoomed in, a joint at rest can stand past the drawing's edge: its column is kept
-            # within the room (off it, a zoom of 1.1^3 wrote past the last row and threw).
-            want = min(max(int(y // DOTS_Y) - 1, 0), max(0, room - tall))
-            top = max(want, below)
-            if top + tall > room:
-                column, top = column + 1, want
-            below = top + tall
-            if band is None:
-                at = column * wide if left else width - (column + 1) * wide
-            else:
-                at = band[0] - (column + 1) * wide if left else band[1] + column * wide
-            if top + tall > room or at < 0 or at + wide > width:
-                continue
+    return {left: sorted(items, key=lambda item: item[:2]) for left, items in sides.items()}
+
+
+def _stacked(items, left, width, room, band):
+    """[(joint, rows, title, top, column's cell, width)]: a side's `items` (`_sided`) down the drawing's edge - or out
+    from the `band` - as they meet, a column further in when it is full; those with no room left out."""
+    out, column, below = [], 0, 0
+    for y, joint, rows in items:
+        title, rows = (rows[0], rows[1:]) if isinstance(rows[0], str) else ('', rows)
+        tall, wide = len(rows) + 2, max(max(len(r) for r in rows), len(title)) + 2
+        # Zoomed in, a joint at rest can stand past the drawing's edge: its column is kept
+        # within the room (off it, a zoom of 1.1^3 wrote past the last row and threw).
+        want = min(max(int(y // DOTS_Y) - 1, 0), max(0, room - tall))
+        top = max(want, below)
+        if top + tall > room:
+            column, top = column + 1, want
+        below = top + tall
+        if band is None:
+            at = column * wide if left else width - (column + 1) * wide
+        else:
+            at = band[0] - (column + 1) * wide if left else band[1] + column * wide
+        if top + tall <= room and at >= 0 and at + wide <= width:
+            out.append((joint, rows, title, top, at, wide))
+    return out
+
+
+def callouts(labels, anchors, places, width, height, room=None, band=None):
+    """({(row, col): (codepoint, key)}, leader dots) for `labels` {joint: [row, ..]}, a row
+    [(char, fg, bg)], inks (r, g, b) or None: each a narrow framed column docked at the drawing's
+    edge - a side's joints on its side and the rest on the side they stand - at the height its
+    joint has at rest (`places` {joint: (x, y)}, dots), stacked down the edge as they meet and a
+    column further in when the edge is full, within the first `room` rows (all of them); a leader
+    from its inner edge to the joint's pivot as it is (`anchors`, dots). The callouts stand
+    still; the leaders follow. `band` (left, right) cells: docked there, around the robot, not at the
+    drawing's edges."""
+    import numpy as np
+    dots = np.zeros((height * DOTS_Y, width * DOTS_X), bool)
+    overlay, ink = {}, packed(FRAME_INK, None)
+    for left, items in _sided(labels, anchors, places, width * DOTS_X / 2.0).items():
+        for joint, rows, title, top, at, wide in _stacked(items, left, width, height if room is None else room, band):
             framed(overlay, top, at, rows, ink, title)
             end = (at + wide) * DOTS_X if left else at * DOTS_X - 1
             line(dots, (end, (top + 1) * DOTS_Y + DOTS_Y // 2), anchors[joint])

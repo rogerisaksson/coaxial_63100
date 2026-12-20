@@ -171,77 +171,67 @@ def dial_resolve(a, cls, width: int, height: int):
             alphas.reshape(height, width).tolist())
 
 
+def _haloed(rim8, in8, mark_ink):
+    """(a cell's character, its ink) by its eight dots' hits on the rim, `rim8`, and on the board, `in8`: the rim's
+    own, a blank off the board, None inside it."""
+    sum_rim, sum_in = sum(rim8), sum(in8)
+    if sum_rim >= MIN_CELL_COV and (sum_in == 0 or max(rim8) >= 10 or sum_rim >= sum_in):
+        bits, alpha = l2_cell(rim8)
+        return chr(0x2800 + bits), scale_tone(mark_ink, alpha)
+    return (' ', None) if sum_in == 0 else None
+
+
+def _warmed(dot_temps, cov8, nrows, ybase, xbase, *, d_cold, d_span):
+    """(a cell's character, its ink): the field's halftone, each dot's temperature over its hits `cov8` against the
+    noise of its rows `nrows`."""
+    n = len(nrows[0])
+    t_min, t_span = ansi.THERMAL_MIN, ansi.THERMAL_MAX - ansi.THERMAL_MIN
+    dots, t_sum, w_sum = 0, 0.0, 0
+    for k, cov in enumerate(cov8):
+        if cov == 0:
+            continue
+        lane, y = divmod(k, 4)
+        t_dot = float(dot_temps[ybase + y, xbase + lane])
+        t_sum += t_dot * cov
+        w_sum += cov
+        f = (t_dot - t_min) / t_span
+        f = 0.0 if f < 0.0 else (1.0 if f > 1.0 else f)
+        share = (d_cold + d_span * f) * (cov * 0.0625) * (n * n)
+        if share > nrows[y][(xbase + lane) % n] + 0.5:
+            dots |= BRAILLE_BITS[lane][y]
+    return (chr(0x2800 + dots), ansi.thermal_rgb(t_sum / w_sum)) if dots and w_sum > 0 else (' ', None)
+
+
 def thermal_braille_py(dot_temps, fmask, rim_cov, in_cov, labels, noise,
                        mark_ink, *, d_cold: float, d_hot: float):
     """Pure-Python 16x-FSAA thermal Braille rasteriser matching `rs_thermal_braille`."""
     high, wide = dot_temps.shape
-    rows, cells = high // 4, wide // 2
-    n = len(noise)
-    levels = n * n
-    t_min, t_span = ansi.THERMAL_MIN, ansi.THERMAL_MAX - ansi.THERMAL_MIN
-    d_span = d_hot - d_cold
-    out = []
-    for r in range(rows):
-        ybase = 4 * r
+    n, d_span, out = len(noise), d_hot - d_cold, []
+    for ybase in range(0, high // 4 * 4, 4):
         nrows = [noise[(ybase + y) % n] for y in range(4)]
         line = []
-        for c in range(cells):
-            label = labels.get((r, c))
+        for xbase in range(0, wide // 2 * 2, 2):
+            label = labels.get((ybase // 4, xbase // 2))
             if label is not None:
                 line.append((label, mark_ink))
                 continue
-            xbase = 2 * c
-            marks_b = 0
-            for lane in (0, 1):
-                i = xbase + lane
-                for y in range(4):
-                    if fmask[ybase + y, i]:
-                        marks_b |= BRAILLE_BITS[lane][y]
+            at = [(ybase + y, xbase + lane) for lane in (0, 1) for y in range(4)]
+            marks_b = sum(bit for bit, spot in zip(BRAILLE_FLAT, at) if fmask[spot])
             if marks_b:
                 line.append((chr(0x2800 + marks_b), mark_ink))
                 continue
-            rim8 = [int(rim_cov[ybase + y, xbase + lane])
-                    for lane in (0, 1) for y in range(4)]
-            in8 = [int(in_cov[ybase + y, xbase + lane])
-                   for lane in (0, 1) for y in range(4)]
-            max_rim, sum_rim, sum_in = max(rim8), sum(rim8), sum(in8)
-            if sum_rim >= MIN_CELL_COV and (sum_in == 0 or max_rim >= 10 or sum_rim >= sum_in):
-                bits, alpha = l2_cell(rim8)
-                line.append((chr(0x2800 + bits), scale_tone(mark_ink, alpha)))
-                continue
-            if sum_in == 0:
-                line.append((' ', None))
-                continue
-            dots, t_sum, w_sum = 0, 0.0, 0
-            for lane in (0, 1):
-                i = xbase + lane
-                ni = i % n
-                for y in range(4):
-                    cov = rim8[lane * 4 + y] + in8[lane * 4 + y]
-                    if cov == 0:
-                        continue
-                    t_dot = float(dot_temps[ybase + y, i])
-                    t_sum += t_dot * cov
-                    w_sum += cov
-                    f = (t_dot - t_min) / t_span
-                    f = 0.0 if f < 0.0 else (1.0 if f > 1.0 else f)
-                    share = (d_cold + d_span * f) * (cov * 0.0625) * levels
-                    if share > nrows[y][ni] + 0.5:
-                        dots |= BRAILLE_BITS[lane][y]
-            if dots and w_sum > 0:
-                line.append((chr(0x2800 + dots), ansi.thermal_rgb(t_sum / w_sum)))
-            else:
-                line.append((' ', None))
+            rim8, in8 = [int(rim_cov[spot]) for spot in at], [int(in_cov[spot]) for spot in at]
+            cov8 = [rim + inner for rim, inner in zip(rim8, in8)]
+            line.append(_haloed(rim8, in8, mark_ink)
+                        or _warmed(dot_temps, cov8, nrows, ybase, xbase, d_cold=d_cold, d_span=d_span))
         out.append(ansi.run(line))
     return out
 
 
-def csec_resolve(frame, xs, ys, cls):
-    """Resolve 16x cross-section votes into `frame` matching `rs_csec_body` bit-for-bit."""
+def _voted(cls):
+    """(hits, winner) of each dot's samples `cls`, a row each: the class most of them fell in, the higher of two
+    alike, -1 where none did."""
     from coaxial.model.blocks import numpy as np
-    width, height = int(frame.width), int(frame.height)
-    dot_w, dot_h = width * 2, height * 4
-    ncells = width * height
     n = cls.shape[0]
     total = np.zeros(n, dtype=np.int32)
     best = np.full(n, -1, dtype=np.int32)
@@ -252,60 +242,63 @@ def csec_resolve(frame, xs, ys, cls):
         wins = (cnt > 0) & ((cnt > best) | ((cnt == best) & (c > owner)))
         best = np.where(wins, cnt, best)
         owner = np.where(wins, c, owner)
-    north_solid = np.zeros((dot_h, dot_w), dtype=np.uint8)
+    return total.tolist(), owner.tolist()
+
+
+def _edged(solid, x, y):
+    """Whether the dot (x, y) stands at the edge of what is `solid`, or of the frame."""
+    dot_h, dot_w = solid.shape
+    return (x == 0 or x + 1 >= dot_w or y == 0 or y + 1 >= dot_h
+            or not solid[y, x + 1] or not solid[y, x - 1]
+            or not solid[y + 1, x] or not solid[y - 1, x])
+
+
+def _covered(cls, xs, ys, width, height):
+    """(coverage, owner, the gauges' track's coverage) of every cell's eight dots by the votes `cls`: a north magnet
+    (class 7) its outline alone."""
+    from coaxial.model.blocks import numpy as np
+    ncells = width * height
+    solid = np.zeros((height * 4, width * 2), dtype=np.uint8)
     cell_cov = np.zeros((ncells, 8), dtype=np.uint8)
     cell_own = np.full((ncells, 8), -1, dtype=np.int32)
     track_cov = np.zeros((ncells, 8), dtype=np.uint8)
-    north_list = []
-    tot_l, own_l = total.tolist(), owner.tolist()
-    for i in range(n):
-        c, t = own_l[i], tot_l[i]
-        if c < 0 or t <= 0:
+    voted = [(int(x), int(y), c, t) for x, y, t, c in zip(xs, ys, *_voted(cls)) if t > 0]
+    for x, y, c, t in voted:
+        solid[y, x] |= c == 7 and t >= 8
+    # The north magnets last: over what else a dot they share has.
+    north = [v for v in voted if v[2] == 7 and _edged(solid, *v[:2])]
+    for x, y, c, t in [v for v in voted if v[2] != 7] + north:
+        col, row = x // 2, y // 4
+        if not (0 <= row < height and 0 <= col < width):
             continue
-        x, y = int(xs[i]), int(ys[i])
-        if c == 7:
-            if t >= 8:
-                north_solid[y, x] = 1
-            north_list.append((x, y, t))
-        elif c == 0:
-            col, row = x // 2, y // 4
-            if 0 <= row < height and 0 <= col < width:
-                track_cov[row * width + col, (x & 1) * 4 + (y & 3)] = min(16, t)
+        at = row * width + col, (x & 1) * 4 + (y & 3)
+        if c == 0:
+            track_cov[at] = min(16, t)
         else:
-            col, row = x // 2, y // 4
-            if 0 <= row < height and 0 <= col < width:
-                cl = row * width + col
-                di = (x & 1) * 4 + (y & 3)
-                cell_cov[cl, di] = min(16, t)
-                cell_own[cl, di] = c
-    for x, y, t in north_list:
-        keep = (
-            x == 0 or x + 1 >= dot_w or y == 0 or y + 1 >= dot_h
-            or not north_solid[y, x + 1] or not north_solid[y, x - 1]
-            or not north_solid[y + 1, x] or not north_solid[y - 1, x]
-        )
-        if keep:
-            col, row = x // 2, y // 4
-            if 0 <= row < height and 0 <= col < width:
-                cl = row * width + col
-                di = (x & 1) * 4 + (y & 3)
-                cell_cov[cl, di] = min(16, t)
-                cell_own[cl, di] = 7
+            cell_cov[at], cell_own[at] = min(16, t), c
+    return cell_cov, cell_own, track_cov
+
+
+def _tracked(cov8, own8, tcov8):
+    """A cell's dots `cov8`, `own8` with the track's `tcov8` under them, where no area of the motor's stands in it."""
+    if not any(3 <= o <= 7 and v > 0 for o, v in zip(own8, cov8)):
+        for k, t in enumerate(tcov8):
+            if cov8[k] == 0 and t > 0:
+                cov8[k], own8[k] = t, 0
+    return cov8, own8
+
+
+def csec_resolve(frame, xs, ys, cls):
+    """Resolve 16x cross-section votes into `frame` matching `rs_csec_body` bit-for-bit."""
+    width, height = int(frame.width), int(frame.height)
+    cell_cov, cell_own, track_cov = _covered(cls, xs, ys, width, height)
     frame.dots = [[0] * width for _ in range(height)]
     frame.owner = [[-1] * width for _ in range(height)]
     frame.alpha = [[255] * width for _ in range(height)]
     tallies: list = [[None] * width for _ in range(height)]
     frame.tally = tallies
-    for cl in range(ncells):
-        cov8 = cell_cov[cl].tolist()
-        own8 = cell_own[cl].tolist()
-        has_area = any(3 <= own8[k] <= 7 and cov8[k] > 0 for k in range(8))
-        if not has_area:
-            tcov8 = track_cov[cl].tolist()
-            for k in range(8):
-                if cov8[k] == 0 and tcov8[k] > 0:
-                    cov8[k] = tcov8[k]
-                    own8[k] = 0
+    for cl, (cov, own, track) in enumerate(zip(cell_cov.tolist(), cell_own.tolist(), track_cov.tolist())):
+        cov8, own8 = _tracked(cov, own, track)
         b, al = l2_cell(cov8)
         if not b:
             continue
@@ -313,8 +306,8 @@ def csec_resolve(frame, xs, ys, cls):
         frame.dots[row][col] = b
         frame.alpha[row][col] = al
         tally: dict = {}
-        for k in range(8):
-            if (b & BRAILLE_FLAT[k]) and own8[k] >= 0:
-                tally[own8[k]] = tally.get(own8[k], 0) + 1
+        for bit, held in zip(BRAILLE_FLAT, own8):
+            if (b & bit) and held >= 0:
+                tally[held] = tally.get(held, 0) + 1
         tallies[row][col] = tally
         frame.owner[row][col] = max(tally, key=lambda c: (c in _CSEC_LINES, tally[c], c))

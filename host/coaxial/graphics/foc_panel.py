@@ -3,13 +3,15 @@ import collections
 import functools
 import math
 import threading
+from typing import Any
 
 from rich.color import Color
 from rich.style import Style
 from rich.text import Text
 
-from coaxial.graphics.callouts import FRAME_CORNERS, FRAME_INK, packed
-from coaxial.graphics.raster import BRAILLE, BRAILLE_BITS, DOTS_X, DOTS_Y
+from coaxial.graphics.bezel import Dotted, crowded, flanked, framed
+from coaxial.graphics.callouts import packed
+from coaxial.graphics.raster import BRAILLE, DOTS_X
 
 #: Outer instrument width matches gimbal (`36 + 2 = 38`), adaptive height 6 (or 5 on short terminals).
 FOC_W, FOC_H_FULL, FOC_H_COMPACT = 36, 6, 5
@@ -67,9 +69,9 @@ LINE_MOST = 0.95
 ROTOR_RING, PHASE_AT, VECTOR_FROM_A, MIDDLE_A = 0.52, 0.84, 0.05, 0.2
 
 #: Rolling timebase waveform ring buffer (reset cleanly on flight reset or clock jump).
-_WAVE = {'t': -1.0, 'a': collections.deque(maxlen=WAVE_DOTS), 'b': collections.deque(maxlen=WAVE_DOTS)}
+_WAVE: dict[str, Any] = {'t': -1.0, 'a': collections.deque(maxlen=WAVE_DOTS), 'b': collections.deque(maxlen=WAVE_DOTS)}
 #: Dedicated bipolar Id/Iq waveform buffer for the rotor observer's right-column Tektronix FOC box.
-_ROTOR_WAVE = {'t': -1.0, 'iq': collections.deque(maxlen=WAVE_DOTS), 'id': collections.deque(maxlen=WAVE_DOTS)}
+_ROTOR_WAVE: dict[str, Any] = {'t': -1.0, 'iq': collections.deque(maxlen=WAVE_DOTS), 'id': collections.deque(maxlen=WAVE_DOTS)}
 _WAVE_LOCK = threading.Lock()
 #: Stator phase axis markers (U=0, V=120, W=240 deg) etched onto the rotor observer's XY graticule.
 _PHASE_AXES = tuple((math.cos(math.radians(a)), math.sin(math.radians(a))) for a in (0.0, 120.0, 240.0))
@@ -126,107 +128,93 @@ def _fmt_rpm(w_rad_s: float) -> str:
     return '%4.0fr' % rpm
 
 
-def _render_tube(rotors, i_max: float, full_a: float, inner_h: int):
-    """Render left `TUBE_W x inner_h` Braille XY FOC phase-vector CRT with P31 afterglow."""
-    w_px, h_px = TUBE_W * DOTS_X, inner_h * DOTS_Y
-    cx, cy = (w_px - 1) * 0.5, (h_px - 1) * 0.5
+def _state_ink(amps, warn, crit, ink):
+    """The trip's red past `crit`, amber past `warn`, else `ink`."""
+    return CRIT_INK if amps > crit else WARN_INK if amps > warn else ink
+
+
+def _tube(inner_h):
+    """(its dots, its middle (x, y), its ring's radii (x, y)): an empty XY tube `inner_h` rows high, its ring etched."""
+    dots = Dotted(TUBE_W, inner_h, GRAT_INK)
+    cx, cy = (dots.w_px - 1) * 0.5, (dots.h_px - 1) * 0.5
     rx, ry = cx - RING_X, cy - RING_Y
-    bits = [[0] * TUBE_W for _ in range(inner_h)]
-    inks = [[GRAT_INK] * TUBE_W for _ in range(inner_h)]
-    prio = [[0] * TUBE_W for _ in range(inner_h)]
-
-    def put_dot(px: float, py: float, rgb: tuple, p: int):
-        ix, iy = int(round(px)), int(round(py))
-        if 0 <= ix < w_px and 0 <= iy < h_px:
-            rr, cc = iy // DOTS_Y, ix // DOTS_X
-            bits[rr][cc] |= BRAILLE_BITS[ix % DOTS_X][iy % DOTS_Y]
-            if p >= prio[rr][cc]:
-                inks[rr][cc] = rgb
-                prio[rr][cc] = p
-
-    # Outer etched P31 WEP ring, inner continuous I_MAX boundary ring, and Id/Iq crosshair ticks.
     for ca, sa in _TUBE_RING:
-        put_dot(cx + rx * ca, cy + ry * sa, GRAT_INK, 1)
+        dots.put(cx + rx * ca, cy + ry * sa, GRAT_INK, 1)
+    return dots, (cx, cy), (rx, ry)
+
+
+def _vector(tube, ang, mag, way, wake, inks):
+    """A current's vector on `tube` (`_tube`) at `ang`, `mag` of the ring long: its afterglow `wake` behind it as it
+    turns `way` (0: none), its spoke and its tip in `inks`."""
+    dots, (cx, cy), (rx, ry) = tube
+    for d_ang, w_ink, pr in wake if way else ():
+        wa = ang - way * d_ang
+        dots.put(cx + rx * mag * math.cos(wa), cy - ry * mag * math.sin(wa), w_ink, pr)
+    ca, sa = math.cos(ang), math.sin(ang)
+    for s in range(1, 8):
+        frac = s / SPOKE_DOTS
+        dots.put(cx + rx * mag * frac * ca, cy - ry * mag * frac * sa, inks[0], 4)
+    tx, ty = cx + rx * mag * ca, cy - ry * mag * sa
+    dots.put(tx, ty, inks[1], 6)
+    dots.put(tx + TIP_PAST * ca, ty - TIP_PAST * sa, inks[1], 5)
+
+
+def _traced(dots, rows, inks, rank):
+    """A trace on `dots`, a dot a column, the last at the right edge: each at its row of `rows` in its ink of `inks`,
+    joined to the one before; the leading trace's newest dot the beam's."""
+    prev = None
+    for ix, (iy, rgb) in enumerate(zip(rows, inks), WAVE_DOTS - len(rows)):
+        if prev is not None and abs(iy - prev) > 1:
+            step = 1 if iy > prev else -1
+            for sy in range(prev + step, iy, step):
+                dots.put(ix, sy, rgb, rank)
+        dots.put(ix, iy, rgb, rank)
+        prev = iy
+    if prev is not None and rank >= 4:
+        dots.put(WAVE_DOTS - 1, prev, TIP_INK, 6)
+
+
+def _render_tube(rotors, i_max: float, full_a: float, inner_h: int):
+    """Render left `TUBE_W x inner_h` Braille XY FOC phase-vector CRT with P31 afterglow: (its dots, the peak, A)."""
+    tube = dots, (cx, cy), (rx, ry) = _tube(inner_h)
+    # Inside the WEP's ring the continuous I_MAX boundary ring, and Id/Iq crosshair ticks.
     inner_f = max(LIMIT_LEAST, min(LIMIT_MOST, i_max / max(1.0, full_a)))
     for ca, sa in _INNER_PTS:
-        put_dot(cx + inner_f * rx * ca, cy + inner_f * ry * sa, AXIS_INK, 1)
-    for step in range(-3, 4):
-        if step != 0:
-            put_dot(cx + step * (rx / DIVS), cy, AXIS_INK, 1)
-            put_dot(cx, cy + step * (ry / DIVS), AXIS_INK, 1)
+        dots.put(cx + inner_f * rx * ca, cy + inner_f * ry * sa, AXIS_INK, 1)
+    for step in (-3, -2, -1, 1, 2, 3):
+        dots.put(cx + step * (rx / DIVS), cy, AXIS_INK, 1)
+        dots.put(cx, cy + step * (ry / DIVS), AXIS_INK, 1)
 
     # Live per-rotor FOC phase vectors with phosphor persistence trail and hot beam tip.
     peak_a = 0.0
     for r in rotors:
-        ang = float(r.get('angle', 0.0))
-        w = float(r.get('w', 0.0))
-        amps = abs(float(r.get('amps', 0.0)))
-        if amps > peak_a:
-            peak_a = amps
-        if abs(w) <= 1.0:
-            continue
-        mag = min(1.0, max(VECTOR_LEAST, amps / max(full_a, 1.0)))
-        sgn = 1.0 if w >= 0.0 else -1.0
-        for d_ang, w_ink, pr in WAKE:
-            wa = ang - sgn * d_ang
-            put_dot(cx + rx * mag * math.cos(wa), cy - ry * mag * math.sin(wa), w_ink, pr)
-        ca, sa = math.cos(ang), math.sin(ang)
-        v_ink = CRIT_INK if amps > i_max else (WARN_INK if amps > WARN_OF * i_max else VEC_INK)
-        t_ink = CRIT_INK if amps > i_max else (WARN_INK if amps > WARN_OF * i_max else TIP_INK)
-        for s in range(1, 8):
-            frac = s / SPOKE_DOTS
-            put_dot(cx + rx * mag * frac * ca, cy - ry * mag * frac * sa, v_ink, 4)
-        tx, ty = cx + rx * mag * ca, cy - ry * mag * sa
-        put_dot(tx, ty, t_ink, 6)
-        put_dot(tx + TIP_PAST * ca, ty - TIP_PAST * sa, t_ink, 5)
-    put_dot(cx, cy, GRAT_INK if peak_a >= 0.5 else TIP_INK, 2 if peak_a >= 0.5 else 5)
-    return bits, inks, peak_a
+        ang, w, amps = (float(r.get(key, 0.0)) for key in ('angle', 'w', 'amps'))
+        amps = abs(amps)
+        peak_a = max(peak_a, amps)
+        if abs(w) > 1.0:
+            _vector(tube, ang, min(1.0, max(VECTOR_LEAST, amps / max(full_a, 1.0))), 1.0 if w >= 0.0 else -1.0,
+                    WAKE, [_state_ink(amps, WARN_OF * i_max, i_max, ink) for ink in (VEC_INK, TIP_INK)])
+    dots.put(cx, cy, *((GRAT_INK, 2) if peak_a >= 0.5 else (TIP_INK, 5)))
+    return dots, peak_a
 
 
 def _render_wave(wave_rows: int, i_max: float, full_a: float):
     """Render rolling Tektronix P31 Braille timebase waveform (`WAVE_W x wave_rows`)."""
-    h_px = wave_rows * DOTS_Y
-    bits = [[0] * WAVE_W for _ in range(wave_rows)]
-    inks = [[AXIS_INK] * WAVE_W for _ in range(wave_rows)]
-    prio = [[0] * WAVE_W for _ in range(wave_rows)]
-
-    def put_dot(ix: int, iy: int, rgb: tuple, p: int):
-        if 0 <= ix < WAVE_DOTS and 0 <= iy < h_px:
-            rr, cc = iy // DOTS_Y, ix // DOTS_X
-            bits[rr][cc] |= BRAILLE_BITS[ix % DOTS_X][iy % DOTS_Y]
-            if p >= prio[rr][cc]:
-                inks[rr][cc] = rgb
-                prio[rr][cc] = p
-
+    dots = Dotted(WAVE_W, wave_rows, AXIS_INK)
+    low = dots.h_px - 1
     # Faint continuous I_MAX graticule line & zero baseline across the oscilloscope timebase.
     wep_frac = max(LIMIT_LEAST, min(LINE_MOST, i_max / max(1.0, full_a)))
-    warn_frac = WARN_OF * wep_frac
-    lim_y = max(0, min(h_px - 1, int(round((1.0 - wep_frac) * (h_px - 1)))))
+    lim_y = max(0, min(low, int(round((1.0 - wep_frac) * low))))
     for gx in range(0, WAVE_DOTS, 4):
-        put_dot(gx, lim_y, AXIS_INK, 1)
-        put_dot(gx, h_px - 1, AXIS_INK, 1)
-
+        dots.put(gx, lim_y, AXIS_INK, 1)
+        dots.put(gx, low, AXIS_INK, 1)
     with _WAVE_LOCK:
-        snap_ab = ((tuple(_WAVE['b']), WAVE_B_INK, 2), (tuple(_WAVE['a']), WAVE_A_INK, 4))
-    for vals, base_ink, base_p in snap_ab:
-        if not vals:
-            continue
-        x0 = WAVE_DOTS - len(vals)
-        prev_y = None
-        for idx, v in enumerate(vals):
-            ix = x0 + idx
-            iy = max(0, min(h_px - 1, int(round((1.0 - max(0.0, min(1.0, v))) * (h_px - 1)))))
-            rgb = (CRIT_INK if (base_p >= 4 and v > wep_frac)
-                   else (WARN_INK if (base_p >= 4 and v > warn_frac) else base_ink))
-            if prev_y is not None and abs(iy - prev_y) > 1:
-                step = 1 if iy > prev_y else -1
-                for sy in range(prev_y + step, iy, step):
-                    put_dot(ix, sy, rgb, base_p)
-            put_dot(ix, iy, rgb, base_p)
-            prev_y = iy
-        if prev_y is not None and base_p >= 4:
-            put_dot(WAVE_DOTS - 1, prev_y, TIP_INK, 6)
-    return bits, inks
+        below, lead = tuple(_WAVE['b']), tuple(_WAVE['a'])
+    for vals, rank in ((below, 2), (lead, 4)):
+        inks = ([_state_ink(v, WARN_OF * wep_frac, wep_frac, WAVE_A_INK) for v in vals] if rank == 4
+                else [WAVE_B_INK] * len(vals))
+        _traced(dots, [max(0, min(low, int(round((1.0 - max(0.0, min(1.0, v))) * low)))) for v in vals], inks, rank)
+    return dots
 
 
 def _put_row_text(out, row: int, col0: int, spans, bg: tuple):
@@ -245,128 +233,90 @@ def _put_row_text(out, row: int, col0: int, spans, bg: tuple):
             out[(row, col0 + k)] = blank
 
 
-def docked(rotors, labels, width: int, height: int, i_max: float = 60.0, clock: float = 0.0,
-           taken=(), *, i_wep: float = 90.0) -> dict:
-    """Docked Tektronix P31 FOC vector oscilloscope placed directly underneath the gimbal inset."""
-    if not rotors or width < FOC_MIN_W:
-        return {}
+def _place(taken, width, height):
+    """(top row, left column, rows inside) of the instrument: directly beneath the gimbal's picture when that is drawn
+    on the right edge, else at the top right; None where it has no room."""
     left = width - FOC_W - 2
-    if left < LEFT_MIN:
-        return {}
-    # Sit directly beneath gimbal when gimbal is drawn on the right edge, else dock at top-right.
+    if width < FOC_MIN_W or left < LEFT_MIN:
+        return None
     right_taken = [r for r, c in taken if c >= left and r <= 16]
     top = (max(right_taken) + 1) if right_taken else 0
     avail = (height - 1) - top
-    inner_h = FOC_H_FULL if avail >= FOC_H_FULL + 2 else (FOC_H_COMPACT if avail >= FOC_H_COMPACT + 2 else 0)
-    if inner_h == 0:
-        return {}
-    box_h = inner_h + 2
-    if any((r, c) in taken for r in range(top, top + box_h) for c in range(left, left + FOC_W + 2)):
-        return {}
+    inner_h = next((h for h in (FOC_H_FULL, FOC_H_COMPACT) if avail >= h + 2), 0)
+    if not inner_h or crowded(taken, top, left, inner_h + 2, FOC_W + 2):
+        return None
+    return top, left, inner_h
 
+
+def _channels(out, top, col, rotors, labels, i_max, rows):
+    """A row a drive into the panel at (`top`, `col`), the first `rows` of `rotors`: its label, speed, current, angle."""
+    names = list(labels) if labels else ['R%d' % (k + 1) for k in range(len(rotors))]
+    wide = max((len(str(lb)) for lb in names), default=2) > 2
+    name, long, current, turned = (' %-4s ', 4, ' %3.0fA', ' %3dd') if wide else (' %-2s ', 2, ' %4.0fA', '  %3dd')
+    for idx, rot in enumerate(rotors[:rows]):
+        lb = str(names[idx] if idx < len(names) else ('R%d' % (idx + 1)))
+        amps = abs(float(rot.get('amps', 0.0)))
+        deg = int(round(math.degrees(float(rot.get('angle', 0.0))) % 360.0))
+        _put_row_text(out, top + idx, col, (
+            (name % lb[:long], LABEL_INK), (_fmt_rpm(rot.get('w', 0.0)), DIM_INK),
+            (current % min(CHANNEL_MOST, amps), _state_ink(amps, WARN_OF * i_max, i_max, VEC_INK)),
+            (turned % deg, VAL_INK)), PANEL_BG)
+
+
+def _peak_tag(peak_a, i_max, div_a):
+    """(what the peak says of the limit, else the scale's division, its ink)."""
+    ink = _state_ink(peak_a, WARN_OF * i_max, i_max, TITLE_INK)
+    return 'WEP' if ink == CRIT_INK else 'HOT' if ink == WARN_INK else '%dA/DIV' % div_a, ink
+
+
+def docked(rotors, labels, width: int, height: int, i_max: float = 60.0, clock: float = 0.0,
+           taken=(), *, i_wep: float = 90.0) -> dict:
+    """Docked Tektronix P31 FOC vector oscilloscope placed directly underneath the gimbal inset."""
+    place = _place(taken, width, height) if rotors else None
+    if place is None:
+        return {}
+    top, left, inner_h = place
     full_a = max(float(i_wep), float(i_max) * FULL_OF_MAX, 1.0)
     div_a = max(5, int(round(full_a / 4.0 / DIV_STEP_A)) * 5)
     _record_wave(rotors, full_a, clock)
-    t_bits, t_inks, peak_a = _render_tube(rotors, i_max, full_a, inner_h)
-    n_ch = len(rotors)
-    out = {}
-    f_pk = packed(FRAME_INK)
+    tube, peak_a = _render_tube(rotors, i_max, full_a, inner_h)
+    n_ch, out = len(rotors), {}
 
-    # Top and bottom rounded instrument frame edges with Tektronix title, channel spec, F:FOC key, and peak readout.
-    top_l = ' TEK-FOC  Id/Iq XY '
-    top_r = ' P31 %dCH ' % n_ch
-    top_edge = [(ord('\u2500'), f_pk)] * FOC_W
-    top_edge[1:1 + len(top_l)] = [(ord(ch), packed(TITLE_INK)) for ch in top_l]
-    r_at = max(1 + len(top_l) + 1, FOC_W - 1 - len(top_r))
-    top_edge[r_at:r_at + len(top_r)] = [(ord(ch), packed(BADGE_INK)) for ch in top_r]
+    # Rounded instrument frame edges with Tektronix title, channel spec, F:FOC key, and peak readout.
+    tag, tag_ink = _peak_tag(peak_a, i_max, div_a)
+    framed(out, top, left, top + inner_h + 1,
+           flanked(FOC_W, (' TEK-FOC  Id/Iq XY ', TITLE_INK), (' P31 %dCH ' % n_ch, BADGE_INK)),
+           flanked(FOC_W, (' F:FOC ', KEY_INK), (' %s %5.1fA PK ' % (tag, min(PEAK_MOST, peak_a)), tag_ink)))
 
-    tag = 'WEP' if peak_a > i_max else ('HOT' if peak_a > WARN_OF * i_max else ('%dA/DIV' % div_a))
-    tag_ink = CRIT_INK if peak_a > i_max else (WARN_INK if peak_a > WARN_OF * i_max else TITLE_INK)
-    bot_l = ' F:FOC '
-    bot_r = ' %s %5.1fA PK ' % (tag, min(PEAK_MOST, peak_a))
-    bot_edge = [(ord('\u2500'), f_pk)] * FOC_W
-    bot_edge[1:1 + len(bot_l)] = [(ord(ch), packed(KEY_INK)) for ch in bot_l]
-    br_at = max(1 + len(bot_l) + 1, FOC_W - 1 - len(bot_r))
-    bot_edge[br_at:br_at + len(bot_r)] = [(ord(ch), packed(tag_ink)) for ch in bot_r]
-
-    for row_i, corners, edge in ((top, FRAME_CORNERS[:2], top_edge), (top + inner_h + 1, FRAME_CORNERS[2:], bot_edge)):
-        for ci, cell in enumerate([(ord(corners[0]), f_pk)] + edge[:FOC_W] + [(ord(corners[1]), f_pk)]):
-            out[(row_i, left + ci)] = cell
-
-    # Side borders, XY tube body, vertical bezel divider, and right channel + rolling Iq trace panel.
-    div_cell = (ord('\u2502'), packed(DIV_INK, SCOPE_BG))
-    for r in range(inner_h):
-        rr = top + 1 + r
-        out[(rr, left)] = out[(rr, left + FOC_W + 1)] = (ord('\u2502'), f_pk)
-        for c in range(TUBE_W):
-            b = t_bits[r][c]
-            out[(rr, left + 1 + c)] = (BRAILLE + b if b else ord(' '), packed(t_inks[r][c], SCOPE_BG))
-        out[(rr, left + 1 + TUBE_W)] = div_cell
-
+    # XY tube body, vertical bezel divider, and right channel + rolling Iq trace panel.
+    top += 1
+    tube.laid(out, top, left + 1, SCOPE_BG)
+    for r in range(top, top + inner_h):
+        out[(r, left + 1 + TUBE_W)] = (ord('\u2502'), packed(DIV_INK, SCOPE_BG))
     p_col = left + 2 + TUBE_W
-    use_labels = list(labels) if labels else ['R%d' % (k + 1) for k in range(n_ch)]
-    wide_lbl = max((len(str(lb)) for lb in use_labels), default=2) > 2
-    ch_rows = min(n_ch, 4 if inner_h >= 5 else 2)
-    for idx in range(ch_rows):
-        rot = rotors[idx]
-        lb = str(use_labels[idx] if idx < len(use_labels) else ('R%d' % (idx + 1)))
-        amps = abs(float(rot.get('amps', 0.0)))
-        deg = int(round(math.degrees(float(rot.get('angle', 0.0))) % 360.0))
-        a_ink = CRIT_INK if amps > i_max else (WARN_INK if amps > WARN_OF * i_max else VEC_INK)
-        if wide_lbl:
-            spans = ((' %-4s ' % lb[:4], LABEL_INK), (_fmt_rpm(rot.get('w', 0.0)), DIM_INK),
-                     (' %3.0fA' % min(CHANNEL_MOST, amps), a_ink), (' %3dd' % deg, VAL_INK))
-        else:
-            spans = ((' %-2s ' % lb[:2], LABEL_INK), (_fmt_rpm(rot.get('w', 0.0)), DIM_INK),
-                     (' %4.0fA' % min(CHANNEL_MOST, amps), a_ink), ('  %3dd' % deg, VAL_INK))
-        _put_row_text(out, top + 1 + idx, p_col, spans, PANEL_BG)
-
-    rem_start = ch_rows
-    if n_ch <= 2 and inner_h - rem_start >= 3:
-        _put_row_text(out, top + 1 + rem_start, p_col,
+    below = min(n_ch, 4 if inner_h >= 5 else 2)
+    _channels(out, top, p_col, rotors, labels, i_max, below)
+    if n_ch <= 2 and inner_h - below >= 3:
+        _put_row_text(out, top + below, p_col,
                       ((' Iq WAVE  ', TITLE_INK), ('%dA/DIV' % div_a, DIM_INK)), PANEL_BG)
-        rem_start += 1
-    wave_h = inner_h - rem_start
-    if wave_h >= 1:
-        w_bits, w_inks = _render_wave(wave_h, i_max, full_a)
-        pad_cell = (ord(' '), packed(DIM_INK, SCOPE_BG))
-        for wr in range(wave_h):
-            rr = top + 1 + rem_start + wr
-            out[(rr, p_col)] = pad_cell
-            for wc in range(WAVE_W):
-                b = w_bits[wr][wc]
-                out[(rr, p_col + 1 + wc)] = (BRAILLE + b if b else ord(' '), packed(w_inks[wr][wc], SCOPE_BG))
-            out[(rr, p_col + 1 + WAVE_W)] = pad_cell
+        below += 1
+    if below < inner_h:
+        _render_wave(inner_h - below, i_max, full_a).laid(out, top + below, p_col + 1, SCOPE_BG)
+        for r in range(top + below, top + inner_h):
+            out[(r, p_col)] = out[(r, p_col + 1 + WAVE_W)] = (ord(' '), packed(DIM_INK, SCOPE_BG))
     return out
 
 
 def _render_rotor_tube(id_a: float, iq_a: float, theta: float, omega: float, i_max: float, inner_h: int):
     """Render `TUBE_W x inner_h` Tektronix P31 XY stator-current vector tube for the rotor observer."""
-    w_px, h_px = TUBE_W * DOTS_X, inner_h * DOTS_Y
-    cx, cy = (w_px - 1) * 0.5, (h_px - 1) * 0.5
-    rx, ry = cx - RING_X, cy - RING_Y
-    bits = [[0] * TUBE_W for _ in range(inner_h)]
-    inks = [[GRAT_INK] * TUBE_W for _ in range(inner_h)]
-    prio = [[0] * TUBE_W for _ in range(inner_h)]
-
-    def put_dot(px: float, py: float, rgb: tuple, p: int):
-        ix, iy = int(round(px)), int(round(py))
-        if 0 <= ix < w_px and 0 <= iy < h_px:
-            rr, cc = iy // DOTS_Y, ix // DOTS_X
-            bits[rr][cc] |= BRAILLE_BITS[ix % DOTS_X][iy % DOTS_Y]
-            if p >= prio[rr][cc]:
-                inks[rr][cc] = rgb
-                prio[rr][cc] = p
-
-    for ca, sa in _TUBE_RING:
-        put_dot(cx + rx * ca, cy + ry * sa, GRAT_INK, 1)
+    tube = dots, (cx, cy), (rx, ry) = _tube(inner_h)
     for ca, sa in _INNER_PTS:
-        put_dot(cx + ROTOR_RING * rx * ca, cy + ROTOR_RING * ry * sa, AXIS_INK, 1)
+        dots.put(cx + ROTOR_RING * rx * ca, cy + ROTOR_RING * ry * sa, AXIS_INK, 1)
     for ca, sa in _PHASE_AXES:
-        put_dot(cx + PHASE_AT * rx * ca, cy - PHASE_AT * ry * sa, LABEL_INK, 2)
+        dots.put(cx + PHASE_AT * rx * ca, cy - PHASE_AT * ry * sa, LABEL_INK, 2)
     for step in (-2, -1, 1, 2):
-        put_dot(cx + step * (rx / 3.0), cy, AXIS_INK, 1)
-        put_dot(cx, cy + step * (ry / 3.0), AXIS_INK, 1)
+        dots.put(cx + step * (rx / 3.0), cy, AXIS_INK, 1)
+        dots.put(cx, cy + step * (ry / 3.0), AXIS_INK, 1)
 
     c_t, s_t = math.cos(theta), math.sin(theta)
     i_al = id_a * c_t - iq_a * s_t
@@ -374,72 +324,32 @@ def _render_rotor_tube(id_a: float, iq_a: float, theta: float, omega: float, i_m
     amp = math.hypot(id_a, iq_a)
     scale = max(float(i_max), 1.0)
     if amp >= VECTOR_FROM_A:
-        ang = math.atan2(i_be, i_al)
-        mag = min(1.0, max(VECTOR_LEAST, amp / scale))
-        if abs(omega) > 1.0:
-            sgn = 1.0 if omega >= 0.0 else -1.0
-            for d_ang, w_ink, pr in ROTOR_WAKE:
-                wa = ang - sgn * d_ang
-                put_dot(cx + rx * mag * math.cos(wa), cy - ry * mag * math.sin(wa), w_ink, pr)
-        ca, sa = math.cos(ang), math.sin(ang)
-        v_ink = CRIT_INK if amp > CRIT_OF * scale else (WARN_INK if amp > WARN_OF * scale else VEC_INK)
-        t_ink = CRIT_INK if amp > CRIT_OF * scale else (WARN_INK if amp > WARN_OF * scale else TIP_INK)
-        for s in range(1, 8):
-            frac = s / SPOKE_DOTS
-            put_dot(cx + rx * mag * frac * ca, cy - ry * mag * frac * sa, v_ink, 4)
-        tx, ty = cx + rx * mag * ca, cy - ry * mag * sa
-        put_dot(tx, ty, t_ink, 6)
-        put_dot(tx + TIP_PAST * ca, ty - TIP_PAST * sa, t_ink, 5)
-    put_dot(cx, cy, GRAT_INK if amp >= MIDDLE_A else TIP_INK, 2 if amp >= MIDDLE_A else 5)
-    return bits, inks
+        way = math.copysign(1.0, omega) if abs(omega) > 1.0 else 0.0
+        _vector(tube, math.atan2(i_be, i_al), min(1.0, max(VECTOR_LEAST, amp / scale)), way, ROTOR_WAKE,
+                [_state_ink(amp, WARN_OF * scale, CRIT_OF * scale, ink) for ink in (VEC_INK, TIP_INK)])
+    dots.put(cx, cy, *((GRAT_INK, 2) if amp >= MIDDLE_A else (TIP_INK, 5)))
+    return dots
 
 
 def _render_rotor_wave(wave_rows: int, i_max: float):
     """Render bipolar signed `Iq` (green) + `Id` (cyan) Tektronix timebase (`WAVE_W x wave_rows`)."""
-    h_px = wave_rows * DOTS_Y
-    bits = [[0] * WAVE_W for _ in range(wave_rows)]
-    inks = [[AXIS_INK] * WAVE_W for _ in range(wave_rows)]
-    prio = [[0] * WAVE_W for _ in range(wave_rows)]
-
-    def put_dot(ix: int, iy: int, rgb: tuple, p: int):
-        if 0 <= ix < WAVE_DOTS and 0 <= iy < h_px:
-            rr, cc = iy // DOTS_Y, ix // DOTS_X
-            bits[rr][cc] |= BRAILLE_BITS[ix % DOTS_X][iy % DOTS_Y]
-            if p >= prio[rr][cc]:
-                inks[rr][cc] = rgb
-                prio[rr][cc] = p
-
-    mid = (h_px - 1) * 0.5
-    mid_i = int(round(mid))
+    dots = Dotted(WAVE_W, wave_rows, AXIS_INK)
+    low = dots.h_px - 1
+    mid = low * 0.5
     for gx in range(0, WAVE_DOTS, 3):
-        put_dot(gx, mid_i, AXIS_INK, 1)
+        dots.put(gx, int(round(mid)), AXIS_INK, 1)
     for gx in range(0, WAVE_DOTS, 6):
-        put_dot(gx, 0, AXIS_INK, 1)
-        put_dot(gx, h_px - 1, AXIS_INK, 1)
+        dots.put(gx, 0, AXIS_INK, 1)
+        dots.put(gx, low, AXIS_INK, 1)
 
     with _WAVE_LOCK:
-        snap_rot = ((tuple(_ROTOR_WAVE['id']), WAVE_B_INK, 2), (tuple(_ROTOR_WAVE['iq']), WAVE_A_INK, 4))
-    for vals, base_ink, base_p in snap_rot:
-        if not vals:
-            continue
-        x0 = WAVE_DOTS - len(vals)
-        prev_y = None
-        for idx, v in enumerate(vals):
-            ix = x0 + idx
-            vc = max(-1.0, min(1.0, v))
-            iy = max(0, min(h_px - 1, int(round(mid - vc * mid))))
-            av = abs(vc)
-            rgb = (CRIT_INK if (base_p >= 4 and av > CRIT_OF)
-                   else (WARN_INK if (base_p >= 4 and av > WARN_OF) else base_ink))
-            if prev_y is not None and abs(iy - prev_y) > 1:
-                step = 1 if iy > prev_y else -1
-                for sy in range(prev_y + step, iy, step):
-                    put_dot(ix, sy, rgb, base_p)
-            put_dot(ix, iy, rgb, base_p)
-            prev_y = iy
-        if prev_y is not None and base_p >= 4:
-            put_dot(WAVE_DOTS - 1, prev_y, TIP_INK, 6)
-    return bits, inks
+        below, lead = tuple(_ROTOR_WAVE['id']), tuple(_ROTOR_WAVE['iq'])
+    for vals, rank in ((below, 2), (lead, 4)):
+        held = [max(-1.0, min(1.0, v)) for v in vals]
+        inks = ([_state_ink(abs(v), WARN_OF, CRIT_OF, WAVE_A_INK) for v in held] if rank == 4
+                else [WAVE_B_INK] * len(held))
+        _traced(dots, [max(0, min(low, int(round(mid - v * mid)))) for v in held], inks, rank)
+    return dots
 
 
 def append_panel_spans(line: Text, spans, bg: tuple):
@@ -455,11 +365,15 @@ def append_panel_spans(line: Text, spans, bg: tuple):
         line.append(' ' * rem, style=cell_style(DIM_INK, bg))
 
 
-def rotor_rows(id_a: float, iq_a: float, theta: float, omega: float, amps, i_max: float,
-               clock: float = 0.0) -> list:
-    """Five 36-cell Tektronix P31 FOC rows for `stage.hud` in the rotor observer's right column."""
-    scale = max(float(i_max), 1.0)
-    t = float(clock)
+def append_cells(line, bits, inks):
+    """Append a row of dotted cells, each its `bits` in its ink of `inks`, to a Rich Text on the scope's ground."""
+    append = line.append
+    for b, rgb in zip(bits, inks):
+        append(chr(BRAILLE + b) if b else ' ', cell_style(rgb, SCOPE_BG))
+
+
+def _record_rotor(id_a, iq_a, scale, t):
+    """The rotor's currents, shares of `scale`, onto its traces, anew where the clock jumped."""
     with _WAVE_LOCK:
         prev_t = _ROTOR_WAVE['t']
         if prev_t >= 0.0 and (t < prev_t - 0.5 or t - prev_t > STALE_S):
@@ -470,38 +384,38 @@ def rotor_rows(id_a: float, iq_a: float, theta: float, omega: float, amps, i_max
             _ROTOR_WAVE['iq'].append(max(-1.0, min(1.0, float(iq_a) / scale)))
             _ROTOR_WAVE['id'].append(max(-1.0, min(1.0, float(id_a) / scale)))
 
-    inner_h = FOC_H_COMPACT
-    t_bits, t_inks = _render_rotor_tube(float(id_a), float(iq_a), float(theta), float(omega), scale, inner_h)
-    w_bits, w_inks = _render_rotor_wave(inner_h - 2, scale)
+
+def _signed(amps):
+    """`amps` as a column of signed readings holds it."""
+    return max(-SIGNED_MOST, min(SIGNED_MOST, float(amps)))
+
+
+def rotor_rows(id_a: float, iq_a: float, theta: float, omega: float, amps, i_max: float,
+               clock: float = 0.0) -> list:
+    """Five 36-cell Tektronix P31 FOC rows for `stage.hud` in the rotor observer's right column."""
+    scale = max(float(i_max), 1.0)
+    _record_rotor(id_a, iq_a, scale, float(clock))
+    tube = _render_rotor_tube(float(id_a), float(iq_a), float(theta), float(omega), scale, FOC_H_COMPACT)
+    wave = _render_rotor_wave(FOC_H_COMPACT - 2, scale)
     amp = math.hypot(float(id_a), float(iq_a))
-    iq_ink = CRIT_INK if amp > CRIT_OF * scale else (WARN_INK if amp > WARN_OF * scale else VEC_INK)
-    ia, ib, ic = (float(amps[0]), float(amps[1]), float(amps[2])) if len(amps) >= 3 else (0.0, 0.0, 0.0)
-    div_sty = cell_style(DIV_INK, SCOPE_BG)
-    pad_sty = cell_style(DIM_INK, SCOPE_BG)
+    iq_ink = _state_ink(amp, WARN_OF * scale, CRIT_OF * scale, VEC_INK)
+    phases = [_signed(a) for a in amps[:3]] if len(amps) >= 3 else [0.0, 0.0, 0.0]
+    told = (
+        ((' Id', LABEL_INK), ('%+6.1f' % _signed(id_a), WAVE_B_INK),
+         ('  Iq', LABEL_INK), ('%+6.1fA' % _signed(iq_a), iq_ink)),
+        tuple(span for name, a in zip('ABC', phases) for span in ((' ' + name, LABEL_INK), ('%+5.1f' % a, VAL_INK))),
+    )
+    pad = cell_style(DIM_INK, SCOPE_BG)
     rows = []
-    for r in range(inner_h):
+    for r in range(FOC_H_COMPACT):
         line = Text()
-        for c in range(TUBE_W):
-            b = t_bits[r][c]
-            line.append(chr(BRAILLE + b) if b else ' ', style=cell_style(t_inks[r][c], SCOPE_BG))
-        line.append('\u2502', style=div_sty)
-        if r == 0:
-            append_panel_spans(line, (
-                (' Id', LABEL_INK), ('%+6.1f' % max(-SIGNED_MOST, min(SIGNED_MOST, float(id_a))), WAVE_B_INK),
-                ('  Iq', LABEL_INK), ('%+6.1fA' % max(-SIGNED_MOST, min(SIGNED_MOST, float(iq_a))), iq_ink),
-            ), PANEL_BG)
-        elif r == 1:
-            append_panel_spans(line, (
-                (' A', LABEL_INK), ('%+5.1f' % max(-SIGNED_MOST, min(SIGNED_MOST, ia)), VAL_INK),
-                (' B', LABEL_INK), ('%+5.1f' % max(-SIGNED_MOST, min(SIGNED_MOST, ib)), VAL_INK),
-                (' C', LABEL_INK), ('%+5.1f' % max(-SIGNED_MOST, min(SIGNED_MOST, ic)), VAL_INK),
-            ), PANEL_BG)
+        append_cells(line, tube.bits[r], tube.inks[r])
+        line.append('\u2502', style=cell_style(DIV_INK, SCOPE_BG))
+        if r < len(told):
+            append_panel_spans(line, told[r], PANEL_BG)
         else:
-            wr = r - 2
-            line.append(' ', style=pad_sty)
-            for wc in range(WAVE_W):
-                b = w_bits[wr][wc]
-                line.append(chr(BRAILLE + b) if b else ' ', style=cell_style(w_inks[wr][wc], SCOPE_BG))
-            line.append(' ', style=pad_sty)
+            line.append(' ', style=pad)
+            append_cells(line, wave.bits[r - 2], wave.inks[r - 2])
+            line.append(' ', style=pad)
         rows.append(line)
     return rows
