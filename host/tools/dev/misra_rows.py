@@ -46,7 +46,7 @@ ROWS = {
     'host/tools/cores/quick_tty.c': {'11.3': 3, '11.4': 1, '11.5': 10, 'p10.cc': 2},
     'host/tools/cores/raster.c': {'8.14': 122, 'p10.cc': 8},
     'host/tools/cores/raster_board.c': {'8.14': 97},
-    'host/tools/cores/raster_cells.c': {'8.14': 64, 'p10.cc': 49},
+    'host/tools/cores/raster_cells.c': {'8.14': 60},
     'host/tools/cores/raster_crt.c': {'8.14': 56},
     'host/tools/cores/raster_dial.c': {'8.14': 72, 'p10.cc': 1},
     'host/tools/cores/raster_drape.c': {'8.14': 108},

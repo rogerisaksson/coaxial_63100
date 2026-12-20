@@ -4,6 +4,8 @@
 #include <stddef.h>
 #include <stdint.h>
 
+#include "raster_cells_lit.h"
+
 /* A cell's colour cluster: its dots' weighted RGB sums, their cover and their count. */
 typedef struct
 {
@@ -22,48 +24,38 @@ void rs_braille(const double *restrict depth, const uint8_t *restrict rgb, int c
                 int height, uint8_t *restrict out_cells, uint8_t *restrict out_hits,
                 double *restrict out_ink);
 
-static inline double rs_screen_thresh(int x, int y, uint8_t hand, const double *restrict noise64)
+/* A cell's eight dots' mask off a plane of marks: a dot set where its mark is, the dots in the cell's bit order. */
+static inline uint8_t rs_dots_marked(const uint8_t *restrict at, size_t r0, size_t r1, size_t r2, size_t r3)
 {
-  double thresh = 0.0;
-  if (hand >= 240u)
-  {
-    thresh = noise64[(((size_t)y & 63u) << 6u) + ((size_t)x & 63u)];
-  }
-  else if (hand < 96u)
-  {
-    const double r0 = (double)(((x + y) & 3) + 0.5) * 0.25;
-    thresh = (hand < 32u) ? r0 : ((r0 > 0.75) ? r0 : 0.0);
-  }
-  else if (hand < 208u)
-  {
-    const double r1 = (double)(((x - y) & 3) + 0.5) * 0.25;
-    thresh = (hand < 160u) ? r1 : ((r1 > 0.75) ? r1 : 0.0);
-  }
-  else
-  {
-    /* 208 to 239: a hand that is never screened. */
-  }
-  return thresh;
+  return (uint8_t)(((at[r0] != 0u) ? 0x01u : 0u) | ((at[r0 + 1u] != 0u) ? 0x08u : 0u) |
+                   ((at[r1] != 0u) ? 0x02u : 0u) | ((at[r1 + 1u] != 0u) ? 0x10u : 0u) |
+                   ((at[r2] != 0u) ? 0x04u : 0u) | ((at[r2 + 1u] != 0u) ? 0x20u : 0u) |
+                   ((at[r3] != 0u) ? 0x40u : 0u) | ((at[r3 + 1u] != 0u) ? 0x80u : 0u));
 }
 
-static inline double rs_lum_at(const uint8_t *restrict rgb, size_t p, size_t ch)
+/* A cell's eight dots' mask off its floor's brightnesses, row by row: a dot set where its floor is lit. */
+static inline uint8_t rs_dots_lit(double f0, double f1, double f2, double f3, double f4, double f5, double f6,
+                                  double f7)
 {
-  const size_t co = p * ch;
-  return ((double)rgb[co] * (0.2126 / 255.0) + (double)rgb[co + 1u] * (0.7152 / 255.0)) +
-         (double)rgb[co + 2u] * (0.0722 / 255.0);
+  return (uint8_t)(((f0 > 0.0) ? 0x01u : 0u) | ((f1 > 0.0) ? 0x08u : 0u) |
+                   ((f2 > 0.0) ? 0x02u : 0u) | ((f3 > 0.0) ? 0x10u : 0u) |
+                   ((f4 > 0.0) ? 0x04u : 0u) | ((f5 > 0.0) ? 0x20u : 0u) |
+                   ((f6 > 0.0) ? 0x40u : 0u) | ((f7 > 0.0) ? 0x80u : 0u));
 }
 
-static inline int rs_sub_hits(uint8_t hand, double d)
+/* The brightest of a cell's eight floor dots, taken in their order. */
+static inline double rs_dots_shine(double f0, double f1, double f2, double f3, double f4, double f5, double f6,
+                                   double f7)
 {
-  int hits = 16;
-  if (d > 0.0)
-  {
-    const uint32_t raw_u = (hand >= 240u) ? (255u - (uint32_t)hand) : ((uint32_t)hand & 15u);
-    const int      raw_m = (int)raw_u;
-    const int      miss = (raw_m > 15) ? 15 : raw_m;
-    hits = 16 - miss;
-  }
-  return hits;
+  double shine = f0;
+  shine = (f1 > shine) ? f1 : shine;
+  shine = (f2 > shine) ? f2 : shine;
+  shine = (f3 > shine) ? f3 : shine;
+  shine = (f4 > shine) ? f4 : shine;
+  shine = (f5 > shine) ? f5 : shine;
+  shine = (f6 > shine) ? f6 : shine;
+  shine = (f7 > shine) ? f7 : shine;
+  return shine;
 }
 
 /* A cell no mesh dot reaches (~85-90% of cells): its floor's dots lit by their brightest, or its leaders' and
@@ -81,35 +73,19 @@ static inline void rs_cell_empty(const double *restrict floor_b, const uint8_t *
   const double f5 = floor_b[r2 + 1u];
   const double f6 = floor_b[r3];
   const double f7 = floor_b[r3 + 1u];
-  double       shine = f0;
-  shine = (f1 > shine) ? f1 : shine;
-  shine = (f2 > shine) ? f2 : shine;
-  shine = (f3 > shine) ? f3 : shine;
-  shine = (f4 > shine) ? f4 : shine;
-  shine = (f5 > shine) ? f5 : shine;
-  shine = (f6 > shine) ? f6 : shine;
-  shine = (f7 > shine) ? f7 : shine;
-  uint8_t ov_m = 0u;
-  uint8_t ld_m = 0u;
+  const double shine = rs_dots_shine(f0, f1, f2, f3, f4, f5, f6, f7);
+  uint8_t      ov_m = 0u;
+  uint8_t      ld_m = 0u;
   if (over != NULL)
   {
-    ov_m = (uint8_t)(((over[r0] != 0u) ? 0x01u : 0u) | ((over[r0 + 1u] != 0u) ? 0x08u : 0u) |
-                     ((over[r1] != 0u) ? 0x02u : 0u) | ((over[r1 + 1u] != 0u) ? 0x10u : 0u) |
-                     ((over[r2] != 0u) ? 0x04u : 0u) | ((over[r2 + 1u] != 0u) ? 0x20u : 0u) |
-                     ((over[r3] != 0u) ? 0x40u : 0u) | ((over[r3 + 1u] != 0u) ? 0x80u : 0u));
+    ov_m = rs_dots_marked(over, r0, r1, r2, r3);
   }
   if (leaders != NULL)
   {
-    ld_m = (uint8_t)(((leaders[r0] != 0u) ? 0x01u : 0u) | ((leaders[r0 + 1u] != 0u) ? 0x08u : 0u) |
-                     ((leaders[r1] != 0u) ? 0x02u : 0u) | ((leaders[r1 + 1u] != 0u) ? 0x10u : 0u) |
-                     ((leaders[r2] != 0u) ? 0x04u : 0u) | ((leaders[r2 + 1u] != 0u) ? 0x20u : 0u) |
-                     ((leaders[r3] != 0u) ? 0x40u : 0u) | ((leaders[r3 + 1u] != 0u) ? 0x80u : 0u));
+    ld_m = rs_dots_marked(leaders, r0, r1, r2, r3);
   }
   const uint8_t fg_m = (uint8_t)(ov_m | ld_m);
-  const uint8_t fl_m = (uint8_t)(((f0 > 0.0) ? 0x01u : 0u) | ((f1 > 0.0) ? 0x08u : 0u) |
-                                 ((f2 > 0.0) ? 0x02u : 0u) | ((f3 > 0.0) ? 0x10u : 0u) |
-                                 ((f4 > 0.0) ? 0x04u : 0u) | ((f5 > 0.0) ? 0x20u : 0u) |
-                                 ((f6 > 0.0) ? 0x40u : 0u) | ((f7 > 0.0) ? 0x80u : 0u));
+  const uint8_t fl_m = rs_dots_lit(f0, f1, f2, f3, f4, f5, f6, f7);
   *out_mask = (fg_m != 0u) ? fg_m : fl_m;
   *out_hits = 0u;
   const bool any_lead = (ld_m != 0u);
@@ -310,106 +286,20 @@ static void rs_cell_prep(int x0, int y0, int W, size_t ch, const uint8_t *restri
   }
 }
 
-static inline double rs_cell_ao_detail(int x, int y, int W, int H, size_t p, double d, double lum,
-                                       const double *restrict depth, const uint8_t *restrict rgb, size_t ch,
-                                       const double *d4, const size_t *q4, double *detail_out)
+/* A dot's four neighbours - left, right, up, down - in the picture: their places `q4` (the dot's own off the
+ * picture) and their depths `d4` (0 off it). */
+static inline void rs_dot_nbrs(int x, int y, int W, int H, size_t p, const double *restrict depth, size_t q4[4],
+                               double d4[4])
 {
-  static const int BDX[8] = {-2, 2, 0, 0, -1, 1, -1, 1};
-  static const int BDY[8] = {0, 0, -2, 2, -1, -1, 1, 1};
-  const size_t     stride = (size_t)W;
-  const double     th = 0.04 * d;
-  const double     th2 = 0.07 * d;
-  const bool       ok0 = (d4[0] > 0.0) & (fabs(d4[0] - d) <= th);
-  const bool       ok1 = (d4[1] > 0.0) & (fabs(d4[1] - d) <= th);
-  const bool       ok2 = (d4[2] > 0.0) & (fabs(d4[2] - d) <= th);
-  const bool       ok3 = (d4[3] > 0.0) & (fabs(d4[3] - d) <= th);
-  const double     nsum = (((ok0 ? d4[0] : 0.0) + (ok1 ? d4[1] : 0.0)) + (ok2 ? d4[2] : 0.0)) + (ok3 ? d4[3] : 0.0);
-  const double     lsum = (((ok0 ? rs_lum_at(rgb, q4[0], ch) : 0.0) + (ok1 ? rs_lum_at(rgb, q4[1], ch) : 0.0)) +
-                           (ok2 ? rs_lum_at(rgb, q4[2], ch) : 0.0)) + (ok3 ? rs_lum_at(rgb, q4[3], ch) : 0.0);
-  const int        ncnt = (ok0 ? 1 : 0) + (ok1 ? 1 : 0) + (ok2 ? 1 : 0) + (ok3 ? 1 : 0);
-  double           bsum = 0.0;
-  int              bcnt = 0;
-  for (int bi = 0; bi < 8; bi++)
-  {
-    const int    bx = x + BDX[bi];
-    const int    by = y + BDY[bi];
-    const bool   in_b = (bx >= 0) & (bx < W) & (by >= 0) & (by < H);
-    const int    sx = in_b ? bx : 0;
-    const int    sy = in_b ? by : 0;
-    const double db = in_b ? depth[((size_t)sy * stride) + (size_t)sx] : 0.0;
-    const bool   okb = in_b & (db > 0.0) & (fabs(db - d) <= th2);
-    bsum += okb ? db : 0.0;
-    bcnt += okb ? 1 : 0;
-  }
-  const double cav_f = (ncnt >= 2) ? ((nsum / (double)ncnt - d) / d) : 0.0;
-  const double cav_b = (bcnt >= 3) ? ((bsum / (double)bcnt - d) / d) : 0.0;
-  const double cav =
-    ((ncnt >= 2) && (bcnt >= 3)) ? ((0.6 * cav_f) + (0.4 * cav_b)) : ((ncnt >= 2) ? cav_f : cav_b);
-  const double att = ((cav * 14.0) > 0.36) ? 0.36 : (cav * 14.0);
-  const double bst = (((-cav) * 7.0) > 0.14) ? 0.14 : ((-cav) * 7.0);
-  *detail_out = (ncnt >= 2) ? (lum - (lsum / (double)ncnt)) : 0.0;
-  (void)p;
-  return (cav > 0.0) ? (1.0 - att) : (1.0 + bst);
-}
-
-static inline void rs_cell_solid_nbr(int x, int y, int W, int H, const size_t *q4, const double *d4,
-                                     const uint8_t *restrict rgb, size_t ch, double *s4)
-{
-  s4[0] = d4[0];
-  s4[1] = d4[1];
-  s4[2] = d4[2];
-  s4[3] = d4[3];
-  if (ch > 3u)
-  {
-    const uint8_t h0 = (x > 0) ? rgb[(q4[0] * ch) + 3u] : 255u;
-    const uint8_t h1 = ((x + 1) < W) ? rgb[(q4[1] * ch) + 3u] : 255u;
-    const uint8_t h2 = (y > 0) ? rgb[(q4[2] * ch) + 3u] : 255u;
-    const uint8_t h3 = ((y + 1) < H) ? rgb[(q4[3] * ch) + 3u] : 255u;
-    s4[0] = ((d4[0] > 0.0) && (rs_sub_hits(h0, d4[0]) >= 8)) ? d4[0] : 0.0;
-    s4[1] = ((d4[1] > 0.0) && (rs_sub_hits(h1, d4[1]) >= 8)) ? d4[1] : 0.0;
-    s4[2] = ((d4[2] > 0.0) && (rs_sub_hits(h2, d4[2]) >= 8)) ? d4[2] : 0.0;
-    s4[3] = ((d4[3] > 0.0) && (rs_sub_hits(h3, d4[3]) >= 8)) ? d4[3] : 0.0;
-  }
-}
-
-static inline bool rs_cell_edge_lit(int x, int y, int sub_h, double d, double lum, double ao, double detail,
-                                    uint8_t hand, int geo_gate, bool cell_alone, const double *d4,
-                                    const double *s4, const double *restrict noise64, bool *lit_out)
-{
-  const double th = 0.04 * d;
-  bool         edge = false;
-  bool         lit_d = false;
-  if (sub_h >= 8)
-  {
-    const double la = (lum * ao) + (0.40 * detail);
-    const double lum_c = (la < 0.0) ? 0.0 : ((la > 1.0) ? 1.0 : la);
-    const double keep = ((lum > 0.004) ? (0.26 + (0.74 * lum_c)) : 0.0) * ((double)sub_h * (1.0 / 16.0));
-    const bool   e0 = (s4[0] == 0.0) || ((d - s4[0]) > th);
-    const bool   e1 = (s4[1] == 0.0) || ((d - s4[1]) > th);
-    const bool   e2 = (s4[2] == 0.0) || ((d - s4[2]) > th);
-    const bool   e3 = (s4[3] == 0.0) || ((d - s4[3]) > th);
-    edge = (lum > 0.004) && (e0 || e1 || e2 || e3);
-    lit_d = (!cell_alone) && (keep > rs_screen_thresh(x, y, hand, noise64));
-  }
-  else if (lum > 0.004)
-  {
-    const bool re0 = (d4[0] == 0.0) || ((d - d4[0]) > th);
-    const bool re1 = (d4[1] == 0.0) || ((d - d4[1]) > th);
-    const bool re2 = (d4[2] == 0.0) || ((d - d4[2]) > th);
-    const bool re3 = (d4[3] == 0.0) || ((d - d4[3]) > th);
-    const bool near_s = ((s4[0] > 0.0) && ((d - s4[0]) <= th) && ((s4[0] - d) <= th)) ||
-                        ((s4[1] > 0.0) && ((d - s4[1]) <= th) && ((s4[1] - d) <= th)) ||
-                        ((s4[2] > 0.0) && ((d - s4[2]) <= th) && ((s4[2] - d) <= th)) ||
-                        ((s4[3] > 0.0) && ((d - s4[3]) <= th) && ((s4[3] - d) <= th));
-    edge = ((re0 && re1) || (re2 && re3)) && ((sub_h >= 5) || (!near_s));
-    lit_d = (sub_h >= geo_gate) && (!cell_alone);
-  }
-  else
-  {
-    /* A dark dot under half covered: neither lit nor an edge. */
-  }
-  *lit_out = lit_d;
-  return edge;
+  const size_t stride = (size_t)W;
+  q4[0] = (x > 0) ? (p - 1u) : p;
+  q4[1] = ((x + 1) < W) ? (p + 1u) : p;
+  q4[2] = (y > 0) ? (p - stride) : p;
+  q4[3] = ((y + 1) < H) ? (p + stride) : p;
+  d4[0] = (x > 0) ? depth[q4[0]] : 0.0;
+  d4[1] = ((x + 1) < W) ? depth[q4[1]] : 0.0;
+  d4[2] = (y > 0) ? depth[q4[2]] : 0.0;
+  d4[3] = ((y + 1) < H) ? depth[q4[3]] : 0.0;
 }
 
 static void rs_cell_lit_dots(int x0, int y0, int W, int H, size_t ch, const double *restrict depth,
@@ -432,10 +322,9 @@ static void rs_cell_lit_dots(int x0, int y0, int W, int H, size_t ch, const doub
       const bool is_tw = (ch > 3u) & (st->hand_k[k] < 208u);
       st->right_n += (is_tw & (st->hand_k[k] < 96u)) ? 1 : 0;
       st->left_n += (is_tw & (st->hand_k[k] >= 96u)) ? 1 : 0;
-      const size_t q4[4] = {(x > 0) ? (p - 1u) : p, ((x + 1) < W) ? (p + 1u) : p,
-                            (y > 0) ? (p - stride) : p, ((y + 1) < H) ? (p + stride) : p};
-      const double d4[4] = {(x > 0) ? depth[q4[0]] : 0.0, ((x + 1) < W) ? depth[q4[1]] : 0.0,
-                            (y > 0) ? depth[q4[2]] : 0.0, ((y + 1) < H) ? depth[q4[3]] : 0.0};
+      size_t q4[4];
+      double d4[4];
+      rs_dot_nbrs(x, y, W, H, p, depth, q4, d4);
       double       detail = 0.0;
       const double ao = rs_cell_ao_detail(x, y, W, H, p, d, st->lum_k[k], depth, rgb, ch, d4, q4, &detail);
       st->ao_k[k] = ao;
