@@ -186,12 +186,43 @@ def prompt(loop, units=None, ranges=None):
     return GRAMMAR + '\n\nThis machine:\n' + card(loop, units, ranges)
 
 
+def _among(cells, key, words, row, refusal):
+    """The word a row's `key` says, the one it is where it says none; `refusal` where it is none of `words`."""
+    said = _text(cells.get(key)) or {'group': 'main', 'wait': 'at'}[key]
+    if said not in words:
+        raise MachineError(refusal % (row, said))
+    return said
+
+
+def _channels(cells, row):
+    """({channel: its setpoint}, {channel: what it adds}, {channel: {level: value}}, {channel: {test: bound}}) of a table
+    row's `cells` past those that steer."""
+    setpoints, adds, limits, tests = {}, {}, {}, {}
+    for key, cell in cells.items():
+        try:
+            value = _value(cell) if key not in STEER else None
+        except ValueError:
+            raise MachineError('row %d: %s=%s is not a number' % (row, key, cell)) from None
+        if value is None:
+            continue
+        channel, _, level = key.rpartition('.')
+        if level in LEVELS and channel:
+            limits.setdefault(channel, {})[level] = value
+        elif level in TESTS and channel:
+            tests.setdefault(channel, {})[level] = value
+        elif key.endswith('+'):
+            adds[key[:-1]] = value
+        else:
+            setpoints[key] = value
+    return setpoints, adds, limits, tests
+
+
 class Step:
 
     """One row: its time, what it sets, adds and tests, the levels it brings, where next."""
 
     def __init__(self, seconds, setpoints=None, adds=None, limits=None, label=None, group='main',
-                 then=None, otherwise=None, goto=None, times=1.0, row=0, tests=None, wait='at',
+                 then=None, *, otherwise=None, goto=None, times=1.0, row=0, tests=None, wait='at',
                  band=None):
         self.seconds = float(seconds)
         self.setpoints, self.adds, self.limits = dict(setpoints or {}), dict(adds or {}), \
@@ -205,36 +236,16 @@ class Step:
         """A table row."""
         if _value(cells.get('seconds')) is None:
             raise MachineError('row %d needs seconds: %r' % (row, cells))
-        group = _text(cells.get('group')) or 'main'
-        if group not in GROUPS:
-            raise MachineError('row %d: group %s - there are %s' % (row, group, ', '.join(GROUPS)))
-        wait = _text(cells.get('wait')) or 'at'
-        if wait not in WAITS:
-            raise MachineError('row %d: wait=%s - it is %s' % (row, wait, ' or '.join(WAITS)))
-        setpoints, adds, limits, tests = {}, {}, {}, {}
-        for key, cell in cells.items():
-            try:
-                value = _value(cell) if key not in STEER else None
-            except ValueError:
-                raise MachineError('row %d: %s=%s is not a number' % (row, key, cell)) from None
-            if value is None:
-                continue
-            channel, _, level = key.rpartition('.')
-            if level in LEVELS and channel:
-                limits.setdefault(channel, {})[level] = value
-            elif level in TESTS and channel:
-                tests.setdefault(channel, {})[level] = value
-            elif key.endswith('+'):
-                adds[key[:-1]] = value
-            else:
-                setpoints[key] = value
+        group = _among(cells, 'group', GROUPS, row, 'row %d: group %s - there are ' + ', '.join(GROUPS))
+        wait = _among(cells, 'wait', WAITS, row, 'row %d: wait=%s - it is ' + ' or '.join(WAITS))
+        setpoints, adds, limits, tests = _channels(cells, row)
         times, band = _value(cells.get('times')), _value(cells.get('band'))
         if band is not None and not band > 0:
             raise MachineError('row %d: band=%g - a band is above 0' % (row, band))
         return cls(_value(cells['seconds']), setpoints, adds, limits, _text(cells.get('label')),
-                   group, _text(cells.get('then')), _text(cells.get('else')),
-                   _text(cells.get('goto')), 1.0 if times is None else times, row, tests, wait,
-                   band)
+                   group, _text(cells.get('then')), otherwise=_text(cells.get('else')),
+                   goto=_text(cells.get('goto')), times=1.0 if times is None else times, row=row, tests=tests,
+                   wait=wait, band=band)
 
     def targets(self):
         return [t for t in (self.then, self.otherwise, self.goto) if t]

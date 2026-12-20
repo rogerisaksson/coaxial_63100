@@ -309,6 +309,16 @@ def os_locale() -> str:
     return ''
 
 
+def _region_lang(parts, low):
+    """The pack of the first region the tag's `parts` name, its language's own where that is Asian and not English (ta-SG,
+    ms-SG); None where they name none."""
+    for part in parts[1:]:
+        up = part.upper()
+        if len(up) == 2 and up in _REGION_MAP:
+            return _LANG_MAP[low[0]] if low[0] in _LANG_MAP and low[0] not in ('en', 'english') else _REGION_MAP[up]
+    return None
+
+
 def resolve_lang(tag: str) -> str:
     """Map a BCP-47 / POSIX locale tag to its Asian pack key, or `'ja'` on non-Asian locales."""
     raw = (tag or '').split('.', 1)[0].split('@', 1)[0].strip()
@@ -320,13 +330,9 @@ def resolve_lang(tag: str) -> str:
         if any(p in ('hant', 'tw', 'hk', 'mo', 'taiwan', 'hongkong', 'traditional') for p in low[1:]):
             return 'zh_hant'
         return 'zh_hans'
-    for part in parts[1:]:
-        up = part.upper()
-        if len(up) == 2 and up in _REGION_MAP:
-            # Explicit non-Chinese language subtag (e.g. ta-SG, ms-SG) beats generic region when Asian.
-            if low[0] in _LANG_MAP and low[0] not in ('en', 'english'):
-                return _LANG_MAP[low[0]]
-            return _REGION_MAP[up]
+    of_region = _region_lang(parts, low)
+    if of_region is not None:
+        return of_region
     if low[0] in _LANG_MAP:
         return _LANG_MAP[low[0]]
     up0 = parts[0].upper()

@@ -130,18 +130,8 @@ class Machine:
         self.nodes, self.actuators, self.type = nodes, dict(actuators or {}), type
         self.routines, self.arming, self.failsafe = dict(routines or {}), arming, failsafe
         self.node_hz, self._handed = node_hz, {}
-        kinds = {a.node.type for a in self.actuators.values()}
-        self.others = [n for n in nodes if n.type not in kinds]
-        self.reads = sorted(c.name for n in self.others for c in n.capabilities()
-                            if c.direction == 'in')
         self._said = {}
-        inputs = sorted({'%s.%s' % (a.node.name, a.READS) for a in self.actuators.values()}
-                        | {'%s.%s' % (n.name, m) for n in self.others for m in n.modules})
-        outputs = sorted({'%s.%s' % (a.node.name, a.DRIVES) for a in self.actuators.values()}
-                         | {'%s.%s' % (a.node.name, a.LOOPS) for a in self._on_nodes()}
-                         | {'%s.%s' % (n.name, m) for n in self.others
-                            for m, mod in n.modules.items() if mod.writer is not None})
-        self.loop = nodes.loop(inputs=inputs, outputs=outputs, rate_hz=rate_hz)
+        self.others, self.reads, self.loop = self._looped(nodes, rate_hz)
         self.ranges, self.limits, self.units = {}, {}, {}
         for name, actuator in self.actuators.items():
             self.loop.add(name, actuator.feedback(name))
@@ -149,19 +139,36 @@ class Machine:
             self.limits.update(actuator.limits(name))
             self.units[name] = actuator.UNIT
         for node in self.others:
-            for m, module in node.modules.items():
-                now = module.read() if module.writes and module.read else {}
-                for key in module.writes:
-                    channel = '%s.%s' % (node.name, key)
-                    self.loop.route(**{'%s.%s.%s' % (node.name, m, key): channel})
-                    self.ranges[channel] = module.ranges.get(key, (-math.inf, math.inf))
-                    if key in now:              # unset, an output holds what it reads now
-                        self.loop.write(**{channel: now[key]})
-                for key, levels in module.limits.items():
-                    self.limits['%s.%s.%s' % (node.name, m, key)] = dict(levels)
+            self._routed(node)
             node.couple(self)
         #: The levels, the alarm log, a stop: every program's handler (`machine.rig.alarms`).
         self.alarms = Alarms(self.limits)
+
+    def _looped(self, nodes, rate_hz):
+        """(the nodes beside the actuators', the channels they read, the loop on every node's channels)."""
+        kinds = {a.node.type for a in self.actuators.values()}
+        others = [n for n in nodes if n.type not in kinds]
+        reads = sorted(c.name for n in others for c in n.capabilities() if c.direction == 'in')
+        inputs = sorted({'%s.%s' % (a.node.name, a.READS) for a in self.actuators.values()}
+                        | {'%s.%s' % (n.name, m) for n in others for m in n.modules})
+        outputs = sorted({'%s.%s' % (a.node.name, a.DRIVES) for a in self.actuators.values()}
+                         | {'%s.%s' % (a.node.name, a.LOOPS) for a in self._on_nodes()}
+                         | {'%s.%s' % (n.name, m) for n in others
+                            for m, mod in n.modules.items() if mod.writer is not None})
+        return others, reads, nodes.loop(inputs=inputs, outputs=outputs, rate_hz=rate_hz)
+
+    def _routed(self, node):
+        """Each output of `node` a channel of the loop's, with its range, held at what it reads now; its modules' levels."""
+        for m, module in node.modules.items():
+            now = module.read() if module.writes and module.read else {}
+            for key in module.writes:
+                channel = '%s.%s' % (node.name, key)
+                self.loop.route(**{'%s.%s.%s' % (node.name, m, key): channel})
+                self.ranges[channel] = module.ranges.get(key, (-math.inf, math.inf))
+                if key in now:              # unset, an output holds what it reads now
+                    self.loop.write(**{channel: now[key]})
+            for key, levels in module.limits.items():
+                self.limits['%s.%s.%s' % (node.name, m, key)] = dict(levels)
 
     @classmethod
     def discover(cls, type, port=links.PORT, execution_mode=HARDWARE, **kw):
@@ -178,34 +185,29 @@ class Machine:
 
     # -- the run -----------------------------------------------------------------------
 
-    def arm(self, loop=None, steps=6, settle=0.05, reads=8):
-        """Every actuator on; those that align ramped over `steps`, aligned, their zeros the
-        mean of `reads` readings where they rest."""
-        aligns = {n: a for n, a in self.actuators.items() if a.ALIGNS}
+    def _aligned(self, aligns, steps, settle, reads):
+        """The armed actuators `aligns` ramped over `steps`, aligned, and their zeros the mean of `reads` readings at rest,
+        `settle` s the rotors' time between."""
+        rest = next(iter(aligns.values())).rest       # the rotors' time, not the wall's
+        for k in range(2, steps + 1):
+            rest(settle)
+            for actuator in aligns.values():
+                actuator.ramp(k, steps)
+        rest(2.0 * settle)
         for name, actuator in aligns.items():
-            actuator.arm(self.loop.feedbacks[name], self.arming)
-        if aligns:
-            rest = next(iter(aligns.values())).rest       # the rotors' time, not the wall's
-            for k in range(2, steps + 1):
-                rest(settle)
-                for actuator in aligns.values():
-                    actuator.ramp(k, steps)
-            rest(2.0 * settle)
+            actuator.align(self.loop.feedbacks[name])
+        rest(4.0 * settle)
+        zeros = {name: [] for name in aligns}
+        for _ in range(reads):
             for name, actuator in aligns.items():
-                actuator.align(self.loop.feedbacks[name])
-            rest(4.0 * settle)
-            zeros = {name: [] for name in aligns}
-            for _ in range(reads):
-                for name, actuator in aligns.items():
-                    zeros[name].append(actuator.zero())
-                rest(settle / 2.0)
-            for name in aligns:
-                self.loop.feedbacks[name].measure.configure(zero=_mean_angle(zeros[name]))
-        for name, actuator in self.actuators.items():
-            if not actuator.ALIGNS:
-                actuator.arm(self.loop.feedbacks[name], self.arming)
-        # each loop takes over from where its actuator reads, its parts stepped to rest there:
-        # asked 0, a rotor its start left at 361 rpm was braked to 100, under its crossover
+                zeros[name].append(actuator.zero())
+            rest(settle / 2.0)
+        for name in aligns:
+            self.loop.feedbacks[name].measure.configure(zero=_mean_angle(zeros[name]))
+
+    def _taken_over(self):
+        """Each loop from where its actuator reads, its parts stepped to rest there: asked 0, a rotor its start left at 361
+        rpm was braked to 100, under its crossover."""
         bus = self.loop.poll()
         for name, actuator in self.actuators.items():
             f, at = self.loop.feedbacks[name], bus.get('%s.%s' % (name, actuator.BACK), 0.0)
@@ -215,6 +217,19 @@ class Machine:
             f.regulator.reset()
             f.regulator.step(0.0, setpoint=at, measured=at)
             self.loop.write(**{name: at})
+
+    def arm(self, loop=None, steps=6, settle=0.05, reads=8):
+        """Every actuator on; those that align ramped over `steps`, aligned, their zeros the
+        mean of `reads` readings where they rest."""
+        aligns = {n: a for n, a in self.actuators.items() if a.ALIGNS}
+        for name, actuator in aligns.items():
+            actuator.arm(self.loop.feedbacks[name], self.arming)
+        if aligns:
+            self._aligned(aligns, steps, settle, reads)
+        for name, actuator in self.actuators.items():
+            if not actuator.ALIGNS:
+                actuator.arm(self.loop.feedbacks[name], self.arming)
+        self._taken_over()
         for name, actuator in self.actuators.items():
             if actuator in self._on_nodes():
                 self._hand_over(name, actuator)

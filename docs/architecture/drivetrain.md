@@ -30,6 +30,7 @@ share. A drive's heat: [thermals](thermals.md). Findings:
 | body/structural | static compliance of the robot's skeleton, linkages and carbon ankle leaf; the chassis' masses |
 | rig/rtu | Modbus RTU as the robot's buses speak the protocol: CRC-16, the frames a pass sends and a board answers |
 | rig/buses | the boards on a bus a limb, a process each in lockstep with the world over a shared block, the host's frames bytes on a socket a bus |
+| rig/bus_block | the memory a world shares with the buses' processes (`Block`): a field a view, by joint or by bus |
 | senses/edge | the 5 extremity 10 Mbit/s RS485 Modbus RTU SIL buses (`LIMBS`, `BAUD`), the line's noise and bursts (`noise`, `burst`), the termination (`terminate`), the DC bus's common mode on the line (`couple`), a bus refusing past the robot's horizon (`held`), the drives off (`off`) |
 | rig/layouts | the live bus and software diagrams (`bus_layout_svg`, `software_layout_svg`) |
 

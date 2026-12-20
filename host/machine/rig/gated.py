@@ -7,6 +7,7 @@ import json
 import pickle
 import subprocess
 import threading
+from contextlib import suppress
 
 
 def read(path):
@@ -102,6 +103,23 @@ def written(path, meta, taken, trailer):
     return len(keys)
 
 
+def _reaped(writer):
+    """The writer's process ended and waited for: asked first, killed where it does not go."""
+    if writer.poll() is not None:
+        with suppress(OSError, subprocess.TimeoutExpired):
+            writer.wait(timeout=0.5)
+        return
+    with suppress(OSError):
+        writer.terminate()
+    try:
+        writer.wait(timeout=1.0)
+    except subprocess.TimeoutExpired:
+        with suppress(OSError):
+            writer.kill()
+        with suppress(OSError, subprocess.TimeoutExpired):
+            writer.wait(timeout=1.0)
+
+
 def close_writer(writer, jobs, threads, pending):
     """Drain queued gates briefly, terminate/reap `writer`, close pipes, join reader/writer threads, clear `pending`."""
     if jobs is not None:
@@ -110,27 +128,7 @@ def close_writer(writer, jobs, threads, pending):
         if thr is not threading.current_thread():
             thr.join(timeout=2.0)
     if writer is not None:
-        if writer.poll() is None:
-            try:
-                writer.terminate()
-            except OSError:
-                pass
-            try:
-                writer.wait(timeout=1.0)
-            except subprocess.TimeoutExpired:
-                try:
-                    writer.kill()
-                except OSError:
-                    pass
-                try:
-                    writer.wait(timeout=1.0)
-                except (OSError, subprocess.TimeoutExpired):
-                    pass
-        else:
-            try:
-                writer.wait(timeout=0.5)
-            except (OSError, subprocess.TimeoutExpired):
-                pass
+        _reaped(writer)
         for pipe in (writer.stdin, writer.stdout):
             if pipe is not None:
                 try:

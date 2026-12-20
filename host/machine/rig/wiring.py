@@ -14,26 +14,40 @@ BOX = 30
 JOIN = ' \u25b8 '
 
 
-def _nodes(loop):
-    """(name, kind, inputs [(port, channel)], outputs [(port, channel)], params) in flow order."""
-    made = {loop.channel_of(n, p) for n, part in loop.parts.items() for p in part.OUTPUTS}
-    used = ({ch for key, ch in loop.wires.items()
+def _part_node(loop, name, part):
+    """A part's node (`_nodes`): its kind and how often it runs, its ports, its parameters."""
+    inner = getattr(part, 'part', part)
+    kind = type(inner).__name__ + (' @%g Hz' % (1.0 / part.pause) if inner is not part else '')
+    return (name, kind,
+            [(p, loop.wires.get('%s.%s' % (name, p), '-')) for p in part.INPUTS],
+            [(p, loop.channel_of(name, p)) for p in part.OUTPUTS],
+            ['%s %.4g' % kv for kv in part.params().items()])
+
+
+def _used(loop):
+    """The channels a part's input or a sink reads."""
+    return ({ch for key, ch in loop.wires.items()
              if key.partition('.')[2] in loop.parts[key.partition('.')[0]].INPUTS}
             | set(loop.outputs.values()))
-    fed = sorted(ch for ch in used if ch not in made
-                 and loop.source_of(ch) is None and ch != 't')
+
+
+def _fed(loop, used):
+    """The channels of `used` that only a write fills, by name: no part's, no source's, not the loop's time."""
+    made = {loop.channel_of(n, p) for n, part in loop.parts.items() for p in part.OUTPUTS}
+    return sorted(ch for ch in used if ch not in made
+                  and loop.source_of(ch) is None and ch != 't')
+
+
+def _nodes(loop):
+    """(name, kind, inputs [(port, channel)], outputs [(port, channel)], params) in flow order."""
+    used = _used(loop)
+    fed = _fed(loop, used)
     nodes = [('setpoints', 'write()', [], [(ch, ch) for ch in fed], [])] if fed else []
     for name, source in loop.sources.items():
         read = sorted(ch for ch in used if loop.source_of(ch) == name)
         nodes.append((name, type(source).__name__, [],
                       [(ch[len(name) + 1:], ch) for ch in read], []))
-    for name, part in loop.parts.items():
-        inner = getattr(part, 'part', part)
-        kind = type(inner).__name__ + (' @%g Hz' % (1.0 / part.pause) if inner is not part else '')
-        nodes.append((name, kind,
-                      [(p, loop.wires.get('%s.%s' % (name, p), '-')) for p in part.INPUTS],
-                      [(p, loop.channel_of(name, p)) for p in part.OUTPUTS],
-                      ['%s %.4g' % kv for kv in part.params().items()]))
+    nodes += [_part_node(loop, name, part) for name, part in loop.parts.items()]
     for name, sink in loop.sinks.items():
         nodes.append((name, type(sink).__name__,
                       [(key.rpartition('.')[2], ch) for key, ch in loop.outputs.items()
@@ -186,6 +200,31 @@ def _slot(canvas, x, y, title, kind, lines, ink):
     canvas.put(x, y + len(lines) + 1, '\u2570' + '\u2500' * (F_BOX - 2) + '\u256f', frame)
 
 
+def _plant(c, f, ink):
+    """Feedback `f`'s plant on the canvas `c` - what the command drives, what the measurement comes back from - and the wires:
+    in, through the sum, out to the plant, back along the bottom."""
+    c.put(F_PLANT, 0, '\u256d\u2500 plant ' + '\u2500' * (F_BOX - 10) + '\u256e', ansi.ASH)
+    for y in range(1, F_BOTTOM + 3):
+        c.put(F_PLANT, y, '\u2502', ansi.ASH)
+        c.put(F_PLANT + F_BOX - 1, y, '\u2502', ansi.ASH)
+    c.put(F_PLANT + 2, F_TOP, '\u25c2 ' + (f.sink or 'no sink')[:F_BOX - 6],
+          ink(f.sink) if f.sink else ansi.DIM)
+    c.put(F_PLANT + 2, F_BOTTOM, '\u25b8 ' + (f.measured or 'no source')[:F_BOX - 6],
+          ink(f.measured) if f.measured else ansi.DIM)
+    c.put(F_PLANT, F_BOTTOM + 3, '\u2570' + '\u2500' * (F_BOX - 2) + '\u256f', ansi.ASH)
+    c.put(0, F_TOP, '\u2500\u2500\u2500\u25b8', FRAME)
+    c.put(F_PRE + F_BOX, F_TOP, '\u2500\u2500\u25b8', FRAME)
+    c.put(F_SUM, F_TOP, '\u03a3', ansi.AMBER)
+    c.put(F_SUM + 1, F_TOP, '\u2500\u2500\u2500\u25b8', FRAME)
+    c.put(F_REG + F_BOX, F_TOP, '\u2500' * (F_PLANT - F_REG - F_BOX - 1) + '\u25b8', FRAME)
+    c.put(F_MEAS + F_BOX, F_BOTTOM, '\u25c2' + '\u2500' * (F_PLANT - F_MEAS - F_BOX - 1), FRAME)
+    c.put(F_REG + F_BOX, F_BOTTOM, '\u25c2' + '\u2500' * (F_MEAS - F_REG - F_BOX - 1), FRAME)
+    c.put(F_SUM, F_TOP + 1, '\u25b4', FRAME)
+    for y in range(F_TOP + 2, F_BOTTOM):
+        c.put(F_SUM, y, '\u2502', FRAME)
+    c.put(F_SUM, F_BOTTOM, '\u2514' + '\u2500' * (F_REG - F_SUM - 1), FRAME)
+
+
 def feedback(loop, name, colour=True):
     """One feedback loop as a block diagram: prefilter, the sum, the regulator, the plant
     (its sink and source), and back through measure and estimator."""
@@ -213,26 +252,5 @@ def feedback(loop, name, colour=True):
           [('\u25c2', value), ('\u25c2', command), ('\u25b8', estimate)], ink)
     _slot(c, F_MEAS, F_BOTTOM - 2, 'measure', kind['measure'],
           [('\u25c2', f.measured or '-'), ('\u25b8', value)], ink)
-    # the plant: what the command drives and what the measurement comes back from
-    c.put(F_PLANT, 0, '\u256d\u2500 plant ' + '\u2500' * (F_BOX - 10) + '\u256e', ansi.ASH)
-    for y in range(1, F_BOTTOM + 3):
-        c.put(F_PLANT, y, '\u2502', ansi.ASH)
-        c.put(F_PLANT + F_BOX - 1, y, '\u2502', ansi.ASH)
-    c.put(F_PLANT + 2, F_TOP, '\u25c2 ' + (f.sink or 'no sink')[:F_BOX - 6],
-          ink(f.sink) if f.sink else ansi.DIM)
-    c.put(F_PLANT + 2, F_BOTTOM, '\u25b8 ' + (f.measured or 'no source')[:F_BOX - 6],
-          ink(f.measured) if f.measured else ansi.DIM)
-    c.put(F_PLANT, F_BOTTOM + 3, '\u2570' + '\u2500' * (F_BOX - 2) + '\u256f', ansi.ASH)
-    # the wires: in, through the sum, out to the plant, back along the bottom
-    c.put(0, F_TOP, '\u2500\u2500\u2500\u25b8', FRAME)
-    c.put(F_PRE + F_BOX, F_TOP, '\u2500\u2500\u25b8', FRAME)
-    c.put(F_SUM, F_TOP, '\u03a3', ansi.AMBER)
-    c.put(F_SUM + 1, F_TOP, '\u2500\u2500\u2500\u25b8', FRAME)
-    c.put(F_REG + F_BOX, F_TOP, '\u2500' * (F_PLANT - F_REG - F_BOX - 1) + '\u25b8', FRAME)
-    c.put(F_MEAS + F_BOX, F_BOTTOM, '\u25c2' + '\u2500' * (F_PLANT - F_MEAS - F_BOX - 1), FRAME)
-    c.put(F_REG + F_BOX, F_BOTTOM, '\u25c2' + '\u2500' * (F_MEAS - F_REG - F_BOX - 1), FRAME)
-    c.put(F_SUM, F_TOP + 1, '\u25b4', FRAME)
-    for y in range(F_TOP + 2, F_BOTTOM):
-        c.put(F_SUM, y, '\u2502', FRAME)
-    c.put(F_SUM, F_BOTTOM, '\u2514' + '\u2500' * (F_REG - F_SUM - 1), FRAME)
+    _plant(c, f, ink)
     return c.render(colour)

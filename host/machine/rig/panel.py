@@ -57,103 +57,125 @@ def sink_keys(loop):
             for key in getattr(sink, 'WRITES', ())] + [k for k in loop.outputs]
 
 
-def panel(loop, path=None):
-    """The widget: returned, so a notebook shows it as the cell's value."""
-    import ipywidgets as w
+class _Controls:
 
-    wide = {'description_width': '84px'}
-    fit = w.Layout(width='320px')
-    listing = w.Select(options=list(loop.feedbacks), rows=6, layout=w.Layout(width='200px'))
-    named = w.Text(placeholder='new loop', layout=w.Layout(width='200px'))
-    add, drop = w.Button(description='+'), w.Button(description='-')
-    for button in (add, drop):
-        button.layout = w.Layout(width='48px')
-    image = w.Image(format='png')
-    detail, status = w.VBox(), w.HTML()
-    save = w.Button(description='save' if path else 'save (no path)', disabled=not path)
+    """The panel's widgets on the running `loop`: the feedback loops listed, the selected one's picture, and its channels',
+    slots' and parameters' fields, each change laid on the loop at once; saved to `path` where given."""
 
-    def channels():
-        return [NONE] + loop.channels()
+    def __init__(self, loop, path, w):
+        self.loop, self.path, self.w = loop, path, w
+        self.wide, self.fit = {'description_width': '84px'}, w.Layout(width='320px')
+        self.listing = w.Select(options=list(loop.feedbacks), rows=6, layout=w.Layout(width='200px'))
+        self.named = w.Text(placeholder='new loop', layout=w.Layout(width='200px'))
+        self.add, self.drop = w.Button(description='+'), w.Button(description='-')
+        for button in (self.add, self.drop):
+            button.layout = w.Layout(width='48px')
+        self.image = w.Image(format='png')
+        self.detail, self.status = w.VBox(), w.HTML()
+        self.save = w.Button(description='save' if path else 'save (no path)', disabled=not path)
+        self.listing.observe(lambda c: self.show(c['new']), 'value')
+        self.add.on_click(self.added)
+        self.drop.on_click(self.removed)
+        self.save.on_click(lambda _: setattr(self.status, 'value', 'saved %s' % loop.save(path)))
+        self.refresh(self.listing.options[0] if self.listing.options else None)
 
-    def pick(label, options, value, apply):
+    def channels(self):
+        return [NONE] + self.loop.channels()
+
+    def head(self, words):
+        """A section's words over its fields."""
+        return self.w.HTML('<span style="color:%s">%s</span>' % (_hex(TITLE), words))
+
+    def pick(self, label, options, value, apply):
+        """A drop-down of `options`, `apply` told the one picked, None for none."""
         options = options if value in options else options + [value]
-        box = w.Dropdown(options=options, value=value, description=label, style=wide,
-                         layout=fit)
+        box = self.w.Dropdown(options=options, value=value, description=label, style=self.wide,
+                              layout=self.fit)
         box.observe(lambda c: apply(None if c['new'] == NONE else c['new']), 'value')
         return box
 
-    def show(name):
-        if name is None:
-            image.value, detail.children = b'', ()
-            return
-        f = loop.feedbacks[name]
-        image.value = picture(loop, name)
+    def rewired(self, name, f, field):
+        """What lays a picked channel on the loop `f`'s `field`, its picture drawn again."""
+        def apply(value):
+            setattr(f, field, value)
+            self.loop.add(name, f)
+            self.image.value = picture(self.loop, name)
+        return apply
 
-        def rewired(field):
-            def apply(value):
-                setattr(f, field, value)
-                loop.add(name, f)
-                image.value = picture(loop, name)
-            return apply
+    def swapped(self, name, f, slot):
+        """What lays a new part of a picked kind in the loop `f`'s `slot`, its fields shown again."""
+        def apply(kind):
+            setattr(f, slot, Part.KINDS[kind]() if kind else None)
+            self.loop.add(name, f)
+            self.show(name)
+        return apply
 
-        def swapped(slot):
-            def apply(kind):
-                setattr(f, slot, Part.KINDS[kind]() if kind else None)
-                loop.add(name, f)
-                show(name)
-            return apply
-
-        rows = []
-        rows.append(w.HTML('<span style="color:%s">channels</span>' % _hex(TITLE)))
-        setpoint = w.Combobox(value=f.setpoint or '', options=channels()[1:],
-                              description='setpoint', ensure_option=False, style=wide,
-                              layout=fit)
-        setpoint.observe(lambda c: rewired('setpoint')(c['new'] or None), 'value')
-        rows.append(setpoint)
-        rows.append(pick('measured', channels(), f.measured or NONE, rewired('measured')))
+    def wired(self, name, f):
+        """Loop `name`'s channels as fields: its setpoint's, its measurement's, its command's and its sink's."""
+        w = self.w
+        setpoint = w.Combobox(value=f.setpoint or '', options=self.channels()[1:],
+                              description='setpoint', ensure_option=False, style=self.wide,
+                              layout=self.fit)
+        setpoint.observe(lambda c: self.rewired(name, f, 'setpoint')(c['new'] or None), 'value')
         command = w.Text(value=f.command or '', placeholder='%s/command' % name,
-                         description='command', continuous_update=False, style=wide,
-                         layout=fit)
-        command.observe(lambda c: rewired('command')(c['new'] or None), 'value')
-        rows.append(command)
-        rows.append(pick('sink', [NONE] + sink_keys(loop), f.sink or NONE, rewired('sink')))
+                         description='command', continuous_update=False, style=self.wide,
+                         layout=self.fit)
+        command.observe(lambda c: self.rewired(name, f, 'command')(c['new'] or None), 'value')
+        return [self.head('channels'), setpoint,
+                self.pick('measured', self.channels(), f.measured or NONE, self.rewired(name, f, 'measured')), command,
+                self.pick('sink', [NONE] + sink_keys(self.loop), f.sink or NONE, self.rewired(name, f, 'sink'))]
+
+    def slotted(self, name, f, slot, role):
+        """Loop `name`'s `slot` as fields: the kind of part in it and that part's parameters."""
+        part = getattr(f, slot)
+        options = kinds(role) if slot == 'regulator' else [NONE] + kinds(role)
+        current = type(getattr(part, 'part', part)).__name__ if part is not None else NONE
+        rows = [self.head(slot), self.pick('kind', options, current, self.swapped(name, f, slot))]
+        if part is None:
+            return rows
+        for param, value in part.params().items():
+            field = self.w.FloatText(value=value, description=param, style=self.wide, layout=self.fit)
+            field.observe(lambda c, part=part, param=param: part.configure(
+                **{param: c['new']}), 'value')
+            rows.append(field)
+        return rows
+
+    def show(self, name):
+        """Loop `name` selected: its picture and its fields; nothing for None."""
+        if name is None:
+            self.image.value, self.detail.children = b'', ()
+            return
+        f = self.loop.feedbacks[name]
+        self.image.value = picture(self.loop, name)
+        rows = self.wired(name, f)
         for slot, role in Feedback.SLOTS.items():
-            part = getattr(f, slot)
-            options = kinds(role) if slot == 'regulator' else [NONE] + kinds(role)
-            current = type(getattr(part, 'part', part)).__name__ if part is not None else NONE
-            rows.append(w.HTML('<span style="color:%s">%s</span>' % (_hex(TITLE), slot)))
-            rows.append(pick('kind', options, current, swapped(slot)))
-            if part is None:
-                continue
-            for param, value in part.params().items():
-                field = w.FloatText(value=value, description=param, style=wide, layout=fit)
-                field.observe(lambda c, part=part, param=param: part.configure(
-                    **{param: c['new']}), 'value')
-                rows.append(field)
-        detail.children = rows
+            rows += self.slotted(name, f, slot, role)
+        self.detail.children = rows
 
-    def refresh(select=None):
-        listing.options = list(loop.feedbacks)
-        listing.value = select if select in loop.feedbacks else (
+    def refresh(self, select=None):
+        """The list as the loop has it, `select` or its first selected and shown."""
+        listing = self.listing
+        listing.options = list(self.loop.feedbacks)
+        listing.value = select if select in self.loop.feedbacks else (
             listing.options[0] if listing.options else None)
-        show(listing.value)
+        self.show(listing.value)
 
-    def added(_):
-        name = named.value.strip() or 'loop%d' % (len(loop.feedbacks) + 1)
-        loop.add(name, Feedback())
-        named.value = ''
-        refresh(name)
+    def added(self, _):
+        name = self.named.value.strip() or 'loop%d' % (len(self.loop.feedbacks) + 1)
+        self.loop.add(name, Feedback())
+        self.named.value = ''
+        self.refresh(name)
 
-    def removed(_):
-        if listing.value is not None:
-            loop.remove(listing.value)
-            refresh()
+    def removed(self, _):
+        if self.listing.value is not None:
+            self.loop.remove(self.listing.value)
+            self.refresh()
 
-    listing.observe(lambda c: show(c['new']), 'value')
-    add.on_click(added)
-    drop.on_click(removed)
-    save.on_click(lambda _: setattr(status, 'value', 'saved %s' % loop.save(path)))
-    refresh(listing.options[0] if listing.options else None)
+
+def panel(loop, path=None):
+    """The widget: returned, so a notebook shows it as the cell's value."""
+    import ipywidgets as w
+    c = _Controls(loop, path, w)
 
     class Panel(w.VBox):
 
@@ -162,12 +184,12 @@ def panel(loop, path=None):
         def _repr_mimebundle_(self, **kwargs):
             data = super()._repr_mimebundle_(**kwargs) or {}
             data['text/plain'] = 'the controller panel - run the cell for its controls'
-            data['image/png'] = base64.b64encode(image.value or still(loop)).decode('ascii')
+            data['image/png'] = base64.b64encode(c.image.value or still(loop)).decode('ascii')
             return data
 
-    left = w.VBox([listing, w.HBox([named]), w.HBox([add, drop]), save, status],
+    left = w.VBox([c.listing, w.HBox([c.named]), w.HBox([c.add, c.drop]), c.save, c.status],
                   layout=w.Layout(width='220px'))
-    box = Panel([w.HTML(CSS), w.HBox([left, image]),
-                 w.Box([detail], layout=w.Layout(max_height='520px', overflow_y='auto'))])
+    box = Panel([w.HTML(CSS), w.HBox([left, c.image]),
+                 w.Box([c.detail], layout=w.Layout(max_height='520px', overflow_y='auto'))])
     box.add_class('machine')
     return box

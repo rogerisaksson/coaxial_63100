@@ -118,6 +118,33 @@ def _described(row, lay, s):
             'period_s': period, **({} if lay is None else {'n': lay['n'], 'fields': lay['fields'], 'names': names})}
 
 
+def _windowed(spec):
+    """A gate's `spec` with each of its fields told, its window's and its streams' seconds numbers; refused by name where one is
+    none, past GATE_MAX_WINDOW_S, or a stream the robot has not."""
+    from machine.errors import MachineError
+    from machine.rig import streams
+    from machine.texts import takes
+    half = float(takes.ENTER_S)
+    spec = typing.cast(typing.Any, dict({'triggers': None, 'tag': None, 'pre_s': half, 'post_s': half, 'count': None,
+                                         'streams': None, 'every_s': None, 'file': None},
+                                        **{k: v for k, v in (spec or {}).items() if v is not None}))
+    try:
+        pre_s, post_s = float(spec['pre_s']), float(spec['post_s'])
+        every_s = None if spec['every_s'] is None else float(spec['every_s'])
+    except (TypeError, ValueError) as exc:
+        raise MachineError('gate window seconds must be numeric') from exc
+    if not (math.isfinite(pre_s) and math.isfinite(post_s)
+            and 0.0 <= pre_s <= GATE_MAX_WINDOW_S and 0.0 <= post_s <= GATE_MAX_WINDOW_S):
+        raise MachineError('gate pre_s and post_s must lie in [0, %g]' % GATE_MAX_WINDOW_S)
+    if every_s is not None and not (math.isfinite(every_s) and every_s > 0.0):
+        raise MachineError('gate every_s must be finite and positive')
+    spec['pre_s'], spec['post_s'], spec['every_s'] = pre_s, post_s, every_s
+    unknown = sorted(set(spec['streams'] or ()) - set(streams.NAMES))
+    if unknown:
+        raise MachineError('no stream %s; the robot\'s streams: %s' % (', '.join(unknown), ', '.join(streams.NAMES)))
+    return spec
+
+
 class Scope:
 
     """The robot's streams' rings and the gates armed on them, in its loop's thread; a writer's process."""
@@ -140,26 +167,7 @@ class Scope:
         """A gate of `spec` - {triggers, tag, pre_s, post_s, count, streams, every_s, file}, each optional - armed in
         the robot's session `s`; `told(notice)` hears it armed and each gate written. The gate's key."""
         from machine.rig import streams
-        from machine.texts import takes
-        from machine.errors import MachineError
-        half = float(takes.ENTER_S)
-        spec = typing.cast(typing.Any, dict({'triggers': None, 'tag': None, 'pre_s': half, 'post_s': half, 'count': None,
-                                             'streams': None, 'every_s': None, 'file': None},
-                                            **{k: v for k, v in (spec or {}).items() if v is not None}))
-        try:
-            pre_s, post_s = float(spec['pre_s']), float(spec['post_s'])
-            every_s = None if spec['every_s'] is None else float(spec['every_s'])
-        except (TypeError, ValueError) as exc:
-            raise MachineError('gate window seconds must be numeric') from exc
-        if not (math.isfinite(pre_s) and math.isfinite(post_s)
-                and 0.0 <= pre_s <= GATE_MAX_WINDOW_S and 0.0 <= post_s <= GATE_MAX_WINDOW_S):
-            raise MachineError('gate pre_s and post_s must lie in [0, %g]' % GATE_MAX_WINDOW_S)
-        if every_s is not None and not (math.isfinite(every_s) and every_s > 0.0):
-            raise MachineError('gate every_s must be finite and positive')
-        spec['pre_s'], spec['post_s'], spec['every_s'] = pre_s, post_s, every_s
-        unknown = sorted(set(spec['streams'] or ()) - set(streams.NAMES))
-        if unknown:
-            raise MachineError('no stream %s; the robot\'s streams: %s' % (', '.join(unknown), ', '.join(streams.NAMES)))
+        spec = _windowed(spec)
         key = next(self.keys)
         os.makedirs(CAPTURES, exist_ok=True)
         path = os.path.join(CAPTURES, (spec['file'] or '%s_%s' % (time.strftime('%Y%m%d_%H%M%S'),

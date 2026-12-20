@@ -8,7 +8,7 @@
 The wire is Modbus RTU (`machine.rig.rtu`) on RS485 at BAUD over a TCP socket per bus (`socket://`).
 Each pass broadcasts setpoints and polls each board; a board holds its setpoint by PD (`gains`)
 within its clamp (`limit`) as its envelope derates it, and its heat (`machine.body.heat`) steps every
-THERMAL_S. Shared state lives in `Block` (`FIELDS`).
+THERMAL_S. Shared state lives in `Block` (`machine.rig.bus_block`).
 """
 import collections
 import copy
@@ -18,32 +18,19 @@ import socket
 import subprocess
 import sys
 import time
-from contextlib import suppress
-from multiprocessing import resource_tracker, shared_memory
 from typing import Any
 
 from machine.body import heat, peripherals
 from machine.rig import rtu
 from machine.errors import MachineError
 from machine.rig import links
+from machine.rig.bus_block import Block
 
 _BUS = peripherals.bus()
 BAUD, TURN_S = _BUS['baud'], _BUS['turn_s']
 LOCKSTEP_S, THERMAL_S = _BUS['lockstep_s'], _BUS['thermal_s']
 SPIN_S, STALL_S = _BUS['spin_s'], _BUS['stall_s']
 THREADS_A_LIMB = _BUS['threads_a_limb']
-
-#: The block's fields: name, struct format, count - a number, or per joint (J) or bus (B).
-FIELDS = (('time', 'd', 1), ('seq', 'q', 1), ('epoch', 'q', 1), ('done', 'q', 'B'),
-          ('written', 'q', 'B'), ('sent', 'q', 'B'), ('free_at', 'd', 'B'), ('at', 'd', '2B'),
-          ('q', 'd', 'J'), ('qd', 'd', 'J'), ('limit', 'd', 'J'), ('ctrl', 'd', 'J'),
-          ('hold', 'd', 'J'), ('gains', 'd', '2J'), ('air', 'd', 'J'), ('rds', 'd', 'J'),
-          ('warm', 'd', 'J'), ('envelope', 'd', 1), ('drive', 'd', '6J'), ('rotor', 'd', 'J'),
-          ('delta', 'd', 'J'), ('delta_d', 'd', 'J'), ('ahead', 'd', 'J'), ('scale', 'd', 'J'),
-          ('emf', 'd', 'J'),
-          ('ohm', 'd', 'J'),
-          ('volts', 'd', 1), ('pair', 'd', 'J'), ('marked', 'q', 1),
-          ('backed', 'q', 1), ('back_to', 'q', 1))
 
 ACCEL_S = _BUS['accel_s']
 
@@ -63,12 +50,6 @@ def wire(count, baud=None, prop_s=0.0):
     return count * 10.0 / (baud or BAUD) + float(prop_s)
 
 
-def _count(spec, joints, buses):
-    if isinstance(spec, int):
-        return spec
-    return int(spec[:-1] or 1) * (joints if spec[-1] == 'J' else buses)
-
-
 def _exactly(sock, count):
     """`count` bytes from the socket."""
     chunks, got = [], 0
@@ -82,69 +63,6 @@ def _exactly(sock, count):
         chunks.append(chunk)
         got += len(chunk)
     return b''.join(chunks)
-
-
-class Block:
-
-    """The shared block, a memoryview a field: made by the world, opened by name in a process."""
-
-    time: Any
-    seq: Any
-    epoch: Any
-    done: Any
-    written: Any
-    sent: Any
-    free_at: Any
-    at: Any
-    q: Any
-    qd: Any
-    limit: Any
-    ctrl: Any
-    hold: Any
-    gains: Any
-
-    def __init__(self, joints, buses, name=None):
-        size = 8 * sum(_count(c, joints, buses) for _, _, c in FIELDS)
-        if name is None:
-            self.shm = shared_memory.SharedMemory(create=True, size=size)
-        else:
-            try:
-                self.shm = shared_memory.SharedMemory(name=name, track=False)
-            except TypeError:                 # before 3.13: unregistered by hand, or the
-                self.shm = shared_memory.SharedMemory(name=name)   # tracker unlinks at exit
-                if os.name != 'nt':
-                    resource_tracker.unregister(self.shm._name, 'shared_memory')
-        self.name, self.owner = self.shm.name, name is None
-        self.joints, self.buses, self.views = joints, buses, []
-        self._closed = False
-        try:
-            buf: Any = self.shm.buf
-            if name is None:
-                buf[:size] = bytes(size)
-            at = 0
-            for field, fmt, spec in FIELDS:
-                n = 8 * _count(spec, joints, buses)
-                view = buf[at:at + n].cast(fmt)
-                setattr(self, field, view)
-                self.views.append(view)
-                at += n
-        except BaseException:
-            self.close()
-            raise
-
-    def close(self):
-        if getattr(self, '_closed', False):
-            return
-        self._closed = True
-        for view in self.views:
-            view.release()
-        self.views = []
-        try:
-            self.shm.close()
-        finally:
-            if self.owner:
-                with suppress(FileNotFoundError):
-                    self.shm.unlink()
 
 
 # -- the process ---------------------------------------------------------------------------
@@ -241,10 +159,8 @@ class Segment:
                 self.mail.append((start, unit, gate))
                 self.free_at = start + wire(rtu.GATE_B if gate else rtu.REPLY_B, self.baud, self.prop_s)
 
-    def tick(self, now):
-        """A step at `now`: frames landed set the boards' targets, each board's PD writes its
-        torque within its clamp, its heat steps, polls landed are answered with the board's
-        state now and gate writes with their echoes."""
+    def _marks(self, now):
+        """A reset, a mark kept and a step back to one, where the host asked each since the last step."""
         b = self.block
         if b.epoch[0] != self.epoch:
             self.epoch = b.epoch[0]
@@ -258,23 +174,24 @@ class Segment:
             self.backed = b.backed[0]
             for k, v in zip(MARKED, copy.deepcopy(self.snaps[b.back_to[0]])):
                 setattr(self, k, v)
-        h = self.heat
-        self.hear()
-        while self.inbox and self.inbox[0][0] <= now:
-            at, setpoints = self.inbox.popleft()
-            for unit, mdeg in setpoints.items():
-                k = unit - 1
-                if not 0 <= k < len(self.indices):
-                    continue
-                v, span = math.radians(mdeg / 1000.0), at - self.set_at[k]
-                two = self.framed[k] and 1e-9 < span < 0.1
-                rate = (v - self.target[k]) / span if two else 0.0
-                self.accel[k] = (self.accel[k] + ((rate - self.rate[k]) / span - self.accel[k])
-                                 * min(1.0, span / ACCEL_S)) if two else 0.0
-                self.rate[k] = rate
-                self.target[k], self.set_at[k], self.framed[k] = v, at, True
-        # Each board's current asked, A, and its back-EMF, V: a pair's two drives each the
-        # first's share plus or less the second's.
+
+    def _landed(self, at, setpoints):
+        """A frame's `setpoints` landed at `at`: each board's target, its rate and its rate's between two frames."""
+        for unit, mdeg in setpoints.items():
+            k = unit - 1
+            if not 0 <= k < len(self.indices):
+                continue
+            v, span = math.radians(mdeg / 1000.0), at - self.set_at[k]
+            two = self.framed[k] and 1e-9 < span < 0.1
+            rate = (v - self.target[k]) / span if two else 0.0
+            self.accel[k] = (self.accel[k] + ((rate - self.rate[k]) / span - self.accel[k])
+                             * min(1.0, span / ACCEL_S)) if two else 0.0
+            self.rate[k] = rate
+            self.target[k], self.set_at[k], self.framed[k] = v, at, True
+
+    def _asked(self, now):
+        """Each board's current asked, A - None for one shorted -, and its back-EMF, V."""
+        b, h = self.block, self.heat
         ask: list[Any] = [None] * len(self.indices)
         emf = [0.0] * len(self.indices)
         for k, i in enumerate(self.indices):
@@ -295,6 +212,12 @@ class Segment:
             if b.warm[i] > 0.0:
                 h.warm(k, b.warm[i])
                 b.warm[i] = 0.0
+        return ask, emf
+
+    def _driven(self, ask, emf):
+        """The boards' torques as their currents, their supply and their envelope give them; a pair's two drives each the
+        first's share plus or less the second's."""
+        b, h = self.block, self.heat
         mixed = [(k, j) for k, j in self.pairs if ask[k] is not None and ask[j] is not None]
         top_a = [b.limit[i] / self.drives[k][0] for k, i in enumerate(self.indices)]
         for k, j in mixed:
@@ -318,12 +241,10 @@ class Segment:
             one, two = self.indices[k], self.indices[j]
             b.ctrl[one] = self.drives[k][0] * b.scale[one] * (got[k] + got[j]) / 2.0
             b.ctrl[two] = self.drives[j][0] * b.scale[two] * (got[k] - got[j]) / 2.0
-        if now - self.heat_at >= THERMAL_S - 1e-9:
-            h.envelope = b.envelope[0] > 0.0
-            h.step(now - self.heat_at, [b.air[i] for i in self.indices],
-                   [b.rds[i] for i in self.indices])
-            self.heat_at = now
-        out = b''
+
+    def _answered(self, now):
+        """The requests landed by `now` answered: a gate write done and echoed, a poll with the board's state now."""
+        b, h, out = self.block, self.heat, b''
         while self.mail and self.mail[0][0] <= now:
             _, unit, gate = self.mail.popleft()
             i, k = self.indices[unit - 1], unit - 1
@@ -339,6 +260,24 @@ class Segment:
         if out:
             self.sock.sendall(out)
             b.sent[self.link] += len(out)
+
+    def tick(self, now):
+        """A step at `now`: frames landed set the boards' targets, each board's PD writes its
+        torque within its clamp, its heat steps, polls landed are answered with the board's
+        state now and gate writes with their echoes."""
+        b = self.block
+        self._marks(now)
+        h = self.heat
+        self.hear()
+        while self.inbox and self.inbox[0][0] <= now:
+            self._landed(*self.inbox.popleft())
+        self._driven(*self._asked(now))
+        if now - self.heat_at >= THERMAL_S - 1e-9:
+            h.envelope = b.envelope[0] > 0.0
+            h.step(now - self.heat_at, [b.air[i] for i in self.indices],
+                   [b.rds[i] for i in self.indices])
+            self.heat_at = now
+        self._answered(now)
         b.free_at[self.link] = self.free_at
 
 

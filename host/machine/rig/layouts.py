@@ -75,27 +75,11 @@ def bus_layout_svg():
     return '\n'.join(head + rows + ['</svg>\n'])
 
 
-def software_layout_svg():
-    """Render the live 5-layer gynoid software systems engineering & real-time control architecture
-    as a deterministic SVG diagram for `docs/architecture/software_layout.svg`."""
+def _software_layers(law_hz, rate_khz, mbps):
+    """((a layer's title, its modules' cards (name, what it is, how, what it gives))) of the robot's stack: its law at `law_hz`,
+    its drives' loop at `rate_khz`, its buses at `mbps`."""
     from machine.law import latent, modal
-    from machine.process import sprung
-    from machine.aircraft import senses
-    law_hz = round(sprung.RATE_HZ / sprung.STACK_EVERY)
-    rate_khz = round(sprung.RATE_HZ / 1000.0)
-    mbps = round(BAUD / 1e6)
-    shared = (
-        ('#38bdf8', 'cmd / states  IPC (60 Hz)'),
-        ('#a78bfa', 'y_in[%d]     edge.SENSED' % SENSED),
-        ('#a78bfa', 'y[%d], fr[%d] modal.SENSED' % (modal.SENSED, modal.FRAME)),
-        ('#34d399', 'st[%d], tab  latent.STATE' % latent.STATE),
-        ('#34d399', 'out[%d]       latent.OUT' % latent.OUT),
-        ('#fbbf24', 'a[%d]         modal.ASK' % modal.ASK),
-        ('#fbbf24', 'got[qacc,tau] wrench.solve'),
-        ('#f472b6', 'eso[3,21]     %d kHz observer' % rate_khz),
-        ('#f472b6', '%dx RS485 RTU  %d Mbit/s SIL' % (len(LIMBS), mbps)),
-    )
-    layers = (
+    return (
         ('terminal, outer setpoint &amp; rig front door (60 Hz)', (
             (PAGE, 'humanoid_keys / WASDQE', 'chase &amp; orbit cam', 'out: twist, say, charge'),
             ('worker.py &amp; se2.heard', 'outer command -&gt; setpoint', 'asked, twist, heading, tab', 'zero inner mode strings'),
@@ -132,6 +116,29 @@ def software_layout_svg():
             ('Stand-In Emulator', 'world_libm.h (277 ns/step)', 'native:// &amp; emulator://', 'bit-identical telemetry'),
         )),
     )
+
+
+def software_layout_svg():
+    """Render the live 5-layer gynoid software systems engineering & real-time control architecture
+    as a deterministic SVG diagram for `docs/architecture/software_layout.svg`."""
+    from machine.law import latent, modal
+    from machine.process import sprung
+    from machine.aircraft import senses
+    law_hz = round(sprung.RATE_HZ / sprung.STACK_EVERY)
+    rate_khz = round(sprung.RATE_HZ / 1000.0)
+    mbps = round(BAUD / 1e6)
+    shared = (
+        ('#38bdf8', 'cmd / states  IPC (60 Hz)'),
+        ('#a78bfa', 'y_in[%d]     edge.SENSED' % SENSED),
+        ('#a78bfa', 'y[%d], fr[%d] modal.SENSED' % (modal.SENSED, modal.FRAME)),
+        ('#34d399', 'st[%d], tab  latent.STATE' % latent.STATE),
+        ('#34d399', 'out[%d]       latent.OUT' % latent.OUT),
+        ('#fbbf24', 'a[%d]         modal.ASK' % modal.ASK),
+        ('#fbbf24', 'got[qacc,tau] wrench.solve'),
+        ('#f472b6', 'eso[3,21]     %d kHz observer' % rate_khz),
+        ('#f472b6', '%dx RS485 RTU  %d Mbit/s SIL' % (len(LIMBS), mbps)),
+    )
+    layers = _software_layers(law_hz, rate_khz, mbps)
     head = [
         '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 685" width="100%" height="100%">',
         '<rect width="1280" height="685" rx="10" fill="#020617"/>',
