@@ -349,7 +349,7 @@ def test_a_wing_flapping_past_a_frame_is_not_smeared(report):
                                 gate=None, thrusts=None, line_=False, inset=None, see='shell', lens=1.0, posed_fn=og.posed, discs_fn=og.stroke_arcs,
                                 arrows_fn=lambda *_a: [], clock=k / 30.0)
     held = lit._mesh_hist[-1][4] if lit._mesh_hist else None
-    shell = np.asarray(og._posed(pose, rotors, False)[0], np.float32).reshape(-1, 3)[:frame]
+    shell = np.asarray(og.posed(pose, rotors, False)[0], np.float32).reshape(-1, 3)[:frame]
     smp = lit._mesh_hist[-1][10] if lit._mesh_hist else np.full((1, 3), np.inf, np.float32)
     inside = bool(((smp >= shell.min(0)) & (smp <= shell.max(0))).all())
     report.check("the blur's history the carapace's indices alone, its samples in the carapace",
