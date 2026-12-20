@@ -90,6 +90,7 @@ jobs:
       arch: ${{ steps.laid.outputs.arch }}
       seed: ${{ steps.laid.outputs.seed }}
       carry: ${{ steps.laid.outputs.carry }}
+      kinds: ${{ steps.laid.outputs.kinds }}
       probe: ${{ steps.laid.outputs.probe }}
     steps:
       - uses: actions/checkout@v7

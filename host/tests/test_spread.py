@@ -161,6 +161,10 @@ def test_a_machine_runs_what_the_gate_lays(report):
              '--on ${{ matrix.platform }} --seed ${{ needs.workflow.outputs.seed }} --part ${{ matrix.part }}/${{ matrix.n }}')
     report.check("gate.yml's matrices, seed and command lines off the plan", all(w in gate for w in wired),
                  [w for w in wired if w not in gate])
+    asked = set(re.findall(r'needs\.workflow\.outputs\.(\w+)', gate))
+    given = set(re.findall(r'^      (\w+): \$\{\{ steps\.laid\.outputs\.\1 \}\}$', gate, re.M))
+    report.check("every output of the workflow job a job reads is one it gives, every one it lays", asked <= given
+                 and set(laid) - {'jobs'} <= given, (asked - given, set(laid) - given))
     fewer = workflow.plan(10, '3.12', 'Release', 7)
     report.check('fewer machines fewer parts; one Python, both runs on it', fewer['jobs'] == 10 and len(fewer['host']) < len(laid['host'])
                  and {row['python'] for row in fewer['host'] + fewer['arch']} == {'3.12'}, fewer['jobs'])
