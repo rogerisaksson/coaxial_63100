@@ -107,8 +107,41 @@ def test_the_compile_builds_on_beside_a_page_at_the_lowest_priority(report):
                  len(tree) == 2 and low == [lowest] * 2 and back == [below] * 2, (low, back))
 
 
+def test_a_compile_stopped_under_its_reader(report):
+    """Leaving the terminal mid-compile: `compiling.stop` lets the run go and closes what `compiling.read`'s thread still
+    reads - the reader ends without a word -; lines that break off under a run no one stopped are told."""
+    from types import SimpleNamespace
+    from terminal import compiling
+
+    def ended(stopped):
+        """The fault `read` ends by where its lines break off, the run let go first where `stopped`."""
+        def lines():
+            yield 'a line of no step'
+            if stopped:
+                with compiling.LOCK:
+                    compiling.RUN[0] = None
+            raise ValueError('I/O operation on closed file')
+        run = SimpleNamespace(pid=0, stdout=lines(), poll=lambda: 0, wait=lambda: 0)
+        with compiling.LOCK:
+            compiling.RUN[0] = run
+        try:
+            compiling.read(run, [])
+        except ValueError as fault:
+            return str(fault)
+        return None
+
+    was = compiling.RUN[0]
+    try:
+        told = ended(True), ended(False)
+    finally:
+        with compiling.LOCK:
+            compiling.RUN[0] = was
+    report.check("a compile stopped ends its reader with no fault, one no one stopped tells it",
+                 told == (None, 'I/O operation on closed file'), told)
+
+
 ROSTER = (test_the_foreground_wakes_the_quieted_apps, test_a_quieted_app_is_lowered_and_set_back,
-          test_the_compile_builds_on_beside_a_page_at_the_lowest_priority)
+          test_the_compile_builds_on_beside_a_page_at_the_lowest_priority, test_a_compile_stopped_under_its_reader)
 
 
 def main(argv=None):

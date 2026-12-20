@@ -119,6 +119,10 @@ def read(run, behind):
                 STATE.pop(machine, None)
     try:
         warmed.told(run, step, done)
+    except ValueError:                      # `stop` closes what is read here: the end of a compile stopped, no fault
+        with LOCK:
+            if RUN[0] is run:
+                raise
     finally:
         with LOCK:
             if RUN[0] is run:
