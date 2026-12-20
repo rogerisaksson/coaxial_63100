@@ -238,6 +238,13 @@ def screws():
             [at(shield)], list(min(twins)[1:]) if twins else [])
 
 
+def _own(at):
+    """Whether a board laid about `at` (y, z, and where told its radius, m) is the model's own: a board of another
+    size has no model, and its sketch draws its disc."""
+    lib = mechatronics.library()['inverters']['coaxial_63100']
+    return _model() is not None and (len(at) < 3 or abs(at[2] - 0.5 * lib['disc_m']) < 1e-6)
+
+
 def _laid(x0, x1, at, back, turn):
     """(the map from the board's own frame to where it lies - between x0 and x1 about `at`, its bare side at `back`,
     turned `turn` rad -, +1 where its tall side stands toward +x, else -1)."""
@@ -301,7 +308,7 @@ def leads(x0, x1, at, back, turn=0.0, band_r=None):
     screw's head on it; its lead out of that barrel, over onto the band round the motor - `band_r` round outside,
     where told -, RUN_M along it and into the motor; [] with no model."""
     import numpy as np
-    if _model() is None:
+    if not _own(at):
         return []
     laid, way = _laid(x0, x1, at, back, turn)
     tris = []
@@ -331,7 +338,7 @@ def wired(x0, x1, at, back, turn, entry, outlet, lid, tee=False):
     with no model."""
     import numpy as np
     model = _model()
-    if model is None:
+    if model is None or not _own(at):
         return []
     laid, way = _laid(x0, x1, at, back, turn)
     _phases, pair, shield, serial = screws()
@@ -369,7 +376,7 @@ def placed(x0, x1, at, back, turn=0.0):
     """[(tri, colour)]: the board and its heatsink between x0 and x1 about `at` (y, z), its bare side at `back` (x0 or
     x1), turned `turn` rad about the axis (+y toward +z); None with no model, where the sketch draws its drum."""
     model = _model()
-    if model is None:
+    if model is None or not _own(at):
         return None
     c, shaded, _lam, _top = model
     laid, way = _laid(x0, x1, at, back, turn)

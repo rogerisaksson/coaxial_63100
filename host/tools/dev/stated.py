@@ -61,8 +61,9 @@ CEILING = {
     # searched for its own units among what its chest carries: where its drives stand is construction; 76: its
     # pelvis's yoke a frame of plates out of its room; 78: the frame's three prints solid; 84: how its pack's
     # brick of cells is laid - end to end, up, deep: how a pack is built is construction; 85: how thick its guards
-    # are printed, pads that take a blow
-    'machine/humanoids/gynoid_mesomorph_medium_bought.toml': 85,
+    # are printed, pads that take a blow; 87: its neck's and its head's boards the library's 70 mm one - which board
+    # a joint takes is a part chosen, and two of 100 mm have no place in its chest
+    'machine/humanoids/gynoid_mesomorph_medium_bought.toml': 87,
     'machine/humanoids/gynoid_mesomorph_medium_coax.toml': 175,
     'machine/humanoids/gynoid_mesomorph_medium_packs.toml': 2,
     'machine/humanoids/gynoid_mesomorph_medium_performance.toml': 9,

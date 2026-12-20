@@ -16,6 +16,7 @@ hose are `neck_hosed`'s.
 import argparse
 import functools
 import math
+from typing import Any
 import os
 import sys
 
@@ -158,14 +159,14 @@ def _bay():
     puck = [(tri, em.FRAME if colour in (em.SERVO, em.GEAR, em.OUTPUT) else colour)
             for tri, colour in drive['still'] + drive['ring']] + rim
     turn = cv.turned((-cv.edge(r_b, can + wall), 0.0))   # the head's board's lugs across from the neck's
-    twin = (boards.placed(front[0], front[1], (0.0, 0.0), front[1], turn)
+    twin = (boards.placed(front[0], front[1], (0.0, 0.0, r_b), front[1], turn)
             or em.drum(r_b, front[0], front[1], em.BOARD))
     clamp = cl.turned([(-CLAMP_M[0], tube + 1e-3 * kl.BOND, tube + CLAMP_M[1]),
                        (CLAMP_M[0], tube + 1e-3 * kl.BOND, tube + CLAMP_M[1])], 0.5 * math.pi)
     band = _put(clamp, (0.0, at[1], spine_z), ((0.0, 1.0, 0.0), (0.0, 0.0, 1.0), (1.0, 0.0, 0.0)))
     return {'bay': _put(puck + twin, at, BAY), 'bay clamp': band, 'bay guard': _put(drive['guard'], at, BAY),
             'bay lid': _put(drive['lid'], at, BAY),
-            'bay leads': _put(drive['leads'] + boards.leads(front[0], front[1], (0.0, 0.0), front[1], turn, can + wall),
+            'bay leads': _put(drive['leads'] + boards.leads(front[0], front[1], (0.0, 0.0, r_b), front[1], turn, can + wall),
                               at, BAY), **_shoulder_bay()}
 
 
@@ -242,7 +243,7 @@ def nodding():
     ring's hub and the printed crown on that: a cheek screwed to the plate, a floor, on the floor a band round the
     head's motor, slit behind and free of the floor either side of its slit -, the crown's shoe on the neck's
     band, the head's motor and its gearbox's housing."""
-    lay = nl.laid()
+    lay: dict[str, Any] = nl.laid()
     (ny, nz), (r0, r1, ring), (web0, web1), (c0, c1) = lay['neck'], lay['ring'], lay['web'], lay['cheek']
     (p0, _p1), out, yaw, head = lay['plate'], lay['band'][2], lay['yaw'], lay['head']
     plate = em._rounded(_plate(ring, p0 - ny), web0, web1, em.CARBON, axis=0, r=0.001) + _hub(web1, 1.0)

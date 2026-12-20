@@ -132,7 +132,7 @@ def drive(stack, wall, entry, far=None, travel=None, leave=0.0, come=None, throu
         pad, marks = cv.across(far, travel, r_b, band_r, entry if through else None)
         at = pad
     turn = cv.turned(at)
-    laid = (b0, b1, (0.0, 0.0), b1, turn)
+    laid = (b0, b1, (0.0, 0.0, r_b), b1, turn)
     leads = boards.leads(*laid, band_r) + boards.wired(*laid, entry, pad, b1 - face, not through)
     out = {'still': ((boards.placed(*laid) or em.drum(r_b, b0, b1, em.BOARD)) + em.drum(can, m0, m1, em.SERVO)
                      + em.drum(ring, g0, split, em.GEAR)),

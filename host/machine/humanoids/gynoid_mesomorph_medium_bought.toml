@@ -17,6 +17,13 @@ G4310 = ["elbow", "neck", "head"]
 P36_96 = ["spine", "spine_roll", "waist", "hip_yaw", "hip_roll", "hip", "knee", "ankle", "ankle_roll", "shoulder"]
 P40_57 = ["elbow", "neck", "head"]
 
+# The neck's and the head's boards the library's 70 mm one, 50 A, where every other joint's is the 100 mm: their
+# units are 57 mm round and draw a tenth of it, and their two boards ride the chest's tube between the trunk's
+# levers - two 100 mm boards under their guard stand 112 mm wide where the levers' faces pass 107 apart, and no
+# other place in the chest holds the pair of them.
+[drives.inverters]
+coaxial_63050 = ["neck", "head"]
+
 # The hip's roll through a slower pair, 2 where the stock's is 1.67: the roll is asked 224 N m at 11 rpm on a slope,
 # and its unit has 40 rpm there and 250 N m - speed to spare, torque and teeth none (its tooth's root 648 MPa of
 # 500). The pair's teeth are a module of 5 mm where the stock's are 4: the root within its steel, the pair's

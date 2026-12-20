@@ -315,7 +315,7 @@ ROWS = {
     'host/tools/render/mounting.py': {'reportUnusedImport': 2},
     'host/tools/render/neck_hosed.py': {'reportArgumentType': 26, 'reportAssignmentType': 2, 'reportCallIssue': 1, 'reportGeneralTypeIssues': 14, 'reportIndexIssue': 25, 'reportOperatorIssue': 35, 'reportPrivateUsage': 3},
     'host/tools/render/neck_laid.py': {'reportArgumentType': 35, 'reportAssignmentType': 2, 'reportCallIssue': 6, 'reportGeneralTypeIssues': 45, 'reportIndexIssue': 44, 'reportOperatorIssue': 26},
-    'host/tools/render/neck_mount.py': {'reportArgumentType': 16, 'reportAssignmentType': 19, 'reportCallIssue': 9, 'reportGeneralTypeIssues': 14, 'reportIndexIssue': 14, 'reportOperatorIssue': 23, 'reportPrivateUsage': 15},
+    'host/tools/render/neck_mount.py': {'reportArgumentType': 9, 'reportAssignmentType': 11, 'reportCallIssue': 5, 'reportGeneralTypeIssues': 7, 'reportIndexIssue': 7, 'reportOperatorIssue': 15, 'reportPrivateUsage': 15},
     'host/tools/render/pack_laid.py': {'reportGeneralTypeIssues': 3, 'reportOperatorIssue': 5, 'reportPrivateUsage': 3, 'reportUnusedVariable': 2},
     'host/tools/render/prints.py': {'reportArgumentType': 2, 'reportAssignmentType': 2, 'reportConstantRedefinition': 2, 'reportGeneralTypeIssues': 1, 'reportPrivateUsage': 7},
     'host/tools/render/rendershow.py': {'reportUnusedVariable': 1},
