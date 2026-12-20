@@ -478,15 +478,15 @@ static bool given_inputs(const given_t *c, PyObject *const *args, given_in_t *in
 
 /* The ask's last keys in reference order - settle, edge, strides, borne, rests, reclined, swing, fold - put where
  * `bad` so far is none: 0, or -1 on an error. */
-static int given_tail(int bad_in, PyObject *ask, const given_t *c, const double *a, double borne, double reclined,
-                      PyObject *swing, PyObject *fold)
+static int given_tail(int bad_in, PyObject *ask, const given_t *c, const double *a, double reclined, PyObject *swing,
+                      PyObject *fold)
 {
   int bad = bad_in;
 
   bad = (bad < 0) ? bad : given_put(ask, LK_SETTLE, quick_f64_copy2(&a[c->off[G_SETTLE]], 2, 6));
   bad = (bad < 0) ? bad : given_put(ask, LK_EDGE, quick_tuple2_f64(a[c->off[G_ED0]], a[c->off[G_ED0] + 1]));
   bad = (bad < 0) ? bad : given_put(ask, LK_STRIDES, PyFloat_FromDouble(a[c->off[G_STRIDES]]));
-  bad = (bad < 0) ? bad : given_put(ask, LK_BORNE, PyFloat_FromDouble(borne));
+  bad = (bad < 0) ? bad : given_put(ask, LK_BORNE, PyFloat_FromDouble(a[c->off[G_BORNE]]));
   bad = (bad < 0) ? bad : given_put(ask, LK_RESTS, quick_tuple2_f64(a[c->off[G_RS0]], a[c->off[G_RS0] + 1]));
   bad = (bad < 0) ? bad : given_put(ask, LK_RECLINED, PyFloat_FromDouble(reclined));
   bad = (bad < 0) ? bad : PyDict_SetItem(ask, quick_lk[LK_SWING], swing);
@@ -501,7 +501,6 @@ static PyObject *given_dict(const given_t *c, const given_in_t *in, PyObject *co
   const double     st1 = in->a[c->off[G_ST0] + 1];
   const double     lg0 = in->a[c->off[G_LG0]];
   const double     lg1 = in->a[c->off[G_LG0] + 1];
-  const double     borne = in->a[c->off[G_BORNE]];
   const double     bend_rate = in->a[c->off[G_BEND_RATE]];
   const bool       fs[2] = {(st0 < 0.5) && (lg0 < 0.5), (st1 < 0.5) && (lg1 < 0.5)};
   const double     sts[2] = {st0, st1};
@@ -526,7 +525,7 @@ static PyObject *given_dict(const given_t *c, const given_in_t *in, PyObject *co
     bad = (bad < 0) ? bad
                     : given_put(ask, LK_KNEE_RATE,
                                 quick_tuple2_f64(in->bend[in->k0] * bend_rate, in->bend[in->k1] * bend_rate));
-    bad = given_tail(bad, ask, c, a, borne, reclined, swing, fold);
+    bad = given_tail(bad, ask, c, a, reclined, swing, fold);
   }
   Py_XDECREF(t_turns);
   Py_XDECREF(swing);
