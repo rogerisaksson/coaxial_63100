@@ -63,20 +63,34 @@ tic-toc, roll, full tilt, burn, land).
   truth, 1.50 on the instruments; 1.32-1.64 in ten gusty seeds, 0.80-1.90 with
   the air and the ground at the floor, the check 2.0.
 - Each two-drive craft flies a headroom sphere and race card derived per craft
-  (`course.craft_sphere`, `course.craft_card`, `course.HELI_WAYS`,
-  `course.ORNI_WAYS`): bench headroom less peak weather drag and outer tracking
-  reserve gives 2.70 g for the helicopter (`inflow_v0 = 15.46 m/s`,
-  `swing = 0.274 s`) and 3.05 g for the ornithopter (`inflow_v0 = 12.21 m/s`,
-  `swing = 0.225 s`, 4-wing `_wing_cda()`), with per-craft prefilter plus PD
-  lead (`lag_of` from `SO3['smooth_pole_base'] + SO3['smooth_pole_boost']`) and
-  dynamic `course_sphere(have)` derating on the live page. Both complete 49/49
-  ideal winds (still, 12 kept and all 36 turbulent seeds) and 13/13 live
-  two-board flights (bench, stuffy, 60 % pack, kept winds and 6 turbulent) with
-  0 strikes (18.24 / 18.06 s heli, mean cyclic step 0.033, SOA <= 0.694; 18.08 /
-  17.88 s orni, mean cyclic step 0.027, SOA <= 0.839); each page draws a
-  distinct line (`quad.flight.ways`).
-- A stage's change, measured on the stunt cards calm at 120 Hz and on gusty
-  seeds 1-12 (the plan at 50 Hz, the step at 500 Hz, as the page flies): the
+  (`course.craft_sphere`, `course.craft_card`) on crossings whole and its own
+  (`course.HELI_WAYS`, `course.ORNI_WAYS`: turn, tension, across, up - no
+  craft's line moves another's). The ornithopter's bench headroom less peak
+  weather drag and outer tracking reserve gives 2.90 g, under the 3.05 g its
+  crossings hold on (`inflow_v0 = 12.21 m/s`). The helicopter's head leaves
+  11.3 g and its crossings hold on 8 g (`HELI_WAYS_G`): two laps in 20.5 s on
+  the law, 19.5 s on its two boards at 68 A, whole in 12 gusty and 12 turbulent
+  airs (`tools/sim/craft_laps.py`); 9 g struck gate 14 in two turbulent airs of
+  twelve, 10 g in every one. Two bounds laid for a weaker head held it to
+  2.70 g: the smooth target's pole, rate and acceleration (now as quick as each
+  rotor craft's own attitude loop, `kit.quick`: 1.85 the helicopter's, 1.22
+  the ornithopter's, the aerobat's as laid), and the dive's thrust axis held
+  19 degrees past level (`dive_tilt_share`, now 45: the helicopter came 2.4 m
+  high into gate 7's 10 m dive in turbulent air). The ornithopter laps in 38 s
+  on both, whole 24 of 24. Moving each crossing against the craft's miss of
+  its gate's middle lost flights that were whole (6.5 g: 8 of 8 to none).
+- The helicopter's card is a 3D machine's (`flights/helicopter.lisp`, the
+  blocks `heli_3d_*` in `kinematics.lisp`): flips and rolls at three turns a
+  second (2 280 deg/s at the most), the tic-toc at 2.5 Hz ended on its old
+  phase (1 200 deg/s; ended mid swing the piro-flip after it lost 0.8 m), the
+  funnel at 10 m/s round 3 m, the sweep at its own speed (21.6 m/s), figures on
+  one deck at 1.5 m and the double turns at 3 m - under 0.9 m the law bounds
+  the lean by the disc's rim over the floor, and the quad's figures at
+  0.3-0.75 m were why the helicopter's looked slow. On its boards the card
+  takes 42.0 s where 54.5, 84 A at the most, nothing struck.
+- A stage's change, measured on the smooth target as laid (before `kit.quick`)
+  on the stunt cards calm at 120 Hz and on gusty seeds 1-12 (the plan at
+  50 Hz, the step at 500 Hz, as the page flies): the
   heading filter stepped its acceleration from 0 to its most in a tick and the
   torques took the step whole - the tail 0.28-0.39 at home, funnel and poise.
   Fed forward at each axis's own jerk (`solved.jerk`: the drive's moment slew

@@ -18,6 +18,10 @@
   (use vertical_climb_brake)
   (use orbit_circle)
   (use heli_tictoc_oscillator)
-  (use hold_tolerances))
+  (use hold_tolerances)
+  (use heli_3d_orbit)
+  (use heli_3d_climb)
+  (use heli_3d_lean)
+  (use heli_3d_tictoc))
 
 (include "flights/helicopter.lisp")

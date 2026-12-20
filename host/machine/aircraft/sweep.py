@@ -74,13 +74,20 @@ def track():
     return smoothed(course.laid([(x, h, z) for a, across, h in points for x, z in [airfield.placed(a, across)]], []))
 
 
-def row(route, now):
-    """The sweep's row for now (`aerobatics.fly`'s giver): its line flown once (`course.flown`),
-    `swept` at its end."""
-    return course.flown(route, track(), 1, 'swept', SPEED_M_S)
+def row(route, now, most_m_s=SPEED_M_S):
+    """The sweep's row for now (`aerobatics.fly`'s giver): its line flown once (`course.flown`) no faster
+    than `most_m_s`, `swept` at its end."""
+    return course.flown(route, track(), 1, 'swept', most_m_s)
 
 
-def opened(card):
-    """`card` swept past the spectator (`row`) after its lift."""
+@functools.lru_cache(maxsize=None)
+def _rowed(most_m_s):
+    """`row` no faster than `most_m_s`: one giver a speed, so cards of one sweep are equal."""
+    return functools.partial(row, most_m_s=most_m_s)
+
+
+def opened(card, most_m_s=SPEED_M_S):
+    """`card` swept past the spectator (`row`) after its lift, no faster than `most_m_s`: SPEED_M_S the
+    quad's, a craft of more pull its own."""
     lift = [figure[0] for figure in card].index('lift') + 1
-    return card[:lift] + (('sweep', row, 0.0, 0.0, 'swept'),) + card[lift:]
+    return card[:lift] + (('sweep', _rowed(most_m_s), 0.0, 0.0, 'swept'),) + card[lift:]

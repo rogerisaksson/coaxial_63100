@@ -98,14 +98,30 @@
   (task_constraints
     (limit_vertical_ascent 12.0m)))
 
+; The helicopter's own bases, a 3D machine's: room under the disc to lean whole, its paces its pull's.
+(defstunt hover
+  (base hover) (height 1.5m) (pace 12.0m_s) (lean 30.0m_s2))
+
+(defstunt orbit
+  (base hover) (height 2.0m) (slide ORBIT_SPEED) (turn FUNNEL_TURN_DEG_S) (home 0.0))
+
+(defstunt high
+  (base hover) (height 1.5m))
+
+(defstunt catch
+  (base high) (lean 8.0m_s2))
+
+(defstunt catch_high
+  (base catch) (height 3.0m))
+
 (defstunt pirouette
   (base hover) (turn PIRO_TURN_DEG_S))
 
 (defstunt funnel
-  (base orbit) (height 0.4m) (slide 3.0m_s) (turn FUNNEL_TURN_DEG_S))
+  (base orbit) (height 2.0m) (slide ORBIT_SPEED) (turn FUNNEL_TURN_DEG_S))
 
 (defstunt spiral
-  (base funnel) (height 1.5m) (pace 2.0m_s))
+  (base funnel) (height 3.0m))
 
 (defstunt flip_in
   (base high) (flip -0.5) (nose -1.0))
@@ -118,49 +134,49 @@
   (base high) (nose -1.0) (height 0.2m))
 
 (defstunt inv_piro
-  (base inverted) (turn PIRO_TURN_DEG_S) (height 0.95m))
+  (base inverted) (turn PIRO_TURN_DEG_S) (height 1.5m) (pace 4.0m_s))
 
 (defstunt tictoc
-  (base high) (nose -2.0) (height 0.95m))
+  (base high) (nose -2.0) (height 1.5m))
 
 (defstunt piro_flip
-  (base high) (flip -1.6) (turn PIRO_TURN_DEG_S) (height 0.95m))
+  (base high) (flip -1.6) (turn PIRO_TURN_DEG_S) (height 1.5m))
 
-; The head at a 3D machine's speed turns the figures at its pace: a roll in half a second, two turns in one.
+; The head at a 3D machine's speed turns the figures at its pace: three turns a second, a roll in a third of one.
 (defstunt snap_roll
-  (base high) (roll 2.0))
+  (base high) (roll 3.0))
 
 (defstunt snap_double_flip
-  (base high) (height 1.5m) (flip -2.0))
+  (base high) (height 3.0m) (flip -3.0))
 
 (defstunt snap_double_roll
-  (base high) (height 1.5m) (roll 2.0))
+  (base high) (height 3.0m) (roll 3.0))
 
 (defroutine helicopter_3d
   (stage idle (stunt down) (duration 2.0s) (ramp 0.0s) (gate fit))
   (stage spool (stunt pressed) (duration 2.5s) (ramp 2.5s))
-  (stage lift (stunt launch) (duration 3.0s) (ramp 0.0s))
-  (stage hover (stunt hover) (duration 1.2s) (ramp 0.0s))
+  (stage lift (stunt launch) (duration 1.0s) (ramp 0.0s))
+  (stage hover (stunt hover) (duration 0.4s) (ramp 0.0s) (gate held))
   (stage pirouette (stunt pirouette) (duration 1.5s) (ramp 0.5s))
-  (stage poise (stunt hover) (duration 0.8s) (ramp 0.5s))
+  (stage poise (stunt hover) (duration 0.3s) (ramp 0.3s))
   (stage funnel (stunt funnel) (duration LAP_S) (ramp 1.0s))
   (stage spiral (stunt spiral) (duration LAP_S) (ramp 1.0s))
   (stage home (stunt catch) (duration 1.8s) (ramp 1.2s) (gate held))
   (stage flip (stunt snap_in) (duration 0.25s) (ramp 0.0s))
-  (stage inverted (stunt inverted) (duration 1.2s) (ramp 0.0s))
+  (stage inverted (stunt inverted) (duration 0.5s) (ramp 0.0s) (gate held))
   (stage piro-inv (stunt inv_piro) (duration 1.5s) (ramp 0.0s))
-  (stage tic-toc (stunt tictoc) (duration 2.0s) (ramp 0.0s))
+  (stage tic-toc (stunt tictoc) (duration 1.8s) (ramp 0.0s))
   (stage piro-flip (stunt piro_flip) (duration 0.625s) (ramp 0.0s))
-  (stage catch (stunt catch) (duration 0.6s) (ramp 0.0s) (gate held))
-  (stage roll (stunt snap_roll) (duration 0.5s) (ramp 0.0s))
-  (stage catch (stunt catch_high) (duration 0.6s) (ramp 0.0s) (gate held))
-  (stage double-flip (stunt snap_double_flip) (duration 1.0s) (ramp 0.0s))
-  (stage catch (stunt catch_high) (duration 0.6s) (ramp 0.0s) (gate held))
-  (stage double-roll (stunt snap_double_roll) (duration 1.0s) (ramp 0.0s))
-  (stage catch (stunt catch) (duration 0.6s) (ramp 0.0s) (gate held))
-  (stage level (stunt hover) (duration 2.0s) (ramp 1.5s) (gate held))
+  (stage catch (stunt catch) (duration 0.3s) (ramp 0.0s) (gate held))
+  (stage roll (stunt snap_roll) (duration 0.333s) (ramp 0.0s))
+  (stage catch (stunt catch_high) (duration 0.3s) (ramp 0.0s) (gate held))
+  (stage double-flip (stunt snap_double_flip) (duration 0.667s) (ramp 0.0s))
+  (stage catch (stunt catch_high) (duration 0.3s) (ramp 0.0s) (gate held))
+  (stage double-roll (stunt snap_double_roll) (duration 0.667s) (ramp 0.0s))
+  (stage catch (stunt catch) (duration 0.3s) (ramp 0.0s) (gate held))
+  (stage level (stunt hover) (duration 0.6s) (ramp 0.5s) (gate held))
   (stage full_tilt (stunt sky) (duration 1.4s) (ramp 0.0s))
   (stage burn (stunt stop) (duration 0.0s) (ramp 0.0s) (gate held))
-  (stage hold (stunt stop) (duration 1.5s) (ramp 0.0s))
+  (stage hold (stunt stop) (duration 0.3s) (ramp 0.0s))
   (stage descend (stunt over) (duration 1.5s) (ramp 1.5s) (gate held))
-  (stage land (stunt pressed) (duration 3.0s) (ramp 3.0s)))
+  (stage land (stunt pressed) (duration 1.5s) (ramp 1.5s)))

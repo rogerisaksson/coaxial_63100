@@ -1,5 +1,6 @@
-"""The picture in the viewport's corner: its frame, the robot's eyes' labels, the quad's camera on its gimbal; the
-atlas's leaves in panels on its viewport."""
+"""The picture in the viewport's corner: its frame, the eyes' labels, the quad's gimbal camera.
+
+The atlas's leaves in panels on its viewport with it."""
 import math
 import sys
 
@@ -183,7 +184,7 @@ def test_figures_are_watched_from_beside_the_field(report):
     report.check('all four aircraft run their own warm-ups before their course, the three on rotors '
                  'swept past the spectator first, each rotary craft on its own dedicated line',
                  quad_flown.CARD == sweep.opened(aerobatics.CARD) + course.CARD
-                 and heli_flown.CARD == sweep.opened(helicopter.CARD) + helicopter.COURSE_CARD
+                 and heli_flown.CARD == sweep.opened(helicopter.CARD, helicopter.COURSE_PITCH) + helicopter.COURSE_CARD
                  and orni_flown.CARD == sweep.opened(ornithopter.CARD) + ornithopter.COURSE_CARD
                  and aero_flown.CARD == aerobat.CARD + airfield.CARD)
     chased = {name: [quad_flown.lined({'card': card, 'row': k}) for k in range(len(card))] == [
