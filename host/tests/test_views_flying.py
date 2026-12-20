@@ -4,6 +4,7 @@ import sys
 from tools.dev.focus import chosen
 from sleepers_kit import EVEN_S, LEFT_S, beat_of, slept
 from views_kit import Report
+from machine import sown
 
 
 def test_the_flight_apart_keeps_to_what_is_shown(report):
@@ -122,7 +123,7 @@ def test_the_frames_leave_on_their_beat(report):
 
     def draw():
         drawn.append(beats.drawn_at())
-        asked = dice.uniform(0.02, 0.045)
+        asked = sown.uniform(dice, 0.02, 0.045)
         began = time.perf_counter()
         time.sleep(asked)
         ended = time.perf_counter()
@@ -424,7 +425,7 @@ def test_boards_armed_side_by_side_wait_for_those_armed(report):
     class Stub:
         """A flight's arming that waits at both barriers, as Renode's boards do."""
         @staticmethod
-        def arm(rig, rotor_m=None, go=None, stood=None):
+        def arm(rig, rotor_m=None, go=lambda: None, stood=lambda: None):
             stood()
             go()
             return {'rig': rig}

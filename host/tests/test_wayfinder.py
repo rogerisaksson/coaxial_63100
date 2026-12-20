@@ -6,6 +6,7 @@ import sys
 
 from tools.dev.focus import chosen
 from gynoid_kit import Report
+from machine import sown
 
 
 def test_the_wayfinder_gauges_the_robots_way(report):
@@ -35,11 +36,11 @@ def test_the_wayfinder_gauges_the_robots_way(report):
     rng, off, counts = np.random.default_rng(7), 0, {}
     for n in (0, 1, 3, 5, 12, 64, 65, 107):
         turn = np.linalg.qr(rng.normal(size=(n, 3, 3)))[0]
-        props = [('wood', c, h, r) for c, h, r in zip(rng.uniform(-3.0, 3.0, (n, 3)), rng.uniform(0.05, 0.8, (n, 3)), turn)]
+        props = [('wood', c, h, r) for c, h, r in zip(sown.uniform(rng, -3.0, 3.0, (n, 3)), sown.uniform(rng, 0.05, 0.8, (n, 3)), turn)]
         laid, plain = schema.room(props), [np.array([p[k] for p in props], float).reshape(shape)
                                            for k, shape in ((1, (-1, 3)), (2, (-1, 3)), (3, (-1, 3, 3)))]
         counts[n] = len(laid['centre'])
-        for at in rng.uniform(-3.0, 3.0, (24, 2)):
+        for at in sown.uniform(rng, -3.0, 3.0, (24, 2)):
             way = rng.normal(size=2)
             way /= np.linalg.norm(way)
             a, b = (float(w.gap(c, h, r, at, way, 0.0, w.NOMINAL)) for c, h, r in ((laid['centre'], laid['half'], laid['R']), plain))

@@ -24,6 +24,7 @@ import random
 import sys
 import traceback
 from typing import Any
+from machine import sown
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 
@@ -46,8 +47,8 @@ def script(seed, seconds):
     rng, out, t = random.Random(seed), [], 0.0
     while t < seconds:
         word = 'f' if rng.random() < ERRANDS else rng.choice(WORDS)
-        held = rng.uniform(*HELD_S) if word != 'f' else 0.1
-        out += [(word, held), ('', rng.uniform(*PAUSE_S) if word != 'f' else ERRAND_S)]
+        held = sown.uniform(rng, *HELD_S) if word != 'f' else 0.1
+        out += [(word, held), ('', sown.uniform(rng, *PAUSE_S) if word != 'f' else ERRAND_S)]
         t += held + out[-1][1]
     return out
 

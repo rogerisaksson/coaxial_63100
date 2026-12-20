@@ -19,6 +19,7 @@ import math
 import random
 
 from machine.aircraft import compile as aircraft_compile, ins
+from machine import sown
 
 _INS = aircraft_compile.part('instruments')
 
@@ -67,7 +68,7 @@ def eyes(seed=1, lose=True):
     dice = random.Random(seed)
     return {'dice': dice, 't': 0.0, 'p': [0.0] * 3, 'nav': ins.laid(dice), 'was': None,
             'hist': collections.deque(), 'fixes': collections.deque(), 'gnss': 0.0, 'star': 0.0,
-            'lost': False, 'until': dice.uniform(*OUTAGE_JITTER) * LOSE_S if lose else math.inf,
+            'lost': False, 'until': sown.uniform(dice, *OUTAGE_JITTER) * LOSE_S if lose else math.inf,
             'seen': None}
 
 
@@ -92,7 +93,7 @@ def _signalled(eyes, t):
     dice = eyes['dice']
     if t >= eyes['until']:
         eyes['lost'] = not eyes['lost']
-        eyes['until'] = t + (dice.uniform(*LOST_S) if eyes['lost'] else dice.uniform(*OUTAGE_JITTER) * LOSE_S)
+        eyes['until'] = t + (sown.uniform(dice, *LOST_S) if eyes['lost'] else sown.uniform(dice, *OUTAGE_JITTER) * LOSE_S)
 
 
 def _taken(eyes, t):

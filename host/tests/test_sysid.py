@@ -14,6 +14,7 @@ from tools.dev.focus import chosen
 from gynoid_kit import Report
 from machine.body import mjcf
 from machine.world import physics
+from machine import sown
 
 mjcf.STAND = 1.0
 
@@ -50,12 +51,12 @@ def _off(world, c, seed, keep=False):
     armature and friction drawn apart; `keep` its state through the constants laid anew."""
     m, rng = world.model, np.random.default_rng(seed)
     for body in c['lay']['bodies']:
-        m.body_mass[body] *= rng.uniform(1.0 - OFF, 1.0 + OFF)
-        m.body_inertia[body] *= rng.uniform(1.0 - OFF, 1.0 + OFF, 3)
-        m.body_ipos[body] *= rng.uniform(1.0 - OFF, 1.0 + OFF, 3)
+        m.body_mass[body] *= sown.uniform(rng, 1.0 - OFF, 1.0 + OFF)
+        m.body_inertia[body] *= sown.uniform(rng, 1.0 - OFF, 1.0 + OFF, 3)
+        m.body_ipos[body] *= sown.uniform(rng, 1.0 - OFF, 1.0 + OFF, 3)
     for d in c['body'].act:
         for arr in (m.dof_armature, m.dof_damping, m.dof_frictionloss):
-            arr[d] *= rng.uniform(1.0 - OFF, 1.0 + OFF)
+            arr[d] *= sown.uniform(rng, 1.0 - OFF, 1.0 + OFF)
     qpos, qvel = world.data.qpos.copy(), world.data.qvel.copy()
     world._mj.mj_setConst(m, world.data)
     if keep:
@@ -73,7 +74,7 @@ def _states(b, rng):
     for j in range(m.njnt):
         if m.jnt_type[j] == mj.mjtJoint.mjJNT_HINGE:
             lo, hi = m.jnt_range[j] if m.jnt_limited[j] else (-1.5, 1.5)
-            qpos[:, m.jnt_qposadr[j]] = rng.uniform(lo, hi, STATES)
+            qpos[:, m.jnt_qposadr[j]] = sown.uniform(rng, lo, hi, STATES)
     return qpos, qvel, qacc
 
 

@@ -7,6 +7,7 @@ import random
 from coaxial.draw import ascii3d
 from coaxial.graphics import mesh
 from machine.rig import ansi
+from machine import sown
 
 #: The board, in units of its own outer radius: 100 mm across, a 10 mm bore
 #: through the middle, 1.6 mm thick. Proportions, not a measurement - the
@@ -202,8 +203,8 @@ def _passives(count=26, seed=63100):
     out = []
 
     while len(out) < count:
-        phi = rng.uniform(0.0, 360.0)
-        r = rng.uniform(BORE + 0.10, OUTER - 0.06)
+        phi = sown.uniform(rng, 0.0, 360.0)
+        r = sown.uniform(rng, BORE + 0.10, OUTER - 0.06)
         clear = True
         for tphi, tr, tdr, tdphi in taken:
             delta = abs((phi - tphi + 180.0) % 360.0 - 180.0)

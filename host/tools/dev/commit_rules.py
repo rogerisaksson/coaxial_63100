@@ -10,8 +10,9 @@ import ast
 import os
 
 from tools.dev import (
-    doc_names, enrolled, hang_static, hot_numpy, hot_static, leak_static, magic_static, measured, module_names, named,
-    once, schemes, suite_names, token_budget)
+    doc_names, enrolled, fused, hang_static, hot_numpy, hot_static, leak_static, magic_static, measured,
+    module_names, named, once, schemes, suite_names, token_budget,
+)
 from tools.dev.host_map import brief
 
 #: How to take a file of each kind under the budget.
@@ -112,6 +113,12 @@ def _once(items):
                   '(tools/dev/once.py)', ['%s:%d %s = %r, as %s' % row for row in again])
 
 
+def _sown(items):
+    return listed("a generator's own uniform, whose bits part on macOS - draw it with machine.sown.uniform(rng, "
+                  'low, high, size) (tools/dev/fused.py)',
+                  ['%s:%d %s.uniform' % row for row in fused.finds((p, text) for p, _t, text in items)])
+
+
 def _suites(items):
     bare = ['%s:%d %r' % row for row in suite_names.finds((p, text) for p, _t, text in items)]
     laid = any(p.startswith(suite_names.LAYS) for p, _t, _x in items) and suite_names.stale()
@@ -126,7 +133,7 @@ def _schemes(items):
 
 #: The rules on how a text is written and how long it is; they and the rest on the staged texts, in the order told.
 SAID = (_briefs, _english, budget, _named)
-TEXTS = (*SAID, _once, _suites, _schemes, _waits, _hot, _leaks)
+TEXTS = (*SAID, _once, _suites, _schemes, _waits, _hot, _leaks, _sown)
 #: The rules on what the index adds to its commit, each with what to do where one bites.
 TREES = (
     (hot_numpy.staged_hits, 'array work the interpreter runs in a loop - write it in its C core, or have it compiled by '

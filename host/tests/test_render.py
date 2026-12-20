@@ -26,6 +26,7 @@ from render_stereo_kit import (
     test_stereotypes, test_the_decimate_keeps_the_bore,
     test_the_preload_is_adopted,
 )
+from machine import sown
 
 WIDTH, HEIGHT = 100, 50
 
@@ -301,7 +302,7 @@ def test_round2_raster_tls_bounds_and_ui_guards(report):
     cam = {'width': 32, 'height': 24, 'distance': 4.0, 'scale': 40.0, 'cx': 16.0, 'cy': 12.0, 'aspect': 0.5}
     m = np.eye(3, dtype=np.float64).ravel()
     ctr = np.zeros(3, dtype=np.float64)
-    big_p = np.random.default_rng(7).uniform(-0.8, 0.8, (12000, 3))
+    big_p = sown.uniform(np.random.default_rng(7), -0.8, 0.8, (12000, 3))
     big_n = np.tile([0.0, 0.0, 1.0], (12000, 1))
     big_u = np.zeros((12000, 2))
     big_m = np.zeros(12000, dtype=np.uint32)

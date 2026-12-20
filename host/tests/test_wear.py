@@ -16,6 +16,7 @@ from tools.dev.focus import chosen
 from gynoid_kit import Report
 from machine.body import mjcf
 from machine.world import physics
+from machine import sown
 
 #: The robot's walk's phases, s: as built, carrying LOAD_KG in its left hand, then - from a wear
 #: window's start (`wear.WINDOW_S`), WORN_S its windows whole - a knee's friction FRICTION_X, a hip's torque
@@ -257,7 +258,7 @@ def test_the_campaign_kernels_in_c_are_python_s(report):
     ys[:, edge.QUAT] = quat / np.linalg.norm(quat, axis=1, keepdims=True)
     ys[:, edge.GYRO] = rng.normal(size=(len(ys), 3))
     ys[:, edge.ACCEL] = rng.normal(size=(len(ys), 3))
-    ys[:, edge.Q] = rng.uniform(-1.8, 1.8, size=(len(ys), edge.Q.stop - edge.Q.start))
+    ys[:, edge.Q] = sown.uniform(rng, -1.8, 1.8, size=(len(ys), edge.Q.stop - edge.Q.start))
     ys[:, edge.QD] = rng.normal(size=(len(ys), edge.QD.stop - edge.QD.start))
     got_hit = identify.self_hit(lay, ys, edge.QUAT.start, edge.Q.start)
     want_hit = campaign.self_hit_py(lay, ys)

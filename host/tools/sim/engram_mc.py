@@ -29,6 +29,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspa
 from tools.dev import arithmetic
 from tools.sim.engram_scenes import (SCENES, apply_wobble, eval_bed, eval_chair, eval_crouch,
                                      eval_turn, setup_checkpoint, worker_init)
+from machine import sown
 
 arithmetic.hold()
 
@@ -213,7 +214,7 @@ def _wobble_samples(samples, seed):
     if samples == 3:
         return (-TRIPLE_RAD, 0.0, TRIPLE_RAD)
     rng = random.Random(seed)
-    return tuple([0.0] + [round(rng.uniform(-SPREAD_RAD, SPREAD_RAD), 4) for _ in range(samples - 1)])
+    return tuple([0.0] + [round(sown.uniform(rng, -SPREAD_RAD, SPREAD_RAD), 4) for _ in range(samples - 1)])
 
 
 def _swept(tasks, workers):

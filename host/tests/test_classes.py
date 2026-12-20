@@ -18,6 +18,7 @@ import numpy as np
 
 from tools.dev.focus import chosen
 from gynoid_kit import Report
+from machine import sown
 
 #: The draws' looks and their seed.
 LOOKS, SEED = 400, 29
@@ -29,7 +30,7 @@ KINDS = ('wood', 'timber', 'stone', 'glass', 'bed', 'door', 'lamp', 'lit', 'rail
 def _turn(rng, upright):
     """A box's turn: upright, or any way."""
     if upright:
-        yaw = rng.uniform(-math.pi, math.pi)
+        yaw = sown.uniform(rng, -math.pi, math.pi)
         c, s = math.cos(yaw), math.sin(yaw)
         return np.array([[c, 0.0, s], [0.0, 1.0, 0.0], [-s, 0.0, c]])
     q, _r = np.linalg.qr(rng.standard_normal((3, 3)))
@@ -45,7 +46,7 @@ def _house(rng, things, x0, z0):
     and a platform sunk by it, stairs up to a platform at its side."""
     from machine.eyes import classes
     from machine.eyes.voxels import CELL_M
-    w, d, h = rng.uniform(2.0, 4.0), rng.uniform(2.0, 4.0), rng.uniform(1.0, 1.4)
+    w, d, h = sown.uniform(rng, 2.0, 4.0), sown.uniform(rng, 2.0, 4.0), sown.uniform(rng, 1.0, 1.4)
     things.append(_box('stone', x0, 0.0, z0, 0.5 * w, 0.02, 0.5 * d))
     for sx, sz, hx, hz in ((1, 0, 0.04, 0.5 * d), (-1, 0, 0.04, 0.5 * d), (0, 1, 0.5 * w, 0.04), (0, -1, 0.5 * w, 0.04)):
         things.append(_box('timber', x0 + sx * 0.5 * w, h, z0 + sz * 0.5 * d, hx, h, hz))
@@ -64,7 +65,7 @@ def _house(rng, things, x0, z0):
 def _seat(rng, things, x, z, kind):
     """A seat of `kind` at (x, z): its top, four legs, a back where it has one, as a look sees them in pieces."""
     from machine.eyes import classes
-    top, hx, hz = rng.uniform(*classes.SEAT), rng.uniform(0.22, 0.5), rng.uniform(0.22, 0.5)
+    top, hx, hz = sown.uniform(rng, *classes.SEAT), sown.uniform(rng, 0.22, 0.5), sown.uniform(rng, 0.22, 0.5)
     if kind in ('sofa', 'bench'):
         hx = 2.2 * max(hz, 0.5 * classes.STANCE)
     things.append(_box(kind, x, top - 0.03, z, hx, 0.03, hz))
@@ -81,17 +82,17 @@ def _drawn(rng):
     from machine.eyes import classes
     things = []
     for k in range(int(rng.integers(1, 3))):
-        _house(rng, things, rng.uniform(-6, 6), rng.uniform(-6, 6) + 8.0 * k)
+        _house(rng, things, sown.uniform(rng, -6, 6), sown.uniform(rng, -6, 6) + 8.0 * k)
     for kind in rng.choice(('wood', 'chair', 'sofa', 'bench', 'stool'), int(rng.integers(1, 4))):
-        _seat(rng, things, rng.uniform(-8, 8), rng.uniform(-8, 8), str(kind))
-    things.append(_box('wood', rng.uniform(-8, 8), rng.uniform(classes.LAP, classes.BRACE) - 0.02, rng.uniform(-8, 8),
-                       rng.uniform(0.3, 0.9), 0.02, rng.uniform(0.3, 0.9)))
-    things.append(_box('bed', rng.uniform(-8, 8), rng.uniform(*classes.BED) - 0.15, rng.uniform(-8, 8), 1.0, 0.15, 0.5))
-    things.append(_box('wood', rng.uniform(-8, 8), classes.BRACE + 0.3, rng.uniform(-8, 8), 0.4, 0.02, 0.15))
+        _seat(rng, things, sown.uniform(rng, -8, 8), sown.uniform(rng, -8, 8), str(kind))
+    things.append(_box('wood', sown.uniform(rng, -8, 8), sown.uniform(rng, classes.LAP, classes.BRACE) - 0.02, sown.uniform(rng, -8, 8),
+                       sown.uniform(rng, 0.3, 0.9), 0.02, sown.uniform(rng, 0.3, 0.9)))
+    things.append(_box('bed', sown.uniform(rng, -8, 8), sown.uniform(rng, *classes.BED) - 0.15, sown.uniform(rng, -8, 8), 1.0, 0.15, 0.5))
+    things.append(_box('wood', sown.uniform(rng, -8, 8), classes.BRACE + 0.3, sown.uniform(rng, -8, 8), 0.4, 0.02, 0.15))
     for _ in range(int(rng.integers(5, 25))):
         kind = KINDS[int(rng.integers(len(KINDS)))]
-        half = rng.uniform(0.02, 1.2, 3) * (1.0, 0.6, 1.0)
-        things.append(_box(kind, rng.uniform(-9, 9), rng.uniform(-0.2, 2.8), rng.uniform(-9, 9), *half,
+        half = sown.uniform(rng, 0.02, 1.2, 3) * (1.0, 0.6, 1.0)
+        things.append(_box(kind, sown.uniform(rng, -9, 9), sown.uniform(rng, -0.2, 2.8), sown.uniform(rng, -9, 9), *half,
                            R=_turn(rng, rng.random() < 0.7), clear=float(rng.integers(2))))
     for k, t in enumerate(things):
         if rng.random() < 0.3:

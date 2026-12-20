@@ -17,6 +17,7 @@ import sys
 
 from tools.dev.focus import chosen
 from gynoid_kit import Report
+from machine import sown
 
 #: In the machine's code, a root taken on a vector's lanes at once and one on a single number: the pass under
 #: friction alone takes roots.
@@ -35,10 +36,10 @@ def _sole(np, load=150.0):
 def _contact(np, rng, n, off):
     """(points, anchors, loads, pose): `n` points of a sole anywhere in its body, loads of 5 to 20 N, and the pose
     (r, t) that lays each point within `off` m of its anchor."""
-    p = rng.uniform(-1.0, 1.0, (n, 3)) * (0.12, 0.05, 0.01) + rng.normal(0.0, 0.2, 3)
+    p = sown.uniform(rng, -1.0, 1.0, (n, 3)) * (0.12, 0.05, 0.01) + rng.normal(0.0, 0.2, 3)
     r, _ = np.linalg.qr(rng.normal(0.0, 1.0, (3, 3)))
     r, t = r * np.linalg.det(r), rng.normal(0.0, 0.5, 3)
-    return p, p @ r.T + t + rng.uniform(-off, off, (n, 3)) / math.sqrt(3.0), rng.uniform(5.0, 20.0, n), (r, t)
+    return p, p @ r.T + t + sown.uniform(rng, -off, off, (n, 3)) / math.sqrt(3.0), sown.uniform(rng, 5.0, 20.0, n), (r, t)
 
 
 def _yawed(np, angle):
@@ -131,7 +132,7 @@ def test_inside_its_reach_a_point_is_a_spring(report):
         rng, planes = np.random.default_rng(5), se3.laid(p, g, w, single)
         rub, start = se3.friction(STIFF, REST, SLIDE, FADE, single=single), _planes(se3, planes, 3, len(p))
         for _ in range(2000):
-            se3.anchor(planes, rub, _yawed(np, rng.uniform(-1.5e-4, 1.5e-4)), np.r_[rng.uniform(-2e-5, 2e-5, 2), 0.0])
+            se3.anchor(planes, rub, _yawed(np, sown.uniform(rng, -1.5e-4, 1.5e-4)), np.r_[sown.uniform(rng, -2e-5, 2e-5, 2), 0.0])
         moved = int((_planes(se3, planes, 3, len(p)) != start).sum())
         report.check('%s: no anchor moves a bit over 2000 returns inside the reach' % ('float' if single else 'double'),
                      moved == 0, '%d of %d numbers moved' % (moved, start.size))

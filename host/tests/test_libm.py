@@ -28,6 +28,7 @@ import numpy as np
 from tools.dev.focus import chosen
 from gynoid_kit import Report
 from libm_laid import ANNEX, EXACT
+from machine import sown
 
 SEED = 63100
 #: The draws' digest: the twin's bits over every draw, NaNs as one NaN - laid on Windows (UCRT) and held by the
@@ -46,7 +47,7 @@ def _mags(rng, lo, hi, n):
     sub = rng.integers(1, 1 << 52, n).astype(np.float64) * 5e-324
     if hi <= -1021:
         return sub
-    out = np.ldexp(rng.uniform(1.0, 2.0, n), rng.integers(max(lo, -1021), hi, n))
+    out = np.ldexp(sown.uniform(rng, 1.0, 2.0, n), rng.integers(max(lo, -1021), hi, n))
     return np.where((np.arange(n) % 7 == 0) & (lo < -1021), sub, out)
 
 
@@ -80,8 +81,8 @@ def _cases():
     from tools.cores import libm_c
     rng = np.random.default_rng(SEED)
     out: dict = {name: (np.concatenate([_draws(name, rng), SPECIAL]), None) for name in libm_c.ONE}
-    y = np.concatenate([rng.uniform(-10, 10, 4000), _mags(rng, -1074, 1023, 1000) * rng.choice([-1.0, 1.0], 1000)])
-    x = np.concatenate([rng.uniform(-10, 10, 4000), _mags(rng, -1074, 1023, 1000) * rng.choice([-1.0, 1.0], 1000)])
+    y = np.concatenate([sown.uniform(rng, -10, 10, 4000), _mags(rng, -1074, 1023, 1000) * rng.choice([-1.0, 1.0], 1000)])
+    x = np.concatenate([sown.uniform(rng, -10, 10, 4000), _mags(rng, -1074, 1023, 1000) * rng.choice([-1.0, 1.0], 1000)])
     y, x = np.concatenate([y, np.repeat(SPECIAL, SPECIAL.size)]), np.concatenate([x, np.tile(SPECIAL, SPECIAL.size)])
     for name in libm_c.TWO:
         out[name] = (y, x)
@@ -196,8 +197,8 @@ def test_every_length_through_tails_and_chunks(report):
     rng = np.random.default_rng(SEED + 1)
     bad = []
     for n in list(range(0, 21)) + [255, 256, 257, 263, 511, 512, 513, 1000]:
-        a = np.concatenate([rng.uniform(-8, 8, n - n // 3), _mags(rng, 20, 1000, n // 3)])
-        b = rng.uniform(-8, 8, n)
+        a = np.concatenate([sown.uniform(rng, -8, 8, n - n // 3), _mags(rng, 20, 1000, n // 3)])
+        b = sown.uniform(rng, -8, 8, n)
         for name in libm_c.ONE + libm_c.TWO:
             arg = np.abs(a) if name == 'log' else (a / (1.0 + np.abs(a)) if name in ('arcsin', 'arccos') else a)
             if not _same(libm_c.call(name, arg, b), libm_c.scalar(name, arg, b)).all():

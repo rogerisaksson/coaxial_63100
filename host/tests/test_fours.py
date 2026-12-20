@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
-"""The robot's limbs on all fours (`machine.moves.fours`; the kernel's multimodal_*.lisp): the texts read whole, the torus clock
-locked to each symmetry and turned between them, the fifth limb bearing through its limbs' swing, its legs levelled
+"""The robot's limbs on all fours (`machine.moves.fours`; the kernel's multimodal_*.lisp).
+
+The texts read whole, the torus clock locked to each symmetry and turned between them, the fifth limb bearing through its limbs' swing, its legs levelled
 to its arms on its figure, the truss meeting its weight."""
 import math
 import os
@@ -10,6 +11,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from tools.dev.focus import chosen
 from gynoid_kit import Report
+from machine import sown
 
 #: The texts' symmetries (`specialize-quad-phase-topology`), its limbs [LH LF RH RF].
 SYMMETRIES = (':crawl-lateral-sequence', ':diagonal-trot', ':ipsilateral-pace', ':synchronous-bound')
@@ -83,7 +85,7 @@ def test_each_symmetry_locks_from_anywhere(report):
         lag, duty, _bpm, k = fours.clock_of(_gait(symmetry))
         worst = slowest = 0.0
         for _ in range(64):
-            phi, path = _turned(rng.uniform(0.0, fours.TAU, 4), lag, 1.0, k, 1.5)
+            phi, path = _turned(sown.uniform(rng, 0.0, fours.TAU, 4), lag, 1.0, k, 1.5)
             met = [n for n, p in enumerate(path) if _off(p, lag).max() < MET]
             worst, slowest = max(worst, _off(phi, lag).max()), max(slowest, DT * (met[0] + 1) if met else math.inf)
         _phi, path = _turned(phi, lag, 1.0, k, 1.0)

@@ -1,3 +1,4 @@
+from machine import sown
 """What the suites of the robot's C cores share: its poses drawn, results told apart in numpy's order."""
 
 
@@ -15,7 +16,7 @@ def configurations(b, rows, rng, poses):
         q[:3], q[3:7] = rng.normal(size=3), quat / np.linalg.norm(quat)
         for k, row in enumerate(rows[1:]):
             lo, hi = row['stop'] or (-1.5, 1.5)
-            q[7 + k] = rng.uniform(lo, hi)
+            q[7 + k] = sown.uniform(rng, lo, hi)
         v = np.zeros(b.m.nv)
         v[:b.n] = rng.normal(size=b.n)
         yield q, v

@@ -11,6 +11,7 @@ import numpy as np
 
 from tools.dev.focus import chosen
 from gynoid_kit import Report
+from machine import sown
 
 #: The draws' looks and their seed; the kinds they are of; the robot's door errand's seconds.
 LOOKS, SEED, DOOR_S = 600, 17, 16.0
@@ -30,15 +31,15 @@ def _turn(rng):
 
 
 def _head(rng):
-    yaw, pitch = rng.uniform(-math.pi, math.pi), rng.uniform(-0.3, 0.3)
+    yaw, pitch = sown.uniform(rng, -math.pi, math.pi), sown.uniform(rng, -0.3, 0.3)
     w, x, y, z = (math.cos(pitch / 2) * math.cos(yaw / 2), math.sin(pitch / 2) * math.cos(yaw / 2),
                   math.cos(pitch / 2) * math.sin(yaw / 2), -math.sin(pitch / 2) * math.sin(yaw / 2))
-    return {'pos': np.array([rng.uniform(-2, 2), 1.5, rng.uniform(-2, 2)]), 'quat': np.array([w, x, y, z])}
+    return {'pos': np.array([sown.uniform(rng, -2, 2), 1.5, sown.uniform(rng, -2, 2)]), 'quat': np.array([w, x, y, z])}
 
 
 def _thing(rng, k):
     """A thing drawn: its kind, centre, half sizes, rotation, its id (none for a third) and whether over it is clear."""
-    return [KINDS[k % len(KINDS)], rng.uniform(-4, 4, 3) * (1.0, 0.3, 1.0) + (0.0, 0.6, 0.0), rng.uniform(0.03, 0.8, 3),
+    return [KINDS[k % len(KINDS)], sown.uniform(rng, -4, 4, 3) * (1.0, 0.3, 1.0) + (0.0, 0.6, 0.0), sown.uniform(rng, 0.03, 0.8, 3),
             _turn(rng), int(k + 1) if k % 3 else 0, float(rng.integers(2))]
 
 
@@ -152,9 +153,9 @@ def test_a_looks_rows_patched_as_laid_whole(report, c):
     rng, worst, told = np.random.default_rng(SEED), [], 0
     for _ in range(200):
         n = int(rng.integers(1, 90))
-        was = (['k%d' % int(k) for k in rng.integers(0, 6, n)], rng.normal(size=(n, 3)), rng.uniform(0.01, 1, (n, 3)),
+        was = (['k%d' % int(k) for k in rng.integers(0, 6, n)], rng.normal(size=(n, 3)), sown.uniform(rng, 0.01, 1, (n, 3)),
                rng.normal(size=(n, 3, 3)), list(range(n)), rng.integers(0, 2, n).astype(float).tolist(),
-               rng.uniform(0, 0.1, n).tolist())
+               sown.uniform(rng, 0, 0.1, n).tolist())
         now = [list(was[0]), was[1].copy(), was[2].copy(), was[3].copy(), list(was[4]), list(was[5]), list(was[6])]
         rows = sorted(set(rng.integers(0, n, int(rng.integers(0, 4))).tolist()))
         for k in rows:
@@ -203,9 +204,9 @@ def test_c11_vision_and_way_bit_exact_parity(report, _c):
     m_c, m_py = voxels.Map(pal), voxels.Map(pal)
     vox_same = True
     for _ in range(4):
-        xyz = rng.uniform([-2.5, 0.05, -1.5], [2.5, 2.2, 4.0], (6000, 3))
+        xyz = sown.uniform(rng, np.array([-2.5, 0.05, -1.5]), np.array([2.5, 2.2, 4.0]), (6000, 3))
         rgb = rng.integers(0, 256, (6000, 3), dtype=np.uint8)
-        eye = rng.uniform([-0.5, 1.3, -0.5], [0.5, 1.6, 0.5], 3)
+        eye = sown.uniform(rng, np.array([-0.5, 1.3, -0.5]), np.array([0.5, 1.6, 0.5]), 3)
         f_c, f_py = m_c.add(xyz, rgb, eye), m_py.add_twin(xyz, rgb, eye)
         vox_same = (vox_same and np.array_equal(f_c, f_py)
                     and np.array_equal(m_c.hits, m_py.hits)
@@ -221,7 +222,7 @@ def test_c11_vision_and_way_bit_exact_parity(report, _c):
     vox_same = vox_same and np.array_equal(bad_flat, np.full(3, -1)) and np.array_equal(m_c.hits, hits_before)
     astar_off = 0
     for _ in range(40):
-        grid = rng.uniform(1.0, 5.0, (32, 32))
+        grid = sown.uniform(rng, 1.0, 5.0, (32, 32))
         grid[rng.random((32, 32)) < 0.25] = np.inf
         s_pt, g_pt = (int(rng.integers(0, 32)), int(rng.integers(0, 32))), (int(rng.integers(0, 32)), int(rng.integers(0, 32)))
         grid[s_pt], grid[g_pt] = 1.0, 1.0

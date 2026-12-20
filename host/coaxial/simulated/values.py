@@ -4,6 +4,7 @@ import math
 
 from coaxial.devices.scaling import (ADC_CODES, ADC_HALF_CODES, AFE_RF, AFE_RG, KELVIN_AT_ZERO_C, NTC_ONBOARD,
                                      PHASE_ONBOARD, VREF_V)
+from machine import sown
 
 #: The stand-in's clock, as the board reports it: 475 MHz, the cycle
 #: counter at that rate, HCLK at half.
@@ -150,7 +151,7 @@ def spread(meta, mean, powered, rng, extra=0.0):
     if not powered:
         return {'mean_raw': mean, 'min_raw': int(mean), 'max_raw': int(mean)}
 
-    reach = RIPPLE[index] * rng.uniform(SPREAD_REACH_MIN, 1.0)
+    reach = RIPPLE[index] * sown.uniform(rng, SPREAD_REACH_MIN, 1.0)
     if rng.random() < GUST_CHANCE:
         reach *= GUST
     # What the motor moved within the burst, on top of the noise.
@@ -158,8 +159,8 @@ def spread(meta, mean, powered, rng, extra=0.0):
 
     floor, ceiling = ((-32768, 32767) if meta['differential']
                       else (0, 65535))
-    low = max(floor, mean - reach * rng.uniform(SPREAD_EDGE_MIN, 1.0))
-    high = min(ceiling, mean + reach * rng.uniform(SPREAD_EDGE_MIN, 1.0))
+    low = max(floor, mean - reach * sown.uniform(rng, SPREAD_EDGE_MIN, 1.0))
+    high = min(ceiling, mean + reach * sown.uniform(rng, SPREAD_EDGE_MIN, 1.0))
     return {'mean_raw': mean, 'min_raw': int(low), 'max_raw': int(high)}
 
 

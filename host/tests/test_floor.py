@@ -9,6 +9,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from tools.dev.focus import chosen
 from gynoid_kit import Report
+from machine import sown
 
 #: The robot's trunk's pitch this far off its scoot's lean, deg, has tipped it over (its fall goes unflagged on the
 #: floor).
@@ -68,7 +69,7 @@ def test_the_robots_grip_bounds_its_rhythm(report):
     rng = np.random.default_rng(1)
     out = np.zeros(latent.OUT)
     out[latent.REF], out[latent.RATE], out[latent.ACC] = rng.normal(size=(3, ortho.N))
-    out[latent.SWAY], out[latent.PSI], out[latent.TURNS] = 0.6, rng.uniform(0, 6, ortho.N), 5.9
+    out[latent.SWAY], out[latent.PSI], out[latent.TURNS] = 0.6, sown.uniform(rng, 0, 6, ortho.N), 5.9
     stance, level = np.ones(2), np.array([MU, 0.0, 0.0, 1.0, 0.0, 0.0])
     held, eased = out.copy(), np.zeros((2, ortho.N))
     floored = (table['floors'], table['period'])

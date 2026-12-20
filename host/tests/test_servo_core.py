@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
-"""Model servos as bought (world/src/world_servo.c, `machine.body.rc_servo`): their datasheets' speeds,
-dead bands and frames against closed forms, the twin the core's bits."""
+"""Model servos as bought (world/src/world_servo.c, `machine.body.rc_servo`).
+
+Their datasheets' speeds, dead bands and frames against closed forms, the twin the core's bits."""
 import ctypes
 import math
 import os
@@ -12,6 +13,7 @@ from tools import REPO
 from tools.cores.build import build, find_cc
 
 from test_modbus_core import Report
+from machine import sown
 
 
 #: The servos' core alone, a library of its own: two suites linking one name, the one that loaded it held
@@ -57,8 +59,8 @@ def test_a_servo_turns_as_its_datasheet_says(report, lib):
     lib.world_servo_init(bank, 4, *(c16(*col) for col in zip(*rows)), c16())
     rng, out, apart = np.random.default_rng(63100), c16(), 0
     for _ in range(3000):
-        cmd, load = rng.uniform(-0.6, 0.6, 4), rng.uniform(-0.6, 0.6, 4) * [r[1] for r in rows]
-        step = float(rng.uniform(5e-5, 2e-3))
+        cmd, load = sown.uniform(rng, -0.6, 0.6, 4), sown.uniform(rng, -0.6, 0.6, 4) * [r[1] for r in rows]
+        step = float(sown.uniform(rng, 5e-5, 2e-3))
         lib.world_servo_step(bank, step, c16(*cmd), c16(*load), out)
         apart += int(np.count_nonzero(np.asarray(out[:4], np.float32).view(np.uint32)
                                       != twin.step(step, cmd, load).view(np.uint32)))

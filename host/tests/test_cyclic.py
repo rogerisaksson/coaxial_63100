@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""The cyclic executive (machine.rig.cyclic): its steps against machine.rig.parts, its cycle on a toy rotor."""
+"""The cyclic executive (machine.rig.cyclic): steps against machine.rig.parts, a cycle on a toy rotor."""
 import math
 import os
 import random
@@ -14,6 +14,7 @@ from machine.rig import cyclic, parts
 from machine.rig.nodes import Module
 
 from test_modbus_core import Report
+from machine import sown
 
 #: Each kind: its part's inputs by name, as the step's u rows after dt.
 PORTS = {'Gain': ('x',), 'Slew': ('x',), 'Wrap': ('x',), 'LowPass': ('x',),
@@ -36,7 +37,7 @@ def test_steps_are_the_parts(report):
     rng = random.Random(3)
     for kind, (step, _dtype) in cyclic.STEPS.items():
         cls = getattr(parts, kind)
-        drawn = [{p: rng.uniform(*SPANS[p]) for p in cls.PARAMS} for _ in range(ROWS)]
+        drawn = [{p: sown.uniform(rng, *SPANS[p]) for p in cls.PARAMS} for _ in range(ROWS)]
         scalar = [cls(**d) for d in drawn]
         s = cyclic.state(kind, ROWS, **{p: [d[p] for d in drawn] for p in cls.PARAMS})
         ports = PORTS[kind]
@@ -48,7 +49,7 @@ def test_steps_are_the_parts(report):
                 u[i] = [rng.choice((0.0, 1.0)) if port == 'held'
                         else rng.choice((math.inf, 0.4)) if port == 'most'
                         else math.nan if port == 'accel' and rng.random() < 0.5
-                        else rng.uniform(-100, 100) for _ in range(ROWS)]
+                        else sown.uniform(rng, -100, 100) for _ in range(ROWS)]
             y = step(s, u)
             for r, part in enumerate(scalar):
                 kw = {p: (None if p == 'accel' and math.isnan(u[i][r]) else float(u[i][r]))

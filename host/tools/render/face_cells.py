@@ -28,6 +28,7 @@ import numpy as np  # noqa: E402
 from PIL import Image, ImageDraw  # noqa: E402
 from scipy import ndimage as nd  # noqa: E402
 from scipy.optimize import minimize  # noqa: E402
+from machine import sown
 
 #: The faceted plates, each by its loop on the robot's right (the 3/4 picture's near side).
 PLATES = {'brow': 'BROW_R_LOOP', 'ocheek': 'OCHEEK_R_LOOP', 'icheek': 'ICHEEK_R_LOOP'}
@@ -89,7 +90,7 @@ def em(xy, tone, k, start):
     cost, rms tones off the cells' own, the gates k x 3, the cells' tones k x 3; both affine in (x, y, 1))."""
     rng, n = np.random.default_rng(start), len(xy)
     a = np.c_[xy, np.ones(n)]
-    feat = np.c_[xy, (tone - tone.mean()) / max(tone.std(), TONE_LEAST) * rng.uniform(PARTED_LEAST, PARTED_MOST)]
+    feat = np.c_[xy, (tone - tone.mean()) / max(tone.std(), TONE_LEAST) * sown.uniform(rng, PARTED_LEAST, PARTED_MOST)]
     mid = feat[rng.choice(n, k, replace=False)]
     lab = np.zeros(n, int)
     for _ in range(6):

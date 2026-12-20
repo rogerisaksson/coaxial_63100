@@ -19,6 +19,7 @@ from coaxial.simulated.slots import Slots, freed_on_fork
 from coaxial.simulated.thermal import views
 from motor import catalog, pmsm
 from tools.cores import stand
+from machine import sown
 
 #: world_stand.c's slots.
 _HEATS = Slots(stand.SLOTS)
@@ -372,7 +373,7 @@ class SimulatedThermal(ThermalControl):
         with self._lock:
             if switching is not None:
                 self._switching = bool(switching)
-                self._switch_at = (time.time() + self._random.uniform(*self.SWITCH_EVERY_S)
+                self._switch_at = (time.time() + sown.uniform(self._random, *self.SWITCH_EVERY_S)
                                    if self._switching else None)
             if name is not None:
                 self._tour = name == 'tour'
@@ -403,7 +404,7 @@ class SimulatedThermal(ThermalControl):
             self._lib.world_stand_room(self._slot, float(laid['ambient']), float(laid['air']),
                                        float(laid['capacity']))
             if self._switching:
-                self._switch_at = time.time() + self._random.uniform(*self.SWITCH_EVERY_S)
+                self._switch_at = time.time() + sown.uniform(self._random, *self.SWITCH_EVERY_S)
 
     def _tour_step(self, dt):
         """The tour `dt` model s on (coaxial.model.rooms.step)."""

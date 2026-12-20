@@ -15,6 +15,7 @@ import numpy as np
 
 from tools.dev.focus import chosen
 from gynoid_kit import Report
+from machine import sown
 
 #: The draws and their seed; the kinds they are of.
 DRAWS, SEED = 1500, 23
@@ -26,15 +27,15 @@ def _turn(rng):
     if rng.random() < 0.2:
         q, _r = np.linalg.qr(rng.standard_normal((3, 3)))
         return q * np.sign(np.linalg.det(q))
-    a = rng.uniform(-math.pi, math.pi)
+    a = sown.uniform(rng, -math.pi, math.pi)
     return np.array([[math.cos(a), 0.0, math.sin(a)], [0.0, 1.0, 0.0], [-math.sin(a), 0.0, math.cos(a)]])
 
 
 def _boxes(rng, n):
     """`affordance.Boxes` of n things drawn about a lodge's floor, their arrays beside them."""
     from machine.way import affordance
-    centre = rng.uniform(-3, 3, (n, 3)) * (1.0, 0.25, 1.0) + (0.0, 0.5, 0.0)
-    half, R = rng.uniform(0.02, 1.2, (n, 3)), np.array([_turn(rng) for _ in range(n)])
+    centre = sown.uniform(rng, -3, 3, (n, 3)) * (1.0, 0.25, 1.0) + (0.0, 0.5, 0.0)
+    half, R = sown.uniform(rng, 0.02, 1.2, (n, 3)), np.array([_turn(rng) for _ in range(n)])
     boxes = affordance.Boxes([(KINDS[k % len(KINDS)], centre[k], half[k], R[k], k, float(rng.integers(2)))
                               for k in range(n)])
     boxes.arrays = (centre, half, R)
@@ -93,8 +94,8 @@ def test_a_tops_clear_area_in_c_as_in_numpy(report, _c):
     for draw in range(DRAWS):
         things = _boxes(rng, int(rng.integers(1, 70)))
         box = things[int(rng.integers(len(things)))] if draw % 4 else _boxes(rng, 1)[0]
-        lo = float(rng.uniform(-0.6, 0.2))
-        for slab in (affordance.SEAT_CLEAR, affordance.BED_CLEAR, (lo, lo + float(rng.uniform(0.0, 1.5)))):
+        lo = float(sown.uniform(rng, -0.6, 0.2))
+        for slab in (affordance.SEAT_CLEAR, affordance.BED_CLEAR, (lo, lo + float(sown.uniform(rng, 0.0, 1.5)))):
             got, twin = _cleared(box, things, slab)
             apart += np.float64(got).tobytes() != np.float64(twin).tobytes()
             listed += np.float64(got).tobytes() != np.float64(affordance.clear(box, list(things), slab)).tobytes()

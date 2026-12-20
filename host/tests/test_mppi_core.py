@@ -16,6 +16,7 @@ import sys
 from tools.dev.focus import chosen
 from gynoid_kit import Report
 from test_aero_core import BANNED, FLAGGED, JUMPS
+from machine import sown
 
 
 def _state(np, rng, h=0.6):
@@ -81,7 +82,7 @@ def test_the_c_is_its_twin(report):
     x, se3mpc = _state(np, rng)
     cpu = se3mpc.Mppi(aerobat, k=256, xp=np)
     h = cpu.h
-    u = np.clip(np.concatenate([rng.uniform(0.25, 0.4, (256, h, 1)), rng.normal(0.0, 0.15, (256, h, 3))], axis=2),
+    u = np.clip(np.concatenate([sown.uniform(rng, 0.25, 0.4, (256, h, 1)), rng.normal(0.0, 0.15, (256, h, 3))], axis=2),
                 cpu.lo, cpu.hi)
     ref = _asked(np, se3mpc, cpu)
     twin = cpu.twin(x, u, ref, 365.0, (0.5, 0.0, -0.3))
@@ -140,7 +141,7 @@ def test_the_twin_is_the_plant(report):
     for idx in range(40):
         x, se3mpc = _state(np, rng)
         x = (x[0], rng.normal(0.0, 6.0, 3), x[2], x[3])
-        u = np.concatenate([rng.uniform(0.0, 1.0, 1), rng.uniform(-1.0, 1.0, 3)])
+        u = np.concatenate([sown.uniform(rng, 0.0, 1.0, 1), sown.uniform(rng, -1.0, 1.0, 3)])
         wind = rng.normal(0.0, 2.0, 3)
         w_p = 20.0 if idx < 10 else 365.0
         f, t = se3mpc.forces(aerobat, x, u, w_p, wind)

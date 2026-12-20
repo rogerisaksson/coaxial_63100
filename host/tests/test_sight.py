@@ -13,6 +13,7 @@ import numpy as np
 from tools.dev.focus import chosen
 from gynoid_kit import Report
 from machine.eyes import voxels
+from machine import sown
 
 #: A look round is LOOKS looks, the robot's heading posed a turn about.
 LOOKS = 25
@@ -165,8 +166,8 @@ def test_the_robots_kinds_from_their_boxes(report):
         for _ in range(DRAWS):
             laid, want = [], []
             for name, affords, at_name, faces in FURNITURE:
-                at, yaw, size = getattr(room, at_name), rng.uniform(-math.pi, math.pi), rng.uniform(0.8, 1.25)
-                to = (at[0] + rng.uniform(-1.0, 1.0), at[1] + rng.uniform(-1.0, 1.0))
+                at, yaw, size = getattr(room, at_name), sown.uniform(rng, -math.pi, math.pi), sown.uniform(rng, 0.8, 1.25)
+                to = (at[0] + sown.uniform(rng, -1.0, 1.0), at[1] + sown.uniform(rng, -1.0, 1.0))
                 R = np.array(_turned(yaw))
                 group = [b for b in props if math.dist((b[1][0], b[1][2]), at) <= REACH_M and math.dist(b[1], (0, 0, 0)) > 0]
                 for kind, c, h, turn in group:

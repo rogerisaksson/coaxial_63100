@@ -10,6 +10,7 @@ import math
 import random
 
 from machine.aircraft import compile as aircraft_compile
+from machine import sown
 
 _W = aircraft_compile.weather()
 
@@ -82,7 +83,7 @@ def blown(air, dt):
     if not air['kept'] and air['for'] >= KIND_S:
         air['kind'], air['for'] = TOUR[(TOUR.index(air['kind']) + 1) % len(TOUR)], 0.0
         air['from'] = (list(air['come']), air['way'])
-        air['to'] += math.radians(dice.uniform(-TURN_DEG, TURN_DEG))
+        air['to'] += math.radians(sown.uniform(dice, -TURN_DEG, TURN_DEG))
     mean, veer, veer_s, gust, every, rough = AIR[air['kind']]
     ease = min(1.0, air['for'] / EASE_S)
     ease *= ease * (3.0 - 2.0 * ease)
@@ -98,9 +99,9 @@ def blown(air, dt):
     if air['gust'] is None:
         air['next'] -= dt
         if every and air['next'] <= 0.0:
-            air['gust'] = (0.0, dice.uniform(*GUST_S), dice.uniform(*GUST_SHARE),
-                           math.radians(dice.uniform(-GUST_DEG, GUST_DEG)))
-            air['next'] = every * dice.uniform(0.5, 1.5)
+            air['gust'] = (0.0, sown.uniform(dice, *GUST_S), sown.uniform(dice, *GUST_SHARE),
+                           math.radians(sown.uniform(dice, -GUST_DEG, GUST_DEG)))
+            air['next'] = every * sown.uniform(dice, 0.5, 1.5)
     blows, off = 0.0, 0.0
     if air['gust'] is not None:
         into, of, share, off = air['gust']

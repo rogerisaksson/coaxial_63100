@@ -19,6 +19,7 @@ import time
 from tools.dev.focus import chosen
 from gynoid_kit import Report
 from test_aero_core import BANNED, FLAGGED, JUMPS
+from machine import sown
 
 #: In the machine's code: arithmetic on a vector's lanes at once, on a single number, and a vector's division.
 PACKED = {'x86': (r'\sv?(?:mul|add|sub|div)p[sd]\s', r'\sv?(?:mul|add|sub|div)s[sd]\s', r'\sv?divp[sd]\s'),
@@ -47,7 +48,7 @@ def _sole(np, rng, n, line=False):
     line of them; and the line's way."""
     way = _turned(np, rng.normal(0.0, 1.0, 3))
     wide = 0.0 if line else 1.0
-    p = np.c_[rng.uniform(-.12, .12, n), wide * rng.uniform(-.05, .05, n), wide * rng.uniform(-.01, .01, n)]
+    p = np.c_[sown.uniform(rng, -.12, .12, n), wide * sown.uniform(rng, -.05, .05, n), wide * sown.uniform(rng, -.01, .01, n)]
     return p @ way.T + rng.normal(0.0, 0.2, 3), way[:, 0]
 
 
@@ -57,7 +58,7 @@ def _case(np, rng, n=37, line=False, noise=0.002):
     r, t = _turned(np, rng.normal(0.0, 0.6, 3)), rng.normal(0.0, 0.5, 3)
     g = p @ r.T + t + rng.normal(0.0, noise, (n, 3))
     r0 = _turned(np, rng.normal(0.0, 0.2, 3)) @ r
-    return p, g, rng.uniform(5.0, 20.0, n), (r, t), (r0, t + rng.normal(0.0, 0.1, 3)), way
+    return p, g, sown.uniform(rng, 5.0, 20.0, n), (r, t), (r0, t + rng.normal(0.0, 0.1, 3)), way
 
 
 def _run(se3, planes, config, pose, steps):

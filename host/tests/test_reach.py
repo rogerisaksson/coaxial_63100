@@ -7,6 +7,7 @@ import sys
 
 from tools.dev.focus import chosen
 from gynoid_kit import Report
+from machine import sown
 
 #: The model's names of the limbs' indices.
 SIDES = ('left', 'right')
@@ -38,7 +39,7 @@ def test_what_the_rows_hold_the_robots_stops_allow(report):
     limits, rng = reach.stops(), random.Random(7)
     held, lost, past = [0, 0], [0, 0], 0.0
     for n in range(60000):
-        r = (rng.uniform(-0.3, 0.3), rng.uniform(0.0, 0.78), rng.uniform(-0.8, 0.8))
+        r = (sown.uniform(rng, -0.3, 0.3), sown.uniform(rng, 0.0, 0.78), sown.uniform(rng, -0.8, 0.8))
         straight = n % 3 == 0
         if straight:
             k = (reach.THIGH + reach.SHANK) * (1.0 - 1e-9) / math.hypot(*r)
@@ -88,12 +89,12 @@ def test_a_place_landed_stands_in_mujoco(report):
     landed = moved = high = 0
     for _ in range(3000):
         limb = rng.randrange(2)
-        sign, heading = reach.LIMBS[limb], rng.uniform(-math.pi, math.pi)
-        pelvis = (rng.uniform(-1.0, 1.0), rng.uniform(0.35, 0.95), rng.uniform(-1.0, 1.0))
+        sign, heading = reach.LIMBS[limb], sown.uniform(rng, -math.pi, math.pi)
+        pelvis = (sown.uniform(rng, -1.0, 1.0), sown.uniform(rng, 0.35, 0.95), sown.uniform(rng, -1.0, 1.0))
         turn = figure.ry(heading)
         hip = figure.hip(sign, pelvis, turn)
-        want = ((hip[0] + rng.uniform(-0.6, 0.6), ANKLE_H, hip[2] + rng.uniform(-0.6, 0.6)),
-                heading + rng.uniform(-0.7, 0.7))
+        want = ((hip[0] + sown.uniform(rng, -0.6, 0.6), ANKLE_H, hip[2] + sown.uniform(rng, -0.6, 0.6)),
+                heading + sown.uniform(rng, -0.7, 0.7))
         short = rng.choice((0.0, 0.0011))
         (ankle, yaw), m = reach.land(limb, hip, heading, want, short)
         if hip[1] - ANKLE_H > reach.THIGH + reach.SHANK - short:
@@ -125,10 +126,10 @@ def test_the_robots_right_is_its_left_mirrored(report):
     from machine.body import reach
     rng, apart = random.Random(13), 0.0
     for _ in range(2000):
-        hip = (rng.uniform(-1.0, 1.0), rng.uniform(0.3, 0.9), rng.uniform(-1.0, 1.0))
-        heading = rng.uniform(-math.pi, math.pi)
-        want = ((hip[0] + rng.uniform(-0.6, 0.6), 0.075, hip[2] + rng.uniform(-0.6, 0.6)),
-                heading + rng.uniform(-0.7, 0.7))
+        hip = (sown.uniform(rng, -1.0, 1.0), sown.uniform(rng, 0.3, 0.9), sown.uniform(rng, -1.0, 1.0))
+        heading = sown.uniform(rng, -math.pi, math.pi)
+        want = ((hip[0] + sown.uniform(rng, -0.6, 0.6), 0.075, hip[2] + sown.uniform(rng, -0.6, 0.6)),
+                heading + sown.uniform(rng, -0.7, 0.7))
         ((x, y, z), yaw), m = reach.land(0, hip, heading, want)
         ((mx, my, mz), myaw), mm = reach.land(1, (-hip[0], hip[1], hip[2]), -heading,
                                               ((-want[0][0], want[0][1], want[0][2]), -want[1]))
@@ -158,8 +159,8 @@ def test_two_feet_clear_of_each_other(report):
                  and abs(on + 2.0 * half) < 1e-12, '%.3f, %.3f and %.3f m' % (beside, before, on))
     rng, worst, crossed = random.Random(17), 0.0, 0
     for _ in range(150):
-        one = ((rng.uniform(-0.3, 0.3), 0.075, rng.uniform(-0.3, 0.3)), rng.uniform(-1.0, 1.0))
-        other = ((rng.uniform(-0.3, 0.3), 0.075, rng.uniform(-0.3, 0.3)), rng.uniform(-1.0, 1.0))
+        one = ((sown.uniform(rng, -0.3, 0.3), 0.075, sown.uniform(rng, -0.3, 0.3)), sown.uniform(rng, -1.0, 1.0))
+        other = ((sown.uniform(rng, -0.3, 0.3), 0.075, sown.uniform(rng, -0.3, 0.3)), sown.uniform(rng, -1.0, 1.0))
         gap = reach.clear(one, other)
         walked = min(math.dist(p, q) for p in _edge(reach.corners(one)) for q in _edge(reach.corners(other)))
         if gap > 0.0:

@@ -18,6 +18,7 @@ from coaxial.devices.scaling import from_calibration
 from machine.identify import sysid
 from machine.identify.campaign import TONES, tone
 from machine.rig.parts import Direct
+from machine import sown
 
 #: The hold's current, A, ramped up in RAMP steps; the first tone's swing, rad, the rest as
 #: much slower (`campaign.tone`), at TONES_HZ - the stand's first tones and 2.9, the inertia's
@@ -139,7 +140,7 @@ def campaign(rig, seconds=16.0, amps=HOLD_A, swing=SWING_RAD, rate=RATE_HZ, seed
     theta0, degrees0, poll = held(rig, amps)
     try:
         t = np.arange(int(round(seconds / ROW_S)) + 1) * ROW_S
-        phase = np.random.default_rng(seed).uniform(0.0, 2.0 * math.pi, len(TONES_HZ))
+        phase = sown.uniform(np.random.default_rng(seed), 0.0, 2.0 * math.pi, len(TONES_HZ))
         records, layout = played(rig, theta0 + poles * tone(t, TONES_HZ, phase, swing), rate)
     finally:
         rig.drive.off()

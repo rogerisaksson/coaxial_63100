@@ -280,14 +280,14 @@ def test_the_scene_is_rastered_as_data(report):
         ys = np.clip(np.linspace(ay, by, n).astype(np.intp), 0, h - 1)
         return set((ys * w + xs).tolist())
 
-    x0, y0, x1, y1 = (rng.uniform(-300, 500, 300) for _ in range(4))
+    x0, y0, x1, y1 = (800 * rng.random(300) - 300 for _ in range(4))
     flat, of, along = scene.segments(x0, y0, x1, y1, w, h)
     batched = [set(flat[of == k].tolist()) for k in range(300)]
     wrong = [k for k in range(300) if batched[k] != line(x0[k], y0[k], x1[k], y1[k])
              or not np.array_equal(along[of == k], np.arange(np.count_nonzero(of == k)))]
     report.check("every segment's dots, rastered with all the others, are those its own line drew, counted "
                  "along it from its start", not wrong and sum(map(len, batched)) > 1000, str(wrong[:5]))
-    x, y, r = rng.uniform(-8, w + 8, 200), rng.uniform(-8, h + 8, 200), rng.uniform(0.8, 5.0, 200)
+    x, y, r = ((b - a) * rng.random(200) + a for a, b in ((-8, w + 8), (-8, h + 8), (0.8, 5.0)))
     flat, of = scene.discs(x, y, r, w, h)
     wrong = [k for k in range(200) if set(flat[of == k].tolist()) != {
         py * w + px for py in range(h) for px in range(w)

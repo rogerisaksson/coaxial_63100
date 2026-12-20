@@ -7,6 +7,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from tools.dev.focus import chosen
 from gynoid_kit import Report
+from machine import sown
 
 #: The seconds the robot stands as it wakes, its peeks asked anew each round.
 WAKE_S = 30.0
@@ -102,7 +103,7 @@ def test_the_robots_floor_mosaic_holds_gain_and_descent(report, _c=None):
                  np.all(inv_fix == 0.0) and np.all(inv_info == 0.0) and math.isnan(inv_fit),
                  'fix %s fit %s' % (inv_fix.tolist(), inv_fit))
     edge = np.column_stack([np.linspace(0.45, 0.95, 400), np.zeros(400), np.linspace(1.7, 2.3, 400)])
-    noise = rng.uniform(0.1, 0.9, len(edge))
+    noise = sown.uniform(rng, 0.1, 0.9, len(edge))
     efix, _einfo, efit = mosaic.fixed(edge, noise, eye)
     kept = mosaic._kept()[-1]
     e_ok0 = mosaic._fit(kept[0], kept[1], edge[:, [0, 2]] - eye[[0, 2]], noise, eye, np.zeros(3))

@@ -4,6 +4,7 @@ import sys
 
 from tools.dev.focus import chosen
 from views_kit import Report
+from machine import sown
 
 
 def test_the_level_is_drawn_at_the_dot(report):
@@ -270,7 +271,7 @@ def test_lines_draw_what_line_draws(report):
             x, y = w / 2 + 0.4 * w * np.cos(k), h / 2 + 0.6 * h * np.sin(k)
             segs = list(zip(zip(x, y), zip(np.roll(x, 1), np.roll(y, 1))))
         else:
-            ends = ([(rng.uniform(-w, 2 * w), rng.uniform(-h, 2 * h)) for _ in range(2)]
+            ends = ([(sown.uniform(rng, -w, 2 * w), sown.uniform(rng, -h, 2 * h)) for _ in range(2)]
                     for _ in range(rng.choice((1, 7, 96))))
             segs = [(a, rng.choice((b, a, (a[0], b[1]), (b[0], a[1])))) for a, b in ends]
         one, many = np.zeros((h, w), bool), np.zeros((h, w), bool)
@@ -340,8 +341,8 @@ def test_c11_raster_cells_parity(report):
     from coaxial.graphics import callouts, inset, onboard, quadcopter, scenery
     rng = np.random.default_rng(42)
     dc2, dp2 = np.zeros((144, 208), bool), np.zeros((144, 208), bool)
-    ax, ay = rng.uniform(-40.0, 240.0, 160), rng.uniform(-30.0, 180.0, 160)
-    bx, by = rng.uniform(-40.0, 240.0, 160), rng.uniform(-30.0, 180.0, 160)
+    ax, ay = sown.uniform(rng, -40.0, 240.0, 160), sown.uniform(rng, -30.0, 180.0, 160)
+    bx, by = sown.uniform(rng, -40.0, 240.0, 160), sown.uniform(rng, -30.0, 180.0, 160)
     callouts.lines(dc2, ax, ay, bx, by)
     callouts.lines_twin(dp2, ax, ay, bx, by)
     lines_ok = np.array_equal(dc2, dp2)

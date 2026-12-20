@@ -15,6 +15,7 @@ from coaxial.simulated.system import UNITS
 from coaxial.simulated.values import (AMPS_PER_CODE, CHANNELS, DRIFT, NOMINAL, spread,
                                       phase_codes, quiet_code)
 from machine.rig.roles import Input, Output
+from machine import sown
 
 #: Simulated acquisition defaults and representative quiescent channel telemetry values.
 DEFAULT_RATE_HZ, READ_RATE_HZ = 2000.0, 1000.0
@@ -116,7 +117,7 @@ class SimulatedAnalog(Input):
             if self._afe._on:
                 mean = (quiet_code(index, thermal, self.sto)
                         + phase_codes(meta['signal'], amps, theta)
-                        + self._random.uniform(-DRIFT[index], DRIFT[index]))
+                        + sown.uniform(self._random, -DRIFT[index], DRIFT[index]))
                 record = self.calibration
                 if trimmed and record is not None:
                     mean = record.apply(index, mean)

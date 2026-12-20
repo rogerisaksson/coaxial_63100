@@ -28,9 +28,13 @@ static bool blasable(ptrdiff_t s1, ptrdiff_t s2, int d2)
   return (s2 == 1) && (s1 >= d2);
 }
 
-/** numpy's matmul_inner_noblas: each entry summed from zero, n in order. */
-static void noblas(wbc_view_t a, wbc_view_t b, double *o, ptrdiff_t o_m, ptrdiff_t o_p, int m, int n, int p)
+/** numpy's matmul_inner_noblas: each entry summed from zero, n in order - each product fused into its sum where
+    numpy's own loop fuses it here (wbc_blas_t's fused). */
+static void noblas(const wbc_blas_t *l, wbc_view_t a, wbc_view_t b, double *o, ptrdiff_t o_m, ptrdiff_t o_p, int m,
+                   int n, int p)
 {
+  const bool fused = (l->fused != 0);
+
   for (int i = 0; i < m; i++)
   {
     for (int j = 0; j < p; j++)
@@ -38,9 +42,19 @@ static void noblas(wbc_view_t a, wbc_view_t b, double *o, ptrdiff_t o_m, ptrdiff
       double *at = &o[(i * o_m) + (j * o_p)];
 
       *at = 0.0;
-      for (int k = 0; k < n; k++)
+      if (fused)
       {
-        *at += a.at[(i * a.s0) + (k * a.s1)] * b.at[(k * b.s0) + (j * b.s1)];
+        for (int k = 0; k < n; k++)
+        {
+          *at = fma(a.at[(i * a.s0) + (k * a.s1)], b.at[(k * b.s0) + (j * b.s1)], *at);
+        }
+      }
+      else
+      {
+        for (int k = 0; k < n; k++)
+        {
+          *at += a.at[(i * a.s0) + (k * a.s1)] * b.at[(k * b.s0) + (j * b.s1)];
+        }
       }
     }
   }
@@ -156,7 +170,7 @@ static void copied_mm(const wbc_blas_t *l, wbc_view_t a, wbc_view_t b, double *o
 
   if ((need > COPY_STACK) && (heap == NULL))
   {
-    noblas(a, b, o, o_m, o_p, m, n, p);
+    noblas(l, a, b, o, o_m, o_p, m, n, p);
   }
   else
   {
@@ -211,7 +225,7 @@ static void vectored(const wbc_blas_t *l, wbc_view_t a, wbc_view_t b, double *o,
   }
   else if ((n == 1) && ((p == 1) || (m == 1)))
   {
-    noblas(a, b, o, o_m, o_p, m, n, p);
+    noblas(l, a, b, o, o_m, o_p, m, n, p);
   }
   else if ((m == 1) && (i2 != 0) && blasable(a.s1, 1, 1) && (o_p != 0))
   {
@@ -223,7 +237,7 @@ static void vectored(const wbc_blas_t *l, wbc_view_t a, wbc_view_t b, double *o,
   }
   else
   {
-    noblas(a, b, o, o_m, o_p, m, n, p);
+    noblas(l, a, b, o, o_m, o_p, m, n, p);
   }
 }
 
@@ -235,7 +249,7 @@ void wbc_matmul(const wbc_blas_t *l, wbc_view_t a, wbc_view_t b, double *o, ptrd
 
   if ((m == 0) || (n == 0) || (p == 0))
   {
-    noblas(a, b, o, o_m, o_p, m, n, p);
+    noblas(l, a, b, o, o_m, o_p, m, n, p);
   }
   else if ((m == 1) || (n == 1) || (p == 1))
   {

@@ -4,6 +4,7 @@ import sys
 from coaxial.graphics import approach, engine, ground, wireframe
 from structure_kit import Report
 from tools.dev.focus import chosen
+from machine import sown
 
 
 def test_the_floor_is_laid_at_once(report):
@@ -304,9 +305,9 @@ def test_dod_braille_and_swept_rings_parity(report):
     rng = np.random.default_rng(7)
     w, h = 36, 18
     wd, hd = w * 2, h * 4
-    depth = np.where(rng.random((hd, wd)) < 0.35, rng.uniform(0.1, 2.5, (hd, wd)), 0.0)
+    depth = np.where(rng.random((hd, wd)) < 0.35, sown.uniform(rng, 0.1, 2.5, (hd, wd)), 0.0)
     rgb = rng.integers(0, 256, (hd, wd, 4), dtype=np.uint8)
-    floor = np.where(rng.random((hd, wd)) < 0.25, rng.uniform(0.1, 1.0, (hd, wd)), 0.0)
+    floor = np.where(rng.random((hd, wd)) < 0.25, sown.uniform(rng, 0.1, 1.0, (hd, wd)), 0.0)
     over = rng.random((hd, wd)) < 0.06
     alone = rng.random((hd, wd)) < 0.04
     leaders = rng.random((hd, wd)) < 0.08
@@ -324,7 +325,7 @@ def test_dod_braille_and_swept_rings_parity(report):
     for mode in (0, 1, 2, 4):
         for is_3d in (False, True):
             dots = rng.random((hd, wd)) < 0.18
-            p_ink = rng.uniform(0.0, 255.0, (h, w, 3)) if is_3d else np.array([120.0, 180.0, 210.0])
+            p_ink = sown.uniform(rng, 0.0, 255.0, (h, w, 3)) if is_3d else np.array([120.0, 180.0, 210.0])
             ic, ip = bc[2].copy(), bc[2].copy()
             ok_c = c_braille.braille_prop(dots, p_ink, mode, bc[0], bc[1], ic, w, height=h)
             c_braille.prop_fallback(dots, p_ink, mode, bc[0], bc[1], ip, w, height=h)
@@ -353,12 +354,12 @@ def test_dod_braille_and_swept_rings_parity(report):
     cam = engine.fine(engine.camera(110, 36, 0.8, distance=3.0))
     ring_bad = 0
     for _ in range(16):
-        turn = (shapes.turn_about('y', float(rng.uniform(-180, 180)))
-                @ shapes.turn_about('x', float(rng.uniform(-60, 60)))
-                @ shapes.turn_about('z', float(rng.uniform(-60, 60))))
-        at = rng.uniform(-1.5, 1.5, 3)
-        centre = at + rng.uniform(-0.3, 0.3, 3)
-        m_v = shapes.view(float(rng.uniform(-180, 180)), float(rng.uniform(-45, 45)))
+        turn = (shapes.turn_about('y', float(sown.uniform(rng, -180, 180)))
+                @ shapes.turn_about('x', float(sown.uniform(rng, -60, 60)))
+                @ shapes.turn_about('z', float(sown.uniform(rng, -60, 60))))
+        at = sown.uniform(rng, -1.5, 1.5, 3)
+        centre = at + sown.uniform(rng, -0.3, 0.3, 3)
+        m_v = shapes.view(float(sown.uniform(rng, -180, 180)), float(sown.uniform(rng, -45, 45)))
         rim_c = np.zeros((int(cam['height']), int(cam['width'])), bool)
         rim_p = np.zeros((int(cam['height']), int(cam['width'])), bool)
         ok_r = c_braille.swept_rings(rings_3d, spots_3d, turn, at, m_v, cam, centre, rim_every=qg.RIM_EVERY, rim=rim_c)

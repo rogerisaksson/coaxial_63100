@@ -11,6 +11,7 @@ from machine.rig.roles import Part
 from tools.cores.build import build, find_cc
 
 from test_modbus_core import Report
+from machine import sown
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.dirname(os.path.dirname(HERE))
@@ -81,11 +82,11 @@ def drive(case, rng, n=400):
     rows = []
     for i in range(n):
         if how == 'x':
-            args = {'x': rng.uniform(0.0, 360.0) if isinstance(py, parts.Wrap)
+            args = {'x': sown.uniform(rng, 0.0, 360.0) if isinstance(py, parts.Wrap)
                     else 100.0 * math.sin(i * 0.05) + rng.gauss(0.0, 5.0)}
             rows.append((args, py.step(DT, **args)['y']))
         elif how == 'estimate':
-            args = {'measured': 200.0 + rng.gauss(0.0, 20.0), 'command': rng.uniform(-1.0, 1.0)}
+            args = {'measured': 200.0 + rng.gauss(0.0, 20.0), 'command': sown.uniform(rng, -1.0, 1.0)}
             rows.append((args, py.step(DT, **args)['estimate']))
         else:
             args = {'setpoint': 40.0 * math.sin(i * 0.02), 'measured': rng.gauss(0.0, 10.0)}

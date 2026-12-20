@@ -2,6 +2,7 @@
 import sys
 
 from views_kit import HOST
+from machine import sown
 
 
 #: The frame beat's spread the writer may add to the host's own, ms (test_views_jitter): independent spreads add in
@@ -28,7 +29,7 @@ def slept(dice, frames, period):
     import time
     out, slot = [], time.perf_counter() + period
     for _ in range(frames):
-        time.sleep(dice.uniform(0.02, 0.045))
+        time.sleep(sown.uniform(dice, 0.02, 0.045))
         worked = time.perf_counter()
         if slot > worked:
             time.sleep(slot - worked)

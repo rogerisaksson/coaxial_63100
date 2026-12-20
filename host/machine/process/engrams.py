@@ -13,6 +13,7 @@ from machine.moves import sensed
 from machine.process import engram_handover
 from machine.process.engram_catalog import CATALOG, STUNT_BUNDLES, SUITES, Engram
 from machine.texts import ortho, takes
+from machine import sown
 
 _CACHE = {}
 _CUSTOM = {}
@@ -239,24 +240,24 @@ def variant(base_name, name, rng):
     spec: dict[str, Any] = {k: (dict(v) if isinstance(v, dict) else v) for k, v in base.spec.items()}
     if base.kind == 'sensed':
         tb = sensed.tables(spec['base'])
-        spec['rate_scale'] = round(float(spec.get('rate_scale', 1.0)) * rng.uniform(*MUT_RATE_SPAN), 3)
+        spec['rate_scale'] = round(float(spec.get('rate_scale', 1.0)) * sown.uniform(rng, *MUT_RATE_SPAN), 3)
         prs = dict(spec.get('phase_rate_scales', {}))
         active_phases = [n for n in tb.names if n != 'done']
         if active_phases:
             ph = rng.choice(active_phases)
-            prs[ph] = round(float(prs.get(ph, 1.0)) * rng.uniform(*MUT_PHASE_SPAN), 3)
+            prs[ph] = round(float(prs.get(ph, 1.0)) * sown.uniform(rng, *MUT_PHASE_SPAN), 3)
             spec['phase_rate_scales'] = prs
         num_map = dict(zip(sensed.NUMBERS, tb.numbers))
         consts = dict(spec.get('constants', {}))
         if num_map.get('pull-in', 0.0) > 0.0:
             consts['pull-in'] = round(
-                max(MUT_PULLIN_MIN, float(consts.get('pull-in', num_map['pull-in'])) + rng.uniform(*MUT_PULLIN_DELTA)), 3)
+                max(MUT_PULLIN_MIN, float(consts.get('pull-in', num_map['pull-in'])) + sown.uniform(rng, *MUT_PULLIN_DELTA)), 3)
         if consts:
             spec['constants'] = consts
     elif base.kind == 'wire':
-        spec['tempo_scale'] = round(float(spec.get('tempo_scale', 1.0)) * rng.uniform(*MUT_TEMPO_SPAN), 3)
+        spec['tempo_scale'] = round(float(spec.get('tempo_scale', 1.0)) * sown.uniform(rng, *MUT_TEMPO_SPAN), 3)
         if 'take' in spec:
-            spec['amp_scale'] = round(float(spec.get('amp_scale', 1.0)) * rng.uniform(*MUT_AMP_SPAN), 3)
+            spec['amp_scale'] = round(float(spec.get('amp_scale', 1.0)) * sown.uniform(rng, *MUT_AMP_SPAN), 3)
     return Engram(name, base.slot, base.kind, base.task, base.stunt_ref,
                   'Parametric variant of %s' % base.name, spec)
 

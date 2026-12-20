@@ -15,6 +15,7 @@ import os
 import numpy as np
 
 from tools.cores import orders, wbc
+from machine import sown
 
 #: wbc_imp_t's ints in its order, by the names of what fills them: the robot's modes (`machine.law.modal`),
 #: the offsets of latent.step's out, of modal's y, fr and a.
@@ -161,7 +162,7 @@ def exact_host(draws=1000):
     for which, want in wants.items():
         if not np.array_equal(probe(which)[:, :want.shape[1]], want):
             return False
-    x = np.concatenate([a[:, 0] * PROBE_NEAR, rng.uniform(-8.0, 8.0, 100 * draws)])
+    x = np.concatenate([a[:, 0] * PROBE_NEAR, sown.uniform(rng, -8.0, 8.0, 100 * draws)])
     ins = (x, rng.normal(size=len(x)), np.clip(x, -1.0, 1.0), np.clip(x, -PROBE_EXP, PROBE_EXP), np.abs(x) + 1e-3)
     got, few, laid = np.zeros((len(x), 10)), 2 * draws, np.ascontiguousarray(np.stack(ins, axis=1))
     lib.wbh_np_libm(len(x), laid.ctypes.data, got.ctypes.data)
@@ -180,7 +181,7 @@ class Blas(ctypes.Structure):
     order numpy's einsum sums the robot's hand ports' two in here (`einsums`)."""
 
     _fields_ = ([(name, ctypes.c_void_p) for name in ('gemm', 'syrk', 'gemv', 'dot', 'gesv', 'potrf')]
-                + [('einsum', ctypes.c_int32 * 2)])
+                + [('einsum', ctypes.c_int32 * 2), ('fused', ctypes.c_int32)])
 
 
 def einsums(draws=64):
@@ -196,6 +197,20 @@ def einsums(draws=64):
             orders.fitted(down, by, np.einsum('nia,n->ia', h, w).reshape(6)))
 
 
+def own_fused(draws=64):
+    """Whether numpy's own matmul loop - an operand no BLAS takes, (draws, 3) at a stride of three - adds each
+    product fused into its sum, as C's fma, read off its own result: macOS's numpy, built by clang, contracts
+    `*op += a * b`; Linux's and Windows' add each product rounded. Neither where numpy's result is neither."""
+    rng = np.random.default_rng(orders.SEED)
+    a, x = rng.standard_normal((draws, 9))[:, ::3], rng.standard_normal(9)[::3]
+    plain, fused = np.zeros(draws), np.zeros(draws)
+    for j in range(a.shape[1]):
+        plain = plain + a[:, j] * x[j]
+        fused = orders.fused(a[:, j], np.full(draws, x[j]), fused).astype(float)
+    got = a @ x
+    return orders.same(got, fused) and not orders.same(got, plain)
+
+
 @functools.lru_cache(maxsize=None)
 def numpy_blas():
     """numpy's own OpenBLAS (scipy-openblas, ILP64) as wbc_blas_t: the library numpy's matmul and
@@ -209,7 +224,7 @@ def numpy_blas():
     names = ('scipy_cblas_dgemm64_', 'scipy_cblas_dsyrk64_', 'scipy_cblas_dgemv64_', 'scipy_cblas_ddot64_',
              'scipy_dgesv_64_', 'scipy_dpotrf_64_')
     return Blas(*[ctypes.cast(getattr(lib, n), ctypes.c_void_p).value for n in names],
-                einsum=(ctypes.c_int32 * 2)(*einsums()))
+                einsum=(ctypes.c_int32 * 2)(*einsums()), fused=int(own_fused()))
 
 
 #: Every C or compiled hook `machine.law.motion.control` dispatches through on `g` (`sprung.laid` and `motion.laid`).

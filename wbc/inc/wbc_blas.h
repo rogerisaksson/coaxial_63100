@@ -11,7 +11,9 @@
 /** numpy's OpenBLAS: cblas_dgemm, cblas_dsyrk, cblas_dgemv, cblas_ddot and LAPACK's dgesv and dpotrf (its linalg's
     solve and cholesky), each as numpy's umath_linalg calls it - its qr is the robot's own (wbc_qr) -; and the order numpy's einsum sums
     the robot's hand ports' two in here (npsumof's `order`, an index of tools.cores.orders.ORDERS): 'nia,ia->n' of
-    six contiguous, then 'nia,n->ia'. */
+    six contiguous, then 'nia,n->ia'; whether numpy's own matmul loop (matmul_inner_noblas: an operand no BLAS takes)
+    adds each product fused into its sum, as C's fma - clang contracts it in macOS's numpy, Linux's and Windows'
+    add each product rounded. */
 typedef struct
 {
   void   (*gemm)(int order, int ta, int tb, int64_t m, int64_t n, int64_t k, double alpha, const double *a,
@@ -25,6 +27,7 @@ typedef struct
                  const int64_t *ldb, int64_t *info);
   void   (*potrf)(const char *uplo, const int64_t *n, double *a, const int64_t *lda, int64_t *info);
   int32_t einsum[2];
+  int32_t fused;
 } wbc_blas_t;
 
 /** An array's view: its first element and its strides, elements. */

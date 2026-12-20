@@ -19,6 +19,7 @@ from tools.dev.focus import chosen
 from machine.aircraft import aerobat, helicopter, ornithopter, quad, wingborne
 from gynoid_kit import Report
 from cores_kit import apart, beside, check_craft_laws, check_packed_by_name
+from machine import sown
 
 #: Configurations the robot's sensing is held at; the passes of its walk it is held over, its law every third.
 POSES, PASSES = 40, 3000
@@ -39,7 +40,7 @@ def _configurations(b, rng):
                 q[at:at + 3], q[at + 3:at + 7] = rng.normal(size=3), quat / np.linalg.norm(quat)
             else:
                 lo, hi = m.jnt_range[j] if m.jnt_limited[j] else (-1.5, 1.5)
-                q[at] = rng.uniform(lo, hi)
+                q[at] = sown.uniform(rng, lo, hi)
         v[:b.n] = rng.normal(size=b.n)
         yield q, v
 

@@ -18,6 +18,7 @@ import numpy as np
 
 from tools.dev.focus import chosen
 from gynoid_kit import Report
+from machine import sown
 
 #: The passes of the robot's walk each part is held over, its law every third, four times: into its walk.
 PASSES = 3000
@@ -240,13 +241,13 @@ def test_the_robots_bed_exit_in_c_as_in_python(report, c):
     rng = np.random.default_rng(17)
     passes, bad, phases = 0, 0, set()
     for _ in range(12):
-        q, t = rng.uniform(-60.0, 60.0, len(py.JOINTS)), 0.0
+        q, t = sown.uniform(rng, -60.0, 60.0, len(py.JOINTS)), 0.0
         mine, theirs, cmd_py, cmd_c = py.laid(q, t), c_exit.laid(q, t), q.copy(), q.copy()
         bad += not same(mine, theirs)
         for n in range(40000):
             t += 1e-3 * (1 + (n % 3 == 0))
-            sensed, soles, shins, pitch = (rng.uniform(40.0, 160.0, len(py.JOINTS)), rng.uniform(0.0, 1.0),
-                                           rng.uniform(0.0, 0.05), rng.uniform(-40.0, 10.0))
+            sensed, soles, shins, pitch = (sown.uniform(rng, 40.0, 160.0, len(py.JOINTS)), sown.uniform(rng, 0.0, 1.0),
+                                           sown.uniform(rng, 0.0, 0.05), sown.uniform(rng, -40.0, 10.0))
             want = py.step(mine, cmd_py, sensed, t, 1e-3, soles, shins, pitch)
             got = c_exit.step(theirs, cmd_c, sensed, t, 1e-3, soles, shins, pitch)
             passes, bad = passes + 1, bad + (not (same(mine, theirs) and same(cmd_py, cmd_c) and got == want))
@@ -268,13 +269,13 @@ def test_the_robots_scoot_in_c_as_in_python(report, c):
     rng = np.random.default_rng(23)
     passes, bad, phases, keys = 0, 0, set(), (-1.0, 0.0, 1.0)
     for _ in range(8):
-        q = rng.uniform(-60.0, 60.0, len(py.JOINTS))
+        q = sown.uniform(rng, -60.0, 60.0, len(py.JOINTS))
         mine, theirs, cmd_py, cmd_c = py.laid(q, 0.0), c_scoot.laid(q, 0.0), q.copy(), q.copy()
         bad, back, turn = bad + (not same(mine, theirs)), 0.0, 0.0
         for n in range(20000):
             back, turn = (rng.choice(keys), rng.choice(keys)) if n % 2000 == 0 else (back, turn)
-            hands, left, right = rng.uniform(0.0, 0.3, 3)
-            sensed = (rng.uniform(-40.0, -16.0), hands, left, right, back, turn, rng.uniform(-180.0, 180.0))
+            hands, left, right = sown.uniform(rng, 0.0, 0.3, 3)
+            sensed = (sown.uniform(rng, -40.0, -16.0), hands, left, right, back, turn, sown.uniform(rng, -180.0, 180.0))
             dt = 1e-3 * (1 + (n % 3 == 0))
             want = py.step(mine, cmd_py, q, 0.0, dt, *sensed)
             got = c_scoot.step(theirs, cmd_c, q, 0.0, dt, *sensed)
@@ -295,13 +296,13 @@ def test_the_robots_bed_entry_in_c(report, c):
         pm, cm = (m.move(name) for m in (py, ce))
         bad, phases = 0, set()
         for _ in range(12):
-            q, (half, side, pace) = rng.uniform(-60, 60, len(py.JOINTS)), rng.uniform((0.8, -1, 0.05), (1.2, 1, 0.12))
+            q, (half, side, pace) = sown.uniform(rng, -60, 60, len(py.JOINTS)), sown.uniform(rng, np.array([0.8, -1, 0.05]), np.array([1.2, 1, 0.12]))
             ps, cs, a, b = pm.laid(q, 0.0), cm.laid(q, 0.0), q.copy(), q.copy()
             for n in range(1, 40000):
                 along = np.sign(side) * (half - 0.1 - pace * n * 1.3e-3)
                 soles = rng.random() if name == 'chair-dismount' and n > 900 else rng.random() / 10
-                sensed = (0.0, 1.3e-3, soles, along, half, rng.uniform(-110, 10), rng.random() / 50,
-                          rng.uniform(-0.3, 0.3) if name == 'chair-dismount' and n > 900 else -0.3)
+                sensed = (0.0, 1.3e-3, soles, along, half, sown.uniform(rng, -110, 10), rng.random() / 50,
+                          sown.uniform(rng, -0.3, 0.3) if name == 'chair-dismount' and n > 900 else -0.3)
                 want, got = pm.step(ps, a, q, *sensed), cm.step(cs, b, q, *sensed)
                 bad += not (same(ps, cs) and same(a, b) and got == want)
                 phases.add(int(ps[py.PHASE]))

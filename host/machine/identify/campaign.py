@@ -244,7 +244,7 @@ def setpoints(world, seconds, rng):
             i = JOINTS.index(name)
             mid, amp = swing(world, i)
             hz = np.array(TONES[i % len(TONES)])
-            phase = rng.uniform(0.0, 2.0 * math.pi, size=len(hz))
+            phase = sown.uniform(rng, 0.0, 2.0 * math.pi, size=len(hz))
             swung = mid + amp * libm.sin(2.0 * math.pi * np.outer(t, hz) + phase).sum(axis=1) / len(hz)
             ref[s * per:(s + 1) * per, i] = world.target[i] + ease * (swung - world.target[i])
     return ref
@@ -278,6 +278,7 @@ def excite(world, ref, pulls=None):
 
 
 from machine.identify import campaign_kinematics as _kin
+from machine import sown
 
 capsules = _kin.capsules
 hem_anchor_py = _kin.hem_anchor_py

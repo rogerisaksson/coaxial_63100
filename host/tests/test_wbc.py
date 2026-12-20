@@ -9,6 +9,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from tools.dev.focus import chosen
 from gynoid_kit import Report
+from machine import sown
 
 #: Random problems the solver meets KKT on, and its worst residual allowed.
 PROBLEMS, KKT = 200, 1e-8
@@ -39,7 +40,7 @@ def test_the_solver_meets_its_optimality(report):
         R = rng.normal(size=(n, n))
         H, g = R.T @ R + 0.1 * np.eye(n), 10.0 * rng.normal(size=n)
         A = rng.normal(size=(m, n))
-        b = A @ rng.normal(size=n) + rng.uniform(0.0, 1.0, size=m)
+        b = A @ rng.normal(size=n) + sown.uniform(rng, 0.0, 1.0, size=m)
         x, held, _u = qp.solve(H, g, A, b)
         if x is None:
             fails += 1

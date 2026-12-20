@@ -26,6 +26,7 @@ import numpy as np
 from tools.dev.focus import chosen
 from gynoid_kit import Report
 from platform_laid import BLAS, IEEE, LAPACKS, LIBM, NUMPY, PLATFORM_CALLS, QPS, QR_ALIKE, TURNS
+from machine import sown
 
 SEED, N = 63100, 20000
 LAPACK = ('qr', 'lstsq', 'svd', 'eigh', 'solve', 'cholesky', 'inv')
@@ -144,8 +145,8 @@ def test_openblas_products_and_solves(report):
     """OpenBLAS's products and solves on exact inputs (uniform draws and elementwise operations: a normal draw's tail
     takes the platform's log): by its kernels."""
     rng = np.random.default_rng(SEED + 1)
-    a, b, v, u = rng.uniform(-1.0, 1.0, (37, 53)), rng.uniform(-1.0, 1.0, (53, 41)), rng.uniform(-1.0, 1.0, 64), rng.uniform(-1.0, 1.0, 64)
-    s = u[:, None] * u[None, :] + np.diag(rng.uniform(64.0, 65.0, 64))
+    a, b, v, u = sown.uniform(rng, -1.0, 1.0, (37, 53)), sown.uniform(rng, -1.0, 1.0, (53, 41)), sown.uniform(rng, -1.0, 1.0, 64), sown.uniform(rng, -1.0, 1.0, 64)
+    s = u[:, None] * u[None, :] + np.diag(sown.uniform(rng, 64.0, 65.0, 64))
     got = {'gemm': _digest(a @ b), 'gemv': _digest(s @ v), 'solve': _digest(np.linalg.solve(s, v)),
            'cholesky': _digest(np.linalg.cholesky(s)), 'square': _digest(s @ s)}
     _held(report, 'OpenBLAS', BLAS, '%s-%s' % (_class(), _kernels()), got)
@@ -157,9 +158,9 @@ def test_lapacks_factorings(report):
     rng = np.random.default_rng(SEED + 3)
     work = {name: [] for name in LAPACK}
     for _ in range(20):
-        a, b = rng.uniform(-1.0, 1.0, (9, 6)), rng.uniform(-1.0, 1.0, 9)
-        u = rng.uniform(-1.0, 1.0, 12)
-        s = u[:, None] * u[None, :] + np.diag(rng.uniform(2.0, 3.0, 12))
+        a, b = sown.uniform(rng, -1.0, 1.0, (9, 6)), sown.uniform(rng, -1.0, 1.0, 9)
+        u = sown.uniform(rng, -1.0, 1.0, 12)
+        s = u[:, None] * u[None, :] + np.diag(sown.uniform(rng, 2.0, 3.0, 12))
         for name, out in (('qr', np.linalg.qr(a)), ('lstsq', (np.linalg.lstsq(a, b, rcond=None)[0],)),
                           ('svd', np.linalg.svd(a)), ('eigh', np.linalg.eigh(s)), ('solve', (np.linalg.solve(s, u),)),
                           ('cholesky', (np.linalg.cholesky(s),)), ('inv', (np.linalg.inv(s),))):
@@ -192,9 +193,9 @@ def test_the_robots_qp_in_c(report):
     out = []
     for _ in range(60):
         n, m = 8, 6
-        u = rng.uniform(-1.0, 1.0, n)
-        h = u[:, None] * u[None, :] + np.diag(rng.uniform(1.0, 4.0, n))
-        x, _held_rows, mult = qp.solve(h, rng.uniform(-1.0, 1.0, n), rng.uniform(-1.0, 1.0, (m, n)), rng.uniform(-1.0, 1.0, m))
+        u = sown.uniform(rng, -1.0, 1.0, n)
+        h = u[:, None] * u[None, :] + np.diag(sown.uniform(rng, 1.0, 4.0, n))
+        x, _held_rows, mult = qp.solve(h, sown.uniform(rng, -1.0, 1.0, n), sown.uniform(rng, -1.0, 1.0, (m, n)), sown.uniform(rng, -1.0, 1.0, m))
         out.append(np.zeros(n) if x is None else x)
         out.append(np.asarray(mult, dtype=np.float64).ravel() if mult is not None else np.zeros(0))
     _held(report, "the robot's QP in C (%s)" % os.environ.get('COAXIAL_ISA', 'native'), QPS, _kernels(),
@@ -208,14 +209,14 @@ def test_the_robots_sums_and_qr_alike(report):
     from machine.stack import qp as twin
     from tools.cores import qp
     rng = np.random.default_rng(SEED + 4)
-    runs = [rng.uniform(-1.0, 1.0, n) * rng.uniform(0.5, 2.0) for n in range(1101)]
-    block = np.ascontiguousarray(rng.uniform(-1.0, 1.0, (9, 300)))
+    runs = [sown.uniform(rng, -1.0, 1.0, n) * sown.uniform(rng, 0.5, 2.0) for n in range(1101)]
+    block = np.ascontiguousarray(sown.uniform(rng, -1.0, 1.0, (9, 300)))
     apart = sum(qp.npsum(r) != float(np.sum(r)) for r in runs) + int(np.sum(np.array([qp.npsum(row) for row in block])
                                                                          != np.sum(block, axis=1)))
     report.check("the robot's pairwise sum is numpy's: every length to 1100 and a block's rows", apart == 0,
                  '%d apart' % apart)
-    shapes = [rng.uniform(-1.0, 1.0, (m, q)) for m in range(1, 25) for q in range(1, m + 1)]
-    edge = rng.uniform(-1.0, 1.0, (12, 6))
+    shapes = [sown.uniform(rng, -1.0, 1.0, (m, q)) for m in range(1, 25) for q in range(1, m + 1)]
+    edge = sown.uniform(rng, -1.0, 1.0, (12, 6))
     edge[:, 1], edge[:, 3], edge[:, 4], edge[:, 5] = 0.0, edge[:, 2], edge[:, 4] * 1e150, edge[:, 5] * 1e-150
     out, unlike, worst = [], 0, 0.0
     for a in shapes + [edge]:
@@ -266,7 +267,31 @@ def test_the_platforms_math_is_called_no_more(report):
     report.check('what is laid is what is left: a call that moved is taken off', not under, '; '.join(under) or 'each as laid')
 
 
-ROSTER = (test_basic_operations_and_square_root_alike, test_the_platforms_libm, test_numpys_float64_functions,
+def test_a_seeded_draw_is_one_on_every_machine(report):
+    """`machine.sown.uniform`: a generator's raw doubles laid over a span in two operations of IEEE 754's, so one
+    set of bits on every machine - numpy's own uniform fuses the two on macOS arm64, and parts in a last bit there;
+    in step with the generator's stream in every shape asked, and with the standard library's. And the commit's rule
+    (`tools.dev.fused`) finds a generator's own uniform, not sown's nor the standard library's."""
+    import random
+
+    from tools.dev import fused
+    rng, raw = np.random.default_rng(SEED + 9), np.random.default_rng(SEED + 9)
+    low, high = np.array([0.0, 1.0, 2.0]), np.array([1.0, 3.0, 9.0])
+    laid = [sown.uniform(rng, -40.0, 40.0, N), sown.uniform(rng, -3.0, 7.0), sown.uniform(rng, low, high),
+            sown.uniform(rng, low, high, (4, 3)), sown.uniform(rng, 0.0, 1.0, size=(5, 2))]
+    want = [-40.0 + 80.0 * raw.random(N), -3.0 + 10.0 * raw.random(), low + (high - low) * raw.random(3),
+            low + (high - low) * raw.random((4, 3)), raw.random((5, 2))]
+    one, two = random.Random(SEED), random.Random(SEED)
+    report.check("a seeded draw over a span: the raw doubles scaled and moved, in step with the stream, every shape",
+                 all(np.array_equal(a, b) for a, b in zip(laid, want)) and rng.random() == raw.random()
+                 and sown.uniform(one, -2.5, 9.1) == -2.5 + (9.1 + 2.5) * two.random(), _digest(laid[0]))
+    hits = fused.found('x.py', 'a = rng.uniform(0, 1)\nb = sown.uniform(rng, 0, 1)\nc = random.uniform(0, 1)\n')
+    report.check("the commit's rule finds a generator's own uniform, not sown's nor the standard library's",
+                 hits == [('x.py', 1, 'rng')], hits)
+
+
+ROSTER = (test_basic_operations_and_square_root_alike, test_a_seeded_draw_is_one_on_every_machine,
+          test_the_platforms_libm, test_numpys_float64_functions,
           test_openblas_products_and_solves, test_lapacks_factorings, test_mujocos_compiler_turns, test_the_robots_qp_in_c,
           test_the_robots_sums_and_qr_alike, test_an_x86_is_held_to_the_desks_arithmetic,
           test_the_platforms_math_is_called_no_more)

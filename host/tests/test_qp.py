@@ -12,6 +12,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from tools.dev.focus import chosen
 from gynoid_kit import Report
+from machine import sown
 
 #: Problems drawn, and how far the C may sit from the python where numpy dispatches elsewhere.
 DRAWS, APART = 120, 1e-9
@@ -25,7 +26,7 @@ def _drawn(rng, n, m, meets=True):
     H = B.T @ B + 0.1 * np.eye(n)
     A = rng.normal(size=(m, n))
     A[rng.random(m) < 0.1] = 0.0
-    b = A @ rng.normal(size=n) + rng.uniform(0.0, 1.0, size=m) ** 2
+    b = A @ rng.normal(size=n) + sown.uniform(rng, 0.0, 1.0, size=m) ** 2
     if not meets and m > 1:
         A[0], b[0], b[1] = -A[1], -1.0, -1.0
     return H, rng.normal(size=n), A, b

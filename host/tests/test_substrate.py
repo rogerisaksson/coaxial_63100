@@ -1,6 +1,8 @@
 #!/usr/bin/env python3
-"""What the robot stands on when it gives (`machine.world.substrate`; the kernel's deformable_substrate_core.lisp,
-deformable_groundwork_specializers.lisp, deformable_groundwork_patches.lisp): the texts read whole, the work loop's
+"""What the robot stands on when it gives (`machine.world.substrate`).
+
+The kernel's deformable_substrate_core.lisp, deformable_groundwork_specializers.lisp and
+deformable_groundwork_patches.lisp: the texts read whole, the work loop's
 regimes as a contact's damping, the robot's patches' pressures, the tamp's gate, a bed under it still
 centre, the kip."""
 import math
@@ -12,6 +14,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from tools.dev.focus import chosen
 from gynoid_kit import Report
+from machine import sown
 
 #: The deformable texts, lisp/humanoid/kernel/.
 TEXTS = ('deformable_substrate_core.lisp', 'deformable_groundwork_specializers.lisp',
@@ -179,7 +182,7 @@ def test_a_tamp_commits_only_where_snow_bears_the_robot(report):
     from machine.world import substrate
     rng = np.random.default_rng(0)
     worst = 0.0
-    for scale, n, z in zip(rng.uniform(1e4, 1e7, 16), rng.uniform(0.5, N_MOST, 16), rng.uniform(1e-3, 0.3, 16)):
+    for scale, n, z in zip(sown.uniform(rng, 1e4, 1e7, 16), sown.uniform(rng, 0.5, N_MOST, 16), sown.uniform(rng, 1e-3, 0.3, 16)):
         h = 1e-7 * z
         numeric = scale * ((z + h) ** n - (z - h) ** n) / (2.0 * h)
         worst = max(worst, abs(substrate.tangent(scale * z ** n, z, n) / numeric - 1.0))

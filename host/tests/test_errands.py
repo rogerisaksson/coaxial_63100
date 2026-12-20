@@ -10,6 +10,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from tools.dev.focus import chosen
 from tools.sim.offered import OFFERED, STOP, WALK, described, reached, walked_up
 from views_kit import Report, typed
+from machine import sown
 
 
 def _first(st, typed, pad):
@@ -350,8 +351,8 @@ def test_multi_pose_bed_settle_and_randomized_scenarios(report):
         scen = ('flat', 'bed', 'chair_behind')[i]
         worker.apply(s, {'scenario': scen})
         _run(s, 0.3)
-        hd = rng.uniform(-0.8, 0.8)
-        vx = rng.uniform(0.45, 0.69)
+        hd = sown.uniform(rng, -0.8, 0.8)
+        vx = sown.uniform(rng, 0.45, 0.69)
         worker.apply(s, {'heading': hd, 'twist': (vx, 0.0, 0.0)})
         _run(s, 1.2)
         worker.apply(s, {'twist': STOP})

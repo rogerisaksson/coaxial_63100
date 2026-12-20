@@ -21,6 +21,7 @@ import sys
 from tools.dev.focus import chosen
 from aero_kit import Vacuum, hover
 from gynoid_kit import Report
+from machine import sown
 
 #: What a pass may not hold: a jump the data decides.
 BANNED = r'\b(if|else|switch|case|while|do|goto|break|continue)\b|\?|&&|\|\|'
@@ -113,15 +114,15 @@ def test_the_share_is_the_best_of_every_set(report):
     a = weigh[:, None] * rows
     worst, outside, ends, whole, bound_any = 0.0, 0, 0, 0.0, 0
     for n in range(400):
-        lo = [dice.uniform(0.0, 20.0) for _ in range(4)]
-        hi = [low + dice.choice((0.0, dice.uniform(0.01, 2.0), dice.uniform(1.0, 40.0)))
+        lo = [sown.uniform(dice, 0.0, 20.0) for _ in range(4)]
+        hi = [low + dice.choice((0.0, sown.uniform(dice, 0.01, 2.0), sown.uniform(dice, 1.0, 40.0)))
               for low in lo]
         if n % 4 == 0:
-            inside = np.array([dice.uniform(low, high) for low, high in zip(lo, hi)])
+            inside = np.array([sown.uniform(dice, low, high) for low, high in zip(lo, hi)])
             want = rows @ inside
         else:
-            want = np.array([dice.uniform(-20.0, 200.0), dice.uniform(-30.0, 30.0),
-                             dice.uniform(-3.0, 3.0), dice.uniform(-30.0, 30.0)])
+            want = np.array([sown.uniform(dice, -20.0, 200.0), sown.uniform(dice, -30.0, 30.0),
+                             sown.uniform(dice, -3.0, 3.0), sown.uniform(dice, -30.0, 30.0)])
         f, bound = core.share(list(want), lo, hi)
         lo32 = [struct.unpack('f', struct.pack('f', x))[0] for x in lo]
         hi32 = [struct.unpack('f', struct.pack('f', x))[0] for x in hi]
