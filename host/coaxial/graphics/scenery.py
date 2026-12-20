@@ -137,27 +137,47 @@ def _rwy(along, across):
     return (x, 0.01, z)
 
 
+def _treed(x, z, high, crown):
+    """A tree's edges at (x, z): its trunk, its crown's ring, a line from each of that one's points to its top."""
+    foot, top = grounds.CROWN * high, (x, high, z)
+    ring = [(x + crown * math.cos(k * math.tau / 6), foot, z + crown * math.sin(k * math.tau / 6))
+            for k in range(6)]
+    return [((x, 0.0, z), (x, foot, z))] + _loop(ring) + [(p, top) for p in ring]
+
+
+def _hall(x, z, wide, deep, wall, ridge):
+    """A house's edges at (x, z): its walls, its ridge, its gables."""
+    ends = [(x - wide / 2, ridge, z), (x + wide / 2, ridge, z)]
+    return _box(x, z, wide, deep, 0.0, wall) + [tuple(ends)] + [
+        (end, (end[0], wall, z + side * deep / 2)) for end in ends for side in (-1.0, 1.0)]
+
+
+def _pad(x, z, side):
+    """A landing pad's edges at (x, z), a centimetre up: its square, its ring and its H, known(form: shares of its side)."""
+    half, ring = side / 2.0, [(x + 0.4 * side * math.cos(k * math.tau / 16), 0.01,
+                               z + 0.4 * side * math.sin(k * math.tau / 16)) for k in range(16)]
+    return _loop([(x - half, 0.01, z - half), (x + half, 0.01, z - half),
+                  (x + half, 0.01, z + half), (x - half, 0.01, z + half)]) + _loop(ring) + [
+        ((x - 0.15 * side, 0.01, z - 0.2 * side), (x - 0.15 * side, 0.01, z + 0.2 * side)),
+        ((x + 0.15 * side, 0.01, z - 0.2 * side), (x + 0.15 * side, 0.01, z + 0.2 * side)),
+        ((x - 0.15 * side, 0.01, z), (x + 0.15 * side, 0.01, z))]
+
+
 @functools.lru_cache(maxsize=16)
 def standing(field=grounds):
     """(ends, inks): every edge of what stands whatever is flown on `field` (`grounds`,
     `airfield`) - the pole, the trees, the houses, the cars, the masts - its ends (2n, 3) and
-    its ink's name an edge. known(form: a mast's bays and the runway's threshold, m, a pad's H, shares of its side)."""
+    its ink's name an edge. known(form: a mast's bays and the runway's threshold, m)."""
     edges, f = {name: [] for name in INKS}, field
     x, z = POLE_AT
     for h in range(POLE_TOP_M):
         half = TENTH_M if (h + 1) % 10 == 0 else TICK_M
         edges['pole'] += [((x, float(h), z), (x, h + 1.0, z)),
                           ((x - half, h + 1.0, z), (x + half, h + 1.0, z))]
-    for x, z, high, crown in f.TREES:
-        foot, top = grounds.CROWN * high, (x, high, z)
-        ring = [(x + crown * math.cos(k * math.tau / 6), foot, z + crown * math.sin(k * math.tau / 6))
-                for k in range(6)]
-        edges['tree'] += [((x, 0.0, z), (x, foot, z))] + _loop(ring) + [(p, top) for p in ring]
+    for tree in f.TREES:
+        edges['tree'] += _treed(*tree)
     for hall in f.HOUSES + f.HALLS:
-        x, z, wide, deep, wall, ridge = hall
-        ends = [(x - wide / 2, ridge, z), (x + wide / 2, ridge, z)]
-        edges['house'] += _box(x, z, wide, deep, 0.0, wall) + [tuple(ends)] + [
-            (end, (end[0], wall, z + side * deep / 2)) for end in ends for side in (-1.0, 1.0)]
+        edges['house'] += _hall(*hall)
     for g in grounds.windows(f):
         edges['house'] += grounds.gate(*f.GATES[g])[:4]
     wide, high, long_ = grounds.CAR_M
@@ -169,14 +189,8 @@ def standing(field=grounds):
         edges['mast'] += _box(x, z, side, side, 0.0, high)
         for k in range(1, int(high / 3.5) + 1):
             edges['mast'] += _box(x, z, side, side, 3.5 * k, 3.5 * k)[:4]
-    for x, z, side in f.PADS:
-        half, ring = side / 2.0, [(x + 0.4 * side * math.cos(k * math.tau / 16), 0.01,
-                                   z + 0.4 * side * math.sin(k * math.tau / 16)) for k in range(16)]
-        edges['runway'] += _loop([(x - half, 0.01, z - half), (x + half, 0.01, z - half),
-                                  (x + half, 0.01, z + half), (x - half, 0.01, z + half)]) + _loop(ring) + [
-            ((x - 0.15 * side, 0.01, z - 0.2 * side), (x - 0.15 * side, 0.01, z + 0.2 * side)),
-            ((x + 0.15 * side, 0.01, z - 0.2 * side), (x + 0.15 * side, 0.01, z + 0.2 * side)),
-            ((x - 0.15 * side, 0.01, z), (x + 0.15 * side, 0.01, z))]
+    for pad in f.PADS:
+        edges['runway'] += _pad(*pad)
     edges['runway'] += ([(_rwy(-20.5, -1.35), _rwy(-20.5, 1.35))]
                         + [(_rwy(-20.0, w), _rwy(-18.4, w)) for w in (-0.9, -0.45, 0.45, 0.9)])
     return _laid(edges)

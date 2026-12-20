@@ -39,11 +39,20 @@ def roots(root=None, beside=4):
     return out
 
 
+def _assembled(corners, spots, faces, mapped):
+    """`read`'s answer of a file's lines: its corners' and its map's numbers as written, the triangles by name, each
+    corner's place on the map."""
+    from coaxial.model.blocks import numpy as np
+    v, at = np.array(corners, float), np.full((len(corners), 2), np.nan)
+    if mapped:
+        at[list(mapped)] = np.array(spots, float)[list(mapped.values())]
+    return v * (0.01 if np.ptp(v[:, 1]) > 10.0 else 1.0), [(names, np.array(t)) for names, t in faces.items()], at
+
+
 def read(path):
     """(corners (n, 3) m, [(names, triangles (k, 3))], each corner's place on its map (n, 2), nan
     with none) of an OBJ: `names` a group's and a material's in lower case, its faces fanned to
     triangles; centimetres read as such."""
-    from coaxial.model.blocks import numpy as np
     corners, spots, faces, mapped, group, material = [], [], {}, {}, '', ''
     with open(path, encoding='utf-8', errors='replace') as lines:
         for line in lines:
@@ -61,10 +70,7 @@ def read(path):
                 mapped.update((i, int(token[1]) - 1) for i, token in zip(ids, tokens) if token[1] and i not in mapped)
                 faces.setdefault(group + ' ' + material, []).extend(
                     (ids[0], b, c) for b, c in zip(ids[1:], ids[2:]))
-    v, at = np.array(corners, float), np.full((len(corners), 2), np.nan)
-    if mapped:
-        at[list(mapped)] = np.array(spots, float)[list(mapped.values())]
-    return v * (0.01 if np.ptp(v[:, 1]) > 10.0 else 1.0), [(names, np.array(t)) for names, t in faces.items()], at
+    return _assembled(corners, spots, faces, mapped)
 
 
 def painted(path, names, at, triangles):

@@ -29,20 +29,37 @@ def _np():
     return numpy
 
 
-def layers(body, frames, t, travel, m, cam, centre, *, depth):
-    """[(dots, ink)]: the build's hoses at the robot's world's time `t` (None: none drawn), its segments at `frames`
-    drawn `travel` (x, z) off where they stand, through the view `m` about `centre` by the camera `cam`."""
-    if t is None:
-        return []
+def _spans():
+    """The build's hoses' spans, kept with their world's step and radii until the build is another."""
     from machine.body import mechatronics, peripherals
     from machine.world import hoses
-    np = _np()
     if _KEPT.get('robot') != mechatronics.ROBOT or 'spans' not in _KEPT:
         _KEPT.clear()
         _KEPT['robot'] = mechatronics.ROBOT
         _KEPT['spans'], _KEPT['step'] = hoses.spans(), float(peripherals.world()['step_s'])
         _KEPT['radius'] = {s['name']: float(mechatronics.materials()['hoses'][s['kind']][0]) for s in _KEPT['spans']}
-    spans = _KEPT['spans']
+    return _KEPT['spans']
+
+
+def _followed(spans, poses, t):
+    """The hoses' world at `t` behind the segments' `poses`, laid anew where its clock ran back or jumped."""
+    from machine.world import hoses
+    world: Any = _KEPT.get('world')
+    if world is None or not 0.0 <= t - _KEPT['t'] <= GAP_S:
+        world = _KEPT['world'] = hoses.World(spans, poses, step=_KEPT['step'])
+    else:
+        world.follow(poses, t - _KEPT['t'])
+    _KEPT['t'] = t
+    return world
+
+
+def layers(body, frames, t, travel, m, cam, centre, *, depth):
+    """[(dots, ink)]: the build's hoses at the robot's world's time `t` (None: none drawn), its segments at `frames`
+    drawn `travel` (x, z) off where they stand, through the view `m` about `centre` by the camera `cam`."""
+    if t is None:
+        return []
+    from machine.world import hoses
+    np, spans = _np(), _spans()
     if not spans:
         return []
     if not hasattr(body, 'hosed'):
@@ -51,12 +68,7 @@ def layers(body, frames, t, travel, m, cam, centre, *, depth):
     index: Any = body.hosed
     shift = np.array([travel[0], 0.0, travel[1]])
     poses = {seg: (frames[i][0], frames[i][1] + shift) for seg, i in index.items()}
-    world: Any = _KEPT.get('world')
-    if world is None or not 0.0 <= t - _KEPT['t'] <= GAP_S:
-        world = _KEPT['world'] = hoses.World(spans, poses, step=_KEPT['step'])
-    else:
-        world.follow(poses, t - _KEPT['t'])
-    _KEPT['t'] = t
+    world = _followed(spans, poses, t)
     eye = np.asarray(m, float).reshape(3, 3)[2]
     first, last = [], []
     for span, line in zip(spans, world.lines()):

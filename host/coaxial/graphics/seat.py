@@ -35,8 +35,9 @@ SLOPE_M = 0.0016
 REAR_M, CLEFT_OVER_M, PELVIS_AIR_M, OTHER_M, OTHER_AIR_M = 0.032, 0.002, 0.0032, 0.0048, 0.0006
 TRIES, SHRINK, SOFT, SOFT_TILL = 18, 0.94, 40, 14
 #: The net's, m: how far past the rim's inner edge and short of its outer one its seam runs, how far out a cell is left
-#: off, its air off the pelvis past AIR_M, and the other side's reach and the air past that.
+#: off, its air off the pelvis past AIR_M, the other side's reach and the air past that, and how deep it lies under the form.
 SEAM_IN_M, SEAM_OUT_M, OFF_M, NET_AIR_M, NET_OTHER_M, NET_OTHER_AIR_M = 0.0026, 0.0036, 0.002, 0.0006, 0.0055, 0.0008
+NET_DEEP_M = 0.0006
 #: The share of x in a normal from which a ring about it is laid by y.
 ALONG_X = 0.85
 
@@ -183,34 +184,19 @@ def _smooth_periodic(arr, passes=64):
     return out
 
 
-def _sculpt(side, drive, pelvis):
-    """Shared C-infinity anatomical gluteal surface and smooth convex perimeter in left (+x) pelvis rest frame."""
+def _perimeter(dome, nominal, frame, turned, sx0):
+    """(x, y) of the perimeter: the nominal one shrunk where it comes too near the pelvis `frame` as the hip yaws - `turned`
+    (its joint, its reach, deg) -, the cleft or the other side, `sx0` that one's, and smoothed."""
     from coaxial.model.blocks import numpy as np
-    key = (float(side), tuple(round(float(v), 6) for v in drive[1]),
-           tuple((n, len(c), len(t_), round(float(c[0, 2]), 6) if len(c) else 0.0) for n, c, t_ in drive[0]),
-           tuple((len(c), len(t_), round(float(c[0, 2]), 6) if len(c) else 0.0) for c, t_ in pelvis))
-    if key in _SCULPT_CACHE:
-        return _SCULPT_CACHE[key]
-    flip = np.array([side, 1.0, 1.0])
-    named_drv = [(n, np.asarray(c, float) * flip, np.asarray(t_)) for n, c, t_ in drive[0] if n.startswith(STACK)]
-    all_drv = [(c, t_) for _n, c, t_ in named_drv]
-    roll_pts = [c for n, c, _t in named_drv if 'roll' in n]
-    core_pts = np.vstack(roll_pts if roll_pts else [c for c, _t in all_drv])
-    rear_core = core_pts[core_pts[:, 2] <= float(core_pts[:, 2].min()) + REAR_M]
-    drv_pts = _dense(all_drv, step=0.003)
-    frame = _dense([(np.asarray(c, float) * flip, np.asarray(t_)) for c, t_ in pelvis], step=0.003)
-    joint, reach_yaw = np.asarray(drive[1], float) * flip, max(abs(x) for x in drives.TRAVEL['hip_yaw'])
-    bounds, depth_z, normal_at = _analytic_dome(rear_core, drv_pts)
-    cx, cy, sx0 = bounds[0], bounds[1], bounds[5]
-    t, dx_nom, dy_nom = _contour_xy(bounds)
+    (cx, cy, depth_z, normal_at), (dx_nom, dy_nom) = dome, nominal
     x_contra_lim = -(sx0 + OTHER_M) + AIR_M + OTHER_AIR_M
     scales = np.ones(AROUND)
     for it in range(TRIES):
         ox, oy = cx + scales * dx_nom, cy + scales * dy_nom
         oz, on = depth_z(ox, oy), normal_at(ox, oy)
         p_f, p_b = np.stack([ox, oy, oz], 1), np.stack([ox, oy, oz], 1) - RIM_T * on
-        d_f, x_f = _min_dist_yaw(p_f, frame, joint, reach_yaw)
-        d_b, x_b = _min_dist_yaw(p_b, frame, joint, reach_yaw)
+        d_f, x_f = _min_dist_yaw(p_f, frame, *turned)
+        d_b, x_b = _min_dist_yaw(p_b, frame, *turned)
         bad = (p_f[:, 0] < CLEFT - CLEFT_OVER_M) | (p_b[:, 0] < CLEFT - CLEFT_OVER_M) | (x_f < x_contra_lim) | (x_b < x_contra_lim)
         if len(frame):
             bad |= (d_f < AIR_M + PELVIS_AIR_M) | (d_b < AIR_M + PELVIS_AIR_M)
@@ -218,7 +204,36 @@ def _sculpt(side, drive, pelvis):
             break
         scales = _smooth_periodic(np.where(bad, scales * SHRINK, scales), passes=SOFT if it < SOFT_TILL else 16)
     scales = _smooth_periodic(scales, passes=32)
-    ox, oy = cx + scales * dx_nom, cy + scales * dy_nom
+    return cx + scales * dx_nom, cy + scales * dy_nom
+
+
+def _seen_as(side, drive, pelvis):
+    """What `_sculpt` keeps a side's surface by: its drives' and the pelvis's meshes by their sizes and first corners."""
+    def first(c):
+        return round(float(c[0, 2]), 6) if len(c) else 0.0
+    return (float(side), tuple(round(float(v), 6) for v in drive[1]),
+            tuple((n, len(c), len(t_), first(c)) for n, c, t_ in drive[0]),
+            tuple((len(c), len(t_), first(c)) for c, t_ in pelvis))
+
+
+def _sculpt(side, drive, pelvis):
+    """Shared C-infinity anatomical gluteal surface and smooth convex perimeter in left (+x) pelvis rest frame."""
+    from coaxial.model.blocks import numpy as np
+    key = _seen_as(side, drive, pelvis)
+    if key in _SCULPT_CACHE:
+        return _SCULPT_CACHE[key]
+    flip = np.array([side, 1.0, 1.0])
+    named_drv = [(n, np.asarray(c, float) * flip, np.asarray(t_)) for n, c, t_ in drive[0] if n.startswith(STACK)]
+    roll_pts = [c for n, c, _t in named_drv if 'roll' in n]
+    core_pts = np.vstack(roll_pts or [c for _n, c, _t in named_drv])
+    rear_core = core_pts[core_pts[:, 2] <= float(core_pts[:, 2].min()) + REAR_M]
+    drv_pts = _dense([(c, t_) for _n, c, t_ in named_drv], step=0.003)
+    frame = _dense([(np.asarray(c, float) * flip, np.asarray(t_)) for c, t_ in pelvis], step=0.003)
+    joint, reach_yaw = np.asarray(drive[1], float) * flip, max(abs(x) for x in drives.TRAVEL['hip_yaw'])
+    bounds, depth_z, normal_at = _analytic_dome(rear_core, drv_pts)
+    cx, cy, sx0 = bounds[0], bounds[1], bounds[5]
+    t, *nominal = _contour_xy(bounds)
+    ox, oy = _perimeter((cx, cy, depth_z, normal_at), nominal, frame, (joint, reach_yaw), sx0)
     oz, on = depth_z(ox, oy), normal_at(ox, oy)
     p_out = np.stack([ox, oy, oz], 1)
     tang = np.roll(np.stack([ox, oy], 1), -1, axis=0) - np.roll(np.stack([ox, oy], 1), 1, axis=0)
@@ -226,8 +241,7 @@ def _sculpt(side, drive, pelvis):
     in_xy /= np.maximum(np.linalg.norm(in_xy, axis=1, keepdims=True), 1e-9)
     in_sign = np.sign((in_xy * np.stack([cx - ox, cy - oy], 1)).sum(1, keepdims=True))
     in_xy *= np.where(in_sign == 0.0, 1.0, in_sign)
-    eps = SLOPE_M
-    dz_din = (depth_z(ox + eps * in_xy[:, 0], oy + eps * in_xy[:, 1]) - oz) / eps
+    dz_din = (depth_z(ox + SLOPE_M * in_xy[:, 0], oy + SLOPE_M * in_xy[:, 1]) - oz) / SLOPE_M
     step_2d = RIM_W / np.sqrt(1.0 + dz_din * dz_din)
     ix = _smooth_periodic(ox + step_2d * in_xy[:, 0], passes=10)
     iy = _smooth_periodic(oy + step_2d * in_xy[:, 1], passes=10)
@@ -263,14 +277,12 @@ def _clip_tri_2d(tri_xy, eval_f):
     return [np.array([poly[0], poly[1], poly[2]]), np.array([poly[0], poly[2], poly[3]])]
 
 
-def plate(side, drive, pelvis=()):
-    """A side's sculpted black honeycomb net clipped flush into `rim`, `side` 1 for left, clear of `drive` and `pelvis`."""
+def _cells_2d(g):
+    """The net's triangles (n, 3, 2) over the surface `g` (`_sculpt`): a honeycomb's bars, a hexagonal ring a cell, clipped
+    to the seam between the rim's edges."""
     from coaxial.model.blocks import numpy as np
-    g = _sculpt(side, drive, pelvis)
-    cx, cy, ix, iy, ox, oy = g['cx'], g['cy'], g['ix'], g['iy'], g['ox'], g['oy']
-    r_in = np.hypot(ix - cx, iy - cy)
-    r_out = np.hypot(ox - cx, oy - cy)
-    r_seam = np.minimum(r_in + SEAM_IN_M, r_out - SEAM_OUT_M)
+    cx, cy, ix, iy = g['cx'], g['cy'], g['ix'], g['iy']
+    r_seam = np.minimum(np.hypot(ix - cx, iy - cy) + SEAM_IN_M, np.hypot(g['ox'] - cx, g['oy'] - cy) - SEAM_OUT_M)
     ang_in = np.arctan2(iy - cy, ix - cx) % (2.0 * math.pi)
     order = np.argsort(ang_in)
     ang_pad = np.r_[ang_in[order][-1] - 2.0 * math.pi, ang_in[order], ang_in[order][0] + 2.0 * math.pi]
@@ -293,24 +305,28 @@ def plate(side, drive, pelvis=()):
     for mx, my in mids:
         cell = np.array([cx + mx, cy + my]) + ring_xy
         fc = eval_f(cell)
-        if (fc <= -OFF_M).all():
-            continue
         if (fc >= 0.0).all():
-            for q in quads:
-                clipped.append(cell[q])
-        else:
+            clipped.extend(cell[q] for q in quads)
+        elif not (fc <= -OFF_M).all():
             for q in quads:
                 clipped.extend(_clip_tri_2d(cell[q], eval_f))
-    if not clipped:
+    return np.array(clipped).reshape(-1, 3, 2)
+
+
+def plate(side, drive, pelvis=()):
+    """A side's sculpted black honeycomb net clipped flush into `rim`, `side` 1 for left, clear of `drive` and `pelvis`."""
+    from coaxial.model.blocks import numpy as np
+    g = _sculpt(side, drive, pelvis)
+    tri_2d = _cells_2d(g)
+    if not len(tri_2d):
         return np.zeros((0, 3)), np.zeros((0, 3), int), np.zeros((0, 2)), np.zeros(0, int)
-    tri_2d = np.array(clipped)
     area2 = np.abs((tri_2d[:, 1, 0] - tri_2d[:, 0, 0]) * (tri_2d[:, 2, 1] - tri_2d[:, 0, 1])
                    - (tri_2d[:, 2, 0] - tri_2d[:, 0, 0]) * (tri_2d[:, 1, 1] - tri_2d[:, 0, 1]))
     tri_2d = tri_2d[area2 > 1e-10]
     x_contra_lim = -(g['sx0'] + NET_OTHER_M) + AIR_M + NET_OTHER_AIR_M
     flat_xy = tri_2d.reshape(-1, 2)
     z_v, n_v = g['depth_z'](flat_xy[:, 0], flat_xy[:, 1]), g['normal_at'](flat_xy[:, 0], flat_xy[:, 1])
-    pts_3d = np.stack([flat_xy[:, 0], flat_xy[:, 1], z_v], 1) - 0.0006 * n_v
+    pts_3d = np.stack([flat_xy[:, 0], flat_xy[:, 1], z_v], 1) - NET_DEEP_M * n_v
     if len(pts_3d):
         d_pel, x_pel = _min_dist_yaw(pts_3d, g['frame'], g['joint'], g['reach_yaw'])
         keep = ((d_pel >= AIR_M + NET_AIR_M) & (x_pel >= x_contra_lim)).reshape(-1, 3).all(axis=1)

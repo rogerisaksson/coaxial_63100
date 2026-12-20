@@ -99,6 +99,64 @@ def lettered(word, kind='latin'):
     return _KEPT[(word, kind, face)]
 
 
+def _labelled(name):
+    """(side, limb, its guard) of the part `name` where it is a guard that takes a label - a limb's, or the trunk's with no
+    side -, else None."""
+    kind, _, seg = name.partition('_')
+    side, _, limb = seg.partition('_')
+    side, limb = (side, limb) if limb in guards.LIMB else ('', seg)
+    spec = next((guard for guard in guards.LIMB.get(limb, guards.TRUNK) if guard[5] in ('pad', 'plate')), None)
+    return (side, limb, spec) if kind == 'guard' and limb in LABELS and spec is not None else None
+
+
+def _header(mesh, spec, side, centre):
+    """(a triangle's number, its middle, that one's reach off the axis, m): a label's anchor, the triangle of its header's
+    rim nearest the header's middle, `centre` along the limb, on its face, bare of clothes; None with none near."""
+    from coaxial.model.blocks import numpy as np
+    corners, triangles, _uv, materials = mesh
+    mid, x = corners[triangles].mean(axis=1), -1.0 if side == 'right' else 1.0
+    off = np.abs((np.arctan2(mid[:, 2], x * mid[:, 0]) - math.radians(spec[3]) + math.pi) % (2.0 * math.pi) - math.pi)
+    reach = np.hypot(mid[:, 0], mid[:, 2])
+    far = np.where((materials[triangles] == FRAME).all(axis=1),
+                   np.hypot(mid[:, 1] - centre, reach * off), np.inf)
+    near = far < NEAR_M                    # of those, the one furthest out: told among all, a cup's beat a back's
+    k = int(np.argmin(np.where(near, far + FACE * (reach[near].max(initial=0.0) - reach), np.inf)))
+    return (k, mid[k], float(reach[k])) if near.any() else None
+
+
+def _words(joint, kana, room):
+    """([(runs, columns)], m a raster's row): the type of `joint`'s drive and its name `kana`, what `room` m holds of
+    them - the katakana gives way first; the type alone is drawn smaller -, or None with neither."""
+    words = [(drives.of(joint)[0], 'latin')] * (not drives.passive(joint)) + [(kana, 'kana')]
+    told = [got for word, face in words for got in [lettered(word, face)] if got and len(got[0])]
+
+    def span(got):
+        return (sum(columns for _runs, columns in got) + GAP * RASTER * (len(got) - 1)) * CAP_M / RASTER
+    if not told:
+        return None
+    while len(told) > 1 and span(told) > room:
+        told = told[:-1]
+    shrink = min(1.0, room / span(told))
+    return told, shrink * CAP_M / RASTER
+
+
+def _set(told, scale, at, across, up):
+    """(the runs' first ends, their last ends, their kinds, the share of the box inked): the words `told` side by side about
+    the point `at`, `scale` m a raster's row, along `across` and down from `up`; then their box, a row of it each row of a
+    glyph."""
+    from coaxial.model.blocks import numpy as np
+    half = (sum(wide for _runs, wide in told) + GAP * RASTER * (len(told) - 1)) / 2.0
+    col, ends, kinds, inked = -half, ([], []), [], 0.0
+    for runs, wide in told:                # a word beside the last, read from without
+        for c in (0, 1):
+            ends[c].append(at + scale * (np.outer(col + runs[:, 1 + c], across) + np.outer(RASTER / 2.0 - runs[:, 0] - 0.5, up)))
+        col, kinds, inked = col + wide + GAP * RASTER, kinds + [0] * len(runs), inked + float((runs[:, 2] - runs[:, 1]).sum())
+    box = RASTER / 2.0 - np.arange(RASTER) - 0.5
+    for c, x in ((0, -half), (1, half)):
+        ends[c].append(at + scale * (np.outer(np.full(RASTER, x), across) + np.outer(box, up)))
+    return np.vstack(ends[0]), np.vstack(ends[1]), kinds + [1] * RASTER, inked / (2.0 * half * RASTER)
+
+
 def laid(parts, spans):
     """(tri (n, 3), a (n, 3), b (n, 3), way (n,), size (n,), kind (n,), tone (n,)): the lettering
     of the guards among `parts` [(name, parent, joints, offset, rest, mesh)] ('guard_' and a limb
@@ -112,60 +170,33 @@ def laid(parts, spans):
     katakana, read from without; None where nothing is lettered."""
     from coaxial.model.blocks import numpy as np
     rows = []
-    for (name, _parent, _joints, _offset, _rest, (corners, triangles, _uv, materials)), (start, _end) in zip(parts, spans):
-        kind, _, seg = name.partition('_')
-        side, _, limb = seg.partition('_')
-        side, limb = (side, limb) if limb in guards.LIMB else ('', seg)
-        spec = next((guard for guard in guards.LIMB.get(limb, guards.TRUNK) if guard[5] in ('pad', 'plate')), None)
-        if kind != 'guard' or limb not in LABELS or spec is None or not len(triangles):
+    for part, (start, _end) in zip(parts, spans):
+        corners, triangles, _uv, _materials = mesh = part[5]
+        labelled = _labelled(part[0]) if len(triangles) else None
+        if labelled is None:
             continue
+        side, limb, spec = labelled
         joint, kana = LABELS[limb]
         joint, (high, low) = (side + '_' + joint, (-spec[1] * LIMBS[limb][0], -spec[2] * LIMBS[limb][0])) if side else (
             joint, (spec[2], spec[1]))
-        centre = high - guards.HEADER_M / 2.0 if spec[5] == 'pad' else (high + low) / 2.0
-        # A label's anchor: the triangle of its header's rim nearest the header's middle, on its
-        # face, bare of clothes.
-        mid, x = corners[triangles].mean(axis=1), -1.0 if side == 'right' else 1.0
-        off = np.abs((np.arctan2(mid[:, 2], x * mid[:, 0]) - math.radians(spec[3]) + math.pi) % (2.0 * math.pi) - math.pi)
-        reach = np.hypot(mid[:, 0], mid[:, 2])
-        far = np.where((materials[triangles] == FRAME).all(axis=1),
-                       np.hypot(mid[:, 1] - centre, reach * off), np.inf)
-        near = far < NEAR_M                    # of those, the one furthest out: told among all, a cup's beat a back's
-        k = int(np.argmin(np.where(near, far + FACE * (reach[near].max(initial=0.0) - reach), np.inf)))
-        words = [(drives.of(joint)[0], 'latin')] * (not drives.passive(joint)) + [(kana, 'kana')]
-        told = [got for word, face in words for got in [lettered(word, face)] if got and len(got[0])]
-        if not near.any() or not told:
+        padded = spec[5] == 'pad'
+        anchor = _header(mesh, spec, side, high - guards.HEADER_M / 2.0 if padded else (high + low) / 2.0)
+        if anchor is None:
             continue
-        # What the header holds - a plate between its rivets: the katakana gives way first; the type
-        # alone is drawn smaller.
-        room = 2.0 * (math.radians(spec[4]) * float(reach[k]) - (
-            guards.BAND_M if spec[5] == 'pad' else (high - low) / 2.0 + guards.RIVET_R))
-
-        def span(got):
-            return (sum(columns for _runs, columns in got) + GAP * RASTER * (len(got) - 1)) * CAP_M / RASTER
-        while len(told) > 1 and span(told) > room:
-            told = told[:-1]
-        shrink = min(1.0, room / span(told))
-        scale = shrink * CAP_M / RASTER
+        k, middle, reach = anchor
+        # What the header holds - a plate between its rivets.
+        said = _words(joint, kana, 2.0 * (math.radians(spec[4]) * reach - (
+            guards.BAND_M if padded else (high - low) / 2.0 + guards.RIVET_R)))
+        if said is None:
+            continue
         p, e1, e2 = corners[triangles[k, 0]], *(corners[triangles[k, i]] - corners[triangles[k, 0]] for i in (1, 2))
         out = np.cross(e1, e2) / np.linalg.norm(np.cross(e1, e2))
-        way = 1.0 if out @ (mid[k] * (1.0, 0.0, 1.0)) > 0.0 else -1.0
+        way = 1.0 if out @ (middle * (1.0, 0.0, 1.0)) > 0.0 else -1.0
         out = out * way
         up = np.array([0.0, 1.0, 0.0]) - out[1] * out                  # up the limb, along the header there
         up = up / np.linalg.norm(up)
-        across, at = np.cross(up, out), mid[k] + LIFT_M * out
-        half = (sum(wide for _runs, wide in told) + GAP * RASTER * (len(told) - 1)) / 2.0
-        col, ends, kinds, inked = -half, ([], []), [], 0.0
-        for runs, wide in told:                # a word beside the last, read from without
-            for c in (0, 1):
-                ends[c].append(at + scale * (np.outer(col + runs[:, 1 + c], across) + np.outer(RASTER / 2.0 - runs[:, 0] - 0.5, up)))
-            col, kinds, inked = col + wide + GAP * RASTER, kinds + [0] * len(runs), inked + float((runs[:, 2] - runs[:, 1]).sum())
-        box = RASTER / 2.0 - np.arange(RASTER) - 0.5                  # its box: a row of it each row of a glyph
-        for c, x in ((0, -half), (1, half)):
-            ends[c].append(at + scale * (np.outer(np.full(RASTER, x), across) + np.outer(box, up)))
-        kinds += [1] * RASTER
-        a, b = (np.linalg.solve(np.stack([e1, e2, out], 1), (np.vstack(ends[c]) - p).T).T for c in (0, 1))
+        first, last, kinds, tone = _set(*said, middle + LIFT_M * out, np.cross(up, out), up)
+        a, b = (np.linalg.solve(np.stack([e1, e2, out], 1), (ends - p).T).T for ends in (first, last))
         rows.append((np.tile(triangles[k] + start, (len(a), 1)), a, b, np.full(len(a), way),
-                     np.full(len(a), drives.of(joint)[1].diameter), np.array(kinds),
-                     np.full(len(a), inked / (2.0 * half * RASTER))))
+                     np.full(len(a), drives.of(joint)[1].diameter), np.array(kinds), np.full(len(a), tone)))
     return tuple(np.concatenate([row[i] for row in rows]) for i in range(7)) if rows else None

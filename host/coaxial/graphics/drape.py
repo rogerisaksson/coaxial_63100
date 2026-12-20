@@ -83,6 +83,37 @@ def _laid(points, normals, first, zone, x, into, down, *, np, given=0.0, joint=0
     return first + full, there, facing, first + mid, 1.0 - w[mid], points[mid].copy(), normals[mid].copy(), blend, about
 
 
+def _hangs(seg, target, parts, names, segs):
+    """(whether the target `target` hangs from the garment's segment `seg`, the place among `parts` of the one of the two
+    that hangs from the other)."""
+    below = segs[target][0] == seg
+    return below, names.index(target if below else seg)
+
+
+def _bent_rows(parts, corners, dense, blend, given):
+    """`table`'s rows of one row of its `blends`: a side each, one alone for a garment of no side on a target of none."""
+    from coaxial.model.blocks import numpy as np
+    pattern, target, y0, y1, *about = blend
+    names, segs = [p[0] for p in parts], _segments()
+    across, rows = '{side}' in target and '{side}' not in pattern, []
+    for side, x in (('left', 1.0), ('right', -1.0))[:2 if '{side}' in pattern + target else 1]:
+        name, goal = pattern.format(side=side), target.format(side=side)
+        if name not in names:
+            continue
+        i = names.index(name)
+        seg = parts[i][1]
+        below, hung = _hangs(seg, goal, parts, names, segs)
+        joint = float(segs[goal][1][0]) if across and y0 is not None and below else 0.0
+        pivot = (about[0][0] * x, about[0][1], about[0][2]) if about else None
+        laid = [_laid(points[slice(*spans[i])], normals[slice(*spans[i])], spans[i][0], (y0, y1),
+                      x if across else 0.0, _into(seg, goal, np), names[hung] == goal, np=np,
+                      given=0.0 if share is None else share[slice(*spans[i])], joint=joint, pivot=pivot)
+                for (points, normals, spans), share in zip((corners, dense), given)]
+        if len(laid[0][0]) or len(laid[0][3]):
+            rows.append((names.index(goal), hung, parts[hung][2], *laid))
+    return rows
+
+
 def table(parts, corners, dense, blends=BLENDS, given=(None, None)):
     """[(target, hung, joints, laid, laid dense)] a garment in `blends` (BLENDS' columns, and a
     point of the left's own frame its corners between turn about, the right's mirrored, where a
@@ -94,28 +125,9 @@ def table(parts, corners, dense, blends=BLENDS, given=(None, None)):
     a zone takes both sides' bends between their joints, its two rows' `blend` each (weights,
     weights, the corners either row bends)."""
     from coaxial.model.blocks import numpy as np
-    names, segs = [p[0] for p in parts], _segments()
     out = []
-    for pattern, target, y0, y1, *about in blends:
-        across = '{side}' in target and '{side}' not in pattern
-        rows = []
-        for side, x in (('left', 1.0), ('right', -1.0)):
-            name = pattern.format(side=side)
-            if name not in names:
-                continue
-            i, goal = names.index(name), target.format(side=side)
-            seg = parts[i][1]
-            hung = names.index(goal if segs[goal][0] == seg else seg)
-            joint = float(segs[goal][1][0]) if across and y0 is not None and segs[goal][0] == seg else 0.0
-            pivot = (about[0][0] * x, about[0][1], about[0][2]) if about else None
-            laid = [_laid(points[slice(*spans[i])], normals[slice(*spans[i])], spans[i][0], (y0, y1),
-                          x if across else 0.0, _into(seg, goal, np), names[hung] == goal, np=np,
-                          given=0.0 if share is None else share[slice(*spans[i])], joint=joint, pivot=pivot)
-                    for (points, normals, spans), share in zip((corners, dense), given)]
-            if len(laid[0][0]) or len(laid[0][3]):
-                rows.append((names.index(goal), hung, parts[hung][2], *laid))
-            if '{side}' not in pattern + target:
-                break
+    for blend in blends:
+        rows = _bent_rows(parts, corners, dense, blend, given)
         if rows and rows[0][3][7] is not None:     # the corners either side bends, laid by both rows
             held = [np.unique(np.concatenate([np.concatenate([row[3 + k][0], row[3 + k][3]]) for row in rows]))
                     for k in (0, 1)]

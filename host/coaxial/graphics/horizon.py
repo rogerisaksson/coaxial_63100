@@ -94,6 +94,19 @@ def band(shoulder, heading, low, high):
             + [(arcs[0][0], arcs[1][0]), (arcs[0][-1], arcs[1][-1])])
 
 
+def _soles(seen, placed, heading, props):
+    """[(segments, ink)]: each leg's reach, each sole's landing room - bright while it swings -, the capture point's ring."""
+    (cx, _cy, cz), out = seen['com'], []
+    soles = [(s[0], s[2]) for s in seen['soles']]
+    for k, side in enumerate(('left', 'right')):
+        out.append((reachable(k, tuple(float(v) for v in placed[side + '_thigh'][0]), heading, props), REACH_INK))
+    for k, side in enumerate((1.0, -1.0)):
+        out.append((room((cx, cz), soles[1 - k], side, heading, props),
+                     ROOM_INK if seen['stance'][k] > 0.5 else SWING_INK))
+    out.append((ring_segments(seen['xi'][0], seen['xi'][1], CAPTURE_M, props, 8), CAPTURE_INK))
+    return out
+
+
 def segments(now, props=(), show='all'):
     """[(segments, ink)] of `show` (MODES): each leg's reach and each sole's landing room -
     bright while it swings -, the robot's capture point; each arm's band; none without its law's
@@ -101,17 +114,9 @@ def segments(now, props=(), show='all'):
     seen = (now or {}).get('horizon')
     if not seen or show == 'off':
         return []
-    heading, (cx, _cy, cz) = float(now.get('heading') or 0.0), seen['com']
+    heading = float(now.get('heading') or 0.0)
     placed = frames(now.get('angles') or {}, now.get('where', (0.0, STANDS_M, 0.0)), quat(*now.get('turn', (1, 0, 0, 0))))
-    out = []
-    if show in ('soles', 'all'):
-        soles = [(s[0], s[2]) for s in seen['soles']]
-        for k, side in enumerate(('left', 'right')):
-            out.append((reachable(k, tuple(float(v) for v in placed[side + '_thigh'][0]), heading, props), REACH_INK))
-        for k, side in enumerate((1.0, -1.0)):
-            out.append((room((cx, cz), soles[1 - k], side, heading, props),
-                        ROOM_INK if seen['stance'][k] > 0.5 else SWING_INK))
-        out.append((ring_segments(seen['xi'][0], seen['xi'][1], CAPTURE_M, props, 8), CAPTURE_INK))
+    out = _soles(seen, placed, heading, props) if show in ('soles', 'all') else []
     if show in ('arms', 'all'):
         low, high = seen.get('shoulder', (-math.pi, math.pi))
         for side in ('left', 'right'):

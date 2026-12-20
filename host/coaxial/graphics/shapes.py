@@ -254,6 +254,25 @@ def over(table, key, k):
     return table[-1][k]
 
 
+def _edge_faces(stations, rows, grid, half, i):
+    """[(four points, one inside)]: what closes a surface's chord, ahead and behind, between its stations `i` and the next."""
+    s0, s1 = stations[i], stations[i + 1]
+    for j, way in ((0, -1.0), (len(rows) - 1, 1.0)):
+        y0, y1 = grid[i][j], grid[i + 1][j]
+        yield [(s0, y0, -half(s0, y0)), (s1, y1, -half(s1, y1)), (s1, y1, half(s1, y1)),
+               (s0, y0, half(s0, y0))], (0.5 * (s0 + s1), 0.5 * (y0 + y1) + 0.01 * way, 0.0)
+
+
+def _end_faces(stations, rows, grid, half):
+    """[(four points, one inside)]: what closes a surface's two ends, a quad a row."""
+    for i, way in ((0, 1.0), (len(stations) - 1, -1.0)):
+        s = stations[i]
+        for j in range(len(rows) - 1):
+            y0, y1 = grid[i][j], grid[i][j + 1]
+            yield [(s, y0, -half(s, y0)), (s, y1, -half(s, y1)), (s, y1, half(s, y1)), (s, y0, half(s, y0))], (
+                s + 0.01 * way, 0.5 * (y0 + y1), 0.0)
+
+
 def surface(stations, rows, edges, half, place, colour, ink=None):
     """A lifting surface's panel between `edges(s) -> (front, back)` over the span `stations`, as
     (corners, triangles, uv, materials): its chord's `rows` (y, falling) held between the edges,
@@ -277,16 +296,10 @@ def surface(stations, rows, edges, half, place, colour, ink=None):
             for side in (-1.0, 1.0):
                 pts = [(s, y, side * half(s, y)) for s, y in zip((s0, s1, s1, s0), ys)]
                 face(pts, (sm, ym, 0.0), ink[1] if ink and ink[0](sm, ym, side) else colour)
-        for j, way in ((0, -1.0), (len(rows) - 1, 1.0)):
-            y0, y1 = grid[i][j], grid[i + 1][j]
-            face([(s0, y0, -half(s0, y0)), (s1, y1, -half(s1, y1)), (s1, y1, half(s1, y1)),
-                  (s0, y0, half(s0, y0))], (0.5 * (s0 + s1), 0.5 * (y0 + y1) + 0.01 * way, 0.0), colour)
-    for i, way in ((0, 1.0), (len(stations) - 1, -1.0)):
-        s = stations[i]
-        for j in range(len(rows) - 1):
-            y0, y1 = grid[i][j], grid[i][j + 1]
-            face([(s, y0, -half(s, y0)), (s, y1, -half(s, y1)), (s, y1, half(s, y1)), (s, y0, half(s, y0))],
-                 (s + 0.01 * way, 0.5 * (y0 + y1), 0.0), colour)
+        for pts, inside in _edge_faces(stations, rows, grid, half, i):
+            face(pts, inside, colour)
+    for pts, inside in _end_faces(stations, rows, grid, half):
+        face(pts, inside, colour)
     corners = np.array([q for pts, _m in quads for q in pts], float)
     index = np.arange(len(quads))[:, None, None] * 4 + np.array([[0, 1, 2], [0, 2, 3]])[None]
     return corners, index.reshape(-1, 3), np.zeros((len(corners), 2)), np.array([m for _p, m in quads for _ in range(4)])

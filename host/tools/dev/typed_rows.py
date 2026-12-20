@@ -50,7 +50,7 @@ ROWS = {
     'host/coaxial/graphics/quat_panel.py': {'reportArgumentType': 1, 'reportAttributeAccessIssue': 4, 'reportIndexIssue': 4, 'reportOperatorIssue': 5, 'reportOptionalMemberAccess': 4},
     'host/coaxial/graphics/retro_meters.py': {'reportOperatorIssue': 2},
     'host/coaxial/graphics/scenery.py': {'reportArgumentType': 4, 'reportIndexIssue': 8},
-    'host/coaxial/graphics/seat.py': {'reportCallIssue': 16, 'reportOperatorIssue': 9, 'reportUnusedExpression': 1, 'reportUnusedVariable': 2},
+    'host/coaxial/graphics/seat.py': {'reportCallIssue': 16, 'reportOperatorIssue': 3, 'reportUnusedExpression': 1, 'reportUnusedVariable': 2},
     'host/coaxial/graphics/shading.py': {'reportUnusedVariable': 1},
     'host/coaxial/graphics/shapes.py': {'reportConstantRedefinition': 2},
     'host/coaxial/graphics/steady.py': {'reportAttributeAccessIssue': 1, 'reportIndexIssue': 1, 'reportUnusedVariable': 1},

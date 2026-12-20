@@ -81,77 +81,73 @@ def _clip_project(pa, pb, cam, limit, aspect):
             cam['cx'] + wb * pb[:, 0], cam['cy'] - wb * aspect * pb[:, 1])
 
 
-def lines(props, m, cam, centre, travel, dents=None, rounds=None):
-    """[(dots, ink)] of `props` (`shown.props`) seen by `cam`, a bed's top sagging over `dents`, each one
-    `rounds` says round a wire cylinder: their edges in view gathered by ink, an ink's drawn in one call
-    (`callouts.lines`)."""
-    if not props:
-        return []
+def _inked(by_ink, ink, ends):
+    """`ends` (x0, y0, x1, y1) with the `ink`'s others in `by_ink`."""
+    for into, values in zip(by_ink.setdefault(ink, ([], [], [], [])), ends):
+        into.append(values)
+
+
+def _boxes(by_ink, boxes, seen):
+    """`boxes` [(kind, place, half sizes, turn)], their edges in view by ink into `by_ink`: all projected in one go, `seen`
+    (the view's matrix, its middle, the floor's shift, the camera, its near limit, its aspect)."""
     global _BOX_ARR
     from coaxial.model.blocks import numpy as np
     if _BOX_ARR is None:
         ea, eb = np.asarray(_BOX_EDGES, int).T
         _BOX_ARR = (np.asarray(_BOX_SIGNS, float), ea, eb)
     signs, box_ea, box_eb = _BOX_ARR
+    m3, ctr, shift, cam, limit, aspect = seen
+    kinds, places, halves, turns = zip(*boxes)
+    local = signs[None, :, :] * np.asarray(halves, float)[:, None, :]
+    world = np.einsum('mni,mji->mnj', local, np.asarray(turns, float)) + (np.asarray(places, float) - shift)[:, None, :]
+    q = (world - ctr) @ m3.T
+    proj = _clip_project(q[:, box_ea, :].reshape(-1, 3), q[:, box_eb, :].reshape(-1, 3), cam, limit, aspect)
+    if proj is None:
+        return
+    within, *ends = proj
+    inks = [PROP_INK.get(kind, OTHER_INK) for kind in kinds]
+    told = list(dict.fromkeys(inks))
+    edge_ink = np.repeat(np.asarray([told.index(ink) for ink in inks], np.int32), len(box_ea))[within]
+    for idx, ink in enumerate(told):
+        mask = edge_ink == idx
+        if mask.any():
+            _inked(by_ink, ink, [values[mask] for values in ends])
+
+
+def _shaped(kind, shape, round_, dents, shift):
+    """(corners, edges) of a prop that is no plain box: a lace's line, one `round_`, a bed's sagging over `dents`."""
+    from coaxial.model.blocks import numpy as np
+    if kind == 'lace':
+        return np.array(shape, float) - shift, ((0, 1),)
+    pos, half, turn = shape[:3]
+    return _round(pos, half, turn, np.asarray(shift)) if round_ else _sagged(pos, half, turn, dents or (), np.asarray(shift))
+
+
+def lines(props, m, cam, centre, travel, dents=None, rounds=None):
+    """[(dots, ink)] of `props` (`shown.props`) seen by `cam`, a bed's top sagging over `dents`, each one
+    `rounds` says round a wire cylinder: their edges in view gathered by ink, an ink's drawn in one call
+    (`callouts.lines`)."""
+    if not props:
+        return []
+    from coaxial.model.blocks import numpy as np
     by_ink, shift = {}, (travel[0], 0.0, travel[1])
     m3, ctr = np.asarray(m, float).reshape(3, 3), np.asarray(centre, float)
     limit, aspect = cam['distance'] - NEAR_M, cam.get('aspect', 0.5)
-    box_pos, box_half, box_turn, box_inks = [], [], [], []
-    special = []
+    boxes, special = [], []
     for (kind, *shape), round_ in zip(props, itertools.chain(rounds or (), itertools.repeat(False))):
         if kind == 'lace' or round_ or (kind == 'bed' and min(shape[1][0], shape[1][2]) > 0.1):
             special.append((kind, shape, round_))
         else:
-            pos, half, turn = shape
-            box_pos.append(pos)
-            box_half.append(half)
-            box_turn.append(turn)
-            box_inks.append(PROP_INK.get(kind, OTHER_INK))
-    if box_pos:
-        pos_a = np.asarray(box_pos, float) - shift
-        half_a = np.asarray(box_half, float)
-        turn_a = np.asarray(box_turn, float)
-        local = signs[None, :, :] * half_a[:, None, :]
-        world = np.einsum('mni,mji->mnj', local, turn_a) + pos_a[:, None, :]
-        q = (world - ctr) @ m3.T
-        pa = q[:, box_ea, :].reshape(-1, 3)
-        pb = q[:, box_eb, :].reshape(-1, 3)
-        proj = _clip_project(pa, pb, cam, limit, aspect)
-        if proj is not None:
-            seen, sx0, sy0, sx1, sy1 = proj
-            ink_ids, uniq_inks = [], []
-            ink_map = {}
-            for ik in box_inks:
-                idx = ink_map.get(ik)
-                if idx is None:
-                    idx = ink_map[ik] = len(uniq_inks)
-                    uniq_inks.append(ik)
-                ink_ids.append(idx)
-            edge_ink = np.repeat(np.asarray(ink_ids, np.int32), len(box_ea))[seen]
-            for idx, ink in enumerate(uniq_inks):
-                mask = edge_ink == idx
-                if mask.any():
-                    ends = by_ink.setdefault(ink, ([], [], [], []))
-                    for into, vals in zip(ends, (sx0[mask], sy0[mask], sx1[mask], sy1[mask])):
-                        into.append(vals)
+            boxes.append((kind, *shape))
+    if boxes:
+        _boxes(by_ink, boxes, (m3, ctr, shift, cam, limit, aspect))
     for kind, shape, round_ in special:
-        if kind == 'lace':
-            corners, edges = np.array(shape, float) - shift, ((0, 1),)
-        elif round_:
-            pos, half, turn = shape
-            corners, edges = _round(pos, half, turn, np.asarray(shift))
-        else:
-            corners, edges = _sagged(shape[0], shape[1], shape[2], dents or (), np.asarray(shift))
+        corners, edges = _shaped(kind, shape, round_, dents, shift)
         q = (corners - ctr) @ m3.T
         a, b = np.asarray(edges, int).T
         proj = _clip_project(q[a], q[b], cam, limit, aspect)
-        if proj is None:
-            continue
-        _seen, sx0, sy0, sx1, sy1 = proj
-        ink = PROP_INK.get(kind, OTHER_INK)
-        ends = by_ink.setdefault(ink, ([], [], [], []))
-        for into, values in zip(ends, (sx0, sy0, sx1, sy1)):
-            into.append(values)
+        if proj is not None:
+            _inked(by_ink, PROP_INK.get(kind, OTHER_INK), proj[1:])
     drawn = []
     for ink, ends in by_ink.items():
         dots = np.zeros((cam['height'], cam['width']), bool)

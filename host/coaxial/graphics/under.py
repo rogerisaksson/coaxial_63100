@@ -43,6 +43,24 @@ def covered(parts, frames):
     return out
 
 
+def _past(world, hangs_at, garments, frames):
+    """Which of the corners `world` stand past the end of every one of `garments` [(part, (axis, rows))] that the segment
+    hanging at `hangs_at` hangs beyond."""
+    from coaxial.model.blocks import numpy as np
+    past = np.ones(len(world), bool)
+    for c, (axis, rows) in garments:
+        t, s = frames[c]
+        at, hangs = ((world - s) @ t)[:, axis], ((hangs_at - s) @ t)[axis]
+        past &= (at > rows[-1][0]) & (hangs > rows[-1][0]) | (at < rows[0][0]) & (hangs < rows[0][0])
+    return past
+
+
+def _bare_ends(seg, on, up):
+    """The segments that hang at the joints of `seg` to those no garment rides, `on` those one does, `up` {segment: the one
+    it hangs from}."""
+    return [n if up[n] == seg else seg for n in up if n not in on and (up[n] == seg or up[seg] == n)]
+
+
 def dressed(parts, frames, worn):
     """`parts` as the robot is seen dressed, `worn(name)` whether a part is worn: of a segment a
     garment rides - one hung loose on joints of its own too, the shin stood 70 cm2 through the
@@ -52,9 +70,7 @@ def dressed(parts, frames, worn):
     on = {}
     for c, through in _lofts(parts, True):
         on.setdefault(parts[c][1], []).append((c, through))
-    # A segment's joints to the segments no garment rides, where each hangs, at rest.
-    bare = {seg: [frames[names.index(n if up[n] == seg else seg)][1] for n in up
-                  if n not in on and (up[n] == seg or up[seg] == n)] for seg in on}
+    bare = {seg: [frames[names.index(n)][1] for n in _bare_ends(seg, on, up)] for seg in on}
     out = list(parts)
     for k, (name, parent, joints, offset, rest, (corners, triangles, uv, materials)) in enumerate(parts):
         seg = name if name in up else parent
@@ -62,11 +78,6 @@ def dressed(parts, frames, worn):
             continue
         world, shown = corners @ frames[k][0].T + frames[k][1], np.zeros(len(corners), bool)
         for joint in bare[seg]:
-            past = np.ones(len(corners), bool)
-            for c, (axis, rows) in on[seg]:
-                t, s = frames[c]
-                at, hangs = ((world - s) @ t)[:, axis], ((joint - s) @ t)[axis]
-                past &= (at > rows[-1][0]) & (hangs > rows[-1][0]) | (at < rows[0][0]) & (hangs < rows[0][0])
-            shown |= past
+            shown |= _past(world, joint, on[seg], frames)
         out[k] = (name, parent, joints, offset, rest, (corners, triangles[shown[triangles].any(axis=1)], uv, materials))
     return out
