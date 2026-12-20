@@ -139,7 +139,8 @@ def _read_raster(cc, path, flg):
 
 #: Hot UX/3D graphics C11 functions required to vectorise on every target ISA (x86 AVX..AVX-512, ARM SVE2/SME2).
 UX_VECTOR_REQUIRED = {
-    'raster.c': ('rs_moved', 'rs_project', 'rs_project_solid', 'rs_prop_blk'),
+    'raster.c': ('rs_moved', 'rs_project', 'rs_project_solid'),
+    'raster_prop.c': ('rs_prop_blk',),
     'raster_rim.c': ('rs_braille_runs', 'rs_swept_rings'),
     'raster_crt.c': ('rs_crt_mark_row', 'rs_crt_clear_grid', 'rs_braille_stamp_ov'),
     'raster_retro.c': ('rs_flir_grade', 'rs_crt_degauss_grid', 'rs_radar_p7_trail', 'rs_gimbal_rf_glitch'),
@@ -167,7 +168,7 @@ CORE_VECTOR_REQUIRED = {
 
 
 #: UX raster sources allowed to emit hardware FMA3 / ARM FMA via explicit `fma()` under `-ffp-contract=off`.
-UX_FMA_ALLOWED = frozenset({'raster.c', 'raster_fsaa.c'})
+UX_FMA_ALLOWED = frozenset({'raster_prop.c', 'raster_fsaa.c'})
 #: Targets whose ISA provides hardware FMA instructions (x86 FMA3/AVX2/AVX-512, ARM SVE2/SME2).
 FMA_ISAS = frozenset({'fma3', 'avx2', 'avx512', 'sve2', 'sme2'})
 

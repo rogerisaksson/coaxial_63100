@@ -72,6 +72,7 @@ CORES = (
     ('host/tools/cores/raster_fold.c',         (STRUCTURE, RENDER, PAINT, *VIEWS)),
     ('host/tools/cores/raster_braille.py',     (STRUCTURE, RENDER, PAINT, *VIEWS)),
     ('host/tools/cores/raster_tty.c',          (STRUCTURE, RENDER, PAINT, *VIEWS)),
+    ('host/tools/cores/raster_prop.c',         (STRUCTURE, RENDER, PAINT, *VIEWS)),
     ('host/tools/cores/raster_tty.py',         (STRUCTURE, RENDER, PAINT, *VIEWS)),
     ('host/tools/cores/raster_strokes.c',      (STRUCTURE, RENDER, PAINT, *VIEWS)),
     ('host/tools/cores/raster_ground.c',       (STRUCTURE, RENDER, PAINT, *VIEWS)),
