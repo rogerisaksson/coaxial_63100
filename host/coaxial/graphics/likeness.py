@@ -17,9 +17,8 @@ import os
 import re
 
 from coaxial.graphics import fall, garment, wavefront
-from coaxial.graphics.likeness_fit import JAW_M, SEAM_M, fitted, joints, under_garment
+from coaxial.graphics.likeness_fit import JAW_M, SEAM_M, fitted, joints, rest_frames, segmented, under_garment
 from coaxial.graphics.lit import PAINTED, UNDER, WOVEN
-from machine.body import figure
 
 #: What of a figure is left out, by a word in its group's or its material's name: what its mouth
 #: and lashes hide, and its shoes - the robot wears its own.
@@ -97,6 +96,143 @@ def _rings(flags, triangles, rounds):
     return out
 
 
+def _named(names, *words):
+    """Whether a group's `names` hold one of `words`."""
+    return any(word in names for word in words)
+
+
+def _dressed(names):
+    """Whether the group `names` is worn, none of the figure's body."""
+    return not _named(names, *BODY)
+
+
+def _corners(v, groups, pick):
+    """The corners of `v` in those of `groups` [(names, triangles)] whose names `pick` takes."""
+    from coaxial.model.blocks import numpy as np
+    return v[np.unique(np.concatenate([t.ravel() for names, t in groups if pick(names)] or [np.zeros(0, int)]))]
+
+
+def _painted(path):
+    """(corners, [(names, triangles)], {names: its corners' paint}) of the figure at `path`, LEFT_OUT left out: each group's
+    corners in its map's paint, its triangles those its map shows."""
+    v, groups, at = wavefront.read(path)
+    groups = [(names, t) for names, t in groups if not _named(names, *LEFT_OUT)]
+    maps = {names: wavefront.painted(path, names, at, t) for names, t in groups}
+    return v, [(names, got[1] if got else t) for names, t in groups for got in [maps[names]]], {
+        names: got[0] for names, got in maps.items() if got}
+
+
+def _jointed(v, groups):
+    """(the figure's joints with its neck's and its arms' underside, its chin (y)): its face's skin over that - the lowest of
+    it over its neck's root that stands JAW_M ahead of its neck."""
+    j, bare = joints(_corners(v, groups, lambda names: 'hair' not in names)), _corners(v, groups, lambda names: 'skin' in names)
+    base, wide, front, back = garment.neck(bare, j)
+    j['neck'], j['under'] = (base, wide + garment.NECK_M, (front + back) / 2.0), 2.0 * j['arm'][0] - base
+    return j, bare[(bare[:, 1] > base) & (bare[:, 2] > front + JAW_M), 1].min(initial=j['crown'])
+
+
+def _redressed(path, v, groups, j):
+    """(corners, groups, each corner's light): the figure in the garments sewn for it, or a tee, in the place of what it wore
+    over its trunk, and under that where jeans are laid; its bust under them as theirs."""
+    from coaxial.model.blocks import numpy as np
+    tops = [names for names, t in groups if _dressed(names) and v[t][:, :, 1].mean() > j['hip']]
+    if not tops:
+        return v, groups, np.ones(len(v))
+    top = _corners(v, groups, lambda names: names in tops)
+    sewn = garment.dressed(_sewn(path), top, _corners(v, groups, lambda names: _dressed(names) and names not in tops),
+                           _corners(v, groups, lambda names: 'skin' in names), j)
+    # The bust under the tee as the tee's: BUST of it, ahead of the chest at the shoulders' height.
+    skin = np.zeros(len(v), bool)
+    skin[np.concatenate([t.ravel() for names, t in groups if 'skin' in names])] = True
+    chest = (fall.extent(top[np.abs(top[:, 0]) < j['pit']], j['arm'][0]) or (0.0, 0.0, 0.0))[1]
+    bust = skin & (np.abs(v[:, 0]) < j['pit']) & (v[:, 1] < j['arm'][0]) & (v[:, 1] > j['hip']) & (v[:, 2] > chest)
+    v[bust, 2] = chest + fall.BUST * (v[bust, 2] - chest)
+    laid, lit = any(names == 'jeans' for names, *_rest in sewn), [np.ones(len(v))]
+    groups = [(names, t) for names, t in groups if names not in tops and not (laid and _dressed(names))]
+    for names, more, triangles, shade in sewn:
+        groups.append((names, triangles + len(v)))
+        v = np.vstack([v, more])
+        lit.append(np.ones(len(more)) if shade is None else shade)
+    return v, groups, np.concatenate(lit)
+
+
+def _folded(groups, spread, rest):
+    """How folded each corner lies at rest: its edges arms out, `spread`, over hung, `rest`, the most of them."""
+    from coaxial.model.blocks import numpy as np
+    edges = np.concatenate([t for _names, t in groups])
+    a, b = edges.ravel(), np.roll(edges, 1, axis=1).ravel()
+    slack = np.ones(len(rest))
+    np.maximum.at(slack, a, np.linalg.norm(spread[a] - spread[b], axis=1) / np.maximum(np.linalg.norm(rest[a] - rest[b], axis=1), 1e-6))
+    return slack
+
+
+def _covers(v, j, groups):
+    """(each corner's being skin, covered, shown). What covers what: the figure's body 0, what it wears 1, what it wears over
+    that 2. A corner one of a higher covers is covered; its skin is shown RINGS rings of triangles on from what is not."""
+    from coaxial.model.blocks import numpy as np
+    rank, skin = np.zeros(len(v), int), np.zeros(len(v), bool)
+    for names, t in groups:
+        rank[t] = (1 + (names == 'tee')) * _dressed(names)
+        skin[t] |= 'skin' in names
+    over = [under_garment(v, j, rank == r) for r in (1, 2)]
+    covered = np.where(rank == 0, over[0] | over[1], (rank == 1) & over[1])
+    return skin, covered, _rings(skin & ~covered, np.concatenate([t for names, t in groups if 'skin' in names]), RINGS)
+
+
+def _ink(names, tint, inks, lit, face):
+    """The paint of the group `names`, a corner its own: its map's `tint`, else the first of `inks` named in them; of what is
+    bare its face's skin alone - its limbs a shell's, and what of its trunk its clothes leave bare, its neck in its collar, a
+    joint's dark, its drives seen in it -; each corner lit as its folds shade it. `face` (which corners are the face's height,
+    which the limbs')."""
+    from coaxial.model.blocks import numpy as np
+    if _named(names, 'skin', 'nail'):
+        shell, skin, joint = (dict(inks)[word] for word in ('skin', 'face', 'joint'))
+        high, limbs = face
+        ink = np.full(len(lit), shell, np.int64)
+        told = skin if tint is None else (tint & ~0xFFFFFF) | sum(
+            (((tint >> s) & 255) * TONE).astype(np.int64) << s for s in (16, 8, 0))
+        ink[:len(high)] = np.where(high & ('skin' in names), told, np.where(limbs, shell, joint))
+        return ink
+    ink = tint | WOVEN * _dressed(names) if tint is not None else next(m for word, m in inks if word in names)
+    if isinstance(ink, int) and ink >= PAINTED:
+        rgb = np.clip(np.array([(ink >> s) & 255 for s in (16, 8, 0)]) * lit[:, None], 0, 255).astype(np.int64)
+        return (ink & ~0xFFFFFF) | rgb[:, 0] << 16 | rgb[:, 1] << 8 | rgb[:, 2]
+    return ink
+
+
+def _behind(rest, skin, head_y):
+    """(heights, the skull's back at each, FREE_M behind it): the hair behind that hangs free."""
+    from coaxial.model.blocks import numpy as np
+    skull = rest[skin & (rest[:, 1] > head_y)]
+    rows = np.arange(head_y, skull[:, 1].max(initial=head_y) + 0.01, SKULL_ROW_M)
+    return rows, np.array([skull[np.abs(skull[:, 1] - y) < SKULL_ROW_M, 2].min(initial=0.0) for y in rows]) - FREE_M
+
+
+def _parted(cut, frames, seen):
+    """[(name, parent, offset or hung by, mesh)] of `cut` {segment: [(triangles, paint, whether bare)]}, each in its
+    segment's frame; `seen` (corners at rest, their shares and folds, whether a wrist's seam, covered, the joint's dark, what
+    hangs the hair)."""
+    from coaxial.model.blocks import numpy as np
+    rest, uv, seam, covered, joint, hung = seen
+    out = []
+    for seg, pieces in cut.items():
+        place, turn = frames['head' if seg in ('hair', 'fall') else seg]
+        ids, index = np.unique(np.concatenate([t.ravel() for t, _ink, _bared in pieces]), return_inverse=True)
+        paint = np.zeros(len(rest), np.int64)
+        for t, ink, bared in pieces:
+            paint[t] = ink if isinstance(ink, int) else ink[t]
+            paint[t[seam[t] & bared]] = joint
+        paint[ids] |= UNDER * (covered[ids] & (paint[ids] >= PAINTED))
+        local = (rest[ids] - place) @ turn
+        mesh = (index.reshape(-1, 3), uv[ids], paint[ids])
+        if seg == 'fall':                      # hung where it leaves the head: the top of what hangs
+            tie = local[local[:, 1] > local[:, 1].max() - TIE_M].mean(axis=0)
+            out.append(('like_fall', 'head', hung, tuple(tie), (local - tie, *mesh)))
+        else:
+            out.append(('like_' + seg, 'head' if seg == 'hair' else seg, (0.0, 0.0, 0.0), (local, *mesh)))
+    return out
+
+
 def worn(path, inks, hung):
     """[(name, parent[, joints], offset, mesh)]: the figure at `path` on the robot, a cyborg: a
     part ('like_' and its segment) each segment but its feet's, its hair one on its head and
@@ -110,115 +246,27 @@ def worn(path, inks, hung):
     jeans whole under a tee stood out of it. The feet are left out. A mesh's uv is each corner's
     share of its shoulder's turns (`fitted`) and how folded it lies, its arms hung."""
     from coaxial.model.blocks import numpy as np
-    v, groups, at = wavefront.read(path)
-    groups = [(names, t) for names, t in groups if not any(word in names for word in LEFT_OUT)]
-    # Each group's corners in its map's paint, its triangles those its map shows.
-    maps = {names: wavefront.painted(path, names, at, t) for names, t in groups}
-    tints = {names: got[0] for names, got in maps.items() if got}
-    groups = [(names, got[1] if got else t) for names, t in groups for got in [maps[names]]]
-
-    def corners(pick):
-        return v[np.unique(np.concatenate([t.ravel() for names, t in groups if pick(names)] or [np.zeros(0, int)]))]
-
-    def dressed(names):
-        return not any(word in names for word in BODY)
-    j, bare = joints(corners(lambda names: 'hair' not in names)), corners(lambda names: 'skin' in names)
-    base, wide, front, back = garment.neck(bare, j)
-    j['neck'], j['under'] = (base, wide + garment.NECK_M, (front + back) / 2.0), 2.0 * j['arm'][0] - base
-    # The figure's face: its skin over its chin - the lowest of it over its neck's root that stands JAW_M
-    # ahead of its neck.
-    chin = bare[(bare[:, 1] > base) & (bare[:, 2] > front + JAW_M), 1].min(initial=j['crown'])
-    tops = [names for names, t in groups if dressed(names) and v[t][:, :, 1].mean() > j['hip']]
-    sewn = garment.dressed(_sewn(path), corners(lambda names: names in tops), corners(
-        lambda names: dressed(names) and names not in tops), bare, j) if tops else []
-    if tops:
-        # The bust under the tee as the tee's: BUST of it, ahead of the chest at the shoulders' height.
-        top, skin = corners(lambda names: names in tops), np.zeros(len(v), bool)
-        skin[np.concatenate([t.ravel() for names, t in groups if 'skin' in names])] = True
-        chest = (fall.extent(top[np.abs(top[:, 0]) < j['pit']], j['arm'][0]) or (0.0, 0.0, 0.0))[1]
-        bust = skin & (np.abs(v[:, 0]) < j['pit']) & (v[:, 1] < j['arm'][0]) & (v[:, 1] > j['hip']) & (v[:, 2] > chest)
-        v[bust, 2] = chest + fall.BUST * (v[bust, 2] - chest)
-    # What it wore in their place goes: over its trunk, and under that where jeans are laid.
-    laid, own = any(names == 'jeans' for names, *_rest in sewn), len(v)
-    groups = [(names, t) for names, t in groups if names not in tops and not (laid and dressed(names))]
-    lit = [np.ones(len(v))]
-    for names, more, triangles, shade in sewn:
-        groups.append((names, triangles + len(v)))
-        v = np.vstack([v, more])
-        lit.append(np.ones(len(more)) if shade is None else shade)
-    lit = np.concatenate(lit)
+    v, groups, tints = _painted(path)
+    j, chin = _jointed(v, groups)
+    own = len(v)
+    v, groups, lit = _redressed(path, v, groups, j)
     rest, along, share, spread = fitted(v, j)
-    # How folded a corner lies at rest: its edges arms out over hung, the most of them.
-    edges = np.concatenate([t for _names, t in groups])
-    a, b = edges.ravel(), np.roll(edges, 1, axis=1).ravel()
-    slack = np.ones(len(v))
-    np.maximum.at(slack, a, np.linalg.norm(spread[a] - spread[b], axis=1) / np.maximum(np.linalg.norm(rest[a] - rest[b], axis=1), 1e-6))
-    frames = {seg: (np.array(place), np.array(turn)) for seg, (place, turn) in figure.frames(
-        {}, (0.0, 0.0, 0.0), figure.IDENT).items()}
-    upper, fore = (float(np.linalg.norm(frames['left_' + b][0] - frames['left_' + a][0]))
-                   for a, b in (('upper_arm', 'forearm'), ('forearm', 'hand')))
-    # What covers what: its body 0, what it wears 1, what it wears over that 2. A corner one of
-    # a higher covers is covered; its skin is kept RINGS rings of triangles from what is not.
-    rank, skin = np.zeros(len(v), int), np.zeros(len(v), bool)
-    for names, t in groups:
-        rank[t] = (1 + (names == 'tee')) * dressed(names)
-        skin[t] |= 'skin' in names
-    over = [under_garment(v, j, rank == r) for r in (1, 2)]
-    covered = np.where(rank == 0, over[0] | over[1], (rank == 1) & over[1])
-    shown = _rings(skin & ~covered, np.concatenate([t for names, t in groups if 'skin' in names]), RINGS)
-    # The hair free of the skull: under the head's joint, or FREE_M behind the skull's back there.
-    head_y = frames['head'][0][1]
-    skull = rest[skin & (rest[:, 1] > head_y)]
-    rows = np.arange(head_y, skull[:, 1].max(initial=head_y) + 0.01, SKULL_ROW_M)
-    behind = np.array([skull[np.abs(skull[:, 1] - y) < SKULL_ROW_M, 2].min(initial=0.0) for y in rows]) - FREE_M
-    shell, face, joint = (dict(inks)[word] for word in ('skin', 'face', 'joint'))
-    limbs = (np.abs(v[:own, 0]) > j['pit']) | (v[:own, 1] < j['crotch'])
+    slack, rested = _folded(groups, spread, rest), rest_frames()
+    frames, upper, fore = rested
+    skin, covered, shown = _covers(v, j, groups)
+    rows, behind = _behind(rest, skin, frames['head'][0][1])
+    face = v[:own, 1] > chin, (np.abs(v[:own, 0]) > j['pit']) | (v[:own, 1] < j['crotch'])
     cut = {}
     for names, t in groups:
-        ink, bared = tints.get(names), 'skin' in names or 'nail' in names
-        if bared:
-            # No skin's but its face's: its limbs a shell's, and what of its trunk its clothes
-            # leave bare - its neck, in its collar - a joint's dark, its drives seen in it.
-            ink, told = np.full(len(v), shell, np.int64), face if ink is None else (ink & ~0xFFFFFF) | sum(
-                (((ink >> s) & 255) * TONE).astype(np.int64) << s for s in (16, 8, 0))
-            ink[:own] = np.where((v[:own, 1] > chin) & ('skin' in names), told, np.where(limbs, shell, joint))
-        else:
-            ink = ink | WOVEN * dressed(names) if ink is not None else next(m for word, m in inks if word in names)
-        if isinstance(ink, int) and ink >= PAINTED:        # a paint, each corner lit as its folds shade it
-            rgb = np.clip(np.array([(ink >> s) & 255 for s in (16, 8, 0)]) * lit[:, None], 0, 255).astype(np.int64)
-            ink = (ink & ~0xFFFFFF) | rgb[:, 0] << 16 | rgb[:, 1] << 8 | rgb[:, 2]
-        mid, reach = rest[t].mean(axis=1), along[t].mean(axis=1)
-        side = np.where(mid[:, 0] > 0.0, 'left_', 'right_')
-        limb = np.where(reach > upper + fore - 0.015, 'hand', np.where(reach > upper - 0.03, 'forearm', 'upper_arm'))
-        high = np.where(mid[:, 1] > head_y - 0.02, 'head', np.where(
-            mid[:, 1] > frames['neck'][0][1] - 0.02, 'neck', np.where(
-                mid[:, 1] > frames['torso'][0][1] - 0.035, 'torso', np.where(
-                    mid[:, 1] > -0.11, 'pelvis', np.where(
-                        mid[:, 1] > frames['left_shank'][0][1] + 0.035, 'thigh', 'shank')))))
-        seg = np.where(reach > -0.5, np.char.add(side, limb), np.where(
-            np.isin(high, ('thigh', 'shank')), np.char.add(side, high), high))
-        if dressed(names):                     # a collar lies on the shoulders: nodded with the neck, it stood up behind
+        ink, mid = _ink(names, tints.get(names), inks, lit, face), rest[t].mean(axis=1)
+        seg = segmented(mid, along[t].mean(axis=1), rested)
+        if _dressed(names):                     # a collar lies on the shoulders: nodded with the neck, it stood up behind
             seg = np.where(np.isin(seg, ('neck', 'head')), 'torso', seg)
         if 'hair' in names:
-            seg = np.where((mid[:, 1] < head_y) | (mid[:, 2] < np.interp(mid[:, 1], rows, behind)), 'fall', 'hair')
+            seg = np.where((mid[:, 1] < frames['head'][0][1]) | (mid[:, 2] < np.interp(mid[:, 1], rows, behind)), 'fall', 'hair')
         keep = shown[t].any(axis=1) & (v[t][:, :, 1].min(axis=1) >= j['ankle']) if 'skin' in names else ~(
-            covered[t].all(axis=1) & dressed(names))
+            covered[t].all(axis=1) & _dressed(names))
         for name in np.unique(seg[keep]):
-            cut.setdefault(str(name), []).append((t[keep & (seg == name)], ink, bared))
-    out = []
-    for seg, pieces in cut.items():
-        place, turn = frames['head' if seg in ('hair', 'fall') else seg]
-        ids, index = np.unique(np.concatenate([t.ravel() for t, _ink, _bared in pieces]), return_inverse=True)
-        paint = np.zeros(len(v), np.int64)
-        for t, ink, bared in pieces:
-            paint[t] = ink if isinstance(ink, int) else ink[t]
-            paint[t[(np.abs(along[t] - upper - fore) < SEAM_M) & bared]] = joint
-        paint[ids] |= UNDER * (covered[ids] & (paint[ids] >= PAINTED))
-        local = (rest[ids] - place) @ turn
-        mesh = (index.reshape(-1, 3), np.stack([share[ids], slack[ids]], 1), paint[ids])
-        if seg == 'fall':                      # hung where it leaves the head: the top of what hangs
-            tie = local[local[:, 1] > local[:, 1].max() - TIE_M].mean(axis=0)
-            out.append(('like_fall', 'head', hung, tuple(tie), (local - tie, *mesh)))
-        else:
-            out.append(('like_' + seg, 'head' if seg == 'hair' else seg, (0.0, 0.0, 0.0), (local, *mesh)))
-    return out
+            cut.setdefault(str(name), []).append((t[keep & (seg == name)], ink, _named(names, 'skin', 'nail')))
+    return _parted(cut, frames, (rest, np.stack([share, slack], 1), np.abs(along - upper - fore) < SEAM_M, covered,
+                                 dict(inks)['joint'], hung))

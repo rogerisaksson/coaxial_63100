@@ -90,6 +90,37 @@ def _turned(q, deg):
     return np.stack([c * q[:, 0] - s * q[:, 1], s * q[:, 0] + c * q[:, 1], q[:, 2]], 1)
 
 
+#: Where one part is cut from the next, m: a hand over its wrist's joint, a forearm over its elbow's, the head under its
+#: joint and the neck under its own, the torso under its own, the pelvis under its own, a thigh over its knee's.
+CUT_HAND_M, CUT_FOREARM_M, CUT_HEAD_M, CUT_TORSO_M, CUT_PELVIS_M, CUT_KNEE_M = 0.015, 0.03, 0.02, 0.035, 0.11, 0.035
+
+
+def rest_frames():
+    """({segment: (its place, its turn)} of the robot at rest, its upper arm's and its forearm's length, m)."""
+    from coaxial.model.blocks import numpy as np
+    frames = {seg: (np.array(place), np.array(turn)) for seg, (place, turn) in figure.frames(
+        {}, (0.0, 0.0, 0.0), figure.IDENT).items()}
+    upper, fore = (float(np.linalg.norm(frames['left_' + b][0] - frames['left_' + a][0]))
+                   for a, b in (('upper_arm', 'forearm'), ('forearm', 'hand')))
+    return frames, upper, fore
+
+
+def segmented(mid, reach, rested):
+    """The segment each triangle moves with, by its middle `mid` at rest and how far along its arm it stands, `reach` (under
+    -0.5 on no arm), on the robot `rested` (`rest_frames`)."""
+    from coaxial.model.blocks import numpy as np
+    frames, upper, fore = rested
+    side, y = np.where(mid[:, 0] > 0.0, 'left_', 'right_'), mid[:, 1]
+    limb = np.where(reach > upper + fore - CUT_HAND_M, 'hand', np.where(reach > upper - CUT_FOREARM_M, 'forearm', 'upper_arm'))
+    high = np.where(y > frames['head'][0][1] - CUT_HEAD_M, 'head', np.where(
+        y > frames['neck'][0][1] - CUT_HEAD_M, 'neck', np.where(
+            y > frames['torso'][0][1] - CUT_TORSO_M, 'torso', np.where(
+                y > -CUT_PELVIS_M, 'pelvis', np.where(
+                    y > frames['left_shank'][0][1] + CUT_KNEE_M, 'thigh', 'shank')))))
+    return np.where(reach > -0.5, np.char.add(side, limb), np.where(
+        np.isin(high, ('thigh', 'shank')), np.char.add(side, high), high))
+
+
 def fitted(v, j):
     """(corners in the robot's pelvis frame at rest, each corner's place along its arm past the
     shoulder - m of the robot's, -1 on the trunk -, the share of its arm's turns each takes, the

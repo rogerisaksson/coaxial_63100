@@ -175,62 +175,88 @@ def seats(placed, rested):
     return out
 
 
-def parts(meshes, extra, liked: Any = None, own_head=False):
-    """[(name, parent, joints, offset, rest, mesh)]: mechanism (`framed`), head, hands, shoes and
-    guards on `meshes`/`extra` and optional `liked` (`likeness.worn` / `form.worn`), laid over the
-    body or own shell."""
+def _liked_parts(liked, body, skip_head):
+    """What of the likeness's parts `liked` stands in the place of the robot's own (WORN): its head and hair, but with
+    `skip_head`, and its hands - the body's, `body` {segment: its part}, where one is."""
+    out = [part for part in liked if part[0] in WORN
+           and not (skip_head and part[0] in ('like_head', 'like_hair', 'like_fall'))
+           and not (body and part[0].endswith('_hand'))]
+    return out + [part for seg, part in body.items() if seg.endswith('_hand')]
+
+
+def _set_on(part):
+    """A likeness's `part` as one of the robot's, its shell's paint a tube's, its head's open mouth cut out."""
     from coaxial.model.blocks import numpy as np
-    liked = list(liked or ())
-    body = {part[1]: part for part in liked if part[0].startswith('form_')}
-    coax = mechatronics.ROBOT != mechatronics.BASE
-    skip_head = own_head and coax
-    worn = [part for part in liked if part[0] in WORN
-            and not (skip_head and part[0] in ('like_head', 'like_hair', 'like_fall'))
-            and not (body and part[0].endswith('_hand'))]
-    worn += [part for seg, part in body.items() if seg.endswith('_hand')]
-    figured, z0 = skip_head or any(part[0] == 'like_head' for part in worn), (0.0, 0.0, 0.0)
-    gone = HANDS if any(part[0].endswith('_hand') for part in worn) else ()
-    if coax:
-        gone = tuple(gone) + tuple(p[0] for p in mechanism.parts()
-                                   if p[0] not in ('head', 'board_neck', 'board_head')
-                                   and p[0].endswith(('_neck', '_neck_frame', '_head')))
-    out = framed(gone)
-    if skip_head:
-        out = [(*p[:5], tuple(a[:0] for a in p[5])) if p[0] == 'head' else p for p in out]
-    if coax and not skip_head:
-        out.append(('skin_neck', 'neck', (), z0, 0.0, _skin_neck(figured)))
-    for name, parent, *rest in worn:
-        joints, offset = (rest[0], rest[1]) if len(rest) == 3 else ((), rest[0])
-        c, t, u, m = rest[-1]
-        if name == 'like_head':
-            t = t[~(m[t] == OPEN).any(axis=1)]
-            used, inv = np.unique(t, return_inverse=True)
-            c, t, u, m = c[used], inv.reshape(-1, 3), u[used], m[used]
-        out.append((name, parent, joints, offset, 0.0, (c, t, u, np.where(m == SHELL, TUBE, m))))
+    name, parent, *rest = part
+    joints, offset = (rest[0], rest[1]) if len(rest) == 3 else ((), rest[0])
+    c, t, u, m = rest[-1]
+    if name == 'like_head':
+        t = t[~(m[t] == OPEN).any(axis=1)]
+        used, inv = np.unique(t, return_inverse=True)
+        c, t, u, m = c[used], inv.reshape(-1, 3), u[used], m[used]
+    return name, parent, joints, offset, 0.0, (c, t, u, np.where(m == SHELL, TUBE, m))
+
+
+def _shelled(meshes, extra, figured):
+    """What of the robot's own shell is kept: its shoes and, with no figure's head (`figured`), its head and that one's
+    parts (KEPT, ENDS)."""
+    from coaxial.model.blocks import numpy as np
+    out, z0 = [], (0.0, 0.0, 0.0)
     for seg, (corners, triangles, uv, materials) in meshes.items():
         if seg.endswith(('_foot', '_toes')):
             out.append(('shell_' + seg, seg, (), z0, 0.0, (corners, triangles, uv, np.full(len(corners), TUBE))))
         elif seg == 'head' and not figured:
             out.append(('shell_head', seg, (), z0, 0.0, (corners, triangles, uv, np.where(materials == SHELL, FRAME, materials))))
-    for name, parent, *rest in extra:
-        if len(rest) == 2 and parent == 'head' and not figured and (name in KEPT or name.endswith(ENDS)):
-            out.append(('shell_' + name, parent, (), rest[0], 0.0, rest[1]))
+    return out + [('shell_' + name, parent, (), rest[0], 0.0, rest[1]) for name, parent, *rest in extra
+                  if len(rest) == 2 and parent == 'head' and not figured and (name in KEPT or name.endswith(ENDS))]
+
+
+def _bridges(body):
+    """The tubes that bridge the bare arms of a `body` {segment: its part}, each side's upper arm's and forearm's."""
+    from coaxial.model.blocks import numpy as np
+    out = []
+    if not body:
+        return out
+    for s, side in ((1.0, 'left_'), (-1.0, 'right_')):
+        ua = mechanism.tube((0.0, -0.065, 0.0), (-0.014 * s, -0.150, -0.016), 0.0125, paint(mechanism.CARBON))  # known(form: the upper arm's bridge, m)
+        fa = mechanism.tube((0.0, -0.085, 0.0), (0.0, -0.146, -0.015), 0.010, paint(mechanism.CARBON))  # known(form: the forearm's, m)
+        out += [('hung_bridge_' + side + seg, side + seg, (), (0.0, 0.0, 0.0), 0.0, (*tube[:3], np.full(len(tube[0]), TUBE)))
+                for seg, tube in (('upper_arm', ua), ('forearm', fa))]
+    return out
+
+
+def _gone(worn, coax):
+    """The mechanism's parts a likeness's hands and the coaxial build's own neck stand for."""
+    out = HANDS if any(part[0].endswith('_hand') for part in worn) else ()
+    if not coax:
+        return out
+    return out + tuple(p[0] for p in mechanism.parts()
+                       if p[0] not in ('head', 'board_neck', 'board_head')
+                       and p[0].endswith(('_neck', '_neck_frame', '_head')))
+
+
+def parts(meshes, extra, liked: Any = None, own_head=False):
+    """[(name, parent, joints, offset, rest, mesh)]: mechanism (`framed`), head, hands, shoes and
+    guards on `meshes`/`extra` and optional `liked` (`likeness.worn` / `form.worn`), laid over the
+    body or own shell."""
+    liked = list(liked or ())
+    body = {part[1]: part for part in liked if part[0].startswith('form_')}
+    coax = mechatronics.ROBOT != mechatronics.BASE
+    skip_head = own_head and coax
+    worn = _liked_parts(liked, body, skip_head)
+    figured = skip_head or any(part[0] == 'like_head' for part in worn)
+    out = framed(_gone(worn, coax))
+    if skip_head:
+        out = [(*p[:5], tuple(a[:0] for a in p[5])) if p[0] == 'head' else p for p in out]
+    elif coax:
+        out.append(('skin_neck', 'neck', (), (0.0, 0.0, 0.0), 0.0, _skin_neck(figured)))
+    out += [_set_on(part) for part in worn] + _shelled(meshes, extra, figured)
     placed, frames = at_rest(out)
     if skip_head:
         from coaxial.graphics import head_coax
         out.extend(head_coax.terminal_parts(placed['torso'][1], placed['neck'][1], placed['head'][1]))
         placed, frames = at_rest(out)
-    out += seats(placed, standing(out, frames))
-    for s, side in ((1.0, 'left_'), (-1.0, 'right_')):
-        if not body:
-            break
-        # known(form: the upper arm's bridge, m)
-        ua = mechanism.tube((0.0, -0.065, 0.0), (-0.014 * s, -0.150, -0.016), 0.0125, paint(mechanism.CARBON))
-        fa = mechanism.tube((0.0, -0.085, 0.0), (0.0, -0.146, -0.015), 0.010, paint(mechanism.CARBON))  # known(form: the forearm's, m)
-        out.append(('hung_bridge_' + side + 'upper_arm', side + 'upper_arm', (), z0, 0.0,
-                    (*ua[:3], np.full(len(ua[0]), TUBE))))
-        out.append(('hung_bridge_' + side + 'forearm', side + 'forearm', (), z0, 0.0,
-                    (*fa[:3], np.full(len(fa[0]), TUBE))))
+    out += seats(placed, standing(out, frames)) + _bridges(body)
     return out + [(name, parent, (), offset, 0.0, mesh) for name, parent, offset, mesh in guards.laid(cleared(out, body, meshes, extra))]
 
 

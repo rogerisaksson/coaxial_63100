@@ -105,6 +105,25 @@ def _girt(cover, bones, beside):
     return out
 
 
+def _rides(part, segs, turned, up):
+    """The segment of `segs` {segment: the one over it} a part moves with: a crank, a pin, a rod along the one over that
+    its joint turns (`turned` {joint: segment}), None for none; another's the one its stages hang on (`up`)."""
+    seg = part[0]
+    if part[1] == '*':
+        return segs.get(turned.get(seg.split('_', 1)[1], ''))
+    while seg not in segs:
+        seg = up[seg]
+    return seg
+
+
+def _points(cloth):
+    """A garment's points, of `cloth` [(corners in the world, triangles)]: its corners, its edges' middles and its
+    triangles' - closer than a slab."""
+    from coaxial.model.blocks import numpy as np
+    return np.vstack([np.vstack([at[tri].mean(axis=1), *(at[tri[:, [i, j]]].mean(axis=1) for i, j in ((0, 1), (1, 2), (2, 0))), at])
+                      for at, tri in cloth])
+
+
 def _under(parts_, cloth, pose_fn=None):
     """`parts_` with what of them is under the garments `cloth` (parts) seen to: at rest a corner
     is under where cloth girds its segment's bone there (`_girt`) - a triangle all under is
@@ -121,18 +140,11 @@ def _under(parts_, cloth, pose_fn=None):
     def stood(k, part):
         turn, spot = frames[k]
         return part[5][0] @ turn.T + spot
-    # A garment's points: its corners, its edges' middles and its triangles' - closer than a slab.
-    points = np.vstack([np.vstack([at[tri].mean(axis=1), *(at[tri[:, [i, j]]].mean(axis=1) for i, j in ((0, 1), (1, 2), (2, 0))), at])
-                        for k, part in enumerate(cloth, len(parts_)) for at, tri in [(stood(k, part), part[5][1])]])
+    points = _points([(stood(k, part), part[5][1]) for k, part in enumerate(cloth, len(parts_))])
     up, girt, out = {part[0]: part[1] for part in parts_}, _girt(points, _bones(placed), True), []
     for k, part in enumerate(parts_):
         corners, triangles, uv, worn = part[5]
-        seg = part[0]
-        if part[1] == '*':                     # a crank, a pin, a rod: along the segment over the one its joint turns
-            seg = segs.get(turned.get(seg.split('_', 1)[1], ''))
-        else:
-            while seg not in segs:             # up its stages to the segment it hangs on
-                seg = up[seg]
+        seg = _rides(part, segs, turned, up)
         if not len(triangles) or seg not in girt or part[0] in WORN:
             out += [part] if len(triangles) or _frame(part) else []
             continue

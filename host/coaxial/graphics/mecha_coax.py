@@ -103,133 +103,162 @@ def _elbow_frame():
     return np.diag([way, 1.0, -1.0]), np.array([mid, 0.0, 0.0])
 
 
-def _build_trunk_and_torso():
-    """Build decimated trunk cardan, dorsal inverter bay, neck and pectoral sub-assemblies."""
-    from coaxial.model.blocks import numpy as np
-    from tools.render import neck_hosed as nh, neck_mount as nm, robot_built as rb, robot_worn as rw
-    from tools.render import shoulder_mount as sm, shoulder_rolled as sr
+def _all(named, but=(), only=None):
+    """Every (triangles, colour) of `named` {name: [..]}, the names of `but` left out, or of those in `only` alone."""
+    return [t for name, tris in named.items() if (name not in but if only is None else name in only) for t in tris]
+
+
+def _trunk_links():
+    """The trunk's links: the pelvis's and the cross's, its two drives, the chest's, its left crank and rod."""
     from tools.render import trunk_clamped as tc, trunk_laid as tl, trunk_rods as tr
-    seg_at = {s[0]: np.asarray(s[3], float) for s in figure.SEGMENTS}
-    links_tr = tc.links()
-    pair_l = [(t, c) for t, c in links_tr['chest']['pair still'] if float(t[:, 0].mean()) >= 0.0]
-    pair_r = [(t, c) for t, c in links_tr['chest']['pair still'] if float(t[:, 0].mean()) < 0.0]
-    chest_rest = [t for k, v in links_tr['chest'].items() if k != 'pair still' for t in v]
-    mid_tr = mecha_links.linked()['spine'][1] - (0.0, tl.raised(), 0.0)     # the left crank about its pin's circle
-    crank_l = [(t - mid_tr, c) for v in links_tr['left crank'].values() for t, c in v]
-    rods_tr = tr.rods(0.0, 0.0)
-    cranks_tr: Any = tl.cranked(0.0, 0.0)
-    rod_l = _rod_local([t for (r, _p), v in rods_tr.items() if r == 'left rod' for t in v],
-                       cranks_tr[0][2], cranks_tr[0][1])
-    nm_still, nh_all = nm.still(low=tc.seat()), nh.posed()
-    nm_all = dict(nm.posed(low=tc.seat()), **nh_all)
-    bay_trim = [(t, c) for n, ts in nm_all.items() if not n.endswith(' shoulder') and n not in _NECK_DROP
-                for t, c in ts if n not in _NECK_LIM or float(t[:, 1].max()) < rw.NECK_Y[0]]
-    bay_bare = ([t for k, v in nm_still.items() if k != 'neck drive' and not k.endswith(' shoulder') for t in v]
-                + [t for k, v in nh_all.items() if k in ('bay leads', 'shoulder bay', 'shoulder bay guard',
-                                                         'shoulder bay lid', 'pipes') for t in v])
-    nod_all, turn_all = nm.nodding(), nm.turning()
-    n_off, h_off = seg_at['neck'], seg_at['neck'] + seg_at['head']
-    sm_p, turn_ua, ua_off = sm.posed(0.0, 0.0), turn_about('z', 6.0), seg_at['left_upper_arm']
-    clevis = rb.clip_x_min([((t * (-1.0, 1.0, -1.0)) @ turn_ua.T + ua_off, c)
-                             for k in ('crossbar', 'clevis', 'span') for t, c in sm_p[k]], _CLEVIS_M)
-    pec_l = sr.chest(0.0, False)['pectoral'] + clevis
-    st1_yoke = [(t * (-1.0, 1.0, -1.0), c) for k in ('yoke', 'arbor', 'crossbar foot', 'studs', 'hub plate',
-                                                      'output ring', 'block', 'coil', 'bus') for t, c in sm_p[k]]
+    links = tc.links()
+    pair_l, pair_r = ([(t, c) for t, c in links['chest']['pair still'] if (float(t[:, 0].mean()) >= 0.0) == left]
+                      for left in (True, False))
+    mid = mecha_links.linked()['spine'][1] - (0.0, tl.raised(), 0.0)     # the left crank about its pin's circle
+    cranks: Any = tl.cranked(0.0, 0.0)
+    rod_l = _rod_local([t for (r, _p), v in tr.rods(0.0, 0.0).items() if r == 'left rod' for t in v],
+                       cranks[0][2], cranks[0][1])
     return {
-        'trunk_pelvis': _cluster([t for v in links_tr['pelvis'].values() for t in v]),
-        'trunk_cross': _cluster([t for v in links_tr['cross'].values() for t in v]),
+        'trunk_pelvis': _cluster(_all(links['pelvis'])),
+        'trunk_cross': _cluster(_all(links['cross'])),
         'drive_spine': _cluster(pair_l, force_ink=SERVO),
         'drive_spine_roll': _cluster(pair_r, force_ink=SERVO),
-        'trunk_chest': _cluster(chest_rest),
-        'crank_spine': _cluster(crank_l, _FINE_M),
+        'trunk_chest': _cluster(_all(links['chest'], ('pair still',))),
+        'crank_spine': _cluster([(t - mid, c) for t, c in _all(links['left crank'])], _FINE_M),
         'rod_spine': _cluster(rod_l, _FINE_M),
-        'drive_neck': _cluster(nm_still['neck drive'], force_ink=SERVO),
-        'torso_bay_trim': _cluster(bay_trim),
-        'torso_bay_bare': _cluster(bay_bare),
-        'neck_nod': _cluster([(t - n_off, c) for k, v in nod_all.items() if k != 'head drive' for t, c in v], _FINE_M),
-        'drive_head': _cluster([(t - n_off, c) for t, c in nod_all['head drive']], _FINE_M, force_ink=SERVO),
-        'head_turn': _cluster([(t - h_off, c) for v in turn_all.values() for t, c in v], _FINE_M),
-        'pectoral_l': _cluster(pec_l),
-        'stage_ua_l': _cluster(st1_yoke),
     }
 
 
-def _build_arm_and_leg():
-    """Build decimated left arm, coaxial elbow, 3-axis hip, twin-calf knee, leaves and keel foot."""
-    from coaxial.model.blocks import numpy as np
-    from machine.body import skeleton
-    from tools.render import elbow_mount as em, hip_clamped as hc, knee_clamped as kc, knee_loads as kl
-    from tools.render import leaves, leg_clamped as lc, mounting as m, shoulder_mount as sm, shoulder_rolled as sr
-    sm_turn, (turn_p, shift_p) = sm.turning(), _elbow_frame()
-    still_parts, _gear, arm_in, arm_out = em._stack()
-    over = em._laid()[12]
-    face_t = over + em.ARM_SADDLE_M + em.ARM_SEAT_M
-    face_s = -(over + em.ROTOR_AIR + em.ROTOR_M + em.ARM_SEAT_M) - em.ARM_FLANGE_M
-    at_x = float(shift_p[0] * turn_p[0, 0])
-    ua_tube = m.prism(m.circle(arm_in, 32, (at_x, 0.0)), face_t + em.ARM_FLANGE_M - UPPER_ARM,
-                       -sr.laid()['down'] - em.ARM_FLANGE_M, em.CARBON)
-    sh_drv = [(t * (-1.0, 1.0, -1.0), c) for t, c in sm_turn['drive']]
-    sh_rest = [(t * (-1.0, 1.0, -1.0), c) for k, v in sm_turn.items() if k != 'drive' for t, c in v] + ua_tube
-    det_p = int(np.linalg.det(turn_p))
-    placed_em = lambda ts: [(((t + shift_p) @ turn_p)[::det_p], c) for t, c in ts]
-    em_all, em_cab, em_still, em_turn = em.bodies(flex=0.0, hosed=False)
-    el_drv = [tc for tc in placed_em(em_still) if tc[1] in (em.SERVO, em.GEAR, em.BOARD)]
-    el_sta = [tc for tc in placed_em(em_still) if tc[1] not in (em.SERVO, em.GEAR, em.BOARD)] + placed_em(em_cab)
-    el_rot = placed_em([tc for tc in em_all[len(em_still):len(em_all) - len(em_turn)]] + em_turn)
+def _neck_links():
+    """The neck's and the head's links: its drives, the dorsal bay trimmed and bare, what nods and what turns."""
+    import numpy as np
+    from tools.render import neck_hosed as nh, neck_mount as nm, robot_worn as rw, trunk_clamped as tc
+    seg_at = {s[0]: np.asarray(s[3], float) for s in figure.SEGMENTS}
+    still, hosed = nm.still(low=tc.seat()), nh.posed()
+    whole = dict(nm.posed(low=tc.seat()), **hosed)
+    bay = {n: ts for n, ts in whole.items() if not n.endswith(' shoulder') and n not in _NECK_DROP}
+    trim = [(t, c) for n, ts in bay.items() for t, c in ts if n not in _NECK_LIM or float(t[:, 1].max()) < rw.NECK_Y[0]]
+    bare = _all({n: ts for n, ts in still.items() if not n.endswith(' shoulder')}, ('neck drive',)) + _all(
+        hosed, only=('bay leads', 'shoulder bay', 'shoulder bay guard', 'shoulder bay lid', 'pipes'))
+    nod, turn = nm.nodding(), nm.turning()
+    n_off, h_off = seg_at['neck'], seg_at['neck'] + seg_at['head']
+    return {
+        'drive_neck': _cluster(still['neck drive'], force_ink=SERVO),
+        'torso_bay_trim': _cluster(trim),
+        'torso_bay_bare': _cluster(bare),
+        'neck_nod': _cluster([(t - n_off, c) for t, c in _all(nod, ('head drive',))], _FINE_M),
+        'drive_head': _cluster([(t - n_off, c) for t, c in nod['head drive']], _FINE_M, force_ink=SERVO),
+        'head_turn': _cluster([(t - h_off, c) for t, c in _all(turn)], _FINE_M),
+    }
+
+
+def _chest_links():
+    """The left pectoral with the clevis it holds, and the abduction's yoke."""
+    import numpy as np
+    from tools.render import robot_built as rb, shoulder_mount as sm, shoulder_rolled as sr
+    seg_at = {s[0]: np.asarray(s[3], float) for s in figure.SEGMENTS}
+    posed_, turn_ua, ua_off = sm.posed(0.0, 0.0), turn_about('z', 6.0), seg_at['left_upper_arm']
+    clevis = rb.clip_x_min([((t * (-1.0, 1.0, -1.0)) @ turn_ua.T + ua_off, c)
+                            for k in ('crossbar', 'clevis', 'span') for t, c in posed_[k]], _CLEVIS_M)
+    yoke = [(t * (-1.0, 1.0, -1.0), c) for k in ('yoke', 'arbor', 'crossbar foot', 'studs', 'hub plate',
+                                                 'output ring', 'block', 'coil', 'bus') for t, c in posed_[k]]
+    return {'pectoral_l': _cluster(sr.chest(0.0, False)['pectoral'] + clevis), 'stage_ua_l': _cluster(yoke)}
+
+
+def _forearm_tube(arm_out, at_x, face_s):
+    """The left forearm's tube, from the elbow's rotor at (`at_x`, `face_s`) down to the wrist, and its sleeve there."""
+    import numpy as np
+    from tools.render import elbow_mount as em, mounting as m
     r_carry = turn_about('z', CARRY_DEG)
     p_top, p_bot = r_carry.T @ np.array([at_x, face_s, 0.0]), np.array([0.0, -FOREARM + 0.004, 0.0])  # known(form: the wrist's end, m)
     u_fa = (p_top - p_bot) / np.linalg.norm(p_top - p_bot)
     x_fa = np.cross(u_fa, (0.0, 0.0, 1.0))
     x_fa /= np.linalg.norm(x_fa)
     rot_fa = np.column_stack([x_fa, u_fa, np.cross(x_fa, u_fa)])
-    tube_fa = [(t @ rot_fa.T + p_bot, c) for t, c in m.prism(
+    tube = [(t @ rot_fa.T + p_bot, c) for t, c in m.prism(
         m.circle(arm_out, 32), 0.0, float(np.linalg.norm(p_top - p_bot)), em.CARBON)]
-    tube_fa += m.prism(m.circle(arm_out + 0.0022, 32), -FOREARM + 0.002, -FOREARM + 0.014, em.CARBON)  # known(form: the wrist's sleeve, m)
-    links_h, (_kp, _kc_cab, kc_still, kc_turn), sh_all = hc.links(), kc.bodies(flex=0.0, ahead=kl.stated()), lc.shank()
-    foot_keys = {'foot', 'plate', 'soles', 'heel bar'}
-    shank_fixed = ([t for k, v in kc_turn.items() if k not in ('pitch drive', 'roll drive') for t in v]
-                   + [t for k, v in sh_all.items()
-                      if k not in foot_keys | {'bands', 'lugs'} and not k.startswith('leaf ') for t in v])
+    return tube + m.prism(m.circle(arm_out + 0.0022, 32), -FOREARM + 0.002, -FOREARM + 0.014, em.CARBON)  # known(form: the sleeve, m)
+
+
+def _arm_links():
+    """The left arm's links: the shoulder's drive and what turns with it, the coaxial elbow's drive, stator and rotor, the
+    forearm."""
+    import numpy as np
+    from tools.render import elbow_mount as em, mounting as m, shoulder_mount as sm, shoulder_rolled as sr
+    sm_turn, (turn_p, shift_p) = sm.turning(), _elbow_frame()
+    _still_parts, _gear, arm_in, arm_out = em._stack()
+    over = em._laid()[12]
+    face_t = over + em.ARM_SADDLE_M + em.ARM_SEAT_M
+    face_s = -(over + em.ROTOR_AIR + em.ROTOR_M + em.ARM_SEAT_M) - em.ARM_FLANGE_M
+    at_x = float(shift_p[0] * turn_p[0, 0])
+    ua_tube = m.prism(m.circle(arm_in, 32, (at_x, 0.0)), face_t + em.ARM_FLANGE_M - UPPER_ARM,
+                       -sr.laid()['down'] - em.ARM_FLANGE_M, em.CARBON)
+    det_p = int(np.linalg.det(turn_p))
+
+    def placed(tris):
+        return [(((t + shift_p) @ turn_p)[::det_p], c) for t, c in tris]
+    whole, cab, still, turning = em.bodies(flex=0.0, hosed=False)
+    still_at, electric = placed(still), (em.SERVO, em.GEAR, em.BOARD)
+    return {
+        'drive_shoulder_l': _cluster([(t * (-1.0, 1.0, -1.0), c) for t, c in sm_turn['drive']], force_ink=SERVO),
+        'shoulder_l': _cluster([(t * (-1.0, 1.0, -1.0), c) for t, c in _all(sm_turn, ('drive',))] + ua_tube),
+        'drive_elbow_l': _cluster([tc for tc in still_at if tc[1] in electric], force_ink=SERVO),
+        'elbow_stator_l': _cluster([tc for tc in still_at if tc[1] not in electric] + placed(cab)),
+        'elbow_rotor_l': _cluster(placed(whole[len(still):len(whole) - len(turning)] + turning)),
+        'forearm_l': _cluster(_forearm_tube(arm_out, at_x, face_s)),
+    }
+
+
+def _hip_links():
+    """The left hip's links: its three drives and what each turns, the thigh."""
+    from tools.render import hip_clamped as hc
+    links = hc.links()
+    return {
+        'drive_hip_yaw_l': _cluster(links['pelvis']['yaw still'], force_ink=SERVO),
+        'hip_pelvis_l': _cluster(_all(links['pelvis'], ('yaw still',))),
+        'drive_hip_roll_l': _cluster(links['yaw']['roll still'], force_ink=SERVO),
+        'hip_yaw_l': _cluster(_all(links['yaw'], ('roll still',))),
+        'drive_hip_l': _cluster(links['roll']['pitch still'], force_ink=SERVO),
+        'hip_roll_l': _cluster(_all(links['roll'], ('pitch still',))),
+        'thigh_l': _cluster(_all(links['thigh'])),     # its hoses hung: `hoses`
+    }
+
+
+def _heel_bar():
+    """The heel's bar where the leg's sketch lays none: a horn either side of the rods' balls, a shaft through."""
+    from machine.body import skeleton
+    from tools.render import clamped as cl, elbow_mount as em, foot as ft_mod, knee_mount as km, leaves, leg_clamped as lc
+    (_bx, yh, zh), far = skeleton.rod('left_', next(iter(leaves.KINDS)))[4], lc.ARM_X - lc.AIR
+    horn = leaves.hull(leaves.ring((yh, zh), lc.HORN_M) + [(-SHANK + s * lc.BOSS_M, z) for s in (1.0, -1.0)
+                                                           for z in (-skeleton.CROSS[2], ft_mod.PILLAR_M - skeleton.CROSS[2])])
+    return (em._rounded(cl.filleted(horn), -lc.HORN_X, lc.HORN_X, lc.STEEL, axis=0, r=0.001, steps=1)
+            + km.rod((-far, yh, zh), (far, yh, zh), leaves.SHAFT_M, lc.STEEL))
+
+
+def _leg_links():
+    """The left leg's links under the hip: the twin-calf knee's drives and stator, the shank, its levers and leaves, the keel
+    foot bare."""
+    from machine.body import skeleton
+    from tools.render import knee_clamped as kc, knee_loads as kl, leaves, leg_clamped as lc
+    (_kp, _cab, still, turning), shank = kc.bodies(flex=0.0, ahead=kl.stated()), lc.shank()
+    footed = ('foot', 'plate', 'soles', 'heel bar', 'bands', 'lugs')
+    fixed = _all({n: ts for n, ts in shank.items() if not n.startswith('leaf ')}, footed)
     levers = {kind: [(t - mecha_links.linked()['left_' + kind][1], c) for part in lc.lever(kind)[:2] for t, c in part]
               for kind in leaves.KINDS}                      # each crank's band and lug about its pin's circle
-    foot_bare = [(t + (0.0, SHANK, 0.0), c) for k in ('foot', 'plate', 'soles') for t, c in sh_all[k]]
-    heel_tris = [(t + (0.0, SHANK, 0.0), c) for t, c in sh_all.get('heel bar', ())]
-    if not heel_tris:
-        balls = [skeleton.rod('left_', k)[4] for k in leaves.KINDS]
-        (_bx, yh, zh), far = balls[0], lc.ARM_X - lc.AIR
-        from tools.render import clamped as cl, foot as ft_mod, knee_mount as km
-        horn = leaves.hull(leaves.ring((yh, zh), lc.HORN_M) + [(-SHANK + s * lc.BOSS_M, z) for s in (1.0, -1.0)
-                                                               for z in (-skeleton.CROSS[2], ft_mod.PILLAR_M - skeleton.CROSS[2])])
-        heel_raw = (em._rounded(cl.filleted(horn), -lc.HORN_X, lc.HORN_X, lc.STEEL, axis=0, r=0.001, steps=1)
-                    + km.rod((-far, yh, zh), (far, yh, zh), leaves.SHAFT_M, lc.STEEL))
-        heel_tris = [(t + (0.0, SHANK, 0.0), c) for t, c in heel_raw]
-    leaf_a = _rod_local(sh_all['leaf ankle'], skeleton.rod('left_', 'ankle')[4], skeleton.rod('left_', 'ankle')[2])
-    leaf_r = _rod_local(sh_all['leaf ankle_roll'], skeleton.rod('left_', 'ankle_roll')[4],
-                        skeleton.rod('left_', 'ankle_roll')[2])
+    sole = [tc for k in footed[:3] for tc in shank[k]] + list(shank.get('heel bar', ()) or _heel_bar())
+    leaf_a, leaf_r = (_rod_local(shank['leaf ' + kind], skeleton.rod('left_', kind)[4], skeleton.rod('left_', kind)[2])
+                      for kind in ('ankle', 'ankle_roll'))
     return {
-        'drive_shoulder_l': _cluster(sh_drv, force_ink=SERVO),
-        'shoulder_l': _cluster(sh_rest),
-        'drive_elbow_l': _cluster(el_drv, force_ink=SERVO),
-        'elbow_stator_l': _cluster(el_sta),
-        'elbow_rotor_l': _cluster(el_rot),
-        'forearm_l': _cluster(tube_fa),
-        'drive_hip_yaw_l': _cluster(links_h['pelvis']['yaw still'], force_ink=SERVO),
-        'hip_pelvis_l': _cluster([t for k, v in links_h['pelvis'].items() if k != 'yaw still' for t in v]),
-        'drive_hip_roll_l': _cluster(links_h['yaw']['roll still'], force_ink=SERVO),
-        'hip_yaw_l': _cluster([t for k, v in links_h['yaw'].items() if k != 'roll still' for t in v]),
-        'drive_hip_l': _cluster(links_h['roll']['pitch still'], force_ink=SERVO),
-        'hip_roll_l': _cluster([t for k, v in links_h['roll'].items() if k != 'pitch still' for t in v]),
-        'thigh_l': _cluster([t for v in links_h['thigh'].values() for t in v]),     # its hoses hung: `hoses`
-        'drive_knee_l': _cluster(kc_still['knee drive'], force_ink=SERVO),
-        'knee_stator_l': _cluster([t for k, v in kc_still.items() if k != 'knee drive' for t in v]),
-        'drive_ankle_l': _cluster(kc_turn['pitch drive'], force_ink=SERVO),
-        'drive_ankle_roll_l': _cluster(kc_turn['roll drive'], force_ink=SERVO),
-        'shank_l': _cluster(shank_fixed),
+        'drive_knee_l': _cluster(still['knee drive'], force_ink=SERVO),
+        'knee_stator_l': _cluster(_all(still, ('knee drive',))),
+        'drive_ankle_l': _cluster(turning['pitch drive'], force_ink=SERVO),
+        'drive_ankle_roll_l': _cluster(turning['roll drive'], force_ink=SERVO),
+        'shank_l': _cluster(_all(turning, ('pitch drive', 'roll drive')) + fixed),
         'lever_ankle_l': _cluster(levers['ankle'], _FINE_M),
         'lever_ankle_roll_l': _cluster(levers['ankle_roll'], _FINE_M),
         'leaf_ankle_l': _cluster(leaf_a, _FINE_M),
         'leaf_ankle_roll_l': _cluster(leaf_r, _FINE_M),
-        'foot_bare_l': _cluster(foot_bare + heel_tris, _FOOT_M),
+        'foot_bare_l': _cluster([(t + (0.0, SHANK, 0.0), c) for t, c in sole], _FOOT_M),
     }
 
 
@@ -242,10 +271,10 @@ def meshes():
         with np.load(path, allow_pickle=False) as data:
             return {k[:-2]: (data[k], data[k[:-2] + '_t'], data[k[:-2] + '_u'], data[k[:-2] + '_m'])
                     for k in data.files if k.endswith('_c')}
-    got = {**_build_trunk_and_torso(), **_build_arm_and_leg()}
+    got = {**_trunk_links(), **_neck_links(), **_chest_links(), **_arm_links(), **_hip_links(), **_leg_links()}
     os.makedirs(head_coax.CACHE_DIR, exist_ok=True)
     arrays: dict[str, Any] = {k + suf: arr for k, vals in got.items() for suf, arr in zip(('_c', '_t', '_u', '_m'), vals)}
-    tmp = '%s.%d.%d.npz' % (path, os.getpid(), threading.get_ident())
+    tmp = head_coax.WRITTEN_NPZ % (path, os.getpid(), threading.get_ident())
     try:
         np.savez(tmp, **arrays)
         try:
@@ -264,21 +293,12 @@ def meshes():
 posed = mecha_links.posed
 
 
-def parts(bare=False, dressed=False, liked: Any = None):
-    """Return `[(name, parent, joints, offset, rest, mesh)]` of the full Robot 2.0 build."""
-    from coaxial.model.blocks import numpy as np
+def _trunk_parts(m, bare, empty):
+    """The trunk's and the neck's parts of the meshes `m`: the pelvis's end, the cross, the chest and its drives, the cranks
+    and rods posed, the dorsal bay - `bare` whole, else trimmed, the neck's drive not drawn."""
     from tools.render import trunk_laid as tl
-    m = meshes()
-    empty: Any = (np.zeros((0, 3)), np.zeros((0, 3), int), np.zeros((0, 2)), np.zeros(0, np.uint32))
-    seg_meshes: dict[str, Any] = {s[0]: empty for s in figure.SEGMENTS}
-    if bare:
-        seg_meshes['head'] = head_coax.bare_mesh()
-        seg_meshes['left_foot'] = m['foot_bare_l']
-        seg_meshes['right_foot'] = _mirror(m['foot_bare_l'])
-    out: list[Any] = [(s[0], s[1], s[2], s[3], s[4], seg_meshes[s[0]]) for s in figure.SEGMENTS]
-    out += [(n, p, j, at, 0.0, empty) for n, p, j, at, _ms in drums.stages()]
     j_tr, off_tr = tuple(float(v) for v in tl.joint()[0]), (0.0, tl.raised(), 0.0)
-    out += [
+    return [
         ('coax_trunk_pelvis', 'pelvis', (), j_tr, 0.0, m['trunk_pelvis']),
         ('coax_trunk_cross', 'spine', (), off_tr, 0.0, m['trunk_cross']),
         ('drive_spine', 'torso', (), off_tr, 0.0, m['drive_spine']),
@@ -291,6 +311,47 @@ def parts(bare=False, dressed=False, liked: Any = None):
         ('coax_torso_bay', 'torso', (), Z0, 0.0, m['torso_bay_bare'] if bare else m['torso_bay_trim']),
         ('drive_neck', 'torso', (), Z0, 0.0, m['drive_neck'] if bare else empty),
     ]
+
+
+def _side_parts(m, side, sgn):
+    """A `side`'s parts of the meshes `m`, the right's the left's mirrored: the shoulder, the arm, the hip and the leg."""
+    def pick(key):
+        return m[key] if sgn > 0.0 else _mirror(m[key])
+    ua_seg = next(s for s in figure.SEGMENTS if s[0] == side + '_upper_arm')
+    hip_at, el_at, kn_at = (HIP_HALF * sgn, -HIP_DROP, 0.0), (0.0, -UPPER_ARM, 0.0), (0.0, -THIGH, 0.0)
+    ua, fa, hy, hr, th, sh = (side + s for s in ('_upper_arm', '_forearm', '_hip_yaw', '_hip_roll', '_thigh', '_shank'))
+    out: list[Any] = [
+        ('stage_' + ua, 'torso', (), ua_seg[3], ua_seg[4], pick('stage_ua_l')),
+        ('coax_' + side + '_elbow', ua, ((side + '_elbow', 'x', -1),), el_at, 0.0, pick('elbow_rotor_l'))]
+    return out + [(nm % side, par, (), off, 0.0, pick(key)) for nm, par, off, key in (
+        ('coax_%s_pectoral', 'torso', Z0, 'pectoral_l'), ('drive_%s_shoulder', ua, Z0, 'drive_shoulder_l'),
+        ('coax_%s_shoulder', ua, Z0, 'shoulder_l'), ('drive_%s_elbow', ua, el_at, 'drive_elbow_l'),
+        ('coax_%s_elbow_stator', ua, el_at, 'elbow_stator_l'), ('coax_%s_forearm', fa, Z0, 'forearm_l'),
+        ('drive_%s_hip_yaw', 'pelvis', hip_at, 'drive_hip_yaw_l'), ('coax_%s_hip_pelvis', 'pelvis', hip_at, 'hip_pelvis_l'),
+        ('drive_%s_hip_roll', hy, Z0, 'drive_hip_roll_l'), ('coax_%s_hip_yaw', hy, Z0, 'hip_yaw_l'),
+        ('drive_%s_hip', hr, Z0, 'drive_hip_l'), ('coax_%s_hip_roll', hr, Z0, 'hip_roll_l'),
+        ('coax_%s_thigh', th, Z0, 'thigh_l'), ('drive_%s_knee', th, kn_at, 'drive_knee_l'),
+        ('coax_%s_knee_stator', th, kn_at, 'knee_stator_l'), ('drive_%s_ankle', sh, Z0, 'drive_ankle_l'),
+        ('drive_%s_ankle_roll', sh, Z0, 'drive_ankle_roll_l'), ('coax_%s_shank', sh, Z0, 'shank_l'),
+        ('coaxrod_%s_ankle', '*', Z0, 'leaf_ankle_l'), ('coaxrod_%s_ankle_roll', '*', Z0, 'leaf_ankle_roll_l'),
+        ('coaxcrank_%s_ankle', '*', Z0, 'lever_ankle_l'),
+        ('coaxcrank_%s_ankle_roll', '*', Z0, 'lever_ankle_roll_l'),
+    )]
+
+
+def parts(bare=False, dressed=False, liked: Any = None):
+    """Return `[(name, parent, joints, offset, rest, mesh)]` of the full Robot 2.0 build."""
+    from coaxial.model.blocks import numpy as np
+    m = meshes()
+    empty: Any = (np.zeros((0, 3)), np.zeros((0, 3), int), np.zeros((0, 2)), np.zeros(0, np.uint32))
+    seg_meshes: dict[str, Any] = {s[0]: empty for s in figure.SEGMENTS}
+    if bare:
+        seg_meshes['head'] = head_coax.bare_mesh()
+        seg_meshes['left_foot'] = m['foot_bare_l']
+        seg_meshes['right_foot'] = _mirror(m['foot_bare_l'])
+    out: list[Any] = [(s[0], s[1], s[2], s[3], s[4], seg_meshes[s[0]]) for s in figure.SEGMENTS]
+    out += [(n, p, j, at, 0.0, empty) for n, p, j, at, _ms in drums.stages()]
+    out += _trunk_parts(m, bare, empty)
     if bare:
         out += [('coax_neck_nod', 'neck', (), Z0, 0.0, m['neck_nod']),
                 ('drive_head', 'neck', (), Z0, 0.0, m['drive_head']),
@@ -298,30 +359,7 @@ def parts(bare=False, dressed=False, liked: Any = None):
     else:
         at = {s: np.array(p) for s, (p, _t) in figure.frames({}, Z0, figure.IDENT).items()}
         out += head_coax.terminal_parts(at['torso'], at['neck'], at['head'], dressed=bool(dressed and liked))
-    seg_map = {s[0]: s for s in figure.SEGMENTS}
-    for side, sgn in (('left', 1.0), ('right', -1.0)):
-        pick = (lambda k, sgn=sgn: m[k] if sgn > 0.0 else _mirror(m[k]))
-        ua_seg, hip_at = seg_map[side + '_upper_arm'], (HIP_HALF * sgn, -HIP_DROP, 0.0)
-        el_at, kn_at = (0.0, -UPPER_ARM, 0.0), (0.0, -THIGH, 0.0)
-        ua, fa, hy, hr, th, sh = (side + s for s in ('_upper_arm', '_forearm', '_hip_yaw', '_hip_roll', '_thigh', '_shank'))
-        out += [('stage_' + ua, 'torso', (), ua_seg[3], ua_seg[4], pick('stage_ua_l')),
-                ('coax_' + side + '_elbow', ua, ((side + '_elbow', 'x', -1),), el_at, 0.0, pick('elbow_rotor_l'))]
-        for nm, par, off, key in (
-            ('coax_%s_pectoral', 'torso', Z0, 'pectoral_l'), ('drive_%s_shoulder', ua, Z0, 'drive_shoulder_l'),
-            ('coax_%s_shoulder', ua, Z0, 'shoulder_l'), ('drive_%s_elbow', ua, el_at, 'drive_elbow_l'),
-            ('coax_%s_elbow_stator', ua, el_at, 'elbow_stator_l'), ('coax_%s_forearm', fa, Z0, 'forearm_l'),
-            ('drive_%s_hip_yaw', 'pelvis', hip_at, 'drive_hip_yaw_l'), ('coax_%s_hip_pelvis', 'pelvis', hip_at, 'hip_pelvis_l'),
-            ('drive_%s_hip_roll', hy, Z0, 'drive_hip_roll_l'), ('coax_%s_hip_yaw', hy, Z0, 'hip_yaw_l'),
-            ('drive_%s_hip', hr, Z0, 'drive_hip_l'), ('coax_%s_hip_roll', hr, Z0, 'hip_roll_l'),
-            ('coax_%s_thigh', th, Z0, 'thigh_l'), ('drive_%s_knee', th, kn_at, 'drive_knee_l'),
-            ('coax_%s_knee_stator', th, kn_at, 'knee_stator_l'), ('drive_%s_ankle', sh, Z0, 'drive_ankle_l'),
-            ('drive_%s_ankle_roll', sh, Z0, 'drive_ankle_roll_l'), ('coax_%s_shank', sh, Z0, 'shank_l'),
-            ('coaxrod_%s_ankle', '*', Z0, 'leaf_ankle_l'), ('coaxrod_%s_ankle_roll', '*', Z0, 'leaf_ankle_roll_l'),
-            ('coaxcrank_%s_ankle', '*', Z0, 'lever_ankle_l'),
-            ('coaxcrank_%s_ankle_roll', '*', Z0, 'lever_ankle_roll_l'),
-        ):
-            out.append((nm % side, par, (), off, 0.0, pick(key)))
-    out += hands_and_shoes(bare, liked)
+    out += _side_parts(m, 'left', 1.0) + _side_parts(m, 'right', -1.0) + hands_and_shoes(bare, liked)
     if not bare:
         out += guards_and_seats(out, liked)
     if dressed and liked and not bare:

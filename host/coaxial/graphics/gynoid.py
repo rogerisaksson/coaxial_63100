@@ -29,28 +29,37 @@ def _worn(name):
     return name.startswith(('cloth_', 'hair')) or name.endswith('_sole')
 
 
+def _plated(meshes, extra, like, headed, dressed):
+    """The robot's plates on its mechanism, the figure at `like` worn on it, `dressed` in what that wears; `headed` under the
+    coaxial build's own head."""
+    worn = like and _liked(like)
+    got = plated.parts(meshes, extra, worn, own_head=headed)
+    if not (dressed and worn):
+        return got
+    return clothed.dressed([p for p in got if not (headed and p[0] == 'mecha_collar')], worn)
+
+
+def _bared(meshes, extra):
+    """What is left on the robot undressed, its feet in `meshes` a plate's."""
+    extra = [p for p in extra if not _worn(p[0])] + mechanism.bands(meshes)
+    for name, (c, t, u, _m) in list(meshes.items()):
+        if name.endswith(('_foot', '_toes')):
+            meshes[name] = (c, t, u, lazy_np().full(len(c), PLATE))
+    return extra
+
+
 def _parts(dressed=True, like=None, plates=False, own_head=False):
     meshes, extra = figure_meshes()
-    meshes = panels.over(meshes)
-    coax = mechatronics.ROBOT != mechatronics.BASE
-    if plates:
-        meshes, extra = head_coax.apply(meshes, extra) if coax and own_head else (meshes, extra)
-        worn = like and _liked(like)
-        got = plated.parts(meshes, extra, worn, own_head=own_head)
-        if dressed and worn:
-            got = [p for p in got if not (own_head and coax and p[0] == 'mecha_collar')]
-            return clothed.dressed(got, worn)
-        return got
-    if not dressed:
-        extra = [p for p in extra if not _worn(p[0])] + mechanism.bands(meshes)
-        for name, (c, t, u, _m) in list(meshes.items()):
-            if name.endswith(('_foot', '_toes')):
-                meshes[name] = (c, t, u, lazy_np().full(len(c), PLATE))
-    if own_head and coax:
+    meshes, headed = panels.over(meshes), own_head and mechatronics.ROBOT != mechatronics.BASE
+    if not (plates or dressed):
+        extra = _bared(meshes, extra)
+    if headed:
         meshes, extra = head_coax.apply(meshes, extra)
+    if plates:
+        return _plated(meshes, extra, like, headed, dressed)
     out = [(s[0], s[1], s[2], s[3], s[4], meshes[s[0]]) for s in figure.SEGMENTS]
     out += [(n, p, j, o, 0.0, m) for n, p, *r in extra for j, o, m in [_split(r)]]
-    if own_head and coax:
+    if headed:
         at = {s: lazy_np().array(p) for s, (p, _t) in figure.frames({}, Z0, figure.IDENT).items()}
         out += head_coax.terminal_parts(at['torso'], at['neck'], at['head'], dressed=True)
     return out
@@ -66,6 +75,13 @@ def _liked(like, _read={}):
 
 def _split(rest) -> tuple[Any, Any, Any]:
     return (rest[0], rest[1], rest[2]) if len(rest) == 3 else ((), rest[0], rest[1])
+
+
+def _raised(name, rest, spread, level):
+    """An arm's part's turn at `rest`, deg, the robot's arms `spread` deg further out, or `level`: straight to the sides."""
+    if name.endswith('_upper_arm'):
+        return (90.0 if level else abs(rest) + spread) * math.copysign(1.0, rest)
+    return 0.0 if level and name.endswith('_forearm') else rest
 
 
 class Body:
@@ -120,13 +136,11 @@ class Body:
             if parent == '*':
                 out.append(None)
                 continue
+            if rest and (level or spread):
+                rest = _raised(name, rest, spread, level)
             if parent:
                 above, at = placed[parent]
                 spot = at + above @ np.asarray(offset, float)
-                if rest and name.endswith('_upper_arm') and (level or spread):
-                    rest = (90.0 if level else abs(rest) + spread) * math.copysign(1.0, rest)
-                elif rest and level and name.endswith('_forearm'):
-                    rest = 0.0
                 here = above @ turn_about('z', rest) if rest else above
             else:
                 spot, here = np.asarray(where, float), np.asarray(turn, float)
@@ -246,6 +260,35 @@ def cells(points, width, height, yaw=30.0, pitch=8.0, zoom=1.0, travel=(0.0, 0.0
             for x, y, k in zip(sx.tolist(), sy.tolist(), w.tolist())]
 
 
+def _called(who, stood, labels, v, size, room, band):
+    """(overlay, leaders): the callouts of `labels` {joint: rows} of the robot `who`, `stood` (its angles, its root, its
+    frames), seen by `v` in `size` (width, height): the first `room` rows, beside the `band`."""
+    (angles, root, frames), (width, height) = stood, size
+    pivots, rest = who.pivots(angles, root=root, _frames=frames), who._rest_pivots
+    names = [j for j in labels if j in pivots]
+
+    def dots_of(of):
+        return dict(zip(names, zip(*(a.tolist() for a in project([of[j] for j in names], *v)[:2]))))
+    return callouts(labels, dots_of(pivots), dots_of(rest), width, height, room, band)
+
+
+def _stamped(overlay, size, v: tuple[Any, Any, Any], travel, *, legend, mark, inset):
+    """`overlay` with the `legend` in its last row, the `mark` where it stands and the `inset`'s cells over them."""
+    width, height = size
+    if legend:
+        overlay = {**(overlay or {}), **{(height - 1, c): (ord(ch), packed(fg, bg))
+                                         for c, (ch, fg, bg) in enumerate(legend[:width])}}
+    if mark is not None:
+        overlay = _marked(overlay, mark, *v, travel, width, height=height)
+    return {**(overlay or {}), **inset} if inset else overlay
+
+
+def _outlined(horizon, v: tuple[Any, Any, Any], travel):
+    """[(dots, ink)] of the `horizon`'s layers [(segments, ink)] in view."""
+    return [(d, ink) for segs, ink in (horizon or ())
+            for d in (_arrows.rasterize(segs, *v, travel),) if d is not None]
+
+
 def render(angles, width, height, yaw=30.0, pitch=8.0, zoom=1.0, colour=True, *, travel=(0.0, 0.0),
            lit=None, root=None, labels=None, heat=None, props=None, legend=None, dressed=True, dents=None,
            mark=None, around=False, see=None, pan=(0.0, 0.0), inset=None, arrows=None, horizon=None, rounds=None,
@@ -262,22 +305,9 @@ def render(angles, width, height, yaw=30.0, pitch=8.0, zoom=1.0, colour=True, *,
                                       travel, lambda: body(False, None, like, True, own_head=own_head, built=built))
         depth, rgb = raster_mesh(pos, norm, who.uv, mats, who.index, m, fine, centre=centre,
                                  reach=REACH * DEEP_OF, card=lit, clock=clock)
-    overlay = leaders = None
-    if labels:
-        pivots, rest = who.pivots(angles, root=root, _frames=frames), who._rest_pivots
-        names = [j for j in labels if j in pivots]
-        dots_of = lambda pts: list(zip(*(a.tolist() for a in project(pts, *v)[:2])))
-        overlay, leaders = callouts(labels, dict(zip(names, dots_of([pivots[j] for j in names]))),
-                                    dict(zip(names, dots_of([rest[j] for j in names]))),
-                                    width, height, height - (1 if legend else 0),
-                                    _band(depth, width) if around else None)
-    if legend:
-        overlay = {**(overlay or {}), **{(height - 1, c): (ord(ch), packed(fg, bg))
-                                         for c, (ch, fg, bg) in enumerate(legend[:width])}}
-    if mark is not None:
-        overlay = _marked(overlay, mark, *v, travel, width, height=height)
-    if inset:
-        overlay = {**(overlay or {}), **inset}
+    overlay, leaders = _called(who, (angles, root, frames), labels, v, (width, height), height - bool(legend),
+                               _band(depth, width) if around else None) if labels else (None, None)
+    overlay = _stamped(overlay, (width, height), v, travel, legend=legend, mark=mark, inset=inset)
     fl = grid(*v, travel)
     mb = gpu_motion.mesh_blur_props(lit, width, height, depth, fl) if (clock is not None and see != 'actuators') else []
     return braille(depth, rgb, fl, width, height, colour, overlay, leaders=leaders,
@@ -285,6 +315,5 @@ def render(angles, width, height, yaw=30.0, pitch=8.0, zoom=1.0, colour=True, *,
                    + _arrows.layers(arrows, *v, travel, props=props) + wired
                    + hoses.layers(who, frames, hosed, travel, *v, depth=depth)
                    + marks.layers(who, laid or (lambda: who.pose(angles, root=root, _frames=frames)), *v, depth)
-                   + [(d, ink) for segs, ink in (horizon or ())
-                      for d in (_arrows.rasterize(segs, *v, travel),) if d is not None])
+                   + _outlined(horizon, v, travel))
 

@@ -18,7 +18,7 @@ import os
 
 from coaxial.graphics import wavefront
 from coaxial.graphics.fall import BUST, extent, slices
-from coaxial.graphics.likeness_fit import ELBOW, HIP_UP, WRIST
+from coaxial.graphics.likeness_fit import ELBOW, HIP_UP, WRIST, rest_frames, segmented
 from coaxial.graphics.panels import SHELL
 from machine.body import figure
 
@@ -37,9 +37,6 @@ NECK_OVER_M, JAW_OVER_M, AXIS_UNDER_M, SIDE_UNDER_M, SIDE_SLAB_M = 0.02, 0.03, 0
 #: A capsule of the figure's torso this far ahead is its bust's; the slab its hips' reach is told in, half its height;
 #: half and all of the stretch a bend is blended over, at the crotch and at the elbow, m.
 BUST_AHEAD_M, HIPS_SLAB_M, BEND_HALF_M, BEND_M = 0.03, 0.02, 0.03, 0.06
-#: Where one part is cut from the next, m: a hand over its wrist's joint, a forearm over its elbow's, the head under its
-#: joint and the neck under its own, the torso under its own, the pelvis under its own, a thigh over its knee's.
-CUT_HAND_M, CUT_FOREARM_M, CUT_HEAD_M, CUT_TORSO_M, CUT_PELVIS_M, CUT_KNEE_M = 0.015, 0.03, 0.02, 0.035, 0.11, 0.035
 
 
 def beside(like):
@@ -80,6 +77,28 @@ def _met(v, t):
     return out
 
 
+def _armed(v, t):
+    """(the crotch, the armpit, (n,) each arm's corners, the left arm's corners) of the body's corners `v` and triangles
+    `t`, m: where what stands apart under them meets."""
+    from coaxial.model.blocks import numpy as np
+    met = _met(v, t)
+    arms = sorted(met[1:3], key=lambda piece: -float(v[piece[1], 0].mean()))
+    in_arm = np.zeros(len(v), bool)
+    in_arm[np.concatenate([ids for _y, ids in arms])] = True
+    # The lower armpit: under it both arms are their own.
+    return met[0][0], float(min(y for y, _ids in arms)), in_arm, v[arms[0][1]]
+
+
+def _necked(trunk, shoulder_y, crown):
+    """(where the neck leaves the shoulders, its jaw (y), its middle (z)) of the corners `trunk`, m."""
+    from coaxial.model.blocks import numpy as np
+    rows = [(y, *got) for y in np.arange(shoulder_y + NECK_OVER_M, crown - 0.1, 0.01) for got in [extent(trunk, y, 0.01)] if got]
+    narrow = min(rows, key=lambda row: row[1])
+    base = next(y for y, wide, _f, _b in rows if wide < narrow[1] + NECK_M)
+    jaw = next((y for y, wide, _f, _b in rows if y > narrow[0] and wide > narrow[1] + JAW_M), narrow[0] + JAW_OVER_M)
+    return float(base), float(jaw), (narrow[2] + narrow[3]) / 2.0
+
+
 def joints(v, t):
     """A body's joints found on its corners `v` and triangles `t`, stood arms down, m: its crown;
     its crotch, hip, knee and ankle (y), its leg's axis at the hip and at the ankle (x, z); its
@@ -87,11 +106,7 @@ def joints(v, t):
     its armpit (y), its trunk's side under it (x) and each arm's corners; its neck - where it
     leaves the shoulders, its jaw (y), its middle (z)."""
     from coaxial.model.blocks import numpy as np
-    crown, met = float(v[:, 1].max()), _met(v, t)
-    crotch, arms = met[0][0], sorted(met[1:3], key=lambda piece: -float(v[piece[1], 0].mean()))
-    armpit, own = float(min(y for y, _ids in arms)), v[arms[0][1]]         # the lower: under it both arms are their own
-    in_arm = np.zeros(len(v), bool)
-    in_arm[np.concatenate([ids for _y, ids in arms])] = True
+    crown, (crotch, armpit, in_arm, own) = float(v[:, 1].max()), _armed(v, t)
     # The arm's line: the way its corners lie longest, down it; its middle a slice at a time.
     mid = own.mean(axis=0)
     way = np.linalg.svd(own - mid, full_matrices=False)[2][0]
@@ -120,15 +135,11 @@ def joints(v, t):
         return (float(s[:, 0].min() + s[:, 0].max()) / 2.0, float(s[:, 2].min() + s[:, 2].max()) / 2.0)
     hip, trunk = float(crotch + HIP_UP * crown), v[~in_arm]
     bust = max(np.arange(hip + 0.1, shoulder[1] - girth, 0.01), key=lambda y: (extent(trunk, y, 0.01) or (0.0, -1.0))[1])
-    rows = [(y, *got) for y in np.arange(shoulder[1] + NECK_OVER_M, crown - 0.1, 0.01) for got in [extent(trunk, y, 0.01)] if got]
-    narrow = min(rows, key=lambda row: row[1])
-    base = next(y for y, wide, _f, _b in rows if wide < narrow[1] + NECK_M)
-    jaw = next((y for y, wide, _f, _b in rows if y > narrow[0] and wide > narrow[1] + JAW_M), narrow[0] + JAW_OVER_M)
     return {'crown': crown, 'crotch': float(crotch), 'hip': hip, 'knee': (hip + float(ankle)) / 2.0, 'ankle': float(ankle),
             'leg': axis(crotch - AXIS_UNDER_M), 'foot': axis(ankle), 'bust': float(bust), 'armpit': armpit, 'girth': girth,
             'side': (extent(trunk, armpit - SIDE_UNDER_M, SIDE_SLAB_M) or (shoulder[0] - girth,))[0],
             'arm': (shoulder, on(top + ELBOW * (tip - top)), on(top + WRIST * (tip - top)), on(tip)), 'arms': in_arm,
-            'neck': (float(base), float(jaw), (narrow[2] + narrow[3]) / 2.0)}
+            'neck': _necked(trunk, shoulder[1], crown)}
 
 
 def _turn(a, b):
@@ -205,20 +216,9 @@ def worn(like):
     full = ~j['arms'] & (v[:, 1] < j['arm'][0][1]) & (v[:, 1] > j['hip']) & (v[:, 2] > chest)
     v[full, 2] = chest + BUST * (v[full, 2] - chest)
     rest, along, share = fitted(v, j)
-    frames = {seg: (np.array(place), np.array(turn)) for seg, (place, turn) in figure.frames(
-        {}, (0.0, 0.0, 0.0), figure.IDENT).items()}
-    upper, fore = (float(np.linalg.norm(frames['left_' + b][0] - frames['left_' + a][0]))
-                   for a, b in (('upper_arm', 'forearm'), ('forearm', 'hand')))
-    mid, reach = rest[t].mean(axis=1), along[t].mean(axis=1)
-    side = np.where(mid[:, 0] > 0.0, 'left_', 'right_')
-    limb = np.where(reach > upper + fore - CUT_HAND_M, 'hand', np.where(reach > upper - CUT_FOREARM_M, 'forearm', 'upper_arm'))
-    high = np.where(mid[:, 1] > frames['head'][0][1] - CUT_HEAD_M, 'head', np.where(
-        mid[:, 1] > frames['neck'][0][1] - CUT_HEAD_M, 'neck', np.where(
-            mid[:, 1] > frames['torso'][0][1] - CUT_TORSO_M, 'torso', np.where(
-                mid[:, 1] > -CUT_PELVIS_M, 'pelvis', np.where(
-                    mid[:, 1] > frames['left_shank'][0][1] + CUT_KNEE_M, 'thigh', 'shank')))))
-    seg = np.where(reach > -0.5, np.char.add(side, limb), np.where(
-        np.isin(high, ('thigh', 'shank')), np.char.add(side, high), high))
+    rested = rest_frames()
+    frames = rested[0]
+    seg = segmented(rest[t].mean(axis=1), along[t].mean(axis=1), rested)
     keep = (seg != 'head') & (v[t][:, :, 1].min(axis=1) >= j['ankle'])
     out = []
     for name in np.unique(seg[keep]):
