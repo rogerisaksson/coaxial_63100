@@ -11,7 +11,7 @@ a hop and the gait resumed after it; split from the worker, the rows themselves 
 import functools
 import math
 import typing
-from machine.law import latent, modal, se2, stride
+from machine.law import latent, modal, rhythm, se2, stride
 from machine.process import gait_rows, sprung
 from machine.process.gait_rows import HALT_M_S, LAT_SPIN, SE2, SPIN_GAITS, STRAFE_GAITS, TICK_S, TURN_GAITS, start_mode
 from machine.process.risen import in_stunt_transient, rise_until
@@ -258,7 +258,15 @@ def _stride_on(g, _by, h):
     # hovered short and landed on a straight knee at 1.59 m/s, 1194 N, and rebounded (the sprint's
     # stumbles, 7 of 9 starts)
     if (h.was, h.name) == ('jog', 'walk') and _going(g) > se2.WALK_SPEED:
-        g['_slowing_to'] = (nxt, rst)
+        g['_slowing_to'] = (nxt, rst, se2.WALK_SPEED)
+        return
+    # a walk told to turn faster than a turn goes (`rhythm`'s spin_fast_m_s, a ballistic Froude number's pace) brakes
+    # as its stop does and the turn is spliced into that brake once it has slowed to that pace (`slowed`), as a person
+    # brakes into a corner: handed to the turn gait at 1.2 m/s, which carries 0.73, its first step landed at 3.4-4.4
+    # times the robot's weight and its surety sank to 0.57-0.64 in each of 75 entries; its stop's brake takes 2.1-3.0
+    if h.was == 'walk' and h.name in TURN_GAITS[:2] and _going(g) > rhythm.R['spin_fast_m_s']:
+        gait_rows.brake_and_switch(g, _by, _by['stand'], h.at, h.spd, h.back)
+        g['_slowing_to'] = (h.entry, False, rhythm.R['spin_fast_m_s'])
         return
     sprung.said(g, *nxt, at=h.at, reset=rst)
 
@@ -341,6 +349,18 @@ _LAID = (
     (lambda _g, _by, _h: True, _at_once))
 
 
+def _awaits_turn(g, entry):
+    """Whether `entry`, a turn, is the one a braking walk awaits (`slowed`), kept as the latest told; any other gait
+    said lets what was awaited go."""
+    pending, name = g.get('_slowing_to'), entry[0]
+    if pending is not None and pending[0][0] in TURN_GAITS[:2] and name in TURN_GAITS[:2]:
+        g['_slowing_to'] = (entry, False, pending[2])
+        return True
+    if name != g.get('active_entry') or (pending is not None and pending[0][0] != name):
+        g.pop('_slowing_to', None)
+    return False
+
+
 def heard_say(g, gym, entry):
     """The gait `entry` said to the robot, as rows on its table from where it is: queued after a leap, nothing where the
     robot goes in it already, else by the first true row of `_SPLICED`, or, its rows to come cut, of `_LAID`."""
@@ -349,8 +369,8 @@ def heard_say(g, gym, entry):
         return _queue_post_jump(g, by, entry)
     if name == 'hop' and in_stunt_transient(g):
         return None
-    if name != g.get('active_entry'):
-        g.pop('_slowing_to', None)
+    if _awaits_turn(g, entry):
+        return None
     if _goes_in(g, name):
         return None
     h = _heard(g, entry)
@@ -370,12 +390,16 @@ def _going(g):
 
 def slowed(g):
     """The walk a run was told (`heard_say`) laid once the robot has slowed to the walk's own speed along its way
-    (`_going`); nothing pending, nothing."""
+    (`_going`), or the turn a walk was told spliced into its brake once slowed to a turn's pace; nothing pending,
+    nothing."""
     pending = g.get('_slowing_to')
     if pending is None:
         return
-    if _going(g) <= se2.WALK_SPEED:
+    if _going(g) <= pending[2]:
         g['_slowing_to'] = None
+        h = _heard(g, pending[0])
+        if pending[0][0] in TURN_GAITS[:2] and h.doing == 'brake':
+            return _splice_fwd(g, None, h)
         sprung.said(g, *pending[0], at=g['t'] + TICK_S, reset=pending[1])
 
 

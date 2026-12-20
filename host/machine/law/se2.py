@@ -138,7 +138,13 @@ def twisted(y_in, vel, y, fr, a, st, out, *, posture, held, prior, state, words,
     d_yaw = wrap_angle(pelvis_yaw - heading)
     w_step_yaw = float(d_yaw * tz_sgn >= -s['lag_rad'])
     w_lead_yaw = float(d_yaw * wz_way > 0.0)
-    heading = wrap_angle(heading + w_yaw * (w_step_yaw * out_st * wz_way + w_lead_yaw * s['lead_1_s'] * d_yaw) * dt)
+    # walking, the robot's way follows its pelvis no faster than the turn told it: a walk's own pelvic turn, 0.143 rad
+    # a step each way, led a way told 0.02 rad/s on at 1.4 rad/s and back, and the robot fell 3.5 s on; on the spot
+    # its way is its body's own turn
+    walks = float(abs(vx) > back)
+    lead = s['lead_1_s'] * d_yaw
+    lead = walks * max(-abs(wz_way), min(abs(wz_way), lead)) + (1.0 - walks) * lead
+    heading = wrap_angle(heading + w_yaw * (w_step_yaw * out_st * wz_way + w_lead_yaw * lead) * dt)
     v_horz = math.hypot(float(y[modal.VCOM][0]), float(y[modal.VCOM][2]))
     w_align = (w_yaw * float(vx >= s['align_m_s']) * float(abs(vy) < s['align_side_m_s']) * float(v_horz > s['align_speed_m_s'])
                * float(vxp > s['align_own_m_s']))
@@ -147,7 +153,7 @@ def twisted(y_in, vel, y, fr, a, st, out, *, posture, held, prior, state, words,
     heading = wrap_angle(heading + w_align * s['align_1_s'] * err_v_ex * dt)
     err_yaw = wrap_angle(pelvis_yaw - heading)
     err_yaw_ex = math.copysign(max(0.0, abs(err_yaw) - s['slack_rad']), err_yaw)
-    heading = wrap_angle(heading + w_yaw * err_yaw_ex)
+    heading = wrap_angle(heading + w_yaw * (walks * max(-abs(wz_way) * dt, min(abs(wz_way) * dt, err_yaw_ex)) + (1.0 - walks) * err_yaw_ex))
     sh_n, ch_n = libm.sin(heading), libm.cos(heading)
     fr[modal.HEADING] = heading
     fr[modal.ROT][:] = (sh_n, 0.0, ch_n, ch_n, 0.0, -sh_n, 0.0, 1.0, 0.0)

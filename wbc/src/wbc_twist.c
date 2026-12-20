@@ -288,7 +288,11 @@ static void steer_heading(const wbc_imp_t *k, const wbc_twist_t *t, double dt, d
   const double  d_yaw = wrap(pelvis_yaw - heading);
   const double  w_step_yaw = ((d_yaw * tz_sgn) >= -t->lag_rad) ? 1.0 : 0.0;
   const double  w_lead_yaw = ((d_yaw * wz_way) > 0.0) ? 1.0 : 0.0;
-  double        h = wrap(heading + (w_yaw * (((w_step_yaw * out_st) * wz_way) + ((w_lead_yaw * t->lead_1_s) * d_yaw))) * dt);
+  /* walking, the way follows the pelvis no faster than the turn told; on the spot it is the body's own turn */
+  const double  walks = (fabs(vx) > t->backing_m_s) ? 1.0 : 0.0;
+  const double  lead_raw = t->lead_1_s * d_yaw;
+  const double  lead = (walks * npmax(-fabs(wz_way), npmin(fabs(wz_way), lead_raw))) + ((1.0 - walks) * lead_raw);
+  double        h = wrap(heading + (w_yaw * (((w_step_yaw * out_st) * wz_way) + (w_lead_yaw * lead))) * dt);
   const double  v_horz = hypot2(y[k->y_vcom], y[k->y_vcom + 2]);
   const double  w_align = (((w_yaw * ((vx >= t->align_m_s) ? 1.0 : 0.0)) * ((fabs(vy) < t->align_side_m_s) ? 1.0 : 0.0))
                            * ((v_horz > t->align_speed_m_s) ? 1.0 : 0.0))
@@ -302,7 +306,7 @@ static void steer_heading(const wbc_imp_t *k, const wbc_twist_t *t, double dt, d
   const double err_yaw = wrap(pelvis_yaw - h);
   const double err_yaw_ex = copysign(npmax(0.0, fabs(err_yaw) - t->slack_rad), err_yaw);
 
-  h = wrap(h + (w_yaw * err_yaw_ex));
+  h = wrap(h + (w_yaw * ((walks * npmax(-fabs(wz_way) * dt, npmin(fabs(wz_way) * dt, err_yaw_ex))) + ((1.0 - walks) * err_yaw_ex))));
   wbc_sincos(h, &sh_n, &ch_n);
   fr[t->f_heading] = h;
   fr[k->f_rot] = sh_n;
