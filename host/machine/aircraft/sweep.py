@@ -10,13 +10,13 @@ import math
 
 from machine.aircraft import airfield, course
 
-#: The line ACROSS_M off the runway's, clear of the height pole: out to OUT_M at HIGH_M, round
-#: TURN_M toward the spectator and back past them at LOW_M over home to BACK_M, round and home
-#: again, no faster than SPEED_M_S - at 18 m/s the quad ran 3-5 m past its turns, on turns of
-#: 0.25 m it lost the line 47 m out. The field's solids stand off it: the trees 4.8 m and more,
-#: the pole 2.3 m. Low over the deck: at 12 m/s the helicopter's tilted rotor 0.54 m under its
-#: middle, its tips 0.3 m over the runway at LOW_M.
-ACROSS_M, OUT_M, BACK_M, TURN_M, HIGH_M, LOW_M, SPEED_M_S = -2.0, -30.0, 14.0, 1.5, 1.2, 0.85, 12.0
+#: The line ACROSS_M off the runway's, on its far side from the spectator: out to OUT_M at HIGH_M, round TURN_M toward
+#: the spectator and back past them at LOW_M over home to BACK_M, round and home again, no faster than SPEED_M_S. The
+#: field's solids stand off it: the height pole 1.7 m, the houses 17 m, the spectator 5 m. Turned round 1.5 m at 20 m/s
+#: a craft swung 8-98 degrees through each turnaround, braked and leant back: round 3.5 m the helicopter's body rates
+#: reversed 4.7 times a second over its sweep where 6.6, the quad's 1.9 where 3.6. Low over the deck: at 12 m/s the
+#: helicopter's tilted rotor 0.54 m under its middle, its tips 0.3 m over the runway at LOW_M.
+ACROSS_M, OUT_M, BACK_M, TURN_M, HIGH_M, LOW_M, SPEED_M_S = 2.0, -30.0, 14.0, 3.5, 1.2, 0.85, 12.0
 DEFAULT_SMOOTH, LEAD_EXTRAP, RIB_STEPS = 4.8, 0.55, 24
 
 

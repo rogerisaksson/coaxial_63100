@@ -41,6 +41,10 @@ TITLE = 'QUAD ACRO FLYING'
 SPOT_ALONG, SPOT_ACROSS, SPOT_Y = -2.0, -10.0, 1.7
 SPOT = airfield.placed(SPOT_ALONG, SPOT_ACROSS)
 LEAD_S, LENS_S, FILL, FILL_MIN, HORIZON_RAD = 0.15, 0.6, 0.4, 0.3, 0.035
+#: The lens frames the craft and the way it flies in TRAVEL_S: still, the craft FILL of the picture; at 20 m/s along the
+#: runway's legs about half that, its figures seen in flight against the field - framed on the craft alone, the lens
+#: closed on it 30 m out and its travel left the picture.
+TRAVEL_S = 0.05
 UP_FADE = (0.35, 0.79)
 #: The reach framed comes to what it is to be in this long, s.
 PULL_S = 1.5
@@ -82,11 +86,11 @@ def carried(frame, aim, gate, line_, width, height, field=grounds, *, clock=None
 def watch(camera, frame, eye, build, sight, dt):
     """The spectator at `eye` `dt` s on after the craft at `frame` (`build`'s, `drawn_radius`),
     `(reach, centre)` for a render from SIGHT `sight`: its gaze filtered, its lens
-    (`camera['lens']`, the wheel's zoom on it) framing the craft with the horizon below it, the
-    eye where it stands."""
-    radius = drawn_radius(build)
+    (`camera['lens']`, the wheel's zoom on it) framing the craft and its way in TRAVEL_S with the
+    horizon below it, the eye where it stands."""
     x, y, z = (float(c) for c in frame['at'])
     vel = [float(c) for c in frame['vel']]
+    radius = drawn_radius(build) + TRAVEL_S * math.hypot(math.hypot(vel[0], vel[1]), vel[2])
     aim = (x + LEAD_S * vel[0], y + LEAD_S * vel[1], z + LEAD_S * vel[2])
     k = min(1.0, dt / LEAD_S) if dt > 0.0 and 'gaze' in camera else 1.0
     gaze = camera['gaze'] = tuple(g + (a - g) * k for g, a in zip(camera.get('gaze', aim), aim))
