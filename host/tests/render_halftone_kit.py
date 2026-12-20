@@ -151,7 +151,7 @@ def test_the_face_is_a_halftone(report):
                   height=height, colour=True, cam=cam, buf=buf, heat_out=heat)
     shading.dots(grid, heat, classes, coverage, width, height,
                   shading.expose(heat, classes), reached=reached)
-    w.rim(grid, tone, classes, reached, heat, width, height, True)
+    w.rim(grid, tone, classes, reached, heat, width, height, colour=True)
     face = [grid[i // width][i % width] for i in range(width * height)
             if classes[i]]
     report.check('no lit cell carries a background: the ink is the '
