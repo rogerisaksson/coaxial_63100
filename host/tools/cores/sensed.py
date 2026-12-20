@@ -72,12 +72,12 @@ class Move(py.Move):
 
     """Move `name` in C (`_laid`): `machine.moves.sensed.Move`'s, its `laid` and `step` the C's."""
 
-    def _laid(self):
+    def library_laid(self):
         return _laid(self.name)
 
     def laid(self, q_deg, t):
         """`machine.moves.sensed.laid` in C: the move's state as it begins."""
-        lib, _tables = self._laid()
+        lib, _tables = self.library_laid()
         state = np.zeros(py.WAS + 1)
         lib.wbh_sensed_laid(state.ctypes.data)
         return state
@@ -86,7 +86,7 @@ class Move(py.Move):
     def step(self, state, cmd, q_deg, t, dt, soles, along, half, pitch, speed, over):
         """`machine.moves.sensed.step` in C on `state` and `cmd` (contiguous float64, laid over in place) and the
         robot's senses."""
-        lib, tables = self._laid()
+        lib, tables = self.library_laid()
         if not (isinstance(state, np.ndarray) and state.dtype == np.float64 and state.flags.c_contiguous
                 and state.size >= py.WAS + 1):
             raise ValueError('sensed state must be contiguous float64 of size >= %d' % (py.WAS + 1))
@@ -106,7 +106,7 @@ class CustomMove(Move):
         self.SENSED, self.HOLDS = py.SENSED, tables.holds
         self._packed = _pack_tables(name, tables)
 
-    def _laid(self):
+    def library_laid(self):
         return self._packed
 
 
