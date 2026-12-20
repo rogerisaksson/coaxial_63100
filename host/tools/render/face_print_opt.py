@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Commercial FDM orientation optimizer, MaxRects plate packer, DFM auditor and parallel exporter."""
+"""Commercial FDM orientation optimizer, DFM auditor and parallel exporter of the plates (`face_pack`)."""
 import concurrent.futures
 import json
 import math
@@ -7,7 +7,6 @@ import os
 import pathlib
 import sys
 import zipfile
-from typing import Any
 
 if __package__ in (None, ''):
     sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
@@ -15,7 +14,8 @@ if __package__ in (None, ''):
 import numpy as np  # noqa: E402
 from PIL import Image, ImageDraw  # noqa: E402
 
-from tools.render import csg, elbow_mount as em, mounting as m_draw, prints as pr, solids  # noqa: E402
+from tools.render import csg, elbow_mount as em, mounting as m_draw, primitives, prints as pr, solids  # noqa: E402
+from tools.render.face_pack import pack_plates_maxrects  # noqa: E402
 from tools.render.face_printers import GROUP_MATERIALS, PRINT_ORDER, printer_spec  # noqa: E402
 
 #: How many directions, laid evenly over the sphere, a piece is tried standing along.
@@ -41,12 +41,15 @@ FLOW_LEAST, FLOW_TIMES, LAYER_LEAST_MM, LAYER_MIN = 4.0, 1.75, 0.08, 0.04
 WIDE_MM, WIDE_BED_CM2, WIDE_SLENDER, NARROW_MM, NARROW_BED_CM2, NARROW_SLENDER = 8.0, 0.6, 2.6, 5.0, 2.0, 1.8
 #: How much may hang unsupported, and how much by supports off the bed alone, cm2.
 FREE_CM2, OFF_BED_CM2 = 0.35, 6.0
-#: The plates' sheet: a plate's picture and the strip of text over it, px, its ground and its ink; half of what a picture
+#: The file the plates' sheet is drawn in, its printer's name before it; on it a plate's picture and the strip of text over it, px, its ground and its ink; half of what a picture
 #: shows, of the bed's longer side, and the height it is aimed at, m.
+SHEET_PNG = '%s_build_plates.png'
 PICTURE_PX, STRIP_PX, GROUND_RGB, INK_RGB = 640, 38, (16, 18, 22), (232, 236, 244)
 AIMED_SHARE, AIMED_M = 0.62, 0.02
 #: The bed as the sheet draws it: how thick, m, and over it the corner no plate may use: how high, its edges' round, m.
 BED_THICK_M, KEPT_OFF_M, KEPT_OFF_ROUND_M, KEPT_OFF_RGB = 0.003, 0.0006, 0.0005, (120, 46, 46)
+#: The group of what is bought, not printed: the screens.
+SCREENS = 'electronic_oled'
 #: The colour of a piece of no face.
 PLAIN_RGB = (200, 200, 200)
 
@@ -72,7 +75,7 @@ def _dedup_dirs(dirs, cos_tol=0.996):
 def _basis_from_up(up):
     u = np.asarray(up, np.float64)
     u /= max(float(np.linalg.norm(u)), 1e-12)
-    ref = np.array([1.0, 0.0, 0.0]) if abs(float(u[0])) < 0.9 else np.array([0.0, 1.0, 0.0])
+    ref = np.array([1.0, 0.0, 0.0]) if abs(float(u[0])) < primitives.ALONG else np.array([0.0, 1.0, 0.0])
     side = np.cross(u, ref)
     side /= max(float(np.linalg.norm(side)), 1e-12)
     return np.array([side, u, np.cross(side, u)], np.float64)
@@ -164,68 +167,6 @@ def optimize_orientation(tris_m, printer, cosmetic=False, n_fib=SPREAD_DIRS):
     }
 
 
-def _split_free_rects(free_rects, used):
-    ux, uy, uw, uh = used
-    nxt = []
-    for fx, fy, fw, fh_ in free_rects:
-        if ux >= fx + fw - 1e-9 or ux + uw <= fx + 1e-9 or uy >= fy + fh_ - 1e-9 or uy + uh <= fy + 1e-9:
-            nxt.append((fx, fy, fw, fh_))
-            continue
-        if ux > fx + 1e-7:
-            nxt.append((fx, fy, ux - fx, fh_))
-        if ux + uw < fx + fw - 1e-7:
-            nxt.append((ux + uw, fy, fx + fw - ux - uw, fh_))
-        if uy > fy + 1e-7:
-            nxt.append((fx, fy, fw, uy - fy))
-        if uy + uh < fy + fh_ - 1e-7:
-            nxt.append((fx, uy + uh, fw, fy + fh_ - uy - uh))
-    keep = [r for r in nxt if r[2] > 1e-6 and r[3] > 1e-6]
-    return [r for i, r in enumerate(keep) if not any(
-        i != j and r[0] >= o[0] - 1e-9 and r[1] >= o[1] - 1e-9
-        and r[0] + r[2] <= o[0] + o[2] + 1e-9 and r[1] + r[3] <= o[1] + o[3] + 1e-9
-        for j, o in enumerate(keep))]
-
-
-def pack_plates_maxrects(items, printer):
-    """Pack `[(name, tris_bed_m, (across_m, deep_m, tall_m))]` via 2D MaxRects-BSSF with exclusion zone."""
-    bx, by, _bz = (1e-3 * float(v) for v in printer['bed_mm'])
-    ex, ey = (1e-3 * float(v) for v in printer['exclude_mm'])
-    gap, mar = 1e-3 * float(printer['gap_mm']), 1e-3 * float(printer['margin_mm'])
-
-    def new_free():
-        base = [(mar, mar, max(0.0, bx - 2.0 * mar), max(0.0, by - 2.0 * mar))]
-        return _split_free_rects(base, (0.0, 0.0, ex + gap, ey + gap)) if (ex > 1e-6 and ey > 1e-6) else base
-
-    todo = sorted(items, key=lambda it: (-it[2][0] * it[2][1], -max(it[2][0], it[2][1])))
-    plates: list[list[Any]] = []
-    frees: list[list[tuple[float, float, float, float]]] = []
-    for name, tris, (ac, dp, tl) in todo:
-        best = None
-        for p_i, flist in enumerate(frees):
-            for fx, fy, fw, fh_ in flist:
-                for a, d, r90 in ((ac, dp, False), (dp, ac, True)):
-                    if a <= fw + 1e-9 and d <= fh_ + 1e-9:
-                        k = (p_i, min(fw - a, fh_ - d), max(fw - a, fh_ - d), fy, fx)
-                        if best is None or k < best[0]:
-                            best = (k, p_i, fx, fy, a, d, r90)
-        if best is not None:
-            _k, p_i, x, z, a, d, r90 = best
-            plates[p_i].append((name, tris, x, z, a, d, tl, r90, ac))
-            frees[p_i] = _split_free_rects(frees[p_i], (x, z, a + gap, d + gap))
-            continue
-        fl0, bn = new_free(), None
-        for fx, fy, fw, fh_ in fl0:
-            for a, d, r90 in ((ac, dp, False), (dp, ac, True)):
-                if a <= fw + 1e-9 and d <= fh_ + 1e-9:
-                    k = (min(fw - a, fh_ - d), fy, fx)
-                    if bn is None or k < bn[0]:
-                        bn = (k, fx, fy, a, d, r90)
-        x, z, a, d, r90 = bn[1:] if bn is not None else (mar, mar, ac, dp, False)
-        plates.append([(name, tris, x, z, a, d, tl, r90, ac)])
-        frees.append(_split_free_rects(fl0, (x, z, a + gap, d + gap)))
-    return plates
-
-
 def dfm_audit_piece(bed_yup_m, sz_m, grp, printer, opt_info):
     """Compute commercial-FDM DFM metrics, brim/support plan, filament mass and print-time estimate."""
     mat = GROUP_MATERIALS.get(grp, GROUP_MATERIALS['graphite_dark'])
@@ -254,14 +195,18 @@ def dfm_audit_piece(bed_yup_m, sz_m, grp, printer, opt_info):
     }
 
 
+def _zup_mm(tris):
+    """Triangles (m, y up) as a printer reads them: mm, z up."""
+    return [(1e3 * np.stack([t[:, 0], t[:, 2], t[:, 1]], axis=1), c) for t, c in tris]
+
+
 def _opt_worker(pack):
     idx, name, tris_m, grp, printer, pan_dir = pack
     mat = GROUP_MATERIALS.get(grp, GROUP_MATERIALS['graphite_dark'])
     bed_yup, sz, opt_info = optimize_orientation(tris_m, printer, cosmetic=bool(mat['cosmetic']))
     stl_name = f'{idx:02d}_{name}.stl'
     if pan_dir:
-        csg.stl([(1e3 * np.stack([t[:, 0], t[:, 2], t[:, 1]], axis=1), c) for t, c in bed_yup],
-                str(pathlib.Path(pan_dir) / stl_name), scale=1.0)
+        csg.stl(_zup_mm(bed_yup), str(pathlib.Path(pan_dir) / stl_name), scale=1.0)
     return idx, name, grp, stl_name, bed_yup, sz, dfm_audit_piece(bed_yup, sz, grp, printer, opt_info)
 
 
@@ -298,6 +243,100 @@ def write_3mf(objects, path):
     return str(path)
 
 
+def _stood(panels, printer, pan_dir, jobs):
+    """[(index, name, filament, .stl, triangles m, size m, its audit)] of `panels`, each stood its best way up, over `jobs`
+    processes - threads where no script runs that they could start from -, its .stl in `pan_dir` where one is named."""
+    tasks = [(i, nm, ts, grp, printer, pan_dir) for i, (nm, (ts, grp)) in enumerate(panels.items(), start=1)]
+    nw = min(len(tasks), max(1, int(jobs) if jobs else min(16, os.cpu_count() or 4)))
+    if nw <= 1 or len(tasks) < 4:
+        return [_opt_worker(t) for t in tasks]
+    mf = getattr(sys.modules.get('__main__'), '__file__', None)
+    ex_cls = concurrent.futures.ProcessPoolExecutor if (mf and os.path.isfile(str(mf))) else concurrent.futures.ThreadPoolExecutor
+    with ex_cls(max_workers=nw) as pool:
+        return list(pool.map(_opt_worker, tasks))
+
+
+def _set_down(piece):
+    """A packed piece's triangles where its plate has it, m: turned a quarter where it lies turned."""
+    _nm, bed_yup, x, z, _a, _d, _tl, r90, orig_ac = piece
+    tr = [(t[:, (2, 1, 0)] * (1.0, 1.0, -1.0) + (0.0, 0.0, orig_ac), c) for t, c in bed_yup] if r90 else bed_yup
+    return [(t + (x, 0.0, z), c) for t, c in tr]
+
+
+def _past(piece, printer):
+    """Whether a packed piece stands past the bed's margin or the printer's height."""
+    _nm, _ts, x, z, a, d, tl, *_turned = piece
+    bx, by, bz = (1e-3 * float(v) for v in printer['bed_mm'])
+    mar = 1e-3 * float(printer['margin_mm'])
+    return x + a > bx - mar + 1e-5 or z + d > by - mar + 1e-5 or tl > bz + 1e-5
+
+
+def _plate(at, grp, pit, printer, dfm, plt_dir):
+    """(the report's row of plate `at` of the filament `grp`, the triangles of its pieces `pit` where they lie, m): its .3mf
+    and .stl written in `plt_dir`, `dfm` {piece: its audit}."""
+    ptag = f'{printer["name"]}_plate_{at:02d}_{grp}'
+    laid = [_set_down(it) for it in pit]
+    objs = [(it[0], _zup_mm(ts), ts[0][1] if ts else PLAIN_RGB) for it, ts in zip(pit, laid)]
+    write_3mf(objs, plt_dir / f'{ptag}.3mf')
+    csg.stl([tri for _nm, ts, _rgb in objs for tri in ts], str(plt_dir / f'{ptag}.stl'), scale=1.0)
+    used_m2 = 0.0
+    for _nm, _ts, _x, _z, a, d, *_tall in pit:
+        used_m2 += a * d
+    bx, by, _bz = (1e-3 * float(v) for v in printer['bed_mm'])
+    return {
+        'plate': at, 'filament': grp, 'polymer': GROUP_MATERIALS[grp]['polymer'],
+        'file_3mf': f'{ptag}.3mf', 'file_stl': f'{ptag}.stl', 'piece_count': len(pit),
+        'bed_util_pct': round(100.0 * used_m2 / max(1e-6, bx * by), 1),
+        'mass_g': round(sum(dfm[it[0]]['mass_g'] for it in pit), 1), 'est_min': round(sum(dfm[it[0]]['est_min'] for it in pit), 1),
+        'over_bounds': [it[0] for it in pit if _past(it, printer)],
+        'pieces': [{'name': nm, 'at_mm': [round(1e3 * x, 1), round(1e3 * z, 1)],
+                    'footprint_mm': [round(1e3 * a, 1), round(1e3 * d, 1)], 'tall_mm': round(1e3 * tl, 1),
+                    'supports': dfm[nm]['supports'], 'brim_mm': dfm[nm]['brim_mm']} for nm, _ts, x, z, a, d, tl, *_turned in pit],
+    }, [tri for ts in laid for tri in ts]
+
+
+def _sheet(count):
+    """An empty sheet for the pictures of `count` plates, three across at most."""
+    across = min(3, max(1, count))
+    return Image.new('RGB', (PICTURE_PX * across, (PICTURE_PX + STRIP_PX) * (-(-count // across))), GROUND_RGB)
+
+
+def _pictured(sheet, row, count, tris, printer):
+    """The plate of the report's `row`, of `count`, drawn at its place on `sheet`: the bed, the corner no plate may use and
+    the pieces' `tris`, what it is told in the strip over them."""
+    bx, by, _bz = (1e-3 * float(v) for v in printer['bed_mm'])
+    ex, ey = (1e-3 * float(v) for v in printer['exclude_mm'])
+    drawn = em._rounded(np.array([(0.0, 0.0), (bx, 0.0), (bx, by), (0.0, by)]), -BED_THICK_M, 0.0, pr.BED, r=0.001, steps=1)
+    if ex > 1e-6 and ey > 1e-6:
+        drawn += em._rounded(np.array([(0.0, 0.0), (ex, 0.0), (ex, ey), (0.0, ey)]), 0.0, KEPT_OFF_M, KEPT_OFF_RGB,
+                             r=KEPT_OFF_ROUND_M, steps=1)
+    picture = m_draw.draw(drawn + tris, yaw=28.0, pitch=48.0, px=PICTURE_PX, half=AIMED_SHARE * max(bx, by),
+                          centre=(0.5 * bx, AIMED_M, 0.5 * by))
+    down, across = divmod(row['plate'] - 1, sheet.width // PICTURE_PX)
+    gx, gy = PICTURE_PX * across, (PICTURE_PX + STRIP_PX) * down
+    sheet.paste(picture, (gx, gy + STRIP_PX))
+    ImageDraw.Draw(sheet).text((gx + 12, gy + 10), f'{printer["label"].upper()} P{row["plate"]}/{count} [{row["filament"]}] '
+                               f'{row["piece_count"]}pcs {row["mass_g"]}g {row["est_min"]:.0f}m', fill=INK_RGB)
+
+
+def _report(printer, panels, plates, sheet):
+    """The kit's report: its pieces `panels` and its `plates`, what they come to, and the file its `sheet` is drawn in."""
+    printed = [p for p in panels if p['group'] != SCREENS]
+    pca_ov, opt_ov = round(sum(p['pca_over_cm2'] for p in printed), 2), round(sum(p['over_cm2'] for p in printed), 2)
+    return {
+        'printer': printer, 'panel_count': len(panels), 'printable_count': len(printed),
+        'plate_count': len(plates), 'open_edge_panels': [p['name'] for p in panels if p['open_edges'] > 0],
+        'over_bounds_panels': [n for p in plates for n in p['over_bounds']],
+        'pca_overhang_cm2': pca_ov, 'optimized_overhang_cm2': opt_ov,
+        'overhang_reduction_pct': round(100.0 * (1.0 - opt_ov / max(1e-6, pca_ov)), 1),
+        'total_bed_contact_cm2': round(sum(p['bed_cm2'] for p in printed), 2),
+        'support_free_count': sum(1 for p in printed if p['supports'] == 'none'),
+        'total_mass_g': round(sum(p['mass_g'] for p in printed), 1),
+        'total_print_hours': round(sum(p['est_min'] for p in printed) / 60.0, 2),
+        'plates_sheet': sheet, 'plates': plates, 'panels': panels,
+    }
+
+
 def export_printer_kit(panels, out_dir, printer_name='bambu_p1s', jobs=None, render_sheet=True,
                        bed_mm=None, nozzle_mm=None, *, max_overhang_deg=None, write_panels=True):
     """Optimize panel orientations in parallel, pack plates via MaxRects, write STLs/3MFs and DFM report."""
@@ -307,85 +346,24 @@ def export_printer_kit(panels, out_dir, printer_name='bambu_p1s', jobs=None, ren
     if write_panels:
         pan_dir.mkdir(parents=True, exist_ok=True)
     plt_dir.mkdir(parents=True, exist_ok=True)
-    tasks = [(i, nm, ts, grp, printer, str(pan_dir) if write_panels else '')
-             for i, (nm, (ts, grp)) in enumerate(panels.items(), start=1)]
-    nw = min(len(tasks), max(1, int(jobs) if jobs else min(16, os.cpu_count() or 4)))
-    if nw > 1 and len(tasks) >= 4:
-        mf = getattr(sys.modules.get('__main__'), '__file__', None)
-        ex_cls = concurrent.futures.ProcessPoolExecutor if (mf and os.path.isfile(str(mf))) else concurrent.futures.ThreadPoolExecutor
-        with ex_cls(max_workers=nw) as pool:
-            results = list(pool.map(_opt_worker, tasks))
-    else:
-        results = [_opt_worker(t) for t in tasks]
-
-    panel_man, by_grp, dfm_map = [], {}, {}
-    for idx, nm, grp, stl_nm, bed_yup, sz, dfm in results:
-        panel_man.append({'index': idx, 'name': nm, 'group': grp, 'stl': stl_nm, **dfm})
-        dfm_map[nm] = dfm
-        if grp != 'electronic_oled':
+    rows, by_grp, dfm = [], {}, {}
+    for idx, nm, grp, stl_nm, bed_yup, sz, audit in _stood(panels, printer, str(pan_dir) if write_panels else '', jobs):
+        rows.append({'index': idx, 'name': nm, 'group': grp, 'stl': stl_nm, **audit})
+        dfm[nm] = audit
+        if grp != SCREENS:
             by_grp.setdefault(grp, []).append((nm, bed_yup, sz))
 
-    all_plates = [(g, pit) for g in PRINT_ORDER if g in by_grp for pit in pack_plates_maxrects(by_grp[g], printer)]
-    bx, by, bz = (1e-3 * float(v) for v in printer['bed_mm'])
-    ex, ey = (1e-3 * float(v) for v in printer['exclude_mm'])
-    mar = 1e-3 * float(printer['margin_mm'])
-    px, cols_g = PICTURE_PX, min(3, max(1, len(all_plates)))
-    sheet = Image.new('RGB', (px * cols_g, (px + STRIP_PX) * (-(-len(all_plates) // cols_g))), GROUND_RGB) if (render_sheet and all_plates) else None
-    pen = ImageDraw.Draw(sheet) if sheet is not None else None
-    bed_sq = np.array([(0.0, 0.0), (bx, 0.0), (bx, by), (0.0, by)])
-    cut_sq = np.array([(0.0, 0.0), (ex, 0.0), (ex, ey), (0.0, ey)]) if (ex > 1e-6 and ey > 1e-6) else None
-
-    plate_man = []
-    for p_i, (grp, pit) in enumerate(all_plates, start=1):
-        ptag = f'{printer["name"]}_plate_{p_i:02d}_{grp}'
-        pdraw = em._rounded(bed_sq, -BED_THICK_M, 0.0, pr.BED, r=0.001, steps=1)
-        if cut_sq is not None:
-            pdraw += em._rounded(cut_sq, 0.0, KEPT_OFF_M, KEPT_OFF_RGB, r=KEPT_OFF_ROUND_M, steps=1)
-        objs_3mf, stl_mm, pcs, over = [], [], [], []
-        used_m2 = 0.0
-        for nm, bed_yup, x, z, a, d, tl, r90, orig_ac in pit:
-            tr = [(t[:, (2, 1, 0)] * (1.0, 1.0, -1.0) + (0.0, 0.0, orig_ac), c) for t, c in bed_yup] if r90 else bed_yup
-            pl_y = [(t + (x, 0.0, z), c) for t, c in tr]
-            pdraw += pl_y
-            pl_z = [(1e3 * np.stack([t[:, 0], t[:, 2], t[:, 1]], axis=1), c) for t, c in pl_y]
-            objs_3mf.append((nm, pl_z, pl_y[0][1] if pl_y else PLAIN_RGB))
-            stl_mm += pl_z
-            used_m2 += a * d
-            if x + a > bx - mar + 1e-5 or z + d > by - mar + 1e-5 or tl > bz + 1e-5:
-                over.append(nm)
-            pcs.append({'name': nm, 'at_mm': [round(1e3 * x, 1), round(1e3 * z, 1)],
-                        'footprint_mm': [round(1e3 * a, 1), round(1e3 * d, 1)], 'tall_mm': round(1e3 * tl, 1),
-                        'supports': dfm_map[nm]['supports'], 'brim_mm': dfm_map[nm]['brim_mm']})
-        write_3mf(objs_3mf, plt_dir / f'{ptag}.3mf')
-        csg.stl(stl_mm, str(plt_dir / f'{ptag}.stl'), scale=1.0)
-        pm = round(sum(dfm_map[it[0]]['mass_g'] for it in pit), 1)
-        pt = round(sum(dfm_map[it[0]]['est_min'] for it in pit), 1)
-        plate_man.append({'plate': p_i, 'filament': grp, 'polymer': GROUP_MATERIALS[grp]['polymer'],
-                          'file_3mf': f'{ptag}.3mf', 'file_stl': f'{ptag}.stl', 'piece_count': len(pit),
-                          'bed_util_pct': round(100.0 * used_m2 / max(1e-6, bx * by), 1),
-                          'mass_g': pm, 'est_min': pt, 'over_bounds': over, 'pieces': pcs})
-        if sheet is not None and pen is not None:
-            vimg = m_draw.draw(pdraw, yaw=28.0, pitch=48.0, px=px, half=AIMED_SHARE * max(bx, by), centre=(0.5 * bx, AIMED_M, 0.5 * by))
-            gx, gy = px * ((p_i - 1) % cols_g), (px + STRIP_PX) * ((p_i - 1) // cols_g)
-            sheet.paste(vimg, (gx, gy + STRIP_PX))
-            pen.text((gx + 12, gy + 10), f'{printer["label"].upper()} P{p_i}/{len(all_plates)} [{grp}] {len(pit)}pcs {pm}g {pt:.0f}m', fill=INK_RGB)
-
-    spath = plt_dir / f'{printer["name"]}_build_plates.png'
+    packed = [(g, pit) for g in PRINT_ORDER if g in by_grp for pit in pack_plates_maxrects(by_grp[g], printer)]
+    sheet = _sheet(len(packed)) if render_sheet and packed else None
+    plates = []
+    for at, (grp, pit) in enumerate(packed, start=1):
+        row, tris = _plate(at, grp, pit, printer, dfm, plt_dir)
+        plates.append(row)
+        if sheet is not None:
+            _pictured(sheet, row, len(packed), tris, printer)
+    drawn = plt_dir / (SHEET_PNG % printer['name'])
     if sheet is not None:
-        sheet.save(spath)
-    pr_p = [p for p in panel_man if p['group'] != 'electronic_oled']
-    pca_ov, opt_ov = round(sum(p['pca_over_cm2'] for p in pr_p), 2), round(sum(p['over_cm2'] for p in pr_p), 2)
-    rep = {
-        'printer': printer, 'panel_count': len(panel_man), 'printable_count': len(pr_p),
-        'plate_count': len(plate_man), 'open_edge_panels': [p['name'] for p in panel_man if p['open_edges'] > 0],
-        'over_bounds_panels': [n for p in plate_man for n in p['over_bounds']],
-        'pca_overhang_cm2': pca_ov, 'optimized_overhang_cm2': opt_ov,
-        'overhang_reduction_pct': round(100.0 * (1.0 - opt_ov / max(1e-6, pca_ov)), 1),
-        'total_bed_contact_cm2': round(sum(p['bed_cm2'] for p in pr_p), 2),
-        'support_free_count': sum(1 for p in pr_p if p['supports'] == 'none'),
-        'total_mass_g': round(sum(p['mass_g'] for p in pr_p), 1),
-        'total_print_hours': round(sum(p['est_min'] for p in pr_p) / 60.0, 2),
-        'plates_sheet': str(spath) if sheet is not None else '', 'plates': plate_man, 'panels': panel_man,
-    }
+        sheet.save(drawn)
+    rep = _report(printer, rows, plates, str(drawn) if sheet is not None else '')
     (root / f'print_report_{printer["name"]}.json').write_text(json.dumps(rep, indent=2), encoding='utf-8')
     return rep

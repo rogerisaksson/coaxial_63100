@@ -12,6 +12,7 @@ if __package__ in (None, ''):
 
 import numpy as np  # noqa: E402
 
+from tools.cores import ROBOT_VAR  # noqa: E402
 from tools.render import csg, face_built, face_calibration as fcal, face_cranium as fc, face_honeycomb as fh, face_laid as fl  # noqa: E402
 from tools.render import face_print_opt as fpo, prints as pr, solids  # noqa: E402
 
@@ -20,11 +21,19 @@ write_3mf = fpo.write_3mf
 #: How far off the midplane a screw stands at least to have a twin laid on the other side, m: the head's, the jaw's, the
 #: neck's. One nearer is the middle's own.
 OFF_MIDDLE_M, JAW_OFF_MIDDLE_M, NECK_OFF_MIDDLE_M = 0.001, 0.020, 0.015
-#: The head's screws, ISO 14580's: the files one of each is told in, its length, m, and its head's diameter, mm.
-M2_STL, M3_STL = 'M2x6_ISO14580_Torx_T6.stl', 'M3x8_ISO14580_Torx_T10.stl'
-M2_LONG_M, M3_LONG_M, M2_HEAD_MM, M3_HEAD_MM = 0.0060, 0.0080, 3.8, 5.5
+#: The head's screws, ISO 14580's, by their thread: the name each is told by, its head's and its thread's diameter and its
+#: length, mm.
+SCREWS = {'M2': ('M2x6_ISO14580_Torx_T6', 3.8, 2.0, 6.0), 'M3': ('M3x8_ISO14580_Torx_T10', 5.5, 3.0, 8.0)}
 #: What the assembled head is told in, and what a build of it made.
-ASSEMBLED_STL, ASSEMBLED_GLB, MANIFEST = 'head_and_neck_assembled.stl', 'head_and_neck_assembled.glb', 'manifest.json'
+ASSEMBLED_STL, ASSEMBLED_3MF, ASSEMBLED_GLB = 'head_and_neck_assembled.stl', 'head_and_neck_assembled.3mf', 'head_and_neck_assembled.glb'
+MANIFEST = 'manifest.json'
+#: The brows and lids, and what moves in the eyes, as panels: a panel's name, the part it is, its filament.
+MOVING = (('brow_hood_L', 'left_brow', 'graphite_dark'), ('brow_hood_R', 'right_brow', 'graphite_dark'),
+          ('upper_eyelid_L', 'left_upper_lid', 'graphite_dark'), ('upper_eyelid_R', 'right_upper_lid', 'graphite_dark'),
+          ('lower_eyelid_L', 'left_lower_lid', 'graphite_dark'), ('lower_eyelid_R', 'right_lower_lid', 'graphite_dark'))
+EYES = (('camera_module_L', 'left_camera', 'carbon_structural'), ('camera_module_R', 'right_camera', 'carbon_structural'),
+        ('eye_oled_display_L', 'left_eye_oled', fpo.SCREENS), ('eye_oled_display_R', 'right_eye_oled', fpo.SCREENS),
+        ('gimbal_ring_L', 'left_gimbal', 'carbon_structural'), ('gimbal_ring_R', 'right_gimbal', 'carbon_structural'))
 
 
 def bake_tuning_into_source(best):
@@ -34,85 +43,96 @@ def bake_tuning_into_source(best):
     fc.CFG_CACHE[:] = ['', fc.TUNING]
 
 
+def _moved(tris, by):
+    """Triangles moved by `by`, m."""
+    return [(np.asarray(t, float) + by, c) for t, c in tris]
+
+
+def _twinned(first, off_m=OFF_MIDDLE_M):
+    """The screws logged since `first` that stand more than `off_m` off the midplane logged again on its other side."""
+    for pt, nrm, sp in list(fh.FASTENER_LOG[first:]):
+        if pt[0] > off_m:
+            fh.FASTENER_LOG.append(((-pt[0], pt[1], pt[2]), (-nrm[0], nrm[1], nrm[2]), sp))
+
+
+def _shell():
+    """{panel: (triangles, filament)} of the head's shell, in the head's frame, its screws logged."""
+    out = {k: (ts, 'amber_gold' if 'amber' in k else 'porcelain_white') for k, ts in fl.frontal_panels().items()}
+    out.update({k: (ts, 'graphite_dark' if 'pillar' in k else 'porcelain_white') for k, ts in fl.cheek_and_nose_panels().items()})
+    out.update({k: (ts, 'graphite_dark') for k, ts in fc.cranium_dome_panels().items()})
+    first = len(fh.FASTENER_LOG)
+    out['temple_amber_vent_L'], out['temple_amber_vent_R'] = ((ts, 'amber_gold') for ts in fc.temporal_amber_vents())
+    _twinned(first)
+    first = len(fh.FASTENER_LOG)
+    mastoid = fc.mastoid_panels_left()
+    _twinned(first)
+    for k, ts in mastoid.items():
+        out[k + '_L'], out[k + '_R'] = (ts, 'graphite_dark'), (fh.mirror_x(ts), 'graphite_dark')
+    out.update({k: (ts, 'graphite_dark') for k, ts in fc.occipital_panels().items()})
+    return out
+
+
+def _jaw_filament(panel):
+    """The filament of one of the jaw's and the mouth's screen's panels."""
+    if panel == 'flexible_oled_panel':
+        return fpo.SCREENS
+    return 'amber_gold' if 'amber' in panel else 'carbon_structural'
+
+
+def _features():
+    """{panel: (triangles, filament)} of the brows, the lids, the jaw, the ears, the eyes and what the shell hides, in the
+    head's frame, its screws logged."""
+    expr = face_built.expressions_posed(0.0, 0.0, 0.0, 0.0, 0.0)
+    out = {name: (expr[part], grp) for name, part, grp in MOVING}
+    first = len(fh.FASTENER_LOG)
+    jaw = fl.lower_jaw_and_oled_panels()
+    _twinned(first, JAW_OFF_MIDDLE_M)
+    out.update({k: (ts, _jaw_filament(k)) for k, ts in jaw.items()})
+    first = len(fh.FASTENER_LOG)
+    ears = fl.ear_microphones()
+    _twinned(first)
+    out['ear_housing_L'], out['ear_housing_R'] = (ears['left_ear_mic'], 'graphite_dark'), (ears['right_ear_mic'], 'graphite_dark')
+    eyes = face_built.eyes_posed(face_built.PRESETS['neutral']['gaze'])
+    out.update({name: (eyes[part], grp) for name, part, grp in EYES})
+    out['cranial_chassis'] = (fl.chassis_static(), 'carbon_structural')
+    out.update({k: (ts, 'carbon_structural') for k, ts in fl.inner_liner_panels().items()})
+    out['compute_heatsink'] = (fl.compute_heatsink(), 'carbon_structural')
+    out['oled_driver_pcb'] = (face_built.oled_driver_module(), fpo.SCREENS)
+    out['oled_mouth_pixels'] = (expr['oled_mouth_graphic'], fpo.SCREENS)
+    return out
+
+
+def _head():
+    """{panel: (triangles, filament)} of the head, in its own frame, its screws logged."""
+    return {**_shell(), **_features()}
+
+
+def _neck():
+    """{panel: (triangles, filament)} of the neck's armour, in the neck's frame, its screws logged, each beside its twin."""
+    out = {k: (ts, 'carbon_structural' if ('sleeve' in k or 'clevis' in k) else ('amber_gold' if 'amber' in k else 'graphite_dark'))
+           for k, ts in fc.neck_armor_panels().items()}
+    logged = list(fh.FASTENER_LOG)
+    fh.FASTENER_LOG.clear()
+    for spot in logged:
+        fh.FASTENER_LOG.append(spot)
+        _twinned(len(fh.FASTENER_LOG) - 1, NECK_OFF_MIDDLE_M)
+    return out
+
+
 def assembled_panels(screw_free=True):
     """Return `(panels_dict, fasteners_torso)` with screw-free counterbored panels and M2/M3 instances."""
     nt, _hr, ht, *_r = fl.anchors()
-    ht_v, nt_v = np.asarray(ht, float), np.asarray(nt, float)
-    to_h = lambda tris: [(np.asarray(t, float) + ht_v, c) for t, c in tris]
-    to_n = lambda tris: [(np.asarray(t, float) + nt_v, c) for t, c in tris]
-
-    def _mirror_since(idx0, x_min=OFF_MIDDLE_M):
-        for pt, nrm, sp in list(fh.FASTENER_LOG[idx0:]):
-            if pt[0] > x_min:
-                fh.FASTENER_LOG.append(((-pt[0], pt[1], pt[2]), (-nrm[0], nrm[1], nrm[2]), sp))
-
-    fh.FASTENER_LOG.clear()
     fh.SCREW_FREE_PANELS = bool(screw_free)
-    out, head_spots, neck_spots = {}, [], []
+    out, spots = {}, []
     try:
-        for k, ts in fl.frontal_panels().items():
-            out[k] = (to_h(ts), 'amber_gold' if 'amber' in k else 'porcelain_white')
-        for k, ts in fl.cheek_and_nose_panels().items():
-            out[k] = (to_h(ts), 'graphite_dark' if 'pillar' in k else 'porcelain_white')
-        for k, ts in fc.cranium_dome_panels().items():
-            out[k] = (to_h(ts), 'graphite_dark')
-
-        n0 = len(fh.FASTENER_LOG)
-        tv_l, tv_r = fc.temporal_amber_vents()
-        _mirror_since(n0, OFF_MIDDLE_M)
-        out['temple_amber_vent_L'] = (to_h(tv_l), 'amber_gold')
-        out['temple_amber_vent_R'] = (to_h(tv_r), 'amber_gold')
-
-        n0 = len(fh.FASTENER_LOG)
-        mp_l = fc.mastoid_panels_left()
-        _mirror_since(n0, OFF_MIDDLE_M)
-        for k, ts in mp_l.items():
-            out[k + '_L'], out[k + '_R'] = (to_h(ts), 'graphite_dark'), (to_h(fh.mirror_x(ts)), 'graphite_dark')
-
-        for k, ts in fc.occipital_panels().items():
-            out[k] = (to_h(ts), 'graphite_dark')
-
-        expr = face_built.expressions_posed(0.0, 0.0, 0.0, 0.0, 0.0)
-        for k_o, k_e, grp in (('brow_hood_L', 'left_brow', 'graphite_dark'), ('brow_hood_R', 'right_brow', 'graphite_dark'),
-                              ('upper_eyelid_L', 'left_upper_lid', 'graphite_dark'), ('upper_eyelid_R', 'right_upper_lid', 'graphite_dark'),
-                              ('lower_eyelid_L', 'left_lower_lid', 'graphite_dark'), ('lower_eyelid_R', 'right_lower_lid', 'graphite_dark')):
-            out[k_o] = (to_h(expr[k_e]), grp)
-
-        n0 = len(fh.FASTENER_LOG)
-        lj_p = fl.lower_jaw_and_oled_panels()
-        _mirror_since(n0, JAW_OFF_MIDDLE_M)
-        for k, ts in lj_p.items():
-            grp = 'electronic_oled' if k == 'flexible_oled_panel' else ('amber_gold' if 'amber' in k else 'carbon_structural')
-            out[k] = (to_h(ts), grp)
-
-        n0 = len(fh.FASTENER_LOG)
-        ears = fl.ear_microphones()
-        _mirror_since(n0, OFF_MIDDLE_M)
-        out['ear_housing_L'], out['ear_housing_R'] = (to_h(ears['left_ear_mic']), 'graphite_dark'), (to_h(ears['right_ear_mic']), 'graphite_dark')
-        eyes = face_built.eyes_posed((0.0, 0.0, 0.02))
-        for k_o, k_e, grp in (('camera_module_L', 'left_camera', 'carbon_structural'), ('camera_module_R', 'right_camera', 'carbon_structural'),
-                              ('eye_oled_display_L', 'left_eye_oled', 'electronic_oled'), ('eye_oled_display_R', 'right_eye_oled', 'electronic_oled'),
-                              ('gimbal_ring_L', 'left_gimbal', 'carbon_structural'), ('gimbal_ring_R', 'right_gimbal', 'carbon_structural')):
-            out[k_o] = (to_h(eyes[k_e]), grp)
-        out['cranial_chassis'] = (to_h(fl.chassis_static()), 'carbon_structural')
-        for k, ts in fl.inner_liner_panels().items():
-            out[k] = (to_h(ts), 'carbon_structural')
-        out['compute_heatsink'] = (to_h(fl.compute_heatsink()), 'carbon_structural')
-        out['oled_driver_pcb'] = (to_h(face_built.oled_driver_module()), 'electronic_oled')
-        out['oled_mouth_pixels'] = (to_h(expr['oled_mouth_graphic']), 'electronic_oled')
-        head_spots = [(tuple(np.asarray(pt) + ht_v), nrm, sp) for pt, nrm, sp in fh.FASTENER_LOG]
-
-        fh.FASTENER_LOG.clear()
-        for k, ts in fc.neck_armor_panels().items():
-            out[k] = (to_n(ts), 'carbon_structural' if ('sleeve' in k or 'clevis' in k) else ('amber_gold' if 'amber' in k else 'graphite_dark'))
-        for pt, nrm, sp in list(fh.FASTENER_LOG):
-            neck_spots.append((tuple(np.asarray(pt) + nt_v), nrm, sp))
-            if pt[0] > NECK_OFF_MIDDLE_M:
-                neck_spots.append((tuple(np.array([-pt[0], pt[1], pt[2]]) + nt_v), (-nrm[0], nrm[1], nrm[2]), sp))
+        for made, at in ((_head, np.asarray(ht, float)), (_neck, np.asarray(nt, float))):
+            fh.FASTENER_LOG.clear()
+            out.update({k: (_moved(ts, at), grp) for k, (ts, grp) in made().items()})
+            spots += [(tuple(np.asarray(pt) + at), nrm, sp) for pt, nrm, sp in fh.FASTENER_LOG]
     finally:
         fh.SCREW_FREE_PANELS = False
         fh.FASTENER_LOG.clear()
-    return out, head_spots + neck_spots
+    return out, spots
 
 
 def _to_zup_mm(tris_yup_m):
@@ -162,6 +182,29 @@ def export_cad_glb(out_glb, preset='neutral'):
     return {'path': str(out_glb), 'verts': int(len(verts)), 'faces': int(len(faces))}
 
 
+def _screw(spec, hw_dir):
+    """(a screw of SCREWS along +z from its head's seat, m; how many open edges it has), told in `hw_dir` stood on its tip."""
+    name, _head, _thread, long_mm = SCREWS[spec]
+    local = fc.standard_torx_screw(spec)
+    stood = [(1e3 * (t + (0.0, 0.0, 1e-3 * long_mm)), c) for t, c in local]
+    csg.stl(stood, str(hw_dir / f'{name}.stl'), scale=1.0)
+    return local, solids.printable([t for t, _c in stood])['open']
+
+
+def _assembly(panels, placed, asm_dir):
+    """The head whole, its `panels` and the screws `placed` {thread: triangles} a thread an object, as .stl and .3mf."""
+    whole, objects = [], []
+    for name, (tris, _grp) in panels.items():
+        whole += tris
+        objects.append((name, _to_zup_mm(tris), tris[0][1] if tris else fpo.PLAIN_RGB))
+    for spec, tris in placed.items():
+        if tris:
+            whole += tris
+            objects.append((f'fasteners_{SCREWS[spec][0]}', _to_zup_mm(tris), fh.BOLT_RIM))
+    csg.stl(_to_zup_mm(whole), str(asm_dir / ASSEMBLED_STL), scale=1.0)
+    write_3mf(objects, asm_dir / ASSEMBLED_3MF)
+
+
 def build_all(out_dir, printer='bambu_p1s', jobs=None, shaped=None):
     """Export screw-free panel STLs, M2/M3 Torx screws, assembly and optimized FDM printer plates. `shaped` gives
     the panels and the screws' spots to export in place of the head as built ((panels, spots) as assembled_panels
@@ -171,56 +214,29 @@ def build_all(out_dir, printer='bambu_p1s', jobs=None, shaped=None):
     hw_dir, asm_dir = root / 'hardware', root / 'assembly'
     for d in (hw_dir, asm_dir):
         d.mkdir(parents=True, exist_ok=True)
+    screws = {spec: _screw(spec, hw_dir) for spec in SCREWS}
 
-    m2_local, m3_local = fc.standard_torx_screw('M2'), fc.standard_torx_screw('M3')
-    m2_mm = [(1e3 * (t + (0.0, 0.0, M2_LONG_M)), c) for t, c in m2_local]
-    m3_mm = [(1e3 * (t + (0.0, 0.0, M3_LONG_M)), c) for t, c in m3_local]
-    csg.stl(m2_mm, str(hw_dir / M2_STL), scale=1.0)
-    csg.stl(m3_mm, str(hw_dir / M3_STL), scale=1.0)
-    m2_audit, m3_audit = solids.printable([t for t, _ in m2_mm]), solids.printable([t for t, _ in m3_mm])
-
-    panels, fastener_spots = shaped if shaped is not None else assembled_panels(screw_free=True)
+    panels, spots = shaped if shaped is not None else assembled_panels(screw_free=True)
     kit = fpo.export_printer_kit(panels, root, printer_name=printer, jobs=jobs, render_sheet=True)
-    asm_objs_3mf, asm_all_yup = [], []
-    for name, (tris_torso, _grp) in panels.items():
-        asm_all_yup += tris_torso
-        asm_objs_3mf.append((name, _to_zup_mm(tris_torso), tris_torso[0][1] if tris_torso else (200, 200, 200)))
-
-    m2_placed, m3_placed = [], []
-    for pt, nrm, spec in fastener_spots:
-        (m2_placed if spec == 'M2' else m3_placed).extend(fc.place_screw(m2_local if spec == 'M2' else m3_local, pt, nrm))
-    if m2_placed:
-        asm_all_yup += m2_placed
-        asm_objs_3mf.append(('fasteners_M2x6_ISO14580_Torx_T6', _to_zup_mm(m2_placed), fh.BOLT_RIM))
-    if m3_placed:
-        asm_all_yup += m3_placed
-        asm_objs_3mf.append(('fasteners_M3x8_ISO14580_Torx_T10', _to_zup_mm(m3_placed), fh.BOLT_RIM))
-
-    csg.stl(_to_zup_mm(asm_all_yup), str(asm_dir / ASSEMBLED_STL), scale=1.0)
-    write_3mf(asm_objs_3mf, asm_dir / 'head_and_neck_assembled.3mf')
+    _assembly(panels, {spec: [tri for pt, nrm, sp in spots if sp == spec for tri in fc.place_screw(local, pt, nrm)]
+                       for spec, (local, _open) in screws.items()}, asm_dir)
     glb_info = None
     if shaped is None:
         glb_info = export_cad_glb(asm_dir / ASSEMBLED_GLB)
         face_built.render_sheets(str(asm_dir))
 
+    fasteners = {name: {'stl': str(hw_dir / f'{name}.stl'), 'qty': sum(1 for _p, _n, sp in spots if sp == spec),
+                        'head_diam_mm': head, 'thread_mm': thread, 'length_mm': long_mm, 'open_edges': screws[spec][1]}
+                 for spec, (name, head, thread, long_mm) in SCREWS.items()}
     summary = {
         'printer': kit['printer'], 'panel_count': kit['panel_count'],
-        'open_edge_panels': kit['open_edge_panels'],
-        'hardware_fasteners': {
-            'M2x6_ISO14580_Torx_T6': {'stl': str(hw_dir / M2_STL),
-                                      'qty': sum(1 for _p, _n, sp in fastener_spots if sp == 'M2'),
-                                      'head_diam_mm': M2_HEAD_MM, 'thread_mm': 2.0, 'length_mm': 6.0, 'open_edges': m2_audit['open']},
-            'M3x8_ISO14580_Torx_T10': {'stl': str(hw_dir / M3_STL),
-                                       'qty': sum(1 for _p, _n, sp in fastener_spots if sp == 'M3'),
-                                       'head_diam_mm': M3_HEAD_MM, 'thread_mm': 3.0, 'length_mm': 8.0, 'open_edges': m3_audit['open']},
-        },
+        'open_edge_panels': kit['open_edge_panels'], 'hardware_fasteners': fasteners,
         'p1s_plate_count': kit['plate_count'], 'p1s_over_bounds': kit['over_bounds_panels'],
         'pca_overhang_cm2': kit['pca_overhang_cm2'], 'optimized_overhang_cm2': kit['optimized_overhang_cm2'],
         'overhang_reduction_pct': kit['overhang_reduction_pct'],
         'total_bed_contact_cm2': kit['total_bed_contact_cm2'], 'support_free_count': kit['support_free_count'],
         'total_mass_g': kit['total_mass_g'], 'total_print_hours': kit['total_print_hours'],
-        'assembly_stl': str(asm_dir / ASSEMBLED_STL),
-        'assembly_3mf': str(asm_dir / 'head_and_neck_assembled.3mf'),
+        'assembly_stl': str(asm_dir / ASSEMBLED_STL), 'assembly_3mf': str(asm_dir / ASSEMBLED_3MF),
         'assembly_glb': glb_info, 'plates_sheet': kit['plates_sheet'],
         'plates': kit['plates'], 'panels': kit['panels'],
     }
@@ -240,7 +256,7 @@ def main(argv=None):
     ap.add_argument('--printer', default='bambu_p1s', choices=sorted(face_printers.PRINTERS))
     args = ap.parse_args(argv)
 
-    os.environ.setdefault('COAXIAL_ROBOT', 'gynoid_mesomorph_medium_coax')
+    os.environ.setdefault(ROBOT_VAR, fcal.HEAD_BUILD)
     if args.converge and args.ref_dir:
         from tools.render import face_contours as fcon, face_converge, face_hull as fhull
         conv_res, hist = face_converge.converge(args.ref_dir, os.path.join(args.out_dir, 'deltas'), args.rounds, args.jobs)

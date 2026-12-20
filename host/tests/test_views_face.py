@@ -190,7 +190,7 @@ def test_face_pipeline_and_commercial_fdm_print_optimizer(report):
     import tempfile
     import zipfile
     from PIL import Image, ImageDraw
-    from tools.render import face_cranium as fc, face_hull as fhull, face_pipeline as fpl, face_print_opt as fpo, face_printers as fpr
+    from tools.render import face_cranium as fc, face_hull as fhull, face_pack, face_pipeline as fpl, face_print_opt as fpo, face_printers as fpr
 
     p1s = fpr.printer_spec('bambu_p1s')
     mk4 = fpr.printer_spec('prusa_mk4')
@@ -216,7 +216,7 @@ def test_face_pipeline_and_commercial_fdm_print_optimizer(report):
                  {'dome': (dfm_d['pca_over_cm2'], dfm_d['over_cm2']), 'vent': (dfm_v['pca_over_cm2'], dfm_v['over_cm2'])})
 
     items = [('dome_mid', bed_d, sz_d), ('vent_l', bed_v, sz_v)]
-    plates_p1s = fpo.pack_plates_maxrects(items, p1s)
+    plates_p1s = face_pack.pack_plates_maxrects(items, p1s)
     ex_m, ey_m = 1e-3 * p1s['exclude_mm'][0], 1e-3 * p1s['exclude_mm'][1]
     clear_cutter = all(not (x < ex_m and z < ey_m) for pl in plates_p1s for _n, _t, x, z, _a, _d, _tl, _r, _oa in pl)
     with tempfile.TemporaryDirectory() as tmp:
