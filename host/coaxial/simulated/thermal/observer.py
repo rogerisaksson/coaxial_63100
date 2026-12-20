@@ -83,16 +83,16 @@ class SimulatedThermal(ThermalControl):
         #: The board's cadence, 30 s (THERMAL_SAMPLE_EVERY_MS), and its settle.
         self._every_s, self._settle_s = self.DEFAULT_EVERY_S, self.DEFAULT_SETTLE_S
         #: The sampler: phase currents and whether the bridge switches - no temperatures.
-        self._sample: Callable[[], dict[str, Any]] = sample or (lambda: {'amps': (0.0, 0.0, 0.0), 'switching': False})
+        self.sample: Callable[[], dict[str, Any]] = sample or (lambda: {'amps': (0.0, 0.0, 0.0), 'switching': False})
         #: The stand-in board wires these: its AFE rail, the drive's hold on the meter, what
         #: drops the stage, the compares' duty, the drive's clamp, the rotor's rpm.
-        self._afe_on: Callable[[], bool] = lambda: False
-        self._meter_locked: Callable[[], bool] = lambda: False
-        self._gate: Optional[Callable[[], bool]] = None
-        self._duty: Callable[[], tuple] = lambda: (0.0, 0.0, 0.0)
-        self._derate_to: Optional[Callable[[float], None]] = None
-        self._speed_of: Callable[[], float] = lambda: 0.0
-        self._clamp_of: Callable[[], float] = lambda: 0.0
+        self.afe_on: Callable[[], bool] = lambda: False
+        self.meter_locked: Callable[[], bool] = lambda: False
+        self.gate: Optional[Callable[[], bool]] = None
+        self.duty: Callable[[], tuple] = lambda: (0.0, 0.0, 0.0)
+        self.derate_to: Optional[Callable[[float], None]] = None
+        self.speed_of: Callable[[], float] = lambda: 0.0
+        self.clamp_of: Callable[[], float] = lambda: 0.0
         self._app = thermal_app.STILL
         self._random = random.Random(seed)
         self._margin_floor = self.MARGIN_FLOOR
@@ -108,7 +108,7 @@ class SimulatedThermal(ThermalControl):
         self._driven = False
         self._at = None
         self._cycle = None
-        self._wired: Any = None
+        self.wired: Any = None
         self._row_buf = (ctypes.c_float * len(stand.ROW))()
         self._out_buf = (ctypes.c_float * 3)()
         self._lock = freed_on_fork(threading.RLock())     # freed in a forked child, as the drive's is
@@ -126,25 +126,25 @@ class SimulatedThermal(ThermalControl):
     def _row(self, seen, acting):
         """The load as the board gathers it (world_stand.h's row, `stand.ROW`): `seen` a sample
         fixed by the caller, or the drive's."""
-        wired = self._wired
+        wired = self.wired
         if (seen is None and wired is not None
-                and (self._sample, self._duty, self._speed_of,
-                     self._afe_on, self._meter_locked, self._clamp_of) == wired[1]):
-            return wired[0]._fill_thermal_row(self._row_buf, acting)
-        sample = seen if seen is not None else self._sample()
+                and (self.sample, self.duty, self.speed_of,
+                     self.afe_on, self.meter_locked, self.clamp_of) == wired[1]):
+            return wired[0].thermal_row(self._row_buf, wired[2], wired[3], acting)
+        sample = seen if seen is not None else self.sample()
         amps = sample.get('amps') or (0.0, 0.0, 0.0)
-        duty = sample.get('duty') or self._duty() or (0.0, 0.0, 0.0)
+        duty = sample.get('duty') or self.duty() or (0.0, 0.0, 0.0)
         squares = sample.get('squares') or (-1.0, -1.0, -1.0)
         buf = self._row_buf
-        buf[0], buf[1] = float(bool(self._afe_on())), float(bool(sample.get('switching')))
+        buf[0], buf[1] = float(bool(self.afe_on())), float(bool(sample.get('switching')))
         buf[2], buf[3], buf[4] = duty[0], duty[1], duty[2]
         buf[5], buf[6], buf[7] = amps[0], amps[1], amps[2]
         buf[8] = float(sample.get('link') or 0.0)
         buf[9] = float(sample.get('link_amps', -1.0))
-        buf[10] = float(self._speed_of() or 0.0)
+        buf[10] = float(self.speed_of() or 0.0)
         buf[11] = inverter.T_DEAD
-        buf[12], buf[13] = float(bool(self._meter_locked())), float(bool(acting))
-        buf[14] = float(self._clamp_of() or 0.0)
+        buf[12], buf[13] = float(bool(self.meter_locked())), float(bool(acting))
+        buf[14] = float(self.clamp_of() or 0.0)
         buf[15], buf[16], buf[17] = squares[0], squares[1], squares[2]
         return buf
 
@@ -156,10 +156,10 @@ class SimulatedThermal(ThermalControl):
             while True:
                 part = min(left, self.TOUR_STEP_S) if self._tour else left
                 self._lib.world_stand_run(self._slot, self._row(seen, live), part, out)
-                if live and self._derate_to is not None:
-                    self._derate_to(out[0])
-                if live and out[1] and self._gate is not None:
-                    self._gate()
+                if live and self.derate_to is not None:
+                    self.derate_to(out[0])
+                if live and out[1] and self.gate is not None:
+                    self.gate()
                 if self._tour:
                     self._tour_step(part)
                 left -= part
@@ -235,7 +235,7 @@ class SimulatedThermal(ThermalControl):
     def budget(self):
         self._advance()
         return views.decode_budget(self._view(stand.BUDGET), self.NODES,
-                                   self._duty() or (0.0, 0.0, 0.0))
+                                   self.duty() or (0.0, 0.0, 0.0))
 
     def derate(self):
         """What the current clamp is asked to be multiplied by now, before its recovery's
@@ -285,8 +285,8 @@ class SimulatedThermal(ThermalControl):
             raise RigError('WEP is 0 .. 2 s, the trip standing')
         with self._lock:
             self._lib.world_stand_wep(self._slot, int(round(seconds * self.haste * 1000.0)))
-            if seconds > 0.0 and self._derate_to is not None:
-                self._derate_to(1.0)
+            if seconds > 0.0 and self.derate_to is not None:
+                self.derate_to(1.0)
         return True
 
     def _set_clock(self, haste):

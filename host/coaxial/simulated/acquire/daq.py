@@ -437,7 +437,7 @@ class SimulatedDaq(Acquisition):
     def _held_off(self, fields):
         """Whether the armed stage holds a channel of `fields`."""
         drive = self.drive
-        return (drive is not None and drive._sync_armed()
+        return (drive is not None and drive.sync_armed()
                 and any(f['channel'] not in INJECTED for f in fields))
 
     def _hum(self, n):

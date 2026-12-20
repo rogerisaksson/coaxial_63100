@@ -2,12 +2,12 @@
 
 
 def _check_the_table_is_its_tools(report, typed):
-    """The table on disk is what its tool lays of it, line for line."""
+    """The table on disk is what its tool lays of it, line for line - however few its rows: the ratchet ends at none."""
     version, table = typed.laid()
     with open(typed.PATH, encoding='utf-8') as f:
         held = f.read()
     report.check('typed_rows.py is what typed.text lays of it', version is not None and typed.text(version, table)
-                 == held and len(table) > 50, '%s, %d rows' % (version, len(table)))
+                 == held, '%s, %d rows' % (version, len(table)))
 
 
 def _check_the_rules_held(report, typed):

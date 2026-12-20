@@ -5,9 +5,6 @@ from typing import Any
 from coaxial.comm.protocol import BROADCAST
 from coaxial.errors import DeviceStateError
 from coaxial.kalman.observer import Observer
-from coaxial.model import inverter
-from motor import pmsm
-from tools.cores import stand
 from coaxial.simulated.acquire.capture import SimulatedCapture
 from coaxial.simulated.acquire.clock import SimulatedClock
 from coaxial.simulated.acquire.daq import SimulatedDaq
@@ -38,7 +35,7 @@ class SimulatedBoard:
     PROTO_COMMANDS = 21
 
     @classmethod
-    def _make_version_info(cls, unit, bus=DEFAULT_BUS):
+    def make_version_info(cls, unit, bus=DEFAULT_BUS):
         u = int(unit)
         name, kind, where = bus_nodes(bus).get(
             u,
@@ -62,7 +59,7 @@ class SimulatedBoard:
     def __init__(self, unit=1, bus=DEFAULT_BUS):
         self.unit = int(unit)
         self.bus = bus
-        self.version_info = self._make_version_info(self.unit, bus)
+        self.version_info = self.make_version_info(self.unit, bus)
         # The broadcast node wires nothing: every subsystem name refuses,
         # through __getattr__ - see BROADCAST_REFUSAL.
         if self.unit != BROADCAST:
@@ -102,7 +99,7 @@ class SimulatedBoard:
         self.daq.clock = self.clock
         self.drive = SimulatedDrive()
         # The load where it sits (LOAD_J): measured by a machine, never sent.
-        self.drive._set_model(j=load_j(self.version_info['where']))
+        self.drive.model.configure(j=load_j(self.version_info['where']))
         self._wire_stage()
         self._wire_heat()
         self._wire_measured()
@@ -110,44 +107,45 @@ class SimulatedBoard:
     def _wire_stage(self):
         """The drive, the gate drivers, the STO chain and the analog front end, each told of the others."""
         # What the thermal model samples: the drive, its rotor, the AFE rail.
-        self.thermal._sample = self.drive.sample
-        self.thermal._speed_of = self.drive._rpm
-        self.thermal._afe_on = lambda: self.afe._on
-        self.thermal._meter_locked = lambda: self.gate_drivers._armed
+        self.thermal.sample = self.drive.sample
+        self.thermal.speed_of = self.drive.rpm
+        self.thermal.afe_on = lambda: self.afe.powered
+        self.thermal.meter_locked = lambda: self.gate_drivers.armed
         # The drive's triple is the gate drivers', armed at a mode; the AFE the board's, the
         # record's dead-time rows its calibration's.
-        self.drive._arm_sync = lambda: self.gate_drivers._sync(True)
-        self.drive._sync_armed = lambda: self.gate_drivers._armed
-        self.drive._afe_on = self.thermal._afe_on
-        self.drive._record = lambda: self.calibration.read()['params']
-        self.gate_drivers._afe_on = self.thermal._afe_on
+        self.drive.arm_sync = lambda: self.gate_drivers.configure(sync=True)
+        self.drive.sync_armed = lambda: self.gate_drivers.armed
+        self.drive.afe_on = self.thermal.afe_on
+        self.drive.record = lambda: self.calibration.read()['params']
+        self.gate_drivers.afe_on = self.thermal.afe_on
         # The STO chain: +5 the AFE's switch, the pump main() awake, FAULTOUT onto PE15, its
         # nodes on three channels.
-        self.gate_drivers._sto.rail5 = lambda: self.afe._on
-        self.gate_drivers._sto.pumping = lambda: self.afe._on or self.gate_drivers._enabled
+        self.gate_drivers.sto.rail5 = lambda: self.afe.powered
+        self.gate_drivers.sto.pumping = lambda: self.afe.powered or self.gate_drivers.enabled
         gates = self.gate_drivers
-        self.afe._pe15 = lambda: gates._chain().faultout
-        self.analog.sto = self.daq.sto = self.gate_drivers._sto
+        self.afe.pe15 = lambda: gates.chain().faultout
+        self.analog.sto = self.daq.sto = self.gate_drivers.sto
 
     def _wire_heat(self):
         """The thermal model's reach: what it drops at a ceiling, what it holds back, what it reads."""
-        self.gate_drivers._thermal = self.daq.thermal = self.thermal
+        self.gate_drivers.thermal = self.daq.thermal = self.thermal
         # And what it drops at a ceiling: the stage.
-        self.thermal._gate = self._drop_stage
+        self.thermal.gate = self._drop_stage
         # And what the drive's law is told and its bridge does: MOE, and the drivers supplied
         # under it, so a dropped stage or a tripped STO chain stops making current in the model
         # too; a trip of its own drops the stage.
-        self.drive._moe = self.gate_drivers._moe
-        self.drive._switching = self.gate_drivers._driving
-        self.drive._drop = self._drop_stage
+        self.drive.moe = self.gate_drivers.moe
+        self.drive.switching = self.gate_drivers.driving
+        self.drive.drop = self._drop_stage
         # And the throttle: the drive's clamp and the compares' duty.
-        self.thermal._derate_to = self._derate_drive
-        self.thermal._clamp_of = self.drive._clamp
-        self.thermal._duty = self._effective_duty
-        self.thermal._wired = (
-            self,
-            (self.thermal._sample, self.thermal._duty, self.thermal._speed_of,
-             self.thermal._afe_on, self.thermal._meter_locked, self.thermal._clamp_of),
+        self.thermal.derate_to = self._derate_drive
+        self.thermal.clamp_of = self.drive.clamp
+        self.thermal.duty = self._effective_duty
+        self.thermal.wired = (
+            self.drive,
+            (self.thermal.sample, self.thermal.duty, self.thermal.speed_of,
+             self.thermal.afe_on, self.thermal.meter_locked, self.thermal.clamp_of),
+            self.gate_drivers, self.afe,
         )
 
     def _wire_measured(self):
@@ -155,7 +153,7 @@ class SimulatedBoard:
         # The drive is what the phases and the gates follow: a record and the
         # modulation that produced it come from one electrical angle, or they
         # are two inventions that happen to be printed together.
-        self.gate_drivers._drive = self.drive
+        self.gate_drivers.driven = self.drive
         self.daq.drive = self.drive
         # And the analog reads see the same current on the phases, so a tare
         # through them zeroes the records (values.py).
@@ -182,69 +180,25 @@ class SimulatedBoard:
     def pilot(self, volts, hz=sto.PILOT_HZ, noise=0.0):
         """The master's common-mode pilot on the bus: amplitude V (0 none), Hz; the far end's
         100 kHz common mode, V, which the reduced chain does not model."""
-        self.gate_drivers._sto.set_pilot(volts, hz, noise)
+        self.gate_drivers.sto.set_pilot(volts, hz, noise)
 
     def _derate_drive(self, factor):
         """Scale the drive's current clamp. `Board_DriveDerate`'s twin: the stand-in's own drive's hook, no verb of
         a board's drive (`test_subsystem_calls_resolve`)."""
         drive = self.drive
-        drive._derate_to(factor)
+        drive.derate_to(factor)
 
     def _effective_duty(self):
         """What the compares hold, as a fraction of the period."""
         gates = self.gate_drivers
-        if not gates._enabled:
+        if not gates.enabled:
             return (0.0, 0.0, 0.0)
         period = float(gates.PERIOD or 1)
-        return tuple(t / period for t in gates._duty_ticks())
-
-    def _fill_thermal_row(self, buf, acting):
-        """Fill `stand.ROW` `buf` directly from wired `drive`, `afe`, and `gate_drivers`."""
-        drv, afe, gates = self.drive, self.afe, self.gate_drivers
-        with drv._lock:
-            drv._advance()
-            rbuf = stand.row_raw(drv._slot)
-            mode, omega_hat = drv._law.mode_and_omega()
-            on = bool(drv._switching()) if drv._switching else (mode != 0.0)
-            wbuf = stand.window_raw(drv._slot)
-            if wbuf[4]:
-                drv._counted = ((wbuf[0], wbuf[1], wbuf[2]), wbuf[3])
-            squares, link_amps = drv._counted if on else ((0.0, 0.0, 0.0), 0.0)
-            if not gates._enabled:
-                du = dv = dw = 0.0
-            else:
-                p_int = gates.PERIOD
-                period = float(p_int or 1)
-                if mode != 0.0:
-                    if rbuf[3]:
-                        du = int(round(rbuf[4] * p_int)) / period
-                        dv = int(round(rbuf[5] * p_int)) / period
-                        dw = int(round(rbuf[6] * p_int)) / period
-                    else:
-                        du = dv = dw = 0.0
-                else:
-                    c0, c1, c2 = gates._compares
-                    du, dv, dw = c0 / period, c1 / period, c2 / period
-            pairs = drv._params.get('motor_pole_pairs') or drv.DEFAULTS['motor_pole_pairs']
-            rpm = 0.0 if mode == 0.0 else abs(omega_hat) / pairs / pmsm.RAD_S_PER_RPM
-            buf[0], buf[1] = float(bool(afe._on)), float(on)
-            buf[2], buf[3], buf[4] = du, dv, dw
-            if on:
-                buf[5], buf[6], buf[7] = rbuf[7], rbuf[8], rbuf[9]
-            else:
-                buf[5] = buf[6] = buf[7] = 0.0
-            buf[8] = float(drv._model['vdc'] or 0.0)
-            buf[9] = float(link_amps)
-            buf[10] = float(rpm)
-            buf[11] = inverter.T_DEAD
-            buf[12], buf[13] = float(bool(gates._armed)), float(bool(acting))
-            buf[14] = float(drv._clamp() or 0.0)
-            buf[15], buf[16], buf[17] = squares[0], squares[1], squares[2]
-            return buf
+        return tuple(t / period for t in gates.duty_ticks())
 
     def _drop_stage(self):
         """Drop the gates for the thermal envelope. True if it did."""
-        if not self.gate_drivers._enabled:
+        if not self.gate_drivers.enabled:
             return False
         self.gate_drivers.off()
         return True
@@ -301,7 +255,7 @@ class SimulatedSession:
         """[(unit, version)] for the nodes in `units` on one bus."""
         label = bus or self.bus
         nodes = bus_nodes(label)
-        return [(unit, SimulatedBoard._make_version_info(unit, label))
+        return [(unit, SimulatedBoard.make_version_info(unit, label))
                 for unit in units if unit in nodes]
 
     def use(self, unit, bus=None):

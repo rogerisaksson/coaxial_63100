@@ -374,7 +374,7 @@ def test_thermal_identification(report):
         armed[0] = False
         dropped.append(True)
         return True
-    hot._gate = drop_stage
+    hot.gate = drop_stage
     cooked = {'amps': (200.0, 200.0, 200.0), 'switching': True}
     hot.fast_forward(120.0, seen=cooked, live=True)
     got = hot.identification()

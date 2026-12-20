@@ -193,16 +193,16 @@ def test_heterogeneous_inverter_and_gearbox_derivations(report, _lib):
 
 
 def test_board_thermal_row_matches_drive_sample(report, _lib):
-    """SimulatedBoard._fill_thermal_row matches drive.sample() when _switching is None."""
+    """The drive's thermal row (`SimulatedDrive.thermal_row`) matches drive.sample() when `switching` is None."""
     from coaxial.simulated.board import SimulatedBoard
     board = SimulatedBoard()
-    board.afe._on = True
-    board.drive._moe = None
-    board.drive._switching = None
+    board.afe.powered = True
+    board.drive.moe = None
+    board.drive.switching = None
     board.drive._set_mode('hold')
     fast = list(board.thermal._row(None, True))
     slow = list(board.thermal._row(board.drive.sample(), True))
-    report.check('SimulatedBoard._fill_thermal_row matches sample() path with _switching=None',
+    report.check('the drive\'s thermal row matches the sample() path with switching=None',
                  fast == slow and fast[1] == 1.0, 'fast_on=%s slow_on=%s' % (fast[1], slow[1]))
 
 

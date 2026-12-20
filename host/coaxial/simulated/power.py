@@ -59,44 +59,44 @@ class SimulatedGateDrivers(GateControl):
         self._skew = 0
         #: The drive whose sample point this register moves; the board
         #: wires it.
-        self._drive: Any = None
-        self._armed = False
-        self._enabled = False
-        self._compares = (0, 0, 0)
+        self.driven: Any = None
+        self.armed = False
+        self.enabled = False
+        self.compares = (0, 0, 0)
         self._hold_until = None
         #: CCR5, written at the first arming (Board_SyncTrigger reads 0 until then).
         self._at_trigger = 0
         #: Whether the AFE's reference is up, and the thermal stand-in the NTC follows; the
         #: board wires both.
-        self._afe_on: Callable[[], bool] = lambda: True
-        self._thermal: Any = None
+        self.afe_on: Callable[[], bool] = lambda: True
+        self.thermal: Any = None
         self._updates = 0
         self._keepalive = 0
         self._counted_at = time.monotonic()
         self._bypassed = False
         #: The chain; the board wires its +5 and pump.
-        self._sto = sto.SimulatedSto(DCBUS_V)
+        self.sto = sto.SimulatedSto(DCBUS_V)
         #: BIF: the chain is down from power-on, the break enabled.
         self._fault = True
 
-    def _chain(self):
+    def chain(self):
         """The chain on to now, and the break as its FAULTOUT stands: BIF latched while it is
         low and the break enabled, MOE cleared."""
-        self._sto.advance()
-        if not self._sto.faultout and not self._bypassed:
+        self.sto.advance()
+        if not self.sto.faultout and not self._bypassed:
             self._fault = True
-            self._enabled = False
-        return self._sto
+            self.enabled = False
+        return self.sto
 
-    def _moe(self):
+    def moe(self):
         """MOE, as the chain's break leaves it."""
-        self._chain()
-        return self._enabled
+        self.chain()
+        return self.enabled
 
-    def _driving(self):
+    def driving(self):
         """MOE set and the drivers supplied: the 2EDL8034's outputs follow TIM1."""
-        chain = self._chain()
-        return self._enabled and chain.vgate >= GATE_UVLO_V
+        chain = self.chain()
+        return self.enabled and chain.vgate >= GATE_UVLO_V
 
     @staticmethod
     def _pin(volts):
@@ -110,33 +110,33 @@ class SimulatedGateDrivers(GateControl):
         now = time.monotonic()
         span, self._counted_at = now - self._counted_at, now
         self._keepalive += int(self.KEEPALIVE_HZ * span)
-        if self._armed:
+        if self.armed:
             self._updates += int(self.PWM_HZ * span)
-        chain = self._chain()
+        chain = self.chain()
         left = self._periods_left()
         at = self._cnt()
         phase, dcbus, ntc = self._latched()
-        afe = self._afe_on()
+        afe = self.afe_on()
         pilot, level = ((self._pin(chain.cinj), self._pin(chain.clevel)) if afe
                         else ((int(ADC_HALF_CODES), self.PIN_MID_UV),) * 2)
         return {
-            'pwm_ready': True, 'pwm_enabled': self._enabled,
+            'pwm_ready': True, 'pwm_enabled': self.enabled,
             'fault': self._fault,
-            'sync_ready': True, 'sync_armed': self._armed, 'afe_on': afe,
+            'sync_ready': True, 'sync_armed': self.armed, 'afe_on': afe,
             'pilot_ok': True, 'level_ok': True,
             'period': self.PERIOD, 'deadtime': self._deadtime,
-            'duty': self._duty_ticks(), 'trigger': self._at_trigger,
-            'phase': phase, 'at': at if (self._armed or self._enabled) else 0,
+            'duty': self.duty_ticks(), 'trigger': self._at_trigger,
+            'phase': phase, 'at': at if (self.armed or self.enabled) else 0,
             'updates': self._updates, 'overruns': 0,
             'keepalive': self._keepalive,
-            'worst_gap_cycles': (self.GAP_AWAKE if (afe or self._enabled)
+            'worst_gap_cycles': (self.GAP_AWAKE if (afe or self.enabled)
                                  else self.GAP_ASLEEP),
             'pilot_raw': pilot[0], 'pilot_microvolts': pilot[1],
             'level_raw': level[0], 'level_microvolts': level[1],
             'break_bypassed': self._bypassed,
             # TICKS, like the board: it sends Q16.16 of a CCR count and the
             # host divides that back.
-            'requested_ticks': tuple(float(d) for d in self._compares),
+            'requested_ticks': tuple(float(d) for d in self.compares),
             'pins': self._gates(at),
             'pins_at': at,
             'deadtime_ns': self._deadtime_ns,
@@ -150,7 +150,7 @@ class SimulatedGateDrivers(GateControl):
             # PE15 and +15V7 (MINOR 23): the supply through Vgate's pin, mid-scale's with the
             # reference down.
             'nfault': chain.faultout,
-            'vgate_mv': None if self._armed else int(round(
+            'vgate_mv': None if self.armed else int(round(
                 (min(chain.vgate * VGATE_PIN_RATIO, VREF_V) if afe else 0.5 * VREF_V)
                 / VGATE_PIN_RATIO * 1000.0)),
         }
@@ -158,21 +158,21 @@ class SimulatedGateDrivers(GateControl):
     def _latched(self):
         """The injected triple's last codes, as Board_SyncLatest holds them: the phases on the
         drive's current, the DC link and the NTC at rank 2 - none until the sync is armed."""
-        if not self._armed:
+        if not self.armed:
             return (0, 0, 0), 0, 0
-        amps, theta = (self._drive._carrying() if self._drive is not None
+        amps, theta = (self.driven._carrying() if self.driven is not None
                        else (0.0, 0.0))
         phase = tuple(int(NOMINAL[leg] + phase_codes(signal, amps, theta))
                       for leg, signal in enumerate(('Phase U', 'Phase V', 'Phase W')))
-        return phase, int(NOMINAL[5]), int(quiet_code(4, self._thermal))
+        return phase, int(NOMINAL[5]), int(quiet_code(4, self.thermal))
 
-    def _duty_ticks(self):
+    def duty_ticks(self):
         """What the compares hold, ticks: the drive's modulator while it owns them, as TIM1's
         CCRs on the board."""
-        drive = self._drive
+        drive = self.driven
         if drive is not None and drive._mode != 'off':
             return tuple(int(round(d * self.PERIOD)) for d in drive._duty())
-        return self._compares
+        return self.compares
 
     #: DTG counts for 20 ns at 237.5 MHz, rounded up - the same floor the
     #: board computes, because the 2EDL8034 has no interlock either way.
@@ -206,9 +206,9 @@ class SimulatedGateDrivers(GateControl):
         """The six signals a real one would show at this count."""
         # Enabled, L is not H by construction: a shoot-through check cannot fail here.
         out = {}
-        for leg, duty in zip(('U', 'V', 'W'), self._compares):
-            high = self._enabled and at < duty
-            out[leg + 'L'] = bool(self._enabled and not high)
+        for leg, duty in zip(('U', 'V', 'W'), self.compares):
+            high = self.enabled and at < duty
+            out[leg + 'L'] = bool(self.enabled and not high)
             out[leg + 'H'] = bool(high)
         return {k: out[k] for k in ('UL', 'UH', 'VL', 'VH', 'WL', 'WH')}
 
@@ -216,7 +216,7 @@ class SimulatedGateDrivers(GateControl):
         return True
 
     def _bypass(self, on):
-        self._chain()
+        self.chain()
         self._bypassed = bool(on)
         if self._bypassed:
             self._fault = False          # BKE and BIF cleared together
@@ -231,7 +231,7 @@ class SimulatedGateDrivers(GateControl):
         remaining = self._hold_until - time.monotonic()
         if remaining > 0.0:
             return max(1, int(remaining * self.PWM_HZ))
-        self._compares = (0, 0, 0)
+        self.compares = (0, 0, 0)
         self._hold_until = None
         return 0
 
@@ -239,27 +239,27 @@ class SimulatedGateDrivers(GateControl):
         # Refuses for the reason the real board refuses: the break is latched
         # because nFAULT went low, and clearing the latch does not help while it
         # stays low.
-        self._chain()
+        self.chain()
         if self._fault and not self._bypassed:
             raise RigError('the board refused to enable the gate drivers - check '
                            'fault, and whether the STO chain has released '
                            '(simulated)')
-        self._enabled = True
+        self.enabled = True
         return True
 
     def off(self):
-        self._enabled = False
-        self._compares = (0, 0, 0)
+        self.enabled = False
+        self.compares = (0, 0, 0)
         return True
 
     def _duty(self, ticks, periods):
         ticks = tuple(int(t) for t in ticks)
-        if not self._enabled:
+        if not self.enabled:
             raise RigError('the gate drivers are not enabled (simulated)')
         if len(ticks) != 3 or any(t > self.PERIOD - 1 for t in ticks):
             raise RigError('the board refused %r - past ARR (simulated)'
                            % (ticks,))
-        self._compares = ticks
+        self.compares = ticks
         # The counted hold, wall-paced like the rest of the stand-in: the
         # virtual interrupt zeroes the compares when the count runs out, and
         # state() is where the expiry is noticed - the board's own shape, seen
@@ -271,43 +271,43 @@ class SimulatedGateDrivers(GateControl):
     def _duty_fine(self, fractions):
         if len(fractions) != 3:
             raise ValueError('%d duties, not 3' % len(fractions))
-        if not self._enabled:
+        if not self.enabled:
             raise RigError('the gate drivers are not enabled (simulated)')
         period = self.PERIOD - 1
-        self._compares = tuple(max(0.0, min(1.0, f)) * period for f in fractions)
+        self.compares = tuple(max(0.0, min(1.0, f)) * period for f in fractions)
         return True
 
     def _alternate(self, ticks_a, ticks_b, periods=0):
         ticks_a, ticks_b = tuple(int(t) for t in ticks_a), tuple(int(t) for t in ticks_b)
         if len(ticks_a) != 3 or len(ticks_b) != 3:
             raise ValueError('two triples of 3 compare values')
-        if not self._enabled:
+        if not self.enabled:
             raise RigError('the gate drivers are not enabled (simulated)')
         if any(t > self.PERIOD - 1 for t in ticks_a + ticks_b):
             raise RigError('the board refused %r / %r - past ARR (simulated)'
                            % (ticks_a, ticks_b))
         # The stand-in holds A: the real board's state shows whichever triple
         # the last update wrote. Counted as the duty's hold is.
-        self._compares = ticks_a
+        self.compares = ticks_a
         self._hold_until = (time.monotonic() + periods / self.PWM_HZ
                             if periods else None)
         return True
 
     def _sync(self, on):
-        self._armed = bool(on)
-        if self._armed and not self._at_trigger:
+        self.armed = bool(on)
+        if self.armed and not self._at_trigger:
             self._at_trigger = self.TRIGGER
         return True
 
     def _trigger(self, ticks):
         self._at_trigger = min(int(ticks), self.PERIOD - 1)
-        if self._drive is not None:
-            self._drive._move_trigger(self._at_trigger)
+        if self.driven is not None:
+            self.driven._move_trigger(self._at_trigger)
         return self._at_trigger
 
     def clear(self):
         """BIF cleared, if BKIN has let go."""
-        chain = self._chain()
+        chain = self.chain()
         if chain.faultout or self._bypassed:
             self._fault = False
         return True

@@ -32,31 +32,31 @@ class SimulatedAfe(Output):
     """The stand-in AFE; PE15 the STO chain's FAULTOUT, which the board wires."""
 
     def __init__(self):
-        self._on = False
-        self._pe15: Callable[[], bool] = lambda: False
+        self.powered = False
+        self.pe15: Callable[[], bool] = lambda: False
 
     def state(self):
-        return {'on': self._on, 'pe15': self._pe15(), 'users': ['host'] if self._on else []}
+        return {'on': self.powered, 'pe15': self.pe15(), 'users': ['host'] if self.powered else []}
 
     def require(self):
-        if not self._on:
+        if not self.powered:
             raise DeviceStateError('AFE_ON is off (simulated)')
         return True
 
     def on(self):
-        self._on = True
+        self.powered = True
         return True
 
     def off(self):
-        self._on = False
+        self.powered = False
         return False
 
     def write(self, on):
         return self.on() if on else self.off()
 
     def toggle(self):
-        self._on = not self._on
-        return self._on
+        self.powered = not self.powered
+        return self.powered
 
 
 class SimulatedAnalog(Input):
@@ -114,7 +114,7 @@ class SimulatedAnalog(Input):
             index = meta['index']
             if not (mask >> index & 1):
                 continue
-            if self._afe._on:
+            if self._afe.powered:
                 mean = (quiet_code(index, thermal, self.sto)
                         + phase_codes(meta['signal'], amps, theta)
                         + sown.uniform(self._random, -DRIFT[index], DRIFT[index]))
@@ -127,7 +127,7 @@ class SimulatedAnalog(Input):
                 # measured on the board.
                 mean = 0.0 if meta['differential'] else ADC_HALF_CODES
             chosen[index] = spread(
-                meta, mean, self._afe._on, self._random,
+                meta, mean, self._afe.powered, self._random,
                 swing if meta['signal'] in ('Phase U', 'Phase V', 'Phase W')
                 else 0.0)
         return {'samples': samples, 'rate_hz': rate or DEFAULT_RATE_HZ,

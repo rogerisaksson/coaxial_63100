@@ -1,6 +1,6 @@
 """The stand-in's motor: the model the law runs on, and what the board's other parts read of it."""
 import math
-from typing import Any
+from typing import Any, Callable, Optional
 
 from coaxial.devices.drive import MODE_NAMES, MODEL_IDS
 from coaxial.simulated.drive.locked import rotor_locked
@@ -15,6 +15,9 @@ class DrivePlant:
 
     """The PMSM under the stand-in's drive (drive_model.c): its parameters, its truth, and the
     currents, duties and speed the stand-in's heat, converters and shaft sensor take off it."""
+
+    #: Whether the bridge switches, the board's gate drivers' (`SimulatedDrive`'s, as the board wires it).
+    switching: Optional[Callable[[], Any]]
 
     # What the class this mixes into brings.
     DEFAULTS: Any
@@ -72,7 +75,7 @@ class DrivePlant:
         bridge that does not switch, the model source's being its own -, whether it does, the
         link; and what its sync counted since it was last asked - each phase's mean square
         and the link's mean amps (`world_drive_window`), the last where it counted nothing."""
-        if self._switching:
+        if self.switching:
             row, on = self._now_row(), self._stage()[1]
         else:
             law, row = self._now()
@@ -134,7 +137,7 @@ class DrivePlant:
             return stand.row_raw(self._slot)[10]
 
     @rotor_locked
-    def _rpm(self):
+    def rpm(self):
         """The rotor, rpm mechanical, as board_thermal.c's speed_now takes it: off the estimate
         the loop runs on, by the record's pole pairs; none while off. By the bench motor's 7 the
         QUAD page's 63100, 14, cooled its boards on 2 941 rpm at 1 471."""

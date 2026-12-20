@@ -328,8 +328,8 @@ def test_wep_past_the_soa(report):
     th = SimulatedThermal(situation='bench')
     th.fast_forward(0.0)
     clamp, trips = [], []
-    th._derate_to, th._gate = clamp.append, lambda: trips.append(1) or True
-    th._sample = lambda: {'amps': (0.0, 0.0, 0.0), 'switching': True}
+    th.derate_to, th.gate = clamp.append, lambda: trips.append(1) or True
+    th.sample = lambda: {'amps': (0.0, 0.0, 0.0), 'switching': True}
     top = th.limits['driver_u']
     hot = th.state()['ambient'] + 0.97 * (top - th.state()['ambient'])
     th._place('driver_u', hot)

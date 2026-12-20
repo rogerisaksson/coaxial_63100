@@ -14,7 +14,7 @@ from coaxial.simulated.drive.plant import DrivePlant
 from coaxial.simulated.slots import Slots, freed_on_fork
 from coaxial.simulated.values import DCBUS_V
 from motor.catalog import BENCH_MOTOR
-from motor.pmsm import WINDING_J_PER_K, WINDING_K_PER_W
+from motor.pmsm import RAD_S_PER_RPM, WINDING_J_PER_K, WINDING_K_PER_W
 from tools.cores import defaults, stand
 
 #: world_drive.c's slots.
@@ -94,13 +94,13 @@ class SimulatedDrive(DrivePlant, DriveCapture, DriveControl):
         #: owns the gates - none, a drive with no stage behind it, armed with its modes -, the
         #: triple armed at a mode as Board_DriveSetMode arms it, the AFE's rail, what a trip
         #: drops, the record's raw parameters.
-        self._moe: Optional[Callable[[], Any]] = None
-        self._switching: Optional[Callable[[], Any]] = None
-        self._arm_sync: Optional[Callable[[], Any]] = None
-        self._sync_armed: Callable[[], bool] = lambda: True
-        self._afe_on: Callable[[], bool] = lambda: True
-        self._drop: Optional[Callable[[], Any]] = None
-        self._record: Callable[[], dict] = dict
+        self.moe: Optional[Callable[[], Any]] = None
+        self.switching: Optional[Callable[[], Any]] = None
+        self.arm_sync: Optional[Callable[[], Any]] = None
+        self.sync_armed: Callable[[], bool] = lambda: True
+        self.afe_on: Callable[[], bool] = lambda: True
+        self.drop: Optional[Callable[[], Any]] = None
+        self.record: Callable[[], Any] = dict
         #: What the thermal envelope is scaling the clamp by, 1 to 0.
         self._derate = 1.0
         #: The sync's last window: the phases' mean squares, the link's mean amps.
@@ -134,8 +134,8 @@ class SimulatedDrive(DrivePlant, DriveCapture, DriveControl):
 
     def _stage(self):
         """(MOE, the bridge switching on it), as whatever owns the gates has them."""
-        supplied = bool(self._switching()) if self._switching else True
-        return (bool(self._moe()) if self._moe else supplied), supplied
+        supplied = bool(self.switching()) if self.switching else True
+        return (bool(self.moe()) if self.moe else supplied), supplied
 
     def _advance(self, least=0.0):
         """The law brought to now, in whole periods: the wall's seconds since the law last ran,
@@ -155,8 +155,8 @@ class SimulatedDrive(DrivePlant, DriveCapture, DriveControl):
         periods = int(whole)
         self._owed = whole - periods
         if periods and self._lib.world_drive_run(self._slot, periods, *self._stage()):
-            if self._drop is not None:
-                self._drop()
+            if self.drop is not None:
+                self.drop()
 
     @rotor_locked
     def _step_window(self, seconds):
@@ -193,7 +193,7 @@ class SimulatedDrive(DrivePlant, DriveCapture, DriveControl):
     def _load(self):
         """Board_DriveParamsFromCal: the record's parameters into the law, the clamp under the
         envelope's derate, the dead-time table's rows."""
-        record, raw = self.params(), self._record()
+        record, raw = self.params(), self.record()
         law = {name: record[key] for key, name in LAW.items()}
         law['i_max'] = record['drv_i_max'] * self._derate
         law['sign'] = -1.0 if record['drv_sign'] < 0.0 else 1.0
@@ -219,11 +219,55 @@ class SimulatedDrive(DrivePlant, DriveCapture, DriveControl):
         self._load()
         return True
 
-    def _clamp(self):
+    def clamp(self):
         """Board_DriveClamp: the clamp as the record has it, A."""
         return self._params.get('drv_i_max', self.DEFAULTS.get('drv_i_max', 0.0))
 
-    def _derate_to(self, factor):
+    def thermal_row(self, buf, gates, afe, acting):
+        """Fill `stand.ROW` `buf` from this drive, its stage (`gates`) and the AFE (`afe`), the thermal model's row as
+        the board gathers it: the drive's own state read under its lock, the stage's compares and the rail as told."""
+        with self._lock:
+            self._advance()
+            rbuf = stand.row_raw(self._slot)
+            mode, omega_hat = self._law.mode_and_omega()
+            on = bool(self.switching()) if self.switching else (mode != 0.0)
+            wbuf = stand.window_raw(self._slot)
+            if wbuf[4]:
+                self._counted = ((wbuf[0], wbuf[1], wbuf[2]), wbuf[3])
+            squares, link_amps = self._counted if on else ((0.0, 0.0, 0.0), 0.0)
+            if not gates.enabled:
+                du = dv = dw = 0.0
+            else:
+                p_int = gates.PERIOD
+                period = float(p_int or 1)
+                if mode != 0.0:
+                    if rbuf[3]:
+                        du = int(round(rbuf[4] * p_int)) / period
+                        dv = int(round(rbuf[5] * p_int)) / period
+                        dw = int(round(rbuf[6] * p_int)) / period
+                    else:
+                        du = dv = dw = 0.0
+                else:
+                    c0, c1, c2 = gates.compares
+                    du, dv, dw = c0 / period, c1 / period, c2 / period
+            pairs = self._params.get('motor_pole_pairs') or self.DEFAULTS['motor_pole_pairs']
+            rpm = 0.0 if mode == 0.0 else abs(omega_hat) / pairs / RAD_S_PER_RPM
+            buf[0], buf[1] = float(bool(afe.powered)), float(on)
+            buf[2], buf[3], buf[4] = du, dv, dw
+            if on:
+                buf[5], buf[6], buf[7] = rbuf[7], rbuf[8], rbuf[9]
+            else:
+                buf[5] = buf[6] = buf[7] = 0.0
+            buf[8] = float(self._model['vdc'] or 0.0)
+            buf[9] = float(link_amps)
+            buf[10] = float(rpm)
+            buf[11] = inverter.T_DEAD
+            buf[12], buf[13] = float(bool(gates.armed)), float(bool(acting))
+            buf[14] = float(self.clamp() or 0.0)
+            buf[15], buf[16], buf[17] = squares[0], squares[1], squares[2]
+            return buf
+
+    def derate_to(self, factor):
         """Board_DriveDerate: the clamp scaled, 0..1 - never raised."""
         derate = max(0.0, min(1.0, factor))
         with self._lock:
@@ -242,10 +286,10 @@ class SimulatedDrive(DrivePlant, DriveCapture, DriveControl):
         return {
             'mode': MODE_NAMES[int(law['mode'])], 'fault': FAULTS[int(law['fault'])],
             # The bridge's state, not the mode's.
-            'stage_enabled': self._stage()[1] if self._switching else law['mode'] != 0.0,
-            'afe_on': self._afe_on(),
+            'stage_enabled': self._stage()[1] if self.switching else law['mode'] != 0.0,
+            'afe_on': self.afe_on(),
             'injecting': bool(row['injecting']),
-            'owns_compares': bool(row['driven']), 'sync_armed': self._sync_armed(),
+            'owns_compares': bool(row['driven']), 'sync_armed': self.sync_armed(),
             'theta_hat': law['theta_hat'], 'omega_hat': law['omega_hat'],
             'theta_cmd': law['theta_cmd'], 'omega_cmd': law['omega_cmd'],
             'id': law['id'], 'iq': law['iq'], 'vd': law['vd'], 'vq': law['vq'],
@@ -258,7 +302,7 @@ class SimulatedDrive(DrivePlant, DriveCapture, DriveControl):
             'isr_cycles_last': self.SIM_ISR_LAST,
             'isr_cycles_max': max(self._cycles_max, self.SIM_ISR_FLOOR),
             'pol_pos': law['pol_pos'], 'pol_neg': law['pol_neg'],
-            'trigger': self._trigger if self._sync_armed() else 0, 'ts': self.TS,
+            'trigger': self._trigger if self.sync_armed() else 0, 'ts': self.TS,
             'exit_ticks_max': self.SIM_EXIT_TICKS,
             'cycles': dict(self.SIM_CYCLES),
             'turns': int(law['turns']),
@@ -272,10 +316,10 @@ class SimulatedDrive(DrivePlant, DriveCapture, DriveControl):
         if self._pace is None:
             self._at = time.time()
         # Board_DriveSetMode: the triple armed for any mode but off, the record taken again.
-        if name != 'off' and self._arm_sync is not None:
-            self._arm_sync()
+        if name != 'off' and self.arm_sync is not None:
+            self.arm_sync()
         self._load()
-        why = self._law.mode(MODES[name], self._stage()[0], self._afe_on())
+        why = self._law.mode(MODES[name], self._stage()[0], self.afe_on())
         if why:
             raise RigError('%s (simulated)' % why)
         return True

@@ -210,8 +210,8 @@ def test_the_stand_in_throttles_on_the_winding_too(r):
     model._lay_envelope()
     model._set_phase_r(10.0 * model.WINDING_R)
     got, gate = [], []
-    model._derate_to = got.append
-    model._gate = lambda: gate.append(True) or True
+    model.derate_to = got.append
+    model.gate = lambda: gate.append(True) or True
     # The loop below is the clock: the wall's, with the stand-in's idle sampler, would cut in.
     model._driven = True
     # One instant of a balanced 20 A rms three-phase current: the peak on one
