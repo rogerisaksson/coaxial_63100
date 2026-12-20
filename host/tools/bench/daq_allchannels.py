@@ -15,6 +15,7 @@ from coaxial import HARDWARE, SIMULATED, Coaxial63100
 from coaxial.acquire import bessel
 from coaxial.devices import scaling
 from coaxial.errors import RigError
+from machine.rig import links
 
 
 def plan_for(daq, names, order):
@@ -73,7 +74,7 @@ def duties(layout, run):
 
 def arguments(argv):
     p = argparse.ArgumentParser(description=(__doc__ or '').splitlines()[0])
-    p.add_argument('--port', default='COM4')
+    p.add_argument('--port', default=links.PORT)
     p.add_argument('--simulated', action='store_true')
     p.add_argument('--channels', default='all')
     p.add_argument('--order', type=int, default=4)

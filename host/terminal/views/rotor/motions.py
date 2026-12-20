@@ -12,6 +12,7 @@ BURST_A = 80.0
 
 BURST_S = 1.0
 
+#: The start's ramp, rad/s2.
 BURST_ACCEL = 12000.0
 
 #: After the heavy start, the burn: 3 s at 20 A against BURST_LOAD_NM at half the
@@ -19,6 +20,7 @@ BURST_ACCEL = 12000.0
 
 BURST_HOLD_S = 3.0
 
+#: The burn's current, A.
 BURST_HOLD_A = 20.0
 
 #: Sized so the burn settles at half the no-load speed (torque x fade =
@@ -29,8 +31,10 @@ BURST_LOAD_NM = 0.42
 #: the board's minutes), rewritten when it moves 0.2 A.
 LOAD_PEAK_A = 30.0
 
+#: The load's round, s.
 LOAD_PERIOD_S = 40.0
 
+#: The change the load is written at, A.
 LOAD_GRAIN = 0.2
 
 #: An emulated board's world takes the stage's torque when it moves this far, N m: a monitor's

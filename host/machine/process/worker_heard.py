@@ -4,6 +4,8 @@ from machine import errors, libm
 from machine.law import modal, se2
 from machine.process import gaits, sprung
 
+#: After a jump, s, before the keys are heard, and the time of none; the sway and the gait's gain under which the
+#: robot stands.
 JUMP_CLEAR_S, JUMP_NONE_S, LATERAL_SWAY_EPS, GAIN_ACTIVE_EPS = 0.03, -9.0, 0.08, 0.05
 ZERO_TWIST, TINY_TWIST, ACTIVE_TWIST_EPS, WALK_LEAD_S = (0.0, 0.0, 0.0), 1e-6, 0.01, 0.001
 _ERRAND_RESET = ('scenario', 'twist', 'say', 'walk', 'entries')

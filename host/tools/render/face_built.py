@@ -11,6 +11,7 @@ from tools.render import csg, face_cranium as fc, face_honeycomb as fh, face_lai
 from tools.render.face_surfaces import EYE_R, EYE_RIM, EYE_ZC  # noqa: E402
 from tools.render.robot_worn import NECK_RINGS  # noqa: E402
 
+#: Each expression's blendshapes, shares of their travel.
 PRESETS = {
     'neutral': {'gaze': (0.0, 0.0, 0.02), 'blink': 0.0, 'brow_lift': 0.0, 'brow_tilt': 0.0, 'smile': 0.0, 'jaw_open': 0.0},
     'smile': {'gaze': (0.0, -0.03, 0.05), 'blink': 0.22, 'brow_lift': 0.64, 'brow_tilt': 0.56, 'smile': 1.0, 'jaw_open': 0.14},

@@ -42,6 +42,7 @@ PAGE_ROWS = 4
 #: is also what a piped run draws.
 NOMINAL_WIDTH = 52
 
+#: The narrowest the page is drawn, cells.
 MIN_WIDTH = 40
 
 MIN_BAND = 8

@@ -21,6 +21,7 @@ import time
 
 from coaxial import Coaxial63100
 from coaxial.errors import NoReplyError, RigError
+from machine.rig import links
 
 #: The lease in the firmware is 3 s. Wait past it, with room for the poll.
 LEASE_WAIT_S = 4.5
@@ -145,7 +146,7 @@ def check_off(rig, check):
 
 def main():
     p = argparse.ArgumentParser(description=__doc__)
-    p.add_argument('--port', default='COM4')
+    p.add_argument('--port', default=links.PORT)
     a = p.parse_args()
 
     check = Check()

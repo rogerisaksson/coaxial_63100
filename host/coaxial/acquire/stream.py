@@ -173,6 +173,7 @@ class TaskStream:
     #: The pause after a missed reply, and the one after an empty block.
     RETRY_PAUSE = 0.01
 
+    #: After an empty block, s: half of that, the block's own samples on their way.
     EMPTY_PAUSE = 0.005
 
     def read(self, count=-1, timeout=None):

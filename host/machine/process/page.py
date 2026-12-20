@@ -10,9 +10,11 @@ from machine import libm
 from machine.eyes import wholes
 from machine.law.se2 import doing
 from machine.moves import leap
+from machine.rig import links
 from machine.senses import situation
 from machine.texts import ortho
 
+#: The greatest ratio shown, two digits' room.
 DISPLAY_RATIO_CAP = 99.0
 
 
@@ -146,7 +148,7 @@ def world_spec(state):
     import os
     from machine.senses import edge
     return {'realtime': not state.get('max', False), 'shown': 0.0, 'ber': edge.LINE_BER,
-            'fusta': state.get('fusta') or os.environ.get('COAXIAL_FUSTA') or 'localhost'}
+            'fusta': state.get('fusta') or os.environ.get('COAXIAL_FUSTA') or links.LOCALHOST}
 
 
 def made_world(spec):
@@ -173,7 +175,7 @@ def boot_humanoid(state, boot, say, ahead_cls, limb_cls, taken=None):
         spec = world_spec(state)
         body = state['body'] = (taken(spec) if taken is not None else None) or made_world(spec)
         say('ok', 'body', '%.1f kg, %d drives, MuJoCo at 1 kHz via FuSta Ethernet (%s)%s'
-            % (figure.mass(), drives, getattr(body, 'endpoint', 'localhost'),
+            % (figure.mass(), drives, getattr(body, 'endpoint', links.LOCALHOST),
                (', paced to the wall', ', flat out')[bool(state.get('max'))]))
         say('ok', 'tier', modes.told(os.cpu_count() or 1, drives))
         (_page_noop, _attach_emu)[bool(state.get('emu_port'))](state, step, (st1, st2), say, limb_cls)

@@ -27,6 +27,7 @@ from terminal.views.show_quad import compose_craft, look as quad_look, run_craft
 
 TITLE = 'HELICOPTER 3D FLYING'
 ROTORS = flown.ROTORS
+#: The camera's distance near and chasing, m, its yaw and the chase's pitch, degrees.
 NEAR_M, CHASE_M, YAW, PITCH = 0.76, 2.2, 52.0, 18.0
 
 

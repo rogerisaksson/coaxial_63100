@@ -5,6 +5,7 @@ import math
 from coaxial.draw import orientation
 from machine.rig import ansi
 
+#: The board's half thickness in model units, its diameter 2.
 THICK = 0.05
 
 #: Struts between the two rim rings, and segments per ring.

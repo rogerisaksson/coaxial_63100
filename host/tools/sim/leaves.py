@@ -197,7 +197,7 @@ def probe_one(name, trace=None):
         if name == 'walk':
             said, text, to_s, win = ['stand@0.5', 'sway@2', 'step@5', 'walk@9'], None, 20.0, (11.0, 15.0)
         else:
-            with open(os.path.join(HOST, 'lisp', 'humanoid', 'examples.lisp'), encoding='utf-8') as f:
+            with open(mechatronics.EXAMPLES, encoding='utf-8') as f:
                 text = f.read()
             said, to_s, win = ['#101@1', '#102@3', '#103@6'], 5.8, (6.5, 9.5)
         plan = sim_ortho.planned(said, text)

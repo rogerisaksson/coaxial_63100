@@ -43,6 +43,7 @@ _TR_CRUISE_S = max(0.0, _TR_DIST / TR_WALK_M_S - TR_ACC_S)
 _TR_MOVE_S = _TR_CRUISE_S + 2.0 * TR_ACC_S
 _TR_TOTAL_S = TR_SPIN_S + _TR_MOVE_S + TR_HOLD_S
 
+#: The opening's line, runs, m, and turns, (degrees, radius): down wind, up the runway's, through the figure.
 _TURNS = (RUN_M, (180.0, _TRANSIT_R), _TRANSIT_M, (180.0, _TRANSIT_R), PASS_M, (45.0, OPENING_M), 2.0 * OPENING_M,
           (-225.0, OPENING_M))
 #: The run-in up the runway's line to the prop-hang's spot at its near threshold (`PROP_HANG_AT`), m: the

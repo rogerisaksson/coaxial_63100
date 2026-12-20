@@ -35,6 +35,7 @@ from coaxial import Coaxial63100
 from coaxial.errors import NoReplyError, RigError
 from coaxial.model import thermal
 from coaxial.model.thermal import CFG, NTC_OFFSET, STATE_IS as WHAT, STATES, tau_minutes
+from machine.rig import links
 from terminal.ui.screen import say
 from tools.thermal.thermal_validate import CAMERA
 
@@ -307,7 +308,7 @@ def against_camera(node_runs):
 
 def main():
     p = argparse.ArgumentParser(description=__doc__)
-    p.add_argument('--port', default='COM4')
+    p.add_argument('--port', default=links.PORT)
     p.add_argument('--minutes', type=float, default=25.0,
                    help='per state; 25 = 3.7 tau = 97 %% of the way there')
     p.add_argument('--states', default=','.join(STATES))

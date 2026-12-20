@@ -23,8 +23,10 @@ from contextlib import suppress
 
 from coaxial import Coaxial63100
 from coaxial.errors import RigError
+from machine.rig import links
 from tools.target import build_and_flash
 
+#: Where the stairs stop at the board's NTC, C.
 NTC_MAX_C = 65.0
 #: TIM1's ARR and its 50 kHz: centre-aligned, 2 x (ARR + 1) ticks a period.
 TIM1_ARR, ARR_50K = 0x4001002C, 2375
@@ -96,7 +98,7 @@ def disarm(rig):
 
 def main():
     p = argparse.ArgumentParser(description=(__doc__ or '').splitlines()[0])
-    p.add_argument('--port', default='COM4')
+    p.add_argument('--port', default=links.PORT)
     p.add_argument('--points', default='50:60', help='kHz:dead_ns, comma separated; 0 kHz no edge')
     p.add_argument('--seconds', type=float, default=60.0)
     p.add_argument('--start', type=float, default=None, help='a rested run starts under this, C')

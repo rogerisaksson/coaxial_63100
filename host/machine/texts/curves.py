@@ -54,6 +54,7 @@ def _from_rest(f):
     return (0.0, c[0], c[1], c[2], 1.0 - sum(c))
 
 
+#: The quintics' coefficients of a line, a minimum jerk and a damped settle.
 _LINE, _JERK = (1.0, 0.0, 0.0, 0.0, 0.0), (0.0, 0.0, 10.0, -15.0, 6.0)
 _SETTLE = _from_rest(_damped(SWELL_DB / 20.0 * libm.log(10.0)))
 #: Each curve as a row's blend on the robot's loop (`ortho.SHAPES`, in this order), a quintic's coefficients

@@ -19,11 +19,12 @@ import argparse
 
 from coaxial import Coaxial63100
 from coaxial.acquire.clock import NTP_SERVER, ntp_offset
+from machine.rig import links
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--port', default='COM4')
+    parser.add_argument('--port', default=links.PORT)
     parser.add_argument('--seconds', type=float, default=600.0)
     parser.add_argument('--ntp', default=NTP_SERVER)
     args = parser.parse_args()

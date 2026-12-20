@@ -46,6 +46,7 @@
 
 #define IMU_RESET_HOLD_MS 1U
 
+/* The 94 ms of t1 and t2 above, with room. */
 #define IMU_RESET_WAIT_MS 120U
 
 /* How long the part must have been quiet before a Set Feature goes out. */

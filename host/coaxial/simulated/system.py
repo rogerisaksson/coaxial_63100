@@ -136,6 +136,7 @@ class SimulatedSystem:
                 {'name': 'ADC calibrated', 'status': 'pass', 'value': 1},
                 {'name': 'flash checksum', 'status': 'info', 'value': 0}]
 
+    #: The converters' clock, Hz.
     ADC_KERNEL_HZ = 37500000
 
     def clock(self):

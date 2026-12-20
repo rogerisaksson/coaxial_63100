@@ -9,6 +9,7 @@ import urllib.request
 from contextlib import suppress
 
 from coaxial.memory import physical
+from machine.rig import links
 
 try:
     import winreg              # _adapters and _gpu_at read it too: module level, not a local
@@ -183,7 +184,7 @@ def _cpu_busy():
         return None
 
 
-def _ollama_vram_gb(host='http://127.0.0.1:11434'):
+def _ollama_vram_gb(host=links.OLLAMA):
     """What ollama is holding on the card right now."""
     try:
         with urllib.request.urlopen(host.rstrip('/') + '/api/ps',
@@ -274,7 +275,7 @@ def _gpu_at(parent, name):
     return {'name': label, 'vram_gb': size, 'via': 'registry qwMemorySize'}
 
 
-def probe(host='http://127.0.0.1:11434'):
+def probe(host=links.OLLAMA):
     """Measure this host: what it has, and what is left of it."""
     cores, threads, cpu_note = _cpu()
     ram, ram_free, ram_note = _ram_gb()
@@ -433,7 +434,7 @@ def report(host=None, prefer='speed', reserve_gb=None):
     return '\n'.join(lines)
 
 
-def pulled(host='http://127.0.0.1:11434'):
+def pulled(host=links.OLLAMA):
     """Tags already on this host, so a recommendation can prefer one."""
     try:
         with urllib.request.urlopen(host.rstrip('/') + '/api/tags',

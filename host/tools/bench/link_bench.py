@@ -20,11 +20,12 @@ import argparse
 
 from coaxial import HARDWARE, SIMULATED, Coaxial63100
 from coaxial.comm import bench
+from machine.rig import links
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--port', default='COM4')
+    parser.add_argument('--port', default=links.PORT)
     parser.add_argument('--rounds', type=int, default=20,
                         help='transactions per case; the median is reported')
     parser.add_argument('--simulated', action='store_true')

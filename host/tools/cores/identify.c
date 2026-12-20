@@ -9,7 +9,7 @@
 
 #define ID_MAX_BODIES 64
 #define ID_MAX_JOINTS 64
-#define ID_MAX_CAPS   96
+#define ID_MAX_CAPS   96 /* of each, at most */
 #define ID_MAX_CHAIN  32
 #define ID_LANES      8
 

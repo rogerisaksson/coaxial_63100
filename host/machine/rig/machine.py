@@ -17,6 +17,7 @@ import math
 import time
 
 from machine import libm
+from machine.rig import links
 from machine.rig.alarms import Alarms
 from machine.rig.controller import Feedback
 from machine.errors import MachineError
@@ -163,7 +164,7 @@ class Machine:
         self.alarms = Alarms(self.limits)
 
     @classmethod
-    def discover(cls, type, port='COM4', execution_mode=HARDWARE, **kw):
+    def discover(cls, type, port=links.PORT, execution_mode=HARDWARE, **kw):
         """Every board on every bus (`Nodes.discover`), the type over them; VIRTUAL: the
         type's own actuators, no board (`machine.rig.virtual`); DYNAMIC: each a drive on a body with
         mass (`machine.world.physics`)."""

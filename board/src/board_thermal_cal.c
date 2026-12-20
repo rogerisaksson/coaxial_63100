@@ -5,6 +5,7 @@
 #include <stddef.h>
 #include <string.h>
 
+/* The greatest a record's field may hold: past any of its units, short of what a float loses whole. */
 #define CAL_FINITE_CAP_F 2.0e6f
 
 static bool signed_cal(float x)

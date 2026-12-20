@@ -31,6 +31,7 @@ CAD_FILES = tuple(f'host/tools/render/face_{k}.py' for k in (
     'honeycomb', 'contours', 'ray', 'hull', 'carve', 'cranium', 'laid', 'built', 'audit', 'converge', 'prints',
 ))
 
+#: Each part's flat colour in an id picture, far from every other's.
 PART_IDS = {
     'forehead-diamond': (248, 52, 52), 'forehead-wings': (52, 248, 52), 'face-brows': (52, 88, 248),
     'face-inner-cheeks': (248, 232, 52), 'face-outer-cheeks': (248, 52, 232), 'face-nose': (52, 240, 240),
@@ -45,6 +46,7 @@ FRONT_FACE_PARTS = frozenset((
     'forehead-diamond', 'forehead-wings', 'face-brows', 'face-inner-cheeks',
     'face-outer-cheeks', 'face-nose', 'face-oled-mouth', 'jaw-chin-cap',
 ))
+#: The colours a part's rim is painted in, told from its face by them.
 RIM_COLOURS = frozenset((
     fh.FRAME_VOID, fh.BOLT_SOCK, fh.BOLT_RIM, fh.BAFFLE_DARK,
     fh.CRANIUM_RIM, fh.PANEL_RIM, fh.AMBER_DARK, (152, 156, 166), (136, 86, 28), (128, 132, 142),

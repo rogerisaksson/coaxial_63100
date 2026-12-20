@@ -11,6 +11,7 @@ from rich.console import Group
 from rich.panel import Panel
 from rich.text import Text
 
+from machine.rig import links
 from terminal import compiling
 from terminal.compiling import SPIN, SPIN_HZ
 from terminal import fusta_link
@@ -377,7 +378,7 @@ def _parse_args(argv):
     parser.add_argument('--open', choices=sorted(OPEN), default=None, help='open on a second question')
     args = parser.parse_args(argv)
     if args.fusta is None:
-        args.fusta = 'localhost' if args.frames else fusta_link.current()
+        args.fusta = links.LOCALHOST if args.frames else fusta_link.current()
     return args
 
 

@@ -20,6 +20,7 @@ from terminal.views.rotor.motions import LOAD_PEAK_A
 #: beside the bar is the watts, undistorted.
 WATTS_SCALE = 2000.0
 
+#: The watts half the bar shows.
 WATTS_MID = 500.0
 
 #: Where the headroom gauge stops being green. The scale's own, not the

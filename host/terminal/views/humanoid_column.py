@@ -17,6 +17,7 @@ from terminal.ui.stage import hud
 #: A drive's power drawn to its peak torque at this speed, rad/s.
 RAD_S = 4.0
 
+#: The balance and stability shown while a stunt or a transfer runs: near whole, half in a controlled fall.
 _STUNT_BAL = dict.fromkeys(
     frozenset(sprung.STUNT_PHASES) | {'sit_chair', 'lie_bed', 'lie_floor', 'lean', 'parry_shove', 'catch', 'restore'},
     (0.95, 0.95))

@@ -15,6 +15,7 @@ from coaxial_mcp.schema import TOOLS
 from coaxial_mcp.tools import HANDLERS
 from coaxial.errors import RigError
 from machine.errors import MachineError
+from machine.rig import links
 
 SERVER_NAME = 'coaxial-63100'
 
@@ -56,7 +57,7 @@ def build(session, level=detailmod.FULL):
     return server
 
 
-async def serve(port='COM4', baud=115200, unit=1, level=detailmod.FULL,
+async def serve(port=links.PORT, baud=links.BAUD, unit=1, level=detailmod.FULL,
                 simulated=False):
     session, found = open_session(port, baud, unit, simulated=simulated)
     # stderr, not stdout: stdout is the JSON-RPC pipe.
@@ -74,7 +75,7 @@ async def serve(port='COM4', baud=115200, unit=1, level=detailmod.FULL,
 def main(argv=None):
 
     parser = argparse.ArgumentParser(prog='python -m coaxial_mcp')
-    parser.add_argument('--port', default='COM4')
+    parser.add_argument('--port', default=links.PORT)
     parser.add_argument('--simulated', dest='simulated', action='store_const',
                         const=True, default=False,
                         help='serve a stand-in board instead of opening the '
@@ -84,7 +85,7 @@ def main(argv=None):
                         const=None,
                         help='probe --port first and fall back to the '
                              'stand-in only if nothing answers')
-    parser.add_argument('--baud', type=int, default=115200)
+    parser.add_argument('--baud', type=int, default=links.BAUD)
     parser.add_argument('--unit', type=int, default=1)
     parser.add_argument('--detail', default=detailmod.FULL,
                         choices=detailmod.LEVELS,

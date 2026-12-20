@@ -22,6 +22,9 @@ from tools.emu import protocol_emulator
 from tools.emu.probes import renode_cores, split
 from tools.emu.protocol_emulator import BODIES
 
+#: The head of an emulated board's URL, its query after.
+EMULATOR = 'emulator://?'
+
 #: Joint names differing between `SIMULATED_BUSES` labels and `figure.JOINTS`.
 _JOINT_NAMES = {'pelvis': 'spine'}
 _CLOSE_BOARD_SHARE = 0.45
@@ -41,7 +44,7 @@ def limb_url(port, bus):
     """The Renode URL of the robot's bus `bus` (a label of `coaxial.simulated.link`'s fleet): its boards in the
     body's world for it at the line's error rate, what `port` asks laid over that."""
     asked = dict(urllib.parse.parse_qsl(urllib.parse.urlsplit(str(port)).query))
-    return 'emulator://?' + urllib.parse.urlencode(
+    return EMULATOR + urllib.parse.urlencode(
         {'limb': bus, 'nodes': len(SIMULATED_BUSES[bus][1]), 'world': BODIES['humanoid'][bus],
          'ber': edge.LINE_BER, **asked})
 
@@ -56,7 +59,7 @@ def limb_urls(port, bus, cores=None, count=None):
     groups = split(n_boards, n_boards if cores is None else max(1, int(cores)))
     out = []
     for first, nodes in groups:
-        url = 'emulator://?' + urllib.parse.urlencode(
+        url = EMULATOR + urllib.parse.urlencode(
             {'limb': bus, 'nodes': nodes, 'first': first, 'world': BODIES['humanoid'][bus],
              'ber': edge.LINE_BER, **asked})
         out.extend([url] * nodes)

@@ -9,6 +9,7 @@ import serial.tools.list_ports
 
 from coaxial.devices import board
 from coaxial.errors import LINK_FAULTS
+from machine.rig import links
 
 # STMicroelectronics.
 ST_VID = 0x0483
@@ -37,7 +38,7 @@ def kind_of(device):
     return SERIAL
 
 
-def discover(preferred=None, baud=115200, unit=1, only=None):
+def discover(preferred=None, baud=links.BAUD, unit=1, only=None):
     """`(device, kind)` of the first port this board answers on, or `(None,
     None)`.
     """
@@ -54,7 +55,7 @@ def discover(preferred=None, baud=115200, unit=1, only=None):
     return None, None
 
 
-def probe(candidate, baud=115200, unit=1):
+def probe(candidate, baud=links.BAUD, unit=1):
     """True if this board answers on `candidate`."""
     try:
         boards = board.connect([(unit, baud, candidate)], spawn_broker=False)
@@ -65,7 +66,7 @@ def probe(candidate, baud=115200, unit=1):
     return True
 
 
-def port_state(candidate, baud=115200, unit=1):
+def port_state(candidate, baud=links.BAUD, unit=1):
     """Why this port is not answering, not just that it is not."""
     try:
         handle = serial.Serial(candidate, baud, timeout=0.1)
@@ -78,7 +79,7 @@ def port_state(candidate, baud=115200, unit=1):
     return ANSWERED if probe(candidate, baud, unit) else SILENT
 
 
-def find(preferred=None, baud=115200, unit=1, ports=None):
+def find(preferred=None, baud=links.BAUD, unit=1, ports=None):
     """The first port that answers as this board, `preferred` tried first if
     Windows even lists it - or None if nothing did.
     """

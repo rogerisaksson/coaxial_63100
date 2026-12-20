@@ -102,7 +102,7 @@ def probe_robust_task(task, probe_one):
                 'qar_pp': r['ankles']['left_ankle_roll']['q_pp'],
                 'margins': {'walk_roll': round((roll - 4.0) / 1.0, 4), 'walk_bnc': round((10 - bnc) / 10.0, 4)}}
     if task == 'r5_101':
-        with open(os.path.join(HOST, 'lisp', 'humanoid', 'examples.lisp'), encoding='utf-8') as f:
+        with open(mechatronics.EXAMPLES, encoding='utf-8') as f:
             text = f.read()
         plan = sim_ortho.planned(['#101@1', '#102@3', '#103@6'], text)
         went = sim_ortho.went(plan, to=5.8)

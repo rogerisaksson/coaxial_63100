@@ -31,6 +31,7 @@ import sys
 
 from tools import HOST
 
+#: The tile's side, dots, the Gaussian that tells a void from a cluster, dots, and the draw's seed.
 SIZE = 64
 SIGMA = 1.9
 SEED = 7

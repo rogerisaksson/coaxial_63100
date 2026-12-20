@@ -5,6 +5,8 @@
 #include <math.h>
 #include <string.h>
 
+/* The converter's codes; the A1335's status and field at rest; the analogue front end as fitted: its rails, V, its
+   shunt's volts an ampere, its dividers, ohm, its NTC's beta, K, and its die's diode, V at 30 C and V a kelvin. */
 #define PARTS_FULL_CODE 65535.0
 #define PARTS_CODES     65536.0
 #define A1335_STA       0x8003U
@@ -185,6 +187,7 @@ uint32_t world_afe_code(world_afe_t *a, world_pin_t pin)
 
 /* ---- Allegro A1335 ------------------------------------------------------------------ */
 
+/* The A1335's 20-bit word, its fields and registers, and the magnet's field as fitted, gauss. */
 #define A1335_WORDS         4U
 #define A1335_WORD_BITS     5U
 #define A1335_WORD_MASK     0x1FU

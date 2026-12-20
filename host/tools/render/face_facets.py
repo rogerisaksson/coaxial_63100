@@ -305,6 +305,7 @@ def porcelain_split_normals(raw, cols, crease_default, rw_mod, wh_crease=3.5):
     return out
 
 
+#: The eye's lines in the front picture, pixels: the lashes' upper and lower edges, then the cheeks' arcs along them.
 EYE_LASH_CURVES = (
     (((379.6, 535.1), (370.6, 514.4), (358.3, 495.8), (343.4, 483.3), (326.4, 474.6), (305.8, 471.0), (286.4, 472.3), (267.9, 477.0), (250.5, 487.0), (241.5, 498.5), (233.0, 505.4),),
      ((379.6, 535.1), (368.8, 518.3), (356.2, 502.5), (341.6, 490.5), (326.0, 482.7), (303.0, 479.0), (289.8, 480.3), (268.9, 486.4), (254.5, 494.0), (242.9, 502.4), (233.0, 505.4),), -0.3, -0.9),

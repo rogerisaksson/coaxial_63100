@@ -18,6 +18,7 @@ from coaxial.comm.broker_client import (
 )
 from coaxial.comm.transport import Transport, hand_to_binary
 from coaxial.errors import NoReplyError, RigError
+from machine.rig import links
 
 #: Where the broker says what it is serving, so a client can name the port it
 #: ended up on rather than guessing. Beside the session snapshot, and removed
@@ -434,7 +435,7 @@ def detach_daemon(proc):
         threading.Thread(target=proc.wait, daemon=True).start()
 
 
-def spawn(port, baud=115200, wait=8.0):
+def spawn(port, baud=links.BAUD, wait=8.0):
     """Start a broker for `port` in its own process. True if it came up."""
 
     script = os.path.join(ROOT, 'tools', 'target', 'session.py')
@@ -484,7 +485,7 @@ def _stopped(proc):
         proc.wait()
 
 
-def serve(port, baud=115200, address=(HOST, PORT), transport=None,
+def serve(port, baud=links.BAUD, address=(HOST, PORT), transport=None,
           until_idle=True, linger=45.0, where=None):
     """Own the port and answer for it until interrupted, saying so in the
     address file `where` (None: WHERE, read at the call).

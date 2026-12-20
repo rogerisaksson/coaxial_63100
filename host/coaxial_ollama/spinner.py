@@ -1,6 +1,7 @@
 """The prompt line: a bookend group, the board name, and what it is on."""
 import threading
 
+#: The spinner's step, s.
 TICK = 0.12
 
 ROBOT = '\U0001F916'                     # "U+1F916"

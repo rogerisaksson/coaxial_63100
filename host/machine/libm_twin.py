@@ -23,6 +23,8 @@ import numpy as np
 
 from machine import libm_tables as T
 
+#: 1.5 * 2^52, adding which rounds to an integer; Veltkamp's 2^27 + 1, which splits a double; where the reduction is the
+#: far one.
 MAGIC = 6755399441055744.0
 SPLIT = 134217729.0
 FAR = ldexp(1.0, 22)

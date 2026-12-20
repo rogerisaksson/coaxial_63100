@@ -21,6 +21,10 @@ import sys
 import time
 
 from coaxial_ollama import daemon
+from machine.rig import links
+
+#: The tool that asks each port whether the board is there.
+FIND_BOARD = os.path.join('tools', 'target', 'find_board.py')
 
 HOST = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 #: The tag this bench was built on, where the machine cannot be measured.
@@ -50,7 +54,7 @@ def options(argv):
     parser.add_argument('--prefer', choices=('speed', 'capability'), default='speed',
                         help="the automatic choice: the largest model the card holds whole, or a larger one spilling "
                              "onto the CPU (about five times slower a token)")
-    parser.add_argument('--port', default='COM4', help="the board's port")
+    parser.add_argument('--port', default=links.PORT, help="the board's port")
     parser.add_argument('--autodetect-comport', action='store_true',
                         help='--port first, then every debug probe, then every other port, each asked a round trip')
     parser.add_argument('--simulated', action='store_true', help='coaxial.simulated: no cable, values invented')
@@ -191,7 +195,7 @@ def found(preferred, listed):
     """The port the board answers on: `preferred` first where listed, then every debug probe, then the rest, each
     asked find_board.py's round trip - the one dbg.py's own open makes; None where none answers."""
     kinds = {}
-    for line in in_host(os.path.join('tools', 'target', 'find_board.py'), '--kinds',
+    for line in in_host(FIND_BOARD, '--kinds',
                         capture_output=True, text=True).stdout.splitlines():
         bits = line.split()
         kinds.update({bits[0]: bits[1]} if len(bits) >= 2 else {})
@@ -201,7 +205,7 @@ def found(preferred, listed):
         what = kinds.get(port, 'serial')
         say('wait', 'autodetect', 'trying %s (%s)...' % (port, what))
         try:
-            if in_host(os.path.join('tools', 'target', 'find_board.py'), '--probe', port, capture_output=True,
+            if in_host(FIND_BOARD, '--probe', port, capture_output=True,
                        timeout=PROBE_S).returncode == 0:
                 say('ok', 'autodetect', '%s answered (%s)' % (port, what))
                 return port

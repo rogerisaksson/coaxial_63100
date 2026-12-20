@@ -17,6 +17,7 @@ from coaxial.simulated import SimulatedSession
 from coaxial_mcp import detail, render
 from coaxial_ollama.debug import Chat, printable
 from coaxial_ollama.words import PROMPT
+from machine.rig import links
 
 
 # Two numbers, because the modes want opposite things.
@@ -88,7 +89,7 @@ def _model_arguments(parser):
                         help="ollama tag, or 'auto' to pick one from this"
                              " host's cores, RAM and VRAM - see"
                              " coaxial_ollama/capability.py")
-    parser.add_argument('--ollama-host', default='http://127.0.0.1:11434')
+    parser.add_argument('--ollama-host', default=links.OLLAMA)
     parser.add_argument('--allow-remote', action='store_true',
                         help='permit a cloud tag or a remote daemon; off by'
                              ' default, because the question carries the board'
@@ -147,12 +148,12 @@ def _turn_arguments(parser):
 
 def _board_arguments(parser):
     """Which board, or no board, or an invented one."""
-    parser.add_argument('--port', default='COM4',
+    parser.add_argument('--port', default=links.PORT,
                         help='tried first. If it is silent the debug '
                              'probe is looked for, then every other '
                              'port, then a simulated board - the '
                              'prompt tag says which answered')
-    parser.add_argument('--baud', type=int, default=115200)
+    parser.add_argument('--baud', type=int, default=links.BAUD)
     parser.add_argument('--unit', type=int, default=1)
     board_mode = parser.add_mutually_exclusive_group()
     board_mode.add_argument('--no-board', action='store_true',

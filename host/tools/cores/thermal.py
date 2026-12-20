@@ -45,6 +45,7 @@ LIMIT_C, BOARD_LIMIT_C, _STATOR_C, WINDING_LIMIT_C = (float(c) for c in _STAGE['
 LEG_LIMIT_C = float(_STAGE['tj_max_c'])
 THROTTLE_AT, LOOKAHEAD_S = 0.90, 2.0
 
+#: The room the harness's board starts in, C.
 AMBIENT = 20.0
 
 #: The nodes a current clamp cannot cool: `soa_undriven_mask` in the

@@ -23,6 +23,7 @@ from contextlib import suppress
 
 from coaxial import Coaxial63100
 from coaxial.errors import RigError
+from machine.rig import links
 
 PHASES = ('U', 'V', 'W')
 STOP_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)),
@@ -31,7 +32,7 @@ STOP_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)),
 
 def main():
     p = argparse.ArgumentParser(description=__doc__)
-    p.add_argument('--port', default='COM4')
+    p.add_argument('--port', default=links.PORT)
     p.add_argument('-d', '--duty', type=float, default=0.5)
     p.add_argument('-s', '--seconds', type=float, default=60.0)
     p.add_argument('-P', '--phases', default='U,V,W')

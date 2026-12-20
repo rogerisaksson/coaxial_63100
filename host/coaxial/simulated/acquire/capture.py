@@ -9,6 +9,8 @@ class SimulatedCapture(Ring):
     """The measurement ring, without measurements."""
 
     DEPTH = 1024
+    #: The stand-in's samples: cycles between two, the phases' and the bus's codes and their scatter, the angle's word and
+    #: the IMU's.
     STEP_TICKS_LO, STEP_TICKS_HI = 9000, 10000
     PHASE_BASE, PHASE_JITTER = (1400, -9020, -650, 1385), 60
     ANGLE_SAMPLE, IMU_JITTER = (24442, 8, 32, 0), 16384

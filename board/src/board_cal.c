@@ -20,6 +20,7 @@
 
 #define CAL_FLOOR_AT offsetof(board_cal_t, soa_margin_floor_ppm)
 #define CAL_APP_AT   offsetof(board_cal_t, thermal_app)
+/* The rates a record may ask of a port, baud; none between them is refused. */
 #define CAL_BAUD_MIN 9600U
 #define CAL_BAUD_MAX 921600U
 

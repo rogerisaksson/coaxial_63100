@@ -18,7 +18,7 @@ import re
 
 import numpy as np
 
-from tools.cores import trace
+from tools.cores import build, trace
 from tools.cores.trace import Traced, Untraced
 
 #: The robot's body's own scratch a MuJoCo call writes into (`machine.stack.wbc.Body`).
@@ -233,7 +233,7 @@ def prototype(name):
 @functools.lru_cache(maxsize=None)
 def _prototypes():
     import mujoco
-    found = glob.glob(os.path.join(os.path.dirname(mujoco.__file__), 'include', '**', 'mujoco.h'), recursive=True)
+    found = glob.glob(os.path.join(os.path.dirname(mujoco.__file__), 'include', '**', build.MUJOCO_H), recursive=True)
     if not found:
         raise Untraced('no mujoco.h beside mujoco')
     with open(found[0], encoding='utf-8') as f:
@@ -248,7 +248,7 @@ def _prototypes():
 def library():
     import mujoco
     here = os.path.dirname(mujoco.__file__)
-    found = [p for pattern in ('mujoco.dll', 'libmujoco.so*', 'libmujoco*.dylib')
+    found = [p for pattern in (build.MUJOCO_DLL, 'libmujoco.so*', 'libmujoco*.dylib')
              for p in sorted(glob.glob(os.path.join(here, pattern)))]
     if not found:
         raise Untraced('no MuJoCo library beside mujoco')

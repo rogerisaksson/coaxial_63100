@@ -50,13 +50,15 @@ CHATTER = True
 #: The motif's two light sources, wet asphalt between (Blade Runner).
 NEON = 44
 
+#: The street lamps' orange, the palette's number.
 SODIUM = 214
 
 #: Inline-label ash - the same 66 the theme's `label` style uses, so a
 #: tinted string beside a hud row reads as one voice. 242 stays for the
 #: gauge rails and key hints, where receding further is the point.
-ASH = 242
+ASH = ansi.ASH
 
+#: The theme's label ink, the palette's number.
 LABEL = 66
 
 _SGR = re.compile(chr(27) + r'\[[0-9;]*m')

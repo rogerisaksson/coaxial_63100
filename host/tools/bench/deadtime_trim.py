@@ -38,6 +38,7 @@ import time
 from coaxial import Coaxial63100
 from coaxial.devices import scaling
 from coaxial.model import thermal
+from machine.rig import links
 from terminal.ui.screen import say, steady
 from terminal.views.session.state import SETTLE_S  # the board's own settle
 
@@ -110,7 +111,7 @@ def step(rig, params, nanoseconds, skew, seconds, every, legs):
 
 def main():
     p = argparse.ArgumentParser(description=(__doc__ or '').splitlines()[0])
-    p.add_argument('--port', default='COM4')
+    p.add_argument('--port', default=links.PORT)
     p.add_argument('--from', dest='high', type=float, default=46.0)
     p.add_argument('--to', dest='low', type=float, default=26.0)
     p.add_argument('--step', type=float, default=4.0)

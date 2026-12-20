@@ -2,6 +2,7 @@
 from terminal.loader import call, common
 
 HEADLINE, KEY, WHAT = 'METER BRIDGE', 'M', 'metered channels'
+#: The page's place in the menu, and its name.
 ORDER, NAME = 40, 'adc'
 
 

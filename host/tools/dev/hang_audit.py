@@ -30,6 +30,9 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspa
 from tools import HOST
 from tools.dev import hang_static, hang_watchdog as _hw
 
+#: The library's own module: a lock it makes for itself is left as it is.
+LOCKS = 'threading.py'
+
 DEFAULT_LOCKDEP_SUITES, DEFAULT_TSAN_SUITES = _hw.DEFAULT_LOCKDEP_SUITES, _hw.DEFAULT_TSAN_SUITES
 watch_command, run_watchdog = _hw.watch_command, _hw.run_watchdog
 check_pytest_timeout, run_c_tsan = _hw.check_pytest_timeout, _hw.run_c_tsan
@@ -46,7 +49,7 @@ def _ha_callsite(skip=2):
     frame = sys._getframe(skip)
     while frame is not None:
         base = os.path.basename(frame.f_code.co_filename)
-        if base not in ('hang_audit.py', 'threading.py'):
+        if base not in (os.path.basename(__file__), LOCKS):
             return '%s:%d@%d' % (base, frame.f_lineno, frame.f_lasti)
         frame = frame.f_back
     return 'unknown:0@0'
@@ -197,14 +200,14 @@ def lockdep_guard(strict=False):
 
     def _make_lock(name=None):
         caller = sys._getframe(1)
-        if name is None and os.path.basename(caller.f_code.co_filename) == 'threading.py':
+        if name is None and os.path.basename(caller.f_code.co_filename) == LOCKS:
             return orig_lock()
         cls = name or ('Lock@%s' % _ha_callsite(skip=1))
         return _TrackedLock(orig_lock(), dep, cls, reentrant=False)
 
     def _make_rlock(name=None):
         caller = sys._getframe(1)
-        if name is None and os.path.basename(caller.f_code.co_filename) == 'threading.py':
+        if name is None and os.path.basename(caller.f_code.co_filename) == LOCKS:
             return orig_rlock()
         cls = name or ('RLock@%s' % _ha_callsite(skip=1))
         return _TrackedRLock(orig_rlock(), dep, cls, reentrant=True)

@@ -9,6 +9,8 @@ from machine.body import figure
 from machine.errors import MachineError
 from machine.world.chair import CHAIR_SEAT, CHAIR_SEAT_H, chair
 
+#: The floor's props, m, kg and friction: the hole and the sill, deep or high and long; the slick; the rug; the slab's
+#: start, seam and end, and the depth a prop is parked at.
 HOLE_M, HOLE_LONG_M, SILL_M, SILL_LONG_M = 0.10, 0.40, 0.035, 0.04
 SLIP_LONG_M, SLIP_FRICTION = 0.5, 0.06
 RUG_LONG_M, RUG_M, RUG_KG, RUG_FRICTION = 0.9, 0.01, 1.5, 0.55
@@ -265,6 +267,7 @@ def _place_slope(world, kind, at, heading, top):
     world.data.mocap_pos[k_ramp], world.data.mocap_quat[k_ramp] = ramp_at, q
 
 
+#: A prop's body, its place ahead and up, m.
 _SIMPLE_PROPS = {
     'sill': ('sill', 0.0, 0.0), 'slip': ('slip', 0.0, 0.0), 'chair': ('chair', 0.0, 0.0),
     'wall': ('wall', 1.2, 0.0), 'tree': ('tree', 1.5, 0.0),

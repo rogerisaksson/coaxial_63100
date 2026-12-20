@@ -61,11 +61,12 @@ def soles(world, feet):
 
 def looped(case):
     """(g, a pass - what ended the walk or None -, the walk's last second) of a case on the robot's latent loop."""
+    from machine.body import mechatronics
     from machine.errors import MachineError
     from machine.process import sprung
     from tools.sim import ortho as run
     if case == 'texts':
-        with open(os.path.join(HOST, 'lisp', 'humanoid', 'examples.lisp'), encoding='utf-8') as f:
+        with open(mechatronics.EXAMPLES, encoding='utf-8') as f:
             plan = run.planned(list(TEXTS), f.read())
     else:
         plan = run.planned(['%s@%g' % entry for entry in sprung.WALK])

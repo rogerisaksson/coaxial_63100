@@ -9,6 +9,8 @@ import urllib.request
 from .client import OllamaError, is_cloud, is_local
 from .spinner import _vt
 
+from machine.rig import links
+
 #: The bar's cells, in braille as the rest of the tree draws: a full cell,
 #: the left column alone for the half step, and the bottom row for what is
 #: still to come - the thermometer tube's grey dots. Half-cell resolution,
@@ -25,7 +27,7 @@ STEP_PERCENT = 5
 #: read, not the whole download - a layer that stalls for ten minutes is a
 #: dead link, and one that takes an hour at a steady rate is a big model.
 TIMEOUT_S = 600.0
-DEFAULT_HOST = 'http://127.0.0.1:11434'
+DEFAULT_HOST = links.OLLAMA
 
 _COLOUR = {'ok': '\x1b[32m', 'wait': '\x1b[36m', 'warn': '\x1b[33m',
            'fail': '\x1b[31m'}

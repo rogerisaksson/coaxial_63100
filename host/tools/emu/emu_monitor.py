@@ -10,6 +10,7 @@ import threading
 import time
 
 from coaxial.devices.boot import BOOT_BAUD, HAND_AT, HAND_MAGIC
+from machine.rig import links
 from tools import REPO
 from tools.emu import world as worlds
 from tools.emu.models import WORK, one_source
@@ -391,7 +392,7 @@ def said(emu):
 
 def send_command(emu, text):
     if emu.monitor_socket is None:
-        sock = socket.create_connection(('127.0.0.1', emu.monitor), timeout=2.0)
+        sock = socket.create_connection((links.LOOPBACK, emu.monitor), timeout=2.0)
         try:
             sock.settimeout(0.1)
             heard_quiet(sock, 0.5, 10.0)

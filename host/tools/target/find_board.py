@@ -24,6 +24,7 @@ import sys
 
 from coaxial.comm.ports import (ANSWERED, discover, find, kinds, list_ports,
                                 port_state, probe)
+from machine.rig import links
 
 
 def _text(out):
@@ -111,7 +112,7 @@ def main(argv=None):
                         help='with --find, try this one first')
     parser.add_argument('--power', action='store_true',
                         help='target voltage over SWD, via the ST-Link')
-    parser.add_argument('--baud', type=int, default=115200)
+    parser.add_argument('--baud', type=int, default=links.BAUD)
     parser.add_argument('--unit', type=int, default=1)
     args = parser.parse_args(argv)
 

@@ -39,6 +39,8 @@ from tools.sim import ortho as sim_ortho
 MODULES = {'stride': stride, 'poise': poise, 'impedance': impedance, 'modal': modal, 'latent': latent}
 BLOCKS = {'z': ortho.Z, 'k': ortho.K, 'd': ortho.D, 'amp': ortho.AMP, 'phase': ortho.PHASE}
 SCALARS = {'gain': ortho.GAIN, 'hz': ortho.HZ, 'zmp': ortho.ZMP, 'yaw': ortho.YAW}
+#: A row's header fields: the column and its scale; a run's commit, GB, its longest, s, and the batons, the machine's
+#: where none.
 HEADERS = {'id': (0, 1.0), 'at': (1, 1e3), 'blend': (2, 1e3), 'flags': (3, 1.0)}
 RUN_GB, RUN_S, BATONS = 1.2, 300.0, None
 LOG = os.path.join(REPO, 'build', 'ballistic.jsonl')

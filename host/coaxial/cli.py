@@ -5,6 +5,7 @@ import sys
 from coaxial.devices.board import connect, disconnect
 from coaxial.errors import RigError
 from coaxial.devices.gpio import reserved_reason
+from machine.rig import links
 
 
 def cmd_version(board, args):
@@ -109,8 +110,8 @@ def main(argv=None):
                                      description=(__doc__ or '').splitlines()[0])
     parser.add_argument('command', choices=sorted(COMMANDS) + ['all'])
     parser.add_argument('args', nargs='*')
-    parser.add_argument('--port', default='COM4')
-    parser.add_argument('--baud', type=int, default=115200)
+    parser.add_argument('--port', default=links.PORT)
+    parser.add_argument('--baud', type=int, default=links.BAUD)
     parser.add_argument('--unit', type=int, default=1)
     parser.add_argument('--keep', action='store_true',
                         help='leave the board in binary mode')

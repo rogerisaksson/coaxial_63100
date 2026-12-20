@@ -26,6 +26,7 @@ def _cap_dict(store, keep=()):
             break
         del store[victim]
 
+#: The modes' places in the latent table, and the spans a mutation draws in: shares, the pull-in's s.
 _MODE_INDEX = {
     'axial': 0, 'lateral': 1, 'drive': 2, 'pitch': 3, 'sagittal': 4, 'lift': 5,
     'width': 6, 'list': 7, 'turn': 8, 'arms': 9, 'rock': 10, 'reach': 11, 'elbows': 12,

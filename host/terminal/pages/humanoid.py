@@ -2,6 +2,7 @@
 from terminal.loader import call, common
 
 HEADLINE, KEY, WHAT = 'HUMANOID', 'H', 'gynoid on virtual actuators'
+#: The page's place in the menu, and its name.
 ORDER, NAME = 65, 'humanoid'
 #: The control system its page lays, compiled behind the front page while it is behind (`terminal.compiling`).
 COMPILED = 'robot'

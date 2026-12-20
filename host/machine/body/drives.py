@@ -78,6 +78,8 @@ STACKS = {kind: tuple(stack) for kind, stack in _BUILD['stacks'].items()}
 _BOX = _LIB['gearboxes'][STACKS['knee'][1]]
 RATIO, BOX_ZETA = _BOX['ratio'], float(_BOX.get('zeta', wave_box(_BOX).zeta))
 BACKLASH_DEG = _BOX['backlash_deg']
+#: What a build's file may state of its drives: the cooling's share, the play read as rigid, a fifth of the gear's where
+#: unsaid, and the winding ahead.
 COOLING = float(_BUILD.get('cooling', 1.0))
 RIGID_PLAY_DEG = float(_BUILD.get('rigid_play_deg', 0.2 * BACKLASH_DEG))
 AHEAD_WIND = float(_BUILD.get('ahead_wind', 0.0))

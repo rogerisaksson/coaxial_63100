@@ -13,6 +13,7 @@ from .tools import TOOLS, Toolbox
 from coaxial.comm.session import Session
 from coaxial.errors import RigError
 from coaxial_mcp import detail
+from machine.rig import links
 
 DEFAULT_MODEL = 'gemma4:12b'
 DEFAULT_ALLOW = 'python'
@@ -26,7 +27,7 @@ def parse(argv):
     source.add_argument('--ask', help='one ad-hoc question, recorded not judged')
 
     parser.add_argument('--model', help='ollama tag; the plan may name one')
-    parser.add_argument('--ollama-host', default='http://127.0.0.1:11434')
+    parser.add_argument('--ollama-host', default=links.OLLAMA)
     parser.add_argument('--allow-remote', action='store_true',
                         help='permit a cloud tag or a daemon on another host;'
                              ' the prompts leave this bench if you do')
@@ -36,8 +37,8 @@ def parse(argv):
     parser.add_argument('--num-ctx', type=int, default=8192)
     parser.add_argument('--temperature', type=float, default=0.0)
 
-    parser.add_argument('--port', default='COM4')
-    parser.add_argument('--baud', type=int, default=115200)
+    parser.add_argument('--port', default=links.PORT)
+    parser.add_argument('--baud', type=int, default=links.BAUD)
     parser.add_argument('--unit', type=int, default=1)
 
     parser.add_argument('--allow', default=DEFAULT_ALLOW,

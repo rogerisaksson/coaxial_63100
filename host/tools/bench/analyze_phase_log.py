@@ -12,6 +12,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspa
 
 from tools.sim import tabular
 
+#: The converter's reference, V, its codes, and the bus's divider, ohm.
 VREF   = 3.3
 N_SE   = 65536.0          # single-ended: 0..65535, 0 = 0 V
 N_DIFF = 32768.0          # differential: offset binary, code already centred

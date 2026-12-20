@@ -7,10 +7,11 @@ from contextlib import suppress
 
 from coaxial import errors
 from coaxial.comm.hostclock import WALL
+from machine.rig import links
 
 #: Loopback only. The board is a bench instrument on somebody's desk, and a
 #: broker on 0.0.0.0 is that desk's power stage on the network.
-HOST = '127.0.0.1'
+HOST = links.LOOPBACK
 PORT = 8763
 CONNECT_S = 1.0
 

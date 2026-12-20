@@ -555,6 +555,7 @@ void stand_sto_init(world_sto_t *mem)
   world_sto_init(mem);
 }
 
+/* The keepalive's edges a second, and the FAULTOUT level read as high, V. */
 #define STO_PUMP_EDGES_HZ   200000.0f
 #define STO_FAULTOUT_HIGH_V 1.6f
 

@@ -11,6 +11,7 @@
 #include <math.h>
 #include <string.h>
 
+/* m/s2, machine/library/world.toml's g_m_s2, till a world's file states its own. */
 #define EMU_DEFAULT_GRAVITY 9.81f
 
 void    emu_world_reset(int motors);

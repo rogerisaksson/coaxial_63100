@@ -28,6 +28,7 @@ from contextlib import suppress
 from coaxial import Coaxial63100
 from coaxial.errors import RigError
 from coaxial.model import inverter
+from machine.rig import links
 from tools.bench.switch import PHASES
 
 #: Seconds a compare write takes to land, measured 14.9-16.0 ms over the
@@ -75,7 +76,7 @@ SHOWN = ('pwm_enabled', 'sync_armed', 'fault', 'break_bypassed', 'updates',
 
 def main():
     p = argparse.ArgumentParser(description=__doc__)
-    p.add_argument('--port', default='COM4')
+    p.add_argument('--port', default=links.PORT)
     p.add_argument('-d', '--duty', type=float, default=0.02)
     p.add_argument('-H', '--high', default='U', help='the leg that switches')
     p.add_argument('-L', '--low', default='V', help='the leg held low')

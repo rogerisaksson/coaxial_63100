@@ -38,6 +38,9 @@ from tools.dev import power10
 from tools.dev.misra_register import deviated, held as held_elsewhere, marked
 from tools.dev.misra_builds import builds, listed, own, reads, rel
 
+#: The compiler's macros, laid in each tree read; cppcheck's addon under its folder.
+PREDEFINED, ADDON = '.predefined.h', ('addons', 'misra.py')
+
 #: What gcc answers or knows itself and -dM never lists: its feature tests, read as gcc reads them - MuJoCo's
 #: mjplugin.h meets its #error without them -, and ACLE's SME keywords, read as the attributes they are -
 #: `__arm_locally_streaming` was a syntax to cppcheck, and se3's sums read short of their end.
@@ -80,8 +83,8 @@ def tool():
     if exe is None:
         return None, None, None
     top = os.path.dirname(os.path.realpath(exe))
-    found = [p for p in (os.path.join(top, '..', 'share', 'cppcheck', 'addons', 'misra.py'),
-                         os.path.join(top, 'addons', 'misra.py'), '/usr/share/cppcheck/addons/misra.py')
+    found = [p for p in (os.path.join(top, '..', 'share', 'cppcheck', *ADDON), os.path.join(top, *ADDON),
+                         os.path.join('/usr', 'share', 'cppcheck', *ADDON))
              if os.path.isfile(p)]
     said = subprocess.run([exe, '--version'], capture_output=True, text=True).stdout.strip()
     return exe, (os.path.normpath(found[0]) if found else None), said or None
@@ -100,11 +103,11 @@ def _macros(b):
 def _args(b, top, said):
     """cppcheck's arguments for build `b` in the tree laid at `top`: its compiler's macros `said` laid as a header
     cppcheck reads first, the headers it includes first, its defines and folders."""
-    with open(os.path.join(top, '.predefined.h'), 'w', encoding='utf-8', newline='\n') as f:
+    with open(os.path.join(top, PREDEFINED), 'w', encoding='utf-8', newline='\n') as f:
         f.write(said)
     forced = [os.path.join(top, d[len('--include='):]) for d in b.defines if d.startswith('--include=')]
     defines = [d for d in b.defines if not d.startswith('--')]
-    return (['--std=c11', '--platform=' + b.platform, '--include=' + os.path.join(top, '.predefined.h')]
+    return (['--std=c11', '--platform=' + b.platform, '--include=' + os.path.join(top, PREDEFINED)]
             + ['--include=' + p for p in forced] + ['-D' + d for d in defines]
             + [x for i in b.includes if os.path.isdir(os.path.join(top, i)) for x in ('-I', i)])
 

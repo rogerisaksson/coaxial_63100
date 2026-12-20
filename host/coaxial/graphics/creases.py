@@ -63,6 +63,7 @@ OUTLINE_DENSITY = 6.0
 OUTLINE_LEVEL = 0.003
 
 
+#: The triangles of an export whose outline is found exactly, at most: a larger one's is the drawing's.
 OUTLINE_EXACT = 200000
 
 

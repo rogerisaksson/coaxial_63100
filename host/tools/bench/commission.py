@@ -22,6 +22,7 @@ import os
 from coaxial import Coaxial63100
 from coaxial.control.commission import Commissioning
 from coaxial.errors import RigError
+from machine.rig import links
 from machine.rig.modes import HARDWARE, SIMULATED
 
 STEPS = ('afe', 'sample_point', 'offsets', 'gains_afe', 'sign', 'deadtime',
@@ -124,7 +125,7 @@ def supply_line(supply):
 def arguments(argv):
     p = argparse.ArgumentParser(description=__doc__,
                                 formatter_class=argparse.RawDescriptionHelpFormatter)
-    p.add_argument('--port', default='COM4')
+    p.add_argument('--port', default=links.PORT)
     p.add_argument('--simulated', action='store_true')
     p.add_argument('--arm', action='store_true',
                    help='authorise gates.on(bypass_sto=True, ignore_interlock=True)')

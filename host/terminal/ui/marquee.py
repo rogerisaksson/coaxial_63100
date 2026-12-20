@@ -16,6 +16,7 @@ from tools.cores import raster_tty
 #: end so the reader gets a full look before it turns back.
 SLIDE_CPS = 5.0
 
+#: The hold at each end, s.
 SLIDE_HOLD = 1.2
 
 

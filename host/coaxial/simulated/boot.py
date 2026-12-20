@@ -8,6 +8,7 @@ from coaxial.devices.boot import (BLANK_UNIT, CHUNK, HEADER, MAGIC, RECORD_MAX, 
                                   chunks_of)
 from coaxial.errors import CrcError, DeviceStateError, NoReplyError
 
+#: The stand-in's unique id, twelve bytes as the part's.
 UID = bytes(range(0x10, 0x1C))
 TYPE = 1
 
@@ -85,6 +86,7 @@ class SimulatedBoot(BootControl):
             self._state = 1
         self.session = session
 
+    #: The bits of a part's unique id.
     UID_BITS = 96
 
     def who(self, bits=0, prefix=b''):

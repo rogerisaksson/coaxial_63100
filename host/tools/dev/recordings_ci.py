@@ -23,6 +23,9 @@ from terminal.ui import recorder
 from tools import HOST, REPO
 from tools.dev import token_budget
 
+#: How a recording's name ends: the commit it was made at.
+STAMPED = '_%s.csv'
+
 #: The branch the commits land on, dropped after; a staged file the hook stops on, past the budget.
 BRANCH, PAST = 'recordings-ci', os.path.join(HOST, 'tools', 'dev', 'recordings_ci_past.py')
 RESULTS: list = []
@@ -82,7 +85,7 @@ def cases(main_recordings):
     os.makedirs(os.path.join(RECORDINGS, 'sub'), exist_ok=True)
     with open(os.path.join(RECORDINGS, 'sub', 'kept.jsonl'), 'w', encoding='utf-8') as f:
         f.write('{}\n')
-    check('a page recording named with HEAD', page.endswith('_%s.csv' % head[:commit.SHORT]), os.path.basename(page))
+    check('a page recording named with HEAD', page.endswith(STAMPED % head[:commit.SHORT]), os.path.basename(page))
     check("a gate file's metadata carries HEAD", stamped == head, stamped)
     landed, lines = committed('Recordings CI: a commit with recordings in the folder')
     check('with files: the commit lands, all three removed, the folder kept empty',
@@ -91,7 +94,7 @@ def cases(main_recordings):
     after = paged('ci_after')
     new = git('rev-parse', 'HEAD')
     check('a recording after the commit carries the new HEAD', new != head and after.endswith(
-        '_%s.csv' % new[:commit.SHORT]), os.path.basename(after))
+        STAMPED % new[:commit.SHORT]), os.path.basename(after))
     if os.name == 'nt':
         with open(after, encoding='utf-8'):
             landed, lines = committed('Recordings CI: a commit with a recording held open')

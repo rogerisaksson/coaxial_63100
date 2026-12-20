@@ -14,6 +14,7 @@ from machine.process import engrams
 from machine.process.engram_catalog import Engram
 
 CORE_CACHE: dict[str, Any] = {}
+#: The cores kept compiled at most; the probe's surety held and its give, as the standing robot's.
 CORE_CACHE_MAX = 256
 PROBE_SURED_HELD, PROBE_SURED_GIVE = 0.8, 0.2
 

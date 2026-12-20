@@ -213,6 +213,7 @@ class FluxObserver(_BackEmfObserver):
 
     """The rotor angle from the stator flux linkage, stationary frame."""
 
+    #: The corner of the low-pass that stands for the flux integral, rad/s.
     DEFAULT_WC = 20.0
 
     def __init__(self, r, l, wc=DEFAULT_WC):
@@ -248,6 +249,7 @@ class ExtendedStateObserver(_BackEmfObserver):
 
     """The rotor angle from an extended state observer - ADRC's estimator."""
 
+    #: The observer's bandwidth, rad/s.
     DEFAULT_WO = 3000.0
 
     def __init__(self, r, l, wo=DEFAULT_WO):
@@ -317,6 +319,7 @@ class DualFluxObserver(_BackEmfObserver):
 
     """Two flux models correcting each other, with a PLL on the result."""
 
+    #: The crossover between the two models, rad/s, and the correction's integral gain, 1/s2.
     DEFAULT_CROSS, DEFAULT_KI = 200.0, 8000.0
 
     def __init__(self, r, l, lam, cross=DEFAULT_CROSS, kp=DEFAULT_CROSS, ki=DEFAULT_KI):
@@ -353,6 +356,7 @@ class SlidingModeObserver(_BackEmfObserver):
 
     """The rotor angle from a sliding-mode current observer."""
 
+    #: The filter on the switched back-EMF, rad/s.
     DEFAULT_WC = 500.0
 
     def __init__(self, r, l, k, wc=DEFAULT_WC, boundary=0.5):

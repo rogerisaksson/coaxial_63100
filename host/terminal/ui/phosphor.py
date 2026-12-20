@@ -34,6 +34,7 @@ def _sty(r, g, b):
     return Style(color=Color.from_rgb(r, g, b))
 
 
+#: The tube's inks by the profile's name.
 PALETTES = {
     'spinner': {
         'snow': _styles(((22, 32, 35), (28, 41, 45), (36, 52, 57))),
@@ -58,6 +59,7 @@ PALETTES = {
     },
 }
 
+#: The profile chosen and the last jolt: when, long ago at the start, and how hard.
 _STATE = {
     'profile': None,
     'jolt_t': -10.0,

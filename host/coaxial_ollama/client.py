@@ -6,7 +6,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 
-LOOPBACK = ('localhost', '127.0.0.1', '::1')
+from machine.rig import links
 
 # How often to re-ask after ollama's runner crashed, and the first backoff.
 RUNNER_RETRIES = 2
@@ -65,7 +65,7 @@ def out_of_memory(exc):
 def is_local(host):
     """True when this URL can only reach a daemon on this host."""
     parsed = urllib.parse.urlsplit(host)
-    return (parsed.hostname or '') in LOOPBACK
+    return (parsed.hostname or '') in links.LOCAL
 
 
 def is_cloud(model):
@@ -112,7 +112,7 @@ class Model:
 class Ollama(Model):
     """`/api/chat` over urllib. 127.0.0.1, not localhost: localhost tries ::1 first, 2.04 s a
     connect before the daemon's IPv4 answers."""
-    def __init__(self, model, host='http://127.0.0.1:11434', temperature=0.0,
+    def __init__(self, model, host=links.OLLAMA, temperature=0.0,
                  num_ctx=8192, seed=7, timeout=600.0, num_predict=None,
                  think=None, remote_ok=False,
                  keep_alive: 'str | int | None' = '30m',

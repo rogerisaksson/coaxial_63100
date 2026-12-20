@@ -40,6 +40,9 @@ from tools.cores.native_trace import TRACE, make_limbs, track_limbs, traced
 from tools.emu import world as worlds
 from tools.emu.protocol_emulator import BODIES
 
+#: A body's limbs, started once, whichever of its buses is asked.
+BODY_URL = 'native://?body=%s'
+
 SOURCES = fakeboard.SOURCES + [
     os.path.join(REPO, 'board', 'src', name)
     for name in ('board_pwm.c', 'board_pwm_dt.c', 'board_sync.c', 'board_adc.c',
@@ -486,7 +489,7 @@ def limb_for(url):
             from coaxial.simulated.link import bus_nodes
 
             kind = q['body'][0]
-            key = 'native://?body=%s' % kind
+            key = BODY_URL % kind
             if key not in LIMBS:
                 LIMBS[key] = make_limbs(BODIES[kind].items(),
                                          lambda n, w: Limb(len(bus_nodes(n)), w))
@@ -503,7 +506,7 @@ def opened(url):
     """Whether this process has laid the limb `url` names (`limb_for`), asked without waiting on one being laid -
     its libraries building held the terminal's way out 33 s on a board nothing had opened."""
     q = urllib.parse.parse_qs(urllib.parse.urlsplit(url).query)
-    return ('native://?body=%s' % q['body'][0] if 'body' in q else url) in LIMBS
+    return (BODY_URL % q['body'][0] if 'body' in q else url) in LIMBS
 
 
 if 'tools.cores' not in serial.protocol_handler_packages:

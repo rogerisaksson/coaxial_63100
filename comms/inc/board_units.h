@@ -39,6 +39,7 @@
 #define INV_SQRT3_D         0.57735026918962576451
 #define DEG_TO_RAD_D        (3.14159265358979323846 / 180.0)
 #define RAD_TO_DEG_D        (180.0 / 3.14159265358979323846)
+/* A double's layout, the argument under which exp is none, and the factorials of its series. */
 #define DBL_MANT_BITS       52
 #define DBL_BIAS_HALF_D     1024.5
 #define EXP_FLOOR_D         (-700.0)
@@ -50,6 +51,7 @@
 #define ATANH7_D            7.0
 #define ATANH9_D            9.0
 
+/* SI's constants and the materials', the host's motor/constants.py word for word (test_mirrors). */
 #define KELVIN_AT_ZERO_C    273.15f
 #define KELVIN_AT_ZERO_C_D  273.15
 #define STANDARD_GRAVITY_D  9.80665

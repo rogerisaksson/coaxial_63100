@@ -4,6 +4,7 @@ from terminal.loader import call, common
 
 HEADLINE, KEY, WHAT = ('MOTOR CONTROLLER', 'G',
                        'the gate drivers, or the rotor observer')
+#: The page's place in the menu, and its name.
 ORDER, NAME = 50, 'motor'
 ITEMS = ('which half', (
     ('G', 'GATE DRIVERS', 'half bridge control', 'gate_drivers'),

@@ -23,7 +23,9 @@ import urllib.error
 import urllib.request
 from datetime import datetime
 
-API = 'http://127.0.0.1:11434'
+from machine.rig import links
+
+API = links.OLLAMA
 WINDOWS = os.name == 'nt'
 #: What the daemon has to be started with for a long bench session to survive one.
 TUNING = {'LLAMA_ARG_CACHE_RAM': '0', 'LLAMA_ARG_CTX_CHECKPOINTS': '0', 'OLLAMA_MAX_LOADED_MODELS': '1',

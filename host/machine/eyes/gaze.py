@@ -72,6 +72,7 @@ def quat(R):
 
 _EX, _EY, _EZ = float(EYES[0]), float(EYES[1]), float(EYES[2])
 _DOWN_RAD = math.radians(DOWN_DEG)
+#: Under a diagonal's sum a root is taken of: rounding may leave it below zero.
 _QUAT_DIAG_FLOOR = 1e-18
 
 

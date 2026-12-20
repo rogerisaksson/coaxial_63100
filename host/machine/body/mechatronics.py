@@ -32,6 +32,10 @@ LIBRARY, ROBOTS = os.path.join(HERE, 'library'), os.path.join(HERE, 'humanoids')
 #: Every lisp text, out of the package: the robot's own (texts, suite/, kernel/, builds/) and the crafts'.
 LISP = os.path.join(os.path.dirname(HERE), 'lisp')
 HUMANOID, AIRCRAFT = os.path.join(LISP, 'humanoid'), os.path.join(LISP, 'aircraft')
+#: The robot's walk on its modes, and the texts said as examples.
+MOTION, EXAMPLES = os.path.join(HUMANOID, 'motion.lisp'), os.path.join(HUMANOID, 'examples.lisp')
+#: The static solver's modules a build and a craft are both solved by: a source of each compiled table.
+_SOLVER = tuple(os.path.join(HERE, 'solver', m + '.py') for m in ('drivetrain', 'inertia', 'loops', 'contacts'))
 #: Classification schema following the gynoid_<morphology>_<scale> convention:
 #: - gynoid_ectomorph_petite: Small-framed and fine-boned (waif/gamine, < 165 cm); yields an
 #:   extremely low limb moment of inertia, but minimal joint volume forces tendon-driven
@@ -145,11 +149,8 @@ def robot_sources(name=ROBOT):
 def craft_sources(spec: str | None = None):
     """All `.toml` and static solver files governing aircraft and drones (`crafts.toml` + library + solver)."""
     p = os.path.abspath(spec) if spec else os.path.abspath(CRAFTS)
-    solv_dir = os.path.join(HERE, 'solver')
-    return library_sources() + (
-        p, constants.__file__, os.path.join(solv_dir, 'aero.py'), os.path.join(solv_dir, 'drivetrain.py'),
-        os.path.join(solv_dir, 'inertia.py'), os.path.join(solv_dir, 'loops.py'),
-        os.path.join(solv_dir, 'contacts.py'), os.path.join(HERE, 'aircraft', 'solved.py'))
+    return library_sources() + (p, constants.__file__, os.path.join(HERE, 'solver', 'aero.py'), *_SOLVER,
+                                os.path.join(HERE, 'aircraft', 'solved.py'))
 
 
 _BODY_MODS = ('mechatronics', 'figure', 'linkage', 'skeleton', 'structural', 'guards',
@@ -177,13 +178,11 @@ def load_table(name: str = ROBOT) -> dict[str, Any]:
 
 def body_sources(name=ROBOT):
     """All `.toml` and Python solver files governing humanoid `name`'s static body compilation."""
-    body_dir, solv_dir = os.path.join(HERE, 'body'), os.path.join(HERE, 'solver')
+    body_dir = os.path.join(HERE, 'body')
     laid = (os.path.join(HERE, 'world', 'hoses', cache_id(name) + '.toml'),
             os.path.join(body_dir, 'prints', cache_id(name) + '.toml'))
     hose_srcs = tuple(p for p in laid if os.path.isfile(p))
-    py = tuple(os.path.join(body_dir, m + '.py') for m in _BODY_MODS) + (
-        os.path.join(solv_dir, 'drivetrain.py'), os.path.join(solv_dir, 'inertia.py'),
-        os.path.join(solv_dir, 'loops.py'), os.path.join(solv_dir, 'contacts.py'), constants.__file__)
+    py = tuple(os.path.join(body_dir, m + '.py') for m in _BODY_MODS) + (*_SOLVER, constants.__file__)
     return robot_sources(name) + hose_srcs + py
 
 

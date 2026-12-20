@@ -2,6 +2,7 @@
 from terminal.loader import call, common
 
 HEADLINE, KEY, WHAT = 'SYSTEM ATLAS', 'V', '3D tree, the terminal up to the shunts'
+#: The page's place in the menu, and its name.
 ORDER, NAME = 80, 'atlas'
 
 

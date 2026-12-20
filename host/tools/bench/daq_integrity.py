@@ -20,6 +20,7 @@ import sys
 from coaxial import HARDWARE, SIMULATED, Coaxial63100
 from coaxial.acquire import bessel
 from coaxial.errors import RigError
+from machine.rig import links
 
 
 class Report:
@@ -275,7 +276,7 @@ def folded_onto(tone, chain):
 
 def arguments(argv):
     p = argparse.ArgumentParser(description=(__doc__ or '').splitlines()[0])
-    p.add_argument('--port', default='COM4')
+    p.add_argument('--port', default=links.PORT)
     p.add_argument('--simulated', action='store_true')
     p.add_argument('--tone', type=int, default=61, help='in-band tone, Hz')
     p.add_argument('--alias', type=int, default=0,

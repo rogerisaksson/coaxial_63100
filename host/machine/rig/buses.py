@@ -25,6 +25,7 @@ from typing import Any
 from machine.body import heat, peripherals
 from machine.rig import rtu
 from machine.errors import MachineError
+from machine.rig import links
 
 _BUS = peripherals.bus()
 BAUD, TURN_S = _BUS['baud'], _BUS['turn_s']
@@ -46,7 +47,7 @@ FIELDS = (('time', 'd', 1), ('seq', 'q', 1), ('epoch', 'q', 1), ('done', 'q', 'B
 
 ACCEL_S = _BUS['accel_s']
 
-HOST = '127.0.0.1'
+HOST = links.LOOPBACK
 
 #: What a mark keeps of a bus's boards (`tools.sim.replay`: `marked` bumped, each bus keeps its
 #: own; `backed` bumped, each goes back to its mark `back_to`).

@@ -53,6 +53,7 @@ _screen.CHATTER = False     # the boot bar replaced the scroll
 #: stamps give the span that ran.
 RUNS = {'1': 0.001, '2': 0.010, '3': 0.100, '4': 1.000}
 
+#: The steps a duty moves by.
 STEPS = (0.001, 0.005, 0.01, 0.05, 0.10)
 
 #: Legs, in the order the board reports its six gate signals.

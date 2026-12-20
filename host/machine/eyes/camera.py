@@ -213,6 +213,7 @@ class Camera:
     def view(self):
         return self.seen
 
+    #: How long the camera's process may take to end, s.
     CLOSE_WAIT_S = 5.0
 
     def close(self, wait=CLOSE_WAIT_S):

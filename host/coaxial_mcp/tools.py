@@ -19,6 +19,7 @@ from .docs import docs as _docs
 from coaxial_mcp.bus import devices, link
 from coaxial_mcp.names import resolve, split_pin
 from coaxial_mcp.schema import BOARD_INFO_KINDS
+from machine.rig import links
 
 #: What asking an older board for something newer raises: a link fault, no
 #: subsystem or op behind the attribute, no such field in the reply.
@@ -220,7 +221,7 @@ def _open_orientation_window(session):
     tools_dir = os.path.dirname(os.path.abspath(__file__))
     script = os.path.join(os.path.dirname(tools_dir), 'terminal', 'views',
                           'show_orientation.py')
-    port = session.port or 'COM4'
+    port = session.port or links.PORT
 
     if os.name != 'nt':
         return ('a live view needs its own console and this is not Windows - '

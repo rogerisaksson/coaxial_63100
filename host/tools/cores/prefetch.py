@@ -18,6 +18,7 @@ from tools.cores import build
 
 SOURCE = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'prefetch.c')
 FLAGS = ('-O3',) + build.native()
+#: What a pass's warm-up may take of the second-level cache, the code read ahead, and what each part brings there, bytes.
 BUDGET_SHARE = 0.75
 CODE_WINDOW_B = 4096
 OPENBLAS_CAP_B = 2 * 1024 * 1024

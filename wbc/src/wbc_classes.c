@@ -58,6 +58,7 @@ typedef struct
   unsigned char *link;
 } work_t;
 
+/* What a box takes of the scratch: so many of each, and bytes a pair of boxes. */
 #define WBC_CLASSES_DOUBLES 26U
 #define WBC_CLASSES_INTS    9U
 #define WBC_CLASSES_BYTES   19U

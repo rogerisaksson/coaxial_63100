@@ -14,7 +14,6 @@ and fold. A bar is BAR turns. What the robot's body has not - a bearing patch it
 in High-Z - is refused by name.
 """
 import math
-import os
 
 from machine import libm
 from machine.texts import acts, dsp, kernel, maneuver, ortho
@@ -60,7 +59,7 @@ SAT = seated.sat(0.0)
 
 def _sat(name='scoot_floor', phase='sit', mode='mode_pitch_attitude'):
     """The robot's own text's `mode` target in `phase` of `name` (lisp/humanoid/motion.lisp)."""
-    forms = ortho.read(ortho.source(os.path.join(mechatronics.HUMANOID, 'motion.lisp')))
+    forms = ortho.read(ortho.source(mechatronics.MOTION))
     body = next(f for f in forms if isinstance(f, list) and f[:2] == ['defbehavior', name])
     said = next(c for p in body if isinstance(p, list) and p[:2] == ['phase', phase] for c in p if c and c[0] == 'latent_targets')
     return float(next(t[1] for t in said[1:] if t[0] == mode))

@@ -25,6 +25,8 @@ HERE = os.path.abspath(__file__)
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(HERE))))   # run by its path, host/ unknown
 from tools import REPO as ROOT  # noqa: E402
 WINDOWS = os.name == 'nt'
+#: The script that installs what is missing here.
+SETUP = 'setup.ps1' if WINDOWS else './setup.sh'
 LOCAL = os.environ.get('LOCALAPPDATA', os.path.expanduser(os.path.join('~', '.local', 'share')))
 EXTENSIONS = os.path.expanduser(os.path.join('~', '.vscode', 'extensions'))
 #: The bundles a firmware build, a flash and a debug take, each by the program that says it is there.
@@ -116,7 +118,7 @@ def said(dialect, quiet):
     if not quiet:
         lines.append(say('PATH  + ' + (', '.join(what for _f, what in adds) or 'nothing new'), 'DarkGray'))
         if absent:
-            lines.append(say('absent: %s  -> run %s' % (', '.join(absent), 'setup.ps1' if WINDOWS else './setup.sh'),
+            lines.append(say('absent: %s  -> run %s' % (', '.join(absent), SETUP),
                              'Yellow'))
         lines.append(say('commands: ' + ', '.join(COMMANDS), 'DarkGray'))
     return '\n'.join(lines)
@@ -149,7 +151,7 @@ def cube_cmake(argv):
     stopped: each `cube-cmake --build` starts a cube and a cube-cmsis-scanner, and neither exits."""
     exe = shutil.which('cube-cmake') or shutil.which('cmake')
     if exe is None:
-        print('neither cube-cmake nor cmake on PATH: run %s' % ('setup.ps1' if WINDOWS else './setup.sh --firmware'))
+        print('neither cube-cmake nor cmake on PATH: run %s' % (SETUP if WINDOWS else SETUP + ' --firmware'))
         return 1
     before = helpers(HELPERS)
     try:
@@ -196,7 +198,7 @@ def cubemx(argv):
     """The .ioc - the tree's unless one is named - opened in STM32CubeMX."""
     found = cubemx_found()
     if found is None:
-        print('STM32CubeMX is not installed: run %s' % ('setup.ps1' if WINDOWS else './setup.sh'))
+        print('STM32CubeMX is not installed: run %s' % (SETUP))
         return 1
     ioc = os.path.join(ROOT, argv[0] if argv else 'coaxial_63100.ioc')
     if WINDOWS:                                         # the editor started apart: this shell's work is done
@@ -211,7 +213,7 @@ def cubemx_script(argv):
     found = cubemx_found()
     if found is None or not argv:
         print('cubemx-script SCRIPT: STM32CubeMX headless on the script' if found else
-              'STM32CubeMX is not installed: run %s' % ('setup.ps1' if WINDOWS else './setup.sh'))
+              'STM32CubeMX is not installed: run %s' % (SETUP))
         return 1
     before = helpers(PARKED)
     try:

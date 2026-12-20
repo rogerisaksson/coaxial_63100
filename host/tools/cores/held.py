@@ -28,6 +28,9 @@ from tools import REPO
 from tools.cores import build, emit, layout, orders, trace, trace_mj, trace_np
 from tools.cores.wbc_sources import FLAGS, INCLUDES
 
+#: A program's source by its name and its digest.
+SOURCE = '%s_%s.c'
+
 #: Generated C as the robot's chain's library is built, at -O3: a loop nest a statement, numpy's arithmetic
 #: the same at every level (ISO C contracts nothing), the regressor 8.0 -> 5.95 ms at 400 states.
 GENERATED = FLAGS + ('-O3',)
@@ -77,7 +80,7 @@ def cached_path(source, name, matmul):
     """Existing built library path for `(source, name, matmul)` if already on disk, else `None`."""
     folder = os.path.join(build.OUT, 'gen')
     key = hashlib.sha1(source.encode()).hexdigest()[:12]
-    src = os.path.join(folder, '%s_%s.c' % (name, key))
+    src = os.path.join(folder, SOURCE % (name, key))
     if not os.path.exists(src):
         return None
     far = any(call in source for call in FAR)
@@ -139,7 +142,7 @@ def built(source, name, matmul, heads=None):
     folder = os.path.join(build.OUT, 'gen')
     os.makedirs(folder, exist_ok=True)
     key = hashlib.sha1(source.encode()).hexdigest()[:12]
-    path = os.path.join(folder, '%s_%s.c' % (name, key))
+    path = os.path.join(folder, SOURCE % (name, key))
     if not os.path.exists(path):
         tmp = '%s.%d.%d' % (path, os.getpid(), threading.get_ident())
         try:

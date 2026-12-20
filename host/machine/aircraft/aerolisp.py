@@ -23,6 +23,7 @@ UNITS = {'': 1.0, 'deg': math.pi / 180.0, 'rad': 1.0, 'rad_s': 1.0, 'deg_s': 1.0
 _VALUE = re.compile(r'^([-+]?(?:\d+\.?\d*|\.\d+)(?:[eE][-+]?\d+)?)([A-Za-z_]\w*)?$')
 _TOKEN = re.compile(r'[()]|[^\s()]+')
 _PACK_FMT = 'I I 6f 6f 6f I f 6f I 2f'
+#: The tilts, rad, a turning program is flown as an orbit between, and the amplitude a mode's rhythm counts from.
 TILT_LO, TILT_HI, NOSE_AMP_FLOOR = 0.1, 1.2, 0.2
 
 

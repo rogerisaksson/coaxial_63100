@@ -185,6 +185,7 @@ typedef enum
 #define DMA_LIFCR_CTEIF2     ((uint32_t)0x1U << 19U)
 #define DMA_LIFCR_CHTIF2     ((uint32_t)0x1U << 20U)
 #define DMA_LIFCR_CTCIF2     ((uint32_t)0x1U << 21U)
+/* DMAMUX1's request numbers, the reference manual's table. */
 #define DMA_REQUEST_TIM7_UP  70U
 #define DMA_REQUEST_SPI4_RX  83U
 #define DMA_REQUEST_SPI4_TX  84U

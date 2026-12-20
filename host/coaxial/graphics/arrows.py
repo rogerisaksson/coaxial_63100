@@ -11,6 +11,7 @@ from machine.body.figure import quat
 FRAME_INK, FILL_INK = (72, 216, 255), (88, 255, 144)
 STOP_INK, LAND_INK = (255, 112, 96), (255, 184, 72)
 
+#: The twist each gait is drawn at where its text states none: ahead, m/s, and the turn, rad/s.
 _TWISTS = (
     (0.22, 0.0, 'sway'), (0.28, 0.0, 'apa'), (0.30, 0.0, 'ice_walk', 'shuffle'), (0.32, 0.0, 'step'),
     (0.35, 0.0, 'init_walk', 'init', 'trip', 'mincing'), (0.45, 0.0, 'stairs_down', 'descent'),

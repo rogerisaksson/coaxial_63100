@@ -57,6 +57,7 @@ def atan(x):
     return _atan_small(x) * (2 ** n)
 
 
+#: Machin's formula.
 PI = 16 * _atan_small(D(1) / 5) - 4 * _atan_small(D(1) / 239)
 LN2 = D(2).ln()
 

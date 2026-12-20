@@ -15,6 +15,7 @@ MASS_DEFAULT = figure.MASS_KG
 MAX_TOLERANCE_DEG = 15.0
 MAX_TOLERANCE_RAD = math.radians(MAX_TOLERANCE_DEG)
 EVAL_JOINTS = ('Hips', 'LeftUpLeg', 'LeftLeg', 'LeftFoot', 'RightUpLeg', 'RightLeg', 'RightFoot')
+#: What a start of a walk must lie within, least and greatest: its stride in Hof's units, its joints in degrees.
 GATE_BOUNDS = {
     'gps_deg': (0.0, MAX_TOLERANCE_DEG),
     'step_star': (0.45, 0.95),

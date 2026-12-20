@@ -20,6 +20,7 @@ from coaxial.graphics.shapes import (ellipsoid, limb, loft, moved, sampled, smoo
 from machine.body import figure, mechatronics
 from machine.body.figure import ANKLE_H, FOREARM, HAIR_AT, HEM_AT, SHANK, THIGH, UPPER_ARM
 
+#: The camera's distance, what it looks at and the half height it holds, m.
 DISTANCE, CENTRE, REACH, Z0 = 3.2, (0.0, 0.84, 0.0), 0.92, (0.0, 0.0, 0.0)
 _SIDES = (('left', 1.0), ('right', -1.0))
 _NP = None
@@ -34,11 +35,14 @@ def _np():
 
 
 DENIM, TEE = (70, 98, 150), (178, 30, 40)
+#: The cloth over the skin, m: loose, fitted and baggy; the hem's radii, its rise and lean; the leg's rings down.
 LOOSE_M, FIT_M, BAGGY_M, HEM_R = 0.02, 0.008, 0.02, (0.052, 0.058, 0.004)
 HEM_UP, HEM_LEAN = 0.029, 0.26
 JEANS_LEG = ((0.01, 0.068, 0.072, -0.006), (-0.1, 0.062, 0.068, -0.008), (-0.2, 0.056, 0.062, -0.008),
              (HEM_UP - SHANK - ANKLE_H + HEM_AT, HEM_R[0], HEM_R[1], -HEM_R[2], HEM_LEAN))
 
+#: The pads over the thigh, m, the thigh's radii at its ends and its sculpting; the inner pad and the cheek, where and how
+#: large.
 PAD_FULL_M = 0.002
 THIGH_R, SCULPT_M, THIGH_AHEAD = (0.09 + PAD_FULL_M, 0.08, 0.058 + PAD_FULL_M), 0.018, 0.0
 THIGH_BEHIND = 0.04
@@ -73,6 +77,7 @@ def _wear():
     return out
 
 
+#: The seat's rings of the jeans, m: height, half width, depths behind and ahead.
 _SEAT = ((-0.07, 0.148, 0.084, 0.126), (-0.03, 0.18, 0.096, 0.157), (0.02, 0.178, 0.096, 0.159),
          (0.07, 0.146, 0.088, 0.116))
 #: The torso's rings, (y, rx, rz): the tee hangs on them.
@@ -99,6 +104,7 @@ def _draped():
     return out + [(0.37, 0.094, 0.062), (0.384, 0.066, 0.054)]
 
 
+#: The head's centre over its joint, m, the colours of its parts, the parting's depth, m, and the balayage's power.
 HEAD_Y = 0.095
 HAIR, HAIR_ENDS, LIPS, EYES = (118, 80, 52), (222, 168, 100), (192, 112, 112), (46, 46, 58)
 PART_M, BALAYAGE = 0.004, 1.2

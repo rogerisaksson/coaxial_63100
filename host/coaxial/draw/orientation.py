@@ -348,6 +348,7 @@ TOON_DIVISIONS = 40
 TOON_BANDS = ((0.01, 23), (0.05, 65), (0.10, 208))
 TOON_TALL = 214
 
+#: A round's facets on the toon board.
 TOON_STEPS = 72
 
 #: Four steps of fill and one of ink. The short ramp posterises the shading

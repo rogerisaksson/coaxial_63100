@@ -18,6 +18,8 @@ _HUMANOID_BUSES = (('LA', ('SHD', 'ELB', 'WRS', 'GRP'), ('SH', 'EL', 'WR', 'GR')
                    ('AX', ('PLV', 'WST', 'NCK', 'HED'), ('PL', 'WS', 'NK', 'HD')))
 _QUAD_NODES = (('B1', 'FL'), ('B2', 'FR'), ('B3', 'RR'), ('B4', 'RL'))
 _ORNI_NODES = (('B1', 'FORE'), ('B2', 'AFT '))
+#: The rows the humanoid's five buses and the quad's four stand on, by the rows there are; the tree's indent by the
+#: page's width.
 _H_SLOTS = ((17, (2, 5, 8, 11, 14)), (15, (1, 4, 7, 10, 13)), (13, (1, 3, 6, 9, 11)),
             (11, (1, 3, 5, 7, 9)), (9, (1, 2, 4, 6, 7)), (7, (1, 2, 3, 4, 5)))
 _Q_SLOTS = ((17, (3, 6, 10, 13)), (15, (2, 5, 9, 12)), (13, (1, 4, 8, 11)),

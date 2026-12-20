@@ -18,6 +18,7 @@
     one a pass; the bound keeps a pass short for the STO keepalive. */
 #define LINK_TAKE_MAX 32U
 
+/* A character on the wire: start, eight of data, parity, stop. */
 #define LINK_BITS_PER_CHAR 11U
 
 /* ---- THE IMU, THROUGH A MODBUS REPLY ----------------------------------- */

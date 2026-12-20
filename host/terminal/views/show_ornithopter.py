@@ -25,6 +25,7 @@ from terminal.views.ornithopter import flight as orni_flown
 from terminal.views.show_quad import look as quad_look
 
 TITLE, ROTORS = 'ORNITHOPTER DUNE FLYING', orni_flown.ROTORS
+#: The camera's distance near and chasing, m, its yaw and the chase's pitch, degrees.
 NEAR_M, CHASE_M, YAW, PITCH = 0.76, 2.2, 56.0, 16.0
 
 

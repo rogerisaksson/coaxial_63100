@@ -14,6 +14,7 @@ if __package__ in (None, ''):
 from tools.render import robot_drape as _rd  # noqa: E402
 from tools.render.face_laid import np_mod as _np  # noqa: E402
 
+#: The neck's rings, m: height, half width, half depth, ahead; the neck's span in the world, m, and the skin's colour.
 NECK_RINGS = ((-0.040, 0.074, 0.058, -0.002), (-0.024, 0.065, 0.054, -0.002), (-0.010, 0.055, 0.049, -0.002),
               (-0.004, 0.049, 0.045, -0.002), (0.004, 0.045, 0.043, -0.001), (0.016, 0.043, 0.041, -0.001),
               (0.022, 0.046, 0.044, 0.000), (0.028, 0.042, 0.040, 0.001), (0.036, 0.044, 0.041, 0.004),

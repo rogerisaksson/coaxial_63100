@@ -2,6 +2,7 @@
 from terminal.loader import call, common
 
 HEADLINE, KEY, WHAT = 'HELICOPTER 3D FLYING', 'E', '3D helicopter, collective stunts and gates'
+#: The page's place in the menu, and its name.
 ORDER, NAME = 67, 'helicopter'
 #: The control system its page lays, compiled behind the front page while it is behind (`terminal.compiling`).
 COMPILED = 'helicopter'

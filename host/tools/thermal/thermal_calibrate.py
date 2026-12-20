@@ -35,6 +35,7 @@ from contextlib import suppress
 from coaxial import Coaxial63100
 from coaxial.errors import NoReplyError, RigError
 from coaxial.model.thermal import STATE_IS as WHAT, STATES, tau_minutes
+from machine.rig import links
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 NEXT_FILE = os.path.join(HERE, '.calib-next')
@@ -205,7 +206,7 @@ def wait_for_next():
 
 def main():
     p = argparse.ArgumentParser(description=__doc__)
-    p.add_argument('--port', default='COM4')
+    p.add_argument('--port', default=links.PORT)
     p.add_argument('--minutes', type=float, default=25.0,
                    help='how long each state is held; 25 = 3.7 tau = 97 %%')
     p.add_argument('--only', help='these states only, comma separated')

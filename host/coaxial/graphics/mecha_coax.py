@@ -16,6 +16,7 @@ from machine.body.figure import CARRY_DEG, FOREARM, HIP_DROP, HIP_HALF, SHANK, T
 from machine.body.guards import NEAR_M
 
 _Z0 = (0.0, 0.0, 0.0)
+#: The cell a mechanism's corners are joined in, m.
 _GRID_M = 0.0068
 _NECK_DROP = frozenset(('neck drive', 'neck ring', 'neck plate', 'cheek', 'shoe', 'neck hose',
                         'floor pipe', 'neck leads', 'crown', 'head drive', 'head ring', 'carrier'))
@@ -232,7 +233,7 @@ def _build_arm_and_leg():
 def meshes():
     """Return `{key: (corners, triangles, uv, materials)}` for all Robot 2.0 CAD links, cached on disk."""
     from coaxial.model.blocks import numpy as np
-    path = os.path.join(head_coax.CACHE_DIR, 'mecha_coax_%s.npz' % sig())
+    path = os.path.join(head_coax.CACHE_DIR, head_coax.MECHA_NPZ % sig())
     if os.path.isfile(path):
         with np.load(path, allow_pickle=False) as data:
             return {k[:-2]: (data[k], data[k[:-2] + '_t'], data[k[:-2] + '_u'], data[k[:-2] + '_m'])

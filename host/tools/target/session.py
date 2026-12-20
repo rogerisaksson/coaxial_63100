@@ -20,6 +20,7 @@ import sys
 from contextlib import suppress
 
 from coaxial.comm import broker
+from machine.rig import links
 from terminal.ui.screen import say
 
 
@@ -74,8 +75,8 @@ def force():
 
 def main():
     p = argparse.ArgumentParser(description=(__doc__ or '').splitlines()[0])
-    p.add_argument('--port', default='COM4')
-    p.add_argument('--baud', type=int, default=115200)
+    p.add_argument('--port', default=links.PORT)
+    p.add_argument('--baud', type=int, default=links.BAUD)
     p.add_argument('--hold', action='store_true',
                    help='stay up with no clients; otherwise the last session out takes it down')
     p.add_argument('--status', action='store_true')

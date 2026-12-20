@@ -36,6 +36,9 @@ from terminal.ui.chrome import Chrome
 from terminal.ui.stage import boot, curtain, header, hud, stage
 from terminal.ui.taskbar import bar_of, column, footer, rail
 
+#: The desktop client's program on Windows.
+CLAUDE_EXE = 'claude.exe'
+
 #: Rows the page spends outside the transcript: band, input, key bar,
 #: and the frame's own two edges.
 RESERVE = 5
@@ -185,12 +188,12 @@ def find_claude():
     if found:
         return found
     home = os.path.expanduser('~')
-    fixed = [os.path.join(home, '.local', 'bin', 'claude.exe'),
+    fixed = [os.path.join(home, '.local', 'bin', CLAUDE_EXE),
              os.path.join(os.environ.get('APPDATA', ''), 'npm',
                           'claude.cmd')]
     bundled = sorted(glob.glob(os.path.join(
         home, '.vscode', 'extensions', 'anthropic.claude-code-*',
-        'resources', 'native-binary', 'claude.exe')), reverse=True)
+        'resources', 'native-binary', CLAUDE_EXE)), reverse=True)
     for path in fixed + bundled:
         if path and os.path.isfile(path):
             return path

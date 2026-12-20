@@ -25,6 +25,7 @@ from terminal.views.aerobat import flight as aero_flown
 from terminal.views.show_quad import look as quad_look
 
 TITLE, ROTORS = 'AIRCRAFT XE AEROBATICS', aero_flown.ROTORS
+#: The camera's distance near and chasing, m, its yaw and the chase's pitch, degrees.
 NEAR_M, CHASE_M, YAW, PITCH = 0.85, 2.4, 58.0, 16.0
 
 

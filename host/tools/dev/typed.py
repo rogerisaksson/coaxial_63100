@@ -56,7 +56,7 @@ def own(path):
 
 def _version():
     """(pyright's version, Python's) where pyright is laid here, else None."""
-    if not os.path.isfile(os.path.join(lint.PYRIGHT, 'pyright', '__main__.py')):
+    if not os.path.isfile(lint.PYRIGHT_MAIN):
         return None
     said = subprocess.run([sys.executable, '-m', 'pyright', '--version'], capture_output=True, text=True,
                           env=dict(os.environ, PYTHONPATH=lint.PYRIGHT)).stdout.split()
@@ -92,7 +92,7 @@ def findings(files=None, index=False):
     with tempfile.TemporaryDirectory(prefix='typed_') as top:
         paths = _laid(top, index)
         asked = sorted(p for p in (files if files is not None else paths) if own(p) and p in set(paths))
-        with open(os.path.join(top, 'pyrightconfig.json'), 'w', encoding='utf-8') as f:
+        with open(os.path.join(top, lint.PYRIGHT_CONFIG), 'w', encoding='utf-8') as f:
             json.dump({'include': asked, 'extraPaths': ['host', 'host/tools', 'host/tests'],
                        'typeCheckingMode': 'strict'}, f)
         said = subprocess.run([sys.executable, '-X', 'utf8', '-m', 'pyright', '-p', top, '--outputjson'], cwd=top,

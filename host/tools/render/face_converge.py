@@ -186,6 +186,7 @@ def polish_front_epipolar(refs, cam_deltas, front_outer_x, tuning, loops, hdr, n
     return tuple(tuple(round(float(v), 2) for v in r) for r in fo)
 
 
+#: Each knob of the fit: its least, its greatest and its step.
 SEARCH_SPACE = {
     'wing_zi': (-2.5, 2.5, 0.4), 'wing_zo': (0.08, 0.18, 0.008), 'wing_sx': (1.25, 1.65, 0.04),
     'ocheek_z0': (88.0, 99.0, 0.9), 'ocheek_sx': (1.35, 1.68, 0.03),

@@ -10,11 +10,14 @@ if __package__ in (None, ''):
 
 from tools.render import face_cap as fcap, face_facets as ff, face_fold as fold, face_honeycomb as fh, face_mesh as fm  # noqa: E402
 
+#: A canonical unit, m, and the head's stretch across; the head's centre, the surface's radius, canonical units, and the
+#: front picture's middle column; the canonical origin in the head, m.
 SCALE_M, HEAD_SX = 0.001292, 1.048
 _SV = (SCALE_M * HEAD_SX, SCALE_M, SCALE_M)
 HEAD_CENTER_Y, SURFACE_ARC_R, FRONT_MID_PX = 145.0, 68.0, 448.0
 ORIGIN_HEAD_M = (0.0, -0.0798, 0.0390)
 
+#: The reference pictures' cameras: the field, degrees, where it stands and looks, canonical units, the picture's size.
 CANONICAL_CAMERAS = {
     'front': {'fov': 11.4, 'pos': (0.0, 125.0, 1180.0), 'target': (0.0, 121.0, -14.0), 'w': 896, 'h': 1200},
     'profile90': {'fov': 12.1, 'pos': (-1125.0, 148.0, -12.0), 'target': (8.0, 121.0, -12.0), 'w': 1200, 'h': 896},

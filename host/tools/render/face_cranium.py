@@ -342,6 +342,7 @@ def occipital_crown_step_mm(occ_upper=None, dome=None):
     return max(0.0, occ_z - dome_z, (dome_z - occ_z) - 3.6)
 
 
+#: The head's origin over the neck's, m.
 _NH = (0.0, 0.065, 0.012)
 
 

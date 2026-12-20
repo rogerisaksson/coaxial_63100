@@ -31,6 +31,7 @@ import threading
 import typing
 
 from machine.process.introspect_client import events, gated, main, read
+from machine.rig import links
 
 #: A client's queue of snapshots; past it the oldest is dropped - the loop never waits on a reader.
 QUEUED = 64
@@ -440,7 +441,7 @@ class Tap:
         return snap
 
 
-def attach(s, port, host='127.0.0.1'):
+def attach(s, port, host=links.LOOPBACK):
     """Serve session `s`'s layers on `host:port` (0 a free one; the server's `server_address` says which), a
     hook on its passes (`s['each']`) returning at once with none connected: each client a snapshot a JSON line
     each law pass (`Tap`), or, asked, its analyzers' events (a `watch.Watch` beside the robot's loop) and its

@@ -260,6 +260,7 @@ _M_TOT = float(gait.G['mass_kg']) * gait.MASSY
 _M_LEG = float(gait.G['leg_kg']) * gait.MASSY
 K_WALK, D_WALK = round(_LOOP_G['height_1_s2'] * _M_TOT, -2), round(_LOOP_G['height_1_s'] * _M_TOT, -1)
 K_ROCK, D_ROCK = round(_MODES_G['limb_1_s2'] * _M_LEG, -2), round(_MODES_G['limb_1_s'] * _M_LEG, -1)
+#: The walk told on after a wait: the legs' rows as the walk's table has them.
 WALK_ON = (
     '(stream_inject (sequence_id 204) (blend_duration %dms) (latent_targets %s) (impedance %s)'
     ' (cpg_config (enable true) (frequency %.4gHz) %s %s)'

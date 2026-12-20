@@ -38,6 +38,8 @@ BOOKED_GB = ledger.RESERVE_GB
 RUNNER_CORES, ARM_CORES, HEADROOM_HOST_GB, HEADROOM_ENGINE_GB, HEADROOM_SHARE = PROCESSORS // 2, 4, 8.0, 6.0, 0.25
 #: The runner's user and its id; the image's name, its tag a release and a Python.
 USER, UID, IMAGE = 'runner', 1001, 'coaxial-runner'
+#: Where a runner's trees are laid.
+WORK = '/home/%s/work' % USER
 #: The images' architectures as the engine names them, each as actions/python-versions names its builds: the
 #: runner's first.
 ARCHS = {'amd64': 'x64', 'arm64': 'arm64'}

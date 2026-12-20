@@ -8,6 +8,9 @@ import tarfile
 import tempfile
 import time
 
+#: The lock's name in the image.
+LOCK = 'constraints.txt'
+
 
 def built(info, minor, fresh=False, arch='amd64'):
     """The runner's image for Python `minor` on `arch`, built by the engine's command line (BuildKit, each step kept;
@@ -26,9 +29,9 @@ def built(info, minor, fresh=False, arch='amd64'):
             tar.add(str(path), arcname=name)
         lock = linux.REPO / info['constraints'] if info['constraints'] else None
         if lock is not None and lock.is_file():
-            tar.add(str(lock), arcname='constraints.txt')
+            tar.add(str(lock), arcname=LOCK)
         else:       # no lock yet (before its first laying): every version as the requirements allow
-            tar.addfile(tarfile.TarInfo('constraints.txt'))
+            tar.addfile(tarfile.TarInfo(LOCK))
     told = {'RELEASE': info['release'], 'PYTHON': minor, 'APT': ' '.join(info['apt']),
             'USER': linux.USER, 'UID': linux.UID, 'ARCH': linux.ARCHS[arch]}
     argv = [program, 'build', '--progress', 'plain', '--tag', tag, '--platform', 'linux/' + arch] + (
@@ -137,12 +140,12 @@ def ran(client, tag, info, cpus, argv, say, checkout, name):
     try:
         container = client.containers.create(
             tag, ['bash', '-c', linux.GATE, 'gate', *argv], user=linux.USER, environment=env,
-            working_dir='/home/%s/work/%s/%s' % (linux.USER, name, name), cpuset_cpus=listed,
+            working_dir='%s/%s/%s' % (linux.WORK, name, name), cpuset_cpus=listed,
             mem_limit=linux.MEMORY, memswap_limit=linux.MEMORY, shm_size=linux.SHM,
             mounts=[Mount(linux.ONLINE, online.name, type='bind', read_only=True)],
             labels={'coaxial.relay': str(os.getpid()), 'coaxial.tree': str(linux.REPO)})
         linux.LIVE.append(container)
-        container.put_archive('/home/%s/work' % linux.USER, tar)
+        container.put_archive(linux.WORK, tar)
         container.start()
         rest = b''
         for chunk in container.logs(stream=True, follow=True):

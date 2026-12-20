@@ -10,6 +10,7 @@ from coaxial.comm.transport import url_buses
 from coaxial.devices.board import connect, disconnect, scan
 from coaxial.errors import RigError
 from coaxial.simulated import SimulatedSession
+from machine.rig import links
 
 
 # `kind` is the *communication interface type*: how the host reaches the bus,
@@ -122,7 +123,7 @@ def answers(served, unit=1):
         reached.close()
 
 
-def board_answers(port=None, baud=115200, unit=1):
+def board_answers(port=None, baud=links.BAUD, unit=1):
     """Whether a board answers anywhere, without opening a session - or, for a URL, whether
     one opened on it does."""
     if port and '://' in port:
@@ -142,7 +143,7 @@ def board_answers(port=None, baud=115200, unit=1):
     return found is not None
 
 
-def open_session(port=None, baud=115200, unit=1, simulated=None, only=None):
+def open_session(port=None, baud=links.BAUD, unit=1, simulated=None, only=None):
     """`(session, origin)` - the board, or a stand-in for it."""
     kind = None
     fell_back = False
@@ -202,7 +203,7 @@ class Session:
     #: Read by anything that must not mistake a stand-in for a board.
     simulated = False
 
-    def __init__(self, port='COM4', baud=115200, unit=1):
+    def __init__(self, port=links.PORT, baud=links.BAUD, unit=1):
         self.port = port
         self.baud = baud
         self.unit = unit

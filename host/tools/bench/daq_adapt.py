@@ -15,6 +15,7 @@ import time
 from coaxial import HARDWARE, SIMULATED, Coaxial63100
 from coaxial.acquire import bessel
 from coaxial.errors import RigError
+from machine.rig import links
 
 
 def show(daq, what):
@@ -72,7 +73,7 @@ def starve(daq, seconds):
 
 def arguments(argv):
     p = argparse.ArgumentParser(description=(__doc__ or '').splitlines()[0])
-    p.add_argument('--port', default='COM4')
+    p.add_argument('--port', default=links.PORT)
     p.add_argument('--simulated', action='store_true')
     p.add_argument('--channels', default='Phase U,NTC,DC bus')
     p.add_argument('--rungs', type=int, default=4)

@@ -13,8 +13,13 @@ follows from them, a named constant the rest, its unit and reason said. Own Pyth
 - MAGIC_NUMBER: a number inside a function that is no count, unit's factor or power (tools/dev/magic_audit.py), a
   command line's argument aside;
 - MAGIC_NAME: a file's name, an absolute path, an address or a port inside a function (NAMES);
-- MAGIC_COPY: a named constant a spec or another module states already, by a word of its name and its value;
-- MAGIC_UNSAID: a named number with no comment on its line or over its block.
+- MAGIC_COPY: a named constant a spec or another module states already, by a word of its name and its value, unless
+  test_mirrors holds the two alike (MIRRORED);
+- MAGIC_UNSAID: a named number nothing tells of: no comment on its line or over its block, no docstring under it, its
+  name in no docstring of its module or class - and no meaning its value itself tells: one of mathematics' (MATHS),
+  the next of an enumeration, a colour of three bytes, a character's code.
+
+The meta-compiler's own files (SOLVERS) are definitions: their numbers stand where the numbers belong.
 
 Under the roots magic_audit holds at none, one number stops the commit. Elsewhere and by the other rules a commit is
 stopped where it adds more than it takes away, tree-wide: what is moved or swapped for another passes.
@@ -22,6 +27,7 @@ stopped where it adds more than it takes away, tree-wide: what is moved or swapp
 import argparse
 import ast
 import collections
+import math
 import os
 import re
 import sys
@@ -39,8 +45,21 @@ NAMES = re.compile(r'(?:[^\s*?]*[\w%})]\.(?:toml|json|lisp|csv|png|jpg|svg|gif|n
                    r'|\d{1,3}(?:\.\d{1,3}){3}(?::\d+)?|localhost(?::\d+)?|COM\d+)')
 #: Digits a value must carry to be taken for a copy of another: fewer meet by chance; and the words that tie none.
 DIGITS, WORD = 3, 3
+#: The suite that holds the host's and the C's constants alike, by their names.
+MIRRORED = 'host/tests/test_mirrors.py'
+#: The meta-compiler: what states a build's ratios and solves the rest of them (docs/CONSTANTS.md's owners).
+SOLVERS = ('host/machine/body/compile', 'host/machine/body/peripherals_cfg.py', 'host/machine/aircraft/compile.py',
+           'host/machine/aircraft/design.py')
+#: The numbers mathematics states, each with its halves, doubles and inverses; how near a float32's digits hold them.
+MATHS = tuple(v * k for v in (math.pi, math.e, math.sqrt(2.0), math.sqrt(3.0), math.log(2.0), math.log2(math.e),
+                              math.log(10.0), 1.0 / 3.0, math.pi / 180.0) for k in (0.5, 1.0, 2.0))
+NEAR = 1e-6
+#: A colour's greatest byte.
+BYTE = 255
 #: What marks a comment in Python and in C, its line's beginning or its end.
 SAID_PY, SAID_C = ('#',), ('/*', '//', '*/')
+#: A rule drawn across a file: a heading, no reason.
+BANNER = re.compile(r'[-=]{4}')
 #: A C constant: its name, its number.
 DEFINED = re.compile(r'^\s*(?:#\s*define\s+(\w+)\s+|static\s+const\s+\w+\s+(\w+)\s*=\s*)\(?(-?(?:\d+\.\d*|\.\d+|\d+)(?:[eE][-+]?\d+)?)[fFuUlL]*\)?')
 #: What is a definition where it stands, its meaning beside it: a command line's argument and help; and a C struct's
@@ -50,11 +69,26 @@ ARGUMENT, LAYOUT = 'add_argument', '_fields_'
 
 def owned(path):
     """Whether `path` is read: own Python and C, no test's, and the specs."""
-    if path.endswith('.toml'):
-        return path.startswith('host/machine/')
+    if path.endswith('.toml') or path == MIRRORED:
+        return path.startswith('host/')
     if '/tests/' in path or '/test/' in path or path.endswith(magic_audit.UNREAD) or '/notebook' in path:
         return False
     return path.startswith('host/') if path.endswith('.py') else misra.own(path)
+
+
+def _maths(value):
+    """Whether `value` is one of MATHS, or its inverse."""
+    return any(math.isclose(value, m, rel_tol=NEAR) or math.isclose(value * m, 1.0, rel_tol=NEAR) for m in MATHS)
+
+
+def _tells(node):
+    """Whether the value `node` tells its own meaning: a colour of three bytes, or a tuple of them; a character."""
+    if isinstance(node, ast.Call):
+        return getattr(node.func, 'id', '') == 'chr'
+    if not isinstance(node, ast.Tuple) or not node.elts:
+        return False
+    whole = [n.value for n in node.elts if isinstance(n, ast.Constant) and type(n.value) is int and 0 <= n.value <= BYTE]
+    return len(whole) == len(node.elts) == 3 or all(_tells(n) for n in node.elts)
 
 
 def digits(value):
@@ -76,16 +110,25 @@ def _stated(table, at=()):
 
 def _said(lines, first, last, marks):
     """Whether lines `first` to `last` (from 1) carry a comment, one of `marks`, or the block they stand in opens on
-    one."""
+    one, an empty line between them at most."""
     if any(mark in line for line in lines[first - 1:last] for mark in marks):
         return True
+    empty = 0
     for line in reversed(lines[:first - 1]):
         told = line.strip()
-        if not told or told.startswith(('def ', 'class ', 'import ', 'from ')):
+        empty += not told
+        if empty > 1 or told.startswith(('def ', 'class ', 'import ', 'from ')):
             return False
-        if told.startswith(marks) or told.endswith(marks):
-            return True
+        if told and (told.startswith(marks) or told.endswith(marks)):
+            return not BANNER.search(told)
+        if told and empty:
+            return False
     return False
+
+
+def _words_of(*nodes):
+    """The words of the docstrings of `nodes`: the constants they name are told of there."""
+    return {word for node in nodes for word in re.findall(r'\w+', ast.get_docstring(node) or '')}
 
 
 def _python(path, text):
@@ -94,7 +137,8 @@ def _python(path, text):
     lined = set() if magic_audit.held(path) else {at for n in stated for at in range(n.lineno, (n.end_lineno or n.lineno) + 1)}
     stated = {id(n) for call in stated for n in ast.walk(call)}
     hits = [['MAGIC_NUMBER', line, '%r in %s' % (value, scope)]
-            for _p, line, scope, value in magic_audit.scan_py(path, text) if line not in lined]
+            for _p, line, scope, value in magic_audit.scan_py(path, text) if line not in lined
+            and not path.startswith(SOLVERS) and not _maths(abs(value))]
     named = []
     for fn in [n for n in ast.walk(tree) if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef))]:
         told = stated | {id(s.value) for s in ast.walk(fn) if isinstance(s, ast.Expr)}          # docstrings
@@ -102,13 +146,23 @@ def _python(path, text):
                  if isinstance(n, ast.Constant) and isinstance(n.value, str) and id(n) not in told
                  and NAMES.fullmatch(n.value)]
     for level in [tree] + [n for n in tree.body if isinstance(n, ast.ClassDef)]:
-        for s in level.body:
+        last, docs = math.nan, _words_of(tree, level)
+        for s, under in zip(level.body, level.body[1:] + [None]):
             if not isinstance(s, (ast.Assign, ast.AnnAssign)) or s.value is None:
                 continue
-            name = ast.unparse(s.targets[0] if isinstance(s, ast.Assign) else s.target)
+            target = s.targets[0] if isinstance(s, ast.Assign) else s.target
+            if isinstance(target, ast.Subscript):                                   # a table's entry: the table tells
+                continue
+            name = ast.unparse(target)
+            coded = {id(a) for n in ast.walk(s.value) if isinstance(n, ast.Call) and _tells(n) for a in n.args}
             values = [abs(float(n.value)) for n in ast.walk(s.value) if isinstance(n, ast.Constant)
-                      and isinstance(n.value, (int, float)) and not magic_audit.trivial(n.value)]
-            if values and name != LAYOUT and not _said(lines, s.lineno, s.end_lineno, SAID_PY):
+                      and isinstance(n.value, (int, float)) and not magic_audit.trivial(n.value) and id(n) not in coded
+                      and not _maths(abs(float(n.value)))]
+            now = s.value.value if isinstance(s.value, ast.Constant) and type(s.value.value) is int else math.nan
+            counted, last = now == last + 1, now
+            told = (counted or name == LAYOUT or _tells(s.value) or docs.intersection(re.findall(r'\w+', name))
+                    or isinstance(under, ast.Expr) and isinstance(under.value, ast.Constant))
+            if values and not told and not _said(lines, s.lineno, s.end_lineno, SAID_PY):
                 hits.append(['MAGIC_UNSAID', s.lineno, name])
             if len(values) == 1 and isinstance(s.value, (ast.Constant, ast.UnaryOp)):
                 named.append([name, values[0], s.lineno])
@@ -116,17 +170,19 @@ def _python(path, text):
 
 
 def _c(path, text):
-    hits = [['MAGIC_NUMBER', line, '%r' % value] for _p, line, _scope, value in magic_audit.scan_c(path, text)]
-    lines, named = text.splitlines(), []
+    hits = [['MAGIC_NUMBER', line, '%r' % value] for _p, line, _scope, value in magic_audit.scan_c(path, text)
+            if not _maths(abs(value))]
+    lines, named, last = text.splitlines(), [], math.nan
     for at, line in enumerate(lines, 1):
         got = DEFINED.match(line)
         if not got:
             continue
         name, value = got[1] or got[2], float(got[3])
-        if magic_audit.trivial(int(value) if value.is_integer() else value):
+        counted, last = value == last + 1.0, value
+        if magic_audit.trivial(int(value) if value.is_integer() else value) or _maths(abs(value)):
             continue
         named.append([name, abs(value), at])
-        if not _said(lines, at, at, SAID_C):
+        if not counted and not _said(lines, at, at, SAID_C):
             hits.append(['MAGIC_UNSAID', at, name])
     return hits, named
 
@@ -138,6 +194,9 @@ def read(path, text):
     try:
         if path.endswith('.toml'):
             return [], [], _stated(tomllib.loads(text))
+        if path == MIRRORED:
+            return [], [], [[n.value, None] for n in ast.walk(ast.parse(text)) if isinstance(n, ast.Constant)
+                            and isinstance(n.value, str) and n.value.isidentifier()]
         hits, named = (_python if path.endswith('.py') else _c)(path, text)
     except (SyntaxError, tomllib.TOMLDecodeError):
         return [], [], []
@@ -148,6 +207,7 @@ def judged(reads):
     """[(rule, path, line, what)] of `reads` {path: `read`}: each file's own, and the constants stated twice."""
     hits = [(rule, path, line, what) for path, (own, _named, _spec) in reads.items() for rule, line, what in own]
     spec, held = collections.defaultdict(list), collections.defaultdict(list)
+    alike = {name for name, _value in reads.get(MIRRORED, ([], [], []))[2]}
     for path, (_own, named, stated) in sorted(reads.items()):
         for key, value in stated:
             spec[value].append((os.path.basename(path), key))
@@ -157,7 +217,7 @@ def judged(reads):
         of = [(f, key) for f, key in spec.get(value, ()) if _words(name) & _words(key)]
         if of:
             hits += [('MAGIC_COPY', path, line, '%s = %g, %s of %s' % ((name, value) + of[0][::-1])) for path, line in rows]
-        elif len(rows) > 1:
+        elif len(rows) > 1 and name not in alike:
             hits += [('MAGIC_COPY', path, line, '%s = %g, also in %s' % (name, value, rows[0][0])) for path, line in rows[1:]]
     return hits
 

@@ -34,6 +34,7 @@ class SimulatedGateDrivers(GateControl):
     """TIM1, the injected triple and the STO chain (coaxial.simulated.sto): BKIN its
     FAULTOUT, BIF latched while it is low and the break enabled, MOE cleared by it."""
 
+    #: TIM1's ticks half a period: 50 kHz, centre-aligned, at 237.6 MHz.
     PERIOD = 2376
     PIN_MID_UV = int(round(0.5 * VREF_V * 1e6))
     #: DTG's step at 237.5 MHz, ps.

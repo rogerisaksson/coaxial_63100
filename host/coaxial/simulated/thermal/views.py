@@ -4,6 +4,8 @@ import math
 from coaxial.comm.wire import BYTE_FRACTION, CENTI, MICRO, MILLI, centi, micro, milli
 from coaxial.model import thermal
 
+#: Where each reply's registers stand, as comms/src/cmd_thermal.c lays them: the state's, the budget's, the network's and the
+#: truth's.
 MS_PER_S = 1000.0
 NODE_COUNT = 20
 STATE_AMBIENT_AT = 20
@@ -20,6 +22,7 @@ STATE_RPM_AT = 30
 STATE_JUNC_START = 33
 STATE_JUNC_END = 36
 
+#: The budget's registers.
 BUDGET_WORST_AT = 20
 BUDGET_WORST_NODE_AT = 21
 BUDGET_MILLIS_AT = 22
@@ -34,6 +37,7 @@ BUDGET_WINDING_DERATE_AT = 49
 BUDGET_TRIPS_AT = 50
 BUDGET_HOLD_AMPS_AT = 51
 
+#: The network's fields and strides, the identification's, and the truth's registers.
 NET_NODE_FIELDS = ('capacity', 'to_ambient', 'area_share', 'rth_die', 'forced')
 NET_FIELD_STRIDE = 5
 NET_EDGES_AT = 100

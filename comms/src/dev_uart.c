@@ -13,6 +13,7 @@ extern UART_HandleTypeDef huart5;
 
 #define DEV_ERR_FLAGS (USART_ISR_ORE | USART_ISR_FE | USART_ISR_NE | USART_ISR_PE)
 #define DEV_ERR_CLEAR (USART_ICR_ORECF | USART_ICR_FECF | USART_ICR_NECF | USART_ICR_PECF)
+/* The most characters a purge takes, and the wait for a transmitter: a twentieth of a second's cycles. */
 #define DEV_PURGE_CAP 32U
 #define DEV_TX_DIV    20U
 #define DEV_ECHO_SPAN 2U

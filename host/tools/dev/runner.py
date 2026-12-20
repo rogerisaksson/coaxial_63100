@@ -19,6 +19,9 @@ from tools.dev.suites import (ARITHMETIC, EMULATOR, EMULATOR_GROUPS, LIVE, LIVE_
                               STRUCTURES, alone, asked)
 from tools.dev.suites_failed import FAILED_FIRST
 
+#: A run's table, a row a shard.
+SUMMARY = 'summary.csv'
+
 #: Per-run directory of shard CSVs outside the git worktree (`.../coaxial_63100/runs`).
 RUNS_DIR = os.path.join(os.path.dirname(LEDGER), 'runs')
 
@@ -229,7 +232,7 @@ def _init_run_dirs():
         shutil.rmtree(dirs[1], ignore_errors=True)
         for d in dirs:
             os.makedirs(d, exist_ok=True)
-            with open(os.path.join(d, 'summary.csv'), 'w', encoding='utf-8', newline='') as f:
+            with open(os.path.join(d, SUMMARY), 'w', encoding='utf-8', newline='') as f:
                 csv.writer(f).writerow(['job', 'code', 'passed', 'failed', 'skipped', 'seconds'])
     return dirs
 
@@ -255,7 +258,7 @@ def _write_shard_csv(dirs, job, out, parsed):
                 w.writerow(['job', 'test', 'status', 'seconds', 'detail'])
                 for test, status, detail in rows:
                     w.writerow([job.name, test, status, '%.1f' % elapsed, detail])
-            with open(os.path.join(d, 'summary.csv'), 'a', encoding='utf-8', newline='') as f:
+            with open(os.path.join(d, SUMMARY), 'a', encoding='utf-8', newline='') as f:
                 csv.writer(f).writerow([job.name, '' if code is None else code, p, fail, s, '%.1f' % elapsed])
 
 

@@ -21,6 +21,7 @@ MOUSE_MOVED = 0x1
 
 LEFT_BUTTON, RIGHT_BUTTON = 0x1, 0x2
 
+#: SGR's button codes while dragging: the button's and 32.
 DRAG_REPORTS = ((LEFT_BUTTON, 32), (RIGHT_BUTTON, 34))
 
 BUTTON_REPORTS = ((LEFT_BUTTON, 0), (RIGHT_BUTTON, 2))
@@ -129,6 +130,7 @@ class Keys:
     ARROWS = {'A': 'up', 'B': 'down', 'C': 'right', 'D': 'left'}
     FUNCTION_RE = re.compile(r'\033(?:O([P-S])|\[\[([A-E])|\[(\d+)~)')
 
+    #: What a terminal sends for a key, xterm's and the console's numbers.
     FUNCTION_KEYS = {
         **{c: 'f%d' % (i + 1) for seq in ('PQRS', 'ABCDE') for i, c in enumerate(seq)},
         **{str(k): 'f%d' % (i + 1) for i, k in enumerate((11, 12, 13, 14, 15, 17, 18, 19, 20, 21, 23, 24))},
@@ -137,6 +139,7 @@ class Keys:
 
     PARTIAL_RE = re.compile(r'\033(?:\[(?:<[\d;]*|[\d;:]*)?|O[P-S]?)?$')
     CSI_RE = re.compile(r'\033\[[\x30-\x3f]*[\x20-\x2f]*[\x40-\x7e]')
+    #: Windows' virtual key codes of the keys held down.
     VK_MAP = {87: 'w', 65: 'a', 83: 's', 68: 'd', 81: 'q', 69: 'e', 32: ' ',
               16: 'shift', 160: 'shift', 161: 'shift'}
     _TOK_VK = {'w': 87, 'a': 65, 's': 83, 'd': 68, 'q': 81, 'e': 69, ' ': 32, 'shift': 16}

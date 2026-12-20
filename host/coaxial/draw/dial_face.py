@@ -92,6 +92,7 @@ BAND_INK = ((70, 130, 235), (40, 225, 200), (255, 64, 48))
 SWEEP_RAMP = tuple(tuple(int(ch * (0.1 + 0.7 * i / (SWEEP_STEPS - 1)))
                          for ch in (255, 176, 0)) for i in range(SWEEP_STEPS))
 
+#: Each part's ink: a colour of three bytes, or the terminal's palette's number.
 INK = dict([(CROSS, (20, 52, 58)), (BEZEL, 23), (FACE, 30), (MICRO, 23), (MINOR, 30),
             (MAJOR, 44), (SEG_OFF, (16, 46, 50)), (NOTCH_MARK, 44),
             (SEG_LOW, BAND_INK[0]), (SEG_OK, BAND_INK[1]), (SEG_HOT, BAND_INK[2]),

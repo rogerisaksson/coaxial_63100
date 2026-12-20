@@ -34,6 +34,7 @@ from terminal.ui.stage import frame_of, hud, stage
 
 _screen.CHATTER = False     # the boot bar replaced the scroll
 
+#: The A1335's registers: the angle, the die's temperature, the field.
 REG_ANG = 0x20
 REG_TSEN = 0x28
 REG_FIELD = 0x2A

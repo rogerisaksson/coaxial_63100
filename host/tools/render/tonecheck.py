@@ -274,6 +274,7 @@ def objective():
     return err
 
 
+#: Each knob of the tones: its module, name, step, least and greatest.
 KNOBS = (
     (shading, 'DUSK', 0.03, -0.3, 0.6),
     (shading, 'SPOT', 0.03, 0.0, 0.8),

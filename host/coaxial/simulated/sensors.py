@@ -179,6 +179,7 @@ class SimulatedImu(ImuSensor):
 class SimulatedAngle(AngleSensor):
     """The A1335 without an A1335."""
 
+    #: The part at rest: its die, K, its magnet, gauss, its updates between two reads; SPI4's clock and a 64th of it, Hz.
     ROOM_TEMP_K = 296.0
     MAGNET_GAUSS = 380
     UPDATES_PER_READ = 37

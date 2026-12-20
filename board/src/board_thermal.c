@@ -17,6 +17,7 @@ board_thermal_state_t board_thermal_s = {
   .settle_ms = THERMAL_SAMPLE_SETTLE_MS, .haste = 1U
 };
 
+/* The network's start where no NTC has answered, C; a float's bounds that still fit an int32. */
 #define THERMAL_DEFAULT_START_C 25.0f
 #define THERMAL_SAT_I32_MIN_F   (-2147483648.0f)
 #define THERMAL_SAT_I32_MAX_F   2147483520.0f

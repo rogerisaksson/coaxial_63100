@@ -38,9 +38,11 @@ from tools.cores import drive as H
 from tools.cores.build import cached
 
 TS = inverter.TS
+#: The links flown, V.
 VDC_SWEEP = (23.0, 33.0, 43.0, 53.0, 63.0)
 TICK = 40                  # periods per speed-loop step: 1.25 kHz
 TOP = 0.5                  # of the link's no-load speed the profile reaches
+#: A design's current, its trip and its injection, A.
 I_MAX, I_TRIP, I_H_MAX = 60.0, 100.0, 5.0
 LOST = 0.35                # rad of truth angle error that is a lost rotor
 #: The run's clock, s: the lock before the profile starts, the raised

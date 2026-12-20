@@ -7,6 +7,8 @@
 
 #define BNO_HEADER            4U
 #define BNO_TICK_HZ           1000U
+/* The tumble's turn, s; the part and build the product ids tell; the rotation's told accuracy, rad; the bytes a
+   report may take. */
 #define BNO_TUMBLE_PERIOD_S   25.6
 #define BNO_SW_PART_BASE      10003606U
 #define BNO_SW_BUILD          324U

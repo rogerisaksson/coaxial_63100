@@ -17,6 +17,7 @@ import time
 from coaxial.comm import protocol
 from coaxial.comm.protocol import BootOp
 from coaxial.devices.boot import BLANK_UNIT
+from machine.rig import links
 from tools.emu.protocol_frames import frame
 
 #: The monitor's colour codes, stripped before its output is read.
@@ -245,7 +246,7 @@ def free_port():
         port = lo + (start + step) % span
         with socket.socket() as probe:
             try:
-                probe.bind(('127.0.0.1', port))
+                probe.bind((links.LOOPBACK, port))
             except OSError:
                 continue
         if _claim_port(port):
@@ -287,7 +288,7 @@ def own_temp(path):
 def answers(port):
     """Whether the console on `port` answers its help key."""
     try:
-        with socket.create_connection(('127.0.0.1', port), timeout=1.0) as s:
+        with socket.create_connection((links.LOOPBACK, port), timeout=1.0) as s:
             s.settimeout(0.5)
             for _ in range(10):
                 s.sendall(frame(b'?'))
@@ -304,7 +305,7 @@ def boot_answers(port):
 
     body = bytes([BLANK_UNIT, 0x6E, protocol.DEVICE_BOOT, BootOp.STATE])
     try:
-        with socket.create_connection(('127.0.0.1', port), timeout=1.0) as s:
+        with socket.create_connection((links.LOOPBACK, port), timeout=1.0) as s:
             s.settimeout(0.5)
             s.sendall(frame(body + crc16(body).to_bytes(2, 'little')))
             return heard(s, 2.0, lambda got: len(got) >= 2)[:2] == body[:2]

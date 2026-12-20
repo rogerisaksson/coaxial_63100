@@ -17,8 +17,10 @@ from machine.process.hotswap_cores import (
     CORE_CACHE, ensure_core_bank, validate_and_swap_core,
     compile_batch, compile_unit, normalize_specs,
 )
+from machine.rig import links
 
 _MP_STATE: dict[str, Any] = {}
+#: A trial's passes, and a remote's answer waited for at most and at least, s.
 DEFAULT_STEPS, REMOTE_TIMEOUT_S, SOCK_MIN_TIMEOUT_S = 500, 15.0, 0.05
 
 
@@ -513,7 +515,7 @@ def tcp_command(s, command: dict[str, Any], told):
               'ok': False, 'why': str(exc)})
 
 
-def remote(port: int, payload: dict[str, Any], host: str = '127.0.0.1',
+def remote(port: int, payload: dict[str, Any], host: str = links.LOOPBACK,
            timeout: float = REMOTE_TIMEOUT_S) -> dict[str, Any]:
     """Send a live `hotswap` or `checkpoint` payload to an attached telemetry port and return reply."""
     end = time.monotonic() + timeout

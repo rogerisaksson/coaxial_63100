@@ -28,10 +28,11 @@ from coaxial.comm import broker
 from coaxial.comm.transport import Transport, hand_to_binary
 from typing import Any
 from coaxial.simulated import BROADCAST_REFUSAL
+from machine.rig import links
 from contextlib import suppress
 
 #: Default RS-485 bus baud rate, broadcast settle delay (s), and scan unit address ceiling.
-DEFAULT_BAUD, BROADCAST_SETTLE_S, DEFAULT_UNIT_MAX = 115200, 0.05, 16
+DEFAULT_BAUD, BROADCAST_SETTLE_S, DEFAULT_UNIT_MAX = links.BAUD, 0.05, 16
 
 
 class Board:
@@ -178,7 +179,7 @@ def _normalise(entry, default_port, default_baud):
     return spec + (default_baud, default_port)[len(spec) - 1:]
 
 
-def scan(units=range(1, DEFAULT_UNIT_MAX + 1), port='COM4', baud=DEFAULT_BAUD):
+def scan(units=range(1, DEFAULT_UNIT_MAX + 1), port=links.PORT, baud=DEFAULT_BAUD):
     """Which unit ids answer on this bus, and what each one says it is."""
     wanted = list(units)
     if not wanted:
@@ -284,7 +285,7 @@ def _open_one(spec, transports, verify, spawn_broker=True):
     return board
 
 
-def connect(units, port='COM4', baud=DEFAULT_BAUD, verify=True, spawn_broker=True):
+def connect(units, port=links.PORT, baud=DEFAULT_BAUD, verify=True, spawn_broker=True):
     """Open the links and return one Board per entry, in the order given."""
     specs = [_normalise(entry, port, baud) for entry in units]
     transports = {}

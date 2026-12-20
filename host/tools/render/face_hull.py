@@ -17,11 +17,13 @@ from tools.render import face_honeycomb as fh, face_ray as fr  # noqa: E402
 from tools.render.face_hull_packed import CAM_DELTAS, HULL_PACKED  # noqa: E402
 
 
+#: The hull's rings and points a ring, the head's and the neck's, a panel's grid, and the neck's span, canonical units.
 HEAD_NY, HEAD_NPHI = 36, 32
 NECK_NY, NECK_NPHI = 40, 32
 GRID_N = 14
 NECK_Y_MIN, NECK_Y_MAX = -30.0, 91.5
 
+#: The silhouette by the picture's row, pixels, where none is given.
 DEFAULT_OUTER_X: tuple[tuple[float, ...], ...] = (
     (160.0, 290.0, 282.0, 290.0, -8.0), (340.0, 348.0, 280.0, 348.0, 18.0),
     (560.0, 336.0, 285.0, 336.0, 2.0), (740.0, 254.0, 250.0, 254.0, 20.0), (900.0, 126.0, 126.0, 126.0, 24.0),
@@ -32,6 +34,7 @@ PANEL_ORDER = (
     'face-nose', 'face-oled-mouth', 'jaw-chin-cap', 'temple-hex-bezels', 'jaw-front-hex', 'jaw-rear-hex',
 )
 SIDE_PANELS = frozenset(('temple-hex-bezels', 'jaw-front-hex', 'jaw-rear-hex'))
+#: Each panel's window, canonical units, least and greatest: across and up, a side panel's (SIDE_PANELS) up and ahead.
 PANEL_BOUNDS: dict[str, tuple[float, float, float, float]] = {
     'forehead-diamond': (0.0, 22.0, 160.0, 208.0),
     'forehead-wings': (0.0, 78.0, 170.0, 222.0),
@@ -46,6 +49,7 @@ PANEL_BOUNDS: dict[str, tuple[float, float, float, float]] = {
     'jaw-rear-hex': (70.0, 122.0, -12.0, 32.0),
 }
 
+#: The face's midline in profile, canonical units: up, ahead.
 SIDE_MIDLINE_YZ = (
     (60.3, 50.8), (65.6, 54.5), (70.9, 56.3), (76.2, 57.4), (81.5, 58.4), (86.8, 60.8),
     (92.1, 63.4), (97.4, 65.2), (102.6, 69.5), (107.9, 77.7), (113.2, 82.8), (118.5, 79.7),

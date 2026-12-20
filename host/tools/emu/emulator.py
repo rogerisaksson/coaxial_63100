@@ -27,9 +27,13 @@ import serial
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 
+from machine.rig import links
 from coaxial.simulated.sto import PILOT_HZ
 from tools.emu import emu_monitor as _mon, models, protocol_frames as frames, warm, world as worlds
 from tools.emu.probes import Cored, free_port, swept, untied
+
+#: A board's console on this host, by its port.
+FRAMES = 'frames://' + links.LOOPBACK + ':%d'
 
 # frames://, the URL every emulator here hands out.
 if 'tools.emu' not in serial.protocol_handler_packages:
@@ -84,8 +88,8 @@ class Emulator:
         #: core's load understates - asleep it keeps real time, and replies came after the
         #: host had given up. The least the host waits by.
         self.awake_scale = 1.0
-        self.url = ('frames://127.0.0.1:%d?monitor=%d&clock=%d' % (self.port, self.monitor, self.clock)
-                    if self.monitor else 'frames://127.0.0.1:%d' % self.port)
+        self.url = (FRAMES % self.port + '?monitor=%d&clock=%d' % (self.monitor, self.clock)
+                    if self.monitor else FRAMES % self.port)
         self.consoles = [self.port]
         #: The port its spare built a first node's console on: a limb's first console, and swept with the rest.
         self._ahead = (self._spare.console,) if self._spare else ()
@@ -182,8 +186,8 @@ class Emulator:
             self._ready(self.process)
             self.awake_scale = self.awake()
             if self.monitor:
-                self.url = 'frames://127.0.0.1:%d?monitor=%d&clock=%d&scale=%.3g' % (
-                    self.port, self.monitor, self.clock or 0, self.awake_scale)
+                self.url = FRAMES % self.port + '?monitor=%d&clock=%d&scale=%.3g' % (
+                    self.monitor, self.clock or 0, self.awake_scale)
             if self.monitor_socket is not None:
                 self.monitor_socket.close()
                 self.monitor_socket = None
@@ -395,7 +399,7 @@ def main():
         print('%s, %.1f wall s a virtual s' % (emu.url, emu.time_scale), flush=True)
         if args.nodes:
             for unit, port in enumerate(emu.consoles, 1):
-                print('node%d console frames://127.0.0.1:%d' % (unit, port), flush=True)
+                print('node%d console %s' % (unit, FRAMES % port), flush=True)
         try:
             emu.wait()
         except KeyboardInterrupt:

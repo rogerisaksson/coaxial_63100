@@ -29,6 +29,9 @@ import threading
 from tools.emu.body import Body
 from tools.emu.emulator import FAITHFUL_MIPS, IDLE_MIPS, Emulator, Limb
 
+#: A body's limbs, started once, whichever of its buses is asked.
+BODY_URL = 'emulator://?body=%s'
+
 RUNNING = {}
 RUNNING_LOCK = threading.RLock()
 
@@ -58,7 +61,7 @@ def _body(url, query):
     from coaxial.simulated.link import bus_nodes
 
     kind = query['body'][0]
-    key = 'emulator://?body=%s' % kind
+    key = BODY_URL % kind
     with RUNNING_LOCK:
         if key not in RUNNING:
             mips = int(query['mips'][0]) if 'mips' in query else FAITHFUL_MIPS
@@ -78,7 +81,7 @@ def _mpu(query):
 def running(url):
     """Whether this process runs the emulator `url` names (a body's, its body's): none started, none to sweep."""
     query = _query(url)
-    key = 'emulator://?body=%s' % query['body'][0] if 'body' in query else url
+    key = BODY_URL % query['body'][0] if 'body' in query else url
     with RUNNING_LOCK:
         return key in RUNNING
 

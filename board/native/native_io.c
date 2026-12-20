@@ -18,6 +18,7 @@
 #define PORT_B   1U
 #define PORT_D   3U
 #define PORT_E   4U
+/* GPIO ports A to K; the SPI kernel clocks as the .ioc sets them, Hz; where CFG1 holds its baud divider. */
 #define PORTS    11U
 #define SPI2_KERNEL_HZ 190000000U
 #define SPI4_KERNEL_HZ 118750000U

@@ -16,7 +16,7 @@ import functools
 
 import numpy as np
 
-from tools.cores import motion, wbc
+from tools.cores import build, motion, wbc
 
 _d, _i, _vp = ctypes.c_double, ctypes.c_int, ctypes.c_void_p
 #: A ufunc's inner loop (numpy's PyUFuncGenericFunction): its arguments, its length, their strides, its data.
@@ -119,7 +119,7 @@ def _mujoco_dll():
     import os
     import mujoco
     folder = os.path.dirname(mujoco.__file__)
-    found = glob.glob(os.path.join(folder, 'mujoco.dll')) + glob.glob(os.path.join(folder, 'libmujoco*'))
+    found = glob.glob(os.path.join(folder, build.MUJOCO_DLL)) + glob.glob(os.path.join(folder, 'libmujoco*'))
     return ctypes.CDLL(found[0]) if found else None
 
 

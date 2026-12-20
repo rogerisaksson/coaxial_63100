@@ -28,6 +28,8 @@
 #define NTC_SEES_DEFAULT       0.56f
 #define NTC_TAU_DEFAULT_S      0.5f
 
+/* The longest time to a limit told, ms, under an int32's; a budget used whole; where RDS(on) is stated, C; a sine's
+   mean over its rms. */
 #define THERMAL_MILLIS_CAP_F   2.0e9f
 #define THERMAL_MILLIS_CAP     2000000000
 #define THERMAL_USED_FULL      255U

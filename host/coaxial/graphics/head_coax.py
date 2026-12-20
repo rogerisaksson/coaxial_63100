@@ -8,6 +8,8 @@ from typing import Any
 
 CACHE_DIR = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(
     os.path.abspath(__file__))))), '.cache', 'compiled')
+#: The bare head's mesh and the mechanisms', by the digest of what they are built of.
+BARE_NPZ, MECHA_NPZ = 'head_coax_bare_%s.npz', 'mecha_coax_%s.npz'
 
 
 def _sig():
@@ -30,7 +32,7 @@ def _sig():
 def bare_mesh():
     """Return welded bare gimbal/servo head mesh `(c, t, u, m)` in `head` frame, cached on disk."""
     from coaxial.model.blocks import numpy as np
-    path = os.path.join(CACHE_DIR, 'head_coax_bare_%s.npz' % _sig())
+    path = os.path.join(CACHE_DIR, BARE_NPZ % _sig())
     if os.path.isfile(path):
         with np.load(path, allow_pickle=False) as data:
             return data['c'], data['t'], data['u'], data['m']
@@ -132,8 +134,8 @@ def robot_meshes_current() -> bool:
     sh_c = tuple(np.round(np.asarray(neck_at, float) - np.asarray(torso_at, float), 6))
     paths = (
         face_audit.term_cache_path('term', sh_c),
-        os.path.join(CACHE_DIR, 'head_coax_bare_%s.npz' % _sig()),
-        os.path.join(CACHE_DIR, 'mecha_coax_%s.npz' % mecha_coax.sig()),
+        os.path.join(CACHE_DIR, BARE_NPZ % _sig()),
+        os.path.join(CACHE_DIR, MECHA_NPZ % mecha_coax.sig()),
     )
     ok = all(os.path.isfile(p) for p in paths)
     if ok:

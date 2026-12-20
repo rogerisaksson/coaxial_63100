@@ -12,7 +12,9 @@ Schema enum (ollama's structured outputs), null when nothing fits.
 import json
 import urllib.request
 
-HOST = 'http://127.0.0.1:11434'
+from machine.rig import links
+
+HOST = links.OLLAMA
 #: The page's own models, the first pulled asked, else the chat's default (`model`).
 MODELS = ('gemma4:e4b',)
 #: The warm load and every ask alike - another num_ctx reloads the weights; the prompt 963 tokens.

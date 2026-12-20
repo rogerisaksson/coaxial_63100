@@ -6,6 +6,7 @@ from coaxial.graphics import solids
 from tools import REPO
 
 CUBE_STL = os.path.join(REPO, 'render', 'models', 'cube.stl')
+#: The camera's distance, the cube's units.
 DISTANCE = 3.2
 
 

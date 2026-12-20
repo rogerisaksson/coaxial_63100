@@ -20,6 +20,9 @@ from machine.body import build, compile as _compile, drives, figure, mechatronic
 from machine.solver import drivetrain, loops
 from motor.constants import AIR_GAS_CONSTANT, KELVIN_AT_ZERO_C
 
+#: The drives' heat, a source of each table solved from it.
+_HEAT = os.path.join(os.path.dirname(__file__), 'heat.py')
+
 #: The least share of a link's nominal mass an identification leaves that link (`identified.KEPT`): the
 #: identification's own, a quarter.
 KEPT = 0.25
@@ -228,7 +231,7 @@ def _service() -> dict[str, Any]:
 def service(overrides=None) -> dict[str, Any]:
     """Service wear alarm bands and maintenance interval from gearbox, encoder and thermal limits."""
     srcs = mechatronics.body_sources() + (__file__, _c.__file__, _compile.__file__,
-                                          os.path.join(os.path.dirname(__file__), 'heat.py'))
+                                          _HEAT)
     out = dict(mechatronics.compiled('service_' + mechatronics.cache_id(), srcs, _service))
     if overrides:
         out.update(overrides)
@@ -318,7 +321,7 @@ def _identify() -> dict[str, Any]:
 def identify() -> dict[str, Any]:
     """Compiled on-line wear, ridge correction, stand campaign and Newton-Euler sysid parameters."""
     srcs = mechatronics.body_sources() + (__file__, _c.__file__, _compile.__file__,
-                                          os.path.join(os.path.dirname(__file__), 'heat.py'))
+                                          _HEAT)
     return dict(mechatronics.compiled('identify_' + mechatronics.cache_id(), srcs, _identify))
 
 
@@ -413,5 +416,5 @@ def mujoco() -> dict[str, Any]:
     """Compiled MuJoCo dynamic-system plant, actuator, gearbox, contact, stiction and hose configuration."""
     here = os.path.dirname(__file__)
     srcs = mechatronics.body_sources() + (__file__, _c.__file__, _compile.__file__,
-                                          os.path.join(here, 'servos.py'), os.path.join(here, 'heat.py'))
+                                          os.path.join(here, 'servos.py'), _HEAT)
     return dict(mechatronics.compiled('mujoco_' + mechatronics.cache_id(), srcs, _build_mujoco))

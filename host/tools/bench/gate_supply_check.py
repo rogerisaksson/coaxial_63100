@@ -25,6 +25,7 @@ import time
 
 from coaxial import Coaxial63100
 from coaxial.errors import NoReplyError, RigError
+from machine.rig import links
 
 CHANNEL = 'Vgate'
 
@@ -45,7 +46,7 @@ def volts(rig, name=CHANNEL):
 
 def main():
     p = argparse.ArgumentParser(description=__doc__)
-    p.add_argument('--port', default='COM4')
+    p.add_argument('--port', default=links.PORT)
     p.add_argument('--off-seconds', type=float, default=8.0,
                    help='how long the AFE is held off before reading back')
     p.add_argument('--samples', type=int, default=12)

@@ -15,6 +15,8 @@ from coaxial.graphics.livery import BOLT, FRAME, PAD, VOID
 from machine.body import drives
 from machine.body.guards import AIR_M
 
+#: The net's cell, m, the share of it open, and the cleft between the cheeks, m; the rim's width and depth and the rivets'
+#: radius and height, m; what the drive's stack is named by; points round a rim, turns of the hip laid, the grid's step.
 CELL, FILL, CLEFT = 0.0115, 0.66, 0.022
 RIM_W, RIM_T = 0.0132, 0.0034
 RIVET_R, RIVET_H = 0.0026, 0.0008

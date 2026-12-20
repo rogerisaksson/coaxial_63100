@@ -11,10 +11,11 @@ import time
 from contextlib import suppress
 
 from machine.process import apart
+from machine.rig import links
 
-DEFAULT_HOST = 'localhost'
+#: Where a FuSta listens; a frame's bytes and the states queued at most; the dial, poll, pump, accept and join waits, s.
+DEFAULT_HOST = links.LOCALHOST
 DEFAULT_PORT = 6310
-LOCAL_HOSTS = frozenset(('localhost', '127.0.0.1', '::1'))
 ENV_FUSTA = 'COAXIAL_FUSTA'
 MAX_FRAME = 64_000_000
 MAX_STATES = 64
@@ -64,7 +65,7 @@ def is_local(target: str) -> bool:
         host, _port = parse_endpoint(target)
     except ValueError:
         return False
-    return host.lower() in LOCAL_HOSTS
+    return host.lower() in links.LOCAL
 
 
 def _pack_val(obj, blobs):
@@ -154,7 +155,7 @@ def _send_frame(sock: socket.socket, lock: threading.Lock, payload: bytes) -> bo
 class FuStaServer:
     """Ethernet TCP host serving a Soft RT FuSta controller world to remote or local terminals."""
 
-    def __init__(self, host: str = '127.0.0.1', port: int = 0, world_factory=None, spec: dict | None = None):
+    def __init__(self, host: str = links.LOOPBACK, port: int = 0, world_factory=None, spec: dict | None = None):
         """Start the FuSta world and accept Ethernet terminal connections on `(host, port)`."""
         self._sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
         try:
@@ -273,7 +274,7 @@ class FuStaClient:
                  spawn_local: bool = True, server_cls=FuStaServer):
         """Connect over TCP to the FuSta controller at `target`, auto-spawning on local loopback when absent."""
         host, port = parse_endpoint(target)
-        connect_host = '127.0.0.1' if host.lower() == 'localhost' else host
+        connect_host = links.LOOPBACK if host.lower() == links.LOCALHOST else host
         self.endpoint = format_endpoint(host, port)
         self.local_spawned = False
         self.mj = None
@@ -291,7 +292,7 @@ class FuStaClient:
         except OSError as exc:
             if not (spawn_local and is_local(target)):
                 raise OSError('FuSta controller at %s:%d did not answer: %s' % (host, port, exc)) from exc
-            self._owned = server_cls(host='127.0.0.1', port=0, spec=spec)
+            self._owned = server_cls(host=links.LOOPBACK, port=0, spec=spec)
             self._sock = socket.create_connection(self._owned.address, timeout=timeout)
             self.local_spawned = True
         try:

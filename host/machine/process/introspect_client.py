@@ -4,8 +4,10 @@ import socket
 import sys
 import time
 
+from machine.rig import links
 
-def read(port, n=1, host='127.0.0.1', timeout=10.0):
+
+def read(port, n=1, host=links.LOOPBACK, timeout=10.0):
     """The next `n` snapshots served on `host:port` (`attach`), parsed."""
     out = []
     with socket.create_connection((host, port), timeout=timeout) as sock:
@@ -18,7 +20,7 @@ def read(port, n=1, host='127.0.0.1', timeout=10.0):
     return out
 
 
-def _session(port, ask, seconds, host='127.0.0.1', until=None):
+def _session(port, ask, seconds, host=links.LOOPBACK, until=None):
     """The notices and events served on `host:port` once `ask` is heard, over `seconds` of the wall
     or till `until(event)`; the snapshots before it is heard left out."""
     out, end = [], time.monotonic() + seconds
@@ -38,14 +40,14 @@ def _session(port, ask, seconds, host='127.0.0.1', until=None):
     return out
 
 
-def events(port, seconds, folder=None, host='127.0.0.1'):
+def events(port, seconds, folder=None, host=links.LOOPBACK):
     """The events the robot's analyzers fire (a `watch.Watch` beside its loop, of `folder` else
     machine/analyzers) over `seconds` of the wall: what a reader with little room takes in place of
     the stream."""
     return _session(port, {'watch': {'folder': folder}}, seconds, host)
 
 
-def gated(port, spec, seconds, host='127.0.0.1'):
+def gated(port, spec, seconds, host=links.LOOPBACK):
     """A gate armed on the analyzers' events (`gate.Scope.arm`: triggers, tag, pre_s, post_s, count, streams;
     folder, the analyzers') over `seconds` of the wall, or till its count is written: its notices - armed,
     each gate written - and the events."""
@@ -75,7 +77,7 @@ def main(argv=None):
         'triggers': args.gate or None, 'tag': args.tag, 'pre_s': args.pre, 'post_s': args.post, 'count': args.count,
         'streams': args.streams.split(',') if args.streams else None, 'folder': args.analyzers}
     ask = {'gate': spec} if spec is not None else {'watch': {'folder': args.analyzers}} if args.events else None
-    with socket.create_connection(('127.0.0.1', args.attach)) as sock:
+    with socket.create_connection((links.LOOPBACK, args.attach)) as sock:
         sock.sendall(b'' if ask is None else json.dumps(ask).encode('utf-8') + b'\n')
         with sock.makefile('rb') as f:
             k = 0

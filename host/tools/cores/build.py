@@ -17,6 +17,9 @@ import tempfile
 
 from tools import REPO
 
+#: The compiler a Windows package holds, and the header and the library MuJoCo's package does.
+GCC_EXE, MUJOCO_H, MUJOCO_DLL = 'gcc.exe', 'mujoco.h', 'mujoco.dll'
+
 OUT = os.path.join(REPO, 'build', 'hosttest')
 
 # The warnings the firmware build puts on the portable cores; a call with no declaration in scope an error, as in
@@ -93,8 +96,8 @@ def _sought(cross, path, local):
     if not os.path.isdir(packages):
         return None
     for root, _dirs, files in os.walk(packages):
-        if 'gcc.exe' in files and root.endswith(os.path.join('mingw64', 'bin')):
-            return os.path.join(root, 'gcc.exe')
+        if GCC_EXE in files and root.endswith(os.path.join('mingw64', 'bin')):
+            return os.path.join(root, GCC_EXE)
     return None
 
 
@@ -106,7 +109,7 @@ def mujoco_headers():
     import importlib.util
     spec = importlib.util.find_spec('mujoco')
     roots = list(spec.submodule_search_locations or ()) if spec is not None else []
-    found = sorted(h for r in roots for h in glob.glob(os.path.join(r, 'include', '**', 'mujoco.h'), recursive=True))
+    found = sorted(h for r in roots for h in glob.glob(os.path.join(r, 'include', '**', MUJOCO_H), recursive=True))
     if not found:
         return ()
     with open(found[0], encoding='utf-8', errors='replace') as f:

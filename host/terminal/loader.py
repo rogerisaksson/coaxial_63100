@@ -1,4 +1,5 @@
 """The loader: reads pages/, lists them on the front page, preloads, and runs the pick in-process."""
+from machine.rig import links
 from terminal.ui.screen import PORT
 import argparse
 import ctypes
@@ -352,7 +353,7 @@ def main(argv=None):
         args.port = tier.kept()[1] if interactive and not args.simulated else PORT
     if args.fusta is None:
         from terminal import fusta_link
-        args.fusta = fusta_link.current() if interactive else 'localhost'
+        args.fusta = fusta_link.current() if interactive else links.LOCALHOST
     if interactive:
         from machine.process import placed
         from terminal.ui import stalls

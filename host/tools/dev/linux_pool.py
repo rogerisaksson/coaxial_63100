@@ -9,6 +9,10 @@ import time
 
 from tools.dev import arithmetic, ledger, linux, linux_cross
 
+#: The suites that read the se3 core, the planner's, and those beside them that need no chain library.
+SE3, MPPI = {'test_se3_core.py', 'test_se3_grip.py'}, {'test_mppi_core.py'}
+APART, FLOWN = {'test_aero_core.py', 'test_libm.py'}, {'test_aerobat.py', 'test_helicopter.py'}
+
 #: Default QEMU processor flags for arm64 vector and streaming targets when `--cpu` is omitted.
 ARM_CPUS = {'sve2': 'max,sve-default-vector-length=64',
             'sme2': 'max,sve-default-vector-length=64,sme-default-vector-length=64'}
@@ -108,7 +112,7 @@ class Pool:
             found = linux.cores(client, tag)
             count = wanted(linux.room(client=client, arch=self.arch), self.suites, self.batons)
             name = linux.repository()
-            self.workdir = '/home/%s/work/%s/%s' % (linux.USER, name, name)
+            self.workdir = '%s/%s/%s' % (linux.WORK, name, name)
             tar, links = linux.tree('%s/%s' % (name, name))
             sets = linux.shaped(found, count, held=linux.busy(client),
                                 cores=linux.ARM_CORES if self.arch == 'arm64' else 0) or [sum(found)]
@@ -166,7 +170,7 @@ class Pool:
                 linux.LIVE.append(container)
                 if self._stop.is_set():
                     raise RuntimeError('the relay ended')
-            container.put_archive('/home/%s/work' % linux.USER, tar)
+            container.put_archive(linux.WORK, tar)
             container.start()
             code, out = container.exec_run(['bash', '-c', linux.SETUP], workdir=self.workdir, environment=self.env)
             if code != 0:
@@ -285,12 +289,11 @@ class Pool:
             if (self.width < 2 and not crossing) or set(self.suites) <= PURE_SUITES:
                 return
             mods, s = [], set(self.suites)
-            if not s or any(x not in PURE_SUITES | {'test_se3_core.py', 'test_se3_grip.py', 'test_mppi_core.py',
-                                                    'test_aero_core.py', 'test_libm.py'} for x in s):
+            if not s or any(x not in PURE_SUITES | SE3 | MPPI | APART for x in s):
                 mods.append('from tools.cores import wbc; wbc.library()')
-            if not s or {'test_se3_core.py', 'test_se3_grip.py'} & s:
+            if not s or SE3 & s:
                 mods.append('from tools.cores import se3; se3.library(False); se3.library(True)')
-            if not s or {'test_mppi_core.py', 'test_aerobat.py', 'test_helicopter.py'} & s:
+            if not s or (MPPI | FLOWN) & s:
                 mods.append('from tools.cores import mppi; mppi.library()')
             if not mods:
                 return

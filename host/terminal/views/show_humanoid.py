@@ -17,6 +17,7 @@ from coaxial.graphics.callouts import packed
 from machine.body import figure
 from machine.process import sprung
 from machine.body.figure import JOINTS, quat
+from machine.rig import links
 from terminal import boards
 from terminal.loader import answer
 from terminal.views import gym, viewpoint
@@ -39,6 +40,7 @@ ORIGIN = Origin(False, 'dynamic', 0, 'dynamic', 'GRAVITY 9.81 - MUJOCO', 'dynami
 BOX_GROUND, TORQUE_INK, DRIVE_INK, BRAKE_INK, TEMP_INK, NUMBER_INK, DARK_INK, LIGHT_INK = (
     (38, 46, 58), (255, 184, 80), (96, 214, 255), (255, 96, 128), (255, 116, 64), (214, 220, 228),
     (16, 18, 22), (236, 240, 244))
+#: A callout's cells, the change its number waits for, and a meter's cells.
 CALLOUT_W, CALLOUT_HYST, METER = 4, 0.35, 21
 #: The states the robot's drawings were last asked at, the newest last: the one a drawing `behind` them shows.
 ASKED = 32
@@ -317,7 +319,7 @@ def main(argv=None):
         was_tel = (_worker.TELEMETRY, os.environ.get(_worker.TELEMETRY))
         os.environ[_worker.TELEMETRY] = str(args.telemetry)
     from terminal import fusta_link
-    fusta_target = args.fusta or ('localhost' if args.frames else fusta_link.current())
+    fusta_target = args.fusta or (links.LOCALHOST if args.frames else fusta_link.current())
     terminal, body, leaving, name = board_view.is_terminal, None, None, 'a process apart, dots'
     emu_port = args.port if (not args.simulated and str(args.port).startswith('emulator://')) else None
     state = {'body': None, 'orbit': False, **viewpoint.HOME, 'side': 1.0, 'last_t': None,

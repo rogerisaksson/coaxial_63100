@@ -12,6 +12,9 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspa
 
 from tools import REPO
 
+#: Where the sanitizers write their reports in the container, and what they are told to pass over.
+REPORTS, SUPPRESSED = '/tmp/san', '/tmp/tsan.supp'
+
 #: Each sanitizer by its -fsanitize= word: the runtimes it preloads, its options, the words a report of it holds, and
 #: how much slower a suite runs under it than plain at the most - ThreadSanitizer five to fifteen times, as its own
 #: documentation has it; AddressSanitizer twice as its documentation has it for code at -O2, ten times as measured
@@ -99,8 +102,8 @@ def inside(kind, jobs, suites):
     pace = machine_detector.paced(jobs)
     took = machine_detector.expected({}, {}, pace, suites=suites)
     _built(kind)
-    os.makedirs('/tmp/san', exist_ok=True)
-    with open('/tmp/tsan.supp', 'w', encoding='utf-8') as f:
+    os.makedirs(REPORTS, exist_ok=True)
+    with open(SUPPRESSED, 'w', encoding='utf-8') as f:
         f.write('called_from_lib:libgallium\ncalled_from_lib:libLLVM\n')
     marks, slow = KINDS[kind][2], KINDS[kind][3]
     subprocess.run([sys.executable, '-X', 'utf8', '-c', 'from tools.cores import native, quick, wbc; '
@@ -115,7 +118,7 @@ def inside(kind, jobs, suites):
         except subprocess.TimeoutExpired:
             code, said = None, ''
         reports = []
-        for path in sorted(glob.glob('/tmp/san/%s.*' % suite)):
+        for path in sorted(glob.glob('%s/%s.*' % (REPORTS, suite))):
             with open(path, encoding='utf-8', errors='replace') as f:
                 reports += [line for line in f.read().splitlines() if any(mark in line for mark in marks)]
         return suite, code, said, reports, limit

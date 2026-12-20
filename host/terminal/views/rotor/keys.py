@@ -26,6 +26,7 @@ LIMITS = {
 
 MODES = ('sensorless', 'hold', 'volt')
 
+#: The steps a setting moves by, [ and ].
 STEPS = (0.05, 0.1, 0.25, 0.5, 1.0)
 
 

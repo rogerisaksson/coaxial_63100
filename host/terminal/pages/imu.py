@@ -5,6 +5,7 @@ before the loader is imported.
 """
 
 HEADLINE, KEY, WHAT = 'BOARD ATTITUDE', 'B', 'board orientation visualizer'
+#: The page's place in the menu, and its name.
 ORDER, NAME = 20, 'imu'
 
 #: The page's drawing's process (terminal.ui.ahead), started as the terminal opens: up when the

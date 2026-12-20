@@ -50,6 +50,7 @@ def at(x, y, z):
     return (-K * x, K * y - GROUND, MAST_Z - K * z)
 
 
+#: The tail rotor's and the main hub's places, m, the hub 6 mm over its disc.
 TAIL_AT, HUB_AT = at(*form.TAIL), (0.0, DISC_M + 0.006, MAST_Z)
 
 

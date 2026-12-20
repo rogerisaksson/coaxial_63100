@@ -17,6 +17,7 @@ from coaxial.comm.session import standing
 from coaxial.errors import RigError
 from coaxial.simulated.drive.device import SimulatedDrive
 from coaxial.simulated.sto import PILOT_VOLTS
+from machine.rig import links
 from machine.rig.controller import Feedback
 from machine.rig.machine import Actuator
 from machine.rig.modes import EMULATED, HARDWARE, SIMULATED
@@ -90,7 +91,7 @@ def arm_stage(rig, arming=None, piloted=False):
     rig.gates.on(**_arming(rig, arming))
 
 
-def discover(port='COM4', execution_mode=HARDWARE, units=range(1, 17), **kw):
+def discover(port=links.PORT, execution_mode=HARDWARE, units=range(1, 17), **kw):
     """Every Coaxial answering on every bus this host reaches, each opened as a node: EMULATED,
     the stand-in's fleet emulated, a Renode a limb."""
     from coaxial import Coaxial63100

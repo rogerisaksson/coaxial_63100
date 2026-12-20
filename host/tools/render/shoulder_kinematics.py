@@ -4,6 +4,8 @@ import math
 
 from tools.render import covered as cv, elbow_mount as em, knee_loads as kl, shoulder_laid as sl, sized
 
+#: The abduction's four-bar, m and degrees: its travel, pivot and chest mount; crank, horn, rod and pin; the air, plates,
+#: hub, clevis and bush; the stop, the lap and the reach; the polymer's colour.
 KIND, TRAVEL, X_ABD, PEC_AT = 'shoulder', (-30.0, 95.0), 0.049, (0.0575, 0.218, 0.066)
 CRANK_R, Z_CRANK, HORN_R, Z_HORN, ROD_R, PIN_R = 0.056, 0.140, 0.028, 0.136, 0.004, 0.0055
 AIR_M, CHEEK_T, FORK_T, HUB_R, WIDE_M, CLEVIS_PIN_R, BUSH_M = 0.0036, 0.0080, 0.0080, 0.0175, 0.034, 0.005, 0.001

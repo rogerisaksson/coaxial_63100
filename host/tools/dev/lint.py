@@ -33,6 +33,8 @@ NPM = 'https://registry.npmjs.org/npm/-/npm-10.9.2.tgz'
 MDLINT = os.path.join(CACHE, 'mdlint', 'node_modules', 'markdownlint-cli2',
                       'markdownlint-cli2-bin.mjs')
 PYRIGHT = os.path.join(CACHE, 'pyright')
+#: Pyright's entry, there once pyright is laid, and the name of its settings' file.
+PYRIGHT_MAIN, PYRIGHT_CONFIG = os.path.join(PYRIGHT, 'pyright', '__main__.py'), 'pyrightconfig.json'
 
 
 def _node():
@@ -59,7 +61,7 @@ def _ensure_mdlint():
 
 
 def _ensure_pyright():
-    if os.path.exists(os.path.join(PYRIGHT, 'pyright', '__main__.py')):
+    if os.path.exists(PYRIGHT_MAIN):
         return
     subprocess.run([sys.executable, '-m', 'pip', 'install', '-q', '--target', PYRIGHT,
                     'pyright'], capture_output=True, check=True)
@@ -123,7 +125,7 @@ def lint_py(paths):
                 files.append(twin)
             else:
                 files.append(p)
-        with open(os.path.join(work, 'pyrightconfig.json'), 'w', encoding='utf-8') as f:
+        with open(os.path.join(work, PYRIGHT_CONFIG), 'w', encoding='utf-8') as f:
             json.dump({'extraPaths': [HOST, os.path.join(HOST, 'tools'), os.path.join(HOST, 'tests')],
                        'typeCheckingMode': 'basic'}, f)
         found, lines = [], []

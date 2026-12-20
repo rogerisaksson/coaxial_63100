@@ -16,6 +16,8 @@ from coaxial.graphics.lit import paint
 from coaxial.graphics.shapes import loft
 from machine.body.figure import ANKLE_H, BALL, HEEL, TOE_M, TOE_RY
 
+#: The colours; the shoe's rings (z, half width, half height) and the toe cap's, m; how far each ring leans inward, the
+#: last's curve, m.
 SNEAKER, GUM, LACE, COUNTER = (236, 236, 232), (196, 150, 100), (218, 220, 226), (222, 224, 220)
 SHOE = ((-0.049, 0.026, 0.035), (-0.026, 0.029, 0.031), (0.0, 0.032, 0.029),
         (0.033, 0.031, 0.027), (0.066, 0.037, 0.022), (0.094, 0.039, 0.018), (BALL, 0.038, 0.015))

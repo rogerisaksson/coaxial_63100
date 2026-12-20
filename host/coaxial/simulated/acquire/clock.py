@@ -10,6 +10,7 @@ class SimulatedClock(Timebase):
     shows this host's error plus its own."""
 
     NOMINAL_HZ = SYSCLK_HZ
+    #: The crystal 12 ppm off, and the wait a trigger settles in, s.
     SKEW = 1 - 12e-6
     TRIGGER_SETTLE_S = 0.05
 

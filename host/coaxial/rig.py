@@ -17,6 +17,7 @@ from coaxial.devices.board import Board, url_transport
 from coaxial.devices.gates import GateStage
 from coaxial.errors import LINK_FAULTS, ConnectError, RigError
 from coaxial.model import thermal
+from machine.rig import links
 from machine.rig.modes import EMULATED, HARDWARE, SIMULATED, ExecutionMode
 
 
@@ -120,7 +121,7 @@ class Coaxial63100(Task, TaskStream, Acquisition):
 
     """One board, one acquisition task, one clock."""
 
-    def __init__(self, port='COM4', baud=115200, unit=1, fallback=True,
+    def __init__(self, port=links.PORT, baud=links.BAUD, unit=1, fallback=True,
                  execution_mode=HARDWARE, power_afe=False, own_image=True):
         """Say where the board runs: HARDWARE on `port`, SIMULATED the stand-in, EMULATED
         this host's image on an emulated MCU (`port` if it is an emulator:// or native:// URL,

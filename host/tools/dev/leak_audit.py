@@ -33,6 +33,9 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspa
 
 from tools import HOST, REPO
 
+#: The native stand-in on its bench world.
+BENCH = 'native://?world=bench'
+
 #: Default suites checked by `warnings` when no `--suite` argument is given.
 DEFAULT_WARNING_SUITES = (
     'test_broker.py', 'test_depends.py', 'test_daq_api.py', 'test_boot_client.py',
@@ -174,7 +177,7 @@ def _la_builtin_workload(target):
         from coaxial import Coaxial63100
 
         def _native_cycle():
-            with Coaxial63100(port='native://?world=bench') as rig:
+            with Coaxial63100(port=BENCH) as rig:
                 _ = rig.board.version_info
         return _native_cycle
     if target == 'recordings':

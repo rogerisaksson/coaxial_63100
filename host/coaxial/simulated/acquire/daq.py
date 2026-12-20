@@ -17,6 +17,7 @@ from coaxial.simulated.system import UNITS
 from coaxial.simulated.values import (ACCUMULATE_MAX, AMPS_PER_CODE, CHANNELS, DCBUS_V, MASK32,
                                       PHASE_LEG, RING_BYTES, TICKS_PER_US, PHASE_STEP,
                                       phase_codes, quiet_code)
+from machine.rig import links
 from tools.cores.stand import DaqCore
 
 #: What the injected group converts, by channel: the triple, the NTC, the DC link
@@ -40,7 +41,8 @@ class SimulatedDaq(Acquisition):
     """One acquisition task, backed by DaqCore (`daq.c` and `filter.c`)."""
 
     backlog = None
-    baud = 115200
+    #: The link's rate the stand-in answers at, its frame's bytes and turnaround.
+    baud = links.BAUD
     FRAME_BYTES = 2 + 1 + 4 + 2 + 8
     TURNAROUND = 0.0
     TABLE = {c['index']: (c['signal'], UNITS.get(c['signal']), c['differential'])
@@ -69,6 +71,7 @@ class SimulatedDaq(Acquisition):
         self._at = 0
 
     _owed = 0.0
+    #: The shortest sleep worth asking the system for, s; the noise drawn once and walked, a prime's length.
     SLEEP_FLOOR = 0.002
     _POOL = 1021
 
@@ -141,6 +144,8 @@ class SimulatedDaq(Acquisition):
         return (int(v.get('x', 0.0) * scale), int(v.get('y', 0.0) * scale),
                 int(v.get('z', 0.0) * scale), 3)
 
+    #: The stand-in's scatter and pace: a duty's deviation; a sample's period by its clock, us; a window's variance, codes
+    #: squared a sample; the poll, s; a burst's samples, cycles and spread.
     DUTY_NOISE_SD = 0.02
     TIM1_PERIOD_US, SW_PERIOD_US = 20.0, 47.0
     WINDOW_VAR_CODES = 1210.0

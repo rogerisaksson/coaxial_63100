@@ -372,11 +372,13 @@ JOINS = (
 #: 0.003, so it is the last thing any budget buys.
 LIVE_FROM = 75
 
+#: Where the live suite runs whole, %.
 LIVE_ALL_FROM = 95
 
 #: The resolution a tier can be named at.
 STEP = 5
 
+#: Every tier that can be named, %.
 TIERS = tuple(range(STEP, 101, STEP))
 
 

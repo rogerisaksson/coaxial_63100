@@ -32,8 +32,9 @@ import urllib.request
 from pathlib import Path
 
 from coaxial.memory import physical
+from machine.rig import links
 
-API = 'http://127.0.0.1:11434'
+API = links.OLLAMA
 MODEL_LAYERS = ('application/vnd.ollama.image.model',
                 'application/vnd.ollama.image.projector')
 

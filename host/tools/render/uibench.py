@@ -17,6 +17,7 @@ from rich.console import Console
 
 from coaxial.draw import dial, orientation, thermalmap
 from coaxial.graphics import wireframe
+from machine.rig import links
 from terminal import menu
 from terminal.ui.stage import THEME
 
@@ -36,7 +37,7 @@ def timed(fn, seconds=1.0):
 
 def surface_menu():
     view = {}
-    return lambda: menu.compose('COM4', 1, view)
+    return lambda: menu.compose(links.PORT, 1, view)
 
 
 def surface_attitude():

@@ -29,6 +29,7 @@ typedef struct
   unsigned char *hlink;
 } work_t;
 
+/* What a box takes of the scratch: so many of each, and bytes a pair of boxes. */
 #define WBC_WHOLES_DOUBLES 17U
 #define WBC_WHOLES_INTS    5U
 #define WBC_WHOLES_PAIRS   5U

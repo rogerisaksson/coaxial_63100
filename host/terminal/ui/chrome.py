@@ -38,6 +38,8 @@ def hud_pack():
     """Active Asian/locale HUD pack (`COAXIAL_LOCALE` or OS locale, defaulting to Japanese)."""
     return hud_locale.pack()
 
+#: The snow's share of cells at rest and swelled, its redraws a second; the swell's two periods, s, sharing no beat; the
+#: inks; the sweep, s, its decay, rows, and the share of its band lit.
 NOISE = 0.032
 NOISE_SWELL = 0.028
 NOISE_HZ = 15.0

@@ -63,7 +63,7 @@ def built(client, base, native, tar, workdir, env, cpus, mods, say):
                                              environment=told, working_dir=workdir, cpuset_cpus=cpus,
                                              mem_limit=linux.MEMORY)
         try:
-            container.put_archive('/home/%s/work' % linux.USER, tar)    # before its start, as a baton's: its folders
+            container.put_archive(linux.WORK, tar)    # before its start, as a baton's: its folders
             container.start()                                              # the runner's, not the engine's root's
             crossed = version(container.exec_run, compiler)
         except BaseException:

@@ -172,7 +172,7 @@ def gym_entries(name: str, default_name: str, compile_fn, extra_files=()):
         inc = tuple(ortho.sources(lisp_path))
     except (SyntaxError, OSError):
         return list(compile_fn(name))
-    motion_lisp = os.path.join(mechatronics.HUMANOID, 'motion.lisp')
+    motion_lisp = mechatronics.MOTION
     extra = (tuple(dsp.SUITE) + tuple(dsp.KERNEL) + ((motion_lisp,) if os.path.isfile(motion_lisp) else ())
              + (dsp.__file__, kernel.__file__, patch.__file__,
                 maneuver.__file__, acts.__file__, curves.__file__, clocked.__file__)

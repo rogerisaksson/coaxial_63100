@@ -25,6 +25,7 @@ import time
 
 from coaxial import Coaxial63100
 from coaxial.errors import RigError
+from machine.rig import links
 from machine.rig.modes import HARDWARE, SIMULATED
 
 #: The gate state's fields that speak of the chain, by the name the board
@@ -90,7 +91,7 @@ def line(got, first=False):
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description=(__doc__ or '').splitlines()[0])
-    parser.add_argument('--port', default='COM4')
+    parser.add_argument('--port', default=links.PORT)
     parser.add_argument('--simulated', action='store_true',
                         help='the stand-in, without probing for a board')
     parser.add_argument('--seconds', type=float, default=30.0,
