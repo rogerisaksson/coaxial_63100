@@ -6,6 +6,27 @@
 from machine.world.room import KINDS
 
 
+def _lived(m, told):
+    """What moves of the boxes `told`: [them, its bodies, their poses as last told, the boxes told by whether the lamp is
+    lit, each body's pose, each geom's box, each body's geoms, each geom's place among the boxes, its kinds]."""
+    moving = sorted({int(m.geom_bodyid[g]) for _still, g, _kinds in told if g >= 0})
+    owned = {b: [g for _still, g, _kinds in told if g >= 0 and m.geom_bodyid[g] == b] for b in moving}
+    return [told, moving, None, {}, {}, {}, owned, {}, {g: k for _s, g, k in told if g >= 0}]
+
+
+def _gone(live, xp, xq):
+    """The geoms of the bodies of `live` that moved to `xp`, `xq` since they were told, their boxes dropped."""
+    moved = []
+    for idx, b in enumerate(live[1]):
+        at = xp[idx].tobytes() + xq[idx].tobytes()
+        if live[4].get(b) != at:
+            live[4][b] = at
+            moved += live[6][b]
+    for g in moved:
+        live[5].pop(g, None)
+    return moved
+
+
 def props(world):
     """The lodge's boxes for the page: [(kind, centre, half sizes, turn 3x3)], the door where it swings, the lamp
     'lit' while it is on; a still box told by the same tuple each call (`_told_props`), what moves - the door, the
@@ -17,20 +38,11 @@ def props(world):
     m, d, lit, told = world.model, world.data, bool(getattr(world, 'lamp', False)), _told_props(world)
     live = world.__dict__.get('_room_live')
     if live is None or live[0] is not told:
-        moving = sorted({int(m.geom_bodyid[g]) for _still, g, _kinds in told if g >= 0})
-        owned = {b: [g for _still, g, _kinds in told if g >= 0 and m.geom_bodyid[g] == b] for b in moving}
-        live = world._room_live = [told, moving, None, {}, {}, {}, owned, {}, {g: k for _s, g, k in told if g >= 0}]
+        live = world._room_live = _lived(m, told)
     xp, xq = d.xpos[live[1]], d.xquat[live[1]]
     pose = xp.tobytes() + xq.tobytes()
     if live[2] != pose:
-        moved = []
-        for idx, b in enumerate(live[1]):
-            at = xp[idx].tobytes() + xq[idx].tobytes()
-            if live[4].get(b) != at:
-                live[4][b] = at
-                moved += live[6][b]
-        for g in moved:
-            live[5].pop(g, None)
+        moved = _gone(live, xp, xq)
         out, at = live[3].get(lit), live[7].get(lit)
         live[2], live[3], live[7] = pose, {}, {}
         if out is not None and _moved_in(world, live, lit, out, at, moved):

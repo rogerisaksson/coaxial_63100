@@ -297,7 +297,7 @@ _SIMPLE_PROPS = {
 }
 
 
-def place(world, kind, z, x=0.0, heading=0.0, top=None, rise=RISE_M, run=RUN_M):
+def place(world, kind, z, x=0.0, heading=0.0, top=None, *, rise=RISE_M, run=RUN_M):
     c, s = libm.cos(heading), libm.sin(heading)
     at = (x * c + z * s, -x * s + z * c)
     if kind in _SIMPLE_PROPS:

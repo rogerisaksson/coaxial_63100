@@ -171,54 +171,82 @@ def _close_reg_builds():
     BUILT.clear()
 
 
-def _compiled(lay, given, arrays, wait):
-    global _REG_HOOKED
-    import atexit
-    import os
-    import sys
-    import time
+def _seat(lay, key, made_of):
+    """BUILT's row for `key`, laid where there is none or another robot's stands: the oldest let go past KEPT."""
     from tools.cores import held
-    if not _REG_HOOKED:
-        atexit.register(_close_reg_builds)
-        _REG_HOOKED = True
-    key = (id(lay), given, tuple(a.shape[1:] for a in arrays))
-    made_of = (sys.modules[__name__], lay, given)
     if key in BUILT and BUILT[key][0] is not lay:
         _drop_reg_child(BUILT.pop(key)[2])
     if key not in BUILT:
         while len(BUILT) >= KEPT:
             _drop_reg_child(BUILT.pop(next(iter(BUILT)))[2])
         BUILT[key] = (lay, held.found('regressor', made_of, key[2]), None, -RETRY_S)
-    _lay, run, child, sought = BUILT[key]
+    return BUILT[key]
+
+
+def _built(child, seconds, key, made_of):
+    """The compiled regressor the build `child` laid, its file removed; None where it did not end within `seconds`, let
+    go then, or laid none."""
+    import os
+    from tools.cores import held
+    try:
+        child[0].wait(timeout=seconds)
+    except Exception:
+        _drop_reg_child(child)
+        return None
+    try:
+        os.remove(child[1])
+    except OSError:
+        pass
+    return held.found('regressor', made_of, key[2])
+
+
+def _sought(key, made_of, arrays):
+    """(the compiled regressor where one is found, else the build begun apart, None where one is under way elsewhere or
+    none can begin, whether to ask again)."""
+    from tools.cores import held
+    run = held.found('regressor', made_of, key[2])
+    if run is not None or held.kept('regressor', made_of, key[2]) is not None:
+        return run, None, False
+    _module, lay, given = made_of
+    return None, held.apart(__name__, 'build', (lay, given, [a[:held.STATES].copy() for a in arrays]),
+                            held.digest(made_of, list(key[2]))), True
+
+
+def _late(child, wait, deadline):
+    """Whether a build waited for could not begin by `deadline`; where there is time yet, a second let by."""
+    import time
+    if child is not None or not wait:
+        return False
+    if time.monotonic() >= deadline:
+        return True
+    time.sleep(1.0)
+    return False
+
+
+def _compiled(lay, given, arrays, wait):
+    global _REG_HOOKED
+    import atexit
+    import sys
+    import time
+    if not _REG_HOOKED:
+        atexit.register(_close_reg_builds)
+        _REG_HOOKED = True
+    key = (id(lay), given, tuple(a.shape[1:] for a in arrays))
+    made_of = (sys.modules[__name__], lay, given)
+    _lay, run, child, sought = _seat(lay, key, made_of)
     deadline = time.monotonic() + 60.0 if wait else 0.0
     while run is None:
         if child is not None:
-            if not wait and child[0].poll() is None:
-                break
-            rem = max(0.1, deadline - time.monotonic()) if wait else None
-            try:
-                child[0].wait(timeout=rem)
-            except Exception:
-                _drop_reg_child(child)
+            if wait or child[0].poll() is not None:
+                run = _built(child, max(0.1, deadline - time.monotonic()) if wait else None, key, made_of)
                 child = None
-                break
-            try:
-                os.remove(child[1])
-            except OSError:
-                pass
-            child, run = None, held.found('regressor', made_of, key[2])
             break
         if not wait and time.monotonic() - sought < RETRY_S:
             break
-        sought, run = time.monotonic(), held.found('regressor', made_of, key[2])
-        if run is not None or held.kept('regressor', made_of, key[2]) is not None:
+        sought = time.monotonic()
+        run, child, asks = _sought(key, made_of, arrays)
+        if not asks or _late(child, wait, deadline):
             break
-        child = held.apart(__name__, 'build', (lay, given, [a[:held.STATES].copy() for a in arrays]),
-                           held.digest(made_of, list(key[2])))
-        if child is None and wait:
-            if time.monotonic() >= deadline:
-                break
-            time.sleep(1.0)
     BUILT[key] = (lay, run, child, sought)
     return run
 

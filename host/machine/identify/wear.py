@@ -85,10 +85,7 @@ def laid(body, build=None):
         np.column_stack([np.maximum(table['friction'][0] * np.abs(friction[:, 2]), table['friction'][1]),
                          np.maximum(table['viscous'][0] * np.abs(friction[:, 1]), table['viscous'][1])]).ravel(),
         np.full(n_d, float(table['torque']))])
-    unm = np.array([k > 0 and not np.isin(lay['hinge'][lay['span'][k, 0]:lay['span'][k, 1]], lay['vadr']).any()
-                    for k in range(len(lay['bodies']))], bool)
-    hems = [k for k in np.flatnonzero(unm) if (lay['above'][k, lay['driven']] @ lay['limb']).any()]
-    hem_limb = np.array([(lay['limb'] @ (lay['above'][k, lay['driven']] @ lay['limb'])) > 0 for k in hems], bool)
+    hems, hem_limb = sysid.pendulums(lay['hinge'], lay['span'], lay['above'][:, lay['driven']], lay['limb'], lay['vadr'])
     return {'lay': lay, 'body': body, 'nominal': nominal, 'nominal_boxed': sysid.stepped(lay, built, boxed=True),
             'names': names, 'unit': unit,
             'pace': np.array([PACE[k] for k in kinds]), 'D': D * unit[:D.shape[1]], 'band': band,
@@ -289,6 +286,30 @@ def landed(w, moved, g=None):
     return touched
 
 
+def _left(w, theta, doubt, first, since):
+    """(the hours left to a service, what asks for it) `since` hours from the last: the interval's, or sooner a drift's
+    - the names from `first` on - whose trend, past its `doubt`, meets its band."""
+    left_h, nxt = float(w['service']['hours']) - since, 'interval'
+    for k in range(first, len(w['names'])) if since >= float(w['service']['trend_h']) else ():
+        if abs(theta[k]) > SIGMAS * doubt[k]:
+            eta = (w['band'][k] - abs(theta[k])) / abs(theta[k]) * since
+            if eta < left_h:
+                left_h, nxt = eta, w['names'][k]
+    return left_h, nxt
+
+
+def _zeros(w):
+    """[(name, rad, its band)] of the drives whose zero is off past the service's band, a box's own play more."""
+    table, names_d = w['service'], w['lay']['drives']
+    zero_band, out = float(table.get('zero', math.inf)), []
+    for i, name in enumerate(names_d):
+        play0, k0 = w['nominal_boxes'][i]
+        zb = zero_band if w['box_on'][i] else max(zero_band, float(play0) + drives.mesh(name) / float(k0))
+        if abs(float(w['zero'][i])) > zb:
+            out.append(('%s.zero' % name, float(w['zero'][i]), zb))
+    return out
+
+
 def told(w):
     """What the filter has: {load {site: (kg, where it hangs, m, its doubt kg)}, drift {drive: {f
     N m, b N m s/rad, kt of itself, zero rad}}, doubt {name: its}, boxes {drive: (play of its own,
@@ -312,12 +333,7 @@ def told(w):
     alarms = [(names[k], float(theta[k]), float(w['band'][k])) for k in np.flatnonzero(over)]
     if abs(float(t_mass)) > float(table['load_kg']):
         alarms.append(('torso.m', float(t_mass), float(table['load_kg'])))
-    zero_band = float(table.get('zero', math.inf))
-    for i, name in enumerate(names_d):
-        play0, k0 = w['nominal_boxes'][i]
-        zb = zero_band if w['box_on'][i] else max(zero_band, float(play0) + drives.mesh(name) / float(k0))
-        if abs(float(w['zero'][i])) > zb:
-            alarms.append(('%s.zero' % name, float(w['zero'][i]), zb))
+    alarms += _zeros(w)
     boxes = {}
     for i, name in enumerate(names_d):
         if w['box_n'][i] == 0:
@@ -329,14 +345,7 @@ def told(w):
             if value > table[kind]:
                 alarms.append(('%s.%s' % (name, kind), float(value), float(table[kind])))
     since = w['hours'] - w['serviced_at']
-    left_h, nxt = float(table['hours']) - since, 'interval'
-    if since >= float(table['trend_h']):
-        # each drift's trend from the last service, where it meets its band
-        for k in range(first, len(names)):
-            if abs(theta[k]) > SIGMAS * doubt[k]:
-                eta = (w['band'][k] - abs(theta[k])) / abs(theta[k]) * since
-                if eta < left_h:
-                    left_h, nxt = eta, names[k]
+    left_h, nxt = _left(w, theta, doubt, first, since)
     if alarms and left_h > 0.0:
         left_h, nxt = 0.0, alarms[0][0]
     return {'load': load, 'drift': drift, 'doubt': dict(zip(names, doubt.tolist())), 'boxes': boxes,

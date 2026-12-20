@@ -41,6 +41,43 @@ LEVER_M, STOP_DEG, HEM_ACC_MAX = _sys['lever_m'], _sys['stop_deg'], _sys['hem_ac
 LIMBS = ((('hip', 'knee', 'ankle', 'foot'), ('thigh', 'shank', 'foot', 'toes')),
          (('shoulder', 'elbow', 'wrist', 'gripper'), ('upper_arm', 'forearm', 'hand', 'fingers')))
 
+#: The trunk's parts by their joints' names: the robot's waist and its neck.
+TRUNK = (('spine', 'waist'), ('neck', 'head'))
+
+
+def _above(parent, span, n):
+    """(links, `n` hinges) whether a hinge turns a link: its own (`span`) and its parents' up to the pelvis."""
+    import numpy as np
+    above = np.zeros((len(parent), n), bool)
+    for k in range(len(parent)):
+        up = k
+        while up > 0:
+            above[k, span[up, 0]:span[up, 1]] = True
+            up = parent[up]
+    return above
+
+
+def _limb_of(name):
+    """([whether each joint], [whether each skin]) is of the limb the drive `name` turns, or of its part of the trunk."""
+    def said(names, side, words):
+        return [n.startswith(side) and any(w in n for w in words) for n in names]
+    if not name.startswith(('left_', 'right_')):
+        trunk = next((row for row in TRUNK if any(w in name for w in row)), TRUNK[-1])
+        return said(JOINTS, '', trunk), [not s.endswith(('_foot', '_toes')) for s in edge.SKIN]
+    side = name.split('_')[0] + '_'
+    kinds, skins = next((row for row in reversed(LIMBS) if any(w in name for w in row[0])), ((), ()))
+    return said(JOINTS, side, kinds), said(edge.SKIN, side, skins)
+
+
+def pendulums(hinge, span, above, limb, vadr):
+    """([a link no joint of `vadr` measures that hangs from a limb], (links, drives) whether of that limb's drives):
+    `above` each link's drives, `limb` each drive's joints."""
+    import numpy as np
+    unm = np.array([k > 0 and not np.isin(hinge[span[k, 0]:span[k, 1]], vadr).any()
+                    for k in range(len(span))], bool)
+    hems = [int(k) for k in np.flatnonzero(unm) if (above[k] @ limb).any()]
+    return hems, np.array([(limb @ (above[k] @ limb)) > 0 for k in hems], bool)
+
 
 def laid(body):
     """The robot's links and columns on its law's model, laid once: {bodies (parents first),
@@ -56,12 +93,7 @@ def laid(body):
     span = np.column_stack([np.cumsum(count) - count, np.cumsum(count)])
     jnt = np.concatenate([np.arange(f, f + c) for f, c in zip(m.body_jntadr[bodies], count)]).astype(int)
     hinge = np.array(m.jnt_dofadr[jnt], int)
-    above = np.zeros((len(bodies), len(hinge)), bool)
-    for k in range(len(bodies)):
-        up = k
-        while up > 0:
-            above[k, span[up, 0]:span[up, 1]] = True
-            up = parent[up]
+    above = _above(parent, span, len(hinge))
     ids = [m.joint(j).id for j in JOINTS]
     qadr, vadr = np.array(m.jnt_qposadr[ids], int), np.array(m.jnt_dofadr[ids], int)
     joint = np.flatnonzero(body.driven)
@@ -75,19 +107,8 @@ def laid(body):
                       if series(j) else STICK for j in drives])
     limb, skin = np.zeros((len(joint), len(JOINTS)), bool), np.zeros((len(joint), len(edge.SKIN)), bool)
     for i, name in enumerate(drives):
-        side = name.split('_')[0] + '_' if name.startswith(('left_', 'right_')) else None
-        for kinds, skins in LIMBS:
-            if side and any(w in name for w in kinds):
-                limb[i] = [n.startswith(side) and any(w in n for w in kinds) for n in JOINTS]
-                skin[i] = [n.startswith(side) and any(w in n for w in skins) for n in edge.SKIN]
-        if not side:
-            kinds = ('spine', 'waist') if any(w in name for w in ('spine', 'waist')) else ('neck', 'head')
-            limb[i] = [any(w in n for w in kinds) for n in JOINTS]
-            skin[i] = [not s.endswith(('_foot', '_toes')) for s in edge.SKIN]
-    unm = np.array([k > 0 and not np.isin(hinge[span[k, 0]:span[k, 1]], vadr).any()
-                    for k in range(len(bodies))], bool)
-    hems = [int(k) for k in np.flatnonzero(unm) if (above[k, driven] @ limb).any()]
-    hem_limb = np.array([(limb @ (above[k, driven] @ limb)) > 0 for k in hems], bool)
+        limb[i], skin[i] = _limb_of(name)
+    hems, hem_limb = pendulums(hinge, span, above[:, driven], limb, vadr)
     return {'bodies': bodies, 'parent': parent, 'span': span, 'hinge': hinge, 'jnt': jnt, 'above': above,
             'col': col, 'drive': 10 * len(bodies), 'driven': driven, 'dof': dof, 'joint': joint,
             'drives': drives, 'names': ['%s.%s' % (m.body(b).name, p) for b in bodies for p in INERTIAL]
@@ -210,6 +231,15 @@ def done(parts):
             return end.value
 
 
+def _at_rest(lay, ys, sprung):
+    """Whether nothing touched the robot over the samples `ys` and the drives not `sprung` rang within their play."""
+    import numpy as np
+    if np.any(ys[:, edge.LOAD] != 0.0) or np.any(ys[:, edge.TOUCH] != 0.0):
+        return False
+    wound = (ys[:, edge.QM] - ys[:, edge.Q])[:, lay['joint'][~sprung]]
+    return wound.size == 0 or float(np.median(np.ptp(wound, axis=0))) <= RING_RAD
+
+
 def rowing(lay, body, ys, taus, dt, every=1, extra=None, *, boxed=False):
     """`rows` a part at a time: a generator yielding after each ROWS_AT states' regressor, `rows`'
     its return - one state's program the same over any number of them (`regressor.in_c`)."""
@@ -232,27 +262,23 @@ def rowing(lay, body, ys, taus, dt, every=1, extra=None, *, boxed=False):
     sprung = lay.get('sprung')
     if sprung is None:
         sprung = np.array([series(name) > 0.0 for name in lay['drives']], bool)
-    if not boxed and sprung.any() and len(ys_arr) > 1:
-        untouched = not (np.any(ys_arr[:, edge.LOAD] != 0.0) or np.any(ys_arr[:, edge.TOUCH] != 0.0))
-        if untouched:
-            wu_rg = (ys_arr[:, edge.QM] - ys_arr[:, edge.Q])[:, lay['joint'][~sprung]]
-            if wu_rg.size == 0 or float(np.median(np.ptp(wu_rg, axis=0))) <= RING_RAD:
-                ys_s, taus_s = campaign.smoothed(ys_arr, taus_arr, dt)
-                own_s = extra
-                if own is not None:
-                    own_s, _ = yield from campaign.hemming(lay, body, ys_s, dt, every)
-                qp_s, qv_s, qa_s, a0_s, wa_s, _ = _state(lay, body, ys_s, dt, every, own_s, boxed=boxed)
-                sp_idx = np.flatnonzero(sprung)
-                sp_drv = lay['driven'][sp_idx]
-                for s in range(0, len(at), ROWS_AT):
-                    e = min(s + ROWS_AT, len(at))
-                    got_s = regressor.in_c(lay, body, qp_s[s:e], qv_s[s:e], qa_s[s:e], a0_s[s:e], wa_s[s:e])
-                    Y[s:e, sp_idx] = got_s[:, sp_drv]
-                    yield
-                tau[:, sp_idx] = taus_s[at][:, lay['joint'][sp_idx]]
-                sp_dof = lay['dof'][sp_idx]
-                qvel[:, sp_dof] = qv_s[:, sp_dof]
-                qacc[:, sp_dof] = qa_s[:, sp_dof]
+    if not boxed and sprung.any() and len(ys_arr) > 1 and _at_rest(lay, ys_arr, sprung):
+        ys_s, taus_s = campaign.smoothed(ys_arr, taus_arr, dt)
+        own_s = extra
+        if own is not None:
+            own_s, _ = yield from campaign.hemming(lay, body, ys_s, dt, every)
+        qp_s, qv_s, qa_s, a0_s, wa_s, _ = _state(lay, body, ys_s, dt, every, own_s, boxed=boxed)
+        sp_idx = np.flatnonzero(sprung)
+        sp_drv = lay['driven'][sp_idx]
+        for s in range(0, len(at), ROWS_AT):
+            e = min(s + ROWS_AT, len(at))
+            got_s = regressor.in_c(lay, body, qp_s[s:e], qv_s[s:e], qa_s[s:e], a0_s[s:e], wa_s[s:e])
+            Y[s:e, sp_idx] = got_s[:, sp_drv]
+            yield
+        tau[:, sp_idx] = taus_s[at][:, lay['joint'][sp_idx]]
+        sp_dof = lay['dof'][sp_idx]
+        qvel[:, sp_dof] = qv_s[:, sp_dof]
+        qacc[:, sp_dof] = qa_s[:, sp_dof]
     stick = lay.get('stick', STICK)
     v0 = qvel[:, lay['dof']]
     v1 = v0 + np.where(stick > STICK, 0.0, pcfg.SYSID_RIGID_ACC_DT_S) * qacc[:, lay['dof']]

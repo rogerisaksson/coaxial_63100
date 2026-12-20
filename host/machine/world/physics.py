@@ -96,6 +96,40 @@ class World:
         self.driven = np.array(_mj['driven'], bool)
         self.damping = 1.0 / self.loss * self.driven
         self.free = m.dof_damping[self.vadr].copy()
+        self._unasked(m)
+        self._contacting(m)
+        #: The named drives' channels, '<node>.angle.<key>' (READING), and their joints: one
+        #: batch a pass (`drives`).
+        self.keys, self.named = [], []
+        self.batch = Batch(self.drives)
+        #: The drives' energy since the reset: work done and braked (J), heat (J), and
+        #: torque held (N m s) - what a muscle would pay for.
+        self.work = self.brake = self.heat = self.effort = 0.0
+        self._geared(m)
+        #: Each sole's load as last read (`pose`, LOAD_S), and when; None since the reset.
+        self.borne, self.borne_at = [0.0, 0.0], None
+        #: Where the world has stepped to, s: `advance` returns on it without touching MjData.
+        self.at = 0.0
+        self.clock = lambda: self.data.time
+        #: The pass in C (wbc_pass.c, `tools.cores.wbc.World`): its struct pointing at the
+        #: arrays above and MuJoCo's once, its calls bound.
+        self.passing = passing.laid(self, WOUND)
+        #: The robot's steps between MuJoCo's in C where nothing else is asked of them (`steps`), laid at the
+        #: first; False in `in_c` keeps them here (test_tick's twin).
+        self._steps, self._ahead, self.in_c = None, False, True
+        self._park()
+
+    def _unasked(self, m):
+        """What is asked of the drives, at rest: the setpoints, the torques fed forward, the buses that bring them; and
+        what befalls the robot, nothing yet."""
+        np = self._np
+        self.push_n, self.push_until, self.pushed = np.zeros(3), -1.0, False
+        #: The robot's pelvis's place and turn hung in a harness (`hang`), or None.
+        self.hung: Any = None
+        #: The lace (`lace`), and whether it is snagged.
+        self.lace_at, self.laced = m.tendon('lace').id, False
+        #: A board glitched in its SOA (`glitch`): its index and until when.
+        self.glitch_at, self.glitch_until = None, -1.0
         self.target = np.zeros(len(JOINTS))
         self.rate = np.zeros(len(JOINTS))
         #: A torque a joint fed forward onto its PD, N m - the whole-body law's (`machine.stack.wbc`):
@@ -110,6 +144,10 @@ class World:
         self.bus_of = {}
         self.limit = self.peak.copy()
         self.pending, self.pending_at = {}, 0.0
+
+    def _contacting(self, m):
+        """The bodies the world asks after and what touches: the room's loose things, the contacts' slips, the soles."""
+        np, mujoco = self._np, self._mj
         self.pelvis = m.body('pelvis').id
         self.torso = m.body('torso').id
         self.head = m.body('head').id
@@ -124,20 +162,10 @@ class World:
         self.soles = np.zeros((m.nbody, 2), bool)
         for k, side in enumerate(('left', 'right')):
             self.soles[[m.body(side + part).id for part in ('_foot', '_toes')], k] = True
-        #: The named drives' channels, '<node>.angle.<key>' (READING), and their joints: one
-        #: batch a pass (`drives`).
-        self.keys, self.named = [], []
-        self.batch = Batch(self.drives)
-        self.push_n, self.push_until, self.pushed = np.zeros(3), -1.0, False
-        #: The robot's pelvis's place and turn hung in a harness (`hang`), or None.
-        self.hung: Any = None
-        #: The lace (`lace`), and whether it is snagged.
-        self.lace_at, self.laced = m.tendon('lace').id, False
-        #: A board glitched in its SOA (`glitch`): its index and until when.
-        self.glitch_at, self.glitch_until = None, -1.0
-        #: The drives' energy since the reset: work done and braked (J), heat (J), and
-        #: torque held (N m s) - what a muscle would pay for.
-        self.work = self.brake = self.heat = self.effort = 0.0
+
+    def _geared(self, m):
+        """The drives' gearboxes and the link that feeds them, the joints' armatures theirs where a box is stepped."""
+        np = self._np
         #: Each gearbox's peak torque since the reset, N m: its drive's less its rotor's
         #: (`drives.shock` what it takes).
         self.armature = m.dof_armature[self.vadr].copy()
@@ -158,18 +186,6 @@ class World:
             link_m = m.dof_M0[self.vadr] - self.armature + m.dof_armature[self.vadr]
             self.boxes.v_mesh[:], self.boxes.inv_m[:] = self.boxes.rounding(np, link_m, STEP_S, self.unhinged)
             self.armature = m.dof_armature[self.vadr].copy()
-        #: Each sole's load as last read (`pose`, LOAD_S), and when; None since the reset.
-        self.borne, self.borne_at = [0.0, 0.0], None
-        #: Where the world has stepped to, s: `advance` returns on it without touching MjData.
-        self.at = 0.0
-        self.clock = lambda: self.data.time
-        #: The pass in C (wbc_pass.c, `tools.cores.wbc.World`): its struct pointing at the
-        #: arrays above and MuJoCo's once, its calls bound.
-        self.passing = passing.laid(self, WOUND)
-        #: The robot's steps between MuJoCo's in C where nothing else is asked of them (`steps`), laid at the
-        #: first; False in `in_c` keeps them here (test_tick's twin).
-        self._steps, self._ahead, self.in_c = None, False, True
-        self._park()
 
 
     def wire(self, limbs):
@@ -243,6 +259,61 @@ class World:
         self.target[index] = math.radians(degrees)
         self.pending[index], self.pending_at = degrees, self.clock()
 
+    def _heard(self, now):
+        """The pass's setpoints taken at `now`: broadcast on each bus, or the rate they moved at since the last."""
+        if self.buses is not None:
+            for bus in self.buses.each:
+                mine = ({i: self.pending.get(i, math.degrees(self.target[i]))
+                         for i in bus.indices}
+                        if any(i in self.pending for i in bus.indices) else {})
+                bus.send(self.pending_at, now, mine)
+            self.pending = {}
+            return
+        span = now - self.stamp
+        if span > 1e-9:
+            self._np.divide(self.target - self.was, span, out=self.rate)
+        self.was[:], self.stamp = self.target, now
+
+    def _polled(self, d):
+        """Every board polled at the world's angles and speeds, its loops run a lockstep: their torques the world's."""
+        np, b = self._np, self.block
+        if self.glitch_at is not None and d.time >= self.glitch_until:
+            b.rds[self.glitch_at], self.glitch_at = 1.0, None
+        b.time[0] = d.time
+        b.q[:], b.qd[:] = d.qpos[self.qadr], d.qvel[self.vadr]
+        b.delta[:] = (WOUND * self.boxes.delta if BOXED else self.boxes.rigid(np, b.q)) + self.boxes.zero
+        b.delta_d[:] = WOUND * (self.boxes.w - b.qd) * self.boxes.sprung if self.sprung else np.zeros(len(JOINTS))
+        b.ahead[:] = WOUND * self.boxes.ahead(np, self.motor) if self.sprung else np.zeros(len(JOINTS))
+        self._stroked()
+        self.buses.step()
+        d.ctrl[:] = b.ctrl
+
+    def _boxed(self, d):
+        """The drives' torques `d.ctrl` through their gearboxes, their rotors stepped on."""
+        np = self._np
+        qvel, qacc = d.qvel[self.vadr], d.qacc[self.vadr]
+        th0 = np.tanh((self.boxes.w - qvel) / self.boxes.v_mesh)
+        b0 = self.boxes.c + (self.boxes.mesh / self.boxes.v_mesh) * (1.0 - th0 * th0)
+        half, third = 0.5 * STEP_S, STEP_S / 3.0
+        h_mid = np.where(self.boxes.inv_m > 0.0, half / (1.0 + (third * b0) * self.boxes.inv_m), half)
+        lim_live = np.where(self.shorted | self.cut, 0.0, self.limit)
+        d.ctrl[:] = self.boxes.step(np, d.ctrl, d.qpos[self.qadr], qvel + h_mid * qacc,
+                                    np.where(self.shorted, self.damping, 0.0), STEP_S,
+                                    d.ctrl if self.buses is not None else self.feed,
+                                    limit=lim_live, kp=self.gains[:, 0])
+        self.motor[:] = np.where(self.boxes.tracked, self.boxes.applied, self.motor)
+        self.passing.delta = self.boxes.delta.ctypes.data
+
+    def _leant(self, d):
+        """What pushes and what holds the robot laid on its torso and its pelvis."""
+        pushing = d.time < self.push_until
+        if pushing or self.pushed:
+            d.xfrc_applied[:, 0:3] = 0.0
+            d.xfrc_applied[self.torso, 0:3] = self.push_n if pushing else 0.0
+        self.pushed = pushing
+        if self.hung is not None:
+            d.xfrc_applied[self.pelvis] = harness.wrench(d, self._np, self.hung, self.pelvis)
+
     def advance(self):
         """On to the clock, a step at a time: the pass's setpoints broadcast on each bus and
         every board polled, the boards' loops a lockstep, the world stepped on their torques;
@@ -257,37 +328,15 @@ class World:
             loose.stick(self.model, d, self.furnished, self.in_c)
             return
         steps.behind(self)
-        np = self._np
-        if self.buses is not None:
-            for bus in self.buses.each:
-                mine = ({i: self.pending.get(i, math.degrees(self.target[i]))
-                         for i in bus.indices}
-                        if any(i in self.pending for i in bus.indices) else {})
-                bus.send(self.pending_at, now, mine)
-            self.pending = {}
-        else:
-            span = now - self.stamp
-            if span > 1e-9:
-                np.divide(self.target - self.was, span, out=self.rate)
-            self.was[:], self.stamp = self.target, now
+        self._heard(now)
         start, p = d.time, self.passing
         while d.time < now - 1e-9:
             if self.buses is not None:
-                b = self.block
-                if self.glitch_at is not None and d.time >= self.glitch_until:
-                    b.rds[self.glitch_at], self.glitch_at = 1.0, None
-                b.time[0] = d.time
-                b.q[:], b.qd[:] = d.qpos[self.qadr], d.qvel[self.vadr]
-                b.delta[:] = (WOUND * self.boxes.delta if BOXED else self.boxes.rigid(np, b.q)) + self.boxes.zero
-                b.delta_d[:] = WOUND * (self.boxes.w - b.qd) * self.boxes.sprung if self.sprung else np.zeros(len(JOINTS))
-                b.ahead[:] = WOUND * self.boxes.ahead(np, self.motor) if self.sprung else np.zeros(len(JOINTS))
-                self._stroked()
-                self.buses.step()
-                d.ctrl[:] = b.ctrl
+                self._polled(d)
             elif self.sprung:
                 # a joint whose box is not stepped has its rotor's speed its own (`gearbox.Boxes.step` leaves it the
                 # mid-step's qd): no rate of a wind-up on its board
-                ahead = WOUND * self.boxes.ahead(np, self.motor)
+                ahead = WOUND * self.boxes.ahead(self._np, self.motor)
                 wrate = WOUND * (self.boxes.w - d.qvel[self.vadr]) * self.boxes.sprung
                 p.delta = self.boxes.delta.ctypes.data
                 self._ctrl(ctypes.byref(p), d.time - start, ahead.ctypes.data, wrate.ctypes.data)
@@ -297,25 +346,8 @@ class World:
                 d.ctrl[:] = self.native_body.step(self, d.ctrl, STEP_S)
             self._motor(ctypes.byref(p), STEP_S)
             if self.sprung:
-                qvel, qacc = d.qvel[self.vadr], d.qacc[self.vadr]
-                th0 = np.tanh((self.boxes.w - qvel) / self.boxes.v_mesh)
-                b0 = self.boxes.c + (self.boxes.mesh / self.boxes.v_mesh) * (1.0 - th0 * th0)
-                half, third = 0.5 * STEP_S, STEP_S / 3.0
-                h_mid = np.where(self.boxes.inv_m > 0.0, half / (1.0 + (third * b0) * self.boxes.inv_m), half)
-                lim_live = np.where(self.shorted | self.cut, 0.0, self.limit)
-                d.ctrl[:] = self.boxes.step(np, d.ctrl, d.qpos[self.qadr], qvel + h_mid * qacc,
-                                            np.where(self.shorted, self.damping, 0.0), STEP_S,
-                                            d.ctrl if self.buses is not None else self.feed,
-                                            lim_live, self.gains[:, 0])
-                self.motor[:] = np.where(self.boxes.tracked, self.boxes.applied, self.motor)
-                p.delta = self.boxes.delta.ctypes.data
-            pushing = d.time < self.push_until
-            if pushing or self.pushed:
-                d.xfrc_applied[:, 0:3] = 0.0
-                d.xfrc_applied[self.torso, 0:3] = self.push_n if pushing else 0.0
-            self.pushed = pushing
-            if self.hung is not None:
-                d.xfrc_applied[self.pelvis] = harness.wrench(d, self._np, self.hung, self.pelvis)
+                self._boxed(d)
+            self._leant(d)
             stiction.stepped(self._mj, self.model, d, self.stuck, self.in_c)
             if self.sprung:
                 self.boxes.moved(d.qpos[self.qadr])

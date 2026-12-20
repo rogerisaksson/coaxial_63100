@@ -15,6 +15,7 @@ over the robot's law's model when the file is there.
 """
 import os
 import tomllib
+from typing import Any
 
 from machine.body import mechatronics, peripherals
 from machine.errors import MachineError
@@ -112,6 +113,16 @@ def halves(Y, tau, stages=len(STAGES)):
     return [(Y[first], tau[first]), (Y[second], tau[second])]
 
 
+def _borne_out(part, off, Yh, drives):
+    """How much of the move `part` the held-out rows `Yh` bear out, 0 to 1: over the `drives`' rows, what it would
+    explain of `off` (a drive's misfit) to what it lays; None where it lays nothing there."""
+    rp = pp = 0.0
+    for k in drives:
+        r0, p = off(k), Yh[:, k] @ part
+        rp, pp = rp + float(r0 @ p), pp + float(p @ p)
+    return min(1.0, max(0.0, rp / pp)) if pp > 0.0 else None
+
+
 def shares(lay, body, rows, ridge=RIDGE):
     """(P,) each column's share of a correction laid, 0 to 1: each link's `(m, h)` (columns
     0..3), each link's projected centred tensor (columns 4..9, judged on the residual left
@@ -120,49 +131,29 @@ def shares(lay, body, rows, ridge=RIDGE):
     import numpy as np
     nominal = truth(lay, body.m)
     n_b, n_d, P = len(lay['bodies']), len(lay['driven']), len(lay['names'])
-    mh_groups = [(10 * k, np.arange(10 * k, 10 * k + 10), np.flatnonzero(lay['above'][k, lay['driven']]))
+    # (the columns of a move, the columns its share is, the drives it is judged on)
+    mh_groups = [(np.arange(10 * k, 10 * k + 10), np.arange(10 * k, 10 * k + 4), np.flatnonzero(lay['above'][k, lay['driven']]))
                  for k in range(n_b)]
-    dr_groups = [(lay['drive'] + 3 * i + np.arange(3), np.array([i])) for i in range(n_d)]
+    dr_groups = [(lay['drive'] + 3 * i + np.arange(3),) * 2 + (np.array([i]),) for i in range(n_d)]
+    ten_groups = [(cols[4:], cols[4:], drives) for cols, _mh, drives in mh_groups]
     share = np.ones(P)
     fits = [_fit_parts(lay, body, Yi, ti, ridge) for Yi, ti in rows]
-    for i, (d_base, _d_ten) in enumerate(fits):
-        for j, (Yh, th) in enumerate(rows):
-            if j == i:
-                continue
-            for s, cols, drives in mh_groups:
-                part = np.zeros(P)
-                part[cols] = d_base[cols]
-                rp = pp = 0.0
-                for k in drives:
-                    r0, p = th[:, k] - Yh[:, k] @ nominal, Yh[:, k] @ part
-                    rp, pp = rp + float(r0 @ p), pp + float(p @ p)
-                if pp > 0.0:
-                    share[s:s + 4] = np.minimum(share[s:s + 4], min(1.0, max(0.0, rp / pp)))
-            for cols, drives in dr_groups:
-                part = np.zeros(P)
-                part[cols] = d_base[cols]
-                rp = pp = 0.0
-                for k in drives:
-                    r0, p = th[:, k] - Yh[:, k] @ nominal, Yh[:, k] @ part
-                    rp, pp = rp + float(r0 @ p), pp + float(p @ p)
-                if pp > 0.0:
-                    share[cols] = np.minimum(share[cols], min(1.0, max(0.0, rp / pp)))
+    others = [(i, Yh, th) for i in range(len(fits)) for j, (Yh, th) in enumerate(rows) if j != i]
+
+    def judged(move, groups, Yh, off):
+        for cols, shared, drives in groups:
+            part = np.zeros(P)
+            part[cols] = move[cols]
+            got = _borne_out(part, off, Yh, drives)
+            if got is not None:
+                share[shared] = np.minimum(share[shared], got)
+    for i, Yh, th in others:
+        judged(fits[i][0], mh_groups + dr_groups, Yh, lambda k: th[:, k] - Yh[:, k] @ nominal)
     for i, (d_base, d_ten) in enumerate(fits):
         base_i = _combine(lay, nominal, d_base, np.zeros(P), share)
-        for j, (Yh, th) in enumerate(rows):
-            if j == i:
-                continue
+        for Yh, th in [(Yh, th) for of, Yh, th in others if of == i]:
             res_i = th - Yh @ (nominal + base_i)
-            for s, _cols, drives in mh_groups:
-                tcols = np.arange(s + 4, s + 10)
-                part = np.zeros(P)
-                part[tcols] = d_ten[tcols]
-                rp = pp = 0.0
-                for k in drives:
-                    p = Yh[:, k] @ part
-                    rp, pp = rp + float(res_i[:, k] @ p), pp + float(p @ p)
-                if pp > 0.0:
-                    share[tcols] = np.minimum(share[tcols], min(1.0, max(0.0, rp / pp)))
+            judged(d_ten, ten_groups, Yh, lambda k: res_i[:, k])
     return share
 
 
@@ -257,16 +248,37 @@ def load(path):
             for who, table in read.get(kind_, {}).items() for p, v in table.items()}
 
 
+def _refuse(m, links, drives_):
+    """Raised by name where one of `links` (`_links`) is no body's, or one of `drives_` [(dof, its armature, damping and
+    friction, its name)] has one under none."""
+    import numpy as np
+    refused = ['%s (mass %.3f, moments %s)' % (m.body(b).name, mass, np.round(eig, 4))
+               for b, mass, _c, eig, _axes, ok in links if not ok]
+    refused += ['%s (J %.3f, b %.3f, f %.3f)' % (name, arm, damp, fric) for _dof, arm, damp, fric, name in drives_
+                if min(arm, damp, fric) < 0.0]
+    if refused:
+        raise MachineError('corrections refused, none laid: %s' % '; '.join(refused))
+
+
+def _turned(mj, axes):
+    """The quaternion of a link's principal `axes`, columns, the third turned where they are no turn."""
+    import numpy as np
+    if np.linalg.det(axes) < 0.0:
+        axes[:, 2] *= -1.0
+    quat = np.zeros(4)
+    mj.mju_mat2Quat(quat, axes.ravel())
+    return quat
+
+
 def correct(body, deltas):
     """`deltas` {name: correction} laid over `body`'s model, whole: each link touched its mass,
     centre and inertia again, each drive touched its armature, damping and friction; the names
     corrected. Refused by name, nothing laid, where a link would be no body's (`_links`) or a
     drive would have a friction or an armature under none."""
-    import numpy as np
     if not deltas:
         return []
     m, mj = body.m, body.mj
-    lay = laid(body)
+    lay: dict[str, Any] = laid(body)
     theta = truth(lay, m)
     for name, delta in deltas.items():
         if name not in lay['names']:
@@ -274,26 +286,13 @@ def correct(body, deltas):
         theta[lay['names'].index(name)] += delta
     touched = {name.rsplit('.', 1)[0] for name in deltas}
     links = [row for row in _links(lay, m, theta) if m.body(row[0]).name in touched]
-    refused = ['%s (mass %.3f, moments %s)' % (m.body(b).name, mass, np.round(eig, 4))
-               for b, mass, _c, eig, _axes, ok in links if not ok]
-    drives_ = []
     k = lay['drive']
-    for i, (name, dof) in enumerate(zip(lay['drives'], lay['dof'])):
-        if name not in touched:
-            continue
-        arm, damp, fric = theta[k + 3 * i:k + 3 * i + 3]
-        if min(arm, damp, fric) < 0.0:
-            refused.append('%s (J %.3f, b %.3f, f %.3f)' % (name, arm, damp, fric))
-        drives_.append((dof, arm, damp, fric))
-    if refused:
-        raise MachineError('corrections refused, none laid: %s' % '; '.join(refused))
+    drives_ = [(dof, *theta[k + 3 * i:k + 3 * i + 3], name) for i, (name, dof) in enumerate(zip(lay['drives'], lay['dof']))
+               if name in touched]
+    _refuse(m, links, drives_)
     for b, mass, c, eig, axes, _ok in links:
-        if np.linalg.det(axes) < 0.0:
-            axes[:, 2] *= -1.0
-        quat = np.zeros(4)
-        mj.mju_mat2Quat(quat, axes.ravel())
-        m.body_mass[b], m.body_ipos[b], m.body_inertia[b], m.body_iquat[b] = mass, c, eig, quat
-    for dof, arm, damp, fric in drives_:
+        m.body_mass[b], m.body_ipos[b], m.body_inertia[b], m.body_iquat[b] = mass, c, eig, _turned(mj, axes)
+    for dof, arm, damp, fric, _name in drives_:
         m.dof_armature[dof], m.dof_damping[dof], m.dof_frictionloss[dof] = arm, damp, fric
     mj.mj_setConst(m, body.d)
     if hasattr(body, 'mass'):

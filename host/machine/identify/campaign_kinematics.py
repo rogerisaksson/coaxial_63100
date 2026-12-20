@@ -44,6 +44,27 @@ def hem_anchor_py(m, lay, ys, dt, k):
     return ap, np.einsum('nji,nj->ni', R, wv), np.einsum('nji,nj->ni', R, al)
 
 
+def _struck(hit, at):
+    """Whether each pendulum met a stop within five steps of each step `at`, `hit` the steps it did."""
+    import numpy as np
+    pad = np.zeros((len(at), hit.shape[1]), bool)
+    for d_step in range(-5, 6):
+        pad |= hit[np.clip(at + d_step, 0, len(hit) - 1)]
+    return pad
+
+
+def _pendulum(m, b, jx, jz, vx, vz):
+    """A 2-DoF pendulum's constants as wbh_pass_hem takes them: the body `b` of `m` on the joints `jx` and `jz`, their
+    dofs `vx` and `vz` - its length, weight, inertias, spring and damping, its stops' impedance and give, and the stops."""
+    mass, L, I0 = float(m.body_mass[b]), -float(m.body_ipos[b, 1]), float(m.body_inertia[b, 0])
+    tc, dr = float(m.jnt_solref[jx, 0]), float(m.jnt_solref[jx, 1])
+    dmin, dmax, width = float(m.jnt_solimp[jx, 0]), float(m.jnt_solimp[jx, 1]), float(m.jnt_solimp[jx, 2])
+    return [L, mass, I0, I0 + mass * L * L, float(m.jnt_stiffness[jx]), float(m.dof_damping[vx]), dmin, dmax, width,
+            1.0 / (dmax * dmax * tc * tc * dr * dr), 2.0 / (dmax * tc),
+            float(m.dof_invweight0[vx]), float(m.dof_invweight0[vz]), float(m.jnt_range[jx, 0]), float(m.jnt_range[jz, 0]),
+            float(m.jnt_range[jx, 1]), float(m.jnt_range[jz, 1])]
+
+
 def hemming(lay, body, ys, dt, every, state_holder=None):
     """The robot's unmeasured 2-DoF pendulums (`lay['hems']`) integrated at `dt` over `ys` with their stops,
     sampled every `every`th, yielding after each: ((qadr, vadr, q, qd, qdd), free). Each one's anchor
@@ -73,17 +94,9 @@ def hemming(lay, body, ys, dt, every, state_holder=None):
             continue
         got_c = c_id.hem_anchor(m, lay, ys, dt, k, offsets)
         ap, om, alb = hem_anchor_py(m, lay, ys, dt, k) if got_c is None else got_c
-        L, I0 = -float(m.body_ipos[b, 1]), float(m.body_inertia[b, 0])
-        J, jx, jz = I0 + mass * L * L, jids[2 * s_idx], jids[2 * s_idx + 1]
-        stiff, damp = float(m.jnt_stiffness[jx]), float(m.dof_damping[vadr[2 * s_idx]])
-        tc, dr = float(m.jnt_solref[jx, 0]), float(m.jnt_solref[jx, 1])
-        dmin, dmax, width = float(m.jnt_solimp[jx, 0]), float(m.jnt_solimp[jx, 1]), float(m.jnt_solimp[jx, 2])
-        invw = (float(m.dof_invweight0[vadr[2 * s_idx]]), float(m.dof_invweight0[vadr[2 * s_idx + 1]]))
-        lo, hi = (float(m.jnt_range[jx, 0]), float(m.jnt_range[jz, 0])), (float(m.jnt_range[jx, 1]), float(m.jnt_range[jz, 1]))
-        k_imp, b_imp = 1.0 / (dmax * dmax * tc * tc * dr * dr), 2.0 / (dmax * tc)
         state = np.array(prev[1][s_idx] if cont and prev is not None else (0.0, 0.0, 0.0, 0.0), float)
         steps, hits = np.empty((3, n, 2)), np.zeros(n, np.uint8)
-        consts = np.array([L, mass, I0, J, stiff, damp, dmin, dmax, width, k_imp, b_imp, *invw, *lo, *hi])
+        consts = np.array(_pendulum(m, b, *jids[2 * s_idx:2 * s_idx + 2], *vadr[2 * s_idx:2 * s_idx + 2]))
         ap, om, alb = (np.ascontiguousarray(x, dtype=np.float64) for x in (ap, om, alb))
         cores.library().wbh_pass_hem(n, dt, ap.ctypes.data, om.ctypes.data, alb.ctypes.data, consts.ctypes.data,
                                      state.ctypes.data, steps[0].ctypes.data, steps[1].ctypes.data,
@@ -94,10 +107,7 @@ def hemming(lay, body, ys, dt, every, state_holder=None):
         yield
     if state_holder is not None:
         state_holder['_hem_prev'] = (ys[-1, edge.Q].copy(), next_state)
-    pad = np.zeros((len(at), len(hems)), bool)
-    for d_step in range(-5, 6):
-        pad |= hit[np.clip(at + d_step, 0, n - 1)]
-    return (qadr, vadr, q_out[at], v_out[at], a_out[at]), ~pad
+    return (qadr, vadr, q_out[at], v_out[at], a_out[at]), ~_struck(hit, at)
 
 
 def capsules(m, bodies, above, driven, vadr):

@@ -113,6 +113,69 @@ def _quat(turn):
     return q
 
 
+def _strung(k, span, poses, link, step, inside):
+    """(its last chord's length, its critical damping, the longest step its shortest wave allows) of the `k`-th hose
+    `span`, strung between its fittings as the segments stand in `poses`, its links as long as `link` or as many as the
+    `step` holds: its cable and its solids laid in `inside` {segment: [xml]}."""
+    import numpy as np
+    from machine.body import peripherals
+    r, kgm, ei, gj, bend, ratio, wave, twist = (float(q) for q in peripherals.mujoco()['hoses'][span['kind']])
+    (seg_a, at_a, way_a), (seg_b, at_b, way_b) = span['from'], span['to']
+    turn_a, put_a = (np.asarray(q, float) for q in poses[seg_a])
+    turn_b, put_b = (np.asarray(q, float) for q in poses[seg_b])
+    b = turn_a.T @ (turn_b @ np.asarray(at_b, float) + put_b - put_a)    # the far fitting in the near's frame
+    into = turn_a.T @ turn_b @ np.asarray(way_b, float)
+    links = (max(2, int(span['length'] / max(math.sqrt(step * wave), step * twist))) if step
+             else max(2, int(math.ceil(span['length'] / (link or bend)))))
+    free = _curve(at_a, way_a, b, into, span['length'], links)      # mouth to mouth
+    ell = float(np.linalg.norm(np.diff(free, axis=0), axis=1).mean())
+    vertex = np.vstack([free[0] - ell * np.asarray(way_a, float), free, free[-1] - ell * into])
+    chords = np.linalg.norm(np.diff(vertex, axis=0), axis=1)
+    _first, modal, critical = drivetrain.cable_damping(span['length'], ell, kgm, ei, ratio)
+    least = float(chords.min())
+    area, inertia = math.pi * r * r, 0.25 * math.pi * r * r * r * r
+    density = kgm * ell / (area * ell + 4.0 / 3.0 * math.pi * r * r * r)   # a capsule's ends counted
+    inside[seg_a].append(
+        '<composite prefix="h%d" type="cable" vertex="%s" initial="none"><plugin plugin="mujoco.'
+        'elasticity.cable"><config key="bend" value="%r"/><config key="twist" value="%r"/><config '
+        'key="flat" value="true"/><config key="vmax" value="0"/></plugin><joint kind="main" '
+        'damping="%r"/><geom type="capsule" size="%r" density="%r" contype="1" conaffinity="2" '
+        '{held}/></composite>' % (k, ' '.join('%r' % float(q) for q in vertex.ravel()), ei / inertia,
+                                 gj / (2.0 * inertia), modal, r, density))
+    for seg, centre, axis, radius, half in span['solids']:
+        inside[seg].append('<geom type="cylinder" size="%r %r" pos="%r %r %r" zaxis="%r %r %r" contype="2" '
+                           'conaffinity="1" class="held"/>'
+                           % tuple(float(q) for q in (radius, half, *centre, *axis)))
+    # the step 2 / its shortest wave's frequency: a link's own turn between its neighbours', its weight about its axis
+    # r^2 / 2 a kg
+    return float(chords[-1]), critical, min(least * least / wave, least / twist)
+
+
+def _chained(model, n):
+    """[ids] of each of the `n` hoses' links in `model`, from its near fitting on."""
+    import numpy as np
+    mujoco = libm_bound.mujoco()
+    names = [mujoco.mj_id2name(model, mujoco.mjtObj.mjOBJ_BODY, i) for i in range(model.nbody)]
+    return [np.array([i for i, name in enumerate(names) if name and name.startswith('h%dB_' % k)]) for k in range(n)]
+
+
+def _xml(dt, inside, poses, ends, held):
+    """The hoses' world, stepped by `dt`: the segments where they stand in `poses` with what is `inside` each, every
+    hose's far link welded to the segment `ends` [(hose, segment)] say and struck by none of its, `held` how stiffly."""
+    from machine.body import peripherals
+    xml = ['<mujoco><option timestep="%r" gravity="0 %r 0" integrator="implicitfast"><flag autoreset='
+           '"disable"/></option><extension><plugin plugin='
+           '"mujoco.elasticity.cable"/></extension><default><default class="held"><equality %s/><geom %s/>'
+           '</default></default><worldbody>' % (dt, -float(peripherals.mujoco()['gravity']), held, held)]
+    for seg, parts in inside.items():
+        turn, put = poses[seg]
+        xml += ['<body name="%s" pos="%r %r %r" quat="%r %r %r %r">' % (
+            (seg,) + tuple(float(q) for q in (*put, *_quat(turn))))] + parts + ['</body>']
+    xml += ['</worldbody><contact>'] + ['<exclude body1="h%dB_last" body2="%s"/>' % end for end in ends]
+    xml += ['</contact><equality>'] + ['<weld body1="h%dB_last" body2="%s" class="held"/>' % end for end in ends]   # held, not struck
+    return ''.join(xml + ['</equality></mujoco>']).replace('{held}', held)                # a cable's own geom
+
+
 class World:
     """The hoses of `spans` in a MuJoCo world of their own, laid at `poses` and let fall: links `link` m at most, each
     hose's least bending radius unless told - or, with `step` s, each hose's fewest links that hold that step."""
@@ -120,71 +183,25 @@ class World:
     def __init__(self, spans, poses, link=None, step=None):
         mujoco = libm_bound.mujoco()
         import numpy as np
-        from machine.body import peripherals
-        mj = peripherals.mujoco()
-        made, g = mj['hoses'], float(mj['gravity'])
         self.segments = sorted({end[0] for s in spans for end in (s['from'], s['to'])}
                                | {solid[0] for s in spans for solid in s['solids']})
-        inside, welds, apart, steps, self._ends, lie = {seg: [] for seg in self.segments}, [], [], [], [], []
-        for k, span in enumerate(spans):
-            r, kgm, ei, gj, bend, ratio, wave, twist = (float(q) for q in made[span['kind']])
-            (seg_a, at_a, way_a), (seg_b, at_b, way_b) = span['from'], span['to']
-            turn_a, put_a = (np.asarray(q, float) for q in poses[seg_a])
-            turn_b, put_b = (np.asarray(q, float) for q in poses[seg_b])
-            b = turn_a.T @ (turn_b @ np.asarray(at_b, float) + put_b - put_a)    # the far fitting in the near's frame
-            into = turn_a.T @ turn_b @ np.asarray(way_b, float)
-            links = (max(2, int(span['length'] / max(math.sqrt(step * wave), step * twist))) if step
-                     else max(2, int(math.ceil(span['length'] / (link or bend)))))
-            free = _curve(at_a, way_a, b, into, span['length'], links)      # mouth to mouth
-            ell = float(np.linalg.norm(np.diff(free, axis=0), axis=1).mean())
-            vertex = np.vstack([free[0] - ell * np.asarray(way_a, float), free, free[-1] - ell * into])
-            chords = np.linalg.norm(np.diff(vertex, axis=0), axis=1)
-            _first, modal, critical = drivetrain.cable_damping(span['length'], ell, kgm, ei, ratio)
-            least = float(chords.min())
-            steps.append(min(least * least / wave, least / twist))           # 2 / its shortest
-            # wave's frequency: a link's own turn between its neighbours', its weight about its axis r^2 / 2 a kg
-            self._ends.append(float(chords[-1]))
-            area, inertia = math.pi * r * r, 0.25 * math.pi * r * r * r * r
-            lie.append(critical)
-            density = kgm * ell / (area * ell + 4.0 / 3.0 * math.pi * r * r * r)   # a capsule's ends counted
-            inside[seg_a].append(
-                '<composite prefix="h%d" type="cable" vertex="%s" initial="none"><plugin plugin="mujoco.'
-                'elasticity.cable"><config key="bend" value="%r"/><config key="twist" value="%r"/><config '
-                'key="flat" value="true"/><config key="vmax" value="0"/></plugin><joint kind="main" '
-                'damping="%r"/><geom type="capsule" size="%r" density="%r" contype="1" conaffinity="2" '
-                '{held}/></composite>' % (k, ' '.join('%r' % float(q) for q in vertex.ravel()), ei / inertia,
-                                         gj / (2.0 * inertia), modal, r, density))
-            welds.append('<weld body1="h%dB_last" body2="%s" class="held"/>' % (k, seg_b))   # held, not struck
-            apart.append('<exclude body1="h%dB_last" body2="%s"/>' % (k, seg_b))
-            for seg, centre, axis, radius, half in span['solids']:
-                inside[seg].append('<geom type="cylinder" size="%r %r" pos="%r %r %r" zaxis="%r %r %r" contype="2" '
-                                   'conaffinity="1" class="held"/>'
-                                   % tuple(float(q) for q in (radius, half, *centre, *axis)))
-        self.dt = min(steps) if steps else 0.001
+        inside = {seg: [] for seg in self.segments}
+        laid = [_strung(k, span, poses, link, step, inside) for k, span in enumerate(spans)]
+        self._ends = [row[0] for row in laid]
+        self.dt = min([row[2] for row in laid], default=0.001)
         held = 'solref="%r 1" solimp="0.99 0.99 0.001"' % (2.0 * self.dt)     # as stiff as its step holds: MuJoCo's
-        xml = ['<mujoco><option timestep="%r" gravity="0 %r 0" integrator="implicitfast"><flag autoreset='
-               '"disable"/></option><extension><plugin plugin='
-               '"mujoco.elasticity.cable"/></extension><default><default class="held"><equality %s/><geom %s/>'
-               '</default></default><worldbody>' % (self.dt, -g, held, held)]   # soft rows scale with a link's mass
-        for seg in self.segments:
-            turn, put = poses[seg]
-            xml += ['<body name="%s" pos="%r %r %r" quat="%r %r %r %r">' % (
-                (seg,) + tuple(float(q) for q in (*put, *_quat(turn))))] + inside[seg] + ['</body>']
-        xml += ['</worldbody><contact>'] + apart + ['</contact><equality>'] + welds + ['</equality></mujoco>']
-        self.model = mujoco.MjModel.from_xml_string(''.join(xml).replace('{held}', held))   # a cable's own geom
+        self.model = mujoco.MjModel.from_xml_string(                          # soft rows scale with a link's mass
+            _xml(self.dt, inside, poses, [(k, span['to'][0]) for k, span in enumerate(spans)], held))
         self.data = mujoco.MjData(self.model)
-        names = [mujoco.mj_id2name(self.model, mujoco.mjtObj.mjOBJ_BODY, i) for i in range(self.model.nbody)]
-        self._chains = [np.array([i for i, n in enumerate(names) if n and n.startswith('h%dB_' % k)])
-                        for k in range(len(spans))]
+        self._chains = _chained(self.model, len(spans))
         for ids in self._chains:                         # the link in the far fitting: the fitting's own weight
             self.model.body_mass[ids[-1]] = HELD_KG
             self.model.body_inertia[ids[-1]] = HELD_KG * HELD_M * HELD_M
         mujoco.mj_setConst(self.model, self.data)
         self._own, self._lie = self.model.dof_damping.copy(), self.model.dof_damping.copy()
-        for ids, critical in zip(self._chains, lie):
-            for i in ids:
-                first = self.model.body_dofadr[i]
-                self._lie[first:first + self.model.body_dofnum[i]] = critical
+        for i, critical in [(i, row[1]) for ids, row in zip(self._chains, laid) for i in ids]:
+            first = self.model.body_dofadr[i]
+            self._lie[first:first + self.model.body_dofnum[i]] = critical
         self._rides = np.array([self.model.body(seg).id for seg in self.segments], int)
         self._held = self._placed(poses)
         mujoco.mj_forward(self.model, self.data)

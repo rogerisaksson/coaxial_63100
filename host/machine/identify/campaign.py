@@ -135,6 +135,19 @@ def _deadband(delta, rel, passed, wound_nm, rounding=gearbox.MESH_RAD_S):
     return float(f[0]), play, float(f[1]), float(f[2]), zero
 
 
+def _rotor(inside, mean, second, least_nm):
+    """The rotor's inertia, kg m^2, off its torque `mean` and its turn's `second` difference on the rows `inside` its
+    box's play, past ROTOR_NM - past `least_nm` where those are few -; None where too few tell it."""
+    import numpy as np
+    size = np.abs(mean)
+    rows = inside & (size > ROTOR_NM)
+    rows = (inside & (size > least_nm)) if rows.sum() < ROTOR_ROWS else rows
+    if rows.sum() < ROTOR_ROWS or not (mean[rows] @ second[rows]) > 0.0:
+        return None
+    mr = mean[rows]
+    return float(mr @ mr / (mr @ second[rows]))
+
+
 def boxes(body, ys, taus, dt, armature, every=1):
     """Each drive's gearbox and rotor from its two encoders: (k N m/rad, play rad, c N m s/rad,
     mesh N m, J kg m^2, zero rad) a drive (driven, BOX). The box first with `armature` (`identify`'s
@@ -162,24 +175,23 @@ def boxes(body, ys, taus, dt, armature, every=1):
     link_m = m.dof_M0[dofs] - m.dof_armature[dofs] + np.asarray(peripherals.mujoco()['servo_armature'], float)
     rounding = boxed.rounding(np, link_m, dt)[0]
 
-    def fit(di, ri, wai, mi, m3i, j_val, w_nm, v):
-        got = _box(di, ri, mi - j_val * wai, w_nm, v)
+    def fit(i, j_val, w_nm):
+        """The `i`-th driven joint's box, its rotor `j_val` kg m^2, its mesh told past `w_nm`."""
+        di, ri, wai, v = delta[i], rel[i], wacc[i], float(rounding[driven[i]])
+        got = _box(di, ri, motor[i] - j_val * wai, w_nm, v)
         bad = got[1] <= 0.0 or (len(di) > 0 and got[1] >= float(np.abs(di - got[4]).max()))
-        return (_deadband(di, ri, m3i - j_val * wai, w_nm, v) or got) if bad else got
+        return (_deadband(di, ri, mot3[i] - j_val * wai, w_nm, v) or got) if bad else got
 
     for i, idx in enumerate(driven):
         joint_name, J = JOINTS[idx], float(armature[i])
         w_nm, r_nm = min(WOUND_NM, round(drives.mesh(joint_name), 2)), min(ROTOR_NM, 3.0 * drives.armature(joint_name))
-        k, play, c, mesh, zero = fit(delta[i], rel[i], wacc[i], motor[i], mot3[i], J, w_nm, float(rounding[idx]))
+        k, play, c, mesh, zero = fit(i, J, w_nm)
         if play > 0.0:
             inside = np.abs(wu_d[i] - zero) < INSIDE * play
-            in3, abs_m = inside[at - 1] & inside[at] & inside[at + 1], np.abs(mean[i])
-            rows = in3 & (abs_m > ROTOR_NM)
-            rows = (in3 & (abs_m > r_nm)) if rows.sum() < ROTOR_ROWS else rows
-            if rows.sum() >= ROTOR_ROWS and (mean[i, rows] @ second[i, rows]) > 0.0:
-                mr = mean[i, rows]
-                J = float(mr @ mr / (mr @ second[i, rows]))
-                k, play, c, mesh, zero = fit(delta[i], rel[i], wacc[i], motor[i], mot3[i], J, w_nm, float(rounding[idx]))
+            rotor = _rotor(inside[at - 1] & inside[at] & inside[at + 1], mean[i], second[i], r_nm)
+            if rotor is not None:
+                J = rotor
+                k, play, c, mesh, zero = fit(i, J, w_nm)
             w0, w1, w2, w3 = (wu_d[i, at + off] - zero for off in (-1, 0, 1, 2))
             same = ((w0 > play) & (w1 > play) & (w2 > play) & (w3 > play)) | (
                 (w0 < -play) & (w1 < -play) & (w2 < -play) & (w3 < -play))

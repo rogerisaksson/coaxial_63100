@@ -124,6 +124,26 @@ def _sprung(kbip, e):
     return (half * half) * float(kbip[e, 2])
 
 
+def _nearest(pair, at, last, start, geoms, here):
+    """(where the geoms' run begins among the `last` contacts `pair`, sought from `start` round; the one of it nearest
+    `here` by `at`, the first of equals): (`start`, -1) where the two met no longer ago than a step."""
+    g0, g1 = geoms
+    j, seen = start, 0
+    while seen < last and (pair[j, 0] != g0 or pair[j, 1] != g1):
+        j = j + 1 if j + 1 < last else 0
+        seen += 1
+    if seen >= last:
+        return start, -1
+    first, least, near = j, math.inf, -1
+    while j < last and pair[j, 0] == g0 and pair[j, 1] == g1:
+        x, y, z = here[0] - float(at[j, 0]), here[1] - float(at[j, 1]), here[2] - float(at[j, 2])
+        far = (x * x + y * y) + z * z
+        if far < least:
+            least, near = far, j
+        j += 1
+    return first, near
+
+
 def _stuck(d, state):
     """wbc_world_stuck's twin: each of data `d`'s contacts' friction rows' slip - the last step's nearest contact of
     its two geoms' (`state`), carried on by the row's speed a step - and the row's reference less K I s, s kept to
@@ -142,18 +162,8 @@ def _stuck(d, state):
     start = 0
     for i in range(n):
         g0, g1 = geoms[i]
-        was, j, seen, bore = [0.0] * 6, start, 0, 0.0
-        while seen < last and (pair[j, 0] != g0 or pair[j, 1] != g1):
-            j = j + 1 if j + 1 < last else 0
-            seen += 1
-        if seen < last:
-            start, least = j, math.inf
-            while j < last and pair[j, 0] == g0 and pair[j, 1] == g1:
-                x, y, z = pos[i][0] - float(at[j, 0]), pos[i][1] - float(at[j, 1]), pos[i][2] - float(at[j, 2])
-                far = (x * x + y * y) + z * z
-                if far < least:
-                    least, was, bore = far, slip[j].tolist(), float(borne[j])
-                j += 1
+        start, near = _nearest(pair, at, last, start, geoms[i], pos[i])
+        was, bore = ([0.0] * 6, 0.0) if near < 0 else (slip[near].tolist(), float(borne[near]))
         row[i] = 0.0
         if _gripped(d, adr[i], dims[i], geoms[i], elliptic):
             f = frames[i]
