@@ -5,6 +5,7 @@ killed."""
 import collections
 import contextlib
 import csv
+import functools
 import math
 import os
 import re
@@ -86,6 +87,15 @@ def run_captured(argv, timeout, cwd=None):
     return Captured(argv, proc.returncode, out, err)
 
 
+def _tallied(lines):
+    """(passed, failed, skipped, whether the skipped are about) of a suite's last tally among `lines`; None with none."""
+    for line in reversed(lines):
+        m = TALLY_RE.match(line.strip())
+        if m:
+            return int(m.group(1)), int(m.group(2)), int(m.group(3) or 0), '~' in line
+    return None
+
+
 def parse(out, code, elapsed, timeout):
     """(tally, code, failing, elapsed, crash-or-None, groups-line-or-None) out of a suite's
     output; `code` None is out of time, its last header and tail said with it."""
@@ -94,13 +104,7 @@ def parse(out, code, elapsed, timeout):
     if code is None:
         return None, None, [], elapsed, '\n'.join(filter(None, ['TIMEOUT after %ss' % timeout, header,
                                                                ANSI_RE.sub('', out or '').strip()[-CRASH_TAIL:]])), None
-    tally = None
-    for line in reversed(lines):
-        m = TALLY_RE.match(line.strip())
-        if m:
-            tally = (int(m.group(1)), int(m.group(2)),
-                     int(m.group(3) or 0), '~' in line)
-            break
+    tally = _tallied(lines)
     marks = (MARK_RE.search(ANSI_RE.sub('', line)) for line in lines)
     failing = [m.group(2).strip() for m in marks if m and m.group(1) == 'FAIL']
     groups = next((l.strip() for l in reversed(lines)
@@ -172,55 +176,75 @@ def _lock(name, batons):
     return 'port' if name in PORT else None
 
 
-def _jobs(name, args, tags, live_sections, took, share, words=()):
-    """The jobs one suite runs as: its words' alone, the emulator's groups where it runs here,
-    shards past `share` s, else the suite whole."""
-    pool = getattr(args, 'container_pool', None)
-    argv = ((['python', '-X', 'utf8', '-u', 'tests/' + name] if pool is not None
-             else [sys.executable, str(ROOT / 'tests' / name)])
+def _argv(name, args, tags, live_sections):
+    """A suite's command line: this interpreter's on the file, a container's python on its own copy of it."""
+    inside = getattr(args, 'container_pool', None) is not None
+    return ((['python', '-X', 'utf8', '-u', 'tests/' + name] if inside else [sys.executable, str(ROOT / 'tests' / name)])
             + _extra_for(name, args, tags, live_sections))
-    gb, lock, timeout = HEAVY_GB.get(name, SUITE_GB), _lock(name, args.jobs), _timeout(name)
-    # --measure: no limit on any job, the run measures what a limit would guess
-    limited = None if getattr(args, 'measure', False) else limit(name, None, took)
-    emulated = False if pool is not None else _emulated_here()
-    # What the suite asks the relay for, where Renode is here (suites.asked): the tests a word picks start an
-    # emulator of so many machines, and their job is sent a core each beside its own (focus.Job.cores).
+
+
+def _asked_here(name, args):
+    """(whether the emulator's groups run here, what the suite asks the relay for where Renode is here - `suites.asked`):
+    the tests a word picks start an emulator of so many machines, and their job is sent a core each beside its own
+    (focus.Job.cores)."""
+    emulated = False if getattr(args, 'container_pool', None) is not None else _emulated_here()
     needs = asked(ROOT / 'tests' / name)
-    needs = needs if needs and emulated else {}
-    if words:
-        # A word the suite asked with, its machines; any other may pick a test that starts an emulator: the most.
-        most = 1 + max((needs[w] for w in words if w in needs), default=max(needs.values(), default=0))
-        if name in SHARDED and len(words) > 1:
-            return [Job('%s %s' % (name, w), argv + [w], gb, limited, lock, most) for w in words]
-        return [Job(name, argv + list(words), gb, limited, lock, most)]
-    if name == EMULATOR and emulated:
-        return [Job('%s %s' % (name, group), argv + [group], WORKER_GB, limited, lock, 1 + needs.get(group, 0))
-                for group in EMULATOR_GROUPS]
-    expected = took.get(name, 0.0)
-    cap = share if args.jobs <= 1 else min(share, 0.5 * timeout)
+    return emulated, needs if needs and emulated else {}
+
+
+def _worded(name, words, needs, laid):
+    """A suite's jobs of its `words`' tests alone: one a word where it runs as shards, else one for all."""
+    # A word the suite asked with, its machines; any other may pick a test that starts an emulator: the most.
+    most = 1 + max((needs[w] for w in words if w in needs), default=max(needs.values(), default=0))
+    if name in SHARDED and len(words) > 1:
+        return [laid('%s %s' % (name, w), [w], most) for w in words]
+    return [laid(name, list(words), most)]
+
+
+def _sliced(name, slices, expected, cap, laid):
+    """The jobs of a suite's `slices` this part runs (`machine_detector.parts`), each sharded as a suite its share's
+    size: shard j of m of slice i of k is its --shard i/k, then --shard j/m, bins of equal work (`focus.picked`)."""
+    cut = [(i, k, j, m) for i, k in slices for share, tests in (machine_detector.portion(name, [(i, k)]),)
+           for m in (max(1, min(MAX_SHARDS, math.ceil(expected * share / cap), tests or MAX_SHARDS)),)
+           for j in range(1, m + 1)]
+    return [laid('%s %d/%d' % (name, i, k) + (' %d/%d' % (j, m) if m > 1 else ''),
+                 ['--shard', '%d/%d' % (i, k)] + (['--shard', '%d/%d' % (j, m)] if m > 1 else []))
+            for i, k, j, m in cut]
+
+
+def _sharded(name, expected, cap, laid):
+    """The jobs of a whole suite `expected` to run so many s: shards past `cap` s each, or the suite at once."""
     # no more shards than the suite has tests weighed (`machine_detector.portion`): a job of none starts for nothing
     shards = (min(MAX_SHARDS, math.ceil(expected / cap), machine_detector.portion(name, [])[1] or MAX_SHARDS)
               if name in SHARDED else 1)
-    # The tests that start an emulator a job of their own, sent its cores; the suite's rest without them.
-    own = [Job('%s %s' % (name, word), argv + [word], gb, limited, lock, 1 + machines)
-           for word, machines in needs.items()]
-    argv = argv + ['--but=%s' % word for word in needs]
-    sliced = (getattr(args, 'slices', None) or {}).get(name)
-    if sliced:
-        # The suite's slices this part runs (`machine_detector.parts`), each sharded as a suite its share's size: shard
-        # j of m of slice i of k is its --shard i/k, then --shard j/m, bins of equal work (`focus.picked`). The tests
-        # that start an emulator go with the first slice.
-        cut = [(i, k, j, m) for i, k in sliced for share, tests in (machine_detector.portion(name, [(i, k)]),)
-               for m in (max(1, min(MAX_SHARDS, math.ceil(expected * share / cap), tests or MAX_SHARDS)),)
-               for j in range(1, m + 1)]
-        return ([] if all(i > 1 for i, _k in sliced) else own) + [
-            Job('%s %d/%d' % (name, i, k) + (' %d/%d' % (j, m) if m > 1 else ''),
-                argv + ['--shard', '%d/%d' % (i, k)] + (['--shard', '%d/%d' % (j, m)] if m > 1 else []),
-                gb, limited, lock) for i, k, j, m in cut]
     if shards <= 1:
-        return own + [Job(name, argv, gb, limited, lock)]
-    return own + [Job('%s %d/%d' % (name, k, shards), argv + ['--shard', '%d/%d' % (k, shards)], gb,
-                      limited, lock) for k in range(1, shards + 1)]
+        return [laid(name, [])]
+    return [laid('%s %d/%d' % (name, k, shards), ['--shard', '%d/%d' % (k, shards)]) for k in range(1, shards + 1)]
+
+
+def _jobs(name, args, tags, live_sections, took, share, words=()):
+    """The jobs one suite runs as: its words' alone, the emulator's groups where it runs here,
+    shards past `share` s, else the suite whole."""
+    argv = _argv(name, args, tags, live_sections)
+    gb, lock = HEAVY_GB.get(name, SUITE_GB), _lock(name, args.jobs)
+    # --measure: no limit on any job, the run measures what a limit would guess
+    limited = None if getattr(args, 'measure', False) else limit(name, None, took)
+    emulated, needs = _asked_here(name, args)
+
+    def laid(title, more, cores=1, gb=gb, argv=argv):
+        return Job(title, argv + more, gb, limited, lock, cores)
+    if words:
+        return _worded(name, words, needs, laid)
+    if name == EMULATOR and emulated:
+        return [laid('%s %s' % (name, group), [group], 1 + needs.get(group, 0), WORKER_GB) for group in EMULATOR_GROUPS]
+    cap = share if args.jobs <= 1 else min(share, 0.5 * _timeout(name))
+    # The tests that start an emulator a job of their own, sent its cores; the suite's rest without them.
+    own = [laid('%s %s' % (name, word), [word], 1 + machines) for word, machines in needs.items()]
+    rest = functools.partial(laid, argv=argv + ['--but=%s' % word for word in needs])
+    sliced = (getattr(args, 'slices', None) or {}).get(name)
+    if sliced:      # the tests that start an emulator go with the first slice
+        return ([] if all(i > 1 for i, _k in sliced) else own) + _sliced(name, sliced, took.get(name, 0.0), cap, rest)
+    return own + _sharded(name, took.get(name, 0.0), cap, rest)
 
 
 def _merged(parts):
@@ -296,28 +320,20 @@ def whole(jobs, got):
     return all(job.name in got and got[job.name][0] is not None for job in jobs)
 
 
-def results(suites, args, tags, live_sections):
-    """(suite, its result, whether it ran whole, {test: its seconds} of a sharded suite's tests that told theirs -
-    `focus.chosen`) in the order the report lists them, stopping at once on the first failing job: one past the
-    batons' even share first, structural checks next, previously failed suites, then longest expected first, a
-    baton a physical core. A suite's result None where it is no file; the red suite the run stopped at where
-    none of its jobs ran - not left out: asked after a red one, three suites of seven went unsaid, the tally's
-    skipped counting them by their last run's.
-    """
-    known = counts.load()
-    # a suite's seconds as this host runs them: the tree's own record by the pace it was run at, the table's
-    # work where it has none, the heaviest known where neither tells (`machine_detector.expected`) - a number
-    # written in the tree was another host's
-    took = machine_detector.expected(known.get('seconds') or {}, known.get('paces') or {}, args.host['pace'],
-                                     suites=suites)
-    jobs_took = known.get('jobs') or {}
-    prior_failed = known.get('failed') if isinstance(known.get('failed'), dict) else {}
-    words = getattr(args, 'words', None) or {}
+def _planned(suites, args, tags, live_sections, took, words):
+    """{suite: its jobs (`_jobs`)} of those of `suites` that are files: a job's share half the run's work over the
+    batons, no less than SLICE_S."""
     share = max(SLICE_S, sum(took.get(name, SLICE_S) for name in suites)
                 / (2.0 * max(1, args.jobs)))
-    plan = {name: _jobs(name, args, tags, live_sections, took, share, words.get(name, ()))
+    return {name: _jobs(name, args, tags, live_sections, took, share, words.get(name, ()))
             for name in suites if (ROOT / 'tests' / name).exists()}
 
+
+def _queued(plan, known, took, batons):
+    """The jobs of `plan` in the order they begin: one past the batons' even share first, structural checks next,
+    previously failed suites, then longest expected first."""
+    jobs_took = known.get('jobs') or {}
+    prior_failed = known.get('failed') if isinstance(known.get('failed'), dict) else {}
     weighed = machine_detector.table(machine_detector.RUNNER_PATH)
 
     def expected(job):
@@ -331,14 +347,20 @@ def results(suites, args, tags, live_sections):
     # a job past the batons' even share of the run is its critical path: begun first, the rest laid around it - the
     # gate's test_views_built 1/5, its build's clothes alone 430-470 s, begun behind the structural checks held its
     # part ~100 s past its work over the batons
-    even = sum(map(expected, laid)) / max(1, args.jobs)
-    queue = sorted(laid, key=lambda j: (*((-1, 0) if expected(j) > even else _priority(j, prior_failed)), -expected(j)))
-    got, seconds, dirs, red, tested = {}, {}, _init_run_dirs(), '', {}
-    pool = getattr(args, 'container_pool', None)
-    if pool is not None:
-        pool.expect(len(queue))
-    stream = (relay(queue, pool.width, runner=pool) if pool is not None
-              else relay(queue, args.jobs, bench=getattr(args, 'bench', False)))
+    even = sum(map(expected, laid)) / max(1, batons)
+    return sorted(laid, key=lambda j: (*((-1, 0) if expected(j) > even else _priority(j, prior_failed)), -expected(j)))
+
+
+def _red(parsed):
+    """Whether a job's result `parsed` fails its suite: no tally, a code, a check of its failed."""
+    tally, code, _failing, _elapsed, crash, _groups = parsed
+    return crash is not None or code is None or code != 0 or tally is None or tally[1] > 0
+
+
+def _ran(stream, dirs, words, measure):
+    """({job: its result}, {job: its seconds}, {suite: {test: its seconds}}, the suite it stopped at or '') of the relay's
+    `stream`, each job's table laid in `dirs` as it ends: stopped at the first red one, unless the run is to `measure`."""
+    got, seconds, tested = {}, {}, {}
     for job, out, code, took_s in stream:
         parsed = parse(out, code, took_s, job.timeout)
         got[job.name] = parsed
@@ -348,12 +370,36 @@ def results(suites, args, tags, live_sections):
             seconds[job.name] = round(took_s, 1)
         if suite in SHARDED:
             tested.setdefault(suite, {}).update((test, float(s)) for s, test in TOOK_RE.findall(out or ''))
-        tally, jcode, _failing, _el, crash, _groups = parsed
-        if crash is not None or jcode is None or jcode != 0 or tally is None or tally[1] > 0:
+        if _red(parsed):
             counts.record('failed', {suite: int(time.time())})
-            if not getattr(args, 'measure', False):
-                red = suite
-                break
+            if not measure:
+                return got, seconds, tested, suite
+    return got, seconds, tested, ''
+
+
+def results(suites, args, tags, live_sections):
+    """(suite, its result, whether it ran whole, {test: its seconds} of a sharded suite's tests that told theirs -
+    `focus.chosen`) in the order the report lists them, stopping at once on the first failing job (`_queued`'s order), a
+    baton a physical core. A suite's result None where it is no file; the red suite the run stopped at where
+    none of its jobs ran - not left out: asked after a red one, three suites of seven went unsaid, the tally's
+    skipped counting them by their last run's.
+    """
+    known = counts.load()
+    # a suite's seconds as this host runs them: the tree's own record by the pace it was run at, the table's
+    # work where it has none, the heaviest known where neither tells (`machine_detector.expected`) - a number
+    # written in the tree was another host's
+    took = machine_detector.expected(known.get('seconds') or {}, known.get('paces') or {}, args.host['pace'],
+                                     suites=suites)
+    words = getattr(args, 'words', None) or {}
+    plan = _planned(suites, args, tags, live_sections, took, words)
+    queue, dirs = _queued(plan, known, took, args.jobs), _init_run_dirs()
+    pool = getattr(args, 'container_pool', None)
+    if pool is not None:
+        pool.expect(len(queue))
+    # held here till the report is read: let go, the relay ends what still runs
+    stream = (relay(queue, pool.width, runner=pool) if pool is not None
+              else relay(queue, args.jobs, bench=getattr(args, 'bench', False)))
+    got, seconds, tested, red = _ran(stream, dirs, words, getattr(args, 'measure', False))
     if pool is None:
         counts.record('jobs', seconds)
     for name in suites:

@@ -123,16 +123,19 @@ def _gcov_json(gcov, notes, cwd, decided=None):
         return _gcov_json(gcov, notes, cwd)
     out = []
     for line in got.stdout.splitlines():
-        if line.startswith('{'):
-            for record in json.loads(line)['files']:
-                source = os.path.relpath(os.path.join(cwd, record['file']), REPO).replace('\\', '/')
-                out.append((source, {entry['line_number']: entry['count'] for entry in record['lines']}))
-                if decided is not None:
-                    seen = decided.setdefault(source, {})
-                    for entry in record['lines']:
-                        for at, cond in enumerate(entry.get('conditions', ())):
-                            _decided(seen, entry['line_number'], at, cond)
+        for record in json.loads(line)['files'] if line.startswith('{') else ():
+            source = os.path.relpath(os.path.join(cwd, record['file']), REPO).replace('\\', '/')
+            out.append((source, {entry['line_number']: entry['count'] for entry in record['lines']}))
+            if decided is not None:
+                _conditions(decided.setdefault(source, {}), record['lines'])
     return out
+
+
+def _conditions(seen, lines):
+    """Every decision's conditions of a source's `lines`, as gcov tells them, into `seen`."""
+    for entry in lines:
+        for at, cond in enumerate(entry.get('conditions', ())):
+            _decided(seen, entry['line_number'], at, cond)
 
 
 def _decided(seen, line, at, cond):
@@ -182,17 +185,48 @@ def arm_gcc():
     return built[-1] if built else None
 
 
-def target_only(c):
-    """{source: [lines, 0, every line]} for the firmware's files no host build compiled: each
-    compiled as the Debug build compiles it with -ftest-coverage by the ARM toolchain, its
-    lines as that toolchain's gcov counts them - none executed here. {} without the toolchain
-    or the build."""
+def _firmware():
+    """Every source in the firmware's folders, by its path in the tree."""
     every = []
     for area in FIRMWARE:
         where = (os.path.join(REPO, *area.split('/'), '*.c') if '/' in area
                  else os.path.join(REPO, area, 'src', '*.c'))
         every += [os.path.relpath(p, REPO).replace('\\', '/') for p in glob.glob(where)]
-    alone = sorted(name for name in every if name not in c)
+    return every
+
+
+def _flags(entry):
+    """The flags the Debug build's `entry` compiles its source with: not what it writes, nor how hard it optimises."""
+    argv = entry.get('arguments') or shlex.split(entry['command'], posix=False)
+    keep, skip = [], False
+    for arg in argv[1:]:
+        if skip or arg == '-o':
+            skip = not skip
+            continue
+        if arg == '-c' or arg.startswith('-O'):
+            continue
+        keep.append(arg)
+    return keep
+
+
+def _uncovered(name, entry, gcc, gcov, work):
+    """[lines, 0, every line] of the source `name` compiled in `work` as the Debug build's `entry` says, by its gcov's
+    count; None where it does not compile."""
+    obj = os.path.join(work, os.path.basename(name) + '.o')
+    done = subprocess.run([gcc] + _flags(entry) + ['-c', '-O0', '-ftest-coverage',
+                                                   '-fprofile-arcs', '-o', obj],
+                          cwd=entry['directory'], capture_output=True, text=True)
+    told = [] if done.returncode else _gcov_json(gcov, obj[:-2] + '.gcno', work)
+    own = [counts for source, counts in told if source.endswith(os.path.basename(name))]
+    return [len(own[-1]), 0, sorted(own[-1])] if own else None
+
+
+def target_only(c):
+    """{source: [lines, 0, every line]} for the firmware's files no host build compiled: each
+    compiled as the Debug build compiles it with -ftest-coverage by the ARM toolchain, its
+    lines as that toolchain's gcov counts them - none executed here. {} without the toolchain
+    or the build."""
+    alone = sorted(name for name in _firmware() if name not in c)
     gcc = arm_gcc()
     database = os.path.join(REPO, 'build', 'Debug', DATABASE)
     if not alone or gcc is None or not os.path.exists(database):
@@ -200,31 +234,9 @@ def target_only(c):
     gcov = re.sub(r'gcc(\.exe)?$', r'gcov\1', gcc)
     with open(database, encoding='utf-8') as f:
         entries = {os.path.relpath(e['file'], REPO).replace('\\', '/'): e for e in json.load(f)}
-    out = {}
     with tempfile.TemporaryDirectory() as work:
-        for name in alone:
-            entry = entries.get(name)
-            if entry is None:
-                continue
-            argv = entry.get('arguments') or shlex.split(entry['command'], posix=False)
-            keep, skip = [], False
-            for arg in argv[1:]:
-                if skip or arg == '-o':
-                    skip = not skip
-                    continue
-                if arg == '-c' or arg.startswith('-O'):
-                    continue
-                keep.append(arg)
-            obj = os.path.join(work, os.path.basename(name) + '.o')
-            done = subprocess.run([gcc] + keep + ['-c', '-O0', '-ftest-coverage',
-                                                  '-fprofile-arcs', '-o', obj],
-                                  cwd=entry['directory'], capture_output=True, text=True)
-            if done.returncode:
-                continue
-            for source, counts in _gcov_json(gcov, obj[:-2] + '.gcno', work):
-                if source.endswith(os.path.basename(name)):
-                    out[name] = [len(counts), 0, sorted(counts)]
-    return out
+        told = {name: _uncovered(name, entries[name], gcc, gcov, work) for name in alone if name in entries}
+    return {name: row for name, row in told.items() if row is not None}
 
 
 def python_lines():
@@ -332,6 +344,55 @@ def table(files=False):
                                                    _ranges(missing)))
 
 
+def _checks(ran):
+    """The run `ran`'s checks in a sentence, a blank line first; none where its total was not told."""
+    if not ran['total']:
+        return []
+    _all, passed, skipped, failed = ran['total']
+    suites = sum(1 for row in ran['suites'] if row[1] is None or row[1] or row[2])
+    return [''] + textwrap.wrap('%d checks in %d suites: %d passed, %d failed; %d skipped, '
+                                'a board\'s.' % (passed + failed, suites, passed, failed,
+                                                 skipped), WRAP)
+
+
+def _suite_rows(suites):
+    """The table's row of each of the `suites` that checked anything."""
+    out = []
+    for suite, passed, failed, seconds in suites:
+        if passed is None:
+            out.append('| %s | %s | crashed | | |' % (suite, _brief(suite)))
+        elif passed or failed:
+            out.append('| %s | %s | %d | %d | %.0f |' % (suite, _brief(suite), passed, failed,
+                                                         seconds))
+    return out
+
+
+def _part_rows(rows):
+    """The two tables of the parts `rows`, the host's and the target's."""
+    out = ['', '| Host | Lines | Covered | Run by |', '| --- | ---: | ---: | --- |']
+    out += ['| %s | %d | %.1f %% | %s |'
+            % (part, lines, _share(lines, covered),
+               _runner(part) if kind == 'tools' else 'the suites' if kind == 'python'
+               else 'the emulation')
+            for side, kind, part, lines, covered in rows if side == 'host']
+    out += ['', '| Target | Lines | Covered |', '| --- | ---: | ---: |']
+    return out + ['| %s | %d | %.1f %% |' % (part, lines, _share(lines, covered))
+                  for side, _kind, part, lines, covered in rows if side == 'target']
+
+
+def _target_alone():
+    """The firmware's sources none of whose lines ran here, in a sentence, a blank line first; none where each did."""
+    with open(C_JSON, encoding='utf-8') as f:
+        c = json.load(f)
+    alone = sorted(name for name, (lines, covered, *_m) in c.items()
+                   if _area(name) in FIRMWARE and covered == 0 and lines)
+    if not alone:
+        return []
+    return [''] + textwrap.wrap('Built for the target only, none of their lines run here '
+                                '(the bench\'s conformance suite is theirs): %s.'
+                                % ', '.join('`%s`' % name for name in alone), WRAP)
+
+
 def markdown():
     """The section as the README shows it: the two totals and the checks, then each suite and
     each part folded under them."""
@@ -353,39 +414,11 @@ def markdown():
         out += [''] + textwrap.wrap('Conditions in the firmware\'s C the host builds, each outcome shown to decide '
                                     'its decision alone (MC/DC, gcc\'s `-fcondition-coverage`): %d of %d, '
                                     '**%.1f %%**.' % (shown, outcomes, _share(outcomes, shown)), WRAP)
-    if ran['total']:
-        _all, passed, skipped, failed = ran['total']
-        suites = sum(1 for row in ran['suites'] if row[1] is None or row[1] or row[2])
-        out += [''] + textwrap.wrap('%d checks in %d suites: %d passed, %d failed; %d skipped, '
-                                    'a board\'s.' % (passed + failed, suites, passed, failed,
-                                                     skipped), WRAP)
+    out += _checks(ran)
     out += ['', '<details><summary>Each suite, each part</summary>', '',
             '| Suite | What it holds | Checks | Failed | s |',
-            '| --- | --- | ---: | ---: | ---: |']
-    for suite, passed, failed, seconds in ran['suites']:
-        if passed is None:
-            out.append('| %s | %s | crashed | | |' % (suite, _brief(suite)))
-        elif passed or failed:
-            out.append('| %s | %s | %d | %d | %.0f |' % (suite, _brief(suite), passed, failed,
-                                                         seconds))
-    out += ['', '| Host | Lines | Covered | Run by |', '| --- | ---: | ---: | --- |']
-    out += ['| %s | %d | %.1f %% | %s |'
-            % (part, lines, _share(lines, covered),
-               _runner(part) if kind == 'tools' else 'the suites' if kind == 'python'
-               else 'the emulation')
-            for side, kind, part, lines, covered in rows if side == 'host']
-    out += ['', '| Target | Lines | Covered |', '| --- | ---: | ---: |']
-    out += ['| %s | %d | %.1f %% |' % (part, lines, _share(lines, covered))
-            for side, _kind, part, lines, covered in rows if side == 'target']
-    with open(C_JSON, encoding='utf-8') as f:
-        c = json.load(f)
-    alone = sorted(name for name, (lines, covered, *_m) in c.items()
-                   if _area(name) in FIRMWARE and covered == 0 and lines)
-    if alone:
-        out += [''] + textwrap.wrap('Built for the target only, none of their lines run here '
-                                    '(the bench\'s conformance suite is theirs): %s.'
-                                    % ', '.join('`%s`' % name for name in alone), WRAP)
-    return out + ['', '</details>']
+            '| --- | --- | ---: | ---: | ---: |'] + _suite_rows(ran['suites'])
+    return out + _part_rows(rows) + _target_alone() + ['', '</details>']
 
 
 def readme():

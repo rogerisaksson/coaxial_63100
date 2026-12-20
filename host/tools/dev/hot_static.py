@@ -70,6 +70,31 @@ def _law(path):
     return name if name in PURE + INNER + (MODAL,) else None
 
 
+def _branched(name, path, node):
+    """The hits of `node` in the law's module `name`: a branch, a loop or a dict there."""
+    line, kind = getattr(node, 'lineno', 0), type(node).__name__
+    if isinstance(node, ast.comprehension) and node.ifs:
+        return [_hit('HOT_BRANCH', path, node.ifs[0].lineno, 'a filter in the law: a choice is a number')]
+    if isinstance(node, BRANCHES):
+        return [_hit('HOT_BRANCH', path, line, '%s in the law: a choice is a number' % kind)]
+    if name in PURE and isinstance(node, (ast.For, ast.Dict, ast.DictComp)):
+        return [_hit('HOT_LOOP_OR_DICT', path, line, '%s in the law: flat arrays laid once' % kind)]
+    return []
+
+
+def _taking(path, node):
+    """The hits of `node` of `path` that takes the interpreter: held across a call, or by what is started beside the
+    loop."""
+    line = getattr(node, 'lineno', 0)
+    told = node.attr if isinstance(node, ast.Attribute) else node.id if isinstance(node, ast.Name) else ''
+    if told in HOLDS and path.startswith(GIL):
+        return [_hit('HOT_GIL', path, line, '%s holds the interpreter across the call' % told)]
+    if not (isinstance(node, ast.Call) and path.startswith(LAW)):
+        return []
+    made = node.func.attr if isinstance(node.func, ast.Attribute) else getattr(node.func, 'id', '')
+    return [_hit('HOT_THREAD', path, line, '%s started beside the loop takes its interpreter' % made)] if made in STARTS else []
+
+
 def scan_py(path, src):
     """The rules on `src`, the Python text of `path`: its hits."""
     name, hits = _law(path), []
@@ -80,33 +105,30 @@ def scan_py(path, src):
     except SyntaxError:
         return hits
     for node in ast.walk(tree):
-        line, kind = getattr(node, 'lineno', 0), type(node).__name__
-        if name is not None and isinstance(node, ast.comprehension) and node.ifs:
-            hits.append(_hit('HOT_BRANCH', path, node.ifs[0].lineno, 'a filter in the law: a choice is a number'))
-        elif name is not None and isinstance(node, BRANCHES):
-            hits.append(_hit('HOT_BRANCH', path, line, '%s in the law: a choice is a number' % kind))
-        elif name in PURE and isinstance(node, (ast.For, ast.Dict, ast.DictComp)):
-            hits.append(_hit('HOT_LOOP_OR_DICT', path, line, '%s in the law: flat arrays laid once' % kind))
-        told = node.attr if isinstance(node, ast.Attribute) else node.id if isinstance(node, ast.Name) else ''
-        if told in HOLDS and path.startswith(GIL):
-            hits.append(_hit('HOT_GIL', path, line, '%s holds the interpreter across the call' % told))
-        elif isinstance(node, ast.Call) and path.startswith(LAW):
-            made = node.func.attr if isinstance(node.func, ast.Attribute) else getattr(node.func, 'id', '')
-            if made in STARTS:
-                hits.append(_hit('HOT_THREAD', path, line, '%s started beside the loop takes its interpreter' % made))
+        hits += (_branched(name, path, node) if name is not None else []) + _taking(path, node)
     return hits + (_waits(tree, path) if path.startswith(LAW) else [])
+
+
+def _spelled(tree):
+    """{a name an import of `tree` binds: the dotted name it stands for}."""
+    named = {a.asname or a.name: '%s.%s' % (n.module, a.name) for n in ast.walk(tree)
+             if isinstance(n, ast.ImportFrom) and n.module for a in n.names}
+    named.update({a.asname: a.name for n in ast.walk(tree) if isinstance(n, ast.Import) for a in n.names if a.asname})
+    return named
+
+
+def _calls(tree):
+    """The calls in the functions of `tree`, by their place."""
+    calls = {node for fn in ast.walk(tree) if isinstance(fn, (ast.FunctionDef, ast.AsyncFunctionDef, ast.Lambda))
+             for node in ast.walk(fn) if isinstance(node, ast.Call)}
+    return sorted(calls, key=lambda n: (n.lineno, n.col_offset))
 
 
 def _waits(tree, path):
     """HOT_SEARCH and HOT_IO hits of the calls in the functions of `tree`, a module under LAW: a module's own
     level runs once, at its import."""
-    named = {a.asname or a.name: '%s.%s' % (n.module, a.name) for n in ast.walk(tree)
-             if isinstance(n, ast.ImportFrom) and n.module for a in n.names}
-    named.update({a.asname: a.name for n in ast.walk(tree) if isinstance(n, ast.Import) for a in n.names if a.asname})
-    calls = {node for fn in ast.walk(tree) if isinstance(fn, (ast.FunctionDef, ast.AsyncFunctionDef, ast.Lambda))
-             for node in ast.walk(fn) if isinstance(node, ast.Call)}
-    hits = []
-    for node in sorted(calls, key=lambda n: (n.lineno, n.col_offset)):
+    named, hits = _spelled(tree), []
+    for node in _calls(tree):
         head, _dot, tail = ast.unparse(node.func).partition('.')
         name = (named.get(head, head) + _dot + tail) if head.isidentifier() else head + _dot + tail
         if name in SEARCHES or name.endswith(('.glob', '.rglob', '.iterdir')):
@@ -138,6 +160,14 @@ def staged_hits(items):
     return sorted(hits, key=lambda h: (h['path'], h['line'], h['rule']))
 
 
+def _scalar(path, isa, laid, now, at):
+    """HOT_SIMD hits of the core `path` built for `isa`, `now` the vectorised loops of each of its functions: those
+    fewer than its rows `laid` tell, `isa` the `at`-th of their columns."""
+    return [_hit('HOT_SIMD', os.path.relpath(path, REPO).replace('\\', '/'), 0,
+                 '%s vectorises %d of its %d loops on %s' % (fn, now.get(fn, 0), was[at], isa))
+            for fn, was in sorted(laid.items()) if now.get(fn, 0) < was[at]]
+
+
 def simd(paths):
     """HOT_SIMD hits of the cores' sources among the tree's `paths`: a function that holds fewer vectorised loops
     than its row, built here for each target this host's compiler builds."""
@@ -154,9 +184,7 @@ def simd(paths):
     for isa in (t for t in vectorized.targets(cc) if t in of):
         for name, path in sorted(ours.items()):
             now, _fused = vectorized.read(cc, isa, path)
-            hits += [_hit('HOT_SIMD', os.path.relpath(path, REPO).replace('\\', '/'), 0,
-                          '%s vectorises %d of its %d loops on %s' % (fn, now.get(fn, 0), was[of.index(isa)], isa))
-                     for fn, was in sorted(laid.get(name, {}).items()) if now.get(fn, 0) < was[of.index(isa)]]
+            hits += _scalar(path, isa, laid.get(name, {}), now, of.index(isa))
     return hits
 
 

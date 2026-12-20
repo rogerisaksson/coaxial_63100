@@ -230,49 +230,76 @@ def _keep(key, read):
     return read
 
 
-def findings(sources=None, headers=(), index=False, jobs=None):
-    """The tree's own C read (`Read`): `sources` and every includer of `headers` (every own source where none
-    is told), as staged where `index`; None where cppcheck or its addon is not here."""
-    exe, addon, version = tool()
-    if exe is None or addon is None:
-        return None
-    paths = listed(index)
-    mine = {p for p in paths if own(p)}
-    work, done, keys, asked = [], [], [version, 'power10 page %d knots %d' % (power10.PAGE, power10.KNOTS)], mine
-    with tempfile.TemporaryDirectory(prefix='misra_') as top:
-        tree = os.path.join(top, 'tree')
-        _laid(tree, paths, index)
-        native, sums = mine - pythonic(tree, paths), _reached(tree, paths)
-        pages = {}
-        for path in mine:
-            with open(os.path.join(tree, path), encoding='utf-8', errors='replace') as f:
-                text = f.read()
-            pages.update(((path, line, 'p10.4'), n) for (_name, line), n in power10.pages(text).items())
-            pages.update(((path, line, 'p10.cc'), n) for (_name, line), n in power10.knots(text).items())
-        if sources or headers:
-            asked = set(sources or ()) | set(includers(tree, paths, headers))
-        for b, built in reads(builds(), mine):
-            root, (said, key) = os.path.join(top, b.name), _macros(b)
-            keys.append(key)
-            todo = []
-            for p in sorted(p for p in asked & built if b.predefined is None or p in native):
-                kept = hashlib.sha256('\0'.join((str(version), SELF, key, sums[p])).encode()).hexdigest()
-                hit = _kept(kept)
-                done += [hit] if hit else []
-                todo += [] if hit else [(kept, p)]
-            if todo:
-                shutil.copytree(tree, root, copy_function=os.link)
-                args = _args(b, root, said)
-                work += [(kept, (exe, addon, b, root, p, args)) for kept, p in todo]
-        work.sort(key=lambda w: 'quick' not in w[1][4])     # the cores' glue reads CPython's and numpy's whole
-        with concurrent.futures.ThreadPoolExecutor(jobs or max(1, (os.cpu_count() or 2) // 2)) as pool:
-            done += list(pool.map(lambda w: _keep(w[0], _one(*w[1])), work))
-    most, held = dict(pages), {}
+def _powered(tree, mine):
+    """{(path, line, 'p10.4' or 'p10.cc'): n} of the functions of the sources `mine` laid at `tree` past Power of 10's
+    page and paths."""
+    out = {}
+    for path in mine:
+        with open(os.path.join(tree, path), encoding='utf-8', errors='replace') as f:
+            text = f.read()
+        out.update(((path, line, 'p10.4'), n) for (_name, line), n in power10.pages(text).items())
+        out.update(((path, line, 'p10.cc'), n) for (_name, line), n in power10.knots(text).items())
+    return out
+
+
+def _known(sources, sums, *by):
+    """(the reads kept of `sources`, [(what to keep another's under, the source)]): told by their digests `sums` and what
+    reads them, `by`."""
+    done, todo = [], []
+    for p in sorted(sources):
+        kept = hashlib.sha256('\0'.join((*by, sums[p])).encode()).hexdigest()
+        hit = _kept(kept)
+        done += [hit] if hit else []
+        todo += [] if hit else [(kept, p)]
+    return done, todo
+
+
+def _work(b, top, sources, sums, reader):
+    """(the key of the build `b`, the reads kept of its `sources`, [(what to keep another's under, `_one`'s arguments)]):
+    the tree at `top` linked as the build's own where any is to be read; `reader` cppcheck, its addon, its version."""
+    (exe, addon, version), root, (said, key) = reader, os.path.join(top, b.name), _macros(b)
+    done, todo = _known(sources, sums, str(version), SELF, key)
+    if not todo:
+        return key, done, []
+    shutil.copytree(os.path.join(top, 'tree'), root, copy_function=os.link)
+    args = _args(b, root, said)
+    return key, done, [(kept, (exe, addon, b, root, p, args)) for kept, p in todo]
+
+
+def _most(done, mine, most):
+    """(`most` raised to the most any of the reads `done` told of a line of `mine`, the same of what they held)."""
+    held = {}
     for _source, _unread, lines, kept in done:
         for into, told in ((most, lines), (held, kept)):
             for key, n in told.items():
                 if key[0] in mine and n > into.get(key, 0):
                     into[key] = n
+    return most, held
+
+
+def findings(sources=None, headers=(), index=False, jobs=None):
+    """The tree's own C read (`Read`): `sources` and every includer of `headers` (every own source where none
+    is told), as staged where `index`; None where cppcheck or its addon is not here."""
+    reader = tool()
+    if None in reader[:2]:
+        return None
+    paths = listed(index)
+    mine = set(filter(own, paths))
+    work, done, keys, asked = [], [], [reader[2], 'power10 page %d knots %d' % (power10.PAGE, power10.KNOTS)], mine
+    with tempfile.TemporaryDirectory(prefix='misra_') as top:
+        tree = os.path.join(top, 'tree')
+        _laid(tree, paths, index)
+        native, sums, pages = mine - pythonic(tree, paths), _reached(tree, paths), _powered(tree, mine)
+        if sources or headers:
+            asked = set(sources or ()) | set(includers(tree, paths, headers))
+        for b, built in reads(builds(), mine):
+            key, kept, todo = _work(b, top, asked & (built if b.predefined is None else built & native), sums, reader)
+            keys.append(key)
+            done, work = done + kept, work + todo
+        work.sort(key=lambda w: 'quick' not in w[1][4])     # the cores' glue reads CPython's and numpy's whole
+        with concurrent.futures.ThreadPoolExecutor(jobs or max(1, (os.cpu_count() or 2) // 2)) as pool:
+            done += list(pool.map(lambda w: _keep(w[0], _one(*w[1])), work))
+    most, held = _most(done, mine, pages)
     return Read(most, held, sorted(u for r in done for u in r[1]), tuple(keys), frozenset(r[0] for r in done))
 
 
@@ -341,18 +368,32 @@ def past(found, table, paths):
     return out
 
 
-def staged(changes, table, head=''):
-    """(faults: a file past its row, a source not read whole, a row raised; the table laid anew where a row fell or
-    a file went, else None) of the staged `changes` (`git diff --cached --name-status -M` lines), the table's text
-    `table` as staged, `head` as HEAD holds it; ([], None) where they touch no own C, cppcheck is not here or the
-    table was laid by another reader."""
+def _moved(changes):
+    """(the paths gone, the paths touched) of `git diff --cached --name-status -M` lines."""
     gone, touched = set(), set()
     for change in changes:
         parts = change.split('\t')
         gone |= {parts[1]} if parts[0][:1] in 'RD' else set()
         touched |= {parts[-1]} if parts[0][:1] != 'D' else set()
+    return gone, touched
+
+
+def _relaid(rows_now, found, gone, whole):
+    """The rows `rows_now` as a commit leaves them: those of the files `gone` dropped, those of `whole`, the files read
+    whole, as `found`."""
+    out = {p: r for p, r in rows_now.items() if p not in gone and p not in whole}
+    out.update(rows({k: n for k, n in found.items() if k[0] in whole}))
+    return out
+
+
+def staged(changes, table, head=''):
+    """(faults: a file past its row, a source not read whole, a row raised; the table laid anew where a row fell or
+    a file went, else None) of the staged `changes` (`git diff --cached --name-status -M` lines), the table's text
+    `table` as staged, `head` as HEAD holds it; ([], None) where they touch no own C, cppcheck is not here or the
+    table was laid by another reader."""
+    gone, touched = _moved(changes)
     up = raised(head, table) if REL in touched else []
-    gone, touched = {p for p in gone if own(p)}, {p for p in touched if own(p)}
+    gone, touched = set(filter(own, gone)), set(filter(own, touched))
     version, rows_now = laid(table)
     if not gone | touched or version is None:
         return up, None
@@ -361,9 +402,7 @@ def staged(changes, table, head=''):
     if read is None or read.version != tuple(version):
         return up, None
     found, whole = counted(read.lines), read.sources | set(headers)
-    faults = up + read.unread + past(found, rows_now, whole)
-    lowered = {p: r for p, r in rows_now.items() if p not in gone and p not in whole}
-    lowered.update(rows({k: n for k, n in found.items() if k[0] in whole}))
+    faults, lowered = up + read.unread + past(found, rows_now, whole), _relaid(rows_now, found, gone, whole)
     return faults, (text(version, lowered) if lowered != rows_now and not faults else None)
 
 
@@ -389,6 +428,15 @@ def summary(read):
     return out + ['  not whole: ' + u for u in read.unread]
 
 
+def _checked(read):
+    """1 where a file of `read` holds more of a rule than its row, or a source was not read whole: each told."""
+    version, table = laid()
+    over = read.unread + (past(counted(read.lines), table, {k[0] for k in read.lines})
+                          if tuple(version or ()) == read.version else ['misra: the table was laid by another'])
+    print('\n'.join(over) or 'misra: no file past its row')
+    return 1 if over else 0
+
+
 def main(argv=None):
     p = argparse.ArgumentParser(description=(__doc__ or '').split('\n\n')[0])
     p.add_argument('--write', action='store_true', help='lay tools/dev/misra_rows.py anew, every file')
@@ -411,11 +459,7 @@ def main(argv=None):
         with open(PATH, 'w', encoding='utf-8', newline='\n') as f:
             f.write(text(read.version, rows(counted(read.lines))))
     if args.check:
-        version, table = laid()
-        over = read.unread + (past(counted(read.lines), table, {k[0] for k in read.lines})
-                              if tuple(version or ()) == read.version else ['misra: the table was laid by another'])
-        print('\n'.join(over) or 'misra: no file past its row')
-        return 1 if over else 0
+        return _checked(read)
     print('\n'.join(summary(read)))
     return 0
 

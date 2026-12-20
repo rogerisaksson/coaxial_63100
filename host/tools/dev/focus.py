@@ -23,15 +23,19 @@ import threading
 import time
 from contextlib import suppress
 
-from tools.dev import arithmetic, background, census
-from tools.dev.bookings import (LEDGER, POLL_S, RERUNS, RESERVE_GB, WORKER_GB, Locked, booked, learned, nested,
-                                peaked, queued, reserve_gb, tally, waiting, weighed)
+from tools.dev import arithmetic, background, bookings, census
+from tools.dev.bookings import (LEDGER, POLL_S, RERUNS, RESERVE_GB, WORKER_GB, Locked, booked, learned, peaked,
+                                reserve_gb, tally, weighed)
 from tools.dev.job_limit import LIMIT, SAY_S, told
+from tools.dev.relay_queue import Waiting
 from tools.dev.suites import ROOT, asked
 
 if os.name == 'nt':
     # No Windows Error Reporting dialog on a child's unhandled exception.
     ctypes.windll.kernel32.SetErrorMode(0x8003)
+
+#: The ledger's queue as the relay's askers read it here: the machine's wide requests, a ticket laid.
+queued, waiting = bookings.queued, bookings.waiting
 
 #: A suite's closing line: what it passed and failed, and what it skipped.
 TALLY_RE = re.compile(r'^(\d+) passed, (\d+) failed(?:, ~?(\d+) skipped)?$')
@@ -118,12 +122,8 @@ def pick(tests, names):
     return [test for test in tests if any(name in words[test] for name in names)]
 
 
-def picked(tests, argv, work=None):
-    """The `tests` a suite's command line asks for, in the suite's order: those its words name
-    (`pick`) less those a `--but=word` names - a suite's rest beside a job of their own -, and of
-    them the share each `--shard k/n` gives, one within another: the k-th of n bins of equal work
-    (`machine_detector.split`; each test's as the gate's runner measured it, `work` where told), so
-    n shards side by side run each test once."""
+def _worded(argv):
+    """(the words, the shards (k, n), the `--but` words) of a suite's command line; one that tells no shard exits."""
     words, shards, without, args = [], [], [], list(argv)
     while args:
         arg = args.pop(0)
@@ -138,6 +138,16 @@ def picked(tests, argv, work=None):
             without.append(arg.split('=', 1)[1])
         else:
             words.append(arg)
+    return words, shards, without
+
+
+def picked(tests, argv, work=None):
+    """The `tests` a suite's command line asks for, in the suite's order: those its words name
+    (`pick`) less those a `--but=word` names - a suite's rest beside a job of their own -, and of
+    them the share each `--shard k/n` gives, one within another: the k-th of n bins of equal work
+    (`machine_detector.split`; each test's as the gate's runner measured it, `work` where told), so
+    n shards side by side run each test once."""
+    words, shards, without = _worded(argv)
     tests = [test for test in pick(tests, words) if not any(word in test.__name__[5:] for word in without)]
     if shards:
         from tools.dev import machine_detector
@@ -156,6 +166,48 @@ def chosen(tests, argv):
         print('took %.1f s: %s' % (time.perf_counter() - started, test.__name__[5:]), flush=True)
 
 
+def _claimed(cores):
+    """[(mask, its hold)] of a job's `cores`: the job's own first, the rest all of them or none."""
+    from machine.process import placed
+    claims = [placed.claim() for _ in range(max(1, cores))]
+    if not all(mask for mask, _held in claims[1:]):
+        for _mask, held in claims[1:]:
+            placed.free(held)
+        del claims[1:]
+    return claims
+
+
+def _begun(proc, job, claims, ledger, procs, aborted):
+    """`proc`, the process of `job`, bound to its core, counted among the relay's `procs` - ended where the relay was
+    stopped meanwhile - and named in its booking `ledger`, the cores sent with it."""
+    from machine.process import placed
+    placed.bind(proc.pid, claims[0][0])
+    if procs is not None:
+        procs.add(proc.pid)
+    if aborted is not None and aborted.is_set():
+        kill_tree(proc.pid)
+    if ledger is not None:
+        with suppress(OSError), Locked():
+            booked(ledger, job.gb, proc.pid, cores=len(claims) if len(claims) > 1 else 0)
+
+
+def _heard(proc, job, claims, ledger, procs, aborted):
+    """(what `proc` said, its exit code) as it ends, killed with its tree at the job's time: None for a code."""
+    try:
+        _begun(proc, job, claims, ledger, procs, aborted)
+        out, _ = proc.communicate(timeout=job.timeout)
+        return out, proc.returncode
+    except subprocess.TimeoutExpired:
+        return last_words(proc)[0], None
+    except BaseException:
+        if proc.poll() is None:
+            last_words(proc)
+        raise
+    finally:
+        if procs is not None:
+            procs.discard(proc.pid)
+
+
 def run(job, env=None, ledger=None, bench=False, procs=None, aborted=None):
     """One job in a process of its own on a core of its own while it runs (`placed.claim`: moved among the batch's
     cores by the system, a job of 28 touched 40 in 5 s, nine moves a second, a tenth less work done), the rest of
@@ -168,58 +220,30 @@ def run(job, env=None, ledger=None, bench=False, procs=None, aborted=None):
     group = {'start_new_session': True} if os.name != 'nt' else {}
     if bench and os.name == 'nt':
         group['creationflags'] = getattr(subprocess, 'ABOVE_NORMAL_PRIORITY_CLASS')
-    claims = [placed.claim() for _ in range(max(1, job.cores))]
-    if not all(mask for mask, _held in claims[1:]):
-        for _mask, held in claims[1:]:
-            placed.free(held)
-        del claims[1:]
+    claims = _claimed(job.cores)
     sent = {SENT: '%x' % sum(mask for mask, _held in claims[1:]),
             LIMIT: told(job.timeout)}
-    out, code = '', 1
     try:
         with subprocess.Popen(job.argv, cwd=str(ROOT), env=dict(os.environ if env is None else env, **sent),
                               stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, encoding='utf-8',
                               errors='replace', **group) as proc:
-            try:
-                placed.bind(proc.pid, claims[0][0])
-                if procs is not None:
-                    procs.add(proc.pid)
-                if aborted is not None and aborted.is_set():
-                    kill_tree(proc.pid)
-                if ledger is not None:
-                    with suppress(OSError), Locked():
-                        booked(ledger, job.gb, proc.pid, cores=len(claims) if len(claims) > 1 else 0)
-                out, _ = proc.communicate(timeout=job.timeout)
-                code = proc.returncode
-            except subprocess.TimeoutExpired:
-                out, _ = last_words(proc)
-                code = None
-            except BaseException:
-                if proc.poll() is None:
-                    last_words(proc)
-                raise
-            finally:
-                if procs is not None:
-                    procs.discard(proc.pid)
+            out, code = _heard(proc, job, claims, ledger, procs, aborted)
     finally:
         for _mask, held in claims:
             placed.free(held)
     return out or '', code, time.monotonic() - started
 
 
-waiting_ticket = waiting
+#: A baton that is still at its job as the relay ends is waited for this long, s: its process is killed, the thread a daemon.
 RELAY_JOIN_S = 0.5
 
 
-def _stop_relay(aborted, turn, waiting_q, runner, tickets, procs, baton_threads):
+def _stop_relay(aborted, waits, runner, procs, baton_threads):
     """Wake, drain, clear tickets, and join baton threads when `relay()` exits."""
     aborted.set()
-    with turn:
-        waiting_q.clear()
-        turn.notify_all()
+    waits.emptied()
     if runner is None:
-        for path in tickets:
-            waiting_ticket(path, 0)
+        waits.untold()
     elif hasattr(runner, 'abort'):
         runner.abort()
     for pid in list(procs):
@@ -260,9 +284,9 @@ class _Weighed:
         booked(path, job.gb, cores=job.cores if job.cores > 1 else 0)
         self.watched[path] = [job, time.monotonic(), 0.0, None]
 
-    def handed(self, job, path, got, ended, turn, waiting):
+    def handed(self, job, path, got, ended, waits):
         """A job's run handed on to `ended`, its most kept; ended for the machine's commit, the job is put first
-        among those `waiting` instead, booked at what it held - or, ended RERUNS times, handed on failed."""
+        among those that wait (`waits`) instead, booked at what it held - or, ended RERUNS times, handed on failed."""
         most = self.watched.pop(path, [job, 0.0, 0.0, None])[2]
         if most:
             peaked(job.name, most, self.ledger)
@@ -272,9 +296,7 @@ class _Weighed:
             said = 'relay: %s ended at %.1f GB, the machine short of commit' % (job.name, most)
             if self.again[job.name] < RERUNS:
                 sys.stderr.write(said + ': run again\n')
-                with turn:
-                    waiting.appendleft(job._replace(gb=max(job.gb, most)))
-                    turn.notify_all()
+                waits.again(job._replace(gb=max(job.gb, most)))
                 return
             got = (got[0] + '\n%s %d times: not run again\n' % (said, self.again[job.name]), got[1] or 1, got[2])
         ended.put((job,) + got)
@@ -290,98 +312,24 @@ class _Weighed:
 
 def relay(jobs, batons=None, bench=False, ledger=LEDGER, runner=None, free=None):
     """`jobs` from a queue in their order: `batons` - a physical core each, or a warm container when `runner` is
-    given (`linux_pool.Pool`) - each taking the first job whose commit and cores fit the ledger (`tally`,
-    `background.widths`) over the reserve, its commit as weighed (`_Weighed`; `free` a test's), OpenBLAS on one
-    thread, handing its baton to the next job at once;
+    given (`linux_pool.Pool`) - each taking the first job whose commit and cores fit the ledger
+    (`relay_queue.Waiting`: `tally`, `background.widths`) over the reserve, its commit as weighed (`_Weighed`; `free`
+    a test's), OpenBLAS on one thread, handing its baton to the next job at once;
     `bench` raises priority on a desk (`placed.BENCH`); `ledger` names a folder for tests. Yields
     `(job, output, exit_code_or_None, seconds)` as each ends, or raises KeyboardInterrupt if the console closes."""
     bench, console = bench and not background.runner() and runner is None, census.console()
-    waiting = collections.deque(jobs)
-    count = len(waiting)
-    held = {'running': 0, 'locks': set(), 'n': 0, 'asked': 0.0, 'idle': 0.0, 'since': 0.0}
-    tickets = [os.path.join(ledger, '.wait-%d-%s' % (os.getpid(), kind)) for kind in ('jobs', 'wide')]
-    turn = threading.Condition()
-    ended = queue.Queue()
+    left = collections.deque(jobs)
+    count = len(left)
+    ended, procs, aborted = queue.Queue(), set(), threading.Event()
     env = environment()
     if bench:
         from machine.process.placed import BENCH
         env[BENCH] = '1'
-
-    def fits(job, room):
-        """The job's lock free - an 'alone' job waits for this relay to empty, and holds it - and its
-        commit within `room` (None: anything)."""
-        if 'alone' in held['locks']:
-            return False
-        if job.lock == 'alone':
-            return not held['running']
-        if job.lock is not None and job.lock in held['locks']:
-            return False
-        return room is None or job.gb <= room
-
-    ticket = waiting_ticket
-
-    def take():
-        """(the next job that fits, its booking); None once none is left. Waits while those left do not, one
-        baton asking the ledger a second for all that wait - each baton asking, a relay of 28 held the ledger's
-        lock without a gap - and at once when a job of this relay ends: another relay's job may end. The relay's
-        first job of more than one core waits its turn among the machine's wide requests (`queued`), and every
-        other job leaves their cores free."""
-        with turn:
-            while waiting:
-                if runner is not None:
-                    job = next((j for j in waiting if fits(j, None)), None)
-                    if job is not None:
-                        waiting.remove(job)
-                        held['running'] += 1
-                        if job.lock is not None:
-                            held['locks'].add(job.lock)
-                        return job, None
-                    turn.wait(timeout=POLL_S)
-                    continue
-                if time.monotonic() - held['asked'] >= POLL_S:
-                    with Locked():
-                        free = commit.free()
-                        used, owed, running, cores = commit.tallied()
-                        room = None if free is None or not (running or cores) else free - owed - commit.reserve()
-                        width = background.widths()[-1]
-                        wide = next((j for j in waiting if j.cores > 1), None)
-                        ahead = queued(ledger), queued(ledger, tickets[1], held['since'] or time.time())
-                        # A job's cores within the width beside what is taken and what the wide requests ahead
-                        # of it wait for; one wider than the width, the width.
-                        job = next((j for j in waiting if fits(j, room)
-                                    and used + min(j.cores, width) + ahead[j is wide] <= width), None)
-                        if job is None and not held['running'] and nested(ledger):
-                            job = next((j for j in waiting if fits(j, room)), None)
-                        if job is not None:
-                            waiting.remove(job)
-                            held['running'] += 1
-                            held['n'] += 1
-                            if job.lock is not None:
-                                held['locks'].add(job.lock)
-                            path = os.path.join(ledger, '%d-%d' % (os.getpid(), held['n']))
-                            with suppress(OSError):
-                                commit.booked(path, job)
-                        # The tickets: the jobs that wait, since the relay last took one; its first wide job's
-                        # cores, since that job came first - the next one's turn begins when the first has gone.
-                        held['idle'] = 0.0 if job else held['idle'] or time.time()
-                        ticket(tickets[0], 0 if job else len(waiting), held['idle'],
-                               min((j.gb for j in waiting), default=0.0))
-                        if job is wide:
-                            held['since'] = 0.0
-                        wide = next((j for j in waiting if j.cores > 1), None)
-                        held['since'] = (held['since'] or time.time()) if wide else 0.0
-                        ticket(tickets[1], min(wide.cores, width) if wide else 0, held['since'], wide.gb if wide else 0.0)
-                    if job is not None:
-                        return job, path
-                    held['asked'] = time.monotonic()
-                turn.wait(timeout=POLL_S)
-            if runner is None:
-                for path in tickets:
-                    ticket(path, 0)
-            return None
+    commit = _Weighed(left, ledger, runner, free, aborted)
+    waits = Waiting(left, ledger, commit, runner is not None)
 
     def baton():
-        while (taken := take()) is not None:
+        while (taken := waits.take()) is not None:
             job, path = taken
             try:
                 got = runner(job) if runner is not None else run(job, env, path, bench, procs, aborted)
@@ -391,16 +339,9 @@ def relay(jobs, batons=None, bench=False, ledger=LEDGER, runner=None, free=None)
                 if path is not None:
                     with suppress(OSError):
                         os.remove(path)
-                with turn:
-                    held['running'] -= 1
-                    held['locks'].discard(job.lock)
-                    held['asked'] = 0.0             # room where the job ran: the ledger asked at once
-                    turn.notify_all()
-            commit.handed(job, path, got, ended, turn, waiting)
+                waits.ended(job)
+            commit.handed(job, path, got, ended, waits)
 
-    procs = set()
-    aborted = threading.Event()
-    commit = _Weighed(waiting, ledger, runner, free, aborted)
     baton_threads = []
     for _ in range(max(1, min(count, batons or background.cores()))):
         thr = threading.Thread(target=baton, name='baton', daemon=True)
@@ -416,7 +357,7 @@ def relay(jobs, batons=None, bench=False, ledger=LEDGER, runner=None, free=None)
                     raise KeyboardInterrupt("the relay's console is gone: who started the relay stopped it")
             yield got
     finally:
-        _stop_relay(aborted, turn, waiting, runner, tickets, procs, baton_threads)
+        _stop_relay(aborted, waits, runner, procs, baton_threads)
 
 
 def run_groups(path, groups, timeout, batons=None):

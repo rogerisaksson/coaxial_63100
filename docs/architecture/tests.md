@@ -86,7 +86,8 @@ document.
 tools/dev/          the relay: run_tests, runner (the suites as jobs, the
                     tallies merged), focus (a suite's tests by name, the
                     suite's watchdog, the batons: a physical core each, a
-                    queue longest first, as the free commit holds), suites,
+                    queue longest first, as the free commit holds),
+                    relay_queue (the next job that fits), suites,
                     suites_cores, suites_failed and touches (the families,
                     the tiers, the path map), scope and pick_tests (what a
                     change reaches; the model's pick), machine_detector (the

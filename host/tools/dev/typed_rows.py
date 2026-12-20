@@ -233,7 +233,6 @@ ROWS = {
     'host/tools/dev/background.py': {'reportConstantRedefinition': 1},
     'host/tools/dev/bookings.py': {'reportUnnecessaryContains': 1},
     'host/tools/dev/census.py': {'reportUnnecessaryComparison': 2},
-    'host/tools/dev/focus.py': {'reportAttributeAccessIssue': 6, 'reportOperatorIssue': 6},
     'host/tools/dev/hang_audit.py': {'reportAttributeAccessIssue': 3, 'reportIndexIssue': 1, 'reportPrivateUsage': 3},
     'host/tools/dev/hang_watchdog.py': {'reportArgumentType': 24, 'reportCallIssue': 1},
     'host/tools/dev/leak_audit.py': {'reportArgumentType': 1, 'reportGeneralTypeIssues': 2, 'reportOperatorIssue': 3, 'reportUnusedImport': 1},
