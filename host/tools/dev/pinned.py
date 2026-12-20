@@ -30,6 +30,8 @@ from tools.dev.suites import ROOT
 
 #: The requirements, the package whose build installs beside them, and the lock laid of both.
 REQUIREMENTS, PYPROJECT, LOCK = ROOT / 'requirements.txt', ROOT / 'pyproject.toml', ROOT / 'constraints.txt'
+#: The same two in a runner's image (`linux_image.built`).
+ASKED_AT, LOCKED_AT = '/tmp/inputs/requirements.txt', '/tmp/inputs/constraints.txt'
 #: A target's own resolution, run by its Python on requirements and specs as arguments: what pip would install on an
 #: empty environment, `name==version` a line - its report read as UTF-8 whatever the host's console takes.
 RESOLVE = ('import json, subprocess, sys\n'
@@ -70,10 +72,10 @@ def linux(build, kept=False):
     lock where `kept`."""
     from tools.dev import linux as runner
     info, client, found = runner.workflow(), runner.engine(), {}
-    held = ('-c', '/tmp/inputs/constraints.txt') if kept else ()
+    held = ('-c', LOCKED_AT) if kept else ()
     for minor in info['pythons']:
         probe = client.containers.run(runner.built(info, minor), ['python', '-X', 'utf8', '-c', RESOLVE,
-                                                                  '/tmp/inputs/requirements.txt', *held, *build],
+                                                                  ASKED_AT, *held, *build],
                                       detach=True)
         try:
             code = probe.wait()['StatusCode']

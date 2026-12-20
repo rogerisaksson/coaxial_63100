@@ -30,6 +30,8 @@ PEAKS, KEPT, NAMES = '.peaks.json', 5, 4096
 LEDGER = os.path.join(os.environ.get('LOCALAPPDATA') or os.path.expanduser('~'), 'coaxial_63100', 'relay')
 #: How often a relay asks the ledger while its jobs wait, and a booking waiting for room, s.
 POLL_S = 1.0
+#: Between two tries at a lock another process holds, s.
+LOCK_S = 0.02
 
 
 class Locked:
@@ -47,7 +49,7 @@ class Locked:
                         msvcrt.locking(self.f.fileno(), msvcrt.LK_NBLCK, 1)
                         break
                     except OSError:
-                        time.sleep(0.02)
+                        time.sleep(LOCK_S)
             else:
                 import fcntl
                 fcntl.flock(self.f.fileno(), fcntl.LOCK_EX)

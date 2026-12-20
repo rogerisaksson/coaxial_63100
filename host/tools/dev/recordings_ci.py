@@ -25,6 +25,8 @@ from tools.dev import token_budget
 
 #: How a recording's name ends: the commit it was made at.
 STAMPED = '_%s.csv'
+#: A recording in a folder of its own: kept, whatever is pruned beside it.
+KEPT = 'kept.jsonl'
 
 #: The branch the commits land on, dropped after; a staged file the hook stops on, past the budget.
 BRANCH, PAST = 'recordings-ci', os.path.join(HOST, 'tools', 'dev', 'recordings_ci_past.py')
@@ -83,7 +85,7 @@ def cases(main_recordings):
     head = git('rev-parse', 'HEAD')
     page, (gate, stamped) = paged('ci_with'), gated('ci_with')
     os.makedirs(os.path.join(RECORDINGS, 'sub'), exist_ok=True)
-    with open(os.path.join(RECORDINGS, 'sub', 'kept.jsonl'), 'w', encoding='utf-8') as f:
+    with open(os.path.join(RECORDINGS, 'sub', KEPT), 'w', encoding='utf-8') as f:
         f.write('{}\n')
     check('a page recording named with HEAD', page.endswith(STAMPED % head[:commit.SHORT]), os.path.basename(page))
     check("a gate file's metadata carries HEAD", stamped == head, stamped)

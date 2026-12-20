@@ -61,6 +61,8 @@ def english_faults():
 #: What a file may hold, tokens: past the host's 90th percentile (5.6 k), a file
 #: read whole takes a tenth of a window's working room.
 BUDGET = 6000
+#: The shares of the files whose size the distribution tells.
+QUANTILES = (0.5, 0.9, 0.99)
 
 #: The files still over BUDGET, each capped where it stood when the budget came in: a split
 #: takes one off, none may grow, and a new file over the budget fails test_structure.
@@ -124,7 +126,7 @@ def main(argv=None):
     args = parser.parse_args(argv)
     if args.all:
         sizes = sorted(t for _p, t in files())
-        for q in (0.5, 0.9, 0.99):
+        for q in QUANTILES:
             print('%2d th percentile %6.1f k' % (100 * q, sizes[int(q * (len(sizes) - 1))] / 1e3))
         print('%d files, %.0f k tokens' % (len(sizes), sum(sizes) / 1e3))
     heavy = over(args.budget)

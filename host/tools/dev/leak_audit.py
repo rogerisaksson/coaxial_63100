@@ -65,6 +65,12 @@ C_INCLUDES = (
 )
 #: Vendored/generated C path fragments skipped by `c-static`.
 C_SKIP = ('Drivers/', 'Middlewares/', 'CMSIS/', 'Core/Src', 'board/cube')
+#: Which stand-in answers where no board does; the example suite pytest's own checks run; the sweep memray reads, its
+#: path from the top, its profile; tracemalloc's own file, whose lines are the probe's.
+FALLBACK, EXAMPLE = 'COAXIAL_FALLBACK', 'pytest_production_line.py'
+SWEEP, SWEEP_AT, PROFILE, TRACER = 'leaks.py', 'host/tools/sim/leaks.py', 'profile.bin', 'tracemalloc.py'
+#: A mebibyte, bytes.
+MIB = 2 ** 20
 #: Container runner image for Linux-only `memray` and ASan/UBSan runs from Windows.
 RUNNER_IMAGE = 'coaxial-runner:latest-3.12'
 
@@ -85,8 +91,8 @@ def _la_snapshot():
     counter = getattr(proc, 'num_handles', None) or getattr(proc, 'num_fds', None)
     handles = counter() if counter is not None else 0
     return {
-        'private_mb': priv / float(2 ** 20),
-        'rss_mb': mem.rss / float(2 ** 20),
+        'private_mb': priv / float(MIB),
+        'rss_mb': mem.rss / float(MIB),
         'handles': int(handles),
         'threads': int(proc.num_threads()),
         'children': len(proc.children(recursive=True)),
@@ -101,7 +107,7 @@ def _la_run_warning_suite(suite, timeout_s):
         return suite, -1, ['missing suite: %s' % path]
     env = dict(os.environ, PYTHONPATH=HOST, PYTHONWARNINGS='default::ResourceWarning',
                PYTHONUTF8='1', OPENBLAS_NUM_THREADS='1')
-    env.setdefault('COAXIAL_FALLBACK', 'simulated')
+    env.setdefault(FALLBACK, 'simulated')
     try:
         done = subprocess.run(
             [sys.executable, '-X', 'utf8', '-W', 'default::ResourceWarning', path],
@@ -152,7 +158,7 @@ def probe_callable(fn, warmup=3, cycles=15, top=5):
                 tracemalloc.stop()
     diff_stats = [
         st for st in snap1.compare_to(snap0, 'lineno')
-        if 'tracemalloc.py' not in str(st.traceback) and st.size_diff > 0
+        if TRACER not in str(st.traceback) and st.size_diff > 0
     ]
     res_warns = [str(w.message) for w in caught if issubclass(w.category, ResourceWarning)]
     return {
@@ -193,7 +199,7 @@ def check_pytest_leaks(suite=None, stab=3, runs=3):
     """Run `pytest -R stab:runs` when debug CPython (`sys.gettotalrefcount`) and `pytest-leaks` exist."""
     has_refcount = hasattr(sys, 'gettotalrefcount')
     has_plugin = importlib.util.find_spec('pytest_leaks') is not None
-    target = suite or os.path.join(HOST, 'examples', 'pytest_production_line.py')
+    target = suite or os.path.join(HOST, 'examples', EXAMPLE)
     if has_refcount and has_plugin:
         done = subprocess.run(
             [sys.executable, '-X', 'utf8', '-m', 'pytest', '-R', '%d:%d' % (stab, runs), target],
@@ -290,8 +296,8 @@ def run_memray(script=None, container=False, image=RUNNER_IMAGE):
         if importlib.util.find_spec('memray') is None:
             return 1, 'memray not installed: pip install -r host/requirements-leaks.txt'
         with tempfile.TemporaryDirectory(prefix='coaxial_memray_') as tmp:
-            prof = os.path.join(tmp, 'profile.bin')
-            target = script or os.path.join(HOST, 'tools', 'sim', 'leaks.py')
+            prof = os.path.join(tmp, PROFILE)
+            target = script or os.path.join(HOST, 'tools', 'sim', SWEEP)
             extra = [] if script else ['relays', '--relays', '4', '--passes', '40']
             done = subprocess.run(
                 [sys.executable, '-X', 'utf8', '-m', 'memray', 'run', '--native', '-f', '-o', prof, target] + extra,
@@ -305,7 +311,7 @@ def run_memray(script=None, container=False, image=RUNNER_IMAGE):
     docker = shutil.which('docker')
     if docker is None:
         return 1, 'docker not on PATH: memray requires Linux/macOS or the coaxial-runner container'
-    rel_script = os.path.relpath(script, REPO).replace('\\', '/') if script else 'host/tools/sim/leaks.py'
+    rel_script = os.path.relpath(script, REPO).replace('\\', '/') if script else SWEEP_AT
     extra_arg = '' if script else ' relays --relays 4 --passes 40'
     bash = (
         'set -euo pipefail; mkdir -p /tmp/work /tmp/mp; '

@@ -29,6 +29,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspa
 
 from tools import HOST
 from tools.dev import hang_static, hang_watchdog as _hw
+from tools.dev.leak_audit import FALLBACK
 
 #: The library's own module: a lock it makes for itself is left as it is.
 LOCKS = 'threading.py'
@@ -243,7 +244,7 @@ def _ha_run_lockdep_suite(suite, timeout_s):
     )
     env = dict(os.environ, PYTHONPATH=HOST, PYTHONUTF8='1', PYTHONFAULTHANDLER='1',
                OPENBLAS_NUM_THREADS='1')
-    env.setdefault('COAXIAL_FALLBACK', 'simulated')
+    env.setdefault(FALLBACK, 'simulated')
     res = watch_command([sys.executable, '-X', 'utf8', '-c', runner, path],
                         timeout_s=timeout_s, cwd=HOST, env=env)
     findings = []

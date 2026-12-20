@@ -10,6 +10,8 @@ one function does not bring its every user along, nor what it runs as a script.
 """
 import ast
 
+from tools.dev.host_map import INIT
+
 SCRIPT = '__main__'
 
 
@@ -81,7 +83,7 @@ def join(atlas, files, imports, calls):
             return path + '::' + name
         return known.get(module + '.' + name)
     for dotted, path in known.items():
-        package = dotted if path.endswith('__init__.py') else dotted.rpartition('.')[0]
+        package = dotted if path.endswith(INIT) else dotted.rpartition('.')[0]
         alias = {}
         for module, names, level in files[path][imports]:
             if module is None and level == 0:

@@ -32,6 +32,8 @@ import time
 
 REPO = os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 
+#: Windows' installer, the stages it lists and the packages it lays; and what a shell takes in after it.
+SETUP_PS1, ENV_PS1 = 'setup.ps1', 'env.ps1'
 #: The calls told a module's name; a subprocess's calls, their first word a program.
 NAMED, RUNS = ('import_module', 'find_spec', '__import__'), ('run', 'Popen', 'check_output', 'check_call', 'call')
 #: A file that holds none of these words holds none of those calls: its statements alone are read.
@@ -267,7 +269,7 @@ def faults(root=REPO, texts=None):
     requirements = sorted(glob.glob(os.path.join(root, 'host', 'requirements*.txt')))
     written = {_name(dist) for path in requirements for dist, _extras_, _spec in asked(path)}
     setup = ''
-    for path in [os.path.join(root, n) for n in ('setup.ps1', 'env.ps1')] + sorted(
+    for path in [os.path.join(root, n) for n in (SETUP_PS1, ENV_PS1)] + sorted(
             glob.glob(os.path.join(root, 'setup', '*.ps1'))):
         if os.path.exists(path):
             with open(path, encoding='utf-8', errors='replace') as f:

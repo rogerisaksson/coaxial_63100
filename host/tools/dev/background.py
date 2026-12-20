@@ -137,7 +137,7 @@ def lower():
 def _free_gb():
     """The memory the machine has free, GB: its RAM available, no more than its commit charge left (Windows')."""
     import psutil
-    ram, commit = psutil.virtual_memory().available / 2 ** 30, census.free_commit_gb()
+    ram, commit = psutil.virtual_memory().available / census.GIB, census.free_commit_gb()
     return ram if commit is None else min(ram, commit)
 
 
@@ -162,7 +162,7 @@ def _capped(most_gb):
     kernel.AssignProcessToJobObject.argtypes = (ctypes.c_void_p, ctypes.c_void_p)
     info = _Extended()
     info.basic.flags = LIMIT_PROCESS_MEMORY | SILENT_BREAKAWAY
-    info.process_memory = int(most_gb * 2 ** 30)
+    info.process_memory = int(most_gb * census.GIB)
     job = kernel.CreateJobObjectW(None, None)
     held = bool(job and kernel.SetInformationJobObject(job, EXTENDED_LIMITS, ctypes.byref(info), ctypes.sizeof(info))
                 and kernel.AssignProcessToJobObject(job, kernel.GetCurrentProcess()))
@@ -184,7 +184,7 @@ def guarded(most_gb=None):
     def watch():
         while True:
             info = me.memory_info()
-            held = getattr(info, 'private', info.rss) / 2 ** 30
+            held = getattr(info, 'private', info.rss) / census.GIB
             free = _free_gb()
             if (most_gb is not None and held > most_gb) or free < FLOOR_GB:
                 sys.stderr.write('background.guarded: %.1f GB held, %.1f GB free (most %s, floor %.1f) - ended\n'

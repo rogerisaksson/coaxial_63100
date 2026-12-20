@@ -22,12 +22,18 @@ import textwrap
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 
 from tools.dev import depends
+from tools.dev.host_map import INIT
 
 REPO = depends.REPO
 
 #: The README's source, the README, the page tools/dev/cover.py writes and the marks about its tables.
 SOURCE, LAID, RESULTS = 'docs/README.src.md', 'README.md', 'docs/RESULTS.md'
 MARKS = ('<!-- coverage -->', '<!-- /coverage -->')
+#: What its tables are read from: the machine's types, the papers' modules, the gate, the package.
+ROUTINES, NOTEBOOKS = 'host/machine/rig/routines.py', 'host/tools/notebooks/__init__.py'
+GATE, PACKAGE = '.github/workflows/gate.yml', 'host/pyproject.toml'
+#: The most characters of a paragraph's line.
+WIDTH = 79
 
 #: The README's last line: where it is written.
 NOTE = '<!-- Laid by host/tools/dev/readme.py from docs/README.src.md: write that. -->'
@@ -91,15 +97,15 @@ def pages(tree, _source):
 def packages(tree, _source):
     """host/'s packages, each by what its own __init__ says it is."""
     rows = ['| `%s/` | %s |' % (path.rsplit('/', 1)[0], _told(tree, path))
-            for path in tree.under('host/', '/__init__.py') if path.count('/') == 2]
+            for path in tree.under('host/', '/' + INIT) if path.count('/') == 2]
     return ['| package | what the package is |', '| --- | --- |'] + rows
 
 
 def types(tree, _source):
     """The machine types `Machine.discover` knows: the keys of machine.rig.routines.TYPES."""
-    names = _keys(tree, 'host/machine/rig/routines.py', 'TYPES')
+    names = _keys(tree, ROUTINES, 'TYPES')
     return textwrap.wrap('%d machine types, each with limbs and routines (`Machine.discover`): %s.'
-                         % (len(names), ', '.join('`%s`' % n for n in names)), 79)
+                         % (len(names), ', '.join('`%s`' % n for n in names)), WIDTH)
 
 
 def cores(tree, source):
@@ -108,14 +114,14 @@ def cores(tree, source):
     named = set(re.findall(r'`([\w.-]+)/`', source))
     found = sorted(f for f in tree.folders if '/' not in f and f not in named
                    and f + '/inc' in tree.folders and f + '/src' in tree.folders)
-    return textwrap.wrap('The %d portable cores: %s.' % (len(found), ' '.join('`%s/`' % f for f in found)), 79)
+    return textwrap.wrap('The %d portable cores: %s.' % (len(found), ' '.join('`%s/`' % f for f in found)), WIDTH)
 
 
 def notebooks(tree, _source):
     """The papers: the keys of tools.notebooks.MODULES, in their reading order."""
-    names = _keys(tree, 'host/tools/notebooks/__init__.py', 'MODULES')
+    names = _keys(tree, NOTEBOOKS, 'MODULES')
     return textwrap.wrap('%d executed papers in `notebook_examples/`, each written from a module in '
-                         '`host/tools/notebooks/`: %s.' % (len(names), ', '.join(names)), 79)
+                         '`host/tools/notebooks/`: %s.' % (len(names), ', '.join(names)), WIDTH)
 
 
 def suites(tree, _source):
@@ -125,7 +131,7 @@ def suites(tree, _source):
 
 def setup(tree, _source):
     """Setup's stages, as setup.ps1's own description lists them: a name, what it does, where."""
-    listed = re.search(r'\.DESCRIPTION\r?\n(.*?)\r?\n\s*Areas:', tree.read('setup.ps1'), re.S)
+    listed = re.search(r'\.DESCRIPTION\r?\n(.*?)\r?\n\s*Areas:', tree.read(depends.SETUP_PS1), re.S)
     if listed is None:
         raise ValueError('setup.ps1 describes no stages before its Areas')
     rows = []
@@ -138,14 +144,14 @@ def setup(tree, _source):
 
 def python(tree, _source):
     """The Pythons CI runs the host on, and the host's package and its version."""
-    gate = re.search(r"PYTHONS:.*?'([\d. ]+)'", tree.read('.github/workflows/gate.yml'))     # the workflow job's default
-    version = re.search(r'^version\s*=\s*"([^"]+)"', tree.read('host/pyproject.toml'), re.M)
+    gate = re.search(r"PYTHONS:.*?'([\d. ]+)'", tree.read(GATE))     # the workflow job's default
+    version = re.search(r'^version\s*=\s*"([^"]+)"', tree.read(PACKAGE), re.M)
     if gate is None or version is None:
         raise ValueError('gate.yml names no pythons, or pyproject.toml no version')
     runs = re.findall(r'\d+\.\d+', gate.group(1))
     return textwrap.wrap('Python %s to %s is what CI runs the host on. The host is one package, '
                          '`coaxial63100` %s: `pip install -e host/`, which setup does.'
-                         % (runs[0], runs[-1], version.group(1)), 79)
+                         % (runs[0], runs[-1], version.group(1)), WIDTH)
 
 
 def results(tree, _source):
@@ -199,7 +205,7 @@ def unheld(tree, text):
                 continue
             module = node.module
             base = 'host/' + module.replace('.', '/')
-            home = next((p for p in (base + '.py', base + '/__init__.py') if p in tree.paths), None)
+            home = next((p for p in (base + '.py', base + '/' + INIT) if p in tree.paths), None)
             if home is None:
                 found.append('an example imports from %s, which host/ does not hold' % module)
                 continue

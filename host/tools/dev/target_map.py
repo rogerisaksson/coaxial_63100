@@ -22,6 +22,8 @@ ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(
     os.path.abspath(__file__)))))
 DIRS = ('board', 'comms', 'boot', 'modbus', 'daq', 'drive', 'thermal', 'filter', 'shtp',
         'ctrl')
+#: The wire's own packing: its functions are none a command is said to reach.
+WIRE = '/wire.h'
 BRIEF = re.compile(r'\A\ufeff?\s*/\*\*?\s*(\S+?)\s+-\s+(.*?)\*/', re.S)
 PROTOTYPE = re.compile(r'^[A-Za-z_][\w \*]*\b\w+\s*\([^;{}]*\)\s*;', re.M)
 INCLUDE = re.compile(r'^\s*#\s*include\s+"([^"]+)"', re.M)
@@ -131,7 +133,7 @@ def ops():
     """[(code, its word, the handler's file, the handler, the public functions it reaches)] of every wire
     command - a handler's row in comms/ or a device's case -, the functions sorted."""
     public = {m.group(1)
-              for rel, text in files(DIRS) if rel.endswith('.h') and not rel.endswith('/wire.h')
+              for rel, text in files(DIRS) if rel.endswith('.h') and not rel.endswith(WIRE)
               for p in prototypes(text) if (m := re.search(r'(\w+)\s*\(', p))}
     out = []
     for rel, text in files(('comms',)):

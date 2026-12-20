@@ -37,6 +37,8 @@ KINDS = {
 LOGGED = {'ASAN_OPTIONS': 'asan', 'UBSAN_OPTIONS': 'ubsan', 'TSAN_OPTIONS': 'tsan'}
 #: The line build.py lays its extra flags on, the sanitizer's put in front of them in the runner's copy alone.
 ANCHOR = 'extra = list(extra)'
+#: The cores' builder, the file copied.
+BUILDER = 'build.py'
 
 
 def listed():
@@ -72,7 +74,7 @@ def run(kind, suites, jobs, image):
 
 def _built(kind):
     """build.py's copy in the runner made to lay `kind`'s flags before the rest, unoptimised past -O1."""
-    path = os.path.join('tools', 'cores', 'build.py')
+    path = os.path.join('tools', 'cores', BUILDER)
     with open(path, encoding='utf-8') as f:
         text = f.read()
     if ANCHOR not in text:

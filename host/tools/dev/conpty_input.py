@@ -33,6 +33,9 @@ STEPS = (('left down', ESC + '[<0;40;10M'), ('right down', ESC + '[<2;40;10M'),
          ('left down again', ESC + '[<0;50;10M'), ('left dragged', ESC + '[<32;54;12M'),
          ('left up', ESC + '[<0;54;12m'), ('wheel up', ESC + '[<64;50;10M'))
 PAUSE_S = 0.4
+#: The pseudoconsole's window, cells; the child's script and what the child tells, in a folder of their own.
+COLUMNS, ROWS = 120, 40
+SCRIPT, TOLD = 'child.py', 'keys.jsonl'
 #: The child: VT output on and the mouse held, as a page has them; a line for each poll that made anything.
 CHILD = r'''
 import json, sys, time
@@ -115,7 +118,7 @@ def run(steps=STEPS, conpty=None):
             raise OSError('CreatePipe failed')
         if not k.CreatePipe(ctypes.byref(out_read), ctypes.byref(out_write), None, 0):
             raise OSError('CreatePipe failed')
-        if create(Coord(120, 40), in_read, out_write, 0, ctypes.byref(console)):
+        if create(Coord(COLUMNS, ROWS), in_read, out_write, 0, ctypes.byref(console)):
             raise OSError('CreatePseudoConsole failed')
         k.CloseHandle(in_read)
         in_read = wintypes.HANDLE()
@@ -146,7 +149,7 @@ def run(steps=STEPS, conpty=None):
                     write(ESC + '[1;1R')
 
         with tempfile.TemporaryDirectory() as folder:
-            log, script = os.path.join(folder, 'keys.jsonl'), os.path.join(folder, 'child.py')
+            log, script = os.path.join(folder, TOLD), os.path.join(folder, SCRIPT)
             with open(script, 'w', encoding='utf-8') as f:
                 f.write(CHILD)
             root = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))

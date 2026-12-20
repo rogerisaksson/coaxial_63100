@@ -40,6 +40,8 @@ _LOCK_NAME_RE = re.compile(r'(lock|mutex|sem|semaphore|rlock|gate|cond|_l$)', re
 _HW_NAME_RE = re.compile(r'^(rig|daq|self)$')
 #: Calls that end a `while True` loop by ending its process: `os._exit`, `os.abort`, `sys.exit` (SystemExit).
 _HS_ENDS = frozenset({('os', '_exit'), ('os', 'abort'), ('sys', 'exit')})
+#: A bootloader's main, whose loop ends in a jump; the lines of a loop read for its way out.
+BOOT_MAIN, LOOP_LINES = 'boot_main.c', 45
 #: Cppcheck IDs relevant to infinite loops, constant loop conditions, and unsigned underflow.
 _CPPCHECK_HANG_IDS = frozenset({
     'infiniteLoop', 'knownConditionTrueFalse', 'unsignedLessThanZero',
@@ -381,9 +383,9 @@ def scan_c(rel, src):
                     'detail': 'pthread_cond_wait guarded by if instead of while',
                 })
         if re.search(r'\b(?:for\s*\(\s*;\s*;\s*\)|while\s*\(\s*(?:1|true)\s*\))', s):
-            if rel.endswith('boot_main.c'):
+            if rel.endswith(BOOT_MAIN):
                 continue
-            window = '\n'.join(lines[idx - 1:min(len(lines), idx + 45)])
+            window = '\n'.join(lines[idx - 1:min(len(lines), idx + LOOP_LINES)])
             if not re.search(r'\b(break|return|goto|exit|_Exit|abort)\b', window):
                 hits.append({
                     'rule': 'C_UNBOUNDED_SPIN', 'path': rel, 'line': idx,

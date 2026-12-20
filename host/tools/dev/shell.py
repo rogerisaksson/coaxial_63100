@@ -36,6 +36,10 @@ BUNDLES = {'gnu-tools-for-stm32': 'arm-none-eabi-gcc', 'cmake': 'cmake', 'ninja'
 HELPERS, PARKED = ('cube', 'cube-cmsis-scanner'), ('java',)
 #: When this shell took the environment in, s since the epoch: what cube-release leaves alone is older.
 BEGAN = 'COAXIAL_SHELL_START'
+#: The firmware's: its presets, what a configured build holds, CubeMX's project and the image, named as it.
+PRESETS, CONFIGURED = 'CMakePresets.json', 'CMakeCache.txt'
+IOC = 'coaxial_63100.ioc'
+ELF = os.path.splitext(IOC)[0] + '.elf'
 
 
 def newest(folder):
@@ -163,10 +167,10 @@ def cube_cmake(argv):
 def cbuild(argv):
     """The firmware built by its preset - Debug unless one is named first - configured first where it never was;
     the rest of `argv` the build's."""
-    with open(os.path.join(ROOT, 'CMakePresets.json'), encoding='utf-8') as f:
+    with open(os.path.join(ROOT, PRESETS), encoding='utf-8') as f:
         presets = [p['name'] for p in json.load(f)['buildPresets']]
     preset = argv.pop(0) if argv and argv[0] in presets else presets[0]
-    if not os.path.isfile(os.path.join(ROOT, 'build', preset, 'CMakeCache.txt')):
+    if not os.path.isfile(os.path.join(ROOT, 'build', preset, CONFIGURED)):
         code = cube_cmake(['--preset', preset])
         if code:
             return code
@@ -176,7 +180,7 @@ def cbuild(argv):
 def cflash(argv):
     """The image flashed over SWD and the core started - SWD under reset: any connect that asserts NRST on this
     probe fails with 'Unable to get core ID'. The Debug image unless one is named."""
-    elf = argv[0] if argv else os.path.join('build', 'Debug', 'coaxial_63100.elf')
+    elf = argv[0] if argv else os.path.join('build', 'Debug', ELF)
     return subprocess.call(['STM32_Programmer_CLI', '-c', 'port=SWD', 'mode=UR', '-d', elf, '-v', '--start'],
                            cwd=ROOT)
 
@@ -200,7 +204,7 @@ def cubemx(argv):
     if found is None:
         print('STM32CubeMX is not installed: run %s' % (SETUP))
         return 1
-    ioc = os.path.join(ROOT, argv[0] if argv else 'coaxial_63100.ioc')
+    ioc = os.path.join(ROOT, argv[0] if argv else IOC)
     if WINDOWS:                                         # the editor started apart: this shell's work is done
         subprocess.Popen([found, ioc], creationflags=subprocess.DETACHED_PROCESS)
     else:

@@ -16,10 +16,10 @@ level. Not in it: the robot's legs above their soles clear of each other; a hip'
 stop theirs; a foot landing pitched - `land` lays it flat.
 """
 import math
-import os
+from typing import Any
 
 from machine import errors
-from machine.body import drives, figure, mechatronics
+from machine.body import drives, figure, linkage, mechatronics
 from machine.body.figure import BALL, HEEL, HIP_DROP, HIP_HALF, SHANK, THIGH, TOE_M
 
 #: The rows: the hip from U0 m up in its leg's plane, DU apart; a row scanned SCAN_M apart, its
@@ -121,12 +121,11 @@ def _stock_rows():
 
 def _compiled_rows():
     srcs = mechatronics.robot_sources() + (
-        __file__, mechatronics.__file__, figure.__file__, drives.__file__,
-        os.path.join(os.path.dirname(__file__), 'linkage.py'))
+        __file__, mechatronics.__file__, figure.__file__, drives.__file__, linkage.__file__)
     return mechatronics.compiled('reach_' + mechatronics.cache_id(), srcs, rows)
 
 
-_LAID = (_compiled_rows, _stock_rows)[mechatronics.ROBOT == mechatronics.STOCK]()
+_LAID: dict[str, Any] = (_compiled_rows, _stock_rows)[mechatronics.ROBOT == mechatronics.STOCK]()
 LIMBS, YAW, ACROSS = _LAID['LIMBS'], _LAID['YAW'], _LAID['ACROSS']
 U0, DU, BACK, FORE = _LAID['U0'], _LAID['DU'], _LAID['BACK'], _LAID['FORE']
 SOLE, FOOT = _LAID['SOLE'], _LAID['FOOT']
@@ -135,7 +134,7 @@ SOLE, FOOT = _LAID['SOLE'], _LAID['FOOT']
 def _run(u):
     """(back, fore) m along the toes the stops leave the hip `u` m up in its leg's plane: between
     rows; over the last, the leg's length alone."""
-    at = min(max((u - U0) / DU, 0.0), len(FORE) - 1.001)
+    at = min(max((u - U0) / DU, 0.0), len(FORE) - linkage.INSIDE)
     k = int(at)
     return (BACK[k] + (BACK[k + 1] - BACK[k]) * (at - k),
             FORE[k] + (FORE[k + 1] - FORE[k]) * (at - k))

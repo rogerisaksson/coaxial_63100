@@ -16,6 +16,8 @@ import sys
 
 TESTS = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(
     __file__)))), 'tests')
+#: A roster's line, characters most; what a thousand tokens hold, characters (`token_budget.tokens`).
+ROSTER_LINE, CHARS_PER_K = 96, 4e3
 
 MAIN = '''
 
@@ -39,7 +41,7 @@ def _roster(names):
     lines, line = [], 'ROSTER = ('
     for k, name in enumerate(names):
         piece = name + (',' if k + 1 < len(names) else ',)' if len(names) == 1 else ')')
-        if len(line) + 1 + len(piece) > 96:
+        if len(line) + 1 + len(piece) > ROSTER_LINE:
             lines.append(line.rstrip())
             line = '          ' + piece
         else:
@@ -155,7 +157,7 @@ def main(argv=None):
     for name, text in made.items():
         with open(os.path.join(TESTS, name), 'w', encoding='utf-8', newline='\n') as f:
             f.write(text)
-        print('%-32s %5.1f k tokens' % (name, len(text) / 4e3))
+        print('%-32s %5.1f k tokens' % (name, len(text) / CHARS_PER_K))
     return 0
 
 

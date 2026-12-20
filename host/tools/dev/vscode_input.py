@@ -32,6 +32,17 @@ USER = {'workbench.startupEditor': 'none', 'security.workspace.trust.enabled': F
         'terminal.integrated.enablePersistentSessions': False, 'terminal.integrated.gpuAcceleration': 'off',
         'terminal.integrated.defaultProfile.windows': 'PowerShell', 'workbench.tips.enabled': False,
         'chat.disableAIFeatures': True, 'workbench.panel.opensMaximized': 'always'}
+#: What the instance is told by, in folders of its own; its windows as its debugger lists them, at a port.
+SETTINGS, RECORDS, SCRIPT = 'settings.json', 'records.jsonl', 'raw.py'
+LISTED = 'http://127.0.0.1:%d/json/list'
+#: The page's script, from the repository's top.
+PAGE = '.\\system_terminal.ps1'
+#: How long the instance and the page may take to open, the shell its prompt, the instance its end, s; a look's pause.
+OPEN_S, PROMPT_S, END_S, LOOK_S = 120, 30, 30, 0.2
+#: A hand's pace, s: between a drag's moves, a chord's two presses, a chord held, a wheel's notches.
+DRAG_S, PRESS_S, HELD_S, NOTCH_S = 0.03, 0.02, 0.05, 0.05
+#: Where the hand works: the pointer's share of the terminal's width, a drag's way, px, and the tree's share of a row.
+AT, DRAG_PX, TREE = 0.30, 120, 0.6
 #: The reader: the page's console modes and its mouse asked for, then every record as a line.
 RAW = r'''
 import ctypes, json, sys, time
@@ -125,6 +136,7 @@ class Socket:
 
     def _frame(self, opcode, data):
         n, mask = len(data), os.urandom(4)
+        # known(RFC 6455: a length of 126 or more goes in the two or eight bytes after)
         size = bytes([0x80 | n]) if n < 126 else (b'\xfe' + struct.pack('>H', n) if n < 1 << 16
                                                    else b'\xff' + struct.pack('>Q', n))
         self.sock.sendall(bytes([0x80 | opcode]) + size + mask + bytes(b ^ mask[k & 3] for k, b in enumerate(data)))
@@ -137,7 +149,7 @@ class Socket:
         while True:
             first, second = self._take(2)
             n = second & 0x7F
-            n = struct.unpack('>H', self._take(2))[0] if n == 126 else (
+            n = struct.unpack('>H', self._take(2))[0] if n == 126 else (       # known(RFC 6455: a length in two bytes)
                 struct.unpack('>Q', self._take(8))[0] if n == 127 else n)
             data, opcode = self._take(n), first & 0x0F
             if opcode == 8:
@@ -185,7 +197,7 @@ def opened(folder, port, home):
     """(the VS Code process, a session on its workbench) - started apart in `home`, `folder` open."""
     data, extensions = os.path.join(home, 'data'), os.path.join(home, 'extensions')
     os.makedirs(os.path.join(data, 'User'), exist_ok=True)
-    with open(os.path.join(data, 'User', 'settings.json'), 'w', encoding='utf-8') as f:
+    with open(os.path.join(data, 'User', SETTINGS), 'w', encoding='utf-8') as f:
         json.dump(USER, f)
     # The extension host this may run under sets ELECTRON_RUN_AS_NODE and its own VSCODE_ hooks.
     env = {k: v for k, v in os.environ.items() if not k.startswith(('ELECTRON_', 'VSCODE_'))}
@@ -193,10 +205,10 @@ def opened(folder, port, home):
                              '--remote-debugging-port=%d' % port, '--new-window', '--skip-release-notes',
                              '--disable-workspace-trust', folder], env=env)
     try:
-        end = time.monotonic() + 120
+        end = time.monotonic() + OPEN_S
         while time.monotonic() < end:
             try:
-                with urllib.request.urlopen('http://127.0.0.1:%d/json/list' % port, timeout=2) as answer:
+                with urllib.request.urlopen(LISTED % port, timeout=2) as answer:
                     pages = [t for t in json.load(answer) if t.get('type') == 'page' and 'workbench' in t.get('url', '')]
                 if pages:
                     return proc, Cdp(pages[0]['webSocketDebuggerUrl'])
@@ -206,13 +218,13 @@ def opened(folder, port, home):
         raise RuntimeError('VS Code never opened its workbench')
     except BaseException:
         proc.kill()
-        proc.wait(30)
+        proc.wait(END_S)
         raise
 
 
 def command(cdp, name):
     """A workbench command run from the palette by its title."""
-    cdp.key('F1', 'F1', 112)
+    cdp.key('F1', 'F1', 112)                                                 # known(Windows: VK_F1)
     time.sleep(1.0)
     cdp('Input.insertText', text=name)
     time.sleep(1.0)
@@ -246,7 +258,7 @@ def drag(cdp, x, y, dx, steps=8):
     cdp.mouse('mousePressed', x, y, 'left', 1, 1)
     for k in range(1, steps + 1):
         cdp.mouse('mouseMoved', x + dx * k / steps, y, 'left', 1)
-        time.sleep(0.03)
+        time.sleep(DRAG_S)
     cdp.mouse('mouseReleased', x + dx, y, 'left', 0, 1)
 
 
@@ -254,26 +266,26 @@ def chord(cdp, x, y):
     """Both buttons as a hand presses them together: left, right, a little move, right up, left up."""
     cdp.mouse('mouseMoved', x, y)
     cdp.mouse('mousePressed', x, y, 'left', 1, 1)
-    time.sleep(0.02)
+    time.sleep(PRESS_S)
     cdp.mouse('mousePressed', x, y, 'right', 3, 1)
-    time.sleep(0.05)
+    time.sleep(HELD_S)
     cdp.mouse('mouseMoved', x + 6, y + 3, 'left', 3)
-    time.sleep(0.05)
+    time.sleep(HELD_S)
     cdp.mouse('mouseReleased', x + 6, y + 3, 'right', 1, 1)
-    time.sleep(0.02)
+    time.sleep(PRESS_S)
     cdp.mouse('mouseReleased', x + 6, y + 3, 'left', 0, 1)
 
 
 def wheel(cdp, x, y, notches=3):
     for _ in range(notches):
         cdp('Input.dispatchMouseEvent', type='mouseWheel', x=x, y=y, deltaX=0, deltaY=-120)
-        time.sleep(0.05)
+        time.sleep(NOTCH_S)
 
 
 def changed(before, after):
     """How many of the tree's cells (the left 60 % of the rows between the bands) differ."""
     rows = list(zip(before['rows'], after['rows']))[3:-3]
-    width = int(0.6 * max(len(r) for r in before['rows']))
+    width = int(TREE * max(len(r) for r in before['rows']))
     return sum(a != b for x, y in rows for a, b in zip(x[:width], y[:width]))
 
 
@@ -295,9 +307,9 @@ def main():
         proc, cdp = opened(args.folder, args.port, home)
         time.sleep(4.0)
         command(cdp, 'Terminal: Create New Terminal')
-        log = os.path.join(home, 'records.jsonl')
+        log = os.path.join(home, RECORDS)
         if args.raw:
-            script = os.path.join(home, 'raw.py')
+            script = os.path.join(home, SCRIPT)
             with open(script, 'w', encoding='utf-8') as f:
                 f.write(RAW)
             # The shell takes the line when it is ready; the reader's log is there once it reads.
@@ -305,17 +317,17 @@ def main():
             typed(cdp, 'python -X utf8 "%s" "%s" "%s" 14' % (script, HOST, log))
             end = time.monotonic() + 60
             while not os.path.exists(log) and time.monotonic() < end:
-                time.sleep(0.2)
+                time.sleep(LOOK_S)
             time.sleep(1.0)
             box = cdp.js("(() => { const r = [...document.querySelectorAll('.xterm-screen')].filter(e => "
                          "e.offsetParent).pop().getBoundingClientRect(); return [r.left, r.top, r.width, r.height]; })()")
             got = {'rows': [], 'box': box} if os.path.exists(log) else None
             cdp.js(EVENTS_JS)
         else:
-            if not shown(cdp, 'PS ', 30):
+            if not shown(cdp, 'PS ', PROMPT_S):
                 raise RuntimeError('no shell prompt in the terminal')
-            typed(cdp, '.\\system_terminal.ps1')
-            if not shown(cdp, 'QUIT', 120):
+            typed(cdp, PAGE)
+            if not shown(cdp, 'QUIT', OPEN_S):
                 raise RuntimeError('the front page never showed')
             cdp('Input.insertText', text='V')
             got = shown(cdp, 'LAYERS', 60)
@@ -326,7 +338,7 @@ def main():
             raise RuntimeError('the reader or the atlas never showed:\n' +
                                '\n'.join(row.rstrip() for row in last['rows'] if row.strip()))
         left, top, width, height = got['box']
-        x, y = left + 0.30 * width, top + 0.5 * height
+        x, y = left + AT * width, top + 0.5 * height
 
         def step(name, act):
             before = None if args.raw else screen(cdp)
@@ -343,9 +355,9 @@ def main():
                 with open(os.path.join(args.shots, name.replace(' ', '_') + '.png'), 'wb') as f:
                     f.write(base64.b64decode(png))
         step('no input', lambda: None)
-        step('a left drag', lambda: drag(cdp, x, y, 120))
+        step('a left drag', lambda: drag(cdp, x, y, DRAG_PX))
         step('the chord', lambda: chord(cdp, x, y))
-        step('a left drag after it', lambda: drag(cdp, x, y, 120))
+        step('a left drag after it', lambda: drag(cdp, x, y, DRAG_PX))
         step('the wheel', lambda: wheel(cdp, x, y))
         step('a key: z', lambda: cdp('Input.insertText', text='z'))
         if args.raw:
@@ -374,7 +386,7 @@ def main():
         if proc is not None:
             if proc.poll() is None:
                 proc.kill()
-            proc.wait(30)
+            proc.wait(END_S)
         shutil.rmtree(home, ignore_errors=True)
     return 0
 

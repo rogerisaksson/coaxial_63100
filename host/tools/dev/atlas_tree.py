@@ -22,6 +22,7 @@ import sys
 
 from tools import REPO
 from tools.dev import atlas_calls, host_map, target_map
+from tools.dev.readme import LAID
 
 #: The trunk from its foot, the terminal, up to the shunts; then what stands in for its upper half and
 #: what is about it. A row: its key, its role, what it holds, its path prefixes (a path's is its longest).
@@ -67,6 +68,8 @@ LAYERS = (
 #: A node's kinds in table order, and a tie's.
 LAYER, FOLDER, FILE, SYMBOL = range(4)
 KINDS = ('layer', 'folder', 'file', 'symbol')
+#: A module's path, its folder and its name.
+MODULE = '%s/%s.py'
 TIES = ('imports', 'includes', 'names', 'wire')
 #: (prefix, layer), the longest first: a path's layer is its first match.
 ROWS = sorted(((prefix, i) for i, row in enumerate(LAYERS) for prefix in row[3]), key=lambda r: -len(r[0]))
@@ -210,7 +213,7 @@ def _purpose(folder, names, said):
     sources = [n for n in names if n.endswith(structure.KINDS)]
     if sources:
         return structure.purpose(folder or '.', sources, said)
-    return said.get('README.md', '')
+    return said.get(LAID, '')
 
 
 def _line(text, at):
@@ -399,11 +402,11 @@ def _ties(atlas, files):
         # A script's own folder is on its path, so a bare name there is its sibling (tests' kits); in a
         # package an import is absolute and no sibling's.
         folder = path.rpartition('/')[0]
-        for node in imports.body if folder + '/__init__.py' not in atlas.at else ():
+        for node in imports.body if folder + '/' + host_map.INIT not in atlas.at else ():
             for name in ([a.name for a in node.names] if isinstance(node, ast.Import)
                          else [node.module] if isinstance(node, ast.ImportFrom) and node.module and not node.level
                          else []):
-                atlas.join(path, '%s/%s.py' % (folder, name.partition('.')[0]), TIES.index('imports'))
+                atlas.join(path, MODULE % (folder, name.partition('.')[0]), TIES.index('imports'))
     resolve = target_map.resolver(sorted({p.split('/')[0] for p in files if p.endswith(('.c', '.h'))}))
     for path, told in files.items():
         for header in target_map.resolved(path, told[INCLUDES], resolve) if told[INCLUDES] is not None else ():

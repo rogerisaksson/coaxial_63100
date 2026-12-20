@@ -37,6 +37,8 @@ PAGE = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'atlas.html')
 SCRIPT = os.path.join(os.path.dirname(PAGE), 'atlas.js')
 OUT = os.path.join(REPO, 'build', 'atlas.html')
 SHOWN, PER_LAYER = 12, 20
+#: How a package's own files end: __init__.py, __main__.py.
+OWN_FILE = '__.py'
 
 
 def plumbing(atlas):
@@ -44,7 +46,7 @@ def plumbing(atlas):
     __init__.py, its __main__.py - and its symbols. A parent comes before its children in the tree."""
     out = [False] * len(atlas.kind)
     for i, (up, kind, name) in enumerate(zip(atlas.up, atlas.kind, atlas.label)):
-        out[i] = (up >= 0 and out[up]) or (kind == FILE and name.startswith('__') and name.endswith('__.py'))
+        out[i] = (up >= 0 and out[up]) or (kind == FILE and name.startswith('__') and name.endswith(OWN_FILE))
     return out
 
 
@@ -138,7 +140,7 @@ def show_trunk(atlas, depth=1):
                                                               LAYERS[i][2]))
         lines.append('%14s-> %s' % ('', _said(atlas, out)))
         lines.append('%14s<- %s' % ('', _said(atlas, into)))
-        _open(atlas, i, depth - 1, kids, below, lines, ' ' * 14)
+        _open(atlas, i, depth - 1, kids, below, lines, ' ' * 14)                       # known(form: under the lines' first column, characters)
     return lines
 
 

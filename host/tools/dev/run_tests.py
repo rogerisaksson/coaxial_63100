@@ -39,6 +39,8 @@ from tools.target import find_board
 #: (sensorless 24 s of CPU in 151 s, the DAQ front door 0.9 in 72, the broker 2.2 in 31); one after
 #: another was a 400 s gate.
 BATONS = background.cores()
+#: Where a run's parameters stand for its suites, as JSON or as they were given.
+PARAMS = 'COAXIAL_PARAMS'
 
 
 def board_note():
@@ -183,9 +185,9 @@ def options(argv):
         if os.path.isfile(args.params):
             with open(args.params, 'rb') as pf:
                 data = tomllib.load(pf) if args.params.endswith('.toml') else json.loads(pf.read().decode('utf-8'))
-            os.environ['COAXIAL_PARAMS'] = json.dumps(data)
+            os.environ[PARAMS] = json.dumps(data)
         else:
-            os.environ['COAXIAL_PARAMS'] = args.params
+            os.environ[PARAMS] = args.params
     # test_x.py:word,word - the suite, and the words its tests are picked by.
     args.words = {name: tuple(filter(None, words.split(',')))
                   for name, _, words in (f.partition(':') for f in args.file)}

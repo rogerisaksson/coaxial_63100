@@ -25,6 +25,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspa
 
 from tools.dev import background, census, ledger, linux_image as _img
 from tools.dev.suites import ROOT
+from tools.dev.verified import RUN_TESTS
 
 #: The tree's root, the workflow of the gate (its host job the one run here) and the image of its runner.
 REPO = ROOT.parent
@@ -44,7 +45,8 @@ WORK = '/home/%s/work' % USER
 #: runner's first.
 ARCHS = {'amd64': 'x64', 'arm64': 'arm64'}
 #: gate.yml's host job's keys an x86 runner's alone: numpy's x86 sets disabled, the robot's cores' x86 target.
-X86_ENV = ('NPY_DISABLE_CPU_FEATURES', 'COAXIAL_ISA')
+ISA = 'COAXIAL_ISA'
+X86_ENV = ('NPY_DISABLE_CPU_FEATURES', ISA)
 #: Where a container is shown its processors online: glibc counts them there, and os.cpu_count with it.
 ONLINE = '/sys/devices/system/cpu/online'
 #: The workflow job's one stated default of a list, quoted in its expression: PYTHONS: ${{ inputs.pythons || '3.12 3.14' }}.
@@ -78,7 +80,7 @@ def workflow(path=WORKFLOW):
     if not runs.startswith('ubuntu-'):
         raise SystemExit('linux: gate.yml runs on %s - an image here is of an Ubuntu runner' % runs)
     given = next(step.get('with', {}) for step in steps if step.get('uses') == './.github/actions/inputs')
-    gate = next(step for step in steps if 'run_tests.py' in step.get('run', ''))
+    gate = next(step for step in steps if RUN_TESTS in step.get('run', ''))
     return {'release': runs.split('-', 1)[1], 'pythons': planned.group(1).split() if planned else [],
             'apt': str(given.get('apt', '')).split(), 'requirements': given['requirements'],
             'constraints': given.get('constraints') or None, 'editable': given['editable'], 'env': {k: str(v) for k, v in gate.get('env', {}).items()},
@@ -111,7 +113,7 @@ def environment(info, arch='amd64', isa=None, cpu=None):
     (X86_ENV) -, the robot's cores' target `isa` where given (COAXIAL_ISA), the emulated processor `cpu`
     (QEMU_CPU)."""
     env = {k: v for k, v in info['env'].items() if arch == next(iter(ARCHS)) or k not in X86_ENV}
-    env.update({k: v for k, v in (('COAXIAL_ISA', isa), ('QEMU_CPU', cpu)) if v})
+    env.update({k: v for k, v in ((ISA, isa), ('QEMU_CPU', cpu)) if v})
     return env
 
 
@@ -293,7 +295,7 @@ def _run(client, info, pythons, arch, isa, cpu, args, *, relayed):
             with suppress(Exception):
                 container.remove(force=True)
         print('\nlinux: stopped - its containers removed')
-        return 130
+        return 130                                                          # known(a shell's code for SIGINT, 128 + 2)
     if len(slots) > 1:
         print('linux: ' + ', '.join('Python %s%s exit %s' % (
             minor, ' %d/%d' % (part, parts) if part else '', codes.get((minor, part), 'none'))

@@ -25,6 +25,8 @@ from tools import HOST  # noqa: E402 - the standard library's alone, as this fil
 #: The host cores built once, before a page opens on them - the front page's warm-up builds the same.
 CORES = ('raster', 'quick', 'aero', 'mppi', 'stand', 'libm_quick', 'wbc', 'prefetch', 'identify', 'vision', 'way',
          'native')
+#: What host/ asks for, the versions it is held to, and the package's own file, each in host/.
+REQUIREMENTS, LOCK, PYPROJECT = 'requirements.txt', 'constraints.txt', 'pyproject.toml'
 #: pip's patience with a slow index, as CI's.
 PIP = ('--disable-pip-version-check', '--retries', '10', '--timeout', '60')
 
@@ -33,13 +35,13 @@ def install(requirements):
     """`requirements` installed into this python held to the constraints - host/requirements.txt and the package's
     build requirements where none is named: pip's exit code."""
     pip = [sys.executable, '-m', 'pip', 'install', *PIP]
-    constraints = os.path.join(HOST, 'constraints.txt')
+    constraints = os.path.join(HOST, LOCK)
     through = ['-c', constraints] if os.path.isfile(constraints) else []
     build = []
     if not requirements:
-        with open(os.path.join(HOST, 'pyproject.toml'), 'rb') as f:
+        with open(os.path.join(HOST, PYPROJECT), 'rb') as f:
             build = tomllib.load(f)['build-system']['requires']
-        requirements = [os.path.join(HOST, 'requirements.txt')]
+        requirements = [os.path.join(HOST, REQUIREMENTS)]
     return subprocess.call([*pip, *[w for r in requirements for w in ('-r', r)], *through, *build])
 
 

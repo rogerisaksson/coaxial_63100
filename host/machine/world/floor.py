@@ -55,6 +55,8 @@ SNOW_HALF, SNOW_FRICTION = (0.60, 0.03, 1.25), 0.35
 #: A patch's top over the floor, m: a loaded sole sinks 1-3 mm, more in snow; at 1 mm a sole stood through
 #: the ice onto the floor and walked on its friction, 1.0 where 0.02.
 SLIP_TOP_M, ICE_TOP_M, SNOW_TOP_M = 0.005, 0.005, 0.04
+#: The rug's half width, m.
+RUG_HALF_M = 0.3
 
 #: How far ahead of the robot's ankles a scenario's prop stands where its caller asks for no distance, m: AHEAD_M's are
 #: told by it and take their own - the slip and the sill, the hole, the rug.

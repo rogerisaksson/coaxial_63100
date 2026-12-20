@@ -19,6 +19,8 @@ from tools import REPO
 
 WHERE = os.path.join(REPO, 'build', 'gate')
 TREE = os.path.join(WHERE, 'tree')
+#: What is run in the tree's host/: the coverage, or the relay; and its log, the commit's first seven and which.
+COVER, RELAY, LOG = 'tools/dev/cover.py', 'tools/dev/run_tests.py', '%s%s.log'
 
 
 def git(*args, cwd=REPO):
@@ -45,9 +47,9 @@ def main(argv=None):
     args = parser.parse_args(argv)
     sha = checkout(args.ref)
     host = os.path.join(TREE, 'host')
-    script = ['tools/dev/cover.py', '--files'] if args.cover else [
-        'tools/dev/run_tests.py', '--offline']
-    log = os.path.join(WHERE, '%s%s.log' % (sha[:7], '.cover' if args.cover else ''))
+    script = [COVER, '--files'] if args.cover else [
+        RELAY, '--offline']
+    log = os.path.join(WHERE, LOG % (sha[:7], '.cover' if args.cover else ''))
     env = dict(os.environ, PYTHONPATH=host, PYTHONUTF8='1')
     with open(log, 'w', encoding='utf-8') as out:
         done = subprocess.run([sys.executable] + script, cwd=host, env=env, stdout=out,

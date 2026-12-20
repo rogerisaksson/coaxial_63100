@@ -33,6 +33,8 @@ NPM = 'https://registry.npmjs.org/npm/-/npm-10.9.2.tgz'
 MDLINT = os.path.join(CACHE, 'mdlint', 'node_modules', 'markdownlint-cli2',
                       'markdownlint-cli2-bin.mjs')
 PYRIGHT = os.path.join(CACHE, 'pyright')
+#: Fusion's node, npm's script in its package, and how a notebook's cells are named as a module.
+NODE, NPM_CLI, CELLS = 'node.exe', 'npm-cli.js', '_cells.py'
 #: Pyright's entry, there once pyright is laid, and the name of its settings' file.
 PYRIGHT_MAIN, PYRIGHT_CONFIG = os.path.join(PYRIGHT, 'pyright', '__main__.py'), 'pyrightconfig.json'
 
@@ -40,7 +42,7 @@ PYRIGHT_MAIN, PYRIGHT_CONFIG = os.path.join(PYRIGHT, 'pyright', '__main__.py'), 
 def _node():
     found = shutil.which('node') or sorted(glob.glob(os.path.join(
         os.environ.get('LOCALAPPDATA', ''), 'Autodesk', 'webdeploy', 'production', '*', 'NODEJS',
-        'node.exe')))
+        NODE)))
     if not found:
         raise SystemExit('lint: no node on PATH and no Autodesk Fusion node')
     return found if isinstance(found, str) else found[-1]
@@ -55,7 +57,7 @@ def _ensure_mdlint():
     urllib.request.urlretrieve(NPM, tgz)
     with tarfile.open(tgz) as t:
         t.extractall(os.path.join(base, 'npmpkg'), filter='data')
-    subprocess.run([_node(), os.path.join(base, 'npmpkg', 'package', 'bin', 'npm-cli.js'),
+    subprocess.run([_node(), os.path.join(base, 'npmpkg', 'package', 'bin', NPM_CLI),
                     'install', '--no-audit', '--no-fund', 'markdownlint-cli2@0.23'],
                    cwd=base, capture_output=True, check=True)
 
@@ -118,7 +120,7 @@ def lint_py(paths):
         for p in paths:
             if p.endswith('.ipynb'):
                 text, starts = _cells(p)
-                twin = os.path.join(work, os.path.basename(p)[:-6] + '_cells.py')
+                twin = os.path.join(work, os.path.basename(p)[:-6] + CELLS)
                 with open(twin, 'w', encoding='utf-8') as f:
                     f.write(text)
                 cells[os.path.normcase(twin)] = (p, starts)

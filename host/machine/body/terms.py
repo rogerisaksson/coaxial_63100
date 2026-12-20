@@ -11,9 +11,8 @@ which joint of the robot's own is its knee is data, read from `term_rows` on `me
 and compiled from the robot's figure on another build (`tools/cores/terms.py`).
 """
 import math
-import os
 
-from machine.body import drives, figure, mechatronics
+from machine.body import drives, figure, linkage, mechatronics
 
 #: A joint is turned TURN_DEG to see what it moves; it makes a movement where MAKES of the
 #: motion goes the movement's way.
@@ -154,8 +153,7 @@ def _compiled():
         laid = rows()
         return {**laid, 'TERMS': tuple(laid['TERMS'].items())}
     srcs = mechatronics.robot_sources() + (
-        __file__, mechatronics.__file__, figure.__file__, drives.__file__,
-        os.path.join(os.path.dirname(__file__), 'linkage.py'))
+        __file__, mechatronics.__file__, figure.__file__, drives.__file__, linkage.__file__)
     got = mechatronics.compiled('terms_' + mechatronics.cache_id(), srcs, build_it)
     return dict(got['TERMS']), got['TOWARD'], got['ABSENT'], got['LIMBS']
 

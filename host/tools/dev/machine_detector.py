@@ -43,6 +43,8 @@ PATH = ROOT / 'tests' / 'work.json'
 RUNNER_PATH = ROOT / 'tests' / 'runner.json'
 #: The runner's row of the batons its parts ran at (`ci.measured`): a suite alone on it holds them all (`held`).
 BATONS = 'batons'
+#: Where Linux names its processor.
+CPUINFO = '/proc/cpuinfo'
 
 #: The kernel: its turns, the order of the system each solves, the terms python sums in each - a third of
 #: a second alone on a core of this year's, a suite's glue and its numpy in the share the robot's law has
@@ -118,7 +120,7 @@ def processor():
     OpenBLAS blocks a long product apart from another's."""
     if sys.platform.startswith('linux'):
         try:
-            with open('/proc/cpuinfo', encoding='utf-8') as f:
+            with open(CPUINFO, encoding='utf-8') as f:
                 named = [line.split(':', 1)[1].strip() for line in f if line.lower().startswith('model name')]
         except OSError:
             named = []

@@ -28,6 +28,8 @@ TREE = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)
 DIRS = ('coaxial', 'coaxial_mcp', 'coaxial_ollama', 'machine', 'motor', 'terminal', 'testline', 'tools',
         'examples')
 WIDTH = 100
+#: The file that makes a folder a package.
+INIT = '__init__.py'
 
 
 def brief(doc):
@@ -78,7 +80,7 @@ def group(rel):
 def imports(rel, dotted, tree, known):
     """The host modules `tree` imports: relative names against its package,
     bare names against tools/ (the views put it on the path)."""
-    package = dotted if rel.endswith('__init__.py') else dotted.rpartition('.')[0]
+    package = dotted if rel.endswith(INIT) else dotted.rpartition('.')[0]
     found = []
     for node in ast.walk(tree):
         if isinstance(node, ast.Import):

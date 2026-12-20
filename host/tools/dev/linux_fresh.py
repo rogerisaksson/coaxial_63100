@@ -35,6 +35,8 @@ WORK, CORES = '/work', 8
 SIZE, RESIZED, FRAMES, PTY_S, POLL_S = (150, 44), (120, 36), 60, 600, 0.1
 #: A frame's synchronized update (DEC 2026), as the terminal begins each.
 SYNC = b'\x1b[?2026h'
+#: The terminal's own script, from the tree's top; xterm.js' reader in the container; the screen as left, in the logs.
+TERMINAL, READ_AT, SCREEN = './system_terminal.sh', '/opt/xterm/read.js', 'screen.txt'
 #: The cores' own suites, then the host's C extensions' - the terminal's planes among them.
 SUITES = tuple(sorted(os.path.basename(p) for p in glob.glob(os.path.join(ROOT, 'tests', 'test_*_core.py')))) + (
     'test_quick.py', 'test_libm.py', 'test_views_plane.py', 'test_compiled.py')
@@ -96,7 +98,7 @@ def ran(cmd):
         size(0, *SIZE)
         os.environ['TERM'] = 'xterm-256color'
         os.chdir(os.path.dirname(ROOT))
-        os.execvp('./system_terminal.sh', ['./system_terminal.sh', '--simulated', '--frames', str(FRAMES)])
+        os.execvp(TERMINAL, [TERMINAL, '--simulated', '--frames', str(FRAMES)])
     got, at, end = bytearray(), None, time.monotonic() + PTY_S
     while time.monotonic() < end:
         if at is None and got.count(SYNC) >= FRAMES // 2:
@@ -204,14 +206,14 @@ def main(argv=None):
                 mounts=[Mount(linux.ONLINE, online, type='bind', read_only=True)],
                 labels={'coaxial.relay': str(os.getpid()), 'coaxial.tree': str(linux.REPO)})
             container.put_archive('/', tar)
-            put(container, '/opt/xterm/read.js', READER.encode('utf-8'))
+            put(container, READ_AT, READER.encode('utf-8'))
             print('linux_fresh: %s, processors %s, the tree at %s; logs in %s' % (IMAGE, listed, WORK, logs))
             for step, cmd in STEPS:
                 code, words, seconds = stepped(client, container, step, cmd, logs)
                 faults[step] = judged(step, code, words)
                 print('%-9s %6.0f s  %s' % (step, seconds, '; '.join(faults[step][:4]) or 'ok'), flush=True)
                 if step == 'read' and not faults[step]:
-                    with open(os.path.join(logs, 'screen.txt'), 'w', encoding='utf-8') as f:
+                    with open(os.path.join(logs, SCREEN), 'w', encoding='utf-8') as f:
                         f.write('\n'.join(json.loads(words.strip().splitlines()[-1])['screen']))
         finally:
             if container is not None and args.keep:

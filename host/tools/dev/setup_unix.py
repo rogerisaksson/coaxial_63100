@@ -21,6 +21,9 @@ import sys
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 from tools import REPO as ROOT  # noqa: E402 - the standard library's alone, as this file runs before .venv
+
+#: The script that runs this file; the header a python's C extensions are built on.
+SETUP_SH, PYTHON_H = 'setup.sh', 'Python.h'
 VENV = os.path.join(ROOT, '.venv')
 #: The recipe setup.ps1 runs too: the packages as CI holds them, the host's cores.
 LAID = os.path.join(ROOT, 'host', 'tools', 'dev', 'environment.py')
@@ -48,7 +51,7 @@ def asks():
     except ImportError:
         packages.append('python%s-venv' % minor)
     import sysconfig
-    if not os.path.isfile(os.path.join(sysconfig.get_paths()['include'], 'Python.h')):
+    if not os.path.isfile(os.path.join(sysconfig.get_paths()['include'], PYTHON_H)):
         packages.append('python%s-dev' % minor)
     return packages
 
@@ -116,7 +119,7 @@ def environment():
 
 
 def main(argv=None):
-    parser = argparse.ArgumentParser(prog='setup.sh', description=(__doc__ or '').split('\n', 1)[0])
+    parser = argparse.ArgumentParser(prog=SETUP_SH, description=(__doc__ or '').split('\n', 1)[0])
     parser.add_argument('--check', action='store_true', help='every dependency, nothing installed: the plan')
     parser.add_argument('--yes', action='store_true', help='the plan installed without asking')
     parser.add_argument('--firmware', action='store_true', help="the firmware's toolchain, its images built")

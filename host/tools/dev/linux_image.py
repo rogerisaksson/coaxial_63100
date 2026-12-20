@@ -8,8 +8,10 @@ import tarfile
 import tempfile
 import time
 
-#: The lock's name in the image.
-LOCK = 'constraints.txt'
+from tools.dev.environment import LOCK, PYPROJECT, REQUIREMENTS
+
+#: The modes the archive gives what git keeps none of: a folder and a file run, rwxr-xr-x; any other, rw-r--r--.
+FOLDER, FILE = 0o755, 0o644
 
 
 def built(info, minor, fresh=False, arch='amd64'):
@@ -24,8 +26,8 @@ def built(info, minor, fresh=False, arch='amd64'):
     # ustar: the command line tells a context from a Dockerfile by its first 512 bytes, and a pax header's
     # record (a file's mtime to the nanosecond) ends past them - the archive was read as a Dockerfile
     with tarfile.open(fileobj=context, mode='w', format=tarfile.USTAR_FORMAT) as tar:
-        for name, path in (('Dockerfile', linux.DOCKERFILE), ('requirements.txt', linux.REPO / info['requirements']),
-                           ('pyproject.toml', linux.REPO / info['editable'] / 'pyproject.toml')):
+        for name, path in (('Dockerfile', linux.DOCKERFILE), (REQUIREMENTS, linux.REPO / info['requirements']),
+                           (PYPROJECT, linux.REPO / info['editable'] / PYPROJECT)):
             tar.add(str(path), arcname=name)
         lock = linux.REPO / info['constraints'] if info['constraints'] else None
         if lock is not None and lock.is_file():
@@ -94,9 +96,9 @@ def tree(top, root=None):
         if meta.startswith('160000'):
             links.append('%s %s' % (meta.split()[1], path))
             continue
-        modes[path] = 0o755 if meta.startswith('100755') else 0o644
+        modes[path] = FOLDER if meta.startswith('100755') else FILE
     for path in ls('--others', '--exclude-standard'):
-        modes.setdefault(path, 0o644)
+        modes.setdefault(path, FILE)
 
     checkout = int(time.time())
 
@@ -117,7 +119,7 @@ def tree(top, root=None):
                 folder = '/'.join(parts[:depth])
                 if folder not in folders:
                     folders.add(folder)
-                    tar.addfile(header(folder, tarfile.DIRTYPE, 0o755))
+                    tar.addfile(header(folder, tarfile.DIRTYPE, FOLDER))
             with open(full, 'rb') as f:
                 tar.addfile(header('/'.join(parts), tarfile.REGTYPE, modes[path], os.path.getsize(full)), f)
     return buf.getvalue(), '\n'.join(links)

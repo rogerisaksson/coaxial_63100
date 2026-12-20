@@ -11,6 +11,7 @@ build faults, the reason said: the pool then builds them in its first baton as b
 import io
 import time
 
+from tools.cores.build import CROSS
 from tools.dev import linux
 
 
@@ -57,7 +58,7 @@ def built(client, base, native, tar, workdir, env, cpus, *, mods, say):
     major, started = native.rsplit(' ', 1)[-1].split('.')[0], time.monotonic()
     compiler = 'aarch64-linux-gnu-gcc-%s' % major
     told = dict({k: v for k, v in env.items() if k != 'QEMU_CPU'}, PYTHONPATH=workdir + '/host')
-    told['COAXIAL_CROSS_CC'] = compiler
+    told[CROSS] = compiler
     for fresh in (False, True):
         container = client.containers.create(image(client, base, major, fresh), ['sleep', 'infinity'], user=linux.USER,
                                              environment=told, working_dir=workdir, cpuset_cpus=cpus,

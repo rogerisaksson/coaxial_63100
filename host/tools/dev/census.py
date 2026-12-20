@@ -18,6 +18,9 @@ import os
 import subprocess
 from contextlib import suppress
 
+#: A gibibyte, bytes; where Linux tells of a process, by its number.
+GIB, STAT = 2 ** 30, '/proc/%s/stat'
+
 
 @functools.lru_cache(maxsize=None)
 def counted():
@@ -78,13 +81,13 @@ def _status():
 def free_commit_gb():
     """The commit charge still free, GB; None off Windows."""
     status = _status()
-    return None if status is None else status.commit_free / 2 ** 30
+    return None if status is None else status.commit_free / GIB
 
 
 def commit_gb():
     """The commit charge's limit - the RAM and the page file together -, GB; None off Windows."""
     status = _status()
-    return None if status is None else status.commit / 2 ** 30
+    return None if status is None else status.commit / GIB
 
 
 def console():
@@ -118,7 +121,7 @@ def alive(pid):
         code = ctypes.c_uint32()
         ok = k.GetExitCodeProcess(ctypes.c_void_p(handle), ctypes.byref(code))
         k.CloseHandle(ctypes.c_void_p(handle))
-        return bool(ok) and code.value == 259
+        return bool(ok) and code.value == 259                                         # known(Windows: STILL_ACTIVE)
 
 
 def alive_since(pid, at):
@@ -162,7 +165,7 @@ def _parents():
     if _WALK is None:
         out = {}
         for name in filter(str.isdigit, os.listdir('/proc')):
-            with suppress(OSError, ValueError, IndexError), open('/proc/%s/stat' % name, encoding='utf-8') as f:
+            with suppress(OSError, ValueError, IndexError), open(STAT % name, encoding='utf-8') as f:
                 out[int(name)] = int(f.read().rsplit(')', 1)[1].split()[1])
         return out
     k = _WALK
@@ -222,4 +225,4 @@ class Snapshot:
                 info = psutil.Process(pid).memory_info()
                 now = getattr(info, 'private', info.rss)
                 held, most = held + now, most + max(now, getattr(info, 'peak_pagefile', 0))
-        return held / 2 ** 30, most / 2 ** 30
+        return held / GIB, most / GIB

@@ -42,6 +42,9 @@ JOBS = {'host': 'host.yml', 'firmware': 'firmware.yml', 'arch': 'host.yml'}
 #: How many of a workflow's green runs are asked at most, the newest first; `whole` meets in them.
 GREENS = 100
 
+#: The most of a commit's subject a line tells, characters.
+SUBJECT = 72
+
 #: A red suite in a gate's log tail: one that failed a check, or crashed.
 RED = re.compile(r'^(test_\w+\.py)(?: \d+/\d+)*\s+(?:\d+ passed, [1-9]\d* failed|CRASHED)', re.M)
 
@@ -225,7 +228,7 @@ def said(named):
         past, subject = behind(run[0]), _git('log', '-1', '--format=%s', run[0]) or ''
         where = 'not here (git fetch)' if past is None else '%d commits behind HEAD' % past
         lines.append('ci: %-*s  green last at %s, %s: %s'
-                     % (width, name, run[0][:8], where, textwrap.shorten(subject, 72)))
+                     % (width, name, run[0][:8], where, textwrap.shorten(subject, SUBJECT)))
     return lines
 
 

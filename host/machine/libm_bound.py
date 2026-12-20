@@ -48,7 +48,8 @@ def bind(mj):
     """[names] of NAMES whose imports in `mj`'s shared library now call the robot's libm."""
     here = os.path.dirname(mj.__file__)
     if sys.platform == 'win32':
-        return _pe(os.path.join(here, 'mujoco.dll'), _ours())
+        from tools.cores.build import MUJOCO_DLL
+        return _pe(os.path.join(here, MUJOCO_DLL), _ours())
     found = sorted(glob.glob(os.path.join(here, 'libmujoco.so*')))
     if sys.platform.startswith('linux') and found:
         return _elf(os.path.realpath(found[0]), _ours())

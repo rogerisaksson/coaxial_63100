@@ -37,6 +37,8 @@ C_FILES = re.compile(r'\.[ch]$|tools/cores/build\.py$')
 ARM = ('sve2', 'sme2', 'arm64')
 #: What a notice ends on.
 MAY = ' - it can break on CI'
+#: The relay, in host/tools/dev; a stamp's name, its tree and its kind; a run's log, its tree and its name.
+RUN_TESTS, STAMP, LOG = 'run_tests.py', '%s.%s.json', '%s.%s.log'
 
 
 def _git(*words, env=None):
@@ -74,7 +76,8 @@ def kind(args):
 
 def arch_suites():
     """The arch job's suites, gate.yml's own list."""
-    text = (ROOT.parent / '.github' / 'workflows' / 'gate.yml').read_text(encoding='utf-8')
+    from tools.dev import ci
+    text = (ROOT.parent / '.github' / 'workflows' / ci.WORKFLOW).read_text(encoding='utf-8')
     job = re.search(r'^  arch:\n(.*?)(?=^  [\w-]+:\n|\Z)', text, re.M | re.S)
     return tuple(re.findall(r'--file (test_\w+\.py)', job.group(1))) if job else ()
 
@@ -96,7 +99,7 @@ def stamped(args, tree_at, suites, sizes, crashed):
     ends: the file's path, else None."""
     if tree_at is None or not whole(args, suites, sizes, crashed) or tree() != tree_at:
         return None
-    path = folder() / ('%s.%s.json' % (tree_at, kind(args)))
+    path = folder() / (STAMP % (tree_at, kind(args)))
     path.parent.mkdir(parents=True, exist_ok=True)
     kept = {'tree': tree_at, 'kind': kind(args), 'at': round(time.time()), 'crashed': sorted(crashed),
             'suites': {name: [int(t[0]), int(t[1])] for name, t in sorted(sizes.items())}}
@@ -180,7 +183,7 @@ def verify(argv=None):
     """The relays a commit of the working copy needs, side by side - the whole here and in the Linux container, the
     arch job's suites in sve2 where it touches C -, each kept; then what they say of CI."""
     tree_id, base = tree(), _git('merge-base', 'HEAD', 'origin/main') or 'HEAD'
-    relay = [sys.executable, '-X', 'utf8', str(ROOT / 'tools' / 'dev' / 'run_tests.py'), '--offline', '--measure']
+    relay = [sys.executable, '-X', 'utf8', str(ROOT / 'tools' / 'dev' / RUN_TESTS), '--offline', '--measure']
     runs = {'host': relay, 'linux': relay + ['--container']}
     if 'sve2' in needed(tree_id, base):
         runs['sve2'] = relay + ['--container', 'sve2'] + [w for s in arch_suites() for w in ('--file', s)]
@@ -189,7 +192,7 @@ def verify(argv=None):
     started = {}
     try:
         for name, cmd in runs.items():
-            out = open(logs / ('%s.%s.log' % ((tree_id or 'tree')[:12], name)), 'w', encoding='utf-8', errors='replace')
+            out = open(logs / (LOG % ((tree_id or 'tree')[:12], name)), 'w', encoding='utf-8', errors='replace')
             try:
                 proc = subprocess.Popen(cmd + list(argv or ()), cwd=ROOT, stdout=out, stderr=subprocess.STDOUT)
             except BaseException:

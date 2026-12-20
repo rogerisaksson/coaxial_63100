@@ -3,7 +3,7 @@
     shown.props(world)          # [(kind, centre, half sizes, turn)] of the floor's events, chairs, bed and slopes
     shown.dents(world, np)      # [(x, y, z, depth)] each contact in the mattress
 """
-from machine.world.floor import HOLE_M, PARKED_M, RUG_LONG_M, RUG_M, SHOWN_Y, flight
+from machine.world.floor import HOLE_M, PARKED_M, RUG_HALF_M, RUG_LONG_M, RUG_M, SHOWN_Y, flight
 
 
 def _ids(world):
@@ -56,7 +56,7 @@ def props(world):
                         tuple(map(tuple, d.xmat[body].reshape(3, 3).tolist()))))
     rug_id = ids['rug']
     if float(d.xpos[rug_id][2]) > PARKED_M + 1.0:
-        out.append(('rug', tuple(d.xpos[rug_id].tolist()), (0.3, RUG_M / 2.0, RUG_LONG_M / 2.0),
+        out.append(('rug', tuple(d.xpos[rug_id].tolist()), (RUG_HALF_M, RUG_M / 2.0, RUG_LONG_M / 2.0),
                     tuple(map(tuple, d.xmat[rug_id].reshape(3, 3).tolist()))))
     for chair_id, seat, back in (ids['chair'], ids['chair_low']):
         if ys[chair_id] > SHOWN_Y:

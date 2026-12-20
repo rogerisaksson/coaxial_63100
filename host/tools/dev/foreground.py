@@ -31,6 +31,8 @@ GAMES = frozenset(name.lower() for name in (
 SHELL = frozenset({'explorer.exe'})
 #: How often a quieted app started since the last change is looked for, s; the log; the Run value; the mutex.
 LOOK_S = 30.0
+#: Where more games are named; the python without a window.
+MORE, WINDOWLESS = 'COAXIAL_GAMES', 'pythonw.exe'
 LOG = os.path.join(os.environ.get('LOCALAPPDATA', os.path.expanduser('~')), 'coaxial_63100', 'foreground.log')
 RUN_KEY, RUN_NAME = r'Software\Microsoft\Windows\CurrentVersion\Run', 'coaxial foreground'
 MUTEX = 'Local\\coaxial_foreground'
@@ -43,7 +45,7 @@ EVENT_SYSTEM_FOREGROUND, OUT_OF_CONTEXT = 0x0003, 0x0000
 
 def games():
     """GAMES and those COAXIAL_GAMES names, lower case."""
-    more = os.environ.get('COAXIAL_GAMES', '')
+    more = os.environ.get(MORE, '')
     return GAMES | frozenset(name.strip().lower() for name in more.split(',') if name.strip())
 
 
@@ -203,7 +205,7 @@ def serve():
     k, user = kernel(), ctypes.WinDLL('user32', use_last_error=True)
     k.CreateMutexW.restype = wintypes.HANDLE
     k.CreateMutexW(None, False, MUTEX)
-    if ctypes.get_last_error() == 183:          # ERROR_ALREADY_EXISTS: one runs already
+    if ctypes.get_last_error() == 183:          # known(Windows: ERROR_ALREADY_EXISTS): one runs already
         return 0
     keeper = Keeper()
     said('serving (pid %d)' % os.getpid())
@@ -225,7 +227,7 @@ def serve():
 def _command():
     """The service's command at logon: this file under pythonw, its window none."""
     folder = os.path.dirname(sys.executable)
-    pythonw = os.path.join(folder, 'pythonw.exe')
+    pythonw = os.path.join(folder, WINDOWLESS)
     return '"%s" -X utf8 "%s"' % (pythonw if os.path.exists(pythonw) else sys.executable, os.path.abspath(__file__))
 
 

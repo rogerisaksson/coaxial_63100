@@ -39,6 +39,8 @@ SKIPPED = ('humanoid', 'chat', 'render')
 #: Frames for a board window that holds the page's slowest cycle: the tumble's 25.6 s, the
 #: thermal page's 36 s load, the rotor's 16 s demo.
 FRAMES = {'orientation': 600, 'thermal_observer': 200, 'rotor_observer': 420}
+#: The frames of every other page.
+FRAMES_ELSE = 150
 
 #: A page's time, both sides, s.
 PAGE_S = 600
@@ -350,7 +352,7 @@ def report(truth, other, share):
 
 def compare(page, args):
     """One page in this process against the stand-in: its report printed, its faults."""
-    frames = args.frames or FRAMES.get(page, 150)
+    frames = args.frames or FRAMES.get(page, FRAMES_ELSE)
     truth = run(page, None, frames, args.size)
     other = run(page, args.port, frames, args.size)
     lines, faults = report(truth, other, args.apart)
@@ -386,7 +388,7 @@ def main(argv=None):
     failed = []
     jobs = [Job(page, [sys.executable, '-X', 'utf8', os.path.abspath(__file__), page] + rest,
                 WORKER_GB, PAGE_S)
-            for page in sorted(chosen, key=lambda p: -FRAMES.get(p, 150))]
+            for page in sorted(chosen, key=lambda p: -FRAMES.get(p, FRAMES_ELSE))]
     for job, out, code, took in relay(jobs, args.jobs):
         page = job.name
         sys.stdout.write(out)

@@ -176,14 +176,17 @@ class SimulatedImu(ImuSensor):
         return 0
 
 
+#: SPI4's kernel clock as the board's .ioc sets it, and a 64th of it, the sensor's, Hz.
+SPI4_KERNEL_HZ, SPI4_BITRATE_HZ = 118750000, 1855468
+
+
 class SimulatedAngle(AngleSensor):
     """The A1335 without an A1335."""
 
-    #: The part at rest: its die, K, its magnet, gauss, its updates between two reads; SPI4's clock and a 64th of it, Hz.
+    #: The part at rest: its die, K, its magnet, gauss, its updates between two reads.
     ROOM_TEMP_K = 296.0
     MAGNET_GAUSS = 380
     UPDATES_PER_READ = 37
-    SPI4_KERNEL_HZ, SPI4_BITRATE_HZ = 118750000, 1855468
     def __init__(self):
         self._at = time.monotonic()
         self._updates = 0
@@ -256,7 +259,7 @@ class SimulatedAngle(AngleSensor):
         return self._reg
 
     def clock(self):
-        return {'kernel_hz': self.SPI4_KERNEL_HZ, 'bitrate_hz': self.SPI4_BITRATE_HZ}
+        return {'kernel_hz': SPI4_KERNEL_HZ, 'bitrate_hz': SPI4_BITRATE_HZ}
 
     def hold(self):
         self._held = True

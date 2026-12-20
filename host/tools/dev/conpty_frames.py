@@ -39,6 +39,8 @@ SIZE = (150, 44)
 GAP_S, HOT_FROM = 0.002, 1.0 / 3.0
 #: A period this far off the page's own median is off the beat, s.
 OFF_S = 0.0034
+#: VS Code's own pseudoconsole; what the page under the console notes its writes in; the shares told, percent.
+CONPTY, WRITES, SHARES = 'conpty.dll', 'writes.txt', (50, 90, 99)
 HOST = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 
@@ -46,7 +48,7 @@ def vscode_conpty():
     """VS Code's conpty.dll (node-pty's, OpenConsole beside it) in its per-user install, the newest; None."""
     found = sorted(glob.glob(os.path.join(os.environ.get('LOCALAPPDATA', ''), 'Programs', 'Microsoft VS Code', '*',
                                           'resources', 'app', 'node_modules.asar.unpacked', 'node-pty', 'build',
-                                          'Release', 'conpty', 'conpty.dll')), key=os.path.getmtime)
+                                          'Release', 'conpty', CONPTY)), key=os.path.getmtime)
     return found[-1] if found else None
 
 
@@ -58,7 +60,7 @@ def captured(page, frames, size, conpty):
     console, started = ctypes.c_void_p(), con.ProcessInfo()
     attributes, attr_init, drainer, chunks = None, False, None, []
     folder = tempfile.mkdtemp(prefix='conpty_frames_')
-    trace = os.path.join(folder, 'writes.txt')
+    trace = os.path.join(folder, WRITES)
     try:
         for read, write in ((in_read, in_write), (out_read, out_write)):
             if not k.CreatePipe(ctypes.byref(read), ctypes.byref(write), None, 0):
@@ -124,7 +126,7 @@ def captured(page, frames, size, conpty):
 def tails(x):
     """`x`'s median, 90th and 99th percentiles and its most, ms."""
     import numpy as np
-    return 'p50 %.1f p90 %.1f p99 %.1f max %.1f' % (*np.percentile(x, (50, 90, 99)), float(np.max(x)))
+    return 'p50 %.1f p90 %.1f p99 %.1f max %.1f' % (*np.percentile(x, SHARES), float(np.max(x)))
 
 
 def told(writes, chunks):

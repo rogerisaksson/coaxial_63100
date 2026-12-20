@@ -12,6 +12,8 @@ import time
 from tools import HOST
 from tools.dev import focus, leak_audit
 
+#: A hung process: between two of its stacks, s; the CPU of one core at or over which it spins, percent.
+DUMPS_S, SPINNING = 0.35, 50.0
 #: Default concurrent host suites audited by `lockdep` and `watchdog`.
 DEFAULT_LOCKDEP_SUITES = (
     'test_broker.py', 'test_buses.py', 'test_daq_api.py', 'test_mcp.py',
@@ -96,7 +98,7 @@ def watch_command(argv, timeout_s=30.0, sample_s=0.25, cwd=HOST, env=None):
     except subprocess.TimeoutExpired:
         avg_cpu = _ha_tree_cpu(proc.pid, samples=3, gap_s=sample_s)
         dump1 = _ha_pyspy_dump(proc.pid)
-        time.sleep(0.35)
+        time.sleep(DUMPS_S)
         dump2 = _ha_pyspy_dump(proc.pid) if dump1 else ''
         if os.name != 'nt':
             with suppress(OSError):
@@ -105,7 +107,7 @@ def watch_command(argv, timeout_s=30.0, sample_s=0.25, cwd=HOST, env=None):
                 proc.wait(timeout=3.0)
         focus.kill_tree(proc.pid)
         out, err = _ha_bounded_comm(proc, timeout_s=5.0)
-        if avg_cpu >= 50.0:
+        if avg_cpu >= SPINNING:
             kind = 'INFINITE_LOOP_OR_SPIN'
         elif avg_cpu <= 15.0:
             kind = 'DEADLOCK_OR_WAIT'
@@ -132,7 +134,7 @@ def run_watchdog(suites=None, timeout_s=60.0, jobs=None):
     workers = max(1, min(len(chosen), jobs or min(12, os.cpu_count() or 2)))
     env = dict(os.environ, PYTHONPATH=HOST, PYTHONUTF8='1', PYTHONFAULTHANDLER='1',
                OPENBLAS_NUM_THREADS='1')
-    env.setdefault('COAXIAL_FALLBACK', 'simulated')
+    env.setdefault(leak_audit.FALLBACK, 'simulated')
 
     def _one(suite):
         path = suite if os.path.isabs(suite) else os.path.join(HOST, 'tests', suite)
@@ -150,7 +152,7 @@ def check_pytest_timeout(suite=None, timeout_s=30.0):
     if not has_plugin:
         return {'mode': 'unavailable', 'returncode': 0,
                 'reason': 'pytest-timeout not installed (host/requirements-hangs.txt)'}
-    target = os.path.abspath(suite or os.path.join(HOST, 'examples', 'pytest_production_line.py'))
+    target = os.path.abspath(suite or os.path.join(HOST, 'examples', leak_audit.EXAMPLE))
     rootdir = os.path.dirname(target)
     done = subprocess.run(
         [sys.executable, '-X', 'utf8', '-m', 'pytest', '--rootdir', rootdir, '-p', 'no:cacheprovider',

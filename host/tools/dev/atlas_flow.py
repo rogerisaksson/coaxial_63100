@@ -21,6 +21,7 @@ import functools
 import os
 
 from tools.dev import target_map
+from tools.dev.host_map import INIT
 from tools.dev.atlas_tree import REPO, TIES
 
 #: The kinds of flow: a loop's pass, the wire, a call, what comes back - the last; where the robot's streams are
@@ -52,7 +53,7 @@ def streams(path=STREAMS):
 def _file(atlas, dotted):
     """The atlas's node of the host module `dotted`: its file, or its package's __init__.py; -1 for none."""
     base = 'host/' + dotted.replace('.', '/')
-    return atlas.at.get(base + '.py', atlas.at.get(base + '/__init__.py', -1))
+    return atlas.at.get(base + '.py', atlas.at.get(base + '/' + INIT, -1))
 
 
 @functools.lru_cache(maxsize=2)
@@ -121,7 +122,7 @@ def called(atlas, files):
 def _module(dotted):
     """The atlas's path of the module `dotted` names under host/, or None."""
     base = 'host/' + dotted.replace('.', '/')
-    return next((p for p in (base + '.py', base + '/__init__.py') if os.path.isfile(os.path.join(REPO, p))), None)
+    return next((p for p in (base + '.py', base + '/' + INIT) if os.path.isfile(os.path.join(REPO, p))), None)
 
 
 @functools.lru_cache(maxsize=None)
@@ -259,7 +260,7 @@ def _loops(atlas):
     held = {}
     for key in out:
         held.setdefault(key.partition('::')[0], []).append(key)
-    named = {os.path.basename(m[:-12] if m.endswith('/__init__.py') else m[:-3]) for m in held}
+    named = {os.path.basename(m[:-12] if m.endswith('/' + INIT) else m[:-3]) for m in held}
     for path in (p for p in paths if any(name in texts[p] for name in named)):
         modules = _named(path)[0]
         for fn in functions(path):   # a tick's module given on as a value: its ticks run by the one given it
