@@ -24,7 +24,7 @@ import time
 
 from tools import REPO
 from tools.emu import emu_monitor as _mon, models
-from tools.emu.probes import find_renode, free_port, own_temp, swept, tied, untied
+from tools.emu.probes import claimant, find_renode, free_port, own_temp, swept, tied, untied
 
 #: The variable a Renode started here carries: its owner's process id.
 OWNER = 'COAXIAL_RENODE_OWNER'
@@ -62,12 +62,11 @@ def owned():
 def _left(port, path):
     """Whether the run on `port` that wrote `path` is over: the process that claimed the port (`probes.free_port`)
     lives no more, or none claimed it and no start could still be writing there (READY_S old)."""
-    from tools.dev import census, focus
-    try:
-        with open(os.path.join(focus.LEDGER, '.port-%d' % port), encoding='ascii') as f:
-            return not census.alive(int(f.read().strip()))
-    except (OSError, ValueError):
-        return time.time() - os.path.getmtime(path) > _mon.READY_S
+    from tools.dev import census
+    pid = claimant(port)
+    if pid is not None:
+        return not census.alive(pid)
+    return time.time() - os.path.getmtime(path) > _mon.READY_S
 
 
 def orphans():

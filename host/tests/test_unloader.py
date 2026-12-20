@@ -212,7 +212,81 @@ def test_spares_are_taken_whole_and_none_left_behind(report):
                  (stopped, renodes() - before, work))
 
 
-ROSTER = (test_unloader_renode_teardown_counts_and_messages, test_spares_are_taken_whole_and_none_left_behind)
+#: A process that asks for each port of its line once told to, tells those granted and how many asks raised, and
+#: lives on till its input closes: its claims hold while the others ask.
+_ASKER = ('import json, sys\n'
+          'from tools.emu import probes\n'
+          'print("up", flush=True)\n'
+          'got, raised = [], 0\n'
+          'for port in json.loads(sys.stdin.readline()):\n'
+          '    try:\n'
+          '        got += [port] * probes._claim_port(port)\n'
+          '    except OSError:\n'
+          '        raised += 1\n'
+          'print(json.dumps([got, raised]), flush=True)\n'
+          'sys.stdin.read()\n')
+
+
+def test_a_dead_owners_port_goes_to_one_process(report):
+    """`probes.free_port`'s claims: ports whose owner is gone, asked for by many processes at one instant, go to
+    one process each and no ask raises; a live process's claim is not swept by another's."""
+    import collections
+    import json
+    import os
+    import subprocess
+
+    from tools.dev import census, focus
+    from tools.emu import probes
+
+    askers, asked = 16, 256
+    dead = next(pid for pid in range(2 ** 22 + 1, 2 ** 22 + 1000) if not census.alive(pid))
+    os.makedirs(focus.LEDGER, exist_ok=True)
+    ports = [port for port in range(probes.PORTS[1] - 1, probes.PORTS[0], -1)
+             if not os.path.exists(os.path.join(focus.LEDGER, '.port-%d' % port))][:asked]
+    for port in ports:
+        with open(os.path.join(focus.LEDGER, '.port-%d' % port), 'w', encoding='ascii') as f:
+            f.write('%d\n' % dead)
+    procs = [subprocess.Popen([sys.executable, '-X', 'utf8', '-c', _ASKER], stdin=subprocess.PIPE,
+                              stdout=subprocess.PIPE, text=True) for _ in range(askers)]
+    pipes = [(proc.stdin or io.StringIO(), proc.stdout or io.StringIO()) for proc in procs]
+    try:
+        up = [heard.readline().strip() for _told, heard in pipes]
+        for told, _heard in pipes:
+            told.write(json.dumps(ports) + '\n')
+            told.flush()
+        grants, raised = collections.Counter(), 0
+        for _told, heard in pipes:
+            got, bad = json.loads(heard.readline() or '[[], 1]')
+            grants.update(got)
+            raised += bad
+        # A live asker's claim stays its own where this process sweeps the port; its own it gives back.
+        theirs = next(iter(grants), None)
+        if theirs is not None:
+            probes.unclaimed(theirs)
+        kept = theirs is not None and census.alive(probes.claimant(theirs) or dead)
+        mine = probes.free_port()
+        probes.unclaimed(mine)
+        back = probes.claimant(mine) is None
+    finally:
+        for proc, (told, heard) in zip(procs, pipes):
+            proc.kill()
+            proc.wait()
+            told.close()
+            heard.close()
+        for port in ports:
+            probes.unclaimed(port)
+    left = [port for port in ports if probes.claimant(port) in (dead, *(proc.pid for proc in procs))]
+    report.check('%d dead ports asked by %d processes at once: each granted to one at most, no ask raised, none '
+                 'left to the dead' % (asked, askers),
+                 up == ['up'] * askers and grants and max(grants.values()) == 1 and raised == 0 and not left,
+                 'granted %d, to more than one %d, raised %d, left %d'
+                 % (len(grants), sum(n > 1 for n in grants.values()), raised, len(left)))
+    report.check("a live process's claim is left where another sweeps the port, one's own given back", kept and back,
+                 (kept, back))
+
+
+ROSTER = (test_unloader_renode_teardown_counts_and_messages, test_spares_are_taken_whole_and_none_left_behind,
+          test_a_dead_owners_port_goes_to_one_process)
 
 
 def main(argv=None):

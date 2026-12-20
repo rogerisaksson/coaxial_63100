@@ -147,3 +147,17 @@ emulated image, peripherals and CI: [emulation](emulation.md).
   + Renode 1.17.1: no faster (awake 4.30 against 3.95-4.01 wall s a virtual s,
     the MPU on 39.0 against 37.7-40.8), 409-459 MB against 266, and the link's
     frames fail their CRC; the bus's three steps stand in its source since.
+- **A port was given to two emulators.** A start failed once in a relay, its
+  Renode alive, no machine named in 120 s and no error in its log. A claim of
+  a dead owner was removed and written anew by each process that read it: the
+  later removed the earlier's fresh claim. 16 processes asking for 300 dead
+  ports at once got 3 ports twice and 6 asks raised over three rounds, and 476
+  of the ledger's 490 claims were dead owners'; Renode binds a port another
+  listens on without a word, and one emulator spoke to the other's. A dead
+  claim now leaves under a marker of its port and owner, read again there
+  (`probes`): none twice and none raised over six rounds.
+  + Not the models' compiling: 28 first starts at once took 18-31 s with no
+    assembly kept and 16-27 with; Renode's own start 44 % of them, the world
+    library's build check 27 %, the monitor 18 %, `platform.uname` 9 %.
+  + A script's error is said on the monitor alone, not in the log: a spare
+    that hears one ends the start with it.

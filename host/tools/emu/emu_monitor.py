@@ -349,14 +349,14 @@ def built(emu, process):
             raise RuntimeError('Renode exited with %d%s' % (process.returncode, err))
         try:
             listed = emu.command('mach')
-        except (OSError, socket.timeout):
-            listed = ''
+        except (OSError, socket.timeout) as exc:
+            listed = 'no answer on its monitor (%r)' % exc
         if all(name in listed for name in want):
             return
         if time.time() > deadline:
             err = emu.said()
             emu.stop()
-            raise RuntimeError('Renode built %s of %s in %.0f s%s' % (listed[:80], want, READY_S, err))
+            raise RuntimeError('Renode built %s of %s in %.0f s%s' % (listed[-160:], want, READY_S, err))
         time.sleep(POLL_S)
 
 

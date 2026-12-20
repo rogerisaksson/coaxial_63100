@@ -155,11 +155,7 @@ class Emulator:
             if spare is None:
                 self.process, self._sink, self._job = warm.spawned(self.port, self.monitor, self.log, composed)
             else:
-                self.process, self._sink, self._job = spare.process, spare.sink, spare.job
-                self.monitor_socket = spare.monitor_socket
-                if spare.machine and not whole:
-                    self.command('Clear')
-                self.command('include @%s' % composed.replace(os.sep, '/'))
+                self.process = self._taken(spare, whole, composed)
             self._cores = Cored(self.process.pid, self.cores or getattr(self, 'nodes', 1), self.port)
             _mon.built(self, self.process)
             models.kept(self.port, lines)
@@ -167,6 +163,19 @@ class Emulator:
         except BaseException:
             self.stop()
             raise
+
+    def _taken(self, spare, whole, composed):
+        """The script `composed` run on `spare`'s Renode, this emulation's from here: cleared of the spare's machine
+        first unless the script goes on from it (`whole`). A script's error is said on the monitor alone, no machine
+        comes of it, and the start ends with what Renode said. The Renode's process."""
+        self.process, self._sink, self._job = spare.process, spare.sink, spare.job
+        self.monitor_socket = spare.monitor_socket
+        if spare.machine and not whole:
+            self.command('Clear')
+        told = self.command('include @%s' % composed.replace(os.sep, '/'))
+        if 'error executing command' in told:
+            raise RuntimeError('Renode ran no more of its script: %s' % told[:400])
+        return spare.process
 
     def released(self):
         """The emulation's parts out of reset: the monitor's `start`, every machine of it from one virtual instant -

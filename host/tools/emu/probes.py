@@ -210,30 +210,74 @@ PORTS = (20000, 32000)
 _PORT_SEQ = itertools.count()
 
 
+def claimant(port):
+    """The process that claims `port` in the machine's ledger, None where none does or its claim is half written."""
+    from tools.dev import focus
+    try:
+        with open(os.path.join(focus.LEDGER, '.port-%d' % port), encoding='ascii') as f:
+            return int(f.read().strip())
+    except (OSError, ValueError):
+        return None
+
+
+def _let_go(port, pid):
+    """The claim on `port` of the dead process `pid` taken out of the ledger, by one process alone; whether this
+    one took it out. Two that read the same dead claim each removed it and wrote their own: the later removed the
+    earlier's fresh claim, both held the port - 3 ports given twice and 6 claims raised over 3 x 300 dead ports
+    asked by 16 processes at once -, and one emulator spoke to the other's Renode till its start timed out. A
+    claim leaves `pid` under a marker of that port and process alone, read again there."""
+    from tools.dev import census, focus
+    claim = os.path.join(focus.LEDGER, '.port-%d' % port)
+    marker = '%s.left-%d' % (claim, pid)
+    try:
+        os.close(os.open(marker, os.O_CREAT | os.O_EXCL | os.O_WRONLY))
+    except OSError:
+        return False
+    try:
+        if claimant(port) != pid or census.alive(pid):
+            return False
+        os.remove(claim)
+        return True
+    except OSError:
+        return False
+    finally:
+        with contextlib.suppress(OSError):
+            os.remove(marker)
+
+
 def _claim_port(port):
-    """Claim `port` in the machine's ledger while this process lives; reclaim dead owners."""
+    """Claim `port` in the machine's ledger while this process lives, a dead owner's claim let go first (`_let_go`);
+    a claim another process is writing or removing is that process's."""
     from tools.dev import census, focus
     os.makedirs(focus.LEDGER, exist_ok=True)
     claim = os.path.join(focus.LEDGER, '.port-%d' % port)
     for _ in range(2):
         try:
             fd = os.open(claim, os.O_CREAT | os.O_EXCL | os.O_WRONLY)
-            try:
-                os.write(fd, ('%d\n' % os.getpid()).encode('ascii'))
-            finally:
-                os.close(fd)
-            return True
         except FileExistsError:
-            try:
-                with open(claim, encoding='ascii') as f:
-                    pid = int(f.read().strip())
-            except (OSError, ValueError):
+            pid = claimant(port)
+            if pid is None or census.alive(pid) or not _let_go(port, pid):
                 return False
-            if census.alive(pid):
-                return False
-            with contextlib.suppress(OSError):
-                os.remove(claim)
+            continue
+        except OSError:                  # Windows refuses a name whose file another process is removing
+            return False
+        try:
+            os.write(fd, ('%d\n' % os.getpid()).encode('ascii'))
+        finally:
+            os.close(fd)
+        return True
     return False
+
+
+def unclaimed(port):
+    """This process's claim on `port` given back, or a dead process's let go: a live process's is left its own."""
+    from tools.dev import census, focus
+    pid = claimant(port)
+    if pid == os.getpid():
+        with contextlib.suppress(OSError):
+            os.remove(os.path.join(focus.LEDGER, '.port-%d' % port))
+    elif pid is not None and not census.alive(pid):
+        _let_go(port, pid)
 
 
 def free_port():
@@ -262,15 +306,13 @@ def swept(work, port, log=None, ports=()):
     """What the run on `port` left in `work` gone - its script, config and its lock, history and temp - and its
     own log `log` kept as the latest run's alone (LAST_LOG): every run's kept, Renode's work came to 15 GB over
     725 runs, five of their logs past 1 GB."""
-    from tools.dev import focus
     for name in ('run_%d.resc', 'warm_%d.resc', 'renode_%d.config', 'renode_%d.config.lock', 'history_%d'):
         with contextlib.suppress(OSError):
             os.remove(os.path.join(work, name % port))
     shutil.rmtree(os.path.join(work, 'temp_%d' % port), ignore_errors=True)
     for p in {port, *ports}:
         if p:
-            with contextlib.suppress(OSError):
-                os.remove(os.path.join(focus.LEDGER, '.port-%d' % p))
+            unclaimed(p)
     if log:
         with contextlib.suppress(OSError):
             os.replace(log, os.path.join(work, LAST_LOG))
