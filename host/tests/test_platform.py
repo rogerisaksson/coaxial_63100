@@ -290,7 +290,20 @@ def test_a_seeded_draw_is_one_on_every_machine(report):
                  hits == [('x.py', 1, 'rng')], hits)
 
 
+def test_a_c_function_is_declared_as_it_takes(report):
+    """`tools.dev.arity`: every C function the tree hands to ctypes is declared with as many arguments as its C
+    takes - Apple's arm64 lays an argument past the declared ones as a variadic one, and the robot sensed garbage
+    there; a declaration built of lists, added and multiplied, counted as ctypes counts it."""
+    from tools.dev import arity
+    counted = arity.declared('x.py', 'lib.f.argtypes = [p, v] + [i] * 8\nlib.g.argtypes, lib.g.restype = [p], i\n')
+    report.check('a declaration counted as ctypes counts it', [row[2:] for row in counted] == [('f', 10), ('g', 1)],
+                 counted)
+    found = arity.apart(arity.every())
+    report.check("every C function declared to ctypes with as many arguments as its C takes", not found, found[:4])
+
+
 ROSTER = (test_basic_operations_and_square_root_alike, test_a_seeded_draw_is_one_on_every_machine,
+          test_a_c_function_is_declared_as_it_takes,
           test_the_platforms_libm, test_numpys_float64_functions,
           test_openblas_products_and_solves, test_lapacks_factorings, test_mujocos_compiler_turns, test_the_robots_qp_in_c,
           test_the_robots_sums_and_qr_alike, test_an_x86_is_held_to_the_desks_arithmetic,

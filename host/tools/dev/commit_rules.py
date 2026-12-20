@@ -10,8 +10,8 @@ import ast
 import os
 
 from tools.dev import (
-    doc_names, enrolled, fused, hang_static, hot_numpy, hot_static, leak_static, magic_static, measured,
-    module_names, named, once, schemes, suite_names, token_budget,
+    arity, doc_names, enrolled, fused, hang_static, hot_numpy, hot_static, leak_static, magic_static,
+    measured, module_names, named, once, schemes, suite_names, token_budget,
 )
 from tools.dev.host_map import brief
 
@@ -113,6 +113,13 @@ def _once(items):
                   '(tools/dev/once.py)', ['%s:%d %s = %r, as %s' % row for row in again])
 
 
+def _arity(items):
+    return listed("a C function declared to ctypes with another count of arguments than its C takes - Apple's arm64 "
+                  'reads the ones past the declared as variadic (tools/dev/arity.py)',
+                  ['%s:%d %s declares %d, its C takes %d' % row
+                   for row in arity.staged_hits((p, text) for p, _t, text in items)])
+
+
 def _sown(items):
     return listed("a generator's own uniform, whose bits part on macOS - draw it with machine.sown.uniform(rng, "
                   'low, high, size) (tools/dev/fused.py)',
@@ -133,7 +140,7 @@ def _schemes(items):
 
 #: The rules on how a text is written and how long it is; they and the rest on the staged texts, in the order told.
 SAID = (_briefs, _english, budget, _named)
-TEXTS = (*SAID, _once, _suites, _schemes, _waits, _hot, _leaks, _sown)
+TEXTS = (*SAID, _once, _suites, _schemes, _waits, _hot, _leaks, _sown, _arity)
 #: The rules on what the index adds to its commit, each with what to do where one bites.
 TREES = (
     (hot_numpy.staged_hits, 'array work the interpreter runs in a loop - write it in its C core, or have it compiled by '
