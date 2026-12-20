@@ -56,7 +56,7 @@ def environment(home):
 
 def installed(env, logs):
     """{step: its faults} of the launcher from a machine with nothing laid to its front page open and left."""
-    faults, run = {}, Typed(TERMINAL, REPO, SIZE, env)
+    faults, run = {}, Typed(TERMINAL, REPO, SIZE, env, os.path.join(logs, INSTALLED))
     try:
         faults['page'] = [] if run.until((OFFERED,), PAGE_S) else ['no install page: ' + run.shown()[-400:]]
         if faults['page']:
@@ -76,8 +76,6 @@ def installed(env, logs):
         faults['open'] += [TRACEBACK] if TRACEBACK in run.shown() else []
         return faults
     finally:
-        with open(os.path.join(logs, INSTALLED), 'wb') as f:
-            f.write(run.wrote)
         run.close()
 
 
@@ -104,13 +102,11 @@ def ran(words, env, seconds):
 
 def framed(env, logs):
     """The front page's own frames on a terminal, from its launcher to its exit."""
-    run = Typed((*TERMINAL, '--simulated', '--frames', str(FRAMES)), REPO, SIZE, env)
+    run = Typed((*TERMINAL, '--simulated', '--frames', str(FRAMES)), REPO, SIZE, env, os.path.join(logs, FRAMED))
     try:
         code = run.ended(OPEN_S)
         text = run.shown()
     finally:
-        with open(os.path.join(logs, FRAMED), 'wb') as f:
-            f.write(run.wrote)
         run.close()
     faults = [] if code == 0 else ['exit %s: %s' % (code, text[-400:])]
     return faults + ([TRACEBACK] if TRACEBACK in text else []) + ([] if OPEN in text else ['no front page drawn'])

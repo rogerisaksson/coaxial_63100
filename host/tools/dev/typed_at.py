@@ -20,10 +20,13 @@ _ESCAPE = re.compile(rb'\x1b(?:\[[0-?]*[ -/]*[@-~]|\][^\x07\x1b]*(?:\x07|\x1b\\)
 
 class Typed:
     """`words` run from the folder `root` on a terminal of `size` (columns, rows): what it wrote in `wrote`, typed at by
-    `type`, its window dragged by `drag`, waited for by `until` and `ended`."""
+    `type`, its window dragged by `drag`, waited for by `until` and `ended`. `kept`: a file what it writes goes to as it
+    comes, so a run stopped from outside leaves what it showed."""
 
-    def __init__(self, words, root, size, env=None):
-        self.wrote, self._held = bytearray(), threading.Lock()
+    def __init__(self, words, root, size, env=None, kept=None):
+        self.wrote, self._held, self._kept = bytearray(), threading.Lock(), kept
+        if kept is not None:
+            open(kept, 'wb').close()
         self._pid, self._fd, self._left = 0, -1, 0
         self._console: Any = None
         (self._windows if os.name == 'nt' else self._unix)(words, root, size, env)
@@ -62,6 +65,9 @@ class Typed:
     def _heard(self, said):
         with self._held:
             self.wrote += said
+            if self._kept is not None:
+                with open(self._kept, 'ab') as f:
+                    f.write(said)
 
     def type(self, text):
         """`text` typed at the program."""

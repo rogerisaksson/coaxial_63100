@@ -49,7 +49,10 @@ jobs:
           driver="$(ls "$RUNNER_TEMP"/python/bin/python3 2>/dev/null || command -v python3)"
           "$driver" -X utf8 host/tools/dev/fresh.py --home "$RUNNER_TEMP/home" --logs "$RUNNER_TEMP/fresh"
       - if: always()
-        run: tail -n 120 .cache/setup/install.log || true
+        run: |
+          tail -n 120 .cache/setup/install.log || true
+          [ ! -f "$RUNNER_TEMP/fresh/terminal.bin" ] || LC_ALL=C tr -d '\r' < "$RUNNER_TEMP/fresh/terminal.bin" |
+            LC_ALL=C sed $'s/\x1b\\[[0-9;?]*[A-Za-z]//g' | tail -c 3000
       - if: always()
         uses: actions/upload-artifact@v7
         with:
