@@ -161,31 +161,37 @@ if _WALK is not None:
     _WALK.CloseHandle.argtypes, _WALK.CloseHandle.restype = [ctypes.c_void_p], ctypes.c_int
 
 
+#: The process a container engine's own machine is on Windows, as its name begins: WSL's.
+_ENGINE = b'vmmem'
+
+
 def _parents():
-    """{pid: its parent's} of every process on the machine."""
+    """({pid: its parent's} of every process on the machine, the pids of a container engine's own machine)."""
     if _WALK is None:
         if not os.path.isdir(PROC):         # macOS keeps no /proc: the system's own table, as psutil reads it
             import psutil
-            return {process.pid: process.info['ppid'] or 0 for process in psutil.process_iter(['ppid'])}
+            return {process.pid: process.info['ppid'] or 0 for process in psutil.process_iter(['ppid'])}, []
         out = {}
         for name in filter(str.isdigit, os.listdir(PROC)):
             with suppress(OSError, ValueError, IndexError), open(STAT % name, encoding='utf-8') as f:
                 out[int(name)] = int(f.read().rsplit(')', 1)[1].split()[1])
-        return out
+        return out, []
     k = _WALK
     raw = k.CreateToolhelp32Snapshot(2, 0)
     if not raw or raw == ctypes.c_void_p(-1).value:
-        return {}
-    snap, e, out = ctypes.c_void_p(raw), _Entry(), {}
+        return {}, []
+    snap, e, out, engine = ctypes.c_void_p(raw), _Entry(), {}, []
     e.size = ctypes.sizeof(_Entry)
     try:
         ok = k.Process32First(snap, ctypes.byref(e))
         while ok:
             out[e.pid] = e.parent
+            if e.exe.startswith(_ENGINE):
+                engine.append(e.pid)
             ok = k.Process32Next(snap, ctypes.byref(e))
     finally:
         k.CloseHandle(snap)
-    return out
+    return out, engine
 
 
 class Snapshot:
@@ -198,10 +204,27 @@ class Snapshot:
 
     def __init__(self):
         Snapshot.count += 1
-        self.parents = _parents()
+        (self.parents, self.engine), self.began = _parents(), {}
         self.kids = collections.defaultdict(list)
         for pid, parent in self.parents.items():
             self.kids[parent].append(pid)
+
+    def _since(self, pid):
+        """When process `pid` began, read once; None where it is gone or untold."""
+        if pid not in self.began:
+            self.began[pid] = None
+            with suppress(ImportError):
+                import psutil
+                with suppress(psutil.Error):
+                    self.began[pid] = psutil.Process(pid).create_time()
+        return self.began[pid]
+
+    def started(self, pid):
+        """The processes `pid` started: those that name it their parent, less any older than it. Windows keeps the
+        number of a parent that is gone and gives it to another process: read by number alone, a job of a few held 221
+        processes."""
+        mine = self._since(pid) if self.kids[pid] else None
+        return [kid for kid in self.kids[pid] if mine is None or (self._since(kid) or mine) >= mine]
 
     def tree(self, pids, own=()):
         """The live processes in the trees `pids` root: a job's children - the robot's planner, an emulator's
@@ -211,7 +234,7 @@ class Snapshot:
         todo, seen = [pid for pid in pids if pid in self.parents], set(own)
         while todo:
             pid = todo.pop()
-            todo += self.kids[pid] * (pid not in seen)
+            todo += self.started(pid) if pid not in seen else []
             seen.add(pid)
         return seen - set(own)
 

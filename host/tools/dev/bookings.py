@@ -1,11 +1,13 @@
 """Machine-wide relay ledger primitives: lock, bookings, wait tickets, tally, and admission."""
 import json
+import math
 import os
 import time
 from contextlib import suppress
 
-from tools.dev import census
+from tools.dev import background, census, load, tuned
 from tools.dev.suites import ROOT
+from tools.dev.tuned import LEDGER
 
 #: A job's commit where a suite names none, and what the host keeps free for the rest, GB: an
 #: emulator's Renode 0.6 and its Python 0.3 with OpenBLAS on one thread; eight at once left 1.3
@@ -15,7 +17,7 @@ WORKER_GB, RESERVE_GB = 0.9, 2.5
 #: of it; on a desk of 96 GB the commit no process holds as its own - the drivers', the mapped - swung 5.2 GB in
 #: four minutes and a job grew 2.9 GB past its booking, 8.1 GB together: a tenth again. RESERVE_GB itself where
 #: the limit is untold.
-RESERVE_SHARE = 0.1
+RESERVE_SHARE = tuned.RESERVE
 #: A relay ends its youngest job where the free commit is under this share of the reserve - what the reserve
 #: was kept for has come, and half of it is left - and runs the job again; ended RERUNS times, the job fails: one
 #: that takes the machine's commit by itself is not run a third time.
@@ -23,13 +25,16 @@ FLOOR_SHARE, RERUNS = 0.5, 2
 #: Each job's commit as its last runs measured it, by its name, machine-wide beside the bookings: the file, the
 #: runs kept a job, the jobs kept - a tool's sweep names a job a point, and the oldest go.
 PEAKS, KEPT, NAMES = '.peaks.json', 5, 4096
-#: Every relay's running jobs, machine-wide: a file a job, its commit and its process. A job a
-#: relay took is counted against all of them at what it has still to commit - two sessions'
+#: LEDGER (`tools.dev.tuned`): every relay's running jobs, machine-wide: a file a job, its commit and its process.
+#: A job a relay took is counted against all of them at what it may still commit (`owed_gb`) - two sessions'
 #: relays each sized their batons on the same free commit and the desktop went out of memory
 #: (Windows' event 2004, 10.4 GB of 23.7 free before they started).
-LEDGER = os.path.join(os.environ.get('LOCALAPPDATA') or os.path.expanduser('~'), 'coaxial_63100', 'relay')
+#: What a container's booking is named by (`tools.dev.linux_pool`, `linux`, `linux_fresh`): its memory is the engine's.
+CONTAINER = 'linux-'
 #: How often a relay asks the ledger while its jobs wait, and a booking waiting for room, s.
 POLL_S = 1.0
+#: The machine's busy threads between this process' asks of the ledger.
+_LOAD = load.Load(census.threads())
 #: Between two tries at a lock another process holds, s.
 LOCK_S = 0.02
 
@@ -86,9 +91,22 @@ def booked(path, gb, pid=None, owner=None, cores=0):
 
 def reserve_gb(limit=None):
     """What the host keeps free of its commit, GB: RESERVE_SHARE of its limit (`census.commit_gb`; `limit`
-    where told) - a constant sized on one host ran another's commit too close."""
-    limit = census.commit_gb() if limit is None else limit
-    return RESERVE_GB if limit is None else RESERVE_SHARE * limit
+    where told), or the share set from outside (`tuned`) - a constant sized on one host ran another's commit too
+    close."""
+    if limit is not None:
+        return RESERVE_SHARE * limit
+    limit = census.commit_gb()
+    return RESERVE_GB if limit is None else tuned.value(tuned.RESERVE_KEY, RESERVE_SHARE) * limit
+
+
+def owed_gb(growths, young_s=tuned.YOUNG_S):
+    """The commit running jobs may still take together, GB, of `growths` [(a job's booking less what it holds, its
+    age, s)]: a young job's whole - a relay's first jobs all grow at once -, the older ones' as the root of their
+    squares: each peaks in its own time, and what one takes another has let go. The sum held 11.1 GB back where the jobs
+    together grew 1.4, 8.3 at the most: 13 cores of 28 at work, 38 GB free. Replayed on 151 jobs' own memory and 28 at
+    once, the heavy ones alone and half as big again: the root alone left -8 GB free as they began, this 14.8."""
+    young = sum(gb for gb, age in growths if age < young_s)
+    return young + math.sqrt(sum(gb * gb for gb, age in growths if age >= young_s))
 
 
 def _peaks(ledger):
@@ -116,10 +134,14 @@ def peaked(name, gb, ledger=LEDGER):
 
 def learned(jobs, ledger=LEDGER):
     """`jobs` each booked at the most its last runs held (`peaked`), by its name, where that is more than it asks:
-    a flat booking let a suite of 3 GB in as 0.3. Never less than it asks - a suite's own booking is what its
-    author measured, and a run after the suite grew had held less before it: a learned booking only raises."""
+    a flat booking let a suite of 3 GB in as 0.3. Less than it asks where KEPT runs say so: a suite's own booking is
+    the whole suite's, and each of its eleven shards took 5.5 GB of the ledger for the one that held it."""
     table = _peaks(ledger)
-    return [job._replace(gb=max(job.gb, max(table[job.name]))) if table.get(job.name) else job for job in jobs]
+
+    def gb(job):
+        runs = table.get(job.name) or [0.0]
+        return max(runs) if len(runs) >= KEPT else max(job.gb, *runs)
+    return [job._replace(gb=gb(job)) for job in jobs]
 
 
 def _weights(watched):
@@ -185,41 +207,76 @@ def queued(ledger=LEDGER, mine=None, before=None):
     return total
 
 
+def _live(ledger, now):
+    """Each live booking of `ledger`: (its path, whether it is a container's, the job, its age, s); one whose relay or
+    process is gone removed."""
+    names = []
+    with suppress(OSError):
+        names = os.listdir(ledger)
+    for name in names:
+        path = os.path.join(ledger, name)
+        if name.startswith('.'):
+            continue
+        try:
+            with open(path, encoding='utf-8') as f:
+                job, age = json.load(f), now - os.fstat(f.fileno()).st_mtime
+        except (OSError, ValueError):
+            continue
+        # Asked live, not off the snapshot: a booking laid after it was read must not pass for dead.
+        if not census.alive(job['relay']) or (job['pid'] is not None and not census.alive(job['pid'])):
+            with suppress(OSError):
+                os.remove(path)
+            continue
+        yield path, name.partition('-')[2].startswith(CONTAINER), job, age
+
+
+def _held(snap, boxed, job):
+    """(GB held, GB most) by what a booking is for: its process' tree, a block's its owner's; (None, None) untold - a
+    container's memory is the engine's, a job just let in has no process yet."""
+    root = job['pid'] or (job['relay'] if job.get('cores') and not boxed else None)
+    return (None, None) if root is None else snap.held_gb(snap.tree([root]))
+
+
+def _owed(snap, growths, whole, boxes, ledger):
+    """The commit that may still be taken, GB: the jobs' `growths` together (`owed_gb`), the `whole` bookings of those
+    with no process yet, the containers' `boxes` less what their engine's machine holds already."""
+    inside = (snap.held_gb(snap.engine)[0] or 0.0) if boxes else 0.0
+    return whole + max(0.0, boxes - inside) + owed_gb(growths, tuned.value(tuned.YOUNG_KEY, tuned.YOUNG_S, ledger))
+
+
 def tally(ledger=LEDGER, weights=None):
     """(what is taken of the width - every relay's live job processes and the cores booked: a container's, an
-    emulator's, a job's sent along, each counted once -; the commit every relay's running jobs have still to
-    take, GB; how many run; the cores booked), machine-wide, the machine's processes read once
-    (`census.Snapshot`): a job counted at its booking less what its tree holds, a container at its booking; one
+    emulator's, a job's sent along, each counted once; on a desk, past its cores, the threads measured busy (`load.taken`) -; the commit every relay's running jobs may still
+    take together, GB (`owed_gb`); how many run; the cores booked), machine-wide, the machine's processes read once
+    (`census.Snapshot`): a job counted at its booking less what its tree holds, a block's (`ledger.reserved`) less what
+    its owner's does; the containers' together less what the engine's machine holds, cache it gives them as they ask
+    (counted whole, nine held 22.5 GB back while that machine held 17 already); one
     whose relay is gone, dropped. `weights`, where given, takes each job's (process, GB held, GB most) by its
     booking: what this ask read, for the relay that weighs its jobs (`weighed`)."""
     snap = census.Snapshot()
-    owed, running, pids, cores, own = 0.0, 0, [], 0, []
-    with suppress(OSError):
-        for name in os.listdir(ledger):
-            if name.startswith('.'):
-                continue
-            path = os.path.join(ledger, name)
-            try:
-                with open(path, encoding='utf-8') as f:
-                    job = json.load(f)
-            except (OSError, ValueError):
-                continue
-            # Asked live, not off the snapshot: a booking laid after it was read must not pass for dead.
-            if not census.alive(job['relay']) or (job['pid'] is not None and not census.alive(job['pid'])):
-                with suppress(OSError):
-                    os.remove(path)
-                continue
-            held, most = snap.held_gb(snap.tree([job['pid']])) if job['pid'] is not None else (None, None)
-            if weights is not None:
-                weights[path] = (job['pid'], held, most)
-            owed += max(0.0, job['gb'] - (held or 0.0))
-            if job.get('cores'):
-                cores += int(job['cores'])
-                own += [job['pid']] * (job['pid'] is not None)
-                continue
-            running += 1
-            pids += [job['pid']] * (job['pid'] is not None)
-    return len(snap.tree(pids, own)) + running - len(pids) + cores, owed, running, cores
+    growths, whole, boxes, young, running, pids, cores, own = [], 0.0, 0.0, 0, 0, [], 0, []
+    for path, boxed, job, age in _live(ledger, time.time()):
+        held, most = _held(snap, boxed, job)
+        if weights is not None:
+            weights[path] = (job['pid'], held, most)
+        young += max(1, int(job.get('cores') or 0)) * (age < load.OVER_S)
+        if boxed:
+            boxes += job['gb']
+        elif held is None:
+            whole += job['gb']
+        else:
+            growths.append((max(0.0, job['gb'] - held), age))
+        rooted = [job['pid']] * (job['pid'] is not None)
+        if job.get('cores'):
+            cores += int(job['cores'])
+            own += rooted
+            continue
+        running += 1
+        pids += rooted
+    count = len(snap.tree(pids, own)) + running - len(pids) + cores
+    if ledger == LEDGER and not background.runner():
+        count = load.taken(count, young, _LOAD.busy(), background.cores())
+    return count, _owed(snap, growths, whole, boxes, ledger), running, cores
 
 
 def nested(ledger=LEDGER):

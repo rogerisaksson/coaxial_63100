@@ -72,8 +72,10 @@ document.
   the reds counted; `-f measure=true` runs every suite of the gate whole.
 - The machine's ledger (`tools/dev/ledger.py`): every relay's jobs and
   every container of the gate booked in one place a machine, admitted while
-  the batch's width (the cores less two or more kept for the desk) and the
-  free commit hold, else queued; `run_tests.py --ledger` shows the ledger, and
+  the batch's width (four fifths of a desk's threads, measured busy past its
+  cores: `tools/dev/load.py`) and the free commit hold, else queued;
+  `run_tests.py --tune width=54 reserve=0.08` turns both while relays run
+  (`tools/dev/tuned.py`); `run_tests.py --ledger` shows the ledger, and
   each start cleans what relays that are gone left behind. A job is booked at
   the most the job's last runs held, weighed while running
   (`tools/dev/bookings.py`), over a reserve of a tenth of the host's commit;
@@ -88,7 +90,7 @@ document.
 ```text
 tools/dev/          the relay: run_tests, runner (the suites as jobs, the
                     tallies merged), focus (a suite's tests by name, the
-                    suite's watchdog, the batons: a physical core each, a
+                    suite's watchdog, the batons, a
                     queue longest first, as the free commit holds),
                     relay_queue (the next job that fits), suites,
                     suites_named, suites_failed and touches (the families,

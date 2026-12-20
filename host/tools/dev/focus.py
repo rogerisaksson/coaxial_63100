@@ -311,8 +311,8 @@ class _Weighed:
 
 
 def relay(jobs, batons=None, bench=False, ledger=LEDGER, runner=None, free=None):
-    """`jobs` from a queue in their order: `batons` - a physical core each, or a warm container when `runner` is
-    given (`linux_pool.Pool`) - each taking the first job whose commit and cores fit the ledger
+    """`jobs` from a queue in their order: `batons` - as many as may ever find room (`background.batons`)
+    unless told, or a warm container each when `runner` is given (`linux_pool.Pool`) - each taking the first job whose commit and cores fit the ledger
     (`relay_queue.Waiting`: `tally`, `background.widths`) over the reserve, its commit as weighed (`_Weighed`; `free`
     a test's), OpenBLAS on one thread, handing its baton to the next job at once;
     `bench` raises priority on a desk (`placed.BENCH`); `ledger` names a folder for tests. Yields
@@ -343,7 +343,7 @@ def relay(jobs, batons=None, bench=False, ledger=LEDGER, runner=None, free=None)
             commit.handed(job, path, got, ended, waits)
 
     baton_threads = []
-    for _ in range(max(1, min(count, batons or background.cores()))):
+    for _ in range(max(1, min(count, batons or background.batons()))):
         thr = threading.Thread(target=baton, name='baton', daemon=True)
         thr.start()
         baton_threads.append(thr)

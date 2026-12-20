@@ -4,7 +4,7 @@
     python -X utf8 tools/dev/run_tests.py --ledger    # the machine: its cores kept and taken, each relay's jobs, each container
 
 The relay books each job in LEDGER while it runs and admits one only while every relay's live job processes stay
-under the batch's width - the cores less those kept for the desk (`background.widths`) - and the commit holds
+under the batch's width (`background.widths`) - and the commit holds
 (`focus.relay`). A container of the gate on Linux (tools/dev/linux.py), x86 or arm64 under QEMU, is booked here the
 same way, its cpuset's cores counted beside the jobs' processes, and so are a job sent an emulator's cores
 (`Job.cores`, in place of its processes) and an emulator that took its own (tools.emu.probes.Cored): so a
@@ -19,7 +19,7 @@ import threading
 import time
 from contextlib import suppress
 
-from tools.dev import background, census
+from tools.dev import background, census, tuned
 from tools.dev.bookings import reserve_gb
 from tools.dev.focus import LEDGER, POLL_S, RESERVE_GB, Locked, booked, queued, tally, waiting
 
@@ -164,13 +164,32 @@ def said(ledger=LEDGER, width=None, free=None):
     reserve = reserve_gb() if free is None else RESERVE_GB
     free = census.free_commit_gb() if free is None else free
     room = None if free is None else free - owed - reserve
-    lines = ['machine: %d cores, %d kept for the desk, width %d: %d taken (%d jobs\' processes, %d cores booked by '
-             'containers and emulators), %d free' % (census.physical_cores(), background.kept(), width, used,
-                                                   used - cores, cores, max(0, width - used)),
+    lines = ['machine: %d cores, %d kept for the desk, width %d: %d taken (%d jobs\' processes or busy threads, %d cores '
+             'booked by containers and emulators), %d free' % (census.physical_cores(), background.kept(), width, used,
+                                                             used - cores, cores, max(0, width - used)),
              'commit: %s free, %.1f GB owed, %.1f reserved' % ('%.1f GB' % free if free is not None else 'untold', owed, reserve)]
     names = []
     with suppress(OSError):
         names = sorted(os.listdir(ledger))
     waits = [name for name in names if name.startswith('.wait-') and not name.endswith('.part')]
     queue = [line for name in waits for line in _queued(ledger, name, room)]
+    lines += [told for told in (tuned.said(ledger),) if told]
     return lines + _working(ledger, [name for name in names if not name.startswith('.')]) + queue
+
+
+def shown(words=None, ledger=LEDGER):
+    """`run_tests.py --ledger`, the machine said; `--tune`, the settings `words` set and each said with its limits: the
+    exit code."""
+    if words is None:
+        print('\n'.join(said(ledger)))
+        return 0
+    most = background.most()
+    wrong = tuned.put(words, most, ledger) if words else ''
+    if wrong:
+        print('tune: ' + wrong)
+        return 2
+    now = {tuned.WIDTH_KEY: background.widths()[-1], tuned.RESERVE_KEY: tuned.value(tuned.RESERVE_KEY, tuned.RESERVE, ledger),
+           tuned.YOUNG_KEY: tuned.value(tuned.YOUNG_KEY, tuned.YOUNG_S, ledger)}
+    for name, (least, top) in tuned.limits(most).items():
+        print('%-8s %g (%g to %g)%s' % (name, now[name], least, top, ', set' if name in tuned.held(ledger) else ''))
+    return 0

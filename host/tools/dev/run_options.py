@@ -6,11 +6,11 @@ import re
 from tools.dev import background, linux_pool
 from tools.dev.suites import ALONE, BENCHMARKS, FULL_EVERY, NEEDS_BOARD, PARAMS_ENV, TIERS
 
-#: Suites on the relay (tools.dev.focus), a baton a physical core the pages leave (`background.cores`),
+#: Suites on the relay (tools.dev.focus), a baton a thread of the share a desk's batch fills (`background.widths`),
 #: the longest first, as the free commit holds: their wall time is mostly the stand-ins' sleep
 #: (sensorless 24 s of CPU in 151 s, the DAQ front door 0.9 in 72, the broker 2.2 in 31); one after
 #: another was a 400 s gate.
-BATONS = background.cores()
+BATONS = background.widths()[-1]
 
 
 def _container_options(parser):
@@ -56,6 +56,10 @@ def _pick_options(parser):
     parser.add_argument('--part', metavar='K/N',
                         help="the k-th of n parts the suites split in by their work (tests/work.json, "
                              "machine_detector.parts): the gate's runners take one each (gate.yml)")
+    parser.add_argument('--tune', nargs='*', metavar='NAME=VALUE',
+                        help="the relays' settings turned while they run, machine-wide: width (jobs at once), reserve (the "
+                             'share of the commit kept free), young (s a job counts whole); reset: each its own; none '
+                             'named: what each stands at (tools.dev.tuned); nothing run')
     parser.add_argument('--ledger', action='store_true',
                         help="the machine's ledger: its cores kept and taken, each relay's jobs, each container of "
                              "the gate (tools.dev.ledger); nothing run")
@@ -96,7 +100,7 @@ def _run_options(parser):
                              'so.' % ', '.join(NEEDS_BOARD))
     parser.add_argument('--jobs', type=int,
                         help="batons on the relay: jobs at once - unless told, the width this host does most work at as "
-                             "the run measures it: a desk's cores less those kept its user (%d here), a CI runner's "
+                             "the run measures it: a desk's share of its threads (%d here, --tune), a CI runner's "
                              'cores or its every thread - as the free commit holds; 1 is one after another; with '
                              '--container, %d warm containers (fewer where the suites or the room ask fewer), each '
                              'joining as the ledger admits its cores. The suites that time the link or hold the '
@@ -154,6 +158,7 @@ def options(argv, doc=''):
     _container_options(parser)
     args = parser.parse_args(argv)
     args.conformance, args.live = args.conformance or args.all, args.live or args.all
+    args.ledger = args.ledger or args.tune is not None      # both said of the ledger, nothing run
     clashed = _clashed(args)
     if clashed:
         parser.error(clashed)

@@ -398,7 +398,7 @@ def results(suites, args, tags, live_sections):
         pool.expect(len(queue))
     # held here till the report is read: let go, the relay ends what still runs
     stream = (relay(queue, pool.width, runner=pool) if pool is not None
-              else relay(queue, args.jobs, bench=getattr(args, 'bench', False)))
+              else relay(queue, getattr(args, 'batons', args.jobs), bench=getattr(args, 'bench', False)))
     got, seconds, tested, red = _ran(stream, dirs, words, getattr(args, 'measure', False))
     if pool is None:
         counts.record('jobs', seconds)

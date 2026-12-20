@@ -167,6 +167,7 @@ class _Tally:
 def _hosted(args, suites, pool):
     """Where the run goes - this host, or the containers of `pool` -, measured and told with the tree and the part."""
     if pool is None:
+        args.batons = args.jobs         # untold, as many as the width may be set to as the relay runs (focus.relay)
         args.host = machine_detector.host(args.jobs)
         args.jobs = args.host['width']
     else:
@@ -239,8 +240,7 @@ def main(argv=None):
     for line in ledger.clean():
         print(line, flush=True)
     if args.ledger:
-        print('\n'.join(ledger.said()))
-        return 0
+        return ledger.shown(args.tune)
     if args.verify:
         return verified.verify()
     if args.linux:

@@ -13,7 +13,7 @@ measures it (`widths`, `machine_detector.host`).
 
     from tools.dev import background; background.lower()
     background.cores()                       # the physical cores the batch is left
-    background.widths()                      # the jobs at once it may run: (28,) here, (2, 4) on a runner
+    background.widths()                      # the jobs at once it may run: (51,) here, (2, 4) on a runner
     background.guarded(most_gb=8.0)          # this process ends itself before it takes the machine's memory
     background.roomy(each_gb=2.0)            # how many workers of that size SHARE of the free memory holds
 
@@ -27,7 +27,7 @@ import ctypes
 import os
 import sys
 
-from tools.dev import census
+from tools.dev import census, tuned
 
 #: Windows' BELOW_NORMAL_PRIORITY_CLASS: a child process takes its parent's when it is this or
 #: idle, so a pool's workers and their buses follow; POSIX's niceness for the same.
@@ -82,14 +82,32 @@ def kept(cores=None, on_runner=None):
 
 
 def widths(cores=None, threads=None, on_runner=None):
-    """The jobs at once a batch may run here, the narrowest first: a desk's cores less those kept; a
+    """The jobs at once a batch may run here, the narrowest first: a desk's share of its threads (`tuned.WIDE`, or
+    the width set from outside, `tuned.value`), no more than those left beside the cores kept (`most`); a
     runner's cores and, where it has more threads than cores, its every thread - which does more work a
     run measures as it starts (`machine_detector.host`). This host's unless told - a container's its own."""
+    here = cores is None and threads is None
     cores = census.physical_cores() if cores is None else cores
     threads = census.threads() if threads is None else threads
-    on_runner = runner() if on_runner is None else on_runner
-    batch = cores - kept(cores, on_runner)
-    return (batch, threads) if on_runner and threads > cores else (batch,)
+    if runner() if on_runner is None else on_runner:
+        return (cores, threads) if threads > cores else (cores,)
+    left = most(cores, threads, False)
+    batch = max(1, min(left, int(tuned.WIDE * threads)))
+    return (min(left, tuned.value(tuned.WIDTH_KEY, batch)) if here else batch,)
+
+
+def most(cores=None, threads=None, on_runner=None):
+    """The threads left beside the cores kept (`kept`), both of each: the widest a batch is ever set to here."""
+    cores = census.physical_cores() if cores is None else cores
+    threads = census.threads() if threads is None else threads
+    return max(1, threads - kept(cores, on_runner) * max(1, threads // cores))
+
+
+def batons():
+    """The batons a relay begins where none are told: two a thread its width may ever be set to (`most`), as half a
+    batch's processes wait at any time - one a thread, 56 jobs ran and 60 % of the machine was busy, 80 the aim. What is
+    busy and the commit let each job in (`tools.dev.bookings`), not their number."""
+    return 2 * most()
 
 
 def cores():

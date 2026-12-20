@@ -332,28 +332,6 @@ static int count_cores(DWORD_PTR mask)
   return cores;
 }
 
-/* The `idx`-th core's pair of threads in `mask`, none where it holds fewer. */
-static DWORD_PTR nth_core_mask(DWORD_PTR mask, int idx)
-{
-  DWORD_PTR found = (DWORD_PTR)0U;
-  int       left = idx;
-
-  for (int c = 0; (c < ((int)sizeof(DWORD_PTR) * 4)) && (found == (DWORD_PTR)0U); c++)
-  {
-    const DWORD_PTR hit = mask & ((DWORD_PTR)3U << (2U * (unsigned int)c));
-
-    if (hit != (DWORD_PTR)0U)
-    {
-      if (left == 0)
-      {
-        found = hit;
-      }
-      left--;
-    }
-  }
-  return found;
-}
-
 static int available_threads(DWORD_PTR *rest_out)
 {
   DWORD_PTR proc_mask = 0U;
@@ -487,12 +465,12 @@ static int ensure_worker(int idx
 #ifdef _WIN32
   if (w->started == 1)
   {
-    const DWORD_PTR target = nth_core_mask(rest, idx);
-
-    if ((target != (DWORD_PTR)0U) && (target != w->pinned))
+    /* off the asking thread's core, on any other of the process': one core each, picked by its place in the mask, put
+       the workers of fifty processes that share a mask on the same two cores, the rest of the machine idle */
+    if ((rest != (DWORD_PTR)0U) && (rest != w->pinned))
     {
-      (void)SetThreadAffinityMask(w->thread, target);
-      w->pinned = target;
+      (void)SetThreadAffinityMask(w->thread, rest);
+      w->pinned = rest;
     }
   }
 #endif
@@ -511,6 +489,39 @@ static void run_alone(const mppi_job_t *job)
                          job->wind, job->cost);
 }
 
+/* Worker `idx` asked to run the pool's job, made where it was not yet: whether it was. */
+static int worker_asked(int idx
+#ifdef _WIN32
+                        , DWORD_PTR rest
+#endif
+)
+{
+  mppi_worker_t *w = &pool_workers[idx];
+#ifdef _WIN32
+  const int made = ensure_worker(idx, rest);
+
+  if (made != 0)
+  {
+    __atomic_store_n(&w->state, 1, __ATOMIC_SEQ_CST);
+    if (__atomic_load_n(&w->parked, __ATOMIC_SEQ_CST) != 0)
+    {
+      (void)SetEvent(w->asked);
+    }
+  }
+#else
+  const int made = ensure_worker(idx);
+
+  if (made != 0)
+  {
+    (void)pthread_mutex_lock(&w->lock);
+    __atomic_store_n(&w->state, 1, __ATOMIC_RELEASE);
+    (void)pthread_cond_signal(&w->turn);
+    (void)pthread_mutex_unlock(&w->lock);
+  }
+#endif
+  return made;
+}
+
 /* The first `total` - 1 workers asked to run the pool's job beside this thread: how many were. */
 static int workers_asked(int total
 #ifdef _WIN32
@@ -520,30 +531,12 @@ static int workers_asked(int total
 {
   int launched = 0;
 
-  for (int idx = 0; idx < (total - 1); idx++)
+#ifdef _WIN32
+  while ((launched < (total - 1)) && (worker_asked(launched, rest) != 0))
+#else
+  while ((launched < (total - 1)) && (worker_asked(launched) != 0))
+#endif
   {
-    mppi_worker_t *w = &pool_workers[idx];
-
-#ifdef _WIN32
-    if (!ensure_worker(idx, rest))
-#else
-    if (!ensure_worker(idx))
-#endif
-    {
-      break;
-    }
-#ifdef _WIN32
-    __atomic_store_n(&w->state, 1, __ATOMIC_SEQ_CST);
-    if (__atomic_load_n(&w->parked, __ATOMIC_SEQ_CST) != 0)
-    {
-      (void)SetEvent(w->asked);
-    }
-#else
-    (void)pthread_mutex_lock(&w->lock);
-    __atomic_store_n(&w->state, 1, __ATOMIC_RELEASE);
-    (void)pthread_cond_signal(&w->turn);
-    (void)pthread_mutex_unlock(&w->lock);
-#endif
     launched++;
   }
   return launched;

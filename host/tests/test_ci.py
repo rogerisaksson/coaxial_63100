@@ -165,14 +165,16 @@ def test_a_table_laid_keeps_what_was_not_run(report):
 def test_a_batch_fits_whose_host_it_is(report):
     """`tools.dev.background` and `machine_detector.chosen` on hosts laid here: a CI runner is nobody's desk -
     nothing kept, its cores a width and its every thread another, the one that does most work taken as
-    measured; a desk keeps its user a third of its cores, four at most and two at least."""
+    measured; a desk keeps its user a third of its cores, four at most and two at least, and fills four fifths of its
+    threads, none of the kept cores'."""
     from tools.dev import background as b, machine_detector as m
     told = [b.runner(e) for e in ({'CI': 'true'}, {'CI': 'True'}, {'CI': '1'}, {}, {'CI': 'false'}, {'CI': ''})]
     report.check("a runner: CI true in a job's environment; a desk: unset, empty or false",
                  told == [True, True, True, False, False, False], told)
     desks = [(b.kept(cores, False), b.widths(cores, 2 * cores, False)) for cores in (2, 4, 8, 12, 32)]
     report.check('a desk keeps its user a third of its cores, four at most, two at least: one of 2, 2 of 4 and of 8, 4 of 12 '
-                 'and of 32', desks == [(1, (1,)), (2, (2,)), (2, (6,)), (4, (8,)), (4, (28,))], desks)
+                 'and of 32; its batch four fifths of the threads, or those left', desks == [
+                     (1, (2,)), (2, (4,)), (2, (12,)), (4, (16,)), (4, (51,))], desks)
     runners = [(b.kept(cores, True), b.widths(cores, threads, True)) for cores, threads in ((2, 4), (4, 4), (32, 64))]
     report.check('a runner keeps none: its cores a width, its every thread another where it has more',
                  runners == [(0, (2, 4)), (0, (4,)), (0, (32, 64))], runners)

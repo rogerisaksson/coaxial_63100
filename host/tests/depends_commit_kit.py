@@ -1,4 +1,4 @@
-"""The ledger's commit held: a job booked at what its runs held, a reserve of the host's size, a floor kept."""
+"""The ledger's commit and width: jobs booked at what their runs held, a reserve, a floor kept."""
 import os
 import sys
 import tempfile
@@ -19,16 +19,86 @@ def _check_the_reserve_is_the_hosts(report):
 
 def _check_a_job_is_booked_at_what_it_held(report):
     """A job's booking is the most its last runs held (`bookings.peaked`, `learned`) where that is more than it asks,
-    never less: booked flat, a suite of 3 GB was let in as 0.3; a booking its author measured stands."""
+    less where that many say so: booked flat, a suite of 3 GB was let in as 0.3, a shard of 0.1 as its suite's 5.5."""
     from tools.dev import bookings, focus
     with tempfile.TemporaryDirectory() as folder:
         for gb in (0.2, 3.1, 2.9, 0.4, 0.5, 0.6):
             bookings.peaked('heavy', gb, folder)
         bookings.peaked('light', 0.12, folder)
-        jobs = [focus.Job('heavy', [], 0.3), focus.Job('light', [], 1.8), focus.Job('new', [], 0.3)]
+        for _ in range(bookings.KEPT):
+            bookings.peaked('shard', 0.12, folder)
+        jobs = [focus.Job('heavy', [], 0.3), focus.Job('light', [], 1.8), focus.Job('shard', [], 5.5), focus.Job('new', [], 0.3)]
         got = [job.gb for job in bookings.learned(jobs, folder)]
-    report.check('a job is booked at the most its last five runs held where that is more than it asks, never less; '
-                 'a new one as given', got == [3.1, 1.8, 0.3] and bookings.KEPT == 5, got)
+    report.check('a job is booked at the most its last five runs held where that is more than it asks, or where all '
+                 'five say less; a new one as given', got == [3.1, 1.8, 0.12, 0.3] and bookings.KEPT == 5, got)
+
+
+def _check_a_tree_is_its_own(report):
+    """`census.Snapshot.tree`: a process older than the one whose number it names as its parent is another's."""
+    from tools.dev import census
+    snap = census.Snapshot()
+    snap.parents = {10: 1, 11: 10, 12: 10, 13: 12, 14: 11}
+    snap.kids.clear()
+    for pid, parent in snap.parents.items():
+        snap.kids[parent].append(pid)
+    snap.began = {10: 100.0, 11: 101.0, 12: 50.0, 13: 60.0, 14: None}
+    got = snap.tree([10])
+    report.check("a number used again brings no one else's processes: none is weighed with the job; one untold stays",
+                 got == {10, 11, 14}, got)
+
+
+def _check_jobs_peak_apart(report):
+    """`bookings.owed_gb`: what running jobs may still take together - the young whole, the old as peaks apart."""
+    from tools.dev import bookings
+    old, young = [(3.0, 60.0), (4.0, 90.0)], [(3.0, 1.0), (4.0, 2.0)]
+    got = [bookings.owed_gb(told, 20.0) for told in ([], old, young, old + young)]
+    report.check('old jobs owe the root of their squares, young ones their sum, both both', got == [0.0, 5.0, 7.0, 12.0], got)
+
+
+def _check_containers_share_their_engine(report):
+    """`bookings.tally`: what containers may still take is their bookings less what the engine's machine holds."""
+    from tools.dev import bookings, census
+    read, held = census.Snapshot.held_gb, []
+    with tempfile.TemporaryDirectory() as folder:
+        for k in range(3):
+            bookings.booked(os.path.join(folder, '%d-linux-r%d' % (os.getpid(), k)), 2.5, None, os.getpid(), 2)
+        try:
+            for gb in (0.0, 5.0, 20.0):
+                census.Snapshot.held_gb = lambda _self, _pids, gb=gb: (gb, gb)
+                held.append(bookings.tally(folder)[1])
+        finally:
+            census.Snapshot.held_gb = read
+    report.check('three of 2.5 GB owe 7.5 on an empty engine, 2.5 where it holds 5, none where it holds 20',
+                 held == [7.5, 2.5, 0.0], held)
+
+
+def _check_the_width_is_what_is_busy(report):
+    """`tools.dev.load`: the processes counted up to the cores, the threads measured busy past them."""
+    from tools.dev import load
+    clock, idle = iter((0.0, 1.0, 4.0, 5.0)), iter((0.0, 40.0, 160.0, 160.0))
+    told = load.Load(64, lambda: next(idle), lambda: next(clock))
+    got = [told.busy() for _ in range(4)]
+    report.check('none till a look is old enough, then what was not idle since it', got == [None, None, 24.0, 34.0], got)
+    cases = [load.taken(*case) for case in ((20, 5, 60.0, 28), (40, 2, 12.5, 28), (40, 3, 44.2, 28), (40, 3, None, 28))]
+    report.check("the cores are the relays' by count whatever is busy; past them, what is busy and the young; unmeasured, the count",
+                 cases == [20, 28, 48, 40], cases)
+
+
+def _check_the_settings_turn(report):
+    """`tools.dev.tuned`: set from outside, read at the next ask, held between their limits, all or none, reset."""
+    from tools.dev import tuned
+    with tempfile.TemporaryDirectory() as folder:
+        own = tuned.value(tuned.RESERVE_KEY, tuned.RESERVE, folder)
+        wrong = [tuned.put(words, 56, folder) for words in (
+            ['width=57'], ['reserve=0.01'], ['young=5', 'speed=9'], ['width=many'])]
+        none, right = tuned.held(folder), tuned.put(['width=54', 'reserve=0.08'], 56, folder)
+        got = [tuned.value(k, 0, folder) for k in (tuned.WIDTH_KEY, tuned.RESERVE_KEY, tuned.YOUNG_KEY)]
+        told = tuned.said(folder)
+        tuned.put([tuned.RESET], 56, folder)
+        after = tuned.held(folder), tuned.said(folder), os.listdir(folder)
+    report.check('past a limit, unknown or no number: refused, nothing set', all(wrong) and none == {}, (wrong, none))
+    report.check('set, each read back and said; reset, each its own', own == tuned.RESERVE and right == '' and
+                 got == [54, 0.08, 0] and 'width=54' in told and after == ({}, '', []), (got, told, after))
 
 
 def _check_a_run_is_weighed(report):
@@ -91,5 +161,10 @@ def test_the_ledger_holds_the_machines_commit(report):
     _check_the_reserve_is_the_hosts(report)
     _check_the_machine_is_read_by_threads_at_once(report)
     _check_a_job_is_booked_at_what_it_held(report)
+    _check_a_tree_is_its_own(report)
+    _check_jobs_peak_apart(report)
+    _check_containers_share_their_engine(report)
+    _check_the_width_is_what_is_busy(report)
+    _check_the_settings_turn(report)
     _check_a_run_is_weighed(report)
     _check_the_floor_is_kept(report)

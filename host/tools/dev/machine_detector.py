@@ -140,7 +140,7 @@ def processor():
 def host(width=None):
     """This host as a run finds it: whose it is - a CI runner or a desk (`background.runner`) -, its physical
     cores, its threads, its processor and its system, and its pace at the relay's width: `width` where told,
-    else of the widths its batch may run at (`background.widths`: a desk's cores less those kept; a runner's
+    else of the widths its batch may run at (`background.widths`: a desk's share of its threads; a runner's
     cores and its every thread) the one that does most work (`chosen`), each measured (`paces`)."""
     cores = physical_cores()
     paces = {wide: paced(wide) for wide in ((width,) if width else background.widths())}
