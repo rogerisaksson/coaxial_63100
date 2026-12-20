@@ -39,27 +39,7 @@ _SOLVER = tuple(os.path.join(HERE, 'solver', m + '.py') for m in ('drivetrain', 
 #: ... and a craft's own, its air's under solver/ and its airframe's under aircraft/; the library's tables that are no part's.
 _AERO, _SOLVED = 'aero.py', 'solved.py'
 _MATERIALS, _CONTROL, _WORLD = 'materials.toml', 'control.toml', 'world.toml'
-#: Classification schema following the gynoid_<morphology>_<scale> convention:
-#: - gynoid_ectomorph_petite: Small-framed and fine-boned (waif/gamine, < 165 cm); yields an
-#:   extremely low limb moment of inertia, but minimal joint volume forces tendon-driven
-#:   architectures or low-torque actuators (the Ava archetype).
-#: - gynoid_ectomorph_tall: Slender, statuesque column form (> 175 cm); long lever arms provide
-#:   extended reach but demand high structural flexural rigidity and strictly minimized distal
-#:   mass at the knees and ankles.
-#: - gynoid_mesomorph_medium: Anthropometric standard (160-168 cm); a pragmatic compromise
-#:   between statistical human proportions and sufficient internal/external envelope so the
-#:   structural chassis is robust rather than overly fragile,
-#:   accommodating all structural 3D prints, actuators, harmonic drives, battery packs, TPU
-#:   gel pads, and clothing (165 cm, 55.0 kg, 24 cm sole in machine.body.figure).
-#: - gynoid_hourglass_full: Hyper-gynoid geometry (WHR <= 0.70); introduces a severe structural
-#:   bottleneck for power buses and spinal actuators at the waist, while offering generous
-#:   packaging volume for cells and high-torque hip actuators in the pelvis and thorax.
-#: - gynoid_athletic_heavy: High-dynamic, muscular profile; expanded thigh, gluteal, and shoulder
-#:   envelopes dictated by high-torque-density QDD actuators, structural stiffness under impact
-#:   loads, and thermal dissipation requirements.
-#: - gynoid_skeletal_ultralight: Hollowed truss or exoskeleton chassis stripped of synthetic soft
-#:   tissue; reduces feminine cues strictly to pelvic geometry, Q-angle, and lumbar lordosis to
-#:   minimize total system mass.
+#: A build's name is gynoid_<morphology>_<scale>, each class told in lisp/humanoid/gynoid_mesomorph_medium.lisp.
 #: The base humanoid spec extended by variants (`extends`), the coaxial build, the robot's own build - the
 #: committed C model's (`tools/cores/model.py`), the coaxial one -, and the robot this process builds (`COAXIAL_ROBOT`).
 BASE = 'gynoid_mesomorph_medium'
@@ -190,39 +170,33 @@ def body_sources(name=ROBOT):
     return robot_sources(name) + hose_srcs + py
 
 
-def compiled(key: str, paths, builder) -> dict[str, Any]:
-    """Load compiled parameterization `key` from `.cache/compiled/<key>.json`, or run `builder()` on
-    first run or whenever any source file in `paths` changes (by stat signature + SHA-256 digest)."""
-    ordered = tuple(sorted({os.path.abspath(p) for p in paths}))
-    sig = tuple((st.st_mtime_ns, st.st_size) for st in (os.stat(p) for p in ordered))
-    mem = COMPILED.get(key)
-    if mem is not None and mem[0] == sig:
-        return mem[1]
+def _digest(paths):
+    """The SHA-256 of the sources `paths`, their names and what they hold."""
     h = hashlib.sha256()
-    for p in ordered:
+    for p in paths:
         h.update(os.path.basename(p).encode('utf-8') + b'\0')
         with open(p, 'rb') as f:
             h.update(f.read())
         h.update(b'\0')
-    digest = h.hexdigest()
-    target = os.path.join(CACHE, key + '.json')
-    if os.path.isfile(target):
-        try:
-            with open(target, encoding='utf-8') as f:
-                saved = json.load(f)
-            if isinstance(saved, dict) and saved.get('digest') == digest:
-                payload = _from_json(saved['payload'])
-                COMPILED[key] = (sig, payload)
-                return payload
-        except (OSError, ValueError, KeyError):
-            pass
-    # as the kept copy reads back, a table's keys in its order: compiled cold, the crafts' weather toured its kinds
-    # in the spec's order and kept, in the alphabet's - the first flight of a tree met another wind than the next
-    kept = _to_json(builder())
-    payload = _from_json(json.loads(json.dumps(kept, sort_keys=True)))
-    if any(p.endswith('.py') and s[0] > START_NS for p, s in zip(ordered, sig)):
-        COMPILED[key] = (sig, payload)
-        return payload
+    return h.hexdigest()
+
+
+def _read_back(target, digest):
+    """(the table kept at `target`,) where it was compiled of sources of this `digest`; () where not."""
+    if not os.path.isfile(target):
+        return ()
+    try:
+        with open(target, encoding='utf-8') as f:
+            saved = json.load(f)
+        if isinstance(saved, dict) and saved.get('digest') == digest:
+            return (_from_json(saved['payload']),)
+    except (OSError, ValueError, KeyError):
+        pass
+    return ()
+
+
+def _keep(key, target, digest, kept):
+    """The table `kept` written at `target` whole: a reader meets the old one or the new; none where the disk refuses."""
     os.makedirs(CACHE, exist_ok=True)
     fd, tmp = tempfile.mkstemp(dir=CACHE, prefix=key + '.', suffix='.tmp')
     try:
@@ -241,6 +215,27 @@ def compiled(key: str, paths, builder) -> dict[str, Any]:
         if os.path.exists(tmp):
             os.unlink(tmp)
         raise
+
+
+def compiled(key: str, paths, builder) -> dict[str, Any]:
+    """Load compiled parameterization `key` from `.cache/compiled/<key>.json`, or run `builder()` on
+    first run or whenever any source file in `paths` changes (by stat signature + SHA-256 digest)."""
+    ordered = tuple(sorted({os.path.abspath(p) for p in paths}))
+    sig = tuple((st.st_mtime_ns, st.st_size) for st in (os.stat(p) for p in ordered))
+    mem = COMPILED.get(key)
+    if mem is not None and mem[0] == sig:
+        return mem[1]
+    digest, target = _digest(ordered), os.path.join(CACHE, key + '.json')
+    back = _read_back(target, digest)
+    if back:
+        COMPILED[key] = (sig, back[0])
+        return back[0]
+    # as the kept copy reads back, a table's keys in its order: compiled cold, the crafts' weather toured its kinds
+    # in the spec's order and kept, in the alphabet's - the first flight of a tree met another wind than the next
+    kept = _to_json(builder())
+    payload = _from_json(json.loads(json.dumps(kept, sort_keys=True)))
+    if not any(p.endswith('.py') and s[0] > START_NS for p, s in zip(ordered, sig)):
+        _keep(key, target, digest, kept)
     COMPILED[key] = (sig, payload)
     return payload
 
@@ -463,6 +458,20 @@ def _celled(name, pack, cells):
     return {**pack, **{'cell_' + k: v for k, v in cells[pack['cell']].items()}}
 
 
+def _extended(raw, path):
+    """(the build `raw`, read at `path`, laid on the one it `extends`, that one's stacks with the motors it swaps)."""
+    base, swap = robot(raw['extends'], os.path.dirname(path)), raw.get('swap', {})
+    stacks = {kind: [swap.get(stack[0], stack[0])] + list(stack[1:]) for kind, stack in base['stacks'].items()}
+    merged = _merged(base, {k: v for k, v in raw.items() if k not in ('extends', 'swap')})
+    if 'linkage' in raw and isinstance(raw['linkage'].get('rods'), dict):
+        for k, v in raw['linkage']['rods'].items():
+            if v is False:
+                merged['linkage']['rods'].pop(k, None)
+            elif isinstance(v, dict) and v.get('bend') is False:
+                merged['linkage']['rods'][k].pop('bend', None)
+    return merged, stacks
+
+
 def robot(name=ROBOT, near: str | None = None) -> dict:
     """A robot's build (`machine/humanoids/<name>.toml` or a `.toml` path): its tables and its `stacks`,
     {kind: [motor, gearbox, inverter]} laid of its `[drives]` (`_stacks`), each part found in the library.
@@ -471,21 +480,8 @@ def robot(name=ROBOT, near: str | None = None) -> dict:
     `[cloth]` dresses in nothing is bare (BARE), laid after those the table names, in the stacks' order."""
     path = _robot_path(name, near)
     raw_b, lib = toml(path), library()
-    own, stacks = raw_b.get('drives', {}), {}
-    if 'extends' in raw_b:
-        base, swap = robot(raw_b['extends'], os.path.dirname(path)), raw_b.get('swap', {})
-        stacks = {kind: [swap.get(stack[0], stack[0])] + list(stack[1:]) for kind, stack in base['stacks'].items()}
-        merged_b = _merged(base, {k: v for k, v in raw_b.items() if k not in ('extends', 'swap')})
-        if 'linkage' in raw_b and isinstance(raw_b['linkage'].get('rods'), dict):
-            for k, v in raw_b['linkage']['rods'].items():
-                if v is False:
-                    merged_b['linkage']['rods'].pop(k, None)
-                elif isinstance(v, dict) and v.get('bend') is False:
-                    merged_b['linkage']['rods'][k].pop('bend', None)
-        build = merged_b
-    else:
-        build = dict(raw_b)
-    build: dict[str, Any] = dict({k: v for k, v in build.items() if k != 'drives'}, stacks=_stacks(stacks, own))
+    laid, stacks = _extended(raw_b, path) if 'extends' in raw_b else (raw_b, {})
+    build: dict[str, Any] = dict({k: v for k, v in laid.items() if k != 'drives'}, stacks=_stacks(stacks, raw_b.get('drives', {})))
     if 'figure' in build:
         fig_d: dict[str, Any] = dict(build['figure'])
         fig_d.setdefault('scale', 1.0)

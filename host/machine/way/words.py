@@ -8,6 +8,7 @@ import math
 import operator
 
 from machine import libm
+from machine.way.seen_floor import ditch_grid, seen_grid
 from machine.way.tour import STOP
 from machine.way.steer import steer, tell
 
@@ -102,40 +103,6 @@ def glimpsed(g, sc, at, er=None):
 #: The robot's heading docked off the dock's normal, by errand: through the door; its back to a seat, the
 #: rest.
 _FACES = {'exit_door': math.pi}
-
-
-def seen_grid(g):
-    """Observed `(nx, nz)` floor grid (`1.0` seen, `0.0` unseen) under stereo `eyes`, else `None`."""
-    keep = g.get('keep') if g.get('eyes') else None
-    m = getattr(keep, 'map', None) if keep is not None else None
-    if m is None or getattr(m, 'looks', 0) <= 0:
-        return None
-    cached = g.get('_seen_grid')
-    if cached is not None and cached[0] is m and cached[1] == m.looks:
-        return cached[2]
-    grid = ((m.hits > 0).any(axis=1) | (m.free > 0).any(axis=1)).astype(float)
-    g['_seen_grid'] = (m, m.looks, grid)
-    return grid
-
-
-def ditch_grid(g):
-    """Verified `(nx, nz)` bool negative-obstacle ditch grid (`mean_y < floor + ditch-depth-m`), else `None`."""
-    keep = g.get('keep') if g.get('eyes') else None
-    m = getattr(keep, 'map', None) if keep is not None else None
-    low_n = getattr(keep, 'low_n', None) if keep is not None else None
-    low_y = getattr(keep, 'low_y', None) if keep is not None else None
-    if m is None or low_n is None or low_y is None or getattr(m, 'looks', 0) <= 0:
-        return None
-    cached = g.get('_ditch_grid')
-    if cached is not None and cached[0] is m and cached[1] == m.looks:
-        return cached[2]
-    from machine.eyes import voxels
-    from machine.way import furniture, obstacles
-    ditch_m = float(obstacles.laws()['obstacle-boxes']['ditch-depth-m'])
-    hits = (low_n >= 2 * voxels.HITS) & (low_y < (furniture.floor(g) + ditch_m) * low_n)
-    grid = hits if bool(hits.any()) else None
-    g['_ditch_grid'] = (m, m.looks, grid)
-    return grid
 
 
 def asked(g, e, kind, to=None, passed=0.0, way=(), dock=None, *, crowd_dirty=False):
@@ -300,6 +267,12 @@ def refreshed(g, er):
     if kept is not None and kept[0] == state and kept[3] is suite and (
             kept[2] is things or (len(kept[1]) == len(things) and all(map(operator.is_, kept[1], things)))):
         return
+    _relaid(g, er, things, suite, state)
+
+
+def _relaid(g, er, things, suite, state):
+    """The robot's dock laid anew on its thing among `things`, where that is still there and as high; `state` the dock
+    as it stood, kept as settled on them where not."""
     figure, voxels, se2, stride, seated, affordance, dock, furniture, peek = _refreshing()
     box = furniture.nearest(g, er['kind'], (er['x_dock'], er['z_dock']), thing=er.get('thing'))[6]
     if box is None or affordance.distance(box, (er['x_dock'], er['z_dock'])) > stride.STRIDE_M:

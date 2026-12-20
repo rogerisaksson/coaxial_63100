@@ -45,6 +45,7 @@ Findings: [sight](../findings/sight.md), [errands](../findings/errands.md),
 | way/planner | the robot's wayfinder apart (`python -m machine.way.planner`): a dock or a plan the robot stands for answered at once, a watch of the way left LATENCY_S on, a new ask letting the one in flight go; as the camera's map is |
 | way/errand | the robot's errands: told a verb, the robot walks to the verb's thing among the others, docks and plays the stunt |
 | way/words | the errand's words: the thing the robot goes to, what the planner is asked, what each phase tells the robot |
+| way/seen_floor | the floor as the robot's eyes have it: the cells seen, the ditches verified under it |
 | way/steer | the errand's words to the robot: a word told once (`tell`); a turn in place toward the way while off the way, held till aligned, then the racing line's arcs within the corridor's slack (`steer`); a curve bowed round the corners of other furniture ahead (`swirl`) |
 | way/cocoon | the robot's braking cocoon on the keys: a stop short of a thing as a let-go key stops the robot |
 | way/tour | the tour (STEPS): the robot's scenes one after another, each step a scene laid and a twist, a verb, a push or a look sent at the step's seconds, as an agent commands the robot; an operator's prompt compiled to the robot's commands (`compile_prompt`) |
