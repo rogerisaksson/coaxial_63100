@@ -4,8 +4,8 @@
     path = verified.stamped(args, tree_at, suites, sizes, crashed)   # run_tests: a whole run's tally kept
     lines = verified.noticed(tree_id, base)          # pre_commit: what the tree's relays say of CI, a line each
 
-A relay of every offline suite (no --file, no --part) - or of the arch job's suites (gate.yml's own list) in an
-arm64 container - keeps each suite's tally by the tree it ran (the index with every tracked change laid on it:
+A relay of every offline suite (no --file, no --part) - or of the suites the gate holds on the C's other targets every run (spread.PARITY)
+in an arm64 container - keeps each suite's tally by the tree it ran (the index with every tracked change laid on it:
 what a commit of them holds) and its kind (`linux`, `sve2`, the host's), beside the repository's git: every
 worktree's relays count for every other. The pre-commit tells, and holds nothing back, where the committed tree has
 no whole relay in the Linux container (nor in sve2 where it touches C) - it can break on CI -, or where one is
@@ -26,15 +26,18 @@ import sys
 import tempfile
 import time
 
+from tools.dev import spread
 from tools.dev.suites import ROOT
 
 #: A suite's tally in a relay's summary or a gate's tail; a crash counts as this many failed checks.
 TALLY = re.compile(r'^(test_\w+\.py)\s+(?:(\d+) passed, (\d+) failed|CRASHED)', re.M)
 CRASH = 10 ** 9
-#: The files a commit may touch that the arch job's suites hold on another processor: the robot's C and its flags.
+#: The files a commit may touch that the parity suites hold on another processor: the robot's C and its flags.
 C_FILES = re.compile(r'\.[ch]$|tools/cores/build\.py$')
-#: The containers whose run of the arch job's suites is their kind's whole relay.
+#: The containers whose run of the parity suites is their kind's whole relay.
 ARM = ('sve2', 'sme2', 'arm64')
+#: A gate's comments, each from its first line on: the job whose log's tail it holds, and where that ran.
+TOLD = re.compile(r'^CI (\w+) \(([\w-]+).*?(?=^CI \w+ \(|\Z)', re.M | re.S)
 #: What a notice ends on.
 MAY = ' - it can break on CI'
 #: The relay, in host/tools/dev; a stamp's name, its tree and its kind; a run's log, its tree and its name.
@@ -74,22 +77,14 @@ def kind(args):
     return args.container if getattr(args, 'container', None) else 'host-' + platform.system().lower()
 
 
-def arch_suites():
-    """The arch job's suites, gate.yml's own list."""
-    from tools.dev import ci
-    text = (ROOT.parent / '.github' / 'workflows' / ci.WORKFLOW).read_text(encoding='utf-8')
-    job = re.search(r'^  arch:\n(.*?)(?=^  [\w-]+:\n|\Z)', text, re.M | re.S)
-    return tuple(re.findall(r'--file (test_\w+\.py)', job.group(1))) if job else ()
-
-
 def whole(args, suites, sizes, crashed):
-    """Whether a relay ran its kind's whole: every offline suite, or the arch job's in an arm64 container - each to
+    """Whether a relay ran its kind's whole: every offline suite, or the parity suites in an arm64 container - each to
     a tally or a crash."""
-    if not getattr(args, 'offline', False) or getattr(args, 'part', None):
+    if not getattr(args, 'offline', False) or getattr(args, 'part', None) or getattr(args, 'on', None):
         return False
     files = list(getattr(args, 'file', None) or ())
     if files and (any(':' in f for f in files) or getattr(args, 'container', None) not in ARM
-                  or set(files) != set(arch_suites())):
+                  or set(files) != set(spread.PARITY)):
         return False
     return all(s in sizes or s in crashed for s in suites)
 
@@ -124,6 +119,13 @@ def tallies(tail):
     return out
 
 
+def held_to(tail, kind):
+    """The tails of the gate's `tail` a relay of `kind` is held to: the reference's jobs in the Linux container, the
+    arm64 machines' in an arm64 one - a suite red on macOS alone is no red of theirs; none for the host's own."""
+    ours = ('arch', spread.ARM64) if kind in ARM else ('host', None) if kind == 'linux' else None
+    return ours and ''.join(m.group(0) for m in TOLD.finditer(tail) if m.group(1) == ours[0] and ours[1] in (None, m.group(2)))
+
+
 def red_of(stamp):
     """{suite: failed checks, CRASH crashed} of the suites red in `stamp`."""
     got = {name: t[1] for name, t in stamp['suites'].items() if t[1]}
@@ -149,12 +151,13 @@ def judged(stamp, gate, base):
     return out
 
 
-def notices(have, kinds, gate, bases):
+def notices(have, kinds, gates, bases):
     """[notice] of a tree's stamps `have` ({kind: stamp}) where it needs whole relays of `kinds`: each missing, each
-    stamp redder than the gate `gate` (the host's held to its base alone) or its base's stamp in `bases`."""
+    stamp redder than the gate's machines of its kind (`gates`: {kind: {suite: failed}}, none of the host's: held to
+    its base alone) or its base's stamp in `bases`."""
     out = ['no whole relay of this tree in %s (run_tests.py --verify)%s' % (k, MAY) for k in kinds if k not in have]
     for k, stamp in sorted(have.items()):
-        redder = judged(stamp, None if k.startswith('host-') else gate, bases.get(k))
+        redder = judged(stamp, gates.get(k), bases.get(k))
         if redder:
             out.append('this tree\'s %s relay is redder than before: %s%s' % (k, '; '.join(redder), MAY))
     return out
@@ -174,9 +177,10 @@ def noticed(tree_id, base='HEAD'):
     have = stamps(tree_id)
     bases = stamps(_git('rev-parse', '%s^{tree}' % base)) if base else {}
     last = ci.last()
-    gate = None if last is None else (tallies(last[1]) if last[1] else
-                                      {name: 0 for k in have.values() for name in k['suites']})
-    return notices(have, needed(tree_id, base), gate, bases)
+    tails = {} if last is None else {kind: held_to(last[1], kind) for kind in have}
+    gates = {kind: tallies(tail) if last and last[1] else dict.fromkeys(have[kind]['suites'], 0)
+             for kind, tail in tails.items() if tail is not None}
+    return notices(have, needed(tree_id, base), gates, bases)
 
 
 def _begun(name, cmd, log):
@@ -216,12 +220,12 @@ def _ended(proc, out):
 
 def verify(argv=None):
     """The relays a commit of the working copy needs, side by side - the whole here and in the Linux container, the
-    arch job's suites in sve2 where it touches C -, each kept; then what they say of CI."""
+    parity suites in sve2 where it touches C -, each kept; then what they say of CI."""
     tree_id, base = tree(), _git('merge-base', 'HEAD', 'origin/main') or 'HEAD'
     relay = [sys.executable, '-X', 'utf8', str(ROOT / 'tools' / 'dev' / RUN_TESTS), '--offline', '--measure']
     runs = {'host': relay, 'linux': relay + ['--container']}
     if 'sve2' in needed(tree_id, base):
-        runs['sve2'] = relay + ['--container', 'sve2'] + [w for s in arch_suites() for w in ('--file', s)]
+        runs['sve2'] = relay + ['--container', 'sve2'] + [w for s in spread.PARITY for w in ('--file', s)]
     logs = folder() / 'logs'
     logs.mkdir(parents=True, exist_ok=True)
     started = {}

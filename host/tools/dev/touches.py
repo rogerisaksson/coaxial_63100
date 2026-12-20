@@ -8,7 +8,7 @@ from tools.dev.suites_named import (AEROBAT, AERO_CORE, ATLAS, BENCH, BOARD_MEM,
                                     NATIVE_SYSID, OLLAMA_LINK, OLLAMA_RUNNER, ORTHO, PAINT, PARITY, PLACED, PLATFORM,
                                     PORTED, QUAD_STREAMS, QUICK, REGISTRY, RENDER, REPLAYS, SCENARIOS, SE3_CORE,
                                     SE3_GRIP, SENSORLESS, SERVO_CORE, SETUP, SHIELD, SHTP_CORE, SIGHT, SIMULATED, SMART,
-                                    STICTION, STRUCTURE, TERMS, THERMAL_APP, THERMAL_CORE, TICK, TUNE, VECTORIZED,
+                                    SPREAD, STICTION, STRUCTURE, TERMS, THERMAL_APP, THERMAL_CORE, TICK, TUNE, VECTORIZED,
                                     VERIFIED, VIEWS_FLOOR, VIEWS_HUMANOID, VIEWS_KEYS, WAYFINDER, WBC, WBC_CORE, WIRE,
                                     WORKFLOW, WORLD_CORE, WRENCH)
 from tools.dev.touches_cores import CORES
@@ -260,8 +260,8 @@ TOUCHES = (
     # A commit told of its tree's whole relays: the relay keeps them, the pre-commit reads them (test_verified).
     ('host/tools/dev/verified.py',             (VERIFIED, STRUCTURE)),
     # The jobs' inputs from outside, pinned and kept (test_workflow holds the table to its fetcher).
-    ('.github/',                               (WORKFLOW, CI, VERIFIED, STRUCTURE)),
-    ('host/tools/dev/machine_detector.py',     (CI, WORKFLOW, STRUCTURE)),
+    ('.github/',                               (WORKFLOW, SPREAD, CI, VERIFIED, STRUCTURE)),
+    ('host/tools/dev/machine_detector.py',     (CI, WORKFLOW, SPREAD, STRUCTURE)),
     # The relay: its jobs' admission and cores (test_ci_ledger), a job sent its emulator's (test_placed).
     ('host/tools/dev/focus.py',                (CI, CI_LEDGER, PLACED, PLATFORM, STRUCTURE)),
     ('host/tools/dev/bookings.py',             (CI, CI_LEDGER, CONTAINER_RELAY, PLACED, STRUCTURE)),
@@ -273,7 +273,9 @@ TOUCHES = (
     # The desk's own service: the wheel's app lowered while neither it nor a game is in front.
     ('host/tools/dev/foreground.py',           (DESK, STRUCTURE)),
     ('host/tools/dev/linux',                   (WORKFLOW, CONTAINER_RELAY, STRUCTURE)),
-    ('host/tools/dev/workflow.py',             (WORKFLOW, STRUCTURE)),
+    ('host/tools/dev/workflow.py',             (WORKFLOW, SPREAD, STRUCTURE)),
+    # Which platform of the gate each suite runs on at a seed, and those it does not run on yet.
+    ('host/tools/dev/spread',                  (SPREAD, VERIFIED, STRUCTURE)),
     # The relay's choice of suites, the path map and the tiers: test_smart holds them.
     ('host/tools/dev/scope.py',                OLLAMA + (SMART,)),
     ('host/tools/dev/suites',                  OLLAMA + (SMART,)),

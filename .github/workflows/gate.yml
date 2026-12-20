@@ -1,9 +1,11 @@
 # The gate, one run a push, laid out over the machines GitHub runs at once - twenty for a public repository; the
-# rest queue - by its first job, workflow (host/tools/dev/workflow.py): the firmware's presets a machine each, the robot's C
-# targets a machine each, and the host's offline suites over what is left, in parts of equal work a Python
-# (tests/work.json: run_tests.py --part k/n, machine_detector.parts) - sixteen runners of the twenty, two Pythons
-# of eight parts. Asked by hand, the machines and each target's list are the inputs': fewer machines, fewer parts;
-# or a measure instead of cuts (`measure`: every suite to its end, the log the runner's measure of each suite's
+# rest queue - by its first job, workflow (host/tools/dev/workflow.py): the firmware's presets a machine each, and the
+# host's offline suites over what is left, in parts of equal work (run_tests.py --part k/n, machine_detector.parts).
+# Every run holds every suite on x86-64 Linux, the reference (`host`), and a second time on the other Python where its
+# turn is (`arch`): arm64 Linux, arm64 macOS, and the robot's C's parity suites on SVE2 and AVX-512 each time
+# (host/tools/dev/spread.py). The turn follows from the run's seed, its number: the same seed lays the same run, by
+# hand too (`seed`). Asked by hand with fewer machines, fewer parts;
+# or a measure instead of cuts (`measure`: every suite to its end, the log each runner's measure of each suite's
 # work, laid by machine_detector.py --keep --tail); or a probe in place of the gate (`probe`: a suite run again
 # and again on a runner, side by side, its reds counted and a red run's tail kept:
 # gh workflow run gate.yml --ref BRANCH -f probe=test_native.py -f runner=ubuntu-24.04-arm).
@@ -19,14 +21,18 @@ on:
         description: machines at once (GitHub runs 20 for a public repository); the workflow job's defaults where empty
         default: ''
       pythons:
-        description: the host's Pythons, a part each of what is left; the workflow job's default where empty
+        description: the host's Pythons, the reference on one and the other platforms on the next; the workflow job's default where empty
         default: ''
       presets:
         description: the firmware's presets, a machine each; the workflow job's default where empty
         default: ''
-      isas:
-        description: the robot's C targets held on their runners, a machine each; the workflow job's default where empty
+      seed:
+        description: whose turn it is on which platform (host/tools/dev/spread.py); the run's number where empty
         default: ''
+      carry:
+        description: keep the robot's C this run builds for the runs after, as a push to main does
+        type: boolean
+        default: false
       measure:
         description: every suite to its end, none cut - the runner's measure
         type: boolean
@@ -37,10 +43,10 @@ on:
       runner:
         description: the runner it is probed on
         type: choice
-        options: [ubuntu-24.04-arm, ubuntu-latest]
+        options: [ubuntu-24.04-arm, ubuntu-latest, macos-latest]
         default: ubuntu-24.04-arm
       isa:
-        description: the robot's cores' target probed (COAXIAL_ISA); none - the gate's, sve2 on an Arm
+        description: the robot's cores' target probed (COAXIAL_ISA); none - the gate's, sve2 on an arm64 Linux, its own sets on a Mac
         default: ''
       jobs:
         description: runners side by side probing
@@ -66,44 +72,46 @@ permissions:
   contents: write        # the failure steps post the log tail as a commit comment
 
 jobs:
-  # The workflow laid out: the machines and each target's list - the inputs' where asked by hand, else these
-  # defaults, the one place they are stated (tools/dev/linux.py, pre_commit.py, readme.py and setup/machine.ps1
-  # read the Pythons here) -, handed out by workflow.py as the matrices below.
+  # The workflow laid out: the machines - the inputs' where asked by hand, else these defaults, the one place they are
+  # stated (tools/dev/linux.py, pre_commit.py, readme.py and setup/machine.ps1 read the Pythons here) - handed out by
+  # workflow.py as the matrices below, which suites run where in this job's summary.
   workflow:
     runs-on: ubuntu-latest
     env:
       MACHINES: ${{ inputs.machines || '20' }}
       PYTHONS: ${{ inputs.pythons || '3.12 3.14' }}   # the declared floor, and the one it is developed on
       PRESETS: ${{ inputs.presets || 'Debug Release' }}
-      ISAS: ${{ inputs.isas || 'sve2 avx512' }}
+      SEED: ${{ inputs.seed || github.run_number }}
+      CARRY: ${{ (github.event_name == 'push' || inputs.carry) && 'true' || '' }}
       PROBE_JOBS: ${{ inputs.jobs || '0' }}
     outputs:
-      pythons: ${{ steps.laid.outputs.pythons }}
       presets: ${{ steps.laid.outputs.presets }}
+      host: ${{ steps.laid.outputs.host }}
       arch: ${{ steps.laid.outputs.arch }}
-      parts: ${{ steps.laid.outputs.parts }}
-      n: ${{ steps.laid.outputs.n }}
+      seed: ${{ steps.laid.outputs.seed }}
+      carry: ${{ steps.laid.outputs.carry }}
       probe: ${{ steps.laid.outputs.probe }}
     steps:
       - uses: actions/checkout@v7
       - id: laid
         run: |
-          python3 host/tools/dev/workflow.py "$MACHINES" "$PYTHONS" "$PRESETS" "$ISAS" >> "$GITHUB_OUTPUT"
+          python3 host/tools/dev/workflow.py "$MACHINES" "$PYTHONS" "$PRESETS" "$SEED" "$CARRY" >> "$GITHUB_OUTPUT"
           echo "probe=$(python3 -c 'import json, os; print(json.dumps(list(range(1, int(os.environ["PROBE_JOBS"]) + 1))))')" >> "$GITHUB_OUTPUT"
 
   # The offline gate: the suites that need no board, no ollama daemon and no bench - the same set
-  # `run_tests.py --offline` has always named - in the workflow's parts of equal work (tests/work.json, the heaviest
-  # first into the lightest part: machine_detector.parts), a Python each. Every part reports: with fail-fast the
-  # first red cancelled the other Python's job and its verdict went unseen for weeks.
+  # `run_tests.py --offline` has always named - every one, every run, on the reference: x86-64 Linux, the robot's C for
+  # AVX2 -, in the workflow's parts of equal work (tests/runner.json, the heaviest first into the lightest part:
+  # machine_detector.parts). Every part reports: with fail-fast the first red cancelled the others and their verdict
+  # went unseen for weeks.
   host:
+    name: host (x86-64, ${{ matrix.python }}, ${{ matrix.part }}/${{ matrix.n }})
     if: ${{ !inputs.probe }}
     needs: workflow
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
       matrix:
-        python: ${{ fromJSON(needs.workflow.outputs.pythons) }}
-        part: ${{ fromJSON(needs.workflow.outputs.parts) }}
+        include: ${{ fromJSON(needs.workflow.outputs.host) }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -122,30 +130,43 @@ jobs:
           requirements: host/requirements.txt
           constraints: host/constraints.txt     # one version a distribution, as on the desk and in the Linux containers
           editable: host
+      # The robot's C as the newest push to main built it on this kind of machine (host/tools/dev/carried.py): a
+      # library is named by its sources' digest, so what this tree changed is built and the rest taken.
+      - id: carried
+        working-directory: host
+        run: echo "key=$(python tools/dev/carried.py key)-avx2-py${{ matrix.python }}" >> "$GITHUB_OUTPUT"
+      - uses: actions/cache/restore@v6
+        with:
+          path: build/hosttest
+          key: ${{ steps.carried.outputs.key }}-${{ github.run_id }}
+          restore-keys: ${{ steps.carried.outputs.key }}-
       # numpy's AVX2 paths on every runner, as on the desk and the EPYC 7763: on AVX-512 (Xeon 8370C/8573C,
       # EPYC 9V45/9V74) numpy sent tan, asin, acos, atan2, exp and log to SVML, a last bit apart from the libm
       # the robot's C calls, and its wrench magnified it past the robot's twins' bounds (5.33e-05 N m of
       # tau at test_tick's pass 2298); OpenBLAS's kernel its C takes as numpy does (wbc_dot,
       # wbc_matmul) - forced, it crashed Zen 4/5. The robot's C built for AVX2 on every runner too (x86-64-v3,
       # tools/cores/build.py's TARGETS): one code for all.
-      - run: python tools/dev/run_tests.py --offline --part ${{ matrix.part }}/${{ needs.workflow.outputs.n }} ${{ inputs.measure && '--measure' || '' }} 2>&1 | tee run.log; exit ${PIPESTATUS[0]}
+      - run: python tools/dev/run_tests.py --offline --on x86-64 --seed ${{ needs.workflow.outputs.seed }} --part ${{ matrix.part }}/${{ matrix.n }} ${{ inputs.measure && '--measure' || '' }} 2>&1 | tee run.log; exit ${PIPESTATUS[0]}
         shell: bash
         working-directory: host
         env:
           MUJOCO_GL: egl
           NPY_DISABLE_CPU_FEATURES: X86_V4 AVX512_ICL AVX512_SPR
           COAXIAL_ISA: avx2
-      # A red run must be readable without the Actions UI: the tail of the
-      # runner's own output lands as a commit comment, public like the repo.
+      - if: always() && needs.workflow.outputs.carry
+        run: echo "${{ steps.carried.outputs.key }}" > build/hosttest/carried.key && tar -cf carried.tar -C build hosttest
+      - if: always() && needs.workflow.outputs.carry
+        uses: actions/upload-artifact@v7
+        with:
+          name: carried-x86-64-${{ matrix.part }}
+          path: carried.tar
+          retention-days: 1
       - if: failure()
-        working-directory: host
         env:
           GH_TOKEN: ${{ github.token }}
-        run: |
-          tail -c 60000 run.log > tail.log 2>/dev/null || echo "no gate ran: a step before it failed" > tail.log
-          gh api "repos/${{ github.repository }}/commits/${{ github.sha }}/comments" \
-            -f body="$(printf 'CI host (%s, %s/%s) failed. Log tail:\n\n~~~\n' '${{ matrix.python }}' '${{ matrix.part }}' '${{ needs.workflow.outputs.n }}'; cat tail.log; printf '\n~~~\n')" \
-            || true
+        run: >-
+          bash .github/red.sh host/run.log 'host (x86-64, Python ${{ matrix.python }}, part ${{ matrix.part }}/${{ matrix.n }},
+          seed ${{ needs.workflow.outputs.seed }})' ${{ needs.workflow.outputs.seed }} ubuntu-latest ${{ matrix.python }}
 
   # The firmware, built with the same presets the bench uses - `cmake --preset <name>`, then the build preset -
   # on Arm's own GCC 14, the major the ST bundle ships; then the image itself on Renode.
@@ -210,23 +231,19 @@ jobs:
         working-directory: host
         env:
           COAXIAL_ELF: ../build/${{ matrix.preset }}/coaxial_63100.elf
-      # A red run must be readable without the Actions UI, like the host's.
       - if: failure()
         env:
           GH_TOKEN: ${{ github.token }}
-        run: |
-          tail -c 60000 build.log > tail.log 2>/dev/null || true
-          gh api "repos/${{ github.repository }}/commits/${{ github.sha }}/comments" \
-            -f body="$(printf 'CI firmware (%s) failed. Log tail:\n\n~~~\n' '${{ matrix.preset }}'; cat tail.log; printf '\n~~~\n')" \
-            || true
+        run: bash .github/red.sh build.log 'firmware (${{ matrix.preset }})'
 
-  # The robot's C built for another target than the gate's, its parity suites beside the robot's python on a runner
-  # (the relay's arithmetic family first, as everywhere: test_platform, test_libm)
-  # that runs it: SVE2 on GitHub's arm64 runner (Cobalt 100, Neoverse N2 - numpy's einsums fused there, its
-  # OpenBLAS's own kernels), AVX-512 where the runner GitHub gives has it (EPYC 9V74, Xeon 8573C; an EPYC 7763 has
-  # none, and the job says so). SME2 is emulated on a desk alone (run_tests.py --linux --arch arm64 --isa sme2):
-  # hours under QEMU.
+  # The second run of each suite, on the other Python, where its turn is (host/tools/dev/spread.py): arm64 Linux, the
+  # robot's C for SVE2 (Cobalt 100, Neoverse N2 - numpy's einsums fused there, its OpenBLAS's own kernels); arm64
+  # macOS, NEON; and every run the parity suites - the robot's C beside its python - on SVE2 and on AVX-512, where the
+  # x86 runner GitHub gives has it (EPYC 9V74, Xeon 8573C; an EPYC 7763 has none: they run for AVX2 there, and the job
+  # says so). A suite that does not hold on a platform yet is listed with its reason (host/tools/dev/spread_left.py).
+  # SME2 is emulated on a desk alone (run_tests.py --linux --arch arm64 --isa sme2): hours under QEMU.
   arch:
+    name: arch (${{ matrix.platform }}, ${{ matrix.python }}, ${{ matrix.part }}/${{ matrix.n }})
     if: ${{ !inputs.probe }}
     needs: workflow
     runs-on: ${{ matrix.runner }}
@@ -239,41 +256,84 @@ jobs:
         with:
           fetch-depth: 2
       - id: held
+        shell: bash
         run: |
-          if [ "${{ matrix.isa }}" != avx512 ] || grep -qw avx512f /proc/cpuinfo; then echo "runs=1" >> "$GITHUB_OUTPUT"
-          else echo "::notice::$(grep -m1 'model name' /proc/cpuinfo | cut -d: -f2): no AVX-512 on this runner, its suites not run"; fi
-      - if: steps.held.outputs.runs == '1'
-        uses: actions/setup-python@v7
+          isa='${{ matrix.isa }}'
+          if [ "$isa" = avx512 ] && ! grep -qw avx512f /proc/cpuinfo; then
+            echo "::notice::$(grep -m1 'model name' /proc/cpuinfo | cut -d: -f2): no AVX-512 on this runner, its suites run for AVX2"
+            isa=avx2
+          fi
+          echo "isa=$isa" >> "$GITHUB_OUTPUT"
+      - uses: actions/setup-python@v7
         with:
-          python-version: '3.12'
-      - if: steps.held.outputs.runs == '1'
-        uses: ./.github/actions/inputs
+          python-version: ${{ matrix.python }}
+      - uses: ./.github/actions/inputs
         with:
-          apt: libegl1 libgl1-mesa-dri
+          apt: ${{ runner.os == 'Linux' && 'libegl1 libgl1-mesa-dri' || '' }}
           requirements: host/requirements.txt
           constraints: host/constraints.txt
           editable: host
-      - if: steps.held.outputs.runs == '1'
-        run: >-
-          python tools/dev/run_tests.py --offline --file test_aero_core.py --file test_borne.py --file test_mppi_core.py
-          --file test_native.py --file test_qp.py --file test_quick.py --file test_registry.py --file test_se3_core.py --file test_se3_grip.py --file test_tick.py
-          --file test_wbc_core.py --file test_wear.py --file test_compiled.py --file test_sysid.py 2>&1 | tee run.log;
-          exit ${PIPESTATUS[0]}
+      - id: carried
+        shell: bash
+        working-directory: host
+        run: echo "key=$(python tools/dev/carried.py key)-${{ steps.held.outputs.isa || 'own' }}-py${{ matrix.python }}" >> "$GITHUB_OUTPUT"
+      - uses: actions/cache/restore@v6
+        with:
+          path: build/hosttest
+          key: ${{ steps.carried.outputs.key }}-${{ github.run_id }}
+          restore-keys: ${{ steps.carried.outputs.key }}-
+      - run: python tools/dev/run_tests.py --offline --on ${{ matrix.platform }} --seed ${{ needs.workflow.outputs.seed }} --part ${{ matrix.part }}/${{ matrix.n }} ${{ inputs.measure && '--measure' || '' }} 2>&1 | tee run.log; exit ${PIPESTATUS[0]}
         shell: bash
         working-directory: host
         env:
-          MUJOCO_GL: egl
-          NPY_DISABLE_CPU_FEATURES: ${{ matrix.isa == 'avx512' && 'X86_V4 AVX512_ICL AVX512_SPR' || '' }}
-          COAXIAL_ISA: ${{ matrix.isa }}
+          MUJOCO_GL: ${{ runner.os == 'Linux' && 'egl' || '' }}
+          NPY_DISABLE_CPU_FEATURES: ${{ runner.arch == 'X64' && 'X86_V4 AVX512_ICL AVX512_SPR' || '' }}
+          COAXIAL_ISA: ${{ steps.held.outputs.isa }}
+      - if: always() && needs.workflow.outputs.carry
+        shell: bash
+        run: echo "${{ steps.carried.outputs.key }}" > build/hosttest/carried.key && tar -cf carried.tar -C build hosttest
+      - if: always() && needs.workflow.outputs.carry
+        uses: actions/upload-artifact@v7
+        with:
+          name: carried-${{ matrix.platform }}-${{ matrix.part }}
+          path: carried.tar
+          retention-days: 1
       - if: failure()
-        working-directory: host
         env:
           GH_TOKEN: ${{ github.token }}
+        run: >-
+          bash .github/red.sh host/run.log 'arch (${{ matrix.platform }}, Python ${{ matrix.python }}, part ${{ matrix.part }}/${{ matrix.n }},
+          seed ${{ needs.workflow.outputs.seed }})' ${{ needs.workflow.outputs.seed }} ${{ matrix.runner }} ${{ matrix.python }}
+
+  # What the run's jobs built of the robot's C, kept for the runs after: a push to main's, or a run asked so. A
+  # platform's jobs' builds in one entry on its own kind of machine (host/tools/dev/carried.py union): each library's
+  # newest, none a week old.
+  carried:
+    if: ${{ always() && needs.workflow.outputs.carry }}
+    needs: [workflow, host, arch]
+    runs-on: ${{ matrix.runner }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJSON(needs.workflow.outputs.kinds) }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v7
+        with:
+          pattern: carried-${{ matrix.platform }}-*
+          path: ${{ runner.temp }}/carried
+      - id: laid
+        shell: bash
         run: |
-          tail -c 60000 run.log > tail.log 2>/dev/null || echo "no gate ran: a step before it failed" > tail.log
-          gh api "repos/${{ github.repository }}/commits/${{ github.sha }}/comments" \
-            -f body="$(printf 'CI arch (%s) failed. Log tail:\n\n~~~\n' '${{ matrix.isa }}'; cat tail.log; printf '\n~~~\n')" \
-            || true
+          set -- "$RUNNER_TEMP"/carried/*/carried.tar
+          [ -f "$1" ] || { echo "::notice::no builds of ${{ matrix.platform }} carried"; exit 0; }
+          python3 host/tools/dev/carried.py union build/hosttest "$@"
+          echo "key=$(cat build/hosttest/carried.key)" >> "$GITHUB_OUTPUT"
+      - if: steps.laid.outputs.key
+        uses: actions/cache/save@v6
+        with:
+          path: build/hosttest
+          key: ${{ steps.laid.outputs.key }}-${{ github.run_id }}
 
   # A fault only a runner shows, probed there in place of the gate: the suite run again and again, side by side,
   # its reds counted and a red run's tail kept. test_native's thermometers went red 1 to 9 % of runs on the N2
@@ -296,16 +356,16 @@ jobs:
           python-version: ${{ inputs.python }}
       - uses: ./.github/actions/inputs
         with:
-          apt: libegl1 libgl1-mesa-dri
+          apt: ${{ runner.os == 'Linux' && 'libegl1 libgl1-mesa-dri' || '' }}
           requirements: host/requirements.txt
           constraints: host/constraints.txt
           editable: host
-      # As the gate runs on each: on an x86 numpy's AVX2 paths and the robot's C for AVX2 (the host job), on an
-      # Arm its C for SVE2 (the arch job); `isa` another target.
+      # As the gate runs on each: on an x86 numpy's AVX2 paths and the robot's C for AVX2 (the host job), on an arm64
+      # Linux its C for SVE2, on a Mac its processor's own sets (the arch job); `isa` another target.
       - shell: bash
         working-directory: host
         env:
-          MUJOCO_GL: egl
+          MUJOCO_GL: ${{ runner.os == 'Linux' && 'egl' || '' }}
           FILE: ${{ inputs.probe }}
           RUNS: ${{ inputs.runs }}
           ISA: ${{ inputs.isa }}
@@ -313,8 +373,10 @@ jobs:
         run: |
           if [ "$(uname -m)" = x86_64 ]; then
             export NPY_DISABLE_CPU_FEATURES="X86_V4 AVX512_ICL AVX512_SPR" COAXIAL_ISA="${ISA:-avx2}"
-          else
+          elif [ "$(uname -s)" = Linux ]; then
             export COAXIAL_ISA="${ISA:-sve2}"
+          else
+            export COAXIAL_ISA="$ISA"
           fi
           [ "$TRACE" = true ] && export COAXIAL_NATIVE_TRACE="$RUNNER_TEMP/native.jsonl"
           suite="${FILE%%:*}"

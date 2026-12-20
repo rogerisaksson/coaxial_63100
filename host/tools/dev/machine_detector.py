@@ -30,6 +30,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspa
 from tools.dev import background, counts
 from tools.dev.census import physical_cores, threads
 from tools.dev.suites import ROOT, SHARDED, alone
+from tools.dev.suites_views import DRAWN
 
 #: A shardable suite heavier than this share of a part's work is cut in slices each at most that heavy, laid in
 #: parts apart (`parts`): the gate's test_views_built held its part 16.4 of the gate's 19.5 min; cut at half a part,
@@ -42,8 +43,15 @@ PATH = ROOT / 'tests' / 'work.json'
 #: the table holds each suite's most over every host, its timeouts' measure; by it the runner's parts stood 14 to 61
 #: of their mean 31 baton-minutes apart, by the runner's own within one.
 RUNNER_PATH = ROOT / 'tests' / 'runner.json'
+#: The gate's other machines, each its own table of the suites' work there, by what its host line names (`said`):
+#: a suite costs another share of the kernel's pace on another processor and system.
+X86, ARM, MAC = 'x86_64 Linux', 'aarch64 Linux', 'arm64 Darwin'
+TABLES = {X86: RUNNER_PATH, ARM: ROOT / 'tests' / 'runner_arm64.json', MAC: ROOT / 'tests' / 'runner_macos.json'}
 #: The runner's row of the batons its parts ran at (`ci.measured`): a suite alone on it holds them all (`held`).
 BATONS = 'batons'
+#: The runner's row of the robot drawn once before a part's suites that draw it (`run_tests._drawn`, `DRAWN`), the
+#: work its whole machine stood for it: a part pays it once, however many of those suites it holds (`parts`).
+DRAWING = 'drawn'
 #: Where Linux names its processor.
 CPUINFO = '/proc/cpuinfo'
 
@@ -225,9 +233,10 @@ def parts(names, n, work_of=None, sharded=SHARDED):
     """`names` in `n` parts of equal work (`weights`, `work_of` where told): each part its units `(suite, i, k)` in
     the given order - a suite whole, (suite, 1, 1), or where `sharded` has it and its work passes SLICE_SHARE of a
     part's, its slice i of k (`--shard i/k`, `focus.picked`), k at most `n` and its tests weighed, each the work it
-    holds its part to (`held`) -, the heaviest unit first into the lightest part so far, so the parts differ by one
-    unit's work at most; a suite the table has not weighs none. The gate's runners each take a part (gate.yml,
-    run_tests.py --part k/n), the same split on every machine."""
+    holds its part to (`held`) -, the heaviest unit first into the part it leaves lightest, so the parts differ by one
+    unit's work at most; a suite the table has not weighs none. A part that holds a suite of DRAWN pays the drawing
+    once (`loads`): eleven parts paid it 66 to 112 s each, every part one of those suites. The gate's runners each take
+    a part (gate.yml, run_tests.py --part k/n), the same split on every machine."""
     work = weights() if work_of is None else work_of
     cut = SLICE_SHARE * sum(held(s, 1, 1, work) for s in names) / max(1, n)
     units = []
@@ -236,13 +245,20 @@ def parts(names, n, work_of=None, sharded=SHARDED):
         k = (min(max(1, n), math.ceil(w / cut), len(tested(name, work)) or n)
              if name in sharded and w > cut > 0.0 else 1)
         units += [((name, i, k), held(name, i, k, work)) for i in range(1, k + 1)]
-    load, laid = [0.0] * n, [[] for _ in range(n)]
+    load, laid, drawing = [0.0] * n, [[] for _ in range(n)], work.get(DRAWING, 0.0)
     for unit, w in sorted(units, key=lambda u: (-u[1], u[0])):
-        p = min(range(n), key=lambda i: (load[i], i))
-        load[p] += w
+        drawn = [drawing * (unit[0] in DRAWN and not any(u[0] in DRAWN for u in part)) for part in laid]
+        p = min(range(n), key=lambda i: (load[i] + drawn[i], i))
+        load[p] += w + drawn[p]
         laid[p].append(unit)
     order = {name: i for i, name in enumerate(names)}
     return [sorted(part, key=lambda u: (order[u[0]], u[1])) for part in laid]
+
+
+def loads(laid, work):
+    """Each part's work of `laid` (`parts`): its units' (`held`), and the drawing where it holds a suite of DRAWN."""
+    return [sum(held(name, i, k, work) for name, i, k in part)
+            + work.get(DRAWING, 0.0) * any(name in DRAWN for name, _i, _k in part) for part in laid]
 
 
 def expected(seconds, paces, pace, work_of=None, suites=()):
@@ -281,7 +297,7 @@ def keep(known=None, path=PATH, ran=None):
 
 
 def keep_runner(ran, path=RUNNER_PATH):
-    """The runner's table laid: each suite `ran` tells (`ci.measured`, kernels) as it last measured it, the rest as
+    """A runner's table laid: each suite `ran` tells (`ci.measured`, kernels) as it last measured it, the rest as
     they were; written sorted. What `ran` told."""
     held = table(path)
     held.update({name: round(kernels, 1) for name, kernels in (ran or {}).items()})
@@ -291,12 +307,31 @@ def keep_runner(ran, path=RUNNER_PATH):
     return ran or {}
 
 
+def _kept(got):
+    """The tables laid of `got` (a run, its log), None where GitHub was not asked: each machine's own (TABLES), and the
+    most of every host (`keep`); what was laid, said."""
+    from tools.dev import ci
+    most, said = {}, []
+    for machine, path in TABLES.items() if got else ():
+        ran = ci.measured(got[1], machine)
+        if not ran:
+            continue
+        keep_runner(ran, path)
+        # the table a suite's work, its timeouts' measure; a test's row and the batons the runner's alone
+        whole = {name: kernels for name, kernels in ran.items() if name.endswith('.py')}
+        most.update({name: max(kernels, most.get(name, 0.0)) for name, kernels in whole.items()})
+        said.append('%d suites and %d tests on %s in %s' % (len(whole), sum('::' in name for name in ran), machine, path.name))
+    return 'machine_detector: the work of %d suites laid in %s; %s' % (
+        len(keep(ran=most)), PATH.name, 'GitHub not asked (gh, its login, the network)' if got is None else
+        "GitHub's runners in %s: %s" % (got[0][:8], ', '.join(said) or 'nothing measured'))
+
+
 def main(argv=None):
-    """`--keep`: the table laid - GitHub's last host run asked for what it measured -, how many suites said;
+    """`--keep`: the tables laid - GitHub's last run asked for what it measured -, how many suites said;
     else this host measured and said."""
     parser = argparse.ArgumentParser(description=(__doc__ or '').split('\n')[0])
     parser.add_argument('--keep', action='store_true',
-                        help="tests/work.json laid from this tree's whole runs and GitHub's last host run")
+                        help="tests/work.json laid from this tree's whole runs and GitHub's last run")
     parser.add_argument('--tail', help="with --keep: a run's log saved (gh run view --log) - a measuring run's "
                                        "(run_tests.py --measure) - read for the runner's work, GitHub not asked")
     parser.add_argument('--jobs', type=int, help='the width measured at: the physical cores unless told')
@@ -308,15 +343,7 @@ def main(argv=None):
                 got = (os.path.basename(args.tail), f.read())
         else:
             got = ci.last()
-        ran = ci.measured(got[1]) if got else {}
-        if ran:
-            keep_runner(ran)
-        # the table a suite's work, its timeouts' measure; a test's row and the batons the runner's alone
-        whole = {name: kernels for name, kernels in ran.items() if name.endswith('.py')}
-        print('machine_detector: the work of %d suites laid in %s and %s; %s' % (
-            len(keep(ran=whole)), PATH.name, RUNNER_PATH.name, 'GitHub not asked (gh, its login, the network)'
-            if got is None else "%d suites and %d tests as GitHub's runner measured them (%s)" % (
-                len(whole), sum('::' in name for name in ran), got[0][:8])))
+        print(_kept(got))
         return 0
     print(said(host(args.jobs)))
     return 0

@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 """The gate as GitHub runs it, held here. The one workflow's jobs take what they need from outside kept
 (.github/actions/inputs), the tools pinned (.github/inputs.txt); the runner's image here is of its host job
-(`tools.dev.linux`); the robot's C built for its target (`tools.cores.build.TARGETS`); its suites split in parts
-of equal work, every suite once (`tools.dev.machine_detector.parts`); and the last commit each job and the gate
-whole left green named as the reference (`ci.covered`, `ci.newest`, `ci.whole`, `ci.behind`, `ci.said`)."""
+(`tools.dev.linux`); the robot's C built for its target (`tools.cores.build.TARGETS`); and the last commit each job
+and the gate whole left green named as the reference (`ci.covered`, `ci.newest`, `ci.whole`, `ci.behind`, `ci.said`).
+Which suites run on which of its machines is test_spread's."""
 import os
 import pathlib
 import re
@@ -163,56 +163,13 @@ def test_the_gate_builds_the_robots_c_for_its_target(report):
                  and own[0] == '-ffp-contract=off' and its, str(own))
 
 
-def test_the_gate_s_parts_cover_its_suites(report):
-    """`machine_detector.parts`: the offline suites in n parts - a suite whole in one, or a heavy shardable one's
-    slices each in one, every slice once - in the given order, the parts' work apart by one unit's at most, a slice's
-    its share of its tests' work, the same split asked twice; a slice's shards and the slices together the suite's
-    tests each once, bins of its tests' work within one test's of each other (`runner.jobs`, `focus.picked`). And gate.yml's workflow job (`workflow.plan`): its defaults
-    stated once, twenty machines every one taken - the host's parts a Python what the firmware's presets and the arch's
-    targets leave -, the matrices and --part from its outputs; fewer machines fewer parts, one Python all left."""
-    import types
-    from tools.dev import focus, machine_detector, suites, workflow
-    offline = [s for s in suites.DEFAULT_SUITES if s not in suites.NEEDS_BOARD]
-    work = machine_detector.weights()
-    held = []
-    for n in (1, 8, 20):
-        parts = machine_detector.parts(offline, n)
-        units = sum(parts, [])
-        whole = sorted({(s, k) for s, _i, k in units}) == sorted((s, max(k for t, _i, k in units if t == s))
-                                                                for s in offline)
-        once = sorted(units) == sorted((s, i, k) for s, k in {(s, k) for s, _i, k in units} for i in range(1, k + 1))
-        weigh = {(s, i, k): machine_detector.held(s, i, k, work) for s, i, k in units}
-        loads = [sum(weigh[u] for u in part) for part in parts]
-        heaviest = max(weigh.values())
-        held.append(len(parts) == n and whole and once and len(units) == len(set(units))
-                    and all(part == sorted(part, key=lambda u: (offline.index(u[0]), u[1])) for part in parts)
-                    and max(loads) - min(loads) <= heaviest and parts == machine_detector.parts(offline, n))
-    report.check('each suite whole in one of n parts or its slices each once, in order, the parts within one unit of '
-                 'each other, the split the same asked twice', all(held), '%s; %d parts %s' % (held, n, [round(l) for l in loads]))
-    tests = [types.SimpleNamespace(__name__='test_%02d' % t) for t in range(11)]
-    weighed = {'%02d' % t: float(t * t) for t in range(1, 11)}    # one unweighed: the mean of the rest
-    cut = {(k, m): [[focus.picked(tests, ['--shard', '%d/%d' % (i, k), '--shard', '%d/%d' % (j, m)], weighed)
-                     for j in range(1, m + 1)] for i in range(1, k + 1)] for k in (1, 2, 3) for m in (1, 2, 5)}
-    covered = all(sorted(t.__name__ for s in bins for b in s for t in b) == [t.__name__ for t in tests]
-                  for bins in cut.values())
-    sums = [sum(weighed.get(t.__name__[5:], 38.5) for b in s for t in b) for s in cut[(3, 1)]]
-    report.check("a slice's shards and the slices together the suite's tests, each once, a suite's slices within its "
-                 "heaviest test's work of each other", covered and max(sums) - min(sums) <= 100.0, str(sums))
-    gate = (pathlib.Path(__file__).resolve().parents[2] / '.github' / 'workflows' / 'gate.yml').read_text(encoding='utf-8')
-    told = dict(re.findall(r"^\s+(MACHINES|PYTHONS|PRESETS|ISAS): \$\{\{ inputs\.\w+ \|\| '([^']*)' \}\}", gate, re.M))
-    laid = workflow.plan(told.get('MACHINES', 0), told.get('PYTHONS', ''), told.get('PRESETS', ''), told.get('ISAS', ''))
-    wired = ('--part ${{ matrix.part }}/${{ needs.workflow.outputs.n }}', 'python: ${{ fromJSON(needs.workflow.outputs.pythons) }}',
-             'part: ${{ fromJSON(needs.workflow.outputs.parts) }}', 'preset: ${{ fromJSON(needs.workflow.outputs.presets) }}',
-             'include: ${{ fromJSON(needs.workflow.outputs.arch) }}', 'job: ${{ fromJSON(needs.workflow.outputs.probe) }}')
-    report.check("gate.yml's workflow job: its defaults stated once, twenty machines every one taken, the matrices and --part "
-                 "from its outputs", len(told) == 4 and laid['jobs'] == int(told.get('MACHINES', 0)) == 20 and laid['n'] == 8
-                 and all(w in gate for w in wired), '%s -> n %s, %s jobs' % (told, laid['n'], laid['jobs']))
-    fewer = workflow.plan(10, '3.12', 'Release', 'sve2')
-    report.check('fewer machines fewer parts, one Python all that are left: 10 machines, Release and sve2 -> 8 parts of one '
-                 'Python, 10 jobs; 3 machines -> one part', fewer['n'] == 8 and fewer['jobs'] == 10
-                 and fewer['arch'] == [{'runner': 'ubuntu-24.04-arm', 'isa': 'sve2'}]
-                 and workflow.plan(3, '3.12 3.14', 'Debug Release', 'sve2 avx512')['n'] == 1, str(fewer))
+def test_a_sharded_suite_builds_and_splits_soundly(report):
+    """A sharded suite's shards run side by side: none builds a core uncached in its main (`tools.cores.build.build`), one
+    shard's file under another's; and a heavy one goes on as shards past half its limit, each with half as much time
+    again as the suite is expected to take (`runner.jobs`)."""
     import ast
+    import types
+    from tools.dev import runner, suites
     races = []
     for name in suites.SHARDED:
         tree = ast.parse((suites.ROOT / 'tests' / name).read_text(encoding='utf-8'))
@@ -226,8 +183,6 @@ def test_the_gate_s_parts_cover_its_suites(report):
                     for c in ast.walk(node)):
                 races.append(name)
     report.check('no sharded suite calls uncached tools.cores.build.build() in main()', not races, str(races))
-    import types
-    from tools.dev import runner
     args = types.SimpleNamespace(jobs=2, measure=False, container_pool=None, model='auto', only=None, match=None)
     cam_jobs = runner.jobs('test_camera.py', args, None, None, {'test_camera.py': 306.0}, 360.0)
     tick_jobs = runner.jobs('test_tick.py', args, None, None, {'test_tick.py': 270.0}, 280.0)
@@ -255,10 +210,10 @@ def test_the_last_green_commit_is_the_reference(report):
     report.check("a line a name: the commit, how far HEAD is past it, its subject; 'none green' where none",
                  len(lines) == 2 and head[:8] in lines[0] and '0 commits behind HEAD' in lines[0]
                  and lines[1].startswith('ci: gate') and 'none green' in lines[1], lines)
-    jobs = [{'name': 'host (3.12, 1)', 'status': 'completed', 'conclusion': 'success'},
-            {'name': 'host (3.14, 1)', 'status': 'completed', 'conclusion': 'failure'},
+    jobs = [{'name': 'host (x86-64, 3.12, 1/11)', 'status': 'completed', 'conclusion': 'success'},
+            {'name': 'host (x86-64, 3.12, 2/11)', 'status': 'completed', 'conclusion': 'failure'},
             {'name': 'firmware (Release)', 'status': 'completed', 'conclusion': 'success'},
-            {'name': 'arch (ubuntu-latest, avx512)', 'status': 'completed', 'conclusion': 'cancelled'}]
+            {'name': 'arch (avx512, 3.14, 1/1)', 'status': 'completed', 'conclusion': 'cancelled'}]
     report.check("a job green in a run where each of its name ended green, one at least; the newest run by its time",
                  not ci.covered('host', jobs) and ci.covered('firmware', jobs) and not ci.covered('arch', jobs)
                  and not ci.covered('probe', jobs) and ci.newest(None, ('a', '1', 1), ('b', '2', 2)) == ('b', '2', 2)
@@ -321,7 +276,7 @@ def test_c_builds_bound_their_workers_and_claim_one_builder(report):
 
 
 ROSTER = (test_the_jobs_take_their_inputs_kept, test_the_runner_here_is_gate_yml_s,
-          test_the_gate_builds_the_robots_c_for_its_target, test_the_gate_s_parts_cover_its_suites,
+          test_the_gate_builds_the_robots_c_for_its_target, test_a_sharded_suite_builds_and_splits_soundly,
           test_the_last_green_commit_is_the_reference, test_c_builds_bound_their_workers_and_claim_one_builder)
 
 

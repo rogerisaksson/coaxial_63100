@@ -24,7 +24,7 @@ import sys
 os.environ.setdefault('COAXIAL_FALLBACK', 'simulated')
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 
-from tools.dev import background, counts, linux_pool, machine_detector, verified
+from tools.dev import background, counts, linux_pool, machine_detector, spread, verified
 from tools.dev.run_options import options
 from tools.dev.runner import results
 from tools.dev.scope import plan, hold_model, release_model
@@ -66,7 +66,8 @@ def _part_of(args, suites):
     """The suites of the part `args.part` of `suites`, a heavy one's slices told in `args.slices`."""
     k, n = args.part
     # whole suites where the run measures them; else a heavy suite's slices in parts apart, each its --shard
-    units = machine_detector.parts(suites, n, sharded=() if args.measure else SHARDED)[k - 1]
+    units = machine_detector.parts(suites, n, spread.weights(args.on or spread.REFERENCE),
+                                   () if args.measure else SHARDED)[k - 1]
     args.slices = {name: [(i, m) for s, i, m in units if s == name] for name, _i, m in units if m > 1}
     return list(dict.fromkeys(name for name, _i, _k in units))
 
@@ -77,6 +78,8 @@ def asked_suites(args):
     prepend = not (args.match or args.only or (args.bare and args.file))
     if prepend:
         suites[:0] = [name for name in STRUCTURES if name not in suites]
+    if args.on:
+        suites = spread.on(args.on, args.seed, suites)
     if args.part:
         suites = _part_of(args, suites)
     if prepend:
@@ -176,7 +179,8 @@ def _hosted(args, suites, pool):
     print('tree: %s' % (pool.workdir if pool is not None else ROOT.parent), flush=True)
     if args.part:
         k, n = args.part
-        print('part %d of %d: %d suites - %s' % (k, n, len(suites), ', '.join(suites)), flush=True)
+        print('part %d of %d%s: %d suites - %s' % (k, n, ' on %s, seed %d' % (args.on, args.seed) if args.on else '',
+                                                   len(suites), ', '.join(suites)), flush=True)
     if pool is None and set(suites) & set(DRAWN):
         _drawn()
 

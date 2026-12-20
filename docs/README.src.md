@@ -318,9 +318,9 @@ folder, hook and document named by hand held to the tree at every commit.
 
 One workflow (`.github/workflows/gate.yml`) on every push to main and every
 pull request: both presets built warning-free and each image run on Renode,
-the offline suites in eight parts a Python, the robot's C on SVE2 (an Arm
-runner) and AVX-512 (an x86 runner with the ISA); a red job leaves the log's
-tail as a comment on the commit.
+the offline suites on x86-64 Linux and again on arm64 Linux or macOS in turn,
+the robot's C on SVE2 and AVX-512; a red job leaves the log's tail and the
+seed that repeats it as a comment on the commit.
 
 </details>
 

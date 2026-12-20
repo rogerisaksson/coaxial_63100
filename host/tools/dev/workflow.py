@@ -1,44 +1,61 @@
 #!/usr/bin/env python3
-"""The gate's machines: how many each target takes at once, the host's suites in parts over the rest.
+"""The gate's machines: how many each platform takes at once, the host's suites in parts over them.
 
-    python3 tools/dev/workflow.py 20 '3.12 3.14' 'Debug Release' 'sve2 avx512'   # KEY=json lines, the workflow job's outputs
+    python3 tools/dev/workflow.py 20 '3.12 3.14' 'Debug Release' 1087 true   # KEY=json lines, the workflow job's outputs
 
 GitHub runs twenty jobs of a public repository at once and queues the rest, so the gate relays a run to twenty
-machines (gate.yml, its workflow job): the firmware's presets take one each, the robot's C targets one each, and the
-host's suites split in as many parts a Python as are left (run_tests.py --part k/n, machine_detector.parts) -
-sixteen runners of the twenty for two Pythons, eight parts each. Asked by hand with fewer machines, fewer parts;
-with one Python, twice as many. Plain Python: the workflow job runs it before anything is installed.
+machines (gate.yml, its workflow job): the firmware's presets take one each, and the host's suites the rest - the
+reference whole in so many parts, and the other platforms what the run's seed gives them in turn (`tools.dev.spread`),
+each as many machines as make the run's longest job shortest. Asked by hand with fewer machines, fewer parts. Plain
+Python: the workflow job runs it before anything is installed.
 """
 import json
+import os
 import sys
 from typing import Any
 
-#: The runner each of the robot's C targets is built and held on: SVE2 on GitHub's arm64 runner (Cobalt 100,
-#: Neoverse N2), AVX-512 where the x86 runner GitHub gives has it (the job says so where not).
-RUNNERS = {'sve2': 'ubuntu-24.04-arm', 'avx512': 'ubuntu-latest'}
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
+
+from tools.dev import spread
+
+#: Where GitHub shows a job's own words, a file it names: the run's plan, a line a machine.
+SUMMARY = 'GITHUB_STEP_SUMMARY'
 
 
-def plan(machines, pythons, presets, isas) -> dict[str, Any]:
-    """{'pythons', 'presets': their lists; 'arch': [{'runner', 'isa'}] of the targets; 'n': the host's parts a
-    Python - what is left of `machines` after the presets and the targets, shared by the Pythons, one at least -;
-    'parts': 1 to n; 'jobs': the run's machines}."""
-    pythons, presets, isas = [list(filter(None, str(w).split())) for w in (pythons, presets, isas)]
-    n = max(1, (int(machines) - len(presets) - len(isas)) // max(1, len(pythons)))
-    return {'pythons': pythons, 'presets': presets, 'arch': [{'runner': RUNNERS[isa], 'isa': isa} for isa in isas],
-            'n': n, 'parts': list(range(1, n + 1)), 'jobs': n * len(pythons) + len(presets) + len(isas)}
+def plan(machines, pythons, presets, seed, carry='') -> dict[str, Any]:
+    """{'presets': the firmware's; 'host': [{'python', 'part', 'n'}] the reference's machines; 'arch': [{'platform',
+    'runner', 'isa', 'python', 'part', 'n'}] the other platforms'; 'seed'; 'carry': whether the run keeps what it
+    builds, and 'kinds': [{'platform', 'runner'}] the machines it is kept for (tools/dev/carried.py); 'jobs': the run's
+    machines}: the host's on what is left of `machines` after the presets, one a platform at least (`spread.machines`)."""
+    pythons, presets, seed = list(filter(None, str(pythons).split())), list(filter(None, str(presets).split())), int(seed)
+    shared = spread.machines(int(machines) - len(presets), seed)
+    rows = {p: [{'python': spread.python_of(p, seed, pythons), 'part': k, 'n': n} for k in range(1, n + 1)]
+            for p, n in shared.items()}
+    arch = [{'platform': p, 'runner': spread.PLATFORMS[p].runner, 'isa': spread.PLATFORMS[p].isa, **row}
+            for p, held in rows.items() if p != spread.REFERENCE for row in held]
+    kinds = [{'platform': p, 'runner': spread.PLATFORMS[p].runner} for p in shared] if carry else []
+    return {'presets': presets, 'host': rows[spread.REFERENCE], 'arch': arch, 'seed': seed, 'carry': bool(carry),
+            'kinds': kinds, 'jobs': len(presets) + sum(shared.values())}
 
 
 def main(argv=None):
-    """The workflow job's outputs as GitHub's output file takes them, KEY=json a line, and a line saying the plan."""
+    """The workflow job's outputs as GitHub's output file takes them, KEY=json a line; which suites run where in the
+    job's summary, a line a machine, and a line saying the plan."""
     words = sys.argv[1:] if argv is None else list(argv)
-    if len(words) != 4:
-        print('usage: workflow.py MACHINES PYTHONS PRESETS ISAS', file=sys.stderr)
+    if len(words) not in (4, 5):
+        print('usage: workflow.py MACHINES PYTHONS PRESETS SEED [CARRY]', file=sys.stderr)
         return 2
     laid = plan(*words)
     for key, value in laid.items():
-        print('%s=%s' % (key, json.dumps(value)))
-    print('::notice::%d machines: host %d Pythons x %d parts, firmware %d, arch %d - %d jobs' % (
-        int(words[0]), len(laid['pythons']), laid['n'], len(laid['presets']), len(laid['arch']), laid['jobs']), file=sys.stderr)
+        print('%s=%s' % (key, json.dumps(value) if key != 'carry' else 'true' * bool(value)))
+    seed, presets, told = int(words[3]), len(laid['presets']), os.environ.get(SUMMARY)
+    if told:
+        with open(told, 'a', encoding='utf-8') as f:
+            f.write(''.join('- %s\n' % line for line in spread.said(seed, int(words[0]) - presets, words[1].split())))
+    others: list[str] = [row['platform'] for row in laid['arch']]
+    print('::notice::seed %d, %s machines: host %d on %s, %s, firmware %d - %d jobs' % (
+        seed, words[0], len(laid['host']), spread.REFERENCE,
+        ', '.join('%s %d' % (p, others.count(p)) for p in dict.fromkeys(others)), presets, laid['jobs']), file=sys.stderr)
     return 0
 
 

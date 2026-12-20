@@ -61,12 +61,18 @@ document.
   request, twenty machines laid out by the first job, `workflow`
   (tools/dev/workflow.py): `firmware` builds both images in Debug and
   Release, fails on any warning, keeps the ELFs and runs `test_emulator.py`
-  and `test_parity.py` on each image under Renode; `arch` runs the robot's C
-  suites on CI's arm64 runner (`sve2`) and with `avx512` where the x86 runner
-  has the ISA; `host` runs `--offline` on Python 3.12 and 3.14 in eight
-  parts each (`--part k/8`), parts of equal work by the runner's own measure
-  (tests/runner.json, tests/work.json where the runner's holds none). A red
-  job leaves the log's tail as a comment on the commit. Asked by hand,
+  and `test_parity.py` on each image under Renode; `host` runs every offline
+  suite on x86-64 Linux, the reference, on one Python; `arch` runs each a
+  second time on the other Python where its turn is by the run's seed
+  (tools/dev/spread.py: arm64 Linux, arm64 macOS; the parity suites on SVE2
+  and AVX-512 every run), the suites not run on a platform yet each with its
+  reason (tools/dev/spread_left.py). Each platform's machines as many as end
+  together, their parts of equal work by that runner's own measure
+  (tests/runner.json, runner_arm64.json, runner_macos.json; tests/work.json
+  where none holds one); what a push to main built of the robot's C is kept
+  for the runs after (tools/dev/carried.py). A red job leaves the log's tail,
+  its seed and the command that repeats it as a comment on the commit.
+  `python tools/dev/spread.py SEED` says where each suite ran. Asked by hand,
   `gh workflow run gate.yml -f probe=test_native.py` runs one suite again
   and again on a runner (`-f runner=ubuntu-24.04-arm`) in place of the gate,
   the reds counted; `-f measure=true` runs every suite of the gate whole.
@@ -82,7 +88,7 @@ document.
   under half of the reserve free, a relay's youngest job ends and runs again,
   twice at the most.
 - `run_tests.py --verify` runs the relays a push needs side by side - the
-  offline gate here and in the Linux container, the arch job's suites in an
+  offline gate here and in the Linux container, the parity suites in an
   `sve2` container where the tree touches C - each tally kept by the tree
   (`tools/dev/verified.py`); the pre-commit tells, never stops, where the
   committed tree has no such relay, or one redder than CI's last run on main.

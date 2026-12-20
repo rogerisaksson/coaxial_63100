@@ -35,8 +35,8 @@ from tools.dev.suites import ROOT
 #: The file that holds FAILED_FIRST, from the repository's top; the workflow and the branch asked.
 SUITES, BRANCH = 'host/tools/dev/suites_failed.py', 'main'
 
-#: The gate's jobs whose greens are each a reference - the host's suites, the target's firmware, the robot's C on
-#: another target -, each with the workflow that held it before the gate was one (gate.yml): their greens count
+#: The gate's jobs whose greens are each a reference - the host's suites whole on x86-64 Linux, the target's firmware,
+#: the suites' second run on the other platforms (`tools.dev.spread`) -, each with the workflow that held it before the gate was one (gate.yml): their greens count
 #: on, the host's last one of host.yml's (f169f839).
 JOBS = {'host': 'host.yml', 'firmware': 'firmware.yml', 'arch': 'host.yml'}
 
@@ -53,9 +53,11 @@ RED = re.compile(r'^(test_\w+\.py)(?: \d+/\d+)*\s+(?:\d+ passed, [1-9]\d* failed
 #: (run_tests.py --part: 'test_x.py 1/5 2/3'), and a runner's pace a baton.
 TIMED = re.compile(r'^(test_\w+\.py)((?: \d+/\d+)*)\s+(?:\d+ passed, \d+ failed(?:, \d+ skipped)?|CRASHED exit=\S+)'
                    r'\s+([\d.]+)s$')
+#: The robot drawn once before a part's suites that draw it, its seconds (run_tests.py `_drawn`).
+DRAWN = re.compile(r'^relay: the robot drawn once in ([\d.]+) s')
 #: A sharded suite's test with its seconds (run_tests.py: `focus.chosen`'s, after its suite's line).
 TESTED = re.compile(r'^(test_\w+\.py::\w+) ([\d.]+)s$')
-PACE = re.compile(r'^host: a runner\b.*?; ([\d.]+) kernels a second a baton, (\d+) at once')
+PACE = re.compile(r'^host: a runner\b(?:.*?threads, (\w+ \w+))?.*?; ([\d.]+) kernels a second a baton, (\d+) at once')
 #: What a job's log (gh run view --log) sets before each line: its job, its step, its time.
 LOGGED = re.compile(r'^(?:[^\t]*\t){0,2}\d{4}-\d\d-\d\dT[\d:.]+Z ')
 
@@ -78,24 +80,34 @@ def _gh(*words):
         return None
 
 
-def measured(tail):
-    """{suite: its work, kernels} a gate's log tells - its tail as the comment holds it, or the job's
-    whole log (gh run view --log) -: each suite's seconds by the pace of the runner that ran it (its host
-    line before them) - a suite cut at its limit by the time it ran, the most of two runs; a sliced suite's
-    parts' slices of it summed, a whole run's where it told more (an arch job's): read whole alone,
-    test_views_built's row stood 4748.6 a gate after its tests fell to a third; none under no runner's pace -,
-    a sharded suite's tests' as 'suite::test' (TESTED), and the batons its runners ran at, the median of its
-    parts' (machine_detector.BATONS)."""
-    pace, held, batons = None, {}, []
+def _read(tail, machine):
+    """({(suite, its slices): its work, the most of its runs}, the batons, the drawings' work) of the lines of `tail`
+    each runner that is a `machine` told, by its pace."""
+    pace, held, batons, drawn = None, {}, [], []
     for line in tail.splitlines():
         line = LOGGED.sub('', line).strip()
-        host, timed = PACE.match(line), TIMED.match(line) or TESTED.match(line)
+        host, timed, drew = PACE.match(line), TIMED.match(line) or TESTED.match(line), DRAWN.match(line)
         if host:
-            pace = float(host.group(1))
-            batons.append(int(host.group(2)))
+            pace = float(host.group(2)) if host.group(1) in (machine, None) else None
+            batons += [int(host.group(3))] if pace else []
+        elif pace and drew:
+            drawn.append(round(float(drew.group(1)) * pace * batons[-1], 1))
         elif timed and pace:
             name, *slices, seconds = timed.groups()
             held[name, ''.join(slices)] = max(held.get((name, ''.join(slices)), 0.0), round(float(seconds) * pace, 1))
+    return held, batons, drawn
+
+
+def measured(tail, machine=machine_detector.X86):
+    """{suite: its work, kernels} a gate's log tells of the runners that are a `machine` (machine_detector.TABLES) -
+    its tail as the comment holds it, or the job's whole log (gh run view --log) -: each suite's seconds by the pace
+    of the runner that ran it (its host line before them) - a suite cut at its limit by the time it ran, the most of
+    two runs; a sliced suite's parts' slices of it summed, a whole run's where it told more: read whole alone,
+    test_views_built's row stood 4748.6 a gate after its tests fell to a third; none under no runner's pace -,
+    a sharded suite's tests' as 'suite::test' (TESTED), the batons its runners ran at, the median of its
+    parts' (machine_detector.BATONS), and the robot's drawing, the work its whole machine stood for it, the median
+    (machine_detector.DRAWING)."""
+    held, batons, drawn = _read(tail, machine)
     whole, sliced = {}, {}
     for (name, slices), work in held.items():
         into = sliced if slices else whole
@@ -103,6 +115,8 @@ def measured(tail):
     out = {name: max(whole.get(name, 0.0), sliced.get(name, 0.0)) for name in {**whole, **sliced}}
     if batons and out:
         out[machine_detector.BATONS] = float(statistics.median_low(batons))
+    if drawn and out:
+        out[machine_detector.DRAWING] = statistics.median_low(drawn)
     return out
 
 
@@ -171,7 +185,7 @@ def behind(sha):
 
 def covered(job, jobs):
     """Whether the gate's `job` (host, firmware, arch) ended green in a run's `jobs` (gh run view --json jobs): each
-    of its name - 'host (3.12, 3)', 'firmware (Release)', 'arch (ubuntu-latest, avx512)' - completed green, one
+    of its name - 'host (x86-64, 3.12, 3/11)', 'firmware (Release)', 'arch (arm64, 3.14, 2/4)' - completed green, one
     at least."""
     own = [j for j in jobs if str(j.get('name', '')).split(' (')[0] == job]
     return bool(own) and all(j.get('status') == 'completed' and j.get('conclusion') == 'success' for j in own)

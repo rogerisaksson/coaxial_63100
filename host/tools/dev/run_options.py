@@ -3,7 +3,7 @@ import argparse
 import os
 import re
 
-from tools.dev import background, linux_pool
+from tools.dev import background, linux_pool, spread
 from tools.dev.suites import ALONE, BENCHMARKS, FULL_EVERY, NEEDS_BOARD, PARAMS_ENV, TIERS
 
 #: Suites on the relay (tools.dev.focus), a baton a thread of the share a desk's batch fills (`background.widths`),
@@ -56,6 +56,11 @@ def _pick_options(parser):
     parser.add_argument('--part', metavar='K/N',
                         help="the k-th of n parts the suites split in by their work (tests/work.json, "
                              "machine_detector.parts): the gate's runners take one each (gate.yml)")
+    parser.add_argument('--on', metavar='PLATFORM', choices=tuple(spread.PLATFORMS),
+                        help='the suites whose turn it is on this platform of the gate at --seed (%s), and --part of '
+                             'those: a machine of the gate run again, on any host' % ', '.join(spread.PLATFORMS))
+    parser.add_argument('--seed', type=int, default=0,
+                        help="with --on: the gate run's seed - its number -, which says whose turn it is (tools.dev.spread)")
     parser.add_argument('--tune', nargs='*', metavar='NAME=VALUE',
                         help="the relays' settings turned while they run, machine-wide: width (jobs at once), reserve (the "
                              'share of the commit kept free), young (s a job counts whole); reset: each its own; none '
