@@ -318,9 +318,8 @@ def _summary(views, per_panel):
             'mean_panel_iou': round(pi_m, 4), 'total_occluded_px': occ_tot, 'objective': round(obj, 5)}
 
 
-def measure(ref_dir, out_dir=None, tag='current', prev_json=None, use_gpu=True, fast_check=False, prebuilt=None):
+def measure(ref_dir, out_dir=None, tag='current', use_gpu=True, fast_check=False, prebuilt=None):
     """The four views' full-resolution unmasked `.stl` diff."""
-    del prev_json
     lr, ht = _raster() if use_gpu else None, fl.anchors()[2]
     lit_pack, ids, bounds_ok, chk, (cran_x, face_x, ear_x) = prebuilt if prebuilt is not None else _laid_out(fast_check, out_dir is not None)
     refs, views, panels = get_refs(pathlib.Path(ref_dir)), {}, {}

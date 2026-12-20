@@ -254,10 +254,39 @@ def test_face_pipeline_and_commercial_fdm_print_optimizer(report):
                       'tops': (orig_top, active_top, restored_top)})
 
 
+def test_the_heads_tools_take_what_they_are_given(report):
+    """A plate shown on fewer samples than cells is fitted on what it has, the head's diff reads every argument it takes, and
+    each primitive `primitives` tells of is defined there and laid by a module."""
+    import ast
+    import inspect
+    import pathlib
+    import re
+    import textwrap
+    import numpy as np
+    from tools.render import face_cells as fcl, face_delta as fd, primitives
+    few = np.array([(0.0, 0.0), (1.0, 0.2), (0.3, 1.0)])
+    got = fcl.fit(few, np.array([100.0, 140.0, 180.0]), ks=(2, 3, 4, 5), starts=2)
+    xy, tone, _centre = fcl.samples(np.zeros((9, 9)), np.zeros((9, 9), bool))
+    report.check('a plate shown on three samples is fitted with two cells and three, one shown on none with no cell',
+                 sorted(got) == [2, 3] and all(np.isfinite(f[0]) for f in got.values()) and fcl.fit(xy, tone, starts=2) == {},
+                 (sorted(got), len(xy)))
+    tree = ast.parse(textwrap.dedent(inspect.getsource(fd.measure)))
+    read = {n.id for n in ast.walk(tree) if isinstance(n, ast.Name) and isinstance(n.ctx, ast.Load)}
+    report.check('the diff of the head against its pictures reads every argument it takes',
+                 set(inspect.signature(fd.measure).parameters) <= read, sorted(set(inspect.signature(fd.measure).parameters) - read))
+    told = set(re.findall(r'primitives\.(\w+)\(', primitives.__doc__ or ''))
+    drawing = pathlib.Path(primitives.__file__ or '')
+    laid = {name for path in drawing.parent.glob('*.py') if path != drawing
+            for name in re.findall(r'primitives\.(\w+)\(', path.read_text(encoding='utf-8'))}
+    report.check('every primitive told of is defined and a module lays it', bool(told) and told <= laid & set(vars(primitives)),
+                 sorted(told - (laid & set(vars(primitives)))))
+
+
 ROSTER = (test_the_mechanical_face_clears_plates_gimbals_and_neck,
           test_terminal_ux_renders_coaxial_mechatronics_and_face,
           test_face_pipeline_and_commercial_fdm_print_optimizer,
-          test_the_face_round_reads_what_it_is_shown)
+          test_the_face_round_reads_what_it_is_shown,
+          test_the_heads_tools_take_what_they_are_given)
 
 
 def main(argv=None):

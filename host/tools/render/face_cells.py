@@ -71,11 +71,11 @@ def smoothed(lum, mask):
 
 
 def samples(tone, core):
-    """(gate coordinates n x 2, tones n, the plate's centre px) of every EVERY-th pixel of a plate's core."""
+    """(gate coordinates n x 2, tones n, the plate's centre px, (0, 0) of none) of every EVERY-th pixel of a plate's core."""
     ys, xs = np.nonzero(core)
     pick = (xs + 2 * ys) % EVERY == 0
     xs, ys = xs[pick], ys[pick]
-    centre = np.array([xs.mean(), ys.mean()])
+    centre = np.array([xs.mean(), ys.mean()]) if len(xs) else np.zeros(2)
     return (np.c_[xs, ys] - centre) / GATE_PX, tone[ys, xs], centre
 
 
@@ -124,8 +124,8 @@ def em(xy, tone, k, start):
 
 def fit(xy, tone, ks=KS, starts=STARTS, pool=None):
     """{k: (score, rms, gates, tones)}: the best of `starts` fits (em) for every count of cells in `ks`, run over
-    `pool` (an executor) where given."""
-    jobs = [(k, s) for k in ks for s in range(starts)]
+    `pool` (an executor) where given; a count past the points' is left out, a cell starting from a point of its own."""
+    jobs = [(k, s) for k in ks if k <= len(xy) for s in range(starts)]
     run = functools.partial(_one, xy, tone)
     best: dict[int, tuple] = {}
     for (k, _s), got in zip(jobs, pool.map(run, jobs, chunksize=4) if pool else map(run, jobs)):
@@ -257,7 +257,8 @@ def plates(ref_dir, round_dir=None):
 
 def read(ref_dir, round_dir=None, ks=KS, starts=STARTS, jobs=None):
     """({view: {plate: its numbers}}, {view: {plate: (borders, our crease lines)}}): every plate of every picture
-    fitted over `jobs` processes (the cores the batch is left: tools.dev.background)."""
+    fitted over `jobs` processes (the cores the batch is left: tools.dev.background), one whose core a picture shows on
+    fewer samples than the least of `ks` left out."""
     from tools.dev import background
     res: dict[str, dict[str, Any]] = {}
     drawn: dict[str, dict[str, Any]] = {}
@@ -268,6 +269,8 @@ def read(ref_dir, round_dir=None, ks=KS, starts=STARTS, jobs=None):
                 tone, core = smoothed(lum, mask)
                 xy, tn, centre = samples(tone, core)
                 fits = fit(xy, tn, ks, starts, pool)
+                if not fits:
+                    continue
                 k = likeliest(fits)
                 seen, lines = borders(mask, centre, fits[k][2], fits[k][3]), ours(view, plate, mask)
                 rounds = soft(view, seen[:, :2])
