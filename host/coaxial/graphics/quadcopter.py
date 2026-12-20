@@ -13,7 +13,7 @@ a pole marked each metre up and what stands about the course are the quad's worl
 import math
 import weakref
 
-from coaxial.graphics import gpu_motion, shapes
+from coaxial.graphics import craft_view, gpu_motion, shapes
 from coaxial.graphics.callouts import lines
 from coaxial.graphics.craft_view import BLADES_RAD_S as BLADES_RAD_S, RIM_EVERY as RIM_EVERY, RIM_INK as RIM_INK
 from coaxial.graphics.craft_view import render_craft as render_craft, swept_rings as swept_rings
@@ -25,7 +25,7 @@ _REEXPORTED = (RIM_EVERY, RIM_INK)
 
 #: The camera: the eye's distance in reaches framed, and the reach the quad fills, m - the
 #: propellers' tips 0.68 m out.
-SIGHT, REACH = 3.75, 0.8
+SIGHT, REACH = craft_view.SIGHT, 0.8
 
 #: A rotor's motor (42 x 27 mm: 39 W a hover, aircraft.md), the Coaxial 63100 board behind its
 #: stator (68 mm) and the finned heatsink under it, a shaft, a leg, a hub, m.

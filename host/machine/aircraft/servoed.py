@@ -11,8 +11,10 @@ pitches stand, its tail's pitch on a fourth; the aerobat's elevator, ailerons an
 ornithopter's four wing controls - each held at its travel's ends, stepped as bought
 (`machine.body.rc_servo`), and read back through the mix's inverse as the controls they hold. A
 control no servo moves (the aerobat's throttle) passes as asked. The surfaces' hinge moments are not
-modelled: each servo turns at its no-load speed.
+modelled: each servo turns at its no-load speed. A step is C's: the bank world_servo.c's (`tools.cores.servo`), the mix
+to and from the bank numpy's compiled (`tools.cores.bodied`), bit for bit; numpy's own where no compiler is.
 """
+import functools
 import math
 
 from machine import libm
@@ -78,6 +80,26 @@ def slews(rack):
     return out, max(rack['frame'])
 
 
+def turned(mix, asked, travel):
+    """What each servo is asked, rad: the controls `asked` through the `mix`, held at the ends of its `travel`."""
+    import numpy as np
+    return np.clip(mix @ asked, -1.0, 1.0) * travel
+
+
+def stood(unmix, held, travel, passed, asked):
+    """The controls the servos hold standing at `held`, rad: back through the mix's inverse; those `passed`
+    (1, else 0) as asked."""
+    import numpy as np
+    return np.where(passed > 0.5, asked, unmix @ (held / travel))
+
+
+@functools.cache
+def _compiled():
+    """(`turned`, `stood`) compiled on the arrays they are given, a craft's shapes a program."""
+    from tools.cores import bodied
+    return bodied.on_shapes(turned, 'servo_turned', (0, 1, 2)), bodied.on_shapes(stood, 'servo_stood', (0, 1, 2, 3, 4))
+
+
 class Rack:
 
     """A craft's servos as its sky steps them (`racks`): the law's controls in, what they hold out."""
@@ -87,17 +109,21 @@ class Rack:
         self.spec = rack
         self.mix, self.unmix = np.asarray(rack['mix'], float), np.asarray(rack['unmix'], float)
         self.travel = np.asarray(rack['travel'], float)
-        self.passed = ~self.mix.any(axis=0)
+        self.passed = (~self.mix.any(axis=0)).astype(float)
+        self.held, self.load = np.zeros(len(self.travel)), np.zeros(len(self.travel))
         self.reset()
 
     def reset(self):
         """Every servo at its middle, its first step taking the command."""
-        self.bank = rc_servo.Bank(self.spec['rate'], self.spec['stall'], self.spec['band'], self.spec['frame'])
+        from tools.cores import servo
+        rate, stall, band, frame = (self.spec[k] for k in ('rate', 'stall', 'band', 'frame'))
+        self.bank = (servo.laid(rate, stall, band, frame, [0.0] * len(self.travel))
+                     or rc_servo.Bank(rate, stall, band, frame))
 
     def step(self, controls, dt):
         """`dt` s on under the law's `controls`: the controls the servos hold after it."""
         import numpy as np
+        turns, stands = _compiled()
         asked = np.asarray(controls, float)
-        share = np.clip(self.mix @ asked, -1.0, 1.0)
-        held = np.asarray(self.bank.step(dt, share * self.travel, np.zeros_like(self.travel)), float)
-        return tuple(np.where(self.passed, asked, self.unmix @ (held / self.travel)).tolist())
+        self.held[:] = self.bank.step(dt, turns(self.mix, asked, self.travel), self.load)
+        return tuple(stands(self.unmix, self.held, self.travel, self.passed, asked).tolist())

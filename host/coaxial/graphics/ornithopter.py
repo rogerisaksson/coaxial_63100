@@ -11,7 +11,7 @@ stroke arcs shimmer in braille.
 """
 import math
 
-from coaxial.graphics import shapes
+from coaxial.graphics import craft_view, shapes
 from coaxial.graphics.callouts import lines
 from coaxial.graphics.helicopter import force_arrows
 from coaxial.graphics.lit import CORE, PLATE, paint, project
@@ -22,7 +22,7 @@ from machine.aircraft import ornithopter as orni_phys
 
 #: The camera: the eye's distance in reaches framed, and the reach the ornithopter fills, m -
 #: the 4 articulated wings spanning 0.56 m out, the split V-tail at -0.64 m.
-SIGHT, REACH = 3.75, 0.68
+SIGHT, REACH = craft_view.SIGHT, 0.68
 
 #: The airframe's geometry, m: fore and aft wing shoulders on the dorsal carapace, wing span,
 #: and landing skid height and span.

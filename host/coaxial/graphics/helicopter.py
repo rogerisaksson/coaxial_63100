@@ -13,7 +13,7 @@ points up the mast on positive pitch and down it when inverted on negative pitch
 """
 import math
 
-from coaxial.graphics import shapes
+from coaxial.graphics import craft_view, shapes
 from coaxial.graphics.callouts import lines
 from coaxial.graphics.lit import CORE, PLATE, paint, project
 from coaxial.graphics.quadcopter import (ARROW_HEAD, ARROW_INK, ARROW_M_PER_N, BLADES_RAD_S,
@@ -24,7 +24,7 @@ from machine.aircraft.helicopter import form
 
 #: The camera: the eye's distance in reaches framed, and the reach the helicopter fills, m -
 #: the main rotor's tips 0.625 m out, the tail rotor at -0.85 m.
-SIGHT, REACH = 3.75, 0.85
+SIGHT, REACH = craft_view.SIGHT, 0.85
 
 #: What the sky flies and stands on, m: the main rotor's disc on the mast and its radius, the
 #: tail rotor's arm and radius, the skids' feet under the frame.

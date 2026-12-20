@@ -11,7 +11,7 @@ faster, the swept prop disc ring, while the ailerons, elevator and rudder deflec
 """
 import math
 
-from coaxial.graphics import shapes
+from coaxial.graphics import craft_view, shapes
 from coaxial.graphics.helicopter import force_arrows
 from coaxial.graphics.lit import CORE, PLATE, paint
 from coaxial.graphics.quadcopter import (BLADES_RAD_S, BOARD_H, BOARD_R, CARBON, CELLS,
@@ -23,7 +23,7 @@ from machine.aircraft.aerobat import form
 
 #: The camera: the eye's distance in reaches framed, and the reach the monoplane fills, m -
 #: the wing tips 0.70 m out, the spinner's tip at +0.43 m, the rudder's foot at -0.88.
-SIGHT, REACH = 3.75, 0.92
+SIGHT, REACH = craft_view.SIGHT, 0.92
 
 #: The airframe in its body axes (x the span, y the nose and thrust, z down), m: the form's unit,
 #: the single tractor hub ahead of the cowl, the wheels where the sky stands it.

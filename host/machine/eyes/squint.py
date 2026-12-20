@@ -20,14 +20,15 @@ import math
 
 from machine import libm
 from machine.eyes import epipolar, gimbal
+from machine.eyes.ground import HUBER
 from machine.eyes.stereo import H, W, WINDOW, boxed, grey, _np, indices
 
 #: A point a TILE x TILE of the robot's left eye's laid picture, px; matched REACH rows and SIDE columns either
 #: way of its stereo's match (`stereo.CENSUS`' rows' half), its window the robot's stereo's
 #: (`stereo.WINDOW`).
 TILE, REACH, SIDE = 32, 3, 2
-#: Huber's constant, a misfit's spread's (95 % of least squares' efficiency on normal misfits); Gauss-Newton's steps a look.
-HUBER, STEPS = 1.345, 3
+#: Gauss-Newton's steps a look.
+STEPS = 3
 #: The robot's pictures blurred by a normal SMOOTH px wide for their matches' places (`_smoothed`), px.
 SMOOTH = 1.0
 #: Bilinear interior margin past `1 px` and Gaussian consistency factor `1 / Phi^-1(3/4)` for MAD.

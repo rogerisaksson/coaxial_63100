@@ -8,6 +8,9 @@ from coaxial.graphics.lit import braille, project
 from machine.aircraft import gimbal, grounds
 from tools.cores import raster_retro as c_retro
 
+#: Every craft's eye, its distance in reaches framed.
+SIGHT = 3.75
+
 #: Speed below which a propeller shows its blades (rad/s), swept rim dot spacing, and rim ink.
 BLADES_RAD_S, RIM_EVERY = 20.0, 2
 RIM_INK = (120, 132, 150)

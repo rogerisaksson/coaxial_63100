@@ -17,7 +17,11 @@ the specific force and drawn in at each RTK speed fix and each heading the magne
 the speed off by gravity, an offset or a scale off puts the attitude off as the craft turns, so the program's
 pirouettes, flips and rolls teach it S passively as they turn it about every axis.
 The errors are the estimate's against the truth: each fix's correction taken off them.
+
+A pass's arithmetic (`told`, `stepped`) is numpy's compiled to C on the navigation's own arrays, written in place, bit
+for bit (`_compiled`); the dice stay here, drawn in the order they always were.
 """
+import functools
 import math
 
 from machine.aircraft import compile as aircraft_compile
@@ -68,31 +72,48 @@ def laid(dice):
     return {'x': x, 'p': p, 'b': b, 's': s, 'b0': b.copy()}
 
 
+def told(x, w, noise):
+    """The gyro's reading of the body's rates `w` less what the errors `x` have learnt of it."""
+    return w + x[B] + _rows(w) @ x[S] + noise
+
+
+def stepped(x, p, r, w, f, drift, turned, dt):
+    """The errors `x` and their covariance `p` `dt` s on, in place: the craft at `r` turning at `w` under the specific
+    force `f`, the pass's noise on its speed `drift` and on its attitude `turned`."""
+    import numpy as np
+    gyro = r @ (x[B] + _rows(w) @ x[S])
+    x[V] += (-_skew(f) @ x[TH]) * dt + drift
+    x[TH] += gyro * dt + turned
+    phi = np.zeros((N, N)) + np.eye(N)
+    phi[V, TH] = -_skew(f) * dt
+    phi[TH, B] = r * dt
+    phi[TH, S] = r @ _rows(w) * dt
+    q = np.zeros(N)
+    q[V], q[TH] = ACC * ACC * dt, GYRO * GYRO * dt
+    p[:] = phi @ p @ phi.T + np.diag(q)
+
+
+@functools.cache
+def _compiled():
+    """(`told`, `stepped`) compiled on the arrays they are given, numpy's own till each C is held."""
+    from tools.cores import bodied
+    return bodied.on_args(told, 'ins_told', (0, 1, 2)), bodied.on_args(stepped, 'ins_stepped', tuple(range(8)))
+
+
 def rates(nav, w, dice, dt):
     """Body rates `w` as the law reads them: the gyro's, less what the filter has learnt of it."""
     import numpy as np
-    x = nav['x']
     noise = GYRO / math.sqrt(2.0 * dt)
-    w = np.asarray(w, float)
-    return w + x[B] + _rows(w) @ x[S] + np.array([noise * dice.gauss(0.0, 1.0) for _ in range(3)])
+    return _compiled()[0](nav['x'], np.asarray(w, float), np.asarray([noise * dice.gauss(0.0, 1.0) for _ in range(3)]))
 
 
 def carried(nav, turn, w, f, dice, dt):
     """The errors and their covariance `dt` s on: the craft at `turn` (body to world) turning at `w` (body),
     its specific force `f` (world)."""
     import numpy as np
-    r, x, p = np.asarray(turn, float), nav['x'], nav['p']
-    gyro = r @ (x[B] + _rows(np.asarray(w, float)) @ x[S])
-    x[V] += (-_skew(np.asarray(f, float)) @ x[TH]) * dt + np.array([ACC * math.sqrt(dt) * dice.gauss(0.0, 1.0)
-                                                                    for _ in range(3)])
-    x[TH] += gyro * dt + np.array([GYRO * math.sqrt(dt) * dice.gauss(0.0, 1.0) for _ in range(3)])
-    phi = np.eye(N)
-    phi[V, TH] = -_skew(np.asarray(f, float)) * dt
-    phi[TH, B] = r * dt
-    phi[TH, S] = r @ _rows(np.asarray(w, float)) * dt
-    q = np.zeros(N)
-    q[V], q[TH] = ACC * ACC * dt, GYRO * GYRO * dt
-    nav['p'] = phi @ p @ phi.T + np.diag(q)
+    drift, turned = (np.asarray([s * math.sqrt(dt) * dice.gauss(0.0, 1.0) for _ in range(3)]) for s in (ACC, GYRO))
+    _compiled()[1](nav['x'], nav['p'], np.asarray(turn, float), np.asarray(w, float), np.asarray(f, float), drift,
+                   turned, dt)
 
 
 def _drawn_in(nav, h, y, sigma):
@@ -101,7 +122,7 @@ def _drawn_in(nav, h, y, sigma):
     p = nav['p']
     k = p @ h.T @ np.linalg.inv(h @ p @ h.T + sigma * sigma * np.eye(3))
     nav['x'] -= k @ y
-    nav['p'] = (np.eye(N) - k @ h) @ p
+    p[:] = (np.eye(N) - k @ h) @ p
 
 
 def fixed(nav, dv, sigma):
@@ -130,7 +151,7 @@ def headed(nav, dice):
     y = nav['x'][TH.start + 1] - nav['x'][M.start] - dice.gauss(0.0, MAG[1])
     k = p @ h.T / float((h @ p @ h.T)[0, 0] + MAG[1] * MAG[1])
     nav['x'] -= (k * y).ravel()
-    nav['p'] = (np.eye(N) - k @ h) @ p
+    p[:] = (np.eye(N) - k @ h) @ p
 
 
 def learnt(nav):
