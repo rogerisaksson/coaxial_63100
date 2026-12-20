@@ -20,7 +20,7 @@ def test_a_container_relay_shares_the_machine(report):
     import tempfile
     import threading
     from tools.dev import ledger, linux_pool
-    from tools.dev.suites import ORTHO
+    from tools.dev.suites_named import ORTHO
     many, one = tuple('test_%d.py' % k for k in range(2 * linux_pool.BATONS)), ('test_ci.py',)
     sizes = [linux_pool.wanted(9, many), linux_pool.wanted(4, many), linux_pool.wanted(9, one),
              linux_pool.wanted(9, (ORTHO,) + one), linux_pool.wanted(9, ()), linux_pool.wanted(9, many, 12),

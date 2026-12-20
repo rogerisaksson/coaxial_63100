@@ -1,29 +1,29 @@
 """What a change to tools/cores/ reaches: its modules, a prefix each, and their suites."""
-from tools.dev.suites import (AERO_CORE, BOOT_CLIENT, BOOT_CORE, COMPILED, CONTAINER_RELAY, DOCKS, ENGRAMS, GAZE,
-                              HOTSWAP, PAINT,
-                              QUICK, RENDER, SIGHT, TICK, VECTORIZED, LIBM, PORTED, BORNE, REGISTRY, CLASSES, CORE,
-                              CTRL_CORE, DAQ_CORE, DRIVE, DRIVE_OBSERVER, FILTER, LEAP, ORTHO, QUADS, REACH,
-                              SENSORLESS, SHTP, STREAMS, STRUCTURE, SYSID, THERMAL, THERMAL_APP, VIEWS, WAYFINDER,
-                              WBC_CORE, WEAR, WORLD_CORE)
+from tools.dev.suites import QUADS, VIEWS
+from tools.dev.suites_named import (AERO_CORE, BOOT_CLIENT, BOOT_CORE, BORNE, CLASSES, COMPILED, CONTAINER_RELAY,
+                                    CTRL_CORE, DAQ_CORE, DOCKS, DRIVE_CORE, DRIVE_OBSERVER, ENGRAMS, FILTER_CORE, GAZE,
+                                    HOTSWAP, LEAP, LIBM, MIRRORS, MODBUS_CORE, ORTHO, PAINT, PORTED, QUAD_STREAMS,
+                                    QUICK, REACH, REGISTRY, RENDER, SENSORLESS, SHTP_CORE, SIGHT, STRUCTURE, SYSID,
+                                    THERMAL_APP, THERMAL_CORE, TICK, VECTORIZED, WAYFINDER, WBC_CORE, WEAR, WORLD_CORE)
 
 #: tools/cores/'s rows of the path map (`touches.TOUCHES`) in its order: a module's before the folder's own.
 CORES = (
-    ('host/tools/cores/build.py',              (CORE, SHTP, DRIVE, DRIVE_OBSERVER, FILTER,
-                                                THERMAL, DAQ_CORE, BOOT_CORE, BOOT_CLIENT,
+    ('host/tools/cores/build.py',              (MODBUS_CORE, SHTP_CORE, DRIVE_CORE, DRIVE_OBSERVER, FILTER_CORE,
+                                                THERMAL_CORE, DAQ_CORE, BOOT_CORE, BOOT_CLIENT,
                                                 CTRL_CORE, WORLD_CORE, CONTAINER_RELAY)),
-    ('host/tools/cores/drive.py',              (STRUCTURE, DRIVE, DRIVE_OBSERVER, SENSORLESS)),
-    ('host/tools/cores/thermal.py',            (THERMAL, THERMAL_APP)),
+    ('host/tools/cores/drive.py',              (STRUCTURE, DRIVE_CORE, DRIVE_OBSERVER, SENSORLESS)),
+    ('host/tools/cores/thermal.py',            (THERMAL_CORE, THERMAL_APP)),
     ('host/tools/cores/reach.py',              (STRUCTURE, REACH)),
     ('host/tools/cores/wbc.py',                (STRUCTURE, WBC_CORE, LEAP)),
     ('host/tools/cores/wbc_sources.py',        (STRUCTURE, WBC_CORE, LEAP, VECTORIZED, TICK, LIBM)),
-    ('host/tools/cores/libm',                  (STRUCTURE, LIBM, VECTORIZED, 'test_mirrors.py')),
+    ('host/tools/cores/libm',                  (STRUCTURE, LIBM, VECTORIZED, MIRRORS)),
     ('host/tools/cores/arrays.py',             (STRUCTURE, WBC_CORE, LEAP)),
     ('host/tools/cores/motion.py',             (STRUCTURE, WBC_CORE, PORTED)),
     ('host/tools/cores/step.py',               (STRUCTURE, WBC_CORE, PORTED, QUICK)),
     ('host/tools/cores/surety.py',             (STRUCTURE, PORTED, TICK)),
     ('host/tools/cores/tick.py',               (STRUCTURE, TICK)),
     ('host/tools/cores/vectorized.py',         (STRUCTURE, VECTORIZED)),
-    ('host/tools/cores/vectorized_rows.py',    (STRUCTURE, VECTORIZED, 'test_mirrors.py')),
+    ('host/tools/cores/vectorized_rows.py',    (STRUCTURE, VECTORIZED, MIRRORS)),
     ('host/tools/cores/beat.py',               (STRUCTURE, TICK)),
     ('host/tools/cores/world.py',              (STRUCTURE, TICK)),
     ('host/tools/cores/played.py',             (STRUCTURE, TICK)),
@@ -102,5 +102,5 @@ CORES = (
     ('host/tools/cores/way.c',                 (STRUCTURE, REGISTRY, WAYFINDER, REACH, DOCKS, SIGHT)),
     ('host/tools/cores/way_shaped.c',          (STRUCTURE, REGISTRY, WAYFINDER, REACH, DOCKS, SIGHT)),
     ('host/tools/cores/way_search.c',          (STRUCTURE, REGISTRY, WAYFINDER, REACH, DOCKS, SIGHT)),
-    ('host/tools/cores/aero.py',               QUADS + (AERO_CORE, STREAMS)),
+    ('host/tools/cores/aero.py',               QUADS + (AERO_CORE, QUAD_STREAMS)),
 )

@@ -25,6 +25,10 @@ import tarfile
 import tempfile
 import time
 
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
+
+from tools.dev.suites_named import COMPILED, LIBM, QUICK, VIEWS_PLANE
+
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 #: The distribution, as a new machine has it; the xterm.js a terminal of VS Code's draws with, headless.
 IMAGE, XTERM = 'ubuntu:26.04', '@xterm/headless@6.0.0'
@@ -39,7 +43,7 @@ SYNC = b'\x1b[?2026h'
 TERMINAL, READ_AT, SCREEN = './system_terminal.sh', '/opt/xterm/read.js', 'screen.txt'
 #: The cores' own suites, then the host's C extensions' - the terminal's planes among them.
 SUITES = tuple(sorted(os.path.basename(p) for p in glob.glob(os.path.join(ROOT, 'tests', 'test_*_core.py')))) + (
-    'test_quick.py', 'test_libm.py', 'test_views_plane.py', 'test_compiled.py')
+    QUICK, LIBM, VIEWS_PLANE, COMPILED)
 #: Each step: its name and what bash runs in the tree.
 STEPS = (
     ('setup', './setup.sh --yes --firmware --warm'),

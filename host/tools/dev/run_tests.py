@@ -28,8 +28,8 @@ from tools.dev import background, counts, linux_pool, machine_detector, verified
 from tools.dev.run_options import options
 from tools.dev.runner import results
 from tools.dev.scope import _plan, hold_model, release_model
-from tools.dev.suites import (ALL_SUITES, ARITHMETIC, BENCHMARKS, CONFORMANCE, DEFAULT_SUITES, LIVE, NEEDS_BOARD,
-                              ROOT, SHARDED, STRUCTURES)
+from tools.dev.suites import ALL_SUITES, ARITHMETIC, BENCHMARKS, DEFAULT_SUITES, NEEDS_BOARD, ROOT, SHARDED, STRUCTURES
+from tools.dev.suites_named import CONFORMANCE, LIVE_MODEL
 from tools.dev.suites_views import DRAWN
 from tools.target import find_board
 
@@ -57,8 +57,8 @@ def _asked(args):
     if args.conformance and not args.file:
         suites.append(CONFORMANCE)
     if (args.live and (not args.file or args.smart)
-            and LIVE not in suites and not args.match):
-        suites.append(LIVE)
+            and LIVE_MODEL not in suites and not args.match):
+        suites.append(LIVE_MODEL)
     return [name for name in suites if name not in NEEDS_BOARD] if args.offline or args.container else suites
 
 
@@ -186,7 +186,7 @@ def _run_once(args, suites, tags, live_sections):
     pool = getattr(args, 'container_pool', None)
     _hosted(args, suites, pool)
     # The model is held here, released in the finally.
-    held = hold_model(args.model) if LIVE in suites and pool is None else None
+    held = hold_model(args.model) if LIVE_MODEL in suites and pool is None else None
     try:
         run = _Tally(args)
         for name, result, ran_whole, tested in results(suites, args, tags, live_sections):
@@ -201,7 +201,7 @@ def _run_once(args, suites, tags, live_sections):
             print('verified: this whole relay kept for the push, %s' % kept, flush=True)
         return 0 if run.ok else 1
     finally:
-        if LIVE in suites and pool is None:
+        if LIVE_MODEL in suites and pool is None:
             release_model(held)
 
 

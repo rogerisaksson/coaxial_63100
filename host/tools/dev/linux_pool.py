@@ -9,10 +9,14 @@ import time
 
 from tools.dev import arithmetic, ledger, linux, linux_cross
 from tools.dev.job_limit import LIMIT
+from tools.dev.suites_named import (AEROBAT, AERO_CORE, CI, CI_LEDGER, DEPENDS, HELICOPTER, LIBM, METACOMPILER_BUS,
+                                    METACOMPILER_CRAFTS, METACOMPILER_JOINTS, METACOMPILER_SOLVER, MPPI_CORE,
+                                    ORTHO_TEXTS, PLATFORM, PROTOCOL_DOC, SAYS, SE3_CORE, SE3_GRIP, SMART, VERIFIED,
+                                    WIRE_REQUESTS, WIRE_SHAPES, WORKFLOW)
 
 #: The suites that read the se3 core, the planner's, and those beside them that need no chain library.
-SE3, MPPI = {'test_se3_core.py', 'test_se3_grip.py'}, {'test_mppi_core.py'}
-APART, FLOWN = {'test_aero_core.py', 'test_libm.py'}, {'test_aerobat.py', 'test_helicopter.py'}
+SE3, MPPI = {SE3_CORE, SE3_GRIP}, {MPPI_CORE}
+APART, FLOWN = {AERO_CORE, LIBM}, {AEROBAT, HELICOPTER}
 
 #: Default QEMU processor flags for arm64 vector and streaming targets when `--cpu` is omitted.
 ARM_CPUS = {'sve2': 'max,sve-default-vector-length=64',
@@ -22,11 +26,11 @@ PRESETS = {'linux': ('amd64', None), 'amd64': ('amd64', None), 'x64': ('amd64', 
            'avx': ('amd64', 'avx'), 'avx2': ('amd64', 'avx2'), 'avx512': ('amd64', 'avx512'),
            'arm64': ('arm64', None), 'sve2': ('arm64', 'sve2'), 'sme2': ('arm64', 'sme2')}
 #: Pure-Python suites that build no shared C library in `build/hosttest`.
-PURE_SUITES = frozenset({'test_platform.py', 'test_workflow.py', 'test_ci.py', 'test_ci_ledger.py', 'test_verified.py', 'test_smart.py',
-                         'test_depends.py',
-                         'test_wire_shapes.py', 'test_wire_requests.py', 'test_protocol_doc.py', 'test_ortho_texts.py',
-                         'test_metacompiler_crafts.py', 'test_metacompiler_solver.py',
-                         'test_metacompiler_joints.py', 'test_metacompiler_bus.py', 'test_says.py'})
+PURE_SUITES = frozenset({PLATFORM, WORKFLOW, CI, CI_LEDGER, VERIFIED, SMART,
+                         DEPENDS,
+                         WIRE_SHAPES, WIRE_REQUESTS, PROTOCOL_DOC, ORTHO_TEXTS,
+                         METACOMPILER_CRAFTS, METACOMPILER_SOLVER,
+                         METACOMPILER_JOINTS, METACOMPILER_BUS, SAYS})
 #: Container batons a relay asks for unless told (`--jobs`), fewer where its suites or the room (`linux.room`) ask
 #: fewer: as the native relay's jobs, each waits its turn in the ledger and joins once its cores fit - the first
 #: however long it takes, so a company of relays shares the machine and none is left without a processor.

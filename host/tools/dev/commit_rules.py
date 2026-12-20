@@ -11,7 +11,7 @@ import os
 
 from tools.dev import (
     enrolled, hang_static, hot_numpy, hot_static, leak_static, magic_static, measured, module_names, named,
-    once, token_budget)
+    once, suite_names, token_budget)
 from tools.dev.host_map import brief
 
 #: How to take a file of each kind under the budget.
@@ -112,9 +112,16 @@ def _once(items):
                   '(tools/dev/once.py)', ['%s:%d %s = %r, as %s' % row for row in again])
 
 
+def _suites(items):
+    bare = ['%s:%d %r' % row for row in suite_names.finds((p, text) for p, _t, text in items)]
+    laid = any(p.startswith(suite_names.LAYS) for p, _t, _x in items) and suite_names.stale()
+    return listed("a suite's file named bare, or suites_named.py stale - import the name of tools.dev.suites_named, "
+                  'laid by tools/dev/suite_names.py --write', bare + ['host/tools/dev/suites_named.py stale'] * laid)
+
+
 #: The rules on how a text is written and how long it is; they and the rest on the staged texts, in the order told.
 SAID = (_briefs, _english, budget, _named)
-TEXTS = (*SAID, _once, _waits, _hot, _leaks)
+TEXTS = (*SAID, _once, _suites, _waits, _hot, _leaks)
 #: The rules on what the index adds to its commit, each with what to do where one bites.
 TREES = (
     (hot_numpy.staged_hits, 'array work the interpreter runs in a loop - write it in its C core, or have it compiled by '

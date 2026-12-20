@@ -96,7 +96,7 @@ def test_generated_files_name_their_tools(r):
     every tracked file saying so is one of theirs: the generators' outputs and the notices, one set."""
     from machine.body import mechatronics
     from tools.cores import defaults, footprint, libm, manifest, model, reach, terms, vectorized
-    from tools.dev import cover, misra, misra_builds, pinned, stacked, token_budget, typed
+    from tools.dev import ci, cover, misra, misra_builds, pinned, stacked, suite_names, token_budget, typed
     from tools.render import hosed, weighed
     from tools.sim import bom, dimensions, legload
     host = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -104,7 +104,8 @@ def test_generated_files_name_their_tools(r):
                model.SOURCE: model, dimensions.PAGE: dimensions, bom.PAGE: bom, str(pinned.LOCK): pinned, cover.PAGE: cover,
                vectorized.PATH: vectorized, libm.C_PATH: libm, libm.PY_PATH: libm, misra.PATH: misra,
                misra_builds.PREDEFINED: misra_builds, typed.PATH: typed, stacked.PATH: stacked,
-               defaults.DRIVE_HEADER: defaults, defaults.MPPI_HEADER: defaults}
+               defaults.DRIVE_HEADER: defaults, defaults.MPPI_HEADER: defaults, suite_names.PATH: suite_names,
+               os.path.join(REPO, ci.SUITES): ci}
     outputs.update((manifest.path(robot), manifest) for robot in mechatronics.robots())
     outputs.update(dict.fromkeys(hosed.outputs(), hosed))
     outputs.update(dict.fromkeys(weighed.outputs(), weighed))
@@ -131,6 +132,29 @@ def test_generated_files_name_their_tools(r):
             if token_budget.GENERATED.encode() in f.readline() and key(full) not in theirs:
                 strays.append(key(full))
     r.check('every tracked file saying a tool writes it is one of theirs', not strays, strays)
+
+
+def test_suites_are_named_once(r):
+    """suites_named.py is what tools/dev/suite_names.py lays of host/tests, a table a suite short stale; a suite's file
+    named bare in host's Python outside its tests is the pre-commit's hit, a path, a test's, the table's and a
+    generated file's none; the tree names none bare."""
+    from tools.dev import once, suite_names
+    r.check('suites_named.py is what suite_names.py lays: a constant each of %d suites' % len(suite_names.suites()),
+            not suite_names.stale())
+    with tempfile.TemporaryDirectory() as tmp:
+        short = os.path.join(tmp, 'suites_named.py')
+        with open(short, 'w', encoding='utf-8', newline='\n') as f:
+            f.write(suite_names.text(suite_names.suites()[1:]))
+        r.check('a table a suite short is stale', suite_names.stale(short))
+    hits = suite_names.finds([('host/tools/dev/x.py', "S = ('test_wire.py', NAME)\nP = 'tests/test_wire.py'\n"),
+                              ('host/tests/test_x.py', "S = 'test_wire.py'\n"),
+                              ('host/tools/dev/suites_named.py', "WIRE = 'test_wire.py'\n"),
+                              ('host/tools/dev/laid.py', '"""Laid: not by hand."""\nS = \'test_wire.py\'\n')])
+    r.check("a suite's file named bare in a tool is a hit; a path, a test's, the table's and a generated file's none",
+            hits == [('host/tools/dev/x.py', 1, 'test_wire.py')], hits)
+    bare = suite_names.finds(once.read().items())
+    r.check("no module of host/ outside its tests names a suite's file bare (tools/dev/suite_names.py)", not bare,
+            bare[:4])
 
 
 def test_mppi_header_mirrors_python(r):

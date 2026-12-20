@@ -4,8 +4,8 @@ import subprocess
 from coaxial_ollama import client as clientmod
 from coaxial_ollama.capability import choose, probe
 from tools.dev import pick_tests
-from tools.dev.suites import (ARITHMETIC, CHEAP, CONFORMANCE, DEFAULT_SUITES, FULL_EVERY, LIVE, OLLAMA, ROOT,
-                              STRUCTURES, plan_for)
+from tools.dev.suites import ARITHMETIC, CHEAP, DEFAULT_SUITES, FULL_EVERY, OLLAMA, ROOT, STRUCTURES, plan_for
+from tools.dev.suites_named import CONFORMANCE, LIVE_MODEL
 from tools.dev.touches import TOUCHES
 
 
@@ -95,7 +95,7 @@ def _ask_model(args, live_sections):
 
     # The arithmetic and the structure are not the model's to drop.
     args.file = list(ARITHMETIC + STRUCTURES) + [f for f in plan.suites
-                                                 if f not in (LIVE,) + ARITHMETIC + STRUCTURES]
+                                                 if f not in (LIVE_MODEL,) + ARITHMETIC + STRUCTURES]
     tags = ','.join(plan.tags) or None
     live_sections = '' if plan.live == 'none' else plan.live
     args.live = bool(live_sections)
@@ -173,7 +173,7 @@ def _plan(args):
         args.file, args.smart, args.live = list(STRUCTURES), False, False
     if args.match:
         # One live row and nothing else.
-        args.file, args.smart, args.live = [LIVE], False, True
+        args.file, args.smart, args.live = [LIVE_MODEL], False, True
         live_sections = args.sections or 'all'
     if args.coverage:
         args.smart = True
@@ -229,7 +229,7 @@ def _tiered(args, live_sections):
     live_sections = sections or ''
     args.live = bool(sections)
     if sections:
-        args.file.append(LIVE)
+        args.file.append(LIVE_MODEL)
     print('   %d%% tier: %s%s'
           % (args.coverage, ', '.join(args.file),
              ' live:' + sections if sections else ''))
@@ -265,7 +265,7 @@ def _smart(args, tags, live_sections):
     # The live suite is not run by name from --file: it is the one with
     # sections, and it is added below.
     args.file = list(filter(set(chosen).__contains__, list(DEFAULT_SUITES) + [CONFORMANCE]))
-    live_sections = _live(picked_live or ({'all'} if LIVE in chosen else picked_live))
+    live_sections = _live(picked_live or ({'all'} if LIVE_MODEL in chosen else picked_live))
     args.live = args.live or bool(live_sections)
     print('   suites: %s%s' % (', '.join(args.file) or 'none',
                                '  live: ' + live_sections

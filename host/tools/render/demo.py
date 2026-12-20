@@ -14,7 +14,7 @@ import os
 import subprocess
 import sys
 
-from tools.dev import suites
+from tools.dev import suites_named
 
 HOST = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
@@ -39,7 +39,7 @@ def main(argv=None):
     args = parser.parse_args(argv)
     if not (args.test or args.calibration or args.show or args.fit):
         return ran(os.path.join('terminal', 'views', CONSOLE), '--model', args.model)
-    code = ran(os.path.join('tests', suites.RENDER)) if args.test else 0
+    code = ran(os.path.join('tests', suites_named.RENDER)) if args.test else 0
     if args.test or args.calibration:
         print("\n-- calibration against the exporter's renders --------------", flush=True)
         ran(os.path.join('tools', 'render', CALIBRATION))

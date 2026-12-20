@@ -7,8 +7,11 @@ document.
 - Sizes live in `host/tests/.counts.json` (measured each run); no document
   quotes them.
 - Portable C cores are built with host gcc and driven through ctypes
-  (`test_<core>_core.py`), each beside the core's Python twin
-  (`tools/dev/suites_cores.py`).
+  (`test_<core>_core.py`), each beside the core's Python twin.
+- A suite is named once: `tools/dev/suites_named.py`, a constant a suite
+  file (`test_views_flying.py` is `VIEWS_FLYING`), laid by
+  `tools/dev/suite_names.py --write`; host/ outside its tests reads the
+  names there, and the pre-commit stops a suite's file named bare.
 - `test_structure.py` holds host/ together: imports, cycles, names, shape,
   docstrings, the token budget. The wire's three answers: `test_mirrors.py`
   (`cmd.h`/`boot.h` vs `protocol.py`, host mirrors vs the C),
@@ -88,7 +91,7 @@ tools/dev/          the relay: run_tests, runner (the suites as jobs, the
                     suite's watchdog, the batons: a physical core each, a
                     queue longest first, as the free commit holds),
                     relay_queue (the next job that fits), suites,
-                    suites_cores, suites_failed and touches (the families,
+                    suites_named, suites_failed and touches (the families,
                     the tiers, the path map), scope and pick_tests (what a
                     change reaches; the model's pick), machine_detector (the
                     host measured; `--keep` lays tests/work.json), background

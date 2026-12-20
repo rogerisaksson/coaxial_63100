@@ -4,6 +4,22 @@ import re
 from pathlib import Path
 
 from tools.dev.suites_metacompiler import METACOMPILERS      # the static meta-compiler's suites
+from tools.dev.suites_named import (AERO_CORE, AFFORD, ATLAS, BALLISTIC, BEDSIDE, BENCH, BOARD_MEM, BOOT, BOOT_CLIENT,
+                                    BOOT_CORE, BORNE, BROKER, BUSES, CAMERA, CHAIN, CHAIR_SEATED, CI, CI_LEDGER,
+                                    CLASSES, COMPILED, CONFORMANCE, CONTAINER_RELAY, CONTROLLER, CRAWL, CTRL_CORE,
+                                    CYCLIC, DAQ_API, DAQ_CORE, DEPENDS, DESK, DOCKS, DRIVE_CORE, DRIVE_OBSERVER, DSP,
+                                    EMULATOR, ENGRAMS, ERRANDS, FILTER_CORE, FLOOR, FOURS, GATE, GAZE, GROUND,
+                                    GROUNDWORK, GVS, GYNOID, HOTSWAP, INTROSPECT, KERNEL, LAYOUT, LEAP, LIBM,
+                                    LIVE_GYNOID, LIVE_MODEL, MCP, MIRRORS, MODBUS_CORE, MOVE_HANDOVER, MPPI_CORE,
+                                    NATIVE, NATIVE_BODY, NATIVE_HEAT, NATIVE_SYSID, ORTHO, ORTHO_TEXTS, PACE, PAINT,
+                                    PARITY, PLACED, PLATFORM, PORTED, POSTURES, PROTOCOL_DOC, QP, QUAD, QUAD_COURSE,
+                                    QUAD_PULL, QUAD_STREAMS, QUICK, REACH, REGISTRY, RENDER, REPLAYS, SAYS, SCENARIOS,
+                                    SE3_CORE, SE3_GRIP, SENSORLESS, SERVO_CORE, SHIELD, SHTP_CORE, SIGHT, SIMULATED,
+                                    SITUATION, SMART, STICTION, STRUCTURE, SUBSTRATE, SWEEP, SYSID, SYSID_LIVE, TERMS,
+                                    THERMAL_APP, THERMAL_CORE, TICK, TUNE, VAULT, VECTORIZED, VERIFIED, VIEWS_BUILT,
+                                    VIEWS_CLOTHES, VIEWS_DEMO, VIEWS_FLYING, VIEWS_INSET, VIEWS_QUAD,
+                                    VIEWS_QUAD_FLIGHT, VIEWS_SEGMENTS, WASD, WAYFINDER, WBC, WBC_CORE, WEAR, WIRE,
+                                    WIRE_REQUESTS, WIRE_SHAPES, WORKFLOW, WORLD_CORE, WRENCH)
 from tools.dev.suites_views import VIEWS      # every live view's suite, a file a subject
 
 
@@ -12,38 +28,11 @@ ROOT = Path(__file__).resolve().parents[2]           # host/
 #: Where a run's parameters stand for its suites, as JSON or as given: `tools.sim.knobs` reads them there.
 PARAMS_ENV = 'COAXIAL_PARAMS'
 
-STRUCTURE = 'test_structure.py'
-#: The whole tree on one trunk, the terminal up to the shunts, its ties read off the code (tools.dev.atlas).
-ATLAS = 'test_atlas.py'
-#: Orthokinematics' texts: compiled to rows, what is no text refused, the robot's law's code branchless
-#: (test_ortho's once).
-ORTHO_TEXTS = 'test_ortho_texts.py'
 #: The structure family, first in every run: host/ holding together, the tree's shape, the
 #: firmware and the host agreeing - one 17 k-token file before; every path on the atlas's trunk;
 #: the robot's texts compiling and its law's code branchless; what its specs state compiled the same twice.
-STRUCTURES = (STRUCTURE, 'test_layout.py', 'test_mirrors.py', 'test_wire_shapes.py',
-              'test_wire_requests.py', 'test_protocol_doc.py', ATLAS, ORTHO_TEXTS) + METACOMPILERS
-
-from tools.dev.suites_cores import (BOARD_MEM, BOOT_CLIENT, BOOT_CORE, CORE, CTRL_CORE, DAQ_CORE, DRIVE,
-                                    DRIVE_OBSERVER, FILTER, SERVO_CORE, SHTP, THERMAL, THERMAL_APP, WORLD_CORE)
-
-#: The device clients through the firmware's own wire - comms/ built for this host over a
-#: fake board (tools.cores.fakeboard): a disagreement between the two sides fails here.
-WIRE = 'test_wire.py'
-
-#: The real-time engine for SIL and HIL (tools.cores.native): the board layer's drive path on
-#: this host keeps the wall's time; the firmware's validation is EMULATOR's.
-NATIVE = 'test_native.py'
-NATIVE_BODY = 'test_native_body.py'
-NATIVE_HEAT = 'test_native_heat.py'
-#: A drive identified on its native board: held and swung by the board's loop, its DAQ the rows.
-NATIVE_SYSID = 'test_native_sysid.py'
-
-#: The firmware's own image on an emulated MCU (tools/emu, board/emu): the conformance suite
-#: and test_wire's sweeps against the ELF, CubeMX's code and the HAL included.
-EMULATOR = 'test_emulator.py'
-
-SENSORLESS = 'test_sensorless.py'
+STRUCTURES = (STRUCTURE, LAYOUT, MIRRORS, WIRE_SHAPES, WIRE_REQUESTS, PROTOCOL_DOC, ATLAS,
+              ORTHO_TEXTS) + METACOMPILERS
 
 #: The subjects a change can be about: pick_tests.py asks the model to choose
 #: from them, and each names one test_ollama_<tag>.py.
@@ -62,222 +51,40 @@ TAGS = {
 #: The ollama suites, a file a subject - 12 to 218 checks - a budget chooses among them.
 OLLAMA = tuple('test_ollama_%s.py' % tag for tag in TAGS)
 
-BENCH = 'test_bench.py'
-
-#: The robot's loop's pace, each errand alone at a benchmark's priority, against this host's recorded floor.
-PACE = 'test_pace.py'
-
-BROKER = 'test_broker.py'
-
-#: The acquisition front door against the stand-in - naming, reading,
-#: the record's shape, the buffers. No board and no compiler, so it is
-#: one of the cheapest suites here and joins first.
-DAQ_API = 'test_daq_api.py'
-
-#: The master's side of the bootloader against the stand-in's blank
-#: node - no board, no compiler, a second (docs/BOOT.md).
-BOOT = 'test_boot.py'
-
-#: The composed controller and its parts, against a toy rotor and the stand-in.
-CONTROLLER = 'test_controller.py'
-
-#: The robot's body on fantasy boards, their SOA never binding: its clothes, its look, its
-#: skeleton, its drives' mounts and gearboxes; the whole-body stack; its eyes; its fake camera; its gaze.
-GYNOID, WBC, SIGHT, CAMERA, GAZE = 'test_gynoid.py', 'test_wbc.py', 'test_sight.py', 'test_camera.py', 'test_gaze.py'
-REACH, TERMS = 'test_reach.py', 'test_terms.py'
-#: The loop in C against MuJoCo and the python stack (wbc/); leaps on both; `machine.stack.wrench`; the closed chains'.
-WBC_CORE, LEAP, WRENCH, CHAIN = 'test_wbc_core.py', 'test_leap.py', 'test_wrench.py', 'test_chain.py'
-#: WASD on the robot: the page's keys drive it, and the player's plays from each start stand without a
-#: stumble.
-WASD = 'test_wasd.py'
-#: The stack's dual active set in C beside its python on random QPs (tools.cores.qp).
-QP = 'test_qp.py'
-#: The robot's body identified of its edge alone, on the stand (machine.identify.sysid).
-SYSID, SYSID_LIVE = 'test_sysid.py', 'test_sysid_live.py'
-#: The robot's numpy compiled to C beside numpy's own (tools.cores.trace, emit, held, bodied).
-COMPILED = 'test_compiled.py'
-#: The robot's compiled parts called whole in C beside their Python glue, call by call walking (tools.cores.quick's
-#: runner).
-QUICK = 'test_quick.py'
-#: The robot's drives' pass in one C call beside its python, lying into a bed, resting limp, rising and walking
-#: (tools.cores.tick).
-TICK = 'test_tick.py'
-#: The compiler vectorises the robot's cores as its table says, a target at a time: no loop is lost
-#: (tools.cores.vectorized).
-VECTORIZED = 'test_vectorized.py'
-#: The robot's own libm: C and twin one set of bits, a digest pinned, under 1 ulp, Annex F's (machine.libm).
-LIBM = 'test_libm.py'
-#: Each layer under the robot's arithmetic on seeded work, held by its class: what every machine computes alike and
-#: what each its own way (tools.dev.arithmetic).
-PLATFORM = 'test_platform.py'
 #: The arithmetic family, first on every machine and in every part of a gate - a part's runner its own processor:
 #: what this machine computes (test_platform, each layer by its class) and the robot's own libm one set of bits under
 #: one ulp (test_libm), before any suite whose outcome its arithmetic decides.
 ARITHMETIC = (PLATFORM, LIBM)
-#: The robot's processes placed by its host's topology, on hosts of other shapes and live on this one
-#: (machine.process.placed).
-PLACED = 'test_placed.py'
-#: A new machine's needs written where setup reads them: modules, requirements, programs (tools.dev.depends).
-DEPENDS = 'test_depends.py'
-#: What CI left red leads the suites that run first: a log tail read, FAILED_FIRST laid (tools.dev.ci).
-CI = 'test_ci.py'
-#: The machine's ledger as the relays ask it: a container's cores, an emulator's, a wide request's turn.
-CI_LEDGER = 'test_ci_ledger.py'
-#: The desk's own service (tools.dev.foreground): the foregrounds that wake the quieted apps, what one is set.
-DESK = 'test_desk.py'
-#: The gate as GitHub runs it: its one workflow's jobs and their inputs kept, the runner's image here, the robot's C
-#: for its target, its suites in parts of equal work (tools.dev.linux, tools.dev.workflow, machine_detector.parts, ci's reference).
-WORKFLOW = 'test_workflow.py'
-#: The relay's warm Linux containers sharing the host: batons by the room, let go as the relay drains, an emulated
-#: target's C built crossed (tools.dev.linux_pool, tools.dev.linux_cross).
-CONTAINER_RELAY = 'test_container_relay.py'
-#: A push held to its tree's whole relays: which relay is kept, when it is redder than the gate (tools.dev.verified).
-VERIFIED = 'test_verified.py'
-#: Which suites a change reaches: the path map's rows, the tiers a budget buys (tools.dev.scope, touches).
-SMART = 'test_smart.py'
-#: The robot's law's hand ports in C beside their python at every pass of its walk (tools.cores.surety, touch, twist, wait,
-#: brace).
-PORTED = 'test_ported.py'
-#: What bears the robot off its soles in C beside its python, lying into a bed and walking
-#: (tools.cores.borne).
-BORNE = 'test_borne.py'
-#: The robot's map's look in C beside its numpy twin, drawn looks and the robot's lodge's
-#: (tools.cores.registry).
-REGISTRY = 'test_registry.py'
-#: What the robot's things afford it, told anew in C as a look moves them, beside its numpy twins, drawn looks and
-#: the robot's lodge's (tools.cores.afford).
-AFFORD = 'test_afford.py'
-#: What the robot's eyes take a thing for in C beside its numpy twin, drawn looks and the robot's lodge's
-#: (tools.cores.classes).
-CLASSES = 'test_classes.py'
-#: Orthokinematics on the robot: its latent loop, its walk on it, the page's gym.
-ORTHO = 'test_ortho.py'
-#: The robot's posture as what bears it holds it: the seat's chain, the blend, the kernel's atlas, its ask
-#: sat.
-POSTURES = 'test_postures.py'
-#: The robot's limbs on all fours: the kernel's multimodal texts read, the torus clock, the fifth limb, the levelled stance,
-#: the truss.
-FOURS = 'test_fours.py'
-#: The robot's body on the floor: the kernel's groundwork texts read, the roll's ring and girdles, its roll and its trough, the ground
-#: postures on the robot's figure.
-GROUNDWORK = 'test_groundwork.py'
-#: What the robot stands on when it gives: the kernel's deformable texts read, the work loop's regimes, the robot's patches' pressures,
-#: the tamp, a bed.
-SUBSTRATE = 'test_substrate.py'
-#: The robot's gaits off its feet: the kernel's terrestrial texts read, its hinges sideways, a sled's anchors, the origins, the
-#: ratchet.
-CRAWL = 'test_crawl.py'
-#: At a seat's or a bed's edge: the kernel's bedside texts read, what meets a fixture behind the robot, a stool, the bed's pendulum, the
-#: robot's roll on it.
-BEDSIDE = 'test_bedside.py'
-#: Onto and off a stool over the robot's hips: the kernel's overheight texts read, its dip hung from its fists, the stool, its
-#: way down.
-VAULT = 'test_vault.py'
-#: Walk to run, a brake, a jump and a leap: the kernel's ballistic texts read, their regimes on the robot's leg, its launches from its
-#: drives.
-BALLISTIC = 'test_ballistic.py'
-#: The ortho-DSP suite read, voiced on the robot's walk and refused by name; a take converted to a modifier.
-DSP = 'test_dsp.py'
-#: The dual-domain kernel on the robot's loop: its momentum observer against its skin.
-KERNEL = 'test_kernel.py'
-#: The dual-domain kernel's mechanisms apart from the robot's scenes: its lowering and bank, the robot's body
-#: schema and its shield, the robot's drives' back-EMF box, the phase-margin probe, the wayfinder.
-SHIELD = 'test_shield.py'
-#: The robot's shield on the room and its wayfinder: the room's boxes and their affordances, the
-#: robot's limbs held off them, its route's flow bent, a gap's width and the twist through it.
-WAYFINDER = 'test_wayfinder.py'
-#: The robot's say catalog, scanned from the sources and served as JSON.
-SAYS = 'test_says.py'
-#: The robot's loop's latent, impedance and wrench served live to a client attached.
-INTROSPECT = 'test_introspect.py'
-#: The robot's streams gated to a file on a trigger, each section as its passes made it.
-GATE = 'test_gate.py'
-#: The autotuner on the robot's texts: its text read, the robot's texts given, every literal walked and its
-#: reach on the robot, its step, a run's residuals and the verdicts on a step.
-TUNE = 'test_tune.py'
-#: The robot's floor: the plane under its soles, its grip as the robot feels it, the situations that
-#: cap the robot's rhythm.
-FLOOR = 'test_floor.py'
-#: The robot's situation read from its sensors: its text's bounds and caps, each entered unannounced told
-#: within a second.
-SITUATION = 'test_situation.py'
-#: The robot's buses under faults: a burst inside its horizon ridden, one past it the robot's drives
-#: off.
-BUSES = 'test_buses.py'
-#: The robot's drift from its build and a load in a hand read off its rows on-line (machine.identify.wear).
-WEAR = 'test_wear.py'
-#: The robot's errands on its loop: a stop that settles, F heard, a scene laid anew and walked at once.
-ERRANDS = 'test_errands.py'
-#: The robot's docks foreseen on its page: the bed's long side and its foot, on the world's boxes and
-#: on the robot's eyes.
-DOCKS = 'test_docks.py'
-#: The robot's deep sit on chairs, warm move bank hot-swaps, motor engrams, and LLM core/engram live iteration.
-CHAIR_SEATED, MOVE_HANDOVER, ENGRAMS, HOTSWAP = (
-    'test_chair_seated.py', 'test_move_handover.py', 'test_engrams.py', 'test_hotswap.py')
-#: The robot's motion's measures in a dimensionless frame on SO(3) (tools/sim/gvs.py).
-GVS = 'test_gvs.py'
-#: The robot's recorded runs replayed, each without a fall (tests/replays, tools/sim/replay.py).
-REPLAYS = 'test_replays.py'
-#: The robot's scenarios that hold, each placed and commanded as a player would (tools/sim/scenarios.py).
-SCENES = 'test_scenarios.py'
-#: The frame's core (aero/) in a vacuum: its form, its share, its impedance; a text's streams
-#: compiled and flown on it.
-AERO_CORE, STREAMS = 'test_aero_core.py', 'test_quad_streams.py'
-#: The plane's rollouts for its predictive control (mppi/, machine.aircraft.se3mpc).
-MPPI_CORE = 'test_mppi_core.py'
-#: A pose's step onto weighted points (se3/, tools.cores.se3): its form, its twin, its best pose.
-SE3_CORE = 'test_se3_core.py'
-#: The same step under friction (se3_grip, se3_anchored): its twin, its cone, the anchors a twist leaves.
-SE3_GRIP = 'test_se3_grip.py'
-#: Friction at rest and sliding: MuJoCo's contact rows stuck where they hold, sliding where they yield, in C as
-#: their twins (machine.world.stiction).
-STICTION = 'test_stiction.py'
 
-#: The cyclic executive (machine.rig.cyclic): its steps against machine.rig.parts, a cycle on a toy rotor.
-CYCLIC = 'test_cyclic.py'
+#: The quad's suites: what a change to the quad reaches.
+QUADS = (QUAD, QUAD_COURSE, VIEWS_QUAD, QUAD_PULL, SWEEP, VIEWS_QUAD_FLIGHT,
+         VIEWS_FLYING, VIEWS_INSET, STRUCTURE)
 
-#: The quad's suites; what a change reaches. The quad's action space (machine.aircraft.pull) against the
-#: board's law on the stand-in.
-QUAD, QUAD_COURSE, QUAD_PAGE = 'test_quad.py', 'test_quad_course.py', 'test_views_quad.py'
-QUAD_PULL, SWEEP = 'test_quad_pull.py', 'test_sweep.py'
-QUADS = (QUAD, QUAD_COURSE, QUAD_PAGE, QUAD_PULL, SWEEP, 'test_views_quad_flight.py',
-         'test_views_flying.py', 'test_views_inset.py', STRUCTURE)
-
-RENDER = 'test_render.py'
-GROUND = 'test_ground.py'
-PAINT = 'test_paint.py'
-
-DEFAULT_SUITES = (STRUCTURES + (CORE, SHTP, DRIVE, DRIVE_OBSERVER, FILTER, THERMAL, THERMAL_APP,
+DEFAULT_SUITES = (STRUCTURES + (MODBUS_CORE, SHTP_CORE, DRIVE_CORE, DRIVE_OBSERVER, FILTER_CORE, THERMAL_CORE, THERMAL_APP,
                                 DAQ_CORE, BOARD_MEM,
                                 BOOT_CORE, BOOT_CLIENT,
                    CTRL_CORE, WORLD_CORE, SERVO_CORE, WIRE, NATIVE, NATIVE_BODY, NATIVE_HEAT, NATIVE_SYSID, EMULATOR,
                    SENSORLESS,
-                   BROKER, DAQ_API, CONTROLLER, GYNOID, SIGHT, CAMERA, GAZE, REACH, TERMS, GVS, REPLAYS, SCENES, WBC,
+                   BROKER, DAQ_API, CONTROLLER, GYNOID, SIGHT, CAMERA, GAZE, REACH, TERMS, GVS, REPLAYS, SCENARIOS, WBC,
                    WBC_CORE, LEAP, WASD, WRENCH, CHAIN, QP, SYSID, SYSID_LIVE, COMPILED, QUICK, TICK, STICTION, VECTORIZED, LIBM, PLATFORM, PLACED, DEPENDS, CI, CI_LEDGER, DESK, VERIFIED, WORKFLOW, CONTAINER_RELAY, SMART, PORTED, BORNE, REGISTRY, AFFORD, CLASSES, WEAR, ORTHO, POSTURES, FOURS, GROUNDWORK, SUBSTRATE, CRAWL, BEDSIDE, VAULT, BALLISTIC, DSP, KERNEL, SHIELD, WAYFINDER, SAYS, INTROSPECT, GATE, TUNE, FLOOR, SITUATION, BUSES, ERRANDS, DOCKS, CHAIR_SEATED, MOVE_HANDOVER, ENGRAMS, HOTSWAP,
                    CYCLIC, QUAD, QUAD_PULL,
-                   AERO_CORE, MPPI_CORE, SE3_CORE, SE3_GRIP, STREAMS, QUAD_COURSE, SWEEP, BOOT)
+                   AERO_CORE, MPPI_CORE, SE3_CORE, SE3_GRIP, QUAD_STREAMS, QUAD_COURSE, SWEEP, BOOT)
                   + VIEWS
                   + (RENDER, GROUND, PAINT) + OLLAMA
-                  + ('test_mcp.py', 'test_simulated.py', 'test_parity.py',
+                  + (MCP, SIMULATED, PARITY,
                      BENCH))
-
-CONFORMANCE = 'test_conformance.py'
-
-LIVE = 'test_live_model.py'
-#: The robot's prompt through the local model on its loop, judged under the surface.
-LIVE_GYNOID = 'test_live_gynoid.py'
 
 #: The benchmarking suites (`run_tests.ps1 --bench`): what they time, timed at a benchmark's priority on the relay - each
 #: suite's processes above normal, the host's other loads under them (`focus.relay`'s bench).
 BENCHMARKS = (BENCH, PACE)
 
-ALL_SUITES = DEFAULT_SUITES + (CONFORMANCE, LIVE, LIVE_GYNOID, PACE)
+ALL_SUITES = DEFAULT_SUITES + (CONFORMANCE, LIVE_MODEL, LIVE_GYNOID, PACE)
 
 #: Where each suite joins a tier, cheapest a check first (s a check: simulated 0.003,
 #: ollama 0.019, core 0.03, parity 0.13, mcp 0.14, conformance 0.29, bench 5.0, live
 #: 4.6). The ollama suites are in from the first tier, narrowed by their subject budget.
 JOINS = (
-    (10, 'test_simulated.py'),
+    (10, SIMULATED),
     (12, DAQ_API),
     (12, CONTROLLER),
     (12, GYNOID),
@@ -288,7 +95,7 @@ JOINS = (
     (12, TERMS),
     (12, GVS),
     (12, REPLAYS),
-    (12, SCENES),
+    (12, SCENARIOS),
     (12, WBC),
     (12, LEAP),
     (12, WASD),
@@ -326,19 +133,19 @@ JOINS = (
     (12, QUAD_COURSE),
     (12, SWEEP),
     (12, QUAD_PULL),
-    (12, STREAMS),
+    (12, QUAD_STREAMS),
     (12, BOOT),
-    (15, CORE),
-    (20, SHTP),
+    (15, MODBUS_CORE),
+    (20, SHTP_CORE),
     # The control law against a motor model, and the commissioning against the
     # stand-in: a compiler and a few seconds, no cable.
-    (20, DRIVE),
+    (20, DRIVE_CORE),
     (20, DRIVE_OBSERVER),
     # The anti-alias chain against the transfer function it was designed from,
     # and a tone fed through it: a compiler and a second.
-    (20, FILTER),
+    (20, FILTER_CORE),
     # The SOA envelope, same shape and same cost: a compiler and a second.
-    (20, THERMAL),
+    (20, THERMAL_CORE),
     (20, THERMAL_APP),
     # The bootloader's core: a compiler and a second, and the one thing that
     # decides whether a blank node ever runs anything.
@@ -355,7 +162,7 @@ JOINS = (
     (20, SE3_GRIP),
     (20, WIRE),
     (20, SENSORLESS),
-    (35, 'test_parity.py'),
+    (35, PARITY),
     # Renode and the image: 47 s, 420 MB.
     (40, EMULATOR),
     # The SIL/HIL engine, not a validation: a compiler and two seconds of real time.
@@ -363,7 +170,7 @@ JOINS = (
     (40, NATIVE_BODY),
     (40, NATIVE_HEAT),
     (40, NATIVE_SYSID),
-    (45, 'test_mcp.py'),
+    (45, MCP),
     (65, CONFORMANCE),
 
     # The bench guards the board's loop rates against a recorded baseline; the pace the robot's loop's, this
@@ -403,31 +210,31 @@ def plan_for(percent):
 # probes and falls back to the stand-in, and says which it got. These three mean a board:
 # parity compares one with the stand-in (the emulated image, in the firmware's CI), the bench
 # times one; without, they skip.
-NEEDS_BOARD = (CONFORMANCE, 'test_parity.py', BENCH)
+NEEDS_BOARD = (CONFORMANCE, PARITY, BENCH)
 
 #: Suites that time the link or hold the model on the card: the host to themselves - the bench
 #: suite measures the link's own rates, conformance its frame gaps, the pace the robot's loop's.
-ALONE = (BENCH, PACE, CONFORMANCE, LIVE)
+ALONE = (BENCH, PACE, CONFORMANCE, LIVE_MODEL)
 
 #: Suites that hold a board to the wall's time, a page drawing beside it: alone where the host
 #: has four batons or fewer - CI's runner stood native's attitude page 4.7-8.3 s beside the
 #: others while it drew on; the rotor demo's switches spent 16.3 % of their
 #: margin where 20 is asked, a walking suite beside it (CI); a flight apart paced to the wall
 #: dropped to 1.04-1.14 s of 1.5 s beside sharded mirrors and atlas on two cores.
-REAL_TIME = (NATIVE, NATIVE_BODY, NATIVE_HEAT, NATIVE_SYSID, QUAD_PAGE, 'test_views_demo.py',
-             'test_views_flying.py')
+REAL_TIME = (NATIVE, NATIVE_BODY, NATIVE_HEAT, NATIVE_SYSID, VIEWS_QUAD, VIEWS_DEMO,
+             VIEWS_FLYING)
 #: The most batons a host may have for a REAL_TIME suite to hold it alone.
 ALONE_BATONS = 4
 
 #: Suites that may reach the board's port: one at a time, beside the rest.
-PORT = ('test_mcp.py', 'test_parity.py')
+PORT = (MCP, PARITY)
 
 #: Suites that run their tests through tools.dev.focus.chosen: past a slice of the run they go
 #: on as shards side by side.
-SHARDED = (SENSORLESS, CONTROLLER, GYNOID, ORTHO, SYSID, SYSID_LIVE, WEAR, SITUATION, 'test_simulated.py', 'test_views_segments.py',
-           DAQ_API, QUAD_PAGE, REPLAYS, SCENES, ERRANDS, CHAIR_SEATED, MOVE_HANDOVER, ENGRAMS, HOTSWAP, WASD, STRUCTURE,
-           PORTED, 'test_mirrors.py', LEAP, TICK, STICTION, LIBM, COMPILED, WBC_CORE, SE3_GRIP,
-           'test_qp.py', FLOOR, CAMERA, SIGHT, GAZE, 'test_views_clothes.py', 'test_views_built.py')
+SHARDED = (SENSORLESS, CONTROLLER, GYNOID, ORTHO, SYSID, SYSID_LIVE, WEAR, SITUATION, SIMULATED, VIEWS_SEGMENTS,
+           DAQ_API, VIEWS_QUAD, REPLAYS, SCENARIOS, ERRANDS, CHAIR_SEATED, MOVE_HANDOVER, ENGRAMS, HOTSWAP, WASD, STRUCTURE,
+           PORTED, MIRRORS, LEAP, TICK, STICTION, LIBM, COMPILED, WBC_CORE, SE3_GRIP,
+           QP, FLOOR, CAMERA, SIGHT, GAZE, VIEWS_CLOTHES, VIEWS_BUILT)
 
 #: Suite work estimates live in `tests/work.json` (`machine_detector.py`).
 #: The emulator suite's groups, a Renode and a job each, each job's limit the whole suite's at the host's measured
@@ -456,12 +263,12 @@ def asked(path):
     return ast.literal_eval(said.group(1)) if said else {}
 
 #: What a change to a page the world's heat is judged on reaches.
-HEATED = (STRUCTURE, *VIEWS, NATIVE_HEAT, 'test_simulated.py')
+HEATED = (STRUCTURE, *VIEWS, NATIVE_HEAT, SIMULATED)
 
 # Every this many commits, run the lot regardless of what changed.
 FULL_EVERY = 10
 
 #: Suites the map may settle alone: no board, no ollama - about 40 s together, so loading the 7.6 GB
 #: model takes longer than the run, and an explicit import rule is the better answer.
-CHEAP = frozenset({*STRUCTURES, CORE, SHTP, DRIVE, DRIVE_OBSERVER, SENSORLESS,
-                   'test_simulated.py', *VIEWS, RENDER, GROUND, PAINT})
+CHEAP = frozenset({*STRUCTURES, MODBUS_CORE, SHTP_CORE, DRIVE_CORE, DRIVE_OBSERVER, SENSORLESS,
+                   SIMULATED, *VIEWS, RENDER, GROUND, PAINT})

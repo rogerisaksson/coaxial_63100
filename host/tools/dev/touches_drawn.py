@@ -1,9 +1,11 @@
 """What a change to the robot as drawn reaches: its body's, its likeness's and its guards' modules."""
-from tools.dev.suites import ERRANDS, GYNOID, RENDER, STRUCTURE, VIEWS
+from tools.dev.suites import VIEWS
+from tools.dev.suites_named import (ERRANDS, GYNOID, RENDER, STRUCTURE, VIEWS_BARED, VIEWS_CLOTHES, VIEWS_FLOOR,
+                                    VIEWS_HUMANOID, VIEWS_LETTERING, VIEWS_LIKENESS, VIEWS_MARKS, VIEWS_SEAT)
 
-_BARE = ('test_views_bared.py', 'test_views_seat.py', 'test_views_marks.py', 'test_views_likeness.py',
-         'test_views_clothes.py', 'test_views_lettering.py')
-_DRESSED = ('test_views_humanoid.py', 'test_views_likeness.py', 'test_views_clothes.py')
+_BARE = (VIEWS_BARED, VIEWS_SEAT, VIEWS_MARKS, VIEWS_LIKENESS,
+         VIEWS_CLOTHES, VIEWS_LETTERING)
+_DRESSED = (VIEWS_HUMANOID, VIEWS_LIKENESS, VIEWS_CLOTHES)
 
 #: The robot's drawing's rows of the path map (`touches.TOUCHES`), a module each: touches.py stood 6 characters
 #: under its budget.
@@ -13,25 +15,25 @@ DRAWN = (
     ('host/coaxial/graphics/shapes.py',        (RENDER, *VIEWS, GYNOID)),
     ('host/coaxial/graphics/lit.py',           (RENDER, *VIEWS, GYNOID)),
     ('host/coaxial/graphics/lit_cells.py',     (RENDER, *VIEWS, GYNOID)),
-    ('host/coaxial/graphics/walkable.py',      (STRUCTURE, ERRANDS, 'test_views_floor.py')),
+    ('host/coaxial/graphics/walkable.py',      (STRUCTURE, ERRANDS, VIEWS_FLOOR)),
     ('host/coaxial/graphics/callouts.py',      (RENDER, *VIEWS, GYNOID)),
     ('host/coaxial/graphics/panels.py',        (RENDER, *VIEWS, GYNOID)),
-    ('host/coaxial/graphics/drape.py',         (STRUCTURE, *_DRESSED, 'test_views_seat.py')),
+    ('host/coaxial/graphics/drape.py',         (STRUCTURE, *_DRESSED, VIEWS_SEAT)),
     ('host/coaxial/graphics/seat.py',          (STRUCTURE, *_BARE)),
     ('host/coaxial/graphics/likeness.py',      (STRUCTURE, *_DRESSED)),
     ('host/coaxial/graphics/likeness_fit.py',  (STRUCTURE, *_DRESSED)),
-    ('host/coaxial/graphics/garment.py',       (STRUCTURE, 'test_views_likeness.py', 'test_views_clothes.py')),
-    ('host/coaxial/graphics/fall.py',          (STRUCTURE, 'test_views_likeness.py', 'test_views_clothes.py')),
-    ('host/coaxial/graphics/wavefront.py',     (STRUCTURE, 'test_views_likeness.py')),
+    ('host/coaxial/graphics/garment.py',       (STRUCTURE, VIEWS_LIKENESS, VIEWS_CLOTHES)),
+    ('host/coaxial/graphics/fall.py',          (STRUCTURE, VIEWS_LIKENESS, VIEWS_CLOTHES)),
+    ('host/coaxial/graphics/wavefront.py',     (STRUCTURE, VIEWS_LIKENESS)),
     ('host/coaxial/graphics/under.py',         (STRUCTURE, *_DRESSED)),
-    ('host/coaxial/graphics/marks.py',         (STRUCTURE, 'test_views_lettering.py')),
-    ('host/coaxial/graphics/lettering.py',     (STRUCTURE, 'test_views_lettering.py')),
+    ('host/coaxial/graphics/marks.py',         (STRUCTURE, VIEWS_LETTERING)),
+    ('host/coaxial/graphics/lettering.py',     (STRUCTURE, VIEWS_LETTERING)),
     ('host/coaxial/graphics/plated.py',        (STRUCTURE, *_BARE)),
     ('host/coaxial/graphics/clothed.py',       (STRUCTURE, *_BARE, *_DRESSED)),
     ('host/coaxial/graphics/guards.py',        (STRUCTURE, *_BARE)),
     ('host/coaxial/graphics/livery.py',        (STRUCTURE, *_BARE)),
-    ('host/coaxial/graphics/form.py',          (STRUCTURE, 'test_views_marks.py', 'test_views_bared.py')),
-    ('host/tools/sim/alike.py',                (STRUCTURE, 'test_views_bared.py')),
-    ('host/tools/sim/shown.py',                (STRUCTURE, 'test_views_clothes.py')),
-    ('host/tools/sim/sewn.py',                 (STRUCTURE, 'test_views_likeness.py', 'test_views_clothes.py', 'test_views_marks.py')),
+    ('host/coaxial/graphics/form.py',          (STRUCTURE, VIEWS_MARKS, VIEWS_BARED)),
+    ('host/tools/sim/alike.py',                (STRUCTURE, VIEWS_BARED)),
+    ('host/tools/sim/shown.py',                (STRUCTURE, VIEWS_CLOTHES)),
+    ('host/tools/sim/sewn.py',                 (STRUCTURE, VIEWS_LIKENESS, VIEWS_CLOTHES, VIEWS_MARKS)),
 )

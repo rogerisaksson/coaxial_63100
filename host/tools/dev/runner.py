@@ -16,9 +16,9 @@ import time
 
 from tools.dev import counts, machine_detector
 from tools.dev.focus import LEDGER, TALLY_RE, TOOK_RE, WORKER_GB, Job, last_words, relay
-from tools.dev.suites import (ARITHMETIC, EMULATOR, EMULATOR_GROUPS, LIVE, LIVE_GYNOID, OLLAMA, PORT, ROOT, SHARDED,
-                              STRUCTURES, alone, asked)
+from tools.dev.suites import ARITHMETIC, EMULATOR_GROUPS, OLLAMA, PORT, ROOT, SHARDED, STRUCTURES, alone, asked
 from tools.dev.suites_failed import FAILED_FIRST
+from tools.dev.suites_named import EMULATOR, LIVE_GYNOID, LIVE_MODEL, VIEWS_BUILT, VIEWS_CLOTHES, VIEWS_FRONT
 
 #: A run's table, a row a shard; a shard's own, by its job's name.
 SUMMARY, SHARD_CSV = 'summary.csv', '%s.csv'
@@ -48,7 +48,7 @@ HEADER_RE = re.compile(r'^-- .+ --$')
 #: bytes read as it ran -, and a shard of either books that whole: booked at SUITE_GB, the ledger owed
 #: nothing for a shard past 0.3 GB and let the next in under one with 5 GB still to take.
 SUITE_GB = 0.3
-HEAVY_GB = {'test_views_front.py': 2.0, 'test_views_built.py': 5.5, 'test_views_clothes.py': 6.1}
+HEAVY_GB = {VIEWS_FRONT: 2.0, VIEWS_BUILT: 5.5, VIEWS_CLOTHES: 6.1}
 
 #: A job's share of a run is half the run's work over the batons, no less than SLICE_S s: a
 #: suite past it goes on as shards side by side, at most MAX_SHARDS - few on the laptop's 8
@@ -122,10 +122,10 @@ def _extra_for(name, args, tags, live_sections):
     match for the live suite; the picked tests or the tags and coverage
     for the ollama ones.
     """
-    extra = ['-m', args.model] if name == LIVE else []
-    if name == LIVE and live_sections:
+    extra = ['-m', args.model] if name == LIVE_MODEL else []
+    if name == LIVE_MODEL and live_sections:
         extra += ['--sections', live_sections]
-    if name == LIVE and args.match:
+    if name == LIVE_MODEL and args.match:
         extra += ['--match', args.match]
     if name not in OLLAMA:
         return extra
@@ -144,7 +144,7 @@ LIVE_MOST_S, MOST_S = 1200, 300
 
 def _timeout(name):
     """s a suite runs at most: LIVE_MOST_S the live models', MOST_S the rest."""
-    return LIVE_MOST_S if name in (LIVE, LIVE_GYNOID) else MOST_S
+    return LIVE_MOST_S if name in (LIVE_MODEL, LIVE_GYNOID) else MOST_S
 
 
 #: A job's limit over the seconds its suite is expected to take (`limit`).

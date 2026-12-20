@@ -29,6 +29,10 @@ from contextlib import suppress
 
 from coaxial_ollama import client as clientmod
 from tools.dev.suites import TAGS
+from tools.dev.suites_named import (CONFORMANCE, DRIVE_CORE, DRIVE_OBSERVER, LIVE_MODEL, MCP, NATIVE_HEAT,
+                                    OLLAMA_BOARD, OLLAMA_BUS, OLLAMA_LANGUAGE, OLLAMA_LINK, OLLAMA_PROMPT,
+                                    OLLAMA_RENDER, OLLAMA_REPLY, OLLAMA_RUNNER, OLLAMA_TOOLS, PARITY, SENSORLESS,
+                                    SIMULATED, SMART)
 
 # What the model was asked for, once it has answered.
 Plan = collections.namedtuple('Plan', 'suites tags live why')
@@ -39,31 +43,31 @@ ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)
 DIFF_CHARS = 6000
 
 SUITES = {
-    'test_ollama_tools.py': 'the tool surface: schemas, arguments, which '
-                            'tool answers what',
-    'test_ollama_runner.py': 'the plan runner, the sandbox, and the test '
-                             'tooling itself',
-    'test_smart.py': 'which suites a change reaches: the path map and the tiers',
-    'test_ollama_prompt.py': 'SYSTEM and the per-turn hints',
-    'test_ollama_link.py': 'the serial link: ports, probing, diagnosis',
-    'test_ollama_render.py': 'how a result reaches the screen',
-    'test_ollama_bus.py': 'nodes, segments, unit ids, broadcast',
-    'test_ollama_board.py': 'the board, its channels, its pins, the AFE',
-    'test_ollama_reply.py': 'what an answer means: retypes, nudges',
-    'test_ollama_language.py': 'the session language and its lock',
-    'test_mcp.py': 'the MCP tool surface and what it renders',
-    'test_simulated.py': 'the stand-in board',
-    'test_parity.py': 'board against stand-in, every number masked out',
-    'test_conformance.py': 'a byte-level Modbus master against the firmware',
-    'test_live_model.py': 'the real local model choosing real tools. Minutes.',
-    'test_drive_core.py': 'the control law against a motor model, through '
-                          'the host gcc',
-    'test_drive_observer.py': 'the rotor observer against a motor model, through '
-                              'the host gcc',
-    'test_native_heat.py': 'the world\'s heat on native: the tour\'s rooms, the rotor demo\'s '
-                           'SOA',
-    'test_sensorless.py': 'the design arithmetic and the commissioning '
-                          'against the stand-in',
+    OLLAMA_TOOLS: 'the tool surface: schemas, arguments, which '
+                  'tool answers what',
+    OLLAMA_RUNNER: 'the plan runner, the sandbox, and the test '
+                   'tooling itself',
+    SMART: 'which suites a change reaches: the path map and the tiers',
+    OLLAMA_PROMPT: 'SYSTEM and the per-turn hints',
+    OLLAMA_LINK: 'the serial link: ports, probing, diagnosis',
+    OLLAMA_RENDER: 'how a result reaches the screen',
+    OLLAMA_BUS: 'nodes, segments, unit ids, broadcast',
+    OLLAMA_BOARD: 'the board, its channels, its pins, the AFE',
+    OLLAMA_REPLY: 'what an answer means: retypes, nudges',
+    OLLAMA_LANGUAGE: 'the session language and its lock',
+    MCP: 'the MCP tool surface and what it renders',
+    SIMULATED: 'the stand-in board',
+    PARITY: 'board against stand-in, every number masked out',
+    CONFORMANCE: 'a byte-level Modbus master against the firmware',
+    LIVE_MODEL: 'the real local model choosing real tools. Minutes.',
+    DRIVE_CORE: 'the control law against a motor model, through '
+                'the host gcc',
+    DRIVE_OBSERVER: 'the rotor observer against a motor model, through '
+                    'the host gcc',
+    NATIVE_HEAT: 'the world\'s heat on native: the tour\'s rooms, the rotor demo\'s '
+                 'SOA',
+    SENSORLESS: 'the design arithmetic and the commissioning '
+                'against the stand-in',
 }
 
 LIVE_SECTIONS = {

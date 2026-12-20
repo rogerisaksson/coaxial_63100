@@ -11,17 +11,19 @@ import time
 
 from tools import HOST
 from tools.dev import focus, leak_audit
+from tools.dev.suites_named import (BROKER, BUSES, CI_LEDGER, CONTROLLER, DAQ_API, MCP, MPPI_CORE, NATIVE, PLACED, QP,
+                                    WORLD_CORE)
 
 #: A hung process: between two of its stacks, s; the CPU of one core at or over which it spins, percent.
 DUMPS_S, SPINNING = 0.35, 50.0
 #: Default concurrent host suites audited by `lockdep` and `watchdog`.
 DEFAULT_LOCKDEP_SUITES = (
-    'test_broker.py', 'test_buses.py', 'test_daq_api.py', 'test_mcp.py',
-    'test_native.py', 'test_placed.py', 'test_ci_ledger.py', 'test_controller.py',
+    BROKER, BUSES, DAQ_API, MCP,
+    NATIVE, PLACED, CI_LEDGER, CONTROLLER,
 )
 #: Default multi-threaded C11 core suites audited under Linux ThreadSanitizer (`c-tsan`).
 DEFAULT_TSAN_SUITES = (
-    'test_mppi_core.py', 'test_world_core.py', 'test_native.py', 'test_qp.py',
+    MPPI_CORE, WORLD_CORE, NATIVE, QP,
 )
 
 

@@ -1,6 +1,7 @@
-"""The suites run right after the structural ones, what CI left red at their head.
+"""The suites run first, CI's red at their head: written by host/tools/dev/ci.py, not by hand.
 
-Then those that regressed before: a regression stops a run at once."""
+Then those that regressed before: a regression stops a run at once. Each is a suite's file name as CI's log
+spells it, read back by `ci.led`."""
 
 #: Suites with prior CI or local regressions, scheduled right after structural checks so a regression stops the run at once:
 #: what GitHub's last host run left red is laid at its head at every commit (tools/dev/ci.py, the pre-commit).

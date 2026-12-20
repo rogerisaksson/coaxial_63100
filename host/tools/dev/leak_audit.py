@@ -32,22 +32,25 @@ import warnings
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 
 from tools import HOST, REPO
+from tools.dev.suites_named import (AERO_CORE, BOOT_CLIENT, BOOT_CORE, BROKER, CTRL_CORE, DAQ_API, DAQ_CORE, DEPENDS,
+                                    DRIVE_CORE, FILTER_CORE, LIBM, MCP, MODBUS_CORE, MPPI_CORE, PROTOCOL_DOC, QP,
+                                    SE3_CORE, SHTP_CORE, THERMAL_CORE, WIRE, WORLD_CORE)
 
 #: The native stand-in on its bench world.
 BENCH = 'native://?world=bench'
 
 #: Default suites checked by `warnings` when no `--suite` argument is given.
 DEFAULT_WARNING_SUITES = (
-    'test_broker.py', 'test_depends.py', 'test_daq_api.py', 'test_boot_client.py',
-    'test_protocol_doc.py', 'test_modbus_core.py', 'test_filter_core.py', 'test_thermal_core.py',
-    'test_drive_core.py', 'test_ctrl_core.py', 'test_world_core.py', 'test_mcp.py',
+    BROKER, DEPENDS, DAQ_API, BOOT_CLIENT,
+    PROTOCOL_DOC, MODBUS_CORE, FILTER_CORE, THERMAL_CORE,
+    DRIVE_CORE, CTRL_CORE, WORLD_CORE, MCP,
 )
 #: Default C11 core suites checked by `c-asan`.
 DEFAULT_ASAN_SUITES = (
-    'test_filter_core.py', 'test_thermal_core.py', 'test_drive_core.py', 'test_ctrl_core.py',
-    'test_modbus_core.py', 'test_aero_core.py', 'test_se3_core.py', 'test_mppi_core.py',
-    'test_world_core.py', 'test_daq_core.py', 'test_boot_core.py', 'test_shtp_core.py',
-    'test_qp.py', 'test_wire.py', 'test_libm.py',
+    FILTER_CORE, THERMAL_CORE, DRIVE_CORE, CTRL_CORE,
+    MODBUS_CORE, AERO_CORE, SE3_CORE, MPPI_CORE,
+    WORLD_CORE, DAQ_CORE, BOOT_CORE, SHTP_CORE,
+    QP, WIRE, LIBM,
 )
 #: First-party C directories analyzed by `c-static` (excluding vendored CubeMX/HAL trees).
 C_DIRS = (
