@@ -29,7 +29,7 @@ TASKS = (
     Task('emulator', shows=('emulator', 'Renode')),
     Task('policy'),
     Task('environment', ('system',)),
-    Task('path', ('python', 'environment'), (MANAGER,)),
+    Task('path', ('python', 'environment'), (MANAGER,), ('shells', shells.FOUND)),
     Task('packages', ('python', 'environment'), shows=('python packages', 'requirements', 'pip install -e host/')),
     Task('manager', holds=(MANAGER,)),
     Task('system', ('manager',), (MANAGER,)),

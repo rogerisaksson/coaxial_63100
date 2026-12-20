@@ -14,6 +14,8 @@ from tools import REPO
 from tools.setup import ran, said
 
 WINDOWS = os.name == 'nt'
+#: The row the python found is told in: a new shell's on Windows, the hooks' elsewhere.
+FOUND = 'python on PATH' if WINDOWS else 'python for hooks'
 #: The interpreter setup laid into, kept for env.ps1: another python may stand first on the machine's own PATH.
 LAID_INTO = os.path.join(ran.KEPT, 'python')
 #: The user's PATH as it was, kept by when it was changed; the hooks' way to .venv, and the PATH a bare one is tried on.
@@ -107,7 +109,7 @@ def put_first(folder):
 
 def _registry(report):
     """The user's PATH on Windows: this interpreter the one a new shell runs."""
-    mine, found, name = sys.executable, new_shell(), 'python on PATH'
+    mine, found, name = sys.executable, new_shell(), FOUND
     folder = os.path.dirname(mine)
     if same(mine, found):
         report.row(said.OK, name, found)
@@ -146,7 +148,7 @@ def _aliased(report):
 
 def _hooked(report):
     """The python git's hooks find on a PATH with nothing of setup's: .venv's."""
-    name = 'python for hooks'
+    name = FOUND
     code, words = ran.asked(['sh', '-c', '. ./%s && command -v python' % HOOKED], cwd=REPO,
                             env={'PATH': BARE, 'HOME': os.path.expanduser('~')})
     found = ran.last(words)
