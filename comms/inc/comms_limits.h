@@ -10,6 +10,11 @@
 
 #define DEV_UART_BAUD 115200U
 
+/* The RS485 ports' slowest and fastest rate, as board_cal.c bounds the record's (CAL_BAUD_MIN, CAL_BAUD_MAX): below,
+   the RTU silences outgrow the deadman's; above, nothing on the bench has been measured. */
+#define LINK_RS485_BAUD_LEAST 9600U
+#define LINK_RS485_BAUD_MOST  921600U
+
 /* One Modbus RTU frame is 256 bytes at most. */
 
 #define DEV_RING 256U

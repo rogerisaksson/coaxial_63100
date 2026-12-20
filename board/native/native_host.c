@@ -168,9 +168,9 @@ void native_open(void)
   native_n.seen.ntc_c = HEAT_AMBIENT_C;
   native_afe_state.die_c = HEAT_AMBIENT_C;
   native_afe_state.ntc_c = HEAT_AMBIENT_C;
-  native_ts_cal[0] = (uint16_t)lround(world_afe_die_volts(&native_afe_state, 30.0)
+  native_ts_cal[0] = (uint16_t)lround(world_afe_die_volts(&native_afe_state, (double)TEMPSENSOR_CAL1_TEMP)
                                       / native_afe_state.ref * NATIVE_FULL_CODE);
-  native_ts_cal[1] = (uint16_t)lround(world_afe_die_volts(&native_afe_state, 110.0)
+  native_ts_cal[1] = (uint16_t)lround(world_afe_die_volts(&native_afe_state, (double)TEMPSENSOR_CAL2_TEMP)
                                       / native_afe_state.ref * NATIVE_FULL_CODE);
   native_n.tick_at = native_cycles_per_ms();
   native_io_open();

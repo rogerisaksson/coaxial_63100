@@ -21,6 +21,9 @@ extern "C" {
 /** Broadcast address. Acted upon, never answered. */
 #define MB_RTU_BROADCAST 0U
 
+/** The highest unit address a server may have: 248..255 are reserved (MODBUS over Serial Line V1.02). */
+#define MB_RTU_UNIT_MOST 247U
+
 /** Diagnostic counters, named as in MODBUS over Serial Line V1.02. */
 typedef struct
 {

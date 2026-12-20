@@ -12,6 +12,15 @@
 #include <math.h>
 #include <string.h>
 
+/* The share of the DC link the law may ask, ppm: the record's own default (board_cal.c's drv_v_frac_ppm). */
+#define NB_V_FRAC_PPM 950000U
+/* How long the STO interlock has to settle on its 5 kHz pilot before the phases are zeroed, us. */
+#define NB_STO_SETTLE_US 25000U
+/* The speed ramp's acceleration asked, rad/s^2 in thousandths: 2e6 rad/s^2, no bound on a joint. */
+#define NB_ACCEL_MOST_MILLI 2000000000
+/* DRIVE_OP_SETPOINT's frame: unit, 0x6E, device, op, setpoint, four bytes of value, two of CRC. */
+#define NB_SETPOINT_FRAME 11U
+
 static uint32_t nb_round_u32(double x)
 {
   uint32_t out;
@@ -157,7 +166,7 @@ int native_body_attach(double r, double ld, double lq, double lambda, double pol
   (void)Board_CalSetParam(BOARD_CAL_DRV_INJ_MV, 0U);
   (void)Board_CalSetParam(BOARD_CAL_DRV_I_MAX_MA, nb_round_u32(i_max * 1e3));
   (void)Board_CalSetParam(BOARD_CAL_DRV_I_TRIP_MA, nb_round_u32(i_trip * 1e3));
-  (void)Board_CalSetParam(BOARD_CAL_DRV_V_FRAC_PPM, 950000U);
+  (void)Board_CalSetParam(BOARD_CAL_DRV_V_FRAC_PPM, NB_V_FRAC_PPM);
   (void)Board_CalSetParam(BOARD_CAL_DRV_DT_STEP_MA, 0U);
 
   const board_cal_t *cal = Board_Cal();
@@ -167,7 +176,7 @@ int native_body_attach(double r, double ld, double lq, double lambda, double pol
   const int32_t ppm = (v_per_a > 0.0) ? nb_round_i32(((told / v_per_a) - 1.0) * 1e6) : 0;
 
   (void)Board_PowerAcquire(BOARD_RAIL_AFE, BOARD_USER_HOST);
-  fake_advance(25000U);                      /* settle STO interlock on the 5 kHz pilot */
+  fake_advance(NB_STO_SETTLE_US);
   for (uint8_t leg = 0U; leg < BOARD_PWM_PHASES; leg++)
   {
     int32_t raw = 0;
@@ -184,7 +193,7 @@ int native_body_attach(double r, double ld, double lq, double lambda, double pol
   {
     (void)Board_DriveSetpoint(0U, 0);
     (void)Board_DriveSetpoint(1U, 0);
-    (void)Board_DriveSetpoint(4U, 2000000000);
+    (void)Board_DriveSetpoint(4U, NB_ACCEL_MOST_MILLI);
     status = (Board_DriveSetMode((uint8_t)DRIVE_HOLD) != NULL) ? -2 : 0;
   }
   return status;
@@ -249,7 +258,7 @@ void native_body_reset(double theta_mech, double omega_mech, double vdc)
 double native_body_tick(uint8_t unit, int32_t iq_ma, double theta_mech, double omega_mech,
                         double vdc, uint64_t target_us, int32_t *err_out)
 {
-  uint8_t req[11];
+  uint8_t req[NB_SETPOINT_FRAME];
   uint8_t rsp[64];
 
   req[0] = unit;
@@ -265,7 +274,7 @@ double native_body_tick(uint8_t unit, int32_t iq_ma, double theta_mech, double o
 
   req[9] = (uint8_t)(crc & 0xFFU);
   req[10] = (uint8_t)(crc >> 8);
-  fake_hear_frame(1U, req, 11U);
+  fake_hear_frame(1U, req, (uint16_t)NB_SETPOINT_FRAME);
   const uint16_t got = fake_said(1U, rsp, (uint16_t)sizeof(rsp));
   int32_t err = 0;
 

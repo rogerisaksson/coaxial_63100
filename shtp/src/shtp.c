@@ -3,6 +3,9 @@
 
 #include <string.h>
 
+/* A Set Feature command's bytes (the SH-2 reference manual's Figure 1-33). */
+#define SET_FEATURE_BYTES 17U
+
 /* Little-endian on this wire, unlike Modbus. */
 static uint16_t rd_u16(const uint8_t *p)
 {
@@ -125,7 +128,7 @@ size_t shtp_report_len(uint8_t report_id)
 
     /* The quaternion reports. */
     case SH2_REPORT_ROTATION_VECTOR:
-      len = 14U;
+      len = 14U;                    /* known(the SH-2 reference manual's report length) */
       break;
 
     case SH2_REPORT_GAME_ROTATION:
@@ -143,17 +146,17 @@ size_t shtp_report_len(uint8_t report_id)
 size_t shtp_set_feature(uint8_t *buf, size_t cap, uint8_t report_id,
                         uint32_t interval_us)
 {
-  /* Figure 1-33: seventeen bytes, and the worked example in Figure 5-1 shows
-     them under a header whose length field reads 0x15 - four plus seventeen. */
+  /* The worked example in Figure 5-1 shows
+     the bytes under a header whose length field reads 0x15 - four plus seventeen. */
   size_t built = 0U;
 
-  if ((buf != NULL) && (cap >= 17U))
+  if ((buf != NULL) && (cap >= SET_FEATURE_BYTES))
   {
-    (void)memset(buf, 0, 17U);
+    (void)memset(buf, 0, SET_FEATURE_BYTES);
     buf[0] = SH2_SET_FEATURE_COMMAND;
     buf[1] = report_id;
     wr_u32(&buf[5], interval_us);
-    built = 17U;
+    built = SET_FEATURE_BYTES;
   }
   return built;
 }

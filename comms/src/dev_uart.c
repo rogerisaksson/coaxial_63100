@@ -425,7 +425,7 @@ bool dev_uart_set_rs485_baud(uint32_t baud)
 {
   /* Re-init both RS485 ports at the asked rate. */
   UART_HandleTypeDef *pair[2] = { &huart2, &huart5 };
-  bool ok = (baud >= 9600U) && (baud <= 921600U);
+  bool ok = (baud >= LINK_RS485_BAUD_LEAST) && (baud <= LINK_RS485_BAUD_MOST);
 
   for (uint8_t i = 0U; ok && (i < 2U); i++)
   {

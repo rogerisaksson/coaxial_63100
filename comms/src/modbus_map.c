@@ -21,7 +21,7 @@ bool modbus_map_set_unit_id(uint8_t id)
   bool valid = false;
 
   /* 0 is broadcast and 248..255 are reserved, so neither may be an address. */
-  if ((id >= 1U) && (id <= 247U))
+  if ((id >= 1U) && (id <= MB_RTU_UNIT_MOST))
   {
     s_unit_id = id;
     valid = true;
@@ -369,7 +369,7 @@ static mb_exception_t check_hreg_value(uint16_t addr, uint16_t value)
   {
     case MB_HREG_UNIT_ID:
       /* 0 and 248..255 are not addresses. */
-      ex = ((value >= 1U) && (value <= 247U))
+      ex = ((value >= 1U) && (value <= MB_RTU_UNIT_MOST))
            ? MB_EX_NONE : MB_EX_ILLEGAL_DATA_VALUE;
       break;
 

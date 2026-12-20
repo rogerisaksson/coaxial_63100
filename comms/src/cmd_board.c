@@ -7,6 +7,10 @@
 #include "link.h"
 #include "version.h"
 
+/* What a channel's row takes of a reply beside its two names, bytes: ADC, channel, differential, unit, the raw code,
+   the microvolts and the scaled value, and each name's length. */
+#define ADC_ROW_BYTES 18U
+
 /* The version query, and the one command whose layout is frozen. */
 static cmd_status_t h_version(rd_t *in, wr_t *out)
 {
@@ -42,7 +46,7 @@ static bool adc_count_fit(uint8_t start, uint8_t total, uint16_t room, uint8_t *
     ok = Board_AdcChan(i, &c);
     if (ok)
     {
-      const uint16_t cost = (uint16_t)(18U + (uint16_t)strlen(c.pin) + (uint16_t)strlen(c.signal));
+      const uint16_t cost = (uint16_t)(ADC_ROW_BYTES + (uint16_t)strlen(c.pin) + (uint16_t)strlen(c.signal));
 
       fits = (cost <= left);
       if (fits)
@@ -87,7 +91,7 @@ static bool adc_write_rows(wr_t *out, uint8_t start, uint8_t n)
 static cmd_status_t h_adc_table(rd_t *in, wr_t *out)
 {
   /* Optional start index, so the table is not bounded by one reply: a row is
-     18 bytes plus its names against a 252 cap, and seven channels came to
+     ADC_ROW_BYTES plus its names against a 252 cap, and seven channels came to
      197 while nine came to 254. */
   const uint8_t start = (rd_left(in) > 0U) ? rd_u8(in) : 0U;
   const uint8_t total = Board_AdcCount();

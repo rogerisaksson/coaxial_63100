@@ -123,11 +123,12 @@ extern DMAMUX_Channel_TypeDef native_dmamux1[3];
 #define DMAMUX1_Channel1 (&native_dmamux1[1])
 #define DMAMUX1_Channel2 (&native_dmamux1[2])
 
+/* The interrupts board/src names, by their places in the MCU's vector table. */
 typedef enum
 {
-  DMA1_Stream0_IRQn = 11,
-  TIM1_UP_IRQn = 25,
-  TIM7_IRQn = 55
+  DMA1_Stream0_IRQn = 11, /* known(RM0433's vector table) */
+  TIM1_UP_IRQn = 25,      /* known(RM0433's vector table) */
+  TIM7_IRQn = 55          /* known(RM0433's vector table) */
 } IRQn_Type;
 
 /* The bits as unsigned ints, where CMSIS writes unsigned longs: the MCU's long is 32 bits, a 64-bit

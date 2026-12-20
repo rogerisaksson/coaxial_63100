@@ -9,6 +9,7 @@
 #include "board/handover.h"
 #include "board/thermal.h"
 #include "board_hw.h"
+#include "comms_limits.h"
 #include "dev_serial.h"
 #include "fake.h"
 #include "link.h"
@@ -189,13 +190,13 @@ uint32_t dev_uart_dropped(uint8_t index)
 
 uint32_t dev_uart_baud(void)
 {
-  return 115200U;
+  return DEV_UART_BAUD;
 }
 
 uint32_t dev_uart_port_baud(uint8_t index)
 {
   (void)index;
-  return 115200U;
+  return DEV_UART_BAUD;
 }
 
 bool dev_uart_rx_pending(void)

@@ -72,6 +72,7 @@ static int32_t fake_code(void)
 
   if (s.users != 0U)
   {
+    /* known(Numerical Recipes' quick linear congruential generator, ranqd1) */
     s.noise = (s.noise * 1664525U) + 1013904223U;
     code = FAKE_MID_CODE + 1 + (int32_t)(s.noise >> 29);
   }

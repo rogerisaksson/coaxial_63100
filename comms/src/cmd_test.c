@@ -2,6 +2,10 @@
 #include "cmd.h"
 #include "testrig.h"
 
+/* What an echo may carry, bytes: a response payload's room once the unit id, the function code and the CRC are
+   accounted for. */
+#define ECHO_MOST 250U
+
 static cmd_status_t h_gate(rd_t *in, wr_t *out)
 {
   const uint32_t key  = rd_u32(in);
@@ -29,9 +33,7 @@ static cmd_status_t h_echo(rd_t *in, wr_t *out)
   const uint16_t n = rd_left(in);
   cmd_status_t   st = CMD_ERR_VALUE;
 
-  /* A response payload has 250 bytes of room once the unit id, function code
-     and CRC are accounted for. */
-  if (n <= 250U)
+  if (n <= ECHO_MOST)
   {
     for (uint16_t i = 0U; i < n; i++)
     {

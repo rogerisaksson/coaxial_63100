@@ -10,6 +10,8 @@ static uint32_t elapsed(uint32_t now, uint32_t then)
   return (uint32_t)(now - then);
 }
 
+/* The silences t1.5 and t3.5: known(MODBUS over Serial Line V1.02, 2.5.1.1: 750 and 1750 us above 19200 baud, else
+   1.5 and 3.5 characters of 11 bits). */
 void mb_rtu_init(mb_rtu_t *rtu, mb_slave_t *slave, uint8_t unit_id,
                  uint32_t baud, uint8_t bits_per_char, uint32_t ticks_per_us)
 {

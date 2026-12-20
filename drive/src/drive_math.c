@@ -71,6 +71,7 @@ float drive_atan2(float y, float x)
     const float t = (ay > ax) ? (ax / ay) : (ay / ax);
     const float t2 = t * t;
     float r = t * (9.9997726e-1f + (t2 * (-3.3262347e-1f + (t2 * (1.9354346e-1f
+              /* known(the odd polynomial's fitted coefficients, the last three) */
               + (t2 * (-1.1643287e-1f + (t2 * (5.265332e-2f + (t2 * -1.172120e-2f))))))))));
 
     if (ay > ax)
