@@ -166,7 +166,42 @@ def test_a_machine_runs_what_the_gate_lays(report):
                  and {row['python'] for row in fewer['host'] + fewer['arch']} == {'3.12'}, fewer['jobs'])
 
 
-ROSTER = (test_the_gate_s_parts_cover_its_suites, test_every_suite_visits_every_platform, test_the_machines_end_together,
+def test_a_run_carries_what_it_built(report):
+    """`carried.union`: the jobs' build folders, each packed with its files' times (`carried.unpacked`), laid as one -
+    of each library's kind the newest, none a week old, no half-built one; the key's stem names the machine's system,
+    processor and compiler; gate.yml restores it before the suites and keeps a push's after them."""
+    import tarfile
+    import tempfile
+    import time
+    from tools.dev import carried
+    now = time.time()
+    with tempfile.TemporaryDirectory() as top:
+        tars = []
+        for k, files in enumerate(({'wbc_aaaaaaaaaaaa.so': 3600, 'isa_cccccccccccc.so': 9 * 86400, 'native_1.flags': 60},
+                                   {'wbc_bbbbbbbbbbbb.so': 60, 'regressor_14b074ea8b67_865d70b9b63c.so': 60,
+                                    'wbc_dddddddddddd.so.building': 1})):
+            folder = os.path.join(top, 'job%d' % k, 'hosttest')
+            os.makedirs(folder)
+            for name, age in files.items():
+                with open(os.path.join(folder, name), 'w', encoding='utf-8') as f:
+                    f.write(name)
+                os.utime(os.path.join(folder, name), (now - age, now - age))
+            tars.append(os.path.join(top, 'job%d.tar' % k))
+            with tarfile.open(tars[-1], 'w') as tar:
+                tar.add(folder, 'hosttest')
+        laid = carried.union(os.path.join(top, 'out'), carried.unpacked(tars, os.path.join(top, 'in')), now)
+    report.check("of each library's kind the newest, none a week old, nothing half-built, the rest kept",
+                 laid == ['native_1.flags', 'regressor_14b074ea8b67_865d70b9b63c.so', 'wbc_bbbbbbbbbbbb.so'], laid)
+    stem = carried.key().split('-')
+    gate = (pathlib.Path(__file__).resolve().parents[2] / '.github' / 'workflows' / 'gate.yml').read_text(encoding='utf-8')
+    wired = ('restore-keys: ${{ steps.carried.outputs.key }}-', 'key: ${{ steps.laid.outputs.key }}-${{ github.run_id }}',
+             'include: ${{ fromJSON(needs.workflow.outputs.kinds) }}', "CARRY: ${{ (github.event_name == 'push' || inputs.carry)")
+    report.check("the key's stem: c, the system, the processor, the compiler's digest; gate.yml restores and keeps it",
+                 len(stem) == 4 and stem[0] == 'c' and len(stem[3]) == 12 and gate.count(wired[0]) == 2
+                 and all(w in gate for w in wired), (stem, [w for w in wired if w not in gate]))
+
+
+ROSTER = (test_the_gate_s_parts_cover_its_suites, test_a_run_carries_what_it_built, test_every_suite_visits_every_platform, test_the_machines_end_together,
           test_a_suite_left_off_a_platform_has_its_reason, test_a_machine_runs_what_the_gate_lays)
 
 
