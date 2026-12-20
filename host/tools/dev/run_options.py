@@ -11,7 +11,6 @@ from tools.dev.suites import ALONE, BENCHMARKS, FULL_EVERY, NEEDS_BOARD, PARAMS_
 #: (sensorless 24 s of CPU in 151 s, the DAQ front door 0.9 in 72, the broker 2.2 in 31); one after
 #: another was a 400 s gate.
 BATONS = background.cores()
-#: Where a run's parameters stand for its suites, as JSON or as they were given.
 
 
 def _container_options(parser):

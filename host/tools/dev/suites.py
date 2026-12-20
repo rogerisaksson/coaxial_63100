@@ -9,7 +9,7 @@ from tools.dev.suites_views import VIEWS      # every live view's suite, a file 
 
 ROOT = Path(__file__).resolve().parents[2]           # host/
 
-#: The variable a relay's job takes the simulator's knobs from (`tools.sim.knobs`).
+#: Where a run's parameters stand for its suites, as JSON or as given: `tools.sim.knobs` reads them there.
 PARAMS_ENV = 'COAXIAL_PARAMS'
 
 STRUCTURE = 'test_structure.py'
