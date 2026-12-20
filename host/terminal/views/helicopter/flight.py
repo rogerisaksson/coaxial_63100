@@ -24,7 +24,7 @@ KIND = qflight.KIND
 reset = qflight.reset
 
 #: The page's flights: the 3D helicopter routine first, then the 16-gate race course.
-CARD = sweep.opened(helicopter.CARD, helicopter.COURSE_PITCH) + helicopter.COURSE_CARD
+CARD = sweep.opened(helicopter.CARD, helicopter.COURSE_PITCH, 3, helicopter.PASSES, 3.0) + helicopter.COURSE_CARD
 
 
 def arm(rig, slot=0, **kw):
