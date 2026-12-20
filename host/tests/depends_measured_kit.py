@@ -1,7 +1,6 @@
-"""The functions' aerospace limits: counts against ones by hand, growth told, a split and a waiver let be."""
+"""The functions' aerospace limits: counts against ones by hand, growth, a split, a waiver."""
 
-#: A C kernel counted by hand: 1 + if, &&, for, if, ||, while, case, case; its `?:` none; three levels; the inner loop's `if`
-#: and `||`.
+#: A C kernel counted by hand: three levels; the inner loop's `if` and `||`, its `?:` none.
 C = ('/* if (x) && */\n#if defined(A) && defined(B)\n#endif\nint f(int a, const float *b, int (*g)(int, int))\n{\n'
      '  int s = 0;\n  if ((a > 0) && (b != 0))\n  {\n    for (int i = 0; i < a; i++)\n    {\n'
      '      if ((b[i] > 0.0f) || (i == 2))\n      {\n        s += (a > i) ? 1 : 0;\n      }\n    }\n  }\n'
@@ -18,8 +17,8 @@ def _check_counts(report, measured):
     board = measured.of_c('board/src/x.c', C)
     python = measured.of_python(PY)
     report.check('a C function reads as counted by hand: a kernel, and one of the board with its parameters',
-                 c == [['f', 5, {'FN_PATHS': 9, 'FN_DEPTH': 3, 'FN_LOOP': 2}]]
-                 and board == [['f', 5, {'FN_PATHS': 9, 'FN_DEPTH': 3, 'FN_PARAMS': 3}]], (c, board))
+                 c == [['f', 5, {'FN_DEPTH': 3, 'FN_LOOP': 2}]]
+                 and board == [['f', 5, {'FN_DEPTH': 3, 'FN_PARAMS': 3}]], (c, board))
     report.check('a Python function reads as counted by hand, its docstring and its inner function apart',
                  python == [['outer', 1, {'FN_PATHS': 9, 'FN_DEPTH': 2, 'FN_LINES': 14, 'FN_PARAMS': 1}],
                             ['outer.inner', 15, {'FN_PATHS': 2, 'FN_DEPTH': 0, 'FN_LINES': 2, 'FN_PARAMS': 1}]], python)

@@ -138,7 +138,7 @@ vendor's drivers too, with the compiler's frame sizes and call graph
 
 The application can go 14 604 bytes deep: a Modbus frame down to the body's
 solver (`wbc_level_solve`, 7112 bytes in one frame) and every handler over it.
-Its pointers not followed, the bound read 3920. The script asked 1024 once and
+With no pointer followed the bound read 3920. The script asked 1024 once and
 asks 16 384 now; nothing but a DTCM half empty kept the stack off the data.
 
 ## Coverage
@@ -158,7 +158,7 @@ takes one further past a limit; a pull's are told.
 
 | Rule | The most | From |
 | --- | --- | --- |
-| `FN_PATHS` | 15 paths: cyclomatic complexity, the decisions and one | NASA NPR 7150.2D, SWE-220 |
+| `FN_PATHS` | 15 paths, Python's: cyclomatic complexity, the decisions and one (C's are `p10.cc`) | NASA NPR 7150.2D, SWE-220 |
 | `FN_DEPTH` | 4 control statements inside one another | HIS source code metrics, `LEVEL` |
 | `FN_PARAMS` | 7 parameters given by their place | JSF AV C++, rule 110 |
 | `FN_LINES` | 60 lines, Python's (C's are `p10.4`) | Power of 10, rule 4 |
@@ -166,8 +166,7 @@ takes one further past a limit; a pull's are told.
 
 - What stands past a limit may stay, not grow: a file's excess in all is
   compared with `HEAD`'s, so a function split or moved is no growth.
-- No rule costs the cores speed. A C `?:` is no path: the cores select by it
-  and the compiler lays a move. A kernel's parameters are not counted: its
+- No rule costs the cores speed. A kernel's parameters are not counted: its
   arrays come a `restrict` pointer each, as the loop vectorises. A split that
   costs time is not made: the line the body opens on, or the one above, says
   `measured(FN_PATHS): <what was timed>`, as `same_code.py --diff` weighs the
@@ -176,8 +175,6 @@ takes one further past a limit; a pull's are told.
   those branch-free itself; the others leave early, sift a heap or pack what
   passed, where the branch-free form has other bits or runs slower. They stand;
   `FN_LOOP` tells one added.
-- The paths agree with gcc's own control flow graph at `-O0`: 879 of 998
-  functions the same, 967 within one (`&&` folded, a constant test dropped).
 
 ## Deviations
 

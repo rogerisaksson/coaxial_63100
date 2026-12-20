@@ -9,8 +9,8 @@
 
 Own C and Python, function by function, tests aside (docs/MISRA.md says where each limit is from):
 
-- FN_PATHS: the cyclomatic complexity - the decisions that fork a function's path and one - past PATHS. A C `?:`
-  forks none: the cores select by it and the compiler lays a move, so a branch-free kernel is not asked to split.
+- FN_PATHS: a Python function's cyclomatic complexity - the decisions that fork its path and one - past PATHS; C's are
+  misra_rows' p10.cc.
 - FN_DEPTH: control statements inside one another past DEPTH.
 - FN_LINES: a Python function past power10.PAGE lines, its docstring aside; C's are misra_rows' p10.4.
 - FN_PARAMS: parameters given by their place past PARAMS: one a Python call must name (after `*`) tells itself. A kernel's
@@ -38,8 +38,7 @@ from tools.dev import blobs, misra, power10, token_budget
 PATHS, DEPTH, PARAMS = 15, 4, 7
 #: The C that runs in a pass or a sample, array work alone: the cores and the filters, not the wire's and the board's.
 KERNELS = re.compile(r'^(wbc|se3|aero|mppi|ctrl|drive|filter|thermal)/src/|^host/tools/cores/(raster|vision|way|identify)\w*\.c$')
-#: What forks a C function's path, what opens a level in it, what a loop is, and what branches inside one.
-FORKS = re.compile(r'\b(?:if|for|while|case)\b|&&|\|\|')
+#: What opens a level in a C function, what a loop is, and what branches inside one.
 CONTROL = re.compile(r'\b(?:if|else|for|while|do|switch)\b')
 LOOPS, BRANCHES = re.compile(r'\b(?:for|while|do)\b'), re.compile(r'\b(?:if|switch|goto|continue|break|return)\b|&&|\|\|')
 DIRECTIVE = re.compile(r'^[ \t]*#(?:[^\n\\]|\\.|\\\n)*', re.M)
@@ -89,7 +88,7 @@ def of_c(path, text):
         for ch in params:
             level += (ch in '([') - (ch in ')]')
             commas += ch == ',' and level == 0
-        got = {'FN_PATHS': 1 + len(FORKS.findall(body)), 'FN_DEPTH': max([b[3] for b in blocks], default=0),
+        got = {'FN_DEPTH': max([b[3] for b in blocks], default=0),
                'FN_PARAMS': 0 if params.strip() in ('', 'void') else commas + 1}
         if KERNELS.match(path):
             del got['FN_PARAMS']
