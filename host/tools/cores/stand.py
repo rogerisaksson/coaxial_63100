@@ -70,11 +70,14 @@ def ensure():
     return library()
 
 
-@functools.lru_cache(maxsize=None)
-def library():
-    """The stand-in's C, built and typed once a process."""
-    lib = ctypes.CDLL(cached(SOURCES, INCLUDES, 'stand', EXPORT)[0])
-    i, f, u, fp = ctypes.c_int, ctypes.c_float, ctypes.c_uint32, ctypes.POINTER(ctypes.c_float)
+#: C's types as the library's calls are typed by.
+_I, _F, _U, _P, _U8, _U16 = ctypes.c_int, ctypes.c_float, ctypes.c_uint32, ctypes.c_void_p, ctypes.c_uint8, ctypes.c_uint16
+_FP = ctypes.POINTER(ctypes.c_float)
+
+
+def _typed_stand(lib):
+    """The stand-in's heat's calls typed."""
+    i, f, u, fp = _I, _F, _U, _FP
     lib.world_stand_init.argtypes = [i, i, f, f, f, f, f, u]
     lib.world_stand_envelope.argtypes = [i, fp, u, f, f, f]
     lib.world_stand_room.argtypes = [i, f, f, f]
@@ -92,6 +95,11 @@ def library():
     lib.world_stand_settle.argtypes = [i, fp, f]
     lib.world_stand_read.argtypes = [i, i, fp]
     lib.world_stand_read.restype = i
+
+
+def _typed_drives(lib):
+    """The stand-in's drive's calls and its loop's (ctrl_loop.c) typed."""
+    i, f, u, p, u8, u16, fp, dp = _I, _F, _U, _P, _U8, _U16, _FP, ctypes.POINTER(ctypes.c_double)
     lib.world_drive_init.argtypes = [i, f]
     lib.world_drive_law.argtypes = [i]
     lib.world_drive_law.restype = ctypes.c_void_p
@@ -99,21 +107,19 @@ def library():
     lib.world_drive_run.argtypes = [i, u, ctypes.c_bool, ctypes.c_bool]
     lib.world_drive_run.restype = u
     lib.world_drive_pass.argtypes = [i, u, ctypes.c_bool, ctypes.c_bool, f,
-                                    ctypes.POINTER(ctypes.c_double)]
+                                    dp]
     lib.world_drive_pass.restype = u
-    p, u8, u16, i16, i32 = (ctypes.c_void_p, ctypes.c_uint8, ctypes.c_uint16,
-                            ctypes.c_int16, ctypes.c_int32)
     lib.world_drives_pass.argtypes = [i, ctypes.POINTER(i), u, ctypes.POINTER(u8),
-                                      ctypes.POINTER(u8), fp, ctypes.POINTER(ctypes.c_double),
+                                      ctypes.POINTER(u8), fp, dp,
                                       ctypes.POINTER(u)]
     lib.world_drives_pass.restype = None
-    lib.world_drive_read.argtypes = [i, ctypes.POINTER(ctypes.c_double)]
+    lib.world_drive_read.argtypes = [i, dp]
     lib.world_drive_read.restype = i
-    lib.world_drive_window.argtypes = [i, ctypes.POINTER(ctypes.c_double)]
+    lib.world_drive_window.argtypes = [i, dp]
     lib.world_drive_window.restype = i
     lib.world_drive_loop.argtypes = [i]
     lib.world_drive_loop.restype = ctypes.c_void_p
-    lib.world_drive_loop_read.argtypes = [i, ctypes.POINTER(ctypes.c_double)]
+    lib.world_drive_loop_read.argtypes = [i, dp]
     lib.world_drive_loop_read.restype = i
     lib.ctrl_loop_slot.argtypes = [p, u8, u8, fp, u8]
     lib.ctrl_loop_wire.argtypes = [p, f, u8, u8, u16]
@@ -122,6 +128,11 @@ def library():
     for call in (lib.ctrl_loop_slot, lib.ctrl_loop_wire, lib.ctrl_loop_rows, lib.ctrl_loop_run):
         call.restype = ctypes.c_char_p
     lib.ctrl_rows_clear.argtypes = [p]
+
+
+def _typed_daq(lib):
+    """The stand-in's STO chain's and its acquisition's calls typed."""
+    i, f, u, p, u8, u16, i32, fp = _I, _F, _U, _P, _U8, _U16, ctypes.c_int32, _FP
     lib.stand_sto_bytes.restype = u
     lib.stand_sto_init.argtypes = [p]
     lib.stand_sto_step.argtypes = [p, f, fp, i, fp]
@@ -145,13 +156,21 @@ def library():
     lib.stand_daq_triggers_per_record.argtypes = [p]
     lib.stand_daq_triggers_per_record.restype = u
     lib.stand_daq_window.argtypes = [p, ctypes.POINTER(i32), u16, u,
-                                     ctypes.POINTER(u8), ctypes.POINTER(i16)]
+                                     ctypes.POINTER(u8), ctypes.POINTER(ctypes.c_int16)]
     lib.stand_daq_take.argtypes = [p, ctypes.POINTER(u8), u16]
     lib.stand_daq_take.restype = u16
     lib.stand_daq_live_insert.argtypes = [p, u8, i32, u, u]
     lib.stand_daq_take_live.argtypes = [p, ctypes.POINTER(u), ctypes.POINTER(i32)]
     lib.stand_daq_take_live.restype = i
     lib.stand_daq_state.argtypes = [p, ctypes.POINTER(u)]
+
+
+@functools.lru_cache(maxsize=None)
+def library():
+    """The stand-in's C, built and typed once a process."""
+    lib = ctypes.CDLL(cached(SOURCES, INCLUDES, 'stand', EXPORT)[0])
+    for typed in (_typed_stand, _typed_drives, _typed_daq):
+        typed(lib)
     return lib
 
 
@@ -176,39 +195,27 @@ if sys.platform != 'win32':
 ANGLE_WRAP = 60.0 * math.tau
 
 
+def _batch(rotors, ids, slots):
+    """What a pass over `rotors` is told and answered in, laid once for them, their `ids` and `slots`: their number, the
+    C's call, its arrays, the drives' locks in the slots' order."""
+    n = len(rotors)
+    return (ids, slots, library().world_drives_pass, (ctypes.c_int * n)(*slots),
+            (ctypes.c_uint8 * n)(), (ctypes.c_uint8 * n)(*([1] * n)), (ctypes.c_float * n)(), (ctypes.c_double * (5 * n))(),
+            (ctypes.c_uint32 * n)(), tuple(r['rig'].board.drive._lock for r in sorted(rotors, key=lambda r: r['slot'])))
+
+
 def drives_pass(rotors, periods, tick_s, faults):
     """Advance `rotors` across `periods` 50 kHz ticks in parallel (`world_drives_pass`)."""
     n = len(rotors)
     if n == 0:
         return
-    r0 = rotors[0]
-    batch = r0.get('_batch')
-    ok = False
-    if batch is not None and batch[0] == n:
-        ids, slots_py = batch[1], batch[2]
-        ok = True
-        for k in range(n):
-            rk = rotors[k]
-            if id(rk) != ids[k] or rk['slot'] != slots_py[k]:
-                ok = False
-                break
-    if batch is None or not ok:
-        ids = tuple(id(r) for r in rotors)
-        slots_py = tuple(r['slot'] for r in rotors)
-        slots = (ctypes.c_int * n)(*slots_py)
-        moe = (ctypes.c_uint8 * n)()
-        supplied = (ctypes.c_uint8 * n)(*([1] * n))
-        speeds = (ctypes.c_float * n)()
-        out = (ctypes.c_double * (5 * n))()
-        tripped = (ctypes.c_uint32 * n)()
-        locks = tuple(r['rig'].board.drive._lock for r in sorted(rotors, key=lambda r: r['slot']))
-        batch = (n, ids, slots_py, library().world_drives_pass, slots, moe, supplied, speeds, out, tripped, locks)
-        r0['_batch'] = batch
-    _n, _ids, _slots_py, fn, slots, moe, supplied, speeds, out, tripped, locks = batch
-    for k in range(n):
-        rk = rotors[k]
-        moe[k] = 0 if rk['cut'] else 1
-        speeds[k] = rk['ask']
+    batch, ids, slots_py = rotors[0].get('_batch'), tuple(map(id, rotors)), tuple([r['slot'] for r in rotors])
+    if batch is None or batch[0] != ids or batch[1] != slots_py:
+        batch = rotors[0]['_batch'] = _batch(rotors, ids, slots_py)
+    _ids, _slots, fn, slots, moe, supplied, speeds, out, tripped, locks = batch
+    for k, r in enumerate(rotors):
+        moe[k] = 0 if r['cut'] else 1
+        speeds[k] = r['ask']
     held = 0
     try:
         # each rotor's slot is its own thread's or this pass's, never both (`DRIVES_LOCK`'s order)
@@ -218,11 +225,8 @@ def drives_pass(rotors, periods, tick_s, faults):
         with DRIVES_LOCK:
             fn(n, slots, periods, moe, supplied, speeds, out, tripped)
     finally:
-        for lock in locks:
-            if not held:
-                break
+        for lock in locks[:held]:
             lock.release()
-            held -= 1
     wrap, hypot = ANGLE_WRAP, math.hypot
     no_zero = 0 not in faults
     for k in range(n):
@@ -276,7 +280,7 @@ class DaqCore:
         self._taken = (ctypes.c_uint8 * 0)()
         lib.stand_daq_init(self._mem, self._ring, ring_bytes)
 
-    def begin(self, order, accumulate, decimate, interval_cycles, pins, sensors, records, adapt):
+    def begin(self, order, accumulate, decimate, interval_cycles, pins, sensors, records, *, adapt):
         arr = (ctypes.c_uint8 * len(order))(*order)
         self._lib.stand_daq_begin(self._mem, arr, len(order), int(accumulate), int(decimate),
                                   int(interval_cycles), int(pins), int(sensors), int(records),

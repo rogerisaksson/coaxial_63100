@@ -270,7 +270,7 @@ def laid(w):
     return at, rated, before, after, paired, s, (link, masks, boxes, held, chain_idx, chain_off, chain_len)
 
 
-def held(vel, of, at, lie, still, by_geom, live, nthing, low):
+def held(vel, of, at, lie, still, by_geom, live, *, nthing, low):
     """The robot's loose things asleep held a pass in C (wbc_world_held) on `loose._held`'s arrays - their velocities
     three a thing, which they are, their coordinates, where each lies, their velocities held still, each geom's thing
     asleep, the geoms of what moves -: a call of MuJoCo's data, the things that woke (none: each held where it lies,

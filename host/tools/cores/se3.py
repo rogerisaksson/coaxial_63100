@@ -155,7 +155,7 @@ def anchor(planes, rub, r, t, isa=''):
                                                          t.ctypes.data)
 
 
-def paced(planes, config, r, t, calls, sums=False, rub=None, anchors=False, take=False):
+def paced(planes, config, r, t, calls, sums=False, rub=None, *, anchors=False, take=False):
     """What a step costs, s: the least of five runs of `calls` steps in C (harness.c), of its `sums` alone, of
     steps under the friction `rub` - the anchors taken with them where `take` -, or of its `anchors`' returns."""
     import time

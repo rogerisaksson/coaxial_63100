@@ -37,6 +37,17 @@ HOMING_POLLS = 3
 STOP_WAIT_S = 5.0
 
 
+def _rows_of(world):
+    """([each bus's rows], [(its bus, its unit, its joint's index and name, whether it ends the bus)] a driven joint)."""
+    rows: list = []
+    limbs: list = []
+    for b, (_name, joints) in enumerate(edge.LIMBS):
+        driven = [j for j in joints if world.driven[JOINTS.index(j)]]
+        limbs.append([len(rows) + u for u in range(len(driven))])
+        rows += [(b, u, JOINTS.index(j), j, u == len(driven) - 1) for u, j in enumerate(driven, 1)]
+    return limbs, rows
+
+
 class NativeBody:
 
     """All driven joints of a `physics.World` backed by live `native://` boards on five buses, each a process."""
@@ -47,11 +58,7 @@ class NativeBody:
         self.pairs = [(int(p), int(r)) for p, r in world.pairs]
         self.pair_by = {p: (p, r, 0) for p, r in self.pairs}
         self.pair_by.update({r: (p, r, 1) for p, r in self.pairs})
-        self.rows, self.limbs = [], []
-        for b, (_name, joints) in enumerate(edge.LIMBS):
-            driven = [j for j in joints if world.driven[JOINTS.index(j)]]
-            self.limbs.append([len(self.rows) + u for u in range(len(driven))])
-            self.rows += [(b, u, JOINTS.index(j), j, u == len(driven) - 1) for u, j in enumerate(driven, 1)]
+        self.limbs, self.rows = _rows_of(world)
         self.kt_m = [float(drives.of(j)[1].kt_motor) for _b, _u, _i, j, _e in self.rows]
         self.ratio = [float(drives.ratio(j)) for _b, _u, _i, j, _e in self.rows]
         self.by_joint = {idx: k for k, (_b, _u, idx, _j, _e) in enumerate(self.rows)}
@@ -61,36 +68,52 @@ class NativeBody:
         self.plane, self.closed = sil_plane.Plane(n, nb), False
         try:
             ctx = multiprocessing.get_context('spawn')
-            self.go, self.done = [ctx.Semaphore(0) for _ in range(n)], [ctx.Semaphore(0) for _ in range(n)]
-            self.bus_go, self.bus_done = ([ctx.Semaphore(0) for _ in range(nb)],
-                                          [ctx.Semaphore(0) for _ in range(nb)])
-            self.procs = [ctx.Process(target=sil_node.serve, daemon=True, args=(
-                self.plane.name, n, nb, k, u, native.TERMINATE if end else 0, idx, j, vdc, self.go[k], self.done[k]))
-                for k, (_b, u, idx, j, end) in enumerate(self.rows)]
-            lines = cables.rs485_buses()
-            self.procs += [ctx.Process(target=sil_bus.serve, daemon=True, args=(
-                self.plane.name, n, nb, b, rows, lines[b], self.bus_go[b], self.bus_done[b], self.go, self.done))
-                for b, rows in enumerate(self.limbs)]
+            self.go, self.done, self.bus_go, self.bus_done = (
+                [ctx.Semaphore(0) for _ in range(count)] for count in (n, n, nb, nb))
+            self.procs = self._processes(ctx, vdc)
             self.frames, self.errors = [0] * n, [0] * n
             self.seen: list = [None] * n
             self.imus = sil_imu.Imus(world, [idx for _b, _u, idx, _j, _e in self.rows],
                                      [j for _b, _u, _i, j, _e in self.rows])
             #: The robot's attitude's board: the axis bus's on the pelvis (`drives.mount`), its BNO085 read each pass.
-            self.imu_k = next((k for k in self.limbs[0] if (drives.board(self.rows[k][3])
-                                                            or drives.mount(self.rows[k][3]) or ('',))[0] == 'pelvis'),
-                              None)
+            self.imu_k = self._pelvic()
             self.imu = None
             for proc in self.procs:
                 proc.start()
             self._waited(self.done + self.bus_done)
-            refused = [self.rows[k][3] for k in range(n) if self.plane.armed[k] < 0]
-            if refused:
-                raise RuntimeError('native boards %s failed to arm' % ', '.join(refused))
+            self._armed()
             self.us = int(round(max(float(c) for c in self.plane.clock) * 1e6))
             self.reset(world)
         except BaseException:
             self.close()
             raise
+
+    def _processes(self, ctx, vdc):
+        """Each board's process, then each bus's, none started: `ctx` starts them, the link at `vdc` V."""
+        n, nb = len(self.rows), len(self.limbs)
+        boards = [ctx.Process(target=sil_node.serve, daemon=True, args=(
+            self.plane.name, n, nb, k, u, native.TERMINATE if end else 0, idx),
+            kwargs={'joint': j, 'vdc': vdc, 'go': self.go[k], 'done': self.done[k]})
+            for k, (_b, u, idx, j, end) in enumerate(self.rows)]
+        lines = cables.rs485_buses()
+        return boards + [ctx.Process(target=sil_bus.serve, daemon=True, args=(
+            self.plane.name, n, nb, b, rows, lines[b], self.bus_go[b]),
+            kwargs={'done': self.bus_done[b], 'goes': self.go, 'dones': self.done})
+            for b, rows in enumerate(self.limbs)]
+
+    def _pelvic(self):
+        """The row of the axis bus's board on the pelvis (`drives.mount`), None where there is none."""
+        for k in self.limbs[0]:
+            at = drives.board(self.rows[k][3]) or drives.mount(self.rows[k][3]) or ('',)
+            if at[0] == 'pelvis':
+                return k
+        return None
+
+    def _armed(self):
+        """Every board armed, else raised by its joint's name."""
+        refused = [row[3] for k, row in enumerate(self.rows) if self.plane.armed[k] < 0]
+        if refused:
+            raise RuntimeError('native boards %s failed to arm' % ', '.join(refused))
 
     def _shaft(self, idx, q, qd):
         """Motor shaft mechanical angle (rad) and speed (rad/s) for joint `idx`."""
@@ -189,6 +212,24 @@ class NativeBody:
         raise RuntimeError('native boards %s left %s unanswered %d rounds'
                            % (', '.join(self.rows[k][3] for k in asked), what, HOMING_POLLS))
 
+    def _told_ratios(self):
+        """The gearbox's ratio each board is told: a pair's 0, its current told outright."""
+        return [0.0 if idx in self.pair_by else self.ratio[k] for k, (_b, _u, idx, _j, _e) in enumerate(self.rows)]
+
+    def _homed(self, ours, ratio):
+        """{row: its state, None unanswered} of the boards `ours` {bus: row}, polled HOMING_POLLS rounds at the most: one
+        with a `ratio` of its own silent through them refused by its joint's name."""
+        homed: dict = dict.fromkeys(ours.values())
+        again = ours
+        for _ in range(HOMING_POLLS):
+            said = self._rounds({b: [sil_master.poll(self.rows[k][1])] for b, k in again.items()})
+            homed.update({k: sil_master.state(said.get(k, b'')) for k in again.values()})
+            again = {b: k for b, k in ours.items() if homed[k] is None and ratio[k] > 0.0}
+            if not again:
+                return homed
+        raise RuntimeError('native boards %s left their homing poll unanswered %d rounds'
+                           % (', '.join(self.rows[k][3] for k in again.values()), HOMING_POLLS))
+
     def _brought_up(self, world):
         """Every board told what it drives - its damping, gearbox, torque a q amp; a pair's ratio 0 - and its gate
         on, then homed: its zero what puts its own reading on the laid joint's angle. A homing poll left
@@ -196,24 +237,13 @@ class NativeBody:
         them is refused by its joint's name: left unhomed without a word, it served its joint off its zero. Each
         write's answer is read so too (`_told`): a board that refused one ran on what it never took."""
         q, kd = world.data.qpos[world.qadr], [float(world.gains.reshape(-1)[2 * idx + 1]) for _b, _u, idx, _j, _e in self.rows]
-        ratio = [0.0 if idx in self.pair_by else self.ratio[k] for k, (_b, _u, idx, _j, _e) in enumerate(self.rows)]
+        ratio = self._told_ratios()
         for u in range(max(len(rows) for rows in self.limbs)):
             ours = {b: rows[u] for b, rows in enumerate(self.limbs) if u < len(rows)}
             imu = {k: IMU_S if k == self.imu_k else 0.0 for k in ours.values()}
             self._told({k: [sil_master.configured(self.rows[k][1], kd[k], ratio[k], self.kt_j[k], 0.0, imu[k]),
                             sil_master.gate(self.rows[k][1])] for k in ours.values()}, 'their configuration and gate')
-            said = self._rounds({b: [sil_master.poll(self.rows[k][1])] for b, k in ours.items()})
-            homed = {k: sil_master.state(said.get(k, b'')) for k in ours.values()}
-            for _ in range(HOMING_POLLS - 1):
-                again = {b: k for b, k in ours.items() if homed[k] is None and ratio[k] > 0.0}
-                if not again:
-                    break
-                said = self._rounds({b: [sil_master.poll(self.rows[k][1])] for b, k in again.items()})
-                homed.update({k: sil_master.state(said.get(k, b'')) for k in again.values()})
-            silent = [self.rows[k][3] for k in ours.values() if homed[k] is None and ratio[k] > 0.0]
-            if silent:
-                raise RuntimeError('native boards %s left their homing poll unanswered %d rounds'
-                                   % (', '.join(silent), HOMING_POLLS))
+            homed = self._homed(ours, ratio)
             zero = {k: float(q[self.rows[k][2]]) - st[0] for k, st in homed.items() if st is not None and ratio[k] > 0.0}
             self._told({k: [sil_master.configured(self.rows[k][1], kd[k], ratio[k], self.kt_j[k], zero[k], imu[k])]
                         for k in ours.values() if k in zero}, 'their zero')

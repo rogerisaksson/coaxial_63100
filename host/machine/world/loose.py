@@ -231,5 +231,5 @@ def _held(things):
             np.array([at[k] + j for k in ks for j in range(7)], int),
             np.array([dofs[k] + j for k in ks for j in range(6)], int),
             np.concatenate([state[k][3] for k in ks]) if ks else np.zeros(0), np.array(ks, int), by_geom, live]
-    things[9][:] = held + [world.held(held[0], held[4], held[1], held[3], held[2], by_geom, live, len(state),
-                                      0.5 * SLIDE_M_S)]
+    things[9][:] = held + [world.held(held[0], held[4], held[1], held[3], held[2], by_geom, live, nthing=len(state),
+                                      low=0.5 * SLIDE_M_S)]

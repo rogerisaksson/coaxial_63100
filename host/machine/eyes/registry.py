@@ -272,7 +272,8 @@ def _seen_c(core, slots, names, centre, half, R, ids, *, clear, live, head, t, e
     kinds, code = slots['kinds'], {}
     codes = np.array([code.setdefault(n, len(code)) for n in names], np.int64)
     slot_codes = np.array([code.get(kinds[i], -1) for i in live], np.int64)
-    n = core.seen(centre, half, R, ids, clear, codes, live, slot_codes, t, everywhere, head['pos'], head['quat'])
+    n = core.seen(centre, half, R, ids, clear, codes, live, slot_codes=slot_codes, t=t, everywhere=everywhere,
+                  pos=head['pos'], quat=head['quat'])
     looked = names if everywhere else list(compress(names, core.looked[:len(names)]))
     for i, name in zip(core.slot_of[:n].tolist(), looked):
         kinds[i] = name

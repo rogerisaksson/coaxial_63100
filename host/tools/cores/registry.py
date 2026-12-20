@@ -109,7 +109,7 @@ class Core:
             raise ValueError('passed arrays shorter than (%d, 3, 4)' % len(live))
         self._passed(self.at, live.ctypes.data, len(live), movable.ctypes.data, pos.ctypes.data, quat.ctypes.data, dt)
 
-    def seen(self, centre, half, R, ids, clear, codes, live, slot_codes, t, everywhere, pos, quat):
+    def seen(self, centre, half, R, ids, clear, codes, live, *, slot_codes, t, everywhere, pos, quat):
         """registry.seen past its things' classes (wbc_registry_seen): those looked at, each looked at in `looked`, the
         slot each of them took in `slot_of`."""
         arrays = (_flat(centre), _flat(half), _flat(R), _flat(ids, np.int64), _flat(clear), _flat(codes, np.int64))

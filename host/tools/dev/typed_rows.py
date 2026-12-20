@@ -239,7 +239,7 @@ ROWS = {
     'host/tools/cores/upright.py': {'reportFunctionMemberAccess': 1},
     'host/tools/cores/vectorized.py': {'reportArgumentType': 1},
     'host/tools/cores/wbc.py': {'reportAttributeAccessIssue': 1, 'reportIndexIssue': 12, 'reportPrivateUsage': 3},
-    'host/tools/cores/world.py': {'reportArgumentType': 1, 'reportFunctionMemberAccess': 1, 'reportGeneralTypeIssues': 2},
+    'host/tools/cores/world.py': {'reportFunctionMemberAccess': 1},
     'host/tools/dev/ab.py': {'reportUnnecessaryComparison': 1, 'reportUnnecessaryIsInstance': 1, 'reportUnusedVariable': 2},
     'host/tools/dev/background.py': {'reportConstantRedefinition': 1},
     'host/tools/dev/bookings.py': {'reportUnnecessaryContains': 1},

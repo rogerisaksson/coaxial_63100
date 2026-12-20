@@ -3,7 +3,7 @@
 The board's firmware's own C (`native://`) hears its bus's frames each at its time on the wire (`sil_plane`,
 `sil_bus`, `native_body`).
 
-    sil_node.serve(name, nodes, buses, k, unit, flags, joint_idx, joint, vdc, go, done)   # a process's target
+    sil_node.serve(name, nodes, buses, k, unit, flags, joint_idx, joint=j, vdc=v, go=go, done=done)   # a process's target
 
 A round: its shaft and link posed, its IMU laid where piped, each frame its bus carried heard at its time on
 the wire, run on to the tick's end; what it said and the torque it made laid on the block. One board a process:
@@ -77,7 +77,7 @@ def _round(lib, plane, k, heard, said, imu, status):
     lib.native_body_status(status)
 
 
-def serve(name, nodes, buses, k, unit, flags, joint_idx, joint, vdc, go, done):
+def serve(name, nodes, buses, k, unit, flags, joint_idx, *, joint, vdc, go, done):
     """Board `k`'s process: armed (`plane.armed`, -1 refused), its clock laid, then a round each `go` and a
     `done` each - a tick, or laid anew on its shaft (RESET) -, gone at STOP or once its world is
     (`sil_plane.orphaned`)."""

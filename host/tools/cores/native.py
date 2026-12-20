@@ -17,6 +17,7 @@ exchange takes its line time off the wall, a lag past half its board's host quie
 (`Limb.send`). Built and powered at a URL's first open in a
 process, it runs on across sessions. Not the Cortex-M: validation is Renode's (emulator://).
 """
+import contextlib
 import ctypes
 import glob
 import itertools
@@ -176,6 +177,19 @@ def unload(lib):
             os.remove(path)
         except OSError:
             pass
+
+
+@contextlib.contextmanager
+def _fine_timer():
+    """The desk's timer at 1 ms while it is held, where the desk is Windows's."""
+    timer = getattr(ctypes, 'windll', None)
+    if timer is not None:
+        timer.winmm.timeBeginPeriod(1)
+    try:
+        yield
+    finally:
+        if timer is not None:
+            timer.winmm.timeEndPeriod(1)
 
 
 def afe_values():
@@ -370,50 +384,46 @@ class Limb:
                                                LOCKSTEP_US)
             self._us = us
 
+    def _caught_up(self, last, quiet_us):
+        """The boards on to the wall's time, BURST_S at the most: (whether the pace may park, the host quiet past
+        `quiet_us`, or None once closed; when the pace last ran, `last` where it is not traced)."""
+        woke = time.monotonic() if TRACE else 0.0
+        with self.lock:
+            if self._closed:
+                return None, last
+            held = time.monotonic() if TRACE else 0.0
+            wall = int((time.monotonic() - self._start) * 1e6)
+            if wall - self._us >= PACE_S * 1e6:
+                self._run_to(min(wall, self._us + int(BURST_S * 1e6)))
+            park = self._open <= 0 and (self._us - self._line) > quiet_us
+            if park:
+                self._wake.clear()
+        if TRACE:
+            ran = time.monotonic()
+            if max(woke - last, held - woke, ran - held) > BURST_S:
+                traced('pace', gap_s=round(woke - last, 3), lock_s=round(held - woke, 3),
+                       run_s=round(ran - held, 3), board_s=self._us / 1e6)
+            last = ran
+        return park, last
+
     def _pace(self):
         """The boards' clocks held to the wall's, a lockstep at a time; parked once closed past deadman."""
-        timer = getattr(ctypes, 'windll', None)
-        period_on = False
-        if timer is not None:
-            timer.winmm.timeBeginPeriod(1)
-            period_on = True
-        try:
+        with contextlib.ExitStack() as timer:
+            timer.enter_context(_fine_timer())
             last = time.monotonic()
             quiet_us = int((HOST_QUIET_S + 1.0) * 1e6)
             while not self._stop.wait(PACE_S):
-                park = False
-                woke = time.monotonic() if TRACE else 0.0
-                with self.lock:
-                    if self._closed:
-                        return
-                    held = time.monotonic() if TRACE else 0.0
-                    wall = int((time.monotonic() - self._start) * 1e6)
-                    if wall - self._us >= PACE_S * 1e6:
-                        self._run_to(min(wall, self._us + int(BURST_S * 1e6)))
-                    if self._open <= 0 and (self._us - self._line) > quiet_us:
-                        park = True
-                        self._wake.clear()
-                if TRACE:
-                    ran = time.monotonic()
-                    if max(woke - last, held - woke, ran - held) > BURST_S:
-                        traced('pace', gap_s=round(woke - last, 3), lock_s=round(held - woke, 3),
-                               run_s=round(ran - held, 3), board_s=self._us / 1e6)
-                    last = ran
+                park, last = self._caught_up(last, quiet_us)
+                if park is None:
+                    return
                 if park:
-                    if period_on and timer is not None:
-                        timer.winmm.timeEndPeriod(1)
-                        period_on = False
+                    timer.close()
                     while not self._stop.is_set() and not self._wake.wait(0.25):
                         pass
                     if self._stop.is_set():
                         return
-                    if not period_on and timer is not None:
-                        timer.winmm.timeBeginPeriod(1)
-                        period_on = True
+                    timer.enter_context(_fine_timer())
                     last = time.monotonic()
-        finally:
-            if period_on and timer is not None:
-                timer.winmm.timeEndPeriod(1)
 
     def send(self, data):
         """`data` onto the limb's port at the line's pace, every board hearing it, the wall

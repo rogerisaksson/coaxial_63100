@@ -304,7 +304,7 @@ class SimulatedDaq(Acquisition):
                            else int(1e6 / float(sample_rate)))
         pins = len(self.PINS) if digital else 0
         self._core.begin(order, accumulate, decimate, int(interval_us * TICKS_PER_US),
-                         pins, int(sensors), int(records), bool(adapt))
+                         pins, int(sensors), int(records), adapt=bool(adapt))
         self._cfg = {'channels': sum(1 << i for i in order), 'clock': clock,
                      'sample_time': sample_time, 'decimate': decimate,
                      'accumulate': accumulate, 'records': records,

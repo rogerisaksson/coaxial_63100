@@ -126,7 +126,7 @@ def test_round2_audit_c11_bounds_comm_and_cleanup(report):
 
     # 2. `stand.DaqCore.begin` >10 fields stack-overflow guard and negative/NaN `world_stand_run` termination.
     daq_core = stand.DaqCore(4096)
-    daq_core.begin(list(range(20)), 1, 1, 1000, 0, 0, 0, False)
+    daq_core.begin(list(range(20)), 1, 1, 1000, 0, 0, 0, adapt=False)
     lib_s = stand.library()
     in_buf = (stand.ctypes.c_float * 16)()
     out_buf = (stand.ctypes.c_float * 3)()

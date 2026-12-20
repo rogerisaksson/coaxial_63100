@@ -1,7 +1,9 @@
 """The thermal/ core through ctypes: the observer, the identification and a ground truth."""
 import ctypes
+import functools
 import math
 import os
+import re
 import tomllib
 import weakref
 
@@ -52,6 +54,16 @@ AMBIENT = 20.0
 #: calibration record, and the record's default. A test passes another mask
 #: to change the verdict.
 UNDRIVEN = ('mcu', 'regulators', 'afe')
+
+
+@functools.lru_cache(maxsize=None)
+def _board_to_room():
+    """The board's air paths as one, K/W: thermal_power.c's BULK_TO_AMBIENT, read of the source it is built of."""
+    with open(SOURCES[2], encoding='utf-8') as f:
+        found = re.search(r'#define BULK_TO_AMBIENT +([\d.]+)f', f.read())
+    if found is None:
+        raise RuntimeError('thermal_power.c defines no BULK_TO_AMBIENT')
+    return float(found.group(1))
 
 
 class Model:
@@ -371,7 +383,7 @@ class GroundTruth:
         self.close()
 
     def situation(self, air):
-        self.model.set_board(8.33 * air, self.capacity)
+        self.model.set_board(_board_to_room() * air, self.capacity)
 
     def noise(self):
         """Deterministic, +-0.05 K: a thermometer's own quantisation, drawn by known(ANSI C's example generator)."""

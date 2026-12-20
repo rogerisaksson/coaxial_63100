@@ -2,7 +2,7 @@
 
 The line between the onboard computer and its boards (`sil_plane`, `sil_node`, `native_body`).
 
-    sil_bus.serve(name, nodes, buses, b, rows, line, go, done, goes, dones)   # a process's target
+    sil_bus.serve(name, nodes, buses, b, rows, line, go, done=done, goes=goes, dones=dones)   # a process's target
 
 A round: the master's frames laid on the wire one after another, each its slot - the request, the answer
 its shape asks, a turnaround each way -, carried across the line into each board's ears on a draw of its
@@ -67,7 +67,7 @@ def _round(lib, plane, b, rows, goes, dones, ptrs):
     return True
 
 
-def serve(name, nodes, buses, b, rows, line, go, done, goes, dones):
+def serve(name, nodes, buses, b, rows, line, go, *, done, goes, dones):
     """Bus `b`'s process: its line laid from `line` (`cables.rs485_buses()`), its boards the block's `rows`;
     a round each `go` and a `done` each, gone at STOP or with its master."""
     from tools.cores import wbc

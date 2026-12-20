@@ -2,7 +2,7 @@
 import ctypes
 
 from coaxial.model.thermal_app import APPLICATIONS
-from tools.cores import fakeboard
+from tools.cores import fakeboard, thermal
 from tools.emu import world as worlds
 
 #: A board's seed, its unit beside: tools.emu seeds each node's front end from its UID.
@@ -104,7 +104,7 @@ class Board:
 
     def nodes(self):
         """The world's thermal nodes under this board, C, thermal.h's order."""
-        out = (ctypes.c_double * 20)()
+        out = (ctypes.c_double * len(thermal.NODES))()
         self._with_lock(lambda: self.lib.native_nodes(out))
         return tuple(out)
 
