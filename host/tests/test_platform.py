@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
-"""What each machine computes its own way and what every one computes alike: each layer under the robot's
-arithmetic on seeded work alone, not a step of MuJoCo's. IEEE 754's basic operations and square root, and the
+"""What each machine computes its own way and what every one computes alike, layer by layer.
+
+Each layer under the robot's arithmetic on seeded work alone, not a step of MuJoCo's. IEEE 754's basic operations and square root, and the
 robot's C on whatever target it is built for (COAXIAL_ISA: its QP, wbc_qp.c, by OpenBLAS's kernels alone - its QR the
 robot's own) - one set of bits on every machine; the platform's libm (math's: UCRT's on Windows, glibc's on Linux, each rounding its last bit its own way), numpy's
 float64 functions over arrays (its own SIMD paths where it dispatches them - X86_V3, ASIMD, SVE -, the platform's
@@ -240,6 +241,8 @@ def test_an_x86_is_held_to_the_desks_arithmetic(report):
     whatever its processor: GitHub's runners as the desk and the Linux image - its products and LAPACK held by them
     above."""
     from tools.dev import arithmetic
+    report.check("the machine `tools` reads as it loads is platform's own, asked of no service and no child",
+                 arithmetic.machine() == platform.machine().lower(), (arithmetic.machine(), platform.machine()))
     if platform.machine().lower() not in arithmetic.X86:
         report.check('not an x86-64 (%s): its own arithmetic, held to its class' % _class(), True)
         return

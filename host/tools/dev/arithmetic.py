@@ -14,7 +14,7 @@ tests/test_platform.py holds both; an Arm is its own, nothing held. The relay la
 (`tools.dev.focus.environment`), the gate's runners and the Linux containers with it.
 """
 import os
-import platform
+import sys
 
 #: numpy's dispatch targets past X86_V3: its AVX-512 sets, disabled where its build dispatches them (a target the
 #: build has not, named, is a warning on every process's start: Windows' numpy has none).
@@ -23,18 +23,26 @@ WIDER = ('X86_V4', 'AVX512_ICL', 'AVX512_SPR')
 X86, CORE = ('x86_64', 'amd64'), 'Nehalem'
 
 
+def machine():
+    """The machine this process's code runs as, lower case: the kernel's (`os.uname`), or Windows' own name for the
+    process (PROCESSOR_ARCHITECTURE) - not `platform.machine()`, whose WMI query cost every process 90-125 ms as
+    `tools` loaded and, failing under load, started `cmd /c ver` in its place, where an access violation struck."""
+    if sys.platform == 'win32':
+        return os.environ.get('PROCESSOR_ARCHITECTURE', '').lower()
+    return os.uname().machine.lower()
+
+
 def hold():
     """This process's OpenBLAS held to every x86-64's kernels where nothing has asked others (OPENBLAS_CORETYPE): set
     before numpy loads it - OpenBLAS reads it once, as it loads; `tools` does it as it is imported."""
-    if platform.machine().lower() in X86:
+    if machine() in X86:
         os.environ.setdefault('OPENBLAS_CORETYPE', CORE)
 
 
-def held(machine=None, dispatch=None):
+def held(named=None, dispatch=None):
     """The environment holding this host's OpenBLAS and numpy to every x86-64's arithmetic: {} off x86-64.
-    `machine` and `dispatch` (numpy's targets) this host's where not given."""
-    machine = (machine or platform.machine()).lower()
-    if machine not in X86:
+    `named` (the machine) and `dispatch` (numpy's targets) this host's where not given."""
+    if (named or machine()).lower() not in X86:
         return {}
     if dispatch is None:
         import numpy as np
