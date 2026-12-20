@@ -46,16 +46,21 @@ def _first(folders):
     ends = [e for e in os.environ.get('PATHEXT', ENDS).split(';') if e]
     for folder in folders:
         for end in ends:
-            found = os.path.join(os.path.expandvars(folder), 'python' + end.lower())
+            found = os.path.join(folder, 'python' + end.lower())
             if os.path.lexists(found):
                 return found
     return ''
 
 
-def new_shell():
-    """The python a shell opened now would find first: the machine's PATH, then the user's."""
+def folders():
+    """The folders on the PATH of a shell opened now: the machine's, then the user's, their %VARIABLES% as kept."""
     path = _kept('HKEY_LOCAL_MACHINE', MACHINE_KEY)[0] + ';' + _kept('HKEY_CURRENT_USER', USER_KEY)[0]
-    return _first([folder for folder in path.split(';') if folder])
+    return [os.path.expandvars(folder) for folder in path.split(';') if folder]
+
+
+def new_shell():
+    """The python a shell opened now would find first."""
+    return _first(folders())
 
 
 def same(mine, found):
@@ -109,7 +114,8 @@ def _registry(report):
         return
     report.row(said.MISSING, name, '%s - env.ps1, .mcp.json and the hooks run it'
                % ('a new shell runs ' + found if found else 'a new shell finds none'))
-    by_hand = 'put %s and its Scripts first on your user PATH - new shells run another python' % folder
+    by_hand = 'put %s and its Scripts first on your user PATH - new shells run another python' % (
+        "setup's python" if folder.startswith(ran.KEPT) else folder)     # the page's own looks at it before it is laid
     if report.check:
         report.left(by_hand)
         return

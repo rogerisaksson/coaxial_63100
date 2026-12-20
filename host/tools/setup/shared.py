@@ -25,8 +25,6 @@ HOOKS_KEY, HOOKS, FILTER = 'core.hooksPath', '.githooks', "sed -E 's#build/(Debu
 FILTERED = ('.clangd', os.path.join('.vscode', 'c_cpp_properties.json'))
 #: The firmware's presets, and what a build says of itself.
 PRESETS, BUILT = ('Debug', 'Release'), re.compile(r'^BUILD\s+(\S+)\s+(.*)$', re.M)
-#: The last lines of a build that did not end clean, said: its warnings, or the compiler's own words.
-SAID_LINES = 60
 #: The firmware's build and the emulator, in host/; the image the emulator runs.
 BUILDS, EMULATES = os.path.join('tools', 'target', 'build_and_flash.py'), os.path.join('tools', 'emu', 'emulator.py')
 IMAGE = os.path.join(REPO, 'build', PRESETS[0], 'coaxial_63100.elf')
@@ -71,7 +69,7 @@ def cores(report, _args):
     if report.check:
         return
     report.row(said.DOING, 'host cores', 'built where not yet')
-    code, words = ran.asked([sys.executable, '-X', 'utf8', packages.LAID, 'cores'], cwd=HOST)
+    code, words = ran.heard([sys.executable, '-X', 'utf8', packages.LAID, 'cores'], cwd=HOST)
     warned = [text for text in words.splitlines() if ', warned ' in text]
     if code or warned:
         report.row(said.FAILED, 'host cores', warned[0] if warned else ran.last(words))
@@ -88,13 +86,12 @@ def firmware(report, _args):
     for preset in PRESETS:
         name = 'image ' + preset
         report.row(said.DOING, name, 'built')
-        code, words = ran.asked([sys.executable, '-X', 'utf8', BUILDS, '--build-only', '--preset', preset],
-                               cwd=HOST)
+        code, words = ran.heard([sys.executable, '-X', 'utf8', BUILDS, '--build-only', '--said', '--preset', preset],
+                                cwd=HOST)
         told = BUILT.findall(words)
         if code == 0 and told and ' 0 warnings' in told[-1][1]:
             report.row(said.DONE, name, told[-1][1])
             continue
-        print('\n'.join(words.splitlines()[-SAID_LINES:]), flush=True)
         report.row(said.FAILED, name, ' '.join(told[-1]) if told else ran.last(words))
         report.left('python host/tools/target/build_and_flash.py --build-only --preset %s - read its output' % preset)
 
@@ -123,6 +120,8 @@ def notebooks(report, _args):
     if not packages.whole():
         report.row(said.MISSING, 'notebooks', WAITS)
         return
+    if not report.check:
+        report.row(said.DOING, 'notebooks', 'each held to its sources')
     code, behind = ran.host('-m', 'tools.notebooks.current', '--behind')
     if code == 0 and not behind:
         report.row(said.OK, 'notebooks', "each paper its sources', each run")
@@ -133,7 +132,7 @@ def notebooks(report, _args):
         report.row(said.MISSING, 'notebooks', 'behind their sources: ' + behind)
         report.left('python -m tools.notebooks.current   (in host/)')
     else:
-        report.row(said.MISSING, 'notebooks', 'behind their sources: ' + behind)
+        report.row(said.DOING, 'notebooks', 'behind their sources: ' + behind)
         code, word = ran.host('-m', 'tools.notebooks.current')
         report.row(said.FAILED if code else said.DONE, 'notebooks', word if code else 'laid')
         if code:
@@ -146,6 +145,8 @@ def suite(report, _args):
     if not packages.whole():
         report.row(said.MISSING, 'host test suite', WAITS)
         return
+    if not report.check:
+        report.row(said.DOING, 'host test suite', 'one that needs no board and no model')
     code, word = ran.host(SUITE)
     report.row(said.FAILED if code else said.OK, 'host test suite', word)
     if code:

@@ -45,15 +45,7 @@ function Update-Checkout {
     if ($changed.Count -gt 0) {
         Write-Host '  setup changed with the pull - running the pulled one' -ForegroundColor DarkGray
         $argv = @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', (Join-Path $Root 'setup.ps1'),
-                  '-NoPull')
-        foreach ($key in $script:Argv.Keys) {
-            $value = $script:Argv[$key]
-            if ($value -is [System.Management.Automation.SwitchParameter]) {
-                if ($value.IsPresent) { $argv += "-$key" }
-            } else {
-                $argv += @("-$key", "$value")
-            }
-        }
+                  '-NoPull') + (Get-Words @('NoPull'))
         & (Get-Process -Id $PID).Path @argv
         exit $LASTEXITCODE
     }

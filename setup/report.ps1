@@ -2,9 +2,12 @@
 # uses: tools on PATH, a python snippet, a winget install or upgrade, the editor.
 
 # The install pass sets $script:OnlyChanges: its 'ok' lines were printed by the check, and a
-# heading prints only above something that changed.
+# heading prints only above something that changed, and once above all that follow under it. An
+# area run by itself ($script:Child) tells what it leaves to the setup that ran it, in a line.
 $script:OnlyChanges = $false
+$script:Child = $false
 $script:Head = $null
+$script:Shown = $null
 
 function Write-Head {
     param([string]$Text)
@@ -13,7 +16,8 @@ function Write-Head {
 }
 
 function Show-Head {
-    if ($null -eq $script:Head) { return }
+    if (($null -eq $script:Head) -or ($script:Head -eq $script:Shown)) { return }
+    $script:Shown = $script:Head
     Write-Host ''
     Write-Host "-- $($script:Head) " -ForegroundColor Cyan -NoNewline
     Write-Host ('-' * [Math]::Max(0, 60 - $script:Head.Length)) -ForegroundColor DarkCyan
@@ -27,7 +31,7 @@ function Write-Item {
     $colour = 'Gray'
     if ($State -eq 'ok')      { $colour = 'Green' }
     if ($State -eq 'done')    { $colour = 'Green' }
-    if ($State -eq 'missing') { $colour = 'Yellow' }
+    if ($State -in 'missing', 'waiting') { $colour = 'Yellow' }
     if ($State -eq 'doing')   { $colour = 'Cyan' }
     if ($State -eq 'failed')  { $colour = 'Red' }
     if ($State -eq 'manual')  { $colour = 'Magenta' }
@@ -45,6 +49,7 @@ function Add-Todo {
         to a person, and to anything automating this.
 #>
     param([string]$Text, [switch]$Optional)
+    if ($script:Child) { Write-Host ('  {0,-8}{1}' -f $(if ($Optional) { 'later' } else { 'todo' }), $Text) }
     if ($Optional) {
         $script:Optional += $Text
     } else {
@@ -283,4 +288,24 @@ function Get-CodeVersion {
     try { $version = (& $Code --version 2>$null | Select-Object -First 1) } catch { $version = '' }
     if ([string]::IsNullOrWhiteSpace($version)) { return $Code }
     return ($version + '  ' + $Code)
+}
+
+
+function Get-Words {
+    <#
+  The words this setup was run with, but those of $Without: for a setup.ps1 run in its place, or for an area of it.
+#>
+    param([string[]]$Without)
+
+    $words = @()
+    foreach ($key in $script:Argv.Keys) {
+        if ($key -in $Without) { continue }
+        $value = $script:Argv[$key]
+        if ($value -is [System.Management.Automation.SwitchParameter]) {
+            if ($value.IsPresent) { $words += "-$key" }
+        } else {
+            $words += @("-$key", "$value")
+        }
+    }
+    return $words
 }

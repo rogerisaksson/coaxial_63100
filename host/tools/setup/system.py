@@ -14,7 +14,8 @@ import sys
 import sysconfig
 
 from tools.cores.compiler import GNU
-from tools.setup import physics
+from tools.dev.shell import HOMEBREW
+from tools.setup import physics, ran
 from tools.setup.ran import NONE
 
 #: The header a python's C extensions are built on.
@@ -23,12 +24,14 @@ PYTHON_H = 'Python.h'
 MINOR = '%d.%d' % sys.version_info[:2]
 #: Each manager: what brings its lists up to date, what installs, whether an administrator's yes is needed.
 MANAGERS = {
-    'apt-get': (('apt-get', 'update', '-q'), ('apt-get', 'install', '-y', '-q'), True),
+    'apt-get': (('apt-get', 'update', '-q'), ('apt-get', 'install', '-y', '-q', '-o', 'APT::Status-Fd=1'), True),
     'dnf': (None, ('dnf', 'install', '-y', '-q'), True),
     'zypper': (None, ('zypper', '--non-interactive', 'install'), True),
     'pacman': (None, ('pacman', '-Sy', '--noconfirm', '--needed'), True),
     'brew': (None, ('brew', 'install'), False),
 }
+#: Homebrew, where it comes from and where it lays itself: on an ARM Mac, on an Intel one.
+BREW, BREW_AT = 'Homebrew', 'https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh'
 #: What keeps a manager from asking, and Homebrew from bringing itself up to date first.
 QUIET = {'DEBIAN_FRONTEND': 'noninteractive', 'HOMEBREW_NO_ASK': '1', 'HOMEBREW_NO_AUTO_UPDATE': '1', 'HOMEBREW_NO_ENV_HINTS': '1'}
 #: What each need is called by each manager; none where the manager has none or the system brings it.
@@ -126,6 +129,11 @@ def stands(need):
     return asked[need]() if need in asked else shutil.which(need) is not None
 
 
+def _before(by):
+    """What goes before the manager `by`'s commands: sudo hands one none of the caller's variables, told on its own line."""
+    return [*root(), 'env', *('%s=%s' % told for told in QUIET.items())] if MANAGERS[by][2] else []
+
+
 def packages(need, by):
     """What the manager `by` installs for `need`: its packages, none where it has none."""
     return NAMES[need].get(by or '', ())
@@ -136,24 +144,60 @@ def root():
     return ['sudo'] if sys.platform != 'win32' and os.geteuid() else []
 
 
-def _runs(needs, by):
-    """The commands that install the packages of `needs` by the manager `by`: its lists brought up to date, its packages
-    in one go, macOS' casks one by one."""
-    update, install, admin = MANAGERS[by]
-    # sudo hands a command none of the caller's variables: told on its own line
-    before = [*root(), 'env', *('%s=%s' % told for told in QUIET.items())] if admin else []
-    named = [names for names in (packages(need, by) for need in needs) if names]
-    plain = [name for names in named if not names[0].startswith('-') for name in names]
-    runs = [[*before, *update]] if update and plain else []
-    runs += [[*before, *install, *plain]] if plain else []
-    return runs + [[*before, *install, *names] for names in named if names[0].startswith('-')]
+def on_path():
+    """Homebrew's folder put on this process' PATH: a new Mac's shells have it only after a line in their profile."""
+    for folder in HOMEBREW:
+        if shutil.which('brew') is None and os.path.exists(os.path.join(folder, 'brew')):
+            os.environ['PATH'] = folder + os.pathsep + os.environ.get('PATH', '')
 
 
-def installed(needs, by):
-    """The packages of `needs` installed by the manager `by`: the first exit code not 0; NONE where no sudo is here to
-    run it by."""
-    env, runs = dict(os.environ, **QUIET), _runs(needs, by)
+def brewed():
+    """Homebrew laid by its own installer, the command line tools with it: its exit code."""
+    code = subprocess.call(['/bin/bash', '-c', '/bin/bash -c "$(curl -fsSL %s)"' % BREW_AT], stdin=subprocess.DEVNULL,
+                           env=dict(os.environ, NONINTERACTIVE='1'))
+    on_path()
+    return code
+
+
+def granted(needs):
+    """Whether an administrator's yes need not be asked: what lays those of `needs` that are not here wants none, or it
+    was given minutes ago."""
+    by = manager()
+    if sys.platform == 'win32' or not root() or shutil.which('sudo') is None:
+        return True
+    named = [packages(need, by) for need in needs if by and not stands(need)]
+    wants = (by is None and sys.platform == 'darwin') or any(
+        names and (MANAGERS[by or ''][2] or names[0].startswith('-')) for names in named)
+    return not wants or ran.asked(['sudo', '-n', 'true'])[0] == 0
+
+
+def allowed(needs):
+    """An administrator's yes asked on the terminal, once, where one is needed: whether it was given."""
+    if granted(needs):
+        return True
+    print('setup lays system packages by %s, as an administrator' % (manager() or BREW), flush=True)
+    return subprocess.call(['sudo', '-v']) == 0
+
+
+def _run(runs):
+    """The commands `runs` run one after another: the first exit code not 0; NONE where no sudo is here to run one by."""
+    env = dict(os.environ, **QUIET)
     if any(shutil.which(run[0]) is None for run in runs):
         print('no %s here: as root, %s' % (runs[0][0], '; '.join(' '.join(run[1:]) for run in runs)))
         return NONE
     return next((code for code in (subprocess.call(run, env=env, stdin=subprocess.DEVNULL) for run in runs) if code), 0)
+
+
+def listed(by):
+    """The lists of the manager `by` brought up to date, where it keeps any: its exit code."""
+    update = MANAGERS[by][0]
+    return _run([[*_before(by), *update]]) if update else 0
+
+
+def installed(needs, by):
+    """The packages of `needs` installed by the manager `by`, in one go, macOS' casks one by one: the first exit code
+    not 0."""
+    named = [names for names in (packages(need, by) for need in needs) if names]
+    plain = [name for names in named if not names[0].startswith('-') for name in names]
+    start = [*_before(by), *MANAGERS[by][1]]
+    return _run([[*start, *plain]] * bool(plain) + [[*start, *names] for names in named if names[0].startswith('-')])

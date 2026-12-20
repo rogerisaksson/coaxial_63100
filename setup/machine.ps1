@@ -1,5 +1,6 @@
 # machine.ps1 - Windows, winget, python (found, or installed from python.org), git, gh, node,
-# a host gcc, the execution policy. Which python a new shell finds is tools/setup/shells.py's.
+# a host gcc, the execution policy, each an area of setup.ps1's. Which python a new shell finds
+# is tools/setup/shells.py's.
 #
 # What host/ looks up or runs that no step of setup installs, and what each comes with - a commit
 # waits (host/tools/dev/depends.py) till setup names every program the tree seeks: objdump with
@@ -258,50 +259,64 @@ function Install-Winget {
 }
 
 
-function Test-Machine {
+function Install-Manager {
+    <#
+  Windows as it is, and winget: the rest is asked of it.
+#>
     Write-Head 'machine'
     Write-Item 'windows' 'ok' ((Get-CimInstance Win32_OperatingSystem).Caption)
     Write-Item 'powershell' 'ok' $PSVersionTable.PSVersion.ToString()
-
-    # winget first: everything below asks it for the thing it is missing.
     if ($null -ne (Get-Tool 'winget')) {
         Write-Item 'winget' 'ok' ''
+        return
+    }
+    Write-Item 'winget' 'missing' 'App Installer - what installs the compiler, the editor and the rest'
+    if ((Confirm-Step 'register App Installer, else lay it by Microsoft''s own repair ?') -and (Install-Winget)) {
+        Write-Item 'winget' 'done' (Get-Tool 'winget')
     } else {
-        Write-Item 'winget' 'missing' 'App Installer - what installs the compiler, the editor and the rest'
-        if ((Confirm-Step 'register App Installer, else lay it by Microsoft''s own repair ?') -and (Install-Winget)) {
-            Write-Item 'winget' 'done' (Get-Tool 'winget')
-        } else {
-            Add-Todo 'App Installer from the Microsoft Store, to get winget'
-        }
+        if (-not $Check) { Write-Item 'winget' 'failed' 'neither registered nor repaired' }
+        Add-Todo 'App Installer from the Microsoft Store, to get winget'
     }
+}
 
-    $python = Get-Python
-    if ($null -eq $python) { return $null }
+function Install-Python {
+    <#
+  The python setup lays into, its path kept (.cache\setup\python) where it is laid now: the page's own runs the rest.
+#>
+    Write-Head 'machine'
+    $script:Python = Get-Python
+    if ((-not $Check) -and $script:Python) {
+        [IO.File]::WriteAllText((Join-Path $Root '.cache\setup\python'), $script:Python)
+    }
+}
 
+function Find-Git {
+    <#
+  git, on PATH or where its installer puts it, that folder on this process's PATH then.
+#>
     $git = Get-Tool 'git'
-    if ($null -eq $git) {
-        foreach ($c in @((Join-Path $env:ProgramFiles 'Git\cmd\git.exe'),
-                         (Join-Path $env:LOCALAPPDATA 'Programs\Git\cmd\git.exe'))) {
-            if (($null -ne $c) -and (Test-Path $c)) {
-                $env:PATH = (Split-Path $c) + ';' + $env:PATH
-                $git = $c; break
-            }
+    if ($null -ne $git) { return $git }
+    foreach ($c in @((Join-Path $env:ProgramFiles 'Git\cmd\git.exe'),
+                     (Join-Path $env:LOCALAPPDATA 'Programs\Git\cmd\git.exe'))) {
+        if (Test-Path $c) {
+            $env:PATH = (Split-Path $c) + ';' + $env:PATH
+            return $c
         }
     }
-    if ($null -eq $git) {
+    return $null
+}
+
+function Install-Git {
+    Write-Head 'machine'
+    $git = Find-Git
+    if ($null -ne $git) {
+        Write-Item 'git' 'ok' $git
+    } else {
         Write-Item 'git' 'missing' 'Git.Git'
         if (Install-WingetPackage -Id 'Git.Git' -Why 'to update this checkout') {
-            foreach ($c in @((Join-Path $env:ProgramFiles 'Git\cmd\git.exe'),
-                             (Join-Path $env:LOCALAPPDATA 'Programs\Git\cmd\git.exe'))) {
-                if (($null -ne $c) -and (Test-Path $c)) {
-                    $env:PATH = (Split-Path $c) + ';' + $env:PATH
-                    $git = $c; break
-                }
-            }
+            $git = Find-Git
             Write-Item 'git' 'done' $(if ($git) { $git } else { 'installed - new shells only' })
         }
-    } else {
-        Write-Item 'git' 'ok' $git
     }
 
     # gh reads what CI could not say in public.
@@ -313,14 +328,11 @@ function Test-Machine {
     if ($null -eq $gh) {
         Write-Item 'gh' 'missing' 'optional - GitHub.cli, for watching CI runs'
         Add-Todo -Optional 'winget install --id GitHub.cli --exact, then once: gh auth login'
+    } elseif (((& $gh auth status 2>&1) -join ' ') -match 'Logged in') {
+        Write-Item 'gh' 'ok' $gh
     } else {
-        $authed = ((& $gh auth status 2>&1) -join ' ') -match 'Logged in'
-        if ($authed) {
-            Write-Item 'gh' 'ok' $gh
-        } else {
-            Write-Item 'gh' 'ok' 'installed - `gh auth login` once to watch CI runs'
-            Add-Todo -Optional 'gh auth login   (one time - lets `gh run watch` follow CI)'
-        }
+        Write-Item 'gh' 'ok' 'installed - `gh auth login` once to watch CI runs'
+        Add-Todo -Optional 'gh auth login   (one time - lets `gh run watch` follow CI)'
     }
 
     # node runs the Markdown linter (host/tools/dev/lint.py: markdownlint-cli2, fetched at its first use).
@@ -331,59 +343,59 @@ function Test-Machine {
     } else {
         Write-Item 'node' 'ok' $node
     }
+}
 
+function Find-Compiler {
+    <#
+  The host's C compiler, as the cores' own build finds it (host/tools/cores/compiler.py), PATH's where no python is.
+#>
+    $runner = Get-Runner
+    if ($null -eq $runner) { return (Get-Tool 'gcc') }
+    $code = 'import sys; sys.path.insert(0, sys.argv[1]); from tools.cores import compiler; print(compiler.find_cc() or str())'
+    return "$(& $runner -c $code $Host_ 2>$null | Select-Object -First 1)"
+}
 
-    # A host C compiler, for test_modbus_core.py. -m from host/ puts host/ on
-    # sys.path: host/ is not installed yet.
-    $cc = ''
-    if ($null -ne $python) {
-        Push-Location $Host_
-        try {
-            $cc = (& $python '-m' 'tools.cores.build' 2>$null | Select-Object -First 1)
-        } catch {
-            $cc = ''
-        } finally {
-            Pop-Location
-        }
-    }
-    if ([string]::IsNullOrWhiteSpace($cc)) {
-        Write-Item 'host gcc' 'missing' 'BrechtSanders.WinLibs.POSIX.UCRT - test_modbus_core.py skips without it'
-        if (Install-WingetPackage -Id 'BrechtSanders.WinLibs.POSIX.UCRT' -Architecture 'x64' `
-                                  -Why 'to build the Modbus core on this machine') {
-            if ($null -ne $python) {
-                Push-Location $Host_
-                try { $cc = (& $python '-m' 'tools.cores.build' 2>$null | Select-Object -First 1) }
-                catch { $cc = '' }
-                finally { Pop-Location }
-            }
-            Write-Item 'host gcc' 'done' $(if ($cc) { $cc } else { 'installed - new shells only' })
-        }
-    } else {
+function Install-Compiler {
+    Write-Head 'machine'
+    $cc = Find-Compiler
+    if ($cc) {
         Write-Item 'host gcc' 'ok' $cc
+        return
     }
+    Write-Item 'host gcc' 'missing' 'BrechtSanders.WinLibs.POSIX.UCRT - test_modbus_core.py skips without it'
+    if (Install-WingetPackage -Id 'BrechtSanders.WinLibs.POSIX.UCRT' -Architecture 'x64' `
+                              -Why 'to build the Modbus core on this machine') {
+        $cc = Find-Compiler
+        Write-Item 'host gcc' 'done' $(if ($cc) { $cc } else { 'installed - new shells only' })
+    }
+}
 
-    # What a new shell obeys: the first scope that sets a policy, this run's own Process one
-    # (Bypass, from the command line) apart; none set is Restricted on Windows 11. The plan's
-    # yes sets CurrentUser: a new machine's env.ps1 would not load otherwise.
+function Set-ShellPolicy {
+    <#
+  What a new shell obeys: the first scope that sets a policy, this run's own Process one (Bypass, from the command
+        line) apart; none set is Restricted on Windows 11. The plan's yes sets CurrentUser: a new machine's env.ps1
+        would not load otherwise.
+#>
+    Write-Head 'machine'
+    $policy, $where = Get-ShellPolicy
+    if ($policy -notin 'Restricted', 'AllSigned') {
+        Write-Item 'script execution' 'ok' "$where=$policy"
+        return
+    }
+    Write-Item 'script execution' 'missing' "$where=$policy - env.ps1 will not load"
+    if ($Check -or -not ($AllowScripts -or $script:OnlyChanges)) {
+        Add-Todo 'Set-ExecutionPolicy -Scope CurrentUser RemoteSigned - env.ps1 loads in a normal shell (the plan''s yes sets it)'
+        return
+    }
+    # this process's own Bypass outranks it and that is said as an error, though it is set
+    Set-ExecutionPolicy -Scope CurrentUser RemoteSigned -Force -ErrorAction SilentlyContinue
     $policy, $where = Get-ShellPolicy
     if ($policy -in 'Restricted', 'AllSigned') {
-        Write-Item 'script execution' 'missing' "$where=$policy - env.ps1 will not load"
-        if (($AllowScripts -or $script:OnlyChanges) -and -not $Check) {
-            Set-ExecutionPolicy -Scope CurrentUser RemoteSigned -Force
-            $policy, $where = Get-ShellPolicy
-            if ($policy -in 'Restricted', 'AllSigned') {
-                Write-Item 'script execution' 'failed' "$where=$policy outranks CurrentUser - a group policy"
-                Add-Todo "a group policy sets ${where}=${policy} - env.ps1 needs RemoteSigned"
-            } else {
-                Write-Item 'script execution' 'done' "$where=$policy"
-            }
-        } else {
-            Add-Todo 'Set-ExecutionPolicy -Scope CurrentUser RemoteSigned - env.ps1 loads in a normal shell (the plan''s yes sets it)'
-        }
+        Write-Item 'script execution' 'failed' "$where=$policy outranks CurrentUser - a group policy"
+        Add-Todo "a group policy sets ${where}=${policy} - env.ps1 needs RemoteSigned"
     } else {
-        Write-Item 'script execution' 'ok' "$where=$policy"
+        Write-Item 'script execution' 'done' "$where=$policy"
     }
-    return $python
 }
 
 function Get-ShellPolicy {

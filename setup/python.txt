@@ -1,0 +1,10 @@
+# The python setup fetches where a machine has none CI runs (host/tools/dev/pythons.py), kept in .cache/setup in the
+# checkout: a row a system and a processor as the machine names them - its bytes, its sha256, where it is. setup.sh and
+# setup.ps1 read it, and what drives a new machine in CI and in a container (.github/workflows/setup.yml,
+# host/tools/dev/linux_fresh.py). On Linux and macOS a whole CPython, .venv laid on it; on Windows the one that draws
+# the install page while the machine's own is laid, run emulated on an ARM64 processor.
+Linux x86_64 32766168 af8720bd1e0d71d84f3da6cbf0d8ac93fc1bc381e868f173c880a3f134bd0b19 https://github.com/astral-sh/python-build-standalone/releases/download/20261215/cpython-3.14.11%2B20261215-x86_64-unknown-linux-gnu-install_only_stripped.tar.gz
+Linux aarch64 28284866 0d5e1d3b73331d78d11d2d8653f20fb6efb1ac2fac62845cd7fdd87dc2da2758 https://github.com/astral-sh/python-build-standalone/releases/download/20261215/cpython-3.14.11%2B20261215-aarch64-unknown-linux-gnu-install_only_stripped.tar.gz
+Darwin arm64 24151264 31560ea435133f1f81691492e56a84471e618ce242a835eb87e24c79c57c993c https://github.com/astral-sh/python-build-standalone/releases/download/20261215/cpython-3.14.11%2B20261215-aarch64-apple-darwin-install_only_stripped.tar.gz
+Darwin x86_64 24054998 9e108fdb39f20ebcd1e618c3ece8d34e9b98731429e5f81729c867e94604b191 https://github.com/astral-sh/python-build-standalone/releases/download/20261215/cpython-3.14.11%2B20261215-x86_64-apple-darwin-install_only_stripped.tar.gz
+Windows AMD64 12663205 52b9775fe08eb7344068fb2ea161482cd78fdccbbe921603271cd60aaaec5964 https://www.python.org/ftp/python/3.14.11/python-3.14.11-embed-amd64.zip

@@ -48,12 +48,9 @@ SIZE, RESIZED, FRAMES, PTY_S = (150, 44), (120, 36), 60, 600
 SYNC = b'\x1b[?2026h'
 #: The terminal's own script, from the tree's top; xterm.js' reader in the container; the screen as left, in the logs.
 TERMINAL, READ_AT, SCREEN = './system_terminal.sh', '/opt/xterm/read.js', 'screen.txt'
-#: The python that drives the launcher where there is none: CPython's standalone build, for every glibc since 2.17.
-STANDALONE = 'https://github.com/astral-sh/python-build-standalone/releases/download/20261215/'
-DRIVER = {'amd64': ('cpython-3.14.11+20261215-x86_64-unknown-linux-gnu-install_only_stripped.tar.gz',
-                    'af8720bd1e0d71d84f3da6cbf0d8ac93fc1bc381e868f173c880a3f134bd0b19'),
-          'arm64': ('cpython-3.14.11+20261215-aarch64-unknown-linux-gnu-install_only_stripped.tar.gz',
-                    '0d5e1d3b73331d78d11d2d8653f20fb6efb1ac2fac62845cd7fdd87dc2da2758')}
+#: The python that drives the launcher where there is none: the one setup fetches there (setup/python.txt), by the
+#: processor's name in a container's platform and in the kernel.
+PYTHONS, PROCESSORS = os.path.join(ROOT, 'setup', 'python.txt'), {'amd64': 'x86_64', 'arm64': 'aarch64'}
 DRIVEN, DRIVES = '/opt', '/opt/python/bin/python3 -X utf8 '
 #: xterm.js' own programs by the distribution's manager, the first of them found.
 NODE = ('if command -v apt-get; then apt-get install -y -q nodejs npm; elif command -v dnf; then dnf install -y -q nodejs npm; '
@@ -157,12 +154,14 @@ def put(container, path, data):
 
 
 def driver(arch):
-    """DRIVER's archive for `arch`, fetched once and kept, its bytes held to its digest."""
-    name, digest = DRIVER[arch]
+    """PYTHONS' archive for `arch`, fetched once and kept, its bytes held to its digest."""
+    with open(PYTHONS, encoding='utf-8') as f:
+        digest, url = next(row.split()[3:] for row in f if row.startswith('Linux %s ' % PROCESSORS[arch]))
+    name = url.rsplit('/', 1)[1]
     path = os.path.join(KEPT, name)
     if not os.path.isfile(path):
         os.makedirs(KEPT, exist_ok=True)
-        with urllib.request.urlopen(STANDALONE + name.replace('+', '%2B'), timeout=PTY_S) as source:
+        with urllib.request.urlopen(url, timeout=PTY_S) as source:
             data = source.read()
         with open(path, 'wb') as f:
             f.write(data)
@@ -220,7 +219,7 @@ def _left(container, keep):
 def main(argv=None):
     parser = argparse.ArgumentParser(description=(__doc__ or '').split('\n', 1)[0])
     parser.add_argument('--image', default=IMAGE, help='the distribution, as a new machine has it: %s' % IMAGE)
-    parser.add_argument('--arch', default='amd64', choices=sorted(DRIVER), help="the machine's processor")
+    parser.add_argument('--arch', default='amd64', choices=sorted(PROCESSORS), help="the machine's processor")
     parser.add_argument('--keep', action='store_true', help='leave the container standing')
     parser.add_argument('--pty', metavar='PATH', help=argparse.SUPPRESS)    # the container's own step
     args = parser.parse_args(argv)

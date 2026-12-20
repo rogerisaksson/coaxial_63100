@@ -4,8 +4,8 @@
 What only a new machine shows - the installers themselves, from nothing to the front page open - is CI's
 (.github/workflows/setup.yml, tools/dev/fresh.py). Here: the lines both setups write read back as they were said; every
 package, set and system a setup serves named where it is laid; a checkout's hooks and a PATH put right on copies of
-them; and the install page on a terminal of its own, a setup of words in the real one's place: greyed but INSTALL, its
-list rolled, its ends - whole, not whole and tried again, stopped - answered.
+them; its tasks run side by side on programs of words (setup_tasks_kit); the python a bare machine is fetched
+(setup_fetch_kit); and the install page on a terminal of its own, to a setup's every end (setup_page_kit).
 """
 import io
 import os
@@ -13,54 +13,19 @@ import re
 import subprocess
 import sys
 import tempfile
-import time
 from contextlib import redirect_stdout
 
+from setup_fetch_kit import test_a_python_is_fetched_under_the_shells_own_panel, test_the_python_setup_fetches_is_one_ci_runs
+from setup_page_kit import (test_no_one_there_is_told_what_to_run, test_programs_say_how_far_they_are,
+                            test_the_box_stands_in_the_middle, test_the_list_rolls_as_setup_says_it,
+                            test_the_page_answers_as_a_person_types, test_the_page_s_own_pictures,
+                            test_what_runs_at_once_is_seen_at_once)
+from setup_tasks_kit import (test_every_task_has_one_who_runs_it, test_one_task_s_fault_is_its_own,
+                             test_tasks_run_side_by_side_and_in_their_order)
 from test_modbus_core import Report
 from tools import HOST, REPO
 from tools.dev import depends, fresh_machines, pythons, shell
-from tools.dev.typed_at import Typed
-from tools.setup import (engine_memory, front, packages, page, physics, ran, renode, rolling, said, shared, shells,
-                         system)
-
-#: A report as a setup writes it: looked at, then laid after its plan, a program's own words between.
-SCRIPT = '''
--- machine -----------------------------------------------------
-  ok      python                     3.14.5
-  missing host gcc                   a compiler
--- python packages ---------------------------------------------
-  missing requirements               numpy,rich
-  missing a name longer than its own cells and more
-  missing requirements-3d            optional - meshes
--- plan --------------------------------------------------------
-  1. what is missing
--- machine -----------------------------------------------------
-  missing host gcc                   a compiler
-\x1b[32m  fetched\x1b[0m 10 MB
-   - \\ |
-  done    host gcc                   gcc.exe
--- python packages ---------------------------------------------
-  missing requirements               numpy,rich
-Collecting numpy
-'''.strip('\n').splitlines()
-#: The page's window in the pseudo-terminal; how long each of its answers may take, s.
-SIZE, ANSWER_S = (100, 30), 60
-#: The page run on a setup of words: its rows said slowly enough to be seen rolling, then the exit code told.
-PLAYED = r'''
-import sys, time
-sys.path.insert(0, %r)
-from tools.setup import page
-code = int(sys.argv[1])
-words = ("-- machine ---\n  missing widget                     to be laid\n-- plan ---\n"
-         "-- machine ---\n  missing widget                     to be laid\n")
-end = "  failed  widget                     it broke\n" if code else "  done    widget                     laid\n"
-played = ("import sys,time; sys.stdout.write(%%r); sys.stdout.flush(); time.sleep(%%r); sys.stdout.write(%%r); sys.exit(%%r)"
-          %% (words, float(sys.argv[2]), end, code))
-page.SETUPS = {w: (sys.executable, "-c", played) for w in (True, False)}
-page.allowed = lambda screen: True
-page.LOG = page.LOG + ".test"
-sys.exit(page.main([]))
-'''
+from tools.setup import engine_memory, packages, physics, renode, said, shared, shells, system
 
 
 def test_a_report_s_lines_are_read_as_they_were_said(report):
@@ -100,7 +65,7 @@ def test_what_both_setups_lay_is_named_once(report):
     runs = {}
     for name, files in (('setup.ps1', ['setup.ps1'] + ['setup/' + f for f in os.listdir(os.path.join(REPO, 'setup'))
                                                        if f.endswith('.ps1')]),
-                        ('setup.sh', ['host/tools/setup/unix.py'])):
+                        ('setup.sh', ['host/tools/setup/unix.py', 'host/tools/setup/tasks.py'])):
         text = ''
         for path in files:
             with open(os.path.join(REPO, path), encoding='utf-8') as f:
@@ -220,102 +185,6 @@ def test_the_launcher_knows_a_machine_with_nothing_laid(report):
     report.check("setup's python range is CI's", [depends.met('%d.%d' % v, '>=3.12') for v in pythons.gate()] == [True] * 2)
 
 
-def test_the_list_rolls_as_setup_says_it(report):
-    """`rolling.Rolling`: what is looked at waits, what the plan lays runs till another row or its end is said."""
-    roll = rolling.Rolling()
-    states = []
-    for k, line in enumerate(SCRIPT):
-        roll.told(line, float(k))
-        states.append({row.name: row.state for row in roll.rows})
-    plan = next(k for k, line in enumerate(SCRIPT) if line.startswith('-- plan'))
-    report.check('before the plan what is not there waits', states[plan]['host gcc'] == rolling.WAITS ==
-                 states[plan]['requirements'], states[plan])
-    gcc = roll.rows[1]
-    report.check('laid: done, the time it took kept, its name once', (gcc.state, gcc.took, len(roll.rows)) ==
-                 (said.DONE, 3.0, 5), (gcc.state, gcc.took, [r.name for r in roll.rows]))
-    heads = [head for head, _row in roll.listed() if head]
-    report.check('each head once, though setup comes back to it', heads == ['machine', 'python packages'], heads)
-    report.check("the row being laid, the program's last words under it, bars and spinners none of them",
-                 roll.now is roll.rows[2] and roll.words == 'Collecting numpy', (roll.now and roll.now.name, roll.words))
-    report.check('one of three wanted counted as laid, what is optional not waited for', roll.counted() == (1, 3), roll.counted())
-    roll.ended()
-    report.check('ended: what was being laid and what waited are left', {r.state for r in roll.rows} ==
-                 {said.OK, said.DONE, rolling.LEFT})
-
-
-def test_the_page_s_own_pictures(report):
-    """The front page's entries kept for the install page, and its still picture, are what tools/setup/front.py writes."""
-    for path, text in front.texts().items():
-        with open(path, encoding='utf-8') as f:
-            report.check('%s is its tool\'s output' % os.path.relpath(path, REPO).replace(os.sep, '/'), f.read() == text,
-                         'python -X utf8 host/tools/setup/front.py --write')
-    lines = page.still(80, 24, page.entries())
-    lit = [line for line in lines if page.BAND in line]
-    grey = [line for line in lines if '\x1b[%sm' % page.GREY in line]
-    report.check('80 cells by 24: INSTALL alone lit, every entry of the front page greyed, all on the screen',
-                 len(lines) == 23 and len(lit) == 1 and 'INSTALL' in lit[0] and len(grey) == len(page.entries()),
-                 (len(lines), len(lit), len(grey)))
-
-
-def _played(code, lasts=0.5):
-    """The install page on a terminal of its own, a setup of words that lasts `lasts` s and ends with `code`."""
-    return Typed((sys.executable, '-X', 'utf8', '-c', PLAYED % HOST, str(code), str(lasts)), HOST, SIZE)
-
-
-def test_the_page_answers_as_a_person_types(report):
-    """INSTALL on a terminal: its list rolled and the terminal opened; a setup not whole said and tried again; Q."""
-    run = _played(0)
-    try:
-        came = run.until(('INSTALL',), ANSWER_S)
-        began = len(run.wrote)
-        run.type('\r')
-        rolled = run.until(('widget',), ANSWER_S, began)
-        whole, code = run.until(('READY',), ANSWER_S, began), run.ended(ANSWER_S)
-    finally:
-        run.close()
-    report.check('Enter on INSTALL: the list rolls, READY, and the page leaves for the terminal',
-                 (came, rolled, whole, code) == ('INSTALL', 'widget', 'READY', page.OPENED), (came, rolled, whole, code))
-    run = _played(1)
-    try:
-        run.until(('INSTALL',), ANSWER_S)
-        run.type('i')
-        first = run.until(('NOT WHOLE',), ANSWER_S)
-        broke, began = 'it broke' in run.shown(), len(run.wrote)
-        run.type('r')
-        again = run.until(('INSTALLING',), ANSWER_S, began)
-        run.until(('NOT WHOLE',), ANSWER_S, began)
-        run.type('q')
-        code = run.ended(ANSWER_S)
-    finally:
-        run.close()
-    report.check('not whole: said with why, R tries again, Q leaves', (first, broke, again, code) ==
-                 ('NOT WHOLE', True, 'INSTALLING', page.QUIT), (first, broke, again, code))
-    run = _played(0, 600)
-    try:
-        run.until(('INSTALL',), ANSWER_S)
-        run.type('i')
-        run.until(('widget',), ANSWER_S)
-        began = time.monotonic()
-        run.type('q')
-        warned = run.until(('Q AGAIN',), ANSWER_S)
-        run.type('q')
-        code = run.ended(ANSWER_S)
-    finally:
-        run.close()
-    report.check('Q twice stops a setup under way, the first time told so', (warned, code) == ('Q AGAIN', page.QUIT)
-                 and time.monotonic() - began < ANSWER_S, (warned, code))
-
-
-def test_no_one_there_is_told_what_to_run(report):
-    """With no terminal - a pipe, a job - the page draws nothing and asks nothing."""
-    run = subprocess.run([sys.executable, '-X', 'utf8', os.path.join(HOST, 'tools', 'setup', 'page.py')],
-                         capture_output=True, text=True, stdin=subprocess.DEVNULL, check=False)
-    report.check('one line of what to run, no page', run.returncode == page.QUIT and not run.stdout
-                 and 'setup.' in run.stderr and len(run.stderr.splitlines()) == 1, run.stderr)
-    code, words = ran.asked([sys.executable, '-c', 'print("a"); print("b"); raise SystemExit(3)'])
-    report.check("a program's exit and its last word", (code, ran.last(words)) == (3, 'b'), (code, words))
-
-
 def test_a_run_of_new_machines_takes_those_asked(report):
     """`fresh_machines.taken` and `matrices`: one a system for a push, all each week, any by a word; a word of none refused."""
     held = fresh_machines.MACHINES
@@ -337,8 +206,12 @@ ROSTER = (test_a_report_s_lines_are_read_as_they_were_said, test_a_step_s_rows_r
           test_what_both_setups_lay_is_named_once, test_a_checkout_s_hooks_find_the_python_setup_laid,
           test_the_python_a_new_shell_finds, test_only_an_alias_is_turned_off,
           test_the_engine_s_machine_holds_the_batons_and_no_more, test_the_launcher_knows_a_machine_with_nothing_laid,
-          test_the_list_rolls_as_setup_says_it, test_the_page_s_own_pictures, test_the_page_answers_as_a_person_types,
-          test_no_one_there_is_told_what_to_run, test_a_run_of_new_machines_takes_those_asked)
+          test_tasks_run_side_by_side_and_in_their_order, test_one_task_s_fault_is_its_own,
+          test_every_task_has_one_who_runs_it, test_the_list_rolls_as_setup_says_it, test_programs_say_how_far_they_are,
+          test_the_page_s_own_pictures, test_the_box_stands_in_the_middle, test_what_runs_at_once_is_seen_at_once,
+          test_the_python_setup_fetches_is_one_ci_runs, test_a_python_is_fetched_under_the_shells_own_panel,
+          test_the_page_answers_as_a_person_types, test_no_one_there_is_told_what_to_run,
+          test_a_run_of_new_machines_takes_those_asked)
 
 
 def main():

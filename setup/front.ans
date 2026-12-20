@@ -1,23 +1,24 @@
- [0m[1;38;5;44mCOAXIAL 63100[0m  [0m[38;5;66mｺｱｷｼｬﾙ[0m   [0m[38;5;184mNOTHING LAID HERE YET[0m
+80 23 2 4 4 28
+[0m[1;38;5;51;48;5;23m COAXIAL 63100  [0m[38;5;44;48;5;23mｺｱｷｼｬﾙ[0m[1;38;5;51;48;5;23m                                    [0m[38;5;44;48;5;23mNOTHING LAID HERE YET[0m[1;38;5;51;48;5;23m [0m
 [0m[38;5;66m┏━[0m[1;38;5;44m MAIN TERMINAL ACCESS [0m[38;5;66m━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓[0m
-[0m[38;5;66m┃  [0m[1;38;5;51;48;5;23m⢸ I  INSTALL                 ｲﾝｽﾄｰﾙ       WHAT THE TERMINAL RUNS ON       [0m[38;5;66m  ┃[0m
 [0m[38;5;66m┃    [0m[38;5;239mS  SESSION                 ｾｯｼｮﾝ        BOARD DASHPANEL[0m[38;5;66m                   ┃[0m
 [0m[38;5;66m┃    [0m[38;5;239mB  BOARD ATTITUDE          ｷﾊﾞﾝ ｼｾｲ     BOARD ORIENTATION VISUALIZER[0m[38;5;66m      ┃[0m
 [0m[38;5;66m┃    [0m[38;5;239mA  SHAFT ANGLE             ｼﾞｸ ｶｸﾄﾞ     MOTOR AXLE ROTATION POSITION[0m[38;5;66m      ┃[0m
 [0m[38;5;66m┃    [0m[38;5;239mM  METER BRIDGE            ｹｲｷ ﾌﾞﾘｯｼﾞ   METERED CHANNELS[0m[38;5;66m                  ┃[0m
 [0m[38;5;66m┃    [0m[38;5;239mG  MOTOR CONTROLLER        ﾓｰﾀ ｾｲｷﾞｮ    THE GATE DRIVERS, OR THE ROTOR OBS[0m[38;5;66m┃[0m
-[0m[38;5;66m┃    [0m[38;5;239mT  THERMAL OBSERVER        ﾈﾂ ｶﾝｿｸ      THERMALS ESTIMATION[0m[38;5;66m               ┃[0m
-[0m[38;5;66m┃    [0m[38;5;239mH  HUMANOID                ﾋｭｰﾏﾉｲﾄﾞ     GYNOID ON VIRTUAL ACTUATORS[0m[38;5;66m       ┃[0m
-[0m[38;5;66m┃    [0m[38;5;239mD  QUAD ACRO FLYING        ｸｱｯﾄﾞ ｱｸﾛ    FOUR ROTORS, FULL TILT AND BACK[0m[38;5;66m   ┃[0m
-[0m[38;5;66m┃    [0m[38;5;239mE  HELICOPTER 3D FLYING    ﾍﾘｺﾌﾟﾀ 3D    3D HELICOPTER, COLLECTIVE STUNTS A[0m[38;5;66m┃[0m
-[0m[38;5;66m┃    [0m[38;5;239mO  ORNITHOPTER DUNE FLYING ｵｰﾆｿﾌﾟﾀ      4-WING DUNE ORNITHOPTER, WING-FOLD[0m[38;5;66m┃[0m
-[0m[38;5;66m┃    [0m[38;5;239mP  AIRCRAFT XE AEROBATICS  ｴｱﾛﾊﾞﾃｨｸｽ    3D AEROBATIC MONOPLANE, PROP-HANG [0m[38;5;66m┃[0m
-[0m[38;5;66m┃    [0m[38;5;239mC  BOARD CHAT              ﾂｳｼﾝ         PROMPT THE LOCAL LLM, OR CLAUDE[0m[38;5;66m   ┃[0m
-[0m[38;5;66m┃    [0m[38;5;239mV  SYSTEM ATLAS            ｼｽﾃﾑ ｱﾄﾗｽ    3D TREE, THE TERMINAL UP TO THE SH[0m[38;5;66m┃[0m
+[0m[38;5;66m┃    [0m[38;5;239mT  THE[0m[38;5;66m┏━[0m[1;38;5;44m SYSTEM SETUP [0m[38;5;66m━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓          ┃[0m
+[0m[38;5;66m┃    [0m[38;5;239mH  HUM[0m[38;5;66m┃                                                        ┃[0m[38;5;239mORS[0m[38;5;66m       ┃[0m
+[0m[38;5;66m┃    [0m[38;5;239mD  QUA[0m[38;5;66m┃   [0m[1;38;5;44mTHIS MACHINE[0m[38;5;66m   nothing laid here yet                 ┃[0m[38;5;239mND BACK[0m[38;5;66m   ┃[0m
+[0m[38;5;66m┃    [0m[38;5;239mE  HEL[0m[38;5;66m┃                                                        ┃[0m[38;5;239mE STUNTS A[0m[38;5;66m┃[0m
+[0m[38;5;66m┃    [0m[38;5;239mO  ORN[0m[38;5;66m┃ [0m[38;5;214m>[0m[38;5;66m [0m[38;5;214mI[0m[38;5;66m  [0m[38;5;214mINSTALL[0m[38;5;66m   SET UP THIS MACHINE                     ┃[0m[38;5;239m WING-FOLD[0m[38;5;66m┃[0m
+[0m[38;5;66m┃    [0m[38;5;239mP  AIR[0m[38;5;66m┃                                                        ┃[0m[38;5;239mPROP-HANG [0m[38;5;66m┃[0m
+[0m[38;5;66m┃    [0m[38;5;239mC  BOA[0m[38;5;66m┃ [0m[38;5;214m [0m[38;5;66m Q  QUIT      LEAVE IT AS IT IS                       ┃[0m[38;5;239m CLAUDE[0m[38;5;66m   ┃[0m
+[0m[38;5;66m┃    [0m[38;5;239mV  SYS[0m[38;5;66m┃                                                        ┃[0m[38;5;239m TO THE SH[0m[38;5;66m┃[0m
+[0m[38;5;66m┃          ┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛          ┃[0m
 [0m[38;5;66m┃                                                                              ┃[0m
 [0m[38;5;66m┃                                                                              ┃[0m
 [0m[38;5;66m┃                                                                              ┃[0m
 [0m[38;5;66m┃                                                                              ┃[0m
-[0m[38;5;66m┃    Q  QUIT                    ｼｭｳﾘｮｳ       LEAVE IT AS IT IS                 ┃[0m
+[0m[38;5;66m┃                                                                              ┃[0m
 [0m[38;5;66m┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛[0m
-  [0m[38;5;66mENTER: INSTALL  |  Q: EXIT[0m
+[0m[38;5;242;48;5;235m  [0m[1;38;5;44;48;5;235mENTER[0m[38;5;242;48;5;235m: INSTALL  |  [0m[1;38;5;44;48;5;235mQ[0m[38;5;242;48;5;235m: EXIT                                                    [0m

@@ -105,7 +105,8 @@ def cores():
     code = subprocess.call([sys.executable, '-X', 'utf8', '-c', '''
 import importlib, sys
 from tools.cores import build
-for name in sys.argv[1:]:
+for k, name in enumerate(sys.argv[1:]):
+    print('[%d/%d] %s' % (k, len(sys.argv) - 1, name), flush=True)
     core = importlib.import_module('tools.cores.' + name)
     if not core.current():
         core.ensure()

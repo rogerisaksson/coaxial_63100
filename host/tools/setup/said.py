@@ -1,26 +1,33 @@
 """The setups' report, the same lines on every system: rows, heads, what is left to do.
 
 setup/report.ps1 writes these lines on Windows, `Report` here on Linux and macOS and in the steps both run
-(tools/setup/shared.py); `read` takes one apart again - the setup that ran a shared step, the install page that
-rolls them by (tools/setup/page.py). Standard library alone: it runs before .venv is.
+(tools/setup/shared.py); `read` takes one apart again - the setup that ran a shared step, the tasks told side by side
+(tools/setup/abreast.py), the install page that rolls them by (tools/setup/page.py). Standard library alone: it runs
+before .venv is.
 """
 import re
 import subprocess
 import sys
 
-#: A row's states: there already; laid now; not there; being laid; not laid, and why; a person's to do; by the way.
-OK, DONE, MISSING, DOING, FAILED, MANUAL, NOTE = 'ok', 'done', 'missing', 'doing', 'failed', 'manual', 'note'
-STATES = (OK, DONE, MISSING, DOING, FAILED, MANUAL, NOTE)
+#: A row's states: there already; laid now; not there; being laid; not laid, and why; a person's to do; by the way; laid
+#: once another is.
+OK, DONE, MISSING, DOING, FAILED, MANUAL, NOTE, WAITING = (
+    'ok', 'done', 'missing', 'doing', 'failed', 'manual', 'note', 'waiting')
+STATES = (OK, DONE, MISSING, DOING, FAILED, MANUAL, NOTE, WAITING)
+#: A program's own words under the row it lays, so that several told side by side are told apart.
+SAID = 'said'
+#: How a row's detail begins where nothing here needs the thing: told, and not waited for.
+OPTIONAL = 'optional'
 #: What a shared step leaves to do, told the setup that ran it: what setup is not whole without, and what is optional.
 LEFT, LATER = 'todo', 'later'
 #: A head's kind, as `read` names it, and the one above the plan's lines: what follows it is laid, not looked at.
 HEAD, PLAN = 'head', 'plan'
 #: The cells a row's state and name take, as setup/report.ps1's Write-Item lays them; a head's rule.
 STATE_W, NAME_W, RULE_W = 8, 26, 60
-_ROW = re.compile(r'^  (%s)(?: +(.*))?$' % '|'.join(STATES + (LEFT, LATER)))
+_ROW = re.compile(r'^  (%s)(?: +(.*))?$' % '|'.join(STATES + (SAID, LEFT, LATER)))
 _HEAD = re.compile(r'^-- (.+?) -*$')
 #: A state's colour on a terminal, as setup/report.ps1 colours it.
-_TINT = {OK: 32, DONE: 32, MISSING: 33, DOING: 36, FAILED: 31, MANUAL: 35}
+_TINT = {OK: 32, DONE: 32, MISSING: 33, DOING: 36, FAILED: 31, MANUAL: 35, WAITING: 33}
 
 
 def line(state, name, detail=''):
@@ -60,7 +67,7 @@ class Report:
     def __init__(self, check=False, changes=False, child=False):
         self.check, self.changes, self.child = check, changes, child
         self.todo, self.later = [], []
-        self._head = None
+        self._head, self._shown = None, None
         self._tinted = sys.stdout.isatty()
 
     def head(self, text):
@@ -70,10 +77,11 @@ class Report:
             self._headed()
 
     def _headed(self):
-        """The head said, where one waits."""
-        if self._head is not None:
+        """The head said, where one waits and it is not the one the rows stand under already."""
+        if self._head not in (None, self._shown):
             print(('' if self.child else '\n') + headed(self._head), flush=True)
-            self._head = None
+            self._shown = self._head
+        self._head = None
 
     def row(self, state, name, detail=''):
         """A row said; one already there is not where only changes are."""
@@ -84,6 +92,10 @@ class Report:
         if self._tinted and state in _TINT:
             text = '\x1b[%dm%s\x1b[0m%s' % (_TINT[state], text[:2 + STATE_W], text[2 + STATE_W:])
         print(text, flush=True)
+
+    def words(self, name, text):
+        """A program's own words, said as those of the row `name`."""
+        print(line(SAID, name, text), flush=True)
 
     def left(self, what, later=False):
         """`what` is still to do - `later`: nothing here needs it, told apart and out of the exit code."""

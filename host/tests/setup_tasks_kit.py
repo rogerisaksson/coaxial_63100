@@ -1,0 +1,118 @@
+"""Setup's tasks held on programs of words: side by side, in their order, one fault its own."""
+import io
+import os
+import re
+import sys
+import tempfile
+from contextlib import redirect_stdout
+
+from tools import REPO
+from tools.setup import abreast, said, shared, tasks
+from tools.setup.abreast import Task
+
+#: A task's program: what it finds and leaves in the folder it shares with the others. `meet`: both here or neither goes
+#: on; `alone`: no other in the same place.
+PROGRAM = r'''
+import os, sys, time
+name, does, top = sys.argv[1:4]
+print("-- head of %s ---" % name)
+print("  missing %-26s to be laid" % name, flush=True)
+def waited(path):
+    end = time.monotonic() + 30
+    while not os.path.exists(os.path.join(top, path)):
+        if time.monotonic() > end:
+            sys.exit("no %s" % path)
+        time.sleep(0.01)
+if does.startswith("meet"):
+    open(os.path.join(top, name), "w").close()
+    waited(does.split()[1])
+    for k in range(200):
+        print("%s says %d" % (name, k), flush=True)
+if does == "alone":
+    os.mkdir(os.path.join(top, "alone"))
+    time.sleep(0.2)
+    os.rmdir(os.path.join(top, "alone"))
+if does == "breaks":
+    print("  failed  %-26s it broke" % name)
+    print("  todo    lay %s by hand" % name)
+elif does == "crashes":
+    sys.exit(3)
+else:
+    print("  done    %-26s laid" % name)
+'''
+
+
+def _ran(top, does, rows):
+    """`rows` (Task) run, each doing what `does` says of its name: (what each ended as, the report, its lines)."""
+    words, report = io.StringIO(), said.Report(changes=True)
+    with redirect_stdout(words):
+        ended = abreast.run(rows, lambda name: [sys.executable, '-c', PROGRAM, name, does.get(name, ''), top], report)
+    return ended, report, words.getvalue().splitlines()
+
+
+def _at(lines, state, name):
+    """Where a row of `name` in `state` was said among `lines`; -1 where it was not."""
+    return next((k for k, line in enumerate(lines) if (said.read(line) or ('', '', ''))[:2] == (state, name)), -1)
+
+
+def test_tasks_run_side_by_side_and_in_their_order(report):
+    """Two that each wait for the other end, so they ran at once; those that hold one thing never meet; what comes after
+    two begins when both are laid; no line holds another's words."""
+    rows = [Task('one'), Task('other'), Task('last', ('one', 'other', 'not in the run'), shows=('head of last', 'last')),
+            Task('mine', holds=('a lock',)), Task('yours', holds=('a lock',))]
+    does = {'one': 'meet other', 'other': 'meet one', 'mine': 'alone', 'yours': 'alone'}
+    with tempfile.TemporaryDirectory() as top:
+        ended, _told, lines = _ran(top, does, rows)
+    report.check('all ended whole, the two that met and the two that must not', ended == {row.name: True for row in rows}, ended)
+    last, done = _at(lines, said.DOING, 'last'), [_at(lines, said.DONE, name) for name in ('one', 'other')]
+    report.check('what waits says so first, and begins once both it comes after are laid',
+                 0 <= _at(lines, said.WAITING, 'last') < min(done) and last > max(done), lines[:12])
+    report.check('both were said as being laid before either was done',
+                 max(_at(lines, said.DOING, 'one'), _at(lines, said.DOING, 'other')) < min(done))
+    words = [said.read(line) for line in lines if ' says ' in line]
+    whole = all(read is not None and read[0] == said.SAID and re.fullmatch(read[1] + r' says \d+', read[2]) for read in words)
+    report.check("every program's word on a line of its own, under its own row", whole and len(words) == 400, words[:3])
+    report.check('how long each took is told, and all of them side by side', 'laid side by side in' in lines[-1], lines[-1])
+
+
+def test_one_task_s_fault_is_its_own(report):
+    """A row failed, a program crashed: what takes something of either is not begun and told so, the rest is laid, and
+    what is left to do is said once for each fault."""
+    rows = [Task('broken'), Task('crashed'), Task('after it', ('broken',), shows=('later', 'a row')),
+            Task('after that', ('after it',)), Task('apart')]
+    with tempfile.TemporaryDirectory() as top:
+        ended, told, lines = _ran(top, {'broken': 'breaks', 'crashed': 'crashes'}, rows)
+    report.check('only what stands apart ended whole', ended == {
+        'broken': False, 'crashed': False, 'after it': False, 'after that': False, 'apart': True}, ended)
+    said_so = [line for line in lines if 'not begun: broken' in line]
+    report.check('a row that waited is told missing, and why', _at(lines, said.MISSING, 'a row') > 0 and len(said_so) == 2, said_so)
+    report.check('a program that ended by itself is failed by its code', _at(lines, said.FAILED, 'crashed') > 0
+                 and any('exit 3' in line for line in lines))
+    report.check('one thing left to do for each fault', len(told.todo) == 2 and told.todo[0] != told.todo[1], told.todo)
+
+
+def test_every_task_has_one_who_runs_it(report):
+    """tasks.TASKS: each waits for tasks there are, none for itself in the end; each run by an area of setup.ps1, a step
+    of unix.py or one both share; what is laid into a python waits for it, what is built for what it is built of."""
+    names = [task.name for task in tasks.TASKS]
+    report.check('each named once, each waits for one there is', len(set(names)) == len(names) and all(
+        after in names for task in tasks.TASKS for after in task.after))
+    ended: list = []
+    while (ready := [task.name for task in tasks.TASKS if task.name not in ended and set(task.after) <= set(ended)]):
+        ended += ready
+    report.check('none waits for itself', set(ended) == set(names), set(names) - set(ended))
+    with open(os.path.join(REPO, 'setup.ps1'), encoding='utf-8') as f:
+        text = f.read()
+    areas = set(re.findall(r'^ {4}(\w+) = \{ ', text, re.M)) | set(re.findall(r'\$Areas\.(\w+) = \{', text))
+    report.check("setup.ps1's areas are the tasks it runs", areas == set(tasks.AREAS), areas ^ set(tasks.AREAS))
+    from tools.setup import unix
+    report.check("unix.py's steps are the tasks it runs", set(unix.STEP) == set(tasks.STEPS))
+    run = set(tasks.AREAS) | set(tasks.STEPS) | set(shared.STEPS)
+    report.check('every other is a step both share', set(names) <= run, set(names) - run)
+    after = {task.name: set(task.after) for task in tasks.TASKS}
+    report.check('what each is built of comes before it', {'python', 'environment'} <= after['packages'] & after['firmware']
+                 and {'packages', 'compiler'} <= after['cores'] and {'cross', 'bundles'} <= after['firmware']
+                 and {'firmware', 'emulator', 'packages'} <= after['emulated'], after)
+    report.check("one package manager at a time, and the user's PATH written by none beside it", all(
+        tasks.MANAGER in task.holds for task in tasks.TASKS if task.name in (
+            'python', 'path', 'manager', 'system', 'git', 'editor', 'compiler', 'cross', 'toolchain')))

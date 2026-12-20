@@ -45,6 +45,8 @@ function Get-NewestBundle {
 }
 
 
+$ToolchainHead = 'ST toolchain (bundles under %LOCALAPPDATA%\stm32cube)'
+
 # Bundle name -> the executable that proves it arrived whole.
 $BundleNeeds = [ordered]@{
     'gnu-tools-for-stm32' = 'arm-none-eabi-gcc.exe'
@@ -113,7 +115,7 @@ function Get-RecommendedExtensions {
 $Extensions = Get-RecommendedExtensions
 
 function Test-Bundles {
-    Write-Head 'ST toolchain (bundles under %LOCALAPPDATA%\stm32cube)'
+    Write-Head $ToolchainHead
     $absent = @()
     foreach ($name in $BundleNeeds.Keys) {
         $bundle = Get-NewestBundle $name
@@ -129,7 +131,7 @@ function Test-Bundles {
         }
 
         if ($null -eq $bundle) {
-            Write-Item $name 'missing' ''
+            if (-not $script:OnlyChanges) { Write-Item $name 'missing' '' }     # laid one by one, each said then
             $absent += $name
             continue
         }
@@ -144,16 +146,25 @@ function Test-Bundles {
     return $absent
 }
 
-function Install-VsCodeExtensions {
-    param([string[]]$Absent)
+# The extension that carries cube.exe, laid with the editor: the bundles wait for it, not for the rest.
+$CubeExtension = 'stmicroelectronics.stm32-vscode-extension'
 
+function Install-Editor {
+    <#
+  VS Code, and the extension that carries cube.exe.
+#>
+    Write-Head $ToolchainHead
     $code = Find-Code
     if ($null -eq $code) {
         Write-Item 'vs code' 'missing' 'Microsoft.VisualStudioCode'
         if (-not (Install-WingetPackage -Id 'Microsoft.VisualStudioCode' `
                                         -Why 'it carries cube.exe, which fetches the ST toolchain')) { return }
         $code = Find-Code
-        if ($null -eq $code) { Add-Todo 'open a new shell for VS Code on PATH, then run again'; return }
+        if ($null -eq $code) {
+            Write-Item 'vs code' 'failed' 'installed, but not where it is looked for'
+            Add-Todo 'open a new shell for VS Code on PATH, then run again'
+            return
+        }
         Write-Item 'vs code' 'done' (Get-CodeVersion $code)
     } else {
         Write-Item 'vs code' 'ok' (Get-CodeVersion $code)
@@ -167,11 +178,17 @@ function Install-VsCodeExtensions {
                                  -Why 'the STM32 pack is version-matched to the editor' | Out-Null
         }
     }
+    Install-ExtensionSet @($CubeExtension)
+}
+
+function Install-ExtensionSet {
+    param([string[]]$Ids)
 
     # --list-extensions is one call and it is not a fast one, so it is asked
     # once here rather than per extension.
-    $installed = (& $code --list-extensions 2>$null)
-    foreach ($id in $Extensions) {
+    $code = Find-Code
+    $installed = $(if ($code) { & $code --list-extensions 2>$null } else { @() })
+    foreach ($id in $Ids) {
         $why = $ExtensionWhy[$id]
         if ($null -eq $why) { $why = '' }
         if ($installed -contains $id) {
@@ -181,7 +198,7 @@ function Install-VsCodeExtensions {
         Write-Item $id 'missing' $why
         $prompt = "code --install-extension $id ?"
         if ($why -ne '') { $prompt = $prompt + "  ($why)" }
-        if (Confirm-Step $prompt) {
+        if ($code -and (Confirm-Step $prompt)) {
             & $code --install-extension $id --force
             if ($LASTEXITCODE -eq 0) {
                 Write-Item $id 'done' 'installed'
@@ -193,6 +210,14 @@ function Install-VsCodeExtensions {
             Add-Todo "code --install-extension $id"
         }
     }
+}
+
+function Install-Extensions {
+    <#
+  The other extensions .vscode/extensions.json recommends, and whether the checked-in configuration is here.
+#>
+    Write-Head $ToolchainHead
+    Install-ExtensionSet @($Extensions | Where-Object { $_ -ne $CubeExtension })
 
     # The editor's configuration is checked in, so on a full clone it is
     # already right and there is nothing to install: the Board chat terminal
@@ -213,9 +238,6 @@ function Install-VsCodeExtensions {
         Add-Todo ('these are checked in and absent here - restore them with ' +
                   '`git checkout -- ' + ($gone -join ' ') + '`')
     }
-
-    Install-Bundles -Absent $Absent
-    Install-ProjectBundles
 }
 
 function Install-Bundles {
@@ -238,8 +260,7 @@ function Install-Bundles {
 
     $cube = Find-Cube
     if ($Check) {
-        Write-Item 'cube' $(if ($cube) { 'ok' } else { 'missing' }) $(if ($cube) { $cube } else { 'stm32cube-ide-core' })
-        Write-Item 'bundles' 'missing' ($Absent -join ', ')
+        Write-Item 'cube' $(if ($cube) { 'ok' } else { 'note' }) $(if ($cube) { $cube } else { 'comes with the editor''s extension' })
         Add-Todo ('cube bundle install --yes ' + ($Absent -join ' '))
         return
     }
@@ -248,7 +269,7 @@ function Install-Bundles {
         $cube = Find-Cube
     }
     if ($null -eq $cube) {
-        Write-Item 'cube' 'missing' 'comes with the stm32cube-ide-core extension'
+        Write-Item 'cube' 'failed' 'comes with the stm32cube-ide-core extension'
         Add-Todo ('the STM32 extension was just installed but its cube.exe is not ' +
                   'on disk yet - open VS Code once to let it unpack, then run this ' +
                   'script again to fetch: ' + ($Absent -join ', '))
@@ -298,8 +319,9 @@ function Install-ProjectBundles {
   The bundles at the versions the project pins (.settings/bundles-lock.store.json), which cube-cmake builds with
         and warns of in every build where one is not here.
 #>
-    if ($null -eq (Find-CubeCmake)) { return }
-    $lock = Get-Content (Join-Path $Root '.settings\bundles-lock.store.json') -Raw | ConvertFrom-Json
+    $pins = Join-Path $Root '.settings\bundles-lock.store.json'
+    if (($null -eq (Find-CubeCmake)) -or -not (Test-Path $pins)) { return }
+    $lock = Get-Content $pins -Raw | ConvertFrom-Json
     $pinned = @($lock.resolved | Where-Object { $_.platform -in 'x86_64-windows', 'all' })
     $lacks = { @($pinned | Where-Object { -not (Test-Path (Join-Path $BundleRoot "$($_.name)\$($_.version)")) } |
                  ForEach-Object { "$($_.name) $($_.version)" }) }
@@ -339,9 +361,15 @@ function Install-StLinkDriver {
 
     if ($SkipDriver) { return }
 
+    Write-Head $ToolchainHead
     $cube = Find-Cube
-    if ($null -eq $cube) { return }
-    if ($null -eq (Get-NewestBundle 'stlink-usb-driver')) { return }
+    if (($null -eq $cube) -or ($null -eq (Get-NewestBundle 'stlink-usb-driver'))) {
+        if ($Check) {
+            Write-Item 'st-link usb driver' 'missing' 'after its bundle; needs administrator'
+            Add-Todo 'cube stlink-usb-driver-adm-install   (after the bundles; an elevation prompt)'
+        }
+        return
+    }
 
     $out = (& $cube stlink-usb-driver-install-check 2>&1) -join "`n"
     if ($out -match 'stlink') {

@@ -1,90 +1,121 @@
-"""What a setup that runs has said, as a list that rolls: its rows, the one being laid, times."""
+"""What a setup that runs has said, as a list that rolls: its rows, those being laid, how far each is."""
+import collections
 import re
 
 from tools.setup import said
+from tools.setup.abreast import ESCAPE
 
-#: A row's mark beside the states its setup says: waited for, being laid, not laid though it was tried for.
-WAITS, RUNS, LEFT = 'waits', 'runs', 'left'
-#: A program's own escapes, and the bars and spinners it draws over themselves: no words of it.
-_ESCAPE = re.compile(r'\x1b(?:\[[0-?]*[ -/]*[@-~]|\][^\x07\x1b]*(?:\x07|\x1b\\)|.)')
+#: A row's mark beside the states its setup says: waited for, being laid, not laid though it was to be, optional.
+WAITS, RUNS, LEFT, APART = 'waits', 'runs', 'left', 'apart'
+#: What a row that was to be laid may stand in.
+WANTED = (said.DONE, said.FAILED, WAITS, RUNS, LEFT)
+#: The last words kept, whosever they are.
+KEPT_WORDS = 60
+#: A bar a program draws of itself: no words of it.
 _BAR = re.compile(r'^[\s\-\\|/_.=#>0-9%KMGBkb:▀-▟━╸╺]*$')
-#: How a row's detail begins where nothing here needs the thing: told, and not waited for.
-OPTIONAL = 'optional'
-#: The finished states, a row's tried for where it ends in one.
-ENDED = (said.DONE, said.FAILED)
+#: How programs say how far they are: apt's own line, a percentage, so much of so much, one of so many.
+_STATUS = re.compile(r'^(?:dl|pm)status:[^:]*:([\d.]+):(.*)$')
+_PERCENT = re.compile(r'(?<![\d.])(\d{1,3}(?:\.\d+)?) ?%')
+_PARTS = re.compile(r'([\d.]+) ?([KMG]?i?B) ?/ ?([\d.]+) ?([KMG]?i?B)')
+_COUNT = re.compile(r'[\[(] *(\d+)/(\d+)[\])]')
+#: The bytes of a unit, by its first letter.
+_UNITS = {'B': 1.0, 'K': 1e3, 'M': 1e6, 'G': 1e9}
+
+
+def _bytes(number, unit):
+    """`number` of a unit of bytes as bytes."""
+    return float(number) * _UNITS[unit[0]]
+
+
+def measured(text):
+    """(how far a program says it is, 0 to 1, None where it does not; its words without what only counts)."""
+    status = _STATUS.match(text)
+    if status:
+        return min(1.0, float(status.group(1)) / 100.0), status.group(2).strip()
+    share = None
+    if found := _PERCENT.search(text):
+        share = float(found.group(1)) / 100.0
+    elif found := _PARTS.search(text):
+        whole = _bytes(*found.group(3, 4))
+        share = _bytes(*found.group(1, 2)) / whole if whole else None
+    elif found := _COUNT.search(text):
+        share = int(found.group(1)) / max(1, int(found.group(2)))
+    return (share if share is None else min(1.0, share)), '' if _BAR.match(text) else text
 
 
 class Row:
-    """One thing setup looks at or lays: the head it stands under, its state, what is said of it, when it was begun and
-    how long it took, s."""
+    """One thing setup looks at or lays: the head it stands under, its state, what is said of it, its program's last
+    words and how far that says it is, when it was begun and how long it took, s."""
 
     def __init__(self, name, head):
         self.name, self.head = name, head
-        self.state, self.detail, self.began, self.took = WAITS, '', None, None
+        self.state, self.detail, self.words, self.share = WAITS, '', '', None
+        self.began: float | None = None
+        self.took: float | None = None
 
 
 class Rolling:
-    """The rows in the order they were first said. `laying`: the plan's line is passed, so a row said missing is the
-    one being laid now, till another is said."""
+    """The rows in the order they were first said, the last words of all of them, what is left to do."""
 
     def __init__(self):
-        self.rows, self.head, self.laying, self.now = [], '', False, None
-        self.words, self.left, self.later = '', [], []
+        self.rows, self.head, self.left, self.later = [], '', [], []
+        self.words: collections.deque = collections.deque(maxlen=KEPT_WORDS)
         self._by_name = {}
 
     def told(self, line, at):
-        """One `line` of setup's, said at `at` s: a head, a row, what is left to do, or a program's own words."""
-        line = _ESCAPE.sub('', line).rstrip()
-        line = line.rsplit('\r', 1)[-1] if '\r' in line else line
+        """One `line` of setup's, said at `at` s: a head, a row, a row's own words, what is left to do."""
+        line = ESCAPE.sub('', line).rstrip()
         read = said.read(line)
         if read is None:
-            if line.strip() and not _BAR.match(line):
-                self.words = line.strip()
+            self._words(None, line.strip())
         elif read[0] == said.HEAD:
             self.head = read[1]
-            self.laying = self.laying or self.head == said.PLAN
+        elif read[0] == said.SAID:
+            self._words(self._by_name.get(read[1]), read[2])
         elif read[0] in (said.LEFT, said.LATER):
             (self.left if read[0] == said.LEFT else self.later).append(read[1])
         else:
             self._said(*read, at)
 
+    def _words(self, row, text):
+        """A program's own words, `row`'s where they are said as one's."""
+        share, words = measured(text)
+        if row is not None:
+            # whole, and words of something else: what comes after a download says no share of its own
+            row.share = None if share is None and words and row.share == 1.0 else row.share if share is None else share
+            row.words = words or row.words
+        if words:
+            self.words.append((row.name if row else '', words))
+
     def _said(self, state, name, detail, at):
-        """A row said in a state."""
+        """A row said in a state: one said missing waits, but where nothing here needs it."""
         row = self._by_name.get(name)
         if row is None:
             row = self._by_name[name] = Row(name, self.head)
             self.rows.append(row)
-        if self.now is not None and self.now is not row:
-            self._passed(self.now)
         row.detail = detail or row.detail
-        if state == said.MISSING and detail.startswith(OPTIONAL):
-            row.state = LEFT
+        if state == said.DOING:
+            if row.state != RUNS:
+                row.state, row.began, row.took, row.words, row.share = RUNS, at, None, '', None
             return
-        if state == said.DOING or (state == said.MISSING and self.laying):
-            row.state, self.now = RUNS, row
-            row.began = at
-            self.words = ''
+        if state in (said.MISSING, said.WAITING):
+            row.state = APART if detail.startswith(said.OPTIONAL) else WAITS
             return
-        row.state = WAITS if state == said.MISSING else state
-        if state in ENDED and row.began is not None:
-            row.took = at - row.began
-        self.now = None if self.now is row else self.now
+        row.took = at - row.began if row.state == RUNS else row.took
+        row.state = state
 
-    def _passed(self, row):
-        """`row`, the one being laid, passed by another with no word of its end: looked at alone, and waiting still."""
-        row.state = WAITS if row.state == RUNS else row.state
-        self.now = None
+    def running(self):
+        """The rows being laid now, the first begun first."""
+        return sorted((row for row in self.rows if row.state == RUNS), key=lambda row: row.began or 0.0)
 
     def ended(self):
         """The setup ended: nothing is being laid any more, and what waited was not laid."""
         for row in self.rows:
             row.state = LEFT if row.state in (RUNS, WAITS) else row.state
-        self.now = None
 
     def counted(self):
-        """(laid, wanted): the rows laid so far, and those that were not there."""
-        done = sum(row.state in ENDED for row in self.rows)
-        return done, done + sum(row.state in (WAITS, RUNS) for row in self.rows)
+        """(laid, wanted): the rows laid so far, and all that were not there."""
+        return sum(row.state == said.DONE for row in self.rows), sum(row.state in WANTED for row in self.rows)
 
     def listed(self):
         """The rows under their heads, each head once, where it was first said: [(head, None) or (None, row)]."""

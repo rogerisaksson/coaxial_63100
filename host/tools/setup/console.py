@@ -10,11 +10,13 @@ import sys
 import time
 
 WINDOWS = os.name == 'nt'
-#: The escapes: the alternate screen and its cursor, a frame taken whole (DEC 2026), a row's place, a
+#: The escapes: the alternate screen, its cursor hidden; all of it cleared; the terminal given back; a frame taken whole (DEC 2026), a row's place, a
 #: colour; none, and the rest of a row erased.
-OPENED, CLOSED = '\x1b[?1049h\x1b[?25l\x1b[2J', '\x1b[?25h\x1b[?1049l'
+OPENED, CLEARED, CLOSED = '\x1b[?1049h\x1b[?25l', '\x1b[2J', '\x1b[?25h\x1b[?1049l'
 BEGUN, ENDED, AT, TINT = '\x1b[?2026h', '\x1b[?2026l', '\x1b[%d;1H', '\x1b[%sm'
 PLAIN, ERASED = '\x1b[0m', '\x1b[K'
+#: What a colour holds that lights the ground of a cell, a space's too.
+GROUND = '48;5;'
 #: The keys a terminal sends as several characters, by the names the page takes them by.
 NAMED = {'\x1b[A': 'up', '\x1b[B': 'down', '\x1b[5~': 'page up', '\x1b[6~': 'page down', '\x1bOA': 'up',
          '\x1bOB': 'down', '\r': 'enter', '\n': 'enter', '\x1b': 'escape', '\x03': 'stop'}
@@ -50,10 +52,10 @@ class Sheet:
             self.put(x + 2, y, ' %s ' % title, lit)
 
     def lines(self):
-        """Each row as a terminal takes it: its runs of a colour, the cells after the last one drawn left out."""
+        """Each row as a terminal takes it: its runs of a colour, the cells after the last one drawn or lit left out."""
         said = []
         for row in self.cells:
-            end = max((k + 1 for k, (char, _tint) in enumerate(row) if char != ' '), default=0)
+            end = max((k + 1 for k, (char, tint) in enumerate(row) if char != ' ' or GROUND in tint), default=0)
             text, now = [], ''
             for char, tint in row[:end]:
                 if tint != now:
@@ -92,16 +94,18 @@ def _unechoed():
 
 
 class Screen:
-    """The terminal taken over: its alternate screen, its keys unechoed and one by one, given back at the end."""
+    """The terminal taken over: its alternate screen, its keys unechoed and one by one, given back at the end. Not
+    `cleared`: what stands there, a picture of setup's own, stands till the first frame is drawn over it."""
 
-    def __init__(self):
-        self.shown, self.sized, self.kept = [], None, None
+    def __init__(self, cleared=True):
+        self.shown, self.sized, self.kept, self.cleared = [], None, None, cleared
 
     def __enter__(self):
         sys.stdout.reconfigure(encoding='utf-8')            # pyright: ignore[reportAttributeAccessIssue]
         self.kept = _unechoed()
         self.shown, self.sized = [], None
-        self._write(OPENED)
+        self._write(OPENED + (CLEARED if self.cleared else ''))
+        self.cleared = True
         return self
 
     def __exit__(self, *exc_info):
@@ -130,7 +134,7 @@ class Screen:
             self.sized, self.shown = (sheet.cols, sheet.rows), [None] * sheet.rows
         lines = sheet.lines()
         # what stood after a shorter row erased; not after one that ends in the last column: the cell there would be
-        moved = [AT % (y + 1) + line + (ERASED if sheet.cells[y][-1][0] == ' ' else '')
+        moved = [AT % (y + 1) + line + (ERASED if len(sheet.cells[y]) and sheet.cells[y][-1] == (' ', '') else '')
                  for y, line in enumerate(lines) if line != self.shown[y]]
         if moved:
             self._write(BEGUN + ''.join(moved) + ENDED)

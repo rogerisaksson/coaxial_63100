@@ -1,7 +1,10 @@
 """What a setup step runs: a program for its last word, this interpreter in host/, git here."""
+import contextlib
 import os
+import signal
 import subprocess
 import sys
+import threading
 
 from tools import HOST, REPO
 
@@ -21,6 +24,56 @@ def asked(argv, **kw):
     except OSError as e:
         return NONE, str(e)
     return run.returncode, run.stdout
+
+
+def _passed_on(run, said):
+    """What `run` says to its end, passed on as it comes where `said`."""
+    words = []
+    for text in run.stdout:
+        words.append(text)
+        if said:
+            print(text, end='', flush=True)
+    return ''.join(words)
+
+
+def heard(argv, said=True, within=None, **kw):
+    """`asked`, its words passed on as they come too where `said` - what takes a minute says how far it is -, itself and
+    all it began ended where it takes longer than `within` s."""
+    try:
+        with subprocess.Popen(argv, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL, **TEXT,
+                              **kw) as run:
+            late = threading.Timer(within or threading.TIMEOUT_MAX, stopped, (run,))
+            late.daemon = True
+            late.start()
+            try:
+                words = _passed_on(run, said)
+            finally:
+                late.cancel()
+    except OSError as e:
+        return NONE, str(e)
+    return run.returncode, words
+
+
+def _begotten(pid):
+    """`pid` and every process begun under it, itself first: Unix, by ps."""
+    listed = [tuple(map(int, row.split())) for row in asked(['ps', '-Ao', 'pid=,ppid='])[1].splitlines()]
+    found = [pid]
+    for one in found:
+        found += [child for child, parent in listed if parent == one]
+    return found
+
+
+def stopped(run):
+    """The program `run` (a Popen) and all it began ended, where it still runs."""
+    if run.poll() is None:
+        if sys.platform == 'win32':
+            subprocess.run(['taskkill', '/F', '/T', '/PID', str(run.pid)], capture_output=True, check=False)
+        else:
+            for pid in _begotten(run.pid):
+                with contextlib.suppress(OSError):      # ended by itself, or an administrator's
+                    os.kill(pid, signal.SIGTERM)
+        run.kill()
+    run.wait()
 
 
 def last(said):

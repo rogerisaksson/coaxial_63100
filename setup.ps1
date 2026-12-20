@@ -8,13 +8,16 @@
     build     the C cores, both images, zero warnings                        host\tools\setup\shared.py
     emulate   the Debug image on Renode, answering the library               host\tools\setup\shared.py
     notebooks the papers behind their sources, written and run               host\tools\setup\shared.py
-    Areas: machine, toolchain, emulator, ollama, linux; what is alike on every system - the packages, Renode, the
-    model, the gate in containers - is host\tools\setup\shared.py's, setup.sh's too. Exit 0: nothing outstanding.
+    Areas: $Areas below, each laid, built and asked beside the others once what it waits for is there (host\tools\
+    setup\tasks.py); what is alike on every system - the packages, Renode, the model, the gate in containers - is
+    host\tools\setup\shared.py's, setup.sh's too. Exit 0: nothing outstanding.
     Every shell afterwards: . .\env.ps1
 .PARAMETER Check
     Report only: no pull, no install, no build.
 .PARAMETER Page
     The terminal's install page (host/tools/setup/page.py), as system_terminal.ps1 opens it on a new machine.
+.PARAMETER Area
+    One area alone, laid and told to the setup that runs it: a task's (host/tools/setup/tasks.py), not a person's.
 .PARAMETER Yes
     Install the plan without asking.
 .PARAMETER NoPull
@@ -69,6 +72,7 @@
 param(
     [switch]$Check,
     [switch]$Page,
+    [string]$Area,
     [switch]$Yes,
     [switch]$NoPull,
     [switch]$NoBuild,
@@ -107,64 +111,68 @@ $script:Optional = @()
 $script:Python = $null
 $script:Argv = $PSBoundParameters
 
-foreach ($part in 'report', 'machine', 'shared', 'toolchain', 'emulator', 'ollama', 'linux', 'checks',
-                  'update', 'build') {
+foreach ($part in 'report', 'python', 'machine', 'shared', 'toolchain', 'emulator', 'ollama', 'linux', 'checks',
+                  'update', 'build', 'page') {
     . (Join-Path $Root "setup\$part.ps1")
 }
 
-function Open-Page {
+# The areas by name, in the report's order: what each lays, looked at with $Check set. Those that lack something are
+# laid side by side, each by a setup.ps1 of its own (-Area); host/tools/setup/tasks.py says what each waits for.
+$Areas = [ordered]@{
+    manager = { Install-Manager }
+    python = { Install-Python }
+    git = { Install-Git }
+    compiler = { Install-Compiler }
+    policy = { Set-ShellPolicy }
+}
+if ($WingetToolchain) {
+    $Areas.toolchain = { Install-WingetToolchain }
+} else {
+    $Areas.editor = { Install-Editor }
+    $Areas.extensions = { Install-Extensions }
+    $Areas.bundles = { Install-Bundles -Absent (Test-Bundles); Install-ProjectBundles }
+    if (-not $SkipDriver) { $Areas.driver = { Install-StLinkDriver } }
+}
+# What both systems lay by the same steps, and what is built of all of it.
+$Shared = @('hooks', 'path', 'packages') + @(if (-not $SkipRenode) { 'emulator' })
+$Built = @(if (-not $NoBuild) { 'cores', 'firmware', 'emulated' }) + @('notebooks', 'suite')
+
+function Test-Dependencies {
     <#
-  The terminal's install page. Python draws it; where none is here its still picture stands for it
-        (setup/front.ans), INSTALL and QUIT its two choices, till the python it is drawn by is laid.
+  Every dependency looked at, nothing laid; what lacks something is $script:Wanted.
 #>
-    $words = @()
-    $python = Find-Python
-    if ($null -eq $python) {
-        if ([Console]::IsInputRedirected -or [Console]::IsOutputRedirected) {
-            Write-Host 'nothing laid here yet: run .\setup.ps1'
-            exit 1
-        }
-        Clear-Host
-        [Console]::Write([IO.File]::ReadAllText((Join-Path $Root 'setup\front.ans')))
-        do { $key = [Console]::ReadKey($true).Key } until ($key -in 'I', 'Enter', 'Q', 'Escape')
-        Clear-Host
-        if ($key -in 'Q', 'Escape') { exit 1 }
-        $script:Yes = $true
-        $python = Get-Python
-        if ($null -eq $python) { exit 1 }
-        $words = @('--go')
+    $script:Wanted = @($Shared) + @(if ($Upgrade) { 'editor' })
+    foreach ($name in $Areas.Keys) {
+        $before = $script:Todo.Count
+        & $Areas[$name]
+        if ($script:Todo.Count -gt $before) { $script:Wanted += $name }
     }
-    # Not read by this script: the page asks the console itself, and a stream taken here is none.
-    & $python -X utf8 (Join-Path $Host_ 'tools\setup\page.py') @words
-    exit $LASTEXITCODE
+    Invoke-Shared $Shared $Sets
 }
 
-function Invoke-Dependencies {
+function Invoke-Rest {
     <#
-  Every dependency, each after what it needs: checked with $Check set, installed without.
+  What nothing here waits for, one after another: ST's installers, the simulations, the model, the gate on Linux.
 #>
-    $script:Python = Test-Machine
-    $sets = @()
-    if ($Mesh3D) { $sets += @('--with', 'mesh3d') }
-    if ($Leaks) { $sets += @('--with', 'leaks') }
-    if ($Hangs) { $sets += @('--with', 'hangs') }
-    Invoke-Shared @('hooks', 'path', 'packages') $sets
-    if ($WingetToolchain) {
-        Install-WingetToolchain
-    } else {
-        Install-VsCodeExtensions -Absent (Test-Bundles)
-        Install-StLinkDriver
-    }
     Install-CubeMXFromInstaller
     Install-FirmwarePackage
     Install-CubeIDE
-    if (-not $SkipRenode) { Invoke-Shared @('emulator') }
     Install-Simulations
     if (-not $SkipOllama) { Install-Ollama }
     if (-not $SkipLinux) { Install-Linux }
 }
 
 if ($Page) { Open-Page }
+
+$Sets = @(if ($Mesh3D) { '--with', 'mesh3d' }) + @(if ($Leaks) { '--with', 'leaks' }) + @(if ($Hangs) { '--with', 'hangs' })
+
+if ($Area) {
+    $Yes = $true
+    $script:Child = $true
+    $script:OnlyChanges = $true
+    & $Areas[$Area]
+    exit 0
+}
 
 Write-Banner
 
@@ -173,22 +181,31 @@ if (-not ($Check -or $NoPull)) { Update-Checkout }
 # Everything checked before anything is fetched; the misses are the plan.
 $asked = $Check
 $Check = $true
-Invoke-Dependencies
+Test-Dependencies
+Invoke-Rest
 $Check = $asked
-if (($script:Todo.Count -gt 0) -and (-not $Check) -and (Approve-Plan $script:Todo)) {
+$laying = ($script:Todo.Count -gt 0) -and (-not $Check) -and (Approve-Plan $script:Todo)
+if ($laying) {
     $script:Todo = @()
     $script:Optional = @()
     $Yes = $true
     $script:OnlyChanges = $true
-    Invoke-Dependencies
+}
+if ($Check) {
+    Invoke-Shared @('notebooks', 'suite')
+} else {
+    if (-not (Get-Runner)) {
+        Write-Item 'python to run setup by' 'doing' 'fetched into .cache\setup'
+        $why = Invoke-Fetch
+        if ($why) { Write-Item 'python to run setup by' 'failed' $why; exit 1 }
+        Write-Item 'python to run setup by' 'done' (Get-Runner)
+    }
+    Invoke-Tasks (@(if ($laying) { $script:Wanted }) + $Built) $Sets
+    $script:Python = Find-Python
+    if ($laying) { Invoke-Rest }
     $script:OnlyChanges = $false
+    if ($Tests -and -not $NoBuild) { Test-Gate }
 }
-
-if (-not ($Check -or $NoBuild)) {
-    Invoke-Shared @('cores', 'firmware', 'emulated')
-    if ($Tests) { Test-Gate }
-}
-Invoke-Shared @('notebooks', 'suite')
 Test-Setup
 Write-Summary
 

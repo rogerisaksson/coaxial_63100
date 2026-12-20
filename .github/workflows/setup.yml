@@ -59,7 +59,7 @@ jobs:
       # A Mac as it comes: no Homebrew, no Xcode, no command line tools. A standalone python drives, off PATH.
       - if: matrix.bare
         run: |
-          curl -fsSL "https://github.com/astral-sh/python-build-standalone/releases/download/20261215/cpython-3.14.11%2B20261215-aarch64-apple-darwin-install_only_stripped.tar.gz" | tar xz -C "$RUNNER_TEMP"
+          curl -fsSL "$(sed -n 's/^Darwin arm64 .* //p' setup/python.txt)" | tar xz -C "$RUNNER_TEMP"
           sudo rm -rf /opt/homebrew /usr/local/bin/python3* /Library/Developer/CommandLineTools
           sudo mv /Applications /Applications_away && sudo mkdir /Applications
           sudo xcode-select --reset || true
@@ -97,7 +97,7 @@ jobs:
       - env:
           IMAGE: ${{ matrix.image }}
         run: |
-          curl -fsSL "https://github.com/astral-sh/python-build-standalone/releases/download/20261215/cpython-3.14.11%2B20261215-x86_64-unknown-linux-gnu-install_only_stripped.tar.gz" | tar xz -C "$RUNNER_TEMP"
+          curl -fsSL "$(sed -n 's/^Linux x86_64 .* //p' setup/python.txt)" | tar xz -C "$RUNNER_TEMP"
           mkdir -p "$RUNNER_TEMP/fresh"
           docker run --rm --shm-size 2g -v "$PWD:/source:ro" -v "$RUNNER_TEMP:/kept" "$IMAGE" bash -c '
             cp -r /source /work && cd /work

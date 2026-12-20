@@ -37,7 +37,7 @@ def _text(out):
 def check_power(timeout=15):
     """(voltage_or_None, detail)."""
 
-    from tools.target import build_and_flash   # build_and_flash imports _text from here
+    from tools.target import build_and_flash   # asked for here alone
 
     path = build_and_flash.toolchain_path()
     programmer = build_and_flash.find_programmer(path)

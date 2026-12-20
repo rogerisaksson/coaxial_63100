@@ -8,6 +8,7 @@ function Install-Simulations {
         machine without a GitLab key cannot clone that; HTTPS asks for a GitLab login. LTspice itself is only needed to
         refit; the fit is checked in.
 #>
+    Write-Head 'emulator'
     $sims = Join-Path $Root 'electronic_simulations'
     if (Test-Path (Join-Path $sims 'afe\amplifiers.asc')) {
         Write-Item 'electronic_simulations' 'ok' $sims

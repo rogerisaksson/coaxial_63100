@@ -33,7 +33,7 @@ from pathlib import Path
 from shutil import which
 
 from tools.dev.shell import CONFIGURED
-from tools.target.find_board import _text
+from tools.setup import ran
 
 ROOT = Path(__file__).resolve().parents[3]
 BUNDLE_ROOT = Path(os.environ.get('LOCALAPPDATA', '')) / 'stm32cube' / 'bundles'
@@ -115,6 +115,8 @@ def find_cube_cmake(path):
     return which('cube-cmake', path=path) or which('cmake', path=path)
 
 
+#: The longest a build, a configure or a flash takes, s.
+STEP_S = 600
 #: Helpers cube-cmake starts and never stops: four measured, 121 MB, still up
 #: from builds hours apart; the VS Code extension keeps its own besides.
 CUBE_HELPERS = ('cube.exe', 'cube-cmsis-scanner.exe')
@@ -146,19 +148,13 @@ def reap(before):
                            capture_output=True, timeout=20)
 
 
-def run(argv, cwd, path):
-    env = dict(os.environ, PATH=path)
-    started = time.monotonic()
-    before = cube_helpers()
-    try:
-        done = subprocess.run(argv, cwd=cwd, env=env, capture_output=True,
-                              text=True, encoding='utf-8',
-                              errors='replace', timeout=600)
-    except subprocess.TimeoutExpired as exc:
-        reap(before)
-        return 1, _text(exc.stdout) + _text(exc.stderr), time.monotonic() - started
+def run(argv, cwd, path, said=False):
+    """(exit code, its words, its time, s) of a program with `path` its PATH, its words passed on as they come where
+    `said`; one past STEP_S is ended, with what it began."""
+    started, before = time.monotonic(), cube_helpers()
+    code, words = ran.heard(argv, said, STEP_S, cwd=cwd, env=dict(os.environ, PATH=path))
     reap(before)
-    return done.returncode, (done.stdout or '') + (done.stderr or ''), time.monotonic() - started
+    return code, words, time.monotonic() - started
 
 
 #: The two images and their linker regions (base, size), for the build line's
@@ -241,7 +237,8 @@ def _cache_valid(cache):
     return True
 
 
-def build(preset, path):
+def build(preset, path, said=False):
+    """`preset` built, configured first where it is not, the build's own words passed on where `said`: whether it was."""
     cube_cmake = find_cube_cmake(path)
     if cube_cmake is None:
         print('BUILD  FAIL  cube-cmake not found (VS Code extension '
@@ -252,10 +249,9 @@ def build(preset, path):
     cache = ROOT / 'build' / preset / CONFIGURED
     if not _cache_valid(cache):
         cache.unlink(missing_ok=True)
-        code, output, elapsed = run([cube_cmake, '--preset', preset], cwd=str(ROOT), path=path)
+        code, output, elapsed = run([cube_cmake, '--preset', preset], str(ROOT), path, said)
     if code == 0:
-        code, built, spent = run([cube_cmake, '--build', '--preset', preset],
-                                 cwd=str(ROOT), path=path)
+        code, built, spent = run([cube_cmake, '--build', '--preset', preset], str(ROOT), path, said)
         output, elapsed = output + built, elapsed + spent
     warnings = len(WARNING_RE.findall(output))
     if code != 0:
@@ -341,6 +337,7 @@ def main(argv=None):
     parser.add_argument('--elf', default=None,
                         help='defaults to build/<preset>/coaxial_63100.elf')
     parser.add_argument('--build-only', action='store_true')
+    parser.add_argument('--said', action='store_true', help="the build's own words as they come")
     parser.add_argument('--flash-only', action='store_true',
                         help='skip the build, flash whatever is already there')
     parser.add_argument('--boot', action='store_true',
@@ -353,7 +350,7 @@ def main(argv=None):
 
     ok = True
     if not args.flash_only:
-        ok = build(args.preset, path)
+        ok = build(args.preset, path, args.said)
     if ok and not args.build_only and args.boot:
         ok = flash(ROOT / 'build' / args.preset / BOOT, path)
     if ok and not args.build_only:

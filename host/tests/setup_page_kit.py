@@ -1,0 +1,220 @@
+"""The install page held on terminals of its own: its list, its pictures, the page on a setup of words."""
+import os
+import re
+import subprocess
+import sys
+import time
+
+from tools import HOST, REPO
+from tools.dev.typed_at import Typed
+from tools.setup import front, page, pictures, ran, rolling, said
+from tools.setup.console import SIZE, Sheet
+
+#: A report as a setup writes it: looked at, then laid after its plan, two at once, their programs' own words between.
+SCRIPT = '''
+-- machine -----------------------------------------------------
+  ok      python                     3.14.5
+  missing host gcc                   a compiler
+-- python packages ---------------------------------------------
+  missing requirements               numpy,rich
+  missing a name longer than its own cells and more
+  missing requirements-3d            optional - meshes
+-- plan --------------------------------------------------------
+  1. what is missing
+-- machine -----------------------------------------------------
+  doing   host gcc                   a compiler
+-- python packages ---------------------------------------------
+  doing   requirements               numpy,rich
+\x1b[32m  said    host gcc                   fetched\x1b[0m 10 MB
+  said    host gcc                     ███▒▒▒  1.5 MB / 6.0 MB
+  said    requirements               Collecting numpy
+-- machine -----------------------------------------------------
+  done    host gcc                   gcc.exe
+'''.strip('\n').splitlines()
+#: The page's window in the pseudo-terminal; how long each of its answers may take, s.
+WINDOW, ANSWER_S = (100, 30), 60
+#: The page run on a setup of words: three rows begun at once, and after a while all laid or the first failed.
+PLAYED = r'''
+import sys
+sys.path.insert(0, %r)
+from tools.setup import page
+code, lasts = int(sys.argv[1]), float(sys.argv[2])
+rows = ("widget", "gadget", "gizmo")
+words = "-- machine ---\n" + "".join("  missing %%-26s to be laid\n" %% row for row in rows) + "-- plan ---\n-- machine ---\n"
+words += "".join("  doing   %%-26s laid now\n" %% row for row in rows) + "  said    gadget                     5 MB / 10 MB\n"
+ends = "".join("  %%-8s%%-26s %%s\n" %% (("failed", row, "it broke") if code and row == "widget" else ("done", row, "laid")) for row in rows)
+played = ("import sys,time; sys.stdout.write(%%r); sys.stdout.flush(); time.sleep(%%r); sys.stdout.write(%%r); sys.exit(%%r)"
+          %% (words, lasts, ends, code))
+page.SETUPS = {w: (sys.executable, "-c", played) for w in (True, False)}
+page.allowed = lambda screen: True
+page.LOG = page.LOG + ".test"
+sys.exit(page.main([]))
+'''
+
+
+def _told(lines):
+    """The list a setup's `lines` make, a second apart."""
+    roll = rolling.Rolling()
+    for k, line in enumerate(lines):
+        roll.told(line, float(k))
+    return roll
+
+
+def test_the_list_rolls_as_setup_says_it(report):
+    """`rolling.Rolling`: what is missing waits, what is said as being laid runs, however many at once, till its end."""
+    plan = next(k for k, line in enumerate(SCRIPT) if line.startswith('-- plan'))
+    before, at = _told(SCRIPT[:plan]), _told(SCRIPT[:-1])
+    report.check('before the plan what is not there waits, what is optional does not', [row.state for row in before.rows] == [
+        said.OK, rolling.WAITS, rolling.WAITS, rolling.WAITS, rolling.APART], [row.state for row in before.rows])
+    report.check('two laid at once, the first begun first', [row.name for row in at.running()] == ['host gcc', 'requirements'])
+    gcc, requirements = at.running()
+    report.check('the words of each its own, and how far its program says it is',
+                 (gcc.words, gcc.share, requirements.words, requirements.share) == ('fetched 10 MB', 0.25, 'Collecting numpy', None),
+                 (gcc.words, gcc.share, requirements.words, requirements.share))
+    roll = _told(SCRIPT)
+    report.check('laid: done, its time kept, the other still running', (roll.rows[1].state, roll.rows[1].took) == (said.DONE, 7.0)
+                 and [row.name for row in roll.running()] == ['requirements'], roll.rows[1].took)
+    heads = [head for head, _row in roll.listed() if head]
+    report.check('each head once, though setup comes back to it', heads == ['machine', 'python packages'], heads)
+    report.check('one of three wanted laid, what is optional not among them', roll.counted() == (1, 3), roll.counted())
+    roll.ended()
+    report.check('ended: what was being laid and what waited are left, and still wanted', roll.counted() == (1, 3) and {
+        row.state for row in roll.rows} == {said.OK, said.DONE, rolling.LEFT, rolling.APART})
+
+
+def test_programs_say_how_far_they_are(report):
+    """`rolling.measured`: each program's own way of saying it, and nothing where it says nothing of the whole."""
+    told = {'pmstatus:gcc:45.5:Unpacking gcc': (0.455, 'Unpacking gcc'), '[3/12] quick': (0.25, '[3/12] quick'),
+            'x.bundle: 512 KiB / 1024 KiB 50% @ 9 KiB/s': (0.5, 'x.bundle: 512 KiB / 1024 KiB 50% @ 9 KiB/s'),
+            '  ███▒▒▒  1024 KB / 4.096 MB': (0.25, ''), 'Collecting numpy==2.4.1': (None, 'Collecting numpy==2.4.1'),
+            '   ------- 6.8/6.8 MB 147.1 MB/s': (None, '   ------- 6.8/6.8 MB 147.1 MB/s')}
+    read = {text: rolling.measured(text) for text in told}
+    report.check('apt, ninja, cube, winget; pip says it of one file alone, so not of the row', read == told, read)
+
+
+def test_the_page_s_own_pictures(report):
+    """The front page's entries kept for the install page, and its still pictures, are what tools/setup/front.py writes."""
+    for path, text in front.texts().items():
+        with open(path, encoding='utf-8') as f:
+            report.check('%s is its tool\'s output' % os.path.relpath(path, REPO).replace(os.sep, '/'), f.read() == text,
+                         'python -X utf8 host/tools/setup/front.py --write')
+    panel = pictures.fetching().lines()
+    report.check("the panel of a python's fetch: the box's size, its bar dark, the words' row left to the shells",
+                 len(panel) == pictures.BOX_H and pictures.LIT not in ''.join(panel)
+                 and not re.sub('\x1b\\[[0-9;]*m|┃', '', panel[pictures.WORD_Y]).strip())
+
+
+def _cells(sheet, tint):
+    """The characters of `sheet` in the colour `tint`, a row each, those with none left out."""
+    rows = [''.join(char for char, worn in row if worn == tint) for row in sheet.cells]
+    return [row for row in rows if row.strip()]
+
+
+def test_the_box_stands_in_the_middle(report):
+    """The box at several sizes: as far from the left as from the right, from the top as from the foot; every entry of
+    the front page greyed behind, one choice lit."""
+    listed = page.entries()
+    for cols, rows in (SIZE, (100, 30), (150, 44), (211, 60)):
+        sheet = pictures.still(cols, rows, listed)
+        corners = [(x, y) for y, row in enumerate(sheet.cells) for x, (char, _tint) in enumerate(row) if char in '┏┛']
+        (left, top), (right, foot) = corners[1], corners[-2]
+        report.check('%d by %d: in the middle, to a cell' % (cols, rows), abs(left - (cols - 1 - right)) <= 1 and abs(
+            top - (sheet.rows - 1 - foot)) <= 1 and (right - left + 1, foot - top + 1) == (pictures.BOX_W, pictures.BOX_H), corners)
+        lit = ''.join(_cells(sheet, pictures.LIT)).replace(' ', '')
+        grey = len(_cells(sheet, pictures.GREY))
+        report.check('%d by %d: INSTALL alone lit, every entry greyed' % (cols, rows), (lit, grey) == ('>IINSTALL', len(listed)), (lit, grey))
+    other = Sheet(*SIZE)
+    pictures.offered(other, 1)
+    report.check('QUIT picked, QUIT lit', ''.join(_cells(other, pictures.LIT)).replace(' ', '') == '>QQUIT')
+
+
+def test_what_runs_at_once_is_seen_at_once(report):
+    """The running list at the smallest size and a large one: every row being laid there with its bar - as far as its
+    program says, else a light to and fro -, its time and its words; then what failed, with why."""
+    named = ('thing 1', 'thing 20', 'thing 39')
+    lines = ['-- a head ---'] + ['  missing thing %-20d to be laid' % k for k in range(40)]
+    lines += ['  doing   %-26s laid now' % name for name in named]
+    lines += ['  said    thing 1                    30 MB / 60 MB', '  said    thing 39                   Unpacking it']
+    for cols, rows in (SIZE, (150, 44)):
+        size = '%d by %d: ' % (cols, rows)
+        roll, sheet, later = _told(lines), Sheet(cols, rows - 1), Sheet(cols, rows - 1)
+        pictures.watched(sheet, roll, 0.0, 100.0)
+        pictures.watched(later, roll, 0.0, 100.3)
+        text = [''.join(char for char, _tint in row) for row in sheet.cells]
+        there = {name: next((line for line in text if name + ' ' in line and '⠤' in line), '') for name in named}
+        report.check(size + 'the three rows being laid, a bar each, from all over a long list', all(there.values()), text)
+        half = there['thing 1']
+        report.check(size + 'half lit where it says half, and for how long it has run', ' 50%' in half and '%' not in there['thing 20']
+                     and half.count('⠶') in (pictures.GAUGE_W // 2, pictures.GAUGE_WIDE // 2) and '0:' in half, there)
+        report.check(size + 'where none says how far, the light moves', sheet.lines() != later.lines())
+    roll.told('  failed  thing 20                   exit 1', 101.0)
+    roll.ended()
+    sheet = Sheet(*SIZE)
+    pictures.watched(sheet, roll, 0.0, 102.0, title='NOT WHOLE', tint=pictures.RED, until=101.0)
+    report.check('ended: what failed stands first, in red', any('thing 20' in row for row in _cells(sheet, pictures.RED)))
+
+
+def _played(code, lasts=1.0):
+    """The install page on a terminal of its own, a setup of words that lasts `lasts` s and ends with `code`."""
+    return Typed((sys.executable, '-X', 'utf8', '-c', PLAYED % HOST, str(code), str(lasts)), HOST, WINDOW)
+
+
+def test_the_page_answers_as_a_person_types(report):
+    """INSTALL on a terminal: three rows laid at once and the terminal opened; a setup not whole said and tried again; Q."""
+    run = _played(0)
+    try:
+        came = run.until(('INSTALL',), ANSWER_S)
+        began = len(run.wrote)
+        run.type('\r')
+        rolled = [run.until((name,), ANSWER_S, began) for name in ('widget', 'gadget', 'gizmo', '50%')]
+        whole, code = run.until(('READY',), ANSWER_S, began), run.ended(ANSWER_S)
+    finally:
+        run.close()
+    report.check('Enter on INSTALL: the three rows, one with how far it is, READY, and the page leaves for the terminal',
+                 (came, rolled, whole, code) == ('INSTALL', ['widget', 'gadget', 'gizmo', '50%'], 'READY', page.OPENED),
+                 (came, rolled, whole, code))
+    run = _played(1)
+    try:
+        run.until(('INSTALL',), ANSWER_S)
+        run.type('i')
+        first = run.until(('NOT WHOLE',), ANSWER_S)
+        broke, began = run.until(('it broke',), ANSWER_S), len(run.wrote)
+        run.type('r')
+        again = run.until(('INSTALLING',), ANSWER_S, began)
+        run.until(('NOT WHOLE',), ANSWER_S, began)
+        run.type('q')
+        code = run.ended(ANSWER_S)
+    finally:
+        run.close()
+    report.check('not whole: said with why, R tries again, Q leaves', (first, broke, again, code) ==
+                 ('NOT WHOLE', 'it broke', 'INSTALLING', page.QUIT), (first, broke, again, code))
+    run = _played(0, 600)
+    try:
+        run.until(('INSTALL',), ANSWER_S)
+        run.type('i')
+        run.until(('widget',), ANSWER_S)
+        began = time.monotonic()
+        run.type('q')
+        warned = run.until(('Q AGAIN',), ANSWER_S)
+        run.type('q')
+        code = run.ended(ANSWER_S)
+    finally:
+        run.close()
+    report.check('Q twice stops a setup under way, the first time told so', (warned, code) == ('Q AGAIN', page.QUIT)
+                 and time.monotonic() - began < ANSWER_S, (warned, code))
+
+
+def test_no_one_there_is_told_what_to_run(report):
+    """With no terminal - a pipe, a job - the page draws nothing and asks nothing."""
+    run = subprocess.run([sys.executable, '-X', 'utf8', os.path.join(HOST, 'tools', 'setup', 'page.py')],
+                         capture_output=True, text=True, stdin=subprocess.DEVNULL, check=False)
+    report.check('one line of what to run, no page', run.returncode == page.QUIT and not run.stdout
+                 and 'setup.' in run.stderr and len(run.stderr.splitlines()) == 1, run.stderr)
+    code, words = ran.asked([sys.executable, '-c', 'print("a"); print("b"); raise SystemExit(3)'])
+    report.check("a program's exit and its last word", (code, ran.last(words)) == (3, 'b'), (code, words))
+    begets = ('import subprocess, sys, time; subprocess.Popen([sys.executable, "-c", "import time; time.sleep(60)"]); '
+              'print("on", flush=True); time.sleep(60)')
+    began = time.monotonic()
+    code, words = ran.heard([sys.executable, '-c', begets], said=False, within=2.0)
+    report.check('a program that takes too long is ended with what it began', code != 0 and 'on' in words
+                 and time.monotonic() - began < 30, (code, words, time.monotonic() - began))
