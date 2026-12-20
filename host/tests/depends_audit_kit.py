@@ -13,7 +13,7 @@ FAILED_START_KERNELS = 20.7 * 1.5
 
 
 def test_core_audit_leaks_deadlocks_and_regressor(report):
-    """Regression coverage for `kept` cache leaks, `orders` 0-size reshape, `build._claimed` self-deadlock, and `warmup` pipes."""
+    """Regression coverage for `kept` cache leaks, `orders` 0-size reshape, `build.claimed` self-deadlock, and `warmup` pipes."""
     import gc
     import platform
     import subprocess
@@ -54,14 +54,14 @@ def test_core_audit_leaks_deadlocks_and_regressor(report):
     report.check('orders.grouped handles 0-size contracted arrays without reshape ValueError',
                  z_out.shape == (4, 0, 10) and z_out.size == 0, z_out.shape)
 
-    # 3. build._claimed recovers immediately from a stale same-PID marker (no self-deadlock spin).
+    # 3. build.claimed recovers immediately from a stale same-PID marker (no self-deadlock spin).
     with tempfile.TemporaryDirectory() as top:
         fake_lib = os.path.join(top, 'stale_probe.dll')
         marker = fake_lib + '.building'
         with open(marker, 'w', encoding='utf-8') as f:
             f.write('%d@%s' % (os.getpid(), platform.node()))
         t0 = time.monotonic()
-        got_claim = build._claimed(fake_lib)
+        got_claim = build.claimed(fake_lib)
         elapsed = time.monotonic() - t0
         try:
             with build.ACTIVE_LOCK:
@@ -70,7 +70,7 @@ def test_core_audit_leaks_deadlocks_and_regressor(report):
             build.unmarked(marker)
             with build.ACTIVE_LOCK:
                 build.ACTIVE_MARKERS.pop(marker, None)
-    report.check('build._claimed clears stale same-PID marker without self-deadlock',
+    report.check('build.claimed clears stale same-PID marker without self-deadlock',
                  got_claim and in_active and elapsed < 2.0, (got_claim, in_active, round(elapsed, 3)))
 
     # 4. warmup.close_proc and early _stop_procs close stdout pipe without ResourceWarning; compiling.stop is safe.

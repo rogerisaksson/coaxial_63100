@@ -49,9 +49,12 @@ def seen():
         return []
     from ctypes import wintypes
 
+    class Coord(ctypes.Structure):
+        _fields_ = [('X', wintypes.SHORT), ('Y', wintypes.SHORT)]
+
     class Info(ctypes.Structure):
-        _fields_ = [('size', wintypes._COORD), ('cursor', wintypes._COORD), ('attributes', wintypes.WORD),
-                    ('window', wintypes.SMALL_RECT), ('largest', wintypes._COORD)]
+        _fields_ = [('size', Coord), ('cursor', Coord), ('attributes', wintypes.WORD),
+                    ('window', wintypes.SMALL_RECT), ('largest', Coord)]
     kernel32 = ctypes.windll.kernel32
     out, info = kernel32.GetStdHandle(-11), Info()             # known(Win32's STD_OUTPUT_HANDLE)
     if not kernel32.GetConsoleScreenBufferInfo(out, ctypes.byref(info)):
@@ -61,7 +64,7 @@ def seen():
     buf = ctypes.create_unicode_buffer(width)
     lines = []
     for row in range(w.Top, w.Bottom + 1):
-        if not kernel32.ReadConsoleOutputCharacterW(out, buf, width, wintypes._COORD(w.Left, row), ctypes.byref(got)):
+        if not kernel32.ReadConsoleOutputCharacterW(out, buf, width, Coord(w.Left, row), ctypes.byref(got)):
             return []
         lines.append(buf.value[:got.value].rstrip())
     return lines

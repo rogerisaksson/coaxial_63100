@@ -103,7 +103,7 @@ def test_nothing_stands_out_of_its_clothes(report):
 
         def on_shoe(angles):
             """The hem's corners in the foot's frame, the robot at `angles`."""
-            frames = worn._frames(angles, shown.ROOT)
+            frames = worn.frames_at(angles, shown.ROOT)
             turn, spot = frames[foot]
             return (worn.pose(angles, root=shown.ROOT, _frames=frames)[0][hem] - spot) @ turn
         moved = max(float(np.abs(on_shoe(angles) - on_shoe(stand)).max()) for angles in (
@@ -133,7 +133,7 @@ def test_nothing_stands_through_what_covers_the_robot(report):
     body, shell = gynoid.body(), gynoid.body(dressed=False)
     far = dict(figure.stand(), spine=85.0, **{side + joint: deg for side in ('left_', 'right_') for joint, deg in (
         ('hip', -120.0), ('hip_yaw', 20.0), ('knee', 150.0), ('shoulder', 150.0))})
-    frames = body._frames(far)
+    frames = body.frames_at(far)
     rigid, _n = moved(body.corners, body.normals, body.spans, frames)
     bent, _n = body.pose(far, root=((0.0, 0.0, 0.0), figure.IDENT), _frames=frames)
     reach = [abs(math.dist(bent[k], frames[hung][1]) - math.dist(rigid[k], frames[hung][1]))

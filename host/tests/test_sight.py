@@ -356,7 +356,7 @@ def test_the_robots_way_walked_through(report):
                  'median %.1f ms, most %.1f ms over %d plans' % (1e3 * float(np.median(took)), 1e3 * max(took), len(took)))
     cells = route.blocked(g['things'], floor)
     walled = cells.copy()
-    goal = route._cell(-0.2, 1.4)
+    goal = route.cell(-0.2, 1.4)
     walled[goal[0] - 3:goal[0] + 4, goal[1] - 3:goal[1] + 4] = True
     walled[goal[0] - 2:goal[0] + 3, goal[1] - 2:goal[1] + 3] = False
     edge_ = [(-1.9, -1.0), (1.5, 0.8)]

@@ -366,7 +366,7 @@ def skin(nods, turns):
     from tools.render import leg_worn as lw
     body = gynoid.body(dressed=True, like=likeness.FOUND, plates=True)
     every = [part[0] for part in body.parts]
-    frames = body._frames({}, ((0.0, 0.0, 0.0), np.eye(3)))
+    frames = body.frames_at({}, ((0.0, 0.0, 0.0), np.eye(3)))
     pos, _n = body.pose({}, root=((0.0, 0.0, 0.0), np.eye(3)), _frames=frames)
     torso = frames[every.index('torso')]
     local = (pos - torso[1]) @ torso[0]

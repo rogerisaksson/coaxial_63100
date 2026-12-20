@@ -230,7 +230,7 @@ the machine ([body](body.md), [emulation](emulation.md),
   the C step 37; the compiled parts' wrappers 60 us a law pass of their 113,
   timed bare - a timer at each stage had read 295. Cut, the trajectory's sha1
   the same over the walk, the lie and a chair: the pelvis's pitch alone where
-  the law took the whole of `modal._turns` for the pitch (43.5 -> 12.1 us),
+  the law took the whole of `modal.trunk_turns` for the pitch (43.5 -> 12.1 us),
   `np.isin` of two constants (13.8 us) and the hips' indices laid once, the
   arms' modes an array, the drives' clip in place, the touch's Jacobians laid on
   the body, the IMU's sums one array (`inekf.IMU`): the pass 573 -> 510 us,

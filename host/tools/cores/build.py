@@ -311,11 +311,11 @@ def cached(sources, includes, name, extra=(), heads=None):
     """(path, warnings) of a library built once for these sources', their headers' and the
     flags' bytes, shared by every process that asks - a stand-in opened in each of a gate's
     suites built it once -, a compiler sought only where none is built yet; built by one process
-    at a time, the others waiting for it (`_claimed`). `heads` its headers' bytes where a round of
+    at a time, the others waiting for it (`claimed`). `heads` its headers' bytes where a round of
     builds read them once (`headers`): read for each of the robot's law's 33 parts, 23 files a part in a
     thread beside its loop, they held its builds 0.63 s of its first second."""
     lib = library_path(sources, includes, name, extra, heads)
-    if os.path.exists(lib) or not _claimed(lib):
+    if os.path.exists(lib) or not claimed(lib):
         return lib, []
     marker = lib + '.building'
     try:
@@ -352,7 +352,7 @@ def _pruned(lib, name):
 def unmarked(marker):
     """`marker` gone, or left where a waiting process holds it open to read its pid: Windows
     removes no open file (WinError 32 crashed a suite as its library came). One left beside its
-    library is read by none; one left by a failed build goes with its process (`_claimed`)."""
+    library is read by none; one left by a failed build goes with its process (`claimed`)."""
     with suppress(OSError):
         os.remove(marker)
 
@@ -429,7 +429,7 @@ def _nobodys(marker, pid, host, written):
     return not here or not alive_since(int(pid), written)
 
 
-def _claimed(lib):
+def claimed(lib):
     """Whether this process is to build `lib`: its marker made here; else another's built it -
     waited for while that process lives - and False. The marker names its process and its host
     (pid@node): a pid is one host's alone - a container on this tree starts its python as pid 14

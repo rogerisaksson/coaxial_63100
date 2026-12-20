@@ -93,7 +93,7 @@ cost in time and in memory. The board's findings: [FINDINGS](../FINDINGS.md).
   and the laptop's commit ran out (`test_scenarios` and VS Code down). A build
   apart begins through `bookings.admitted` (the ledger's room) and one a build
   machine-wide (the build's marker); gcc one a library machine-wide
-  (`build._claimed`, the others waiting) and one at a time a process. The same
+  (`build.claimed`, the others waiting) and one at a time a process. The same
   run after: free commit 5.14 GB at the lowest.
 - The tracer's rules for the numpy of the robot's kernel (trace.py, trace_np.py,
   emit.py, bodied.on_shapes), each held in test_compiled: numpy 2.5's `**` on a

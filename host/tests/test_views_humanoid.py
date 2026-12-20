@@ -296,7 +296,7 @@ def test_the_robots_clothes_bend_at_the_joints(report):
     from coaxial.graphics import lit, shapes
     from tools.cores import build, raster as c_raster
     has_cc = build.find_cc() is not None
-    frames = body._frames(stride)
+    frames = body.frames_at(stride)
     mp_c = c_raster.moved(body.dense[0], body.dense[1], body.dense_spans, frames)
     mp_p = shapes.moved_py(body.dense[0], body.dense[1], body.dense_spans, frames)
     m, fine, centre = gynoid.looked(120, 40, 30.0, 8.0, 1.0, (0.0, 0.0))

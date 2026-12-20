@@ -5,7 +5,7 @@ from . import render
 from coaxial_mcp.schema import names
 
 
-def _key(text):
+def channel_key(text):
     """A channel name with an author's punctuation removed."""
     return re.sub(r'[^a-z0-9]', '', str(text).strip().lower())
 
@@ -60,7 +60,7 @@ def _index_of(text, by_name, notes):
     spelling of one, or the words it was made of - with what it took to
     get there on `notes`.
     """
-    key = _alias(_key(text), by_name)
+    key = _alias(channel_key(text), by_name)
     if text.isdigit():
         return int(text)
     if key in by_name:
@@ -86,7 +86,7 @@ def _index_of(text, by_name, notes):
 
 def _note(notes, text, key):
     """Say how a spelling was read, when it was read as something else."""
-    if notes is not None and key != _key(text):
+    if notes is not None and key != channel_key(text):
         notes.append('%s read as %s' % (text, key))
 
 
@@ -98,9 +98,9 @@ def resolve(session, wanted, notes=None):
     # The schema says "omit for all", so a model that wants everything writes
     # ch=['all'] instead - which is the same request in the words the schema
     # used.
-    if len(wanted) == 1 and _key(wanted[0]) in ('all', 'every', 'everything'):
+    if len(wanted) == 1 and channel_key(wanted[0]) in ('all', 'every', 'everything'):
         return list(range(len(channels)))
-    by_name = {_key(render.short(c['signal'], c['index'])): c['index']
+    by_name = {channel_key(render.short(c['signal'], c['index'])): c['index']
                for c in channels}
     # `ch3` is what an unnamed channel is called, and it stayed addressable by
     # that after PB1 and PC1 were given real names - a caller counting channels

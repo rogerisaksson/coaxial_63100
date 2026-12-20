@@ -35,7 +35,7 @@ def main(argv=None):
     world = physics.World()
     if args.payload:
         world.model.body_mass[world.model.body('left_hand').id] += args.payload
-        world._mj.mj_setConst(world.model, world.data)
+        world.mj.mj_setConst(world.model, world.data)
     world.reset(campaign.pose(), where=(0.0, mjcf.STAND_M, 0.0))
     ys, taus, touched = campaign.excite(world, campaign.setpoints(world, args.seconds, np.random.default_rng(args.seed)))
     smooth = campaign.smoothed(ys, taus, physics.STEP_S) if args.boxed else (ys, taus)

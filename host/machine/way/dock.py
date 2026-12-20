@@ -237,7 +237,7 @@ def walked(at, cells):
     from machine.way import route
     from machine.eyes import grids
     from tools.cores import way
-    here = route._cell(*at)
+    here = route.cell(*at)
     start = here if route.cell_free(cells, here) else grids.nearest_free(cells, here)
     d0 = 0.0 if here == start else voxels.CELL_M * math.dist(here, start)
     got = way.walked(cells, start, d0, voxels.CELL_M)
@@ -311,14 +311,14 @@ class _Laying:
         from machine.way import route
         (off, hn, edge, n, lat, rank), cells, far, outs = row, self.cells, self.far, self.outs
         free = np.array([route.cell_free(cells, c) and far[c] < math.inf
-                         for c in (route._cell(*(edge + s * n)) for s in outs)], bool)
+                         for c in (route.cell(*(edge + s * n)) for s in outs)], bool)
         if not free.any():
             return {'hn': hn, 'face': tuple(n), 'edge': tuple(edge), 'off': off, 'lat_tol': lat, 'd_stage': None,
                     'stage': tuple(edge), 'key': (True, rank, abs(off), math.inf)}
         fits = self.fitting(free, edge, hn, n)
         s = float(outs[np.argmax(fits)]) if fits.any() else None
         stage = edge + (s or 0.0) * n
-        cell = route._cell(*stage)
+        cell = route.cell(*stage)
         walk = far[cell] if s is not None and route.cell_free(cells, cell) else math.inf
         return {'hn': hn, 'face': tuple(n), 'edge': tuple(edge), 'off': off, 'lat_tol': lat, 'd_stage': s,
                 'stage': tuple(stage), 'key': (walk == math.inf, rank, abs(off), walk)}
@@ -330,8 +330,8 @@ def _reaches(box, far, most: float) -> bool:
     from machine.way import affordance, route
     c_fp, _ax_fp, h_fp = affordance.footprint(box)
     pad_m = math.hypot(float(h_fp[0]), float(h_fp[1])) + most + 2.0 * voxels.CELL_M
-    i0, j0 = route._cell(float(c_fp[0]) - pad_m, float(c_fp[1]) - pad_m)
-    i1, j1 = route._cell(float(c_fp[0]) + pad_m, float(c_fp[1]) + pad_m)
+    i0, j0 = route.cell(float(c_fp[0]) - pad_m, float(c_fp[1]) - pad_m)
+    i1, j1 = route.cell(float(c_fp[0]) + pad_m, float(c_fp[1]) + pad_m)
     nx_f, nz_f = len(far), (len(far[0]) if len(far) else 0)
     sub = far[max(0, i0):min(nx_f, i1 + 1), max(0, j0):min(nz_f, j1 + 1)]
     return bool(sub.size and np.isfinite(sub).any())
@@ -419,7 +419,7 @@ def staged(laid, prev, yaw, things, floor, cells, dock):
                           footprint.reach('back'), things, floor).min(axis=1, initial=math.inf) >= wayfinder.MARGIN
     for s in outs:
         stage = edge + float(s) * n
-        if not route.cell_free(cells, route._cell(*stage)) or not bool(ok_b[b <= s + 1e-9].all()):
+        if not route.cell_free(cells, route.cell(*stage)) or not bool(ok_b[b <= s + 1e-9].all()):
             continue
         dx, dz = float(stage[0]) - float(prev[0]), float(stage[1]) - float(prev[1])
         h_arr = libm.arctan2(dx, dz) if math.hypot(dx, dz) > voxels.CELL_M else float(yaw)

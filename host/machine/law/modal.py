@@ -177,13 +177,13 @@ SOLE_LEAD_S, DORSAL_LO, DORSAL_HI, DORSAL_HEAD_SPAN = 0.05, 0.35, 0.85, 0.6
 
 
 def pitched(y, rot):
-    """The pelvis's and the trunk's pitch along the robot's way, rad (2,): `_turns`' first row alone."""
+    """The pelvis's and the trunk's pitch along the robot's way, rad (2,): `trunk_turns`' first row alone."""
     w, x, j, k = y[QUAT].reshape(2, 4).T
     up = np.stack([2.0 * (x * j - w * k), 1.0 - 2.0 * (x * x + k * k), 2.0 * (j * k + w * x)], axis=1)
     return libm.arctan2(up @ rot[ALONG], up[:, 1])
 
 
-def _turns(y, rot):
+def trunk_turns(y, rot):
     """The pelvis's and the trunk's pitch along the robot's way (`pitched`), roll - the left up - and turn
     to its left, rad, and their rates: (3, 2) each."""
     w, x, j, k = y[QUAT].reshape(2, 4).T
@@ -243,7 +243,7 @@ def reading(y, fr, stance):
     rot = fr[ROT].reshape(3, 3)
     place = (y[SOLE].reshape(2, 3) - y[COM]) @ rot.T
     speed = (y[VSOLE].reshape(2, 3) - y[VCOM]) @ rot.T
-    turn, spun = _turns(y, rot)
+    turn, spun = trunk_turns(y, rot)
     legs = _legs(y, rot)
     axial = shortened(legs, fr, stance)
     z = 0.5 * np.einsum('nia,ia->n', HANDS, place) / fr[UNIT] + fr[Z0]

@@ -309,7 +309,7 @@ def test_c11_raster_cells_parity(report):
 
     body = gynoid.body()
     stride = dict(figure.stand(), left_hip=-28.0, right_hip=20.0, left_knee=42.0, waist_yaw=14.0)
-    frames = body._frames(stride, ((0.0, figure.standing(), 0.0), figure.IDENT))
+    frames = body.frames_at(stride, ((0.0, figure.standing(), 0.0), figure.IDENT))
     p_dc, n_dc = shapes.moved(body.dense[0], body.dense[1], body.dense_spans, frames)
     p_dp, n_dp = p_dc.copy(), n_dc.copy()
     drape.bent(p_dc, n_dc, frames, stride, body.bends, dense=True)

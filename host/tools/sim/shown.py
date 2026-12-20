@@ -84,7 +84,7 @@ class Drawn:
     """A body as drawn at a pose: each of its parts' triangles, world, and whether a point is under any."""
 
     def __init__(self, body, angles):
-        self.body, self.frames = body, body._frames(angles, ROOT)
+        self.body, self.frames = body, body.frames_at(angles, ROOT)
         self.pos, _normals = body.pose(angles, root=ROOT, _frames=self.frames)
         index, part = body.index.astype(int), np.repeat(
             np.arange(len(body.parts)), [len(p[5][1]) for p in body.parts])
@@ -240,7 +240,7 @@ def _held(body, angles, covers):
     hangs on a segment, its dense points told (`girded`) about its segment's bone as posed by
     each of the cloths `covers` {name: which dense points}."""
     from machine.body import figure
-    frames = body._frames(angles, ROOT)
+    frames = body.frames_at(angles, ROOT)
     pos, _normals = body.pose(angles, dense=True, root=ROOT, _frames=frames)
     segs = {seg[0]: seg[1] for seg in figure.SEGMENTS}
     turned: dict[Any, Any] = {joint: seg[0] for seg in figure.SEGMENTS for joint, *_rest in seg[2]}

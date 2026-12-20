@@ -317,7 +317,7 @@ def test_clothoid_slicing_cascade_and_gaze_choreography(report, _c=None):
                 ('panel', (off, 1.35, 0.0), (hx, 0.30, 0.20), ident, 2, 1.0, 0.0)] + walls
     low_gap = [('panel', (-off, 0.65, 0.0), (hx, 0.30, 0.20), ident, 1, 1.0, 0.0),
                ('panel', (off, 0.65, 0.0), (hx, 0.30, 0.20), ident, 2, 1.0, 0.0)] + walls
-    s_ij, g_ij = route._cell(0.0, -1.5), route._cell(0.0, 1.5)
+    s_ij, g_ij = route.cell(0.0, -1.5), route.cell(0.0, 1.5)
     p_plain = grids.astar(route.costs(high_gap, 0.0), s_ij, g_ij)
     p_high = grids.astar(route.squeezed_costs(high_gap, 0.0), s_ij, g_ij)
     p_low = grids.astar(route.squeezed_costs(low_gap, 0.0), s_ij, g_ij)
@@ -380,8 +380,8 @@ def test_clothoid_slicing_cascade_and_gaze_choreography(report, _c=None):
     corr = [('wall', (-0.85, 1.0, 0.0), (0.10, 1.0, 1.5), ident, 1, 1.0, 0.0),
             ('wall', (0.85, 1.0, 0.0), (0.10, 1.0, 1.5), ident, 2, 1.0, 0.0)]
     c_corr = route.costs(corr, 0.0)
-    i_mid, jc = route._cell(0.0, 0.0)
-    i_off, _ = route._cell(0.25, 0.0)
+    i_mid, jc = route.cell(0.0, 0.0)
+    i_off, _ = route.cell(0.25, 0.0)
     cv, _ = route.rounded(np.zeros(route.grid()[1], bool), [(0.0, 0.0), (0.0, 2.0), (2.0, 2.0), (2.0, 4.0)])
     cm = np.abs(cv[:, 4]) > 1e-6
     sw_r = steer.swirl({'things': [('table', (-0.32, 0.5, 0.30), (0.10, 0.4, 0.10), ident, 5, 1.0, 0.0)]},

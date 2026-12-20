@@ -36,11 +36,11 @@ def seams():
     stand = figure.stand()
     bare, dressed = gynoid.body(dressed=False), gynoid.body(dressed=True)
     worn = [(_sided(part[0][len('cloth_'):]), rings, turn, spot)
-            for part, frame in zip(dressed.parts, dressed._frames(stand))
+            for part, frame in zip(dressed.parts, dressed.frames_at(stand))
             if frame is not None and part[0].startswith('cloth_')
             for rings in [ringed(part[5])] if rings is not None for turn, spot in [frame]]
     out = {}
-    for part, frame in zip(bare.parts, bare._frames(stand)):
+    for part, frame in zip(bare.parts, bare.frames_at(stand)):
         side, name = _sided(part[0])
         if frame is None or name not in COVERED:
             continue

@@ -53,7 +53,7 @@ class Live:
     def _parse(self, text):
         m = self.machine
         seq = Sequencer.parse(text, ranges=m.ranges, alarms=m.alarms, routines=m.routines)
-        seq._checked(m.loop)
+        seq.checked(m.loop)
         return seq
 
     def buffered(self):

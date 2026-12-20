@@ -25,7 +25,7 @@ def own(prog, name, *inputs):
     from machine import libm
     if name == 'sincos':
         return own(prog, 'sin', *inputs), own(prog, 'cos', *inputs)
-    return trace._ufunc(prog, getattr(libm, name), inputs, None, lambda *ops: ('own_' + name,) + ops)
+    return trace.traced_ufunc(prog, getattr(libm, name), inputs, None, lambda *ops: ('own_' + name,) + ops)
 
 
 def _einsum(prog, subscripts, *operands, **kwargs):
@@ -162,10 +162,10 @@ def power(prog, x, y, out=None):
     whole = np.ndim(cy) == 0 or (np.size(cy) == 1 and size > 1)
     if whole and not isinstance(y, Traced):
         fast = FAST_POWER.get(float(np.ravel(cy)[0]))
-        return trace._ufunc(prog, np.power, (x, y), out, lambda ox, oy: ('power', ox, oy) if fast is None else fast(ox))
+        return trace.traced_ufunc(prog, np.power, (x, y), out, lambda ox, oy: ('power', ox, oy) if fast is None else fast(ox))
     if not whole and (size < 2 or 0 in [s for s, k in zip(np.broadcast_to(cy, shape).strides, shape) if k > 1]):
         raise Untraced('np.power of %s to %s at %s' % (shape, np.shape(cy), where()))
-    return trace._ufunc(prog, np.power, (x, y), out, lambda ox, oy: ('power0' if whole else 'power', ox, oy))
+    return trace.traced_ufunc(prog, np.power, (x, y), out, lambda ox, oy: ('power0' if whole else 'power', ox, oy))
 
 
 def truth(x, op, axis=None, out=None, keepdims=False, **kw):

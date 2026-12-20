@@ -432,7 +432,7 @@ def drawn(dressed):
     from machine.body import figure
     stand = figure.stand()
     body = gynoid.body(dressed=dressed)
-    frames = body._frames(stand)
+    frames = body.frames_at(stand)
     worn = [(rings, turn, spot) for part, frame in zip(body.parts, frames) if frame is not None
             for rings in [ringed(part[5])] if rings is not None for turn, spot in [frame]]
     parts_, _rides = parts(stand)

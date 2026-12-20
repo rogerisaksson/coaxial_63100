@@ -85,7 +85,7 @@ class Flight:
 
     def forward(self):
         """The world as its state was set by hand."""
-        self.sky._mj.mj_forward(self.sky.model, self.sky.data)
+        self.sky.mj.mj_forward(self.sky.model, self.sky.data)
 
     def step(self, payload):
         """One pass on `payload`: (the frame as read, the core's answer)."""

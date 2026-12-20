@@ -253,7 +253,7 @@ def test_the_planner_and_errand_rows_do_not_toggle(report):
     from machine.process import worker
     from machine.way import errand, route
     cost = np.ones(route.grid()[1])
-    ic, jc = route._cell(0.0, 0.0)
+    ic, jc = route.cell(0.0, 0.0)
     cost[ic - 1:ic + 5, jc - 2:jc + 3] = np.inf
     stops, curve, _ = route.planned((-0.30, 0.0), 0.0, True, (0.0, 0.0), cost, passed=0.45)
     report.check('route.planned within passed of a dock inside grown cells returns [] without detour loop',

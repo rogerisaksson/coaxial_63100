@@ -79,7 +79,7 @@ def _ditch_room(ditch, at, way):
     n_steps = int(math.ceil(_DITCH_SCAN_M / step))
     for k in range(1, n_steps + 1):
         s = k * step
-        ci, cj = route._cell(at[0] + s * way[0], at[1] + s * way[1])
+        ci, cj = route.cell(at[0] + s * way[0], at[1] + s * way[1])
         if 0 <= ci < nx and 0 <= cj < nz and bool(ditch[ci, cj]):
             return max(0.0, s - figure.WIDE_HALF - 0.5 * voxels.CELL_M)
     return math.inf

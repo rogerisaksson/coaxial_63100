@@ -52,7 +52,7 @@ def _body_for_robot(robot, dressed=False, like=None):
     _ = robot
     body = gynoid.body(dressed, None, like or None, bool(like) or (not dressed))
     names, root = [p[0] for p in body.parts], ((0.0, 0.0, 0.0), _np().eye(3))
-    frames = body._frames({}, root)
+    frames = body.frames_at({}, root)
     return body, names, frames, body.pose({}, root=root, _frames=frames)[0]
 
 
@@ -199,7 +199,7 @@ def draped_clothes(roll=0.0, turn=0.0, flex=0.0, obs_tris=(), like=None, raw=Fal
     root = ((0.0, 0.0, 0.0), np.eye(3))
     ang = {'t_pose': 1.0} if abs(roll - t_pose_roll) < 1e-6 and not turn and not flex else {
         'arms_out': roll, 'left_shoulder': turn, 'right_shoulder': turn, 'left_elbow': flex, 'right_elbow': flex}
-    fd = bd._frames(ang, root)
+    fd = bd.frames_at(ang, root)
     (pd_, norm_d), ty = bd.pose(ang, root=root, _frames=fd), float(fd[nd.index('torso')][1][1])
     neck_at, obs = fd[nd.index('neck')][1], _under(obs_tris)
     tout, mout = [], []

@@ -299,7 +299,7 @@ def _plain_panel(p, kind):
         return False
     title, body = p.title, p.renderable
     if not (isinstance(body, Text) and isinstance(title, Text) and body.no_wrap and body.overflow == 'ellipsis'
-            and not body.style and not title._spans):
+            and not body.style and not title.spans):
         return False
     tp, bp = title.plain, body.plain
     return not ('\n' in tp or '\t' in bp or '\r' in bp) and HAS_WIDE(tp) is None and HAS_WIDE(bp) is None

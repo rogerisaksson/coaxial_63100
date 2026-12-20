@@ -169,8 +169,8 @@ def walker(b, todo, slow):
         keys.extend(path)
         places.append((j, k, path))
     own_at = np.array(b.own_at, dtype=np.uint64)
-    ctx = q.context(rows.ctypes.data, len(todo), tuple(keys), ctypes.addressof(b.table), b._sbuf.ctypes.data,
-                    own_at.ctypes.data, len(b.table), b._sbuf.size, len(own_at))
+    ctx = q.context(rows.ctypes.data, len(todo), tuple(keys), ctypes.addressof(b.table), b.scalar_buf.ctypes.data,
+                    own_at.ctypes.data, len(b.table), b.scalar_buf.size, len(own_at))
     seen, leaf, step, n = b.seen, b.leaf, q.walk, len(todo)
 
     def walk(args):

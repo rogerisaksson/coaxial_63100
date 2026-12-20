@@ -177,7 +177,7 @@ def test_terminal_ux_renders_coaxial_mechatronics_and_face(report):
                  and np.isfinite(pos_d).all() and len(lines) == 24,
                  (len(shell.index), len(bare.index), len(dressed.index)))
     from coaxial.graphics import mecha_links
-    placed = dict(zip([p[0] for p in bare.parts], bare._frames(pose, ((0.0, 0.0, 0.0), np.eye(3)))))
+    placed = dict(zip([p[0] for p in bare.parts], bare.frames_at(pose, ((0.0, 0.0, 0.0), np.eye(3)))))
     held, rods = mecha_links.swung(placed), mecha_links.linked()
     slack = max(abs(float(np.linalg.norm(pin - ball)) - rods[key][5]) for key, (_t, _c, _a, pin, ball, _b) in held.items())
     report.check("posed, every crank has turned with its joint and its pin holds its rod's own length off its ball",

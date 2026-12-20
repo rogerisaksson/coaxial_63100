@@ -98,7 +98,7 @@ class Body:
                                  else _parts(dressed, like, plates, own_head=own_head))
         self.see = see or ('plated' if (plates or self.built) else None)
         if not self.see:
-            rest = self._frames({})
+            rest = self.frames_at({})
             self.parts = under.covered(self.parts, rest)
             self.parts = under.dressed(self.parts, rest, worn) if dressed else self.parts
         self._lay(like)
@@ -127,7 +127,7 @@ class Body:
                                  (self.dense[0], self.dense[1], self.dense_spans), blends + seat.BEND, given)
         self._rest_pivots = self.pivots({})
 
-    def _frames(self, angles, root=None):
+    def frames_at(self, angles, root=None):
         np = lazy_np()
         where, turn = root if root is not None else (Z0, np.eye(3))
         spread, level = float(angles.get('arms_out', 0.0)), 't_pose' in angles
@@ -162,13 +162,13 @@ class Body:
                     for i in self.soles if self.spans[i][1] > self.spans[i][0]), default=0.0)
 
     def pivots(self, angles, root=None, _frames=None):
-        frames = _frames if _frames is not None else self._frames(angles, root)
+        frames = _frames if _frames is not None else self.frames_at(angles, root)
         floor = lazy_np().array([0.0, self._floor(frames) if root is None else 0.0, 0.0])
         return {joint: spot - floor for (_n, _p, joints, *_r), (_t, spot)
                 in zip(self.parts, frames) for joint, _a, _s in joints}
 
     def pose(self, angles, dense=False, root=None, _frames=None):
-        frames = _frames if _frames is not None else self._frames(angles, root)
+        frames = _frames if _frames is not None else self.frames_at(angles, root)
         floor = 0.0 if root is not None else self._floor(frames)
         src = (self.dense[0], self.dense[1], self.dense_spans) if dense else (
             self.corners, self.normals, self.spans)
@@ -297,7 +297,7 @@ def render(angles, width, height, yaw=30.0, pitch=8.0, zoom=1.0, colour=True, *,
     who = body(dressed, see, like if not see else None, not dressed and not see, own_head=own_head, built=built)
     m, fine, centre = v = looked(width, height, yaw, pitch, zoom, pan)
     mats = _heated(who, heat)
-    frames, wired, laid = who._frames(angles, root), [], None
+    frames, wired, laid = who.frames_at(angles, root), [], None
     if see == 'actuators':
         depth, rgb, wired = _wired(who, frames, root, *v)
     else:

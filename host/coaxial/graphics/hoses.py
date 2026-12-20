@@ -4,7 +4,7 @@
 
 Where the build has hoses across its joints laid (`machine.world.hoses`, its `spans`), they are kept in one world a
 drawing process: each frame its fittings' segments are carried from where they were to where `frames` (the robot's
-segments' frames, `gynoid.Body._frames`) puts them now, in the time `t` (the robot's world's, s) went on since - so a
+segments' frames, `gynoid.Body.frames_at`) puts them now, in the time `t` (the robot's world's, s) went on since - so a
 hose swings, sags and lags as its own weight and stiffness have it, at whatever rate the page draws - its links the
 fewest that hold the robot's own world's step (`peripherals.world`), so a frame costs no more steps than the robot's.
 A gap in `t` past GAP_S, or `t` going back (a seek, a robot laid anew), lays them anew where the robot stands. What a

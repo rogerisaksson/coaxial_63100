@@ -187,9 +187,9 @@ class Laid:
         """Eye `k`'s (0 left, 1 right) finer picture `img` (FINE H, FINE W) or (.., 3) on the planes: each pixel its four
         areas' bilinear (`_areas`) in fixed point - a pixel falling where one is that one's area -, 0 off its picture;
         its type kept, on the CPU."""
-        return host(self._warped(img, k))
+        return host(self.warped_on(img, k))
 
-    def _warped(self, img, k, in_c=True):
+    def warped_on(self, img, k, in_c=True):
         """`warped` on its array module."""
         xp = self.xp
         (at, wt), a = self._four[k], xp.asarray(img)
@@ -206,9 +206,9 @@ class Laid:
     def kept(self, disp):
         """(H, W) whether a match at `disp` lies a window's half (`stereo.WINDOW`) inside both eyes' pictures: its
         left pixel's and the right one it matched; on the CPU."""
-        return host(self._kept(self.xp.asarray(disp)))
+        return host(self.kept_on(self.xp.asarray(disp)))
 
-    def _kept(self, disp):
+    def kept_on(self, disp):
         """`kept` on its array module."""
         xp = self.xp
         if self._inner is None:
@@ -256,6 +256,6 @@ def matched(left, right, left_R, right_R, line=None):
     were 386 ms of its 782 -; each returned on the CPU."""
     xp = card() or numpy_once()
     laid = Laid(left_R, right_R, line, xp)
-    a, b = laid._warped(left, 0), laid._warped(right, 1)
+    a, b = laid.warped_on(left, 0), laid.warped_on(right, 1)
     disp, kept = cpu_disparity(a, b) if xp is numpy_once() else array_disparity(a, b, xp, card=True)
-    return host(a), host(b), host(disp), host(kept & laid._kept(disp)), laid
+    return host(a), host(b), host(disp), host(kept & laid.kept_on(disp)), laid

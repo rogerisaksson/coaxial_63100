@@ -158,12 +158,12 @@ class _Clients(socketserver.ThreadingTCPServer):
     def __init__(self, address):
         super().__init__(address, _Client)
         self.clients, self.commands, self.lock = [], queue.Queue(ASKED), threading.Lock()
-        self._scope: typing.Any = None
+        self.gate_scope: typing.Any = None
         self.over = False
 
     def server_close(self):
         self.over = True
-        scope, self._scope = self._scope, None
+        scope, self.gate_scope = self.gate_scope, None
         if scope is not None:
             scope.close()
         super().server_close()
@@ -346,7 +346,7 @@ def attach(s, port, host=links.LOOPBACK):
     gate's notices (`gate.Scope`). The server."""
     from machine.rig import gate
     server, tap, scope = _Clients((host, port)), Tap(), gate.Scope()
-    server._scope = scope
+    server.gate_scope = scope
     threading.Thread(target=server.serve_forever, daemon=True).start()
 
     def hook(s):

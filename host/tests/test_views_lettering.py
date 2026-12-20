@@ -73,7 +73,7 @@ def test_lettering_across_a_guards_header_read_up_close(report):
         moved = _ends(body, dict(stand, left_hip=-90.0), told, thigh).mean(axis=0) - at.mean(axis=0)
         report.check('a label is carried by its guard: with the hip bent 90 deg the thigh wears it where the thigh is',
                      float(np.linalg.norm(moved)) > 0.03, 'moved %.3f m' % float(np.linalg.norm(moved)))
-        frames = body._frames(stand)
+        frames = body.frames_at(stand)
         dense, laid = body.pose(stand, dense=True, _frames=frames), body.pose(stand, _frames=frames)
 
         middle, yaw = at.mean(axis=0), 36.0           # the thigh's label, looked at from where it faces

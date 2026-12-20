@@ -107,7 +107,7 @@ def test_duck_arm_tuck_glide_relax_and_active_gaze(report):
             ('wall', (px - 2.0, 1.0, pz + 0.35), (1.0, 1.0, 0.15), up_r, 12, 1.0, 0.0),
             ('wall', (px + 2.0, 1.0, pz + 0.35), (1.0, 1.0, 0.15), up_r, 13, 1.0, 0.0)]
     c_beam_plain, c_beam_sq = route.costs(beam, fy), route.squeezed_costs(beam, fy)
-    ib_m, jb_m = route._cell(px, pz + 0.35)
+    ib_m, jb_m = route.cell(px, pz + 0.35)
     g['things'], g['heading'], g['twist'] = beam, 0.0, (0.8, 0.0, 0.0)
     g['_errand'] = {'phase': 'walk', 'hdd': 0.0}
     db, dp = wayfinder.ducked(g, g['s'], 0.18)

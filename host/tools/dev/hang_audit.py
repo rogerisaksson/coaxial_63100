@@ -19,6 +19,7 @@ import argparse
 import collections
 import concurrent.futures
 from contextlib import contextmanager, suppress
+import inspect
 import json
 import os
 import sys
@@ -45,9 +46,18 @@ class LockOrderError(RuntimeError):
     """Raised when `Lockdep` detects a lock-order inversion (AB-BA cycle) or self-deadlock."""
 
 
+def frame_up(depth):
+    """The frame `depth` calls above the function asking (0 that function's own), none past the stack's top: what
+    `sys._getframe(depth)` hands it, through inspect's public door."""
+    f = inspect.currentframe()
+    for _ in range(depth + 1):
+        f = f.f_back if f is not None else None
+    return f
+
+
 def _ha_callsite(skip=2):
     """Compact `file:line@offset` callsite outside `hang_audit.py` and `threading.py`."""
-    frame = sys._getframe(skip)
+    frame = frame_up(skip)
     while frame is not None:
         base = os.path.basename(frame.f_code.co_filename)
         if base not in (os.path.basename(__file__), LOCKS):
@@ -200,15 +210,15 @@ def lockdep_guard(strict=False):
     dep = Lockdep(strict=strict, raw_lock_factory=orig_lock)
 
     def _make_lock(name=None):
-        caller = sys._getframe(1)
-        if name is None and os.path.basename(caller.f_code.co_filename) == LOCKS:
+        caller = frame_up(1)
+        if name is None and caller is not None and os.path.basename(caller.f_code.co_filename) == LOCKS:
             return orig_lock()
         cls = name or ('Lock@%s' % _ha_callsite(skip=1))
         return _TrackedLock(orig_lock(), dep, cls, reentrant=False)
 
     def _make_rlock(name=None):
-        caller = sys._getframe(1)
-        if name is None and os.path.basename(caller.f_code.co_filename) == LOCKS:
+        caller = frame_up(1)
+        if name is None and caller is not None and os.path.basename(caller.f_code.co_filename) == LOCKS:
             return orig_rlock()
         cls = name or ('RLock@%s' % _ha_callsite(skip=1))
         return _TrackedRLock(orig_rlock(), dep, cls, reentrant=True)

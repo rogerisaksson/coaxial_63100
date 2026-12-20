@@ -12,7 +12,7 @@ from machine import libm
 from machine.way import obstacles
 from machine.way.route_curves import (
     BRAKE, CENTRIPETAL_SCALING, CORNER_SPEED, DKAPPA, SLOWEST, TURN,
-    aim, cell as _cell, clothoid, cell_free, line, room, widest,
+    aim, cell, clothoid, cell_free, line, room, widest,
 )
 from machine.law import se2, stride
 from machine.eyes import grids, sight, voxels
@@ -309,7 +309,7 @@ def _relaxed(poly, cost, cells, pad):
     pts = list(poly)
     for _ in range(_RELAX_ITERS):
         for k in range(1, m):
-            ci, cj = _cell(*pts[k])
+            ci, cj = cell(*pts[k])
             if not (1 <= ci < nx - 1 and 1 <= cj < nz - 1) or cells[ci, cj]:
                 continue
             dx = _RELAX_SMOOTH * (0.5 * (pts[k - 1][0] + pts[k + 1][0]) - pts[k][0])
@@ -382,7 +382,7 @@ def way(at, to, cost):
     continuously across any unbarred line whose Riemannian cost integral is no dearer than the 8-way path it cuts
     while keeping its one-cell clearance cushion, `to` last; [`to`] where no way is found or either end is off map."""
     np = sight.numpy_once()
-    start, goal = _cell(*at), _cell(*to)
+    start, goal = cell(*at), cell(*to)
     end = (float(to[0]), float(to[1]))
     if not all(0 <= c[0] < cost.shape[0] and 0 <= c[1] < cost.shape[1] for c in (start, goal)):
         return [end]
@@ -415,14 +415,14 @@ def barred(cells, pts):
                for a, b in zip(pts, pts[1:])
                for n in (max(1, int(math.ceil(math.dist(a, b) / voxels.CELL_M))),)
                for k in range(n + 1)]
-    free = [cell_free(cells, _cell(x, z)) for x, z in samples[:-1]]
+    free = [cell_free(cells, cell(x, z)) for x, z in samples[:-1]]
     return any(not f and any(free[:k]) for k, f in enumerate(free))
 
 
 def staged(dock, out, most, cells):
     """Distance (m) along outward normal `out` from `dock` in the first free run of `cells` nearest `most`."""
     steps = [k * sight.CELL_M for k in range(int(round(2.0 * most / sight.CELL_M)) + 1)]
-    free = [cell_free(cells, _cell(dock[0] + s * out[0], dock[1] + s * out[1])) for s in steps]
+    free = [cell_free(cells, cell(dock[0] + s * out[0], dock[1] + s * out[1])) for s in steps]
     k0 = next((k for k, f in enumerate(free) if f), None)
     if k0 is None:
         return most

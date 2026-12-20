@@ -193,8 +193,8 @@ def test_c11_vision_and_way_bit_exact_parity(report, _c):
     fine_l = rng.integers(0, 256, (epipolar.FINE * stereo.H, epipolar.FINE * stereo.W, 3), dtype=np.uint8)
     fine_r = np.roll(fine_l, -28, axis=1)
     laid = epipolar.Laid(gimbal.eye('left', (0.12, -0.08)), gimbal.eye('right', (0.10, -0.08)), xp=np)
-    a_c, b_c = laid._warped(fine_l, 0, in_c=True), laid._warped(fine_r, 1, in_c=True)
-    a_py, b_py = laid._warped(fine_l, 0, in_c=False), laid._warped(fine_r, 1, in_c=False)
+    a_c, b_c = laid.warped_on(fine_l, 0, in_c=True), laid.warped_on(fine_r, 1, in_c=True)
+    a_py, b_py = laid.warped_on(fine_l, 0, in_c=False), laid.warped_on(fine_r, 1, in_c=False)
     warp_same = np.array_equal(a_c, a_py) and np.array_equal(b_c, b_py)
     got_d, got_k = stereo.cpu_disparity(a_c, b_c)
     twin_d, twin_k = stereo.cpu_disparity_twin(a_py, b_py)
@@ -251,8 +251,8 @@ def test_c11_vision_and_way_bit_exact_parity(report, _c):
     from machine.way import steer, words
     mover = [('chair', (0.0, 0.5, 1.0), (0.20, 0.4, 0.20), up_r, 8, 1.0, 0.0, (0.8, 0.0))]
     c_mov = route.costs(mover, 0.0)
-    ia, ja = route._cell(0.65, 1.0)
-    ib, jb = route._cell(-0.65, 1.0)
+    ia, ja = route.cell(0.65, 1.0)
+    ib, jb = route.cell(-0.65, 1.0)
     sw_r = steer.swirl({'things': [('chair', (0.0, 0.5, 0.42), (0.12, 0.4, 0.12), up_r, 8, 1.0, 0.0, (-0.35, 0.0))]}, (0.0, 0.0), 0.0, 99)
     sw_l = steer.swirl({'things': [('chair', (0.0, 0.5, 0.42), (0.12, 0.4, 0.12), up_r, 8, 1.0, 0.0, (0.35, 0.0))]}, (0.0, 0.0), 0.0, 99)
     vm = voxels.Map(pal)
@@ -377,7 +377,7 @@ def test_c11_shaped_ditch_and_slope_parity(report, _c):
     kp = sight.Keep()
     kp.map.looks = 3
     qx, qz = float(g['inekf']['p'][0]), float(g['inekf']['p'][2])
-    ci_h, cj_h = route._cell(qx, qz + 0.8)
+    ci_h, cj_h = route.cell(qx, qz + 0.8)
     kp.low_n[ci_h, cj_h], kp.low_y[ci_h, cj_h] = 10, -1.2
     g_ditch: dict = dict(g, eyes=1, vision=None, keep=kp, things=[], asked=(1.0, 0.0, 0.0), heading=0.0,
                          est=dict(g['est'], vel=np.array([0.0, 0.0, 1.1])))

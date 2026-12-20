@@ -238,8 +238,8 @@ class Core:
         self.parent = [int(self.lib.wbh_parent(k)) for k in range(self.links)]
         self._ask, self._out = Ask(), Out()
         #: The step's inputs laid once (`wrench_laid`): the pelvis's frame, the hinges, u.
-        self._base, self._q, self._u = np.empty(12), np.empty(self.n - 6), np.empty(self.n)
-        self._pb, self._pq, self._pu = _ptr(self._base), _ptr(self._q), _ptr(self._u)
+        self.in_base, self.in_q, self.in_u = np.empty(12), np.empty(self.n - 6), np.empty(self.n)
+        self._pb, self._pq, self._pu = _ptr(self.in_base), _ptr(self.in_q), _ptr(self.in_u)
 
     def reset(self):
         """The loop's memory cleared: the loads WEP is granted on, the warm set."""
@@ -334,11 +334,11 @@ class Core:
     def wrench(self, base, q, u, ask):
         """One tick of the step without an active set (wbc_wrench.c) for `ask`
         (`machine.stack.wrench.step`'s dict): {tau, udot, wrench, bears, over, load, scale}."""
-        self._base[:], self._q[:], self._u[:] = base, q, u
+        self.in_base[:], self.in_q[:], self.in_u[:] = base, q, u
         return self.wrench_laid(ask)
 
     def wrench_laid(self, ask) -> dict[str, Any]:
-        """The tick on `_base`, `_q` and `_u` as the caller filled them."""
+        """The tick on `in_base`, `in_q` and `in_u` as the caller filled them."""
         out = self._out
         self.lib.wbh_wrench(self._pb, self._pq, self._pu, ctypes.byref(ask_of(ask, self._ask)), ctypes.byref(out))
         return {'tau': np.ctypeslib.as_array(out.tau).copy(),
@@ -410,10 +410,10 @@ def wrench_step(b, s, ask, core=None):
     core = core or shared()
     qpos, qvel, n = b.d.qpos, b.d.qvel, b.n
     R = rotation(qpos[3:7])
-    base, u = core._base, core._u
+    base, u = core.in_base, core.in_u
     base[:9], base[9:] = R.ravel(), qpos[:3]
     u[:3], u[3:6], u[6:] = qvel[3:6], R.T @ qvel[:3], qvel[6:n]
-    core._q[:] = qpos[7:7 + n - 6]
+    core.in_q[:] = qpos[7:7 + n - 6]
     out = core.wrench_laid(ask)
     udot = out['udot']
     qacc = udot.copy()

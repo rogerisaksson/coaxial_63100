@@ -51,7 +51,7 @@ def _rest_joints(robot, like):
     import numpy as np
     body, every, _owner, _index = _arm_body(robot, False, like)
     root = ((0.0, 0.0, 0.0), np.eye(3))
-    frames = body._frames({}, root)
+    frames = body.frames_at({}, root)
     turn, elbow = frames[every.index('left_upper_arm')][0], frames[every.index('left_forearm')][1]
     shoulder, wrist = ((frames[every.index(n)][1] - elbow) @ turn for n in ('left_upper_arm', 'left_hand'))
     return shoulder, wrist
@@ -68,7 +68,7 @@ def laid(dressed, names, angles=None):
         return {}, sh.copy(), wr.copy()
     body, every, owner, index = _arm_body(mechatronics.ROBOT, bool(dressed), likeness.FOUND)
     root = ((0.0, 0.0, 0.0), np.eye(3))
-    frames = body._frames(angles or {}, root)
+    frames = body.frames_at(angles or {}, root)
     pos, _n = body.pose(angles or {}, root=root, _frames=frames)
     turn, elbow = frames[every.index('left_upper_arm')][0], frames[every.index('left_forearm')][1]
     local = (pos - elbow) @ turn

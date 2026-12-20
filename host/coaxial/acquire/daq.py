@@ -208,7 +208,7 @@ class Daq(Device, Acquisition, device=protocol.DEVICE_DAQ):
         return True
 
     @staticmethod
-    def _decode(blob, layout):
+    def decoded(blob, layout):
         """Whole records out of raw record bytes under `layout`."""
         fields, pins = layout['fields'], layout.get('pins') or []
         sensors = layout.get('sensors') or []
@@ -221,7 +221,7 @@ class Daq(Device, Acquisition, device=protocol.DEVICE_DAQ):
 
     def decode(self, blob, layout=None):
         """Whole records out of raw record bytes."""
-        return self._decode(blob, layout or self.layout())
+        return self.decoded(blob, layout or self.layout())
 
     @staticmethod
     def _record(values, fields, pins, sensors):

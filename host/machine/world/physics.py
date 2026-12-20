@@ -63,7 +63,8 @@ class World:
         os.environ.setdefault('OPENBLAS_NUM_THREADS', '1')
         mujoco = libm_bound.mujoco()
         import numpy as np                          # after the cap above: OpenBLAS on one thread
-        self._mj, self._np = mujoco, np
+        self.mj = self._mj = mujoco                 # public as `wbc.Body.mj`; the tracer sets both
+        self._np = np
         self.model = mujoco.MjModel.from_xml_string(mjcf())
         self.data = mujoco.MjData(self.model)
         m = self.model

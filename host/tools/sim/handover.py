@@ -153,7 +153,7 @@ class _Log:
         hq = np.asarray(y[modal.HQUAT])
         hup = np.array([2.0 * (hq[1] * hq[2] - hq[0] * hq[3]), 1.0 - 2.0 * (hq[1] * hq[1] + hq[3] * hq[3]), 2.0 * (hq[2] * hq[3] + hq[0] * hq[1])])
         return {'pitch': [math.degrees(float(modal.pitched(y, rot)[0])), math.degrees(float(g['a'][modal.WANT][0])),
-                          math.degrees(math.atan2(float(hup @ rot[0]), float(hup[1]))), math.degrees(float(modal._turns(y, rot)[0][1, 0]))]}
+                          math.degrees(math.atan2(float(hup @ rot[0]), float(hup[1]))), math.degrees(float(modal.trunk_turns(y, rot)[0][1, 0]))]}
 
     def _driven(self, g, d):
         """Each ankle's leaf and its board's loop (gearbox.Boxes.step): the observed torque hat, the feed, the rotor drive,

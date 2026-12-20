@@ -165,7 +165,7 @@ def checked():
     def posed(share):
         """The fittings' frames, the hosed joints `share` of the way from straight to their travel's far end - past
         1, on from there to its near one."""
-        frames = who._frames({side + joint: share * hi if share <= 1.0 else hi + (share - 1.0) * (lo - hi)
+        frames = who.frames_at({side + joint: share * hi if share <= 1.0 else hi + (share - 1.0) * (lo - hi)
                               for side in ('left_', 'right_') for joint, (lo, hi) in travel.items()}, None)
         return {seg: frames[i] for seg, i in index.items()}
     world, off = hoses.World(laid_, posed(0.0), step=float(peripherals.world()['step_s'])), 0.0

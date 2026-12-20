@@ -15,7 +15,7 @@ numpy's functions: `trace_np`. A branch, a float, a write into a plain array on 
 array's method not held cannot be traced and raises: what is compiled is a function of its arrays
 alone.
 """
-import sys
+import inspect
 import threading
 
 import numpy as np
@@ -126,7 +126,7 @@ class Program:
 
 def where():
     """file:line of the frame in the robot's code nearest this statement."""
-    f = sys._getframe(2)
+    f = inspect.currentframe()                  # this one and its caller are here's, passed over below
     while f is not None and (f.f_code.co_filename in _HERE or 'numpy' in f.f_code.co_filename):
         f = f.f_back
     return '%s:%d' % (f.f_code.co_filename, f.f_lineno) if f is not None else '?'
@@ -347,7 +347,7 @@ class Traced:
             raise Untraced('np.%s.%s at %s' % (ufunc.__name__, method, where()))
         if ufunc.__name__ == 'invert':
             _of_truths(inputs)
-        return _ufunc(self.prog, ufunc, inputs, kwargs.get('out'))
+        return traced_ufunc(self.prog, ufunc, inputs, kwargs.get('out'))
 
     def __array_function__(self, func, types, args, kwargs):
         from tools.cores.trace_np import FUNCTIONS
@@ -425,7 +425,7 @@ def operand(prog, x, shape):
     return ('scalar', float(x))
 
 
-def _ufunc(prog, ufunc, inputs, out, node=None):
+def traced_ufunc(prog, ufunc, inputs, out, node=None):
     """numpy's `ufunc` of `inputs` (into `out`): an 'ew' statement, its tree `node` of the operands
     (the ufunc of them)."""
     concrete = [x.view if isinstance(x, Traced) else x for x in inputs]
@@ -554,7 +554,9 @@ def traced(fn, args, inputs, kwargs=None, wrap=None, after=None):
             real = kept[name]
 
             def made(*a, **k):
-                caller = sys._getframe(1).f_code.co_filename
+                up = inspect.currentframe()
+                up = up.f_back if up is not None else None
+                caller = up.f_code.co_filename if up is not None else ''
                 if threading.get_ident() != tracing or 'numpy' in caller or caller in _HERE:
                     return real(*a, **k)
                 return MAKERS[name](prog, real, *a, **k)

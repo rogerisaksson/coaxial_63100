@@ -1,7 +1,7 @@
 """The bus tools: which interfaces answer, which nodes are on them, and the link's health."""
 from . import render
 from coaxial.comm import ports, protocol
-from coaxial_mcp.names import _key
+from coaxial_mcp.names import channel_key
 
 
 def _interface(session):
@@ -55,10 +55,10 @@ def _named(found, name):
     segment: "the right knee" is one node on one bus, and the operator
     should not have to know which.
     """
-    key = _key(name)
+    key = channel_key(name)
     return [(b, u) for b, u, v in found
-            if key in _key(v.get('where', ''))
-            or key in _key(v.get('description', ''))]
+            if key in channel_key(v.get('where', ''))
+            or key in channel_key(v.get('description', ''))]
 
 
 def _listed(nodes):

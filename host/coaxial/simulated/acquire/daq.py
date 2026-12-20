@@ -515,8 +515,8 @@ class SimulatedDaq(Acquisition):
         return code if record is None else record.apply(index, code)
 
     def decode(self, blob, layout=None):
-        """Records out of raw record bytes, decoded by the board's own wire format (`Daq.decode`)."""
-        return Daq._decode(blob, layout or self.layout()) if blob else []
+        """Records out of raw record bytes, by the board's own wire format (`Daq.decoded`)."""
+        return Daq.decoded(blob, layout or self.layout()) if blob else []
 
     @_locked
     def latest(self, layout=None, block=True, timeout=2.0, poll=LATEST_POLL_S):

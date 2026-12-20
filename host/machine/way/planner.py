@@ -39,7 +39,7 @@ def _squeezed_where_shut(ask: dict[str, Any], cost, to, face, crowd, ditch):
     import numpy as np
     from machine.eyes import grids
     from machine.way import route
-    s_ij, g_ij = route._cell(*ask['at']), route._cell(*to)
+    s_ij, g_ij = route.cell(*ask['at']), route.cell(*to)
     if not all(0 <= c[0] < cost.shape[0] and 0 <= c[1] < cost.shape[1] for c in (s_ij, g_ij)):
         return cost
 

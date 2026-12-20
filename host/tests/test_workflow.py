@@ -269,7 +269,7 @@ def test_the_last_green_commit_is_the_reference(report):
 
 def test_c_builds_bound_their_workers_and_claim_one_builder(report):
     """`build.compile_workers` honours OS CPU affinity on Windows and Linux so pinned relay batons spawn only their
-    core's C compilers; `build._claimed` publishes its `pid@node` marker atomically so concurrent waiters elect one
+    core's C compilers; `build.claimed` publishes its `pid@node` marker atomically so concurrent waiters elect one
     builder without unlinking a live 0-byte marker."""
     import subprocess
     import tempfile
@@ -298,7 +298,7 @@ def test_c_builds_bound_their_workers_and_claim_one_builder(report):
     claim_script = (
         'import os, sys, time; from tools.cores import build\n'
         'build.OUT = sys.argv[1]; lib = os.path.join(sys.argv[1], "probe.dll")\n'
-        'got = build._claimed(lib)\n'
+        'got = build.claimed(lib)\n'
         'if got:\n'
         '    time.sleep(0.35)\n'
         '    with open(lib, "wb") as f:\n'

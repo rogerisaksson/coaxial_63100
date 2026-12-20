@@ -429,7 +429,7 @@ class Sequencer:
 
     def run(self, loop, watch=None):
         """The whole sequence on `loop`, checked first; cleanup however it ends."""
-        self._checked(loop)
+        self.checked(loop)
         out = {'rows': [], 'steps': []}
         first = self.alarms.begin()
         status, reason = 'done', None
@@ -460,7 +460,7 @@ class Sequencer:
         """The main group's step times, each row once: the most it adds to a buffer."""
         return sum(step.seconds for step in self.steps)
 
-    def _checked(self, loop):
+    def checked(self, loop):
         problems = self.check(loop)
         if problems:
             raise MachineError('the program names what the loop has not:\n' + '\n'.join(problems))

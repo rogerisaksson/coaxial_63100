@@ -79,7 +79,7 @@ def jeans(flex=0.0):
 
     def posed(deg):
         angles = {'left_knee': deg} if deg else {}
-        frames = body._frames(angles, root)
+        frames = body.frames_at(angles, root)
         pos, _n = body.pose(angles, root=root, _frames=frames)
         turn, spot = frames[names.index('left_thigh')][0], frames[names.index('left_shank')][1]
         return (pos - spot) @ turn
@@ -303,7 +303,7 @@ def bent_guards(step=10.0):
     for joint, a, b in (('left_elbow', 'upper_arm', 'forearm'), ('left_knee', 'thigh', 'shank')):
         end, out[joint] = drives.TRAVEL[joint.partition('_')[2]][1], 0
         for deg in np.append(np.arange(step, end, step), end):
-            frames = body._frames({joint: float(deg)}, root)
+            frames = body.frames_at({joint: float(deg)}, root)
             pos, _n = body.pose({joint: float(deg)}, root=root, _frames=frames)
             a_tris, b_tris = ([(t, 0) for t in pos[index[owner == names.index('guard_left_' + seg)]]] for seg in (a, b))
             out[joint] += clips.crossed(a_tris, b_tris)

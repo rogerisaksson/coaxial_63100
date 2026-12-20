@@ -142,4 +142,4 @@ def restore_world(world, snap):
         np.copyto(stuck[idx], arr)
     for k, row in enumerate(snap['furnished_state']):
         world.furnished[7][k][:] = [row[0], row[1], row[2], None if row[3] is None else row[3].copy()]
-    loose._held(world.furnished)
+    loose.held_asleep(world.furnished)

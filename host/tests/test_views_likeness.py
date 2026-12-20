@@ -79,7 +79,7 @@ def test_a_figures_likeness_on_the_robots_skeleton(report):
                  and abs(j['arm'][0] - 1.38) < 0.01 and abs(j['tip'] - 0.80) < 0.01,
                  {k: round(float(j[k]), 3) for k in ('crotch', 'pit', 'ankle', 'tip')})
     worn = {p[0][5:]: i for i, p in enumerate(body.parts) if p[0].startswith('like_')}
-    frames = body._frames({})
+    frames = body.frames_at({})
     still, _n = body.pose({}, root=((0.0, 0.0, 0.0), figure.IDENT), _frames=frames)
     rigid, _n = moved(body.corners, body.normals, body.spans, frames)
     sleeve, shoulder = still[slice(*body.spans[worn['left_upper_arm']])], frames[worn['left_upper_arm']][1]

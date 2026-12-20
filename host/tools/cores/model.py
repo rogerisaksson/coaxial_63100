@@ -346,7 +346,7 @@ def compiled():
     if robot in _LAID:
         return _LAID[robot]
     from machine.stack import wbc
-    from tools.cores.build import OUT, _claimed, unmarked
+    from tools.cores.build import OUT, claimed, unmarked
     _LAID[robot] = None
     try:
         b = wbc.Body()
@@ -358,7 +358,7 @@ def compiled():
             raise RuntimeError('%s lays another wbc_model.h than wbc/inc holds' % robot)
     digest = hashlib.sha1(source.encode('utf-8')).hexdigest()[:12]
     path = os.path.join(OUT, RENDERED % (robot, digest))
-    if not os.path.isfile(path) and _claimed(path):
+    if not os.path.isfile(path) and claimed(path):
         try:
             tmp = '%s.%d' % (path, os.getpid())
             with open(tmp, 'w', encoding='utf-8', newline='\n') as f:

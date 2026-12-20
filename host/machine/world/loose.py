@@ -63,7 +63,7 @@ def free(m):
     """(each loose thing's joint's first dof [n], its first coordinate (n,), its feet (k,), each foot's thing (k,),
     each foot's grip at rest and sliding (k, 2), its body (n,), each thing's (feet, at rest, sliding, its geoms, what
     they meet by type and affinity) [n], whether each slides, sleeps, since when still and where it lies asleep [n],
-    the world's type, those asleep as `stick` holds them (`_held`)) of model `m`: a foot a geom of it standing on the
+    the world's type, those asleep as `stick` holds them (`held_asleep`)) of model `m`: a foot a geom of it standing on the
     floor where the robot's world stands it - a glide's sphere its radius over it -, of a grip GRIPS knows."""
     import numpy as np
     mujoco = libm_bound.mujoco()
@@ -124,7 +124,7 @@ def stick(m, d, things, in_c=True):
     """A pass of the robot's loose things (`free`'s `things`), after MuJoCo's steps: a thing still SLEEP_S - under
     half SLIDE_M_S every way -, touched by nothing that moves, asleep (`_alone`); one asleep
     that something awake touches or that moves woken (`woke_now`), the others held where they lie, still - all at
-    once (`_held`): one by one, six asleep were 16 us of each pass; told in C where `in_c` (wbc_world_held,
+    once (`held_asleep`): one by one, six asleep were 16 us of each pass; told in C where `in_c` (wbc_world_held,
     `woke_now` its twin): its numpy views of MuJoCo's contacts 25 us of the robot's stand's every pass, 4 % of
     it."""
     dofs, _at, _feet, _of, _grips, _bodies, _per, state, _world, held = things
@@ -204,7 +204,7 @@ def _asleep(m, d, things, k):
     d.qfrc_applied[dof:dof + 6] = borne[dof:dof + 6]
     d.qvel[dof:dof + 6] = 0.0
     things[7][k][1], things[7][k][3] = True, d.qpos[q:q + 7].copy()
-    _held(things)
+    held_asleep(things)
 
 
 def _woken(m, d, things, k):
@@ -213,10 +213,10 @@ def _woken(m, d, things, k):
     m.geom_contype[geoms], m.geom_conaffinity[geoms] = contype, conaffinity
     d.qfrc_applied[dof:dof + 6] = 0.0
     things[7][k][1] = False
-    _held(things)
+    held_asleep(things)
 
 
-def _held(things):
+def held_asleep(things):
     """The things asleep (`free`'s `things`) laid as `stick` holds them, at once: their velocities along the floor
     and up, their coordinates, their velocities, where each lies, which they are, each geom's asleep thing, the geoms of
     what moves, and their hold a pass in C (`tools.cores.world.held`)."""

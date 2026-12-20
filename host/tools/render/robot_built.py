@@ -60,7 +60,7 @@ def _figure_cached(robot, dressed, like):
     body = gynoid.body(dressed, None, like, True)
     names = [part[0] for part in body.parts]
     root = ((0.0, 0.0, 0.0), np.eye(3))
-    frames = body._frames({}, root)
+    frames = body.frames_at({}, root)
     pos, _n = body.pose({}, root=root, _frames=frames)
     return body, names, frames, pos
 

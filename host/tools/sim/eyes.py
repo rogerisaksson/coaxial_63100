@@ -171,7 +171,7 @@ def _told_ways(world, boxes):
         stage = (dock[0] + d * out[0], dock[1] + d * out[1])
         ways[name] = (route.way(at, stage, np.where(cells, np.inf, 1.0)), cells)
     truth, robot_own = ways['props'][1], ways['its things'][0]
-    crossed = sum(int(truth[route._cell(x, z)]) for x, z in robot_own if 0 <= route._cell(x, z)[0] < truth.shape[0])
+    crossed = sum(int(truth[route.cell(x, z)]) for x, z in robot_own if 0 <= route.cell(x, z)[0] < truth.shape[0])
     print('its way to the chair on the props: %s' % ' -> '.join('(%+.2f %+.2f)' % w for w in ways['props'][0]))
     print('the robot\'s way on its things:             %s; %d of its corners in the props\' grown cells; blocked cells %d of %d'
           % (' -> '.join('(%+.2f %+.2f)' % w for w in robot_own), crossed, int(ways['its things'][1].sum()), int(truth.sum())))
@@ -228,7 +228,7 @@ class _Face:
         from machine.way import affordance, route
         fits = self.backed & self.turned
         s = float(self.outs[np.argmax(fits)]) if fits.any() else None
-        cell = route._cell(*(self.edge + (s or 0.0) * self.n))
+        cell = route.cell(*(self.edge + (s or 0.0) * self.n))
         free = route.cell_free(cells, cell)
         return ('%+.0f deg: lat %.2f, backed %d of %d, turned %d, fits at %s, its cell %s, walked %s; at %.2f m out (gap, '
                 'asked) by arrival %s' % (

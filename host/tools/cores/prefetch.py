@@ -291,7 +291,7 @@ def _compiled_spans(val, add_span, code_syms):
     if isinstance(val, bodied.Compiled) and val.c is not None:
         c = val.c
         code_syms.append((_fn_addr(c.cfn), 0))
-        for a in (c.words, c._sbuf, *c.blocks):
+        for a in (c.words, c.scalar_buf, *c.blocks):
             add_span(2, 1, *_arr_span(a))
         w_addr, w_len = _arr_span(c.work)
         if w_addr:

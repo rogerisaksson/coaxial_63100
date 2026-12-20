@@ -166,7 +166,7 @@ class Plane:
                 continue
             found = self.valued.get((prof, style, kind))
             if found is None:
-                found = LINKED if style._link is not None else self._look(
+                found = LINKED if style.link is not None else self._look(
                     style if prof is None else phosphor.grade_style(style, kind >> 1, prof, bool(kind & 1)), tbl)
                 self.valued[(prof, style, kind)] = found
             table[key] = found

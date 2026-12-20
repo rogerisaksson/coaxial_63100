@@ -347,9 +347,9 @@ class Bound:
         self.body, self.kept, self.model, self.data = None, [], None, None
         self.last: tuple | None = None
         self.seen: list = [None] * len(self.args)
-        self._sbuf = np.empty(max(1, len(self.args)))
-        self.scalars = memoryview(self._sbuf).cast('B').cast('d')
-        self.own, self.own_at = _owns(self.args, self._sbuf)
+        self.scalar_buf = np.empty(max(1, len(self.args)))
+        self.scalars = memoryview(self.scalar_buf).cast('B').cast('d')
+        self.own, self.own_at = _owns(self.args, self.scalar_buf)
         for j, (i, _k, _p, written, _shape) in enumerate(self.args):
             if not written:
                 self.words[i] = self.own_at[j]
