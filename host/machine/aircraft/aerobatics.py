@@ -221,8 +221,8 @@ def fly(route, now, holds=('held', 'fit')) -> tuple[str, dict[str, Any]]:
     route.update(row=row, at=(route['at'], now)[moved], was=(route['was'], was)[moved],
                  holds=(route.get('holds', ()), ())[moved])
     route['flown'] = here = plan['give'][row](route, now)
-    seconds = plan['seconds'][row]                            # a figure's turns, paced and its thrust kept
+    seconds = plan['seconds'][row]                # a figure's turns, paced and its thrust kept as its row's `kept` asks
     turns = int(isinstance(target, dict)) * (abs(here.get('flip', 0.0)) + abs(here.get('roll', 0.0))) * seconds
     here = (here, dict(here, through=min(1.0, (now - route['at']) / max(seconds, 1e-12)),
-                       kappa=kept_up(round(turns, 3))))[int(turns > 0.0)]
+                       kappa=kept_up(round(turns, 3)) * here.get('kept', 1.0)))[int(turns > 0.0)]
     return plan['name'][row], here

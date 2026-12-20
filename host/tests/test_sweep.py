@@ -1,6 +1,6 @@
 """The rotorcraft's sweep past the spectator (`machine.aircraft.sweep`). The quad on its core and ideal
 rotors, the helicopter and the ornithopter in MuJoCo, each through its sweep and home; their
-routines on the airfield (`grounds.world`)."""
+routines on the airfield (`grounds.world`); a figure's thrust as its row keeps it."""
 import math
 import random
 import sys
@@ -134,8 +134,26 @@ def test_ornithopter_dive_and_governor(report):
                  not bad, str(bad))
 
 
+def test_a_figure_flies_on_the_thrust_its_row_keeps(report):
+    """A figure's row tells the share of the thrust that keeps its height through its turns (`kept`): the
+    route hands the law that share of `kept_up`, and the helicopter's law asks no thrust of a figure kept at 0."""
+    from machine.aircraft import aerobatics
+    from machine.aircraft.helicopter import Core, kit
+    card = tuple(('flip', dict(aerobatics.HOVER, flip=1.0, kept=kept), 1.0, 0.0, '') for kept in (1.0, 0.5, 0.0))
+    route = aerobatics.routine(card)
+    kappa = [aerobatics.fly(route, 0.5 + k, ())[1]['kappa'] for k in range(len(card))]
+    level = ((1.0, 0.0, 0.0), (0.0, 1.0, 0.0), (0.0, 0.0, 1.0))
+    asked = kit.stunt_step(Core(), 1.0, 0.0, 1.0, 0.0, 0.0, level, yaw=0.0, rate=0.0, acc_des=(0.0, 9.81, 0.0),
+                           dt=0.002, through=0.5, kappa=kappa[2])[2]
+    whole = aerobatics.kept_up(1.0)
+    report.check('a figure kept at 1, 0.5 and 0 is handed that share of the turn that keeps its height; at 0 no thrust',
+                 abs(kappa[0] - whole) < 1e-12 and abs(kappa[1] - 0.5 * whole) < 1e-12 and kappa[2] == 0.0
+                 and asked == 0.0, 'kappa %s, asked %.3f N' % ([round(k, 4) for k in kappa], asked))
+
+
 ROSTER = (test_the_quad_sweeps, test_the_helicopter_and_the_ornithopter_sweep,
-          test_the_routines_fly_the_airfield, test_ornithopter_dive_and_governor)
+          test_the_routines_fly_the_airfield, test_ornithopter_dive_and_governor,
+          test_a_figure_flies_on_the_thrust_its_row_keeps)
 
 
 def main(argv=None):
