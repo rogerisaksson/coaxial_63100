@@ -99,6 +99,12 @@ def _block_hop(g, gym, _command, _entry):
     return gaits.twist_with_rise(g, gym, ZERO_TWIST)
 
 
+def _leave(g):
+    """A rise said off a seat or a bed: the robot's errand its leave of the thing (`machine.way.leave`)."""
+    from machine.way import leave
+    g['_errand'] = leave.laid(g)
+
+
 def _commit_say(g, gym, command, entry):
     from machine.moves import clocked
     from machine.texts import maneuver
@@ -110,6 +116,7 @@ def _commit_say(g, gym, command, entry):
     (_noop, _drop_post_stunt)[name != 'hop'](g)
     (_noop, _bind_program)[name in clocked.BOUND](g, clocked.BOUND, name)
     gaits.heard_say(g, gym, maneuver.said(g, entry, command.get('at')))
+    (_noop, _leave)[name in se2.RISE_OF.values() and 'twist' not in command](g)
 
 
 _SAY_RUN = (_commit_say, _block_hop)
@@ -321,13 +328,19 @@ def _heard_full(g, gym, command, errand_step):
         (_noop, fn)[key in command](g, command)
 
 
-_HEARD_PATHS = (_heard_full, _heard_errand_twist)
+def _heard_kept(g, _gym, command, _errand_step):
+    g['_errand']['key'] = _tuple_twist(command['twist'])
+
+
+_HEARD_PATHS = (_heard_full, _heard_errand_twist, _heard_kept)
 
 
 def heard(g, gym, command):
     """Apply a validated worker command dict to the robot session state `g`."""
+    from machine.way import leave
     errand_step = bool(command.get('_errand_cmd'))
-    _HEARD_PATHS[errand_step and (len(command) == 2) and ('twist' in command)](g, gym, command, errand_step)
+    kept = (len(command) == 1) and ('twist' in command) and leave.holds(g, command['twist'])
+    _HEARD_PATHS[2 * kept + (errand_step and (len(command) == 2) and ('twist' in command))](g, gym, command, errand_step)
 
 
 def _write_floor(g, profile):

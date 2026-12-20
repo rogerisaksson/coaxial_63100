@@ -104,7 +104,9 @@ def on_rows():
     (`maneuver.standoff`), or where it stands along it going through -, then runs out through a door, else the
     stunt (findings/errands.md)."""
     from machine.law import modal, poise, se2, stride
+    from machine.way import leave
     return {
+        **leave.rows(nothing, to_face),
         'look': (((lambda c, er: c['seen'] is not None and float(c.g['t']) >= er.get('retry_at', 0.0)
                    and within(er['kind'], c['seen'], c.g, er.get('at')), 'plan', begun),
                   (lambda c, er: c['seen'] is not None and near(c['seen'], c.g, er['kind'], er.get('at')), 'done', at_hand),
@@ -268,7 +270,7 @@ def resting(g):
     (`worker.told_rest`): its dock's while the robot steps onto it and stands there (`place` once the preceding spin's
     brake has ended, and `done`), else None."""
     er = g.get('_errand')
-    on = er is not None and (er['phase'] == 'done'
+    on = er is not None and (er['phase'] in ('done', 'away')
                              or (er['phase'] == 'place' and _parts()[6].doing(g) not in ('turn', 'brake')))
     rest = _rest(er) if er and on else None
     if rest is None:

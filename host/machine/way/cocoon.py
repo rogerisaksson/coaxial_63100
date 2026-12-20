@@ -115,6 +115,24 @@ def _leaving(g, things):
     return _clear(things, (float(q[0]), float(q[2]))) <= se2.STOP_SPREAD_M
 
 
+def out(g, way, things=None):
+    """m along `way` (x, z, a unit) to where the robot, risen off a thing, stands a stop's spread clear of its things
+    (`_leaving` no more; `things`, else those it sees), no further than the room that way less such a spread; 0 or
+    less where it stands so, or sees nothing."""
+    things = (_seen(g) if physics.ROOM or g.get('eyes') else None) if things is None else things
+    if not things:
+        return 0.0
+    q = furniture.where(g)
+    need = se2.STOP_SPREAD_M + wayfinder.MARGIN - _clear(things, (float(q[0]), float(q[2])))
+    return min(need, _room(g, way, things) - se2.STOP_SPREAD_M)
+
+
+def fits(g, way, things=None):
+    """Whether the robot's walk's stop (`_stop` from `se2.WALK_SPEED`) fits the room along `way` (x, z, a unit) from
+    where it stands: a key that way is not refused (`refused`)."""
+    return _stop(se2.WALK_SPEED) < _room(g, way, things)
+
+
 def _deeper(o, d, half, off, pad=None):
     """Whether `d` at `o` inside `half` (or `half + pad`) steps closer to the unexpanded box or its nearer face."""
     np = _np()
@@ -173,9 +191,14 @@ def _vel_blocked(g):
 
 
 def _spin_blocked(g, wz, cut=False):
+    """Whether a key's spin toward `wz` carries the robot into a thing (`spun`): never on an errand."""
+    return not g.get('_errand') and spun(g, wz, cut)
+
+
+def spun(g, wz, cut=False):
     """Whether spinning in place toward `wz` carries its pelvis or already-encroaching body into a thing."""
     things = _seen(g)
-    if not (physics.ROOM or g.get('eyes')) or g.get('_errand') or not _has_hazards(g, things) or _rising(g):
+    if not (physics.ROOM or g.get('eyes')) or not _has_hazards(g, things) or _rising(g):
         return False
     q = furniture.where(g)
     free, own = _clear(things, (float(q[0]), float(q[2]))), _leaving(g, things)

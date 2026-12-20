@@ -318,14 +318,14 @@ def test_the_keys_drive_the_robot_risen_off_a_thing(report):
     import numpy as np
     from machine.law import melt, se2
     from machine.process import gaits
-    from machine.way import cocoon
+    from machine.way import cocoon, errand
     from machine.law import latent
     held = {'melt': 1.0, 'melt_was': 1.0, 'observer': {'gate': (0.0,)}, 'st': np.zeros(latent.THETA + 1)}
     held['st'][latent.BLEND], out, none = 0.4, np.ones(latent.OUT), np.zeros(5)
-    for _ in range(int(round(5.0 * 0.4 / 3e-3))):
+    for _ in range(int(round(0.4 / 3e-3)) + 1):
         melt.step(held, out, none, none, 3e-3)
     report.check("a melt whose share is told no more is let go whole over its row's blend, one held on its share stays",
-                 held['melt'] < 0.05 and melt.melted(0.6, 0.6, 0.6, 3e-3)[1] == 0.6, 'kept %.3f' % held['melt'])
+                 held['melt'] == 0.0 and melt.melted(0.6, 0.6, 0.6, 3e-3)[1] == 0.6, 'kept %.3f' % held['melt'])
     spun = {'active_entry': 'rise_chair', 't': 3.0, 'labels': [(1.0, 'rest'), (2.0, 'turn'), (62.0, 'rest')]}
     rising = {'active_entry': 'rise_chair', 't': 2.5, 'labels': [(1.0, 'thrust'), (2.0, 'stand'), (3.0, 'rest')]}
     report.check("a spin's own rest is not the rise's end; the rise's stand waits for its rest",
@@ -338,6 +338,25 @@ def test_the_keys_drive_the_robot_risen_off_a_thing(report):
                                                          (edge - 2.0 * se2.STOP_SPREAD_M, 'rise_chair'), (edge + 0.04, 'walk'))]
     report.check("risen off a chair it is the robot's own within its grown box and a stop's spread of it, no other's",
                  own == [True, True, False, False], str(own))
+    tab, st = np.zeros((1, latent.LERP + 1)), np.zeros(latent.THETA + 1)
+    tab[0, latent.AT], tab[0, latent.LERP], st[latent.T0], st[latent.BLEND] = 3.0, 0.4, 3.0, 0.4
+    kept = dict(rising, melt=0.5, tab=tab, st=st)
+    ends = [gaits.rise_until(kept), gaits.rise_until(dict(kept, t=3.1)), gaits.rise_until(dict(kept, t=3.1, melt=0.0))]
+    report.check("a rise whose legs' melt is kept ends its rest's blend and the melt's let-go on, not at its rest",
+                 np.allclose(ends, (3.6, 3.6, 0.0)), str(ends))
+    far = [cocoon.out(at(z, 'rise_chair'), (0.0, -1.0), chair) for z in (edge + 0.04, edge - 2.0 * se2.STOP_SPREAD_M)]
+    report.check("risen within its chair's box the robot's leave is out to a stop's spread clear of it, none once so",
+                 abs(far[0] - (0.04 + se2.STOP_SPREAD_M + cocoon.wayfinder.MARGIN)) < 1e-9 and far[1] <= 0.0
+                 and {'risen', 'away'} <= set(errand.on_rows()), str(far))
+    from machine.way import leave
+    led, key = {'_errand': {'kind': 'leave'}}, (se2.WALK_SPEED, 0.0, 0.0)
+    kept = [leave.holds(led, t) for t in (key, (0.0, 0.0, se2.YAW_RATE), None)] + [leave.holds({}, key)]
+    leave.over(led, {'key': key})
+    fit = [cocoon.fits(at(edge - 0.3, 'stand'), (0.0, w), chair) for w in (-1.0, 1.0)]
+    report.check("a way told through the robot's leave is kept and its cut key at the end; its turn is to where a walk fits",
+                 kept == [True, False, False, False] and led['_errand'] is None and led['_cocoon_cut']
+                 and led['_key_twist'] == key and fit == [True, False] and {'still', 'round'} <= set(errand.on_rows()),
+                 str((kept, fit)))
 
 
 ROSTER = [test_the_keys_that_move_the_robots_are_one_twist, test_the_pages_keys_drive_the_robot,

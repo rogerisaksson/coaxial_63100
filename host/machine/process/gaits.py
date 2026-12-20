@@ -12,6 +12,7 @@ import functools
 import math
 from machine.body import gait, peripherals
 from machine.process import sprung
+from machine.process.risen import in_stunt_transient, rise_until
 from machine.texts import ortho
 
 _SE2 = gait.table('se2')
@@ -40,30 +41,7 @@ def twist_with_rise(g, gym, tw, has_say=False):
 
 TURN_GAITS = ('turn_left', 'turn_right', 'spin_left', 'spin_right')
 TURN_ALL = TURN_GAITS + ('turn_back_left', 'turn_back_right')
-STUNT_TRANSIENT = ('approach', 'lower', 'seated_', 'sit_edge', 'recline', 'bed_rest_',
-                   'scoot', 'sit_up', 'swing_out', 'plant', 'lean', 'thrust',
-                   'kneel', 'tip', 'push_arms', 'half_kneel', 'cushion', 'descent',
-                   'crouch_load', 'propulsion', 'flight_tuck', 'seat_land', 'step_off', 'drop', 'absorb')
-_STUNT_EXACT = frozenset(p for p in STUNT_TRANSIENT if not p.endswith('_'))
-_STUNT_PREFIX = tuple(p if p.endswith('_') else p + '_' for p in STUNT_TRANSIENT)
 
-
-def rise_until(g):
-    """An active rise stunt's end (its `'rest'` row), 0.0 with none: the rest next after a row of the rise's own (a
-    spin after it ends on a rest 60 s on)."""
-    ae, rises, cur = g.get('active_entry'), _mods()[0].RISE_OF, sprung.doing(g)
-    if ae not in rises.values() or not (cur == 'stand' or cur in rises or cur in _STUNT_EXACT or cur.startswith(_STUNT_PREFIX)):
-        return 0.0
-    return min((w for w, n in g.get('labels', ()) if n == 'rest' and w > g['t']), default=0.0)
-
-
-def in_stunt_transient(g):
-    """Whether the robot is in a transient stunt phase or joint program (neither standing nor settled at
-    rest)."""
-    if g.get('played') is not None or rise_until(g) > g['t']:
-        return True
-    cur = sprung.doing(g)
-    return cur in _STUNT_EXACT or cur.startswith(_STUNT_PREFIX)
 #: The robot has halted after a stop's brake: slower than HALT_M_S along its way with both soles touching
 #: (`leap.TOUCH_N`); its stand is said then, or at the brake's doubled horizon unmet. Each sole at a quarter of the
 #: robot's weight instead waited out the horizon: stopped, it rests 43 N on one sole and 251 on the other.
