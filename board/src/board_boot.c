@@ -1,5 +1,6 @@
 /** board_boot.c - The image header, the DTCM handover slot, the way back to boot. */
 #include "board.h"
+#include "board/mem.h"
 #include "boot.h"
 #include "main.h"
 #include "modbus_map.h"
@@ -41,7 +42,8 @@ static struct
   uint32_t stay_at;
 } s;
 
-void Board_Early(void)
+/* Before .itcm is copied, nothing may call memcpy, laid in ITCM (MEM_OWN). */
+MEM_OWN void Board_Early(void)
 {
   /* misra-deviation(11.4): a linker symbol, .itcm's start */
   const uintptr_t start = (uintptr_t)_sitcm;

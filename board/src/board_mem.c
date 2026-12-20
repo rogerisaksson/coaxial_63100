@@ -9,8 +9,7 @@
 /* A word that may alias whatever it copies. */
 typedef uint32_t __attribute__((may_alias)) word_t;
 
-/* Not turned back into calls to themselves: a byte loop is GCC's memcpy. */
-#define MEM_OWN __attribute__((optimize("no-tree-loop-distribute-patterns")))
+/* Not turned back into calls to themselves: a byte loop is GCC's memcpy (MEM_OWN). */
 
 MEM_OWN void *memcpy(void *restrict dst, const void *restrict src, size_t n)
 {
