@@ -1,9 +1,19 @@
 """A POSIX terminal's keys under the kitty keyboard protocol (`terminal.ui.kitty`, `console.Keys`). Pressed,
 repeated and let go as VS Code's xterm.js tells them, the reader's keys as a tty types them."""
+import os
 import sys
+import time
 
+from tools import HOST
 from tools.dev.focus import chosen
+from tools.dev.fresh import OPEN
+from tools.dev.typed_at import Typed
 from views_kit import Report
+
+
+#: How long after the front page opened Q is pressed, s; its window; how long it may take to
+#: open and to leave, s; what is told of one that did not leave with 0, characters of its last words.
+QUITS, SIZE, OPEN_S, LEAVE_S, TAIL = (0.0, 0.3, 1.0, 2.5), (150, 44), 240, 60, 3000
 
 
 def test_the_protocol_reads_as_a_tty_types(report):
@@ -115,7 +125,25 @@ def test_a_tty_is_told_the_protocol_and_given_it_back(report):
     report.check('a key the terminal tells pressed is held', held, repr(text[-120:]))
 
 
+def test_the_front_page_is_left_whole(report):
+    """The terminal on a terminal of its own, its front page open and Q pressed QUITS s after: it leaves with 0, whatever
+    runs beside it then - its machines compiling, its thumbnails drawn, its board sought - each time."""
+    env, left = dict(os.environ, PYTHONFAULTHANDLER='1'), []
+    for wait in QUITS:
+        run = Typed((sys.executable, '-X', 'utf8', '-m', 'terminal', '--simulated'), HOST, SIZE, env)
+        try:
+            opened = run.until((OPEN,), OPEN_S)
+            time.sleep(wait)
+            run.type('q')
+            code = run.ended(LEAVE_S)
+            left.append((wait, bool(opened), code, '' if code == 0 else run.shown()[-TAIL:]))
+        finally:
+            run.close()
+    report.check('Q leaves the front page with 0, soon or late', all(opened and code == 0 for _w, opened, code, _t in left), left)
+
+
 ROSTER = (
+    test_the_front_page_is_left_whole,
     test_the_protocol_reads_as_a_tty_types,
     test_held_keys_are_the_ones_pressed,
     test_a_tty_is_told_the_protocol_and_given_it_back,

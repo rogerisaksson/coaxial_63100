@@ -14,18 +14,7 @@ function Test-Setup {
         Write-Item 'serial ports' 'note' 'no COM port - is the ST-Link plugged in?'
     }
 
-    # Not Get-Tool: cube-cmake is only on PATH after env.ps1 has run, and this
-    # script deliberately does not touch PATH.
-    $cmake = $null
-    $ext = Get-ChildItem (Join-Path $env:USERPROFILE '.vscode\extensions') -Directory `
-                         -Filter 'stmicroelectronics.stm32cube-ide-build-cmake-*' `
-                         -ErrorAction SilentlyContinue |
-           Sort-Object Name -Descending | Select-Object -First 1
-    if ($null -ne $ext) {
-        $candidate = Join-Path $ext.FullName 'resources\cube-cmake\win32\x86_64\cube-cmake.exe'
-        if (Test-Path $candidate) { $cmake = $candidate }
-    }
-    if ($null -eq $cmake) { $cmake = Get-Tool 'cube-cmake' }
+    $cmake = Find-CubeCmake
     if ($null -eq $cmake) {
         Write-Item 'cube-cmake' 'note' 'none in the VS Code extension here - cmake builds the images'
     } else {

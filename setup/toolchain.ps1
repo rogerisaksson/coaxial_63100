@@ -215,6 +215,7 @@ function Install-VsCodeExtensions {
     }
 
     Install-Bundles -Absent $Absent
+    Install-ProjectBundles
 }
 
 function Install-Bundles {
@@ -274,6 +275,53 @@ function Install-Bundles {
             Write-Item $name 'failed' "cube exit $LASTEXITCODE"
             Add-Todo "cube bundle install --yes $name   (failed once already)"
         }
+    }
+}
+
+function Find-CubeCmake {
+    <#
+  cube-cmake, the editor extension's: it builds with the bundles the project pins. $null where the extension
+        carries none for this processor; cmake builds then.
+#>
+    $ext = Get-ChildItem (Join-Path $env:USERPROFILE '.vscode\extensions') -Directory `
+                         -Filter 'stmicroelectronics.stm32cube-ide-build-cmake-*' -ErrorAction SilentlyContinue |
+           Sort-Object Name -Descending | Select-Object -First 1
+    if ($null -ne $ext) {
+        $exe = Join-Path $ext.FullName 'resources\cube-cmake\win32\x86_64\cube-cmake.exe'
+        if (Test-Path $exe) { return $exe }
+    }
+    return (Get-Tool 'cube-cmake')
+}
+
+function Install-ProjectBundles {
+    <#
+  The bundles at the versions the project pins (.settings/bundles-lock.store.json), which cube-cmake builds with
+        and warns of in every build where one is not here.
+#>
+    if ($null -eq (Find-CubeCmake)) { return }
+    $lock = Get-Content (Join-Path $Root '.settings\bundles-lock.store.json') -Raw | ConvertFrom-Json
+    $pinned = @($lock.resolved | Where-Object { $_.platform -in 'x86_64-windows', 'all' })
+    $lacks = { @($pinned | Where-Object { -not (Test-Path (Join-Path $BundleRoot "$($_.name)\$($_.version)")) } |
+                 ForEach-Object { "$($_.name) $($_.version)" }) }
+    $absent = & $lacks
+    if ($absent.Count -eq 0) {
+        Write-Item 'project bundles' 'ok' "$($pinned.Count) at the versions .settings pins"
+        return
+    }
+    Write-Item 'project bundles' 'missing' ($absent -join ', ')
+    $cube = Find-Cube
+    if (($null -eq $cube) -or -not (Confirm-Step 'cube bundle install --project ?  (the versions .settings pins)')) {
+        Add-Todo 'cube bundle install --yes --project   (in the checkout)'
+        return
+    }
+    Push-Location $Root
+    try { & $cube bundle install --yes --project } finally { Pop-Location }
+    $absent = & $lacks
+    if ($absent.Count -eq 0) {
+        Write-Item 'project bundles' 'done' "$($pinned.Count) at the versions .settings pins"
+    } else {
+        Write-Item 'project bundles' 'failed' ($absent -join ', ')
+        Add-Todo 'cube bundle install --yes --project   (in the checkout; failed once already)'
     }
 }
 
