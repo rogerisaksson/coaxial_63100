@@ -129,7 +129,7 @@ def test_the_runner_here_is_gate_yml_s(report):
 def test_the_gate_builds_the_robots_c_for_its_target(report):
     """gate.yml's host job names the robot's cores' target (COAXIAL_ISA), one of `build.TARGETS`, its flags those
     `native` gives under it, nothing contracted; a name none of them refused; unset, this host's own
-    (-march=native). And the probe (isa.c) says of this processor what numpy finds where nothing disables its
+    (or a target's). And the probe (isa.c) says of this processor what numpy finds where nothing disables its
     sets: AVX on x86-64-v2, AVX2 as x86-64-v3."""
     from tools.cores import build
     from tools.dev import linux
@@ -158,8 +158,9 @@ def test_the_gate_builds_the_robots_c_for_its_target(report):
     report.check("the gate's target one of the robot's targets, its flags given under it, nothing contracted",
                  isa in build.TARGETS and given in (None, ('-ffp-contract=off',) + build.TARGETS[isa]),
                  '%s: %s' % (isa, given))
+    its = own[1:] in build.TARGETS.values() or all(f.endswith('=native') for f in own[1:])
     report.check('a name none of the robot\'s targets refused; unset, this host\'s own', refused
-                 and own[0] == '-ffp-contract=off' and all(flag.endswith('=native') for flag in own[1:]), str(own))
+                 and own[0] == '-ffp-contract=off' and its, str(own))
 
 
 def test_the_gate_s_parts_cover_its_suites(report):
