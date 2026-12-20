@@ -30,7 +30,7 @@ LAYERS = (
     ('terminal', 'trunk', 'What the user sees and presses: the front page, the live views, their drawings, '
                           'the launchers.',
      ('host/terminal/', 'host/coaxial/draw/', 'host/coaxial/graphics/', 'terminal/', 'render/',
-      'system_terminal.ps1', 'system_terminal.sh')),
+      'system_terminal.')),
     ('agents', 'trunk', "What speaks for the user: the local model's runner, the MCP server, the board's "
                         'chat, the test plan.',
      ('host/coaxial_ollama/', 'host/coaxial_mcp/', 'host/board_chat', 'host/testline/')),
