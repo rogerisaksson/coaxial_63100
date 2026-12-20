@@ -169,9 +169,12 @@ class _Tally:
 def _hosted(args, suites, pool):
     """Where the run goes - this host, or the containers of `pool` -, measured and told with the tree and the part."""
     if pool is None:
-        args.batons = args.jobs         # untold, as many as the width may be set to as the relay runs (focus.relay)
-        args.host = machine_detector.host(args.jobs)
+        told = args.jobs
+        args.host = machine_detector.host(told)
         args.jobs = args.host['width']
+        # untold, as many as the width may be set to as the relay runs (focus.relay); a runner's, the width it does most
+        # work at: let in past it by what is busy, an EPYC 7763's two threads more ran each job at half its pace
+        args.batons = told or (args.jobs if background.runner() else None)
     else:
         args.host = pool.host
         args.jobs = pool.width
