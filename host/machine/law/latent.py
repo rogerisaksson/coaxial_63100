@@ -148,7 +148,8 @@ def bucketed(tab, buf):
 
 
 def _shaped(st, u):
-    """(its share of the way, its slope, its bend) of the blend's shape (SHAPE) at `u`."""
+    """(its share of the way, its slope, its bend) of the blend's shape (SHAPE) at `u`:
+    known(a quintic and its first two derivatives)."""
     c1, c2, c3, c4, c5 = st[SHAPE]
     return (u * (c1 + u * (c2 + u * (c3 + u * (c4 + u * c5)))),
             c1 + u * (2.0 * c2 + u * (3.0 * c3 + u * (4.0 * c4 + u * (5.0 * c5)))),

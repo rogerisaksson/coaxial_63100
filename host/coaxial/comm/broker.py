@@ -25,6 +25,12 @@ from machine.rig import links
 #: on the way out.
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))   # host/
 WHERE = os.path.join(ROOT, 'tools', '.session.addr')
+#: The script that serves a port, in host/tools/target.
+SERVED_BY = 'session.py'
+#: Between two drains of a board that had nothing, s.
+IDLE_S = 0.002
+#: Between two looks at a broker that comes up or goes down, and before a board that gave no reply is asked again, s.
+LOOK_S = 0.05
 
 
 class _Handler(socketserver.StreamRequestHandler):
@@ -342,7 +348,7 @@ def _stream_loop(served, fanout, unit, stop):
 
     payload = bytes([protocol.DEVICE_DAQ, 4, 0])
     stride = fanout.stride
-    idle = 0.002
+    idle = IDLE_S
     while not stop.is_set():
         try:
             with served.lock:
@@ -352,7 +358,7 @@ def _stream_loop(served, fanout, unit, stop):
         except errors.LINK_FAULTS:
             # A quiet board is not a reason to stop streaming: the task may be
             # between configurations, and the next turn asks again.
-            stop.wait(0.05)
+            stop.wait(LOOK_S)
             continue
         got = reply[0] if reply else 0
         if got:
@@ -403,7 +409,7 @@ def stand_down(address=(HOST, PORT), wait=5.0):
         if probe is None:
             return True
         probe.close()
-        time.sleep(0.05)
+        time.sleep(LOOK_S)
     return False
 
 
@@ -438,7 +444,7 @@ def detach_daemon(proc):
 def spawn(port, baud=links.BAUD, wait=8.0):
     """Start a broker for `port` in its own process. True if it came up."""
 
-    script = os.path.join(ROOT, 'tools', 'target', 'session.py')
+    script = os.path.join(ROOT, 'tools', 'target', SERVED_BY)
     try:
         proc = subprocess.Popen(
             [sys.executable, script, '--port', port, '--baud', str(baud)],
@@ -460,7 +466,7 @@ def spawn(port, baud=links.BAUD, wait=8.0):
             if proc.poll() is not None:
                 proc.wait()
                 return False
-            time.sleep(0.05)
+            time.sleep(LOOK_S)
     except BaseException:
         _stopped(proc)
         raise

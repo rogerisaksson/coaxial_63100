@@ -201,7 +201,8 @@ def _geom(name, half, at, kg, grip='', textured=False, shape='box'):
 
 def _loose(textured, free=True):
     """The room's loose things (`loose`), each a free body on the floor its feet's grip alone holds, where they
-    stood welded to the world: the chair and the low chair, the stool, the table, the bed, the lamp."""
+    stood welded to the world: the chair and the low chair, the stool, the table, the bed, the lamp -
+    known(form: their legs, backs and posts, half sizes and places in each one's body, m)."""
     def legs(name, high, across, along, kg):
         return [g for dx in (-1.0, 1.0) for dz in (-1.0, 1.0) for g in (
             _geom('%s_%d_%d' % (name, dx > 0, dz > 0), (0.02, (high - FOOT_R) / 2.0, 0.02),

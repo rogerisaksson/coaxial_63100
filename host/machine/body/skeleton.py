@@ -103,6 +103,7 @@ def gimbal(stage):
     roll's bearings; 'hip_roll' the cradle, a band round the L, its trunnions in the bearings."""
     r, half, z = BEARING
     if stage == 'hip_roll':
+        # known(form: the trunnions, a radius 2 mm under their bearings', m)
         return ([((0.0, 0.0, s * BAND[0]), (0.0, 0.0, s * (z + half)), r - 0.002)
                  for s in (1.0, -1.0)], [((0.0, 0.0, 0.0), 'x', BAND[0], BAND[1])])
     thigh = next(s for s in SEGMENTS if s[0] == 'left_thigh')
@@ -165,8 +166,9 @@ def collars(side, seg):
         # A collar a millimetre short of the motor's and gearbox's seam: the knee's two turn;
         # a mounted drum where its mount puts it along the axis (the hip's 15 mm in).
         where = drives.mount(side + joint)
+        # known(form: a collar half a millimetre off the seam and short at each end, m)
         at = s * (at + (0.0005 if part == 'gear' else -0.0005)) + (where[1][0] if where else 0.0)
-        out.append(((at, y, 0.0), r + COLLAR_M, length / 2.0 - 0.0005))
+        out.append(((at, y, 0.0), r + COLLAR_M, length / 2.0 - 0.0005))                # known(form: its half length, m)
     return out
 
 
@@ -237,8 +239,8 @@ def bodies():
         apart = math.hypot(pivot[0] - x, pivot[1] - y)
         r = apart / (1.0 + linkage.GEARS[drives.kind(joint)])
         out.append((joint + '_spurs', rides, [
-            _geom('cylinder', r, *_along((x, y, face), AXES['z'], 0.004)),
-            _geom('cylinder', apart - r, *_along((pivot[0], pivot[1], face), AXES['z'], 0.004))]))
+            _geom('cylinder', r, *_along((x, y, face), AXES['z'], 0.004)),             # known(form: a spur pair's pinion, 4 mm each way, m)
+            _geom('cylinder', apart - r, *_along((pivot[0], pivot[1], face), AXES['z'], 0.004))]))    # known(form: its wheel)
     for side in ('left_', 'right_'):
         s = 1.0 if side == 'left_' else -1.0
         for stage in ('hip_yaw', 'hip_roll'):

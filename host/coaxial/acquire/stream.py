@@ -9,6 +9,9 @@ from coaxial.acquire.record import build
 from coaxial.comm.hostclock import clock_of
 from coaxial.errors import CrcError, NoReplyError, RigError
 
+#: How long a burst may take where its caller says nothing, s.
+CAPTURE_S = 30.0
+
 
 class TaskStream:
 
@@ -50,7 +53,7 @@ class TaskStream:
         """One burst at the loop's full rate, then read it out. Single shot."""
         digital = kw.pop('digital', True)
         records = kw.pop('records', None)
-        timeout = kw.pop('timeout', 30.0)
+        timeout = kw.pop('timeout', CAPTURE_S)
         sample_time = kw.pop('sample_time', 0)
         if kw:
             raise TypeError('capture() got %s' % ', '.join(sorted(kw)))

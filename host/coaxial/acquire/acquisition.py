@@ -5,6 +5,9 @@ from abc import ABC, abstractmethod
 from coaxial.comm.hostclock import clock_of
 from machine.rig.roles import Stream
 
+#: Between two looks at whether a timed burst has ended, s.
+LOOK_S = 0.005
+
 
 class Acquisition(Stream, ABC):
 
@@ -50,7 +53,7 @@ class Acquisition(Stream, ABC):
         began = clock.now()
         self.start()
         while clock.now() - began < timeout and not self.state()['done']:
-            time.sleep(0.005)
+            time.sleep(LOOK_S)
         span = clock.now() - began
         state = self.state()
         self.stop()

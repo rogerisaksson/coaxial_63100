@@ -74,6 +74,11 @@ WINDING_STATOR_SHARE, WINDING_STATOR_MIN_K_W = _TH['winding_stator_share'], _TH[
 #: WORST_SHIFT.
 GATES_ON, SHORTED, WORST_SHIFT = 0x1, 0x2, 4
 
+#: Halvings of the bracket a drive's held current is sought in: to a double's digits.
+HALVINGS = 50
+#: A board's cooling's step where its caller says none, s.
+BOARD_STEP_S = 0.02
+
 
 class Heat:
 
@@ -96,7 +101,7 @@ class Heat:
         self.cloth_air = [float(d[8]) if len(d) > 8 else CLOTH_AIR_DEFAULT for d in drives_spec]
         self.ratio = [float(d[9]) if len(d) > 9 else drives.RATIO for d in drives_spec]
         lam_j_k = [float(d[10]) if len(d) > 10 else LAMINATE_J_K for d in drives_spec]
-        house_w = [float(d[11]) if len(d) > 11 else HOUSEKEEPING_W for d in drives_spec]
+        house_w = [float(d[11]) if len(d) > 11 else HOUSEKEEPING_W for d in drives_spec]         # known(form: a drive's row, its twelfth value)
         sw_j_k = [float(d[12]) if len(d) > 12 else SWITCH_J_K for d in drives_spec]
         self.capacity = [(sw_c, l_c, s_c, w_c)
                          for sw_c, l_c, s_c, w_c in zip(sw_j_k, lam_j_k, self.stator_j_k, self.winding_j_k)]
@@ -273,7 +278,7 @@ def held(joint, volts=None):
         return max(((t - AMBIENT_C) / (top - AMBIENT_C), name)
                    for t, top, name in zip(nodes, ceiling_c, NODES))
     lo, hi = 0.0, drives.peak(joint) * 4.0
-    for _ in range(50):
+    for _ in range(HALVINGS):
         mid = 0.5 * (lo + hi)
         lo, hi = (mid, hi) if spent(mid)[0] < THROTTLE_AT else (lo, mid)
     return lo, spent(hi)[1]
@@ -368,7 +373,7 @@ def step_cooling(state, switch_watts, shunt_watts, dt, airspeed_m_s=0.0, cooling
     return state
 
 
-def step_board_cooling(state, amps, volts=None, dt=0.02, airspeed_m_s=0.0, cooling=None,
+def step_board_cooling(state, amps, volts=None, dt=BOARD_STEP_S, airspeed_m_s=0.0, cooling=None,
                        switching=True):
     """Step a 63100 board's finned aluminium heatsink and fan at `amps` A and `volts` V."""
     sq = float(amps) ** 2

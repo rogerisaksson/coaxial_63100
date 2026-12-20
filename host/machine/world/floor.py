@@ -56,6 +56,21 @@ SNOW_HALF, SNOW_FRICTION = (0.60, 0.03, 1.25), 0.35
 #: the ice onto the floor and walked on its friction, 1.0 where 0.02.
 SLIP_TOP_M, ICE_TOP_M, SNOW_TOP_M = 0.005, 0.005, 0.04
 
+#: How far ahead of the robot's ankles a scenario's prop stands where its caller asks for no distance, m: AHEAD_M's are
+#: told by it and take their own - the slip and the sill, the hole, the rug.
+AHEAD_M = 1.2
+EDGE_AHEAD_M, HOLE_AHEAD_M, RUG_AHEAD_M = 0.35, 0.55, 0.20
+#: The others' distances, m: a flight's first riser, the chairs, a chair faced from its front, the bed, a mattress on the
+#: floor, the wall and the tree on the robot's way.
+STAIRS_AHEAD_M, CHAIR_AHEAD_M, CHAIR_FACED_M, BED_AHEAD_M, MATTRESS_AHEAD_M = 0.30, 0.88, 0.40, 1.8, 0.6
+WALL_AHEAD_M, TREE_AHEAD_M = 1.10, 0.55
+#: A mattress laid on the floor: its top over it, m; the one the robot stands on, its middle behind the ankles, m.
+MATTRESS_TOP_M, MATTRESS_UNDER_M = 0.004, -0.20
+#: The lodge's spruce: its x and how far past the deck's end, m.
+SPRUCE_X, SPRUCE_PAST_M = -1.6, 3.4
+#: Where a prop off the way is parked under the floor, m; the pit's room past the board's farthest edge, m.
+PARKED_Y, PIT_ROOM_M = -5.0, 0.02
+
 SCENARIOS = (
     'flat', 'lodge', 'chair', 'chair_low', 'bed', 'mattress', 'slope', 'slope_down', 'cross_slope',
     'stairs', 'stairs_down', 'stairs_take', 'ice', 'snow', 'asphalt', 'slip', 'obstacle', 'wall', 'tree',
@@ -80,9 +95,10 @@ def flight(top=TOP_M, rise=RISE_M, run=RUN_M):
 def told_stairs(rise=RISE_M, run=RUN_M):
     """The stairs told (`worker.told_floor`): level to the first riser 0.30 m on (`events`), STEPS
     treads of `run` at `rise`, the landing TOP_M long."""
-    pts = [(-2.0, 0.0), (0.30, 0.0)]
+    pts = [(-2.0, 0.0), (STAIRS_AHEAD_M, 0.0)]
     for k in range(STEPS):
-        pts += [(0.30 + k * run, (k + 1) * rise), (0.30 + (k + 1) * run + TOP_M * (k == STEPS - 1), (k + 1) * rise)]
+        pts += [(STAIRS_AHEAD_M + k * run, (k + 1) * rise),
+                (STAIRS_AHEAD_M + (k + 1) * run + TOP_M * (k == STEPS - 1), (k + 1) * rise)]
     return pts
 
 
@@ -161,7 +177,7 @@ def ground(contacts, give, torsion):
             BED_MATTRESS + (BED_MATTRESS_H - BED_MATTRESS[1], FOAM, contacts,
                             core('bed_core', BED_MATTRESS, BED_MATTRESS_H - BED_MATTRESS[1], contacts))
             + BED_FRAME + (BED_FRAME[1], contacts)
-            + (BED_FRAME[0], BED_MATTRESS_H + 0.25, BED_MATTRESS[2] + 0.03, contacts)),
+            + (BED_FRAME[0], BED_MATTRESS_H + 0.25, BED_MATTRESS[2] + 0.03, contacts)),           # known(form: the headboard, m)
         '<body name="slope_ramp" mocap="true" pos="0 -5 0">'
         '<geom name="slope_ramp" type="box" size="%g %g %g"%s/></body>' % (SLOPE_HALF + (contacts,)),
         '<body name="slope_top" mocap="true" pos="0 -5 0">'
@@ -208,7 +224,7 @@ def park(world):
     world.hole_x = 0.0
     for name in ('sill', 'slip', 'brick_left', 'brick_right', 'board_base', 'wall', 'tree',
                  'chair', 'chair_low', 'prop_bed', 'slope_ramp', 'slope_top', 'ice', 'snow'):
-        mocap(world, name, (0.0, -5.0, 0.0))
+        mocap(world, name, (0.0, PARKED_Y, 0.0))
     for name, _half, _at in flight():
         mocap(world, name, (0.0, -2.0, 0.0))
     lay_rug(world, (0.0, PARKED_M))
@@ -272,7 +288,7 @@ _SIMPLE_PROPS = {
     'sill': ('sill', 0.0, 0.0), 'slip': ('slip', 0.0, 0.0), 'chair': ('chair', 0.0, 0.0),
     'wall': ('wall', 1.2, 0.0), 'tree': ('tree', 1.5, 0.0),
     'bed': ('prop_bed', 0.0, 0.0), 'prop_bed': ('prop_bed', 0.0, 0.0),
-    'mattress': ('prop_bed', 0.004 - BED_MATTRESS_H, 0.0),
+    'mattress': ('prop_bed', MATTRESS_TOP_M - BED_MATTRESS_H, 0.0),
     'asphalt': ('slope_top', 0.002 - SLOPE_TOP_HALF[1], SLOPE_TOP_HALF[2]),
     'ice': ('ice', ICE_TOP_M - ICE_HALF[1], ICE_HALF[2]),
     'snow': ('snow', SNOW_TOP_M - SNOW_HALF[1], SNOW_HALF[2]),
@@ -310,7 +326,7 @@ def place(world, kind, z, x=0.0, heading=0.0, top=None, rise=RISE_M, run=RUN_M):
             mocap(world, name, _on(at, heading, dx, -(k + 1) * RISE_M - half[1], dz), heading)
         return
     if kind == 'board':
-        gap = max(BOARD[0], BOARD[2]) + 0.02
+        gap = max(BOARD[0], BOARD[2]) + PIT_ROOM_M
         slab(world, at[1] - gap, at[1] + gap)
         world.hole_x = at[0]
         mocap(world, 'board_base', (at[0], -HOLE_M, at[1]), heading)
@@ -337,7 +353,7 @@ def _edge_behind(world):
     world.data.qpos[1] += RISE_M
 
 
-def scenario(world, name, z=1.2, x=0.0):
+def scenario(world, name, z=AHEAD_M, x=0.0):
     park(world)
     if name in ('flat', 'clear', 'none'):
         return
@@ -349,38 +365,38 @@ def scenario(world, name, z=1.2, x=0.0):
             place(world, 'stairs_down', z=room.DECK_TO, x=room.STAIR_X, top=UPPER_M),
             mocap(world, 'snow', (room.STAIR_X, low + SNOW_TOP_M - SNOW_HALF[1],
                                   room.DECK_TO + STEPS * RUN_M + SNOW_HALF[2])),
-            mocap(world, 'tree', (-1.6, low + 1.5, room.DECK_TO + 3.4)),
+            mocap(world, 'tree', (SPRUCE_X, low + 1.5, room.DECK_TO + SPRUCE_PAST_M)),
             place(world, 'rug', z=1.5, x=0.0), place(world, 'sill', z=room.TO, x=room.STAIR_X)),
-        'chair': lambda: place(world, 'chair', z=0.88, x=x),
+        'chair': lambda: place(world, 'chair', z=CHAIR_AHEAD_M, x=x),
         'chair_behind': lambda: mocap(world, 'chair', (0.0, 0.0, behind('sit_chair', CHAIR_SEAT[2])), math.pi),
-        'chair_low': lambda: place(world, 'chair_low', z=0.88, x=x),
+        'chair_low': lambda: place(world, 'chair_low', z=CHAIR_AHEAD_M, x=x),
         'chair_low_behind': lambda: mocap(world, 'chair_low', (0.0, 0.0, behind('sit_chair', CHAIR_SEAT[2])), math.pi),
-        'chair_ahead': lambda: mocap(world, 'chair', (0.0, 0.0, 0.40), math.pi),
+        'chair_ahead': lambda: mocap(world, 'chair', (0.0, 0.0, CHAIR_FACED_M), math.pi),
         'on_chair': lambda: _on_chair(world),
         'edge_behind': lambda: _edge_behind(world),
-        'bed': lambda: place(world, 'bed', z=1.8, x=x),
+        'bed': lambda: place(world, 'bed', z=BED_AHEAD_M, x=x),
         'bed_behind': lambda: mocap(world, 'prop_bed', (0.0, 0.0, behind('lie_bed', BED_MATTRESS[0])), math.pi / 2.0),
         'bed_foot_behind': lambda: mocap(world, 'prop_bed', (0.0, 0.0, behind('lie_bed', BED_MATTRESS[2])), math.pi),
-        'mattress': lambda: place(world, 'mattress', z=0.6, x=x),
-        'mattress_under': lambda: mocap(world, 'prop_bed', (0.0, 0.004 - BED_MATTRESS_H, -0.20), 0.0),
+        'mattress': lambda: place(world, 'mattress', z=MATTRESS_AHEAD_M, x=x),
+        'mattress_under': lambda: mocap(world, 'prop_bed', (0.0, MATTRESS_TOP_M - BED_MATTRESS_H, MATTRESS_UNDER_M), 0.0),
         'slope': lambda: place(world, 'slope', z=0.25, x=x, top=UPPER_M),
         'slope_down': lambda: place(world, 'slope_down', z=0.25, x=x),
         'cross_slope': lambda: place(world, 'cross_slope', z=0.25, x=x),
-        'stairs': lambda: place(world, 'stairs', z=0.30, x=x, top=UPPER_M),
-        'stairs_down': lambda: place(world, 'stairs_down', z=0.30, x=x, top=UPPER_M),
-        'stairs_take': lambda: place(world, 'stairs', z=0.30, x=x, top=UPPER_M, rise=TAKE_RISE_M, run=TAKE_RUN_M),
+        'stairs': lambda: place(world, 'stairs', z=STAIRS_AHEAD_M, x=x, top=UPPER_M),
+        'stairs_down': lambda: place(world, 'stairs_down', z=STAIRS_AHEAD_M, x=x, top=UPPER_M),
+        'stairs_take': lambda: place(world, 'stairs', z=STAIRS_AHEAD_M, x=x, top=UPPER_M, rise=TAKE_RISE_M, run=TAKE_RUN_M),
         'ice': lambda: place(world, 'ice', z=OFF_TOES_M, x=x),
         'snow': lambda: place(world, 'snow', z=OFF_TOES_M, x=x),
         'asphalt': lambda: place(world, 'asphalt', z=OFF_TOES_M, x=x),
-        'slip': lambda: place(world, 'slip', z=0.35 if z == 1.2 else z, x=x),
+        'slip': lambda: place(world, 'slip', z=EDGE_AHEAD_M if z == AHEAD_M else z, x=x),
         'wall': lambda: place(world, 'wall', z=0.50, x=x),
         'tree': lambda: place(world, 'tree', z=0.50, x=x),
-        'obstacle': lambda: (place(world, 'wall', z=1.10, x=x), place(world, 'tree', z=0.55, x=x + 0.25)),
-        'obstacles': lambda: (place(world, 'wall', z=1.10, x=x), place(world, 'tree', z=0.55, x=x + 0.25)),
-        'urban': lambda: (place(world, 'wall', z=1.10, x=x), place(world, 'tree', z=0.55, x=x + 0.25)),
-        'sill': lambda: place(world, 'sill', z=0.35 if z == 1.2 else z, x=x),
-        'hole': lambda: place(world, 'hole', z=0.55 if z == 1.2 else z, x=x),
-        'rug': lambda: place(world, 'rug', z=0.20 if z == 1.2 else z, x=x),
+        'obstacle': lambda: (place(world, 'wall', z=WALL_AHEAD_M, x=x), place(world, 'tree', z=TREE_AHEAD_M, x=x + 0.25)),
+        'obstacles': lambda: (place(world, 'wall', z=WALL_AHEAD_M, x=x), place(world, 'tree', z=TREE_AHEAD_M, x=x + 0.25)),
+        'urban': lambda: (place(world, 'wall', z=WALL_AHEAD_M, x=x), place(world, 'tree', z=TREE_AHEAD_M, x=x + 0.25)),
+        'sill': lambda: place(world, 'sill', z=EDGE_AHEAD_M if z == AHEAD_M else z, x=x),
+        'hole': lambda: place(world, 'hole', z=HOLE_AHEAD_M if z == AHEAD_M else z, x=x),
+        'rug': lambda: place(world, 'rug', z=RUG_AHEAD_M if z == AHEAD_M else z, x=x),
     }
     if name in cases:
         cases[name]()

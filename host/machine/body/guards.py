@@ -257,7 +257,7 @@ def _hoop(s, hoop, skin, hard, slim=1.0, behind=0.0):
         way = (s * cosine, 0.0, sine)
         r = max(_reach(y, way, skin, hard, slim, behind), 0.0) + SKIN_M - THICK_M - CLIP_M - HOOP_M[0] / 2.0
         return tuple(r * v + (y if k == 1 else 0.0) for k, v in enumerate(way))
-    path = [at(a0 + (a1 - a0) * k / 16.0) for k in range(17)]
+    path = [at(a0 + (a1 - a0) * k / 16.0) for k in range(17)]                  # known(form: a hoop in 16 chords)
     legs = [(end, (0.0, y, 0.0)) for end in (path[0], path[-1])]
     out = []
     for p, q in list(zip(path, path[1:])) + legs:
@@ -280,7 +280,7 @@ def tubes(seg):
     if limb in LONG:
         return skeleton.runs(limb, -1.0 if side == 'right' else 1.0)
     return [shape[1:] for frame, shape in skeleton.trunk() if frame == seg and shape[0] == 'tube'] or [
-        ((0.0, 0.0, 0.0), (0.0, 0.38, 0.0), 0.0)]
+        ((0.0, 0.0, 0.0), (0.0, 0.38, 0.0), 0.0)]                                # known(form: the torso's axis, m)
 
 
 def _lay(seg):

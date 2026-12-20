@@ -8,6 +8,8 @@ from coaxial.comm.hostclock import clock_of
 from coaxial.devices import angle as angle_scaling
 from coaxial.errors import RigError
 
+#: What a run's frame is built by where nothing is asked: `cudf`, else pandas.
+FRAMES = 'COAXIAL_DF'
 
 #: What the board measures besides ADC channels and pins, in wire order: a
 #: row's index is its bit in daq op 1's sensor mask (MINOR 7); older firmware
@@ -97,7 +99,7 @@ class Task:
     def frame(self, records, index='time', scaled=False, gpu=False):
         """A run as a DataFrame (`cudf` when `gpu` or `COAXIAL_DF=cudf`, else `pandas`)."""
         lib = None
-        if gpu or os.environ.get('COAXIAL_DF', '').lower() == 'cudf':
+        if gpu or os.environ.get(FRAMES, '').lower() == 'cudf':
             try:
                 import importlib
                 lib = importlib.import_module('cudf')

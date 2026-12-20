@@ -20,6 +20,9 @@ import numpy as np
 
 from machine import libm
 
+#: The least squared length a capsule's axis is divided by, m^2: one of no length is a disc.
+POINT_M2 = 1e-30
+
 
 def loop(fz, zdot, dt):
     """(J into the substrate as it is pressed down, J back as it rises, their ratio) of normal force `fz` (..., n) N
@@ -56,7 +59,7 @@ def footprint(a, b, r, step):
     x, y = np.meshgrid(np.arange(lo[0], hi[0], step), np.arange(lo[1], hi[1], step))
     p = np.stack([x.ravel(), y.ravel()], axis=1)[:, None, :]
     ab = b - a
-    t = np.clip(((p - a) * ab).sum(axis=2) / np.maximum((ab * ab).sum(axis=1), 1e-30), 0.0, 1.0)
+    t = np.clip(((p - a) * ab).sum(axis=2) / np.maximum((ab * ab).sum(axis=1), POINT_M2), 0.0, 1.0)
     near = np.linalg.norm(p - a - t[:, :, None] * ab, axis=2)
     return (near <= r).any(axis=1).sum() * step * step
 

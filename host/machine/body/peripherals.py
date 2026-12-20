@@ -412,9 +412,13 @@ def _build_mujoco() -> dict[str, Any]:
     }
 
 
+#: The servos' table beside this file, one of the plant's sources.
+SERVOS = 'servos.py'
+
+
 def mujoco() -> dict[str, Any]:
     """Compiled MuJoCo dynamic-system plant, actuator, gearbox, contact, stiction and hose configuration."""
     here = os.path.dirname(__file__)
     srcs = mechatronics.body_sources() + (__file__, _c.__file__, _compile.__file__,
-                                          os.path.join(here, 'servos.py'), _HEAT)
+                                          os.path.join(here, SERVOS), _HEAT)
     return dict(mechatronics.compiled('mujoco_' + mechatronics.cache_id(), srcs, _build_mujoco))

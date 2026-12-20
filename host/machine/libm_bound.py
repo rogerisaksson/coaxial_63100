@@ -32,6 +32,8 @@ def mujoco():
 
 #: The names bound in this process.
 BOUND: list = []
+#: Where Linux tells a process's own mappings.
+MAPS = '/proc/self/maps'
 
 
 def _ours():
@@ -63,6 +65,7 @@ def _pe(path, ours):
         raise RuntimeError('%s is not loaded' % path)
     u16, u32, u64 = (lambda a, t=t: t.from_address(a).value for t in (ctypes.c_uint16, ctypes.c_uint32, ctypes.c_uint64))
     opt = base + u32(base + 0x3C) + 24
+    # known(PE/COFF: the data directories 112 bytes into a PE32+ optional header, 96 into a PE32's; the second the imports')
     imports = base + u32(opt + (112 if u16(opt) == 0x20B else 96) + 8)
     bound = []
     while u32(imports + 12):
@@ -79,7 +82,7 @@ def _pe(path, ours):
                 k32.VirtualProtect(slots, 8, was.value, ctypes.byref(was))
                 bound.append(name)
             names, slots = names + 8, slots + 8
-        imports += 20
+        imports += 20                                                       # known(PE/COFF: an import descriptor's bytes)
     return bound
 
 
@@ -89,9 +92,10 @@ def _elf(path, ours):
         data = f.read()
     machine, shoff, (shentsize, shnum) = struct.unpack_from('<H', data, 0x12)[0], struct.unpack_from('<Q', data, 0x28)[0], \
         struct.unpack_from('<HH', data, 0x3A)
+    # known(ELF: EM_X86_64 and EM_AARCH64, their GLOB_DAT and JUMP_SLOT relocations)
     kinds = {62: (6, 7), 183: (1025, 1026)}[machine]
     sections = [struct.unpack_from('<IIQQQQIIQQ', data, shoff + k * shentsize) for k in range(shnum)]
-    symbols = next(s for s in sections if s[1] == 11)
+    symbols = next(s for s in sections if s[1] == 11)                           # known(ELF: SHT_DYNSYM)
     strings = sections[symbols[6]][4]
     base, bound = _base(path, data), []
     for sec in (s for s in sections if s[1] == 4):
@@ -107,7 +111,7 @@ def _elf(path, ours):
 
 
 def _maps():
-    with open('/proc/self/maps', encoding='utf-8') as f:
+    with open(MAPS, encoding='utf-8') as f:
         for line in f:
             cut = line.split()
             lo, hi = (int(v, 16) for v in cut[0].split('-'))

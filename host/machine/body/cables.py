@@ -27,6 +27,14 @@ SPLICE_R_OHM = 0.002
 QR_CONN_R_OHM = 0.002
 LUG_R_OHM = 0.002
 COAX_PHASE_M = 0.035
+#: A joint's pivot nearer either end of a run than this, m, is that end: no joint crossed.
+END_M = 5.0e-3
+#: What the raw run counts already of a knee's and an elbow's hose, m: the rest of the hose is flex.
+KNEE_RUN_M, ELBOW_RUN_M = 0.065, 0.045
+#: A lead's way over a board's disc to its DC and its bus terminals, a share of the disc's diameter: on a remote board,
+#: on the ankle's, on any other.
+DC_REMOTE, DC_ANKLE, DC_COAXIAL = 0.35, 0.60, 0.50
+BUS_REMOTE, BUS_COAXIAL = 0.20, 0.35
 
 #: Relative permittivity of thin-wall power-pair insulation and twisted-pair shielded crosstalk mutual inductance.
 BUS_EPS_R = 2.3
@@ -189,16 +197,16 @@ def _routed_path(frames, parents, hoses, releases, seg_a, pt_a, seg_b, *, pt_b):
     if _dist(pts[-1], pt_b) > 1.0e-4:
         pts.append(pt_b)
     raw_m = sum(_dist(a, b) for a, b in zip(pts[:-1], pts[1:]))
-    jx = sum(1 for p in pivots if _dist(p, pt_a) > 5.0e-3 and _dist(p, pt_b) > 5.0e-3)
+    jx = sum(1 for p in pivots if _dist(p, pt_a) > END_M and _dist(p, pt_b) > END_M)
     if jx == 0 and pivots:
         jx = 1
     routed = ROUTE_SLACK * raw_m + JOINT_FLEX_M * jx
     for f in crossed:
         base = _seg_base(f)
         if base == 'shank' and 'knee' in hoses:
-            routed = max(routed, ROUTE_SLACK * raw_m + max(JOINT_FLEX_M, float(hoses['knee']['length']) - 0.065))
+            routed = max(routed, ROUTE_SLACK * raw_m + max(JOINT_FLEX_M, float(hoses['knee']['length']) - KNEE_RUN_M))
         if base == 'forearm' and 'elbow' in hoses:
-            routed = max(routed, ROUTE_SLACK * raw_m + max(JOINT_FLEX_M, float(hoses['elbow']['length']) - 0.045))
+            routed = max(routed, ROUTE_SLACK * raw_m + max(JOINT_FLEX_M, float(hoses['elbow']['length']) - ELBOW_RUN_M))
     has_qr = any(_seg_base(f) in releases for f in crossed)
     return max(MIN_SEG_M, routed), raw_m, jx, has_qr
 
@@ -207,10 +215,10 @@ def _dc_stub_m(joint):
     """Per-board DC-bus tap stub length (m) from T-cross trunk splice to M4 screw terminals (`boards.py`/`tees.py`)."""
     disc_m = drives.INVERTERS[drives.STACKS[drives.kind(joint)][2]][0]
     if drives.board(joint) is not None:
-        return 0.35 * disc_m
+        return DC_REMOTE * disc_m
     if drives.kind(joint) in ('ankle', 'ankle_roll'):
-        return 0.60 * disc_m
-    return 0.50 * disc_m
+        return DC_ANKLE * disc_m
+    return DC_COAXIAL * disc_m
 
 
 def _rs485_loop_m(joint, is_last):
@@ -218,7 +226,7 @@ def _rs485_loop_m(joint, is_last):
     if drives.passive(joint):
         return 0.0
     disc_m = drives.INVERTERS[drives.STACKS[drives.kind(joint)][2]][0]
-    drop = 0.20 * disc_m if drives.board(joint) is not None else 0.35 * disc_m
+    drop = BUS_REMOTE * disc_m if drives.board(joint) is not None else BUS_COAXIAL * disc_m
     return drop if is_last else 2.0 * drop
 
 

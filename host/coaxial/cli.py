@@ -7,6 +7,9 @@ from coaxial.errors import RigError
 from coaxial.devices.gpio import reserved_reason
 from machine.rig import links
 
+#: The rate `analog` samples at where none is asked, Hz.
+ANALOG_HZ = 2000.0
+
 
 def cmd_version(board, args):
     for key, value in board.system.version().items():
@@ -57,7 +60,7 @@ def cmd_dcbus(board, args):
 def cmd_analog(board, args):
     board.afe.on()
     samples = int(args.args[0]) if args.args else 64
-    rate = float(args.args[1]) if len(args.args) > 1 else 2000.0
+    rate = float(args.args[1]) if len(args.args) > 1 else ANALOG_HZ
     result = board.analog.read(samples, rate)
     print('  %d samples at %.0f Hz actual' % (result['samples'], result['rate_hz']))
     for c in result['channels']:

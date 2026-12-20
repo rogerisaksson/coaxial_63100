@@ -37,6 +37,8 @@ IN = (max(H, 480), max(H, 480) * W // H)
 PERCENT = (2.0, 98.0)
 #: The backbone's maps as the model names them.
 MAPS = ('0', '1', '2', '3', 'pool')
+#: The backbone's graph on its way from torch to TensorRT, in a folder of its own.
+GRAPH = 'backbone.onnx'
 
 _SEG = {}
 
@@ -103,7 +105,7 @@ def _engine(torch, backbone):
             return f.read()
     log = trt.Logger(trt.Logger.ERROR)
     with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
-        graph = os.path.join(tmp, 'backbone.onnx')
+        graph = os.path.join(tmp, GRAPH)
         try:
             torch.onnx.export(copy.deepcopy(backbone).half(), (torch.zeros((1, 3) + IN, dtype=torch.float16, device='cuda'),),
                               graph, input_names=['image'], output_names=list(MAPS), dynamo=True)

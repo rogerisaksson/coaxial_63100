@@ -83,7 +83,8 @@ def _e(c, z, powers=None):
 
 
 def _reduce(x):
-    """lm_reduce: x - k pi/2 as h + lo for |x| < 2^22, k's low two bits q."""
+    """lm_reduce: x - k pi/2 as h + lo for |x| < 2^22, k's low two bits q. known(Cody and Waite's
+    reduction in three parts; k/4 - 3/8 rounds to floor(k/4))"""
     t = x * T.TWO_OVER_PI[0] + MAGIC
     k = t - MAGIC
     a = x - k * T.PIO2[0]
@@ -96,7 +97,8 @@ def _reduce(x):
 
 
 def _reduce_far(x):
-    """lm_reduce_far for one double: the window of 2/pi's bits times x's integer significand, held to 192 bits."""
+    """lm_reduce_far for one double: the window of 2/pi's bits times x's integer significand, held to 192 bits.
+    known(Payne and Hanek's reduction: the window's first bit by IEEE 754's exponent, biased 1023)"""
     u = int(np.float64(x).view(U))
     m, ue = (u & 0xFFFFFFFFFFFFF) | (1 << 52), (u >> 52) & 0x7FF
     at = ue - 1013 if ue > 1013 else 0
@@ -212,11 +214,12 @@ def _exp_core(xc):
 
 
 def _pow2(j, b):
-    """lm_pow2: j + b laid into the exponent's field."""
+    """lm_pow2: j + b laid into the exponent's field. known(IEEE 754 binary64: 52 bits of significand)"""
     return _double((j + U(b)) << U(52))
 
 
 def exp(x):
+    """e^x, |x| held to 746. known(IEEE 754 binary64: e^746 is over its range, e^-746 under half its least number)"""
     x, scalar = _given(x)
     with np.errstate(all='ignore'):
         r, q, rr, k, k1 = _exp_core(np.where(np.abs(x) > 746.0, _copysign(np.full_like(x, 746.0), x), x))
@@ -227,6 +230,8 @@ def exp(x):
 
 
 def expm1(x):
+    """e^x - 1, x held to -40 .. 746. known(IEEE 754 binary64: e^-40 under half of one's last place, e^746 over its
+    range)"""
     x, scalar = _given(x)
     with np.errstate(all='ignore'):
         r, q, rr, k, k1 = _exp_core(np.where(x > 746.0, 746.0, np.where(x < -40.0, -40.0, x)))
@@ -243,7 +248,7 @@ def expm1(x):
 
 def tanh(x):
     """wbc_tanh: E / (E + 2), E = e^(2|x|) - 1 as expm1 sums it kept in two parts; the quotient one division and its
-    residual by Dekker's product; |x| held to 22."""
+    residual by Dekker's product; |x| held to 22. known(IEEE 754 binary64: past 22 tanh rounds to one)"""
     x, scalar = _given(x)
     with np.errstate(all='ignore'):
         a = np.abs(x)
@@ -271,7 +276,8 @@ def tanh(x):
 
 
 def log(x):
-    """fdlibm's: x = 2^k (1 + f), s = f/(2 + f), log(1 + f) by R(s^2) in one of fdlibm's two orders."""
+    """fdlibm's: x = 2^k (1 + f), s = f/(2 + f), log(1 + f) by R(s^2) in one of fdlibm's two orders.
+    known(fdlibm's log; IEEE 754 binary64's fields, a subnormal scaled by 2^54, an exponent read by 2^52 + 1023)"""
     x, scalar = _given(x)
     with np.errstate(all='ignore'):
         sub = x < ldexp(1.0, -1022)
@@ -299,7 +305,8 @@ def log(x):
 
 
 def _atan_u(num, den):
-    """lm_atan_u: fdlibm's range (c = 1, 1/2 or 0) and u + ul = (num - c den)/(den + c num)."""
+    """lm_atan_u: fdlibm's range (c = 1, 1/2 or 0) and u + ul = (num - c den)/(den + c num).
+    known(fdlibm's atan: its ranges end at 7/16 and 11/16)"""
     t = num / den
     one, half = t >= 0.6875, t >= 0.4375
     c = np.where(one, 1.0, np.where(half, 0.5, 0.0))
@@ -331,6 +338,7 @@ def _atan(num, den, swap, turn):
 
 
 def arctan(x):
+    """arctan by `_atan`, 1/x past one. known(a scaling by powers of two: |x| held to 2^900, its products in range)"""
     x, scalar = _given(x)
     with np.errstate(all='ignore'):
         a = np.abs(x)
@@ -341,7 +349,8 @@ def arctan(x):
 
 
 def arctan2(y, x):
-    """Annex F's quadrants and zeros; the smaller magnitude over the larger, scaled into [2^-900, 2^900]."""
+    """Annex F's quadrants and zeros; the smaller magnitude over the larger, scaled into [2^-900, 2^900].
+    known(a scaling by powers of two: their products stay in IEEE 754 binary64's range)"""
     y, sy = _given(y)
     x, sx = _given(x)
     y, x = np.broadcast_arrays(y, x)
@@ -369,6 +378,7 @@ def _arc(x):
 
 
 def arcsin(x):
+    """arcsin by `_arc`. known(fdlibm's asin: past 0.975 its second form)"""
     x, scalar = _given(x)
     with np.errstate(all='ignore'):
         a, s, r, w, c = _arc(x)
@@ -393,7 +403,8 @@ def arccos(x):
 
 
 def hypot(x, y):
-    """sqrt(x^2 + y^2) scaled by a power of two, the root's rounding corrected by Dekker's squares' residual."""
+    """sqrt(x^2 + y^2) scaled by a power of two, the root's rounding corrected by Dekker's squares' residual.
+    known(a scaling by powers of two: past 2^500 or under 2^-500 by 2^600, its squares in range)"""
     x, sx = _given(x)
     y, sy = _given(y)
     x, y = np.broadcast_arrays(x, y)
@@ -427,7 +438,8 @@ def _log_sum(ax):
     """lm_log_sum: log of a finite ax > 0 as a sum of two. ax = 2^n m with m in [1, 2), taken over c = 1 below
     sqrt 1.5, over 1.5 below sqrt 3, else halved over 1 (n one more), so that s = (m - c)/(m + c) stays under 0.102
     and no part cancels another; log(m/c) = 2 s (1 + s^2/3 + s^4/5 + ...), s and s^2/3 sums of two by Dekker's
-    products, the further terms a polynomial; n ln 2 + ln c + that by Knuth's sums."""
+    products, the further terms a polynomial; n ln 2 + ln c + that by Knuth's sums.
+    known(IEEE 754 binary64's fields, a subnormal scaled by 2^54, an exponent read by 2^52 + 1023)"""
     sub = ax < ldexp(1.0, -1022)
     u = _bits(np.where(sub, ax * ldexp(1.0, 54), ax))
     m = _double((u & U(0x000FFFFFFFFFFFFF)) | U(0x3FF0000000000000))
@@ -472,7 +484,8 @@ def power(x, y):
     """|x|^y = e^(y log|x|): the logarithm a sum of two (`_log_sum`), y times it a sum of two (Dekker's product, y
     held to 2^900), e to it by exp's core with the rest beside; the sign that of x where y is an odd whole number, and
     Annex F's cases by selection: 1 at y = 0 and at x = 1 whatever the other, a NaN for a negative x at a y not
-    whole, zeros and infinities by y's sign."""
+    whole, zeros and infinities by y's sign. known(IEEE 754 binary64: e^746 over its range, whole numbers alone from 2^52,
+    even ones alone from 2^53)"""
     x, sx = _given(x)
     y, sy = _given(y)
     x, y = np.broadcast_arrays(x, y)

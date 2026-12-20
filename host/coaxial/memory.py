@@ -2,6 +2,9 @@
 import ctypes
 import sys
 
+#: Where Linux tells the machine's memory, KiB a line.
+MEMINFO = '/proc/meminfo'
+
 
 class _Status(ctypes.Structure):
     """MEMORYSTATUSEX, what GlobalMemoryStatusEx fills."""
@@ -26,7 +29,7 @@ def physical():
         return None, None
     found = {}
     try:
-        with open('/proc/meminfo', encoding='ascii') as info:
+        with open(MEMINFO, encoding='ascii') as info:
             for line in info:
                 key, _, rest = line.partition(':')
                 if key in ('MemTotal', 'MemAvailable'):

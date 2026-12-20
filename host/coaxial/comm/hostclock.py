@@ -5,6 +5,9 @@ One emulated at a 28th of real time is stamped, timed out and waited on at its o
 import threading
 import time
 
+#: The least a board's time may stand still before a sleep on it gives up, wall s.
+STALL_S = 5.0
+
 
 class HostClock:
 
@@ -78,7 +81,7 @@ class HostClock:
         now_v = self._sync()
         until = now_v + seconds
         moved_v, moved_w = now_v, time.monotonic()
-        stall_s = max(5.0, 4.0 * self.READ_S * max(1.0, self._scale()))
+        stall_s = max(STALL_S, 4.0 * self.READ_S * max(1.0, self._scale()))
         while True:
             cur_v = self._sync()
             left = until - cur_v

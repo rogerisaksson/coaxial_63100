@@ -22,6 +22,8 @@ CRC_BYTES = 2
 CHAR_BITS = 10
 #: The bit a slave sets on the function code to answer an exception.
 EXCEPTION = 0x80
+#: Between two looks at whether a reply has begun, s.
+LOOK_S = 0.002
 
 #: URL schemes this checkout's tools serve, by the package pyserial finds their handler in:
 #: the firmware's comms/ built for this host, its drive too at the part's pace, and the
@@ -67,6 +69,7 @@ class Transport:
     def interframe_gap(self):
         """Silence before transmitting, from the bitrate rather than a guess.
         """
+        # known(Modbus RTU: 3.5 characters of 11 bits between frames, 1.75 ms past 19200 baud)
         return 0.00175 if self.baud > 19200 else 3.5 * 11.0 / self.baud
 
     QUIET_TIME = 0.008
@@ -355,7 +358,7 @@ class Transport:
                 continue
             if clock.perf() >= until or gone >= self.STALL_X * quiet:
                 return False
-            time.sleep(0.002)
+            time.sleep(LOOK_S)
 
     # -- one transaction ---------------------------------------------------
 

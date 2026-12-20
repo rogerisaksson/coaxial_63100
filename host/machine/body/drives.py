@@ -182,7 +182,8 @@ def _stack(kind):
     frame, box, inverter = STACKS[kind]
     kv = KV[frame]
     rotor, can, kg, ohm, top, inertia = FRAMES[frame]
-    # N m an amp of q current, a sine's peak; a phase's ohm, half the pair's
+    # N m an amp of q current, a sine's peak; a phase's ohm, half the pair's:
+    # known(a wye's torque constant from its KV, 60 / (2 pi sqrt 3 KV))
     kt = round(TORQUE_FACTOR * 30.0 / (math.pi * math.sqrt(3.0)), 2) / kv
     disc, amps, b_kg, laminate, tall = INVERTERS[inverter]
     b_spec = _LIB['gearboxes'][box]

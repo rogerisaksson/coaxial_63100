@@ -11,6 +11,13 @@ MAX_SECTIONS = 4
 #: daq accumulator saturates at, for the same arithmetic.
 MAX_BOXCAR = 32767
 
+#: Halvings of the bracket a prototype's half-power frequency is sought in: past a double's digits.
+HALVINGS = 200
+#: The corner of a chain no cutoff is asked of, a share of the record rate.
+CORNER_SHARE = 0.2
+#: The least gain told in decibels: none has no logarithm.
+LEAST_GAIN = 1e-30
+
 
 def reverse_bessel(n):
     """Coefficients of the reverse Bessel polynomial, a[k] for s**k."""
@@ -34,6 +41,7 @@ def roots(coeffs, rounds=500, tol=1e-14):
         return []
     lead = float(coeffs[-1])
     monic = [c / lead for c in coeffs]
+    # known(Durand-Kerner: its distinct starts, a turn of growing radius)
     guess = [cmath.exp(2j * math.pi * i / n) * (0.4 + 0.9 * i / n)
              for i in range(n)]
 
@@ -69,7 +77,7 @@ def prototype(order):
     poles = roots(reverse_bessel(order))
 
     low, high = 1e-6, 1e3
-    for _ in range(200):
+    for _ in range(HALVINGS):
         mid = 0.5 * (low + high)
         if _magnitude(poles, mid) > 0.5 ** 0.5:
             low = mid
@@ -221,7 +229,7 @@ def design(fs, out_rate, order=4, cutoff=None, headroom=8):
     mid_rate = fs / float(boxcar)
     # The achieved rate, not the asked one.
     achieved = fs / float(boxcar * decimate)
-    edge = float(cutoff) if cutoff else 0.2 * achieved
+    edge = float(cutoff) if cutoff else CORNER_SHARE * achieved
 
     chain = {
         'fs': float(fs),
@@ -235,7 +243,7 @@ def design(fs, out_rate, order=4, cutoff=None, headroom=8):
     }
     chain['worst_alias_db'] = worst_alias_db(chain)
     chain['group_delay_samples'] = group_delay_ripple(chain)
-    chain['passband_db'] = 20.0 * math.log10(max(1e-30, chain_gain(chain, edge)))
+    chain['passband_db'] = 20.0 * math.log10(max(LEAST_GAIN, chain_gain(chain, edge)))
     return chain
 
 

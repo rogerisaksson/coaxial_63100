@@ -20,6 +20,10 @@ def flux_from_kv(kv_rpm_per_volt, pole_pairs):
 #: than one written at whatever call site wanted a temperature.
 WINDING_K_PER_W = 2.2
 WINDING_J_PER_K = 180.0
+#: A small outrunner, what a motor is where nothing is said of it: its rotor's inertia, kg m^2; a phase's
+#: resistance, ohm; its inductances along the d and the q axis, H.
+ROTOR_KG_M2 = 2e-5
+PHASE_OHM, D_AXIS_H, Q_AXIS_H = 0.05, 20e-6, 30e-6
 
 
 class Parameters:
@@ -30,7 +34,7 @@ class Parameters:
                  'sat', 'i_sat', 'measured', 'source',
                  'winding_k_per_w', 'winding_j_per_k')
 
-    def __init__(self, name, r, ld, lq, lam, poles, j=2e-5, *, b=1e-5,
+    def __init__(self, name, r, ld, lq, lam, poles, j=ROTOR_KG_M2, *, b=1e-5,
                  sat=0.0, i_sat=5.0, measured=False, source='',
                  winding_k_per_w=WINDING_K_PER_W,
                  winding_j_per_k=WINDING_J_PER_K):
@@ -74,8 +78,8 @@ class Motor:
 
     """A PMSM in its own dq frame, an inverter in front of it."""
 
-    def __init__(self, r=0.05, ld=20e-6, lq=30e-6, lam=0.005, p=7,
-                 j=2e-5, b=1e-5, *, load=0.0, sat=0.0, i_sat=5.0,
+    def __init__(self, r=PHASE_OHM, ld=D_AXIS_H, lq=Q_AXIS_H, lam=0.005, p=7,
+                 j=ROTOR_KG_M2, b=1e-5, *, load=0.0, sat=0.0, i_sat=5.0,
                  v_dt=0.0, i_knee=0.3, theta=0.0, locked=False, sub=10,
                  k_load=0.0):
         self.r, self.ld0, self.lq, self.lam, self.p = r, ld, lq, lam, p

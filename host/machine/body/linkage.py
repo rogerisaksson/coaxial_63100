@@ -57,6 +57,8 @@ BEVEL_T, BEVEL_EFF = float(_LINK['bevel_t']), float(_LINK['bevel_eff'])
 #: A rod's lever tabled every GRID deg over SPAN, interpolated: worked out each step the ankle's
 #: pair cost 34 us a leg against the world's 184.
 GRID, SPAN = 0.5, 90.0
+#: Rows off a table's end a place in it is held, one and a hair: the row after it stands too.
+INSIDE = 1.001
 
 
 def _pin(kind):
@@ -228,7 +230,7 @@ def lever(joint, deg=0.0):
     if kind in BELTS:
         return BELTS[kind][1] / BELTS[kind][0]
     table = _table(kind)
-    at = min(max((deg + SPAN) / GRID, 0.0), len(table) - 1.001)
+    at = min(max((deg + SPAN) / GRID, 0.0), len(table) - INSIDE)
     k = int(at)
     return table[k] + (table[k + 1] - table[k]) * (at - k)
 
@@ -244,6 +246,7 @@ def _lever(kind, deg):
         # not the far branch's (0.44 at the hip roll's -22, where a shove took it).
         lo, hi = PLANAR[kind][7]
         deg = min(max(deg, lo + 0.5), hi - 0.5)
+        # known(a central difference, its half step in degrees)
         return abs(math.remainder(planar(kind, deg + 0.05)[2] - planar(kind, deg - 0.05)[2],
                                   math.tau)) / math.radians(0.1)
     rods = [r for r, (at, *_x) in ROD_AT.items() if kind in (at, PAIRS.get(at))]
@@ -252,7 +255,7 @@ def _lever(kind, deg):
         deg = min(max(deg, max(RODS[r][1][0] for r in rods)), min(RODS[r][1][1] for r in rods))
     if not rods:
         return 1.0
-    rolled, step = kind in PAIRS.values(), 0.05
+    rolled, step = kind in PAIRS.values(), 0.05                                 # known(a central difference's half step, deg)
     turned = [((0.0, d) if rolled else (d,)) for d in (deg + step, deg - step)]
     return sum(abs(crank(r, *turned[0]) - crank(r, *turned[1]))
                for r in rods) / math.radians(2.0 * step) / len(rods)

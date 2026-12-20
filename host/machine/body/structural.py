@@ -16,6 +16,11 @@ WALL = float(_SHELL['wall_share'])
 FLEX_AT = float(_SHELL.get('flex_at', round(1.0 / math.sqrt(3.0), 1)))
 FLEX_DEG = float(_SHELL.get('flex_deg', 0.5 * _MIN_BACKLASH_DEG))
 MARGIN = float(_SHELL.get('margin', 1.5))
+#: The least length a member is judged by, m: a strut's lever arm, a column's length, a horn no four-bar states.
+LEAST_M = 0.02
+#: A rotor's torque loop (`leaf_tracks`): its bandwidth times the delay it closes over, under one; and the share of that
+#: bandwidth past which a leaf's own resonance needs no loop.
+LOOP_AT, RESONANT_AT = 0.90, 0.70
 #: Four-bar PAHT-CF plate width and hip-fork carbon crown width, m (`[shell]`).
 PLATE_W, CROWN_W = float(_SHELL['plate_w_m']), float(_SHELL['crown_w_m'])
 #: Stock roll-wrapped carbon tubes, (outer radius, wall) m, minimum wall and laminate density (`materials.toml`).
@@ -118,7 +123,7 @@ def members(peak=None):
             kind = drives.kind(name.replace('left_', '').rstrip('+'))
             _t, a, b, r = shape
             out.append((name.replace('left_', '') + ' strut', 'pull', math.dist(a, b),
-                        peak.get(kind, 0.0) / max(0.02, math.hypot(a[1], a[2])),
+                        peak.get(kind, 0.0) / max(LEAST_M, math.hypot(a[1], a[2])),
                         (math.pi * r ** 4 / 4.0, 0.0, math.pi * r * r), PAHT_CF, r))
     for kind, (_a, _b, r_c, _t0, horn, _b0, _z, _s) in linkage.PLANAR.items():
         pull = peak[kind] / horn
@@ -193,7 +198,7 @@ def judge(_name, kind, length, load, section, material, c):
         return load * c / i / allow, math.degrees(FLEX_AT * load * length / (e * i))
     if kind == 'twist':
         return load * c / j / (allow * FLEX_AT), math.degrees(FLEX_AT * load * length / (g * j))
-    euler = math.pi ** 2 * e * i / max(length, 0.02) ** 2
+    euler = math.pi ** 2 * e * i / max(length, LEAST_M) ** 2
     return max(load / area / allow, load / euler), 0.0
 
 
@@ -207,7 +212,7 @@ def compliance(name, kind, length, _load, section, material, _c):
         return length / (g * j)
     stem = name.split()[0]
     horn = (min(linkage.RODS[stem][0][2:5:2]) if stem in linkage.RODS
-            else linkage.PLANAR.get(stem, (0, 0, 0, 0, 0.02))[4])
+            else linkage.PLANAR.get(stem, (0, 0, 0, 0, LEAST_M))[4])
     return length / (e * area * horn * horn)
 
 
@@ -227,6 +232,7 @@ def wind_mrad():
 
 def _reach(joint, pin, q, roll):
     """How far a rod's length changes a radian its ball's joint turns - `q` its pitch, `roll` its roll, the step."""
+    # known(a central difference over 1e-6 rad each way)
     return abs(math.dist(pin, linkage.ball(joint, q, roll)) - math.dist(pin, linkage.ball(joint, -q, -roll))) / 2e-6
 
 
@@ -256,6 +262,7 @@ def leaf_series(leaf):
         arch = each('arch_m', i, math.sqrt(max(0.0, seg_a * seg_a - along * along)))
         length = each('length_m', i, seg_a + seg_b)
         q, roll = (0.0, 1e-6) if joint in linkage.PAIRS.values() else (1e-6, 0.0)
+        # known(a central difference over 1e-6 rad each way)
         arm = abs(math.dist(pin, linkage.ball(joint, q, roll)) - math.dist(pin, linkage.ball(joint, -q, -roll))) / 2e-6
         area, i_sec = w * t, w * t ** 3 / 12.0
         if stack > 1:
@@ -286,7 +293,7 @@ def leaf_tracks(series_map, armature_fn, wind_fn=None, k_grav=0.0, rate_s=None, 
     bus_hz, law_div = drives.BUS_HZ, float(drives.LAW_DIV)
     r_s = (law_div + 2.0) / bus_hz if rate_s is None else float(rate_s)
     obs_x = round(2.0 + 1.0 / law_div, 1) if observe_x is None else float(observe_x)
-    omega_sea = 0.90 / (obs_x * r_s)
+    omega_sea = LOOP_AT / (obs_x * r_s)
     out = {}
     for kind, k_rot in series_map.items():
         j_name = linkage.joints(kind)[0]
@@ -294,7 +301,7 @@ def leaf_tracks(series_map, armature_fn, wind_fn=None, k_grav=0.0, rate_s=None, 
         k_wnd = 0.0 if wind_fn is None else float(wind_fn(j_name))
         k_eff = (k_wnd * k_rot) / (k_wnd + k_rot) if k_wnd > 0.0 and k_rot > 0.0 else k_rot
         omega_leaf = math.sqrt(k_rot / j_rot)
-        g_bw = 0.0 if omega_leaf >= 0.70 * omega_sea else max(0.0, (omega_sea / omega_leaf) ** 2 - 1.0)
+        g_bw = 0.0 if omega_leaf >= RESONANT_AT * omega_sea else max(0.0, (omega_sea / omega_leaf) ** 2 - 1.0)
         k_hold = float((k_need or {}).get(kind, k_grav)) if k_eff < k_grav else k_grav
         g_grav = max(0.0, k_hold / max(k_eff, 1e-6) - 1.0) if k_eff > 0.0 else 0.0
         out[kind] = round(max(g_bw, g_grav), 4)

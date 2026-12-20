@@ -10,6 +10,10 @@ BITS_PER_BYTE = 10
 #: Unit id, function code, CRC. Every frame carries these.
 FRAME_OVERHEAD = 4
 
+#: What the board's ring fills in before a burst is asked of it, s; the report's rule, under its header.
+FILL_S = 0.3
+RULE = '-' * 70
+
 
 def frame_seconds(byte_count, baud):
     """Line time for `byte_count` bytes at `baud`. The floor, not a guess."""
@@ -90,7 +94,7 @@ def receive_block(board, rounds=20):
     """A small ask for the largest reply the board sends: the ring's burst."""
 
     board.capture.start('angle')
-    time.sleep(0.3)
+    time.sleep(FILL_S)
     try:
         held = board.capture.state()['count']
         want = max(1, min(MAX_BURST, held))
@@ -115,7 +119,7 @@ def table(results):
     """The report, as lines. Bytes, what they must cost, what they did."""
     lines = ['%-20s %5s %7s %8s %8s %7s %9s'
              % ('case', 'wire', 'floor', 'best', 'median', 'of max', 'payload'),
-             '-' * 70]
+             RULE]
     for r in results:
         lines.append('%-20s %5d %6.2fms %7.2fms %7.2fms %6.1f%% %7.0f B/s'
                      % (r.name, r.wire_bytes, r.theoretical * 1e3,

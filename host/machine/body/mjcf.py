@@ -114,6 +114,10 @@ def _inertial(mass, pos, full):
         tuple(pos) + (mass,) + quat + diag)
 
 
+#: The squat the robot lands a leap in: its shoulders, elbows, wrists and grippers, deg.
+LANDING_ARM = (60.0, 30.0, 0.0, 80.0)
+
+
 def mjcf(free=True):
     """The figure as MuJoCo's XML: y up, a drive's motor on every joint, the floor's contacts,
     the robot's skeleton colliding with itself, the floor and its skins but its segment's
@@ -136,7 +140,7 @@ def mjcf(free=True):
         model = libm_bound.mujoco().MjModel.from_xml_string(_apart(xml, kin))
         _APART[xml] = sorted(set(skeleton.overlapping(model, figure.stand()))
                              | set(skeleton.overlapping(model, figure.SQUAT))
-                             | set(skeleton.overlapping(model, figure.squat((60.0, 30.0, 0.0, 80.0)))))
+                             | set(skeleton.overlapping(model, figure.squat(LANDING_ARM))))
     return _apart(xml, kin + _APART[xml])
 
 

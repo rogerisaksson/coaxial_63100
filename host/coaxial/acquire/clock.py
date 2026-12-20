@@ -18,6 +18,9 @@ WRAP = 1 << 32
 NTP_SERVER = 'time.google.com'
 NTP_EPOCH = 2208988800
 
+#: After a latch, until the next is asked, s.
+LATCH_S = 0.02
+
 
 def ntp_offset(server=NTP_SERVER, rounds=8, timeout=3.0):
     """How far this host's clock is from UTC. Seconds, and the trip."""
@@ -27,8 +30,9 @@ def ntp_offset(server=NTP_SERVER, rounds=8, timeout=3.0):
     try:
         for _ in range(rounds):
             first = time.time()
+            # known(RFC 5905: a client's packet of 48 bytes, version 3, to port 123)
             sock.sendto(b'\x1b' + 47 * b'\0', (server, 123))
-            data, _ = sock.recvfrom(48)
+            data, _ = sock.recvfrom(48)                                          # known(RFC 5905: the packet, bytes)
             last = time.time()
             rx = (struct.unpack('!I', data[32:36])[0]
                   + struct.unpack('!I', data[36:40])[0] / 2 ** 32 - NTP_EPOCH)
@@ -106,7 +110,7 @@ class Timebase(Input):
         before = clock.perf()
         self.trigger(settle=0)
         after = clock.perf()
-        clock.sleep(0.02)
+        clock.sleep(LATCH_S)
         return (before + after) / 2.0, after - before
 
     def probe(self, rounds=16):
