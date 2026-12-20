@@ -1,6 +1,6 @@
 #!/bin/sh
 # Reject commit messages containing non-English characters or words.
-. "$(dirname "$0")/../host/tools/setup/hooked.sh"
+laid="$(dirname "$0")/../host/tools/setup/hooked.sh"; [ -f "$laid" ] && . "$laid"
 exec python -X utf8 -c "
 import sys
 from host.tools.dev import token_budget

@@ -5,6 +5,6 @@
 # The editor's preset pick, no change through the preset filter (.gitattributes), still shows
 # as one while its file's size differs from the index's: a file the filter reads as the index's
 # is added, its size taken anew, nothing staged.
-. "$(dirname "$0")/../host/tools/setup/hooked.sh"
+laid="$(dirname "$0")/../host/tools/setup/hooked.sh"; [ -f "$laid" ] && . "$laid"
 for f in .clangd .vscode/c_cpp_properties.json; do git diff --quiet -- "$f" && git add -- "$f"; done
 exec python -X utf8 host/tools/dev/pre_commit.py

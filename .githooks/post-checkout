@@ -3,7 +3,7 @@
 # switched, a worktree moved, a rebase's first step - builds the images this tree has built
 # before as post-merge does; a tree that built none - a worktree just laid - waits for its pull
 # or its rebase; a file checked out, or the same commit again, builds nothing.
-. "$(dirname "$0")/../host/tools/setup/hooked.sh"
+laid="$(dirname "$0")/../host/tools/setup/hooked.sh"; [ -f "$laid" ] && . "$laid"
 [ "$3" = 1 ] && [ "$1" != "$2" ] || exit 0
 [ -f build/Debug/build.ninja ] || [ -f build/Release/build.ninja ] || exit 0
 COAXIAL_HOOK=checkout
