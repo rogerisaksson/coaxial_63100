@@ -87,12 +87,14 @@ def _check_the_stack_bound_adds_up(report):
                            frozenset())
     grown = stacked.past({'app': dict(row, room=4096, refused=0, bound=row['bound'] + 4)},
                          {'app': dict(row, room=4096, refused=0)})
+    other = stacked.past({'app': dict(row, room=4096, refused=0, bound=row['bound'] + 4, compiler='9')},
+                         {'app': dict(row, room=4096, refused=0, compiler='8')})
     tight = stacked.past({'app': dict(row, room=64, refused=0)}, {})
     report.check("a bound is main's chain and each handler's on its entry frame, an unused function's none; a "
                  'pointer call and a frameless callee counted, a cycle, a grown bound and a short stack faults',
                  row['bound'] == 148 + 32 + stacked.ENTRY and row['main_chain'] == ['main', 'deep', 'HAL_leaf']
                  and row['through_pointers'] == 1 and row['unmeasured_callees'] == 1 and looped['cycles']
-                 and len(grown) == 1 and len(tight) == 1 and stacked.laid() == stacked.laid()
+                 and len(grown) == 1 and not other and len(tight) == 1 and stacked.laid() == stacked.laid()
                  and all(r['bound'] <= r['room'] for r in stacked.laid().values()),
                  (row, looped['cycles'], grown, tight))
     sent = stacked.bound(stacked.graphed([

@@ -198,6 +198,11 @@ def room(name):
     return int(asked[0], 0)
 
 
+def _version(cc):
+    """The compiler `cc`'s version: another lays other frames, a few bytes apart."""
+    return subprocess.run([cc, '-dumpfullversion'], capture_output=True, text=True).stdout.strip()
+
+
 def measured(jobs=None):
     """{image: its row} of the firmware's images, or None where the compiler is not here."""
     builds = misra_builds.firmware()
@@ -209,7 +214,7 @@ def measured(jobs=None):
         for b in builds:
             texts = list(pool.map(lambda s, b=b: _compiled(b, s, top), sources(b)))
             row = bound(graphed(texts), vectors(b.name))
-            row.update(room=room(b.name), sources=len(texts), refused=texts.count(''))
+            row.update(room=room(b.name), sources=len(texts), refused=texts.count(''), compiler=_version(b.cc))
             out[b.name] = row
             names |= {_short(title) for title in graphed(texts).frames}
     stale = ['REACHES: ' + held.pattern for _caller, held in REACHES if not any(held.fullmatch(n) for n in names)]
@@ -219,14 +224,14 @@ def measured(jobs=None):
 
 
 def past(rows, laid):
-    """The faults of measured `rows` against the table `laid`: a bound past its row or its stack, a frame the
-    compiler could not bound, a cycle, a source the compiler refused."""
+    """The faults of measured `rows` against the table `laid`: a bound past its stack, or past its row where the same
+    compiler laid that, a frame the compiler could not bound, a cycle, a source the compiler refused."""
     out = []
     for name, row in sorted(rows.items()):
         was = laid.get(name, {})
         if row['bound'] > row['room']:
             out.append('%s: bound %d bytes past the stack of %d (%s)' % (name, row['bound'], row['room'], SCRIPTS[name]))
-        if was and row['bound'] > was['bound']:
+        if was and row.get('compiler') == was.get('compiler') and row['bound'] > was['bound']:
             out.append('%s: bound %d bytes past its row of %d' % (name, row['bound'], was['bound']))
         out += ['%s: %s of %s' % (name, what, ', '.join(row[key])) for key, what in (
             ('unbounded_frames', 'a frame the compiler cannot bound'), ('cycles', 'a call cycle'),
