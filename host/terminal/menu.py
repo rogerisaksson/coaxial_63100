@@ -2,7 +2,6 @@
 """The main terminal page: the page chooser, 3D hardware readout, and node topology."""
 import argparse
 import sys
-import threading
 import time
 
 from rich import box
@@ -20,11 +19,10 @@ from terminal import menu_diagram
 from terminal import menu_hover
 from terminal import menu_link
 from terminal import menu_nodes
-from terminal import menu_thumbs
+from terminal import menu_watch
 from terminal import readout
 from terminal import stand
-from terminal import tier
-from terminal.ui import bindings, chrome_row, refresh, screen as _screen, tty_out, worlds
+from terminal.ui import bindings, chrome_row, refresh, screen as _screen, tty_out
 from terminal.ui.laid import Laid
 from terminal.ui.console import Keys
 from terminal.ui.marquee import Marquee
@@ -76,46 +74,55 @@ def spun(at, now):
 _GROUP_GAPS = frozenset((5, 10, 12))
 
 
-def roster_rows(picked, port=PORT, simulated=False, now=None, compact=False):
-    """Build the classic left-aligned menu rows (`list[Text]`) and the active page's `Plan`."""
-    lines, wide = [Text('')], max(NAMES_LEAST, *(len(name) + 1 for _key, name, _what in LISTED))
-    now = time.monotonic() if now is None else now
+def _picked_at(picked, now):
+    """When the cursor came onto entry `picked`: `now` where it has just moved there, a second ago as the page opens."""
     if _PICK_STATE['at'] == -1:
         _PICK_STATE['at'], _PICK_STATE['t'] = picked, now - 1.0
     elif _PICK_STATE['at'] != picked:
         _PICK_STATE['at'], _PICK_STATE['t'] = picked, now
-    pages = hud_pack()['pages'] or KANA
-    bar_glyph = SWEEP_BAR[int(now * chrome_row.SWEEP_BAR_HZ) % len(SWEEP_BAR)]
+    return _PICK_STATE['t']
+
+
+def _row(i, since, plan, wide, pages, now, beam_d):
+    """Entry `i`'s row, its name in `wide` cells: greyed, what compiles said on it, while its page waits for that; typed
+    out from `since`, where the cursor is on it, else None; else lit as the light passes, `beam_d` rows off."""
+    key, name, what = LISTED[i]
+    kana_raw = pages[name][0] if name in pages else ''
+    kana = hud_locale.pad_cells(kana_raw, 12)
+    busy = _compiling(i, now)
+    if busy is not None:
+        return Text.assemble((' ' if since is None else '>', 'greyed'), (spun(i, now), 'value'), ' ',
+                             (key, 'greyed'), ('  ', ''), (name.ljust(wide), 'greyed'), (kana, 'greyed'),
+                             ' ', menu_nodes.row_rack(plan, picked=False), ('  COMPILING ' + busy, 'label'))
+    if since is not None:
+        return chrome_row.teletype_pick(SWEEP_BAR[int(now * chrome_row.SWEEP_BAR_HZ) % len(SWEEP_BAR)], key, name, wide,
+                                        kana_raw, 12, what.upper(), age=max(0.0, now - since), now=now,
+                                        rack=menu_nodes.row_rack(plan, picked=True))
+    row = Text('   ')
+    chrome_row.sweep_append(row, ((key, 'label'), ('  ', ''), (name.ljust(wide), 'label'), (kana, 'frame.hud')),
+                            beam_d, 'menu.scan', 'frame.hud')
+    row.append(' ')
+    row.append_text(menu_nodes.row_rack(plan, picked=False))
+    row.append('  ' + what.upper(), style='label')
+    return row
+
+
+def roster_rows(picked, port=PORT, simulated=False, now=None, compact=False):
+    """Build the classic left-aligned menu rows (`list[Text]`) and the active page's `Plan`."""
+    lines, wide = [Text('')], max(NAMES_LEAST, *(len(name) + 1 for _key, name, _what in LISTED))
+    now = time.monotonic() if now is None else now
+    since, pages = _picked_at(picked, now), hud_pack()['pages'] or KANA
     sweep_u = (now % chrome_row.MENU_SWEEP_S) / chrome_row.MENU_SWEEP_S
     scan_row = (sweep_u / SWEEP_SHARE) * (len(LISTED) + 3.0) - 1.0 if sweep_u < SWEEP_SHARE else -10.0
     free, has_renode = menu_nodes.capacity(now)
     board = menu_link.BROKER['board']
     active_plan = None
-    for i, (key, name, what) in enumerate(LISTED):
+    for i in range(len(LISTED)):
         page_name = PAGE_NAMES[i] if i < len(PAGE_NAMES) else ''
-        kana_raw = pages[name][0] if name in pages else ''
-        kana = hud_locale.pad_cells(kana_raw, 12)
-        busy = _compiling(i, now)
-        beam_d = scan_row - i
         plan = menu_nodes.plan_of(page_name, port, simulated, board=board, free=free, has_renode=has_renode)
         if i == picked:
             active_plan = plan
-        if busy is not None:
-            row = Text.assemble(('>' if i == picked else ' ', 'greyed'), (spun(i, now), 'value'), ' ',
-                                (key, 'greyed'), ('  ', ''), (name.ljust(wide), 'greyed'), (kana, 'greyed'),
-                                ' ', menu_nodes.row_rack(plan, picked=False), ('  COMPILING ' + busy, 'label'))
-        elif i == picked:
-            row = chrome_row.teletype_pick(bar_glyph, key, name, wide,
-                                           kana_raw, 12, what.upper(), age=max(0.0, now - _PICK_STATE['t']), now=now,
-                                           rack=menu_nodes.row_rack(plan, picked=True))
-        else:
-            row = Text('   ')
-            chrome_row.sweep_append(row, ((key, 'label'), ('  ', ''), (name.ljust(wide), 'label'),
-                                          (kana, 'frame.hud')),
-                                    beam_d, 'menu.scan', 'frame.hud')
-            row.append(' ')
-            row.append_text(menu_nodes.row_rack(plan, picked=False))
-            row.append('  ' + what.upper(), style='label')
+        row = _row(i, since if i == picked else None, plan, wide, pages, now, scan_row - i)
         # Cropped, never wrapped: on a narrow tty a wrapped row doubled the
         # list's height and the page scrolled.
         row.no_wrap, row.overflow = True, 'ellipsis'
@@ -166,70 +173,74 @@ def readout_rows(tall):
     return menu_hover.readout_rows(tall)
 
 
-def compose(port, picked, view, size=None, who=None, rate='', simulated=False, fusta=None, dlg=None):
+def _board_column(view, wide, above, below, rate):
+    """The right column, two boxes: the model turning above, and under it the readout - what the board says it is,
+    printed as a console of the era printed it (terminal/readout.py)."""
+    column = Laid()
+    column.split_column(
+        Laid(Panel(Corner(Chrome(Align(Marquee(stand.turntable(view, wide - 2, above)),
+                                         align='center', vertical='middle'),
+                                   'COAXIAL 63100', tags=False), rate),
+                     title=Text(' COAXIAL 63100 ', style='name'),
+                     title_align='left', box=box.HEAVY, border_style='frame',
+                     padding=(0, 0), expand=True), name='model'),
+        Laid(Panel(readout.draw(view['readout'], menu_link.BROKER.get('identity'), wide - 4,
+                                  below - 2, note=menu_link.BROKER.get('said'),
+                                  preload=menu_link.BROKER.get('preload')),
+                     title=Text(' READOUT ', style='name'),
+                     title_align='left', box=box.HEAVY, border_style='frame',
+                     padding=(0, 1), expand=True), name='readout',
+               size=below))
+    return column
 
-    tall = max(8, (size.height if size else 24) - 4)
+
+def _foot(who, dlg, width):
+    """The page's keys, the help over them while `?` has it up, `width` cells: what to draw, and its rows."""
+    now = time.monotonic()
+    keys, help = bar_of(bindings.shown(FRONT, {'who': who, 'fusta': dlg}), now)
+    panel, rows = help_panel(*help, width=width) if help else (None, 0)
+    bar = footer(keys, now=now)
+    return (Group(panel, bar) if panel is not None else bar), bar.row_count + rows
+
+
+def compose(port, picked, view, size=None, who=None, rate='', simulated=False, *, fusta=None, dlg=None):
+    """The front page drawn: the masthead, the list over the picked page's topology, the board's column, the keys."""
+    full_w, full_h = (size.width, size.height) if size else (100, 24)
+    tall = max(8, full_h - 4)
     # The stand never outgrows the menu: at most BOX columns, at most half the
     # terminal - on a small tty the board shrinks, the list does not.
-    wide = min(BOX, max(BOX_LEAST, (size.width if size else 100) // 2))
-    # The right column is two boxes: the model turning above,
-    # and under it the readout - what the board says it is, printed as a
-    # console of the era printed it (terminal/readout.py).
+    wide = min(BOX, max(BOX_LEAST, full_w // 2))
     below = readout_rows(tall)
-    above = max(6, tall - below)
-    state = view.setdefault('readout', readout.fresh(time.monotonic()))
+    view.setdefault('readout', readout.fresh(time.monotonic()))
     # The column is every page's side column: folded to the rail on Tab (`bindings.UX`), drawn only out.
-    shown, column = bindings.UX['column'], Laid()
-    if shown:
-        column.split_column(
-            Laid(Panel(Corner(Chrome(Align(Marquee(stand.turntable(view, wide - 2, above)),
-                                             align='center', vertical='middle'),
-                                       'COAXIAL 63100', tags=False), rate),
-                         title=Text(' COAXIAL 63100 ', style='name'),
-                         title_align='left', box=box.HEAVY, border_style='frame',
-                         padding=(0, 0), expand=True), name='model'),
-            Laid(Panel(readout.draw(state, menu_link.BROKER.get('identity'), wide - 4,
-                                      below - 2, note=menu_link.BROKER.get('said'),
-                                      preload=menu_link.BROKER.get('preload')),
-                         title=Text(' READOUT ', style='name'),
-                         title_align='left', box=box.HEAVY, border_style='frame',
-                         padding=(0, 1), expand=True), name='readout',
-                   size=below))
-    full_w = size.width if size else 100
+    shown = bindings.UX['column']
+    side = Laid(_board_column(view, wide, max(6, tall - below), below, rate) if shown else rail(), name='board',
+                size=wide if shown else RAIL)
     list_w = max(24, full_w - (wide if shown else RAIL) - 6)
     picked_name = PAGE_NAMES[picked] if 0 <= picked < len(PAGE_NAMES) else None
-    compact = tall < ROOMY_ROWS
-    rows, active_plan, now_m = roster_rows(picked, port, simulated, compact=compact)
+    rows, active_plan, now_m = roster_rows(picked, port, simulated, compact=tall < ROOMY_ROWS)
     body_view = (fusta_link.draw_dialog(dlg) if dlg is not None
                  else (asking(who) if who is not None else Group(*rows)))
-    menu_panel = Panel(Chrome(body_view, 'COAXIAL 63100', lock=False),
-                       box=box.HEAVY, title=Text(' MAIN TERMINAL ACCESS ', style='name'),
-                       title_align='left', border_style='frame.hud', padding=(0, 1), expand=True)
+    left_col = Panel(Chrome(body_view, 'COAXIAL 63100', lock=False),
+                     box=box.HEAVY, title=Text(' MAIN TERMINAL ACCESS ', style='name'),
+                     title_align='left', border_style='frame.hud', padding=(0, 1), expand=True)
     menu_min = len(rows) + 2
     if active_plan is not None and tall >= menu_min + 5:
         topo_h = min(below, tall - menu_min)
-        left_col = Laid()
+        menu_panel, left_col = left_col, Laid()
         left_col.split_column(
             Laid(menu_panel, name='access'),
             Laid(topology_panel(active_plan, LISTED[picked][1], list_w, topo_h, now_m),
                  name='topology', size=topo_h))
-    else:
-        left_col = menu_panel
     body = Laid()
-    body.split_row(
-        Laid(left_col, name='list'),
-        Laid(column if shown else rail(), name='board', size=wide if shown else RAIL))
+    body.split_row(Laid(left_col, name='list'), side)
 
-    now_f = time.monotonic()
-    keys, help = bar_of(bindings.shown(FRONT, {'who': who, 'fusta': dlg}), now_f)
-    panel, rows = help_panel(*help, width=size.width if size else HELP_COLS) if help else (None, 0)
-    bar = footer(keys, now=now_f)
-    chromed = Group(panel, bar) if panel is not None else bar
+    foot, foot_rows = _foot(who, dlg, size.width if size else HELP_COLS)
     whole = Laid()
     whole.split_column(
         Laid(menu_link.masthead(port, simulated, page=picked_name, fusta=fusta), size=1),
         Laid(body, name='body'),
-        Laid(chromed, size=bar.row_count + rows))
+        Laid(foot, size=foot_rows))
     return whole
 
 
@@ -324,6 +335,13 @@ def _second_question(chosen):
 FRAME_S = 0.045
 
 
+def _hovered(nav, now, warmer):
+    """The page the cursor has rested on for HOVER_DELAY_S made ready ahead by `warmer`, unless it waits for a compile."""
+    at = nav['picked']
+    if at < len(PAGE_NAMES) and (now - _PICK_STATE['t']) >= HOVER_DELAY_S and not _blocking(at):
+        warmer.maybe_start(loader.HOVER_AHEAD.get(PAGE_NAMES[at]), PAGE_NAMES[at])
+
+
 def _menu_loop(page, live, keys, args, nav, view, last, *, console, warmer):
     """Run the synchronized, GC-frozen front-page frame loop until a pick or `--frames` exit."""
     can_hold = hasattr(live, 'hold') and not page.legacy_windows
@@ -335,10 +353,8 @@ def _menu_loop(page, live, keys, args, nav, view, last, *, console, warmer):
         period = refresh.laid(FRAME_S)
         stand.idle(view, now, now - last)
         last = now
-        if console and not args.frames and nav['picked'] < len(PAGE_NAMES):
-            spec = loader.HOVER_AHEAD.get(PAGE_NAMES[nav['picked']])
-            if (now - _PICK_STATE['t']) >= HOVER_DELAY_S and not _blocking(nav['picked']):
-                warmer.maybe_start(spec, PAGE_NAMES[nav['picked']])
+        if console and not args.frames:
+            _hovered(nav, now, warmer)
         # a frame still waiting for the terminal (`tty_out.Writer`): none composed, the keys read
         if not can_hold or live.flushed():
             shown = compose(args.port, nav['picked'], view, page.size, nav['who'], rate_of(page).label(),
@@ -392,9 +408,17 @@ def _parse_args(argv):
     return args
 
 
-#: How often a `--frames` run looks whether the link's first identity has come, s; how long the way out waits for the
-#: page's threads, s, all of them together.
-IDENTITY_POLL_S, LEAVE_S = 0.05, 0.15
+def _beside(args, preload, warmup_tasks, moved, hosted):
+    """What runs beside the page, none of it started: (the cold start's tasks, looked for where a terminal's page is given
+    neither them nor a model's `preload`; the `menu_watch.Watch`, L and the FuSta dialog telling `moved`, `hosted`)."""
+    state = preload if preload is not None else loader.fresh()
+    menu_link.BROKER['preload'] = state
+    alone = preload is None and not args.frames
+    if warmup_tasks is None and alone:
+        from terminal import warmup
+        warmup_tasks = warmup.cold_tasks(args.port, args.simulated, state)
+    reads = alone and not any(k == 'mesh' for k, _l, _f in (warmup_tasks or ()))
+    return warmup_tasks, menu_watch.Watch(args, state, reads, moved=moved, hosted=hosted)
 
 
 def main(argv=None, preload=None, warmup_tasks=None, on_warmed=None, retier=None, refusta=None):
@@ -407,88 +431,19 @@ def main(argv=None, preload=None, warmup_tasks=None, on_warmed=None, retier=None
     who = OPEN.get(args.open)
     nav = {'picked': who[0] if who is not None else 0, 'who': who, 'fusta': None}
     view = stand.fresh(began)
-    last = began
 
     if not console and not args.frames:
         # No terminal to page on: read the choice as a line.
         return _typed_choice(sys.stdin.readline().strip().lower())
 
-    state = preload if preload is not None else loader.fresh()
-    menu_link.BROKER['preload'] = state
-    if warmup_tasks is None and preload is None and console and not args.frames:
-        from terminal import warmup
-        warmup_tasks = warmup.cold_tasks(args.port, args.simulated, state)
-
-    stop, linked = threading.Event(), threading.Event()
-    broker_thr = learn = link = warm = warmer = None
-
-    def _link_up():
-        nonlocal learn, link
-        if args.simulated:
-            menu_link.BROKER['board'] = False
-            learn = threading.Thread(target=menu_link.learn, args=(args.port, True), daemon=True)
-            learn.start()
-        else:
-            link = threading.Thread(target=menu_link.watch_link, args=(args.port, linked), daemon=True)
-            link.start()
-
-    def _retier():
-        """L: the pages' next tier on its port, kept; the link asked again there, what the last
-        port's watcher learns after this not kept."""
-        nonlocal linked
-        name = tier.next_of(None if args.simulated else tier.of(args.port))
-        port = tier.port_of(name)
-        with menu_link.BROKER_LOCK:
-            linked.set()
-            linked = threading.Event()
-            menu_link.BROKER.update(board=None, identity=None, said=None)
-        args.port, args.simulated = port, False
-        tier.keep(name, port)
-        if warmer is not None:
-            warmer.cancel()
-        worlds.let_go()
-        menu_nodes.invalidate_capacity()
-        if retier is not None:
-            retier(port)
-        _link_up()
-    nav['retier'] = _retier
-
-    def _set_fusta(host):
-        args.fusta = host
-        if warmer is not None:
-            warmer.cancel()
-        worlds.let_go()
-        if refusta is not None:
-            refusta(host)
-    nav['set_fusta'] = _set_fusta
-
-    def _start_watchers():
-        nonlocal broker_thr, warm
-        menu_thumbs.reset_stop()
-        broker_thr = threading.Thread(target=menu_link.watch_broker, args=(stop,), daemon=True)
-        broker_thr.start()
-        _link_up()
-        warm = threading.Thread(target=stand.warm, args=(None if args.frames else stop,), daemon=True)
-        warm.start()
-        if preload is None and not args.frames and not any(
-                k == 'mesh' for k, _l, _f in (warmup_tasks or ())):
-            threading.Thread(target=loader.preload, args=(state,), daemon=True).start()
-
+    warmup_tasks, watch = _beside(args, preload, warmup_tasks, retier, refusta)
+    nav.update(retier=watch.retier, set_fusta=watch.refusta)
     if not warmup_tasks:
-        _start_watchers()
+        watch.start()
     if args.frames:
-        if warm is not None:
-            warm.join()  # the smoke test draws the board, not the wait
+        watch.built()        # the smoke test draws the board, not the wait
         _warm_initial_thumb(page, nav['picked'])
-        if learn is not None:
-            learn.join()     # and the readout with something to print
-        else:
-            # A port's readout comes off the link watcher's first probe.
-            until = time.monotonic() + menu_link.FIRST_IDENTITY_S
-            while (menu_link.BROKER['identity'] is None and menu_link.BROKER['said'] is None
-                   and time.monotonic() < until):
-                time.sleep(IDENTITY_POLL_S)
-    warmer = menu_hover.HoverWarmer(stop, args)
+        watch.told()         # and the readout with something to print
 
     try:
         with collector.Held(), tty_out.high_res_timer(), curtain(page) as live, Keys(
@@ -497,21 +452,14 @@ def main(argv=None, preload=None, warmup_tasks=None, on_warmed=None, retier=None
                 from terminal import warmup
                 if not warmup.run_in_curtain(live, keys, page, args.port, warmup_tasks):
                     return 0
-                _start_watchers()
+                watch.start()
                 if on_warmed is not None:
                     on_warmed()
-                last = view['opened'] = time.monotonic()
-            hint_tab(last)
-            return _menu_loop(page, live, keys, args, nav, view, last, console=console, warmer=warmer)
+                began = view['opened'] = time.monotonic()
+            hint_tab(began)
+            return _menu_loop(page, live, keys, args, nav, view, began, console=console, warmer=watch.warmer)
     finally:
-        stop.set()
-        linked.set()
-        warmer.cancel()
-        menu_thumbs.stop()
-        deadline = time.monotonic() + LEAVE_S
-        for thr in (link, broker_thr, learn, warm):
-            if thr is not None and thr.is_alive():
-                thr.join(timeout=max(0.0, deadline - time.monotonic()))
+        watch.end()
         if preload is None:
             stand.close()
 
