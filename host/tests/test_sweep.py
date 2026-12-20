@@ -164,9 +164,30 @@ def test_a_rows_mode_is_taken_at_once(report):
                  'out %s, into %s, half %.3f' % (out, into, half))
 
 
+def _hovered(tail):
+    """The helicopter's cyclic 3 s into a hover at 2 m, its last step told the tail pushes `tail` N (None: as it does)."""
+    from machine.aircraft import aerokin, helicopter
+    sky, core, law, dt = helicopter.Sky(), helicopter.Core(), aerokin.fresh(), 1.0 / 240.0
+    row = dict(helicopter.STUNTS['hover'], height=2.0)
+    for _ in range(int(3.0 / dt)):
+        ans = core.step(law, row, sky.state(), dt, helicopter.PULL_MAX)
+        sky.step(ans.speeds + ans.controls, dt)
+    st = sky.state()
+    return core.step(law, row, dict(st, tail=st['tail'] if tail is None else tail), dt, helicopter.PULL_MAX).controls[1:3]
+
+
+def test_a_nose_stop_tilts_nothing(report):
+    """The helicopter's tail pushes the frame aside as it stops a pirouette: the law leans against the push that holds
+    the rotor's drag only - leant into the stop's own (8.6 N at 170 rad/s^2), it tipped 17 deg after the push was gone."""
+    cyclic = (_hovered(None), _hovered(8.6))
+    report.check("a stop's push on the tail asks no tilt of the hover", cyclic[0] == cyclic[1],
+                 'cyclic %s and %s' % cyclic)
+
+
 ROSTER = (test_the_quad_sweeps, test_the_helicopter_and_the_ornithopter_sweep,
           test_the_routines_fly_the_airfield, test_ornithopter_dive_and_governor,
-          test_a_figure_flies_on_the_thrust_its_row_keeps, test_a_rows_mode_is_taken_at_once)
+          test_a_figure_flies_on_the_thrust_its_row_keeps, test_a_rows_mode_is_taken_at_once,
+          test_a_nose_stop_tilts_nothing)
 
 
 def main(argv=None):

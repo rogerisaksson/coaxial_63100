@@ -117,9 +117,12 @@ class Core:
         yaw = math.atan2(s, c)
         if row['height'] < 0.0:
             return None, None, 0.0, False, 0.0, c, s, rate, along, (0.0, 0.0, 0.0)
-        light_val, tail_prev = float(row.get('light', 0.5)), float(state.get('tail', 0.0))
-        ax_des = along[0] - air_acc[0] - tail_prev * turn[0][0] / MASS_KG
-        az_des = along[1] - air_acc[2] - tail_prev * turn[2][0] / MASS_KG
+        # the tail's push that holds the rotor's drag: what it spends turning the nose lasts too short for a tilt
+        pc, sp = state.get('controls', self.Controls[2:]), state.get('speeds', (0.0, 0.0))
+        light_val, stand = float(row.get('light', 0.5)), rotor_drag(
+            float(pc[0]), float(pc[1]), float(pc[2]), float(sp[0])) / TAIL_M
+        ax_des = along[0] - air_acc[0] - stand * turn[0][0] / MASS_KG
+        az_des = along[1] - air_acc[2] - stand * turn[2][0] / MASS_KG
         ay_des, ay_use = dive_vertical(
             GRAVITY + self.up_pull - air_acc[1], math.hypot(ax_des, az_des),
             light_val, law.get('doing') == aerokin.FALL, GRAVITY,

@@ -87,12 +87,12 @@ def _observe_np(mem, turn, spin, vel, h, tail_in, sp0, *, sp1, pctrl, dt):
             np.where(obs_on, turn_a, mem[P.M_TURN:P.M_TURN + 3] * dt_w)), (by / np.array(INERTIA, dtype=float), obs_on)
 
 
-def _asked_np(inp, turn, along, air_acc, tail_in, kept, clear_tan):
-    """The acceleration asked, the tail's push and the air's taken out, its tilt held to `clear_tan`: it, and what of it
-    the thrust makes - none up in a fall."""
+def _asked_np(inp, turn, along, air_acc, stand, kept, clear_tan):
+    """The acceleration asked, the tail's standing push `stand` and the air's taken out, its tilt held to `clear_tan`:
+    it, and what of it the thrust makes - none up in a fall."""
     import numpy as np
-    ax_des = along[0] - air_acc[0] - tail_in * turn[0, 0] / MASS_KG
-    az_des = along[1] - air_acc[2] - tail_in * turn[2, 0] / MASS_KG
+    ax_des = along[0] - air_acc[0] - stand * turn[0, 0] / MASS_KG
+    az_des = along[1] - air_acc[2] - stand * turn[2, 0] / MASS_KG
     ay_des, ay_use = dive_vertical_np(
         GRAVITY + kept['up_pull'] - air_acc[1], libm.hypot(ax_des, az_des), inp[P.I_LIGHT], kept['doing'] > 1.5, GRAVITY,
         speed=libm.hypot(inp[P.I_VEL], inp[P.I_VEL + 2]))
@@ -160,7 +160,9 @@ def step_arrays(mem, inp, out):
     along, kept = rotor_step.along_np(mem, inp, vel, at, dt, ahead=ahead, sp_rot=sp_rot, beside=beside, up_p=up_p,
                                       doing_p=doing_p, clear=GRAVITY * clear_tan)
     yaw, stopped = libm.arctan2(s, c), inp[P.I_HEIGHT] < 0.0
-    acc_des, thrust_acc = _asked_np(inp, turn, along, air_acc, tail_in, kept, clear_tan)
+    # the tail's push that holds the rotor's drag: what it spends turning the nose lasts too short for a tilt to follow
+    stand = _drag_np(pctrl[0], pctrl[1], pctrl[2], sp0) / TAIL_M
+    acc_des, thrust_acc = _asked_np(inp, turn, along, air_acc, stand, kept, clear_tan)
     tictoc = np.where(nose_val <= SO3['nose_tictoc'], TICTOC_RAD, 0.0)
     posed = rotor_step.posed_np(mem, inp, turn, dt, _BUILD, swing=tictoc, inv=inv, yaw=yaw, rate=rate, acc_des=acc_des,
                                 thrust_acc=thrust_acc, stopped=stopped)
