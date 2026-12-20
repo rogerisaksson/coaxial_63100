@@ -53,7 +53,7 @@ def _mags(rng, lo, hi, n):
 
 def _draws(name, rng):
     """A function's draws: across its range, and where it is hard."""
-    u, e = rng.uniform, lambda lo, hi, n: _mags(rng, lo, hi, n)
+    u, e = (lambda lo, hi, n: sown.uniform(rng, lo, hi, n)), lambda lo, hi, n: _mags(rng, lo, hi, n)
     big = np.concatenate([e(17, 1023, 600), -e(17, 1023, 200), [HARDEST, -HARDEST, 2.0 ** 22, 2.0 ** 22 - 0.5, 1.7976931348623157e308]])
     k = np.round(u(-2e5, 2e5, 800))
     near = np.concatenate([k * (math.pi / 2), np.nextafter(k * (math.pi / 2), INF), np.nextafter(k * (math.pi / 2), -INF)])
@@ -86,7 +86,8 @@ def _cases():
     y, x = np.concatenate([y, np.repeat(SPECIAL, SPECIAL.size)]), np.concatenate([x, np.tile(SPECIAL, SPECIAL.size)])
     for name in libm_c.TWO:
         out[name] = (y, x)
-    m, u, n, sign = (lambda lo, hi, k: _mags(rng, lo, hi, k)), rng.uniform, 600, lambda k: rng.choice([-1.0, 1.0], k)
+    m, n, sign = (lambda lo, hi, k: _mags(rng, lo, hi, k)), 600, lambda k: rng.choice([-1.0, 1.0], k)
+    u = lambda lo, hi, k: sown.uniform(rng, lo, hi, k)    # noqa: E731 - the draws' own, exact on every machine
     base = [m(-30, 30, 5 * n), u(0.5, 2.0, 3 * n), 1.0 + m(-53, -20, n) * sign(n), np.full(2 * n, 10.0), u(0.0, 30.0, 2 * n),
             -u(0.0, 30.0, n), m(-1074, -960, n), y[-SPECIAL.size ** 2:]]
     to = [u(-30, 30, 5 * n), u(-1000, 1000, 3 * n), m(20, 60, n) * sign(n), u(-300, 300, 2 * n), np.round(u(-8, 8, 2 * n)),

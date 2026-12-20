@@ -22,6 +22,8 @@ sys.path.insert(0, HOST)
 
 import numpy as np
 
+from machine import sown
+
 REPEATS, TIMED, SEED = 7, 0.02, 7
 #: How far either way exp is drawn, and log's argument as its power: within a double's range, whose ends are e^-745 and e^709.
 EXP_SPAN = 700
@@ -29,7 +31,7 @@ EXP_SPAN = 700
 
 def draws(name, n, rng):
     """n draws over a function's working range (the robot's angles, exp's whole range, log's)."""
-    u = rng.uniform
+    u = lambda lo, hi, k: sown.uniform(rng, lo, hi, k)    # noqa: E731 - exact on every machine
     pick = {'sin': lambda: u(-10, 10, n), 'cos': lambda: u(-10, 10, n), 'tan': lambda: u(-1.5, 1.5, n),
             'exp': lambda: u(-EXP_SPAN, EXP_SPAN, n), 'expm1': lambda: u(-2, 2, n), 'log': lambda: np.exp(u(-EXP_SPAN, EXP_SPAN, n)),
             'arctan': lambda: u(-5, 5, n), 'arcsin': lambda: u(-1, 1, n), 'arccos': lambda: u(-1, 1, n),

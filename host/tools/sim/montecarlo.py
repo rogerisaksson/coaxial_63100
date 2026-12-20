@@ -34,6 +34,7 @@ from coaxial.model import inverter, sensorless
 from motor.catalog import PLATINUM_5230SL
 from motor.loads import APC20x10E, Propeller
 from motor.pmsm import TWO_PI, Parameters
+from machine import sown
 from tools.cores import drive as H
 from tools.cores.build import cached
 from tools.sim import SHARD
@@ -110,7 +111,8 @@ def wrap(x):
 
 def draw(seed, vdc, motor=PLATINUM_5230SL, k_prop=APC20x10E.k):
     """A plant the controller was not told about."""
-    u = random.Random(seed).uniform
+    dice = random.Random(seed)
+    u = lambda lo, hi: sown.uniform(dice, lo, hi)     # noqa: E731 - one rule for every draw (tools/dev/fused.py)
     ld = motor.ld * u(*LD_X)
     t_dead = inverter.T_DEAD * u(*DEAD_X)
     return {'r': motor.r * u(*R_X), 'ld': ld, 'lq': ld * u(*LQ_X),

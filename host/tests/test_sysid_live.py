@@ -9,6 +9,7 @@ import numpy as np
 
 from tools.dev.focus import chosen
 from gynoid_kit import Report
+from machine import sown
 from machine.body import mjcf
 from machine.world import physics
 from test_sysid import EVERY, OFF, SHORT, _campaign, _off
@@ -195,10 +196,10 @@ def test_the_stance_kernels_in_c_are_numpy_s(report, c):
     from tools.cores import build, identify
     lay, rng = c['lay'], np.random.default_rng(11)
     ys = np.zeros((STANCE_ROWS, edge.SENSED))
-    ys[:, edge.Q] = lay['lo'] + (lay['hi'] - lay['lo']) * rng.uniform(0.0, 1.0, size=(len(ys), len(lay['lo'])))
-    ys[:, edge.LOAD] = rng.uniform(0.0, 4.0 * leap.TOUCH_N, size=(len(ys), 2))
+    ys[:, edge.Q] = lay['lo'] + (lay['hi'] - lay['lo']) * sown.uniform(rng, 0.0, 1.0, size=(len(ys), len(lay['lo'])))
+    ys[:, edge.LOAD] = sown.uniform(rng, 0.0, 4.0 * leap.TOUCH_N, size=(len(ys), 2))
     ys[::17, edge.TOUCH.start] = 1.0
-    hit = rng.uniform(size=(len(ys), len(lay['driven']))) < STANCE_HIT
+    hit = sown.uniform(rng, size=(len(ys), len(lay['driven']))) < STANCE_HIT
     at = (edge.TOUCH.start, edge.LOAD.start, edge.Q.start)
     got = identify.stood(stance.of(lay), ys, hit, (STANCE_MARGIN, leap.TOUCH_N), (3, 2), at)
     want = stance.stood_py(lay, ys, hit, STANCE_MARGIN, 3, 2)
@@ -206,7 +207,7 @@ def test_the_stance_kernels_in_c_are_numpy_s(report, c):
     rows = rng.normal(size=(5, n_h + 6, cols))
     frames = (rng.normal(size=(5, len(lay['bodies']), 3)), rng.normal(size=(5, len(lay['bodies']), 3, 3)),
               rng.normal(size=(5, n_h, 3)), rng.normal(size=(5, n_h, 3)))
-    only = rng.uniform(size=drives) < 0.7
+    only = sown.uniform(rng, size=drives) < 0.7
     in_c, in_py = np.zeros((5, drives, cols)), np.zeros((5, drives, cols))
     ran = identify.under(stance.of(lay)['hinge'], rows, frames, in_c, only)
     stance.under_py(lay, rows, frames, in_py, only)

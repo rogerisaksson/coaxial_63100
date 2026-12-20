@@ -18,18 +18,23 @@ from tools import HOST  # noqa: E402
 #: The method a generator's fused draw goes by, and the receivers whose `uniform` is exact: the module that lays
 #: the draw on every machine, and the standard library's own.
 DRAW, EXACT = 'uniform', ('sown', 'random')
+#: A receiver whose `uniform` is its own attribute, no generator's draw: a GPU's uniform buffer.
+OWN = ('self',)
 
 
 def found(path, text):
-    """[(path, line, the receiver's words)] of each `<receiver>.uniform(...)` in the Python `text` whose receiver is
-    none of EXACT; none where the text does not parse."""
+    """[(path, line, the receiver's words)] of each `<receiver>.uniform` in the Python `text` called or bound to a
+    name, whose receiver is none of EXACT nor OWN; none where the text does not parse."""
     try:
         tree = ast.parse(text)
     except SyntaxError:
         return []
-    return [(path, node.lineno, ast.unparse(node.func.value)) for node in ast.walk(tree)
-            if isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute) and node.func.attr == DRAW
-            and ast.unparse(node.func.value) not in EXACT]
+    called = [node.func for node in ast.walk(tree) if isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute)]
+    named = [value for node in ast.walk(tree) if isinstance(node, ast.Assign)       # u = rng.uniform, u, e = rng.uniform, ..
+             for value in (node.value.elts if isinstance(node.value, ast.Tuple) else [node.value])
+             if isinstance(value, ast.Attribute)]
+    return sorted({(path, at.lineno, ast.unparse(at.value)) for at in called + named
+                   if at.attr == DRAW and ast.unparse(at.value) not in EXACT + OWN})
 
 
 def finds(items):

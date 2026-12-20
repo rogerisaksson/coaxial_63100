@@ -66,7 +66,7 @@ def _class():
 def _draws():
     """The seeded draws, each exact on every machine (uniform's bits scaled by a power of two)."""
     rng = np.random.default_rng(SEED)
-    u = rng.uniform
+    u = lambda lo, hi, n: sown.uniform(rng, lo, hi, n)     # noqa: E731 - exact on every machine
     return {'wide': u(-40.0, 40.0, N), 'other': u(-40.0, 40.0, N), 'unit': u(-1.0, 1.0, N), 'pos': u(1e-3, 50.0, N),
             'exp': np.concatenate([u(-700.0, 700.0, N // 2), u(-1.0, 1.0, N // 2)]), 'base': u(1e-3, 4.0, N),
             'power': u(-3.0, 3.0, N)}
