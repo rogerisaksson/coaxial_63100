@@ -10,6 +10,7 @@ said.py), so one recipe is kept, not one a shell: only what a system alone has -
 its python - is its own setup's. Standard library alone till `packages` has laid the rest.
 """
 import argparse
+import importlib.util
 import os
 import re
 import sys
@@ -29,8 +30,8 @@ PRESETS, BUILT = ('Debug', 'Release'), re.compile(r'^BUILD\s+(\S+)\s+(.*)$', re.
 BUILDS, EMULATES = os.path.join('tools', 'target', 'build_and_flash.py'), os.path.join('tools', 'emu', 'emulator.py')
 IMAGE = os.path.join(REPO, 'build', PRESETS[0], 'coaxial_63100.elf')
 #: The robot's meshes as the terminal lays them before its first page (host/terminal/warmup.py), each of their parts
-#: counted as it is begun.
-MESHES = ('import itertools; from coaxial.graphics import head_coax as head; n = itertools.count(); '
+#: counted as it is begun; the CAD kernel they are cut by, which an Intel Mac has no wheel of (host/requirements.txt).
+KERNEL, MESHES = 'cadquery', ('import itertools; from coaxial.graphics import head_coax as head; n = itertools.count(); '
           'head.warm_robot_meshes(lambda _share, what: print("[%d/3] %s" % (next(n), what), flush=True)); '
           'assert head.robot_meshes_current(), "not laid"')
 #: A suite that needs no board and no model: whether host/ runs at all.
@@ -89,6 +90,9 @@ def meshes(report, _args):
     if report.check:
         return
     report.head('drawings')
+    if importlib.util.find_spec(KERNEL) is None:
+        report.row(said.NOTE, 'robot meshes', 'no CAD kernel is made for this processor')
+        return
     report.row(said.DOING, 'robot meshes', 'laid where not yet')
     code, words = ran.heard([sys.executable, '-X', 'utf8', '-c', MESHES], cwd=HOST)
     report.row(said.NOTE if code else said.DONE, 'robot meshes',
