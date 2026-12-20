@@ -30,6 +30,8 @@ from tools import REPO
 WBC = os.path.join(REPO, 'wbc')
 HEADER = os.path.join(WBC, 'inc', 'wbc_model.h')
 SOURCE = os.path.join(WBC, 'src', 'wbc_model.c')
+#: Another build's render in the build directory: its robot, its text's digest.
+RENDERED = 'wbc_model_%s_%s.c'
 NOTICE = 'its figure as static arrays: written by host/tools/cores/model.py, not by hand.'
 
 #: A link's kind, as the C reads it.
@@ -334,7 +336,7 @@ def compiled():
         if f.read() != header:
             raise RuntimeError('%s lays another wbc_model.h than wbc/inc holds' % robot)
     digest = hashlib.sha1(source.encode('utf-8')).hexdigest()[:12]
-    path = os.path.join(OUT, 'wbc_model_%s_%s.c' % (robot, digest))
+    path = os.path.join(OUT, RENDERED % (robot, digest))
     if not os.path.isfile(path) and _claimed(path):
         try:
             tmp = '%s.%d' % (path, os.getpid())

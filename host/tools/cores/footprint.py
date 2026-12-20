@@ -52,6 +52,8 @@ STEADY_S = 1.5
 #: way -, its gait's phase and its heading's swing at its stop varied; the most a turn and its
 #: settling may take, s.
 TURN_DEG, TURN_MOST_S = (45, 90, 135, 180), 16.0
+#: What a turn's own process is booked at on the relay, GB, and the most it may run, s.
+TURN_GB, TURN_WAIT_S = 0.6, 1800.0
 WALKS = ((1.0, 0.0), (1.4, 0.0), (1.8, 0.0), (1.0, se2.YAW_RATE), (1.4, -se2.YAW_RATE))
 
 
@@ -183,7 +185,7 @@ def _relayed(specs):
     import numpy as np
     from tools.dev import focus
     jobs = [focus.Job('footprint_%d' % k, [sys.executable, '-X', 'utf8', os.path.abspath(__file__), '--turn']
-                      + [str(v) for v in spec], 0.6, 1800.0, None) for k, spec in enumerate(specs)]
+                      + [str(v) for v in spec], TURN_GB, TURN_WAIT_S, None) for k, spec in enumerate(specs)]
     out = {}
     for job, text_, _code, _s in focus.relay(jobs):
         line = [ln for ln in (text_ or '').splitlines() if ln.startswith('{')]

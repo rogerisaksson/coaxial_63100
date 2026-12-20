@@ -19,13 +19,15 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspa
 from tools import REPO
 from tools.cores import written
 
+#: A build's manifest in lisp/humanoid/builds, by its name.
+PAGE = '%s.manifest.lisp'
 NOTICE = 'The robot\'s orthokinematic manifest: written by host/tools/cores/manifest.py, not by hand.'
 
 
 def path(robot=None):
     """Where the robot's manifest is written."""
     from machine.body import mechatronics
-    return os.path.join(REPO, 'host', 'lisp', 'humanoid', 'builds', '%s.manifest.lisp' % (robot or mechatronics.ROBOT))
+    return os.path.join(REPO, 'host', 'lisp', 'humanoid', 'builds', PAGE % (robot or mechatronics.ROBOT))
 
 
 def laid():

@@ -33,6 +33,9 @@ Q_RV, Q_GYRO, Q_ACCEL = 2.0 ** -14, 2.0 ** -9, 2.0 ** -8
 REFUSED, REFUSAL_B = 0x80, 5
 #: The bytes of an FC16 write its answer repeats, framed: unit, function, address, count.
 WRITE_ECHO_B = 6
+#: The config bank's words a bring-up writes - damping, ratio, torque a amp, zero, the IMU's interval, two each - and
+#: their bytes.
+CONFIG_WORDS, CONFIG_B = 10, 20
 
 
 def _i32(x):
@@ -61,7 +64,7 @@ def configured(unit, kd, ratio, kt, zero, imu_s=0.0):
     not) - FC16 to it alone, answered."""
     words = struct.pack('>iiiii', _i32(kd * 1e6), _i32(ratio * 1e6), _i32(kt * 1e6), _i32(zero * 1e6),
                         _i32(imu_s * 1e6))
-    return rtu.framed(struct.pack('>BBHHB', unit, rtu.WRITE, CONFIG, 10, 20) + words)
+    return rtu.framed(struct.pack('>BBHHB', unit, rtu.WRITE, CONFIG, CONFIG_WORDS, CONFIG_B) + words)
 
 
 def gate(unit, op=GATE_ON):

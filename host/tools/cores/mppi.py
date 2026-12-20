@@ -16,6 +16,8 @@ from tools.cores.build import cached, is_built
 HERE = os.path.dirname(os.path.abspath(__file__))
 SOURCES = [os.path.join(REPO, 'mppi', 'src', 'mppi_plane.c'), os.path.join(HERE, 'mppi_lanes.c'),
            os.path.join(HERE, 'mppi_pool.c')]
+#: The headers the rollout's text is laid after for the card, in comms/inc and mppi/inc.
+UNITS_H, MPPI_H = 'board_units.h', 'mppi.h'
 INCLUDES = [os.path.join(REPO, 'mppi', 'inc'), os.path.join(REPO, 'comms', 'inc'), os.path.join(REPO, 'wbc', 'inc')]
 #: mppi_plane_costs's loop on the card, a batch of more skimmed points than contacts refused as on the CPU (its
 #: costs as they were). The source's text goes to NVRTC whole: cupy keys its cache on the text, so an `#include`
@@ -63,7 +65,7 @@ def library():
 def kernel(cupy):
     """mppi_plane.c built for `cupy`'s card: its rollout a __device__ function under `GRID`."""
     text = ['#define MPPI_FN __device__\n']
-    for path in (os.path.join(INCLUDES[1], 'board_units.h'), os.path.join(INCLUDES[0], 'mppi.h'), SOURCES[0]):
+    for path in (os.path.join(INCLUDES[1], UNITS_H), os.path.join(INCLUDES[0], MPPI_H), SOURCES[0]):
         with open(path, encoding='utf-8') as f:
             text.append(f.read())
     return cupy.RawKernel(''.join(text) + GRID, 'mppi_plane_grid')

@@ -36,6 +36,9 @@ EXPORT = FAST + (['-Wl,--export-all-symbols'] if os.name == 'nt' else [])
 #: The slots a process holds (WORLD_STANDS).
 SLOTS = 64
 
+#: A window's sensor words, DAQ_MAX_SENSORS fields of DAQ_SENSOR_WORDS (daq.h), and a live read's: ten fields of four.
+DAQ_SENSORS, DAQ_SLOTS = 20, 40
+
 #: world_stand_run's row (WORLD_STAND_IN), in order.
 ROW = ('afe_on', 'switching', 'duty_u', 'duty_v', 'duty_w', 'amps_u', 'amps_v', 'amps_w',
        'link_volts', 'link_amps', 'speed_rpm', 't_dead_s', 'meter_locked', 'acting',
@@ -266,10 +269,10 @@ class DaqCore:
         self._ring = (ctypes.c_uint8 * ring_bytes)()
         self._sums = (ctypes.c_int32 * 10)()
         self._duties = (ctypes.c_uint8 * 16)()
-        self._sensors = (ctypes.c_int16 * 20)()
+        self._sensors = (ctypes.c_int16 * DAQ_SENSORS)()
         self._state = (ctypes.c_uint32 * 15)()
         self._meta = (ctypes.c_uint32 * 3)()
-        self._slots = (ctypes.c_int32 * 40)()
+        self._slots = (ctypes.c_int32 * DAQ_SLOTS)()
         self._taken = (ctypes.c_uint8 * 0)()
         lib.stand_daq_init(self._mem, self._ring, ring_bytes)
 

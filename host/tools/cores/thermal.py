@@ -374,7 +374,7 @@ class GroundTruth:
         self.model.set_board(8.33 * air, self.capacity)
 
     def noise(self):
-        """Deterministic, +-0.05 K: a thermometer's own quantisation."""
+        """Deterministic, +-0.05 K: a thermometer's own quantisation, drawn by known(ANSI C's example generator)."""
         self.seed = (self.seed * 1103515245 + 12345) & 0x7fffffff
         return (self.seed / float(0x7fffffff) - 0.5) * 0.1
 

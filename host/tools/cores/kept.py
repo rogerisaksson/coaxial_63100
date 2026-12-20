@@ -38,6 +38,8 @@ KEPT = os.path.join(build.OUT, 'kept')
 #: Persistent `(size, mtime_ns) -> sha1` cache for `stamp()`, with a 2 s racy-clean window for recent writes.
 _DIGESTS_FILE = os.path.join(KEPT, 'digests.pkl')
 RACY_NS = 2_000_000_000
+#: The first of the frames' kernels and their binding, as all `raster_`'s after them: no law is generated of these.
+RASTER_C, RASTER_PY = 'raster.c', 'raster.py'
 _DIGESTS_LOADED = [False]
 #: The folders whose sources a trace reads - the robot's machine, these cores, the texts its constants are of.
 SOURCES = tuple(os.path.join(REPO, 'host', *part) for part in (('machine',), ('tools', 'cores'), ('lisp',)))
@@ -194,7 +196,7 @@ def _stamped(at, out, now_ns, dirty):
                 _stamped(e.path, out, now_ns, dirty)
         elif e.name.endswith(('.py', '.lisp', '.c', '.h', '.toml')):
             # UX raster/CRT kernels never feed control-law C codegen, so edits there do not restamp laws.
-            if is_cores and (e.name == 'raster.c' or e.name == 'raster.py' or e.name.startswith('raster_')):
+            if is_cores and (e.name == RASTER_C or e.name == RASTER_PY or e.name.startswith('raster_')):
                 continue
             st = e.stat(follow_symlinks=False)
             stat_key = (st.st_size, st.st_mtime_ns)

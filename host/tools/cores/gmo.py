@@ -7,10 +7,12 @@ from tools import REPO
 from tools.cores.wbc import DRIVEN, N, define
 
 _d, _i, _vp = ctypes.c_double, ctypes.c_int, ctypes.c_void_p
+#: The header that states the observer's sizes, in wbc/inc.
+HEADER = 'wbc_gmo.h'
 
 
 def gmo_define(name):
-    with open(os.path.join(REPO, 'wbc', 'inc', 'wbc_gmo.h'), encoding='utf-8') as f:
+    with open(os.path.join(REPO, 'wbc', 'inc', HEADER), encoding='utf-8') as f:
         found = re.search(r'#define %s +(\d+)' % name, f.read())
     if not found:
         raise RuntimeError('%s is not defined in wbc_gmo.h' % name)

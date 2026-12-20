@@ -20,6 +20,8 @@ VISION_FLAGS = ('-O3', '-ffp-contract=off', '-fno-math-errno', '-fno-trapping-ma
 MAX_THREADS = 8
 #: The most an entry of a C `int32` table counts: the finer picture's areas `vs_epi_from_d`'s `at4` tells apart.
 INT32_MAX = 2 ** 31 - 1
+#: The most cells a grid's components are counted over in C, as a power of two: past it the caller counts them itself.
+CELLS_BITS = 26
 _vision_tls = threading.local()
 
 
@@ -355,7 +357,7 @@ def grid_joined(on, offsets):
     lib = _lib()
     arr = np.asarray(on, dtype=np.bool_)
     ndim = arr.ndim
-    if lib is None or ndim not in (1, 2, 3) or arr.size > (1 << 26):
+    if lib is None or ndim not in (1, 2, 3) or arr.size > (1 << CELLS_BITS):
         return None
     if arr.size == 0:
         return []
@@ -390,7 +392,7 @@ def grid_cc_codes(codes, offsets):
     lib = _lib()
     arr = np.asarray(codes)
     ndim = arr.ndim
-    if lib is None or ndim not in (1, 2, 3) or arr.size > (1 << 26):
+    if lib is None or ndim not in (1, 2, 3) or arr.size > (1 << CELLS_BITS):
         return None
     if arr.size == 0:
         return None

@@ -30,6 +30,10 @@ from tools.cores.wbc_sources import FLAGS, INCLUDES
 
 #: A program's source by its name and its digest.
 SOURCE = '%s_%s.c'
+#: Beside it: a batched build's note (name, key), the mark of a build under way (key), what a build's process is handed
+#: (its maker's process, a count). And the environment's variable a build for gcov is told by (tools/cores/build.py).
+NOTE, MARKER, PAYLOAD = '%s_%s.json', 'building_%s.json', 'payload_%d_%d.pkl'
+GCOV_VAR = 'COAXIAL_GCOV'
 
 #: Generated C as the robot's chain's library is built, at -O3: a loop nest a statement, numpy's arithmetic
 #: the same at every level (ISO C contracts nothing), the regressor 8.0 -> 5.95 ms at 400 states.
@@ -87,7 +91,7 @@ def cached_path(source, name, matmul):
     sources = [src] + ([BLAS_C] if matmul else []) + ([LIBM_C] if far else [])
     extra = GENERATED + ((FAR_ONLY,) if far else ())
     digest = hashlib.sha1(' '.join(build.FLAGS + list(extra)).encode())
-    digest.update(str(bool(os.environ.get('COAXIAL_GCOV'))).encode())
+    digest.update(str(bool(os.environ.get(GCOV_VAR))).encode())
     digest.update((build._host() if any(flag.endswith('=native') for flag in extra) else '').encode())
     for path in sources:
         if not os.path.exists(path):
@@ -365,7 +369,7 @@ def batched(fn, args, inputs, name, fresh=2, seed=1, made_of=None):
 
 
 def _note(name, made_of, rest):
-    return os.path.join(build.OUT, 'gen', '%s_%s.json' % (name, digest(made_of, [tuple(r) for r in rest])))
+    return os.path.join(build.OUT, 'gen', NOTE % (name, digest(made_of, [tuple(r) for r in rest])))
 
 
 def kept(name, made_of, rest):
@@ -406,7 +410,7 @@ def apart(module, fn, payload, key):
     from tools.dev import bookings, census
     folder = os.path.join(build.OUT, 'gen')
     os.makedirs(folder, exist_ok=True)
-    marker = os.path.join(folder, 'building_%s.json' % key)
+    marker = os.path.join(folder, MARKER % key)
 
     def busy():
         try:
@@ -421,7 +425,7 @@ def apart(module, fn, payload, key):
             return False
         except (OSError, ValueError, KeyError):
             return False
-    path = os.path.join(folder, 'payload_%d_%d.pkl' % (os.getpid(), next(_count)))
+    path = os.path.join(folder, PAYLOAD % (os.getpid(), next(_count)))
     log_path = path[:-4] + '.log'
     with open(path, 'wb') as f:
         pickle.dump(payload, f)

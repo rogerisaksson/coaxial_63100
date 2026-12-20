@@ -25,6 +25,8 @@ OPENBLAS_CAP_B = 2 * 1024 * 1024
 STEP_WORK_L2_B = 96 * 1024
 GMO_LAW_L2_B = 64 * 1024
 PART_WORK_L2_B = 64 * 1024
+#: The grip a probe's arguments are laid with where the law has read none, and its give: shapes alone are read of them.
+PROBE_HELD, PROBE_GIVE = 0.8, 0.2
 
 CacheInfo = namedtuple('CacheInfo', ('line', 'l1d', 'l1i', 'l2', 'l3'))
 _PINNED_TEXT: dict[int, tuple[int, int]] = {}
@@ -125,9 +127,9 @@ def _probe_for_kept(g, hook: str):
         'modes': lambda: (g['y'], g['fr'], g['out']),
         'pitched': lambda: (g['y'], g['fr']),
         'bounds': lambda: (g['s']['v'][body.act], float(g['sense'][edge.LINK][0])),
-        'gripped': lambda: (g['out'], float(g.get('held', 0.8)), g['a'][modal.STANCE],
+        'gripped': lambda: (g['out'], float(g.get('held', PROBE_HELD)), g['a'][modal.STANCE],
                             sits['caps'], g['into'], sits['floors'], float(sits['period']), g['eased'], dt),
-        'sured': lambda: (g['a'], g['posture'], np.zeros_like(g['posture']), g['brace'], 0.8, 0.2, 0.0, 0.0),
+        'sured': lambda: (g['a'], g['posture'], np.zeros_like(g['posture']), g['brace'], PROBE_HELD, PROBE_GIVE, 0.0, 0.0),
         'released': lambda: (g['release'], g['weighed_w'], g['a'], g['distal'], g['distal_side'],
                              np.asarray(g.get('ask', {}).get('hang', np.zeros(2)), float)),
         'poses': lambda: (g['a'], g['y'], g['fr'], g['posture'], g['bend'], g['arms'],

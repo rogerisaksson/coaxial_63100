@@ -2,11 +2,14 @@
 import ctypes
 import numpy as np
 
+#: How far into an ndarray's object its data pointer is looked for, bytes: numpy's head is shorter.
+HEAD_MOST_B = 80
+
 
 def data_at():
     """Where in an ndarray's object its data pointer is, bytes: numpy's PyArrayObject, after the head."""
     probes = [np.empty(k + 1) for k in range(3)]
-    for at in range(8, 80, 8):
+    for at in range(8, HEAD_MOST_B, 8):
         if all(ctypes.c_void_p.from_address(id(a) + at).value == a.ctypes.data for a in probes):
             return at
     raise RuntimeError("numpy's array head not found")

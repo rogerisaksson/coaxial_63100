@@ -28,6 +28,9 @@ A = ('stance com_acc sole_acc want fold fold_rate turned bend kdot going rolled 
      'edge heeled strides prefold swings raise need lead outside borne bend_rate cell ducking rests propped '
      'propped_below propped_since propped_box reached elbowed let_go split begun dip meet aim strode').split()
 
+#: exact_host's draws: the share of a normal draw its angles near 0 are, and the most exp is asked of, either way.
+PROBE_NEAR, PROBE_EXP = 0.3, 50.0
+
 
 def _at(x):
     """An offset's start: a float is another constant of the same name (modal's SUPPORT, a ZMP's
@@ -153,8 +156,8 @@ def exact_host(draws=1000):
     for which, want in wants.items():
         if not np.array_equal(probe(which)[:, :want.shape[1]], want):
             return False
-    x = np.concatenate([a[:, 0] * 0.3, rng.uniform(-8.0, 8.0, 100 * draws)])
-    ins = (x, rng.normal(size=len(x)), np.clip(x, -1.0, 1.0), np.clip(x, -50.0, 50.0), np.abs(x) + 1e-3)
+    x = np.concatenate([a[:, 0] * PROBE_NEAR, rng.uniform(-8.0, 8.0, 100 * draws)])
+    ins = (x, rng.normal(size=len(x)), np.clip(x, -1.0, 1.0), np.clip(x, -PROBE_EXP, PROBE_EXP), np.abs(x) + 1e-3)
     got, few, laid = np.zeros((len(x), 10)), 2 * draws, np.ascontiguousarray(np.stack(ins, axis=1))
     lib.wbh_np_libm(len(x), laid.ctypes.data, got.ctypes.data)
     libm: list = [(np.sin, (0,)), (np.cos, (0,)), (np.tan, (0,)), (np.arcsin, (2,)), (np.arccos, (2,)),

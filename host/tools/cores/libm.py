@@ -37,6 +37,15 @@ NOTICE = "The robot's libm's coefficients and tables: written by host/tools/core
 D = Decimal
 #: 2/pi's words: past the highest exponent's window (971 + 2 + 192 bits) and a word to shift through.
 WORDS = 38
+#: Where a series ends: at a term 10^ENDS of its sum's, under the last of the 60 digits kept.
+ENDS = -58
+#: The digits pi is laid to where a double of any size is reduced by it, and those its series is summed to.
+WIDE_DIGITS, WIDE_ENDS = 420, 415
+#: How many points a fit's worst error is read at, and the half steps between them they are the middles of.
+READ, READ_HALVES = 4000, 8000
+#: The power of two the high part of pi/2, pi/4 and atan(1/2) is a multiple of, the rest beside it: what is added to it
+#: in wbc_libm.h is exact.
+GRID = -51
 
 
 def _atan_small(x, digits=58):
@@ -65,7 +74,7 @@ LN2 = D(2).ln()
 def sin(x):
     x = D(x)
     total, term, k = D(0), x, 1
-    while abs(term) > abs(x) * D(10) ** -58:
+    while abs(term) > abs(x) * D(10) ** ENDS:
         total += term
         term *= -x * x / ((2 * k) * (2 * k + 1))
         k += 1
@@ -75,7 +84,7 @@ def sin(x):
 def cos(x):
     x = D(x)
     total, term, k = D(0), D(1), 1
-    while abs(term) > D(10) ** -58:
+    while abs(term) > D(10) ** ENDS:
         total += term
         term *= -x * x / ((2 * k - 1) * (2 * k))
         k += 1
@@ -179,23 +188,23 @@ def kernels(read=True):
         c = [nearest(x) for x in fit(g, a, b, n)]
         lo, hi = span
         if read:
-            worst[name] = max(abs(err(c, lo + (hi - lo) * (2 * k + 1) / 8000)) for k in range(4000))
+            worst[name] = max(abs(err(c, lo + (hi - lo) * (2 * k + 1) / READ_HALVES)) for k in range(READ))
         out[name] = c
     return out, worst
 
 
 @functools.lru_cache(maxsize=None)
 def pi_wide():
-    """pi at 420 digits (Machin's): wide enough to reduce any double by pi/2 and keep 60 digits of the rest."""
+    """pi at WIDE_DIGITS digits, known(Machin's formula): any double is reduced by pi/2 with 60 digits of the rest kept."""
     with localcontext() as ctx:
-        ctx.prec = 420
-        return 16 * _atan_small(D(1) / 5, 415) - 4 * _atan_small(D(1) / 239, 415)
+        ctx.prec = WIDE_DIGITS
+        return 16 * _atan_small(D(1) / 5, WIDE_ENDS) - 4 * _atan_small(D(1) / 239, WIDE_ENDS)
 
 
 def two_over_pi():
-    """2/pi's first WORDS words of 32 bits after its point, at 420 digits."""
+    """2/pi's first WORDS words of 32 bits after its point, at WIDE_DIGITS digits."""
     with localcontext() as ctx:
-        ctx.prec = 420
+        ctx.prec = WIDE_DIGITS
         whole = int((2 / pi_wide()) * (D(2) ** (32 * WORDS)))
     return [(whole >> (32 * (WORDS - 1 - i))) & 0xFFFFFFFF for i in range(WORDS)]
 
@@ -203,7 +212,7 @@ def two_over_pi():
 def _quarter(x):
     """(x - k pi/2 at 60 digits, k mod 4) for a double x of any size: k its nearest integer to 2x/pi."""
     with localcontext() as ctx:
-        ctx.prec = 420
+        ctx.prec = WIDE_DIGITS
         half = pi_wide() / 2
         k = (D(x) / half).to_integral_value()
         r = D(x) - k * half
@@ -215,7 +224,7 @@ def _expm1(x):
     if abs(x) >= D('0.01'):
         return x.exp() - 1
     total, term, k = D(0), x, 1
-    while abs(term) > abs(x) * D(10) ** -58:
+    while abs(term) > abs(x) * D(10) ** ENDS:
         total += term
         k += 1
         term = term * x / k
@@ -254,7 +263,8 @@ def reference(name, a, b=None):
 
 
 def ulps(y, q):
-    """|y - q| in units in the last place of q's nearest double (the subnormals' step at the least)."""
+    """|y - q| in units in the last place of q's nearest double (the subnormals' step at the least): known(IEEE 754's
+    double, 53 bits of significand and 2^-1074 its least step)."""
     f = float(q)
     e = math.frexp(abs(f))[1] if f != 0.0 else -1073
     return abs(D(y) - q) / (D(2) ** max(e - 53, -1074))
@@ -272,12 +282,13 @@ def tables():
          ('PI_4', split(PI / 4, nearest(PI / 4))),
          ('PI', split(PI, nearest(PI))),
          ('PI_3_4', [nearest(3 * PI / 4)]),
-         ('GRID_PI_2', split(PI / 2, grid(PI / 2, -51))),
-         ('ATAN_C', split(PI / 4, grid(PI / 4, -51)) + split(at, grid(at, -51))),
+         ('GRID_PI_2', split(PI / 2, grid(PI / 2, GRID))),
+         ('ATAN_C', split(PI / 4, grid(PI / 4, GRID)) + split(at, grid(at, GRID))),
          ('INV_LN2', [nearest(1 / LN2)]),
          ('LN2', split(LN2, bits(LN2, 32))),
          ('LN1_5', split(ln(Fraction(3, 2)), nearest(ln(Fraction(3, 2))))),
          ('THIRD', split(Fraction(1, 3), nearest(Fraction(1, 3)))),
+         # known(the series of atanh(s) / s: its coefficients 1 / (2j + 1), j from 2 to 10)
          ('POW_LOG', [nearest(Fraction(1, 2 * j + 1)) for j in range(2, 11)]),
          ('POW_CUT', [nearest((D(3) / 2).sqrt()), nearest(D(3).sqrt())])]
     out: list = [(name, 'double', values) for name, values in t]

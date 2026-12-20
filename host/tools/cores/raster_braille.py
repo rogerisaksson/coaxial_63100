@@ -9,6 +9,9 @@ from tools.cores import raster
 _tls = threading.local()
 _BRAILLE_LOCK = threading.Lock()
 _BRAILLE_LIB: list = [None]
+#: A prop's weight in a cell it shares with the mesh, over the mesh's own ink: the least, what its share of the cell's
+#: dots adds, the most; and, tinting a drawn cell, how much over its share it weighs.
+OVER_LEAST, OVER_SHARE, OVER_MOST, TINT_GAIN = 0.35, 0.55, 0.88, 1.6
 
 
 def _lib():
@@ -64,8 +67,8 @@ def prop_fallback(dots, prop_ink, mode: int, cells, hits, ink, width: int, *, he
             if pop is None:
                 pop = _tls.pop = np.array([bin(i).count('1') for i in range(256)], np.uint8)
             sh = pn[nz] / np.maximum(pop[cells[nz]], 1)
-            w = (np.where(ink[nz].max(-1) > 1, np.clip(0.35 + 0.55 * sh, 0, 0.88), 1)
-                 if mode == 4 else np.where(no_hit[nz], 1, np.minimum(1, sh * 1.6)))
+            w = (np.where(ink[nz].max(-1) > 1, np.clip(OVER_LEAST + OVER_SHARE * sh, 0, OVER_MOST), 1)
+                 if mode == 4 else np.where(no_hit[nz], 1, np.minimum(1, sh * TINT_GAIN)))
             ink[nz] += w[:, None] * ((p[nz] if p.ndim == 3 else p) - ink[nz])
     else:
         u = np.ascontiguousarray(dots, np.bool_).view(np.uint16).reshape(height, 4, width)

@@ -10,6 +10,8 @@ from tools.cores import raster
 _tls = threading.local()
 _RETRO_LOCK = threading.Lock()
 _RETRO_LIB: list = [None]
+#: The glitch's least intensity drawn, of 1: under it the picture stands as it is.
+GLITCH_LEAST = 0.04
 
 
 def _lib():
@@ -109,7 +111,7 @@ def radar_p7_trail(pts_x, pts_z, ages, ax: float, az: float, fx: float, fz: floa
 
 def gimbal_rf_glitch(dots, ink, ground, h_cells: int, w_cells: int, seed: int, intensity: float) -> bool:
     """In-place C11 gimbal RF-multipath tracking tear & snow burst on `(4h, 2w)` dots + `(h, w, 3)` ink."""
-    if not (math.isfinite(intensity) and intensity > 0.04):
+    if not (math.isfinite(intensity) and intensity > GLITCH_LEAST):
         return True
     if h_cells < 4 or w_cells < 8 or h_cells > 4096 or w_cells > 4096:
         return False

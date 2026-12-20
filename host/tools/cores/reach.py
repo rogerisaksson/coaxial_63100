@@ -29,6 +29,8 @@ from tools import REPO
 from tools.cores import written
 
 PATH = os.path.join(REPO, 'host', 'machine', 'body', 'reach_rows.py')
+#: A row of the file is wrapped at this many characters.
+WRAP = 99
 NOTICE = "A leg's reach over its foot as static arrays: written by host/tools/cores/reach.py, not by hand."
 
 
@@ -43,7 +45,7 @@ def render(laid):
     def wrapped(name, xs):
         out, line = [], '%s = (' % name
         for x in xs:
-            if len(line) + len('%g, ' % x) > 99:
+            if len(line) + len('%g, ' % x) > WRAP:
                 out.append(line.rstrip())
                 line = '    '
             line += '%g, ' % x

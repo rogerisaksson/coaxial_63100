@@ -21,6 +21,8 @@ from tools.cores import build, motion, wbc
 _d, _i, _vp = ctypes.c_double, ctypes.c_int, ctypes.c_void_p
 #: A ufunc's inner loop (numpy's PyUFuncGenericFunction): its arguments, its length, their strides, its data.
 _LOOP = ctypes.CFUNCTYPE(None, _vp, _vp, _vp, _vp)
+#: numpy_tanh's probe runs this far either way: past it tanh is 1.
+TANH_SPAN = 40.0
 
 
 class _Ufunc(ctypes.Structure):
@@ -178,7 +180,7 @@ def numpy_tanh():
     if u.name != b'tanh' or not found:
         raise RuntimeError("numpy's tanh lays no float64 loop in its ufunc's head: the robot's gearboxes in C need it")
     loop, data = u.functions[found[0]], u.data[found[0]]
-    x = np.concatenate([np.linspace(-40.0, 40.0, 4097), np.geomspace(1e-300, 1e3, 4097)])
+    x = np.concatenate([np.linspace(-TANH_SPAN, TANH_SPAN, 4097), np.geomspace(1e-300, 1e3, 4097)])
     y = np.empty_like(x)
     _LOOP(loop)(ctypes.cast((_vp * 2)(x.ctypes.data, y.ctypes.data), _vp),
                 ctypes.cast((ctypes.c_ssize_t * 1)(len(x)), _vp), ctypes.cast((ctypes.c_ssize_t * 2)(8, 8), _vp), data)

@@ -33,6 +33,8 @@ IMU_S = 1.0 / 400.0
 #: bit error rate (`edge.LINE_BER`, 1e-7) a poll and its answer, 232 bits, break once in 43 000; three in a row
 #: once in 8e13 bring-ups: a board silent through them all is no noise, and its bring-up is refused.
 HOMING_POLLS = 3
+#: How long a board's or a bus's process told to stop is waited for before it is ended, s.
+STOP_WAIT_S = 5.0
 
 
 class NativeBody:
@@ -304,7 +306,7 @@ class NativeBody:
             for sem in self.go + self.bus_go:
                 sem.release()
             for proc in (p for p in self.procs if p.pid is not None):
-                proc.join(5.0)
+                proc.join(STOP_WAIT_S)
                 if proc.is_alive():
                     proc.terminate()
                     proc.join(1.0)
