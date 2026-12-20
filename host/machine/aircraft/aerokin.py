@@ -118,7 +118,8 @@ def allowed(over, brake, kd=KD):
     pole = 0.5 * kd
     near = brake / (pole * pole)
     far = float(over > near)
-    return (1.0 - far) * pole * over + far * math.sqrt(2.0 * brake * max(over - 0.5 * near, 0.0))
+    # a brake of none or less allows nothing past the loop's own approach
+    return (1.0 - far) * pole * over + far * math.sqrt(max(0.0, 2.0 * brake * max(over - 0.5 * near, 0.0)))
 
 
 def spooled(w, w_pull, w_idle, rotor=pull.ROTOR):

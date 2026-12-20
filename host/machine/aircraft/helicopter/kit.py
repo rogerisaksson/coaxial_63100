@@ -225,6 +225,8 @@ def stunt_step(core, flips, rolls, nose_val, osc_amp, osc_hz, turn, *, yaw, rate
     to = (b[0] + k * (ax - on * b[0]), b[1] - k * on * b[1], b[2] + k * (az - on * b[2]))
     n = math.sqrt(to[0] * to[0] + to[1] * to[1] + to[2] * to[2])
     r_des = align_axis(b, (to[0] / n, to[1] / n, to[2] / n), r_des)
+    if abs(osc_amp) <= 1e-6:      # a turning figure's thrust twice what its axis bears of the pull asked
+        return r_des, w_ff, MASS_KG * 2.0 * kappa * (ax * turn[0][1] + ay * turn[1][1] + az * turn[2][1])
     return r_des, w_ff, MASS_KG * (ay_s + SO3['stunt_lat_share'] * (ax * turn[0][1] + az * turn[2][1]))
 
 

@@ -57,7 +57,10 @@ class Core:
             r_des, w_ff, f_des = stunt_step(
                 self, flips, rolls, nose_val, rock_amp, FLAP_ROCK_HZ, turn, yaw=yaw, rate=rate, acc_des=acc_des, dt=dt,
                 through=float(row.get('through', -1.0)), kappa=float(row.get('kappa', 1.0)))
-            self.flip_sense = 0.0
+            # handed back where it stands and turns, as the helicopter's: cold from its row's attitude its catch after a
+            # slash asked 46 degrees in a pass
+            self.r_prev = turn
+            self.w_ff, self.flip_sense = tuple(float(x) for x in state['spin']), 0.0
             self.a_fed = None
             return r_des, w_ff, f_des, stunt, inv, (0.0, 0.0, 0.0)
         self.tic_phase = self.roll_ang = self.piro_ang = 0.0

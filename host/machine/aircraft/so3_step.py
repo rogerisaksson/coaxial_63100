@@ -178,7 +178,7 @@ def _allowed(over, brake, pole):
     import numpy as np
     near = brake / (pole * pole)
     far = np.where(over > near, 1.0, 0.0)
-    return (1.0 - far) * pole * over + far * np.sqrt(2.0 * brake * np.maximum(over - 0.5 * near, 0.0))
+    return (1.0 - far) * pole * over + far * np.sqrt(np.maximum(0.0, 2.0 * brake * np.maximum(over - 0.5 * near, 0.0)))
 
 
 def climb_np(height, pace, climb_r, push_r, h, v, room, *, sp0, sp1, dt, kd):
@@ -376,7 +376,11 @@ def stunt_step_np(flip_ang, roll_ang, piro_ang, tic_phase, flips, rolls, nose_va
     k = ay_s / np.maximum(ay_s * ay_s, _heli_af.GRAVITY * _heli_af.GRAVITY)
     r_des = align_axis(b, unit3(np.stack([b[0] + k * (acc_des[0] - on * b[0]), b[1] - k * on * b[1],
                                           b[2] + k * (acc_des[2] - on * b[2])])), r_des)
-    f_des =_heli_af.MASS_KG * (ay_s + SO3['stunt_lat_share'] * (acc_des[0] * turn[0, 1] + acc_des[2] * turn[2, 1]))
+    # a turning figure's thrust twice what its axis bears of the pull asked: its height and its way kept
+    lean_f = _heli_af.MASS_KG * (ay_s + SO3['stunt_lat_share'] * (acc_des[0] * turn[0, 1] + acc_des[2] * turn[2, 1]))
+    whole_f = _heli_af.MASS_KG * 2.0 * kappa * (acc_des[0] * turn[0, 1] + acc_des[1] * turn[1, 1]
+                                                 + acc_des[2] * turn[2, 1])
+    f_des = np.where(is_osc, lean_f, whole_f)
     return (r_des, w_ff, f_des, np.where(is_osc, 0.0, fl_n), np.where(is_osc, 0.0, rl_n),
             np.where(is_osc, 0.0, pr_n), np.where(is_osc, tic_osc, 0.0))
 

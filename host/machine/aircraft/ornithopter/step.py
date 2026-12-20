@@ -193,9 +193,9 @@ def step_arrays(mem, inp, out):
     held_v = rotor_step.held_np(inp, turn, vel, at, h, posed, spot=kept['spot'], inv=inv, stopped=stopped)
     stunt = posed.stunt
     P.write_common(mem, out, vel_hat, push_hat, wind, spin_hat, turn_hat,
-                   r_prev=np.where(stopped | stunt, posed.r_prev0, posed.r_ns), has_r=np.where(stopped | stunt, 0.0, 1.0),
+                   r_prev=np.where(stopped, posed.r_prev0, np.where(stunt, turn, posed.r_ns)), has_r=np.where(stopped, 0.0, 1.0),
                    up_filt=np.where(stopped | stunt, mem[P.M_UP:P.M_UP + 3], posed.want_up),
-                   w_ff=np.where(stopped | stunt, np.zeros(3), posed.w_ns),
+                   w_ff=np.where(stopped, np.zeros(3), np.where(stunt, spin, posed.w_ns)),
                    **rotor_step.angles_np(posed, stopped), **kept, sp_out=sp_out, ctrl_out=ctrl_out, frc_out=frc_out,
                    c=c, s=s, held=held_v, seq=np.where(stopped, mem[P.M_SEQ], mem[P.M_SEQ] + 1.0),
                    bound=np.where(stopped, 0.0, bound_f))
