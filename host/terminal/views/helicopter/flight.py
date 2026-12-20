@@ -60,63 +60,71 @@ def passed(rotors, sky, route, law, flight, clock, dt, *, craft=helicopter):
     """Advance the flight by `dt` s from `clock` in steps of `STEP_S`, yielding `(clock, frame)`
     after each step."""
     return qflight.passed(rotors, sky, route, law, flight, clock, dt,
-                          step_fn=lambda r, s, rt, l, f, cl, d: step(r, s, rt, l, f, cl, d, craft))
+                          step_fn=lambda r, s, rt, l, f, cl, d: step(r, s, rt, l, f, cl, d, craft=craft))
 
 
-def step(rotors, sky, route, law, flight, clock, dt, craft=helicopter):
+def _wrecked(rotors, sky, route, law, flight, clock, dt, *, craft):
+    """A struck craft `dt` s on (`fallen`): CRASH_S on, the craft on its spot, its rotors spun up again and its flight begun
+    from its last row a fit craft flies."""
+    wreck = flight['wreck']
+    wreck['for'] += dt
+    again = wreck['for'] >= CRASH_S
+    if again:
+        row = max((k for k in range(route['row'] + 1)
+                   if 'fit' in route['card'][k][4].split()), default=0)
+        route.update(row=row, at=clock, was=dict(route['card'][row][1]), holds=())
+        route.pop('lap', None)
+        sky.reset()
+        begun(law, flight, craft)
+        reset(rotors)
+        flight['wreck'] = None
+    fallen(rotors, sky, flight, dt, not again)
+
+
+def _driven(rotors, sky, law, flight, name, dt, *, craft):
+    """The card's row `name` flown `dt` s on: parked with every rotor stopped, started where one is cut, or the craft's
+    law's passes (`flown`)."""
+    from terminal.views.quad import flying
+    if name == 'idle' and all(r['cut'] and r['w'] <= 0.0 for r in rotors):
+        flying.parked(rotors, sky, flight, dt, craft)
+    elif name == 'spool' and any(r['cut'] for r in rotors):
+        flying.start_step(rotors, sky, flight, dt, craft)
+    else:
+        # started, a rotor idles its spool out: the law's row asks none there, and cut it to be started again
+        flown(rotors, sky, flight['core'], law, flight['row'], flight, dt, craft=craft,
+              least=craft.IDLE_RAD_S * float(name == 'spool'))
+
+
+def step(rotors, sky, route, law, flight, clock, dt, *, craft=helicopter):
     """One `dt` s step of the flight: advance the card's figure, run the 3D controller and the
     two 63100 drives (`flown`), or handle crash and recovery."""
-    cells, core, frame = flight['cells'], flight['core'], sky.state(False)
+    frame = sky.state(False)
     have, spent, fit = shell(flight, rotors, craft)
     was_lined = lined(route)
     sky.stand(was_lined)
-    wreck = flight.get('wreck')
-    if wreck is None and frame['hit']:
-        wreck = flight['wreck'] = {'what': frame['hit'], 'for': 0.0}
+    if flight.get('wreck') is None and frame['hit']:
+        flight['wreck'] = {'what': frame['hit'], 'for': 0.0}
         flight['crashes'] += 1
-    if wreck is None:
-        # The laps planned on what the craft's law leaves of `have`, the figures on all it has.
-        sphere_fn = getattr(craft, 'course_sphere', None)
-        sphere = min(have, sphere_fn(have)) if was_lined and sphere_fn is not None else have
-        route['seen'] = dict(aerokin.seen(law, frame, dt, sphere, flight['top']), spent=spent)
-        name, row = aerobatics.fly(route, clock, [word for word, holds in (
-            ('held', law['held']), ('spent', spent), ('fit', fit)) if holds])
-        now_lined = lined(route)
-        if now_lined != was_lined:
-            from terminal.views.quad import flying
-            sky.stand(now_lined)
-            sky.reset()
-            begun(law, flight, craft)
-            flying.park(rotors)
-            core = flight['core']
-        flight.update(pull=have, share=have / (aerokin.HEADROOM * flight['top']), row=row)
-        if name == 'idle' and all(r['cut'] and r['w'] <= 0.0 for r in rotors):
-            from terminal.views.quad import flying
-            flying.parked(rotors, sky, flight, dt, craft)
-        elif name == 'spool' and any(r['cut'] for r in rotors):
-            from terminal.views.quad import flying
-            flying.start_step(rotors, sky, flight, dt, craft)
-        else:
-            # started, a rotor idles its spool out: the law's row asks none there, and cut it to be started again
-            flown(rotors, sky, core, law, row, flight, dt, craft=craft, least=craft.IDLE_RAD_S * float(name == 'spool'))
-    else:
-        name = CRASHED
-        wreck['for'] += dt
-        again = wreck['for'] >= CRASH_S
-        if again:
-            row = max((k for k in range(route['row'] + 1)
-                       if 'fit' in route['card'][k][4].split()), default=0)
-            route.update(row=row, at=clock, was=dict(route['card'][row][1]), holds=())
-            route.pop('lap', None)
-            sky.reset()
-            begun(law, flight, craft)
-            reset(rotors)
-            flight['wreck'] = None
-        fallen(rotors, sky, flight, dt, not again)
-    if name == CRASHED:
-        return name
+    if flight.get('wreck') is not None:
+        _wrecked(rotors, sky, route, law, flight, clock, dt, craft=craft)
+        return CRASHED
+    # The laps planned on what the craft's law leaves of `have`, the figures on all it has.
+    sphere_fn = getattr(craft, 'course_sphere', None)
+    sphere = min(have, sphere_fn(have)) if was_lined and sphere_fn is not None else have
+    route['seen'] = dict(aerokin.seen(law, frame, dt, sphere, flight['top']), spent=spent)
+    name, row = aerobatics.fly(route, clock, [word for word, holds in (
+        ('held', law['held']), ('spent', spent), ('fit', fit)) if holds])
+    now_lined = lined(route)
+    if now_lined != was_lined:
+        from terminal.views.quad import flying
+        sky.stand(now_lined)
+        sky.reset()
+        begun(law, flight, craft)
+        flying.park(rotors)
+    flight.update(pull=have, share=have / (aerokin.HEADROOM * flight['top']), row=row)
+    _driven(rotors, sky, law, flight, name, dt, craft=craft)
     if 'fit' in route['card'][route['row']][4].split() and not fit:
-        return 'swap' if cells['left'] <= flightpack.RESERVE else 'cool'
+        return 'swap' if flight['cells']['left'] <= flightpack.RESERVE else 'cool'
     return aerokin.FALL if name == 'burn' and law['doing'] == aerokin.FALL else name
 
 

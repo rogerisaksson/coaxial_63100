@@ -42,7 +42,7 @@ def passed(rotors, sky, route, law, flight, clock, dt):
 
 def step(rotors, sky, route, law, flight, clock, dt):
     """One `dt` s step of the ornithopter flight."""
-    return hflight.step(rotors, sky, route, law, flight, clock, dt, ornithopter)
+    return hflight.step(rotors, sky, route, law, flight, clock, dt, craft=ornithopter)
 
 
 def begun(law, flight):

@@ -11,6 +11,7 @@ import math
 
 from coaxial.draw import braille
 from machine.aircraft import flightpack, quad
+from machine.body.heat import AMBIENT_C
 from machine.rig.ansi import RESET
 
 #: The traces' span, s; the height's top, m, the band drawn linear from the floor, m, and the
@@ -73,6 +74,39 @@ def _bin_arrays(ts, shares, now, dots_x):
     return sums.tolist(), counts.tolist(), peaks.tolist(), extras
 
 
+def _bin(points, now, dots_x):
+    """`_bin_arrays` of `points` [(s, share)], one after the other: what is not finite left out."""
+    sums, counts, peaks, extras = [0.0] * dots_x, [0] * dots_x, [-math.inf] * dots_x, {}
+    base_x = dots_x - 1
+    for t, share in points:
+        if not (math.isfinite(t) and math.isfinite(share) and math.isfinite(now)):
+            continue
+        x = int(round((1.0 - (now - t) / TRACE_S) * base_x))
+        if 0 <= x < dots_x:
+            sums[x] += share
+            counts[x] += 1
+            if share > peaks[x]:
+                peaks[x] = share
+        else:
+            col = extras.setdefault(x, [0.0, 0, -math.inf])
+            col[0] += share
+            col[1] += 1
+            if share > col[2]:
+                col[2] = share
+    return sums, counts, peaks, extras
+
+
+def _columns(points, now, dots_x):
+    """[(a column of dots, its samples' mean, their most)] of `points` in order, those beside the plot too: a line from
+    one enters it."""
+    whole = isinstance(points, tuple) and len(points) == 3 and points[0] is _ARR_TAG
+    sums, counts, peaks, extras = (_bin_arrays(points[1], points[2], now, dots_x) if whole else _bin(points, now, dots_x))
+    beside = [(x, extras[x][0] / extras[x][1], extras[x][2]) for x in sorted(extras)]
+    return ([c for c in beside if c[0] < 0]
+            + [(x, sums[x] / counts[x], peaks[x]) for x in range(dots_x) if counts[x]]
+            + [c for c in beside if c[0] >= dots_x])
+
+
 def _dots(points, now, wide, rows, rule=None, spikes=False):
     """`points` [(s, share)] - 0 the foot, 1 the top - over the last TRACE_S as a grid of
     braille bits, `rows` by `wide` cells, a dotted `rule` across at that share; `spikes` each
@@ -92,34 +126,8 @@ def _dots(points, now, wide, rows, rule=None, spikes=False):
             dot(x, row_of(rule))
     # A column of dots its samples' mean: every pass joined to the next, the power was a comb
     # of the rotors' loops at their clamp.
-    if isinstance(points, tuple) and len(points) == 3 and points[0] is _ARR_TAG:
-        sums, counts, peaks, extras = _bin_arrays(points[1], points[2], now, dots_x)
-    else:
-        sums, counts, peaks, extras = [0.0] * dots_x, [0] * dots_x, [-math.inf] * dots_x, {}
-        base_x = dots_x - 1
-        for t, share in points:
-            if not (math.isfinite(t) and math.isfinite(share) and math.isfinite(now)):
-                continue
-            x = int(round((1.0 - (now - t) / TRACE_S) * base_x))
-            if 0 <= x < dots_x:
-                sums[x] += share
-                counts[x] += 1
-                if share > peaks[x]:
-                    peaks[x] = share
-            else:
-                col = extras.setdefault(x, [0.0, 0, -math.inf])
-                col[0] += share
-                col[1] += 1
-                if share > col[2]:
-                    col[2] = share
-    xs = sorted(extras)
-    lo = [x for x in xs if x < 0]
-    hi = [x for x in xs if x >= dots_x]
-    ordered = ([(x, extras[x][0] / extras[x][1], extras[x][2]) for x in lo]
-               + [(x, sums[x] / counts[x], peaks[x]) for x in range(dots_x) if counts[x]]
-               + [(x, extras[x][0] / extras[x][1], extras[x][2]) for x in hi])
     was = None
-    for x, mean_s, max_s in ordered:
+    for x, mean_s, max_s in _columns(points, now, dots_x):
         y = row_of(mean_s)
         if was is not None:
             span_y = abs(y - was[1])
@@ -136,6 +144,34 @@ def _dots(points, now, wide, rows, rule=None, spikes=False):
     return cells
 
 
+def _newest(cells):
+    """The rightmost column of `cells` with a dot in it, -1 where none has: the newest sample's."""
+    return max((c for row in cells for c, bits in enumerate(row) if bits), default=-1)
+
+
+def _crossed(under, over, inks, heads, tail_from, mid):
+    """A row of both curves in their inks, `inks` (the left's, the right's) and `heads` (each one's newest column, lit as a
+    beam's): where neither runs, the right's peak held from column `tail_from`, the graticule's dots on the middle row
+    (`mid`)."""
+    (left, right), (head_l, head_r) = inks, heads
+    row, ink = [], None
+    for c, (a, b) in enumerate(zip(under, over)):
+        bits, want = a | b, left
+        if b:
+            want = RIGHT_HEAD if c == head_r else right
+        elif a:
+            want = LEFT_HEAD if c == head_l else left
+        elif c >= tail_from:
+            bits, want = PEAK_BAR, PEAK_INK
+        elif mid and c % GRATICULE_STEP == 2:
+            bits, want = GRATICULE_DOT, GRATICULE_INK
+        if want != ink:
+            row.append(want)
+            ink = want
+        row.append(braille.ALL[bits])
+    return ''.join(row)
+
+
 def plot(now, width, rows, left, right, rule=None, spikes=False):
     """Two curves over the last TRACE_S as `rows` lines `width` cells wide: `left` and `right`
     each ([(s, share)], {row: label}, ink), its labels on its own side in its ink, `rule` the
@@ -143,33 +179,16 @@ def plot(now, width, rows, left, right, rule=None, spikes=False):
     wide = max(4, width - 15)
     under = _dots(left[0], now, wide, rows, rule)
     over = _dots(right[0], now, wide, rows, spikes=spikes)
-    lines = []
     # Highlight the newest (rightmost) live sample column with incandescent oscilloscope beam bloom.
-    head_l = max((c for r in range(rows) for c, v in enumerate(under[r]) if v), default=-1)
-    head_r = max((c for r in range(rows) for c, v in enumerate(over[r]) if v), default=-1)
+    heads = _newest(under) if left[2] == LEFT else -1, _newest(over) if right[2] == RIGHT else -1
     peak_r = min((r for r in range(rows) if any(over[r])), default=-1)
-    mid_r = rows // 2
     peak_start = max(0, wide - PEAK_TAIL_COLS)
+    lines = []
     for r in range(rows):
-        row, ink = [], None
-        for c, (a, b) in enumerate(zip(under[r], over[r])):
-            bits = a | b
-            if b:
-                want = RIGHT_HEAD if (c == head_r and right[2] == RIGHT) else right[2]
-            elif a:
-                want = LEFT_HEAD if (c == head_l and left[2] == LEFT) else left[2]
-            elif r == peak_r and 0 <= peak_r < rows - 1 and c >= peak_start:
-                bits, want = PEAK_BAR, PEAK_INK
-            elif r == mid_r and (c % GRATICULE_STEP == 2):
-                bits, want = GRATICULE_DOT, GRATICULE_INK
-            else:
-                want = left[2]
-            if want != ink:
-                row.append(want)
-                ink = want
-            row.append(braille.ALL[bits])
+        row = _crossed(under[r], over[r], (left[2], right[2]), heads, peak_start if r == peak_r and r < rows - 1 else wide,
+                       r == rows // 2)
         lines.append(left[2] + ('%5s \u2524' % left[1][r] if r in left[1] else '      \u2502') + RESET
-                     + ''.join(row) + right[2]
+                     + row + right[2]
                      + ('\u251c %s' % right[1][r] if r in right[1] else '\u2502') + RESET)
     return lines
 
@@ -227,30 +246,32 @@ def heights(trace, now, width):
                 rule=height_y(quad.FLOOR_M), spikes=True)
 
 
+def _bus_arrays(trace, n):
+    """(the bus's range, V, the hottest node's, C, each one's curve) of a trace of `n` samples, as arrays."""
+    import numpy as np
+    ts = np.fromiter((r[0] for r in trace), np.float64, count=n)
+    vs = np.fromiter((r[2] for r in trace), np.float64, count=n)
+    cs = np.fromiter((math.nan if r[4] is None else r[4] for r in trace), np.float64, count=n)
+    low, high = _range_arr(vs, BUS_V, BUS_ROWS - 1, flightpack.open_volts(1.0))
+    cool, hot = _range_arr(cs, TEMP_K, 1, AMBIENT_C)
+    return (low, high), (cool, hot), (_ARR_TAG, ts, (vs - low) / (high - low)), (_ARR_TAG, ts, (cs - cool) / (hot - cool))
+
+
+def _bus_points(trace):
+    """`_bus_arrays` of a short trace, its points one after the other."""
+    low, high = _range([v for _t, _h, v, _w, _c in trace] or [flightpack.open_volts(1.0)], BUS_V,
+                       BUS_ROWS - 1)
+    warm = [(t, c) for t, _h, _v, _w, c in trace if c is not None]
+    cool, hot = _range([c for _t, c in warm] or [AMBIENT_C], TEMP_K)
+    return ((low, high), (cool, hot), [(t, (v - low) / (high - low)) for t, _h, v, _w, _c in trace],
+            [(t, (c - cool) / (hot - cool)) for t, c in warm])
+
+
 def buses(trace, now, width):
     """The bus, V up its left - a mark a row - and the boards' hottest node, C down its
     right, each on the range it had; inked and marked as the height and the power are."""
     n = len(trace)
-    if n >= VEC_MIN:
-        import numpy as np
-        ts = np.fromiter((r[0] for r in trace), np.float64, count=n)
-        vs = np.fromiter((r[2] for r in trace), np.float64, count=n)
-        cs = np.fromiter((math.nan if r[4] is None else r[4] for r in trace), np.float64, count=n)
-        low, high = _range_arr(vs, BUS_V, BUS_ROWS - 1, flightpack.open_volts(1.0))
-        cool, hot = _range_arr(cs, TEMP_K, 1, 25.0)
-        return plot(now, width, BUS_ROWS,
-                    ((_ARR_TAG, ts, (vs - low) / (high - low)),
-                     {r: '%g' % (high - r * (high - low) / (BUS_ROWS - 1)) for r in range(BUS_ROWS)},
-                     LEFT),
-                    ((_ARR_TAG, ts, (cs - cool) / (hot - cool)),
-                     {0: '%gC' % hot, BUS_ROWS - 1: '%g' % cool}, RIGHT))
-    low, high = _range([v for _t, _h, v, _w, _c in trace] or [flightpack.open_volts(1.0)], BUS_V,
-                       BUS_ROWS - 1)
-    warm = [(t, c) for t, _h, _v, _w, c in trace if c is not None]
-    cool, hot = _range([c for _t, c in warm] or [25.0], TEMP_K)
+    (low, high), (cool, hot), volts, warmth = _bus_arrays(trace, n) if n >= VEC_MIN else _bus_points(trace)
     return plot(now, width, BUS_ROWS,
-                ([(t, (v - low) / (high - low)) for t, _h, v, _w, _c in trace],
-                 {r: '%g' % (high - r * (high - low) / (BUS_ROWS - 1)) for r in range(BUS_ROWS)},
-                 LEFT),
-                ([(t, (c - cool) / (hot - cool)) for t, c in warm],
-                 {0: '%gC' % hot, BUS_ROWS - 1: '%g' % cool}, RIGHT))
+                (volts, {r: '%g' % (high - r * (high - low) / (BUS_ROWS - 1)) for r in range(BUS_ROWS)}, LEFT),
+                (warmth, {0: '%gC' % hot, BUS_ROWS - 1: '%g' % cool}, RIGHT))
