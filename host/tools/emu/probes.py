@@ -239,6 +239,8 @@ def claimant(port):
 
 #: A port's claim in the machine's ledger, by its port: a file naming the process that holds it.
 CLAIM = '.port-%d'
+#: The ports this process claimed and has not given back (`lost`).
+_MINE: set = set()
 #: The lock the ports' claims are read and written under (`bookings.Locked`), apart from the relays' own.
 PORTS_LOCK = '.ports.lock'
 
@@ -280,9 +282,17 @@ def _claim_port(port):
         return True
 
 
+def lost(ports):
+    """Those of `ports` this process claimed (`free_port`) that the ledger now names another by: a tree that
+    claims under no lock removed the claim as a dead owner's it had read just before, and wrote its own. Asked
+    before a Renode is started on them - that tree's Renode and this one would both listen there."""
+    return [port for port in ports if port in _MINE and claimant(port) != os.getpid()]
+
+
 def unclaimed(port):
     """This process's claim on `port` given back, or a dead process's let go: a live process's is left its own."""
     from tools.dev import bookings, focus
+    _MINE.discard(port)
     claim = os.path.join(focus.LEDGER, CLAIM % port)
     with bookings.Locked(PORTS_LOCK), contextlib.suppress(OSError):
         if claimant(port) == os.getpid() or (os.path.exists(claim) and _dead(claim)):
@@ -318,6 +328,7 @@ def free_port():
             except OSError:
                 continue
         if _claim_port(port):
+            _MINE.add(port)
             return port
     raise RuntimeError('no free emulator TCP port in %d..%d' % (lo, hi - 1))
 

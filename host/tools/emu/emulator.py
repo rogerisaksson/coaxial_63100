@@ -143,7 +143,8 @@ class Emulator:
         """The script `composed` run, from a Renode's start or on `spare`'s (`_taken`): the Renode's process."""
         if spare is not None:
             return self._taken(spare, whole, composed)
-        self.process, self._sink, self._job = warm.spawned(self.port, self.monitor, self.log, composed)
+        self.process, self._sink, self._job = warm.spawned(self.port, self.monitor, self.log, composed,
+                                                            ports=(self.clock, *self.consoles))
         return self.process
 
     def laid(self):

@@ -166,7 +166,19 @@ def test_smart_selection(report):
                      ', '.join(sorted(set(suites) ^ expect)) or 'unchanged')
 
 
-ROSTER = (test_smart_selection,)
+def test_a_suite_added_runs_the_tiers(report):
+    """`tools.dev.enrolled`: a commit that adds a suite or stages the suites' tables is one the tiers are run for,
+    a commit of anything else is not; a red check of the tiers' suite is told as a hit."""
+    from tools.dev import enrolled
+
+    asked = [enrolled.asks(added, staged) for added, staged in (
+        (['host/tests/test_new.py'], ['host/tests/test_new.py']), ([], ['host/tools/dev/suites_failed.py']),
+        ([], ['host/tests/test_ci.py']), (['host/tests/new_kit.py', 'docs/NEW.md'], ['host/tools/dev/scope.py']))]
+    report.check("a suite added and the suites' tables staged ask for the tiers; a suite changed, a kit added do not",
+                 asked == [True, True, False, False], asked)
+
+
+ROSTER = (test_smart_selection, test_a_suite_added_runs_the_tiers)
 
 
 def main(argv=None):

@@ -10,9 +10,8 @@ import ast
 import os
 
 from tools.dev import (
-    hang_static, hot_numpy, hot_static, leak_static, magic_static, measured, module_names, named, once,
-    token_budget,
-)
+    enrolled, hang_static, hot_numpy, hot_static, leak_static, magic_static, measured, module_names, named,
+    once, token_budget)
 from tools.dev.host_map import brief
 
 #: How to take a file of each kind under the budget.
@@ -126,7 +125,9 @@ TREES = (
     (measured.staged_hits, 'a function past an aerospace limit - split it, or say at its line what the split cost, timed '
                            '(docs/MISRA.md, tools/dev/measured.py)'),
     (module_names.staged_hits, 'a name read of a module that no longer holds it - read it where it lives now '
-                               '(tools/dev/module_names.py)'))
+                               '(tools/dev/module_names.py)'),
+    (enrolled.staged_hits, 'a suite added or the suites\' tables changed, and a tier no longer holds what its suite '
+                           'says - name the suite where the tiers are laid (tools/dev/enrolled.py)'))
 
 
 def texts(items, rules=TEXTS):

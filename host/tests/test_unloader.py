@@ -236,9 +236,9 @@ def test_a_dead_owners_port_goes_to_one_process(report):
     import subprocess
 
     from tools.dev import census, focus
-    from tools.emu import probes
+    from tools.emu import probes, warm
 
-    askers, asked = 16, 256
+    askers, asked, taken = 16, 256, 0
     dead = next(pid for pid in range(2 ** 22 + 1, 2 ** 22 + 1000) if not census.alive(pid))
     os.makedirs(focus.LEDGER, exist_ok=True)
     ports = [port for port in range(probes.PORTS[1] - 1, probes.PORTS[0], -1)
@@ -264,16 +264,25 @@ def test_a_dead_owners_port_goes_to_one_process(report):
         if theirs is not None:
             probes.unclaimed(theirs)
         kept = theirs is not None and census.alive(probes.claimant(theirs) or dead)
-        mine = probes.free_port()
+        mine, taken = probes.free_port(), probes.free_port()
         probes.unclaimed(mine)
         back = probes.claimant(mine) is None
+        # A claim of this process's that names another since - a tree claiming under no lock wrote over it - is
+        # told lost, and no Renode is started on its port.
+        with open(os.path.join(focus.LEDGER, probes.CLAIM % taken), 'w', encoding='ascii') as f:
+            f.write('%d\n' % procs[0].pid)
+        told_lost, refused = probes.lost([mine, taken]), ''
+        try:
+            warm.spawned(taken, None, os.devnull)[0].kill()
+        except RuntimeError as exc:
+            refused = str(exc)
     finally:
         for proc, (told, heard) in zip(procs, pipes):
             proc.kill()
             proc.wait()
             told.close()
             heard.close()
-        for port in ports:
+        for port in (*ports, taken):
             probes.unclaimed(port)
     left = [port for port in ports if probes.claimant(port) in (dead, *(proc.pid for proc in procs))]
     report.check('%d dead ports asked by %d processes at once: each granted to one at most, no ask raised, none '
@@ -283,6 +292,9 @@ def test_a_dead_owners_port_goes_to_one_process(report):
                  % (len(grants), sum(n > 1 for n in grants.values()), raised, len(left)))
     report.check("a live process's claim is left where another sweeps the port, one's own given back", kept and back,
                  (kept, back))
+    report.check("a claim another process has written over is told lost, and no Renode started on its port",
+                 told_lost == [taken] and (probes.find_renode() is None or 'another process' in refused),
+                 (told_lost, refused[:80]))
 
 
 ROSTER = (test_unloader_renode_teardown_counts_and_messages, test_spares_are_taken_whole_and_none_left_behind,

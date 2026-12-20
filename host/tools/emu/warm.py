@@ -24,7 +24,7 @@ import time
 
 from tools import REPO
 from tools.emu import emu_monitor as _mon, models
-from tools.emu.probes import (AHEAD_SCRIPT, RUN_LOG, claimant, find_renode, free_port, own_temp, swept, tied,
+from tools.emu.probes import (AHEAD_SCRIPT, RUN_LOG, claimant, find_renode, free_port, lost, own_temp, swept, tied,
                               unclaimed_dead, untied)
 
 #: The variable a Renode started here carries: its owner's process id.
@@ -108,15 +108,20 @@ def reaped(work=None):
     return ended, len(gone)
 
 
-def spawned(port, monitor, log, composed=None):
+def spawned(port, monitor, log, composed=None, ports=()):
     """A Renode started on `monitor`, its work under `port`'s names in WORK (`probes.swept` takes them back), its
-    output into `log`; `composed` the script it runs from its start, none for a spare's. (process, the log's
-    file, the job that ties it to this process)."""
+    output into `log`; `composed` the script it runs from its start, none for a spare's; `ports` the others it
+    will listen on - none started where another process has taken one since its claim (`probes.lost`). (process,
+    the log's file, the job that ties it to this process)."""
     renode = find_renode()
     if renode is None:
         raise RuntimeError('no Renode: set RENODE, put renode on PATH, or unpack the portable build under '
                            '%LOCALAPPDATA%/renode')
     reaped()
+    gone = lost((port, monitor, *ports))
+    if gone:
+        raise RuntimeError('ports %s were claimed for this Renode and are now another process\'s: none started '
+                           'beside that one\'s' % gone)
     os.makedirs(_mon.WORK, exist_ok=True)
     config = os.path.join(_mon.WORK, 'renode_%d.config' % port)
     with open(config, 'w', encoding='utf-8') as f:
@@ -151,7 +156,7 @@ class Spare:
     def warm(self):
         """Started, waited on till its monitor answers, the models loaded and their assembly kept."""
         try:
-            started = spawned(self.port, self.monitor, self.log)
+            started = spawned(self.port, self.monitor, self.log, ports=(self.console,))
             with self._lock:
                 self.process, self.sink, self.job = started
                 gone = self.gone
