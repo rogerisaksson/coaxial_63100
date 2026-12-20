@@ -66,10 +66,13 @@ def _check_containers_share_their_engine(report):
             for gb in (0.0, 5.0, 20.0):
                 census.Snapshot.held_gb = lambda _self, _pids, gb=gb: (gb, gb)
                 held.append(bookings.tally(folder)[1])
+            bookings.engine_told(6.0, folder)
+            census.Snapshot.held_gb = lambda _self, _pids: (5.0, 5.0)
+            held.append(bookings.tally(folder)[1])
         finally:
             census.Snapshot.held_gb = read
-    report.check('three of 2.5 GB owe 7.5 on an empty engine, 2.5 where it holds 5, none where it holds 20',
-                 held == [7.5, 2.5, 0.0], held)
+    report.check('three of 2.5 GB owe 7.5 on an empty engine, 2.5 where it holds 5, none where it holds 20; 1 '
+                 'where an engine of 6 holds 5', held == [7.5, 2.5, 0.0, 1.0], held)
 
 
 def _check_the_width_is_what_is_busy(report):

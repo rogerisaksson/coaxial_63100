@@ -25,6 +25,8 @@ FLOOR_SHARE, RERUNS = 0.5, 2
 #: Each job's commit as its last runs measured it, by its name, machine-wide beside the bookings: the file, the
 #: runs kept a job, the jobs kept - a tool's sweep names a job a point, and the oldest go.
 PEAKS, KEPT, NAMES = '.peaks.json', 5, 4096
+#: The memory of the container engine's machine, GB, beside the bookings (`engine_told`).
+ENGINE = '.engine.json'
 #: LEDGER (`tools.dev.tuned`): every relay's running jobs, machine-wide: a file a job, its commit and its process.
 #: A job a relay took is counted against all of them at what it may still commit (`owed_gb`) - two sessions'
 #: relays each sized their batons on the same free commit and the desktop went out of memory
@@ -237,11 +239,29 @@ def _held(snap, boxed, job):
     return (None, None) if root is None else snap.held_gb(snap.tree([root]))
 
 
+def engine_told(gb, ledger=LEDGER):
+    """The container engine's machine has `gb` of memory: kept for every ask of the ledger."""
+    with suppress(OSError):
+        os.makedirs(ledger, exist_ok=True)
+        path = os.path.join(ledger, ENGINE)
+        with open(path + '.part', 'w', encoding='utf-8') as f:
+            json.dump(gb, f)
+        os.replace(path + '.part', path)
+
+
+def _boxed(snap, boxes, ledger):
+    """What containers booked at `boxes` GB together may still take: no more than their engine's machine has, less what
+    it holds - sixteen booked 40 GB owed 17 over the 23 held by a machine of 27."""
+    most = boxes
+    with suppress(OSError, ValueError), open(os.path.join(ledger, ENGINE), encoding='utf-8') as f:
+        most = min(boxes, float(json.load(f)))
+    return max(0.0, most - (snap.held_gb(snap.engine)[0] or 0.0))
+
+
 def _owed(snap, growths, whole, boxes, ledger):
     """The commit that may still be taken, GB: the jobs' `growths` together (`owed_gb`), the `whole` bookings of those
-    with no process yet, the containers' `boxes` less what their engine's machine holds already."""
-    inside = (snap.held_gb(snap.engine)[0] or 0.0) if boxes else 0.0
-    return whole + max(0.0, boxes - inside) + owed_gb(growths, tuned.value(tuned.YOUNG_KEY, tuned.YOUNG_S, ledger))
+    with no process yet, the containers' `boxes` (`_boxed`)."""
+    return whole + (_boxed(snap, boxes, ledger) if boxes else 0.0) + owed_gb(growths, tuned.value(tuned.YOUNG_KEY, tuned.YOUNG_S, ledger))
 
 
 def tally(ledger=LEDGER, weights=None):

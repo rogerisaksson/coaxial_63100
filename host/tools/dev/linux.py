@@ -24,7 +24,7 @@ from contextlib import closing, suppress
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 
 from tools.cores.build import ISA_VAR
-from tools.dev import background, census, engine_cache, ledger, linux_image as _img
+from tools.dev import background, bookings, census, engine_cache, ledger, linux_image as _img
 from tools.dev.suites import ROOT
 from tools.dev.verified import RUN_TESTS
 
@@ -122,13 +122,22 @@ kept = _img.kept
 cores = _img.cores
 
 
+def _engine_gb(client):
+    """The memory the engine of `client` has, GB: its own machine's, or the host's; None untold. Told the ledger, as the
+    most its containers ever take together (`bookings.engine_told`)."""
+    with suppress(Exception):
+        gb = int((client.info() or {}).get('MemTotal') or 0) / 1024 ** 3
+        if gb:
+            bookings.engine_told(gb)
+            return gb
+    return None
+
+
 def room(width=None, free=None, engine_gb=None, client=None, arch='amd64'):
     """Runner containers (two physical cores on amd64, four on arm64, and BOOKED_GB) that fit at once while leaving
     the desk's cores and a quarter of host commit and engine memory (8 GB and 6 GB at least) free; at least one."""
     if engine_gb is None and client is not None:
-        with suppress(Exception):
-            total = int((client.info() or {}).get('MemTotal') or 0)
-            engine_gb = total / 1024 ** 3 if total > 0 else None
+        engine_gb = _engine_gb(client)
     width = background.widths()[-1] if width is None else width
     free = census.free_commit_gb() if free is None else free
     by_cpu = max(1, width // (ARM_CORES if arch == 'arm64' else RUNNER_CORES))
