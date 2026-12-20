@@ -36,3 +36,16 @@ The pre-commit reads the staged files as git holds them, beside setup's checks:
 - A row the code lowered is laid and staged.
 - A table staged with a row above HEAD's, laid by the same reader, stops.
 - A new file holds none.
+
+## Deviations
+
+A held rule is set aside on one line only where no correct program does without
+it, named there with `# pyright: ignore[rule]`, and told here with its measure:
+
+- `host/tools/sim/pace.py`, `sampled`: `sys._current_frames()` (reportPrivateUsage).
+  The sampler reads the main thread's stack from its own thread every 0.5 ms;
+  the standard library's one public way, `faulthandler.dump_traceback`, gives
+  the same stack at 0.8 to 31 ms a sample against 14 to 106 us, and would be
+  the heaviest load of what it measures. CPython's C calls through ctypes walk
+  the thread list without the lock it is read under; a timer's signal does
+  not exist on Windows.

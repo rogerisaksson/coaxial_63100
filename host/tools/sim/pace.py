@@ -325,7 +325,8 @@ def sampled(fn):
         # a sleep's own clock: an Event's wait rounds up to the system's tick (15.6 ms on Windows), a sample 18 ms
         while not done.is_set():
             time.sleep(SAMPLE_S)
-            frame = sys._current_frames().get(main)
+            # The one deviation docs/TYPED.md holds: no public read of another thread's stack keeps a sample cheap.
+            frame = sys._current_frames().get(main)  # pyright: ignore[reportPrivateUsage]
             if frame is None or SHUT.is_set() or WARM.is_set() == COLD[0]:
                 continue
             count[0] += 1
