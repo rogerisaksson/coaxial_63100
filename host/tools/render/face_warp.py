@@ -145,6 +145,6 @@ def fitted(surf, shots, hold=None, mirror=False):
         pts = (pts + move).astype(np.float32)
         grids.append(grid)
     far = np.linalg.norm(pts - start, axis=1)
-    moved = {name: [round(float(q), 2) for q in np.percentile(far[surf['label'] == k], (50, 90))]
+    moved = {name: [round(float(q), 2) for q in np.percentile(far[surf['label'] == k], (50, 90))]      # known(the median and the upper decile)
              for k, name in enumerate(surf['names']) if (surf['label'] == k).any()}
     return dict(surf, pts=pts), {'rounds': rounds, 'misfit': {v: [round(first[v], 3), round(last[v], 3)] for v in first}, 'moved_mm': moved}, grids

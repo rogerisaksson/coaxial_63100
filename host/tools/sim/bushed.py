@@ -27,6 +27,9 @@ if __package__ in (None, ''):
 #: The step a flange's face is widened and a keeper thickened by, m. A keeper's ties' thread is the fit's
 #: (`machine.body.fits.TIE`, `materials.toml`'s `[fasteners]`: the clearance bore, the insert's bore and length).
 STEP_M = 0.0005
+#: A sleeve's length is laid up to a whole half millimetre, so many to the metre; what tells a radius in m as its diameter
+#: in mm.
+HALVES_PER_M, ACROSS_MM = 2e3, 2e3
 
 
 def _joints():
@@ -122,7 +125,7 @@ def sized(table=None):
         outer = bushes.flange(most[0], most[2], inner, allow, least, STEP_M)
         while bushes.give(bushes.edge(most[0], most[2], inner, outer), soft, outer - inner, pad)[0] > most_strain:
             outer += STEP_M                                  # wider till the elastomer under the shims bears it
-        long = math.ceil(2e3 * bushes.width(most[1], journal, allow, least)) / 2e3
+        long = math.ceil(HALVES_PER_M * bushes.width(most[1], journal, allow, least)) / HALVES_PER_M
         edge, pull = bushes.edge(most[0], most[2], inner, outer), bushes.pull(most[0], most[2], inner, outer)
         faces, sleeve = bushes.give(edge, soft, outer - inner, pad), bushes.give(most[1] / (journal * long), soft, long, pad)
         lever, along_layers = 0.5 * (outer - inner) + 0.5 * clear + play, 1e6 * structural.PAHT_CF[2]
@@ -195,7 +198,7 @@ def main(argv=None):
               '%.0f %%, tips %.1f mrad; its unit hangs in %.1f mm of wall, winds %.1f mrad%s' % (
                   joint, got['loads'][2], 1e3 * got['lever'], 1e3 * got['journal'], 1e3 * got['long'],
                   1e3 * got['rim'], 1e3 * got['flange'][0], 1e3 * got['flange'][1], 1e-6 * got['pressure'][0],
-                  1e-6 * got['pressure'][1], allow, 1e3 * got['thick'], 1e3 * got['keeper'], 2e3 * got['ring'][1],
+                  1e-6 * got['pressure'][1], allow, 1e3 * got['thick'], 1e3 * got['keeper'], ACROSS_MM * got['ring'][1],
                   1e3 * got['ring'][3], got['ties'], 1e-3 * got['pull'], got['drag'], got['idle'],
                   1e-3 * got['stiff'], 1e3 * got['give'][0],
                   1e2 * got['strain'][0], 1e3 * got['play'], 1e3 * got['hung'][0], 1e3 * got['hung'][1],

@@ -31,6 +31,8 @@ MASTER = 'PERSP'
 TOL = 16
 #: The colour of a point no picture shows.
 UNSEEN = (255, 0, 255)
+#: The head seen by the 3/4 camera mirrored, which no picture shows, and what was measured.
+MIRROR_PNG, CAST_JSON = 'cast_mirror.png', 'cast.json'
 
 
 def paint(casts, first=()):
@@ -216,8 +218,8 @@ def measure(ref_dir, out, master=MASTER, colours=None, unseen=UNSEEN, fit=True) 
         Image.fromarray(np.concatenate([rgba[..., :3], tinted(mine[..., :3], colours, tone)], axis=1)).save(out / f'cast_{view.lower()}.png')
         files.append(f'cast_{view.lower()}.png')
         any_seen |= visible(cam, surf['pts'])[2]
-    Image.fromarray(tinted(shot(cams['PERSP'], pts[:n] * side, rgb[:n], painted[:n], unseen)[:, ::-1, :3], colours, tone)).save(out / 'cast_mirror.png')
-    files.append('cast_mirror.png')
+    Image.fromarray(tinted(shot(cams['PERSP'], pts[:n] * side, rgb[:n], painted[:n], unseen)[:, ::-1, :3], colours, tone)).save(out / MIRROR_PNG)
+    files.append(MIRROR_PNG)
     face = plates(surf['names'])
     swept = {'%s|%s' % (a, b): sweep(surf, casts, cams, a, b, face) for a, b in PAIRS}
     return {'points': int(len(shown)), 'unseen_pct': round(100.0 * float((any_seen & ~shown).sum()) / max(1, int(any_seen.sum())), 3),
@@ -245,7 +247,7 @@ def main(argv=None):
     args = ap.parse_args(argv)
     colours = {k.strip().lower(): _colour(v.strip().lstrip('#')) for k, v in (c.split('=', 1) for c in args.colour)} or None
     rep = measure(args.ref_dir, args.out, args.master, colours, None if args.unseen.lower() == 'none' else _colour(args.unseen.lstrip('#')), not args.as_built)
-    (pathlib.Path(args.out) / 'cast.json').write_text(json.dumps(rep, indent=1), encoding='utf-8')
+    (pathlib.Path(args.out) / CAST_JSON).write_text(json.dumps(rep, indent=1), encoding='utf-8')
     print('%d points, %.2f %% seen by a camera but on no picture\'s head; classed differently: %s' % (rep['points'], rep['unseen_pct'], rep['apart']))
     if rep['warp']:
         print('moved to the outlines in %d rounds; outlines apart %%: %s' % (rep['warp']['rounds'], ', '.join(

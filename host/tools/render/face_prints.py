@@ -17,6 +17,14 @@ from tools.render import face_print_opt as fpo, prints as pr, solids  # noqa: E4
 
 PLATE_M, TALL_M, CORNER_M, AIR_M = pr.PLATE_M, pr.TALL_M, pr.CORNER_M, pr.AIR_M
 write_3mf = fpo.write_3mf
+#: How far off the midplane a screw stands at least to have a twin laid on the other side, m: the head's, the jaw's, the
+#: neck's. One nearer is the middle's own.
+OFF_MIDDLE_M, JAW_OFF_MIDDLE_M, NECK_OFF_MIDDLE_M = 0.001, 0.020, 0.015
+#: The head's screws, ISO 14580's: the files one of each is told in, its length, m, and its head's diameter, mm.
+M2_STL, M3_STL = 'M2x6_ISO14580_Torx_T6.stl', 'M3x8_ISO14580_Torx_T10.stl'
+M2_LONG_M, M3_LONG_M, M2_HEAD_MM, M3_HEAD_MM = 0.0060, 0.0080, 3.8, 5.5
+#: What the assembled head is told in, and what a build of it made.
+ASSEMBLED_STL, ASSEMBLED_GLB, MANIFEST = 'head_and_neck_assembled.stl', 'head_and_neck_assembled.glb', 'manifest.json'
 
 
 def bake_tuning_into_source(best):
@@ -33,7 +41,7 @@ def assembled_panels(screw_free=True):
     to_h = lambda tris: [(np.asarray(t, float) + ht_v, c) for t, c in tris]
     to_n = lambda tris: [(np.asarray(t, float) + nt_v, c) for t, c in tris]
 
-    def _mirror_since(idx0, x_min=0.001):
+    def _mirror_since(idx0, x_min=OFF_MIDDLE_M):
         for pt, nrm, sp in list(fh.FASTENER_LOG[idx0:]):
             if pt[0] > x_min:
                 fh.FASTENER_LOG.append(((-pt[0], pt[1], pt[2]), (-nrm[0], nrm[1], nrm[2]), sp))
@@ -51,13 +59,13 @@ def assembled_panels(screw_free=True):
 
         n0 = len(fh.FASTENER_LOG)
         tv_l, tv_r = fc.temporal_amber_vents()
-        _mirror_since(n0, 0.001)
+        _mirror_since(n0, OFF_MIDDLE_M)
         out['temple_amber_vent_L'] = (to_h(tv_l), 'amber_gold')
         out['temple_amber_vent_R'] = (to_h(tv_r), 'amber_gold')
 
         n0 = len(fh.FASTENER_LOG)
         mp_l = fc.mastoid_panels_left()
-        _mirror_since(n0, 0.001)
+        _mirror_since(n0, OFF_MIDDLE_M)
         for k, ts in mp_l.items():
             out[k + '_L'], out[k + '_R'] = (to_h(ts), 'graphite_dark'), (to_h(fh.mirror_x(ts)), 'graphite_dark')
 
@@ -72,14 +80,14 @@ def assembled_panels(screw_free=True):
 
         n0 = len(fh.FASTENER_LOG)
         lj_p = fl.lower_jaw_and_oled_panels()
-        _mirror_since(n0, 0.020)
+        _mirror_since(n0, JAW_OFF_MIDDLE_M)
         for k, ts in lj_p.items():
             grp = 'electronic_oled' if k == 'flexible_oled_panel' else ('amber_gold' if 'amber' in k else 'carbon_structural')
             out[k] = (to_h(ts), grp)
 
         n0 = len(fh.FASTENER_LOG)
         ears = fl.ear_microphones()
-        _mirror_since(n0, 0.001)
+        _mirror_since(n0, OFF_MIDDLE_M)
         out['ear_housing_L'], out['ear_housing_R'] = (to_h(ears['left_ear_mic']), 'graphite_dark'), (to_h(ears['right_ear_mic']), 'graphite_dark')
         eyes = face_built.eyes_posed((0.0, 0.0, 0.02))
         for k_o, k_e, grp in (('camera_module_L', 'left_camera', 'carbon_structural'), ('camera_module_R', 'right_camera', 'carbon_structural'),
@@ -99,7 +107,7 @@ def assembled_panels(screw_free=True):
             out[k] = (to_n(ts), 'carbon_structural' if ('sleeve' in k or 'clevis' in k) else ('amber_gold' if 'amber' in k else 'graphite_dark'))
         for pt, nrm, sp in list(fh.FASTENER_LOG):
             neck_spots.append((tuple(np.asarray(pt) + nt_v), nrm, sp))
-            if pt[0] > 0.015:
+            if pt[0] > NECK_OFF_MIDDLE_M:
                 neck_spots.append((tuple(np.array([-pt[0], pt[1], pt[2]]) + nt_v), (-nrm[0], nrm[1], nrm[2]), sp))
     finally:
         fh.SCREW_FREE_PANELS = False
@@ -113,7 +121,9 @@ def _to_zup_mm(tris_yup_m):
 
 
 def export_cad_glb(out_glb, preset='neutral'):
-    """Export vertex-colored CAD head mesh with smooth crease-grouped `NORMAL` attributes to glTF 2.0 `.glb`."""
+    """Export vertex-colored CAD head mesh with smooth crease-grouped `NORMAL` attributes to glTF 2.0 `.glb`.
+    known(glTF 2.0's own: the targets of a buffer of vertices and of indices, the types float32, uint32 and byte, the bytes
+    of a .glb's header and its two chunks')"""
     pos, nrm, _uv, mat, idx = face_built.lit_mesh(face_built.posed(preset))
     verts = pos.astype('<f4')
     nrms = (nrm / np.maximum(np.linalg.norm(nrm, axis=1, keepdims=True), 1e-9)).astype('<f4')
@@ -163,10 +173,10 @@ def build_all(out_dir, printer='bambu_p1s', jobs=None, shaped=None):
         d.mkdir(parents=True, exist_ok=True)
 
     m2_local, m3_local = fc.standard_torx_screw('M2'), fc.standard_torx_screw('M3')
-    m2_mm = [(1e3 * (t + (0.0, 0.0, 0.0060)), c) for t, c in m2_local]
-    m3_mm = [(1e3 * (t + (0.0, 0.0, 0.0080)), c) for t, c in m3_local]
-    csg.stl(m2_mm, str(hw_dir / 'M2x6_ISO14580_Torx_T6.stl'), scale=1.0)
-    csg.stl(m3_mm, str(hw_dir / 'M3x8_ISO14580_Torx_T10.stl'), scale=1.0)
+    m2_mm = [(1e3 * (t + (0.0, 0.0, M2_LONG_M)), c) for t, c in m2_local]
+    m3_mm = [(1e3 * (t + (0.0, 0.0, M3_LONG_M)), c) for t, c in m3_local]
+    csg.stl(m2_mm, str(hw_dir / M2_STL), scale=1.0)
+    csg.stl(m3_mm, str(hw_dir / M3_STL), scale=1.0)
     m2_audit, m3_audit = solids.printable([t for t, _ in m2_mm]), solids.printable([t for t, _ in m3_mm])
 
     panels, fastener_spots = shaped if shaped is not None else assembled_panels(screw_free=True)
@@ -186,35 +196,35 @@ def build_all(out_dir, printer='bambu_p1s', jobs=None, shaped=None):
         asm_all_yup += m3_placed
         asm_objs_3mf.append(('fasteners_M3x8_ISO14580_Torx_T10', _to_zup_mm(m3_placed), fh.BOLT_RIM))
 
-    csg.stl(_to_zup_mm(asm_all_yup), str(asm_dir / 'head_and_neck_assembled.stl'), scale=1.0)
+    csg.stl(_to_zup_mm(asm_all_yup), str(asm_dir / ASSEMBLED_STL), scale=1.0)
     write_3mf(asm_objs_3mf, asm_dir / 'head_and_neck_assembled.3mf')
     glb_info = None
     if shaped is None:
-        glb_info = export_cad_glb(asm_dir / 'head_and_neck_assembled.glb')
+        glb_info = export_cad_glb(asm_dir / ASSEMBLED_GLB)
         face_built.render_sheets(str(asm_dir))
 
     summary = {
         'printer': kit['printer'], 'panel_count': kit['panel_count'],
         'open_edge_panels': kit['open_edge_panels'],
         'hardware_fasteners': {
-            'M2x6_ISO14580_Torx_T6': {'stl': str(hw_dir / 'M2x6_ISO14580_Torx_T6.stl'),
+            'M2x6_ISO14580_Torx_T6': {'stl': str(hw_dir / M2_STL),
                                       'qty': sum(1 for _p, _n, sp in fastener_spots if sp == 'M2'),
-                                      'head_diam_mm': 3.8, 'thread_mm': 2.0, 'length_mm': 6.0, 'open_edges': m2_audit['open']},
-            'M3x8_ISO14580_Torx_T10': {'stl': str(hw_dir / 'M3x8_ISO14580_Torx_T10.stl'),
+                                      'head_diam_mm': M2_HEAD_MM, 'thread_mm': 2.0, 'length_mm': 6.0, 'open_edges': m2_audit['open']},
+            'M3x8_ISO14580_Torx_T10': {'stl': str(hw_dir / M3_STL),
                                        'qty': sum(1 for _p, _n, sp in fastener_spots if sp == 'M3'),
-                                       'head_diam_mm': 5.5, 'thread_mm': 3.0, 'length_mm': 8.0, 'open_edges': m3_audit['open']},
+                                       'head_diam_mm': M3_HEAD_MM, 'thread_mm': 3.0, 'length_mm': 8.0, 'open_edges': m3_audit['open']},
         },
         'p1s_plate_count': kit['plate_count'], 'p1s_over_bounds': kit['over_bounds_panels'],
         'pca_overhang_cm2': kit['pca_overhang_cm2'], 'optimized_overhang_cm2': kit['optimized_overhang_cm2'],
         'overhang_reduction_pct': kit['overhang_reduction_pct'],
         'total_bed_contact_cm2': kit['total_bed_contact_cm2'], 'support_free_count': kit['support_free_count'],
         'total_mass_g': kit['total_mass_g'], 'total_print_hours': kit['total_print_hours'],
-        'assembly_stl': str(asm_dir / 'head_and_neck_assembled.stl'),
+        'assembly_stl': str(asm_dir / ASSEMBLED_STL),
         'assembly_3mf': str(asm_dir / 'head_and_neck_assembled.3mf'),
         'assembly_glb': glb_info, 'plates_sheet': kit['plates_sheet'],
         'plates': kit['plates'], 'panels': kit['panels'],
     }
-    (root / 'manifest.json').write_text(json.dumps(summary, indent=2), encoding='utf-8')
+    (root / MANIFEST).write_text(json.dumps(summary, indent=2), encoding='utf-8')
     return summary
 
 
