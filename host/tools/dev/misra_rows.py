@@ -25,6 +25,7 @@ ROWS = {
     'host/tools/cores/gmo_probe.c': {'11.1': 1, '11.6': 2, 'dev:20.1': 3},
     'host/tools/cores/identify.c': {'8.14': 56},
     'host/tools/cores/identify_hem.c': {'8.14': 24},
+    'host/tools/cores/identify_stance.c': {'8.14': 44},
     'host/tools/cores/libm_quick.c': {'8.14': 5, '11.3': 7, '11.5': 8},
     'host/tools/cores/mppi_lanes.c': {'8.14': 31},
     'host/tools/cores/mppi_pool.c': {'dev:11.5': 1},

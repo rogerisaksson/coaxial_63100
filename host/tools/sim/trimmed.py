@@ -23,7 +23,8 @@ HOST = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)
 sys.path.insert(0, HOST)
 sys.path.insert(0, os.path.join(HOST, 'tests'))
 
-#: The robot's legs' drives by a part of their names; the plant's drives by case: which, and their share.
+#: The robot's legs' drives by a part of their names; the plant's drives by case: which - a joint's own name
+#: that joint alone, else every joint with the part in its name -, and their share.
 LEGS = ('hip', 'knee', 'ankle')
 CASES = {'as built': ((), 1.0), 'left hip 0.6': (('left_hip',), 0.6), 'legs 0.85': (LEGS, 0.85),
          'legs 0.7': (LEGS, 0.7), 'all 0.7': (('',), 0.7), 'all 1.3': (('',), 1.3)}
@@ -88,7 +89,7 @@ def flown(case, speed, until=UNTIL):
     from machine.process import worker
     parts, share = CASES[case]
     s, w = getattr(session, '_laid')()
-    picked = [j for j in JOINTS if any(part in j for part in parts)]
+    picked = [j for j in JOINTS if any(j == part if part in JOINTS else part in j for part in parts)]
     _walked(s, 1.0)
     worker.apply(s, {'twist': (speed, 0.0, 0.0)})
     _walked(s, AT)

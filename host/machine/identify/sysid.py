@@ -24,7 +24,7 @@ import math
 
 from machine.body import linkage, peripherals, peripherals_cfg as pcfg, servos
 from machine.senses import edge
-from machine.identify import campaign, regressor, sysid_fit as _fit
+from machine.identify import campaign, regressor, stance, sysid_fit as _fit
 from machine.body.drives import armature, kind, series, track
 from machine.body.figure import JOINTS
 
@@ -240,9 +240,10 @@ def _at_rest(lay, ys, sprung):
     return wound.size == 0 or float(np.median(np.ptp(wound, axis=0))) <= RING_RAD
 
 
-def rowing(lay, body, ys, taus, dt, every=1, extra=None, *, boxed=False):
+def rowing(lay, body, ys, taus, dt, every=1, extra=None, *, boxed=False, under=None):
     """`rows` a part at a time: a generator yielding after each ROWS_AT states' regressor, `rows`'
-    its return - one state's program the same over any number of them (`regressor.in_c`)."""
+    its return - one state's program the same over any number of them (`regressor.in_c`). Given `under`
+    (a dict), what the floor's push turns each read drive by (`stance.under`) is left in its 'rows'."""
     import numpy as np
     own = None
     ys_arr = np.asarray(ys)
@@ -251,11 +252,13 @@ def rowing(lay, body, ys, taus, dt, every=1, extra=None, *, boxed=False):
         extra = own
     qpos, qvel, qacc, a0, wacc, at = _state(lay, body, ys_arr, dt, every, extra, boxed=boxed)
     yield
-    Y = np.empty((len(at), len(lay['driven']), len(lay['names'])))
+    Y, low = np.zeros((2, len(at), len(lay['driven']), len(lay['names'])))
     for s in range(0, len(at), ROWS_AT):
         e = min(s + ROWS_AT, len(at))
-        got = regressor.in_c(lay, body, qpos[s:e], qvel[s:e], qacc[s:e], a0[s:e], wacc[s:e])
+        frames = regressor.posed(lay, body, qpos[s:e])
+        got = regressor.in_c(lay, body, qpos[s:e], qvel[s:e], qacc[s:e], a0[s:e], wacc[s:e], frames=frames)
         np.take(got, lay['driven'], axis=1, out=Y[s:e])
+        stance.under(lay, got, frames, low[s:e], lay['driven'] >= 0)
         yield
     taus_arr = np.asarray(taus, float)
     tau = taus_arr[at][:, lay['joint']]
@@ -272,8 +275,10 @@ def rowing(lay, body, ys, taus, dt, every=1, extra=None, *, boxed=False):
         sp_drv = lay['driven'][sp_idx]
         for s in range(0, len(at), ROWS_AT):
             e = min(s + ROWS_AT, len(at))
-            got_s = regressor.in_c(lay, body, qp_s[s:e], qv_s[s:e], qa_s[s:e], a0_s[s:e], wa_s[s:e])
+            frames = regressor.posed(lay, body, qp_s[s:e])
+            got_s = regressor.in_c(lay, body, qp_s[s:e], qv_s[s:e], qa_s[s:e], a0_s[s:e], wa_s[s:e], frames=frames)
             Y[s:e, sp_idx] = got_s[:, sp_drv]
+            stance.under(lay, got_s, frames, low[s:e], sprung)
             yield
         tau[:, sp_idx] = taus_s[at][:, lay['joint'][sp_idx]]
         sp_dof = lay['dof'][sp_idx]
@@ -287,6 +292,9 @@ def rowing(lay, body, ys, taus, dt, every=1, extra=None, *, boxed=False):
         bad = np.abs(own[4]).reshape(len(at), len(lay['hems']), 2).max(axis=2) > HEM_ACC_MAX
         slides = slides & ((bad.astype(int) @ lay['hem_limb']) == 0)
     Y *= slides[:, :, None]
+    low *= slides[:, :, None]
+    if under is not None:
+        under['rows'] = low
     return Y, tau * slides
 
 

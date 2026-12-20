@@ -1,6 +1,8 @@
 #!/usr/bin/env python3
-"""The robot's identification off the stand, on its law: its model held to its walk on a world off the figure;
-standing on its insoles, its weight and its moments."""
+"""The robot's identification on its law, off the stand.
+
+The robot's model held to its walk on a world off the figure; standing on its insoles, its weight and its
+moments; the stance kernels in C against their numpy."""
 import sys
 
 import numpy as np
@@ -183,8 +185,43 @@ def test_a_links_tensor_is_corrected_under_body_constraints(report, c):
                      worse.max(), lay['drives'][int(np.argmax(worse))]))
 
 
+def test_the_stance_kernels_in_c_are_numpy_s(report, c):
+    """identify_stance.c's two kernels against their numpy twins (`machine.identify.stance`) on random arrays:
+    where a leg's sole alone bears the robot, the same rows; what the floor's push turns each read drive by,
+    within TWIN of the largest."""
+    from machine.identify import stance
+    from machine.moves import leap
+    from machine.senses import edge
+    from tools.cores import build, identify
+    lay, rng = c['lay'], np.random.default_rng(11)
+    ys = np.zeros((STANCE_ROWS, edge.SENSED))
+    ys[:, edge.Q] = lay['lo'] + (lay['hi'] - lay['lo']) * rng.uniform(0.0, 1.0, size=(len(ys), len(lay['lo'])))
+    ys[:, edge.LOAD] = rng.uniform(0.0, 4.0 * leap.TOUCH_N, size=(len(ys), 2))
+    ys[::17, edge.TOUCH.start] = 1.0
+    hit = rng.uniform(size=(len(ys), len(lay['driven']))) < STANCE_HIT
+    at = (edge.TOUCH.start, edge.LOAD.start, edge.Q.start)
+    got = identify.stood(stance.of(lay), ys, hit, (STANCE_MARGIN, leap.TOUCH_N), (3, 2), at)
+    want = stance.stood_py(lay, ys, hit, STANCE_MARGIN, 3, 2)
+    n_h, drives, cols = len(lay['hinge']), len(lay['driven']), len(lay['names'])
+    rows = rng.normal(size=(5, n_h + 6, cols))
+    frames = (rng.normal(size=(5, len(lay['bodies']), 3)), rng.normal(size=(5, len(lay['bodies']), 3, 3)),
+              rng.normal(size=(5, n_h, 3)), rng.normal(size=(5, n_h, 3)))
+    only = rng.uniform(size=drives) < 0.7
+    in_c, in_py = np.zeros((5, drives, cols)), np.zeros((5, drives, cols))
+    ran = identify.under(stance.of(lay)['hinge'], rows, frames, in_c, only)
+    stance.under_py(lay, rows, frames, in_py, only)
+    worst = float(np.max(np.abs(in_c - in_py))) / float(np.max(np.abs(in_py)))
+    report.check('a sole alone under the robot on %d of %d rows, the floor\'s push on %d drives: C as numpy' % (
+        int(want.sum()), want.size, int(np.any(in_py != 0.0, axis=(0, 2)).sum())),
+                 build.find_cc() is None or (got is not None and np.array_equal(got, want) and 0 < int(want.sum())
+                                             and ran and worst < TWIN), 'worst %.1e of the largest' % worst)
+
+
+#: The stance kernels' rows, their stops' margin, rad, the share of rows a drive overlaps the robot on, and how
+#: near C stands to numpy, of the largest.
+STANCE_ROWS, STANCE_MARGIN, STANCE_HIT, TWIN = 301, 0.01, 0.005, 1e-12
 ROSTER = (test_the_robots_model_holds_on_its_walk, test_the_robots_weight_and_its_moments_are_read,
-          test_a_links_tensor_is_corrected_under_body_constraints)
+          test_a_links_tensor_is_corrected_under_body_constraints, test_the_stance_kernels_in_c_are_numpy_s)
 
 
 def main(argv=None):

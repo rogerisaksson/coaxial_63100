@@ -375,7 +375,8 @@ def test_no_false_alarm_on_chair_sit_rise_and_shove_fall(report):
 def test_a_drive_named_is_told_its_share(report):
     """The robot walking as built and on legs whose drives give DRIFTED of their torque
     (`tools.sim.trimmed`): as built every board is told all of what is asked; drifted it stands, and
-    its hips' and knees' boards are told what makes their torque the law's again, within TOLD."""
+    its hips' and knees' boards are told what makes their torque the law's again, within TOLD; a hip's roll,
+    read on its sole alone (`stance`), is told its share too."""
     import multiprocessing
     from concurrent.futures import ProcessPoolExecutor
     from tools.sim import trimmed
@@ -385,7 +386,8 @@ def test_a_drive_named_is_told_its_share(report):
     report.check('as built every board is told all of what is asked; legs x%s: stood, a hip told %.2f of it' % (
         DRIFTED, worn['trim']),
                  built['fell'] is None and built['most'] == 0.0 and worn['fell'] is None
-                 and abs(worn['trim'] - 1.0 / DRIFTED) < TOLD and abs(worn['read'] - DRIFTED) < TOLD,
+                 and abs(worn['trim'] - 1.0 / DRIFTED) < TOLD and abs(worn['read'] - DRIFTED) < TOLD
+                 and 'left_hip_roll' not in worn['off'] and 'right_hip_roll' not in worn['off'],
                  'built %s; drifted %s' % (built, worn))
 
 

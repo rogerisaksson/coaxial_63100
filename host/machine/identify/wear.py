@@ -22,7 +22,7 @@ import math
 
 from machine import libm
 from machine.senses import borne
-from machine.identify import campaign, identified, robust, sysid
+from machine.identify import campaign, identified, robust, stance, sysid
 from machine.body import drives, mechatronics, peripherals
 from machine.senses import edge
 from machine.moves import leap
@@ -90,7 +90,7 @@ def laid(body, build=None):
             'names': names, 'unit': unit,
             'pace': np.array([PACE[k] for k in kinds]), 'D': D * unit[:D.shape[1]], 'band': band,
             'z': np.zeros(len(names)), 'P': (PRIOR * PRIOR) * np.eye(len(names)), 'hours': 0.0, 'serviced_at': 0.0,
-            'residual': np.zeros(n_d), 'read': np.zeros(n_d, int), 'armature': built[at:].reshape(n_d, 3)[:, 0].copy(),
+            'residual': np.zeros(2 * n_d), 'read': np.zeros(2 * n_d, int), 'armature': built[at:].reshape(n_d, 3)[:, 0].copy(),
             'boxes': np.zeros((n_d, len(campaign.BOX))), 'box_n': np.zeros(n_d, int),
             'box_on': np.array([drives.series(j) == 0.0 for j in names_d], bool),
             'zero': np.zeros(n_d), 'torso': (0.0, (0.0, 0.0, 0.0)), 'hems': hems, 'hem_limb': hem_limb,
@@ -129,10 +129,14 @@ def windowing(w, ys, taus, dt):
     pad = int(round(SMOOTH_GUARD_S / dt)) if ringing else EVERY
     yield
     extra, hem_free = yield from _hemming(w, ys_id, dt, EVERY)
-    Y, tau = yield from sysid.rowing(lay, w['body'], ys_id, taus_id, dt, EVERY, extra, boxed=ringing)
-    held = sysid.free(lay, ys_arr, EVERY, pad=pad) & (((~hem_free).astype(int) @ w['hem_limb']) == 0)
-    Y *= held[:, :, None]
-    tau = tau * held
+    under = {}
+    Y, tau = yield from sysid.rowing(lay, w['body'], ys_id, taus_id, dt, EVERY, extra, boxed=ringing, under=under)
+    hemmed = ((~hem_free).astype(int) @ w['hem_limb']) == 0
+    held = sysid.free(lay, ys_arr, EVERY, pad=pad) & hemmed
+    # a leg on its sole alone: its drives' rows less what the floor's push turns them by (`stance`)
+    stood = stance.stood(lay, ys_arr, sysid.STOP_DEG, EVERY, pad) & hemmed & ~held
+    Y = Y * (held | stood)[:, :, None] - under['rows'] * stood[:, :, None]
+    tau = tau * (held | stood)
     yield
     n, n_d, p = Y.shape
     rows_ = Y.reshape(-1, p)
@@ -146,8 +150,13 @@ def windowing(w, ys, taus, dt):
         sliding = rows_[:, lay['drive']:] @ fric
         A = np.zeros((n * n_d, movers + n_d))
         A[:, :movers] = rows_ @ w['D']
+        # a stance row tells the loads and its drive's torque, no friction: a leg bearing the robot turns slowly one
+        # way, its friction its torque's twin there; and it is a kind of its own to the filter (`step`), a drive's
+        # rows past the swing's - weighed with them, their misfit blunted the swing's
+        on_sole = stood.reshape(-1)
+        A[on_sole, 4 * len(SITES):movers] = 0.0
         A[np.arange(n * n_d), movers + drive] = (sliding - pred) * UNIT['kt']
-        a_out, left_out, drive_out = A[keep], (tau.reshape(-1) - pred)[keep], drive[keep]
+        a_out, left_out, drive_out = A[keep], (tau.reshape(-1) - pred)[keep], (drive + n_d * on_sole)[keep]
     else:
         a_out = np.zeros((0, movers + n_d))
         left_out = np.zeros(0)
@@ -364,7 +373,7 @@ def told(w):
         left_h, nxt = 0.0, alarms[0][0]
     return {'load': load, 'drift': drift, 'doubt': dict(zip(names, doubt.tolist())), 'boxes': boxes,
             'alarms': alarms, 'hours': w['hours'], 'since': since, 'left_h': max(0.0, left_h), 'next': nxt,
-            'residual': w['residual'].tolist(), 'read': w['read'].tolist()}
+            'residual': w['residual'][:n_d].tolist(), 'read': w['read'][:n_d].tolist()}
 
 
 def torso_load(w, ys, dt):

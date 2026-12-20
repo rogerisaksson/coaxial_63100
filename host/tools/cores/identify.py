@@ -1,4 +1,4 @@
-"""SIMD C11 kernels (`identify.c`) for campaign low-pass, hem kinematics, and self-contact."""
+"""SIMD C11 kernels (`identify.c`): campaign low-pass, hems, self-contact, a stance leg's rows."""
 import ctypes
 import functools
 import hashlib
@@ -12,7 +12,8 @@ from tools.cores import build
 
 SOURCE = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'identify.c')
 HEM = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'identify_hem.c')
-SOURCES = [SOURCE, HEM, os.path.join(REPO, 'wbc', 'src', 'wbc_libm.c')]
+STANCE = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'identify_stance.c')
+SOURCES = [SOURCE, HEM, STANCE, os.path.join(REPO, 'wbc', 'src', 'wbc_libm.c')]
 INCLUDES = [os.path.join(REPO, 'wbc', 'inc')]
 FLAGS = (('-O3', '-fno-math-errno', '-fno-trapping-math', '-fvect-cost-model=dynamic',
           '-fno-builtin-sin', '-fno-builtin-cos') + build.native())
@@ -58,6 +59,10 @@ def _lib():
         vp, vp, vp,
     ]
     lib.id_hem_anchor.restype = i32
+    lib.id_stood.argtypes = [i32, i32, vp, i32, i32, i32, i32, vp, i32, f64, i32, i32, vp, vp, f64, i32, vp, vp, vp, vp]
+    lib.id_stood.restype = i32
+    lib.id_under.argtypes = [i32, i32, i32, vp, i32, vp, vp, vp, vp, i32, vp, vp, vp]
+    lib.id_under.restype = i32
     return lib
 
 
@@ -263,3 +268,40 @@ def hem_anchor(m, lay, ys_arr, dt: float, k: int, offsets: tuple[int, int, int, 
     if rc != 0:
         return None
     return ap, om, alb
+
+
+def stood(laid, ys_arr, hit, bounds: tuple[float, float], steps: tuple[int, int], at: tuple[int, int, int]):
+    """`(N, driven)` where a leg's sole alone bears the robot (`machine.identify.stance.stood`, its layout `laid`
+    there) in C, or `None` when C is unavailable: `bounds` the stops' margin, rad, and a touch's load, N; `steps`
+    every which row and how many about it; `at` the edge array's touch, load and angle offsets."""
+    (margin, touch_n), (every, span) = bounds, steps
+    lib = _lib()
+    if lib is None:
+        return None
+    ys_c = np.ascontiguousarray(ys_arr, dtype=np.float64)
+    hit_c = np.ascontiguousarray(hit, dtype=np.uint8)
+    ndrv, rows = len(laid['side']), len(range(0, len(ys_c) - 1, every))
+    out = (ctypes.c_uint8 * max(1, rows * ndrv))()
+    rc = lib.id_stood(
+        len(ys_c), ys_c.shape[1], ys_c.ctypes.data, int(every), int(span), int(at[0]), len(laid['sole']),
+        laid['sole'].ctypes.data, int(at[1]), float(touch_n), int(at[2]), len(laid['lo']), laid['lo'].ctypes.data,
+        laid['hi'].ctypes.data, float(margin), ndrv, laid['side'].ctypes.data, laid['limb'].ctypes.data,
+        hit_c.ctypes.data, ctypes.addressof(out))
+    if rc != 0:
+        return None
+    return np.frombuffer(out, dtype=np.bool_, count=rows * ndrv).reshape(rows, ndrv)
+
+
+def under(hinge, got, frames, out, only) -> bool:
+    """What the floor's push turns each drive of `only` by its `hinge` (`machine.identify.stance.under`) laid into
+    `out` in C; False when C is unavailable or an array is not as C reads it."""
+    lib = _lib()
+    xpos, xmat, axis, anchor = frames
+    flat = all(a.flags.c_contiguous and a.dtype == np.float64 for a in (got, xpos, xmat, axis, anchor, out))
+    if lib is None or not flat:
+        return False
+    only_c = np.ascontiguousarray(only, dtype=np.uint8)
+    return lib.id_under(
+        len(got), got.shape[1] - 6, got.shape[2], got.ctypes.data, xpos.shape[1], xpos.ctypes.data,
+        xmat.ctypes.data, axis.ctypes.data, anchor.ctypes.data, len(hinge), hinge.ctypes.data, only_c.ctypes.data,
+        out.ctypes.data) == 0
