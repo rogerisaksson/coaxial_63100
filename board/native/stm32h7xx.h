@@ -8,6 +8,12 @@
 
 #include <stdint.h>
 
+/* The firmware names its DMA buffers' section as its ELF linker script has it (.buffers); a Mach-O
+   object names a section by its segment too, and takes no other. This host's copy lies in __DATA. */
+#ifdef __APPLE__
+#define section(name) section("__DATA,buffers")
+#endif
+
 /* SYSCLK in Hz, as CMSIS's system_stm32h7xx.h names it (board/fake/fake_board.c's). */
 extern uint32_t SystemCoreClock;
 

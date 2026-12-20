@@ -14,9 +14,12 @@ warnings said, then each asked again in a process of its own - a core that canno
 and in its own process says it is loaded. Standard library alone: it runs before what it installs.
 """
 import argparse
+import glob
 import os
+import platform
 import subprocess
 import sys
+import tempfile
 import tomllib
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
@@ -27,6 +30,11 @@ CORES = ('raster', 'quick', 'aero', 'mppi', 'stand', 'libm_quick', 'wbc', 'prefe
          'native')
 #: What host/ asks for, the versions it is held to, and the package's own file, each in host/.
 REQUIREMENTS, LOCK, PYPROJECT = 'requirements.txt', 'constraints.txt', 'pyproject.toml'
+#: numpy's wheels built on OpenBLAS for a Mac, by its machine - those of the oldest system each is built for -,
+#: the library's file in one, and what a python says of its numpy: its version and its folder.
+OPENBLAS_WHEELS = {'arm64': 'macosx_11_0_arm64', 'x86_64': 'macosx_10_15_x86_64'}
+OPENBLAS = '*scipy_openblas64*'
+NUMPY_SAYS = 'import numpy, os; print(numpy.__version__, os.path.dirname(numpy.__file__))'
 #: pip's patience with a slow index, as CI's.
 PIP = ('--disable-pip-version-check', '--retries', '10', '--timeout', '60')
 
@@ -42,7 +50,25 @@ def install(requirements):
         with open(os.path.join(HOST, PYPROJECT), 'rb') as f:
             build = tomllib.load(f)['build-system']['requires']
         requirements = [os.path.join(HOST, REQUIREMENTS)]
-    return subprocess.call([*pip, *[w for r in requirements for w in ('-r', r)], *through, *build])
+    return subprocess.call([*pip, *[w for r in requirements for w in ('-r', r)], *through, *build]) or blas()
+
+
+def blas():
+    """numpy as its wheel with OpenBLAS on macOS, 0 where it is that already and on another system: pip takes a
+    Mac's newest wheel, built on Apple's Accelerate, and the robot's law in C calls numpy's own OpenBLAS for
+    numpy's bits (`tools.cores.motion.numpy_blas`) - the same numpy, of its wheel for the older system."""
+    if sys.platform != 'darwin':
+        return 0
+    asked = subprocess.run([sys.executable, '-c', NUMPY_SAYS], capture_output=True, text=True).stdout.split()
+    if len(asked) != 2 or glob.glob(os.path.join(asked[1], '.dylibs', OPENBLAS)):
+        return 0
+    with tempfile.TemporaryDirectory() as folder:
+        code = subprocess.call([sys.executable, '-m', 'pip', 'download', *PIP, '--no-deps', '--only-binary=:all:',
+                                '--platform', OPENBLAS_WHEELS.get(platform.machine(), ''), '-d', folder,
+                                'numpy==%s' % asked[0]])
+        wheels = glob.glob(os.path.join(folder, 'numpy-*.whl'))
+        return code or subprocess.call([sys.executable, '-m', 'pip', 'install', *PIP, '--no-deps',
+                                        '--force-reinstall', *wheels])
 
 
 def editable():

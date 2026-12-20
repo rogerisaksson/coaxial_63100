@@ -449,7 +449,11 @@ def from_bootloader(transport, image, unit=1, position=1, flags=0, persist=True,
     app = Board(transport, unit=unit).boot
     want = (len(image), zlib.crc32(image))
     console = wakes_as_console(transport)
-    until = time.monotonic() + GO_S * transport.time_scale
+    # GO_S of the board's own time (`transport.host_clock`): an emulated application comes up at its own pace, not
+    # the bootloader's the transport's scale was measured on - with its MPU on, on an Arm host, past 5 s of that.
+    clock = getattr(transport, 'host_clock', None)
+    passed = clock.synced_perf if clock is not None else time.monotonic
+    until = passed() + GO_S * (1.0 if clock is not None else transport.time_scale)
     while True:
         if console:
             hand_to_binary(transport, 2 * HANDOVER_LEAST)
@@ -459,7 +463,7 @@ def from_bootloader(transport, image, unit=1, position=1, flags=0, persist=True,
                 return state
         except errors.RigError:
             pass                          # still booting
-        if time.monotonic() > until:
+        if passed() > until:
             raise errors.DeviceStateError(
                 'unit %d took the image (%d B, crc %08x) and did not come back running it '
                 'within %.0f s' % (unit, want[0], want[1], GO_S))

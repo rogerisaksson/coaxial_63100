@@ -19,7 +19,8 @@ import subprocess
 from contextlib import suppress
 
 #: A gibibyte, bytes; where Linux tells of a process, by its number.
-GIB, STAT = 2 ** 30, '/proc/%s/stat'
+GIB, PROC = 2 ** 30, '/proc'
+STAT = PROC + '/%s/stat'
 
 
 @functools.lru_cache(maxsize=None)
@@ -163,8 +164,11 @@ if _WALK is not None:
 def _parents():
     """{pid: its parent's} of every process on the machine."""
     if _WALK is None:
+        if not os.path.isdir(PROC):         # macOS keeps no /proc: the system's own table, as psutil reads it
+            import psutil
+            return {process.pid: process.info['ppid'] or 0 for process in psutil.process_iter(['ppid'])}
         out = {}
-        for name in filter(str.isdigit, os.listdir('/proc')):
+        for name in filter(str.isdigit, os.listdir(PROC)):
             with suppress(OSError, ValueError, IndexError), open(STAT % name, encoding='utf-8') as f:
                 out[int(name)] = int(f.read().rsplit(')', 1)[1].split()[1])
         return out

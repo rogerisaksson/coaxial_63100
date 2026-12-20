@@ -6,7 +6,8 @@ MuJoCo's shared library calls the system's libm for its compiler's turns (fromto
 its hinges' and free joints' turns, its contacts' impedance (pow): Windows' UCRT and Linux's glibc round a last bit
 apart on a few inputs in a thousand, and the robot's walk parted between the systems from a step's sine on. MuJoCo's
 binary, built as it is, calls the robot's libm instead: on Windows the slots of mujoco.dll's import table of
-api-ms-win-crt-math, on Linux those of libmujoco.so's GOT of libm.so.6, each written once with the robot's function
+api-ms-win-crt-math, on Linux those of libmujoco.so's GOT of libm.so.6, on macOS its image's symbol pointers
+(`machine.libm_macho`), each written once with the robot's function
 (`tools.cores.libm_quick`'s addresses) - floor and sqrt left, exact on every system.
 """
 import ctypes
@@ -50,10 +51,13 @@ def bind(mj):
     if sys.platform == 'win32':
         from tools.cores.build import MUJOCO_DLL
         return _pe(os.path.join(here, MUJOCO_DLL), _ours())
+    if sys.platform == 'darwin':
+        from machine import libm_macho
+        return libm_macho.bound(here, _ours())
     found = sorted(glob.glob(os.path.join(here, 'libmujoco.so*')))
     if sys.platform.startswith('linux') and found:
         return _elf(os.path.realpath(found[0]), _ours())
-    raise RuntimeError("MuJoCo's libm is bound on Windows and Linux alone, not on %s" % sys.platform)
+    raise RuntimeError("MuJoCo's libm is bound on Windows, Linux and macOS alone, not on %s" % sys.platform)
 
 
 def _pe(path, ours):

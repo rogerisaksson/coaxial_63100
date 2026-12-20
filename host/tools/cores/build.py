@@ -12,14 +12,14 @@ import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import suppress
-from shutil import which
 import tempfile
 
 from tools import REPO
+from tools.cores.compiler import CROSS, find_cc
 from tools.dev import arithmetic
 
 #: The compiler a Windows package holds, and the header and the library MuJoCo's package does.
-GCC_EXE, MUJOCO_H, MUJOCO_DLL = 'gcc.exe', 'mujoco.h', 'mujoco.dll'
+MUJOCO_H, MUJOCO_DLL = 'mujoco.h', 'mujoco.dll'
 
 OUT = os.path.join(REPO, 'build', 'hosttest')
 
@@ -36,9 +36,6 @@ TARGETS = {'avx': ('-march=x86-64-v2', '-mavx'), 'fma3': ('-march=x86-64-v2', '-
            'sve2': ('-march=armv9-a',), 'sme2': ('-march=armv9.2-a+sme2',)}
 #: The probe of which of them this processor runs.
 ISA_C = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'isa.c')
-#: The variable naming a compiler for COAXIAL_ISA's processor, not this one's (tools/dev/linux_cross.py): the robot's
-#: cores built by it for that target, none probed here - a library of that processor this one neither runs nor loads.
-CROSS = 'COAXIAL_CROSS_CC'
 #: The variables naming the target the robot's cores are built for, one of TARGETS, and a build for gcov (GCOV).
 ISA_VAR, GCOV_VAR = 'COAXIAL_ISA', 'COAXIAL_GCOV'
 #: A control group's processors' quota and its period, us, as Linux shows them in a container (`compile_workers`).
@@ -74,7 +71,47 @@ def native():
         return ('-ffp-contract=off',) + TARGETS[isa]
     flag = {'amd64': '-march=native', 'x86_64': '-march=native', 'arm64': '-mcpu=native',
             'aarch64': '-mcpu=native'}.get(arithmetic.machine())
-    return ('-ffp-contract=off',) + ((flag,) if flag else ())
+    return ('-ffp-contract=off',) + (_own(flag) if flag else ())
+
+
+#: Where the flags a host's own sets are built with are kept, by its compiler and its processor's sets; the
+#: compiler's sets that mark an x86-64 level, the widest first, each with the robot's target of that level.
+OWN, LEVELS = 'native_%s.flags', (('-mavx512f', 'avx512'), ('-mavx2', 'avx2'), ('-mavx', 'avx'))
+#: The longest the compiler is given to say what native is, s: a tenth of a second on a desk.
+OWN_S = 60.0
+
+
+def _said(*argv):
+    """What the compiler `argv` says, its words kept."""
+    return subprocess.run(list(argv), capture_output=True, text=True, timeout=OWN_S, env=_cc_env())
+
+
+@functools.lru_cache(maxsize=4)
+def _own(flag):
+    """The flags this host's own instruction sets are built with: `flag` (native) where its compiler takes that
+    without a word, else the widest of the robot's x86-64 targets the compiler lists the processor's sets for.
+    GCC 14 and 15 spell native on a processor with AVX10.1 as an option they then warn of themselves, in every
+    core's build - and a core is built with no warning. Asked of the compiler once a host and compiler, kept
+    beside the libraries."""
+    cc = find_cc()
+    if cc is None or not os.path.isfile(cc):
+        return (flag,)
+    key = hashlib.sha1(('%s %s %s %s' % (cc, os.path.getmtime(cc), flag, _host())).encode()).hexdigest()[:12]
+    kept = os.path.join(OUT, OWN % key)
+    with suppress(OSError), open(kept, encoding='ascii') as f:
+        return tuple(f.read().split())
+    named = (flag,)
+    with suppress(OSError, subprocess.SubprocessError):
+        if 'warning' in _said(cc, flag, '-x', 'c', '-fsyntax-only', os.devnull).stderr:
+            on = {line.split()[0] for line in _said(cc, flag, '-Q', '--help=target').stdout.splitlines()
+                  if line.rstrip().endswith('[enabled]')}
+            named = next((TARGETS[isa] for mark, isa in LEVELS if mark in on), named)
+        os.makedirs(OUT, exist_ok=True)
+        part = '%s.%d' % (kept, os.getpid())
+        with open(part, 'w', encoding='ascii') as f:
+            f.write(' '.join(named))
+        os.replace(part, kept)
+    return named
 
 
 #: With COAXIAL_GCOV set (tools/dev/cover.py), built for gcov: unoptimised, so a
@@ -88,28 +125,6 @@ CONDITIONS = '-fcondition-coverage'
 def conditioned(cc):
     """Whether compiler `cc` counts a decision's conditions (CONDITIONS)."""
     return subprocess.run([cc, CONDITIONS, '-x', 'c', '-fsyntax-only', os.devnull], capture_output=True).returncode == 0
-
-
-def find_cc():
-    """A C compiler, or None: the one CROSS names, else this host's - PATH first, then where winget puts one -,
-    sought once a process for each CROSS, PATH and LOCALAPPDATA it holds (`_sought`): a search of PATH stats
-    each of its folders, 2.9 ms each time a core's loader asked it in a pass of the robot's loop."""
-    return _sought(os.environ.get(CROSS), os.environ.get('PATH'), os.environ.get('LOCALAPPDATA', ''))
-
-
-@functools.lru_cache(maxsize=8)
-def _sought(cross, path, local):
-    """`find_cc`'s compiler for CROSS `cross`, PATH `path` and LOCALAPPDATA `local`."""
-    found = cross or which('gcc', path=path) or which('clang', path=path) or which('cc', path=path)
-    if found:
-        return found
-    packages = os.path.join(local, 'Microsoft', 'WinGet', 'Packages')
-    if not os.path.isdir(packages):
-        return None
-    for root, _dirs, files in os.walk(packages):
-        if GCC_EXE in files and root.endswith(os.path.join('mingw64', 'bin')):
-            return os.path.join(root, GCC_EXE)
-    return None
 
 
 def mujoco_headers():

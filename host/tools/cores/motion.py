@@ -200,7 +200,9 @@ def einsums(draws=64):
 def numpy_blas():
     """numpy's own OpenBLAS (scipy-openblas, ILP64) as wbc_blas_t: the library numpy's matmul and
     linalg call, so C calling it gets numpy's bits; its einsums' orders here (`einsums`)."""
-    found = sorted(glob.glob(os.path.join(os.path.dirname(np.__file__), os.pardir, 'numpy.libs', '*scipy_openblas64*')))
+    # A wheel keeps the library beside numpy on Linux and Windows, inside it on macOS (tools.dev.environment.blas).
+    found = sorted(path for folder in ((os.pardir, 'numpy.libs'), ('.dylibs',))
+                   for path in glob.glob(os.path.join(os.path.dirname(np.__file__), *folder, '*scipy_openblas64*')))
     if not found:
         raise RuntimeError("numpy carries no scipy-openblas64 beside it: the robot's law in C needs numpy's own BLAS")
     lib = ctypes.CDLL(os.path.abspath(found[0]))

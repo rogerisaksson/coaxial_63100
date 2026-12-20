@@ -128,7 +128,7 @@ def lower():
             kernel.SetProcessAffinityMask(kernel.GetCurrentProcess(), given)
     else:
         os.nice(NICE)
-        if spare:
+        if spare and hasattr(os, 'sched_setaffinity'):      # Linux's: macOS binds no process to processors
             os.sched_setaffinity(0, set(range(spare, threads)))
     if spare:
         os.environ[placed.GIVEN] = '%x' % given
