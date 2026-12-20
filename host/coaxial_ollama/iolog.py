@@ -15,6 +15,8 @@ from .sandbox import clip
 # just open without knowing a timestamp.
 IO_LOG_PATH = os.path.join(os.path.dirname(os.path.dirname(
     os.path.abspath(__file__))), 'prompt_io.tmp')
+#: The characters of a tool's result the log keeps.
+RESULT_CHARS = 500
 
 
 def _set_attributes(path, value):
@@ -69,7 +71,7 @@ class IOLog:
     def call(self, name, args, result):
         self.write('  %s %s\n  -> %s\n'
                    % (name, json.dumps(args, default=str)[:300],
-                      clip(str(result), 500)))
+                      clip(str(result), RESULT_CHARS)))
 
     def answer(self, text):
         self.write('A: %s\n\n' % text)

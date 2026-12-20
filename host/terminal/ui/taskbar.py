@@ -29,6 +29,8 @@ TERMINAL_PAIRS = frozenset(pair for row in bindings.SHARED for pair in row[3])
 #: Tactile footer keycap illumination hold (s), main-menu TAB discovery blink, and `?` CRT tube shortcut.
 KEY_FLASH_S = 0.22
 HINT_DELAY_S, HINT_BLINKS, HINT_PERIOD_S = 0.55, 4, 0.72
+#: The share of a blink the hint is lit.
+HINT_LIT = 0.48
 TUBE_HELP = ('^P', 'CRT phosphor tube (SPN/P39/P3)')
 HINT = {'at': -10.0}
 
@@ -55,7 +57,7 @@ def tab_hint_lit(now=None) -> bool:
     if age >= HINT_BLINKS * HINT_PERIOD_S:
         HINT['at'] = -10.0
         return False
-    return (age % HINT_PERIOD_S) < (0.48 * HINT_PERIOD_S)
+    return (age % HINT_PERIOD_S) < (HINT_LIT * HINT_PERIOD_S)
 
 
 def _lit_key(now=None):

@@ -42,6 +42,14 @@ SPIN_DPS = 25.0
 #: a carry that eases out at half per frame: the same total rotation,
 #: spread smooth.
 DRAG_DEG = 2.0
+#: How far the camera and the light's raster reach, of the mesh's own reach.
+CAMERA_REACH, LIT_REACH = 0.88, 1.35
+#: The zoom's ends.
+ZOOM_LEAST, ZOOM_MOST = 0.3, 4.0
+#: The light: a key's step, the ends of its dusk, the spot's most.
+LIGHT_STEP, DUSK_LEAST, DUSK_MOST, SPOT_MOST = 0.03, -0.30, 0.60, 0.80
+#: The axis SPACE spins the mesh about, in the room; how long a frame waits for a key, s.
+SPIN_AXIS, FRAME_S = (0.4, 0.3, 1.0), 0.06
 
 
 def solid_of(model):
@@ -104,11 +112,11 @@ def _render_robot(pose, width, height, zoom=1.0, colour=True, lit_r=None):
                                   who.materials.astype(np.uint32), who.index.astype(np.uint32), reach)
     _who, pos_c, nrm, uv, mat, idx, reach = got
     m = matrix(pose)
-    fine = engine.fine(engine.camera(width, height, reach * 0.88, distance=2.6, zoom=zoom))
+    fine = engine.fine(engine.camera(width, height, reach * CAMERA_REACH, distance=2.6, zoom=zoom))
     c0 = np.zeros(3, dtype=np.float32)
     mb = []
     if lit_r is not None:
-        depth, rgba = lit_r.raster(pos_c, nrm, uv, mat, idx, m, fine, c0, reach * 1.35, clock=time.monotonic())
+        depth, rgba = lit_r.raster(pos_c, nrm, uv, mat, idx, m, fine, c0, reach * LIT_REACH, clock=time.monotonic())
         mb = gpu_motion.mesh_blur_props(lit_r, width, height, depth)
     else:
         depth, rgba = lit.splat((pos_c, nrm, mat, uv), m, fine, c0)
@@ -156,18 +164,18 @@ AXES3 = ((1, 0, 0), (0, 1, 0), (0, 0, 1))
 
 def _zoomed(view, key, _now):
     """+ -: nearer, farther, a wheel's step."""
-    view['zoom'] = max(0.3, min(4.0, view['zoom'] * (1.0 + (WHEEL_STEP if key in '+=' else -WHEEL_STEP))))
+    view['zoom'] = max(ZOOM_LEAST, min(ZOOM_MOST, view['zoom'] * (1.0 + (WHEEL_STEP if key in '+=' else -WHEEL_STEP))))
     phosphor.hold_trail()
 
 
 def _lit(_view, key, _now):
     """UP DOWN: the light's dusk lower, higher."""
-    shading.DUSK = min(0.60, max(-0.30, shading.DUSK + (-0.03 if key == 'up' else 0.03)))
+    shading.DUSK = min(DUSK_MOST, max(DUSK_LEAST, shading.DUSK + (-LIGHT_STEP if key == 'up' else LIGHT_STEP)))
 
 
 def _spot(_view, key, _now):
     """LEFT RIGHT: the spot less, more."""
-    shading.SPOT = min(0.80, max(0.0, shading.SPOT + (0.03 if key == 'right' else -0.03)))
+    shading.SPOT = min(SPOT_MOST, max(0.0, shading.SPOT + (LIGHT_STEP if key == 'right' else -LIGHT_STEP)))
 
 
 def _turned(view, key, _now):
@@ -246,7 +254,7 @@ def loop(args, page, view, frame, last):
             now = time.monotonic()
             if view['spin']:
                 step = SPIN_DPS * (now - last)
-                turn(view, (0.4, 0.3, 1.0), step)
+                turn(view, SPIN_AXIS, step)
             last = now
 
             frame += 1
@@ -256,12 +264,12 @@ def loop(args, page, view, frame, last):
             if args.frames and frame >= args.frames:
                 return 0
 
-            leave, moved, typed = paced(keys, 0.06)
+            leave, moved, typed = paced(keys, FRAME_S)
             leave = leave or bindings.act_on(PAD, typed, view)[0]
             if leave:
                 return answer(leave)
             if moved:
-                view['zoom'] = max(0.3, min(4.0,
+                view['zoom'] = max(ZOOM_LEAST, min(ZOOM_MOST,
                                             view['zoom'] * (1.0 + moved)))
                 phosphor.hold_trail()
             view['reports'] = keys.reports

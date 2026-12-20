@@ -3,6 +3,10 @@ import time
 
 from coaxial.acquire import bessel
 
+#: How long between two looks at a sweep that runs, s; how far the live loop may stand off the one the filters were
+#: designed for, its share, before they are designed anew; how often the link's rates are told, s.
+SWEEP_POLL_S, REDESIGN_SHARE, LINK_EVERY_S = 0.005, 0.2, 0.2
+
 
 def drain(rig, cap=32):
     """Every record the ring is holding, up to `cap`."""
@@ -72,7 +76,7 @@ def sweep_rate(rig, records=300, timeout=6.0):
     began = time.time()
     rig.start()
     while time.time() - began < timeout and not rig.state()['done']:
-        time.sleep(0.005)
+        time.sleep(SWEEP_POLL_S)
     span = time.time() - began
     state = rig.state()
     rig.stop()
@@ -131,7 +135,7 @@ def plan(rig, args):
 
     # One redesign, against the loop it will run in.
     live, made, drift, per_read = under_load(rig)
-    off = live and abs(live - sweeps) > 0.2 * sweeps
+    off = live and abs(live - sweeps) > REDESIGN_SHARE * sweeps
     fresh = load(rig, args, live, rate) if off else (None, None)
     if fresh[1] is not None:
         layout, chain = fresh
@@ -168,7 +172,7 @@ def take_link(link, seen, now):
     if not link['at']:
         link['reads'], link['seen'] = seen['reads'], seen['records']
         link['at'] = now
-    elif now - link['at'] > 0.2:
+    elif now - link['at'] > LINK_EVERY_S:
         since = now - link['at']
         link['rate'] = (seen['reads'] - link['reads']) / since
         # What goes down the wire, not the records' own size: a

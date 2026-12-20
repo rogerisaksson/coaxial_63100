@@ -29,6 +29,8 @@ TITLE = 'HELICOPTER 3D FLYING'
 ROTORS = flown.ROTORS
 #: The camera's distance near and chasing, m, its yaw and the chase's pitch, degrees.
 NEAR_M, CHASE_M, YAW, PITCH = 0.76, 2.2, 52.0, 18.0
+#: The collective's command under which the rotor pushes down, told as an alarm.
+PUSH_DOWN = -0.15
 
 
 def look(camera, law, row, frame, chased, dt):
@@ -56,7 +58,7 @@ def compose(console, origin, rotors, frame, flight, trace, now, art, yaw=0.0):
     cyc_deg = math.hypot(cyc_p, cyc_r) * helicopter.CYC_DEG
     swash = ('SWASH/TAIL', Text('%+4.1f coll %4.1f cyc %+4.1f tail' % (
         coll * helicopter.COLL_DEG, cyc_deg, tail_p * helicopter.TAIL_DEG),
-        style='alarm' if coll < -0.15 else 'value'))
+        style='alarm' if coll < PUSH_DOWN else 'value'))
     return compose_craft(console, origin, rotors, frame, flight, trace, now, art, yaw,
                          TITLE, helicopter, flown, swash)
 

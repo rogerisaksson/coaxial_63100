@@ -14,6 +14,8 @@ from terminal.views.quad import traces, wind
 
 #: The rotors, round the frame: front left, front right, rear right, rear left.
 ROTORS = ('FL', 'FR', 'RR', 'RL')
+#: The share of a board's most current from which its row is told as hot.
+HOT_SHARE = 0.9
 
 
 def compose_craft(console, origin, rotors, frame, flight, trace, now, art, yaw, title, craft,
@@ -66,7 +68,7 @@ def compose_craft(console, origin, rotors, frame, flight, trace, now, art, yaw, 
     for label, rotor in zip(getattr(flown_mod, 'ROTORS', ROTORS), rotors):
         budget = rotor['budget'] or {}
         held = budget.get('hold_amps', pull.I_MAX) < pull.I_MAX
-        hot = rotor['amps'] >= 0.9 * pull.I_MAX or held or budget.get('tripped')
+        hot = rotor['amps'] >= HOT_SHARE * pull.I_MAX or held or budget.get('tripped')
         lines.append((label, Text('%4.0f rpm %4.1f A %3.0f%% %s' % (
             rotor['w'] * 60.0 / math.tau, rotor['amps'], 100.0 * (budget.get('worst') or 0.0),
             'THR' if held else policy_word(rotor['ident'])[0]),

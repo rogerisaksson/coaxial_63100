@@ -52,6 +52,8 @@ STOPWORDS = {
 
 # How far ahead the winner has to be: strictly ahead, no more.
 MARGIN = 1
+#: Windows' LOCALE_NAME_MAX_LENGTH, characters, the closing zero in it.
+LOCALE_CHARS = 85
 
 WORD = re.compile(r"[^\W\d_]+", re.UNICODE)
 
@@ -172,8 +174,8 @@ def system_language(default='English'):
     with suppress(ValueError, TypeError):
         candidates.append(locale.getlocale()[0] or '')
     with suppress(Exception):
-        buffer = ctypes.create_unicode_buffer(85)
-        if ctypes.windll.kernel32.GetUserDefaultLocaleName(buffer, 85):
+        buffer = ctypes.create_unicode_buffer(LOCALE_CHARS)
+        if ctypes.windll.kernel32.GetUserDefaultLocaleName(buffer, LOCALE_CHARS):
             candidates.append(buffer.value)
     for text in candidates:
         low = str(text).lower()

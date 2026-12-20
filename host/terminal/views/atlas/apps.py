@@ -33,6 +33,8 @@ from tools.dev.atlas_tree import FILE, REPO, TIES
 PAGES, DISC, GROWTH, PAGE_DISC, FORK_DISC = 'host/terminal/pages/', 0.04, 0.008, 0.08, 0.06
 #: The tree's depth of field, a share of the camera's distance (scene.blur).
 FIELD = 2.0
+#: How much wider than the points framed the ball round them is taken.
+SPREAD = 1.2
 
 
 @functools.lru_cache(maxsize=2)
@@ -311,7 +313,7 @@ def spread(points):
     from coaxial.model.blocks import numpy as np
     at = np.asarray(points, float).reshape(-1, 3)
     low, high = at.min(0), at.max(0)
-    return tuple(((low + high) / 2).tolist()), 1.2 * float((high - low).max()) + 1.0
+    return tuple(((low + high) / 2).tolist()), SPREAD * float((high - low).max()) + 1.0
 
 
 def framed(scene_, cam=None, room=None):

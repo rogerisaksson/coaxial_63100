@@ -49,6 +49,10 @@ DRAG_DEG, TIP_DEG, KEY_DEG = (2.0, 3.0), (-80.0, 85.0), (10.0, 5.0)
 ZOOM_KEY, DISTANCE = scene.ZOOM, (0.25, 40.0)
 #: How near a node's frame the camera is when the panel lists its children; a click's reach, dots.
 LISTS_AT, CLICK_DOTS = 1.3, 10.0
+#: The page where the console tells none, cells and rows; the narrowest drawing, cells.
+PIPED_COLS, PIPED_ROWS, DRAWING_MIN_W = 120, 40, 40
+#: How far off a node's children are framed, of their ring's radius; a node with none, m.
+RING_FAR, LEAF_FAR = 2.8, 0.8
 
 
 def opened(tree):
@@ -67,7 +71,7 @@ def opened(tree):
             'focus': -1, 'page': 0, 'cam': scene.camera(), 'goal': scene.camera(), 'then': None, 'orbit': False,
             'mirror': False, 'apps': True, 'app': None, 'upright': None, 'flow': None, 'flowing': None,
             'find': None, 'typing': False, 'said': '', 'memo': {}, 'sums': sums, 'fell': {}, 'view': None,
-            'size': (120, 40), 'origin': Origin(False, 'tree', 0, 'tree',
+            'size': (PIPED_COLS, PIPED_ROWS), 'origin': Origin(False, 'tree', 0, 'tree',
                                                  'THE TREE AT %s' % atlas.told(atlas.commit()), 'tree', 0)}
 
 
@@ -160,7 +164,7 @@ def keyed(state):
 
 def sized(state):
     """(cells across, rows) of the drawing, the column's room left beside it."""
-    return max(40, room(state['size'][0])), max(12, state['size'][1] - 6)
+    return max(DRAWING_MIN_W, room(state['size'][0])), max(12, state['size'][1] - 6)
 
 
 def frame(state, node):
@@ -174,8 +178,8 @@ def frame(state, node):
         return home['target'], home['distance']
     tree, n = state['tree'], len(state['kids'][node])
     kind = tree.kind[node]
-    far = 2.8 * (scene.RING[0] + scene.RING[1] * n) + 1.0 if kind == LAYER else 2.8 * (
-        scene.CAP[kind][0] + scene.CAP[kind][1] * math.sqrt(n)) + 0.5 if kind in (FOLDER, FILE) and n else 0.8
+    far = RING_FAR * (scene.RING[0] + scene.RING[1] * n) + 1.0 if kind == LAYER else RING_FAR * (
+        scene.CAP[kind][0] + scene.CAP[kind][1] * math.sqrt(n)) + 0.5 if kind in (FOLDER, FILE) and n else LEAF_FAR
     return aim.centred([p for m, p in placed(state)['at'].items() if node in scene.chain(tree, m)], state['cam'], far), far
 
 
@@ -270,7 +274,7 @@ def draw_of(view, state, keys=''):
         typed = script.pop(0) if script else '.'
         if typed != '.':
             bindings.act_on(PAD, ['\r' if typed == 'enter' else '\x08' if typed == 'bksp' else typed], state)
-        state['size'] = (view.size.width or 120, view.size.height or 40)
+        state['size'] = (view.size.width or PIPED_COLS, view.size.height or PIPED_ROWS)
         width, height = sized(state)
         turned_over = state['mirror']
         if turned_over and state.get('art') != (width, height):   # the mirror world framed for this drawing

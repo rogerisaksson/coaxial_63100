@@ -45,6 +45,11 @@ What you must not do:
   a table wider than it or cut off mid-row reads as garbage, not data.
 """
 
+#: The characters of a call's arguments shown, and what is kept of longer ones before their dots.
+PREVIEW_CHARS, PREVIEW_KEPT = 76, 73
+#: The report's width, cells; its transcript's file by the clock.
+REPORT_W, TRANSCRIPT = 78, 'ollama-run-%s.jsonl'
+
 
 class Transcript:
     """Append-only JSONL, flushed every line."""
@@ -109,7 +114,7 @@ def _preview(args):
         return ''
     text = ' '.join('%s=%s' % (k, v) for k, v in args.items())
     text = ' '.join(text.split())
-    return text if len(text) <= 76 else text[:73] + '...'
+    return text if len(text) <= PREVIEW_CHARS else text[:PREVIEW_KEPT] + '...'
 
 
 class Runner:
@@ -350,7 +355,7 @@ def report_text(summary):
         'model      %s' % summary['model'],
         '',
         '%-6s %-9s %10s %-10s %s' % ('step', 'verdict', 'value', 'unit', 'name'),
-        '-' * 78,
+        '-' * REPORT_W,
     ]
     for record in summary['records']:
         value = '-' if record['value'] is None else '%g' % record['value']
@@ -363,7 +368,7 @@ def report_text(summary):
             lines.append('%17s ! %s' % ('', warning))
 
     usage = summary['usage']
-    lines += ['-' * 78,
+    lines += ['-' * REPORT_W,
               '  '.join('%s %d' % (k, v)
                         for k, v in sorted(summary['counts'].items())),
               'ollama: %d calls, %d prompt + %d generated tokens'
@@ -376,4 +381,4 @@ def default_transcript_path(directory='data'):
     """Named by the clock, so a run never overwrites the evidence of another."""
     os.makedirs(directory, exist_ok=True)
     return os.path.join(directory,
-                        'ollama-run-%s.jsonl' % time.strftime('%Y%m%d-%H%M%S'))
+                        TRANSCRIPT % time.strftime('%Y%m%d-%H%M%S'))

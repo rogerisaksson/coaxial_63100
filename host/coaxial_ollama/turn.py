@@ -41,6 +41,8 @@ TRACE_WIDTH = 96
 
 
 TRACE_LINES = 3
+#: The characters of a lost link's error told once its advice is shown.
+LINK_CHARS = 120
 
 
 # Tools where the same call twice means something: a reading changes with time,
@@ -183,7 +185,7 @@ class ChatTurn:
             # exception's own repr and the generic advice.
             head = text.split(' -> ')[0]
             return 'link is down, not answered: %s' \
-                % clip(': '.join(head.split(': ')[:2]), 120)
+                % clip(': '.join(head.split(': ')[:2]), LINK_CHARS)
         message = 'link is down, not answered: %s' % text
         try:
             diagnosis = self.toolbox.call('link_diagnose', {})

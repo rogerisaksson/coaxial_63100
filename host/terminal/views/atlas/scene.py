@@ -58,6 +58,11 @@ INK = {FAINT: (23, 26, 31), DIM_EDGE: (28, 32, 38), DIM_NODE: (42, 48, 56), EDGE
        NAME: (198, 206, 216), TOLD: (250, 252, 255), KEY: (57, 135, 229), FRAME: FRAME_INK,
        TITLE: (0, 215, 215), NOTE: (255, 175, 0), FRAME_DIM: (44, 62, 62), BRIEF: (112, 122, 134)}
 SGR = {0: '\x1b[0m', **{ink: '\x1b[38;2;%d;%d;%dm' % rgb for ink, rgb in INK.items()}}
+#: The focal length, of the drawing's lesser side, dots; a bow's lift off the straight way beside its quarter, world
+#: units, and how flat the ties inward and the faint ones are bowed.
+FOCAL, BOW_LEAST, BOW_FLAT = 0.92, 0.2, 0.6
+#: The most cells of a node's name, and what is kept of a longer one.
+NAME_CELLS, NAME_KEPT = 28, 27
 
 
 @functools.lru_cache(maxsize=None)
@@ -169,7 +174,7 @@ def view(cam, width, height):
     r = _unit((-f[2], 0.0, f[0]))
     u = (r[1] * f[2] - r[2] * f[1], r[2] * f[0] - r[0] * f[2], r[0] * f[1] - r[1] * f[0])
     w, h = 2 * width, 4 * height
-    return {'eye': eye, 'r': r, 'u': u, 'f': f, 'focal': 0.92 * min(w, h), 'w': w, 'h': h}
+    return {'eye': eye, 'r': r, 'u': u, 'f': f, 'focal': FOCAL * min(w, h), 'w': w, 'h': h}
 
 
 def _unit(v):
@@ -182,7 +187,7 @@ def bow(a, b, lift=1.0):
     on it) by `lift` times a quarter of its length and a little more."""
     mid = tuple((a[k] + b[k]) / 2 for k in range(3))
     away = _unit((mid[0], 0.0, mid[2])) if abs(mid[0]) + abs(mid[2]) > 1e-6 else (1.0, 0.0, 0.0)
-    c = tuple(mid[k] + away[k] * lift * (0.25 * math.dist(a, b) + 0.2) for k in range(3))
+    c = tuple(mid[k] + away[k] * lift * (0.25 * math.dist(a, b) + BOW_LEAST) for k in range(3))
     return [tuple((1 - t) ** 2 * a[k] + 2 * (1 - t) * t * c[k] + t * t * b[k] for k in range(3))
             for t in (i / 12 for i in range(13))]
 
@@ -214,8 +219,8 @@ def _flat(scene):
         x, y, z = at[layer]
         curve([(x + HALO * c, y, z + HALO * s) for c, s in TURNS], EDGE if layer in lit else DIM_EDGE)
     for a, b in scene['faint'] if focus < 0 else ():
-        curve(bow(at[a], at[b], 0.6), FAINT)
-    for ties, ink, lift in ((into, TIE_IN, 0.6), (out, TIE_OUT, 1.0)):
+        curve(bow(at[a], at[b], BOW_FLAT), FAINT)
+    for ties, ink, lift in ((into, TIE_IN, BOW_FLAT), (out, TIE_OUT, 1.0)):
         for other, _n in sorted(ties.items(), key=lambda kv: -kv[1])[:TIES_SHOWN]:
             curve(bow(at[focus], at[other], lift), ink)
     ends = np.array([s[0] for s in parts] + [s[1] for s in parts], float).reshape(2, -1, 3)
@@ -311,7 +316,7 @@ def picture(scene, cam, width, height, keyed, found, over=None):
             done.add(node)
             (nx, ny, _), r, key = fell[node], radius[node], keyed.get(node)
             name = scene.get('names', {}).get(node) or short(tree, node)
-            name = name if len(name) <= 28 else name[:27] + CUT
+            name = name if len(name) <= NAME_CELLS else name[:NAME_KEPT] + CUT
             runs = ([(key + ' ', KEY)] if key else []) + [(name, TOLD if node == focus else NAME if node in lit else NAME_DIM)]
             right, left, row = int((nx + r) // 2) + 1, int((nx - r) // 2) - sum(len(t) for t, _ in runs), int(ny // 4)
             sides = (left, right) if node in scene.get('lefts', ()) else (right, left)

@@ -29,6 +29,14 @@ AFFORDANCES = {'chair': ('sit_chair', 'sit'), 'armchair': ('sit_chair', 'sit'),
 #: robot's own had shown.
 UPRIGHT, SIGHT_M = ((1.0, 0.0, 0.0), (0.0, 1.0, 0.0), (0.0, 0.0, 1.0)), 8.0
 ACROSS = math.atan(math.tan(math.radians(sight.FOVY_DEG / 2.0)) * stereo.W / stereo.H)
+#: With no reach asked: a thing of use this near is named wherever it stands, m; another within this of a cone's middle,
+#: deg, and no farther behind the robot than this, m.
+USE_NEAR_M, CONE_HALF_DEG, BEHIND_M = 1.2, 75.0, 0.4
+#: A remembered thing is gone where a seen one stands on it: one of no use this near across and no more than this over
+#: its top, m, one of use this near, m; one seen again is the remembered of its verb this near, m.
+OVER_M, OVER_UP_M, OVER_USE_M, SAME_M = 0.35, 0.15, 0.45, 0.55
+#: How near a thing of use is told before all others, m.
+FIRST_M = 3.4
 
 _PROP_RULES = {
     'bed': lambda py, _sx, _sz, sc: 'mattress' if (py < 0.5 * room.BED[1] or sc == 'mattress') else 'bed',
@@ -39,10 +47,10 @@ _PROP_RULES = {
 
 
 def _in_cone(dx, dz, dist, kind, reach, cones):
-    if reach is not None or (kind in AFFORDANCES and dist < 1.2):
+    if reach is not None or (kind in AFFORDANCES and dist < USE_NEAR_M):
         return True
-    return any(abs((math.atan2(dx, dz) - a + math.pi) % math.tau - math.pi) < math.radians(75.0)
-               and (dx * math.sin(a) + dz * math.cos(a)) > -0.4 for a in cones)
+    return any(abs((math.atan2(dx, dz) - a + math.pi) % math.tau - math.pi) < math.radians(CONE_HALF_DEG)
+               and (dx * math.sin(a) + dz * math.cos(a)) > -BEHIND_M for a in cones)
 
 
 #: The states whose scans are kept: the frame's and the one its drawing shows (a frame or more behind, its boxes'):
@@ -147,8 +155,8 @@ class VisionScanner:
                     continue
                 gap = math.hypot(r['pos'][0] - n['pos'][0], r['pos'][2] - n['pos'][2])
                 same_slot = bool(r_slots and (r_slots & n.get('slots', frozenset())))
-                over_non = n_verb is None and gap <= 0.35 and r['pos'][1] <= n['pos'][1] + n['extent'][1] + 0.15
-                over_aff = n_verb is not None and gap <= 0.45
+                over_non = n_verb is None and gap <= OVER_M and r['pos'][1] <= n['pos'][1] + n['extent'][1] + OVER_UP_M
+                over_aff = n_verb is not None and gap <= OVER_USE_M
                 if same_slot or over_non or over_aff:
                     retired = True
                     break
@@ -163,7 +171,7 @@ class VisionScanner:
             verb = d['affordances'][0][0]
             hits = [(math.hypot(d['pos'][0] - r['pos'][0], d['pos'][2] - r['pos'][2]), k)
                     for k, r in enumerate(self._remembered) if r['affordances'][0][0] == verb]
-            hits = [h for h in hits if h[0] <= 0.55]
+            hits = [h for h in hits if h[0] <= SAME_M]
             if hits:
                 k = min(hits)[1]
                 prev = self._remembered[k]
@@ -202,7 +210,7 @@ class VisionScanner:
             if dist <= SIGHT_M:
                 extra.append(dict(r, dist=dist, label='%s (%.1fm)' % (r['kind'], dist), shown=False))
         if extra:
-            out = sorted(out + extra, key=lambda item: (not bool(item['affordances'] and item['dist'] < 3.4), item['dist']))
+            out = sorted(out + extra, key=lambda item: (not bool(item['affordances'] and item['dist'] < FIRST_M), item['dist']))
         return out
 
     def seen(self, now):
@@ -281,7 +289,7 @@ class VisionScanner:
             found.append({'kind': kind, 'index': -1 - k, 'dist': dist, 'pos': tuple(centre), 'near': tuple(centre),
                           'extent': tuple(half), 'label': '%s (%.1fm)' % (kind, dist), 'affordances': []})
 
-        found.sort(key=lambda item: (not bool(item['affordances'] and item['dist'] < 3.4), item['dist']))
+        found.sort(key=lambda item: (not bool(item['affordances'] and item['dist'] < FIRST_M), item['dist']))
         self._scans[(snap, look, reach)] = found
         return list(found)
 

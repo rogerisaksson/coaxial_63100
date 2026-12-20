@@ -17,6 +17,14 @@ BUS_TAGS = {
     'right_arm': 'R\u00b7ARM',
     'right_leg': 'R\u00b7LEG',
 }
+#: A board's mark: one with no drive, one calm, and what heat and load turn it to; the trunk line's ink.
+PASSIVE_INK, CALM_INK, HOT_INK, LOAD_INK = (80, 145, 160), (64, 214, 200), (255, 110, 64), (255, 184, 80)
+TRUNK_INK = (48, 88, 102)
+#: A board's heat where none is told, C; the heat from which the mark turns, the span to whole, C, the least share that
+#: outweighs the load.
+AMBIENT_C, HEAT_FROM_C, HEAT_SPAN_C, HEAT_LEAST = 25.0, 35.0, 70.0, 0.35
+#: The narrowest bus plate, cells inside its frame; the picture's ground where the eyes gave none.
+BUS_MIN_W, BLIND_RGB = 18, (15, 22, 28)
 
 
 def _render_plate_row(row_idx, top, left, width, text, code, key_frame):
@@ -70,17 +78,17 @@ def affordance_plate(offered, top, left, width):
 
 def _board_cell(now, joint, alarmed, passive, pk_default):
     if passive:
-        return ord('\u25b1'), packed((80, 145, 160), PLATE_BG)
+        return ord('\u25b1'), packed(PASSIVE_INK, PLATE_BG)
     if joint in alarmed:
         return ord('\u25b0'), packed(WEAR_INK, PLATE_BG)
     tau = abs(float((now.get('torque') or {}).get(joint, 0.0))) if now else 0.0
     pk = max(1.0, float((now.get('peak') or {}).get(joint, pk_default))) if now else pk_default
-    deg_c = float((now.get('temp') or {}).get(joint, 25.0)) if now else 25.0
+    deg_c = float((now.get('temp') or {}).get(joint, AMBIENT_C)) if now else AMBIENT_C
     load = max(0.0, min(1.0, math.sqrt(tau / pk)))
-    heat = max(0.0, min(1.0, (deg_c - 35.0) / 70.0))
-    use_h = heat > load and heat > 0.35
-    u, target_rgb = (heat, (255, 110, 64)) if use_h else (load, (255, 184, 80))
-    ink = tuple(int(a + (b - a) * u) for a, b in zip((64, 214, 200), target_rgb))
+    heat = max(0.0, min(1.0, (deg_c - HEAT_FROM_C) / HEAT_SPAN_C))
+    use_h = heat > load and heat > HEAT_LEAST
+    u, target_rgb = (heat, HOT_INK) if use_h else (load, LOAD_INK)
+    ink = tuple(int(a + (b - a) * u) for a, b in zip(CALM_INK, target_rgb))
     return ord('\u25b0'), packed(ink, PLATE_BG)
 
 
@@ -108,9 +116,9 @@ def bus_plate(now, top, left, width):
     """Render the framed 10 Mbit/s RS485 Modbus RTU per-extremity SIL bus and 27-board status graphic."""
     from machine.senses import edge
     inner = width - 2
-    if inner < 18:
+    if inner < BUS_MIN_W:
         return {}
-    key_frame, trunk_code = packed(FRAME_INK), packed((48, 88, 102), PLATE_BG)
+    key_frame, trunk_code = packed(FRAME_INK), packed(TRUNK_INK, PLATE_BG)
     alarms = {str(a[0]).split('.')[0] for a in ((now.get('wear') or {}).get('alarms') or ())} if now else set()
     buses_now = (now.get('buses') or {}) if now else {}
     crc = sum(int(v[1]) for v in buses_now.values() if len(v) > 1)
@@ -139,7 +147,7 @@ def bus_plate(now, top, left, width):
 def _fallback_seen(now, detected):
     import numpy as np
     vw, vh = sight.VIEW
-    thumb = np.full((vh, vw, 3), (15, 22, 28), dtype=np.uint8)
+    thumb = np.full((vh, vw, 3), BLIND_RGB, dtype=np.uint8)
     where = (now.get('where') if now else None) or (0.0, 0.0, 0.0)
     hulls = []
     for item in detected[:3]:

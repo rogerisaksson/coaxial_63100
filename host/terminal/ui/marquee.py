@@ -53,7 +53,8 @@ STYLES = {}
 def _sgr_colour(codes, j):
     """The colour at `codes[j]` as (rich Color or None for the default,
     background?, parameters taken); None when the parameter is not a
-    colour or a reset - which is the line's cue to take the slow road."""
+    colour or a reset - which is the line's cue to take the slow road.
+    The numbers are known(ECMA-48's SGR parameters of a colour)."""
     c = codes[j]
     if c in (38, 48) and j + 4 < len(codes) and codes[j + 1] == 2:
         return Color.from_rgb(*codes[j + 2:j + 5]), c == 48, 5

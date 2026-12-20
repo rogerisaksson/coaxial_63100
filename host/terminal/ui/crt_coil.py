@@ -16,6 +16,33 @@ BROWN_TTL_S, HSYNC_S, HUM_RAD_S, HUM_SHEAR_MIN = 0.45, 0.22, 18.0, 0.68
 COIL_CY, COIL_MG, COIL_AM = (62, 212, 224), (228, 76, 142), (244, 184, 58)
 SAG_EDGE_RGB, FLASH_RGB = (78, 52, 20), (218, 248, 255)
 _SCAN_PAIRS = (0x09, 0x12, 0x24, 0xC0)
+#: The least brownout and sync that show; how long a brownout holds before it fades, s; the brownout that pinches.
+BROWN_QUIET, SYNC_QUIET, BROWN_HOLD_S, BROWN_PINCH = 0.02, 0.02, 0.16, 0.08
+#: The degauss wave: its band's share of the height and least rows, the cells it shears by, its turn a row, rad, and
+#: through the sweep, rad.
+WAVE_BAND, WAVE_ROWS, WAVE_CELLS, WAVE_ROW_RAD, WAVE_RAD = 0.28, 2.5, 3.2, 1.35, 24.0
+#: The mains' hum: its turn a row, rad, the cells it shears by at full brownout.
+HUM_ROW_RAD, HUM_CELLS = 0.42, 1.15
+#: The sync's slide: the cells it shears by, its turn down the screen and as it settles, rad.
+SYNC_CELLS, SYNC_DOWN_RAD, SYNC_RAD = 4.5, 9.0, 14.0
+#: The sag's pinch, cells: its gain by the brownout, its share mid-screen and what the edges add, what the hum's crest
+#: adds past its own level and brownout, and the lift before it is cut to whole cells.
+PINCH_CELLS, PINCH_MID, PINCH_EDGE, PINCH_UP = 2.2, 0.45, 0.55, 0.2
+CREST_CELLS, CREST_HUM, CREST_BROWN = 0.65, 0.65, 0.25
+#: The hum's chroma at full brownout, of a byte, and the brownout and the hum it needs.
+HUM_CHROMA, CHROMA_BROWN, CHROMA_HUM = 120.0, 0.30, 0.55
+#: A sheared row's turn of colour: its swing in red and blue, green's share of it, and how far green and blue lag, rad.
+TINT_SWING, TINT_GREEN, TINT_GREEN_RAD, TINT_BLUE_RAD = 42.0, 0.42, 2.1, 4.2
+#: The chroma from which a sheared row is tinted, and from which a row that stands still is laid anew.
+TINT_LEAST, ROW_LEAST = 0.04, 0.08
+#: The narrowest page, cells, the effects are laid on.
+MIN_COLS = 20
+#: The share of clear cells lit: in the coil's sparkle, along the hum's bar, along the sync's two lines.
+SPARKLE_LIT, HUM_LIT, SYNC_LIT = 0.44, 0.55, 0.55
+#: How much of the sweep the discharge's flash lasts; how many times a second the hum's bar crosses the screen.
+FLASH_SHARE, HUM_BAR_HZ = 0.28, 0.55
+#: What the sync counts for in the strength told.
+SYNC_TOLD = 0.4
 
 _COIL = {
     'brownout': 0.0,
@@ -51,11 +78,11 @@ def brownout_level(now=None) -> float:
     t = time.monotonic() if now is None else float(now)
     raw = _COIL['brownout']
     age = t - _COIL['brown_t']
-    if raw <= 0.02 or age < 0.0 or age >= BROWN_TTL_S:
+    if raw <= BROWN_QUIET or age < 0.0 or age >= BROWN_TTL_S:
         return 0.0
-    fade = 1.0 if age <= 0.16 else max(0.0, 1.0 - (age - 0.16) / (BROWN_TTL_S - 0.16))
+    fade = 1.0 if age <= BROWN_HOLD_S else max(0.0, 1.0 - (age - BROWN_HOLD_S) / (BROWN_TTL_S - BROWN_HOLD_S))
     val = raw * fade
-    return val if val > 0.02 else 0.0
+    return val if val > BROWN_QUIET else 0.0
 
 
 def hsync_level(now=None) -> float:
@@ -82,7 +109,7 @@ def _fast_sin(x: float) -> float:
     ay = -y if y < 0.0 else y
     raw = (4.0 / PI) * y - (4.0 / (PI * PI)) * y * ay
     araw = -raw if raw < 0.0 else raw
-    return 0.225 * (raw * araw - raw) + raw
+    return 0.225 * (raw * araw - raw) + raw                    # known(the parabola's sine: its correction's weight)
 
 
 def _clamped(v: float, lo: float, hi: float) -> float:
@@ -99,24 +126,26 @@ def grid_py(height: int, width: int, u: float, env: float, brownout: float, hum_
         return [], [], []
     inv_h = 1.0 / float(max(1, height - 1))
     y_wave = u * float(height - 1)
-    inv_band = 1.0 / max(2.5, height * 0.28)
-    pinch_base = brownout * 2.2 if brownout > 0.08 else 0.0
+    inv_band = 1.0 / max(WAVE_ROWS, height * WAVE_BAND)
+    pinch_base = brownout * PINCH_CELLS if brownout > BROWN_PINCH else 0.0
     shifts, pinches, chromas = [], [], []
     for r in range(height):
         dr = float(r) - y_wave
         loc_raw = (1.0 - (-dr if dr < 0.0 else dr) * inv_band) * env
         loc = loc_raw if loc_raw > 0.0 else 0.0
-        dg_sh = loc * 3.2 * _fast_sin(dr * 1.35 + u * 24.0)
-        hum_w = _fast_sin(float(r) * 0.42 - hum_phase)
-        hum_sh = (brownout * 1.15 * hum_w) if brownout > HUM_SHEAR_MIN else 0.0
+        dg_sh = loc * WAVE_CELLS * _fast_sin(dr * WAVE_ROW_RAD + u * WAVE_RAD)
+        hum_w = _fast_sin(float(r) * HUM_ROW_RAD - hum_phase)
+        hum_sh = (brownout * HUM_CELLS * hum_w) if brownout > HUM_SHEAR_MIN else 0.0
         ny = float(r) * inv_h
-        hs_sh = (hsync_u * hsync_u * 4.5 * _fast_sin(ny * 9.0 + hsync_u * 14.0)) if hsync_u > 0.02 else 0.0
+        hs_sh = (hsync_u * hsync_u * SYNC_CELLS * _fast_sin(ny * SYNC_DOWN_RAD + hsync_u * SYNC_RAD)
+                 ) if hsync_u > SYNC_QUIET else 0.0
         tot = dg_sh + hum_sh + hs_sh
         shifts.append(max(-6, min(6, int(_clamped(tot + 0.5 if tot >= 0.0 else tot - 0.5, -7.0, 7.0)))))
         yc = ny * 2.0 - 1.0
-        pinch_f = pinch_base * (0.45 + 0.55 * yc * yc) + (0.65 if (hum_w > 0.65 and brownout > 0.25) else 0.0)
-        pinches.append(max(0, min(3, int(_clamped(pinch_f + 0.2, -1.0, 4.0)))))
-        ch_f = loc * 255.0 + (brownout * 120.0 if (brownout > 0.30 and hum_w > 0.55) else 0.0)
+        pinch_f = pinch_base * (PINCH_MID + PINCH_EDGE * yc * yc) + (
+            CREST_CELLS if (hum_w > CREST_HUM and brownout > CREST_BROWN) else 0.0)
+        pinches.append(max(0, min(3, int(_clamped(pinch_f + PINCH_UP, -1.0, 4.0)))))
+        ch_f = loc * 255.0 + (brownout * HUM_CHROMA if (brownout > CHROMA_BROWN and hum_w > CHROMA_HUM) else 0.0)
         chromas.append(max(0, min(255, int(_clamped(ch_f + 0.5, -1.0, 256.0)))))
     return shifts, pinches, chromas
 
@@ -129,10 +158,10 @@ def _tint_seg(seg, phase: float, env: float, prof: str, tint_fn):
     tr = sty.color.triplet
     if tr is None:
         return sty
-    shift = 42.0 * env
+    shift = TINT_SWING * env
     nr = max(0, min(255, tr.red + int(shift * math.sin(phase))))
-    ng = max(0, min(255, tr.green + int(shift * 0.42 * math.sin(phase + 2.1))))
-    nb = max(0, min(255, tr.blue + int(shift * math.sin(phase + 4.2))))
+    ng = max(0, min(255, tr.green + int(shift * TINT_GREEN * math.sin(phase + TINT_GREEN_RAD))))
+    nb = max(0, min(255, tr.blue + int(shift * math.sin(phase + TINT_BLUE_RAD))))
     if prof != 'spinner':
         nr, ng, nb = tint_fn((nr, ng, nb), prof)
     return _rgb_sty(nr & 0xF8, ng & 0xF8, nb & 0xF8)
@@ -147,7 +176,7 @@ def _shear_row(row, dx: int, phase: float, chroma: float, prof: str, tint_fn):
                 and all(0x2800 <= ord(ch) <= 0x28FF for ch in txt)):
             k = dx % len(txt)
             shifted = (txt[-k:] + txt[:-k]) if k else txt
-            sty = _tint_seg(seg, phase, chroma, prof, tint_fn) if chroma > 0.04 else seg.style
+            sty = _tint_seg(seg, phase, chroma, prof, tint_fn) if chroma > TINT_LEAST else seg.style
             new_segs.append(Segment(shifted, sty))
         else:
             new_segs.append(seg)
@@ -162,11 +191,11 @@ def apply_coil_and_brownout(rows, t: float, rng, clear_fn, free: bytearray, stri
     if height < 6:
         return 0.0
     width = len(rows[0].text)
-    if width < 20:
+    if width < MIN_COLS:
         return 0.0
     br_lvl = brownout_level(t)
     hs_u = max(hsync_level(t), sync_u)
-    if dg_env <= 0.0 and br_lvl <= 0.08 and hs_u <= 0.02:
+    if dg_env <= 0.0 and br_lvl <= BROWN_PINCH and hs_u <= SYNC_QUIET:
         return 0.0
     hum_phase = t * HUM_RAD_S
     got = c_retro.crt_degauss_grid(height, width, dg_u, dg_env, br_lvl, hum_phase, hs_u)
@@ -177,8 +206,8 @@ def apply_coil_and_brownout(rows, t: float, rng, clear_fn, free: bytearray, stri
     for r in range(1, height - 1):
         dx = shifts[r]
         ch = chromas[r] * (1.0 / 255.0)
-        if dx != 0 or ch > 0.08:
-            _shear_row(rows[r], dx, (r - y_wave) * 1.35 + dg_u * 24.0, ch, prof, tint_fn)
+        if dx != 0 or ch > ROW_LEAST:
+            _shear_row(rows[r], dx, (r - y_wave) * WAVE_ROW_RAD + dg_u * WAVE_RAD, ch, prof, tint_fn)
 
     # 2. Degauss magnetic convergence sparkles + brief center phosphor discharge flash.
     if dg_env > 0.0:
@@ -195,13 +224,13 @@ def apply_coil_and_brownout(rows, t: float, rng, clear_fn, free: bytearray, stri
             pair = _SCAN_PAIRS[(r + int(dg_u * 12)) & 3]
             ink = coil_inks[(r + int(dg_u * 9)) % 3]
             for c in range(1, width - 1, 2):
-                if clear_fn(r, c) and rng.random() < 0.44 * local:
+                if clear_fn(r, c) and rng.random() < SPARKLE_LIT * local:
                     rows[r].put[c] = (chr(0x2800 + pair), ink)
                     free[(r + 1) * stride + c + 1] = 0
-        if dg_u < 0.28:
+        if dg_u < FLASH_SHARE:
             mid_r, mid_c = height // 2, width // 2
             fl = tint_fn(FLASH_RGB, prof)
-            fl_k = (1.0 - dg_u / 0.28) * dg_env
+            fl_k = (1.0 - dg_u / FLASH_SHARE) * dg_env
             fl_sty = _rgb_sty(int(fl[0] * fl_k) & 0xF8, int(fl[1] * fl_k) & 0xF8, int(fl[2] * fl_k) & 0xF8)
             for dc in (-2, -1, 0, 1, 2):
                 if 0 <= mid_c + dc < width and clear_fn(mid_r, mid_c + dc):
@@ -209,10 +238,10 @@ def apply_coil_and_brownout(rows, t: float, rng, clear_fn, free: bytearray, stri
                     free[(mid_r + 1) * stride + mid_c + dc + 1] = 0
 
     # 3. HV brownout outer-edge pinch ticks and creeping 50/60 Hz AC hum bar in clear cells.
-    if br_lvl > 0.08:
+    if br_lvl > BROWN_PINCH:
         sg = tint_fn(SAG_EDGE_RGB, prof)
         sg_sty = _rgb_sty(int(sg[0] * br_lvl) & 0xF8, int(sg[1] * br_lvl) & 0xF8, int(sg[2] * br_lvl) & 0xF8)
-        hum_r = int(((t * 0.55) % 1.0) * (height - 2)) + 1
+        hum_r = int(((t * HUM_BAR_HZ) % 1.0) * (height - 2)) + 1
         for r in range(1, height - 1):
             p = pinches[r]
             for off in range(p):
@@ -223,20 +252,20 @@ def apply_coil_and_brownout(rows, t: float, rng, clear_fn, free: bytearray, stri
         if 1 <= hum_r < height - 1:
             hum_pair = _SCAN_PAIRS[int(t * 16.0) & 3]
             for c in range(1, width - 1, 2):
-                if clear_fn(hum_r, c) and rng.random() < 0.55 * br_lvl:
+                if clear_fn(hum_r, c) and rng.random() < HUM_LIT * br_lvl:
                     rows[hum_r].put[c] = (chr(0x2800 + hum_pair), pal['scan'][-1])
                     free[(hum_r + 1) * stride + c + 1] = 0
 
     # 4. Crisp 2-line vertical/horizontal sync blanking settle on view/mode switches.
-    if sync_u > 0.02 and dg_env <= 0.0:
+    if sync_u > SYNC_QUIET and dg_env <= 0.0:
         mid = height // 2
         spread = int(round(sync_u * (mid - 1)))
         pair = _SCAN_PAIRS[int(sync_u * 7.0) & 3]
         ink = pal['scan'][-1]
         for r in {max(1, mid - spread), min(height - 2, mid + spread)}:
             for c in range(1, width - 1, 2):
-                if clear_fn(r, c) and rng.random() < 0.55 * sync_u:
+                if clear_fn(r, c) and rng.random() < SYNC_LIT * sync_u:
                     rows[r].put[c] = (chr(0x2800 + pair), ink)
                     free[(r + 1) * stride + c + 1] = 0
 
-    return max(dg_env, br_lvl * 0.5, hs_u * 0.4)
+    return max(dg_env, br_lvl * 0.5, hs_u * SYNC_TOLD)

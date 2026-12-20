@@ -52,6 +52,8 @@ MODULE = 'module'
 
 #: Bounded live-frame grace wait (s) when a non-blocking worker is milliseconds from completing.
 GRACE_S = 0.008
+#: How long a close waits on the worker between two looks at its queue, s, and on one it had to kill.
+JOIN_S, KILLED_S = 0.05, 0.2
 
 
 def _lit(held, found):
@@ -246,11 +248,11 @@ class Ahead:
                     self._drawn.get_nowait()
                 except (queue.Empty, OSError, ValueError):
                     pass
-                proc.join(timeout=min(0.05, max(0.0, until - time.monotonic())))
+                proc.join(timeout=min(JOIN_S, max(0.0, until - time.monotonic())))
         finally:
             if proc.is_alive():
                 proc.terminate()
-                proc.join(timeout=min(0.2, wait))
+                proc.join(timeout=min(KILLED_S, wait))
             for each in (self._asks, self._drawn):
                 try:
                     each.close()

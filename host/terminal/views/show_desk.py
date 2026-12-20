@@ -33,12 +33,14 @@ from terminal.views.desk.load import (HOST_RING, clocked, drain, duties_from, pl
                                       rows_from, take_link)
 
 _screen.CHATTER = False     # the boot bar replaced the scroll
+#: The bridge's shortest bar, cells, and what the pins' box has past the bar.
+BAR_LEAST, PINS_PAST = 20, 30
 
 
 def bar_in(columns):
     """The bridge's bar in a window `columns` across: the drawing's room (`taskbar.room`, the
     column as it stands) less a row's name, scale and reading (`desk.ROW`), 20 at the least."""
-    return max(20, room(columns) - desk.ROW)
+    return max(BAR_LEAST, room(columns) - desk.ROW)
 
 
 def main(argv=None):
@@ -179,7 +181,7 @@ def watch(rig, args, layout, chain, params):
                              buffer_box(feed.latest, host, link)],
                             bindings.BARE,
                             art_title='ANALOGUE',
-                            under=digital_box(last['pins'], bridge.bar + 30))
+                            under=digital_box(last['pins'], bridge.bar + PINS_PAST))
 
         leaving = run_view(board_view, console, period, args.frames, draw)
     finally:

@@ -16,6 +16,12 @@ from terminal.views.rotor.keys import LIMITS, MODES, RATING_A
 from terminal.views.rotor.thermal import policy_margin
 from tools.emu import world as worlds
 
+#: The most the injection may take of the link's linear range, vdc / sqrt(3).
+INJ_SHARE = 0.2
+#: What the command line's settings are where none is given, SI.
+SETTINGS = (('iq', 0.0), ('id', 0.0), ('omega', 300.0), ('accel', 1500.0), ('v_inj', 1.0), ('vd', 0.5), ('vdc', 63.0))
+#: The loop's period where the board has told none yet, s; how long the AFE's supplies settle after a write, s.
+PERIOD_S, AFE_SETTLE_S = 20e-6, 0.3
 
 def sane(args):
     """Refuse a run outside LIMITS, and the two relations between them."""
@@ -30,10 +36,10 @@ def sane(args):
             and args.i_max > args.i_trip:
         raise SystemExit('--i-max %s is above --i-trip %s: the clamp cannot '
                          'exceed the trip' % (args.i_max, args.i_trip))
-    if args.v_inj is not None and args.v_inj > 0.2 * args.vdc / math.sqrt(3.0):
+    if args.v_inj is not None and args.v_inj > INJ_SHARE * args.vdc / math.sqrt(3.0):
         raise SystemExit('--v-inj %s is more than a fifth of the link\'s '
                          'linear range (%.2f V at %.0f V)'
-                         % (args.v_inj, 0.2 * args.vdc / math.sqrt(3.0),
+                         % (args.v_inj, INJ_SHARE * args.vdc / math.sqrt(3.0),
                             args.vdc))
 
 
@@ -119,9 +125,7 @@ def parse_args(argv, description=''):
     p.add_argument('--start', action='store_true', help='start at once')
     p.add_argument('--segment', choices=sorted({st[0] for st in motions.CYCLE}),
                    help="the demo from this segment on: SPIN, SERVO, STEPPER, FIXED WING, ...")
-    for name, default in (('iq', 0.0), ('id', 0.0), ('omega', 300.0),
-                          ('accel', 1500.0), ('v_inj', 1.0), ('vd', 0.5),
-                          ('vdc', 63.0)):
+    for name, default in SETTINGS:
         p.add_argument('--' + name.replace('_', '-'), type=float, default=default)
     p.add_argument('--inj-periods', type=int, default=None)
     for name in ('kp', 'ki', 'l1', 'l2', 'i_max', 'i_trip', 'w_lo', 'w_hi',
@@ -153,7 +157,7 @@ def preflight(rig, args, demo=False):
         # Injection on from the start: at standstill it is the only innovation
         # (without it the estimate ran 71 degrees from the model's rotor).
         d.configure(drv_inj_volts=args.v_inj,
-                    drv_eps_gain=eps_gain(d.params(), args.v_inj, d.state()['ts'] or 20e-6))
+                    drv_eps_gain=eps_gain(d.params(), args.v_inj, d.state()['ts'] or PERIOD_S))
     params = d.params()
     d.configure(source=args.source)
     say('ok', 'source', '%s%s' % (args.source, ' - the board integrates a model '
@@ -255,7 +259,7 @@ def link(args):
         want_afe = args.afe or args.source == 'adc' or _screen.demo(origin)
         if want_afe != was_on:
             board.afe.write(want_afe)
-            time.sleep(0.3)
+            time.sleep(AFE_SETTLE_S)
         if origin.real and _screen.demo(origin):
             board.thermal.configure(sample_every_s=2.0)
         say('ok' if origin.real else 'warn', 'link',

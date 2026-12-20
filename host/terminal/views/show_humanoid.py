@@ -44,6 +44,21 @@ BOX_GROUND, TORQUE_INK, DRIVE_INK, BRAKE_INK, TEMP_INK, NUMBER_INK, DARK_INK, LI
 CALLOUT_W, CALLOUT_HYST, METER = 4, 0.35, 21
 #: The states the robot's drawings were last asked at, the newest last: the one a drawing `behind` them shows.
 ASKED = 32
+#: A charging push's mark: its light at the start and what the whole charge adds.
+CHARGE_DIM, CHARGE_GAIN = 0.3, 0.7
+#: The smallest viewport, cells, with a badge, and the narrowest with the balance's strip.
+BADGE_MIN_W, STRIP_MIN_W = 30, 54
+#: The badge's ink and ground, and the strip's ink by its tag: critical, alert, nominal.
+BADGE_INK, BADGE_GROUND = (120, 220, 255), (10, 22, 35)
+CRITICAL_INK, ALERT_INK, NOMINAL_INK = (255, 96, 96), (255, 196, 80), (96, 214, 200)
+#: A joint's heat where none is told, C, and the span over which a heat's patch goes from dark to whole.
+AMBIENT_C, TEMP_SPAN_C = 25.0, 85.0
+#: The console's size where none is told: piped to a file.
+PIPED_COLS, PIPED_ROWS = 110, 44
+#: The greatest torque the VU meter's line has three digits for, N m.
+VU_MOST_NM = 999.0
+#: The stress the screen shows of a robot that falls and of one near a fall.
+STRESS_CRITICAL, STRESS_ALERT = 0.95, 0.55
 
 
 def meter(value, marks):
@@ -74,7 +89,7 @@ def marked(state, now, clock):
         return None
     charge, landed = charging(state, clock), state.get('landed')
     if charge:
-        k = 0.3 + 0.7 * charge / CHARGE_MAX_N
+        k = CHARGE_DIM + CHARGE_GAIN * charge / CHARGE_MAX_N
         return torso(now), tuple(int(c * k) for c in CHARGE_INK)
     if landed and clock - landed[0] < LANDED_S:
         return torso(now), LANDED_INK
@@ -93,9 +108,9 @@ def badge(width, height, state):
     """The viewport's corners: the tour's step and LLM command feed at its top, the robot's balance
     strip under it, the interactive LLM prompt bar and what Space and F offer at its foot
     (`gym.prompt`)."""
-    if width < 30 or height < 6:
+    if width < BADGE_MIN_W or height < 6:
         return {}
-    out, ink = {}, packed((120, 220, 255), (10, 22, 35))
+    out, ink = {}, packed(BADGE_INK, BADGE_GROUND)
     if gym.touring(state):
         tr = state['tour']
         th, cm = getattr(tr, 'last_thought', ''), getattr(tr, 'last_cmd', '')
@@ -105,15 +120,15 @@ def badge(width, height, state):
     # wore two prompt lines
     offer = gym.prompt(state)
     if offer:
-        p_ink = packed(PROMPT_INK, (10, 22, 35))
+        p_ink = packed(PROMPT_INK, BADGE_GROUND)
         out.update({(height - 2, max(0, (width - len(offer) - 2) // 2) + i): (ord(ch), p_ink)
                     for i, ch in enumerate(' %s ' % offer[:width - 2])})
     now = state.get('now')
-    if now is not None and width >= 54 and height >= 10:
+    if now is not None and width >= STRIP_MIN_W and height >= 10:
         bal, thm, stb, tag = telemetry_core(now)
         strip = f' BAL {_bar4(bal)}  THM {_bar4(thm)}  STB {_bar4(stb)}  [{tag}] '
-        fg = (255, 96, 96) if tag == 'CRITICAL' else ((255, 196, 80) if tag == 'ALERT' else (96, 214, 200))
-        s_ink = packed(fg, (10, 22, 35))
+        fg = CRITICAL_INK if tag == 'CRITICAL' else (ALERT_INK if tag == 'ALERT' else NOMINAL_INK)
+        s_ink = packed(fg, BADGE_GROUND)
         out.update({(1, 1 + i): (ord(ch), s_ink) for i, ch in enumerate(strip[:width - 2])})
         out.update(avionics_retro.esper_joint_badge(now, width, height, taken=out))
     return out
@@ -156,12 +171,14 @@ def _patch(now, joint, shown, held=None):
         ink = DRIVE_INK if power >= 0.0 else BRAKE_INK
         return steady_int(abs(power), held, ('power', joint)), _mixed(BOX_GROUND, ink, math.sqrt(abs(power) / (peak * RAD_S)))
     if shown == 'temp':
-        deg_c = float((now.get('temp') or {}).get(joint, 25.0))
-        return steady_int(deg_c, held, ('temp', joint)), _mixed(BOX_GROUND, TEMP_INK, max(0.0, min(1.0, (deg_c - 25.0) / 85.0)))
+        deg_c = float((now.get('temp') or {}).get(joint, AMBIENT_C))
+        return (steady_int(deg_c, held, ('temp', joint)),
+                _mixed(BOX_GROUND, TEMP_INK, max(0.0, min(1.0, (deg_c - AMBIENT_C) / TEMP_SPAN_C))))
     return steady_int(abs(torque), held, ('torque', joint)), _mixed(BOX_GROUND, TORQUE_INK, math.sqrt(abs(torque) / peak))
 
 
 def _ink_on(ground):
+    # known(BT.601 luma, its weights to two digits)
     return DARK_INK if 0.3 * ground[0] + 0.59 * ground[1] + 0.11 * ground[2] > 128 else LIGHT_INK
 
 
@@ -192,9 +209,9 @@ def size_of(console, args, up=0.0, below=0):
     """(width, height) of the robot's drawing: the room beside the column, the rows the band, the bar, `up`
     of the help and the `below` its chat's drawer takes leave."""
     size = console.size if console.is_terminal else None
-    width = args.width or max(24, room(size.width if size else 110))
+    width = args.width or max(24, room(size.width if size else PIPED_COLS))
     bar = footer(PAD['bar']).row_count + help_rows(PAD['groups'], up)
-    return width, args.height or max(12, (size.height if size else 44) - 5 - bar - below)
+    return width, args.height or max(12, (size.height if size else PIPED_ROWS) - 5 - bar - below)
 
 
 def _seen(state):
@@ -254,7 +271,7 @@ def _draw_viewport(state, now, width, height, terminal):
     pk_t = max((abs(float(v)) for v in torqs.values()), default=0.0)
     inset.update(retro_meters.vu_meter(
         pk_t / 60.0, width, height, clock=float(now.get('t', 0.0)),
-        title='VU TORQUE', told=lambda peak: '%.0f/%.0fNM' % (min(999.0, pk_t), min(999.0, peak * 60.0)),
+        title='VU TORQUE', told=lambda peak: '%.0f/%.0fNM' % (min(VU_MOST_NM, pk_t), min(VU_MOST_NM, peak * 60.0)),
         channel='humanoid', taken=inset))
     ahead = state['ahead']
     lines = ahead.drawn(
@@ -359,7 +376,7 @@ def main(argv=None):
         # shows them (Tab): hidden, the rail stands in its place and they were a quarter of the page's own work.
         art, shown = _draw_viewport(state, now, w_vp, h_vp, terminal)
         _b, _th, _st, tag = telemetry_core(shown)
-        crt_fx.set_stress(0.95 if tag == 'CRITICAL' else (0.55 if tag == 'ALERT' else 0.0),
+        crt_fx.set_stress(STRESS_CRITICAL if tag == 'CRITICAL' else (STRESS_ALERT if tag == 'ALERT' else 0.0),
                           alarm=tag == 'CRITICAL')
         column = boxes(state, shown, name) if bindings.UX['column'] else []
         return frame_of(board_view, state['origin'], TITLE, art, column, PAD,

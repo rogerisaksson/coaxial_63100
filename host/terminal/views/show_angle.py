@@ -38,6 +38,8 @@ _screen.CHATTER = False     # the boot bar replaced the scroll
 REG_ANG = 0x20
 REG_TSEN = 0x28
 REG_FIELD = 0x2A
+#: The least field that says a magnet stands at the sensor, gauss.
+FIELD_LEAST = 30
 
 #: The face, in character cells, bounded by the height: a dot is square
 #: and the circle round. The dot matrix has four times the rows and twice
@@ -102,8 +104,8 @@ def preflight(board, part):
         board.angle.configure(REG_ANG)
 
     say('ok', 'die temperature', '%.1f K, %.1f C' % (kelvin, kelvin - KELVIN_AT_ZERO_C))
-    say('ok' if field >= 30 else 'warn', 'field', '%d gauss%s'
-        % (field, '' if field >= 30 else ' - no magnet at the sensor'))
+    say('ok' if field >= FIELD_LEAST else 'warn', 'field', '%d gauss%s'
+        % (field, '' if field >= FIELD_LEAST else ' - no magnet at the sensor'))
     say('ok', 'poll loop', 'ANG, read by the board; this reads the board')
 
     return field, kelvin

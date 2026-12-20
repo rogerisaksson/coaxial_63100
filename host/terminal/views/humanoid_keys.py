@@ -28,6 +28,8 @@ CHARGE_N_S, CHARGE_MAX_N, RELEASE_S, FIRST_S = 120.0, 250.0, 0.25, 0.8
 #: Space's repeats feed the robot's hop's charge HOP_HOLD_S after it; the robot's table's rows of a hop under
 #: way, where Space says no other (`leap.standing_leap`'s names, a stride hop's push).
 HOP_HOLD_S = 0.55
+#: How much more of a hop's charge is told the robot anew, its share.
+CHARGE_GRAIN = 0.02
 HOPPING = ('hop', 'load', 'push', 'throw', 'flight', 'land')
 
 #: Where R's recordings go, a CSV from a press to the next: every state the page hears from the robot,
@@ -211,7 +213,7 @@ def hop_held(state, now, held):
         return
     if ' ' in (held or ()) or (hh.get('repeats', 0) > 0 and now - hh['last'] <= bindings.REPEAT_S):
         ch = hop_charge(now - hh['began'])
-        if ch > hh['sent'] + 0.02:
+        if ch > hh['sent'] + CHARGE_GRAIN:
             hh['sent'] = ch
             state['body'].send(charge=round(ch, 3))
 

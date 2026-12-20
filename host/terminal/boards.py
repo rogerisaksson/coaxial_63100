@@ -28,6 +28,10 @@ EMULATOR = 'emulator://?'
 #: Joint names differing between `SIMULATED_BUSES` labels and `figure.JOINTS`.
 _JOINT_NAMES = {'pelvis': 'spine'}
 _CLOSE_BOARD_SHARE = 0.45
+#: A limb's bar: what its machines' start shows, what all its boards on the bus do, and its drives' arming the rest.
+STARTING_SHARE, ON_BUS_SHARE, ARMED_SHARE = 0.02, 0.55, 0.45
+#: The body's bar: its machines' start, and its limbs the rest.
+MACHINES_SHARE, LIMBS_SHARE = 0.65, 0.35
 
 
 def mode_badge(rigs, shutdown):
@@ -91,7 +95,7 @@ class EmulatedLimb:
         for unit, joint, url in zip(units, self.joints, urls):
             groups.setdefault(url, []).append((unit, joint))
         try:
-            told(0.02, 'STARTING %d RENODE: %d STM32H753 (%s)' % (len(self.urls), len(units), self.limb))
+            told(STARTING_SHARE, 'STARTING %d RENODE: %d STM32H753 (%s)' % (len(self.urls), len(units), self.limb))
             protocol_emulator.started(self.urls)
             self.arm_refused, self.write_lost, self.shutdown, self._now = 0, 0, None, {}
 
@@ -101,7 +105,7 @@ class EmulatedLimb:
                     with lock:
                         rigs_map[unit] = rig
                         opened_n[0] += 1
-                        told(0.55 * opened_n[0] / len(units), 'BOARD %d OF %d ON THE BUS' % (opened_n[0], len(units)))
+                        told(ON_BUS_SHARE * opened_n[0] / len(units), 'BOARD %d OF %d ON THE BUS' % (opened_n[0], len(units)))
                 active = [rigs_map[u] for u, j in items if drives.passive(j) is None]
                 if active:
                     stood(active)
@@ -117,7 +121,7 @@ class EmulatedLimb:
                             self.arm_refused += 1
                     with lock:
                         armed_n[0] += 1
-                        told(0.55 + 0.45 * armed_n[0] / max(1, armed_total),
+                        told(ON_BUS_SHARE + ARMED_SHARE * armed_n[0] / max(1, armed_total),
                              '%d OF %d DRIVES ARMED' % (armed_n[0], armed_total))
 
             with ThreadPoolExecutor(max_workers=max(1, len(groups))) as pool:
@@ -315,10 +319,10 @@ class EmulatedBody:
             def said(share, words):
                 with lock:
                     shares[bus] = share
-                    told(0.65 + 0.35 * sum(shares.values()) / len(shares), '%s %s' % (bus, words))
+                    told(MACHINES_SHARE + LIMBS_SHARE * sum(shares.values()) / len(shares), '%s %s' % (bus, words))
             return said
         told(0.0, 'STARTING %d RENODE: %s' % (len(all_urls), ' '.join(bus_names)))
-        protocol_emulator.started(all_urls, told=lambda share, words: told(0.65 * share, words))
+        protocol_emulator.started(all_urls, told=lambda share, words: told(MACHINES_SHARE * share, words))
         with ThreadPoolExecutor(max_workers=max(1, len(planned))) as pool:
             laid = [(b, pool.submit(EmulatedLimb, port, b, tell(b), per_bus, cnt)) for b, cnt in planned]
         self.limbs, failed = [], []

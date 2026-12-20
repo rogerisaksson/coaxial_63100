@@ -11,6 +11,8 @@ from terminal.ui.taskbar import HELP_S, slid
 #: The robot's chat's lines, its prompt's among them; its braille's steps a second.
 CHAT_ROWS, SPIN_HZ = 4, 8.0
 CHAT_GREETING = ('name', 'GYNOID LLM AGENT - press / to prompt, H for autonomous house tour')
+#: The drawer's narrowest line, cells.
+CHAT_MIN_W = 20
 
 
 def warm(state):
@@ -172,7 +174,7 @@ def chat_box(state, width=80):
     while len(tail) < CHAT_ROWS - 1:
         tail.insert(0, ('label', ''))
     body = Text(no_wrap=True, overflow='ellipsis')
-    room = max(20, width - 4)
+    room = max(CHAT_MIN_W, width - 4)
     for i, (style, line) in enumerate(tail):
         if i:
             body.append('\n')

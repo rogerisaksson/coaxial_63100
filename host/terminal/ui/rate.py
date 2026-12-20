@@ -26,6 +26,8 @@ BUDGET_SHARE = 0.85
 HOLD_FRAMES, PROBE_MOST = 15, 960
 _SPARK_L = (0x40, 0x44, 0x46, 0x47)
 _SPARK_R = (0x80, 0xA0, 0xB0, 0xB8)
+#: What takes a frame's share of the cap to one of a column's four heights, the cap itself to the last.
+SPARK_LEVELS = 3.99
 
 _RATES = weakref.WeakKeyDictionary()
 
@@ -88,8 +90,8 @@ class Rate:
             vals = [vals[0]] + vals
         out = []
         for i in range(0, len(vals), 2):
-            a = min(3, max(0, int(vals[i] / SPARK_CAP_MS * 3.99)))
-            b = min(3, max(0, int(vals[i + 1] / SPARK_CAP_MS * 3.99)))
+            a = min(3, max(0, int(vals[i] / SPARK_CAP_MS * SPARK_LEVELS)))
+            b = min(3, max(0, int(vals[i + 1] / SPARK_CAP_MS * SPARK_LEVELS)))
             out.append(chr(0x2800 | _SPARK_L[a] | _SPARK_R[b]))
         return ''.join(out)
 

@@ -32,6 +32,8 @@ from terminal.ui import bindings
 from terminal.ui.stage import hud, panels_of, stage
 
 ROTATION_VECTOR = 0x05
+#: How many quiet looks in a row halve what the board accumulates.
+QUIET_LOOKS = 20
 
 
 class Rate:
@@ -198,7 +200,7 @@ def adapt(rig, layout, args, view):
     want = view['accumulate']
     if gained and want < 1024:
         want = want * 2
-    elif view['quiet'] >= 20 and want > args.accumulate:
+    elif view['quiet'] >= QUIET_LOOKS and want > args.accumulate:
         want = want // 2
 
     if want == view['accumulate']:

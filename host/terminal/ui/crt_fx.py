@@ -44,6 +44,35 @@ HUG_LEFT_DOT, HUG_RIGHT_DOT = 0x20, 0x04
 STRESS_FLOOR = 0.15
 FRAME_BASE_RGB, FRAME_WARN_RGB, FRAME_ALARM_RGB = (0, 95, 95), (176, 118, 28), (196, 52, 42)
 LOCK_BASE_RGB, LOCK_WARN_RGB, LOCK_ALARM_RGB = (255, 175, 0), (255, 206, 72), (248, 86, 60)
+#: The bus meter's two TX and two RX lanes: each a floor, a swing over it, a rate against the meter's and a phase, rad.
+TX_FLOOR, TX_SWING, TX_RATE = 0.45, 0.55, 1.13
+TX2_FLOOR, TX2_SWING, TX2_RATE, TX2_PHASE = 0.40, 0.60, 1.71, 0.9
+RX_FLOOR, RX_SWING, RX_RATE, RX_PHASE = 0.35, 0.65, 1.37, 2.1
+RX2_FLOOR, RX2_SWING, RX2_RATE, RX2_PHASE = 0.45, 0.55, 2.09, 1.4
+#: The meter's rate, rad/s, and its height in dots; the gain an alarm, stress and a page's switch give it.
+BUS_RATE, BUS_DOTS = 9.0, 2.1
+BUS_ALARM, BUS_STRESS, BUS_SYNC = 1.6, 0.9, 0.8
+#: The narrowest page, cells, the effects are laid on.
+MIN_COLS = 20
+#: The least degauss and the least stress that show; how long stress holds before it fades, s.
+DEGAUSS_QUIET, STRESS_QUIET, STRESS_HOLD_S = 0.03, 0.02, 0.18
+#: An alarm's red on the green tube: the gains of red and green, the lifts of green and blue; on the others its gains of
+#: green and blue.
+P39_ALARM_R, P39_ALARM_G, P39_ALARM_G_UP, P39_ALARM_B_UP = 0.92, 0.6, 68, 22
+ALARM_G, ALARM_B = 0.55, 0.4
+#: What a colour's luma gives red, green and blue on the green tube and on the amber one.
+P39_R, P39_G, P39_B = 0.22, 1.02, 0.60
+P3_R, P3_G, P3_B = 1.04, 0.64, 0.14
+#: The border's pulse under stress: its mean, its swing, its rate, rad/s; the lock brackets' rate in alarm and stress.
+FRAME_MEAN, FRAME_SWING, FRAME_RAD_S = 0.78, 0.22, 4.5
+LOCK_ALARM_RAD_S, LOCK_RAD_S = 11.0, 5.0
+#: The idle heartbeat's period and how long of it is lit, s.
+BEAT_S, BEAT_LIT_S = 2.4, 0.35
+#: Ten times the luma (3 R + 6 G + B) from which a cell leaves a trail.
+TRAIL_LUMA10 = 1550
+#: A jolt's least strength that shows; in its band the share of cells lit, of those with a second dot at full strength,
+#: of those in the tear's ink; the strength from which a fringe strays to the next row.
+JOLT_QUIET, JOLT_LIT, JOLT_TWO_DOTS, JOLT_TEAR, FRINGE_STRAY_AMP = 0.05, 0.78, 0.35, 0.45, 0.35
 
 FX = {
     'degauss_t': -10.0,
@@ -102,13 +131,13 @@ def bus_meter(now=None) -> str:
     """Two-cell live Braille TX/RX bus activity indicator for the top masthead."""
     t = time.monotonic() if now is None else float(now)
     st, al = stress_level(t)
-    boost = 1.6 if al else (1.0 + 0.9 * st + 0.8 * sync_roll_level(t))
-    p = t * 9.0
+    boost = BUS_ALARM if al else (1.0 + BUS_STRESS * st + BUS_SYNC * sync_roll_level(t))
+    p = t * BUS_RATE
     vals = (
-        int(min(3, max(0, (0.45 + 0.55 * abs(math.sin(p * 1.13))) * 2.1 * boost))),
-        int(min(3, max(0, (0.40 + 0.60 * abs(math.sin(p * 1.71 + 0.9))) * 2.1 * boost))),
-        int(min(3, max(0, (0.35 + 0.65 * abs(math.cos(p * 1.37 + 2.1))) * 2.1 * boost))),
-        int(min(3, max(0, (0.45 + 0.55 * abs(math.sin(p * 2.09 + 1.4))) * 2.1 * boost))),
+        int(min(3, max(0, (TX_FLOOR + TX_SWING * abs(math.sin(p * TX_RATE))) * BUS_DOTS * boost))),
+        int(min(3, max(0, (TX2_FLOOR + TX2_SWING * abs(math.sin(p * TX2_RATE + TX2_PHASE))) * BUS_DOTS * boost))),
+        int(min(3, max(0, (RX_FLOOR + RX_SWING * abs(math.cos(p * RX_RATE + RX_PHASE))) * BUS_DOTS * boost))),
+        int(min(3, max(0, (RX2_FLOOR + RX2_SWING * abs(math.sin(p * RX2_RATE + RX2_PHASE))) * BUS_DOTS * boost))),
     )
     return chr(0x2800 | _BUS_L[vals[0]] | _BUS_R[vals[1]]) + chr(0x2800 | _BUS_L[vals[2]] | _BUS_R[vals[3]])
 
@@ -126,7 +155,7 @@ def snapshot_contours(rows):
     if height < 6:
         return
     width = len(rows[0].text)
-    if width < 20:
+    if width < MIN_COLS:
         return
     pts = []
     for r in range(1, height - 1, 2):
@@ -182,7 +211,7 @@ def degauss_level(now=None) -> tuple:
         return 0.0, 0.0
     u = age / DEGAUSS_S
     env = (1.0 - u) * math.exp(-DEGAUSS_DECAY * u)
-    return (u, env) if env > 0.03 else (0.0, 0.0)
+    return (u, env) if env > DEGAUSS_QUIET else (0.0, 0.0)
 
 
 def sync_roll_level(now=None) -> float:
@@ -201,9 +230,9 @@ def stress_level(now=None) -> tuple:
     raw = FX['stress']
     if raw <= 0.0 or age < 0.0 or age >= STRESS_TTL_S:
         return 0.0, False
-    fade = 1.0 if age <= 0.18 else max(0.0, 1.0 - (age - 0.18) / (STRESS_TTL_S - 0.18))
+    fade = 1.0 if age <= STRESS_HOLD_S else max(0.0, 1.0 - (age - STRESS_HOLD_S) / (STRESS_TTL_S - STRESS_HOLD_S))
     val = raw * fade
-    return (val, FX['stress_alarm']) if val > 0.02 else (0.0, False)
+    return (val, FX['stress_alarm']) if val > STRESS_QUIET else (0.0, False)
 
 
 def _mix_rgb(a: tuple, b: tuple, u: float) -> tuple:
@@ -219,12 +248,13 @@ def profile_tint(rgb: tuple, prof: str) -> tuple:
         return r, g, b
     if r >= ALARM_R_MIN and g <= ALARM_GB_MAX and b <= ALARM_GB_MAX:
         if prof == 'nostromo':
-            return min(255, int(r * 0.92)), min(255, int(g * 0.6 + 68)), min(255, int(b * 0.5 + 22))
-        return min(255, int(r)), min(255, int(g * 0.55 + 32)), min(255, int(b * 0.4 + 12))
+            return (min(255, int(r * P39_ALARM_R)), min(255, int(g * P39_ALARM_G + P39_ALARM_G_UP)),
+                    min(255, int(b * 0.5 + P39_ALARM_B_UP)))
+        return min(255, int(r)), min(255, int(g * ALARM_G + 32)), min(255, int(b * ALARM_B + 12))
     luma = 0.299 * r + 0.587 * g + 0.114 * b
     if prof == 'nostromo':
-        return min(255, int(luma * 0.22 + 4)), min(255, int(luma * 1.02 + 6)), min(255, int(luma * 0.60 + 4))
-    return min(255, int(luma * 1.04 + 8)), min(255, int(luma * 0.64 + 3)), min(255, int(luma * 0.14))
+        return min(255, int(luma * P39_R + 4)), min(255, int(luma * P39_G + 6)), min(255, int(luma * P39_B + 4))
+    return min(255, int(luma * P3_R + 8)), min(255, int(luma * P3_G + 3)), min(255, int(luma * P3_B))
 
 
 @functools.lru_cache(maxsize=256)
@@ -260,7 +290,7 @@ def frame_style(base_style, t: float, prof: str):
     level, alarm = stress_level(t)
     if level <= STRESS_FLOOR:
         return base_style
-    pulse = 0.78 + 0.22 * math.sin(t * (10.0 if alarm else 4.5))
+    pulse = FRAME_MEAN + FRAME_SWING * math.sin(t * (10.0 if alarm else FRAME_RAD_S))
     bucket = max(1, min(8, int(round(level * pulse * 8.0))))
     return _reactive_style('frame', bucket, alarm, prof)
 
@@ -270,7 +300,7 @@ def lock_style(base_style, t: float, prof: str):
     level, alarm = stress_level(t)
     if level <= STRESS_FLOOR:
         return base_style
-    pulse = 0.75 + 0.25 * math.sin(t * (11.0 if alarm else 5.0))
+    pulse = 0.75 + 0.25 * math.sin(t * (LOCK_ALARM_RAD_S if alarm else LOCK_RAD_S))
     bucket = max(1, min(8, int(round(level * pulse * 8.0))))
     return _reactive_style('lock', bucket, alarm, prof)
 
@@ -281,7 +311,7 @@ def heartbeat(t: float, active: bool, alarm: bool, pal: dict) -> tuple:
         return ('\u25c8' if int(t * 6.0) % 2 == 0 else '\u25c7'), pal['jolt']
     if active:
         return ('\u25c8' if int(t * 4.0) % 2 == 0 else '\u25c7'), pal['ticker_id']
-    lit = (t % 2.4) < 0.35
+    lit = (t % BEAT_S) < BEAT_LIT_S
     return ('\u25c7', pal['ticker'] if lit else pal['graticule'])
 
 
@@ -304,7 +334,7 @@ def _classify_hot(style):
         return False, False
     tr = fg.triplet
     luma10 = tr.red * 3 + tr.green * 6 + tr.blue
-    t_rgb = (tr.red & 0xF0, tr.green & 0xF0, tr.blue & 0xF0) if luma10 >= 1550 else False
+    t_rgb = (tr.red & 0xF0, tr.green & 0xF0, tr.blue & 0xF0) if luma10 >= TRAIL_LUMA10 else False
     h_rgb = ((tr.red & 0xF0, tr.green & 0xF0, tr.blue & 0xF0)
              if (luma10 >= HALO_LUMA * 10 or (tr.red >= ALARM_R_MIN and tr.green <= ALARM_GB_MAX
                                               and tr.blue <= ALARM_GB_MAX))
@@ -436,10 +466,10 @@ def apply_halation(rows, free: bytearray, stride: int, prof: str) -> int:
 def apply_jolt_bands(rows, amp: float, is_alarm: bool, rng, clear_fn,
                      free: bytearray, stride: int, *, pal: dict, prof: str) -> float:
     """Apply horizontal sync shear, static burst, and RGB convergence fringe for active CRT jolt."""
-    if amp <= 0.05:
+    if amp <= JOLT_QUIET:
         return amp
     height, width = len(rows), len(rows[0].text)
-    if height < 6 or width < 20:
+    if height < 6 or width < MIN_COLS:
         return amp
     n_bands = 1 + int(amp * 2.5)
     tear_ink = pal['jolt'] if is_alarm else pal['swell'][-1]
@@ -449,9 +479,10 @@ def apply_jolt_bands(rows, amp: float, is_alarm: bool, rng, clear_fn,
         span = min(width - 1 - c0, rng.randrange(6, max(8, int(24 * amp) + 8)))
         sub = COIL_PAIRS[rng.randrange(4)]
         for c in range(c0, c0 + span):
-            if clear_fn(r, c) and rng.random() < 0.78:
-                bits = sub | ((1 << rng.randrange(8)) if rng.random() < 0.35 * amp else 0)
-                rows[r].put[c] = (chr(0x2800 + bits), tear_ink if rng.random() < 0.45 else pal['scan'][-1])
+            if clear_fn(r, c) and rng.random() < JOLT_LIT:
+                bits = sub | ((1 << rng.randrange(8)) if rng.random() < JOLT_TWO_DOTS * amp else 0)
+                rows[r].put[c] = (chr(0x2800 + bits),
+                                  tear_ink if rng.random() < JOLT_TEAR else pal['scan'][-1])
                 free[(r + 1) * stride + c + 1] = 0
         apply_jolt_fringe(rows, r, c0, span, amp, rng, clear_fn, free=free, stride=stride, prof=prof)
         if not is_alarm and amp < JOLT_SHEAR_AMP:
@@ -484,7 +515,7 @@ def apply_jolt_fringe(rows, r: int, c0: int, span: int, amp: float, rng, clear_f
         if 0 <= col < width and clear_fn(r, col):
             rows[r].put[col] = (chr(0x2800 + dot), sty)
             free[(r + 1) * stride + col + 1] = 0
-    if amp > 0.35 and 1 <= r < len(rows) - 1:
+    if amp > FRINGE_STRAY_AMP and 1 <= r < len(rows) - 1:
         nr = r + (1 if rng.random() < 0.5 else -1)
         mid = c0 + span // 2
         if 0 <= mid < width and clear_fn(nr, mid):
@@ -497,4 +528,5 @@ def apply_degauss(rows, t: float, rng, clear_fn, free: bytearray, stride: int, p
     from terminal.ui import crt_coil
     u, env = degauss_level(t)
     return crt_coil.apply_coil_and_brownout(
-        rows, t, rng, clear_fn, free, stride, prof, pal=pal, dg_u=u, dg_env=env, sync_u=sync_roll_level(t), tint_fn=profile_tint)
+        rows, t, rng, clear_fn, free, stride, prof, pal=pal, dg_u=u, dg_env=env, sync_u=sync_roll_level(t),
+        tint_fn=profile_tint)

@@ -20,6 +20,8 @@ TO_MENU = 64
 #: picked off the start menu over the view too -; a second question's later options
 #: take codes past the list.
 FIRST = 101
+#: A megabyte and a gigabyte, bytes; Linux's page count of this process.
+MIB, GIB, STATM = 2**20, 2**30, '/proc/self/statm'
 #: Single-worker 3D GPU renderers `(module, function, laid)` pre-warmed on menu hover or direct CLI launch.
 HOVER_AHEAD = {
     'imu': ('coaxial.draw.easel', 'render', False),
@@ -138,11 +140,11 @@ def resident():
             info.argtypes = (ctypes.c_void_p, ctypes.c_void_p, ctypes.c_ulong)
             if info(kernel32.GetCurrentProcess(), ctypes.byref(counters),
                     counters.cb):
-                return '%.0f mb' % (counters.WorkingSetSize / 2**20)
+                return '%.0f mb' % (counters.WorkingSetSize / MIB)
         else:
-            with open('/proc/self/statm', encoding='ascii') as statm:
+            with open(STATM, encoding='ascii') as statm:
                 pages_ = int(statm.read().split()[1])
-                return '%.0f mb' % (pages_ * os.sysconf('SC_PAGE_SIZE') / 2**20)
+                return '%.0f mb' % (pages_ * os.sysconf('SC_PAGE_SIZE') / MIB)
     except (OSError, AttributeError, ValueError):
         pass
     return 'unmeasured'
@@ -181,9 +183,9 @@ def preload(state, model=None, interactive=False, on_step=None):
     ram, disk = pickled.room()
     state.update(
         model='%s  %.1f mb' % (os.path.basename(path),
-                               os.path.getsize(path) / 2**20),
-        memory='unknown' if ram is None else '%.1f gb free' % (ram / 2**30),
-        disk='unknown' if disk is None else '%.1f gb free' % (disk / 2**30),
+                               os.path.getsize(path) / MIB),
+        memory='unknown' if ram is None else '%.1f gb free' % (ram / GIB),
+        disk='unknown' if disk is None else '%.1f gb free' % (disk / GIB),
         status='loading')
 
     cold = interactive and not pickled.whole(pickled.load(path))
@@ -202,7 +204,7 @@ def preload(state, model=None, interactive=False, on_step=None):
         if not pickled.whole(pickled.load(path)):
             why = pickled.refusal()
             if why is None:
-                say('written: %.1f mb' % (pickled.build(path, progress=say) / 2**20))
+                say('written: %.1f mb' % (pickled.build(path, progress=say) / MIB))
             else:
                 say(why)
         say('decimates: %d in memory' % len(wireframe.lods()))

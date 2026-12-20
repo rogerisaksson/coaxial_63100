@@ -19,11 +19,13 @@ from terminal.views.atlas import scene
 #: A step along a bough - a folder carried, a kid out of it -, the crown's widest reach, world units; a
 #: bough's straight pieces drawn.
 APART, RING, STEPS = 0.22, 3.0, 12
+#: How near the x axis a way points, its cosine, for its side to be taken from the z axis instead.
+NEAR_X = 0.9
 
 
 def lean(way, turn):
     """The unit way across the unit `way`, turned `turn` round it from a side of its own."""
-    side = (0.0, way[2], -way[1]) if abs(way[0]) < 0.9 else (-way[2], 0.0, way[0])
+    side = (0.0, way[2], -way[1]) if abs(way[0]) < NEAR_X else (-way[2], 0.0, way[0])
     norm = math.sqrt(sum(v * v for v in side))
     side = tuple(v / norm for v in side)
     other = (way[1] * side[2] - way[2] * side[1], way[2] * side[0] - way[0] * side[2], way[0] * side[1] - way[1] * side[0])

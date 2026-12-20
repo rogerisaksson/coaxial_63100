@@ -11,6 +11,9 @@ from coaxial_mcp import detail
 from coaxial_ollama.words import (BUILD_FIRMWARE_HINT, BUILD_HINT, DOCS_HINT, LINK_DIAGNOSE_HINT,
                                   SETS, SYSTEM)
 
+#: What the earlier turns keep in the prompt, characters: a tool's first line, and what was said.
+TOOL_STUB_CHARS, SAID_STUB_CHARS = 80, 200
+
 
 class ChatBudget:
 
@@ -122,12 +125,12 @@ class ChatBudget:
             if message['role'] == 'tool':
                 first = content.splitlines()[0] if content else ''
                 sent.append({'role': 'tool',
-                             'content': clip(first, 80) + ' [...]'})
+                             'content': clip(first, TOOL_STUB_CHARS) + ' [...]'})
             else:
                 # Assistant tool_calls are dropped along with the results they
                 # go with: a call whose answer has been stubbed is noise.
                 sent.append({'role': message['role'],
-                             'content': clip(content, 200)})
+                             'content': clip(content, SAID_STUB_CHARS)})
         sent.extend(tail)
         return self._fit(sent)
 

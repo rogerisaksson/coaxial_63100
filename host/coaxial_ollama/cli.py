@@ -25,6 +25,8 @@ KEEP_ALIVE_REPL = '30m'
 
 
 KEEP_ALIVE_ONCE = '2m'
+#: A shell's code for a program Ctrl+C stopped: 128 and SIGINT's 2.
+INTERRUPTED = 130
 
 
 def keep_alive_for(args):
@@ -421,7 +423,7 @@ def main(argv=None):
         print('ollama: %s' % exc, file=sys.stderr)
         return 2
     except KeyboardInterrupt:
-        return 130
+        return INTERRUPTED
     finally:
         with suppress(RigError):
             session.close()

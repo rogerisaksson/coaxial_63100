@@ -66,6 +66,10 @@ LEGS = (('U', 'UH', 'UL'), ('V', 'VH', 'VL'), ('W', 'WH', 'WL'))
 #: write lands: 15.5 ms measured, ~780 cycles; the protocol has no
 #: cycle-counted burst.
 PULSE = 0.02
+#: The most reads that drain a run's ring after the stop; the stamps' clock, the core's cycles a second.
+DRAIN_TRIES, STAMP_HZ = 400, 475e6
+#: How long the AFE's supplies settle once switched, s.
+AFE_SETTLE_S = 0.3
 
 
 def gate_rows(state, width):
@@ -162,7 +166,7 @@ def capture(rig, seconds, view):
     records, tries = [], 0
     # Drained after stopping rather than during: a read costs about 15 ms of
     # round trip and a 1 ms run would otherwise be mostly the reading of it.
-    while tries < 400:
+    while tries < DRAIN_TRIES:
         batch = board.daq.acquire(layout=fresh)
         tries += 1
         if not batch:
@@ -189,7 +193,7 @@ def run_rows(view, width):
 
     span = 0.0
     if got['first'] and got['last']:
-        span = (got['last']['at'] - got['first']['at']) / 475e6
+        span = (got['last']['at'] - got['first']['at']) / STAMP_HZ
     rate = got['records'] / span if span else 0.0
     out = ['  last run %.0f ms asked, %.0f ms wall   %d records to the host'
            % (got['seconds'] * 1e3, got['wall'] * 1e3, got['records']),
@@ -384,7 +388,7 @@ def main(argv=None):
         was_on = board.afe.is_on()
         if afe != was_on:
             board.afe.write(afe)
-            time.sleep(0.3)
+            time.sleep(AFE_SETTLE_S)
         say('ok', 'AFE_ON', '%s - %s'
             % ('on' if afe else 'off',
                ('currents are real, drivers unpowered' if afe

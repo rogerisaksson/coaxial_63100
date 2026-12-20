@@ -42,6 +42,14 @@ CLAUDE_EXE = 'claude.exe'
 #: Rows the page spends outside the transcript: band, input, key bar,
 #: and the frame's own two edges.
 RESERVE = 5
+#: The MCP configuration handed to claude, in the temporary folder: this process's number and the chat's.
+MCP_CONFIG = 'coaxial_mcp_config_%d_%d.json'
+#: The boot bar's share as that is written and as claude is at the prompt.
+CONFIG_SHARE, PROMPT_SHARE = 0.3, 0.9
+#: The page's width where none is told, and what of it the boot strip's bar and brackets take, cells.
+PIPED_COLS, STRIP_SPENT = 80, 34
+#: How long a frame waits for a key, s.
+FRAME_S = 0.05
 
 #: One cell, ten frames: the busy glyph, where the prompt arrow sat.
 #: Dots growing in the key bar shifted the whole row.
@@ -223,7 +231,7 @@ class _Claude:
             'env': {'PYTHONUNBUFFERED': '1'}}}}
         self.config = os.path.join(
             tempfile.gettempdir(),
-            'coaxial_mcp_config_%d_%d.json' % (os.getpid(), id(self)))
+            MCP_CONFIG % (os.getpid(), id(self)))
         with open(self.config, 'w', encoding='utf-8') as f:
             json.dump(spec, f)
 
@@ -321,7 +329,7 @@ def mcp_ready(port, script, step):
     if done.returncode != 0:
         script.say('value', 'coaxial_mcp exited %d - the page is up, the '
                             'board tools are not' % done.returncode)
-    step(0.9, 'CLAUDE AT THE PROMPT')
+    step(PROMPT_SHARE, 'CLAUDE AT THE PROMPT')
 
 
 def _turn(chat, line, script, state):
@@ -479,7 +487,7 @@ def _claude_chat(a, script, state):
     with boot('LINKING ANTHROPIC') as step:
         chat = _Claude(a.port, script, exe)
         try:
-            step(0.3, 'MCP CONFIG')
+            step(CONFIG_SHARE, 'MCP CONFIG')
             mcp_ready(a.port, script, step)
         except BaseException:
             chat.close()
@@ -520,8 +528,8 @@ def main():
             with boot('LINKING MODEL') as step:
                 # The strip's bar is 28 cells, its text bracketed a cell on;
                 # what is left of the row is the pull's.
-                width = page.size.width if page.size else 80
-                strip = Strip(step, max(24, width - 34)) if console else None
+                width = page.size.width if page.size else PIPED_COLS
+                strip = Strip(step, max(24, width - STRIP_SPENT)) if console else None
                 chat = open_chat(a, script, strip)
         except OllamaError as exc:
             # The daemon's words on one line and exit 2, as dbg.py's start
@@ -574,7 +582,7 @@ def _run(a, page, console, script, state, chat, origin):
                 face = want
             if a.frames and frame >= a.frames:
                 return 0
-            leave, _zoom, typed = paced(keys, 0.05)
+            leave, _zoom, typed = paced(keys, FRAME_S)
             leave = leave or bindings.act_on(PAD, typed, held)[0]
             if leave:
                 return answer(leave)

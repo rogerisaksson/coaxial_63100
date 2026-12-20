@@ -60,6 +60,8 @@ SCENARIO_DESC = {
 #: chair it hops onto, m ahead and within a quarter turn of its heading; its pelvis over this, m,
 #: on a chair's seat.
 REACH_M, ONTO_M, ON_CHAIR_M = 1.2, 0.7, 1.12
+#: The robot's trunk where a state says none, m.
+TRUNK_AT = (0.0, 0.90, 0.0)
 #: The crouch's phase (`postures_base.lisp`).
 CROUCHED = 'down'
 #: Each mode's name in the box; each stream payload's name on the page.
@@ -95,7 +97,7 @@ _TRANSITING = ('sit_up', 'swing_out', 'plant', 'lean', 'lean_forward', 'thrust',
 def _propped(now, scenario=None):
     """The verb taking the robot up from a thing (`_RISE_TABLE`); None on its feet or floor."""
     doing, scen = now.get('doing', ''), scenario or now.get('scenario') or 'open'
-    x, y, z = now.get('where') or (0.0, 0.90, 0.0)
+    x, y, z = now.get('where') or TRUNK_AT
     src = now.get('things') if now.get('things') is not None else now.get('props')
     if y > ON_CHAIR_M and (src is None or any(
             t[0] in ('chair', 'armchair', 'stool', 'bench', 'sofa')
@@ -124,7 +126,7 @@ def hop(now, seen):
     `scanner.scan`'s), else a hop; None before the robot's first state."""
     if not now:
         return None
-    x, _y, z = now.get('where') or (0.0, 0.9, 0.0)
+    x, _y, z = now.get('where') or TRUNK_AT
     heading = float(now.get('heading') or 0.0)
     ahead = [d for d in seen if d['kind'] == 'chair' and d['dist'] < ONTO_M
              and (d['pos'][0] - x) * math.sin(heading) + (d['pos'][2] - z) * math.cos(heading) > 0.5 * d['dist']]
@@ -152,7 +154,7 @@ def _things(seen):
 
 def _turn(now, at):
     """How far the robot turns to face `at` (x, y, z), rad."""
-    x, _y, z = now.get('where') or (0.0, 0.9, 0.0)
+    x, _y, z = now.get('where') or TRUNK_AT
     off = math.atan2(at[0] - x, at[2] - z) - float(now.get('heading') or 0.0)
     return abs((off + math.pi) % math.tau - math.pi)
 

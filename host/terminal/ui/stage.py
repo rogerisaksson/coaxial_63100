@@ -48,6 +48,8 @@ from terminal.ui.theme import THEME
 from terminal.ui.rate import Corner, rate_of
 from terminal.ui.scroll import (DOWN, HUD_WIDTH, UP, fills, height_of, rows_of, paged,
                                 scroll_state)
+#: Windows' number of the output's handle; the longest all-capital text, cells, taken for a status.
+STD_OUTPUT, STATUS_CHARS = -11, 22
 
 
 def vt_on():
@@ -58,7 +60,7 @@ def vt_on():
         kernel = ctypes.windll.kernel32
     except (ImportError, AttributeError):
         return
-    handle = kernel.GetStdHandle(-11)
+    handle = kernel.GetStdHandle(STD_OUTPUT)
     mode = ctypes.c_uint()
     if kernel.GetConsoleMode(handle, ctypes.byref(mode)):
         kernel.SetConsoleMode(handle, mode.value | 0x0004)
@@ -343,7 +345,7 @@ HUD_PREV: dict = {}
 
 def _hud_flashed(key: tuple, plain: str, orig_style, now: float) -> bool:
     """True for `HUD_FLASH_S` after a discrete HUD status/alarm field transitions."""
-    is_status = (orig_style == 'alarm') or (bool(plain) and plain.isupper() and len(plain) <= 22
+    is_status = (orig_style == 'alarm') or (bool(plain) and plain.isupper() and len(plain) <= STATUS_CHARS
                                             and '.' not in plain and ',' not in plain)
     if not is_status:
         return False

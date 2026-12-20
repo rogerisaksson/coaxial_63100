@@ -13,6 +13,8 @@ from coaxial.draw import orientation as orient
 from coaxial.errors import LINK_FAULTS, DeviceStateError
 
 ROTATION_VECTOR = 0x05
+#: The live view a console of its own opens, and the host's native board that carries the robot's every one.
+ORIENTATION_VIEW, NATIVE_HUMANOID = 'show_orientation.py', 'native://?body=humanoid'
 
 from. import render
 from .docs import docs as _docs
@@ -220,7 +222,7 @@ def _open_orientation_window(session):
     """Start the live view in a console of its own, and say so."""
     tools_dir = os.path.dirname(os.path.abspath(__file__))
     script = os.path.join(os.path.dirname(tools_dir), 'terminal', 'views',
-                          'show_orientation.py')
+                          ORIENTATION_VIEW)
     port = session.port or links.PORT
 
     if os.name != 'nt':
@@ -333,7 +335,7 @@ def program(session, op='card', text='', machine='humanoid', **_):
             mode = (SIMULATED if session.simulated
                     else EMULATED if sessionmod.url_kind(str(session.port)) == 'emulator'
                     else HARDWARE)
-            port = ('native://?body=humanoid' if session.port == sessionmod.NATIVE_URL
+            port = (NATIVE_HUMANOID if session.port == sessionmod.NATIVE_URL
                     else '' if session.port == sessionmod.EMULATOR_URL else session.port)
             held['nodes'] = Nodes.discover(port=port, execution_mode=mode)
         machines[machine] = Machine(held['nodes'], type=machine)

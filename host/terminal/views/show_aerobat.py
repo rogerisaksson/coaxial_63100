@@ -27,6 +27,8 @@ from terminal.views.show_quad import look as quad_look
 TITLE, ROTORS = 'AIRCRAFT XE AEROBATICS', aero_flown.ROTORS
 #: The camera's distance near and chasing, m, its yaw and the chase's pitch, degrees.
 NEAR_M, CHASE_M, YAW, PITCH = 0.85, 2.4, 58.0, 16.0
+#: The elevator's command under which the nose goes down hard, told as an alarm.
+ELEV_DOWN = -0.15
 
 
 def look(camera, law, row, frame, chased, dt):
@@ -54,7 +56,7 @@ def compose(console, origin, rotors, frame, flight, trace, now, art, yaw=0.0):
     controls = frame.get('controls', flight.get('controls', (0.0, 0.0, 0.0, 0.0)))
     elev_deg, ail_deg, rud_deg = aerobat.surface_angles(controls)
     surfs = ('SURFS', Text('%+4.0f elv %+4.0f ail %+4.0f rud' % (elev_deg, ail_deg, rud_deg),
-                           style='alarm' if controls[0] < -0.15 else 'value'))
+                           style='alarm' if controls[0] < ELEV_DOWN else 'value'))
     return base_view.compose_craft(console, origin, rotors, frame, flight, trace, now, art, yaw,
                                    TITLE, aerobat, aero_flown, surfs)
 

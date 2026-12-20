@@ -46,6 +46,8 @@ SPOOL_RAD_S2 = pull.slew(pull.I_WEP)
 
 #: A rotor is asked no slower than this while the quad flies, rad/s: its idle.
 LEAST_RAD_S = quad.IDLE_RAD_S
+#: The motor's flux linkage where the board tells none, Wb.
+LAMBDA_WB = 0.002
 
 #: A rotor is started on this current, A, its vector turned up to the idle over this long, s.
 START_A, START_S = 15.0, 0.4
@@ -115,7 +117,7 @@ def arm(rig, clock=1, warm_s=100.0, room='bench', rotor_m=pull.ROTOR, go=None, s
     Commissioning(rig).gains()
     params = drive.params()
     pairs = max(1.0, params.get('motor_pole_pairs') or 1.0)
-    kt = 1.5 * pairs * (params.get('motor_lambda') or 0.002)
+    kt = 1.5 * pairs * (params.get('motor_lambda') or LAMBDA_WB)
     board.ctrl.load(Feedback(SpeedPI(SPEED_HZ, pull.I_WEP, kt, rotor_m.j, rotor_m.b, rotor_m.drag),
                              prefilter=Slew(pull.slew(pull.I_WEP, math.inf, rotor_m)), measure=Gain(1.0 / pairs)))
     board.ctrl.wire('omega_hat', 'iq_ref', LOOP_HZ)

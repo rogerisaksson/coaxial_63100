@@ -7,6 +7,8 @@ from terminal.ui.screen import ENTER_KEYS
 from terminal.ui.taskbar import room
 from terminal.views.atlas import apps, mirror, panel, scene
 from tools.dev import atlas
+#: What a file's path takes to be a browser's address; the cells the page's path is told in.
+FILE_URL, SAID_W = 'file:///', 30
 
 
 def turned(state, dx, dy):
@@ -125,8 +127,8 @@ def finding(state, _key, _now):
 def web(state, _key, _now):
     """W: the same atlas as a page (tools/dev/atlas.py --html), opened in the browser."""
     path = atlas.page(state['tree'])
-    webbrowser.open('file:///' + path.replace('\\', '/'))
-    state['said'] = 'page: ' + panel.fit(path, 30, tail=True)
+    webbrowser.open(FILE_URL + path.replace('\\', '/'))
+    state['said'] = 'page: ' + panel.fit(path, SAID_W, tail=True)
 
 
 def rows_for(fkeys, digits, zoom_key, on_flowed, on_mirrored, on_apps):

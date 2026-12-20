@@ -29,6 +29,16 @@ WARMUP_ROWS = ((1, 2, 3), (0, 1, 2))
 _PROCS: list = []
 _PROCS_GEN: list = [0]
 _PROCS_LOCK = threading.Lock()
+#: The bar's most cells; on a page this wide it takes a third, on a narrower one all but a margin; the page's width
+#: where none is told.
+BAR_MOST, BAR_THIRD_COLS, BAR_MARGIN, PIPED_COLS = 46, 72, 14, 120
+#: The boot capsule's bar: where its creep stops until a step is told, what it creeps by at each tick, the tick, s, how
+#: far past a told step it may creep and how far in all.
+BOOT_CEILING, BOOT_CREEP, BOOT_TICK_S, BOOT_AHEAD, BOOT_MOST = 0.90, 0.015, 0.04, 0.08, 0.95
+#: How long the whole bar stands before the page takes over, s.
+WHOLE_S = 0.06
+#: What a task just begun shows, the robot's meshes' and the raster core's; the most one not done shows, and all of them.
+MESHES_BEGUN, RASTER_BEGUN, TASK_MOST, TASKS_MOST = 0.05, 0.15, 0.95, 0.99
 
 
 def close_proc(proc):
@@ -68,7 +78,7 @@ def _warm_robot_meshes(step):
     env = dict(os.environ, PYTHONPATH=os.pathsep.join(p for p in (host, os.environ.get('PYTHONPATH')) if p))
     code = ('from coaxial.graphics import head_coax; '
             'head_coax.warm_robot_meshes(lambda s, d: print(f"{s:.2f}|{d}", flush=True))')
-    step(0.05, 'MECHA & FACE PARTITION')
+    step(MESHES_BEGUN, 'MECHA & FACE PARTITION')
     with _PROCS_LOCK:
         gen = _PROCS_GEN[0]
     proc = subprocess.Popen(
@@ -161,7 +171,7 @@ def _is_teardown(label: str) -> bool:
 def boot_panel(label: str, share: float, elapsed_s: float, now: float, width: int = 58, phase: str | None = None):
     """Centered MU/TH/UR Braille progress capsule for `stage.boot` page transitions."""
     from terminal.ui import phosphor
-    cells = max(24, min(46, width // 3 if width >= 72 else width - 14))
+    cells = max(24, min(BAR_MOST, width // 3 if width >= BAR_THIRD_COLS else width - BAR_MARGIN))
     spin = SPIN[int(now * SPIN_HZ) % len(SPIN)]
     mins, secs = divmod(max(0, int(elapsed_s)), 60)
     pct = max(0, min(100, int(round(max(0.0, min(1.0, share)) * 100.0))))
@@ -183,7 +193,7 @@ def run_boot(label: str, court):
     """Drive `boot_panel` inside a transient alternate-screen `Live` capsule with deterministic teardown."""
     began = time.monotonic()
     phase = 'BUS TEARDOWN' if _is_teardown(label) else 'BUS INIT'
-    state = {'share': 0.0, 'label': label, 'ceiling': 0.90, 'closed': False}
+    state = {'share': 0.0, 'label': label, 'ceiling': BOOT_CEILING, 'closed': False}
     lock = threading.Lock()
     paint_lock = threading.Lock()
     stop = threading.Event()
@@ -208,9 +218,9 @@ def run_boot(label: str, court):
         while not stop.is_set():
             with lock:
                 if state['share'] < state['ceiling']:
-                    state['share'] = min(state['ceiling'], state['share'] + 0.015)
+                    state['share'] = min(state['ceiling'], state['share'] + BOOT_CREEP)
             _paint()
-            stop.wait(0.04)
+            stop.wait(BOOT_TICK_S)
 
     walker = threading.Thread(target=creep, daemon=True)
     dismissed = [False]
@@ -233,7 +243,7 @@ def run_boot(label: str, court):
                 if walker.is_alive():
                     walker.join(timeout=0.5)
                 _paint(allow_closed=True)
-                time.sleep(0.06)
+                time.sleep(WHOLE_S)
             finally:
                 _stop_live()
 
@@ -243,7 +253,7 @@ def run_boot(label: str, court):
             return
         with lock:
             state['share'] = max(state['share'], min(1.0, float(share)))
-            state['ceiling'] = min(0.95, float(share) + 0.08)
+            state['ceiling'] = min(BOOT_MOST, float(share) + BOOT_AHEAD)
             if text:
                 state['label'] = text
 
@@ -269,8 +279,8 @@ def run_boot(label: str, court):
 
 def compose(port: str, share: float, label: str, detail: str, elapsed: float, size=None) -> Laid:
     """Full-screen layout centering the Braille progress panel inside the CRT Chrome HUD."""
-    width = size.width if size else 120
-    bar_cells = min(46, max(24, width // 3))
+    width = size.width if size else PIPED_COLS
+    bar_cells = min(BAR_MOST, max(24, width // 3))
     pct = remaining_text(share)
     spin = SPIN[int(max(0.0, elapsed) * SPIN_HZ) % len(SPIN)]
     left_room = max(8, bar_cells - len(pct) - 3)
@@ -319,7 +329,7 @@ def cold_tasks(port: str, simulated: bool, state: dict, include_preload: bool = 
                                         current.ensure(quiet=True))))
     if not raster.current():
         tasks.append(('raster', '3D ENGINE & BRAILLE C11',
-                      lambda step: (step(0.15, 'MESH, TRIANGLES & BRAILLE'),
+                      lambda step: (step(RASTER_BEGUN, 'MESH, TRIANGLES & BRAILLE'),
                                     raster.ensure())))
     if want_board and not simulated and (target is None or str(port).startswith('native:')):
         from tools.cores import build, native
@@ -358,7 +368,7 @@ def cold_tasks(port: str, simulated: bool, state: dict, include_preload: bool = 
 
                 def on_step(line: str):
                     seen[0] += 1
-                    step(min(0.95, seen[0] / 10.0), line.upper())
+                    step(min(TASK_MOST, seen[0] / 10.0), line.upper())
 
                 loader.preload(state, interactive=False, on_step=on_step)
             tasks.append(('mesh', '3D MODEL DECIMATES & SHADOWS', _warm_mesh))
@@ -377,7 +387,7 @@ def run_in_curtain(live, keys, page, port: str, tasks: list) -> bool:
     def worker(idx: int, fn):
         def step(sub_share: float, detail: str = ''):
             with lock:
-                slots[idx][0] = max(slots[idx][0], min(0.95, float(sub_share)))
+                slots[idx][0] = max(slots[idx][0], min(TASK_MOST, float(sub_share)))
                 if detail:
                     slots[idx][3] = detail
 
@@ -405,7 +415,7 @@ def run_in_curtain(live, keys, page, port: str, tasks: list) -> bool:
                 done_n = sum(1 for s in snap if s[1])
                 all_done = done_n == len(snap)
                 eff = [1.0 if s[1] else max(s[0], creep) for s in snap]
-                shown = 1.0 if all_done else max(shown, min(0.99, sum(eff) / len(snap)))
+                shown = 1.0 if all_done else max(shown, min(TASKS_MOST, sum(eff) / len(snap)))
                 active = next((s for s in snap if not s[1]), snap[-1])
                 step_no = len(snap) if all_done else min(len(snap), done_n + 1)
                 detail = 'STEP %d OF %d  %s' % (step_no, len(snap),
@@ -413,7 +423,7 @@ def run_in_curtain(live, keys, page, port: str, tasks: list) -> bool:
                 live.update(compose(port, shown, active[2], detail, elapsed, page.size),
                             refresh=True)
                 if all_done:
-                    time.sleep(0.06)
+                    time.sleep(WHOLE_S)
                     return True
                 leave, _moved, typed = paced(keys, max(0.0, (1.0 / FPS_CAP) - (time.monotonic() - now)))
                 if leave == 'quit' or any(k in ('q', 'Q') for k in typed):

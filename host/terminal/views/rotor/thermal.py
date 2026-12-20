@@ -26,6 +26,8 @@ WATTS_MID = 500.0
 #: Where the headroom gauge stops being green. The scale's own, not the
 #: board's - see `headroom_class`.
 HEADROOM_AMBER = 0.5
+#: The share of the current's clamp from which the throttle is none.
+UNTHROTTLED = 0.99
 
 TRACK_GLYPH = chr(0x2812)
 
@@ -268,7 +270,7 @@ def thermal_rows(view):
     factor = (budget or {}).get('derate')
     if factor is not None:
         rows.append(('throttle', Text(' %3.0f %% of the clamp ' % (100 * factor),
-                                      style='chip.live' if factor > 0.99
+                                      style='chip.live' if factor > UNTHROTTLED
                                       else 'chip.sim' if factor > 0.0
                                       else 'alarm')))
     soak = (budget or {}).get('soak_j') or {}

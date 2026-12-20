@@ -14,6 +14,8 @@ MIN_PROMPT_TOKENS = 512
 # What a stubbed tool result keeps, in characters, before the marker that says
 # it is a stub.
 STUB_CHARS = 80
+#: The least a message over the budget is cut to, characters.
+ROOM_CHARS = 400
 
 
 def approx_tokens(text):
@@ -86,7 +88,7 @@ def fit(messages, budget, extra_tokens=0):
     if cost(messages, extra_tokens) > budget and len(messages) > 1:
         fixed = extra_tokens + approx_tokens(json.dumps(messages[0],
                                                         default=str))
-        room = max(400, (budget - fixed) * 4)
+        room = max(ROOM_CHARS, (budget - fixed) * 4)
         last = len(messages) - 1
         for index in {last, _droppable_user(messages)} - {None}:
             messages[index] = dict(

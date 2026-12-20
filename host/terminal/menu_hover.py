@@ -8,6 +8,8 @@ from terminal.ui import ahead, worlds
 
 #: Menu hover debounce (s) before starting a single background 3D `Ahead` worker for the focused entry.
 HOVER_DELAY_S = 0.35
+#: The most rows the readout takes, frame included.
+READOUT_MOST = 26
 _HOVER_LOCK = threading.Lock()
 
 
@@ -110,7 +112,7 @@ def asking(sub, entries, sub_map):
 def readout_rows(tall):
     """Rows of the right column the readout takes, frame included: generous vertical room for the
     bottom topology panel (20 rows on 150x44, 25 rows on 180x54, max 26) matched with READOUT."""
-    return max(8, min(26, tall // 2))
+    return max(8, min(READOUT_MOST, tall // 2))
 
 
 def typed_choice(line, entries, sub_map):

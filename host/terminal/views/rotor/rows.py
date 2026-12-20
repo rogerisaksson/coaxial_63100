@@ -15,6 +15,10 @@ from terminal.views.rotor.thermal import envelope_acting
 #: chain calls itself invalid (red): `v - R i` has no back-EMF there.
 FLOOR_MARGIN = 3.0
 
+#: The loop's period where the board has told none yet, s, and the timer's ticks in it where the gate's is not read.
+PERIOD_S, PERIOD_TICKS = 20e-6, 4750.0
+#: The core's cycles and the bridge timer's ticks a microsecond.
+CORE_MHZ, TIMER_MHZ = 475.0, 237.5
 
 #: The instrument column is 40 cells: a label of 9, a value of 26.
 def drive_rows(view):
@@ -198,16 +202,16 @@ def chain_rows(view):
 
 def loop_rows(view):
     s = view['state']
-    ts = s['ts'] or 20e-6
-    period = 2.0 * (view['gate']['period'] - 1) if view.get('gate') else 4750.0
+    ts = s['ts'] or PERIOD_S
+    period = 2.0 * (view['gate']['period'] - 1) if view.get('gate') else PERIOD_TICKS
     exit_ticks = s.get('exit_ticks_max') or 0
     return [('id / iq', '%+7.3f / %+.3f A' % (s['id'], s['iq'])),
             ('vd / vq', '%+7.3f / %+.3f V' % (s['vd'], s['vq'])),
             ('DC link', '%7.2f V' % s['vdc']),
             ('isr', '%7d cyc   %6.1f us'
-             % (s['isr_cycles_max'], s['isr_cycles_max'] / 475.0)),
+             % (s['isr_cycles_max'], s['isr_cycles_max'] / CORE_MHZ)),
             ('exit', '%7.1f us  %5.0f %% of %.0f'
-             % (exit_ticks / 237.5, 100.0 * exit_ticks / max(1.0, period),
+             % (exit_ticks / TIMER_MHZ, 100.0 * exit_ticks / max(1.0, period),
                 ts * 1e6)),
             ('periods', '%7d' % s['periods'])]
 

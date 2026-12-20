@@ -21,6 +21,14 @@ H_TEAR_S = 0.085
 CORNER_ROW_FRAC, CORNER_COL_FRAC, MAX_CORNER_FRINGE = 0.14, 0.11, 16
 CORNER_LUMA10 = 1750
 CORNER_CY, CORNER_RD = (42, 198, 214), (222, 68, 62)
+#: What a corner's fringe keeps of its ink.
+CORNER_GAIN = 0.44
+#: A row's tear: the least strength that shows, the stress in alarm that tears by itself and its strength, the rows' hops
+#: a second, the strength from which two rows tear.
+TEAR_QUIET, TEAR_STRESS, TEAR_STRESS_AMP, TEAR_HZ, TEAR_TWO_ROWS = 0.05, 0.85, 0.45, 30.0, 0.55
+#: The narrowest menu, cells, with a bus down its side; the three packets' rows a second, the second's head start.
+BUS_MIN_COLS = 40
+BUS_ROWS_S, BUS_ROWS_S_2, BUS_ROWS_S_3, BUS_LEAD = 5.2, 3.7, 4.4, 0.45
 
 #: Compact 8x3 Braille XY oscilloscope dimensions (16x12 dots) and cached Tektronix Styles.
 SCOPE_W, SCOPE_H = 8, 3
@@ -33,6 +41,21 @@ _SC_WARN = Style(color=Color.from_rgb(255, 188, 62))
 _SC_CRIT = Style(color=Color.from_rgb(255, 76, 64))
 _SC_DIM = Style(color=Color.from_ansi(66))
 _SC_VAL = Style(color=Color.from_ansi(214))
+#: The ring's margins in the scope, dots across and down, and how much closer the axis' marks stand down than across.
+SCOPE_MARGIN_X, SCOPE_MARGIN_Y, SCOPE_MARK_Y = 1.4, 1.2, 0.7
+#: The shortest vector of a rotor that turns, of the ring; the shares of the most current from which it is told.
+VEC_LEAST, AMPS_WARN, AMPS_VEC_WARN = 0.18, 0.78, 0.85
+#: The greatest values the scopes' three columns hold: A, N m and C.
+AMPS_SHOWN, NM_SHOWN, HEAT_SHOWN = 999.9, 999.0, 199.0
+#: The balance's dot: how far out it goes, the weights of the feet's loads and of the lean, where its tail is marked.
+DOT_LIMIT, BIAS_WEIGHT, TILT_WEIGHT = 0.92, 0.55, 0.45
+TAIL_NEAR, TAIL_FAR = 0.35, 0.70
+#: The load of the worst rating from which the icon tells a trip and a throttle.
+SOA_TRIP, SOA_THROTTLE = 0.90, 0.70
+#: The bus' droop and its least volts that the icon takes for heavy, V.
+BUS_DROOP_V, BUS_LOW_V = 4.5, 48.0
+#: A sink's heat where none is read, C; the fan's duty told as an alarm, %.
+SINK_C, FAN_ALARM_PCT = 25.0, 80.0
 
 #: Main-menu vertical data-bus spine inks (idle spine, travelling data packet, bright crest).
 _BUS_SPINE_RGB = (24, 52, 58)
@@ -75,7 +98,8 @@ def reset_retro():
 def _corner_style(which: int, prof: str):
     base = CORNER_CY if which == 0 else CORNER_RD
     tr, tg, tb = crt_fx.profile_tint(base, prof)
-    return Style(color=Color.from_rgb(max(12, int(tr * 0.44)), max(12, int(tg * 0.44)), max(12, int(tb * 0.44))))
+    return Style(color=Color.from_rgb(max(12, int(tr * CORNER_GAIN)), max(12, int(tg * CORNER_GAIN)),
+                                      max(12, int(tb * CORNER_GAIN))))
 
 
 @functools.lru_cache(maxsize=32)
@@ -88,20 +112,20 @@ def _bus_style(kind: int, prof: str):
 def apply_h_tear(rows, t: float, rng, clear_fn, free: bytearray, stride: int, pal: dict, *, prof: str) -> float:
     """Slip 1-2 scan rows horizontally by 1 Braille cell on shock/trip, snapping cleanly back."""
     amp, is_alarm = h_tear_level(t)
-    if amp <= 0.05:
+    if amp <= TEAR_QUIET:
         st, al = crt_fx.stress_level(t)
-        if not al or st < 0.85:
+        if not al or st < TEAR_STRESS:
             return 0.0
-        amp, is_alarm = 0.45 * st, True
+        amp, is_alarm = TEAR_STRESS_AMP * st, True
     height = len(rows)
     if height < 8:
         return 0.0
     width = len(rows[0].text)
     if width < 24:
         return 0.0
-    tick = int(t * 30.0)
+    tick = int(t * TEAR_HZ)
     r0 = 2 + ((tick * 17 + (3 if is_alarm else 1)) % max(1, height - 4))
-    band_rows = (r0,) if amp < 0.55 else (r0, min(height - 2, r0 + 1))
+    band_rows = (r0,) if amp < TEAR_TWO_ROWS else (r0, min(height - 2, r0 + 1))
     shift = 1 if (tick & 1) == 0 else -1
     edge_sty = pal['jolt'] if is_alarm else _corner_style(0, prof)
     for r in band_rows:
@@ -187,7 +211,7 @@ def apply_menu_bus(rows, t: float, put_fn, prof: str) -> int:
     if height < 10:
         return 0
     width = len(rows[0].text)
-    if width < 40:
+    if width < BUS_MIN_COLS:
         return 0
     col = 0
     spine_s, pkt_s, hot_s = _bus_style(0, prof), _bus_style(1, prof), _bus_style(2, prof)
@@ -196,9 +220,9 @@ def apply_menu_bus(rows, t: float, put_fn, prof: str) -> int:
         return 0
     # Three staggered packets gliding along the vertical bus spine at incommensurate phases.
     p_rows = (
-        2 + int((t * 5.2) % span),
-        2 + int((t * 3.7 + span * 0.45) % span),
-        2 + int((span - 1 - (t * 4.4) % span)),
+        2 + int((t * BUS_ROWS_S) % span),
+        2 + int((t * BUS_ROWS_S_2 + span * BUS_LEAD) % span),
+        2 + int((span - 1 - (t * BUS_ROWS_S_3) % span)),
     )
     placed = 0
     for r in range(2, height - 2):
@@ -265,12 +289,12 @@ def _scope_rows(bits, inks, meta) -> list:
 
 def _scope_frame(bits, inks, prio):
     cx, cy = SCOPE_W - 0.5, SCOPE_H * 2 - 0.5
-    rx, ry = SCOPE_W - 1.4, SCOPE_H * 2 - 1.2
+    rx, ry = SCOPE_W - SCOPE_MARGIN_X, SCOPE_H * 2 - SCOPE_MARGIN_Y
     for ca, sa in _SCOPE_RING:
         _scope_put(bits, inks, prio, cx + rx * ca, cy + ry * sa, _SC_RING, 1)
     for k in (-3, 0, 3):
         _scope_put(bits, inks, prio, cx + k, cy, _SC_AXIS, 1)
-        _scope_put(bits, inks, prio, cx, cy + k * 0.7, _SC_AXIS, 1)
+        _scope_put(bits, inks, prio, cx, cy + k * SCOPE_MARK_Y, _SC_AXIS, 1)
     return cx, cy, rx, ry
 
 
@@ -286,21 +310,21 @@ def foc_scope(rotors, i_max: float = 120.0) -> list:
         mean_rpm += abs(float(r.get('w', 0.0))) * 60.0 / math.tau
         if amps >= peak_a:
             peak_a, peak_ang = amps, ang
-        mag = min(1.0, max(0.18, amps / max(i_max, 1.0))) if abs(float(r.get('w', 0.0))) > 1.0 else 0.0
+        mag = min(1.0, max(VEC_LEAST, amps / max(i_max, 1.0))) if abs(float(r.get('w', 0.0))) > 1.0 else 0.0
         if mag <= 0.0:
             continue
         ca, sa = math.cos(ang), math.sin(ang)
-        tip_sty = _SC_CRIT if amps > i_max else (_SC_WARN if amps > 0.78 * i_max else _SC_TIP)
-        vec_sty = _SC_WARN if amps > 0.85 * i_max else _SC_VEC
+        tip_sty = _SC_CRIT if amps > i_max else (_SC_WARN if amps > AMPS_WARN * i_max else _SC_TIP)
+        vec_sty = _SC_WARN if amps > AMPS_VEC_WARN * i_max else _SC_VEC
         for step in (0.25, 0.50, 0.75):
             _scope_put(bits, inks, prio, cx + rx * mag * step * ca, cy - ry * mag * step * sa, vec_sty, 2)
         _scope_put(bits, inks, prio, cx + rx * mag * ca, cy - ry * mag * sa, tip_sty, 4)
     _scope_put(bits, inks, prio, cx, cy, _SC_TIP, 3)
     deg = int(round(math.degrees(peak_ang) % 360.0))
-    tag = 'WEP' if peak_a > i_max else ('HOT' if peak_a > 0.78 * i_max else 'FOC')
-    t_sty = _SC_CRIT if peak_a > i_max else (_SC_WARN if peak_a > 0.78 * i_max else _SC_VEC)
+    tag = 'WEP' if peak_a > i_max else ('HOT' if peak_a > AMPS_WARN * i_max else 'FOC')
+    t_sty = _SC_CRIT if peak_a > i_max else (_SC_WARN if peak_a > AMPS_WARN * i_max else _SC_VEC)
     meta = (
-        ((tag, t_sty), (' %5.1fA PK' % min(999.9, peak_a), _SC_VAL)),
+        ((tag, t_sty), (' %5.1fA PK' % min(AMPS_SHOWN, peak_a), _SC_VAL)),
         (('PH ', _SC_DIM), ('%3dd' % deg, _SC_VAL), ('  %4.0f' % (mean_rpm / n_rot), _SC_DIM)),
         (('Id/Iq %dCH XY' % len(rotors), _SC_DIM),),
     )
@@ -318,11 +342,11 @@ def balance_scope(now, bal: float, stb: float, tag: str) -> list:
     turn = (now.get('turn') if now else None) or (1.0, 0.0, 0.0, 0.0)
     tilt_x = max(-1.0, min(1.0, 2.5 * float(turn[3])))
     tilt_y = max(-1.0, min(1.0, 2.5 * float(turn[1])))
-    vx = max(-0.92, min(0.92, 0.55 * bias_x + 0.45 * tilt_x))
-    vy = max(-0.92, min(0.92, tilt_y))
+    vx = max(-DOT_LIMIT, min(DOT_LIMIT, BIAS_WEIGHT * bias_x + TILT_WEIGHT * tilt_x))
+    vy = max(-DOT_LIMIT, min(DOT_LIMIT, tilt_y))
     dot_sty = _SC_CRIT if tag == 'CRITICAL' else (_SC_WARN if tag == 'ALERT' else _SC_TIP)
     vec_sty = _SC_WARN if tag != 'NOMINAL' else _SC_VEC
-    for step in (0.35, 0.70):
+    for step in (TAIL_NEAR, TAIL_FAR):
         _scope_put(bits, inks, prio, cx + rx * vx * step, cy - ry * vy * step, vec_sty, 2)
     _scope_put(bits, inks, prio, cx + rx * vx, cy - ry * vy, dot_sty, 4)
     _scope_put(bits, inks, prio, cx, cy, _SC_RING, 1)
@@ -330,7 +354,7 @@ def balance_scope(now, bal: float, stb: float, tag: str) -> list:
     meta = (
         ((tag[:7], dot_sty), (' %3.0f%%' % (100.0 * min(bal, stb)), _SC_VAL)),
         (('PK ', _SC_DIM), (pk_name[:12], _SC_VAL)),
-        (('%3.0fNm ' % min(999.0, pk_nm), _SC_VAL), ('%2.0fC' % min(199.0, pk_c), _SC_DIM)),
+        (('%3.0fNm ' % min(NM_SHOWN, pk_nm), _SC_VAL), ('%2.0fC' % min(HEAT_SHOWN, pk_c), _SC_DIM)),
     )
     return _scope_rows(bits, inks, meta)
 
@@ -345,27 +369,27 @@ def pack_icon(left: float) -> str:
 
 def soa_icon(worst: float, over: bool, tight: bool) -> str:
     """1-cell single-width Nostromo semiotic SOA indicator (`⠶` nominal, `▓` throttle, `╬` WEP/trip)."""
-    if over or worst >= 0.90:
+    if over or worst >= SOA_TRIP:
         return '\u256c'
-    if tight or worst >= 0.70:
+    if tight or worst >= SOA_THROTTLE:
         return '\u2593'
     return '\u2836'
 
 
 def bus_icon(volts: float, low: float) -> str:
     """1-cell single-width Nostromo voltage rail semiotic indicator (`═` stiff rail, `╍` heavy droop)."""
-    return '\u254d' if (volts - low) >= 4.5 or volts < 48.0 else '\u2550'
+    return '\u254d' if (volts - low) >= BUS_DROOP_V or volts < BUS_LOW_V else '\u2550'
 
 
 def rotor_tail_rows(rotors, i_max: float = 120.0) -> list:
     """Heatsink/fan telemetry row for aircraft `ROTORS` box (keeps all 5 HUD panels uncut at 44 rows)."""
     from rich.text import Text
     sinks = [r.get('cooling') or {} for r in rotors]
-    sink_c = max((float(s.get('sink_c', 25.0)) for s in sinks), default=25.0)
+    sink_c = max((float(s.get('sink_c', SINK_C)) for s in sinks), default=SINK_C)
     fan_pct = 100.0 * max((float(s.get('fan_duty', 0.0)) for s in sinks), default=0.0)
     fan_rpm = max((float(s.get('fan_rpm', 0.0)) for s in sinks), default=0.0)
     return [('SINK', Text('%4.1f C  fan %3.0f%%  %4.0f rpm' % (sink_c, fan_pct, fan_rpm),
-                          style='alarm' if fan_pct >= 80.0 else 'value'))]
+                          style='alarm' if fan_pct >= FAN_ALARM_PCT else 'value'))]
 
 
 def header_strip(now=None):

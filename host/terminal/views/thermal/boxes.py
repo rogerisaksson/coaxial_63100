@@ -31,6 +31,8 @@ ROOM_SURE_K = 0.2
 #: shifted.
 ROOM_HINTS = {'cold': '\U0001f9ca \U0001f976', 'mild': '\U0001f343 \U0001f60c', 'hot': '\U0001f525 \U0001f975',
               'unsure': '\U0001f912 \U0001f914'}
+#: The room's heat where the stand-in's truth states none, C; a scale's doubt too small to tell.
+ROOM_C, DOUBT_NONE = 25.0, 0.005
 
 def room_hint(ident, held=None):
     """Which hint the estimate gets - 'unsure' while the innovation is
@@ -111,7 +113,7 @@ def ident_rows(ident, hint=None):
                                            truth['since_s'] / 60.0)))
     rows.append(('', 'air %.2f cap %.2f room %.0f C'
                  % (truth['air'], truth['capacity'],
-                    truth.get('ambient', 25.0))))
+                    truth.get('ambient', ROOM_C))))
     # What the cycle asks and what the envelope lets through of it: `0 A on` stood over a
     # bridge switching, throttled to nothing.
     if truth.get('load_a') is not None:
@@ -153,7 +155,7 @@ def envelope_rows(ident):
             [sigma.get(name, 0.0) for name in thermal_ident.SCALES]
             + [ident['ambient_sigma']], IDENT_NOISE_K)
         name, worst = max(terms.items(), key=lambda kv: kv[1])
-        rows.append(('doubt', 'none' if worst < 0.005
+        rows.append(('doubt', 'none' if worst < DOUBT_NONE
                      else '%s %.2f' % (name, worst)))
     return rows
 

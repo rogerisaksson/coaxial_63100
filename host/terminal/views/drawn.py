@@ -8,6 +8,9 @@ processes -, and the photographic renderer's `workshop`.
 from coaxial.draw import farm, orientation
 from coaxial.graphics import card, gpu, shading
 from terminal.ui.screen import say
+#: The boot bar's share as the grid is decimated - its start and its span -, as the shadows are cast, the outline's edges
+#: are found and the crew is asked for.
+LODS_FROM, LODS_SPAN, SHADOWS_SHARE, EDGES_SHARE, CREW_SHARE = 0.15, 0.45, 0.62, 0.66, 0.70
 
 
 def workshop(args):
@@ -45,19 +48,19 @@ def bands(args, step):
     levels = len(solids.LODS)
 
     def landed(done, _total, divisions):
-        step(0.15 + 0.45 * done / levels, 'DECIMATING GRID %d' % divisions)
+        step(LODS_FROM + LODS_SPAN * done / levels, 'DECIMATING GRID %d' % divisions)
 
     lods = wireframe.lods(landed)
-    step(0.62, 'SHADOW CASTERS')
+    step(SHADOWS_SHARE, 'SHADOW CASTERS')
     shading.shadowmap((1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0))
     # The outline's exact index and its loops: 0.6 s once, here behind the
     # strip rather than as a hitch on the first frame.
-    step(0.66, 'OUTLINE EDGES')
+    step(EDGES_SHARE, 'OUTLINE EDGES')
     creases.outline_source()
     stereotype.stereotypes()
     if args.photo or (args.frames and args.frames <= 4):
         return None
-    step(0.70, 'THE GPU, OR %d PROCESSES' % crew.MAX_WORKERS)
+    step(CREW_SHARE, 'THE GPU, OR %d PROCESSES' % crew.MAX_WORKERS)
     try:
         return _announced(gpu.crew_for(lods, art=shading._face()))
     except (OSError, ValueError) as exc:

@@ -51,6 +51,8 @@ _screen.CHATTER = False     # the boot bar replaced the scroll
 #: The drivers node at 5.3 s cannot be tracked by sampling at any of these
 #: rates; its anchor is the AFE die, which needs the same rail.
 SAMPLE_EVERY_S = 30.0
+#: The slowest the dashboard redraws, frames a second.
+LEAST_HZ = 0.2
 
 
 def main():
@@ -145,7 +147,7 @@ def main():
 
             # The arrows are the duty's here, and the dashboard is a grid of
             # instruments with no column to scroll.
-            leaving = run_view(dashboard, console, 1.0 / max(a.hz, 0.2),
+            leaving = run_view(dashboard, console, 1.0 / max(a.hz, LEAST_HZ),
                                a.frames, draw, tick=tick, scroll_keys=False, pad=PAD, state=session)
         finally:
             if feed is not None:

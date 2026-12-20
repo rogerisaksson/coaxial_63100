@@ -25,6 +25,8 @@ _HOST = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 # The ceiling on anything a tool may put in front of the model, in characters -
 # about a thousand tokens.
 TOOL_LIMIT = 4000
+#: The longest a build and a run of the tests take, s; how long between two tries of a link lost, s.
+BUILD_S, TESTS_S, RELINK_S = 600, 300, 0.3
 
 
 def bounded(result, limit=TOOL_LIMIT):
@@ -348,7 +350,7 @@ class Toolbox:
             argv.append('--%s-only' % action)
         try:
             from .sandbox import run_captured
-            done = run_captured(argv, 600)
+            done = run_captured(argv, BUILD_S)
         except subprocess.TimeoutExpired:
             return 'ERR build_firmware timed out after 600s'
         except OSError as exc:
@@ -380,7 +382,7 @@ class Toolbox:
         last = None
         for attempt in range(3):
             if attempt:
-                time.sleep(0.3)
+                time.sleep(RELINK_S)
             try:
                 self.session.board
                 return 'link re-established'
@@ -399,7 +401,7 @@ class Toolbox:
             argv.append('--conformance')
         try:
             from .sandbox import run_captured
-            done = run_captured(argv, 300)
+            done = run_captured(argv, TESTS_S)
         except subprocess.TimeoutExpired:
             return 'ERR run_tests timed out after 300s'
         except OSError as exc:

@@ -18,6 +18,13 @@ BLANK = ' \u2800'
 #: A wide character's second cell in a row's cells.
 WIDE = '\0'
 _ZERO_BG: dict = {}
+#: How long past its last character a text still flickers, s; the flicker's steps a second.
+DECODE_S, DECODE_HZ = 0.03, 28.0
+#: The chosen row's teletype: how long its key is being latched, s; its name's characters a second; when its locale's
+#: name and its description begin, s, and their characters a second.
+LATCH_S, NAME_CPS, KANA_AT_S, KANA_CPS, DESC_AT_S, DESC_CPS = 0.055, 115.0, 0.035, 48.0, 0.065, 165.0
+#: The raster's re-trace: the rows its wake reaches, and those its crest does.
+BEAM_ROWS, CREST_ROWS = 1.85, 0.85
 
 
 def zero_bg(n: int) -> bytes:
@@ -251,7 +258,7 @@ DECODE_WINDOW_S = 0.36
 def _decode_ascii(text: str, age: float, delay: float, cps: float, pad_w: int, tick: int) -> str:
     """Reveal ASCII `text` left-to-right with a 1-char CRT decode flicker frontier, padded to `pad_w`."""
     n = len(text)
-    if age >= delay + n / cps + 0.03:
+    if age >= delay + n / cps + DECODE_S:
         return text.ljust(pad_w) if pad_w else text
     el = age - delay
     if el <= 0.0:
@@ -269,7 +276,7 @@ def _decode_locale(raw: str, width: int, age: float, delay: float, cps: float, t
     """Reveal cluster-safe locale column `raw` left-to-right, padded to exact `width` display cells."""
     clusters = hud_locale.clusters(raw) if raw else []
     n = len(clusters)
-    if not n or age >= delay + n / cps + 0.03:
+    if not n or age >= delay + n / cps + DECODE_S:
         return hud_locale.pad_cells(raw, width)
     el = age - delay
     if el <= 0.0:
@@ -286,11 +293,11 @@ def teletype_pick(bar_glyph: str, key: str, name: str, wide: int,
                   kana_raw: str, kana_w: int, desc: str, *, age: float, now: float,
                   rack: Text | None = None):
     """Build the active front-page menu row with Braille sweep bar, optional node rack, and CRT decode."""
-    tick = int(now * 28.0)
-    k_txt = _LATCH_GLYPHS[tick % len(_LATCH_GLYPHS)] if age < 0.055 else key
-    n_txt = _decode_ascii(name, age, 0.0, 115.0, wide, tick)
-    ka_txt = _decode_locale(kana_raw, kana_w, age, 0.035, 48.0, tick)
-    d_txt = _decode_ascii(desc, age, 0.065, 165.0, 0, tick)
+    tick = int(now * DECODE_HZ)
+    k_txt = _LATCH_GLYPHS[tick % len(_LATCH_GLYPHS)] if age < LATCH_S else key
+    n_txt = _decode_ascii(name, age, 0.0, NAME_CPS, wide, tick)
+    ka_txt = _decode_locale(kana_raw, kana_w, age, KANA_AT_S, KANA_CPS, tick)
+    d_txt = _decode_ascii(desc, age, DESC_AT_S, DESC_CPS, 0, tick)
     row = Text.assemble((bar_glyph, 'menu.pick.name'), (' ', 'menu.pick'),
                         (k_txt, 'menu.pick'), ('  ', 'menu.pick'), (n_txt, 'menu.pick'),
                         (ka_txt, 'menu.pick.name'))
@@ -303,12 +310,12 @@ def teletype_pick(bar_glyph: str, key: str, name: str, wide: int,
 
 def sweep_append(row, chunks, beam_dist: float, hi_style: str, wake_style: str):
     """Append `(text, base_style)` chunks with an understated MU/TH/UR CRT vertical raster re-trace."""
-    if not (0.0 <= beam_dist < 1.85):
+    if not (0.0 <= beam_dist < BEAM_ROWS):
         for txt, base in chunks:
             row.append(txt, style=base or '')
         return
     # Subtle horizontal electron-beam trace: excites dim columns one quiet phosphor step without glitz.
-    crest = beam_dist < 0.85
+    crest = beam_dist < CREST_ROWS
     for idx, (txt, base) in enumerate(chunks):
         if idx in (0, 2, 3) and base not in ('', None):
             st = hi_style if crest else wake_style

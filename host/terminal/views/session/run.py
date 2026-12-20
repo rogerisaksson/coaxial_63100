@@ -17,6 +17,8 @@ TEARDOWN_HOLD = 2.0
 #: fine enough that the step is not the experiment. One TIM1 tick of ARR 2375
 #: is 0.042 %, so this is 119 ticks and nowhere near the resolution floor.
 DUTY_STEP = 0.05
+#: A step of the plan with no length told, s.
+STEP_S = 30
 
 
 def toggle_rail(session):
@@ -65,7 +67,7 @@ class Plan:
             legs, _, at = legs.partition('@')
             legs = tuple(c for c in legs.upper() if c in DEFAULT_PHASES)
             self.steps.append((legs, float(at) if at else duty,
-                               float(seconds or 30)))
+                               float(seconds or STEP_S)))
         self.at, self.started = 0, None
 
     def done(self):

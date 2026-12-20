@@ -3,6 +3,9 @@
 from coaxial.devices import angle as a1335
 from coaxial.model.thermal import pretty
 
+#: The room's heat where the stand-in's truth states none, C.
+ROOM_C = 25.0
+
 
 def short(signal, index):
     """'Phase U' -> 'PhaseU'; an unnamed channel becomes its index."""
@@ -334,7 +337,7 @@ def thermal_ident(ident):
     if truth:
         lines.append('  stand-in: %s, air %.2f, capacity %.2f, room %.0f C'
                      % (truth.get('situation'), truth.get('air', 1.0),
-                        truth.get('capacity', 1.0), truth.get('ambient', 25.0)))
+                        truth.get('capacity', 1.0), truth.get('ambient', ROOM_C)))
     lines.append('  the state is a word; the margin is what the envelope acts on')
     return '\n'.join(lines)
 

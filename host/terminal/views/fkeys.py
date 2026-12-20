@@ -16,6 +16,10 @@ HELD_RAD = 0.25 * math.pi
 
 #: Frames an unseen slot stays reserved, centroid merge span (m), and tenth-metre distance display deadband (m).
 _RESERVE_FRAMES, _SLOT_MERGE_M, _DIST_HYST_M = 90, 0.55, 0.085
+#: How near a thing seen anew is to one that lost sight of its key for the two to be one, m.
+RECLAIM_M = 0.45
+#: The least span, m, over which a chair's and another thing's offer are taken for one with its dock's.
+CHAIR_PAIR_M, PAIR_M = 0.95, 1.35
 
 
 def _same(held, offer):
@@ -66,7 +70,7 @@ def slotted(state, now, got, turn):
             at[i], used_s = s, used_s | {s}
     reclass = sorted((_dist_xz(h, offer), s, i)
                      for i, offer in enumerate(got) if i not in at
-                     for s, h in enumerate(held) if h is not None and s not in used_s and _dist_xz(h, offer) <= 0.45)
+                     for s, h in enumerate(held) if h is not None and s not in used_s and _dist_xz(h, offer) <= RECLAIM_M)
     for _d, s, i in reclass:
         if i not in at and s not in used_s:
             at[i], used_s, dists[s] = s, used_s | {s}, None
@@ -111,7 +115,7 @@ def paired(on, docks, reach_m, onto_m):
             continue
         mx = sum(float(p[0]) for p in d['at']) / len(d['at'])
         mz = sum(float(p[2]) for p in d['at']) / len(d['at'])
-        span = max(onto_m, 0.95) if d.get('kind') == 'sit_chair' else max(reach_m, 1.35)
+        span = max(onto_m, CHAIR_PAIR_M) if d.get('kind') == 'sit_chair' else max(reach_m, PAIR_M)
         pts = [(mx, 0.0, mz)] + list(d['at'])
         for i, o in enumerate(on):
             if o[1] == d.get('kind') and o[3] is not None:

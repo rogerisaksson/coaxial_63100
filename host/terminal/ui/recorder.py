@@ -30,6 +30,8 @@ INK, GROUND = (255, 96, 96), (10, 22, 35)
 DIODE_HZ = 1.0
 DIODE_LO, DIODE_HI = (142, 34, 38), (255, 72, 72)
 TAPE_REELS = ('\u2836\u2836', '\u2827\u2839', '\u281b\u283c', '\u2833\u282e')
+#: The tape's reels' steps a second.
+REEL_HZ = 5.0
 ACTIVE: list = [None]
 #: The console's events that end a page with no `finally` of its own (Windows' SetConsoleCtrlHandler): its window
 #: closed, its user logged off, the machine shut down - CTRL_CLOSE_EVENT, CTRL_LOGOFF_EVENT, CTRL_SHUTDOWN_EVENT.
@@ -118,7 +120,7 @@ def tape_label(rec=None, now=None) -> str:
         return ''
     n = len(cur['rows'])
     t = time.monotonic() if now is None else float(now)
-    reel = TAPE_REELS[(int(t * 5.0) + n) % len(TAPE_REELS)]
+    reel = TAPE_REELS[(int(t * REEL_HZ) + n) % len(TAPE_REELS)]
     cnt = ('%.1fK' % (n / 1000.0)) if n >= 1000 else ('%04d' % n)
     return '%s TAPE %s' % (reel, cnt)
 

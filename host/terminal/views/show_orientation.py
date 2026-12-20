@@ -44,6 +44,10 @@ ROTATION_VECTOR = 0x05
 #: display's own resolution: at 150 columns one cell on the board's rim
 #: is ~1 degree, so a change this small could not have moved a glyph.
 DEADBAND_DEG = 0.35
+#: The page where there is no terminal to ask, cells and rows, still worth drawing; the narrowest drawing.
+PIPED_COLS, PIPED_ROWS, DRAWING_MIN_W = 100, 40, 40
+#: The boot bar's share as the IMU answers, its part is asked, the rotation vector is set and the drawing starts.
+IMU_SHARE, PART_SHARE, VECTOR_SHARE, DRAWING_SHARE = 0.12, 0.78, 0.86, 0.95
 
 
 def latest(board):
@@ -87,9 +91,9 @@ def canvas(args):
         size = os.get_terminal_size()
         width, height = size.columns, size.lines - 4
     except OSError:
-        width, height = 100, 40         # not a terminal: still worth drawing
+        width, height = PIPED_COLS, PIPED_ROWS         # not a terminal: still worth drawing
 
-    return (args.width or max(40, width), args.height or max(16, height))
+    return (args.width or max(DRAWING_MIN_W, width), args.height or max(16, height))
 
 
 def start_reporting(board, interval_us):
@@ -358,9 +362,9 @@ def _launched(args, drawing, warmed):
         pool = None
         try:
             origin, board = rig.origin, rig.board
-            step(0.12, 'BNO085 LINKED')
+            step(IMU_SHARE, 'BNO085 LINKED')
             pool = drawn.bands(args, step) if drawing is None else None
-            step(0.78, 'THE PART')
+            step(PART_SHARE, 'THE PART')
             part = capability(board)
             if part is None:
                 say('fail', 'capability',
@@ -378,7 +382,7 @@ def _launched(args, drawing, warmed):
                     pool.close()
                 rig.close()
                 return None
-            step(0.86, 'ROTATION VECTOR')
+            step(VECTOR_SHARE, 'ROTATION VECTOR')
             pid = start_reporting(board, args.interval_us)
             if pid is None:
                 # One retry, after the loop has settled: the first launch after the
@@ -390,7 +394,7 @@ def _launched(args, drawing, warmed):
                     pool.close()
                 rig.close()
                 return None
-            step(0.95, 'DRAWING')
+            step(DRAWING_SHARE, 'DRAWING')
             drawing, pool = drawn.where(args, step, drawing, pool, warmed)
             shop = drawn.workshop(args)
         except BaseException:

@@ -28,13 +28,16 @@ MODES = ('sensorless', 'hold', 'volt')
 
 #: The steps a setting moves by, [ and ].
 STEPS = (0.05, 0.1, 0.25, 0.5, 1.0)
+#: How far off the model's rotor a start and a reset set the estimate, rad: an angle to find; a key's step of the I/f
+#: target, rad/s.
+THETA_OFF, OMEGA_STEP = 0.3, 50.0
 
 
 def start(rig, view):
     """Enter the chosen mode with the setpoints the view holds."""
     d = rig.board.drive
     if view['mode'] == 'sensorless' and view['source'] == 'model':
-        d.set_theta(d.model.read()['theta'] + 0.3)
+        d.set_theta(d.model.read()['theta'] + THETA_OFF)
     d.write(iq_ref=view['iq'], id_ref=view['id'], theta=0.0,
             omega_target=view['omega'] if view['mode'] == 'hold' else 0.0,
             accel=view['accel'], vd=view['vd'], vq=0.0)
@@ -83,7 +86,7 @@ def _key_step(rig, d, key, view):
 
 def _key_omega(rig, d, key, view):
     view['omega'] = max(0.0, min(LIMITS['omega'][1],
-                                 view['omega'] + (50.0 if key == 'o' else -50.0)))
+                                 view['omega'] + (OMEGA_STEP if key == 'o' else -OMEGA_STEP)))
     d.write(omega_target=view['omega'] if view['mode'] == 'hold' else 0.0)
     return 'I/f target %.0f rad/s' % view['omega']
 
@@ -123,7 +126,7 @@ def _key_tare(rig, d, key, view):
 
 def _key_reset(rig, d, key, view):
     d.model.reset()
-    d.set_theta(view['theta0'] + 0.3)
+    d.set_theta(view['theta0'] + THETA_OFF)
     return 'model rotor reset, theta_hat 0.3 rad off the true angle'
 
 

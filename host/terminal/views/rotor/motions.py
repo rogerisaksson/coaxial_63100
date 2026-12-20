@@ -40,6 +40,10 @@ LOAD_GRAIN = 0.2
 #: An emulated board's world takes the stage's torque when it moves this far, N m: a monitor's
 #: round trip a frame on Renode.
 WORLD_GRAIN_NM = 0.01
+#: What takes a no-load speed in rpm to half of it in turns a second: the burn's.
+HALF_RPM_HZ = 120.0
+#: The motor's flux linkage where the board tells none, Wb.
+LAMBDA_WB = 0.005
 
 
 def no_load_rpm(view):
@@ -91,7 +95,7 @@ def heavy_start(rig, view):
     # amps happen at the same time.
     lay(rig, view, BURST_LOAD_NM)
     drive.write(id_ref=0.0, iq_ref=BURST_HOLD_A, accel=BURST_ACCEL,
-                omega_target=no_load_rpm(view) / 120.0 * math.tau * pairs)
+                omega_target=no_load_rpm(view) / HALF_RPM_HZ * math.tau * pairs)
     view['iq'] = BURST_HOLD_A
 
 
@@ -293,7 +297,7 @@ def _loop(view):
     mechanical rad/s in, q amps out - designed on the rotor the demo turns (`view['j']`,
     `view['b']`), the propeller fed forward where the stand-in carries one."""
     p = view['params']
-    kt = 1.5 * max(1.0, p.get('motor_pole_pairs') or 1.0) * (p.get('motor_lambda') or 0.005)
+    kt = 1.5 * max(1.0, p.get('motor_pole_pairs') or 1.0) * (p.get('motor_lambda') or LAMBDA_WB)
     return {'pi': SpeedPI(SPEED_HZ, SPIN_A, kt, view['j'], view['b'],
                           prop_k() if view['source'] == 'model' or view.get('world_drag')
                           else 0.0)}
@@ -313,7 +317,7 @@ def sweep(rig, view):
     loop = view.get('speed_loop') or view.setdefault('speed_loop', _loop(view))
     pi = loop['pi']
     p = view['params']
-    kt = 1.5 * pairs * (p.get('motor_lambda') or 0.005)
+    kt = 1.5 * pairs * (p.get('motor_lambda') or LAMBDA_WB)
     through = SEND_FROM * (p.get('drv_w_hi') or 0.0) / pairs
     pi.limit = SPIN_A if abs(w_hat) < through else max(SPIN_A, p.get('drv_i_max') or SPIN_A)
     if abs(w_hat) > LOST * top and how in ('speed', 'free'):

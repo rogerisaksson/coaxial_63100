@@ -27,6 +27,8 @@ from terminal.views.show_quad import look as quad_look
 TITLE, ROTORS = 'ORNITHOPTER DUNE FLYING', orni_flown.ROTORS
 #: The camera's distance near and chasing, m, its yaw and the chase's pitch, degrees.
 NEAR_M, CHASE_M, YAW, PITCH = 0.76, 2.2, 56.0, 16.0
+#: The stroke's command under which the wings push down, told as an alarm.
+PUSH_DOWN = -0.15
 
 
 def look(camera, law, row, frame, chased, dt):
@@ -55,7 +57,7 @@ def compose(console, origin, rotors, frame, flight, trace, now, art, yaw=0.0):
     beat_hz, stroke_deg, fold_deg = ornithopter.wing_kinematics(
         controls, (rotors[0]['w'], rotors[1]['w']))
     wings = ('WINGS', Text('%4.1f Hz %+4.0f strk %3.0f fold' % (beat_hz, stroke_deg, fold_deg),
-                           style='alarm' if controls[0] < -0.15 else 'value'))
+                           style='alarm' if controls[0] < PUSH_DOWN else 'value'))
     return base_view.compose_craft(console, origin, rotors, frame, flight, trace, now, art, yaw,
                                    TITLE, ornithopter, orni_flown, wings)
 

@@ -19,6 +19,8 @@ from tools.dev.atlas_tree import FILE, KINDS, LAYERS, SYMBOL
 ROWS, WIDE, TIES, BRIEF = 14, 32, 5, 3
 #: The column's cells inside its frame and padding (terminal.ui.scroll.HUD_WIDTH's 40 less 4).
 INNER = 36
+#: The cells of a node's name over the list of what it holds.
+HEAD_W = 20
 CUT, MIDDLE, DOT = chr(0x2026), chr(0x25b8) + ' ', chr(0x25cf)
 #: The legend: the scene's inks and what they tell, two rows.
 LEGEND = ['  '.join('\x1b[38;2;%d;%d;%dm%s\x1b[0m %s' % (scene.INK[ink] + (DOT, said)) for ink, said in row)
@@ -60,7 +62,7 @@ def in_view(state, base):
         return 'LAYERS', list(range(len(LAYERS)))
     tree, kind = state['tree'], state['tree'].kind[base] + 1
     nodes = state['memo'].setdefault(('under', base), under(state, base, kind))
-    return '%sS IN %s' % (KINDS[kind].upper(), fit(scene.short(tree, base), 20)), nodes
+    return '%sS IN %s' % (KINDS[kind].upper(), fit(scene.short(tree, base), HEAD_W)), nodes
 
 
 def held(state, node):

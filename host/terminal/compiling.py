@@ -26,6 +26,8 @@ ITS: list = [()]
 _GEN: list = [0]
 _ATEXIT: list = [False]
 _STOP_WAIT_S = 1.0
+#: The compiler's niceness while a page draws, and while none does, off Windows.
+NICE_QUIET, NICE_LOUD = 19, 10
 #: The braille spinner in front of a compiling row or pre-menu bar, SPIN_HZ frames a second.
 SPIN, SPIN_HZ = '\u28fe\u28fd\u28fb\u28bf\u287f\u28df\u28ef\u28f7', 10.0
 #: Shared C11 / 3D warmup targets per page name (`board`: `native://` C11 firmware/world,
@@ -162,7 +164,7 @@ def quiet(on):
     import os
     import psutil
     low = (psutil.IDLE_PRIORITY_CLASS if on else psutil.BELOW_NORMAL_PRIORITY_CLASS) if os.name == 'nt' else (
-        19 if on else 10)
+        NICE_QUIET if on else NICE_LOUD)
     try:
         tree = [psutil.Process(run.pid)]
         tree += tree[0].children(recursive=True)

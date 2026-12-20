@@ -15,6 +15,8 @@ from terminal.ui import frame_trace
 #: of KEEP_S; a frame plays MOST_S of the wall at the most, STEADY_S held (`steady`), and STEADY_MIN_PACE
 #: bounds smooth slow-motion when a held world's compute headroom dips below real time.
 LAG_S, CATCH_UP, PACE_S, KEEP_S, MOST_S, STEADY_S, STEADY_MIN_PACE = 0.06, 1.5, 0.35, 1.0, 0.2, 0.1, 0.25
+#: The least pace taken from the world's own ratio to real time: a world slower still falls behind its drawing.
+RATIO_LEAST = 0.2
 
 
 class Playback:
@@ -58,7 +60,7 @@ class Playback:
         dt = max(0.0, min(self.most_s, wall - self.wall))
         self.wall = wall
         if self.follows:
-            ratio = min(1.0, max(0.2, float(self.states[-1].get('ratio', 1.0))))
+            ratio = min(1.0, max(RATIO_LEAST, float(self.states[-1].get('ratio', 1.0))))
             want = ratio + self.catch_up * ((newest - LAG_S) - self.shown)
         else:
             head = min(1.0, float(self.states[-1].get('headroom', 1.0)))

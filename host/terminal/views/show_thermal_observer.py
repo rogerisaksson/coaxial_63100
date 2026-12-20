@@ -56,6 +56,8 @@ PAGE_CYCLE_AMPS = 30.0 * math.sqrt(2.0)
 #: How often the page asks for the identification, seconds. The
 #: identification moves once a sample - every thirty seconds on the board.
 IDENT_EVERY_S = 5.0
+#: The slowest the page redraws, frames a second.
+LEAST_HZ = 0.2
 
 
 def evidence_class(level):
@@ -229,7 +231,7 @@ def main():
         # the character's is asked of the terminal, not assumed.
         aspect = _aspect.aspect_of(a.cell_aspect)
 
-        period = 1.0 / max(a.hz, 0.2)
+        period = 1.0 / max(a.hz, LEAST_HZ)
         # Everything in the frame that is not picture, so `render` can size the
         # board to what is left.
         reserve = HEAD_LINES + 1 + FOOT_LINES + GAUGE_LINES

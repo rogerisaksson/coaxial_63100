@@ -13,6 +13,8 @@ KEPT = os.path.join(os.environ.get('LOCALAPPDATA') or os.path.expanduser('~/.cac
 MAX_RECENT = 8
 _CACHE: list = [False, fusta_net.DEFAULT_HOST, [fusta_net.DEFAULT_HOST]]
 _TYPED_CHARS = frozenset('0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ.:-_[]')
+#: The cells a machine's address and port take in the dialog.
+ADDRESS_W = 22
 
 
 def invalidate() -> None:
@@ -168,7 +170,7 @@ def draw_dialog(dlg: dict) -> Group:
             (' > ' if sel else '   ', 'value'),
             ('%d  ' % (idx + 1), sty),
             (item.ljust(24), sty),
-            (('%s:%d' % (host, port)).ljust(22), 'label'),
+            (('%s:%d' % (host, port)).ljust(ADDRESS_W), 'label'),
             ('  ', ''),
             (role, 'node.emu' if fusta_net.is_local(item) else 'node.nat'),
         ]

@@ -35,6 +35,10 @@ CATALOGUE = [
 
 # The largest model worth putting on a CPU, in GB.
 CPU_CEILING_GB = 8.0
+# A gigabyte, bytes.
+GIB = 2 ** 30
+# The processor's load, %, from which a choice that runs half on it is warned of.
+BUSY_PCT = 40
 
 
 class Host:
@@ -137,7 +141,7 @@ def _windows_ram():
     total, free = physical()
     if total is None or free is None:
         return 0.0, 0.0, 'GlobalMemoryStatusEx failed'
-    return total / float(2 ** 30), free / float(2 ** 30), 'GlobalMemoryStatusEx'
+    return total / float(GIB), free / float(GIB), 'GlobalMemoryStatusEx'
 
 
 def _ram_gb():
@@ -148,9 +152,9 @@ def _ram_gb():
         if sysconf is None:
             raise AttributeError('no sysconf')
         size = sysconf('SC_PAGE_SIZE')
-        total = sysconf('SC_PHYS_PAGES') * size / float(2 ** 30)
+        total = sysconf('SC_PHYS_PAGES') * size / float(GIB)
         try:
-            free = sysconf('SC_AVPHYS_PAGES') * size / float(2 ** 30)
+            free = sysconf('SC_AVPHYS_PAGES') * size / float(GIB)
         except (ValueError, OSError, AttributeError):
             free = total
         return total, free, 'sysconf'
@@ -193,7 +197,7 @@ def _ollama_vram_gb(host=links.OLLAMA):
     except Exception:
         return 0.0
     return sum(entry.get('size_vram', 0) or 0
-               for entry in data.get('models', [])) / float(2 ** 30)
+               for entry in data.get('models', [])) / float(GIB)
 
 
 def _gpus_nvidia_smi():
@@ -269,7 +273,7 @@ def _gpu_at(parent, name):
                 label = 'GPU ' + name
     except OSError:
         return None
-    size = int(raw) / float(2 ** 30)
+    size = int(raw) / float(GIB)
     if size <= 0.5:
         return None
     return {'name': label, 'vram_gb': size, 'via': 'registry qwMemorySize'}
@@ -407,7 +411,7 @@ def _hybrid(entry, budget, host, vram, reserve_gb, warnings):
     # The speeds behind these warnings were measured on an idle host, and the
     # part of this choice that runs on the CPU is the part a busy host slows
     # down.
-    if host.cpu_busy is not None and host.cpu_busy >= 40:
+    if host.cpu_busy is not None and host.cpu_busy >= BUSY_PCT:
         warnings.append('this host is %.0f%% busy right now, and the CPU '
                         'half of this choice will be slower than the figures '
                         'in capability.py, which were measured idle'
