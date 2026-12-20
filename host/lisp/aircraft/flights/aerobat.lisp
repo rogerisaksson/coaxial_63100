@@ -130,6 +130,18 @@
 (defstunt takeoff
   (base hover) (height 1.0m) (pace 4.0m_s) (speed 12.0m_s) (home 0.0))
 
+; The XA line's high-speed half: a dash down the runway at 18 m/s, a rifle roll - two turns in 1.3 s, 655 deg/s at
+; the most, all the ailerons give at 20 m/s (asked three in a second, 1.8 turned and left the aerobat on its back) -
+; and snapped to the wall: stopped dead, pitched 85 degrees up onto its prop in 9 m.
+(defstunt dash
+  (base hover) (height 4.0m) (pace 5.0m_s) (speed 18.0m_s) (lean 147.15m_s2) (home 0.0) (lined 0.0))
+
+(defstunt rifle_roll
+  (base dash) (roll 1.5))
+
+(defstunt wall
+  (base dash) (speed 0.0m_s))
+
 (defstunt parachute
   (base stop) (height 0.74m) (pace 4.0m_s))
 
@@ -146,6 +158,9 @@
   (stage catch (stunt high) (duration 0.6s) (ramp 0.0s) (gate held))
   (stage snap-roll (stunt roll) (duration 0.8s) (ramp 0.0s))
   (stage catch (stunt high) (duration 0.6s) (ramp 0.0s) (gate held))
+  (stage dash (stunt dash) (duration 2.0s) (ramp 0.5s))
+  (stage rifle-roll (stunt rifle_roll) (duration 1.333s) (ramp 0.0s))
+  (stage wall (stunt wall) (duration 1.5s) (ramp 0.0s))
   (stage unwind (stunt unwind) (duration LAP_S) (ramp 1.5s))
   (stage level (stunt hover) (duration 2.0s) (ramp 1.5s) (gate held))
   (stage full_tilt (stunt sky) (duration 1.2s) (ramp 0.0s))
