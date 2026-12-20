@@ -82,7 +82,7 @@ PULL_CHARGES = 41
 PULL_HALVINGS = 40
 PULL_OVERSPEED_X = 3.0
 
-#: Ornithopter MuJoCo collision-hull ratios (`aircraft.compile._orni_mjcf`).
+#: Ornithopter MuJoCo collision-hull ratios (`aircraft.compile_parts._orni_mjcf`).
 ORNI_WING_DISC_SHARE = 0.75
 ORNI_CARAPACE_Y_SHARE = 0.2
 ORNI_CARAPACE_L_SHARE = 0.8
