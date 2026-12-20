@@ -21,6 +21,8 @@ if __package__ in (None, ''):
 
 #: How fine a model's outline is told along its axis, mm.
 STEP = 0.25
+#: The picture's side, px, and the room round the units in it as a share of their longest side.
+PICTURE_PX, HALF_SHARE = 1100, 0.55
 
 
 @functools.lru_cache(maxsize=None)
@@ -120,8 +122,8 @@ def main(argv=None):
         corners, triangles = whole.tessellate(0.5)
         points = 1e-3 * np.array([(v.x, v.y, v.z) for v in corners])
         low, high = points.min(axis=0), points.max(axis=0)
-        mounting.draw([(t, em.FRAME) for t in points[np.array(triangles)]], yaw=30.0, pitch=12.0, px=1100,
-                      half=0.55 * float((high - low).max()), centre=tuple(0.5 * (low + high))).save(picture)
+        mounting.draw([(t, em.FRAME) for t in points[np.array(triangles)]], yaw=30.0, pitch=12.0, px=PICTURE_PX,
+                      half=HALF_SHARE * float((high - low).max()), centre=tuple(0.5 * (low + high))).save(picture)
         print(picture)
     return 0
 

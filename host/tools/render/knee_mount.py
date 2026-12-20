@@ -37,11 +37,20 @@ LOOKS = {11: ('block', False, 'hex', False, 'solid'), 12: ('block', False, 'torx
 BOARD_M, END_M, CASSETTE = 0.004, 0.014, (0.008, 0.002)
 CABLE_R, BRANCH_R, FLAT_M = 0.004, 0.002, 0.0006
 CABLE, BOARD = (232, 112, 40), (40, 128, 70)
+#: How many corners the flange's oval, a tube and a screw's head are drawn with.
+OVAL_N, ROUND_N, HEAD_N = 96, 48, 20
+#: How far a mark - a socket, a pocket - stands off the face it is drawn on, m.
+SKIN_M, POCKET_M = 0.0002, 0.0003
+#: What the gap through the travel is looked for within, m, and at what turns, deg; nearer than TOUCH_M, m, what turns
+#: collides: the surfaces are sampled a millimetre apart.
+NEAR_M, SWEEP_DEG, TOUCH_M = 0.006, 5.0, 0.0005
+#: A look's picture, px.
+TILE_PX = 600
 
 
 def _oval():
     import numpy as np
-    t = np.arange(96) * 2.0 * math.pi / 96
+    t = np.arange(OVAL_N) * 2.0 * math.pi / OVAL_N
     c, s, p = np.cos(t), np.sin(t), kl.POWER
     return np.c_[np.sign(c) * np.abs(c) ** (2 / p) * kl.oval()[0], np.sign(s) * np.abs(s) ** (2 / p) * kl.oval()[1]] / 1e3
 
@@ -78,16 +87,17 @@ def ring_y(inner, outer, y0, y1, cx, colour):
 
 def _limb(cx, face, way, sz, socket, sunk, tube, *, dx, apart):
     """The boss's face dressed at height `face` about x = cx, and the tube's flange, spigot, collar, tube and screws
-    off it toward `way` (+1 up, -1 down), the cables' bore `dx` off the tube's axis: (dressing, limb)."""
+    off it toward `way` (+1 up, -1 down), the cables' bore `dx` off the tube's axis: (dressing, limb). known(form: the
+    steel ring, the spigot's tip and the screws' length past the flange, m, their marks' shares of them)"""
     import numpy as np
     rs, rb, _e = (v / 1e3 for v in kl.spigot())
     outline, at0, bore = _oval(), (cx, 0.0), (cx + dx, 0.0)
     holes = [np.array(b) / 1e3 + at0 for b in kl.bolts()]
-    thick, collar, e = sz['flange'] / 1e3, sz['collar'] / 1e3, way * 0.0002
+    thick, collar, e = sz['flange'] / 1e3, sz['collar'] / 1e3, way * SKIN_M
     size = sz['screws']['flange']
     head_r, head_h, shank_r = kl.SCREWS[size][1] / 1e3, kl.SCREWS[size][2] / 1e3, int(size[1:]) / 2e3
     dress = m.prism(outline * 0.9 + at0, face - e, face + e, m.STEEL)
-    dress += m.prism(m.circle(m.RING_R, 48, at0), face + e, face + 1.5 * e, m.PRINTED)
+    dress += m.prism(m.circle(m.RING_R, ROUND_N, at0), face + e, face + 1.5 * e, m.PRINTED)
     for at in holes:
         dress += m.prism(m.circle(shank_r, 16, at), face + 1.5 * e, face + 2 * e, m.DARK)
     dress += m.prism(m.circle(rb, 32, bore), face + 1.5 * e, face + 2 * e, m.DARK)
@@ -98,25 +108,25 @@ def _limb(cx, face, way, sz, socket, sunk, tube, *, dx, apart):
         if sunk:
             limb += m.prism(m.circle(head_r * 1.12, 24, at), deck, deck + e, m.DARK)
         else:
-            limb += m.prism(m.circle(head_r, 20, at), deck, deck + e, m.STEEL)
+            limb += m.prism(m.circle(head_r, HEAD_N, at), deck, deck + e, m.STEEL)
             limb += m.prism(m.circle(shank_r * 1.1, 16, at), deck + e, deck + 1.5 * e, m.DARK)
     tip = deck + way * (kl.lengths()[0] / 1e3 - m.TIP_M)
-    limb += m.prism(m.circle(rs, 48, at0), deck, tip, m.PRINTED)
-    limb += m.prism(m.circle(rs - 0.0012, 48, at0), tip, deck + way * kl.lengths()[0] / 1e3, m.PRINTED)
+    limb += m.prism(m.circle(rs, ROUND_N, at0), deck, tip, m.PRINTED)
+    limb += m.prism(m.circle(rs - 0.0012, ROUND_N, at0), tip, deck + way * kl.lengths()[0] / 1e3, m.PRINTED)
     limb += m.prism(m.circle(rb, 32, bore), tip + way * m.TIP_M, tip + way * m.TIP_M + e, m.DARK)
     if collar:
         lo, hi = sorted((deck, deck + way * kl.lengths()[1] / 1e3))
         limb += ring_y(tube + kl.BOND / 1e3, tube + kl.BOND / 1e3 + collar, lo, hi, cx, m.PRINTED)
     pull = deck + way * (m.PULL_M if apart else 0.0)
     end = pull + way * m.TUBE_M
-    limb += m.prism(m.circle(tube, 48, at0), pull, end, m.CARBON)
-    limb += m.prism(m.circle(tube - m.WALL_M, 48, at0), end, end + e, m.DARK)
+    limb += m.prism(m.circle(tube, ROUND_N, at0), pull, end, m.CARBON)
+    limb += m.prism(m.circle(tube - m.WALL_M, ROUND_N, at0), end, end + e, m.DARK)
     head = deck - way * (head_h if sunk else 0.0) + way * (m.LIFT_M if apart else 0.0)
     for at in holes:
         limb += m.prism(m.circle(shank_r, 16, at), head - way * (thick + 0.008), head, m.SCREW)
         limb += m.prism(m.circle(head_r, 24, at), head, head + way * head_h, m.SCREW)
         limb += m.prism(m._socket(socket, head_r * 0.5) + at, head + way * head_h,
-                         head + way * (head_h + 0.0002), m.DARK)
+                         head + way * (head_h + SKIN_M), m.DARK)
     return dress, limb
 
 
@@ -132,7 +142,8 @@ def stack():
 
 
 def _block(shape, comb, over, top, x0, x1):
-    """The saddle block from x0 to x1 about a can `over` round, `top` its outside, with its pockets if `comb`."""
+    """The saddle block from x0 to x1 about a can `over` round, `top` its outside, with its pockets if `comb`: known(form:
+    the half block's bore and the pockets' field, m and shares of `top`)."""
     import numpy as np
     t = np.linspace(0.0, 2.0 * math.pi, 65)[:-1]
     if shape == 'block':
@@ -146,14 +157,14 @@ def _block(shape, comb, over, top, x0, x1):
         tris += m.band_x(over, top, x0 + END_M, x1, m.PRINTED, gap=(-0.5 * math.pi, 0.5 * math.pi))  # y <= 0
     if not comb:
         return tris
-    r = top + 0.0003
+    r = top + POCKET_M
     for s in (-1.0, 1.0):
         if shape == 'block':
             def lay(u, v, s=s):
                 return u, v, s * r
         else:
             def lay(u, v, s=s):
-                return u, v, s * ((top ** 4 - min(abs(v), top) ** 4) ** 0.25 + 0.0003)
+                return u, v, s * ((top ** 4 - min(abs(v), top) ** 4) ** 0.25 + POCKET_M)
         tris += _comb(x0 + END_M + 0.002, x1 - 0.002, -0.72 * top if shape != 'half' else 0.08 * top,
                       0.72 * top, lay)
     return tris
@@ -190,7 +201,8 @@ def rx(deg):
 def bodies(look, sz, apart=False, flex=0.0, shaped=None):
     """(still, hub, turning, cables): the knee's parts with the stator, the output's hub, those on it turned by
     `flex` degrees, and the cables, laid with the gearbox at +x; the arm as `shaped` (knee_topo's voxels' faces,
-    m) where given, else a plate."""
+    m) where given, else a plate. known(form: the sketch's block, duct, cassette and arm and the cables' way through
+    them, m)"""
     import numpy as np
     shape, comb, socket, sunk, arm = LOOKS[look]
     can, ring, m0, g0, g1, thigh, shank = stack()
@@ -205,8 +217,8 @@ def bodies(look, sz, apart=False, flex=0.0, shaped=None):
     head_r, head_h = (v / 1e3 for v in kl.SCREWS[sz['screws']['base']][1:])
     for a in np.arange(n) * 2.0 * math.pi / n + math.pi / n:
         at = (radius / 1e3 * math.cos(a), radius / 1e3 * math.sin(a))
-        still += m.cylinder_x(head_r, x0 - head_h, x0, m.SCREW, k=20, at=at)
-        still += m.prism(m._socket(socket, head_r * 0.5) + at, x0 - head_h - 0.0002, x0 - head_h, m.DARK, 0)
+        still += m.cylinder_x(head_r, x0 - head_h, x0, m.SCREW, k=HEAD_N, at=at)
+        still += m.prism(m._socket(socket, head_r * 0.5) + at, x0 - head_h - SKIN_M, x0 - head_h, m.DARK, 0)
     band = max(x1, g0 + 0.001)                           # the clamp on the gearbox's ring, clear of the can
     still += m.band_x(ring, ring + m.BAND_M, band, g1 - 0.002, m.CARBON)
     duct = -top - 0.003                                  # the duct's middle
@@ -241,8 +253,8 @@ def bodies(look, sz, apart=False, flex=0.0, shaped=None):
     cap += 0.02 if apart else 0.0
     for a in np.arange(n) * 2.0 * math.pi / n:
         at = (radius / 1e3 * math.cos(a), radius / 1e3 * math.sin(a))
-        turning += m.cylinder_x(head_r, cap, cap + head_h, m.SCREW, k=20, at=at)
-        turning += m.prism(m._socket(socket, head_r * 0.5) + at, cap + head_h, cap + head_h + 0.0002, m.DARK, 0)
+        turning += m.cylinder_x(head_r, cap, cap + head_h, m.SCREW, k=HEAD_N, at=at)
+        turning += m.prism(m._socket(socket, head_r * 0.5) + at, cap + head_h, cap + head_h + SKIN_M, m.DARK, 0)
     dress, limb = _limb(xs, face_s, -1.0, sz, socket, sunk, shank, dx=-e, apart=apart)
     turning += dress + limb
     cmid = 0.5 * (c0 + c1)
@@ -299,17 +311,19 @@ def _least(near, pts, h):
     return float(near.query(pts, distance_upper_bound=h)[0].min(initial=h))
 
 
-def gap(look, sz, h=0.006, shaped=None):
+def gap(look, sz, h=NEAR_M, shaped=None):
     """The least distance, m, between what stays and what turns through the knee's travel (`h` if none nearer)."""
     import numpy as np
     from machine.body import drives
     still, _hub, turning, _cables = bodies(look, sz, shaped=shaped)
     a, pts = _points(still), _points(turning)
     near, (lo, hi) = tree(a), drives.TRAVEL['knee']
-    return min(_least(near, pts @ rx(d).T, h) for d in np.arange(lo, hi + 0.1, 5.0))
+    return min(_least(near, pts @ rx(d).T, h) for d in np.arange(lo, hi + 0.1, SWEEP_DEG))
 
 
 def main(argv=None):
+    """A sheet a look, its margins written over it: known(form: the sheet's tiles and lines, px, its views, deg and m, and
+    its inks)."""
     from PIL import Image, ImageDraw
     from machine.body import drives
     parser = argparse.ArgumentParser(description=(__doc__ or '').splitlines()[0])
@@ -335,18 +349,18 @@ def main(argv=None):
     for look in args.look or sorted(LOOKS):
         shape, comb, socket, sunk, arm = LOOKS[look]
         still, hub, turning, _c = bodies(look, sz, True, shaped=shaped)
-        apart = m.draw(still + hub + turning, px=600, half=0.27, centre=(0.02, 0.0, 0.0))
+        apart = m.draw(still + hub + turning, px=TILE_PX, half=0.27, centre=(0.02, 0.0, 0.0))
         still, hub, turning, cables = bodies(look, sz, shaped=shaped)
-        straight = m.draw(still + hub + turning + cables, px=600, half=0.17, centre=(0.01, 0.0, 0.0))
-        cut = m.draw(still + hub + turning + cables, yaw=-15.0, pitch=10.0, px=600, half=0.17,
+        straight = m.draw(still + hub + turning + cables, px=TILE_PX, half=0.17, centre=(0.01, 0.0, 0.0))
+        cut = m.draw(still + hub + turning + cables, yaw=-15.0, pitch=10.0, px=TILE_PX, half=0.17,
                      centre=(0.01, 0.0, 0.0), cut=0.0)
         still, hub, turning, cables = bodies(look, sz, flex=last, shaped=shaped)
-        bent = m.draw(still + hub + turning + cables, yaw=60.0, pitch=22.0, px=600, half=0.17,
+        bent = m.draw(still + hub + turning + cables, yaw=60.0, pitch=22.0, px=TILE_PX, half=0.17,
                       centre=(0.01, 0.03, 0.0))
         least = gap(look, sz, shaped=shaped)
         sheet = Image.new('RGB', (2400, 692), (18, 18, 18))
         for i, img in enumerate((apart, straight, bent, cut)):
-            sheet.paste(img, (600 * i, 92))
+            sheet.paste(img, (TILE_PX * i, 92))
         pen = ImageDraw.Draw(sheet)
         screws = sz['screws']
         armed = ('arm %d mm %s' % (sz['arm'], arm) if laid is None else
@@ -365,9 +379,9 @@ def main(argv=None):
                   (200, 200, 200)),
                  ('least gap, still vs turning, %.0f..%.0f deg: %s | cables: 8 mm bundle in %.0f mm bores %.1f mm off '
                   'the axis, a flat cable rolling in the cassette' % (
-                      drives.TRAVEL['knee'] + ('%.1f mm' % (least * 1e3) if least >= 0.0005 else 'COLLIDES',
+                      drives.TRAVEL['knee'] + ('%.1f mm' % (least * 1e3) if least >= TOUCH_M else 'COLLIDES',
                                                 2 * rb, e)),
-                  (150, 220, 150) if least >= 0.0005 else (235, 120, 120))]
+                  (150, 220, 150) if least >= TOUCH_M else (235, 120, 120))]
         for i, (text, colour) in enumerate(lines):
             pen.text((12, 6 + 21 * i), text, fill=colour)
         path = os.path.join(args.out, 'montering_%02d.png' % look)

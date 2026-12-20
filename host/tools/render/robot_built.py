@@ -31,6 +31,15 @@ T_POSE_ROLL = 84.0
 #: Hand-clasp poses (Stage-2 shoulder pitch `turn`, Stage-1 pectoral `roll`, elbow `flex`, deg): front & behind.
 CLASP_FRONT = (64.0, -25.75, 0.0)
 CLASP_BACK = (-38.0, -18.0, 8.0)
+#: The arm's parts cut where the body hides them: the clevis's innermost x, and how far up from the elbow the bare upper
+#: arm's tube and its guard are kept dressed, m.
+CLEVIS_X, TUBE_Y, GUARD_Y = 0.0415, 0.165, 0.125
+#: The clasp's simpler arm: the wrist's collar past the forearm's tube's radius and its end off the wrist, the elbow's
+#: drum past its saddles, m.
+WRIST_PAST_M, WRIST_AIR_M, ELBOW_PAST_M = 0.0022, 0.002, 0.004
+#: A sheet's picture, px; the room round the whole as a share of its longest side; what stands within of a region drawn
+#: close, shares of its half width.
+SHEET_PX, WHOLE_HALF, CLOSE_BY = 2400, 0.52, 1.6
 #: The whole's views: (name, yaw deg, pitch deg); the regions drawn close: {name: (segments, half width m, views)}.
 VIEWS = (('ahead', 20.0, 6.0), ('side', 90.0, 4.0), ('behind', 200.0, 6.0))
 CLOSE = {'hip': (('left_thigh', 'pelvis'), 0.20, (('ahead', 35.0, 10.0), ('behind', 215.0, 10.0))),
@@ -160,13 +169,13 @@ def _posed_arm_cad(flex, turn, roll, bare_guards=True):
         gf = km.turn(gd['left_forearm'], bend_p * flex) if flex else gd['left_forearm']
         ga = _pose_arm_local(gd['left_upper_arm'] + gf, turn, roll)
         clevis = clip_x_min(_put(arm_d['shoulder clevis'] + arm_d['shoulder crossbar'],
-                                  'left_upper_arm', 'left_forearm'), 0.0415)
+                                  'left_upper_arm', 'left_forearm'), CLEVIS_X)
         rest = _put([t for k, part in arm_d.items() if k not in ('shoulder clevis', 'shoulder crossbar')
                      for t in part] + ga, 'left_upper_arm', 'left_forearm')
         return clevis + rest
     low = [t for k in ('elbow', 'hose', 'forearm tube') for t in arm_d[k]]
-    low += [(t, c) for t, c in arm_d['upper arm tube'] if t[:, 1].min() < 0.165]
-    gu_low = [(t, c) for t, c in gd['left_upper_arm'] if t[:, 1].min() < 0.125]
+    low += [(t, c) for t, c in arm_d['upper arm tube'] if t[:, 1].min() < TUBE_Y]
+    gu_low = [(t, c) for t, c in gd['left_upper_arm'] if t[:, 1].min() < GUARD_Y]
     gf = km.turn(gd['left_forearm'], bend_p * flex) if flex else gd['left_forearm']
     return low + _pose_arm_local(gu_low + gf, turn, roll), [t for part in arm_d.values() for t in part] + _pose_arm_local(
         gd['left_upper_arm'] + gf, turn, roll)
@@ -278,8 +287,8 @@ def clasped():
     face_t, face_s = over + em.ARM_SADDLE_M + em.ARM_SEAT_M, -(over + em.ROTOR_AIR + em.ROTOR_M + em.ARM_SEAT_M)
     top, spot_x = float(shoulder[1]) - sr.laid()['down'] - em.ARM_FLANGE_M, (float(shift_p[0] * turn_p[0, 0]), 0.0)
     ua = m.prism(m.circle(arm_in, 32, spot_x), face_t + em.ARM_FLANGE_M, top, em.CARBON)
-    fa = m.prism(m.circle(arm_out + 0.0022, 32, spot_x), float(wrist[1]) + 0.002, face_s - em.ARM_FLANGE_M, em.CARBON)
-    eb = [((t + shift_p) @ turn_p, c) for t, c in em.drum(over + 0.004, face_s, face_t, em.SERVO)]
+    fa = m.prism(m.circle(arm_out + WRIST_PAST_M, 32, spot_x), float(wrist[1]) + WRIST_AIR_M, face_s - em.ARM_FLANGE_M, em.CARBON)
+    eb = [((t + shift_p) @ turn_p, c) for t, c in em.drum(over + ELBOW_PAST_M, face_s, face_t, em.SERVO)]
     turn_ua, _spot_ua = frames[names.index('left_upper_arm')]
     turn_fa, spot_fa = frames[names.index('left_forearm')]
     gua = [((t - spot_fa) @ turn_ua, c) for t, c in _extract(body, names, pos, ('guard_left_upper_arm',))]
@@ -296,8 +305,8 @@ def clasped():
         xs = np.vstack([t for t, _c in lh_root])[:, 0]
         zs = np.vstack([t for t, _c in lh_root])[:, 2]
         x_min = float(xs.min())
-        out[tag + '_gap'] = round(max(0.0, 2e3 * x_min), 2)
-        out[tag + '_lap'] = round(max(0.0, -2e3 * x_min), 2)
+        out[tag + '_gap'] = round(max(0.0, 2e3 * x_min), 2)          # known(both hands' way to the middle, m to mm)
+        out[tag + '_lap'] = round(max(0.0, -2e3 * x_min), 2)         # known(both hands' way past it, m to mm)
         out[tag + '_z'] = (round(float(zs.min()), 3), round(float(zs.max()), 3))
         distal = km.turn(fa + gfa, bend_p * flex) if flex else (fa + gfa)
         sm_p = sm.posed(turn, roll)
@@ -326,14 +335,14 @@ def t_posed():
             'hand_x': float(lh[:, 0].max()), 'pec_cross': int(sc.checked()['crossing'])}
 
 
-def sheets(out, px=2400, dressed=False):
+def sheets(out, px=SHEET_PX, dressed=False):
     """[path]: the whole from each of VIEWS and each region of CLOSE from its own, a PNG each in `out`, `px` a side."""
     import numpy as np
     _body, names, frames, _pos = _figure(False)
     tris = [t for part in whole(dressed=dressed).values() for t in part]
     corners = np.vstack([t for t, _c in tris])
     low, high = corners.min(axis=0), corners.max(axis=0)
-    shots = [('whole from ' + name, 0.5 * (low + high), 0.52 * float((high - low).max()), yaw, pitch)
+    shots = [('whole from ' + name, 0.5 * (low + high), WHOLE_HALF * float((high - low).max()), yaw, pitch)
              for name, yaw, pitch in VIEWS]
     for region, ((a, b), half, views) in CLOSE.items():
         centre = 0.5 * (frames[names.index(a)][1] + frames[names.index(b)][1])
@@ -341,7 +350,7 @@ def sheets(out, px=2400, dressed=False):
     os.makedirs(out, exist_ok=True)
     paths = []
     for title, centre, half, yaw, pitch in shots:
-        near = [(t, c) for t, c in tris if np.abs(t.mean(axis=0) - centre).max() < 1.6 * half]
+        near = [(t, c) for t, c in tris if np.abs(t.mean(axis=0) - centre).max() < CLOSE_BY * half]
         path = os.path.join(out, title.replace(' ', '_') + '.png')
         m.draw(near, yaw=yaw, pitch=pitch, px=px, half=half, centre=tuple(centre)).save(path)
         paths.append(path)

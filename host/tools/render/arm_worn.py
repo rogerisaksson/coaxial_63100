@@ -29,6 +29,8 @@ from tools.render import mounting as m  # noqa: E402
 
 #: The likeness's part the tee's sleeve is.
 SLEEVE = 'like_left_upper_arm'
+#: How many corners a tube is drawn with.
+TUBE_N = 40
 
 
 @functools.lru_cache(maxsize=8)
@@ -86,6 +88,7 @@ def _placing_cached(robot, like):
     way = 1.0 if xs[names.index('gear')][0] > sum(x for x, _h in xs) / len(xs) else -1.0
     mid = 0.5 * (min(way * x - h for x, h in xs) + max(way * x + h for x, h in xs))
     _p, _s, hand = laid(False, (), {'left_elbow': 90.0})
+    # known(form: a point down the forearm, m)
     swept = km.turn([(np.array([[0.0, -0.2, 0.0]] * 3), (0, 0, 0))], 90.0)[0][0][0, 2]
     bend = 1.0 if (hand[2] > 0.0) == (swept > 0.0) else -1.0
     return np.diag([way, 1.0, bend]), np.array([mid, 0.0, 0.0]), bend
@@ -102,7 +105,8 @@ def placing():
 
 @functools.lru_cache(maxsize=16)
 def _arm_cached(robot, like, flex, roll, turn):
-    """Cached `{name: tuple(tris)}` of the arm at `(flex, roll, turn)`."""
+    """Cached `{name: tuple(tris)}` of the arm at `(flex, roll, turn)`: known(form: the carbon collar round
+    the forearm's tube's end at the wrist, m)."""
     import numpy as np
     from tools.render import shoulder_mount as sm, shoulder_rolled as sr
     _ = (robot, like)
@@ -116,10 +120,10 @@ def _arm_cached(robot, like, flex, roll, turn):
     over = em._laid()[12]
     face_t, face_s = over + em.ARM_SADDLE_M + em.ARM_SEAT_M, -(over + em.ROTOR_AIR + em.ROTOR_M + em.ARM_SEAT_M)
     top, at = float(shoulder[1]) - sr.laid()['down'] - em.ARM_FLANGE_M, (float(shift[0] * turn_p[0, 0]), 0.0)
-    collar = m.prism(m.circle(arm_out + 0.0022, 40, at), float(wrist[1]) + 0.002, float(wrist[1]) + 0.014, em.CARBON)
-    forearm = m.prism(m.circle(arm_out, 40, at), float(wrist[1]) + 0.004, face_s - em.ARM_FLANGE_M, em.CARBON) + collar
+    collar = m.prism(m.circle(arm_out + 0.0022, TUBE_N, at), float(wrist[1]) + 0.002, float(wrist[1]) + 0.014, em.CARBON)
+    forearm = m.prism(m.circle(arm_out, TUBE_N, at), float(wrist[1]) + 0.004, face_s - em.ARM_FLANGE_M, em.CARBON) + collar
     out = {'elbow': placed(parts), 'hose': placed(cables),
-           'upper arm tube': m.prism(m.circle(arm_in, 40, at), face_t + em.ARM_FLANGE_M, top, em.CARBON),
+           'upper arm tube': m.prism(m.circle(arm_in, TUBE_N, at), face_t + em.ARM_FLANGE_M, top, em.CARBON),
            'forearm tube': km.turn(forearm, bend * flex)}
     if turn:
         rx = km.rx(-turn)
@@ -201,6 +205,7 @@ def dressed(flex=0.0):
 
 
 def main(argv=None):
+    """The arm's sheet, its guards on and in its tee: known(form: its views, deg)."""
     parser = argparse.ArgumentParser(description=(__doc__ or '').splitlines()[0])
     parser.add_argument('out')
     args = parser.parse_args(argv)

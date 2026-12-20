@@ -60,6 +60,8 @@ OFF_M = 1e-9
 WORKER_B = 2.0e9
 #: The most the weighing process itself holds, bytes: the whole stood in place, 1.88 GB at its peak measured.
 MAIN_B = 4.0e9
+#: The bytes of a GiB.
+GIB = 2 ** 30
 #: The carbon a print is bonded to, by its part's name in a sketch: the limbs' bones - tubes, and their ends as
 #: the joints' sketches draw them again -, the foot's plate. The spine's tube is not told to be bonded on; a pin
 #: turning in its bushings, a yoke cut from a sheet are carbon as well, and no bond.
@@ -245,11 +247,11 @@ def laid(jobs=None):
     if astray:
         raise MachineError('pieces off the whole as drawn, m: %s' % astray)
     glued = bonded(rows)
-    roomy = background.roomy(WORKER_B / 2 ** 30)        # a worker draws pieces as CAD solids: WORKER_B each
+    roomy = background.roomy(WORKER_B / GIB)             # a worker draws pieces as CAD solids: WORKER_B each
     with concurrent.futures.ProcessPoolExecutor(max_workers=min(len(rows), jobs or max(1, min(background.cores(), roomy))),
                                                 mp_context=multiprocessing.get_context('spawn'),
                                                 initializer=background.guarded,      # each its own guard: one deep in a
-                                                initargs=(2.0 * WORKER_B / 2 ** 30,)) as pool:  # CAD call hears no parent
+                                                initargs=(2.0 * WORKER_B / GIB,)) as pool:  # CAD call hears no parent
         out = dict(pool.map(_row, sorted(rows, key=lambda row: -len(row[3]))))
     return {name: dict(row, bonded=glued[name]) for name, row in out.items()}
 
@@ -285,7 +287,7 @@ if __name__ == '__main__':
     from tools.dev import background
     if '--write' not in sys.argv[1:]:
         sys.exit(__doc__)
-    background.guarded(MAIN_B / 2 ** 30)
+    background.guarded(MAIN_B / GIB)
     page = text()
     os.makedirs(os.path.dirname(path()), exist_ok=True)
     written(path(), page)

@@ -32,6 +32,22 @@ DEEP_M, NECK_X = 0.018, 0.052
 #: The least an arch's leg is wide across the chest where the trunk's levers' eyes narrow it, m: a leg's thickness.
 LEG_M = 0.014
 _FOOT: dict = {}
+#: The two legs' ends along y, m, the upper's and the lower's, 13 mm thick: all solid the mount alone carries its loads
+#: x1.40 (`topo.whole`) at 808 g - 19 and 22 mm thick it carried them x1.80 at 896 g, 11 mm x1.25 at 785 g with 0.4 cm2
+#: hung, 9 mm x1.16; its legs' flare toward the drive is what bears (0.015 -> 0.008: x1.15); with the drive's housing
+#: mounted in its collar x1.79.
+TOP_Y0, TOP_Y1, BOT_Y0, BOT_Y1 = 0.280, 0.293, 0.140, 0.153
+#: The bore's play round the motor and the saddle's round the spine's tube, m; the legs' inner face, x m.
+BORE_FIT_M, SPINE_FIT_M, LEG_X = 0.0002, 0.0006, 0.008
+#: The bells' outside round the drive, and the collar's and the legs' inner ends, z m.
+BELL_R, COLLAR_Z, BELL_Z = 0.0685, 0.1068, 0.1008
+#: The steepest the saddle's bore hangs over the bed, deg off upright; the legs' rise toward the drive for a length up.
+HANG_DEG, LEG_RISE = 38.0, 0.90
+#: A chamfer on a leg's end at the spine and on its end at the bed, m; a corner's round, and the most of an edge it takes.
+END_EDGE_M, BED_EDGE_M, CORNER_M, CORNER_SHARE = 0.0015, 0.0011, 0.0045, 0.42
+#: What is held and loaded in the voxels: how far past the band's wall the collar is kept and how deep under the bed's
+#: face, how far round the spine's tube the saddle is held, from and to along y and up to z, mm.
+KEPT_MM, KEPT_DEEP_MM, HELD_MM, HELD_Y0, HELD_Y1, HELD_Z = 13.5, 15.0, 32.0, 138.0, 294.0, 34.0
 
 
 def _block():
@@ -66,46 +82,44 @@ def foot():
 @functools.lru_cache(maxsize=None)
 def pectoral():
     """[(tri, colour)]: the left pectoral mount in `torso` m (bed flat at `z = z_top`) as CAD solids
-    (`primitives`) - its collar extruded, its two bells revolved, its two arches lofted through their rings."""
+    (`primitives`) - its collar extruded, its two bells revolved, its two arches lofted through their rings. known(form: the
+    collar's and the bells' outlines round the drive and the legs' rings, m and deg)"""
     import math
     import numpy as np
     from tools.render import neck_laid as nl
     pec, st, lay_n = sr.pectoral(), sr.stack(), nl.laid()
     (cx, cy), z_top = pec['xy'], pec['band'][1]
     can, (_sy, sp_z, sp_r) = st['motor'][0], lay_n['seat']
-    r_in, x_min = can + 0.0002, 0.008
-    # the two legs 13 mm thick: all solid the mount alone carries its loads x1.40 (`topo.whole`) at 808 g - 19 and
-    # 22 mm thick it carried them x1.80 at 896 g, 11 mm x1.25 at 785 g with 0.4 cm2 hung, 9 mm x1.16; its legs' flare
-    # toward the drive is what bears (0.015 -> 0.008: x1.15); with the drive's housing mounted in its collar x1.79
-    y_top0, y_top1, y_bot0, y_bot1 = 0.280, 0.293, 0.140, 0.153
+    r_in, x_min = can + BORE_FIT_M, LEG_X
+    y_top0, y_top1, y_bot0, y_bot1 = TOP_Y0, TOP_Y1, BOT_Y0, BOT_Y1
     th0, th1 = math.radians(62.0), math.radians(365.0)
     ang_hi = np.linspace(math.radians(268.0), th1, 17)
     ang_up = np.linspace(th0, math.radians(102.0), 12)
-    arc_out = ([(cx + 0.0685 * math.cos(a), cy + 0.0685 * math.sin(a)) for a in ang_up]
+    arc_out = ([(cx + BELL_R * math.cos(a), cy + BELL_R * math.sin(a)) for a in ang_up]
                + [(0.058, y_top1), (x_min, y_top1), (x_min, y_top0)]
                + [(cx + 0.056 * math.cos(a), cy + 0.056 * math.sin(a))
                   for a in np.linspace(math.radians(144.0), math.radians(216.0), 17)]
                + [(x_min, y_bot1), (x_min, y_bot0), (0.058, y_bot0)]
-               + [(cx + 0.0685 * math.cos(a), cy + 0.0685 * math.sin(a)) for a in ang_hi])
+               + [(cx + BELL_R * math.cos(a), cy + BELL_R * math.sin(a)) for a in ang_hi])
     arc_in = [(cx + r_in * math.cos(a), cy + r_in * math.sin(a)) for a in np.linspace(th1, th0, 49)]
     rim = csg.filleted2d(arc_out + arc_in, r=0.003)
-    collar = [(t, em.FRAME) for t in primitives.shaped(rim, (), 0.1068, z_top, 2, 0.0014, 0.0011)]
+    collar = [(t, em.FRAME) for t in primitives.shaped(rim, (), COLLAR_Z, z_top, 2, 0.0014, 0.0011)]
 
     # Thick 12 mm axisymmetric conical bells (bed-level chamfer kept crisp <=37 deg; top corners rounded).
-    top_rz = list(csg.filleted2d([(0.0685, 0.062), (0.0580, 0.0235), (0.0566, 0.022), (0.0474, 0.022),
+    top_rz = list(csg.filleted2d([(BELL_R, 0.062), (0.0580, 0.0235), (0.0566, 0.022), (0.0474, 0.022),
                                   (0.0460, 0.0235), (0.0565, 0.062)], r=0.0015))[1:-1]
     block = _block()
     if block is not None:                                # a block's bells end at the foot's face: behind it turn the
         z_c = max(block[0], 0.062)                       # trunk's drives' cranks
-        r_c = 0.0565 - (z_c - 0.062) / (0.1008 - 0.062) * (0.0565 - r_in)
-        top_rz = [(0.0685, z_c + 0.0015), (0.0670, z_c), (r_c + 0.0015, z_c), (r_c, z_c + 0.0015)]
-    rz = [(r_in, z_top - 0.0016), (r_in + 0.0012, z_top), (0.0673, z_top), (0.0685, z_top - 0.0016)] + top_rz + [(r_in, 0.1008)]
+        r_c = 0.0565 - (z_c - 0.062) / (BELL_Z - 0.062) * (0.0565 - r_in)
+        top_rz = [(BELL_R, z_c + 0.0015), (0.0670, z_c), (r_c + 0.0015, z_c), (r_c, z_c + 0.0015)]
+    rz = [(r_in, z_top - 0.0016), (r_in + 0.0012, z_top), (0.0673, z_top), (BELL_R, z_top - 0.0016)] + top_rz + [(r_in, BELL_Z)]
     bell_top, bell_bot = ([(t, em.FRAME) for t in primitives.revolved(rz, math.radians(span), math.radians(start), 2,
                                                                        (cx, cy), 0.0015)]
                           for span, start in ((39.0, 62.0), (90.0, 270.0)))
 
-    r_sp = sp_r + 0.0006
-    ang = math.radians(38.0)
+    r_sp = sp_r + SPINE_FIT_M
+    ang = math.radians(HANG_DEG)
     sin38, cos38, tan38 = math.sin(ang), math.cos(ang), math.tan(ang)
     z_t, x_t = sp_z - r_sp * sin38, r_sp * cos38
 
@@ -116,8 +130,8 @@ def pectoral():
             return max(x_min, math.sqrt(max(0.0, r_sp * r_sp - (z - sp_z) ** 2)))
         return max(x_min, x_t - (z_t - z) * tan38)
 
-    def _rect(x0, x1, y0, y1, z, r=0.0045):
-        r = min(r, 0.42 * (x1 - x0), 0.42 * (y1 - y0))
+    def _rect(x0, x1, y0, y1, z, r=CORNER_M):
+        r = min(r, CORNER_SHARE * (x1 - x0), CORNER_SHARE * (y1 - y0))
         pts = [(x1 - r + r * math.cos(a), y0 + r + r * math.sin(a), z) for a in np.linspace(-0.5 * math.pi, 0.0, 4)]
         pts += [(x1 - r + r * math.cos(a), y1 - r + r * math.sin(a), z) for a in np.linspace(0.0, 0.5 * math.pi, 4)]
         pts += [(x0 + r + r * math.cos(a), y1 - r + r * math.sin(a), z) for a in np.linspace(0.5 * math.pi, math.pi, 4)]
@@ -125,18 +139,18 @@ def pectoral():
         return pts
 
     z_aft = z_t - (x_t - x_min) / tan38
-    zs = np.concatenate([[z_aft, z_aft + 0.0020], np.linspace(z_aft + 0.0036, 0.1068, 16),
+    zs = np.concatenate([[z_aft, z_aft + 0.0020], np.linspace(z_aft + 0.0036, COLLAR_Z, 16),
                          [z_top - 0.00145, z_top]])
     y_mid = 0.218
-    y_top_sp = max(y_mid, y_top0 - 0.90 * (0.0595 - sp_z))
-    y_bot_sp = min(y_mid, y_bot1 + 0.90 * (0.0595 - sp_z))
+    y_top_sp = max(y_mid, y_top0 - LEG_RISE * (0.0595 - sp_z))
+    y_bot_sp = min(y_mid, y_bot1 + LEG_RISE * (0.0595 - sp_z))
     aft_top = 0.208
     if block is not None:                                # the saddle over the spine's foot, no lower behind it; the
         y_top_sp = aft_top = max(y_top_sp, block[1])    # lower arch from its foot's face on
         zs = np.array(sorted(set(zs.tolist()) | {block[0], block[0] + 0.0020}))
     top_rings, bot_rings = [], []
     for z in zs:
-        ch = 0.0015 if abs(z - z_aft) < 1e-6 else (0.0011 if abs(z - z_top) < 1e-6 else 0.0)
+        ch = END_EDGE_M if abs(z - z_aft) < 1e-6 else (BED_EDGE_M if abs(z - z_top) < 1e-6 else 0.0)
         x0 = (_x_bore(z) if z < sp_z + r_sp else x_min) + ch
         t_x = 0.5 * (1.0 - math.cos(math.pi * float(np.clip((z - sp_z) / (0.095 - sp_z), 0.0, 1.0))))
         x1 = max(0.048 + 0.015 * t_x, x0 + 0.014) - ch
@@ -157,7 +171,7 @@ def pectoral():
                 y1_b = min(y1_b, cy - pec['guard'][2] - AIR_M)       # deeper toward its foot, inside the levers
                 share = (far - z) / (far - block[0])    # 1 at the foot, none where the guard ends: no step in it
                 y0_b, x1 = y_bot0 - DEEP_M * share, min(x1, NECK_X + (x1 - NECK_X) * (1.0 - min(2.0 * share, 1.0)))
-            low = 0.0015 if abs(z - block[0]) < 1e-9 else ch
+            low = END_EDGE_M if abs(z - block[0]) < 1e-9 else ch
             bot_rings.append(_rect(x0 + low - ch, x1 - low + ch, y0_b + low, y1_b - low, float(z)))
             if abs(z - block[0]) < 1e-9:
                 _FOOT['face'] = (x0, x1, y0_b, y1_b, float(z))
@@ -179,8 +193,8 @@ def _room(up=UP):
     sp_z, sp_r = 1e3 * lay_n[1], 1e3 * lay_n[2]
     can_mm, z_top = 1e3 * st['motor'][0], 1e3 * pec['band'][1]
     r_pec, r_sp = np.hypot(x - cx, y - cy), np.hypot(x, z - sp_z)
-    band = room & (r_pec <= can_mm + BAND_MM + 13.5) & (z >= z_top - 15.0)
-    held = room & (r_sp <= sp_r + 32.0) & (y >= 138.0) & (y <= 294.0) & (z <= 34.0)
+    band = room & (r_pec <= can_mm + BAND_MM + KEPT_MM) & (z >= z_top - KEPT_DEEP_MM)
+    held = room & (r_sp <= sp_r + HELD_MM) & (y >= HELD_Y0) & (y <= HELD_Y1) & (z <= HELD_Z)
     block = _block()
     if block is not None:                                # held on the spine over its foot and by the foot's face
         x0, x1, y0, y1, _z = (1e3 * v for v in foot() or (0.0,) * 5)
@@ -206,7 +220,7 @@ def case(share=SHARE, up=UP):
     pec = sr.pectoral()
     _ld, own, _push, rod_f = sr.carried()
     cx, cy = 1e3 * pec['xy'][0], 1e3 * pec['xy'][1]
-    z_band = 0.5e3 * (pec['band'][0] + pec['band'][1])
+    z_band = 0.5e3 * (pec['band'][0] + pec['band'][1])       # known(the middle of the two, m to mm)
     z_crank = 1e3 * sr.Z_CRANK
 
     def load(force, moment, about_torso):
@@ -247,6 +261,7 @@ def told(log=None, share=SHARE, up=UP):
 
 
 def main(argv=None):
+    """The mount told and drawn: known(form: the sheet's tiles, px, its views, deg and m, and its inks)."""
     from PIL import Image, ImageDraw
     from tools.render import mounting as m, shoulder_mount as sm
     out = (sys.argv[1:] if argv is None else argv)[:1]

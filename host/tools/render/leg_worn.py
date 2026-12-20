@@ -31,6 +31,10 @@ from tools.render import mounting as m  # noqa: E402
 #: regular fit, not a slim one - and its push eased over EASE rows and bearings about; what it covers sampled STEP_M
 #: apart, a strut stood that off a part.
 ROW_M, BEARINGS, FINE_M, GAP_M, EASE, STEP_M = 0.005, 72, 0.004, 0.008, 8, 0.002
+#: How far out from its frame's y a torso's parts count for its guards, and how far to either side, m.
+CHEST_R, CHEST_X = 0.195, 0.098
+#: A sheet's view, px.
+TILE_PX = 600
 #: The jeans' legs as the page's likeness cuts them (`plated.BLENDS`).
 JEANS = ('like_left_thigh', 'like_left_shank')
 #: The leg's cables (`knee_hose`), and the parts each runs into - its channel's - never through, and what runs in
@@ -83,6 +87,7 @@ def jeans(flex=0.0):
     shin, deg = np.unique(index[owner == names.index(JEANS[1])]), flex
     if flex:                                             # the page's sign for the knee's bend, told by the shin's way
         ahead = posed(flex)[shin, 2].mean() - posed(0.0)[shin, 2].mean()
+        # known(form: a point down the shin, m)
         sketch = km.turn([(np.array([[0.0, -0.3, 0.0]] * 3), (0, 0, 0))], flex)[0][0][0, 2]
         deg = flex if (ahead > 0.0) == (sketch > 0.0) else -flex
     at = posed(deg)
@@ -124,9 +129,9 @@ def worn(parts, lifts, tubes, swept=None):
         at, corners, moving = pts - up, body[seg], (swept or {}).get(seg)
         near = np.vstack([at, km._points(moving, STEP_M) - up]) if moving else at
         low, high = float(corners[:, 1].min()) - plated.DRUM_M, float(corners[:, 1].max()) + plated.DRUM_M
-        reach = 0.195 if seg == 'torso' else NEAR_M
+        reach = CHEST_R if seg == 'torso' else NEAR_M
         by = near[(near[:, 1] > low) & (near[:, 1] < high) & (np.hypot(near[:, 0], near[:, 2]) < reach)
-                  & ((np.abs(near[:, 0]) <= 0.098) if seg == 'torso' else True)]
+                  & ((np.abs(near[:, 0]) <= CHEST_X) if seg == 'torso' else True)]
         # Each part told in the half-cells about its own too: a guard's face, read between its cells' middles, keeps its
         # air off a part as thin as a hose wherever between them it stands without smearing inboard clips across ahead.
         by = np.vstack([by @ t.T + (0.0, dy, 0.0) for t in turns for dy in (-0.5 * gd.ROW_M, 0.0, 0.5 * gd.ROW_M)])
@@ -310,8 +315,9 @@ def counted(bare, cloth):
             'guards x guards': sum(clips.crossed(a, b) for i, a in enumerate(guards) for b in guards[i + 1:])}
 
 
-def sheet(path, title, rows, px=600):
-    """Lay the views `rows` [[(name, tris, yaw, pitch)]] - each row framed on its own - under `title`, at `path`."""
+def sheet(path, title, rows, px=TILE_PX):
+    """Lay the views `rows` [[(name, tris, yaw, pitch)]] - each row framed on its own - under `title`, at `path`:
+    known(form: the sheet's lines, px, and its inks)."""
     from PIL import Image, ImageDraw
     out = Image.new('RGB', (4 * px, len(rows) * (px + 30) + 30), (18, 18, 18))
     pen = ImageDraw.Draw(out)
@@ -325,6 +331,7 @@ def sheet(path, title, rows, px=600):
 
 
 def main(argv=None):
+    """The leg's sheet, its guards on and in its jeans: known(form: its views, deg)."""
     parser = argparse.ArgumentParser(description=(__doc__ or '').splitlines()[0])
     parser.add_argument('out')
     args = parser.parse_args(argv)

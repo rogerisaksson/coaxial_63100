@@ -307,7 +307,8 @@ def bossed(c, joined):
 
 def plate(h=4.0):
     """A plate to try the ribs on: a room 96 x 12 x 48 mm lying on its bed, held by its one end's face, its other
-    end pushed sideways across the bed and, apart, twisted about its length."""
+    end pushed sideways across the bed and, apart, twisted about its length: known(form: that trial's room, mm, its
+    push, N, its twist, N mm, and its share)."""
     import numpy as np
     room = np.ones((int(96 / h), int(12 / h), int(48 / h)), bool)
     held, patch = np.zeros_like(room), np.zeros_like(room)

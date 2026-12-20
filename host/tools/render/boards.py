@@ -39,6 +39,8 @@ BASE_M, PAD_M, FIN_M, FIN_PITCH, RIM_M, CUT_M = 0.0015, 0.0005, 0.001, 0.003, 0.
 ALUMINIUM = (168, 172, 178)
 #: The heatsink's cell, m: its fins' thickness and their pitch whole cells.
 CELL_M = 0.001
+#: How far apart the parts under it are sampled, cells: none is missed. The environment's word for the board's folder.
+APART, FOLDER = 0.7, 'COAXIAL_BOARDS'
 #: The room round the board's rim its bus's leads take on their way to its terminals, m: what a cage or a cover
 #: round it keeps.
 LEAD_M = 0.003
@@ -63,7 +65,7 @@ def found(root=None):
     """The board's OBJ: COAXIAL_BOARDS's, else under boards/ beside the repo `root` (the tree's unless told) or the
     checkout a worktree of it stands in, BESIDE folders up at the most; None with none."""
     from coaxial.graphics import wavefront
-    said = os.environ.get('COAXIAL_BOARDS')
+    said = os.environ.get(FOLDER)
     folders = [said] if said is not None else [os.path.join(b, 'boards') for b in wavefront.roots(root, BESIDE)]
     return next((got[0] for got in (sorted(glob.glob(os.path.join(f, '*63100*.obj'))) for f in folders) if got), None)
 
@@ -164,7 +166,7 @@ def _sink(slot):
     hole = float(np.hypot(*c[shaded[lam][1].reshape(-1)][:, 1:].T).min())
     near = min(float((p[:, 1:] @ toward).min()) for p in phases) - CUT_M
     width = min(SINK_M[0], near - hole - CUT_M)          # between the hole and the terminals, no wider than laid
-    p = km._points([(c[t], 0) for i, (_rgb, tris) in enumerate(shaded) if i != lam for t in tris], 0.7 * CELL_M)
+    p = km._points([(c[t], 0) for i, (_rgb, tris) in enumerate(shaded) if i != lam for t in tris], APART * CELL_M)
     p = p[p[:, 0] > top + 1e-4]
     n = int(round((c[:, 1].max() - c[:, 1].min()) / CELL_M)) + 3
     grid = np.zeros((n, n))

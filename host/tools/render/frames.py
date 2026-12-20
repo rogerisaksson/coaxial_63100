@@ -24,6 +24,8 @@ if __package__ in (None, ''):
 HOT_FROM, WORST = 1.0 / 3.0, 8
 #: A frame this long or longer is a hitch a viewer sees, ms.
 HITCH_MS = (50.0, 100.0)
+#: The percentiles a tail is told at.
+TOLD_AT = (50, 90, 99)
 
 
 def measured(page_name, frames, width=150, height=44):
@@ -50,7 +52,7 @@ def measured(page_name, frames, width=150, height=44):
 def _tails(x):
     """`x`'s median, 90th and 99th percentiles and its most, one line."""
     import numpy as np
-    marks = ' '.join('p%g %.1f' % (q, v) for q, v in zip((50, 90, 99), np.percentile(x, (50, 90, 99))))
+    marks = ' '.join('p%g %.1f' % (q, v) for q, v in zip(TOLD_AT, np.percentile(x, TOLD_AT)))
     return '%s max %.1f' % (marks, float(x.max()))
 
 

@@ -106,7 +106,7 @@ def filled(drawing, way, h, fine=3):
 def printed(x):
     """(the printed densities, what `_back` needs) of `x` [layer, across, deep], layer 0 on the bed."""
     import numpy as np
-    q = SHARP + math.log(9.0) / math.log(HALF)
+    q = SHARP + math.log(9.0) / math.log(HALF)           # known(Langelaar's layer filter, a voxel's nine under it)
     out, keep = np.empty_like(x), []
     out[0] = x[0]
     for k in range(1, len(x)):
@@ -422,7 +422,7 @@ def shaped(c, log=None, fresh=False):
 
 def trial(h=4.0):
     """A bracket to try the method on: a room 48 x 32 x 24 mm on its bed, held by its one end's face, a push down
-    its other end's top edge."""
+    its other end's top edge: known(form: that trial's room, mm, its push, N, where it bears, mm, and its share)."""
     import numpy as np
     room = np.ones((int(48 / h), int(32 / h), int(24 / h)), bool)
     held, patch = np.zeros_like(room), np.zeros_like(room)

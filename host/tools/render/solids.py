@@ -28,6 +28,8 @@ VOXEL_M, MARKS = 0.0006, 3.0
 #: The pieces held to hang nothing over their beds - every printed piece of the leg, trunk and upper body - and what of an
 #: overhang is the cells' own noise on a face that slopes or steps by less than a cell, cm2.
 STANDING, NOISE_CM2 = tuple(p[0] for p in prints.PIECES), 0.5
+#: The cosine past which a low face looks straight down: it lies on the bed.
+FLAT = 0.95
 TRUNK = tuple(p[0] for p in prints.trunk())
 UPPER = tuple(p[0] for p in prints.upper())
 
@@ -86,7 +88,7 @@ def printable(tris_mm, bed_mm=0.25, max_deg=45.0):
     n = np.zeros_like(cr)
     n[valid] = sign * cr[valid] / (2.0 * area[valid, None])
     ymid, ymax = t[:, :, 1].mean(axis=1), t[:, :, 1].max(axis=1)
-    bed_cm2 = float(area[valid & (ymax <= bed_mm) & (n[:, 1] < -0.95)].sum()) / 100.0
+    bed_cm2 = float(area[valid & (ymax <= bed_mm) & (n[:, 1] < -FLAT)].sum()) / 100.0
     above = valid & (ymid > bed_mm)
     alpha = np.degrees(np.arcsin(np.clip(-n[:, 1], 0.0, 1.0)))
     over_cm2 = float(area[above & (alpha > max_deg)].sum()) / 100.0

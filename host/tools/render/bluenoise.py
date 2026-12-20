@@ -36,6 +36,8 @@ SIZE = 64
 SIGMA = 1.9
 SEED = 7
 START = SIZE * SIZE // 10
+#: The most moves the first dots take to lie evenly.
+MOVES_MOST = 4000
 OUT = os.path.join(HOST, 'coaxial', 'graphics', 'bluenoise64.bin')
 
 
@@ -53,7 +55,7 @@ def ranks(n=SIZE, sigma=SIGMA, seed=SEED):
     rng = np.random.default_rng(seed)
     mask = np.zeros((n, n), dtype=bool)
     mask.flat[rng.choice(n * n, START, replace=False)] = True
-    for _ in range(4000):
+    for _ in range(MOVES_MOST):
         cluster = np.argmax(np.where(mask, energy(mask), -np.inf))
         mask.flat[cluster] = False
         void = np.argmin(np.where(mask, np.inf, energy(mask)))

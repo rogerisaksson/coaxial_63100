@@ -183,6 +183,7 @@ def laminated(h=1.0):
         z0, z1 = min(s[0] for s in sheets), max(s[1] for s in sheets)
         axes = (np.arange(-wide, wide, 1e-3 * h), np.arange(-RING_R, max(_top(a, b) for a, b, _f in sheets), 1e-3 * h),
                 np.arange(z0, z1 - 1e-9, 1e-3 * h))
+        # known(a voxel's middle, half its side, mm to m)
         x, y, z = (1e3 * (v + 0.5e-3 * h) for v in np.meshgrid(*axes, indexing='ij'))
         room, foot = np.zeros(x.shape, bool), np.zeros(x.shape, bool)
         for a, b, flare in sheets:
@@ -191,6 +192,7 @@ def laminated(h=1.0):
             foot |= band & (y >= 1e3 * _top(a, b) - 2.0)
         room &= np.hypot(x, y) >= 1e3 * BORE_R
         bore, held = room & (np.hypot(x, y) <= 1e3 * BORE_R + 1.5), room & foot
+        # known(the stack's middle, half its two faces' sum, m to mm)
         at = np.array((0.0, 0.0, 0.5e3 * (z0 + z1))) - 1e3 * np.array([v[0] for v in axes])
         case = topo.case('trunk ' + name, room, held | bore, held, [[(bore, got[name], np.zeros(3), at)] for got in loads],
                          h, 1.0)
@@ -231,6 +233,7 @@ def main():
             grams += 1e3 * area * (z1 - z0) * density
             y, w = _narrowest(flare)
             print('%s sheet z %+5.1f..%+5.1f mm: narrowest %4.1f mm across at %4.1f mm, top %4.1f mm' % (
+                # known(both halves, m to mm)
                 name, 1e3 * z0, 1e3 * z1, 2e3 * w, 1e3 * y, 1e3 * _top(z0, z1)))
         print('%s: %.0f g of carbon' % (name, grams))
     for check, margin in held().items():

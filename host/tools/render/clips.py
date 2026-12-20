@@ -14,6 +14,8 @@ import numpy as np
 CELL_M, PART = 0.006, 1e-6
 #: The pairs tried at once.
 AT_ONCE = 200_000
+#: A segment's lean on its triangle's plane, m^3, under which it runs along the plane: no crossing.
+ALONG_M3 = 1e-18
 
 
 def _cells(lo_m, hi_m):
@@ -54,7 +56,7 @@ def _pierced(p, q, v0, v1, v2):
     d, e1, e2 = q - p, v1 - v0, v2 - v0
     h = np.cross(d, e2)
     a = np.einsum('ij,ij->i', e1, h)
-    ok = np.abs(a) > 1e-18
+    ok = np.abs(a) > ALONG_M3
     f = np.where(ok, 1.0 / np.where(ok, a, 1.0), 0.0)
     s = p - v0
     u = f * np.einsum('ij,ij->i', s, h)

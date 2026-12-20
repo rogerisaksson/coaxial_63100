@@ -24,6 +24,8 @@ import sys
 if __package__ in (None, ''):
     sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 
+from tools.cores import ROBOT_VAR  # noqa: E402
+
 #: The cases shaped: {name: the expression that makes it, the sketches' modules by their own names}.
 CASES = {
     'trial': 'topo.trial()',
@@ -119,7 +121,7 @@ def main(argv=None):
         return 0
     os.makedirs(args.out, exist_ok=True)
     work, results, failed = jobs(args.asked, os.path.abspath(args.out)), {}, 0
-    print('%d jobs on the relay, %s' % (len(work), os.environ.get('COAXIAL_ROBOT', 'the default build')), flush=True)
+    print('%d jobs on the relay, %s' % (len(work), os.environ.get(ROBOT_VAR, 'the default build')), flush=True)
     for job, output, code, seconds in focus.relay(work, args.batons):
         told = _told(output)
         results[job.name] = dict(told, seconds=round(seconds, 1), code=code)

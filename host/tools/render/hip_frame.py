@@ -36,6 +36,21 @@ STEEL = (200, 204, 212)
 CAP, SLIT = 1.5, math.radians(130.0)
 #: A root's round, m; the crown's back edge and the cheeks' front ends, z m.
 ROOT_M, CROWN_AFT, CHEEK_FORE = 0.004, -0.045, -0.005
+#: A picked corner's round, m, the straightest corner rounded, deg, and the share of the shorter edge a round takes.
+CORNER_M, STRAIGHT_DEG, EDGE_SHARE = 0.002, 172.0, 0.35
+#: How far a mark stands off its face and a screw's end off its steel, m; how deep steel is let into a face and how
+#: far inside the face's edge it ends, m.
+SKIN_M, MARK_M, LET_M, INSIDE_M = 0.0002, 0.0003, 0.002, 0.002
+#: A loft's edge on its bed: in by and up by; its top's, down by, and a fin's chamfer, m; an extruded frame's chamfer
+#: and its rise for a length in.
+EDGE_IN_M, EDGE_UP_M, TOP_M, FIN_EDGE_M, FRAME_EDGE_M, STEEP = 0.0011, 0.00143, 0.0013, 0.0009, 0.0012, 1.3
+#: The rise of the yoke's collar and of the saddle's shoulders for a length out: just under 45 degrees off the bed.
+COLLAR_RISE, SADDLE_RISE = 0.95, 0.96
+#: The glue's room round a tube in its collar, m; the air the drive's housing and its output ring are drawn with in the
+#: head, and the least between the skirt and the still housing, m.
+BOND_M, HEAD_AIR_M, SPLIT_M = 0.0002, 0.0005, 0.0025
+#: How many corners a drum's bore and a tube are drawn with.
+ROUND_N, TUBE_N = 48, 40
 
 
 def _cut_collar(inner, outer, ys, cx, face):
@@ -122,12 +137,13 @@ def _sunk(spots, face, way, axis, head, kind='torx'):
     of it, each at its spot (the two other coordinates, in order): a head (`head`: its radius, its height) with its
     Torx socket; a 'nut', six-sided, the screw's end in it; or a 'barrel' - a cross dowel's end, slotted."""
     import numpy as np
-    out, skin = [], face + way * 0.0003
+    out, skin = [], face + way * MARK_M
     for at in spots:
         out += m.prism(m.circle(head[0], 6 if kind == 'nut' else 16, at), face - way * head[1], skin, em.BOLT, axis)
         tip = {'torx': m._socket('torx', 0.5 * head[0]), 'nut': m.circle(0.5 * head[0], 12),
+               # known(form: a cross dowel's slot, shares of its radius)
                'barrel': np.array([(-0.8, -0.12), (0.8, -0.12), (0.8, 0.12), (-0.8, 0.12)]) * head[0]}[kind] + at
-        out += m.prism(tip, skin, skin + way * 0.0002, STEEL if kind == 'nut' else em.VOID, axis)
+        out += m.prism(tip, skin, skin + way * SKIN_M, STEEL if kind == 'nut' else em.VOID, axis)
     return out
 
 
@@ -136,7 +152,7 @@ def _screwed(spots, face, way, axis, kind='torx', plate=None):
     on steel let flush into the face: a strap `hip_laid.STRAP_M` wide from the first to the last, or a `plate` -
     the face's own outline, drawn 2 mm inside its edge."""
     import numpy as np
-    (_preload, r, tall), a, b = kl.SCREWS[hl.JOINT], face - way * 0.002, face + way * 0.0002
+    (_preload, r, tall), a, b = kl.SCREWS[hl.JOINT], face - way * LET_M, face + way * SKIN_M
     if plate is None:
         p, half = np.asarray(spots, float), 0.5 * hl.STRAP_M
         v = np.array([p[0][1] - p[-1][1], p[-1][0] - p[0][0]]) * half / float(np.linalg.norm(p[-1] - p[0]))
@@ -148,8 +164,8 @@ def _screwed(spots, face, way, axis, kind='torx', plate=None):
         n = (np.c_[t1[:, 1], -t1[:, 0]] / np.linalg.norm(t1, axis=1, keepdims=True)
              + np.c_[t2[:, 1], -t2[:, 0]] / np.linalg.norm(t2, axis=1, keepdims=True))
         turn = np.sign(np.sum(edge[:, 0] * np.roll(edge[:, 1], -1) - np.roll(edge[:, 0], -1) * edge[:, 1]))
-        steel = slab(edge - 0.002 * turn * n / np.linalg.norm(n, axis=1, keepdims=True), a, b, STEEL, axis, False)
-    return steel + _sunk(spots, face + way * 0.0002, way, axis, (1e-3 * r, 1e-3 * tall), kind)
+        steel = slab(edge - INSIDE_M * turn * n / np.linalg.norm(n, axis=1, keepdims=True), a, b, STEEL, axis, False)
+    return steel + _sunk(spots, face + way * SKIN_M, way, axis, (1e-3 * r, 1e-3 * tall), kind)
 
 
 def _ring():
@@ -159,7 +175,7 @@ def _ring():
              1e-3 * circle * math.sin((k + 0.5) * 2.0 * math.pi / count)) for k in range(count)]
 
 
-def _fillet_at(pts, indices, r=0.0020, n=3):
+def _fillet_at(pts, indices, r=CORNER_M, n=3):
     """Round selected corner `indices` of closed 2D `pts` with fixed vertex count (zero duplicate points)."""
     import numpy as np
     p = np.asarray(pts, float)
@@ -172,11 +188,12 @@ def _fillet_at(pts, indices, r=0.0020, n=3):
         lu, lv = float(np.linalg.norm(u)), float(np.linalg.norm(v))
         tu, tv = u / max(lu, 1e-12), v / max(lv, 1e-12)
         ang = math.acos(float(np.clip(tu @ tv, -1.0, 1.0)))
-        if ang > math.radians(172.0):
+        if ang > math.radians(STRAIGHT_DEG):
+            # known(form: the corner's points kept apart along the line, shares of a tenth of a millimetre)
             out += [tuple(pt + s * 1e-4 * (tv - tu)) for s in np.linspace(-0.2, 0.2, n)]
             continue
         half = 0.5 * ang
-        tan_d = min(r / max(math.tan(half), 1e-4), 0.35 * min(lu, lv))
+        tan_d = min(r / max(math.tan(half), 1e-4), EDGE_SHARE * min(lu, lv))
         rr = tan_d * math.tan(half)
         bdir = tu + tv
         bdir /= max(float(np.linalg.norm(bdir)), 1e-12)
@@ -193,7 +210,9 @@ def yoke(low, back):
     """{'yoke', 'hub screws'}: the crown under the yaw drive's hub's face at `low`, the hub's screws' heads sunk in
     its under face; a 45-degree collar round the yaw's ring from `back` to the front, its two cheeks up past the
     hub - round a keeper a rib a cheek, outside it (`hip_laid.ribbed`), its front end rising at 45 degrees - and
-    back fins up to FIN[0]. One print, grown off the crown's under face."""
+    back fins up to FIN[0]. One print, grown off the crown's under face.
+    known(form: the collar's and the ribs' outlines (x, z), their corners and the heights they are lofted through, m and
+    rad)"""
     import numpy as np
     from tools.render import csg
     floor, (_inner, outer_x, top_y), bore_r, slot = low - hl.crown(), hl.CHEEK, hl.bore(), hl.slot()
@@ -201,7 +220,7 @@ def yoke(low, back):
 
     def ring_xz(y):
         dy = y - floor
-        rf = min(round(bore_r + 0.004, 6), round(hl.HUB_R + 0.0005, 6) + 0.95 * dy)
+        rf = min(round(bore_r + 0.004, 6), round(hl.HUB_R + 0.0005, 6) + COLLAR_RISE * dy)
         ac = max(a0 + 0.02, min(0.49 * math.pi, math.asin(min((hl.CROWN_Z + dy) / rf, 0.99))))
         arc_r = [(rf * math.cos(a), rf * math.sin(a)) for a in np.linspace(a0, ac, 6)]
         arc_l = [(rf * math.cos(a), rf * math.sin(a)) for a in np.linspace(math.pi - ac, math.pi - a0, 6)]
@@ -213,8 +232,8 @@ def yoke(low, back):
         return np.array([(x, y, z) for x, z in pts], float)
 
     r_fl = ring_xz(floor)
-    r_fl_in = csg.inset2d(r_fl, 0.0011, outer=True)
-    ys_lo = [floor, floor + 0.00143] + list(np.linspace(floor + 0.003, low, 4))
+    r_fl_in = csg.inset2d(r_fl, EDGE_IN_M, outer=True)
+    ys_lo = [floor, floor + EDGE_UP_M] + list(np.linspace(floor + 0.003, low, 4))
     yoke_lo = _lofted([xz_y(r_fl_in if k == 0 else ring_xz(y), y) for k, y in enumerate(ys_lo)])
     bore = [(bore_r * math.cos(a), bore_r * math.sin(a)) for a in np.linspace(0.0, 2.0 * math.pi, 49)[:-1]]
     bore_hi = [((bore_r + 0.0010) * math.cos(a), (bore_r + 0.0010) * math.sin(a))
@@ -229,16 +248,17 @@ def yoke(low, back):
             run = ([(bore_r, back), (outer_x, back)] + ([(outer_x, front)] if fore < outer_x else [])
                    + [(reach * math.cos(a), reach * math.sin(a)) for a in np.linspace(start, -math.acos(bore_r / reach), 9)])
             return csg.oriented(np.array([(s * x, z) for x, z in run]), ccw=True, clean=False)
-        ys = list(np.linspace(low, top_y - 0.00143, 5))
+        ys = list(np.linspace(low, top_y - EDGE_UP_M, 5))
         for s in (1.0, -1.0):
-            out += _lofted([xz_y(rib(y, s), y) for y in ys] + [xz_y(csg.inset2d(rib(ys[-1], s), 0.0011, outer=True), top_y)])
+            out += _lofted([xz_y(rib(y, s), y) for y in ys]
+                           + [xz_y(csg.inset2d(rib(ys[-1], s), EDGE_IN_M, outer=True), top_y)])
     else:
-        ys_hi = [low, top_y - 0.0013, top_y]
+        ys_hi = [low, top_y - TOP_M, top_y]
         out += _lofted([xz_y(ring_xz(y), y) for y in ys_hi],
-                       [[xz_y(bore, low), xz_y(bore, top_y - 0.0013), xz_y(bore_hi, top_y)]])
+                       [[xz_y(bore, low), xz_y(bore, top_y - TOP_M), xz_y(bore_hi, top_y)]])
     for s in (-1.0, 1.0):
         fin = csg.filleted2d(box(sorted((s * bore_r, s * outer_x)), (top_y, hl.FIN[0])), r=0.0018)
-        out += _shaped(fin, (), back, hl.FIN[1], 2, em.FRAME, 0.0009, chamfer_hi=0.0009, slope=0.85)
+        out += _shaped(fin, (), back, hl.FIN[1], 2, em.FRAME, FIN_EDGE_M, chamfer_hi=FIN_EDGE_M, slope=0.85)
     return {'yoke': out, 'hub screws': _sunk(_ring(), floor, -1.0, 1, em.HEAD)}
 
 
@@ -246,7 +266,8 @@ def block(stack, wall, low):
     """{'block', 'block screws'}: the roll drive's (`stack`, its band's `wall`) slit band round its motor and its
     gearbox's housing, the pin's two needle bearings' housing under it - its cap behind the pin's end apart, the
     bus's way in -, an A-frame to both ears and a 45-degree rear saddle to `b0`; the drive's bore - its can's, a cone
-    down to its gearbox's - and the bearings' through both. One print, grown off its front face."""
+    down to its gearbox's - and the bearings' through both. One print, grown off its front face. known(form: the A-frame's and the
+    rear saddle's outlines (x, y) and the heights they are lofted through, m and rad)"""
     import numpy as np
     from tools.render import csg
     (m0, m1, can), (_g0, g1, r_g) = stack['motor'], stack['gear']
@@ -256,19 +277,19 @@ def block(stack, wall, low):
                           (g1, r_g + 0.001, outside)], SLIT), along('roll'), at)
     (_f0, _f1), (b0, _b1) = hl.needles()
     boss, outer_x = hl.NEEDLE[0] + hl.HOUSED_M, hl.CHEEK[1]
-    out += prism(m.circle(boss, 48), b0 - CAP * hl.HOUSED_M, b0, tees.PIPE_INK, 2)
+    out += prism(m.circle(boss, ROUND_N), b0 - CAP * hl.HOUSED_M, b0, tees.PIPE_INK, 2)
     low_semi = [(boss * math.cos(a), boss * math.sin(a)) for a in np.linspace(-0.75 * math.pi, 0.08 * math.pi, 13)]
     top_arc = [(outside * 0.95 * math.cos(a), hl.ROLL_AT[1] + outside * 0.95 * math.sin(a))
                for a in np.linspace(0.20 * math.pi, 0.80 * math.pi, 15)]
     af_poly = ([(-0.052, 0.002), (-0.028, -0.018)] + low_semi + [(0.018, 0.040), (outer_x, 0.046), (outer_x, hl.FIN[0])]
                + top_arc + [(-outer_x, hl.FIN[0]), (-outer_x, 0.024)])
-    frame, edge = csg.oriented(csg.filleted2d(af_poly, r=0.0022), ccw=True), 0.0012
+    frame, edge = csg.oriented(csg.filleted2d(af_poly, r=0.0022), ccw=True), FRAME_EDGE_M
 
     def bored(z, r):                                      # the drive's bore's ring and the bearings', at `z`
-        return [csg.lay2d(csg.oriented(csg.circle2d(q, 48, c), ccw=False), z, 2)
+        return [csg.lay2d(csg.oriented(csg.circle2d(q, ROUND_N, c), ccw=False), z, 2)
                 for q, c in ((r, at[:2]), (hl.NEEDLE[0], (0.0, 0.0)))]
-    stops = [(m0 + 0.002, edge, can), (m0 + 0.002 + 1.3 * edge, 0.0, can), (m1, 0.0, can), (cone, 0.0, r_g + 0.001),
-             (g1 - 1.3 * edge, 0.0, r_g + 0.001), (g1, edge, r_g + 0.001)]
+    stops = [(m0 + 0.002, edge, can), (m0 + 0.002 + STEEP * edge, 0.0, can), (m1, 0.0, can),
+             (cone, 0.0, r_g + 0.001), (g1 - STEEP * edge, 0.0, r_g + 0.001), (g1, edge, r_g + 0.001)]
     out += _lofted([csg.lay2d(csg.inset2d(frame, c, True), z, 2) for z, c, _r in stops],
                    [list(run) for run in zip(*[bored(z, r) for z, _c, r in stops])])
     round_r, over = hl.BLOCK_AT[0][0], hl.ROLL_AT[1]                    # the rear ring's arc, through the screws
@@ -277,11 +298,12 @@ def block(stack, wall, low):
     def rear_ring(z):
         dz = max(0.0, (m0 + 0.002) - z)
         return np.asarray([(-0.049, 0.002), (-0.028, -0.018)] + low_semi + rg_arc
-                          + [(-outer_x + 0.96 * dz, 0.058 - 0.96 * dz), (-outer_x + 0.96 * dz, 0.024 - 0.96 * dz)],
+                          + [(-outer_x + SADDLE_RISE * dz, 0.058 - SADDLE_RISE * dz),
+                             (-outer_x + SADDLE_RISE * dz, 0.024 - SADDLE_RISE * dz)],
                           float)
 
-    r_b0 = csg.inset2d(rear_ring(b0), 0.0011, outer=True)
-    zs_blk = [b0, b0 + 0.00143] + list(np.linspace(b0 + 0.003, m0 + 0.002, 10)) + [g1]
+    r_b0 = csg.inset2d(rear_ring(b0), EDGE_IN_M, outer=True)
+    zs_blk = [b0, b0 + EDGE_UP_M] + list(np.linspace(b0 + 0.003, m0 + 0.002, 10)) + [g1]
     out += _lofted([np.c_[r_b0 if k == 0 else rear_ring(z), np.full(len(r_b0), z)] for k, z in enumerate(zs_blk)],
                    [[bored(z, can)[1] for z in zs_blk]])
     screws = []
@@ -300,15 +322,16 @@ def thigh(stack, riser):
     eight, on a steel ring let into the head -, 'knuckle' - the jog, its chin and swell, the tube's collar and its
     spigot -, 'knuckle screws' - four through the arm's foot, its pad and the knuckle's length, heads on the arm's
     outer face and nuts on the knuckle's inner end, steel under each -, 'thigh tube' and 'riser': the hose's fitting at
-    `riser` (x, its reach off the pitch's axis, its w) and its pipe down into the knuckle's inner end."""
+    `riser` (x, its reach off the pitch's axis, its w) and its pipe down into the knuckle's inner end. known(form: the arm's sole and
+    its front (reach, w), the pipe's fitting, m)"""
     import numpy as np
     from machine.body.figure import THIGH
     (q0, q1, r_q) = stack['gear']
-    split, face, x0 = q0 + em.OUTPUT_SHARE * (q1 - q0), q1 + 0.0005, q1 + hl.ARM_X
-    x1, head, cup, pad = x0 + hl.ARM_M, hl.HEAD_R, r_q + 0.0005, x0 - hl.PAD_M
+    split, face, x0 = q0 + em.OUTPUT_SHARE * (q1 - q0), q1 + HEAD_AIR_M, q1 + hl.ARM_X
+    x1, head, cup, pad = x0 + hl.ARM_M, hl.HEAD_R, r_q + HEAD_AIR_M, x0 - hl.PAD_M
     (aft, fore), (ahead, up), (top, low) = hl.ARM_Z, hl.ARM_CUT, hl.JOG
     tube_r, bone = kc._stack()[3], kc.laid()['bone']
-    collar, skirt = tube_r + sockets.knuckle_collar() + 0.0002, r_q + 1e-3 * kl.WALL
+    collar, skirt = tube_r + sockets.knuckle_collar() + BOND_M, r_q + 1e-3 * kl.WALL
     xi, start, chin = bone - collar, (hl.ARM_FROM, hl.ARM_NECK), collar + hl.NOSE_M
 
     def flat(points):                                    # (reach, w) to a slab's outline (y, z)
@@ -318,12 +341,12 @@ def thigh(stack, riser):
             + [(top, fore), (0.068, 0.008), (0.044, fore_top)])
     root = _root(head, fore_top, 1.5 * ROOT_M)[1:]       # the front's root on the head, then round the head
     over = _arc((0.0, 0.0), head, math.atan2(root[-1][1], root[-1][0]),
-                math.atan2(*_touch(start, head, -1.0)[::-1]) % (2.0 * math.pi), 48)[1:]
+                math.atan2(*_touch(start, head, -1.0)[::-1]) % (2.0 * math.pi), ROUND_N)[1:]
     under = _arc((0.0, 0.0), cup, math.asin(min(fore_top / cup, 0.99)), math.atan2(*_touch(start, cup, -1.0)[::-1]), 32)
     neck = (slab(flat(sole + root + over), face, x1, em.FRAME, chamfer_hi=0.0012)
             + slab(flat(sole + under), x0, face, em.FRAME, chamfer_lo=0.0012))
     fit, cone = hl.caught('hip'), face - 2.0 * (skirt - head)                  # no skirt where a keeper stands
-    free = max(split + 0.0025, stack['motor'][1] + fit['ring'][3] + hl.AIR_M) if fit else split + 0.0025
+    free = max(split + SPLIT_M, stack['motor'][1] + fit['ring'][3] + hl.AIR_M) if fit else split + SPLIT_M
     if free < cone:
         neck += cl.turned([(free, r_q, skirt), (cone, r_q, skirt), (face, r_q, head),
                            (face + cl.EDGE_M, r_q, head)], None)                # its foot in the head, no groove
@@ -331,11 +354,11 @@ def thigh(stack, riser):
     ramp = [(x0, -(top - hl.PAD_M)), (x0, -top), (pad, -top)]                       # (x, y): 45 degrees up to the pad
     neck += slab(ramp, hl.JOG_Z[0] + hl.JOG_CUT, hl.JOG_Z[1], em.FRAME, 2, False)
     circle = 1e-3 * kl.HUB[1]
-    ring = m.band_x(circle - 0.5 * hl.STRAP_M, circle + 0.5 * hl.STRAP_M, x1 - 0.002, x1 + 0.0002, STEEL)
+    ring = m.band_x(circle - 0.5 * hl.STRAP_M, circle + 0.5 * hl.STRAP_M, x1 - LET_M, x1 + SKIN_M, STEEL)
     knuckle = slab(flat(hl.jog(chin, collar)), xi, pad, em.FRAME, chamfer_lo=0.0010, chamfer_hi=0.0010, slope=0.85)
     y_c, face_k = (-low - em.COLLAR_SHARE * 2.0 * tube_r, -low), bone + sockets.knuckle_face()
-    knuckle += (_cut_collar(tube_r + 0.0002, collar, y_c, bone, face_k) if bone + collar > face_k     # cut flat at
-                else km.ring_y(tube_r + 0.0002, collar, y_c[0], y_c[1], bone, em.FRAME))           # the pad's face
+    knuckle += (_cut_collar(tube_r + BOND_M, collar, y_c, bone, face_k) if bone + collar > face_k     # cut flat at
+                else km.ring_y(tube_r + BOND_M, collar, y_c[0], y_c[1], bone, em.FRAME))           # the pad's face
     knuckle += m.prism(m.circle(1e-3 * kl.spigot()[0], 32, (bone, 0.0)), -low - kl.SPIGOT_SHARE * 2.0 * tube_r, -low,
                         em.FRAME)
     spots = [(-r, w) for r, w in hl.KNUCKLE_AT]
@@ -346,6 +369,6 @@ def thigh(stack, riser):
     way = [(xi, -(top + hl.ENTRY_M), w), (x_f, -(top + hl.ENTRY_M), w), (x_f, -off - 0.007, w), (x_f, -off, w)]
     pipe = [t for a, b in zip(way[:-2], way[1:-1]) for t in km.rod(np.array(a), np.array(b), tees.PIPE[1], tees.PIPE_INK)]
     pipe += km.rod(np.array(way[-2]), np.array(way[-1]), tees.PIPE[1] + 0.0016, tees.PIPE_INK)
-    return {'neck': neck, 'neck screws': ring + _sunk(_ring(), x1 + 0.0002, 1.0, 0, em.HEAD), 'knuckle': knuckle,
+    return {'neck': neck, 'neck screws': ring + _sunk(_ring(), x1 + SKIN_M, 1.0, 0, em.HEAD), 'knuckle': knuckle,
             'knuckle screws': screws, 'riser': pipe,
-            'thigh tube': m.prism(m.circle(tube_r, 40, (bone, 0.0)), knee, -low, em.CARBON)}
+            'thigh tube': m.prism(m.circle(tube_r, TUBE_N, (bone, 0.0)), knee, -low, em.CARBON)}

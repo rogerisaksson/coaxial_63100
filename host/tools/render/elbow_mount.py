@@ -53,6 +53,16 @@ OUTPUT_SHARE = 0.25
 #: The clamps' slit, m, and where round the slits sit (the side the rotor's saddle never sweeps), rad.
 SLIT_M, SLIT = 0.0025, 0.5 * math.pi
 HEAD = (0.007 / 2.0, 0.004)
+#: A soft edge's round and a seat's, m; the most of a band's wall or width its round takes.
+SOFT_M, SEAT_SOFT_M, SOFT_SHARE = 0.002, 0.0025, 0.45
+#: The glue's room round a tube and a spigot, and how far a mark stands off its face, m.
+BOND_M, SKIN_M = 0.0002, 0.0002
+#: The stator's band's ends in from the motor's, the saddles' air over the cans, the rotor's band's off the housing, m.
+BAND_IN_M, CAN_AIR_M, SPLIT_M = 0.002, 0.002, 0.0025
+#: The corners a tube, a drum and the oval are drawn with.
+TUBE_N, ROUND_N, OVAL_N = 40, 48, 96
+#: The stop's search: how near it looks, how densely it samples, m.
+NEAR_M, STEP_M = 0.006, 0.0015
 #: The robot's livery (`coaxial.graphics.livery`): gunmetal frames, light plates, carbon, bright bolts, a board's black
 #: laminate, black honeycomb; the cable.
 FRAME, PLATE, CARBON, BOLT = (112, 116, 126), (236, 240, 246), (64, 66, 68), (226, 230, 236)
@@ -95,7 +105,7 @@ def flanged(tube, ld, along=None):
     from BOLTS_PAST till their heads clear it by HEAD_AIR - both ways at once, or `along` one way alone (0 or 1: a
     flange with no room across the other) -, the oval as far out again."""
     from tools.render import knee_loads as kl, sockets
-    collar = 1e-3 * sockets.collared(ld, 1e3 * tube, sockets.stock_wall(1e3 * tube), 2e3 * BORE_R)
+    collar = 1e-3 * sockets.collared(ld, 1e3 * tube, sockets.stock_wall(1e3 * tube), 2e3 * BORE_R)    # known(the bore's width, m to mm)
     u, v = tube + BOLTS_PAST[0], tube + BOLTS_PAST[1]
     reach = tube + 1e-3 * (kl.BOND + kl.SCREWS['M4'][1]) + collar + HEAD_AIR   # a screw's middle off the axis
     if along is None:
@@ -111,13 +121,13 @@ def flanged(tube, ld, along=None):
 def oval(half):
     """(n, 2) the flange's oval of half-widths `half` (x, z), m (`flanged`)."""
     import numpy as np
-    t = np.arange(96) * 2.0 * math.pi / 96
+    t = np.arange(OVAL_N) * 2.0 * math.pi / OVAL_N
     c, s = np.cos(t), np.sin(t)
     a, b = half
     return np.c_[np.sign(c) * np.abs(c) ** (2 / POWER) * a, np.sign(s) * np.abs(s) ** (2 / POWER) * b]
 
 
-def _rounded(outline, a, b, colour, axis=1, r=0.002, steps=4):
+def _rounded(outline, a, b, colour, axis=1, r=SOFT_M, steps=4):
     """The prism of the 2-d `outline` from `a` to `b` along `axis`, its edges rounded `r` round: the mechanism soft -
     a CAD solid (`primitives.rounded`)."""
     import numpy as np
@@ -128,18 +138,19 @@ def _rounded(outline, a, b, colour, axis=1, r=0.002, steps=4):
 
 def drum(r, x0, x1, colour, at=(0.0, 0.0), soft=0.0015):
     """A drum along x with its rims rounded."""
-    return _rounded(m.circle(r, 48, at), x0, x1, colour, axis=0, r=soft)
+    return _rounded(m.circle(r, ROUND_N, at), x0, x1, colour, axis=0, r=soft)
 
 
 def _limb(face, way, tube, dx, socket, apart, ld, *, along=None, flange_m=FLANGE_M, spigot_share=SPIGOT_SHARE):
     """The seat's face dressed at `face` on the joint's middle - a brass insert's mouth round each screw's hole - and
     the tube's flange, spigot, collar, tube and screws off it toward `way`, the bore `dx` off the axis, its mouth
-    bearing `ld`, its screws moved out `along` (`flanged`): (dressing, limb)."""
+    bearing `ld`, its screws moved out `along` (`flanged`): (dressing, limb). known(form: an M4 insert's mouth and
+    its hole, the spigot's tip, the tube's drawn length, how far apart an exploded look lays them, m)"""
     import numpy as np
     collar, (bx, bz), half = flanged(tube, ld, along)
     outline, at0, bore = oval(half), (0.0, 0.0), (dx, 0.0)
     holes = [np.array(p) for p in ((bx, bz), (-bx, bz), (-bx, -bz), (bx, -bz))]
-    e, rs = way * 0.0002, tube - 0.001 - 0.0002
+    e, rs = way * SKIN_M, tube - 0.001 - BOND_M
     dress = []
     for at in holes:
         dress += m.prism(m.circle(0.003, 16, at), face - 0.5 * e, face + 0.5 * e, m.BRASS)
@@ -147,44 +158,44 @@ def _limb(face, way, tube, dx, socket, apart, ld, *, along=None, flange_m=FLANGE
     dress += m.prism(m.circle(BORE_R, 32, bore), face - e, face + e, VOID)
     base = face + way * (0.03 if apart else 0.0)
     deck = base + way * flange_m
-    limb = _rounded(outline, base, deck, FRAME, r=0.0025)
+    limb = _rounded(outline, base, deck, FRAME, r=SEAT_SOFT_M)
     length = spigot_share * 2.0 * tube
-    limb += m.prism(m.circle(rs, 40, at0), deck, deck + way * (length - 0.002), FRAME)
-    limb += m.prism(m.circle(rs - 0.001, 40, at0), deck + way * (length - 0.002), deck + way * length, FRAME)
+    limb += m.prism(m.circle(rs, TUBE_N, at0), deck, deck + way * (length - 0.002), FRAME)
+    limb += m.prism(m.circle(rs - 0.001, TUBE_N, at0), deck + way * (length - 0.002), deck + way * length, FRAME)
     lo, hi = sorted((deck, deck + way * COLLAR_SHARE * 2.0 * tube))
     if collar > 0.0:
-        limb += km.ring_y(tube + 0.0002, tube + 0.0002 + collar, lo, hi, 0.0, FRAME)
+        limb += km.ring_y(tube + BOND_M, tube + BOND_M + collar, lo, hi, 0.0, FRAME)
     pull = deck + way * (length + 0.012 if apart else 0.0)
     end = pull + way * 0.06
-    limb += m.prism(m.circle(tube, 40, at0), pull, end, CARBON)
-    limb += m.prism(m.circle(tube - 0.001, 40, at0), end, end + e, VOID)
+    limb += m.prism(m.circle(tube, TUBE_N, at0), pull, end, CARBON)
+    limb += m.prism(m.circle(tube - 0.001, TUBE_N, at0), end, end + e, VOID)
     head = deck + way * (0.02 if apart else 0.0)
     for at in holes:
         limb += m.prism(m.circle(0.002, 16, at), head - way * (flange_m + 0.008), head, BOLT)
         limb += m.prism(m.circle(HEAD[0], 24, at), head, head + way * HEAD[1], BOLT)
-        limb += m.prism(m._socket(socket, HEAD[0] * 0.5) + at, head + way * HEAD[1], head + way * (HEAD[1] + 0.0002),
+        limb += m.prism(m._socket(socket, HEAD[0] * 0.5) + at, head + way * HEAD[1], head + way * (HEAD[1] + SKIN_M),
                          VOID)
     return dress, limb
 
 
 def _mark(at, normal):
     """A symbolic outlet: the channel's other end, plugged, where the same part mirrored for the body's other side
-    takes its pipe."""
+    takes its pipe, known(form: the plug and its mark, m and a share of the pipe)."""
     import numpy as np
     at, normal = np.asarray(at, float), np.asarray(normal, float)
     return (km.rod(at, at + 0.0006 * normal, tees.PIPE[1] + 0.0018, tees.PIPE_INK)
             + km.rod(at + 0.0006 * normal, at + 0.0008 * normal, tees.PIPE[1] * 0.7, FRAME))
 
 
-def _band(inner, outer, x0, x1, slit, colour=FRAME, r=0.002, *, k=48, steps=3):
+def _band(inner, outer, x0, x1, slit, colour=FRAME, r=SOFT_M, *, k=ROUND_N, steps=3):
     """A thick clamp band round the stack between radii, from x0 to x1, its edges rounded `r`: only its slit at
     `slit` (y = r cos) shows - its pinch screws lie in its wall across the slit, out of sight. The band's section turned
-    round x (`primitives.revolved`), its corners true arcs - no more than 0.45 of its wall or width."""
+    round x (`primitives.revolved`), its corners true arcs - no more than SOFT_SHARE of its wall or width."""
     import numpy as np
     from tools.render import primitives
     gap = SLIT_M / inner
     solid = primitives.revolved([(inner, x0), (outer, x0), (outer, x1), (inner, x1)], 2.0 * math.pi - gap,
-                                slit + 0.5 * gap, 0, rounded=min(r, 0.45 * (outer - inner), 0.45 * abs(x1 - x0)))
+                                slit + 0.5 * gap, 0, rounded=min(r, SOFT_SHARE * (outer - inner), SOFT_SHARE * abs(x1 - x0)))
     return [(t, colour) for t in solid]
 
 
@@ -201,13 +212,13 @@ def _laid():
     motor = next(p for p in still_parts if p[2] < can)
     board = next(p for p in still_parts if p[2] >= can)
     split = g0 + OUTPUT_SHARE * (g1 - g0)                # the gearbox's still housing, then its turning output ring
-    back, x1 = motor[0] + 0.002, motor[1] - 0.002        # one band round the stator, as the rotor's
+    back, x1 = motor[0] + BAND_IN_M, motor[1] - BAND_IN_M        # one band round the stator, as the rotor's
     swing = kl.loads('elbow')['swing']
     band = motor[2] + 1e-3 * sized.band(swing, 1e3 * motor[2], 1e3 * (x1 - back))
     cover = (board[0] - ROTOR_AIR - cv.WALL_M, motor[0], board[2], band)    # the board's, sat on the band
     guard = cv.span(*cover)
-    over = max(can + 0.002, guard[2] + cv.FIT_M)         # the saddles clear of the cover
-    first = split + 0.0025                               # the rotor's band clear of the still housing
+    over = max(can + CAN_AIR_M, guard[2] + cv.FIT_M)         # the saddles clear of the cover
+    first = split + SPLIT_M                               # the rotor's band clear of the still housing
     rotor = ring + 1e-3 * sized.band(swing, 1e3 * ring, 1e3 * (g1 - first))
     half = flanged(arm_in, kl.loads('elbow'))[2]
     seat = (half[1], half[0])
@@ -249,7 +260,7 @@ def _fitted():
 
 def stator(motor, back, x1, band, end, outside, over, *, top, rotor, narrow, reach, swing):
     """(stator band, stator saddle): the motor's slit band with a 45-degree pedestal grown along -x, and its bolted
-    saddle grown off its flat seat along -y."""
+    saddle grown off its flat seat along -y: known(form: where the two meet and their corners' rounds, m)."""
     import numpy as np
     from tools.render import clamped as cl, covered as cv, primitives, sized
     seat, waist = (-narrow, narrow), 1e-3 * sized.neck(2e3 * reach, 'elbow')
@@ -270,7 +281,8 @@ def stator(motor, back, x1, band, end, outside, over, *, top, rotor, narrow, rea
 
 def bodies(apart=False, flex=0.0, socket='torx', hosed=True):
     """(parts, cables, still, turning) of the elbow, the forearm's side turned by `flex` degrees; its hose hung
-    unless not `hosed`."""
+    unless not `hosed`. known(form: the bore's place off the axis, the cables' drawn length and an exploded look's
+    spread, m)"""
     from tools.render import boards, clamped as cl, covered as cv
     from tools.render import knee_loads as kl
     from tools.render import sized
@@ -298,12 +310,12 @@ def bodies(apart=False, flex=0.0, socket='torx', hosed=True):
         wall, waist = 1e-3 * sized.band(*grip), 1e-3 * sized.neck(1e3 * (span[1] - span[0]), 'elbow')
         tris = _band(r, r + wall, x0, x2, SLIT)
         for a, b, round_ in [(x0, x2, r + wall - 0.001)] + past:
-            tris += _rounded(cl.filleted(cl.necked((0.0, 0.0), round_, y, seat, waist)), a, b, FRAME, axis=0, r=0.002)
+            tris += _rounded(cl.filleted(cl.necked((0.0, 0.0), round_, y, seat, waist)), a, b, FRAME, axis=0, r=SOFT_M)
         return tris
     stator_b, stator_s = stator(motor, back, x1, band, end, outside, over, top=top, rotor=rotor, narrow=narrow, reach=reach, swing=swing)
     holder = stator_b + stator_s
     elbow = kl.loads('elbow')
-    holder += _rounded(oval(flanged(arm_in, elbow)[2]), top - 0.002, face_t, PLATE, r=0.002)
+    holder += _rounded(oval(flanged(arm_in, elbow)[2]), top - 0.002, face_t, PLATE, r=SOFT_M)
     stack += (cv.cover(*cover, outlet=fitted[4], window=boards.window(turn))
               + cv.lid(cover[0], cover[2], cover[3], fitted[3], fitted[4]) + fitted[1] if fitted else cv.cover(*cover))
     dress, limb = _limb(face_t, 1.0, arm_in, -e, socket, apart, elbow, flange_m=ARM_FLANGE_M, spigot_share=ARM_SPIGOT_SHARE)
@@ -314,7 +326,7 @@ def bodies(apart=False, flex=0.0, socket='torx', hosed=True):
     output = drum(ring, split, g1, OUTPUT)                                    # the output ring, turning
     tail = -reach                                        # the rotor's saddle from its seat's back to its clamp
     turning = clamp(ring, first, g1, -bottom, (tail, g1), [(tail, first, low)])   # under the stack, clear of it
-    turning += _rounded(oval(flanged(arm_out, elbow)[2]), -(bottom - 0.002), face_s, PLATE, r=0.002)
+    turning += _rounded(oval(flanged(arm_out, elbow)[2]), -(bottom - 0.002), face_s, PLATE, r=SOFT_M)
     pipe_s = tees.outlet((tail, -(low + ROTOR_M / 2.0), 0.0), 1.0, tail - face + tees.STUB_M)[0]   # past the cover
     turning += pipe_s + _mark((g1, -(low + ROTOR_M / 2.0), 0.0), (1.0, 0.0, 0.0))
     dress, limb = _limb(face_s, -1.0, arm_out, -e, socket, apart, elbow, flange_m=ARM_FLANGE_M, spigot_share=ARM_SPIGOT_SHARE)
@@ -337,8 +349,8 @@ def stop(step=2.0):
     import numpy as np
     from machine.body import drives
     _p, _c, still, turning = bodies(hosed=False)
-    h = 0.006
-    a, pts = km._points(still, 0.0015), km._points(turning, 0.0015)
+    h = NEAR_M
+    a, pts = km._points(still, STEP_M), km._points(turning, STEP_M)
     near = km.tree(a)
     last = 0.0
     for deg in np.arange(0.0, drives.TRAVEL['elbow'][1] + 0.1, step):
@@ -349,6 +361,7 @@ def stop(step=2.0):
 
 
 def main(argv=None):
+    """The elbow's sheet: known(form: its tiles, px, its views, deg and m, and its inks)."""
     from PIL import Image, ImageDraw
     from machine.body import drives
     parser = argparse.ArgumentParser(description=(__doc__ or '').splitlines()[0])

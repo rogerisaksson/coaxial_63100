@@ -118,7 +118,7 @@ def cleared(steps=BUSED):
     pelvis = tc.links()['pelvis']
     pts = km._points
     near = km.tree(pts(pelvis['left bus'] + pelvis['right bus'], 0.001))
-    worn = pts(guards(), 0.003) if guards() else np.zeros((0, 3))
+    worn = pts(guards(), STEP_M) if guards() else np.zeros((0, 3))
     (r0, r1), (p0, p1) = tl.travel()
     out = (1.0, '', 0.0, 0.0)
     for roll in np.linspace(r0, r1, steps[0]):
@@ -126,7 +126,7 @@ def cleared(steps=BUSED):
             at = (round(float(roll), 1), round(float(pitch), 1))
             for (link, name), tris in tc.moved(*at).items():
                 if tris:
-                    out = min(out, (float(near.query(pts(tris, 0.003))[0].min()), link + ' ' + name) + at)
+                    out = min(out, (float(near.query(pts(tris, STEP_M))[0].min()), link + ' ' + name) + at)
             if len(worn):
                 out = min(out, (float(near.query(worn @ tl.turn(*at)[1].T)[0].min()), 'guards') + at)
     stood, gap = km.tree(_stood()), (1.0, 0.0, 0.0)
@@ -147,6 +147,7 @@ def crossing():
 
 
 def main(argv=None):
+    """The trunk's sheet, its guards on: known(form: its tiles, px, its views, deg and m, and its inks)."""
     from PIL import Image
     from tools.render import mounting as m
     from tools.render import trunk_clamped as tc

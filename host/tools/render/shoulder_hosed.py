@@ -26,6 +26,13 @@ from tools.render import shoulder_rolled as sr  # noqa: E402
 from tools.render import tees  # noqa: E402
 
 AIR_M = 0.001
+#: How densely the part a fitting's stem runs into is sampled, and the runs and their neighbours, m.
+FOOT_STEP_M, STEP_M = 0.0005, 0.002
+#: The hose's end off the coil's mouth past its own radius, the drum stem's hose's off the coil's drum, and off the stem
+#: and the clevis's hub along the arm's axis, m.
+MOUTH_PAST_M, DRUM_AIR_M, STEM_AIR_M = 0.008, 0.004, 0.006
+#: The least air looked for where none is found nearer, m: any part's is less.
+FAR_M = 9.0
 
 
 def _pipe(at, out, up, toward, stub=None):
@@ -44,7 +51,7 @@ def _fitting(at, leaves, onto):
     at, leaves = np.asarray(at, float), np.asarray(leaves, float)
     back = at - tees.FITTING[0] * leaves
     mid = 0.5 * (at + back)
-    near = km.tree(km._points(list(onto), 0.0005))
+    near = km.tree(km._points(list(onto), FOOT_STEP_M))
     foot = near.data[near.query(mid)[1]]
     way = (foot - mid) / max(float(np.linalg.norm(foot - mid)), 1e-12)
     return (km.rod(back, at, tees.FITTING[1], tees.PIPE_INK)
@@ -80,14 +87,15 @@ def _ends():
 
 @functools.lru_cache(maxsize=None)
 def laid():
-    """{'still', 'lever', 'saddle': fitting/pipe tris, 'up', 'down': hose centre lines (k, 3)}."""
+    """{'still', 'lever', 'saddle': fitting/pipe tris, 'up', 'down': hose centre lines (k, 3)}: known(form:
+    the ways the hoses leave the elbow, the stem and the saddle's pipe, parts of a unit, and the saddle's rim, m)."""
     import numpy as np
     from tools.render import knee_loads as kl
     lay_r, lay_s = sr.laid(), sl.laid()
     ends = _ends()
     still_fit, _b0 = _fitting(*ends['still'], sr.parts()['still'])
     c_line = sl.coil(0.0, 64)
-    c_in = c_line[0] + np.array([sl.MOUTH_M + tees.HOSE_R + 0.008, 0.0, 0.0])
+    c_in = c_line[0] + np.array([sl.MOUTH_M + tees.HOSE_R + MOUTH_PAST_M, 0.0, 0.0])
     c_dir = (c_line[0] - c_line[1])
     c_dir = c_dir / float(np.linalg.norm(c_dir))
     way_in = np.array([-0.52, -0.35, 0.78])
@@ -99,9 +107,9 @@ def laid():
     z_sad = em.flanged(tube, kl.loads('shoulder'), sl.ALONG)[2][0] + 0.002
     y_sad = -0.5 * (lay_s['band'][2] + lay_s['top'])
     saddle_pipe, s_end, s_way = _pipe((0.0, y_sad, z_sad), (0.0, 0.0, 1.0), (0.0, 1.0, 0.0), (0.60, 0.80))
-    r_clear = lay_s['bore'] + sl.DRUM_M + tees.HOSE_R + 0.004
+    r_clear = lay_s['bore'] + sl.DRUM_M + tees.HOSE_R + DRUM_AIR_M
     a_stem = math.atan2(float(c_line[-1][2]), float(c_line[-1][1]))
-    stem_out = np.array([min(float(c_line[-1][0]) - 0.006, sr.X_ABD - sr.HUB_R - 0.006),
+    stem_out = np.array([min(float(c_line[-1][0]) - STEM_AIR_M, sr.X_ABD - sr.HUB_R - STEM_AIR_M),
                          r_clear * math.cos(a_stem), r_clear * math.sin(a_stem)])
     stem_tan = np.array([-0.60, -math.sin(a_stem), math.cos(a_stem)])
     stem_tan /= float(np.linalg.norm(stem_tan))
@@ -126,19 +134,19 @@ def aired(step=15.0):
     between the fork's fitting and the gimbal rolling by it."""
     import numpy as np
     got = parts()
-    h, out = 0.006, 9.0
-    fixed_1 = km._points(got['still'] + sr.parts()['yoke'], 0.002)
-    mov_2 = km._points(got['yoke'], 0.002)
+    h, out = 0.006, FAR_M
+    fixed_1 = km._points(got['still'] + sr.parts()['yoke'], STEP_M)
+    mov_2 = km._points(got['yoke'], STEP_M)
     near = km.tree(fixed_1)
     lo, hi = sl.travel()
     for turn in np.arange(lo, hi + 0.1, step):
         out = min(out, float(km._least(near, mov_2 @ km.rx(float(turn)).T, h)))
-    fork_pts = km._points(sr.parts()['still'] + got['fork'], 0.002)
+    fork_pts = km._points(sr.parts()['still'] + got['fork'], STEP_M)
     fork = km.tree(fork_pts)
     piv = np.array([sr.X_ABD, 0.0, 0.0])
-    run_1 = km._points(tees.hose(laid()['up']), 0.002) - piv
-    gimbal = km._points(sr.parts()['yoke'] + sr.parts()['ring'] + got['still'], 0.002) - piv
-    fitted = km.tree(km._points(got['fork'], 0.002))
+    run_1 = km._points(tees.hose(laid()['up']), STEP_M) - piv
+    gimbal = km._points(sr.parts()['yoke'] + sr.parts()['ring'] + got['still'], STEP_M) - piv
+    fitted = km.tree(km._points(got['fork'], STEP_M))
     for roll in np.linspace(sr.TRAVEL[0], sr.TRAVEL[1], 7):
         c, s = math.cos(math.radians(float(roll))), math.sin(math.radians(float(roll)))
         rz = np.array([[c, s, 0.0], [-s, c, 0.0], [0.0, 0.0, 1.0]])
@@ -157,6 +165,7 @@ def checked():
 
 
 def main(argv=None):
+    """The bus's sheet: known(form: its tiles, px, its views, deg and m, and its inks)."""
     from PIL import Image, ImageDraw
     from tools.render import shoulder_mount as sm
     parser = argparse.ArgumentParser(description=(__doc__ or '').splitlines()[0])

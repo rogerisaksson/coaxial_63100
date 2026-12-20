@@ -27,6 +27,8 @@ from tools.render import mounting as m  # noqa: E402
 #: The air left between two parts along their bundle's axis, how far apart the bundles move as a share of how far
 #: each stands from the knee, how far back the rods are drawn, m.
 GAP_M, LEG, BACK_M = 0.014, 0.55, 0.11
+#: How far behind its motor's back the knee's board is looked for, m.
+BOARD_M = 0.02
 X, Y, Z = (1.0, 0.0, 0.0), (0.0, 1.0, 0.0), (0.0, 0.0, 1.0)
 #: What goes with another bundle than its sketch's: the thigh's seat and foot on the knee's clamp, the knee's
 #: output's on the calf's side, the shank's seat and head under the cage, the levers and covers on the drives.
@@ -65,7 +67,7 @@ def bundles():
     lay, low = kc.laid(), lc.shank()
     (m0, m1, _can), (g0, g1, _ring), *_rest = kc._stack()
     knee = [(k, v) for k, v in still.items() if v and k not in THIGH + ('knee drive',)]
-    knee += _stacked('knee drive', still['knee drive'], {'board': (m0 - 0.02, m0, 0.0), 'motor': (m0, m1, 0.0),
+    knee += _stacked('knee drive', still['knee drive'], {'board': (m0 - BOARD_M, m0, 0.0), 'motor': (m0, m1, 0.0),
                                                           'gearbox': (g0, g1, 0.0)})
     knee += [(k, turning[k]) for k in KNEE]
     calf = [(k, v) for k, v in turning.items() if v and k not in KNEE + SHANK + ('pitch drive', 'roll drive')]
@@ -108,6 +110,7 @@ def apart():
 
 
 def main(argv=None):
+    """The leg's sheet, apart: known(form: its tiles, px, its views, deg and m, and its inks)."""
     from PIL import Image, ImageChops, ImageDraw
     parser = argparse.ArgumentParser(description=(__doc__ or '').splitlines()[0])
     parser.add_argument('out')

@@ -13,6 +13,10 @@ EDGE_M, FILLET_M = 0.0015, 0.005
 #: A cage's honeycomb: a cell's width round and its upright sides' length, the struts' width, the solid rims at its
 #: ends, m.
 CELL_M, SIDE_M, STRUT_M, RIM_M = 0.008, 0.004, 0.0018, 0.003
+#: The most of a band's end step and of its wall a chamfer takes.
+STEP_SHARE, WALL_SHARE = 0.45, 0.4
+#: How many corners a drum and an oval are drawn with, and a slotted cage between its slots.
+ROUND_N, OVAL_N, CAGE_N = 48, 96, 192
 
 
 def hull(stations, step=0.0005):
@@ -25,7 +29,7 @@ def hull(stations, step=0.0005):
     return out
 
 
-def turned(stations, slit, colour=em.FRAME, k=48, gap=None):
+def turned(stations, slit, colour=em.FRAME, k=ROUND_N, gap=None):
     """A slit clamp band turned to a profile [(x, bore, outside)] rising along x - a step where two stations share an
     x, a cone between two that don't - its straight ends chamfered EDGE_M at 45 degrees without steepening an
     adjacent cone, and only its slit at `slit` (y = r cos) showing; whole round, a ring, with `slit` None; open
@@ -35,14 +39,14 @@ def turned(stations, slit, colour=em.FRAME, k=48, gap=None):
     (xn, in_, on_), (xb, ib, ob) = stations[-2], stations[-1]
     head = [(xa, ia, oa)]
     if x1 - xa > 1e-9:
-        ea = min(EDGE_M, 0.45 * (x1 - xa), 0.4 * (oa - ia))
+        ea = min(EDGE_M, STEP_SHARE * (x1 - xa), WALL_SHARE * (oa - ia))
         ci, co = abs(i1 - ia) <= 1e-6, abs(o1 - oa) <= 1e-6
         head = ([(xa, ia + (ea if ci else 0.0), oa - (ea if co else 0.0)),
                  (xa + ea, ia if ci else ia + (i1 - ia) * ea / (x1 - xa),
                   oa if co else oa + (o1 - oa) * ea / (x1 - xa))] if ci or co else head)
     tail = [(xb, ib, ob)]
     if xb - xn > 1e-9:
-        eb = min(EDGE_M, 0.45 * (xb - xn), 0.4 * (ob - ib))
+        eb = min(EDGE_M, STEP_SHARE * (xb - xn), WALL_SHARE * (ob - ib))
         ci, co = abs(ib - in_) <= 1e-6, abs(ob - on_) <= 1e-6
         tail = ([(xb - eb, ib if ci else ib - (ib - in_) * eb / (xb - xn),
                   ob if co else ob - (ob - on_) * eb / (xb - xn)),
@@ -63,7 +67,7 @@ def honeycomb(inner, outer, x0, x1, colour=em.FRAME, gap=None):
     return [(t, colour) for t in honeycombs.caged(inner, outer, x0, x1, CELL_M, SIDE_M, STRUT_M, edge=0.0015, gap=gap)]
 
 
-def slotted(inner, outer, x0, x1, slots=(), colour=em.FRAME, k=192):
+def slotted(inner, outer, x0, x1, slots=(), colour=em.FRAME, k=CAGE_N):
     """A solid cage wall round x between `inner` and `outer` from `x0` to `x1`, cut by `slots` [(bearing rad, a, b,
     width m)]: each slot open where `a` reaches `x0` or `b` reaches `x1`, and closed with a 45-degree gable at its
     inner end so nothing bridges along x either way."""
@@ -151,7 +155,7 @@ def bridged(a, ra, b, rb, depth):
     return np.array(out)
 
 
-def oval(a, b, centre=(0.0, 0.0), n=96):
+def oval(a, b, centre=(0.0, 0.0), n=OVAL_N):
     """A seat's or a yoke's outline: the flanges' rounded oval (`elbow_mount.POWER`), half-widths `a` and `b`."""
     import numpy as np
     t = np.arange(n) * 2.0 * math.pi / n

@@ -27,6 +27,28 @@ CLOTH_LIKE, CLOTH_SYM = _rd.CLOTH_LIKE, _rd.CLOTH_SYM
 SEAT_STACK = tuple('roll ' + s for s in ('still', 'guard', 'lid', 'leads', 'ring'))
 _step, _unit, _accum, _body_cached = _rd.drape_step, _rd.drape_unit, _rd.drape_accum, _rd.body_cached
 draped_clothes = _rd.draped_clothes
+#: The shoes' inks undressed: their trim, their laces, their counters.
+BARE_TRIM, BARE_LACE, BARE_COUNTER = (44, 46, 52), (54, 56, 62), (50, 52, 58)
+#: What of a leg a shoe leaves seen: dressed, what stands from and to over the sole and no farther ahead; undressed, what
+#: rises past the keel, m.
+SHOE_Y0, SHOE_Y1, SHOE_Z, KEEL_Y = 0.006, 0.028, 0.015, 0.002
+#: The roll's drive's triangles the seat's net lies on, those that start behind this, z m; the net's pad's ink.
+NET_Z, PAD = 0.005, (234, 238, 244)
+#: The upper arm's tube's drawn part, up from the elbow, m: over it the guard hides the tube.
+TUBE_Y = 0.245
+#: The livery's inks: a frame's, a board's, a servo's, a gearbox's, a light plate's; and the parts' inks they cover that
+#: no module names: a hose's, an output ring's, a polymer bush's, a plate's, a warning yellow.
+DUSK, NIGHT, MAGENTA, PLUM, ASH = (72, 76, 86), (44, 46, 54), (255, 48, 200), (196, 36, 152), (118, 124, 134)
+GREY, OUTPUT, BUSH, LIGHT, YELLOW = (154, 154, 154), (150, 154, 164), (226, 222, 206), (206, 208, 212), (255, 217, 102)
+#: How far a board's green stands over its red and its blue; the least red and green and the most blue of a brass, bytes.
+GREEN_OVER, BRASS_R, BRASS_G, BRASS_B = 40, 220, 190, 130
+#: The honeycomb's black, that shines not, and the carbon's, that shows its twill.
+MATT, TWILL = (24, 24, 26), (64, 66, 68)
+#: From this crease angle every corner is smoothed; the seat's and the other parts' own, deg.
+SMOOTH_DEG, SEAT_DEG, CREASE_DEG = 179.0, 54.0, 38.0
+#: The nods the sheath is checked at besides upright, back and ahead, deg; what of the clothes is a sleeve: farther out
+#: and higher than these, m.
+NOD_BACK, NOD_AHEAD, SLEEVE_X, SLEEVE_Y = -45.0, 60.0, 0.08, 0.30
 
 
 def _skin_colour(like):
@@ -37,7 +59,8 @@ def _skin_colour(like):
 
 @functools.lru_cache(maxsize=8)
 def _neck_skin_cached(robot, nod, head_yaw):
-    """Cached tuple of `(tri, rgb)` for the closed cervical sheath at `(nod, head_yaw)`."""
+    """Cached tuple of `(tri, rgb)` for the closed cervical sheath at `(nod, head_yaw)`: known(form: the sheath's ends, its
+    rings' spacing and the heights its turn and its nod spread over, m)."""
     from coaxial.graphics import lit
     from coaxial.graphics.shapes import finer, loft
     from tools.render import face_honeycomb as fh
@@ -152,7 +175,7 @@ def _symbolic_shoes_cached(robot, dressed):
     _ = robot
     np, (_b, nm, fr, _p) = _np(), _body_cached(False, None)
     out, up = [], lw.rgb(livery.TUBE)
-    trim, lace, cnt = (sneaker.GUM, sneaker.LACE, sneaker.COUNTER) if dressed else ((44, 46, 52), (54, 56, 62), (50, 52, 58))
+    trim, lace, cnt = (sneaker.GUM, sneaker.LACE, sneaker.COUNTER) if dressed else (BARE_TRIM, BARE_LACE, BARE_COUNTER)
     for s in ('left', 'right'):
         for seg, ms in sneaker.feet(s).items():
             rot, at = fr[nm.index(seg)]
@@ -173,8 +196,8 @@ def symbolic_shoes(dressed=False):
 def trim_leg(leg_tris, foot_y, dressed=False):
     """Trim foot keel and hose triangles enclosed by `symbolic_shoes`."""
     return [(t, col) for t, col in leg_tris if (
-        foot_y + 0.006 <= float(t[:, 1].min()) < foot_y + 0.028 and float(t[:, 2].max()) < 0.015 if dressed
-        else float(t[:, 1].max()) >= foot_y + 0.002)]
+        foot_y + SHOE_Y0 <= float(t[:, 1].min()) < foot_y + SHOE_Y1 and float(t[:, 2].max()) < SHOE_Z if dressed
+        else float(t[:, 1].max()) >= foot_y + KEEL_Y)]
 
 
 @functools.lru_cache(maxsize=8)
@@ -189,7 +212,7 @@ def _seat_nets_cached(robot):
     hip_spot, yaw_spot = np.array([HIP_HALF, -HIP_DROP, 0.0]), np.array([HIP_HALF, -HIP_DROP + 0.103, 0.0])
     links, p3, t3 = hc.links(), lambda ts: np.array(ts).reshape(-1, 3), lambda p: np.arange(len(p)).reshape(-1, 3)
     drives = [('drive_' + k.replace(' ', '_'), p := p3(ts) + hip_spot, t3(p))
-              for k in SEAT_STACK if (ts := [t for t, _c in (links['yaw'].get(k) or ()) if float(t[:, 2].min()) < 0.005])]
+              for k in SEAT_STACK if (ts := [t for t, _c in (links['yaw'].get(k) or ()) if float(t[:, 2].min()) < NET_Z])]
     at_tr = np.asarray(tl.joint()[0], float)
     raw_p = [
         ([t for ts in links['pelvis'].values() for t, _c in ts], hip_spot),
@@ -199,7 +222,7 @@ def _seat_nets_cached(robot):
     c_l, t_l, _u, _m = seat.plate(1.0, (drives, yaw_spot), pelvis)
     rc_l, rt_l, _ru, rm = seat.rim(1.0, (drives, yaw_spot), pelvis)
     c_r, t_r, rc_r, rt_r = c_l * (-1.0, 1.0, 1.0), t_l[:, ::-1], rc_l * (-1.0, 1.0, 1.0), rt_l[:, ::-1]
-    ink, pad = lw.rgb(livery.VOID), (234, 238, 244)
+    ink, pad = lw.rgb(livery.VOID), PAD
     cols = [lw.rgb(rm[t[0]]) if int(rm[t[0]]) >= PAINTED else pad for t in rt_l]
     return tuple([(c_l[t], ink) for t in t_l] + [(c_r[t], ink) for t in t_r]
                  + [(rc_l[t], col) for t, col in zip(rt_l, cols)] + [(rc_r[t], col) for t, col in zip(rt_r, cols)])
@@ -215,7 +238,7 @@ def arm_parts_dressed(flex=0.0, turn=0.0, roll=0.0):
     """Left arm CAD in elbow frame keeping complete upper-arm and forearm guards."""
     from tools.render import arm_worn as aw, knee_mount as km
     sh, ad, gd = aw.laid(False, ())[1], aw.arm(flex, roll, turn), aw.guarded()
-    low = [t for k in ('elbow', 'hose', 'forearm tube') for t in ad[k]] + [(t, c) for t, c in ad['upper arm tube'] if float(t[:, 1].min()) < 0.245]
+    low = [t for k in ('elbow', 'hose', 'forearm tube') for t in ad[k]] + [(t, c) for t, c in ad['upper arm tube'] if float(t[:, 1].min()) < TUBE_Y]
     gf = km.turn(gd['left_forearm'], aw.placing()[2] * flex) if flex else gd['left_forearm']
     g_all = gd['left_upper_arm'] + gf
     ga = [(_shoulder_xform(t, sh, turn, roll), col) for t, col in g_all] if (turn or roll) else g_all
@@ -224,10 +247,9 @@ def arm_parts_dressed(flex=0.0, turn=0.0, roll=0.0):
 
 def apply_livery(tris):
     from tools.render import elbow_mount as em
-    s, b = (72, 76, 86), (44, 46, 54)
-    m = {em.SERVO: (255, 48, 200), em.GEAR: (196, 36, 152), (154, 154, 154): s,
-         (150, 154, 164): s, (226, 222, 206): s, (206, 208, 212): (118, 124, 134), (255, 217, 102): b}
-    return [(t, m.get(c, b if c[0] + 40 < c[1] > c[2] + 40 else s if c[0] > 220 and c[1] > 190 and c[2] < 130 else c))
+    s, b = DUSK, NIGHT
+    m = {em.SERVO: MAGENTA, em.GEAR: PLUM, GREY: s, OUTPUT: s, BUSH: s, LIGHT: ASH, YELLOW: b}
+    return [(t, m.get(c, b if c[0] + GREEN_OVER < c[1] > c[2] + GREEN_OVER else s if c[0] > BRASS_R and c[1] > BRASS_G and c[2] < BRASS_B else c))
             for t, c in tris]
 
 
@@ -236,7 +258,7 @@ def _smooth_normals(corners, tris, crease_deg=35.0):
     v = corners.reshape(-1, 3)
     fn = np.cross(v[tris[:, 1]] - v[tris[:, 0]], v[tris[:, 2]] - v[tris[:, 0]])
     fu, fc, ft = _unit(fn), v[tris].reshape(-1, 3), np.arange(3 * len(tris)).reshape(-1, 3)
-    if crease_deg >= 179.0:
+    if crease_deg >= SMOOTH_DEG:
         return fc, ft, _unit(_accum(len(v), tris, fn))[tris].reshape(-1, 3)
     cv = tris.ravel()
     order = np.argsort(cv, kind='mergesort')
@@ -256,8 +278,8 @@ def _part_mat(key, ca):
     from tools.render import face_honeycomb as fh
     np = _np()
     u32 = np.uint32
-    hm = np.where((ca == fh.SHELL_CF).all(1), u32(lit.HARD), u32(0)) if key == 'neck skin' else np.where((ca == (24, 24, 26)).all(1), u32(0), u32(lit.HARD))
-    return u32(lit.PAINTED) | hm | np.where((ca == (64, 66, 68)).all(1), u32(lit.TWILL), u32(0)) | (ca[:, 0] << 16) | (ca[:, 1] << 8) | ca[:, 2]
+    hm = np.where((ca == fh.SHELL_CF).all(1), u32(lit.HARD), u32(0)) if key == 'neck skin' else np.where((ca == MATT).all(1), u32(0), u32(lit.HARD))
+    return u32(lit.PAINTED) | hm | np.where((ca == TWILL).all(1), u32(lit.TWILL), u32(0)) | (ca[:, 0] << 16) | (ca[:, 1] << 8) | ca[:, 2]
 
 
 def lit_mesh(roll=0.0, dressed=False, turn=0.0, flex=0.0, nod=0.0, head_yaw=0.0, like=None):
@@ -282,7 +304,7 @@ def lit_mesh(roll=0.0, dressed=False, turn=0.0, flex=0.0, nod=0.0, head_yaw=0.0,
             continue
         raw = np.array([t for t, _c in part_tris], float)
         cu, iu = np.unique(np.round(raw.reshape(-1, 3), 6), axis=0, return_inverse=True)
-        vn = _smooth_normals(cu, iu.reshape(-1, 3), 180.0 if key in ('hands', 'shoes', 'neck skin') else (54.0 if key == 'seat' else 38.0))[2]
+        vn = _smooth_normals(cu, iu.reshape(-1, 3), 180.0 if key in ('hands', 'shoes', 'neck skin') else (SEAT_DEG if key == 'seat' else CREASE_DEG))[2]
         tm = _part_mat(key, np.asarray([c for _t, c in part_tris], u32))
         _push(raw.reshape(-1, 3), np.arange(3 * len(raw)).reshape(-1, 3), np.zeros((3 * len(raw), 2), 'f4'), np.repeat(tm, 3), vn)
     return np.vstack(pl).astype('f4'), np.vstack(nl).astype('f4'), np.vstack(ul).astype('f4'), np.concatenate(ml).astype(u32), np.vstack(il).astype(u32)
@@ -296,7 +318,7 @@ def checked():
     skin0 = neck_skin(0.0, 0.0, lk)
     pr_n = solids.printable([1e3 * t for t, _c in skin0])
     wb = rb.whole(0.0, False, 0.0, 0.0, nod=0.0, head_yaw=0.0, like=lk)
-    nc = sum(clips.crossed(skin0 if nd == 0.0 else neck_skin(nd, 0.0, lk), wb['neck']) for nd in (-45.0, 0.0, 60.0))
+    nc = sum(clips.crossed(skin0 if nd == 0.0 else neck_skin(nd, 0.0, lk), wb['neck']) for nd in (NOD_BACK, 0.0, NOD_AHEAD))
     sc = clips.crossed(wb['seat'], wb['left leg'] + wb['right leg'] + wb['trunk'])
     wsd = rb.whole(0.0, True, 0.0, 0.0, like=None)
     ns = {p[0]: len(p[5][1]) for p in gynoid.body(False, None, lk, True).parts}
@@ -304,7 +326,7 @@ def checked():
     if lk:
         wld = rb.whole(0.0, True, 0.0, 0.0, like=lk)
         ay = max(float(t[:, 1].max()) for t, _c in wld['left arm'])
-        sy = min(float(t[:, 1].min()) for t, _c in wld['garments'] if float(t[:, 0].mean()) > 0.08 and float(t[:, 1].mean()) > 0.30)
+        sy = min(float(t[:, 1].min()) for t, _c in wld['garments'] if float(t[:, 0].mean()) > SLEEVE_X and float(t[:, 1].mean()) > SLEEVE_Y)
         gap_mm = round(1e3 * max(0.0, sy - ay), 2)
     ok = (not int(pr_n['open']) and not int(nc) and not int(sc) and len(wb['seat']) >= 1000 and gap_mm <= 0.0
           and ns.get('skin_neck', 0) > 0 and ns.get('drive_neck', -1) == 0 and 'shoes' in wb and {'garments', 'neck skin', 'shoes'} <= set(wsd))

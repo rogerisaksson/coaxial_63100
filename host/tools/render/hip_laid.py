@@ -112,6 +112,8 @@ KNUCKLE_AT = ((0.118, -0.009), (0.118, -0.021), (0.149, -0.027), (0.149, 0.005))
 #: at its foot, out of that back 29 mm up, the leaf across the arm's whole width - 12 mm inside it, 2.3 mm clear at
 #: 152.5; the cut that line and 3 mm, crawling back turning the knee 0.2 deg past its travel at 5.8 mm a degree.
 ARM_CUT = (0.016, 0.038)
+#: What a derived thickness grows by at a time till it carries its load; a band's ends in from its motor's, both, m.
+THICKER_M, BAND_IN_M = 0.0005, 0.004
 
 
 def loads():
@@ -152,7 +154,7 @@ def caught(kind) -> Any:
 
 
 def _half(v):
-    return round(2e3 * v) / 2e3                          # to the half millimetre
+    return round(2e3 * v) / 2e3                          # known(to the half millimetre)
 
 
 def bore():
@@ -203,7 +205,7 @@ def crowned(thick):
     """The stress, MPa, in the yoke's crown `thick` m and what ribs its cheeks keep over it, bent as one section by
     the hub's tilt (`tilted`)."""
     tilt, up = tilted()
-    slab, wide = 1e3 * thick, 2e3 * cheek()[1]
+    slab, wide = 1e3 * thick, 2e3 * cheek()[1]           # known(both cheeks, m to mm)
     rib, each = 1e3 * cheek()[2] - up, 1e3 * (cheek()[1] - ribbed())
     areas = ((wide * slab, 0.5 * slab), (2.0 * each * rib, slab + 0.5 * rib))
     mid = sum(a * y for a, y in areas) / sum(a for a, _y in areas)
@@ -222,7 +224,7 @@ def crown():
     if not _CROWN:
         thick = CROWN_M
         while crowned(thick) > _allowed():
-            thick = round(thick + 0.0005, 6)
+            thick = round(thick + THICKER_M, 6)
         _CROWN.append(thick)
     return _CROWN[0]
 
@@ -234,6 +236,7 @@ def armed(thick):
     (_fx, fy, _fz), (mx, my, mz) = ld['force'], ld['moment']
     wide, deep = 1e3 * (ARM_Z[1] - ARM_Z[0]), 1e3 * thick
     bent = 6.0 * mz / (wide * deep ** 2) + 6.0 * mx / (deep * wide ** 2) + fy / (wide * deep)
+    # known(Roark's twisted rectangle, T (3 a + 1.8 b) / (a^2 b^2))
     shear = my * (3.0 * wide + 1.8 * deep) / (wide * wide * deep * deep)
     return bent / 2.0 + math.hypot(bent / 2.0, shear)
 
@@ -247,7 +250,7 @@ def arm_m():
     if not _ARM:
         thick = ARM_MIN
         while armed(thick) > _allowed():
-            thick = round(thick + 0.0005, 6)
+            thick = round(thick + THICKER_M, 6)
         _ARM.append(thick)
     return _ARM[0]
 
@@ -304,8 +307,8 @@ def walls():
     m0, m1, can = pitch['motor']
     own = ks.torque('hip_roll') * drives.ratio('hip') / drives.ratio('hip_roll')   # its gearbox's, before the gears
     return {'cradle': (shell('hip', can) if caught('hip')
-                       else 1e-3 * ks.band(loads()['moment'][0], 1e3 * can, 1e3 * (m1 - m0 - 0.004))),
-            'roll': 1e-3 * ks.band(own, 1e3 * roll['motor'][2], 1e3 * (roll['motor'][1] - roll['motor'][0] - 0.004))}
+                       else 1e-3 * ks.band(loads()['moment'][0], 1e3 * can, 1e3 * (m1 - m0 - BAND_IN_M))),
+            'roll': 1e-3 * ks.band(own, 1e3 * roll['motor'][2], 1e3 * (roll['motor'][1] - roll['motor'][0] - BAND_IN_M))}
 
 
 def chin(whole, cap):
@@ -337,6 +340,7 @@ def geared():
     from machine.body import linkage
     module, small = linkage.TEETH['hip_roll']
     big = round(linkage.GEARS['hip_roll'] * small)
+    # known(two gears' pitch radii, half the module by their teeth, mm to m)
     return (module, small, big), (0.0, round(0.5e-3 * module * (small + big), 6))
 
 
@@ -353,6 +357,7 @@ def __getattr__(name: str) -> Any:
 def teeth():
     """(pinion's pitch radius, sector's, tip height), m: the roll's gears, their centres ROLL_AT apart."""
     module, small, big = geared()[0]
+    # known(a gear's pitch radius, half the module by its teeth, mm to m)
     return 0.5e-3 * module * small, 0.5e-3 * module * big, 1e-3 * module
 
 

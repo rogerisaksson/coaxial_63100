@@ -21,6 +21,8 @@ PINCH, SKIN = 2, 1.0
 #: knee_loads' own.
 PINCHES = (tuple((0.7 * 970.0 * area, head) for area, head in ((2.07, 1.9), (3.39, 2.25), (5.03, 2.75)))
            + tuple((preload, head) for preload, head, _tall in kl.SCREWS.values()))
+#: The deepest neck sought, mm: past any print's.
+NECK_MOST = 400
 #: Their threads, mm, as PINCHES lists them.
 THREADS = (2.0, 2.5, 3.0) + tuple(float(name[1:]) for name in kl.SCREWS)
 
@@ -92,9 +94,10 @@ def neck(width_mm, joint='knee'):
         normal = (6.0 * ld['swing'] / (width_mm * d * d) + 6.0 * ld['lateral'] / (d * width_mm ** 2)
                   + ld['axial'] / (width_mm * d))
         lo, hi = sorted((width_mm, d))
-        shear = ld['torsion'] * (3.0 * hi + 1.8 * lo) / (hi * hi * lo * lo)     # a solid rectangle's, at its flat
+        # a solid rectangle's, at its flat: known(Roark's twisted rectangle, T (3 a + 1.8 b) / (a^2 b^2))
+        shear = ld['torsion'] * (3.0 * hi + 1.8 * lo) / (hi * hi * lo * lo)
         return normal / 2.0 + math.hypot(normal / 2.0, shear)
-    return float(next(d for d in range(int(kl.WALL), 400) if stress(d) <= allow))
+    return float(next(d for d in range(int(kl.WALL), NECK_MOST) if stress(d) <= allow))
 
 
 def tube(bend_nmm, twist_nmm=0.0, pull_n=0.0, least=0.0):
@@ -151,6 +154,7 @@ def borne(outline, bend, twist=0.0, pull=0.0):
                       + (sv * bend[1] * uu - su * bend[0] * uv) * (v - mid[1])) / det)
                  for u, v in outline for su in (1.0, -1.0) for sv in (1.0, -1.0)) + abs(pull) / area
     q = math.pi ** 2 * wide ** 4 / (16.0 * area ** 2)
+    # known(Roark's twisted solid section, K = A^4 / (40 Ip), C = D (1 + 0.15 q) / (1 + q))
     shear = twist * wide * (1.0 + 0.15 * q) / (1.0 + q) * 40.0 * (uu + vv) / area ** 4
     return normal / 2.0 + math.hypot(normal / 2.0, shear)
 

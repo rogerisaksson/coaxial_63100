@@ -42,6 +42,11 @@ from tools.render import sockets  # noqa: E402
 SHAPED = {'thigh arm': (3.0, 0.7), 'thigh knuckle': (3.0, 0.4), 'yoke': (3.0, 0.5), 'block': (3.0, 0.65),
           'stator clamp': (3.0, 0.6)}
 BOSS_MM, SEAT_MM = 9.0, 4.0
+#: How far past a bore's ends the block's room is cleared, mm; how deep past an ear its screws' boss is kept, and how
+#: far past the needles' housing's wall their bore is loaded, m.
+CLEARED_MM, EAR_PAST_M, BORE_PAST_M = 5.0, 0.004, 0.006
+#: A print's picture, px.
+TILE_PX = 640
 
 
 @functools.lru_cache(maxsize=None)
@@ -151,20 +156,21 @@ def _block(name, h, share):
     (m0, m1, can), (_g0, g1, r_g) = st['roll']['motor'], st['roll']['gear']
     (_f0, f1), (b0, _b1) = hl.needles()
     roll = np.hypot(x - 1e3 * hl.ROLL_AT[0], y - 1e3 * hl.ROLL_AT[1])
-    room = (room & ~((np.hypot(x, y) < 1e3 * hl.NEEDLE[0]) & (z >= 1e3 * b0 - 5.0) & (z <= 1e3 * f1 + 5.0))
+    room = (room & ~((np.hypot(x, y) < 1e3 * hl.NEEDLE[0]) & (z >= 1e3 * b0 - CLEARED_MM) & (z <= 1e3 * f1 + CLEARED_MM))
             & ~((roll < 1e3 * can) & (z >= 1e3 * m0 - 2.0) & (z <= 1e3 * m1 + 1.0))
-            & ~((roll < 1e3 * (r_g + 0.001)) & (z >= 1e3 * m1) & (z <= 1e3 * g1 + 5.0)))
+            & ~((roll < 1e3 * (r_g + 0.001)) & (z >= 1e3 * m1) & (z <= 1e3 * g1 + CLEARED_MM)))
     held = _block_screws(x, y, z, 1e3 * (g1 - hl.EAR_M), 1e3 * g1)
     ears = np.zeros(x.shape, bool)
     for way in (1.0, -1.0):
         for bx, by in hl.BLOCK_AT:
-            ears |= (np.hypot(x - 1e3 * way * bx, y - 1e3 * by) <= BOSS_MM + SEAT_MM) & (z >= 1e3 * (g1 - hl.EAR_M - 0.004))
+            ears |= (np.hypot(x - 1e3 * way * bx, y - 1e3 * by) <= BOSS_MM + SEAT_MM) & (z >= 1e3 * (g1 - hl.EAR_M - EAR_PAST_M))
     band = ((roll <= 1e3 * (can + hl.walls()['roll']) + SEAT_MM) & (roll >= 1e3 * r_g) & (z >= 1e3 * m0)
             & (z <= 1e3 * g1) & room)
-    bore = (np.hypot(x, y) <= 1e3 * (hl.NEEDLE[0] + hl.HOUSED_M + 0.006)) & (z >= 1e3 * b0) & (z <= 1e3 * g1) & room
+    bore = (np.hypot(x, y) <= 1e3 * (hl.NEEDLE[0] + hl.HOUSED_M + BORE_PAST_M)) & (z >= 1e3 * b0) & (z <= 1e3 * g1) & room
     ld = hl.loads()
     force, moment = np.array(ld['force'], float), np.array(ld['moment'], float)
     push = np.array([moment[2] / (1e3 * big), 0.0, 0.0])                 # the sector's tooth's, N: the roll's moment
+    # known(the plate's middle, half of its two faces' sum, m to mm)
     mesh = turn @ np.array([1e3 * hl.ROLL_AT[0], 1e3 * (hl.ROLL_AT[1] - small), 500.0 * sum(hl.plate())]) - corner
     across = np.array([moment[0], moment[1], 0.0])
 
@@ -260,6 +266,7 @@ def told(log=None):
 
 
 def main(argv=None):
+    """The prints told and drawn: known(form: its tiles, px, its views, deg and m, and its inks)."""
     import numpy as np
     from PIL import Image, ImageDraw
     from tools.render import mounting as m, prints
@@ -269,7 +276,7 @@ def main(argv=None):
         print('%-14s %6.1f g of %6.1f g at %.1f, margin x%.2f, %d hung, %d kept voxels lost' % (
             name, got['grams'], got['room'], got['level'], got['margin'], got['hung'], got['lost']))
     if out:                                               # each print shaped - or as drawn, where it does not carry
-        px = 640
+        px = TILE_PX
         sheet = Image.new('RGB', (px * len(SHAPED), px + 60), (18, 18, 18))
         for i, (name, got) in enumerate(told_.items()):
             tris = drawn(name) or prints.piece(name)[0]

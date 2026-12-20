@@ -46,6 +46,17 @@ MIDDLE_DEG = 180.0
 ALONG = 0
 #: Centring bore, mm, and carbon plate thickness step, mm.
 BORE, STEP = 6.0, 0.5
+#: The studs' circle past the hub's screws' circle, mm; the thickest foot and plate sought, mm and steps of STEP; the
+#: radius of a washer's hole, an M4's, mm.
+STUD_PAST_MM, FOOT_MOST, PLATE_STEPS, WASHER_BORE_MM = 4.5, 40, 60, 2.2
+#: The crossbar's run from the block to the pivot the stage is laid for, m: where it is longer the stage stands out on
+#: it by the rest (`laid`: 'cant').
+RUN_M = 0.0528
+#: The band's end in from the motor's back, the endcap's face off that back, the arm's saddle's height, m.
+BAND_IN_M, CAP_AIR_M, SADDLE_M = 0.002, 0.003, 0.006
+#: The coil's line: its points where its length is told, sought, drawn and its bend told; the halvings its radius is
+#: sought by; the turns its bend is told at, deg apart.
+LONG_N, SOUGHT_N, COIL_N, BENT_N, HALVINGS, TURN_DEG = 2000, 800, 400, 160, 40, 5.0
 
 
 def pivot():
@@ -99,13 +110,13 @@ def sizes() -> dict[str, Any]:
     arbor = sized.tube(tilt, ld['swing'], push, 1e3 * ARBOR_M)
     collar = next((c for c in range(0, sockets.COLLARS) if _mouth(c, arbor, tilt, ld, push) >= 1.0),
                   sockets.COLLARS)
-    studs = max(1e3 * ARBOR_M + kl.BOND + collar + 1e3 * WASHER_M + 0.5, kl.HUB[1] + 4.5)
+    studs = max(1e3 * ARBOR_M + kl.BOND + collar + 1e3 * WASHER_M + 0.5, kl.HUB[1] + STUD_PAST_MM)
     disc = studs + 1e3 * WASHER_M + 1.0
     pull = 2.0 * tilt / (STUDS * studs) + push / STUDS
     wide = 2.0 * math.pi * studs / STUDS
-    foot = next(t for t in range(int(kl.WALL), 40) if 6.0 * pull * (1e3 * WASHER_M + 0.5) / (wide * t * t)
+    foot = next(t for t in range(int(kl.WALL), FOOT_MOST) if 6.0 * pull * (1e3 * WASHER_M + 0.5) / (wide * t * t)
                 <= kl.ACROSS * allow)
-    plate = next(STEP * n for n in range(int(kl.WALL / STEP), 60)
+    plate = next(STEP * n for n in range(int(kl.WALL / STEP), PLATE_STEPS)
                  if 6.0 * pull * (studs - kl.HUB[1]) / (wide * (STEP * n) ** 2) <= carbon)
     return {'bar': bar, 'arbor': arbor, 'collar': collar, 'foot': foot, 'plate': plate,
             'studs': studs, 'disc': disc, 'pull': pull}
@@ -130,7 +141,7 @@ def _spool():
     start = kl.COLLAR_SHARE * 2.0 * ARBOR_M + AIR_M
     mouth = start + (most + 0.5) * (2.0 * tees.HOSE_R + GAP_M)
     reach, lean = pivot()
-    cant = (reach - BLOCK_M) / math.cos(math.radians(lean)) - 0.0528
+    cant = (reach - BLOCK_M) / math.cos(math.radians(lean)) - RUN_M
     return tight, ends, most, least, (start, mouth), cant
 
 
@@ -149,7 +160,7 @@ def laid() -> dict[str, Any]:
                         ('motor', st['motor'][1])):
         out[name], at = (at - long_, at), at - long_
     can, ring = st['motor'][0], st['gear'][0]
-    grip = (out['motor'][0] + 0.002, out['house'][1])
+    grip = (out['motor'][0] + BAND_IN_M, out['house'][1])
     wall = 1e-3 * sized.band(_gripped(out, grip)[1], 1e3 * can, 1e3 * (grip[1] - grip[0]))
     if drives.board('left_shoulder') is None:            # coaxial: the board a lid's wall and a millimetre off its
         back = out['motor'][0] - cv.WALL_M - 0.001      # motor's back, the guard over both
@@ -157,10 +168,10 @@ def laid() -> dict[str, Any]:
         face = out['board'][0] - em.ROTOR_AIR - cv.WALL_M
         guard = cv.span(face, out['motor'][0], st['board'][0], can + wall)
     else:
-        face = out['motor'][0] - 0.003 - cv.WALL_M
+        face = out['motor'][0] - CAP_AIR_M - cv.WALL_M
         guard = (face, out['motor'][0] + 0.001, can + wall)
     bore = wound()[1] + AIR_M
-    saddle_h = 0.006
+    saddle_h = SADDLE_M
     top_arm = can + wall + saddle_h
     out.update(bar=bar, arbor=ARBOR_M, disc=1e-3 * sz['disc'], studs=1e-3 * sz['studs'], cant=cant, f1=FOOT_X,
                mouth=FOOT_X + mouth - cant, coil=(start, mouth), face=face, guard=guard, band=grip + (can + wall,),
@@ -234,15 +245,15 @@ def _long(points):
 def cut():
     """The coil's hose length, m: what its most turns take wound tightest round the concentric arbor."""
     tight, _ends, most, _least, _zone, _cant = _spool()
-    return _long(_wound(most, tight, 2000))
+    return _long(_wound(most, tight, LONG_N))
 
 
-def coil(turn=0.0, k=400):
+def coil(turn=0.0, k=COIL_N):
     """(k, 3): hose centre line with the arm pitched `turn` deg, from Stage 1's flange fitting to the drum's."""
     count, lo, hi = turns(turn), _spool()[0], 4.0 * _spool()[0]
-    for _ in range(40):
+    for _ in range(HALVINGS):
         mid = 0.5 * (lo + hi)
-        lo, hi = (mid, hi) if _long(_wound(count, mid, 800)) < cut() else (lo, mid)
+        lo, hi = (mid, hi) if _long(_wound(count, mid, SOUGHT_N)) < cut() else (lo, mid)
     return _wound(count, 0.5 * (lo + hi), k)
 
 
@@ -253,8 +264,8 @@ def wound():
     from tools.render import hung
     lo, hi = travel()
     bends, far, near = [], [], []
-    for turn in np.arange(lo, hi + 0.1, 5.0):
-        line = coil(float(turn), 160)
+    for turn in np.arange(lo, hi + 0.1, TURN_DEG):
+        line = coil(float(turn), BENT_N)
         bends.append(hung.radius(line))
         rad = np.hypot(line[:, 1], line[:, 2])
         far.append(float(rad.max()) + tees.HOSE_R)
@@ -274,7 +285,7 @@ def held():
     m5, m4 = kl.SCREWS['M5'][0], kl.SCREWS['M4'][0]
     hub = 2.0 * tilt / (count * circle) + push / count
     slide = ld['swing'] / (count * circle) + ld['axial'] / count
-    washer = math.pi * ((1e3 * WASHER_M) ** 2 - 2.2 ** 2)
+    washer = math.pi * ((1e3 * WASHER_M) ** 2 - WASHER_BORE_MM ** 2)
     spigot, deep = arbor[0] - arbor[1] - kl.BOND, kl.SPIGOT_SHARE * 2.0 * arbor[0]
     arm = sized.tube(math.hypot(ld['swing'], ld['lateral']), ld['torsion'], ld['axial'], 1e3 * lay['tube'])
     lever, gripped = _gripped(lay, lay['band'][:2])
@@ -302,7 +313,7 @@ def main():
           % (2 * sz['bar'][0], sz['bar'][1], 2 * sz['arbor'][0], sz['arbor'][1], sz['collar'], sz['foot'],
              sz['plate'], sz['disc']))
     print('travel %.0f .. %.0f deg; coil %.0f mm of hose, %.2f .. %.2f turns; drum %.0f mm round'
-          % (*travel(), 1e3 * cut(), lay['wind'][3], lay['wind'][2], 2e3 * (lay['bore'] + DRUM_M)))
+          % (*travel(), 1e3 * cut(), lay['wind'][3], lay['wind'][2], 2e3 * (lay['bore'] + DRUM_M)))   # known(m to mm)
     for name, margin in held().items():
         print('  %-16s %.2f' % (name, margin))
     return 0

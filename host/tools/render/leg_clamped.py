@@ -49,6 +49,16 @@ HORN_X, HORN_M = 0.004, 0.009
 #: gable cover's thickness and its air over what turns under it, m.
 SPREAD, HEEL, COVER_M = 50.0, ('foot', 'plate', 'soles', 'heel bar', 'leaf ankle', 'leaf ankle_roll'), 0.002
 STEEL = leaves.STEEL
+#: The lever: its band clear of the drive's still housing, its lug's root in the band, its boss past the ball's, m.
+SPLIT_M, INTO_M, BOSS_PAST_M = 0.0025, 0.0005, 0.003
+#: A cover: past what its lever sweeps, rad, over its pin's head, m; its three arms' bearings under the drive, ahead of
+#: its lever and its rod, deg, their roots in the clamp, m, and their radius for the cover's thickness.
+SWEEP_PAST, PIN_PAST_M, ARM_ROOT_M, ARM_SHARE = 0.2, 0.0015, 0.008, 1.75
+ARM_FORE, ARM_LOW, ARM_AFT = 135.0, 165.0, 195.0
+#: A seat's root in the yoke, m; a cone's radius at the horn and at the shaft's ends, a share of the shaft's.
+SEAT_IN_M, CONE_SHARE = 0.002, 1.4
+#: How many corners a tube is drawn with; how densely a surface is sampled, m.
+TUBE_N, STEP_M = 40, 0.002
 
 
 @functools.lru_cache(maxsize=8)
@@ -60,15 +70,15 @@ def _lever_cached(robot, kind):
     _seg, hub, pin, _bend, _ball = skeleton.rod('left_', kind)
     (gx0, gx1, ring), (mx0, _mx1, _mr) = drive['gear'], drive['motor']
     face, way = (gx1, 1.0) if gx0 >= mx0 else (gx0, -1.0)
-    x0, x1 = sorted((face, face - way * ((1.0 - em.OUTPUT_SHARE) * (gx1 - gx0) - 0.0025)))
+    x0, x1 = sorted((face, face - way * ((1.0 - em.OUTPUT_SHARE) * (gx1 - gx0) - SPLIT_M)))
     wall = 1e-3 * ks.band(ks.torque(kind), 1e3 * ring, 1e3 * (x1 - x0))
     band = [(t + (0.0, hub[1], hub[2]), c) for t, c in cl.turned([(x0, ring, ring + wall), (x1, ring, ring + wall)],
                                                               em.SLIT)]
-    faces, rim = ((x0, x1)[way < 0.0], pin[0] + way * (leaves.GAP_X - leaves.PLAY_M)), ring + wall - 0.0005
+    faces, rim = ((x0, x1)[way < 0.0], pin[0] + way * (leaves.GAP_X - leaves.PLAY_M)), ring + wall - INTO_M
     at = math.atan2(pin[2] - hub[2], pin[1] - hub[1])      # the pin's bearing about the hub, +y toward +z
     root = [(hub[1] + rim * math.cos(at + a), hub[2] + rim * math.sin(at + a))
             for a in [math.radians(SPREAD) * i / 8.0 for i in range(9)]]
-    lug = em._rounded(cl.filleted(leaves.hull(root + leaves.ring(pin[1:], leaves.BALL_M + 0.003))),
+    lug = em._rounded(cl.filleted(leaves.hull(root + leaves.ring(pin[1:], leaves.BALL_M + BOSS_PAST_M))),
                       min(faces), max(faces), em.FRAME, axis=0, r=cl.EDGE_M, steps=1)
     return tuple(band), tuple(lug), faces
 
@@ -136,15 +146,15 @@ def _covers_cached(robot):
                  for r in drives.TRAVEL['ankle_roll'] for s in (1.0, -1.0)]
         at, reach = math.atan2(pin[2] - hub[2], pin[1] - hub[1]), math.dist(pin[1:], hub[1:]) + leaves.FORK_R + COVER_M
         sweep = [(hub[1] + reach * math.cos(at - t), hub[2] + reach * math.sin(at - t))
-                 for t in np.linspace(min(turns) - 0.2, max(turns) + 0.2, 17)]
-        face = abs(faces[1]) + leaves.PLAY_M + leaves.CHEEK_M + 0.0015 + COVER_M      # over the pin's head
+                 for t in np.linspace(min(turns) - SWEEP_PAST, max(turns) + SWEEP_PAST, 17)]
+        face = abs(faces[1]) + leaves.PLAY_M + leaves.CHEEK_M + PIN_PAST_M + COVER_M      # over the pin's head
         x0, x1 = sorted((way * face, way * (face + COVER_M)))
         out += em._rounded(cl.filleted(leaves.hull(leaves.ring(hub[1:], rim + 2.0 * COVER_M) + sweep)), x0, x1,
                            em.FRAME, axis=0, r=0.001, steps=1)
-        for bearing in (135.0, 165.0, 195.0):               # under the drive, ahead of its lever and its rod
+        for bearing in (ARM_FORE, ARM_LOW, ARM_AFT):
             y, z = (hub[1] + (rim + 2.5 * COVER_M) * math.cos(math.radians(bearing)),
                     hub[2] + (rim + 2.5 * COVER_M) * math.sin(math.radians(bearing)))
-            out += km.rod((way * (abs(faces[0]) - 0.008), y, z), (x0, y, z), 1.75 * COVER_M, em.FRAME)
+            out += km.rod((way * (abs(faces[0]) - ARM_ROOT_M), y, z), (x0, y, z), ARM_SHARE * COVER_M, em.FRAME)
     return tuple(out)
 
 
@@ -234,16 +244,16 @@ def _shank_cached(robot):
     lay = kc.laid()
     bone = lay['bone']
     out = {}
-    lever = under() + 1e-3 * ks.yoke(2e3 * ARM_X, 2e3 * (r_s + em.OVAL_PAST[1])) + em.SEAT_M + em.FLANGE_M + SHANK
+    lever = under() + 1e-3 * ks.yoke(2e3 * ARM_X, 2e3 * (r_s + em.OVAL_PAST[1])) + em.SEAT_M + em.FLANGE_M + SHANK      # known(a span and a width, both sides, m to mm)
     foot_ld = _foot_loads(lever)                         # the mouth over the ankle's axis as the fork stands on it
     reach, deep = em.flanged(r_s, foot_ld)[2]
     ahead = kc.shank_line()                  # the shank's own line, nearly through the drives' axis
     z_s = (ahead - deep, ahead + deep)
-    yoke = 1e-3 * ks.yoke(2e3 * ARM_X, 2e3 * deep)     # the least that spans the arms under the tube's axial load
+    yoke = 1e-3 * ks.yoke(2e3 * ARM_X, 2e3 * deep)  # the tube's axial load's: known(both sides, m to mm)
     y_b = under() + yoke
     xs = (min(bone - reach, -(ARM_X + ARM_M)), max(bone + reach, ARM_X + ARM_M))
     fork = em._rounded(cl.filleted(cl.box(xs, z_s), ARM_M), y_b - yoke, y_b, em.FRAME, r=cl.EDGE_M, steps=1)
-    fork += em._rounded(cl.oval(reach, deep, (bone, ahead)), y_b - 0.002, y_b + em.SEAT_M, em.PLATE, r=cl.EDGE_M,
+    fork += em._rounded(cl.oval(reach, deep, (bone, ahead)), y_b - SEAT_IN_M, y_b + em.SEAT_M, em.PLATE, r=cl.EDGE_M,
                         steps=1)
     tops = (z_s[0] + ARM_M, z_s[1] - ARM_M)                    # inside the yoke's rounded corners
     arm = cl.filleted(leaves.hull(leaves.ring((-SHANK, 0.0), BOSS_M) + [(y_b - yoke + 0.001, z) for z in tops]
@@ -257,7 +267,7 @@ def _shank_cached(robot):
     dress, limb = em._limb(face_f, 1.0, r_s, -e, 'torx', False, foot_ld)
     out['fork flange'] = [(tri + (bone, 0.0, ahead), c) for tri, c in dress + limb]
     _top, low = kc.seats(ahead)
-    out['shank tube'] = m.prism(m.circle(r_s, 40, (bone, ahead)), face_f + em.FLANGE_M,
+    out['shank tube'] = m.prism(m.circle(r_s, TUBE_N, (bone, ahead)), face_f + em.FLANGE_M,
                                  low - em.SEAT_M - em.FLANGE_M, em.CARBON)
     _stage, pin_r, half = skeleton.CROSS
     ankle = (0.0, -SHANK, 0.0)
@@ -273,9 +283,9 @@ def _shank_cached(robot):
     heel += km.rod((-far, y_h, z_h), (far, y_h, z_h), leaves.SHAFT_M, STEEL)
     for b in balls:                                         # a cone a side of each eye: the foot's roll its tilt
         inner, outer = sorted((math.copysign(HORN_X, b[0]), b[0] - math.copysign(leaves.EYE_X, b[0])), key=abs)
-        heel += km.rod((inner, y_h, z_h), (outer, y_h, z_h), 1.4 * leaves.SHAFT_M, STEEL)
+        heel += km.rod((inner, y_h, z_h), (outer, y_h, z_h), CONE_SHARE * leaves.SHAFT_M, STEEL)
         heel += km.rod((b[0] + math.copysign(leaves.EYE_X, b[0]), y_h, z_h), (math.copysign(far, b[0]), y_h, z_h),
-                        1.4 * leaves.SHAFT_M, STEEL)
+                        CONE_SHARE * leaves.SHAFT_M, STEEL)
     out['heel bar'] = heel
     return {k: tuple(v) for k, v in out.items()}
 
@@ -326,7 +336,7 @@ def _air(still, low, deg):
         tris = np.array([tri for tri, _c in part])
         by = tris[np.all((tris.max(axis=1) > lo) & (tris.min(axis=1) < hi), axis=1)]
         if len(by):
-            gaps.append((float(tree.query(km._points([(tri, 0) for tri in by], 0.002))[0].min()), name))
+            gaps.append((float(tree.query(km._points([(tri, 0) for tri in by], STEP_M))[0].min()), name))
     return min(gaps, default=(1.0, None))
 
 
@@ -337,7 +347,7 @@ def folded():
     from machine.body import drives
     _p, _c, _still, turning = kc.bodies(ahead=stated())
     moving = dict({k: v for k, v in turning.items() if k != 'output ring'}, **shank())
-    return _air(thigh(stated()), km._points([t for v in moving.values() for t in v], 0.002), drives.TRAVEL['knee'][1])
+    return _air(thigh(stated()), km._points([t for v in moving.values() for t in v], STEP_M), drives.TRAVEL['knee'][1])
 
 
 def heel(step=2.5):
@@ -348,7 +358,7 @@ def heel(step=2.5):
     import numpy as np
     from machine.body import drives
     still, met = hip(), None
-    low = km._points([t for k, v in shank().items() if k in HEEL for t in v], 0.002)
+    low = km._points([t for k, v in shank().items() if k in HEEL for t in v], STEP_M)
     for deg in np.arange(drives.TRAVEL['knee'][1], 0.0, -step):     # back from the fold's end: the first that clears
         gap, name = _air(still, low, deg)
         if gap >= em.CLEAR_M:
@@ -368,6 +378,7 @@ def bodies(ahead, flex=0.0):
 
 
 def main(argv=None):
+    """The leg's sheet: known(form: its tiles, px, its views, deg, and its inks)."""
     from PIL import Image, ImageDraw
     parser = argparse.ArgumentParser(description=(__doc__ or '').splitlines()[0])
     parser.add_argument('out')

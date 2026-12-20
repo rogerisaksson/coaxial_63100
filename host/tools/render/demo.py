@@ -16,6 +16,9 @@ import sys
 
 HOST = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
+#: What is run: the live console (terminal/views/), and of this folder the calibration, the still and the fit.
+CONSOLE, CALIBRATION, STILL, FIT = 'show_render.py', 'facecheck.py', 'rendershow.py', 'lightfit.py'
+
 
 def ran(*words):
     """`words` run by this interpreter in host/, as a script: its exit code."""
@@ -33,17 +36,17 @@ def main(argv=None):
     parser.add_argument('--pose', default='x45y45z45', help="the still's pose, each axis's degrees")
     args = parser.parse_args(argv)
     if not (args.test or args.calibration or args.show or args.fit):
-        return ran(os.path.join('terminal', 'views', 'show_render.py'), '--model', args.model)
+        return ran(os.path.join('terminal', 'views', CONSOLE), '--model', args.model)
     code = ran(os.path.join('tests', 'test_render.py')) if args.test else 0
     if args.test or args.calibration:
         print("\n-- calibration against the exporter's renders --------------", flush=True)
-        ran(os.path.join('tools', 'render', 'facecheck.py'))
+        ran(os.path.join('tools', 'render', CALIBRATION))
     if args.show:
         print(flush=True)
-        ran(os.path.join('tools', 'render', 'rendershow.py'), '--model', args.model, '--pose', args.pose)
+        ran(os.path.join('tools', 'render', STILL), '--model', args.model, '--pose', args.pose)
     if args.fit:
         print('\n-- fitting the shading constants ---------------------------', flush=True)
-        ran(os.path.join('tools', 'render', 'lightfit.py'))
+        ran(os.path.join('tools', 'render', FIT))
     return code
 
 

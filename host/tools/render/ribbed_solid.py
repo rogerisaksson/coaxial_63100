@@ -119,6 +119,8 @@ def plated(got):
 
 
 def main(argv=None):
+    """The two trial pieces sized, drawn and told: known(form: the plate's rods and its insert, mm, the pictures' side, px,
+    and their half width, mm to m)."""
     import cadquery as cq
     from tools.render import elbow_mount as em, mounting, solids
     paths = (sys.argv[1:] if argv is None else argv)[:2]

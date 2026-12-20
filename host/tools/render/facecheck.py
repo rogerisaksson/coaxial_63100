@@ -22,6 +22,8 @@ from tools import HOST
 from tools.render import oracle
 
 RENDERS = os.path.join(HOST, 'tests', 'renders')
+#: The side of the grid two pictures are compared on, cells; how our render is drawn for it, columns and rows.
+GRID_N, COLS, ROWS = 48, 100, 50
 
 
 def solid_for(name):
@@ -65,7 +67,7 @@ def shades(text):
     return field
 
 
-def agreement(mine, theirs, n=48):
+def agreement(mine, theirs, n=GRID_N):
     """How often the two renders agree about '.'-vs-':' where both draw
     ink - the light, measured, not the silhouette."""
     def gridded(field):
@@ -94,7 +96,7 @@ def agreement(mine, theirs, n=48):
     return sum(a[c] == b[c] for c in both) / float(len(both))
 
 
-def resample(cells, n=48):
+def resample(cells, n=GRID_N):
     """The silhouette on a common n*n grid, scale and position free."""
     if not cells:
         return set()
@@ -131,7 +133,7 @@ def main():
         theirs = resample(occupancy(text))
         scores, light = [], 0.0
         for order in ('xyz', 'zyx'):
-            art = wireframe.render(euler(x, y, z, order), 100, 50,
+            art = wireframe.render(euler(x, y, z, order), COLS, ROWS,
                                    colour=False, horizon=False, tip=0.0,
                                    solid=solid_for(name))
             scores.append(iou(resample(occupancy(art)), theirs))

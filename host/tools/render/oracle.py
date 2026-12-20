@@ -8,6 +8,8 @@ from tools import REPO
 CUBE_STL = os.path.join(REPO, 'render', 'models', 'cube.stl')
 #: The camera's distance, the cube's units.
 DISTANCE = 3.2
+#: How many faces the exporter's cube is decimated to.
+FACES = 400
 
 
 def oracle(q_m, cam, half, pivot, slope, floor):
@@ -54,9 +56,9 @@ def oracle(q_m, cam, half, pivot, slope, floor):
 
 @functools.cache
 def cube():
-    """(solid, half extents): the exporter's cube decimated at 400, once a
+    """(solid, half extents): the exporter's cube decimated at FACES, once a
     process."""
-    got = solids.decimated(CUBE_STL, 400)
+    got = solids.decimated(CUBE_STL, FACES)
     pos = got[0]
     half = tuple(max(abs(pos[3 * i + k]) for i in range(len(pos) // 3))
                  for k in range(3))

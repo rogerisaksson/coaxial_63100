@@ -28,6 +28,8 @@ WIDTH, HEIGHT = 64, 32
 #: Columns past which the exporter's render is shown at half scale, so
 #: the three panels stay side by side.
 THUMBNAIL_AT = 70
+#: The exporter's render of a model at a pose, in `facecheck.RENDERS`.
+FIXTURE = '%s-%s.txt'
 
 
 def _export_panel(path):
@@ -59,7 +61,7 @@ def main(argv=None):
     args = parser.parse_args(argv)
     rot = parse_pose(args.pose)
 
-    fixture = '%s-%s.txt' % ('cube' if args.model == 'cube' else 'ascii',
+    fixture = FIXTURE % ('cube' if args.model == 'cube' else 'ascii',
                              args.pose)
     solid = facecheck.solid_for('cube-' if args.model == 'cube' else '')
     q = facecheck.euler(*rot, order='xyz')

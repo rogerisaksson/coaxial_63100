@@ -37,6 +37,8 @@ AIR_M = kc.AIR_M
 #: The foot's box (across, up, along the foot) on its plate beside the keel at the forefoot, m: room for the soles'
 #: pressure sensors' board; the ankle's hose's radius, and a chain mark's offset beside the pipe it tells of, m.
 BOX_M, ANKLE_R, MARK_M = (0.016, 0.010, 0.026), 0.7 * tees.HOSE_R, 0.012
+#: How far in from the cage's end the trunk's hose reaches the shank's seat; how densely the fork is sampled, m.
+SEAT_IN_M, STEP_M = 0.008, 0.002
 
 
 def knee(flex=0.0):
@@ -88,7 +90,7 @@ def _fitted():
     low, stub = (x_f, float(spot[0]), float(spot[1])), x_f - fit_t[0] - tees.PIPE[0]
     pipe_s, fit_s = tees.tee(low, toward, stub, marks=('in', 'out'))
     on, reach = tees.mouth(low, toward, stub), o_c + tees.HOSE_R + AIR_M      # the trunk on: off the cross's arm
-    turns, seat_x = np.linspace(math.atan2(on[2] - cz, on[1] - cy), math.pi, 3), lay['cage'][0] + 0.008
+    turns, seat_x = np.linspace(math.atan2(on[2] - cz, on[1] - cy), math.pi, 3), lay['cage'][0] + SEAT_IN_M
 
     def knot(t, x, rise):                                           # on the helix round the cage: where, which way
         way = np.array([rise, -reach * math.sin(t), reach * math.cos(t)])
@@ -119,13 +121,15 @@ def ankle(under, fork):
     cheek (`foot.KEEL_X`), a quarter turn forward onto the level of the coupling on the box beside the keel at the
     ball, along the keel's inside into it; clipped to the fork above the joint and to the keel below it
     (`tees.clipped`), free across the joint between;
-    the bus's way out of the calf marked by the pipe, its way into the box on the box's lid (`chain`)."""
+    the bus's way out of the calf marked by the pipe, its way into the box on the box's lid (`chain`).
+    known(form: the pipe's root in the yoke and its fitting, the box's air over the plate, its corners and its coupling,
+    m)"""
     import numpy as np
     from machine.body import skeleton
     from machine.body.figure import BALL, SHANK
     shank = kc._stack()[4]
     ahead, deep = kc.shank_line(), em.flanged(shank, kl.loads('knee'))[2][1]
-    pts = km._points(list(fork), 0.002)
+    pts = km._points(list(fork), STEP_M)
     arm = float(np.abs(pts[pts[:, 1] < under - 0.002][:, 0]).min())   # the fork's arms' inner faces
     top = np.array([-(arm - AIR_M - tees.PIPE[1]), under, ahead + deep - tees.PIPE[1] - AIR_M])   # under its front
     end = top - (0.0, tees.PIPE_LEG, 0.0)

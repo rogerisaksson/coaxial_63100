@@ -63,6 +63,11 @@ WIDE_M, BOW = 0.0135, 0.095
 #: A polymer plain bushing's surface pressure at rest at room temperature, MPa: the makers' usual figure for a
 #: standard dry-running polymer bushing, the bushings' and the thrust washer's ink.
 BUSHING_MPA, POLYMER = 80.0, (226, 222, 206)
+#: The arm's root in its band's outside, a pin's end past its cross's collar, a stub's past its fork's cheek and its root
+#: in the collar, a bushing's faces past its cheek's, the cartridge's blocks' half past the outermost leaf, m.
+ROOT_IN_M, PIN_PAST_M, STUB_PAST_M, STUB_IN_M, SKIN_M, BLOCK_PAST_M = 0.0005, 0.003, 0.0015, 0.002, 0.0003, 0.003
+#: What a fork's cheeks and an arm's root grow by at a time till they carry the pull (`_grown`), m and deg.
+CHEEK_STEP, SPREAD_STEP = 0.0005, 5.0
 
 
 def ends(roll=0.0, pitch=0.0):
@@ -96,7 +101,7 @@ def laid():
     x0, x1 = g0 + em.OUTPUT_SHARE * (g1 - g0) + HOUSE_AIR, g1 - BAND_IN
     wall, at = 1e-3 * ks.band(ks.torque('ankle'), 1e3 * ring, 1e3 * (x1 - x0)), np.array(tl.HUB[1:])
     return {'at': at, 'x0': x0, 'x1': x1, 'grip': x1 - x0, 'gable': g1, 'g0': g0, 'ring': ring,
-            'wall': wall, 'rim': ring + wall - 0.0005, 'pin': at + tl.CRANK[0] * tl.spoke(math.radians(tl.CRANK[1]))[1:]}
+            'wall': wall, 'rim': ring + wall - ROOT_IN_M, 'pin': at + tl.CRANK[0] * tl.spoke(math.radians(tl.CRANK[1]))[1:]}
 
 
 def inside() -> float:
@@ -124,7 +129,7 @@ def lever():
     return {'ring': em.drum(ring, g0 + em.OUTPUT_SHARE * (gable - g0), gable, em.OUTPUT, tuple(at)),
             'lever': ([(t + (0.0, at[0], at[1]), c) for t, c in band]
                       + em._rounded(arm, x0, EYE_X, em.FRAME, axis=0, r=cl.EDGE_M, steps=1) + boss),
-            'pin': m.cylinder_x(PIN_R[1], x0 - EYE_IN, tl.HUB[0] + COLLAR_X + 0.003, em.CARBON, at=tuple(pin))}
+            'pin': m.cylinder_x(PIN_R[1], x0 - EYE_IN, tl.HUB[0] + COLLAR_X + PIN_PAST_M, em.CARBON, at=tuple(pin))}
 
 
 def _put(tris, at, ways):
@@ -139,10 +144,10 @@ def _cross(at, axis, stubs, r):
     cheeks."""
     import numpy as np
     a, c = np.asarray(axis, float), np.asarray(stubs, float)
-    reach = r + PLAY_M + CHEEK_M + 0.0015
+    reach = r + PLAY_M + CHEEK_M + STUB_PAST_M
     tris = m.cylinder_x(r, -COLLAR_X, COLLAR_X, hf.STEEL)
     for way in (1.0, -1.0):
-        tris += km.rod((0.0, 0.0, way * (r - 0.002)), (0.0, 0.0, way * reach), STUB_R, hf.STEEL)
+        tris += km.rod((0.0, 0.0, way * (r - STUB_IN_M)), (0.0, 0.0, way * reach), STUB_R, hf.STEEL)
     return _put(tris, at, (a, np.cross(c, a), c))
 
 
@@ -156,7 +161,7 @@ def _fork(at, along, stubs, base, r):
     tris = hf.slab(hf.box((-wide, wide), (base, base + BASE_M)), -inner - CHEEK_M, inner + CHEEK_M, em.FRAME, 2)
     for c0, c1 in ((inner, inner + CHEEK_M), (-inner - CHEEK_M, -inner)):
         tris += hf.slab(cheek, c0, c1, em.FRAME, 2, False)
-        tris += km.rod((0.0, 0.0, c0 - 0.0003), (0.0, 0.0, c1 + 0.0003), BUSH_R, POLYMER)
+        tris += km.rod((0.0, 0.0, c0 - SKIN_M), (0.0, 0.0, c1 + SKIN_M), BUSH_R, POLYMER)
     return _put(tris, at, (np.cross(h, c), h, c))
 
 
@@ -166,7 +171,7 @@ def _cartridge(ball, up, side, low, top, block):
     import numpy as np
     s = leaves.sizes()
     pitch = s['t'] + leaves.AIR_M
-    half = 0.5 * s['n'] * pitch + 0.003
+    half = 0.5 * s['n'] * pitch + BLOCK_PAST_M
 
     def slab(outline):
         return foot.slab(np.array(outline), -0.5 * WIDE_M, 0.5 * WIDE_M, em.FRAME)
@@ -224,6 +229,7 @@ def _arm(load, spread=None):
     for way in np.linspace(0.0, 0.5 * math.pi, 19):
         across, along = load * math.sin(way), load * math.cos(way)
         bent = 6.0 * across * out / (t * w * w) + 6.0 * along * reach / (w * t * t) + along / (w * t)
+        # known(Roark's twisted rectangle, T (3 a + 1.8 b) / (a^2 b^2))
         twist = across * reach * (3.0 * hi + 1.8 * lo) / (hi * hi * lo * lo)
         worst_pa = max(worst_pa, math.hypot(bent, math.sqrt(3.0) * twist))
     return worst_pa
@@ -246,9 +252,9 @@ def _grown():
     while _seated(load, load * LEAN_M, PIN_R[0], seat) > solid:
         seat = round(seat + 0.001, 6)
     while load > solid * 2.0 * 2.0 * min(BUSH_R, FORK_R - BUSH_R) * cheek:
-        cheek = round(cheek + 0.0005, 6)
+        cheek = round(cheek + CHEEK_STEP, 6)
     while _arm(load, spread) > solid:
-        spread += 5.0
+        spread += SPREAD_STEP
     deep = EYE_X - laid()['x0']
     while _seated(load, load * (tl.HUB[0] - EYE_X), PIN_R[1], deep + eye) > solid:
         eye = round(eye + 0.001, 6)
@@ -282,6 +288,7 @@ def held():
             'cheek bushings': bushing * 2.0 * 2.0 * STUB_R * CHEEK_M / load,
             'cheeks': solid * 2.0 * 2.0 * BUSH_R * CHEEK_M / load,
             'cheeks across': solid * 2.0 * 2.0 * (FORK_R - BUSH_R) * CHEEK_M / load,
+            # known(ISO 898's stress area of a thread, d - 0.9382 P across)
             'stem': steel * 0.25 * math.pi * (2.0 * STEM_R - 0.9382 * STEM_P) ** 2 / load,
             'washer': solid * math.pi * (WASHER_R ** 2 - STEM_R ** 2) / load}
 

@@ -37,6 +37,8 @@ KIND, WEB_M, HOLDER_M, GAP_M, WALL_M = '21700', 0.001, 0.004, 0.004, 0.002
 BMS_M = (0.140, 0.065, 0.012)
 #: The least air the brick keeps off what the trunk turns it past, m, and the poses read across the trunk's travel.
 AIR_M, POSES = 0.004, 3
+#: A box's edges' round, m, and the most of its depth that takes; how densely the parts are sampled, m.
+SOFT_M, SOFT_SHARE, STEP_M = 0.004, 0.45, 0.003
 
 
 def cell():
@@ -67,13 +69,13 @@ def laid():
             'at': [tuple(float(v) for v in at) for at in pack['mounts']]}
 
 
-def _box(size, at, colour, r=0.004):
+def _box(size, at, colour, r=SOFT_M):
     """A rounded box `size` (across, tall, deep) with its middle `at`, the torso's frame."""
     import numpy as np
     (a, t, d), (x, y, z) = size, at
     flat = np.array([(x - 0.5 * a, y - 0.5 * t), (x + 0.5 * a, y - 0.5 * t), (x + 0.5 * a, y + 0.5 * t),
                      (x - 0.5 * a, y + 0.5 * t)])
-    return em._rounded(flat, z - 0.5 * d, z + 0.5 * d, colour, axis=2, r=min(r, 0.45 * d))
+    return em._rounded(flat, z - 0.5 * d, z + 0.5 * d, colour, axis=2, r=min(r, SOFT_SHARE * d))
 
 
 @functools.lru_cache(maxsize=None)
@@ -114,7 +116,7 @@ def checked():
     chest = [(tri - under, c) for side in (False, True) for tri, c in sr.chest(0.0, side)['pectoral']]
     chest += [(tri - under, c) for part in nm.posed(low=tc.seat()).values() for tri, c in part]
     chest += [t for part in tc.links()['chest'].values() for t in part]
-    points = km._points(there, 0.003)
+    points = km._points(there, STEP_M)
     (r0, r1), (p0, p1) = tl.travel()
     air = math.inf
     for roll in np.linspace(r0, r1, POSES):
@@ -123,7 +125,7 @@ def checked():
             still = [t for (link, name), part in moved.items() if link != 'chest' for t in part]
             still += [t for link in ('pelvis', 'hips') for part in tc.links()[link].values() for t in part]
             turn = tl.turn(float(roll), float(pitch))[1]
-            air = min(air, float(KDTree(km._points(still, 0.003)).query(points @ turn.T)[0].min()))
+            air = min(air, float(KDTree(km._points(still, STEP_M)).query(points @ turn.T)[0].min()))
     return {'cells': lay['cells'], 'box': [round(1e3 * v, 1) for v in lay['box']],
             'crossing': clips.crossed(there, chest), 'air': round(1e3 * air, 1)}
 

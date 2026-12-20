@@ -68,6 +68,10 @@ SHOULDER = {'swing': 67.0, 'lateral': 191.0, 'torsion': 115.0, 'axial': 467.0}
 NECK = {'swing': 14.0, 'lateral': 17.0, 'torsion': 4.0, 'axial': 1113.0}
 HEAD = {'swing': 3.0, 'lateral': 20.0, 'torsion': 13.0, 'axial': 1150.0}
 SPINE = {'swing': 106.0, 'lateral': 135.0, 'torsion': 41.0, 'axial': 1001.0}
+#: The share of a joint's outer pull that unloads its clamped faces: its screws stretch under the rest.
+PULLED = 0.8
+#: The print's, the carbon's and the steel's Poisson ratio alike in the voxels; the thickest arm sought, mm.
+POISSON, ARM_MOST = 0.35, 80
 MEASURED = {'knee': KNEE, 'elbow': ELBOW, 'shoulder': SHOULDER, 'neck': NECK, 'head': HEAD, 'spine': SPINE}
 
 
@@ -196,7 +200,7 @@ def sizes(collar=None, flange=None, joint='knee'):
 
     def held(preload, tension, shear):
         """(parting, slipping at once): preload against the tension at the margin, friction against the shear."""
-        return preload / (0.8 * tension), FRICTION * (preload - 0.8 * tension / k) / (shear / k)
+        return preload / (PULLED * tension), FRICTION * (preload - PULLED * tension / k) / (shear / k)
     flange_screw = _least(lambda s: min(held(SCREWS[s][0], pull, slide)) >= 1.0)
     lever = reach - (r + BOND + collar if collar else r)
     least = math.ceil(math.sqrt(6.0 * pull * lever / (2.0 * math.pi * reach / len(pattern) * ACROSS * allow)))
@@ -206,7 +210,7 @@ def sizes(collar=None, flange=None, joint='knee'):
     def arm_stress(t):
         normal = 6.0 * ld['swing'] / (t * depth ** 2) + 6.0 * ld['lateral'] / (depth * t * t) + ld['axial'] / (depth * t)
         return normal / 2.0 + math.hypot(normal / 2.0, 3.0 * ld['torsion'] / (depth * t * t))
-    arm = next(t for t in range(5, 80) if arm_stress(t) <= allow)
+    arm = next(t for t in range(5, ARM_MOST) if arm_stress(t) <= allow)
     across = math.hypot(ld['lateral'] + ld['axial'] * apart(joint), ld['torsion'])   # the tube's axial off the circle
 
     def ring(n, radius, s):
@@ -254,7 +258,7 @@ def fem(sz, h=2.0):
     kind = np.where(printed, 0, np.where(carbon, 1, 2))[keep]
     solids = (structural.PAHT_CF, structural.CARBON, structural.STEEL)
     young = np.array([1e3 * s[0] for s in solids])[kind]
-    nu = 0.35
+    nu = POISSON
     lam, mu = young * nu / ((1 + nu) * (1 - 2 * nu)), young / (2 * (1 + nu))
     basis = Basis(mesh, ElementVector(ElementHex1()))
     one = Basis(MeshHex(mesh.p[:, mesh.t[:, 0]], np.arange(8)[:, None]), ElementVector(ElementHex1()))

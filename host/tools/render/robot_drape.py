@@ -9,6 +9,20 @@ CLOTH_LIKE = tuple('like_' + s for s in ('torso', 'left_upper_arm', 'right_upper
 CLOTH_SYM = tuple('cloth_' + s for s in ('tee', 'seat') + tuple(
     a + b for a in ('left_', 'right_') for b in ('bust', 'inner', 'sleeve', 'thigh', 'shin', 'leg')))
 
+#: How much of a vertex's own ink a pass of the weld keeps, and of its neighbours' mean.
+OWN, SPREAD = 0.4, 0.6
+#: The cloth's air over what it covers and the farthest a vertex is pushed out for it, m; a sleeve's of both.
+GAP_M, PUSH_M, SLEEVE_GAP_M, SLEEVE_PUSH_M = 0.0032, 0.020, 0.0048, 0.024
+#: The drape's table: a row's height along the bone, m, and how many rows and bearings a push is eased over; what lies
+#: within of a garment and how far off its bone it counts, m; the cosine from which a bone stands along z.
+ROW_M, EASED_N, NEAR_M, REACH_M, ALONG_Z = 0.006, 11, 0.04, 0.24, 0.85
+#: What hangs below a garment's widest: the share of that width it falls by, of its own it keeps.
+FALLS, KEEPS = 0.35, 0.65
+#: The share of the bust's reach ahead that the cloth takes in, and of the way to the neck that the collar does.
+BUST_IN, COLLAR_IN = 0.24, 0.88
+#: One point of what lies under the cloth is kept in each cube of this side, m.
+CELL_M = 0.005
+
 
 def drape_step(x):
     """Smooth Hermite step `3 u^2 - 2 u^3` on `x` clamped to `[0, 1]`."""
@@ -59,44 +73,46 @@ def _weld_rgb(n_u, inv, tu, m, steps=4):
     for _ in range(steps):
         acc = np.zeros_like(rgb)
         np.add.at(acc, src, rgb[dst])
-        rgb = 0.4 * rgb + 0.6 * (acc / deg)
+        rgb = OWN * rgb + SPREAD * (acc / deg)
     return rgb
 
 
-def _drape_polar(corners, obs_pts, axis_a, axis_b, gap=0.0032, fall_at=None, max_push=0.020):
+def _drape_polar(corners, obs_pts, axis_a, axis_b, gap=GAP_M, fall_at=None, max_push=PUSH_M):
     from scipy.ndimage import maximum_filter1d, uniform_filter1d
     np, v, span = _np(), corners.copy(), axis_b - axis_a
     u = span / max(float(np.linalg.norm(span)), 1e-6)
-    e1 = drape_unit(np.cross(u, np.array([0.0, 0.0, 1.0]) if abs(u[2]) < 0.85 else np.array([1.0, 0.0, 0.0])))
+    e1 = drape_unit(np.cross(u, np.array([0.0, 0.0, 1.0]) if abs(u[2]) < ALONG_Z else np.array([1.0, 0.0, 0.0])))
     e2 = np.cross(u, e1)
     cyl = lambda q: ((r := q - axis_a) @ u, np.hypot(x := r @ e1, z := r @ e2), x, z, (np.arctan2(z, x) / (2 * math.pi) * 64).astype(int) % 64)
     sc, rc, xc, zc, bc = cyl(v)
-    s0, row_m = float(sc.min()) - 0.01, 0.006
+    s0, row_m = float(sc.min()) - 0.01, ROW_M
     nr = max(4, int((float(sc.max()) + 0.01 - s0) / row_m) + 1)
     rf, bf = np.clip((sc - s0) / row_m, 0.0, nr - 1.0), np.mod(np.arctan2(zc, xc) / (2.0 * math.pi) * 64.0, 64.0)
     r0, b0 = np.clip(np.floor(rf).astype(int), 0, nr - 1), np.floor(bf).astype(int) % 64
     r1, b1, wr, wb = np.minimum(r0 + 1, nr - 1), (b0 + 1) % 64, rf - r0, bf - np.floor(bf)
     bil = lambda g: (1.0 - wr) * ((1.0 - wb) * g[r0, b0] + wb * g[r0, b1]) + wr * ((1.0 - wb) * g[r1, b0] + wb * g[r1, b1])
     f, rowc = lambda g, fn, n: fn(fn(g, n, 0, mode='nearest'), n, 1, mode='wrap'), np.clip(np.round(rf).astype(int), 0, nr - 1)
-    near = obs_pts[((obs_pts >= v.min(0) - 0.04) & (obs_pts <= v.max(0) + 0.04)).all(1)]
+    near = obs_pts[((obs_pts >= v.min(0) - NEAR_M) & (obs_pts <= v.max(0) + NEAR_M)).all(1)]
     if len(near):
         so, ro, _x, _z, bo = cyl(near)
-        keep, need, push = (so >= s0) & (so <= float(sc.max()) + 0.01) & (ro < 0.24), np.zeros((nr, 64)), np.zeros((nr, 64))
+        keep, need, push = (so >= s0) & (so <= float(sc.max()) + 0.01) & (ro < REACH_M), np.zeros((nr, 64)), np.zeros((nr, 64))
         if keep.any():
             np.maximum.at(need, (np.clip(((so[keep] - s0) / row_m).astype(int), 0, nr - 1), bo[keep]), ro[keep] + gap)
         want = np.clip(bil(f(need, maximum_filter1d, 3)) - rc, 0.0, max_push)
         np.maximum.at(push, (rowc, bc), want)
-        move = np.maximum(want, bil(f(f(push, maximum_filter1d, 3), uniform_filter1d, 11)))
+        move = np.maximum(want, bil(f(f(push, maximum_filter1d, 3), uniform_filter1d, EASED_N)))
         if fall_at is not None:
             hg, wide = max(0, int((fall_at - s0) / row_m)), np.zeros((nr, 64))
             np.maximum.at(wide, (rowc, bc), rc + move)
             wide[:hg] = np.maximum.accumulate(wide[:hg][::-1], 0)[::-1]
-            move = np.where(rowc < hg, np.maximum(move, 0.35 * (bil(wide) - rc) + 0.65 * move), move)
+            move = np.where(rowc < hg, np.maximum(move, FALLS * (bil(wide) - rc) + KEEPS * move), move)
         v += ((rc + move) / np.maximum(rc, 1e-6) - 1.0)[:, None] * (xc[:, None] * e1 + zc[:, None] * e2)
     return v
 
 
 def _garment_bone(name, fd, nd):
+    """(From, to, how far up the cloth falls free or None) of the bone `name` hangs round: known(form: the trunk's line's
+    start under the pelvis and a trouser's knee under the shank's top, m)."""
     np = _np()
     if any(k in name for k in ('torso', 'tee', 'bust', 'pelvis', 'seat')):
         return fd[nd.index('pelvis')][1] - (0.0, 0.14, 0.0), fd[nd.index('neck')][1], None
@@ -110,14 +126,18 @@ def _garment_bone(name, fd, nd):
 
 
 def _slim_bust(corners, torso_y):
+    """The shirt's bust taken in toward the chest: known(form: where the bust stands over the torso's anchor and to its
+    sides, its half height and width, m, and the percentile its chest lies at)."""
     np, v, dy = _np(), corners.copy(), corners[:, 1] - torso_y
     w = drape_step(1.0 - np.abs(dy - 0.205) / 0.095) * drape_step(1.0 - np.abs(v[:, 0]) / 0.135)
     band = (dy > 0.11) & (dy < 0.30) & (v[:, 2] > 0.01)
-    v[:, 2] -= 0.24 * w * np.maximum(v[:, 2] - (float(np.percentile(v[band, 2], 40)) if band.any() else 0.070), 0.0)
+    v[:, 2] -= BUST_IN * w * np.maximum(v[:, 2] - (float(np.percentile(v[band, 2], 40)) if band.any() else 0.070), 0.0)
     return v
 
 
 def _fit_collar(corners, neck_at):
+    """The shirt's collar drawn in round the neck and up it: known(form: the collar's band about the neck's joint - its
+    heights, its radii ahead and behind, the neck's own it keeps off - m)."""
     np, v = _np(), corners.copy()
     nx, ny, nz = float(neck_at[0]), float(neck_at[1]), float(neck_at[2])
     dx, dy, dz = v[:, 0] - nx, v[:, 1] - ny, v[:, 2] - nz
@@ -126,7 +146,7 @@ def _fit_collar(corners, neck_at):
     if not (w > 1e-4).any():
         return v
     fr = np.clip(dz / np.maximum(r, 1e-6), 0.0, 1.0)
-    sc = (r + w * (np.minimum(r, 0.049 + 0.004 * fr) - r) * 0.88) / np.maximum(r, 1e-6)
+    sc = (r + w * (np.minimum(r, 0.049 + 0.004 * fr) - r) * COLLAR_IN) / np.maximum(r, 1e-6)
     v[:, 0], v[:, 2], v[:, 1] = nx + dx * sc, nz + dz * sc, v[:, 1] + w * (0.015 + 0.028 * fr)
     dy2, r2 = v[:, 1] - ny, np.hypot(v[:, 0] - nx, v[:, 2] - nz)
     need = np.where(dy2 < 0.004, 0.052 + 0.026 * drape_step((-0.004 - dy2) / 0.034), 0.049)
@@ -167,7 +187,7 @@ def draped_clothes(roll=0.0, turn=0.0, flex=0.0, obs_tris=(), like=None, raw=Fal
     (pd_, norm_d), ty = bd.pose(ang, root=root, _frames=fd), float(fd[nd.index('torso')][1][1])
     neck_at = fd[nd.index('neck')][1]
     pts = np.vstack([t for t, _c in obs_tris]) if obs_tris else np.zeros((0, 3))
-    obs = pts[np.unique(np.floor(pts / 0.005).astype(np.int64), axis=0, return_index=True)[1]] if len(pts) else pts
+    obs = pts[np.unique(np.floor(pts / CELL_M).astype(np.int64), axis=0, return_index=True)[1]] if len(pts) else pts
     tout, mout = [], []
     for name in (CLOTH_LIKE if like else CLOTH_SYM):
         if name not in nd:
@@ -179,7 +199,7 @@ def draped_clothes(roll=0.0, turn=0.0, flex=0.0, obs_tris=(), like=None, raw=Fal
         a, b, fs = _garment_bone(name, fd, nd)
         is_slv = 'upper_arm' in name or 'sleeve' in name
         v = _drape_polar(_slim_bust(pd_[lo:hi], ty) if (like and name == 'like_torso') else pd_[lo:hi], obs, a, b,
-                         gap=0.0048 if is_slv else 0.0032, fall_at=fs, max_push=0.024 if is_slv else 0.020)
+                         gap=SLEEVE_GAP_M if is_slv else GAP_M, fall_at=fs, max_push=SLEEVE_PUSH_M if is_slv else PUSH_M)
         if like and name == 'like_torso':
             v = _fit_collar(v, neck_at)
         mats = bd.materials[lo:hi]

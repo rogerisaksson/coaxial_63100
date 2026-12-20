@@ -104,6 +104,8 @@ class _Nowhere(io.StringIO):
 
 #: A list each write to a page's console goes onto as (wall time, characters), None none kept.
 WROTE: list = [None]
+#: The quantile told beside a median.
+TAIL = 0.9
 
 
 def frame(name, width=150, height=44, frames=12, port=None, keys='', fed=None, live=False, timed=None, extra=()):
@@ -209,8 +211,8 @@ def paced(timed):
     draw, update = sorted(d for _t, _u, d in hot), sorted(u for _t, u, _d in hot)
     at = lambda xs, q: 1e3 * xs[min(len(xs) - 1, int(q * len(xs)))] if xs else 0.0
     return ('timed %d hot frames: period %.1f ms p50 %.1f p90 (%.1f fps), draw %.1f p50 %.1f p90, rich update '
-            '%.1f p50 %.1f p90' % (len(hot), at(period, 0.5), at(period, 0.9), 1e3 / max(1e-9, at(period, 0.5)),
-                                   at(draw, 0.5), at(draw, 0.9), at(update, 0.5), at(update, 0.9)))
+            '%.1f p50 %.1f p90' % (len(hot), at(period, 0.5), at(period, TAIL), 1e3 / max(1e-9, at(period, 0.5)),
+                                   at(draw, 0.5), at(draw, TAIL), at(update, 0.5), at(update, TAIL)))
 
 
 def main(argv=None):

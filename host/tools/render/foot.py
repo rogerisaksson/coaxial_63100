@@ -28,6 +28,13 @@ TPU = (70, 96, 108)
 #: The least half width a lofted sole's or plate's end keeps, m: an end is no knife edge - one nozzle's line across
 #: (`ribbed.LINE`) at the least.
 TIP_M = 0.21e-3
+#: The most of a section's height and of its half width its corners' round takes.
+TALL_SHARE, WIDE_SHARE = 0.45, 0.95
+#: The deepest keel tried and the step, m.
+KEEL_MOST, KEEL_STEP = 0.05, 0.0005
+#: A pillar's foot's depth in the keel; the ball's sole's end in from the toes' tip; a sole's edge in from the plate's
+#: and its top's lap over the plate's under face, m.
+SUNK_M, TIP_IN_M, EDGE_IN_M, LAP_M = 0.002, 0.004, 0.0015, 0.0005
 
 
 def sole_run():
@@ -51,7 +58,8 @@ def plate(zs):
 
 
 def sole(zs, heel, tip, ball, half):
-    """A sole's half widths along it, m: a foot's shape - narrow at the heel, widest at the ball, round at both ends."""
+    """A sole's half widths along it, m: a foot's shape - narrow at the heel, widest at the ball, round at both ends:
+    known(form: its half width's shares along it and its ends' rounds, m)."""
     import numpy as np
     base = np.interp(zs, [heel, 0.0, 0.5 * ball, ball, 0.5 * (ball + tip), tip],
                      [0.62, 0.66, 0.7, 1.0, 0.88, 0.5]) * half
@@ -63,7 +71,7 @@ def _loft(zs, width, y_lo, y_hi, colour, round_m=0.0015, k=3):
     import numpy as np
     rings = []
     for z, w, lo, hi in zip(zs, np.maximum(width, TIP_M), y_lo, y_hi):
-        r = max(0.0, min(round_m, 0.45 * (hi - lo), 0.95 * w))
+        r = max(0.0, min(round_m, TALL_SHARE * (hi - lo), WIDE_SHARE * w))
         pts = []
         for cx, cy, a0 in ((w - r, hi - r, 0.0), (r - w, hi - r, 0.5 * math.pi), (r - w, lo + r, math.pi),
                            (w - r, lo + r, 1.5 * math.pi)):
@@ -122,7 +130,7 @@ def depth(zs):
                                 push / HEEL * np.clip(zs + HEEL, 0.0, None) * (zs < 0.0)])
     b, t, n = 2.0 * KEEL_X, PLATE_T, structural.CARBON[0] / structural.PAHT_CF[0]
     w = 2.0 * sole(zs, -HEEL, tip, BALL, SOLE_HALF)
-    hs = np.arange(KEEL_M, 0.05, 0.0005)[:, None]       # depths tried, half a millimetre apart
+    hs = np.arange(KEEL_M, KEEL_MOST, KEEL_STEP)[:, None]
     a1, y1, a2, y2 = b * hs, t + 0.5 * hs, n * w * t, 0.5 * t
     mid = (a1 * y1 + a2 * y2) / (a1 + a2)               # the section's neutral axis, the plate n times as wide
     inertia = b * hs ** 3 / 12.0 + a1 * (y1 - mid) ** 2 + n * w * t ** 3 / 12.0 + a2 * (y2 - mid) ** 2
@@ -152,7 +160,7 @@ def parts():
     floor = plate(z_keel)
     ridge = floor + depth(z_keel)
     keel = [(floor[i], z) for i, z in enumerate(z_keel)] + [(ridge[i], z) for i, z in enumerate(z_keel)][::-1]
-    sunk = float(np.interp(half, z_keel, ridge)) - 0.002, float(np.interp(-half, z_keel, ridge)) - 0.002
+    sunk = float(np.interp(half, z_keel, ridge)) - SUNK_M, float(np.interp(-half, z_keel, ridge)) - SUNK_M
     inner = half - PILLAR_M                              # the pillars under the cheeks, the hole between them open
     block = [(sunk[0], half), (y_a + BOSS_M, half), (y_a + BOSS_M, half - CHEEK_M), (bridge, half - CHEEK_M),
              (bridge, CHEEK_M - half), (y_a + BOSS_M, CHEEK_M - half), (y_a + BOSS_M, -half),
@@ -162,9 +170,9 @@ def parts():
     width = sole(z_keel, -HEEL, tip, BALL, SOLE_HALF)
     out['plate'] = _loft(z_keel, width, floor - PLATE_T, floor, em.CARBON)
     soles, ground = [], y_a - ANKLE_H
-    for z0, z1 in ((-HEEL, run[0][0] + ARCH_IN), (run[-2][0] - ARCH_IN, tip - 0.004)):   # the heel's, the ball's
+    for z0, z1 in ((-HEEL, run[0][0] + ARCH_IN), (run[-2][0] - ARCH_IN, tip - TIP_IN_M)):   # the heel's, the ball's
         z = np.linspace(z0, z1, 24)
-        soles += _loft(z, np.maximum(np.interp(z, z_keel, width) - 0.0015, 0.0), np.full(len(z), ground),
-                       np.interp(z, z_keel, floor - PLATE_T) + 0.0005, TPU)
+        soles += _loft(z, np.maximum(np.interp(z, z_keel, width) - EDGE_IN_M, 0.0), np.full(len(z), ground),
+                       np.interp(z, z_keel, floor - PLATE_T) + LAP_M, TPU)
     out['soles'] = soles
     return out

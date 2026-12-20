@@ -38,6 +38,8 @@ if __package__ in (None, ''):
 #: voxel bar the stresses read 0 to 2 % over the handbook's laid along the grid, 3 to 10 % turned in it, on a
 #: round bar and a tube 24 voxels across the twist's 12 to 18 % - the most of the voxels' ripple left, all over.
 CUTS, ENDS, SAMPLE, BLUR, READ = 40, 0.05, 3, 0.7, 2.0
+#: The nearest a cut's rim is taken to stand off a sample inside it, of the samples' pitch: the twist's solve stays whole.
+RIM_LEAST = 0.05
 
 
 def plane(room, centres, h, middle, way, sample):
@@ -90,7 +92,7 @@ def _twist(inside, smooth, pitch, window):
             nb = own + side * step                       # the raster lies two voxels round the piece: never off it
             mate, lid = inside[tuple(nb.T)], holes[tuple(nb.T)]
             cross = (here - 0.5) / np.maximum(here - smooth[tuple(nb.T)], 1e-12)
-            reach[side] = np.where(mate, 1.0, np.clip(cross, 0.05, 1.0))
+            reach[side] = np.where(mate, 1.0, np.clip(cross, RIM_LEAST, 1.0))
             column[side] = np.where(mate, number[tuple(nb.T)], np.where(lid > 0, count + lid - 1, -1))
             crossed.append((axis, side, ~mate, reach[side], column[side], nb))
         a, c = reach[-1], reach[1]

@@ -20,6 +20,9 @@ import os
 import threading
 from typing import Any
 
+#: A kept thing's file, its name and its key; one being written, its name, the process and the thread.
+KEPT, SPARE = '%s-%s.npz', '%s.%d.%d.npz'
+
 
 class Grid:
 
@@ -130,13 +133,13 @@ def kept(name, key, make, folder='rooms'):
     """{array name: array}: `make()`'s, kept as .cache/`folder`/`name`-`key`.npz and read from there after."""
     import numpy as np
     from machine.body import mechatronics
-    path = os.path.join(os.path.dirname(mechatronics.CACHE), folder, '%s-%s.npz' % (name.replace(' ', '_'), key))
+    path = os.path.join(os.path.dirname(mechatronics.CACHE), folder, KEPT % (name.replace(' ', '_'), key))
     if os.path.isfile(path):
         with np.load(path) as got:
             return {k: got[k] for k in got.files}
     out = make()
     os.makedirs(os.path.dirname(path), exist_ok=True)
-    spare = '%s.%d.%d.npz' % (path[:-4], os.getpid(), threading.get_ident())
+    spare = SPARE % (path[:-4], os.getpid(), threading.get_ident())
     try:
         np.savez_compressed(spare, **out)
         # Never over a file laid meanwhile, its key the same: Windows denies a reader the file replaced under it.

@@ -14,11 +14,10 @@ import sys
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 
-#: The variable that names the build a process stands on; the page is the stock build's.
-BUILD_ENV = 'COAXIAL_ROBOT'
+from tools.cores import ROBOT_VAR  # noqa: E402
 
 if __name__ == '__main__' and '--write' in sys.argv:
-    os.environ.pop(BUILD_ENV, None)
+    os.environ.pop(ROBOT_VAR, None)                          # the page is the stock build's
 
 from tools import REPO
 

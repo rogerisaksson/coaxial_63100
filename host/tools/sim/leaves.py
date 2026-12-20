@@ -24,8 +24,8 @@ from tools.dev import arithmetic
 
 arithmetic.hold()
 
+from tools.cores import ROBOT_VAR
 from tools.sim import WOBBLE_RAD
-from tools.sim.dimensions import BUILD_ENV
 from tools.sim.leaves_robust import EXAMPLES_S
 
 #: Default scenarios covering sway identification, walk/101-103 bands, walk_leap, tree and lodge chair.
@@ -378,7 +378,7 @@ def main(argv=None):
     p.add_argument('--rtask', help=argparse.SUPPRESS)
     args = p.parse_args(argv)
     if args.robot and (args.rtask or args.one):
-        os.environ[BUILD_ENV] = args.robot
+        os.environ[ROBOT_VAR] = args.robot
     if args.rtask:
         from tools.sim import leaves_robust
         print('ROBUST_TASK ' + json.dumps(leaves_robust.probe_robust_task(args.rtask, probe_one)))

@@ -213,7 +213,7 @@ def case(name, cells=CELLS):
         if free.any():
             far = KDTree(middles[held]).query(middles[free])[0]
             press = middles[free][int(np.argmax(far))]
-            near = free & (np.linalg.norm(middles - press, axis=-1) <= 0.5e-3 * HAND_MM)
+            near = free & (np.linalg.norm(middles - press, axis=-1) <= 0.5e-3 * HAND_MM)    # known(half its width, mm to m)
             inward = middles[room].mean(axis=0) - press
             force = HAND_N * inward / np.linalg.norm(inward)
             cases.append((held, near, [[(near, force, np.zeros(3), 1e3 * (press - lo))]],

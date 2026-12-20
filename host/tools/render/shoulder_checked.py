@@ -20,21 +20,27 @@ from tools.render import mounting as m  # noqa: E402
 from tools.render import shoulder_laid as sl  # noqa: E402
 from tools.render import shoulder_rolled as sr  # noqa: E402
 
+#: How far past the clevis pin's bush what rides the pin is left out, how densely the parts are sampled, m; the least air
+#: looked for where none is found nearer, m: any part's is less.
+PAST_M, STEP_M, FAR_M = 0.003, 0.002, 9.0
+#: The rolls looked at between the travel's ends and the arm hanging, deg.
+ROLL_IN, ROLL_MID, ROLL_OUT = -15.0, 45.0, 90.0
+
 
 @functools.lru_cache(maxsize=None)
 def aired(step=5.0, ease=3.0):
     """Least air, m, between Stage-1 turning sr.parts + Stage 2 and the fixed fork across `sr.TRAVEL`."""
     import numpy as np
     from tools.render import shoulder_mount as sm
-    piv, h, near = np.array([sr.X_ABD, 0.0, 0.0]), 0.006, sr.laid()['pin'] + sr.BUSH_M + 0.003
+    piv, h, near = np.array([sr.X_ABD, 0.0, 0.0]), 0.006, sr.laid()['pin'] + sr.BUSH_M + PAST_M
     fixed = km._points([t for t in sr.parts()['still'] if np.hypot(t[0][:, 0] - sr.X_ABD, t[0][:, 1]).min() > near - 0.001]
-                       + sm.still()['crossbar'], 0.002)
+                       + sm.still()['crossbar'], STEP_M)
     fork = km.tree(fixed)
     mov_pts = km._points(sr.parts()['yoke']
                          + [t for k, v in sm.still().items() if k != 'crossbar' for t in v]
-                         + [t for v in sm.turning().values() for t in v if t[0][:, 1].min() > -sr.laid()['down']], 0.002)
+                         + [t for v in sm.turning().values() for t in v if t[0][:, 1].min() > -sr.laid()['down']], STEP_M)
     moving = mov_pts[np.hypot(mov_pts[:, 0] - sr.X_ABD, mov_pts[:, 1]) > near] - piv
-    out = 9.0
+    out = FAR_M
     for roll in np.arange(sr.TRAVEL[0] + ease, sr.TRAVEL[1] - ease + 0.1, step):
         c, s = math.cos(math.radians(roll)), math.sin(math.radians(roll))
         out = min(out, float(km._least(fork, moving @ np.array([[c, s, 0.0], [-s, c, 0.0], [0.0, 0.0, 1.0]]).T + piv, h)))
@@ -46,7 +52,7 @@ def crossed():
     """Triangle crossings across `sr.TRAVEL`: bilateral overlap plus moving crank/rod vs stack/arm."""
     from tools.render import clips, shoulder_mount as sm
     still, total = sr.pectoral_still(), 0
-    for roll in (sr.TRAVEL[0], -15.0, 0.0, 45.0, 90.0, sr.TRAVEL[1]):
+    for roll in (sr.TRAVEL[0], ROLL_IN, 0.0, ROLL_MID, ROLL_OUT, sr.TRAVEL[1]):
         cr = sr.crank_parts(roll)
         mov = [t for k, v in cr.items() if k != 'ring' for t in v]
         left = still + [t for v in cr.values() for t in v]
@@ -67,7 +73,8 @@ def checked():
 
 
 def main(argv=None):
-    """Render 4-view abduction contact sheet and print safety margins."""
+    """Render 4-view abduction contact sheet and print safety margins: known(form: its tiles, px, its views, deg
+    and m, and its inks)."""
     from PIL import Image
     from tools.render import shoulder_mount as sm
     ap = argparse.ArgumentParser(description=(__doc__ or '').splitlines()[0])

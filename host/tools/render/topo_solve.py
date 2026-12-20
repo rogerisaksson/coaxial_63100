@@ -10,6 +10,8 @@ matrix laid - each voxel's 24 x 24 stiffness gathered, applied and scattered - i
 
 #: The environment's word that solves on a CUDA card (`host/requirements-gpu.txt`): 1 there, the processor else.
 FE_GPU = 'COAXIAL_FE_GPU'
+#: The most steps a load case's conjugate gradients take.
+STEPS_MOST = 8000
 
 
 def moved(basis, k0, young, loads, free, starts, also=None):
@@ -31,7 +33,7 @@ def moved(basis, k0, young, loads, free, starts, also=None):
     stiff = coo_matrix((each.ravel(), (rows, cols)), shape=(basis.N, basis.N)).tocsr()[free][:, free]
     del rows, cols, each
     pre = diags(1.0 / stiff.diagonal())                  # Jacobi's: the diagonal's inverse
-    solve = lambda f, x0: cg(stiff, f, x0=x0, rtol=1e-4, maxiter=8000, M=pre)[0]
+    solve = lambda f, x0: cg(stiff, f, x0=x0, rtol=1e-4, maxiter=STEPS_MOST, M=pre)[0]
     out = []
     for k, f in enumerate(loads):
         starts[k] = solve(f[free], starts[k])
@@ -72,7 +74,7 @@ def _on_card(card, basis, k0, young, loads, free, starts, *, also):
         r = b - stiff(x)
         z = inverse * r
         p, rz, goal = z.copy(), float(r @ z), 1e-4 * float(cp.linalg.norm(b))
-        for _step in range(8000):
+        for _step in range(STEPS_MOST):
             if float(cp.linalg.norm(r)) <= goal:
                 break
             q = stiff(p)

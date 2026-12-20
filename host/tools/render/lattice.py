@@ -42,6 +42,8 @@ PITCH, LEVELS = 16.0, 4
 #: A plate's buckling factor, its long edges held (4), and the most rounds `graded` takes: a column rises
 #: LEVELS - 1 times at the most, its neighbours' rises between.
 BUCKLE, ROUNDS = 4.0, 60
+#: A picture's side, px, and the room round the piece in it as a share of its longest side.
+PICTURE_PX, HALF_SHARE = 1100, 0.62
 
 
 def wall():
@@ -88,7 +90,7 @@ def _families(way=1):
     bed's axis `way` - 1, its up, as a piece prints; another where a piece of an assembly lies on a bed of its
     own (a case's 'ways') -, 60 degrees apart about it."""
     import numpy as np
-    turns, along, up = np.radians([0.0, 60.0, 120.0]), np.zeros((3, 3)), np.zeros(3)
+    turns, along, up = np.radians([0.0, 60.0, 120.0]), np.zeros((3, 3)), np.zeros(3)   # known(form: a triangle's sides)
     across, deep = (k for k in range(3) if k != way)
     along[:, across], along[:, deep], up[way] = np.cos(turns), np.sin(turns), 1.0
     return along, up
@@ -297,7 +299,7 @@ def drawn(got, cell=0.5):
     for k in range(LEVELS - 1):
         apart = math.sqrt(3.0) / 2.0 * PITCH * deep_wall / 2.0 ** k      # a triangle's height: its lines apart
         near = np.full(a.shape, np.inf)
-        for turn in np.radians([90.0, 150.0, 210.0]):
+        for turn in np.radians([90.0, 150.0, 210.0]):     # known(form: across a triangle's sides, deg)
             q = (a * math.cos(turn) + d * math.sin(turn)) / apart
             near = np.minimum(near, np.abs(q - np.round(q)) * apart)
         lines.append(near <= 0.5 * deep_wall)
@@ -312,12 +314,12 @@ def drawn(got, cell=0.5):
     return outlined(np.stack(layers, axis=1), step, fine=2, blur=0.35)
 
 
-def pictured(got, path, yaw=35.0, pitch=40.0, px=1100):
+def pictured(got, path, yaw=35.0, pitch=40.0, px=PICTURE_PX):
     """A graded case's picture laid at `path`: as it prints (`drawn`), lit, seen from above its bed."""
     from tools.render import elbow_mount as em, mounting
     tris = 1e-3 * drawn(got)
     low, high = tris.reshape(-1, 3).min(axis=0), tris.reshape(-1, 3).max(axis=0)
-    mounting.draw([(t, em.FRAME) for t in tris], yaw=yaw, pitch=pitch, px=px, half=0.62 * float((high - low).max()),
+    mounting.draw([(t, em.FRAME) for t in tris], yaw=yaw, pitch=pitch, px=px, half=HALF_SHARE * float((high - low).max()),
                   centre=tuple(0.5 * (low + high))).save(path)
     return path
 

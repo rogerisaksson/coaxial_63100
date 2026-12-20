@@ -35,6 +35,8 @@ from tools.render import trunk_room as tm  # noqa: E402
 #: drawn carry all solid (`topo.whole`): the yoke x1.07 on 4 mm voxels, the lever x1.43 on 2 mm voxels)}; how many
 #: cells a voxel's side is filled by, and how far round an axis a seat's voxels are kept, mm.
 SHAPED, FINE, ROUND_MM = {'yoke': (4.0, 0.72), 'lever': (2.0, 0.6)}, 3, 4.0
+#: A shaped print's triangles, in the folder asked.
+STL = 'trunk_%s.stl'
 
 
 def _room(name, h):
@@ -159,7 +161,7 @@ def main(argv=None):
         if out:
             os.makedirs(out[0], exist_ok=True)
             csg.stl([(t, None) for t in topo.faced(shaped(name), cases()[name])],
-                    os.path.join(out[0], 'trunk_%s.stl' % name), scale=1.0)
+                    os.path.join(out[0], STL % name), scale=1.0)
     return 0
 
 

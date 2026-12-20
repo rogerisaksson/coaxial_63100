@@ -48,6 +48,9 @@ TURNS = ('x0y0z0', 'x0y15z0', 'x0y30z0', 'x0y60z0', 'x30y0z0')
 #: sit a shade under his: the room was asked darker.
 TARGET = {'.': (90.0, 24.0, 21.0), ':': (125.0, 20.0, 9.0)}
 SPREAD_CAP = 20.0
+#: The fixture of a pose and the screenshot of it, in `facecheck.RENDERS`; the share of a cell's peak from which a pixel
+#: is its ink; a step between two neighbours of a class from which it is a hard line, luma.
+GLYPHS, SCREENSHOT, INK, HARD = 'ascii-%s.txt', 'ascii-%s.png', 0.6, 25
 
 
 TOK = re.compile(r'\x1b\[([0-9;]*)m|(.)')
@@ -80,6 +83,8 @@ def _tone(code, lum, reset):
 
 
 def xterm_rgb(code):
+    """The bytes of a palette's colour `code`: known(xterm's 256 colours, a cube of 6 by 6 by 6 from 16, its steps 0 and
+    55 + 40 k, and from 232 a ramp of greys 8 + 10 k)."""
     if code < 16:
         return (0, 0, 0)
     if code < 232:
@@ -158,13 +163,13 @@ def exporter_cells(pose):
     """[(glyph, x01, y01, luma, row, col)] off the screenshot, one per
     ink cell - the fixture's grid mapped onto the image by their
     bounding boxes, each cell's ink the pixels near its own peak."""
-    with open(os.path.join(facecheck.RENDERS, 'ascii-%s.txt' % pose),
+    with open(os.path.join(facecheck.RENDERS, GLYPHS % pose),
               encoding='ascii') as f:
         rows = f.read().splitlines()
     wide = max(len(r) for r in rows)
     rows = [r.ljust(wide) for r in rows]
     width, height, img = png(os.path.join(facecheck.RENDERS,
-                                          'ascii-%s.png' % pose))
+                                          SCREENSHOT % pose))
     lit = [(x, y) for y in range(height) for x in range(width)
            if max(img[y][x]) > 24]
     px0, px1 = min(x for x, _ in lit), max(x for x, _ in lit) + 1
@@ -183,7 +188,7 @@ def exporter_cells(pose):
         peak = max((max(p) for p in box), default=0)
         if peak <= 24:
             continue                    # the grid map missed the dot
-        ink = [p for p in box if max(p) >= max(24, peak * 0.6)]
+        ink = [p for p in box if max(p) >= max(24, peak * INK)]
         mean = tuple(sum(p[k] for p in ink) / len(ink) for k in range(3))
         out.append((rows[r][c], (c - c0) / (c1 - c0), (r - r0) / (r1 - r0),
                     luma(mean), r, c))
@@ -370,7 +375,7 @@ def lines(cells):
     edges = set()
     for (r, col), (ch, lum) in grid.items():
         nb = grid.get((r, col + 1))
-        if nb and nb[0] == ch and abs(nb[1] - lum) > 25:
+        if nb and nb[0] == ch and abs(nb[1] - lum) > HARD:
             edges.add((r, col))
     longest, seen = 0, set()
     for start in edges:

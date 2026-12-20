@@ -27,6 +27,8 @@ from tools.render.ribbed import LINE  # noqa: E402
 #: from the bones', get a socket; the bar's depth, the wall left between two bores, a row's width, a socket's
 #: height, mm.
 STEP, SOCKETS, DEEP, GAP, ACROSS, TALL = 0.1, 4, 10.0, 3.0, 14.0, 8.0
+#: The widest tube a socket is laid for, the bones', mm.
+BONE_MM = 40.0
 
 
 def fits():
@@ -38,7 +40,7 @@ def fits():
     out = []
     for size, (clear, bore, _length) in sorted(mat['fasteners'].items()):
         out += [('insert', size, float(bore)), ('bore', size, float(clear))]
-    wide = sorted({float(d) for d, _wall in mat['tubes']['stock'] if float(d) <= 40.0}, reverse=True)[:SOCKETS]
+    wide = sorted({float(d) for d, _wall in mat['tubes']['stock'] if float(d) <= BONE_MM}, reverse=True)[:SOCKETS]
     out += [('socket', '%g' % d, d + 2.0 * kl.BOND) for d in wide]
     out += [('fin', '%d lines' % n, n * LINE) for n in (2, 3, 4)]
     return [(what, size, drawn, [round(drawn + k * STEP, 3) for k in (-1, 0, 1)]) for what, size, drawn in out]
@@ -46,7 +48,8 @@ def fits():
 
 def solid():
     """The coupon as a CadQuery solid, mm, its print's way up z: a bar with a row of pockets and a row of bores,
-    the sockets' rings beside it on a common foot, the fins and the two ramps at its end."""
+    the sockets' rings beside it on a common foot, the fins and the two ramps at its end: known(form: the feet's
+    and the fins' lengths, shares of ACROSS, and the ramps' leans, deg)."""
     import cadquery as cq
     from machine.body import mechatronics
     lengths = {size: float(v[2]) for size, v in mechatronics.materials()['fasteners'].items()}
@@ -93,6 +96,7 @@ def told():
 
 
 def main(argv=None):
+    """The coupon told, drawn and laid as a solid: known(form: the picture's side, px, and its half width, mm to m)."""
     import cadquery as cq
     from tools.render import elbow_mount as em, mounting, ribbed_solid, solids
     paths = (sys.argv[1:] if argv is None else argv)[:2]

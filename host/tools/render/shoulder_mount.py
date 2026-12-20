@@ -28,6 +28,19 @@ from tools.render import tees  # noqa: E402
 #: Band pinch relief, gimbal flange thickness, clearance past coil fitting, M4 nut (radius, height), m.
 RELIEF_M, SIDE_M, PAST_M, NUT = 0.0012, 0.008, 0.004, (0.007 / 2.0, 0.0032)
 HUB_M, ARM = 0.009, 0.45
+#: How deep one print runs into the next it is one with, m.
+INTO_M = 0.002
+#: The crossbar's carbon: past the clevis's root and never nearer the pivot than this, m; the arbor's end past the hub.
+BAR_PAST_M, BAR_FROM_M, ARBOR_PAST_M = 0.005, 0.025, 0.006
+#: The saddle: its print's rim past the flange's oval, its flare toward the band, its corners' round, m.
+RIM_M, FLARE_M, SADDLE_SOFT_M = 0.002, 0.004, 0.0025
+#: The housing: the least run of the cone from its rims to its bore, the lap of two of its turned pieces, the rib's
+#: start before that cone, its slit's width, m; a round's corner.
+CONE_M, LAP_M, RIB_PAST_M, SLIT_M, ROUND_M = 0.003, 0.0005, 0.003, 0.020, 0.0015
+#: The endcap's play round the motor, m.
+CAP_FIT_M = 0.0005
+#: How many corners the skirt is cut with; how many points the coil's line has.
+SKIRT_N, COIL_N = 96, 400
 STILL = ('arbor', 'crossbar foot', 'studs', 'hub plate', 'block')
 TURNING = ('housing', 'arm saddle', 'guard', 'lid')
 
@@ -44,7 +57,7 @@ def _arc(inner, outer, x0, x1, low, high, colour, *, k=12):
     turn = np.linspace(low, high, max(k, int(math.degrees(abs(high - low)) / 5.0) + 2))
     outline = np.r_[np.c_[outer * np.cos(turn), outer * np.sin(turn)],
                     np.c_[inner * np.cos(turn[::-1]), inner * np.sin(turn[::-1])]]
-    return foot.slab(cl.filleted(outline, r=0.0015), x0, x1, colour)
+    return foot.slab(cl.filleted(outline, r=ROUND_M), x0, x1, colour)
 
 
 def _banjo(at, along, stem=(0.0, 0.0, 0.0), out=0.0):
@@ -88,15 +101,15 @@ def still():
     round_, at = float(np.hypot(*start[1:])) + tees.FITTING[1] + PAST_M, math.atan2(start[2], start[1])
     hub = arbor + HUB_M
     block = (em.drum(hub, side, side + SIDE_M, em.FRAME)
-             + _arc(hub - 0.002, round_, side, side + SIDE_M, at - ARM, at + ARM, em.FRAME))
+             + _arc(hub - INTO_M, round_, side, side + SIDE_M, at - ARM, at + ARM, em.FRAME))
     wide = min(sl.HORN_M / far, 0.5 * (high - low))
     for a, b in ((low, low + wide), (high - wide, high)):
-        block += (_arc(hub - 0.002, far, side, side + SIDE_M, a, b, em.FRAME)
+        block += (_arc(hub - INTO_M, far, side, side + SIDE_M, a, b, em.FRAME)
                   + _arc(far - sl.RIB_UP + sl.AIR_M, far, side - sl.MOUTH_M - sl.HOLD_M, side, a, b, em.FRAME))
-    c0_bar = max(sr.laid()['root'] - lay['cant'] + 0.005, 0.025)
+    c0_bar = max(sr.laid()['root'] - lay['cant'] + BAR_PAST_M, BAR_FROM_M)
     c1_bar = (sl.pivot()[0] - sl.BLOCK_M) / math.cos(math.radians(sl.pivot()[1])) - lay['cant']
     return {'crossbar': _leant(em.drum(bar, c0_bar, c1_bar, em.CARBON)),
-            'arbor': em.drum(arbor, f0 + 0.002, side + SIDE_M + 0.006, em.CARBON),
+            'arbor': em.drum(arbor, f0 + INTO_M, side + SIDE_M + ARBOR_PAST_M, em.CARBON),
             'crossbar foot': em.drum(disc, f0, f1, em.FRAME) + cl.turned(collar, None),
             'studs': studs, 'hub plate': em.drum(disc, p0, p1, em.CARBON),
             'output ring': em.drum(ring, lay['ring'][0], lay['ring'][1], em.OUTPUT), 'block': block}
@@ -106,9 +119,9 @@ def _saddle(lay):
     """Compact PAHT-CF upper-arm saddle under Stage 2's slit band, grown cleanly along +x without overhang."""
     tube, out = lay['tube'], lay['band'][2]
     half = em.flanged(tube, kl.loads('shoulder'), sl.ALONG)[2]
-    x_half, z_seat = half[1] + 0.002, half[0] + 0.002
-    y_hi, y_lo = -(out - 0.002), -lay['top']
-    prof = cl.filleted([(y_hi, -z_seat - 0.004), (y_hi, z_seat + 0.004), (y_lo, z_seat), (y_lo, -z_seat)], r=0.0025)
+    x_half, z_seat = half[1] + RIM_M, half[0] + RIM_M
+    y_hi, y_lo = -(out - INTO_M), -lay['top']
+    prof = cl.filleted([(y_hi, -z_seat - FLARE_M), (y_hi, z_seat + FLARE_M), (y_lo, z_seat), (y_lo, -z_seat)], r=SADDLE_SOFT_M)
     return [(tri[:, (2, 0, 1)], col) for tri, col in em._rounded(prof, -x_half, x_half, em.FRAME, axis=2, r=0.002)]
 
 
@@ -119,20 +132,20 @@ def _housing(lay, can, ring):
     band0, band1, out = lay['band']
     plate0, f1, rims = lay['plate'][0], lay['f1'], lay['disc'] + sl.PLAY_M
     bore, m1, skirt = lay['bore'], lay['motor'][1], lay['skirt']
-    cone, mouth = f1 + max(bore - rims, 0.003), f1 + lay['coil'][1]
+    cone, mouth = f1 + max(bore - rims, CONE_M), f1 + lay['coil'][1]
     grip = max(ring, can - (band1 - m1))                 # the bore's cone off the can: to the ring, or the band's end
     neck = m1 + max(can - grip, 0.0)
     shell = cl.turned([(band0, can, out), (m1, can, out), (neck, grip, out)]
                       + ([(band1, grip, out)] if band1 - neck > 1e-9 else []), 0.0)
-    shell += cl.slotted(skirt, out, band1 - 0.0005, plate0 - max(rims - skirt, 0.0) + 0.0005,
-                        [(0.0, band1 - 0.0005, band1 + RELIEF_M, 0.020)], em.FRAME, k=96)
-    shell += cl.turned([(band1, grip, out), (band1 + max(skirt - grip, 0.0), skirt, out)], 0.0, gap=0.020 / skirt)
+    shell += cl.slotted(skirt, out, band1 - LAP_M, plate0 - max(rims - skirt, 0.0) + LAP_M,
+                        [(0.0, band1 - LAP_M, band1 + RELIEF_M, SLIT_M)], em.FRAME, k=SKIRT_N)
+    shell += cl.turned([(band1, grip, out), (band1 + max(skirt - grip, 0.0), skirt, out)], 0.0, gap=SLIT_M / skirt)
     shell += cl.turned([(plate0 - max(rims - skirt, 0.0), skirt, out), (lay['rim'], rims, out),
                         (f1, rims, out), (cone, bore, bore + sl.DRUM_M)], None)
-    shell += cl.honeycomb(bore, bore + sl.DRUM_M, cone - 0.0005, mouth)
-    low, r0 = bore + sl.DRUM_M, cone - sl.RIB_UP - 0.003
-    foot_rib = np.array([(r0, -(out - 0.002)), (cone, -(low + sl.RIB_UP)), (mouth, -(low + sl.RIB_UP)),
-                         (mouth, -(bore + 0.0005)), (cone, -(bore + 0.0005)), (r0, -(rims + 0.001))])
+    shell += cl.honeycomb(bore, bore + sl.DRUM_M, cone - LAP_M, mouth)
+    low, r0 = bore + sl.DRUM_M, cone - sl.RIB_UP - RIB_PAST_M
+    foot_rib = np.array([(r0, -(out - INTO_M)), (cone, -(low + sl.RIB_UP)), (mouth, -(low + sl.RIB_UP)),
+                         (mouth, -(bore + LAP_M)), (cone, -(bore + LAP_M)), (r0, -(rims + 0.001))])
     rib_tris = [(tri[:, (1, 2, 0)], col) for tri, col in foot.slab(foot_rib, -0.5 * sl.RIB_M, 0.5 * sl.RIB_M, em.FRAME)]
     return shell + km.turn(rib_tris, sl.drummed() - 180.0)
 
@@ -146,7 +159,7 @@ def turning():
     (m0, m1), (h0, _h1), out = lay['motor'], lay['house'], lay['band'][2]
     drive = em.drum(can, m0, m1, em.SERVO) + em.drum(ring, h0, lay['ring'][1], em.GEAR)
     g0, g1, g_out = lay['guard']
-    within = can + 0.0005
+    within = can + CAP_FIT_M
     if 'board' in lay:                                   # the build's board on the motor's back, the guard round it
         drive += em.drum(st['board'][0], lay['board'][0], lay['board'][1], em.BOARD)
         within = g_out - cv.WALL_M
@@ -157,7 +170,7 @@ def turning():
     arm = kl.loads('shoulder')
     dress, limb = em._limb(-lay['down'], -1.0, tube, -e, 'torx', False, arm, along=sl.ALONG, flange_m=em.ARM_FLANGE_M, spigot_share=em.ARM_SPIGOT_SHARE)
     seat = em._rounded(em.oval(em.flanged(tube, arm, sl.ALONG)[2]), -lay['top'], -lay['down'], em.PLATE, r=0.002) + dress + limb
-    line = sl.coil(0.0, 400)
+    line = sl.coil(0.0, COIL_N)
     return {'drive': drive, 'leads': [], 'guard': guard, 'lid': lid, 'housing': _housing(lay, can, ring),
             'arm saddle': _saddle(lay), 'arm seat': seat,
             'coil stem': _banjo(line[-1], line[-1] - line[-2], out=lay['bore'] + 0.001)}
@@ -167,7 +180,7 @@ def posed(turn=0.0, roll=0.0, chest=False):
     """{name: tris}: Stage-1 clevis & gimbal (`roll`) carrying Stage-2 pitch drum (`turn`), coil and bus hoses."""
     from tools.render import shoulder_hosed as sh, shoulder_rolled as sr
     st_still, st_turn = still(), turning()
-    line = sl.coil(turn, 400)
+    line = sl.coil(turn, COIL_N)
     coil_tris = tees.hose(line) + _banjo(line[0], line[0] - line[1], (sl.MOUTH_M + tees.HOSE_R + 0.001, 0.0, 0.0))
     raised, bus = sr.posed(roll, chest_parts=chest), sh.parts()
     out = {'crossbar': st_still['crossbar'], 'clevis': raised['still'] + bus['fork'], 'span': raised['span']}
@@ -213,7 +226,7 @@ def checked():
     coil, bend = 0, []
     for turn in np.linspace(lo, hi, 5):
         parts = posed(float(turn), 0.0)
-        hose = tees.hose(sl.coil(float(turn), 400))
+        hose = tees.hose(sl.coil(float(turn), COIL_N))
         coil += sum(clips.crossed(hose, tris) for name, tris in parts.items()
                     if name not in ('coil', 'coil stem', 'bus'))
         bend.append(tees.tightest(hose))
@@ -223,6 +236,7 @@ def checked():
 
 
 def main(argv=None):
+    """The shoulder's sheet: known(form: its tiles, px, its views, deg and m, and its inks)."""
     from PIL import Image, ImageDraw
     parser = argparse.ArgumentParser(description=(__doc__ or '').splitlines()[0])
     parser.add_argument('out')

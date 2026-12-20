@@ -44,6 +44,12 @@ FIXED = ('block', 'spine', 'bay', 'bay clamp', 'bay guard', 'bay lid', 'left sho
 NODS, TURNS = ('neck plate', 'cheek', 'crown', 'head drive'), ('head ring', 'carrier')
 #: The skin's cells about the head's axis: a row's height, m, and the bearings round.
 CELL_M, BEARINGS = 0.0025, 96
+#: The air round the neck's band in its cup, the cup's run past the band's ends, the ears' pad over the crossbar, m.
+CUP_M, CUP_PAST_M, PAD_Y = 0.0003, 0.0005, 0.016
+#: The bay's puck's wall past the least printed one, the room round a board in its cup, the skin's samples' step, m.
+PUCK_M, BOARD_FIT_M, SKIN_STEP_M = 0.0045, 5e-4, 0.0005
+#: How many corners a tube is drawn with.
+TUBE_N = 40
 
 
 def _put(tris, at, turn=None):
@@ -54,7 +60,8 @@ def _put(tris, at, turn=None):
 
 
 def crossbar_block(lay):
-    """The crossbar's printed block, cupped for the neck's band and necked to the spine's seat, grown along +x."""
+    """The crossbar's printed block, cupped for the neck's band and necked to the spine's seat, grown along +x: known(form: the
+    cup's ramp up and the clamp's ears' pad's (y, z), m)."""
     import numpy as np
     (yc, zc, bar), (seat_y, spine_z, tube), (ny, nz) = lay['bar'], lay['seat'], lay['neck']
     bored, h1, (b0, b1, out_n) = bar + 1e-3 * kl.BOND, lay['house'][1], lay['band']
@@ -62,8 +69,8 @@ def crossbar_block(lay):
 
     def ring_x(x):
         r_o = lay['bore'] if x <= h1 - max(lay['bore'] - lay['under'], 0.0) else lay['under']
-        cup = (out_n + 0.0003) if b0 - 0.0005 <= x <= b1 + 0.0005 else (
-            max(0.0, out_n + 0.0003 - (x - b1 - 0.0005)) if x > b1 + 0.0005 else 0.0)
+        cup = (out_n + CUP_M) if b0 - CUP_PAST_M <= x <= b1 + CUP_PAST_M else (
+            max(0.0, out_n + CUP_M - (x - b1 - CUP_PAST_M)) if x > b1 + CUP_PAST_M else 0.0)
         rim = []
         for a in angs:
             dy, dz = math.cos(a), math.sin(a)
@@ -76,13 +83,13 @@ def crossbar_block(lay):
             rim.append((py, pz))
         bore = [(yc + bored * math.cos(a), zc + bored * math.sin(a)) for a in angs[::-1]]
         return np.c_[np.full(2 * len(angs), x), np.array(rim + bore)]
-    rings = [ring_x(x) for x in sorted({-lay['side'], b0 - 0.0006, b0 - 0.0005, b1 + 0.0005, b1 + 0.007, lay['side']})]
+    rings = [ring_x(x) for x in sorted({-lay['side'], b0 - 0.0006, b0 - CUP_PAST_M, b1 + CUP_PAST_M, b1 + 0.007, lay['side']})]
     out = [(t, em.FRAME) for t in primitives.lofted(rings)]   # ruled through its rings: a CAD solid
     half_x, half_z = em.flanged(tube, kl.loads('spine'))[2]
     waist = 1e-3 * sized.neck(2e3 * half_x, 'spine')
-    pad_y = yc + 0.016
+    pad_y = yc + PAD_Y
     out += em._rounded(cl.filleted(cl.necked((yc, zc), lay['bore'] - 0.001, pad_y, (-0.026, 0.024), 0.050)),
-                       -lay['side'], b1 + 0.0005, em.FRAME, axis=0, r=cl.EDGE_M, steps=1)
+                       -lay['side'], b1 + CUP_PAST_M, em.FRAME, axis=0, r=cl.EDGE_M, steps=1)
     out += em._rounded(cl.filleted(cl.necked((yc, zc), lay['bore'] - 0.001, seat_y,
                                              (spine_z - half_z, spine_z + half_z), waist)),
                        -lay['side'], half_x, em.FRAME, axis=0, r=cl.EDGE_M, steps=1)
@@ -90,12 +97,13 @@ def crossbar_block(lay):
 
 
 def neck_clamp(lay):
-    """The neck motor's slit band and its bolting ears onto the crossbar's block, grown along +x from `b0`."""
+    """The neck motor's slit band and its bolting ears onto the crossbar's block, grown along +x from `b0`: known(form: the two
+    ears from and to along z, m)."""
     (yc, _zc, _bar), (ny, nz) = lay['bar'], lay['neck']
     (_m0, m1, can), (_h0, _h1, ring), (b0, b1, out) = lay['motor'], lay['house'], lay['band']
     band = _put(cl.turned([(b0, can, out), (m1, can, out), (m1 + max(can - ring, 0.0), ring, out),
                            (b1, ring, out)], SLITS[1]), (0.0, ny, nz))
-    pad_y = yc + 0.016 + 0.0003
+    pad_y = yc + PAD_Y + CUP_M
     for z0, z1 in ((-0.026, -0.015), (0.013, 0.024)):
         band += em._rounded(cl.filleted(cl.cupped((ny, nz), out - 0.001, pad_y, (z0, z1))),
                             b0, b1, em.FRAME, axis=0, r=cl.EDGE_M, steps=1)
@@ -118,7 +126,7 @@ def still(socket='torx', low=None):
     low = float(_spine()[1]) if low is None else low
     spine = (_put(em._rounded(em.oval(em.flanged(tube, spine_ld)[2]), seat_y, foot, em.PLATE, r=0.002) + dress + limb,
                   (0.0, 0.0, spine_z))
-             + m.prism(m.circle(tube, 40, (0.0, spine_z)), low, foot - em.FLANGE_M, em.CARBON))
+             + m.prism(m.circle(tube, TUBE_N, (0.0, spine_z)), low, foot - em.FLANGE_M, em.CARBON))
     neck = _put(em.drum(can, m0, m1, em.SERVO) + em.drum(ring, h0, h1, em.GEAR), (0.0, ny, nz))
     return {'block': block, 'spine': spine, 'neck drive': neck, **_bay(), **_shoulders()}
 
@@ -149,7 +157,7 @@ def _bay():
     _seat, spine_z, tube = lay['seat']
     at, rear, front = bayed()
     r_b, can, ring = st['board'][0], lay['head']['can'], lay['head']['gear']
-    wall = 1e-3 * kl.WALL + 0.0045
+    wall = 1e-3 * kl.WALL + PUCK_M
     foot = em.flanged(tube, kl.loads('spine'))[2][1] - tube                 # the spine's foot's flange past its tube
     reach = foot - CLAMP_M[1] - 0.001 + nl.AIR_M                            # the puck's face clear of that flange
     nose = min(ring, lay['seat'][0] - nl.SEAT_M - em.FLANGE_M - nl.AIR_M - at[1])     # flange, its nose under it
@@ -178,13 +186,13 @@ def _shoulder_bay():
     if b is None or b[0] != 'torso':
         return {}
     _seg, (bx, by, bz), _kg, r_b, ax = b
-    h, r_o, discs, wall, lid = 0.5 * drives.tall('left_shoulder'), r_b + cv.WALL_M + 5e-4, [], [], []
+    h, r_o, discs, wall, lid = 0.5 * drives.tall('left_shoulder'), r_b + cv.WALL_M + BOARD_FIT_M, [], [], []
     for sgn in (-1.0, 1.0):
         a0, a1 = (sgn * bx - h, sgn * bx + h) if ax == 'x' else (bz - h, bz + h)
         l0, l1 = ((a1, a1 + cv.WALL_M) if sgn > 0 else (a0 - cv.WALL_M, a0)) if ax == 'x' else (a0 - cv.WALL_M, a0)
         mv = (lambda t, s=sgn: t + (0.0, by, bz)) if ax == 'x' else (lambda t, s=sgn: t[:, (1, 2, 0)] + (s * bx, by, 0.0))
         discs += [(mv(t), c) for t, c in em.drum(r_b, a0, a1, em.BOARD)]
-        wall += [(mv(t), cv.BLACK) for t, _c in cl.turned([(a0, r_b + 5e-4, r_o), (a1, r_b + 5e-4, r_o)], None)]
+        wall += [(mv(t), cv.BLACK) for t, _c in cl.turned([(a0, r_b + BOARD_FIT_M, r_o), (a1, r_b + BOARD_FIT_M, r_o)], None)]
         lid += [(mv(t), c) for t, c in em.drum(r_o, l0, l1, cv.BLACK)]
     return {'shoulder bay': discs, 'shoulder bay guard': wall, 'shoulder bay lid': lid}
 
@@ -227,7 +235,8 @@ def _hub(x, way, at=(0.0, 0.0)):
 
 
 def _crown_top(lay):
-    """The crown's floor and the head motor's band on it, grown up the head's axis (+y) with 45-degree relief."""
+    """The crown's floor and the head motor's band on it, grown up the head's axis (+y) with 45-degree relief:
+    known(form: the slot in its wall under the band's slit, m)."""
     (p0, p1), head, r0 = lay['plate'], lay['head'], lay['round']
     (b0, b1, wall), can, gear, m1 = head['band'], head['can'], head['gear'], head['motor'][1]
     crown = em.drum(r0, p0, p1, em.FRAME)
@@ -361,7 +370,7 @@ def skin(nods, turns):
     torso = frames[every.index('torso')]
     local = (pos - torso[1]) @ torso[0]
     owner, index = np.repeat(np.arange(len(every)), [len(part[5][1]) for part in body.parts]), body.index.astype(int)
-    cloud = km._points(lw._tris(local, index[owner == every.index('like_head')], body.materials), 0.0005)
+    cloud = km._points(lw._tris(local, index[owner == every.index('like_head')], body.materials), SKIN_STEP_M)
     yaw = nl.laid()['yaw']
     rows = (int(cloud[:, 1].min() / CELL_M), int(cloud[:, 1].max() / CELL_M) + 1)
     table = _far(cloud, yaw, rows)
@@ -377,6 +386,7 @@ def skin(nods, turns):
 
 
 def main(argv=None):
+    """The neck's sheet: known(form: its tiles, px, its views, deg and m, and its inks)."""
     from PIL import Image, ImageDraw
     from tools.render import neck_hosed as nh
     parser = argparse.ArgumentParser(description=(__doc__ or '').splitlines()[0])

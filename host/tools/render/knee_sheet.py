@@ -20,6 +20,8 @@ from tools.render import mounting as m  # noqa: E402
 
 #: The bed's ink.
 BED = (70, 74, 84)
+#: The bed's drawn rim past the piece on it and its thickness, m; a view, px.
+RIM_M, BED_M, TILE_PX = 0.015, 0.003, 700
 
 
 def printed(piece, ahead=0.0):
@@ -38,12 +40,13 @@ def printed(piece, ahead=0.0):
     laid_down = [(tri @ turn.T + (0.0, lift, 0.0), c) for k in kc.PIECES[piece] if k in parts for tri, c in parts[k]
                  if tuple(c) != em.PLATE]
     pts = np.concatenate([tri for tri, _c in laid_down])
-    lo, hi = pts.min(axis=0) - 0.015, pts.max(axis=0) + 0.015
+    lo, hi = pts.min(axis=0) - RIM_M, pts.max(axis=0) + RIM_M
     plate = np.array([(lo[0], lo[2]), (hi[0], lo[2]), (hi[0], hi[2]), (lo[0], hi[2])])
-    return em._rounded(plate, -0.003, 0.0, BED, r=0.001, steps=1) + laid_down
+    return em._rounded(plate, -BED_M, 0.0, BED, r=0.001, steps=1) + laid_down
 
 
 def main(argv=None):
+    """The knee's sheet: known(form: its tiles, px, its views, deg and m, and its inks)."""
     from PIL import Image, ImageDraw
     from machine.body import drives
     parser = argparse.ArgumentParser(description=(__doc__ or '').splitlines()[0])
@@ -54,7 +57,7 @@ def main(argv=None):
     lead = leg_clamped.stated() if args.ahead is None else args.ahead
     limit, why = knee_stop.stopped(round(1e3 * lead))
     lay = kc.laid()
-    px, views = 700, []
+    px, views = TILE_PX, []
     parts, cables, _s, turning = kc.bodies(ahead=lead)
     centre, half = kc.framed(parts)
     views.append(('together', m.draw(parts + cables, px=px, half=half, centre=centre)))

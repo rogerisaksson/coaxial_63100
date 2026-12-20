@@ -42,6 +42,9 @@ HEATSINK, FIRST_M = -0.5 * math.pi, 0.0006
 #: The lid: the gap round it, how far its outside lies under the ring's face - the nibs' thickness over its edge -,
 #: its solid edge's width, a nib's reach over that edge and its width, m; how many nibs hold it.
 GAP_M, IN_M, EDGE_M, NIB_M, NIBS = 0.0004, 0.0006, 0.002, (0.0012, 0.004), 3
+#: How far the socket's cone begins ahead of the motor's back and the wall's honeycomb under the face's ring: two pieces
+#: of one print lapped, m.
+CONE_LAP_M, RING_LAP_M = 0.0005, 0.0015
 
 
 def room(board_r):
@@ -158,17 +161,17 @@ def cover(face, seat, board_r, band_r, outlet=None, window=None, lidded=False):
     bore = max(room(board_r), band_r + FIT_M)
     outside = bore + WALL_M
     seat_r = band_r + FIT_M
-    stations = [(seat - 0.0005, bore, outside), (seat, bore, outside)]
+    stations = [(seat - CONE_LAP_M, bore, outside), (seat, bore, outside)]
     if seat_r < bore - 1e-6:                             # a cone down onto the narrower band, at 45 degrees
         stations.append((seat + bore - seat_r, seat_r, max(seat_r + WALL_M, outside - (bore - seat_r))))
     stations.append((stations[-1][0] + ON_M, seat_r, seat_r + WALL_M))
     if window is None:
-        wall = cl.honeycomb(bore, outside, face + WALL_M - 0.0015, seat, BLACK) + cl.turned(stations, None, BLACK)
+        wall = cl.honeycomb(bore, outside, face + WALL_M - RING_LAP_M, seat, BLACK) + cl.turned(stations, None, BLACK)
     else:                                                # laid open about -y, then turned to where the leads are
         mid, half = window
         turn = km.rx(math.degrees(mid) - 180.0)
         wall = [(tri @ turn.T, colour) for tri, colour in cl.honeycomb(
-            bore, outside, face + WALL_M - 0.0015, seat, BLACK, (math.pi - half, math.pi + half))
+            bore, outside, face + WALL_M - RING_LAP_M, seat, BLACK, (math.pi - half, math.pi + half))
             + cl.turned(stations, math.pi, BLACK, gap=2.0 * half)]
     first = face + FIRST_M                               # its first layers on the bed: the accent's
     tris = wall + m.band_x(outside - RING_M, outside, first, face + WALL_M, BLACK)

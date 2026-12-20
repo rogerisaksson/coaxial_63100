@@ -23,6 +23,8 @@ if __package__ in (None, ''):
 #: How near a face its triangles lie, mm; the share of a clipped unit's length its motor is, from its foot - where
 #: a longer motor's millimetres go in, at its middle.
 FINE, MOTOR_SHARE = 0.3, 0.5
+#: The shares of a unit's height its low and its high end are told at.
+LOW_TO, HIGH_FROM = 0.1, 0.9
 
 
 def faces(path, fine=FINE):
@@ -49,7 +51,7 @@ def stood(tris, flip=False):
     out = tris[:, :, order] - np.append(0.5 * (points.max(axis=0) + points.min(axis=0))[order[:2]], points[:, up].min())
     z, r = out[..., 2].ravel(), np.hypot(out[..., 0], out[..., 1]).ravel()
     tall = float(z.max())
-    low, high = (float(r[band].max()) for band in (z < 0.1 * tall, z > 0.9 * tall))
+    low, high = (float(r[band].max()) for band in (z < LOW_TO * tall, z > HIGH_FROM * tall))
     if (low < high) != flip:                             # its wider end down
         out = out[:, ::-1] * (1.0, -1.0, -1.0) + (0.0, 0.0, tall)
     return out

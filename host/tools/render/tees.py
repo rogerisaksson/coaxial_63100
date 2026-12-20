@@ -47,6 +47,10 @@ STUB_M, PIPE_LEG, FITTING = 0.004, 0.008, (0.007, PIPE[1] + 0.0016)
 LEAN, HANDLES = 0.25 * math.pi, (0.1, 1.2, 45)
 #: A pipe's root's collar's radius, m; a T-cross's body's over its stem: as far round as its arms' bends reach.
 COLLAR_R, BODY_R = PIPE[1] + 0.0018, PIPE[0]
+#: That collar's ends: in the face it stands on and out of it, m.
+COLLAR_IN, COLLAR_OUT = 0.0012, 0.0015
+#: How many corners a cross's body is drawn with; how densely what carries a clip is sampled, m.
+BODY_N, STEP_M = 40, 0.002
 #: A clip where a hose lies still: the air its ring keeps round the hose, the ring's wall, its width along the hose
 #: and its stem's radius, m; the share of the ring open across from its stem, where the hose snaps in; its ink - the
 #: guards' black a shade off, what `loosest` knows a clip by -; the farthest a stem reaches to what carries it and
@@ -79,7 +83,7 @@ def outlet(at, way, stub=None):
                    for a in np.linspace(0.0, 0.5 * math.pi, 13)]
     end = path[-1] + np.array([0.0, way * PIPE_LEG, 0.0])
     path.append(end)
-    tris = km.rod(at + np.array([0.0012, 0.0, 0.0]), at - np.array([0.0015, 0.0, 0.0]), COLLAR_R, PIPE_INK)
+    tris = km.rod(at + np.array([COLLAR_IN, 0.0, 0.0]), at - np.array([COLLAR_OUT, 0.0, 0.0]), COLLAR_R, PIPE_INK)
     for a, b in zip(path[:-1], path[1:]):
         tris += km.rod(a, b, r, PIPE_INK) if np.linalg.norm(b - a) > 1e-9 else []    # no straight: a bend at once
     tris += km.rod(end - np.array([0.0, way * FITTING[0], 0.0]), end, FITTING[1], PIPE_INK)
@@ -108,7 +112,7 @@ def body(at, ways, kinds=('out', 'in'), stub=None):
     at = np.asarray(at, float)
     x0 = at[0] - (STUB_M if stub is None else stub)
     back, off = x0 - PIPE[0] - PIPE[1] - chain.PROUD_M, BODY_R - chain.RING_M - 0.001
-    tris = m.cylinder_x(BODY_R, back, x0, PIPE_INK, k=40, at=(at[1], at[2]))
+    tris = m.cylinder_x(BODY_R, back, x0, PIPE_INK, k=BODY_N, at=(at[1], at[2]))
     for kind, way in zip(kinds, ways):
         tris += chain.mark(kind, (back, at[1] + off * way[0], at[2] + off * way[1]), (-1.0, 0.0, 0.0),
                            (0.0, way[0], way[1]))
@@ -168,7 +172,7 @@ def bridge(a, b, stub=None):
         sides.append([at] + [centre - rb * (math.cos(t) * to + math.sin(t) * axis)
                              for t in np.linspace(0.0, 0.5 * math.pi, 13)])
     path = sides[0] + sides[1][::-1]
-    tris = [t for at in (a, b) for t in km.rod(at + 0.0012 * axis, at - 0.0015 * axis, COLLAR_R, PIPE_INK)]
+    tris = [t for at in (a, b) for t in km.rod(at + COLLAR_IN * axis, at - COLLAR_OUT * axis, COLLAR_R, PIPE_INK)]
     return tris + [t for p, q in zip(path[:-1], path[1:]) if np.linalg.norm(q - p) > 1e-9
                    for t in km.rod(p, q, r, PIPE_INK)]
 
@@ -238,7 +242,7 @@ def clipped(path, parts, r=HOSE_R, free=(False, False)):
     lo, hi = (SHORT_M if free[0] else 0.0), along[-1] - (SHORT_M if free[1] else 0.0)
     more = max(int(math.ceil((hi - lo) / unheld() - 1e-9)) - 1, 0)
     stations = [lo] * free[0] + [lo + (hi - lo) * k / (more + 1) for k in range(1, more + 1)] + [hi] * free[1]
-    tree, tris = KDTree(km._points(parts, 0.002)), []
+    tree, tris = KDTree(km._points(parts, STEP_M)), []
     for s in stations:
         i = min(max(int(np.searchsorted(along, s)), 1), len(path) - 2)
         far, j = tree.query(path[i])

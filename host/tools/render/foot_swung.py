@@ -31,6 +31,8 @@ ROLLS, STEP_DEG, HELD_DEG, STEP_M, NEAR_M = (-1.0, 0.0, 1.0), 5.0, 15.0, 0.0015,
 #: What touches by design, left out: the cross in the fork's bosses and the foot's cheeks, a lever's band on its
 #: drive's ring.
 MATED = ('cross', 'bands')
+#: How far past its fork's round a leaf is told from the lug it rides, m.
+OFF_M = 0.003
 
 
 def _turn(pitch, roll):
@@ -104,11 +106,11 @@ def met(pitch, roll, top=6, own=False):
         return sorted(g for g in out if g[0] < NEAR_M)[:top]
     for kind in leaves.KINDS:
         leaf, pin = moving['leaf ' + kind], np.array(leaves.ends(kind, pitch, roll)[0])
-        off = leaf[np.hypot(*(leaf[:, 1:] - pin[1:]).T) > leaves.FORK_R + 0.003]
+        off = leaf[np.hypot(*(leaf[:, 1:] - pin[1:]).T) > leaves.FORK_R + OFF_M]
         for name in FOOT[:-1] + ('lugs',) + (('leaf ankle_roll',) if kind == 'ankle' else ()):
             pts = moving[name]
             if name == 'lugs':
-                pts = pts[np.hypot(*(pts[:, 1:] - pin[1:]).T) > leaves.FORK_R + 0.003]
+                pts = pts[np.hypot(*(pts[:, 1:] - pin[1:]).T) > leaves.FORK_R + OFF_M]
             box = (pts.min(axis=0) - NEAR_M, pts.max(axis=0) + NEAR_M)
             out.append((_gap(KDTree(pts), box, off if name == 'lugs' else leaf), name, 'leaf ' + kind))
     return sorted(g for g in out if g[0] < NEAR_M)[:top]
@@ -147,6 +149,7 @@ def corners():
 
 
 def main(argv=None):
+    """The foot's air told, its sheet drawn: known(form: its tiles, px, its views, deg and m, and its inks)."""
     from PIL import Image, ImageDraw
     from machine.body import drives
     parser = argparse.ArgumentParser(description=(__doc__ or '').splitlines()[0])

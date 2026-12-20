@@ -39,6 +39,12 @@ NECK_W, HEAD_T, STRAIGHT_M = 0.017, 0.016, 0.066
 #: The inks: the pins' and the balls' steel, the pads' soft polymer.
 STEEL, PAD = (200, 204, 212), foot.TPU
 KINDS = ('ankle', 'ankle_roll')
+#: How often `stops` takes a leaf's own push again: a fixed point, settled long before.
+ROUNDS = 20
+#: A block's width past its outermost leaf, m; the pin's end past the fork's cheek, m.
+PAST_M, PIN_PAST_M = 0.002, 0.0015
+#: The pin's head's radius as a share of its own.
+PIN_HEAD = 1.6
 
 
 def sphere(c, r, colour, k=10):
@@ -96,7 +102,7 @@ def stops():
     bend, force = e * t * math.pi ** 2 / l ** 2, 4.0 * n * math.pi ** 2 * e * w * t ** 3 / 12.0 / l ** 2
     pull = a0 - (allow - worst() / (n * w * t)) / bend
     push = a0
-    for _round in range(20):                               # its own push across the leaves: a fixed point
+    for _round in range(ROUNDS):                             # its own push across the leaves: a fixed point
         push = a0 + (allow - force * math.log(push / a0) / (n * w * t)) / bend
     return {'pull': (pull, math.pi ** 2 * (a0 ** 2 - pull ** 2) / (4.0 * l), force * math.log(a0 / pull)),
             'push': (push, math.pi ** 2 * (push ** 2 - a0 ** 2) / (4.0 * l), force * math.log(push / a0))}
@@ -114,6 +120,7 @@ def held():
     spine = 2.0 * (ROOT_M + stops()['pull'][0] - 0.5 * s['t'] - PAD_M)        # across, where it is widest
     off = STRAIGHT_M * abs(_lean()) - (0.5 * NECK_W - GAP_X - CHEEK_M)        # the neck's middle off the rod's line
     return {'spine root': s['allow'] * post * s['w'] / load,
+            # known(Euler's post, one end held and one pinned: 2.05 pi^2 E I / l^2)
             'spine post': 2.05 * math.pi ** 2 * s['e'] * s['w'] * (0.5 * (post + spine)) ** 3 / 12.0 / tall ** 2 / load,
             'neck': s['allow'] / (load / (NECK_W * HEAD_T) + 6.0 * load * off / (HEAD_T * NECK_W ** 2)),
             'pin': steel / math.sqrt(3.0) * 2.0 * math.pi * SHAFT_M ** 2 / load,
@@ -164,7 +171,8 @@ def laid(kind, pitch=0.0, roll=0.0, lug=None, bow=None):
     printed), its spine and its pad -, its lower end - the stem, the eye on the heel's shaft, its ball - and its
     head - the neck, the fork round the lever's lug, its bushes and its pin -, the ankle at `pitch` and `roll`, deg.
     Each laid along the rod's line from its ball, across it toward the leg's outer side and back from it; the
-    fork's cheeks square to x, PLAY_M off the lug's two faces `lug` (x, its inner and its outer), else GAP_X."""
+    fork's cheeks square to x, PLAY_M off the lug's two faces `lug` (x, its inner and its outer), else GAP_X. known(form:
+    the stem's end inside the eye and the cheek's foot up past the pin, shares of their radii)"""
     import numpy as np
     pin, _bend, ball, _turn = ends(kind, pitch, roll)
     s, out = sizes(), math.copysign(1.0, pin[0])
@@ -176,7 +184,7 @@ def laid(kind, pitch=0.0, roll=0.0, lug=None, bow=None):
         """A profile [(up the rod, out)] from `h0` to `h1` back from the rod's line."""
         return [(tri @ axes + at, c) for tri, c in foot.slab(outline, h0, h1, colour)]
     half, pitch_m = n // 2, t + AIR_M
-    wide = ROOT_M + (half - 1) * pitch_m + 0.5 * t + 0.002           # a block's half width
+    wide = ROOT_M + (half - 1) * pitch_m + 0.5 * t + PAST_M          # a block's half width
     base, top = LOW_M + BLOCK_M, LOW_M + BLOCK_M + long
     face, deep = -0.5 * w, 0.5 * w
     leaf = slab([(LOW_M, -wide), (LOW_M, wide), (base, wide), (base, -wide)], face, deep)
@@ -223,10 +231,10 @@ def laid(kind, pitch=0.0, roll=0.0, lug=None, bow=None):
         x0, x1 = sorted((face_x + way * PLAY_M, face_x + way * (PLAY_M + CHEEK_M)))
         up += em._rounded(cheek, x0, x1, em.FRAME, axis=0, r=0.001, steps=1)
         up += km.rod((x0, pin[1], pin[2]), (x1, pin[1], pin[2]), BUSH_R, STEEL)
-    up += km.rod((inner - out * (PLAY_M + CHEEK_M), pin[1], pin[2]), (pin[0] + out * (reach + 0.0015), pin[1], pin[2]),
+    up += km.rod((inner - out * (PLAY_M + CHEEK_M), pin[1], pin[2]), (pin[0] + out * (reach + PIN_PAST_M), pin[1], pin[2]),
                   SHAFT_M, STEEL)
-    up += km.rod((pin[0] + out * reach, pin[1], pin[2]), (pin[0] + out * (reach + 0.0015), pin[1], pin[2]),
-                  1.6 * SHAFT_M, STEEL)
+    up += km.rod((pin[0] + out * reach, pin[1], pin[2]), (pin[0] + out * (reach + PIN_PAST_M), pin[1], pin[2]),
+                  PIN_HEAD * SHAFT_M, STEEL)
     return leaf, low, up
 
 

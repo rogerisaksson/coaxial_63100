@@ -45,10 +45,11 @@ def beam():
     from machine.body.figure import BALL, HEEL, SOLE_HALF, TOE_M
     from tools.render import foot
     tip, n = BALL + TOE_M, structural.CARBON[0] / structural.PAHT_CF[0]
+    # known(the keel's width, both its halves, m to mm)
     b, t, half = 2e3 * foot.KEEL_X, 1e3 * foot.PLATE_T, 1e3 * skeleton.CROSS[2]
     zs = np.linspace(-1e3 * HEEL + 0.5, 1e3 * tip - 0.5, STATIONS)
     h = 1e3 * foot.depth(1e-3 * zs)
-    w = 2e3 * foot.sole(1e-3 * zs, -HEEL, tip, BALL, SOLE_HALF)
+    w = 2e3 * foot.sole(1e-3 * zs, -HEEL, tip, BALL, SOLE_HALF)              # known(both halves, m to mm)
     keel, plate = b * h, n * w * t
     mid = (keel * (t + 0.5 * h) + plate * 0.5 * t) / (keel + plate)          # the neutral axis over the plate's bottom
     inertia = (b * h ** 3 / 12.0 + keel * (t + 0.5 * h - mid) ** 2 + n * w * t ** 3 / 12.0
@@ -83,6 +84,7 @@ def under():
     y_a = -1e3 * SHANK
     bridge = y_a - 1e3 * (foot.KEEL_X * math.sin(roll) + skeleton.CROSS[1] * math.cos(roll) + foot.AIR_M)
     sunk = 1e3 * float(foot.roof(np.array([-skeleton.CROSS[2], skeleton.CROSS[2]])).min()) - 2.0   # the taller pillar
+    # known(the keel's width, both its halves, m to mm)
     width, deep, beam_d = 2e3 * foot.KEEL_X, 1e3 * foot.PILLAR_M, 1e3 * foot.BRIDGE_M
     tall, span = bridge - beam_d - sunk, 2.0 * (half - 1e3 * foot.PILLAR_M) + deep
     cheeks = math.hypot(up, across) / (2.0 * 2.0 * pin_r * 1e3 * foot.CHEEK_M)

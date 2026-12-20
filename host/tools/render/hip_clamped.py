@@ -61,6 +61,10 @@ COME, HARNESS = (-math.sqrt(0.5), -math.sqrt(0.5)), ('leads', 'pipe', 'riser', '
 #: The nipple on the pin's housing's cap (`hip_frame.CAP`), where the bus turns into the pin's bore: its reach and
 #: radius, m.
 NIP_M = (0.007, 0.004)
+#: A band's ends in from its motor's, each and both, m.
+IN_M, BOTH_M = 0.002, 0.004
+#: The steel plate's toothed sector, from and to round the roll's axis, deg; the pinion's corners.
+SECTOR_LO, SECTOR_HI, PINION_N = 38.0, 142.0, 30
 
 
 def _local(stack, flip):
@@ -137,8 +141,8 @@ def drive(stack, wall, entry, far=None, travel=None, leave=0.0, come=None, *, th
     out = {'still': ((boards.placed(*laid) or em.drum(r_b, b0, b1, em.BOARD)) + em.drum(can, m0, m1, em.SERVO)
                      + em.drum(ring, g0, split, em.GEAR)),
            'ring': em.drum(ring, split, g1, em.OUTPUT),
-           'band': (_shell((m0 + 0.002, g0), tube, leads) if fit and tube else
-                    cl.turned([(m0 + 0.002, can, band_r), (m1 - 0.002, can, band_r)], None if fit else 0.5 * math.pi)),
+           'band': (_shell((m0 + IN_M, g0), tube, leads) if fit and tube else
+                    cl.turned([(m0 + IN_M, can, band_r), (m1 - IN_M, can, band_r)], None if fit else 0.5 * math.pi)),
            'leads': leads,
            'guard': cv.cover(face, m0, r_b, band_r, outlet=pad, window=boards.window(turn), lidded=True),
            'lid': cv.lid(face, r_b, band_r, marks, pad, turn=turn)}
@@ -199,7 +203,7 @@ def _built():
     stack = _local(stacks['yaw'], True)
     wall = (hl.shell('hip_yaw', stack['motor'][2]) if hl.caught('hip_yaw')
             else 1e-3 * ks.band(hl.loads()['moment'][1], 1e3 * stack['motor'][2],
-                                1e3 * (stack['motor'][1] - stack['motor'][0] - 0.004)))
+                                1e3 * (stack['motor'][1] - stack['motor'][0] - BOTH_M)))
     yaw = drive(stack, wall, math.pi, far=-0.5 * math.pi, travel=YAWED, come=COME, fit=hl.caught('hip_yaw'),
                  tube=_tube(stack['motor'][2]))
     yaw['pipe'], mouth_y, way_y = _leant(yaw['pipe'], yaw['fitting'], yaw['at'], (0.0, -1.0), LEANT)
@@ -233,7 +237,7 @@ def _built():
     trunk += tees.hose(line)                             # held on the block and the roll's guard's ring, not its lid
     held = tees.clipped(line, block + hf.put(roll['guard'], hf.along('roll'), at))
     out['yaw'].update({'riser': hf.put(riser, hf.along('yaw')), 'trunk': trunk, 'trunk clips': held,
-                       'pinion': hf.prism(m.circle(small + tip, 30, hl.ROLL_AT), back, front, hf.STEEL, 2)})
+                       'pinion': hf.prism(m.circle(small + tip, PINION_N, hl.ROLL_AT), back, front, hf.STEEL, 2)})
     # the cradle: the pitch drive in its band, the saddle, the plate and its pin; its hose to the thigh's riser
     stack = stacks['pitch']
     mouth = (0.0, -THIGH_M * math.cos(lean) + RISER_Z * math.sin(lean), THIGH_M * math.sin(lean) + RISER_Z * math.cos(lean))
@@ -244,14 +248,14 @@ def _built():
     rim = can + walls['cradle'] - 0.001
     ys = np.linspace(hl.SADDLE_Y, -hl.SADDLE_Y, 25)
     saddle = np.array([(-hl.SADDLE_Y, front), (hl.SADDLE_Y, front)] + [(y, -math.sqrt(rim * rim - y * y)) for y in ys])
-    turns = np.radians(np.linspace(38.0, 142.0, 27))
+    turns = np.radians(np.linspace(SECTOR_LO, SECTOR_HI, 27))
     sector = np.array([((big + tip) * math.cos(t), (big + tip) * math.sin(t)) for t in turns]
                       + [((big - 0.010) * math.cos(t), (big - 0.010) * math.sin(t)) for t in turns[::-1]])
     plate = (hf.prism(hf.box((-hl.STEM_M, hl.STEM_M), (-hl.SADDLE_Y, hl.SADDLE_Y)), back, front, hf.STEEL, 2)
              + hf.prism(sector, back, front, hf.STEEL, 2))
     out['roll'].update({'pitch ' + k: pitch[k] for k in ('still', 'guard', 'lid', 'leads', 'pipe')})
     out['roll'].update({'cradle band': km.turn(pitch['band'], 90.0), 'plate': plate,
-                        'saddle': hf.prism(saddle, p0 + 0.002, p1 - 0.002, em.FRAME, 0),
+                        'saddle': hf.prism(saddle, p0 + IN_M, p1 - IN_M, em.FRAME, 0),
                         'kingpin': hf.prism(m.circle(hl.KINGPIN[0], 32), b0, back, hf.STEEL, 2)})
     # the thigh: its arm on the pitch drive's hub, its knuckle, the tube, the hose's riser - upright, then leant
     x_f = float(pitch['fitting'][0])
@@ -325,6 +329,7 @@ def posed(yaw=0.0, roll=0.0, pitch=0.0, hosed=True, only=None):
 
 
 def main(argv=None):
+    """The hip's sheet: known(form: its tiles, px, its views, deg and m, and its inks)."""
     from PIL import Image, ImageDraw
     from machine.body import mechatronics
     parser = argparse.ArgumentParser(description=(__doc__ or '').splitlines()[0])

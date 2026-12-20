@@ -11,6 +11,9 @@ from typing import Any
 
 from tools.render import primitives
 
+#: The least height left between the roofs for a row of cells, m: a solid band under it.
+ROW_M = 0.002
+
 
 def caged(inner, outer, x0, x1, cell, side, strut, *, edge, gap=None):
     """(n, 3, 3) m: a cage's wall round the x axis between radii from `x0` to `x1` - rows of hexagonal cells about
@@ -24,7 +27,7 @@ def caged(inner, outer, x0, x1, cell, side, strut, *, edge, gap=None):
     a, slope = 2.0 * math.pi * mid / n, outer / mid
     roof = 0.5 * a * slope
     lo, hi = edge + roof, tall - edge - roof
-    if hi <= lo + 0.002:
+    if hi <= lo + ROW_M:
         return primitives.band(inner, outer, min(x0, x1), max(x0, x1), gap)
     rows = max(1, int(round((hi - lo - side) / (side + roof))))
     height = (hi - lo - rows * roof) / (rows + 1)

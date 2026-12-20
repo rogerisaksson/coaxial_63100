@@ -19,6 +19,9 @@ import sys
 from coaxial.graphics import shading, wireframe
 from tools.render import facecheck
 
+#: The least a cube's picture agrees with the exporter's before the fit is charged for it.
+CUBE_LEAST = 0.85
+
 
 def fixtures():
     got = []
@@ -55,7 +58,7 @@ def objective(refs):
             worst_cube = got
     n = float(len(refs))
     score = (lgt / n + 0.25 * (sil / n)
-             - 4.0 * max(0.0, 0.85 - worst_cube))
+             - 4.0 * max(0.0, CUBE_LEAST - worst_cube))
     return score, lgt / n, sil / n
 
 

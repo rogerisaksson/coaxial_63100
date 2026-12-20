@@ -21,6 +21,11 @@ from machine.rig import links
 from terminal import menu
 from terminal.ui.stage import THEME
 
+#: What each surface is asked to draw: a pose (x, y, z, w), the dial's hand, deg, a warm machine's parts, deg C.
+POSE, HAND_DEG, WARM_C = (0.1, 0.2, 0.05, 0.97), 215.0, 40.0
+#: The size each is asked for: the attitude's, the dial's and the stage's columns and rows.
+POSE_COLS, POSE_ROWS, DIAL_COLS, DIAL_ROWS, STAGE_COLS, STAGE_ROWS = 58, 18, 64, 23, 62, 22
+
 
 def timed(fn, seconds=1.0):
     """(mean milliseconds per call over `seconds` of calling it - hot -, the first call's - cold, out of the mean)."""
@@ -41,16 +46,16 @@ def surface_menu():
 
 
 def surface_attitude():
-    q = (0.1, 0.2, 0.05, 0.97)
-    return lambda: orientation.render(q, 58, 18, toon=True, colour=True)
+    q = POSE
+    return lambda: orientation.render(q, POSE_COLS, POSE_ROWS, toon=True, colour=True)
 
 
 def surface_protractor():
-    return lambda: dial.render(215.0, 64, 23, field=380, colour=True)
+    return lambda: dial.render(HAND_DEG, DIAL_COLS, DIAL_ROWS, field=380, colour=True)
 
 
 def surface_thermalmap():
-    hot = dict((n, 40.0) for n in
+    hot = dict((n, WARM_C) for n in
                ('driver_u', 'driver_v', 'driver_w', 'phase_u', 'phase_v',
                 'phase_w', 'mcu', 'regulators', 'afe'))
     return lambda: thermalmap.render(hot, board_c=30.0, colour=True,
@@ -58,8 +63,8 @@ def surface_thermalmap():
 
 
 def surface_wireframe():
-    q = (0.1, 0.2, 0.05, 0.97)
-    return lambda: wireframe.render(q, 62, 22)
+    q = POSE
+    return lambda: wireframe.render(q, STAGE_COLS, STAGE_ROWS)
 
 
 SURFACES = {

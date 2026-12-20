@@ -33,6 +33,9 @@ from tools.render import mounting as m  # noqa: E402
 PLATE_M, TALL_M, CORNER_M, AIR_M = 0.256, 0.250, (0.018, 0.028), 0.005
 #: The inks printed: the frame's, the guards' and their first layers'; the bed's.
 PRINTED, BED = (em.FRAME, cv.BLACK, chain.ACCENT), (70, 74, 84)
+#: The share of a piece's height either end is measured over to tell its wider; the cosine from which a way stands along
+#: x; the bed's drawn thickness, m.
+END_SHARE, ALONG, BED_M = 0.2, 0.9, 0.003
 X, Y, Z, IN = (1.0, 0.0, 0.0), (0.0, 1.0, 0.0), (0.0, 0.0, 1.0), (-1.0, 0.0, 0.0)
 #: (name, the sketch it is drawn in, its parts there, the way it grows off its bed or None, how many a leg takes).
 #: A rod's three prints lie in the rod's own frame: back from its line, up it, out across it.
@@ -195,7 +198,7 @@ def _way(points, way=None):
         round_ = [min(size[i - 1], size[i - 2]) / max(size[i - 1], size[i - 2]) for i in range(3)]
         way = axes[:, int(np.argmax(round_))]
     along = (points - centre) @ way
-    fifth = 0.2 * np.ptp(along)
+    fifth = END_SHARE * np.ptp(along)
     wide = [np.linalg.norm((points - centre - np.outer(along, way))[pick], axis=1).max(initial=0.0)
             for pick in (along < along.min() + fifth, along > along.max() - fifth)]
     return way if wide[0] >= wide[1] else -way
@@ -242,7 +245,7 @@ def laid(name):
     import numpy as np
     tris, up = piece(name)
     points = np.concatenate([tri for tri, _c in tris])
-    side = np.cross(up, X if abs(up[0]) < 0.9 else Y)
+    side = np.cross(up, X if abs(up[0]) < ALONG else Y)
     side /= np.linalg.norm(side)
     turn = np.array([side, up, np.cross(side, up)])
     flat, best = points @ turn.T, (math.inf, turn, np.zeros(3))
@@ -302,7 +305,7 @@ def drawn(plate):
     """[(tri, colour)]: a plate and the pieces on it (`plates`), each where it lies."""
     import numpy as np
     square = np.array([(0.0, 0.0), (PLATE_M, 0.0), (PLATE_M, PLATE_M), (0.0, PLATE_M)])
-    out = em._rounded(square, -0.003, 0.0, BED, r=0.001, steps=1)
+    out = em._rounded(square, -BED_M, 0.0, BED, r=0.001, steps=1)
     for name, x, z, a, _d in plate:
         tris, (across, _deep, _tall) = laid(name)
         if abs(a - across) > 1e-9:                         # turned a quarter: its depth along the row
@@ -312,6 +315,7 @@ def drawn(plate):
 
 
 def main(argv=None):
+    """The plates told and drawn: known(form: its tiles, px, its views, deg and m, and its inks)."""
     from PIL import Image, ImageDraw
     parser = argparse.ArgumentParser(description=(__doc__ or '').splitlines()[0])
     parser.add_argument('out', nargs='?')

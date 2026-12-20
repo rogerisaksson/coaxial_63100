@@ -29,6 +29,15 @@ PENALTY, REACH, MOVE, ROUNDS, VOID, NU = 3.0, 1.6, 0.2, 60, 1e-6, 0.35
 #: The printed polymer across its layers as a share of along (knee_loads.ACROSS); its density, kg/m3: the printed
 #: frame's material's (`materials.toml`).
 ACROSS_SHARE, DENSITY = kl.ACROSS, float(mechatronics.materials()['paht_cf_kg_m3'])
+#: Kept under a quotient that may have nothing below it: far under any number met here.
+TINY = 1e-30
+#: How far a layer's edge may stand out past the fourth under it, its square, the smooth field's cells; what a cell taken
+#: away reads there, mm: just outside; what a kept voxel reads at the least, voxels: well inside.
+LEDGE2, OUTSIDE, KEPT_IN = 17.5, 0.15, 0.35
+#: The densities the field is cut at, from the lightest part down.
+LEVELS = (0.5, 0.4, 0.3, 0.2, 0.1)
+#: What the arm is kept as, in the folder asked: the print's triangles, its voxels and their numbers.
+ARM_STL, ARM_NPZ = 'knee_arm.stl', 'knee_arm.npz'
 
 
 def unit(h):
@@ -134,7 +143,7 @@ def optimise(basis, cells, design, k0, loads, fixed, volume, *, e0, log=None):
         sens = weights @ (sens / sums)
         dv = weights @ (np.ones(len(x)) / sums)
         lo, hi, new = 0.0, 1e12, x
-        while (hi - lo) / (hi + lo + 1e-30) > 1e-4:
+        while (hi - lo) / (hi + lo + TINY) > 1e-4:
             mid = 0.5 * (lo + hi)
             new = np.clip(x * np.sqrt(np.maximum(-sens, 0.0) / (dv * mid)), np.maximum(x - MOVE, 0.0),
                           np.minimum(x + MOVE, 1.0))
@@ -221,7 +230,7 @@ def _cone_phi(phi, j0, slope=1.0):
         gz = np.maximum(np.maximum(pz[:, :-2] - prev, pz[:, 2:] - prev), 0.0)
         out[:, j, :] = np.minimum(out[:, j, :], prev + slope * np.hypot(gx, gz))
     out[:, :j0, :] = out[:, j0:j0 + 1, :]
-    moore, lim = np.ones((3, 3), bool), math.sqrt(17.5)
+    moore, lim = np.ones((3, 3), bool), math.sqrt(LEDGE2)
     ins = out > 0.0
     for j in range(j0 + 1, ins.shape[1]):
         dil: Any = ndimage.binary_dilation(ins[:, j - 1, :], moore)
@@ -229,7 +238,7 @@ def _cone_phi(phi, j0, slope=1.0):
         if j >= j0 + 4:
             edt: Any = ndimage.distance_transform_edt(~ins[:, j - 4, :])
             ins[:, j, :] &= np.asarray(edt, float) <= lim
-    out[(out > 0.0) & ~ins] = -0.15
+    out[(out > 0.0) & ~ins] = -OUTSIDE
     return out
 
 
@@ -245,7 +254,7 @@ def sdf(solid, kept, h, fine=2, sigma=1.05, room=None):
     ei: Any = ndimage.distance_transform_edt(s_ext)
     eo: Any = ndimage.distance_transform_edt(~s_ext)
     d_raw = np.where(s_ext, np.asarray(ei, float) - 0.5, -(np.asarray(eo, float) - 0.5))
-    d = np.where(k_ext, np.maximum(d_raw, 0.35), d_raw)
+    d = np.where(k_ext, np.maximum(d_raw, KEPT_IN), d_raw)
     phi0 = np.asarray(ndimage.zoom(ndimage.gaussian_filter(d, sigma), fine, order=3), float) * float(h)
     return s_but, phi0, _cone_phi(phi0, 2 * fine)
 
@@ -255,11 +264,11 @@ def stl(path, mesh, solid):
     import numpy as np
     p = faces(mesh.p, mesh.t[:, solid])
     normal = np.cross(p[:, 1] - p[:, 0], p[:, 2] - p[:, 0])
-    normal /= np.linalg.norm(normal, axis=1, keepdims=True) + 1e-30
+    normal /= np.linalg.norm(normal, axis=1, keepdims=True) + TINY
     rec = np.zeros(len(p), dtype=[('n', '<f4', 3), ('v', '<f4', (3, 3)), ('a', '<u2')])
     rec['n'], rec['v'] = normal, p
     with open(path, 'wb') as f:
-        f.write(b'knee_topo'.ljust(80, b' '))
+        f.write(b'knee_topo'.ljust(80, b' '))                  # known(the binary STL's header, 80 bytes)
         f.write(np.uint32(len(p)).tobytes())
         f.write(rec.tobytes())
     return p
@@ -267,7 +276,8 @@ def stl(path, mesh, solid):
 
 def arm_case(sz, h):
     """(lo, hi, keep, design, loads, held) of the output arm: its room in the knee's frame (mm, the gearbox toward
-    +x), the voxels it may fill and those it must, its load cases and where the hub holds it."""
+    +x), the voxels it may fill and those it must, its load cases and where the hub holds it. known(form:
+    the cassette's and the boss's room round the hub, as `knee_mount.bodies` draws them, mm)"""
     import numpy as np
     from tools.render import knee_mount as km
     can, ring, _m0, g0, g1, _thigh, _shank = (v * 1e3 for v in km.stack())
@@ -345,7 +355,7 @@ def main(argv=None):
         return 1
     density = optimise(basis, cells, design, k0, cases, fixed, args.volume, e0=e0, log=print)
     kept = None
-    for level in (0.5, 0.4, 0.3, 0.2, 0.1):
+    for level in LEVELS:
         solid = density >= level
         young = np.where(solid, e0, e0 * VOID)
         worst = stresses(basis, mesh, k0, young, cases, fixed, h, e0=e0)[solid]
@@ -362,9 +372,9 @@ def main(argv=None):
         print('no cut carries the loads: more volume asked for')
         return 1
     level, solid, margin, layers, mass = kept
-    path = os.path.join(args.out, 'knee_arm.stl')
+    path = os.path.join(args.out, ARM_STL)
     stl(path, mesh, solid)
-    np.savez_compressed(os.path.join(args.out, 'knee_arm.npz'), points=mesh.p, cells=mesh.t[:, solid], h=h,
+    np.savez_compressed(os.path.join(args.out, ARM_NPZ), points=mesh.p, cells=mesh.t[:, solid], h=h,
                         density=density, level=level, margin=margin, layers=layers, mass=mass)
     print('kept at %.1f: %.0f g, margin x%.2f, layers across %s -> %s' % (level, mass * 1e3, margin, layers, path))
     return 0

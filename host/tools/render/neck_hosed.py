@@ -57,7 +57,7 @@ def _fitting(end, way):
 
 def _stub(root, way):
     """([(tri, colour)], its mouth): a straight pipe out of a face at `root` along `way`, a collar round its root
-    and a fitting at its end."""
+    and a fitting at its end: known(form: that collar's ends in and out of the face, m)."""
     import numpy as np
     root, way = np.asarray(root, float), np.asarray(way, float)
     end = root + (tees.STUB_M + tees.PIPE_LEG) * way
@@ -158,7 +158,7 @@ def lines():
 def still():
     """{name: tris} of what stays with the torso: 'pipes' - the bay's two, the elbow on the block and its hold -,
     'head hose' - its still stretch and its clips -, 'neck leads' - their sleeve, its clips and the cap over its
-    end on the neck's motor's back."""
+    end on the neck's motor's back: known(form: the cap's outlines (x, z) round that end, m)."""
     lay, line = nl.laid(), lines()
     (ny, nz), back, out = lay['neck'], lay['motor'][0], lay['band'][2]
     on = [t for name in ('block', 'spine', 'bay guard') for t in nm.still()[name]]

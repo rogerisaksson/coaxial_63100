@@ -50,6 +50,14 @@ CHEEK, EDGE_M = 4, 0.0075
 #: How far inside the shoulders' blocks' sides the block's own body ends, the air a turning part keeps off a still
 #: one, the saddle under the crossbar's band and the seat on it, m.
 INSIDE_M, AIR_M, SADDLE_M, SEAT_M = 0.004, 0.002, 0.010, em.SEAT_M
+#: A band's end in from its motor's back, the crown's cheek's front edge in from the plate's, the air round the neck's
+#: band in the block's cup, m.
+BAND_IN_M, CHEEK_IN_M, CUP_M = 0.002, 0.002, 0.0003
+#: The thickest web and carrier sought, steps of `shoulder_laid.STEP`, and the thickest floor, mm.
+WEB_STEPS, CARRIER_STEPS, FLOOR_MOST = 80, 60, 60
+#: The cheek's and the block's M5's width, mm; the levers the block's screws hold a nod by - two at each ear - and the
+#: crown's screws the head's side moments by, mm.
+SCREW_MM, EARS_MM, CROWN_MM = 5.0, 76.0, 26.0
 
 
 def placed() -> dict[str, Any]:
@@ -116,15 +124,15 @@ def sizes() -> dict[str, Any]:
     from machine.body import structural
     allow, carbon = structural.PAHT_CF[2], structural.CARBON[2]
     head, spine, arm = kl.loads('head'), kl.loads('spine'), kl.loads('shoulder')
-    web = next(sl.STEP * n for n in range(int(kl.WALL / sl.STEP), 80) if _web(sl.STEP * n) <= carbon)
+    web = next(sl.STEP * n for n in range(int(kl.WALL / sl.STEP), WEB_STEPS) if _web(sl.STEP * n) <= carbon)
     can, ring = 1e3 * stacks()['head']['motor'][0], 1e3 * stacks()['head']['gear'][0]
     span = max(2.0 * can - 1e3 * SHOE_M, 0.0)            # the thrust round the motor's back, the shoe under it
-    plate = next(t for t in range(int(kl.WALL + kl.SCREWS['M5'][2]), 60)      # no thinner than sinks its screws
+    plate = next(t for t in range(int(kl.WALL + kl.SCREWS['M5'][2]), FLOOR_MOST)      # no thinner than sinks its screws
                  if 6.0 * head['axial'] * span / 4.0 / (2.0 * (can + 1e3 * PAST_M) * t * t) <= allow)
-    carrier = next(sl.STEP * n for n in range(int(kl.WALL / sl.STEP), 60) if _carried(sl.STEP * n, ring) <= carbon)
+    carrier = next(sl.STEP * n for n in range(int(kl.WALL / sl.STEP), CARRIER_STEPS) if _carried(sl.STEP * n, ring) <= carbon)
     collar = round(1e3 * em.flanged(placed()['spine'][1], spine)[0])   # the spine's foot's, as it is drawn
     bar = sl.sizes()['bar'][0]
-    long_ = 2e3 * (sl.BLOCK_M - INSIDE_M)
+    long_ = 2e3 * (sl.BLOCK_M - INSIDE_M)                # known(both halves, m to mm)
     asked = sized.leant(2.0 * arm['swing'], math.hypot(arm['lateral'], arm['torsion']), bar, long_)
     return {'web': web, 'plate': plate, 'carrier': carrier, 'collar': collar, 'bore': sized.band(asked, bar, long_),
             'asked': asked}
@@ -147,13 +155,13 @@ def laid() -> dict[str, Any]:
     bar = (at['arm'][1] - cant * math.sin(lean), at['arm'][2], sl.laid()['bar'])
     motor, gear = st['neck']['motor'], st['neck']['gear']
     split = gear[0] + em.OUTPUT_SHARE * (gear[1] - gear[0])
-    grip = (motor[0] + 0.002, split)
+    grip = (motor[0] + BAND_IN_M, split)
     band = grip + (motor[2] + _band('neck', motor[2], grip),)
     (can, long_m), (ring, long_g) = st['head']['motor'], st['head']['gear']
-    floor = ny + HEAD_M - 0.002                          # the motor's back on the floor, its band 2 mm up it
+    floor = ny + HEAD_M - BAND_IN_M                        # the motor's back on the floor, its band 2 mm up it
     top = floor + long_m + long_g
     part = floor + long_m + em.OUTPUT_SHARE * long_g
-    hold = (floor + 0.002, part)
+    hold = (floor + BAND_IN_M, part)
     head = {'motor': (floor, floor + long_m), 'house': (floor + long_m, part), 'ring': (part, top), 'can': can,
             'gear': ring, 'band': hold + (can + _band('head', can, hold),), 'carrier': (top, top + 1e-3 * sz['carrier'])}
     bore = bar[2] + 1e-3 * (kl.BOND + sz['bore'])
@@ -163,7 +171,7 @@ def laid() -> dict[str, Any]:
             'seat': (bar[0] - bore - SADDLE_M, at['spine'][0], at['spine'][1]), 'neck': (ny, nz), 'motor': motor,
             'house': (gear[0], split, gear[2]), 'ring': (split, gear[1], gear[2]), 'band': band,
             'web': (gear[1], gear[1] + 1e-3 * sz['web']), 'cheek': (split + AIR_M, gear[1]),
-            'patch': ((gear[2] + AIR_M, low - ny), (-NAPE_M, 0.5 * WEB_M - 0.002)),
+            'patch': ((gear[2] + AIR_M, low - ny), (-NAPE_M, 0.5 * WEB_M - CHEEK_IN_M)),
             'plate': (low, floor), 'round': can + PAST_M, 'yaw': at['yaw'], 'head': head}
 
 
@@ -192,9 +200,10 @@ def held():
     can = 1e3 * lay['head']['can']
     out['yoke web'] = carbon / _web(float(sz['web']))
     (low, high), (rear, front) = lay['patch']
+    # known(half the screws' diagonal, m to mm)
     lever = 0.5e3 * math.hypot(high - low - 2.0 * EDGE_M, front - rear - 2.0 * EDGE_M)
     turn = max(head['lateral'], neck['swing']) / (CHEEK * lever)          # a screw's shear, N
-    out['cheek screws'] = min(kl.FRICTION * m5 / (turn / k), allow * 5.0 * 1e3 * (lay['cheek'][1] - lay['cheek'][0]) / turn)
+    out['cheek screws'] = min(kl.FRICTION * m5 / (turn / k), allow * SCREW_MM * 1e3 * (lay['cheek'][1] - lay['cheek'][0]) / turn)
     span = max(2.0 * can - 1e3 * SHOE_M, 0.0)
     floor = 6.0 * head['axial'] * span / 4.0
     out['crown floor'] = allow * 2.0 * (can + 1e3 * PAST_M) * sz['plate'] * sz['plate'] / max(floor, 1e-9)
@@ -207,20 +216,22 @@ def held():
                                                             1e3 * drum, long_), 1e3 * drum)
     out['crossbar band screws'] = sized.held(sz['asked'], sl.sizes()['bar'][0])
     apart = math.hypot(lay['neck'][0] - lay['bar'][0], lay['neck'][1] - lay['bar'][1])
-    thin = min(1e3 * (lay['under'] - lay['bar'][2]), 1e3 * (apart - lay['band'][2] - 0.0003 - lay['bar'][2])) - kl.BOND
+    thin = min(1e3 * (lay['under'] - lay['bar'][2]), 1e3 * (apart - lay['band'][2] - CUP_M - lay['bar'][2])) - kl.BOND
+    # known(both halves of the block's width, m to mm)
     out['crossbar band'] = sized.hooped(sz['asked'], sl.sizes()['bar'][0], 2e3 * lay['side'], thin)
     wide = 1e3 * (lay['band'][1] - lay['band'][0])
     ra, rb = lay['bore'], lay['band'][2]
+    # known(the chord two circles share, m to mm)
     lens = 2e3 * math.sqrt(max(0.0, ra * ra - ((apart * apart + ra * ra - rb * rb) / (2.0 * apart)) ** 2))
     out['block web'] = lens / sized.neck(wide, 'neck')   # the cradle's width across the neck, bolted by 4xM5
-    pull_b = (neck['lateral'] + head['torsion']) / (2.0 * (wide - 7.0)) + max(neck['swing'], head['lateral']) / 76.0 + head['axial'] / 4.0
+    pull_b = (neck['lateral'] + head['torsion']) / (2.0 * (wide - 7.0)) + max(neck['swing'], head['lateral']) / EARS_MM + head['axial'] / 4.0
     out['block screws'] = m5 / (0.8 * pull_b)
-    out['crown screws'] = m5 / (0.8 * (head['lateral'] + head['torsion']) / 26.0)
+    out['crown screws'] = m5 / (0.8 * (head['lateral'] + head['torsion']) / CROWN_MM)
     tube = sized.tube(math.hypot(spine['swing'], spine['lateral']), spine['torsion'], spine['axial'],
                       1e3 * lay['seat'][2])
     out['spine tube'] = carbon / tube[2]
     most, along = sockets.mouth(sz['collar'], spine, 1e3 * lay['seat'][2], sockets.stock_wall(1e3 * lay['seat'][2]),
-                           2e3 * em.BORE_R)
+                           2e3 * em.BORE_R)              # known(the bore's width, m to mm)
     out['spine foot'] = min(allow / most, kl.ACROSS * allow / along)   # printed standing: its bending across
     reach = tuple(1e3 * v for v in em.flanged(lay['seat'][2], spine)[1])
     pull = spine['swing'] / (4.0 * reach[1]) + spine['lateral'] / (4.0 * reach[0]) + spine['axial'] / 4.0

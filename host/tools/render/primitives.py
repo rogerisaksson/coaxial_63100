@@ -31,6 +31,12 @@ CIRCLE = 12
 SEEN, SURVEY = 512, 'COAXIAL_CAD_SURVEY'
 _SEEN: OrderedDict = OrderedDict()
 _SOURCE: list = []
+#: The modules of the drawing's primitives: who asked for a refused one is the first caller outside them.
+OWN = ('primitives.py', 'honeycombs.py', 'topo_outline.py')
+#: An edge's round where none is asked, m, the most of a prism's length it takes, and the most the two ends' chamfers do.
+SOFT_M, ROUND_SHARE, ENDS_SHARE = 0.002, 0.45, 0.7
+#: The cosine from which a way counts as along an axis: another is crossed with it.
+ALONG = 0.9
 
 
 def kept(name, make, *key):
@@ -57,7 +63,7 @@ def kept(name, make, *key):
     except Exception as fault:                           # a solid or an error: never a mesh in its stead
         asker = next(('%s:%d %s' % (os.path.basename(f.filename), f.lineno, f.name)
                       for f in reversed(traceback.extract_stack()[:-1])
-                      if os.path.basename(f.filename) not in ('primitives.py', 'honeycombs.py', 'topo_outline.py')), '?')
+                      if os.path.basename(f.filename) not in OWN), '?')
         told = 'the CAD kernel refused a %s asked by %s: %s: %s' % (name, asker, type(fault).__name__, fault)
         if not os.environ.get(SURVEY):
             raise MachineError(told) from fault
@@ -140,12 +146,12 @@ def prism(outline, a, b, axis=1):
     return tris + shift
 
 
-def rounded(outline, a, b, axis=1, r=0.002):
+def rounded(outline, a, b, axis=1, r=SOFT_M):
     """(n, 3, 3) m: the prism of `outline` from `a` to `b` along `axis`, the edges of its two faces rounded `r` -
-    no more than 0.45 of its length -."""
+    no more than ROUND_SHARE of its length -."""
     flat, tall, shift = _home(outline, a, b, axis)
     lo, hi = 0.0, tall
-    r = round(min(r, 0.45 * tall), 9)
+    r = round(min(r, ROUND_SHARE * tall), 9)
 
     def make():
         body = _prism(flat, lo, hi, axis)
@@ -278,7 +284,7 @@ def shaped(outer, holes=(), a=0.0, b=1.0, axis=1, chamfer_lo=0.0, chamfer_hi=0.0
     lo, hi = min(a, b), max(a, b)
     c_lo, c_hi = max(float(chamfer_lo), 0.0), max(float(chamfer_hi), 0.0)
     whole = slope * (c_lo + c_hi)
-    fit = min(1.0, 0.7 * max(hi - lo, 1e-6) / whole) if whole > 1e-9 else 1.0
+    fit = min(1.0, ENDS_SHARE * max(hi - lo, 1e-6) / whole) if whole > 1e-9 else 1.0
     c_lo, c_hi = fit * c_lo, fit * c_hi
     stops = [(lo, c_lo)] + ([(lo + slope * c_lo, 0.0)] if c_lo > 1e-6 else [])
     if c_hi > 1e-6 and hi - slope * c_hi > stops[-1][0] + 1e-6:
@@ -364,7 +370,7 @@ def rod(a, b, r):
         return cq.Solid.makeCylinder(1e3 * r, 1e3, cq.Vector(0.0, 0.0, 0.0), cq.Vector(0.0, 0.0, 1.0))
     unit = kept('rod', make, round(r, 9))
     d = (b - a) / length
-    e = np.cross(d, [0.0, 0.0, 1.0] if abs(d[2]) < 0.9 else [1.0, 0.0, 0.0])
+    e = np.cross(d, [0.0, 0.0, 1.0] if abs(d[2]) < ALONG else [1.0, 0.0, 0.0])
     e /= np.linalg.norm(e)
     turn = np.c_[e, np.cross(d, e), d]                   # x, y, z onto e, f, the rod's own way: a turn, not a mirror
     return (unit * (1.0, 1.0, length)) @ turn.T + a

@@ -28,6 +28,8 @@ H_M, LO, HI = 0.003, (-0.176, 0.055, -0.113), (0.176, 0.217, 0.083)
 LABELS = {'trunk frame plate a': (1, 1), 'trunk frame plate b': (2, 1), 'trunk frame plate c': (3, 1),
           'trunk frame keel': (4, 0), 'trunk frame side': (7, 0)}
 KEEPER, RING = 5, 6
+#: The percentile the ring's stress is told at beside its most: what its drawn corners do not set.
+TOLD_AT = 99
 
 
 @functools.lru_cache(maxsize=1)
@@ -133,7 +135,7 @@ def read():
     ring = pid == RING
     if ring.any():
         mpa = w[ring, 0] * structural.CARBON[0] / structural.PAHT_CF[0]
-        out['ring'] = (round(float(np.percentile(mpa, 99)), 1), round(float(mpa.max()), 1), structural.CARBON[2])
+        out['ring'] = (round(float(np.percentile(mpa, TOLD_AT)), 1), round(float(mpa.max()), 1), structural.CARBON[2])
     return out
 
 
