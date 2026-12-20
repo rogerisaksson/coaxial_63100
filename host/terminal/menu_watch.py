@@ -48,7 +48,7 @@ class Watch:
         """The pages' port asked what answers on it; the stand-in's identity read where the pages run on that."""
         if self.args.simulated:
             menu_link.BROKER['board'] = False
-            self.learn_thr = threading.Thread(target=menu_link.learn, args=(self.args.port, True), daemon=True)
+            self.learn_thr = threading.Thread(target=menu_link.learn, args=(self.args.port, True, self.linked), daemon=True)
             self.learn_thr.start()
         else:
             self.link_thr = threading.Thread(target=menu_link.watch_link, args=(self.args.port, self.linked), daemon=True)
