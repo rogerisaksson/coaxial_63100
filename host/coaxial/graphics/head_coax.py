@@ -149,27 +149,54 @@ def robot_meshes_current() -> bool:
     return ok
 
 
-#: How far along the warming is told to be as the links, the head's shell and the bare head start, shares of it.
-AT_LINKS, AT_SHELL, AT_BARE = 0.15, 0.40, 0.85
+#: The drawings' pieces, the longest first, and the share of the whole each is: the head 50 s of an ARM server's
+#: processor, the neck and the trunk 25, the leg 14, the hip, the chest and the arm the rest.
+PIECES = {'head': 0.38, 'neck': 0.19, 'trunk': 0.19, 'leg': 0.10, 'hip': 0.05, 'chest': 0.05, 'arm': 0.04}
+#: What a process of its own runs for a piece: the head's two meshes, a limb's links.
+HEAD_CODE, LIMB_CODE = ('from coaxial.graphics import head_coax; head_coax.keep_head()',
+                        'from coaxial.graphics import mecha_coax; mecha_coax.laid(%r)')
 
 
-def warm_robot_meshes(on_step=None):
-    """Build and cache coaxial mechatronics, face partition, and head `.npz` meshes off the UX loop."""
+def keep_head():
+    """The head's, the neck's and the collar's meshes and the bare head's drawn and kept, one after the other: both
+    stand on the face's partition, the longest of their time."""
+    terminal_parts(*_rest_anchors())
+    bare_mesh()
+
+
+def _wanting(limbs=True, head=True):
+    """{piece: the code that draws it} of PIECES, in their order, of those not kept yet."""
     from coaxial.graphics import mecha_coax
+    from tools.render import face_terminal
+    torso_at, neck_at, _head_at = _rest_anchors()               # the body laid here, once, before any piece asks for it
+    sh_c = tuple((neck_at - torso_at).round(6))
+    stands = {'head': not head or all(os.path.isfile(p) for p in (
+        face_terminal.term_cache_path('term', sh_c), os.path.join(CACHE_DIR, BARE_NPZ % _sig())))}
+    whole = not limbs or os.path.isfile(mecha_coax.whole_at())
+    stands.update({name: whole or os.path.isfile(mecha_coax.limb_at(name)) for name in mecha_coax.LIMBS})
+    return {name: HEAD_CODE if name == 'head' else LIMB_CODE % name for name in PIECES if not stands[name]}
+
+
+def warm_robot_meshes(on_step=None, head=True):
+    """Build and cache coaxial mechatronics, face partition, and head `.npz` meshes off the UX loop: the pieces not kept
+    yet side by side in processes of their own (`abreast`), the links alone where not `head`."""
+    from coaxial.graphics import abreast, mecha_coax
     from machine.body import mechatronics
     if mechatronics.ROBOT == mechatronics.BASE:
         return
-    if on_step is not None:
-        on_step(AT_LINKS, 'MECHA LINK MESHES')
+    say, codes = on_step or (lambda _share, _what: None), _wanting(head=head)
+    left = dict.fromkeys(codes)
+    if codes:
+        say(1.0 - sum(PIECES[name] for name in left), 'DRAWING ' + ', '.join(left).upper())
+
+    def drawn(name):
+        """A piece ended: what is left of them told."""
+        del left[name]
+        say(1.0 - sum(PIECES[k] for k in left), 'DRAWING ' + ', '.join(left).upper() if left else 'ALL DRAWN')
+    abreast.run(codes, drawn)
     mecha_coax.meshes()
-    if on_step is not None:
-        on_step(AT_SHELL, 'FACE PARTITION & HEAD SHELL')
-    torso_at, neck_at, head_at = _rest_anchors()
-    terminal_parts(torso_at, neck_at, head_at)
-    if on_step is not None:
-        on_step(AT_BARE, 'BARE GIMBAL HEAD MESH')
-    bare_mesh()
-    robot_meshes_current()
+    if head:
+        robot_meshes_current()
 
 
 def apply(base_meshes, extra):

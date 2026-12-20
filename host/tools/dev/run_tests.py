@@ -86,13 +86,12 @@ def asked_suites(args):
 
 
 def _drawn():
-    """The coaxial build's mechanism (`coaxial.graphics.mecha_coax.meshes`) built once and kept in `.cache` before
+    """The coaxial build's mechanism (`coaxial.graphics.mecha_coax.meshes`) built once, its limbs side by side, and kept in `.cache` before
     the suites that draw it run (`suites_views.DRAWN`): out of every suite's timeout, as a container's C is warmed."""
     import subprocess
     import time
     started = time.monotonic()
-    code = ('from machine.body import mechatronics as m; from coaxial.graphics import mecha_coax; '
-            'm.ROBOT == m.BASE or mecha_coax.meshes()')
+    code = 'from coaxial.graphics import head_coax; head_coax.warm_robot_meshes(head=False)'
     run = subprocess.run([sys.executable, '-X', 'utf8', '-c', code], cwd=ROOT, capture_output=True, text=True,
                          env=dict(os.environ, PYTHONPATH=str(ROOT)), encoding='utf-8', errors='replace')
     print('relay: the robot drawn once in %.1f s%s' % (time.monotonic() - started, '' if run.returncode == 0 else

@@ -1,0 +1,66 @@
+"""What warms a machine side by side: the robot's drawing in pieces, a library a source at a time."""
+import ctypes
+import os
+import tempfile
+
+
+def test_a_drawing_s_pieces_side_by_side(report):
+    """`coaxial.graphics.abreast.run`: every piece in a process of its own, each told as it ends; one that fails raised with
+    its last words. The robot's pieces are its head and every limb of its links, their shares one whole."""
+    from coaxial.graphics import abreast, head_coax, mecha_coax
+    report.check('a processor and room for each, one at least', 1 <= abreast.width(3) <= 3 and abreast.width(1) == 1)
+    with tempfile.TemporaryDirectory() as top:
+        laid = {name: os.path.join(top, name) for name in 'abc'}
+        told = []
+        abreast.run({name: 'open(%r, "w").write(%r)' % (path, name) for name, path in laid.items()}, told.append)
+        wrote = {}
+        for name, path in laid.items():
+            with open(path, encoding='utf-8') as f:
+                wrote[name] = f.read()
+    report.check('every piece run and told', sorted(told) == ['a', 'b', 'c'] and wrote == {n: n for n in 'abc'}, told)
+    try:
+        abreast.run({'good': 'pass', 'bad': 'raise SystemExit("the kernel refused it")'})
+        said = ''
+    except RuntimeError as fault:
+        said = str(fault)
+    report.check('one that fails is raised by its name and its words', 'bad' in said and 'the kernel refused it' in said, said)
+    report.check("the robot's pieces: the head and every limb, their shares one whole",
+                 set(head_coax.PIECES) == {'head', *mecha_coax.LIMBS} and abs(sum(head_coax.PIECES.values()) - 1.0) < 1e-9,
+                 head_coax.PIECES)
+
+
+def test_a_library_is_compiled_a_source_at_a_time(report):
+    """`build.build` with more than one source: a compiler's run each, the linker's own words put to the linker alone, the
+    library loads and answers. The cores setup builds side by side are told apart by how they are built."""
+    from tools.cores import build
+    from tools.dev import environment
+    cc = build.find_cc()
+    if cc is None:
+        print('  SKIP  no host C compiler; setup installs one')
+        return
+    runs, ran = [], build._ran      # pyright: ignore[reportPrivateUsage]
+
+    def seen(compiler, args, env):
+        """A compiler's run, its arguments kept."""
+        runs.append(args)
+        return ran(compiler, args, env)
+    with tempfile.TemporaryDirectory() as top:
+        sources = [os.path.join(top, '%s.c' % name) for name in ('one', 'two')]
+        for path, text in zip(sources, ('double half(double x) { return x / 2.0; }\n',
+                                        'double quarter(double x) { double half(double); return half(half(x)); }\n')):
+            with open(path, 'w', encoding='ascii') as f:
+                f.write('#ifdef _WIN32\n#define OUT __declspec(dllexport)\n#else\n#define OUT\n#endif\nOUT ' + text)
+        kept, build._ran = build._ran, seen      # pyright: ignore[reportPrivateUsage]
+        try:
+            lib, warnings = build.build(cc, sources, [], 'setup_warm_%d' % os.getpid(), ('-lm',))
+        finally:
+            build._ran = kept      # pyright: ignore[reportPrivateUsage]
+        quarter = ctypes.CDLL(lib).quarter
+        quarter.restype, quarter.argtypes = ctypes.c_double, [ctypes.c_double]
+        answer = quarter(8.0)
+    compiled = [args for args in runs if '-c' in args]
+    report.check('two sources, two compilers and a linker; the library answers',
+                 len(compiled) == 2 and len(runs) == 3 and answer == 2.0 and not warnings, (len(runs), answer, warnings))
+    report.check("what is the linker's is told it alone", '-lm' in runs[-1] and not any('-lm' in args for args in compiled))
+    report.check('the cores built wide are cores', set(environment.WIDE) < set(environment.CORES))
+

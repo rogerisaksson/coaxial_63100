@@ -108,6 +108,7 @@ def _all(named, but=(), only=None):
     return [t for name, tris in named.items() if (name not in but if only is None else name in only) for t in tris]
 
 
+@functools.cache                # a limb drawn once a process: it is handed on by its name (LIMBS)
 def _trunk_links():
     """The trunk's links: the pelvis's and the cross's, its two drives, the chest's, its left crank and rod."""
     from tools.render import trunk_clamped as tc, trunk_laid as tl, trunk_rods as tr
@@ -129,6 +130,7 @@ def _trunk_links():
     }
 
 
+@functools.cache                # a limb drawn once a process: it is handed on by its name (LIMBS)
 def _neck_links():
     """The neck's and the head's links: its drives, the dorsal bay trimmed and bare, what nods and what turns."""
     import numpy as np
@@ -152,6 +154,7 @@ def _neck_links():
     }
 
 
+@functools.cache                # a limb drawn once a process: it is handed on by its name (LIMBS)
 def _chest_links():
     """The left pectoral with the clevis it holds, and the abduction's yoke."""
     import numpy as np
@@ -180,6 +183,7 @@ def _forearm_tube(arm_out, at_x, face_s):
     return tube + m.prism(m.circle(arm_out + 0.0022, 32), -FOREARM + 0.002, -FOREARM + 0.014, em.CARBON)  # known(form: the sleeve, m)
 
 
+@functools.cache                # a limb drawn once a process: it is handed on by its name (LIMBS)
 def _arm_links():
     """The left arm's links: the shoulder's drive and what turns with it, the coaxial elbow's drive, stator and rotor, the
     forearm."""
@@ -209,6 +213,7 @@ def _arm_links():
     }
 
 
+@functools.cache                # a limb drawn once a process: it is handed on by its name (LIMBS)
 def _hip_links():
     """The left hip's links: its three drives and what each turns, the thigh."""
     from tools.render import hip_clamped as hc
@@ -235,6 +240,7 @@ def _heel_bar():
             + km.rod((-far, yh, zh), (far, yh, zh), leaves.SHAFT_M, lc.STEEL))
 
 
+@functools.cache                # a limb drawn once a process: it is handed on by its name (LIMBS)
 def _leg_links():
     """The left leg's links under the hip: the twin-calf knee's drives and stator, the shank, its levers and leaves, the keel
     foot bare."""
@@ -262,16 +268,32 @@ def _leg_links():
     }
 
 
-@functools.lru_cache(maxsize=1)
-def meshes():
-    """Return `{key: (corners, triangles, uv, materials)}` for all Robot 2.0 CAD links, cached on disk."""
+#: The links by the limb they are drawn with, in the order the whole lays them: none asks anything of another.
+LIMBS = {'trunk': _trunk_links, 'neck': _neck_links, 'chest': _chest_links, 'arm': _arm_links, 'hip': _hip_links,
+         'leg': _leg_links}
+
+
+def whole_at():
+    """Where the links are kept, all of them, for these sources."""
+    return os.path.join(head_coax.CACHE_DIR, head_coax.MECHA_NPZ % sig())
+
+
+def limb_at(name):
+    """Where the links of the limb `name` stand till the whole is laid: what a process drew for another (`laid`)."""
+    return os.path.join(head_coax.CACHE_DIR, head_coax.MECHA_NPZ % ('%s_%s' % (sig(), name)))
+
+
+def _read(path):
+    """`{key: (corners, triangles, uv, materials)}` of the links kept at `path`."""
     from coaxial.model.blocks import numpy as np
-    path = os.path.join(head_coax.CACHE_DIR, head_coax.MECHA_NPZ % sig())
-    if os.path.isfile(path):
-        with np.load(path, allow_pickle=False) as data:
-            return {k[:-2]: (data[k], data[k[:-2] + '_t'], data[k[:-2] + '_u'], data[k[:-2] + '_m'])
-                    for k in data.files if k.endswith('_c')}
-    got = {**_trunk_links(), **_neck_links(), **_chest_links(), **_arm_links(), **_hip_links(), **_leg_links()}
+    with np.load(path, allow_pickle=False) as data:
+        return {k[:-2]: (data[k], data[k[:-2] + '_t'], data[k[:-2] + '_u'], data[k[:-2] + '_m'])
+                for k in data.files if k.endswith('_c')}
+
+
+def _written(path, got):
+    """The links `got` kept at `path`, whole or not at all."""
+    from coaxial.model.blocks import numpy as np
     os.makedirs(head_coax.CACHE_DIR, exist_ok=True)
     arrays: dict[str, Any] = {k + suf: arr for k, vals in got.items() for suf, arr in zip(('_c', '_t', '_u', '_m'), vals)}
     tmp = head_coax.WRITTEN_NPZ % (path, os.getpid(), threading.get_ident())
@@ -286,6 +308,32 @@ def meshes():
         with contextlib.suppress(OSError):
             if os.path.exists(tmp):
                 os.remove(tmp)
+
+
+def _limb(name, draw):
+    """The links of the limb `name`: as a process drew them for this one, else drawn by `draw` here."""
+    at = limb_at(name)
+    return _read(at) if os.path.isfile(at) else draw()
+
+
+def laid(name):
+    """The links of the limb `name` drawn and kept for the process that lays the whole: once a process."""
+    _written(limb_at(name), LIMBS[name]())
+
+
+@functools.lru_cache(maxsize=1)
+def meshes():
+    """Return `{key: (corners, triangles, uv, materials)}` for all Robot 2.0 CAD links, cached on disk: each limb's read
+    where a process drew it (`laid`), drawn here where none did."""
+    path = whole_at()
+    if os.path.isfile(path):
+        return _read(path)
+    got = {**_limb('trunk', _trunk_links), **_limb('neck', _neck_links), **_limb('chest', _chest_links),
+           **_limb('arm', _arm_links), **_limb('hip', _hip_links), **_limb('leg', _leg_links)}
+    _written(path, got)
+    for at in map(limb_at, LIMBS):                  # another process may read one this moment: its own to take away
+        with contextlib.suppress(OSError):
+            os.remove(at)
     return got
 
 

@@ -31,9 +31,10 @@ BUILDS, EMULATES = os.path.join('tools', 'target', 'build_and_flash.py'), os.pat
 IMAGE = os.path.join(REPO, 'build', PRESETS[0], 'coaxial_63100.elf')
 #: The robot's meshes as the terminal lays them before its first page (host/terminal/warmup.py), each of their parts
 #: counted as it is begun; the CAD kernel they are cut by, which an Intel Mac has no wheel of (host/requirements.txt).
-KERNEL, MESHES = 'cadquery', ('import itertools; from coaxial.graphics import head_coax as head; n = itertools.count(); '
-          'head.warm_robot_meshes(lambda _share, what: print("[%d/3] %s" % (next(n), what), flush=True)); '
-          'assert head.robot_meshes_current(), "not laid"')
+KERNEL, MESHES = 'cadquery', (
+    'from coaxial.graphics import head_coax as head; '
+    'head.warm_robot_meshes(lambda share, what: print("%d%% %s" % (100 * share, what), flush=True)); '
+    'assert head.robot_meshes_current(), "not laid"')
 #: A suite that needs no board and no model: whether host/ runs at all.
 SUITE = os.path.join('tests', OLLAMA_TOOLS)
 #: What a step that imports the packages says where they are not laid.
