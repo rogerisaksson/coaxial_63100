@@ -73,7 +73,6 @@ ROWS = {
     'host/coaxial/simulated/thermal/observer.py': {'reportArgumentType': 4, 'reportConstantRedefinition': 5, 'reportIndexIssue': 9},
     'host/coaxial_mcp/bus.py': {'reportPrivateUsage': 1},
     'host/coaxial_mcp/schema.py': {'reportAttributeAccessIssue': 3},
-    'host/coaxial_ollama/__main__.py': {'reportAttributeAccessIssue': 1},
     'host/coaxial_ollama/bench.py': {'reportAttributeAccessIssue': 3},
     'host/coaxial_ollama/budget.py': {'reportArgumentType': 2, 'reportCallIssue': 2},
     'host/coaxial_ollama/capability.py': {'reportOperatorIssue': 3},

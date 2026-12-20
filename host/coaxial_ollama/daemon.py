@@ -142,6 +142,21 @@ def serving():
     return None
 
 
+def _logged(began):
+    """Whether the daemon `began` then says itself that it has the tuning: the last words of its log on the prompt cache
+    and the checkpoints; None where that was written before it, or says neither."""
+    if not (os.path.isfile(LOG) and os.path.getmtime(LOG) > began):
+        return None
+    want = ('context checkpoints disabled' if TUNING['LLAMA_ARG_CTX_CHECKPOINTS'] == '0'
+            else 'context checkpoints enabled, max = ' + TUNING['LLAMA_ARG_CTX_CHECKPOINTS'])
+    with open(LOG, encoding='utf-8', errors='replace') as f:
+        said = [line for line in f if 'load_model: prompt cache is' in line or 'load_model: context checkpoints'
+                in line]
+    cache = [line for line in said if 'prompt cache is' in line]
+    checkpoints = [line for line in said if 'context checkpoints' in line]
+    return 'disabled' in cache[-1] and want in checkpoints[-1] if cache and checkpoints else None
+
+
 def tuned():
     """Whether the daemon now running has the tuning: False where the environment is not right yet, None where
     nothing says - a caller should tune then: not knowing costs one restart, being wrong costs the session."""
@@ -151,16 +166,9 @@ def tuned():
     if daemon is None:
         return None
     began = daemon.create_time()
-    if os.path.isfile(LOG) and os.path.getmtime(LOG) > began:
-        want = ('context checkpoints disabled' if TUNING['LLAMA_ARG_CTX_CHECKPOINTS'] == '0'
-                else 'context checkpoints enabled, max = ' + TUNING['LLAMA_ARG_CTX_CHECKPOINTS'])
-        with open(LOG, encoding='utf-8', errors='replace') as f:
-            said = [line for line in f if 'load_model: prompt cache is' in line or 'load_model: context checkpoints'
-                    in line]
-        cache = [line for line in said if 'prompt cache is' in line]
-        checkpoints = [line for line in said if 'context checkpoints' in line]
-        if cache and checkpoints:
-            return 'disabled' in cache[-1] and want in checkpoints[-1]
+    said = _logged(began)
+    if said is not None:
+        return said
     try:
         with open(MARKER, encoding='utf-8-sig') as f:
             stamped = datetime.fromisoformat(f.readline().strip()).timestamp()

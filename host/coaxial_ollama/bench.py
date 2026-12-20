@@ -268,6 +268,45 @@ def talked(exe, model, layers, args):
         in_host(*call, '--repl')
 
 
+def served(exe):
+    """(the daemon's tags, whether it was started here): started, tuned, where nothing answers; no tags where none
+    answers after that either, said."""
+    tags, just_started = daemon.tags(), False
+    if tags is None:
+        just_started = True
+        say('wait', 'ollama serve', 'nothing on 11434 - starting the daemon')
+        daemon.tune()
+        daemon.started(exe)
+        tags = daemon.tags(tries=10)
+    if tags is None:
+        say('fail', 'ollama serve', 'no answer on 11434')
+    return tags, just_started
+
+
+def settled(args, tags):
+    """(the model asked for or this machine's own, its layers on the card) as the daemon's `tags` name it, pulled where
+    they do not; no model where that fails."""
+    model, layers = args.model, None
+    if not model:
+        choice = chosen(args)
+        model, layers = choice['model'], choice['num_gpu']
+        host = choice['host'] or {}
+        if host:
+            say('ok', 'this machine', '%s cores, %.0f GB RAM, %.0f GB VRAM'
+                % (host.get('cores'), host.get('ram_gb', 0), host.get('vram_gb', 0)))
+        say('ok', 'model choice', '%s  (%s)' % (model, choice['why']))
+    return resolved(model, named(tags)) or pulled(model), layers
+
+
+def released(model):
+    """`model` let go of, the card's memory back; said where the daemon does not."""
+    try:
+        daemon.unload(model, timeout=RELEASE_S)
+        say('ok', 'released', model + ' unloaded - --hold keeps it resident')
+    except (OSError, RuntimeError) as e:
+        say('warn', 'released', 'could not unload: %s' % e)
+
+
 def main(argv=None):
     args = options(sys.argv[1:] if argv is None else argv)
     if args.new_window and os.name == 'nt':
@@ -281,27 +320,11 @@ def main(argv=None):
         say('fail', 'ollama', 'not installed - run setup')
         return 1
     say('ok', 'ollama', exe)
-    tags, just_started = daemon.tags(), False
+    tags, just_started = served(exe)
     if tags is None:
-        just_started = True
-        say('wait', 'ollama serve', 'nothing on 11434 - starting the daemon')
-        daemon.tune()
-        daemon.started(exe)
-        tags = daemon.tags(tries=10)
-    if tags is None:
-        say('fail', 'ollama serve', 'no answer on 11434')
         return 1
     initialized(exe, just_started, args)
-    model, layers = args.model, None
-    if not model:
-        choice = chosen(args)
-        model, layers = choice['model'], choice['num_gpu']
-        host = choice['host'] or {}
-        if host:
-            say('ok', 'this machine', '%s cores, %.0f GB RAM, %.0f GB VRAM'
-                % (host.get('cores'), host.get('ram_gb', 0), host.get('vram_gb', 0)))
-        say('ok', 'model choice', '%s  (%s)' % (model, choice['why']))
-    model = resolved(model, named(tags)) or pulled(model)
+    model, layers = settled(args, tags)
     if model is None:
         return 1
     cleared(model, args)
@@ -313,11 +336,7 @@ def main(argv=None):
         talked(exe, model, layers, args)
     finally:
         if not args.hold:
-            try:
-                daemon.unload(model, timeout=RELEASE_S)
-                say('ok', 'released', model + ' unloaded - --hold keeps it resident')
-            except (OSError, RuntimeError) as e:
-                say('warn', 'released', 'could not unload: %s' % e)
+            released(model)
     return 0
 
 

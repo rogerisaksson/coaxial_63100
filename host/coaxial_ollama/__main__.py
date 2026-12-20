@@ -65,7 +65,6 @@ def parse(argv):
     return parser.parse_args(argv)
 
 
-
 def list_tools(level=detail.FULL):
     """The tool surface as a model is handed it, at one level:
     `--detail terse --list-tools` shows what a small model reads."""
@@ -88,6 +87,75 @@ def build_plan(args):
     return plan
 
 
+def _asked(args, plan):
+    """The client of the model the command line or the plan names, one the daemon holds."""
+    client = Ollama(args.model or plan.model or DEFAULT_MODEL,
+                    host=args.ollama_host, temperature=args.temperature,
+                    num_ctx=args.num_ctx, remote_ok=args.allow_remote,
+                    keep_alive=args.keep_alive)
+    client.model = client.require_model()
+    return client
+
+
+def _toolbox(args, plan, client, session):
+    """The tools the model gets over the board on `session`, documented at the level its tag takes."""
+    allow = [a for a in args.allow.split(',') if a.strip()] + plan.allow
+    toolbox = Toolbox(session, shell=Shell(allow), scope=Scope(),
+                      allow_writes=args.allow_writes or plan.allow_writes,
+                      allow_code=not args.read_only,
+                      confirm=ask_operator if args.confirm else None)
+    # Resolved here, not at parse time: `auto` there cannot read a model the
+    # plan named.
+    toolbox.detail = detail.resolve(args.detail, model=client.model,
+                                    default=detail.TERSE)
+    return toolbox
+
+
+def _ran(args, plan, client, session, opened):
+    """The summary of `plan` run on the board, its transcript among the `opened`; None where the board, the
+    model or the operator ended it, said."""
+    try:
+        # Opened here rather than left to the first board tool call inside a
+        # step.
+        session.board
+    except RigError as exc:
+        print('board: %s' % exc, file=sys.stderr)
+        return None
+
+    toolbox = _toolbox(args, plan, client, session)
+    path = None if args.no_transcript else (args.transcript
+                                            or runmod.default_transcript_path())
+    opened.append(runmod.Transcript(path))
+    runner = runmod.Runner(plan, client, toolbox, opened[0])
+
+    print(runmod.report_text({'plan': plan.header(), 'model': client.model,
+                              'usage': client.usage(), 'counts': {},
+                              'records': []}).rstrip())
+    try:
+        return runner.run(only=args.only.split(',') if args.only else None)
+    except OllamaError as exc:
+        print('\nollama: %s' % exc, file=sys.stderr)
+    except KeyboardInterrupt:
+        print('\ninterrupted; the transcript up to here is at %s' % path,
+              file=sys.stderr)
+    return None
+
+
+def _told(summary, path, json_out):
+    """The run's `summary` told, its transcript at `path`, and written to `json_out` where asked: the exit code."""
+    print(runmod.report_text(summary))
+    if path:
+        print('transcript  %s' % path)
+    if json_out:
+        with open(json_out, 'w', encoding='utf-8') as handle:
+            json.dump(summary, handle, indent=2, default=str)
+        print('summary     %s' % json_out)
+
+    bad = sum(summary['counts'].get(k, 0)
+              for k in ('fail', 'unfinished', 'error'))
+    return 1 if bad else 0
+
+
 def main(argv=None):
     args = parse(argv)
     # `--list-tools` answers with no daemon, no board and, where the command
@@ -102,72 +170,22 @@ def main(argv=None):
         return 2
 
     try:
-        client = Ollama(args.model or plan.model or DEFAULT_MODEL,
-                        host=args.ollama_host, temperature=args.temperature,
-                        num_ctx=args.num_ctx, remote_ok=args.allow_remote,
-                        keep_alive=args.keep_alive)
-        client.model = client.require_model()
+        client = _asked(args, plan)
     except OllamaError as exc:
         print('ollama: %s' % exc, file=sys.stderr)
         return 2
 
-    allow = [a for a in args.allow.split(',') if a.strip()] + plan.allow
-    session = Session(args.port, args.baud, args.unit)
-    transcript = None
+    session, opened = Session(args.port, args.baud, args.unit), []
     try:
-        try:
-            # Opened here rather than left to the first board tool call inside a
-            # step.
-            session.board
-        except RigError as exc:
-            print('board: %s' % exc, file=sys.stderr)
-            return 2
-
-        toolbox = Toolbox(session, shell=Shell(allow), scope=Scope(),
-                          allow_writes=args.allow_writes or plan.allow_writes,
-                          allow_code=not args.read_only,
-                          confirm=ask_operator if args.confirm else None)
-        # Resolved here, not at parse time: `auto` there cannot read a model the
-        # plan named.
-        toolbox.detail = detail.resolve(args.detail, model=client.model,
-                                        default=detail.TERSE)
-
-        path = None if args.no_transcript else (args.transcript
-                                                or runmod.default_transcript_path())
-        transcript = runmod.Transcript(path)
-        runner = runmod.Runner(plan, client, toolbox, transcript)
-
-        print(runmod.report_text({'plan': plan.header(), 'model': client.model,
-                                  'usage': client.usage(), 'counts': {},
-                                  'records': []}).rstrip())
-        try:
-            summary = runner.run(only=args.only.split(',') if args.only else None)
-        except OllamaError as exc:
-            print('\nollama: %s' % exc, file=sys.stderr)
-            return 2
-        except KeyboardInterrupt:
-            print('\ninterrupted; the transcript up to here is at %s' % path,
-                  file=sys.stderr)
-            return 2
+        summary = _ran(args, plan, client, session, opened)
     finally:
         # Hand the UART back to the text console, or the board looks dead to
         # anyone who opens a terminal on it next.
         with suppress(RigError):
             session.close()
-        if transcript is not None:
+        for transcript in opened:
             transcript.close()
-
-    print(runmod.report_text(summary))
-    if path:
-        print('transcript  %s' % path)
-    if args.json_out:
-        with open(args.json_out, 'w', encoding='utf-8') as handle:
-            json.dump(summary, handle, indent=2, default=str)
-        print('summary     %s' % args.json_out)
-
-    bad = sum(summary['counts'].get(k, 0)
-              for k in ('fail', 'unfinished', 'error'))
-    return 1 if bad else 0
+    return 2 if summary is None else _told(summary, opened[0].path, args.json_out)
 
 
 if __name__ == '__main__':
