@@ -55,10 +55,11 @@ class Row:
 
 
 class Rolling:
-    """The rows in the order they were first said, the last words of all of them, what is left to do."""
+    """The rows in the order they were first said, whether one was begun yet, the last words of all of them, what is
+    left to do."""
 
     def __init__(self):
-        self.rows, self.head, self.left, self.later = [], '', [], []
+        self.rows, self.head, self.begun, self.left, self.later = [], '', False, [], []
         self.words: collections.deque = collections.deque(maxlen=KEPT_WORDS)
         self._by_name = {}
 
@@ -97,6 +98,7 @@ class Rolling:
         if state == said.DOING:
             if row.state != RUNS:
                 row.state, row.began, row.took, row.words, row.share = RUNS, at, None, '', None
+                self.begun = True
             return
         if state in (said.MISSING, said.WAITING):
             row.state = APART if detail.startswith(said.OPTIONAL) else WAITS

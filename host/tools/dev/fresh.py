@@ -6,8 +6,8 @@
     python host/tools/dev/fresh.py --logs DIR           # what each step said kept there
 
 The launcher is run on a terminal of its own (tools/dev/typed_at.py), as a person has it: the install page comes, its
-entries greyed and INSTALL alone to choose; Enter; the setup's list rolls to its end; the terminal opens by itself, its
-front page is drawn and Q leaves it. Then, each in a process of its own: what setup said held against it (a row failed, a core
+entries greyed behind the box that offers INSTALL; Enter; the shells fetch a python under their own panel where none
+is; the setup's list rolls to its end; the terminal opens by itself, its front page is drawn and Q leaves it. Then, each in a process of its own: what setup said held against it (a row failed, a core
 or an image built with a warning), setup looking again and finding nothing to do, and FRAMES frames of the front page.
 STEPS are judged one by one, no traceback in any; how long a person waited, by WAITS, is told. CI runs this on each system and processor (.github/workflows/
 setup.yml); tools/dev/linux_fresh.py in containers here. Standard library alone.
@@ -38,13 +38,14 @@ SIZE, FRAMES = (150, 44), 60
 NEW_PATH = '/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin'
 INSTALLED, FRAMED, CHECKED = 'terminal.bin', 'frames.bin', 'check.log'
 PAGE_S, SETUP_S, OPEN_S, LEAVE_S = 120, 5400, 600, 60
-#: The page before setup, its list rolling, its end, and the front page's own foot, which the install page has not.
-OFFERED, ROLLS, WHOLE, NOT_WHOLE, OPEN = 'INSTALL', 'INSTALLING', 'READY', 'NOT WHOLE', 'DIRECT'
+#: The page before setup, its panel's bar, its list rolling, its end, and the front page's own foot, which the install page has not.
+OFFERED, FETCHES, ROLLS, WHOLE, NOT_WHOLE, OPEN = 'INSTALL', '% ', 'INSTALLING', 'READY', 'NOT WHOLE', 'DIRECT'
 TRACEBACK = 'Traceback (most recent call last)'
 #: The steps, as judged.
 STEPS = ('page', 'setup', 'open', 'report', 'check', 'frames')
-#: What a person waits for, each from the one before: the page; from their yes its list; setup's end; the terminal.
-WAITS = ('page', 'list', 'setup', 'open')
+#: What a person waits for, each from the one before: the page; from their yes what moves; the list; setup's end; the
+#: terminal. What setup says of its tasks at their end: how long side by side, and one by one.
+WAITS, TASKS = ('page', 'moves', 'list', 'setup', 'open'), 'laid side by side'
 
 
 def environment(home):
@@ -70,6 +71,8 @@ def installed(env, logs, waited):
         time.sleep(1)                                   # a person looks before they press
         began, waited['yes'] = len(run.wrote), time.monotonic() - began_at
         run.type('\r')
+        run.until((FETCHES, ROLLS, NOT_WHOLE, WHOLE), SETUP_S, began)
+        waited['moves'] = time.monotonic() - began_at
         run.until((ROLLS, NOT_WHOLE, WHOLE), SETUP_S, began)
         waited['list'] = time.monotonic() - began_at
         ended = run.until((NOT_WHOLE, WHOLE), SETUP_S, began)
@@ -137,10 +140,14 @@ def judged(env, logs, waited):
 
 
 def told(waited):
-    """How long each of WAITS took, s, from the one before it, as a line."""
+    """How long each of WAITS took, s, from the one before it, and what setup said of its tasks' times, as a line."""
     ends = sorted(waited.items(), key=lambda end: end[1])
-    return 'waited: ' + ', '.join('%s %.1f s' % (what, at - before) for (what, at), before in
-                                  zip(ends, [0.0] + [at for _what, at in ends]) if what in WAITS)
+    side = []
+    if os.path.exists(SAID):
+        with open(SAID, encoding='utf-8', errors='replace') as f:
+            side = [line.strip() for line in f if line.startswith(TASKS)]
+    return '; '.join(['waited: ' + ', '.join('%s %.1f s' % (what, at - before) for (what, at), before in
+                                             zip(ends, [0.0] + [at for _what, at in ends]) if what in WAITS), *side[-1:]])
 
 
 def _summed(faults, waited):

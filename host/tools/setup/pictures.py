@@ -20,9 +20,9 @@ MARKS = {said.OK: ('✓', LABEL), said.DONE: ('✓', GREEN), said.FAILED: ('✗'
          rolling.APART: ('–', LABEL)}
 SPIN, SPIN_HZ = '⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏', 10.0
 #: A bar's cells: lit, lit by half, dark; the boot screen's two rows of them, the upper and the lower. The light that
-#: goes to and fro: its cells and its pace, cells a second.
+#: goes to and fro: its cells, and how long it takes from one end to the other, s.
 THIN, UPPER, LOWER = ('⠶', '⠆', '⠤'), ('⣶', '⡆', '⣀'), ('⠿', '⠇', '⠉')
-LIGHT_W, LIGHT_HZ = 4, 24.0
+LIGHT_W, LIGHT_S = 4, 1.2
 #: The box's cells, and the rows of its two choices; the cells a choice's key and name stand at; the cells a name and
 #: its kana take in the front page's list.
 BOX_W, BOX_H, INSTALL_Y, QUIT_Y = 58, 9, 4, 6
@@ -58,7 +58,7 @@ def bar(sheet, x, y, cells, *, share, now, glyphs=THIN):
     if share is None:
         sheet.put(x, y, dark * cells, GREY)
         way = max(1, cells - LIGHT_W)
-        at = int(now * LIGHT_HZ) % (2 * way)
+        at = int(now / LIGHT_S * way) % (2 * way)
         sheet.put(x + min(at, 2 * way - at), y, lit * min(LIGHT_W, cells), CYAN)
         return
     halves = int(2 * cells * max(0.0, min(1.0, share)) + 0.5)
@@ -131,15 +131,17 @@ class Panel:
         self.x, self.wide, self.y, self.end = x + 2, wide - 4, self.top + 1, self.top + self.tall - 1
         self.roomy = wide >= WIDE_FROM
 
-    def headed(self, title, tint, took):
-        """What is laid of what is wanted, in words and on the boot screen's bar, and for how long it has run."""
+    def headed(self, title, tint, took, runs):
+        """What is laid of what is wanted, in words and on the boot screen's bar, and for how long it has run: till the
+        first is begun, that setup looks at what is here."""
         done, wanted = self.roll.counted()
+        looks = runs and not self.roll.begun
         right = '%d/%d  %s' % (done, wanted, clock(took))
-        runs = bool(self.roll.running())
         self.sheet.put(self.x, self.y, spinner(self.now) if runs else '●', tint)
-        self.sheet.put(self.x + 2, self.y, '[%s]' % title, tint)
+        at = self.sheet.put(self.x + 2, self.y, '[%s]' % title, tint)
+        self.sheet.put(at + 2, self.y, 'LOOKING AT WHAT IS HERE' if looks else '', LABEL)
         self.sheet.put(self.x + self.wide - len(right), self.y, right, LABEL)
-        share = done / wanted if wanted else None if runs or not self.roll.rows else 1.0
+        share = None if looks else done / wanted if wanted else 1.0
         bar(self.sheet, self.x, self.y + 1, self.wide, share=share, now=self.now, glyphs=UPPER)
         bar(self.sheet, self.x, self.y + 2, self.wide, share=share, now=self.now, glyphs=LOWER)
         self.y += HEAD_H
@@ -222,7 +224,7 @@ def watched(sheet, roll, began, now, *, back=0, title='INSTALLING', tint=CYAN, u
     if now - began < OPENS_S:
         return
     panel = Panel(sheet, roll, now, place)
-    panel.headed(title, tint, (until or now) - began)
+    panel.headed(title, tint, (until or now) - began, until is None)
     room = panel.end - panel.y
     feed = int(room * WORDS_SHARE)
     feed = feed if feed > WORDS_LEAST and until is None else 0
