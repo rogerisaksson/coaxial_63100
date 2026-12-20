@@ -165,17 +165,6 @@ def _way_down(card, row):
     return None
 
 
-def _lapped(words_per):
-    """Whether each row's flight - its rows from one that waits to be fit to the next - waits for laps of a line, by each
-    row's `words_per` waited for."""
-    floors = [k for k, w in enumerate(words_per) if 'fit' in w] + [len(words_per)]
-    return tuple(
-        any('lapped' in words_per[i] for i in range(max((k for k in floors if k <= r), default=0),
-                                                    min(k for k in floors if k > r)))
-        for r in range(len(words_per))
-    )
-
-
 def laid(card):
     """A card as its table, a column a thing a pass asks of a row: its name; what gives its
     setpoints for now - a figure eased in from the row left, a line's own giver -; its
@@ -184,6 +173,12 @@ def laid(card):
     figures = [isinstance(row, dict) for _name, row, *_rest in card]
     ways = [_way_down(card, k) for k in range(len(card))]
     words_per = [frozenset(waits.split()) for *_rest, waits in card]
+    floors = [k for k, w in enumerate(words_per) if 'fit' in w] + [len(card)]
+
+    def lapped(r):
+        """Whether row `r`'s flight - its rows from one that waits to be fit to the next - waits for laps of a line."""
+        return any('lapped' in words_per[i] for i in range(max((k for k in floors if k <= r), default=0),
+                                                           min(k for k in floors if k > r)))
     return {'_card': card,
             'name': [name for name, *_rest in card],
             'give': [(row, lambda route, now, row=row, over=over: eased(
@@ -191,7 +186,7 @@ def laid(card):
                 for (_name, row, _seconds, over, _waits), figure in zip(card, figures)],
             'seconds': [seconds for _name, _row, seconds, *_rest in card],
             'waits': words_per,
-            'lined': _lapped(words_per),
+            'lined': tuple(lapped(r) for r in range(len(card))),
             'down': [(-1, way)[int(figure and way is not None and 'fit' not in w)]
                      for way, figure, w in zip(ways, figures, words_per)]}
 
