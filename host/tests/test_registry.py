@@ -137,7 +137,7 @@ def test_the_robots_lodge_looks_in_c_as_in_numpy(report, c):
 
 
 def _bits(things):
-    """Every number of `things` (`registry.things`' laid) as bytes, row by row and in its arrays, with its kinds and
+    """Every number of `things` (`things.things`' laid) as bytes, row by row and in its arrays, with its kinds and
     slots: two the same to the bit, a zero's sign too."""
     rows = [(t[0], t[4], np.array([*t[1], *t[2], *np.ravel(t[3]), t[5], t[6]], float).tobytes()) for t in things]
     return rows, tuple(a.tobytes() for a in things.arrays), [type(x) for t in things for x in t[1]]
@@ -145,10 +145,10 @@ def _bits(things):
 
 def test_a_looks_rows_patched_as_laid_whole(report, c):
     """The robot's vision apart says a look's rows that moved alone (`vision.ROWS`): `registry.moved` finds every row
-    whose numbers are not the last look's to the bit - a zero's sign flipped among them - and `registry.patched` lays
-    the robot's things from them as `registry.things` lays the look whole, every number and type to the bit, the other
+    whose numbers are not the last look's to the bit - a zero's sign flipped among them - and `things.patched` lays
+    the robot's things from them as `things.things` lays the look whole, every number and type to the bit, the other
     rows the same tuples; a look of other things or slots told whole (None)."""
-    from machine.eyes import registry
+    from machine.eyes import registry, things
     rng, worst, told = np.random.default_rng(SEED), [], 0
     for _ in range(200):
         n = int(rng.integers(1, 90))
@@ -171,9 +171,9 @@ def test_a_looks_rows_patched_as_laid_whole(report, c):
         was[3][rows[:1], 0, 0] = -0.0
         found = registry.moved(was, now)
         assert found is not None, 'the same things and slots told whole'
-        laid = registry.patched(registry.things(was), found, (now[1][found], now[2][found], now[3][found],
+        laid = things.patched(things.things(was), found, (now[1][found], now[2][found], now[3][found],
                                                               [now[5][k] for k in found], [now[6][k] for k in found]))
-        whole = registry.things(now)
+        whole = things.things(now)
         told += len(found)
         if found.tolist() != rows or _bits(laid) != _bits(whole):
             worst.append((n, rows, found.tolist()))

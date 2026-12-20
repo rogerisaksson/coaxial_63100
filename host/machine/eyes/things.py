@@ -2,13 +2,7 @@
 
     rows = things.things(registry.boxed(slots))     # (kind, centre, half, R, slot, clear, swell, (vx, vz)) each
     things.patched(rows, moved, told)               # the rows a look moved told anew, the others the same tuples
-    things.keyed(rows)                              # what they afford hangs on this alone
 """
-import os
-
-os.environ.setdefault('OPENBLAS_NUM_THREADS', '1')
-
-import numpy as np
 
 
 def things(boxed):
@@ -33,17 +27,6 @@ def patched(things, rows, told):
         laid[k] = (laid[k][0], cr, hr, rr, laid[k][4], cl, sw, *(tuple(map(float, v)) for v in vr))
     laid.arrays = (c, h, r)
     return laid
-
-
-def keyed(things):
-    """`things`' key for what they afford (`sprung.named`): each one's kind, slot, centre and its half sizes across
-    the floor to the centimetre - a registry's (`Things`) off its arrays at once, numpy's rounding either way."""
-    if getattr(things, 'arrays', None) is None:
-        return tuple((t[0], t[4], round(t[1][0], 2), round(t[1][1], 2), round(t[1][2], 2), round(t[2][0], 2),
-                      round(t[2][2], 2)) for t in things)
-    centre, half, _R = things.arrays
-    rounded = np.round(np.concatenate([centre, half[:, [0, 2]]], axis=1), 2).tolist()
-    return tuple((t[0], t[4], *r) for t, r in zip(things, rounded))
 
 
 class Things(list):

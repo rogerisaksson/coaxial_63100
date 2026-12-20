@@ -41,7 +41,7 @@ from machine.eyes import stacked
 from machine.eyes.gimbal import DOWN_DEG, EYES
 from machine.eyes.voxels import CELL_M, FAR_M, NEAR_M
 from machine.eyes.stereo import FOVY_DEG, H, W
-from machine.eyes.things import Things as Things, keyed as keyed, patched as patched, things
+from machine.eyes.things import things
 
 _LAW = kernel.node('assimilate-semantic-quadrics', 'quadric-registry')
 _BLIND = kernel.node('specialize-with-blindspot-memory-persistence', 'blindspot-memory')
@@ -392,3 +392,14 @@ def moved(was, boxes):
         bits_a, bits_b = (np.asarray(x, float).view(np.uint64).reshape(n, -1) for x in (a, b))
         apart |= (bits_a != bits_b).any(1)
     return np.flatnonzero(apart)
+
+
+def keyed(things):
+    """`things`' key for what they afford (`sprung.named`): each one's kind, slot, centre and its half sizes across
+    the floor to the centimetre - a registry's (`things.Things`) off its arrays at once, numpy's rounding either way."""
+    if getattr(things, 'arrays', None) is None:
+        return tuple((t[0], t[4], round(t[1][0], 2), round(t[1][1], 2), round(t[1][2], 2), round(t[2][0], 2),
+                      round(t[2][2], 2)) for t in things)
+    centre, half, _R = things.arrays
+    rounded = np.round(np.concatenate([centre, half[:, [0, 2]]], axis=1), 2).tolist()
+    return tuple((t[0], t[4], *r) for t, r in zip(things, rounded))

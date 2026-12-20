@@ -6,7 +6,7 @@
     obstacles.LAYERS[':name'] = (phase, layer)                   # an extension's layer, its name on the text's :layers
 
 A thing is a box as the robot's registry holds it (kind, centre, half sizes, turn, slot, clear, swell): a lump
-of the robot's stereo's voxels turned by its footprint's fit (`voxels.FITS`), or the stand-in's prop. A point is
+of the robot's stereo's voxels turned by its footprint's fit (`footprints.FITS`), or the stand-in's prop. A point is
 blocked within a thing's footprint grown by the robot's reach across its way in the bands it meets
 (`footprint.met`), half a cell and its swell - its blind spot's and its wake's; a free point costs 1 a metre and
 each layer's. A layer `layer(field, node)` moves {points, things, reach, ahead, margin, kept, d, cost, kinds,

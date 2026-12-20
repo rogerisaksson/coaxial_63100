@@ -50,7 +50,7 @@ CORNERS = np.array([[sx, sz] for sx in (-1, 1) for sz in (-1, 1)])
 class Boxes(list):
 
     """Boxes with their centres, half sizes and turns (n, 3), (n, 3), (n, 3, 3) as arrays beside them (`arrays`,
-    `registry.Things`' rows of them): `clear` reads every one over a box at once."""
+    `things.Things`' rows of them): `clear` reads every one over a box at once."""
 
     arrays: tuple
 

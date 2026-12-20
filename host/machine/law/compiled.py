@@ -2,10 +2,6 @@
 
     compiled.laid(g)     # `g['latent']`, `g['impedance']`, .. (`tools.cores.bodied`), as `motion.laid` lays the law
 """
-import os
-
-os.environ.setdefault('OPENBLAS_NUM_THREADS', '1')
-
 from machine.body import bemf, capsules
 from machine.law import barrier, brace, impedance, latent, modal, release, schema, somatic, support
 from machine.moves import cascade, emancipation, seated

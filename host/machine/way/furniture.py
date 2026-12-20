@@ -109,7 +109,7 @@ def _same(kept, things):
 def _laid(g, source):
     """(index, boxes) of the things `source` (`_boxlike`, `_boxes`), laid once a list of things: each verb's telling of
     one look takes them - the robot's errand's, its peeks' three, its move's bed (`lain`) laid them anew each. A look's
-    things with their arrays beside them (`registry.Things`) are boxes each, laid so: sought one by one, a bed creeping
+    things with their arrays beside them (`things.Things`) are boxes each, laid so: sought one by one, a bed creeping
     under the robot had them 32 us of each look."""
     laid = g.get('_boxes_laid')
     if laid is None or not _same(laid, source):
@@ -132,7 +132,7 @@ def _nearby(g, kept, source, index):
 
 def _boxes(things, index):
     """`things`' boxes at `index`, their arrays beside them where `things` has them (`affordance.Boxes`, a look's
-    `registry.Things`) - what affords a verb read of all of them over a box at once (`affordance.clear`); all of them,
+    `things.Things`) - what affords a verb read of all of them over a box at once (`affordance.clear`); all of them,
     its own arrays, read alone."""
     whole = len(index) == len(things)
     boxes = affordance.Boxes(things if whole else (things[k] for k in index))
@@ -144,7 +144,7 @@ def _boxes(things, index):
 
 def _near(kept, things, index):
     """(n,) whether each of `things`' boxes at `index` is to be told anew by a verb (`GOES`) as `things` - a look's
-    (`registry.Things`) - follow those `kept` told: it moved, or one that moved stands near it, its circle and the
+    (`things.Things`) - follow those `kept` told: it moved, or one that moved stands near it, its circle and the
     other's within one cell (`voxels.CELL_M`) - all a box's seat, bed and back read of another (`affordance.clear`'s
     circles, `back_of`'s cell); the rest as told before. None where it cannot be told: another count, no arrays.
     Each look of a bed awake under the robot's renewed all, 70 boxes' affordances 23 % of its lying."""
@@ -196,7 +196,7 @@ def _faced(g, verb, things, box):
 
 
 def _alike(was, things):
-    """Whether `things` - a look's (`registry.Things`) - are `was`'s of the same bits: their boxes' arrays byte for
+    """Whether `things` - a look's (`things.Things`) - are `was`'s of the same bits: their boxes' arrays byte for
     byte, each one's kind, slot, clear and swell equal; False for any other kind of things."""
     arrays, before = getattr(things, 'arrays', None), getattr(was, 'arrays', None)
     if arrays is None or before is None or len(was) != len(things):

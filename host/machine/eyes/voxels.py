@@ -26,7 +26,7 @@ import numpy as np
 
 from machine import libm
 from machine.body import figure
-from machine.eyes.footprints import FITS as FITS, fitted
+from machine.eyes.footprints import fitted
 from machine.eyes.grids import grown, joined as _joined
 from machine.world import room
 

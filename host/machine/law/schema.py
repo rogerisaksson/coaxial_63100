@@ -48,7 +48,7 @@ REFRESH_S = 1.0 / kernel.node('configure-foliated-sdf-bands', 'sdf-bands')['refr
 def room(props):
     """{centre (C, 3), half (C, 3), R (C, 3, 3)} of the room's boxes `props` (`world.props()`'s: kind,
     centre, half sizes, rotation), laid once per list: the robot's things change at REFRESH_S, its law passes
-    oftener; its registry's things (`registry.Things`) laid off the arrays they keep. Laid to a doubling's
+    oftener; its registry's things (`things.Things`) laid off the arrays they keep. Laid to a doubling's
     capacity C - the least power of two that holds them, the last of them told again for the rest: a gap among
     them is a least and an any (`wayfinder.gap`), the same with a box told twice, and the robot's gauge's C is one a
     capacity where it was one a count - the robot's eyes' things told 25 counts in a door errand, each traced and

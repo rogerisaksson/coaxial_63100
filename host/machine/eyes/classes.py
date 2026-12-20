@@ -283,7 +283,7 @@ def _of(kinds, centre, half, R, clear):
 def stacked(things):
     """(kinds, centres (n, 3), half sizes (n, 3), turns (n, 3, 3), clear (n,)) of boxes `things`, as `registry` takes
     them: a box without a turn upright, without a word of what is over it clear; the robot's things' numbers
-    (`registry.Things`, their arrays beside their rows) copied, not built again of their rows' floats - 141 us of
+    (`things.Things`, their arrays beside their rows) copied, not built again of their rows' floats - 141 us of
     the lodge's 93 a state told its page."""
     arrays = getattr(things, 'arrays', None)
     if arrays is not None and len(arrays[0]) == len(things):

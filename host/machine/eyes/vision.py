@@ -16,7 +16,7 @@ import math
 from machine import libm
 from machine.process import aside
 from machine.senses import inekf
-from machine.eyes import gaze, registry
+from machine.eyes import gaze, registry, things
 from machine.law import composer
 from machine.errors import MachineError
 
@@ -208,7 +208,7 @@ class Apart:
         got = self.ready()._aside.recv()
         if isinstance(got, str):
             return self._things
-        self._things = registry.patched(self._things, got[1], got[2:]) if got[0] == ROWS else registry.things(got)
+        self._things = things.patched(self._things, got[1], got[2:]) if got[0] == ROWS else things.things(got)
         return self._things
 
     def ready(self):
@@ -229,7 +229,7 @@ class Apart:
         joined(g)
         if least not in self._boxed:
             self._aside.send(('boxes', _laid(g), least))
-            self._boxed[least] = registry.things(self.ready()._aside.recv())
+            self._boxed[least] = things.things(self.ready()._aside.recv())
         return self._boxed[least]
 
     def slots(self, g):
