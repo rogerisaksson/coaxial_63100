@@ -73,7 +73,7 @@ AERO_LOAD_CYC_CDI_SHARE = 1.5
 AERO_LOAD_WEP_DIV = 0.6
 AERO_LOAD_TAIL_PW_X = 1.5
 
-#: Pull-table voltage grid and bisection solver parameters (`aircraft.compile._pull_cfg`).
+#: Pull-table voltage grid and bisection solver parameters (`aircraft.compile_drive.pull_config`).
 PULL_V_MIN_SHARE = 0.6
 PULL_V_MAX_SHARE = 1.1
 PULL_V_MAX_MARGIN_V = 0.5

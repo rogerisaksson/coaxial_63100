@@ -179,8 +179,8 @@ def _split(add_span, base, total, hot):
 def _move_spans(add_span, tier, slot):
     """A move's slot into `tier`: its C's tables, its gains read, its state and its commands written."""
     mv = slot.get('move')
-    if mv is not None and hasattr(mv, '_laid'):
-        laid_mv = mv._laid()
+    if mv is not None and hasattr(mv, 'library_laid'):
+        laid_mv = mv.library_laid()
         if isinstance(laid_mv, tuple) and len(laid_mv) >= 2:
             add_span(tier, 0, *_struct_span(laid_mv[1]))
     _arrays(add_span, tier, 0, slot, ('kp', 'kd', 'joints'))

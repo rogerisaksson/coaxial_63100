@@ -52,7 +52,7 @@ def laid(g, world, p):
     field = FIELDS.get(getattr(inspect.getmodule(p['move']), '__name__', ''))
     if field is None or getattr(world, 'limb_buses', None) is None:
         return None
-    lib, tables = typed(), p['move']._laid()[1]
+    lib, tables = typed(), p['move'].library_laid()[1]
     t = Played(state=wbc.pointer(p['state']), cmd=wbc.pointer(p['cmd']), y=wbc.pointer(g['sense']), q_at=edge.Q.start,
                nq=edge.Q.stop - edge.Q.start, n=len(p['joints']), idx=wbc.pointer(p['joints'], np.int32),
                clamp=wbc.pointer(g['clamp']), feed=wbc.pointer(p['feed']), kp=wbc.pointer(p['kp']),

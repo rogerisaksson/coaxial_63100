@@ -334,7 +334,7 @@ def test_trunk_pair_mounts_boards_and_transitive_sources(r):
         'bt = mechatronics.merged_table(b0, ov); mechatronics.robot = lambda name=None: bt',
         'from machine.body import compile as body, drives, peripherals, skeleton',
         'from coaxial.graphics import mechanism; from tools.sim import bom, fit',
-        'st = body._subtrees(); sv, gt = body._servos(st), body._gait(st); bad = False',
+        'st = body.solve_subtrees(); sv, gt = body.solve_servos(st), body.solve_gait(st); bad = False',
         'drives._BUILD["boards"] = {"head": {"stack_on": "neck", "gap_m": 0.002}}',
         'try: drives._boards()',
         'except MachineError: bad = True',

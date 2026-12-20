@@ -156,7 +156,7 @@ def test_a_heavier_craft_keeps_its_radii(r):
 
 
 def test_a_quads_hover_is_solved_once(r):
-    """The quadcopter's hover - its rotors' speed and spin time - is solved in one place (`compile._hover`)
+    """The quadcopter's hover - its rotors' speed and spin time - is solved in one place (`compile_drive.hovering`)
     from `polars.aero_blocks`' single thrust polar, feeding every governor's idle, the solved attitude
     impedance (`aircraft.solved`) and the parts' slew and force gains, as built and at twice its mass."""
     from machine.aircraft import compile as craft

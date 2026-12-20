@@ -335,7 +335,7 @@ def test_tiered_l1_l2_l3_cache_prefetch_loader(report):
 
         # Activating a pre-warmed C move promotes its wbc_sensed_t table and buffers into L1; release demotes it back.
         slot = g['bank']['moves'][('chair_mount', '')]
-        tb_addr = ctypes.addressof(slot['move']._laid()[1]) & ~(info.line - 1)
+        tb_addr = ctypes.addressof(slot['move'].library_laid()[1]) & ~(info.line - 1)
         l1_before = set(loader.addrs[loader.cuts[3]:loader.cuts[5]].tolist())
         bank.activate(g, {'joints': 'chair_mount'})
         l1_active = set(loader.addrs[loader.cuts[3]:loader.cuts[5]].tolist())
