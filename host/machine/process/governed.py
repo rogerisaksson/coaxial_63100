@@ -21,6 +21,85 @@ def _slew(val, goal, step):
     return val + max(-step, min(step, goal - val))
 
 
+def _left_alone(g, ae, asked, rhythm, se2, touch):
+    """Whether the robot's twist is none to slew this pass, gait `ae` playing: it stands or brakes, no forward or spin gait
+    plays - a first twist asked is then the governed one at once -, it shifts aside, or it is there already."""
+    ax, ay, az = asked
+    if sprung.doing(g) in ('brake', 'stand', 'init_walk'):
+        return True
+    if ae not in se2.SE2_GAITS:
+        if g.get('governed') == (0.0, 0.0, 0.0) and max(abs(ax), abs(ay), abs(az)) > 0.01:
+            g['governed'] = (ax, ay, az)
+            g['twist'] = touch.against(g, g['governed'])
+        return True
+    if ae == 'jog':
+        g['_jog_until'] = g['t'] + 0.5 * se2.BRAKE_S
+    vx, vy, wz = g.get('governed', (ax, ay, az))
+    return abs(ay) > 0.01 or (vx == ax and vy == ay and wz == az and abs(az) <= rhythm.R['still_rad_s']
+                              and se2.gait_for_twist(vx, vy, wz) == ae)
+
+
+def _rise_kept(g, ae, rise_ae, cocoon):
+    """The rise `rise_ae` the robot's entry again, `ae` put by for after it, till the robot is clear of what it rose from."""
+    if not cocoon.clear_of_rise(g):
+        g['_post_stunt'], g['active_entry'] = ae, rise_ae
+
+
+def _slew_spin(wz, wz_goal, wind, unwind, dt):
+    """`wz` a pass on toward `wz_goal`, rad/s: slowed at `unwind` (rad/s^2), through none, then wound up at `wind`."""
+    if wz * (wz_goal - wz) >= 0.0:
+        return _slew(wz, wz_goal, (unwind if abs(wz_goal) < abs(wz) else wind) * dt)
+    step_0 = min(abs(wz), unwind * dt)
+    rem_dt = max(0.0, dt - step_0 / max(unwind, 1e-9))
+    wz_mid = wz - math.copysign(step_0, wz)
+    return _slew(wz_mid, wz_goal, wind * rem_dt) if abs(wz_mid) <= 1e-12 else wz_mid
+
+
+def _slewed(g, ae, asked, dt, rhythm, se2):
+    """The governed twist a pass on toward `asked`: its speed within the walk's brake and pace at the grip the robot's soles
+    hold, its spin let go first where the robot is fast, its walk kept till it spins slowly enough to turn on the spot."""
+    ax, ay, az = asked
+    vx, vy, wz = g.get('governed', (ax, ay, az))
+    still_wz = rhythm.R['still_rad_s']
+    grip, vel = g['grip_prior'], g['est']['vel']
+    prior = max(min(float(grip[0]), float(grip[1])), 1e-6)
+    held = g.get('held', grip)
+    mu = min(1.0, max(0.25, min(float(held[0]), float(held[1])) / prior))
+    a_brake = se2.WALK_SPEED * se2.WALK_HZ * mu
+    a_accel, dwz_wind = 2.0 * a_brake, 2.0 * se2.WALK_HZ * se2.YAW_RATE * mu
+    h = float(g['heading'])
+    vxp = max(0.0, float(vel[0]) * libm.sin(h) + float(vel[2]) * libm.cos(h))
+    fast = abs(az) > still_wz and (vx > se2.MARCH_FROM or ae == 'jog' or g.get('_jog_until', 0.0) > g['t'])
+    vx_goal = se2.WALK_SPEED if (fast or (ax > se2.WALK_SPEED and abs(wz) > still_wz)) else ax
+    if (vx_goal <= rhythm.R['spin_still_m_s'] and abs(az) > still_wz
+            and ae not in ('spin_left', 'spin_right') and vxp > rhythm.R['spin_fast_m_s']):
+        vx_goal = rhythm.R['spin_still_m_s'] + rhythm.R['edge_m_s']
+    a_vx = (a_accel if ax == 0.0 and abs(az) > still_wz else a_brake) if vx_goal < vx else a_accel
+    return (_slew(vx, vx_goal, a_vx * dt), _slew(vy, ay, a_accel * dt),
+            _slew_spin(wz, 0.0 if fast else az, dwz_wind, 2.0 * dwz_wind, dt))
+
+
+def _gait_for(ae, twist, az, still_wz, se2):
+    """The gait the governed `twist` asks, `ae` playing and `az` (rad/s) asked: a turn's kept as it unwinds, and begun before
+    its spin is fast enough to tell."""
+    vx, vy, wz = twist
+    turning = abs(az) > still_wz and ae in gaits.TURN_GAITS
+    if turning and wz * az < 0.0:
+        return ae
+    wz_box = math.copysign(max(abs(wz), still_wz + 1e-4), az) if turning else wz
+    return se2.gait_for_twist(vx, vy, wz_box)
+
+
+def _gait_heard(g, gym, target):
+    """Gait `target` said to the robot where its gym has one."""
+    cached = g.get('_gym_by')
+    if cached is None or cached[0] is not gym or cached[1] != len(gym):
+        cached = g['_gym_by'] = (gym, len(gym), {e[0]: e for e in gym})
+    by = cached[2]
+    if target in by:
+        gaits.heard_say(g, gym, by[target])
+
+
 def govern_twist(g, gym, dt):
     """Step the robot's governed twist toward `asked` within its clothoid and braking envelope across
     forward and spin gaits (`se2.SE2_GAITS`), switching gait polytopes without zero-crossing chatter."""
@@ -32,63 +111,15 @@ def govern_twist(g, gym, dt):
     rise_ae = g['active_entry'] if g.get('_post_stunt') is not None and sprung.doing(g) not in se2.RISE_OF else None
     if rise_ae is not None:
         g['active_entry'] = g.pop('_post_stunt')
-    ae = g.get('active_entry')
-    if sprung.doing(g) in ('brake', 'stand', 'init_walk'):
-        if rise_ae is not None and not cocoon.clear_of_rise(g):
-            g['_post_stunt'], g['active_entry'] = ae, rise_ae
+    ae, asked = g.get('active_entry'), g.get('asked', (0.0, 0.0, 0.0))
+    if _left_alone(g, ae, asked, rhythm, se2, touch):
+        if rise_ae is not None:
+            _rise_kept(g, ae, rise_ae, cocoon)
         return
-    ax, ay, az = g.get('asked', (0.0, 0.0, 0.0))
-    if ae not in se2.SE2_GAITS:
-        if g.get('governed') == (0.0, 0.0, 0.0) and max(abs(ax), abs(ay), abs(az)) > 0.01:
-            g['governed'] = (ax, ay, az)
-            g['twist'] = touch.against(g, g['governed'])
-        if rise_ae is not None and not cocoon.clear_of_rise(g):
-            g['_post_stunt'], g['active_entry'] = ae, rise_ae
-        return
-    if ae == 'jog':
-        g['_jog_until'] = g['t'] + 0.5 * se2.BRAKE_S
-    vx, vy, wz = g.get('governed', (ax, ay, az))
-    still_wz = rhythm.R['still_rad_s']
-    if abs(ay) > 0.01 or (vx == ax and vy == ay and wz == az and abs(az) <= still_wz
-                          and se2.gait_for_twist(vx, vy, wz) == ae):
-        if rise_ae is not None and not cocoon.clear_of_rise(g):
-            g['_post_stunt'], g['active_entry'] = ae, rise_ae
-        return
-    prior = max(min(float(g['grip_prior'][0]), float(g['grip_prior'][1])), 1e-6)
-    held = g.get('held', g['grip_prior'])
-    mu = min(1.0, max(0.25, min(float(held[0]), float(held[1])) / prior))
-    a_brake = se2.WALK_SPEED * se2.WALK_HZ * mu
-    a_accel, dwz_wind = 2.0 * a_brake, 2.0 * se2.WALK_HZ * se2.YAW_RATE * mu
-    dwz_unwind = 2.0 * dwz_wind
-    h = float(g['heading'])
-    vxp = max(0.0, float(g['est']['vel'][0]) * libm.sin(h) + float(g['est']['vel'][2]) * libm.cos(h))
-    fast = abs(az) > still_wz and (vx > se2.MARCH_FROM or ae == 'jog' or g.get('_jog_until', 0.0) > g['t'])
-    wz_goal = 0.0 if fast else az
-    vx_goal = se2.WALK_SPEED if (fast or (ax > se2.WALK_SPEED and abs(wz) > still_wz)) else ax
-    if (vx_goal <= rhythm.R['spin_still_m_s'] and abs(az) > still_wz
-            and ae not in ('spin_left', 'spin_right') and vxp > rhythm.R['spin_fast_m_s']):
-        vx_goal = rhythm.R['spin_still_m_s'] + rhythm.R['edge_m_s']
-    a_vx = (a_accel if ax == 0.0 and abs(az) > still_wz else a_brake) if vx_goal < vx else a_accel
-    vx = _slew(vx, vx_goal, a_vx * dt)
-    vy = _slew(vy, ay, a_accel * dt)
-    if wz * (wz_goal - wz) < 0.0:
-        step_0 = min(abs(wz), dwz_unwind * dt)
-        rem_dt = max(0.0, dt - step_0 / max(dwz_unwind, 1e-9))
-        wz_mid = wz - math.copysign(step_0, wz)
-        wz = _slew(wz_mid, wz_goal, dwz_wind * rem_dt) if abs(wz_mid) <= 1e-12 else wz_mid
-    else:
-        wz = _slew(wz, wz_goal, (dwz_unwind if abs(wz_goal) < abs(wz) else dwz_wind) * dt)
-    g['governed'] = (vx, vy, wz)
-    g['twist'] = touch.against(g, g['governed'])
-    wz_box = (math.copysign(max(abs(wz), still_wz + 1e-4), az)
-              if (abs(az) > still_wz and ae in gaits.TURN_GAITS and wz * az >= 0.0) else wz)
-    target = ae if (abs(az) > still_wz and ae in gaits.TURN_GAITS and wz * az < 0.0) else se2.gait_for_twist(vx, vy, wz_box)
+    g['governed'] = twist = _slewed(g, ae, asked, dt, rhythm, se2)
+    g['twist'] = touch.against(g, twist)
+    target = _gait_for(ae, twist, asked[2], rhythm.R['still_rad_s'], se2)
     if target is not None and target != ae:
-        cached = g.get('_gym_by')
-        if cached is None or cached[0] is not gym or cached[1] != len(gym):
-            cached = g['_gym_by'] = (gym, len(gym), {e[0]: e for e in gym})
-        by = cached[2]
-        if target in by:
-            gaits.heard_say(g, gym, by[target])
-    if rise_ae is not None and g.get('active_entry') not in se2.STUNT_MODES and not cocoon.clear_of_rise(g):
-        g['_post_stunt'], g['active_entry'] = g['active_entry'], rise_ae
+        _gait_heard(g, gym, target)
+    if rise_ae is not None and g.get('active_entry') not in se2.STUNT_MODES:
+        _rise_kept(g, g.get('active_entry'), rise_ae, cocoon)

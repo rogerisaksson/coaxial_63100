@@ -5,10 +5,9 @@
 """
 import functools
 import math
-import os
 from typing import Any
 from machine import errors, libm
-from machine.body import mechatronics, peripherals
+from machine.body import peripherals
 from machine.way import planner
 from machine.eyes import camera, vision
 from machine.senses import edge, estimate, field, grip, inekf, momentum, observer, situation, touch
@@ -16,7 +15,7 @@ from machine.moves import leap
 from machine.texts import ortho
 from machine.law import se2, supervisor
 from machine.law.se2 import WEP_S, dropped, doing, said
-from machine.process import bank, joints, page
+from machine.process import bank, gym as gyms, joints, page
 from machine.process.sensed import sensed
 from machine.world import steps
 
@@ -33,13 +32,14 @@ _SP, AMBIENT_C, LOCKSTEP_S = _W['sprung'], float(_W['ambient_c']), float(_sprung
 RATE_HZ = round(1.0 / LOCKSTEP_S, 1)
 SLICE_S, SAY_S, AVERAGE_S = _SP['slice_s'], 1.0 / _SP['say_hz'], _SP['average_s']
 SHOVES, SHOVE_S = dict(_SP['shoves_n']), _SP['shove_s']
+#: The gyms and their entries (`gym`).
+GYMS, entries = gyms.GYMS, gyms.entries
 #: The robot's state as its page hears it (`page`): the robot's stage, its tilt, its
 #: things named.
 named, tilt, staged, state = page.named, page.tilt, page.staged, page.state
 WALK_M_S, STEP_S, RECOVER_S = page.WALK_M_S, page.STEP_S, page.RECOVER_S
 HEARD = ('say', 'at', 'walk', 'entries', 'gym', 'text', 'push', 'seconds', 'restart', 'scenario', 'heading', 'twist',
          'grip', 'charge', 'floor', 'link', 'hotswap', 'checkpoint')
-STREAM_NAMES = {201: 'stand', 202: 'sway', 203: 'step', 204: 'walk', 205: 'walk_back'}
 ALIASES = {'#201': 'stand', '#202': 'sway', '#203': 'step', '#204': 'walk', '#205': 'walk_back', 'back': 'walk_back'}
 WALK = (('stand', 0.5), ('sway', 2.0), ('step', 5.0), ('walk', 9.0))
 BRAKE = (('(stream_inject (sequence_id 200) (blend_duration %dms) (latent_targets (mode_axial_compression 0.04)'
@@ -69,67 +69,9 @@ SERVO_SHARE = _SP['servo_share']
 INNER, ESO_WO, SOLVER = 'eso', _sprung_bus['eso_wo'], 'wrench'
 LEG_KINDS = ('hip_yaw', 'hip_roll', 'hip', 'knee', 'ankle', 'ankle_roll')
 STACK_EVERY, DOWN_DEG, DOWN_M = _sprung_bus['law_div'], _SP['down_deg'], _SP['down_m']
-GYMS = (mechatronics.ROBOT, 'examples')
 
 
 _noop = errors.noop
-
-
-def _gym_extra(suite):
-    from machine.moves import clocked
-    from machine.texts import maneuver
-    return '\n' + maneuver.texts(suite) + '\n' + clocked.texts()
-
-
-def _empty_extra(_suite):
-    return ''
-
-
-_EXTRA_TEXT = (_empty_extra, _gym_extra)
-
-
-def _source_text(name, texts, suite):
-    return ortho.source(os.path.join(os.path.dirname(ortho.FILE), name + '.lisp'), texts) + _EXTRA_TEXT[name == GYMS[0]](suite)
-
-
-def _use_text(text, _name, _texts, _suite):
-    return text
-
-
-def _load_text(_text, name, texts, suite):
-    return _source_text(name, texts, suite)
-
-
-_PICK_SRC = (_use_text, _load_text)
-
-
-def _compile_entries(text, name, texts, suite):
-    tables, phases = ortho.compiled(_PICK_SRC[text is None](text, name, texts, suite), texts=texts)
-    sz = ortho.ROW.size
-    stream = [tables[''][i:i + sz] for i in range(0, len(tables['']), sz)]
-    return tuple([(STREAM_NAMES.get(ortho.rows(w)[0][0], '#%d' % ortho.rows(w)[0][0]), w,
-                   (STREAM_NAMES.get(ortho.rows(w)[0][0], '#%d' % ortho.rows(w)[0][0]),)) for w in stream]
-                 + [(n, tables[n], phases[n] + ('rest',)) for n in phases])
-
-
-def _cached_entries(_text, name, _texts, _suite):
-    from machine.texts import kept
-    return kept.gym_entries(name, GYMS[0], lambda nm: _compile_entries(None, nm, None, None), (__file__,))
-
-
-def _custom_entries(text, name, texts, suite):
-    return list(_compile_entries(text, name, texts, suite))
-
-
-_ENTRIES_OF = (_cached_entries, _custom_entries)
-
-
-def entries(text=None, name=GYMS[0], texts=None, suite=None):
-    """[(label, wire, names)]: the gym's entries of `text` - lisp/humanoid/`name`.lisp's, its own with the
-    ortho-DSP suite's stunts played on it (`maneuver.texts`) and the kernel's clocked gaits (`clocked.texts`) -, of
-    the robot's texts `texts` ({key: text}) and the suite `suite` where given, else their files'."""
-    custom = (text is not None) or (texts is not None) or (suite is not None)
-    return _ENTRIES_OF[custom](text, name, texts, suite)
 
 
 def statics_laid(every=1, inner=None):
@@ -192,6 +134,26 @@ def _solve_stack(_body, _sensing):
 _SOLVERS = {'c': _solve_c, 'wrench': _solve_wrench, 'stack': _solve_stack}
 
 
+def _limbed(names, body, world, joints):
+    """The robot's joints by what asks them in a run's dict: a leg's, the neck's and the waist's places in `names`, each's
+    clamp and its gust's reach, its drive's travel, rad."""
+    import numpy as np
+    from machine.body import defrobot, servos
+    from machine.body.drives import kind, peak, wep_scale
+    from machine.body.figure import JOINTS
+    legs = [[i for i, _j in filter(lambda ij: ij[1].startswith(s0) and kind(ij[1]) in LEG_KINDS, enumerate(JOINTS))]
+            for s0 in ('left_', 'right_')]
+    wep_lim = np.array([max(float(servos.SERVO[kind(j)][0]), float(peak(j)), wep_scale(j) * float(body.clamp[i])) for i, j in enumerate(names)])
+    drv = (defrobot.read() or {}).get('drives', {})
+    rng = np.array([_drive_range(drv.get(j, {})) for j in names])
+    name_idx = {n: idx for idx, n in enumerate(names)}
+    return {'cervical': [name_idx[j] for j in filter(lambda j: j in name_idx, ('neck', 'head'))],
+            'waist_idx': name_idx.get('waist'), 'head_idx': name_idx.get('head'), '_look_yaw': 0.0,
+            'legs': legs, 'leg_joints': np.concatenate(legs), 'leg_kp': world.gains[np.concatenate(legs), 0].copy(),
+            'free_kp': world.gains[:, 0].copy(), 'clamp': world.limit.copy(), 'wep_lim': wep_lim, 'joints': joints,
+            'hold': np.zeros(len(body.clamp)), 'rng': rng, 'q_lo': rng[:, 0].copy(), 'q_hi': rng[:, 1].copy()}
+
+
 def _drive_range(d):
     lo, hi = d.get('range', (-math.inf, math.inf))
     has = 'range' in d
@@ -219,12 +181,11 @@ def laid(every=1, inner=None, solver=None, texts=None, suite=None, gym=None,
     """The robot stands on the floor on the loop, at rest: one dict of what a run holds; `tier`
     `'native'` wires its 21 joints to `native://` boards."""
     import numpy as np
-    from machine.body import bends, heat, servos
+    from machine.body import bends, heat
     from machine.law import latent, melt, modal, motion
     from machine.world import physics
     from machine.eyes import registry
     from machine.stack import wbc
-    from machine.body.drives import kind, peak, wep_scale
     from machine.body.figure import JOINTS
     inner = inner or INNER
     world, body, m, names, limbs, sense, est, s, y, fr, rest, rest_y = statics_laid(every=every, inner=inner)
@@ -234,12 +195,6 @@ def laid(every=1, inner=None, solver=None, texts=None, suite=None, gym=None,
     joints = np.flatnonzero(body.driven)
     a, hw, q0 = np.zeros(modal.ASK), 0.5 * float(fr[modal.WEIGHT]), sense[edge.Q][joints]
     a[modal.STANCE] = 1.0
-    legs = [[i for i, _j in filter(lambda ij: ij[1].startswith(s0) and kind(ij[1]) in LEG_KINDS, enumerate(JOINTS))]
-            for s0 in ('left_', 'right_')]
-    wep_lim = np.array([max(float(servos.SERVO[kind(j)][0]), float(peak(j)), wep_scale(j) * float(body.clamp[i])) for i, j in enumerate(names)])
-    from machine.body import defrobot
-    drv = (defrobot.read() or {}).get('drives', {})
-    rng = np.array([_drive_range(drv.get(j, {})) for j in names])
     sit = situation.text()
     gym = _GYM_OF[gym is None](gym, texts, suite)
     from tools.cores import bodied
@@ -247,19 +202,13 @@ def laid(every=1, inner=None, solver=None, texts=None, suite=None, gym=None,
     from tools.cores import step as c_step
     picked = solver or SOLVER
     solve_step = _SOLVERS[picked](body, sensing)
-    name_idx = {n: idx for idx, n in enumerate(names)}
     g = {'world': world, 'body': body, 'y': y, 'fr': fr, 'rest': rest, 'rest_y': rest_y, 'st': st, 'out': out, 'a': a, 'tab': tab,
          'labels': [], 'posture': s['q'].copy(), 'limbs': limbs, 'bend': bends.crouch(names), 'arms': bends.swing(names),
          'reaches': bends.reach(names), 'folds': bends.fold(names),
-         'cervical': [name_idx[j] for j in filter(lambda j: j in name_idx, ('neck', 'head'))],
-         'waist_idx': name_idx.get('waist'), 'head_idx': name_idx.get('head'), '_look_yaw': 0.0,
-         'legs': legs, 'leg_joints': np.concatenate(legs), 'leg_kp': world.gains[np.concatenate(legs), 0].copy(),
-         'free_kp': world.gains[:, 0].copy(), 'clamp': world.limit.copy(), 'wep_lim': wep_lim, 'joints': joints,
-         'hold': np.zeros(len(body.clamp)), 'left': WEP_S, 'rng': rng, 'ref_q': q0.copy(), 'ref_v': np.zeros(len(q0)),
+         **_limbed(names, body, world, joints), 'left': WEP_S, 'ref_q': q0.copy(), 'ref_v': np.zeros(len(q0)),
          'sense': sense, 'est': est, 'grip': grip.laid(), 'grip_prior': grip.laid(), 'situations': sit, 'into': np.zeros(len(sit['names'])), 'eased': np.zeros((2, ortho.N)),
          'grip_seen': np.zeros((2, grip.SEEN)), 'grip_settled': np.zeros(2),
          'grip_at': np.array([[m.body(s0 + part).id for part in ('foot', 'toes')] for s0 in ('left_', 'right_')]),
-         'q_lo': rng[:, 0].copy(), 'q_hi': rng[:, 1].copy(),
          't': float(world.data.time), 'n': 0, 'every': every, 's': s, 'loads': [hw, hw], 'ask': {}, 'got': {}, 'wo': ESO_WO * (inner == 'eso'),
          'eso': np.array([q0, np.zeros(len(q0)), np.zeros(len(q0))]), 'jeff': np.diag(s['M'])[body.act].copy(), 'surety': 1.0,
          '_brake_wire': BRAKE_WIRE, '_stand_entry': next(filter(lambda e: e[0] == 'stand', gym), None),
@@ -405,7 +354,10 @@ def _step_temp(g, world, dt_ev):
     g['temp'] = g['heat'].step_joints(world.data.ctrl, world.data.qvel[world.vadr], dt_ev)
 
 
-def law_pass(g, dt, world, y, ev, motion, schema, felt, step, _both, _kept):
+def law_pass(g, dt, world, y, ev, laws, beat):
+    """A pass with the robot's law in it: felt, looked where a look is due, its motion asked while MuJoCo's first half runs
+    on; `laws` `_law()`'s modules, `beat` the C's calls. The step its drives then take."""
+    (_modal, motion, schema), (felt, step, _both, _b, _kept) = laws, beat
     felt(dt)
     edge.contacted(world, y)
     (_noop, _do_look)[g['t'] - g.get('things_at', -math.inf) >= schema.REFRESH_S](g)
@@ -423,7 +375,9 @@ def law_pass(g, dt, world, y, ev, motion, schema, felt, step, _both, _kept):
     return step
 
 
-def _idle_pass(_g, _dt, world, _y, _ev, _motion, _schema, _felt, _step, both, kept):
+def _idle_pass(_g, _dt, world, _y, _ev, _laws, beat):
+    """A pass between the robot's law's: the world's first half marked to run on the C's own, where nothing else steps it."""
+    _felt, _step, both, _b, kept = beat
     mark = steps.alone(world) and not world._ahead
     kept[-1].value = (kept[-1].value, -1)[mark]
     return both
@@ -435,11 +389,11 @@ _PASS_PHASE = (law_pass, _idle_pass)
 def passed(g, dt=LOCKSTEP_S):
     """Step the robot's world a `dt` on: felt through its edge, its motion pass at `g['every']`,
     its drives' tick and boards told in one C call (`tools.cores.beat`), with `mj_step1` overlapped."""
-    modal, motion, schema = _law()
+    laws = modal, motion, _schema = _law()
     world, y, ev = g['world'], g['sense'], g['every']
     try:
-        felt, step, both, _b, _kept = g['beat']
-        step = _PASS_PHASE[bool(g['n'] % ev)](g, dt, world, y, ev, motion, schema, felt, step, both, _kept)
+        beat = g['beat']
+        step, _kept = _PASS_PHASE[bool(g['n'] % ev)](g, dt, world, y, ev, laws, beat), beat[4]
         try:
             motion.drives(g, dt, step)
         finally:

@@ -68,15 +68,30 @@ def is_local(target: str) -> bool:
     return host.lower() in links.LOCAL
 
 
+def _pack_float(x):
+    """A float as JSON has it, no number and the infinities by their names."""
+    if math.isnan(x):
+        return {'__f__': 'nan'}
+    if math.isinf(x):
+        return {'__f__': 'inf' if x > 0 else '-inf'}
+    return x
+
+
+def _pack_array(obj, blobs):
+    """An array as its dtype, its shape and its place among `blobs`, its bytes put there; a scalar one as its number."""
+    if getattr(obj, 'shape', None) == ():
+        return _pack_val(obj.item(), blobs)
+    idx = len(blobs)
+    blobs.append(obj.tobytes())
+    return {'__nd__': [str(obj.dtype), list(obj.shape), idx]}
+
+
 def _pack_val(obj, blobs):
+    """`obj` as JSON, its arrays' bytes onto `blobs`; what JSON has no form of as its words."""
     if obj is None or isinstance(obj, (bool, int, str)):
         return obj
     if isinstance(obj, float):
-        if math.isnan(obj):
-            return {'__f__': 'nan'}
-        if math.isinf(obj):
-            return {'__f__': 'inf' if obj > 0 else '-inf'}
-        return obj
+        return _pack_float(obj)
     if isinstance(obj, tuple):
         return {'__t__': [_pack_val(v, blobs) for v in obj]}
     if isinstance(obj, (set, frozenset)):
@@ -86,11 +101,7 @@ def _pack_val(obj, blobs):
     if isinstance(obj, dict):
         return {str(k): _pack_val(v, blobs) for k, v in obj.items()}
     if hasattr(obj, '__array_interface__') and hasattr(obj, 'tobytes') and hasattr(obj, 'dtype'):
-        if getattr(obj, 'shape', None) == ():
-            return _pack_val(obj.item(), blobs)
-        idx = len(blobs)
-        blobs.append(obj.tobytes())
-        return {'__nd__': [str(obj.dtype), list(obj.shape), idx]}
+        return _pack_array(obj, blobs)
     return str(obj)
 
 
@@ -306,6 +317,15 @@ class FuStaClient:
             self.close()
             raise
 
+    def _hear(self, msg):
+        """A frame's states and what was heard there onto the client's own, its pace told apart."""
+        with self._lock:
+            for st in msg.get('states', ()):
+                if isinstance(st, dict) and 'mj' in st:
+                    self.mj = tuple(st.pop('mj')) + (time.monotonic(),)
+                self._states.append(st)
+            self._heard.extend(msg.get('heard', ()))
+
     def _read_loop(self):
         sock = self._sock
         if sock is None:
@@ -319,13 +339,7 @@ class FuStaClient:
                 self._connected = False
                 return
             if isinstance(msg, dict) and msg.get('op') == 'state':
-                with self._lock:
-                    for st in msg.get('states', ()):
-                        if isinstance(st, dict) and 'mj' in st:
-                            self.mj = tuple(st.pop('mj')) + (time.monotonic(),)
-                        self._states.append(st)
-                    for row in msg.get('heard', ()):
-                        self._heard.append(row)
+                self._hear(msg)
 
     def _post(self, msg: dict):
         if self._closed or self._sock is None:

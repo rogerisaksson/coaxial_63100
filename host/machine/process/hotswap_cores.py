@@ -1,5 +1,4 @@
 """Compile and dry-run validate LLM-generated C11 microkernels, Python hooks, and Lisp engrams."""
-import ctypes
 import hashlib
 import json
 import math
@@ -11,6 +10,7 @@ from typing import Any
 from machine import libm
 from machine.errors import MachineError
 from machine.process import engrams
+from machine.process.c_core import CompiledCCore
 from machine.process.engram_catalog import Engram
 
 CORE_CACHE: dict[str, Any] = {}
@@ -37,10 +37,9 @@ def _safe_ident(name: str) -> str:
     return ('u_' + cleaned) if cleaned[0].isdigit() else cleaned
 
 
-def _tables_from_defmove(name: str, lisp_text: str):
-    """Compile a Lisp `(defmove ...)` source string into `machine.moves.sensed.Tables`."""
-    import numpy as np
-    from machine.moves import sensed as py_sensed
+def _defined_move(name: str, lisp_text: str):
+    """(the name of the move `lisp_text` defines, its value among the suite's own): the last `(defmove ..)` in it, else the
+    one called `name`."""
     from machine.texts import dsp, patch
     env = dict(dsp.read(dsp.SUITE))
     defined = None
@@ -54,7 +53,14 @@ def _tables_from_defmove(name: str, lisp_text: str):
     move_name = defined or name
     if move_name not in env:
         raise MachineError('no defmove %r found in Lisp source' % (move_name,))
-    told = dsp.value([move_name], env)
+    return move_name, dsp.value([move_name], env)
+
+
+def _tables_from_defmove(name: str, lisp_text: str):
+    """Compile a Lisp `(defmove ...)` source string into `machine.moves.sensed.Tables`."""
+    import numpy as np
+    from machine.moves import sensed as py_sensed
+    move_name, told = _defined_move(name, lisp_text)
     phases = [(p['name'].lstrip(':'), py_sensed.ENDED[p['ends']], p['next'].lstrip(':'),
                p.get('again', p['next']).lstrip(':'), float(bool(p.get('counts', False))),
                py_sensed.goals_of(p)) for p in told['phases']]
@@ -98,92 +104,6 @@ def _engram_from_row(row: dict[str, Any]) -> Engram:
                                    spec.get('voice_scales'), spec.get('voice_offsets'))
         spec = {'wire': wire, 'names': names}
     return Engram(name, slot, kind, task, row.get('stunt_ref'), row.get('description', ''), spec)
-
-
-class CompiledCCore:
-
-    """Callable wrapper around a host-compiled C11 shared-library microkernel."""
-
-    def __init__(self, name: str, hook: str | None, lib_path: str, entry: str,
-                 arg_specs: tuple[str, ...], returns: Any, warnings: list[str], *, spec: dict[str, Any]):
-        import numpy as np
-        self.name, self.hook, self.lib_path, self.entry = name, hook, lib_path, entry
-        self.arg_specs, self.returns, self.warnings, self.spec = arg_specs, returns, warnings, dict(spec)
-        self.lib = ctypes.CDLL(lib_path)
-        try:
-            self.cfn = getattr(self.lib, entry)
-        except AttributeError as exc:
-            raise MachineError('C core %s: symbol %r missing in %s' % (name, entry, lib_path)) from exc
-        c_args: list[Any] = []
-        for token in arg_specs:
-            if token in ('f64*', 'ptr', 'i32*'):
-                c_args.append(ctypes.c_void_p)
-            elif token in ('f64', 'double'):
-                c_args.append(ctypes.c_double)
-            elif token in ('i32', 'int') or token.startswith(('len:', 'size:')):
-                c_args.append(ctypes.c_int)
-            else:
-                raise MachineError('C core %s: unsupported arg descriptor %r' % (name, token))
-        self._out_specs: tuple[tuple[tuple[int, ...], Any], ...] = ()
-        if returns in (None, 'none') or (isinstance(returns, str) and returns.startswith(('arg:', 'inplace:'))):
-            self.cfn.restype = None
-        elif returns in ('f64', 'double'):
-            self.cfn.restype = ctypes.c_double
-        elif returns in ('i32', 'int'):
-            self.cfn.restype = ctypes.c_int
-        elif isinstance(returns, dict) and 'shape' in returns:
-            self._out_specs = ((tuple(int(d) for d in returns['shape']), np.dtype(returns.get('dtype', 'float64'))),)
-            c_args.append(ctypes.c_void_p)
-            self.cfn.restype = None
-        elif isinstance(returns, (list, tuple)):
-            self._out_specs = tuple((tuple(int(d) for d in r['shape']), np.dtype(r.get('dtype', 'float64')))
-                                    for r in returns)
-            c_args.extend([ctypes.c_void_p] * len(self._out_specs))
-            self.cfn.restype = None
-        else:
-            raise MachineError('C core %s: unsupported return descriptor %r' % (name, returns))
-        self.cfn.argtypes = c_args
-
-    def __call__(self, *args):
-        import numpy as np
-        c_vals, keep_alive, writeback = [], [], []
-        pos = 0
-        for token in self.arg_specs:
-            if token.startswith('len:'):
-                c_vals.append(int(len(args[int(token.split(':', 1)[1])])))
-                continue
-            if token.startswith('size:'):
-                c_vals.append(int(np.asarray(args[int(token.split(':', 1)[1])]).size))
-                continue
-            val = args[pos]
-            pos += 1
-            if token in ('f64*', 'ptr', 'i32*'):
-                dt = np.int32 if token == 'i32*' else np.float64
-                arr = val if (isinstance(val, np.ndarray) and val.dtype == dt
-                              and val.flags.c_contiguous) else np.ascontiguousarray(val, dtype=dt)
-                if arr is not val and isinstance(val, np.ndarray) and val.flags.writeable:
-                    writeback.append((val, arr))
-                keep_alive.append(arr)
-                c_vals.append(arr.ctypes.data)
-            elif token in ('f64', 'double'):
-                c_vals.append(float(val))
-            else:
-                c_vals.append(int(val))
-        outs = [np.empty(shape, dtype=dt) for shape, dt in self._out_specs]
-        for out in outs:
-            c_vals.append(out.ctypes.data)
-        res = self.cfn(*c_vals)
-        for orig, copy_arr in writeback:
-            np.copyto(orig, copy_arr)
-        if self._out_specs:
-            return outs[0] if len(outs) == 1 else tuple(outs)
-        if isinstance(self.returns, str) and self.returns.startswith(('arg:', 'inplace:')):
-            return args[int(self.returns.split(':', 1)[1])]
-        if self.returns in ('f64', 'double'):
-            return float(res)
-        if self.returns in ('i32', 'int'):
-            return int(res)
-        return None
 
 
 def _compile_c_core(row: dict[str, Any]) -> dict[str, Any]:
@@ -287,9 +207,27 @@ def _hook_probe_args(g, hook: str):
     return _clone_args(fn()) if fn is not None else None
 
 
+def _bound_like(row: dict[str, Any], fn, cname: str, orig) -> Any:
+    """`fn` to be compiled as `cname`: on the inputs its `row` names, else as the hook `orig` it takes the place of is; None
+    where neither says."""
+    from tools.cores import bodied
+    if 'inputs' in row:
+        inputs = tuple(int(i) for i in row['inputs'])
+        if row.get('shapes', False):
+            return bodied.on_shapes(fn, cname, inputs, body=row.get('body'))
+        if row.get('body') is not None:
+            return bodied.on_body(fn, cname, inputs, body=int(row['body']))
+        return bodied.on_args(fn, cname, inputs)
+    if isinstance(orig, bodied.Compiled):
+        return bodied.Compiled(fn, cname, orig.inputs, orig.body, orig.fresh, orig.seed, orig.sources)
+    if isinstance(orig, bodied.Shaped):
+        _fn, _nm, inputs, body, fresh, seed, sources = orig.at
+        return bodied.on_shapes(fn, cname, inputs, fresh, seed, sources, body)
+    return None
+
+
 def _bind_python_core(record: dict[str, Any], g=None, probe_args=None):
     """Bind or compile a Python core to native C11 via `bodied` when target metadata is known."""
-    from tools.cores import bodied
     row = record['spec']
     fn = record['raw_fn']
     digest = hashlib.sha1(str(row.get('source', '')).encode('utf-8')).hexdigest()[:10]
@@ -300,20 +238,7 @@ def _bind_python_core(record: dict[str, Any], g=None, probe_args=None):
         return record
     bk = (g or {}).get('bank') or {}
     orig = bk.get('stock_cores', {}).get(hook, (g or {}).get(hook)) if hook else None
-    part: Any = None
-    if 'inputs' in row:
-        inputs = tuple(int(i) for i in row['inputs'])
-        if row.get('shapes', False):
-            part = bodied.on_shapes(fn, cname, inputs, body=row.get('body'))
-        elif row.get('body') is not None:
-            part = bodied.on_body(fn, cname, inputs, body=int(row['body']))
-        else:
-            part = bodied.on_args(fn, cname, inputs)
-    elif isinstance(orig, bodied.Compiled):
-        part = bodied.Compiled(fn, cname, orig.inputs, orig.body, orig.fresh, orig.seed, orig.sources)
-    elif isinstance(orig, bodied.Shaped):
-        _fn, _nm, inputs, body, fresh, seed, sources = orig.at
-        part = bodied.on_shapes(fn, cname, inputs, fresh, seed, sources, body)
+    part = _bound_like(row, fn, cname, orig)
     if part is None:
         if row.get('require_c', False):
             raise MachineError('Python core %s requires `inputs` or a `bodied` hook to compile to C' % record['name'])
@@ -350,6 +275,20 @@ def _compile_python_core(row: dict[str, Any], g=None) -> dict[str, Any]:
     return record
 
 
+def _units_of(raw: dict[str, Any]) -> list[dict[str, Any]]:
+    """A dict's units in order: its `items`, its `cores`, its `engrams`; else the one it is itself."""
+    if not ('items' in raw or 'cores' in raw or 'engrams' in raw):
+        return [dict(raw, type=raw.get('type') or ('engram' if 'slot' in raw else 'core'))]
+    out: list[dict[str, Any]] = []
+    for item in raw.get('items', ()):
+        out.extend(normalize_specs(item))
+    for core in raw.get('cores', ()):
+        out.extend(normalize_specs(dict(core, type='core')))
+    for eng in raw.get('engrams', ()):
+        out.append({'type': 'engram', 'engram': eng} if isinstance(eng, Engram) else dict(eng, type='engram'))
+    return out
+
+
 def normalize_specs(source: Any) -> list[dict[str, Any]]:
     """Normalize a JSON file path, JSON string, dict, or list into ordered unit spec dicts."""
     if isinstance(source, str):
@@ -364,17 +303,7 @@ def normalize_specs(source: Any) -> list[dict[str, Any]]:
     if isinstance(raw, Engram):
         return [{'type': 'engram', 'engram': raw}]
     if isinstance(raw, dict):
-        if 'items' in raw or 'cores' in raw or 'engrams' in raw:
-            out: list[dict[str, Any]] = []
-            for item in raw.get('items', ()):
-                out.extend(normalize_specs(item))
-            for core in raw.get('cores', ()):
-                out.extend(normalize_specs(dict(core, type='core')))
-            for eng in raw.get('engrams', ()):
-                out.append({'type': 'engram', 'engram': eng} if isinstance(eng, Engram) else dict(eng, type='engram'))
-            return out
-        utype = raw.get('type') or ('engram' if 'slot' in raw else 'core')
-        return [dict(raw, type=utype)]
+        return _units_of(raw)
     if isinstance(raw, (list, tuple)):
         out = []
         for item in raw:
@@ -419,6 +348,26 @@ def compile_batch(specs: Any, g=None) -> list[dict[str, Any]]:
     return [compile_unit(item, g=g) for item in normalize_specs(specs)]
 
 
+def _check_scalar(want, got, label: str):
+    """`got` a scalar as `want` is, finite where it is; refused by name where it is not."""
+    import numpy as np
+    if not isinstance(got, (float, int, np.floating, np.integer)):
+        raise MachineError('%s: expected scalar return, got %s' % (label, type(got).__name__))
+    if math.isfinite(float(want)) and not math.isfinite(float(got)):
+        raise MachineError('%s: non-finite scalar output %r' % (label, got))
+
+
+def _check_array(want, got, label: str):
+    """`got` an array of `want`'s shape, finite wherever it is; refused by name where it is not."""
+    import numpy as np
+    if not isinstance(got, np.ndarray) or got.shape != want.shape:
+        raise MachineError('%s: expected ndarray%s, got %s' % (
+            label, want.shape, getattr(got, 'shape', type(got).__name__)))
+    bad = ~np.isfinite(got) & np.isfinite(want)
+    if np.any(bad):
+        raise MachineError('%s: output array contains %d non-finite entries' % (label, int(np.sum(bad))))
+
+
 def _check_finite_match(want, got, label: str):
     """Verify `got` matches `want` in type/shape and contains no newly introduced NaN/Inf values."""
     import numpy as np
@@ -427,19 +376,9 @@ def _check_finite_match(want, got, label: str):
             raise MachineError('%s: expected None return, got %s' % (label, type(got).__name__))
         return
     if isinstance(want, (float, int, np.floating, np.integer)):
-        if not isinstance(got, (float, int, np.floating, np.integer)):
-            raise MachineError('%s: expected scalar return, got %s' % (label, type(got).__name__))
-        if math.isfinite(float(want)) and not math.isfinite(float(got)):
-            raise MachineError('%s: non-finite scalar output %r' % (label, got))
-        return
+        return _check_scalar(want, got, label)
     if isinstance(want, np.ndarray):
-        if not isinstance(got, np.ndarray) or got.shape != want.shape:
-            raise MachineError('%s: expected ndarray%s, got %s' % (
-                label, want.shape, getattr(got, 'shape', type(got).__name__)))
-        bad = ~np.isfinite(got) & np.isfinite(want)
-        if np.any(bad):
-            raise MachineError('%s: output array contains %d non-finite entries' % (label, int(np.sum(bad))))
-        return
+        return _check_array(want, got, label)
     if isinstance(want, tuple):
         if not isinstance(got, tuple) or len(got) != len(want):
             raise MachineError('%s: expected %d-tuple return' % (label, len(want)))

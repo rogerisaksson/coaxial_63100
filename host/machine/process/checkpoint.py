@@ -10,12 +10,14 @@ simulation ticks match an uninterrupted trajectory bit for bit.
 """
 import copy
 import ctypes
+from typing import Any
 
 from machine.errors import MachineError
 from machine.process.checkpoint_world import (
     capture_world as _capture_world,
     copy_val as _copy_val,
     restore_inplace_dict as _restore_inplace_dict,
+    restore_value as _restore_value,
     restore_world as _restore_world,
 )
 
@@ -51,73 +53,71 @@ def _static_g():
     return _STATIC_CACHE
 
 
+def _captured_played(bank, played):
+    """('slot', its name) where `played` is one of `bank`'s moves, ('dict', its copy) where it is the session's own, (None,
+    None) for none."""
+    if not isinstance(played, dict):
+        return None, None
+    matched = next((k for k, sl in (bank or {}).get('moves', {}).items() if sl is played), None)
+    return ('slot', matched) if matched is not None else ('dict', _copy_val(played, 'played'))
+
+
 def _capture_bank(g):
     """Capture `g['bank']` move slot bindings, active engrams/cores, hooks, and `g['played']`."""
     from tools.cores import motion as c_motion
     bank = g.get('bank')
-    played = g.get('played')
-    played_kind, played_val = None, None
-    if isinstance(played, dict):
-        matched = next((k for k, sl in (bank or {}).get('moves', {}).items() if sl is played), None)
-        if matched is not None:
-            played_kind, played_val = 'slot', matched
-        else:
-            played_kind, played_val = 'dict', _copy_val(played, 'played')
-    slots = {}
-    if bank is not None:
-        for k, sl in bank['moves'].items():
-            slots[k] = {
-                'ref': sl,
-                'arrays': {a: sl[a].copy() for a in _SLOT_ARRAYS},
-                'scalars': {a: sl[a] for a in _SLOT_SCALARS},
-                'gains': None if sl['gains'] is None else sl['gains'].copy(),
-            }
-    return {
-        'slots': slots,
-        'handover': _copy_val(bank['handover'], 'bank.handover') if bank is not None else None,
-        'programs': _copy_val(bank.get('programs', {}), 'bank.programs') if bank is not None else {},
-        'active': dict(bank.get('active', {})) if bank is not None else {},
-        'stock': dict(bank.get('stock', {})) if bank is not None else {},
-        'active_cores': dict(bank.get('active_cores', {})) if bank is not None else {},
-        'stock_cores': dict(bank.get('stock_cores', {})) if bank is not None else {},
+    kept: dict[str, Any] = {
+        'slots': {}, 'handover': None, 'programs': {}, 'active': {}, 'stock': {}, 'active_cores': {}, 'stock_cores': {},
         'hooks': {h: g[h] for h in c_motion.HOOKS if h in g},
-        'played': (played_kind, played_val),
+        'played': _captured_played(bank, g.get('played')),
     }
+    if bank is None:
+        return kept
+    kept['slots'] = {k: {
+        'ref': sl,
+        'arrays': {a: sl[a].copy() for a in _SLOT_ARRAYS},
+        'scalars': {a: sl[a] for a in _SLOT_SCALARS},
+        'gains': None if sl['gains'] is None else sl['gains'].copy(),
+    } for k, sl in bank['moves'].items()}
+    kept.update({k: dict(bank.get(k, {})) for k in ('active', 'stock', 'active_cores', 'stock_cores')},
+                handover=_copy_val(bank['handover'], 'bank.handover'),
+                programs=_copy_val(bank.get('programs', {}), 'bank.programs'))
+    return kept
+
+
+def _restore_slots(bank, slots):
+    """`bank`'s moves as `slots` (`_capture_bank`) kept them, each slot's own buffers written in place."""
+    import numpy as np
+    bank['moves'].clear()
+    for k, saved in slots.items():
+        sl = saved['ref']
+        bank['moves'][k] = sl
+        for a, arr in saved['arrays'].items():
+            np.copyto(sl[a], arr)
+        for a, val in saved['scalars'].items():
+            sl[a] = val
+        if saved['gains'] is None:
+            sl['gains'] = None
+        elif sl['gains'] is not None and sl['gains'].shape == saved['gains'].shape:
+            np.copyto(sl['gains'], saved['gains'])
+        else:
+            sl['gains'] = saved['gains'].copy()
 
 
 def _restore_bank(g, snap):
     """Restore `g['bank']` slot bindings, active engram/core metadata, hooks, and `g['played']`."""
-    import numpy as np
     from machine.senses import edge
     for h, fn in snap.get('hooks', {}).items():
         g[h] = fn
     bank = g.get('bank')
     if bank is not None:
-        bank['moves'].clear()
-        for k, saved in snap['slots'].items():
-            sl = saved['ref']
-            bank['moves'][k] = sl
-            for a, arr in saved['arrays'].items():
-                np.copyto(sl[a], arr)
-            for a, val in saved['scalars'].items():
-                sl[a] = val
-            if saved['gains'] is None:
-                sl['gains'] = None
-            elif sl['gains'] is not None and sl['gains'].shape == saved['gains'].shape:
-                np.copyto(sl['gains'], saved['gains'])
-            else:
-                sl['gains'] = saved['gains'].copy()
+        _restore_slots(bank, snap['slots'])
         bank['handover'] = _copy_val(snap['handover'], 'bank.handover')
         if 'programs' in bank or snap['programs']:
             bank['programs'] = _copy_val(snap['programs'], 'bank.programs')
-        if 'active' in bank or snap['active']:
-            bank['active'] = dict(snap['active'])
-        if 'stock' in bank or snap['stock']:
-            bank['stock'] = dict(snap['stock'])
-        if 'active_cores' in bank or snap.get('active_cores'):
-            bank['active_cores'] = dict(snap.get('active_cores', {}))
-        if 'stock_cores' in bank or snap.get('stock_cores'):
-            bank['stock_cores'] = dict(snap.get('stock_cores', {}))
+        for k in ('active', 'stock', 'active_cores', 'stock_cores'):
+            if k in bank or snap.get(k):
+                bank[k] = dict(snap.get(k, {}))
     pk, pv = snap['played']
     if pk == 'slot' and bank is not None:
         g['played'] = bank['moves'][pv]
@@ -202,6 +202,14 @@ def _restore_body(body, saved):
         body.load = saved['load'].copy()
 
 
+def _looked(g):
+    """(the robot's vision, waited for where it is apart, the registry its look holds)."""
+    vis = g['vision']
+    if getattr(vis, 'apart', False) and vis.pending:
+        vis.join()
+    return vis, vis.slots(g) if (getattr(vis, 'apart', False) and not ('rows' in g['registry'])) else g['registry']
+
+
 def _capture_g(g):
     """Capture mutable `g` arrays, C structs (`observer`, `bus`, `heat`, `tick`, `solves`), and scalars."""
     import numpy as np
@@ -216,10 +224,7 @@ def _capture_g(g):
     heat_arrays = {k: getattr(heat, k).copy() for k in (
         't', 'sq', 'ticks', 'krpm', 'limb_rad_s', 'derate', 'gates', 'trips', 'shorted',
         'spent', 'worst', 'die', 'cap', 'cap_at', '_peak')}
-    vis = g['vision']
-    if getattr(vis, 'apart', False) and vis.pending:
-        vis.join()
-    reg = vis.slots(g) if (getattr(vis, 'apart', False) and not ('rows' in g['registry'])) else g['registry']
+    vis, reg = _looked(g)
     drives_kept = {k: v.copy() for k, v in g['drives'][1].items() if isinstance(v, np.ndarray)}
     dynamic = {k: _copy_val(v, 'g.%s' % k) for k, v in g.items() if k not in static_g}
     return {
@@ -246,6 +251,24 @@ def _capture_g(g):
     }
 
 
+def _restore_registry(g, snap):
+    """The robot's registry as `snap` kept it, waited for and told to its vision where that is apart."""
+    import numpy as np
+    vis, reg = g['vision'], g['registry']
+    apart = getattr(vis, 'apart', False)
+    if apart and vis.pending:
+        vis.join()
+    if apart and not ('rows' in reg):
+        from machine.eyes import registry
+        reg = registry.laid()
+    for k, arr in snap['reg_rows'].items():
+        np.copyto(reg['rows'][k], arr)
+    reg['kinds'][:] = snap['reg_kinds']
+    reg['classed'] = copy.deepcopy(snap['reg_classed'])
+    if apart:
+        vis.reset_slots(g, reg)
+
+
 def _restore_g(g, snap):
     """Restore mutable `g` state bit for bit without reallocating C-pinned buffers."""
     import numpy as np
@@ -266,28 +289,11 @@ def _restore_g(g, snap):
     for k, arr in snap['heat_arrays'].items():
         np.copyto(getattr(heat, k), arr)
     heat._h.at, heat.envelope = snap['heat_scalars']
-    vis = g['vision']
-    if getattr(vis, 'apart', False) and vis.pending:
-        vis.join()
-    reg = g['registry']
-    if getattr(vis, 'apart', False) and not ('rows' in reg):
-        from machine.eyes import registry
-        fresh_reg = registry.laid()
-        for k, arr in snap['reg_rows'].items():
-            np.copyto(fresh_reg['rows'][k], arr)
-        fresh_reg['kinds'][:] = snap['reg_kinds']
-        fresh_reg['classed'] = copy.deepcopy(snap['reg_classed'])
-        vis.reset_slots(g, fresh_reg)
-    else:
-        for k, arr in snap['reg_rows'].items():
-            np.copyto(reg['rows'][k], arr)
-        reg['kinds'][:] = snap['reg_kinds']
-        reg['classed'] = copy.deepcopy(snap['reg_classed'])
-        if getattr(vis, 'apart', False):
-            vis.reset_slots(g, reg)
+    _restore_registry(g, snap)
     _restore_inplace_dict(g['drives'][1], snap['drives_kept'])
     _restore_chain(g, snap['chain'])
     _restore_body(g['body'], snap['body'])
+    vis = g['vision']
     vis.pending, vis._things = snap['vision'][0], _copy_val(snap['vision'][1], 'vision._things')
     vis._boxed.clear()
     g['gym'] = list(snap['gym'])
@@ -300,18 +306,7 @@ def _restore_g(g, snap):
         if k not in static_g and k not in saved:
             del g[k]
     for k, src in saved.items():
-        if (k in inplace and k in g and isinstance(g[k], np.ndarray)
-                and isinstance(src, np.ndarray) and g[k].shape == src.shape and g[k].dtype == src.dtype):
-            np.copyto(g[k], src)
-        elif k in g and isinstance(g[k], dict) and isinstance(src, dict):
-            _restore_inplace_dict(g[k], src)
-        elif k in g and isinstance(g[k], set) and isinstance(src, set):
-            g[k].clear()
-            g[k].update(_copy_val(src, 'g.%s' % k))
-        elif k in g and isinstance(g[k], list) and isinstance(src, list) and getattr(src, 'arrays', None) is None:
-            g[k][:] = _copy_val(src, 'g.%s' % k)
-        else:
-            g[k] = _copy_val(src, 'g.%s' % k)
+        _restore_value(g, k, src, 'g.%s' % k, k in inplace)
 
 
 def capture(s, allow_apart=False):

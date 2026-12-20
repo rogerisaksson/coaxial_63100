@@ -196,9 +196,28 @@ def ramp_entry_gains(g, world, p):
         p['enter_t0'] = None
 
 
+def _held_anew(g, p):
+    """A move `p` that held the robot standing, over: the robot's law's heading and its support's frame where the robot faces
+    now, its stride begun afresh where the move had its legs."""
+    import numpy as np
+    from machine import libm
+    from machine.law import modal
+    w, x, jj, k = (float(v) for v in g['y'][modal.QUAT][:4])
+    if 1.0 - 2.0 * (x * x + k * k) > 0.5:
+        yaw = libm.arctan2(2.0 * (w * jj + x * k), 1.0 - 2.0 * (x * x + jj * jj))
+        sh, ch = libm.sin(yaw), libm.cos(yaw)
+        g['heading'] = g['target_heading'] = yaw
+        g['has_heading'] = 0.0
+        g['fr'][modal.HEADING], g['fr'][modal.PLANTED] = yaw, 0.0
+        g['fr'][modal.ROT] = np.array([sh, 0.0, ch, ch, 0.0, -sh, 0.0, 1.0, 0.0])
+    if 'a' in g and 'legs' not in p.get('keep', ''):
+        a = g['a']
+        a[modal.SWINGS], a[modal.BEGUN], a[modal.LEAD] = 0.0, 0.0, 0.0
+        a[modal.NEED], a[modal.STRODE], a[modal.STRIDES] = 0.0, 0.0, 0.0
+
+
 def release(g):
     """Hand authority back from active program `g['played']` to the WBC law without velocity/ESO jerk."""
-    import numpy as np
     raw = g.get('played')
     if raw is None and not g.get('programs'):
         g['played'], g['programs'] = None, {}
@@ -222,20 +241,7 @@ def release(g):
         from machine.law import supervisor
         supervisor.reset(g['bus'])
     if p.get('holds') and 'y' in g and 'fr' in g:
-        from machine import libm
-        from machine.law import modal
-        w, x, jj, k = (float(v) for v in g['y'][modal.QUAT][:4])
-        if 1.0 - 2.0 * (x * x + k * k) > 0.5:
-            yaw = libm.arctan2(2.0 * (w * jj + x * k), 1.0 - 2.0 * (x * x + jj * jj))
-            sh, ch = libm.sin(yaw), libm.cos(yaw)
-            g['heading'] = g['target_heading'] = yaw
-            g['has_heading'] = 0.0
-            g['fr'][modal.HEADING], g['fr'][modal.PLANTED] = yaw, 0.0
-            g['fr'][modal.ROT] = np.array([sh, 0.0, ch, ch, 0.0, -sh, 0.0, 1.0, 0.0])
-        if 'a' in g and 'legs' not in p.get('keep', ''):
-            a = g['a']
-            a[modal.SWINGS], a[modal.BEGUN], a[modal.LEAD] = 0.0, 0.0, 0.0
-            a[modal.NEED], a[modal.STRODE], a[modal.STRIDES] = 0.0, 0.0, 0.0
+        _held_anew(g, p)
     if kept is not None:
         world.gains[:] = kept
     bank = g.get('bank')

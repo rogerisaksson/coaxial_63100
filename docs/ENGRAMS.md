@@ -35,9 +35,10 @@ task, stunt, description, spec) is one of three kinds:
   cores (to C through `bodied` where the target is known) and JSON/Lisp
   engrams, and dry-runs each for shape and finiteness before a swap.
 - `host/machine/process/hotswap.py`: live swap and unload of cores and
-  engrams, named states saved and reloaded (`save_state`, `reload_state`,
-  `place_robot`: where, yaw, qpos, zero velocity), parallel candidate
-  iteration (`iterate`), and the commands an attached session takes over TCP.
+  engrams, named states saved and reloaded (`save_state`, `reload_state`; the
+  robot set down by `set_down.place_robot`: where, yaw, qpos, zero velocity),
+  parallel candidate iteration (`iterate`), and the commands an attached
+  session takes over TCP.
 - `host/tools/sim/hotswap.py`: the CLI - offline compile; swap, unload, save
   and reload on a live HUMANOID page (`--attach PORT`, the page's `--telemetry
   PORT`); iteration from a state.

@@ -6,6 +6,17 @@ from machine.world import loose, steps
 _IMMUTABLE = (type(None), bool, int, float, str, bytes, frozenset, slice, range, complex)
 
 
+def _copy_list(val, path: str) -> Any:
+    """A list's clone, a look's (`registry.Things`) with the arrays beside it."""
+    copied = [copy_val(v, '%s[%d]' % (path, i)) for i, v in enumerate(val)]
+    arrays = getattr(val, 'arrays', None)
+    if arrays is None:
+        return copied
+    out: Any = type(val)(copied)
+    out.arrays = tuple(a.copy() for a in arrays)
+    return out
+
+
 def copy_val(val: Any, path: str = 'val') -> Any:
     """Clone mutable values strictly; reject unknown opaque stateful objects instead of leaking them."""
     import numpy as np
@@ -18,40 +29,39 @@ def copy_val(val: Any, path: str = 'val') -> Any:
     if isinstance(val, set):
         return {copy_val(v, '%s{}' % path) for v in val}
     if isinstance(val, list):
-        copied = [copy_val(v, '%s[%d]' % (path, i)) for i, v in enumerate(val)]
-        arrays = getattr(val, 'arrays', None)
-        if arrays is not None:
-            out: Any = type(val)(copied)
-            out.arrays = tuple(a.copy() for a in arrays)
-            return out
-        return copied
+        return _copy_list(val, path)
     if isinstance(val, tuple):
         items = tuple(copy_val(v, '%s[%d]' % (path, i)) for i, v in enumerate(val))
         return type(val)(*items) if hasattr(val, '_fields') else items
     raise TypeError('checkpoint cannot snapshot mutable %s at %s' % (type(val).__name__, path))
 
 
+def restore_value(dst, k, src, path: str, inplace=True):
+    """`dst[k]` as the snapshot's `src`: in place where it is there of the same kind - an array where `inplace` and of its
+    shape -, else a copy of `src`."""
+    import numpy as np
+    held = dst.get(k)
+    if (inplace and isinstance(held, np.ndarray) and isinstance(src, np.ndarray)
+            and held.shape == src.shape and held.dtype == src.dtype):
+        np.copyto(held, src)
+    elif isinstance(held, dict) and isinstance(src, dict):
+        restore_inplace_dict(held, src)
+    elif isinstance(held, set) and isinstance(src, set):
+        held.clear()
+        held.update(copy_val(src, path))
+    elif isinstance(held, list) and isinstance(src, list) and getattr(src, 'arrays', None) is None:
+        held[:] = copy_val(src, path)
+    else:
+        dst[k] = copy_val(src, path)
+
+
 def restore_inplace_dict(dst, saved):
     """Restore NumPy arrays in `dst` in place when shapes match, otherwise copy new values."""
-    import numpy as np
     for k in list(dst):
         if k not in saved:
             del dst[k]
     for k, src in saved.items():
-        if k in dst and isinstance(dst[k], np.ndarray) and isinstance(src, np.ndarray):
-            if dst[k].shape == src.shape and dst[k].dtype == src.dtype:
-                np.copyto(dst[k], src)
-            else:
-                dst[k] = src.copy()
-        elif k in dst and isinstance(dst[k], dict) and isinstance(src, dict):
-            restore_inplace_dict(dst[k], src)
-        elif k in dst and isinstance(dst[k], set) and isinstance(src, set):
-            dst[k].clear()
-            dst[k].update(copy_val(src, str(k)))
-        elif k in dst and isinstance(dst[k], list) and isinstance(src, list) and getattr(src, 'arrays', None) is None:
-            dst[k][:] = copy_val(src, str(k))
-        else:
-            dst[k] = copy_val(src, str(k))
+        restore_value(dst, k, src, str(k))
 
 
 def capture_world(world):

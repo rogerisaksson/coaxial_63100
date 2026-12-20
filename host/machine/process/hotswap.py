@@ -2,14 +2,12 @@
 from concurrent.futures import ProcessPoolExecutor
 import copy
 import json
-import math
 import os
 import pickle
 import socket
 import time
 from typing import Any
 
-from machine import libm
 from machine.errors import MachineError
 from machine.process import checkpoint, engrams
 from machine.process.engram_catalog import Engram
@@ -17,6 +15,7 @@ from machine.process.hotswap_cores import (
     CORE_CACHE, ensure_core_bank, validate_and_swap_core,
     compile_batch, compile_unit, normalize_specs,
 )
+from machine.process.set_down import place_robot
 from machine.rig import links
 
 _MP_STATE: dict[str, Any] = {}
@@ -198,130 +197,6 @@ def list_states(s) -> list[str]:
     return sorted((s.get('_checkpoints') or {}).keys())
 
 
-def quat_mul(a, b):
-    """Hamilton product of `(w, x, y, z)` unit quaternions."""
-    import numpy as np
-    aw, ax, ay, az = float(a[0]), float(a[1]), float(a[2]), float(a[3])
-    bw, bx, by, bz = float(b[0]), float(b[1]), float(b[2]), float(b[3])
-    return np.array([
-        aw * bw - ax * bx - ay * by - az * bz,
-        aw * bx + ax * bw + ay * bz - az * by,
-        aw * by - ax * bz + ay * bw + az * bx,
-        aw * bz + ax * by - ay * bx + az * bw,
-    ], dtype=float)
-
-
-def place_robot(s, *, where=None, yaw: float | None = None, yaw_deg: float | None = None,
-                quat=None, qpos=None, qvel=None, degrees: bool = True, zero_vel: bool = False):
-    """Reposition and/or re-pose the robot in MuJoCo while keeping sensors, EKF, and drives synced."""
-    import numpy as np
-    from machine.body.figure import JOINTS
-    from machine.law import modal
-    from machine.process.sensed import sensed as proc_sensed
-    from machine.senses import edge, inekf
-    from machine.world import steps
-    g, world = s['g'], s['g']['world']
-    mj, m, d, body = world._mj, world.model, world.data, g['body']
-    steps.behind(world)
-    p0 = d.qpos[0:3].copy()
-    h0 = float(g['heading'])
-    if yaw is None and yaw_deg is not None:
-        yaw = math.radians(float(yaw_deg))
-    dp = np.zeros(3)
-    if where is not None:
-        wv = [float(x) for x in where]
-        new_p = np.array([wv[0], float(p0[1]), wv[1]], float) if len(wv) == 2 else np.array(wv[:3], float)
-        dp = new_p - p0
-        d.qpos[0:3] = new_p
-    dyaw = 0.0
-    if quat is not None:
-        qv = np.asarray(quat, dtype=float)
-        qv = qv / max(1e-12, float(np.linalg.norm(qv)))
-        d.qpos[3:7] = qv
-        qw, qx, qy, qz = qv
-        dyaw = libm.arctan2(2.0 * (qw * qy + qx * qz), 1.0 - 2.0 * (qx * qx + qy * qy)) - h0
-    elif yaw is not None:
-        dyaw = float(yaw) - h0
-        qy = np.array([libm.cos(0.5 * dyaw), 0.0, libm.sin(0.5 * dyaw), 0.0])
-        q_new = quat_mul(qy, d.qpos[3:7])
-        d.qpos[3:7] = q_new / max(1e-12, float(np.linalg.norm(q_new)))
-        if abs(dyaw) > 1e-12:
-            cd, sd = libm.cos(dyaw), libm.sin(dyaw)
-            vx, vy, vz = float(d.qvel[0]), float(d.qvel[1]), float(d.qvel[2])
-            d.qvel[0], d.qvel[1], d.qvel[2] = vx * cd + vz * sd, vy, -vx * sd + vz * cd
-    if zero_vel:
-        d.qvel[:] = 0.0
-        if d.qacc_warmstart.size:
-            d.qacc_warmstart[:] = 0.0
-    if qpos is not None:
-        if isinstance(qpos, dict):
-            for jname, val in qpos.items():
-                j_idx = JOINTS.index(str(jname))
-                d.qpos[world.qadr[j_idx]] = math.radians(float(val)) if degrees else float(val)
-        else:
-            arr = np.asarray(qpos, dtype=float)
-            d.qpos[:len(arr)] = arr
-            if quat is None and yaw is None and len(arr) >= 7:
-                qn = float(np.linalg.norm(d.qpos[3:7]))
-                if qn > 1e-12:
-                    d.qpos[3:7] /= qn
-                qw, qx, qy, qz = (float(x) for x in d.qpos[3:7])
-                dyaw = libm.arctan2(2.0 * (qw * qy + qx * qz), 1.0 - 2.0 * (qx * qx + qy * qy)) - h0
-    if qvel is not None:
-        if isinstance(qvel, dict):
-            for jname, val in qvel.items():
-                j_idx = JOINTS.index(str(jname))
-                d.qvel[world.vadr[j_idx]] = math.radians(float(val)) if degrees else float(val)
-        else:
-            arr = np.asarray(qvel, dtype=float)
-            d.qvel[:len(arr)] = arr
-    mj.mj_forward(m, d)
-    if qpos is not None or zero_vel:
-        q_all = d.qpos[world.qadr]
-        q_drv = q_all[g['joints']]
-        world.was[:] = q_all
-        world.target[g['joints']] = q_drv
-        g['ref_q'][:] = q_drv
-        g['eso'][0][:] = q_drv
-        if zero_vel:
-            g['ref_v'][:] = 0.0
-            g['eso'][1:] = 0.0
-        played = g.get('played')
-        if isinstance(played, dict) and 'pose' in played:
-            played['pose'][:] = np.degrees(q_all)
-            if qpos is not None:
-                played['cmd'][:] = played['pose']
-                played['target'][:] = np.radians(played['cmd'][played['joints']])
-    edge.read(world, g['sense'])
-    edge.contacted(world, g['sense'])
-    g['est']['pos'][:] = d.qpos[0:3]
-    if zero_vel:
-        g['est']['vel'][:] = 0.0
-    elif qvel is not None and not isinstance(qvel, dict) and len(qvel) >= 3:
-        g['est']['vel'][:] = d.qvel[0:3]
-    elif abs(dyaw) > 1e-12:
-        cd, sd = libm.cos(dyaw), libm.sin(dyaw)
-        ev = g['est']['vel']
-        ev[0], ev[2] = float(ev[0]) * cd + float(ev[2]) * sd, -float(ev[0]) * sd + float(ev[2]) * cd
-    from machine.process import sprung
-    g['inekf'] = inekf.laid(d.qpos[0:3], d.qpos[3:7])
-    g['beat'] = sprung._beat().laid(g)
-    hd = h0 + dyaw
-    sh, ch = libm.sin(hd), libm.cos(hd)
-    g['heading'] = hd
-    if g.get('has_heading', 0.0):
-        g['target_heading'] = float(g.get('target_heading', 0.0)) + dyaw
-    g['fr'][modal.HEADING] = hd
-    g['fr'][modal.ROT] = np.array([sh, 0.0, ch, ch, 0.0, -sh, 0.0, 1.0, 0.0])
-    g['s'] = proc_sensed(body, g['est'], g['sense'], g['limbs'])
-    modal.sensed(g['s'], g['loads'], g['y'])
-    g['y'][modal.CELLS] = g['sense'][edge.CELLS]
-    if np.any(dp != 0.0) or abs(dyaw) > 1e-12 or qpos is not None:
-        g['fr'][modal.FLOOR_AT] = g['y'][modal.SOLE].reshape(2, 3)[:, [0, 2]].mean(axis=0)
-    s['fallen_at'], s['shutdown'], s['refused'] = None, None, None
-    s['worn'].emptied()
-
-
 def reload_state(s, name: str | None = 'default', *, snap=None, path: str | None = None,
                  scenario: str | None = None, where=None, yaw: float | None = None,
                  yaw_deg: float | None = None, quat=None, qpos=None, qvel=None,
@@ -423,6 +298,20 @@ def _mp_eval(task):
         return {'index': idx, 'ok': False, 'error': str(exc)}
 
 
+def _iterated(candidates, s, checkpoint_name, path, steps, reload_kw) -> list[dict[str, Any]]:
+    """`iterate` one after another on the session `s`, which is left as its checkpoint has it."""
+    out = []
+    for idx, cand in enumerate(candidates):
+        try:
+            r = _eval_on_session(s, cand, steps, dict(reload_kw, name=checkpoint_name, path=path))
+            r['index'] = idx
+            out.append(r)
+        except Exception as exc:
+            out.append({'index': idx, 'ok': False, 'error': str(exc)})
+    reload_state(s, name=checkpoint_name, path=path)
+    return out
+
+
 def iterate(candidates: list[Any], *, s=None, checkpoint_name: str = 'default',
             path: str | None = None, steps: int = DEFAULT_STEPS, jobs: int = 0, **reload_kw) -> list[dict[str, Any]]:
     """Evaluate multiple LLM core/engram candidates from one MuJoCo state in-memory or in parallel."""
@@ -431,16 +320,7 @@ def iterate(candidates: list[Any], *, s=None, checkpoint_name: str = 'default',
                   g=None if s is None else s['g'])
     workers = census.physical_cores() if jobs == 0 else max(1, int(jobs))
     if workers == 1 and s is not None:
-        out = []
-        for idx, cand in enumerate(candidates):
-            try:
-                r = _eval_on_session(s, cand, steps, dict(reload_kw, name=checkpoint_name, path=path))
-                r['index'] = idx
-                out.append(r)
-            except Exception as exc:
-                out.append({'index': idx, 'ok': False, 'error': str(exc)})
-        reload_state(s, name=checkpoint_name, path=path)
-        return out
+        return _iterated(candidates, s, checkpoint_name, path, steps, reload_kw)
     if path is not None:
         with open(path, 'rb') as f:
             packed_bytes = f.read()

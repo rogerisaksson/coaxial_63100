@@ -149,6 +149,19 @@ class Aside:
         if process is not None and process.poll() is None:
             process.kill()
 
+    @staticmethod
+    def _farewell(into):
+        """None down the process's pipe `into`, its word to end, and the pipe closed: one it has closed already is let be."""
+        try:
+            pickle.dump(None, into)
+        except (OSError, ValueError, RuntimeError):
+            pass
+        finally:
+            try:
+                into.close()
+            except (OSError, ValueError, RuntimeError):
+                pass
+
     def _reap(self, wait=1.0, mark_closed=True):
         # A send may hold the lock in a write its process never reads, and the farewell below may stall alike:
         # past `wait` s the process is killed, so neither holds this close for ever.
@@ -165,15 +178,7 @@ class Aside:
                 self.process = self.into = self.out = None
                 self._listening = False
                 if into is not None:
-                    try:
-                        pickle.dump(None, into)
-                    except (OSError, ValueError, RuntimeError):
-                        pass
-                    finally:
-                        try:
-                            into.close()
-                        except (OSError, ValueError, RuntimeError):
-                            pass
+                    self._farewell(into)
         finally:
             late.cancel()
         if not listening and out is not None:

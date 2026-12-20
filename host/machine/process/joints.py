@@ -343,6 +343,74 @@ def paced(beats, start):
     return ((name, max(seconds, need), goals),) + tuple(beats[1:])
 
 
+def _begun(g, world, p):
+    """Program `p` begun this pass: its drives bound at KD's damping, its beats paced and scored from the pose the robot is
+    in, its move laid on it."""
+    import numpy as np
+    p['at'], p['pose'], p['gains'] = g['t'], np.degrees(g['sense'][edge.Q]), world.gains.copy()
+    world.gains[:, 1] = KD
+    p['joints'] = np.array([i for i in g['joints'] if i in p['mine']], np.int32)
+    p['kp'], p['feed'] = np.asarray(KP)[p['joints']], np.zeros(len(p['joints']))
+    p['target'], p['limit'] = np.zeros(len(p['joints'])), np.zeros(len(p['joints']))
+    p['drive'] = edge.bound(world, p['joints'], target=p['target'], feed=p['feed'], kp=p['kp'], limit=p['limit'])
+    if 'beats' in p:
+        p['beats'] = paced(p['beats'], p['pose'])
+        p['length'] = sum(seconds for _beat, seconds, _goals in p['beats'])
+        p['score'] = scored(p['beats'], p['pose'])
+    if 'move' in p:
+        import importlib
+        module = importlib.import_module(p['move'])
+        p['move'] = module.move(p['name'].replace('_', '-')) if hasattr(module, 'move') else module
+        p['state'], p['cmd'], p['last'] = p['move'].laid(p['pose'], g['t']), p['pose'].copy(), g['t']
+        p['sensed'], p['holds'] = getattr(p['move'], 'SENSED', SENSED), getattr(p['move'], 'HOLDS', True)
+        p['pass'] = _played().laid(g, world, p)
+
+
+def _pulled(g):
+    """The rows a move held, the move over, where the first of them waits for a latch: due now, each as much sooner."""
+    import numpy as np
+    from machine.law import latent
+    fut = np.flatnonzero(g['tab'][:, latent.AT] > g['t'])
+    # a move's end is what the rows the move held waited for, a wake's latch then at once whatever the
+    # robot's text tells bears it: pulled only where the robot's soles were told past 0.9 of it, a chair's
+    # rise (0.55 beside the robot's palms) lay 0.34 s more on its scoot's row, the robot's trunk swung back
+    # from 36 deg to 5 and its centre of mass behind its soles' reach as its buttocks left the seat - 5 of
+    # 12 rises a pass apart stood in time, 12 with the latch at once (the frameless base build's 2 and 5)
+    if len(fut) and float(g['tab'][fut[0], latent.LATCH]) > 0.5:
+        pull = max(0.0, float(g['tab'][fut[0], latent.AT]) - (g['t'] + peripherals.bus()['lockstep_s']))
+        g['tab'][fut, latent.AT] -= pull
+        g['labels'] = [(w - pull * (w > g['t']), n) for w, n in g['labels']]
+
+
+def _move_played(g, world, p):
+    """A pass of `p`'s move: what it reads of the robot told it, its command to the robot's boards; ended where it says it is
+    done."""
+    if p.get('warm') and p.get('enter_t0') is not None:
+        _bank().ramp_entry_gains(g, world, p)
+    dt, q = g['t'] - p['last'], p['pass']
+    plan = p.get('_splan')
+    if plan is None or plan[0] != p['sensed']:
+        plan = _sense_plan(p)
+    if q is not None:
+        _fill_senses(g, plan, q[3])
+        done = q[1](q[0], g['t'], dt, q[4])
+    else:
+        import numpy as np
+        senses = [0.0] * len(plan[0])
+        _fill_senses(g, plan, senses)
+        done = p['move'].step(p['state'], p['cmd'], np.degrees(g['sense'][edge.Q]), g['t'], dt, *senses)
+    p['last'] = g['t']
+    if done:
+        if p['holds'] and len(g['tab']):
+            _pulled(g)
+        ended(g)
+        return
+    if p['holds']:
+        _waits().played_back(g, dt)
+    if q is None:
+        _told(g, world, p, p['cmd'])
+
+
 def played(g, world):
     """The program on `g`, if any, this pass (`sprung.passed`, after the robot's law's joints told,
     `tools.cores.beat`): its pose to the robot's boards (`edge.drive`) over the law's; none, the one the robot's
@@ -361,60 +429,9 @@ def played(g, world):
         if p.get('warm'):
             _bank().begin_move(g, world, p)
         else:
-            import numpy as np
-            p['at'], p['pose'], p['gains'] = g['t'], np.degrees(g['sense'][edge.Q]), world.gains.copy()
-            world.gains[:, 1] = KD
-            p['joints'] = np.array([i for i in g['joints'] if i in p['mine']], np.int32)
-            p['kp'], p['feed'] = np.asarray(KP)[p['joints']], np.zeros(len(p['joints']))
-            p['target'], p['limit'] = np.zeros(len(p['joints'])), np.zeros(len(p['joints']))
-            p['drive'] = edge.bound(world, p['joints'], target=p['target'], feed=p['feed'], kp=p['kp'], limit=p['limit'])
-            if 'beats' in p:
-                p['beats'] = paced(p['beats'], p['pose'])
-                p['length'] = sum(seconds for _beat, seconds, _goals in p['beats'])
-                p['score'] = scored(p['beats'], p['pose'])
-            if 'move' in p:
-                import importlib
-                module = importlib.import_module(p['move'])
-                p['move'] = module.move(p['name'].replace('_', '-')) if hasattr(module, 'move') else module
-                p['state'], p['cmd'], p['last'] = p['move'].laid(p['pose'], g['t']), p['pose'].copy(), g['t']
-                p['sensed'], p['holds'] = getattr(p['move'], 'SENSED', SENSED), getattr(p['move'], 'HOLDS', True)
-                p['pass'] = _played().laid(g, world, p)
+            _begun(g, world, p)
     if 'move' in p:
-        if p.get('warm') and p.get('enter_t0') is not None:
-            _bank().ramp_entry_gains(g, world, p)
-        dt, q = g['t'] - p['last'], p['pass']
-        plan = p.get('_splan')
-        if plan is None or plan[0] != p['sensed']:
-            plan = _sense_plan(p)
-        if q is not None:
-            _fill_senses(g, plan, q[3])
-            done = q[1](q[0], g['t'], dt, q[4])
-        else:
-            import numpy as np
-            senses = [0.0] * len(plan[0])
-            _fill_senses(g, plan, senses)
-            done = p['move'].step(p['state'], p['cmd'], np.degrees(g['sense'][edge.Q]), g['t'], dt, *senses)
-        p['last'] = g['t']
-        if done:
-            if p['holds'] and len(g['tab']):
-                import numpy as np
-                from machine.law import latent
-                fut = np.flatnonzero(g['tab'][:, latent.AT] > g['t'])
-                # a move's end is what the rows the move held waited for, a wake's latch then at once whatever the
-                # robot's text tells bears it: pulled only where the robot's soles were told past 0.9 of it, a chair's
-                # rise (0.55 beside the robot's palms) lay 0.34 s more on its scoot's row, the robot's trunk swung back
-                # from 36 deg to 5 and its centre of mass behind its soles' reach as its buttocks left the seat - 5 of
-                # 12 rises a pass apart stood in time, 12 with the latch at once (the frameless base build's 2 and 5)
-                if len(fut) and float(g['tab'][fut[0], latent.LATCH]) > 0.5:
-                    pull = max(0.0, float(g['tab'][fut[0], latent.AT]) - (g['t'] + peripherals.bus()['lockstep_s']))
-                    g['tab'][fut, latent.AT] -= pull
-                    g['labels'] = [(w - pull * (w > g['t']), n) for w, n in g['labels']]
-            ended(g)
-            return
-        if p['holds']:
-            _waits().played_back(g, dt)
-        if q is None:
-            _told(g, world, p, p['cmd'])
+        _move_played(g, world, p)
         return
     if g['t'] - p['at'] >= p['length']:
         ended(g)

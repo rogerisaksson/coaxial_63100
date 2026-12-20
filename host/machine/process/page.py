@@ -65,7 +65,7 @@ def staged(g, fallen_at):
     return 'walk' if going or g['t'] - g.get('lifted', -math.inf) < STEP_S else 'stand'
 
 
-def state(g, torque, power, watts, ratio, fallen_at, says=(), refused=None, headroom=1.0):
+def state(g, torque, power, watts, ratio, fallen_at, says=(), *, refused=None, headroom=1.0):
     """The robot's state as the page hears it: stage, modes, joint torque/power/temp, physical velocity, and
     the robot's law's horizon - its centre of mass, its capture point, its soles,
     which stand (world), its shoulders' range; `ratio` its pace to the wall, `headroom` the

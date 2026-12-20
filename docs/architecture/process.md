@@ -6,6 +6,7 @@ The robot's processes, identification and analyzers, out of
 | Module | Is |
 | --- | --- |
 | process/sprung | the latent loop run: the robot's world read and told through the edge, the law's pass between; the process, paced to the clock: the one thing that moves the robot |
+| process/gym | a gym's entries: each stream and move of a gym's text compiled to the move's wire, said by name (`entries`); the robot's own with the suite's stunts and the clocked gaits |
 | process/worker | the robot's outer loop and session: discrete commands mapped to continuous setpoints, each logged with the epoch and pass, falls recovered; the page's states |
 | process/worker_heard | the worker's commands decoded (`heard`): a say, an entry, a walk, a twist (a key's, an errand's), a charge, a heading, a push, a grip, a floor; a floor's profile told into the robot's map (`told_floor`), a point to come to rest over (`told_rest`) |
 | process/gaits | the robot's gaits as said: a gait entry heard, laid as rows on the table from where the robot is |
@@ -19,13 +20,17 @@ The robot's processes, identification and analyzers, out of
 | process/worn | the windows of the robot's wear beside the loop: each read and filtered, the load laid LAND passes on |
 | process/watch | the robot's telemetry reduced: analyzers firing sparse events on the body's own triggers |
 | process/introspect | the latent, impedance and wrench layers of the robot's loop live, for a debugger or the local model to attach to; the analyzers' events, gates, and hotswap and checkpoint commands served beside the snapshots |
+| process/fields | a module's vectors' fields by the code's own slices and ints (`layout`), and the names a field's entries go by (`counted`) |
 | process/introspect_client | the TCP client of `introspect.attach`: snapshots (`read`), the analyzers' events (`events`), a gate's notices (`gated`), and the reader `python -m machine.process.introspect --attach PORT` runs (`main`) |
 | process/kinematics | the robot's measured modes, way-frame kinematics and drive commands named for introspection |
 | process/checkpoint | a session captured and restored bit for bit (`capture`, `restore`): MuJoCo's data, the law's and the worker's state restored in place, the C delegates still bound; a session run on till a predicate holds (`advance_until`) |
 | process/checkpoint_world | the checkpoint's copies: values cloned, dicts and a `World`'s MuJoCo data restored in place (`copy_val`, `restore_inplace_dict`, `capture_world`, `restore_world`) |
-| process/hotswap | hot-swap and checkpoints on a live session: a core or an engram compiled, dry-run checked and swapped or unloaded (`swap`, `unload`); states saved and reloaded at a pose (`save_state`, `reload_state`, `place_robot`); candidates run from one state across the cores (`iterate`); the commands the page's TCP port hears (`apply_hotswap`, `apply_checkpoint`), sent by `remote` |
-| process/hotswap_cores | a model-written unit compiled and dry-run checked before a swap (`compile_unit`, `compile_batch`): a C11 core built as a shared library (`CompiledCCore`), a Python hook, a Lisp engram; outputs held to the stock's shapes, no new NaN or Inf |
+| process/hotswap | hot-swap and checkpoints on a live session: a core or an engram compiled, dry-run checked and swapped or unloaded (`swap`, `unload`); states saved and reloaded at a pose (`save_state`, `reload_state`); candidates run from one state across the cores (`iterate`); the commands the page's TCP port hears (`apply_hotswap`, `apply_checkpoint`), sent by `remote` |
+| process/set_down | the robot set down elsewhere in the robot's world or in another pose (`place_robot`): MuJoCo's rows laid, the estimate, the filter, the drives' targets and the law's heading told with them |
+| process/hotswap_cores | a model-written unit compiled and dry-run checked before a swap (`compile_unit`, `compile_batch`): a C11 core built as a shared library, a Python hook, a Lisp engram; outputs held to the stock's shapes, no new NaN or Inf |
+| process/c_core | a C11 microkernel called as the Python function the kernel stands for (`CompiledCCore`): the arguments' buffers, values and lengths by their descriptors, what it returns or writes |
 | process/engrams | hot-swappable motor engrams: a sensed move's C tables (`tools.cores.sensed`), a latent wire (`ortho.ROW`) or a beat-paced program compiled (`compile_engram`), swapped into a running session with C0 pose continuity (`swap`) and unloaded back to stock (`unload`); the catalog's suites and a stunt's bundle (`suites`, `stunt_bundle`) |
+| process/engram_handover | a live slot handed over from one engram to another (`handed`): pose, drives' state and phase as they stood, the jumps told |
 | process/engram_catalog | the engrams modeled on the mocap takes (`CATALOG`: an `Engram` a slot, a kind - sensed or wire -, a task and a take each), the candidates by task and slot (`SUITES`), a stunt's default bundle (`STUNT_BUNDLES`) |
 | process/apart | a world stepped in a process apart, paced to the wall and kept to what the page has shown |
 | process/aside | a process beside the robot's loop: a module of the tree served alone, asks pickled down stdin |

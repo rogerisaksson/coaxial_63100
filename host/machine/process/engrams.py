@@ -10,6 +10,7 @@ from typing import Any
 
 from machine.law import gait
 from machine.moves import sensed
+from machine.process import engram_handover
 from machine.process.engram_catalog import CATALOG, STUNT_BUNDLES, SUITES, Engram
 from machine.texts import ortho, takes
 
@@ -320,22 +321,6 @@ def _resolve_wire_entry(g, engram):
     return (engram.slot, wire, names)
 
 
-def _part_rates(move_obj, phase_idx, cmd):
-    """Signed instantaneous slew rates (deg/s) for active non-HELD joints at `phase_idx`."""
-    import numpy as np
-    from machine.moves import anatomy as an, sensed as py_sensed
-    tb = getattr(move_obj, 'tables', None)
-    if tb is None or not (0 <= phase_idx < len(tb.names)):
-        return None
-    x = cmd[py_sensed.JOINT]
-    how = tb.how[phase_idx, py_sensed.PART]
-    goal = an.aimed(how, tb.goal[phase_idx, py_sensed.PART], x)
-    rates = tb.rates[phase_idx, py_sensed.PART]
-    active = (how == an.RATE) | (how == an.LEAST)
-    diff = goal - x
-    return np.where(active & (np.abs(diff) > tb.numbers[-1]), np.sign(diff) * rates, 0.0)
-
-
 def _kept(slot, keep):
     """The joint groups a slot's law keeps: `keep` as said, else as the robot's text binds the move (`bank.bound`) -
     an engram goes into the slot the robot's text plays."""
@@ -371,62 +356,32 @@ def load(g, engram, keep=''):
     return built
 
 
-def _handover_live_slot(g, prev_slot, new_slot):
-    """Perform bumpless C0 handover with phase preservation and genuine discontinuity telemetry."""
-    import numpy as np
-    from machine.moves import sensed as py_sensed
-    from machine.senses import edge
-    start = np.asarray(prev_slot['cmd'], float).copy()
-    prev_state = None if prev_slot.get('state') is None else np.asarray(prev_slot['state'], float).copy()
-    prev_tb = getattr(prev_slot.get('move'), 'tables', None)
-    new_tb = getattr(new_slot.get('move'), 'tables', None)
-    new_slot['pose'][:] = start
-    new_slot['cmd'][:] = start
-    if np.array_equal(prev_slot['joints'], new_slot['joints']):
-        new_slot['target'][:] = prev_slot['target']
-        new_slot['feed'][:] = prev_slot['feed']
-        new_slot['limit'][:] = prev_slot['limit']
+def _told_gym(g, s, gym):
+    """`gym` the robot's gym, on its session `s` too where given, its words told with it."""
+    g['gym'] = gym
+    if s is not None:
+        s['gym'] = list(gym)
+        s['says'] = [s['gym_name']] + [entry[0] for entry in s['gym']]
+
+
+def _swap_wire(g, bk, slot, payload, s):
+    """The gym's entry of `slot` replaced by `payload`, or added where it has none; the stock one kept."""
+    skey = ('wire', slot, '')
+    gym = list(g['gym'])
+    idx = next((i for i, e in enumerate(gym) if e[0] == slot), None)
+    if skey not in bk['stock']:
+        bk['stock'][skey] = (idx is not None, gym[idx] if idx is not None else None)
+    if idx is not None:
+        gym[idx] = payload
     else:
-        new_slot['target'][:] = np.radians(start[new_slot['joints']])
-        new_slot['feed'][:] = 0.0
-        new_slot['limit'][:] = g['clamp'][new_slot['joints']]
-    new_slot['gains'] = None if prev_slot.get('gains') is None else prev_slot['gains'].copy()
-    new_slot['enter_t0'] = prev_slot.get('enter_t0')
-    new_slot['when'] = prev_slot.get('when')
-    new_slot['at'] = prev_slot.get('at')
-    new_slot['last'] = prev_slot.get('last', g['t'])
-    new_slot['state'][:] = new_slot['move'].laid(start, g['t'])
-    phase_before = phase_after = None
-    phase_preserved = False
-    if prev_state is not None and len(prev_state) > py_sensed.WAY and len(new_slot['state']) > py_sensed.WAY:
-        new_slot['state'][py_sensed.WAY] = prev_state[py_sensed.WAY]
-        new_slot['state'][py_sensed.COUNT] = prev_state[py_sensed.COUNT]
-        if prev_tb is not None and new_tb is not None:
-            p_idx = int(prev_state[py_sensed.PHASE])
-            if 0 <= p_idx < len(prev_tb.names):
-                phase_before = prev_tb.names[p_idx]
-                if phase_before in new_tb.names:
-                    n_idx = new_tb.names.index(phase_before)
-                    phase_preserved = True
-                elif p_idx >= prev_tb.done:
-                    n_idx = new_tb.done
-                else:
-                    n_idx = min(new_tb.done - 1, int(round(p_idx * new_tb.done / max(1, prev_tb.done))))
-                new_slot['state'][py_sensed.PHASE] = float(n_idx)
-                phase_after = new_tb.names[n_idx]
-    g['played'] = new_slot
-    cmd_jump = float(np.max(np.abs(new_slot['cmd'] - start)))
-    track_err = float(np.max(np.abs(new_slot['cmd'] - np.degrees(g['sense'][edge.Q]))))
-    rate_jump = 0.0
-    if prev_state is not None and prev_tb is not None and new_tb is not None:
-        r0 = _part_rates(prev_slot['move'], int(prev_state[py_sensed.PHASE]), start)
-        r1 = _part_rates(new_slot['move'], int(new_slot['state'][py_sensed.PHASE]), start)
-        if r0 is not None and r1 is not None:
-            rate_jump = float(np.max(np.abs(r1 - r0)))
-    return {
-        'pose_jump_deg': cmd_jump, 'tracking_err_deg': track_err, 'rate_jump_deg_s': rate_jump,
-        'phase_before': phase_before, 'phase_after': phase_after, 'phase_preserved': phase_preserved,
-    }
+        gym.append(payload)
+    _told_gym(g, s, gym)
+
+
+def _played_in(g, slot, keep):
+    """The move the robot plays, where it is `slot`'s with `keep` kept; else None."""
+    prev = g.get('played')
+    return prev if isinstance(prev, dict) and prev.get('name') == slot and prev.get('keep', '') == keep else None
 
 
 def swap(g, engram, keep='', s=None):
@@ -443,25 +398,13 @@ def swap(g, engram, keep='', s=None):
         skey = ('sensed', engram.slot, str(keep))
         if skey not in bk['stock'] and (engram.slot, str(keep)) in bk['moves']:
             bk['stock'][skey] = bk['moves'][(engram.slot, str(keep))]
-        prev = g.get('played')
+        prev = _played_in(g, engram.slot, str(keep))
         bk['moves'][(engram.slot, str(keep))] = payload
-        if isinstance(prev, dict) and prev.get('name') == engram.slot and prev.get('keep', '') == str(keep):
+        if prev is not None:
             swapped_live = True
-            hv = _handover_live_slot(g, prev, payload)
+            hv = engram_handover.handed(g, prev, payload)
     elif engram.kind == 'wire':
-        skey = ('wire', engram.slot, '')
-        gym = list(g['gym'])
-        idx = next((i for i, e in enumerate(gym) if e[0] == engram.slot), None)
-        if skey not in bk['stock']:
-            bk['stock'][skey] = (idx is not None, gym[idx] if idx is not None else None)
-        if idx is not None:
-            gym[idx] = payload
-        else:
-            gym.append(payload)
-        g['gym'] = gym
-        if s is not None:
-            s['gym'] = list(gym)
-            s['says'] = [s['gym_name']] + [entry[0] for entry in s['gym']]
+        _swap_wire(g, bk, engram.slot, payload, s)
     elif engram.kind == 'program':
         skey = ('program', engram.slot, '')
         if skey not in bk['stock']:
@@ -471,6 +414,18 @@ def swap(g, engram, keep='', s=None):
     from tools.cores import prefetch
     prefetch.refresh(g)
     return {'engram': engram.name, 'slot': engram.slot, 'swapped_live': swapped_live, **hv}
+
+
+def _unswap_wire(g, slot, orig, s):
+    """The gym's entry of `slot` as it stood (`_swap_wire`): (whether it had one, that one)."""
+    had, entry = orig
+    gym = list(g['gym'])
+    idx = next((i for i, e in enumerate(gym) if e[0] == slot), None)
+    if had and idx is not None:
+        gym[idx] = entry
+    elif not had and idx is not None:
+        gym.pop(idx)
+    _told_gym(g, s, gym)
 
 
 def unload(g, slot, keep='', s=None):
@@ -484,22 +439,12 @@ def unload(g, slot, keep='', s=None):
             continue
         orig = bk['stock'].pop(skey)
         if kind == 'sensed':
-            prev = g.get('played')
+            prev = _played_in(g, slot, keep)
             bk['moves'][(slot, keep)] = orig
-            if isinstance(prev, dict) and prev.get('name') == slot and prev.get('keep', '') == keep:
-                _handover_live_slot(g, prev, orig)
+            if prev is not None:
+                engram_handover.handed(g, prev, orig)
         elif kind == 'wire':
-            had, entry = orig
-            gym = list(g['gym'])
-            idx = next((i for i, e in enumerate(gym) if e[0] == slot), None)
-            if had and idx is not None:
-                gym[idx] = entry
-            elif not had and idx is not None:
-                gym.pop(idx)
-            g['gym'] = gym
-            if s is not None:
-                s['gym'] = list(gym)
-                s['says'] = [s['gym_name']] + [e[0] for e in s['gym']]
+            _unswap_wire(g, slot, orig, s)
         elif kind == 'program':
             if orig is None:
                 bk['programs'].pop(slot, None)

@@ -402,7 +402,7 @@ def told(s) -> dict:
     """The robot's state as the page hears it (`sprung.state`), the robot's epoch, its wear and the
     robot's docks foreseen (`peek.told`) beside it, as its last window left it."""
     return dict(sprung.state(s['g'], s['torque'], s['power'], s['watts'], s['ratio'], s['fallen_at'],
-                             s['says'], s['refused'], s['headroom']), epoch=s['epoch'], wear=s['wear_told'],
+                             s['says'], refused=s['refused'], headroom=s['headroom']), epoch=s['epoch'], wear=s['wear_told'],
                 shutdown=s['shutdown'], docks=peek.told(s))
 
 
@@ -495,7 +495,7 @@ _HEARD_SINK = (_noop, _heard_put)
 _TELEMETRY_ATTACH = (_noop, _attach_telemetry)
 
 
-def run(commands, states, shown, heard=None, every=sprung.STACK_EVERY, walks=False, realtime=True, ber=0.0,
+def run(commands, states, shown, heard=None, every=sprung.STACK_EVERY, walks=False, realtime=True, *, ber=0.0,
         tier='in-process'):
     """The worker: stands on the loop, paced (`realtime`) or flat out; commands logged to `heard`,
     state said, led no further than `shown` (`apart.paced`). Vision, planner and wear boot warm
@@ -528,7 +528,7 @@ class Running(apart.Apart):
     def __init__(self, every=sprung.STACK_EVERY, walks=False, realtime=True, shown=math.inf, ber=0.0,
                  tier='in-process'):
         self._heard = apart.CONTEXT.Queue()
-        super().__init__(run, self._heard, every, walks, realtime, ber, tier, states=STATE_QUEUE_CAP,
+        super().__init__(functools.partial(run, ber=ber, tier=tier), self._heard, every, walks, realtime, states=STATE_QUEUE_CAP,
                          kept=(self._heard,), shown=shown)
 
     def send(self, **command):

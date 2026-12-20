@@ -212,12 +212,13 @@ def test_mujoco_pose_reload_disk_checkpoint_and_parallel_iterate(report):
             # Verify array qpos/qvel sync, compiled modal_sensed retention, non-contiguous C writeback,
             # same-name C variants without pruning collision, and set-valued live room checkpoint pack/unpack.
             from machine import libm
+            from machine.process import set_down
             q_rot = g['world'].data.qpos.copy()
             qy = np.array([libm.cos(math.radians(15.0)), 0.0, libm.sin(math.radians(15.0)), 0.0])
-            q_rot[3:7] = hotswap.quat_mul(qy, q_rot[3:7])
+            q_rot[3:7] = set_down.quat_mul(qy, q_rot[3:7])
             qw2, qx2, qy2, qz2 = (float(v) for v in q_rot[3:7])
             want_hd = libm.arctan2(2.0 * (qw2 * qy2 + qx2 * qz2), 1.0 - 2.0 * (qx2 * qx2 + qy2 * qy2))
-            hotswap.place_robot(s, qpos=q_rot, qvel=np.array([0.8, 0.0, -0.3]))
+            set_down.place_robot(s, qpos=q_rot, qvel=np.array([0.8, 0.0, -0.3]))
             c_kept = getattr(g['modal_sensed'], 'why', None) is None
             hd_ok = abs(float(g['heading']) - want_hd) < 1e-6
             vel_ok = float(np.max(np.abs(g['est']['vel'] - np.array([0.8, 0.0, -0.3])))) < 1e-9

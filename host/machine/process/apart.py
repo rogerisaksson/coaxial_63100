@@ -82,6 +82,92 @@ def rate():
     return max(told, key=lambda m: m[3])[:3] if told else None
 
 
+def _heeded(world, commands):
+    """(whether any command was applied to `world`, whether its end was told) of the `commands` waiting: a None, or their
+    pipe at its end."""
+    heard = False
+    try:
+        while True:
+            try:
+                command = commands.get_nowait()
+            except (EOFError, OSError):
+                return heard, True
+            if command is None:
+                return heard, True
+            world.apply(command)
+            heard = True
+    except queue.Empty:
+        return heard, False
+
+
+class _Pace:
+
+    """A world's pace (`paced`): the wall's and its own time it is paced from, and what it has run and spent since it was
+    last said."""
+
+    def __init__(self, world, states, shown, *, lead_s, realtime, say_s, slice_s):
+        self.world, self.states, self.shown = world, states, shown
+        self.lead_s, self.realtime, self.say_s, self.slice_s = lead_s, realtime, say_s, slice_s
+        self.ratio, self.headroom = 1.0, 1.0
+        self.sim0, self.said_at, self.spent, self.ran, self.passes = world.t, 0.0, 0.0, 0.0, 0
+        self.wall0 = self.wall_said = time.perf_counter()
+
+    def anew(self, now):
+        """The pace begun again at wall time `now`: the world's epoch is a new one."""
+        self.wall0 = self.wall_said = now
+        self.sim0, self.said_at, self.spent, self.ran, self.passes = self.world.t, 0.0, 0.0, 0.0, 0
+
+    def due(self, began):
+        """The world's time to run to from wall time `began`: the wall's, a slice on at the most - what it is later than
+        that let go -, no later than the page has shown of it by LEAD_FLOOR of its lead, no further than its lead."""
+        world, slice_s = self.world, self.slice_s
+        if not self.realtime:
+            due = world.t + slice_s
+        else:
+            due = self.sim0 + (began - self.wall0)
+            if due - world.t > slice_s:
+                due = world.t + slice_s
+                self.wall0, self.sim0 = began - slice_s, world.t
+        if self.shown is not None:
+            floor_lead = self.shown.value + LEAD_FLOOR * self.lead_s
+            if self.realtime and world.t < floor_lead and due < floor_lead:
+                due = min(floor_lead, world.t + slice_s)
+                self.wall0, self.sim0 = began, due
+            due = min(due, self.shown.value + self.lead_s)
+        return due
+
+    def run(self, due, began, epoch):
+        """The world stepped to `due`, or till its epoch is past `epoch` or a slice of the wall's time since `began` is spent;
+        said each `say_s` of its time."""
+        world, say_s, clock = self.world, self.say_s, time.perf_counter
+        from_t = step_t0 = world.t
+        while world.t < due - 1e-9 and world.epoch == epoch:
+            t_step = clock()
+            left_out = world.step()
+            self.wall0 += left_out
+            self.wall_said += left_out
+            now_w = clock()
+            self.spent += max(0.0, (now_w - t_step) - left_out)
+            self.ran += world.t - from_t
+            from_t = world.t
+            self.passes += 1
+            if world.epoch == epoch and world.t - self.said_at >= say_s:
+                self.say(now_w)
+            if self.realtime and world.t > step_t0 and now_w - began >= self.slice_s:
+                break
+
+    def say(self, now_w):
+        """The world said at wall time `now_w` with its ratio to the wall and its headroom since it was said last."""
+        wall_dt = now_w - self.wall_said
+        self.headroom = self.ran / self.spent if self.spent > 1e-6 else self.headroom
+        self.ratio = min(1.0, self.ran / wall_dt) if (self.realtime and wall_dt > 1e-6) else self.headroom
+        told = self.world.said(self.ratio, self.headroom)
+        if isinstance(told, dict):
+            told = dict(told, mj=(self.passes / wall_dt if wall_dt > 1e-6 else 0.0, self.ratio, self.headroom))
+        self.wall_said, self.spent, self.ran, self.said_at, self.passes = now_w, 0.0, 0.0, self.world.t, 0
+        put(self.states, told)
+
+
 def paced(world, commands, states, shown=None, lead_s=LEAD_S, realtime=True, say_s=0.0,
           *, rest_s=0.0, slice_s=SLICE_S):
     """`world` stepped until a None command: paced to the clock (`realtime`, or flat out a slice
@@ -95,9 +181,7 @@ def paced(world, commands, states, shown=None, lead_s=LEAD_S, realtime=True, say
     put(states, world.said(None))
     prev_gc = gc_held()
     wake = getattr(world, 'wake', None)
-    wall0 = wall_said = time.perf_counter()
-    sim0, said_at, spent, ran, ratio, headroom = world.t, 0.0, 0.0, 0.0, 1.0, 1.0
-    passes = 0
+    pace = _Pace(world, states, shown, lead_s=lead_s, realtime=realtime, say_s=say_s, slice_s=slice_s)
     parent, turn = multiprocessing.parent_process(), -1
     try:
         while True:
@@ -105,69 +189,25 @@ def paced(world, commands, states, shown=None, lead_s=LEAD_S, realtime=True, say
                 turn = (turn + 1) % PARENT_TURNS
                 if not turn and not parent.is_alive():
                     return
-            epoch, heard = world.epoch, False
-            try:
-                while True:
-                    try:
-                        command = commands.get_nowait()
-                    except (EOFError, OSError):
-                        return
-                    if command is None:
-                        return
-                    world.apply(command)
-                    heard = True
-            except queue.Empty:
-                pass
+            epoch = world.epoch
+            heard, ended = _heeded(world, commands)
+            if ended:
+                return
             if heard and world.epoch == epoch and say_s > 0.0:
                 put(states, world.said(None))
             began = time.perf_counter()
             if world.epoch == epoch:
-                if not realtime:
-                    due = world.t + slice_s
-                else:
-                    due = sim0 + (began - wall0)
-                    if due - world.t > slice_s:
-                        due = world.t + slice_s
-                        wall0, sim0 = began - slice_s, world.t
-                if shown is not None:
-                    floor_lead = shown.value + LEAD_FLOOR * lead_s
-                    if realtime and world.t < floor_lead and due < floor_lead:
-                        due = min(floor_lead, world.t + slice_s)
-                        wall0, sim0 = began, due
-                    due = min(due, shown.value + lead_s)
-                from_t = step_t0 = world.t
-                while world.t < due - 1e-9 and world.epoch == epoch:
-                    t_step = time.perf_counter()
-                    left_out = world.step()
-                    wall0 += left_out
-                    wall_said += left_out
-                    now_w = time.perf_counter()
-                    spent += max(0.0, (now_w - t_step) - left_out)
-                    ran += world.t - from_t
-                    from_t, passes = world.t, passes + 1
-                    if world.epoch == epoch and world.t - said_at >= say_s:
-                        wall_dt = now_w - wall_said
-                        headroom = ran / spent if spent > 1e-6 else headroom
-                        ratio = min(1.0, ran / wall_dt) if (realtime and wall_dt > 1e-6) else headroom
-                        told = world.said(ratio, headroom)
-                        if isinstance(told, dict):
-                            told = dict(told, mj=(passes / wall_dt if wall_dt > 1e-6 else 0.0, ratio, headroom))
-                        wall_said, spent, ran, said_at, passes = now_w, 0.0, 0.0, world.t, 0
-                        put(states, told)
-                    if realtime and world.t > step_t0 and now_w - began >= slice_s:
-                        break
+                pace.run(pace.due(began), began, epoch)
             last_wall = time.perf_counter()
             if world.epoch != epoch:
-                wall0 = wall_said = last_wall
-                sim0, said_at, spent, ran, passes = world.t, 0.0, 0.0, 0.0, 0
+                pace.anew(last_wall)
                 put(states, world.said(None))
                 continue
-            if realtime:
-                rest = rest_s - (last_wall - began)
-                if rest > 0.0:
-                    time.sleep(rest)
-                    if wake is not None:
-                        wake()
+            rest = rest_s - (last_wall - began) if realtime else 0.0
+            if rest > 0.0:
+                time.sleep(rest)
+                if wake is not None:
+                    wake()
     finally:
         gc_let(prev_gc)
 
@@ -254,6 +294,25 @@ class Apart:
     def alive(self):
         return self._process is not None and self._process.is_alive()
 
+    def _drained(self, proc, wait, heard):
+        """The world's queues read while `proc` ends, `wait` s at the most, again from each state `heard` says is its closing's."""
+        until = time.monotonic() + wait
+        while proc.is_alive() and time.monotonic() < until:
+            for each in (self._states,) + self._kept:
+                try:
+                    state = each.get_nowait()
+                except (queue.Empty, EOFError, OSError, ValueError):
+                    continue
+                if heard is not None and heard(state):
+                    until = time.monotonic() + wait
+            proc.join(timeout=DRAIN_S)
+        # Ended of itself, its queue's feeder flushed whole: its last steps said, none half written.
+        while heard is not None and not proc.is_alive() and proc.exitcode == 0:
+            try:
+                heard(self._states.get_nowait())
+            except (queue.Empty, EOFError, OSError, ValueError):
+                break
+
     def close(self, wait=1.0, heard=None):
         """The world stopped: a None command, its queues drained while it ends - `wait` s at the
         most, again from each state `heard` (state) says is its closing's step - or ended, and not
@@ -268,22 +327,7 @@ class Apart:
                 self._commands.put_nowait(None)
             except (queue.Full, OSError, ValueError):
                 pass
-            until = time.monotonic() + wait
-            while proc.is_alive() and time.monotonic() < until:
-                for each in (self._states,) + self._kept:
-                    try:
-                        state = each.get_nowait()
-                    except (queue.Empty, EOFError, OSError, ValueError):
-                        continue
-                    if heard is not None and heard(state):
-                        until = time.monotonic() + wait
-                proc.join(timeout=DRAIN_S)
-            # Ended of itself, its queue's feeder flushed whole: its last steps said, none half written.
-            while heard is not None and not proc.is_alive() and proc.exitcode == 0:
-                try:
-                    heard(self._states.get_nowait())
-                except (queue.Empty, EOFError, OSError, ValueError):
-                    break
+            self._drained(proc, wait, heard)
         finally:
             if proc.is_alive():
                 proc.terminate()
