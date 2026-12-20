@@ -48,8 +48,8 @@ PICTURE_PX, STRIP_PX, GROUND_RGB, INK_RGB = 640, 38, (16, 18, 22), (232, 236, 24
 AIMED_SHARE, AIMED_M = 0.62, 0.02
 #: The bed as the sheet draws it: how thick, m, and over it the corner no plate may use: how high, its edges' round, m.
 BED_THICK_M, KEPT_OFF_M, KEPT_OFF_ROUND_M, KEPT_OFF_RGB = 0.003, 0.0006, 0.0005, (120, 46, 46)
-#: The group of what is bought, not printed: the screens.
-SCREENS = 'electronic_oled'
+#: The group of what is bought, not printed: the screens, the cameras and the heatsink.
+BOUGHT = 'electronic_oled'
 #: The colour of a piece of no face.
 PLAIN_RGB = (200, 200, 200)
 
@@ -321,7 +321,7 @@ def _pictured(sheet, row, count, tris, printer):
 
 def _report(printer, panels, plates, sheet):
     """The kit's report: its pieces `panels` and its `plates`, what they come to, and the file its `sheet` is drawn in."""
-    printed = [p for p in panels if p['group'] != SCREENS]
+    printed = [p for p in panels if p['group'] != BOUGHT]
     pca_ov, opt_ov = round(sum(p['pca_over_cm2'] for p in printed), 2), round(sum(p['over_cm2'] for p in printed), 2)
     return {
         'printer': printer, 'panel_count': len(panels), 'printable_count': len(printed),
@@ -337,7 +337,7 @@ def _report(printer, panels, plates, sheet):
     }
 
 
-def export_printer_kit(panels, out_dir, printer_name='bambu_p1s', jobs=None, render_sheet=True,
+def export_printer_kit(panels, out_dir, printer_name='corexy_256', jobs=None, render_sheet=True,
                        bed_mm=None, nozzle_mm=None, *, max_overhang_deg=None, write_panels=True):
     """Optimize panel orientations in parallel, pack plates via MaxRects, write STLs/3MFs and DFM report."""
     printer = printer_spec(printer_name, bed_mm=bed_mm, nozzle_mm=nozzle_mm, max_overhang_deg=max_overhang_deg)
@@ -350,7 +350,7 @@ def export_printer_kit(panels, out_dir, printer_name='bambu_p1s', jobs=None, ren
     for idx, nm, grp, stl_nm, bed_yup, sz, audit in _stood(panels, printer, str(pan_dir) if write_panels else '', jobs):
         rows.append({'index': idx, 'name': nm, 'group': grp, 'stl': stl_nm, **audit})
         dfm[nm] = audit
-        if grp != SCREENS:
+        if grp != BOUGHT:
             by_grp.setdefault(grp, []).append((nm, bed_yup, sz))
 
     packed = [(g, pit) for g in PRINT_ORDER if g in by_grp for pit in pack_plates_maxrects(by_grp[g], printer)]

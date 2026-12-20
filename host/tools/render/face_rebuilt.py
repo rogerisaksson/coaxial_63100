@@ -1,6 +1,6 @@
 """robot_face_1's pictures to printable plates in one run: fitted, moved, checked, laid.
 
-    python -X utf8 -m tools.render.face_rebuilt --ref-dir DIR --out DIR [--printer NAME] [--step] [--jobs N]
+    python -X utf8 -m tools.render.face_rebuilt --ref-dir DIR --out DIR [--printer NAME] [--jobs N]
 
 No hand enters between the pictures and the plates. The head as modelled is strewn with points and the points are
 moved to the pictures' outlines, the same on both sides of the head (face_warp.fitted, mirrored): the fit's fields
@@ -11,14 +11,13 @@ or the other shell more than the head as built does. Where the neck's panels fai
 nothing is written. Under every screw of the head's shell a boss is stood on the frame
 (face_bosses), so the mounts follow the shell. What passes is exported as face_prints does the head as built: a .stl a panel, the assembly, and
 the plates of the printer named (its bed, its kept corner, its overhang; the default an enclosed printer with a
-heated chamber), and with --step a STEP solid a panel, every triangle a flat face (cad.sewn), and the bosses' own.
+heated chamber), and a STEP file a panel beside the bosses' own. The shell's panels are drawn as CAD solids from what
+the moved triangles measure (face_solids: fitted surfaces trimmed by the outline, a ruled rim, seats bored), and the
+kit is printed from those solids' own faces; a body that is no plate is told by its flat faces (cad.sewn).
 """
 import argparse
-import concurrent.futures
 import json
-import multiprocessing
 import pathlib
-import time
 from typing import Any
 
 import numpy as np
@@ -29,7 +28,7 @@ PRINTER = 'enclosed_256'
 #: structure and of the bought electronics, and the parts of names that mark a mechanism or a carrier among the rest.
 FRAME_GROUPS = ('carbon_structural', 'electronic_oled')
 FRAME_PARTS = ('eyelid', 'brow_hood', 'vertebra', 'hose', 'conduit', 'pillar', 'xbrace', 'yoke')
-#: The room a moved shell keeps to the frame (mm; where the head as built keeps less, that) and how densely the frame
+#: The room a moved shell keeps to the frame (the pictures' mm, 1.292 of the print's: face_ray.SCALE_M; where the head as built keeps less, that) and how densely the frame
 #: is strewn to measure the room (points a square mm). A corner's move is tried in steps no longer than the room.
 GAP_MM, FRAME_PER_MM2 = 1.0, 1.0
 #: The fit kept and the run's report, in the run's folder; the shares a spread is told at (median, ninth decile, most).
@@ -190,31 +189,35 @@ def checked(built, shaped, groups):
     return {'turned': turned, 'crossing': crossing, 'ok': ok}
 
 
-def _step(job):
-    """One panel's STEP solid written; (panel, megabytes, seconds) or (panel, why not, seconds)."""
-    name, tris_mm, path = job
-    from tools.render import cad
-    started = time.time()
-    try:
-        cad.stepped([cad.sewn(tris_mm)], path)
-    except ValueError as err:
-        return name, str(err), round(time.time() - started, 1)
-    return name, round(pathlib.Path(path).stat().st_size / 1e6, 1), round(time.time() - started, 1)
+def solid(panels, shell, out, jobs):
+    """The panels as solids, a STEP file each in `out`/step (mm, the print's frame of the assembly, z up): the
+    shell's panels drawn as CAD plates where they are plates (face_solids). ({panel: face_solids' telling},
+    `panels` with every panel a plate was drawn of told by its solids' own faces, in its commonest tone)."""
+    from tools.render import face_prints, face_solids
+    flat = {name: np.array([t for t, _c in face_prints._to_zup_mm(tris)], float) for name, (tris, _g) in panels.items() if tris}  # pyright: ignore[reportPrivateUsage]
+    told, meshes = face_solids.written(flat, set(shell), pathlib.Path(out) / 'step', jobs)
+    drawn = dict(panels)
+    for name, mesh in meshes.items():
+        tones = [c for _t, c in panels[name][0]]
+        up = 1e-3 * np.stack([mesh[:, :, 0], mesh[:, :, 2], -mesh[:, :, 1]], axis=2)
+        drawn[name] = ([(t, max(set(tones), key=tones.count)) for t in up], panels[name][1])
+    return told, drawn
 
 
-def steps(panels, out, jobs):
-    """A STEP solid a panel in `out`/step, mm, the print's frame of the assembly (z up); {panel: megabytes, or why
-    the panel was not sewn}."""
-    from tools.render import face_prints
-    folder = pathlib.Path(out) / 'step'
-    folder.mkdir(parents=True, exist_ok=True)
-    work = [(name, np.array([t for t, _c in face_prints._to_zup_mm(tris)], float), str(folder / (name + '.step')))  # pyright: ignore[reportPrivateUsage]
-            for name, (tris, _g) in panels.items() if tris]
-    with concurrent.futures.ProcessPoolExecutor(max_workers=max(1, int(jobs)), mp_context=multiprocessing.get_context('spawn')) as pool:
-        return {name: size for name, size, _s in pool.map(_step, work)}
+def _kit(shaped, placed, groups, out, printer, jobs) -> dict[str, Any]:
+    """The bosses stood, the solids drawn and the kit written of the panels `shaped`: {'bosses', 'solids', 'kit'}
+    as run() tells them."""
+    from tools.render import cad, face_bosses, face_prints
+    grown, bosses, stood = face_bosses.laid(shaped, placed, groups)
+    told, drawn = solid(shaped, groups['head'] + groups['neck'], out, jobs)
+    mounted = {n: (ts + grown.get(n, []), g) for n, (ts, g) in drawn.items()}
+    kit = face_prints.build_all(out, printer=printer, jobs=jobs, shaped=(mounted, placed))
+    if bosses:
+        cad.stepped(bosses, str(pathlib.Path(out) / 'step' / BOSSES))
+    return {'bosses': stood, 'solids': told, 'kit': kit}
 
 
-def run(ref_dir, out, printer=PRINTER, jobs=12, step=False, master='PERSP', fitted=None) -> dict[str, Any]:
+def run(ref_dir, out, printer=PRINTER, jobs=12, master='PERSP', fitted=None) -> dict[str, Any]:
     """The whole run (the fit read from the file `fitted` where one is given, else made and kept as fields.npz in
     `out`); rebuilt.json in `out` and its contents: {'fit': what the fit did, 'checked': checked(),
     'neck': 'moved' or 'as built', 'written': whether a kit was written, 'follows_pct': the share of the fit's move the head's shell keeps
@@ -222,8 +225,8 @@ def run(ref_dir, out, printer=PRINTER, jobs=12, step=False, master='PERSP', fitt
     (sorted_panels), 'screws_mm': how far the fit moves the screws' spots off the frame's own (median, ninth decile,
     most), which the bosses stood under them follow, 'bosses': face_bosses.laid's telling of the bosses stood under the shell's
     screws and of the screws left without, 'kit': face_prints.build_all's summary,
-    'step': steps()}."""
-    from tools.render import cad, face_bosses, face_cast, face_cranium, face_prints
+    'solids': solid()'s telling of the STEP solid a panel}. Every length told is the print's own mm."""
+    from tools.render import face_cast, face_cranium, face_prints
     out = pathlib.Path(out)
     out.mkdir(parents=True, exist_ok=True)
     if fitted:
@@ -239,26 +242,54 @@ def run(ref_dir, out, printer=PRINTER, jobs=12, step=False, master='PERSP', fitt
     if not seen['ok']['neck'] and seen['ok']['head']:
         shaped, placed = moved(built, spots, follow, keep=groups['frame'] + groups['neck'])
         seen, neck = checked(built, shaped, groups), 'as built'
-    far = np.linalg.norm(np.array([p for p, _n, _s in placed], float) - np.array([p for p, _n, _s in spots], float), axis=1) / _frame()[1]
+    far = 1e3 * np.linalg.norm(np.array([p for p, _n, _s in placed], float) - np.array([p for p, _n, _s in spots], float), axis=1)
     free = moved(built, spots, follower(grids), keep=groups['frame'] + (groups['neck'] if neck == 'as built' else []))[0]
     span = lambda a: float(sum(np.linalg.norm(np.array([t for t, _c in a[n][0]], float) - np.array([t for t, _c in built[n][0]], float), axis=2).sum()  # noqa: E731
                                for n in groups['head']))
     shots = face_cast.pictures(ref_dir)
+    moves: Any = fit['moved_mm']
+    fit = dict(fit, moved_mm={k: [round(1e3 * _frame()[1] * float(q), 2) for q in v] for k, v in moves.items()})
     res: dict[str, Any] = {'fit': fit, 'checked': seen, 'neck': neck, 'written': all(seen['ok'].values()),
                            'follows_pct': round(100.0 * span(shaped) / max(span(free), 1e-12), 1),
                            'apart': {'built': apart(built, shots), 'rebuilt': apart(shaped, shots)},
                            'panels': {g: len(n) for g, n in groups.items()},
                            'screws_mm': [round(float(q), 2) for q in np.percentile(far, SPREAD)]}
     if res['written']:
-        grown, bosses, res['bosses'] = face_bosses.laid(shaped, placed, groups)
-        mounted = {n: (ts + grown.get(n, []), g) for n, (ts, g) in shaped.items()}
-        res['kit'] = face_prints.build_all(out, printer=printer, jobs=jobs, shaped=(mounted, placed))
-        if step:
-            res['step'] = steps(shaped, out, jobs)
-            if bosses:
-                cad.stepped(bosses, str(out / 'step' / BOSSES))
+        res.update(_kit(shaped, placed, groups, out, printer, jobs))
     (out / REPORT).write_text(json.dumps(res, indent=1, default=str), encoding='utf-8')
     return res
+
+
+def _fit_said(res):
+    """The fit, the checks and the moves of the run's telling `res` printed."""
+    print('fitted in %d rounds; outlines apart %%: %s' % (res['fit']['rounds'], ', '.join('%s %.2f -> %.2f' % (v, a, b) for v, (a, b) in res['fit']['misfit'].items())))
+    print('checked: %s; neck %s; turned %s; crossing (as built, after) %s' % (res['checked']['ok'], res['neck'], res['checked']['turned'] or 'none',
+                                                                             {k: v for k, v in res['checked']['crossing'].items() if any(v)} or 'none'))
+    print("the head's shell follows %.1f %% of the fit; its outline off the pictures' over the head %%: %s" % (res['follows_pct'], ', '.join(
+        '%s %.2f -> %.2f' % (v, res['apart']['built'][v], res['apart']['rebuilt'][v]) for v in res['apart']['built'])))
+    print("panels %s; the screws' spots move %s mm with the shell (median, ninth decile, most)" % (res['panels'], res['screws_mm']))
+
+
+def _said(res):
+    """The run's telling `res` printed; 1 where nothing was written or a screw of the shell is left without a boss."""
+    _fit_said(res)
+    if not res['written']:
+        print("nothing written: the head's panels do not pass")
+        return 1
+    told = res['bosses']
+    print("bosses under the shell's screws: %d stood (%d posts, %d on struts, %d of those with the short insert), %s mm long (least, median, most); "
+          '%d of the %d screws in the shell left without' % (told['stood'], told['posts'], told['struts'] + told['short'], told['short'], told['tall_mm'],
+                                                             len(told['left']), told['stood'] + len(told['left'])))
+    kit = res['kit']
+    print('%d panels, %d left open, %d plates, %.1f g, %.1f h; over the bed: %s' % (kit['panel_count'], len(kit['open_edge_panels']), kit['plate_count'],
+                                                                                 kit['total_mass_g'], kit['total_print_hours'], kit['over_bounds'] or 'none'))
+    made = res['solids'].values()
+    print('STEP: %d panels drawn as CAD plates (%d seats bored; their meshes %.2f mm off the plates at the 99th share, at the most), '
+          '%d bodies told by flat faces, %d bodies no solid' % (sum(1 for m in made if m['plates']), sum(m['bores'] for m in made),
+                                                               max((m['off_mm'][1] for m in made if m['off_mm']), default=0.0),
+                                                               sum(m['faceted'] for m in made), sum(m['left'] for m in made)))
+    return 1 if told['left'] else 0
+
 
 
 def main(argv=None):
@@ -271,29 +302,9 @@ def main(argv=None):
     ap.add_argument('--printer', default=PRINTER, choices=sorted(face_printers.PRINTERS), help='the printer the plates are laid for')
     ap.add_argument('--jobs', type=int, default=12, help='processes the panels are turned, checked and sewn in')
     ap.add_argument('--fields', help='fields.npz of an earlier run: its fit is laid again, no pictures read')
-    ap.add_argument('--step', action='store_true', help='a STEP solid a panel beside the .stl (flat faces; some 20 MB a panel)')
     args = ap.parse_args(argv)
-    res = run(args.ref_dir, args.out, args.printer, args.jobs, args.step, fitted=args.fields)
-    print('fitted in %d rounds; outlines apart %%: %s' % (res['fit']['rounds'], ', '.join('%s %.2f -> %.2f' % (v, a, b) for v, (a, b) in res['fit']['misfit'].items())))
-    print('checked: %s; neck %s; turned %s; crossing (as built, after) %s' % (res['checked']['ok'], res['neck'], res['checked']['turned'] or 'none',
-                                                                             {k: v for k, v in res['checked']['crossing'].items() if any(v)} or 'none'))
-    print("the head's shell follows %.1f %% of the fit; its outline off the pictures' over the head %%: %s" % (res['follows_pct'], ', '.join(
-        '%s %.2f -> %.2f' % (v, res['apart']['built'][v], res['apart']['rebuilt'][v]) for v in res['apart']['built'])))
-    print("panels %s; the screws' spots move %s mm with the shell (median, ninth decile, most)" % (res['panels'], res['screws_mm']))
-    if not res['written']:
-        print("nothing written: the head's panels do not pass")
-        return 1
-    told = res['bosses']
-    print("bosses under the shell's screws: %d stood (%d posts, %d on struts, %d of those with the short insert), %s mm long (least, median, most); "
-          '%d of the %d screws in the shell left without' % (told['stood'], told['posts'], told['struts'] + told['short'], told['short'], told['tall_mm'],
-                                                             len(told['left']), told['stood'] + len(told['left'])))
-    kit = res['kit']
-    print('%d panels, %d left open, %d plates, %.1f g, %.1f h; over the bed: %s' % (kit['panel_count'], len(kit['open_edge_panels']), kit['p1s_plate_count'],
-                                                                                 kit['total_mass_g'], kit['total_print_hours'], kit['p1s_over_bounds'] or 'none'))
-    if 'step' in res:
-        print('STEP: %d solids, %d not sewn' % (sum(not isinstance(v, str) for v in res['step'].values()), sum(isinstance(v, str) for v in res['step'].values())))
-    return 1 if told['left'] else 0
-
+    res = run(args.ref_dir, args.out, args.printer, args.jobs, fitted=args.fields)
+    return _said(res)
 
 if __name__ == '__main__':
     raise SystemExit(main())

@@ -192,21 +192,21 @@ def test_face_pipeline_and_commercial_fdm_print_optimizer(report):
     from PIL import Image, ImageDraw
     from tools.render import face_cranium as fc, face_hull as fhull, face_pack, face_pipeline as fpl, face_print_opt as fpo, face_printers as fpr
 
-    p1s = fpr.printer_spec('bambu_p1s')
-    mk4 = fpr.printer_spec('prusa_mk4')
-    mini = fpr.printer_spec('bambu_a1_mini')
-    report.check('commercial printer library covers P1S, X1C, A1, A1 Mini, Prusa MK4/CORE One and Voron',
-                 {'bambu_p1s', 'bambu_x1c', 'bambu_a1', 'bambu_a1_mini', 'prusa_mk4', 'prusa_core_one', 'voron_24_350'} <= set(fpr.PRINTERS)
-                 and p1s['bed_mm'] == (256.0, 256.0, 250.0) and p1s['exclude_mm'] == (18.0, 28.0)
-                 and mk4['bed_mm'] == (250.0, 210.0, 220.0) and mini['bed_mm'] == (180.0, 180.0, 180.0),
+    bed256 = fpr.printer_spec('corexy_256')
+    bed250 = fpr.printer_spec('bedslinger_250')
+    mini = fpr.printer_spec('bedslinger_180')
+    report.check('the printer library covers enclosed and open beds of 180 to 350 mm',
+                 {'corexy_256', 'corexy_256_fast', 'bedslinger_256', 'bedslinger_180', 'bedslinger_250', 'corexy_250', 'corexy_350'} <= set(fpr.PRINTERS)
+                 and bed256['bed_mm'] == (256.0, 256.0, 250.0) and bed256['exclude_mm'] == (18.0, 28.0)
+                 and bed250['bed_mm'] == (250.0, 210.0, 220.0) and mini['bed_mm'] == (180.0, 180.0, 180.0),
                  sorted(fpr.PRINTERS))
 
     dome_mid = fc.cranium_dome_panels()['dome_sagittal_mid']
     vent_l = fc.temporal_amber_vent()
-    bed_d, sz_d, info_d = fpo.optimize_orientation(dome_mid, p1s, cosmetic=False)
-    bed_v, sz_v, info_v = fpo.optimize_orientation(vent_l, p1s, cosmetic=True)
-    dfm_d = fpo.dfm_audit_piece(bed_d, sz_d, 'graphite_dark', p1s, info_d)
-    dfm_v = fpo.dfm_audit_piece(bed_v, sz_v, 'amber_gold', p1s, info_v)
+    bed_d, sz_d, info_d = fpo.optimize_orientation(dome_mid, bed256, cosmetic=False)
+    bed_v, sz_v, info_v = fpo.optimize_orientation(vent_l, bed256, cosmetic=True)
+    dfm_d = fpo.dfm_audit_piece(bed_d, sz_d, 'graphite_dark', bed256, info_d)
+    dfm_v = fpo.dfm_audit_piece(bed_v, sz_v, 'amber_gold', bed256, info_v)
     report.check('SO(3) print orientation slashes curved-shell overhangs by over 50% with watertight manifolds',
                  dfm_d['open_edges'] == 0 and dfm_v['open_edges'] == 0
                  and dfm_d['fits_bed'] and dfm_v['fits_bed'] and dfm_d['wall_ok'] and dfm_v['wall_ok']
@@ -216,16 +216,16 @@ def test_face_pipeline_and_commercial_fdm_print_optimizer(report):
                  {'dome': (dfm_d['pca_over_cm2'], dfm_d['over_cm2']), 'vent': (dfm_v['pca_over_cm2'], dfm_v['over_cm2'])})
 
     items = [('dome_mid', bed_d, sz_d), ('vent_l', bed_v, sz_v)]
-    plates_p1s = face_pack.pack_plates_maxrects(items, p1s)
-    ex_m, ey_m = 1e-3 * p1s['exclude_mm'][0], 1e-3 * p1s['exclude_mm'][1]
-    clear_cutter = all(not (x < ex_m and z < ey_m) for pl in plates_p1s for _n, _t, x, z, _a, _d, _tl, _r, _oa in pl)
+    plates_256 = face_pack.pack_plates_maxrects(items, bed256)
+    ex_m, ey_m = 1e-3 * bed256['exclude_mm'][0], 1e-3 * bed256['exclude_mm'][1]
+    clear_cutter = all(not (x < ex_m and z < ey_m) for pl in plates_256 for _n, _t, x, z, _a, _d, _tl, _r, _oa in pl)
     with tempfile.TemporaryDirectory() as tmp:
         p3mf = fpo.write_3mf([('dome_mid', [(1e3 * t, c) for t, c in bed_d], (90, 94, 102))], tmp + '/plate.3mf')
         with zipfile.ZipFile(p3mf) as zf:
             names_3mf = set(zf.namelist())
-        report.check('MaxRects packs onto P1S clear of cutter exclusion corner and writes valid 3MF',
-                     len(plates_p1s) == 1 and clear_cutter and '3D/3dmodel.model' in names_3mf,
-                     (len(plates_p1s), clear_cutter, sorted(names_3mf)))
+        report.check('MaxRects packs onto the 256 mm bed clear of the cutter exclusion corner and writes valid 3MF',
+                     len(plates_256) == 1 and clear_cutter and '3D/3dmodel.model' in names_3mf,
+                     (len(plates_256), clear_cutter, sorted(names_3mf)))
 
         # Generic opaque-RGB bust reference discovery, matting and portable FaceProfile round-trip
         im_f = Image.new('RGB', (480, 640), (245, 245, 245))

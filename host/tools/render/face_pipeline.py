@@ -321,7 +321,7 @@ def _baked(tuning, hull_data, loops, holes):
         fcon.bake_contours_into_source(loops, holes)
 
 
-def converge_face(ref_dir, out_dir, name=None, views=None, printer='bambu_p1s', max_rounds=12,
+def converge_face(ref_dir, out_dir, name=None, views=None, printer='corexy_256', max_rounds=12,
                   patience=3, *, tol=1.5e-4, jobs=None, time_budget_s=600.0, export_print=True,
                   carve_rounds=4, bake=False, full_audit=False):
     """Converge a head on its views until it stalls, save its profile and lay its FDM plates."""
@@ -381,7 +381,7 @@ def main(argv=None):
     ap.add_argument('--out-dir', required=True)
     ap.add_argument('--name', default=None)
     from tools.render import face_printers
-    ap.add_argument('--printer', default='bambu_p1s', choices=sorted(face_printers.PRINTERS))
+    ap.add_argument('--printer', default='corexy_256', choices=sorted(face_printers.PRINTERS))
     ap.add_argument('--max-rounds', type=int, default=12)
     ap.add_argument('--patience', type=int, default=3)
     ap.add_argument('--jobs', type=int, default=None)

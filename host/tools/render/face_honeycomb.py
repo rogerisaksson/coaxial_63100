@@ -18,6 +18,10 @@ BAFFLE_DARK, MIC_GOLD, BROW_DARK = (12, 14, 18), (220, 138, 44), (14, 16, 20)
 PORCELAIN, HEX_WALL, EAR_POD = (234, 236, 240), (64, 66, 70), (52, 54, 58)
 BOLT_WASHER, GLINT, AMBER_CHAMFER = (90, 96, 104), (236, 244, 255), (196, 128, 48)
 SCREW_FREE_PANELS = False
+#: A screw's seat in a panel, by the screw's size: its counterbore's and its bore's radius, m (ISO 14580's head and
+#: the thread's clearance), and how deep the head sits, m.
+SEATS = {'M3': (0.00295, 0.00160), 'M2': (0.00210, 0.00110)}
+SEAT_M = 0.0009
 FASTENER_LOG = []
 
 
@@ -115,12 +119,12 @@ def _counterbore(p0, frame, ro, col_sock):
     np, (e1, e2, n) = np_mod(), frame
     spec = 'M3' if ro >= 0.0028 else 'M2'
     FASTENER_LOG.append((tuple(float(v) for v in p0), tuple(float(v) for v in n), spec))
-    r_cb, r_cl = (0.00295, 0.00160) if spec == 'M3' else (0.00210, 0.00110)
+    r_cb, r_cl = SEATS[spec]
     ang = np.linspace(0.0, 2.0 * math.pi, 18, endpoint=False)
     ca, sa = np.cos(ang), np.sin(ang)
     ring = lambda rad, h: p0[None, :] + h * n[None, :] + rad * (ca[:, None] * e1[None, :] + sa[:, None] * e2[None, :])
-    rc0, rc1, rc2, rc3 = ring(r_cb, 0.00005), ring(r_cb, -0.0009), ring(r_cl, -0.0009), ring(r_cl, -0.0018)
-    cb_top, cb_bot, tris, m = p0 + 0.00005 * n, p0 - 0.0018 * n, [], len(ang)
+    rc0, rc1, rc2, rc3 = ring(r_cb, 0.00005), ring(r_cb, -SEAT_M), ring(r_cl, -SEAT_M), ring(r_cl, -2.0 * SEAT_M)
+    cb_top, cb_bot, tris, m = p0 + 0.00005 * n, p0 - 2.0 * SEAT_M * n, [], len(ang)
     for ra, rb in ((rc0, rc1), (rc1, rc2), (rc2, rc3)):
         tris += stitch_rings(rb, ra, col_sock)
     return tris + [t for k in range(m) for kn in ((k + 1) % m,) for t in ((np.stack((cb_top, rc0[kn], rc0[k])), col_sock), (np.stack((cb_bot, rc3[k], rc3[kn])), col_sock))]

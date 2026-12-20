@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Converge full-res CAD, export screw-free panel STLs, M2/M3 screws, 3MF assembly and P1S plates."""
+"""Converge full-res CAD, export screw-free panel STLs, M2/M3 screws, 3MF assembly and bed plates."""
 import argparse
 import json
 import os
@@ -20,6 +20,8 @@ write_3mf = fpo.write_3mf
 #: How far off the midplane a screw stands at least to have a twin laid on the other side, m: the head's, the jaw's, the
 #: neck's. One nearer is the middle's own.
 OFF_MIDDLE_M, JAW_OFF_MIDDLE_M, NECK_OFF_MIDDLE_M = 0.001, 0.020, 0.015
+#: Two logged screws nearer than this along every axis are one, m.
+ONE_SPOT_M = 1e-4
 #: The head's screws, ISO 14580's, by their thread: the name each is told by, its head's and its thread's diameter and its
 #: length, mm.
 SCREWS = {'M2': ('M2x6_ISO14580_Torx_T6', 3.8, 2.0, 6.0), 'M3': ('M3x8_ISO14580_Torx_T10', 5.5, 3.0, 8.0)}
@@ -30,8 +32,8 @@ MANIFEST = 'manifest.json'
 MOVING = (('brow_hood_L', 'left_brow', 'graphite_dark'), ('brow_hood_R', 'right_brow', 'graphite_dark'),
           ('upper_eyelid_L', 'left_upper_lid', 'graphite_dark'), ('upper_eyelid_R', 'right_upper_lid', 'graphite_dark'),
           ('lower_eyelid_L', 'left_lower_lid', 'graphite_dark'), ('lower_eyelid_R', 'right_lower_lid', 'graphite_dark'))
-EYES = (('camera_module_L', 'left_camera', 'carbon_structural'), ('camera_module_R', 'right_camera', 'carbon_structural'),
-        ('eye_oled_display_L', 'left_eye_oled', fpo.SCREENS), ('eye_oled_display_R', 'right_eye_oled', fpo.SCREENS),
+EYES = (('camera_module_L', 'left_camera', fpo.BOUGHT), ('camera_module_R', 'right_camera', fpo.BOUGHT),
+        ('eye_oled_display_L', 'left_eye_oled', fpo.BOUGHT), ('eye_oled_display_R', 'right_eye_oled', fpo.BOUGHT),
         ('gimbal_ring_L', 'left_gimbal', 'carbon_structural'), ('gimbal_ring_R', 'right_gimbal', 'carbon_structural'))
 
 
@@ -48,17 +50,21 @@ def _moved(tris, by):
 
 
 def _twinned(first, off_m=OFF_MIDDLE_M):
-    """The screws logged since `first` that stand more than `off_m` off the midplane logged again on its other side."""
+    """The screws logged since `first` that stand more than `off_m` off the midplane logged again on its other side,
+    where none is logged there yet (within ONE_SPOT_M)."""
     for pt, nrm, sp in list(fh.FASTENER_LOG[first:]):
-        if pt[0] > off_m:
-            fh.FASTENER_LOG.append(((-pt[0], pt[1], pt[2]), (-nrm[0], nrm[1], nrm[2]), sp))
+        there = (-pt[0], pt[1], pt[2])
+        if pt[0] > off_m and all(max(abs(a - b) for a, b in zip(there, q)) > ONE_SPOT_M for q, _n, _s in fh.FASTENER_LOG[first:]):
+            fh.FASTENER_LOG.append((there, (-nrm[0], nrm[1], nrm[2]), sp))
 
 
 def _shell():
     """{panel: (triangles, filament)} of the head's shell, in the head's frame, its screws logged."""
     out = {k: (ts, 'amber_gold' if 'amber' in k else 'porcelain_white') for k, ts in fl.frontal_panels().items()}
     out.update({k: (ts, 'graphite_dark' if 'pillar' in k else 'porcelain_white') for k, ts in fl.cheek_and_nose_panels().items()})
+    first = len(fh.FASTENER_LOG)
     out.update({k: (ts, 'graphite_dark') for k, ts in fc.cranium_dome_panels().items()})
+    _twinned(first)
     first = len(fh.FASTENER_LOG)
     out['temple_amber_vent_L'], out['temple_amber_vent_R'] = ((ts, 'amber_gold') for ts in fc.temporal_amber_vents())
     _twinned(first)
@@ -67,14 +73,16 @@ def _shell():
     _twinned(first)
     for k, ts in mastoid.items():
         out[k + '_L'], out[k + '_R'] = (ts, 'graphite_dark'), (fh.mirror_x(ts), 'graphite_dark')
+    first = len(fh.FASTENER_LOG)
     out.update({k: (ts, 'graphite_dark') for k, ts in fc.occipital_panels().items()})
+    _twinned(first)
     return out
 
 
 def _jaw_filament(panel):
     """The filament of one of the jaw's and the mouth's screen's panels."""
     if panel == 'flexible_oled_panel':
-        return fpo.SCREENS
+        return fpo.BOUGHT
     return 'amber_gold' if 'amber' in panel else 'carbon_structural'
 
 
@@ -95,9 +103,9 @@ def _features():
     out.update({name: (eyes[part], grp) for name, part, grp in EYES})
     out['cranial_chassis'] = (fl.chassis_static(), 'carbon_structural')
     out.update({k: (ts, 'carbon_structural') for k, ts in fl.inner_liner_panels().items()})
-    out['compute_heatsink'] = (fl.compute_heatsink(), 'carbon_structural')
-    out['oled_driver_pcb'] = (face_built.oled_driver_module(), fpo.SCREENS)
-    out['oled_mouth_pixels'] = (expr['oled_mouth_graphic'], fpo.SCREENS)
+    out['compute_heatsink'] = (fl.compute_heatsink(), fpo.BOUGHT)
+    out['oled_driver_pcb'] = (face_built.oled_driver_module(), fpo.BOUGHT)
+    out['oled_mouth_pixels'] = (expr['oled_mouth_graphic'], fpo.BOUGHT)
     return out
 
 
@@ -204,7 +212,7 @@ def _assembly(panels, placed, asm_dir):
     write_3mf(objects, asm_dir / ASSEMBLED_3MF)
 
 
-def build_all(out_dir, printer='bambu_p1s', jobs=None, shaped=None):
+def build_all(out_dir, printer='corexy_256', jobs=None, shaped=None):
     """Export screw-free panel STLs, M2/M3 Torx screws, assembly and optimized FDM printer plates. `shaped` gives
     the panels and the screws' spots to export in place of the head as built ((panels, spots) as assembled_panels
     returns them, a head rebuilt from pictures): the drawn sheets and the .glb, which show the head as built, are
@@ -230,7 +238,7 @@ def build_all(out_dir, printer='bambu_p1s', jobs=None, shaped=None):
     summary = {
         'printer': kit['printer'], 'panel_count': kit['panel_count'],
         'open_edge_panels': kit['open_edge_panels'], 'hardware_fasteners': fasteners,
-        'p1s_plate_count': kit['plate_count'], 'p1s_over_bounds': kit['over_bounds_panels'],
+        'plate_count': kit['plate_count'], 'over_bounds': kit['over_bounds_panels'],
         'pca_overhang_cm2': kit['pca_overhang_cm2'], 'optimized_overhang_cm2': kit['optimized_overhang_cm2'],
         'overhang_reduction_pct': kit['overhang_reduction_pct'],
         'total_bed_contact_cm2': kit['total_bed_contact_cm2'], 'support_free_count': kit['support_free_count'],
@@ -252,7 +260,7 @@ def main(argv=None):
     ap.add_argument('--rounds', type=int, default=1)
     ap.add_argument('--jobs', type=int, default=12)
     from tools.render import face_printers
-    ap.add_argument('--printer', default='bambu_p1s', choices=sorted(face_printers.PRINTERS))
+    ap.add_argument('--printer', default='corexy_256', choices=sorted(face_printers.PRINTERS))
     args = ap.parse_args(argv)
 
     os.environ.setdefault(ROBOT_VAR, fcal.HEAD_BUILD)
@@ -272,8 +280,8 @@ def main(argv=None):
         print('ERROR: face_built.checked() failed:', chk, file=sys.stderr)
         return 1
     summary = build_all(args.out_dir, printer=args.printer, jobs=args.jobs)
-    print(json.dumps({k: summary[k] for k in ('panel_count', 'open_edge_panels', 'hardware_fasteners', 'p1s_plate_count',
-                                              'p1s_over_bounds', 'overhang_reduction_pct', 'total_mass_g', 'total_print_hours',
+    print(json.dumps({k: summary[k] for k in ('panel_count', 'open_edge_panels', 'hardware_fasteners', 'plate_count',
+                                              'over_bounds', 'overhang_reduction_pct', 'total_mass_g', 'total_print_hours',
                                               'assembly_3mf', 'plates_sheet')}, indent=2))
     return 0
 
