@@ -33,8 +33,7 @@ FLAGGED = {
     'x86': r'\s(v?u?comis[sd]|v?cmp[sp][sd]|cmov[a-z]+|set[a-z]{1,3}|fu?comi?p?)\s',
     'arm': r'\s(vcmpe?\.\w+|fcmpe?|fccmpe?|fcsel|csel|cset[m]?|csinc|csinv|csneg)\s',
 }
-#: An instruction's line in a disassembly: its address and a colon, a tab after it in GNU's objdump, spaces in LLVM's
-#: (macOS's own objdump) - a symbol's line has its address and a space.
+#: An instruction's line of a disassembly: GNU's objdump puts a tab after its address's colon, LLVM's (macOS's) spaces.
 INSTRUCTION = r'^\s*[0-9a-f]+:\s'
 JUMPS = {'x86': r'\s(j(?!mp)[a-z]+)\s', 'arm': r'\s(b\.?(?:eq|ne|cs|cc|mi|pl|vs|vc|hi|ls|ge|lt|gt|le|hs|lo)|cbn?z|tbn?z)\s'}
 
