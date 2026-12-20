@@ -166,17 +166,18 @@ pole_pairs = 7
 viscous_nms = 8.0e-4
 
 # A disc outrunner of the 80 mm class, 36 slots on 42 poles, 0.45 kg. The makers' sheets have the motor wound 100 KV:
-# 0.07 ohm a phase, 40 A for three minutes. Wound 150 KV here, two thirds the turns: 0.031 ohm, 60 A - the
-# inverter's flight clamp - at the same copper loss, the motor's flux its KV's as the 63100's is (14 x 0.00207 x 190 / 150
-# over 21 pole pairs, 1.75 mWb). A sister motor's 0.8 A unloaded at 10 V is the drag taken; no sheet states the
-# inductance: 50 uH a phase at 100 KV is estimated from the class's electrical time, 22 uH on these turns. The
-# aerobat's: at 100 KV the 63 V pack turned a propeller its gear clears, 20 inches, on 29 A of its 60.
+# 0.07 ohm a phase, 40 A for three minutes. Wound 130 KV here, ten thirteenths the turns: 0.041 ohm, 52 A at the
+# same copper loss, the motor's flux its KV's as the 63100's is (14 x 0.00207 x 190 / 130 over 21 pole pairs,
+# 2.0 mWb). A sister motor's 0.8 A unloaded at 10 V is the drag taken; no sheet states the inductance: 50 uH a
+# phase at 100 KV is estimated from the class's electrical time, 30 uH on these turns. The aerobat's: at 100 KV
+# the 63 V pack turned a propeller its gear clears, 20 inches, on 29 A of its 60; at 150 KV its top took all 60,
+# and every spool the inverter's war emergency power - 1.3 s of its card, 90 A at the most, where 0.8 s and 78.
 [outrunner_8015_21p]
 can_m = 0.0880
 height_m = 0.0330
 kg = 0.450
-ohm = 0.0311
-lq_h = 2.22e-5
-flux_vs = 0.00175
+ohm = 0.0414
+lq_h = 2.96e-5
+flux_vs = 0.002019
 pole_pairs = 21
 viscous_nms = 9.5e-4

@@ -77,9 +77,9 @@ strut_aft_m = -0.09
 strut_fore_m = 0.14
 
 [aerobat]
-# The aerobat on a disc outrunner of the 80 mm class wound 150 KV (`motors.toml`), a 20 inch propeller on it - the
-# largest its gear clears -, pitched 10 inches: 3.6 g of pull where the 63100 and its 17 inch had 2.7, 1.3 times
-# the torque an amp. Pitched 8, a pack at 85 % turned it 22 m/s of pitch, under its course's pace.
+# The aerobat on a disc outrunner of the 80 mm class wound 130 KV (`motors.toml`), a 20 inch propeller on it - the
+# largest its gear clears -, pitched 10 inches: 3.5 g of pull where the 63100 and its 17 inch had 2.7, 1.5 times
+# the torque an amp, its top on 51 A of the inverter's 60. Pitched 8, a pack at 85 % turned it 22 m/s of pitch, under its course's pace.
 motor = "outrunner_8015_21p"
 # Height-loop damping decoupled from the quad's 140 KV spin (0.06 s -> 16.66): main's 190 KV spin (0.08 s -> 12.5).
 settle_kd = 12.5
