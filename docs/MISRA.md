@@ -168,17 +168,19 @@ takes one further past a limit; a pull's are told.
 | `FN_LINES` | 60 lines, Python's (C's are `p10.4`) | Power of 10, rule 4 |
 | `FN_LOOP` | 0 branches in a kernel's innermost loop | the cores' own: a branch keeps a loop scalar and its time uneven |
 
-- What stands past a limit may stay, not grow: a file's excess in all is
-  compared with `HEAD`'s, so a function split or moved is no growth.
+- The tree stands at none past the first four (`measured.py`). What a file
+  holds past a limit in all is compared with `HEAD`'s, so a function split or
+  moved is no growth.
 - No rule costs the cores speed. A kernel's parameters are not counted: its
-  arrays come a `restrict` pointer each, as the loop vectorises. A split that
+  arrays come a `restrict` pointer each, as the loop vectorises; nor are those
+  of a Python function traced to C, called by place as the C is. A split that
   costs time is not made: the line the body opens on, or the one above, says
   `measured(FN_PATHS): <what was timed>`, as `same_code.py --diff` weighs the
   functions.
-- Of 1 442 innermost loops in the kernels 333 hold a branch. gcc 16 lays 28 of
-  those branch-free itself; the others leave early, sift a heap or pack what
-  passed, where the branch-free form has other bits or runs slower. They stand;
-  `FN_LOOP` tells one added.
+- Of 1 442 innermost loops in the kernels 333 held a branch when counted.
+  gcc 16 lays 28 of those branch-free itself; the others leave early, sift a
+  heap or pack what passed, where the branch-free form has other bits or runs
+  slower. They stand; `FN_LOOP` tells one added.
 
 ## Deviations
 

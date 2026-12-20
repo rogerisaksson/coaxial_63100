@@ -92,8 +92,9 @@ own Python and C, tests aside, and stop a commit that adds:
 
 Under `PY_ROOTS` and `C_ROOTS` one inline number stops the commit. Elsewhere the
 index is judged against `HEAD` over the whole tree: a commit stops where a rule's
-hits grow, so a value moved or swapped passes and the hits that stand
-(`magic_static.py`, `--path P` for each line) only fall.
+hits grow, so a value moved or swapped passes. The tree stands at none
+(`magic_static.py` lists what does, `--path P` each line), so a commit that adds
+one is the one that is stopped.
 
 ## Running `magic_audit.py`
 
