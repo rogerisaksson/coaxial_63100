@@ -265,7 +265,7 @@ ROWS = {
     'host/tools/render/face_delta.py': {'reportArgumentType': 5, 'reportCallIssue': 3},
     'host/tools/render/face_facet_specs.py': {'reportArgumentType': 1, 'reportConstantRedefinition': 1},
     'host/tools/render/face_hull.py': {'reportConstantRedefinition': 2},
-    'host/tools/render/face_invariants.py': {'reportPrivateUsage': 1, 'reportUnusedVariable': 1},
+    'host/tools/render/face_invariants.py': {'reportPrivateUsage': 1},
     'host/tools/render/face_laid.py': {'reportUnusedFunction': 1},
     'host/tools/render/face_partition.py': {'reportUnusedImport': 1},
     'host/tools/render/face_pipeline.py': {'reportArgumentType': 1, 'reportIndexIssue': 1},
