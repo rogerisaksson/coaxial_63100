@@ -120,7 +120,7 @@ class Machine:
     as `actuators`, or by `type` - a name in TYPES. `arming` overrides each actuator's own."""
 
     def __init__(self, nodes, actuators=None, type=None, rate_hz=25.0, arming=None,
-                 routines=None, failsafe=None, node_hz=None):
+                 routines=None, failsafe=None, *, node_hz=None):
         if type is not None:
             if type not in TYPES:
                 raise MachineError('no machine type %r - there are %s' % (type, ', '.join(TYPES)))

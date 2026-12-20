@@ -101,5 +101,5 @@ class Sky(quad.Sky):
         ab2 = K_CYC * w_m * w_m * cyc_r
         dk = 0.5 * RHO * BODY_CDA
         for _ in range(max(1, int(round(dt / STEP_S)))):
-            self._substep(f_t, lift, wx, wy, wz, dk, ab0, ab1, ab2)
+            self._substep(f_t, lift, wx, wy, wz, dk, ab0, ab1=ab1, ab2=ab2)
 

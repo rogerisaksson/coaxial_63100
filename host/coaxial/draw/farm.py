@@ -27,9 +27,9 @@ def _band(job):
      width, cell_rows, supersample, ramp, invert) = job
 
     depth, value = ascii3d.rasterise(_Worker.model, matrix, distance, scale, cx, cy,
-                                     cols, top, bottom, lamp, cull)
+                                     cols, top=top, bottom=bottom, lamp=lamp, cull=cull)
     return ascii3d.resolve(depth, value, width, (bottom - top) // cell_rows,
-                           cols, cell_rows, supersample, ramp, invert)
+                           cols, cell_rows, supersample, ramp=ramp, invert=invert)
 
 
 class Farm:
@@ -64,12 +64,12 @@ class Farm:
 
     def render(self, matrix, width, height, distance=None,
                ramp=ascii3d.CHARACTERS, invert=True,
-               supersample=ascii3d.SUPERSAMPLE, zoom=1.0, centre=None,
+               supersample=ascii3d.SUPERSAMPLE, *, zoom=1.0, centre=None,
                light=None, aspect=ascii3d.CELL_ASPECT, cull=ascii3d.CULLING):
         """The same picture `ascii3d.render` draws, in parallel."""
         cols, rows, cell_rows, distance, scale, cx, cy = ascii3d.setup(
             self.model, matrix, width, height, distance, zoom, supersample,
-            aspect, centre)
+            aspect=aspect, centre=centre)
         lamp = light if light else ascii3d.light_position()
 
         jobs = []

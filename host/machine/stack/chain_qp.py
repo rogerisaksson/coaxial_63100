@@ -33,7 +33,7 @@ def freed(patch, body, free):
     return foot >= 0 and bool(free[foot])
 
 
-def unknowns(patch, body, felt, Q, slide, free, regime, Jv):
+def unknowns(patch, body, felt, Q, slide, free, regime, *, Jv):
     """(width (k), S (3k, nz), mu (k), bears (k), sled (k), mode (k), st (k, 2)): each contact's unknowns in
     zeta - three in its frame, or one for the robot's sled (a body of its own, a patch under CARPAL:
     what it sits or lies on) told a twist (`slide`, unit) on a level slide - its normal up within 45
@@ -120,7 +120,7 @@ def framed(Q, M):
     return out
 
 
-def affine(Minv, Mpg, rhs0, held_q, Jp, Jg, dJv, Q, S, RP, RG, r, M_A, h_A, J_A, nd):
+def affine(Minv, Mpg, rhs0, held_q, Jp, Jg, dJv, *, Q, S, RP, RG, r, M_A, h_A, J_A, nd):
     """The `Maps` of u = (x, zeta): the robot's dynamics on the dofs no drive holds (M_PP qdd_P + M_PG qg +
     h_P = J_P^T z, qg = (x, `held_q`) with the held joints' accelerations known) make qdd_P affine in u, and
     with it the contacts' accelerations in their frames (`framed`), the robot's tasks' rows (RP on P, RG on
@@ -148,7 +148,7 @@ def affine(Minv, Mpg, rhs0, held_q, Jp, Jg, dJv, Q, S, RP, RG, r, M_A, h_A, J_A,
     return Maps(p0, Px, Pz, a0, Ax, Az, Rx, Rz, rr, t0, Tx, Tz)
 
 
-def level1(maps, S, width, mu, held, stick, mode, st, gives, Jv, f, Q, regime, bounds, stops, mass):
+def level1(maps, S, width, mu, held, stick, mode, *, st, gives, Jv, f, Q, regime, bounds, stops, mass):
     """(H1, g1, G1, A, b): level 1's least squares - the robot's tasks' rows; each held contact's normal stick
     row at `regime.stick`, al_n + give (z_n - f_n) = -bleed v_n (its support giving as the force grows past
     what is felt); an anchor's tangents' al_t = -bleed v_t where it bears (`stick`), its slip bled - the
@@ -261,7 +261,7 @@ def projector(Jg, hands, nd, lam2):
     return np.eye(nd) - JT @ np.linalg.solve(K, J)
 
 
-def solved(H1, g1, G1, A, b, maps, S, Jg, hands, want, regime, warm):
+def solved(H1, g1, G1, A, b, maps, S, *, Jg, hands, want, regime, warm):
     """(u, (held1, held2), met): level 1 by the dual active set warm from `warm`'s rows (`qp.solve`; none meeting the
     laws, the least squares alone, `met` False), level 2 - the robot's posture, `regime.posture` weighed, its rows
     through `projector` - in level 1's damped null space N = I - H1^-1 G1 under the laws shifted."""

@@ -45,7 +45,7 @@ def image(client, base, major, fresh=False):
     return tag
 
 
-def built(client, base, native, tar, workdir, env, cpus, mods, say):
+def built(client, base, native, tar, workdir, env, cpus, *, mods, say):
     """`build/`'s archive of `mods`' libraries (`script`) built for the arm64 image's processor by the cross gcc of
     the version its own gcc says (`native`, `version`'s), in a container of the amd64 image `base` on the processors
     `cpus` with the tree `tar` at `workdir` and the pool's environment `env` - its emulated processor none of this

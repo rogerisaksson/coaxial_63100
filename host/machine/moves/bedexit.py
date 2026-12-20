@@ -109,7 +109,7 @@ def step(state, cmd, q_deg, t, dt, soles, shins, pitch):
     how = np.where(over, HOW_OVER[k, PART], HOW[k, PART])
     goal = np.where(over, GOAL_OVER[k, PART], GOAL[k, PART])
     rate, q = np.where(over, RATE_OVER[k, PART], RATE[k, PART]), q_deg[JOINT]
-    x = anatomy.driven(how, goal, rate, x, q, start, a, dt)
+    x = anatomy.driven(how, goal, rate, x, q, start, a, dt=dt)
     held = anatomy.held(x, TRUNK_GAIN, pitch, TRUNKS[k], dt, HIP_LO, HIP_HI)
     cmd[JOINT] = np.where((PART == 0) & (HOLDS[k] > 0.5), held, x)
     sat = state[OVER] * float(soles >= SOLE_SHARE) * float(np.mean(q_deg[KNEES]) >= KNEE_SEAT)

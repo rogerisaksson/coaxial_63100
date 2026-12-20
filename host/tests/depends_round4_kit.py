@@ -142,12 +142,12 @@ def _check_raster_and_vision_bounds(report):
     ]
     free_ok = raster_braille.crt_mark_free(rows_ok, width=3, height=2)
     field_zero = (None if free_ok is None else raster_braille.crt_field(
-        free_ok, 3, 2, 7, 1.0, 0.0, float('nan'), 0.0, 0.05, 0.02, 0.01))
+        free_ok, 3, 2, 7, 1.0, 0.0, float('nan'), decay_rows=0.0, noise_base=0.05, noise_swell=0.02, band_density=0.01))
     ov_empty = raster_braille.braille_stamp_ov(np.zeros((2, 0), dtype=np.uint8), 0, 2)
     prop_short_ink = raster_braille.braille_prop(
         np.ones((4, 4), dtype=np.bool_), np.ones(3, dtype=np.float64), 0,
         np.zeros((1, 2), dtype=np.uint8), np.zeros((1, 2), dtype=np.uint8),
-        np.zeros((1, 1, 3), dtype=np.float64), 2, 1,
+        np.zeros((1, 1, 3), dtype=np.float64), 2, height=1,
     )
     field_ok = (free_ok is None) or (
         free_short is not None and field_zero is not None and len(field_zero) == 4)
@@ -162,7 +162,7 @@ def _check_raster_and_vision_bounds(report):
     short_pos = np.zeros((2, 3), dtype=np.float64)
     short_nrm = np.zeros((2, 3), dtype=np.float64)
     drape_refused = not raster.drape_row(
-        short_pos, short_nrm, np.eye(3), np.zeros(3), np.eye(3), np.zeros(3), laid, [], [],
+        short_pos, short_nrm, np.eye(3), np.zeros(3), np.eye(3), np.zeros(3), laid, rot_axes=[], rot_rads=[],
     )
     warp_refused = vision.warp_u8(
         np.zeros((4, 4, 3), dtype=np.uint8), np.zeros(2, dtype=np.int32),

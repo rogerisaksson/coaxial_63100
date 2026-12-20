@@ -37,7 +37,7 @@ def fresh():
 
 def passed(rotors, sky, route, law, flight, clock, dt):
     """Advance the ornithopter flight by `dt` s from `clock` in steps of `STEP_S`."""
-    return hflight.passed(rotors, sky, route, law, flight, clock, dt, ornithopter)
+    return hflight.passed(rotors, sky, route, law, flight, clock, dt, craft=ornithopter)
 
 
 def step(rotors, sky, route, law, flight, clock, dt):
@@ -52,7 +52,7 @@ def begun(law, flight):
 
 def flown(rotors, sky, core, law, row, flight, dt):
     """Step the `FORE` and `AFT` 63100 drives, `ornithopter.Core`, and `ornithopter.Sky`."""
-    return hflight.flown(rotors, sky, core, law, row, flight, dt, ornithopter)
+    return hflight.flown(rotors, sky, core, law, row, flight, dt, craft=ornithopter)
 
 
 ORNI_REEXPORTS = (observers, reset, struck)

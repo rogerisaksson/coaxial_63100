@@ -99,7 +99,7 @@ def _under(m, body, root):
 
 
 def stand(push=0.0, way=0.0, seconds=None, trace=False, wep=True, at=AT_S,
-          core=False, inner='pd', asked=None, wrench=False):
+          core=False, *, inner='pd', asked=None, wrench=False):
     """{stood, tilt deg, drift m, top share, us a step, wep s, ..} standing `seconds` (TO_S
     past the shove), shoved `push` N from `way` deg at `at`; `wep` war emergency power granted;
     `core` the
@@ -193,7 +193,7 @@ def stand(push=0.0, way=0.0, seconds=None, trace=False, wep=True, at=AT_S,
             settled = s['com'][[0, 2]].copy()
         down = down or touched(world, ours, robot_own)
         if trace and passes % 25 == 0:
-            _trace(now[0], '-', s, home, tilt, out, body, worst)
+            _trace(now[0], '-', s, home, tilt, out, body, worst=worst)
         if tilt > HELD_DEG or s['com'][1] < 0.5 * home[1] or down:
             break
     creep = (float(np.linalg.norm(s['com'][[0, 2]] - settled)) / CREEP_S if settled is not None
@@ -208,7 +208,7 @@ def stand(push=0.0, way=0.0, seconds=None, trace=False, wep=True, at=AT_S,
             't': round(now[0], 3), 'wep_s': round(WEP_S - left, 3) if wep else 0.0, 'down': down}
 
 
-def _trace(now, phase, s, home, tilt, out, body, worst):
+def _trace(now, phase, s, home, tilt, out, body, *, worst):
     """A row of the stand's trace: where the robot is, the soles' centres of pressure, the drive
     nearest its clamp, the stack's worst slack, and the loop's bounds at their edge."""
     import numpy as np

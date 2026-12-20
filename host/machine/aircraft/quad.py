@@ -299,7 +299,7 @@ class Sky:
                 'vel': self._vel.copy(), 'acc': self._acc.copy(), 'lift': self.lift,
                 'hit': self.hit}
 
-    def _substep(self, fx_b, fy_b, wx, wy, wz, dk, ab0, ab1, ab2,
+    def _substep(self, fx_b, fy_b, wx, wy, wz, dk, ab0, *, ab1, ab2,
                  px=0.0, py=0.0, pz=0.0, tx=0.0, ty=0.0, tz=0.0):
         """One STEP_S MuJoCo substep under body forces `(fx_b, fy_b, 0)`, body torques
         `(ab0, ab1, ab2)`, drag factor `dk` in wind `(wx, wy, wz)`, and world wrench offset."""
@@ -352,7 +352,7 @@ class Sky:
         ab2 = sum(t * x for t, (x, _z) in zip(thrusts, ROTOR_AT))
         dk = 0.5 * RHO * BODY_CDA
         for _ in range(max(1, int(round(dt / STEP_S)))):
-            self._substep(0.0, lift, wx, wy, wz, dk, ab0, ab1, ab2, px, py, pz, tx, ty, tz)
+            self._substep(0.0, lift, wx, wy, wz, dk, ab0, ab1=ab1, ab2=ab2, px=px, py=py, pz=pz, tx=tx, ty=ty, tz=tz)
 
 
 

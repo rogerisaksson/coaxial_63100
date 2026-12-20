@@ -241,13 +241,13 @@ def test_the_art_stops_at_its_disc(report):
     identity = (1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0)
     distance, w, h = 3.2, 106, 54
     inside = engine.art_hit(identity, 0.90 / distance, 0.0, distance, 0.0,
-                             False, w, h)
+                             False, w, art_h=h)
     outside = engine.art_hit(identity, 0.98 / distance, 0.0, distance, 0.0,
-                              False, w, h)
+                              False, w, art_h=h)
     report.check('art: a point at 0.90 of the span hits the art, at 0.98 '
                  'it does not', bool(inside[3]) and not outside[3],
                  '%s / %s' % (inside, outside))
-    centre = engine.art_hit(identity, 0.0, 0.0, distance, 0.0, False, w, h)
+    centre = engine.art_hit(identity, 0.0, 0.0, distance, 0.0, False, w, art_h=h)
     report.check('art: the origin lands on the middle cell, %d of %d and '
                  '%d of %d' % (w // 2, w, h // 2, h),
                  bool(centre[3]) and (int(centre[0]), int(centre[1])) == (w // 2, h // 2),

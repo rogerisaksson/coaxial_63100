@@ -105,7 +105,7 @@ class Map:
         """One look into the map: points `xyz` (n, 3) and colours `rgb` (n, 3) between FLOOR_M and CEIL_M, NEAR_M to
         FAR_M from `eye`; crossed voxels marked free. Returns (n,) flat voxel index per point, -1 off the map."""
         from tools.cores import vision
-        got = vision.voxel_add(self, xyz, rgb, eye, X_M[0], FLOOR_M, Z_M[0], CEIL_M, NEAR_M, FAR_M, HITS, TOLD)
+        got = vision.voxel_add(self, xyz, rgb, eye, X_M[0], FLOOR_M, Z_M[0], ceil_m=CEIL_M, near_m=NEAR_M, far_m=FAR_M, hits_min=HITS, told_min=TOLD)
         return self.add_twin(xyz, rgb, eye) if got is None else got
 
     def add_twin(self, xyz, rgb, eye):

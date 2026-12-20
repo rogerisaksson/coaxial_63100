@@ -104,7 +104,7 @@ def roster_rows(picked, port=PORT, simulated=False, now=None, compact=False):
                                 ' ', menu_nodes.row_rack(plan, picked=False), ('  COMPILING ' + busy, 'label'))
         elif i == picked:
             row = chrome_row.teletype_pick(bar_glyph, key, name, wide,
-                                           kana_raw, 12, what.upper(), max(0.0, now - _PICK_STATE['t']), now,
+                                           kana_raw, 12, what.upper(), age=max(0.0, now - _PICK_STATE['t']), now=now,
                                            rack=menu_nodes.row_rack(plan, picked=True))
         else:
             row = Text('   ')
@@ -313,7 +313,7 @@ def _second_question(chosen):
     return menu_hover.second_question(chosen, SUB)
 
 
-def _menu_loop(page, live, keys, args, nav, view, last, console, warmer):
+def _menu_loop(page, live, keys, args, nav, view, last, *, console, warmer):
     """Run the synchronized, GC-frozen front-page frame loop until a pick or `--frames` exit."""
     can_hold = hasattr(live, 'hold') and not page.legacy_windows
     frame = 0
@@ -487,7 +487,7 @@ def main(argv=None, preload=None, warmup_tasks=None, on_warmed=None, retier=None
                     on_warmed()
                 last = view['opened'] = time.monotonic()
             hint_tab(last)
-            return _menu_loop(page, live, keys, args, nav, view, last, console, warmer)
+            return _menu_loop(page, live, keys, args, nav, view, last, console=console, warmer=warmer)
     finally:
         stop.set()
         linked.set()

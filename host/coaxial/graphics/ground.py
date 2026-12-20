@@ -86,7 +86,7 @@ FAN_HALF = 11
 BOW = 0.09
 
 
-def ground_dot(cells, width, height, fx, fy, depth, line, fade=1.0):
+def ground_dot(cells, width, height, fx, fy, depth, line, *, fade=1.0):
     """One braille dot into the backdrop's cells: the mask, whether the
     horizon runs through the cell, the sum of its dots' depths, the dot
     count, the lines through it and the brightest line's fade."""
@@ -459,7 +459,7 @@ def _fan(static, width, height):
     return lines, near_depth
 
 
-def ground(codes, inks, buf, distance, width, height, colour, view, scroll=None,
+def ground(codes, inks, buf, distance, width, height, colour, *, view, scroll=None,
             flown=None):
     """The landscape behind the board at `scroll` seconds (None: at rest) into the frame's
     codepoints and packed tones, where the board's depth buffer `buf` (an array) is empty: the

@@ -170,7 +170,7 @@ def dial_resolve(a, cls, width: int, height: int):
 
 
 def thermal_braille_py(dot_temps, fmask, rim_cov, in_cov, labels, noise,
-                       mark_ink, d_cold: float, d_hot: float):
+                       mark_ink, *, d_cold: float, d_hot: float):
     """Pure-Python 16x-FSAA thermal Braille rasteriser matching `rs_thermal_braille`."""
     high, wide = dot_temps.shape
     rows, cells = high // 4, wide // 2

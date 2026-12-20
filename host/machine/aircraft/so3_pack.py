@@ -52,7 +52,7 @@ def buffers(mem_n, out_n):
     return mem, inp, out, memoryview(mem), memoryview(inp), memoryview(out)
 
 
-def write_common(mem, out, vel_hat, push_hat, wind, spin_hat, turn_hat, r_prev, has_r, up_filt, w_ff,
+def write_common(mem, out, vel_hat, push_hat, wind, spin_hat, turn_hat, *, r_prev, has_r, up_filt, w_ff,
                  flip, roll, piro, tic, up_pull, sp_out, ctrl_out, frc_out, use_plan, keep_prev, al_p,
                  al_cur_h, up_p, up_cur_h, wg_p, wg_cur_h, dt, pdt_h, spot, l_speed, c, s, doing, held,
                  seq, bound):
@@ -77,7 +77,7 @@ def write_common(mem, out, vel_hat, push_hat, wind, spin_hat, turn_hat, r_prev, 
     out[O_HEAD], out[O_HEAD + 1], out[O_WIND:O_WIND + 3], out[O_BOUND] = c, s, wind, bound
 
 
-def pack_common(core, law, row, state, dt, pull_max, limits, along, mv, iv):
+def pack_common(core, law, row, state, dt, pull_max, limits, *, along, mv, iv):
     """Pack common craft `core`, `law`, `row` and `state` into pre-allocated memoryviews `mv`, `iv`."""
     mv[0], mv[1], mv[2] = core.vel_hat[0], core.vel_hat[1], core.vel_hat[2]
     mv[3], mv[4], mv[5] = core.push_hat[0], core.push_hat[1], core.push_hat[2]
@@ -198,9 +198,9 @@ def unpack_common(core, law, mv, ov, answer_cls):
     return core.out
 
 
-def pack_aero(core, law, row, state, dt, pull_max, limits, along, mv, iv):
+def pack_aero(core, law, row, state, dt, pull_max, limits, *, along, mv, iv):
     """Pack aerobat `core`, `law`, `row`, `state` into memoryviews `mv`, `iv`."""
-    pack_common(core, law, row, state, dt, pull_max, limits, along, mv, iv)
+    pack_common(core, law, row, state, dt, pull_max, limits, along=along, mv=mv, iv=iv)
     ws, ps = core.wind_slow, core.push_slow
     mv[62], mv[63], mv[64] = ws[0], ws[1], ws[2]
     mv[M_GUST2] = core.gust2

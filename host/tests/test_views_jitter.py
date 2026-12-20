@@ -142,7 +142,7 @@ def test_blend_continuity_and_crt_shear_guards(report):
     rows_j = [chrome.Row([Segment('\u2801\u2802\u2804\u2808\u2810\u2820' + ' ' * 24, sty)]) for _ in range(8)]
     free = bytearray(b'\x01' * (32 * 10))
     pal = phosphor.palette('spinner')
-    crt_fx.apply_jolt_bands(rows_j, 0.38, False, random.Random(1), lambda r, c: False, free, 32, pal, 'spinner')
+    crt_fx.apply_jolt_bands(rows_j, 0.38, False, random.Random(1), lambda r, c: False, free, 32, pal=pal, prof='spinner')
     no_wep_shear = all(r.segs[0].text.startswith('\u2801\u2802\u2804\u2808\u2810\u2820') for r in rows_j)
     crt_ok = (all(x == 0 for x in sh_norm) and any(x != 0 for x in sh_crit)
               and list(sh_crit) == list(py_crit) and no_wep_shear)

@@ -100,7 +100,7 @@ def _tints_array(tints):
     return hit[1]
 
 
-def ascii3d_raster(model, matrix, distance, scale, cx, cy, cols, top, bottom, lamp, cull,
+def ascii3d_raster(model, matrix, distance, scale, cx, cy, cols, *, top, bottom, lamp, cull,
                    tints=None, who=None):
     """Run `ascii3d.rasterise` in C, returning `(depth_arr, value_arr, who_arr)` or `None`."""
     lib = _lib()
@@ -158,7 +158,7 @@ def _shades_lut(shades):
     return hit[1]
 
 
-def ascii3d_resolve(depth, value, width, height, cols, cell_rows, supersample, ramp, invert,
+def ascii3d_resolve(depth, value, width, height, cols, cell_rows, supersample, *, ramp, invert,
                     ink=None, who=None, ink_colour=None, shades=None, wire=False):
     """Run `ascii3d.resolve` in C, returning formatted multi-line text or `None`."""
     lib = _lib()
@@ -239,7 +239,7 @@ def csec_seat(width: int, height: int, seat):
             'x': xc.tolist(), 'y': yc.tolist(), '_xc': xc, '_yc': yc}
 
 
-def csec_body(frame, s, r, rotor_deg: float, slots: int, poles: int, drive, blur: float) -> bool:
+def csec_body(frame, s, r, rotor_deg: float, slots: int, poles: int, drive, *, blur: float) -> bool:
     """Run `cross_section._body` 16x L2 Braille in C into `frame`, returning `True` on success."""
     lib = _lib()
     if lib is None or int(slots) <= 0 or int(poles) <= 0:
@@ -336,7 +336,7 @@ def dial_arrays(width: int, height: int, aspect: float):
             'seg': seg[:ns].copy(), 'cell': cell[:nd].copy(), 'didx': didx[:nd].copy()}
 
 
-def dial_frame(a, geom, span, needle, lit, glow, width: int, height: int):
+def dial_frame(a, geom, span, needle, lit, glow, width: int, *, height: int):
     """Run `dial._raster_full` 16x L2 Braille resolve in C, or return `None`."""
     lib = _lib()
     if lib is None or width <= 0 or height <= 0:
@@ -490,7 +490,7 @@ def _lit_constants():
     return c_lit
 
 
-def lit_mesh_fsaa(positions, normals, uv, materials, index, m, cam, centre, under_flag: int,
+def lit_mesh_fsaa(positions, normals, uv, materials, index, m, cam, *, centre, under_flag: int,
                   layer_m: float, fsaa: bool = True):
     """Rasterize indexed lit mesh with 16x Super-RGSS FSAA in C, or return `None` without C."""
     lib = _lib()

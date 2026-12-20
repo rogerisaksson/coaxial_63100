@@ -49,7 +49,7 @@ V_INJ = 2.0
 
 
 def spin(params, iq, seconds=0.35, vdc=VDC, pll_hz=PLL_HZ, noise=0.02,
-         prop=True, lib=None):
+         prop=True, *, lib=None):
     """Hold `iq` from standstill and report what the observer did."""
     m = Motor.of(params, theta=2.0,
                  k_load=APC20x10E.k if prop else 0.0)

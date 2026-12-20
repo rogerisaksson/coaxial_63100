@@ -22,7 +22,7 @@ W_STILL = LOOP['w_still']
 _EYE3, _UP = np.eye(3), np.array([0.0, 1.0, 0.0])
 
 
-def patch(cs, idx, nu, full, full0, v, slide, pin, palmed=False, hold=(0.0, 0.0), still=W_STILL):
+def patch(cs, idx, nu, full, full0, v, slide, *, pin, palmed=False, hold=(0.0, 0.0), still=W_STILL):
     """A bearing patch's rows, one (S, r, r0) a contact `cs` of it (its unknowns `idx` among the contacts):
     its point held still, up alone where it slides - its slip its velocity along the floor's plane (the force
     a patch feels leans into its push, 30 deg in a lean: no normal to measure across), past SLIDE_M_S and
@@ -61,7 +61,7 @@ def patch(cs, idx, nu, full, full0, v, slide, pin, palmed=False, hold=(0.0, 0.0)
     return rows, felt, slips
 
 
-def patches(contacts, nu, full, full0, v, ask, pin, still=W_STILL):
+def patches(contacts, nu, full, full0, v, ask, pin, *, still=W_STILL):
     """(each contact's rows, its cap, N - its felt share of `fz_cap` over every patch, of `slid_cap` where it
     slides -, its slip (k, 3)) in the contacts' order (`patch`), a patch the contacts one surface bears
     (`borne`); a cap none, none. Capped a patch at a time, a thigh on the seat's front face let the seat plan
@@ -77,8 +77,8 @@ def patches(contacts, nu, full, full0, v, ask, pin, still=W_STILL):
     slid, hand, held = float(ask.get('slid_cap', np.inf)), float(ask.get('hand_cap', 0.0)), {}
     palmed = any(CARPAL <= c.get('patch', 0) < LET for c in contacts)
     for idx in {c.get('patch', 0): [j for j, d in enumerate(contacts) if d.get('patch', 0) == c.get('patch', 0)] for c in contacts}.values():
-        rows, felt, slips = patch([contacts[j] for j in idx], idx, nu, full, full0, v, slide, pin, palmed,
-                                  ask.get('let_hold', (0.0, 0.0)), still)
+        rows, felt, slips = patch([contacts[j] for j in idx], idx, nu, full, full0, v, slide, pin=pin, palmed=palmed,
+                                  hold=ask.get('let_hold', (0.0, 0.0)), still=still)
         held.update(zip(idx, zip(rows, felt, slips)))
     hands = np.array([float(CARPAL <= c.get('patch', 0) < LET) for c in contacts])
     lets = np.array([float(c.get('patch', 0) >= LET) for c in contacts])

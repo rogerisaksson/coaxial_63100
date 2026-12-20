@@ -196,7 +196,7 @@ def _static_pelvis_torso(robot, like_found):
 
 
 @functools.lru_cache(maxsize=16)
-def _whole_cached(robot, like_found, roll, dressed, turn, flex, nod, head_yaw, like):
+def _whole_cached(robot, like_found, roll, dressed, turn, flex, nod, *, head_yaw, like):
     """Cached `{name: tuple(tris)}` of the build in root frame."""
     from tools.render import pack_laid, robot_worn as rw, shoulder_rolled as sr
     _ = (robot, like_found)
@@ -241,7 +241,7 @@ def whole(roll=0.0, dressed=False, turn=0.0, flex=0.0, nod=0.0, head_yaw=0.0, li
     from machine.body import mechatronics
     like = likeness.FOUND if like is _UNSET else like
     got = _whole_cached(mechatronics.ROBOT, likeness.FOUND, float(roll), bool(dressed),
-                        float(turn), float(flex), float(nod), float(head_yaw), like)
+                        float(turn), float(flex), float(nod), head_yaw=float(head_yaw), like=like)
     return {k: list(v) for k, v in got.items()}
 
 

@@ -35,7 +35,7 @@ class Size:
                  'diameter', 'length', 'mass', 'drag', 'shock', 'board', 'parts', 'source',
                  'rated')
 
-    def __init__(self, amps, kt_motor, r, kv, rotor, winding, efficiency, housing_k_w,
+    def __init__(self, amps, kt_motor, r, kv, rotor, winding, efficiency, *, housing_k_w,
                  diameter, length, mass, drag, shock, board, parts, source, rated):
         self.amps, self.kt_motor, self.r, self.kv, self.rotor = amps, kt_motor, r, kv, rotor
         self.rated = rated
@@ -198,10 +198,10 @@ def _stack(kind):
              + tuple((part,) + drum for part, drum in zip(('motor', 'gear'), drums)))
     return Size(min(amps, top / kt), kt, 0.5 * ohm, kv, inertia,
                 (_CP_WIND * kg, 1.0 / (_H_SLOT * math.pi * rotor * can)), float(b_spec['efficiency']),
-                laminate, 2.0 * max(r for _p, r, _l in parts), sum(l for _p, _r, l in parts),
-                _FASTENER_SHARE * (kg + wb.mass_kg) + fit_kg, wb.drag_nm, wb.shock_nm, (b_kg, disc / 2.0),
-                parts, 'motor %s %.0f x %.0f mm KV %.0f, box %.0f mm, %.0f A' % (
-                    frame, rotor * 1e3, can * 1e3, kv, box_d * 1e3, amps), amps)
+                housing_k_w=laminate, diameter=2.0 * max(r for _p, r, _l in parts), length=sum(l for _p, _r, l in parts),
+                mass=_FASTENER_SHARE * (kg + wb.mass_kg) + fit_kg, drag=wb.drag_nm, shock=wb.shock_nm, board=(b_kg, disc / 2.0),
+                parts=parts, source='motor %s %.0f x %.0f mm KV %.0f, box %.0f mm, %.0f A' % (
+                    frame, rotor * 1e3, can * 1e3, kv, box_d * 1e3, amps), rated=amps)
 
 
 _SIZED = {}

@@ -70,7 +70,7 @@ def into(zmp, xi, lo, hi, om, share):
     return plain + share * (viable - plain)
 
 
-def ignited(zmp, xi, flat, om, beat, stood, was, need, own):
+def ignited(zmp, xi, flat, om, beat, stood, was, *, need, own):
     """`zmp` (along, across) put where it brings the robot's capture point `xi`, by the time a standing sole's
     skipped window ends (`stride.beat`: in it unbegun past EARLY, no step needed - the other's swing comes then),
     up to that sole along where it stands ahead of `xi` and inside it toward the other across by their width over
@@ -93,7 +93,7 @@ def _standing(meant, loads, over, rising, borne):
     return meant & ((loads >= leap.TOUCH_N) | ((over <= leap.TOUCH_M) & rests))
 
 
-def stands(zmp, xi, low, high, om, held, up, swaying, beat, bears, stood, prop, driven=0.0):
+def stands(zmp, xi, low, high, om, held, up, *, swaying, beat, bears, stood, prop, driven=0.0):
     """(which soles stand, the robot's ZMP): `zmp` as its springs ask it, `xi` the robot's capture
     point, `low` and `high` its soles' boxes, `held` the polygon said (0 none, 1 the robot's
     support's, 2 the dynamic footprint); `up` how far each sole is asked up, `swaying` whether it sways

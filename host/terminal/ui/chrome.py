@@ -133,7 +133,7 @@ def _put(rows, r, c, text, style):
     return True
 
 
-def _put_ticker(rows, r, c, prefix, body, id_style, body_style, room):
+def _put_ticker(rows, r, c, prefix, body, id_style, body_style, *, room):
     """Write two-tone `MA/GN/ON` teletype line at `(r, c)` iff the entire visible span is blank."""
     if room < len(prefix) + 4 or not (0 <= r < len(rows)):
         return False
@@ -199,10 +199,10 @@ def _dress(rows, title, lock, t):
             body_ink = pal['jolt'] if alarm else pal['ticker']
             if locked_box is not None:
                 _top, bottom, left, right = locked_box
-                _put_ticker(rows, bottom, left + 3, prefix, body, id_ink, body_ink, right - left - 4)
+                _put_ticker(rows, bottom, left + 3, prefix, body, id_ink, body_ink, room=right - left - 4)
             else:
                 room_low = max(0, width - hud_locale.display_width(kana[1]) - 16)
-                _put_ticker(rows, height - 1, 13, prefix, body, id_ink, body_ink, room_low)
+                _put_ticker(rows, height - 1, 13, prefix, body, id_ink, body_ink, room=room_low)
     if locked_box is not None:
         _top, bottom, left, right = locked_box
         for c in range(left + 10, right - 6, 10):
@@ -411,9 +411,9 @@ def _crt(rows, t, prof=None, trail=True):
                     and free[o - stride] and free[o - stride + 1] and free[o - stride + 2]
                     and free[o + stride] and free[o + stride + 1] and free[o + stride + 2])
     crt_fx.apply_burn_in(rows, t, clear, free, stride, prof)
-    jolt_amp = phosphor.apply_jolt(rows, t, rng, clear, free, stride, pal, prof)
-    degauss_amp = crt_fx.apply_degauss(rows, t, rng, clear, free, stride, prof, pal)
-    tear_amp = crt_retro.apply_h_tear(rows, t, rng, clear, free, stride, pal, prof)
+    jolt_amp = phosphor.apply_jolt(rows, t, rng, clear, free, stride, pal, prof=prof)
+    degauss_amp = crt_fx.apply_degauss(rows, t, rng, clear, free, stride, prof, pal=pal)
+    tear_amp = crt_retro.apply_h_tear(rows, t, rng, clear, free, stride, pal, prof=prof)
     crt_retro.apply_corner_convergence(rows, free, stride, prof)
     stress_amp = crt_fx.stress_level(t)[0]
     pulse_eff = min(1.0, pulse + 0.65 * jolt_amp + 0.35 * degauss_amp + 0.25 * max(stress_amp, tear_amp))
@@ -425,7 +425,7 @@ def _crt(rows, t, prof=None, trail=True):
     scan_hi, scan_lo = scan_pal[s_idx], ghost_pal[s_idx]
     snow_lo, snow_hi, band_pal = pal['snow'], pal['swell'], pal['band']
     field_c = c_braille.crt_field(free, width, height, seed_i, pulse_eff, jolt_amp, beam_dot,
-                                  DECAY_ROWS, NOISE, NOISE_SWELL, BAND_DENSITY)
+                                  decay_rows=DECAY_ROWS, noise_base=NOISE, noise_swell=NOISE_SWELL, band_density=BAND_DENSITY)
     if field_c is not None:
         styles16 = (scan_hi, scan_lo, snow_lo[0], snow_lo[1], snow_lo[2],
                     snow_hi[0], snow_hi[1], snow_hi[2], *band_pal[:8])

@@ -413,10 +413,10 @@ def grade_lines(lines: list, height: int, width: int, prof: str, singles=None) -
     return out
 
 
-def apply_jolt(rows, t: float, rng, clear_fn, free: bytearray, stride: int, pal: dict, prof=None):
+def apply_jolt(rows, t: float, rng, clear_fn, free: bytearray, stride: int, pal: dict, *, prof=None):
     """Apply telemetry-coupled horizontal sync shear, static burst, and RGB fringe when active."""
     amp, is_alarm = jolt_level(t)
-    return crt_fx.apply_jolt_bands(rows, amp, is_alarm, rng, clear_fn, free, stride, pal, prof or profile())
+    return crt_fx.apply_jolt_bands(rows, amp, is_alarm, rng, clear_fn, free, stride, pal=pal, prof=prof or profile())
 
 
 #: 15S pack HV sag onset (V), sag span (V), subtle WEP pinch share, low-V WEP boost, and non-alarm WEP jolt.

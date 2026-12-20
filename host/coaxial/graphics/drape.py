@@ -56,7 +56,7 @@ def fine(name, rings):
     return rings
 
 
-def _laid(points, normals, first, zone, x, into, down, np, given=0.0, joint=0.0, pivot=None):
+def _laid(points, normals, first, zone, x, into, down, *, np, given=0.0, joint=0.0, pivot=None):
     """(full, there, facing, mid, share, at, out, blend, about) of a garment's `points` and `normals`,
     `first` their index: `full` those wholly its target's, `there` and `facing` theirs in its
     frame; `mid` those between the two, `share` of the joint's turns each takes, `at` and `out`
@@ -109,8 +109,8 @@ def table(parts, corners, dense, blends=BLENDS, given=(None, None)):
             joint = float(segs[goal][1][0]) if across and y0 is not None and segs[goal][0] == seg else 0.0
             pivot = (about[0][0] * x, about[0][1], about[0][2]) if about else None
             laid = [_laid(points[slice(*spans[i])], normals[slice(*spans[i])], spans[i][0], (y0, y1),
-                          x if across else 0.0, _into(seg, goal, np), names[hung] == goal, np,
-                          0.0 if share is None else share[slice(*spans[i])], joint, pivot)
+                          x if across else 0.0, _into(seg, goal, np), names[hung] == goal, np=np,
+                          given=0.0 if share is None else share[slice(*spans[i])], joint=joint, pivot=pivot)
                     for (points, normals, spans), share in zip((corners, dense), given)]
             if len(laid[0][0]) or len(laid[0][3]):
                 rows.append((names.index(goal), hung, parts[hung][2], *laid))
@@ -229,7 +229,7 @@ def bent(pos, norm, frames, angles, table, dense=False):
             turn, spot = frames[goal]
             base, hinge = frames[hung]
             base, rot_axes, rot_rads = _joint_turns(base, joints, angles)
-            c_raster.drape_row(pos, norm, turn, spot, base, hinge, got_laid, rot_axes, rot_rads)
+            c_raster.drape_row(pos, norm, turn, spot, base, hinge, got_laid, rot_axes=rot_axes, rot_rads=rot_rads)
             k += 1
             continue
         held = blend[2]
@@ -239,7 +239,7 @@ def bent(pos, norm, frames, angles, table, dense=False):
             turn, spot = frames[row_goal]
             base, hinge = frames[row_hung]
             base, rot_axes, rot_rads = _joint_turns(base, row_joints, angles)
-            c_raster.drape_row(pos, norm, turn, spot, base, hinge, row_laid[dense], rot_axes,
-                               rot_rads, sums)
+            c_raster.drape_row(pos, norm, turn, spot, base, hinge, row_laid[dense], rot_axes=rot_axes,
+                               rot_rads=rot_rads, sums=sums)
         c_raster.drape_finish(pos, norm, got_laid, sums)
         k += len(rows)

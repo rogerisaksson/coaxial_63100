@@ -49,7 +49,7 @@ class Sync:
     """What a `sync()` worked out: where the counter was, and how fast."""
 
     def __init__(self, at_cycles, at_host, hz, spread_us, nominal_hz,
-                 reference='pc', pc_ppm=None, floor_ppm=None, note=''):
+                 reference='pc', pc_ppm=None, *, floor_ppm=None, note=''):
         self.at_cycles = at_cycles
         self.at_host = at_host
         self.hz = hz
@@ -148,7 +148,7 @@ class Timebase(Input):
         hz, at_host, floor, pc_ppm = _against_utc(
             hz, at_host, floor, first_offset, last_offset, elapsed)
         return Sync(cycles[-1], at_host, hz, max(marks[0][2], marks[-1][2])
-                    * 1e6, nominal, reference, pc_ppm, floor, note)
+                    * 1e6, nominal, reference, pc_ppm, floor_ppm=floor, note=note)
 
 
 class Clock(Device, Timebase, device=protocol.DEVICE_TIME):

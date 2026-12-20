@@ -64,7 +64,7 @@ def seen(g, dt):
     for bit once built (`g['estimated']`, `laid`; `g['sensed']`, `sprung.laid`)."""
     body, limbs = g['body'], g['limbs']
     qpos, qvel = g['estimated'](g['est'], body, g['sense'], dt)
-    s = observer.beside(g['observer'], g, body, limbs, qpos, qvel, dt, _sense_mid)
+    s = observer.beside(g['observer'], g, body, limbs, qpos, qvel, dt, mid=_sense_mid)
     obs = g['observer']
     soles, un, nrm, wt = obs['soles'], g['unanchored'], obs['normal'], float(g['fr'][modal.WEIGHT])
     shares = g['_shares']
@@ -175,7 +175,7 @@ def control(g, dt):
     held, rest = g['em_held'](g, s, unfelt)
     g['support'] = held
     ask['com_acc'] = barrier.barred(ask['com_acc'], s['com'], s['vcom'], float(g['fr'][modal.OMEGA]), held, rest, g['ringed'],
-                                    g['hull'])
+                                    hull_=g['hull'])
     barrier.ahead(g['ringed'], g['ringed_ahead'])
     ask['posture'][g['head_idx']] += head_yaw
     ask['posture'], g['schema'] = g['shielded'](g, observer.cleared(g, s), s, ask, float(y_in[edge.LINK][0]))
@@ -276,9 +276,9 @@ def laid(g):
     g['schema_at'], g['schema_body'] = capsules.ids(body.m), capsules.Own(body)
     g['_tips'] = np.array(touch.TIPS)
     g['touched_step'] = c_touch.laid(k, g['sense'], body.d.xmat, body.d.xpos, g['_skin_ids'], g['_tips'], g['y'],
-                                     g['fr'], g['a'], g['st'], g['out'], g['rest'], g['touched'])
-    g['twist_step'] = c_twist.laid(k, g['sense'], g['y'], g['fr'], g['a'], g['st'], g['out'], g['posture'],
-                                   g['twisted'], g['words'], g['waist_idx'], g['head_idx'])
+                                     fr=g['fr'], a=g['a'], st=g['st'], out=g['out'], rest=g['rest'], state=g['touched'])
+    g['twist_step'] = c_twist.laid(k, g['sense'], g['y'], g['fr'], g['a'], g['st'], g['out'], posture=g['posture'],
+                                   state=g['twisted'], words=g['words'], waist=g['waist_idx'], head=g['head_idx'])
     g['waits'] = c_wait.laid(k, g['a'], g['out'], g['y'], g['fr'], g['st'])
     g['_cv_sh'] = list(g['cervical']) + list(g['limbs']['shoulders'])
     g['_acv_sh'] = body.act[g['_cv_sh']]

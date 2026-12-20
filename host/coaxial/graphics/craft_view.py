@@ -17,7 +17,7 @@ RIM_INK = (120, 132, 150)
 _WORKER_CUT = [None]
 
 
-def resolve_inset(spec, pose, yaw, pitch, width, height, gate, line_, field, clock):
+def resolve_inset(spec, pose, yaw, pitch, width, height, gate, *, line_, field, clock):
     """Expand compact `_craft_inset` worker descriptor off the UI thread, or pass regular dicts through."""
     if not isinstance(spec, dict) or '_craft_inset' not in spec:
         return spec, False, 25.0
@@ -100,7 +100,7 @@ def swept_rings(pose, rings_and_rotors, m, cam, centre):
     n0 = len(fast[0][0])
     if all(len(rg) == n0 for rg, _sp in fast) and c_braille.swept_rings(
             np.asarray([rg for rg, _sp in fast], float), np.asarray([sp for _rg, sp in fast], float),
-            turn, at, m, cam, centre, RIM_EVERY, rim):
+            turn, at, m, cam, centre, rim_every=RIM_EVERY, rim=rim):
         return [(rim, RIM_INK)]
     for ring, spot in fast:
         hub = at + turn @ np.asarray(spot, float)
@@ -156,7 +156,7 @@ def render_craft(pose, rotors, width, height, yaw, pitch, reach, sight, base_rea
                              clock=clock if world else None, blurred=blurred)
     own = ([] if see == 'bare' else discs_fn(pose, rotors, m, fine, centre)) + (
         arrows_fn(pose, thrusts, m, fine, centre) if thrusts is not None else [])
-    inset, flir_on, peak_c = resolve_inset(inset, pose, yaw, pitch, width, height, gate, line_, course_mod, clock)
+    inset, flir_on, peak_c = resolve_inset(inset, pose, yaw, pitch, width, height, gate, line_=line_, field=course_mod, clock=clock)
     if flir_on:
         if peak_c <= 25.0 and rotors:
             peak_c = max((float(v) for r in rotors for v in r[2:5] if v is not None), default=25.0)

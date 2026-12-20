@@ -78,8 +78,8 @@ class Core:
         if stunt:
             self.airborne = True
             r_des, w_ff, f_des = stunt_step(
-                self, flips, rolls, nose_val, wfall, WATERFALL_HZ, turn, yaw, rate, acc_des, dt,
-                float(row.get('through', -1.0)), float(row.get('kappa', 1.0)))
+                self, flips, rolls, nose_val, wfall, WATERFALL_HZ, turn, yaw=yaw, rate=rate, acc_des=acc_des, dt=dt,
+                through=float(row.get('through', -1.0)), kappa=float(row.get('kappa', 1.0)))
             self.r_prev = turn
             self.w_ff = tuple(float(x) for x in state['spin'])
             return r_des, w_ff, f_des, stunt, inv, (0.0, 0.0, 0.0)
@@ -136,12 +136,12 @@ class Core:
         w_on = self.wingborne * (w_ask if gate is None else gate)
         self._w_gate = None
         knife_eff = float(row.get('knife', 0.0)) + self.roll_ang
-        r_wing, want_up = plane(WING, turn, (ax_des, ay_des, az_des), u, w_on, want_up, knife_eff, w_roll)
+        r_wing, want_up = plane(WING, turn, (ax_des, ay_des, az_des), u, w_on, want_up, knife_eff, roll=w_roll)
         r_prev_b, w_ff_b = self.r_prev, self.w_ff
         pace_s = pace + w_ask * (min(pace, _AB['smooth_pace_cap']) - pace)
         r_des, w_ff = smooth_target(self, tuple(want_up), sign, yaw, rate, pace_s, dt)
         r_out, w_out, a_ff = wing_blend(self, r_prev_b, w_ff_b, r_des, w_ff, r_wing,
-                                        whole(w_on) * (r_wing is not None), rolls, w_roll, rate, dt, _AB)
+                                        whole(w_on) * (r_wing is not None), rolls=rolls, w_roll=w_roll, rate=rate, dt=dt, cfg=_AB)
         return r_out, w_out, f_des, stunt, inv, a_ff
 
     def yawed(self, law, row, state, vel=None, at=None):
@@ -266,7 +266,7 @@ class Core:
         ay_use = (1.0 - float(law.get('doing') == aerokin.FALL)) * ay_des
         a_ff = (0.0, 0.0, 0.0)
         if row['height'] < 0.0:
-            r_des, w_ff, f_des = flare_step(self, law, row, state, turn, vel, at, c, s, yaw, rate)
+            r_des, w_ff, f_des = flare_step(self, law, row, state, turn, vel, at, c=c, s=s, yaw=yaw, rate=rate)
             stunt, inv = False, 0.0
         else:
             r_des, w_ff, f_des, stunt, inv, a_ff = self._target_attitude(
@@ -274,16 +274,16 @@ class Core:
             if not stunt:
                 d_tail, v_tail, d_wing = tail_kinematics(float(state['h']), turn, vel, [float(x) for x in state['spin']])
                 f_des += tail_cushion(d_tail, v_tail, d_wing, vel[1], turn[1][1], self.airborne,
-                                      float(row['height']), float(row.get('knife', 0.0)))
+                                      float(row['height']), knife=float(row.get('knife', 0.0)))
         return r_des, w_ff, f_des, stunt, inv, rh, c, s, target_yaw, a_ff
 
     def se3(self, law, row, state, turn, spin, u, r_des, w_ff, f_des, dt, reach, limits=None, a_ff=(0.0, 0.0, 0.0)):
         """Inner dynamic SE(3) control and slipstream surface allocation for `(r_des, w_ff, f_des)`."""
-        return se3_allocate(self, law, row, state, turn, spin, u, r_des, w_ff, f_des, dt, reach, limits, a_ff)
+        return se3_allocate(self, law, row, state, turn, spin, u, r_des=r_des, w_ff=w_ff, f_des=f_des, dt=dt, reach=reach, limits=limits, a_ff=a_ff)
 
     def step(self, law, row, state, dt, pull_max, limits=None, along=None):
         """One pass of `dt` s on `row` and `state` through compiled `step_arrays` and optional `se3mpc`."""
-        P.pack_aero(self, law, row, state, dt, pull_max, limits, along, self._mem_v, self._inp_v)
+        P.pack_aero(self, law, row, state, dt, pull_max, limits, along=along, mv=self._mem_v, iv=self._inp_v)
         self._step(self._mem, self._inp, self._out)
         ans = P.unpack_aero(self, law, self._mem_v, self._out_v, Answer)
         if row.get('plan', 0.0) <= 0.0:

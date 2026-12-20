@@ -264,7 +264,7 @@ def _loop_gait(v0, w_task, w_eso):
     }
 
 
-def _stride_gait(leg_m, v0, w_l, limb_k, walk_v, walk_hz, f_sw, fold_rad, mu, w_eso, modes_g, rhythm_g, s_t):
+def _stride_gait(leg_m, v0, w_l, limb_k, walk_v, walk_hz, f_sw, *, fold_rad, mu, w_eso, modes_g, rhythm_g, s_t):
     s_l, t_sw = s_t * s_t, 0.5 / f_sw
     swf = round(t_sw * 0.5 * (walk_hz + f_sw), 2)
     stride_m = round((walk_v / (4.0 * rhythm_g['run_drive'] * walk_hz)) / s_l, 2) * s_l
@@ -357,8 +357,8 @@ def _gait(st):
                       'low_m': round((figure.SHANK - figure.ANKLE_H - figure.PAD_M) / s_l, 2) * s_l,
                       'low_leg': 0.5, 'prop_on': 0.15, **compile_laws.impedance_extra()},
         'loop': loop_g, 'leap': leap,
-        'stride': {**_stride_gait(leg_m, v0, w_l, limb_k, walk_v, walk_hz, f_sw, fold_rad,
-                                  loop_g['mu'], w_eso, modes_g, rhythm_g, s_t),
+        'stride': {**_stride_gait(leg_m, v0, w_l, limb_k, walk_v, walk_hz, f_sw, fold_rad=fold_rad,
+                                  mu=loop_g['mu'], w_eso=w_eso, modes_g=modes_g, rhythm_g=rhythm_g, s_t=s_t),
                    **compile_laws.stride_extra(s_l, s_t)},
         'twist': _twist_gait(v0, w_l, w0, walk_v, run_v, walk_hz, s_t),
         'surety': compile_laws.surety_gait(s_l, s_t),

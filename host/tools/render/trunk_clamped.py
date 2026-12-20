@@ -102,7 +102,7 @@ def _bar(outline, back, rear):
     """[(tri, colour)]: the yoke's bar across the back, its ends chamfered as `csg.extrude` chamfers them - a CAD
     solid (`primitives.shaped`)."""
     from tools.render import csg, primitives
-    solid = primitives.shaped(outline, (), back, rear, 2, 0.0010, 0.0010, 0.85)
+    solid = primitives.shaped(outline, (), back, rear, 2, 0.0010, 0.0010, slope=0.85)
     return [(t, em.FRAME) for t in solid]
 
 

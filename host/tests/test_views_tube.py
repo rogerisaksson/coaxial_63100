@@ -373,7 +373,7 @@ def test_nostromo_3d_reticle_overlays(report):
 
     class _TallField:
         GATES = ((gx, gy, gz, heading, 3.0, 2.2),)
-    g_props, g_over = reticle.gate_reticle(0, at, _TallField, m, fine, centre, 80, 28)
+    g_props, g_over = reticle.gate_reticle(0, at, _TallField, m, fine, centre, 80, height=28)
     report.check('gate_reticle supports 6-tuple (width, height) gate definitions',
                  bool(g_props) and bool(g_over), f'props={len(g_props)} over={len(g_over)}')
 

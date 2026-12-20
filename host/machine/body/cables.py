@@ -162,7 +162,7 @@ def _board_loc(frames, joint):
     return _motor_loc(frames, joint)
 
 
-def _routed_path(frames, parents, hoses, releases, seg_a, pt_a, seg_b, pt_b):
+def _routed_path(frames, parents, hoses, releases, seg_a, pt_a, seg_b, *, pt_b):
     """Kinematic skeleton-following cable run `(routed_m, raw_m, joints_crossed, has_qr)` between two points."""
     anc_a, anc_b = _ancestors(seg_a, parents), _ancestors(seg_b, parents)
     set_a = set(anc_a)
@@ -222,7 +222,7 @@ def _rs485_loop_m(joint, is_last):
     return drop if is_last else 2.0 * drop
 
 
-def _order_chain(frames, parents, hoses, releases, raw_boards, hub_seg, hub_pt, joints, rs_axis=False):
+def _order_chain(frames, parents, hoses, releases, raw_boards, hub_seg, hub_pt, *, joints, rs_axis=False):
     """Order `joints` monotonically outward from `hub_seg`, keeping `stack_on` twin discs adjacent."""
     def key(j):
         k = drives.kind(j)
@@ -234,7 +234,7 @@ def _order_chain(frames, parents, hoses, releases, raw_boards, hub_seg, hub_pt, 
         else:
             ref_j = j
         b_seg, b_pt = _board_loc(frames, ref_j)
-        r_m = _routed_path(frames, parents, hoses, releases, hub_seg, hub_pt, b_seg, b_pt)[0]
+        r_m = _routed_path(frames, parents, hoses, releases, hub_seg, hub_pt, b_seg, pt_b=b_pt)[0]
         if rs_axis:
             return (0 if b_seg == hub_seg else 1, round(r_m, 4), 1 if base_k else 0, joints.index(j))
         depth = len(_ancestors(b_seg, parents)) - 1
@@ -324,7 +324,7 @@ def dc_bus():
     parents, hoses, releases = _frame_parents(), mechatronics.hose_table(), robot.get('releases', {})
     raw_boards = robot.get('boards', {})
     hub_seg, hub_pt = _hold_hub(frames, 'pelvis')
-    pack_feed_m = _routed_path(frames, parents, hoses, releases, 'torso', _pack_hub(frames), hub_seg, hub_pt)[0]
+    pack_feed_m = _routed_path(frames, parents, hoses, releases, 'torso', _pack_hub(frames), hub_seg, pt_b=hub_pt)[0]
     joint_idx = {j: i for i, j in enumerate(figure.JOINTS)}
     n = len(figure.JOINTS)
     seg_len, seg_r, seg_l, seg_c = [0.0] * n, [0.0] * n, [0.0] * n, [0.0] * n
@@ -336,13 +336,13 @@ def dc_bus():
     for limb in TYPES['gynoid'].body:
         limb_names.append(limb.name)
         driven = [j for j in limb.actuators if j in joint_idx and not drives.passive(j)]
-        ordered = _order_chain(frames, parents, hoses, releases, raw_boards, hub_seg, hub_pt, driven)
+        ordered = _order_chain(frames, parents, hoses, releases, raw_boards, hub_seg, hub_pt, joints=driven)
         idxs = tuple(joint_idx[j] for j in ordered)
         chains.append(idxs)
         prev_seg, prev_pt, total_m, total_stub = hub_seg, hub_pt, 0.0, 0.0
         for j, i in zip(ordered, idxs):
             b_seg, b_pt = _board_loc(frames, j)
-            ell, _raw, _jx, has_qr = _routed_path(frames, parents, hoses, releases, prev_seg, prev_pt, b_seg, b_pt)
+            ell, _raw, _jx, has_qr = _routed_path(frames, parents, hoses, releases, prev_seg, prev_pt, b_seg, pt_b=b_pt)
             seg_len[i] = ell
             seg_r[i] = ell * BUS_R_OHM_M + SPLICE_R_OHM + (QR_CONN_R_OHM if has_qr else 0.0)
             seg_l[i] = ell * BUS_L_H_M
@@ -362,7 +362,7 @@ def dc_bus():
             c_emi[i], g_div[i] = 2.0 * st['c_emi_f'], st['g_div_s']
             if drives.board(j) is not None:
                 m_seg, m_pt = _motor_loc(frames, j)
-                ph_m = _routed_path(frames, parents, hoses, releases, b_seg, b_pt, m_seg, m_pt)[0]
+                ph_m = _routed_path(frames, parents, hoses, releases, b_seg, b_pt, m_seg, pt_b=m_pt)[0]
             else:
                 ph_m = COAX_PHASE_M
             phase_len[i] = ph_m
@@ -391,12 +391,12 @@ def rs485_buses():
     out = []
     for name, limb in zip(dc['limbs'], TYPES['gynoid'].body):
         nodes = [j for j in limb.actuators if j in figure.JOINTS]
-        ordered = _order_chain(frames, parents, hoses, releases, raw_boards, hub_seg, hub_pt, nodes,
+        ordered = _order_chain(frames, parents, hoses, releases, raw_boards, hub_seg, hub_pt, joints=nodes,
                                rs_axis=(name == 'axis'))
         prev_seg, prev_pt, trunk_m, loop_m = hub_seg, hub_pt, 0.0, 0.0
         for idx, j in enumerate(ordered):
             b_seg, b_pt = _board_loc(frames, j)
-            trunk_m += _routed_path(frames, parents, hoses, releases, prev_seg, prev_pt, b_seg, b_pt)[0]
+            trunk_m += _routed_path(frames, parents, hoses, releases, prev_seg, prev_pt, b_seg, pt_b=b_pt)[0]
             loop_m += _rs485_loop_m(j, idx == len(ordered) - 1)
             prev_seg, prev_pt = b_seg, b_pt
         spec = rs485_metrics(trunk_m + loop_m, len(nodes), stub_m=RS485_STUB_M)

@@ -383,7 +383,7 @@ def pad_cells(text: str, width: int) -> str:
     return ''.join(out) + ' ' * max(0, width - used)
 
 
-def place_centered(text, inks, dots, row: int, cx: float, words: str, shade, dots_x: int, cell_fn):
+def place_centered(text, inks, dots, row: int, cx: float, words: str, shade, *, dots_x: int, cell_fn):
     """Place `words` centred at dot column `cx` on `row`, keeping wide clusters un-sheared."""
     height, width = len(text), len(text[0]) if text else 0
     if not (0 <= row < height):

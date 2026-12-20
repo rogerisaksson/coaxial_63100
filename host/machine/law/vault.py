@@ -19,7 +19,7 @@ from machine.law.poise import BIG, TINY, clip
 from machine.law.stride import ALONG, EDGE_RAD, REACH_M, UP
 
 
-def vaults(legs, v, shod, along, propped, pressed, axial_m, hips_by, low, high, reach, duck, heeled, striding, asked, kp, kd,
+def vaults(legs, v, shod, along, propped, pressed, axial_m, *, hips_by, low, high, reach, duck, heeled, striding, asked, kp, kd,
            full, dt, hold):
     """Each standing leg's hip's acceleration up, m/s^2 (2,). Over a flat sole, as the leg's length (`legs`:
     hip from ankle, length, rate) follows `pressed` (the axial spring's, units of `axial_m` m a unit of the

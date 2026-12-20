@@ -298,11 +298,11 @@ def twins(g):
 
     g.update(solves=(wrench.step, c_step.chain_laid(g['body'], None, True)),
              surety_field=lambda prev, dt, ct, t: py_surety.field(
-                 g['sense'], g['y'], g['fr'], g['a'], g['st'], g['out'], prev, dt, ct, t),
+                 g['sense'], g['y'], g['fr'], g['a'], g['st'], g['out'], prev, dt=dt, ct=ct, t=t),
              borne=borne_twin, em_supports=emancipation.supports,
              leaned=somatic.leaned, hull=barrier.hull, upright=law_upright.weighs, inekf_glue=None, touched_step=touched_twin,
              twist_step=lambda dt, vel, held, prior: se2.twisted(
-                 g['sense'], vel, g['y'], g['fr'], g['a'], g['st'], g['out'], g['posture'], held, prior, g['twisted'],
-                 g['words'], dt, g['waist_idx'], g['head_idx']),
+                 g['sense'], vel, g['y'], g['fr'], g['a'], g['st'], g['out'], posture=g['posture'], held=held, prior=prior, state=g['twisted'],
+                 words=g['words'], dt=dt, waist=g['waist_idx'], head=g['head_idx']),
              waits=_WaitsTwin(g, py_waits), braced=_BracedTwin(g, py_brace))
     return g

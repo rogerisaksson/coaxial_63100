@@ -143,10 +143,10 @@ def lower_jaw_and_oled_panels():
     fcam, al, prh, np = fr.CANONICAL_CAMERAS['front'], fcon.active_loop, fr.profile_ray_honeycomb, np_mod()
     jf = jaw_front()
     lp = al('MOUTH_LOOP')                          # face_partition's cut of the rimmed outline: the even gap, the jaw frames kept clear
-    oled = fr.camera_ray_planar_panel(lp, fcam, eval_mouth_z, (), 0.70, 0.34, 1.8, MOUTH_SCREEN, FRAME_VOID, corner_r_px=0.0)
+    oled = fr.camera_ray_planar_panel(lp, fcam, eval_mouth_z, (), 0.70, 0.34, 1.8, col=MOUTH_SCREEN, rim_col=FRAME_VOID, corner_r_px=0.0)
     bzh = ((18, 730), (66, 736), (138, 748), (124, 800), (60, 842))
     bzl = [(451 - dx, py) for dx, py in reversed(bzh)] + [(451 + dx, py) for dx, py in bzh]
-    bezel = fr.camera_ray_planar_panel(bzl, fcam, lambda x, y: eval_mouth_z(x, y) - 5.0, (), 0.0, 0.30, 1.8, BAFFLE_DARK, CHASSIS_CF, corner_r_px=0.0)
+    bezel = fr.camera_ray_planar_panel(bzl, fcam, lambda x, y: eval_mouth_z(x, y) - 5.0, (), 0.0, 0.30, 1.8, col=BAFFLE_DARK, rim_col=CHASSIS_CF, corner_r_px=0.0)
     subm = fr.canon_tris_to_head(csg.extrude(csg.filleted2d([(61.5, 6.8), (61.5, 34), (66, 35), (86, 31), (86, 6.8)], r=1.0, n=3), a=-12.5, b=12.5, axis=0, colour=FRAME_VOID, chamfer=0.35).tris())
     ec = chin_z()
     kinks = []                                     # the triangulation follows the cap's two kinks, never zigzags across them;
@@ -154,7 +154,7 @@ def lower_jaw_and_oled_panels():
     for kx in (-CHIN_KINK, CHIN_KINK):
         us, vs, _w, _h = fr.project_uv_batch(np.array([(kx, y, ec(kx, y)) for y in np.linspace(40.0, 85.0, 46)]), 'front')
         kinks += [((float(us[i]), -float(vs[i])), (float(us[i + 1]), -float(vs[i + 1]))) for i in range(len(us) - 1)]
-    chin = fr.camera_ray_planar_panel(al('CHIN_LOOP'), fcam, ec, tuple(kinks), 0.80, 0.42, 2.15, AMBER_GOLD, AMBER_DARK, fcon.active_holes('CHIN_LOOP'), corner_r_px=0.0)
+    chin = fr.camera_ray_planar_panel(al('CHIN_LOOP'), fcam, ec, tuple(kinks), 0.80, 0.42, 2.15, col=AMBER_GOLD, rim_col=AMBER_DARK, holes_px=fcon.active_holes('CHIN_LOOP'), corner_r_px=0.0)
     jr_lp, bolts = fam.seated('jaw-rear-hex', ((631.0, 454.0), (714.0, 495.0), (632.0, 611.0), (579.0, 516.0)), ((633.0, 476.0, 0.96),), fcon.eval_jaw_rear_x)
     jr = prh(jr_lp, 1, fcon.eval_jaw_rear_x, JAW_RIM_PX, 11.0, 0.80, 2.26, 0.56, bolts_px=bolts)
     return {'oled_carrier_bezel': bezel + subm, 'flexible_oled_panel': oled, 'chin_amber_bridge': chin,

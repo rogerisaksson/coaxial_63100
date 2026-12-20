@@ -99,7 +99,7 @@ def swings(drive, turns, going):
     return np.pi * (SWING + (SWING_FAST - SWING) * clip((pace - PACE_M_S) / (PACE_FAST_M_S - PACE_M_S), 0.0, 1.0))
 
 
-def beat(drive, psi, sway, lateral, turns, was, need, lead, split, begun, stood, phi_w, thrown=0.0, lat=0.0):
+def beat(drive, psi, sway, lateral, turns, was, need, *, lead, split, begun, stood, phi_w, thrown=0.0, lat=0.0):
     """The robot's stride of its drive and its sway: (whether it strides, 0 to 1, as far as its drive or
     `need` has it; its way, 1 or -1; each limb's place in its sweep, 1 its furthest on its way; its turn of
     it, 0 under the robot's going on; whether its rhythm has it off, from where the other's swing ended - or
@@ -183,7 +183,7 @@ def cruises(way, drive, turns, going, phi_w):
     return clip(cruise, going - AHEAD_M_S, going + AHEAD_M_S)
 
 
-def meets(xi, c, flat, cruise, om, turns, wide, across=0.0, reach=REACH_M, apart=APART_M, planted=UNTURNED,
+def meets(xi, c, flat, cruise, om, turns, wide, *, across=0.0, reach=REACH_M, apart=APART_M, planted=UNTURNED,
           rest=UNTOLD, on=0.0):
     """Where each sole lands (2, 2: along, across): meeting the robot's capture point `xi`, a step's offset
     short of it along its `cruise` and the sole's own side of it by `wide` (`e^(omega t)` on lost 0.06 m/s a
@@ -240,7 +240,7 @@ def ducked(duck, held, stance, stood, dt):
     return np.array([latch, env]), -depth * np.array([env, (env - env0) / dt])
 
 
-def clears(u, flying, swung, high, tip, tipping, tilt, late, land, hurry=1.0):
+def clears(u, flying, swung, high, tip, tipping, tilt, *, late, land, hurry=1.0):
     """A swinging sole's middle over the floor, m, its rate and acceleration (3, 2): lowest point `high` clear
     on a quintic over RISE_U and FALL_U (zero launch/landing acceleration), adding clearance for heel pitch
     (`tip`, `tipping`) and toe pitch (`tilt`, TOE_M eased over RISE_U), reaching down at REACH_M_S when `late`
@@ -296,7 +296,7 @@ def flown(strode, off, stood, u, thrown, up):
     return lone + (1.0 - lone.max()) * (first + (1.0 - first.max()) * (u > u[::-1]))
 
 
-def begins(begun, was, stood, stance, on, off, phi, phi_w, thrown):
+def begins(begun, was, stood, stance, on, off, phi, *, phi_w, thrown):
     """Where each swing's share counts from (2,), kept while its rhythm has it `on`: its rhythm's share as it
     leaves the floor (`stood`, not in `stance`), or - `thrown`, the robot's support not whole: a leap and its
     landing - as it begins aloft before its window (`was` no swing: the other came down, `beat`), a leap's
@@ -313,7 +313,7 @@ def lates(phi, turns, stepping, phi_w):
     return stepping * clip((phi - phi_w) / np.maximum(turns, TINY), 0.0, REACH_S)
 
 
-def goes(meet, flat, shod, v, u, off, turns, kp, kd, phi_w):
+def goes(meet, flat, shod, v, u, off, turns, *, kp, kd, phi_w):
     """A striding sole's acceleration along and across (2, 2), to where it lands (`meet`) from where it is
     (`flat`, its speed `shod`, the robot's own `v`): on a spring that stiffens as it nears - 6 over the time
     left squared, damped 4 over it -, no stiffer than the limb's own (`kp`, `kd`, an axis each): it is over

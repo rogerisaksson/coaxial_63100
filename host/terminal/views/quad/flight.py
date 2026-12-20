@@ -81,7 +81,7 @@ APPLICATION = 'air_sink'
 
 
 def arm(rig, clock=1, warm_s=100.0, room='bench', rotor_m=pull.ROTOR, go=None, stood=None,
-        profile=PROFILE):
+        *, profile=PROFILE):
     """A stand-in board's stage and drive for flight: its gates on the master's pilot as the board
     reads its chain up (`GateStage.on`), the 63100's model under the propeller's inertia, a flight's
     clamp, its record's gains commissioning's arithmetic on that motor - on the record's placeholders
@@ -195,7 +195,7 @@ def steps(owed):
     return count, max(0.0, owed - count * STEP_S)
 
 
-def passed(rotors, sky, route, law, flight, clock, dt, step_fn=None):
+def passed(rotors, sky, route, law, flight, clock, dt, *, step_fn=None):
     """The flight a pass of `dt` s on from `clock` - what it owed before -, (its clock, the
     frame) after each of its steps: what its boards hold, the card's row flown, its lap where
     the row is a line's, a spent pack changed where it has stood to be; the boards' observers

@@ -429,7 +429,7 @@ class SimulatedThermal(ThermalControl):
         name = self._situation or 'bench'
         return views.decode_truth(self._view(stand.TRUTH), name, self.SITUATIONS[name],
                                   self._switches, self._model_s - self._switched_s,
-                                  self._switching, self._tour, bool(self._cycle))
+                                  self._switching, self._tour, has_cycle=bool(self._cycle))
 
     def load_cycle(self, amps=CYCLE_AMPS, on_s=CYCLE_ON_S, off_s=CYCLE_OFF_S):
         """A load on and off by the model's own clock: `on_s` at `amps` on all three phases,

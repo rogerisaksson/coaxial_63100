@@ -18,7 +18,7 @@ class Commissioning:
     """The steps, on one rig, and what each of them learnt."""
 
     def __init__(self, rig, arm=None, log=None, i_h_max=_cf.DEF_I_H_MAX_A, f_min_hz=_cf.DEF_F_MIN_HZ,
-                 bw_est_hz=_cf.DEF_BW_EST_HZ, accel_sd=_cf.DEF_ACCEL_SD, rated_rpm=_cf.DEF_RATED_RPM):
+                 bw_est_hz=_cf.DEF_BW_EST_HZ, accel_sd=_cf.DEF_ACCEL_SD, *, rated_rpm=_cf.DEF_RATED_RPM):
         self.rig = rig
         #: The board's clock: every wait here is the motor's, in its seconds.
         self._clock = clock_of(rig)

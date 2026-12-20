@@ -398,7 +398,7 @@ def _same_entry(prog_a, specs_a, prog_b, specs_b):
     return True
 
 
-def store(part, prog, info, specs, lib, cfn, async_disk=False, source=None):
+def store(part, prog, info, specs, lib, cfn, async_disk=False, *, source=None):
     """Part `part`'s program and its build held: here, and on disk under this stamp - written whole, then put in
     place, as another process may write it too; a source kept already, not again. With `async_disk`, disk
     persistence and stamping run on a background thread so a paced loop never stalls."""

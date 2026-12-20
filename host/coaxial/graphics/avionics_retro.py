@@ -30,7 +30,7 @@ def reset_gate_pass():
     _PASS_STATE.update(gate=None, t=-10.0, cleared=None, at=-10.0)
 
 
-def _put(overlay, taken, row: int, col: int, text: str, pk: int, width: int, height: int) -> bool:
+def _put(overlay, taken, row: int, col: int, text: str, pk: int, width: int, *, height: int) -> bool:
     if not (0 <= row < height and 0 <= col and col + len(text) <= width):
         return False
     if any((row, col + i) in taken or (row, col + i) in overlay for i in range(len(text))):
@@ -84,7 +84,7 @@ def gate_pass_banner(gate, width: int, height: int, clock: float = 0.0, taken=()
     mid = max(left_lim + 14, min(right_lim - 14, width // 2)) if right_lim - left_lim + 1 >= 29 else width // 2
     col0 = max(2, min(width - len(msg) - 2, mid - len(msg) // 2))
     for row in (2, 3, 4):
-        if _put(out, taken, row, col0, msg, packed(PASS_INK), width, height):
+        if _put(out, taken, row, col0, msg, packed(PASS_INK), width, height=height):
             break
     return out
 
@@ -109,7 +109,7 @@ def terrain_warning(pose, width: int, height: int, gate=None, clock: float = 0.0
     msg = ' \u2584 TERRAIN // PULL \u2580 ' if blink else ' \u2584 PULL UP  %.1fM \u2580 ' % alt
     out = {}
     _put(out, taken, height - 3, (width - len(msg)) // 2, msg,
-         packed(TERR_HI_INK if blink else TERR_LO_INK, TERR_BG), width, height)
+         packed(TERR_HI_INK if blink else TERR_LO_INK, TERR_BG), width, height=height)
     return out
 
 
@@ -182,7 +182,7 @@ def gimbal_chrome(gate, dist_m, clock=None, fov_deg: float = 84.0, rf_stress: fl
     return title, note
 
 
-def craft_inset(frame, aim, yaw_deg, pitch_deg, gate, line_, width, height, field, clock,
+def craft_inset(frame, aim, yaw_deg, pitch_deg, gate, line_, width, *, height, field, clock,
                 held, carried_fn, radar_fn, corner_fn, rotors=None, labels=(),
                 i_max: float = 60.0, i_wep: float = 90.0):
     """Assemble docked gimbal, Tektronix FOC scope, tactical gate radar, pitch ladder, and REC badge."""
@@ -229,5 +229,5 @@ def esper_joint_badge(now, width: int, height: int, taken=()) -> dict:
     hot = tc >= 55.0 or nm >= 45.0
     txt = ' \u256c PEAK %-8s %3.0fNM %2.0fC ' % (short[:8], min(999.0, nm), min(199.0, tc))
     out = {}
-    _put(out, taken, 2, 1, txt[:width - 2], packed(ESPER_HOT_INK if hot else ESPER_INK, ESPER_BG), width, height)
+    _put(out, taken, 2, 1, txt[:width - 2], packed(ESPER_HOT_INK if hot else ESPER_INK, ESPER_BG), width, height=height)
     return out

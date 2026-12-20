@@ -257,7 +257,7 @@ def _shoulder_py(rgb):
     return rgb * np.where(over, mapped / np.where(over, peak, 1.0), 1.0)[..., None]
 
 
-def braille_cells_py(depth, rgb, floor, over, alone, leaders, floor_ink, leader_ink, width, height):
+def braille_cells_py(depth, rgb, floor, over, alone, leaders, floor_ink, *, leader_ink, width, height):
     """Pure-NumPy `(cells, hits, ink)` fold for `braille`, kept as fallback and parity oracle."""
     np, *_, bits, _, _ = const()
     h_d, w_d = depth.shape
@@ -383,7 +383,7 @@ class _LaidLines(list):
     def __repr__(self): self._fill(); return super().__repr__()
 
 
-def braille(depth, rgb, floor, width, height, colour=True, overlay=None, leaders=None,
+def braille(depth, rgb, floor, width, height, colour=True, overlay=None, *, leaders=None,
             props=()):
     """Dot rasters down to ANSI braille cells: screened body dots (`_screened`, `_towed`),
     silhouettes and depth steps, floor, `leaders`, `props` [(dots, ink[, over|ALONE|TINT])], and
@@ -406,9 +406,9 @@ def braille(depth, rgb, floor, width, height, colour=True, overlay=None, leaders
             leaders = dots.copy() if leaders is None else leaders.__ior__(dots)
     l_ink = leader_ink if had_leaders else CACHED.setdefault('z', np.zeros(3))
     folded = c_raster.braille_cells(depth, rgb, floor, noise64(), over, alone, leaders,
-                                    floor_ink, l_ink, width, height)
+                                    floor_ink=floor_ink, leader_ink=l_ink, width=width, height=height)
     cells, hits, ink = (braille_cells_py(depth, rgb, floor, over, alone, leaders,
-                                          floor_ink, l_ink, width, height)
+                                          floor_ink, leader_ink=l_ink, width=width, height=height)
                         if folded is None else folded)
     packed_ov = c_braille.unpack_overlay(overlay) if overlay else None
     stamped = c_braille.braille_stamp_ov(cells, width, height, packed_ov)
@@ -431,8 +431,8 @@ def braille(depth, rgb, floor, width, height, colour=True, overlay=None, leaders
         ink = np.ascontiguousarray(ink, np.float64)
     for dots, prop_ink, *on_top in props:
         m = int(on_top[0]) if on_top else 0
-        if not c_braille.braille_prop(dots, prop_ink, m, cells, hits, ink, width, height):
-            c_braille.prop_fallback(dots, prop_ink, m, cells, hits, ink, width, height)
+        if not c_braille.braille_prop(dots, prop_ink, m, cells, hits, ink, width, height=height):
+            c_braille.prop_fallback(dots, prop_ink, m, cells, hits, ink, width, height=height)
     runs_c = c_braille.braille_runs(cells, ink, INK_STEP, width, height, overlay, packed_ov=packed_ov)
     row_off, r_at, r_end, r_key = (c_braille.runs_fallback(cells, ink, INK_STEP, width, height, overlay)
                                    if runs_c is None else runs_c)

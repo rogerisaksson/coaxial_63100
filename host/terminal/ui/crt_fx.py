@@ -434,7 +434,7 @@ def apply_halation(rows, free: bytearray, stride: int, prof: str) -> int:
 
 
 def apply_jolt_bands(rows, amp: float, is_alarm: bool, rng, clear_fn,
-                     free: bytearray, stride: int, pal: dict, prof: str) -> float:
+                     free: bytearray, stride: int, *, pal: dict, prof: str) -> float:
     """Apply horizontal sync shear, static burst, and RGB convergence fringe for active CRT jolt."""
     if amp <= 0.05:
         return amp
@@ -453,7 +453,7 @@ def apply_jolt_bands(rows, amp: float, is_alarm: bool, rng, clear_fn,
                 bits = sub | ((1 << rng.randrange(8)) if rng.random() < 0.35 * amp else 0)
                 rows[r].put[c] = (chr(0x2800 + bits), tear_ink if rng.random() < 0.45 else pal['scan'][-1])
                 free[(r + 1) * stride + c + 1] = 0
-        apply_jolt_fringe(rows, r, c0, span, amp, rng, clear_fn, free, stride, prof)
+        apply_jolt_fringe(rows, r, c0, span, amp, rng, clear_fn, free=free, stride=stride, prof=prof)
         if not is_alarm and amp < JOLT_SHEAR_AMP:
             continue
         shift = 1 if rng.random() < 0.5 else -1
@@ -471,7 +471,7 @@ def apply_jolt_bands(rows, amp: float, is_alarm: bool, rng, clear_fn,
 
 
 def apply_jolt_fringe(rows, r: int, c0: int, span: int, amp: float, rng, clear_fn,
-                      free: bytearray, stride: int, prof: str):
+                      *, free: bytearray, stride: int, prof: str):
     """Add delicate 1-cell cyan/crimson RGB convergence fringes at active CRT jolt tear edges."""
     if amp <= FRINGE_AMP_MIN:
         return
@@ -492,9 +492,9 @@ def apply_jolt_fringe(rows, r: int, c0: int, span: int, amp: float, rng, clear_f
             free[(nr + 1) * stride + mid + 1] = 0
 
 
-def apply_degauss(rows, t: float, rng, clear_fn, free: bytearray, stride: int, prof: str, pal: dict) -> float:
+def apply_degauss(rows, t: float, rng, clear_fn, free: bytearray, stride: int, prof: str, *, pal: dict) -> float:
     """Apply C11-backed magnetic de-gauss coil sweep, HV brownout pinch/hum, or H-sync lock-in."""
     from terminal.ui import crt_coil
     u, env = degauss_level(t)
     return crt_coil.apply_coil_and_brownout(
-        rows, t, rng, clear_fn, free, stride, prof, pal, u, env, sync_roll_level(t), profile_tint)
+        rows, t, rng, clear_fn, free, stride, prof, pal=pal, dg_u=u, dg_env=env, sync_u=sync_roll_level(t), tint_fn=profile_tint)

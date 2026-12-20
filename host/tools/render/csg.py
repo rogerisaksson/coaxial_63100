@@ -366,7 +366,7 @@ def loft(rings, holes=(), colour=DEFAULT_COLOUR):
     return Node(tris, lambda: _polyhedron_scad(tris), colour)
 
 
-def loft_profiles(profiles, zs, axis=2, samples=16, chamfer_lo=0.0, chamfer_hi=0.0, slope=1.30, colour=DEFAULT_COLOUR):
+def loft_profiles(profiles, zs, axis=2, samples=16, chamfer_lo=0.0, chamfer_hi=0.0, slope=1.30, *, colour=DEFAULT_COLOUR):
     """Smooth C1 cosine-interpolated loft between equal-count 2D `profiles` across ascending `zs`."""
     import numpy as np
     profs, z_vals = [np.asarray(p, float) for p in profiles], [float(z) for z in zs]
@@ -388,7 +388,7 @@ def loft_profiles(profiles, zs, axis=2, samples=16, chamfer_lo=0.0, chamfer_hi=0
 
 
 def revolve_profile(profile_rz, angle=2.0 * math.pi, start=0.0, axis=2, at=(0.0, 0.0), fn=48,
-                    end_chamfer=0.0, bed_z=None, slope=1.30, colour=DEFAULT_COLOUR):
+                    end_chamfer=0.0, *, bed_z=None, slope=1.30, colour=DEFAULT_COLOUR):
     """Revolve closed `(r, z)` polygon round `axis` centred at `at`, full 360-deg or chamfered sector."""
     import numpy as np
     if angle < 0.0:
@@ -468,7 +468,7 @@ def sweep(profile2d, path3d, twist=0.0, scale=(1.0, 1.0), chamfer_ends=0.0, clos
     return loft(rings, colour=colour)
 
 
-def helix(profile2d, radius, pitch, turns, r_end=None, start=0.0, axis=2, at=(0.0, 0.0),
+def helix(profile2d, radius, pitch, turns, r_end=None, start=0.0, axis=2, *, at=(0.0, 0.0),
           fn_turn=36, chamfer_ends=0.0, colour=DEFAULT_COLOUR):
     """Parametric helical or spiral sweep of 2D `profile2d` round `axis` at `at`."""
     import numpy as np

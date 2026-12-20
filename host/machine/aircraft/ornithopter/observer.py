@@ -60,4 +60,4 @@ def observe(core, state, dt):
     tau = (K_PITCH * w_sq * pitch_t - (INERTIA[2] - INERTIA[1]) * spin_eff[1] * spin_eff[2],
            K_YAW * w_a * w_a * yaw_t - q_w - (INERTIA[0] - INERTIA[2]) * spin_eff[2] * spin_eff[0],
            K_ROLL * w_sq * roll_d - (INERTIA[1] - INERTIA[0]) * spin_eff[0] * spin_eff[1])
-    observe_wind_spin(core, u, fast, alpha, gamma, up, spin_eff, tau, INERTIA, dt, obs_p=_ORN_OBS)
+    observe_wind_spin(core, u, fast, alpha, gamma, up, spin_eff, tau=tau, inertia=INERTIA, dt=dt, obs_p=_ORN_OBS)

@@ -252,7 +252,7 @@ def measure(ref_dir, out_dir=None, tag='current', prev_json=None, use_gpu=True, 
         pm_m = float(np.mean([v['match'] for v in v_panels.values()])) if v_panels else sil_match
         pi_m = float(np.mean([v['iou'] for v in v_panels.values()])) if v_panels else sil_iou
         v_match = float(np.mean([sil_match] + [v['match'] for v in v_panels.values()]))
-        disc, d_masks = (face_audit.audit_discrepancies(vname, preset_id, rd['rgba'], ref_rgb, ref_fg, cad_rgb, cad_fg, seg, part_idx, part_names)
+        disc, d_masks = (face_audit.audit_discrepancies(vname, preset_id, rd['rgba'], ref_rgb, ref_fg, cad_rgb, cad_fg, seg=seg, part_idx=part_idx, part_names=part_names)
                          if lit_pack is not None else ({}, None))
         view_metrics[vname] = {'native_size': [w, h], 'sil_iou': round(sil_iou, 4), 'head_sil_iou': round(head_iou, 4),
                                'sil_match': round(sil_match, 6), 'sil_raw_match': round(1.0 - float(sil_raw) / canvas_n, 6),

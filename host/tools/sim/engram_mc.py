@@ -126,7 +126,7 @@ def _eval_stunt_trial(s, stunt_key, combo, wobble, split_t):
     score = stunt_similarity.score_stunt(far_sig, far_all, stood, hit, scale_min, jerk_99, None)
     head_ok = hit is None or hit < scenarios.FALL_M_S
     met = bool(stunts.met(moved, ref, sig) and head_ok)
-    reasons = stunt_similarity.diagnose(moved, ref, sig, stood, hit, scale_min, jerk_99, None)
+    reasons = stunt_similarity.diagnose(moved, ref, sig, stood, hit, scale_min, jerk_99, refused=None)
     return {'ok': met, 'reasons': reasons, 'stunt_far': round(far_sig, 3),
             'score': score, 'handover_deg': round(swap_jump, 3), 'jerk': round(jerk_99, 1)}
 
@@ -248,7 +248,7 @@ def _wobble_samples(samples, seed):
 
 
 def run_sweep(scenes=None, quick=False, samples=3, seed=7, workers=None, chunk_size=2,
-              engrams_arg=None, spec_list=None, explore=0, sight=False):
+              engrams_arg=None, *, spec_list=None, explore=0, sight=False):
     """Run parallel Monte Carlo engram combinatorics across `scenes` or stunts."""
     from machine.process import engrams
     if spec_list:

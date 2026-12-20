@@ -164,9 +164,9 @@ def _cells(solid, m, cam, crew, face, foreign):
             if not face:
                 return buf_c, cov_c, bytearray(reach_c.tobytes()), None, None, None, None
             shaded = raster_board.shade_arrays(
-                buf_c, top_c, sun_c, cam, m, PIVOT, SLOPE, FLOOR,
-                None if foreign else _face(), None if foreign else shadowmap(m),
-                SHADOW_DIM, BIAS, planes, engine.TONE_DEPTH)
+                buf_c, top_c, sun_c, cam, m, PIVOT, SLOPE, floor_v=FLOOR,
+                art=None if foreign else _face(), shadow=None if foreign else shadowmap(m),
+                shadow_step=SHADOW_DIM, bias=BIAS, planes=planes, tone_depth=engine.TONE_DEPTH)
             if shaded is not None:
                 cls_b, levels_c, bare_c, seed_c = shaded
                 return (buf_c, cov_c, bytearray(reach_c.tobytes()),
@@ -178,7 +178,7 @@ def _cells(solid, m, cam, crew, face, foreign):
     bare = [0.0] * (width * height)
     seed = [0.0] * (width * height)
     classes = engine.shade(
-        buf, topf, sun, cam, m, PIVOT, SLOPE, FLOOR,
+        buf, topf, sun, cam, m, PIVOT, SLOPE, floor=FLOOR,
         art=None if foreign else _face(),
         shadow=None if foreign else shadowmap(m),
         shadow_step=SHADOW_DIM, bias=BIAS, levels=levels, bare=bare,
@@ -186,18 +186,18 @@ def _cells(solid, m, cam, crew, face, foreign):
     return buf, coverage, reached, classes, levels, bare, seed
 
 
-def _paint(grid, tone, cells, cam, m, colour, persist, foreign):
+def _paint(grid, tone, cells, cam, m, colour, persist, *, foreign):
     """The face: glow, halftone, rim, outline - in that order, each over the
     last; cell by cell, the reference `paint.painted` is held to (test_paint).
     """
     buf, coverage, reached, classes, levels, bare, seed = cells
     width, height = cam['width'], cam['height']
     heat = [0.0] * (width * height) if colour else None
-    glow(grid, tone, classes, levels, bare, seed, coverage, width,
-          height, colour, cam=cam, buf=buf, heat_out=heat)
+    glow(grid, tone, classes, levels, bare, seed, coverage, width=width,
+          height=height, colour=colour, cam=cam, buf=buf, heat_out=heat)
     if colour:
         dots(grid, heat, classes, coverage, width, height,
-              expose(heat, classes, persist), reached)
+              expose(heat, classes, persist), reached=reached)
     rim(grid, tone, classes, reached, heat, width, height, colour)
     # The outline, last of the ink, over the shading: the parts' edges as a
     # wireframe overlay from the mesh's own creases - see OUTLINE_DEG.
@@ -212,13 +212,13 @@ def _painted(solid, m, cam, cells, colour, persist, foreign):
     return cells[0], paint.painted(cells, cam, m, colour, persist, foreign)
 
 
-def _hold(persist, key, m, cells, buf, layer, settles, solid_ref=None):
+def _hold(persist, key, m, cells, buf, layer, settles, *, solid_ref=None):
     if persist is not None:
         persist['face'] = {'key': key, 'm': m, 'raw': cells, 'buf': buf,
                            'cells': layer, 'settles': settles, 'solid': solid_ref}
 
 
-def _face_layer(solid, m, cam, crew, colour, persist, foreign, key):
+def _face_layer(solid, m, cam, crew, colour, persist, foreign, *, key):
     """`(buf, cells)`: the depth buffer and the face - `(row, col, glyph,
     tone)` for every cell it paints - HELD in `persist` under `key` and
     replayed while the pose is the one held, else drawn and held.
@@ -233,7 +233,7 @@ def _face_layer(solid, m, cam, crew, colour, persist, foreign, key):
     cells = (held['raw'] if held is not None
              else _cells(solid, m, cam, crew, True, foreign))
     buf, layer = _painted(solid, m, cam, cells, colour, persist, foreign)
-    _hold(persist, key, m, cells, buf, layer, settles, solid_ref)
+    _hold(persist, key, m, cells, buf, layer, settles, solid_ref=solid_ref)
     return buf, layer
 
 
@@ -241,7 +241,7 @@ def _face_layer(solid, m, cam, crew, colour, persist, foreign, key):
 POSE = 10
 
 
-def _face_ahead(solid, m, cam, crew, colour, persist, foreign, key):
+def _face_ahead(solid, m, cam, crew, colour, persist, foreign, *, key):
     """`(key, m, buf, layer)` of the pose to PAINT - one pose behind the one
     asked for while the board moves.
     """
@@ -268,7 +268,7 @@ def _face_ahead(solid, m, cam, crew, colour, persist, foreign, key):
     def paint(pose_key, pose_m, cells, settles):
         buf, layer = _painted(solid, pose_m, cam, cells, colour, persist,
                               foreign)
-        _hold(persist, pose_key, pose_m, cells, buf, layer, settles, solid_ref)
+        _hold(persist, pose_key, pose_m, cells, buf, layer, settles, solid_ref=solid_ref)
         return pose_key, pose_m, buf, layer
 
     if held is not None and held['key'] == key:
@@ -294,7 +294,7 @@ def _face_ahead(solid, m, cam, crew, colour, persist, foreign, key):
     return paint(key, m, cells, 0)
 
 
-def _face_of(solid, q, m, cam, crew, colour, persist, foreign, ahead,
+def _face_of(solid, q, m, cam, crew, colour, persist, *, foreign, ahead,
              framing):
     """`(m, buf, layer)` for the pose `q` under `framing` - everything else
     the face depends on, so a change in any of it is a new drawing and a
@@ -305,10 +305,10 @@ def _face_of(solid, q, m, cam, crew, colour, persist, foreign, ahead,
     if ahead and persist is not None and crew is not None \
             and crew.holds(solid):
         _key, m, buf, layer = _face_ahead(solid, m, cam, crew, colour,
-                                          persist, foreign, key)
+                                          persist, foreign, key=key)
         return m, buf, layer
     buf, layer = _face_layer(solid, m, cam, crew, colour, persist,
-                             foreign, key)
+                             foreign, key=key)
     return m, buf, layer
 
 
@@ -336,7 +336,7 @@ def _reach(solid):
 
 
 def render(q, width, height, zoom=1.0, colour=True,
-           horizon=True, face=True, tip=None, solid=None,
+           horizon=True, face=True, *, tip=None, solid=None,
            distance=None, lift=0.44, crew=None, least=0, triad=False,
            persist=None, scroll=None, ahead=False, approach=False):
     """The board under rotation `q`, as a vector drawing; `approach`: the HUD over it."""
@@ -368,8 +368,8 @@ def render(q, width, height, zoom=1.0, colour=True,
         # `m` comes back as the PAINTED pose's - one behind, ahead - so the
         # triad tilts with what is drawn.
         m, buf, layer = _face_of(
-            solid, q, m, cam, crew, colour, persist, foreign, ahead,
-            (width, height, zoom, colour, foreign, lift, distance, tip,
+            solid, q, m, cam, crew, colour, persist, foreign=foreign, ahead=ahead,
+            framing=(width, height, zoom, colour, foreign, lift, distance, tip,
              least, crew is not None))
     else:
         buf, layer = _cells(solid, m, cam, crew, False, foreign)[0], ()
@@ -381,7 +381,7 @@ def render(q, width, height, zoom=1.0, colour=True,
     inks = np.full(width * height, -1, np.int64)
     flown = _approach.flight(scroll or 0.0) if approach else None
     if horizon:
-        ground(codes, inks, depths, distance, width, height, colour, view, scroll, flown)
+        ground(codes, inks, depths, distance, width, height, colour, view=view, scroll=scroll, flown=flown)
     if layer:
         at, code, ink = layer
         codes[at], inks[at] = code, ink

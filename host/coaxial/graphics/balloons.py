@@ -57,7 +57,7 @@ def between(places, verbs, kind, rings, mine=None, centre=None, size=None):
     return [mid if i == mine else p for i, p in enumerate(places)], mid if mine is not None else None, mine
 
 
-def docked(places, tags, docks, width, height, lit=False, shut=frozenset(), centres=(), trail=()):
+def docked(places, tags, docks, width, height, lit=False, shut=frozenset(), *, centres=(), trail=()):
     """`laid`'s balloons of `tags` [(key, verb, word)] at `places`, each of `docks`' rings after them
     ([{'at', 'chosen', 'kind'}] their cells past theirs, in turn), and any floor `trail` cells drawn
     underneath in `FRAME_INK`: a thing's balloon between its own (`between`), a line to each (`spokes`)."""

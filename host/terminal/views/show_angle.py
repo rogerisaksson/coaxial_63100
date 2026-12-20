@@ -143,7 +143,7 @@ def _foot(colour, degrees, field, width=ART_WIDTH):
     return ansi.paint(line, dial.INK[dial.NEEDLE]) if colour else line
 
 
-def _face(degrees, field, kelvin, width, height, aspect, colour, scales,
+def _face(degrees, field, kelvin, width, height, aspect, colour, *, scales,
           trail=None):
     """The dial between its two scales, or alone with its caption
     under it. `trail` is the phosphor the frame loop keeps."""
@@ -176,7 +176,7 @@ def compose(origin, console, part, state, field, kelvin, rate, note,
         # from up to eight places and its glyph does not say which, so there is
         # nothing for a `colourise(text)` to key on.
         art = _face(degrees, field, kelvin, width, height, aspect[0],
-                    console.is_terminal, scales, trail)
+                    console.is_terminal, scales=scales, trail=trail)
 
         side = [hud(part['name'], [
                     ('angle', '--   (no magnet)' if weak

@@ -65,7 +65,7 @@ def runs(along, rise, told, s_fore, s_com, reach, hold):
     return any_ * np.where(pick, (b - a)[None, :], 0.0).sum(axis=1) + BIG * (1.0 - any_)
 
 
-def footholds(along, rise, told, s_meet, s_fore, s_now, s_com, reach, hold, gap, step):
+def footholds(along, rise, told, s_meet, s_fore, s_now, s_com, *, reach, hold, gap, step):
     """Each swing's landing along a floor told the robot (`along`, `rise`, `told` breakpoints) moved onto
     the flat tread nearest where it will touch down (`s_fore`) that its whole sole fits within the robot's
     reach (`s_com` +- `reach`), the tread chosen as it left kept (`hold`, -1 none), the landing

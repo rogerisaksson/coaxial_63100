@@ -178,7 +178,7 @@ def hems(c, world, drive):
     return out
 
 
-def sensitive(lay, body, ys, taus, integrated, m, drive, step=0.05):
+def sensitive(lay, body, ys, taus, integrated, m, drive, *, step=0.05):
     """`drive`'s friction misread, the rows unmasked beside each hem's sensitivity columns: the torque the
     build's model gives as its pendulum's J or its m L moves `step` of itself, the other held."""
     import time

@@ -46,7 +46,7 @@ def standing(meant, loads, over, rising, borne=0.0):
                  for m, n, h in zip(meant, loads, over))
 
 
-def landing(limb, hip, heading, yaw, com, vcom, off, target=(0.0, 0.0), pitch=0.0):
+def landing(limb, hip, heading, yaw, com, vcom, off, *, target=(0.0, 0.0), pitch=0.0):
     """(sole's middle, speed, acceleration, quaternion), the stack's swing ask for a sole in the
     air: under the robot's capture point as it lands - from its hip the same whenever that is
     -, `off` it (x, z), drawn in to the leg's reach from `hip`, for `target` (height, distance) and

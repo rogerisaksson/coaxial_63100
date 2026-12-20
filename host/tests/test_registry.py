@@ -240,7 +240,7 @@ def test_c11_vision_and_way_bit_exact_parity(report, _c):
         np.array([[0.0, 0.0]]), np.array([[2.0, 0.0], [0.0, 10.0]]),
         np.array([[[1.0, 0.0], [0.0, 1.0]], [[1.0, 0.0], [0.0, 1.0]]]),
         np.array([[0.5, 0.5], [np.nan, 0.5]]), np.array([0.5, 0.5]),
-        None, (True, 1.0, 0.5), (False, 0.0), np.array([1.0]), True,
+        None, (True, 1.0, 0.5), unk_cfg=(False, 0.0), seen=np.array([1.0]), clear_first=True,
     )
     route._grid()
     report.check('way.costed broadcasts scalar seen, preserves NaN half-extents, and route.GRID is a tuple',

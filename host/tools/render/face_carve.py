@@ -182,7 +182,7 @@ def _lock_side_and_persp(hdr, nxz, grps, sheath, refs, h_ctx, ys_h, phis_h, ys_n
     return hdr, nxz, grps, best_s, best_p, pv_b
 
 
-def _step_front_neck(c_nxz, ys_n, phis_n, f_fg, cd_f, step_f, dx_pos, dx_neg, wp_n, wn_n):
+def _step_front_neck(c_nxz, ys_n, phis_n, f_fg, cd_f, step_f, dx_pos, *, dx_neg, wp_n, wn_n):
     h, w = f_fg.shape
     for iv, yv in enumerate(ys_n):
         us_iv, vs_iv, _, _ = fr.project_uv_batch(np.c_[c_nxz[iv, :, 0], np.full(len(phis_n), float(yv)), c_nxz[iv, :, 1]], 'front', cd_f)
@@ -227,7 +227,7 @@ def _sculpt_front_mode(mode, hdr, nxz, grps, sheath, refs, h_ctx, tuning, ys_h, 
                 c_hdr = np.clip(hdr + ndimage.gaussian_filter1d(c_hdr - hdr, 0.7, axis=0, mode='nearest'), -14.0, 24.0)
                 c_hdr[-5:] = np.maximum(c_hdr[-5:], -1.4)
             else:
-                _step_front_neck(c_nxz, ys_n, phis_n, f_fg, cd_f, step_f, dx_pos, dx_neg, wp_n, wn_n)
+                _step_front_neck(c_nxz, ys_n, phis_n, f_fg, cd_f, step_f, dx_pos, dx_neg=dx_neg, wp_n=wp_n, wn_n=wn_n)
             os.environ['FACE_HULL_JSON'] = fhull.dumps_hull({**h_ctx, 'head_dr': c_hdr.tolist(), 'neck_xz': c_nxz.tolist()})
             g_try = dict(grps)
             _rebuild_hull_groups(g_try, sheath, head=(mode == 'head'), neck=(mode == 'neck'), fixed_liner=fix_lin)
@@ -240,7 +240,7 @@ def _sculpt_front_mode(mode, hdr, nxz, grps, sheath, refs, h_ctx, tuning, ys_h, 
     return hdr, nxz, grps, best_s, best_p, pv_b
 
 
-def carve_and_sculpt_hull(refs, cam_deltas, front_outer_x, tuning, panel_grids, loops, rounds=18, init_hull=None):
+def carve_and_sculpt_hull(refs, cam_deltas, front_outer_x, tuning, panel_grids, loops, rounds=18, *, init_hull=None):
     """Full-res `360`-deg visual-hull carving + `BACK`/`SIDE`/`PERSP` sculpt + decoupled `FRONT` lock."""
     from coaxial.graphics import lit
     from coaxial.graphics.shapes import finer, loft

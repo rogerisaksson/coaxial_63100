@@ -121,11 +121,11 @@ def test_arithmetic(r):
     n4 = sensorless.error_noise(0.1, 4, 50.0, 50000.0)
     r.check('error noise falls as 1/sqrt(N): the sums telescope',
             abs(n1 / n4 - 2.0) < 1e-9, (n1, n4))
-    db, sigma = sensorless.snr(2.0, 1, 20e-6, 30e-6, 0.1, 50.0, 50000.0, 20e-6)
+    db, sigma = sensorless.snr(2.0, 1, 20e-6, 30e-6, 0.1, 50.0, 50000.0, ts=20e-6)
     r.check('SNR is 20 log10(1 rad / sigma_theta)',
             abs(db - 20.0 * math.log10(1.0 / sigma)) < 1e-9, (db, sigma))
     r.check('no gain, no SNR', sensorless.snr(0.0, 1, 20e-6, 30e-6, 0.1, 50.0,
-                                              50000.0, 20e-6)[0] == -100.0)
+                                              50000.0, ts=20e-6)[0] == -100.0)
 
 
 def test_budget(r):
@@ -150,7 +150,7 @@ def test_budget(r):
             'SNR than fs/2 gave',
             noisy['periods'] > 1
             and noisy['snr_db'] > sensorless.snr(noisy['v_inj'], 1, 20e-6, 30e-6,
-                                                 0.3, 50.0, 50000.0, 20e-6)[0],
+                                                 0.3, 50.0, 50000.0, ts=20e-6)[0],
             noisy)
     r.check('the HF current stays under its ceiling',
             capped['i_h_peak'] <= 1.0 + 1e-9 and noisy['i_h_peak'] <= 10.0 + 1e-9)

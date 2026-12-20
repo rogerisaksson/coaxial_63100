@@ -90,7 +90,7 @@ def turned(pad):
     return math.atan2(pad[1], pad[0]) - near - math.copysign(clear, near - far)
 
 
-def _arc(inner, outer, x0, x1, at, toward, half, k=180):
+def _arc(inner, outer, x0, x1, at, toward, half, *, k=180):
     """A band round `at` (y, z) between radii from x0 to x1, open `half` rad either side of the bearing `toward`."""
     import numpy as np
     turn = km.rx(math.degrees(toward) - 180.0)

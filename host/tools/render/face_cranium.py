@@ -216,7 +216,7 @@ def _sc_band_plate(r_hi, r_lo, c0, c1, off_mm, use_arch=False):
 
     tris = curved_poly_plate([(-hw0, hs), (hw0, hs), (hw1, -hs), (-hw1, -hs)],
                              lambda u, v, w: fr.canon_to_head(eval_sc(u, v)[0] + (off_mm + w / fr.SCALE_M) * eval_sc(u, v)[1]),
-                             3.10 * fr.SCALE_M, 0.62 * fr.SCALE_M, 2.6, CRANIUM_DARK, CRANIUM_RIM, 0.0, step=3.2)
+                             3.10 * fr.SCALE_M, 0.62 * fr.SCALE_M, 2.6, CRANIUM_DARK, CRANIUM_RIM, off=0.0, step=3.2)
     for bu, bv in ((-hw0 + 5.6, hs - 5.2), (hw0 - 5.6, hs - 5.2), (-hw1 + 5.6, -hs + 5.2), (hw1 - 5.6, -hs + 5.2)):
         pt, nrm = eval_sc(bu, bv)
         tris += socket_bolt(fr.canon_to_head(pt + (off_mm + 0.06) * nrm), nrm, 0.00270, 0.00050)
@@ -376,8 +376,8 @@ def _blade_module_left(row):
     uv_poly = [(-(s * ct - y * st), s * st + y * ct) for s, y in ((-30.5, 8.6), (12.5, 8.6), (34.5, -8.6), (-8.5, -8.6))]
     surf_m = lambda u, v, w: fr.canon_to_head((np.array([(cyl_r + 1.2 + w / fr.SCALE_M) * math.cos(u / cyl_r) - 8.2, v + piv_y,
                                                          -(cyl_r + 1.2 + w / fr.SCALE_M) * math.sin(u / cyl_r) + piv_z]) @ rz_m.T) + (0.0, 84.5, -35.0)) + _NH
-    bay = curved_honeycomb_bay(uv_poly, surf_m, 3.5, 2.0 * fr.SCALE_M, 0.45 * fr.SCALE_M, 3.4, 3.4, 0.78,
-                               2.40, CRANIUM_DARK, CRANIUM_RIM, HEX_DARK, BAFFLE_DARK, FRAME_VOID, 0.0, step=4.8, add_back=True)
+    bay = curved_honeycomb_bay(uv_poly, surf_m, 3.5, 2.0 * fr.SCALE_M, 0.45 * fr.SCALE_M, 3.4, 3.4, fill=0.78,
+                               corner_r=2.40, frame_col=CRANIUM_DARK, rim_col=CRANIUM_RIM, hex_col=HEX_DARK, hole_col=BAFFLE_DARK, back_col=FRAME_VOID, off=0.0, step=4.8, add_back=True)
     for s_b, y_b in ((-24.0, 5.6), (9.5, 5.6), (27.5, -5.6)):
         u_b, v_b = -(s_b * ct - y_b * st), s_b * st + y_b * ct
         bay += socket_bolt(surf_m(u_b, v_b, 0.0001), np.array([math.cos(u_b / cyl_r), 0.0, -math.sin(u_b / cyl_r)]) @ rz_m.T, 0.00250, 0.00048)

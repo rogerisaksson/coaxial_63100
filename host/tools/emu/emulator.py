@@ -53,7 +53,7 @@ class Emulator:
 
     def __init__(self, elf=ELF, port=None, log=None, monitor=None, world=None,
                  mips: int | None = FAITHFUL_MIPS, boot=False,
-                 idle_mips: int | None = IDLE_MIPS, mpu=False, cores: int | None = None):
+                 *, idle_mips: int | None = IDLE_MIPS, mpu=False, cores: int | None = None):
         """`monitor`: a TCP port for Renode's monitor, a free one if None or True;
         `world`: a world's name (board/emu/worlds), its first node this board; `mips`: the
         core's instructions a virtual second, millions, the part's own by default - None for

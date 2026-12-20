@@ -122,7 +122,7 @@ def read():
     free, k0 = np.setdiff1d(np.arange(basis.N), fixed), kt.unit(c['h'])
     young = np.where(own, e0, stiff)
     moved = topo_solve.moved(basis, k0, young, loads, free, [None] * len(loads))
-    w = kt.stresses(basis, mesh, k0, young, loads, fixed, c['h'], e0, moved + [-u for u in moved])
+    w = kt.stresses(basis, mesh, k0, young, loads, fixed, c['h'], e0=e0, moved=moved + [-u for u in moved])
     pid, kept = label[tuple(cells.T)], c['kept'][tuple(cells.T)]
     out = {}
     for name, (k, up) in LABELS.items():

@@ -119,7 +119,7 @@ def _check_c11_wrappers_and_moves(report):
                  (bad_bed, bad_scoot, bad_sensed, done_nan))
 
     gaps_zero_k = way.gaps(np.zeros((1, 3)), np.zeros(4), 0, np.ones(1, dtype=np.uint8),
-                           np.zeros(4), np.zeros((1, 2)), np.zeros((1, 2, 2)), np.zeros((1, 2)))
+                           np.zeros(4), np.zeros((1, 2)), np.zeros((1, 2, 2)), half=np.zeros((1, 2)))
     bad_apart = False
     try:
         way.apart(np.zeros((2, 2)), np.zeros((3, 2)), np.zeros((1, 2, 2)), np.zeros((1, 2)))

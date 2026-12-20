@@ -84,7 +84,7 @@ def crouched(posture, names, deg):
     return bent(lean)
 
 
-def hop(push=PUSH, hops=1, core=False, trace=False, release=True, inner='pd', free=True, stack=False,
+def hop(push=PUSH, hops=1, core=False, trace=False, release=True, inner='pd', free=True, *, stack=False,
         spring=True, wrench=False):
     """{stood, leaps, air_s, apex_mm, clear_mm, landed_n, tilt, stances, ..}: `hops` hops
     standing, the robot's throw `push` m/s^2. `release` False, the robot's soles are never released - the
@@ -190,7 +190,7 @@ def main(argv=None):
     if args.push_s:
         PUSH_S = args.push_s
     print(json.dumps(hop(args.push, args.hops, args.core, args.verbose, not args.held, args.inner,
-                         not args.upright, args.stack, not args.timed, args.wrench)))
+                         not args.upright, stack=args.stack, spring=not args.timed, wrench=args.wrench)))
 
 
 if __name__ == '__main__':

@@ -353,8 +353,8 @@ def cpu_disparity(left, right):
     """(disparity px, kept) computed on the CPU (C11 `vision.c` when built, else NumPy)."""
     if getattr(left, 'shape', ())[:2] == (H, W) and getattr(right, 'shape', ())[:2] == (H, W):
         from tools.cores import vision
-        got = vision.disparity(left, right, DISPARITIES, CENSUS, QUANTUM, WINDOW, P1, P2,
-                               TEXTURE, UNIQUE, grey, _EDGE_PX)
+        got = vision.disparity(left, right, DISPARITIES, CENSUS, QUANTUM, WINDOW, P1, p2=P2,
+                               texture=TEXTURE, unique=UNIQUE, grey_fn=grey, edge_px=_EDGE_PX)
         if got is not None:
             return got
     return cpu_disparity_twin(left, right)

@@ -14,7 +14,7 @@ def _reference(cells, cam, m, colour, persist, foreign):
     width, height = cam['width'], cam['height']
     grid = [[' '] * width for _ in range(height)]
     tone = [[None] * width for _ in range(height)]
-    wireframe._paint(grid, tone, cells, cam, m, colour, persist, foreign)
+    wireframe._paint(grid, tone, cells, cam, m, colour, persist, foreign=foreign)
     return [(r, c, grid[r][c], tone[r][c]) for r in range(height) for c in range(width)
             if grid[r][c] != ' ']
 
@@ -253,13 +253,13 @@ def test_board_c_kernels_match_python(report):
         assert c_fold is not None
         p_buf, p_top, p_sun, p_cov, p_reach = wireframe.raster(solid, m, cam, None)
         c_sh = raster_board.shade_arrays(c_fold[0], c_fold[1], c_fold[2], cam, m,
-                                         wireframe.PIVOT, wireframe.SLOPE, wireframe.FLOOR,
-                                         face, smap, wireframe.SHADOW_DIM, wireframe.BIAS,
-                                         planes, engine.TONE_DEPTH)
+                                         wireframe.PIVOT, wireframe.SLOPE, floor_v=wireframe.FLOOR,
+                                         art=face, shadow=smap, shadow_step=wireframe.SHADOW_DIM, bias=wireframe.BIAS,
+                                         planes=planes, tone_depth=engine.TONE_DEPTH)
         assert c_sh is not None
         lv, br, sd = [0.0] * 1200, [0.0] * 1200, [0.0] * 1200
         p_cls = engine.shade(p_buf, p_top, p_sun, cam, m, wireframe.PIVOT, wireframe.SLOPE,
-                             wireframe.FLOOR, art=face, shadow=smap,
+                             floor=wireframe.FLOOR, art=face, shadow=smap,
                              shadow_step=wireframe.SHADOW_DIM, bias=wireframe.BIAS,
                              levels=lv, bare=br, seed=sd, planes=planes)
         fold_ok = fold_ok and (
@@ -281,7 +281,7 @@ def test_board_c_kernels_match_python(report):
     for step in (0, 7, 19):
         runs = ground._runs(static, 80, 28, step)
         for rl in (None, roll):
-            c_g = raster_board.ground_runs_shaded(runs, None, 16, 80, 28, near_d, reach, rl)
+            c_g = raster_board.ground_runs_shaded(runs, None, 16, 80, 28, near_d, reach, roll=rl)
             laid = ground._laid(runs, 80, 28, rl)
             assert laid is not None
             greys = ground.shaded(laid, static)
@@ -290,7 +290,7 @@ def test_board_c_kernels_match_python(report):
             ) == (laid[0].tolist(), laid[1].tolist(), greys.tolist())
     wide_runs = [('fan0', [(-200.0, 14.0, 5.0), (300.0, 14.0, 5.0)], 1.0),
                  ('fan1', [(40.0, -200.0, 4.0), (40.0, 300.0, 8.0)], 1.0)]
-    wide_c = raster_board.ground_runs_shaded(wide_runs, None, 16, 80, 28, near_d, reach, None)
+    wide_c = raster_board.ground_runs_shaded(wide_runs, None, 16, 80, 28, near_d, reach, roll=None)
     wide_p = ground._laid(wide_runs, 80, 28, None)
     assert wide_p is not None
     wide_g = ground.shaded(wide_p, static)

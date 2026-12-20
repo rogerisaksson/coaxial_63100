@@ -60,7 +60,7 @@ class Mppi:
     W = {n: float(MPC['weights'][n]) for n in WEIGHTS}
 
     def __init__(self, craft, k=None, h=MPC['horizon'], dt=None, sigma=MPC['sigma'],
-                 share=MPC['share'], ar=MPC['ar'], xp=None, seed=0):
+                 share=MPC['share'], ar=MPC['ar'], *, xp=None, seed=0):
         dt = float(MPC['dt_s']) if dt is None else dt
         self.xp = xp = backend() if xp is None else xp
         card = xp.__name__ != 'numpy'
@@ -255,19 +255,19 @@ def reference(mpc, law, row, r_des, rest):
     return ref
 
 
-def blended(core, law, row, state, r_des, speeds, dt, law_u):
+def blended(core, law, row, state, r_des, speeds, dt, *, law_u):
     """The controls `core` flies `row` with: the law's `law_u` and the planner's mixed by the row's
     `plan`, 0 the law's alone."""
     plan = row.get('plan', 0.0)
     if plan <= 0.0:     # the law's alone: no solve
         core.mpc_on = False
         return law_u
-    u = flown(core, law, row, state, r_des, speeds, dt, law_u)
+    u = flown(core, law, row, state, r_des, speeds, dt, law_u=law_u)
     core.mpc_on = True
     return tuple((1.0 - plan) * a + plan * b for a, b in zip(law_u, u))
 
 
-def flown(core, law, row, state, r_des, speeds, dt, law_u):
+def flown(core, law, row, state, r_des, speeds, dt, *, law_u):
     """The controls `core` flies `row` with now on its planner: solved each of the planner's
     steps, held between; taken over from the law's controls `law_u` as its first nominal."""
     mpc = getattr(core, 'mpc', None)

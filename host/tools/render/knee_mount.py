@@ -76,7 +76,7 @@ def ring_y(inner, outer, y0, y1, cx, colour):
             if np.all(np.isfinite(t))]
 
 
-def _limb(cx, face, way, sz, socket, sunk, tube, dx, apart):
+def _limb(cx, face, way, sz, socket, sunk, tube, *, dx, apart):
     """The boss's face dressed at height `face` about x = cx, and the tube's flange, spigot, collar, tube and screws
     off it toward `way` (+1 up, -1 down), the cables' bore `dx` off the tube's axis: (dressing, limb)."""
     import numpy as np
@@ -213,7 +213,7 @@ def bodies(look, sz, apart=False, flex=0.0, shaped=None):
     still += m.box(channel - 0.006, x1, 0.007, -top - 0.007, -top + 0.001, m.PRINTED)
     still += m.prism(_oval() + (xt, 0.0), top - 0.004, top + 0.012, m.PRINTED)
     face_t = top + 0.012
-    dress, limb = _limb(xt, face_t, 1.0, sz, socket, sunk, thigh, -e, apart)
+    dress, limb = _limb(xt, face_t, 1.0, sz, socket, sunk, thigh, dx=-e, apart=apart)
     still += dress + limb
     ra = ring + m.BAND_M + 0.001                         # the cassette: from the clamp out to its turning ring
     rb = ra + CASSETTE[0]
@@ -243,7 +243,7 @@ def bodies(look, sz, apart=False, flex=0.0, shaped=None):
         at = (radius / 1e3 * math.cos(a), radius / 1e3 * math.sin(a))
         turning += m.cylinder_x(head_r, cap, cap + head_h, m.SCREW, k=20, at=at)
         turning += m.prism(m._socket(socket, head_r * 0.5) + at, cap + head_h, cap + head_h + 0.0002, m.DARK, 0)
-    dress, limb = _limb(xs, face_s, -1.0, sz, socket, sunk, shank, -e, apart)
+    dress, limb = _limb(xs, face_s, -1.0, sz, socket, sunk, shank, dx=-e, apart=apart)
     turning += dress + limb
     cmid = 0.5 * (c0 + c1)
     sleeve = sz['flange'] / 1e3 + 0.06                   # the cables run on up and down the tubes

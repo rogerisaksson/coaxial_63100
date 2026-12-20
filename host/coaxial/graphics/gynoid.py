@@ -395,7 +395,7 @@ MARK = gynoid_layers.MARK
 
 
 def _marked(overlay, mark, m, cam, centre, travel, width, height):
-    return gynoid_layers.marked(overlay, mark, m, cam, centre, travel, width, height, _np())
+    return gynoid_layers.marked(overlay, mark, m, cam, centre, travel, width, height=height, np=_np())
 
 
 def _heated(who, heat):
@@ -413,7 +413,7 @@ def looked(width, height, yaw, pitch, zoom, pan):
     return m, fine, np.asarray(CENTRE) + np.asarray(pan) @ np.reshape(m, (3, 3))[:2]
 
 
-def cells(points, width, height, yaw=30.0, pitch=8.0, zoom=1.0, travel=(0.0, 0.0), pan=(0.0, 0.0)):
+def cells(points, width, height, yaw=30.0, pitch=8.0, zoom=1.0, travel=(0.0, 0.0), *, pan=(0.0, 0.0)):
     """(row, col) cells for world `points` in `render`, or None behind eye."""
     if not len(points):
         return []
@@ -423,7 +423,7 @@ def cells(points, width, height, yaw=30.0, pitch=8.0, zoom=1.0, travel=(0.0, 0.0
             for x, y, k in zip(sx.tolist(), sy.tolist(), w.tolist())]
 
 
-def render(angles, width, height, yaw=30.0, pitch=8.0, zoom=1.0, colour=True, travel=(0.0, 0.0),
+def render(angles, width, height, yaw=30.0, pitch=8.0, zoom=1.0, colour=True, *, travel=(0.0, 0.0),
            lit=None, root=None, labels=None, heat=None, props=None, legend=None, dressed=True, dents=None,
            mark=None, around=False, see=None, pan=(0.0, 0.0), inset=None, arrows=None, horizon=None, rounds=None,
            like=None, hosed=None, own_head=False, built=False, clock=None):
@@ -456,8 +456,8 @@ def render(angles, width, height, yaw=30.0, pitch=8.0, zoom=1.0, colour=True, tr
         overlay = {**(overlay or {}), **inset}
     fl = grid(*v, travel)
     mb = gpu_motion.mesh_blur_props(lit, width, height, depth, fl) if (clock is not None and see != 'actuators') else []
-    return braille(depth, rgb, fl, width, height, colour, overlay, leaders,
-                   mb + prop_lines(props or (), *v, travel, dents, rounds)
+    return braille(depth, rgb, fl, width, height, colour, overlay, leaders=leaders,
+                   props=mb + prop_lines(props or (), *v, travel, dents, rounds)
                    + _arrows.layers(arrows, *v, travel, props=props) + wired
                    + hoses.layers(who, frames, hosed, travel, *v, depth)
                    + marks.layers(who, laid or (lambda: who.pose(angles, root=root, _frames=frames)), *v, depth)

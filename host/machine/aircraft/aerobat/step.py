@@ -33,12 +33,12 @@ _KNIFE_V2 = _KNIFE_V * _KNIFE_V
 AERO_TAG = P.tag_of(LISP_PATH)
 
 
-def _plan_np(mem, inp, vel, at, h, v, wind, margin_v, spin_s, wingborne, airborne, reach, dt):
+def _plan_np(mem, inp, vel, at, h, v, wind, *, margin_v, spin_s, wingborne, airborne, reach, dt):
     import numpy as np
     c0, s0 = mem[P.M_HEAD], mem[P.M_HEAD + 1]
     on = flies_np(inp[P.I_SPEED], wingborne)
-    rate_p = yawed_np(c0, s0, airborne, wingborne, inp, vel, at, h)[0]
-    r_al = align_rate_np(c0, s0, vel, on, inp, mem[P.M_ROLL], dt, AB_CFG)
+    rate_p = yawed_np(c0, s0, airborne, wingborne, inp, vel, at, h=h)[0]
+    r_al = align_rate_np(c0, s0, vel, on, inp, mem[P.M_ROLL], dt, cfg=AB_CFG)
     c_al, s_al = turn_heading(c0, s0, r_al, dt)
     d_c, d_s = c_al * c0 + s_al * s0, s_al * c0 - c_al * s0
     sp_rot0 = mem[P.M_SPEED] * d_c + mem[P.M_SPEED + 1] * d_s
@@ -57,7 +57,7 @@ def _plan_np(mem, inp, vel, at, h, v, wind, margin_v, spin_s, wingborne, airborn
     kd = SETTLE_KD + wingborne * (kd_wing + ka * (kd_hi - kd_wing) - SETTLE_KD)
     sp_t0, sp_t1 = spooled_np(inp[P.I_OUT_SP0], np.sqrt(reach * MASS_KG / K_THRUST), IDLE_RAD_S, ROTOR)
     up_p, doing_p = climb_np(h_climb, inp[P.I_PACE], inp[P.I_CLIMB], inp[P.I_PUSH], h, v,
-                             reach - GRAVITY, sp_t0, sp_t1, dt, kd)
+                             reach - GRAVITY, sp0=sp_t0, sp1=sp_t1, dt=dt, kd=kd)
     harrier_on = roll_on | ((inp[P.I_SPEED] > 0.0) & (inp[P.I_SPEED] < AB_CFG['harrier_rotate_share'] * ROTATE_M_S))
     beside = np.sqrt(np.maximum(reach * reach - GRAVITY * GRAVITY, 0.0))
     lift_w = WING.q * WING.area * v2 * STALL_RAD / MASS_KG
@@ -74,7 +74,7 @@ def _plan_np(mem, inp, vel, at, h, v, wind, margin_v, spin_s, wingborne, airborn
     ax_az, spot_l, speed_p = lean_np(
         mem[P.M_SPOT:P.M_SPOT + 2], sp_adj, cp, sp_h,
         inp[P.I_SPEED] + wx * sp_h + wz * cp, inp[P.I_SLIDE],
-        inp[P.I_X], inp[P.I_Z], inp[P.I_HOME], inp[P.I_SURGE], inp[P.I_SWAY], inp[P.I_RAIL], at, vel, dt, most, 1.0 - on, hold_sh)
+        inp[P.I_X], z_r=inp[P.I_Z], home_r=inp[P.I_HOME], surge_r=inp[P.I_SURGE], sway_r=inp[P.I_SWAY], rail_r=inp[P.I_RAIL], at=at, vel=vel, dt=dt, most=most, free_share=1.0 - on, hold_share=hold_sh)
     ahead = np.clip(ax_az[0] * sp_h + ax_az[1] * cp, -np.minimum(most, beside), np.minimum(most, beside))
     side = np.clip(ax_az[0] * cp - ax_az[1] * sp_h, -np.minimum(most, across), np.minimum(most, across))
     al_p = np.stack([ahead * sp_h + side * cp, ahead * cp - side * sp_h])
@@ -89,7 +89,7 @@ def _plan_np(mem, inp, vel, at, h, v, wind, margin_v, spin_s, wingborne, airborn
     return floor_p, up_p, doing_p, al_p, spot_p, speed_p, np.stack([wx, wz]), ease_np((inp[P.I_SPEED] - FAST0) / FAST_SPAN)
 
 
-def _attitude_np(mem, inp, turn, spin, vel, at, h, yaw, rate, acc_des, ay_use, u, w_lift,
+def _attitude_np(mem, inp, turn, spin, vel, at, h, *, yaw, rate, acc_des, ay_use, u, w_lift,
                  airborne_in, wingborne, wing_air, spot_in, has_wg_in, w_gate_in, dt):
     import numpy as np
     flips, rolls, nose_val = inp[P.I_FLIP], inp[P.I_ROLL], inp[P.I_NOSE]
@@ -98,8 +98,8 @@ def _attitude_np(mem, inp, turn, spin, vel, at, h, yaw, rate, acc_des, ay_use, u
     fast_row = inp[P.I_SPEED] > AB_CFG['fast_speed_m_s']
     stunt = (np.abs(flips) > 1e-6) | ((np.abs(rolls) > 1e-6) & (~fast_row)) | (np.abs(wfall) > 1e-6)
     r_st, w_st, f_st, fl_st, rl_st, pr_st, tc_st = stunt_step_np(
-        mem[P.M_FLIP], mem[P.M_ROLL], mem[P.M_PIRO], mem[P.M_TIC], flips, rolls, nose_val, wfall, WATERFALL_HZ,
-        turn, yaw, rate, acc_des, dt, inp[P.I_THROUGH], inp[P.I_KAPPA])
+        mem[P.M_FLIP], mem[P.M_ROLL], mem[P.M_PIRO], mem[P.M_TIC], flips, rolls, nose_val, osc_amp=wfall, osc_hz=WATERFALL_HZ,
+        turn=turn, yaw=yaw, rate=rate, acc_des=acc_des, dt=dt, through=inp[P.I_THROUGH], kappa=inp[P.I_KAPPA])
     fast_roll = fast_row & (np.abs(rolls) > 1e-6)
     r_raw = np.where(mem[P.M_LAST_ROLL] != 0.0, mem[P.M_LAST_ROLL], AB_CFG['roll_default_hz'])
     r_rate = np.copysign(np.maximum(np.abs(r_raw), AB_CFG['roll_default_hz']), r_raw)
@@ -132,14 +132,14 @@ def _attitude_np(mem, inp, turn, spin, vel, at, h, yaw, rate, acc_des, ay_use, u
            - wing_air * dot3(w_lift, turn[:, 1]))
     w_ask = (1.0 - inp[P.I_HOME]) * ease_np((inp[P.I_SPEED] - FAST0) / FAST_SPAN)
     w_on = wingborne * np.where(has_wg_in > 0.5, w_gate_in, w_ask)
-    ok_p, r_wing, want_up = plane_np(WING, turn, acc_des, u, w_on, want_up0, inp[P.I_KNIFE] + roll_ns, w_roll)
+    ok_p, r_wing, want_up = plane_np(WING, turn, acc_des, u, w_on, want_up0, inp[P.I_KNIFE] + roll_ns, roll=w_roll)
     pace_s = inp[P.I_PACE] + w_ask * (np.minimum(inp[P.I_PACE], AB_CFG['smooth_pace_cap']) - inp[P.I_PACE])
     r_sm, w_sm = smooth_target_np(mem[P.M_HAS_R], r_prev_rot, mem[P.M_WFF:P.M_WFF + 3], flip_ns, want_up,
-                                  sign, yaw, rate, pace_s, dt)
+                                  sign, yaw, rate=rate, pace=pace_s, dt=dt)
     k_w = np.where(ok_p, whole_np(w_on), 0.0)
     r_out_w, r_prev_w, w_out_w, w_mem_w, a_out_w = wing_blend_np(
-        airborne_ns, mem[P.M_HAS_R], r_prev_rot, mem[P.M_WFF:P.M_WFF + 3], r_sm, w_sm, ok_p, r_wing, k_w,
-        rolls, roll_ns, w_roll, rate, dt, AB_CFG)
+        airborne_ns, mem[P.M_HAS_R], r_prev_rot, mem[P.M_WFF:P.M_WFF + 3], r_sm, w_sm, ok_p, r_wing=r_wing, k_w=k_w,
+        rolls=rolls, roll_ns=roll_ns, w_roll=w_roll, rate=rate, dt=dt, cfg=AB_CFG)
     return (np.where(stunt, r_st, np.where(in_run, r_run, r_out_w)),
             np.where(stunt, w_st, np.where(in_run, w_run, w_out_w)),
             np.where(stunt, f_st, np.where(in_run, f_run, f_w)),
@@ -154,12 +154,12 @@ def _attitude_np(mem, inp, turn, spin, vel, at, h, yaw, rate, acc_des, ay_use, u
             np.where(stunt, spot_in, spot_ns), np.where(stunt, has_wg_in, np.where(in_run, has_wg_in, 0.0)))
 
 
-def _allocate_np(inp, turn, spin, vel, u, h, sp0, r_des, w_ff_use, f_des, turn_hat, in_flare, a_att, landed):
+def _allocate_np(inp, turn, spin, vel, u, h, sp0, *, r_des, w_ff_use, f_des, turn_hat, in_flare, a_att, landed):
     """Branchless torque-to-surface and rollout-braking allocation matching `aerobat.alloc.se3_allocate`."""
     import numpy as np
     tau = so3_torques_np(turn, r_des, w_ff_use, spin, turn_hat, np.array(INERTIA, dtype=float),
-                         np.array([ATT_KP, YAW_KP, ROLL_KP]), np.array([ATT_KD, YAW_KD, ROLL_KD]),
-                         np.where(in_flare, np.zeros(3), a_att)) - wing_moments_np(WING, u, turn, spin)
+                         np.array([ATT_KP, YAW_KP, ROLL_KP]), kd=np.array([ATT_KD, YAW_KD, ROLL_KD]),
+                         a_ff=np.where(in_flare, np.zeros(3), a_att)) - wing_moments_np(WING, u, turn, spin)
     has_lim = inp[P.I_HAS_LIM] > 0.5
     w_top = np.where(has_lim, inp[P.I_LIM], W_TOP)
     along_u, across_u = dot3(u, turn[:, 1]), libm.hypot(u[0], u[2])
@@ -199,7 +199,7 @@ def step_arrays(mem, inp, out):
     h, v, lift_in, dt, pull_max = inp[P.I_H], inp[P.I_V], inp[P.I_LIFT], inp[P.I_DT], inp[P.I_PULL]
     sp0, pctrl = inp[P.I_SP], inp[P.I_PCTRL:P.I_PCTRL + 4]
     vel_hat, push_hat, wind, spin_hat, turn_hat, wing_air, wingborne = observe_np(
-        mem, turn, spin, vel, h, lift_in, sp0, pctrl, dt)
+        mem, turn, spin, vel, h, lift_in, sp0, pctrl=pctrl, dt=dt)
     d_tail, v_tail, d_wing = tail_kinematics_np(h, turn, vel, spin)
     tail_air = tail_air_share_np(np.minimum(d_tail, gear_clear_np(h, turn)), v_tail, dt) * nose_held_np(spin)
     a_slow, a_rms, a_push = (
@@ -223,11 +223,11 @@ def step_arrays(mem, inp, out):
     air_acc = (1.0 - wing_air) * (push_hat + w_eff / MASS_KG) + wing_air * ps - drag * u
     margin_v, tr_marg_out, has_trm_out = spin_margin_np(mem, inp, gust_val, _GUST_S, spin_s, stopped)
     floor_p, up_p, doing_p, al_p, spot_p, speed_p, prev_w_p, wg_p = _plan_np(
-        mem, inp, vel, at, h, v, wind, margin_v, spin_s, wingborne, airborne0, reach, dt)
+        mem, inp, vel, at, h, v, wind, margin_v=margin_v, spin_s=spin_s, wingborne=wingborne, airborne=airborne0, reach=reach, dt=dt)
     al_h, al_cur_h, up_cur_h, up_h, wg_cur_h, pdt_h = step_hold_np(
         mem[P.M_HAS_AL], mem[P.M_AL_CUR:P.M_AL_CUR + 2], mem[P.M_AL_TO:P.M_AL_TO + 2], mem[P.M_UP_CUR],
-        mem[P.M_UP_TO], mem[P.M_WG_CUR], mem[P.M_WG_TO], mem[P.M_PLAN_DT],
-        inp[P.I_ALONG:P.I_ALONG + 2], mem[P.M_UP_PULL], dt)
+        mem[P.M_UP_TO], mem[P.M_WG_CUR], mem[P.M_WG_TO], plan_dt=mem[P.M_PLAN_DT],
+        along_in=inp[P.I_ALONG:P.I_ALONG + 2], up_pull_in=mem[P.M_UP_PULL], dt=dt)
     use_plan = inp[P.I_HAS_AL] < 0.5
     along, up_pull = np.where(use_plan, al_p, al_h), np.where(use_plan, up_p, up_h)
     doing, floor = np.where(use_plan, doing_p, mem[P.M_DOING]), np.where(use_plan, floor_p, mem[P.M_FLOOR])
@@ -235,8 +235,8 @@ def step_arrays(mem, inp, out):
     has_wg0 = np.where(use_plan, mem[P.M_HAS_WG], np.where(mem[P.M_HAS_AL] > 0.5, 1.0, mem[P.M_HAS_WG]))
     w_gate0 = np.where(use_plan, mem[P.M_W_GATE], np.where(mem[P.M_HAS_AL] > 0.5, wg_cur_h, mem[P.M_W_GATE]))
     r_al = align_rate_np(mem[P.M_HEAD], mem[P.M_HEAD + 1], vel, flies_np(inp[P.I_SPEED], wingborne),
-                         inp, mem[P.M_ROLL], dt, AB_CFG)
-    rate, target_yaw = yawed_np(mem[P.M_HEAD], mem[P.M_HEAD + 1], airborne0, wingborne, inp, vel, at, h)
+                         inp, mem[P.M_ROLL], dt, cfg=AB_CFG)
+    rate, target_yaw = yawed_np(mem[P.M_HEAD], mem[P.M_HEAD + 1], airborne0, wingborne, inp, vel, at, h=h)
     c, s = turn_heading(mem[P.M_HEAD], mem[P.M_HEAD + 1], rate + r_al, dt)
     yaw = libm.arctan2(s, c)
     landed = (inp[P.I_HEIGHT] > stop_h) & (inp[P.I_HEIGHT] < 0.0) & ((mem[P.M_LANDED] > 0.5) | (airborne0 & (h <= _TOUCH_M)))
@@ -244,20 +244,20 @@ def step_arrays(mem, inp, out):
     ay_min = ((1.0 - wingborne) * inp[P.I_LIGHT] - wingborne * AB_CFG['wing_neg_g']) * GRAVITY
     ay_des = np.maximum(GRAVITY + up_pull - air_acc[1], ay_min)
     acc_des, ay_use = np.stack([along[0] - air_acc[0], ay_des, along[1] - air_acc[2]]), np.where(doing > 1.5, 0.0, ay_des)
-    r_fl, w_fl, f_fl, fl_grd = flare_step_np(inp, turn, vel, at, h, v, wind, c, s, yaw, rate, landed)
+    r_fl, w_fl, f_fl, fl_grd = flare_step_np(inp, turn, vel, at, h, v, wind, c=c, s=s, yaw=yaw, rate=rate, landed=landed)
     (r_att, w_att, f_att, a_att, stunt_a, inv_a, r_prev_a, has_r_a, up_a, wff_a, fl_a, rl_a, pr_a, tc_a,
      last_rl_a, air_a, rot_a, spot_a, has_wg_a) = _attitude_np(
-        mem, inp, turn, spin, vel, at, h, yaw, rate, acc_des, ay_use, u, w_lift,
-        airborne0, wingborne, wing_air, spot0, has_wg0, w_gate0, dt)
+        mem, inp, turn, spin, vel, at, h, yaw=yaw, rate=rate, acc_des=acc_des, ay_use=ay_use, u=u, w_lift=w_lift,
+        airborne_in=airborne0, wingborne=wingborne, wing_air=wing_air, spot_in=spot0, has_wg_in=has_wg0, w_gate_in=w_gate0, dt=dt)
     in_flare = (~stopped) & (inp[P.I_HEIGHT] < 0.0)
     r_des, w_ff_use = np.where(in_flare, r_fl, r_att), np.where(in_flare, w_fl, w_att)
     f_att_c = f_att + np.where(
-        stunt_a, 0.0, tail_cushion_np(d_tail, v_tail, d_wing, vel[1], turn[1, 1], air_a, inp[P.I_HEIGHT], inp[P.I_KNIFE]))
+        stunt_a, 0.0, tail_cushion_np(d_tail, v_tail, d_wing, vel[1], turn[1, 1], air_a, inp[P.I_HEIGHT], knife=inp[P.I_KNIFE]))
     f_des = np.clip(np.where(in_flare, f_fl, f_att_c), 0.0, MASS_KG * reach)
     stunt, inv = np.where(in_flare, False, stunt_a), np.where(in_flare, 0.0, inv_a)
     (has_lim, w_top, w_p_ask, w_p_cur, q_s, thrust,
      throt, elev0, ail0, rud0, elev, ail, bound_f) = _allocate_np(
-        inp, turn, spin, vel, u, h, sp0, r_des, w_ff_use, f_des, turn_hat, in_flare, a_att, landed)
+        inp, turn, spin, vel, u, h, sp0, r_des=r_des, w_ff_use=w_ff_use, f_des=f_des, turn_hat=turn_hat, in_flare=in_flare, a_att=a_att, landed=landed)
     max_v = np.maximum(np.maximum(np.abs(vel[0]), np.abs(vel[1])), np.abs(vel[2]))
     rst_hdg = stopped & (h < AB_CFG['reset_h_m']) & (max_v < AB_CFG['reset_v_m_s'])
     ts_y, tc_y = libm.sincos(target_yaw)
@@ -269,21 +269,21 @@ def step_arrays(mem, inp, out):
     frc_out = np.where(stopped, np.zeros(2), np.stack([thrust, K_YAW_Q * q_s * rud0]))
     spot_out = np.where(stopped, np.stack([at[0], at[2]]), np.where(in_flare, np.where(fl_grd, np.stack([at[0], at[2]]), spot0), spot_a))
     air_out = np.where(stopped, False, np.where(in_flare, np.where(fl_grd, False, airborne0), air_a))
-    held_v = np.where(stopped | (rh < 0.0), 0.0, np.where(held_flag_np(stunt, rh, h, vel, at, spot_out, turn[1, 1], inv), 1.0, 0.0))
+    held_v = np.where(stopped | (rh < 0.0), 0.0, np.where(held_flag_np(stunt, rh, h, vel, at, spot_out, turn[1, 1], inv=inv), 1.0, 0.0))
     r_prev0 = mem[P.M_RPREV:P.M_RPREV + 9].reshape(3, 3)
     keep_prev = (mem[P.M_HAS_R] > 0.5) & (mem[P.M_HAS_AL] > 0.5)
     P.write_common(mem, out, vel_hat, push_hat, wind, spin_hat, turn_hat,
-                   np.where(stopped | in_flare, r_prev0, r_prev_a),
-                   np.where(stopped, 0.0, np.where(in_flare, mem[P.M_HAS_R], has_r_a)),
-                   np.where(stopped | in_flare, mem[P.M_UP:P.M_UP + 3], up_a),
-                   np.where(stopped, np.zeros(3), np.where(in_flare, mem[P.M_WFF:P.M_WFF + 3], wff_a)),
-                   np.where(stopped, 0.0, np.where(in_flare, mem[P.M_FLIP], fl_a)),
-                   np.where(stopped, 0.0, np.where(in_flare, mem[P.M_ROLL], rl_a)),
-                   np.where(stopped, 0.0, np.where(in_flare, mem[P.M_PIRO], pr_a)),
-                   np.where(stopped, 0.0, np.where(in_flare, mem[P.M_TIC], tc_a)),
-                   up_pull, sp_out, ctrl_out, frc_out, use_plan, keep_prev, al_p, al_cur_h, up_p, up_cur_h,
-                   wg_p, wg_cur_h, dt, pdt_h, spot_out, l_speed, c_out, s_out, doing, held_v,
-                   np.where(stopped, mem[P.M_SEQ], mem[P.M_SEQ] + 1.0), np.where(stopped, 0.0, bound_f))
+                   r_prev=np.where(stopped | in_flare, r_prev0, r_prev_a),
+                   has_r=np.where(stopped, 0.0, np.where(in_flare, mem[P.M_HAS_R], has_r_a)),
+                   up_filt=np.where(stopped | in_flare, mem[P.M_UP:P.M_UP + 3], up_a),
+                   w_ff=np.where(stopped, np.zeros(3), np.where(in_flare, mem[P.M_WFF:P.M_WFF + 3], wff_a)),
+                   flip=np.where(stopped, 0.0, np.where(in_flare, mem[P.M_FLIP], fl_a)),
+                   roll=np.where(stopped, 0.0, np.where(in_flare, mem[P.M_ROLL], rl_a)),
+                   piro=np.where(stopped, 0.0, np.where(in_flare, mem[P.M_PIRO], pr_a)),
+                   tic=np.where(stopped, 0.0, np.where(in_flare, mem[P.M_TIC], tc_a)),
+                   up_pull=up_pull, sp_out=sp_out, ctrl_out=ctrl_out, frc_out=frc_out, use_plan=use_plan, keep_prev=keep_prev, al_p=al_p, al_cur_h=al_cur_h, up_p=up_p, up_cur_h=up_cur_h,
+                   wg_p=wg_p, wg_cur_h=wg_cur_h, dt=dt, pdt_h=pdt_h, spot=spot_out, l_speed=l_speed, c=c_out, s=s_out, doing=doing, held=held_v,
+                   seq=np.where(stopped, mem[P.M_SEQ], mem[P.M_SEQ] + 1.0), bound=np.where(stopped, 0.0, bound_f))
     mem[P.M_WSLOW:P.M_WSLOW + 3], mem[P.M_GUST2], mem[P.M_PSLOW:P.M_PSLOW + 3] = ws, gust2, ps
     mem[P.M_LANDED], mem[P.M_LAST_ROLL] = np.where(landed, 1.0, 0.0), np.where(stopped | in_flare, mem[P.M_LAST_ROLL], last_rl_a)
     mem[P.M_AIRBORNE] = np.where(air_out, 1.0, 0.0)

@@ -141,7 +141,7 @@ class MeshBlur:
             dummy_d.create_view(), dummy_c.create_view(), stage_b, bpr)
         return got
 
-    def _res_group_for(self, width, height, acc_v, m_acc_v, c_depth_t, c_col_t, c_depth_v, c_col_v, gen=0):
+    def _res_group_for(self, width, height, acc_v, m_acc_v, c_depth_t, c_col_t, c_depth_v, *, c_col_v, gen=0):
         rc = self._res_cache
         if (rc is not None and rc[0] == (width, height, gen)
                 and rc[1]() is c_depth_t and rc[2]() is c_col_t):
@@ -227,7 +227,7 @@ class MeshBlur:
                 self._frame_id = (self._frame_id + 1) & 1023
                 self.device.queue.write_buffer(
                     self.craft_u, 0, np.array([0.0, 0.0, 0.0, 0.0, float(self._frame_id), 0.0, 0.0, 1.0], np.float32))
-                rg = self._res_group_for(width, height, acc_v, m_acc_v, cd_t, cc_t, cd_v, cc_v, gen)
+                rg = self._res_group_for(width, height, acc_v, m_acc_v, cd_t, cc_t, cd_v, c_col_v=cc_v, gen=gen)
                 enc = self.device.create_command_encoder()
                 clr = {'load_op': wgpu.LoadOp.clear, 'store_op': wgpu.StoreOp.store, 'clear_value': (0, 0, 0, 0)}
                 self._encode_mesh(enc, clr, m_acc_v, spec)
@@ -289,7 +289,7 @@ class WorldBlur(MeshBlur):
         super().close()
 
     def render(self, m, centre, m_prev, centre_prev, cam, width: int, height: int,
-               gate=None, line_=False, field=None, shutter: float = 0.0,
+               *, gate=None, line_=False, field=None, shutter: float = 0.0,
                craft_vel=None, lit=None, blocked_cells=None, mesh_blur: bool = False,
                blocked_mesh=None):
         """Return `[(dots, ink)]` of fine true-color GPU motion-blur streaks strictly in vacated cells."""
@@ -341,7 +341,7 @@ class WorldBlur(MeshBlur):
                         self.craft_u, 0,
                         np.array([vx_px, vy_px, 1.0 if has_vel else 0.0, 1.0 if has_world else 0.0,
                                   float(self._frame_id), c_gain, w_gain, 1.0 if has_mesh else 0.0], np.float32))
-                    rg = self._res_group_for(width, height, acc_v, m_acc_v, cd_t, cc_t, cd_v, cc_v, gen)
+                    rg = self._res_group_for(width, height, acc_v, m_acc_v, cd_t, cc_t, cd_v, c_col_v=cc_v, gen=gen)
                     enc = self.device.create_command_encoder()
                     clr = {'load_op': wgpu.LoadOp.clear, 'store_op': wgpu.StoreOp.store, 'clear_value': (0, 0, 0, 0)}
                     if has_world and vbuf is not None:

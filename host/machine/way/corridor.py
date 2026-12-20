@@ -184,7 +184,7 @@ def funnel_aim(at, s_par: float, s_perp: float, er, held, stop):
     return ext(stop), slack, False
 
 
-def ahead(curve, k: int, at, held=(), er=None, final_leg: bool = False, s_par: float = 0.0, s_perp: float = 0.0):
+def ahead(curve, k: int, at, held=(), er=None, final_leg: bool = False, s_par: float = 0.0, *, s_perp: float = 0.0):
     """`(k, (ax, az), along, there, pace, bend, slack)` receding-horizon racing sightline inside the fuzzy corridor."""
     from machine.way import route
     x, z, s, pace, bend = route.columns(curve)
@@ -279,7 +279,7 @@ def trail(at, er):
         nx, nz = float(er.get('nx', 0.0)), float(er.get('nz', 1.0))
         tx, tz = float(er.get('tx', 1.0)), float(er.get('tz', 0.0))
         _, aim_pt, _, _, _, _, _ = ahead(
-            cv, k0, (gx, gz), held, er, len(way) <= 1, dx_d * nx + dz_d * nz, dx_d * tx + dz_d * tz)
+            cv, k0, (gx, gz), held, er, len(way) <= 1, dx_d * nx + dz_d * nz, s_perp=dx_d * tx + dz_d * tz)
         j_near = min(range(k0, len(cv)),
                      key=lambda i: libm.sq(float(cv[i, 0]) - aim_pt[0]) + libm.sq(float(cv[i, 1]) - aim_pt[1]))
         return [(gx, gz), aim_pt] + [tuple(p) for p in cv[min(j_near + 1, len(cv)):, :2]]
@@ -313,7 +313,7 @@ def glide_vy(e, pyaw: float, err_yaw: float, s_perp: float, gap: float, final_le
     return max(-cap, min(cap, _GLIDE_GAIN * e_left))
 
 
-def step_walk(g, e, ctx, phase: str, gx: float, gz: float, pyaw: float, s_par: float, s_perp: float,
+def step_walk(g, e, ctx, phase: str, gx: float, gz: float, pyaw: float, *, s_par: float, s_perp: float,
               err_yaw: float, stride_m: float, route, steer_m, turn_way_fn):
     """Populate `ctx` for an active `'walk'` or `'door'` pass inside the fuzzy narrowing corridor."""
     vel = g['est']['vel']
@@ -335,7 +335,7 @@ def step_walk(g, e, ctx, phase: str, gx: float, gz: float, pyaw: float, s_par: f
     dist_stop = math.hypot(stop[0] - gx, stop[1] - gz)
     if len(curve):
         e['k'], (ax, az), along, _there, pace, bend, corridor_m = ahead(
-            curve, e['k'], (gx, gz), held, e, final_leg, s_par, s_perp)
+            curve, e['k'], (gx, gz), held, e, final_leg, s_par, s_perp=s_perp)
         # its curve's bend ahead is told only where it turns the robot toward its aim: a bend the other way is one
         # the robot has not come to yet - told it, the robot arced away from its aim, spun back in place and arced
         # away again, 9 s on one spot at the bed's corner

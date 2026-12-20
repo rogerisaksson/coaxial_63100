@@ -64,7 +64,7 @@ def _pack(rgb):
     return (int(rgb[0]) << 16) | (int(rgb[1]) << 8) | int(rgb[2])
 
 
-def _put_tag(overlay, taken, row, col, text, packed, width, height):
+def _put_tag(overlay, taken, row, col, text, packed, width, *, height):
     """Place ASCII `text` into `overlay` at `(row, col)` if wholly inside frame and clear of `taken`."""
     if not (0 <= row < height and 0 <= col and col + len(text) <= width):
         return
@@ -84,7 +84,7 @@ def _mix_rgb(a: tuple, b: tuple, u: float, gain: float) -> tuple:
     return tuple(max(14, min(255, int((x + (y - x) * k) * gain))) for x, y in zip(a, b))
 
 
-def drop_line(at, m, cam, centre, width, height, taken=(), clock=0.0):
+def drop_line(at, m, cam, centre, width, height, taken=(), *, clock=0.0):
     """Subdued amber vertical normal and floor cross with a sub-pixel-locked traveling wave
     partitioned strictly across the canonical cross dots (zero wobble, zero wrap snap)."""
     from coaxial.model.blocks import numpy as np
@@ -155,11 +155,11 @@ def drop_line(at, m, cam, centre, width, height, taken=(), clock=0.0):
     if sw[0] > 0.0:
         r_tag = int(iy // DOTS_Y)
         c_tag = int(ix // DOTS_X) + 2
-        _put_tag(overlay, taken, r_tag, c_tag, '%.1fM' % y, _pack(tag_ink), width, height)
+        _put_tag(overlay, taken, r_tag, c_tag, '%.1fM' % y, _pack(tag_ink), width, height=height)
     return props, overlay
 
 
-def wind_streaks(wind, clock, centre, reach, m, cam, vel=None, course=False):
+def wind_streaks(wind, clock, centre, reach, m, cam, vel=None, *, course=False):
     """Elongated 3D wind and airspeed streamlines driven nonlinearly by relative airflow (`wind - vel`):
     silent in calm air, whisper-faint at slow drift, and sleek sweeping filaments in brisk wind or speed."""
     if wind is None and vel is None:
@@ -301,7 +301,7 @@ def compass_mid(width: int, taken, rows_chk: tuple):
     return max(left_lim + half, min(right_lim - half, width // 2))
 
 
-def compass_tape(at, m, width, height, gate=None, field=None, taken=(), row: int = 0):
+def compass_tape(at, m, width, height, gate=None, field=None, taken=(), *, row: int = 0):
     """Centered sliding heading compass tape on `row` with lubber and next-gate bearing caret on `row + 1`."""
     if width < COMPASS_MIN_W or height < COMPASS_MIN_H or row < 0 or row + 1 >= height:
         return {}
@@ -411,7 +411,7 @@ def flight_hud(pose, m, cam, centre, gate=None):
     return out
 
 
-def gate_reticle(gate, at, field, m, cam, centre, width, height, taken=(), vel=None):
+def gate_reticle(gate, at, field, m, cam, centre, width, *, height, taken=(), vel=None):
     """Tactical glowing corner brackets, alignment lock pips, and `G## ##M #.#S` range/ETA tag."""
     if gate is None:
         return [], {}
@@ -458,11 +458,11 @@ def gate_reticle(gate, at, field, m, cam, centre, width, height, taken=(), vel=N
     r_tag = max(0, int(y0 // DOTS_Y) - 1)
     c_tag = max(1, int(x0 // DOTS_X))
     ink = avionics_retro.LOCK_INK if locked else RETICLE_INK
-    _put_tag(overlay, taken, r_tag, c_tag, tag, _pack(ink), width, height)
+    _put_tag(overlay, taken, r_tag, c_tag, tag, _pack(ink), width, height=height)
     return ([(dots, ink, True)] if dots.any() else []), overlay
 
 
-def overlays(pose, m, cam, centre, width, height, reach, gate=None, field=None, wind=None, clock=0.0, inset=None):
+def overlays(pose, m, cam, centre, width, height, reach, *, gate=None, field=None, wind=None, clock=0.0, inset=None):
     """`(back_props, front_props, overlay)` for `quadcopter.render_craft`: horizon and wind stay
     behind scenery; tactical drop-line and gate reticle sit cleanly over scenery (including white
     runways) while still yielding to the 3D craft mesh."""
@@ -481,7 +481,7 @@ def overlays(pose, m, cam, centre, width, height, reach, gate=None, field=None, 
     taken |= set(c_over)
     d_props, d_over = drop_line(at, m, cam, centre, width, height, taken, clock=clock)
     taken |= set(d_over)
-    g_props, g_over = gate_reticle(gate, at, field, m, cam, centre, width, height, taken, vel=vel)
+    g_props, g_over = gate_reticle(gate, at, field, m, cam, centre, width, height=height, taken=taken, vel=vel)
     taken |= set(g_over)
     p_over = avionics_retro.gate_pass_banner(gate, width, height, clock=clock, taken=taken)
     taken |= set(p_over)

@@ -29,7 +29,7 @@ def read(size, cam):
     return cam['scale'] / cam['distance'] * size >= min(cam['width'], cam['height'])
 
 
-def _dots(a, b, m, cam, centre, depth, value=None, bare=False):
+def _dots(a, b, m, cam, centre, depth, value=None, *, bare=False):
     """The dots (`depth`'s shape, bool) of the segments from `a` to `b` (n, 3 each, world) seen
     through the view `m` about `centre` by the fine camera `cam`: a dot a step of a segment's
     longer side, where no more than PROUD_M of what `depth` tells stands before it - with `bare`

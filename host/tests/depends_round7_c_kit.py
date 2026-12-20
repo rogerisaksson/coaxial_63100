@@ -174,7 +174,7 @@ def _check_wrappers(report):
     view = {'width': 8, 'height': 3, 'distance': 2.0, 'scale': 2.0, 'cx': 0.0, 'cy': 8.0}
 
     def shaded(m=eye, d=depth, art=None, shadow=None):
-        return raster_board.shade_arrays(d, top, sun, view, m, 0.0, 1.0, 0.0, art, shadow, 1.0, 0.0, None)
+        return raster_board.shade_arrays(d, top, sun, view, m, 0.0, 1.0, floor_v=0.0, art=art, shadow=shadow, shadow_step=1.0, bias=0.0, planes=None)
     refused = (shaded(d=depth[:5]), shaded(m=flat), shaded(art=(None, 4, 4, np.zeros(16, dtype=np.int32)[:3])),
                shaded(shadow=(np.zeros(16)[:3], 4, 1.0, ux, uy, uz)))
     report.check('the shading refuses planes, a matrix, an art or a shadow map shorter than it reads',
@@ -189,9 +189,9 @@ def _check_cross_section(report):
     at = np.zeros(8, dtype=np.int32)
     seat = {'kind': np.full((2, 16), -1, dtype=np.int8), 'a': np.zeros((2, 16)), 'b': np.zeros((2, 16)),
             '_xc': at[:1], '_yc': at[:1]}
-    short = raster_draw.csec_body(frame, seat, radii, 0.0, 12, 14, None, 0.0)
+    short = raster_draw.csec_body(frame, seat, radii, 0.0, 12, 14, None, blur=0.0)
     seat['_xc'], seat['_yc'] = at[:2], at[:2]
-    whole = raster_draw.csec_body(frame, seat, radii, 0.0, 12, 14, None, 0.0)
+    whole = raster_draw.csec_body(frame, seat, radii, 0.0, 12, 14, None, blur=0.0)
     report.check('the cross-section refuses positions fewer than its dots: none read past them',
                  short is False and whole is True, (short, whole))
 

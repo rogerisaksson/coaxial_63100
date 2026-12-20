@@ -313,7 +313,7 @@ def fold(depth, top, sun, width: int, height: int):
             out_cov.tolist(), bytearray(out_r.tobytes()))
 
 
-def braille_cells(depth, rgb, floor_b, noise64, over, alone, leaders, floor_ink, leader_ink,
+def braille_cells(depth, rgb, floor_b, noise64, over, alone, leaders, *, floor_ink, leader_ink,
                   width: int, height: int):
     """Compute `(cells, hits, ink)` for `lit.braille` in C, or return `None` without C."""
     lib = _lib()
@@ -351,9 +351,9 @@ def braille_cells(depth, rgb, floor_b, noise64, over, alone, leaders, floor_ink,
     return cells, hits, ink
 
 
-def drape_row(pos, norm, turn, spot, base, hinge, laid, rot_axes, rot_rads, sums=None):
+def drape_row(pos, norm, turn, spot, base, hinge, laid, *, rot_axes, rot_rads, sums=None):
     """Apply one `drape` garment row in C into `(pos, norm)` or `sums`, returning `True` if run."""
-    return raster_drape.apply_row(_lib(), pos, norm, turn, spot, base, hinge, laid, rot_axes, rot_rads, sums)
+    return raster_drape.apply_row(_lib(), pos, norm, turn, spot, base, hinge, laid=laid, rot_axes=rot_axes, rot_rads=rot_rads, sums=sums)
 
 
 def drape_finish(pos, norm, laid, sums):

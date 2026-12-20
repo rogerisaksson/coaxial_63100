@@ -21,7 +21,7 @@ NAMES = ('moving', 'moving_edge', 'gain_on', 'gain_edge', 'rest_lo', 'rest_hi', 
 R = gait.table('rhythm')
 
 
-def modulated(st, out, held, prior, state, tw_on, vx, vy, wz, vxp):
+def modulated(st, out, held, prior, state, tw_on, vx, *, vy, wz, vxp):
     """The robot's gait's rhythm, drive, turn and arms under the twist told (`vx`, `vy`, `wz`; `vxp` the
     robot's own speed along), `tw_on` while one is: its latent `st` and its `out`, the robot's twist's
     `state`, its soles' grip `held` and its `prior` of it."""

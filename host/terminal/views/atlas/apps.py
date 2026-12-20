@@ -177,7 +177,7 @@ def boughs(tree):
     c = clades(tree)
     out = {0: ((0.0, 0.0, 0.0), (0.0, 1.0, 0.0), (1.0, 0.0, 0.0), 0.0, growth.APART * slots(tree, 0), True)}
     growth.grow(out[0], None, c['kids'], lambda n: len(c['pages'].get(n, (n,))),
-                lambda n: slots(tree, 0 if n is None else n), len(pages(tree)), [0], out)
+                lambda n: slots(tree, 0 if n is None else n), len(pages(tree)), [0], out=out)
     return out
 
 

@@ -48,8 +48,8 @@ class Core:
         stunt = abs(flips) > 1e-6 or abs(rolls) > 1e-6 or abs(rock_amp) > 1e-6
         if stunt:
             r_des, w_ff, f_des = stunt_step(
-                self, flips, rolls, nose_val, rock_amp, FLAP_ROCK_HZ, turn, yaw, rate, acc_des, dt,
-                float(row.get('through', -1.0)), float(row.get('kappa', 1.0)))
+                self, flips, rolls, nose_val, rock_amp, FLAP_ROCK_HZ, turn, yaw=yaw, rate=rate, acc_des=acc_des, dt=dt,
+                through=float(row.get('through', -1.0)), kappa=float(row.get('kappa', 1.0)))
             self.flip_sense = 0.0
             return r_des, w_ff, f_des, stunt, inv, (0.0, 0.0, 0.0)
         self.tic_phase = self.roll_ang = self.piro_ang = 0.0
@@ -118,12 +118,12 @@ class Core:
         f_des = max(-f_limit, min(f_limit, f_des))
         er, self.flip_sense = sensed_error(so3_error(turn, r_des), self.flip_sense)
         tau_x, tau_y, tau_z = so3_torques(
-            self, turn, r_des, w_ff, spin, INERTIA, (ATT_KP, YAW_KP, ROLL_KP), (ATT_KD, YAW_KD, ROLL_KD), a_ff, er)
+            self, turn, r_des, w_ff, spin, INERTIA, (ATT_KP, YAW_KP, ROLL_KP), kd=(ATT_KD, YAW_KD, ROLL_KD), a_ff=a_ff, er=er)
         w_top = limits[0] if limits else W_TOP
         w_aft_top = limits[1] if limits else w_top
         sp = state.get('speeds', (0.0, 0.0))
         w_gov = gov_speed(GOV_RAD_S, STUNT_BOOST, stunt, inv, rate, STUNT_YAW_RAD_S,
-                           along, f_des, MASS_KG * GRAVITY, GRAVITY)
+                           along, f_des=f_des, weight=MASS_KG * GRAVITY, gravity=GRAVITY)
         along_u, vh_u = sum(u[a] * turn[a][1] for a in range(3)), math.hypot(u[0], u[2])
         edge_g = flap_edge(vh_u, w_gov)
         c_need = (along_u if f_des >= 0.0 else -along_u) / (INFLOW_J0 * PITCH_PER_RAD)
@@ -150,7 +150,7 @@ class Core:
 
     def step(self, law, row, state, dt, pull_max, limits=None, along=None):
         """One pass of `dt` s on `row` and `state` through compiled `step_arrays`."""
-        P.pack_common(self, law, row, state, dt, pull_max, limits, along, self._mem_v, self._inp_v)
+        P.pack_common(self, law, row, state, dt, pull_max, limits, along=along, mv=self._mem_v, iv=self._inp_v)
         self._step(self._mem, self._inp, self._out)
         return P.unpack_common(self, law, self._mem_v, self._out_v, Answer)
 

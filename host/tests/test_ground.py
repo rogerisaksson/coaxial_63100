@@ -15,7 +15,7 @@ def test_the_floor_is_laid_at_once(report):
         cells = {}
         for line, points, fade in runs:
             def dot(fx, fy, depth, _k, line=line, fade=fade):
-                ground.ground_dot(cells, width, height, fx, fy, depth, line, fade)
+                ground.ground_dot(cells, width, height, fx, fy, depth, line, fade=fade)
             prev = None
             for fx, fy, depth in points:
                 if roll is not None:
@@ -173,7 +173,7 @@ def test_fsaa_braille_and_gpu_cpu_parity(report):
     pos, nrm, uvs, mats, idx = quadcopter._posed(pose, rotors, False, 'shell')
 
     d_c4, c_c4 = fsaa.raster_mesh(pos, nrm, uvs, mats, idx, m_v, fine, pose['at'], fsaa=True)
-    d_p4, c_p4 = fsaa.raster_mesh_py(pos, nrm, uvs, mats, idx, m_v, fine, pose['at'], fsaa=True)
+    d_p4, c_p4 = fsaa.raster_mesh_py(pos, nrm, uvs, mats, idx, m_v, fine, centre=pose['at'], fsaa=True)
     d_c1, _c1 = fsaa.raster_mesh(pos, nrm, uvs, mats, idx, m_v, fine, pose['at'], fsaa=False)
     cov_eq = np.array_equal(d_c4 > 0, d_p4 > 0)
     d_err = float(np.max(np.abs(d_c4 - d_p4)))
@@ -188,8 +188,8 @@ def test_fsaa_braille_and_gpu_cpu_parity(report):
     fl = np.zeros_like(d_c4)
     _np, _k, _f, _h, _pl, _bt, fl_ink, ld_ink = lit.const()
     bc_c = c_raster.braille_cells(d_c4, c_c4, fl, lit.noise64(), None, None, None,
-                                  fl_ink, ld_ink, 80, 28)
-    bc_p = lit.braille_cells_py(d_c4, c_c4, fl, None, None, None, fl_ink, ld_ink, 80, 28)
+                                  floor_ink=fl_ink, leader_ink=ld_ink, width=80, height=28)
+    bc_p = lit.braille_cells_py(d_c4, c_c4, fl, None, None, None, fl_ink, leader_ink=ld_ink, width=80, height=28)
     assert bc_c is not None
     report.check('C11 coverage-aware Braille fold matches _braille_cells_py on 4x FSAA rasters',
                  np.array_equal(bc_c[0], bc_p[0]) and np.array_equal(bc_c[1], bc_p[1])
@@ -199,8 +199,8 @@ def test_fsaa_braille_and_gpu_cpu_parity(report):
     rgb_h = np.full((8, 4, 4), 200, np.uint8)
     rgb_h[..., 3] = 248
     bh_c = c_raster.braille_cells(d_h, rgb_h, np.zeros_like(d_h), lit.noise64(), None, None, None,
-                                  fl_ink, ld_ink, 2, 2)
-    bh_p = lit.braille_cells_py(d_h, rgb_h, np.zeros_like(d_h), None, None, None, fl_ink, ld_ink, 2, 2)
+                                  floor_ink=fl_ink, leader_ink=ld_ink, width=2, height=2)
+    bh_p = lit.braille_cells_py(d_h, rgb_h, np.zeros_like(d_h), None, None, None, fl_ink, leader_ink=ld_ink, width=2, height=2)
     assert bh_c is not None
     report.check('Braille coverage clamps hand=248 to positive sub-dot weight in C and Python',
                  np.array_equal(bh_c[2], bh_p[2]) and float(bh_c[2][0, 0, 0]) > 50.0,
@@ -210,10 +210,10 @@ def test_fsaa_braille_and_gpu_cpu_parity(report):
     nrm_nan = np.array([[0.0, 0.0, 1.0]] * 3)
     got_nan = raster_draw.lit_mesh_fsaa(pos_nan, nrm_nan, np.zeros((3, 2)), np.zeros(3, np.uint32),
                                         np.array([[0, 1, 2]], np.int32), np.eye(3), fine,
-                                        (0.0, 0.0, 0.0), lit.UNDER, lit.LAYER_M, True)
+                                        centre=(0.0, 0.0, 0.0), under_flag=lit.UNDER, layer_m=lit.LAYER_M, fsaa=True)
     got_empty = raster_draw.lit_mesh_fsaa(pos_nan[:0], nrm_nan[:0], np.zeros((0, 2)),
                                           np.zeros(0, np.uint32), np.zeros((0, 3), np.int32),
-                                          np.eye(3), fine, (0.0, 0.0, 0.0), lit.UNDER, lit.LAYER_M, True)
+                                          np.eye(3), fine, centre=(0.0, 0.0, 0.0), under_flag=lit.UNDER, layer_m=lit.LAYER_M, fsaa=True)
     assert got_nan is not None and got_empty is not None
     report.check('C11 FSAA handles NaN vertices and empty meshes safely',
                  int((got_nan[0] > 0).sum()) == 0 and int((got_empty[0] > 0).sum()) == 0)
@@ -311,8 +311,8 @@ def test_dod_braille_and_swept_rings_parity(report):
     leaders = rng.random((hd, wd)) < 0.08
     _, _, _, _, _, _, fl_ink, ld_ink = lit.const()
     bc = c_raster.braille_cells(depth, rgb, floor, lit.noise64(), over, alone, leaders,
-                                fl_ink, ld_ink, w, h)
-    bp = lit.braille_cells_py(depth, rgb, floor, over, alone, leaders, fl_ink, ld_ink, w, h)
+                                floor_ink=fl_ink, leader_ink=ld_ink, width=w, height=h)
+    bp = lit.braille_cells_py(depth, rgb, floor, over, alone, leaders, fl_ink, leader_ink=ld_ink, width=w, height=h)
     assert bc is not None
     ink_err = float(np.max(np.abs(bc[2] - bp[2])))
     report.check('branchless C11 rs_braille_cell empty+covered fold matches _braille_cells_py',
@@ -325,8 +325,8 @@ def test_dod_braille_and_swept_rings_parity(report):
             dots = rng.random((hd, wd)) < 0.18
             p_ink = rng.uniform(0.0, 255.0, (h, w, 3)) if is_3d else np.array([120.0, 180.0, 210.0])
             ic, ip = bc[2].copy(), bc[2].copy()
-            ok_c = c_braille.braille_prop(dots, p_ink, mode, bc[0], bc[1], ic, w, h)
-            c_braille.prop_fallback(dots, p_ink, mode, bc[0], bc[1], ip, w, h)
+            ok_c = c_braille.braille_prop(dots, p_ink, mode, bc[0], bc[1], ic, w, height=h)
+            c_braille.prop_fallback(dots, p_ink, mode, bc[0], bc[1], ip, w, height=h)
             prop_err = max(prop_err, float(np.max(np.abs(ic - ip))) if ok_c else 999.0)
     report.check('C11 rs_braille_prop matches prop_fallback across modes (0, 1, 2, 4) and 1D/3D inks',
                  prop_err <= 1e-12, 'max_err=%.2e' % prop_err)
@@ -360,7 +360,7 @@ def test_dod_braille_and_swept_rings_parity(report):
         m_v = shapes.view(float(rng.uniform(-180, 180)), float(rng.uniform(-45, 45)))
         rim_c = np.zeros((int(cam['height']), int(cam['width'])), bool)
         rim_p = np.zeros((int(cam['height']), int(cam['width'])), bool)
-        ok_r = c_braille.swept_rings(rings_3d, spots_3d, turn, at, m_v, cam, centre, qg.RIM_EVERY, rim_c)
+        ok_r = c_braille.swept_rings(rings_3d, spots_3d, turn, at, m_v, cam, centre, rim_every=qg.RIM_EVERY, rim=rim_c)
         for rg, sp in zip(rings_3d, spots_3d):
             hub = at + turn @ sp
             sx, sy, sw = lit.project(rg @ turn.T + hub, m_v, cam, centre)

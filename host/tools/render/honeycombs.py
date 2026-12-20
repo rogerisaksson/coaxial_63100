@@ -12,7 +12,7 @@ from typing import Any
 from tools.render import primitives
 
 
-def caged(inner, outer, x0, x1, cell, side, strut, edge, gap=None):
+def caged(inner, outer, x0, x1, cell, side, strut, *, edge, gap=None):
     """(n, 3, 3) m: a cage's wall round the x axis between radii from `x0` to `x1` - rows of hexagonal cells about
     `cell` across with upright sides and 45-degree roofs at its outside (printable along x either way, nothing
     hung), `strut` between them, a solid rim `edge` and a roof deep at each end -, open over `gap` (rad, rad, from

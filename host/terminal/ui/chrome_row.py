@@ -283,7 +283,7 @@ def _decode_locale(raw: str, width: int, age: float, delay: float, cps: float, t
 
 
 def teletype_pick(bar_glyph: str, key: str, name: str, wide: int,
-                  kana_raw: str, kana_w: int, desc: str, age: float, now: float,
+                  kana_raw: str, kana_w: int, desc: str, *, age: float, now: float,
                   rack: Text | None = None):
     """Build the active front-page menu row with Braille sweep bar, optional node rack, and CRT decode."""
     tick = int(now * 28.0)

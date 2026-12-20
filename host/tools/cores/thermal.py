@@ -217,7 +217,7 @@ class Model:
 
 def power(lib, phase_amps=(0.0, 0.0, 0.0), duty=(0.0, 0.0, 0.0),
           link_volts=24.0, link_amps=-1.0, switching=True, afe_on=False,
-          phase_c=None, phase_sq=(0.0, 0.0, 0.0), speed_rpm=0.0,
+          *, phase_c=None, phase_sq=(0.0, 0.0, 0.0), speed_rpm=0.0,
           t_dead_s=0.0, r_phase=0.0):
     """The estimator's answer, per node, watts."""
     load = (list(phase_amps) + list(duty)

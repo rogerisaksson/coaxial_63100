@@ -27,6 +27,7 @@ import json
 import math
 import os
 import sys
+from typing import Any
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 
@@ -151,7 +152,7 @@ def _parts(phases, t0):
     return {tag: s for tag, s in parts.items() if s > 0.0}, end
 
 
-def one(x, z, yaw, verb, said=False, rise=False, trace=False, record=None):
+def one(x, z, yaw, verb, said=False, rise=False, trace=False, *, record=None):
     """The robot's errand `verb` from (x, z, `yaw`), as F says it or `said` as a prompt does: a line's fields, the robot's
     rise's rows (`house_watch._row`) with them where `trace`; its loop recorded from its say to the run's end
     where `record` names it (`watch.recorded`: recordings/NAME.jsonl)."""
@@ -246,7 +247,7 @@ def docked(verb):
     sprung.looked(w.g)
     things, standoff = list(w.g['things']), maneuver.standoff(verb, w.g['suite'])
     floor = min(float(f['sole'][1]) for f in w.g['s']['feet'])
-    laid = [dock.docked(at, things, floor, verb, box, standoff) for box in things
+    laid: list[Any] = [dock.docked(at, things, floor, verb, box, standoff) for box in things
             if len(box) >= 4 and furniture.GOES[verb][0](box, things)]
     # the robot's soles' middle as the sit reads it ahead of where the robot was laid, facing +z
     ahead = float(w.g['y'][modal.SOLE].reshape(2, 3)[:, 2].mean() + w.world.data.qpos[2] - w.g['est']['pos'][2]) - at[1]
@@ -312,7 +313,7 @@ def main(argv=None):
         return 0
     if args.one:
         print(json.dumps(one(float(args.one[0]), float(args.one[1]), float(args.one[2]), args.one[3], args.said, args.rise,
-                             args.trace, args.record)), flush=True)
+                             args.trace, record=args.record)), flush=True)
         return 0
     if args.dock:
         print(json.dumps(dock(*args.dock)), flush=True)

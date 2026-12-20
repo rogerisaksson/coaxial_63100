@@ -95,7 +95,7 @@ class Seat:
     """Where the motor sits in its box, and what is left around it."""
 
     def __init__(self, width, height, left, right, top, bottom,
-                 labels, leaders, aspect):
+                 labels, *, leaders, aspect):
         self.floors = max(1, len(list(bottom or ())))
         # A label's row is written on, a leader's `to_row` is past its last:
         # the two are one column of arithmetic with different ends, and the can
@@ -182,7 +182,7 @@ def _body(frame, seat, rotor_deg, slots, poles, drive, blur=0.0):
     """The motor itself, 16x Super-RGSS resolved with L2-optimal Braille."""
     from tools.cores import raster_draw
     s = _seat_arrays(frame, seat)
-    if raster_draw.csec_body(frame, s, seat.radii, rotor_deg, slots, poles, drive, blur):
+    if raster_draw.csec_body(frame, s, seat.radii, rotor_deg, slots, poles, drive, blur=blur):
         return
     cls = _votes(s, seat.radii, math.radians(rotor_deg), slots, poles, drive, blur)
     smooth.csec_resolve(frame, s['x'], s['y'], cls)
@@ -258,7 +258,7 @@ def _truth(frame, seat, truth_deg):
 
 
 def _motor(frame, seat, rotor_deg, slots, poles, drive,
-             truth_deg=None, pointer_deg=None, bead=None, sweep=0.0, blur=0.0):
+             truth_deg=None, *, pointer_deg=None, bead=None, sweep=0.0, blur=0.0):
     """The motor and nothing else: the cross-section, the bench's mark on
     the rim, and the tick a shaft sensor claims; `blur` the pitches the can
     turns in the exposure.
@@ -289,11 +289,11 @@ def _instruments(frame, seat, left, right, top, bottom):
 
 
 def motor(rotor_deg, slots=24, poles=28, width=40, height=22, drive=None,
-          truth_deg=None, pointer_deg=None, aspect=CELL_ASPECT,
+          truth_deg=None, *, pointer_deg=None, aspect=CELL_ASPECT,
           colour=False, bead=None, sweep=0.0):
     """The motor alone, as text rows - no gutters, no gauges, no legend."""
     frame = Frame(width, height)
-    seat = Seat(width, height, None, None, None, None, None, None, aspect)
+    seat = Seat(width, height, None, None, None, None, None, leaders=None, aspect=aspect)
     _motor(frame, seat, rotor_deg, slots, poles, drive,
              truth_deg=truth_deg, pointer_deg=pointer_deg, bead=bead,
              sweep=sweep)
@@ -307,8 +307,8 @@ def raster(rotor_deg, slots, poles, width, height, truth_deg, drive,
     both.
     """
     frame = Frame(width, height)
-    seat = Seat(width, height, left, right, top, bottom, labels, leaders,
-                aspect)
+    seat = Seat(width, height, left, right, top, bottom, labels, leaders=leaders,
+                aspect=aspect)
     _motor(frame, seat, rotor_deg, slots, poles, drive,
              truth_deg=truth_deg, pointer_deg=pointer_deg, bead=bead,
              sweep=sweep, blur=blur)

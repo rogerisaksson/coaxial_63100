@@ -160,7 +160,7 @@ def decode_ident(v, app_name: str, truth_info: dict) -> dict:
 
 
 def decode_truth(v, name: str, laid: dict, switches: int, since_s: float, switching: bool,
-                 tour: bool, has_cycle: bool) -> dict:
+                 tour: bool, *, has_cycle: bool) -> dict:
     """Decode `stand.TRUTH` view vector `v` into `SimulatedThermal.truth()` dict shape."""
     return {
         'situation': name,

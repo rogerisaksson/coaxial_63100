@@ -34,7 +34,7 @@ def aimed(how, goal, x):
     return np.where(how == LEAST, np.maximum(x, goal), goal)
 
 
-def driven(how, goal, rate, x, q, start, a, dt):
+def driven(how, goal, rate, x, q, start, a, *, dt):
     """Each joint's command `dt` s on (deg): `how` it goes (HELD .. LEAST), its `goal` and `rate`, its command `x`,
     the robot's sensed angle `q`, where its phase began `start`, `a` of its phase's way."""
     reach = rate * dt

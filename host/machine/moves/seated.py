@@ -119,7 +119,7 @@ def com(knee, ankle, trunk, modes, body):
     return (ahead(knee, ankle, trunk) - leap.MIDDLE) / modes['mode_sagittal_shift'][0]
 
 
-def preloaded(knee, ankle, trunk, rest, ms, shape, modes, body):
+def preloaded(knee, ankle, trunk, rest, ms, shape, modes, *, body):
     """(the robot's centre of mass's target in its sagittal unit, ms) of a lean off its seat to `trunk` rad from
     `rest`, its knee and ankle where the seat holds them: to its soles' middle, no further - 5 cm past it, the seat
     let the robot go at 0.54 m/s -, over `ms` or as long as keeps its centre of mass's acceleration along `shape`

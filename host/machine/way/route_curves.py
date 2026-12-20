@@ -98,7 +98,7 @@ def _setback(p, a, b, r):
     return math.hypot(pts[0][0] - float(p[0]), pts[0][1] - float(p[1]))
 
 
-def widest(cells, p, a, b, lo, hi, cap_in=math.inf, cap_out=math.inf, stop=False):
+def widest(cells, p, a, b, lo, hi, cap_in=math.inf, *, cap_out=math.inf, stop=False):
     """The widest peak radius from `lo` to `hi` whose G2 clothoid curve round `p` lies in free `cells` and fits
     within incoming leg `cap_in` and outgoing leg `cap_out` (keeping braking distance before a `stop`), preferring
     a one-cell clearance buffer where `lo` fits one; 0 where none does."""

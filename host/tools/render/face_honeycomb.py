@@ -237,7 +237,7 @@ def _subdiv_cap_and_rim(p_out, p_ch, max_edge):
 
 
 def curved_poly_plate(poly_uv, surf_fn, wall=0.0030, chamfer=0.00085, corner_r=0.0034,
-                      col=CRANIUM_DARK, rim_col=CRANIUM_RIM, off=0.0, n_rings=3, step=0.007,
+                      col=CRANIUM_DARK, rim_col=CRANIUM_RIM, *, off=0.0, n_rings=3, step=0.007,
                       bolts_uv=(), bolt_r=0.0028, nrm_fn=None):
     """Build a skew-free watertight curved beveled polygonal armor plate on `surf_fn(u, v, off)`."""
     np, _ = np_mod(), n_rings
@@ -304,7 +304,7 @@ def _smooth_inset_pair(p_out, rim_w, step):
 
 def curved_honeycomb_bay(
     poly_uv, surf_fn, rim_w=0.0052, wall=0.0032, chamfer=0.0009, pitch_u=0.0054, pitch_v=0.0054,
-    fill=0.72, corner_r=0.0040, frame_col=AMBER_GOLD, rim_col=AMBER_DARK, hex_col=HEX_WALL,
+    *, fill=0.72, corner_r=0.0040, frame_col=AMBER_GOLD, rim_col=AMBER_DARK, hex_col=HEX_WALL,
     hole_col=BAFFLE_DARK, back_col=FRAME_VOID, off=0.0, bolts_uv=(), bolt_r=0.0026,
     nrm_fn=None, step=0.0060, add_back=True, lugs_uv=(),
 ):
@@ -332,7 +332,7 @@ def curved_honeycomb_bay(
         (r_ft_i, r_ft_o, frame_col), (r_ft_o, r_ch_o, ch_col), (r_ch_o, r_bt_o, rim_col),
         (r_bt_o, r_bt_i, rim_col), (r_bt_i, r_ch_i, rim_col), (r_ch_i, r_ft_i, ch_col)) for t in stitch_rings(ra, rb, c)]
     if add_back:
-        tris += curved_poly_plate(p_in_clean, surf_fn, 0.0011 * (wall / 0.0032), 0.00018, 0.0, back_col, back_col, off - 1.16 * wall, step=step * 1.4)
+        tris += curved_poly_plate(p_in_clean, surf_fn, 0.0011 * (wall / 0.0032), 0.00018, 0.0, back_col, back_col, off=off - 1.16 * wall, step=step * 1.4)
     p_in, p_hl = p_in_clean, b_in + 0.06 * (b_out - b_in)
     u0, u1, v0, v1 = float(p_in[:, 0].min()), float(p_in[:, 0].max()), float(p_in[:, 1].min()), float(p_in[:, 1].max())
     mu, mv, pu, pv = 0.5 * (u0 + u1), 0.5 * (v0 + v1), float(pitch_u), float(pitch_v)

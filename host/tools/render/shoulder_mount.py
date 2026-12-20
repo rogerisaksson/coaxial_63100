@@ -37,7 +37,7 @@ def _leant(tris):
     return [(sl.canted(tri), colour) for tri, colour in tris]
 
 
-def _arc(inner, outer, x0, x1, low, high, colour, k=12):
+def _arc(inner, outer, x0, x1, low, high, colour, *, k=12):
     """Rounded ring sector around x between radii and bearings (rad, +y toward +z), from x0 to x1."""
     import numpy as np
     from tools.render import foot
@@ -155,7 +155,7 @@ def turning():
     lid = em.drum(g_out, g0, g0 + cv.WALL_M, cv.BLACK)
     e = tube - 0.0012 - em.BORE_R - 0.003
     arm = kl.loads('shoulder')
-    dress, limb = em._limb(-lay['down'], -1.0, tube, -e, 'torx', False, arm, sl.ALONG, em.ARM_FLANGE_M, em.ARM_SPIGOT_SHARE)
+    dress, limb = em._limb(-lay['down'], -1.0, tube, -e, 'torx', False, arm, along=sl.ALONG, flange_m=em.ARM_FLANGE_M, spigot_share=em.ARM_SPIGOT_SHARE)
     seat = em._rounded(em.oval(em.flanged(tube, arm, sl.ALONG)[2]), -lay['top'], -lay['down'], em.PLATE, r=0.002) + dress + limb
     line = sl.coil(0.0, 400)
     return {'drive': drive, 'leads': [], 'guard': guard, 'lid': lid, 'housing': _housing(lay, can, ring),

@@ -29,7 +29,7 @@ def posed(lay, body, qpos):
     return xpos, xmat, axis, anchor
 
 
-def regressor(lay, body, qpos, qvel, qacc, a0, wacc=None, frames=None):
+def regressor(lay, body, qpos, qvel, qacc, a0, wacc=None, *, frames=None):
     """Y (N, hinges + 6, P) at N states of the robot's law's model: `qpos` (N, nq) and `qvel`, `qacc`
     (N, nv) in MuJoCo's convention, `a0` (N, 3) its pelvis's origin's acceleration less gravity,
     world; every hinge's row, as its torque would be in a world without gravity, then the robot's
@@ -102,7 +102,7 @@ def _tensor(w):
     return L
 
 
-def in_c(lay, body, qpos, qvel, qacc, a0, wacc=None, frames=None, wait=False):
+def in_c(lay, body, qpos, qvel, qacc, a0, wacc=None, *, frames=None, wait=False):
     """`regressor` compiled from its numpy (`tools.cores.held`): one state's program run over the
     states, numpy's arithmetic operation for operation, its einsums' orders read off numpy's own;
     held bit for bit as it is built, a build a layout kept. A layout not yet built is built in a
@@ -113,7 +113,7 @@ def in_c(lay, body, qpos, qvel, qacc, a0, wacc=None, frames=None, wait=False):
     arrays += [np.ascontiguousarray(x, dtype=np.float64) for x in (qvel, qacc, a0) + (() if wacc is None else (wacc,))]
     run = _compiled(lay, wacc is not None, arrays, wait)
     if run is None:
-        return regressor(lay, body, qpos, qvel, qacc, a0, wacc, tuple(arrays[:4]))
+        return regressor(lay, body, qpos, qvel, qacc, a0, wacc, frames=tuple(arrays[:4]))
     return run(*arrays)[0]
 
 
@@ -232,7 +232,7 @@ def build(lay, given, arrays):
     def per(xpos, xmat, axis, anchor, qvel, qacc, a0, *wacc):
         import numpy as np
         return regressor(lay, None, np.zeros((len(qvel), 1)), qvel, qacc, a0, wacc[0] if wacc else None,
-                         (xpos, xmat, axis, anchor))
+                         frames=(xpos, xmat, axis, anchor))
     made_of = (sys.modules[__name__], lay, given)
     try:
         held.batched(per, arrays, range(len(arrays)), 'regressor', made_of=made_of)

@@ -31,7 +31,7 @@ SHARP, EPS, HALF, LEVELS = 40.0, 1e-4, 0.5, (0.5, 0.4, 0.3, 0.2)
 READ_OFF_MM = 3.0
 
 
-def case(name, room, kept, held, loads, h, share, extruded=False, mounted=None):
+def case(name, room, kept, held, loads, h, share, *, extruded=False, mounted=None):
     """A piece to shape: its `room`, the voxels `kept` whatever the loads and those `held` still - bool arrays
     [across, up, deep] off the bed, `h` mm a voxel -, its `loads`, a case each: [(a patch of voxels, force N (3,),
     moment N mm (3,), the point mm the force acts at and the moment is about)], summed -, the `share` of what is
@@ -200,7 +200,7 @@ def surfaced_margin(got, c):
     sub1 = (phi1[4:4 + 2 * nx, 4:4 + 2 * ny, 4:4 + 2 * nz] > 0.0).reshape(nx, 2, ny, 2, nz, 2).mean(axis=(1, 3, 5))
     s_post = ((s_but & ((sub0 - sub1) < 0.5)) | (sub1 >= 0.5)) | c['kept']
     mesh, basis, cells, fixed, loads = meshed(c)
-    return _margin(c, mesh, basis, fixed, loads, s_post[tuple(cells.T)], c['kept'][tuple(cells.T)], cells)
+    return _margin(c, mesh, basis, fixed, loads, s_post[tuple(cells.T)], c['kept'][tuple(cells.T)], cells=cells)
 
 
 def wrench(points, force, moment, about):
@@ -351,7 +351,7 @@ def _read(c, cells, kept):
     return own & ~kept
 
 
-def _margin(c, mesh, basis, fixed, loads, solid, kept, cells):
+def _margin(c, mesh, basis, fixed, loads, solid, kept, *, cells):
     """How many times over a case's `solid` (bool a voxel) carries its loads, each either way: the principal stress
     within the printed polymer's allowable, the stress up the layers within ACROSS of it, read in what is the
     piece's own and not kept, READ_OFF_MM off its patches and holds (`_read`) - what is mounted in it carrying with
@@ -363,7 +363,7 @@ def _margin(c, mesh, basis, fixed, loads, solid, kept, cells):
     free, k0 = np.setdiff1d(np.arange(basis.N), fixed), kt.unit(h)
     young = np.where(own, np.where(solid, e0, e0 * VOID), stiff)
     moved = topo_solve.moved(basis, k0, young, loads, free, [None] * len(loads))
-    worst = kt.stresses(basis, mesh, k0, young, loads, fixed, h, e0, moved + [-u for u in moved])[solid & _read(c, cells,
+    worst = kt.stresses(basis, mesh, k0, young, loads, fixed, h, e0=e0, moved=moved + [-u for u in moved])[solid & _read(c, cells,
                                                                                                           kept)]
     return float(min(allow / worst[:, 0].max(), kt.ACROSS_SHARE * allow / max(worst[:, 3].max(), 1e-9)))
 
@@ -374,7 +374,7 @@ def whole(c):
     import numpy as np
     mesh, basis, cells, fixed, loads = meshed(c)
     return {'margin': _margin(c, mesh, basis, fixed, loads, np.ones(len(cells), bool), c['kept'][tuple(cells.T)],
-                              cells),
+                              cells=cells),
             'grams': float(_own(c, cells)[0].sum()) * c['h'] ** 3 * 1e-9 * kt.DENSITY * 1e3}
 
 
@@ -403,7 +403,7 @@ def shaped(c, log=None, fresh=False):
                 break
             grid = propped(stood(grid) | keeps, lost, room)
         solid = stood(grid)[cells[:, 1], cells[:, 0], cells[:, 2]]
-        margin = _margin(c, mesh, basis, fixed, loads, solid, kept, cells)
+        margin = _margin(c, mesh, basis, fixed, loads, solid, kept, cells=cells)
         grams = float(solid.sum()) * h ** 3 * 1e-9 * kt.DENSITY * 1e3
         if log:
             log('  cut at %.1f: %.0f g, margin x%.2f, %d kept voxels lost' % (level, grams, margin,

@@ -36,7 +36,7 @@ def modes(y: Any, fr: Any, a: Any, out: Any) -> dict[str, Any]:
             'worst_mode': ortho.MODES[worst], 'worst_err': float(err[worst])}
 
 
-def _sole_entry(i: int, place: Any, vsole: Any, y: Any, fr: Any, a: Any, floors: Any, c_way: Any) -> dict[str, Any]:
+def _sole_entry(i: int, place: Any, vsole: Any, y: Any, fr: Any, a: Any, floors: Any, *, c_way: Any) -> dict[str, Any]:
     """One sole's spatial state in the robot's way's frame (`i`: 0 left, 1 right)."""
     from machine.law import modal
     meet = a[modal.MEET].reshape(2, 2)[i] - c_way[:2]
@@ -70,7 +70,7 @@ def way(y: Any, fr: Any, a: Any) -> dict[str, Any]:
     vsole = y_a[modal.VSOLE].reshape(2, 3) @ rot.T
     hips_up = (y_a[modal.HIP].reshape(2, 3) @ rot.T)[:, 2] - floors
     sides = ('left', 'right')
-    soles = {sides[i]: _sole_entry(i, place, vsole, y_a, fr_a, a_a, floors, c_way) for i in range(2)}
+    soles = {sides[i]: _sole_entry(i, place, vsole, y_a, fr_a, a_a, floors, c_way=c_way) for i in range(2)}
     leg_d = {sides[i]: {'hip_from_ankle_way_m': legs[0][i].tolist(), 'length_m': float(legs[1][i]),
                         'length_rate_m_s': float(legs[2][i]), 'hip_over_floor_m': float(hips_up[i]),
                         'dip_m': float(a_a[modal.DIP][i]),

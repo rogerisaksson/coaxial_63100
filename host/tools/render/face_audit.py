@@ -142,7 +142,7 @@ def mesh_and_seam_audit():
             'jaw_chin_3d_gap_mm': round(jc_gap, 2)}
 
 
-def audit_discrepancies(vname, preset_id, rgba, ref_rgb, ref_fg, cad_rgb, cad_fg, seg, part_idx, part_names):
+def audit_discrepancies(vname, preset_id, rgba, ref_rgb, ref_fg, cad_rgb, cad_fg, *, seg, part_idx, part_names):
     """Quantify seam gaps ('glapp'), intrusions, bezel bloat/folding, Z-blotches, leaks & eye/hose ROIs."""
     rc, rlum = mat_classes(ref_rgb, ref_fg, is_cad=False)
     cc, clum = mat_classes(cad_rgb, cad_fg, is_cad=True)

@@ -376,7 +376,7 @@ def main(argv=None):
             cost, values = cmaes.search(
                 None, spans, args.generations, args.population, log,
                 lambda pool, cands: run(pool, [dict(fixed, **c) for c in cands]), now,
-                args.sigma, start=fixed)
+                sigma=args.sigma, start=fixed)
             print('BEST %.2f %s' % (cost, json.dumps(values)))
             cands = [dict(fixed, **(values or {}))]
             if args.verify:

@@ -105,7 +105,7 @@ def anchor(temps, ntc, cfg, power, seen, speed_rpm, since_s,
     _pull_laminate(temps, cfg, held, k * common / dies)
     f = cfg.get('ntc_sees', thermal.NTC_SEES_DRIVERS)
     if reading is not None and f > 0.01:
-        ntc = _anchor_ntc(temps, ntc, cfg, reading, f, held, k, since_s)
+        ntc = _anchor_ntc(temps, ntc, cfg, reading, f, held, k, since_s=since_s)
     return ntc, True
 
 
@@ -125,7 +125,7 @@ def _lag_gain(cfg, since_s):
     return 1.0
 
 
-def _anchor_ntc(temps, ntc, cfg, reading, f, held, k, since_s):
+def _anchor_ntc(temps, ntc, cfg, reading, f, held, k, *, since_s):
     """The thermistor against the element as modelled; the miss through the
     share and the lag, one for one at the leg.
     """

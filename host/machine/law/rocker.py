@@ -48,7 +48,7 @@ def folds(off, loads, bent):
     return fold, (THIGH + SHANK) * (libm.cos(0.5 * bent) - libm.cos(0.5 * (bent + fold)))
 
 
-def heels(sole, hips, floor, long, short, off, tip, stance, stepping, was, dt, ground):
+def heels(sole, hips, floor, long, short, off, tip, *, stance, stepping, was, dt, ground):
     """A standing sole's turn about the edge it stands on, striding: (the heel's rise asked,
     rad; its turn's acceleration, rad/s^2; how far it stands on an edge, 1 its ball and -1 its
     heel; its middle's acceleration round that edge, the robot's way's frame (2, 3); the hip's height over

@@ -84,8 +84,8 @@ def stride_hop(g, by, t0, spd, back_now, fwd_gaits, back_gaits, said_fn, walk_on
     out, a = g['out'], g['a']
     _st, _way, _sw, _phi, on, _off, u, _fl, swung = stride.beat(
         out[latent.SWAY][modal.DRIVE], out[latent.PSI][modal.DRIVE], out[latent.SWAY][modal.LATERAL],
-        out[latent.PSI][modal.LATERAL], float(out[latent.TURNS]), a[modal.SWINGS], a[modal.NEED], a[modal.LEAD],
-        a[modal.SPLIT], a[modal.BEGUN], a[modal.STANCE], stride.swings(out[latent.SWAY][modal.DRIVE], float(out[latent.TURNS]), a[modal.GOING]))
+        out[latent.PSI][modal.LATERAL], float(out[latent.TURNS]), a[modal.SWINGS], a[modal.NEED], lead=a[modal.LEAD],
+        split=a[modal.SPLIT], begun=a[modal.BEGUN], stood=a[modal.STANCE], phi_w=stride.swings(out[latent.SWAY][modal.DRIVE], float(out[latent.TURNS]), a[modal.GOING]))
     t0 = t0 + (float((on * (1.0 - u) * (1.0 - a[modal.BEGUN])).max()) / float(swung)
                if in_fwd and float(swung) > 0.5 else 0.0)
     ts, tg = se2.stand_lead(spd)

@@ -115,7 +115,7 @@ def solved(basis, k0, young, loads, fixed):
     return out
 
 
-def optimise(basis, cells, design, k0, loads, fixed, volume, e0, log=None):
+def optimise(basis, cells, design, k0, loads, fixed, volume, *, e0, log=None):
     """The voxels' filtered densities (1 where not `design`) for the least summed compliance at `volume`."""
     import numpy as np
     weights, sums = neighbours(cells, REACH)
@@ -152,7 +152,7 @@ def optimise(basis, cells, design, k0, loads, fixed, volume, e0, log=None):
     return np.where(design, (weights @ x) / sums, 1.0)
 
 
-def stresses(basis, mesh, k0, young, loads, fixed, h, e0, moved=None):
+def stresses(basis, mesh, k0, young, loads, fixed, h, *, e0, moved=None):
     """[(principal, across x, across z, across y)] per voxel, MPa, the most over the load cases - their
     displacements `moved` where another solver gave them, else solved here."""
     import numpy as np
@@ -343,12 +343,12 @@ def main(argv=None):
     if not len(held) or not len(ring):
         print("the arm is neither held nor loaded on its voxels' planes")
         return 1
-    density = optimise(basis, cells, design, k0, cases, fixed, args.volume, e0, log=print)
+    density = optimise(basis, cells, design, k0, cases, fixed, args.volume, e0=e0, log=print)
     kept = None
     for level in (0.5, 0.4, 0.3, 0.2, 0.1):
         solid = density >= level
         young = np.where(solid, e0, e0 * VOID)
-        worst = stresses(basis, mesh, k0, young, cases, fixed, h, e0)[solid]
+        worst = stresses(basis, mesh, k0, young, cases, fixed, h, e0=e0)[solid]
         margin = {o: min(allow / worst[:, 0].max(), ACROSS_SHARE * allow / max(worst[:, i].max(), 1e-9))
                   for o, i in (('x', 1), ('z', 2))}
         best = max(margin, key=lambda o: margin[o])

@@ -84,7 +84,7 @@ def crt_degauss_grid(height: int, width: int, u: float, env: float, brownout: fl
 
 
 def radar_p7_trail(pts_x, pts_z, ages, ax: float, az: float, fx: float, fz: float,
-                   rx: float, rz: float, range_m: float, cx: float, cy: float,
+                   *, rx: float, rz: float, range_m: float, cx: float, cy: float,
                    lim_x: float, lim_y: float, max_age: float, w_cells: int, h_cells: int):
     """Return `(bits_flat, decay_flat)` bytearrays of P7 phosphor radar trail, or `None`."""
     lib = _lib()
@@ -164,7 +164,7 @@ def sync_waves(w_cells: int, h_cells: int, left_w, right_w, warn_thr: float = 0.
 
 
 def quat_sphere(w_cells: int, h_cells: int, qi: float, qj: float, qk: float, qw: float,
-                wake_x=(), wake_y=()):
+                wake_x=(), *, wake_y=()):
     """Return `(bits_flat, kind_flat)` lists for the P31 spherical quaternion CRT, or `None`."""
     lib = _lib()
     if lib is None or w_cells < 4 or h_cells < 2 or w_cells > 4096 or h_cells > 4096:

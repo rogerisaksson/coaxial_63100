@@ -134,7 +134,7 @@ def gaps(poses, h, things, floor):
     (_lo, _hi, c, axes, half), meetings = laid_things(things)
     meets_u8 = meetings[(floor, id(h))][3]
     from tools.cores import way
-    got = way.gaps(poses, phi, K, meets_u8, toward, c, axes, half)
+    got = way.gaps(poses, phi, K, meets_u8, toward, c, axes, half=half)
     if got is not None:
         return got
     yaw, at = poses[:, 2], poses[:, :2]

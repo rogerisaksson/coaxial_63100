@@ -148,10 +148,10 @@ def _check_wrapper_sizes(report):
 
     depth, floor, noise, ink = np.zeros((4, 4)), np.zeros((4, 4)), np.zeros(4096), (1.0, 1.0, 1.0)
     rgb, dots = np.zeros((4, 4, 3), dtype=np.uint8), np.zeros(32, dtype=np.uint8)
-    whole = raster.braille_cells(depth, rgb, floor, noise, dots[:16], dots[:16], dots[:16], ink, ink, 2, 1)
+    whole = raster.braille_cells(depth, rgb, floor, noise, dots[:16], dots[:16], dots[:16], floor_ink=ink, leader_ink=ink, width=2, height=1)
     masks = [[dots[:8] if k == j else None for k in range(3)] for j in range(3)]
-    short = [raster.braille_cells(depth, rgb, floor, noise, m[0], m[1], m[2], ink, ink, 2, 1) for m in masks]
-    thin = raster.braille_cells(depth, rgb[..., :2], floor, noise, None, None, None, ink, ink, 2, 1)
+    short = [raster.braille_cells(depth, rgb, floor, noise, m[0], m[1], m[2], floor_ink=ink, leader_ink=ink, width=2, height=1) for m in masks]
+    thin = raster.braille_cells(depth, rgb[..., :2], floor, noise, None, None, None, floor_ink=ink, leader_ink=ink, width=2, height=1)
     report.check("the Braille fold refuses an overlay, an alone or a leaders plane shorter than its dots",
                  whole is not None and short == [None, None, None], [got is None for got in [whole] + short])
     report.check('the Braille fold refuses a raster of fewer than three channels: no cells returned unwritten',
@@ -164,7 +164,7 @@ def _check_wrapper_sizes(report):
         roll=lambda fx, fy: (np.ascontiguousarray(fx)[:-1], np.ascontiguousarray(fy)[:-1]))
     pk = _some(raster_board.packed_runs(runs))
     lone = raster_board.ground_shaded(pk[0], pk[1], pk[2], pk[3], np.ascontiguousarray(pk[4])[:1], pk[5], pk[6],
-                                      pk[7], 8, 4, 1.0, 8.0)
+                                      horizon_id=pk[7], width=8, height=4, near_depth=1.0, reach=8.0)
     report.check("the ground refuses points a roll left fewer than its segments' ends, and lines fewer than segments",
                  laid is not None and len(laid[0]) > 0 and cut is None and lone is None,
                  (None if laid is None else len(laid[0]), cut is None, lone is None))
@@ -173,8 +173,8 @@ def _check_wrapper_sizes(report):
     seat = {'kind': np.zeros((0, 16), dtype=np.int8), 'a': np.zeros((0, 16)), 'b': np.zeros((0, 16)),
             '_xc': np.zeros(0, dtype=np.int32), '_yc': np.zeros(0, dtype=np.int32)}
     radii = types.SimpleNamespace(tooth_in=1.0, tooth_out=2.0, magnet_in=3.0, magnet_out=4.0, line=0.5)
-    done = raster_draw.csec_body(frame, seat, radii, 0.0, 12, 14, None, 0.0)
-    none = [raster_draw.csec_body(frame, seat, radii, 0.0, slots, poles, None, 0.0)
+    done = raster_draw.csec_body(frame, seat, radii, 0.0, 12, 14, None, blur=0.0)
+    none = [raster_draw.csec_body(frame, seat, radii, 0.0, slots, poles, None, blur=0.0)
             for slots, poles in ((0, 14), (12, 0), (-3, 14))]
     report.check('the cross-section refuses no slots or no poles: no frame laid from a scratch its kernel left',
                  done is True and frame.dots == [[0, 0]] and none == [False, False, False], (done, frame.dots, none))
@@ -194,8 +194,8 @@ def _check_casts(report):
                  all(held) and not any(pinch), (shift, pinch, chroma))
 
     grid = b'\x01' * (10 * 6)
-    kinds = _some(raster_braille.crt_field(bytearray(grid), 8, 4, 7, 1e300, 0.0, 10.0, 4.0, 0.0, 0.0, 1.0))[3]
-    none = _some(raster_braille.crt_field(bytearray(grid), 8, 4, 7, float('nan'), 0.0, 10.0, 4.0, 0.0, 0.0, 1.0))[3]
+    kinds = _some(raster_braille.crt_field(bytearray(grid), 8, 4, 7, 1e300, 0.0, 10.0, decay_rows=4.0, noise_base=0.0, noise_swell=0.0, band_density=1.0))[3]
+    none = _some(raster_braille.crt_field(bytearray(grid), 8, 4, 7, float('nan'), 0.0, 10.0, decay_rows=4.0, noise_base=0.0, noise_swell=0.0, band_density=1.0))[3]
     wake = sorted({k for k in kinds if k >= 8})
     report.check("the scan's wake under a huge pulse is its brightest level, under no pulse at all a level still",
                  wake == [15] and all(0 <= k <= 15 for k in none), (wake, sorted(set(none))))
@@ -259,9 +259,9 @@ def _check_refusals(report):
     cam = {'width': side - 1, 'height': side - 1, 'distance': 2.0, 'scale': 2.0, 'cx': 0.0, 'cy': 0.0}
     frame = types.SimpleNamespace(width=side // 2, height=side // 8)
     refused = (raster.splat_bins(np.zeros((1, 3)), np.zeros(1, dtype=np.uint32), np.eye(3), cam, np.zeros(3), 2, 0.0),
-               raster_board.paint_edge(side, side, None, None, False, None, None, None, None),
-               raster_board.ground_shaded(flat, flat, flat, [], [], [], 1, -1, side, side, 1.0, 8.0),
-               raster_draw.csec_body(frame, {}, None, 0.0, 12, 14, None, 0.0))
+               raster_board.paint_edge(side, side, None, None, False, None, None, glyph=None, tone=None),
+               raster_board.ground_shaded(flat, flat, flat, [], [], [], 1, horizon_id=-1, width=side, height=side, near_depth=1.0, reach=8.0),
+               raster_draw.csec_body(frame, {}, None, 0.0, 12, 14, None, blur=0.0))
     report.check('the wrappers refuse a frame past what their kernels count, ahead of any buffer of its size',
                  refused == (None, False, None, False), refused)
 

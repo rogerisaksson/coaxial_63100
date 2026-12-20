@@ -157,7 +157,7 @@ def statics_laid(every=1, inner=None):
     y[modal.CELLS] = sense[edge.CELLS]
     fr = statics.frame(y, body.mass, float(m.body_subtreemass[m.body('left_hip_yaw').id]), float(m.body_subtreemass[body.torso]),
                        float(m.body_subtreemass[m.body('left_upper_arm').id]), float(m.body_subtreemass[m.body('left_forearm').id]),
-                       float(np.mean(s['q'][list(body.knees)])), LOCKSTEP_S * every)
+                       float(np.mean(s['q'][list(body.knees)])), dt=LOCKSTEP_S * every)
     rest = statics.rest(fr)
     modes_g = gait.table('modes')
     k_g = float(fr[modal.WEIGHT] / fr[modal.H0])

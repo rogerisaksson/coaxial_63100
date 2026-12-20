@@ -181,7 +181,7 @@ def _allowed(over, brake, pole):
     return (1.0 - far) * pole * over + far * np.sqrt(2.0 * brake * np.maximum(over - 0.5 * near, 0.0))
 
 
-def climb_np(height, pace, climb_r, push_r, h, v, room, sp0, sp1, dt, kd):
+def climb_np(height, pace, climb_r, push_r, h, v, room, *, sp0, sp1, dt, kd):
     """Branchless vertical guidance matching `aerokin.climb`: `(pull, doing_code)`."""
     import numpy as np
     gentle, pole = pace / aerokin.PACE_S, 0.5 * kd
@@ -216,7 +216,7 @@ def course_bound(rate, row, vel, most):
     return rate + aerokin.lined(row, vel) * (max(-course, min(course, rate)) - rate)
 
 
-def course_bound_np(rate, home_r, speed_r, slide_r, roll_r, flip_r, vel, most):
+def course_bound_np(rate, home_r, speed_r, slide_r, roll_r, flip_r, *, vel, most):
     """Branchless `course_bound` on arrays."""
     import numpy as np
     vh = libm.hypot(vel[0], vel[2])
@@ -227,7 +227,7 @@ def course_bound_np(rate, home_r, speed_r, slide_r, roll_r, flip_r, vel, most):
     return rate + lined * (np.clip(rate, -course, course) - rate)
 
 
-def free_align_rate_np(c0, s0, home_r, speed_r, slide_r, turn_deg, roll_r, flip_r, vel, dt):
+def free_align_rate_np(c0, s0, home_r, speed_r, slide_r, turn_deg, roll_r, *, flip_r, vel, dt):
     """Branchless coordinated heading alignment rate matching `aerokin.free_align_rate`."""
     import numpy as np
     vh = libm.hypot(vel[0], vel[2])
@@ -240,7 +240,7 @@ def free_align_rate_np(c0, s0, home_r, speed_r, slide_r, turn_deg, roll_r, flip_
     return np.minimum(aerokin.FREE_ALIGN_KP, aerokin.FREE_ALIGN_DT_CAP / np.maximum(dt, 1e-6)) * share * v_err
 
 
-def lean_np(spot, prev_sp, c, s, speed_r, slide_r, x_r, z_r, home_r, surge_r, sway_r, rail_r, at, vel, dt, most,
+def lean_np(spot, prev_sp, c, s, speed_r, slide_r, x_r, *, z_r, home_r, surge_r, sway_r, rail_r, at, vel, dt, most,
             free_share: Any = 1.0, hold_share: Any = 1.0):
     """Branchless horizontal guidance matching `aerokin.lean`: `(along[2], spot[2], speed[2])`."""
     import numpy as np
@@ -279,7 +279,7 @@ def lean_np(spot, prev_sp, c, s, speed_r, slide_r, x_r, z_r, home_r, surge_r, sw
     return np.stack([o0 * scale, o1 * scale]), spot_n, np.stack([sp0, sp1])
 
 
-def observe_wind_spin_np(wind, push_hat, spin_hat, turn_hat, u, fast, alpha, gamma, up, spin, tau, inertia, dt,
+def observe_wind_spin_np(wind, push_hat, spin_hat, turn_hat, u, fast, alpha, *, gamma, up, spin, tau, inertia, dt,
                          side, span, wing_j, obs_p, fin_k=None, fin_gain=0.0, fin_reg=0.0):
     """Coupled 2x2 Tikhonov wind observer, fin weathervane crosswind update, and predictor-corrector spin ESO."""
     import numpy as np
@@ -313,7 +313,7 @@ def observe_wind_spin_np(wind, push_hat, spin_hat, turn_hat, u, fast, alpha, gam
     return wind_n, push_n, spin_n, turn_n
 
 
-def smooth_target_np(has_r, r_prev, w_ff_in, flip_ang, want_up, sign, yaw, rate, pace, dt):
+def smooth_target_np(has_r, r_prev, w_ff_in, flip_ang, want_up, sign, yaw, *, rate, pace, dt):
     """Rate- and acceleration-bounded SO(3) target filter matching `kit.smooth_target`."""
     import numpy as np
     r0 = align_axis(np.stack([0.0, sign, 0.0]), want_up, mat_mul(rot_y(yaw), rot_x(flip_ang)))
@@ -345,7 +345,7 @@ def paced_np(x):
     return np.where(x < 0.0, 1.0, xc * xc * (p0 - p1 * xc + p2 * xc * xc))
 
 
-def stunt_step_np(flip_ang, roll_ang, piro_ang, tic_phase, flips, rolls, nose_val, osc_amp, osc_hz,
+def stunt_step_np(flip_ang, roll_ang, piro_ang, tic_phase, flips, rolls, nose_val, *, osc_amp, osc_hz,
                   turn, yaw, rate, acc_des, dt, through=-1.0, kappa=1.0):
     """Open-loop stunt trajectory generator matching `kit.stunt_step`."""
     import numpy as np
@@ -399,7 +399,7 @@ def sensed_error(er, sense):
             np.where(ang < 0.5 * math.pi, 0.0, sense))
 
 
-def so3_torques_np(turn, r_des, w_ff, spin, turn_hat, inertia, kp, kd, a_ff=None, er=None):
+def so3_torques_np(turn, r_des, w_ff, spin, turn_hat, inertia, kp, *, kd, a_ff=None, er=None):
     """SO(3) attitude torques with optional angular acceleration feedforward, gyroscopic and ESO terms;
     `er` the attitude error when the caller has sensed it (`sensed_error`)."""
     import numpy as np
@@ -421,7 +421,7 @@ def dive_vertical_np(ay_raw, a_horiz, light_val, falling, gravity):
     return ay_des, np.where(falling, np.minimum(0.0, ay_des), ay_des)
 
 
-def gov_speed_np(gov, boost, stunt, inv, rate, rate_thr, along, f_des, weight, gravity):
+def gov_speed_np(gov, boost, stunt, inv, rate, rate_thr, along, *, f_des, weight, gravity):
     """Governor target speed matching `kit.gov_speed`."""
     import numpy as np
     load = np.maximum(libm.hypot(along[0], along[1]) / gravity, np.abs(f_des) / weight - 1.0)
@@ -430,7 +430,7 @@ def gov_speed_np(gov, boost, stunt, inv, rate, rate_thr, along, f_des, weight, g
     return np.where(stunt | (inv >= 0.5) | (np.abs(rate) > rate_thr), gov * boost, ramped)
 
 
-def step_hold_np(has_al, al_cur, al_to, up_cur, up_to, wg_cur, wg_to, plan_dt, along_in, up_pull_in, dt):
+def step_hold_np(has_al, al_cur, al_to, up_cur, up_to, wg_cur, wg_to, *, plan_dt, along_in, up_pull_in, dt):
     """Interpolate outer plan across inner ticks matching `kit.step_hold`."""
     import numpy as np
     s = np.minimum(1.0, dt / np.maximum(plan_dt, 1e-6))
@@ -443,7 +443,7 @@ def step_hold_np(has_al, al_cur, al_to, up_cur, up_to, wg_cur, wg_to, plan_dt, a
             np.where(on, up_n, up_pull_in), np.where(on, wg_n, wg_cur), np.where(on, dt_n, plan_dt))
 
 
-def held_flag_np(stunt, height, h, vel, at, spot, r11, inv):
+def held_flag_np(stunt, height, h, vel, at, spot, r11, *, inv):
     """Hover hold predicate matching the crafts' `law['held']` check."""
     import numpy as np
     max_v = np.maximum(np.maximum(np.abs(vel[0]), np.abs(vel[1])), np.abs(vel[2]))

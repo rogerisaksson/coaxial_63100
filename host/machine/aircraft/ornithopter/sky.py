@@ -47,5 +47,5 @@ class Sky(hsky.Sky):
         beat, rock = w_eq / GEAR_RATIO, 0.5 * lift * BEAT_PULSE * (FORE_Z - AFT_Z)
         for _ in range(max(1, int(round(dt / STEP_S)))):
             self.phase = (self.phase + beat * STEP_S) % math.tau
-            self._substep(0.0, lift, wx, wy, wz, dk, ab0 + rock * math.cos(2.0 * self.phase), ab1, ab2)
+            self._substep(0.0, lift, wx, wy, wz, dk, ab0 + rock * math.cos(2.0 * self.phase), ab1=ab1, ab2=ab2)
 

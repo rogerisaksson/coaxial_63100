@@ -48,7 +48,7 @@ _NEXT_E = ((1, -1), (2, -1), (3, -1), (1, 0), (1, 1), (2, 1), (3, 1))
 PYLON_MAX_W = 1.0
 
 
-def _put(overlay, taken, row, col, text, pk, width, height):
+def _put(overlay, taken, row, col, text, pk, width, *, height):
     if not (0 <= row < height and 0 <= col and col + len(text) <= width):
         return False
     if any((row, col + i) in taken or (row, col + i) in overlay for i in range(len(text))):
@@ -73,34 +73,34 @@ def speed_alt_tapes(pose, width, height, gate=None, taken=()):
     p_sc, p_val = packed(TAPE_SCALE_INK), packed(TAPE_VAL_INK)
     out = {}
     # Left inner edge: airspeed tape (m/s).
-    _put(out, taken, mid - TAPE_HALF - 1, 1, 'M/S', p_sc, width, height)
+    _put(out, taken, mid - TAPE_HALF - 1, 1, 'M/S', p_sc, width, height=height)
     for dr in range(-TAPE_HALF, TAPE_HALF + 1):
         r = mid + dr
         if dr == 0:
-            _put(out, taken, r, 1, '%2.0f\u25b8' % min(99.0, spd), p_val, width, height)
+            _put(out, taken, r, 1, '%2.0f\u25b8' % min(99.0, spd), p_val, width, height=height)
         else:
             v_r = spd - dr * SPD_STEP_MS
             if v_r >= 0.0:
                 txt = ('%2.0f\u2502' % min(99.0, v_r)) if (dr % 2 == 0) else '  \u251c'
-                _put(out, taken, r, 1, txt, p_sc, width, height)
+                _put(out, taken, r, 1, txt, p_sc, width, height=height)
     # Right inner edge: altitude tape (m) + VSI climb/descent chevron, yielding to docked gimbal.
     rc = width - 6
     if not any((r, c) in taken for r in range(mid - TAPE_HALF - 1, mid + TAPE_HALF + 1)
                for c in range(rc, width)):
-        _put(out, taken, mid - TAPE_HALF - 1, rc + 1, 'ALT', p_sc, width, height)
+        _put(out, taken, mid - TAPE_HALF - 1, rc + 1, 'ALT', p_sc, width, height=height)
         for dr in range(-TAPE_HALF, TAPE_HALF + 1):
             r = mid + dr
             if dr == 0:
-                _put(out, taken, r, rc, '\u25c2%4.1f' % min(99.9, alt), p_val, width, height)
+                _put(out, taken, r, rc, '\u25c2%4.1f' % min(99.9, alt), p_val, width, height=height)
             else:
                 h_r = alt - dr * ALT_STEP_M
                 if h_r >= 0.0:
                     txt = ('\u2502%3.0f' % min(999.0, h_r)) if (dr % 2 == 0) else '\u2524'
-                    _put(out, taken, r, rc, txt, p_sc, width, height)
+                    _put(out, taken, r, rc, txt, p_sc, width, height=height)
         if abs(vy) >= VSI_MIN_MS:
             v_r, ch, pk = ((mid - 1, '\u25b4', packed(VSI_UP_INK)) if vy > 0.0
                            else (mid + 1, '\u25be', packed(VSI_DN_INK)))
-            _put(out, taken, v_r, width - 1, ch, pk, width, height)
+            _put(out, taken, v_r, width - 1, ch, pk, width, height=height)
     return out
 
 
@@ -148,7 +148,7 @@ def g_load_bar(pose, width, height, clock=0.0, taken=()):
         pk = packed(rgb if lvl else TAPE_SCALE_INK)
         out[(row, col)] = (BRAILLE + bits, pk)
     _put(out, taken, top_r + G_ROWS, max(1, col if col < 4 else col - 3),
-         '%3.1fG' % min(9.9, g), packed(G_HI_INK if g >= 3.8 else (G_MID_INK if g >= 2.2 else G_LOW_INK)), width, height)
+         '%3.1fG' % min(9.9, g), packed(G_HI_INK if g >= 3.8 else (G_MID_INK if g >= 2.2 else G_LOW_INK)), width, height=height)
     return out
 
 
@@ -227,7 +227,7 @@ def _record_radar_trail(ax: float, az: float, clk: float):
 
 
 def _paint_p7_trail(bits, inks, prio, ax: float, az: float, fx: float, fz: float,
-                    rx: float, rz: float, range_m: float, cx: float, cy: float,
+                    *, rx: float, rz: float, range_m: float, cx: float, cy: float,
                     lim_x: float, lim_y: float, clk: float):
     """Stamp C11-projected P7 yellow-green phosphor flight trail into radar cells."""
     with _RADAR_LOCK:
@@ -244,8 +244,8 @@ def _paint_p7_trail(bits, inks, prio, ax: float, az: float, fx: float, fz: float
     if not pts_x:
         return
     got = c_retro.radar_p7_trail(
-        pts_x, pts_z, ages, ax, az, fx, fz, rx, rz, range_m,
-        cx, cy, lim_x, lim_y, RADAR_P7_MAX_S, RADAR_W, RADAR_H)
+        pts_x, pts_z, ages, ax, az, fx, fz, rx=rx, rz=rz, range_m=range_m,
+        cx=cx, cy=cy, lim_x=lim_x, lim_y=lim_y, max_age=RADAR_P7_MAX_S, w_cells=RADAR_W, h_cells=RADAR_H)
     if got is not None:
         t_bits, t_lvls = got
         for r in range(RADAR_H):
@@ -338,8 +338,8 @@ def gate_radar(at, yaw_deg, width, height, gate, field=grounds, clock=0.0, taken
     # P7 long-persistence phosphor flight breadcrumbs (yields to gates, pylons, and self pip).
     clk_f = float(clock)
     _record_radar_trail(ax, az, clk_f)
-    _paint_p7_trail(bits, inks, prio, ax, az, fx, fz, rx, rz, range_m,
-                    cx, cy, rx_m - 1.5, ry_m - 1.5, clk_f)
+    _paint_p7_trail(bits, inks, prio, ax, az, fx, fz, rx=rx, rz=rz, range_m=range_m,
+                    cx=cx, cy=cy, lim_x=rx_m - 1.5, lim_y=ry_m - 1.5, clk=clk_f)
     # Rotating radar sweep beam + soft trailing spoke (yields to hollow gate/bracket interiors).
     sweep = (float(clock) * RADAR_HZ * math.tau) % math.tau
     for lag, rgb, pr in ((0.22, RADAR_SWEEP_LO, 2), (0.0, RADAR_SWEEP_HI, 3)):

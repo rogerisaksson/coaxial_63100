@@ -204,7 +204,7 @@ def _strut(foot, tubes):
         [(across if i == j else 0.0) + (about - across) * w[i] * w[j] for j in range(3)] for i in range(3)]
 
 
-def _guard(s, top, foot, am, ah, skin, hard, slim=1.0, behind=0.0):
+def _guard(s, top, foot, am, ah, skin, hard, *, slim=1.0, behind=0.0):
     """([(centre, around, along, half sizes, kg)], [a strut's foot]): a guard from the height `top` down to
     `foot`, `ah` rad either side of `am`, in flat pieces round its axis; its x times `s`."""
     def way(a):
@@ -300,7 +300,7 @@ def _lay(seg):
     for top, foot, mid, half, form in rows:
         clip = held(part, top, foot, mid)
         laid, feet = _guard(s, top, foot, math.radians(mid), math.radians(half), skin, hard,
-                            slim, 0.0 if clip is None else lift)
+                            slim=slim, behind=0.0 if clip is None else lift)
         share = _area(form[0]) / _area(POWER)                  # its outline's share of the box laid
         slabs += [(centre, around, along, size) for centre, around, along, _n, size, _kg in laid]
         pieces += [_box(kg * share, centre, (around, along, normal), size)

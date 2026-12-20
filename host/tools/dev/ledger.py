@@ -41,7 +41,7 @@ class reserved:
     `path` the booking, None where it never fit, `waited` the seconds it took; `say` told once, where the request
     must wait, what for (`short`); `stop` (a threading.Event) set: the wait ends at once, its turn given up."""
 
-    def __init__(self, cores, gb, name, ledger=LEDGER, width=None, wait_s=None, free=None, say=None, stop=None):
+    def __init__(self, cores, gb, name, ledger=LEDGER, width=None, wait_s=None, free=None, *, say=None, stop=None):
         self.cores, self.gb, self.name, self.ledger = cores, gb, name, ledger
         self.width, self.wait_s, self.free, self.say = width, wait_s, free, say
         self.stop = threading.Event() if stop is None else stop

@@ -185,7 +185,7 @@ def held_peak(channel: str, pos: float, clock: float) -> float:
 
 def vu_meter(target_frac: float, width: int, height: int, clock: float = 0.0,
              title: str = 'VU BUS A', note: str = '', channel: str = 'craft',
-             redline: float = VU_REDLINE, taken=(), told=None) -> dict:
+             *, redline: float = VU_REDLINE, taken=(), told=None) -> dict:
     """Compact framed analog Weston/Simpson mechanical VU needle meter docked at bottom-left; its note `told(peak)`
     where given - the drag pointer's held peak, of the scale - to say the peak's value beside the reading."""
     if width < VU_MIN_W or height < VU_MIN_H:
@@ -411,7 +411,7 @@ def _top_center(width: int, taken, rows_chk: tuple) -> tuple:
 
 
 def hex_bus_strip(pose, rotors, volts: float, peak_c: float, width: int, height: int,
-                  clock: float = 0.0, over: bool = False, taken=(), worst_soa: float = 0.0) -> dict:
+                  clock: float = 0.0, *, over: bool = False, taken=(), worst_soa: float = 0.0) -> dict:
     """Single-row MU/TH/UR DC bus & thermal telemetry strip centered on row 0 directly above the compass."""
     if width < 64 or height < 16 or not pose:
         return {}

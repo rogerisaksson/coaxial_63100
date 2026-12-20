@@ -218,10 +218,10 @@ def main(argv=None):
     if not set(pythons) <= set(info['pythons']):
         raise SystemExit("linux: gate.yml's matrix is %s" % ', '.join(info['pythons']))
     with closing(engine()) as client:
-        return _run(client, info, pythons, arch, isa, cpu, args, relayed)
+        return _run(client, info, pythons, arch, isa, cpu, args, relayed=relayed)
 
 
-def _run(client, info, pythons, arch, isa, cpu, args, relayed):
+def _run(client, info, pythons, arch, isa, cpu, args, *, relayed):
     for line in ledger.clean(client=client):
         print('linux: ' + line, flush=True)
     if args.kept:

@@ -54,7 +54,7 @@ def chassis_static():
 def eye_socket_cups():
     fc_ = fr.CANONICAL_CAMERAS['front']
     sp = fr.canon_tris_to_head(csg.extrude(csg.box2d((132.0, 152.0), (19.0, 44.0)), a=13.5, b=14.5, axis=0, colour=BAFFLE_DARK, chamfer=0.2).tris())
-    mk = lambda lp: fr.camera_ray_planar_panel(fcon.active_loop(lp), fc_, lambda _x, _y: 26.5, (), 0.0, 0.3, 1.4, BAFFLE_DARK, FRAME_VOID, corner_r_px=0.0)
+    mk = lambda lp: fr.camera_ray_planar_panel(fcon.active_loop(lp), fc_, lambda _x, _y: 26.5, (), 0.0, 0.3, 1.4, col=BAFFLE_DARK, rim_col=FRAME_VOID, corner_r_px=0.0)
     return mk('EYE_CUP_L_LOOP') + sp, mk('EYE_CUP_R_LOOP') + mirror_x(sp)
 
 
@@ -165,7 +165,7 @@ compute_heatsink = fc.compute_heatsink
 def front_plate(ln, fn_z, col=SHELL_CF, rim=CRANIUM_RIM, bd=0.68, th=3.6, cr=6.6, fid=None, side=1.0, bev=2.8, seams=(), creases=()):
     ez, cs = flid.lidded(ln, *(ff.faceted_args(fid, side, fn_z, fr.project_uv_batch, fr.HEAD_SX, fc.cache_key(), seams) if fid else (fn_z, tuple(creases))))
     key = fc.cache_key()                       # a faceted plate's free edges and holes where robot_face_1's 3/4 picture has them
-    return fr.camera_ray_planar_panel(ff.eye_seam_mitre(ln, ff.round_eye_loop(ln, fcut.straight(key, ln))), fr.CANONICAL_CAMERAS['front'], ez, cs, bev, bd, th, col, rim, fcut.holes(key, ln),
+    return fr.camera_ray_planar_panel(ff.eye_seam_mitre(ln, ff.round_eye_loop(ln, fcut.straight(key, ln))), fr.CANONICAL_CAMERAS['front'], ez, cs, bev, bd, th, col=col, rim_col=rim, holes_px=fcut.holes(key, ln),
                                       corner_r_px=cr, fold_radius=ff.lid_radius(ln), traced=not fcut.lined(key, ln))
 
 
@@ -236,7 +236,7 @@ def cheek_and_nose_panels():
 
     nz_f, nz_c = fnose.nose_surface()
     bore = (0.0, 1.0, 0.0)                       # the nostrils are bored straight up into the nose, not in toward the head
-    nose = fr.camera_ray_planar_panel(n_lp, fcam, nz_f, nz_c, 0.90, 0.40, 2.75, SHELL_CF, CRANIUM_RIM, n_hl, corner_r_px=1.2, inward_x=0.68,
+    nose = fr.camera_ray_planar_panel(n_lp, fcam, nz_f, nz_c, 0.90, 0.40, 2.75, col=SHELL_CF, rim_col=CRANIUM_RIM, holes_px=n_hl, corner_r_px=1.2, inward_x=0.68,
                                       bore_axis=tuple(bore))
 
     def eval_gx(y_mm, z_mm):

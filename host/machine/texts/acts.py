@@ -85,7 +85,7 @@ def _envelope(p, at, modes, body):
     # it sat, its legs let go and its soles bore nothing in 20 ms
     targets = {'mode_axial_compression': seated.axial(at['knee'], modes, body)} if seen or ':tibiofemoral' in joints else {}
     targets['mode_sagittal_shift'], ms = (
-        seated.preloaded(at['knee'], at['ankle'], trunk, at.get('trunk', 0.0), p['duration-ms'], _curve(p), modes, body)
+        seated.preloaded(at['knee'], at['ankle'], trunk, at.get('trunk', 0.0), p['duration-ms'], _curve(p), modes, body=body)
         if sat else (seated.com(at['knee'], at['ankle'], trunk, modes, body), p['duration-ms']))
     reclines = seen and bool(at.get('reclines'))
     seat = {'mode_arm_swing': 0.0 if reclines or at.get('stool') else math.copysign(p.get('appendage-counterweight', {}).get('flexion-rad', 0.0), at['aside']),

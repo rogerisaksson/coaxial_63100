@@ -218,10 +218,10 @@ def test_menu_tab_hint_blink_and_all_column_decode(report):
     # 4-column teletype decode keeps fixed column widths during animation (no LED dot) and settles cleanly.
     r_mid = chrome_row.teletype_pick('\u2847 ', 'D', 'QUAD ACRO FLYING', 20,
                                      '\u30af\u30a2\u30c3\u30c9 \u30a2\u30af\u30ed', 12,
-                                     'FOUR ROTORS, FULL TILT', 0.09, 10.09)
+                                     'FOUR ROTORS, FULL TILT', age=0.09, now=10.09)
     r_end = chrome_row.teletype_pick('\u2847 ', 'D', 'QUAD ACRO FLYING', 20,
                                      '\u30af\u30a2\u30c3\u30c9 \u30a2\u30af\u30ed', 12,
-                                     'FOUR ROTORS, FULL TILT', 0.60, 10.60)
+                                     'FOUR ROTORS, FULL TILT', age=0.60, now=10.60)
     # Fixed column offsets before desc must match identically while decoding vs settled (zero jitter).
     pre_mid = cell_len(r_mid.plain[:r_mid.plain.find('  ', 25) + 2]) if len(r_mid.plain) > 25 else 0
     settled_ok = ('QUAD ACRO FLYING' in r_end.plain and '\u30af\u30a2\u30c3\u30c9' in r_end.plain
@@ -258,8 +258,8 @@ def test_docked_foc_panel_and_braille_o_radar(report):
     f_off = held['foc']
     craft_keys.PAD['keys']['F'](held, 'F', 2.0)
     ins_off = avionics_retro.craft_inset(
-        frame, (0.0, 0.0, 0.0), 180.0, 16.0, 1, True, 110, 32, grounds, 1.2,
-        dict(held, foc=False), show_quad.carried, avionics.gate_radar, lambda _r, _w: {},
+        frame, (0.0, 0.0, 0.0), 180.0, 16.0, 1, True, 110, height=32, field=grounds, clock=1.2,
+        held=dict(held, foc=False), carried_fn=show_quad.carried, radar_fn=avionics.gate_radar, corner_fn=lambda _r, _w: {},
         rotors=rotors, labels=('PROP', 'VECT'), i_max=pull.I_MAX, i_wep=pull.I_WEP)
     ins_off_txt = ''.join(chr(ins_off[k][0]) for k in sorted(ins_off))
     report.check('docked Tektronix FOC panel sits flush under gimbal, moves up when gimbal hidden, and toggles with F',

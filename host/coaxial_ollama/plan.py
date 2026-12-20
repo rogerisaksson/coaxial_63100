@@ -14,7 +14,7 @@ class Task:
     """One thing the model is asked to establish about the board."""
 
     def __init__(self, ident, name, ask, limit=None, record_only=False,
-                 max_turns=DEFAULT_TURNS, unit='', needs_writes=False):
+                 max_turns=DEFAULT_TURNS, unit='', *, needs_writes=False):
         if not ask:
             raise PlanError('task %s has no `ask`' % ident)
         self.id = ident
@@ -73,7 +73,7 @@ class Plan:
                 raw['id'], raw.get('name', raw['id']), raw.get('ask'),
                 limit, raw.get('record_only', False),
                 raw.get('max_turns', DEFAULT_TURNS), raw.get('unit', ''),
-                raw.get('needs_writes', False)))
+                needs_writes=raw.get('needs_writes', False)))
 
         if not self.tasks:
             raise PlanError('plan defines no tasks')

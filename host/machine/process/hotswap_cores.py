@@ -103,7 +103,7 @@ class CompiledCCore:
     """Callable wrapper around a host-compiled C11 shared-library microkernel."""
 
     def __init__(self, name: str, hook: str | None, lib_path: str, entry: str,
-                 arg_specs: tuple[str, ...], returns: Any, warnings: list[str], spec: dict[str, Any]):
+                 arg_specs: tuple[str, ...], returns: Any, warnings: list[str], *, spec: dict[str, Any]):
         import numpy as np
         self.name, self.hook, self.lib_path, self.entry = name, hook, lib_path, entry
         self.arg_specs, self.returns, self.warnings, self.spec = arg_specs, returns, warnings, dict(spec)
@@ -210,7 +210,7 @@ def _compile_c_core(row: dict[str, Any]) -> dict[str, Any]:
         raise MachineError('C core %s failed compilation: %s' % (name, exc)) from exc
     if row.get('strict_warnings', False) and warnings:
         raise MachineError('C core %s emitted compiler warnings: %s' % (name, '; '.join(warnings)))
-    core = CompiledCCore(name, row.get('hook'), lib_path, entry, arg_specs, returns, warnings, row)
+    core = CompiledCCore(name, row.get('hook'), lib_path, entry, arg_specs, returns, warnings, spec=row)
     record = {'type': 'core', 'kind': 'c', 'name': name, 'hook': row.get('hook'),
               'callable': core, 'lib_path': lib_path, 'warnings': warnings, 'compiled_c': True, 'spec': dict(row)}
     _cache_core(name, record)

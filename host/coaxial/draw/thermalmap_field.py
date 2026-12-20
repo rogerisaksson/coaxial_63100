@@ -63,7 +63,7 @@ def eval_laminate(x_mm, y_mm, nodes, board_c, patch_centre: dict, patch_blend_mm
     return np.where(np.greater(weight, 1e-9), total / np.maximum(weight, 1e-300), board_c)
 
 
-def eval_field(x_mm, y_mm, board_c, nodes, layout, default_layout, patch_centre: dict, patch_blend_mm: float):
+def eval_field(x_mm, y_mm, board_c, nodes, layout, default_layout, patch_centre: dict, *, patch_blend_mm: float):
     """Evaluate composite PCB + component heat-source temperature field across `(x_mm, y_mm)`."""
     from coaxial.model.blocks import numpy as np
     chosen = default_layout if layout is None else layout

@@ -39,7 +39,7 @@ def solved(K, rhs, free):
         return np.linalg.solve(K + np.diag(free * RIDGE * float(np.diag(K).max())), rhs)
 
 
-def bounds(nu, frames, stance, edges, mu, caps, pressed, bears, slips, give):
+def bounds(nu, frames, stance, edges, mu, caps, pressed, *, bears, slips, give):
     """([rows], [right-hand sides]): each standing sole's bounds and each contact's as rows A u <= b, in wbc_rounds.c's
     order - a sole pressing, its friction's pyramid along its floor axes (`rounds.floor_frame`),
     its centre of pressure in its room
@@ -124,7 +124,7 @@ def within(H0, g0, held, bears, lo, hi, geo, stride):
         inner = (W_KEEP * G) * (part[:12][:, None] * (np.eye(12) - least))
         Hk[:12, :12] = Hk[:12, :12] + inner.T @ inner
     gk = gr + keep * keep * np.concatenate([np.zeros(NU), np.outer(np.asarray(bears, float), [0.0, 1.0, 0.0]).ravel()])
-    rows, rhs = bounds(nu, frames, stance, edges, mu, caps, pressed, bears, slips, give)
+    rows, rhs = bounds(nu, frames, stance, edges, mu, caps, pressed, bears=bears, slips=slips, give=give)
     banded = grounded > 0.0
     if banded:
         rows, rhs = rows + [lift / mass, -lift / mass], rhs + [hi + G, -(lo + G)]
@@ -146,5 +146,5 @@ def within(H0, g0, held, bears, lo, hi, geo, stride):
     if u is None:
         raise np.linalg.LinAlgError("no answer within the robot's soles' and contacts' bounds")
     if strides > 0.0 and len(act):
-        u = u + strides * (taken(solved(Hr, gr, ones), kinetic, up, frames, stance, edges, (lo, hi), grounded, mu) - u)
+        u = u + strides * (taken(solved(Hr, gr, ones), kinetic, up, frames, stance, edges, (lo, hi), grounded=grounded, mu=mu) - u)
     return u, first

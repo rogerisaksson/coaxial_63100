@@ -117,7 +117,7 @@ def step(tb, state, cmd, q_deg, t, dt, soles, along, half, pitch, speed, over):
     remaining = way * along
     x, how = cmd[JOINT], tb.how[k, PART]
     goal = anatomy.aimed(how, tb.goal[k, PART], x)
-    cmd[JOINT] = anatomy.driven(how, goal, tb.rates[k, PART], x, x, x, 0.0, dt)
+    cmd[JOINT] = anatomy.driven(how, goal, tb.rates[k, PART], x, x, x, 0.0, dt=dt)
     reached = bool(np.all((np.abs(goal - cmd[JOINT]) <= tol) | (how == HELD)))
     still = speed <= still_at
     due = (reached, reached or soles >= plant, half - remaining >= pull_in or (reached and still),

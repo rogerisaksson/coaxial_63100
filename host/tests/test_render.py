@@ -130,7 +130,7 @@ def test_shade_units(report):
             pivot=2.0, slope=1.0, floor=0.55):
         depth = [1.0 / (DISTANCE - tz)]
         return engine.shade(depth, bytearray([top]), bytearray([sun]),
-                            cam, eye, pivot, slope, floor, art=art,
+                            cam, eye, pivot, slope, floor=floor, art=art,
                             shadow=shadow, shadow_step=step)[0]
 
     report.check('shade: tz 0 is the near class', one(0.0) == 2)
@@ -191,7 +191,7 @@ def test_chain(report):
         cam = engine.camera(WIDTH, HEIGHT, reach, distance=DISTANCE)
         m = engine.pose(*rot)
         depth, top, sun = engine.raster(solid, m, cam)
-        got = engine.shade(depth, top, sun, cam, m, pivot, slope, floor)
+        got = engine.shade(depth, top, sun, cam, m, pivot, slope, floor=floor)
         want = oracle(m, cam, half, pivot, slope, floor)
         hit = miss = 0
         for y in range(HEIGHT):
@@ -228,9 +228,9 @@ def test_gpu_motion_resources_aba_and_raster_bounds(report):
     rim = np.zeros((32, 48), dtype=bool)
     t0 = time.monotonic()
     c_braille.swept_rings(np.asarray([ring]), np.asarray([[0.0, 0.0, 0.0]]), np.eye(3), np.zeros(3),
-                          np.eye(3), cam, np.zeros(3), 2.0, rim)
+                          np.eye(3), cam, np.zeros(3), rim_every=2.0, rim=rim)
     c_braille.swept_rings(np.asarray([ring]), np.asarray([[0.0, 0.0, 0.0]]), np.eye(3), np.zeros(3),
-                          np.eye(3), cam, np.zeros(3), 0.0, rim)
+                          np.eye(3), cam, np.zeros(3), rim_every=0.0, rim=rim)
     py_rim = craft_view.swept_rings({'turn': np.eye(3), 'at': np.zeros(3)},
                                     [((ring, (0.0, 0.0, 0.0)), (0.0, 100.0))], np.eye(3), cam, np.zeros(3))
     dt_rim = time.monotonic() - t0

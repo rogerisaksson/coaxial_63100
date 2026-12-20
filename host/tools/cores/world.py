@@ -287,7 +287,7 @@ def held(vel, of, at, lie, still, by_geom, live, nthing, low):
     return hold
 
 
-def stuck(pair, at, slip, row, held, borne, grip, share, step_s, fade):
+def stuck(pair, at, slip, row, held, borne, grip, *, share, step_s, fade):
     """(wbc_stuck_t on `machine.world.stiction.laid`'s arrays - each contact's geoms, where it bore, its slip, its
     friction rows' slips this step, what of its slip its cone held, its normal force; MuJoCo's geoms' friction and
     each geom's sliding share of it -, a step, s, and the friction's fade to its sliding share, 1 / v^2; its

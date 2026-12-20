@@ -309,7 +309,7 @@ class GpuCrew:
                 raise RigError('a frame is in flight; collect it first')
             depth, top, sun = self._raster_of(solid).raster(m, engine.fine(cam), beam, sun_min)
             self._frame = crewmod.cells(depth, top, sun, m, cam, (0, cam['height']), shading,
-                                        self.art)
+                                        face_art=self.art)
             self.pending = 1
 
     def collect(self):

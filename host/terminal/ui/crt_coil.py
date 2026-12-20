@@ -155,7 +155,7 @@ def _shear_row(row, dx: int, phase: float, chroma: float, prof: str, tint_fn):
 
 
 def apply_coil_and_brownout(rows, t: float, rng, clear_fn, free: bytearray, stride: int,
-                            prof: str, pal: dict, dg_u: float, dg_env: float,
+                            prof: str, *, pal: dict, dg_u: float, dg_env: float,
                             sync_u: float, tint_fn) -> float:
     """Apply C11 SIMD degauss coil wave, HV brownout pinch/hum, and H-sync lock-in."""
     height = len(rows)

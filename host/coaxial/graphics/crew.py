@@ -28,10 +28,10 @@ def _band(job) -> tuple:
                                     sun_min=sun_min,
                                     band=(engine.DOTS_Y * first,
                                           engine.DOTS_Y * last))
-    return cells(depth, top, sun, m, cam, band, shading, _Worker.art)
+    return cells(depth, top, sun, m, cam, band, shading, face_art=_Worker.art)
 
 
-def cells(depth, top, sun, m, cam, band, shading, face_art) -> tuple:
+def cells(depth, top, sun, m, cam, band, shading, *, face_art) -> tuple:
     """A strip's dot raster to its cells: fold, and shade under `shading` -
     all of a cell's work that needs no neighbour. The crew's workers and
     `gpu.GpuCrew` alike."""
@@ -49,7 +49,7 @@ def cells(depth, top, sun, m, cam, band, shading, face_art) -> tuple:
     strip = dict(cam, height=rows, cy=cam['cy'] - first)
     n = width * rows
     levels, bare, seed = [0.0] * n, [0.0] * n, [0.0] * n
-    classes = engine.shade(depth, top, sun, strip, m, pivot, slope, floor,
+    classes = engine.shade(depth, top, sun, strip, m, pivot, slope, floor=floor,
                            art=face_art if art else None, shadow=shadow,
                            shadow_step=shadow_step, bias=bias,
                            levels=levels, bare=bare, seed=seed,

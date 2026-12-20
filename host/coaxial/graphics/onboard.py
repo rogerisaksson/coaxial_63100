@@ -208,7 +208,7 @@ def _blur_shutter(eye, aim, field, vel, clock):
     return gain, (ex - vx * inv, ey - vy * inv, ez - vz * inv), cur_aim
 
 
-def _apply_gimbal_blur(dots, ink, ground, sharp_cells, all_ends, inks, palette, reach,
+def _apply_gimbal_blur(dots, ink, ground, sharp_cells, all_ends, inks, palette, *, reach,
                        eye, aim, eye_back, aim_back, gain, clock):
     """Stochastic blue-noise CRT phosphor optical-flow blur behind sharp gimbal scenery."""
     from coaxial.model.blocks import numpy as np
@@ -327,7 +327,7 @@ def rf_level(pose, over: bool = False) -> float:
 
 
 def picture(eye, aim, gate=None, line_: object = False, field=grounds, vel=None, clock=None,
-            rf_stress: float = 0.0):
+            *, rf_stress: float = 0.0):
     """The picture's body (`inset.dotted`) from the lens at `eye` looking as `aim` has it
     (`sight`): the ground's grid and what stands on `field`, with the course's gates where
     `gate` is the one flown to next, its line with `line_`, airspeed streaks, and true
@@ -364,8 +364,8 @@ def picture(eye, aim, gate=None, line_: object = False, field=grounds, vel=None,
     # Apply camera-shutter optical-flow motion blur into vacated background cells when moving fast.
     b_gain, eye_back, aim_back = _blur_shutter(eye, aim, field, vel, clock)
     if b_gain > 0.02 and eye_back is not None:
-        _apply_gimbal_blur(dots, ink, ground, sharp_cells, all_ends, inks, palette, reach,
-                           eye, aim, eye_back, aim_back, b_gain, clock)
+        _apply_gimbal_blur(dots, ink, ground, sharp_cells, all_ends, inks, palette, reach=reach,
+                           eye=eye, aim=aim, eye_back=eye_back, aim_back=aim_back, gain=b_gain, clock=clock)
     dots[ys, xs] = True
     rows, cols = ys // DOTS_Y, xs // DOTS_X
     ink[rows, cols] = ground[rows, cols] + (

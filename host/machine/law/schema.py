@@ -172,7 +172,7 @@ def shield(d, J, M, v, q, posture, volts, act):
 _PEAK = np.asarray(bemf.PEAK, float)
 
 
-def _shielded(body, near, s, ask, volts, which=None, posture=None, h=None, short=None):
+def _shielded(body, near, s, ask, volts, which=None, posture=None, *, h=None, short=None):
     """`shielded` where a near pair falls short: the QP on its evading joints (`_evaded`), every pair at once."""
     act = body.act
     if posture is None:

@@ -11,6 +11,7 @@ leaves, a branch named by the heaviest thing its children share.
 import functools
 import os
 import re
+from typing import Any
 
 from terminal.views.atlas import growth, scene
 from tools.dev import atlas, target_map
@@ -142,7 +143,7 @@ def grown(tree, root, origin, first):
     kids = holding(tree)[0]
     nested, up, members, names, todo = {}, {}, {}, {}, [root]
     for node in todo:
-        n = nesting(tree, node, first - len(members))
+        n: Any = nesting(tree, node, first - len(members))
         nested.update({b if b is not None else node: ks for b, ks in n['kids'].items()})
         up.update((x, node if p is None else p) for x, p in n['up'].items())
         members.update(n['held'])
@@ -155,7 +156,7 @@ def grown(tree, root, origin, first):
     stem = (origin, (0.0, 1.0, 0.0), (1.0, 0.0, 0.0), 0.0, growth.APART * max(1, len(nested[root])), True)
     out = {root: stem}
     growth.grow(stem, root, nested, hold, lambda n: max(1, len(nested.get(n, ()))), sum(map(hold, nested[root])),
-                [0], out)
+                [0], out=out)
     parts = growth.pieces(out)
     rows = (np.array([p[0] for p in parts], float).reshape(-1, 3), np.array([p[1] for p in parts], float).reshape(-1, 3),
             np.array([p[2] for p in parts], np.intp), np.array([p[3] for p in parts], bool))

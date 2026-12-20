@@ -385,7 +385,7 @@ def main(argv=None):
                 None, spans, args.generations, args.population, log,
                 lambda _pool, cands: run_batch(asked, args.file, args.to, args.ref,
                                                [dict(fixed, **c) for c in cands]),
-                lambda k: now(base_plan, k), args.sigma, start=fixed)
+                lambda k: now(base_plan, k), sigma=args.sigma, start=fixed)
             print('BEST %.2f %s' % (cost, json.dumps(best_vals)))
             cands = [dict(fixed, **(best_vals or {})), fixed]
         elif args.mc > 0 and args.span:

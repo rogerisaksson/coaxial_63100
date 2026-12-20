@@ -129,7 +129,7 @@ def raster_folded(solid, m, fine_cam, width: int, height: int, beam, sun_min: fl
     return out_d, out_t, out_s, out_cov, out_r
 
 
-def shade_arrays(depth_c, top_c, sun_c, cam, m, pivot: float, slope: float, floor_v: float,
+def shade_arrays(depth_c, top_c, sun_c, cam, m, pivot: float, slope: float, *, floor_v: float,
                  art, shadow, shadow_step: float, bias: float, planes, tone_depth: float = 0.0):
     """Compute `(classes_bytes, levels_arr, bare_arr, seed_arr)` in C matching `engine.shade`."""
     lib = _lib()
@@ -183,7 +183,7 @@ def shade_arrays(depth_c, top_c, sun_c, cam, m, pivot: float, slope: float, floo
 
 
 def paint_glow_dots_rim(width: int, height: int, cls_u8, reached_u8, buf_f, cov_f, levels_f,
-                        bare_f, seed_f, colour: bool, rig, tables, expose_fn, face_dict, persist,
+                        *, bare_f, seed_f, colour: bool, rig, tables, expose_fn, face_dict, persist,
                         glyph, tone):
     """Run `_glow` + `_expose` + `_dots` + `_rim` in C, returning `heat` (or `None` in mono)."""
     lib = _lib()
@@ -222,7 +222,7 @@ def paint_glow_dots_rim(width: int, height: int, cls_u8, reached_u8, buf_f, cov_
 
 
 def paint_edge(width: int, height: int, reached_u8, heat, colour: bool, edge_tbl, glow_rgb,
-               glyph, tone) -> bool:
+               *, glyph, tone) -> bool:
     """Run `strokes.edge` flood-fill and silhouette rim in C."""
     lib = _lib()
     if lib is None or width * height > raster.CELLS_MAX:
@@ -271,14 +271,14 @@ def packed_runs(runs, key=None, cap: int = 192):
 
 
 def ground_runs_shaded(runs, key, cap: int, width: int, height: int, near_depth: float,
-                       reach: float, roll=None):
+                       reach: float, *, roll=None):
     """Run `packed_runs` + optional `roll` + `ground_shaded` in C, or return `None`."""
     pk = packed_runs(runs, key, cap)
     if pk is None:
         return None
     fx, fy = roll(pk[0], pk[1]) if roll is not None else (pk[0], pk[1])
-    return ground_shaded(fx, fy, pk[2], pk[3], pk[4], pk[5], pk[6], pk[7],
-                         width, height, near_depth, reach)
+    return ground_shaded(fx, fy, pk[2], pk[3], pk[4], pk[5], pk[6], horizon_id=pk[7],
+                         width=width, height=height, near_depth=near_depth, reach=reach)
 
 
 def ground_step_shaded(static, r_list, width: int, height: int, step: int, cap: int, roll=None):
@@ -349,11 +349,11 @@ def ground_step_shaded(static, r_list, width: int, height: int, step: int, cap: 
         p_cache[key] = (static, pk)
     near_d = float(static['near_depth'])
     fx, fy = roll(pk[0], pk[1]) if roll is not None else (pk[0], pk[1])
-    return ground_shaded(fx, fy, pk[2], pk[3], pk[4], pk[5], pk[6], pk[7],
-                         width, height, near_d, max(1e-9, float(static['far_depth']) - near_d))
+    return ground_shaded(fx, fy, pk[2], pk[3], pk[4], pk[5], pk[6], horizon_id=pk[7],
+                         width=width, height=height, near_depth=near_d, reach=max(1e-9, float(static['far_depth']) - near_d))
 
 
-def ground_shaded(fx, fy, fd, seg_s, seg_line, seg_fade, n_labels: int, horizon_id: int,
+def ground_shaded(fx, fy, fd, seg_s, seg_line, seg_fade, n_labels: int, *, horizon_id: int,
                   width: int, height: int, near_depth: float, reach: float):
     """Compute `(cells, masks, greys)` for `ground._laid` + `ground.shaded` in C, or `None`."""
     lib = _lib()

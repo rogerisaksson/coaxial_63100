@@ -46,7 +46,7 @@ def _lib():
         return lib
 
 
-def prop_fallback(dots, prop_ink, mode: int, cells, hits, ink, width: int, height: int):
+def prop_fallback(dots, prop_ink, mode: int, cells, hits, ink, width: int, *, height: int):
     """Pure-NumPy fallback for `braille_prop` (and `TINT`=3 float blend)."""
     p = np.asarray(prop_ink, float)
     no_hit = hits == 0
@@ -102,7 +102,7 @@ def runs_fallback(cells, ink, ink_step: int, width: int, height: int, overlay):
     return row_off, r_at, r_end, r_key
 
 
-def braille_prop(dots, prop_ink, mode: int, cells, hits, ink, width: int, height: int) -> bool:
+def braille_prop(dots, prop_ink, mode: int, cells, hits, ink, width: int, *, height: int) -> bool:
     """Composite one bool `lit.braille` prop layer into `ink` in C (`TINT`=3 uses float NumPy)."""
     if mode == 3 or width <= 0 or height <= 0:
         return False
@@ -276,7 +276,7 @@ def crt_mark_free(rows, width: int, height: int):
 
 
 def crt_field(free: bytearray, width: int, height: int, seed: int, pulse_eff: float, jolt_amp: float,
-              beam_dot: float, decay_rows: float, noise_base: float, noise_swell: float,
+              beam_dot: float, *, decay_rows: float, noise_base: float, noise_swell: float,
               band_density: float):
     """Run C11 scanline hairline, ambient snow, and decaying wake emitter -> `(r, c, bits, kind)`."""
     if width <= 0 or height <= 0 or len(free) < (width + 2) * (height + 2):
@@ -303,7 +303,7 @@ def crt_field(free: bytearray, width: int, height: int, seed: int, pulse_eff: fl
             _tls.crt_b[:n].tolist(), _tls.crt_k[:n].tolist())
 
 
-def swept_rings(rings_3d, spots_3d, turn, at, m, cam, centre, rim_every: float, rim) -> bool:
+def swept_rings(rings_3d, spots_3d, turn, at, m, cam, centre, *, rim_every: float, rim) -> bool:
     """Fused C11 swept-rotor projection, arc resampling, and 4-neighbor thinning into `rim`."""
     lib = _lib()
     if lib is None or getattr(rim, 'ndim', 0) != 2 or rim.shape[0] <= 0 or rim.shape[1] <= 0:

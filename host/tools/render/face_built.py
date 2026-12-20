@@ -245,7 +245,7 @@ def lit_mesh(parts_dict):
 
 
 def render_panel(parts_dict, yaw=0.0, pitch=4.0, width=640, height=840, centre=(0.0, 0.530, 0.014),
-                 scale=3450.0, distance=1.50, raster=None, bg_dark=False):
+                 scale=3450.0, *, distance=1.50, raster=None, bg_dark=False):
     """Render one 2x-SSAA studio panel via `gpu.LitRaster` (or `lit.splat` fallback)."""
     from PIL import Image
     from coaxial.graphics import gpu, lit

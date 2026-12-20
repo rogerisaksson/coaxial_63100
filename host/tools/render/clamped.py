@@ -60,7 +60,7 @@ def honeycomb(inner, outer, x0, x1, colour=em.FRAME, gap=None):
     bridges; open over `gap` (rad, rad, from +y toward +z), framed by upright border posts: a CAD solid
     (`honeycombs.caged`)."""
     from tools.render import honeycombs
-    return [(t, colour) for t in honeycombs.caged(inner, outer, x0, x1, CELL_M, SIDE_M, STRUT_M, 0.0015, gap)]
+    return [(t, colour) for t in honeycombs.caged(inner, outer, x0, x1, CELL_M, SIDE_M, STRUT_M, edge=0.0015, gap=gap)]
 
 
 def slotted(inner, outer, x0, x1, slots=(), colour=em.FRAME, k=192):

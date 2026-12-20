@@ -113,7 +113,7 @@ def _upper():
      (_face, end, outside), over, (first, _rot), swing) = em._laid()
     fit, top, low = em._fitted(), over + em.ARM_SADDLE_M, over + em.ROTOR_AIR
     turn = cv.turned(fit[4])
-    stator_b, stator_s = em.stator(motor, back, x1, band, end, outside, over, top, _rot, narrow, reach, swing)
+    stator_b, stator_s = em.stator(motor, back, x1, band, end, outside, over, top=top, rotor=_rot, narrow=narrow, reach=reach, swing=swing)
     wall_r, waist_r = 1e-3 * sized.band(swing, 1e3 * ring, 1e3 * (g1 - first)), 1e-3 * sized.neck(1e3 * (reach + g1), 'elbow')
     rotor_c = em._band(ring, ring + wall_r, first, g1, em.SLIT)
     for a, b, r_in in [(first, g1, ring + wall_r - 0.001), (-reach, first, low)]:

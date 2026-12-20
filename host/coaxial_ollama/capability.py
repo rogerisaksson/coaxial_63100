@@ -41,7 +41,7 @@ class Host:
     """What was found, with how it was found kept alongside it."""
 
     def __init__(self, cores, threads, ram_gb, gpus, system, notes,
-                 ram_free_gb=None, cpu_busy=None):
+                 ram_free_gb=None, *, cpu_busy=None):
         self.cores = cores          # physical, when the OS will say
         self.threads = threads      # logical
         self.ram_gb = ram_gb

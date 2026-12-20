@@ -87,7 +87,7 @@ def run_np(wing, rotated_in, v_fwd, yaw, rate, up):
     return r_des, np.stack([0.0, rate, 0.0]), f_run, rotated
 
 
-def flare_np(wing, v_fwd, h, v, yaw, rate, r11, lat_err, w_ac=None, landed=None):
+def flare_np(wing, v_fwd, h, v, yaw, rate, r11, *, lat_err, w_ac=None, landed=None):
     """Landing flare and roll-out `(r_des, w_ff, f_des)` matching `wingborne.flare`."""
     import numpy as np
     g, m = wing.gravity, wing.mass
@@ -114,7 +114,7 @@ def flare_np(wing, v_fwd, h, v, yaw, rate, r11, lat_err, w_ac=None, landed=None)
     return r_des, np.stack([0.0, rate, 0.0]), f_des
 
 
-def plane_np(wing, turn, acc, u, w, want_up, knife, roll):
+def plane_np(wing, turn, acc, u, w, want_up, knife, *, roll):
     """Wing-borne attitude `(ok, r_wing, want_up_out)` matching `wingborne.plane`."""
     import numpy as np
     fast = norm3(u)
@@ -188,7 +188,7 @@ def plane_np(wing, turn, acc, u, w, want_up, knife, roll):
     return ok, r_wing, np.where(ok, y, want_up)
 
 
-def lined_np(runway, rw_c, rw_s, c0, s0, fast, vel, at, h, rotate):
+def lined_np(runway, rw_c, rw_s, c0, s0, fast, vel, *, at, h, rotate):
     """Runway alignment target heading, rad, matching `wingborne.lined`."""
     import numpy as np
     way = np.where(fast, np.copysign(1.0, c0 * rw_c + s0 * rw_s), 1.0)
@@ -201,7 +201,7 @@ def lined_np(runway, rw_c, rw_s, c0, s0, fast, vel, at, h, rotate):
     return runway + _HALF_PI * (1.0 - way) - crab * on
 
 
-def align_rate_np(c0, s0, vel, on, inp, roll_ang, dt, cfg):
+def align_rate_np(c0, s0, vel, on, inp, roll_ang, dt, *, cfg):
     """Branchless wing-borne heading alignment rate matching `wingborne.align_rate`."""
     import numpy as np
     vh = libm.hypot(vel[0], vel[2])
@@ -214,7 +214,7 @@ def align_rate_np(c0, s0, vel, on, inp, roll_ang, dt, cfg):
     return np.where((vh > cfg['align_vh_min']) & (inp[P.I_HEIGHT] >= 0.0) & (share > 0.0), rate, 0.0)
 
 
-def wing_blend_np(airborne, has_r, r_prev_rot, w_ff_prev, r_sm, w_sm, ok_p, r_wing, k_w, rolls, roll_ns, w_roll,
+def wing_blend_np(airborne, has_r, r_prev_rot, w_ff_prev, r_sm, w_sm, ok_p, *, r_wing, k_w, rolls, roll_ns, w_roll,
                   rate, dt, cfg):
     """Branchless hover/wing attitude blend with roll filter matching `wingborne.wing_blend`."""
     import numpy as np

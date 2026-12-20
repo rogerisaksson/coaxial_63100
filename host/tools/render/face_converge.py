@@ -61,7 +61,7 @@ def rebuild_single_group(grps, pid, fast_proxy=False):
                                                    'jaw-rear-hex': jp['jaw_amber_rear_L'] + jp['jaw_amber_rear_R']}[pid], ht_v)
 
 
-def triangulate_panel_grids(refs, cam_deltas, front_outer_x, tuning, loops, head_dr, neck_xz, init_grids=None, only_pids=None):
+def triangulate_panel_grids(refs, cam_deltas, front_outer_x, tuning, loops, head_dr, neck_xz, *, init_grids=None, only_pids=None):
     """Solve smooth `6x6` stereo panel depth grids across native full-res views."""
     gn = fhull.GRID_N
     os.environ['FACE_TUNE_JSON'] = json.dumps(tuning)
@@ -146,7 +146,7 @@ def extract_front_outer_x(f_fg, cd_f, t_seg=None, cd_s=None):
     return tuple(tuple(float(v) for v in r) for r in arr)
 
 
-def polish_front_epipolar(refs, cam_deltas, front_outer_x, tuning, loops, hdr, nxz, grids):
+def polish_front_epipolar(refs, cam_deltas, front_outer_x, tuning, loops, hdr, nxz, *, grids):
     """Sub-pixel GPU polish of `front_outer_x` pixel half-widths against `FRONT` temple & mandible."""
     from scipy import ndimage
     lr, ht = face_carve.ensure_lr(), fl.anchors()[2]
@@ -276,16 +276,16 @@ def converge(ref_dir, out_dir, max_rounds=1, jobs=12, target_front=0.9999, targe
         hdr_t, nxz_t = face_carve.carve_and_sculpt_hull(refs, cam_deltas, fo0, best, init_pg, loops, rounds=8, init_hull=(hs0['head_dr'], hs0['neck_xz']))
         panel_grids = triangulate_panel_grids(refs, cam_deltas, fo0, best, loops, hdr_t, nxz_t,
                                               init_grids=init_pg, only_pids=('temple-hex-bezels', 'jaw-rear-hex', 'jaw-front-hex', 'forehead-wings', 'face-oled-mouth'))
-        front_outer_x = polish_front_epipolar(refs, cam_deltas, fo0, best, loops, hdr_t, nxz_t, panel_grids)
+        front_outer_x = polish_front_epipolar(refs, cam_deltas, fo0, best, loops, hdr_t, nxz_t, grids=panel_grids)
     else:
         cam_deltas = dict(fhull.CAM_DELTAS)
         front_outer_x = extract_front_outer_x(refs['FRONT']['fg'], cam_deltas['front'], refs['FRONT']['seg'].get('temple-hex-bezels'), cam_deltas['profile90'])
         zero_pg = {k: tuple((0.0,) * fhull.GRID_N for _ in range(fhull.GRID_N)) for k in fhull.PANEL_ORDER}
         zhdr = tuple((0.0,) * fhull.HEAD_NPHI for _ in range(fhull.HEAD_NY))
-        front_outer_x = polish_front_epipolar(refs, cam_deltas, front_outer_x, best, loops, zhdr, hs0['neck_xz'], zero_pg)
+        front_outer_x = polish_front_epipolar(refs, cam_deltas, front_outer_x, best, loops, zhdr, hs0['neck_xz'], grids=zero_pg)
         hdr_t, nxz_t = face_carve.carve_and_sculpt_hull(refs, cam_deltas, front_outer_x, best, zero_pg, loops, rounds=7)
         panel_grids = triangulate_panel_grids(refs, cam_deltas, front_outer_x, best, loops, hdr_t, nxz_t)
-        front_outer_x = polish_front_epipolar(refs, cam_deltas, front_outer_x, best, loops, hdr_t, nxz_t, panel_grids)
+        front_outer_x = polish_front_epipolar(refs, cam_deltas, front_outer_x, best, loops, hdr_t, nxz_t, grids=panel_grids)
 
     hull_data: dict[str, Any] = {'cam_deltas': cam_deltas, 'front_outer_x': front_outer_x,
                                  'head_dr': hdr_t, 'neck_xz': nxz_t, 'panel_grids': panel_grids}
@@ -331,10 +331,10 @@ def converge(ref_dir, out_dir, max_rounds=1, jobs=12, target_front=0.9999, targe
                 if not face_built.fast_hull_clear():
                     best = rnd_start
                     os.environ['FACE_TUNE_JSON'] = json.dumps(best)
-    fo2 = polish_front_epipolar(refs, hull_data['cam_deltas'], hull_data['front_outer_x'], best, loops, hull_data['head_dr'], hull_data['neck_xz'], hull_data['panel_grids'])
+    fo2 = polish_front_epipolar(refs, hull_data['cam_deltas'], hull_data['front_outer_x'], best, loops, hull_data['head_dr'], hull_data['neck_xz'], grids=hull_data['panel_grids'])
     hdr2, nxz2 = face_carve.carve_and_sculpt_hull(
         refs, hull_data['cam_deltas'], fo2, best, hull_data['panel_grids'], loops, rounds=5, init_hull=(hull_data['head_dr'], hull_data['neck_xz']))
-    fo2 = polish_front_epipolar(refs, hull_data['cam_deltas'], fo2, best, loops, hdr2, nxz2, hull_data['panel_grids'])
+    fo2 = polish_front_epipolar(refs, hull_data['cam_deltas'], fo2, best, loops, hdr2, nxz2, grids=hull_data['panel_grids'])
     cand_h = {**hull_data, 'front_outer_x': fo2, 'head_dr': hdr2, 'neck_xz': nxz2}
     os.environ['FACE_HULL_JSON'] = fhull.dumps_hull(cand_h)
     if face_built.fast_hull_clear():

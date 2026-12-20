@@ -62,7 +62,7 @@ class Wing:
     `tail_arm` behind the middle; `side_area`, what the fuselage and the fin show the air
     across the span."""
 
-    def __init__(self, mass, gravity, rho, area, cl_alpha, span, stab_area, fin_area, tail_arm, side_area):
+    def __init__(self, mass, gravity, rho, area, cl_alpha, span, stab_area, *, fin_area, tail_arm, side_area):
         self.mass, self.gravity, self.q = mass, gravity, 0.5 * rho * cl_alpha
         self.rho, self.cl_alpha = rho, cl_alpha
         self.area, self.span, self.stab, self.fin, self.arm = area, span, stab_area, fin_area, tail_arm
@@ -196,7 +196,7 @@ def run(wing, core, v_fwd, h, yaw, rate, up=math.inf):
 FLARE_S, TOUCH_M_S = WB['flare_s'], WB['touch_m_s']
 
 
-def flare(wing, v_fwd, h, v, yaw, rate, r11, lat_err=0.0, w_ac=0.0, landed=0.0):
+def flare(wing, v_fwd, h, v, yaw, rate, r11, *, lat_err=0.0, w_ac=0.0, landed=0.0):
     """The flare and roll-out at `v_fwd` through the air along the plane's heading:
     `(r_des, w_ff, f_des)` pitching up as `1 / v_fwd^2` to HARRIER_RAD, its sink as its height
     asks (FLARE_S, TOUCH_M_S); on its wheels its tail up as the run has it at its speed, its wing
@@ -225,7 +225,7 @@ def flare(wing, v_fwd, h, v, yaw, rate, r11, lat_err=0.0, w_ac=0.0, landed=0.0):
     return r_des, (0.0, rate, 0.0), f_des
 
 
-def plane(wing, turn, acc, u, w, want_up, knife=0.0, roll=0.0):
+def plane(wing, turn, acc, u, w, want_up, knife=0.0, *, roll=0.0):
     """Wing-borne `w` (0 a hover, 1 at the wing's speed) through the air `u` asked `acc`: the
     nose `want_up` blended onto the air and over it by the wing's angle, and the wing's whole
     attitude `r_des`, its back to what is asked across the path - little asked, where it is.
@@ -370,7 +370,7 @@ def wing_roll_filter(r_prev, r_out, w_ff_prev, rate, dt, cfg):
     return mat_mul(r_out, rot_y(w1 * dt - er1)), (wt[0], w1, wt[2]), (0.0, (w1 - w_ff_prev[1]) / dt, 0.0)
 
 
-def wing_blend(core, r_prev_b, w_ff_b, r_des, w_ff, r_wing, k, rolls, w_roll, rate, dt, cfg):
+def wing_blend(core, r_prev_b, w_ff_b, r_des, w_ff, r_wing, k, *, rolls, w_roll, rate, dt, cfg):
     """Blend hover and wing-borne attitude, applying the roll filter at full wing-borne authority."""
     r_out = toward(r_des, r_wing or r_des, k)
     rolling = abs(rolls) >= 1e-6 or core.roll_ang != 0.0

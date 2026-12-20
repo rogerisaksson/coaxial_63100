@@ -138,7 +138,7 @@ def _drive_loads(he, ae, inv, inf_fl, o_cl, o_pulse, a_pw):
     }
 
 
-def _rotary_blocks(he, or_, mat, lb, rho, j0, inf_fl, rk):
+def _rotary_blocks(he, or_, mat, lb, rho, j0, inf_fl, *, rk):
     mr = rotor_spec(he, lb, 'main_rotor')
     tr = rotor_spec(he, lb, 'tail_rotor', 'tail_diameter_m')
     h_d, ht_d = mr['diameter_m'], tr['diameter_m']
@@ -235,7 +235,7 @@ def aero_blocks(crafts, mat, inv, rho, g=None, lib=None):
                'k_thrust': kt(rho, q15_ct, q15_d), 'k_drag': kq(rho, q15_cp, q15_d)}
 
     rk = servoed.racks(crafts, lb['servos'])
-    rotary, o_cl, o_pulse = _rotary_blocks(he, or_, mat, lb, rho, j0, inf_fl, rk)
+    rotary, o_cl, o_pulse = _rotary_blocks(he, or_, mat, lb, rho, j0, inf_fl, rk=rk)
     a_sl, a_fr = servoed.slews(rk['aerobat'])
 
     ap = rotor_spec(ae, lb, 'propeller', 'prop_diameter_m', 'prop_pitch_m')
@@ -257,9 +257,9 @@ def aero_blocks(crafts, mat, inv, rho, g=None, lib=None):
         w_hover = math.sqrt(float(qc['mass_kg']) * g / (float(qc['rotors']) * q_kt))
         a_mw = _d.GOV_3G_QUANTUM * round(w_hover * math.sqrt(3.0) / _d.GOV_3G_QUANTUM)
         a_kp, a_kr, a_ky = solver_aero.control_moments(
-            a_span, a_chord, a_stab, a_fin, a_arm, a_pd, ae['prop_z_m'], el_lim, ai_lim, ru_lim,
-            a_pw, ae['flap_share'], float(ae.get('aileron_share', _aerobat_form.AILERON)),
-            math.radians(float(ae.get('vector_deg', 0.0))), float(ae['mass_kg']) * g, a_mw, a_mw)
+            a_span, a_chord, a_stab, a_fin, a_arm, a_pd, ae['prop_z_m'], elev_rad=el_lim, ail_rad=ai_lim, rud_rad=ru_lim,
+            propwash_share=a_pw, flap_share=ae['flap_share'], aileron_share=float(ae.get('aileron_share', _aerobat_form.AILERON)),
+            vector_rad=math.radians(float(ae.get('vector_deg', 0.0))), weight_n=float(ae['mass_kg']) * g, gov_rad_s=a_mw, vect_gov_rad_s=a_mw)
     return {
         'standard_airframe': ('airframe', {'air_density': rho, 'parasite_cda': float(sh['parasite_cda'])}),
         'monoplane_airframe': ('airframe', {'air_density': rho, 'parasite_cda': float(ae['parasite_cda'])}),

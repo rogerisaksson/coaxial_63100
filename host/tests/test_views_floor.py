@@ -324,7 +324,7 @@ def test_fuzzy_corridor_funnel_and_racing_line(report):
     for cm in (0.0, 0.70):
         g.update(asked=None, has_heading=0.0, _steer_spin=False, _steer_arc=True, heading=py)
         g['st'][latent.NOW][latent.GAIN] = 1.0
-        steer.steer(g, s['gym'], lambda _g, _m, c: tw.append(c['twist']), 0.75, 1.0, se2.WALK_SPEED, 0.75, 1.2, False, py, 0.0, 0.0, cm)
+        steer.steer(g, s['gym'], lambda _g, _m, c: tw.append(c['twist']), 0.75, 1.0, se2.WALK_SPEED, 0.75, aim_m=1.2, pushing=False, pyaw=py, bend=0.0, vy=0.0, corridor_m=cm)
     report.check('fuzzy corridor keeps racing sightlines, cuts corner apexes, narrows funnel slack, draws trail, and holds arcs',
                  math.isclose(d34, 5.0 * voxels.CELL_M, rel_tol=1e-5) and slk > 0.4 and ef < 0.1 * e1
                  and bf[0] > 0.5 > b1[0] and sf0 > 0.35 and sf1 < 0.07 and af0[1] < 2.0 and abs(af1[0]) <= 0.14

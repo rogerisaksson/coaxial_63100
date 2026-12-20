@@ -521,7 +521,7 @@ def render(q, width=44, height=19, zoom=1.0, shop=None,
                           height, distance=distance, centre=(off_x, off_y),
                           light=LAMP, ramp=ramp)
 def picture(q, width=44, height=19, frame=None, age=None, zoom=1.0,
-            shop=None, toon=False, colour=False):
+            shop=None, *, toon=False, colour=False):
     """The drawing with the numbers it is a reading of, above it."""
     roll, pitch, yaw = euler_degrees(q)
     i, j, k, w = normalise(q)

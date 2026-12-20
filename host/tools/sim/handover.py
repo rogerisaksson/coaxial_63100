@@ -168,10 +168,10 @@ def ran(spec, trace=False, play='w12 -3', entries=None, window=(FROM_S, TO_S), a
                      grip_min=round(seen.get('grip', float('nan')), 3))
     if len(log['t']) < 10:
         return row
-    return _summed(log, seen, row, trace, from_s, to_s, at, right)
+    return _summed(log, seen, row, trace, from_s, to_s, at, right=right)
 
 
-def _summed(log, seen, row, trace, from_s, to_s, at_s=None, right=False):
+def _summed(log, seen, row, trace, from_s, to_s, at_s=None, *, right=False):
     """`ran`'s row of its `log`: the landings' medians, the hip's passes and, `trace`, the passes round one landing."""
     import numpy as np
     A = {k: np.array(v) for k, v in log.items()}

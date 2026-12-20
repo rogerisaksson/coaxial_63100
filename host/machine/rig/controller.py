@@ -65,7 +65,7 @@ class Feedback:
     IO = ('setpoint', 'measured', 'command', 'sink', 'ref', 'value', 'estimate')
 
     def __init__(self, regulator=None, setpoint=None, measured=None, command=None, sink=None,
-                 prefilter=None, measure=None, estimator=None, ref=None, value=None,
+                 prefilter=None, measure=None, *, estimator=None, ref=None, value=None,
                  estimate=None):
         self.regulator = regulator or PI()
         self.prefilter, self.measure, self.estimator = prefilter, measure, estimator
@@ -91,7 +91,7 @@ class Loop(Controller):
     """Sources, feedback loops in order, sinks; one pass = read, step, write."""
 
     def __init__(self, sources, sinks, feedbacks=None, parts=None, wires=None, outputs=None,
-                 rate_hz=25.0, clock=time.monotonic, sleep=time.sleep):
+                 rate_hz=25.0, *, clock=time.monotonic, sleep=time.sleep):
         self.sources, self.sinks = dict(sources), dict(sinks)
         self.parts, self.feedbacks = dict(parts or {}), {}
         self.wires, self.outputs, self.setpoints = {}, {}, set()

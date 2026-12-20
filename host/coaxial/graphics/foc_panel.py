@@ -224,7 +224,7 @@ def _put_row_text(out, row: int, col0: int, spans, bg: tuple):
 
 
 def docked(rotors, labels, width: int, height: int, i_max: float = 60.0, clock: float = 0.0,
-           taken=(), i_wep: float = 90.0) -> dict:
+           taken=(), *, i_wep: float = 90.0) -> dict:
     """Docked Tektronix P31 FOC vector oscilloscope placed directly underneath the gimbal inset."""
     if not rotors or width < FOC_MIN_W:
         return {}

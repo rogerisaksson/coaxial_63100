@@ -56,7 +56,7 @@ def dotted(dots, ink, ground):
     return [list(zip(chars[r], keys[r])) for r in range(rows)]
 
 
-def docked(body, width, height, title, note='', labels=(), sprockets: bool = False, phase: float = 0.0):
+def docked(body, width, height, title, note='', labels=(), sprockets: bool = False, *, phase: float = 0.0):
     """{(row, col): (codepoint, key)}: `body` in the instruments' frame at the top right of a
     viewport `width` by `height` cells, `title` in its top edge and `note` in its bottom one;
     `labels` [(row, col, text, ink)], the body's cells, each a plate on it (`_laid`). Nothing

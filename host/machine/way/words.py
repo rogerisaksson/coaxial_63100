@@ -138,7 +138,7 @@ def ditch_grid(g):
     return grid
 
 
-def asked(g, e, kind, to=None, passed=0.0, way=(), dock=None, crowd_dirty=False):
+def asked(g, e, kind, to=None, passed=0.0, way=(), dock=None, *, crowd_dirty=False):
     """The robot's planner asked a `kind` (`machine.way.planner`: a dock of `dock` (verb, box, standoff), a
     plan to `to`, a watch of its `way` left) from where it will be at its answer, a watch's
     LATENCY_S on at the robot's velocity and turn rate."""
@@ -465,7 +465,7 @@ def to_aim(g, gym, er, c, heard_fn, _say_fn):
     modal = _modal()
     err_w, behind = c['err_w'], abs(c['err_w']) > math.pi - modal.LIST_RAD
     er['turn_dir'] = (er['turn_dir'] or math.copysign(1.0, err_w)) if behind else math.copysign(1.0, err_w)
-    steer(g, gym, heard_fn, err_w, er['turn_dir'], c['pace'], c['off_w'], c['aim_m'], er['phase'] == 'door',
+    steer(g, gym, heard_fn, err_w, er['turn_dir'], c['pace'], c['off_w'], aim_m=c['aim_m'], pushing=er['phase'] == 'door',
           pyaw=c.get('raw_yaw'), bend=c.get('bend', 0.0), vy=c.get('vy', 0.0), corridor_m=c.get('corridor_m', 0.0))
 
 

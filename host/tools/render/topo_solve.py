@@ -20,7 +20,7 @@ def moved(basis, k0, young, loads, free, starts, also=None):
     from scipy.sparse.linalg import cg
     card = _card()
     if card is not None:                                 # on the card, no matrix laid (`FE_GPU`, `_on_card`)
-        return _on_card(card, basis, k0, young, loads, free, starts, also)
+        return _on_card(card, basis, k0, young, loads, free, starts, also=also)
     ed = basis.element_dofs.astype(np.int32)
     n = ed.shape[1]
     rows = np.broadcast_to(ed[:, None, :], (24, 24, n)).ravel()
@@ -39,7 +39,7 @@ def moved(basis, k0, young, loads, free, starts, also=None):
         u[free] = starts[k]
         out.append(u)
     return out
-def _on_card(card, basis, k0, young, loads, free, starts, also):
+def _on_card(card, basis, k0, young, loads, free, starts, *, also):
     """`moved` on the card with no stiffness matrix laid: every voxel is the same cube, so K u is each element's
     corners gathered, its 24 x 24 stiffness times its modulus applied, and scattered back - a few arrays the size
     of the mesh, where the matrix took gigabytes. Conjugate gradients, Jacobi's diagonal, the processor's tolerance."""

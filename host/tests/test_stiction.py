@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Friction at rest and sliding (`machine.world.stiction`): MuJoCo's contacts' friction rows stuck and sliding.
+"""Friction at rest and sliding (`machine.world.stiction`): the contacts' rows stuck and sliding.
 
 A load a contact holds - a block on a slope inside its cone - creeps in MuJoCo's own step at R f / B and rests
 with its rows stuck, R f / (K I) off where it stuck; a load past its cone slides on its sliding friction, at any
@@ -248,7 +248,7 @@ def test_the_kernels_in_c_are_their_twins(report, _c):
         """The contacts' slips of `m` with `kept` contacts kept: wbc_stuck_t laid on arrays that short."""
         whole = stiction.laid(m)
         pair, at, slip, row, held, borne = (a[:kept].copy() for a in (*whole[1:5], whole[7], whole[10]))
-        c, sprung, yielded = world.stuck(pair, at, slip, row, held, borne, whole[8], whole[9], STEP_S, stiction.FADE)
+        c, sprung, yielded = world.stuck(pair, at, slip, row, held, borne, whole[8], share=whole[9], step_s=STEP_S, fade=stiction.FADE)
         return c, pair, at, slip, row, sprung, yielded, held, whole[8], whole[9], borne
     for kept in (None, 3):
         twins = [_thrown(m), _thrown(m)]

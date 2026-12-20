@@ -236,10 +236,10 @@ def test_aerodynamic_and_composite_inertia_solvers(r):
     tc1, tp1 = aero.rotor_bemt(0.22, 0.45, 1.0, step_up=True, aspect=5.0)
     fc1, fp1, fg1 = aero.flapping_polar(0.75, 0.20, 0.96, 0.66, 0.61, 4.0)
     fc2, fp2, _ = aero.flapping_polar(0.75, 0.20, 0.96, 0.66, 0.61, 8.0)
-    km0 = aero.control_moments(1.25, 0.28, 0.09, 0.04, 0.72, 0.40, 0.36, 0.78, 0.66, 0.87,
-                               0.80, 0.50, 0.28, 0.0, 22.0, 628.0, 628.0)
-    km1 = aero.control_moments(1.25, 0.28, 0.09, 0.04, 0.72, 0.40, 0.36, 0.78, 0.66, 0.87,
-                               0.80, 0.50, 0.28, 0.26, 22.0, 628.0, 628.0)
+    km0 = aero.control_moments(1.25, 0.28, 0.09, 0.04, 0.72, 0.40, 0.36, elev_rad=0.78, ail_rad=0.66, rud_rad=0.87,
+                               propwash_share=0.80, flap_share=0.50, aileron_share=0.28, vector_rad=0.0, weight_n=22.0, gov_rad_s=628.0, vect_gov_rad_s=628.0)
+    km1 = aero.control_moments(1.25, 0.28, 0.09, 0.04, 0.72, 0.40, 0.36, elev_rad=0.78, ail_rad=0.66, rud_rad=0.87,
+                               propwash_share=0.80, flap_share=0.50, aileron_share=0.28, vector_rad=0.26, weight_n=22.0, gov_rad_s=628.0, vect_gov_rad_s=628.0)
     r.check('rotor BEMT scales by gear^2 and gear^3, flapping torque halves at twice gear, thrust vectoring adds pitch/yaw',
             math.isclose(rc1 / rc2, 4.0, rel_tol=1e-4) and math.isclose(rp1 / rp2, 8.0, rel_tol=1e-4)
             and math.isclose(tc2 / tc1, 4.0, rel_tol=1e-4) and math.isclose(tp2 / tp1, 8.0, rel_tol=1e-4)

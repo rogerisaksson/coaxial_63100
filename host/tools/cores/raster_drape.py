@@ -70,7 +70,7 @@ def _buffers_ok(pos, norm, hi_v: int, lo_v: int = 0) -> bool:
             and lo_v >= 0 and hi_v < len(pos))
 
 
-def apply_row(lib, pos, norm, turn, spot, base, hinge, laid, rot_axes, rot_rads, sums=None) -> bool:
+def apply_row(lib, pos, norm, turn, spot, base, hinge, *, laid, rot_axes, rot_rads, sums=None) -> bool:
     """Apply one `drape` garment row in C into `(pos, norm)` or `sums`, returning `True` if run."""
     if lib is None:
         return False

@@ -183,7 +183,7 @@ def _legged(corners, body, j):
     return np.stack([np.sign(corners[:, 0]) * x, y, b[2] + (corners[:, 2] - a[2]) * (b[3] - b[2]) / (a[3] - a[2])], 1)
 
 
-def _topped(corners, triangles, piece, trunk, low, skin, girth, j):
+def _topped(corners, triangles, piece, trunk, low, skin, girth, *, j):
     """A sewn top laid on a figure: its trunk at the reach cloth hangs at there (`fall.hung`),
     its own folds on it; over its armpit on the figure's shoulders, a corner as far along its
     spoke's line from the armpit's row to the collar's rim as it stood on its own (`fall.yoke`),
@@ -280,7 +280,7 @@ def dressed(sewn, top, low, skin, j):
             low = _legged(corners, low if len(low) else skin[skin[:, 1] < j['hip']], j)
             out.append(('jeans', low, triangles, _shaded(low, triangles)))
         else:
-            at = _topped(corners, triangles, piece, trunk, low, skin, girth, j)
+            at = _topped(corners, triangles, piece, trunk, low, skin, girth, j=j)
             out.append(('tee', at, triangles, _shaded(at, triangles)))
     if not any(names == 'tee' for names, *_rest in out):
         out += [(*laid, None) for laid in _lofted(trunk, low, skin, girth, j)]

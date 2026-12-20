@@ -9,7 +9,7 @@ MARK = (((0, 0), '\u253c'), ((-1, 0), '\u2500'), ((-2, 0), '\u2500'), ((1, 0), '
         ((2, 0), '\u2500'), ((0, -1), '\u2502'), ((0, 1), '\u2502'))
 
 
-def marked(overlay, mark, m, cam, centre, travel, width, height, np):
+def marked(overlay, mark, m, cam, centre, travel, width, *, height, np):
     """Stamp a 3D target crosshair `mark` onto `overlay` at its projected Braille cell."""
     point, ink = mark
     at = np.asarray(point, float) - (travel[0], 0.0, travel[1])

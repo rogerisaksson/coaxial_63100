@@ -18,7 +18,7 @@ from terminal.views.quad import flight as qflight
 MIRROR_JOIN_S = 5.0
 
 
-def arm_emulated(rig, clock=1, warm_s=100.0, room='bench', rotor_m=None, go=None, stood=None, profile=None):
+def arm_emulated(rig, clock=1, warm_s=100.0, room='bench', rotor_m=None, go=None, stood=None, *, profile=None):
     """Arm an emulated STM32H753 board (`emulator://`) for flight and pair a local C stand-in slot
     for 1 kHz inner substeps; the rotor and stand-in spun up once `go` returns (`quad.flight.arm`).
     The board's STO armed (+5), its bus's pilot `stood`'s - the SIL's, once for every board of the

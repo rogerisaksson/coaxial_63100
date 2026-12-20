@@ -12,13 +12,13 @@ from machine.aircraft.helicopter.kit import SO3, so3_torques
 from machine.aircraft.wingborne import RUN_EASE, WHEELS_M, WB
 
 
-def se3_allocate(core, law, row, state, turn, spin, u, r_des, w_ff, f_des, dt, reach, limits=None,
+def se3_allocate(core, law, row, state, turn, spin, u, *, r_des, w_ff, f_des, dt, reach, limits=None,
                  a_ff=(0.0, 0.0, 0.0)):
     """Inner dynamic SE(3) control, slipstream surface allocation, and landed rollout prop-braking."""
     f_des = max(0.0, min(MASS_KG * reach, f_des))
     tau_x, tau_y, tau_z = WING.trimmed(
         so3_torques(core, turn, r_des, w_ff, spin, INERTIA, (ATT_KP, YAW_KP, ROLL_KP),
-                     (ATT_KD, YAW_KD, ROLL_KD), a_ff), u, turn, spin)
+                     kd=(ATT_KD, YAW_KD, ROLL_KD), a_ff=a_ff), u, turn, spin)
     w_top = limits[0] if limits else W_TOP
     sp = state.get('speeds', (0.0, 0.0))
     along_u, across_u = sum(u[a] * turn[a][1] for a in range(3)), math.hypot(u[0], u[2])
@@ -48,7 +48,7 @@ def se3_allocate(core, law, row, state, turn, spin, u, r_des, w_ff, f_des, dt, r
     ail = max(-1.0, min(1.0, (tau_y + prop_drag(share, elev, ail, w_p_cur)) / (K_ROLL_Q * q_s)))
     throt = -1.0 if brk > 0.0 else 1.0
     _pitch, elev, ail, rud = controls = se3mpc.blended(
-        core, law, row, state, r_des, (w_p_cur,), dt, (throt, elev, ail, rud))
+        core, law, row, state, r_des, (w_p_cur,), dt, law_u=(throt, elev, ail, rud))
     if core.landed:
         back = ease(((WB['flare_tail_up'] + RUN_EASE) * ROTATE_M_S - math.hypot(u[0], u[2])) / (RUN_EASE * ROTATE_M_S))
         _pitch, elev, ail, rud = controls = (throt, (1.0 - back) * elev - back, (1.0 - back) * ail, rud)

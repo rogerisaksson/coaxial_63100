@@ -154,7 +154,7 @@ PAD = 0.035
 FLAT = 0.4
 
 
-def corridor(static, width, height, travel, curve, roll, segment, beacons=False,
+def corridor(static, width, height, travel, curve, roll, segment, *, beacons=False,
              search=(0.0, 0.0)):
     """{cell: (braille mask, (r, g, b))}: the gates `travel` model units closer, each a
     square at its depth on the path, hazed by it, its corners moved by `roll` and its
@@ -284,7 +284,7 @@ def roller(fl, width, height, static):
     return roll
 
 
-def put(grid, tone, row, col, text, ink, clear=False, buf=None):
+def put(grid, tone, row, col, text, ink, clear=False, *, buf=None):
     """`text` into the grid at (row, col), clipped to it and, given `buf`, kept off the
     board's cells; `clear`: its blanks too."""
     if not 0 <= row < len(grid):
@@ -317,7 +317,7 @@ def free(grid, buf, row, col, n):
 LADDER_TOP, LADDER_FOOT = 5, 2
 
 
-def _ladder(grid, tone, buf, width, height, static, roll, ink):
+def _ladder(grid, tone, buf, width, height, static, roll, *, ink):
     """The pitch ladder, conformal: a rung each 10 degrees from the horizon, at the rows
     the camera puts that angle, rolled with the scene; drawn where the board is not."""
     rows, hrow, cx = static['rows'], static['hrow'], width / 2.0
@@ -358,7 +358,7 @@ def hud(grid, tone, buf, width, height, fl, static, scroll, gates, box, colour):
     roll = roller(fl, width, height, static)
 
     # The ladder first: text over it.
-    _ladder(grid, tone, buf, width, height, static, roll, dim)
+    _ladder(grid, tone, buf, width, height, static, roll, ink=dim)
 
     # The heading tape: a degree a column, a tick each 5, each 10 labelled.
     span = min(61, width - 24) | 1

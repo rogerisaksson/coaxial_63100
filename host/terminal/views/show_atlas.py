@@ -286,7 +286,7 @@ def draw_of(view, state, keys=''):
         sight, now = scene.view(state['cam'], width, height), time.monotonic()
         rows, state['fell'], state['view'] = scene.picture(
             placing, state['cam'], width, height, marks, found,
-            lambda fell, cols, rows, taken: mirror.over(placing, sight, marks, fell, cols, rows, taken, now)
+            lambda fell, cols, rows, taken: mirror.over(placing, sight, marks, fell, cols, rows, taken, now=now)
             if turned_over else leaves.panels(state['tree'], placing['rings'], fell, named, cols, rows, taken,
                                               most=placing.get('panels', leaves.MOST), names=placing.get('names'),
                                               side=placing.get('side')))

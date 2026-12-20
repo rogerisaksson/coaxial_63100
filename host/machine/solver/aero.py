@@ -133,7 +133,7 @@ def propeller_bemt(diameter_m, pitch_m, blades=2, cd0=SECTION_CD0):
 
 
 def rotor_bemt(diameter_m, pitch_rad, gear_ratio=1.0, step_up=False, blades=2, chord_m=None,
-               aspect=ROTOR_DEFAULT_AR, cd0=SECTION_CD0):
+               aspect=ROTOR_DEFAULT_AR, *, cd0=SECTION_CD0):
     """Collective-pitch symmetric rotor `(C_T, C_P)` referred to the motor shaft across `gear_ratio`."""
     d, th, g = float(diameter_m), float(pitch_rad), float(gear_ratio)
     r = 0.5 * d
@@ -160,7 +160,7 @@ def flapping_polar(span_m, chord_m, stroke_rad, pitch_rad, sweep_rad, gear_ratio
 
 
 def control_moments(wing_span, wing_chord, stab_area, fin_area, tail_arm, prop_diameter, prop_z,
-                    elev_rad, ail_rad, rud_rad, propwash_share, flap_share, aileron_share,
+                    *, elev_rad, ail_rad, rud_rad, propwash_share, flap_share, aileron_share,
                     vector_rad, weight_n, gov_rad_s, vect_gov_rad_s):
     """`(k_pitch, k_roll, k_yaw)` from Glauert control-surface flaps in Rankine-Froude contracted
     propwash (`A_wake = A_disc / 2`, core jet dynamic pressure `2 * q_disc`) plus thrust-vectoring

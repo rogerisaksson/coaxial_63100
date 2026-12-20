@@ -172,7 +172,7 @@ def seen_laid(orig_g):
     def seen(g, dt):
         body, limbs = g['body'], g['limbs']
         qpos, qvel = g['estimated'](g['est'], body, g['sense'], dt)
-        s = observer.beside(g['observer'], g, body, limbs, qpos, qvel, dt, _mid)
+        s = observer.beside(g['observer'], g, body, limbs, qpos, qvel, dt, mid=_mid)
         obs = g['observer']
         soles_n, un, nrm, wt = obs['soles'], g['unanchored'], obs['normal'], float(g['fr'][wt_idx])
         s0, s1 = float(soles_n[0]) * float(un[0]) / wt, float(soles_n[1]) * float(un[1]) / wt

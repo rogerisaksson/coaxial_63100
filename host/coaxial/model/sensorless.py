@@ -57,7 +57,7 @@ def error_noise(sigma_i, periods, bw_hz, fs):
     return update_noise(sigma_i, periods) * math.sqrt(4.0 * periods * bw_hz / fs)
 
 
-def snr(v_inj, periods, ld, lq, sigma_i, bw_hz, fs, ts):
+def snr(v_inj, periods, ld, lq, sigma_i, bw_hz, fs, *, ts):
     """(snr_db, sigma_theta_rad) for one injection at one bandwidth."""
     gain = abs(demod_gain(v_inj, ts, ld, lq))
     noise = error_noise(sigma_i, periods, bw_hz, fs)
@@ -67,7 +67,7 @@ def snr(v_inj, periods, ld, lq, sigma_i, bw_hz, fs, ts):
     return DB_PER_DECADE * math.log10(1.0 / sigma_theta), sigma_theta
 
 
-def choose_injection(ld, lq, sigma_i, fs, bw_hz, vdc, i_h_max, f_min_hz=0.0,
+def choose_injection(ld, lq, sigma_i, fs, bw_hz, vdc, i_h_max, *, f_min_hz=0.0,
                      bw_i_hz=0.0, v_headroom=DEF_V_HEADROOM, max_periods=8,
                      target_db=DEF_TARGET_DB):
     """The injection with the best SNR under the constraints."""
@@ -81,7 +81,7 @@ def choose_injection(ld, lq, sigma_i, fs, bw_hz, vdc, i_h_max, f_min_hz=0.0,
         v_inj = min(v_headroom * vdc / math.sqrt(3.0), v_by_current)
         if v_inj <= 0.0:
             continue
-        db, sigma_theta = snr(v_inj, periods, ld, lq, sigma_i, bw_hz, fs, ts)
+        db, sigma_theta = snr(v_inj, periods, ld, lq, sigma_i, bw_hz, fs, ts=ts)
         row = {'periods': periods, 'f_inj_hz': f_inj, 'v_inj': v_inj,
                'gain': demod_gain(v_inj, ts, ld, lq),
                'sigma_theta': sigma_theta, 'snr_db': db,
@@ -101,7 +101,7 @@ def choose_injection(ld, lq, sigma_i, fs, bw_hz, vdc, i_h_max, f_min_hz=0.0,
             limited_by = 'linearity' if linear <= most else best['limited_by']
             v_inj = min(most, linear)
         db, sigma_theta = snr(v_inj, best['periods'], ld, lq, sigma_i, bw_hz,
-                              fs, ts)
+                              fs, ts=ts)
         best.update(v_inj=v_inj, gain=demod_gain(v_inj, ts, ld, lq),
                     sigma_theta=sigma_theta, snr_db=db,
                     i_h_peak=hf_current(v_inj, ts, best['periods'], ld),

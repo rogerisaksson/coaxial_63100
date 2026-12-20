@@ -53,7 +53,7 @@ def _ek(u, v):
     return (u, v) if u < v else (v, u)
 
 
-def _insert_point(v2, tris, out_uv, bc, lck, hce, pt, snap_r=2.1):
+def _insert_point(v2, tris, out_uv, bc, lck, hce, pt, *, snap_r=2.1):
     bi, bd = -1, snap_r
     for i, p in enumerate(v2):
         if (d := math.hypot(p[0] - pt[0], p[1] - pt[1])) < bd:
@@ -162,7 +162,7 @@ def _recover_edge(v2, tris, lck, u, v):
     return [t for ti, t in enumerate(tris) if ti not in bt] + t1 + t2
 
 
-def refine_cap_with_creases(v2, tris, out_uv, b_chain, hole_ce, crease_segs=(), max_edge=10.5, rim_edge=5.2):
+def refine_cap_with_creases(v2, tris, out_uv, b_chain, hole_ce, crease_segs=(), max_edge=10.5, *, rim_edge=5.2):
     """Adaptive constrained Delaunay refinement: fine along rims, eye slits and nose tip."""
     d2 = lambda a, b: (v2[a][0] - v2[b][0]) ** 2 + (v2[a][1] - v2[b][1]) ** 2
     lim2, rlim2 = float(max_edge) ** 2, float(rim_edge) ** 2
@@ -214,8 +214,8 @@ def refine_cap_with_creases(v2, tris, out_uv, b_chain, hole_ce, crease_segs=(), 
                 if any(_ccw2(v2[b], v2[c], mid) >= -1e-4 and _ccw2(v2[c], v2[a], mid) >= -1e-4 and _ccw2(v2[a], v2[b], mid) >= -1e-4 for a, b, c in tris):
                     clipped.append((a_pt, b_pt))
         for a_pt, b_pt in clipped:
-            ia, tris, b_chain, out_uv = _insert_point(v2, tris, out_uv, b_chain, lck, hole_ce, a_pt, 2.2)
-            ib, tris, b_chain, out_uv = _insert_point(v2, tris, out_uv, b_chain, lck, hole_ce, b_pt, 2.2)
+            ia, tris, b_chain, out_uv = _insert_point(v2, tris, out_uv, b_chain, lck, hole_ce, a_pt, snap_r=2.2)
+            ib, tris, b_chain, out_uv = _insert_point(v2, tris, out_uv, b_chain, lck, hole_ce, b_pt, snap_r=2.2)
             if ia >= 0 and ib >= 0 and ia != ib:
                 tris = _recover_edge(v2, tris, lck, ia, ib)
         flip_all()

@@ -109,7 +109,7 @@ def step_physical_twist(g, dt, out):
     g['_w_back'], g['_backing_yaw'], g['_twist_clear'] = float(w[W_BACK]), float(w[W_BACKING]), float(w[W_CLEAR])
 
 
-def twisted(y_in, vel, y, fr, a, st, out, posture, held, prior, state, words, dt, waist, head):
+def twisted(y_in, vel, y, fr, a, st, out, *, posture, held, prior, state, words, dt, waist, head):
     """Twist pass on edge `y_in`, `vel`, modal `y`/`fr`/`a`, latent `st`/`out`, `posture`, `held`, `prior`,
     stepping `state` and `words` in place; bit-exact C twin (`step_physical_twist`)."""
     import numpy as np
@@ -169,7 +169,7 @@ def twisted(y_in, vel, y, fr, a, st, out, posture, held, prior, state, words, dt
     out[latent.RATE] += (-2.0 * w_flip * turns * sway) * [libm.cos(float(p)) for p in old_psi]
     out[latent.ACC] *= 1.0 - 2.0 * w_flip
     state[LAST_WAY] = cw
-    rhythm.modulated(st, out, held, prior, state, float(words[W_ACTIVE]), vx, vy, wz, vxp)
+    rhythm.modulated(st, out, held, prior, state, float(words[W_ACTIVE]), vx, vy=vy, wz=wz, vxp=vxp)
     lat_on = (1.0 - has_thd) * float(abs(vy) > rhythm.R['side_m_s'])
     drv_abs = abs(float(out[latent.SWAY][modal.DRIVE]))
     drive_sway = max(drv_abs, lat_on * abs(float(out[latent.SWAY][modal.LATERAL])))

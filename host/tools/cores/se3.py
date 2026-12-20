@@ -118,7 +118,7 @@ def step(planes, config, r, t, isa=''):
     return out
 
 
-def friction(stiff, rest, slide, fade=0.0, drag=0.0, spun=None, sped=None, single=False):
+def friction(stiff, rest, slide, fade=0.0, drag=0.0, spun=None, sped=None, *, single=False):
     """se3_friction_t as an array: a bristle's stiffness `stiff`, N/m, the friction's coefficient at `rest` and where
     it slides, `fade` 1 / v^2 of the speed half way between them (none: the friction at rest at any speed), `drag`
     a bearing point's viscous stiffness, and the body's rate `spun` (3 by 3) and `sped` - at rest unless told."""
@@ -284,7 +284,7 @@ def rubs_twin(rest, slide, fade, speed2):
     return ((slide * pace) + (rest - slide)) / pace
 
 
-def kept_twin(load, speed2, miss2, slide, fall, fade, yield_, dt=np.float64):
+def kept_twin(load, speed2, miss2, slide, fall, fade, yield_, *, dt=np.float64):
     """se3_kept in numpy, the same bits (`_rubbed`'s every point's share): numbers or arrays of `dt`."""
     one, tiny = dt(1.0), dt(TINY[dt])
     pace = one + (speed2 * fade)
@@ -302,7 +302,7 @@ def _rubbed(planes, stride, rub, r, t, dt):
     u = [(((s[3 * i] * px) + (s[3 * i + 1] * py)) + (s[3 * i + 2] * pz)) + v[i] for i in range(3)]
     m2, u2 = ((m[0] * m[0]) + (m[1] * m[1])) + (m[2] * m[2]), ((u[0] * u[0]) + (u[1] * u[1])) + (u[2] * u[2])
     firm, load = (half * (stiff + np.abs(stiff))) + tiny, half * (pw + np.abs(pw))
-    share = kept_twin(load, u2, m2, slide, rest - slide, fade, one / firm, dt)
+    share = kept_twin(load, u2, m2, slide, rest - slide, fade, one / firm, dt=dt)
     spring, damp = firm * share, np.where(np.signbit(dt(0.0) - load), drag, dt(0.0))
     w = spring + damp
     f = [(spring * m[i]) + (damp * u[i]) for i in range(3)]

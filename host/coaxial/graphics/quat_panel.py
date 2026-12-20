@@ -66,7 +66,7 @@ def reset_quat_scope():
 
 
 def sphere_py(w_cells: int, h_cells: int, qi: float, qj: float, qk: float, qw: float,
-               wake_x=(), wake_y=()):
+               wake_x=(), *, wake_y=()):
     """Pure-Python fallback matching `rs_quat_sphere` bit-for-bit."""
     n = w_cells * h_cells
     bits, kind = [0] * n, [0] * n
@@ -221,8 +221,8 @@ def quat_rows(q, clock=None) -> list:
         omega = _Q_HIST['omega_dps']
 
     tube_w, wave_w = foc_panel.TUBE_W, foc_panel.WAVE_W
-    sp_c = c_retro.quat_sphere(tube_w, QUAT_H, nx, ny, nz, nw, wx[:-1], wy[:-1])
-    s_bits, s_kind = sphere_py(tube_w, QUAT_H, nx, ny, nz, nw, wx[:-1], wy[:-1]) if sp_c is None else sp_c
+    sp_c = c_retro.quat_sphere(tube_w, QUAT_H, nx, ny, nz, nw, wx[:-1], wake_y=wy[:-1])
+    s_bits, s_kind = sphere_py(tube_w, QUAT_H, nx, ny, nz, nw, wx[:-1], wake_y=wy[:-1]) if sp_c is None else sp_c
     wv_c = c_retro.quat_waves(wave_w, QUAT_H - 2, q_i, q_j, q_k, q_w)
     w_bits, w_kind = waves_py(wave_w, QUAT_H - 2, q_i, q_j, q_k, q_w) if wv_c is None else wv_c
 

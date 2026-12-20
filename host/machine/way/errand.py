@@ -291,13 +291,13 @@ def soles_mid(g, gx, gz):
             gz + sum(float(f['sole'][2]) - float(est[2]) for f in soles) / len(soles))
 
 
-def placed(g, e, gx, gz, modal, poise, se2, dock):
+def placed(g, e, gx, gz, modal, poise, se2, *, dock):
     """Whether both of the robot's soles bear on `e['rest']` with capture point `xi` inside band (`dock.placed`)."""
     rest = _rest(e)
     return False if rest is None else dock.placed(g, e, rest, soles_mid(g, gx, gz))
 
 
-def glide_vy(e, pyaw, err_yaw, s_perp, gap, final_leg, _se2, stride_m):
+def glide_vy(e, pyaw, err_yaw, s_perp, gap, final_leg, _se2, *, stride_m):
     """Holonomic lateral vernier `vy` (m/s) sliding onto the dock line (`corridor.glide_vy`)."""
     from machine.way import corridor
     return corridor.glide_vy(e, pyaw, err_yaw, s_perp, gap, final_leg, float(stride_m.STRIDE_M))
@@ -336,8 +336,8 @@ def step_errand(g, gym, heard_fn, heard_say_fn):
     ctx['still'] = float(g['st'][latent.NOW.start + latent.GAIN]) < 1e-6
     ctx['answer'], ctx['sees'] = answer, g.get('keep') is not None
     if phase in ('walk', 'door'):
-        corridor.step_walk(g, e, ctx, phase, gx, gz, pyaw, s_par, s_perp, err_yaw,
-                           stride.STRIDE_M, route, steer_m, _turn_way)
+        corridor.step_walk(g, e, ctx, phase, gx, gz, pyaw, s_par=s_par, s_perp=s_perp, err_yaw=err_yaw,
+                           stride_m=stride.STRIDE_M, route=route, steer_m=steer_m, turn_way_fn=_turn_way)
     elif phase in ('turn', 'settle', 'done'):
         mid0, mid1 = soles_mid(g, gx, gz)
         mid_dx, mid_dz = mid0 - e['x_dock'], mid1 - e['z_dock']
@@ -369,7 +369,7 @@ def step_errand(g, gym, heard_fn, heard_say_fn):
                 lim_n = libm.cos(dock.ARRIVALS[1])
                 ctx['facing'], ctx['away'] = dot_n < -lim_n, dot_n > lim_n
     elif phase == 'place':
-        ctx['placed'] = placed(g, e, gx, gz, modal, poise, se2, dock)
+        ctx['placed'] = placed(g, e, gx, gz, modal, poise, se2, dock=dock)
         ctx['more'] = not e['through'] and ((e['rest'][0] - e['x_dock']) * e['nx'] + (e['rest'][1] - e['z_dock']) * e['nz']
                                             > poise.HALF_M + e['standoff'] + poise.MARGIN_M)
     elif phase == 'look':

@@ -32,7 +32,7 @@ HSPIN_REG, TRUNK_TURN_GAIN = _TABLE['hspin_reg'], _TABLE['trunk_turn_gain']
 SEAT_HOLDS = np.array([[0.0], [1.0], [0.0]])
 
 
-def posed(out, y, fr, a, said, turned, up, folds, still):
+def posed(out, y, fr, a, said, turned, up, *, folds, still):
     """The robot's turns, its arms and its knees into `a`: its trunk's and its pelvis's pitch,
     each on the pitch's spring, its pelvis's list and its turn on theirs - its trunk upright
     and on its way -, the loop's own turn law asked for what gives that; its arms on the

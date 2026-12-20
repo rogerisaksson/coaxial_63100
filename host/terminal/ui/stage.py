@@ -414,7 +414,7 @@ def viewport(title, art, corner='', page=None, now=None):
 
 
 def frame_of(console, origin, title, art, boxes, keys, art_title=None,
-             under=None, dressed=True, gauges=None, wrap=False, under_rows=None, now=None):
+             *, under=None, dressed=True, gauges=None, wrap=False, under_rows=None, now=None):
     """The template: title band (its `gauges` a Text after the name), viewport left,
     instruments right - hidden on Tab -, key bar - on two rows `wrap`ped -, `keys` the page's
     pad (`bindings.page`): its bar, its help over it on ? (`help_panel`); `under` the drawing

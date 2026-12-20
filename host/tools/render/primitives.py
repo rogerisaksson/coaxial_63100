@@ -270,7 +270,7 @@ def lofted(rings, holes=()):
     return kept('lofted', make, b''.join(r.tobytes() for run in runs for r in run))
 
 
-def shaped(outer, holes=(), a=0.0, b=1.0, axis=1, chamfer_lo=0.0, chamfer_hi=0.0, slope=1.30):
+def shaped(outer, holes=(), a=0.0, b=1.0, axis=1, chamfer_lo=0.0, chamfer_hi=0.0, *, slope=1.30):
     """(n, 3, 3) m: the solid `csg.extrude` stands in for - `outer` less `holes` from `a` to `b` along `axis`, each
     end's chamfer `chamfer_lo`/`chamfer_hi` in from its outline over `slope` times as much of its length, the two
     no more than seven tenths of it -: lofted through those rings where it is chamfered, extruded where not."""

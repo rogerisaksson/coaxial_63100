@@ -113,7 +113,7 @@ def _needle(geom, at):
 
 
 def _raster_full(degrees, width, height, weak, aspect, field=None, kelvin=None,
-                 trail=None):
+                 *, trail=None):
     """Dots, owners, text, geometry, label inks, and L2 coverage alpha per cell."""
     text = [[None] * width for _ in range(height)]
     inks = {}
@@ -129,7 +129,7 @@ def _raster_full(degrees, width, height, weak, aspect, field=None, kelvin=None,
     from tools.cores import raster_draw
     a = _arrays(width, height, aspect)
     glow = None if trail is None else _glow(trail, span, time.monotonic())
-    c_got = raster_draw.dial_frame(a, geom, span, needle, lit, glow, width, height)
+    c_got = raster_draw.dial_frame(a, geom, span, needle, lit, glow, width, height=height)
     if c_got is not None:
         dots, owner, alpha = c_got
     else:
@@ -156,14 +156,14 @@ def _raster_full(degrees, width, height, weak, aspect, field=None, kelvin=None,
             ink = _band_ink(value, band)
         centre = cell((geom.cy - oy / stretch) / DOTS_Y - 0.5)
         for row, words, shade in ((centre - 1, sub_names[which], NAME_INK), (centre, said, ink)):
-            hud_locale.place_centered(text, inks, dots, row, geom.cx, words, shade, DOTS_X, cell)
+            hud_locale.place_centered(text, inks, dots, row, geom.cx, words, shade, dots_x=DOTS_X, cell_fn=cell)
     return dots, owner, text, geom, inks, alpha
 
 
 def raster(degrees, width, height, weak, aspect, field=None, kelvin=None,
             trail=None):
     """Dots, their owners, the label overlay and its inks, one entry per cell."""
-    return _raster_full(degrees, width, height, weak, aspect, field, kelvin, trail)[:5]
+    return _raster_full(degrees, width, height, weak, aspect, field, kelvin, trail=trail)[:5]
 
 
 def _segments(value, span, band):
@@ -195,14 +195,14 @@ def _scaled_owner_tone(owner, alpha: int):
 
 
 def render(degrees, width=64, height=23, field=None, aspect=CELL_ASPECT,
-           colour=False, kelvin=None, trail=None):
+           colour=False, kelvin=None, *, trail=None):
     """The face at `degrees`, with the sweep behind the needle; the field and
     the die (`kelvin`) on their sub-dials when there is room. `trail` is the
     phosphor a live view keeps (`dial.trail()`); without one the sweep is
     drawn from the reading alone, which is all a still can show."""
     weak = field is not None and field < WEAK_GAUSS
     dots, owner, text, _, inks, alpha = _raster_full(degrees, width, height, weak, aspect,
-                                                     field, kelvin, trail)
+                                                     field, kelvin, trail=trail)
     bchars, tone_fn, run_row = _BRAILLE_CHARS, _scaled_owner_tone, ansi.run_row
     lines = []
     for r in range(height):
@@ -252,7 +252,7 @@ def die_ink(celsius):
     return _band_ink(celsius, DIE_BAND)
 
 
-def scale(value, span, height, ticks, title, reading, ink_of, side='left',
+def scale(value, span, height, ticks, title, reading, ink_of, *, side='left',
           colour=False):
     """A vertical scale beside the face, `height + 1` lines of SCALE_W."""
     low, high = span
@@ -324,7 +324,7 @@ def beside(face, left, right):
 
 
 def instrument(degrees, field, kelvin, width=58, height=21,
-               aspect=CELL_ASPECT, colour=False, trail=None):
+               aspect=CELL_ASPECT, colour=False, *, trail=None):
     """The face with its caption, between the die's temperature and the
     field: what SHAFT ANGLE draws with its scales, and what a notebook
     shows.
@@ -336,9 +336,9 @@ def instrument(degrees, field, kelvin, width=58, height=21,
                       ansi.paint(foot, INK[NEEDLE]) if colour else foot])
     celsius = (kelvin or KELVIN_AT_ZERO_C) - KELVIN_AT_ZERO_C
     left = scale(celsius, DIE_RANGE, height, DIE_TICKS, 'DIE',
-                 '%.1f C' % celsius, die_ink, 'left', colour=colour)
+                 '%.1f C' % celsius, die_ink, side='left', colour=colour)
     right = scale(field or 0, FIELD_RANGE, height, FIELD_TICKS, 'FIELD',
-                  '%d G' % (field or 0), field_ink, 'right', colour=colour)
+                  '%d G' % (field or 0), field_ink, side='right', colour=colour)
     return beside(face, left, right)
 
 

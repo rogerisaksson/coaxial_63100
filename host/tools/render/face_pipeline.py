@@ -145,7 +145,7 @@ def load_face_refs(ref_dir, views=None):
     return refs, mode
 
 
-def save_profile(path, name, tuning, hull_data, loops=None, holes=None, mode='panels', metrics=None, history=None):
+def save_profile(path, name, tuning, hull_data, loops=None, holes=None, mode='panels', *, metrics=None, history=None):
     """Save a portable face/head profile bundle `.json` reusable without modifying repo source tables."""
     packed = fhull.pack_tables_hex(hull_data['head_dr'], hull_data['neck_xz'],
                                    hull_data['panel_grids'], hull_data['front_outer_x'])
@@ -302,7 +302,7 @@ def _auto_align_cameras(refs, cam_deltas, lr, ht, grps):
     return {k: tuple(v) for k, v in out.items()}
 
 
-def _run_stage2(refs, base_grps, best, hull_j, loops_j, lr, ht, use_p, sc0, info0, hist, t0, max_r, pat, tol, jobs, budget):
+def _run_stage2(refs, base_grps, best, hull_j, loops_j, lr, ht, *, use_p, sc0, info0, hist, t0, max_r, pat, tol, jobs, budget):
     """Run incremental multi-core parametric convergence rounds until improvements stall."""
     if int(max_r) <= 0:
         return best, base_grps, sc0, info0
@@ -353,7 +353,7 @@ def _run_stage2(refs, base_grps, best, hull_j, loops_j, lr, ht, use_p, sc0, info
 
 
 def converge_face(ref_dir, out_dir, name=None, views=None, printer='bambu_p1s', max_rounds=12,
-                  patience=3, tol=1.5e-4, jobs=None, time_budget_s=600.0, export_print=True,
+                  patience=3, *, tol=1.5e-4, jobs=None, time_budget_s=600.0, export_print=True,
                   carve_rounds=4, bake=False, full_audit=False):
     """Run stall-terminating multi-view face/head convergence, save profile bundle and export FDM plates."""
     t_start, out_p = time.perf_counter(), pathlib.Path(out_dir)
@@ -407,8 +407,8 @@ def converge_face(ref_dir, out_dir, name=None, views=None, printer='bambu_p1s', 
 
     safe_best, safe_sc, safe_info = dict(best), best_sc, best_info
     best, base_grps, best_sc, best_info = _run_stage2(
-        refs, base_grps, best, hull_json, loops_json, lr, ht, use_panels,
-        best_sc, best_info, history, t_start, max_rounds, patience, tol, jobs, time_budget_s)
+        refs, base_grps, best, hull_json, loops_json, lr, ht, use_p=use_panels,
+        sc0=best_sc, info0=best_info, hist=history, t0=t_start, max_r=max_rounds, pat=patience, tol=tol, jobs=jobs, budget=time_budget_s)
     os.environ['FACE_TUNE_JSON'], os.environ['FACE_HULL_JSON'] = json.dumps(best), hull_json
     fl.STATIC_CACHE.clear()
     hull_ok = True
@@ -419,7 +419,7 @@ def converge_face(ref_dir, out_dir, name=None, views=None, printer='bambu_p1s', 
     metrics: dict[str, Any] = {**best_info, 'hull_clear': hull_ok, 'elapsed_s': round(time.perf_counter() - t_start, 2)}
     if full_audit:
         metrics['mesh_audit'], metrics['curvature'] = fa.mesh_and_seam_audit(), fi.curvature_fairness_audit()
-    prof_path = save_profile(out_p / f'{face_name}_profile.json', face_name, best, hull_data, loops, holes, mode, metrics, history)
+    prof_path = save_profile(out_p / f'{face_name}_profile.json', face_name, best, hull_data, loops, holes, mode, metrics=metrics, history=history)
 
     if bake:
         fp.bake_tuning_into_source(best)

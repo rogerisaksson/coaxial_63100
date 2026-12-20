@@ -270,7 +270,7 @@ def craft_card(ways, kp, kd, drag, pitch, smooth_pole=0.0):
     lag = _cl.lag_of(kp, kd, smooth_pole)
 
     def giver(route, now):
-        return flown(route, track(ways), LAPS, 'lapped', math.inf, lag, swing_s, drag, pitch, 1.0)
+        return flown(route, track(ways), LAPS, 'lapped', math.inf, lag, swing_s, drag=drag, pitch=pitch, pull_share=1.0)
 
     giver.ways = ways
     return _card(giver)
@@ -286,7 +286,7 @@ def craft_setup(craft, ways, smooth_pole=0.0):
     return craft_sphere(craft), pitch, card, lambda have=None: craft_sphere(craft, have)
 
 
-def flown(route, line_, laps, word, most_m_s, lag=0.0, swing_s=-1.0, drag=-1.0, pitch=-1.0,
+def flown(route, line_, laps, word, most_m_s, lag=0.0, swing_s=-1.0, *, drag=-1.0, pitch=-1.0,
           pull_share=-1.0):
     """A row of the laid `line_` for now, by what `route['seen']` says (`aerokin.seen`) - where
     the frame is and goes, the law's spot and heading, the pull its rotors have, the pass's

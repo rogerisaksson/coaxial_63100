@@ -84,7 +84,7 @@ class Pool:
     before the relay runs, the others joining from the ledger's queue while it runs (`BATONS`)."""
 
     def __init__(self, target='linux', python=None, batons=None, arch=None, isa=None, cpu=None, suites=(),
-                 float_cpus=False):
+                 *, float_cpus=False):
         self.arch, self.isa, self.cpu = resolved(target, arch, isa, cpu)
         self.python, self.batons, self.suites, self.float_cpus = python, batons, tuple(suites), float_cpus
         self.width, self.workdir, self.host = 1, '', {}
@@ -272,7 +272,7 @@ class Pool:
             native = linux_cross.version(lambda argv: c0.exec_run(argv), 'gcc')
             base = linux.built(self._info, self._laid[0], arch=next(iter(linux.ARCHS)))
             blob = linux_cross.built(self.client, base, native, self._laid[3], self.workdir, self.env,
-                                     c0.attrs.get('HostConfig', {}).get('CpusetCpus'), mods, say)
+                                     c0.attrs.get('HostConfig', {}).get('CpusetCpus'), mods=mods, say=say)
             if blob is not None:
                 c0.put_archive(self.workdir, blob)
             return blob is not None

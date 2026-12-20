@@ -136,7 +136,7 @@ def box_i64(arr, rad: int):
 
 
 def disparity(left, right, d_count: int, census_xy: tuple[int, int], quantum: int,
-              window: int, p1: float, p2: float, texture: float, unique: float, grey_fn,
+              window: int, p1: float, *, p2: float, texture: float, unique: float, grey_fn,
               edge_px: float = 1.0):
     """Compute `(disp, kept)` matching `stereo.cpu_disparity` bit-for-bit, or `None` without C."""
     lib = _lib()
@@ -193,7 +193,7 @@ def disparity(left, right, d_count: int, census_xy: tuple[int, int], quantum: in
     return disp, kept
 
 
-def voxel_add(chart, xyz, rgb, eye, ox: float, floor_m: float, oz: float, ceil_m: float,
+def voxel_add(chart, xyz, rgb, eye, ox: float, floor_m: float, oz: float, *, ceil_m: float,
               near_m: float, far_m: float, hits_min: int, told_min: int, step_vox: float = 0.8):
     """Update `chart` (`voxels.Map`) in C matching `Map.add` bit-for-bit, or `None` without C."""
     lib = _lib()

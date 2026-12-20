@@ -37,7 +37,7 @@ class Fist(Regime):
     first = 'plant'
 
     def __init__(self, plant_sh=5.0, push_sh=-30.0, elbow_in=15.0, elbow_out=0.0, rate=60.0, feet=40.0, mark=None,
-                 most=4, press=160.0, lean_hip=-105.0, sit_hip=-90.0, **params):
+                 *, most=4, press=160.0, lean_hip=-105.0, sit_hip=-90.0, **params):
         super().__init__(plant_sh=plant_sh, push_sh=push_sh, elbow_in=elbow_in, elbow_out=elbow_out, rate=rate,
                          feet=feet, mark=mark, most=most, press=press, lean_hip=lean_hip, sit_hip=sit_hip, **params)
         self.strokes = 0

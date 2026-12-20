@@ -297,7 +297,7 @@ def step(b, s, ask, regime, stopped=False, compliant='sensed'):
     slide = (sign * (hx / nh), 0.0, sign * (hz / nh)) if vx != 0.0 and nh > 0.0 else (0.0, 0.0, 0.0)
     felt = [math.sqrt(f[3 * i] * f[3 * i] + f[3 * i + 1] * f[3 * i + 1] + f[3 * i + 2] * f[3 * i + 2]) for i in range(k)]
     free = ask.get('free', (False, False))
-    width, S, mu, bears, sled, mode, st = chain_qp.unknowns(patch, body, felt, Q, slide, free, regime, Jv)
+    width, S, mu, bears, sled, mode, st = chain_qp.unknowns(patch, body, felt, Q, slide, free, regime, Jv=Jv)
     keys = chain_qp.keyed(patch, body)
     loose = [chain_qp.freed(int(patch[i]), int(body[i]), free) for i in range(k)]
     let = [not loose[i] and keys[i] in b.chain_let for i in range(k)]
@@ -306,16 +306,16 @@ def step(b, s, ask, regime, stopped=False, compliant='sensed'):
     # robot's pelvis back at 1.1 m/s^2 where the seat's friction held it (20 N on a thigh), its trunk drifting
     told = slide[0] != 0.0 or slide[2] != 0.0
     stick = [holds[i] and bears[i] and (not sled[i] or not told) for i in range(k)]
-    maps = chain_qp.affine(Minv, Mpg, rhs0, held, Jp, Jg, dJv, Q, S, np.ascontiguousarray(R[:, P]),
-                           np.ascontiguousarray(R[:, given]), r, np.ascontiguousarray(M[np.ix_(A, np.concatenate([P, given]))]),
-                           h[A], np.ascontiguousarray(J[:, A]), nd)
+    maps = chain_qp.affine(Minv, Mpg, rhs0, held, Jp, Jg, dJv, Q=Q, S=S, RP=np.ascontiguousarray(R[:, P]),
+                           RG=np.ascontiguousarray(R[:, given]), r=r, M_A=np.ascontiguousarray(M[np.ix_(A, np.concatenate([P, given]))]),
+                           h_A=h[A], J_A=np.ascontiguousarray(J[:, A]), nd=nd)
     maps = leaned(maps, Q, S, ask, float(M[0, 0]), nd)
     gives = gives_of(b, contacts, regime, compliant, ask.get('_tc'))
     limit, lo, hi = box(b, ask)
-    H1, g1, G1, Aq, bq = chain_qp.level1(maps, S, width, mu, holds, stick, mode, st, np.zeros(k) if gives is None else gives, Jv,
-                                         f, Q, regime, (lo, hi), stop_rows(b, s, nd) if stopped else None, float(M[0, 0]))
+    H1, g1, G1, Aq, bq = chain_qp.level1(maps, S, width, mu, holds, stick, mode, st=st, gives=np.zeros(k) if gives is None else gives, Jv=Jv,
+                                         f=f, Q=Q, regime=regime, bounds=(lo, hi), stops=stop_rows(b, s, nd) if stopped else None, mass=float(M[0, 0]))
     hands = [i for i in range(k) if holds[i] and bears[i] and CARPAL <= int(patch[i]) < LET]
-    u, b.chain_warm, met = chain_qp.solved(H1, g1, G1, Aq, bq, maps, S, Jg, hands, want, regime, b.chain_warm)
+    u, b.chain_warm, met = chain_qp.solved(H1, g1, G1, Aq, bq, maps, S, Jg=Jg, hands=hands, want=want, regime=regime, warm=b.chain_warm)
     x, foreseen, z, tau1, residual, al = chain_qp.answer(u, maps, S, Q, nd)
     b.chain_let = chain_qp.letting(keys, holds, let, b.chain_warm[0], chain_qp.zrows(holds, width, mode), al)
     qdd = np.zeros(n)

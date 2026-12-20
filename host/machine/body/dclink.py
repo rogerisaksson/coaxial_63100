@@ -152,7 +152,7 @@ def _tree_backward(link, i_mot, i_sink, zero, dt, inv_dt):
     return g_bus, j_bus, dj_bus, (gb_a, gd_a, gi_a, ji_a, al_a, gu_a, ju_a, dju_a)
 
 
-def _tree_forward(link, v_new, coeffs, i_sink, s2, zero, dt, inv_dt):
+def _tree_forward(link, v_new, coeffs, i_sink, s2, zero, dt, *, inv_dt):
     """Forward voltage/current back-substitution from central hub to every board's internal RC bank,
     distributing active d-axis bleed (`s2 * i_sink`) locally onto each board."""
     import numpy as np
@@ -266,7 +266,7 @@ def step(link, tau, qvel, vadr, dt):
     link['v_rc1'][()], link['v_rc2'][()], link['v_hyst'][()] = v_rc1_new, v_rc2_new, v_hyst_new
     link['temp_c'][()], link['r_eff'][()] = temp_new, r_next
     share = np.clip((v_new - ONSET_V) / (CLAMP_V - ONSET_V), 0.0, 1.0)
-    _tree_forward(link, v_new, coeffs, i_sink, share * share, zero, dt, inv_dt)
+    _tree_forward(link, v_new, coeffs, i_sink, share * share, zero, dt, inv_dt=inv_dt)
     np.multiply(spare, share, out=link['id'])
     bleed = link['ohm'] @ (link['id'] * link['id'])
     np.maximum(link['peak'], v_new, out=link['peak'])

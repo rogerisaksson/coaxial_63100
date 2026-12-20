@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
-"""The robot's law's parts ported to C by hand beside their python (`tools.cores.surety`, `touch`, `twist`,
-`wait`, `brace`): each at every pass of its law over PASSES of its walk, on copies of the
+"""The robot's law's parts ported to C by hand beside their python.
+
+`tools.cores.surety`, `touch`, `twist`, `wait`, `brace`: each at every pass of its law over PASSES of its walk, on copies of the
 robot's arrays, bit for bit - its surety field, its touch's filter, its twist's step,
 the robot's table's waits, its surety's brace on the solve - and each step's time beside its python's;
 the robot's table's wait while a move plays on its bed's rise as said; its way out of a bed on
@@ -36,7 +37,7 @@ def test_the_robots_surety_in_c_as_it_walks(report, c):
 
     def beside(prev, dt, ct, t):
         t0 = time.perf_counter()
-        want, want_vec = surety.field(g['sense'], g['y'], g['fr'], g['a'], g['st'], g['out'], prev, dt, ct, t)
+        want, want_vec = surety.field(g['sense'], g['y'], g['fr'], g['a'], g['st'], g['out'], prev, dt=dt, ct=ct, t=t)
         t1 = time.perf_counter()
         cur, vec = real(prev, dt, ct, t)
         spent[0].append(time.perf_counter() - t1)
@@ -121,8 +122,8 @@ def test_the_robots_twist_in_c_as_it_walks(report, c):
         copies = [g[name].copy() for name in ('fr', 'st', 'out', 'posture', 'twisted', 'words')]
         t0 = time.perf_counter()
         fr, st, out, posture, state, words = copies
-        se2.twisted(g['sense'], vel, g['y'], fr, g['a'], st, out, posture, held, prior, state, words, dt, g['waist_idx'],
-                    g['head_idx'])
+        se2.twisted(g['sense'], vel, g['y'], fr, g['a'], st, out, posture=posture, held=held, prior=prior, state=state, words=words, dt=dt, waist=g['waist_idx'],
+                    head=g['head_idx'])
         t1 = time.perf_counter()
         real(dt, vel, held, prior)
         spent[0].append(time.perf_counter() - t1)

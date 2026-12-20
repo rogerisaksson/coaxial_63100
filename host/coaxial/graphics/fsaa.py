@@ -12,7 +12,7 @@ ROOKS_16 = tuple(
 ROOK_W_16 = tuple(math.exp(-2.0 * (ox * ox + oy * oy)) for ox, oy in ROOKS_16)
 
 
-def raster_mesh_py(positions, normals, uv, materials, index, m, cam, centre, fsaa=True):
+def raster_mesh_py(positions, normals, uv, materials, index, m, cam, *, centre, fsaa=True):
     """Pure-NumPy 16-rooks Gaussian FSAA indexed triangle rasterizer matching `rs_lit_mesh_fsaa`."""
     np = const()[0]
     height, width = int(cam['height']), int(cam['width'])
@@ -106,8 +106,8 @@ def raster_mesh(positions, normals, uv, materials, index, m, cam, centre, reach=
                 if fsaa else card.raster(positions, normals, uv, materials, index, m, cam, centre,
                                          reach, fsaa=False, clock=clock, blurred=blurred))
     from tools.cores import raster_draw
-    got = raster_draw.lit_mesh_fsaa(positions, normals, uv, materials, index, m, cam, centre,
-                                    UNDER, LAYER_M, fsaa)
+    got = raster_draw.lit_mesh_fsaa(positions, normals, uv, materials, index, m, cam, centre=centre,
+                                    under_flag=UNDER, layer_m=LAYER_M, fsaa=fsaa)
     if got is not None:
         return got
-    return raster_mesh_py(positions, normals, uv, materials, index, m, cam, centre, fsaa)
+    return raster_mesh_py(positions, normals, uv, materials, index, m, cam, centre=centre, fsaa=fsaa)

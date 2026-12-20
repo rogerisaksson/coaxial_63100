@@ -200,9 +200,9 @@ def compiled(machine=ROBOT, width=None):
             z = np.zeros
             frames = (z((1, nb, 3)), z((1, nb, 3, 3)), z((1, nh, 3)), z((1, nh, 3)))
             regressor.in_c(lay, w['body'], z((1, m.nq)), z((1, m.nv)), z((1, m.nv)), z((1, 3)), z((1, nd)),
-                           frames, wait=True)
+                           frames=frames, wait=True)
             regressor.in_c(lay, w['body'], z((1, m.nq)), z((1, m.nv)), z((1, m.nv)), z((1, 3)), None,
-                           frames, wait=True)
+                           frames=frames, wait=True)
     finally:
         r.close()
     got, numpy, under = bodied.met(since)

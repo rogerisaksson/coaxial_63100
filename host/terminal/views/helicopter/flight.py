@@ -56,11 +56,11 @@ def shell(flight, rotors, craft=helicopter):
     return have, flat or have < aerokin.LEAST * craft.GRAVITY, not flat and hold >= pull.I_MAX
 
 
-def passed(rotors, sky, route, law, flight, clock, dt, craft=helicopter):
+def passed(rotors, sky, route, law, flight, clock, dt, *, craft=helicopter):
     """Advance the flight by `dt` s from `clock` in steps of `STEP_S`, yielding `(clock, frame)`
     after each step."""
     return qflight.passed(rotors, sky, route, law, flight, clock, dt,
-                          lambda r, s, rt, l, f, cl, d: step(r, s, rt, l, f, cl, d, craft))
+                          step_fn=lambda r, s, rt, l, f, cl, d: step(r, s, rt, l, f, cl, d, craft))
 
 
 def step(rotors, sky, route, law, flight, clock, dt, craft=helicopter):
@@ -98,7 +98,7 @@ def step(rotors, sky, route, law, flight, clock, dt, craft=helicopter):
             flying.start_step(rotors, sky, flight, dt, craft)
         else:
             # started, a rotor idles its spool out: the law's row asks none there, and cut it to be started again
-            flown(rotors, sky, core, law, row, flight, dt, craft, craft.IDLE_RAD_S * float(name == 'spool'))
+            flown(rotors, sky, core, law, row, flight, dt, craft=craft, least=craft.IDLE_RAD_S * float(name == 'spool'))
     else:
         name = CRASHED
         wreck['for'] += dt
@@ -145,7 +145,7 @@ def throttled(rotor, speed):
         spun(rotor)
 
 
-def flown(rotors, sky, core, law, row, flight, dt, craft=helicopter, least=0.0):
+def flown(rotors, sky, core, law, row, flight, dt, *, craft=helicopter, least=0.0):
     """Step the two 63100 drives, the 3D controller (`core.step`), and the MuJoCo airframe
     (`sky.step`) across `dt` s in substeps of `TICK_S`."""
     cells, air = flight['cells'], flight.get('air')

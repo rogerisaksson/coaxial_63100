@@ -137,7 +137,7 @@ def solve(H0, g0, held, bears, lo, hi, geo, stride):
             break
     if strides > 0.0 and (pinned.any() or band):
         return at + strides * (taken(solved(Hr, gr, np.ones(nu)), kinetic, up, frames, stance, edges, (lo, hi),
-                                      grounded, mu) - at), first
+                                      grounded=grounded, mu=mu) - at), first
     return at, first
 
 

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""The pose's step under friction in C (se3/) through ctypes: its twin, its spring, its cone, what a twist leaves.
+"""The pose's step under friction in C (se3/): its twin, its spring, its cone, what a twist leaves.
 
 Each bearing point a bristle from its anchor in the ground. Every number of a step and of the anchors' return the
 numpy twin's bits, in double and in float, on every target this processor runs, the anchors taken in the step's
@@ -75,7 +75,7 @@ def test_the_c_is_its_twin(report):
                 w = np.where(np.arange(n) % 2, 0.0, -w)
             spun, sped = ((rng.normal(0.0, 0.5, (3, 3)), rng.normal(0.0, 0.05, 3)) if name == 'under way'
                           else (None, None))
-            rub = se3.friction(stiff, REST, SLIDE, FADE, drag, spun, sped, single)
+            rub = se3.friction(stiff, REST, SLIDE, FADE, drag, spun, sped, single=single)
             planes, config = se3.laid(p, g, w, single), se3.cfg(single)
             for _ in range(6):
                 given = planes.reshape(se3.PLANES, -1)[:se3.GIVEN].copy()

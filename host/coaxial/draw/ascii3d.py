@@ -152,7 +152,7 @@ def fit(verts, matrix, cols, rows, step=FIT_STEP, zoom=1.0):
 
 
 def setup(model, matrix, width, height, distance, zoom, supersample,
-           aspect, centre):
+           *, aspect, centre):
     """Everything render() settles before it starts filling pixels."""
     cols, rows, cell_rows = grid(width, height, supersample, aspect)
 
@@ -199,12 +199,12 @@ def _project(positions, matrix, distance, scale, cx, cy):
     return sx, sy, ooz, vx, vy, vz
 
 
-def rasterise(model, matrix, distance, scale, cx, cy, cols, top, bottom,
+def rasterise(model, matrix, distance, scale, cx, cy, cols, *, top, bottom,
               lamp, cull=CULLING, tints=None, who=None):
     """(depth, value) for framebuffer rows `top` up to `bottom`."""
     from tools.cores import raster_draw
-    got = raster_draw.ascii3d_raster(model, matrix, distance, scale, cx, cy, cols, top, bottom,
-                                     lamp, cull, tints=tints, who=who)
+    got = raster_draw.ascii3d_raster(model, matrix, distance, scale, cx, cy, cols, top=top, bottom=bottom,
+                                     lamp=lamp, cull=cull, tints=tints, who=who)
     if got is not None:
         return got[0], got[1]
     positions, indices, normals = model
@@ -300,13 +300,13 @@ def rasterise(model, matrix, distance, scale, cx, cy, cols, top, bottom,
             continue
         _fill(depth, value, who, wear, lit,
               (x0, y0, x1, y1, x2, y2, oa, ob, og), area,
-              first, last, left, right, top, cols)
+              first=first, last=last, left=left, right=right, top=top, cols=cols)
 
     return depth, value
 
 
 def _fill(depth, value, who, wear, lit, tri, area,
-          first, last, left, right, top, cols):
+          *, first, last, left, right, top, cols):
     """One non-tiny triangle into the band's buffers."""
     x0, y0, x1, y1, x2, y2, oa, ob, og = tri
     inv = 1.0 / area
@@ -339,29 +339,29 @@ def _fill(depth, value, who, wear, lit, tri, area,
 
 
 def render(model, matrix, width, height, distance=None, ramp=CHARACTERS,
-           invert=True, supersample=SUPERSAMPLE, zoom=1.0, centre=None,
+           invert=True, *, supersample=SUPERSAMPLE, zoom=1.0, centre=None,
            light=None, aspect=CELL_ASPECT, cull=CULLING, ink=None,
            tints=None, ink_colour=None, shades=None, wire=False):
     """`model` under `matrix`, as `height` lines of `width` characters."""
     cols, rows, cell_rows, distance, scale, cx, cy = setup(
-        model, matrix, width, height, distance, zoom, supersample, aspect,
-        centre)
+        model, matrix, width, height, distance, zoom, supersample, aspect=aspect,
+        centre=centre)
     lamp = light if light else light_position()
     from tools.cores import raster_draw
-    ras = raster_draw.ascii3d_raster(model, matrix, distance, scale, cx, cy, cols, 0, rows,
-                                     lamp, cull, tints=tints, who=True if tints is not None else None)
+    ras = raster_draw.ascii3d_raster(model, matrix, distance, scale, cx, cy, cols, top=0, bottom=rows,
+                                     lamp=lamp, cull=cull, tints=tints, who=True if tints is not None else None)
     if ras is not None:
         res = raster_draw.ascii3d_resolve(ras[0], ras[1], width, height, cols, cell_rows,
-                                          supersample, ramp, invert, ink=ink, who=ras[2],
+                                          supersample, ramp=ramp, invert=invert, ink=ink, who=ras[2],
                                           ink_colour=ink_colour, shades=shades, wire=wire)
         if res is not None:
             return res
 
     who = [0] * (rows * cols) if tints is not None else None
     depth, value = rasterise(model, matrix, distance, scale, cx, cy, cols,
-                             0, rows, lamp, cull, tints=tints, who=who)
+                             top=0, bottom=rows, lamp=lamp, cull=cull, tints=tints, who=who)
     return resolve(depth, value, width, height, cols, cell_rows,
-                    supersample, ramp, invert, ink=ink, who=who,
+                    supersample, ramp=ramp, invert=invert, ink=ink, who=who,
                     ink_colour=ink_colour, shades=shades, wire=wire)
 
 
@@ -379,12 +379,12 @@ WIRE_STEP = 0.018
 
 
 def resolve(depth, value, width, height, cols, cell_rows, supersample,
-             ramp, invert, ink=None, who=None, ink_colour=None,
+             *, ramp, invert, ink=None, who=None, ink_colour=None,
              shades=None, wire=False):
     """The framebuffer down to characters, averaging each cell."""
     from tools.cores import raster_draw
     res = raster_draw.ascii3d_resolve(depth, value, width, height, cols, cell_rows, supersample,
-                                      ramp, invert, ink=ink, who=who, ink_colour=ink_colour,
+                                      ramp=ramp, invert=invert, ink=ink, who=who, ink_colour=ink_colour,
                                       shades=shades, wire=wire)
     if res is not None:
         return res
@@ -441,8 +441,8 @@ def resolve(depth, value, width, height, cols, cell_rows, supersample,
                 cells_out.append((background, None))
             elif wire:
                 cells_out.append(_wire_cell(near, paintbox, shades,
-                                            ink_colour, at, c, r, width,
-                                            height, z_lo, z_hi))
+                                            ink_colour, at, c, r, width=width,
+                                            height=height, z_lo=z_lo, z_hi=z_hi))
             elif ink is not None and _inked(near, band, at, c, r,
                                             width, height):
                 cells_out.append((ink, ink_colour))
@@ -461,7 +461,7 @@ def resolve(depth, value, width, height, cols, cell_rows, supersample,
     return '\n'.join(lines)
 
 
-def _wire_cell(near, paintbox, shades, ink_colour, at, c, r, width, height,
+def _wire_cell(near, paintbox, shades, ink_colour, at, c, r, *, width, height,
                z_lo, z_hi):
     """THE VECTOR LOOK: interiors dark, edges only, each with the stroke of
     its own direction.
@@ -490,7 +490,7 @@ def _deepened(wear, shades, band_at, steps):
     return shades.get(wear, (wear,) * 3)[third]
 
 
-def _edge_sides(near, band, at, c, r, width, height, step=INK_STEP):
+def _edge_sides(near, band, at, c, r, width, height, *, step=INK_STEP):
     """(horizontal, vertical) edge triggers for the wire mode, or None."""
     here = near[at]
     mine = band[at] if band is not None else None

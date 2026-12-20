@@ -70,7 +70,7 @@ def tail_air_share_np(d_tail, v_tail=0.0, dt=0.0):
     return ease_np((d_tail - np.maximum(0.0, v_tail) * dt - AB_CFG['tail_guard_lo_m']) / AB_CFG['tail_guard_span_m'])
 
 
-def tail_cushion_np(d_tail, v_tail, d_wing, vy, r11, airborne, row_height, knife):
+def tail_cushion_np(d_tail, v_tail, d_wing, vy, r11, airborne, row_height, *, knife):
     """Branchless direct-thrust vertical relief (N) matching `aerobat.observer.tail_cushion`."""
     import numpy as np
     d_damp, w_lim = AB_CFG['tail_damp_m'], AB_CFG['wing_guard_m']
@@ -95,12 +95,12 @@ def tail_floor_np(speed_r, slide_r, wing_r):
     return base_floor * np.maximum(0.0, 1.0 - libm.hypot(speed_r, slide_r) / AB_CFG['fast_speed_m_s'])
 
 
-def yawed_np(c0, s0, airborne, wingborne, inp, vel, at, h):
+def yawed_np(c0, s0, airborne, wingborne, inp, vel, at, *, h):
     """Branchless heading-rate and runway-line target matching `aerobat.law.Core.yawed`."""
     import numpy as np
     fast = inp[P.I_SPEED] > AB_CFG['fast_speed_m_s']
     rate = np.where(airborne, inp[P.I_TURN] * DEG_TO_RAD, 0.0)
-    target = lined_np(RUNWAY_RAD, RW_C, RW_S, c0, s0, fast, vel, at, h, ROTATE_M_S)
+    target = lined_np(RUNWAY_RAD, RW_C, RW_S, c0, s0, fast, vel, at=at, h=h, rotate=ROTATE_M_S)
     low = (inp[P.I_LINED]
            * np.maximum(np.where(airborne, 1.0, 0.0), ease_np((h - AB_CFG['lined_h_m']) / AB_CFG['lined_h_span_m']))
            * ease_np((_LINED1 - inp[P.I_HEIGHT]) / _LINED_SPAN)
@@ -199,7 +199,7 @@ def spin_margin_np(mem, inp, gust_val, gust_s, spin_s, stopped):
     return np.where(hold, tr_val, raw), tr_out, has_out
 
 
-def flare_step_np(inp, turn, vel, at, h, v, wind, c, s, yaw, rate, landed):
+def flare_step_np(inp, turn, vel, at, h, v, wind, *, c, s, yaw, rate, landed):
     """Runway-aligned flare attitude, thrust and touchdown flag matching `aerobat.observer.flare_step`."""
     import numpy as np
     v_fwd = s * vel[0] + c * vel[2]
@@ -208,12 +208,12 @@ def flare_step_np(inp, turn, vel, at, h, v, wind, c, s, yaw, rate, landed):
     lat_err = way_fl * (RW_C * (vel[0] + kp_lat * at[0]) - RW_S * (vel[2] + kp_lat * at[2]))
     w_ac = way_fl * (RW_C * wind[0] - RW_S * wind[2])
     r_fl, w_fl, f_fl = flare_np(WING, v_fwd - s * wind[0] - c * wind[2], h, v, yaw, rate, turn[1, 1],
-                                lat_err, w_ac, np.where(landed, 1.0, 0.0))
+                                lat_err=lat_err, w_ac=w_ac, landed=np.where(landed, 1.0, 0.0))
     fl_grd = (h <= AB_CFG['ground_h_m']) & (np.abs(v_fwd) <= AB_CFG['ground_v_m_s']) & (inp[P.I_HEIGHT] <= AB_CFG['ground_row_m'])
     return r_fl, w_fl, f_fl, fl_grd
 
 
-def observe_np(mem, turn, spin, vel, h, lift_in, sp0, pctrl, dt):
+def observe_np(mem, turn, spin, vel, h, lift_in, sp0, *, pctrl, dt):
     """Branchless aerobat observer matching `aerobat.observer.observe`."""
     import numpy as np
     obs_on = (h > SO3['obs_h_m']) & (mem[P.M_BEGUN] > 0.5)
@@ -252,8 +252,8 @@ def observe_np(mem, turn, spin, vel, h, lift_in, sp0, pctrl, dt):
     fin_k = np.where(along0 > _FIN_ALONG, WING.arm * WING.fin * WING.q * along0 / INERTIA[2], 0.0)
     wind_a, push_a, spin_a, turn_a = observe_wind_spin_np(
         mem[P.M_WIND:P.M_WIND + 3], push_a0, mem[P.M_SPIN:P.M_SPIN + 3], mem[P.M_TURN:P.M_TURN + 3],
-        u0, fast0, alpha0, gamma0, up, spin, tau0, np.array(INERTIA, dtype=float), dt,
-        0.0, span, wj0, _AERO_OBS_P, fin_k, _FIN_GAIN, _FIN_REG)
+        u0, fast0, alpha0, gamma=gamma0, up=up, spin=spin, tau=tau0, inertia=np.array(INERTIA, dtype=float), dt=dt,
+        side=0.0, span=span, wing_j=wj0, obs_p=_AERO_OBS_P, fin_k=fin_k, fin_gain=_FIN_GAIN, fin_reg=_FIN_REG)
     d_tail, v_tail, _d_wing = tail_kinematics_np(h, turn, vel, spin)
     tail_air, held = tail_air_share_np(np.minimum(d_tail, gear_clear_np(h, turn)), v_tail, dt), nose_held_np(spin)
     wind_a = mem[P.M_WIND:P.M_WIND + 3] + held * (wind_a - mem[P.M_WIND:P.M_WIND + 3])
@@ -276,7 +276,7 @@ def blend_mppi(core, law, row, state, dt, ans, ov):
     r_des = ((ov[14], ov[15], ov[16]), (ov[17], ov[18], ov[19]), (ov[20], ov[21], ov[22]))
     w_p_cur, q_s = ov[P.O_WCUR], ov[P.O_QS]
     raw_u = (ov[26], ov[27], ov[28], ov[29])
-    _pitch, elev, ail, rud = controls = se3mpc.blended(core, law, row, state, r_des, (w_p_cur,), dt, raw_u)
+    _pitch, elev, ail, rud = controls = se3mpc.blended(core, law, row, state, r_des, (w_p_cur,), dt, law_u=raw_u)
     if core.landed:
         vel = state['vel']
         across = libm.hypot(float(vel[0]) - core.wind[0], float(vel[2]) - core.wind[2])

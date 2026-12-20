@@ -101,7 +101,7 @@ def faded(ratio):
     return FADE[max(0, min(len(FADE) - 1, int((len(FADE) - 1) * math.log(ratio) / math.log(scene.ZOOM))))]
 
 
-def detailed(mirror, cells, lanes, runs, slots, spots, wide, rows):
+def detailed(mirror, cells, lanes, runs, slots, spots, wide, *, rows):
     """{(lane, way): (the level written, its cells)} - way None for both, else 0 a to b, 1 back -: into `cells`
     (mirror.laid's) on a drawing `wide` columns by `rows`, each lane's - `lanes` [(lane, what it carries)] -
     richest writing that fits (`_levels`), centred in its run (`runs`, schematic.laid) a blank either side - a

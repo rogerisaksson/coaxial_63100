@@ -39,7 +39,7 @@ COMMIT_GB, WALL_X = 1.8, 45.0
 RISE_S, RISE_N, RISE_SURE = 30.0, 250.0, 0.85
 
 
-def walked_up(label, hd0, walk_s, verb, goal_phase, sc, said=None, each=None):
+def walked_up(label, hd0, walk_s, verb, goal_phase, sc, said=None, *, each=None):
     """(the robot's session, the page's state, whether F's first offer was the verb's and shown, the prompt
     shown, the prompt asked, the most a prop bore of it) of its walked toward `label` and F said; `said(doing,
     t)` told each change of what it does, `each(s)` called after each pass."""
@@ -159,7 +159,7 @@ def judged(label, hd0, walk_s, rise=False, each=None):
     case = next(c for c in OFFERED if c[0] == label)
     phases = []
     s, st, shown, prompt, _asked, prop = walked_up(label, hd0, walk_s, case[3], case[4], scanner.VisionScanner(),
-                                                   lambda d, t: phases.append([d, round(t, 2)]), each)
+                                                   lambda d, t: phases.append([d, round(t, 2)]), each=each)
     met, detail = bool(reached(label, case[4], s, shown, prop)), described(label, s, prompt, prop)
     if rise and label == 'bed' and met:
         met, more = rose(s, st, lambda d, t: phases.append([d, round(t, 2)]))

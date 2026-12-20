@@ -24,7 +24,7 @@ S = gait.table('surety')
 _WIDE = np.array([S['wide_along_m'], S['wide_across_m']])
 
 
-def field(y_in, y, fr, a, st, out, prev, dt, ct, t):
+def field(y_in, y, fr, a, st, out, prev, *, dt, ct, t):
     """(the robot's surety `dt` s on from `prev`, in [0, 1]; (surety along, across, its direction's two,
     its probe)) of the robot's edge's array `y_in`, modal's `y`, `fr` and `a`, its latent `st` and its
     `out` alone at the robot's time `t` - `ct` its tilt, deg, where given (nan: its IMU's):

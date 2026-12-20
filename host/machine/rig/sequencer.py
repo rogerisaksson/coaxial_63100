@@ -277,7 +277,7 @@ class Sequencer:
     """init rows, the main rows with their jumps `cycles` times, cleanup rows - always."""
 
     def __init__(self, rows, limits=None, cycles=1, limit=None, max_steps=100000, init=None,
-                 cleanup=None, ranges=None, alarms=None):
+                 cleanup=None, *, ranges=None, alarms=None):
         steps = [r if isinstance(r, Step) else Step.of(r, i) for i, r in enumerate(rows)]
         self.groups = {g: [s for s in steps if s.group == g] for g in GROUPS}
         self.steps = self.groups['main']

@@ -362,9 +362,9 @@ def test_clothoid_slicing_cascade_and_gaze_choreography(report, _c=None):
     er_p = {'rest': (mid[0] + v_lat / om, mid[1]), 'lat_tol': 0.14, 'nx': 0.0, 'nz': 1.0, 'tx': 1.0, 'tz': 0.0}
     v_save = g['y'][modal.VCOM].copy()
     g['y'][modal.VCOM][:] = (v_lat, 0.0, 0.0)
-    ok_tau = errand.placed(g, er_p, gx, gz, modal, poise, se2, dock)
+    ok_tau = errand.placed(g, er_p, gx, gz, modal, poise, se2, dock=dock)
     g['y'][modal.VCOM][:] = (-v_lat, 0.0, 0.0)
-    no_tau = errand.placed(g, er_p, gx, gz, modal, poise, se2, dock)
+    no_tau = errand.placed(g, er_p, gx, gz, modal, poise, se2, dock=dock)
     g['y'][modal.VCOM][:] = v_save
     g['_errand'] = {'phase': 'walk', 'slot': 99}
     g['things'] = [('table', (0.45, 0.55, 1.1), (0.3, 0.35, 0.3), ident, 7, 1.0, 0.0)]

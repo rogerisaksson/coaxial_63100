@@ -83,7 +83,7 @@ def rate():
 
 
 def paced(world, commands, states, shown=None, lead_s=LEAD_S, realtime=True, say_s=0.0,
-          rest_s=0.0, slice_s=SLICE_S):
+          *, rest_s=0.0, slice_s=SLICE_S):
     """`world` stepped until a None command: paced to the clock (`realtime`, or flat out a slice
     at a time without it), no further than `lead_s` past `shown` (a shared double) given one;
     each command applied before the passes after it; said on `states` first, every `say_s` of

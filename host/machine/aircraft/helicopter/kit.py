@@ -99,7 +99,7 @@ def course_rate(heading, row):
     return rate
 
 
-def observe_wind_spin(core, u, fast, alpha, gamma, up, spin, tau, inertia, dt, side=0.0, span=(0.0, 0.0, 0.0),
+def observe_wind_spin(core, u, fast, alpha, gamma, up, spin, *, tau, inertia, dt, side=0.0, span=(0.0, 0.0, 0.0),
                        wing=None, obs_p=None, fin_k=0.0, fin_gain=0.0, fin_reg=0.0):
     params = _OBS_P if obs_p is None else obs_p
     min_air, wo_wind, wind_reg, wo_turn = params[0], params[1], params[2], params[3]
@@ -139,7 +139,7 @@ def observe_wind_spin(core, u, fast, alpha, gamma, up, spin, tau, inertia, dt, s
         core.push_hat[b] -= m[b][0] * dw0 + m[b][2] * dw2
 
 
-def stunt_step(core, flips, rolls, nose_val, osc_amp, osc_hz, turn, yaw, rate, acc_des, dt, through=-1.0,
+def stunt_step(core, flips, rolls, nose_val, osc_amp, osc_hz, turn, *, yaw, rate, acc_des, dt, through=-1.0,
                 kappa=1.0):
     core.r_prev, core.up_filt, core.w_ff = None, None, (0.0, 0.0, 0.0)
     pace = aerobatics.paced(through)                      # the figure's turns at rest at both ends
@@ -248,7 +248,7 @@ def sensed_error(er, sense):
     return er, (0.0 if ang < 0.5 * math.pi else sense)
 
 
-def so3_torques(core, turn, r_des, w_ff, spin, inertia, kp, kd, a_ff=(0.0, 0.0, 0.0), er=None):
+def so3_torques(core, turn, r_des, w_ff, spin, inertia, kp, *, kd, a_ff=(0.0, 0.0, 0.0), er=None):
     er = so3_error(turn, r_des) if er is None else er
     ew = (w_ff[0] - spin[0], w_ff[1] - spin[1], w_ff[2] - spin[2])
     return (inertia[0] * (kp[0] * er[0] + kd[0] * ew[0] + a_ff[0] - core.turn_hat[0]) + (inertia[2] - inertia[1]) * spin[1] * spin[2],
@@ -273,7 +273,7 @@ def dive_vertical(ay_raw, a_horiz, light_val, falling, gravity):
     return ay_des, ay_use
 
 
-def gov_speed(gov, boost, stunt, inv, rate, rate_thr, along, f_des, weight, gravity):
+def gov_speed(gov, boost, stunt, inv, rate, rate_thr, along, *, f_des, weight, gravity):
     """Governor speed target: full `gov * boost` in stunts or high thrust load (horizontal
     cornering or vertical climb/dive thrust), ramped smoothly to prevent low-altitude chatter."""
     if stunt or inv >= 0.5 or abs(rate) > rate_thr:

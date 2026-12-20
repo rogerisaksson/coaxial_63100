@@ -87,7 +87,7 @@ def _orni_mjcf(or_, mat):
     }
 
 
-def _control_and_traj_blocks(crafts, inv, ar, hover, amb, aero_blk, body_blk, pull_cfg, ctl, env, lib):
+def _control_and_traj_blocks(crafts, inv, ar, hover, amb, aero_blk, body_blk, *, pull_cfg, ctl, env, lib):
     step_s, vf = _step_s(inv), mechatronics.v_frac(inv)
     he, or_, ae = crafts['helicopter'], crafts['ornithopter'], crafts['aerobat']
     w_hover, spin_s = hover
@@ -199,7 +199,7 @@ def _control_and_traj_blocks(crafts, inv, ar, hover, amb, aero_blk, body_blk, pu
     }
 
 
-def _runtime_configs(env, crafts, mat, lib, inv, ar, aero_blk, pull_cfg, quad_imp, ctl, g):
+def _runtime_configs(env, crafts, mat, lib, inv, ar, aero_blk, *, pull_cfg, quad_imp, ctl, g):
     sh = crafts['shared']
     gm, qc, ae = sh['gimbal'], crafts['quadcopter'], crafts['aerobat']
     fp, ins, w = env['flight_pack'], env['instruments'], env['weather']
@@ -331,10 +331,10 @@ def build_aircraft(crafts=None):
     prop_j = polars.prop_inertia(crafts['quadcopter'], mat, lib)
     hover = _hover(crafts['quadcopter'], can_j, prop_j, rot_nm, aero_blk['quad_x_16x14'][1]['k_thrust'], g)
     pull_cfg = _pull_cfg(crafts['quadcopter'], mot, inv, env['flight_pack'], can_j, prop_j, hover[0])
-    ctrl_blk = _control_and_traj_blocks(crafts, inv, ar, hover, amb, aero_blk, body_blk, pull_cfg, ctl, env, lib)
+    ctrl_blk = _control_and_traj_blocks(crafts, inv, ar, hover, amb, aero_blk, body_blk, pull_cfg=pull_cfg, ctl=ctl, env=env, lib=lib)
     blocks = {**aero_blk, **body_blk, **ctrl_blk}
     return {'blocks': blocks, **_runtime_configs(
-        env, crafts, mat, lib, inv, ar, aero_blk, pull_cfg, ctrl_blk['quad_attitude_impedance'][1], ctl, g)}
+        env, crafts, mat, lib, inv, ar, aero_blk, pull_cfg=pull_cfg, quad_imp=ctrl_blk['quad_attitude_impedance'][1], ctl=ctl, g=g)}
 
 
 def compile_spec(spec: str | os.PathLike[str] | dict):

@@ -93,7 +93,7 @@ def nest(items, uses, weigh, first=-2):
             'by': {ids[s]: sorted(sets[s], key=lambda x: (-weigh(x), x)) for s in kept}}
 
 
-def grow(stem, node, nested, held, steps, every, turn, out):
+def grow(stem, node, nested, held, steps, every, turn, *, out):
     """Into `out` {kid: its bough}: `node`'s kids (`nested` {node: its kids}) out of its bough `stem` laid in
     steps(node), each holding held(kid) - the kid with kids of its own holding the most last, leading on, the
     rest round the stem (`sprout`, `every` all the root holds) -, each kid's own out of its bough so, down to the
@@ -105,7 +105,7 @@ def grow(stem, node, nested, held, steps, every, turn, out):
     out.update(sprout(stem, steps(node), [(k, held(k), steps(k), k == leader) for k in order], turn, every))
     for k in order:
         if nested.get(k):
-            grow(out[k], k, nested, held, steps, every, turn, out)
+            grow(out[k], k, nested, held, steps, every, turn, out=out)
 
 
 def pieces(grown):

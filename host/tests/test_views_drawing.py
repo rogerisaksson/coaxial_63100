@@ -58,7 +58,7 @@ def test_the_teeth_keep_their_length_and_a_shared_cell_goes_to_the_most(
 
     magnet = {cross_section.NORTH, cross_section.SOUTH}
     teeth = {cross_section.TOOTH_U, cross_section.TOOTH_V, cross_section.TOOTH_W}
-    seat = cross_section.Seat(46, 18, None, None, None, None, None, None, 2.0)
+    seat = cross_section.Seat(46, 18, None, None, None, None, None, leaders=None, aspect=2.0)
     report.check('the teeth reach their full fraction of the radius',
                  abs(seat.radii.tooth_out
                      - seat.radii.can * cross_section.F_TOOTH_OUT) < 1e-9,
@@ -90,7 +90,7 @@ def test_a_line_keeps_the_cell_it_shares_with_an_area(report):
     from coaxial.draw import cross_section
 
     magnet = {cross_section.NORTH, cross_section.SOUTH}
-    seat = cross_section.Seat(46, 18, None, None, None, None, None, None, 2.0)
+    seat = cross_section.Seat(46, 18, None, None, None, None, None, leaders=None, aspect=2.0)
     r = seat.radii
     yoke_worst, lost = 1.0, 0
     for aspect in (2.0, 2.3):
@@ -329,8 +329,8 @@ def test_c11_raster_cells_parity(report):
     leaders = np.zeros_like(depth_b, dtype=bool)
     leaders[4:12, 4:12] = True
     bc_c = c_raster.braille_cells(depth_b, rgb_b, fl_b, lit.noise64(), over, alone, leaders,
-                                  fl_ink, ld_ink, 48, 22)
-    bc_p = lit.braille_cells_py(depth_b, rgb_b, fl_b, over, alone, leaders, fl_ink, ld_ink, 48, 22)
+                                  floor_ink=fl_ink, leader_ink=ld_ink, width=48, height=22)
+    bc_p = lit.braille_cells_py(depth_b, rgb_b, fl_b, over, alone, leaders, fl_ink, leader_ink=ld_ink, width=48, height=22)
     ink_err = float(np.max(np.abs(bc_c[2] - bc_p[2]))) if bc_c is not None else math.inf
     report.check('C11 Braille cell fold matches _braille_cells_py',
                  bc_c is not None and np.array_equal(bc_c[0], bc_p[0])

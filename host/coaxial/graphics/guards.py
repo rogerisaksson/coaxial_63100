@@ -110,7 +110,7 @@ def _reach(corners, x, hard, behind=0.0, air=AIR_M, skirt=SKIRT):
     return at
 
 
-def _guard(at, x, top, foot, mid, half, kind, form=(POWER, 0.0, 0.0), clip=None):
+def _guard(at, x, top, foot, mid, half, kind, *, form=(POWER, 0.0, 0.0), clip=None):
     """(mesh, [a strut's foot on it]): a guard on the surface `at` (`_reach`'s) from the height
     `top` down to `foot`, `half` deg either side of `mid` about the axis - a slab, its outline
     `form`'s (`machine.body.guards.shape`: a box its corners round, tapered and slanted where
@@ -311,8 +311,8 @@ def laid(surfaces, runs=None, stands=None):
         air, sk = (AIR_M, 2) if (seg == 'torso' and SLIM < 1.0) else (AIR_M, SKIRT)
         plain = _reach(body, x, hard, air=air, skirt=sk)  # and, where a hoop stands behind a guard, room for it
         lifted = _reach(body, x, hard, HOOP_M[0] + CLIP_M, air=air, skirt=sk) if hoops(part) else plain
-        made[seg] = (x, part, lifted, [(_guard(plain if clip is None else lifted, x, top, foot, mid, half, kind, form,
-                                               clip), clip)
+        made[seg] = (x, part, lifted, [(_guard(plain if clip is None else lifted, x, top, foot, mid, half, kind, form=form,
+                                               clip=clip), clip)
                                        for top, foot, mid, half, kind, form in rows for clip in (held(part, top, foot, mid),)])
     out = []
     for seg, (x, part, lifted, guards) in made.items():

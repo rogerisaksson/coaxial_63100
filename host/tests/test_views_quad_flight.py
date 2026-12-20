@@ -7,8 +7,8 @@ from views_kit import Report
 
 
 def flown(seconds, until, things=(), dt=0.05):
-    """The page's card on four stand-in boards among `things`, a pass of `dt` s at a time
-    (flight.passed), `seconds` at the most or until `until(the flight's own)`: ([(the stage,
+    """The page's card on four stand-in boards among `things`, a pass of `dt` s at a time,
+    `seconds` at the most or until `until(the flight's own)`: ([(the stage,
     the clock, the share of the clamp's pull its rows have, the rotors' most amps, the frame's
     height)] a step, the flight's own)."""
     from coaxial import Coaxial63100
@@ -33,9 +33,8 @@ def flown(seconds, until, things=(), dt=0.05):
 
 
 def test_the_boards_air_is_the_rotors(report):
-    """A stand-in board armed and stepped as the page arms and steps it, its 63100 at a hover's
-    speed: the rpm its thermal network's air sees is the rotor's own, by the record's pole
-    pairs."""
+    """A stand-in board armed and stepped as the page does, its 63100 at a hover's speed: the
+    rpm its thermal network's air sees is the rotor's own."""
     from coaxial import Coaxial63100
     from machine.aircraft import flightpack, quad
     from machine.rig.modes import SIMULATED
@@ -402,7 +401,8 @@ def test_the_cockpit_reads_the_drives_power_and_the_speeds(report):
     pose = {'vel': (21.5, 2.4, 9.0), 'acc': (1.2, 0.0, 0.4)}
     head = ((0.0, 0.0, 0.0), False, False, False, False, [(0.1, 300.0, 18.0)] * 4, ('M',) * 4,
             pull.I_MAX, pull.I_WEP, {}, (0, False), True, False, False, 58.0, 60.0, 60.0, 0.3, False, None)
-    laid = [craft_view.resolve_inset({'_craft_inset': spec}, pose, 0.0, 0.0, 150, 44, 0, None, None, 0.0)[0]
+    laid = [craft_view.resolve_inset({'_craft_inset': spec}, pose, 0.0, 0.0, 150, 44, 0,
+                                     line_=None, field=None, clock=0.0)[0]
             for spec in (head + (watts, rated, top), head)]
     rows = {}
     for (r, c), (ch, _ink) in sorted(laid[0].items()):

@@ -247,7 +247,7 @@ def drawn(mirror, sight, cols, rows, now, mid=None):
     return cells
 
 
-def over(mirror, sight, keyed, fell, cols, rows, taken=frozenset(), now=0.0):
+def over(mirror, sight, keyed, fell, cols, rows, taken=frozenset(), *, now=0.0):
     """{(col, row): (char, ink)}: the schematic at `now`, the node nearest the viewport lit (`drawn`,
     `middle`), then at the right a panel listing that node's flows (leaves.panels, `keyed` {node: its key}:
     `lines`, `noted`), over none of it."""
@@ -255,7 +255,7 @@ def over(mirror, sight, keyed, fell, cols, rows, taken=frozenset(), now=0.0):
     cells, sign = drawn(mirror, sight, cols, rows, now, mid), laid(mirror, sight, cols, rows)[2].get(mid, ((0, 0),))[0]
     rings = {mid: mirror['rings'][mid]} if mid in mirror['rings'] else {}
     return {**cells, **leaves.panels(mirror['tree'], rings, {**fell, mid: (2 * sign[0], 4 * sign[1], 0.0)},
-                                     {n: keyed.get(n, '') for n in rings}, cols, rows, taken | set(cells), lines, noted,
+                                     {n: keyed.get(n, '') for n in rings}, cols, rows, taken | set(cells), say=lines, noted=noted,
                                      most=1, docked=True)}
 
 

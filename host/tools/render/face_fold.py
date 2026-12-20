@@ -126,7 +126,7 @@ def edge_colours(col, rim_col):
 LID_SHADE = 0.5
 
 
-def fold_walls(cap_rim, round_c, wall_top, wall_mid, back_rim, col, ch_c, rim_col, depths=None):
+def fold_walls(cap_rim, round_c, wall_top, wall_mid, back_rim, col, ch_c, *, rim_col, depths=None):
     """The fold's triangles: a quarter round in FOLD_N bands from the cap's rim to the wall's top about the round's
     centre ring `round_c`, the wall down to its middle ring, its foot to the back's rim (amber rounds in the cap's
     colour, others in the edge tone). Where `depths` grow the round past FOLD_MM toward the lid's

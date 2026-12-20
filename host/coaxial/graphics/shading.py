@@ -303,7 +303,7 @@ def expose(heat, classes, persist=None):
     return lo, hi
 
 
-def _key_lit(px, py, at, width, height, classes, bare, key, lamp, colf,
+def _key_lit(px, py, at, width, height, classes, bare, *, key, lamp, colf,
              rowf, distance, buf):
     """The key light on one cell: central differences of bare geometry where
     both neighbours are covered, else the face-on rest, so a silhouette
@@ -341,7 +341,7 @@ def _slope(before, here, after):
 
 
 def dots(grid, heat, classes, coverage, width, height, window,
-          reached=None):
+          *, reached=None):
     """The glyphs, off the heat field: each of a cell's eight dots is lit
     where the density at the dot clears its blue-noise threshold.
     """
@@ -469,7 +469,7 @@ def keylight(cam, width, height):
             distance, scale)
 
 
-def glow(grid, tone, classes, levels, bare, seed, coverage, width, height,
+def glow(grid, tone, classes, levels, bare, seed, coverage, *, width, height,
           colour, cam=None, buf=None, heat_out=None):
     """Classes to glyphs, unrounded levels to the colour ramp."""
     steps = len(GLOW) - 1
@@ -519,8 +519,8 @@ def glow(grid, tone, classes, levels, bare, seed, coverage, width, height,
             if (key is not None and lamp is not None and colf is not None
                     and rowf is not None and distance is not None):
                 heat += KEY * (_key_lit(px, py, at, width, height, classes,
-                                        bare, key, lamp, colf, rowf,
-                                        distance, buf) - KEY_REST)
+                                        bare, key=key, lamp=lamp, colf=colf, rowf=rowf,
+                                        distance=distance, buf=buf) - KEY_REST)
             # Anti-aliasing is the glyph only: a staircase corner (two or more
             # empty neighbours) thins ':' to '.'.
             missed = 1.0 - coverage[at]

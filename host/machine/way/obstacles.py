@@ -209,7 +209,7 @@ def costed(points, things, floor, seen, slot=-1, face=None):
                 points, fp_c, fp_axes, fp_half, margin0, aperture,
                 (has_clear, node['clearance-weight'] if has_clear else 0.0,
                  1e-3 * node['clearance-decay-mm'] if has_clear else 1.0),
-                (has_unk, node['unknown-weight'] if has_unk else 0.0), seen, clear_first,
+                unk_cfg=(has_unk, node['unknown-weight'] if has_unk else 0.0), seen=seen, clear_first=clear_first,
             )
             if got is not None:
                 return got

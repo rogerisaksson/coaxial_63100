@@ -375,7 +375,7 @@ class only_pull:
             joints.STROKES['bed_pull'] = self.strokes
 
 
-def play(scene, say, regime, prop='prop_bed', start=None, settle=0.1, until=30.0, rows=None, texts=None):
+def play(scene, say, regime, prop='prop_bed', start=None, settle=0.1, until=30.0, *, rows=None, texts=None):
     """`regime` played on the robot in `scene` told `say`: from `settle` s after its text's program ends (or from
     `start` s; taken over at the end itself it rolled off the crab), every joint its own on the servos; rows (t, phase, pelvis along/across/up, trunk, hands N, feet N) a phase change and
     each 0.25 s, until `until` s or the regime ends or it falls."""

@@ -95,7 +95,7 @@ def _away(a, b):
     return min(abs(a), abs(b)) * float(a * b > 0.0 or abs(a) + abs(b) > math.pi)
 
 
-def steer(g, gym, heard_fn, err, wz_dir, speed, off, aim_m=1.0, pushing=False, pyaw=None, bend=0.0, vy=0.0, corridor_m=0.0):
+def steer(g, gym, heard_fn, err, wz_dir, speed, off, *, aim_m=1.0, pushing=False, pyaw=None, bend=0.0, vy=0.0, corridor_m=0.0):
     """Turn in place toward `err` rad while misaligned with the aim/way, holding spin-in-place with
     hysteresis until aligned within `modal.LIST_RAD` (plus gyro stopping lead) before walking forward,
     and tracking continuous racing-line arcs with fuzzy lateral corridor slack `corridor_m`."""

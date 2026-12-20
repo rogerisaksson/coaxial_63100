@@ -84,7 +84,7 @@ def _board_cell(now, joint, alarmed, passive, pk_default):
     return ord('\u25b0'), packed(ink, PLATE_BG)
 
 
-def _limb_bus_row(r, left, width, inner, b_name, joints, now, alarms, key_frame, trunk_code):
+def _limb_bus_row(r, left, width, inner, b_name, joints, now, *, alarms, key_frame, trunk_code):
     from machine.body import drives
     out = {(r, left): (ord('\u2502'), key_frame), (r, left + width - 1): (ord('\u2502'), key_frame),
            (r, left + 6): (ord('\u251c'), packed(FRAME_INK, PLATE_BG))}
@@ -120,7 +120,7 @@ def bus_plate(now, top, left, width):
         ch = title[c] if c < len(title) else '\u2500'
         out[(top, left + 1 + c)] = (ord(ch), packed(PLATE_TITLE_INK) if c < len(title) else key_frame)
     for idx, (b_name, joints) in enumerate(edge.LIMBS):
-        out.update(_limb_bus_row(top + 1 + idx, left, width, inner, b_name, joints, now, alarms, key_frame, trunk_code))
+        out.update(_limb_bus_row(top + 1 + idx, left, width, inner, b_name, joints, now, alarms=alarms, key_frame=key_frame, trunk_code=trunk_code))
     bot = top + len(edge.LIMBS) + 1
     notes = ((' SHUTDOWN ', packed(CRC_INK)),) * bool(now and now.get('shutdown')) + (
         (' WEAR %d ' % len(alarms), packed(WEAR_INK)),) * bool(alarms) + (

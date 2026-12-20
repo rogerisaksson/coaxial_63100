@@ -34,7 +34,7 @@ class Chat(ChatBudget, ChatTurn, ChatCommands):
     _said_node = None
 
     def __init__(self, client, toolbox, tools='read', keep=6, budget=0,
-                 quiet=False, out=None, link_ok=True, detail_level=detail.AUTO,
+                 quiet=False, out=None, *, link_ok=True, detail_level=detail.AUTO,
                  session_language=None):
         self.client: Any = client
         self.toolbox = toolbox

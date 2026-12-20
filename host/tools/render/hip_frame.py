@@ -79,21 +79,21 @@ def _lofted(rings, holes=(), colour=em.FRAME):
     return [(t, colour) for t in primitives.lofted(rings, holes)]
 
 
-def _shaped(outline, holes, a, b, axis, colour, chamfer_lo=0.0, chamfer_hi=0.0, slope=1.30):
+def _shaped(outline, holes, a, b, axis, colour, chamfer_lo=0.0, *, chamfer_hi=0.0, slope=1.30):
     """[(tri, colour)]: `outline` less `holes` from `a` to `b` along `axis`, its ends chamfered as `csg.extrude`
     chamfers them - a CAD solid (`primitives.shaped`)."""
     from tools.render import csg, primitives
-    solid = primitives.shaped(outline, holes, a, b, axis, chamfer_lo, chamfer_hi, slope)
+    solid = primitives.shaped(outline, holes, a, b, axis, chamfer_lo, chamfer_hi, slope=slope)
     return [(t, colour) for t in solid]
 
 
-def slab(outline, a, b, colour, axis=0, rounded=True, chamfer_lo=0.0, chamfer_hi=0.0, slope=1.30):
+def slab(outline, a, b, colour, axis=0, rounded=True, chamfer_lo=0.0, *, chamfer_hi=0.0, slope=1.30):
     """A profile - simple, not convex (`foot.slab` or chamfered `csg.extrude`), its corners rounded ROOT_M unless
     not `rounded` - from `a` to `b`: its outline (y, z) along x, or (x, y) along z (`axis` 2)."""
     import numpy as np
     pts = cl.filleted(outline, ROOT_M) if rounded else np.asarray(outline, float)
     if chamfer_lo > 0.0 or chamfer_hi > 0.0:
-        return _shaped(pts, (), a, b, axis, colour, chamfer_lo, chamfer_hi, slope)
+        return _shaped(pts, (), a, b, axis, colour, chamfer_lo, chamfer_hi=chamfer_hi, slope=slope)
     tris = foot.slab(pts, a, b, colour)
     return tris if axis == 0 else [(tri[:, (1, 2, 0)], c) for tri, c in tris]
 
@@ -238,7 +238,7 @@ def yoke(low, back):
                        [[xz_y(bore, low), xz_y(bore, top_y - 0.0013), xz_y(bore_hi, top_y)]])
     for s in (-1.0, 1.0):
         fin = csg.filleted2d(box(sorted((s * bore_r, s * outer_x)), (top_y, hl.FIN[0])), r=0.0018)
-        out += _shaped(fin, (), back, hl.FIN[1], 2, em.FRAME, 0.0009, 0.0009, 0.85)
+        out += _shaped(fin, (), back, hl.FIN[1], 2, em.FRAME, 0.0009, chamfer_hi=0.0009, slope=0.85)
     return {'yoke': out, 'hub screws': _sunk(_ring(), floor, -1.0, 1, em.HEAD)}
 
 

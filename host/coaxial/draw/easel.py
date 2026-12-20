@@ -40,7 +40,7 @@ def warm():
                            colour=True, crew=crew, persist={}, scroll=0.0)
 
 
-def render(q, width, height, zoom=1.0, colour=False, frame_on=True, scroll=None, carried=None):
+def render(q, width, height, zoom=1.0, colour=False, frame_on=True, scroll=None, *, carried=None):
     """`orientation.render`'s toon drawing of `q` with the held crew, its frames' state carried
     from one ask to the next - and from the page's own, `carried`, when it hands over."""
     if not HELD:

@@ -59,7 +59,7 @@ def _plane_coeffs(p0, p1, p2):
     return (a, b, z0 - a * x0 - b * y0)
 
 
-def _tri_d2(qx, qy, x0, y0, x1, y1, x2, y2):
+def _tri_d2(qx, qy, x0, y0, x1, y1, x2, *, y2):
     """Squared distance from `(qx, qy)` to the facet triangle's edges."""
     d2 = 1e18
     for ax, ay, bx, by in ((x0, y0, x1, y1), (x1, y1, x2, y2), (x2, y2, x0, y0)):
@@ -81,7 +81,7 @@ def bary(pts3, tris, qx, qy):
         w1 = ((y2 - y0) * (qx - x2) + (x0 - x2) * (qy - y2)) / den
         if w0 >= -1e-6 and w1 >= -1e-6 and 1.0 - w0 - w1 >= -1e-6:
             return ((a, w0), (b, w1), (c, 1.0 - w0 - w1))
-        d2 = _tri_d2(qx, qy, x0, y0, x1, y1, x2, y2)
+        d2 = _tri_d2(qx, qy, x0, y0, x1, y1, x2, y2=y2)
         if best is None or d2 < best[0]:
             best = (d2, ((a, w0), (b, w1), (c, 1.0 - w0 - w1)))
     return best[1] if best else ()
@@ -168,7 +168,7 @@ def _on_facets(pid, x, y, base_fn, cache_tok=None, seams=(), laid=False):
         w1 = ((y2 - y0) * (qx - x2) + (x0 - x2) * (qy - y2)) / den
         if w0 >= -1e-6 and w1 >= -1e-6 and (1.0 - w0 - w1) >= -1e-6:
             return pa * qx + pb * qy + pc
-        d2 = _tri_d2(qx, qy, x0, y0, x1, y1, x2, y2)
+        d2 = _tri_d2(qx, qy, x0, y0, x1, y1, x2, y2=y2)
         if d2 < best_d2:
             best_d2, z_f = d2, pa * qx + pb * qy + pc
     return z_f

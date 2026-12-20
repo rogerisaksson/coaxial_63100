@@ -246,8 +246,8 @@ def painted(cells, cam, m, colour, persist, foreign):
     glyph = np.full(width * height, BLANK, np.int64)
     tone = np.full(width * height, -1, np.int64)
     ok, heat = raster_board.paint_glow_dots_rim(
-        width, height, cls, reach_u8, buf_f, cov_f, lv_f, br_f, sd_f,
-        colour, keylight(cam, width, height), _tables(), _expose, face, persist, glyph, tone)
+        width, height, cls, reach_u8, buf_f, cov_f, lv_f, bare_f=br_f, seed_f=sd_f,
+        colour=colour, rig=keylight(cam, width, height), tables=_tables(), expose_fn=_expose, face_dict=face, persist=persist, glyph=glyph, tone=tone)
     if not ok:
         heat = _glow(face, glyph, tone, colour, cam)
         if colour:
@@ -256,7 +256,7 @@ def painted(cells, cam, m, colour, persist, foreign):
     if not foreign:
         strokes.outline(glyph, tone, buf_f, cam, m, colour, heat)
         if not raster_board.paint_edge(width, height, reach_u8, heat, colour,
-                                       strokes.tables()[1], _tables()['rgb'], glyph, tone):
+                                       strokes.tables()[1], _tables()['rgb'], glyph=glyph, tone=tone):
             strokes.edge(glyph, tone, face['reached'], cam, colour, heat)
     at = np.flatnonzero(glyph != BLANK)
     return at, glyph[at], tone[at]

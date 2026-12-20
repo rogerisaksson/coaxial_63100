@@ -97,7 +97,7 @@ def ahead(law, left, warm_only=False, paced=True):
             return
 
 
-def barred(acc, com, vcom, om, corners, rest, law=ringed, hull_=hull):
+def barred(acc, com, vcom, om, corners, rest, law=ringed, *, hull_=hull):
     """`ringed` by `law` (its C, or itself) over the hull of floor `corners` (n, 3) by `hull_` (its C,
     `tools.cores.borne.hulled`, or `hull`)."""
     if rest == 0.0:

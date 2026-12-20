@@ -377,7 +377,7 @@ def composed(mirror, levels, places, cols, rows):
             spots[node] = ((x, y), name) if got is None else (got, [(x + k, y) for k in range(len(text.rstrip()))])
     framed_ = {level['node'] for level, _n in levels[1:]}   # an open node's brief none: it is its frame
     words = detail.detailed(mirror, cells, list(zip(keys, said)), runs, slots,
-                            {n: s for n, s in spots.items() if n not in framed_}, cols - mirror['beside'], rows)
+                            {n: s for n, s in spots.items() if n not in framed_}, cols - mirror['beside'], rows=rows)
     for level, near in levels[1:]:   # out of the background
         if near < scene.ZOOM:
             (x0, y0), (x1, y1), ink = at[id(level)][level['frame'][:2]], at[id(level)][level['frame'][2:]], detail.faded(near)

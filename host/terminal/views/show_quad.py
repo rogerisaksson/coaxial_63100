@@ -269,7 +269,7 @@ def _reset_view_fx():
     rc_tx.reset_tx()
 
 
-def _craft_inset_spec(now, rotors, flight, held, labels, width, chased, craft_name='quad', w_top=450.0):
+def _craft_inset_spec(now, rotors, flight, held, labels, width, chased, *, craft_name='quad', w_top=450.0):
     """Build compact `_craft_inset` worker tuple and trigger H-sync on FLIR toggles."""
     volts = float((flight.get('cells') or {}).get('volts', 58.0))
     peak_c = max((float(v) for r in rotors
@@ -383,7 +383,7 @@ def run_craft_view(argv, doc, craft, gfx, flown_mod, compose_fn, thrusts_fn, loo
             reach=reach, centre=centre, colour=terminal, lit=True, gate=gate, lens=camera.get('lens', 1.0),
             field=field, thrusts=thrusts_fn(frame, rotors) if held['arrows'] else None,
             line_=line_, see=quadcopter.LAYERS[held['see']],
-            inset=_craft_inset_spec(now, rotors, flight, held, labels, width, chased, craft_name, w_top),
+            inset=_craft_inset_spec(now, rotors, flight, held, labels, width, chased, craft_name=craft_name, w_top=w_top),
             wind=(flight.get('air') or {}).get('wind'), clock=now['t'])
         asked.append((now, camera['yaw']))
         if lines is None:

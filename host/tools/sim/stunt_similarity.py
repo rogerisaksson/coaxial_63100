@@ -54,7 +54,7 @@ def score_stunt(far_sig, far_all, stood, head_hit, scale_min, jerk_99, refused):
     return round(sig_pts + body_pts + limit_pts + smooth_pts, 2)
 
 
-def diagnose(moved, ref, signature, stood, head_hit, scale_min, jerk_99, refused):
+def diagnose(moved, ref, signature, stood, head_hit, scale_min, jerk_99, *, refused):
     """Identify sorted anatomical and control bottlenecks explaining gaps to the mocap take."""
     from tools.sim import scenarios, stunts
     tags = []
@@ -190,7 +190,7 @@ def evaluate_stunt(stunt_key, engram_names=(), spec_list=None, wobble=0.0):
                 j = np.linalg.norm(np.diff(sm, n=3, axis=0), axis=1) / (0.001 ** 3)
                 jerk_99 = max(jerk_99, float(np.percentile(j, 99)))
         score = score_stunt(far_sig, far_all, stood, hit, scale_min, jerk_99, None)
-        bottlenecks = diagnose(moved, ref, signature, stood, hit, scale_min, jerk_99, None)
+        bottlenecks = diagnose(moved, ref, signature, stood, hit, scale_min, jerk_99, refused=None)
         return {
             'stunt': stunt_key, 'engrams': list(engram_names), 'refused': None,
             'met': met, 'stood': stood, 'head_hit': hit,

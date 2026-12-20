@@ -47,7 +47,7 @@ def loft(rings, material, poles=None, along='y'):
     return corners, triangles, uv, materials
 
 
-def limb(length, top, middle, bottom, material, flat=1.0, bulge_at=0.3, out=0.0, ahead=0.0,
+def limb(length, top, middle, bottom, material, flat=1.0, bulge_at=0.3, *, out=0.0, ahead=0.0,
          behind=0.0):
     """A tapered limb hanging from its joint down -y: `top` at the joint, `middle` at `bulge_at` of
     the way, `bottom` at the end, rounded; `flat` its depth over its width; its middle rings `out`

@@ -43,7 +43,7 @@ def _drag_np(stroke, pitch_t, roll_d, w_eq):
         pitch_t * pitch_t + roll_d * roll_d))) * (K_DRAG * w_eq * w_eq)
 
 
-def _observe_np(mem, turn, spin, vel, h, phase_in, sp0, sp1, pctrl, dt):
+def _observe_np(mem, turn, spin, vel, h, phase_in, sp0, *, sp1, pctrl, dt):
     import numpy as np
     obs_on = (h > SO3['obs_h_m']) & (mem[P.M_BEGUN] > 0.5)
     dp, dt_w = np.maximum(0.0, 1.0 - WO_PULL * dt), np.maximum(0.0, 1.0 - WO_TURN * dt)
@@ -76,8 +76,8 @@ def _observe_np(mem, turn, spin, vel, h, phase_in, sp0, sp1, pctrl, dt):
                      K_ROLL * w_sq * roll_d0 - (INERTIA[1] - INERTIA[0]) * spin_o[0] * spin_o[1]])
     wind_a, push_a, spin_a, turn_a = observe_wind_spin_np(
         mem[P.M_WIND:P.M_WIND + 3], push_a0, mem[P.M_SPIN:P.M_SPIN + 3], mem[P.M_TURN:P.M_TURN + 3],
-        u0, fast0, alpha0, gamma0, up, spin_o, tau0, np.array(INERTIA, dtype=float), dt,
-        0.0, np.zeros(3), np.zeros((3, 3)), _ORNI_OBS_P)
+        u0, fast0, alpha0, gamma=gamma0, up=up, spin=spin_o, tau=tau0, inertia=np.array(INERTIA, dtype=float), dt=dt,
+        side=0.0, span=np.zeros(3), wing_j=np.zeros((3, 3)), obs_p=_ORNI_OBS_P)
     return (np.where(obs_on, vel_a, vel), np.where(obs_on, push_a, mem[P.M_PUSH:P.M_PUSH + 3] * dp),
             np.where(obs_on, wind_a, mem[P.M_WIND:P.M_WIND + 3] * dp), np.where(obs_on, spin_a, spin),
             np.where(obs_on, turn_a, mem[P.M_TURN:P.M_TURN + 3] * dt_w))
@@ -92,7 +92,7 @@ def step_arrays(mem, inp, out):
     sp0, sp1, pctrl = inp[P.I_SP], inp[P.I_SP + 1], inp[P.I_PCTRL:P.I_PCTRL + 4]
     dt, pull_max = inp[P.I_DT], inp[P.I_PULL]
     vel_hat, push_hat, wind, spin_hat, turn_hat = _observe_np(
-        mem, turn, spin, vel, h, phase_in, sp0, sp1, pctrl, dt)
+        mem, turn, spin, vel, h, phase_in, sp0, sp1=sp1, pctrl=pctrl, dt=dt)
     u = vel - wind
     prev_stroke = pctrl[0]
     w_f_prev, w_a_prev = np.where(sp0 > 1.0, sp0, mem[P.M_CTRL]), np.where(sp1 > 1.0, sp1, mem[P.M_CTRL + 1])
@@ -109,31 +109,31 @@ def step_arrays(mem, inp, out):
     reach = np.maximum(aerokin.LEAST * GRAVITY, pull_max)
     c0, s0 = mem[P.M_HEAD], mem[P.M_HEAD + 1]
     r_al = free_align_rate_np(c0, s0, inp[P.I_HOME], inp[P.I_SPEED], inp[P.I_SLIDE], inp[P.I_TURN],
-                              inp[P.I_ROLL], inp[P.I_FLIP], vel, dt)
+                              inp[P.I_ROLL], flip_r=inp[P.I_FLIP], vel=vel, dt=dt)
     c_al, s_al = turn_heading(c0, s0, r_al, dt)
     d_c, d_s = c_al * c0 + s_al * s0, s_al * c0 - c_al * s0
     sp_rot = np.stack([mem[P.M_SPEED] * d_c + mem[P.M_SPEED + 1] * d_s,
                        -mem[P.M_SPEED] * d_s + mem[P.M_SPEED + 1] * d_c])
     beside = np.sqrt(np.maximum(reach * reach - GRAVITY * GRAVITY, 0.0))
     rate = course_bound_np(course_rate(c0, s0, inp[P.I_HEIGHT], inp[P.I_TURN], inp[P.I_SLIDE], inp[P.I_NOSE]),
-                           inp[P.I_HOME], inp[P.I_SPEED], inp[P.I_SLIDE], inp[P.I_ROLL], inp[P.I_FLIP], vel,
-                           np.minimum(inp[P.I_LEAN], beside))
+                           inp[P.I_HOME], inp[P.I_SPEED], inp[P.I_SLIDE], inp[P.I_ROLL], inp[P.I_FLIP], vel=vel,
+                           most=np.minimum(inp[P.I_LEAN], beside))
     cp, sp_h = turn_heading(c_al, s_al, rate, dt)
     c, s = turn_heading(c0, s0, rate + r_al, dt)
     sp_t0, _sp_t1 = spooled_np(inp[P.I_OUT_SP0], np.sqrt(reach * MASS_KG / K_THRUST), IDLE_RAD_S, ROTOR)
     up_p, doing_p = climb_np(inp[P.I_HEIGHT], inp[P.I_PACE], inp[P.I_CLIMB], inp[P.I_PUSH], h, v,
-                             reach - GRAVITY, sp_t0, 0.0, dt, aerokin.KD)
+                             reach - GRAVITY, sp0=sp_t0, sp1=0.0, dt=dt, kd=aerokin.KD)
     hold_sh = (np.where(inp[P.I_PACE] < aerokin.HOLD_PACE_MAX, 1.0, 0.0)
                * np.where(inp[P.I_FLIP] == 0.0, 1.0, 0.0) * np.where(inp[P.I_ROLL] == 0.0, 1.0, 0.0))
     al_p, spot_p, speed_p = lean_np(
         mem[P.M_SPOT:P.M_SPOT + 2], sp_rot, cp, sp_h, inp[P.I_SPEED], inp[P.I_SLIDE],
-        inp[P.I_X], inp[P.I_Z], inp[P.I_HOME], inp[P.I_SURGE], inp[P.I_SWAY], inp[P.I_RAIL],
-        at, vel, dt, np.minimum(inp[P.I_LEAN], beside), 1.0, hold_sh)
+        inp[P.I_X], z_r=inp[P.I_Z], home_r=inp[P.I_HOME], surge_r=inp[P.I_SURGE], sway_r=inp[P.I_SWAY], rail_r=inp[P.I_RAIL],
+        at=at, vel=vel, dt=dt, most=np.minimum(inp[P.I_LEAN], beside), free_share=1.0, hold_share=hold_sh)
     keep_prev = (mem[P.M_HAS_R] > 0.5) & (mem[P.M_HAS_AL] > 0.5)
     al_h, al_cur_h, up_cur_h, up_h, wg_cur_h, pdt_h = step_hold_np(
         mem[P.M_HAS_AL], mem[P.M_AL_CUR:P.M_AL_CUR + 2], mem[P.M_AL_TO:P.M_AL_TO + 2], mem[P.M_UP_CUR],
-        mem[P.M_UP_TO], mem[P.M_WG_CUR], mem[P.M_WG_TO], mem[P.M_PLAN_DT],
-        inp[P.I_ALONG:P.I_ALONG + 2], mem[P.M_UP_PULL], dt)
+        mem[P.M_UP_TO], mem[P.M_WG_CUR], mem[P.M_WG_TO], plan_dt=mem[P.M_PLAN_DT],
+        along_in=inp[P.I_ALONG:P.I_ALONG + 2], up_pull_in=mem[P.M_UP_PULL], dt=dt)
     use_plan = inp[P.I_HAS_AL] < 0.5
     along, up_pull = np.where(use_plan, al_p, al_h), np.where(use_plan, up_p, up_h)
     doing = np.where(use_plan, doing_p, mem[P.M_DOING])
@@ -148,15 +148,15 @@ def step_arrays(mem, inp, out):
     inv = np.where((nose_val > SO3['nose_tictoc']) & (nose_val <= SO3['nose_inv']), 1.0, 0.0)
     stunt = (np.abs(flips) > 1e-6) | (np.abs(rolls) > 1e-6) | (np.abs(rock_amp) > 1e-6)
     r_st, w_st, f_st, fl_st, rl_st, pr_st, tc_st = stunt_step_np(
-        mem[P.M_FLIP], mem[P.M_ROLL], mem[P.M_PIRO], mem[P.M_TIC], flips, rolls, nose_val, rock_amp, FLAP_ROCK_HZ,
-        turn, yaw, rate, acc_des, dt, inp[P.I_THROUGH], inp[P.I_KAPPA])
+        mem[P.M_FLIP], mem[P.M_ROLL], mem[P.M_PIRO], mem[P.M_TIC], flips, rolls, nose_val, osc_amp=rock_amp, osc_hz=FLAP_ROCK_HZ,
+        turn=turn, yaw=yaw, rate=rate, acc_des=acc_des, dt=dt, through=inp[P.I_THROUGH], kappa=inp[P.I_KAPPA])
     flip_ns, sign = np.where(inv >= 0.5, math.pi, 0.0), np.where(inv >= 0.5, -1.0, 1.0)
     r_prev0 = mem[P.M_RPREV:P.M_RPREV + 9].reshape(3, 3)
     r_prev_rot = np.where(mem[P.M_HAS_R] > 0.5, mat_mul(r_prev0, rot_x(flip_ns - mem[P.M_FLIP])), r_prev0)
     a_norm = norm3(acc_des)
     want_up = (sign / np.where(a_norm > 0.0, a_norm, GRAVITY)) * acc_des
     r_ns, w_ns = smooth_target_np(mem[P.M_HAS_R], r_prev_rot, mem[P.M_WFF:P.M_WFF + 3], flip_ns, want_up,
-                                  sign, yaw, rate, inp[P.I_PACE], dt)
+                                  sign, yaw, rate=rate, pace=inp[P.I_PACE], dt=dt)
     sc_aff = np.where((mem[P.M_HAS_R] > 0.5) & (dt > 1e-6), SO3['smooth_aff_scale'] / np.maximum(dt, 1e-6), 0.0)
     a_ns = sc_aff * (w_ns - mem[P.M_WFF:P.M_WFF + 3])
     f_ns = MASS_KG * (ax_des * turn[0, 1] + ay_use * turn[1, 1] + az_des * turn[2, 1])
@@ -166,12 +166,12 @@ def step_arrays(mem, inp, out):
     sense = flip_sense_np(mem[P.M_HAS_R], stunt, flip_ns - mem[P.M_FLIP], mem[P.M_SENSE])
     er, sense = sensed_error(so3_error(turn, r_des), sense)
     tau = so3_torques_np(turn, r_des, w_ff_use, spin_eff, turn_hat, np.array(INERTIA, dtype=float),
-                         np.array([ATT_KP, YAW_KP, ROLL_KP]), np.array([ATT_KD, YAW_KD, ROLL_KD]), a_ff_use, er)
+                         np.array([ATT_KP, YAW_KP, ROLL_KP]), kd=np.array([ATT_KD, YAW_KD, ROLL_KD]), a_ff=a_ff_use, er=er)
     has_lim = inp[P.I_HAS_LIM] > 0.5
     w_top = np.where(has_lim, inp[P.I_LIM], W_TOP)
     w_aft_top = np.where(has_lim, inp[P.I_LIM + 1], w_top)
-    w_gov = gov_speed_np(GOV_RAD_S, STUNT_BOOST, stunt, inv, rate, STUNT_YAW_RAD_S, along, f_des,
-                         MASS_KG * GRAVITY, GRAVITY)
+    w_gov = gov_speed_np(GOV_RAD_S, STUNT_BOOST, stunt, inv, rate, STUNT_YAW_RAD_S, along, f_des=f_des,
+                         weight=MASS_KG * GRAVITY, gravity=GRAVITY)
     edge_g = _edge_np(vh_u, w_gov)
     c_need = np.where(f_des >= 0.0, along_p, -along_p) / (INFLOW_J0 * PITCH_PER_RAD)
     w_need = 0.5 * (c_need + np.sqrt(c_need * c_need + 4.0 * np.abs(f_des) / (K_THRUST * edge_g)))
@@ -198,15 +198,15 @@ def step_arrays(mem, inp, out):
         0.5 * K_THRUST * w_f_cur * w_f_cur * s_eff * edge, 0.5 * K_THRUST * w_a_cur * w_a_cur * s_eff * edge]))
     bound_f = np.where(np.abs(stroke) >= SO3['sat_bound'], 1.0, 0.0) + 2.0 * np.where(np.abs(yaw_t) >= SO3['sat_bound'], 1.0, 0.0)
     held_v = np.where(stopped, 0.0, np.where(
-        held_flag_np(stunt, inp[P.I_HEIGHT], h, vel, at, spot, turn[1, 1], inv), 1.0, 0.0))
+        held_flag_np(stunt, inp[P.I_HEIGHT], h, vel, at, spot, turn[1, 1], inv=inv), 1.0, 0.0))
     P.write_common(mem, out, vel_hat, push_hat, wind, spin_hat, turn_hat,
-                   np.where(stopped | stunt, r_prev0, r_ns), np.where(stopped | stunt, 0.0, 1.0),
-                   np.where(stopped | stunt, mem[P.M_UP:P.M_UP + 3], want_up), np.where(stopped | stunt, np.zeros(3), w_ns),
-                   np.where(stopped, 0.0, np.where(stunt, fl_st, flip_ns)),
-                   np.where(stopped, 0.0, np.where(stunt, rl_st, 0.0)),
-                   np.where(stopped, 0.0, np.where(stunt, pr_st, 0.0)),
-                   np.where(stopped, 0.0, np.where(stunt, tc_st, 0.0)),
-                   up_pull, sp_out, ctrl_out, frc_out, use_plan, keep_prev, al_p, al_cur_h, up_p, up_cur_h,
-                   0.0, wg_cur_h, dt, pdt_h, spot, l_speed, c, s, doing, held_v,
-                   np.where(stopped, mem[P.M_SEQ], mem[P.M_SEQ] + 1.0), np.where(stopped, 0.0, bound_f))
+                   r_prev=np.where(stopped | stunt, r_prev0, r_ns), has_r=np.where(stopped | stunt, 0.0, 1.0),
+                   up_filt=np.where(stopped | stunt, mem[P.M_UP:P.M_UP + 3], want_up), w_ff=np.where(stopped | stunt, np.zeros(3), w_ns),
+                   flip=np.where(stopped, 0.0, np.where(stunt, fl_st, flip_ns)),
+                   roll=np.where(stopped, 0.0, np.where(stunt, rl_st, 0.0)),
+                   piro=np.where(stopped, 0.0, np.where(stunt, pr_st, 0.0)),
+                   tic=np.where(stopped, 0.0, np.where(stunt, tc_st, 0.0)),
+                   up_pull=up_pull, sp_out=sp_out, ctrl_out=ctrl_out, frc_out=frc_out, use_plan=use_plan, keep_prev=keep_prev, al_p=al_p, al_cur_h=al_cur_h, up_p=up_p, up_cur_h=up_cur_h,
+                   wg_p=0.0, wg_cur_h=wg_cur_h, dt=dt, pdt_h=pdt_h, spot=spot, l_speed=l_speed, c=c, s=s, doing=doing, held=held_v,
+                   seq=np.where(stopped, mem[P.M_SEQ], mem[P.M_SEQ] + 1.0), bound=np.where(stopped, 0.0, bound_f))
     mem[P.M_SENSE] = np.where(stopped, 0.0, sense)

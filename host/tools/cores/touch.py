@@ -39,7 +39,7 @@ def _typed():
     return lib.wbh_touch_step
 
 
-def laid(k, y_in, xmat, xpos, ids, tips, y, fr, a, st, out, rest, state):
+def laid(k, y_in, xmat, xpos, ids, tips, y, *, fr, a, st, out, rest, state):
     """The filter in C on the robot's law's arrays, pointed at once - `machine.senses.touch.stepped` of the
     robot's edge's `y_in`, its model's `xmat` and `xpos` with its skin's bodies `ids` and the
     toes' `tips`, modal's `y`, `fr` and `a`, its latent `st`, its `out` and the robot's `rest`, the

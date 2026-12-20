@@ -215,11 +215,11 @@ def test_the_face_wears_its_two_scales(report):
                    if 0x2800 <= ord(c) <= 0x28FF)
 
     cold = dial.scale(-40.0, dial.DIE_RANGE, 21, dial.DIE_TICKS, 'DIE',
-                      '-40.0 C', dial.die_ink, 'left')
+                      '-40.0 C', dial.die_ink, side='left')
     warm = dial.scale(61.0, dial.DIE_RANGE, 21, dial.DIE_TICKS, 'DIE',
-                      '61.0 C', dial.die_ink, 'left')
+                      '61.0 C', dial.die_ink, side='left')
     hot = dial.scale(150.0, dial.DIE_RANGE, 21, dial.DIE_TICKS, 'DIE',
-                     '150.0 C', dial.die_ink, 'left')
+                     '150.0 C', dial.die_ink, side='left')
     report.check('a scale is the face\'s rows and a caption, SCALE_W wide',
                  len(warm) == 22 and all(len(l) == dial.SCALE_W for l in warm)
                  and warm[0].strip() == 'DIE' and warm[-1].strip() == '61.0 C',
@@ -236,7 +236,7 @@ def test_the_face_wears_its_two_scales(report):
 
     def inked(celsius):
         lines = dial.scale(celsius, dial.DIE_RANGE, 21, dial.DIE_TICKS,
-                           'DIE', '', dial.die_ink, 'left', colour=True)
+                           'DIE', '', dial.die_ink, side='left', colour=True)
         return sum(ansi.code(dial.die_ink(celsius)) in line
                    for line in lines[1:-2])
 
@@ -245,12 +245,12 @@ def test_the_face_wears_its_two_scales(report):
                  0 == inked(-40.0) < inked(61.0) < inked(150.0) == 19
                  and ansi.code(dial.LABEL_INK) in ''.join(
                      dial.scale(61.0, dial.DIE_RANGE, 21, dial.DIE_TICKS,
-                                'DIE', '', dial.die_ink, 'left',
+                                'DIE', '', dial.die_ink, side='left',
                                 colour=True)[1:5]),
                  '%d < %d < %d rows inked' % (inked(-40.0), inked(61.0),
                                               inked(150.0)))
     inks = [dial.scale(g, dial.FIELD_RANGE, 21, dial.FIELD_TICKS, 'FIELD',
-                       '%d G' % g, dial.field_ink, 'right', colour=True)
+                       '%d G' % g, dial.field_ink, side='right', colour=True)
             for g in (12, 380, 1100)]
     report.check('the field tube is blue under the recommended band - a '
                  'weak magnet or none - green in it, red past it',

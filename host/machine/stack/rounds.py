@@ -93,7 +93,7 @@ def faced(u, frames, stance, edge=(0.0, 0.0), mu=(MU, MU)):
     return out, past, share, dirs
 
 
-def taken(u0, metric, up, frames, stance, edge, band, grounded, mu):
+def taken(u0, metric, up, frames, stance, edge, band, *, grounded, mu):
     """Striding, what the floor cannot give the robot's inertia takes: `u0`, the rows' answer with the
     floor unbounded, brought to the faces its soles' wrenches are past by the least change in
     `metric` - its kinetic energy's, a swinging sole's ask held. Traded among the rows, a row

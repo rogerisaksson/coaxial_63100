@@ -316,8 +316,8 @@ def main():
                 nb, nh, nd = len(lay['bodies']), len(lay['hinge']), len(lay['driven'])
                 z = np.zeros
                 frames = (z((1, nb, 3)), z((1, nb, 3, 3)), z((1, nh, 3)), z((1, nh, 3)))
-                regressor.in_c(lay, w['body'], z((1, m.nq)), z((1, m.nv)), z((1, m.nv)), z((1, 3)), z((1, nd)), frames)
-                regressor.in_c(lay, w['body'], z((1, m.nq)), z((1, m.nv)), z((1, m.nv)), z((1, 3)), None, frames)
+                regressor.in_c(lay, w['body'], z((1, m.nq)), z((1, m.nv)), z((1, m.nv)), z((1, 3)), z((1, nd)), frames=frames)
+                regressor.in_c(lay, w['body'], z((1, m.nq)), z((1, m.nv)), z((1, m.nv)), z((1, 3)), None, frames=frames)
             kept['w'], kept['dt'] = (w if same else None), dt
             return True if same else 'laid on a body not the robot\'s own: its nominal %s, the robot\'s own %s' % (w['nominal'].shape, nominal.shape)
         w = kept.get('w')

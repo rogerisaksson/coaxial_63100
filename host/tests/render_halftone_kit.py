@@ -23,7 +23,7 @@ def test_key_light(report):
         grid = [[' '] * w for _ in range(h)]
         tone: list = [[None] * w for _ in range(h)]
         shading.glow(grid, tone, classes, levels, bare, seed, coverage,
-                      w, h, True, cam=cam)
+                      width=w, height=h, colour=True, cam=cam)
         cell = tone[1][1]
         if cell is None:
             raise AssertionError('no tone in the cell')
@@ -147,10 +147,10 @@ def test_the_face_is_a_halftone(report):
     grid = [[' '] * width for _ in range(height)]
     tone: list = [[None] * width for _ in range(height)]
     heat = [0.0] * (width * height)
-    shading.glow(grid, tone, classes, levels, bare, seed, coverage, width,
-                  height, True, cam=cam, buf=buf, heat_out=heat)
+    shading.glow(grid, tone, classes, levels, bare, seed, coverage, width=width,
+                  height=height, colour=True, cam=cam, buf=buf, heat_out=heat)
     shading.dots(grid, heat, classes, coverage, width, height,
-                  shading.expose(heat, classes), reached)
+                  shading.expose(heat, classes), reached=reached)
     w.rim(grid, tone, classes, reached, heat, width, height, True)
     face = [grid[i // width][i % width] for i in range(width * height)
             if classes[i]]

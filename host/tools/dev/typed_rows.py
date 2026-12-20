@@ -194,7 +194,6 @@ ROWS = {
     'host/terminal/views/atlas/apps.py': {'reportArgumentType': 11, 'reportCallIssue': 2, 'reportGeneralTypeIssues': 4, 'reportIndexIssue': 6, 'reportOperatorIssue': 10, 'reportOptionalIterable': 4, 'reportOptionalSubscript': 2},
     'host/terminal/views/atlas/mirror.py': {'reportOperatorIssue': 1},
     'host/terminal/views/atlas/scene.py': {'reportArgumentType': 2, 'reportCallIssue': 2, 'reportOperatorIssue': 12},
-    'host/terminal/views/atlas/subtree.py': {'reportGeneralTypeIssues': 1},
     'host/terminal/views/desk/load.py': {'reportUnusedVariable': 3},
     'host/terminal/views/drawn.py': {'reportPrivateUsage': 3},
     'host/terminal/views/fkeys.py': {'reportArgumentType': 9, 'reportCallIssue': 9, 'reportIndexIssue': 12, 'reportOperatorIssue': 1, 'reportOptionalOperand': 2},

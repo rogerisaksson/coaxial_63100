@@ -109,7 +109,7 @@ def _shell(span, tube, leads):
     return [(t[:, [1, 2, 0]], em.CARBON) for t in tris]
 
 
-def drive(stack, wall, entry, far=None, travel=None, leave=0.0, come=None, through=False, fit=None, tube=None):
+def drive(stack, wall, entry, far=None, travel=None, leave=0.0, come=None, *, through=False, fit=None, tube=None):
     """{'still', 'ring', 'band', 'guard', 'lid', 'leads' and, with a hose, 'pipe', 'fitting', 'drum'} of a drive drawn
     along x, its gearbox at +x: its board (the model where it lies beside the tree) on its motor's back, the motor,
     the gearbox's still housing; its turning output ring; a slit band `wall` thick round its motor; its guard's

@@ -50,7 +50,7 @@ def rounded(cells, pts):
     for i in range(1, n):
         lin, lout, is_stop = ell[i - 1] * in_sh[i - 1], ell[i] * out_sh[i - 1], i == n - 1
         r = room(lin, tans[i - 1], lout, is_stop)
-        r = widest(cells, p[i], u[i - 1], u[i], tight, r, lin, lout, is_stop)
+        r = widest(cells, p[i], u[i - 1], u[i], tight, r, lin, cap_out=lout, stop=is_stop)
         if r < tight:
             break
         radii.append(r)
@@ -59,7 +59,7 @@ def rounded(cells, pts):
         i = len(radii)
         lin, lout = ell[i - 1] * in_sh[i - 1], ell[i]
         r = room(lin, tans[i - 1], lout, True)
-        radii[-1] = widest(cells, p[i], u[i - 1], u[i], tight, min(r, radii[-1]), lin, lout, True)
+        radii[-1] = widest(cells, p[i], u[i - 1], u[i], tight, min(r, radii[-1]), lin, cap_out=lout, stop=True)
         if radii[-1] >= tight:
             break
         radii.pop()
@@ -375,7 +375,7 @@ def staged(dock, out, most, cells):
     return min(most, max(steps[k0], min(steps[k1], most)))
 
 
-def planned(at, yaw, still, to, cost, warm=(), passed=0.0, funnel=None):
+def planned(at, yaw, still, to, cost, warm=(), passed=0.0, *, funnel=None):
     """Return `(stops, curve, held)` from `at` to `to` across `cost`, rounding corners into `(N, 5)` `curve`
     up to the first unrounded stop, dropping leading corners within `passed`, and building the fuzzy corridor `held`."""
     from machine.way import corridor

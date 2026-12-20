@@ -210,7 +210,7 @@ def trace_exact_crack_polygon(mask, rdp_eps=0.52):
 
 def camera_ray_planar_panel(pixel_loop, cam_spec, eval_plane_z, crease_lines_px=(),
                             bevel_outset_px=2.8, bevel_depth_mm=0.68, thickness_mm=3.6,
-                            col=fh.SHELL_CF, rim_col=fh.SEAM_SILVER, holes_px=(),
+                            *, col=fh.SHELL_CF, rim_col=fh.SEAM_SILVER, holes_px=(),
                             bolts_px=(), grid_subdiv=None, corner_r_px=6.6, inward_x=0.0, bore_axis=None, fold_radius=None,
                             traced=True):
     """Watertight camera-ray panel with rounds and bevel; its outline `traced` (simplified first) or laid in lines."""
@@ -247,7 +247,7 @@ def camera_ray_planar_panel(pixel_loop, cam_spec, eval_plane_z, crease_lines_px=
     tris = [(np.stack((fa[a], fa[b], fa[c])), col) for a, b, c in ft] + [(np.stack((ba[a], ba[c], ba[b])), rim_col) for a, b, c in ft]
     is_p, (ch_c, wl_c) = col in (fh.SHELL_CF, fh.MOUTH_SCREEN), fold.edge_colours(col, rim_col)
     if folded:                                   # a quarter round from the cap's edge to the wall's top, the wall, its foot
-        tris += fold.fold_walls(fa[bc], np.array([off3(p, n, 0.0) for p, n in opn]), op, mp, ba[bc], col, ch_c, rim_col, bds if fold_radius else None)
+        tris += fold.fold_walls(fa[bc], np.array([off3(p, n, 0.0) for p, n in opn]), op, mp, ba[bc], col, ch_c, rim_col=rim_col, depths=bds if fold_radius else None)
     else:
         for pa, pb, pc in ((op, fa[bc], ch_c), (mp, op, wl_c), (ba[bc], mp, rim_col)):
             tris += fh.stitch_rings(pa, pb, pc)
@@ -302,7 +302,7 @@ def profile_ray_honeycomb(prof_loop_px, side, eval_abs_x, frame_w_px=14.5, pitch
     sb = [(*_seat_bezel_bolt(x, y, prof_loop_px, fw, (rbp * float(s) - 0.6) if am else 8.0), float(s)) for x, y, s in bolts_px]
     lugs = [(sgn * x, -y, (rbp + 1.5) * s) for x, y, s in sb] if am else ()
     cr = 5.4 if (am and len(prof_loop_px) <= 8) else 6.4
-    tris = fh.curved_honeycomb_bay([(sgn * x, -y) for x, y in prof_loop_px], sm, fw, bezel_mm * SCALE_M, chamfer_mm * SCALE_M, pitch_px, pitch_px, fill, cr, frame_col, rim_col, step=6.5, lugs_uv=lugs)
+    tris = fh.curved_honeycomb_bay([(sgn * x, -y) for x, y in prof_loop_px], sm, fw, bezel_mm * SCALE_M, chamfer_mm * SCALE_M, pitch_px, pitch_px, fill=fill, corner_r=cr, frame_col=frame_col, rim_col=rim_col, step=6.5, lugs_uv=lugs)
     wl, ch, ch_c = bezel_mm * SCALE_M, min(chamfer_mm * SCALE_M, 0.38 * bezel_mm * SCALE_M), (196, 128, 48) if am else rim_col
     ang = np.linspace(0.0, 2.0 * math.pi, 28, endpoint=False)
     ca, sa, ouv = np.cos(ang), np.sin(ang), lambda uv, w: fh.orient_uv(sm, uv, w)

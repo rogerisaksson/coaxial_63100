@@ -40,7 +40,7 @@ def _typed():
     return lib.wbh_twist_step
 
 
-def laid(k, y_in, y, fr, a, st, out, posture, state, words, waist, head):
+def laid(k, y_in, y, fr, a, st, out, *, posture, state, words, waist, head):
     """The step in C on the robot's law's arrays, pointed at once - `machine.law.se2.twisted` of the robot's
     edge's `y_in`, modal's `y`, `fr` and `a`, its latent `st` and its `out`, the robot's `posture`
     with its `waist`'s and its `head`'s places in it, the step's `state` and its `words` -: a

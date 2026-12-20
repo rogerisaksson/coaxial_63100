@@ -172,10 +172,10 @@ def check_so3_observer_and_smooth(report):
 
     def _obs_step(st, u, fast, alpha, gamma, up, spin, tau, inertia, dt, side, sp, wj):
         st[0:3], st[3:6], st[6:9], st[9:12] = so3_step.observe_wind_spin_np(
-            st[0:3], st[3:6], st[6:9], st[9:12], u, fast, alpha, gamma, up, spin, tau, inertia, dt, side, sp, wj, obs_p)
+            st[0:3], st[3:6], st[6:9], st[9:12], u, fast, alpha, gamma=gamma, up=up, spin=spin, tau=tau, inertia=inertia, dt=dt, side=side, span=sp, wing_j=wj, obs_p=obs_p)
 
     def _sm_step(r_prev, w_ff, has_r, want, yaw, rate, pace, dt, out_r, out_w):
-        out_r[:], out_w[:] = so3_step.smooth_target_np(has_r, r_prev, w_ff, 0.0, want, 1.0, yaw, rate, pace, dt)
+        out_r[:], out_w[:] = so3_step.smooth_target_np(has_r, r_prev, w_ff, 0.0, want, 1.0, yaw, rate=rate, pace=pace, dt=dt)
 
     c_obs = bodied.on_args(_obs_step, 'test_obs_ws', tuple(range(13)))
     c_sm = bodied.on_args(_sm_step, 'test_sm_tgt', tuple(range(10)))
@@ -199,7 +199,7 @@ def check_so3_observer_and_smooth(report):
         c.push_hat[:] = (1.8, -0.4, 1.8)
         for _ in range(25):
             kit.observe_wind_spin(c, (6.0, 0.0, 6.0), math.hypot(6.0, 6.0), 0.14, 0.35, up,
-                                   (0.3, -0.2, 0.4), (0.05, -0.02, 0.04), (0.04, 0.06, 0.05), 0.002, 0.22, sp, wj)
+                                   (0.3, -0.2, 0.4), tau=(0.05, -0.02, 0.04), inertia=(0.04, 0.06, 0.05), dt=0.002, side=0.22, span=sp, wing=wj)
         return tuple(c.wind), tuple(c.push_hat), tuple(c.spin_hat), tuple(c.turn_hat)
 
     def run_sm(use_c, pace):

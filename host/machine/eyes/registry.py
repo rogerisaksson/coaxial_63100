@@ -192,7 +192,7 @@ def seen(slots, looks, head, t, everywhere=False, kept=None, changed=None):
         return slots
     core = _core(r)
     if core is not None:
-        return _seen_c(core, slots, names, centre, half, R, ids, clear, live, head, t, everywhere)
+        return _seen_c(core, slots, names, centre, half, R, ids, clear=clear, live=live, head=head, t=t, everywhere=everywhere)
     eye, turn = _eye(head)
     looked = np.ones(len(names), bool) if everywhere else seen_of(centre, half, R, eye, turn)
     names, centre, half, R, ids, clear = (list(compress(names, looked)), centre[looked], half[looked], R[looked], ids[looked],
@@ -214,7 +214,7 @@ def seen(slots, looks, head, t, everywhere=False, kept=None, changed=None):
     if len(live) and len(names):
         best = d2.argmin(axis=1)
         if (d2[np.arange(len(names)), best] <= GATE).all() and len(np.unique(best)) == len(best):
-            return _matched(slots, live, best, matched, known, names, centre, half, R, clear, t, eye, turn)
+            return _matched(slots, live, best, matched, known, names, centre, half=half, R=R, clear=clear, t=t, eye=eye, turn=turn)
     free = iter(np.flatnonzero(on == 0.0))
     for k, name in enumerate(names):
         best = int(d2[k].argmin()) if len(live) else -1
@@ -266,7 +266,7 @@ def seen(slots, looks, head, t, everywhere=False, kept=None, changed=None):
     return _missed(slots, live, touched, t, eye, turn)
 
 
-def _seen_c(core, slots, names, centre, half, R, ids, clear, live, head, t, everywhere):
+def _seen_c(core, slots, names, centre, half, R, ids, *, clear, live, head, t, everywhere):
     """`seen` past its things' classes in C (`tools.cores.registry`): its things' classes and its live slots' coded
     alike - a slot of none of them -1 -, each slot taken its thing's class as numpy's loop names it, in turn."""
     kinds, code = slots['kinds'], {}
@@ -279,7 +279,7 @@ def _seen_c(core, slots, names, centre, half, R, ids, clear, live, head, t, ever
     return slots
 
 
-def _matched(slots, live, best, matched, known, names, centre, half, R, clear, t, eye, turn):
+def _matched(slots, live, best, matched, known, names, centre, *, half, R, clear, t, eye, turn):
     """`seen`'s loop at once where each thing's nearest gated slot is no other's: the loop's greedy pick is
     then each row's own, and its arithmetic run element by element - the same bits; each slot its thing's class."""
     r = slots['rows']

@@ -430,7 +430,7 @@ def load(board, image, persist=True, session=0x10AD):
 
 
 def from_bootloader(transport, image, unit=1, position=1, flags=0, persist=True,
-                    session=0x10AD, app_baud=None):
+                    session=0x10AD, *, app_baud=None):
     """The node in its bootloader on `transport` - after a `stay`, or blank from power-up -
     onto `image`: held, found by its uid, assigned `unit` and `position` (flags bit 0 closes
     the termination), flashed as the type it names, sent `go`, and its application polled

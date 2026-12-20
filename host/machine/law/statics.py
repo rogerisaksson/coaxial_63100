@@ -25,7 +25,7 @@ from machine.stack.wbc import HEIGHT_KD, POSTURE_KD, TURN_KD
 from machine.texts import ortho
 
 
-def frame(y, mass, limb, trunk, arm, forearm, knee, dt):
+def frame(y, mass, limb, trunk, arm, forearm, knee, *, dt):
     """The robot's statics of what is sensed standing: `mass` its own, a `limb`'s, its `trunk`'s, an
     `arm`'s and a `forearm`'s, kg; `knee` its knees' bend, rad; `dt` s from an ask to the next."""
     q = y[QUAT]

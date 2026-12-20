@@ -133,7 +133,7 @@ def _path_sampler(origin, heading, vx_set, vy_set, wz_set, props, length_scale=1
     return sample, pt3, width_at, 0.055, 0.135
 
 
-def _surface_path_arrow(origin, heading, vx_set, vy_set, wz_set, fill, props, length_scale=1.0):
+def _surface_path_arrow(origin, heading, vx_set, vy_set, wz_set, fill, props, *, length_scale=1.0):
     sample, pt3, width_at, w_s, w_h = _path_sampler(origin, heading, vx_set, vy_set, wz_set, props, length_scale)
 
     def span(u, w):
@@ -249,7 +249,7 @@ _SPECIAL_ARROWS = (
 )
 
 
-def _describe_special(doing, now, origin, normal, heading, sh, ch, spd_phys, props, tw_ord):
+def _describe_special(doing, now, origin, normal, heading, sh, ch, *, spd_phys, props, tw_ord):
     """Dispatch jump, fall/parry/sit/lie, and postural arrow specifications from `_SPECIAL_ARROWS`."""
     fn = next((f for pred, f in _SPECIAL_ARROWS if pred(doing, now)), None)
     return fn(doing, now, origin, normal, heading, sh, ch, spd_phys, props, tw_ord) if fn else None
@@ -313,7 +313,7 @@ def describe(now, se2_st=None, props=None):
     tw_act = actual_twist(now, se2_st, sh, ch, intent, any_key)
     vx_act, vy_act, wz_act = tw_act
     act_mag = math.hypot(vx_act, vy_act)
-    special = _describe_special(intent, now, origin, normal, pyaw, sh, ch, spd_phys, props_raw, tw_act)
+    special = _describe_special(intent, now, origin, normal, pyaw, sh, ch, spd_phys=spd_phys, props=props_raw, tw_ord=tw_act)
     if special is not None:
         return special
     if intent in STOP_DOING:
@@ -323,7 +323,7 @@ def describe(now, se2_st=None, props=None):
         sy, lx_v, lz_v = surface_at(sx, sz, props)[0], ch * 0.22, -sh * 0.22
         t_segs = [((sx - lx_v, sy + dy, sz - lz_v), (sx + lx_v, sy + dy, sz + lz_v)) for dy in (0.0, 0.02)] + ring_segments(sx, sz, 0.12, props, 8, False, False)
         return _spec('stop', origin, normal, (0.0, 0.0, 0.0), tw_act, fill, (sx, sy, sz),
-                     *_surface_path_arrow(origin, pyaw, vx_dir, vy_act, 0.0, fill, props, 0.75), t_segs,
+                     *_surface_path_arrow(origin, pyaw, vx_dir, vy_act, 0.0, fill, props, length_scale=0.75), t_segs,
                      heading=pyaw, pelvis_yaw=pyaw)
     tw_cmd = now.get('twist')
     has_cmd = tw_cmd is not None and (math.hypot(float(tw_cmd[0]), float(tw_cmd[1])) > 0.02 or abs(float(tw_cmd[2])) > 0.03)

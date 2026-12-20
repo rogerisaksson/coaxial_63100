@@ -75,7 +75,7 @@ def laid(m, shares=None):
     share = np.full(m.ngeom, KINETIC) if shares is None else np.ascontiguousarray(shares, float)
     for g in range(m.ngeom):
         share[g] = SURFACES.get(m.geom(g).name, share[g])
-    s, sprung, yielded = world.stuck(pair, at, slip, row, held, borne, grip, share, float(m.opt.timestep), FADE)
+    s, sprung, yielded = world.stuck(pair, at, slip, row, held, borne, grip, share=share, step_s=float(m.opt.timestep), fade=FADE)
     return s, pair, at, slip, row, sprung, yielded, held, grip, share, borne
 
 

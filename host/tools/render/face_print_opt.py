@@ -263,7 +263,7 @@ def write_3mf(objects, path):
 
 
 def export_printer_kit(panels, out_dir, printer_name='bambu_p1s', jobs=None, render_sheet=True,
-                       bed_mm=None, nozzle_mm=None, max_overhang_deg=None, write_panels=True):
+                       bed_mm=None, nozzle_mm=None, *, max_overhang_deg=None, write_panels=True):
     """Optimize panel orientations in parallel, pack plates via MaxRects, write STLs/3MFs and DFM report."""
     printer = printer_spec(printer_name, bed_mm=bed_mm, nozzle_mm=nozzle_mm, max_overhang_deg=max_overhang_deg)
     root = pathlib.Path(out_dir)

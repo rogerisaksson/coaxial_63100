@@ -251,7 +251,7 @@ class Velocity(_Mode):
     """
 
     def __init__(self, device, amps, hz=3.0, j=DEFAULT_ROT_J, b=DEFAULT_ROT_B, load_k=0.0,
-                 rate_hz=None, regulator=None, estimator=None):
+                 rate_hz=None, *, regulator=None, estimator=None):
         super().__init__(device)
         self.amps = float(amps)
         self._model_loaded = False

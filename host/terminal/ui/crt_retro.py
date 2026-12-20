@@ -85,7 +85,7 @@ def _bus_style(kind: int, prof: str):
     return Style(color=Color.from_rgb(tr, tg, tb))
 
 
-def apply_h_tear(rows, t: float, rng, clear_fn, free: bytearray, stride: int, pal: dict, prof: str) -> float:
+def apply_h_tear(rows, t: float, rng, clear_fn, free: bytearray, stride: int, pal: dict, *, prof: str) -> float:
     """Slip 1-2 scan rows horizontally by 1 Braille cell on shock/trip, snapping cleanly back."""
     amp, is_alarm = h_tear_level(t)
     if amp <= 0.05:

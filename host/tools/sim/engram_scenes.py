@@ -81,7 +81,7 @@ def setup_checkpoint(scene_name, sight=False):
         raise
 
 
-def record_step(g, w, hands_id, rows, track, told_at, prev_at=None, jump=0.0, track_jump=False):
+def record_step(g, w, hands_id, rows, track, told_at, prev_at=None, *, jump=0.0, track_jump=False):
     """Append hand positions, throttled look rows, and optional move-entry handover jump."""
     import numpy as np
     from machine.senses import edge
@@ -166,7 +166,7 @@ def eval_chair(s, scene_name, combo, wobble):
     while g['t'] < t0 + max_sit_s and s['fallen_at'] is None and s['epoch'] == 0:
         worker.stepped(s)
         told_at, prev_played_at, handover_jump = record_step(
-            g, w, hands_id, rows, track, told_at, prev_played_at, handover_jump, True)
+            g, w, hands_id, rows, track, told_at, prev_played_at, jump=handover_jump, track_jump=True)
         sR = d.geom_xmat[gid].reshape(3, 3)
         ch_tilt_max = max(ch_tilt_max, math.degrees(math.acos(max(-1.0, min(1.0, float(sR[1, 1]))))))
         if t_hold is None and sprung.doing(g) == 'seated' and g.get('played') is None:
@@ -201,7 +201,7 @@ def eval_chair(s, scene_name, combo, wobble):
         while g['t'] < t_r0 + max_rise_s and s['fallen_at'] is None and s['epoch'] == 0:
             worker.stepped(s)
             _, prev_played_at, handover_jump = record_step(
-                g, w, hands_id, None, track, told_at, prev_played_at, handover_jump, True)
+                g, w, hands_id, None, track, told_at, prev_played_at, jump=handover_jump, track_jump=True)
             sR = d.geom_xmat[gid].reshape(3, 3)
             ch_tilt_max = max(ch_tilt_max, math.degrees(math.acos(max(-1.0, min(1.0, float(sR[1, 1]))))))
             if sprung.doing(g) in ('stand', 'rest') and g.get('played') is None:
@@ -259,7 +259,7 @@ def eval_bed(s, combo, wobble):
     while g['t'] < t0 + 15.0 and s['fallen_at'] is None and s['epoch'] == 0:
         worker.stepped(s)
         told_at, prev_played_at, handover_jump = record_step(
-            g, w, hands_id, rows, track, told_at, prev_played_at, handover_jump, True)
+            g, w, hands_id, rows, track, told_at, prev_played_at, jump=handover_jump, track_jump=True)
         if g['n'] % 10 == 0:
             now, _ = scenarios.borne(w, robot_own, kinds, force)
             ended_bed, ended_soles = now.get('bed', 0.0), now.get('soles', 0.0)

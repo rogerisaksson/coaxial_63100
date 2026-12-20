@@ -159,7 +159,7 @@ def stepped(lay, theta, boxed=False):
 _rotations = campaign.rotations
 
 
-def _state(lay, body, ys, dt, every, extra=None, at=None, boxed=False):
+def _state(lay, body, ys, dt, every, extra=None, at=None, *, boxed=False):
     """(qpos, qvel, qacc, a0, wacc, at) of the robot's edge arrays `ys` a step `dt` apart, every
     `every`th: its turn, spin and specific force its IMU's, its joints the robot's
     encoders'; a rate's difference over the step its acceleration; what the robot does not measure - the
@@ -191,14 +191,14 @@ def _state(lay, body, ys, dt, every, extra=None, at=None, boxed=False):
     return qpos, qvel, qacc, a0, wacc, at
 
 
-def rows(lay, body, ys, taus, dt, every=1, extra=None, boxed=False):
+def rows(lay, body, ys, taus, dt, every=1, extra=None, *, boxed=False):
     """(Y (N, driven, P), tau (N, driven)) of a campaign: `ys` (N + 1, SENSED) the robot's edge arrays a
     step `dt` apart, `taus` (N, JOINTS) its drives' torques over each step, every `every`th
     step kept (`_state`); a drive's row zero where it does not slide (STICK). Given no `extra`,
     its hems and its hair are integrated first (`campaign.hemming`) and ride in the regressor, a
     limb's rows zero where its pendulum's acceleration passes HEM_ACC_MAX - the stops' strikes,
     where the pendulum's model is least its own."""
-    return done(rowing(lay, body, ys, taus, dt, every, extra, boxed))
+    return done(rowing(lay, body, ys, taus, dt, every, extra, boxed=boxed))
 
 
 def done(parts):
@@ -210,7 +210,7 @@ def done(parts):
             return end.value
 
 
-def rowing(lay, body, ys, taus, dt, every=1, extra=None, boxed=False):
+def rowing(lay, body, ys, taus, dt, every=1, extra=None, *, boxed=False):
     """`rows` a part at a time: a generator yielding after each ROWS_AT states' regressor, `rows`'
     its return - one state's program the same over any number of them (`regressor.in_c`)."""
     import numpy as np
@@ -326,13 +326,13 @@ def borning(lay, body, ys, dt, every=1):
         for s in range(0, len(at), ROWS_AT):
             e = min(s + ROWS_AT, len(at))
             part = regressor.posed(lay, body, qpos[s:e])
-            got = regressor.in_c(lay, body, qpos[s:e], qvel[s:e], qacc[s:e], a0[s:e], wacc[s:e], part)
+            got = regressor.in_c(lay, body, qpos[s:e], qvel[s:e], qacc[s:e], a0[s:e], wacc[s:e], frames=part)
             Y6[s:e] = got[:, n_h:n_h + 6]
             xp[s:e], xm[s:e] = part[0][:, keep_b], part[1][:, keep_b]
             yield
     else:
         frames = regressor.posed(lay, body, qpos)
-        Y6 = regressor.in_c(lay, body, qpos, qvel, qacc, a0, wacc, frames)[:, n_h:n_h + 6]
+        Y6 = regressor.in_c(lay, body, qpos, qvel, qacc, a0, wacc, frames=frames)[:, n_h:n_h + 6]
         xp, xm = frames[0][:, keep_b], frames[1][:, keep_b]
     Ri, pi = xm[:, 1:], xp[:, 1:]
     pressed, cop = now[:, edge.PRESS], now[:, edge.COP].reshape(len(at), -1, 3)

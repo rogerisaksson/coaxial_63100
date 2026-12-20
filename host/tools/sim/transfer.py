@@ -56,7 +56,7 @@ def under(m, d, mj, body, root):
     return math.inf, '-'
 
 
-def reading(window, every, asked=(), joints=ARMS, said=(), seat=None, chained=False, latent=()):
+def reading(window, every, asked=(), joints=ARMS, said=(), seat=None, chained=False, *, latent=()):
     """`each(s)`: a row every `every` s within `window` (s, s) - the parts' loads, shears and slips, the limbs'
     heights over what is under them, `joints`' targets and angles, the centre of mass ahead of the feet, the law's
     ask's fields `asked`, the step's ask's or the law's values `said`; on the seat geom `seat` as test_chair_seated
@@ -258,7 +258,7 @@ def main(argv=None):
     p.add_argument('--joints', nargs='*', default=ARMS, help="the drives whose targets a row reads against their angles")
     args = p.parse_args(argv)
     from tools.sim.footing import SAID_S
-    each = reading(tuple(args.rows), args.every, args.ask, args.joints, args.said, args.seat, args.chain, args.latent)
+    each = reading(tuple(args.rows), args.every, args.ask, args.joints, args.said, args.seat, args.chain, latent=args.latent)
     if args.errand or args.trial or args.chair:
         s = errand(each) if args.errand else chair(each) if args.chair else trial(each, args.trial, args.wobble)
         fell = s['fallen_at']

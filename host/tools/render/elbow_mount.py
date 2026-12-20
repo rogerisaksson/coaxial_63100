@@ -131,7 +131,7 @@ def drum(r, x0, x1, colour, at=(0.0, 0.0), soft=0.0015):
     return _rounded(m.circle(r, 48, at), x0, x1, colour, axis=0, r=soft)
 
 
-def _limb(face, way, tube, dx, socket, apart, ld, along=None, flange_m=FLANGE_M, spigot_share=SPIGOT_SHARE):
+def _limb(face, way, tube, dx, socket, apart, ld, *, along=None, flange_m=FLANGE_M, spigot_share=SPIGOT_SHARE):
     """The seat's face dressed at `face` on the joint's middle - a brass insert's mouth round each screw's hole - and
     the tube's flange, spigot, collar, tube and screws off it toward `way`, the bore `dx` off the axis, its mouth
     bearing `ld`, its screws moved out `along` (`flanged`): (dressing, limb)."""
@@ -176,7 +176,7 @@ def _mark(at, normal):
             + km.rod(at + 0.0006 * normal, at + 0.0008 * normal, tees.PIPE[1] * 0.7, FRAME))
 
 
-def _band(inner, outer, x0, x1, slit, colour=FRAME, r=0.002, k=48, steps=3):
+def _band(inner, outer, x0, x1, slit, colour=FRAME, r=0.002, *, k=48, steps=3):
     """A thick clamp band round the stack between radii, from x0 to x1, its edges rounded `r`: only its slit at
     `slit` (y = r cos) shows - its pinch screws lie in its wall across the slit, out of sight. The band's section turned
     round x (`primitives.revolved`), its corners true arcs - no more than 0.45 of its wall or width."""
@@ -247,7 +247,7 @@ def _fitted():
     return span_, pipe_t, pipe_s, marks, pad
 
 
-def stator(motor, back, x1, band, end, outside, over, top, rotor, narrow, reach, swing):
+def stator(motor, back, x1, band, end, outside, over, *, top, rotor, narrow, reach, swing):
     """(stator band, stator saddle): the motor's slit band with a 45-degree pedestal grown along -x, and its bolted
     saddle grown off its flat seat along -y."""
     import numpy as np
@@ -300,7 +300,7 @@ def bodies(apart=False, flex=0.0, socket='torx', hosed=True):
         for a, b, round_ in [(x0, x2, r + wall - 0.001)] + past:
             tris += _rounded(cl.filleted(cl.necked((0.0, 0.0), round_, y, seat, waist)), a, b, FRAME, axis=0, r=0.002)
         return tris
-    stator_b, stator_s = stator(motor, back, x1, band, end, outside, over, top, rotor, narrow, reach, swing)
+    stator_b, stator_s = stator(motor, back, x1, band, end, outside, over, top=top, rotor=rotor, narrow=narrow, reach=reach, swing=swing)
     holder = stator_b + stator_s
     elbow = kl.loads('elbow')
     holder += _rounded(oval(flanged(arm_in, elbow)[2]), top - 0.002, face_t, PLATE, r=0.002)

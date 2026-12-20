@@ -96,7 +96,7 @@ def apart(points, centres, axes, half):
     return out
 
 
-def costed(points, centres, axes, half, margin0, aperture, clear_cfg, unk_cfg, seen, clear_first: bool):
+def costed(points, centres, axes, half, margin0, aperture, clear_cfg, *, unk_cfg, seen, clear_first: bool):
     """`(N,)` fused obstacle costmap in C, bit-for-bit equal to `obstacles.costed`."""
     lib = _lib()
     if lib is None:
@@ -148,7 +148,7 @@ def costed(points, centres, axes, half, margin0, aperture, clear_cfg, unk_cfg, s
     return out
 
 
-def gaps(poses, phi, k_dirs: int, meets, toward, centres, axes, half):
+def gaps(poses, phi, k_dirs: int, meets, toward, centres, axes, *, half):
     """`(N, M)` separating-axis pose-to-thing gaps in C, bit-for-bit equal to `footprint.gaps_twin`."""
     lib = _lib()
     if lib is None:

@@ -226,7 +226,7 @@ def field(x_mm, y_mm, board_c, nodes, layout=None):
     """
     from coaxial.draw import thermalmap_field
     return thermalmap_field.eval_field(x_mm, y_mm, board_c, nodes, layout, LAYOUT,
-                                       PATCH_CENTRE, PATCH_BLEND_MM)
+                                       PATCH_CENTRE, patch_blend_mm=PATCH_BLEND_MM)
 
 
 _GRID_GEOM: dict = {}
@@ -439,7 +439,7 @@ def _braille_rows(grid, marks=MARKS):
     if c_rows is not None:
         return c_rows
     return smooth.thermal_braille_py(dot_temps, fmask, rim_cov, in_cov, labels, NOISE,
-                                     MARK_INK, DENSITY_COLD, DENSITY_HOT)
+                                     MARK_INK, d_cold=DENSITY_COLD, d_hot=DENSITY_HOT)
 
 
 def _ramp_rows(grid):
@@ -460,7 +460,7 @@ def _ramp_rows(grid):
 
 
 def render(nodes, board_c, cells=None, colour=None, layout=None, title=None,
-           reserve=None, trailing=2, aspect=CELL_ASPECT, margin=0,
+           reserve=None, *, trailing=2, aspect=CELL_ASPECT, margin=0,
            marks=MARKS):
     """The board as a thermal picture."""
     if colour is None:

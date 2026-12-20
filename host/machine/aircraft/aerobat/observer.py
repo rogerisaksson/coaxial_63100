@@ -54,7 +54,7 @@ def nose_held(spin):
     return 1.0 / (1.0 + (spin[0] * spin[0] + spin[2] * spin[2]) / (_AER_OBS[1] * _AER_OBS[1]))
 
 
-def tail_cushion(d_tail, v_tail, d_wing, vy, r11, airborne, row_height, knife):
+def tail_cushion(d_tail, v_tail, d_wing, vy, r11, airborne, row_height, *, knife):
     """Direct-thrust vertical relief (N) damping tail-scrape approach and guarding wingtips without pitching nose up."""
     if not airborne or row_height < 0.0 or r11 <= AB_CFG['tail_cush_r11']:
         return 0.0
@@ -134,8 +134,9 @@ def observe(core, state, dt, turn=None, vel=None, spin=None):
            k_roll * w_p * w_p * ail - q_p + own[1] - (INERTIA[0] - INERTIA[2]) * sm[2] * sm[0],
            k_yaw * w_p * w_p * rud + own[2] - (INERTIA[1] - INERTIA[0]) * sm[0] * sm[1])
     fin_k = (WING.arm * WING.fin * WING.q * along / INERTIA[2]) if along > _FIN_ALONG else 0.0
-    observe_wind_spin(core, u, fast, alpha, gamma, up, spin, tau, INERTIA, dt, 0.0,
-                       (t0[0], t1[0], t2[0]), WING.jacobian(u, turn), _AER_OBS, fin_k, _FIN_GAIN, _FIN_REG)
+    observe_wind_spin(core, u, fast, alpha, gamma, up, spin, tau=tau, inertia=INERTIA, dt=dt, side=0.0,
+                       span=(t0[0], t1[0], t2[0]), wing=WING.jacobian(u, turn), obs_p=_AER_OBS, fin_k=fin_k,
+                       fin_gain=_FIN_GAIN, fin_reg=_FIN_REG)
     d_tail, v_tail, _d_wing = tail_kinematics(h, turn, vel, spin)
     tail_air, held = tail_air_share(min(d_tail, gear_clear(h, turn)), v_tail, dt), nose_held(spin)
     for a in (0, 1, 2):
@@ -200,7 +201,7 @@ def spin_margin(core, row):
     return raw
 
 
-def flare_step(core, law, row, state, turn, vel, at, c, s, yaw, rate):
+def flare_step(core, law, row, state, turn, vel, at, *, c, s, yaw, rate):
     """Runway-aligned landing flare and ground stop transition."""
     v_fwd = s * vel[0] + c * vel[2]
     way = 1.0 if c * RW_C + s * RW_S >= 0.0 else -1.0
@@ -208,7 +209,7 @@ def flare_step(core, law, row, state, turn, vel, at, c, s, yaw, rate):
     lat_err = way * (RW_C * (vel[0] + kp_lat * at[0]) - RW_S * (vel[2] + kp_lat * at[2]))
     w_ac = way * (RW_C * core.wind[0] - RW_S * core.wind[2])
     r_des, w_ff, f_des = flare(WING, v_fwd - s * core.wind[0] - c * core.wind[2], state['h'], state['v'],
-                               yaw, rate, turn[1][1], lat_err, w_ac, float(core.landed))
+                               yaw, rate, turn[1][1], lat_err=lat_err, w_ac=w_ac, landed=float(core.landed))
     if (state['h'] <= AB_CFG['ground_h_m'] and abs(v_fwd) <= AB_CFG['ground_v_m_s']
             and row['height'] <= AB_CFG['ground_row_m']):
         core.airborne, law['spot'] = False, [at[0], at[2]]
