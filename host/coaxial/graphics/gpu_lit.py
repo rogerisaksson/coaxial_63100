@@ -371,7 +371,7 @@ class LitRaster:
                 del self._mesh_hist[:-3]
 
 
-    def raster(self, positions, normals, uv, material, index, m, cam, centre, reach, *,
+    def raster(self, positions, normals, uv, material, index, m, cam, *, centre, reach,
                key=KEY, fill=FILL, fsaa=None, clock=None, rig=None, blurred=None):
         """`(depth, colour)`: `(height, width)` f32 `ooz` (0 uncovered) and `(height, width, 4)` u8
         RGB plus sub-dot coverage/screen byte, rendered at pure 16-rooks FSAA when `fsaa` is True.

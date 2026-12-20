@@ -185,7 +185,7 @@ def test_p7_radar_gimbal_rf_and_meters(report):
                 p, n, u, mat, idx = quadcopter._posed({'at': (0.0, y, 0.0), 'vel': (0.0, vy, 0.0),
                                                        'turn': shapes.turn_about('z', 0.0)}, r4, False)
                 dep_up, _ = lr.raster(p, n, u, mat, idx, shapes.view(30.0, 12.0), fine_up,
-                                      (0.0, y, 0.0), 3.0, clock=12.0 + k * dt_u)
+                                      centre=(0.0, y, 0.0), reach=3.0, clock=12.0 + k * dt_u)
             up_out = wb.render_mesh(w_u, h_u, lr, gpu_motion.mask_vacated(dep_up), chased=False)
         cy_up = np.nonzero(np.asarray(dep_up) > 0.0)[0]
         by_up = np.nonzero(np.asarray(up_out[0][0]))[0] if up_out else np.array([], int)

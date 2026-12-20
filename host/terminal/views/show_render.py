@@ -117,7 +117,7 @@ def _render_robot(pose, width, height, zoom=1.0, colour=True, lit_r=None):
     c0 = np.zeros(3, dtype=np.float32)
     mb = []
     if lit_r is not None:
-        depth, rgba = lit_r.raster(pos_c, nrm, uv, mat, idx, m, fine, c0, reach * LIT_REACH, clock=time.monotonic())
+        depth, rgba = lit_r.raster(pos_c, nrm, uv, mat, idx, m, fine, centre=c0, reach=reach * LIT_REACH, clock=time.monotonic())
         mb = gpu_motion.mesh_blur_props(lit_r, width, height, depth)
     else:
         depth, rgba = lit.splat((pos_c, nrm, mat, uv), m, fine, c0)

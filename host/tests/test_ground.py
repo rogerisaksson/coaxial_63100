@@ -221,8 +221,8 @@ def test_fsaa_braille_and_gpu_cpu_parity(report):
     ad = card.adapter()
     if ad is not None:
         with gpu.LitRaster(found=ad) as lr:
-            d_g4, c_g4 = lr.raster(pos, nrm, uvs, mats, idx, m_v, fine, tuple(pose['at']),
-                                   quadcopter.REACH)
+            d_g4, c_g4 = lr.raster(pos, nrm, uvs, mats, idx, m_v, fine, centre=tuple(pose['at']),
+                                   reach=quadcopter.REACH)
             cg, cc = d_g4 > 0, d_c4 > 0
             jacc = float((cg & cc).sum()) / float(max(1, (cg | cc).sum()))
             both = cg & cc
@@ -235,11 +235,11 @@ def test_fsaa_braille_and_gpu_cpu_parity(report):
             u_q, m_q = np.zeros((4, 2)), np.full(4, lit.paint((180, 210, 240)), np.uint32)
             f_small = engine.fine(engine.camera(20, 10, 1.0, distance=3.0))
             d_e, _ = lr.raster(p_q[:0], n_q[:0], u_q[:0], m_q[:0], np.zeros((0, 3), np.int32),
-                               np.eye(3), f_small, (0.0, 0.0, 0.0), 1.0)
+                               np.eye(3), f_small, centre=(0.0, 0.0, 0.0), reach=1.0)
             d_t1, _ = lr.raster(p_q, n_q, u_q, m_q, np.array([[0, 1, 2]], np.int32),
-                                np.eye(3), f_small, (0.0, 0.0, 0.0), 1.0)
+                                np.eye(3), f_small, centre=(0.0, 0.0, 0.0), reach=1.0)
             d_t2, _ = lr.raster(p_q, n_q, u_q, m_q, np.array([[1, 3, 2]], np.int32),
-                                np.eye(3), f_small, (0.0, 0.0, 0.0), 1.0)
+                                np.eye(3), f_small, centre=(0.0, 0.0, 0.0), reach=1.0)
             report.check('GPU LitRaster accepts (3, 3) view, empty mesh, and updated same-size index buffer',
                          int((d_e > 0).sum()) == 0 and int((d_t1 > 0).sum()) > 0
                          and int((d_t2 > 0).sum()) > 0 and not np.array_equal(d_t1 > 0, d_t2 > 0))
@@ -252,7 +252,7 @@ def test_fsaa_braille_and_gpu_cpu_parity(report):
                 try:
                     for _ in range(12):
                         lr.raster(p_q, n_q, u_q, m_q, np.array([[0, 1, 2], [1, 3, 2]], np.int32),
-                                  np.eye(3), cam_arg, (0.0, 0.0, 0.0), 1.0)
+                                  np.eye(3), cam_arg, centre=(0.0, 0.0, 0.0), reach=1.0)
                 except BaseException as exc:
                     errs.append(repr(exc))
 
@@ -284,7 +284,7 @@ def test_fsaa_braille_and_gpu_cpu_parity(report):
         closed_err = False
         try:
             lr.raster(p_q, n_q, u_q, m_q, np.array([[0, 1, 2]], np.int32),
-                      np.eye(3), f_small, (0.0, 0.0, 0.0), 1.0)
+                      np.eye(3), f_small, centre=(0.0, 0.0, 0.0), reach=1.0)
         except Exception:
             closed_err = True
         report.check('GPU LitRaster and stand.warm serialize concurrent resize and reject closed raster',

@@ -90,7 +90,7 @@ def our_classes_depth(preset_id, pack, lr):
     nrm = np.broadcast_to((np.asarray(m, np.float32).reshape(3, 3).T @ np.array([0.0, 0.0, 1.0], np.float32))[None, :], pos.shape).copy()
     reach = float(np.linalg.norm(pos - np.asarray(centre, np.float32), axis=1).max()) + fr.PAST_M
     d, rgba = lr.raster(pos, nrm, np.zeros((len(pos), 2), np.float32), mat, np.arange(len(pos), dtype=np.uint32).reshape(-1, 3),
-                        m, cam, centre, reach)
+                        m, cam, centre=centre, reach=reach)
     rgb = rgba[..., :3].astype(np.int32)
     return np.where((d > 0.0) & (rgb.max(2) > fd.SHOWN), np.choose(np.argmax(rgb, 2), (DARK, AMBER, LIGHT)), BG), d
 

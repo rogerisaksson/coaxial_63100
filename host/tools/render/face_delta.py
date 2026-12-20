@@ -162,7 +162,7 @@ def raster_canonical(lit_pack, pos_id, mat_id, preset_id, ht, lr):
     if lit_pack is not None:
         m2, cam2, _c = fr.gpu_camera_for(preset_id, ht, mult=2.0, cam_delta=cd)
         pos, nrm, uv, mat, idx = lit_pack
-        d_lit, rgba_lit = lr.raster(pos, nrm, uv, mat, idx, m2, cam2, centre, reach, **lights(m2, centre, ht)) if lr else lit.splat(
+        d_lit, rgba_lit = lr.raster(pos, nrm, uv, mat, idx, m2, cam2, centre=centre, reach=reach, **lights(m2, centre, ht)) if lr else lit.splat(
             (pos, nrm, mat, uv), m2, cam2, centre)
         fg2 = d_lit > 0.0
         rgb = np.where(fg2[..., None], rgba_lit[..., :3].astype(np.float32),
@@ -171,7 +171,7 @@ def raster_canonical(lit_pack, pos_id, mat_id, preset_id, ht, lr):
     else:
         cad_rgb = np.zeros((h, w, 3), np.uint8)
 
-    d_id, rgba_id = (lr.raster(pos_id, nrm_cam, uv0, mat_id, idx_id, m1, cam1, centre, reach)
+    d_id, rgba_id = (lr.raster(pos_id, nrm_cam, uv0, mat_id, idx_id, m1, cam1, centre=centre, reach=reach)
                      if lr is not None else lit.splat((pos_id, nrm_cam, mat_id, uv0), m1, cam1, centre))
     rgb_i = rgba_id[..., :3].astype(np.float32)
     cad_m = (d_id > 0.0) & (rgb_i.max(axis=2) > SHOWN)

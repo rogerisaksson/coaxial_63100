@@ -125,7 +125,7 @@ def _eval_silhouette_score(refs, grps, lr, ht, use_panels=True):
         if not need_p and lr is not None:
             m1, cam1, centre = fr.gpu_camera_for(pid, ht, mult=1.0, cam_delta=fc.active_cam_delta(pid))
             reach = float(np.linalg.norm(pos_id - np.asarray(centre, np.float32), axis=1).max()) + fr.PAST_M
-            d_id, _rgba = lr.raster(pos_id, nrm0, uv0, mat_id, idx_id, m1, cam1, centre, reach)
+            d_id, _rgba = lr.raster(pos_id, nrm0, uv0, mat_id, idx_id, m1, cam1, centre=centre, reach=reach)
             cfg, pidx = d_id > 0.0, None
         else:
             _r, cfg, pidx, _i = fd.raster_canonical(None, pos_id, mat_id, pid, ht, lr)

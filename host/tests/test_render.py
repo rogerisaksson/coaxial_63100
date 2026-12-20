@@ -277,7 +277,7 @@ def test_gpu_motion_resources_aba_and_raster_bounds(report):
             fk = engine.fine(engine.camera(16, 8, 1.0, distance=3.0))
             for k in range(3):
                 lr.raster(pos + np.float32(k * 0.05), nrm, uv, mat, idx, shapes.view(20.0, 10.0), fk,
-                          (0.0, 0.0, 0.0), 1.5, clock=0.1 * k)
+                          centre=(0.0, 0.0, 0.0), reach=1.5, clock=0.1 * k)
             assert wb is not None
             wb.render_mesh(16, 8, lr, np.zeros((8, 16), dtype=bool))
         orphan = gpu_motion.WorldBlur(gpu.device_of(found))

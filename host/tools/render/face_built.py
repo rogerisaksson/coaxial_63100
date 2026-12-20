@@ -167,7 +167,7 @@ def render_panel(parts_dict, yaw=0.0, pitch=4.0, width=640, height=840, centre=(
         except Exception:
             lr = None
     try:
-        depth, rgba = lr.raster(pos, nrm, uv, mat, idx, m, cam, centre, reach) if lr else lit.splat((pos, nrm, mat, uv), m, cam, centre)
+        depth, rgba = lr.raster(pos, nrm, uv, mat, idx, m, cam, centre=centre, reach=reach) if lr else lit.splat((pos, nrm, mat, uv), m, cam, centre)
     finally:
         if owned and lr is not None:
             lr.close()

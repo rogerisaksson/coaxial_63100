@@ -40,7 +40,7 @@ def test_global_3d_per_vertex_motion_blur(report):
                 pose = {'at': (0.0, 2.0, 0.0), 'vel': (0.0, 0.0, 0.0), 'turn': turn,
                         'controls': (0.5, 0.0, 0.0, 0.0)}
                 pos, nrm, uv, mat, idx = aero_gfx.posed(pose, r2, False)
-                depth, _ = lr.raster(pos, nrm, uv, mat, idx, m0, fine, (0.0, 2.0, 0.0), 2.5, clock=t)
+                depth, _ = lr.raster(pos, nrm, uv, mat, idx, m0, fine, centre=pose['at'], reach=2.5, clock=t)
             out = wb.render_mesh(72, 24, lr, gpu_motion.mask_vacated(depth))
             dots = sum(int(d[0].sum()) for d in out)
             overlap = sum(int((d[0] & (depth > 0.0)).sum()) for d in out)
@@ -58,8 +58,8 @@ def test_global_3d_per_vertex_motion_blur(report):
                 tk = k * 0.033
                 ang = dict(figure.stand(), right_shoulder=amp_deg * math.sin(2.0 * math.pi * 2.4 * tk))
                 pos, nrm = who.pose(ang)
-                depth, _ = lr.raster(pos, nrm, who.uv, who.materials, who.index, gm, gfine, gcen,
-                                     gynoid.REACH * 1.4, clock=5.0 + tk)
+                depth, _ = lr.raster(pos, nrm, who.uv, who.materials, who.index, gm, gfine, centre=gcen,
+                                     reach=gynoid.REACH * 1.4, clock=5.0 + tk)
             out = wb.render_mesh(72, 24, lr, gpu_motion.mask_vacated(depth))
             g_counts.append((sum(int(d[0].sum()) for d in out),
                              sum(int((d[0] & (depth > 0.0)).sum()) for d in out)))
@@ -72,8 +72,8 @@ def test_global_3d_per_vertex_motion_blur(report):
         pos, nrm = who.pose(figure.stand())
         for k in range(4):
             om, ofine, ocen = gynoid.looked(72, 24, 50.0 + k * 14.0, 8.0 + k * 4.0, 1.0 + k * 0.14, (k * 0.08, 0.0))
-            depth, _ = lr.raster(pos, nrm, who.uv, who.materials, who.index, om, ofine, ocen,
-                                 gynoid.REACH * 1.4, clock=6.0 + k * 0.033)
+            depth, _ = lr.raster(pos, nrm, who.uv, who.materials, who.index, om, ofine, centre=ocen,
+                                 reach=gynoid.REACH * 1.4, clock=6.0 + k * 0.033)
         orbit_dots = sum(int(d[0].sum()) for d in gpu_motion.mesh_blur_props(lr, 72, 24, depth))
         report.check('mouse orbit, scroll zoom, and pan around standing humanoid produce zero motion blur',
                      orbit_dots == 0, f'orbit_dots={orbit_dots}')
@@ -91,16 +91,16 @@ def test_ux_motion_blur_hard_accel_safety(report):
     w, h = 96, 32
     m0 = shapes.view(0.0, 10.0)
     fine = engine.fine(engine.camera(w, h, 2.2, distance=10.0, zoom=1.0))
-    r2 = [(0.2, 220.0, 35.0, 32.0, 28.0)] * 2
+    r2, mid = [(0.2, 220.0, 35.0, 32.0, 28.0)] * 2, (0.0, 2.0, 0.0)
     with gpu.LitRaster(found=found) as lr:
         wb = gpu_motion.world_blur_for(lr)
         assert wb is not None
         gpu_motion.reset_motion()
-        for k, at in enumerate(((0.0, 2.0, 0.0), (0.0, 2.0, 0.0), (0.14, 2.0, 0.45))):
+        for k, at in enumerate((mid, mid, (0.14, 2.0, 0.45))):
             pose = {'at': at, 'vel': (4.2, 0.0, 13.5), 'turn': ((1, 0, 0), (0, 1, 0), (0, 0, 1)),
                     'controls': (1.0, 0.0, 0.0, 0.0)}
             pos, nrm, uv, mat, idx = aero_gfx.posed(pose, r2, False)
-            depth, _ = lr.raster(pos, nrm, uv, mat, idx, m0, fine, (0.0, 2.0, 0.0), 3.0, clock=1.0 + k * 0.033)
+            depth, _ = lr.raster(pos, nrm, uv, mat, idx, m0, fine, centre=mid, reach=3.0, clock=1.0 + k * 0.033)
         out = wb.render_mesh(w, h, lr, gpu_motion.mask_vacated(depth))
         cy, cx = np.nonzero(np.asarray(depth) > 0.0)
         bx = np.nonzero(np.asarray(out[0][0]))[1] if out else np.array([], int)
@@ -118,7 +118,7 @@ def test_ux_motion_blur_hard_accel_safety(report):
                     'turn': ((1, 0, 0), (0, 1, 0), (0, 0, 1)), 'controls': (1.0, 0.0, 0.0, 0.0)}
             pos, nrm, uv, mat, idx = aero_gfx.posed(pose, r2, False)
             depth, _ = lr.raster(pos, np.zeros_like(nrm), uv, mat, idx, m0, fine_near,
-                                 (0.0, 2.0, 0.0), 3.0, clock=3.0 + k * 0.033)
+                                 centre=mid, reach=3.0, clock=3.0 + k * 0.033)
         near_out = wb.render_mesh(w, h, lr, gpu_motion.mask_vacated(depth))
         near_dots = sum(int(d[0].sum()) for d in near_out)
         report.check('near-plane previous-frame vertices and zero normals never explode across screen',
@@ -200,7 +200,7 @@ def test_obstacle_course_roll_side_pitch_motion_blur(report):
                 at, vel, turn, cen = fn(k)
                 pose = {'at': at, 'vel': vel, 'turn': turn, 'controls': (0.6, 0.0, 0.0, 0.0)}
                 pos, nrm, uv, mat, idx = posed_fn(pose, rot, False)
-                depth, _ = lr.raster(pos, nrm, uv, mat, idx, m0, fine, cen, reach * 1.5, clock=2.0 + k * dt)
+                depth, _ = lr.raster(pos, nrm, uv, mat, idx, m0, fine, centre=cen, reach=reach * 1.5, clock=2.0 + k * dt)
             out = wb.render_mesh(w, h, lr, gpu_motion.mask_vacated(depth), chased=True)
             got[label] = (sum(int(d[0].sum()) for d in out),
                           sum(int((d[0] & (depth > 0.0)).sum()) for d in out))
@@ -210,7 +210,7 @@ def test_obstacle_course_roll_side_pitch_motion_blur(report):
                 at, vel, turn, m_k, cen = item[:5]
                 fk, rk = (item[5], item[6]) if len(item) > 5 else (fine, rch)
                 p, n, u, mat, idx = posed_fn({'at': at, 'vel': vel, 'turn': turn, 'controls': (0.6, 0, 0, 0)}, rot, False)
-                dep, _ = lr.raster(p, n, u, mat, idx, m_k, fk, cen, rk * 1.5, clock=t0 + k * dt)
+                dep, _ = lr.raster(p, n, u, mat, idx, m_k, fk, centre=cen, reach=rk * 1.5, clock=t0 + k * dt)
             return sum(int(d[0].sum()) for d in wb.render_mesh(w, h, lr, gpu_motion.mask_vacated(dep), chased=ch))
         # Chase zoom-out, idle yaw settle, and camera-tracked gate turns stay strictly sharp.
         zoom_dots = _dots([((k * 0.4, 2, 0), (12, 0, 0), level_aero, shapes.view(yk, 18), (k * 0.4, 2, 0),
