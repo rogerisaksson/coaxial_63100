@@ -2,7 +2,7 @@
 
     phi_w = stride.swings(drive, turns, going)              # rad: how far round the robot's rhythm a limb swings
     stepping, way, sweep, phi, on, off, u, flying, swung = stride.beat(drive, psi, sway, lateral, turns, was, need, lead, split, begun, stood, phi_w, thrown)
-    start = stride.first(need, still, rate, was, beyond, loads, phi, phi_w)    # rad: a step begun at once
+    start = stride.first(need, still, rate, was, stood, drive, asked, lat=lat, ...)    # rad: a step begun at once
     split = stride.split(split, support, turns, dt, start)   # rad: each limb's own shift
     hurry = stride.hurried(aside, om, u, swung, kp, vault)           # (2,), 1 unhurried
     cruise = stride.cruises(way, drive, turns, going, phi_w)    # the speed its drive makes of its steps
@@ -141,7 +141,7 @@ def split(split, support, turns, dt, start=0.0):
     return split + start - (1.0 - held) * (0.5 * (gap - 2.0 * np.pi * np.round(gap / (2.0 * np.pi))) * LIMBS) * np.minimum(1.0, turns * dt / (2.0 * np.pi))
 
 
-def first(need, still, rate, was, stood, drive, asked, lat, beyond, loads, phi, phi_w):
+def first(need, still, rate, was, stood, drive, asked, *, lat, beyond, loads, phi, phi_w):
     """The rhythm's turn, rad, to the swing's start on a fresh `need` at rest or a sidestep's leading sole."""
     key = LIMBS * beyond[LEFT] - TINY * loads
     pick = 1.0 * (key > key[::-1]) + 1.0 * (key == key[::-1]) * (LIMBS > 0.0)

@@ -33,6 +33,44 @@ def freed(patch, body, free):
     return foot >= 0 and bool(free[foot])
 
 
+def _sledding(q, slide, jv, mu, regime, st):
+    """(`mode`, its unknown's column) of the robot's sled in its frame `q` told to `slide`, `jv` its point's velocity, `mu`
+    its friction, as `unknowns` tells them: (0, None) on a tilted rest or told none; the way's tangent laid in `st`."""
+    sn = (float(q[0, 0]) * slide[0] + float(q[0, 1]) * slide[1]) + float(q[0, 2]) * slide[2]
+    if float(q[0, 1]) < ROOT_HALF or abs(sn) >= regime.tilt or (slide[0] == 0.0 and slide[2] == 0.0):
+        return 0, None
+    t = [slide[c] - sn * float(q[0, c]) for c in range(3)]
+    nt = math.sqrt(t[0] * t[0] + t[1] * t[1] + t[2] * t[2])
+    if not nt > 0.0:
+        return 0, None
+    vt1 = (float(q[1, 0]) * float(jv[0]) + float(q[1, 1]) * float(jv[1])) + float(q[1, 2]) * float(jv[2])
+    vt2 = (float(q[2, 0]) * float(jv[0]) + float(q[2, 1]) * float(jv[1])) + float(q[2, 2]) * float(jv[2])
+    st[0] = ((float(q[1, 0]) * t[0] + float(q[1, 1]) * t[1]) + float(q[1, 2]) * t[2]) / nt
+    st[1] = ((float(q[2, 0]) * t[0] + float(q[2, 1]) * t[1]) + float(q[2, 2]) * t[2]) / nt
+    vs = vt1 * float(st[0]) + vt2 * float(st[1])
+    if abs(vs) <= regime.slide:
+        return 1, None
+    sgn = 1.0 if vs > 0.0 else -1.0
+    return 2, [1.0, -(mu * (sgn * float(st[0]))), -(mu * (sgn * float(st[1])))]
+
+
+def holding(patch, body, free, let_last, bears, sled, told):
+    """(keys, let, holds, stick) of the contacts: each one's key (`keyed`), whether the last pass let it go (`let_last`),
+    whether it is held - touching, on no foot told `free` -, whether its tangents stick."""
+    keys = keyed(patch, body)
+    loose = [freed(int(p), int(at), free) for p, at in zip(patch, body)]
+    let = [not off and key in let_last for off, key in zip(loose, keys)]
+    holds = [not off and not gone for off, gone in zip(loose, let)]
+    # a seat bearing the robot sticks while nothing tells it to slide, as a hand does: left free, the plan slid the
+    # robot's pelvis back at 1.1 m/s^2 where the seat's friction held it (20 N on a thigh), its trunk drifting
+    return keys, let, holds, [on and bearing and (not sat or not told) for on, bearing, sat in zip(holds, bears, sled)]
+
+
+def handed(patch, holds, bears):
+    """The contacts that are a hand's, held and bearing."""
+    return [i for i, p in enumerate(patch) if holds[i] and bears[i] and CARPAL <= int(p) < LET]
+
+
 def unknowns(patch, body, felt, Q, slide, free, regime, *, Jv):
     """(width (k), S (3k, nz), mu (k), bears (k), sled (k), mode (k), st (k, 2)): each contact's unknowns in
     zeta - three in its frame, or one for the robot's sled (a body of its own, a patch under CARPAL:
@@ -55,22 +93,7 @@ def unknowns(patch, body, felt, Q, slide, free, regime, *, Jv):
         held.append(by >= regime.hold and not freed(int(patch[i]), int(body[i]), free))
         mu.append(regime.mu if sled else regime.anchor)
         sleds.append(sled)
-        sn = (float(Q[i, 0, 0]) * slide[0] + float(Q[i, 0, 1]) * slide[1]) + float(Q[i, 0, 2]) * slide[2]
-        col, m = None, 0
-        if sled and float(Q[i, 0, 1]) >= ROOT_HALF and abs(sn) < regime.tilt and (slide[0] != 0.0 or slide[2] != 0.0):
-            t = [slide[c] - sn * float(Q[i, 0, c]) for c in range(3)]
-            nt = math.sqrt(t[0] * t[0] + t[1] * t[1] + t[2] * t[2])
-            if nt > 0.0:
-                jv = [float(Jv[3 * i + c]) for c in range(3)]
-                vt1 = (float(Q[i, 1, 0]) * jv[0] + float(Q[i, 1, 1]) * jv[1]) + float(Q[i, 1, 2]) * jv[2]
-                vt2 = (float(Q[i, 2, 0]) * jv[0] + float(Q[i, 2, 1]) * jv[1]) + float(Q[i, 2, 2]) * jv[2]
-                st[i, 0] = ((float(Q[i, 1, 0]) * t[0] + float(Q[i, 1, 1]) * t[1]) + float(Q[i, 1, 2]) * t[2]) / nt
-                st[i, 1] = ((float(Q[i, 2, 0]) * t[0] + float(Q[i, 2, 1]) * t[1]) + float(Q[i, 2, 2]) * t[2]) / nt
-                vs = vt1 * float(st[i, 0]) + vt2 * float(st[i, 1])
-                m = 2 if abs(vs) > regime.slide else 1
-                if m == 2:
-                    sgn = 1.0 if vs > 0.0 else -1.0
-                    col = [1.0, -(mu[i] * (sgn * float(st[i, 0]))), -(mu[i] * (sgn * float(st[i, 1])))]
+        m, col = _sledding(Q[i], slide, Jv[3 * i:3 * i + 3], mu[i], regime, st[i]) if sled else (0, None)
         mode.append(m)
         width.append(1 if col is not None else 3)
         cols.append(col)
@@ -148,6 +171,53 @@ def affine(Minv, Mpg, rhs0, held_q, Jp, Jg, dJv, *, Q, S, RP, RG, r, M_A, h_A, J
     return Maps(p0, Px, Pz, a0, Ax, Az, Rx, Rz, rr, t0, Tx, Tz)
 
 
+def _rows_of(maps, S, i, st, mu, give, felt, *, regime, w_pin, told):
+    """(rows, right-hand sides, laws' rows, laws' sides) of the `i`-th contact, as `level1` tells them: `felt` (its points'
+    speeds and forces in their frames, the bleed), `told` (whether it is held, sticks, its unknowns, its mode)."""
+    import numpy as np
+    (vl, fl, bleed), (held, stick, width, mode), nd = felt, told, maps.Ax.shape[1]
+    n, rows, rhs = 3 * i, [], []
+    zn = np.concatenate([np.zeros(nd), S[n]])
+    normal = np.concatenate([maps.Ax[n], maps.Az[n] + give * S[n]])
+    right = (-bleed * vl[n]) + give * fl[n] - maps.a0[n]
+    along = np.concatenate([np.zeros(nd), float(st[0]) * S[n + 1] + float(st[1]) * S[n + 2]])
+    if held:
+        rows.append(regime.stick * normal.reshape(1, -1))
+        rhs.append(np.array([regime.stick * right]))
+        for a in (n + 1, n + 2) if width == 3 and stick else ():
+            rows.append(regime.stick * np.concatenate([maps.Ax[a], maps.Az[a]]).reshape(1, -1))
+            rhs.append(np.array([regime.stick * ((-bleed * vl[a]) - maps.a0[a])]))
+    if mode == 1:
+        rows.append((w_pin * (along + mu * zn)).reshape(1, -1))
+        rhs.append(np.array([0.0]))
+    laws, sides = [-zn, -normal], [0.0, -right]
+    if not held:
+        laws.append(zn)
+        sides.append(fl[n])
+    if width == 3:
+        laws += [np.concatenate([np.zeros(nd), (d1 * S[n + 1] + d2 * S[n + 2]) - (mu * COS8) * S[n]]) for d1, d2 in OCTAGON]
+        sides += [0.0] * len(OCTAGON)
+    if mode == 1:
+        laws += [along, -(float(st[0]) * np.concatenate([maps.Ax[n + 1], maps.Az[n + 1]])
+                          + float(st[1]) * np.concatenate([maps.Ax[n + 2], maps.Az[n + 2]]))]
+        sides += [0.0, float(st[0]) * maps.a0[n + 1] + float(st[1]) * maps.a0[n + 2]]
+    return rows, rhs, laws, sides
+
+
+def _braked(S, nd, mode, stick, mu, st):
+    """The static sleds' brake together no more than the robot's anchors' friction can drive: a static friction is a
+    reaction (pinned at the cone with its hands bearing 7 N the plan had a -165 N motor and pitched it onto the
+    backrest)."""
+    import numpy as np
+    cap = np.zeros(nd + S.shape[1])
+    for i, m in enumerate(mode):
+        if m == 1:
+            cap -= np.concatenate([np.zeros(nd), float(st[i, 0]) * S[3 * i + 1] + float(st[i, 1]) * S[3 * i + 2]])
+        elif stick[i]:
+            cap -= mu[i] * np.concatenate([np.zeros(nd), S[3 * i]])
+    return cap
+
+
 def level1(maps, S, width, mu, held, stick, mode, *, st, gives, Jv, f, Q, regime, bounds, stops, mass):
     """(H1, g1, G1, A, b): level 1's least squares - the robot's tasks' rows; each held contact's normal stick
     row at `regime.stick`, al_n + give (z_n - f_n) = -bleed v_n (its support giving as the force grows past
@@ -177,43 +247,14 @@ def level1(maps, S, width, mu, held, stick, mode, *, st, gives, Jv, f, Q, regime
     static sled's 2; then the robot's torques', its stops', the brake's."""
     import numpy as np
     nd, nz, k = maps.Px.shape[1], S.shape[1], len(Q)
-    nu, bleed = nd + nz, regime.bleed
+    bleed = regime.bleed
     rows, rhs, A, b = [np.hstack([maps.Rx, maps.Rz])], [maps.rr], [], []
     vl, fl = framed(Q, np.asarray(Jv, float).reshape(-1, 1)).ravel(), framed(Q, np.asarray(f, float).reshape(-1, 1)).ravel()
-    w_pin = regime.pin / mass
     for i in range(k):
-        give = float(gives[i])
-        zn = np.concatenate([np.zeros(nd), S[3 * i]])
-        normal = np.concatenate([maps.Ax[3 * i], maps.Az[3 * i] + give * S[3 * i]])
-        right = (-bleed * vl[3 * i]) + give * fl[3 * i] - maps.a0[3 * i]
-        along = np.concatenate([np.zeros(nd), float(st[i, 0]) * S[3 * i + 1] + float(st[i, 1]) * S[3 * i + 2]])
-        if held[i]:
-            rows.append(regime.stick * normal.reshape(1, -1))
-            rhs.append(np.array([regime.stick * right]))
-            for a in (1, 2):
-                if width[i] == 3 and stick[i]:
-                    rows.append(regime.stick * np.concatenate([maps.Ax[3 * i + a], maps.Az[3 * i + a]]).reshape(1, -1))
-                    rhs.append(np.array([regime.stick * ((-bleed * vl[3 * i + a]) - maps.a0[3 * i + a])]))
-        if mode[i] == 1:
-            rows.append((w_pin * (along + mu[i] * zn)).reshape(1, -1))
-            rhs.append(np.array([0.0]))
-        A.append(-zn)
-        b.append(0.0)
-        A.append(-normal)
-        b.append(-right)
-        if not held[i]:
-            A.append(zn)
-            b.append(fl[3 * i])
-        if width[i] == 3:
-            for d1, d2 in OCTAGON:
-                A.append(np.concatenate([np.zeros(nd), (d1 * S[3 * i + 1] + d2 * S[3 * i + 2]) - (mu[i] * COS8) * S[3 * i]]))
-                b.append(0.0)
-        if mode[i] == 1:
-            A.append(along)
-            b.append(0.0)
-            A.append(-(float(st[i, 0]) * np.concatenate([maps.Ax[3 * i + 1], maps.Az[3 * i + 1]])
-                       + float(st[i, 1]) * np.concatenate([maps.Ax[3 * i + 2], maps.Az[3 * i + 2]])))
-            b.append(float(st[i, 0]) * maps.a0[3 * i + 1] + float(st[i, 1]) * maps.a0[3 * i + 2])
+        laid = _rows_of(maps, S, i, st[i], mu[i], float(gives[i]), (vl, fl, bleed), regime=regime, w_pin=regime.pin / mass,
+                        told=(held[i], stick[i], width[i], mode[i]))
+        for into, part in zip((rows, rhs, A, b), laid):
+            into += part
     L, e = np.vstack(rows), np.concatenate(rhs)
     LT = np.ascontiguousarray(L.T)
     G1 = LT @ L
@@ -233,17 +274,8 @@ def level1(maps, S, width, mu, held, stick, mode, *, st, gives, Jv, f, Q, regime
     if stops is not None:
         A.append(np.hstack([stops[0], np.zeros((len(stops[1]), nz))]))
         b.append(stops[1])
-    if any(m == 1 for m in mode):
-        # the static sleds' brake together no more than the robot's anchors' friction can drive: a static
-        # friction is a reaction (pinned at the cone with its hands bearing 7 N the plan had a -165 N motor
-        # and pitched it onto the backrest)
-        cap = np.zeros(nu)
-        for i in range(k):
-            if mode[i] == 1:
-                cap -= np.concatenate([np.zeros(nd), float(st[i, 0]) * S[3 * i + 1] + float(st[i, 1]) * S[3 * i + 2]])
-            elif stick[i]:
-                cap -= mu[i] * np.concatenate([np.zeros(nd), S[3 * i]])
-        A.append(cap)
+    if 1 in mode:
+        A.append(_braked(S, nd, mode, stick, mu, st))
         b.append(0.0)
     return H1, g1, G1, np.vstack([np.atleast_2d(a) for a in A]), np.concatenate([np.atleast_1d(v) for v in b])
 

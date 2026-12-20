@@ -155,7 +155,7 @@ ROWS = {
     'host/machine/senses/observer.py': {'reportGeneralTypeIssues': 1, 'reportIndexIssue': 1, 'reportOperatorIssue': 1, 'reportUnusedVariable': 1},
     'host/machine/stack/chain.py': {'reportConstantRedefinition': 1},
     'host/machine/stack/chain_qp.py': {'reportConstantRedefinition': 1},
-    'host/machine/stack/qp.py': {'reportConstantRedefinition': 12, 'reportUnusedVariable': 1},
+    'host/machine/stack/qp.py': {'reportConstantRedefinition': 11, 'reportUnusedVariable': 1},
     'host/machine/stack/wbc.py': {'reportConstantRedefinition': 1},
     'host/machine/stack/wrench.py': {'reportConstantRedefinition': 1},
     'host/machine/texts/maneuver.py': {'reportUnusedVariable': 1},

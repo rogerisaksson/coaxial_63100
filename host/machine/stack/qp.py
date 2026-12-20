@@ -124,6 +124,24 @@ def solve(H, g, A, b, warm=(), most=None):
     return x, tuple(int(rows[i]) for i in act), u / norm[rows[list(act)]] if len(act) else u
 
 
+def _worst(s, act, met):
+    """(the row, its slack) of the slacks `s` the farthest over, those held (`act`) and those `met` to LOOSE left."""
+    s[act] = np.inf
+    s[[i for i in met if s[i] > -LOOSE]] = np.inf
+    p = int(np.argmin(s))
+    return p, s[p]
+
+
+def _blocked(r, u):
+    """(how far the dual goes before a held row's multiplier is 0, which row's): the multipliers `u` falling by `r`;
+    (inf, -1) where none falls."""
+    if not len(r) or not (r > TINY).any():
+        return np.inf, -1
+    ratio = np.where(r > TINY, u / np.where(r > TINY, r, 1.0), np.inf)
+    k = int(np.argmin(ratio))
+    return float(ratio[k]), k
+
+
 def _dual(H, g, A, b, warm, most):
     L = np.linalg.cholesky(H)
     J0 = np.linalg.inv(L).T
@@ -132,15 +150,12 @@ def _dual(H, g, A, b, warm, most):
     if not m:
         return x0, (), np.zeros(0)
     N, d = -A.T, -b
-    act, J, R, x, u = _pair(J0, x0, N, d, [i for i in dict.fromkeys(warm) if 0 <= i < m])
+    act, J, R, x, u = _pair(J0, x0, N, d, list(filter(range(m).__contains__, dict.fromkeys(warm))))
     most = most or 10 * (len(g) + m)
     steps, met = 0, set()
     while True:
-        s = N.T @ x - d
-        s[act] = np.inf
-        s[[i for i in met if s[i] > -LOOSE]] = np.inf
-        p = int(np.argmin(s))
-        if s[p] >= -TOL:
+        p, short = _worst(N.T @ x - d, act, met)
+        if short >= -TOL:
             return x, tuple(act), u
         n, up = N[:, p], 0.0
         while True:
@@ -159,11 +174,7 @@ def _dual(H, g, A, b, warm, most):
                 met.add(p)
                 act, J, R, x, u = _pair(J0, x0, N, d, act)
                 break
-            t1, k = np.inf, -1
-            if q and (r > TINY).any():
-                ratio = np.where(r > TINY, u / np.where(r > TINY, r, 1.0), np.inf)
-                k = int(np.argmin(ratio))
-                t1 = float(ratio[k])
+            t1, k = _blocked(r, u)
             t = min(t1, t2)
             if t == np.inf:
                 return None, tuple(act), u
@@ -255,24 +266,44 @@ def null(B, rel=1e-9):
     return vt[rank:].T
 
 
+def _spanned(E, e):
+    """(the least x with E x = e, the null space of E)."""
+    if not len(e):
+        return np.zeros(E.shape[1]), np.eye(E.shape[1])
+    _u, sv, vt = np.linalg.svd(E, full_matrices=True)
+    rank = int((sv > 1e-9 * max(1.0, sv[0])).sum())
+    return vt[:rank].T @ ((_u[:, :rank].T @ e) / sv[:rank]), vt[rank:].T
+
+
+def _below(levels, n):
+    """The levels below each level, its tie-break: what they want of the `n` unknowns, LOWER of its weight."""
+    return [(np.vstack([lv[0] for lv in levels[k + 1:]] or [np.zeros((0, n))]),
+             np.concatenate([lv[1] for lv in levels[k + 1:]] or [np.zeros(0)]))
+            for k in range(len(levels))]
+
+
+def _squares(AZ, r, LZ, lr, ns, w, eps):
+    """(H, g) of a level's least squares in its null space: its own `AZ` y = `r`, what is below it `LZ` y = `lr` at LOWER
+    of its weight, its `ns` slacks at `w`, all damped by `eps`."""
+    nz = AZ.shape[1]
+    Hz = np.zeros((nz + ns, nz + ns))
+    Hz[:nz, :nz] = AZ.T @ AZ
+    scale = max(1.0, float(Hz.diagonal().max()))
+    low = LOWER * scale / max(1.0, float((LZ * LZ).sum(axis=0).max())) if len(lr) else 0.0
+    Hz[:nz, :nz] += low * (LZ.T @ LZ) + eps * scale * np.eye(nz)
+    Hz[nz:, nz:] = (w + eps * scale) * np.eye(ns)
+    return Hz, np.concatenate([-(AZ.T @ r) - low * (LZ.T @ lr), np.zeros(ns)])
+
+
 def stack(E, e, G, h, levels, warm=(), eps=EPS):
     """(x, held, slacks) of tasks by priority under E x = e and G x <= h: `levels` [(A, b, S, s,
     w)] each least squares |A x - b|^2 with its soft rows S x <= s + slack, w|slack|^2, solved in
     the null space of E and of every level above - their achieved A x, their slacks and the rows
     they held with a positive multiplier kept; `held` each level's active rows, warm for the
     next call (`solve`). (None, ..) where G cannot be met."""
-    if len(e):
-        _u, sv, vt = np.linalg.svd(E, full_matrices=True)
-        rank = int((sv > 1e-9 * max(1.0, sv[0])).sum())
-        x = vt[:rank].T @ ((_u[:, :rank].T @ e) / sv[:rank])
-        Z = vt[rank:].T
-    else:
-        x, Z = np.zeros(E.shape[1]), np.eye(E.shape[1])
+    x, Z = _spanned(E, e)
     rows, bounds, live, held, slacks = [G], [h], [np.ones(len(h), bool)], [], []
-    # The levels below each level, its tie-break: what they want, LOWER of its weight.
-    below = [(np.vstack([lv[0] for lv in levels[k + 1:]] or [np.zeros((0, len(x)))]),
-              np.concatenate([lv[1] for lv in levels[k + 1:]] or [np.zeros(0)]))
-             for k in range(len(levels))]
+    below = _below(levels, len(x))
     for k, (A, b, S, s, w) in enumerate(levels):
         nz, ns = Z.shape[1], len(s)
         if not nz:
@@ -280,14 +311,7 @@ def stack(E, e, G, h, levels, warm=(), eps=EPS):
         Gl, hl, on = np.vstack(rows), np.concatenate(bounds), np.concatenate(live)
         at = np.flatnonzero(on)
         AZ, r = A @ Z, b - A @ x
-        LZ, lr = below[k][0] @ Z, below[k][1] - below[k][0] @ x
-        Hz = np.zeros((nz + ns, nz + ns))
-        Hz[:nz, :nz] = AZ.T @ AZ
-        scale = max(1.0, float(Hz.diagonal().max()))
-        low = LOWER * scale / max(1.0, float((LZ * LZ).sum(axis=0).max())) if len(lr) else 0.0
-        Hz[:nz, :nz] += low * (LZ.T @ LZ) + eps * scale * np.eye(nz)
-        Hz[nz:, nz:] = (w + eps * scale) * np.eye(ns)
-        gz = np.concatenate([-(AZ.T @ r) - low * (LZ.T @ lr), np.zeros(ns)])
+        Hz, gz = _squares(AZ, r, below[k][0] @ Z, below[k][1] - below[k][0] @ x, ns, w, eps)
         Aq = [np.hstack([Gl[at] @ Z, np.zeros((len(at), ns))])]
         # Met by the level above to its tolerance: a row over by 1e-9 that the null space left
         # cannot move made the third level infeasible (a shove).

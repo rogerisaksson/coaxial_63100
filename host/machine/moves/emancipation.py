@@ -57,7 +57,7 @@ def margin(point, pts, room, mask):
     return reach.min(axis=1), U[reach.argmin(axis=1)]
 
 
-def gate(xi, pts, room, soles, vcom, shares, loads, weight, left=None):
+def gate(xi, pts, room, soles, vcom, shares, loads, *, weight, left=None):
     """(eta (2,), (froude's, anchors' (2,), margin's (2,), margin N m (2,), its edge's normal (2, 2))): the physics'
     leave to release each leg - the robot's centre's Froude number under the text's lockout (`vcom` world, y up),
     what its text tells bears it besides the leg (`shares`, `observer.said`; its soles' share
@@ -167,7 +167,7 @@ def gated(g, s, told, floor, iota, loads, xi, v, weight):
     robot's seat with both soles told -, they were told each law pass for a leave its cascade multiplied by
     nothing: 72 us of it."""
     pts, room, soles = g.get('em_supports', supports)(s, g['observer'], told, floor, iota, loads, g.get('told_on'))
-    eta, parts = gate(xi, pts, room, soles, v, observer.said(told), loads, weight, g.get('leave'))
+    eta, parts = gate(xi, pts, room, soles, v, observer.said(told), loads, weight=weight, left=g.get('leave'))
     return eta, parts, (pts, room, soles)
 
 

@@ -26,7 +26,6 @@ os.environ.setdefault('OPENBLAS_NUM_THREADS', '1')
 import numpy as np
 
 from machine import libm
-from machine.senses.borne import CARPAL, LET
 from machine.stack import chain_qp
 from machine.stack.rounds import LEGS
 from machine.stack.shrunk import box, overloaded, paired, paired_limit, paired_shrunk
@@ -261,6 +260,39 @@ def gives_of(b, contacts, regime, compliant, tc=None):
     return np.array(out)
 
 
+def _gathered(b, s):
+    """What the contacts of `s` hold together: (J (3k, n), dJ v, the forces felt (3k), each one's patch, its body)."""
+    contacts, n = s.get('contacts', ()), b.n
+    whole = (np.array([int(c.get('patch', 0)) for c in contacts], int), np.array([int(c.get('body', 0)) for c in contacts], int))
+    if not contacts:
+        return (np.zeros((0, n)), np.zeros(0), np.zeros(0)) + whole
+    return (np.vstack([c['J'] for c in contacts]), np.concatenate([np.asarray(c['dJv'], float) for c in contacts]),
+            np.concatenate([np.asarray(c['f'], float) for c in contacts])) + whole
+
+
+def _sliding(s, ask):
+    """The unit way, world and level, the robot is told to slide: forward or back by its `twist`; (0, 0, 0) told none."""
+    vx, way = float(ask.get('twist', (0.0,))[0]), ways(s['turns'][0]['quat'])[2]
+    hx, hz = float(way[0]), float(way[2])
+    nh, sign = math.sqrt(hx * hx + hz * hz), 1.0 if vx > 0.0 else -1.0
+    return (sign * (hx / nh), 0.0, sign * (hz / nh)) if vx != 0.0 and nh > 0.0 else (0.0, 0.0, 0.0)
+
+
+def _carried(b, tau1, tau0, qdd, qdd0, limit, pairs):
+    """(the share carried, the torques, the accelerations) of an answer `tau1` past the drives' `limit`: shrunk toward
+    `tau0`, nothing asked of the joints, then toward 0. `pairs` (the pairs' limits, what `tau1` asks of them)."""
+    plim, ptau1 = pairs
+    ptau0 = paired(tau0, b.pairs, b.kt)
+    scale = paired_shrunk(tau1, tau0, ptau1, ptau0, limit, plim)
+    tau, qdd = tau0 + scale * (tau1 - tau0), qdd0 + scale * (qdd - qdd0)
+    ptau, zeros = ptau0 + scale * (ptau1 - ptau0), np.zeros(len(tau0))
+    s0 = (paired_shrunk(tau, zeros, ptau, zeros, limit, plim)
+          if ((np.abs(tau0) > limit).any() or (np.abs(ptau0) > plim).any()) else 1.0)
+    if s0 < 1.0:
+        tau, qdd = s0 * tau, s0 * qdd
+    return s0 * scale, tau, qdd
+
+
 def step(b, s, ask, regime, stopped=False, compliant='sensed'):
     """{tau, qacc, bears, cop, over, slack, held, holds, modes, borne, scale, residual, foreseen, met, al}: `ask` as
     `wrench.step` takes it, no sole standing; `borne` each contact's force (k, 3), world; `modes` each contact's
@@ -280,32 +312,18 @@ def step(b, s, ask, regime, stopped=False, compliant='sensed'):
     P = np.flatnonzero((np.arange(n) < 6) | b.passive)
     given, k, nd = np.concatenate([A, H]), len(contacts), len(b.act)
     held = -HELD_K * v[H]
-    J = np.vstack([c['J'] for c in contacts]) if k else np.zeros((0, n))
-    dJv = np.concatenate([np.asarray(c['dJv'], float) for c in contacts]) if k else np.zeros(0)
-    f = np.concatenate([np.asarray(c['f'], float) for c in contacts]) if k else np.zeros(0)
-    patch = np.array([int(c.get('patch', 0)) for c in contacts], int)
-    body = np.array([int(c.get('body', 0)) for c in contacts], int)
+    J, dJv, f, patch, body = _gathered(b, s)
     Mpp, Mpg = np.ascontiguousarray(M[np.ix_(P, P)]), np.ascontiguousarray(M[np.ix_(P, given)])
     Minv = np.linalg.inv(Mpp)
     rhs0 = -h[P]
     Jp, Jg = np.ascontiguousarray(J[:, P]), np.ascontiguousarray(J[:, given])
     Jv, Q = (J @ v if k else np.zeros(0)), frames(np.concatenate([np.asarray(c['n'], float) for c in contacts]) if k else f)
     R, r, want = tasks(b, s, ask, regime)
-    vx, way = float(ask.get('twist', (0.0,))[0]), ways(s['turns'][0]['quat'])[2]
-    hx, hz = float(way[0]), float(way[2])
-    nh, sign = math.sqrt(hx * hx + hz * hz), 1.0 if vx > 0.0 else -1.0
-    slide = (sign * (hx / nh), 0.0, sign * (hz / nh)) if vx != 0.0 and nh > 0.0 else (0.0, 0.0, 0.0)
+    slide = _sliding(s, ask)
     felt = [math.sqrt(f[3 * i] * f[3 * i] + f[3 * i + 1] * f[3 * i + 1] + f[3 * i + 2] * f[3 * i + 2]) for i in range(k)]
     free = ask.get('free', (False, False))
     width, S, mu, bears, sled, mode, st = chain_qp.unknowns(patch, body, felt, Q, slide, free, regime, Jv=Jv)
-    keys = chain_qp.keyed(patch, body)
-    loose = [chain_qp.freed(int(patch[i]), int(body[i]), free) for i in range(k)]
-    let = [not loose[i] and keys[i] in b.chain_let for i in range(k)]
-    holds = [not loose[i] and not let[i] for i in range(k)]
-    # a seat bearing the robot sticks while nothing tells it to slide, as a hand does: left free, the plan slid the
-    # robot's pelvis back at 1.1 m/s^2 where the seat's friction held it (20 N on a thigh), its trunk drifting
-    told = slide[0] != 0.0 or slide[2] != 0.0
-    stick = [holds[i] and bears[i] and (not sled[i] or not told) for i in range(k)]
+    keys, let, holds, stick = chain_qp.holding(patch, body, free, b.chain_let, bears, sled, slide[0] != 0.0 or slide[2] != 0.0)
     maps = chain_qp.affine(Minv, Mpg, rhs0, held, Jp, Jg, dJv, Q=Q, S=S, RP=np.ascontiguousarray(R[:, P]),
                            RG=np.ascontiguousarray(R[:, given]), r=r, M_A=np.ascontiguousarray(M[np.ix_(A, np.concatenate([P, given]))]),
                            h_A=h[A], J_A=np.ascontiguousarray(J[:, A]), nd=nd)
@@ -314,28 +332,18 @@ def step(b, s, ask, regime, stopped=False, compliant='sensed'):
     limit, lo, hi = box(b, ask)
     H1, g1, G1, Aq, bq = chain_qp.level1(maps, S, width, mu, holds, stick, mode, st=st, gives=np.zeros(k) if gives is None else gives, Jv=Jv,
                                          f=f, Q=Q, regime=regime, bounds=(lo, hi), stops=stop_rows(b, s, nd) if stopped else None, mass=float(M[0, 0]))
-    hands = [i for i in range(k) if holds[i] and bears[i] and CARPAL <= int(patch[i]) < LET]
+    hands = chain_qp.handed(patch, holds, bears)
     u, b.chain_warm, met = chain_qp.solved(H1, g1, G1, Aq, bq, maps, S, Jg=Jg, hands=hands, want=want, regime=regime, warm=b.chain_warm)
     x, foreseen, z, tau1, residual, al = chain_qp.answer(u, maps, S, Q, nd)
     b.chain_let = chain_qp.letting(keys, holds, let, b.chain_warm[0], chain_qp.zrows(holds, width, mode), al)
     qdd = np.zeros(n)
     qdd[given], qdd[P] = np.concatenate([x, held]), foreseen
     plim, ptau1 = paired_limit(limit, b.pairs, b.kt), paired(tau1, b.pairs, b.kt)
-    if met or (not (np.abs(tau1) > limit).any() and not (np.abs(ptau1) > plim).any()):
-        scale, tau = 1.0, tau1
-    else:
-        zeta = u[nd:]
-        tau0, qdd0 = maps.t0 + maps.Tz @ zeta, np.zeros(n)
+    scale, tau = 1.0, tau1
+    if not met and ((np.abs(tau1) > limit).any() or (np.abs(ptau1) > plim).any()):
+        zeta, qdd0 = u[nd:], np.zeros(n)
         qdd0[given], qdd0[P] = np.concatenate([np.zeros(nd), held]), maps.p0 + maps.Pz @ zeta
-        ptau0 = paired(tau0, b.pairs, b.kt)
-        scale = paired_shrunk(tau1, tau0, ptau1, ptau0, limit, plim)
-        tau, qdd = tau0 + scale * (tau1 - tau0), qdd0 + scale * (qdd - qdd0)
-        ptau, zeros = ptau0 + scale * (ptau1 - ptau0), np.zeros(nd)
-        s0 = (paired_shrunk(tau, zeros, ptau, zeros, limit, plim)
-              if ((np.abs(tau0) > limit).any() or (np.abs(ptau0) > plim).any()) else 1.0)
-        if s0 < 1.0:
-            tau, qdd = s0 * tau, s0 * qdd
-        scale = s0 * scale
+        scale, tau, qdd = _carried(b, tau1, maps.t0 + maps.Tz @ zeta, qdd, qdd0, limit, (plim, ptau1))
     over, b.load = overloaded(tau1, ptau1, b.clamp, b.pairs, b.kt)
     return {'tau': np.clip(tau, lo, hi), 'qacc': qdd, 'bears': [0.0, 0.0], 'cop': [], 'over': over, 'slack': [],
             'held': b.chain_warm, 'holds': holds, 'modes': mode, 'borne': z.reshape(-1, 3), 'scale': scale,

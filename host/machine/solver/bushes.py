@@ -106,7 +106,7 @@ def give(pressure_pa, modulus_pa, wide, thick):
     return strain, strain * thick
 
 
-def mounted(torque, count, radius, bore, modulus_pa, strain, turn, pad, least, step):
+def mounted(torque, count, radius, bore, modulus_pa, strain, turn, *, pad, least, step):
     """How thick, m, the wall is that a unit hangs in by `count` screws on a circle `radius` m round, each through
     a bush of elastomer `pad` m thick let into the wall: as thick as the bush is long, by `step` from `least` till
     the elastomer, bearing its screw's share of `torque` N m on the screw's bore `bore` m, strains no more than

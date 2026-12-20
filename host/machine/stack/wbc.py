@@ -123,12 +123,12 @@ def _no_identified(_b):
 _IDENTIFIED_PICK = (_no_identified, _load_identified)
 
 
-def _keep_qp(x, active, slack, _E, _e, _Gh, _hh, _nx, _levels):
+def _keep_qp(x, active, slack, _asked):
     return x, active, slack
 
 
-def _fallback_qp(_x, _active, _slack, E, e, Gh, hh, nx, levels):
-    return _relaxed_qp(E, e, Gh, hh, nx, levels)
+def _fallback_qp(_x, _active, _slack, asked):
+    return _relaxed_qp(*asked)
 
 
 _QP_PICK = (_keep_qp, _fallback_qp)
@@ -178,7 +178,7 @@ class Body:
     over it where `identified` (`identified.IDENTIFIED`)."""
 
     def __init__(self, xml=None, identified=True):
-        from machine.body import mjcf, servos
+        from machine.body import mjcf
         mj = self.mj = libm_bound.mujoco()
         m = self.m = mj.MjModel.from_xml_string(xml or mjcf.mjcf(free=False))
         m.opt.disableflags |= int(mj.mjtDisableBit.mjDSBL_CONSTRAINT)
@@ -210,9 +210,29 @@ class Body:
         self.act, self.qact = vadr[self.driven], qadr[self.driven]
         self.held = vadr[[p is not None and p[0] is None for p in spring]]
         self.free = np.array(sorted(set(range(n)) - set(self.act) - set(self.held)))
-        self.passive = np.array([i >= 6 and i in self.free for i in range(n)])
+        self.passive = (np.arange(n) >= 6) & np.isin(np.arange(n), self.free)
         self.active_dof = ~self.passive
         names = [j for j, _p in filter(lambda jp: jp[1] is None, zip(JOINTS, spring))]
+        self._drives_laid(names)
+        self._stops_laid(names)
+        self.feet = (m.body('left_foot').id, m.body('right_foot').id)
+        #: The robot's hands, left and right, and the fist's point in a hand's frame: where a hand is pulled to a
+        #: point (`sense`'s hands, `wrench.step`'s `ask['hands']`).
+        self.hands = (m.body('left_hand').id, m.body('right_hand').id)
+        self.fist = np.array(FIST_AT)
+        self.insoles = [m.body(n).id for n in ('left_foot', 'left_toes', 'right_foot', 'right_toes')]
+        self.corners = CORNERS
+        self.sole = np.array((0.0, -ANKLE_H, (BALL - HEEL) / 2.0))
+        self.mass = float(m.body_subtreemass[self.pelvis])
+        self._M = np.zeros((m.nv, m.nv))
+        self._jp, self._jr, self._am = (np.zeros((3, m.nv)) for _ in range(3))
+        #: Each stance's active rows a level, the last step's (`qp.stack`'s warm start); the closed chains' step's
+        #: rows held a level (`chain.step`'s, warm for its next pass).
+        self.warm, self.chain_warm, self.chain_let = {}, ((), ()), set()
+
+    def _drives_laid(self, names):
+        """The drives `names` as the step clamps, loads and pairs them."""
+        from machine.body import servos
         self.clamp = np.array([(servos.SERVO[kind(j)][0], min(servos.SERVO[kind(j)][0], drives.peak(j)))[
                                    bool(servos.CLAMPED)] for j in names])
         self.wep = np.maximum(self.clamp, [drives.peak(j) for j in names])
@@ -228,29 +248,19 @@ class Body:
         self.single = np.ones(len(names), bool)
         for p, r in self.pairs:
             self.single[p] = self.single[r] = False
+
+    def _stops_laid(self, names):
+        """The stops of the joints the drives `names` turn, and the buffers before them."""
+        from machine.law import supervisor
+        m = self.m
         stops = [(k, m.jnt_range[m.joint(j).id])
                  for k, j in filter(lambda kj: m.jnt_limited[m.joint(kj[1]).id], enumerate(names))]
         self.stops = np.array([k for k, _r in stops], int)
         self.stop_lo = np.array([r[0] for _k, r in stops])
         self.stop_hi = np.array([r[1] for _k, r in stops])
-        from machine.law import supervisor
         #: The master insert's buffers before the robot's model's stops (`supervisor.buffers`, `drives.TRAVEL`),
         #: rows of its step: without the neck's and head's its chair's sit fell at 6.44 s.
         self.buffers = supervisor.buffers(names, dict(stops))
-        self.feet = (m.body('left_foot').id, m.body('right_foot').id)
-        #: The robot's hands, left and right, and the fist's point in a hand's frame: where a hand is pulled to a
-        #: point (`sense`'s hands, `wrench.step`'s `ask['hands']`).
-        self.hands = (m.body('left_hand').id, m.body('right_hand').id)
-        self.fist = np.array(FIST_AT)
-        self.insoles = [m.body(n).id for n in ('left_foot', 'left_toes', 'right_foot', 'right_toes')]
-        self.corners = CORNERS
-        self.sole = np.array((0.0, -ANKLE_H, (BALL - HEEL) / 2.0))
-        self.mass = float(m.body_subtreemass[self.pelvis])
-        self._M = np.zeros((m.nv, m.nv))
-        self._jp, self._jr, self._am = (np.zeros((3, m.nv)) for _ in range(3))
-        #: Each stance's active rows a level, the last step's (`qp.stack`'s warm start); the closed chains' step's
-        #: rows held a level (`chain.step`'s, warm for its next pass).
-        self.warm, self.chain_warm, self.chain_let = {}, ((), ()), set()
 
 
 def sense(b, qpos, qvel):
@@ -329,7 +339,7 @@ def step(b, s, ask):
     levels = _levels(b, s, ask, stance, held)
     key = tuple(stance)
     x, active, slack = qp.stack(E, e, Gh, hh, levels, b.warm.get(key, ()))
-    x, active, slack = _QP_PICK[x is None](x, active, slack, E, e, Gh, hh, nx, levels)
+    x, active, slack = _QP_PICK[x is None](x, active, slack, (E, e, Gh, hh, nx, levels))
     x = errors.checked(x, 'the whole-body stack found no solution')
     b.warm[key] = active
     f = b.mass * G * x[n:].reshape(-1, 3)

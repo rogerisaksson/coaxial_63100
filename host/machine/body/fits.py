@@ -41,16 +41,16 @@ def hung(row):
         return FIT[1], 0.0
     count, circle, thread = row['mount']
     spot = (float(row['shock_nm']), int(count), 0.5 * float(circle), 1e-3 * float(_MAT['fasteners'][thread][0]), SOFT)
-    wall = bushes.mounted(*spot, STRAIN, math.radians(float(row['backlash_deg'])), FIT[2], FIT[1], STEP_M)
+    wall = bushes.mounted(*spot, STRAIN, math.radians(float(row['backlash_deg'])), pad=FIT[2], least=FIT[1], step=STEP_M)
     return wall, bushes.wound(*spot, FIT[2], wall)
 
 
 def drums(row, long_m):
     """((radius, length) m of the unit's still body, of its joint's hub) - `row` its gearbox's, `long_m` its
     whole length, motor and gearbox (`drivetrain.nosed`)."""
-    return drivetrain.nosed(row['diameter_m'], long_m, row['nose_m'], hung(row)[0], *FIT)
+    return drivetrain.nosed(row['diameter_m'], long_m, row['nose_m'], hung(row)[0], FIT)
 
 
 def mass(row, hub):
     """The mass, kg, of what the unit's joint is fitted with at its least sizes (`drivetrain.fitted`)."""
-    return drivetrain.fitted(row['nose_m'], hub, *FIT, 1e-3 * float(_MAT['fasteners'][TIE][0]), DENSE)
+    return drivetrain.fitted(row['nose_m'], hub, FIT, 1e-3 * float(_MAT['fasteners'][TIE][0]), DENSE)

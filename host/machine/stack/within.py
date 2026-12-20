@@ -1,6 +1,6 @@
 """The upright step's bounded solve (wbc_rounds.c): its rows' least squares within its bounds.
 
-    u, first = within.within(H0, g0, held, bears, lo, hi, geo, stride)   # `wrench.step`'s solve
+    u, first = within.within(H0, g0, held, bears, lo, hi, geo, stride=stride)   # `wrench.step`'s solve
     rows, rhs = within.bounds(nu, frames, stance, edges, mu, caps, pressed, bears, slips, give)
 """
 import os
@@ -37,6 +37,13 @@ def solved(K, rhs, free):
         return np.linalg.solve(K, rhs)
     except np.linalg.LinAlgError:
         return np.linalg.solve(K + np.diag(free * RIDGE * float(np.diag(K).max())), rhs)
+
+
+def _pushes(bears, cap, give, slides):
+    """(the least, the most) N a pressed contact may push: GROW_N over what it `bears`, no more than its `cap`, `give` of
+    that the robot's own to plan; where it `slides`, GROW_N under it too."""
+    top = max(min(bears + GROW_N, cap) * give, 0.0)
+    return (max(min(bears - GROW_N, cap) * give, 0.0) if slides else 0.0), top
 
 
 def bounds(nu, frames, stance, edges, mu, caps, pressed, *, bears, slips, give):
@@ -76,8 +83,7 @@ def bounds(nu, frames, stance, edges, mu, caps, pressed, *, bears, slips, give):
     for i in range(len(bears)):
         fy, sliding, sx, sz = NU + 3 * i + 1, float(slips[i][0]), float(slips[i][1]), float(slips[i][2])
         den = max(float(libm.hypot(sx, sz)), 1e-12)
-        top = max(min(float(bears[i]) + GROW_N, float(caps[i])) * give, 0.0) if pressed[i] else 0.0
-        low = max(min(float(bears[i]) - GROW_N, float(caps[i])) * give, 0.0) if pressed[i] and sliding > 0.0 else 0.0
+        low, top = _pushes(float(bears[i]), float(caps[i]), give, sliding > 0.0) if pressed[i] else (0.0, 0.0)
         row([(fy, -1.0)], 0.0 - low)
         row([(fy, 1.0)], top)
         if sliding > 0.0:
@@ -91,7 +97,7 @@ def bounds(nu, frames, stance, edges, mu, caps, pressed, *, bears, slips, give):
     return rows, rhs
 
 
-def within(H0, g0, held, bears, lo, hi, geo, stride):
+def within(H0, g0, held, bears, lo, hi, geo, *, stride):
     """(The unknowns, the first answer - the floor unbounded) for the rows' normal matrix `H0` and
     right-hand side `g0` (R^T c), the contacts' `held` rows (`bears`, N up), the robot's height's band `lo` to `hi`:
     the rows' least squares within each standing sole's and each contact's bounds (`bounds`) and the band where

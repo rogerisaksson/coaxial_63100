@@ -4,7 +4,7 @@ The rows' least squares clipped into the soles' and contacts' bounds a round at 
 next: the board's own step is held to it (tests/test_wbc_core, test_shield); the robot's loop solves within its
 bounds instead (`within.within`).
 
-    whole, first = clipped.solve(H0, g0, held, bears, lo, hi, geo, stride)   # its rounds
+    whole, first = clipped.solve(H0, g0, held, bears, lo, hi, geo, stride=stride)   # its rounds
     out = clipped.step(b, s, ask)            # `wrench.step` on them
 """
 import os
@@ -77,7 +77,30 @@ def pushed(u, bears, cap=np.inf, slips=None, give=1.0):
     return out, (np.abs(out - u) > 1e-9).astype(float)
 
 
-def solve(H0, g0, held, bears, lo, hi, geo, stride):
+def _pressed(H0, g0, held, pressed):
+    """The normal matrix and the right-hand side with the contacts' `held` rows on them, each as far as it is `pressed`."""
+    if not held:
+        return H0, g0
+    return (H0 + sum(p * S.T @ S for p, (S, _r) in zip(pressed, held)),
+            g0 + sum(p * S.T @ r for p, (S, r) in zip(pressed, held)))
+
+
+def _coned(nu, k3, pinned, at, soft):
+    """(what ties a clipped contact's tangents to its push not clipped, the clipped forces' right-hand side): a tangent at
+    its cone's edge goes as the push under it does."""
+    s_t, rhs_s = np.zeros((nu, nu)), soft * at
+    if k3:
+        c_idx, n_idx = NU + np.arange(k3), NU + 3 * (np.arange(k3) // 3) + 1
+        cone = (c_idx != n_idx) & (pinned[n_idx] == 0.0) & (at[n_idx] > 1e-9)
+        rc = cone * (at[c_idx] / np.maximum(at[n_idx], 1e-9))
+        s_t[c_idx, n_idx] = -soft[c_idx] * rc
+        s_t[n_idx, c_idx] = -soft[c_idx] * rc
+        np.add.at(s_t, (n_idx, n_idx), soft[c_idx] * (rc * rc))
+        rhs_s[c_idx] *= 1.0 - cone
+    return s_t, rhs_s
+
+
+def solve(H0, g0, held, bears, lo, hi, geo, *, stride):
     """(The unknowns, the first, floor-unbounded answer) for the rows' normal matrix `H0` and
     right-hand side `g0` (R^T c), the contacts'
     `held` rows (`bears`, N up), the robot's height's band `lo` to `hi`: the rounds, then the stride. `geo`: (nu,
@@ -90,25 +113,13 @@ def solve(H0, g0, held, bears, lo, hi, geo, stride):
     pressed, done, rounds = (np.broadcast_to(cap, (len(bears),)) > 0.0).astype(float), 0, ROUNDS
     Hr = gr = None
     while done < rounds:
-        if held:
-            Hr = H0 + sum(p * S.T @ S for p, (S, _r) in zip(pressed, held))
-            gr = g0 + sum(p * S.T @ r for p, (S, r) in zip(pressed, held))
-        else:
-            Hr, gr = H0, g0
+        Hr, gr = _pressed(H0, g0, held, pressed)
         # a clipped force is held by a row, W_PIN its weight's share; a clipped moment is its
         # value and the robot's height at its band's edge is met, the rest solved round them: as rows
         # of W_PIN they were 1e7 on the diagonal, and what the robot's soles share came 0.6 N m apart
         # from one solve to another
         hard, soft = pinned * moment, libm.sq(W_PIN * pinned * (1.0 - moment) * part)
-        s_t, rhs_s = np.zeros((nu, nu)), soft * at
-        if k3:
-            c_idx, n_idx = NU + np.arange(k3), NU + 3 * (np.arange(k3) // 3) + 1
-            cone = (c_idx != n_idx) & (pinned[n_idx] == 0.0) & (at[n_idx] > 1e-9)
-            rc = cone * (at[c_idx] / np.maximum(at[n_idx], 1e-9))
-            s_t[c_idx, n_idx] = -soft[c_idx] * rc
-            s_t[n_idx, c_idx] = -soft[c_idx] * rc
-            np.add.at(s_t, (n_idx, n_idx), soft[c_idx] * (rc * rc))
-            rhs_s[c_idx] *= 1.0 - cone
+        s_t, rhs_s = _coned(nu, k3, pinned, at, soft)
         H, free = Hr + np.diag(soft) + s_t, 1.0 - hard
         K = H * np.outer(free, free) + np.diag(hard)
         u, way = solved(K, np.array([free * (gr + rhs_s - H @ (hard * at)) + hard * at, up]).T, free).T

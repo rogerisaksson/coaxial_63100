@@ -2,8 +2,8 @@
 
     wb = drivetrain.wave_box(diameter_m, efficiency, g_gpa, allow_mpa, rho_kg_m3, min_wall_m)
     wb = drivetrain.stated(row, g_gpa, allow_mpa, rho_kg_m3, min_wall_m)   # ... a bought box's own figures kept
-    body, hub = drivetrain.nosed(diameter_m, long_m, nose_m, wall_m, play_m, print_m, pad_m, band_m, bush_m, least_m, disc_m)
-    kg = drivetrain.fitted(nose_m, hub, play_m, print_m, pad_m, band_m, bush_m, least_m, disc_m, clear_m, dense)
+    body, hub = drivetrain.nosed(diameter_m, long_m, nose_m, wall_m, fit)   # fit: play, print, pad, band, bush, least, disc, m
+    kg = drivetrain.fitted(nose_m, hub, fit, clear_m, dense)
     kv = drivetrain.kv_from_flux(pole_pairs, flux_vs)
     tau = drivetrain.peak_torque(pole_pairs, flux_vs, amps)
     j = drivetrain.outrunner_inertia(mass_kg, can_m, ring_share, kv, kv_ref)
@@ -91,7 +91,7 @@ def stated(row, g_gpa, allow_mpa, rho_kg_m3, min_wall_m):
     return box._replace(**over)
 
 
-def nosed(diameter_m, long_m, nose_m, wall_m, play_m, print_m, pad_m, band_m, bush_m, least_m, disc_m):
+def nosed(diameter_m, long_m, nose_m, wall_m, fit):
     """((radius, length) m of a bought unit's still body, of its joint's hub): a unit `diameter_m` round and
     `long_m` long whose output's end is a still nose (`nose_m`: its diameter, its length) round a small turning
     flange. The body is the unit less its nose. The hub is the outgoing link's cap over a collar of the incoming
@@ -100,19 +100,22 @@ def nosed(diameter_m, long_m, nose_m, wall_m, play_m, print_m, pad_m, band_m, bu
     printed wall again. The hub is as long as the nose with the disc `disc_m` on its flange and no shorter than
     the fit that catches the cap's flange: the housing's front wall `wall_m` - which the unit hangs in -, the
     cap's flange and its keeper - `least_m` each -, the bush's flange and a ring of the same, a shim under each on
-    its layer of elastomer, the unit's play. The hub's first part is that wall, still; the cap turns."""
+    its layer of elastomer, the unit's play. The hub's first part is that wall, still; the cap turns. `fit`: those
+    (play_m, print_m, pad_m, band_m, bush_m, least_m, disc_m)."""
+    play_m, print_m, pad_m, band_m, bush_m, least_m, disc_m = fit
     nose_d, nose_l = float(nose_m[0]), float(nose_m[1])
     radius = 0.5 * nose_d + play_m + print_m + pad_m + band_m + bush_m + print_m
     catch = wall_m + 2.0 * (pad_m + band_m + bush_m + least_m) + play_m
     return (0.5 * float(diameter_m), float(long_m) - nose_l), (radius, max(nose_l + disc_m, catch))
 
 
-def fitted(nose_m, hub, play_m, print_m, pad_m, band_m, bush_m, least_m, disc_m, clear_m, dense):
-    """The mass, kg, of what a bought unit's joint is fitted with at its least sizes (`nosed`): the cap - its rim as
+def fitted(nose_m, hub, fit, clear_m, dense):
+    """The mass, kg, of what a bought unit's joint is fitted with at its least sizes (`nosed`, its `fit`): the cap - its rim as
     long as the hub, its flange -, the keeper round its ties' bores `clear_m`, the flanged bush and its ring, the
     two shims and the journal's band, the elastomer under them, the disc on the unit's flange. `dense`: kg/m3 of
     the print, the bush, the elastomer, steel and the disc's metal."""
     print_kg, bush_kg, pad_kg, steel_kg, disc_kg = dense
+    play_m, print_m, pad_m, band_m, bush_m, least_m, disc_m = fit
     nose_d = float(nose_m[0])
     journal = 0.5 * nose_d + play_m + print_m + pad_m + band_m               # the bush's bore's radius
     bush, inner = journal + bush_m, journal + bush_m + print_m               # the bush's outside; the rim's, the faces' inner

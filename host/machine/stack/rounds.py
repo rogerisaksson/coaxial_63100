@@ -93,6 +93,32 @@ def faced(u, frames, stance, edge=(0.0, 0.0), mu=(MU, MU)):
     return out, past, share, dirs
 
 
+def _coned(F, out, to, met, way, u, told):
+    """A sole's friction cone's faces (rows 3 and 5 of its part `F` of the faces) turned to the `way` its force lies past
+    them: the two nearest, 22.5 deg either side, where it is first past one by more than they part - the robot on both
+    soles -, else the one; a second, across the first, where that one stands `met` and nothing new is `out` elsewhere.
+    `told` (whether both soles bear, whether another face is new, its friction)."""
+    (nx, nz), (both, other_new, mu) = way, told
+    if out[3] > 0.0:
+        if met[3] == 0.0:
+            fx, fy, fz = float(u[3]), max(float(u[4]), 0.0), float(u[5])
+            fh = float(np.sqrt(fx * fx + fz * fz))
+            if both and out[5] == 0.0 and fh * _C8 > mu * fy:
+                F[3, 3], F[3, 5] = nx * _C8 - nz * _S8, nx * _S8 + nz * _C8
+                F[5, 3], F[5, 5] = nx * _C8 + nz * _S8, -nx * _S8 + nz * _C8
+                out[5], to[5] = 1.0, to[3]
+            else:
+                F[3, 3], F[3, 5] = nx, nz
+        elif met[5] == 0.0 and out[5] == 0.0:
+            if other_new:
+                F[3, 3], F[3, 5] = nx, nz
+            elif abs(F[3, 3] * nz - F[3, 5] * nx) > 1e-4:
+                F[5, 3], F[5, 5] = nx, nz
+                out[5], to[5] = 1.0, to[3]
+    if out[5] > 0.0 and met[5] == 0.0 and to[5] == 0.0:
+        F[5, 3], F[5, 5] = -nz, nx
+
+
 def taken(u0, metric, up, frames, stance, edge, band, *, grounded, mu):
     """Striding, what the floor cannot give the robot's inertia takes: `u0`, the rows' answer with the
     floor unbounded, brought to the faces its soles' wrenches are past by the least change in
@@ -122,27 +148,9 @@ def taken(u0, metric, up, frames, stance, edge, band, *, grounded, mu):
         both = (stance[0] > 0.0) and (stance[1] > 0.0) and (float(up @ u) > G / 3.0)
         other_new = any(out[j] > met[j] for j in (0, 1, 2, 4, 6, 7, 8, 10))
         for k in range(2):
-            if out[6 * k + 3] > 0.0:
-                if met[6 * k + 3] == 0.0:
-                    fx, fy, fz = float(u[6 * k + 3]), max(float(u[6 * k + 4]), 0.0), float(u[6 * k + 5])
-                    fh = float(np.sqrt(fx * fx + fz * fz))
-                    if both and out[6 * k + 5] == 0.0 and fh * _C8 > float(mu[k]) * fy:
-                        nx, nz = dirs[k, 0], dirs[k, 1]
-                        F[6 * k + 3, 6 * k + 3], F[6 * k + 3, 6 * k + 5] = nx * _C8 - nz * _S8, nx * _S8 + nz * _C8
-                        F[6 * k + 5, 6 * k + 3], F[6 * k + 5, 6 * k + 5] = nx * _C8 + nz * _S8, -nx * _S8 + nz * _C8
-                        out[6 * k + 5], to[6 * k + 5] = 1.0, to[6 * k + 3]
-                    else:
-                        F[6 * k + 3, 6 * k + 3], F[6 * k + 3, 6 * k + 5] = dirs[k, 0], dirs[k, 1]
-                elif met[6 * k + 5] == 0.0 and out[6 * k + 5] == 0.0:
-                    if other_new:
-                        F[6 * k + 3, 6 * k + 3], F[6 * k + 3, 6 * k + 5] = dirs[k, 0], dirs[k, 1]
-                    else:
-                        cross = abs(F[6 * k + 3, 6 * k + 3] * dirs[k, 1] - F[6 * k + 3, 6 * k + 5] * dirs[k, 0])
-                        if cross > 1e-4:
-                            F[6 * k + 5, 6 * k + 3], F[6 * k + 5, 6 * k + 5] = dirs[k, 0], dirs[k, 1]
-                            out[6 * k + 5], to[6 * k + 5] = 1.0, to[6 * k + 3]
-            if out[6 * k + 5] > 0.0 and met[6 * k + 5] == 0.0 and to[6 * k + 5] == 0.0:
-                F[6 * k + 5, 6 * k + 3], F[6 * k + 5, 6 * k + 5] = -dirs[k, 1], dirs[k, 0]
+            at6 = slice(6 * k, 6 * k + 6)
+            _coned(F[at6, at6], out[at6], to[at6], met[at6], (float(dirs[k, 0]), float(dirs[k, 1])), u[at6],
+                   (both, other_new, float(mu[k])))
         share[:12] += out * (to - share[:12])
         met[:12] = np.maximum(met[:12], out)
     return at

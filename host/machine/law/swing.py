@@ -1,6 +1,6 @@
 """A sole not standing, on the robot's latent loop: where its modes put it, or at rest on the floor.
 
-    free, frame = swing.free(y, fr, at, said, clear, stance, cruise, grounded, propped)
+    free, frame = swing.free(y, fr, at, said, clear, stance, cruise, grounded=grounded, propped=propped)
     flies = swing.flew(thrown, grounded, v, low, shod)
     free, went, strides, level = swing.hung(free, step, strides, flies, (high, low, shod), (kp, kd))
     sole_acc, rests = swing.rested(sole_acc, out, (grounded, aloft, strides), (kp, kd), (floors, y, shod, rot))
@@ -26,7 +26,7 @@ FREE_BY = np.array([DRIVE, WIDTH, LIFT])
 BETWEEN, HOT3 = np.array([0.0, 0.0, 1.0]), np.eye(3)
 
 
-def free(y, fr, at, said, clear, stance, cruise, grounded, propped):
+def free(y, fr, at, said, clear, stance, cruise, *, grounded, propped):
     """A sole that does not stand, on the limbs' own impedance: (its acceleration (2, 3) in
     the frame its place is read in, that frame). Up against the soles that do, from the floor
     they touch: what is asked of it - `clear` over it, its rate and its acceleration (3, 2) -
