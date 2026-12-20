@@ -177,10 +177,20 @@ def grown(now, before, c_files):
     return sorted(hits, key=lambda h: (h['path'], h['line'], h['rule']))
 
 
-def _judged(refs):
+def _reads(refs):
     trees = [blobs.listed(ref, ('.py',)) for ref in refs]
     trees = [{p: b for p, b in tree.items() if '/tests/' not in p} for tree in trees]
-    return [judged(reads) for reads in blobs.read('hot_numpy', [hot_reader.__file__], read, trees)]
+    return blobs.read('hot_numpy', [hot_reader.__file__], read, trees)
+
+
+def _judged(refs):
+    return [judged(reads) for reads in _reads(refs)]
+
+
+def traced(refs):
+    """Each of the commits `refs`'s (the index's where None) functions given to a compiler, by their dotted names: the C
+    made of one takes what the function does, by its place."""
+    return [{name for _module, _units, made in reads.values() for name in made} for reads in _reads(refs)]
 
 
 def _changed(*refs):

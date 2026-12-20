@@ -69,6 +69,7 @@ def laid(q_deg, t):
     return state
 
 
+# measured(FN_PARAMS): a pass hands any move what the move senses by place; five more by name took 51 ns on 111
 def step(state, cmd, q_deg, t, dt, soles, shins, pitch):
     """`machine.moves.bedexit.step` in C on `state` and `cmd` (contiguous float64, laid over in place), the
     robot's pose `q_deg` (deg) and its senses."""

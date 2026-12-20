@@ -333,14 +333,13 @@ def test_the_robots_brace_in_c_as_it_walks(report, c):
             tally[2] = max(tally[2], float(np.abs(got - want).max()))
             return got
 
-        def blend(self, M, Ms, q, v, h, posture, qacc, tau, over, sw, bw, d_ax, d_lat, w_hop, w_up, stance):
+        def blend(self, M, Ms, q, v, h, posture, qacc, *, tau, over, **laid):
             mine = (qacc.copy(), tau.copy(), over.copy())
             t0 = time.perf_counter()
-            want = brace.braced(M, Ms, q, v, h, posture, mine[0], tau=mine[1], over=mine[2], sw=sw, bw=bw, d_ax=d_ax,
-                                d_lat=d_lat, w_hop=w_hop, w_up=w_up, stance=stance, brace=g['brace'], act=body.act,
-                                acv=g['_acv_sh'], cv=g['_cv_sh'], clamp=body.clamp, free_kp=g['free_kp'], legs=g['legs'])
+            want = brace.braced(M, Ms, q, v, h, posture, mine[0], tau=mine[1], over=mine[2], **laid,
+                                brace=g['brace'], act=body.act, acv=g['_acv_sh'], cv=g['_cv_sh'], clamp=body.clamp, free_kp=g['free_kp'], legs=g['legs'])
             t1 = time.perf_counter()
-            got = real.blend(M, Ms, q, v, h, posture, qacc, tau, over, sw, bw, d_ax, d_lat, w_hop, w_up, stance)
+            got = real.blend(M, Ms, q, v, h, posture, qacc, tau=tau, over=over, **laid)
             spent[0].append(time.perf_counter() - t1)
             spent[1].append(t1 - t0)
             tally[0] += 1

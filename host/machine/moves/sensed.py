@@ -106,6 +106,7 @@ def laid(tb, q_deg, t):
     return np.zeros(WAS + 1)
 
 
+# measured(FN_PARAMS): a pass hands any move what the move senses by place; five more by name took 51 ns on 111
 def step(tb, state, cmd, q_deg, t, dt, soles, along, half, pitch, speed, over):
     """A pass of move `tb` (its Tables) `dt` s on: `cmd` (deg, figure.JOINTS) laid over from `state`, the robot's
     soles' share of its weight, its pelvis along the furniture from its middle and its half length
@@ -143,6 +144,7 @@ class Move:
     def laid(self, q_deg, t):
         return laid(self.tables, q_deg, t)
 
+    # measured(FN_PARAMS): a pass hands any move what the move senses by place; five more by name took 51 ns on 111
     def step(self, state, cmd, q_deg, t, dt, soles, along, half, pitch, speed, over):
         return step(self.tables, state, cmd, q_deg, t, dt, soles, along, half, pitch, speed, over)
 

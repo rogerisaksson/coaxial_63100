@@ -35,7 +35,7 @@ SCOPES = (ast.FunctionDef, ast.AsyncFunctionDef, ast.Lambda)
 BODIES = ('body', 'orelse', 'finalbody')
 
 
-def _module(path):
+def module(path):
     """The dotted name `path` is imported by from host/."""
     name = path[len(UNDER):-len('.py')].replace('/', '.')
     return name[:-len('.__init__')] if name.endswith('.__init__') else name
@@ -134,7 +134,7 @@ def read(path, text):
     except SyntaxError:
         return {'top': [], 'open': True, 'asks': [], 'sets': []}
     said = {name for node in ast.walk(tree) if isinstance(node, ast.Global) for name in node.names}
-    home = _module(path) if path.endswith(PACKAGE) else _module(path).rpartition('.')[0]
+    home = module(path) if path.endswith(PACKAGE) else module(path).rpartition('.')[0]
     planted = path.endswith(KIT)                                        # a kit's texts are faults planted for a rule
     children = [(code, '') for code in map(_told, () if planted else ast.walk(tree)) if code is not None]
     found = [_asks(code, at) for code, at in [(tree, home), *children]]
@@ -146,7 +146,7 @@ def read(path, text):
 def gone(reads):
     """[(path, line, 'module.name')] of `reads` {path: `read`}: each name asked of a module of the tree that holds none
     such."""
-    held = {_module(path): row for path, row in reads.items()}
+    held = {module(path): row for path, row in reads.items()}
     laid = {(module, name) for row in reads.values() for module, name in row['sets']}
 
     def holds(module, name):

@@ -2,7 +2,7 @@
 
     brace = brace.laid(body, brace_rows, cv, acv, legs, free_kp)      # machine.law.brace.scaled, braced
     Ms = brace.scaled(M, w_up)                                       # the solve's M, the four dofs' inertia scaled off
-    jeff, leg_kp = brace.blend(M, Ms, q, v, h, posture, qacc, tau, over, sw, bw, d_ax, d_lat, w_hop, w_up, stance)
+    jeff, leg_kp = brace.blend(M, Ms, q, v, h, posture, qacc, tau=tau, over=over, ...)    # `machine.law.brace.braced`'s names
 """
 import ctypes
 import functools
@@ -73,7 +73,7 @@ class Braced:
         self.scaled_c(self.sp, wbc.pointer(M), wbc.pointer(w_up), self.mp)
         return self.Ms
 
-    def blend(self, M, Ms, q, v, h, posture, qacc, tau, over, sw, bw, d_ax, d_lat, w_hop, w_up, stance):
+    def blend(self, M, Ms, q, v, h, posture, qacc, *, tau, over, sw, bw, d_ax, d_lat, w_hop, w_up, stance):
         """(jeff, leg_kp) of `machine.law.brace.braced`; `qacc`, `tau` and `over` blended in place."""
         ptr = wbc.pointer
         self.blend_c(self.sp, ptr(M), ptr(Ms), ptr(q), ptr(v), ptr(h), ptr(posture), ptr(qacc), ptr(tau),

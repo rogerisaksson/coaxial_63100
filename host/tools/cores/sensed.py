@@ -82,6 +82,7 @@ class Move(py.Move):
         lib.wbh_sensed_laid(state.ctypes.data)
         return state
 
+    # measured(FN_PARAMS): a pass hands any move what the move senses by place; five more by name took 51 ns on 111
     def step(self, state, cmd, q_deg, t, dt, soles, along, half, pitch, speed, over):
         """`machine.moves.sensed.step` in C on `state` and `cmd` (contiguous float64, laid over in place) and the
         robot's senses."""

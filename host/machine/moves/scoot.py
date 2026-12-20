@@ -170,6 +170,7 @@ def _told(state, k, n, over, want, *, asked, pushed):
     state[PHASE] = nxt if over else k
 
 
+# measured(FN_PARAMS): a pass hands any move what the move senses by place; five more by name took 51 ns on 111
 def step(state, cmd, q_deg, t, dt, pitch, hands, left, right, back, turn, heading):
     """A pass of the move `dt` s on: `cmd` (deg, figure.JOINTS) laid over from `state`, the robot's trunk's pitch
     (deg), its fists' and feet's shares of its weight, its twist and its heading

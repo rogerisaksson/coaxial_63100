@@ -211,13 +211,13 @@ def control(g, dt):
     g['solve_in'] = (dict(s, M=M, contacts=chain.bearing(s, g['loads'], ask['stance'], chained, g['emancipation']['iota'],
                                                           legs)),
                      dict(ask, wep=bool((g['left'] > 0.0) & (sr > WEP_SURETY_MIN)), derate=g['_derate'], lo=lo, hi=hi))
-    g['got'] = g['solves'][chained](body, *g['solve_in'])
-    got = g['got']
+    got = g['got'] = g['solves'][chained](body, *g['solve_in'])
     g['seat_sum'](g, s, got)
     st_f = g['_stance_f']
     st_f[0], st_f[1] = ask['stance']
-    g['jeff'], g['leg_kp'] = g['braced'].blend(s['M'], M, s['q'], s['v'], s['h'], ask['posture'], got['qacc'], got['tau'],
-                                               got['over'], sw, bw, d_ax, d_lat, w_hop, w_up, st_f)
+    g['jeff'], g['leg_kp'] = g['braced'].blend(s['M'], M, s['q'], s['v'], s['h'], ask['posture'], got['qacc'],
+                                               tau=got['tau'], over=got['over'], sw=sw, bw=bw, d_ax=d_ax, d_lat=d_lat,
+                                               w_hop=w_hop, w_up=w_up, stance=st_f)
     _told(g)
     g['released'](g['release'], g['weighed_w'], g['a'], g['distal'], g['distal_side'], release.passengers(g, ask))
     vision.joined(g)  # any look in flight not already joined by `wayfinder.gauged` joins after the solve

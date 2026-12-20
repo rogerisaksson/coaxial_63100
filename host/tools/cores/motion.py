@@ -269,7 +269,7 @@ class _BracedTwin:
     def scaled(self, M, w_up):
         return self.b.scaled(M, self.g['_acv_sh'], w_up)
 
-    def blend(self, M, Ms, q, v, h, posture, qacc, tau, over, sw, bw, d_ax, d_lat, w_hop, w_up, stance):
+    def blend(self, M, Ms, q, v, h, posture, qacc, *, tau, over, sw, bw, d_ax, d_lat, w_hop, w_up, stance):
         g, b = self.g, self.g['body']
         return self.b.braced(M, Ms, q, v, h, posture, qacc, tau=tau, over=over, sw=sw, bw=bw, d_ax=d_ax, d_lat=d_lat,
                              w_hop=w_hop, w_up=w_up, stance=stance, brace=g['brace'], act=b.act, acv=g['_acv_sh'],

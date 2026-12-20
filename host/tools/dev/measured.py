@@ -14,7 +14,8 @@ Own C and Python, function by function, tests aside (docs/MISRA.md says where ea
 - FN_DEPTH: control statements inside one another past DEPTH.
 - FN_LINES: a Python function past power10.PAGE lines, its docstring aside; C's are misra_rows' p10.4.
 - FN_PARAMS: parameters given by their place past PARAMS: one a Python call must name (after `*`) tells itself. A kernel's
-  are not counted: its arrays come a `restrict` pointer each, as it vectorises.
+  are not counted: its arrays come a `restrict` pointer each, as it vectorises; nor are those of a Python function the
+  tracer makes such a kernel of (`tools.cores.bodied`, `held`): the C is called as the function is, by place.
 - FN_LOOP: a branch inside a kernel's innermost loop (KERNELS), what keeps a loop scalar: told where one is added. Those
   that stand are early ways out, sifts and packings, or loops gcc turns branch-free itself (docs/MISRA.md).
 
@@ -32,7 +33,8 @@ import sys
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 
-from tools.dev import blobs, misra, power10, token_budget
+from tools.dev import blobs, hot_numpy, misra, power10, token_budget
+from tools.dev.module_names import module
 
 #: NASA NPR 7150.2D SWE-220's complexity, HIS's nesting level and JSF AV rule 110's parameters, each the most.
 PATHS, DEPTH, PARAMS = 15, 4, 7
@@ -212,9 +214,21 @@ def _excess(tree):
     return out
 
 
+def _placed(tree, traced):
+    """`tree` {path: `read`} without the parameters of each function the tracer is given (`traced`, their dotted names)."""
+    out = {}
+    for path, rows in tree.items():
+        kept = [(name, line, {rule: n for rule, n in past.items()
+                              if rule != 'FN_PARAMS' or not path.endswith('.py') or '%s.%s' % (module(path), name) not in traced})
+                for name, line, past in rows]
+        out[path] = [row for row in kept if row[2]]
+    return out
+
+
 def _read(refs):
     trees = [{p: b for p, b in blobs.listed(ref, ('.py', '.c'), '.').items() if owned(p)} for ref in refs]
-    return blobs.read('measured', [__file__, power10.__file__], read, trees)
+    return [_placed(tree, traced) for tree, traced in zip(
+        blobs.read('measured', [__file__, power10.__file__], read, trees), hot_numpy.traced(refs))]
 
 
 def staged_hits():
