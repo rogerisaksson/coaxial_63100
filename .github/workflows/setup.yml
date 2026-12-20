@@ -1,39 +1,57 @@
-# A new machine, from the clone to the front page open, on each system and processor GitHub runs: the launcher on a
-# terminal of its own, INSTALL chosen on its install page, the setup's list to its end, the terminal it opens
-# (host/tools/dev/fresh.py). What a runner is sent with is taken away first - its pythons, its compilers, Homebrew and
-# the command line tools on one of the Macs - so setup finds what a person's new machine has. Run where setup changes,
-# each week as what it fetches changes without it, and by hand.
-name: fresh
+# Setup tried on new machines, from the clone to the front page open, on each system and processor GitHub runs and the
+# distributions beside: the launcher on a terminal of its own, INSTALL chosen on its install page, the setup's list to
+# its end, the terminal it opens (host/tools/dev/fresh.py). What a runner is sent with is taken away first - its pythons,
+# its compilers, Homebrew and the command line tools on one of the Macs - so setup finds what a person's new machine has.
+#
+# Apart from the gate, and on its own clock (host/tools/dev/fresh_machines.py says which machines): all of them each
+# week, as what setup fetches changes without a push here; one a system where a push changes setup; any by hand:
+#     gh workflow run setup.yml                              # all
+#     gh workflow run setup.yml -f machines='mac debian'     # by a word of their names; few, linux, windows, mac, arm
+name: setup
 
 on:
   push:
-    branches: [main, 'fresh/**']
+    branches: [main, 'setup/**']
     paths: [setup.ps1, setup.sh, 'setup/**', env.ps1, env.sh, 'system_terminal.*', 'host/tools/setup/**', 'host/requirements.txt',
             host/constraints.txt, host/pyproject.toml, host/tools/dev/environment.py, host/tools/dev/shell.py,
-            host/tools/dev/fresh.py, host/tools/dev/typed_at.py, .github/workflows/fresh.yml]
+            'host/tools/dev/fresh*.py', host/tools/dev/typed_at.py, .github/workflows/setup.yml]
   schedule:
     - cron: '17 3 * * 1'
   workflow_dispatch:
+    inputs:
+      machines:
+        description: "all, few, linux, windows, mac, arm, or words of their names: 'debian macos-15'"
+        default: all
 
 concurrency:
-  group: fresh-${{ github.ref }}
+  group: setup-${{ github.ref }}-${{ github.event_name }}
   cancel-in-progress: true
 
 permissions:
   contents: read
 
 jobs:
+  machines:
+    runs-on: ubuntu-latest
+    outputs:
+      unix: ${{ steps.laid.outputs.unix }}
+      distributions: ${{ steps.laid.outputs.distributions }}
+      windows: ${{ steps.laid.outputs.windows }}
+    steps:
+      - uses: actions/checkout@v7
+      - id: laid
+        env:
+          WORDS: ${{ inputs.machines || (github.event_name == 'push' && 'few') || 'all' }}
+        run: python3 host/tools/dev/fresh_machines.py "$WORDS" | tee -a "$GITHUB_OUTPUT"
+
   unix:
+    needs: machines
+    if: needs.machines.outputs.unix != '[]'
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - {os: ubuntu-latest}
-          - {os: ubuntu-24.04-arm}
-          - {os: macos-latest}
-          - {os: macos-latest, bare: true}
-          - {os: macos-15-intel}
-    name: ${{ matrix.os }}${{ matrix.bare && ' bare' || '' }}
+        include: ${{ fromJSON(needs.machines.outputs.unix) }}
+    name: ${{ matrix.name }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 120
     steps:
@@ -56,7 +74,7 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@v7
         with:
-          name: fresh-${{ matrix.os }}${{ matrix.bare && '-bare' || '' }}
+          name: setup-${{ matrix.name }}
           path: |
             ${{ runner.temp }}/fresh
             .cache/setup/install.log
@@ -65,11 +83,13 @@ jobs:
   # The other distributions, each as its image comes - no python, no git, no compiler -, its own package manager asked:
   # apt with a python older than the floor, dnf, pacman, zypper. A standalone python drives, off PATH.
   distributions:
+    needs: machines
+    if: needs.machines.outputs.distributions != '[]'
     strategy:
       fail-fast: false
       matrix:
-        image: ['debian:12', 'fedora:latest', 'archlinux:latest', 'opensuse/tumbleweed:latest']
-    name: ${{ matrix.image }}
+        include: ${{ fromJSON(needs.machines.outputs.distributions) }}
+    name: ${{ matrix.name }}
     runs-on: ubuntu-latest
     timeout-minutes: 120
     steps:
@@ -85,21 +105,20 @@ jobs:
             cp .cache/setup/install.log /kept/fresh/ 2>/dev/null; exit $code'
       - if: always()
         run: tail -n 120 "$RUNNER_TEMP/fresh/install.log" || true
-      - id: kept
-        if: always()
-        run: echo "name=$(echo '${{ matrix.image }}' | tr ':/' '--')" >> "$GITHUB_OUTPUT"
       - if: always()
         uses: actions/upload-artifact@v7
         with:
-          name: fresh-${{ steps.kept.outputs.name }}
+          name: setup-${{ matrix.name }}
           path: ${{ runner.temp }}/fresh
 
   windows:
+    needs: machines
+    if: needs.machines.outputs.windows != '[]'
     strategy:
       fail-fast: false
       matrix:
-        os: [windows-latest, windows-11-arm]
-    name: ${{ matrix.os }}
+        include: ${{ fromJSON(needs.machines.outputs.windows) }}
+    name: ${{ matrix.name }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 120
     steps:
@@ -125,7 +144,7 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@v7
         with:
-          name: fresh-${{ matrix.os }}
+          name: setup-${{ matrix.name }}
           path: |
             ${{ runner.temp }}/fresh
             .cache/setup/install.log

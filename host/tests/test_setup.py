@@ -2,7 +2,7 @@
 """A new machine's setup, held where no machine is new: its report, its steps, the install page.
 
 What only a new machine shows - the installers themselves, from nothing to the front page open - is CI's
-(.github/workflows/fresh.yml, tools/dev/fresh.py). Here: the lines both setups write read back as they were said; every
+(.github/workflows/setup.yml, tools/dev/fresh.py). Here: the lines both setups write read back as they were said; every
 package, set and system a setup serves named where it is laid; a checkout's hooks and a PATH put right on copies of
 them; and the install page on a terminal of its own, a setup of words in the real one's place: greyed but INSTALL, its
 list rolled, its ends - whole, not whole and tried again, stopped - answered.
@@ -18,7 +18,7 @@ from contextlib import redirect_stdout
 
 from test_modbus_core import Report
 from tools import HOST, REPO
-from tools.dev import depends, pythons, shell
+from tools.dev import depends, fresh_machines, pythons, shell
 from tools.dev.typed_at import Typed
 from tools.setup import (engine_memory, front, packages, page, physics, ran, renode, rolling, said, shared, shells,
                          system)
@@ -316,12 +316,29 @@ def test_no_one_there_is_told_what_to_run(report):
     report.check("a program's exit and its last word", (code, ran.last(words)) == (3, 'b'), (code, words))
 
 
+def test_a_run_of_new_machines_takes_those_asked(report):
+    """`fresh_machines.taken` and `matrices`: one a system for a push, all each week, any by a word; a word of none refused."""
+    held = fresh_machines.MACHINES
+    report.check('few: one of each system; all: every one, in their order', [n.split('-')[0] for n in fresh_machines.taken('few')] ==
+                 ['ubuntu', 'macos', 'windows'] and fresh_machines.taken('all') == list(held) == fresh_machines.taken(''))
+    report.check('by a word of their names, or a system', fresh_machines.taken('debian, mac') == [
+        'macos-latest', 'macos-latest bare', 'macos-15-intel', 'debian 12'], fresh_machines.taken('debian, mac'))
+    laid = fresh_machines.matrices('windows')
+    report.check('a kind of job none is asked of stands empty', laid['unix'] == [] == laid['distributions'] and len(laid['windows']) == 2, laid)
+    refused = subprocess.run([sys.executable, fresh_machines.__file__, 'amiga'], capture_output=True, text=True, check=False)
+    report.check('a word of none is refused, the machines named', refused.returncode == 1 and 'debian 12' in refused.stderr, refused.stderr)
+    with open(os.path.join(REPO, '.github', 'workflows', 'setup.yml'), encoding='utf-8') as f:
+        text = f.read()
+    report.check('each kind of job is one of the workflow\'s, its matrix asked here', all(
+        'fromJSON(needs.machines.outputs.%s)' % kind in text for kind in laid))
+
+
 ROSTER = (test_a_report_s_lines_are_read_as_they_were_said, test_a_step_s_rows_reach_the_setup_that_ran_it,
           test_what_both_setups_lay_is_named_once, test_a_checkout_s_hooks_find_the_python_setup_laid,
           test_the_python_a_new_shell_finds, test_only_an_alias_is_turned_off,
           test_the_engine_s_machine_holds_the_batons_and_no_more, test_the_launcher_knows_a_machine_with_nothing_laid,
           test_the_list_rolls_as_setup_says_it, test_the_page_s_own_pictures, test_the_page_answers_as_a_person_types,
-          test_no_one_there_is_told_what_to_run)
+          test_no_one_there_is_told_what_to_run, test_a_run_of_new_machines_takes_those_asked)
 
 
 def main():

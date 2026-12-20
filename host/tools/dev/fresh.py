@@ -10,7 +10,7 @@ entries greyed and INSTALL alone to choose; Enter; the setup's list rolls to its
 front page is drawn and Q leaves it. Then, each in a process of its own: what setup said held against it (a row failed, a core
 or an image built with a warning), setup looking again and finding nothing to do, and FRAMES frames of the front page.
 STEPS are judged one by one, no traceback in any. CI runs this on each system and processor (.github/workflows/
-fresh.yml); tools/dev/linux_fresh.py in containers here. Standard library alone.
+setup.yml); tools/dev/linux_fresh.py in containers here. Standard library alone.
 """
 import argparse
 import os
@@ -127,6 +127,15 @@ def judged(env, logs):
     return {step: faults.get(step, ['not run']) for step in STEPS}
 
 
+def _summed(faults):
+    """The steps' verdicts on the page of a run in CI (GITHUB_STEP_SUMMARY), a row each; nothing elsewhere."""
+    page = os.environ.get('GITHUB_STEP_SUMMARY')
+    if page:
+        with open(page, 'a', encoding='utf-8') as f:
+            f.write('| step | verdict |\n| --- | --- |\n' + ''.join(
+                '| %s | %s |\n' % (step, '; '.join(faults[step]).replace('|', '/').replace('\n', ' ') or 'ok') for step in STEPS))
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description=(__doc__ or '').split('\n', 1)[0])
     parser.add_argument('--home', help="Unix: the launcher's HOME, a new folder; its PATH the system's own")
@@ -136,6 +145,7 @@ def main(argv=None):
     faults = judged(environment(args.home), args.logs)
     for step in STEPS:
         print('%-7s %s' % (step, '; '.join(faults[step]) or 'ok'))
+    _summed(faults)
     bad = [step for step in STEPS if faults[step]]
     print('fresh: ' + ('red: ' + ', '.join(bad) if bad else 'from nothing to the front page, all %d steps hold' % len(STEPS)))
     return 1 if bad else 0
