@@ -260,13 +260,13 @@ def _slew_force(law, raw_want, dt):
 
 
 def _slew_turn(law, row, vel, most, dt):
-    """(the heading's rate, rad/s, its change, rad/s^2): flown free (`home = 0`) come to the one asked inside
-    TURN_A, on a free cruise (`lined`) no faster than `most` turns the course; a row with a home has its own."""
+    """(the heading's rate, rad/s, its change inside TURN_A, rad/s^2): free (`home = 0`) come to the one asked
+    inside TURN_A, on a free cruise (`lined`) no faster than `most` turns the course; else the row's."""
     course = most / max(math.hypot(float(vel[0]), float(vel[2])), 1e-9)
     asked, free, was = math.radians(row['turn']), 1.0 - row['home'], law['turn']
     asked += lined(row, vel) * (max(-course, min(course, asked)) - asked)
     law['turn'] = rate = free * (was + max(-TURN_A * dt, min(TURN_A * dt, asked - was))) + (1.0 - free) * asked
-    return rate, free * (rate - was) / max(dt, 1e-9)
+    return rate, max(-TURN_A, min(TURN_A, (rate - was) / max(dt, 1e-9)))
 
 
 def step(law, row, frame, dt, pull, head=(0.0, 0.0), pitch=math.inf, spool=(0.0, 0.0)):

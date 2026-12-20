@@ -240,7 +240,7 @@ def check_rotary_overshoot_and_speed(report):
         sky.step(ans.speeds + ans.controls, dt)
         return st
 
-    te_over, snap_m, rev_over, t90_s, nose_over = {}, {}, {}, {}, {}
+    te_over, snap_m, rev_over, t90_s, nose_over, nose_off = {}, {}, {}, {}, {}, {}
     for kind in ('quad', 'heli', 'orni'):
         sky, core, law, pm, dt = hover_start(kind)
         base = dict(aerobatics.HOVER, height=2.5, pace=4.0, speed=8.0, home=0.0, lean=20.0)
@@ -287,6 +287,16 @@ def check_rotary_overshoot_and_speed(report):
             ns.append(math.degrees(math.atan2(float(st['turn'][0][2]), float(st['turn'][2][2]))))
         nose_over[kind] = max(ns) - ns[-1]
 
+        sky, core, law, pm, dt = hover_start(kind)
+        off = 0.0
+        for i in range(int(3.0 / dt)):
+            ramp = max(0.0, min(1.0, i * dt / 0.5, (2.0 - i * dt) / 0.5))
+            st = tick(kind, sky, core, law, dict(aerobatics.HOVER, height=2.5, pace=4.0, lean=20.0, turn=120.0 * ramp), dt, pm)
+            c, s = law['heading']
+            off = max(off, abs(math.degrees(math.atan2(s * float(st['turn'][2][2]) - c * float(st['turn'][0][2]),
+                                                       c * float(st['turn'][2][2]) + s * float(st['turn'][0][2])))))
+        nose_off[kind] = off
+
     report.check('quad, helicopter and ornithopter exit turns, brake and reverse with minimal overshoot and full speed',
                  max(te_over.values()) < 2.0 and max(snap_m.values()) < 0.15
                  and max(rev_over.values()) < 0.15 and max(t90_s.values()) <= 0.62,
@@ -297,6 +307,8 @@ def check_rotary_overshoot_and_speed(report):
                      {k: round(v, 3) for k, v in t90_s.items()}))
     report.check("a turn of 45 degrees asked of the quad's hover at 90 deg/s: its nose under 2 degrees past where it ends",
                  nose_over['quad'] < 2.0, 'past its end %s deg' % {k: round(v, 2) for k, v in nose_over.items()})
+    report.check("a turn ramped to 120 deg/s and back on the quad's spot: its nose within 3 degrees of its heading",
+                 nose_off['quad'] < 3.0, 'off its heading %s deg' % {k: round(v, 2) for k, v in nose_off.items()})
 
 
 def check_aerobat_gusty_landings(report):
