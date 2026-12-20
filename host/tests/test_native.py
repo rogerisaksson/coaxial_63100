@@ -63,6 +63,7 @@ class Report:
 
 def test_it_stands_as_an_emulated_board(report, rig):
     from coaxial.comm import broker, ports, session as sessionmod
+    from machine.rig import links
 
     info = rig.board.version_info
     was_fb, was_disc, was_serv = sessionmod.FALLBACK, ports.discover, broker.serving
@@ -85,7 +86,7 @@ def test_it_stands_as_an_emulated_board(report, rig):
         r2.close()
     report.check('native:// stands as an emulated board, the firmware answering',
                  standing(rig.origin) == 'emulated' and info['device'] == 'coaxial_63100'
-                 and origin.port == sessionmod.NATIVE_URL and standing(origin) == 'emulated'
+                 and origin.port == links.NATIVE_URL and standing(origin) == 'emulated'
                  and shared and still_up and not t.is_open,
                  '%s, %s' % (rig.origin.label, info['firmware']))
 

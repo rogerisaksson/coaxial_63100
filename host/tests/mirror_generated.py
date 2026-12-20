@@ -166,7 +166,7 @@ def test_board_schemes_are_spelt_once(r):
     hits = schemes.finds([('host/terminal/x.py', '"""On native://."""\nP = \'native://?world=bench\'\n'
                            'E = f\'emulator://?nodes={2}\'\nH = \'native:// & emulator://\'\nU = NATIVE_URL + \'?b\'\n'),
                           ('host/tests/test_x.py', "P = 'emulator://'\n"),
-                          ('host/coaxial/comm/session.py', "NATIVE_URL = 'native://'\n")])
+                          ('host/machine/rig/links.py', "EMULATOR_URL, NATIVE_URL = 'emulator://', 'native://'\n")])
     r.check("a scheme's URL spelt bare is a hit, an f-string's head too; prose, a test's and the home's none",
             hits == [('host/terminal/x.py', 2, 'native://?world=bench'), ('host/terminal/x.py', 3, 'emulator://?nodes=')],
             hits)

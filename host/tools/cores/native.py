@@ -40,9 +40,10 @@ from tools.cores.native_board import Board, World
 from tools.cores.native_trace import TRACE, make_limbs, track_limbs, traced
 from tools.emu import world as worlds
 from tools.emu.protocol_emulator import BODIES
+from machine.rig.links import NATIVE_URL
 
 #: A body's limbs, started once, whichever of its buses is asked.
-BODY_URL = 'native://?body=%s'
+BODY_URL = NATIVE_URL + '?body=%s'
 
 SOURCES = fakeboard.SOURCES + [
     os.path.join(REPO, 'board', 'src', name)

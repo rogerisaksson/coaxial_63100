@@ -5,7 +5,9 @@ import sys
 import time
 import types
 
-from coaxial.comm.session import NATIVE_URL, standing
+from coaxial.comm.session import standing
+
+from machine.rig.links import NATIVE_URL
 from coaxial.control.commission import Commissioning
 from coaxial.errors import RigError
 from terminal.ui import aspect as _aspect, screen as _screen

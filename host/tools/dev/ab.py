@@ -26,7 +26,8 @@ import coaxial.acquire
 import coaxial.devices
 import coaxial.simulated
 from coaxial.comm.hostclock import WALL, clock_of
-from coaxial.comm.session import EMULATOR_URL, standing
+from coaxial.comm.session import standing
+from machine.rig.links import EMULATOR_URL
 from coaxial.devices.subsystem import Subsystem
 from coaxial.rig import Coaxial63100
 from machine.rig.roles import Input

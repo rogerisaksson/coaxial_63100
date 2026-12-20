@@ -36,7 +36,7 @@ from tools.dev.suites_named import (AERO_CORE, BOOT_CLIENT, BOOT_CORE, BROKER, C
                                     DRIVE_CORE, FILTER_CORE, LIBM, MCP, MODBUS_CORE, MPPI_CORE, PROTOCOL_DOC, QP,
                                     SE3_CORE, SHTP_CORE, THERMAL_CORE, WIRE, WORLD_CORE)
 
-#: The native stand-in's bench world, the query on native:// (`coaxial.comm.session.NATIVE_URL`).
+#: The native stand-in's bench world, the query on native:// (`machine.rig.links.NATIVE_URL`).
 BENCH = '?world=bench'
 
 #: Default suites checked by `warnings` when no `--suite` argument is given.
@@ -184,7 +184,7 @@ def _la_builtin_workload(target):
     if target == 'native':
         import tools.cores.native  # noqa: F401
         from coaxial import Coaxial63100
-        from coaxial.comm.session import NATIVE_URL
+        from machine.rig.links import NATIVE_URL
 
         def _native_cycle():
             with Coaxial63100(port=NATIVE_URL + BENCH) as rig:

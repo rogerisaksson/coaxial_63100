@@ -4,6 +4,7 @@ import time
 import serial
 from serial.serialutil import SerialBase
 
+from machine.rig.links import NATIVE_URL
 from tools.cores import native
 from tools.emu import protocol_emulator
 
@@ -20,7 +21,7 @@ class Serial(SerialBase):
 
     def open(self):
         try:
-            self._limb = native.limb_for(self.portstr or 'native://')
+            self._limb = native.limb_for(self.portstr or NATIVE_URL)
         except RuntimeError as exc:           # no compiler: said as a port that fails
             raise serial.SerialException(str(exc)) from exc
         self.heat_clock = self._limb.heat_clock

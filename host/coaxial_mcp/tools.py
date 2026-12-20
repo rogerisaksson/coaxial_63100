@@ -341,8 +341,8 @@ def _built(session, held, machine):
             mode = (SIMULATED if session.simulated
                     else EMULATED if sessionmod.url_kind(str(session.port)) == 'emulator'
                     else HARDWARE)
-            port = (NATIVE_BODY_URL if session.port == sessionmod.NATIVE_URL
-                    else '' if session.port == sessionmod.EMULATOR_URL else session.port)
+            port = (NATIVE_BODY_URL if session.port == links.NATIVE_URL
+                    else '' if session.port == links.EMULATOR_URL else session.port)
             held['nodes'] = Nodes.discover(port=port, execution_mode=mode)
         machines[machine] = Machine(held['nodes'], type=machine)
     return machines[machine]

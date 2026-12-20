@@ -14,7 +14,7 @@ or a HIL rig on it: a session finds the board on any port, the one named asked f
 import json
 import os
 
-from coaxial.comm.session import EMULATOR_URL, NATIVE_URL
+from machine.rig.links import EMULATOR_URL, NATIVE_URL
 
 #: The tiers in the order L steps through them, the first a first run's.
 TIERS = ('SIM', 'EMU', 'NAT')

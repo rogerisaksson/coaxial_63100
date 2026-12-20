@@ -2,7 +2,7 @@
 
     schemes.finds(items)      # (path, line, literal) each scheme URL the (path, text) given spell: the pre-commit's
 
-coaxial.comm.session names the schemes a board is opened on, EMULATOR_URL and NATIVE_URL; a module opening one, or
+machine.rig.links names the schemes a board is opened on, EMULATOR_URL and NATIVE_URL; a module opening one, or
 asking whether a port is one, reads them there, a URL of its own their scheme and its query (`NATIVE_URL +
 '?world=dyno'`). A string literal that is such a URL whole - no space in it, prose and help text passed by -
 outside APART, host/tests/ and generated files, is the pre-commit's hit.
@@ -15,14 +15,8 @@ from tools.dev.named import generated
 
 #: A board URL of an emulated scheme, whole: what a literal spelling one is.
 URL = re.compile(r'(emulator|native)://\S*')
-#: The modules that spell a scheme apart, each with the reason: its home, and the handlers pyserial loads by the
-#: scheme (`coaxial.comm.transport.URL_PACKAGES`), below the session that imports them.
-APART = {
-    'host/coaxial/comm/session.py': 'the schemes\' home: EMULATOR_URL, NATIVE_URL',
-    'host/tools/cores/native.py': "native://'s handler, imported by coaxial.comm: its bodies' URLs",
-    'host/tools/cores/protocol_native.py': "native://'s handler as pyserial finds it, imported by coaxial.comm",
-    'host/tools/emu/protocol_emulator.py': "emulator://'s handler as pyserial finds it, imported by coaxial.comm",
-}
+#: The modules that spell a scheme apart, each with the reason: the schemes' home.
+APART = {'host/machine/rig/links.py': 'the schemes\' home: EMULATOR_URL, NATIVE_URL'}
 #: The texts the rule reads: host's Python but its tests.
 TESTS = 'host/tests/'
 

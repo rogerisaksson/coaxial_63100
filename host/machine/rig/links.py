@@ -5,5 +5,9 @@ PORT, BAUD = 'COM4', 115200
 #: This host by its address and its name, and every way to write it.
 LOOPBACK, LOCALHOST = '127.0.0.1', 'localhost'
 LOCAL = frozenset((LOCALHOST, LOOPBACK, '::1'))
+#: A board emulated on this desk by its URL's scheme: the image on Renode (tools.emu), where an emulated
+#: run goes when no URL is named; the firmware's board layer in C on this host (tools.cores.native), where a
+#: session falls back when nothing answers a board's port.
+EMULATOR_URL, NATIVE_URL = 'emulator://', 'native://'
 #: Where ollama answers on this desk: its own default port.
 OLLAMA = 'http://%s:11434' % LOOPBACK

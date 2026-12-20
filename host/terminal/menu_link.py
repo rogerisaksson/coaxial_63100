@@ -101,7 +101,8 @@ def watch_link(port, stop=None):
     its boards are the pages' own. Asked on, its session shared the line with
     the page's - a hand-off into binary between a page's request and its reply - and the
     attitude page stood still 5 s at a time."""
-    from coaxial.comm.session import EMULATOR_URL, board_answers, emulator_here
+    from coaxial.comm.session import board_answers, emulator_here
+    from machine.rig.links import EMULATOR_URL
     from coaxial.errors import LINK_FAULTS
 
     stopped = lambda: stop is not None and stop.is_set()

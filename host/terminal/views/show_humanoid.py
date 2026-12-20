@@ -11,7 +11,9 @@ import time
 
 from rich.text import Text
 
-from coaxial.comm.session import EMULATOR_URL, Origin
+from coaxial.comm.session import Origin
+
+from machine.rig.links import EMULATOR_URL
 from coaxial.draw import gauges as _gauges
 from coaxial.graphics import arrows as _arrows, avionics_retro, gynoid, horizon, likeness
 from coaxial.graphics.callouts import packed

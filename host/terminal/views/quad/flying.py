@@ -21,7 +21,7 @@ import traceback
 from contextlib import suppress
 
 from coaxial import Coaxial63100
-from coaxial.comm.session import EMULATOR_URL
+from machine.rig.links import EMULATOR_URL
 from coaxial.errors import RigError
 from machine.process import apart
 from machine.aircraft import aerobatics, aerokin, flightpack, gimbal, grounds, pull, weather

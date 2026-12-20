@@ -12,7 +12,7 @@ from concurrent.futures import ThreadPoolExecutor
 from contextlib import suppress
 
 from coaxial import Coaxial63100
-from coaxial.comm.session import EMULATOR_URL
+from machine.rig.links import EMULATOR_URL
 from coaxial.errors import LINK_FAULTS, RigError
 from coaxial.node import arm_stage, stood
 from coaxial.simulated.link import SIMULATED_BUSES

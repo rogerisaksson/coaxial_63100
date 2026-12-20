@@ -12,7 +12,8 @@ import time
 from rich.segment import Segment
 
 from coaxial import Coaxial63100
-from coaxial.comm.session import EMULATOR_URL, NATIVE_URL, standing
+from coaxial.comm.session import standing
+from machine.rig.links import EMULATOR_URL, NATIVE_URL
 from coaxial.devices.thermal import THROTTLE_AT
 from coaxial.draw import cross_section, gauges
 from coaxial.errors import DeviceStateError, NoReplyError, RigError

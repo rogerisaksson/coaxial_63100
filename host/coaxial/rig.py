@@ -29,9 +29,9 @@ def _subsystem_names():
 
 
 #: Where a machine discovered EMULATED runs: the stand-in's fleet emulated.
-EMULATOR_BODY_URL = sessionmod.EMULATOR_URL + '?body=humanoid'
+EMULATOR_BODY_URL = links.EMULATOR_URL + '?body=humanoid'
 #: The host's native board that carries the robot's every one.
-NATIVE_BODY_URL = sessionmod.NATIVE_URL + '?body=humanoid'
+NATIVE_BODY_URL = links.NATIVE_URL + '?body=humanoid'
 
 
 class Later:
@@ -134,7 +134,7 @@ class Coaxial63100(Task, TaskStream, Acquisition):
         into it when it waits blank in its bootloader."""
         self.execution_mode = ExecutionMode(execution_mode)
         if self.execution_mode is EMULATED and sessionmod.url_kind(str(port)) != 'emulator':
-            port = sessionmod.EMULATOR_URL
+            port = links.EMULATOR_URL
         self.port = port
         self.baud = baud
         self.unit = unit

@@ -23,6 +23,7 @@ import urllib.parse
 import serial
 from serial.serialutil import SerialBase
 
+from machine.rig.links import EMULATOR_URL
 from tools.emu import world as worlds
 import threading
 
@@ -30,7 +31,7 @@ from tools.emu.body import Body
 from tools.emu.emulator import FAITHFUL_MIPS, IDLE_MIPS, Emulator, Limb
 
 #: A body's limbs, started once, whichever of its buses is asked.
-BODY_URL = 'emulator://?body=%s'
+BODY_URL = EMULATOR_URL + '?body=%s'
 
 RUNNING = {}
 RUNNING_LOCK = threading.RLock()

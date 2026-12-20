@@ -22,13 +22,6 @@ INTERFACE = {'probe': 'debug probe', 'serial': 'RS485', 'url': 'url', 'emulator'
 #: Renode (tools.emu), its C on this host (tools.cores.native).
 EMULATED = ('emulator', 'native')
 
-#: One board, this host's image on Renode (tools.emu): where EMULATED runs when no emulator URL
-#: is named.
-EMULATOR_URL = 'emulator://'
-
-#: One board, the firmware's board layer in C on this host (tools.cores.native): where a
-#: session falls back when nothing answers a board's port.
-NATIVE_URL = 'native://'
 
 #: What stands in where nothing answers: `emulated` - native:// where a C compiler builds it,
 #: else Renode where it runs here, else the stand-in - or `simulated`, the stand-in at once
@@ -43,14 +36,14 @@ def fallback_url():
     try:
         from tools.cores.build import find_cc
         if find_cc() is not None:
-            return NATIVE_URL
+            return links.NATIVE_URL
     except ImportError:
         pass
     try:
         from tools.emu.emulator import ELF, find_renode
     except ImportError:
         return None
-    return EMULATOR_URL if find_renode() is not None and os.path.exists(ELF) else None
+    return links.EMULATOR_URL if find_renode() is not None and os.path.exists(ELF) else None
 
 
 def emulator_here():
@@ -154,7 +147,7 @@ def _shared(served, baud, unit):
 
 def _on_emulator(port, baud, unit):
     """`(session, origin)` on this host's firmware, `native://` or Renode's, nothing having answered on `port`."""
-    url = fallback_url() or NATIVE_URL
+    url = fallback_url() or links.NATIVE_URL
     return (Session(url, baud, unit),
             Origin(True, url, baud, 'emulator',
                    'Emulated MCU - nothing answered on %s' % port,

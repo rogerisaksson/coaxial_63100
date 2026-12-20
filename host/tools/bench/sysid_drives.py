@@ -22,7 +22,7 @@ def _units(text):
 
 def main(argv=None):
     from coaxial import EMULATED, HARDWARE, Coaxial63100
-    from coaxial.comm.session import NATIVE_URL
+    from machine.rig.links import NATIVE_URL
     from coaxial.control import identify
     from coaxial.devices.drive import PROFILES
     from machine.body import mechatronics

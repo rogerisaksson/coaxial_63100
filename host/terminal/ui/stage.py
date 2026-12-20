@@ -36,7 +36,7 @@ from rich.table import Table
 from rich.text import Text
 
 from coaxial.comm import broker
-from coaxial.comm.session import NATIVE_URL
+from machine.rig.links import NATIVE_URL
 from machine.process import placed
 from terminal.ui import bindings, crt_fx, crt_retro, phosphor, tty_out, tty_plane
 from terminal.ui.chrome import Chrome, Crt, clock, hud_pack
