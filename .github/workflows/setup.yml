@@ -30,6 +30,10 @@ concurrency:
 permissions:
   contents: read
 
+env:
+  # A Renode the emulator's suites left running, told; its count the step's exit.
+  LEFT: 'import psutil, sys; left = [p.pid for p in psutil.process_iter(["name"]) if "renode" in (p.info["name"] or "").lower()]; print("Renodes left:", left); sys.exit(len(left))'
+
 jobs:
   machines:
     runs-on: ubuntu-latest
@@ -66,6 +70,23 @@ jobs:
       - run: |
           driver="$(ls "$RUNNER_TEMP"/python/bin/python3 2>/dev/null || command -v python3)"
           "$driver" -X utf8 host/tools/dev/fresh.py --home "$RUNNER_TEMP/home" --logs "$RUNNER_TEMP/fresh"
+      # The emulator on what setup laid, where Renode makes a build for the machine (tools/setup/renode.py): its
+      # suites with none skipped, then no Renode left running.
+      - name: emulator
+        env:
+          HOME: ${{ runner.temp }}/home
+          COAXIAL_EMULATOR: required
+        run: |
+          . ./env.sh
+          cd host
+          if python -X utf8 -c "import sys; from tools.setup import renode; sys.exit(renode.build() is None)"; then
+            python -X utf8 tests/test_unloader.py
+            python -X utf8 tests/test_buses.py
+            python -X utf8 tests/test_emulator.py
+            python -X utf8 -c "$LEFT"
+          else
+            echo "no Renode build for this machine: the emulator's suites stand aside"
+          fi
       - if: always()
         run: |
           tail -n 120 .cache/setup/install.log || true
@@ -138,6 +159,20 @@ jobs:
         run: |
           set "PATH=%SystemRoot%\system32;%SystemRoot%;%SystemRoot%\System32\Wbem;%SystemRoot%\System32\WindowsPowerShell\v1.0;%ProgramFiles%\Git\cmd;%LOCALAPPDATA%\Microsoft\WindowsApps"
           "%RUNNER_TEMP%\driver\python.exe" -X utf8 host\tools\dev\fresh.py --logs "%RUNNER_TEMP%\fresh"
+      # The emulator on what setup laid: its suites with none skipped, then no Renode left running.
+      - name: emulator
+        shell: powershell
+        env:
+          COAXIAL_EMULATOR: required
+        run: |
+          . .\env.ps1
+          Set-Location host
+          foreach ($suite in 'test_unloader', 'test_buses', 'test_emulator') {
+            python -X utf8 "tests\$suite.py"
+            if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          }
+          python -X utf8 -c "$env:LEFT"
+          exit $LASTEXITCODE
       - if: always()
         shell: cmd
         run: powershell -NoProfile -ExecutionPolicy Bypass -Command "Get-Content .cache\setup\install.log -Tail 160 -Encoding utf8"
