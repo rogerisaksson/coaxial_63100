@@ -169,7 +169,7 @@ def _spiral(off, reach, z1, boss):
     return tees.run([(off, np.array([1.0, 0.0, 0.0])), round_(1.0 / 3.0), round_(2.0 / 3.0), (last, into), (nipple, into)])
 
 
-def _yaw_drive(stack, top):
+def _yaw_drive(stack, top) -> tuple[dict[str, Any], Any]:
     """(the yaw drive (`drive`), its crossing to the riser on the block, `top` the block's crest up the drive's axis
     (`hip_crossed.crossed`: the riser, the hose's span's ends and travel, the trunk's inlet, the riser's foot)), the
     drive's pipe leant as the crossing leans it."""
