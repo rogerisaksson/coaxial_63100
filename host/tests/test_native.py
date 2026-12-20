@@ -38,7 +38,7 @@ HELD_A = 10.0
 SQUARE_SHARE = 0.03
 LEG_K = 2.0
 STO_SETTLE_S = 0.05
-#: The alternate's periods at the least, and how many of the host's asks of the state they outlast.
+#: The alternate's least periods, and how many writes and asks of the host's they outlast.
 ALTERNATE_PERIODS, ALTERNATE_ASKS = 500, 4
 NODES = ('driver_u', 'driver_v', 'driver_w', 'phase_u', 'phase_v', 'phase_w', 'mcu',
          'regulators', 'afe', 'board', 'hotswap', 'patch_u', 'patch_v', 'patch_w',
@@ -435,11 +435,12 @@ def test_an_alternate_counts_its_periods(report, rig):
         b.transport.sleep(STO_SETTLE_S)
         b.gate_drivers.clear()
         rig.gates.on()
-        # periods outlasting asks of the state here: 500 of 20 us ran out before a three-core Mac's came back
+        # a write, an ask, a slice lost (TRAIL_S): 500 ran out on a 3-core Mac
         began = time.monotonic()
+        b.gate_drivers.clear()
         ts = b.drive.state()['ts']
         asked = time.monotonic() - began
-        periods = max(ALTERNATE_PERIODS, math.ceil(ALTERNATE_ASKS * asked / ts))
+        periods = max(ALTERNATE_PERIODS, math.ceil((ALTERNATE_ASKS * asked + native.TRAIL_S) / ts))
         b.gate_drivers.write((200, 0, 0), then=(0, 200, 0), periods=periods)
         live = b.gate_drivers.state()
         b.transport.sleep(periods * ts + ALTERNATE_ASKS * asked)

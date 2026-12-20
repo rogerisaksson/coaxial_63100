@@ -31,8 +31,9 @@ permissions:
   contents: read
 
 env:
-  # A Renode the emulator's suites left running, told; its count the step's exit.
-  LEFT: 'import psutil, sys; left = [p.pid for p in psutil.process_iter(["name"]) if "renode" in (p.info["name"] or "").lower()]; print("Renodes left:", left); sys.exit(len(left))'
+  # A Renode the emulator's suites left running, told; its count the step's exit. No double quote within: PowerShell's
+  # arguments to a program lose theirs.
+  LEFT: 'import psutil, sys; left = [p.pid for p in psutil.process_iter([''name'']) if ''renode'' in (p.info[''name''] or '''').lower()]; print(''Renodes left:'', left); sys.exit(len(left))'
 
 jobs:
   machines:
