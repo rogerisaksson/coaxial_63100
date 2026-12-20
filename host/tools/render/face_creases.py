@@ -82,8 +82,6 @@ CHEEK_SEAM_W = 4.0
 #: A plate's screw is one of face_camera's within SCREW_MM of its hole (mm), trusted where robot_face_1's two pictures
 #: agree on it within SCREW_MISS_PX.
 SCREW_MM, SCREW_MISS_PX = 3.5, 4.0
-#: The samples' grid (mm) over each plate's outline.
-STEP_MM = 1.5
 #: Each plate's traced loop (the robot's left).
 LOOPS = {'brow': 'BROW_L_LOOP', 'ocheek': 'OCHEEK_L_LOOP', 'icheek': 'ICHEEK_L_LOOP'}
 
@@ -96,10 +94,6 @@ def _path(poly):
     """The polygon `poly` (sketch points and corners) as a path, laid once."""
     from matplotlib.path import Path
     return Path([xy(k) for k in poly])
-
-
-def _inside(poly, x, y):
-    return _path(tuple(c if isinstance(c, str) else tuple(map(float, c)) for c in poly)).contains_points(np.c_[x, y])
 
 
 @functools.lru_cache(maxsize=8)
@@ -167,82 +161,131 @@ def screws(cache_tok, plate):
 ROOT_BROW, ROOT_NOSE = 0.65, 0.35
 
 
-@functools.lru_cache(maxsize=2)
-def _solve(cache_tok) -> dict[str, dict[str, tuple[float, ...]]]:
-    """{plate: {facet: (a, b, c)}}: z = a |x| + b y + c, the creases' two sides meeting exactly along them."""
-    from tools.render import face_jaw as fjaw, face_nose as fnose, face_ray as fr, face_seen as fseen, face_surfaces as fs
-    cols = [(p, f) for p in FACETS for f in FACETS[p]]
-    at = {pf: 3 * k for k, pf in enumerate(cols)}
-    rows, rhs, eqs, eq_rhs, soft = [], [], [], [], []
+class _Rows:
 
-    def put(terms, z, w=1.0, into=(rows, rhs), wrap=0.0):
-        r = np.zeros(3 * len(cols) + 1)                # the planes, and the mouth row's sideways wrap (per cm^2)
-        r[-1] = wrap
-        for pf, x, y, s in terms:
-            r[at[pf]:at[pf] + 3] += s * np.array((x, y, 1.0))
-        into[0].append(r * w)
-        into[1].append(z * w)
+    """The solve's rows: each a point of a facet, or of two, its height z = a |x| + b y + c, weighed; `at` a facet's place."""
 
+    def __init__(self):
+        self.at = {pf: 3 * k for k, pf in enumerate((p, f) for p in FACETS for f in FACETS[p])}
+        self.held, self.wraps, self.rhs, self.weights, self.ties = [], [], [], [], []
+
+    def put(self, terms, z, w=1.0, wrap=0.0):
+        """`terms` ((facet, x, y, sign), ...) and the mouth row's sideways `wrap` (per cm^2) held to `z` by weight `w`."""
+        self.held.append(terms)
+        self.wraps.append(wrap)
+        self.rhs.append(z * w)
+        self.weights.append(w)
+
+    def tie(self, *terms):
+        """`terms` held to none exactly."""
+        self.ties.append(terms)
+
+    def laid(self, rows):
+        """`rows` of terms as a matrix over the planes, its last column the wrap's, none yet."""
+        out, at, col, value = np.zeros((len(rows), 3 * len(self.at) + 1)), [], [], []
+        for k, terms in enumerate(rows):
+            for pf, x, y, s in terms:
+                at += [k] * 3
+                col += range(self.at[pf], self.at[pf] + 3)
+                value += [s * x, s * y, s * 1.0]
+        np.add.at(out, (at, col), value)
+        return out
+
+    def weighed(self):
+        """The held rows as a matrix, each with its wrap, times its weight."""
+        out = self.laid(self.held)
+        out[:, -1] = self.wraps
+        return out * np.array(self.weights)[:, None]
+
+
+def _held_to_seen(rows, cache_tok):
+    """The seen crease points, the screws and the plates' seen edges laid in; the edges' rows."""
+    from tools.render import face_seen as fseen
+    soft = []
     for p in FACETS:
-        ol = np.asarray(outline(cache_tok, p))
-        gx, gy = np.meshgrid(np.arange(ol[:, 0].min(), ol[:, 0].max(), STEP_MM), np.arange(ol[:, 1].min(), ol[:, 1].max(), STEP_MM))
-        x, y = gx.ravel(), gy.ravel()
-        on = _inside(ol, x, y)
-        x, y = x[on], y[on]
         for f, poly in FACETS[p].items():
-            m = _inside(poly, x, y)
             for k in (k for k in poly if isinstance(k, str) and k in SEEN):
-                put((((p, f), *SEEN[k][:2], 1.0),), SEEN[k][2], SEEN_W)
+                rows.put((((p, f), *SEEN[k][:2], 1.0),), SEEN[k][2], SEEN_W)
         for xi, yi, zi in screws(cache_tok, p):
-            put((((p, facet(p, xi, yi)), xi, yi, 1.0),), zi, SEEN_W)
+            rows.put((((p, facet(p, xi, yi)), xi, yi, 1.0),), zi, SEEN_W)
         for xi, yi, zi, wi in fseen.table().get(p, {}).get('edge', ()):
-            soft.append(len(rows))
-            put((((p, facet(p, xi, yi)), xi, yi, 1.0),), zi, EDGE_W * wi)
+            soft.append(len(rows.held))
+            rows.put((((p, facet(p, xi, yi)), xi, yi, 1.0),), zi, EDGE_W * wi)
+    return soft
+
+
+def _held_to_neighbours(rows, cache_tok):
+    """The seams laid in: between faceted plates, with the tiara, the keystone, the nose's root and the mouth's display."""
+    from tools.render import face_jaw as fjaw, face_nose as fnose, face_surfaces as fs
     for pa, pb in (('brow', 'ocheek'), ('icheek', 'ocheek')):
         for xi, yi in lift(cache_tok, pb, seam_px(cache_tok, LOOPS[pb], LOOPS[pa])):
-            put((((pa, facet(pa, xi, yi)), xi, yi, 1.0), ((pb, facet(pb, xi, yi)), xi, yi, -1.0)), 0.0, CHEEK_SEAM_W if pa == 'icheek' else SEAM_W)
+            rows.put((((pa, facet(pa, xi, yi)), xi, yi, 1.0), ((pb, facet(pb, xi, yi)), xi, yi, -1.0)), 0.0, CHEEK_SEAM_W if pa == 'icheek' else SEAM_W)
     tiara_fn = _tiara_seen()
     for xi, yi in lift(cache_tok, 'brow', seam_px(cache_tok, 'BROW_L_LOOP', 'TIARA_LOOP')):
-        put(((('brow', facet('brow', xi, yi)), xi, yi, 1.0),), float(tiara_fn(xi, yi)), TIARA_W)
+        rows.put(((('brow', facet('brow', xi, yi)), xi, yi, 1.0),), float(tiara_fn(xi, yi)), TIARA_W)
     br_laid, ic_laid, nose_fn = _laid('brow', cache_tok), _laid('icheek', cache_tok), fnose.nose_surface(False)[0]
-    outer = (('brow', 'DIAMOND_LOOP', fs.plate_z('forehead-diamond'), KEYSTONE_W),
-             ('brow', 'NOSE_LOOP', lambda x, y: ROOT_BROW * float(br_laid(x, y)) + ROOT_NOSE * float(nose_fn(x, y)), ROOT_W),
-             ('icheek', 'MOUTH_LOOP', ic_laid, MOUTH_W))
+    for nb, fn, w in (('DIAMOND_LOOP', fs.plate_z('forehead-diamond'), KEYSTONE_W),
+                      ('NOSE_LOOP', lambda x, y: ROOT_BROW * float(br_laid(x, y)) + ROOT_NOSE * float(nose_fn(x, y)), ROOT_W)):
+        for xi, yi in lift(cache_tok, 'brow', seam_px(cache_tok, LOOPS['brow'], nb)):
+            rows.put(((('brow', facet('brow', xi, yi)), xi, yi, 1.0),), float(fn(xi, yi)), w)
     lack = fjaw.lip_lack()
-    for p, nb, fn, w in outer:
-        for xi, yi in lift(cache_tok, p, seam_px(cache_tok, LOOPS[p], nb)):
-            if nb != 'MOUTH_LOOP':
-                put((((p, facet(p, xi, yi)), xi, yi, 1.0),), float(fn(xi, yi)), w)
-            elif facet(p, xi, yi) == 'P':
-                put((((p, 'P'), xi, yi, 1.0),), float(fn(xi, yi)) + lack, w, wrap=-(0.1 * xi) ** 2)
+    for xi, yi in lift(cache_tok, 'icheek', seam_px(cache_tok, LOOPS['icheek'], 'MOUTH_LOOP')):
+        if facet('icheek', xi, yi) == 'P':
+            rows.put(((('icheek', 'P'), xi, yi, 1.0),), float(ic_laid(xi, yi)) + lack, MOUTH_W, wrap=-(0.1 * xi) ** 2)
+
+
+def _held_under_nose(rows, cache_tok):
+    """The creases' two sides tied, and the inner cheek's edge along the nose's bridge laid in; that edge's rows, held only
+    while the cheek would stand over the line."""
+    from tools.render import face_nose as fnose
     for p, lines in CREASES.items():
         for fa, fb, ea, eb in lines:
             for e in (ea, eb):
-                put((((p, fa), *POINTS[e], 1.0), ((p, fb), *POINTS[e], -1.0)), 0.0, into=(eqs, eq_rhs))
+                rows.tie(((p, fa), *POINTS[e], 1.0), ((p, fb), *POINTS[e], -1.0))
     under, (line, (y_lo, y_hi)) = [], fnose.bridge_line()
     for xi, yi in lift(cache_tok, 'icheek', seam_px(cache_tok, LOOPS['icheek'], 'NOSE_LOOP')):
-        if y_lo <= yi <= y_hi:                       # held only while the cheek would stand over the line (below)
-            under.append(len(rows))
-            put(((('icheek', facet('icheek', xi, yi)), xi, yi, 1.0),), line(yi), ROOT_W)
+        if y_lo <= yi <= y_hi:
+            under.append(len(rows.held))
+            rows.put(((('icheek', facet('icheek', xi, yi)), xi, yi, 1.0),), line(yi), ROOT_W)
+    return under
+
+
+def _held_to_tones(rows):
+    """The facets' tones laid in as rows on their slopes: [(a row, its facet's place, its light, the light's depth)]."""
+    from tools.render import face_ray as fr, face_seen as fseen
     shade, seen, sx = [], fseen.table(), fr.HEAD_SX
+    if 'persp' not in seen.get('light', {}):
+        return shade
+    c0, cx, cy, cz = seen['light']['persp']                          # the master view's
     for p in FACETS:
         for f, tn in seen.get('tones', {}).get(p, {}).items():
-            if tn[0] is not None and (p, f) not in SHADED and 'persp' in seen.get('light', {}):     # the master view's
-                c0, cx, cy, cz = seen['light']['persp']
-                shade.append((len(rows), at[(p, f)], tn[0] / WHITE - c0, cz))
-                put((((p, f), cx / sx * TONE_MM, -cy * TONE_MM, 1.0), ((p, f), 0.0, 0.0, -1.0)), 0.0, TONE_W)
-    a, b, c, w = np.array(rows), np.array(rhs), np.array(eqs), np.ones(len(rows))
+            if tn[0] is not None and (p, f) not in SHADED:
+                shade.append((len(rows.held), rows.at[(p, f)], tn[0] / WHITE - c0, cz))
+                rows.put((((p, f), cx / sx * TONE_MM, -cy * TONE_MM, 1.0), ((p, f), 0.0, 0.0, -1.0)), 0.0, TONE_W)
+    return shade
+
+
+@functools.lru_cache(maxsize=2)
+def _solve(cache_tok) -> dict[str, dict[str, tuple[float, ...]]]:
+    """{plate: {facet: (a, b, c)}}: z = a |x| + b y + c, the creases' two sides meeting exactly along them."""
+    from tools.render import face_ray as fr
+    rows, sx = _Rows(), fr.HEAD_SX
+    soft = _held_to_seen(rows, cache_tok)
+    _held_to_neighbours(rows, cache_tok)
+    under, shade = _held_under_nose(rows, cache_tok), _held_to_tones(rows)
+    a, b, c, w = rows.weighed(), np.array(rows.rhs), rows.laid(rows.ties), np.ones(len(rows.held))
     w[[k for k, *_ in shade]] = 0.0
     w[under] = 0.0
+    sol = np.zeros(0)
     for _ in range(8):                               # the edges' readings weighed again by how far each lies off the fit
         kkt = np.block([[(a * w[:, None]).T @ a, c.T], [c, np.zeros((len(c), len(c)))]])
-        sol = np.linalg.lstsq(kkt, np.r_[(a * w[:, None]).T @ b, np.array(eq_rhs)], rcond=None)[0]
+        sol = np.linalg.lstsq(kkt, np.r_[(a * w[:, None]).T @ b, np.zeros(len(c))], rcond=None)[0]
         w[under] = (a[under] @ sol[:a.shape[1]] > b[under]).astype(float)
         norm = np.abs(a[soft]).max(1)
         w[soft] = 1.0 / (1.0 + ((a[soft] @ sol[:a.shape[1]] - b[soft]) / norm / EDGE_OFF_MM) ** 2 / 3.0)
         for k, col, lit, cz in shade:                # the tone rows about the normals as they now stand
             b[k], w[k] = TONE_W * TONE_MM * (lit * float(np.sqrt((sol[col] / sx) ** 2 + sol[col + 1] ** 2 + 1.0)) - cz), 1.0
-    return {p: {f: tuple(float(v) for v in sol[at[(p, f)]:at[(p, f)] + 3]) for f in FACETS[p]} for p in FACETS}
+    return {p: {f: tuple(float(v) for v in sol[rows.at[(p, f)]:rows.at[(p, f)] + 3]) for f in FACETS[p]} for p in FACETS}
 
 
 @functools.lru_cache(maxsize=2)

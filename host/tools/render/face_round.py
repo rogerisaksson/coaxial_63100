@@ -83,6 +83,45 @@ def _fmt(v):
     return '-' if v is None else ('%.3f' % v if isinstance(v, float) else str(v))
 
 
+def _numbers(res):
+    """The report's lines on the stages' numbers, the cast's aside."""
+    lines, cam = [], res.get('shots', {}).get('camera')
+    if cam:
+        lines.append("- **3/4 camera (robot_face_1's own, from its two pictures; the preset's drift from it, our screws' depth off its)**: `%s`" % json.dumps(
+            {k: cam.get(k) for k in ('turn_deg', 'from_below_deg', 'roll_deg', 'distance_mm', 'preset_drift_px', 'residuals_px')}))
+    for name in (n for n in ('pixels', 'eyes', 'profile', 'guards') if n in res):
+        body = {k: v for k, v in res[name].items() if k != 'rows'} if isinstance(res[name], dict) else res[name]
+        lines.append('- **%s**: `%s`' % (name, json.dumps(body, default=str)))
+    if 'gaps' in res:
+        gaps = res['gaps']
+        lines.append('- **gaps (all seams, mm in space)**: `%s`' % json.dumps(gaps['all']))
+        lines.append('- **shells**: `%s`' % json.dumps(gaps['shells']))
+        lines.append('- **crumples (flipped curvature, %% of interior edges)**: `%s`' % json.dumps(gaps['crumples']))
+        lines.append('- **flush (caps apart at the seam, mm; the worst seam)**: `%s`' % json.dumps(gaps.get('flush')))
+        lines += ['  - %s: px %s, mm %s, step %s, offset %s' % (k, v['px'], v['mm'], v['step_mm'], v.get('offset_mm'))
+                  for k, v in gaps['seams'].items()]
+    if 'frames' in res:
+        lines.append('- **frames (the shift each picture wants px; the one move mm across, up, forward; what it leaves the pictures apart px)**:')
+        lines += ['  - %s: %s, move %s, apart %s' % (k, json.dumps(v['shift_px']), v.get('move_mm'), v.get('disagree_px'))
+                  for k, v in res['frames'].items()]
+    return lines
+
+
+def _cast_told(cast):
+    """The report's lines on the pictures `cast` back onto the head."""
+    lines = ["- **cast (robot_face_1's pictures laid back on the head; points no picture's head covers %%, painted from the "
+             'twin %%, classed differently by two pictures %%)**: `%s`' % json.dumps({k: cast.get(k) for k in ('unseen_pct', 'mirrored_pct', 'apart')}),
+             '  - repainted through each camera, its own picture painting first (pixels off %%: head, neck; master %s, %s %% of the points '
+             'carved to its silhouette, %s of its pixels lifted): %s' % (cast.get('master'), cast.get('carved_pct'), cast.get('lifted'), ', '.join(
+                 '%s %.3f, %.3f' % (v, r['head']['off_pct'], r['neck']['off_pct']) for v, r in cast.get('off', {}).items()))]
+    if cast.get('warp'):
+        lines.append("  - points moved to the pictures' outlines in %d rounds (outlines apart %%, before -> after): %s; parts moved over 4 mm "
+                     '(median, ninth decile mm): %s' % (cast['warp']['rounds'], ', '.join('%s %.2f -> %.2f' % (v, a, b) for v, (a, b) in cast['warp']['misfit'].items()),
+                                                        json.dumps({k: m for k, m in cast['warp']['moved_mm'].items() if m[1] > 4.0})))
+    return lines + ['  - %s: %s' % (n, ', '.join('%s dz %+.1f mm, alike %.3f -> %.3f (lift %.3f)' % (pair, r['dz_mm'], r['agree'], r['best'], r['lift'])
+                                                 for pair, r in rows.items()) or 'no two classes seen') for n, rows in cast['plates'].items()]
+
+
 def report(res, out, earlier=None):
     """round.md in `out`: practices, requirements (beside last round's values with `earlier`), stage numbers, files."""
     from tools.render import face_rules
@@ -92,39 +131,7 @@ def report(res, out, earlier=None):
     lines += ['', '## Requirements', '', '| verdict | requirement | value | bound | last round |', '|---|---|---|---|---|']
     for key, text, v, how, bound, verdict in res['rules']:
         lines.append('| %s | %s (`%s`) | %s | %s %s | %s |' % (verdict, text, key, _fmt(v), how, _fmt(bound), _fmt(before.get(key))))
-    lines += ['', '## Numbers', '']
-    cam = res.get('shots', {}).get('camera')
-    if cam:
-        lines.append("- **3/4 camera (robot_face_1's own, from its two pictures; the preset's drift from it, our screws' depth off its)**: `%s`" % json.dumps(
-            {k: cam.get(k) for k in ('turn_deg', 'from_below_deg', 'roll_deg', 'distance_mm', 'preset_drift_px', 'residuals_px')}))
-    for name in ('pixels', 'eyes', 'profile', 'guards'):
-        if name in res:
-            body = {k: v for k, v in res[name].items() if k != 'rows'} if isinstance(res[name], dict) else res[name]
-            lines.append('- **%s**: `%s`' % (name, json.dumps(body, default=str)))
-    if 'gaps' in res:
-        lines.append('- **gaps (all seams, mm in space)**: `%s`' % json.dumps(res['gaps']['all']))
-        lines.append('- **shells**: `%s`' % json.dumps(res['gaps']['shells']))
-        lines.append('- **crumples (flipped curvature, %% of interior edges)**: `%s`' % json.dumps(res['gaps']['crumples']))
-        lines.append('- **flush (caps apart at the seam, mm; the worst seam)**: `%s`' % json.dumps(res['gaps'].get('flush')))
-        lines += ['  - %s: px %s, mm %s, step %s, offset %s' % (k, v['px'], v['mm'], v['step_mm'], v.get('offset_mm'))
-                  for k, v in res['gaps']['seams'].items()]
-    if 'frames' in res:
-        lines.append('- **frames (the shift each picture wants px; the one move mm across, up, forward; what it leaves the pictures apart px)**:')
-        lines += ['  - %s: %s, move %s, apart %s' % (k, json.dumps(v['shift_px']), v.get('move_mm'), v.get('disagree_px'))
-                  for k, v in res['frames'].items()]
-    if 'cast' in res:
-        cast = res['cast']
-        lines.append("- **cast (robot_face_1's pictures laid back on the head; points no picture's head covers %%, painted from the "
-                     'twin %%, classed differently by two pictures %%)**: `%s`' % json.dumps({k: cast.get(k) for k in ('unseen_pct', 'mirrored_pct', 'apart')}))
-        lines.append('  - repainted through each camera, its own picture painting first (pixels off %%: head, neck; master %s, %s %% of the points '
-                     'carved to its silhouette, %s of its pixels lifted): %s' % (cast.get('master'), cast.get('carved_pct'), cast.get('lifted'), ', '.join(
-                         '%s %.3f, %.3f' % (v, r['head']['off_pct'], r['neck']['off_pct']) for v, r in cast.get('off', {}).items())))
-        if cast.get('warp'):
-            lines.append("  - points moved to the pictures' outlines in %d rounds (outlines apart %%, before -> after): %s; parts moved over 4 mm "
-                         '(median, ninth decile mm): %s' % (cast['warp']['rounds'], ', '.join('%s %.2f -> %.2f' % (v, a, b) for v, (a, b) in cast['warp']['misfit'].items()),
-                                                            json.dumps({k: m for k, m in cast['warp']['moved_mm'].items() if m[1] > 4.0})))
-        lines += ['  - %s: %s' % (n, ', '.join('%s dz %+.1f mm, alike %.3f -> %.3f (lift %.3f)' % (pair, r['dz_mm'], r['agree'], r['best'], r['lift'])
-                                              for pair, r in rows.items()) or 'no two classes seen') for n, rows in cast['plates'].items()]
+    lines += ['', '## Numbers', ''] + _numbers(res) + (_cast_told(res['cast']) if 'cast' in res else [])
     lines += ['', '## Pictures', '']
     lines += ['- ' + p.name for p in sorted(pathlib.Path(out).glob('*.png'))]
     (pathlib.Path(out) / ROUND_MD).write_text('\n'.join(lines) + '\n', encoding='utf-8')

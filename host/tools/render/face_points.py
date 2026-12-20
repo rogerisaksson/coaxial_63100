@@ -53,6 +53,12 @@ def sampled(tris, label, names, per_mm2):
     return {'pts': pts.astype(np.float32), 'nrm': unit[of].astype(np.float32), 'label': np.asarray(label, np.int16)[of], 'names': list(names)}
 
 
+def _labelled(pid, dark, left):
+    """[(a label, which triangles of part `pid` bear it)]: a part of SIDED by its side, the `dark` ones the frame's."""
+    sides = ((pid + '_L', left), (pid + '_R', ~left)) if pid in SIDED else ((pid, np.ones(len(left), bool)),)
+    return [got for name, own in sides for got in ((name, own & ~dark), ('frame-liner-xtruss', own & dark)) if got[1].any()]
+
+
 def surface(cams):
     """The head as built (face_delta's part groups), strewn PER_PX to the pixel of the closest of `cams`; a face
     plate's dark bores and rims labelled as the frame, the plates of SIDED split into _L (x > 0) and _R."""
@@ -66,14 +72,11 @@ def surface(cams):
             continue
         t = ((np.asarray(pos, np.float64) - off) / fr.SCALE_M).reshape(-1, 3, 3)
         dark = (np.asarray(mat[::3], np.uint32) & np.uint32(0xFFFFFF)) == rim
-        left = t[:, :, 0].mean(1) > 0.0
-        for name, own in (((pid + '_L', left), (pid + '_R', ~left)) if pid in SIDED else ((pid, np.ones(len(t), bool)),)):
-            for nm, sel in ((name, own & ~dark), ('frame-liner-xtruss', own & dark)):
-                if sel.any():
-                    if nm not in names:
-                        names.append(nm)
-                    tris.append(t[sel])
-                    label.append(np.full(int(sel.sum()), names.index(nm)))
+        for nm, sel in _labelled(pid, dark, t[:, :, 0].mean(1) > 0.0):
+            if nm not in names:
+                names.append(nm)
+            tris.append(t[sel])
+            label.append(np.full(int(sel.sum()), names.index(nm)))
     px_mm = max(c['focal_px'] / c['reach'] for c in cams)
     return sampled(np.concatenate(tris), np.concatenate(label), names, PER_PX * px_mm * px_mm)
 

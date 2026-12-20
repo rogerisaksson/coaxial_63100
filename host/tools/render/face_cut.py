@@ -149,6 +149,39 @@ def meet(l1, l2):
     return p + s[0] * d
 
 
+def _runs(free_sides):
+    """The free sides in runs, each side's end the next one's start."""
+    runs = []
+    for a, b in free_sides:
+        if runs and runs[-1][-1][1] == a:
+            runs[-1].append((a, b))
+        else:
+            runs.append([(a, b)])
+    return runs
+
+
+def _end(ln, held, q, step, out):
+    """Where line `ln` (a run's outermost side's) meets the held outline `q` (3/4 px) off its end `held`, walked by `step`:
+    (the last point it takes, the meeting), the held end itself, marked, where the line passes outside it; `out` how far a
+    point lies outside a line."""
+    j = held                                         # walk the held outline off the run till the line is crossed
+    while 0 < j < len(q) - 1 and out(ln, q[j]) > 0.0 and out(ln, q[j + step]) > 0.0:
+        j += step
+    if out(ln, q[j]) <= 0.0:
+        return held, q[held], True                   # the line passes outside the held end: the end holds
+    f0, f1 = out(ln, q[j]), out(ln, q[j + step])
+    return j, q[j] + (q[j + step] - q[j]) * f0 / (f0 - f1), False      # j and the held points off it go
+
+
+def _stepped(path):
+    """The corners of `path` with points STEP_PX apart between."""
+    pts = [path[0]]
+    for p, r in zip(path[:-1], path[1:]):
+        n = max(1, int(np.ceil(np.hypot(*(r - p)) / STEP_PX)))
+        pts += [p + (r - p) * k / n for k in range(1, n + 1)]
+    return np.array(pts)
+
+
 @functools.lru_cache(maxsize=8)
 def _seated(cache_tok, loop_name):
     """Loop `loop_name` (a faceted plate's, the robot's left) as face_partition cuts it with its free sides seated on
@@ -163,48 +196,24 @@ def _seated(cache_tok, loop_name):
     if not free_sides or not lines:
         return tuple(map(tuple, loop))
     q = to_q(cache_tok, plate, ring)
-    inside = q[:-1].mean(0)
-    runs, keep, add = [], np.ones(len(ring), bool), {}
-    for a, b in free_sides:
-        if runs and runs[-1][-1][1] == a:
-            runs[-1].append((a, b))
-        else:
-            runs.append([(a, b)])
-    for run in runs:
+    inside, keep, add = q[:-1].mean(0), np.ones(len(ring), bool), {}
+    out = lambda ln, p: -float(_x(ln[1], p - ln[0]) * np.sign(_x(ln[1], inside - ln[0])))
+    for run in _runs(free_sides):
         seen = [line(lines, q[a], q[b]) for a, b in run]
         if any(s is None for s in seen):
             continue
-        out = lambda ln, p: -float(_x(ln[1], p - ln[0]) * np.sign(_x(ln[1], inside - ln[0])))
-        ends = []
-        for ln, h, step in ((seen[0], run[0][0], -1), (seen[-1], run[-1][1], 1)):
-            j = h                                    # walk the held outline off the run till the line is crossed
-            while 0 < j < len(ring) - 1 and out(ln, q[j]) > 0.0 and out(ln, q[j + step]) > 0.0:
-                j += step
-            if out(ln, q[j]) <= 0.0:
-                ends.append((h, q[h], ring[h]))      # the line passes outside the held end: the end holds
-                continue
-            f0, f1 = out(ln, q[j]), out(ln, q[j + step])
-            ends.append((j, q[j] + (q[j + step] - q[j]) * f0 / (f0 - f1), None))   # j and the held points off it go
+        ends = _end(seen[0], run[0][0], q, -1, out), _end(seen[-1], run[-1][1], q, 1, out)
         corners = [meet(seen[k], seen[k + 1]) for k in range(len(seen) - 1)]
-        path = [ends[0][1]] + corners + [ends[1][1]]
-        pts = [path[0]]
-        for p, r in zip(path[:-1], path[1:]):
-            n = max(1, int(np.ceil(np.hypot(*(r - p)) / STEP_PX)))
-            pts += [p + (r - p) * k / n for k in range(1, n + 1)]
-        front = from_q(cache_tok, plate, np.array(pts))
-        if ends[0][2] is not None:
-            front[0] = ends[0][2]
-        if ends[1][2] is not None:
-            front[-1] = ends[1][2]
+        front = from_q(cache_tok, plate, _stepped([ends[0][1]] + corners + [ends[1][1]]))
+        for at, (held, _p, holds) in zip((0, -1), ends):
+            if holds:
+                front[at] = ring[held]
         lo, hi = min(ends[0][0], ends[1][0]), max(ends[0][0], ends[1][0])
         keep[lo:hi + 1] = False
         add[lo] = front
     out_pts = []
     for i in range(len(ring) - 1):
-        if i in add:
-            out_pts += list(add[i])
-        if keep[i]:
-            out_pts.append(ring[i])
+        out_pts += [*add.get(i, ()), *([ring[i]] if keep[i] else [])]
     return tuple(map(tuple, np.roll(np.array(out_pts), start, axis=0)))
 
 

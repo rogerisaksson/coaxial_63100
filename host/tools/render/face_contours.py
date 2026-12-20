@@ -250,10 +250,40 @@ HOLE_LEAST, HOLE_MOST, HOLE_RY_PX, HOLES_APART_PX, NOSTRIL_ROW = 18, 1600, 2.1, 
 CORNER_APART_PX = 5.2
 
 
+def _bores(nm, mask, filled):
+    """The screws' holes and the nostrils in plate `nm`, the dark inside its `mask` once `filled`: an ellipse each (front
+    px) and whether it is a screw's, none laid into another."""
+    from scipy import ndimage
+    from tools.render import face_honeycomb as fh
+    np = fh.np_mod()
+    edt = np.asarray(ndimage.distance_transform_edt(filled), dtype=float)
+    res_h: Any = ndimage.label(filled & (~mask))
+    lh, nh, hs = np.asarray(res_h[0], dtype=np.int64), int(res_h[1]), []
+    for i in range(1, nh + 1):
+        cm = lh == i
+        if not HOLE_LEAST <= int(cm.sum()) <= HOLE_MOST:
+            continue
+        cx_h, cy_h, rx_h, ry_h, th_h = _fit_hole_ellipse(cm, edt)
+        is_m2 = 0.0 if (nm == 'NOSE_LOOP' and cy_h > NOSTRIL_ROW) else 1.0
+        if min(rx_h, ry_h) >= HOLE_RY_PX and all(math.hypot(cx_h - o[0], cy_h - o[1]) > max(rx_h, ry_h) + max(o[2], o[3]) + HOLES_APART_PX for o in hs):
+            hs.append((cx_h, cy_h, rx_h, ry_h, th_h, is_m2))
+    return tuple(hs)
+
+
+def _thinned(raw_p):
+    """Outline `raw_p` without the corners nearer than CORNER_APART_PX to the one before."""
+    poly = [raw_p[0]] if raw_p else []
+    for pt in raw_p[1:]:
+        if math.hypot(pt[0] - poly[-1][0], pt[1] - poly[-1][1]) >= CORNER_APART_PX:
+            poly.append(pt)
+    while len(poly) > 5 and math.hypot(poly[0][0] - poly[-1][0], poly[0][1] - poly[-1][1]) < CORNER_APART_PX:
+        poly.pop()
+    return poly
+
+
 def extract_reference_contours_and_holes(ref_dir):
     """Extract sub-pixel full-resolution (`896x1200` / `1200x896`) crack contours & elliptical bores."""
     from PIL import Image
-    from scipy import ndimage
     from tools.render import face_honeycomb as fh, face_outline as fo, face_ray as fr
     np, ref_p = fh.np_mod(), pathlib.Path(ref_dir)
     with Image.open(ref_p / FRONT_PNG) as im:
@@ -261,36 +291,20 @@ def extract_reference_contours_and_holes(ref_dir):
     with Image.open(ref_p / SIDE_PNG) as im:
         im_s = np.asarray(im.convert('RGBA'), np.uint8)
     seg_f, seg_s = segment_front_and_side(im_f, 'front'), segment_front_and_side(im_s, 'profile90')
-    yy, xx = np.mgrid[0:1200, 0:896]
+    xx = np.mgrid[0:1200, 0:896][1]
+    right, left = xx < fcal.MID_PX, xx >= fcal.MID_PX
     raw_front = {
         'TIARA_LOOP': seg_f['forehead-wings'], 'DIAMOND_LOOP': seg_f['forehead-diamond'],
-        'BROW_R_LOOP': seg_f['face-brows'] & (xx < fcal.MID_PX), 'BROW_L_LOOP': seg_f['face-brows'] & (xx >= fcal.MID_PX),
+        'BROW_R_LOOP': seg_f['face-brows'] & right, 'BROW_L_LOOP': seg_f['face-brows'] & left,
         'NOSE_LOOP': seg_f['face-nose'],
-        'ICHEEK_R_LOOP': seg_f['face-inner-cheeks'] & (xx < fcal.MID_PX), 'ICHEEK_L_LOOP': seg_f['face-inner-cheeks'] & (xx >= fcal.MID_PX),
-        'OCHEEK_R_LOOP': seg_f['face-outer-cheeks'] & (xx < fcal.MID_PX), 'OCHEEK_L_LOOP': seg_f['face-outer-cheeks'] & (xx >= fcal.MID_PX),
+        'ICHEEK_R_LOOP': seg_f['face-inner-cheeks'] & right, 'ICHEEK_L_LOOP': seg_f['face-inner-cheeks'] & left,
+        'OCHEEK_R_LOOP': seg_f['face-outer-cheeks'] & right, 'OCHEEK_L_LOOP': seg_f['face-outer-cheeks'] & left,
         'MOUTH_LOOP': seg_f['face-oled-mouth'], 'CHIN_LOOP': seg_f['jaw-chin-cap'],
     }
-    filled_map, holes_out = {}, {}
-    for nm, m in raw_front.items():
-        fm = fr.fill_interior_holes(m, PLATE_HOLES)
-        filled_map[nm] = fm
-        if nm != 'MOUTH_LOOP':
-            edt = np.asarray(ndimage.distance_transform_edt(fm), dtype=float)
-            res_h: Any = ndimage.label(fm & (~m))
-            lh, nh = np.asarray(res_h[0], dtype=np.int64), int(res_h[1])
-            hs = []
-            for i in range(1, nh + 1):
-                cm = lh == i
-                if HOLE_LEAST <= int(cm.sum()) <= HOLE_MOST:
-                    cx_h, cy_h, rx_h, ry_h, th_h = _fit_hole_ellipse(cm, edt)
-                    is_m2 = 0.0 if (nm == 'NOSE_LOOP' and cy_h > NOSTRIL_ROW) else 1.0
-                    if min(rx_h, ry_h) >= HOLE_RY_PX and all(math.hypot(cx_h - o[0], cy_h - o[1]) > max(rx_h, ry_h) + max(o[2], o[3]) + HOLES_APART_PX for o in hs):
-                        hs.append((cx_h, cy_h, rx_h, ry_h, th_h, is_m2))
-            if hs:
-                holes_out[nm] = tuple(hs)
-
+    filled_map = {nm: fr.fill_interior_holes(m, PLATE_HOLES) for nm, m in raw_front.items()}
+    bores = {nm: _bores(nm, m, filled_map[nm]) for nm, m in raw_front.items() if nm != 'MOUTH_LOOP'}
     ec = seg_f['face-camera-eyes']
-    ec_r, ec_l = fr.fill_interior_holes(ec & (xx < fcal.MID_PX), EYE_HOLES), fr.fill_interior_holes(ec & (xx >= fcal.MID_PX), EYE_HOLES)
+    ec_r, ec_l = fr.fill_interior_holes(ec & right, EYE_HOLES), fr.fill_interior_holes(ec & left, EYE_HOLES)
     loops = {nm: fr.trace_exact_crack_polygon(m, rdp_eps=fcal.TRACE_PX) for nm, m in filled_map.items()}
     loops['MOUTH_LOOP'] = fo.polygon(fo.symmetric(filled_map['MOUTH_LOOP']))
     loops['EYE_CUP_R_LOOP'] = fr.trace_exact_crack_polygon(ec_r, rdp_eps=0.70)
@@ -298,15 +312,8 @@ def extract_reference_contours_and_holes(ref_dir):
     for nm, pm in (('PROF_TEMPLE_LOOP', seg_s['temple-hex-bezels']),
                    ('PROF_JAW_FRONT_LOOP', seg_s['jaw-front-hex']),
                    ('PROF_JAW_REAR_LOOP', seg_s['jaw-rear-hex'])):
-        raw_p = fr.trace_exact_crack_polygon(pm, rdp_eps=0.55)
-        poly = [raw_p[0]] if raw_p else []
-        for pt in raw_p[1:]:
-            if math.hypot(pt[0] - poly[-1][0], pt[1] - poly[-1][1]) >= CORNER_APART_PX:
-                poly.append(pt)
-        while len(poly) > 5 and math.hypot(poly[0][0] - poly[-1][0], poly[0][1] - poly[-1][1]) < CORNER_APART_PX:
-            poly.pop()
-        loops[nm] = poly
-    return loops, holes_out
+        loops[nm] = _thinned(fr.trace_exact_crack_polygon(pm, rdp_eps=0.55))
+    return loops, {nm: hs for nm, hs in bores.items() if hs}
 
 
 def bake_contours_into_source(loops_dict, holes_dict=None):

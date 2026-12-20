@@ -56,34 +56,39 @@ def weld_part_mesh(parts_dict, shift, voxel_m=HEAD_GRID_M):
     return np.vstack(cs), np.vstack(ts), np.vstack(us), np.concatenate(ms)
 
 
+def _welded_parts(path, names, sh_c):
+    """The head's, the neck's and the collar's meshes, the collar moved by `sh_c` (m), kept at `path`."""
+    from tools.render import face_built as fb, face_cranium as fc_mod
+    z0, np_all = (0.0, 0.0, 0.0), fc_mod.neck_armor_panels()
+    worn = {'neck_clavicle_L', 'neck_clavicle_R', 'neck_trapezius_L', 'neck_trapezius_R'}
+    head = {k: v for k, v in fb.head_parts(**fb.PRESETS['neutral'], plates=True).items() if k not in _HIDDEN_HEAD}
+    neck, collar = ({k: v for k, v in np_all.items() if (k in worn) == on} for on in (False, True))
+    meshes = weld_part_mesh(head, z0, HEAD_GRID_M), weld_part_mesh(neck, z0, NECK_GRID_M), weld_part_mesh(collar, sh_c, COLLAR_GRID_M)
+    try:
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        savez: Any = np.savez
+        savez(path, **{f'{n}_{s}': arr for (n, _p), mesh in zip(names, meshes) for s, arr in zip('ctum', mesh)})
+    except OSError:
+        pass
+    return [(n, p, (), z0, 0.0, mesh) for (n, p), mesh in zip(names, meshes)]
+
+
 def terminal_parts(torso_at, neck_at, head_at):
     """Cached head/neck/collar meshes for `terminal-ux`."""
-    from tools.render import face_built as fb, face_cranium as fc_mod
+    from tools.render import face_cranium as fc_mod
     sh_c = tuple(np.round(np.asarray(neck_at, float) - np.asarray(torso_at, float), 6))
     key = ('parts', fc_mod.cache_key(), sh_c)
     if key not in _TERM_CACHE:
-        z0, path, loaded = (0.0, 0.0, 0.0), term_cache_path('term', sh_c), None
-        names = (('mecha_head', 'head'), ('mecha_neck', 'neck'), ('mecha_collar', 'torso'))
+        path, names = term_cache_path('term', sh_c), (('mecha_head', 'head'), ('mecha_neck', 'neck'), ('mecha_collar', 'torso'))
+        loaded = None
         if os.path.isfile(path):
             try:
                 with np.load(path) as z:
-                    loaded = [(n, p, (), z0, 0.0, (z[f'{n}_c'], z[f'{n}_t'], z[f'{n}_u'], z[f'{n}_m'])) for n, p in names]
+                    loaded = [(n, p, (), (0.0, 0.0, 0.0), 0.0, (z[f'{n}_c'], z[f'{n}_t'], z[f'{n}_u'], z[f'{n}_m'])) for n, p in names]
             except Exception:
                 loaded = None
         if loaded is None:
-            hp = {k: v for k, v in fb.head_parts(**fb.PRESETS['neutral'], plates=True).items() if k not in _HIDDEN_HEAD}
-            np_all, ck = fc_mod.neck_armor_panels(), {'neck_clavicle_L', 'neck_clavicle_R', 'neck_trapezius_L', 'neck_trapezius_R'}
-            loaded = [
-                ('mecha_head', 'head', (), z0, 0.0, weld_part_mesh(hp, z0, HEAD_GRID_M)),
-                ('mecha_neck', 'neck', (), z0, 0.0, weld_part_mesh({k: v for k, v in np_all.items() if k not in ck}, z0, NECK_GRID_M)),
-                ('mecha_collar', 'torso', (), z0, 0.0, weld_part_mesh({k: v for k, v in np_all.items() if k in ck}, sh_c, COLLAR_GRID_M)),
-            ]
-            try:
-                os.makedirs(os.path.dirname(path), exist_ok=True)
-                savez: Any = np.savez
-                savez(path, **{f'{n}_{s}': arr for n, *_r, mesh in loaded for s, arr in zip('ctum', mesh)})
-            except OSError:
-                pass
+            loaded = _welded_parts(path, names, sh_c)
         if len(_TERM_CACHE) >= 8:
             _TERM_CACHE.pop(next(iter(_TERM_CACHE)))
         _TERM_CACHE[key] = loaded

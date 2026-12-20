@@ -317,6 +317,21 @@ def _over_lids(phi, obst):
 FREE = 0.999
 
 
+def _neighbours(loops):
+    """{plate: the plates whose outlines come within ADJ_PX of its own}, none of them a recessed one."""
+    dense = {nm: _dense(loops[nm]) for nm in PANELS}
+    trees = {nm: KDTree(dense[nm]) for nm in PANELS}
+    return {nm: [b for b in PANELS if b != nm and nm not in RECESSED and b not in RECESSED
+                 and float(trees[b].query(dense[nm])[0].min()) < ADJ_PX] for nm in PANELS}
+
+
+def _largest(m):
+    """The largest connected piece of mask `m`."""
+    res: Any = nd.label(m)
+    lab, nl = res[0], int(res[1])
+    return lab == (1 + int(np.argmax(nd.sum(m, lab, range(1, int(nl) + 1))))) if nl > 1 else m
+
+
 def _cut():
     """{loop: outline (front px)} of every plate cut with the even gap."""
     loops, obst, frames = _inputs()
@@ -324,16 +339,11 @@ def _cut():
     for nm in MIDLINE:
         phi[nm] = 0.5 * (phi[nm] + phi[nm][:, ::-1])
     phi, obst = _over_lids(phi, obst)
-    dense = {nm: _dense(loops[nm]) for nm in PANELS}
-    trees = {nm: KDTree(dense[nm]) for nm in PANELS}
-    adj = {nm: [b for b in PANELS if b != nm and nm not in RECESSED and b not in RECESSED
-                and float(trees[b].query(dense[nm])[0].min()) < ADJ_PX] for nm in PANELS}
+    adj = _neighbours(loops)
     tree, gpx = _gap_px(loops, phi, adj, obst)
     med, out = float(np.median(gpx)), {}
     recess = np.clip((ADJ_PX + BAND_PX - np.min(np.stack([phi[r] for r in RECESSED]), 0)) / BAND_PX, 0.0, 1.0)
-    for a in PANELS:
-        if a in MIRROR:
-            continue
+    for a in (p for p in PANELS if p not in MIRROR):
         psi = np.min(np.stack([phi[b] for b in adj[a]]), 0) if adj[a] else np.full_like(phi[a], 1e6)
         g = phi[a] + psi
         gp = np.full(g.shape, med, np.float32)
@@ -346,11 +356,7 @@ def _cut():
             m = _slot(a, m, phi, gp, med)
             h = int(MID_PX * SS)
             m[:, :h] = m[:, h:][:, ::-1]
-        res: Any = nd.label(m)
-        lab, nl = res[0], int(res[1])
-        if nl > 1:
-            m = lab == (1 + int(np.argmax(nd.sum(m, lab, range(1, int(nl) + 1)))))
-        out[a] = _splice(loops[a], _trace(m), _at(wt, loops[a]) >= FREE)
+        out[a] = _splice(loops[a], _trace(_largest(m)), _at(wt, loops[a]) >= FREE)
         if a in MIDLINE:
             out[a] = _sym_mid(out[a])
     out.update({r: mirror(out[left]) for r, left in MIRROR.items()})

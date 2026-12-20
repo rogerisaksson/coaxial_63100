@@ -144,6 +144,27 @@ def plate_samples(loop):
 LINE_FROM, LINE_TO, LINE_STEP = -REACH - 8.0, REACH + 8.5, 0.5
 
 
+def _onsets(at, look, cls, ts):
+    """(the normal into the plate, px per mm of depth along it, our onset, the reference's) of one edge sample, None where
+    it does not count. `at`: the sample's pixel, laid 1 mm deeper, (3 px inside, its depth), the way along the edge; `look`:
+    our class map and depth and the reference's classes."""
+    (u, v), (u1, v1), (ui, vi, zi), (tu, tv) = at
+    ocls, odep, rcls = look
+    nl = float(np.hypot(tu, tv))
+    nu, nv = (-tv / nl, tu / nl) if nl > 1e-6 else (0.0, 0.0)
+    into = (ui - u) * nu + (vi - v) * nv
+    xi, yi = int(round(ui)), int(round(vi))
+    if abs(into) < 0.5 or not (0 <= yi < odep.shape[0] and 0 <= xi < odep.shape[1]) or not odep[yi, xi] > zi - 3.0:
+        return None
+    nu, nv = (nu, nv) if into > 0.0 else (-nu, -nv)
+    gain = (u1 - u) * nu + (v1 - v) * nv
+    t_o = onset(_line(ocls, u, v, nu, nv, ts), ts, cls, 0.0)
+    if abs(gain) < MIN_GAIN or t_o is None or abs(t_o) > 8.0:
+        return None
+    t_r = onset(_line(rcls, u, v, nu, nv, ts), ts, cls, t_o)
+    return (nu, nv, gain, t_o, t_r) if t_r is not None and abs(t_r - t_o) <= min(REACH, MAX_DZ * abs(gain)) else None
+
+
 def edge_rows(maps, rcls, trace=None):
     """Edge rows over both views: `(grid id, x, y, px per mm of depth, residual px)` per matched sample. A sample
     counts where its plate is the visible surface just inside the edge and both pictures show the plate's onset;
@@ -154,29 +175,16 @@ def edge_rows(maps, rcls, trace=None):
         cast = lambda q, dz=0.0: np.array([fr.project_ray_z(a, b, fflush.FRONT, zfn, dz)[0] for a, b in q])
         p0, p1, pin = cast(px), cast(px, 1.0), cast(px + 3.0 * nf)
         for view, pid_cam in VIEWS:
-            ocls, odep = maps[view]
-            u, v, _zs = project(p0, pid_cam)
-            u1, v1, _z1 = project(p1, pid_cam)
-            ui, vi, zi = project(pin, pid_cam)
+            (u, v, _zs), (u1, v1, _z1), (ui, vi, zi) = (project(p, pid_cam) for p in (p0, p1, pin))
             tu, tv = np.roll(u, -1) - np.roll(u, 1), np.roll(v, -1) - np.roll(v, 1)
-            for i in range(len(px)):
-                nl = float(np.hypot(tu[i], tv[i]))
-                nu, nv = (-tv[i] / nl, tu[i] / nl) if nl > 1e-6 else (0.0, 0.0)
-                into = (ui[i] - u[i]) * nu + (vi[i] - v[i]) * nv
-                xi, yi = int(round(ui[i])), int(round(vi[i]))
-                if abs(p0[i][0]) < x_free or abs(into) < 0.5 or not (0 <= yi < odep.shape[0] and 0 <= xi < odep.shape[1]) \
-                        or not odep[yi, xi] > zi[i] - 3.0:
+            for i in np.nonzero(~(np.abs(p0[:, 0]) < x_free))[0]:
+                got = _onsets(((u[i], v[i]), (u1[i], v1[i]), (ui[i], vi[i], zi[i]), (tu[i], tv[i])), (*maps[view], rcls[view]), cls, ts)
+                if got is None:
                     continue
-                nu, nv = (nu, nv) if into > 0.0 else (-nu, -nv)
-                gain = (u1[i] - u[i]) * nu + (v1[i] - v[i]) * nv
-                t_o = onset(_line(ocls, u[i], v[i], nu, nv, ts), ts, cls, 0.0)
-                if abs(gain) < MIN_GAIN or t_o is None or abs(t_o) > 8.0:
-                    continue
-                t_r = onset(_line(rcls[view], u[i], v[i], nu, nv, ts), ts, cls, t_o)
-                if t_r is not None and abs(t_r - t_o) <= min(REACH, MAX_DZ * abs(gain)):
-                    rows.append((pid, p0[i][0], p0[i][1], gain, t_r - t_o))
-                    if trace is not None:
-                        trace.append((view, u[i], v[i], nu, nv, t_o, t_r, pid))
+                nu, nv, gain, t_o, t_r = got
+                rows.append((pid, p0[i][0], p0[i][1], gain, t_r - t_o))
+                if trace is not None:
+                    trace.append((view, u[i], v[i], nu, nv, t_o, t_r, pid))
     return rows
 
 
@@ -184,39 +192,48 @@ def edge_rows(maps, rcls, trace=None):
 AUDITED = {frozenset(p) for p in (('forehead-wings', 'face-brows'), ('face-brows', 'face-outer-cheeks'))}
 
 
+def _across(q, own, loops):
+    """(the loop nearest front px `q` within SEAM, not `own`; its nearest point), None where there is none."""
+    best = None
+    for ln, pts in loops.items():
+        if ln != own:
+            d = np.hypot(pts[:, 0] - q[0], pts[:, 1] - q[1])
+            j = int(np.argmin(d))
+            if d[j] < SEAM and (best is None or d[j] < best[0]):
+                best = (float(d[j]), ln, pts[j])
+    return best and best[1:]
+
+
+def _pivots():
+    """The rows that hold the plates of PIVOT along their top edges."""
+    out = []
+    for loop, p, _c, _x in (row for row in PLATES if row[1] in PIVOT):
+        for (px_, py_), (_nx, ny) in zip(*plate_samples(loop)):
+            if ny > PIVOT[p]:
+                x, y, _z = fr.project_ray_z(px_, py_, fflush.FRONT, fl.plate_z(p))[0]
+                out.append((p, x, y, None, x, y, 0.0))
+    return out
+
+
 def seam_rows():
     """Seam rows `(grid a, x, y, grid b or None, x, y, step mm)` between each plate's own edge points, as the seam
     audit measures them: fitted plates move together (an audited step closes), a held neighbour pins the plate."""
     loops = {ln: resample(fcon.active_loop(ln), 2 * SPACING) for ln in [p[0] for p in PLATES] + list(HELD)}
-    pid = {p[0]: p[1] for p in PLATES}
-    out = []
+    pid, out = {p[0]: p[1] for p in PLATES}, []
     for ln_a, pid_a, _c, _x in PLATES:
         za = fl.plate_z(pid_a)
         for q in loops[ln_a][loops[ln_a][:, 0] < MID_PX]:
-            best = None
-            for ln_b, pts in loops.items():
-                if ln_b != ln_a:
-                    d = np.hypot(pts[:, 0] - q[0], pts[:, 1] - q[1])
-                    j = int(np.argmin(d))
-                    if d[j] < SEAM and (best is None or d[j] < best[0]):
-                        best = (float(d[j]), ln_b, pts[j])
-            if best is None:
+            near = _across(q, ln_a, loops)
+            if near is None:
                 continue
             xa, ya, z_a = fr.project_ray_z(q[0], q[1], fflush.FRONT, za)[0]
-            if best[1] in pid:
-                pb = pid[best[1]]
-                xb, yb, z_b = fr.project_ray_z(best[2][0], best[2][1], fflush.FRONT, fl.plate_z(pb))[0]
+            if near[0] in pid:
+                pb = pid[near[0]]
+                xb, yb, z_b = fr.project_ray_z(near[1][0], near[1][1], fflush.FRONT, fl.plate_z(pb))[0]
                 out.append((pid_a, xa, ya, pb, xb, yb, z_a - z_b if frozenset((pid_a, pb)) in AUDITED else 0.0))
             else:
                 out.append((pid_a, xa, ya, None, xa, ya, 0.0))
-    for loop, p, _c, _x in PLATES:
-        if p in PIVOT:
-            pts, nrm = plate_samples(loop)
-            for (px_, py_), (_nx, ny) in zip(pts, nrm):
-                if ny > PIVOT[p]:
-                    x, y, _z = fr.project_ray_z(px_, py_, fflush.FRONT, fl.plate_z(p))[0]
-                    out.append((p, x, y, None, x, y, 0.0))
-    return out
+    return out + _pivots()
 
 
 def _inside(q, poly):
@@ -254,6 +271,25 @@ def _smoothing(n):
     return np.array(out)
 
 
+def _moving(loop, p, x_free):
+    """Which nodes of grid `p` may move: those that shape the plate cut along `loop`, past |x| `x_free`."""
+    n, (u0, u1) = fhull.GRID_N, fhull.PANEL_BOUNDS[p][:2]
+    shape = footprint(loop, p).reshape(n, n)
+    if p in TIED:
+        shape[:] = shape.any(0)[None, :]
+    return shape & ~(u0 + (u1 - u0) * np.arange(n) / (n - 1) < x_free)[None, :]
+
+
+def _tie(p):
+    """What grid `p`'s nodes move by: each its own, or where TIED a lift and a tilt a column."""
+    n = fhull.GRID_N
+    if p not in TIED:
+        return np.eye(n ** 2)
+    k, tie = np.arange(n ** 2), np.zeros((n ** 2, 2 * n))
+    tie[k, k % n], tie[k, n + k % n] = 1.0, 2.0 * (k // n) / (n - 1) - 1.0
+    return tie
+
+
 def solve(rows, seams, step=STEP):
     """Depth change per fitted grid (mm, `GRID_N` x `GRID_N`) from edge rows and seam rows."""
     pids, nn = [p[1] for p in PLATES], fhull.GRID_N ** 2
@@ -269,27 +305,14 @@ def solve(rows, seams, step=STEP):
         if pb is not None:
             f[i, blk[pb]:blk[pb] + nn] -= grid_basis(pb, xb, yb)
         fb[i] = -stp
-    lap, n = _smoothing(fhull.GRID_N), fhull.GRID_N
+    lap = _smoothing(fhull.GRID_N)
     mat = a.T @ (w[:, None] * a) + FLUSH_W * f.T @ f + DAMP * np.eye(size)
-    red = []
     for loop, p, _c, x_free in PLATES:
         mat[blk[p]:blk[p] + nn, blk[p]:blk[p] + nn] += SMOOTH * lap.T @ lap
-        u0, u1 = fhull.PANEL_BOUNDS[p][:2]
-        shape = footprint(loop, p).reshape(n, n)
-        if p in TIED:
-            shape[:] = shape.any(0)[None, :]
-        for k in range(nn):
-            if u0 + (u1 - u0) * (k % n) / (n - 1) < x_free or not shape.flat[k]:
-                mat[blk[p] + k, blk[p] + k] += HOLD_W
-        k = np.arange(nn)
-        if p in TIED:
-            tie = np.zeros((nn, 2 * n))
-            tie[k, k % n], tie[k, n + k % n] = 1.0, 2.0 * (k // n) / (n - 1) - 1.0
-        else:
-            tie = np.eye(nn)
-        red.append(tie)
-    r = np.zeros((size, sum(t.shape[1] for t in red)))
-    col = 0
+        still = blk[p] + np.nonzero(~_moving(loop, p, x_free).ravel())[0]
+        mat[still, still] += HOLD_W
+    red = [_tie(p) for p in pids]
+    r, col = np.zeros((size, sum(t.shape[1] for t in red))), 0
     for k, t in enumerate(red):
         r[k * nn:(k + 1) * nn, col:col + t.shape[1]] = t
         col += t.shape[1]
@@ -334,13 +357,25 @@ def wrong_px(refs, rcls, maps_all):
     return tot
 
 
+def decided(refs):
+    """{view: the reference's classes}, none told under the head."""
+    rcls = {v: fp.ref_classes(refs[v]['rgba']) for v, _p, _f in fd.VIEWS}
+    for rc in rcls.values():
+        rc[int(fp.HEAD_ROWS * rc.shape[0]):] = -1
+    return rcls
+
+
+def _told(step, wrong, moves, bad):
+    """A tried step in a line: the pixels it leaves wrong, how far nodes move (mm), what it breaks."""
+    return '       step %.2f: wrong %d px, node moves %+.2f..%+.2f mm, %s' % (
+        step, wrong, min(float(x.min()) for x in moves.values()), max(float(x.max()) for x in moves.values()), ', '.join(bad) or 'kept')
+
+
 def face_flow(ref_dir, iters=6, log=print):
     """Fit the fitted plates' panel grids to the side and 3/4 views' plate edges; returns the fitted grids."""
     from coaxial.graphics import gpu
     refs = fd.get_refs(pathlib.Path(ref_dir))
-    rcls = {v: fp.ref_classes(refs[v]['rgba']) for v, _p, _f in fd.VIEWS}
-    for rc in rcls.values():
-        rc[int(fp.HEAD_ROWS * rc.shape[0]):] = -1
+    rcls = decided(refs)
     grids = {p[1]: np.array(fhull.hull_state()['panel_grids'][p[1]], float) for p in PLATES}
 
     with gpu.LitRaster() as lr:
@@ -367,8 +402,7 @@ def face_flow(ref_dir, iters=6, log=print):
                 cl2, mp2 = look(cand)
                 w2 = wrong_px(refs, rcls, cl2)
                 bad = with_grids(cand, form_breaks) if w2 < best[0] else ['no gain']
-                log('       step %.2f: wrong %d px, node moves %+.2f..%+.2f mm, %s' % (step, w2, min(float(x.min()) for x in d.values()),
-                                                                                      max(float(x.max()) for x in d.values()), ', '.join(bad) or 'kept'))
+                log(_told(step, w2, d, bad))
                 if bad:
                     d, step = {k: 0.5 * x for k, x in d.items()}, 0.5 * step
                 else:
