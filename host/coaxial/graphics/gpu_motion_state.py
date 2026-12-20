@@ -154,10 +154,12 @@ def _snapped(pose, cam, m, centre, yaw, clock, *, chased):
     """The frame as the next one needs it: its time, its camera's view, centre, yaw and scale, the craft's place, velocity and
     turn, each array its own; nothing told of its motion yet."""
     from coaxial.model.blocks import numpy as np
-    vel, turn = pose.get('vel'), pose.get('turn')
+    turn = pose.get('turn')
+    flat = [None if a is None else np.asarray(a, float).ravel() for a in (m, centre, pose['at'], pose.get('vel'))]
+    (matrix, middle, at), vel = [a.copy() for a in flat[:3] if a is not None], flat[3]
     return {
-        't': float(clock), 'm': np.asarray(m, float).flatten(), 'centre': np.asarray(centre, float).flatten(), 'yaw': float(yaw),
-        'at': np.asarray(pose['at'], float).flatten(), 'vel': np.asarray(vel, float).flatten() if vel is not None else None,
+        't': float(clock), 'm': matrix, 'centre': middle, 'yaw': float(yaw),
+        'at': at, 'vel': vel.copy() if vel is not None else None,
         'turn': np.array(turn, float).reshape(3, 3) if turn is not None else None,
         'cam': dict(cam) if cam is not None else None, 'chased': chased,
         'scale': float(cam['scale']) if cam is not None and 'scale' in cam else 0.0, 'settle': 0,
