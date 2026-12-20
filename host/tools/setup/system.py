@@ -8,12 +8,12 @@ import glob
 import importlib.util
 import os
 import platform
-import re
 import shutil
 import subprocess
 import sys
 import sysconfig
 
+from tools.cores.compiler import GNU
 from tools.setup import physics
 from tools.setup.ran import NONE
 
@@ -54,8 +54,6 @@ NAMES = {
     'docker': {'apt-get': ('docker.io',), 'dnf': ('moby-engine',), 'zypper': ('docker',), 'pacman': ('docker',),
                'brew': ('--cask', 'docker-desktop')},
 }
-#: A GNU compiler as Homebrew names it: macOS' own gcc is clang, and every system's cores are one compiler's.
-GNU = re.compile(r'gcc-\d+$')
 #: What the terminal runs on; what the firmware is built and emulated with; what the gate in containers takes.
 TERMINAL, FIRMWARE, GATE = (('venv', 'headers', 'tools', 'compiler', 'git', 'gl') + (('cmake',) if physics.here() else ()),
                             ('cmake', 'ninja', 'arm-none-eabi-gcc', 'icu', 'openssl'),
@@ -88,7 +86,7 @@ def _compiler():
     """Whether the cores' compiler is here: GNU's by its own name on macOS, any of COMPILERS elsewhere."""
     if platform.system() != 'Darwin':
         return any(shutil.which(cc) for cc in COMPILERS)
-    return any(GNU.match(name) for folder in os.environ.get('PATH', '').split(os.pathsep) if os.path.isdir(folder)
+    return any(GNU.fullmatch(name) for folder in os.environ.get('PATH', '').split(os.pathsep) if os.path.isdir(folder)
                for name in os.listdir(folder))
 
 
