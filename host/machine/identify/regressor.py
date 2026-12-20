@@ -203,13 +203,13 @@ def _built(child, seconds, key, made_of):
 def _sought(key, made_of, arrays):
     """(the compiled regressor where one is found, else the build begun apart, None where one is under way elsewhere or
     none can begin, whether to ask again)."""
-    from tools.cores import held
+    from tools.cores import held, held_apart
     run = held.found('regressor', made_of, key[2])
     if run is not None or held.kept('regressor', made_of, key[2]) is not None:
         return run, None, False
     _module, lay, given = made_of
-    return None, held.apart(__name__, 'build', (lay, given, [a[:held.STATES].copy() for a in arrays]),
-                            held.digest(made_of, list(key[2]))), True
+    return None, held_apart.apart(__name__, 'build', (lay, given, [a[:held.STATES].copy() for a in arrays]),
+                                  held.digest(made_of, list(key[2]))), True
 
 
 def _late(child, wait, deadline):

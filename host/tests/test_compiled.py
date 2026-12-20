@@ -4,8 +4,9 @@
 numpy's reductions, selections, comparisons and its ties of zeros; the robot's state carried on in place; its
 sensing on its body over random configurations, bit for bit, its time and numpy's; its law's compiled parts at
 every pass of it as it walks; each of the tracer's numpy (RULES), power's fast paths and a singular solve as numpy
-runs them, a part a shape, a method not held left numpy's. The regressor's: test_sysid; the robot's law's hand
-ports: test_ported. Where numpy's arithmetic is not this C's (`law.exact_host`), what is not held stays numpy's own."""
+runs them, a long program in parts, a part a shape, a method not held left numpy's. The regressor's: test_sysid; the
+robot's law's hand ports: test_ported. Where numpy's arithmetic is not this C's (`law.exact_host`), what is not held
+stays numpy's own."""
 import math
 import os
 import sys
@@ -16,9 +17,9 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import numpy as np
 
 from tools.dev.focus import chosen
-from machine.aircraft import aerobat, helicopter, ornithopter, quad, wingborne
 from gynoid_kit import Report
-from cores_kit import apart, beside, check_craft_laws, check_packed_by_name
+from cores_kit import (apart, beside, check_aircraft_substeps, check_craft_laws, check_long_program_in_parts,
+                       check_packed_by_name)
 from machine import sown
 
 #: Configurations the robot's sensing is held at; the passes of its walk it is held over, its law every third.
@@ -170,35 +171,8 @@ def test_the_robots_law_in_c_as_it_walks(report, c):
 
 
 def test_aircraft_substeps_in_c_are_their_numpys(report, c):
-    """`quad.substep` and `wingborne.wing_substep` compiled on each aircraft's `Sky` beside numpy's
-    on a twin `Sky`, over 40 substeps: `qpos`, `qvel`, `qacc` and `xfrc_applied` bit for bit."""
-    from tools.cores import motion as c_motion, trace, trace_mj
-    from tools.cores.orders import same
-    rng = np.random.default_rng(19)
-    for label, cls, fn, attr, n_in in (
-            ('quad', quad.Sky, quad.substep, '_step', 15),
-            ('helicopter', helicopter.Sky, quad.substep, '_step', 15),
-            ('ornithopter', ornithopter.Sky, quad.substep, '_step', 15),
-            ('aerobat', aerobat.Sky, wingborne.wing_substep, '_wing_step', 8)):
-        sky = cls()
-        twin = trace_mj.twin(sky)
-        comp = getattr(sky, attr)
-        args = tuple(float(x) for x in rng.normal(size=n_in))
-        try:
-            comp.wait(sky, *args)
-        except (trace.Untraced, AssertionError, RuntimeError, OSError) as e:
-            report.check("%s's substep in C held, or numpy's own here" % label, not c_motion.exact_host(), str(e)[:200])
-            continue
-        trace_mj.copy_state(twin, sky)
-        bad = 0
-        for _ in range(40):
-            draw = tuple(float(x) for x in rng.normal(size=n_in))
-            comp(sky, *draw)
-            fn(twin, *draw)
-            bad += any(not same(getattr(sky.data, k), getattr(twin.data, k))
-                       for k in ('qpos', 'qvel', 'qacc', 'xfrc_applied'))
-        report.check("%s's MuJoCo substep in C is its numpy's bit for bit over 40 substeps" % label,
-                     not bad and comp.c is not None, '%d apart' % bad)
+    """`quad.substep` and `wingborne.wing_substep` on each aircraft's `Sky` beside numpy's (`cores_kit`)."""
+    check_aircraft_substeps(report)
 
 
 #: A constant at matmul, C-ordered, laid as `_laid` says; and one solved against (`_solved`).
@@ -350,6 +324,11 @@ def test_powers_and_a_singular_solve_as_numpy_runs_them(report, c):
                  'C, numpy raised: %s' % raised)
 
 
+def test_a_long_program_in_parts(report, c):
+    """A program past a part's statements in parts, held and raising as numpy (`cores_kit`)."""
+    check_long_program_in_parts(report)
+
+
 def _ringed(acc, ring, rest):
     """A sweep over a ring of any length: its edges' normals (np.roll), their reach, a product of them."""
     edge = np.roll(ring, -1, axis=0) - ring
@@ -419,7 +398,8 @@ def test_aircraft_laws_in_c_are_their_pythons(report, c):
 ROSTER = (test_numpys_reductions_and_selections_in_c, test_the_robots_state_in_place_in_c, test_the_robots_sensing_in_c_is_its_numpys,
           test_the_robots_law_in_c_as_it_walks, test_aircraft_substeps_in_c_are_their_numpys,
           test_aircraft_laws_in_c_are_their_pythons, test_the_tracers_numpy_in_c,
-          test_powers_and_a_singular_solve_as_numpy_runs_them, test_a_part_a_shape, test_a_method_not_held_leaves_numpy)
+          test_powers_and_a_singular_solve_as_numpy_runs_them, test_a_long_program_in_parts, test_a_part_a_shape,
+          test_a_method_not_held_leaves_numpy)
 
 
 def main(argv=None):

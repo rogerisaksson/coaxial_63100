@@ -1,7 +1,7 @@
 """The robot's numpy compiled to C and held bit for bit against numpy's own run of it.
 
-Traced on the robot's arrays (`trace`), written in C (`emit`), built once a source; held on the arrays it
-was traced on, then on fresh ones.
+Traced on the robot's arrays (`trace`), written in C (`emit`), built once a source - a long program's sources side
+by side -; held on the arrays it was traced on, then on fresh ones.
 
     fn_c = held.compiled(fn, args, inputs, 'name')        # fn_c(*arrays at `inputs`) its C
     fn_c = held.batched(fn, args, inputs, 'regressor')    # the same over any number of states
@@ -10,16 +10,11 @@ was traced on, then on fresh ones.
 """
 import atexit
 from concurrent.futures import ThreadPoolExecutor
-import contextlib
 import ctypes
 import functools
 import hashlib
-import itertools
 import json
 import os
-import pickle
-import subprocess
-import sys
 import threading
 import time
 from typing import Any
@@ -28,33 +23,24 @@ import numpy as np
 
 from machine.carried import carrying
 from tools import REPO
-from tools.cores import build, emit, layout, orders, trace, trace_mj, trace_np, trace_reduce
+from tools.cores import build, emit, framed, layout, orders, trace, trace_mj, trace_np, trace_reduce
 from tools.cores.wbc_sources import FLAGS, INCLUDES
 
-#: A program's source by its name and its digest.
-SOURCE = '%s_%s.c'
-#: Beside it: a batched build's note (name, key), the mark of a build under way (key), what a build's process is handed
-#: (its maker's process, a count).
-NOTE, MARKER, PAYLOAD = '%s_%s.json', 'building_%s.json', 'payload_%d_%d.pkl'
-#: What a build's process runs, its module and its function told: the payload read and let go, its mark after.
-APART = ('import os, pickle, sys\nfrom %s import %s as f\nwith open(sys.argv[1], "rb") as g:\n    a = pickle.load(g)\n'
-         'os.remove(sys.argv[1])\ntry:\n    f(*a)\nfinally:\n    try:\n        os.remove(sys.argv[2])\n'
-         '    except OSError:\n        pass\n')
-
+#: A program's source by its name and its digest; a long program's part k beside it (`framed.PART`).
+SOURCE, PART_SOURCE = '%s_%s.c', '%s_%s_%d.c'
+#: Beside it: a batched build's note (name, key).
+NOTE = '%s_%s.json'
 #: Generated C as the robot's chain's library is built, at -O3: a loop nest a statement, numpy's arithmetic
 #: the same at every level (ISO C contracts nothing), the regressor 8.0 -> 5.95 ms at 400 states.
 GENERATED = FLAGS + ('-O3',)
 #: The states a batched build is traced and held on, at most: numpy's orders read and its bits held
 #: at as many, one state's program the same at any number (a first build 1.42 GB at 400).
 STATES = 64
-#: A build apart's commit, booked in the relay's ledger: a first build peaks 1.36 GB, gcc 0.79 of it.
-APART_GB = 1.5
 #: numpy's matmul in C (`wbc_matmul`), built beside a program that has one.
 BLAS_C = os.path.join(REPO, 'wbc', 'src', 'wbc_blas.c')
 #: The robot's libm's reduction past 2^22 (wbc_libm.c's lm_reduce_far, its arrays' runs left out), built beside a
 #: program that calls its sin, cos or tan (FAR); the rest of the libm a program inlines from its header.
 LIBM_C, FAR, FAR_ONLY = os.path.join(REPO, 'wbc', 'src', 'wbc_libm.c'), ('wbc_sin(', 'wbc_cos(', 'wbc_tan('), '-DWBC_LIBM_FAR_ONLY'
-_count = itertools.count()
 #: The builds of this process by their source's digest, WIDTH threads building them in turn.
 BUILDING: dict[Any, dict[str, Any]] = {}
 _LOCK = threading.Lock()
@@ -86,27 +72,37 @@ def _include_bytes():
     return build.headers(INCLUDES)
 
 
-def cached_path(source, name, matmul):
-    """Existing built library path for `(source, name, matmul)` if already on disk, else `None`."""
+def _key(source):
+    """A program's digest, hex: its source's, or a long program's sources' each in turn (`emit.c`)."""
+    if isinstance(source, str):
+        return hashlib.sha1(source.encode()).hexdigest()
+    h = hashlib.sha1()
+    for text in source:
+        h.update(text.encode() + b'\0')
+    return h.hexdigest()
+
+
+def _made_of(source, name, matmul):
+    """(the program's texts, their files in gen/, every source of its library - numpy's matmul where it has one, the
+    libm's far reduction where it calls its sin, cos or tan -, the library's name, its flags): a long program's
+    driver first, its parts after (`PART_SOURCE`)."""
+    texts, key = ((source,) if isinstance(source, str) else tuple(source)), _key(source)[:12]
     folder = os.path.join(build.OUT, 'gen')
-    key = hashlib.sha1(source.encode()).hexdigest()[:12]
-    src = os.path.join(folder, SOURCE % (name, key))
-    if not os.path.exists(src):
+    paths = [os.path.join(folder, SOURCE % (name, key))] + [
+        os.path.join(folder, PART_SOURCE % (name, key, k)) for k in range(len(texts) - 1)]
+    far = any(call in text for text in texts for call in FAR)
+    return (texts, paths, paths + ([BLAS_C] if matmul else []) + ([LIBM_C] if far else []), '%s_%s' % (name, key),
+            GENERATED + ((FAR_ONLY,) if far else ()))
+
+
+def cached_path(source, name, matmul):
+    """Existing built library path for `(source, name, matmul)` if already on disk, else `None`: keyed as `built`'s
+    builds key it (`build.library_path`), a flag's path as the file system tells paths apart."""
+    _texts, _paths, sources, lib_name, extra = _made_of(source, name, matmul)
+    try:
+        lib = build.library_path(sources, INCLUDES, lib_name, extra, _include_bytes())
+    except OSError:     # a source not yet written
         return None
-    far = any(call in source for call in FAR)
-    sources = [src] + ([BLAS_C] if matmul else []) + ([LIBM_C] if far else [])
-    extra = GENERATED + ((FAR_ONLY,) if far else ())
-    digest = hashlib.sha1(' '.join(build.FLAGS + list(extra)).encode())
-    digest.update(str(bool(os.environ.get(build.GCOV_VAR))).encode())
-    digest.update((build.host() if any(flag.endswith('=native') for flag in extra) else '').encode())
-    for path in sources:
-        if not os.path.exists(path):
-            return None
-        with open(path, 'rb') as f:
-            digest.update(f.read())
-    digest.update(_include_bytes())
-    ext = '.dll' if os.name == 'nt' else '.so'
-    lib = os.path.join(build.OUT, '%s_%s_%s%s' % (name, key, digest.hexdigest()[:12], ext))
     return lib if os.path.exists(lib) else None
 
 
@@ -136,7 +132,7 @@ def digest(*parts):
         else:
             h.update(repr(x).encode())
     feed(parts)
-    for module in (trace, trace_np, trace_mj, trace_reduce, emit, layout, orders):
+    for module in (trace, trace_np, trace_mj, trace_reduce, emit, framed, layout, orders):
         feed(module)
     with open(__file__, 'rb') as f:
         h.update(f.read())
@@ -153,29 +149,28 @@ def _laid(tmp, path):
     except PermissionError:
         if not os.path.exists(path):
             raise
-        _let_go(tmp)
+        let_go(tmp)
 
 
 def built(source, name, matmul, heads=None):
     """The library of `source` built once, its path: the C kept beside the builds, numpy's matmul
     built with it where it has one and the libm's far reduction where it calls its sin, cos or tan, named by its source - a process builds any number at once; `heads`
-    its headers' bytes as a round of builds read them (`build.headers`)."""
-    folder = os.path.join(build.OUT, 'gen')
-    os.makedirs(folder, exist_ok=True)
-    key = hashlib.sha1(source.encode()).hexdigest()[:12]
-    path = os.path.join(folder, SOURCE % (name, key))
-    if not os.path.exists(path):
+    its headers' bytes as a round of builds read them (`build.headers`). A long program's sources (`emit.c`) are
+    compiled side by side (`build.build`)."""
+    texts, paths, sources, lib_name, extra = _made_of(source, name, matmul)
+    os.makedirs(os.path.dirname(paths[0]), exist_ok=True)
+    for text, path in zip(texts, paths):
+        if os.path.exists(path):
+            continue
         tmp = '%s.%d.%d' % (path, os.getpid(), threading.get_ident())
         try:
             with open(tmp, 'w', encoding='utf-8', newline='\n') as f:
-                f.write(source)
+                f.write(text)
             _laid(tmp, path)
         except BaseException:
-            _let_go(tmp)
+            let_go(tmp)
             raise
-    far = any(call in source for call in FAR)
-    return build.cached([path] + ([BLAS_C] if matmul else []) + ([LIBM_C] if far else []), INCLUDES, '%s_%s' % (name, key),
-                        GENERATED + ((FAR_ONLY,) if far else ()), heads)[0]
+    return build.cached(sources, INCLUDES, lib_name, extra, heads)[0]
 
 
 def loaded(path, name, batch=False, solves=False):
@@ -191,7 +186,7 @@ def loaded(path, name, batch=False, solves=False):
 def building(source, name, matmul, solves=False):
     """The build of `source` under way or done, {'done': its Event, 'lib': (the library, its function)
     or 'why'}: cached libraries on disk load across `_LOADERS`, while new sources compile on `WIDTH` threads."""
-    key = hashlib.sha1(source.encode()).hexdigest()
+    key = _key(source)
     with _LOCK:
         job = BUILDING.get(key)
         if job is not None:
@@ -357,11 +352,11 @@ def _noted(note, what):
             json.dump(what, f)
         _laid(tmp, note)
     except BaseException:
-        _let_go(tmp)
+        let_go(tmp)
         raise
 
 
-def _let_go(*paths):
+def let_go(*paths):
     """Each of the files `paths` gone, those there."""
     for path in paths:
         try:
@@ -416,72 +411,6 @@ def refused(name, made_of, rest, why):
     note = _note(name, made_of, rest)
     os.makedirs(os.path.dirname(note), exist_ok=True)
     _noted(note, {'lib': None, 'why': str(why)})
-
-
-def _building(marker):
-    """Whether a live process builds what the file `marker` marks: a dead one's mark is let go."""
-    from tools.dev import census
-    try:
-        with open(marker, encoding='utf-8') as f:
-            meta = json.load(f)
-        if census.alive_since(meta['pid'], float(meta.get('at', time.time()))):
-            return True
-        _let_go(marker)
-        return False
-    except (OSError, ValueError, KeyError):
-        return False
-
-
-def _marked(marker, pid, at):
-    """The file `marker` told that process `pid` builds since `at`."""
-    with open(marker, 'w', encoding='utf-8') as f:
-        json.dump({'pid': pid, 'at': at}, f)
-
-
-def _begun(module, fn, path, marker, log_path):
-    """The process that runs `module.fn` on what the file `path` holds, its build marked in `marker`, its words in
-    `log_path`."""
-    host = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-    env = dict(os.environ, OPENBLAS_NUM_THREADS='1',
-               PYTHONPATH=os.pathsep.join([host] + [p for p in os.environ.get('PYTHONPATH', '').split(os.pathsep) if p]))
-    _marked(marker, os.getpid(), time.time())
-    try:
-        with open(log_path, 'w', encoding='utf-8') as log:
-            proc = subprocess.Popen([sys.executable, '-c', APART % (module, fn), path, marker], cwd=host, env=env, stdout=log,
-                                    stderr=subprocess.STDOUT)
-    except BaseException:
-        _let_go(marker, log_path)
-        raise
-    with contextlib.suppress(OSError):
-        _marked(marker, proc.pid, time.time() + 1.0)
-    if proc.poll() is not None:
-        _let_go(marker)
-    setattr(proc, '_apart_cleanup', (path, marker, log_path))
-    return proc
-
-
-def apart(module, fn, payload, key):
-    """`module.fn(*payload)` in a process of its own - a build's trace holds its own interpreter, not
-    the caller's -, `payload` pickled beside the builds, the process booked in the relay's ledger
-    (APART_GB) while it runs: begun only where the machine's commit holds it and no live process
-    builds `key` (`bookings.admitted`). (the process, running; its booking), or None - its words in
-    gen/<its payload>.log."""
-    from tools.dev import bookings
-    folder = os.path.join(build.OUT, 'gen')
-    os.makedirs(folder, exist_ok=True)
-    marker = os.path.join(folder, MARKER % key)
-    path = os.path.join(folder, PAYLOAD % (os.getpid(), next(_count)))
-    with open(path, 'wb') as f:
-        pickle.dump(payload, f)
-    try:
-        got = bookings.admitted(APART_GB, lambda: _begun(module, fn, path, marker, path[:-4] + '.log'), 'apart',
-                                lambda: _building(marker))
-    except BaseException:
-        _let_go(path)
-        raise
-    if got is None:
-        _let_go(path)
-    return got
 
 
 def found(name, made_of, rest):

@@ -104,6 +104,86 @@ def wrap_law_hooks(g, check):
     g['impedance'], g['latent'], g['couple'] = asked, stepped, coupled
 
 
+def check_aircraft_substeps(report):
+    """`quad.substep` and `wingborne.wing_substep` compiled on each aircraft's `Sky` beside numpy's
+    on a twin `Sky`, over 40 substeps: `qpos`, `qvel`, `qacc` and `xfrc_applied` bit for bit."""
+    import numpy as np
+    from machine.aircraft import aerobat, helicopter, ornithopter, quad, wingborne
+    from tools.cores import motion as c_motion, trace, trace_mj
+    from tools.cores.orders import same
+    rng = np.random.default_rng(19)
+    for label, cls, fn, attr, n_in in (
+            ('quad', quad.Sky, quad.substep, '_step', 15),
+            ('helicopter', helicopter.Sky, quad.substep, '_step', 15),
+            ('ornithopter', ornithopter.Sky, quad.substep, '_step', 15),
+            ('aerobat', aerobat.Sky, wingborne.wing_substep, '_wing_step', 8)):
+        sky = cls()
+        twin = trace_mj.twin(sky)
+        comp = getattr(sky, attr)
+        args = tuple(float(x) for x in rng.normal(size=n_in))
+        try:
+            comp.wait(sky, *args)
+        except (trace.Untraced, AssertionError, RuntimeError, OSError) as e:
+            report.check("%s's substep in C held, or numpy's own here" % label, not c_motion.exact_host(), str(e)[:200])
+            continue
+        trace_mj.copy_state(twin, sky)
+        bad = 0
+        for _ in range(40):
+            draw = tuple(float(x) for x in rng.normal(size=n_in))
+            comp(sky, *draw)
+            fn(twin, *draw)
+            bad += any(not same(getattr(sky.data, k), getattr(twin.data, k))
+                       for k in ('qpos', 'qvel', 'qacc', 'xfrc_applied'))
+        report.check("%s's MuJoCo substep in C is its numpy's bit for bit over 40 substeps" % label,
+                     not bad and comp.c is not None, '%d apart' % bad)
+
+
+def _long(x, a, b, m):
+    """A program past a part's statements (`framed.PART`): a turn a sum and a step on it, each a statement of its own
+    - the step read by two, no temp folded -; a solve before them, in its first part, and one after, in its last."""
+    import numpy as np
+    from tools.cores import framed
+    first = np.linalg.solve(a, b)
+    for _ in range(framed.PART // 2 + 1):
+        x = x * 0.5 + x.sum() * 0.01
+    return first, np.linalg.solve(m, x)
+
+
+def check_long_program_in_parts(report):
+    """`_long` compiled (`bodied.on_args`): its C a driver and two parts, each a source compiled side by side; beside
+    numpy bit for bit; a singular solve in its first part or its last raises LinAlgError as numpy, and goes on."""
+    import numpy as np
+    from tools.cores import bodied, emit, trace
+    from tools.cores.orders import same
+    rng = np.random.default_rng(43)
+    args = (rng.normal(size=4), rng.normal(size=(4, 4)), rng.normal(size=4), rng.normal(size=(4, 4)))
+    source = emit.c(trace.traced(_long, list(args), (0, 1, 2, 3))[0], 'lengthy')[0]
+    report.check('a long program\'s C a driver and its parts', isinstance(source, tuple) and len(source) == 3,
+                 '%d sources' % (1 if isinstance(source, str) else len(source)))
+    part = bodied.on_args(_long, 'lengthy', (0, 1, 2, 3))
+    try:
+        part.wait(*args)
+    except (trace.Untraced, AssertionError, RuntimeError, OSError) as e:
+        report.check('a long program in parts in C as numpy', False, str(e)[:300])
+        return
+    bad = 0
+    for _ in range(4):
+        drawn = (rng.normal(size=4), rng.normal(size=(4, 4)), rng.normal(size=4), rng.normal(size=(4, 4)))
+        got = part(*drawn)
+        bad += got is None or not all(same(g, w) for g, w in zip(got, _long(*drawn)))
+    raised = []
+    for singular in ((args[0], np.zeros((4, 4)), args[2], args[3]), (args[0], args[1], args[2], np.ones((4, 4)))):
+        for f in (part, _long):
+            try:
+                f(*singular)
+                raised.append(False)
+            except np.linalg.LinAlgError:
+                raised.append(True)
+    report.check('a long program in parts in C, bit for bit', not bad and part.c is not None, '%d of 4 apart' % bad)
+    report.check('a singular solve in a first part and a last raises LinAlgError as numpy, and goes on compiled',
+                 all(raised) and part.c is not None and part.why is None, 'C, numpy raised: %s' % raised)
+
+
 def check_craft_laws(report):
     """Compile and verify `helicopter`, `ornithopter` and `aerobat` `Core.step` bit-for-bit against
     numpy `step_arrays` and within `1e-11` of scalar `Core.step_py` over multi-stage flight passes."""

@@ -15,13 +15,17 @@ The inputs one block in their order, the outputs one in theirs (`blocks`; over n
 array's n together), the workspace, each extern's address, numpy's BLAS, the robot's model and data, the
 MuJoCo functions `prog.calls` names. A program with a solve an int: 1 where numpy raises
 LinAlgError, nothing after it run; else 0.
+
+A program of more than `framed.PART` statements is several sources, compiled side by side (`build.build`): that
+function's first, calling each part of the statements in turn (a state's parts within its loop), then each part's,
+a function on the same arguments (`long n, long s, ...` a state's) that returns 1 where its solve fails.
 """
 import itertools
-import re
 from typing import Any
 
 import numpy as np
 
+from tools.cores import framed
 from tools.cores.layout import blocks, cstrides, fused, lay, leaves, same_ref
 from tools.cores.orders import letters, ordered
 from tools.cores.trace import Ref, Untraced
@@ -65,22 +69,31 @@ def separable(T):
 
 class Writer:
 
-    """The C being written: its tables and its body, a statement at a time."""
+    """The C being written: its tables and its body, a statement at a time - each statement's first line in the body
+    and the tables it reads (`units`), where a long program is cut."""
 
     def __init__(self, laid):
         self.laid, self.tables, self.body, self.named = laid, [], [], {}
         self.given: list | None = None
         self.found: list = []
+        self.units: list[tuple[int, set[int]]] = []
+
+    def unit(self):
+        """A statement begun at the body's end."""
+        self.units.append((len(self.body), set()))
 
     def table(self, values, ctype):
         values = np.ascontiguousarray(values, dtype=np.int64 if ctype == 'long' else float)
         key = (ctype, values.shape, values.tobytes())
         if key not in self.named:
-            name = self.named[key] = 't%d' % len(self.tables)
+            self.named[key] = len(self.tables)
             fmt = (lambda x: '%d' % x) if ctype == 'long' else (lambda x: lit(float(x)))
             items = ', '.join(fmt(x) for x in values.ravel())
-            self.tables.append('static const %s %s[%d] = {%s};' % (ctype, name, max(1, values.size), items or '0'))
-        return self.named[key]
+            self.tables.append('static const %s t%d[%d] = {%s};' % (ctype, self.named[key], max(1, values.size),
+                                                                    items or '0'))
+        if self.units:
+            self.units[-1][1].add(self.named[key])
+        return 't%d' % self.named[key]
 
     def at(self, buffer, offset, terms, idx):
         """A buffer's element at `offset` plus each axis's term at index `idx[d]`."""
@@ -313,27 +326,13 @@ def _split(T, where):
 #: Each statement's C by its kind: a writer of (the Writer, the program, the statement).
 WRITERS = {'fill': _fill, 'ew': _elementwise, 'einsum': _contracted, 'gather': _gathered, 'scatter': _scattered,
            'matmul': _matmul, 'reduce': reduced, 'mj': _called, 'solve': _solved}
-#: A program's C in SME2's streaming mode where it is built for SME2 (`build.TARGETS`'s sme2) and calls nothing out
-#: (`streamed`): its loops on the streaming vectors, its entry and exit the mode's switch; a call out - libm, numpy's
-#: BLAS, MuJoCo, memset (gcc 15's libgcc has no __arm_sc_memset) - switches out and back at each.
-STREAMING = ['#if defined(__ARM_FEATURE_SME2)', '#pragma GCC optimize("no-tree-loop-distribute-patterns")',
-             '#define STREAMING __arm_locally_streaming', '#else', '#define STREAMING', '#endif']
-#: The names a streaming program's C may put before a parenthesis: C's own words, and what gcc 15 lays inline in
-#: a streaming function for SME2 - wbc_np.h's arithmetic, lm_nan, fabs, sqrt and fma (-fno-math-errno); memset leaves a call.
-INLINE = ('for', 'if', 'while', 'sizeof', 'isnan', 'lm_nan', 'fabs', 'sqrt', 'fma', 'npmaximum', 'npminimum', 'npclip',
-          'npsum_s', 'npsign', 'npnan_to_num')
-
-
-def streamed(body):
-    """Whether the statements' C `body` (lines) calls nothing out: no name before a parenthesis but `INLINE`'s."""
-    code = re.sub(r'/\*.*?\*/', ' ', '\n'.join(body), flags=re.S)
-    return not any(word not in INLINE for word in re.findall(r'\b([A-Za-z_]\w*)\s*\(', code))
 
 
 def _laid_body(w, prog, statements, laid):
     """Each of `statements` written in C into `w`'s body, then each of the program's outputs that has no place of its own
     copied out."""
     for k, st in enumerate(statements):
+        w.unit()
         w.body.append('  /* %d %s %s */' % (k, st.kind, st.where.replace('*/', '* /')))
         if st.kind != 'mj' and st.out.buffer.role == 'in':
             raise Untraced('its code writes an input (%s)' % st.where)
@@ -344,46 +343,19 @@ def _laid_body(w, prog, statements, laid):
     for k, r in enumerate(prog.outs):
         if laid['out'].get(r.buffer.id) == k:
             continue
+        w.unit()
         w.body.append('  /* out %d */' % k)
         w.body += w.loops(r.shape, lambda idx, r=r, k=k: ['out%d[%s] = %s;' % (
             k, ' + '.join(['0'] + ['%d * %s' % (s, i) for s, i in zip(cstrides(r.shape), idx)]), w.ref(r, idx))])
 
 
-def _opened(w, prog, name, batch, solves):
-    """The C's lines down to the function's brace: what it includes, its types, its tables, its signature."""
-    stream = streamed(w.body)
-    head = ['/* %s: generated by tools.cores.emit from the robot\'s numpy, not by hand. */' % name,
-            '#include <math.h>', '#include <string.h>', '#include "wbc_blas.h"', '#include "wbc_np.h"',
-            '#include "wbc_libm_arc.h"', '',
-            '#ifdef _WIN32', '#define API __declspec(dllexport)', '#else', '#define API', '#endif']
-    head += (STREAMING if stream else []) + ['']
-    if prog.calls:
-        head += ['typedef double mjtNum;', 'typedef struct mjModel_ mjModel;', 'typedef struct mjData_ mjData;']
-        head += ['typedef void (*%s_t)(%s);' % call for call in prog.calls] + ['']
-    return head + w.tables + ['', 'API %s%s %s(%sconst double *restrict in, double *restrict out, double *restrict w, '
-                              'double *const *ext, const wbc_blas_t *blas, const void *model, void *data, '
-                              'void (*const *call)(void))'
-                              % ('STREAMING ' if stream else '', 'int' if solves else 'void', name,
-                                 'long n, ' if batch else ''), '{']
-
-
-def _named(prog, ins, outs, batch):
-    """The function's first lines: each input, output and extern by its name, `s`'s slice of it where `batch`."""
-    step = (lambda a, b: 'n * %d + s * %d' % (a, b - a)) if batch else (lambda a, _b: '%d' % a)
-    head = ['  for (long s = 0; s < n; s++)', '  {'] if batch else []
-    head += ['  const double *in%d = in + %s;' % (k, step(*span)) for k, span in enumerate(ins[0])]
-    head += ['  double *out%d = out + %s;' % (k, step(*span)) for k, span in enumerate(outs[0])]
-    head += ['  double *e%d = ext[%d];' % (k, k) for k in range(len(prog.externs))]
-    names = ['%s%d' % (kind, k) for kind, of in (('in', prog.ins), ('out', prog.outs), ('e', prog.externs)) for k in range(len(of))]
-    return head + ['  (void)%s;' % x for x in names + ['w', 'ext', 'blas', 'model', 'data', 'call']]
-
-
-def c(prog, name, orders=None, batch=False) -> tuple[str, dict[str, Any]]:
+def c(prog, name, orders=None, batch=False) -> tuple[str | tuple[str, ...], dict[str, Any]]:
     """(C11 source of `void name(...)` (the module's), its layout: places, the workspace's doubles,
     each einsum's order, the input and output blocks' spans) - `orders` each einsum's where known,
     else read off its own values. `batch`: `prog` one state's, its arrays' first axis 1, the C
     `void name(long n, ...)` running it over n states, each its own slice of every input and output,
-    its workspace reused."""
+    its workspace reused. A program of more than `framed.PART` statements its C a tuple of sources, the exported
+    function's first (`framed.parted`)."""
     statements = fused(prog)
     laid, top = lay(prog, statements)
     solves = any(st.kind == 'solve' for st in statements)
@@ -396,6 +368,9 @@ def c(prog, name, orders=None, batch=False) -> tuple[str, dict[str, Any]]:
         if prog.externs or prog.calls:
             raise Untraced('a batch of states on memory of one: externs, MuJoCo')
     ins, outs = blocks([b.root.shape for b in prog.ins]), blocks([r.shape for r in prog.outs])
+    info = {'laid': laid, 'doubles': top, 'orders': w.found, 'ins': ins, 'outs': outs, 'solves': solves}
+    if len(w.units) > framed.PART:
+        return framed.parted(w, prog, name, batch, solves, framed.named(prog, ins, outs, batch, parted=True)), info
     tail = ['  }'] * bool(batch) + ['  return 0;'] * solves + ['}', '']
-    return '\n'.join(_opened(w, prog, name, batch, solves) + _named(prog, ins, outs, batch) + w.body + tail), {
-        'laid': laid, 'doubles': top, 'orders': w.found, 'ins': ins, 'outs': outs, 'solves': solves}
+    return '\n'.join(framed.opened(w, prog, name, batch, solves) + framed.named(prog, ins, outs, batch) + w.body
+                     + tail), info

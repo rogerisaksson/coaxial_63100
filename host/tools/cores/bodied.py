@@ -85,7 +85,7 @@ class Compiled(_PART):
         self.job: dict | None = None
         self.c: Bound | None = None
         self.why: Exception | None = None
-        self._source: str | None = None
+        self._source: str | tuple[str, ...] | None = None
         self.looked = False
         self.order, _COUNT[0] = _COUNT[0], _COUNT[0] + 1
         _MADE.add(self)
