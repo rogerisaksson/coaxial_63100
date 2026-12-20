@@ -21,7 +21,7 @@ import sys
 HOST = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 sys.path.insert(0, HOST)
 
-from tools.sim import LOW_M
+from machine.law.impedance import LOW_M
 from tools.sim.house import PROPPED
 
 #: F's errands walked into (test_errands' viewport test's): its thing, the robot's heading, its walk's

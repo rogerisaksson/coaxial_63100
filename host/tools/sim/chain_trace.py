@@ -7,7 +7,14 @@ the passes whose QP met its laws and those it could not (the least squares alone
 """
 import argparse
 import math
+import os
 import sys
+
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
+
+from tools.dev import arithmetic
+
+arithmetic.hold()
 
 import numpy as np
 

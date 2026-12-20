@@ -33,15 +33,14 @@ import sys
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 
-from tools.sim import LOW_M
+from machine.law.impedance import LOW_M
+from machine.moves import leap
 from tools.sim.handover_row import summed
 from tools.sim.handovers import labelled, ran_special, run_specs, run_sweep
 from tools.sim.knobs import arranged, merged, parse_spec
 
 #: The window measured, s.
 FROM_S, TO_S = 6.0, 12.0
-#: The ankle ahead of its sole's middle, m (`leap.MIDDLE`).
-MIDDLE_M = 0.031
 
 
 #: The log's columns, a row a law pass (`handover_row.summed` reads them).
@@ -105,7 +104,7 @@ class _Log:
         rot, hips, tilt = np.asarray(fr[modal.ROT]).reshape(3, 3), np.asarray(y[modal.HIP]).reshape(2, 3), np.asarray(y[modal.TILT])
         spoke = np.stack([np.sin(tilt), 0.0 * tilt, np.cos(tilt)], axis=1)
         inward = np.stack([np.cos(tilt), 0.0 * tilt, -np.sin(tilt)], axis=1)
-        leg = (hips - soles) @ rot.T - modal.ANKLE_H * spoke + MIDDLE_M * inward
+        leg = (hips - soles) @ rot.T - modal.ANKLE_H * spoke + leap.MIDDLE * inward
         # the ask's ZMP along the robot's way against each sole: -acc_along / omega^2 from its centre, less the sole's place
         om2 = modal.G / max(float(c[1]) - float(fr[modal.FLOOR]), LOW_M)
         acc_along = float(np.asarray(a[modal.COM_ACC]) @ rot[0])

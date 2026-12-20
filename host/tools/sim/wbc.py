@@ -44,7 +44,8 @@ WAYS = tuple(range(0, 360, 45))
 #: The drives' PD round the stack's reference and war emergency power, as the loop has them.
 from machine.body.compile import G_M_S2 as G
 from machine.process.sprung import LEAK_S, SERVO_SHARE, SHOVE_S, STANDING_KP, WEP_HOLD_S, WEP_S
-from tools.sim import LOW_M, RUN_S
+from machine.law.impedance import LOW_M
+from tools.sim import RUN_S
 
 NAMES = ()
 
