@@ -227,7 +227,7 @@ def watched(sheet, roll, began, now, *, back=0, title='INSTALLING', tint=CYAN, u
     panel.headed(title, tint, (until or now) - began, until is None)
     room = panel.end - panel.y
     feed = int(room * WORDS_SHARE)
-    feed = feed if feed > WORDS_LEAST and until is None else 0
+    feed = feed if feed > WORDS_LEAST and until is None and roll.words else 0
     (panel.running if until is None else panel.failed)(min(RUNNING_MOST, (room - feed) // 2))
     panel.rows(panel.end - panel.y - feed, back)
     if feed:
