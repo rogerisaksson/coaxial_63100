@@ -1,4 +1,5 @@
 """MISRA C's rows: the table is its tool's, each build read as it compiles, a row only falls."""
+import os
 import subprocess
 
 
@@ -92,6 +93,31 @@ def _check_the_stack_bound_adds_up(report):
                  (row, looped['cycles'], grown, tight))
 
 
+def _check_a_condition_is_shown_to_decide(report):
+    """A decision's conditions are read off the coverage build (`build.CONDITIONS`): three runs of a decision of
+    three conditions show five of its six outcomes to decide, the sixth told by its line, condition and outcome."""
+    import tempfile
+    from tools.cores import build
+    from tools.dev import cover
+    cc = build.find_cc()
+    if cc is None or not build.conditioned(cc):
+        report.check('no compiler here counts conditions: not read', True)
+        return
+    with tempfile.TemporaryDirectory(prefix='conditions_') as top:
+        with open(os.path.join(top, 't.c'), 'w', encoding='utf-8') as f:
+            f.write('int f(int a, int b, int c) { if ((a > 0) && ((b > 0) || (c > 0))) { return 1; } return 0; }\n'
+                    'int main(void) { return f(1, 1, 0) + f(0, 1, 0) + f(1, 0, 0) - 1; }\n')
+        subprocess.run([cc] + build.GCOV + [build.CONDITIONS, 't.c', '-o', 't.exe'], cwd=top, check=True,
+                       capture_output=True)
+        subprocess.run([os.path.join(top, 't.exe')], cwd=top, check=True)
+        seen = {}
+        cover._gcov_json('gcov', 't.gcda', top, seen)
+    shown = [v for rows in seen.values() for v in rows.values()]
+    missed = sorted(k for rows in seen.values() for k, v in rows.items() if not v)
+    report.check("a decision's six outcomes read, five shown to decide, the third condition's true not",
+                 len(shown) == 6 and sum(shown) == 5 and missed == [(1, 0, 2, True)], (len(shown), missed))
+
+
 def _check_a_row_only_falls(report, misra):
     """A table laid again may raise no row its reader laid lower; another reader's table is its own; a staged
     change touching no own C reads nothing."""
@@ -152,5 +178,6 @@ def test_misra_rows(report):
     _check_a_row_only_falls(report, misra)
     _check_a_function_holds_a_page(report)
     _check_the_stack_bound_adds_up(report)
+    _check_a_condition_is_shown_to_decide(report)
     _check_the_builds_are_the_trees(report)
     _check_a_source_reads_as_its_row(report, misra)

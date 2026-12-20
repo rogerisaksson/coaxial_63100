@@ -107,34 +107,63 @@ def _area(source):
     return '/'.join(bits[:2]) if bits[0] == 'board' else bits[0]
 
 
-def _gcov_json(gcov, notes, cwd):
-    """[(source, {line: count})] out of gcov's JSON for `notes` (a .gcda or .gcno)."""
-    got = subprocess.run([gcov, '--json-format', '--stdout', notes], cwd=cwd,
-                         capture_output=True, text=True, encoding='utf-8', errors='replace')
+def _gcov_json(gcov, notes, cwd, decided=None):
+    """[(source, {line: count})] out of gcov's JSON for `notes` (a .gcda or .gcno); into `decided`, where given,
+    {source: {(line, decision, condition, outcome): whether it was shown to decide}} - each condition's two
+    outcomes, where the build counted them (`build.CONDITIONS`) and this gcov reads them."""
+    asked = [gcov, '--json-format', '--stdout'] + ['--conditions'] * (decided is not None)
+    got = subprocess.run(asked + [notes], cwd=cwd, capture_output=True, text=True, encoding='utf-8',
+                         errors='replace')
+    if got.returncode and decided is not None:                    # a gcov before 14 knows no --conditions
+        return _gcov_json(gcov, notes, cwd)
     out = []
     for line in got.stdout.splitlines():
         if line.startswith('{'):
             for record in json.loads(line)['files']:
-                source = os.path.relpath(os.path.join(cwd, record['file']), REPO)
-                out.append((source.replace('\\', '/'),
-                            {entry['line_number']: entry['count'] for entry in record['lines']}))
+                source = os.path.relpath(os.path.join(cwd, record['file']), REPO).replace('\\', '/')
+                out.append((source, {entry['line_number']: entry['count'] for entry in record['lines']}))
+                if decided is not None:
+                    seen = decided.setdefault(source, {})
+                    for entry in record['lines']:
+                        for at, cond in enumerate(entry.get('conditions', ())):
+                            _decided(seen, entry['line_number'], at, cond)
     return out
+
+
+def _decided(seen, line, at, cond):
+    """One decision's conditions out of gcov's record `cond` into `seen`: an outcome shown in any library is
+    shown."""
+    missed = {(i, True) for i in cond.get('not_covered_true', ())} | {(i, False) for i in cond.get(
+        'not_covered_false', ())}
+    for i in range(cond['count'] // 2):
+        for outcome in (True, False):
+            key = (line, at, i, outcome)
+            seen[key] = seen.get(key, False) or (i, outcome) not in missed
 
 
 def c_lines():
     """{source: [lines, covered, missing lines]} for every hand-written source a suite built,
     the union over the libraries that compiled it."""
-    hit = {}
+    hit, decided = {}, {}
     for gcda in glob.glob(os.path.join(OUT, '*.gcda')):
-        for source, counts in _gcov_json('gcov', os.path.basename(gcda), OUT):
+        for source, counts in _gcov_json('gcov', os.path.basename(gcda), OUT, decided):
             if _area(source) not in FIRMWARE + EMULATION:
                 continue
             seen = hit.setdefault(source, {})
             for at, n in counts.items():
                 seen[at] = seen.get(at, 0) + n
     return {source: [len(lines), sum(1 for n in lines.values() if n),
-                     sorted(at for at, n in lines.items() if not n)]
+                     sorted(at for at, n in lines.items() if not n),
+                     len(decided.get(source, ())), sum(decided.get(source, {}).values())]
             for source, lines in hit.items()}
+
+
+def conditions():
+    """(outcomes, outcomes shown to decide) of the conditions in the firmware's C the host builds, the last run's:
+    its modified condition/decision coverage. (0, 0) where the run's compiler counted none."""
+    with open(C_JSON, encoding='utf-8') as f:
+        rows = [row for name, row in json.load(f).items() if _area(name) in FIRMWARE and len(row) > 4]
+    return sum(row[3] for row in rows), sum(row[4] for row in rows)
 
 
 def arm_gcc():
@@ -314,6 +343,11 @@ def markdown():
             % (both['host'][0], _share(*both['host'])),
             '| **Target**: the firmware\'s C, the target-only files uncovered | %d | **%.1f %%** |'
             % (both['target'][0], _share(*both['target']))]
+    outcomes, shown = conditions()
+    if outcomes:
+        out += [''] + textwrap.wrap('Conditions in the firmware\'s C the host builds, each outcome shown to decide '
+                                    'its decision alone (MC/DC, gcc\'s `-fcondition-coverage`): %d of %d, '
+                                    '**%.1f %%**.' % (shown, outcomes, _share(outcomes, shown)), 80)
     if ran['total']:
         _all, passed, skipped, failed = ran['total']
         suites = sum(1 for row in ran['suites'] if row[1] is None or row[1] or row[2])

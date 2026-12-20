@@ -66,6 +66,14 @@ def native():
 #: With COAXIAL_GCOV set (tools/dev/cover.py), built for gcov: unoptimised, so a
 #: line is a line, the counts beside the library.
 GCOV = ['--coverage', '-O0']
+#: A decision's conditions counted beside its lines, each shown to decide the outcome alone (MC/DC): gcc 14 on.
+CONDITIONS = '-fcondition-coverage'
+
+
+@functools.lru_cache(maxsize=4)
+def conditioned(cc):
+    """Whether compiler `cc` counts a decision's conditions (CONDITIONS)."""
+    return subprocess.run([cc, CONDITIONS, '-x', 'c', '-fsyntax-only', os.devnull], capture_output=True).returncode == 0
 
 
 def find_cc():
@@ -159,7 +167,7 @@ def build(cc, sources, includes, name, extra=()):
     lib = os.path.join(OUT, name + ('.dll' if os.name == 'nt' else '.so'))
     flags = [] if os.name == 'nt' else ['-fPIC', '-pthread']    # a .so on Linux; mingw warns on it
     inc = [item for path in includes for item in ('-I', path)]
-    gcov = GCOV if os.environ.get('COAXIAL_GCOV') else []
+    gcov = (GCOV + [CONDITIONS] * conditioned(cc)) if os.environ.get('COAXIAL_GCOV') else []
     extra = list(extra)
     cc_env = _cc_env()
     if (len(sources) >= 8 and not gcov and all(s.endswith('.c') for s in sources)

@@ -137,6 +137,15 @@ vendor's drivers too, with the compiler's frame sizes and call graph
 The application measured 3920 bytes against a script that asked 1024; the
 script now asks 8192, twice the bound, the calls not followed in the rest.
 
+## Coverage
+
+`tools/dev/cover.py` runs the offline suites once over the firmware's C built
+for gcov and tells the lines run (docs/RESULTS.md). Where the compiler counts a
+decision's conditions (`-fcondition-coverage`, gcc 14 on) the same run tells the
+modified condition/decision coverage: of each condition's two outcomes, those
+the suites showed to decide their decision alone. An outcome shown in any
+library that compiles the source is shown.
+
 ## Deviations
 
 A rule the tree deviates from, where, and why (`misra_register.DEVIATED`).
