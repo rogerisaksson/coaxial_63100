@@ -22,7 +22,7 @@ statement, a star or `import_module`, or bound to another name), an array's own 
 
 What none of these proves is taken for the loop's (HOT_NUMPY): a function handed on as a value, a closure, a method
 some loop's function calls by its name, one nobody calls yet. A hand-written C's numpy twin - its docstring or
-its module's names the file, or its own name says twin (TWINNED) - grows with its C alone
+its module's names the file, its own name says twin (TWINNED), or the twin alone calls it - grows with its C alone
 (HOT_TWIN): the commit stages both. An array handed over to C as it lies (HANDS) is no use. A commit is stopped where
 it adds more uses than it takes away among the passes or among the pages (SIDES), so a function moved and a call swapped
 for another pass. Not seen: an operator between two arrays (`a * b`), whose kind no text tells.
@@ -80,13 +80,22 @@ def _tied(units, methods):
 
 
 def _hot(units, methods, made):
-    """The units the loops run, or that nothing proves they do not."""
+    """({a unit the loops run, or that nothing proves they do not: the C files it is the twin of}) of `units`: what a twin
+    alone calls is its C's twin too, run where no C is."""
     ties, users, seeds, handed = _tied(units, methods)
     once = {name for name, (_path, unit) in units.items() if unit.once}
+    twins = {name: unit.twin for name, (_path, unit) in units.items() if unit.twin and name not in once}
     proven = _reached(once | made | {s for s in seeds if not units[s][1].method}, ties, frozenset())
     unused = set(units) - users - made - seeds
+    under = _reached(twins, ties, once) - set(twins)
     loose = (handed - made | (set(units) - proven) | unused) - once         # one compiled is: its C is what is handed on
-    return _reached({n for n in loose if scoped(units[n][0])}, ties, once, frozenset(made))
+    hot = _reached({n for n in loose - under if scoped(units[n][0])}, ties, once, frozenset(made) | set(twins))
+    out = {n: twins.get(n, []) for n in hot}
+    for twin in sorted(set(twins) & (loose | hot)):
+        out.setdefault(twin, twins[twin])
+        for name in _reached([twin], ties, once, frozenset(made)) - set(out) - proven:
+            out[name] = twins[twin]
+    return out
 
 
 def judged(reads):
@@ -94,13 +103,13 @@ def judged(reads):
     loops run, or that nothing proves they do not."""
     units, methods, made = _placed(reads)
     found = {}
-    for name in _hot(units, methods, made):
+    for name, twin in _hot(units, methods, made).items():
         path, unit = units[name]
         uses = [u for u in unit.uses if not (u[1][0] == '.' and methods.get(u[1][1:]))]         # a class's own of that name
         laid = [t for call in unit.calls for t in (call, call + '.__init__') if t in units and t != name]
         uses += [(unit.at, '%s laid anew' % t) for t in laid if units[t][1].once == NAMED_SO and units[t][1].uses]
         if uses and not TRACER.match(path):
-            found[name] = (path, uses, unit.twin)
+            found[name] = (path, uses, twin)
     return found
 
 

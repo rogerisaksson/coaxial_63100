@@ -110,6 +110,22 @@ ROUND = {
         'machine.law.x.A.__init__ laid anew'}
 
 
+#: A core asked first, numpy where it gives nothing; a twin by its docstring, and what it alone calls.
+SPARED = {'host/machine/way/w.py':
+          'import numpy as np\nfrom tools.cores import way\ndef gaps(p):\n    q = np.abs(p)\n    got = way.gaps(q)\n'
+          '    if got is not None:\n        return got\n    return np.sin(p)\n'
+          'def of(p):\n    """`of` in numpy, its twin."""\n    return under(p)\ndef under(p):\n    return np.cos(p)\n'}
+
+
+def _check_spared(report):
+    """Numpy past a core's answer is the way of a host without the C, and what a twin alone calls is its C's twin too."""
+    from tools.dev import hot_numpy
+    got = {n: ([what for _l, what in uses], twin) for n, (_p, uses, twin) in hot_numpy.judged(
+        {path: hot_numpy.read(path, text) for path, text in SPARED.items()}).items()}
+    report.check("a core's fallback is not the loop's, its way in is; a twin's own callee is a twin",
+                 got == {'machine.way.w.gaps': (['np.abs'], []), 'machine.way.w.under': (['np.cos'], [''])}, got)
+
+
 def _check_rounds(report):
     """No way found round the array rule stands: an alias, a star, a name imported, an array's method, a Python loop, a
     thing laid anew each pass, a folder not yet there, a tool's function a loop calls."""
@@ -295,6 +311,7 @@ def test_hooks_rules(report):
     _check_planted(report)
     _check_numpy(report)
     _check_rounds(report)
+    _check_spared(report)
     _check_known(report)
     _check_magic(report)
     _check_hidden(report)

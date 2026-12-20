@@ -16,6 +16,8 @@ HANDED = frozenset({'np', '_np', 'xp', 'cp'})
 WORKED = frozenset({'dot', 'sum', 'mean', 'max', 'min', 'std', 'var', 'prod', 'cumsum', 'cumprod', 'argmax', 'argmin',
                     'argsort', 'argpartition', 'ptp', 'clip', 'any', 'all', 'nonzero', 'searchsorted', 'trace'})
 LOOP, COMPREHENSIONS = 'a loop over indexed numbers', (ast.ListComp, ast.GeneratorExp, ast.SetComp, ast.DictComp)
+#: Where the cores' calls are.
+CORES = 'tools.cores.'
 #: What compiles a function it is given, by the module's name; what runs once, by a function's own.
 MAKERS = {'bodied': frozenset({'on_body', 'on_args', 'on_shapes'}), 'held': frozenset({'compiled', 'batched'})}
 ONCE = re.compile(r'^(__init__|main|_*(laid|lay|compiled?|compiles|glued)|_*re(laid|set|load)\w*|\w+_laid)$')
@@ -24,6 +26,8 @@ HANDS = frozenset({'asarray', 'ascontiguousarray', 'frombuffer', 'as_array', 'dt
                    'int8', 'int16', 'int32', 'int64', 'uint8', 'uint16', 'uint32', 'uint64'})
 #: A C file as a docstring names it - its function's twin, or its module's -, and how a function's name says it is one.
 NAMED, TWINNED = re.compile(r'\b(\w+)\.c\b'), re.compile(r'_(twin|py|fallback)(\.|$)')
+#: ... and how a function's docstring says it is one without the file: "`of` in numpy, its twin."
+SAID_TWIN = re.compile(r'\bin numpy\b[^.]*\btwin\b|\bnumpy\W+s? ?twin\b')
 DEFS = (ast.FunctionDef, ast.AsyncFunctionDef)
 #: A unit - a function, a method, a closure, a module's or a class's own level - as `read` lays it: where it begins,
 #: whether it runs once (KEPT: its level's or its cache's word; NAMED_SO: its name's alone), what it uses and calls.
@@ -83,6 +87,13 @@ def _inner(name, inner):
     """{the id of each function of `inner`: its name under the unit `name`}, a lambda's its place among them."""
     ordered = sorted(inner, key=lambda f: (f.lineno, f.col_offset))
     return {id(f): '%s.<%s>' % (name, f.name if isinstance(f, DEFS) else 'lambda %d' % k) for k, f in enumerate(ordered, 1)}
+
+
+def _twin(name, docs):
+    """The C files the function `name` is the twin of by the docstrings over it, its own the last; '' any C's, where it
+    says twin and names none."""
+    told = TWINNED.search(name) or SAID_TWIN.search(' '.join(docs[-1].split()))
+    return sorted({c for d in docs for c in NAMED.findall(d)}) or [''] * bool(told)
 
 
 def _imports(nodes):
@@ -183,6 +194,15 @@ class Reader:
         unbound = len(chain) == 1 and chain[0] not in env and not hasattr(builtins, chain[0])
         return chain[0] if self.starred and unbound else ''
 
+    def _spared(self, body):
+        """The line of a function's `body` past which it runs only where a core gave it nothing: `got = way.gaps(..)`,
+        `if got is not None: return got`, what follows its numpy for a host without the C."""
+        cores = {n.targets[0].id for n in body if isinstance(n, ast.Assign) and isinstance(n.targets[0], ast.Name)
+                 and isinstance(n.value, ast.Call)
+                 and self.bound.get(_chain(n.value.func)[0], '').startswith(CORES)}
+        return next((n.lineno for n in body if isinstance(n, ast.If) and isinstance(n.body[-1], ast.Return)
+                     and any(isinstance(t, ast.Name) and t.id in cores for t in ast.walk(n.test))), 0)
+
     def _uses(self, nodes, owner, env):
         """[(line, what)] of the array work among `nodes`."""
         uses = []
@@ -229,7 +249,8 @@ class Reader:
         for node in [n for n in nodes if isinstance(n, ast.Assign)]:
             self.bound.update({t.id: m for t, m in zip(_names(node.targets[0]), self._lent(node.value)) if m})
         uses, given = self._uses(nodes, owner, env), self._compiled(nodes, named, owner, env)
-        twin = sorted({c for d in docs for c in NAMED.findall(d)}) or [''] * bool(TWINNED.search(name))     # '': any C's
+        spared = self._spared(body)
+        uses, twin = [use for use in uses if not spared or use[0] < spared], _twin(name, docs)
         self.units.append(Unit(name, at, bool(owner) and name.count('.') == 1 and '<' not in name, once, twin, uses,
                                *self._ties(nodes, given, owner, env)))
         for f in inner:
