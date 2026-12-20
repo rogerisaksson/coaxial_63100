@@ -22,6 +22,8 @@ INSERTS = {'M2': (3.2, 4.0, 3.0, 6.4), 'M3': (4.0, 5.7, 4.0, 7.2)}
 #: depth it bites (the insert's) and the boss's width, mm; known(form: a thread formed in a plastic boss: the pilot
 #: 0.8 of the thread, the boss twice the thread wide).
 TAPPED = {'M2': (1.6, 4.0, 4.0, 4.0), 'M3': (2.4, 5.7, 5.7, 6.0)}
+#: How far a screw no boss stands under is moved along its panel at a time, mm (to half its insert's boss wide).
+SLIDE_MM = 0.5
 #: How far a boss is sunk into the frame for the print to fuse it, how far its root flares out (at 45 deg), and the
 #: floor left under the insert's bore, mm.
 SUNK_MM, FLARE_MM, FLOOR_MM = 1.0, 1.2, 1.0
@@ -233,19 +235,42 @@ def _stood(sc, axis, depth, stack, spec):
     return None if made is None else (*made[:4], 'tapped')
 
 
+def _anchored(sc, at, way, spec, seat):
+    """(a boss under the screw at `at` (_stood's), how far the screw was moved for it, mm, or None where it stays)
+    of the screw `seat` (_seated's: its panel, ring, underside and stack) tells. Where none stands under the screw
+    where it is, it is moved along its own panel SLIDE_MM at a time, up to half its insert's boss wide, every way
+    about its axis (_ring's), and stood where the boss is shortest at the least move; (None, None) where none."""
+    owner, ring, top, stack = seat
+    made = _stood(sc, (at, ring, way), (top, at - way * _OUT_MM + way * top), stack, spec)
+    if made is not None:
+        return made, None
+    for reach in np.arange(SLIDE_MM, 0.5 * INSERTS[spec][3] + 1e-9, SLIDE_MM):
+        best = None
+        for there in _ring(at, -way, 2.0 * reach) + way * _OUT_MM:
+            here, ring, top, stack = _seated(sc, there, way, INSERTS[spec])
+            tried = None if here != owner or top is None else _stood(sc, (there, ring, way), (top, there - way * _OUT_MM + way * top), stack, spec)
+            tall: Any = None if tried is None else tried[3]
+            if tall is not None and (best is None or float(tall) < best[0]):
+                best = (float(tall), tried, there - at)
+        if best is not None:
+            return best[1], best[2]
+    return None, None
+
+
 def laid(panels, spots, groups):
     """({frame panel: [(tri, colour)] of the bosses stood on it, m}, the bosses' CAD solids mm, {'stood': bosses
     stood, 'posts': those of them on the screw's own axis, 'struts': those on a strut, 'short': those on a strut
     whose sleeve takes the short insert, 'tapped': those whose screw is cut into the print (TAPPED), 'tall_mm': the bosses' lengths (least, median, most), 'on': {base: bosses
     on it}, 'left': {screw index: {'panel': its shell panel, 'why': why no boss stands under it}}, 'spots': the
     screws' spots told apart, 'elsewhere': {panel: the screws seated in a panel that is no shell of the head, which
-    get none here}}) of the screws `spots` ((point m, way out, size)) that sit in the head's shell of `panels`
+    get none here}, 'moved': {screw index: how far the screw was moved along its panel to where its boss stands, mm
+    (x, y, z)}}) of the screws `spots` ((point m, way out, size)) that sit in the head's shell of `panels`
     (`groups` as face_rebuilt.sorted_panels; a spot told twice counts once): each is seated (_seated), given a post
     on its own axis where one stands free (_post), else a sleeve on a strut (_strut), for an insert, else for the
-    screw cut into the print (_stood)."""
+    screw cut into the print (_stood); a screw none stands under where it is moved along its panel (_anchored)."""
     sc = _scene(panels, groups)
     grown, solids, left, on, tall_all, kinds = {}, [], {}, {}, [], {'posts': 0, 'struts': 0, 'short': 0, 'tapped': 0}
-    done, other = np.zeros((0, 3)), {}
+    done, other, moved = np.zeros((0, 3)), {}, {}
     for k, (point, out, spec) in enumerate(spots):
         at, way, size = np.asarray(point, float) * 1e3, -np.asarray(out, float) / np.linalg.norm(out), INSERTS[spec]
         if len(done) and float(np.linalg.norm(done - at, axis=1).min()) < 0.5 * size[0]:
@@ -258,11 +283,13 @@ def laid(panels, spots, groups):
         if top is None:
             left[k] = {'panel': owner, 'why': 'no underside of the shell found about the screw'}
             continue
-        top_at = at - way * _OUT_MM + way * top
-        made = _stood(sc, (at, ring, way), (top, top_at), stack, spec)
+        made, slid = _anchored(sc, at, way, spec, (owner, ring, top, stack))
         if made is None:
-            left[k] = {'panel': owner, 'why': 'no spot of the frame within %.0f mm that a post or a strut reaches free' % SEARCH_MM}
+            left[k] = {'panel': owner, 'why': 'no spot of the frame within %.0f mm that a post or a strut reaches free, the screw '
+                       'moved up to %.1f mm along its panel' % (SEARCH_MM, 0.5 * size[3])}
             continue
+        if slid is not None:
+            moved[k] = [float(q) for q in slid]                  # the very move the boss was stood for
         body, tris, stand, tall, kind = made
         grown.setdefault(stand, []).extend(tris)
         solids.append(body)
@@ -270,5 +297,5 @@ def laid(panels, spots, groups):
         kinds[kind] += 1
         tall_all.append(tall)
     told = {'stood': len(solids), **kinds, 'tall_mm': [round(float(q), 1) for q in np.percentile(tall_all, SPREAD)] if tall_all else [],
-            'on': on, 'left': left, 'spots': len(done), 'elsewhere': other}
+            'on': on, 'left': left, 'spots': len(done), 'elsewhere': other, 'moved': moved}
     return grown, solids, told
