@@ -160,13 +160,15 @@ def _check_numpy(report):
     law, way = NUMPY['host/machine/law/x.py'], NUMPY['host/machine/way/y.py']
     more = read(dict(NUMPY, **{'host/machine/way/y.py': way.replace('np.abs(g)', 'np.abs(np.sign(g))')}))
     moved = read(dict(NUMPY, **{'host/machine/way/y.py': way.replace('np.abs(g)', 'g'),
-                                'host/machine/law/x.py': law.replace('np.asarray(g)', 'np.hypot(g, g)')}))
+                                'host/machine/law/x.py': law.replace('np.asarray(g)', 'np.abs(np.asarray(g))')}))
+    paid = read(dict(NUMPY, **{'host/machine/way/y.py': way.replace('np.abs(g)', 'g'),
+                               'host/machine/law/x.py': law.replace('np.asarray(g)', 'np.hypot(g, g)')}))
     twin = read(dict(NUMPY, **{'host/machine/way/y.py': way.replace('g @ g', 'g @ g @ g')}))
     said = read(dict(NUMPY, **{'host/machine/way/y.py': '"""near is wbc_near.c\'s twin."""\n' + way}))
     got = [[(h['rule'], h['path'][-4:], h['line']) for h in hot_numpy.grown(now, [was], c)] for now, c in (
-        (more, []), (moved, []), (twin, []), (twin, ['wbc/src/wbc_far_rows.c']), (was, []), (said, []))]
-    report.check('a commit that adds one stops; one moved, one swapped and one named a twin since pass; a twin grows '
-                 'with its C alone', got == [[('HOT_NUMPY', 'y.py', 3)], [], [('HOT_TWIN', 'y.py', 6)], [], [], []], got)
+        (more, []), (moved, []), (paid, []), (twin, []), (twin, ['wbc/src/wbc_far_rows.c']), (was, []), (said, []))]
+    report.check('a commit that adds one stops, another taken out elsewhere or not; one moved and one named a twin since pass; a twin grows '
+                 'with its C alone', got == [[('HOT_NUMPY', 'y.py', 3)], [], [('HOT_NUMPY', 'x.py', 18)], [('HOT_TWIN', 'y.py', 6)], [], [], []], got)
     texts = {}
     for path in hot_static.listed(('host/machine/', 'host/tools/cores/'), ('.py',)):
         with open(os.path.join(HOST, path[5:]), encoding='utf-8') as f:

@@ -124,6 +124,10 @@ def _reached(starts, ties, apart, ends=frozenset()):
     return seen
 
 
+#: A unit that stands nowhere: no path, no uses, no C it is the twin of.
+NONE: tuple[str, list, list] = ('', [], [])
+
+
 def _new(uses, before):
     """The `uses` [(line, what)] of a unit past those it had `before`."""
     had = collections.Counter(what for _line, what in before)
@@ -135,17 +139,23 @@ def _new(uses, before):
 
 
 def _grown(rule, trees, c_files):
-    """`grown`'s hits of one rule on one side: `trees` the units of it, now and before."""
+    """`grown`'s hits of one rule on one side: `trees` the units of it, now and before. What a unit holds past its own
+    before is paid by the same use gone from another, moved there: counted by number alone, a loop new in one
+    package was paid by any taken out of the next."""
+    now, *before = trees
+    gone = collections.Counter(what for name, (_path, uses, _twin) in before[0].items()
+                               if len(uses) > len(now.get(name, NONE)[1]) for _line, what in _new(uses, now.get(name, NONE)[1]))
     hits = []
-    sizes = [{n: len(row[1]) for n, row in tree.items()} for tree in trees]
-    for name in sorted(blobs.grown(sizes[0], sizes[1:])):
-        path, uses, twin = trees[0][name]
+    for name, (path, uses, twin) in sorted(now.items()):
+        if len(uses) <= max(len(tree.get(name, NONE)[1]) for tree in before):
+            continue
         if rule == 'HOT_TWIN' and any(os.path.basename(c).startswith(tuple(twin)) for c in c_files):
             continue
         why = ("a C's twin, %s not in the commit" % (' or '.join(t + '.c' for t in twin if t) or 'its C')
                if rule == 'HOT_TWIN' else 'the interpreter runs it in a loop')
-        hits += [{'rule': rule, 'path': path, 'line': line, 'detail': '%s in %s: %s' % (what, name, why)}
-                 for line, what in _new(uses, trees[1].get(name, ('', []))[1])]
+        for line, what in _new(uses, before[0].get(name, NONE)[1]):
+            gone[what] -= 1
+            hits += [{'rule': rule, 'path': path, 'line': line, 'detail': '%s in %s: %s' % (what, name, why)}] * (gone[what] < 0)
     return hits
 
 

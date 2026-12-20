@@ -82,6 +82,28 @@ def _check_what_two_sides_made_is_judged(report):
                  (got, told.getvalue()[-200:]))
 
 
+#: A page that reads a name through the module that imported it, one that shadows the module's, one that sets its own.
+NAMES = {'host/machine/body/shape.py': 'ROBOT = 1\n',
+         'host/machine/process/told.py': 'from ..body import shape\ndef lay():\n    return shape.ROBOT\n',
+         'host/terminal/views/page.py': 'from machine.process import told\ndef rows():\n    return told.shape.ROBOT, told.lay()\n'
+                                        'def apart(told):\n    return told.anything\n',
+         'host/tests/test_page.py': 'from machine.process import told\ntold.lay = told.mine = None\nprint(told.mine)\n'}
+
+
+def _check_a_name_gone_is_told_where_it_is_read(report):
+    """A function moved took its import along, and a page that read the name through the module it left broke on CI
+    alone (`tools.dev.module_names`): told at the commit that takes it away, in the file that did not change."""
+    from tools.dev import module_names
+
+    def gone(texts):
+        return module_names.gone({path: module_names.read(path, text) for path, text in texts.items()})
+    had, now = gone(NAMES), gone(dict(NAMES, **{'host/machine/process/told.py': 'def lay():\n    return 1\n'}))
+    report.check('a name taken out of a module is told in each file that reads it there, a shadow and one set never',
+                 had == [] and [(h['path'], h['line'], h['detail'].split()[0]) for h in module_names.grown(now, [had])]
+                 == [('host/terminal/views/page.py', 3, 'machine.process.told.shape')] and module_names.grown(now, [now]) == [],
+                 (had, now))
+
+
 def _check_rules_read_a_copy_with_no_repository(report):
     """The rules' file lists walk a copy of the tree git tracks none of (`hot_static.listed`): in the sanitizers'
     runner, a copy, the hot loop's check read no text and failed as if the tree broke its rules."""
@@ -103,6 +125,7 @@ def test_round6_audit_glue_bounds(report):
     from tools.cores import quick
     _check_incoming_code_is_judged(report)
     _check_what_two_sides_made_is_judged(report)
+    _check_a_name_gone_is_told_where_it_is_read(report)
     _check_rules_read_a_copy_with_no_repository(report)
     q = quick.module()
     if q is None:

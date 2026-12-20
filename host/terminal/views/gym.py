@@ -18,6 +18,7 @@ from rich.text import Text
 
 from coaxial.draw import gauges
 from coaxial.graphics import balloons, gynoid
+from machine.body import mechatronics
 from machine.way import errand
 from machine.eyes import sight
 from machine.process import sprung
@@ -398,7 +399,7 @@ def boxes(now, tour=None):
     each digit says (the keys' bar and help say the rest, `humanoid_keys`)."""
     if not now:
         return []
-    says = now.get('says') or (sprung.mechatronics.ROBOT,)
+    says = now.get('says') or (mechatronics.ROBOT,)
     gym_name, entries = says[0], says[1:]
     scen = str(now.get('scenario') or 'flat')
     say_rows = [

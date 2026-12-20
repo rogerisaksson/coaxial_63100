@@ -9,7 +9,9 @@ tools/dev/pre_commit.py runs them; tools/dev/incoming.py holds what a pull bring
 import ast
 import os
 
-from tools.dev import hang_static, hot_numpy, hot_static, leak_static, magic_static, measured, named, token_budget
+from tools.dev import (
+    hang_static, hot_numpy, hot_static, leak_static, magic_static, measured, module_names, named, token_budget,
+)
 from tools.dev.host_map import brief
 
 #: How to take a file of each kind under the budget.
@@ -115,7 +117,9 @@ TREES = (
                                "build says it, else a constant named at the module's top, its unit and reason in a comment "
                                '(docs/CONSTANTS.md, tools/dev/magic_static.py)'),
     (measured.staged_hits, 'a function past an aerospace limit - split it, or say at its line what the split cost, timed '
-                           '(docs/MISRA.md, tools/dev/measured.py)'))
+                           '(docs/MISRA.md, tools/dev/measured.py)'),
+    (module_names.staged_hits, 'a name read of a module that no longer holds it - read it where it lives now '
+                               '(tools/dev/module_names.py)'))
 
 
 def texts(items, rules=TEXTS):
