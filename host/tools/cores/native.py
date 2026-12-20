@@ -286,6 +286,12 @@ class Limb:
             self._run_to(self._forgiven()[0])
             return self.boards[0].seconds()
 
+    def trailing(self):
+        """How far the boards' clock stands behind the wall's this moment, s, as the pace left it: none run on."""
+        with self.lock:
+            self._ensure_open()
+            return time.monotonic() - self._start - self._us / 1e6
+
     def load(self):
         """Wall s a board s since last measured, at least 1: the transport's time scale, as
         Renode's load is emulator://'s. A host too slow for the boards' haste stretches a reply's

@@ -40,6 +40,9 @@ LEG_K = 2.0
 STO_SETTLE_S = 0.05
 #: The alternate's least periods, and how many writes and asks of the host's they outlast.
 ALTERNATE_PERIODS, ALTERNATE_ASKS = 500, 4
+#: How often the pace's trail is read in the clock's window, s, and the share of those reads within TRAIL_S: a
+#: core withheld a while (165 ms on GitHub's three-core Mac) spoils a read or two, a pace stopped or slower all.
+PACE_READ_S, PACED_SHARE = 0.01, 0.9
 NODES = ('driver_u', 'driver_v', 'driver_w', 'phase_u', 'phase_v', 'phase_w', 'mcu',
          'regulators', 'afe', 'board', 'hotswap', 'patch_u', 'patch_v', 'patch_w',
          'patch_left', 'patch_bottom', 'patch_right', 'winding', 'stator', 'rotor')
@@ -100,11 +103,17 @@ def test_the_clock_keeps_the_wall(report, rig):
     serial = rig.board.transport.serial
     # each read within its own span: one waits on the lock while the pace runs a burst
     a0, v0, w0 = time.monotonic(), serial.virtual_seconds(), time.monotonic()
-    time.sleep(WINDOW_S)
+    limb, trail = native.limb_for(native.NATIVE_URL), []
+    while time.monotonic() < w0 + WINDOW_S:    # a read runs the boards on to the wall: the pace's own trail apart
+        trail.append(limb.trailing())
+        time.sleep(PACE_READ_S)
     a1, v1, w1 = time.monotonic(), serial.virtual_seconds(), time.monotonic()
     report.check('the board\'s clock keeps the wall\'s, within TRAIL_S',
                  a1 - w0 - native.TRAIL_S <= v1 - v0 <= w1 - a0 + native.TRAIL_S,
                  '%.4f virtual s in %.4f to %.4f wall s' % (v1 - v0, a1 - w0, w1 - a0))
+    held = sum(t <= native.TRAIL_S for t in trail)
+    report.check('and the pace holds it there between reads: 9 in 10 within TRAIL_S',
+                 held >= PACED_SHARE * len(trail), '%d of %d, the most %.3f s' % (held, len(trail), max(trail)))
 
 
 def test_the_demo_motor_turns_in_real_time(report, rig):
