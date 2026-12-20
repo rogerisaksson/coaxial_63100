@@ -104,8 +104,9 @@ def _named(items):
                   ['%s:%d %s' % row for row in opens] + ['%s:%d "%s"' % row for row in said])
 
 
-#: The rules on the staged texts, in the order they are told.
-TEXTS = (_briefs, _english, budget, _waits, _hot, _leaks, _named)
+#: The rules on how a text is written and how long it is; they and the rest on the staged texts, in the order told.
+SAID = (_briefs, _english, budget, _named)
+TEXTS = (*SAID, _waits, _hot, _leaks)
 #: The rules on what the index adds to its commit, each with what to do where one bites.
 TREES = (
     (hot_numpy.staged_hits, 'array work the interpreter runs in a loop - write it in its C core, or have it compiled by '
@@ -117,9 +118,9 @@ TREES = (
                            '(docs/MISRA.md, tools/dev/measured.py)'))
 
 
-def texts(items):
-    """1 where a rule bites on `items`, (path, tokens, text) each: every rule told."""
-    return max([rule(items) for rule in TEXTS])
+def texts(items, rules=TEXTS):
+    """1 where one of `rules` bites on `items`, (path, tokens, text) each: every rule told."""
+    return max([rule(items) for rule in rules])
 
 
 def asked(pool):

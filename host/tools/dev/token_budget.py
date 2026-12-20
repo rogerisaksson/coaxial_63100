@@ -78,6 +78,12 @@ SKIP = ('core', 'drivers', 'build', '.git', '.venv', 'node_modules', '__pycache_
         'notebook_examples', 'cmake', 'electronic_simulations')
 
 
+def read(path, text):
+    """Whether the budget holds for `path` of `text`: a kind it reads, in no folder it skips, by no tool written."""
+    return (path.endswith(EXTENSIONS) and not any(part.lower() in SKIP for part in path.split('/')[:-1])
+            and GENERATED not in text.split('\n', 1)[0])
+
+
 def tokens(path):
     """A file's size in tokens, four characters each."""
     with open(path, encoding='utf-8', errors='replace') as f:

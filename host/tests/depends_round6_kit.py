@@ -66,6 +66,22 @@ def _check_incoming_code_is_judged(report):
                  and incoming.changed('HEAD', 'HEAD') == [] and incoming.changed('no-such-commit', 'HEAD') == [], rules)
 
 
+def _check_what_two_sides_made_is_judged(report):
+    """Two sides each within the token budget made one past it, no conflict told, and CI's every job was the first
+    to say so: what is pushed is held to the budget and the briefs too (`tools.dev.commit_rules.SAID`)."""
+    import contextlib
+    import io
+    from tools.dev import commit_rules, token_budget
+    text, told = '"""A file of a line."""\n', io.StringIO()
+    with contextlib.redirect_stdout(told):
+        got = [commit_rules.texts([('host/tools/dev/x.py', size, said)], commit_rules.SAID)
+               for size, said in ((1.0, text), (token_budget.BUDGET + 1.0, text), (1.0, '"""%s."""\n' % ('so ' * 60)))]
+    report.check('a file past the budget and a brief past its line are told of what a push brings',
+                 got == [0, 1, 1] and [token_budget.read(p, text) for p in (
+                     'docs/a.md', 'host/a.py', 'drivers/a.c', 'host/a.bin')] == [True, True, False, False],
+                 (got, told.getvalue()[-200:]))
+
+
 def _check_rules_read_a_copy_with_no_repository(report):
     """The rules' file lists walk a copy of the tree git tracks none of (`hot_static.listed`): in the sanitizers'
     runner, a copy, the hot loop's check read no text and failed as if the tree broke its rules."""
@@ -86,6 +102,7 @@ def test_round6_audit_glue_bounds(report):
     """The glue's C (tools.cores.quick's extension) holds its tables' indices and its answers' exceptions."""
     from tools.cores import quick
     _check_incoming_code_is_judged(report)
+    _check_what_two_sides_made_is_judged(report)
     _check_rules_read_a_copy_with_no_repository(report)
     q = quick.module()
     if q is None:

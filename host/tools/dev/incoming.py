@@ -6,7 +6,8 @@
     python -X utf8 -m tools.dev.incoming checkout   # a commit checked out (post-checkout): no code came in, nothing
 
 A commit of one's own is stopped by the pre-commit on a wait with no end or a fork (tools/dev/hang_static.py), on a
-broken hot-loop rule (tools/dev/hot_static.py), on numpy the interpreter runs in a loop (tools/dev/hot_numpy.py),
+broken hot-loop rule (tools/dev/hot_static.py), on a file past what a model reads whole or a brief past its line
+(tools/dev/commit_rules.py: two sides each within the budget made one past it, and CI's every job told it), on numpy the interpreter runs in a loop (tools/dev/hot_numpy.py),
 on a value no definition states (tools/dev/magic_static.py), on a function past an aerospace limit
 (tools/dev/measured.py) and on a leak (tools/dev/leak_static.py). Code written elsewhere
 reaches a tree unseen by that hook - a pull's, a rebase's upstream. So each Python and C file such a step changed is
@@ -21,18 +22,18 @@ import sys
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 
 from tools import REPO
-from tools.dev import hang_static, hot_numpy, hot_static, leak_static, magic_static, measured
+from tools.dev import commit_rules, hang_static, hot_numpy, hot_static, leak_static, magic_static, measured, token_budget
 
 #: The texts the rules read; the faults told at most, the rest counted.
 READ, TOLD = ('.py', '.c', '.h'), 30
 
 
-def changed(a='ORIG_HEAD', b='HEAD'):
-    """The Python and C paths that differ from commit `a` to commit `b` and stand at `b`: what the step from one to
+def changed(a='ORIG_HEAD', b='HEAD', ends=READ):
+    """The paths of `ends` - Python's and C's - that differ from commit `a` to commit `b` and stand at `b`: what the step from one to
     the other brought in. [] where either is no commit - a tree that never pulled."""
     done = subprocess.run(['git', 'diff', '--name-only', '--diff-filter=ACMR', a, b], cwd=REPO, capture_output=True,
                           text=True, encoding='utf-8', errors='replace')
-    return [] if done.returncode else [p for p in done.stdout.splitlines() if p.endswith(READ)]
+    return [] if done.returncode else [p for p in done.stdout.splitlines() if p.endswith(ends)]
 
 
 def judged(items):
@@ -43,16 +44,26 @@ def judged(items):
         leak_static.staged_hits(items))[0]
 
 
-def hits(paths):
-    """Every fault of the tree's `paths` as they stand: the text rules', and a core's vectorised loop lost where
-    this host builds them (a source that does not build is told as one)."""
-    items = []
+def _read(paths):
+    """(path, text) of each of `paths` that stands in the tree."""
     for path in paths:
         try:
             with open(os.path.join(REPO, path), encoding='utf-8', errors='replace') as handle:
-                items.append((path, handle.read()))
+                yield path, handle.read()
         except OSError:
             continue
+
+
+def said(paths):
+    """1 where one of `paths` is written as the pre-commit lets none be, or is past the token budget: told."""
+    return commit_rules.texts([(path, len(text) / 4.0, text) for path, text in _read(paths)
+                               if token_budget.read(path, text)], commit_rules.SAID)
+
+
+def hits(paths):
+    """Every fault of the tree's `paths` as they stand: the text rules', and a core's vectorised loop lost where
+    this host builds them (a source that does not build is told as one)."""
+    items = list(_read(paths))
     found = judged(items)
     try:
         found += hot_static.simd([path for path, _text in items])
@@ -65,9 +76,9 @@ def main(argv=None):
     args = list(sys.argv[1:] if argv is None else argv)
     if args[:1] == ['checkout']:
         return 0
-    ends = args[:2] if len(args) >= 2 else ['ORIG_HEAD', 'HEAD']
-    paths = changed(*ends)
-    found = hits(paths) + (hot_numpy.between(*ends) + magic_static.between(*ends) + measured.between(*ends)
+    had, has = args[:2] if len(args) >= 2 else ('ORIG_HEAD', 'HEAD')
+    paths, worded = changed(had, has), said(changed(had, has, token_budget.EXTENSIONS))
+    found = hits(paths) + (hot_numpy.between(had, has) + magic_static.between(had, has) + measured.between(had, has)
                            if paths else [])
     for hit in found[:TOLD]:
         print('  [%s] %s:%d %s' % (hit['rule'], hit['path'], hit['line'], hit['detail']))
@@ -79,7 +90,7 @@ def main(argv=None):
               % (len(found), '' if len(found) == 1 else 's', len(paths)))
     elif paths:
         print("incoming: the %d files brought in stand under the pre-commit's rules" % len(paths))
-    return 1 if found else 0
+    return 1 if found or worded else 0
 
 
 if __name__ == '__main__':
