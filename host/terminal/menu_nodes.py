@@ -20,6 +20,8 @@ METER_FULL: str = '\u28ff'
 METER_ONE: str = '\u28c0'
 IDLE_GLYPH: str = '-'
 RULE_GLYPH: str = '\u2500'
+#: The node matrix's and the header's widest, cells; the matrix's column of labels, cells.
+MATRIX_MOST, LABEL_W = 96, 11
 
 #: Pages that need no MCU board at all.
 NO_BOARD_PAGES: frozenset[str] = frozenset(('', 'atlas', 'quit'))
@@ -229,7 +231,7 @@ def _status_tag(plan: Plan) -> tuple[str, str]:
 def allocation_lines(plan: Plan, width: int, headline: str = '') -> list[Text]:
     """Three-line host capacity and selected-page unified Braille node matrix for the topology panel."""
     room = max(24, int(width))
-    box_w = min(room, 96)
+    box_w = min(room, MATRIX_MOST)
 
     # Line 1: centred hairline separator with unified Braille runtime colour key.
     key_parts: list[tuple[str, str]] = [
@@ -249,7 +251,7 @@ def allocation_lines(plan: Plan, width: int, headline: str = '') -> list[Text]:
         hdr.append(RULE_GLYPH * tail, style='frame.hud')
 
     # Label column + right status column leave `bar_room` cells for the aligned Braille meters.
-    lbl_w = 11
+    lbl_w = LABEL_W
     status_txt, status_sty = _status_tag(plan)
     if plan.mode == 'EMU':
         cap_tag = 'EMU CAP' if plan.has_renode else 'NO RENODE'
@@ -330,7 +332,7 @@ def _tier_chip(plan: Plan) -> list[tuple[str, str]]:
 def header_lines(plan: Plan, width: int, headline: str = '') -> list[Text]:
     """Unified two-row telemetry bar and hairline matching the front page's masthead chips and palette."""
     room = max(24, int(width))
-    box_w = min(room, 96)
+    box_w = min(room, MATRIX_MOST)
     short = (headline or plan.name or 'PAGE').split()[0][:10].upper()
     pbar = (Text(IDLE_GLYPH, style='label') if plan.total == 0
             else meter_runs([('node.emu', plan.emu), ('node.nat', plan.nat), ('node.sim', plan.sim)], gap=True))

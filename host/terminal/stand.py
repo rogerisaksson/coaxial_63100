@@ -16,6 +16,9 @@ from terminal.ui import glitch
 #: about the other two axes riding on top - all three turn, none of them
 #: fast enough to read as spinning.
 TURN_DPS = 30.0
+#: The sways about the board's x and y: how far their rates reach beside the turn's 1.0, how fast each goes to and fro,
+#: rad/s, and how far into its stroke y's opens, rad.
+SWAY_X, SWAY_Y, SWAY_X_RADPS, SWAY_Y_RADPS, SWAY_Y_AT = 0.35, 0.25, 0.5, 0.83, 1.3
 
 
 #: The turntable's zoom: it opens at SWELL_FROM, fills to SWELL_LO over
@@ -78,8 +81,8 @@ def idle(view, now, dt):
     else:
         _breathe(view, dt)
     wobble = view['spun'] = view['spun'] + dt
-    turn(view, (0.35 * math.sin(wobble * 0.5),
-                0.25 * math.sin(wobble * 0.83 + 1.3), 1.0),
+    turn(view, (SWAY_X * math.sin(wobble * SWAY_X_RADPS),
+                SWAY_Y * math.sin(wobble * SWAY_Y_RADPS + SWAY_Y_AT), 1.0),
          TURN_DPS * dt)
 
 
@@ -102,6 +105,8 @@ def grab(view, keys, moved, now):
 #: the next over TORN_S (`terminal.ui.glitch`) - where a card lights them: on the CPU a frame
 #: of the robot took 280 ms, on the card 6.
 BOARD_S, ROBOT_S, QUAD_S, TORN_S = 14.0, 9.0, 9.0, 0.5
+#: How often the snow and the slides of a tear are thrown anew, Hz.
+TORN_HZ = 30
 
 #: The quad on the stand: its lean, degrees, round once in LEAN_S; its roll, begun ROLL_AT s
 #: into its act and made in ROLL_S.
@@ -141,7 +146,7 @@ def turntable(view, width=52, height=18):
         old, new, k = ((acts[act - 1][1], draws, 0.5 + into / TORN_S) if into < half else
                        (draws, acts[(act + 1) % len(acts)][1], (into - seconds + half) / TORN_S))
         return '\n'.join(glitch.torn(old(view, width, height).split('\n'),
-                                     new(view, width, height).split('\n'), k, int(elapsed * 30)))
+                                     new(view, width, height).split('\n'), k, int(elapsed * TORN_HZ)))
     finally:
         TLS.refs = None
 
@@ -198,6 +203,13 @@ STAGE: dict = {'ready': False}
 LOCK = threading.RLock()
 
 
+#: How long the board is left alone on the stand before the robot and the quad are warmed, s: short of BOARD_S, so a page
+#: picked from the menu opens at once.
+ALONE_S = 10.0
+#: The compiles under way are waited for, so many looks COMPILES_POLL_S s apart, SMOKE_POLL_S where none can stop the stand.
+COMPILES_LOOKS, COMPILES_POLL_S, SMOKE_POLL_S = 60, 0.5, 0.05
+
+
 def _stopped():
     with LOCK:
         ev = STAGE.get('stop')
@@ -244,20 +256,19 @@ def warm(stop=None):
                 crew = None
             if stale_c is not None:
                 stale_c.close()
-        # Board stays on screen for BOARD_S (14 s); wait 10 s before heavy robot/quad mesh warmup so menu picks stay instant.
-        if _wait_stop(10.0):
+        if _wait_stop(ALONE_S):
             return
         from terminal import compiling
-        for _ in range(60):
+        for _ in range(COMPILES_LOOKS):
             if not compiling.STATE:
                 break
             with LOCK:
                 has_ev = STAGE.get('stop') is not None
             if has_ev:
-                if _wait_stop(0.5):
+                if _wait_stop(COMPILES_POLL_S):
                     return
             else:
-                time.sleep(0.05)
+                time.sleep(SMOKE_POLL_S)
         from coaxial.graphics import card, gpu, head_coax
         if not head_coax.robot_meshes_current():
             return

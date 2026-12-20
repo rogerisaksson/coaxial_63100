@@ -50,6 +50,19 @@ _ATLAS_NODES: tuple[tuple[float, float, float, int], ...] = (
 )
 
 
+#: The board's face tilted to the viewer, deg: its circle and its upright parts both read.
+BOARD_TILT_DEG = 34.0
+#: The atlas tree seen from this far above, deg; its size, a share of the picture's shorter side; the viewer's distance
+#: to its middle and the nearest a node is taken to stand, in the tree's own lengths.
+ATLAS_PITCH_DEG, ATLAS_FILL, ATLAS_EYE, ATLAS_NEAREST = 18.0, 0.38, 3.2, 1.2
+#: The robot's reach with this margin round it.
+ROBOT_MARGIN = 1.12
+#: A craft's rotors as drawn: a propeller's speed and a flapping wing's, rad/s; its motor's can and its board, C.
+ROTOR_RADPS, WING_RADPS, MOTOR_C, DRIVE_C = 50.0, 8.0, 48.0, 40.0
+#: The ornithopter's wings' middle and how far about it they beat, rad, two beats a turn of the table.
+FLAP_MIDDLE, FLAP_SWAY = 0.25, 0.30
+
+
 def kind_of(page_name: str, total: int) -> str:
     """3D model key for `page_name` and node count `total`."""
     if page_name == 'humanoid':
@@ -85,8 +98,7 @@ def _normalize_ansi(raw_lines: Sequence[str], width: int, height: int) -> tuple[
 
 def _board_quat(yaw_deg: float) -> tuple[float, float, float, float]:
     """Quaternion tilting the Coaxial 63100 PCB toward the viewer while turning by `yaw_deg`."""
-    # Tilt ~34 deg about X so the circular PCB face and vertical parts both read cleanly.
-    hx = math.radians(34.0) * 0.5
+    hx = math.radians(BOARD_TILT_DEG) * 0.5
     hz = math.radians(yaw_deg) * 0.5
     sx, cx = math.sin(hx), math.cos(hx)
     sz, cz = math.sin(hz), math.cos(hz)
@@ -98,8 +110,8 @@ def _render_atlas(width: int, height: int, yaw_deg: float) -> tuple[Text, ...]:
     """Lightweight 3D-projected rotating Braille tree matching SYSTEM ATLAS."""
     pw, ph = max(2, width * 2), max(4, height * 4)
     cy, sy = math.cos(math.radians(yaw_deg)), math.sin(math.radians(yaw_deg))
-    cp, sp = math.cos(math.radians(18.0)), math.sin(math.radians(18.0))
-    scale = min(pw * 0.38, ph * 0.38)
+    cp, sp = math.cos(math.radians(ATLAS_PITCH_DEG)), math.sin(math.radians(ATLAS_PITCH_DEG))
+    scale = min(pw * ATLAS_FILL, ph * ATLAS_FILL)
     ox, oy = pw * 0.5, ph * 0.5
 
     pts: list[tuple[int, int]] = []
@@ -108,7 +120,7 @@ def _render_atlas(width: int, height: int, yaw_deg: float) -> tuple[Text, ...]:
         rz = x * sy + z * cy
         ry = y * cp - rz * sp
         rz2 = y * sp + rz * cp
-        persp = 3.2 / max(1.2, 3.2 - rz2)
+        persp = ATLAS_EYE / max(ATLAS_NEAREST, ATLAS_EYE - rz2)
         px = int(round(ox + rx * persp * scale))
         py = int(round(oy - ry * persp * scale))
         pts.append((px, py))
@@ -179,7 +191,7 @@ def _render_humanoid(width: int, height: int, yaw_deg: float) -> tuple[Text, ...
 
     pos_c, nrm, mat, uv, reach = _robot_posed()
     m = shapes.view(yaw_deg, 8.0)
-    fine = engine.fine(engine.camera(width, height, reach * 1.12, distance=3.0, zoom=0.88))
+    fine = engine.fine(engine.camera(width, height, reach * ROBOT_MARGIN, distance=3.0, zoom=0.88))
     depth, rgba = lit.splat((pos_c, nrm, mat, uv), m, fine, np.zeros(3, dtype=np.float32))
     raw = lit.braille(depth, rgba, np.zeros_like(depth), width, height, colour=True)
     return _normalize_ansi(list(raw), width, height)
@@ -200,23 +212,23 @@ def _render_frame(kind: str, width: int, height: int, yaw_deg: float) -> tuple[T
     pose0: dict[str, Any] = {'turn': figure.IDENT, 'at': (0.0, 0.0, 0.0)}
     if kind == 'quad':
         from coaxial.graphics import quadcopter
-        raw = quadcopter.render(pose0, [(0.0, 50.0, 48.0, 40.0)] * 4, width, height,
+        raw = quadcopter.render(pose0, [(0.0, ROTOR_RADPS, MOTOR_C, DRIVE_C)] * 4, width, height,
                                 yaw=yaw_deg, pitch=30.0, reach=0.68, world=False, colour=True)
         return _normalize_ansi(list(raw), width, height)
     if kind == 'helicopter':
         from coaxial.graphics import helicopter
-        raw = helicopter.render(pose0, [(0.0, 50.0, 48.0, 40.0)] * 2, width, height,
+        raw = helicopter.render(pose0, [(0.0, ROTOR_RADPS, MOTOR_C, DRIVE_C)] * 2, width, height,
                                 yaw=yaw_deg, pitch=20.0, reach=1.04, world=False, colour=True)
         return _normalize_ansi(list(raw), width, height)
     if kind == 'ornithopter':
         from coaxial.graphics import ornithopter
-        flap = 0.25 + 0.30 * math.sin(math.radians(yaw_deg * 2.0))
-        raw = ornithopter.render(pose0, [(flap, 8.0, 48.0, 40.0)] * 2, width, height,
+        flap = FLAP_MIDDLE + FLAP_SWAY * math.sin(math.radians(yaw_deg * 2.0))
+        raw = ornithopter.render(pose0, [(flap, WING_RADPS, MOTOR_C, DRIVE_C)] * 2, width, height,
                                  yaw=yaw_deg, pitch=24.0, reach=0.74, world=False, colour=True)
         return _normalize_ansi(list(raw), width, height)
     from coaxial.graphics import aerobat
     pose_aero: dict[str, Any] = {'turn': figure.IDENT, 'at': (0.0, 0.0, 0.0), 'controls': (0.0, 0.0, 0.0, 0.0)}
-    raw = aerobat.render(pose_aero, [(0.0, 50.0, 48.0, 40.0)] * 2, width, height,
+    raw = aerobat.render(pose_aero, [(0.0, ROTOR_RADPS, MOTOR_C, DRIVE_C)] * 2, width, height,
                          yaw=yaw_deg, pitch=24.0, reach=0.96, world=False, colour=True)
     return _normalize_ansi(list(raw), width, height)
 

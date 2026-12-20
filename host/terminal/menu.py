@@ -52,6 +52,8 @@ PAGE_NAMES = tuple(getattr(page, 'NAME', '') for page in loader.pages())
 TELETYPE_CPS = 280.0
 HOVER_DELAY_S = menu_hover.HOVER_DELAY_S
 SWEEP_BAR = chrome_row.SWEEP_BAR
+#: The cells the entries' names take at least; the share of a sweep's period the light is on its way down the list.
+NAMES_LEAST, SWEEP_SHARE = 18, 0.72
 _PICK_STATE = {'at': -1, 't': -10.0}
 
 
@@ -76,7 +78,7 @@ _GROUP_GAPS = frozenset((5, 10, 12))
 
 def roster_rows(picked, port=PORT, simulated=False, now=None, compact=False):
     """Build the classic left-aligned menu rows (`list[Text]`) and the active page's `Plan`."""
-    lines, wide = [Text('')], max(18, *(len(name) + 1 for _key, name, _what in LISTED))
+    lines, wide = [Text('')], max(NAMES_LEAST, *(len(name) + 1 for _key, name, _what in LISTED))
     now = time.monotonic() if now is None else now
     if _PICK_STATE['at'] == -1:
         _PICK_STATE['at'], _PICK_STATE['t'] = picked, now - 1.0
@@ -85,7 +87,7 @@ def roster_rows(picked, port=PORT, simulated=False, now=None, compact=False):
     pages = hud_pack()['pages'] or KANA
     bar_glyph = SWEEP_BAR[int(now * chrome_row.SWEEP_BAR_HZ) % len(SWEEP_BAR)]
     sweep_u = (now % chrome_row.MENU_SWEEP_S) / chrome_row.MENU_SWEEP_S
-    scan_row = (sweep_u / 0.72) * (len(LISTED) + 3.0) - 1.0 if sweep_u < 0.72 else -10.0
+    scan_row = (sweep_u / SWEEP_SHARE) * (len(LISTED) + 3.0) - 1.0 if sweep_u < SWEEP_SHARE else -10.0
     free, has_renode = menu_nodes.capacity(now)
     board = menu_link.BROKER['board']
     active_plan = None
@@ -150,8 +152,13 @@ def asking(sub):
 
 
 #: The turntable's box: this many columns of the page, and the drawing
-#: fills the box's inside, so a zoom past 1.0 clips into the frame.
-BOX = 58
+#: fills the box's inside, so a zoom past 1.0 clips into the frame;
+#: BOX_LEAST columns on a narrow one.
+BOX, BOX_LEAST = 58, 26
+#: The page's rows from which the list keeps an empty line between every two entries.
+ROOMY_ROWS = 56
+#: The help panel's columns where the page's size is not told.
+HELP_COLS = 150
 
 
 def readout_rows(tall):
@@ -164,7 +171,7 @@ def compose(port, picked, view, size=None, who=None, rate='', simulated=False, f
     tall = max(8, (size.height if size else 24) - 4)
     # The stand never outgrows the menu: at most BOX columns, at most half the
     # terminal - on a small tty the board shrinks, the list does not.
-    wide = min(BOX, max(26, (size.width if size else 100) // 2))
+    wide = min(BOX, max(BOX_LEAST, (size.width if size else 100) // 2))
     # The right column is two boxes: the model turning above,
     # and under it the readout - what the board says it is, printed as a
     # console of the era printed it (terminal/readout.py).
@@ -191,7 +198,7 @@ def compose(port, picked, view, size=None, who=None, rate='', simulated=False, f
     full_w = size.width if size else 100
     list_w = max(24, full_w - (wide if shown else RAIL) - 6)
     picked_name = PAGE_NAMES[picked] if 0 <= picked < len(PAGE_NAMES) else None
-    compact = tall < 56
+    compact = tall < ROOMY_ROWS
     rows, active_plan, now_m = roster_rows(picked, port, simulated, compact=compact)
     body_view = (fusta_link.draw_dialog(dlg) if dlg is not None
                  else (asking(who) if who is not None else Group(*rows)))
@@ -215,7 +222,7 @@ def compose(port, picked, view, size=None, who=None, rate='', simulated=False, f
 
     now_f = time.monotonic()
     keys, help = bar_of(bindings.shown(FRONT, {'who': who, 'fusta': dlg}), now_f)
-    panel, rows = help_panel(*help, width=size.width if size else 150) if help else (None, 0)
+    panel, rows = help_panel(*help, width=size.width if size else HELP_COLS) if help else (None, 0)
     bar = footer(keys, now=now_f)
     chromed = Group(panel, bar) if panel is not None else bar
     whole = Laid()
@@ -313,6 +320,10 @@ def _second_question(chosen):
     return menu_hover.second_question(chosen, SUB)
 
 
+#: The front page's frame, s, laid onto the monitor's refresh: ~22 Hz, at which the topology's 90 angles roll smoothly.
+FRAME_S = 0.045
+
+
 def _menu_loop(page, live, keys, args, nav, view, last, *, console, warmer):
     """Run the synchronized, GC-frozen front-page frame loop until a pick or `--frames` exit."""
     can_hold = hasattr(live, 'hold') and not page.legacy_windows
@@ -321,8 +332,7 @@ def _menu_loop(page, live, keys, args, nav, view, last, *, console, warmer):
         frame += 1
         now = time.monotonic()
         t_work = time.perf_counter()
-        # Smooth ~22 Hz cadence laid onto monitor refresh so the 90-angle 3D topology model rolls smoothly.
-        period = refresh.laid(0.045)
+        period = refresh.laid(FRAME_S)
         stand.idle(view, now, now - last)
         last = now
         if console and not args.frames and nav['picked'] < len(PAGE_NAMES):
@@ -359,9 +369,9 @@ def _warm_initial_thumb(page, picked):
         return
     sz = page.size
     tall_w = max(8, sz.height - 4)
-    wide_w = min(BOX, max(26, sz.width // 2))
+    wide_w = min(BOX, max(BOX_LEAST, sz.width // 2))
     list_w = max(24, sz.width - (wide_w if bindings.UX['column'] else RAIL) - 6)
-    compact = tall_w < 56
+    compact = tall_w < ROOMY_ROWS
     menu_min = (len(LISTED) + len(_GROUP_GAPS) + 3) if compact else (len(LISTED) * 2 + 2)
     topo_h = min(readout_rows(tall_w), max(0, tall_w - menu_min))
     if topo_h >= 5:
@@ -380,6 +390,11 @@ def _parse_args(argv):
     if args.fusta is None:
         args.fusta = links.LOCALHOST if args.frames else fusta_link.current()
     return args
+
+
+#: How often a `--frames` run looks whether the link's first identity has come, s; how long the way out waits for the
+#: page's threads, s, all of them together.
+IDENTITY_POLL_S, LEAVE_S = 0.05, 0.15
 
 
 def main(argv=None, preload=None, warmup_tasks=None, on_warmed=None, retier=None, refusta=None):
@@ -472,7 +487,7 @@ def main(argv=None, preload=None, warmup_tasks=None, on_warmed=None, retier=None
             until = time.monotonic() + menu_link.FIRST_IDENTITY_S
             while (menu_link.BROKER['identity'] is None and menu_link.BROKER['said'] is None
                    and time.monotonic() < until):
-                time.sleep(0.05)
+                time.sleep(IDENTITY_POLL_S)
     warmer = menu_hover.HoverWarmer(stop, args)
 
     try:
@@ -493,7 +508,7 @@ def main(argv=None, preload=None, warmup_tasks=None, on_warmed=None, retier=None
         linked.set()
         warmer.cancel()
         menu_thumbs.stop()
-        deadline = time.monotonic() + 0.15
+        deadline = time.monotonic() + LEAVE_S
         for thr in (link, broker_thr, learn, warm):
             if thr is not None and thr.is_alive():
                 thr.join(timeout=max(0.0, deadline - time.monotonic()))
