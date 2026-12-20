@@ -64,10 +64,10 @@ def _check_containers_share_their_engine(report):
             bookings.booked(os.path.join(folder, '%d-linux-r%d' % (os.getpid(), k)), 2.5, None, os.getpid(), 2)
         try:
             for gb in (0.0, 5.0, 20.0):
-                census.Snapshot.held_gb = lambda _self, _pids, gb=gb: (gb, gb)
+                census.Snapshot.held_gb = lambda self, pids, gb=gb: (gb, gb)
                 held.append(bookings.tally(folder)[1])
             bookings.engine_told(6.0, folder)
-            census.Snapshot.held_gb = lambda _self, _pids: (5.0, 5.0)
+            census.Snapshot.held_gb = lambda self, pids: (5.0, 5.0)
             held.append(bookings.tally(folder)[1])
         finally:
             census.Snapshot.held_gb = read
@@ -85,6 +85,10 @@ def _check_the_width_is_what_is_busy(report):
     cases = [load.taken(*case) for case in ((20, 5, 60.0, 28), (40, 2, 12.5, 28), (40, 3, 44.2, 28), (40, 3, None, 28))]
     report.check("the cores are the relays' by count whatever is busy; past them, what is busy and the young; unmeasured, the count",
                  cases == [20, 28, 48, 40], cases)
+    few = [load.shared(*case) for case in ((6, 2, 0, 2.2), (6, 2, 0, 3.8), (6, 2, 1, 2.2), (3, 2, 0, 4.0), (6, 4, 0, 1.0),
+                                           (6, 2, 0, None))]
+    report.check("a runner's jobs a place each, their helpers what they are busy with, no more than they are; unmeasured, the count",
+                 few == [2, 4, 3, 3, 4, 6], few)
 
 
 def _check_the_settings_turn(report):

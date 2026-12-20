@@ -266,7 +266,8 @@ def _owed(snap, growths, whole, boxes, ledger):
 
 def tally(ledger=LEDGER, weights=None):
     """(what is taken of the width - every relay's live job processes and the cores booked: a container's, an
-    emulator's, a job's sent along, each counted once; on a desk, past its cores, the threads measured busy (`load.taken`) -; the commit every relay's running jobs may still
+    emulator's, a job's sent along, each counted once; on a desk, past its cores, the threads measured busy
+    (`load.taken`), on a runner past a place a job (`load.shared`) -; the commit every relay's running jobs may still
     take together, GB (`owed_gb`); how many run; the cores booked), machine-wide, the machine's processes read once
     (`census.Snapshot`): a job counted at its booking less what its tree holds, a block's (`ledger.reserved`) less what
     its owner's does; the containers' together less what the engine's machine holds, cache it gives them as they ask
@@ -294,8 +295,9 @@ def tally(ledger=LEDGER, weights=None):
         running += 1
         pids += rooted
     count = len(snap.tree(pids, own)) + running - len(pids) + cores
-    if ledger == LEDGER and not background.runner():
-        count = load.taken(count, young, _LOAD.busy(), background.cores())
+    if ledger == LEDGER:
+        count = (load.shared(count, running + cores, young, _LOAD.busy()) if background.runner() else
+                 load.taken(count, young, _LOAD.busy(), background.cores()))
     return count, _owed(snap, growths, whole, boxes, ledger), running, cores
 
 

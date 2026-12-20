@@ -2,7 +2,8 @@
 
 A job's processes wait as often as they work - of those the relays booked more than half used under a tenth of a thread -,
 so 28 places taken by count were 8 threads at work and the processor stood at 38 %. Past a desk's cores a relay goes by
-what is busy, whoever it is: it fills what is free and stands back where other work already does.
+what is busy, whoever it is: it fills what is free and stands back where other work already does. A CI runner is the
+relay's alone, its threads few: there a job holds a place, and its other processes what they are busy with (`shared`).
 """
 import collections
 import math
@@ -47,3 +48,10 @@ def taken(count, young, busy, cores):
     if busy is None or count < cores:
         return count
     return max(cores, math.ceil(busy) + young)
+
+
+def shared(count, jobs, young, busy):
+    """The places taken of a CI runner's few threads: each of its `jobs` one, and past those what is `busy` and the
+    `young` jobs' own, no more than the `count` of their processes. By count alone a suite's helpers, asleep, held a
+    runner of four from its next suites: two batons idle 60 to 90 s of a part's 260."""
+    return count if busy is None else max(jobs, min(count, round(busy) + young))
