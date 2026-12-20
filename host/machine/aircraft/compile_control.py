@@ -11,7 +11,7 @@ from typing import Any
 
 from machine.aircraft import design as _d, polars, solved
 from machine.body import mechatronics
-from machine.solver import aero as solver_aero, loops
+from machine.solver import aero as solver_aero, drivetrain, loops
 from motor.constants import AIR_GAMMA, AIR_GAS_CONSTANT, KELVIN_AT_ZERO_C
 
 #: Each impedance's rigid body, the craft whose governor and swing it is solved with, and the airframe's blocks it flies on.
@@ -27,28 +27,29 @@ IMPEDANCES = {
 }
 
 
-def _rotor_speeds(crafts, w_hover, amb, lib):
+def _rotor_speeds(crafts, amb, lib, orni):
     """(main, tail) rotor's governed speed, rad/s, of the helicopter, its drive's by its gear at its tip's Mach number, and of
-    the ornithopter, whose drives turn as the quad's do at three times its hover's thrust."""
+    the ornithopter, its fore drive's `orni` and its aft one's as far out from the middle as its wings' pair."""
     he, or_ = crafts['helicopter'], crafts['ornithopter']
     a_sound = math.sqrt(AIR_GAMMA * AIR_GAS_CONSTANT * (amb + KELVIN_AT_ZERO_C))
     h_d: Any = polars.rotor_spec(he, lib, 'main_rotor')['diameter_m']
     heli = round(_d.HELI_TIP_MACH * a_sound / (0.5 * h_d) * float(he['main_gear']), 1)
-    orni = _d.GOV_3G_QUANTUM * round(w_hover * math.sqrt(3.0) / _d.GOV_3G_QUANTUM)
     aft = float(round(orni * (1.0 - 0.5 * (float(or_['fore_z_m']) + float(or_['aft_z_m'])) / float(or_['wing_span_m']))))
     return (heli, heli), (orni, aft)
 
 
-def _governors(crafts, inv, ar, hover, *, step_s, amb, ctl, lib):
+def _governors(crafts, inv, ar, hover, *, step_s, amb, ctl, lib, link):
     """{craft: its governor}: the idle, the rotors' speeds, the boost of a stunt and the turn rate it starts at, the tail's
-    ratio; `base` the idle and the step alone."""
+    ratio; `base` the idle and the step alone. The ornithopter's drives boosted to `link`, rad/s, what an empty pack's
+    link turns them unloaded: flat out to the last of the pack - three times the quad's hover's thrust held it at 4 g."""
     w_hover, spin_s = hover
-    (h_mw, h_tw), (o_mw, o_tw) = _rotor_speeds(crafts, w_hover, amb, lib)
     i_fl, i_wep = float(inv['flight_amps']), float(inv['wep_amps'])
+    sub_boost = solver_aero.stunt_boost(i_fl, i_wep)
+    (h_mw, h_tw), (o_mw, o_tw) = _rotor_speeds(crafts, amb, lib, round(link / sub_boost, 1))
     idle = float(round(w_hover / math.sqrt(_d.IDLE_HOVER_DIV_SQ)))
     yaw_thresh = round(float(ctl['motion_factor']) * (float(ar['orbit_m_s']) / float(ar['orbit_r_m'])), 1)
-    sub_boost = solver_aero.stunt_boost(i_fl, i_wep)
     h_tr, o_tr = h_tw / h_mw, o_tw / o_mw
+    gov_3g = _d.GOV_3G_QUANTUM * round(w_hover * math.sqrt(3.0) / _d.GOV_3G_QUANTUM)    # the aerobat's: the quad's at 3 g
     heli = {'idle_speed': idle, 'step_time': step_s, 'main_speed': h_mw, 'tail_speed': h_tw,
             'stunt_boost': solver_aero.stunt_boost(i_fl, i_wep, _d.HELI_TIP_MACH), 'stunt_yaw_threshold': yaw_thresh,
             'tail_ratio': round(h_tr * h_tr, 2)}
@@ -56,7 +57,7 @@ def _governors(crafts, inv, ar, hover, *, step_s, amb, ctl, lib):
             'quad': {'idle_speed': idle, 'step_time': step_s, 'spin_time': spin_s}, 'heli': heli,
             'orni': {**heli, 'main_speed': o_mw, 'tail_speed': o_tw,
                      'stunt_boost': sub_boost, 'tail_ratio': round(o_tr * o_tr, 2)},
-            'aero': {**heli, 'main_speed': o_mw, 'tail_speed': o_mw,      # its one propeller's drive
+            'aero': {**heli, 'main_speed': gov_3g, 'tail_speed': gov_3g,      # its one propeller's drive
                      'stunt_boost': sub_boost, 'tail_ratio': 1.0}}
 
 
@@ -123,7 +124,10 @@ def _observers(ar, tilt_k, *, step_s, ctl, env):
 def blocks(crafts, inv, ar, hover, aero_blk, body_blk, *, step_s, amb, pull_cfg, ctl, env, lib):
     """Every craft's control blocks, {name: (kind, dict)}: its hover and spin-up (`hover`), the air `amb` C and the polars
     and frames already laid (`aero_blk`, `body_blk`)."""
-    governors = _governors(crafts, inv, ar, hover, step_s=step_s, amb=amb, ctl=ctl, lib=lib)
+    fp = env['flight_pack']
+    link = pull_cfg['v_frac'] * drivetrain.noload_rad_s(float(fp['series']) * float(fp['cell_v'][0][1]), pull_cfg['pairs'],
+                                                        pull_cfg['lam'])
+    governors = _governors(crafts, inv, ar, hover, step_s=step_s, amb=amb, ctl=ctl, lib=lib, link=link)
     arena = _arena(crafts['aerobat'], inv, ar, hover[1])
     swings = _oscillators(crafts, ar, float(aero_blk['dune_4wing_flapper'][1]['k_lift']))
     impedances = _impedances(aero_blk, body_blk, governors, arena, swings, ctl=ctl, pull_cfg=pull_cfg)

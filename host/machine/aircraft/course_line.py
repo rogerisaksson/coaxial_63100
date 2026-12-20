@@ -16,10 +16,11 @@ WAYS = ((3.8, 0.988, 0.12, 0.04), (-20.5, 1.163, 0.21, -0.02), (-8.8, 1.036, -0.
 #: The sphere WAYS were laid on, g: past it the crossings fly lines they were never laid for - a
 #: quad of more pull struck gate 1 and the house at 5.4 g, missed a gate in eight flights at 4.9 g.
 WAYS_G = 4.63
-#: The spheres the helicopter's and the ornithopter's crossings hold on, g (`craft_sphere`'s most). The
-#: helicopter's by flight (`craft_laps.py`): 8 g whole in 24 airs of 24, gusty and turbulent, two laps in
-#: 20.5 s; 9 g struck gate 14 in two turbulent airs of twelve, 10 g in every one.
-HELI_WAYS_G, ORNI_WAYS_G = 8.0, 3.05
+#: The spheres the helicopter's and the ornithopter's crossings hold on, g (`craft_sphere`'s most), by flight
+#: (`craft_laps.py`). The helicopter's: 8 g whole in 24 airs of 24, gusty and turbulent, two laps in 20.5 s;
+#: 9 g struck gate 14 in two turbulent airs of twelve, 10 g in every one. The ornithopter's, its drives
+#: governed to the empty pack's link: 9 g whole in 24 of 24, two laps in 21.3 s where 3.05 g lapped 38.
+HELI_WAYS_G, ORNI_WAYS_G = 8.0, 9.0
 #: The helicopter's own crossings, rows as WAYS' - its line no other craft's moves:
 #: laid by flight on a 2.70 g sphere with its own inflow, drag, attitude swing and prefilter lead.
 HELI_WAYS = ((3.8, 0.988, -0.08, 0.00), (-20.5, 1.163, 0.21, 0.01), (-8.8, 1.036, -0.55, -0.03),
