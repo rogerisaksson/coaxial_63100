@@ -171,6 +171,13 @@ void rs_rim_dots(const int32_t *restrict px, const int32_t *restrict py, int n,
   }
 }
 
+/* Whether a dot at (fx, fy) rounds off a picture `width` by `height`, or is no number. */
+static inline bool rr_off_picture(double fx, double fy, int width, int height)
+{
+  return (isfinite(fx) == 0) || (isfinite(fy) == 0) || (fx < -0.5) || (fx >= (double)width) || (fy < -0.5) ||
+         (fy >= (double)height);
+}
+
 static void rr_emit_ring(int n_pts, const double *sx, const double *sy, const double *ds, const double *knots,
                          const uint8_t *seg, double rim_every, int width, int height, uint8_t *restrict rim)
 {
@@ -200,8 +207,7 @@ static void rr_emit_ring(int n_pts, const double *sx, const double *sy, const do
       const double t = (ask - knots[k]) / ds[k];
       const double fx = sx[k] + ((sx[j] - sx[k]) * t);
       const double fy = sy[k] + ((sy[j] - sy[k]) * t);
-      if ((isfinite(fx) == 0) || (isfinite(fy) == 0) || (fx < -0.5) || (fx >= (double)width) || (fy < -0.5) ||
-          (fy >= (double)height))
+      if (rr_off_picture(fx, fy, width, height))
       {
         continue;
       }

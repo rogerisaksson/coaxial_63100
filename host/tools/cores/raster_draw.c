@@ -339,6 +339,15 @@ static bool rd_ascii3d_inked(const double *near_b, const int32_t *band, int at, 
   return inked;
 }
 
+/* A cell's four neighbours - left, right, up, down - by their places in the picture, -1 off it. */
+static inline void rd_cell_nbrs(int at, int c, int r, int width, int height, int nb[4])
+{
+  nb[0] = (c > 0) ? (at - 1) : -1;
+  nb[1] = ((c + 1) < width) ? (at + 1) : -1;
+  nb[2] = (r > 0) ? (at - width) : -1;
+  nb[3] = ((r + 1) < height) ? (at + width) : -1;
+}
+
 static void rd_ascii3d_wire(const double *near_b, const int32_t *paintbox, int has_shades,
                             const int32_t *shades_lut, int32_t ink_colour, int at, int c, int r,
                             int width, int height, double z_lo, double z_hi,
@@ -347,8 +356,8 @@ static void rd_ascii3d_wire(const double *near_b, const int32_t *paintbox, int h
   const double here = near_b[at];
   bool         horiz = false;
   bool         vert = false;
-  const int    nb[4] = {(c > 0) ? (at - 1) : -1, ((c + 1) < width) ? (at + 1) : -1,
-                        (r > 0) ? (at - width) : -1, ((r + 1) < height) ? (at + width) : -1};
+  int          nb[4];
+  rd_cell_nbrs(at, c, r, width, height, nb);
   for (int k = 0; k < 4; k++)
   {
     const int other = nb[k];

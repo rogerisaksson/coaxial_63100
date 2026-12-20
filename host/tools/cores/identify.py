@@ -11,7 +11,8 @@ from tools import REPO
 from tools.cores import build
 
 SOURCE = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'identify.c')
-SOURCES = [SOURCE, os.path.join(REPO, 'wbc', 'src', 'wbc_libm.c')]
+HEM = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'identify_hem.c')
+SOURCES = [SOURCE, HEM, os.path.join(REPO, 'wbc', 'src', 'wbc_libm.c')]
 INCLUDES = [os.path.join(REPO, 'wbc', 'inc')]
 FLAGS = (('-O3', '-fno-math-errno', '-fno-trapping-math', '-fvect-cost-model=dynamic',
           '-fno-builtin-sin', '-fno-builtin-cos') + build.native())

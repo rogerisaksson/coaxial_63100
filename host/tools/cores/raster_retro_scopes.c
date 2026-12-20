@@ -1,7 +1,15 @@
 /** raster_retro_scopes.c - Braille C11 rasterisers for VU, MAGI Sync, and P31 quaternion scopes. */
 #include <math.h>
 #include <stddef.h>
+#include <stdbool.h>
 #include <stdint.h>
+
+/** Whether a scope's cells and its history are ones the kernels draw: a picture within their rows, a sample at
+    least. */
+static inline bool rr_scope_sized(int w_cells, int h_cells, int n_hist)
+{
+  return (w_cells >= 4) && (h_cells >= 2) && (w_cells <= 4096) && (h_cells <= 4096) && (n_hist > 0);
+}
 
 /* The library's entries, as tools.cores.raster_retro calls them. */
 void rs_vu_needle(int w_cells, int h_cells, double frac, double redline,
@@ -143,7 +151,7 @@ void rs_sync_waves(int w_cells, int h_cells, const double *restrict left_w,
                    const double *restrict right_w, int n_hist, double warn_thr,
                    uint8_t *restrict bits, uint8_t *restrict kind)
 {
-  if ((w_cells >= 4) && (h_cells >= 2) && (w_cells <= 4096) && (h_cells <= 4096) && (n_hist > 0))
+  if (rr_scope_sized(w_cells, h_cells, n_hist))
   {
     const double thr = ((isfinite(warn_thr) != 0) && (warn_thr > 0.0)) ? warn_thr : 0.34;
     const int    n_cells = w_cells * h_cells;
@@ -282,7 +290,7 @@ void rs_quat_waves(int w_cells, int h_cells, const double *restrict qi_h,
                    const double *restrict qw_h, int n_hist,
                    uint8_t *restrict bits, uint8_t *restrict kind)
 {
-  if ((w_cells >= 4) && (h_cells >= 2) && (w_cells <= 4096) && (h_cells <= 4096) && (n_hist > 0))
+  if (rr_scope_sized(w_cells, h_cells, n_hist))
   {
     const int n_cells = w_cells * h_cells;
     for (int i = 0; i < n_cells; i++)

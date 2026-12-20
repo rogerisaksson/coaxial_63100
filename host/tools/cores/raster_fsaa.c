@@ -93,6 +93,17 @@ static void rf_project_lit(int nverts, const double *restrict pos, const double 
   }
 }
 
+/* The least and the most of three. */
+static inline double rf_least3(double a, double b, double c)
+{
+  return (a < b) ? ((a < c) ? a : c) : ((b < c) ? b : c);
+}
+
+static inline double rf_most3(double a, double b, double c)
+{
+  return (a > b) ? ((a > c) ? a : c) : ((b > c) ? b : c);
+}
+
 /* Triangle `va`, `vb`, `vc`'s box padded by `pad`, in the `width` x `height` frame's pixels, into `box` (x from, x
  * to, y from, y to): whether the box meets the frame. */
 static bool rf_tri_box(const double *va, const double *vb, const double *vc, double pad, int width, int height,
@@ -108,10 +119,10 @@ static bool rf_tri_box(const double *va, const double *vb, const double *vc, dou
   const double py1 = vb[1];
   const double x2 = vc[0];
   const double py2 = vc[1];
-  double       min_x = (x0 < x1) ? ((x0 < x2) ? x0 : x2) : ((x1 < x2) ? x1 : x2);
-  double       max_x = (x0 > x1) ? ((x0 > x2) ? x0 : x2) : ((x1 > x2) ? x1 : x2);
-  double       min_y = (py0 < py1) ? ((py0 < py2) ? py0 : py2) : ((py1 < py2) ? py1 : py2);
-  double       max_y = (py0 > py1) ? ((py0 > py2) ? py0 : py2) : ((py1 > py2) ? py1 : py2);
+  double       min_x = rf_least3(x0, x1, x2);
+  double       max_x = rf_most3(x0, x1, x2);
+  double       min_y = rf_least3(py0, py1, py2);
+  double       max_y = rf_most3(py0, py1, py2);
   min_x -= pad;
   max_x += pad;
   min_y -= pad;

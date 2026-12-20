@@ -562,6 +562,13 @@ static void vs_offs_box(const int32_t *ko0, const int32_t *ko1, const int32_t *k
   box[5] = d2 - max2;
 }
 
+/* Whether a grid's rank, sides and offsets' count are ones the kernel holds: its cells within an int32's count. */
+static bool vs_grid_sized(int32_t ndim, int32_t d0, int32_t d1, int32_t d2, int32_t n_off)
+{
+  return (d0 > 0) && (d1 > 0) && (d2 > 0) && (n_off >= 0) && (ndim >= 1) && (ndim <= 3)
+         && (((int64_t)d0 * (int64_t)d1 * (int64_t)d2) <= (int64_t)0x7FFFFFFF);
+}
+
 int32_t vs_grid_cc(const uint8_t *restrict on_u8, const int64_t *restrict codes, int32_t ndim, int32_t d0, int32_t d1,
                    int32_t d2, const int32_t *restrict offs3, int32_t n_off, int32_t *restrict pos_buf,
                    int32_t *restrict parent_buf, int32_t *restrict aux_buf, int64_t *restrict coords_out,
@@ -569,10 +576,9 @@ int32_t vs_grid_cc(const uint8_t *restrict on_u8, const int64_t *restrict codes,
 {
   int32_t found = 0;
 
-  if ((d0 > 0) && (d1 > 0) && (d2 > 0) && (n_off >= 0) && (ndim >= 1) && (ndim <= 3)
-      && ((on_u8 != NULL) || (codes != NULL)) && (pos_buf != NULL) && (parent_buf != NULL) && (aux_buf != NULL)
-      && (coords_out != NULL) && (label_out != NULL) && ((codes != NULL) || (starts_out != NULL))
-      && (((int64_t)d0 * (int64_t)d1 * (int64_t)d2) <= (int64_t)0x7FFFFFFF))
+  if (vs_grid_sized(ndim, d0, d1, d2, n_off) && ((on_u8 != NULL) || (codes != NULL)) && (pos_buf != NULL)
+      && (parent_buf != NULL) && (aux_buf != NULL) && (coords_out != NULL) && (label_out != NULL)
+      && ((codes != NULL) || (starts_out != NULL)))
   {
     const size_t  n_tot = (size_t)d0 * (size_t)d1 * (size_t)d2;
     const int32_t k_act = vs_grid_pos(on_u8, codes, n_tot, pos_buf, aux_buf);

@@ -5,6 +5,35 @@
 #include <stdint.h>
 #include <string.h>
 
+/** A trail's `cap` dots set in their cells' Braille bits, each cell keeping its brightest dot's decay level: a dot
+    of level 0 or off the picture is none. */
+static void rr_trail_put(int cap, const int32_t *px_buf, const int32_t *py_buf, const uint8_t *lv_buf, int w_cells,
+                         int h_cells, uint8_t *bits, uint8_t *decay_lvl)
+{
+  static const uint8_t BBIT[2][4] = {{0x01u, 0x02u, 0x04u, 0x40u}, {0x08u, 0x10u, 0x20u, 0x80u}};
+  const int            w_px = w_cells * 2;
+  const int            h_px = h_cells * 4;
+  for (int i = 0; i < cap; i++)
+  {
+    const uint8_t lv = lv_buf[i];
+    const int     ix = px_buf[i];
+    const int     iy = py_buf[i];
+    if ((lv > 0u) && (ix >= 0) && (ix < w_px) && (iy >= 0) && (iy < h_px))
+    {
+      const uint32_t uy = (uint32_t)iy >> 2u;
+      const uint32_t ux = (uint32_t)ix >> 1u;
+      const size_t   rr = (size_t)uy;
+      const size_t   cc = (size_t)ux;
+      const size_t idx = (rr * (size_t)w_cells) + cc;
+      bits[idx] |= BBIT[(uint32_t)ix & 1u][(uint32_t)iy & 3u];
+      if (lv > decay_lvl[idx])
+      {
+        decay_lvl[idx] = lv;
+      }
+    }
+  }
+}
+
 /* The library's entries, as tools.cores.raster_retro calls them. */
 void rs_flir_grade(const double *restrict depth, uint8_t *restrict rgba, int n_px,
                    double peak_c, double ambient_c);
@@ -136,6 +165,14 @@ void rs_flir_grade(const double *restrict depth, uint8_t *restrict rgba, int n_p
   }
 }
 
+/** A row's shear `tot` in dots, rounded away from zero and held within six either way. */
+static inline int32_t rr_shift(double tot)
+{
+  const int ish = (int)rr_clamp((tot >= 0.0) ? (tot + 0.5) : (tot - 0.5), -7.0, 7.0);
+
+  return (int32_t)((ish < -6) ? -6 : ((ish > 6) ? 6 : ish));
+}
+
 /** Branchless SIMD per-row CRT degauss shear, HV brownout pinch, and H-sync lock-in solver. */
 void rs_crt_degauss_grid(int height, int width, double u, double env, double brownout,
                          double hum_phase, double hsync_u, int32_t *restrict shift_row,
@@ -167,8 +204,7 @@ void rs_crt_degauss_grid(int height, int width, double u, double env, double bro
                              ? (((hsync_u * hsync_u) * 4.5) * rr_fast_sin((ny * 9.0) + (hsync_u * 14.0)))
                              : 0.0;
       const double tot = (dg_sh + hum_sh) + hs_sh;
-      const int    ish = (int)rr_clamp((tot >= 0.0) ? (tot + 0.5) : (tot - 0.5), -7.0, 7.0);
-      shift_row[r] = (int32_t)((ish < -6) ? -6 : ((ish > 6) ? 6 : ish));
+      shift_row[r] = rr_shift(tot);
       /* Outer edge pinch strengthens near screen top/bottom corners under HV sag. */
       const double yc = (ny * 2.0) - 1.0;
       const double pinch_f = (pinch_base * (0.45 + ((0.55 * yc) * yc))) +
@@ -189,13 +225,10 @@ void rs_radar_p7_trail(const double *restrict pts_x, const double *restrict pts_
                        double cx, double cy, double lim_x, double lim_y, double max_age,
                        int w_cells, int h_cells, uint8_t *restrict bits, uint8_t *restrict decay_lvl)
 {
-  static const uint8_t BBIT[2][4] = {{0x01u, 0x02u, 0x04u, 0x40u}, {0x08u, 0x10u, 0x20u, 0x80u}};
   if ((n_pts > 0) && (w_cells > 0) && (h_cells > 0) && (w_cells <= 4096) && (h_cells <= 4096) &&
       (range_m > 1e-6) && (max_age > 1e-6) &&
       (isfinite(((((((((((ax + az) + fx) + fz) + rx) + rz) + range_m) + cx) + cy) + lim_x) + lim_y) + max_age) != 0))
   {
-    const int    w_px = w_cells * 2;
-    const int    h_px = h_cells * 4;
     const int    cap = (n_pts > 128) ? 128 : n_pts;
     int32_t      px_buf[128];
     int32_t      py_buf[128];
@@ -226,34 +259,22 @@ void rs_radar_p7_trail(const double *restrict pts_x, const double *restrict pts_
       py_buf[i] = (int32_t)floor(sy_c + 0.5);
       lv_buf[i] = ok ? (uint8_t)cl_l : 0u;
     }
-    for (int i = 0; i < cap; i++)
-    {
-      const uint8_t lv = lv_buf[i];
-      const int     ix = px_buf[i];
-      const int     iy = py_buf[i];
-      if ((lv > 0u) && (ix >= 0) && (ix < w_px) && (iy >= 0) && (iy < h_px))
-      {
-        const uint32_t uy = (uint32_t)iy >> 2u;
-        const uint32_t ux = (uint32_t)ix >> 1u;
-        const size_t   rr = (size_t)uy;
-        const size_t   cc = (size_t)ux;
-        const size_t idx = (rr * (size_t)w_cells) + cc;
-        bits[idx] |= BBIT[(uint32_t)ix & 1u][(uint32_t)iy & 3u];
-        if (lv > decay_lvl[idx])
-        {
-          decay_lvl[idx] = lv;
-        }
-      }
-    }
+    rr_trail_put(cap, px_buf, py_buf, lv_buf, w_cells, h_cells, bits, decay_lvl);
   }
+}
+
+/** Whether a glitch is asked on a picture the kernel holds: an intensity told, the cells within its rows. */
+static inline bool rr_glitch_asked(double intensity, int h_cells, int w_cells)
+{
+  return (intensity > 0.04) && (isfinite(intensity) != 0) && (h_cells >= 4) && (w_cells >= 8) && (h_cells <= 4096)
+         && (w_cells <= 4096);
 }
 
 /** Gimbal RF-multipath / VHS horizontal tracking tear + sparse snow injection in C11. */
 void rs_gimbal_rf_glitch(uint8_t *restrict dots, double *restrict ink, const double *restrict ground,
                          int h_cells, int w_cells, uint64_t seed, double intensity)
 {
-  if ((intensity > 0.04) && (isfinite(intensity) != 0) && (h_cells >= 4) && (w_cells >= 8) &&
-      (h_cells <= 4096) && (w_cells <= 4096))
+  if (rr_glitch_asked(intensity, h_cells, w_cells))
   {
     const double cl_int = (intensity > 1.0) ? 1.0 : intensity;
     const int    h_px = h_cells * 4;

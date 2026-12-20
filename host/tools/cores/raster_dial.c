@@ -232,6 +232,12 @@ void rs_dial_arrays(int width, int height, const double *restrict pars12,
   out_counts[1] = ns;
 }
 
+/* Whether a dot `along` the needle and `across` it lies on it: within its length, under its taper's half width. */
+static inline bool ri_on_needle(double along, double across, double needle_len, double inv_len)
+{
+  return (0.0 <= along) && (along <= needle_len) && (across <= (0.75 + ((0.35 - 0.75) * (along * inv_len))));
+}
+
 static inline int64_t ri_dial_sample_c(double dx_i, double dy_i, double phi_i, int64_t base_i,
                                        uint8_t needle_i, uint8_t sweep_i, int64_t seg_i,
                                        int has_needle, double nc, double ns_v, double needle_len,
@@ -245,8 +251,7 @@ static inline int64_t ri_dial_sample_c(double dx_i, double dy_i, double phi_i, i
   {
     const double along = (dx_i * nc) + (dy_i * ns_v);
     const double across = fabs((-dx_i * ns_v) + (dy_i * nc));
-    if ((0.0 <= along) && (along <= needle_len)
-        && (across <= (0.75 + ((0.35 - 0.75) * (along * inv_len)))))
+    if (ri_on_needle(along, across, needle_len, inv_len))
     {
       hit = true;
       c = 16;

@@ -342,6 +342,17 @@ static inline void rs_scan_row(int py, int lo_x, int hi_x, double y1, double y2,
   }
 }
 
+/* The least and the most of three. */
+static inline double rs_least3(double a, double b, double c)
+{
+  return (a < b) ? ((a < c) ? a : c) : ((b < c) ? b : c);
+}
+
+static inline double rs_most3(double a, double b, double c)
+{
+  return (a > b) ? ((a > c) ? a : c) : ((b > c) ? b : c);
+}
+
 static void rs_scan_triangle(double x0, double y0, double x1, double y1, double x2, double y2,
                              double oa, double ob, double og, double area, uint8_t flat,
                              uint8_t lit, int width, int first, int last, double *restrict depth,
@@ -352,10 +363,10 @@ static void rs_scan_triangle(double x0, double y0, double x1, double y1, double 
     const double w_lim = (double)width;
     const double y_lo_lim = (double)first - 2.0;
     const double y_hi_lim = (double)last;
-    const double min_x = (x0 < x1) ? ((x0 < x2) ? x0 : x2) : ((x1 < x2) ? x1 : x2);
-    const double max_x = (x0 > x1) ? ((x0 > x2) ? x0 : x2) : ((x1 > x2) ? x1 : x2);
-    const double min_y = (y0 < y1) ? ((y0 < y2) ? y0 : y2) : ((y1 < y2) ? y1 : y2);
-    const double max_y = (y0 > y1) ? ((y0 > y2) ? y0 : y2) : ((y1 > y2) ? y1 : y2);
+    const double min_x = rs_least3(x0, x1, x2);
+    const double max_x = rs_most3(x0, x1, x2);
+    const double min_y = rs_least3(y0, y1, y2);
+    const double max_y = rs_most3(y0, y1, y2);
     const double cx_max = (max_x < -2.0) ? -2.0 : ((max_x > w_lim) ? w_lim : max_x);
     const double cy_max = (max_y < y_lo_lim) ? y_lo_lim : ((max_y > y_hi_lim) ? y_hi_lim : max_y);
     const int    lo_x = (min_x <= 0.0) ? 0 : ((min_x >= w_lim) ? width : (int)min_x);

@@ -63,6 +63,8 @@ CORES = (
     ('host/tools/cores/prefetch.c',            (STRUCTURE, HOTSWAP, ENGRAMS, QUICK)),
     ('host/tools/cores/identify.py',           (STRUCTURE, SYSID, WEAR)),
     ('host/tools/cores/identify.c',            (STRUCTURE, SYSID, WEAR)),
+    ('host/tools/cores/identify_hem.c',        (STRUCTURE, SYSID, WEAR)),
+    ('host/tools/cores/identify_lanes.h',      (STRUCTURE, SYSID, WEAR)),
     ('host/tools/cores/raster.py',             (STRUCTURE, RENDER, PAINT, *VIEWS)),
     ('host/tools/cores/raster.c',              (STRUCTURE, RENDER, PAINT, *VIEWS)),
     ('host/tools/cores/raster_cells.c',        (STRUCTURE, RENDER, PAINT, *VIEWS)),
