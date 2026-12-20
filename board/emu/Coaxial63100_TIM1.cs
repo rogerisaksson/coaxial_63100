@@ -182,7 +182,11 @@ namespace Antmicro.Renode.Peripherals.Timers
         /// <summary>Counter ticks since the machine's start, on its virtual clock.</summary>
         private double Ticks()
         {
-            return VirtualClock.Of(machine).Seconds * TickHz;
+            if(time == null)
+            {
+                time = VirtualClock.Of(machine);
+            }
+            return time.Seconds * TickHz;
         }
 
         /// <summary>Where the count is in its period, ticks from its start.</summary>
@@ -327,6 +331,7 @@ namespace Antmicro.Renode.Peripherals.Timers
         }
 
         private readonly IMachine machine;
+        private VirtualClock time;
         private readonly ulong frequency;
         private readonly LimitTimer updates;
         private readonly uint[] registers = new uint[0x400 / 4];

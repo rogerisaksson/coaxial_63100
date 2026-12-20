@@ -133,3 +133,17 @@ emulated image, peripherals and CI: [emulation](emulation.md).
   0.12 ms a read, the same seconds as the monitor's; a request 13 ms at the
   median on either, 22-28 -> 12.5-13.6 at the mean, one in ten past 35-88 ->
   14-16.
+- Renode's bus runs three steps an access whatever the peripheral, each
+  allocating: the locked ranges searched twice, a thread's context made and
+  undone, a tag searched for (SystemBus, the CPU's bus calls not virtual). In
+  compiled code there: 550-680 ns and 624 B an access, the register's own 4 ns
+  on an ADC, ~100 on TIM1's count. Timed in the models under a held drive, a
+  period 117-120 us of wall on a loaded host: the models 11 us of them (the
+  plant's two steps 4.6, eight CYCCNT reads 3.4, main()'s skip 1.15, TIM1 and
+  the ADCs 1.9), the bus's own 15, the rest the core's.
+  + The DWT asked its clock's rate every read, most of a read's 413-439 ns:
+    kept between RCC writes and resets, the counter and TIM1's count the same
+    at 60 instants from reset, image and bootloader.
+  + Renode 1.17.1: no faster (awake 4.30 against 3.95-4.01 wall s a virtual s,
+    the MPU on 39.0 against 37.7-40.8), 409-459 MB against 266, and the link's
+    frames fail their CRC; the bus's three steps stand in its source since.

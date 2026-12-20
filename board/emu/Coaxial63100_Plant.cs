@@ -324,8 +324,6 @@ namespace Antmicro.Renode.Peripherals.Analog
         {
             if(attached)
             {
-                var got = new float[4];
-
                 plantStep(Node, duty[0], duty[1], duty[2], Driven ? 1 : 0, period, got);
                 afe.PhaseUAmps = got[0];
                 afe.PhaseVAmps = got[1];
@@ -481,6 +479,7 @@ namespace Antmicro.Renode.Peripherals.Analog
         private readonly LimitTimer timer;
         private readonly LimitTimer heat;
         private readonly double[] squares = new double[3];
+        private readonly float[] got = new float[4];
         private long periods;
         // AFE_ON, MOE, the duties, the legs' mean squares, the link, the shaft's rpm: emu_heat_step's.
         private readonly float[] load = new float[16];

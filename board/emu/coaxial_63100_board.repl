@@ -138,3 +138,4 @@ timer7: Timers.Coaxial63100_TIM7 @ sysbus <0x40001400, +0x400>
 // (FastDWT.cs).
 dwt: Miscellaneous.FastDWT @ sysbus 0xE0001000
     clock: nvic
+    rcc: rcc
