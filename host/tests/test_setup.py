@@ -6,7 +6,7 @@ What only a new machine shows - the installers themselves, from nothing to the f
 package, set and system a setup serves named where it is laid; a checkout's hooks and a PATH put right on copies of
 them; its tasks run side by side on programs of words (setup_tasks_kit); the python a bare machine is fetched
 (setup_fetch_kit); the install page on a terminal of its own, to a setup's every end (setup_page_kit); and what warms a
-new machine, side by side (setup_warm_kit).
+new machine, side by side, its drawing kept by what it read (setup_warm_kit).
 """
 import io
 import os
@@ -25,7 +25,8 @@ from setup_tasks_kit import (test_every_task_has_one_who_runs_it, test_one_sourc
                              test_one_task_s_fault_is_its_own,
                              test_tasks_run_side_by_side_and_in_their_order,
                              test_what_a_task_laid_is_on_the_next_one_s_path)
-from setup_warm_kit import test_a_drawing_s_pieces_side_by_side, test_a_library_is_compiled_a_source_at_a_time
+from setup_warm_kit import (test_a_drawing_is_kept_by_what_it_read, test_a_drawing_s_pieces_side_by_side,
+                            test_a_library_is_compiled_a_source_at_a_time)
 from test_modbus_core import Report
 from tools import HOST, REPO
 from tools.dev import depends, fresh_machines, pythons, shell
@@ -234,7 +235,8 @@ ROSTER = (test_a_report_s_lines_are_read_as_they_were_said, test_a_step_s_rows_r
           test_the_python_setup_fetches_is_one_ci_runs, test_a_python_is_fetched_under_the_shells_own_panel,
           test_the_page_answers_as_a_person_types, test_no_one_there_is_told_what_to_run,
           test_a_run_of_new_machines_takes_those_asked,
-          test_a_drawing_s_pieces_side_by_side, test_a_library_is_compiled_a_source_at_a_time)
+          test_a_drawing_s_pieces_side_by_side, test_a_library_is_compiled_a_source_at_a_time,
+          test_a_drawing_is_kept_by_what_it_read)
 
 
 def main():

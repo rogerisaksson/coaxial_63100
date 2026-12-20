@@ -1,12 +1,8 @@
 """Decimated CAD mechatronics for every coaxial humanoid drive, clamp and leaf linkage."""
-import contextlib
 import functools
-import hashlib
-import os
-import threading
 from typing import Any
 
-from coaxial.graphics import clothed, drums, head_coax, mecha_links
+from coaxial.graphics import clothed, drums, head_coax, mecha_kept, mecha_links
 from coaxial.graphics.lit import HARD, PAINTED
 from coaxial.graphics.livery import GEAR, SERVO, TUBE, VOID
 from coaxial.graphics.mecha_worn import Z0, guards_and_seats, hands_and_shoes
@@ -24,22 +20,6 @@ _NECK_LIM = frozenset(('block', 'pipes', 'head hose'))
 _CREASE = 1.1
 #: ... the cells the small moving links' and the foot's corners are joined in, m; how near the middle the clevis is kept, m.
 _FINE_M, _FOOT_M, _CLEVIS_M = 0.0040, 0.0045, 0.0415
-
-
-def sig():
-    """Return content digest over coaxial CAD mount modules and this adapter."""
-    rdir = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))), 'tools', 'render')
-    h = hashlib.sha256()
-    pf = ('clamped', 'covered', 'elbow_', 'foot', 'hip_', 'knee_', 'leaves', 'leg_clamped', 'neck_',
-          'robot_worn', 'shoulder_', 'trunk_clamped', 'trunk_laid', 'trunk_rods')
-    own = [os.path.abspath(__file__), mecha_links.__file__]
-    for path in own + [os.path.join(rdir, n) for n in sorted(os.listdir(rdir))
-                                               if n.endswith('.py') and n.startswith(pf)]:
-        if os.path.isfile(path):
-            h.update(os.path.basename(path).encode('utf-8'))
-            with open(path, 'rb') as f:
-                h.update(f.read())
-    return h.hexdigest()[:16]
 
 
 def _cluster(tris, grid_m=_GRID_M, force_ink=None):
@@ -273,68 +253,16 @@ LIMBS = {'trunk': _trunk_links, 'neck': _neck_links, 'chest': _chest_links, 'arm
          'leg': _leg_links}
 
 
-def whole_at():
-    """Where the links are kept, all of them, for these sources."""
-    return os.path.join(head_coax.CACHE_DIR, head_coax.MECHA_NPZ % sig())
-
-
-def limb_at(name):
-    """Where the links of the limb `name` stand till the whole is laid: what a process drew for another (`laid`)."""
-    return os.path.join(head_coax.CACHE_DIR, head_coax.MECHA_NPZ % ('%s_%s' % (sig(), name)))
-
-
-def _read(path):
-    """`{key: (corners, triangles, uv, materials)}` of the links kept at `path`."""
-    from coaxial.model.blocks import numpy as np
-    with np.load(path, allow_pickle=False) as data:
-        return {k[:-2]: (data[k], data[k[:-2] + '_t'], data[k[:-2] + '_u'], data[k[:-2] + '_m'])
-                for k in data.files if k.endswith('_c')}
-
-
-def _written(path, got):
-    """The links `got` kept at `path`, whole or not at all."""
-    from coaxial.model.blocks import numpy as np
-    os.makedirs(head_coax.CACHE_DIR, exist_ok=True)
-    arrays: dict[str, Any] = {k + suf: arr for k, vals in got.items() for suf, arr in zip(('_c', '_t', '_u', '_m'), vals)}
-    tmp = head_coax.WRITTEN_NPZ % (path, os.getpid(), threading.get_ident())
-    try:
-        np.savez(tmp, **arrays)
-        try:
-            os.replace(tmp, path)
-        except PermissionError:
-            if not os.path.isfile(path):
-                raise
-    finally:
-        with contextlib.suppress(OSError):
-            if os.path.exists(tmp):
-                os.remove(tmp)
-
-
-def _limb(name, draw):
-    """The links of the limb `name`: as a process drew them for this one, else drawn by `draw` here."""
-    at = limb_at(name)
-    return _read(at) if os.path.isfile(at) else draw()
-
-
 def laid(name):
     """The links of the limb `name` drawn and kept for the process that lays the whole: once a process."""
-    _written(limb_at(name), LIMBS[name]())
+    mecha_kept.laid(name, LIMBS[name])
 
 
 @functools.lru_cache(maxsize=1)
 def meshes():
-    """Return `{key: (corners, triangles, uv, materials)}` for all Robot 2.0 CAD links, cached on disk: each limb's read
-    where a process drew it (`laid`), drawn here where none did."""
-    path = whole_at()
-    if os.path.isfile(path):
-        return _read(path)
-    got = {**_limb('trunk', _trunk_links), **_limb('neck', _neck_links), **_limb('chest', _chest_links),
-           **_limb('arm', _arm_links), **_limb('hip', _hip_links), **_limb('leg', _leg_links)}
-    _written(path, got)
-    for at in map(limb_at, LIMBS):                  # another process may read one this moment: its own to take away
-        with contextlib.suppress(OSError):
-            os.remove(at)
-    return got
+    """Return `{key: (corners, triangles, uv, materials)}` for all Robot 2.0 CAD links, kept by what their drawing read
+    (`mecha_kept`): the limbs not kept drawn side by side, each in a process of its own."""
+    return mecha_kept.whole(LIMBS)
 
 
 #: The cranks' and the rods' frames as the robot moves (`mecha_links`): each linkage closed on its pins.

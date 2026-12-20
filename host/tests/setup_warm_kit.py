@@ -64,3 +64,40 @@ def test_a_library_is_compiled_a_source_at_a_time(report):
     report.check("what is the linker's is told it alone", '-lm' in runs[-1] and not any('-lm' in args for args in compiled))
     report.check('the cores built wide are cores', set(environment.WIDE) < set(environment.CORES))
 
+
+
+def test_a_drawing_is_kept_by_what_it_read(report):
+    """`tools.render.sourced`: a process heard from its start lists the files of the tree it opened, none of their
+    compiled copies nor what a digest of its own read; a list's digest tells what its files hold now - a file changed
+    or gone, another build, another digest. The robot's links are kept by that of what their drawing read."""
+    from coaxial.graphics import head_coax, mecha_kept
+    from tools.render import sourced
+    with tempfile.TemporaryDirectory() as top:
+        os.makedirs(os.path.join(top, 'specs', '__pycache__'))
+        spec, copy, later = (os.path.join(top, 'specs', *p) for p in (('a.toml',), ('__pycache__', 'a.pyc'), ('b.toml',)))
+        for path in (spec, copy, later):
+            with open(path, 'w', encoding='utf-8') as f:
+                f.write('a = 1\n')
+        sourced.begin()
+        for path in (spec, copy):
+            with open(path, encoding='utf-8') as f:
+                f.read()
+        first = sourced.digest(['specs/a.toml', 'specs/b.toml'], 'build', root=top)
+        heard = sourced.read(top)
+        report.check('a file opened heard, its compiled copy and a digest\'s own read not', heard == ['specs/a.toml'], heard)
+        report.check('the tree names its own files alone',
+                     sourced.named(spec, top) == 'specs/a.toml' and sourced.named(spec, os.path.join(top, 'x')) is None)
+        again = sourced.digest(['specs/a.toml', 'specs/b.toml'], 'build', root=top)
+        other = sourced.digest(['specs/a.toml', 'specs/b.toml'], 'another build', root=top)
+        with open(later, 'w', encoding='utf-8') as f:
+            f.write('a = 2\n')
+        changed = sourced.digest(['specs/a.toml', 'specs/b.toml'], 'build', root=top)
+        os.remove(later)
+        gone = sourced.digest(['specs/a.toml', 'specs/b.toml'], 'build', root=top)
+    report.check('one digest of what the files hold; another of a file changed, gone or another build',
+                 first == again and len({first, other, changed, gone}) == 4, (first, other, changed, gone))
+    report.check("the robot's links kept by that digest, a limb's beside them",
+                 os.path.basename(mecha_kept.whole_at()) == head_coax.MECHA_NPZ % mecha_kept.sig()
+                 and mecha_kept.limb_at('arm').endswith('%s_arm.npz' % mecha_kept.sig()))
+    report.check('a limb drawn in a process heard from its start',
+                 head_coax.LIMB_CODE.startswith('from tools.render import sourced; sourced.begin(); '))
