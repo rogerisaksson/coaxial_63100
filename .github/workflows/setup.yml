@@ -42,6 +42,7 @@ jobs:
       unix: ${{ steps.laid.outputs.unix }}
       distributions: ${{ steps.laid.outputs.distributions }}
       windows: ${{ steps.laid.outputs.windows }}
+      told: ${{ steps.laid.outputs.told }}
     steps:
       - uses: actions/checkout@v7
       - id: laid
@@ -56,13 +57,13 @@ jobs:
       fail-fast: false
       matrix:
         include: ${{ fromJSON(needs.machines.outputs.unix) }}
-    name: ${{ matrix.name }}
-    runs-on: ${{ matrix.os }}
+    name: unix
+    runs-on: ${{ fromJSON(needs.machines.outputs.told)[matrix.machine].os }}
     timeout-minutes: 120
     steps:
       - uses: actions/checkout@v7
       # A Mac as it comes: no Homebrew, no Xcode, no command line tools. A standalone python drives, off PATH.
-      - if: matrix.bare
+      - if: fromJSON(needs.machines.outputs.told)[matrix.machine].bare
         run: |
           curl -fsSL "$(sed -n 's/^Darwin arm64 .* //p' setup/python.txt)" | tar xz -C "$RUNNER_TEMP"
           sudo rm -rf /opt/homebrew /usr/local/bin/python3* /Library/Developer/CommandLineTools
@@ -96,7 +97,7 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@v7
         with:
-          name: setup-${{ matrix.name }}
+          name: setup-${{ matrix.machine }}
           path: |
             ${{ runner.temp }}/fresh
             .cache/setup/install.log
@@ -111,13 +112,13 @@ jobs:
       fail-fast: false
       matrix:
         include: ${{ fromJSON(needs.machines.outputs.distributions) }}
-    name: ${{ matrix.name }}
+    name: distribution
     runs-on: ubuntu-latest
     timeout-minutes: 120
     steps:
       - uses: actions/checkout@v7
       - env:
-          IMAGE: ${{ matrix.image }}
+          IMAGE: ${{ fromJSON(needs.machines.outputs.told)[matrix.machine].image }}
         run: |
           curl -fsSL "$(sed -n 's/^Linux x86_64 .* //p' setup/python.txt)" | tar xz -C "$RUNNER_TEMP"
           mkdir -p "$RUNNER_TEMP/fresh"
@@ -130,7 +131,7 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@v7
         with:
-          name: setup-${{ matrix.name }}
+          name: setup-${{ matrix.machine }}
           path: ${{ runner.temp }}/fresh
 
   windows:
@@ -140,8 +141,8 @@ jobs:
       fail-fast: false
       matrix:
         include: ${{ fromJSON(needs.machines.outputs.windows) }}
-    name: ${{ matrix.name }}
-    runs-on: ${{ matrix.os }}
+    name: windows
+    runs-on: ${{ fromJSON(needs.machines.outputs.told)[matrix.machine].os }}
     timeout-minutes: 120
     steps:
       - uses: actions/checkout@v7
@@ -180,7 +181,7 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@v7
         with:
-          name: setup-${{ matrix.name }}
+          name: setup-${{ matrix.machine }}
           path: |
             ${{ runner.temp }}/fresh
             .cache/setup/install.log

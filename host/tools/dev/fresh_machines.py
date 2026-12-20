@@ -15,7 +15,7 @@ import json
 import re
 import sys
 
-#: The machines by the name a run shows: the kind of job that takes it, and what its matrix says of it.
+#: The machines by the name a run shows: the kind of job that takes it, and what its job is told of it (`told`).
 MACHINES = {
     'ubuntu-latest': ('unix', {'os': 'ubuntu-latest'}),
     'ubuntu-24.04-arm': ('unix', {'os': 'ubuntu-24.04-arm'}),
@@ -49,17 +49,25 @@ def taken(words):
 
 
 def matrices(words):
-    """{kind of job: [{'name': ..., what its matrix says}]} of the machines `words` ask for, a kind none of them is empty."""
+    """{kind of job: [{'machine': name}]} of the machines `words` ask for, a kind none of them is empty. A matrix holds the
+    name alone: GitHub shows a job by its kind's word and its matrix after it, and one it skips by its word as written -
+    named by its matrix, a kind none was asked of showed `matrix.name`."""
     laid = {kind: [] for kind, _told in MACHINES.values()}
     for name in taken(words):
-        kind, told = MACHINES[name]
-        laid[kind].append({'name': name, **told})
+        laid[MACHINES[name][0]].append({'machine': name})
     return laid
 
 
+def told(words):
+    """{name: what its matrix says of it} of the machines `words` ask for: the jobs look their machine up in it."""
+    return {name: MACHINES[name][1] for name in taken(words)}
+
+
 def main(argv=None):
-    for kind, rows in matrices(' '.join(sys.argv[1:] if argv is None else argv)).items():
+    words = ' '.join(sys.argv[1:] if argv is None else argv)
+    for kind, rows in matrices(words).items():
         print('%s=%s' % (kind, json.dumps(rows)))
+    print('told=%s' % json.dumps(told(words)))
     return 0
 
 

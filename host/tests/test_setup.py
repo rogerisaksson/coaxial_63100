@@ -219,8 +219,12 @@ def test_a_run_of_new_machines_takes_those_asked(report):
     report.check('a word of none is refused, the machines named', refused.returncode == 1 and 'debian 12' in refused.stderr, refused.stderr)
     with open(os.path.join(REPO, '.github', 'workflows', 'setup.yml'), encoding='utf-8') as f:
         text = f.read()
-    report.check('each kind of job is one of the workflow\'s, its matrix asked here', all(
-        'fromJSON(needs.machines.outputs.%s)' % kind in text for kind in laid))
+    report.check('each kind of job is one of the workflow\'s, its matrix asked here, its machine looked up', all(
+        'fromJSON(needs.machines.outputs.%s)' % kind in text for kind in laid)
+        and 'fromJSON(needs.machines.outputs.told)[matrix.machine]' in text and fresh_machines.told('windows-11-arm') == {
+            'windows-11-arm': {'os': 'windows-11-arm'}})
+    report.check('a job named by its kind, not its matrix: one skipped shows its name as written',
+                 not re.search(r'^ {4}name:.*\$\{\{\s*matrix', text, re.M))
 
 
 ROSTER = (test_a_report_s_lines_are_read_as_they_were_said, test_a_step_s_rows_reach_the_setup_that_ran_it,
